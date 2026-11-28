@@ -105,3 +105,11 @@ test('positive control: the place that really needs it (native desktop: bash / s
 test('the legacy pi snapshot version stays identical to upstream', () => {
   assert.equal(LEGACY_PI_SESSION_VERSION, CURRENT_SESSION_VERSION);
 });
+
+test('pi-coding-agent internal core subpaths resolve cleanly without pulling the CLI entry', async () => {
+  const pkgRoot = import.meta.resolve('@earendil-works/pi-coding-agent');
+  for (const subpath of ['./core/session-manager.js', './core/compaction/compaction.js', './core/skills.js']) {
+    const resolved = fileURLToPath(new URL(subpath, pkgRoot));
+    assert.equal(fs.existsSync(resolved), true, `missing upstream internal module ${subpath}`);
+  }
+});

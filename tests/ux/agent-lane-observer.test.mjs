@@ -1,6 +1,5 @@
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, test, vi } from 'vitest'
 import { laneDiskSnapshot, laneMessages, readLaneTranscripts } from './agent-lane-observer.mjs'
@@ -16,13 +15,19 @@ function fixture(records) {
   fs.writeFileSync(file, [...records.map((record) => JSON.stringify(record)), ''].join('\n'))
   return { root, file }
 }
-const header = { v: 4, kind: 'header', storageVersion: 1, id: 'session-1', createdAt: 1, cwd: '/nomi-lane/main' }
+const header = {
+  type: 'session',
+  version: 3,
+  id: 'session-1',
+  timestamp: '2026-11-28T00:00:00.000Z',
+  cwd: '/nomi-lane/main',
+}
 
-test('observes committed SDK transactions without changing roles, entries, order or bytes', () => {
-  const user = { kind: 'entry', type: 'message', seq: 1, id: 'user-1', message: { role: 'nomi.input', content: 'A real input' } }
-  const note = { kind: 'entry', type: 'custom', customType: 'nomi.ui.task', seq: 2, data: { productionRunId: 'run-1' } }
-  const reply = { kind: 'entry', type: 'message', seq: 4, id: 'assistant-1', message: { role: 'assistant', content: [{ type: 'text', text: 'Reply' }] } }
-  const input = fixture([header, [user, note], { kind: 'value', seq: 3, op: 'set', namespace: 'lane', key: 'tip', value: 'user-1' }, reply])
+test('observes committed SessionManager v3 entries without changing roles, entries, order or bytes', () => {
+  const user = { type: 'message', id: 'user-1', parentId: null, timestamp: '2026-11-28T00:00:01.000Z', message: { role: 'nomi.input', content: 'A real input' } }
+  const note = { type: 'custom', id: 'note-1', parentId: 'user-1', timestamp: '2026-11-28T00:00:02.000Z', customType: 'nomi.ui.task', data: { productionRunId: 'run-1' } }
+  const reply = { type: 'message', id: 'assistant-1', parentId: 'note-1', timestamp: '2026-11-28T00:00:03.000Z', message: { role: 'assistant', content: [{ type: 'text', text: 'Reply' }] } }
+  const input = fixture([header, user, note, reply])
   const before = fs.readFileSync(input.file, 'utf8')
   const [session] = readLaneTranscripts(input.root)
   expect(session).toMatchObject({ laneName: 'main', sessionId: 'session-1', bytes: before })
@@ -30,22 +35,24 @@ test('observes committed SDK transactions without changing roles, entries, order
   expect(laneMessages(session)).toEqual([user.message, reply.message])
   expect(laneDiskSnapshot(input.root)).toEqual({ [path.relative(input.root, input.file)]: before })
   expect(fs.readFileSync(input.file, 'utf8')).toBe(before)
-});
+})
 
 test('retains complete records when a live append has an incomplete final line', () => {
   const input = fixture([header])
-  fs.appendFileSync(input.file, '{"kind":"entry"')
+  fs.appendFileSync(input.file, '{"type":"message","id":"partial"')
   expect(readLaneTranscripts(input.root)[0].entries).toEqual([])
-  expect(readLaneTranscripts(input.root)[0].bytes).toContain('{"kind":"entry"')
-});
+  expect(readLaneTranscripts(input.root)[0].bytes).toContain('{"type":"message","id":"partial"')
+})
 
-test('rejects an old format and never treats a legacy Host file as lane evidence', () => {
-  const input = fixture([{ type: 'session', version: 3, id: 'legacy' }])
-  expect(() => readLaneTranscripts(input.root)).toThrow(/current pi JSONL header/)
-  fs.rmSync(path.join(input.root, '.nomi', 'agent-sessions'), { recursive: true })
-  fs.writeFileSync(path.join(input.root, '.nomi', 'agent-session.json'), '{"messages":[]}')
-  expect(readLaneTranscripts(input.root)).toEqual([])
-});
+test('rejects retired formats and never treats a legacy Host file as lane evidence', () => {
+  const retiredV4 = fixture([{ v: 4, kind: 'header', storageVersion: 1, id: 'legacy-v4', createdAt: 1, cwd: '/nomi-lane/main' }])
+  expect(() => readLaneTranscripts(retiredV4.root)).toThrow(/current pi JSONL header/)
+  const retiredV2 = fixture([{ type: 'session', version: 2, id: 'legacy-v2', timestamp: '2026-11-28T00:00:00.000Z', cwd: '/nomi-lane/main' }])
+  expect(() => readLaneTranscripts(retiredV2.root)).toThrow(/current pi JSONL header/)
+  fs.rmSync(path.join(retiredV4.root, '.nomi', 'agent-sessions'), { recursive: true })
+  fs.writeFileSync(path.join(retiredV4.root, '.nomi', 'agent-session.json'), '{"messages":[]}')
+  expect(readLaneTranscripts(retiredV4.root)).toEqual([])
+})
 
 test('a transcript deleted between listing and reading is no longer part of the observation', () => {
   // 删对话时 app 可能正好在「列出来之后、读之前」删掉文件（2026-09-24 Windows 真机撞到 ENOENT）。
