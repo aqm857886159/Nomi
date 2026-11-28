@@ -1,9 +1,9 @@
 {
   "machine": "darwin arm64 Apple M5 x10 / 16GB",
-  "commit": "80ee6d190",
-  "head": "80ee6d190ac36625dee31436a7fbcbf0ec761572",
-  "dirty": true,
-  "sourceTree": "73c6880b6ba82bcda4531db3f756baeed39aa731",
+  "commit": "1e7191f10",
+  "head": "1e7191f10446b565d5bb9c820a5140dbe9fa2030",
+  "dirty": false,
+  "sourceTree": "441eea4f3cd238014fd194f9509c85f4d86373f9",
   "date": "2026-11-28",
   "runs": 5,
   "results": [
@@ -12,8 +12,8 @@
       "metrics": {
         "response": {
           "runs": 5,
-          "median": 65.2,
-          "p95": 65.4
+          "median": 65.6,
+          "p95": 65.7
         },
         "longTasks": {
           "runs": 5,
@@ -23,11 +23,11 @@
       },
       "samples": {
         "response": [
-          65.2,
+          65.6,
           65.4,
-          65.4,
-          65.1,
-          65.2
+          65.7,
+          65.7,
+          65.5
         ],
         "longTasks": [
           0,
@@ -48,7 +48,7 @@
       },
       "verdict": {
         "status": "regression",
-        "note": "中位数 65.2 比基线 40.9 差 59%"
+        "note": "中位数 65.6 比基线 40.9 差 60%"
       }
     }
   ]
