@@ -18,7 +18,7 @@
 3. **[Runway — Creating with Runway Agent](https://help.runwayml.com/hc/en-us/articles/51601639579667-Creating-with-Runway-Agent)** · 生成前确认面板明示本次实际执行的模型名，对话模型与媒体生成偏好分离 · **决定影响**：确认 `auto.name-is-what-runs`（界面印出的名字与发送执行的模型必须出自同一解析函数），且当用户手选了仅支持单一子能力的模型时，在行副标诚实写明另一子能力回退用谁（`edge.single-capability-pick`）。
 4. **[Adobe Photoshop — Desktop Release Notes](https://helpx.adobe.com/photoshop/desktop/whats-new/photoshop-on-desktop-release-notes.html)** · 官方发版记录曾复盘升级后意外残留旧版默认模型而未切入新推荐默认的回归 · **决定影响**：确认老用户旧 `schemaVersion: 1`（4 行 `byTaskKind`）升级不迁移，统一自然回到「自动 · 实际模型名」（`SG-3`），杜绝静默残留旧默认。
 
-- 出口：[Runway — Creating with Runway Agent](https://help.runwayml.com/hc/en-us/articles/51601639579667-Creating-with-Runway-Agent) · 当首选或手选模型不覆盖当前子任务时明示回退模型并允许单次切换继续，不锁死创作流 · 确认了 `edge.vendor-fallback`、`edge.single-capability-pick` 与 `edge.none-available`「去接入供应商」出口，任何状态下都不拦截或卡死创作者。
+- 出口：[Runway — Creating with Runway Agent](https://help.runwayml.com/hc/en-us/articles/51601639579667-Creating-with-Runway-Agent) · 当首选或手选模型不覆盖当前子任务时明示回退模型并允许单次切换继续，不锁死创作流 · 确认了 `edge.vendor-fallback`、`edge.single-capability-pick` 与 `edge.none-available`「连接模型」出口，任何状态下都不拦截或卡死创作者。
 
 ---
 
@@ -91,7 +91,7 @@
 | 设置 › AI 策略 · 视频行胶囊 | `NomiSelect` 触发器 | 展开视频默认模型可搜索下拉，首项为 `policy.picker-auto-option`，下方为可用视频模型平铺列表 |
 | 设置 › AI 策略 · 下拉首项「自动 · X」 | `Combobox.Option` (`value=""`) | 删除该媒介的固定默认并持久化 `byKind`，胶囊回到「自动 · X」 |
 | 设置 › AI 策略 · 下拉具体模型项 | `Combobox.Option` | 将 `{ vendorKey, modelKey }` 写入 `byKind[mediaKind]` 并持久化；单能力模型同步切换行副标提示 |
-| 设置 › AI 策略 · 空态「去接入供应商」 | 动作按钮（`edge.none-available`） | 触发 `openModelSettingsHome()` 切到「设置 › 模型」接入供应商，有去路不死胡同 |
+| 设置 › AI 策略 · 空态「连接模型」 | 动作按钮（`edge.none-available`） | 触发 `openModelSettingsHome()` 切到「设置 › 模型」接入供应商，有去路不死胡同 |
 | 画布节点生成框 · 左下模型胶囊 | `NomiSelect` 触发器（`node.model-chip-auto`） | 展开节点模型菜单，首项为 `node.picker-auto-option` + 分隔线 + 去重平铺模型列表 + 底部「隐藏模型」 |
 | 画布节点生成框 · 下拉首项「自动 · X」 | `Combobox.Option` (`value=""`) | 将当前节点设为自动态（或跟随设置默认）并重铺该模型默认参数，不污染后续新卡 |
 | 画布节点生成框 · 下拉具体模型项 | `Combobox.Option` | 仅将当前节点改为手选模型（`modelAuto: false`），后续新建节点仍默认「自动 · X」 |
@@ -147,7 +147,7 @@
 | 1 | 正例 | 已接 APIMart 打开「设置 › AI 策略」 | 显示「图片（文字出图 · 改图）→ 自动 · GPT Image 2.6 Sunburst」与「视频（文字出视频 · 图片出视频）→ 自动 · Seedance 2.5」两行及下方说明（`policy.default-image-row` / `policy.default-video-row` / `policy.auto-caption`） | 单测 + 实窗走查截图 |
 | 2 | 正例 | 点开设置默认行下拉 | 顶部带「搜模型」，首项为「自动 · 实际模型名」+ 副标「这件事现在最强的」+ 选中对勾 + 分隔线（`policy.picker-auto-option`） | 单测 + 实窗走查截图 |
 | 3 | 反例 | 仅接 Kie（无 `gpt-image-2.6-sunburst`） | 图片行显示「自动 · GPT Image 2.5 Sunburst」，**不许**印本机用不了的 2.6（`edge.vendor-fallback`、`auto.no-name-for-unusable`） | 单测 + 实窗走查 |
-| 4 | 反例 | 本机 0 个可用图片/视频模型 | 两行均灰显「自动 · 暂无可用模型」，下方渲染可点「去接入供应商」并跳往模型页（`edge.none-available`） | 单测 + 实窗走查截图 |
+| 4 | 反例 | 本机 0 个可用图片/视频模型 | 两行均灰显「自动 · 暂无可用模型」，下方渲染可点「连接模型」并跳往模型页（`edge.none-available`） | 单测 + 实窗走查截图 |
 | 5 | 反例 | 手选仅文生图的 `Z-Image Turbo` | 图片胶囊显示 `Z-Image Turbo`，副标变为「只能文字出图；改图时用自动（GPT Image 2.6 Sunburst）」；改图场景自动落到 `GPT Image 2.6 Sunburst`（`edge.single-capability-pick`） | 单测 + 实窗走查截图 |
 | 6 | 反例 | 首选推荐模型处于 `isModelRecentlyAiling` 连败期 | `resolveAutoGenerationModel` 避让连败模型，界面「自动 · X」与节点实际 `modelKey` 同步切到下一健康推荐模型（`auto.name-is-what-runs`） | 单测 |
 | 7 | 反例 | 旧版 `schemaVersion: 1` 四键 JSON 升级读取 | 不崩溃、不残留旧默认，归一为 `{ schemaVersion: 2, byKind: {} }` 回到「自动」（`SG-3`） | 单测 |

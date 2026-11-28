@@ -1,7 +1,8 @@
 import type { TFunction } from 'i18next'
 
-import { resolveAutoGenerationModel } from '../../../config/autoGenerationModel'
+import { resolveAutoGenerationModel, type ResolvedAutoGenerationModel } from '../../../config/autoGenerationModel'
 import type { ModelOption } from '../../../config/models'
+import type { GenerationDefaultMediaKind } from '../../../../electron/shared/contracts/generationModelDefaultsContract'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { GenerationModelDefaultMap } from '../model/generationModelDefaults'
 import { isModelRecentlyAiling } from '../runner/modelHealthMemory'
@@ -20,6 +21,20 @@ export type LeadingAutoModelOption = {
   neverTruncate: true
 }
 
+export function computeNodeAutoModel(
+  mediaKind: GenerationDefaultMediaKind | null,
+  modelOptions: readonly ModelOption[],
+  orderedVendorKeys: readonly string[],
+): ResolvedAutoGenerationModel | null {
+  if (!mediaKind) return null
+  return resolveAutoGenerationModel({
+    mediaKind,
+    options: modelOptions,
+    orderedVendorKeys,
+    isAiling: isModelRecentlyAiling,
+  })
+}
+
 /**
  * 画布节点生成框左下「自动 · 实际模型名」胶囊与下拉首项派生及切换写入（AutoModel node.model-chip-auto / node.picker-auto-option）。
  * 底层直接调唯一真源 `resolveAutoGenerationModel`，与 `useNodeModelAutoSelect` 完全同源。
@@ -30,6 +45,7 @@ export function resolveNodeAutoModelPicker({
   modelOptions,
   isImageLike,
   isVideoLike,
+  autoModelResolved,
   orderedVendorKeys,
   savedDefaults,
   t,
@@ -41,6 +57,7 @@ export function resolveNodeAutoModelPicker({
   modelOptions: readonly ModelOption[]
   isImageLike: boolean
   isVideoLike: boolean
+  autoModelResolved: ResolvedAutoGenerationModel | null
   orderedVendorKeys: readonly string[]
   savedDefaults: GenerationModelDefaultMap
   t: TFunction
@@ -52,32 +69,27 @@ export function resolveNodeAutoModelPicker({
   handleModelChange: (value: string, vendor?: string) => void
 } {
   const mediaKind = deriveGenerationDefaultMediaKind({ isImageLike, isVideoLike })
-  const autoModelResolved = mediaKind
-    ? resolveAutoGenerationModel({
-        mediaKind,
-        options: modelOptions,
-        orderedVendorKeys,
-        isAiling: isModelRecentlyAiling,
-      })
-    : null
 
   const handleModelChange = (value: string, vendor?: string): void => {
     const { nodes, edges } = useGenerationCanvasStore.getState()
     const currentNode = latestNode(node.id) || node
-    if (!value && autoModelResolved) {
-      applyPickedNodeModel(
-        {
-          node: currentNode,
-          nodes,
-          edges,
-          modelOptions,
-          value: autoModelResolved.option.value,
-          vendor: autoModelResolved.vendorKey,
-          modelAuto: true,
-        },
-        updateNode,
-      )
-      return
+    if (!value) {
+      const target = autoModelResolved ?? computeNodeAutoModel(mediaKind, modelOptions, orderedVendorKeys)
+      if (target) {
+        applyPickedNodeModel(
+          {
+            node: currentNode,
+            nodes,
+            edges,
+            modelOptions,
+            value: target.option.value,
+            vendor: target.vendorKey,
+            modelAuto: true,
+          },
+          updateNode,
+        )
+        return
+      }
     }
     applyPickedNodeModel({ node: currentNode, nodes, edges, modelOptions, value, vendor, modelAuto: false }, updateNode)
   }

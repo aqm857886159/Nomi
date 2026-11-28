@@ -16,6 +16,7 @@ import {
   type GenerationModelDefault,
 } from '../../electron/shared/contracts/generationModelDefaultsContract'
 import { resolveModelArchetype } from '../../electron/shared/modelArchetypes'
+import { rowServesMode } from '../../electron/shared/modelPublication'
 import { translateModelDisplayText } from '../i18n/modelDisplayText'
 import type { ModelCatalogModelDto } from '../workbench/api/modelCatalogApi'
 import { dedupeModelOptions } from './modelIdentity'
@@ -106,9 +107,14 @@ function ladderRankOf(mediaKind: GenerationDefaultMediaKind, option: ModelOption
   return best
 }
 
-function optionArchetype(option: ModelOption) {
+function classifyOptionArchetype(
+  mediaKind: GenerationDefaultMediaKind,
+  option: ModelOption,
+  keyEndsWithSample: boolean,
+): { isSample: boolean; isNicheOnly: boolean } {
+  if (keyEndsWithSample) return { isSample: true, isNicheOnly: false }
   const modelKey = option.modelKey || option.value
-  return resolveModelArchetype(
+  const archetype = resolveModelArchetype(
     {
       modelKey,
       modelAlias: option.modelAlias ?? undefined,
@@ -117,30 +123,20 @@ function optionArchetype(option: ModelOption) {
     },
     { variant: { variantId: undefined, modelId: modelKey } },
   )
+  if (archetype?.sampleOf) return { isSample: true, isNicheOnly: false }
+  const isNicheOnly =
+    mediaKind === 'image' &&
+    Boolean(
+      archetype &&
+        archetype.modes.length > 0 &&
+        archetype.modes.every((mode) => mode.id === 'upscale' || mode.id === 'layer_split'),
+    )
+  return { isSample: false, isNicheOnly }
 }
 
-function isSampleDraftOption(option: ModelOption): boolean {
-  const key = (option.modelKey || option.value || '').trim().toLowerCase()
-  if (key.endsWith('-sample')) return true
-  return Boolean(optionArchetype(option)?.sampleOf)
-}
-
-function isNicheUtilityOnlyOption(mediaKind: GenerationDefaultMediaKind, option: ModelOption): boolean {
-  if (mediaKind !== 'image') return false
-  const archetype = optionArchetype(option)
-  if (!archetype || archetype.modes.length === 0) return false
-  return archetype.modes.every((mode) => mode.id === 'upscale' || mode.id === 'layer_split')
-}
-
-function displayLabelForOption(options: readonly ModelOption[], picked: ModelOption): string {
-  const group = dedupeModelOptions([...options]).find((model) =>
-    model.providers.some(
-      (provider) =>
-        provider.option === picked ||
-        (provider.option.value === picked.value && (provider.vendor || '') === (picked.vendor || '')),
-    ),
-  )
-  return translateModelDisplayText(group?.label || picked.label || picked.modelKey || picked.value || '')
+function displayLabelForOption(picked: ModelOption): string {
+  const groupLabel = dedupeModelOptions([picked])[0]?.label
+  return translateModelDisplayText(groupLabel || picked.label || picked.modelKey || picked.value || '')
 }
 
 /**
@@ -159,7 +155,7 @@ export function resolveAutoGenerationModel({
   orderedVendorKeys?: readonly string[]
   isAiling?: AutoModelAilingProbe
 }): ResolvedAutoGenerationModel | null {
-  const candidates = options
+  const preSorted = options
     .map((option, index) => {
       const modelKey = (option.modelKey || option.value || '').trim()
       const vendorKey = (typeof option.vendor === 'string' ? option.vendor : '').trim()
@@ -169,51 +165,73 @@ export function resolveAutoGenerationModel({
         modelKey,
         vendorKey,
         ladderRank: ladderRankOf(mediaKind, option),
-        isSample: isSampleDraftOption(option),
-        isNicheOnly: isNicheUtilityOnlyOption(mediaKind, option),
+        keyEndsWithSample: modelKey.toLowerCase().endsWith('-sample'),
       }
     })
     .filter((entry) => Boolean(entry.modelKey))
 
-  if (candidates.length === 0) return null
+  if (preSorted.length === 0) return null
 
-  candidates.sort((a, b) => (
-    Number(a.isSample) - Number(b.isSample) ||
-    Number(a.isNicheOnly) - Number(b.isNicheOnly) ||
-    a.ladderRank - b.ladderRank ||
-    compareVendorLanding(a.vendorKey || null, b.vendorKey || null, orderedVendorKeys) ||
-    a.index - b.index
-  ))
+  preSorted.sort(
+    (a, b) =>
+      Number(a.keyEndsWithSample) - Number(b.keyEndsWithSample) ||
+      a.ladderRank - b.ladderRank ||
+      compareVendorLanding(a.vendorKey || null, b.vendorKey || null, orderedVendorKeys) ||
+      a.index - b.index,
+  )
 
-  const healthy = candidates.filter((entry) => !isAiling({ modelKey: entry.modelKey, vendor: entry.vendorKey }))
-  const chosen = healthy[0] ?? candidates[0]!
+  // 按需惰性解析 archetype：常规情况下第 1 个梯队命中且健康的候选只调 1 次 resolveModelArchetype，
+  // 彻底避免 200 模型目录下对全部候选项逐一跑 400 次档案解析。
+  const classified: Array<{
+    option: ModelOption
+    index: number
+    modelKey: string
+    vendorKey: string
+    ladderRank: number
+    isSample: boolean
+    isNicheOnly: boolean
+    ailing: boolean
+  }> = []
+
+  let chosen: (typeof classified)[number] | undefined
+  for (const entry of preSorted) {
+    const { isSample, isNicheOnly } = classifyOptionArchetype(mediaKind, entry.option, entry.keyEndsWithSample)
+    const ailing = Boolean(isAiling({ modelKey: entry.modelKey, vendor: entry.vendorKey }))
+    const record = { ...entry, isSample, isNicheOnly, ailing }
+    if (!isSample && !isNicheOnly && !ailing) {
+      chosen = record
+      break
+    }
+    classified.push(record)
+  }
+
+  if (!chosen) {
+    classified.sort(
+      (a, b) =>
+        Number(a.isSample) - Number(b.isSample) ||
+        Number(a.isNicheOnly) - Number(b.isNicheOnly) ||
+        a.ladderRank - b.ladderRank ||
+        compareVendorLanding(a.vendorKey || null, b.vendorKey || null, orderedVendorKeys) ||
+        a.index - b.index,
+    )
+    chosen = classified.find((entry) => !entry.ailing) ?? classified[0]!
+  }
 
   return {
     option: chosen.option,
     vendorKey: chosen.vendorKey,
     modelKey: chosen.modelKey,
-    displayName: displayLabelForOption(options, chosen.option),
+    displayName: displayLabelForOption(chosen.option),
     ladderRank: chosen.ladderRank,
     isVendorFallback: chosen.ladderRank > 0,
   }
 }
 
-/** 目录行在某任务下是否可执行：主进程 `availability.usable` 为真，且发布模式包含该任务（轻量单测夹具未填 publishedModes 时兼容放行）。 */
+/** 目录行在某任务下是否可执行：直接复用主进程与画布共用的唯一发布真闸 `rowServesMode`（`availability.usable` + `publishedModes` fail-closed）。 */
 export function catalogRowServesTask(row: ModelCatalogModelDto, taskKind: GenerationDefaultTaskKind): boolean {
   const mediaKind = taskKind === 'text_to_image' || taskKind === 'image_edit' ? 'image' : 'video'
-  if (row.kind !== mediaKind || row.availability?.usable !== true || !row.vendorKey || !row.modelKey) return false
-  if (Array.isArray(row.publishedModes) && row.publishedModes.length > 0) {
-    return row.publishedModes.includes(taskKind)
-  }
-  // 轻量夹具未给 publishedModes 时，若能认出内置档案，按档案实际支持的 transportTaskKind 判。
-  const archetype = resolveModelArchetype(
-    { modelKey: row.modelKey, modelAlias: row.modelAlias, vendorKey: row.vendorKey, meta: row.meta },
-    { variant: { variantId: undefined, modelId: row.modelKey } },
-  )
-  if (archetype && archetype.modes.length > 0) {
-    return archetype.modes.some((mode) => mode.transportTaskKind === taskKind)
-  }
-  return true
+  if (row.kind !== mediaKind || !row.vendorKey || !row.modelKey) return false
+  return rowServesMode(row, taskKind)
 }
 
 export function catalogRowsToTaskModelOptions(
@@ -261,9 +279,9 @@ export type SingleCapabilityFallbackInfo = Readonly<{
 }>
 
 /**
- * 检查用户在设置页为某一媒介手选的 `(vendorKey, modelKey)` 是否**只能做其中一件事**（edge.single-capability-pick）：
- * - 同时考虑同供应商下的 canonical 兄弟行（如 Kie 把同一款 GPT Image 拆成 text-to-image 与 image-to-image 两行时，该款模型在 Kie 上两件事都能做，不误报单能力）。
- * - 若确实只支持一个子任务（如 Z-Image Turbo 只能文字出图），返回受限子任务、缺失子任务、以及缺失子任务下自动会跑的模型显示名。
+ * 检查用户在设置页为某一媒介手选的精确 `(vendorKey, modelKey)` 目录行是否**只能做其中一件事**（edge.single-capability-pick）：
+ * - 按精确 `(vendorKey, modelKey)` 行调用 `catalogRowServesTask` 判定两项子能力（与运行时 `resolveDefaultModelOption` 及 `createGenerationDefaultModelResolver` 1:1 同源）。
+ * - 若该行只支持一个子任务（如 Z-Image Turbo 只能文字出图，或 Kie 拆分出的单任务行），返回受限子任务、缺失子任务、以及缺失子任务下自动会跑的模型显示名。
  */
 export function inspectSingleCapabilityPick({
   models,
@@ -281,11 +299,12 @@ export function inspectSingleCapabilityPick({
   isAiling?: AutoModelAilingProbe
 }): SingleCapabilityFallbackInfo | null {
   if (!picked) return null
-  const usableKindRows = models.filter(
-    (row) => row.kind === mediaKind && row.availability?.usable === true && row.vendorKey && row.modelKey,
-  )
-  const targetRow = usableKindRows.find(
-    (row) => row.vendorKey === picked.vendorKey && row.modelKey === picked.modelKey,
+  const targetRow = models.find(
+    (row) =>
+      row.kind === mediaKind &&
+      row.availability?.usable === true &&
+      row.vendorKey === picked.vendorKey &&
+      row.modelKey === picked.modelKey,
   )
   if (!targetRow) return null
 
@@ -299,7 +318,7 @@ export function inspectSingleCapabilityPick({
   const supportedTask = servesPrimary ? primaryTask : secondaryTask
   const missingTask = servesPrimary ? secondaryTask : primaryTask
   const missingOptions = catalogRowsToTaskModelOptions(models, vendorNameOf, missingTask)
-  const fallbackAuto = resolveAutoGenerationModel({
+  const fallback = resolveAutoGenerationModel({
     mediaKind,
     options: missingOptions,
     orderedVendorKeys,
@@ -308,6 +327,6 @@ export function inspectSingleCapabilityPick({
   return {
     supportedTask,
     missingTask,
-    fallbackModelName: fallbackAuto?.displayName ?? null,
+    fallbackModelName: fallback?.displayName ?? null,
   }
 }

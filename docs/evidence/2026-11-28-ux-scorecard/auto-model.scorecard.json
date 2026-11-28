@@ -8,7 +8,7 @@
     "added": [
       "唯一「自动」解析真源 src/config/autoGenerationModel.ts（推荐梯队 + 本机可用连接 + 供应商偏好序 + 近期连败避让）",
       "设置下拉首项 policy.picker-auto-option 与节点模型下拉首项 node.picker-auto-option（带副标与分隔线）",
-      "单能力手选提示 edge.single-capability-pick、供应商降级显示 edge.vendor-fallback、零模型空态「去接入供应商」edge.none-available"
+      "单能力手选提示 edge.single-capability-pick、供应商降级显示 edge.vendor-fallback、零模型空态「连接模型」edge.none-available"
     ],
     "changed": [
       "设置 › AI 策略「新建节点默认用哪个模型」从 4 行收成「图片 / 视频」2 行（schemaVersion: 2）",

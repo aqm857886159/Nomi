@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   IMAGE_AUTO_MODEL_LADDER,
   VIDEO_AUTO_MODEL_LADDER,
+  catalogRowServesTask,
   inspectSingleCapabilityPick,
   resolveAutoGenerationModel,
   resolveCatalogAutoGenerationModel,
@@ -114,19 +115,39 @@ describe('resolveAutoGenerationModel (single source of truth for Auto · <model>
     expect(picked?.displayName).toBe('Seedance 2.5')
   })
 
-  it('returns null when zero usable models exist (auto.no-name-for-unusable)', () => {
+  it('returns null when zero usable models exist or publishedModes is empty/missing (auto.no-name-for-unusable & rowServesMode parity)', () => {
     expect(resolveAutoGenerationModel({ mediaKind: 'image', options: [] })).toBeNull()
+    const unusableRow = dto({
+      vendorKey: 'apimart',
+      modelKey: 'gpt-image-2.6-sunburst',
+      labelZh: 'GPT Image 2.6 Sunburst',
+      kind: 'image',
+      availability: { usable: false, reason: 'credential_missing' },
+    })
+    const emptyPublishedModesRow = dto({
+      vendorKey: 'apimart',
+      modelKey: 'gpt-image-2.6-sunburst',
+      labelZh: 'GPT Image 2.6 Sunburst',
+      kind: 'image',
+      publishedModes: [],
+    })
+    const missingPublishedModesRow = {
+      ...dto({
+        vendorKey: 'apimart',
+        modelKey: 'gpt-image-2.6-sunburst',
+        labelZh: 'GPT Image 2.6 Sunburst',
+        kind: 'image',
+      }),
+      publishedModes: undefined,
+    } as unknown as ModelCatalogModelDto
+
+    expect(catalogRowServesTask(unusableRow, 'text_to_image')).toBe(false)
+    expect(catalogRowServesTask(emptyPublishedModesRow, 'text_to_image')).toBe(false)
+    expect(catalogRowServesTask(missingPublishedModesRow, 'text_to_image')).toBe(false)
+
     expect(
       resolveCatalogAutoGenerationModel({
-        models: [
-          dto({
-            vendorKey: 'apimart',
-            modelKey: 'gpt-image-2.6-sunburst',
-            labelZh: 'GPT Image 2.6 Sunburst',
-            kind: 'image',
-            availability: { usable: false, reason: 'credential_missing' },
-          }),
-        ],
+        models: [unusableRow, emptyPublishedModesRow, missingPublishedModesRow],
         vendorNameOf: (k) => k,
         mediaKind: 'image',
       }),

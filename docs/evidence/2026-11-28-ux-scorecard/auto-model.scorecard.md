@@ -8,7 +8,7 @@
 
 **用户这次能完成：**在画布新建图片或视频节点时一眼看到「自动 · 实际模型名」（不随上一张卡手选带偏，加参考图切改图名字不变）；在设置 › AI 策略用「图片 / 视频」2 行统一管理默认模型，并在首选不可用、单能力手选或零可用模型时看到诚实回退与接入入口
 
-**能力变化：**新增：唯一「自动」解析真源 src/config/autoGenerationModel.ts（推荐梯队 + 本机可用连接 + 供应商偏好序 + 近期连败避让）、设置下拉首项 policy.picker-auto-option 与节点模型下拉首项 node.picker-auto-option（带副标与分隔线）、单能力手选提示 edge.single-capability-pick、供应商降级显示 edge.vendor-fallback、零模型空态「去接入供应商」edge.none-available；改变：设置 › AI 策略「新建节点默认用哪个模型」从 4 行收成「图片 / 视频」2 行（schemaVersion: 2）、画布新建节点左下模型胶囊默认印「自动 · 实际模型名」（窄生成框放不下时参数胶囊自动换行，模型名不截断）；去掉：新节点跟随上一张卡记忆（lastGenerationChoice / rememberGenerationChoice）、旧 4 行按子任务拆分的默认模型设置界面与 schemaVersion: 1 迁移包袱（SG-3 升级回到自动）
+**能力变化：**新增：唯一「自动」解析真源 src/config/autoGenerationModel.ts（推荐梯队 + 本机可用连接 + 供应商偏好序 + 近期连败避让）、设置下拉首项 policy.picker-auto-option 与节点模型下拉首项 node.picker-auto-option（带副标与分隔线）、单能力手选提示 edge.single-capability-pick、供应商降级显示 edge.vendor-fallback、零模型空态「连接模型」edge.none-available；改变：设置 › AI 策略「新建节点默认用哪个模型」从 4 行收成「图片 / 视频」2 行（schemaVersion: 2）、画布新建节点左下模型胶囊默认印「自动 · 实际模型名」（窄生成框放不下时参数胶囊自动换行，模型名不截断）；去掉：新节点跟随上一张卡记忆（lastGenerationChoice / rememberGenerationChoice）、旧 4 行按子任务拆分的默认模型设置界面与 schemaVersion: 1 迁移包袱（SG-3 升级回到自动）
 
 ## 结果
 

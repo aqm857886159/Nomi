@@ -25,7 +25,7 @@
   ],
   "constraints": [
     { "id": "auto.name-is-what-runs", "text": "「自动 · X」里的 X 必须是这次真会发出去的模型：按推荐梯队表 + 本机可用连接 + 连败避让算，和真正发送时用同一个解析函数，不另算一份。" },
-    { "id": "auto.no-name-for-unusable", "text": "推荐的模型本机用不了时，写本机实际会用的那个，不印用不了的名字；一个能用的都没有时写「暂无可用模型」并给「去接入供应商」。" }
+    { "id": "auto.no-name-for-unusable", "text": "推荐的模型本机用不了时，写本机实际会用的那个，不印用不了的名字；一个能用的都没有时写「暂无可用模型」并给「连接模型」。" }
   ],
   "priorArt": [
     {
@@ -88,7 +88,7 @@
     { "id": "node.model-chip-auto", "artboard": "SG-node", "label": "新卡生成框左下模型名胶囊写「自动 · 实际模型名」，不随上一张卡变；加参考图从文字出图变改图时名字不变（选项 A）", "change": "changed", "states": ["selected", "zh-en", "narrow", "long-text"], "component": "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx", "anchor": "[data-board=\"node.model-chip-auto\"]", "status": "implemented", "owner": "S-G", "assertions": ["board:AutoModel/node.model-chip-auto"] },
     { "id": "node.picker-auto-option", "artboard": "SG-node", "label": "节点模型下拉最上面一行「自动 · 实际模型名」+ 副标「按设置里的默认 · 这件事现在最强的」", "change": "new", "states": ["selected", "hover", "zh-en"], "component": "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx", "anchor": "[data-board=\"node.picker-auto-option\"]", "status": "implemented", "owner": "S-G", "assertions": ["board:AutoModel/node.picker-auto-option"] },
     { "id": "edge.vendor-fallback", "artboard": "SG-edges", "label": "推荐的模型本机用不了（例：只接了 Kie，2.6 只有 APIMart 有）：写本机实际会用的模型（GPT Image 2.5 Sunburst），不印用不了的名字", "change": "new", "states": ["disabled", "zh-en"], "component": "src/workbench/settings/DefaultGenerationModelsSection.tsx", "anchor": "[data-board=\"edge.vendor-fallback\"]", "status": "implemented", "owner": "S-G", "assertions": ["board:AutoModel/edge.vendor-fallback"] },
-    { "id": "edge.none-available", "artboard": "SG-edges", "label": "一个能用的都没有：两行都写「自动 · 暂无可用模型」，下面「去接入供应商」", "change": "new", "states": ["empty", "zh-en"], "component": "src/workbench/settings/DefaultGenerationModelsSection.tsx", "anchor": "[data-board=\"edge.none-available\"]", "status": "implemented", "owner": "S-G", "assertions": ["board:AutoModel/edge.none-available"] },
+    { "id": "edge.none-available", "artboard": "SG-edges", "label": "一个能用的都没有：两行都写「自动 · 暂无可用模型」，下面「连接模型」（遵控件文案 ≤4 字契约与全仓统一入口词）", "change": "new", "states": ["empty", "zh-en"], "component": "src/workbench/settings/DefaultGenerationModelsSection.tsx", "anchor": "[data-board=\"edge.none-available\"]", "status": "implemented", "owner": "S-G", "assertions": ["board:AutoModel/edge.none-available"] },
     { "id": "edge.single-capability-pick", "artboard": "SG-edges", "label": "手选了只能做一件事的模型（例：Z-Image Turbo 只能文字出图）：胶囊写手选的名字，副标改成「只能文字出图；改图时用自动（实际模型名）」", "change": "new", "states": ["selected", "zh-en", "long-text"], "component": "src/workbench/settings/DefaultGenerationModelsSection.tsx", "anchor": "[data-board=\"edge.single-capability-pick\"]", "status": "implemented", "owner": "S-G", "assertions": ["board:AutoModel/edge.single-capability-pick"] }
   ],
   "functionCensus": [

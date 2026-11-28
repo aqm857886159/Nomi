@@ -67,7 +67,13 @@ export function buildDefaultModelOptions(
   const decodeMap = new Map<string, GenerationModelDefault>()
   const encodeMap = new Map<string, string>()
   // 「能不能用」只认主进程那一个答案（model.availability.usable）。
-  const usable = models.filter((model) => model.availability.usable && model.vendorKey && model.modelKey)
+  const usable = models.filter(
+    (model) =>
+      model.availability.usable &&
+      model.vendorKey &&
+      model.modelKey &&
+      (!Array.isArray(model.publishedModes) || model.publishedModes.length > 0),
+  )
 
   usable.forEach((model, index) => {
     const id = identityId(index)
@@ -122,7 +128,7 @@ export function buildDefaultModelOptions(
     const wanted = KIND_OF_TASK[taskKind]
     const options: NomiSelectOption[] = [{ value: '', label: autoLabel }]
     const candidates = usable.flatMap((model, index) =>
-      model.kind === wanted && (!model.publishedModes?.length || model.publishedModes.includes(taskKind))
+      model.kind === wanted && (!Array.isArray(model.publishedModes) || model.publishedModes.includes(taskKind))
         ? [{ model, index, label: translateModelDisplayText(model.labelZh || model.modelKey) }]
         : [],
     )

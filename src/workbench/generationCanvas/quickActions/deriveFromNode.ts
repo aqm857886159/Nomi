@@ -3,6 +3,7 @@ import type { ModelOption } from '../../../config/models'
 import { connectionCreateVerdictsForSource } from '../agent/referenceEdgeCapability'
 import { withCanvasGestureContext } from '../events/canvasGestureContext'
 import { resolveAutoGenerationModel } from '../../../config/autoGenerationModel'
+import { peekVendorPreferenceOrder } from '../../common/useVendorPreference'
 import { getGenerationModelDefaults } from '../model/generationModelDefaults'
 import { isModelRecentlyAiling } from '../runner/modelHealthMemory'
 import type { GenerationCanvasEdgeMode, GenerationCanvasNode } from '../model/generationCanvasTypes'
@@ -199,6 +200,7 @@ export function pickDerivedModel(
   options: readonly ModelOption[],
   requires: 'image-edit' | 'upscale' | 'layer-split',
   readMappings?: VendorMappingsReader,
+  orderedVendorKeys: readonly string[] = peekVendorPreferenceOrder(),
 ): ModelOption | null {
   if (requires === 'upscale') return findUpscaleModelOption(options)
   const preferred = getGenerationModelDefaults().image
@@ -216,6 +218,7 @@ export function pickDerivedModel(
   const autoOption = resolveAutoGenerationModel({
     mediaKind: 'image',
     options: options.filter(fits),
+    orderedVendorKeys,
     isAiling: isModelRecentlyAiling,
   })?.option
   return autoOption ?? options.find(fits) ?? null

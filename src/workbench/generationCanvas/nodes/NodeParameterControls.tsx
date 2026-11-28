@@ -98,7 +98,8 @@ import type { ModelVariantMenu } from '../../common/useDedupedModelSelect'
 import { isAspectRatioControl, parameterControlChangePatch } from './controls/parameterControlModel'
 import { useVendorPreferenceOrder } from '../../common/useVendorPreference'
 import { getGenerationModelDefaults, subscribeGenerationModelDefaults } from '../model/generationModelDefaults'
-import { resolveNodeAutoModelPicker } from './nodeAutoModelPicker'
+import { deriveGenerationDefaultMediaKind } from './defaultNodeModelSelection'
+import { computeNodeAutoModel, resolveNodeAutoModelPicker } from './nodeAutoModelPicker'
 
 type NodeParameterControlsProps = {
   node: GenerationCanvasNode
@@ -123,7 +124,7 @@ export default function NodeParameterControls({
     notify({ identity: `NodeParameterControls:${node.id}`, reason: 'interaction', message, level: 'inline', present: setUploadError })
   }, [node.id])
 
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { nodes, edges } = graph
   // 写入面由宿主接住（付费确认卡走它自己的草稿账本，确认前不碰画布）——见 nodeWriteAccess。
   const writeAccess = useNodeWriteAccess()
@@ -234,12 +235,22 @@ export default function NodeParameterControls({
     getGenerationModelDefaults,
     getGenerationModelDefaults,
   )
+  const autoMediaKind =
+    section === 'parameters' || section === 'all'
+      ? deriveGenerationDefaultMediaKind({ isImageLike, isVideoLike })
+      : null
+  const autoModelResolved = React.useMemo(
+    () => computeNodeAutoModel(autoMediaKind, modelOptions, orderedVendorKeys),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- i18n.language 驱动自动模型显示名重算
+    [autoMediaKind, modelOptions, orderedVendorKeys, i18n.language],
+  )
   const { isAutoModel, leadingAutoOption, handleModelChange } = resolveNodeAutoModelPicker({
     node,
     meta,
     modelOptions,
     isImageLike,
     isVideoLike,
+    autoModelResolved,
     orderedVendorKeys,
     savedDefaults,
     t,
@@ -310,7 +321,13 @@ export default function NodeParameterControls({
       const nextOption = findModelOptionByIdentifier(modelOptions, value, vendor) || null
       const nextArchetype = resolveArchetypeForOption(nextOption, { variantId, modelId: undefined })
       if (!nextArchetype) return
-      updateNode(node.id, { meta: applyArchetypeVariantSwitch(getLatestMeta(), nextArchetype, variantId) })
+      updateNode(node.id, {
+        meta: {
+          ...applyArchetypeVariantSwitch(getLatestMeta(), nextArchetype, variantId),
+          modelAuto: false,
+          modelFromDefault: false,
+        },
+      })
       setOpenSlotKey('')
     },
   }
