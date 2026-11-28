@@ -92,7 +92,7 @@
         "current": 65.6,
         "n": 5,
         "basis": "measured",
-        "note": "perf:scenarios composer-open-model-menu-models-200 --measure-only（dirty: false）；p95 65.7 ms，长任务 0 个，预算 100 ms"
+        "note": "perf:scenarios composer-open-model-menu-models-200 --measure-only（dirty: false）；p95 65.8 ms，长任务 0 个，预算 100 ms"
       }
     ]
   },

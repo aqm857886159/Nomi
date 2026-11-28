@@ -121,7 +121,7 @@
 - **关联性能场景**：`composer-open-model-menu-models-200`（200 个可用模型规模下打开生成框左下模型下拉，含本次新增首项 `node.picker-auto-option` 与 `resolveAutoGenerationModel` 计算）。
 - **预算**：中位数 ≤ `100 ms`（见 `docs/engineering/perf-scenarios.md`）。
 - **复杂度保证**：`resolveAutoGenerationModel` 按需惰性解析候选档案、单遍命中即停且单条 `dedupeModelOptions` 算出展示名（常见命中首推仅 1 次查表，无 200 全量去重与 `section='references'` 重复调用）；`NomiSelect` 选项节点树对 `dropdownOpened` 切换记忆化缓存。
-- **实测证据落点**：`docs/evidence/2026-11-28-auto-model-perf/composer-open-model-menu-models-200.json`（干净提交 HEAD 5 次实测：中位数 `65.6 ms` / p95 `65.7 ms` / 长任务 `0` 个，低于预算 `100 ms`；基线 `40.9 ms` 采自 `24GB` 120Hz 宿主，本机 `16GB` 60Hz `rAF` 4 帧固定下界 `4 × 16.4 ms ≈ 65.6 ms`）。
+- **实测证据落点**：`docs/evidence/2026-11-28-auto-model-perf/composer-open-model-menu-models-200.json`（干净提交 HEAD 5 次实测：中位数 `65.6 ms` / p95 `65.8 ms` / 长任务 `0` 个，低于预算 `100 ms`；基线 `40.9 ms` 采自 `24GB` 120Hz 宿主，本机 `16GB` 60Hz `rAF` 4 帧固定下界 `4 × 16.4 ms ≈ 65.6 ms`）。
 
 ---
 
