@@ -28,10 +28,11 @@ import { useDedupedModelSelect, type ModelVariantMenu } from '../../common/useDe
 import { AdvancedSettingsIconButton, AdvancedSettingsSection } from './controls/AdvancedSettings'
 import { NodePromptToolCluster } from './NodePromptToolCluster'
 import { resolveAnchoredPopoverPlacement } from '../../../design/anchoredPopoverPlacement'
+import { ParameterOptionGroup, ParameterPanelGroup } from './controls/ParameterControlBody'
+import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
 import {
   ComposerFooterConnectButton,
   EmptyModelCatalogControl,
-  ParameterPanelScrollContent,
 } from './InlineParameterBarParts'
 
 const PANEL_W = 320
@@ -218,36 +219,9 @@ export default function InlineParameterBar({
 
   const modelSelectValue = forceLeadingModelSelected && leadingModelOption ? '' : modelSelect.modelValue
   const neverTruncateModel = Boolean(leadingModelOption?.neverTruncate && modelSelectValue === '')
-  const hasLeadingOption = Boolean(leadingModelOption)
-  const leadingOptionLabel = leadingModelOption?.label ?? ''
-  const leadingOptionDescription = leadingModelOption?.description
-  const leadingOptionIcon = leadingModelOption?.icon
-  const leadingOptionDividerAfter = leadingModelOption?.dividerAfter
-  const leadingOptionBoardAnchor = leadingModelOption?.boardAnchor
   const mergedModelOptions = React.useMemo(
-    () =>
-      hasLeadingOption
-        ? [
-            {
-              value: '',
-              label: leadingOptionLabel,
-              description: leadingOptionDescription,
-              icon: leadingOptionIcon,
-              dividerAfter: leadingOptionDividerAfter,
-              boardAnchor: leadingOptionBoardAnchor,
-            },
-            ...modelSelect.modelOptions,
-          ]
-        : modelSelect.modelOptions,
-    [
-      hasLeadingOption,
-      leadingOptionLabel,
-      leadingOptionDescription,
-      leadingOptionIcon,
-      leadingOptionDividerAfter,
-      leadingOptionBoardAnchor,
-      modelSelect.modelOptions,
-    ],
+    () => (leadingModelOption ? [{ value: '', ...leadingModelOption }, ...modelSelect.modelOptions] : modelSelect.modelOptions),
+    [leadingModelOption, modelSelect.modelOptions],
   )
   const panelControls = footer ? renderedControls.filter((control) => parameterPlacement(control) === 'panel') : renderedControls
   const advancedControls = footer ? renderedControls.filter((control) => parameterPlacement(control) === 'advanced') : []
@@ -412,14 +386,8 @@ export default function InlineParameterBar({
     const work = trigger.closest('[data-shell-main]')?.getBoundingClientRect()
     const boundsTop = Math.max(0, work?.top ?? 0)
     const boundsBottom = Math.min(vh, work?.bottom ?? vh)
-    const placed = resolveAnchoredPopoverPlacement(
-      rect,
-      { width: PANEL_W, height: scroller.scrollHeight + 2 },
-      'center',
-      PANEL_GAP,
-      { width: window.innerWidth, height: boundsBottom - boundsTop, top: boundsTop },
-      'top',
-    )
+    const natural = scroller.scrollHeight + 2
+    const placed = resolveAnchoredPopoverPlacement(rect, { width: PANEL_W, height: natural }, 'center', PANEL_GAP, { width: window.innerWidth, height: boundsBottom - boundsTop, top: boundsTop }, 'top')
     const side: 'above' | 'below' = placed.top < rect.top ? 'above' : 'below'
     const room = side === 'above' ? rect.top - PANEL_GAP - boundsTop - 8 : boundsBottom - 8 - rect.bottom - PANEL_GAP
     setPanelInit({
@@ -465,7 +433,7 @@ export default function InlineParameterBar({
     const hasAdvanced = advancedControls.length > 0
     return (
       <div className={cn('flex w-full min-w-0 shrink-0 flex-col', footer.className)} {...footer.attrs}>
-        <div ref={footerRowRef} data-node-composer-footer className={cn('flex w-full min-w-0 items-center gap-2', (footer.wrap || autoWrapOnCramp) ? 'flex-wrap' : 'flex-nowrap')}>
+        <div ref={footerRowRef} data-node-composer-footer className={cn('flex w-full min-w-0 items-center gap-2', autoWrapOnCramp ? 'flex-wrap' : (footer.wrap ? 'flex-wrap' : 'flex-nowrap'))}>
           <div data-bar-segment="model-params" className={cn('flex flex-1 items-center', !autoWrapOnCramp && 'min-w-0')}>{params}</div>
           {footer.tools || hasAdvanced ? (
             <NodePromptToolCluster ariaLabel={footer.toolsLabel ?? t('generationCommon.composerBarV1.promptTools')}>
@@ -523,23 +491,38 @@ export default function InlineParameterBar({
         boxShadow: 'var(--workbench-shadow-pop)',
       }}
     >
-      <ParameterPanelScrollContent
-        maxHeight={panelInit?.maxHeight}
-        modeChoices={modeChoices}
-        activeModeId={activeModeId}
-        modeLabel={modeLabel}
-        onModeSelect={onModeSelect}
-        panelControls={panelControls}
-        controlNotices={controlNotices}
-        meta={meta}
-        onCatalogControlChange={onCatalogControlChange}
-        onParameterControlChange={onParameterControlChange}
-        hasProvider={hasProvider}
-        providerValue={modelSelect.providerValue}
-        providerOptions={modelSelect.providerOptions}
-        onProviderPick={modelSelect.onProviderPick}
-        panelFooter={panelFooter}
-      />
+      <div
+        className={cn(NODE_SCROLL_REGION_CLASS_NAME, 'flex flex-col gap-3 overflow-y-auto overscroll-contain rounded-nomi-lg p-3')}
+        style={{ maxHeight: panelInit?.maxHeight }}
+      >
+        {modeChoices?.length && onModeSelect ? (
+          <div className="flex flex-col gap-1.5" data-agent-generation-mode="true">
+            <div className="text-micro font-semibold leading-none text-nomi-ink-40">{modeLabel || t('generationCommon.parameters.generationMode')}</div>
+            <ParameterOptionGroup
+              ariaLabel={modeLabel || t('generationCommon.parameters.generationMode')}
+              value={activeModeId ?? ''}
+              rawOptions={modeChoices.map((choice) => ({ value: choice.id, text: choice.label, ...(choice.limitTip ? { hint: choice.limitTip } : {}) }))}
+              onChange={onModeSelect}
+            />
+          </div>
+        ) : null}
+        {panelControls.map((control) => (
+          <ParameterPanelGroup key={control.key} control={control} notice={controlNotices?.[control.key]} {...controlWiring} />
+        ))}
+        {hasProvider ? (
+          <div className="flex flex-col gap-1.5">
+            <div className="text-micro font-semibold leading-none text-nomi-ink-40">{t('generationCommon.parameters.provider')}</div>
+            <ParameterOptionGroup
+              ariaLabel={t('generationCommon.parameters.provider')}
+              value={modelSelect.providerValue}
+              rawOptions={modelSelect.providerOptions.map((o) => ({ value: o.value, text: o.label }))}
+              onChange={modelSelect.onProviderPick}
+              requestedPurpose="provider"
+            />
+          </div>
+        ) : null}
+        {panelFooter ? <div className="border-t border-nomi-line-soft pt-2 text-micro text-nomi-ink-40" data-parameter-panel-footer="true">{panelFooter}</div> : null}
+      </div>
     </div>
   )
 

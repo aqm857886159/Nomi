@@ -99,7 +99,7 @@ import { isAspectRatioControl, parameterControlChangePatch } from './controls/pa
 import { useVendorPreferenceOrder } from '../../common/useVendorPreference'
 import { getGenerationModelDefaults, subscribeGenerationModelDefaults } from '../model/generationModelDefaults'
 import { deriveGenerationDefaultMediaKind } from './defaultNodeModelSelection'
-import { computeNodeAutoModel, resolveNodeAutoModelPicker } from './nodeAutoModelPicker'
+import { buildLeadingAutoModelOption, computeNodeAutoModel, resolveNodeAutoModelPicker } from './nodeAutoModelPicker'
 
 type NodeParameterControlsProps = {
   node: GenerationCanvasNode
@@ -244,7 +244,11 @@ export default function NodeParameterControls({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- i18n.language 驱动自动模型显示名重算
     [autoMediaKind, modelOptions, orderedVendorKeys, i18n.language],
   )
-  const { isAutoModel, leadingAutoOption, handleModelChange } = resolveNodeAutoModelPicker({
+  const leadingAutoOption = React.useMemo(
+    () => buildLeadingAutoModelOption(autoMediaKind, autoModelResolved, savedDefaults, t),
+    [autoMediaKind, autoModelResolved, savedDefaults, t],
+  )
+  const { isAutoModel, handleModelChange } = resolveNodeAutoModelPicker({
     node,
     meta,
     modelOptions,
@@ -252,8 +256,6 @@ export default function NodeParameterControls({
     isVideoLike,
     autoModelResolved,
     orderedVendorKeys,
-    savedDefaults,
-    t,
     latestNode,
     updateNode,
   })

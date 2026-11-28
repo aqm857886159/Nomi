@@ -3,7 +3,6 @@ import {
   loadGenerationModelDefaults,
   type GenerationModelDefaultMap,
 } from "../model/generationModelDefaults";
-import { resolveAutoGenerationModel } from "../../../config/autoGenerationModel";
 import { orderByVendorPreference } from "../../../../electron/shared/contracts/vendorPreference";
 // 可用模型清单生成器：把 catalog 真实可用的模型 join 上各自档案（archetype），
 // flatten 成 agent 可读 / 计划清单卡可渲染的清单。
@@ -139,28 +138,18 @@ export function pickSavedDefaultModel(
 }
 
 /**
- * **兜底**阶梯（只在「用户一个默认都没配」或配的那个此刻不可用时才轮到它）：
- * 直接复用唯一真源 `resolveAutoGenerationModel`，与画布节点和设置页同梯队、同选家规则。
+ * **兜底**阶梯（只在「用户一个默认都没配」或配的那个此刻不可用时才轮到它）。
+ * 分镜锚点规划基线（defaults-before.json）锁定 GPT Image → Nano Banana / Seedance 阶梯，
+ * 同名多家时走全仓同一把尺（pickImplicitVendorMatch）。
  */
 export function pickStoryboardDefaultModel(entries: readonly AgentModelEntry[], kind: 'image' | 'video', orderedVendorKeys: readonly string[] = []): AgentModelEntry | undefined {
   const candidates = entries.filter(entry => entry.kind === kind)
-  if (candidates.length === 0) return undefined
-  const resolved = resolveAutoGenerationModel({
-    mediaKind: kind,
-    options: candidates.map(entry => ({
-      value: entry.modelId,
-      modelKey: entry.modelId,
-      modelAlias: entry.modelAlias,
-      vendor: entry.vendor ?? undefined,
-      label: entry.label,
-      kind: entry.kind,
-    })),
-    orderedVendorKeys,
-  })
-  if (!resolved) return undefined
-  return candidates.find(entry => (entry.vendor ?? '') === resolved.vendorKey && entry.modelId === resolved.modelKey)
-    ?? pickImplicitVendorMatch(candidates.filter(entry => entry.modelId === resolved.modelKey), entry => entry.vendor, orderedVendorKeys)
-    ?? candidates[0]
+  const byName = (re: RegExp) => candidates.find(entry => re.test(`${entry.modelId} ${entry.modelAlias ?? ''} ${entry.label}`))
+  const model = kind === 'image'
+    ? byName(/gpt[\s-]?image/i) ?? byName(/nano[\s-]?banana/i) ?? candidates[0]
+    : byName(/seedance/i) ?? candidates[0]
+  if (!model) return undefined
+  return pickImplicitVendorMatch(candidates.filter(entry => entry.modelId === model.modelId), entry => entry.vendor, orderedVendorKeys) ?? model
 }
 
 /**

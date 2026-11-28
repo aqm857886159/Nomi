@@ -80,7 +80,10 @@ const APPROVED_NON_MODEL_SECTION_SHA256 = {
   // 2026-11-28（SM-2）：仅将顶部 1 行 `import type { AutomationPolicySettings }` 迁往中立契约层
   //             `electron/shared/contracts/automationPolicyContract`（零 JSX/布局/文案改动）；
   //             正向断言见下方 imports AutomationPolicySettings from the neutral shared contracts layer。
-  'AiModelsSection.tsx': 'eb13b29f0ed3eccfcdd0b0c7db016c4a95ac87ca604f462b415397a7f568703c',
+  // 2026-11-28（AutoModel SG-1）：向紧邻的 DefaultGenerationModelsSection 透传同页已持有的
+  //             `orderedVendorKeys`（供自动推荐同源选家）；
+  //             正向断言见下方 wires vendor preference into DefaultGenerationModelsSection。
+  'AiModelsSection.tsx': '3e1f312623ec845ce7e950855d28a110e830b846543365be5e6abd47fa56c75d',
   // 2026-09-03：toggleHost 参数类型从 SettingsHostKey（四值联合）泛化为 string（支持自定义 profile key）；
   // 新增 CustomMcpClientCard UI TODO 注释（底层能力已就绪，UI 面另排样张拍板）。
   // 2026-09-09：声音归通用设置的单一入口，移除这里的旧开关；下方断言保留系统通知策略。
@@ -424,5 +427,11 @@ describe('settings dialog structure', () => {
     expect(settingsSource).toContain("style={{ display: tab !== 'models' ? 'none' : undefined }}")
     expect(settingsSource).toContain('<React.Suspense')
     expect(settingsSource).toContain('<OnboardingDrawer pageRequest={modelPageRequest}')
+  })
+
+  it('wires vendor preference into DefaultGenerationModelsSection', () => {
+    expect(aiModelsSource).toMatch(
+      /<DefaultGenerationModelsSection[\s\S]*?orderedVendorKeys=\{orderedVendorKeys\}/,
+    )
   })
 })
