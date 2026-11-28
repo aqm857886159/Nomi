@@ -18,7 +18,7 @@ const cache = createSingleFlightCache<string, unknown>({
   maxEntries: 128, ttlMs: MAX_AGE, order: "fifo", evictBeforeSet: true,
   cacheResult: (body) => body !== null,
 });
-const accountCache = createSingleFlightCache<string, VendorPricePreview | null>({
+const authenticatedPriceCache = createSingleFlightCache<string, VendorPricePreview | null>({
   maxEntries: 256, ttlMs: MAX_AGE, order: "fifo", evictBeforeSet: true,
   cacheResult: (quote) => quote !== null,
 });
@@ -144,14 +144,14 @@ export async function readVendorPricePreview(query: VendorPriceQuery): Promise<V
 }
 
 /**
- * 官方 APIMart 已配有效 Bearer Key 时，优先走 `GET /v1/pricing/model` 获取当前账户折后真实价（会员 / 专属折扣，0 余额可查）。
+ * 官方 APIMart 已配有效 Bearer Key 时，优先走 `GET /v1/pricing/model` 获取当前凭据折后真实价（会员 / 专属折扣，零储值也可查）。
  * 按 `keyFingerprint + origin + model + 规范化参数` 单飞缓存 5 分钟，绝不撞 60 rpm 限流；未配 Key 或请求瞬断返回 null 回退公开价。
  */
-async function readAccountDiscountedPrice(
+async function readAuthenticatedDiscountedPrice(
   query: VendorPriceQuery,
   vendor: Vendor,
   origin: string,
-  accountModelPath: string,
+  authenticatedModelPath: string,
   catalog: CatalogState,
 ): Promise<VendorPricePreview | null> {
   if (vendor.enabled === false) return null;
@@ -178,7 +178,7 @@ async function readAccountDiscountedPrice(
   }
   const headers = authHeaders(vendorAuthSpec(vendor), apiKey);
   if (findIllegalHeader(headers)) return null;
-  const target = new URL(accountModelPath, origin);
+  const target = new URL(authenticatedModelPath, origin);
   target.searchParams.set("model", query.modelId);
   target.searchParams.set("n", String(query.count));
   if (query.resolution) target.searchParams.set("resolution", query.resolution);
@@ -189,7 +189,7 @@ async function readAccountDiscountedPrice(
   if (await authorizeSubmitDestination({ vendor, url: target.href, carriesCredential: true })) return null;
   const keyFingerprint = createHash("sha256").update(apiKey).digest("hex").slice(0, 16);
   const cacheKey = `${keyFingerprint}:${rewriteVendorUrl(target.href)}`;
-  return accountCache.getOrLoad(cacheKey, async () => {
+  return authenticatedPriceCache.getOrLoad(cacheKey, async () => {
     try {
       const response = await fetchVendorWithBaseFallback(target.href, {
         method: "GET",
@@ -233,8 +233,8 @@ export async function readPublicPriceListing(query: VendorPriceQuery): Promise<P
   const url = new URL(base);
   if (url.username || url.password || !["/", "/v1", "/v1/"].includes(url.pathname)
       || ![new URL(seed.baseUrl).origin, ...codeDeclaredFallbackOrigins(builtinKey)].includes(url.origin)) return none;
-  if ("accountModelPath" in pricing && typeof pricing.accountModelPath === "string") {
-    const discounted = await readAccountDiscountedPrice(query, vendor, url.origin, pricing.accountModelPath, catalog);
+  if ("authenticatedModelPath" in pricing && typeof pricing.authenticatedModelPath === "string") {
+    const discounted = await readAuthenticatedDiscountedPrice(query, vendor, url.origin, pricing.authenticatedModelPath, catalog);
     if (discounted) return { quote: discounted, gap: null };
   }
   const list = new URL(pricing.listPath, url.origin);

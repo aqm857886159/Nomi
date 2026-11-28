@@ -62,7 +62,7 @@ export const APIMART_VENDOR_SEED = {
   publicPricing: {
     listPath: "/api/pricing/models/all",
     modelPath: "/api/pricing/model",
-    accountModelPath: "/v1/pricing/model",
+    authenticatedModelPath: "/v1/pricing/model",
   },
   /**
    * 账户余额只读端点与官方充值入口（带邀请码）：与公开价目完全解耦，

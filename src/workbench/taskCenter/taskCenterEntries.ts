@@ -258,16 +258,6 @@ export function buildTaskCenterView(input: {
     }
     return reason
   }
-  const canRetryMemo = new Map<string, boolean>()
-  const canRetryFailure = (raw: string, run: GenerationNodeRunRecord | undefined): boolean => {
-    const key = `${run?.taskId ? '1' : '0'}|${isProductionRunRecord({ id: run?.id }) ? '1' : '0'}|${raw}`
-    let can = canRetryMemo.get(key)
-    if (can === undefined) {
-      can = generationFailureActions(raw, run).canRetry
-      canRetryMemo.set(key, can)
-    }
-    return can
-  }
 
   for (const entry of scopedEntries) {
     const node = nodeById.get(entry.nodeId)
@@ -311,7 +301,7 @@ export function buildTaskCenterView(input: {
           ? { kind: 'cancel_generation_queue', batchId: entry.batchId, nodeId: entry.nodeId }
           : group === 'running' && resolveRunningCancelKind(node) === 'interrupt'
             ? { kind: 'interrupt_generation', nodeId: entry.nodeId }
-            : group === 'done' && outcome === 'error' && canRetryFailure(retryFailureText, matchedRun ?? node?.runs?.[0])
+            : group === 'done' && outcome === 'error' && generationFailureActions(retryFailureText, matchedRun ?? node?.runs?.[0]).canRetry
               ? retryActionFor(entry.draftTaskId ?? matchedRun?.attempt?.draftTaskId, entry.nodeId, node, now, isLatestForNode)
               : recoverable
                 ? { kind: 'recover_generation', nodeId: entry.nodeId }
@@ -367,7 +357,7 @@ export function buildTaskCenterView(input: {
           target: { kind: 'canvas_node', nodeId: node.id },
           action: group === 'running' && isLatestForNode && resolveRunningCancelKind(node) === 'interrupt'
             ? { kind: 'interrupt_generation', nodeId: node.id }
-            : group === 'done' && outcome === 'error' && canRetryFailure(retryFailureText, run)
+            : group === 'done' && outcome === 'error' && generationFailureActions(retryFailureText, run).canRetry
               ? retryActionFor(draftTaskId, node.id, node, now, isLatestForNode)
               : recoverable
                 ? { kind: 'recover_generation', nodeId: node.id }
