@@ -27,18 +27,18 @@ import {
   LANE_IDENTITY_ROOT,
 } from './laneFileSystem.mjs';
 import {
+  convertV4SessionContentToV3,
+  DETACHED_TRACE_CUSTOM_TYPES,
   parseAnyLaneSessionHeader,
   upgradeV4SessionFileIfNeeded,
 } from './laneSessionV4Migration.mjs';
-import { LANE_TRACE_REDACTIONS_NOTE } from './laneTraceRedaction.mjs';
-import { laneTraceDirectory, LANE_TRACE_NOTE, writeLaneTrace, writeTraceFile, type LaneTraceTurn } from './laneTrace.mjs';
+import { laneTraceDirectory, writeLaneTrace, writeTraceFile, type LaneTraceTurn } from './laneTrace.mjs';
 import { refreshLiveLaneTrace } from './laneTraceRecorder.mjs';
 
 const LANE_LEAF_POINTER_NOTE = 'nomi.session.leaf';
-const DETACHED_TRACE_NOTES = new Set<string>([LANE_TRACE_NOTE, LANE_TRACE_REDACTIONS_NOTE]);
 
 function isDetachedTraceEntry(entry: SessionEntry): boolean {
-  return entry.type === 'custom' && entry.parentId === null && DETACHED_TRACE_NOTES.has(entry.customType);
+  return entry.type === 'custom' && entry.parentId === null && DETACHED_TRACE_CUSTOM_TYPES.has(entry.customType);
 }
 
 function isLeafPointerEntry(entry: SessionEntry): entry is Extract<SessionEntry, { type: 'custom' }> {
@@ -71,17 +71,29 @@ function restorePersistedLeaf(manager: PiSessionManager): void {
 }
 
 interface SessionManagerStatic {
+  new (
+    cwd: string,
+    sessionDir: string,
+    sessionFile: string | undefined,
+    persist: boolean,
+    newSessionOptions?: { id?: string; parentSession?: string },
+    preloadedFileEntries?: unknown[],
+  ): PiSessionManager;
   create(cwd: string, sessionDir?: string, options?: { id?: string }): PiSessionManager;
   open(path: string, sessionDir?: string, cwdOverride?: string): PiSessionManager;
   inMemory(cwd?: string): PiSessionManager;
 }
 
-let cachedSessionManagerClass: Promise<SessionManagerStatic> | undefined;
-function loadSessionManagerClass(): Promise<SessionManagerStatic> {
+interface SessionManagerModule {
+  SessionManager: SessionManagerStatic;
+  parseSessionEntries: (content: string) => unknown[];
+}
+
+let cachedSessionManagerModule: Promise<SessionManagerModule> | undefined;
+function loadSessionManagerModule(): Promise<SessionManagerModule> {
   // 直接定位包内 `./core/session-manager.js`，避免在打开项目只读历史路径上拖进 `pi-coding-agent/dist/index.js` CLI 桶。
   const moduleUrl = new URL('./core/session-manager.js', import.meta.resolve('@earendil-works/pi-coding-agent')).href;
-  return (cachedSessionManagerClass ??= (import(moduleUrl) as Promise<{ SessionManager: SessionManagerStatic }>)
-    .then((mod) => mod.SessionManager));
+  return (cachedSessionManagerModule ??= import(moduleUrl) as Promise<SessionManagerModule>);
 }
 
 /**
@@ -560,7 +572,11 @@ export async function deleteLaneSession(projectDir: string, laneName: string): P
   return true;
 }
 
-async function openExistingMetadata(metadata: LaneSessionMetadata, laneName: string): Promise<LaneSessionOpen> {
+async function openExistingMetadata(
+  metadata: LaneSessionMetadata,
+  laneName: string,
+  readOnly = false,
+): Promise<LaneSessionOpen> {
   if (openSessionPaths.has(metadata.path)) {
     throw alreadyOpenError(metadata.id);
   }
@@ -570,9 +586,29 @@ async function openExistingMetadata(metadata: LaneSessionMetadata, laneName: str
     openSessionPaths.delete(metadata.path);
   };
   try {
-    await upgradeV4SessionFileIfNeeded(metadata.path, laneName);
-    const SessionManager = await loadSessionManagerClass();
-    const manager = SessionManager.open(metadata.path, join(metadata.path, '..'), metadata.cwd);
+    const { SessionManager, parseSessionEntries } = await loadSessionManagerModule();
+    let manager: PiSessionManager | undefined;
+    if (readOnly) {
+      const firstLine = await readFirstLine(metadata.path);
+      const parsedHeader = firstLine ? parseAnyLaneSessionHeader(firstLine.replace(/\r$/, '')) : undefined;
+      if (parsedHeader?.format === 'v4') {
+        const rawV4 = await readFile(metadata.path, 'utf8');
+        const converted = convertV4SessionContentToV3(rawV4, laneName);
+        if (converted.migrated) {
+          manager = new SessionManager(
+            metadata.cwd,
+            join(metadata.path, '..'),
+            undefined,
+            false,
+            undefined,
+            parseSessionEntries(converted.v3Content),
+          );
+        }
+      }
+    } else {
+      await upgradeV4SessionFileIfNeeded(metadata.path, laneName);
+    }
+    manager ??= SessionManager.open(metadata.path, join(metadata.path, '..'), metadata.cwd);
     restorePersistedLeaf(manager);
     const session = createLaneSessionAdapter(manager, metadata, releaseOwner);
     transferred = true;
@@ -592,7 +628,7 @@ async function createNewSession(projectDir: string, laneName: string, explicitId
   const cwd = laneSessionCwd(laneName);
   await ensureLaneSessionsRoot(root);
   await ensureLaneSessionsRoot(dir);
-  const SessionManager = await loadSessionManagerClass();
+  const { SessionManager } = await loadSessionManagerModule();
   const manager = SessionManager.create(cwd, dir, explicitId ? { id: explicitId } : undefined);
   const rawFile = manager.getSessionFile();
   if (!rawFile) throw new Error('agent_lane_execute_failed');
@@ -608,11 +644,13 @@ async function createNewSession(projectDir: string, laneName: string, explicitId
   try {
     const header = manager.getHeader();
     if (!header) throw new Error('agent_lane_execute_failed');
-    // 以 `0o600` 原子建好首行表头并交给 `setSessionFile` 激活 `flushed = true`：
+    // 以 `0o600` 原子建好首行表头（显式覆写规范化 `cwd: /nomi-lane/<name>`，防止 Windows `resolvePath` 混入盘符）
+    // 并交给 `setSessionFile` 激活 `flushed = true`：
     //   1. 新项目第一次打开后列表与按 sessionId 重开立即可见（与 0.85.1 行为完全一致）；
     //   2. `nomi.input` 自定义 role 与纯 custom 笔记无需等首条 `user`/`assistant` 就能落盘；
     //   3. 文件从诞生起即为 `0o600`，不存在先 `0o644` 再 chmod 的竞争窗口。
-    await writeFile(filePath, `${JSON.stringify(header)}\n`, { mode: LANE_FILE_MODE, flag: 'wx' });
+    const diskHeader = { ...header, cwd };
+    await writeFile(filePath, `${JSON.stringify(diskHeader)}\n`, { mode: LANE_FILE_MODE, flag: 'wx' });
     await hardenLaneSessionFile(filePath);
     manager.setSessionFile(filePath);
     const info = await stat(filePath);
@@ -636,9 +674,10 @@ async function createNewSession(projectDir: string, laneName: string, explicitId
 }
 
 export async function openLaneSession(
-  options: { projectDir: string; laneName?: string; sessionId?: string; createSessionId?: string },
+  options: { projectDir: string; laneName?: string; sessionId?: string; createSessionId?: string; readOnly?: boolean },
 ): Promise<LaneSessionOpen> {
   const laneName = options.laneName ?? 'main';
+  const readOnly = options.readOnly === true;
   const laneKey = `${resolve(options.projectDir)}\u0000${laneName}`;
   if (openingLaneKeys.has(laneKey)) {
     throw alreadyOpenError(options.sessionId ?? `"${laneName}"`);
@@ -655,7 +694,7 @@ export async function openLaneSession(
         throw new Error('legacy-target-session-conflict');
       }
       return known[0]
-        ? await openExistingMetadata(known[0], laneName)
+        ? await openExistingMetadata(known[0], laneName, readOnly)
         : await createNewSession(options.projectDir, laneName, options.createSessionId);
     }
     if (options.sessionId === undefined) {
@@ -664,14 +703,14 @@ export async function openLaneSession(
         undefined,
       );
       return newest
-        ? await openExistingMetadata(newest, laneName)
+        ? await openExistingMetadata(newest, laneName, readOnly)
         : await createNewSession(options.projectDir, laneName);
     }
     const metadata = known.find((candidate) => candidate.id === options.sessionId);
     if (!metadata) {
       throw new Error(`Nomi lane session ${options.sessionId} is not on disk under ${laneSessionsRoot(options.projectDir)}`);
     }
-    return await openExistingMetadata(metadata, laneName);
+    return await openExistingMetadata(metadata, laneName, readOnly);
   } finally {
     openingLaneKeys.delete(laneKey);
   }

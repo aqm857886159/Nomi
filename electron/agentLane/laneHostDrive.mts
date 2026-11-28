@@ -597,11 +597,17 @@ export function createLaneHostDrive(deps: {
     return tracked;
   };
 
+  let recoveryAbortController: AbortController | null = null;
   if (interrupted.unpairedCalls.length > 0 && interrupted.assistantMessage) {
+    const controller = new AbortController();
+    recoveryAbortController = controller;
     activeDrivePromise = replayInterruptedToolCalls({
       laneName, session, history, interrupted, executableTools,
-      runBeforeToolHook, flushDeferredNotes, publish, driveOperation,
-    }).finally(() => { activeDrivePromise = null; });
+      runBeforeToolHook, flushDeferredNotes, publish, driveOperation, signal: controller.signal,
+    }).finally(() => {
+      if (recoveryAbortController === controller) recoveryAbortController = null;
+      activeDrivePromise = null;
+    });
   }
 
   return {
@@ -614,6 +620,7 @@ export function createLaneHostDrive(deps: {
       if (activeDrivePromise) await activeDrivePromise.catch(() => undefined);
     },
     abortLiveOperation: () => {
+      recoveryAbortController?.abort();
       if (liveOperation) {
         liveOperation.abortRequested = true;
         liveOperation.abortController.abort();

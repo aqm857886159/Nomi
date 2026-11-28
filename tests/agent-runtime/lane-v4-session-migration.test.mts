@@ -18,6 +18,35 @@ import { createLaneFixture } from './laneFixture.mjs';
 const V4_SESSION_ID = '08510000-0000-4000-8000-000000000001';
 const V4_CREATED_AT = 1_700_000_000_000;
 
+interface RawSessionManagerModule {
+  SessionManager: {
+    open(path: string, sessionDir?: string, cwdOverride?: string): {
+      getLeafId(): string | null;
+      getEntries(): Array<{ id: string; parentId: string | null; type: string; customType?: string }>;
+      buildSessionContext(): {
+        messages: unknown[];
+        thinkingLevel: string;
+        model: { provider: string; modelId: string } | null;
+      };
+    };
+  };
+}
+
+async function loadRawSessionManager(): Promise<RawSessionManagerModule['SessionManager']> {
+  const url = new URL('./core/session-manager.js', import.meta.resolve('@earendil-works/pi-coding-agent')).href;
+  const mod = (await import(url)) as RawSessionManagerModule;
+  return mod.SessionManager;
+}
+
+/**
+ * 严格按 `@earendil-works/pi-agent-core@0.85.1` `JsonlSessionRepo` 真实落盘线格式构造黄金夹具：
+ *   - 首行 `{ v: 4, kind: "header", storageVersion: 1, id, cwd, createdAt }`
+ *   - 扁平 `{ kind: "entry", seq, id, parentId, timestamp, type, ... }`
+ *   - 真实分支指针命名空间 `{ kind: "value", op: "set", namespace: "pi.branch.tip", key: "main", value: "e6" }`
+ *   - 配置命名空间 `{ kind: "value", op: "set", namespace: "pi.lane.config", key: "main", value: ... }`
+ *   - 末尾追加两条脱离主链的根级轨迹记录（`parentId: null`，`customType: "nomi.trace"` 与 `"nomi.ui.trace"`）
+ *   - 末尾附带掉电无换行残尾
+ */
 function buildAuthenticV4Transcript(): string {
   const usage = {
     input: 500,
@@ -31,6 +60,7 @@ function buildAuthenticV4Transcript(): string {
     JSON.stringify({
       v: 4,
       kind: 'header',
+      storageVersion: 1,
       id: V4_SESSION_ID,
       cwd: '/nomi-lane/main',
       createdAt: V4_CREATED_AT,
@@ -38,148 +68,142 @@ function buildAuthenticV4Transcript(): string {
     JSON.stringify([
       {
         kind: 'entry',
-        entry: {
-          id: 'e1',
-          parentId: null,
-          seq: 1,
+        seq: 1,
+        id: 'e1',
+        parentId: null,
+        timestamp: V4_CREATED_AT + 1_000,
+        type: 'message',
+        message: {
+          role: 'nomi.input',
+          content: '检查第一场分镜',
           timestamp: V4_CREATED_AT + 1_000,
-          type: 'message',
-          message: {
-            role: 'nomi.input',
-            content: '检查第一场分镜',
-            timestamp: V4_CREATED_AT + 1_000,
-            context: {
-              approvalPolicy: { mode: 'request' },
-              skillKey: 'storyboard',
-              attachments: [{ assetId: 'asset-v4-1', version: 2 }],
-            },
+          context: {
+            approvalPolicy: { mode: 'request' },
+            skillKey: 'storyboard',
+            attachments: [{ assetId: 'asset-v4-1', version: 2 }],
           },
         },
       },
       {
         kind: 'value',
-        key: 'pi.session.branch:main',
-        action: 'set',
+        seq: 2,
+        op: 'set',
+        namespace: 'pi.branch.tip',
+        key: 'main',
         value: 'e1',
       },
     ]),
     JSON.stringify([
       {
         kind: 'entry',
-        entry: {
-          id: 'side-1',
-          parentId: 'e1',
-          seq: 2,
+        seq: 3,
+        id: 'side-1',
+        parentId: 'e1',
+        timestamp: V4_CREATED_AT + 1_500,
+        type: 'message',
+        message: {
+          role: 'user',
+          content: 'SIDE_BRANCH_UNTOUCHED',
           timestamp: V4_CREATED_AT + 1_500,
-          type: 'message',
-          message: {
-            role: 'user',
-            content: 'SIDE_BRANCH_UNTOUCHED',
-            timestamp: V4_CREATED_AT + 1_500,
-          },
         },
       },
       {
         kind: 'value',
-        key: 'pi.session.branch:side',
-        action: 'set',
+        seq: 4,
+        op: 'set',
+        namespace: 'pi.branch.tip',
+        key: 'side',
         value: 'side-1',
       },
     ]),
     JSON.stringify([
       {
         kind: 'entry',
-        entry: {
-          id: 'e2',
-          parentId: 'e1',
-          seq: 3,
+        seq: 5,
+        id: 'e2',
+        parentId: 'e1',
+        timestamp: V4_CREATED_AT + 2_000,
+        type: 'message',
+        message: {
+          role: 'assistant',
+          content: [{ type: 'toolCall', id: 'v4-call-1', name: 'read_script', arguments: {} }],
+          api: 'openai-completions',
+          provider: 'nomi-lane',
+          model: 'v4-model',
+          stopReason: 'toolUse',
+          usage,
           timestamp: V4_CREATED_AT + 2_000,
-          type: 'message',
-          message: {
-            role: 'assistant',
-            content: [{ type: 'toolCall', id: 'v4-call-1', name: 'read_script', arguments: {} }],
-            api: 'openai-completions',
-            provider: 'nomi-lane',
-            model: 'v4-model',
-            stopReason: 'toolUse',
-            usage,
-            timestamp: V4_CREATED_AT + 2_000,
-          },
         },
       },
       {
         kind: 'entry',
-        entry: {
-          id: 'e3',
-          parentId: 'e2',
-          seq: 4,
+        seq: 6,
+        id: 'e3',
+        parentId: 'e2',
+        timestamp: V4_CREATED_AT + 3_000,
+        type: 'message',
+        message: {
+          role: 'toolResult',
+          toolCallId: 'v4-call-1',
+          toolName: 'read_script',
+          content: [{ type: 'text', text: 'SCENE_ONE_FROM_V4' }],
+          isError: false,
           timestamp: V4_CREATED_AT + 3_000,
-          type: 'message',
-          message: {
-            role: 'toolResult',
-            toolCallId: 'v4-call-1',
-            toolName: 'read_script',
-            content: [{ type: 'text', text: 'SCENE_ONE_FROM_V4' }],
-            isError: false,
-            timestamp: V4_CREATED_AT + 3_000,
-          },
         },
       },
       {
         kind: 'entry',
-        entry: {
-          id: 'e4',
-          parentId: 'e3',
-          seq: 5,
-          timestamp: V4_CREATED_AT + 3_500,
-          type: 'custom',
-          customType: LANE_APPROVAL_NOTE_TYPE,
-          data: { toolCallId: 'v4-call-1', toolName: 'read_script', decision: 'granted-once' },
-        },
+        seq: 7,
+        id: 'e4',
+        parentId: 'e3',
+        timestamp: V4_CREATED_AT + 3_500,
+        type: 'custom',
+        customType: LANE_APPROVAL_NOTE_TYPE,
+        data: { toolCallId: 'v4-call-1', toolName: 'read_script', decision: 'granted-once' },
       },
       {
         kind: 'entry',
-        entry: {
-          id: 'e5',
-          parentId: 'e4',
-          seq: 6,
-          timestamp: V4_CREATED_AT + 4_000,
-          type: 'compaction',
-          summary: 'V4_COMPACTION_SUMMARY_PRESERVED',
-          firstKeptEntryId: 'e1',
-          tokensBefore: 12_000,
-        },
+        seq: 8,
+        id: 'e5',
+        parentId: 'e4',
+        timestamp: V4_CREATED_AT + 4_000,
+        type: 'compaction',
+        summary: 'V4_COMPACTION_SUMMARY_PRESERVED',
+        firstKeptEntryId: 'e1',
+        tokensBefore: 12_000,
       },
       {
         kind: 'entry',
-        entry: {
-          id: 'e6',
-          parentId: 'e5',
-          seq: 7,
+        seq: 9,
+        id: 'e6',
+        parentId: 'e5',
+        timestamp: V4_CREATED_AT + 5_000,
+        type: 'message',
+        message: {
+          role: 'assistant',
+          content: [{ type: 'text', text: 'V4_FINAL_ANSWER' }],
+          api: 'openai-completions',
+          provider: 'nomi-lane',
+          model: 'v4-model',
+          stopReason: 'stop',
+          usage,
           timestamp: V4_CREATED_AT + 5_000,
-          type: 'message',
-          message: {
-            role: 'assistant',
-            content: [{ type: 'text', text: 'V4_FINAL_ANSWER' }],
-            api: 'openai-completions',
-            provider: 'nomi-lane',
-            model: 'v4-model',
-            stopReason: 'stop',
-            usage,
-            timestamp: V4_CREATED_AT + 5_000,
-          },
         },
       },
       {
         kind: 'value',
-        key: 'pi.session.branch:main',
-        action: 'set',
+        seq: 10,
+        op: 'set',
+        namespace: 'pi.branch.tip',
+        key: 'main',
         value: 'e6',
       },
       {
         kind: 'value',
-        key: 'pi.lane.config:main',
-        action: 'set',
+        seq: 11,
+        op: 'set',
+        namespace: 'pi.lane.config',
+        key: 'main',
         value: {
           model: { provider: 'nomi-lane', modelId: 'v4-model' },
           thinkingLevel: 'medium',
@@ -187,13 +211,34 @@ function buildAuthenticV4Transcript(): string {
         },
       },
     ]),
+    // 真实 0.85.1 每轮结束在文件末尾追加根级 detached 轨迹条目（`parentId: null`），不移动 `pi.branch.tip`。
+    JSON.stringify({
+      kind: 'entry',
+      seq: 12,
+      id: 'detached-trace-legacy',
+      parentId: null,
+      timestamp: V4_CREATED_AT + 5_100,
+      type: 'custom',
+      customType: 'nomi.trace',
+      data: { runId: 'run-legacy', status: 'completed' },
+    }),
+    JSON.stringify({
+      kind: 'entry',
+      seq: 13,
+      id: 'detached-trace-ui',
+      parentId: null,
+      timestamp: V4_CREATED_AT + 5_200,
+      type: 'custom',
+      customType: 'nomi.ui.trace',
+      data: { runId: 'run-ui', fromTipId: null, tipId: 'e6', startedAt: V4_CREATED_AT + 1_000, endedAt: V4_CREATED_AT + 5_000, status: 'completed', pricing: 'unpriced', error: null, model: { provider: 'nomi-lane', model: 'v4-model' }, tools: [] },
+    }),
   ];
   // 模拟进程掉电留下的无换行半截尾行（0.85.1 崩溃容错规则：忽略无 `\n` 残行，不炸整条会话）。
-  const crashTailWithoutNewline = '{"kind":"entry","entry":{"id":"torn-tail","parentId":"e6"';
+  const crashTailWithoutNewline = '{"kind":"entry","seq":14,"id":"torn-tail","parentId":"e6"';
   return `${lines.join('\n')}\n${crashTailWithoutNewline}`;
 }
 
-test('0.85.1 v4 session JSONL lists read-only, upgrades losslessly to SessionManager v3 at 0o600, and continues cleanly', async (t) => {
+test('0.85.1 v4 session JSONL (pi.branch.tip + trailing detached nomi.trace) reads zero-write in history, upgrades losslessly to SessionManager v3 at 0o600, and continues cleanly', async (t) => {
   const previousUmask = process.umask(0o022);
   t.after(() => { process.umask(previousUmask); });
 
@@ -204,7 +249,7 @@ test('0.85.1 v4 session JSONL lists read-only, upgrades losslessly to SessionMan
   const rawV4 = buildAuthenticV4Transcript();
   await writeFile(filePath, rawV4, { mode: 0o644 });
 
-  // 1) 冷读列表：识别 v4 表头但不改写盘上任何字节。
+  // 1) 冷读列表与只读历史面板：识别 v4 并完整投影主分支，同时保持 `.jsonl` 磁盘字节 100% 不变。
   const listed = await listLaneSessions(fixture.projectDir);
   assert.equal(listed.length, 1);
   assert.equal(listed[0]!.laneName, 'main');
@@ -212,7 +257,6 @@ test('0.85.1 v4 session JSONL lists read-only, upgrades losslessly to SessionMan
   assert.equal(listed[0]!.createdAt, V4_CREATED_AT);
   assert.equal(await readFile(filePath, 'utf8'), rawV4, 'listLaneSessions must never mutate disk');
 
-  // 2) 打开历史：单向无损升级至 SessionManager v3，收紧权限为 0o600，丢弃半截残行，保留主分支全部历史。
   const history = await openLaneHistory({ projectDir: fixture.projectDir });
   assert.equal(history.sessionId, V4_SESSION_ID);
   const projection = history.projection();
@@ -227,7 +271,21 @@ test('0.85.1 v4 session JSONL lists read-only, upgrades losslessly to SessionMan
   assert.ok(projection.parts.some((part) => part.kind === 'assistant-text' && part.text === 'V4_FINAL_ANSWER'));
   assert.doesNotMatch(JSON.stringify(projection), /SIDE_BRANCH_UNTOUCHED/);
   assert.doesNotMatch(JSON.stringify(projection), /torn-tail/);
+  assert.equal(await readFile(filePath, 'utf8'), rawV4, 'read-only openLaneHistory preserves raw v4 session file bytes on disk');
   await history.close();
+
+  // 2) 打开活动会话：原地单向无损升级至 SessionManager v3，收紧权限为 0o600，父条目严格先于子条目，原生 SessionManager.open 零丢失。
+  const inspected = await openLaneSession({ projectDir: fixture.projectDir, sessionId: V4_SESSION_ID });
+  const ctx = inspected.session.buildSessionContext();
+  assert.equal(ctx.thinkingLevel, 'medium');
+  assert.deepEqual(ctx.model, { provider: 'nomi-lane', modelId: 'v4-model' });
+  const serializedMessages = JSON.stringify(ctx.messages);
+  assert.ok(serializedMessages.includes('V4_COMPACTION_SUMMARY_PRESERVED'));
+  assert.ok(serializedMessages.includes('检查第一场分镜'));
+  assert.ok(serializedMessages.includes('SCENE_ONE_FROM_V4'));
+  assert.ok(serializedMessages.includes('V4_FINAL_ANSWER'));
+  assert.ok(!serializedMessages.includes('SIDE_BRANCH_UNTOUCHED'));
+  await inspected.release();
 
   const upgradedRaw = await readFile(filePath, 'utf8');
   const upgradedLines = upgradedRaw.trim().split('\n').map((line) => JSON.parse(line));
@@ -240,12 +298,26 @@ test('0.85.1 v4 session JSONL lists read-only, upgrades losslessly to SessionMan
   });
   assert.equal((await stat(filePath)).mode & 0o777, LANE_FILE_MODE, 'upgraded v3 file is hardened to 0o600');
 
-  const inspected = await openLaneSession({ projectDir: fixture.projectDir, sessionId: V4_SESSION_ID });
-  const ctx = inspected.session.buildSessionContext();
-  assert.equal(ctx.thinkingLevel, 'medium');
-  assert.deepEqual(ctx.model, { provider: 'nomi-lane', modelId: 'v4-model' });
-  assert.ok(JSON.stringify(ctx.messages).includes('V4_COMPACTION_SUMMARY_PRESERVED'));
-  await inspected.release();
+  // 校验 JSONL 文件中每一条记录的 `parentId` 都在它之前已经出现（严格拓扑父先于子）。
+  const seenIds = new Set<string>();
+  for (const record of upgradedLines.slice(1) as Array<{ id: string; parentId: string | null }>) {
+    if (record.parentId !== null) {
+      assert.ok(seenIds.has(record.parentId), `parent ${record.parentId} must precede child ${record.id} in v3 JSONL`);
+    }
+    seenIds.add(record.id);
+  }
+
+  // 直接用上游原生 `SessionManager.open` 打开升级后的文件，验证默认叶节点即为对话主链末端、零消息丢失，且再次重开幂等。
+  const RawSessionManager = await loadRawSessionManager();
+  const rawManager = RawSessionManager.open(filePath, dir, '/nomi-lane/main');
+  const rawCtx = rawManager.buildSessionContext();
+  assert.equal(rawCtx.thinkingLevel, 'medium');
+  assert.deepEqual(rawCtx.model, { provider: 'nomi-lane', modelId: 'v4-model' });
+  const rawCtxJson = JSON.stringify(rawCtx.messages);
+  assert.ok(rawCtxJson.includes('V4_COMPACTION_SUMMARY_PRESERVED'));
+  assert.ok(rawCtxJson.includes('检查第一场分镜'));
+  assert.ok(rawCtxJson.includes('V4_FINAL_ANSWER'));
+  assert.ok(!rawCtxJson.includes('SIDE_BRANCH_UNTOUCHED'));
 
   // 3) 升级后继续在同一会话里跑新回合：保留恢复的 activeTools（只激活 read_script，不激活 write_script）。
   const live = await openLane({
@@ -258,10 +330,48 @@ test('0.85.1 v4 session JSONL lists read-only, upgrades losslessly to SessionMan
       rewritePayload: (p) => p,
     },
   });
-  t.after(() => live.close());
+  fixture.after(() => live.close());
   await live.execute({ kind: 'prompt', text: '继续第二场' });
   const wireTools = (fixture.http.requests[0]!.body.tools as Array<{ function: { name: string } }>)
     .map((tool) => tool.function.name);
   assert.deepEqual(wireTools, ['read_script'], 'v4 activeToolNames migrated into nomi.ui.active-tools');
   assert.ok(live.projection().parts.some((part) => part.kind === 'assistant-text' && part.text === 'V3_FOLLOWUP_ANSWER'));
+});
+
+test('header-only v4 file without trailing newline and tip-less v4 file with trailing detached trace both migrate safely', async (t) => {
+  const fixture = await createLaneFixture(t, []);
+  const dir = laneSessionDirectory(fixture.projectDir, 'main');
+  await mkdir(dir, { recursive: true });
+
+  // Case A: 仅有首行 v4 表头且无末尾 `\n`
+  const headerOnlyId = '08510000-0000-4000-8000-000000000002';
+  const headerOnlyPath = join(dir, `${headerOnlyId}.jsonl`);
+  await writeFile(headerOnlyPath, JSON.stringify({
+    v: 4,
+    kind: 'header',
+    storageVersion: 1,
+    id: headerOnlyId,
+    cwd: 'C:\\nomi-lane\\main',
+    createdAt: V4_CREATED_AT,
+  }));
+  const openedHeaderOnly = await openLaneSession({ projectDir: fixture.projectDir, sessionId: headerOnlyId });
+  assert.equal(openedHeaderOnly.session.entries().length, 0);
+  await openedHeaderOnly.release();
+  const migratedHeader = JSON.parse((await readFile(headerOnlyPath, 'utf8')).trim());
+  assert.equal(migratedHeader.type, 'session');
+  assert.equal(migratedHeader.version, 3);
+  assert.equal(migratedHeader.cwd, '/nomi-lane/main');
+
+  // Case B: 无 `pi.branch.tip` 记录但末尾带有 `parentId: null` 的 `nomi.trace`，回退选 tip 必须跳过 detached trace
+  const tiplessId = '08510000-0000-4000-8000-000000000003';
+  const tiplessPath = join(dir, `${tiplessId}.jsonl`);
+  await writeFile(tiplessPath, `${[
+    JSON.stringify({ v: 4, kind: 'header', storageVersion: 1, id: tiplessId, cwd: '/nomi-lane/main', createdAt: V4_CREATED_AT + 10_000 }),
+    JSON.stringify({ kind: 'entry', seq: 1, id: 'm1', parentId: null, timestamp: V4_CREATED_AT + 11_000, type: 'message', message: { role: 'user', content: 'TIPLESS_USER_MESSAGE', timestamp: V4_CREATED_AT + 11_000 } }),
+    JSON.stringify({ kind: 'entry', seq: 2, id: 't1', parentId: null, timestamp: V4_CREATED_AT + 12_000, type: 'custom', customType: 'nomi.trace', data: { status: 'completed' } }),
+  ].join('\n')}\n`);
+  const openedTipless = await openLaneSession({ projectDir: fixture.projectDir, sessionId: tiplessId });
+  assert.equal(openedTipless.session.getTipId(), 'm1');
+  assert.ok(JSON.stringify(openedTipless.session.buildSessionContext().messages).includes('TIPLESS_USER_MESSAGE'));
+  await openedTipless.release();
 });

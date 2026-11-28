@@ -13,7 +13,7 @@ import { isContextOverflow, isRetryableAssistantError } from '@earendil-works/pi
 import { openLaneSession } from './laneSession.mjs';
 
 export async function openLaneHistory(options: Pick<OpenLaneOptions, 'projectDir' | 'laneName' | 'tasks' | 'attachments'>): Promise<LaneHandle> {
-  const opened = await openLaneSession(options);
+  const opened = await openLaneSession({ ...options, readOnly: true });
   const laneName = options.laneName ?? 'main';
   let unregisterTrace: (() => void) | undefined;
   try {

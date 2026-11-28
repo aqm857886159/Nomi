@@ -199,26 +199,31 @@ export async function replayInterruptedToolCalls(input: {
   history: Awaited<ReturnType<typeof openLaneHistoryPage>>;
   interrupted: ReturnType<typeof interruptedToolCalls>;
   executableTools: () => AgentTool<object, unknown>[];
-  runBeforeToolHook: (toolCallId: string, toolName: string, args: unknown) => Promise<{ block: true; reason?: string } | undefined>;
+  runBeforeToolHook: (toolCallId: string, toolName: string, args: unknown, signal?: AbortSignal) => Promise<{ block: true; reason?: string } | undefined>;
   flushDeferredNotes: () => Promise<void>;
   publish: () => void;
   driveOperation: (promptEntryIds: string[], fromTipId: string | null) => Promise<void>;
+  signal: AbortSignal;
 }): Promise<void> {
-  const { laneName, session, history, interrupted, executableTools, runBeforeToolHook, flushDeferredNotes, publish, driveOperation } = input;
+  const { laneName, session, history, interrupted, executableTools, runBeforeToolHook, flushDeferredNotes, publish, driveOperation, signal } = input;
   const fromTipId = session.getTipId();
   try {
     for (const call of interrupted.unpairedCalls) {
+      if (signal.aborted) break;
       const tool = executableTools().find((t) => t.name === call.name);
-      const blocked = await runBeforeToolHook(call.id, call.name, call.arguments);
+      const blocked = await runBeforeToolHook(call.id, call.name, call.arguments, signal);
       let content: Array<{ type: 'text'; text: string }>;
       let details: unknown = {};
       let isError = false;
-      if (blocked?.block) {
+      if (signal.aborted) {
+        isError = true;
+        content = [{ type: 'text', text: 'Tool execution was cancelled before completion.' }];
+      } else if (blocked?.block) {
         isError = true;
         content = [{ type: 'text', text: blocked.reason || 'Tool execution was cancelled before completion.' }];
       } else if (tool && tool.replay === 'safe') {
         try {
-          const res = await tool.execute(call.id, call.arguments as never);
+          const res = await tool.execute(call.id, call.arguments as never, signal);
           content = res.content.filter((c): c is { type: 'text'; text: string } => c.type === 'text');
           details = res.details;
         } catch (err) {
@@ -247,7 +252,9 @@ export async function replayInterruptedToolCalls(input: {
     }
     await flushDeferredNotes();
     publish();
-    await driveOperation([], fromTipId);
+    if (!signal.aborted) {
+      await driveOperation([], fromTipId);
+    }
   } catch (error: unknown) {
     logWarn('agent', 'lane-resume-failed', { lane: laneName }, error);
   }

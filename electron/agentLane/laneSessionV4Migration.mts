@@ -6,15 +6,25 @@
 // （首行 `{"type":"session","version":3,"id":...,"timestamp":...,"cwd":...}`，后续每行一条 `SessionEntry`）。
 // 上游 `SessionManager` 只内置了 v1→v2→v3 迁移，未内置 v4→v3 读取器。
 //
-// 本模块做两件干净的事：
+// 本模块做三件干净的事：
 //   1. `parseAnyLaneSessionHeader(line)`：零重型依赖读取第一行表头（v3 与 v4 都认），供打开项目时的对话列表扫描使用；
-//   2. `upgradeV4SessionFileIfNeeded(filePath, laneName)`：打开会话前若检测到 v4 表头，完整重放全部已提交事务
-//      （自动忽略崩溃留下的无换行残尾，与 0.85.1 `splitCompleteLines` 同构），保留原 entry id / parentId /
-//      时间戳 / 消息体 / custom 记录 / 压缩摘要 / 用量与模型档位变更，原子替换成标准 `SessionManager` v3 文件并收紧 `0o600`。
+//   2. `convertV4SessionContentToV3(content, laneName)`：完整重放全部已提交 v4 事务（容忍无换行崩溃残尾与无换行纯表头），
+//      按真实 `0.85.1` `pi.branch.tip` 命名空间定位当前对话主链 tip，严格把根级 detached 轨迹笔记（`nomi.trace` /
+//      `nomi.ui.trace`）与主对话叶节点解耦，并以父先于子的拓扑顺序输出 `SessionManager` v3 内容；
+//   3. `upgradeV4SessionFileIfNeeded(filePath, laneName)`：活动会话打开时原子替换成标准 `SessionManager` v3 文件并收紧 `0o600`。
 import { randomUUID } from 'node:crypto';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { renameWithRetry } from '../jsonFile.js';
 import { hardenLaneSessionFile, LANE_FILE_MODE } from './laneFileSystem.mjs';
+
+export const DETACHED_TRACE_CUSTOM_TYPES: ReadonlySet<string> = new Set([
+  'nomi.ui.trace',
+  'nomi.ui.trace.redactions',
+  'nomi.trace',
+  'nomi.trace.redactions',
+]);
+
+const LEAF_POINTER_CUSTOM_TYPE = 'nomi.session.leaf';
 
 export interface ParsedLaneSessionHeader {
   readonly format: 'v3' | 'v4';
@@ -38,7 +48,7 @@ function toIsoTimestamp(value: unknown, fallbackMs: number): string {
   return new Date(fallbackMs).toISOString();
 }
 
-function normalizeLaneHeaderCwd(rawCwd: string): string {
+export function normalizeLaneHeaderCwd(rawCwd: string): string {
   const forward = rawCwd.replace(/\\/g, '/');
   return forward.replace(/^[A-Za-z]:(?=\/nomi-lane\/)/, '');
 }
@@ -93,10 +103,15 @@ export function parseAnyLaneSessionHeader(line: string): ParsedLaneSessionHeader
 }
 
 function splitCompleteLines(content: string): string[] {
-  if (content.endsWith('\n')) return content.slice(0, -1).split('\n');
+  if (content.endsWith('\n')) {
+    return content.slice(0, -1).split('\n').map((line) => line.replace(/\r$/, ''));
+  }
   const lastNewline = content.lastIndexOf('\n');
-  if (lastNewline === -1) return [];
-  return content.slice(0, lastNewline).split('\n');
+  if (lastNewline === -1) {
+    const trimmed = content.replace(/\r$/, '');
+    return parseAnyLaneSessionHeader(trimmed)?.format === 'v4' ? [trimmed] : [];
+  }
+  return content.slice(0, lastNewline).split('\n').map((line) => line.replace(/\r$/, ''));
 }
 
 interface V4EntryRow {
@@ -106,6 +121,12 @@ interface V4EntryRow {
   readonly timestamp: number;
   readonly type: string;
   readonly raw: Record<string, unknown>;
+}
+
+function isDetachedMetadataRow(row: V4EntryRow): boolean {
+  if (row.type !== 'custom' || row.parentId !== null) return false;
+  const customType = typeof row.raw.customType === 'string' ? row.raw.customType : '';
+  return DETACHED_TRACE_CUSTOM_TYPES.has(customType) || customType === LEAF_POINTER_CUSTOM_TYPE;
 }
 
 function convertV4EntryToV3(row: V4EntryRow, fallbackMs: number): Record<string, unknown> | undefined {
@@ -162,16 +183,24 @@ export function convertV4SessionContentToV3(content: string, laneName?: string):
   if (!header || header.format !== 'v4') return { migrated: false };
 
   const entriesById = new Map<string, V4EntryRow>();
-  const entriesInOrder: V4EntryRow[] = [];
+  const entryOrderIds: string[] = [];
+  const seenEntryIds = new Set<string>();
   const scalarValues = new Map<string, unknown>();
+  const branchTips = new Map<string, string | null>();
+  const legacyBranchTips = new Map<string, string | null>();
   const adjustmentUsages: Array<{ id: string; timestamp: number; usage: Record<string, unknown> }> = [];
 
+  let syntheticSeq = 0;
   for (let lineIndex = 1; lineIndex < lines.length; lineIndex += 1) {
     const line = lines[lineIndex]!;
     if (!line.trim()) continue;
-    const parsed = JSON.parse(line) as unknown;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(line);
+    } catch {
+      continue;
+    }
     const writes = Array.isArray(parsed) ? parsed : [parsed];
-    let syntheticSeq = 0;
     for (const write of writes) {
       if (!isRecord(write)) continue;
       if (write.kind === 'entry') {
@@ -191,19 +220,45 @@ export function convertV4SessionContentToV3(content: string, laneName?: string):
             raw: entryPayload,
           };
           entriesById.set(row.id, row);
-          entriesInOrder.push(row);
+          if (!seenEntryIds.has(row.id)) {
+            seenEntryIds.add(row.id);
+            entryOrderIds.push(row.id);
+          }
         }
       } else if (write.kind === 'value' && typeof write.key === 'string') {
-        let key: string | undefined;
+        let namespace: string | undefined;
+        let itemKey: string | undefined;
         if (typeof write.namespace === 'string') {
-          key = `${write.namespace}\u0000${write.key}`;
+          namespace = write.namespace;
+          itemKey = write.key;
         } else {
           const colon = write.key.lastIndexOf(':');
-          if (colon > 0) key = `${write.key.slice(0, colon)}\u0000${write.key.slice(colon + 1)}`;
+          if (colon > 0) {
+            namespace = write.key.slice(0, colon);
+            itemKey = write.key.slice(colon + 1);
+          }
         }
         const op = typeof write.op === 'string' ? write.op : typeof write.action === 'string' ? write.action : undefined;
-        if (key && op === 'delete') scalarValues.delete(key);
-        else if (key && op === 'set') scalarValues.set(key, write.value);
+        if (namespace && itemKey !== undefined) {
+          const composite = `${namespace}\u0000${itemKey}`;
+          if (op === 'delete') scalarValues.delete(composite);
+          else if (op === 'set') scalarValues.set(composite, write.value);
+
+          const tipMap = namespace === 'pi.branch.tip'
+            ? branchTips
+            : namespace === 'pi.session.branch'
+              ? legacyBranchTips
+              : undefined;
+          if (tipMap) {
+            if (op === 'delete') {
+              tipMap.delete(itemKey);
+              tipMap.set(itemKey, null);
+            } else if (op === 'set') {
+              tipMap.delete(itemKey);
+              tipMap.set(itemKey, typeof write.value === 'string' ? write.value : write.value === null ? null : null);
+            }
+          }
+        }
       } else if (write.kind === 'usage' && write.adjustment === true && typeof write.id === 'string' && isRecord(write.usage)) {
         adjustmentUsages.push({
           id: write.id,
@@ -214,37 +269,75 @@ export function convertV4SessionContentToV3(content: string, laneName?: string):
     }
   }
 
-  // Resolve target branch tip: `pi.session.branch` -> `<laneName>` (or sole branch tip) so SessionManager's
-  // default leaf (the last entry in file order) lands on the exact active tip of this lane.
-  let tipId: string | undefined;
-  if (laneName) {
-    const candidate = scalarValues.get(`pi.session.branch\u0000${laneName}`);
-    if (typeof candidate === 'string' && entriesById.has(candidate)) tipId = candidate;
+  const validRows: V4EntryRow[] = [];
+  const validById = new Map<string, V4EntryRow>();
+  for (const id of entryOrderIds) {
+    const row = entriesById.get(id);
+    if (!row) continue;
+    if (convertV4EntryToV3(row, header.createdAt) === undefined) continue;
+    validRows.push(row);
+    validById.set(row.id, row);
   }
-  if (!tipId) {
-    for (const [key, value] of scalarValues) {
-      if (key.startsWith('pi.session.branch\u0000') && typeof value === 'string' && entriesById.has(value)) {
-        tipId = value;
+
+  // Resolve target branch tip from authentic 0.85.1 `pi.branch.tip` first, then defensive `pi.session.branch`,
+  // and finally last non-detached conversation entry. Detached trace rows (`parentId: null`) NEVER become tip.
+  let resolvedTipId: string | null | undefined;
+  const pickFromMap = (map: Map<string, string | null>, targetLane?: string): string | null | undefined => {
+    if (targetLane !== undefined && map.has(targetLane)) {
+      const val = map.get(targetLane);
+      if (val === null) return null;
+      if (typeof val === 'string' && validById.has(val)) return val;
+    }
+    return undefined;
+  };
+  const pickAnyFromMap = (map: Map<string, string | null>): string | undefined => {
+    const values = [...map.values()];
+    for (let i = values.length - 1; i >= 0; i -= 1) {
+      const val = values[i];
+      if (typeof val === 'string' && validById.has(val)) return val;
+    }
+    return undefined;
+  };
+
+  resolvedTipId = pickFromMap(branchTips, laneName);
+  if (resolvedTipId === undefined) resolvedTipId = pickFromMap(legacyBranchTips, laneName);
+  if (resolvedTipId === undefined) resolvedTipId = pickAnyFromMap(branchTips);
+  if (resolvedTipId === undefined) resolvedTipId = pickAnyFromMap(legacyBranchTips);
+  if (resolvedTipId === undefined) {
+    for (let i = validRows.length - 1; i >= 0; i -= 1) {
+      const candidate = validRows[i]!;
+      if (!isDetachedMetadataRow(candidate)) {
+        resolvedTipId = candidate.id;
+        break;
       }
     }
+    resolvedTipId ??= null;
   }
-  tipId ??= entriesInOrder.at(-1)?.id;
 
-  // Emit non-active entries first (if any), then the active root->tip chain last so `SessionManager`'s leafId === tipId.
   const activeChain: V4EntryRow[] = [];
   const activeSet = new Set<string>();
-  let cursor = tipId ? entriesById.get(tipId) : undefined;
+  let cursor = resolvedTipId ? validById.get(resolvedTipId) : undefined;
   while (cursor && !activeSet.has(cursor.id)) {
     activeChain.push(cursor);
     activeSet.add(cursor.id);
-    cursor = cursor.parentId ? entriesById.get(cursor.parentId) : undefined;
+    cursor = cursor.parentId ? validById.get(cursor.parentId) : undefined;
   }
   activeChain.reverse();
 
-  const orderedRows = [
-    ...entriesInOrder.filter((row) => !activeSet.has(row.id)),
-    ...activeChain,
-  ];
+  // Build parent->children adjacency for non-active rows so every parent is emitted before its child,
+  // while keeping the active conversation chain at the end of the v3 JSONL file.
+  const rootNonActive: V4EntryRow[] = [];
+  const nonActiveChildren = new Map<string, V4EntryRow[]>();
+  for (const row of validRows) {
+    if (activeSet.has(row.id)) continue;
+    if (row.parentId === null || !validById.has(row.parentId)) {
+      rootNonActive.push(row);
+    } else {
+      const list = nonActiveChildren.get(row.parentId) ?? [];
+      list.push(row);
+      nonActiveChildren.set(row.parentId, list);
+    }
+  }
 
   const v3Records: Record<string, unknown>[] = [
     {
@@ -257,66 +350,117 @@ export function convertV4SessionContentToV3(content: string, laneName?: string):
     },
   ];
 
-  let lastParentId: string | null = null;
-  for (const row of orderedRows) {
+  const emittedIds = new Set<string>();
+  const emitRecord = (row: V4EntryRow): void => {
+    if (emittedIds.has(row.id)) return;
+    emittedIds.add(row.id);
     const converted = convertV4EntryToV3(row, header.createdAt);
-    if (!converted) continue;
-    v3Records.push(converted);
-    lastParentId = row.id;
+    if (converted) v3Records.push(converted);
+  };
+  const emitNonActiveSubtree = (row: V4EntryRow): void => {
+    if (emittedIds.has(row.id)) return;
+    emitRecord(row);
+    for (const child of nonActiveChildren.get(row.id) ?? []) {
+      emitNonActiveSubtree(child);
+    }
+  };
+
+  // 1) Detached root trace entries and separate root branches come first (`parentId: null`).
+  for (const rootRow of rootNonActive) {
+    emitNonActiveSubtree(rootRow);
   }
 
-  // Preserve v3-import usage adjustments if any existed in v4 storage without affecting model context.
+  // 2) Active root->tip chain, emitting non-active side subtrees immediately after their branching ancestor.
+  const activeTipId = activeChain.at(-1)?.id ?? null;
+  const trailingTipSideBranches: V4EntryRow[] = [];
+  for (const activeRow of activeChain) {
+    emitRecord(activeRow);
+    const sideChildren = nonActiveChildren.get(activeRow.id) ?? [];
+    if (activeRow.id === activeTipId) {
+      trailingTipSideBranches.push(...sideChildren);
+    } else {
+      for (const sideChild of sideChildren) emitNonActiveSubtree(sideChild);
+    }
+  }
+  for (const sideChild of trailingTipSideBranches) {
+    emitNonActiveSubtree(sideChild);
+  }
+  for (const row of validRows) {
+    if (!emittedIds.has(row.id)) emitRecord(row);
+  }
+
+  // Strictly anchor synthesized usage/config entries onto the active conversation tip, NEVER detached trace rows.
+  let leafParentId: string | null = activeTipId;
+
   for (const adjustment of adjustmentUsages) {
-    if (entriesById.has(adjustment.id)) continue;
+    if (validById.has(adjustment.id)) continue;
     v3Records.push({
       type: 'usage',
       id: adjustment.id,
-      parentId: lastParentId,
+      parentId: leafParentId,
       timestamp: toIsoTimestamp(adjustment.timestamp, header.createdAt),
       kind: 'v4_import_adjustment',
       provider: 'legacy',
       model: 'legacy',
       usage: adjustment.usage,
     });
-    lastParentId = adjustment.id;
+    leafParentId = adjustment.id;
   }
 
-  // Preserve lane configuration stored in v4 scalar values (`pi.lane.config`) if not already represented by entries.
-  const configKey = laneName ? `pi.lane.config\u0000${laneName}` : undefined;
-  const rawConfig = configKey ? scalarValues.get(configKey) : undefined;
-  if (isRecord(rawConfig)) {
-    if (isRecord(rawConfig.model) && typeof rawConfig.model.provider === 'string' && typeof rawConfig.model.modelId === 'string') {
-      const modelObj = rawConfig.model;
-      const hasSameModel = v3Records.some(
-        (rec) =>
-          (rec.type === 'model_change' && rec.provider === modelObj.provider && rec.modelId === modelObj.modelId)
-          || (rec.type === 'message' && isRecord(rec.message) && rec.message.role === 'assistant'
-            && rec.message.provider === modelObj.provider
-            && rec.message.model === modelObj.modelId),
-      );
-      if (!hasSameModel && rawConfig.model.provider && rawConfig.model.modelId) {
-        const id = `cfg-m-${randomUUID().slice(0, 8)}`;
-        v3Records.push({
-          type: 'model_change',
-          id,
-          parentId: lastParentId,
-          timestamp: toIsoTimestamp(header.createdAt, header.createdAt),
-          provider: rawConfig.model.provider,
-          modelId: rawConfig.model.modelId,
-        });
-        lastParentId = id;
+  let rawConfig: unknown = laneName !== undefined ? scalarValues.get(`pi.lane.config\u0000${laneName}`) : undefined;
+  if (rawConfig === undefined) {
+    for (const [key, value] of [...scalarValues.entries()].reverse()) {
+      if (key.startsWith('pi.lane.config\u0000')) {
+        rawConfig = value;
+        break;
       }
     }
-    if (typeof rawConfig.thinkingLevel === 'string' && rawConfig.thinkingLevel !== 'off') {
+  }
+  if (isRecord(rawConfig)) {
+    let chainModel: { provider: string; modelId: string } | undefined;
+    let chainThinking = 'off';
+    for (const activeRow of activeChain) {
+      if (activeRow.type === 'model_change' && typeof activeRow.raw.provider === 'string' && typeof activeRow.raw.modelId === 'string') {
+        chainModel = { provider: activeRow.raw.provider, modelId: activeRow.raw.modelId };
+      } else if (activeRow.type === 'message' && isRecord(activeRow.raw.message) && activeRow.raw.message.role === 'assistant'
+        && typeof activeRow.raw.message.provider === 'string' && typeof activeRow.raw.message.model === 'string') {
+        chainModel = { provider: activeRow.raw.message.provider, modelId: activeRow.raw.message.model };
+      } else if (activeRow.type === 'thinking_level_change' && typeof activeRow.raw.thinkingLevel === 'string') {
+        chainThinking = activeRow.raw.thinkingLevel;
+      }
+    }
+    if (
+      isRecord(rawConfig.model)
+      && typeof rawConfig.model.provider === 'string'
+      && typeof rawConfig.model.modelId === 'string'
+      && rawConfig.model.provider
+      && rawConfig.model.modelId
+      && (chainModel?.provider !== rawConfig.model.provider || chainModel?.modelId !== rawConfig.model.modelId)
+    ) {
+      const id = `cfg-m-${randomUUID().slice(0, 8)}`;
+      v3Records.push({
+        type: 'model_change',
+        id,
+        parentId: leafParentId,
+        timestamp: toIsoTimestamp(header.createdAt, header.createdAt),
+        provider: rawConfig.model.provider,
+        modelId: rawConfig.model.modelId,
+      });
+      leafParentId = id;
+    }
+    if (
+      typeof rawConfig.thinkingLevel === 'string'
+      && rawConfig.thinkingLevel !== chainThinking
+    ) {
       const id = `cfg-t-${randomUUID().slice(0, 8)}`;
       v3Records.push({
         type: 'thinking_level_change',
         id,
-        parentId: lastParentId,
+        parentId: leafParentId,
         timestamp: toIsoTimestamp(header.createdAt, header.createdAt),
         thinkingLevel: rawConfig.thinkingLevel,
       });
-      lastParentId = id;
+      leafParentId = id;
     }
     if (Array.isArray(rawConfig.activeToolNames)) {
       const names = rawConfig.activeToolNames.filter((n): n is string => typeof n === 'string');
@@ -324,13 +468,38 @@ export function convertV4SessionContentToV3(content: string, laneName?: string):
       v3Records.push({
         type: 'custom',
         id,
-        parentId: lastParentId,
+        parentId: leafParentId,
         timestamp: toIsoTimestamp(header.createdAt, header.createdAt),
         customType: 'nomi.ui.active-tools',
         data: { names },
       });
-      lastParentId = id;
+      leafParentId = id;
     }
+  }
+
+  let lastNonDetachedId: string | null = null;
+  for (let i = v3Records.length - 1; i >= 1; i -= 1) {
+    const rec = v3Records[i]!;
+    if (
+      rec.type === 'custom'
+      && rec.parentId === null
+      && typeof rec.customType === 'string'
+      && (DETACHED_TRACE_CUSTOM_TYPES.has(rec.customType) || rec.customType === LEAF_POINTER_CUSTOM_TYPE)
+    ) {
+      continue;
+    }
+    lastNonDetachedId = typeof rec.id === 'string' ? rec.id : null;
+    break;
+  }
+  if (lastNonDetachedId !== leafParentId) {
+    v3Records.push({
+      type: 'custom',
+      id: `leaf-${randomUUID().slice(0, 8)}`,
+      parentId: null,
+      timestamp: toIsoTimestamp(header.createdAt, header.createdAt),
+      customType: LEAF_POINTER_CUSTOM_TYPE,
+      data: { targetId: leafParentId },
+    });
   }
 
   const v3Content = `${v3Records.map((record) => JSON.stringify(record)).join('\n')}\n`;
@@ -340,7 +509,7 @@ export function convertV4SessionContentToV3(content: string, laneName?: string):
 export async function upgradeV4SessionFileIfNeeded(filePath: string, laneName?: string): Promise<boolean> {
   const content = await readFile(filePath, 'utf8');
   const firstNewline = content.indexOf('\n');
-  const firstLine = firstNewline === -1 ? content : content.slice(0, firstNewline);
+  const firstLine = (firstNewline === -1 ? content : content.slice(0, firstNewline)).replace(/\r$/, '');
   const header = parseAnyLaneSessionHeader(firstLine);
   if (!header || header.format !== 'v4') return false;
   const converted = convertV4SessionContentToV3(content, laneName);
