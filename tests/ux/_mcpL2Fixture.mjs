@@ -158,26 +158,50 @@ export async function startFakeApimartServer({ pendingPolls = 0, dropSubmits = 0
       if (violation) { json({ code: 400, error: { message: violation, type: 'invalid_request_error' } }, 400); return }
       if (create) {
         const taskId = `mcp-l2-${++sequence}`
-        // 前 failTasks 个建好的任务：查询时报供应商一侧的普通失败（可重试），用来和「结果未知」并排。
-        const failed = failsLeft > 0
-        if (failed) failsLeft -= 1
+        // 前 failTasks 个建好的任务（或提示词显式带 [fail-upstream]）：查询时报供应商一侧的普通失败（0 积分已退回）。
+        const promptFailure = typeof parsedBody?.prompt === 'string' && parsedBody.prompt.includes('[fail-upstream]')
+        const failed = failsLeft > 0 || promptFailure
+        if (failsLeft > 0) failsLeft -= 1
         const layerSplit = create[1] === 'images' && parsedBody?.layer_decomposition === true
-        tasks.set(taskId, { kind: create[1] === 'videos' ? 'video' : 'image', remaining: pendingPolls, body, failed, layerSplit, draft: parsedBody?.draft === true })
+        const createdAtSec = Math.floor(Date.now() / 1000)
+        tasks.set(taskId, { kind: create[1] === 'videos' ? 'video' : 'image', remaining: pendingPolls, initialRemaining: pendingPolls, body, failed, layerSplit, draft: parsedBody?.draft === true, createdAtSec })
         created.push({ taskId, url: req.url, body: parsedBody })
         json({ code: 200, data: [{ status: 'submitted', task_id: taskId }] }); return
       }
-      const query = /^\/v1\/tasks\/([^/]+)$/.exec(req.url || '')
+      const logQuery = /^\/v1\/logs\/requests\/([^/]+)$/.exec(pricingUrl.pathname)
+      if (req.method === 'GET' && logQuery) {
+        const task = tasks.get(decodeURIComponent(logQuery[1]))
+        if (!task) { json({ error: 'not found' }, 404); return }
+        json({
+          code: 200,
+          data: [{
+            type: task.failed ? 'error' : 'consume',
+            cost_usd: task.failed ? 0 : 0.15,
+            cost_credits: task.failed ? 0 : 1.5,
+            created_at: task.createdAtSec,
+            model_name: 'fixture-model',
+          }],
+        }); return
+      }
+      const query = /^\/v1\/tasks\/([^/]+)$/.exec(pricingUrl.pathname)
       if (query) {
         const task = tasks.get(query[1])
         if (!task) { json({ code: 404, data: { status: 'failed', error: { message: 'unknown task' } } }, 404); return }
-        if (holdProcessing || task.remaining > 0) { task.remaining = Math.max(0, task.remaining - 1); json({ code: 200, data: { id: query[1], status: 'processing' } }); return }
-        if (task.failed) { json({ code: 200, data: { id: query[1], status: 'failed', error: { message: 'generation failed upstream' } } }); return }
+        if (holdProcessing || task.remaining > 0) {
+          const total = Math.max(1, task.initialRemaining || 1)
+          const doneSteps = total - task.remaining + 1
+          const progress = holdProcessing ? 42 : Math.min(92, Math.max(18, Math.round((doneSteps / (total + 1)) * 100)))
+          task.remaining = Math.max(0, task.remaining - 1)
+          json({ code: 200, data: { id: query[1], status: 'processing', progress, created: task.createdAtSec, estimated_time: 30 } }); return
+        }
+        if (task.failed) { json({ code: 200, data: { id: query[1], status: 'failed', progress: 0, cost: 0, credits_cost: 0, created: task.createdAtSec, error: { message: 'generation failed upstream' } } }); return }
+        const expiresAtSec = task.createdAtSec + 72 * 3600
         const entry = task.kind === 'video'
-          ? { id: query[1], url: [`${origin}/fixture/video.mp4`], thumbnail_url: `${origin}/fixture/poster.png`, filename: 'fixture.mp4' }
+          ? { id: query[1], url: [`${origin}/fixture/video.mp4`], thumbnail_url: `${origin}/fixture/poster.png`, filename: 'fixture.mp4', expires_at: expiresAtSec }
           : task.layerSplit
-            ? { id: query[1], url: LAYER_SPLIT_FIXTURE.map((_, index) => `${origin}/fixture/layer-${index}.png`), filename: 'layers.png', layers: LAYER_SPLIT_FIXTURE.map((item) => item.layer) }
-            : { id: query[1], url: [`${origin}/fixture/image.png`], filename: 'fixture.png' }
-        json({ code: 200, data: { id: query[1], status: 'completed', result: task.kind === 'video' ? { videos: [entry] } : { images: [entry] } } }); return
+            ? { id: query[1], url: LAYER_SPLIT_FIXTURE.map((_, index) => `${origin}/fixture/layer-${index}.png`), filename: 'layers.png', layers: LAYER_SPLIT_FIXTURE.map((item) => item.layer), expires_at: expiresAtSec }
+            : { id: query[1], url: [`${origin}/fixture/image.png`], filename: 'fixture.png', expires_at: expiresAtSec }
+        json({ code: 200, data: { id: query[1], status: 'completed', progress: 100, cost: 0.15, credits_cost: 1.5, created: task.createdAtSec, completed: Math.floor(Date.now() / 1000), actual_time: 12, result: task.kind === 'video' ? { videos: [entry] } : { images: [entry] } } }); return
       }
       json({ error: 'not found' }, 404)
     })

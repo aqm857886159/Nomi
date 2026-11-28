@@ -33,7 +33,7 @@ async function startSemanticProvider() {
       let payload
       if (req.method === 'POST' && req.url === '/v1/images/generations') {
         payload = { code: 200, data: [{ task_id: 'semantic-task-1' }] }
-      } else if (req.method === 'GET' && req.url === '/v1/tasks/semantic-task-1') {
+      } else if (req.method === 'GET' && req.url?.split('?')[0] === '/v1/tasks/semantic-task-1') {
         payload = {
           code: 200,
           data: {

@@ -2,14 +2,20 @@ import { classifyGenerationError } from '../observability/classifyError'
 import { generationFeedback } from '../observability/generationFeedback'
 import { generationFailureActions } from '../observability/generationFailureActions'
 import { narrateTaskOutcome } from '../observability/narrate'
+import { isProductionRunRecord } from '../../../electron/shared/productionShotPhase'
 // 任务中心的展示派生（纯函数，逻辑全在这，组件只负责画）。
-// 方案：docs/plan/2026-08-02-task-center-queue.md
+// 方案：docs/plan/2026-11-28-task-center-durable-apimart-v2.md
 //
-// 两个真相源在此合流（各管各的，零重叠）：
-//   generationQueueStore → 调度：谁被登记了、第几波、有没有被取消、批次刹没刹车
-//   node（canvas store） → 执行：标题、进度、跑起来之后的状态（running/error/recoverable）
-import type { GenerationCanvasNode, GenerationNodeStatus } from '../generationCanvas/model/generationCanvasTypes'
-import { finalsMadeFrom, sampleFinalRetryOf } from '../generationCanvas/model/sampleFacts'
+// 两个真相源在此合流去重（消灭关窗重开与切项目失忆）：
+//   generationQueueStore → 当前会话调度：还没发网的波次排队（queued / 免费取消）、连续失败刹车
+//   node.runs[]（持久化正本）→ 已发网任务的完整生命周期与结算事实（进行中、待找回、已完成、已失败、实扣积分、样片有效期）
+import type {
+  GenerationCanvasNode,
+  GenerationNodeResult,
+  GenerationNodeRunRecord,
+  GenerationNodeStatus,
+} from '../generationCanvas/model/generationCanvasTypes'
+import { finalsMadeFrom, sampleExpiry, sampleFactsOf, sampleFinalRetryOf, type SampleExpiry } from '../generationCanvas/model/sampleFacts'
 import type { GenerationQueueBatch, GenerationQueueEntry } from '../generationCanvas/runner/generationQueueStore'
 import { TASK_CENTER_GROUPS, type GenerationTaskCenterProjection, type TaskCancelKind, type TaskCenterGroup, type TaskCenterProjection } from './taskCenterProjection'
 import { canInterruptGenerationTask } from '../generationCanvas/model/taskCancellation'
@@ -42,9 +48,9 @@ export function resolveRunningCancelKind(node: GenerationCanvasNode | undefined)
   return canInterruptGenerationTask(node) ? 'interrupt' : 'none'
 }
 
-function elapsedFor(entry: GenerationQueueEntry, now: number): number | undefined {
-  if (!entry.startedAt) return undefined
-  return Math.max(0, (entry.endedAt ?? now) - entry.startedAt)
+function elapsedFor(startedAt: number | undefined, endedAt: number | undefined, now: number): number | undefined {
+  if (!startedAt) return undefined
+  return Math.max(0, (endedAt ?? now) - startedAt)
 }
 
 function outcomeFor(state: GenerationQueueEntry['state']): TaskCenterRow['outcome'] {
@@ -52,14 +58,6 @@ function outcomeFor(state: GenerationQueueEntry['state']): TaskCenterRow['outcom
   return undefined
 }
 
-/**
- * 一条生成任务落在哪一组、结局是什么——生成这一侧的**唯一**映射。
- *
- * 队列条目只记调度的结局；调度以 error 结束之后，节点还会往前走：等待超时（recoverable）的节点
- * 上游可能仍在跑、能被重新拉取，拉取时节点回到 running，拉到了就 success。所以对**这个节点最新的那一条**，
- * 调度一结束就以节点状态为准。此前只看条目：「等待超时 · 可重新拉取」被放进「已完成」，
- * 用户点了重新拉取，这一行还会翻成「生成失败」并挂出付费的「重试」。
- */
 function generationRowState(
   entry: GenerationQueueEntry,
   node: Pick<GenerationCanvasNode, 'status' | 'result' | 'history'> | undefined,
@@ -71,13 +69,39 @@ function generationRowState(
   if (entry.state === 'error' && isLatestForNode) {
     if (nodeStatus === 'recoverable') return { group: 'attention', outcome: 'error', recoverable: true }
     if (nodeStatus === 'running') return { group: 'running', recoverable: false }
-    // 出高清没成时节点照成功画（样片还在）：这一行看的是这条样片的高清版到没到（找回到了 = 成），不看节点。
     const landed = entry.draftTaskId
       ? Boolean(node && finalsMadeFrom(node, entry.draftTaskId).some((result) => result.createdAt >= entry.enqueuedAt))
       : nodeStatus === 'success'
     if (landed) return { group: 'done', outcome: 'success', recoverable: false }
   }
   return { group: 'done', outcome: outcomeFor(entry.state), recoverable: false }
+}
+
+function persistedRunRowState(
+  run: GenerationNodeRunRecord,
+  node: Pick<GenerationCanvasNode, 'status' | 'result' | 'history'>,
+  isLatestForNode: boolean,
+): { group: TaskCenterGroup; outcome?: TaskCenterRow['outcome']; recoverable: boolean } {
+  const nodeStatus = node.status
+  if (run.status === 'running' || run.status === 'queued') {
+    if (isLatestForNode && nodeStatus === 'recoverable') return { group: 'attention', outcome: 'error', recoverable: true }
+    return { group: 'running', recoverable: false }
+  }
+  if (run.status === 'recoverable') {
+    if (isLatestForNode && nodeStatus === 'running') return { group: 'running', recoverable: false }
+    if (isLatestForNode && nodeStatus === 'success') return { group: 'done', outcome: 'success', recoverable: false }
+    return { group: 'attention', outcome: 'error', recoverable: true }
+  }
+  if (run.status === 'error') {
+    const draftTaskId = run.attempt?.draftTaskId
+    if (draftTaskId && finalsMadeFrom(node, draftTaskId).some((result) => result.createdAt >= run.startedAt)) {
+      return { group: 'done', outcome: 'success', recoverable: false }
+    }
+    if (isLatestForNode && nodeStatus === 'recoverable') return { group: 'attention', outcome: 'error', recoverable: true }
+    if (isLatestForNode && nodeStatus === 'running') return { group: 'running', recoverable: false }
+    return { group: 'done', outcome: 'error', recoverable: false }
+  }
+  return { group: 'done', outcome: 'success', recoverable: false }
 }
 
 /** 所有任务（生成 / 制作 / 导出）合在一起的汇总——任务按钮和任务面板共用这一份算法。 */
@@ -88,84 +112,370 @@ export function summarizeTaskCenterRows(rows: readonly TaskCenterProjection[], p
     queued: count('queued'),
     attention: count('attention'),
     failed: rows.filter((row) => row.outcome === 'error' && !row.recoverable).length,
-    // 「取消排队的 N 个」只取消生成队列（导出的排队有它自己那一行的取消）。
     cancellable: rows.filter((row) => row.kind === 'generation' && row.cancel === 'free').length,
     ...(pausedBatchId ? { pausedBatchId } : {}),
   }
 }
 
-
-/**
- * 失败那一行的「重试」按这一行的种类走（D-1126-sd-hd-retry-route）：出高清那一行（带样片号）再出高清、只带样片号，
- * 更早的出高清行也一样；样片不在了 / 过期了就不给重试（如实留着失败）。别的照节点设置重新生成。
- */
-function retryActionFor(entry: GenerationQueueEntry, node: GenerationCanvasNode | undefined, now: number): GenerationTaskCenterProjection['action'] {
-  if (!entry.draftTaskId) return { kind: 'retry_generation', nodeId: entry.nodeId }
-  const sampleFinal = node ? sampleFinalRetryOf(node, entry.draftTaskId, now) : null
-  return sampleFinal ? { kind: 'retry_sample_final', nodeId: entry.nodeId, sampleFinal } : null
+function retryActionFor(
+  draftTaskId: string | undefined,
+  nodeId: string,
+  node: GenerationCanvasNode | undefined,
+  now: number,
+  isLatestForNode: boolean,
+): GenerationTaskCenterProjection['action'] {
+  if (!draftTaskId) {
+    if (!isLatestForNode && (node?.status === 'success' || node?.status === 'running' || node?.status === 'recoverable')) {
+      return null
+    }
+    return { kind: 'retry_generation', nodeId }
+  }
+  const sampleFinal = node ? sampleFinalRetryOf(node, draftTaskId, now) : null
+  return sampleFinal ? { kind: 'retry_sample_final', nodeId, sampleFinal } : null
 }
 
+function indexNodeResults(node: GenerationCanvasNode | undefined): ReadonlyMap<string, GenerationNodeResult> {
+  const map = new Map<string, GenerationNodeResult>()
+  if (!node) return map
+  for (const candidate of [node.result, ...(node.history ?? [])]) {
+    if (candidate && !map.has(candidate.id)) map.set(candidate.id, candidate)
+  }
+  return map
+}
+
+function readSettlementAndSample(
+  node: GenerationCanvasNode | undefined,
+  run: GenerationNodeRunRecord | undefined,
+  resultById: ReadonlyMap<string, GenerationNodeResult>,
+  fallbackLatestResult: boolean,
+  now: number,
+): { settledCredits?: number; sampleExpiry?: SampleExpiry | null } {
+  const result = (run?.resultId ? resultById.get(run.resultId) : undefined) ?? (fallbackLatestResult ? node?.result : undefined)
+  const settledCredits = typeof run?.settledCredits === 'number' && Number.isFinite(run.settledCredits)
+    ? run.settledCredits
+    : typeof result?.settledCredits === 'number' && Number.isFinite(result.settledCredits)
+      ? result.settledCredits
+      : result?.provenance?.cost?.unit === 'actual' && result.provenance.cost.currency === 'credits' && typeof result.provenance.cost.amount === 'number'
+        ? result.provenance.cost.amount
+        : undefined
+  const sampleFacts = node && result && result.type === 'video' && result.taskId ? sampleFactsOf(node, result) : null
+  const expiry = sampleFacts
+    ? sampleExpiry(sampleFacts.createdAt, sampleFacts.archetype.sampleOf.spec.ttlHours, now, sampleFacts.remoteExpiresAt)
+    : null
+  return {
+    ...(settledCredits !== undefined ? { settledCredits } : {}),
+    ...(expiry ? { sampleExpiry: expiry } : {}),
+  }
+}
+
+const EMPTY_RESULT_MAP: ReadonlyMap<string, GenerationNodeResult> = new Map()
+
+function matchRunForEntry(
+  entry: GenerationQueueEntry,
+  node: GenerationCanvasNode | undefined,
+  batches: Readonly<Record<string, GenerationQueueBatch>>,
+  matchedRunIds: Set<string>,
+  isLatestEntryForNode: boolean,
+): GenerationNodeRunRecord | undefined {
+  if (!node?.runs?.length || entry.state === 'queued') return undefined
+  const explicitId = batches[entry.batchId]?.canvasRunRecordIds?.[entry.nodeId]
+  if (explicitId) {
+    const exact = node.runs.find((run) => run.id === explicitId && !matchedRunIds.has(run.id) && !isProductionRunRecord(run))
+    if (exact) {
+      matchedRunIds.add(exact.id)
+      return exact
+    }
+  }
+  const entryDraft = entry.draftTaskId ?? ''
+  const anchorTime = entry.startedAt ?? entry.enqueuedAt
+  const candidate = node.runs.find((run, index) => {
+    if (matchedRunIds.has(run.id) || isProductionRunRecord(run)) return false
+    if ((run.attempt?.draftTaskId ?? '') !== entryDraft) return false
+    if (entry.state === 'cancelled' && run.status !== 'cancelled') return false
+    if (Math.abs((run.startedAt ?? 0) - anchorTime) <= 60_000) return true
+    return isLatestEntryForNode && index === 0 && entry.state !== 'cancelled'
+  })
+  if (candidate) matchedRunIds.add(candidate.id)
+  return candidate
+}
+
+type RankedRow = { row: TaskCenterRow; seq: number; sortTime: number }
+
 /**
- * 把队列条目 + 画布节点合成面板要画的行。
- * 排序：进行中（先开跑的在前）→ 排队中（按波次再按入队序）→ 已完成（新的在前）。
+ * 把当前项目的内存排队条目 + 画布节点持久化 `node.runs[]` 合流去重为面板行。
+ * 排序：等你处理 → 进行中 → 排队中（按波次再按入队序）→ 已完成（按完成时刻新的在前）。
  */
 export function buildTaskCenterView(input: {
+  projectId?: string | null
   entries: readonly GenerationQueueEntry[]
   batches: Readonly<Record<string, GenerationQueueBatch>>
   nodes: readonly GenerationCanvasNode[]
   fallbackTitle: string
   now: number
 }): TaskCenterView {
-  const { entries, batches, nodes, fallbackTitle, now } = input
+  const { projectId, entries, batches, nodes, fallbackTitle, now } = input
+  const activeProjectId = typeof projectId === 'string' && projectId.trim() ? projectId.trim() : undefined
+  const scopedEntries = activeProjectId
+    ? entries.filter((entry) => {
+        const batch = batches[entry.batchId]
+        return !batch || batch.projectId === activeProjectId
+      })
+    : entries
+
   const nodeById = new Map(nodes.map((node) => [node.id, node]))
-  const latestEntryByNode = new Map(entries.map((entry) => [entry.nodeId, entry]))
-
-  const rows: TaskCenterRow[] = entries.map((entry) => {
-    const node = nodeById.get(entry.nodeId)
-    const { group, outcome, recoverable } = generationRowState(entry, node, latestEntryByNode.get(entry.nodeId) === entry)
-    const live = group === 'running' || group === 'queued'
-    return {
-      id: entry.id,
-      kind: 'generation' as const,
-      batchId: entry.batchId,
-      nodeId: entry.nodeId,
-      title: (node?.title || '').trim() || fallbackTitle,
-      group,
-      outcome,
-      recoverable,
-      waveIndex: entry.waveIndex,
-      ...(typeof node?.progress?.percent === 'number' && group === 'running' ? { percent: node.progress.percent } : {}),
-      phaseText: node && live
-        ? generationFeedback(node, now, group === 'queued')?.message ?? narrateTaskOutcome(entry.state, recoverable)
-        : outcome === 'error' && entry.error && !recoverable
-          ? classifyGenerationError(entry.error).reason
-          : narrateTaskOutcome(outcome ?? entry.state, recoverable),
-      ...(elapsedFor(entry, now) !== undefined ? { elapsedMs: elapsedFor(entry, now) } : {}),
-      cancel: group === 'queued' ? 'free' : group === 'running' ? resolveRunningCancelKind(node) : 'none',
-      target: { kind: 'canvas_node' as const, nodeId: entry.nodeId },
-      action: group === 'queued'
-        ? { kind: 'cancel_generation_queue' as const, batchId: entry.batchId, nodeId: entry.nodeId }
-        : group === 'running' && resolveRunningCancelKind(node) === 'interrupt'
-          ? { kind: 'interrupt_generation' as const, nodeId: entry.nodeId }
-          : group === 'done' && outcome === 'error' && generationFailureActions(node?.error || entry.error || '', node?.runs?.[0]).canRetry
-            ? retryActionFor(entry, node, now)
-            // 「等你处理」组必须把它在等的那个动作摆出来：不然用户只能点进画布找节点上的按钮。
-            : recoverable
-              ? { kind: 'recover_generation' as const, nodeId: entry.nodeId }
-              : null,
-      ...(entry.error ? { error: entry.error } : {}),
+  const resultsByNode = new Map<string, ReadonlyMap<string, GenerationNodeResult>>()
+  const getResultsForNode = (node: GenerationCanvasNode | undefined): ReadonlyMap<string, GenerationNodeResult> => {
+    if (!node) return EMPTY_RESULT_MAP
+    let map = resultsByNode.get(node.id)
+    if (!map) {
+      map = indexNodeResults(node)
+      resultsByNode.set(node.id, map)
     }
-  })
+    return map
+  }
+  const latestEntryByNode = new Map(scopedEntries.map((entry) => [entry.nodeId, entry]))
+  const matchedRunIds = new Set<string>()
+  const ranked: RankedRow[] = []
+  let seq = 0
 
-  // 排队的按波次；已完成新的在前（其余组保持入队序）。
-  const ordered = [...rows].sort((a, b) => TASK_CENTER_GROUPS.indexOf(a.group) - TASK_CENTER_GROUPS.indexOf(b.group)
-    || (a.group === 'queued' ? a.waveIndex - b.waveIndex : 0))
-  const done = ordered.filter((row) => row.group === 'done').reverse()
-  const live = ordered.filter((row) => row.group !== 'done')
+  // 预取高频静态翻译与错误归类缓存，避免 200×20（4,000 条持久化历史）在单帧内重复调用数千次 i18next.t 与正则归类。
+  const outcomeCopy = {
+    running: narrateTaskOutcome('running', false),
+    queued: narrateTaskOutcome('queued', false),
+    success: narrateTaskOutcome('success', false),
+    error: narrateTaskOutcome('error', false),
+    cancelled: narrateTaskOutcome('cancelled', false),
+    recoverable: narrateTaskOutcome('error', true),
+  }
+  const narrateCached = (state: GenerationQueueEntry['state'], recoverable: boolean): string =>
+    recoverable ? outcomeCopy.recoverable : outcomeCopy[state]
+  const errorReasonMemo = new Map<string, string>()
+  const errorReasonFor = (raw: string): string => {
+    let reason = errorReasonMemo.get(raw)
+    if (reason === undefined) {
+      reason = classifyGenerationError(raw).reason
+      errorReasonMemo.set(raw, reason)
+    }
+    return reason
+  }
+  const canRetryMemo = new Map<string, boolean>()
+  const canRetryFailure = (raw: string, run: GenerationNodeRunRecord | undefined): boolean => {
+    const key = `${run?.taskId ? '1' : '0'}|${isProductionRunRecord({ id: run?.id }) ? '1' : '0'}|${raw}`
+    let can = canRetryMemo.get(key)
+    if (can === undefined) {
+      can = generationFailureActions(raw, run).canRetry
+      canRetryMemo.set(key, can)
+    }
+    return can
+  }
 
-  const pausedBatch = Object.values(batches).find((batch) => batch.paused && !batch.finishedAt)
+  for (const entry of scopedEntries) {
+    const node = nodeById.get(entry.nodeId)
+    const isLatestForNode = latestEntryByNode.get(entry.nodeId) === entry
+    const matchedRun = matchRunForEntry(entry, node, batches, matchedRunIds, isLatestForNode)
+    const { group, outcome, recoverable } = generationRowState(entry, node, isLatestForNode)
+    const live = group === 'running' || group === 'queued'
+    const percent = group === 'running'
+      ? (typeof matchedRun?.progress?.percent === 'number' ? matchedRun.progress.percent : node?.progress?.percent)
+      : undefined
+    const errorText = entry.error || matchedRun?.error
+    const elapsed = elapsedFor(entry.startedAt ?? matchedRun?.startedAt, entry.endedAt ?? matchedRun?.completedAt, now)
+    const meta = group === 'done'
+      ? readSettlementAndSample(node, matchedRun, getResultsForNode(node), isLatestForNode && outcome === 'success', now)
+      : {}
+    const retryFailureText = node?.error || errorText || ''
+    ranked.push({
+      seq: seq++,
+      sortTime: matchedRun?.completedAt ?? entry.endedAt ?? entry.startedAt ?? entry.enqueuedAt,
+      row: {
+        id: entry.id,
+        kind: 'generation',
+        batchId: entry.batchId,
+        nodeId: entry.nodeId,
+        title: (node?.title || '').trim() || fallbackTitle,
+        group,
+        outcome,
+        recoverable,
+        waveIndex: entry.waveIndex,
+        ...(typeof percent === 'number' ? { percent } : {}),
+        ...meta,
+        phaseText: node && live
+          ? generationFeedback(node, now, group === 'queued')?.message ?? narrateCached(entry.state, recoverable)
+          : outcome === 'error' && errorText && !recoverable
+            ? errorReasonFor(errorText)
+            : narrateCached(outcome ?? entry.state, recoverable),
+        ...(elapsed !== undefined ? { elapsedMs: elapsed } : {}),
+        cancel: group === 'queued' ? 'free' : group === 'running' ? resolveRunningCancelKind(node) : 'none',
+        target: { kind: 'canvas_node', nodeId: entry.nodeId },
+        action: group === 'queued'
+          ? { kind: 'cancel_generation_queue', batchId: entry.batchId, nodeId: entry.nodeId }
+          : group === 'running' && resolveRunningCancelKind(node) === 'interrupt'
+            ? { kind: 'interrupt_generation', nodeId: entry.nodeId }
+            : group === 'done' && outcome === 'error' && canRetryFailure(retryFailureText, matchedRun ?? node?.runs?.[0])
+              ? retryActionFor(entry.draftTaskId ?? matchedRun?.attempt?.draftTaskId, entry.nodeId, node, now, isLatestForNode)
+              : recoverable
+                ? { kind: 'recover_generation', nodeId: entry.nodeId }
+                : null,
+        ...(errorText ? { error: errorText } : {}),
+      },
+    })
+  }
+
+  for (const node of nodes) {
+    const runs = node.runs ?? []
+    if (runs.length === 0) continue
+    const nodeTitle = (node.title || '').trim() || fallbackTitle
+    let resultById: ReadonlyMap<string, GenerationNodeResult> | undefined
+    for (let index = 0; index < runs.length; index += 1) {
+      const run = runs[index]!
+      if (matchedRunIds.has(run.id) || isProductionRunRecord(run) || run.status === 'cancelled') continue
+      if (activeProjectId && run.projectId && run.projectId !== activeProjectId) continue
+      const isLatestForNode = index === 0 && !latestEntryByNode.has(node.id)
+      const { group, outcome, recoverable } = persistedRunRowState(run, node, isLatestForNode)
+      const live = group === 'running' || group === 'queued'
+      const percent = group === 'running'
+        ? (typeof run.progress?.percent === 'number' ? run.progress.percent : isLatestForNode ? node.progress?.percent : undefined)
+        : undefined
+      const elapsed = elapsedFor(run.startedAt, run.completedAt, now)
+      const meta = group === 'done'
+        ? readSettlementAndSample(node, run, resultById ?? (resultById = getResultsForNode(node)), isLatestForNode && outcome === 'success' && !run.resultId, now)
+        : {}
+      const draftTaskId = run.attempt?.draftTaskId
+      const retryFailureText = (isLatestForNode ? node.error : undefined) || run.error || ''
+      ranked.push({
+        seq: seq++,
+        sortTime: run.completedAt ?? run.updatedAt ?? run.startedAt ?? 0,
+        row: {
+          id: `run:${run.id}`,
+          kind: 'generation',
+          batchId: `persisted:${run.id}`,
+          nodeId: node.id,
+          title: nodeTitle,
+          group,
+          outcome,
+          recoverable,
+          waveIndex: 0,
+          ...(typeof percent === 'number' ? { percent } : {}),
+          ...meta,
+          phaseText: live
+            ? generationFeedback(node, now, false)?.message ?? outcomeCopy.running
+            : outcome === 'error' && run.error && !recoverable
+              ? errorReasonFor(run.error)
+              : narrateCached(outcome === 'error' ? 'error' : 'success', recoverable),
+          ...(elapsed !== undefined ? { elapsedMs: elapsed } : {}),
+          cancel: group === 'running' && isLatestForNode ? resolveRunningCancelKind(node) : 'none',
+          target: { kind: 'canvas_node', nodeId: node.id },
+          action: group === 'running' && isLatestForNode && resolveRunningCancelKind(node) === 'interrupt'
+            ? { kind: 'interrupt_generation', nodeId: node.id }
+            : group === 'done' && outcome === 'error' && canRetryFailure(retryFailureText, run)
+              ? retryActionFor(draftTaskId, node.id, node, now, isLatestForNode)
+              : recoverable
+                ? { kind: 'recover_generation', nodeId: node.id }
+                : null,
+          ...(run.error ? { error: run.error } : {}),
+        },
+      })
+    }
+  }
+
+  const live = ranked
+    .filter((item) => item.row.group !== 'done')
+    .sort((a, b) => TASK_CENTER_GROUPS.indexOf(a.row.group) - TASK_CENTER_GROUPS.indexOf(b.row.group)
+      || (a.row.group === 'queued' ? a.row.waveIndex - b.row.waveIndex : 0)
+      || a.seq - b.seq)
+    .map((item) => item.row)
+
+  const done = ranked
+    .filter((item) => item.row.group === 'done')
+    .sort((a, b) => (b.sortTime - a.sortTime) || (b.seq - a.seq))
+    .map((item) => item.row)
+
+  const pausedBatch = Object.values(batches).find(
+    (batch) => batch.paused && !batch.finishedAt && (!activeProjectId || batch.projectId === activeProjectId),
+  )
   const sortedRows = [...live, ...done]
   return { rows: sortedRows, summary: summarizeTaskCenterRows(sortedRows, pausedBatch?.id) }
+}
+
+/**
+ * 顶栏常驻「任务」按钮用的零分配轻量汇总：面板关闭时无需构造/排序数千条历史文案与结果索引，
+ * 与 `buildTaskCenterView(...).summary` 共享完全相同的去重与状态判定。
+ */
+export function summarizeTaskCenterGeneration(input: {
+  projectId?: string | null
+  entries: readonly GenerationQueueEntry[]
+  batches: Readonly<Record<string, GenerationQueueBatch>>
+  nodes: readonly GenerationCanvasNode[]
+}): TaskCenterSummary {
+  const { projectId, entries, batches, nodes } = input
+  const activeProjectId = typeof projectId === 'string' && projectId.trim() ? projectId.trim() : undefined
+  const scopedEntries = activeProjectId
+    ? entries.filter((entry) => {
+        const batch = batches[entry.batchId]
+        return !batch || batch.projectId === activeProjectId
+      })
+    : entries
+
+  let running = 0
+  let queued = 0
+  let attention = 0
+  let failed = 0
+  let cancellable = 0
+
+  const hasEntries = scopedEntries.length > 0
+  const nodeById = hasEntries ? new Map(nodes.map((node) => [node.id, node])) : undefined
+  const latestEntryByNode = hasEntries ? new Map(scopedEntries.map((entry) => [entry.nodeId, entry])) : undefined
+  const matchedRunIds = hasEntries ? new Set<string>() : undefined
+
+  if (hasEntries && nodeById && latestEntryByNode && matchedRunIds) {
+    for (const entry of scopedEntries) {
+      const node = nodeById.get(entry.nodeId)
+      const isLatestForNode = latestEntryByNode.get(entry.nodeId) === entry
+      matchRunForEntry(entry, node, batches, matchedRunIds, isLatestForNode)
+      const { group, outcome, recoverable } = generationRowState(entry, node, isLatestForNode)
+      if (group === 'running') running += 1
+      else if (group === 'queued') {
+        queued += 1
+        cancellable += 1
+      } else if (group === 'attention') attention += 1
+      if (outcome === 'error' && !recoverable) failed += 1
+    }
+  }
+
+  for (let n = 0; n < nodes.length; n += 1) {
+    const node = nodes[n]!
+    const runs = node.runs
+    if (!runs || runs.length === 0) continue
+    const nodeHasEntry = latestEntryByNode ? latestEntryByNode.has(node.id) : false
+    for (let index = 0; index < runs.length; index += 1) {
+      const run = runs[index]!
+      const status = run.status
+      if (status === 'success' || status === 'cancelled') continue
+      if ((matchedRunIds && matchedRunIds.has(run.id)) || isProductionRunRecord(run)) continue
+      if (activeProjectId && run.projectId && run.projectId !== activeProjectId) continue
+      const isLatestForNode = index === 0 && !nodeHasEntry
+      if (status === 'error' && !isLatestForNode && !run.attempt?.draftTaskId) {
+        failed += 1
+        continue
+      }
+      const { group, outcome, recoverable } = persistedRunRowState(run, node, isLatestForNode)
+      if (group === 'running') running += 1
+      else if (group === 'attention') attention += 1
+      if (outcome === 'error' && !recoverable) failed += 1
+    }
+  }
+
+  const pausedBatch = Object.values(batches).find(
+    (batch) => batch.paused && !batch.finishedAt && (!activeProjectId || batch.projectId === activeProjectId),
+  )
+  return {
+    running,
+    queued,
+    attention,
+    failed,
+    cancellable,
+    ...(pausedBatch ? { pausedBatchId: pausedBatch.id } : {}),
+  }
 }
 
 /** 任务按钮上的数字：还没结束、也没被用户处理掉的一切（在跑 + 排队 + 等你处理）。 */

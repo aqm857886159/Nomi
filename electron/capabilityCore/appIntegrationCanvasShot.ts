@@ -547,9 +547,10 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     if (!job) throw coded(`node_generation_in_flight: ${run.runId}`, "node_generation_in_flight", "in_flight");
     if (productionJobOpenAs(job.status) === "needs_reconcile")
       throw new Error(tagNomiError("submission-unknown", job.errorMessage || "The previous request got no result"));
-    const settled = readSettledCanvasResult(identity(run.projectId).projectRoot, run, job, kind);
+    const { projectRoot } = identity(run.projectId);
+    const settled = readSettledCanvasResult(projectRoot, run, job, kind);
     if (settled) return settled;
-    if (job.status === "needs_attention") return failedResult(job, kind);
+    if (job.status === "needs_attention") return failedResult(job, kind, projectRoot, run);
     if (job.providerTaskId) return { id: job.providerTaskId, kind, status: "queued", assets: [], raw: {} };
     throw coded(`node_generation_in_flight: ${run.runId}`, "node_generation_in_flight", "in_flight");
   }
@@ -577,7 +578,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     }
     if (job.status === "needs_attention") {
       settle(projectId, projectRoot, runId, job);
-      return failedResult(job, kind);
+      return failedResult(job, kind, projectRoot, run);
     }
     const running = (id: string): CanvasTaskResult => ({ id, kind, status: "running", assets: [], raw: {} });
     if (!job.providerTaskId && submitting.has(`${projectId}\u0000${runId}`)) return running(runId);
@@ -601,7 +602,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
         job = latestJob(repository().read(projectId, runId) ?? run) ?? job;
         settle(projectId, projectRoot, runId, job);
         const failure = canvasResult(polled.raw);
-        return failure?.status === "failed" ? failure : failedResult(job, kind);
+        return failure?.status === "failed" ? failure : failedResult(job, kind, projectRoot, run);
       }
     }
     try {
@@ -622,7 +623,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     }
     run = repository().read(projectId, runId) ?? run;
     job = latestJob(run) ?? job;
-    return readSettledCanvasResult(projectRoot, run, job, kind) ?? failedResult(job, kind);
+    return readSettledCanvasResult(projectRoot, run, job, kind) ?? failedResult(job, kind, projectRoot, run);
   }
 
   /**

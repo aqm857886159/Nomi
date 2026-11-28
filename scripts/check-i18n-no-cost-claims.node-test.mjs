@@ -154,3 +154,11 @@ test('T-5 Onboarding 拍板公开价与充值步骤：只认登记键的精确�
   assert.equal(scanDictionaries(dict({ onboardingProviders: { apimartConnect: { steps: { topup: { label: '免费充值' } } } } }, { onboardingProviders: knownEn })).hits.length, 1)
   assert.equal(scanDictionaries(dict({ other: known.apimartConnect }, { other: knownEn.apimartConnect })).hits.length, 2)
 })
+
+test('任务中心结算回执积分与已退回词条：只放行登记键的精确原句，改写或换键必红', () => {
+  const rowZh = { settledCredits: '{{amount}} 积分', settledRefunded: '0 积分 · 已退回' }
+  const rowEn = { settledCredits: '{{amount}} credits', settledRefunded: '0 credits · refunded' }
+  assert.equal(scanDictionaries(dict({ taskCenter: { row: rowZh } }, { taskCenter: { row: rowEn } })).hits.length, 0)
+  assert.equal(scanDictionaries(dict({ taskCenter: { row: { ...rowZh, settledRefunded: '免费未扣费' } } }, { taskCenter: { row: rowEn } })).hits.length, 1)
+  assert.equal(scanDictionaries(dict({ other: rowZh }, { other: rowEn })).hits.length, 4)
+})

@@ -45,7 +45,7 @@ function SampleRowBody({ node, facts, onFeedback, flowWidth, readOnly, onSpace }
   const spec = sample.archetype.sampleOf.spec
   const resolution = sampleFinalResolution(spec)
   // 每秒按同一格时钟算一次，只在小标要换字 / 换色时重渲。
-  const expiryKey = useGenerationFeedbackClockValue((now) => JSON.stringify(sampleExpiry(sample.createdAt, spec.ttlHours, now)))
+  const expiryKey = useGenerationFeedbackClockValue((now) => JSON.stringify(sampleExpiry(sample.createdAt, spec.ttlHours, now, sample.remoteExpiresAt)))
   const expiry = React.useMemo(() => JSON.parse(expiryKey) as SampleExpiry | null, [expiryKey])
   const expired = expiry?.kind === 'expired'
   const hidden = useNodeOutsideRowsHidden() && !inFlow

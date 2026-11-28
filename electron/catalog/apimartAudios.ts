@@ -43,10 +43,17 @@ const APIMART_MUSIC_STATUS: Record<string, string[]> = {
 const APIMART_MUSIC_QUERY: HttpOperation = {
   method: "GET",
   path: "/v1/music/tasks/{{providerMeta.task_id}}",
+  query: { language: "{{uiLanguage}}" },
   headers: { Authorization: "Bearer {{user_api_key}}" },
   response_mapping: {
     task_id: "data.id",
     status: "data.status",
+    progress: "data.progress",
+    credits_cost: "data.credits_cost",
+    cost_usd: "data.cost",
+    actual_time: "data.actual_time",
+    estimated_time: "data.estimated_time",
+    expires_at: "data.result.music.0.expires_at",
     audio_url: "data.result.music.0.audio_url",
     error_message: "data.error.message",
   },

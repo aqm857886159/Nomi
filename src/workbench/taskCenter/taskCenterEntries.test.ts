@@ -282,3 +282,97 @@ describe('出高清那一行按样片号认（D-1126-sd-hd-retry-route）', () =
     expect(view.rows[0].action).toEqual({ kind: 'retry_generation', nodeId: 'p' })
   })
 })
+
+describe('持久化 node.runs[] 合流去重与重开项目不失忆', () => {
+  const HOUR = 3_600_000
+  const T0 = 1_800_000_000_000
+
+  it('关窗重开或切回项目（entries 为空）时，从 node.runs[] 完整恢复待找回、已完成实扣积分、失败 0 积分与样片有效期', () => {
+    const sampleDraft = {
+      id: 'res-sample',
+      type: 'video' as const,
+      url: 'nomi-local://asset/p/sample.mp4',
+      taskId: 'task-sample-1',
+      model: 'doubao-seedance-2.5-sample',
+      createdAt: T0,
+      remoteExpiresAt: T0 + 6 * HOUR,
+      settledCredits: 1.5,
+      provenance: {
+        provider: 'apimart',
+        timestamp: T0,
+        cost: { amount: 1.5, currency: 'credits', unit: 'actual' as const },
+        params: { extras: { archetype: { id: 'seedance-2.5-apimart-sample', modeId: 'text_to_video' }, modelKey: 'doubao-seedance-2.5-sample', modelVendor: 'apimart' } },
+      },
+    }
+    const view = buildTaskCenterView({
+      projectId: 'project-test',
+      entries: [],
+      batches: {},
+      nodes: [
+        node('n-recov', {
+          status: 'recoverable',
+          runs: [{ id: 'run-recov', status: 'recoverable', taskId: 'task-r1', startedAt: T0 + 1000, updatedAt: T0 + 5000 }],
+        }),
+        node('n-sample-ok', {
+          kind: 'video',
+          status: 'success',
+          result: sampleDraft,
+          runs: [{ id: 'run-ok', status: 'success', taskId: 'task-sample-1', resultId: 'res-sample', settledCredits: 1.5, remoteExpiresAt: T0 + 6 * HOUR, startedAt: T0, updatedAt: T0 + 3000, completedAt: T0 + 3000 }],
+        }),
+        node('n-refund', {
+          status: 'error',
+          error: 'HTTP 500 upstream',
+          runs: [{ id: 'run-err', status: 'error', taskId: 'task-err-1', error: 'HTTP 500 upstream', settledCredits: 0, startedAt: T0 + 2000, updatedAt: T0 + 4000, completedAt: T0 + 4000 }],
+        }),
+      ],
+      fallbackTitle: 'Shot',
+      now: T0 + HOUR,
+    })
+
+    expect(view.rows.map((r) => [r.nodeId, r.group, r.outcome ?? null])).toEqual([
+      ['n-recov', 'attention', 'error'],
+      ['n-refund', 'done', 'error'],
+      ['n-sample-ok', 'done', 'success'],
+    ])
+    expect(view.rows.find((r) => r.nodeId === 'n-recov')?.action).toEqual({ kind: 'recover_generation', nodeId: 'n-recov' })
+    expect(view.rows.find((r) => r.nodeId === 'n-sample-ok')).toMatchObject({
+      settledCredits: 1.5,
+      sampleExpiry: { kind: 'hours', count: 5, warning: false },
+    })
+    expect(view.rows.find((r) => r.nodeId === 'n-refund')).toMatchObject({
+      settledCredits: 0,
+      action: { kind: 'retry_generation', nodeId: 'n-refund' },
+    })
+  })
+
+  it('会话内活跃队列条目与 node.runs[] 合流不重行，且按 projectId 隔离其它项目的排队与刹车', () => {
+    const view = buildTaskCenterView({
+      projectId: 'project-a',
+      entries: [
+        entry({ id: 'ba:n1', batchId: 'ba', nodeId: 'n1', state: 'success', enqueuedAt: 1000, startedAt: 1010, endedAt: 2000 }),
+        entry({ id: 'bb:other', batchId: 'bb', nodeId: 'other-proj-node', state: 'queued', enqueuedAt: 1200 }),
+      ],
+      batches: {
+        ba: { id: 'ba', projectId: 'project-a', createdAt: 1000, total: 1, cancelRequested: false, paused: false, consecutiveFailures: 0, canvasRunRecordIds: { n1: 'run-live-1' } },
+        bb: { id: 'bb', projectId: 'project-b', createdAt: 1200, total: 1, cancelRequested: false, paused: true, consecutiveFailures: 3 },
+      },
+      nodes: [
+        node('n1', {
+          status: 'success',
+          runs: [
+            { id: 'run-live-1', status: 'success', taskId: 't-live', settledCredits: 0.8, startedAt: 1015, updatedAt: 2000, completedAt: 2000 },
+            { id: 'run-history-0', status: 'error', taskId: 't-old', error: 'HTTP 500', settledCredits: 0, startedAt: 100, updatedAt: 200, completedAt: 200 },
+          ],
+        }),
+      ],
+      fallbackTitle: 'Shot',
+      now: 3000,
+    })
+
+    expect(view.rows.some((r) => r.nodeId === 'other-proj-node')).toBe(false)
+    expect(view.summary.pausedBatchId).toBeUndefined()
+    expect(view.rows.filter((r) => r.nodeId === 'n1')).toHaveLength(2)
+    expect(view.rows[0]).toMatchObject({ id: 'ba:n1', outcome: 'success', settledCredits: 0.8 })
+    expect(view.rows[1]).toMatchObject({ id: 'run:run-history-0', outcome: 'error', settledCredits: 0, action: null })
+  })
+})

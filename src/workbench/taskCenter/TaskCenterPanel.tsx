@@ -19,7 +19,9 @@ import { confirmAndRunNode } from '../generationCanvas/runner/generationRunContr
 import { recoverNodeResult } from '../generationCanvas/runner/recoverTaskActions'
 import { withProjectAction } from '../project/projectCanvasReadSurface'
 import { retryFailedGenerationRows, splitFailedRetries } from './retryFailedRows'
-import { buildTaskCenterView, formatElapsed, summarizeTaskCenterRows, type TaskCenterRow } from './taskCenterEntries'
+import { buildTaskCenterView, formatElapsed, summarizeTaskCenterRows, type TaskCenterRow, type TaskCenterView } from './taskCenterEntries'
+import { formatCreditValue } from '../generationCanvas/spend/sendCostFormat'
+import type { TranslationKey } from '../../i18n/translationKey'
 import { notify } from '../../ui/notificationPolicy'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, useFloatingOutsideDismiss } from '../../design'
 import { currentWorkbenchFloatingTopOffset } from '../../ui/app-shell/windowChrome'
@@ -33,8 +35,10 @@ import { logRendererError } from '../../desktop/rendererLog'
 
 const PANEL_WIDTH = 380
 const RIGHT_OFFSET = 12
+const EMPTY_VIEW: TaskCenterView = { rows: [], summary: { running: 0, queued: 0, attention: 0, failed: 0, cancellable: 0 } }
 
 type Props = {
+  projectId?: string | null
   opened: boolean
   onClose: () => void
   productionRuns: readonly ProductionRunSummary[]
@@ -44,7 +48,7 @@ type Props = {
   onRevealNode?: (nodeId: string) => void
 }
 
-export function TaskCenterPanel({ opened, onClose, productionRuns, exportJobs, onRevealProductionRun, onRevealNode }: Props): JSX.Element | null {
+export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, exportJobs, onRevealProductionRun, onRevealNode }: Props): JSX.Element | null {
   const { t } = useTranslation()
   const panelRef = React.useRef<HTMLDivElement>(null)
   const [actionErrors, setActionErrors] = React.useState<Record<string, string>>({})
@@ -80,8 +84,8 @@ export function TaskCenterPanel({ opened, onClose, productionRuns, exportJobs, o
   })
 
   const view = React.useMemo(
-    () => buildTaskCenterView({ entries, batches, nodes, fallbackTitle: t('taskCenter.untitledShot'), now }),
-    [entries, batches, nodes, t, now],
+    () => (opened ? buildTaskCenterView({ projectId, entries, batches, nodes, fallbackTitle: t('taskCenter.untitledShot'), now }) : EMPTY_VIEW),
+    [opened, projectId, entries, batches, nodes, t, now],
   )
   // 打开成整卡的那份 Run：分组取自它完整的判断，卡放在哪一组和卡上的状态签是同一件事。
   const openedRunId = production.view ? production.production.run?.runId : undefined
@@ -380,6 +384,12 @@ function RowActionHint({ hint, children }: { hint?: string; children: React.Reac
   )
 }
 
+const SAMPLE_EXPIRY_LABEL_KEY = {
+  days: 'generationCommon.sample.expiry.days',
+  hours: 'generationCommon.sample.expiry.hours',
+  minutes: 'generationCommon.sample.expiry.minutes',
+} as const satisfies Record<'days' | 'hours' | 'minutes', TranslationKey>
+
 export function TaskRow({
   row,
   actionError,
@@ -391,9 +401,21 @@ export function TaskRow({
   onReveal?: (row: TaskCenterProjection) => void
   onAction?: () => void
 }): JSX.Element {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const failed = row.outcome === 'error' && !row.recoverable
   const revealable = row.kind !== 'export_job' && Boolean(onReveal)
+  const settledLabel = row.kind === 'generation' && row.group === 'done'
+    ? failed && row.settledCredits === 0
+      ? t('taskCenter.row.settledRefunded')
+      : typeof row.settledCredits === 'number'
+        ? t('taskCenter.row.settledCredits', { amount: formatCreditValue(row.settledCredits, i18n.language) })
+        : null
+    : null
+  const sampleExpiryLabel = row.kind === 'generation' && row.group === 'done' && row.outcome === 'success' && row.sampleExpiry
+    ? row.sampleExpiry.kind === 'expired'
+      ? t('generationCommon.sample.expiry.expired')
+      : t(SAMPLE_EXPIRY_LABEL_KEY[row.sampleExpiry.kind], { count: row.sampleExpiry.count })
+    : null
   return (
     <div
       data-task-id={row.id}
@@ -410,11 +432,32 @@ export function TaskRow({
       <div className="flex-1 min-w-0">
         <div className={['text-body-sm truncate', failed ? 'text-nomi-ink' : 'text-nomi-ink-80'].join(' ')}>{row.title}</div>
         <div className={['text-micro mt-0.5 truncate', failed ? 'text-nomi-danger' : 'text-nomi-ink-60'].join(' ')}>
-          {row.kind === 'generation' ? <span data-generation-message>{row.phaseText}</span>
+          {row.kind === 'generation' ? (
+            <>
+              <span data-generation-message>{row.phaseText}</span>
+              {row.group === 'running' && typeof row.percent === 'number' ? (
+                <span data-task-progress-percent className="tabular-nums"> · {Math.round(row.percent)}%</span>
+              ) : null}
+            </>
+          )
             : row.group === 'running'
               ? [row.phaseText, row.elapsedMs !== undefined ? t('taskCenter.row.elapsed', { time: formatElapsed(row.elapsedMs) }) : ''].filter(Boolean).join(' · ')
               : row.phaseText}
         </div>
+        {settledLabel || sampleExpiryLabel ? (
+          <div data-task-settlement className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-micro text-nomi-ink-60 tabular-nums">
+            {settledLabel ? <span data-task-settled-credits>{settledLabel}</span> : null}
+            {settledLabel && sampleExpiryLabel ? <span aria-hidden="true">·</span> : null}
+            {sampleExpiryLabel ? (
+              <span
+                data-task-sample-expiry={row.kind === 'generation' ? row.sampleExpiry?.kind : undefined}
+                className={row.kind === 'generation' && row.sampleExpiry?.warning ? 'text-nomi-warning-ink' : undefined}
+              >
+                {sampleExpiryLabel}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
         {row.kind === 'export_job' && row.error ? <div data-task-result-reason className="mt-1 text-micro text-nomi-danger">{row.error}</div> : null}
         {actionError ? <div role="status" data-task-action-error className="mt-1 text-micro text-workbench-danger">{actionError}</div> : null}
         {/* 只有真拿到百分比才画进度条。很多厂商不报进度，画一条永远空的槽会被读成分隔线（走查实锤），

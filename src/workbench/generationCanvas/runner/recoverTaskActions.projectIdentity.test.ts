@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GenerationCanvasNode, GenerationNodeRunRecord } from '../model/generationCanvasTypes'
 import type { WorkbenchProjectRecordV1 } from '../../project/projectRecordSchema'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import { recoverNodeResult } from './recoverTaskActions'
+import { recoverNodeResult, resumeRecoverableProjectTasks } from './recoverTaskActions'
 import { fetchWorkbenchTaskResultByVendor, type FetchWorkbenchTaskResultResponseDto } from '../../api/taskApi'
 import { setCanvasEventSinkForTests } from '../events/canvasEventEmitter'
 import { clearHistory } from '../events/canvasPatchHistory'
@@ -147,5 +147,74 @@ describe('recovery lands every output of the task', () => {
     expect(node.runs?.[0]).toMatchObject({ id: 'run-1', status: 'success', resultId: history.at(-1)!.id })
     expect(node.result?.url).toBe(urls.at(-1))
     expect(vi.mocked(fetchWorkbenchTaskResultByVendor)).toHaveBeenCalledOnce()
+  })
+})
+
+describe('project open auto-resume & native progress / settledCredits persistence', () => {
+  it('automatically resumes recoverable nodes with valid taskId on project open, updates real progress%, deduplicates concurrent recovery, and skips submission-unknown', async () => {
+    const store = useGenerationCanvasStore.getState()
+    const okId = recoverableNode({ projectId: 'project-a', taskId: 'task-auto-ok' })
+    const failId = store.addNode({ kind: 'image', prompt: '失败镜', meta: { modelVendor: 'apimart', modelKey: 'image-model' } }).id
+    store.appendNodeRun(failId, { id: 'run-fail', projectId: 'project-a', status: 'running', startedAt: 2, updatedAt: 2, taskId: 'task-auto-fail' })
+    store.setNodeStatus(failId, 'recoverable', 'timed out')
+
+    const unknownId = store.addNode({ kind: 'image', prompt: '未知提交', meta: { modelVendor: 'apimart', modelKey: 'image-model' } }).id
+    store.appendNodeRun(unknownId, { id: 'run-unknown', projectId: 'project-a', status: 'error', startedAt: 3, updatedAt: 3, error: 'NOMI_ERR::submission-unknown::unknown' })
+    store.setNodeStatus(unknownId, 'error', 'NOMI_ERR::submission-unknown::unknown')
+
+    const secondPollGate = deferred<FetchWorkbenchTaskResultResponseDto>()
+    let okCalls = 0
+    vi.mocked(fetchWorkbenchTaskResultByVendor).mockImplementation(async (req) => {
+      if (req.taskId === 'task-auto-ok') {
+        okCalls += 1
+        if (okCalls === 1) {
+          return { vendor: 'apimart', result: { id: 'task-auto-ok', kind: 'text_to_image', status: 'running', progressPercent: 58, assets: [], raw: {} } }
+        }
+        return secondPollGate.promise
+      }
+      return {
+        vendor: 'apimart',
+        result: { id: 'task-auto-fail', kind: 'text_to_image', status: 'failed', settledCredits: 0, error: 'upstream generation failed', assets: [], raw: {} },
+      }
+    })
+
+    const resumed = withProjectAction((project) => resumeRecoverableProjectTasks(project, { pollIntervalMs: 5 }))
+    // Concurrent manual click on the same node must deduplicate with the running auto-resume
+    const manualDuplicate = recoverInOpenProject(okId)
+
+    await vi.waitFor(() => {
+      const liveOk = useGenerationCanvasStore.getState().nodes.find((n) => n.id === okId)
+      expect(liveOk?.progress?.percent).toBe(58)
+    })
+
+    secondPollGate.resolve({
+      vendor: 'apimart',
+      result: {
+        id: 'task-auto-ok',
+        kind: 'text_to_image',
+        status: 'succeeded',
+        settledCredits: 1.5,
+        remoteExpiresAt: 1_900_000_000_000,
+        assets: [{ type: 'image', url: 'nomi-local://asset/project-a/auto-ok.png' }],
+        raw: {},
+      },
+    })
+
+    await Promise.all([resumed, manualDuplicate])
+
+    const finalNodes = useGenerationCanvasStore.getState().nodes
+    const okNode = finalNodes.find((n) => n.id === okId)!
+    const failNode = finalNodes.find((n) => n.id === failId)!
+    const unknownNode = finalNodes.find((n) => n.id === unknownId)!
+
+    expect(okCalls).toBe(2)
+    expect(okNode).toMatchObject({
+      status: 'success',
+      result: { url: 'nomi-local://asset/project-a/auto-ok.png', settledCredits: 1.5, remoteExpiresAt: 1_900_000_000_000 },
+    })
+    expect(okNode.runs?.[0]).toMatchObject({ status: 'success', settledCredits: 1.5, remoteExpiresAt: 1_900_000_000_000 })
+    expect(failNode.runs?.[0]).toMatchObject({ status: 'error', settledCredits: 0 })
+    expect(unknownNode.status).toBe('error')
+    expect(vi.mocked(fetchWorkbenchTaskResultByVendor).mock.calls.some(([c]) => c.taskId === 'run-unknown')).toBe(false)
   })
 })

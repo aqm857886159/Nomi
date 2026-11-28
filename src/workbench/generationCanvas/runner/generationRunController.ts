@@ -24,6 +24,7 @@ import { useNodeLivePreviewStore } from '../store/nodeLivePreviewStore'
 import { createRunId } from '../store/canvasIds'
 import { createRunOwnOutcomes, nextRunStartedAt } from './runOwnOutcomes'
 import { captureApprovedGenerationInputs, isRunTargetLoaded, readRunGraph, whenRunTargetLoaded, type RunGraph, type RunProjectTarget } from './runProjectDelivery'
+import { readTaskSettlementErrorMeta } from './catalogTaskResultParse'
 import { isRecoverableTimeoutError } from './recoverableTimeout'
 import { retrievalRecoverableMessage } from './retrievalRecovery'
 import { describeOpaqueFailure } from '../../observability/opaqueFailure'
@@ -215,6 +216,7 @@ export async function runGenerationNode(
           runId: run.id,
           phase: progress.phase,
           message: progress.message,
+          ...(typeof progress.percent === 'number' ? { percent: progress.percent } : {}),
           ...(progress.taskId ? { taskId: progress.taskId } : {}),
         })
       },
@@ -290,7 +292,8 @@ export async function runGenerationNode(
     // Store the RAW message (describeOpaqueFailure only fills in when there is none): NodeErrorReport
     // runs classifyGenerationError over it, and a plain string needs no persisted-shape migration.
     const rawMessage = describeOpaqueFailure(error)
-    await deliverOwnOutcome({ kind: 'status', runId: run.id, status: 'error', error: rawMessage })
+    const settlement = readTaskSettlementErrorMeta(error)
+    await deliverOwnOutcome({ kind: 'status', runId: run.id, status: 'error', error: rawMessage, ...settlement })
     // 真执行失败 → 计入刹车（连续 3 个即暂停队列，防上游整体挂掉时把剩下的额度一路烧完）。
     useGenerationQueueStore.getState().markSettled(batchId, id, 'error', { error: rawMessage, countsTowardBrake: countsTowardGenerationBrake(kind) })
     throw error

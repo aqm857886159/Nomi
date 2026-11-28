@@ -17,7 +17,7 @@ import { useGenerationQueueStore } from '../generationCanvas/runner/generationQu
 import { useProductionRunStore } from '../production/productionRunStore'
 import { useWorkbenchStore } from '../workbenchStore'
 import { TaskCenterPanel } from './TaskCenterPanel'
-import { buildTaskCenterView, pendingTaskCount, resolveTaskButtonTone, summarizeTaskCenterRows } from './taskCenterEntries'
+import { pendingTaskCount, resolveTaskButtonTone, summarizeTaskCenterGeneration, summarizeTaskCenterRows } from './taskCenterEntries'
 import { buildProductionRunTaskRows, mergeProductionRunSummaries, productionRunTaskLabels } from './productionRunTaskCenter'
 import { buildExportJobTaskRows, exportJobTaskLabels } from './exportJobTaskCenter'
 import { useBatchFinishNotifier } from './useBatchFinishNotifier'
@@ -109,13 +109,24 @@ export function TaskCenterButton({ projectId, onRevealNode }: Props): JSX.Elemen
     }
   }, [])
 
-  // 与任务面板同一套行与汇总（面板关着时没有打开的整卡，制作行按摘要状态分组；计数只看「没结束」，两种分法一致）。
+  // 与任务面板同一套汇总口径（常驻顶栏走零分配轻量汇总，避免面板关着时在每帧重排数千条完成历史）。
   const summary = React.useMemo(() => {
-    const generation = buildTaskCenterView({ entries, batches, nodes, fallbackTitle: '', now: Date.now() })
-    const production = buildProductionRunTaskRows(resolvedProductionRuns, productionRunTaskLabels((key, options) => t(key, options)))
-    const exports = buildExportJobTaskRows(resolvedExportJobs, exportJobTaskLabels((key) => t(key)))
-    return summarizeTaskCenterRows([...generation.rows, ...production, ...exports], generation.summary.pausedBatchId)
-  }, [entries, batches, nodes, resolvedExportJobs, resolvedProductionRuns, t])
+    const generation = summarizeTaskCenterGeneration({ projectId, entries, batches, nodes })
+    const extra = [
+      ...buildProductionRunTaskRows(resolvedProductionRuns, productionRunTaskLabels((key, options) => t(key, options))),
+      ...buildExportJobTaskRows(resolvedExportJobs, exportJobTaskLabels((key) => t(key))),
+    ]
+    if (extra.length === 0) return generation
+    const extraSummary = summarizeTaskCenterRows(extra)
+    return {
+      running: generation.running + extraSummary.running,
+      queued: generation.queued + extraSummary.queued,
+      attention: generation.attention + extraSummary.attention,
+      failed: generation.failed + extraSummary.failed,
+      cancellable: generation.cancellable + extraSummary.cancellable,
+      ...(generation.pausedBatchId ? { pausedBatchId: generation.pausedBatchId } : {}),
+    }
+  }, [projectId, entries, batches, nodes, resolvedExportJobs, resolvedProductionRuns, t])
   const tone = resolveTaskButtonTone(summary)
   const pending = pendingTaskCount(summary)
 
@@ -158,6 +169,7 @@ export function TaskCenterButton({ projectId, onRevealNode }: Props): JSX.Elemen
         </Tooltip>
       </TooltipProvider>
       <TaskCenterPanel
+        projectId={projectId}
         opened={opened}
         onClose={() => setOpened(false)}
         productionRuns={resolvedProductionRuns}

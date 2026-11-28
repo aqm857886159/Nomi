@@ -94,6 +94,9 @@ export type GenerationNodeResult = {
   taskKind?: GenerationNodeTaskKind
   assetId?: string
   assetRefId?: string
+  settledCredits?: number
+  settledUsd?: number
+  remoteExpiresAt?: number
   raw?: unknown
   createdAt: number
   /** Phase E E11: Complete provenance for reproducibility. */
@@ -146,6 +149,9 @@ export type GenerationNodeRunRecord = {
   resultId?: string
   /** Sealed atomically with this run's generated document, never ordinary editing. */
   textDocumentDigest?: string
+  settledCredits?: number
+  settledUsd?: number
+  remoteExpiresAt?: number
   error?: string
   raw?: unknown
   startedAt: number

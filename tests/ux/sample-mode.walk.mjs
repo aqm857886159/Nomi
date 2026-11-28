@@ -787,7 +787,7 @@ for (const run of RUNS) {
         const projectFile = path.join(project.rootPath, '.nomi', 'project.json')
         await expect.poll(() => JSON.parse(fs.readFileSync(projectFile, 'utf8')).payload?.generationCanvas?.nodes
           ?.find(item => item.id === id)?.runs?.[0]?.taskId, { timeout: LONG }).toBe(taskId)
-        await expect.poll(() => fake.hits.some(hit => hit.method === 'GET' && hit.url === `/v1/tasks/${taskId}`), { timeout: LONG }).toBe(true)
+        await expect.poll(() => fake.hits.some(hit => hit.method === 'GET' && hit.url.split('?')[0] === `/v1/tasks/${taskId}`), { timeout: LONG }).toBe(true)
         await reopen()
         fake.setProcessingHold(false)
         const retrieve = node().getByRole('button', { name: uiText(locale, 'generationCommon.production.runAction.retry-retrieval'), exact: true })

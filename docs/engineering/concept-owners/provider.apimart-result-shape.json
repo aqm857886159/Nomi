@@ -26,5 +26,5 @@
     "electron/catalog/apimartVideos.ts"
   ],
   "since": "2026-09-28",
-  "notes": "PR #914（v0.22.4，合同 docs/fixes/2026-09-28-apimart-production-boundaries.root-cause.json）：部分模型把结果地址给成字符串而不是数组，结果拉不回本地。地址可能的几种形状只在共享查询配方里声明，图片 / 视频目录与查询都读这一份，解析侧不另猜。"
+  "notes": "PR #914（v0.22.4，合同 docs/fixes/2026-09-28-apimart-production-boundaries.root-cause.json）：部分模型把结果地址给成字符串而不是数组，结果拉不回本地。地址可能的几种形状只在共享查询配方里声明，图片 / 视频目录与查询都读这一份，解析侧不另猜。 合同 docs/fixes/2026-11-28-task-center-durable-apimart-v2.root-cause.json：共享查询配方同步声明两字母 language={{uiLanguage}} 与 progress / credits_cost / cost / actual_time / estimated_time / expires_at 原生字段。"
 }
