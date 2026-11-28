@@ -152,7 +152,6 @@ export function normalizeCatalogTaskResults(
   const settledUsd = rawSettledUsd !== undefined && rawSettledUsd >= 0 ? rawSettledUsd : undefined
   const rawExpiresAt = asFiniteNumber(result.remoteExpiresAt)
   const remoteExpiresAt = rawExpiresAt !== undefined && rawExpiresAt > 0 ? rawExpiresAt : undefined
-  const actualDurationSec = asFiniteNumber(result.actualDurationSec)
   // C5: 文本任务没有 asset，文本在 raw 里。单独成支，不走下面的媒体 asset 逻辑。
   if (TEXT_TASK_KINDS.has(result.kind)) {
     const text = extractTextFromChatRaw(result.raw)
@@ -191,7 +190,7 @@ export function normalizeCatalogTaskResults(
       ...canvasPreviewFieldsFromReceipt(type, asset, asset.url),
       ...(asset.providerUrl ? { providerUrl: asset.providerUrl } : {}),
       model: selectedModelKey(node) || undefined,
-      durationSeconds: type === 'video' ? (readDurationSeconds(asset) ?? actualDurationSec) : undefined,
+      durationSeconds: type === 'video' ? readDurationSeconds(asset) : undefined,
       taskId: result.id,
       taskKind: type,
       assetId: asset.assetId || undefined,

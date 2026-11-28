@@ -192,6 +192,7 @@ function matchRunForEntry(
     if (matchedRunIds.has(run.id) || isProductionRunRecord(run)) return false
     if ((run.attempt?.draftTaskId ?? '') !== entryDraft) return false
     if (entry.state === 'cancelled' && run.status !== 'cancelled') return false
+    if (entry.state === 'running' && run.status !== 'running' && run.status !== 'recoverable') return false
     if (Math.abs((run.startedAt ?? 0) - anchorTime) <= 60_000) return true
     return isLatestEntryForNode && index === 0 && entry.state !== 'cancelled'
   })
@@ -215,12 +216,14 @@ export function buildTaskCenterView(input: {
 }): TaskCenterView {
   const { projectId, entries, batches, nodes, fallbackTitle, now } = input
   const activeProjectId = typeof projectId === 'string' && projectId.trim() ? projectId.trim() : undefined
-  const scopedEntries = activeProjectId
-    ? entries.filter((entry) => {
-        const batch = batches[entry.batchId]
-        return !batch || batch.projectId === activeProjectId
-      })
-    : entries
+  const scopedEntries = entries.length === 0
+    ? entries
+    : activeProjectId
+      ? entries.filter((entry) => {
+          const batch = batches[entry.batchId]
+          return !batch || batch.projectId === activeProjectId
+        })
+      : entries
 
   const nodeById = new Map(nodes.map((node) => [node.id, node]))
   const resultsByNode = new Map<string, ReadonlyMap<string, GenerationNodeResult>>()
@@ -399,12 +402,14 @@ export function summarizeTaskCenterGeneration(input: {
 }): TaskCenterSummary {
   const { projectId, entries, batches, nodes } = input
   const activeProjectId = typeof projectId === 'string' && projectId.trim() ? projectId.trim() : undefined
-  const scopedEntries = activeProjectId
-    ? entries.filter((entry) => {
-        const batch = batches[entry.batchId]
-        return !batch || batch.projectId === activeProjectId
-      })
-    : entries
+  const scopedEntries = entries.length === 0
+    ? entries
+    : activeProjectId
+      ? entries.filter((entry) => {
+          const batch = batches[entry.batchId]
+          return !batch || batch.projectId === activeProjectId
+        })
+      : entries
 
   let running = 0
   let queued = 0
@@ -455,16 +460,21 @@ export function summarizeTaskCenterGeneration(input: {
     }
   }
 
-  const pausedBatch = Object.values(batches).find(
-    (batch) => batch.paused && !batch.finishedAt && (!activeProjectId || batch.projectId === activeProjectId),
-  )
+  let pausedBatchId: string | undefined
+  for (const batchId in batches) {
+    const batch = batches[batchId]
+    if (batch && batch.paused && !batch.finishedAt && (!activeProjectId || batch.projectId === activeProjectId)) {
+      pausedBatchId = batch.id
+      break
+    }
+  }
   return {
     running,
     queued,
     attention,
     failed,
     cancellable,
-    ...(pausedBatch ? { pausedBatchId: pausedBatch.id } : {}),
+    ...(pausedBatchId ? { pausedBatchId } : {}),
   }
 }
 

@@ -189,6 +189,8 @@ async function performRecoverNodeResult(
   if (current) await landRetrievedResult(target, node, runId, current)
 }
 
+const MAX_AUTO_RESUME_CONCURRENCY = 4
+
 /**
  * 打开项目后对所有具备有效远端任务句柄的 `recoverable` 节点自动后台非阻塞续查收尾：
  * 严守只读查询通道（不铸令牌、不重交请求、不重传参考图），显式跳过 `submission-unknown`（`needs_reconcile`）节点。
@@ -197,6 +199,7 @@ export async function resumeRecoverableProjectTasks(
   project: ProjectExecutionContext,
   options?: {
     pollIntervalMs?: number
+    concurrency?: number
     openRuns?: ReadonlyArray<{ nodeId: string; reason: 'in_flight' | 'needs_reconcile'; hasTaskId: boolean }>
   },
 ): Promise<void> {
@@ -219,8 +222,18 @@ export async function resumeRecoverableProjectTasks(
       || openTaskNodes.has(node.id),
     )
   })
+  if (candidates.length === 0) return
+  const workerCount = Math.max(1, Math.min(options?.concurrency ?? MAX_AUTO_RESUME_CONCURRENCY, candidates.length))
+  const recoverOpts = options?.pollIntervalMs ? { pollIntervalMs: options.pollIntervalMs } : undefined
+  let nextIndex = 0
   await Promise.allSettled(
-    candidates.map((node) => recoverNodeResult(node.id, project, options?.pollIntervalMs ? { pollIntervalMs: options.pollIntervalMs } : undefined)),
+    Array.from({ length: workerCount }, async () => {
+      while (nextIndex < candidates.length) {
+        const node = candidates[nextIndex++]!
+        if (!isProjectExecutionContextCurrent(project)) return
+        await recoverNodeResult(node.id, project, recoverOpts)
+      }
+    }),
   )
 }
 

@@ -93,3 +93,27 @@ describe('normalizeCatalogTaskResults canvas preview fields', () => {
     expect(missing).not.toHaveProperty('thumbnailUrl')
   })
 })
+
+describe('normalizeCatalogTaskResults video durationSeconds isolation', () => {
+  it('never writes server generation elapsed actualDurationSec into video playback durationSeconds', () => {
+    const [withoutAssetDuration] = normalizeCatalogTaskResults({
+      ...succeeded('text_to_video'),
+      actualDurationSec: 48,
+      settledCredits: 1.5,
+      remoteExpiresAt: 1_900_000_000_000,
+      assets: [{ type: 'video', url: 'nomi-local://asset/p1/assets/generated/clip.mp4' }],
+    }, node)
+
+    expect(withoutAssetDuration.durationSeconds).toBeUndefined()
+    expect(withoutAssetDuration.settledCredits).toBe(1.5)
+    expect(withoutAssetDuration.remoteExpiresAt).toBe(1_900_000_000_000)
+
+    const [withAssetDuration] = normalizeCatalogTaskResults({
+      ...succeeded('text_to_video'),
+      actualDurationSec: 48,
+      assets: [{ type: 'video', url: 'nomi-local://asset/p1/assets/generated/clip.mp4', durationSeconds: 5 }],
+    }, node)
+
+    expect(withAssetDuration.durationSeconds).toBe(5)
+  })
+})
