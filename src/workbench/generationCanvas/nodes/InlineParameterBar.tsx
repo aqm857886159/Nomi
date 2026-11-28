@@ -218,6 +218,37 @@ export default function InlineParameterBar({
 
   const modelSelectValue = forceLeadingModelSelected && leadingModelOption ? '' : modelSelect.modelValue
   const neverTruncateModel = Boolean(leadingModelOption?.neverTruncate && modelSelectValue === '')
+  const hasLeadingOption = Boolean(leadingModelOption)
+  const leadingOptionLabel = leadingModelOption?.label ?? ''
+  const leadingOptionDescription = leadingModelOption?.description
+  const leadingOptionIcon = leadingModelOption?.icon
+  const leadingOptionDividerAfter = leadingModelOption?.dividerAfter
+  const leadingOptionBoardAnchor = leadingModelOption?.boardAnchor
+  const mergedModelOptions = React.useMemo(
+    () =>
+      hasLeadingOption
+        ? [
+            {
+              value: '',
+              label: leadingOptionLabel,
+              description: leadingOptionDescription,
+              icon: leadingOptionIcon,
+              dividerAfter: leadingOptionDividerAfter,
+              boardAnchor: leadingOptionBoardAnchor,
+            },
+            ...modelSelect.modelOptions,
+          ]
+        : modelSelect.modelOptions,
+    [
+      hasLeadingOption,
+      leadingOptionLabel,
+      leadingOptionDescription,
+      leadingOptionIcon,
+      leadingOptionDividerAfter,
+      leadingOptionBoardAnchor,
+      modelSelect.modelOptions,
+    ],
+  )
   const panelControls = footer ? renderedControls.filter((control) => parameterPlacement(control) === 'panel') : renderedControls
   const advancedControls = footer ? renderedControls.filter((control) => parameterPlacement(control) === 'advanced') : []
   const advancedChanged = advancedControls.some((control) => controlDiffersFromDefault(control, meta))
@@ -528,7 +559,7 @@ export default function InlineParameterBar({
           boardAnchor={modelChipBoardAnchor}
           className={modelChipClass}
           value={modelSelectValue}
-          options={leadingModelOption ? [{ value: '', label: leadingModelOption.label, description: leadingModelOption.description, icon: leadingModelOption.icon, dividerAfter: leadingModelOption.dividerAfter, boardAnchor: leadingModelOption.boardAnchor }, ...modelSelect.modelOptions] : modelSelect.modelOptions}
+          options={mergedModelOptions}
           onChange={(id) => (id || !leadingModelOption ? modelSelect.onModelPick(id) : onModelChange(''))}
           onChipChange={modelSelect.onModelProviderPick}
           footerAction={modelSelect.visibilityFooter}
