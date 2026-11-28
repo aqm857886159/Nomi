@@ -16,11 +16,14 @@ import { randomUUID } from 'node:crypto';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { renameWithRetry } from '../jsonFile.js';
 import { hardenLaneSessionFile, LANE_FILE_MODE } from './laneFileSystem.mjs';
+import { LANE_TRACE_REDACTIONS_NOTE } from './laneTraceRedaction.mjs';
 
 export const DETACHED_TRACE_CUSTOM_TYPES: ReadonlySet<string> = new Set([
   'nomi.ui.trace',
+  LANE_TRACE_REDACTIONS_NOTE,
   'nomi.ui.trace.redactions',
   'nomi.trace',
+  'nomi.trace-redactions',
   'nomi.trace.redactions',
 ]);
 
