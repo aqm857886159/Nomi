@@ -11,7 +11,7 @@ import { isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
 import { formatAgentContextSnapshot } from '../shared/agentContextSnapshot.js';
 import { toSemanticInput, type ModelFacingToolSpec } from '../shared/agentCapabilities/modelFacingTools.js';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
-import { formatLaneModelIndex } from './laneModelContext.js';
+import { formatLaneAmbientFocus, formatLaneModelIndex } from './laneModelContext.js';
 import type { LaneSession } from './laneSession.mjs';
 
 export interface CompactionSettings {
@@ -213,7 +213,7 @@ export async function maybeCompactLaneSession(input: {
     .flatMap((entry) => (entry.type === 'message' ? [entry.message] : []));
   const latest = branchMessages.filter(isLaneInputMessage).at(-1);
   const current = latest
-    ? [formatLaneModelIndex(latest.context), formatAgentContextSnapshot(latest.context.contextSnapshot)].filter(Boolean).join('\n\n')
+    ? [formatLaneModelIndex(latest.context), formatLaneAmbientFocus(latest.context), formatAgentContextSnapshot(latest.context.contextSnapshot)].filter(Boolean).join('\n\n')
     : '';
   const project = async (items: AgentMessage[]): Promise<AgentMessage[]> => Promise.all(items.map(async (message) => {
     if (!isLaneInputMessage(message)) return message;

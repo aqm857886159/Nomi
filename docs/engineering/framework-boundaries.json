@@ -145,11 +145,11 @@
                 "fields": {
                   "label": {
                     "verdict": "derived",
-                    "at": "electron/agentLane/laneTools.mts:132"
+                    "at": "electron/agentLane/laneTools.mts:173"
                   },
                   "prepareArguments": {
                     "verdict": "derived",
-                    "at": "electron/agentLane/laneTools.mts:138"
+                    "at": "electron/agentLane/laneTools.mts:180"
                   },
                   "outputSchema": {
                     "verdict": "unused",
@@ -157,31 +157,31 @@
                   },
                   "replay": {
                     "verdict": "derived",
-                    "at": "electron/agentLane/laneTools.mts:136"
+                    "at": "electron/agentLane/laneTools.mts:178"
                   },
                   "executionMode": {
                     "verdict": "derived",
-                    "at": "electron/agentLane/laneTools.mts:135"
+                    "at": "electron/agentLane/laneTools.mts:177"
                   },
                   "name": {
                     "verdict": "derived",
-                    "at": "electron/agentLane/laneTools.mts:131"
+                    "at": "electron/agentLane/laneTools.mts:172"
                   },
                   "description": {
                     "verdict": "derived",
-                    "at": "electron/agentLane/laneTools.mts:133"
+                    "at": "electron/agentLane/laneTools.mts:174"
                   },
                   "parameters": {
                     "verdict": "derived",
-                    "at": "electron/agentLane/laneTools.mts:134"
+                    "at": "electron/agentLane/laneTools.mts:175"
                   },
                   "constrainedSampling": {
-                    "verdict": "unused",
-                    "why": "约束采样是让模型在采样阶段就产不出非法参数的加固。Nomi lane 工具的参数校验必须发生在 laneToolInputBoundary 与 execute 里（pi-schema + Zod safeParse + §3.3 形状失败），因为失败正文要同时喂给模型自纠和面板收据；开了它会变成同一条不变量两层各管一半。"
+                    "verdict": "derived",
+                    "at": "electron/agentLane/laneTools.mts:176"
                   },
                   "execute": {
                     "verdict": "derived",
-                    "at": "electron/agentLane/laneTools.mts:140"
+                    "at": "electron/agentLane/laneTools.mts:182"
                   }
                 }
               }
