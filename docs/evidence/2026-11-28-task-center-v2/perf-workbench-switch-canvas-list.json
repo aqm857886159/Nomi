@@ -1,0 +1,65 @@
+{
+  "machine": "darwin arm64 Apple M5 x10 / 16GB",
+  "commit": "a5f27033a",
+  "head": "a5f27033ae2b964b9d57e76382481a0527144fd8",
+  "dirty": false,
+  "sourceTree": "9be588700060f40700b7b1020fedaa935d914101",
+  "date": "2026-11-28",
+  "runs": 5,
+  "results": [
+    {
+      "id": "workbench-switch-canvas-list",
+      "metrics": {
+        "response": {
+          "runs": 5,
+          "median": 46.7,
+          "p95": 48.5
+        },
+        "longTasks": {
+          "runs": 5,
+          "median": 0,
+          "p95": 0
+        }
+      },
+      "samples": {
+        "frameGapP95": [
+          23.9,
+          24.7,
+          26.1,
+          25.8,
+          25.5
+        ],
+        "longTasks": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "response": [
+          48.3,
+          46.3,
+          48.5,
+          46.4,
+          46.7
+        ],
+        "mainRoundTripMax": [],
+        "mediaRequests": [],
+        "blankCardPct": []
+      },
+      "budget": 100,
+      "baseline": {
+        "median": 53.3,
+        "p95": 55.2,
+        "runs": 5,
+        "machine": "win32 x64 13th Gen Intel(R) Core(TM) i9-13900H x20 / 64GB",
+        "date": "2026-10-16",
+        "commit": "94724f860"
+      },
+      "verdict": {
+        "status": "ok",
+        "note": ""
+      }
+    }
+  ]
+}

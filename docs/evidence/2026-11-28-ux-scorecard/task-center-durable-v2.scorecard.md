@@ -30,7 +30,7 @@
 | --- | --- | --- | --- | --- | --- |
 | 重开项目后已落盘生成运行在任务中心的保留率 | 0 → 100 | % | 4 | 脚本计数（真事件，非采集器） | 旧实现只读会话内存队列，切回项目库重开项目后保留率为 0%；新实现合流 node.runs[] 后四轨（zh-CN/en × light/dark）实窗回读均为 100%。 |
 | 开项自动续查触发的额外付费 POST 提交次数 | 0 → 0 | 次 | 4 | 脚本计数（真事件，非采集器） | resumeRecoverableProjectTasks 复用单飞只读 recoverNodeResult 通道并跳过 submission-unknown 节点，零新增 POST、零重传参考图。 |
-| 192 节点规模列表与任务队列结算交互响应中位数 | null → 49.1 | ms | 5 | 实测（采集器） | workbench-list-queue-settle 干净提交 5 轮实测：中位数 49.1ms、p95 49.4ms（预算 100ms），longTasks = 0。 |
+| 192 节点规模生成顶栏与画布列表切换交互响应中位数 | 53.3 → 46.7 | ms | 5 | 实测（采集器） | workbench-switch-canvas-list 干净提交 5 轮实测：中位数 46.7ms、p95 48.5ms（预算 100ms，基线 53.3/55.2ms），longTasks = 0；另测 workbench-list-queue-settle 中位数 49.1ms。 |
 
 ## 真人给的（和上面分开记）
 
@@ -65,6 +65,7 @@
 
 - docs/plan/2026-11-28-task-center-durable-apimart-v2.md
 - docs/fixes/2026-11-28-task-center-durable-apimart-v2.root-cause.json
+- docs/evidence/2026-11-28-task-center-v2/perf-workbench-switch-canvas-list.json
 - docs/evidence/2026-11-28-task-center-v2/perf-workbench-list-queue-settle.json
 - electron/tasks/apimartNativeTaskFields.test.ts
 - electron/ai/onboarding/vendorPricePreview.test.ts

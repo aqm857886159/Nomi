@@ -57,13 +57,13 @@
         "note": "resumeRecoverableProjectTasks 复用单飞只读 recoverNodeResult 通道并跳过 submission-unknown 节点，零新增 POST、零重传参考图。"
       },
       {
-        "name": "192 节点规模列表与任务队列结算交互响应中位数",
+        "name": "192 节点规模生成顶栏与画布列表切换交互响应中位数",
         "unit": "ms",
-        "baseline": null,
-        "current": 49.1,
+        "baseline": 53.3,
+        "current": 46.7,
         "n": 5,
         "basis": "measured",
-        "note": "workbench-list-queue-settle 干净提交 5 轮实测：中位数 49.1ms、p95 49.4ms（预算 100ms），longTasks = 0。"
+        "note": "workbench-switch-canvas-list 干净提交 5 轮实测：中位数 46.7ms、p95 48.5ms（预算 100ms，基线 53.3/55.2ms），longTasks = 0；另测 workbench-list-queue-settle 中位数 49.1ms。"
       }
     ]
   },
@@ -124,6 +124,7 @@
   "evidence": [
     "docs/plan/2026-11-28-task-center-durable-apimart-v2.md",
     "docs/fixes/2026-11-28-task-center-durable-apimart-v2.root-cause.json",
+    "docs/evidence/2026-11-28-task-center-v2/perf-workbench-switch-canvas-list.json",
     "docs/evidence/2026-11-28-task-center-v2/perf-workbench-list-queue-settle.json",
     "electron/tasks/apimartNativeTaskFields.test.ts",
     "electron/ai/onboarding/vendorPricePreview.test.ts",
