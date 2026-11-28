@@ -2,7 +2,7 @@
   "version": 1,
   "change": {
     "title": "任务中心持久化历史合流、开项自动续查与 APIMart 原生全字段直连",
-    "headSha": "d6f61a966b4a8033dd7352823ca4efcecc4e74b1",
+    "headSha": "9defbc1817956f971a134dc55e94cd56cc052244",
     "headNote": "产品源码与测试合流停在该提交，实窗四轨走查与干净工作树性能采样基于该构建完成；紧随提交仅归档成绩单与性能 JSON 证据。",
     "userCan": "生成途中看到上游真实百分比进度；成片完成看到实扣积分与样片精确剩余有效期，失败退款看到 0 积分已退回；关窗重开或切回项目后任务中心历史与积分账单完整保留，未完结远端任务自动在后台静默续查收尾。"
   },
@@ -60,10 +60,10 @@
         "name": "192 节点规模生成顶栏与画布列表切换交互响应中位数",
         "unit": "ms",
         "baseline": 53.3,
-        "current": 47.9,
+        "current": 46.3,
         "n": 5,
         "basis": "measured",
-        "note": "workbench-switch-canvas-list 干净提交 5 轮实测：中位数 47.9ms、p95 48.2ms（预算 100ms，基线 53.3/55.2ms），longTasks = 0；另测 workbench-list-queue-settle 中位数 49.1ms。"
+        "note": "workbench-switch-canvas-list 干净提交 5 轮实测：中位数 46.3ms、p95 49.4ms（预算 100ms，基线 53.3/55.2ms），longTasks = 0；另测 workbench-list-queue-settle 中位数 49.1ms。"
       }
     ]
   },

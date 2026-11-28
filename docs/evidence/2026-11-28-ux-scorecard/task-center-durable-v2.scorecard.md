@@ -1,7 +1,7 @@
 # 体验成绩单：任务中心持久化历史合流、开项自动续查与 APIMart 原生全字段直连
 
 - 改动：任务中心持久化历史合流、开项自动续查与 APIMart 原生全字段直连
-- 验收 head：`d6f61a966b4a8033dd7352823ca4efcecc4e74b1`（产品源码与测试合流停在该提交，实窗四轨走查与干净工作树性能采样基于该构建完成；紧随提交仅归档成绩单与性能 JSON 证据。）
+- 验收 head：`9defbc1817956f971a134dc55e94cd56cc052244`（产品源码与测试合流停在该提交，实窗四轨走查与干净工作树性能采样基于该构建完成；紧随提交仅归档成绩单与性能 JSON 证据。）
 - 场景 id：`browse-away-during-long-task`
 - 谁验：implementation（实施自验，非独立验收）
 - 日期：2026-11-28
@@ -30,7 +30,7 @@
 | --- | --- | --- | --- | --- | --- |
 | 重开项目后已落盘生成运行在任务中心的保留率 | 0 → 100 | % | 4 | 脚本计数（真事件，非采集器） | 旧实现只读会话内存队列，切回项目库重开项目后保留率为 0%；新实现合流 node.runs[] 后四轨（zh-CN/en × light/dark）实窗回读均为 100%。 |
 | 开项自动续查触发的额外付费 POST 提交次数 | 0 → 0 | 次 | 4 | 脚本计数（真事件，非采集器） | resumeRecoverableProjectTasks 复用单飞只读 recoverNodeResult 通道并跳过 submission-unknown 节点，零新增 POST、零重传参考图。 |
-| 192 节点规模生成顶栏与画布列表切换交互响应中位数 | 53.3 → 47.9 | ms | 5 | 实测（采集器） | workbench-switch-canvas-list 干净提交 5 轮实测：中位数 47.9ms、p95 48.2ms（预算 100ms，基线 53.3/55.2ms），longTasks = 0；另测 workbench-list-queue-settle 中位数 49.1ms。 |
+| 192 节点规模生成顶栏与画布列表切换交互响应中位数 | 53.3 → 46.3 | ms | 5 | 实测（采集器） | workbench-switch-canvas-list 干净提交 5 轮实测：中位数 46.3ms、p95 49.4ms（预算 100ms，基线 53.3/55.2ms），longTasks = 0；另测 workbench-list-queue-settle 中位数 49.1ms。 |
 
 ## 真人给的（和上面分开记）
 
