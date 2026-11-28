@@ -57,7 +57,6 @@ export function readSettledCanvasResult(projectRoot: string, run: ProductionRun,
   const observed = canvasResult(receipt?.lastPoll?.raw);
   return observed ? {
     ...base,
-    ...(observed.provenance ? { provenance: observed.provenance } : {}),
     ...(typeof observed.settledCredits === "number" ? { settledCredits: observed.settledCredits } : {}),
     ...(typeof observed.settledUsd === "number" ? { settledUsd: observed.settledUsd } : {}),
     ...(typeof observed.actualDurationSec === "number" ? { actualDurationSec: observed.actualDurationSec } : {}),
