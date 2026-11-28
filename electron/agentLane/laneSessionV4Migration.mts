@@ -27,6 +27,13 @@ export const DETACHED_TRACE_CUSTOM_TYPES: ReadonlySet<string> = new Set([
   'nomi.trace.redactions',
 ]);
 
+const TRACE_REDACTION_CUSTOM_TYPES: ReadonlySet<string> = new Set([
+  LANE_TRACE_REDACTIONS_NOTE,
+  'nomi.ui.trace.redactions',
+  'nomi.trace-redactions',
+  'nomi.trace.redactions',
+]);
+
 const LEAF_POINTER_CUSTOM_TYPE = 'nomi.session.leaf';
 
 export interface ParsedLaneSessionHeader {
@@ -124,6 +131,14 @@ interface V4EntryRow {
   readonly timestamp: number;
   readonly type: string;
   readonly raw: Record<string, unknown>;
+}
+
+function isTraceRedactionRow(row: V4EntryRow): boolean {
+  return (
+    row.type === 'custom'
+    && typeof row.raw.customType === 'string'
+    && TRACE_REDACTION_CUSTOM_TYPES.has(row.raw.customType)
+  );
 }
 
 function isDetachedMetadataRow(row: V4EntryRow): boolean {
@@ -329,10 +344,17 @@ export function convertV4SessionContentToV3(content: string, laneName?: string):
 
   // Build parent->children adjacency for non-active rows so every parent is emitted before its child,
   // while keeping the active conversation chain at the end of the v3 JSONL file.
+  // Trace redaction notes (`nomi.ui.trace-redactions`) MUST stay after every target entry (`target.seq < note.seq`),
+  // so they are held out of `rootNonActive` and emitted last in original append order.
   const rootNonActive: V4EntryRow[] = [];
+  const trailingRedactionRows: V4EntryRow[] = [];
   const nonActiveChildren = new Map<string, V4EntryRow[]>();
   for (const row of validRows) {
     if (activeSet.has(row.id)) continue;
+    if (isTraceRedactionRow(row) && (row.parentId === null || !validById.has(row.parentId))) {
+      trailingRedactionRows.push(row);
+      continue;
+    }
     if (row.parentId === null || !validById.has(row.parentId)) {
       rootNonActive.push(row);
     } else {
@@ -389,7 +411,7 @@ export function convertV4SessionContentToV3(content: string, laneName?: string):
     emitNonActiveSubtree(sideChild);
   }
   for (const row of validRows) {
-    if (!emittedIds.has(row.id)) emitRecord(row);
+    if (!emittedIds.has(row.id) && !trailingRedactionRows.includes(row)) emitRecord(row);
   }
 
   // Strictly anchor synthesized usage/config entries onto the active conversation tip, NEVER detached trace rows.
@@ -477,6 +499,21 @@ export function convertV4SessionContentToV3(content: string, laneName?: string):
         data: { names },
       });
       leafParentId = id;
+    }
+  }
+
+  // Emit trace redaction notes AFTER every conversation, side-branch, and config entry so `target.seq < note.seq`
+  // holds unconditionally for `applyTraceRedactions`. Chain onto `leafParentId` when a conversation branch exists
+  // so raw `SessionManager.open` retains the full active branch while keeping parent-before-child JSONL order.
+  for (const redactionRow of trailingRedactionRows) {
+    if (emittedIds.has(redactionRow.id)) continue;
+    emittedIds.add(redactionRow.id);
+    const converted = convertV4EntryToV3(redactionRow, header.createdAt);
+    if (!converted) continue;
+    converted.parentId = leafParentId;
+    v3Records.push(converted);
+    if (leafParentId !== null) {
+      leafParentId = redactionRow.id;
     }
   }
 

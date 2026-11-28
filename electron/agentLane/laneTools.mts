@@ -99,7 +99,7 @@ export type LaneApprovalAnswerReader = (toolCallId: string) => string | undefine
 
 /**
  * 上游严格语法编译器（OpenAI / Anthropic Structured Outputs `strict: true`）拒绝的值级校验关键字：
- * `pi-ai@0.85.1` 的 `makeStrictJsonSchema` 只拦结构关键字（`$ref`/`oneOf`/`additionalProperties`），不剥离数值上下界、
+ * `pi-ai@1.7.0` 的 `makeStrictJsonSchema` 默认不剥离数值上下界、
  * 数组长度或正则；携带这些关键字的工具保持 `constrainedSampling: false`，交由 `execute` 内 Zod 运行时精确校验。
  */
 const STRICT_COMPILER_UNSUPPORTED_KEYS = new Set([

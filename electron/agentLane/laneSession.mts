@@ -743,7 +743,7 @@ export async function openLaneTraceDirectory(projectDir: string, laneName?: stri
     const itemLane = metadata.cwd.slice(LANE_IDENTITY_ROOT.length);
     let directory = await refreshLiveLaneTrace(metadata.path);
     if (!directory) {
-      const opened = await openExistingMetadata(metadata, itemLane);
+      const opened = await openExistingMetadata(metadata, itemLane, true);
       try {
         directory = await writeLaneTrace(opened.session);
       } finally {

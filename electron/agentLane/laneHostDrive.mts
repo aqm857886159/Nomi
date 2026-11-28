@@ -3,18 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { Agent, type AgentMessage, type AgentOptions, type AgentTool } from '@earendil-works/pi-agent-core';
 import { convertToLlm as convertCodingAgentMessagesToLlm } from '@earendil-works/pi-coding-agent';
 import {
-  createInitialSystemMessage,
-  isContextOverflow,
-  isRecoverableLength,
-  isRetryableAssistantError,
-  retryDelayMs,
-  toToolDeclaration,
-  type Api,
-  type AssistantMessage,
-  type JsonValue,
-  type Model,
-  type Models,
-  type RetryPolicy,
+  createInitialSystemMessage, isContextOverflow, isRecoverableLength, isRetryableAssistantError,
+  retryDelayMs, toToolDeclaration,
+  type Api, type AssistantMessage, type JsonValue, type Model, type Models, type RetryPolicy,
 } from '@earendil-works/pi-ai';
 import { PI_CONTEXT_OVERFLOW_MESSAGE } from '../shared/agentLane/laneAssistantFault.js';
 import { capabilityContractById } from '../shared/agentCapabilities/registry.js';

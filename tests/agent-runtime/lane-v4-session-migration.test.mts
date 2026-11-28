@@ -11,12 +11,15 @@ import {
   laneSessionDirectory,
   listLaneSessions,
   openLaneSession,
+  openLaneTraceDirectory,
 } from '../../electron/agentLane/laneSession.mjs';
+import { applyTraceRedactions, LANE_TRACE_REDACTIONS_NOTE } from '../../electron/agentLane/laneTraceRedaction.mjs';
 import { LANE_APPROVAL_NOTE_TYPE } from '../../electron/shared/agentLane/laneContracts.js';
 import { createLaneFixture } from './laneFixture.mjs';
 
 const V4_SESSION_ID = '08510000-0000-4000-8000-000000000001';
 const V4_CREATED_AT = 1_700_000_000_000;
+const V4_REDACTED_SECRET = 'v4-fixture-secret-token-9942';
 
 interface RawSessionManagerModule {
   SessionManager: {
@@ -181,7 +184,7 @@ function buildAuthenticV4Transcript(): string {
         type: 'message',
         message: {
           role: 'assistant',
-          content: [{ type: 'text', text: 'V4_FINAL_ANSWER' }],
+          content: [{ type: 'text', text: `V4_FINAL_ANSWER ${V4_REDACTED_SECRET}` }],
           api: 'openai-completions',
           provider: 'nomi-lane',
           model: 'v4-model',
@@ -232,9 +235,29 @@ function buildAuthenticV4Transcript(): string {
       customType: 'nomi.ui.trace',
       data: { runId: 'run-ui', fromTipId: null, tipId: 'e6', startedAt: V4_CREATED_AT + 1_000, endedAt: V4_CREATED_AT + 5_000, status: 'completed', pricing: 'unpriced', error: null, model: { provider: 'nomi-lane', model: 'v4-model' }, tools: [] },
     }),
+    // 真实 0.85.1 末尾脱敏定位笔记（`parentId: null`，覆盖 `e6` 中的凭据区间），迁移后必须保持 `target.seq < note.seq`。
+    JSON.stringify({
+      kind: 'entry',
+      seq: 14,
+      id: 'detached-redactions-1',
+      parentId: null,
+      timestamp: V4_CREATED_AT + 5_300,
+      type: 'custom',
+      customType: LANE_TRACE_REDACTIONS_NOTE,
+      data: {
+        version: 1,
+        redactions: [
+          {
+            entryId: 'e6',
+            path: ['message', 'content', 0, 'text'],
+            ranges: [['V4_FINAL_ANSWER '.length, 'V4_FINAL_ANSWER '.length + V4_REDACTED_SECRET.length]],
+          },
+        ],
+      },
+    }),
   ];
   // 模拟进程掉电留下的无换行半截尾行（0.85.1 崩溃容错规则：忽略无 `\n` 残行，不炸整条会话）。
-  const crashTailWithoutNewline = '{"kind":"entry","seq":14,"id":"torn-tail","parentId":"e6"';
+  const crashTailWithoutNewline = '{"kind":"entry","seq":15,"id":"torn-tail","parentId":"e6"';
   return `${lines.join('\n')}\n${crashTailWithoutNewline}`;
 }
 
@@ -268,14 +291,24 @@ test('0.85.1 v4 session JSONL (pi.branch.tip + trailing detached nomi.trace) rea
   assert.ok(projection.parts.some((part) => part.kind === 'tool-call' && part.toolCallId === 'v4-call-1'));
   assert.ok(projection.parts.some((part) => part.kind === 'tool-result' && part.text === 'SCENE_ONE_FROM_V4'));
   assert.ok(projection.parts.some((part) => part.kind === 'host-note' && part.noteType === LANE_APPROVAL_NOTE_TYPE));
-  assert.ok(projection.parts.some((part) => part.kind === 'assistant-text' && part.text === 'V4_FINAL_ANSWER'));
+  assert.ok(projection.parts.some((part) => part.kind === 'assistant-text' && part.text.includes('V4_FINAL_ANSWER')));
   assert.doesNotMatch(JSON.stringify(projection), /SIDE_BRANCH_UNTOUCHED/);
   assert.doesNotMatch(JSON.stringify(projection), /torn-tail/);
   assert.equal(await readFile(filePath, 'utf8'), rawV4, 'read-only openLaneHistory preserves raw v4 session file bytes on disk');
+  // 冷重建派生轨迹（`secrets = []`）：原 v4 末尾的 `nomi.ui.trace-redactions` 必须保持 `target.seq < note.seq`，凭据绝不明文落盘。
+  const traceDirFromHistory = await openLaneTraceDirectory(fixture.projectDir, 'main');
+  const historyTraceJsonl = await readFile(join(traceDirFromHistory, 'trace.jsonl'), 'utf8');
+  const historyTraceMd = await readFile(join(traceDirFromHistory, 'trace.md'), 'utf8');
+  assert.ok(historyTraceJsonl.includes('V4_FINAL_ANSWER'), 'derived trace retains non-secret answer text');
+  assert.ok(!historyTraceJsonl.includes(V4_REDACTED_SECRET), 'cold trace.jsonl must not leak redacted v4 secret');
+  assert.ok(!historyTraceMd.includes(V4_REDACTED_SECRET), 'cold trace.md must not leak redacted v4 secret');
+  assert.equal(await readFile(filePath, 'utf8'), rawV4, 'openLaneTraceDirectory also keeps v4 .jsonl read-only on disk');
   await history.close();
 
   // 2) 打开活动会话：原地单向无损升级至 SessionManager v3，收紧权限为 0o600，父条目严格先于子条目，原生 SessionManager.open 零丢失。
   const inspected = await openLaneSession({ projectDir: fixture.projectDir, sessionId: V4_SESSION_ID });
+  const redactedEntries = applyTraceRedactions(inspected.session.entries());
+  assert.ok(!JSON.stringify(redactedEntries).includes(V4_REDACTED_SECRET), 'applyTraceRedactions continues masking v4 secrets after on-disk upgrade');
   const ctx = inspected.session.buildSessionContext();
   assert.equal(ctx.thinkingLevel, 'medium');
   assert.deepEqual(ctx.model, { provider: 'nomi-lane', modelId: 'v4-model' });
