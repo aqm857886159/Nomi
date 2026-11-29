@@ -11,11 +11,11 @@ import {
   IconFlipHorizontal,
   IconFlipVertical,
   IconLayoutGrid,
+  IconLock,
   IconMaximize,
   IconRotate2,
   IconRotateClockwise2,
   IconScissors,
-  IconLock,
 } from '@tabler/icons-react'
 import type { WorkbenchMenuIcon, WorkbenchMenuNode } from '../../../design/menu'
 import { NomiLoadingMark } from '../../../design'

@@ -14,7 +14,7 @@ import {
   IconVideo,
   IconWaveSine,
 } from '@tabler/icons-react'
-import { DesignBadge, ICON_TIERS, NomiLoadingMark, WORKBENCH_MENU_TRIGGER_OPEN_CLASS, WorkbenchButton, WorkbenchMenu, type WorkbenchMenuIcon, type WorkbenchMenuNode } from '../../../design'
+import { DesignBadge, DesignEmptyState, ICON_TIERS, NomiLoadingMark, WORKBENCH_MENU_TRIGGER_OPEN_CLASS, WorkbenchButton, WorkbenchMenu, type WorkbenchMenuIcon, type WorkbenchMenuNode } from '../../../design'
 import { cn } from '../../../utils/cn'
 import {
   intentActionLabel,
@@ -145,7 +145,7 @@ export function ListCardMedia({
       )}
       {placeholder === 'running' ? (
         <span className={cn('absolute inset-0 z-[1] grid place-items-center text-nomi-ink-60', preview && 'bg-nomi-paper/50')} data-list-media-running>
-          {queued ? t('generationCommon.observability.progress.queued') : <NomiLoadingMark size={24} label={t('generationList.generating')} />}
+          {queued ? t('generationCommon.observability.progress.queued') : <NomiLoadingMark size={ICON_TIERS.empty.size} label={t('generationList.generating')} />}
         </span>
       ) : null}
       {placeholder === 'failed' ? (
@@ -195,8 +195,8 @@ const DEFAULT_INSERTION_ORIGIN = (): { x: number; y: number } => ({ x: 120, y: 1
 
 /**
  * 列表视图直接新建节点 / 导入素材（B1 拍板）：复用画布 `canvasToolbarModel` 同一张意图表与 `useCanvasAddIntentAction`，零并行创建逻辑。
- * - 有卡片：首个分区标题行右侧**一颗**「+ 新建」菜单钮（`ListCreateMenuButton`）；菜单由真触发钮点开，默认左缘与按钮左缘对齐、
- *   上沿紧挨按钮下沿（`align="end"` + `gap={4}`），视觉上和按钮连成一体；
+ * - 有卡片：首个分区标题行右侧**一颗**「+ 新建」菜单钮（`ListCreateMenuButton`）；菜单由真触发钮点开，默认左缘与按钮左缘对齐
+ *   （`align="start"`、自然内容宽度、默认 `gap=6`），与全站 `WorkbenchMenu` 几何一致；
  * - 空列表：居中起步卡（`ListCreateBar`）。
  */
 function useListCreateIntents(onCreatedNode?: (created: { id: string; kind: GenerationNodeKind }) => void) {
@@ -264,8 +264,6 @@ export function ListCreateMenuButton({
           </WorkbenchButton>
         )}
         align="start"
-        gap={4}
-        className="min-w-52"
         items={items}
         ariaLabel={t('generationList.createBarAria')}
       />
@@ -313,12 +311,17 @@ export function GenerationListEmpty({
   const { t } = useTranslation()
   return (
     <div className="grid h-full min-h-[320px] place-items-center" data-list-empty>
-      <div className="grid justify-items-center gap-4 text-center">
-        <span className="grid size-12 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-60"><IconStack2 size={ICON_TIERS.empty.size} stroke={ICON_TIERS.empty.stroke} /></span>
-        <h2 className="m-0 text-body font-semibold text-nomi-ink">{t('generationList.empty')}</h2>
-        <ListCreateBar onCreatedNode={onCreatedNode} />
-        <WorkbenchButton size="sm" variant="default" onClick={onBackToCanvas}>{t('generationList.backToCanvas')}</WorkbenchButton>
-      </div>
+      <DesignEmptyState
+        density="inline"
+        icon={<span className="grid size-12 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-60"><IconStack2 size={ICON_TIERS.empty.size} stroke={ICON_TIERS.empty.stroke} aria-hidden /></span>}
+        title={t('generationList.empty')}
+        action={(
+          <div className="grid justify-items-center gap-3">
+            <ListCreateBar onCreatedNode={onCreatedNode} />
+            <WorkbenchButton size="sm" variant="default" onClick={onBackToCanvas}>{t('generationList.backToCanvas')}</WorkbenchButton>
+          </div>
+        )}
+      />
     </div>
   )
 }

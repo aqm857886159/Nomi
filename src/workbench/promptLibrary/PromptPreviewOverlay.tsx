@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { Portal } from '@mantine/core'
 import { IconCheck, IconCopy, IconExternalLink, IconPencil, IconPhoto, IconTrash, IconVideo, IconX } from '@tabler/icons-react'
 import { useModalInputLayer } from '../../design/modalInputLayer'
+import { NOMI_OVERLAY_Z_INDEX } from '../../design/overlayLayers'
 import { cn } from '../../utils/cn'
 import type { LibraryPrompt } from '../api/promptLibraryApi'
 import { libraryGroup } from '../library/libraryGroups'
@@ -112,7 +113,7 @@ export function PromptPreviewOverlay({ prompt, originRect, onClose, onAddToCanva
         role="dialog"
         aria-label={displayTitle}
         className={cn('fixed inset-0 grid place-items-center p-6 motion-safe:animate-nomi-fade')}
-        style={{ zIndex: 4200, background: 'var(--nomi-scrim)' }}
+        style={{ zIndex: NOMI_OVERLAY_Z_INDEX.applicationModal, background: 'var(--nomi-scrim)' }}
         onMouseDown={(e) => {
           if (e.target === e.currentTarget) close()
         }}

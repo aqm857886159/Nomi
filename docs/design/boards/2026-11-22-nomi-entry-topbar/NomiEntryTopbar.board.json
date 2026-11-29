@@ -304,6 +304,14 @@
       "reason": "只用了 NomiLoadingMark，不是 Agent 脸也不是顶栏，本次不碰"
     },
     {
+      "file": "src/workbench/generation/list/GenerationListParts.tsx",
+      "reason": "只用了 NomiLoadingMark，不是 Agent 脸也不是顶栏，本次不碰"
+    },
+    {
+      "file": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "reason": "只用了 NomiLoadingMark，不是 Agent 脸也不是顶栏，本次不碰"
+    },
+    {
       "file": "src/design/actions.tsx",
       "reason": "只用了 NomiLoadingMark，不是 Agent 脸也不是顶栏，本次不碰"
     },

@@ -4,8 +4,8 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconChevronDown, IconDots, IconPlayerPlay } from '@tabler/icons-react'
-import { ICON_TIERS, WorkbenchButton, WorkbenchIconButton } from '../../../design'
-import { WorkbenchMenu, type WorkbenchMenuAnchorRect, type WorkbenchMenuNode } from '../../../design/menu'
+import { WorkbenchButton, WorkbenchIconButton } from '../../../design'
+import { WORKBENCH_MENU_TRIGGER_OPEN_CLASS, WorkbenchMenu, type WorkbenchMenuNode } from '../../../design/menu'
 import { cn } from '../../../utils/cn'
 import { resolveLightweightNodePreview } from '../../generationCanvas/components/canvasNodeLevelOfDetail'
 import { runGroupGenerate, useGroupGenerateDisabledReason } from '../../generationCanvas/components/groupGenerate'
@@ -68,9 +68,6 @@ export function GenerationListSectionHeader({
   const subtitle = section.kind === 'storyboard'
     ? t('generationList.storyboardSubtitle', { count, done })
     : section.kind === 'group' ? t('generationList.groupSubtitle', { count }) : t('generationList.ungroupedSubtitle', { count })
-  const triggerRef = React.useRef<HTMLSpanElement | null>(null)
-  const [menuOpen, setMenuOpen] = React.useState(false)
-  const [menuAnchor, setMenuAnchor] = React.useState<WorkbenchMenuAnchorRect>({ left: 0, top: 0, width: 0, height: 0 })
   const storyboard = section.storyboard
   const menuItems: WorkbenchMenuNode[] = storyboard ? [{
     kind: 'action', id: 'open-plan', label: t('generationList.openPlan'),
@@ -80,11 +77,12 @@ export function GenerationListSectionHeader({
     <div className="flex h-8 min-w-0 items-center gap-2.5" data-section-header={section.key}>
       <WorkbenchButton
         onClick={onToggle}
+        iconTier="corner"
         className="group h-auto max-w-[45%] shrink-0 justify-start gap-1.5 rounded-nomi-sm border-0 bg-transparent p-0 text-left font-normal hover:bg-transparent"
         aria-label={collapsed ? t('generationList.expandSection') : t('generationList.collapseSection')}
         aria-expanded={!collapsed}
       >
-        <IconChevronDown size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className={cn('shrink-0 text-nomi-ink-40 transition-transform group-hover:text-nomi-ink-80', collapsed && '-rotate-90')} />
+        <IconChevronDown className={cn('shrink-0 text-nomi-ink-40 transition-transform group-hover:text-nomi-ink-80', collapsed && '-rotate-90')} aria-hidden />
         <h2 className="m-0 min-w-0 truncate text-body font-semibold text-nomi-ink">{title}</h2>
       </WorkbenchButton>
       <span className="shrink-0 text-caption tabular-nums text-nomi-ink-40">{subtitle}</span>
@@ -98,6 +96,7 @@ export function GenerationListSectionHeader({
           <WorkbenchButton
             size="sm"
             variant="default"
+            iconTier="corner"
             disabled={!canGenerate}
             data-section-generate={section.key}
             onClick={() => { runGroupGenerate(sectionGenerateNodeIds(section)) }}
@@ -107,27 +106,20 @@ export function GenerationListSectionHeader({
         </span>
       ) : null}
       {storyboard ? (
-        <span ref={triggerRef} className="inline-flex">
-          <WorkbenchIconButton
-            icon={<IconDots />}
-            label={t('generationList.moreActions')}
-            size="sm"
-            data-section-menu={section.key}
-            onClick={() => {
-              const rect = triggerRef.current?.getBoundingClientRect()
-              if (rect) setMenuAnchor({ left: rect.left, top: rect.top, width: rect.width, height: rect.height })
-              setMenuOpen((open) => !open)
-            }}
-          />
-          <WorkbenchMenu
-            open={menuOpen}
-            onOpenChange={(next) => { if (!next) setMenuOpen(false) }}
-            anchorRect={menuAnchor}
-            gap={4}
-            items={menuItems}
-            ariaLabel={t('generationList.moreActions')}
-          />
-        </span>
+        <WorkbenchMenu
+          trigger={(
+            <WorkbenchIconButton
+              icon={<IconDots />}
+              label={t('generationList.moreActions')}
+              size="sm"
+              className={WORKBENCH_MENU_TRIGGER_OPEN_CLASS}
+              data-section-menu={section.key}
+            />
+          )}
+          align="end"
+          items={menuItems}
+          ariaLabel={t('generationList.moreActions')}
+        />
       ) : null}
     </div>
   )

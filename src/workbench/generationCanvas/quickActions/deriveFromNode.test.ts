@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
-import { DERIVED_NODE_GAP, planDerivedNode, QUICK_ACTION_META_KEY, readQuickActionMeta } from './deriveFromNode'
+import { DERIVED_NODE_GAP, pickDerivedModel, planDerivedNode, QUICK_ACTION_META_KEY, readQuickActionMeta } from './deriveFromNode'
 
 const labels = { actionLabel: '多机位九宫格', formatTitle: (action: string, source: string) => `${action} · ${source}` }
 
@@ -60,5 +60,15 @@ describe('readQuickActionMeta', () => {
     expect(readQuickActionMeta({ meta: { [QUICK_ACTION_META_KEY]: 'x' } })).toBeNull()
     expect(readQuickActionMeta({ meta: { [QUICK_ACTION_META_KEY]: { id: 'next-moment', sourceNodeId: 'src', grid: { rows: 'a' } } } }))
       .toEqual({ id: 'next-moment', sourceNodeId: 'src' })
+  })
+
+  it('pickDerivedModel 在源未绑定图片模型时按用户供应商偏好序与自动梯队同源挑家', () => {
+    const videoSource = imageNode({ kind: 'video', meta: { modelKey: 'seedance-2', modelVendor: 'apimart' } })
+    const options = [
+      { value: 'gpt-image-2.6-sunburst', modelKey: 'gpt-image-2.6-sunburst', vendor: 'apimart', label: 'GPT Image 2.6 Sunburst' },
+      { value: 'gpt-image-2.6-sunburst', modelKey: 'gpt-image-2.6-sunburst', vendor: 'kie', label: 'GPT Image 2.6 Sunburst' },
+    ]
+    expect(pickDerivedModel(videoSource, options, 'image-edit', undefined, ['kie', 'apimart'])?.vendor).toBe('kie')
+    expect(pickDerivedModel(videoSource, options, 'image-edit', undefined, ['apimart', 'kie'])?.vendor).toBe('apimart')
   })
 })

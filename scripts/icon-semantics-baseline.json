@@ -13,7 +13,6 @@
     "src/workbench/creation/storyboard/StoryboardActionCard.tsx": 1,
     "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx": 1,
     "src/workbench/generation/list/GenerationListCard.tsx": 1,
-    "src/workbench/generation/list/GenerationListSectionHeader.tsx": 1,
     "src/workbench/generationCanvas/components/CanvasControlsHelpPopover.tsx": 1,
     "src/workbench/generationCanvas/nodes/ClipNode.tsx": 1,
     "src/workbench/generationCanvas/nodes/ClipNodePreview.tsx": 5,
