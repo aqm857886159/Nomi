@@ -38,6 +38,10 @@
     {
       "path": "src/workbench/generationCanvas/runner/catalogTaskResultParse.ts",
       "symbol": "normalizeCatalogTaskResults"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "symbol": "resumeRecoverableProjectTasks"
     }
   ],
   "forbidden_derivations": [],

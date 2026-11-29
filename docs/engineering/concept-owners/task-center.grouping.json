@@ -16,7 +16,7 @@
       "symbol": "TASK_CENTER_GROUPS"
     },
     {
-      "path": "src/workbench/taskCenter/taskCenterEntries.ts",
+      "path": "src/workbench/taskCenter/taskCenterHelpers.ts",
       "symbol": "summarizeTaskCenterRows"
     },
     {
@@ -27,11 +27,13 @@
   "forbidden_derivations": [],
   "allowed_consumers": [
     "src/workbench/taskCenter/taskCenterEntries.ts",
+    "src/workbench/taskCenter/taskCenterHelpers.ts",
     "src/workbench/taskCenter/productionRunTaskCenter.ts",
     "src/workbench/taskCenter/exportJobTaskCenter.ts",
     "src/workbench/production/productionRunView.ts",
     "src/workbench/production/ProductionRunTaskCard.tsx",
     "src/workbench/taskCenter/TaskCenterPanel.tsx",
+    "src/workbench/taskCenter/TaskCenterRow.tsx",
     "src/workbench/taskCenter/TaskCenterButton.tsx"
   ],
   "since": "2026-09-25",
