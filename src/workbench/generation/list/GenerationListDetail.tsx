@@ -218,11 +218,13 @@ export function GenerationListDetail({ card, onBack }: { card: GenerationListCar
             {slots.stage}
             {node && contract?.stageMode === 'shared-stage' ? (
               <>
-                {/* 画面与生成框之间只留这一行（A1）：左 = 版本翻页，右 = 修这张 / 接着做；没有外框。 */}
-                <div className="mt-2 flex w-full flex-wrap items-center gap-x-3 gap-y-1" data-list-detail-action-row data-board="detail.action-row">
-                  <DetailVersions node={node} />
-                  <div className="flex grow justify-end" onClickCapture={derived.arm}>{slots.actions}</div>
-                </div>
+                {/* 画面与生成框之间只留这一行（A1）：左 = 版本翻页，右 = 修这张 / 接着做；音频 C2c 自带紧凑试听胶囊与台词动作，不重复这一行。 */}
+                {node.kind !== 'audio' ? (
+                  <div className="mt-2 flex w-full flex-wrap items-center gap-x-3 gap-y-1" data-list-detail-action-row data-board="detail.action-row">
+                    <DetailVersions node={node} />
+                    <div className="flex grow justify-end" onClickCapture={derived.arm}>{slots.actions}</div>
+                  </div>
+                ) : null}
                 {node.kind !== 'text' && !isCardRenderKind(resolveNodeRenderKind(node)) ? (
                   <NodeSampleRow node={node} onFeedback={reportFeedback} flowWidth={DETAIL_STAGE_MAX_WIDTH} />
                 ) : null}

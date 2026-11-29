@@ -128,8 +128,6 @@ export function NodeDetailMoreMenu({
         />
       )}
       align="end"
-      gap={4}
-      className="min-w-56"
       items={items}
       ariaLabel={t('generationList.moreActions')}
     />

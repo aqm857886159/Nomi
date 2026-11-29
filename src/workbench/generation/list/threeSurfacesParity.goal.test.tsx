@@ -15,6 +15,8 @@ import type { GenerationCanvasNode } from '../../generationCanvas/model/generati
 import { GENERATION_NODE_KINDS } from '../../generationCanvas/model/generationNodeKinds'
 import { createGenerationNode } from '../../generationCanvas/model/graphOps'
 import { NodeStageHostContext } from '../../generationCanvas/nodes/nodeStageHostContext'
+import AudioStripNode from '../../generationCanvas/nodes/render/AudioStripNode'
+import { extractAudioBufferPeaks } from '../../generationCanvas/nodes/render/audioPeaks'
 import ImageCropGridActionBar from '../../generationCanvas/nodes/render/ImageCropGridActionBar'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import {
@@ -136,12 +138,27 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
         content: [{ type: 'paragraph', content: [{ type: 'text', text: '第一场：雨夜便利店门口的对视。' }] }],
       },
     }
-    // 2) Audio node with playable URL renders real <audio> + play button + progress slider
+    // 2) Audio node with playable URL, >=2 versions & timestamped transcript renders C2c real peak waveform + +-10s + version pills + cues
+    const audioV2 = {
+      id: 'res-a2',
+      type: 'audio' as const,
+      url: 'https://fixture.invalid/voice-v2.wav',
+      versionNo: 2,
+      createdAt: 20,
+      raw: {
+        segments: [
+          { start: 0, end: 3, text: '那晚的雨一直没停。' },
+          { start: 3, end: 7, text: '便利店的灯还亮着。' },
+        ],
+      },
+    }
+    const audioV1 = { id: 'res-a1', type: 'audio' as const, url: 'https://fixture.invalid/voice-v1.wav', versionNo: 1, createdAt: 10 }
     const audioNode: GenerationCanvasNode = {
       ...createGenerationNode({ id: 'audio-1', kind: 'audio', title: '旁白配音' }),
       status: 'success',
-      result: { id: 'res-a1', type: 'audio', url: 'https://fixture.invalid/voice.wav', createdAt: 1 },
-      meta: { durationSec: 12 },
+      result: audioV2,
+      history: [audioV2, audioV1],
+      meta: { durationSec: 12, audioKind: 'vo' },
     }
     // 3) Audio transcript node renders transcript text + copy + SRT subtitle generation button
     const transcriptNode: GenerationCanvasNode = {
@@ -184,8 +201,33 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
 
     const audioHtml = await renderUi(React.createElement(GenerationListDetail, { card: cardOf('audio-1'), onBack: () => {} }))
     expect(audioHtml).toContain('<audio')
+    expect(audioHtml).toContain('data-audio-detail-stage="c2c"')
+    expect(audioHtml).toContain('data-audio-waveform="stage"')
     expect(audioHtml).toContain(`aria-label="${i18n.t('generationCommon.audio.play')}"`)
     expect(audioHtml).toContain(`aria-label="${i18n.t('generationCommon.audio.progress')}"`)
+    expect(audioHtml).toContain(`aria-label="${i18n.t('generationCommon.audio.seekBackward10')}"`)
+    expect(audioHtml).toContain(`aria-label="${i18n.t('generationCommon.audio.seekForward10')}"`)
+    expect(audioHtml).toContain('data-audio-version-pills')
+    expect(audioHtml).toContain('data-audio-transcript-cues')
+    expect(audioHtml).toContain('那晚的雨一直没停。')
+
+    // C2c canvas sync: AudioStripNode in canvas host uses the same shared AudioPeakWaveform (no 20 flat dots)
+    const canvasAudioHtml = await renderUi(
+      React.createElement(
+        NodeStageHostContext.Provider,
+        { value: 'canvas' },
+        React.createElement(AudioStripNode, { node: audioNode }),
+      ),
+    )
+    expect(canvasAudioHtml).toContain('data-audio-waveform="compact"')
+    // Real peak math distinguishes quiet vs loud buckets
+    const sampleData = new Float32Array(1600)
+    for (let i = 0; i < 800; i += 1) sampleData[i] = 0.1
+    for (let i = 800; i < 1600; i += 1) sampleData[i] = 0.9
+    const fakeBuffer = { numberOfChannels: 1, length: 1600, getChannelData: () => sampleData } as unknown as AudioBuffer
+    const peaks = extractAudioBufferPeaks(fakeBuffer, 8)
+    expect(peaks).toHaveLength(8)
+    expect(peaks[7]!).toBeGreaterThan(peaks[0]! * 2)
 
     const transcriptHtml = await renderUi(React.createElement(GenerationListDetail, { card: cardOf('audio-srt'), onBack: () => {} }))
     expect(transcriptHtml).toContain('听见脚步声了吗？就在门外。')

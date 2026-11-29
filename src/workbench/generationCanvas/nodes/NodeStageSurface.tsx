@@ -11,7 +11,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconExternalLink } from '@tabler/icons-react'
-import { WorkbenchButton } from '../../../design'
+import { ICON_TIERS, WorkbenchButton } from '../../../design'
 import { lazyWithChunkBoundary } from '../../../ui/chunkBoundary'
 import { cn } from '../../../utils/cn'
 import { anchorFreezeToolbarProps } from '../fixation/freezeAnchor'
@@ -109,7 +109,7 @@ function CanvasOnlyStagePointer({
       className="flex w-full flex-col items-center justify-center gap-3 rounded-panel border border-nomi-line bg-nomi-paper px-6 py-10 text-center shadow-nomi-sm"
     >
       <span className="grid size-11 place-items-center rounded-nomi bg-nomi-ink-05 text-nomi-ink-60">
-        <Icon size={22} stroke={1.6} aria-hidden />
+        <Icon size={ICON_TIERS.empty.size} stroke={ICON_TIERS.empty.stroke} aria-hidden />
       </span>
       <div className="flex flex-col gap-1">
         <span className="text-body font-semibold text-nomi-ink">{node.title || kindLabel}</span>
@@ -354,7 +354,7 @@ function NodeStageSurfaceBody({
           className={cn(
             'relative mx-auto w-full',
             renderKind === 'audio-strip'
-              ? hasFailureOverlay ? 'min-h-[200px]' : 'h-[88px]'
+              ? hasFailureOverlay ? 'min-h-[200px]' : node.result?.url || node.result?.text ? 'min-h-[140px]' : 'h-[88px]'
               : hasFailureOverlay ? 'min-h-[200px]' : 'min-h-[96px]',
           )}
           data-list-detail-preview

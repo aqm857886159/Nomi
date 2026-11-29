@@ -106,9 +106,12 @@
 
 ## 拍板图清单
 
-- 2026-11-29 用户拍板 **A1（列表大详情四层同轴：顶栏「加到时间轴 · 去画布 · ⋯」、画面下一行无外框「版本翻页 | 抠图 · 画板 · 改图▾（含切宫格） | 生成视频 · 多机位▾」、视频镜「截帧▾ · 剪辑 · 拆解▾ · 提取深度」、低频管理收进 `⋯` 且定稿统一 `IconLock`）+ B1（列表首屏去顶部横条、首个分区标题行右侧一颗 `WorkbenchButton sm chevron`「+ 新建」通过 `WorkbenchMenu trigger` `align="end" gap={4}` 紧贴按钮展开）**：
-  - 新落板目录 `docs/design/boards/2026-11-29-list-detail/`：`ListDetailA1.board.json`、`ListB1.board.json`、`preview/{A1,A1m,A1d,B1}.png` 与 `source/build.mjs`；
-  - 实窗 1440×900 `zh-CN`/`en` × `light`/`dark` 四轨截图与「拍板图 | 真截图」并排对照图已亲眼 Read 核验，交用户与协调签章。证据：`pnpm run check:board-parity`（61/61 通过）。
+- 2026-11-29 用户拍板 **A1 + B1 + T1 + C2c** 四面规格并已完成底座统一（合并 `#1755`）：
+  - **A1（列表图片详情）**：`52px` 顶栏右 = `IconTimeline` + `WorkbenchButton sm`「去画布」+ `⋯`（`WorkbenchMenu trigger align="end"`，定稿统一 `IconLock`）；画面下方无外框单行 = 版本翻页 | `抠图 · 画板 · 改图▾（含切宫格） | 生成视频 · 多机位▾`；列表发起的派生落同组相邻并自动跟随切换。
+  - **B1（列表首屏网格）**：删顶部 7 颗新建胶囊，首个分区标题行右侧收成一颗 `+ 新建 ▾`（`WorkbenchButton sm chevron` + `<WorkbenchMenu trigger align="start" />`，严格左缘对齐、自然内容派生宽度、默认 `gap=6`，复用 `canvasToolbarModel` 唯一意图表）。
+  - **T1（列表文本详情）**：隐藏不可拖拽的 `IconGripVertical`，去掉手写文稿假「已生成」标，聚焦时排版条嵌回卡头右侧。
+  - **C2c（列表音频详情 + 画布 `AudioStripNode` 同源升级）**：抽出唯一真实音频峰值波形内核 `audioPeaks.ts` + `AudioPeakWaveform.tsx`（Web Audio `decodeAudioData` 真实峰值），列表音频详情呈现大波形 + `±10s` + `≥2` 版紧凑试听切换胶囊 + 可点句跳播转写字幕 + 复制台词/生成字幕，画布 `AudioStripNode`（88px）同步替换旧 20 个等高圆点为同一迷你峰值波形组件。
+  - 落板目录 `docs/design/boards/2026-11-29-list-detail/`（`ListDetailA1.board.json`、`ListB1.board.json`、`preview/{A1,A1m,A1d,B1}.png`、`source/build.mjs`）；1440×900 静默实窗 `zh-CN/light` 与 `en/dark` 真截图及「拍板图 | 真截图」并排对照图已亲眼 Read 核验。证据：`pnpm run check:board-parity`（61/61 通过）。
 
 ## ★9 验收与回滚
 
