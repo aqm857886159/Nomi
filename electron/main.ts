@@ -68,8 +68,8 @@ import { registerIntegrationSessionIpc } from "./integrationCertification/integr
 import { installIntegrationSessionRuntime } from "./integrationCertification/integrationSessionRuntimeInstall";
 import { registerProductionRunIpc } from "./productionRun/productionRunIpc";
 import { registerProductionActionIpc } from "./productionRun/productionActionIpc";
-import { bootMcpStdioMainProcess, installProductionRunDesktopLifecycle } from "./productionRun/productionRunDesktopLifecycle";
-import { classifyProcessLaunch, singleInstanceLockData } from "./productionRun/desktopLaunchIntent";
+import { runDesktopLaunchGate } from "./productionRun/productionRunDesktopLifecycle";
+import { classifyProcessLaunch } from "./productionRun/desktopLaunchIntent";
 import { canvasReadSurfaceRuntime } from "./capabilityCore/canvasReadSurfaceRuntime";
 import { registerDesktopCanvasReadRuntime, type CanvasReadExecutionRuntime } from "./capabilityCore/canvasReadMainRuntime";
 import { registerAgentLaneIpc, type LaneIpcRegistration } from "./agentLane/laneIpc";
@@ -102,51 +102,33 @@ if (configuredUserDataDir) {
   app.setPath("logs", path.join(configuredUserDataDir, "logs"));
 }
 const launchMode = classifyProcessLaunch();
-const isMcpStdio = launchMode.kind === "mcp-stdio";
-// 后台 MCP stdio（含宿主剥离 ELECTRON_RUN_AS_NODE / NOMI_MCP_STDIO 但 argv 指向 MCP 入口脚本时）
-// 必须在装日志、碰单实例锁、进 app.whenReady 之前先隐藏 Dock，防止 macOS 弹图标或抢焦点（#1629）。
-if (isMcpStdio) app.dock?.hide?.();
-installMainProcessLifecycle(app);
-// 单实例锁（能力核前提，docs/plan/2026-06-20）：保证同一 user-data 只有一个 app 实例 = 工程文件的
-// 唯一写者，外部 CLI/MCP 才能安全地「app 开着走 RPC、关着走 headless」。隔离实例（eval/promo 用独立
-// --user-data-dir）拿到的是各自的锁，不受影响。拿不到锁 = 已有实例在跑 → 让出（聚焦老窗后退出）。
-// MCP stdio 模式：Claude Code / Codex 用 Nomi / Helper 二进制 + env NOMI_MCP_STDIO=1 或 MCP 入口脚本
-// 参数拉起当 MCP server（见 docs/plan/2026-06-24-packaged-mcp-stdio-server.md）。此模式**绝不抢单实例锁**——
-// 否则 GUI 在跑时它会被判第二实例而自杀，还会触发已有实例的 second-instance 把收起窗口切到前台（#1629）；
-// 也不开窗、不起 IPC，只跑进程内 stdio JSON-RPC（下方 GUI whenReady 由 hasSingleInstanceLock=false 自动跳过）。
-// Dev/test MCP may load dist-electron/main.js directly, so Electron cannot read
-// package.json and otherwise identifies as "Electron". Match the GUI identity
-// before app ready or safeStorage ciphertext written by Nomi cannot be opened.
-if (isMcpStdio && process.env.NOMI_APP_NAME) app.setName(process.env.NOMI_APP_NAME);
 const allowE2eMultiInstance = process.env.NOMI_E2E_ALLOW_MULTI_INSTANCE === "1";
-const singleInstanceData = singleInstanceLockData(launchMode);
-const hasSingleInstanceLock = isMcpStdio
-  ? false
-  : allowE2eMultiInstance
-    ? true
-    : singleInstanceData
-      ? app.requestSingleInstanceLock(singleInstanceData)
-      : app.requestSingleInstanceLock();
-const { ensureArtifactPreviewSecret, flushPendingProductionDeepLink } = installProductionRunDesktopLifecycle({
-  isMcpStdio,
+// 统一启动守卫（#1629 / #1754）：
+//   · unexpected-helper-main（macOS Nomi Helper 无 MCP 参数误入 main.js）：先藏 Dock、写一条脱敏日志，
+//     经 quitTeardown#exitBeforeBoot 立刻退出，绝不抢单实例锁、绝不进 app.whenReady 开窗或起能力核；
+//   · mcp-stdio：藏 Dock、装生命周期，绝不抢单实例锁，直转无头 MCP stdio/forwarder；
+//   · background-desktop / interactive-desktop：正常装生命周期并按启动意图获取单实例锁。
+const startupGate = runDesktopLaunchGate({
+  launchMode,
   allowE2eMultiInstance,
-  hasSingleInstanceLock,
+  appName: process.env.NOMI_APP_NAME,
+  installMainLifecycle: () => installMainProcessLifecycle(app),
 });
-if (isMcpStdio) {
-  bootMcpStdioMainProcess({ scriptKind: launchMode.scriptKind, ensureArtifactPreviewSecret });
-}
-protocol.registerSchemesAsPrivileged([
-  {
-    scheme: "nomi-local",
-    privileges: {
-      standard: true,
-      secure: true,
-      supportFetchAPI: true,
-      stream: true,
-      corsEnabled: true,
+const isUnexpectedHelperMain = startupGate.kind === "exited-unexpected-helper";
+const { hasSingleInstanceLock, ensureArtifactPreviewSecret, flushPendingProductionDeepLink } = startupGate;
+if (!isUnexpectedHelperMain)
+  protocol.registerSchemesAsPrivileged([
+    {
+      scheme: "nomi-local",
+      privileges: {
+        standard: true,
+        secure: true,
+        supportFetchAPI: true,
+        stream: true,
+        corsEnabled: true,
+      },
     },
-  },
-]);
+  ]);
 const isDev = Boolean(process.env.VITE_DEV_SERVER_URL || process.env.NOMI_DESKTOP_DEV);
 const devRemoteDebuggingPort = process.env.NOMI_DESKTOP_REMOTE_DEBUGGING_PORT;
 const DEV_RENDERER_LOAD_ATTEMPTS = 20;
@@ -154,7 +136,8 @@ const DEV_RENDERER_LOAD_RETRY_MS = 500;
 const lowMemoryMode = process.env.NOMI_LOW_MEMORY_MODE === "1";
 // 「本会话起不起能力核」的判断与记录是同一件事（residentSurfaceLifecycle 是唯一 owner）：
 // 不起 = 常驻生成面按配置 disabled，lane 与付费卡读到的是这个相，而不是一个说不出原因的 undefined。
-const capabilityCoreDisabled = bootResidentSurfaceLifecycle({ env: process.env, lowMemoryMode }).phase === "disabled";
+const capabilityCoreDisabled =
+  isUnexpectedHelperMain || bootResidentSurfaceLifecycle({ env: process.env, lowMemoryMode }).phase === "disabled";
 let runtimeModulePromise: Promise<typeof import("./runtime")> | null = null;
 let capabilityCoreModule: typeof import("./capabilityCore/appIntegration") | null = null;
 let capabilityCoreModulePromise: Promise<typeof import("./capabilityCore/appIntegration")> | null = null;
@@ -202,29 +185,31 @@ function stopDesktopCapabilityCore(): void {
   capabilityPortCache = null;
 }
 
-if (devRemoteDebuggingPort) {
-  app.commandLine.appendSwitch("remote-debugging-port", devRemoteDebuggingPort);
-}
-if (
-  (lowMemoryMode && process.env.NOMI_KEEP_HARDWARE_ACCELERATION !== "1") ||
-  process.env.NOMI_DISABLE_HARDWARE_ACCELERATION === "1"
-) {
-  app.disableHardwareAcceleration();
-}
-if (lowMemoryMode) {
-  app.commandLine.appendSwitch("disable-features", "AudioServiceOutOfProcess");
-}
-if ((lowMemoryMode && process.env.NOMI_KEEP_GPU_PROCESS !== "1") || process.env.NOMI_IN_PROCESS_GPU === "1") {
-  app.commandLine.appendSwitch("in-process-gpu");
-}
-// Opt-in low-memory mode for constrained machines. V8 --jitless removes the
-// large executable-code reservation that dominates the studio renderer on
-// Windows, but it also disables WebAssembly-backed features such as local
-// background removal. Keep the default on the full-capability path.
-if (lowMemoryMode || process.env.NOMI_DISABLE_V8_JIT === "1") {
-  app.commandLine.appendSwitch("js-flags", "--jitless");
-} else if (process.env.NOMI_V8_FLAGS) {
-  app.commandLine.appendSwitch("js-flags", process.env.NOMI_V8_FLAGS);
+if (!isUnexpectedHelperMain) {
+  if (devRemoteDebuggingPort) {
+    app.commandLine.appendSwitch("remote-debugging-port", devRemoteDebuggingPort);
+  }
+  if (
+    (lowMemoryMode && process.env.NOMI_KEEP_HARDWARE_ACCELERATION !== "1") ||
+    process.env.NOMI_DISABLE_HARDWARE_ACCELERATION === "1"
+  ) {
+    app.disableHardwareAcceleration();
+  }
+  if (lowMemoryMode) {
+    app.commandLine.appendSwitch("disable-features", "AudioServiceOutOfProcess");
+  }
+  if ((lowMemoryMode && process.env.NOMI_KEEP_GPU_PROCESS !== "1") || process.env.NOMI_IN_PROCESS_GPU === "1") {
+    app.commandLine.appendSwitch("in-process-gpu");
+  }
+  // Opt-in low-memory mode for constrained machines. V8 --jitless removes the
+  // large executable-code reservation that dominates the studio renderer on
+  // Windows, but it also disables WebAssembly-backed features such as local
+  // background removal. Keep the default on the full-capability path.
+  if (lowMemoryMode || process.env.NOMI_DISABLE_V8_JIT === "1") {
+    app.commandLine.appendSwitch("js-flags", "--jitless");
+  } else if (process.env.NOMI_V8_FLAGS) {
+    app.commandLine.appendSwitch("js-flags", process.env.NOMI_V8_FLAGS);
+  }
 }
 
 function getRendererUrl(): string {
@@ -643,15 +628,17 @@ if (hasSingleInstanceLock)
       logError("main", "start-failed", error);
       app.quit();
     });
-app.on("window-all-closed", () => {
-  if (mainWindowPhase() === "creating") return; // 维护重建：旧窗刚销毁、新窗还在建
-  if (process.platform !== "darwin") app.quit();
-});
-// 退出唯一 owner：导出 abort → ffmpegRunner kill 子进程（否则变孤儿）；Agent lane 关闭时落盘会话。
-installMainQuitOwner(app, {
-  disposeBackgroundLifecycle,
-  stopDesktopCapabilityCore,
-  disposeDesktopLaneIpc: () => desktopLaneIpc?.dispose() ?? Promise.resolve(),
-  abortAllActiveExports: () => (require("./export/exportJobs") as typeof import("./export/exportJobs")).abortAllActiveExports(),
-  systemSession: { platform: process.platform, powerMonitor: () => powerMonitor }, // Windows 关机/注销不发 will-quit
-});
+if (!isUnexpectedHelperMain) {
+  app.on("window-all-closed", () => {
+    if (mainWindowPhase() === "creating") return; // 维护重建：旧窗刚销毁、新窗还在建
+    if (process.platform !== "darwin") app.quit();
+  });
+  // 退出唯一 owner：导出 abort → ffmpegRunner kill 子进程（否则变孤儿）；Agent lane 关闭时落盘会话。
+  installMainQuitOwner(app, {
+    disposeBackgroundLifecycle,
+    stopDesktopCapabilityCore,
+    disposeDesktopLaneIpc: () => desktopLaneIpc?.dispose() ?? Promise.resolve(),
+    abortAllActiveExports: () => (require("./export/exportJobs") as typeof import("./export/exportJobs")).abortAllActiveExports(),
+    systemSession: { platform: process.platform, powerMonitor: () => powerMonitor }, // Windows 关机/注销不发 will-quit
+  });
+}

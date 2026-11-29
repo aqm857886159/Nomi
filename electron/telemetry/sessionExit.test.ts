@@ -6,7 +6,7 @@ import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 const quitDrains = vi.hoisted(() => [] as Array<{ name: string; drain: () => void; options: { critical?: boolean } }>)
 vi.mock('../quitTeardown', () => ({ registerQuitDrain: (name: string, drain: () => void, options: { critical?: boolean } = {}) => { quitDrains.push({ name, drain, options }); return () => undefined } }))
-import { lastExitOfRendererGone, startAppSessionExitTracking, startSessionExitTracking } from './sessionExit'
+import { lastExitOfRendererGone, resetSessionExitTrackingForTests, startAppSessionExitTracking, startSessionExitTracking } from './sessionExit'
 import { LAST_EXIT_VALUES } from '../shared/contracts/telemetry'
 
 const roots: string[] = []
@@ -119,6 +119,8 @@ describe('上一次是怎么结束的', () => {
   it('生产接线：正常退出与系统关机（critical）两条都经退出流程登记，跑哪条都记 clean', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-session-exit-'))
     roots.push(root)
+    quitDrains.length = 0
+    resetSessionExitTrackingForTests()
     vi.stubEnv('NOMI_SETTINGS_DIR', root)
     vi.stubEnv('NOMI_MCP_STDIO', '')
     try {
@@ -128,6 +130,37 @@ describe('上一次是怎么结束的', () => {
       expect(JSON.parse(fs.readFileSync(path.join(root, 'telemetry-session-state.json'), 'utf8'))).toEqual({ schemaVersion: 1, state: 'clean' })
     } finally {
       vi.unstubAllEnvs()
+      resetSessionExitTrackingForTests()
+    }
+  })
+
+  it('非桌面主进程（误入主入口的 Nomi Helper 与 MCP stdio）不写会话标记、不挂退出监听（#1754）', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-session-exit-'))
+    roots.push(root)
+    vi.stubEnv('NOMI_SETTINGS_DIR', root)
+    try {
+      for (const launch of [
+        {
+          env: {},
+          argv: ['/Applications/Nomi.app/Contents/Frameworks/Nomi Helper.app/Contents/MacOS/Nomi Helper'],
+          execPath: '/Applications/Nomi.app/Contents/Frameworks/Nomi Helper.app/Contents/MacOS/Nomi Helper',
+        },
+        {
+          env: {},
+          argv: ['./helper'],
+          execPath: '/Applications/Nomi.app/Contents/Frameworks/Nomi Helper.app/Contents/MacOS/Nomi Helper',
+        },
+        { env: { NOMI_MCP_STDIO: '1' }, argv: ['/Applications/Nomi.app/Contents/MacOS/Nomi'] },
+      ]) {
+        quitDrains.length = 0
+        resetSessionExitTrackingForTests()
+        expect(startAppSessionExitTracking({ enabled: true, app: new EventEmitter(), ...launch })).toBe('unknown')
+        expect(quitDrains).toHaveLength(0)
+        expect(fs.existsSync(path.join(root, 'telemetry-session-state.json'))).toBe(false)
+      }
+    } finally {
+      vi.unstubAllEnvs()
+      resetSessionExitTrackingForTests()
     }
   })
 })
