@@ -112,8 +112,7 @@ export function GenerationListSectionHeader({
               data-section-menu={section.key}
             />
           )}
-          align="start"
-          gap={4}
+          align="end"
           items={menuItems}
           ariaLabel={t('generationList.moreActions')}
         />
