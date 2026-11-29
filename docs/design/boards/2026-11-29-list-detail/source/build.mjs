@@ -3,11 +3,12 @@
 // 产物：board.html（所有画板）+ 每块画板一张 PNG。阶段：exploration（不是实现合同）。
 import fs from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const ICON_DIR = '/Users/lj/nomi/node_modules/@tabler/icons-react/dist/esm/icons'
-const OUT_DIR = path.resolve(HERE, '../../design-boards')
+const ICON_DIR = path.resolve(HERE, '../../../../../node_modules/@tabler/icons-react/dist/esm/icons')
+const OUT_DIR = path.resolve(HERE, '../preview')
 fs.mkdirSync(OUT_DIR, { recursive: true })
 
 // ── 图标：只读真库，名字写错直接抛错 ──
@@ -465,4 +466,4 @@ body{margin:0;background:#fff}
 `
 const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>生成工作台与任务中心 · 设计探索稿</title><style>${CSS}</style></head><body>${frames.join('\n')}</body></html>`
 fs.writeFileSync(path.join(HERE, 'board.html'), html)
-console.log('frames', frames.length, 'icons', iconCache.size)
+process.stdout.write(`frames ${frames.length} icons ${iconCache.size}\n`)

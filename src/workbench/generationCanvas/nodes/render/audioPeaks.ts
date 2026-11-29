@@ -1,10 +1,6 @@
-// 真实音频峰值解码与缓存（供画布 88px `AudioStripNode` 与列表 C2c 波形台共用唯一内核，P0/P1）。
+// 真实音频峰值解码（供画布 88px `AudioStripNode` 与列表 C2c 波形台共用唯一内核，P0/P1；缓存与去重交由 `swr` 承担）。
 // 使用浏览器原生 Web Audio API `AudioContext.decodeAudioData` 计算每格峰值并归一化到 [0.12, 1]；
-// 离线/单测（无 AudioContext）或解码未完成时返回温和的确定性占位包络，绝不画 20 个等高圆点。
-
-const PEAK_CACHE_MAX = 128
-const peakCache = new Map<string, number[]>()
-const inflightDecodes = new Map<string, Promise<number[]>>()
+// 离线/单测（无 AudioContext）或解码失败时返回温和的确定性占位包络，绝不画 20 个等高圆点。
 
 let sharedAudioContext: AudioContext | null = null
 
@@ -81,45 +77,17 @@ export function extractAudioBufferPeaks(buffer: AudioBuffer, barCount: number): 
   return normalized
 }
 
-function rememberPeaks(key: string, peaks: number[]): void {
-  if (peakCache.size >= PEAK_CACHE_MAX) {
-    const oldest = peakCache.keys().next().value
-    if (oldest !== undefined) peakCache.delete(oldest)
-  }
-  peakCache.set(key, peaks)
-}
-
 export async function decodeAudioPeaksFromUrl(url: string, barCount: number): Promise<number[]> {
-  const key = `${url}::${barCount}`
-  const cached = peakCache.get(key)
-  if (cached) return cached
-
-  const pending = inflightDecodes.get(key)
-  if (pending) return pending
-
-  const promise = (async () => {
-    const ctx = getAudioContext()
-    if (!ctx || typeof fetch !== 'function') return buildFallbackAudioPeaks(url, barCount)
-    try {
-      const response = await fetch(url)
-      if (!response.ok) return buildFallbackAudioPeaks(url, barCount)
-      const arrayBuffer = await response.arrayBuffer()
-      if (arrayBuffer.byteLength === 0) return buildFallbackAudioPeaks(url, barCount)
-      const audioBuffer = await ctx.decodeAudioData(arrayBuffer.slice(0))
-      const peaks = extractAudioBufferPeaks(audioBuffer, barCount)
-      rememberPeaks(key, peaks)
-      return peaks
-    } catch {
-      return buildFallbackAudioPeaks(url, barCount)
-    } finally {
-      inflightDecodes.delete(key)
-    }
-  })()
-
-  inflightDecodes.set(key, promise)
-  return promise
-}
-
-export function readCachedAudioPeaks(url: string, barCount: number): number[] | null {
-  return peakCache.get(`${url}::${barCount}`) ?? null
+  const ctx = getAudioContext()
+  if (!ctx || typeof fetch !== 'function') return buildFallbackAudioPeaks(url, barCount)
+  try {
+    const response = await fetch(url)
+    if (!response.ok) return buildFallbackAudioPeaks(url, barCount)
+    const arrayBuffer = await response.arrayBuffer()
+    if (arrayBuffer.byteLength === 0) return buildFallbackAudioPeaks(url, barCount)
+    const audioBuffer = await ctx.decodeAudioData(arrayBuffer.slice(0))
+    return extractAudioBufferPeaks(audioBuffer, barCount)
+  } catch {
+    return buildFallbackAudioPeaks(url, barCount)
+  }
 }
