@@ -24,6 +24,8 @@ type TaskCenterProjectionBase = {
   group: TaskCenterGroup
   outcome?: TaskCenterOutcome
   recoverable: boolean
+  /** 历史/已被后续成功覆盖的只读失败记录：留在已完成账本里供查账，不点亮顶栏红警、不计入当前待处理失败数。 */
+  historical?: boolean
   percent?: number
   phaseText?: string
   elapsedMs?: number

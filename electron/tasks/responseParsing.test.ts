@@ -210,6 +210,21 @@ describe("taskFailureMessageFromResponse", () => {
     expect(taskFailureMessageFromResponse({ code: 200, message: "success", data: {} }, null)).toBe("");
   });
 
+  it("APIMart 结构化 error.code 为语义错误码时与 message 合并输出（忽略 task_failed 泛化包装码）", () => {
+    expect(
+      taskFailureMessageFromResponse(
+        { code: 200, data: { status: "failed", error: { code: "content_policy_violation", message: "提示词未通过安全审核" } } },
+        { status: "data.status", error_message: "data.error.message", error_code: "data.error.code" },
+      ),
+    ).toBe("提示词未通过安全审核 (content_policy_violation)");
+    expect(
+      taskFailureMessageFromResponse(
+        { code: 200, data: { status: "failed", error: { code: "insufficient_quota", message: "" } } },
+        { status: "data.status", error_message: "data.error.message", error_code: "data.error.code" },
+      ),
+    ).toBe("insufficient_quota");
+  });
+
   it("扒不出原因就返回空串（由渲染层落兜底文案，不编造）", () => {
     expect(taskFailureMessageFromResponse({ data: { status: "failed" } }, null)).toBe("");
     expect(taskFailureMessageFromResponse(null, null)).toBe("");

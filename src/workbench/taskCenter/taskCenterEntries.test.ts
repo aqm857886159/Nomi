@@ -1,6 +1,7 @@
 // 面板展示派生的纯函数测试。重点是**可取消性**——那是「不给用户假按钮」的判据。
 import { describe, expect, it } from 'vitest'
-import { buildTaskCenterView, formatElapsed, resolveTaskButtonTone } from './taskCenterEntries'
+import i18n from '../../i18n'
+import { buildTaskCenterView, formatElapsed, resolveTaskButtonTone, summarizeTaskCenterGeneration } from './taskCenterEntries'
 import { TASK_CENTER_GROUPS } from './taskCenterProjection'
 import { encodeStructuredErrorMessage } from '../../../electron/vendor/vendorHttp'
 import type { GenerationQueueBatch, GenerationQueueEntry } from '../generationCanvas/runner/generationQueueStore'
@@ -373,6 +374,98 @@ describe('持久化 node.runs[] 合流去重与重开项目不失忆', () => {
     expect(view.summary.pausedBatchId).toBeUndefined()
     expect(view.rows.filter((r) => r.nodeId === 'n1')).toHaveLength(2)
     expect(view.rows[0]).toMatchObject({ id: 'ba:n1', outcome: 'success', settledCredits: 0.8 })
-    expect(view.rows[1]).toMatchObject({ id: 'run:run-history-0', outcome: 'error', settledCredits: 0, action: null })
+    expect(view.rows[1]).toMatchObject({ id: 'run:run-history-0', outcome: 'error', settledCredits: 0, action: null, historical: true })
+    expect(view.summary.failed).toBe(0)
+    expect(resolveTaskButtonTone(view.summary)).toBe('idle')
+  })
+
+  it('节点先失败（0 积分退回）后重试成功（1.5 积分）：历史两笔账目都在，summary.failed === 0，顶栏恢复安静且旧失败行不挂重试', () => {
+    const nodes = [
+      node('n-retried', {
+        status: 'success',
+        runs: [
+          { id: 'run-2-ok', status: 'success', taskId: 't-ok', settledCredits: 1.5, startedAt: T0 + 2000, updatedAt: T0 + 4000, completedAt: T0 + 4000 },
+          { id: 'run-1-fail', status: 'error', taskId: 't-fail', error: 'HTTP 500 upstream', settledCredits: 0, startedAt: T0 + 1000, updatedAt: T0 + 1500, completedAt: T0 + 1500 },
+        ],
+      }),
+    ]
+    const sessionEntries = [
+      entry({ id: 'b1:n-retried', batchId: 'b1', nodeId: 'n-retried', state: 'error', error: 'HTTP 500 upstream', enqueuedAt: T0 + 900, startedAt: T0 + 1000, endedAt: T0 + 1500 }),
+      entry({ id: 'b2:n-retried', batchId: 'b2', nodeId: 'n-retried', state: 'success', enqueuedAt: T0 + 1900, startedAt: T0 + 2000, endedAt: T0 + 4000 }),
+    ]
+    const sessionBatches: Record<string, GenerationQueueBatch> = {
+      b1: { id: 'b1', projectId: 'project-test', createdAt: T0 + 900, total: 1, cancelRequested: false, paused: false, consecutiveFailures: 1, canvasRunRecordIds: { 'n-retried': 'run-1-fail' } },
+      b2: { id: 'b2', projectId: 'project-test', createdAt: T0 + 1900, total: 1, cancelRequested: false, paused: false, consecutiveFailures: 0, canvasRunRecordIds: { 'n-retried': 'run-2-ok' } },
+    }
+    const inSession = buildTaskCenterView({ projectId: 'project-test', entries: sessionEntries, batches: sessionBatches, nodes, fallbackTitle: 'Shot', now: T0 + 5000 })
+    const fastInSession = summarizeTaskCenterGeneration({ projectId: 'project-test', entries: sessionEntries, batches: sessionBatches, nodes })
+    expect(inSession.summary).toEqual(fastInSession)
+    expect(inSession.summary.failed).toBe(0)
+    expect(resolveTaskButtonTone(inSession.summary)).toBe('idle')
+    expect(inSession.rows).toHaveLength(2)
+    expect(inSession.rows[0]).toMatchObject({ outcome: 'success', settledCredits: 1.5 })
+    expect(inSession.rows[1]).toMatchObject({ outcome: 'error', settledCredits: 0, action: null, historical: true })
+
+    // 关窗重开（entries 为空）：同样保留两笔账目，不把顶栏锁成红灯，旧失败行不挂重试按钮
+    const reopened = buildTaskCenterView({ projectId: 'project-test', entries: [], batches: {}, nodes, fallbackTitle: 'Shot', now: T0 + 6000 })
+    const fastReopened = summarizeTaskCenterGeneration({ projectId: 'project-test', entries: [], batches: {}, nodes })
+    expect(reopened.summary).toEqual(fastReopened)
+    expect(reopened.summary.failed).toBe(0)
+    expect(resolveTaskButtonTone(reopened.summary)).toBe('idle')
+    expect(reopened.rows).toHaveLength(2)
+    expect(reopened.rows[1]).toMatchObject({ id: 'run:run-1-fail', outcome: 'error', settledCredits: 0, action: null, historical: true })
+  })
+
+  it('重开项目时仅存在遗留失败历史：面板保留 0 积分已退回与单行重试，但不永久把全局顶栏锁红', () => {
+    const nodes = [
+      node('n-legacy-err', {
+        status: 'error',
+        error: '提示词未通过安全审核 (content_policy_violation)',
+        runs: [{ id: 'run-legacy-err', status: 'error', taskId: 't-err', error: '提示词未通过安全审核 (content_policy_violation)', settledCredits: 0, startedAt: T0 + 1000, updatedAt: T0 + 2000, completedAt: T0 + 2000 }],
+      }),
+    ]
+    const reopened = buildTaskCenterView({ projectId: 'project-test', entries: [], batches: {}, nodes, fallbackTitle: 'Shot', now: T0 + 3000 })
+    const fastReopened = summarizeTaskCenterGeneration({ projectId: 'project-test', entries: [], batches: {}, nodes })
+    expect(reopened.summary).toEqual(fastReopened)
+    expect(reopened.summary.failed).toBe(0)
+    expect(resolveTaskButtonTone(reopened.summary)).toBe('idle')
+    expect(reopened.rows[0]).toMatchObject({ id: 'run:run-legacy-err', outcome: 'error', settledCredits: 0, historical: true })
+  })
+
+  it('紧凑行对未分类英文生肉 unknown 报错显示本地化短句，对已分类结构化错误显示本地化分类原因', async () => {
+    const prevLang = i18n.language
+    try {
+      await i18n.changeLanguage('en')
+      const enView = buildTaskCenterView({
+        projectId: 'project-test',
+        entries: [
+          entry({ id: 'e-raw', nodeId: 'n-raw', state: 'error', error: 'generation failed upstream (taskId=t1, kind=text_to_image)' }),
+          entry({ id: 'e-mod', nodeId: 'n-mod', state: 'error', error: 'Prompt rejected by safety policy (content_policy_violation) (taskId=t2, kind=text_to_image)' }),
+        ],
+        batches,
+        nodes: [
+          node('n-raw', { status: 'error', error: 'generation failed upstream (taskId=t1, kind=text_to_image)' }),
+          node('n-mod', { status: 'error', error: 'Prompt rejected by safety policy (content_policy_violation) (taskId=t2, kind=text_to_image)' }),
+        ],
+        fallbackTitle: 'Shot',
+        now: T0 + 2000,
+      })
+      expect(enView.rows.find((r) => r.id === 'e-raw')?.phaseText).toBe('Generation failed')
+      expect(enView.rows.find((r) => r.id === 'e-raw')?.phaseText).not.toContain('generation failed upstream')
+      expect(enView.rows.find((r) => r.id === 'e-mod')?.phaseText).not.toContain('content_policy_violation')
+
+      await i18n.changeLanguage('zh-CN')
+      const zhView = buildTaskCenterView({
+        projectId: 'project-test',
+        entries: [entry({ id: 'e-raw', nodeId: 'n-raw', state: 'error', error: 'generation failed upstream (taskId=t1, kind=text_to_image)' })],
+        batches,
+        nodes: [node('n-raw', { status: 'error', error: 'generation failed upstream (taskId=t1, kind=text_to_image)' })],
+        fallbackTitle: 'Shot',
+        now: T0 + 2000,
+      })
+      expect(zhView.rows[0]?.phaseText).toBe('生成失败')
+    } finally {
+      await i18n.changeLanguage(prevLang)
+    }
   })
 })

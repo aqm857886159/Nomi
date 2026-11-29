@@ -111,10 +111,20 @@ export function summarizeTaskCenterRows(rows: readonly TaskCenterProjection[], p
     running: count('running'),
     queued: count('queued'),
     attention: count('attention'),
-    failed: rows.filter((row) => row.outcome === 'error' && !row.recoverable).length,
+    failed: rows.filter((row) => row.outcome === 'error' && !row.recoverable && !row.historical).length,
     cancellable: rows.filter((row) => row.kind === 'generation' && row.cancel === 'free').length,
     ...(pausedBatchId ? { pausedBatchId } : {}),
   }
+}
+
+/** 当前会话中某条较早的普通失败已被节点后续成功/运行/待找回翻篇：保留在已完成历史账本，不再点亮顶栏红警。 */
+function isSupersededSessionFailure(
+  entry: GenerationQueueEntry,
+  node: Pick<GenerationCanvasNode, 'status'> | undefined,
+  isLatestForNode: boolean,
+): boolean {
+  if (isLatestForNode || entry.draftTaskId) return false
+  return node?.status === 'success' || node?.status === 'running' || node?.status === 'recoverable'
 }
 
 function retryActionFor(
@@ -256,7 +266,10 @@ export function buildTaskCenterView(input: {
   const errorReasonFor = (raw: string): string => {
     let reason = errorReasonMemo.get(raw)
     if (reason === undefined) {
-      reason = classifyGenerationError(raw).reason
+      const report = classifyGenerationError(raw)
+      // 380px 紧凑行只展示已识别分类的本地化短原因；未分类的 unknown 统一用本地化「生成失败 / Generation failed」，
+      // 避免把未识别英文生肉串直接刷进窄面板行（完整服务商原话仍留在节点错误卡「服务商原话 / 技术详情」）。
+      reason = report.kind === 'unknown' ? outcomeCopy.error : report.reason
       errorReasonMemo.set(raw, reason)
     }
     return reason
@@ -267,6 +280,7 @@ export function buildTaskCenterView(input: {
     const isLatestForNode = latestEntryByNode.get(entry.nodeId) === entry
     const matchedRun = matchRunForEntry(entry, node, batches, matchedRunIds, isLatestForNode)
     const { group, outcome, recoverable } = generationRowState(entry, node, isLatestForNode)
+    const historical = outcome === 'error' && !recoverable && isSupersededSessionFailure(entry, node, isLatestForNode)
     const live = group === 'running' || group === 'queued'
     const percent = group === 'running'
       ? (typeof matchedRun?.progress?.percent === 'number' ? matchedRun.progress.percent : node?.progress?.percent)
@@ -289,6 +303,7 @@ export function buildTaskCenterView(input: {
         group,
         outcome,
         recoverable,
+        ...(historical ? { historical: true } : {}),
         waveIndex: entry.waveIndex,
         ...(typeof percent === 'number' ? { percent } : {}),
         ...meta,
@@ -335,6 +350,10 @@ export function buildTaskCenterView(input: {
         : {}
       const draftTaskId = run.attempt?.draftTaskId
       const retryFailureText = (isLatestForNode ? node.error : undefined) || run.error || ''
+      // 从磁盘 node.runs[] 恢复的历史失败记录（不属于当前会话活跃队列）：
+      // 保留在已完成区供查账（含 0 积分已退回与未修复节点的单行重试），不永久把全局顶栏图标锁成红灯。
+      const historical = outcome === 'error' && !recoverable
+      const canOfferPersistedRetry = isLatestForNode && node.status === 'error'
       ranked.push({
         seq: seq++,
         sortTime: run.completedAt ?? run.updatedAt ?? run.startedAt ?? 0,
@@ -347,6 +366,7 @@ export function buildTaskCenterView(input: {
           group,
           outcome,
           recoverable,
+          ...(historical ? { historical: true } : {}),
           waveIndex: 0,
           ...(typeof percent === 'number' ? { percent } : {}),
           ...meta,
@@ -360,7 +380,7 @@ export function buildTaskCenterView(input: {
           target: { kind: 'canvas_node', nodeId: node.id },
           action: group === 'running' && isLatestForNode && resolveRunningCancelKind(node) === 'interrupt'
             ? { kind: 'interrupt_generation', nodeId: node.id }
-            : group === 'done' && outcome === 'error' && generationFailureActions(retryFailureText, run).canRetry
+            : group === 'done' && outcome === 'error' && (draftTaskId || canOfferPersistedRetry) && generationFailureActions(retryFailureText, run).canRetry
               ? retryActionFor(draftTaskId, node.id, node, now, isLatestForNode)
               : recoverable
                 ? { kind: 'recover_generation', nodeId: node.id }
@@ -433,7 +453,7 @@ export function summarizeTaskCenterGeneration(input: {
         queued += 1
         cancellable += 1
       } else if (group === 'attention') attention += 1
-      if (outcome === 'error' && !recoverable) failed += 1
+      if (outcome === 'error' && !recoverable && !isSupersededSessionFailure(entry, node, isLatestForNode)) failed += 1
     }
   }
 
@@ -449,14 +469,11 @@ export function summarizeTaskCenterGeneration(input: {
       if ((matchedRunIds && matchedRunIds.has(run.id)) || isProductionRunRecord(run)) continue
       if (activeProjectId && run.projectId && run.projectId !== activeProjectId) continue
       const isLatestForNode = index === 0 && !nodeHasEntry
-      if (status === 'error' && !isLatestForNode && !run.attempt?.draftTaskId) {
-        failed += 1
-        continue
-      }
-      const { group, outcome, recoverable } = persistedRunRowState(run, node, isLatestForNode)
+      // 磁盘持久化历史失败不计入 summary.failed；仅在最新记录被节点覆盖为 running/recoverable 时仍需计入活跃态。
+      if (status === 'error' && (!isLatestForNode || (node.status !== 'running' && node.status !== 'recoverable'))) continue
+      const { group } = persistedRunRowState(run, node, isLatestForNode)
       if (group === 'running') running += 1
       else if (group === 'attention') attention += 1
-      if (outcome === 'error' && !recoverable) failed += 1
     }
   }
 
