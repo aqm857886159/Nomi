@@ -53,10 +53,10 @@ const KIE_SOURCE = "docs.kie.ai GET /api/v1/jobs/recordInfo（resultJson 是 JSO
 const FIXTURES: Record<string, ShapeFixture> = {
   [`kie|Q={"task_id":"data.taskId","status":"data.state","video_url":"data.resultJson.resultUrls.0","error_message":"data.failMsg"}|R=null`]: { source: KIE_SOURCE, success: KIE_SUCCESS, running: KIE_RUNNING },
   [`kie|Q={"task_id":"data.taskId","status":"data.state","video_url":"data.resultJson.resultUrls[*]","error_message":"data.failMsg"}|R=null`]: { source: KIE_SOURCE, success: KIE_SUCCESS, running: KIE_RUNNING },
-  [`apimart|Q={"task_id":"data.id","status":"data.status","video_url":["data.result.videos.0.url.0","data.result.videos.0.url"],"error_message":"data.error.message"}|R=null`]: {
-    source: "APIMart GET /v1/tasks/{id}：2026-08-25 真付费验收录下的形状（videos[0].url 是字符串数组，见 apimartGenerationProvider.test.ts）",
-    success: { code: 200, data: { id: "task_01", status: "completed", progress: 100, actual_time: 128, result: { videos: [{ url: [MP4], expires_at: 1787722735 }] } } },
-    running: { code: 200, data: { id: "task_01", status: "processing", progress: 40 } },
+  [`apimart|Q={"task_id":"data.id","status":"data.status","progress":"data.progress","credits_cost":"data.credits_cost","cost_usd":"data.cost","actual_time":"data.actual_time","estimated_time":"data.estimated_time","expires_at":"data.result.videos.0.expires_at","video_url":["data.result.videos.0.url.0","data.result.videos.0.url"],"error_message":"data.error.message","error_code":"data.error.code"}|R=null`]: {
+    source: "APIMart GET /v1/tasks/{id}：2026-08-25 真付费验收录下的形状 + 2026-11-28 官方手册全字段（progress/credits_cost/cost/actual_time/estimated_time/expires_at/error.code，见 apimartGenerationProvider.test.ts 与 apimartNativeTaskFields.test.ts）",
+    success: { code: 200, data: { id: "task_01", status: "completed", progress: 100, credits_cost: 1.5, cost: 0.15, actual_time: 128, estimated_time: 120, result: { videos: [{ url: [MP4], expires_at: 1787722735 }] } } },
+    running: { code: 200, data: { id: "task_01", status: "processing", progress: 40, estimated_time: 120 } },
   },
   [`agnes|Q={"task_id":"video_id","status":"status","video_url":["url","metadata.url"],"error_message":"error"}|R=null`]: {
     source: "Agnes /agnesapi?video_id=：2026-08-26 实查，真实响应顶层 url，文档写 metadata.url（agnesVendor.ts 注释）",
