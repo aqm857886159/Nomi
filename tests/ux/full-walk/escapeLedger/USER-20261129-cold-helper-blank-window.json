@@ -8,7 +8,7 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "reviewed",
+  "status": "fixed",
   "manualReview": "reviewed",
   "rootCauseContract": "docs/fixes/2026-11-29-issue-1754-cold-helper-launch.root-cause.json",
   "classCheck": {
@@ -22,5 +22,8 @@
     "electron/diagnostics/stallMonitor.test.ts",
     "electron/telemetry/sessionExit.test.ts"
   ],
-  "completionCommits": []
+  "completionCommits": [
+    "c022d0881"
+  ],
+  "fixedInPr": 1756
 }
