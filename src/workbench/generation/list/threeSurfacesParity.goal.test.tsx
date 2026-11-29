@@ -295,6 +295,34 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
       })
       gridContainer.remove()
     }
+
+    // B1 regression: newly created card flashes with data-list-card-flash and clears automatically after FLASH_MS (1400ms)
+    vi.useFakeTimers()
+    const flashContainer = document.createElement('div')
+    document.body.appendChild(flashContainer)
+    const flashRoot = createRoot(flashContainer)
+    try {
+      useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
+      await act(async () => {
+        flashRoot.render(React.createElement(MantineProvider, { env: 'test' }, React.createElement(GenerationListView)))
+      })
+      const createTextBtn = flashContainer.querySelector<HTMLButtonElement>('[data-add-intent="text"]')
+      expect(createTextBtn).not.toBeNull()
+      await act(async () => {
+        createTextBtn!.click()
+      })
+      expect(flashContainer.querySelectorAll('[data-list-card-flash]')).toHaveLength(1)
+      await act(async () => {
+        vi.advanceTimersByTime(1500)
+      })
+      expect(flashContainer.querySelectorAll('[data-list-card-flash]')).toHaveLength(0)
+    } finally {
+      vi.useRealTimers()
+      await act(async () => {
+        flashRoot.unmount()
+      })
+      flashContainer.remove()
+    }
   })
 
   it('2a. switchNodeMainVersion is the single shared command for switching versions (backfills media dimensions and leaves 1 write door to setNodeMainResult)', async () => {

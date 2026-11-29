@@ -113,15 +113,21 @@ export function GenerationListView(): JSX.Element {
   })
 
   React.useEffect(() => {
-    if (!focusNodeId) return undefined
-    const index = rows.findIndex((row) => row.kind === 'cards' && row.cards.some((candidate) => candidate.nodeId === focusNodeId))
-    if (index < 0) return undefined
+    if (!focusNodeId) return
+    const index = rows.findIndex((row) =>
+      (row.kind === 'cards' && row.cards.some((candidate) => candidate.nodeId === focusNodeId))
+      || (row.kind === 'assets' && row.nodeIds.includes(focusNodeId)))
+    if (index < 0) return
     virtualizer.scrollToIndex(index, { align: 'center' })
     setFlashNodeId(focusNodeId)
     setFocusNodeId(null)
-    const timer = window.setTimeout(() => setFlashNodeId((current) => (current === focusNodeId ? null : current)), FLASH_MS)
-    return () => window.clearTimeout(timer)
   }, [focusNodeId, rows, virtualizer])
+
+  React.useEffect(() => {
+    if (!flashNodeId) return undefined
+    const timer = window.setTimeout(() => setFlashNodeId(null), FLASH_MS)
+    return () => window.clearTimeout(timer)
+  }, [flashNodeId])
 
   if (!model.sections.length && !card) {
     return (

@@ -28,13 +28,13 @@ export function AudioPeakWaveform({
 }): JSX.Element {
   const { t } = useTranslation()
   const fallbackPeaks = React.useMemo(() => buildFallbackAudioPeaks(audioUrl, barCount), [audioUrl, barCount])
-  const { data: decodedPeaks } = useSWR(
+  const { data: resolved } = useSWR(
     audioUrl ? (['audio-peaks', audioUrl, barCount] as const) : null,
     ([, url, count]) => decodeAudioPeaksFromUrl(url, count),
     SWR_STATIC_OPTIONS,
   )
-  const peaks = decodedPeaks ?? fallbackPeaks
-  const decoded = Boolean(decodedPeaks)
+  const peaks = resolved?.peaks ?? fallbackPeaks
+  const decoded = Boolean(resolved?.decoded)
   const clamped = Math.min(1, Math.max(0, progress))
   const playedIndex = Math.round(peaks.length * clamped)
 

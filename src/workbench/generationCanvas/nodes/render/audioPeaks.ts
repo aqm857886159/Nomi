@@ -77,17 +77,17 @@ export function extractAudioBufferPeaks(buffer: AudioBuffer, barCount: number): 
   return normalized
 }
 
-export async function decodeAudioPeaksFromUrl(url: string, barCount: number): Promise<number[]> {
+export async function decodeAudioPeaksFromUrl(url: string, barCount: number): Promise<{ peaks: number[]; decoded: boolean }> {
   const ctx = getAudioContext()
-  if (!ctx || typeof fetch !== 'function') return buildFallbackAudioPeaks(url, barCount)
+  if (!ctx || typeof fetch !== 'function') return { peaks: buildFallbackAudioPeaks(url, barCount), decoded: false }
   try {
     const response = await fetch(url)
-    if (!response.ok) return buildFallbackAudioPeaks(url, barCount)
+    if (!response.ok) return { peaks: buildFallbackAudioPeaks(url, barCount), decoded: false }
     const arrayBuffer = await response.arrayBuffer()
-    if (arrayBuffer.byteLength === 0) return buildFallbackAudioPeaks(url, barCount)
+    if (arrayBuffer.byteLength === 0) return { peaks: buildFallbackAudioPeaks(url, barCount), decoded: false }
     const audioBuffer = await ctx.decodeAudioData(arrayBuffer.slice(0))
-    return extractAudioBufferPeaks(audioBuffer, barCount)
+    return { peaks: extractAudioBufferPeaks(audioBuffer, barCount), decoded: true }
   } catch {
-    return buildFallbackAudioPeaks(url, barCount)
+    return { peaks: buildFallbackAudioPeaks(url, barCount), decoded: false }
   }
 }

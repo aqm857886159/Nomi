@@ -111,7 +111,7 @@
       "change": "changed",
       "component": "src/workbench/generationCanvas/nodes/NodeDetailActionsMenu.tsx",
       "anchor": "[data-board=\"detail.header-actions\"]",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "impl-view-parity",
       "states": [
         "zh-en",
@@ -128,7 +128,7 @@
       "change": "changed",
       "component": "src/workbench/generationCanvas/quickActions/ImageStageActionRow.tsx",
       "anchor": "[data-board=\"detail.action-row\"]",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "impl-view-parity",
       "states": [
         "zh-en",

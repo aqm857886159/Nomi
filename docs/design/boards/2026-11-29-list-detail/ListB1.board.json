@@ -116,7 +116,7 @@
       "change": "changed",
       "component": "src/workbench/generation/list/GenerationListParts.tsx",
       "anchor": "[data-board=\"list.create-menu\"]",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "impl-view-parity",
       "states": [
         "zh-en",
