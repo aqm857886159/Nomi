@@ -95,7 +95,7 @@
       "where": "「+ 新建」菜单（宽度、与按钮的连接）",
       "max": "英文「Image · Video · Audio · Text · Import file · Edit on canvas ▸ Clip · Director · 3D · Panorama · Whiteboard」共 10 项",
       "source": "canvasToolbarModel 意图表",
-      "layout": "菜单默认左缘与按钮左缘对齐（align=start）、自然内容宽度（不写死 min-w）、默认 gap 6，超出窗口高度时菜单自己滚动",
+      "layout": "分镜/分组首行右侧有「生成全部」兜位时默认左缘对齐（align=start）；仅「未分组」首行贴视口右缘时自动右缘对齐（align=end）不撞边；自然内容宽度（不写死 min-w）、默认 gap 6，超出窗口高度时菜单自己滚动",
       "board": "ListB1",
       "element": "list.create-menu"
     },

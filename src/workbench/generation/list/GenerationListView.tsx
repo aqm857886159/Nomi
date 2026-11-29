@@ -174,7 +174,9 @@ export function GenerationListView(): JSX.Element {
                         return next
                       })}
                       onOpenAnchor={(nodeId) => setInspectorKey(nodeId)}
-                      leadingAction={item.index === 0 ? <ListCreateMenuButton onCreatedNode={handleCreatedNode} /> : undefined}
+                      leadingAction={item.index === 0
+                        ? <ListCreateMenuButton align={row.section.kind === 'ungrouped' ? 'end' : 'start'} onCreatedNode={handleCreatedNode} />
+                        : undefined}
                     />
                   </div>
                 ) : row.kind === 'cards' ? (

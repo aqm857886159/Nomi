@@ -271,8 +271,25 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
       const triggers = gridContainer.querySelectorAll('[data-list-create-bar="menu"][data-board="list.create-menu"]')
       expect(triggers).toHaveLength(1)
       expect(triggers[0]!.getAttribute('aria-haspopup')).toBe('menu')
+      // 仅「未分组」首行时 `+ 新建 ▾` 贴视口右缘，必须用 align="end" 防撞边
+      expect(triggers[0]!.getAttribute('data-list-create-align')).toBe('end')
       // 菜单没开：网格上没有一排新建胶囊
       expect(gridContainer.querySelectorAll('[data-add-intent]')).toHaveLength(0)
+
+      // 首行为画布分组（右侧有「生成全部」兜位）时，严格使用默认 align="start" 左缘对齐
+      const groupedNode1 = createGenerationNode({ id: 'grid-shot-g1', kind: 'image', title: '镜 1', categoryId: 'shots' })
+      const groupedNode2 = createGenerationNode({ id: 'grid-shot-g2', kind: 'image', title: '镜 2', categoryId: 'shots' })
+      await act(async () => {
+        useGenerationCanvasStore.getState().restoreSnapshot({
+          nodes: [groupedNode1, groupedNode2],
+          edges: [],
+          groups: [],
+          selectedNodeIds: [],
+        })
+        useGenerationCanvasStore.getState().createGroup('shots', '第一场', { nodeIds: [groupedNode1.id, groupedNode2.id] })
+      })
+      const groupedTrigger = gridContainer.querySelector('[data-list-create-bar="menu"][data-board="list.create-menu"]')
+      expect(groupedTrigger?.getAttribute('data-list-create-align')).toBe('start')
 
       // 设计系统守卫：定稿统一用 IconLock，不再把 IconSparkles 当定稿锁；列表加载统一用 NomiLoadingMark
       const freezeFiles = [

@@ -215,8 +215,11 @@ function useListCreateIntents(onCreatedNode?: (created: { id: string; kind: Gene
 }
 
 export function ListCreateMenuButton({
+  align = 'start',
   onCreatedNode,
 }: {
+  /** 分镜/分组首行有右侧「生成全部」兜位时走默认 `start` 左缘对齐；仅「未分组」首行贴右缘时传 `end` 防撞屏边。 */
+  align?: 'start' | 'end'
   onCreatedNode?: (created: { id: string; kind: GenerationNodeKind }) => void
 }): JSX.Element {
   const { t } = useTranslation()
@@ -256,6 +259,7 @@ export function ListCreateMenuButton({
             variant="default"
             chevron
             data-list-create-bar="menu"
+            data-list-create-align={align}
             data-board="list.create-menu"
             className={WORKBENCH_MENU_TRIGGER_OPEN_CLASS}
           >
@@ -263,7 +267,7 @@ export function ListCreateMenuButton({
             {t('generationList.create')}
           </WorkbenchButton>
         )}
-        align="start"
+        align={align}
         items={items}
         ariaLabel={t('generationList.createBarAria')}
       />
