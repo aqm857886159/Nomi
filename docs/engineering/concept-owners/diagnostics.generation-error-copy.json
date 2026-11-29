@@ -54,6 +54,14 @@
     {
       "path": "src/workbench/api/generationTelemetry.ts",
       "symbol": "generationFailureFacts"
+    },
+    {
+      "path": "electron/capabilityCore/mcpInputValidationDetails.ts",
+      "symbol": "extractSchemaValidationDetails"
+    },
+    {
+      "path": "electron/capabilityCore/mcpToolErrorResults.ts",
+      "symbol": "buildToolErrorOutcome"
     }
   ],
   "forbidden_derivations": [],

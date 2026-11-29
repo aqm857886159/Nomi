@@ -9,7 +9,7 @@
 // 工具走 SDK 的低层处理器而不是 `registerTool`：目录是活的（playbook / 适配器注册会改描述与枚举）、
 // 标题按 App 语言每次现算、参数容忍钩子必须在校验前跑、付费审批只许有 tools/call 这一个入口。理由见设计卡。
 import {
-  InMemoryTransport, ProtocolError, ProtocolErrorCode, Server, fromJsonSchema,
+  InMemoryTransport, ProtocolError, ProtocolErrorCode, Server,
   type CallToolResult, type ElicitRequestParams, type ElicitationCompleteNotificationParams, type JSONRPCMessage,
   type ListToolsResult, type Prompt, type Resource, type ServerContext, type Transport,
 } from '@modelcontextprotocol/server'
@@ -20,6 +20,8 @@ import { McpConnectionAuthenticationError } from './mcpConnectionContext'
 import { randomUUID } from 'node:crypto'
 import { NOMI_LIVE_DRAFT_UI_URI, MCP_APP_MIME_TYPE, NOMI_LIVE_DRAFT_WIDGET_HTML, buildNomiRunFromProjection } from './mcpAppWidget'
 import { buildToolErrorOutcome, buildProgressStartMessage, sanitizeArtifactResource, type ResultLocale } from './mcpToolResults'
+import { validateToolArguments } from './mcpInputValidationDetails'
+export { validateToolArguments } from './mcpInputValidationDetails'
 import { buildCanonicalMcpToolResult } from './mcpCanonicalToolResult'
 import { canvasReadResultSchema } from '../shared/agentCapabilities/canvasRead'
 import { CANVAS_WRITE_CAPABILITY, isCanvasWriteElicitFirstOperation } from '../shared/agentCapabilities/canvasWrite' // 画布写只此一个 method
@@ -113,28 +115,6 @@ function widgetUriFor(toolName: string, args: Record<string, unknown>): string |
 const WIDGET_TOOL_NAMES = new Set(['nomi_run_start', 'nomi_read'])
 
 type CatalogTool = ReturnType<typeof MCP_TOOL_RESOLVER.list>[number]
-const argumentSchemas = new WeakMap<object, ReturnType<typeof fromJsonSchema>>()
-
-/**
- * tools/call 的参数校验——运行时唯一的校验边界，引擎是 SDK 的 JSON Schema 校验器。执行视图保留原约束；tools/list 仅广播同源的标准模型视图。
- * 不合契约返回 `capability_input_invalid`，由调用方投成工具级错误。门岗与单测也走这一个函数。
- */
-export function validateToolArguments(toolName: string, schema: unknown, args: unknown): Error | null {
-  if (!schema || typeof schema !== 'object') return null
-  const invalid = (detail: string) => Object.assign(new Error(`参数不符合 ${toolName} 的契约 —— ${detail}`), { code: 'capability_input_invalid' })
-  let compiled = argumentSchemas.get(schema)
-  if (!compiled) {
-    try {
-      compiled = fromJsonSchema(schema as Parameters<typeof fromJsonSchema>[0])
-      argumentSchemas.set(schema, compiled)
-    } catch (error) {
-      return invalid(`无效工具 schema：${error instanceof Error ? error.message : String(error)}`)
-    }
-  }
-  const verdict = compiled['~standard'].validate(args)
-  if (verdict instanceof Promise) return invalid('校验器意外地异步返回')
-  return verdict.issues ? invalid(verdict.issues.map((issue) => issue.message).join('；')) : null
-}
 
 /** 把 tools/list 投成线上形状（字节由特征测试钉死；check:mcp-payload 量的是其中四个字段）。 */
 function projectToolsList(locale: ResultLocale) {

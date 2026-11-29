@@ -70,4 +70,19 @@ describe('structured local RPC errors', () => {
     expect(projected.outcome).toMatchObject({ errorCode: 'receipt_invalid', nextActions: ['in_nomi'] })
   })
 
+  it('preserves capability_input_invalid structured field details across loopback RPC', () => {
+    const failure = new RpcError('Document scope is required', 400, {
+      code: 'capability_input_invalid',
+      nextAction: 'Retry with scope full or selection',
+      capability: 'document.read',
+      details: { field: 'scope', reason: 'not_allowed', expected: 'full, selection' },
+    })
+    const wire = rpcErrorWirePayload(failure)
+    const transported = rpcErrorFromPayload({ ok: false, error: JSON.parse(JSON.stringify(wire)) }, 400)
+    const projected = buildToolErrorOutcome('nomi_document_read', transported, 'en')
+    expect(projected.text).toContain('Rejected fields:')
+    expect(projected.text).toContain('scope')
+    expect(projected.text).toContain('full, selection')
+  })
+
 })

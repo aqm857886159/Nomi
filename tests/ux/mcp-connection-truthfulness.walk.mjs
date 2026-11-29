@@ -20,7 +20,7 @@ import { expect } from '@playwright/test'
 import { launchNomiApp } from './_launchApp.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { clickOrFail, screenshotSettled } from './_assert.mjs'
-import { closeSettings, newProjectEntry, settingsDialog } from './_shell.mjs'
+import { closeSettings, createBlankProject, settingsDialog } from './_shell.mjs'
 import { repoRoot } from './_mcpJourney.mjs'
 
 const shotsDir = path.resolve(process.argv.find((arg) => arg.startsWith('--shots-out='))?.split('=').slice(1).join('=')
@@ -75,8 +75,7 @@ try {
   })
   const { app, win } = launched
   await win.setViewportSize({ width: 1180, height: 820 })
-  await clickOrFail(newProjectEntry(win), 'New blank project')
-  await expect(win.getByText(/创作助手|Creative assistant/).first()).toBeVisible({ timeout: stationTimeout({ operations: 1 }) })
+  await createBlankProject(win, 'New blank project')
 
   // ① 读路径零写盘：开两次，字节不变；③ 没装的 WorkBuddy 不在列表、目录没被建出来。
   const before = digests()
