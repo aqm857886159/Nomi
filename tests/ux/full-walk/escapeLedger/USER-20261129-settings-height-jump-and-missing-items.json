@@ -1,0 +1,28 @@
+{
+  "id": "USER-20261129-settings-height-jump-and-missing-items",
+  "since": "2026-11-29",
+  "source": "创作者实测反馈（设置栏切换页签/子页时弹窗外框高度剧烈跳动，通用页首屏被新手引导占据，模型页缺内置平台入口与换 Key、AI 策略模型框缺对话类、自动化页未标 MCP 且用占位图标替代官方品牌 Logo）",
+  "category": "interaction-semantics",
+  "problem": "SettingsDialog 采用动态 min-h-[360px] max-h-[560px] 与 yOffset 计算导致跨页签切换出现最高 ±200px 框体跳动，且多个设置面在行布局语法、入口完整性、对话模型框排序与外部品牌 Logo 上发生漂移。",
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "fixed",
+  "manualReview": "reviewed",
+  "rootCauseContract": "docs/fixes/2026-11-29-settings-frame-height-jump.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "tests/ux/t6a-model-settings.walk.mjs"
+  },
+  "evidence": [
+    "docs/design/boards/2026-11-29-settings-redesign/SettingsRedesign.board.json",
+    "docs/evidence/2026-11-24-t6a-model-settings/walkthrough.md",
+    "src/workbench/settings/settingsDialogStructure.test.ts",
+    "tests/ux/t6a-model-settings.walk.mjs"
+  ],
+  "completionCommits": [
+    "f4b1db2da"
+  ],
+  "fixedInPr": 1761
+}

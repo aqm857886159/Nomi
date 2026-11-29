@@ -10,6 +10,8 @@
 //   · 查不到的返回名字首字母的字块（`fallback`），不留空、不借别家的图；
 //   · 组件里一律不写「某某供应商 / 某某模型就画某某图」，加一家 = 在 FAMILY_ICON 里加一行 + 在下面 import 一枚。
 import alibaba from '@lobehub/icons-static-svg/icons/alibaba.svg'
+import claude from '@lobehub/icons-static-svg/icons/claude.svg'
+import deepseek from '@lobehub/icons-static-svg/icons/deepseek.svg'
 import doubao from '@lobehub/icons-static-svg/icons/doubao.svg'
 import elevenlabs from '@lobehub/icons-static-svg/icons/elevenlabs.svg'
 import gemini from '@lobehub/icons-static-svg/icons/gemini.svg'
@@ -114,9 +116,37 @@ export function modelFamilyOf(model: Pick<DedupedModel, 'providers'>): string {
   return modelArchetypeOf(model, { variantId: undefined, modelId: undefined })?.family ?? ''
 }
 
-/** 模型的身份图：认得家族 → 品牌图（单色）；认不得 → 名字首字母字块。永远有东西可画。 */
+/**
+ * 对话 / 文本模型（不在媒体 `MODEL_ARCHETYPES` 目录里）的品牌图对照：
+ * 严格只按规范 `modelKey` 匹配，绝不读显示名 `label`（守住 2026-09-14 自定义仿名不借牌子的不变量）。
+ */
+const CHAT_MODEL_KEY_ICON_RULES: readonly { pattern: RegExp; src: string }[] = [
+  { pattern: /^claude(?:[-_.\d]|$)/, src: claude },
+  { pattern: /^(?:gpt|chatgpt|o[134]|codex|openai)(?:[-_.\d]|$)/, src: openai },
+  { pattern: /^gemini(?:[-_.\d]|$)/, src: gemini },
+  { pattern: /^deepseek(?:[-_.\d]|$)/, src: deepseek },
+  { pattern: /^qwen(?:[-_.\d]|$)/, src: qwen },
+  { pattern: /^doubao(?:[-_.\d]|$)/, src: doubao },
+  { pattern: /^grok(?:[-_.\d]|$)/, src: grok },
+  { pattern: /^minimax(?:[-_.\d]|$)/, src: minimax },
+]
+
+function chatBrandIconByModelKey(model: Pick<DedupedModel, 'providers'>): string | undefined {
+  for (const provider of model.providers) {
+    const rawKey = provider.modelKey ?? provider.option.modelKey
+    if (!rawKey) continue
+    const bareKey = rawKey.trim().toLowerCase().split('/').pop() ?? ''
+    if (!bareKey) continue
+    for (const rule of CHAT_MODEL_KEY_ICON_RULES) {
+      if (rule.pattern.test(bareKey)) return rule.src
+    }
+  }
+  return undefined
+}
+
+/** 模型的身份图：认得家族或规范对话型号键 → 品牌图（单色）；认不得 → 名字首字母字块。永远有东西可画。 */
 export function modelBrandIcon(model: Pick<DedupedModel, 'providers' | 'label'>): NomiIdentityIconSource {
-  const src = FAMILY_ICON[modelFamilyOf(model)]
+  const src = FAMILY_ICON[modelFamilyOf(model)] ?? chatBrandIconByModelKey(model)
   const initial = modelNameInitial(model.label)
   return { kind: 'model', ...(src ? { src, monochrome: true } : {}), ...(initial ? { fallback: initial } : {}) }
 }

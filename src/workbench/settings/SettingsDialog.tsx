@@ -1,15 +1,16 @@
 import React, { type JSX } from 'react'
+import { UnstyledButton } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
 import { IconAdjustmentsHorizontal, IconBrain, IconFolder, IconInfoCircle, IconLock, IconPlugConnected } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
-import { confirmDialog, DesignModal, ICON_TIERS, NOMI_OVERLAY_Z_INDEX, NomiSegmented } from '../../design'
+import { confirmDialog, DesignModal, ICON_TIERS, NOMI_OVERLAY_Z_INDEX } from '../../design'
 import {
   getSettingsEscapeOwnership,
   settingsEscapeTargetWasRemoved,
   shouldYieldSettingsEscape,
 } from '../../design/overlayLayers'
 import { getDesktopBridge } from '../../desktop/bridge'
-import { useNomiColorScheme, type NomiColorSchemePreference } from '../../theme/colorScheme'
+import { useNomiColorScheme } from '../../theme/colorScheme'
 import { getAppLocale, setAppLocale, SUPPORTED_LOCALES, type AppLocale } from '../../i18n'
 import { ScreenshotHotkeySection } from './ScreenshotHotkeySection'
 import { CanvasGestureSection } from './CanvasGestureSection'
@@ -69,7 +70,7 @@ export function SettingsDialog({
   onClose: () => void
 }): JSX.Element {
   const { t } = useTranslation()
-  const { preference, setColorSchemePreference } = useNomiColorScheme()
+  const { colorScheme, preference, setColorSchemePreference } = useNomiColorScheme()
   const [tab, setTab] = React.useState<SettingsTab>(initialTab)
   const [modelsMounted, setModelsMounted] = React.useState(initialTab === 'models')
   // 「去配置 KIE」这类请求：切到模型 tab 还不够，得让模型工作区直接落到那家的 Key 输入页。
@@ -244,7 +245,7 @@ export function SettingsDialog({
       frozenAnchors={{ 'data-settings-overlay': 'true', 'data-settings-dialog': 'true' }}
       closeButtonProps={{ 'aria-label': t('settings.close'), ...{ 'data-settings-close': 'true' } }}
       classNames={{
-        content: 'rounded-nomi-lg bg-nomi-paper shadow-nomi-lg !max-w-none',
+        content: 'rounded-nomi-lg bg-nomi-paper shadow-nomi-lg',
         header: 'absolute inset-x-0 top-0 z-20 !min-h-0 !bg-transparent px-4 py-3 pointer-events-none [&_button]:pointer-events-auto',
         title: 'hidden sm:block',
         body: 'p-0',
@@ -254,7 +255,7 @@ export function SettingsDialog({
         ref={(node) => { dialogRef.current = node?.closest<HTMLDivElement>('[role="dialog"]') ?? null }}
         data-settings-frame="fixed"
         data-board="settings.fixed-frame"
-        className="relative flex h-[600px] max-h-full w-[min(800px,calc(100vw-32px))] flex-col overflow-hidden sm:flex-row"
+        className="relative flex h-[600px] max-h-full w-full flex-col overflow-hidden sm:flex-row"
       >
         <aside
           ref={navRef}
@@ -312,18 +313,43 @@ export function SettingsDialog({
                     title={t('theme.appearance')}
                     subtitle={t('settings.general.appearanceHint')}
                     trailing={(
-                      <NomiSegmented
-                        ariaLabel={t('theme.appearance')}
-                        density="compact"
-                        fit="content"
-                        value={preference}
-                        options={[
+                      <div
+                        role="group"
+                        aria-label={t('theme.appearance')}
+                        className="inline-flex items-center gap-0.5 rounded-nomi-sm bg-nomi-ink-05 p-0.5"
+                      >
+                        {([
                           { value: 'light', label: t('theme.light') },
                           { value: 'dark', label: t('theme.dark') },
                           { value: 'system', label: t('settings.general.appearanceSystem') },
-                        ]}
-                        onChange={(value) => setColorSchemePreference(value as NomiColorSchemePreference)}
-                      />
+                        ] as const).map((option) => {
+                          const active = preference === option.value
+                          const switchAriaLabel =
+                            option.value === 'dark' && colorScheme === 'light'
+                              ? t('theme.switchToDark')
+                              : option.value === 'light' && colorScheme === 'dark'
+                                ? t('theme.switchToLight')
+                                : undefined
+                          return (
+                            <UnstyledButton
+                              key={option.value}
+                              type="button"
+                              data-settings-theme={option.value}
+                              aria-pressed={active}
+                              aria-label={switchAriaLabel}
+                              onClick={() => setColorSchemePreference(option.value)}
+                              className={cn(
+                                'rounded-nomi-sm border-0 px-2.5 py-1 text-caption cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast',
+                                active
+                                  ? 'bg-nomi-paper font-medium text-nomi-ink shadow-nomi-sm'
+                                  : 'bg-transparent text-nomi-ink-60 hover:text-nomi-ink',
+                              )}
+                            >
+                              {option.label}
+                            </UnstyledButton>
+                          )
+                        })}
+                      </div>
                     )}
                   />
                   <SettingsRow
