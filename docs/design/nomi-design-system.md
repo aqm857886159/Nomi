@@ -20,7 +20,7 @@
 ### 设计阶段（开始画图前）
 
 1. 通读 §1 设计原则、§2 Tokens、§3 组件库索引
-2. **要加/挪任何控件 → 先过 §1.5 控件层级规则（强制）**：判它是 L1 常驻还是 L2/L3/L4，
+2. **画图前先过四条确定性筛子（`docs/engineering/design-pipeline.md` 第 1 步，2026-11-29 用户拍板）**：熟悉性收敛（一致只是保底、比现状更好才是目标）、删冗余与解释性废话、图标盲测确定性、组件几何 100% 走系统——有唯一解的直接算完，只把无唯一解的偏好留给用户选。**要加/挪任何控件 → 过 §1.5 控件层级规则（强制）**：判它是 L1 常驻还是 L2/L3/L4，
    查这个面的常驻预算还够不够，确认这个动作**在别处是不是已经有家了**（一功能一个家）。
    跳过这一步 = 又给某个面加一个平铺按钮。
    **只要画的东西会随数据变多、变长、变窄（图片数、名字、文案、列表）→ 再过「会被数据撑开的地方」一节**：先数最大值，每处画空 / 常见 / 最大 / 最长文字四种，并写进边界表。
@@ -36,7 +36,7 @@
 5. Tailwind 类名优先用 token 化的（`text-nomi-ink`、`bg-nomi-paper`、`rounded-nomi`），不写 `#22201b`、`bg-[#fff]`
 6. 字体大小用 §2.3 表的 token，不写随意 `text-[13.7px]`
 7. 间距用 4 的倍数（4/8/12/16/24），不写 7px 11px
-8. 图标全部用 `@tabler/icons-react`，stroke 1.5，size 取 §6 规定
+8. 图标全部用 `@tabler/icons-react`，size / stroke 取 §6 四档（`ICON_TIERS`）；放进 `WorkbenchButton`/`WorkbenchIconButton` 里的图标不传数值，由按钮 `iconTier` 说了算；加载圈一律用 `NomiLoadingMark`
 
 ### Review 阶段（合 PR 前）
 
@@ -795,12 +795,12 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 
 ### 3.3 状态 status
 
-| 组件 | 用途 | 采纳现状（2026-09-07 实测）|
+| 组件 | 用途 | 采纳现状（2026-11-29 核实）|
 |---|---|---|
-| `DesignBadge` | 通用语义徽章，收**封闭 tone 词表**（neutral/info/success/warning/danger），不透传裸 `color` | ⚠️ **生产 0 调用**。保留待推广——画布侧另有 5 份手写徽章（`NodeQueuedBadge` / `NodeLockBadge` / `NodeDeconstructionBadge` / `TechnicalReviewBadge` / `ShotMountBadges`）|
-| `StatusBadge` | 同一套 tone 词表，`radius='md'` + 字距，形态偏「状态胶囊」 | ⚠️ **生产 0 调用**（旧文写的「含 data-status 切换样式」不存在，它只有 `tone`）。与 `DesignBadge` 是近重复，合并归属刀 4 |
-| `DesignProgress` | 进度条 | 4 个文件 |
-| `DesignEmptyState` | 面板级空态（居中 icon + 标题 + 说明 + 可选行动）。`density='panel'`(py-20) / `'inline'`(py-12) | 9 个文件（库页/面板族）。⚠️ **画布节点族没收口**：`nodes/render/NodeEmptyState.tsx`（+ `CardCommon.tsx:55` 的 `EmptyStateLauncher`）、`NodeDeconstructionPanel.tsx:326`、`components/CanvasEmptyState.tsx` 三份并行——它们在 ~180px 卡片里排版且本身可点，是另一个形态，要合并得先定形态。仅用于面板级居中空态；列表行/popover 的 `text-micro` 一行内联提示不归它 |
+| `DesignBadge` | 紧凑状态/分类标签（`radius='sm'`），收**封闭 5 色 tone 词表**（neutral/info/success/warning/danger），不透传裸 `color` | 1 个生产文件（`GenerationListParts.tsx` 的 `ListStatusTag`）；画布侧仍有 4 份手写徽章待迁（`NodeQueuedBadge` / `NodeDeconstructionBadge` / `TechnicalReviewBadge` / `ShotMountBadges`）|
+| `StatusBadge` | 同一套 tone 词表，`radius='md'` + `size='sm'` + 字距，用于凭据/状态胶囊 | 1 个生产文件（`ModelSettingsHome.tsx`）。与 `DesignBadge` 共用 tone 词表，新增徽章二选一、不手写裸色胶囊 |
+| `DesignProgress` | 进度条 | 5 个文件（含任务中心 `TaskCenterPanel`）|
+| `DesignEmptyState` | 面板级空态（居中 icon + 标题 + 说明 + 可选行动）。`density='panel'`(py-20) / `'inline'`(py-12) | 11 个文件（库页/面板族 + `TaskCenterPanel` + `GenerationListParts`）。⚠️ **画布节点族没收口**：`nodes/render/NodeEmptyState.tsx`（+ `CardCommon.tsx:55` 的 `EmptyStateLauncher`）、`NodeDeconstructionPanel.tsx:326`、`components/CanvasEmptyState.tsx` 三份并行——它们在 ~180px 卡片里排版且本身可点，是另一个形态，要合并得先定形态。仅用于面板级居中空态；列表行/popover 的 `text-micro` 一行内联提示不归它 |
 
 > 2026-09-07 删除：`DesignAlert`（生产 0 调用，且透传裸 Mantine `color` 绕过 tone 词表）。
 

@@ -11,11 +11,11 @@ import {
   IconFlipHorizontal,
   IconFlipVertical,
   IconLayoutGrid,
+  IconLock,
   IconMaximize,
   IconRotate2,
   IconRotateClockwise2,
   IconScissors,
-  IconSparkles,
 } from '@tabler/icons-react'
 import type { WorkbenchMenuIcon, WorkbenchMenuNode } from '../../../design/menu'
 import { NomiLoadingMark } from '../../../design'
@@ -179,7 +179,7 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
         {isAnchor && onToggleFreeze ? (
           <>
             <ToolbarButton
-              icon={frozen ? <IconCheck size={I.size} stroke={I.stroke} /> : <IconSparkles size={I.size} stroke={I.stroke} />}
+              icon={frozen ? <IconCheck size={I.size} stroke={I.stroke} /> : <IconLock size={I.size} stroke={I.stroke} />}
               label={frozen ? t('generationCommon.imageToolbar.frozen') : t('generationCommon.imageToolbar.freeze')}
               accent={!frozen}
               title={frozen ? t('generationCommon.imageToolbar.frozenHint') : t('generationCommon.imageToolbar.freezeHint')}

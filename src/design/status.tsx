@@ -18,14 +18,12 @@ export type StatusBadgeProps = Omit<BadgeProps, 'color'> & {
 }
 
 /**
- * 采纳现状：凭据状态（「已保存 · 未验证」「已复验 · 模型未验证」）已走它（2 个文件，见 README）。
- * 其余迁移对象（2026-09-07 实测，仍待迁）：画布侧另有 4 份手写徽章（节点锁徽标已随节点锁撤掉）
- * （`nodes/NodeQueuedBadge.tsx` / `NodeDeconstructionBadge.tsx` /
- * `TechnicalReviewBadge.tsx` / `render/ShotMountBadges.tsx`）——「状态徽章」这件事一直在
- * 做，只是没走这个组件。
- * 与 `NomiSkeleton` 同一类情形（那件本轮已被项目库 loading 态接走）。
- * 该走的路是**推广**（把画布侧那批手写徽章迁过来），不是删。迁移归属：D 档刀 4。
- * 在那之前，这里与 `DesignBadge` 的近重复也一并留着——先合并再迁移会让两件事纠缠。
+ * 采纳边界（2026-11-29 核实）：
+ *   · `StatusBadge`：带字距（`tracking-[0.03em]`、`radius="md"`、`size="sm"`）的状态胶囊，现由凭据状态
+ *     （`ModelSettingsHome`）使用；画布侧仍有手写状态徽章待迁（`NodeQueuedBadge` / `NodeDeconstructionBadge` /
+ *     `TechnicalReviewBadge` / `ShotMountBadges`）。
+ *   · `DesignBadge`：紧凑标签（`radius="sm"`），现由生成列表状态标签（`GenerationListParts.tsx` 的 `ListStatusTag`）
+ *     使用——并非「0 调用点」，二者共用封闭 5 色 `tone` 词表。新增徽章/标签二选一，不再手写裸色胶囊。
  */
 export function StatusBadge({
   tone = 'neutral',
@@ -53,7 +51,8 @@ export function StatusBadge({
  * 于是 `color="grape"` 能绕过整套 token 上一块 Mantine 自带的紫（设计实验室的
  * PRO 徽章因此在四套候选配色下岿然不变）。收敛成封闭词表后，类型层就拦住了。
  *
- * ⚠️ 采纳现状：`DesignBadge` 生产代码 0 个调用点，保留理由见上。
+ * 采纳边界（2026-11-29 核实）：用于紧凑状态/分类标签（如 `GenerationListParts.tsx` 的 `ListStatusTag`）；
+ * 凭据类宽松胶囊走 `StatusBadge`。两者共用封闭 5 色 `tone` 词表。
  */
 export type DesignBadgeProps = Omit<BadgeProps, 'color'> & {
   tone?: StatusBadgeTone

@@ -27,10 +27,6 @@
     "count": 2,
     "reason": "框选保存条（fixed，100）与保存弹窗（fixed inset-0，101），即原 portalLayer.structure.test 冻结的那一处：条该进 popover 档、弹窗该进 dialog 档；100/101 与顶栏 100 贴着，留待以后迁"
   },
-  "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx": {
-    "count": 1,
-    "reason": "节点参数面板浮层（fixed，600，按触发器定位）：该进 popover 档，留待以后迁"
-  },
   "src/workbench/generationCanvas/nodes/ProvenancePanel.tsx": {
     "count": 1,
     "reason": "溯源面板（fixed inset-0，210）：只读对话框，该进 dialog 档；210 高过顶栏 100、用得了，留待以后迁"
@@ -58,9 +54,5 @@
   "src/workbench/preview/EditingLayoutMenu.tsx": {
     "count": 1,
     "reason": "预览页布局菜单（absolute，130，开在顶栏的层叠上下文里）：局部层，迁移时降成组件内小数字，不上刻度"
-  },
-  "src/workbench/taskCenter/TaskCenterPanel.tsx": {
-    "count": 1,
-    "reason": "任务中心浮卡（Portal，fixed，行内 4000，贴顶栏下沿）：该进 floatingPanel 档，现数字与它同值；迁移时保留 app-no-drag（issue #58）"
   }
 }
