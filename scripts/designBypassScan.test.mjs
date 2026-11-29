@@ -1,6 +1,7 @@
 // 「绕开设计系统原子」三道门岗的自证：每道一个旧案（证能拦）+ 一个正例（证不误伤）。
 // 规则、单位与局限见 scripts/lib/designBypassScan.mjs 头注；接进 check:controls（原生 <button>）与 check:icon-semantics（加载圈 / 图标四档）。
 import fs from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 import { ICON_TIERS } from '../src/design/iconTiers'
@@ -13,7 +14,7 @@ import {
   scanDesignBypassFile,
 } from './lib/designBypassScan.mjs'
 
-const root = new URL('..', import.meta.url).pathname
+const root = fileURLToPath(new URL('..', import.meta.url))
 const tiers = readIconTiers(fs.readFileSync(new URL('../src/design/iconTiers.ts', import.meta.url), 'utf8'))
 const scan = (text, rel = 'src/workbench/x/Fixture.tsx') => scanDesignBypassFile(rel, text, tiers)
 const TABLER = "import { IconX, IconLoader2 } from '@tabler/icons-react'\n"

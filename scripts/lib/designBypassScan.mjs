@@ -11,6 +11,7 @@
 // 尺寸与描边按各自的值判，不判「是否同属一档」（16 + 1.8 两个值各自在档内，放行）。
 import fs from 'node:fs'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import ts from 'typescript'
 import { gitPaths } from './gitPaths.mjs'
 
@@ -216,7 +217,7 @@ export function designBypassBaselineText(found) {
   }, null, 2)}\n`
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === new URL(import.meta.url).pathname && process.argv.includes('--write-baseline')) {
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href && process.argv.includes('--write-baseline')) {
   const root = process.cwd()
   const found = scanDesignBypassRepo(root)
   const saved = loadDesignBypassBaseline(root)
