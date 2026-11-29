@@ -7,7 +7,6 @@ import { IconChevronDown } from '@tabler/icons-react'
 import { cn } from '../../../utils/cn'
 import {
   ICON_TIERS,
-  NOMI_OVERLAY_Z_INDEX,
   NomiSelect,
   type NomiSelectOption,
 } from '../../../design'
