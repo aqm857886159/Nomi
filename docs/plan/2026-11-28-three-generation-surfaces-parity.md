@@ -106,7 +106,9 @@
 
 ## 拍板图清单
 
-- 同步更新列表与详情板 `docs/design/boards/2026-10-08/List.board.json`（新增 `list.create-bar`）与 `docs/design/boards/2026-10-08/ListDetail.board.json`（新增 `detail.stage-surface`），补齐列表新建/导入入口及大详情同源节点舞台（可编辑正文、真音频播放与转写 SRT、错误/可找回恢复、内联后处理工具栏与 600px 同轴排版），实窗 `zh-CN`/`en` × `light`/`dark` 截图交用户看图拍板并由协调签章后合并。证据：`pnpm run check:board-parity`。
+- 2026-11-29 用户拍板 **A1（列表大详情四层同轴：顶栏「加到时间轴 · 去画布 · ⋯」、画面下一行无外框「版本翻页 | 抠图 · 画板 · 改图▾（含切宫格） | 生成视频 · 多机位▾」、视频镜「截帧▾ · 剪辑 · 拆解▾ · 提取深度」、低频管理收进 `⋯` 且定稿统一 `IconLock`）+ B1（列表首屏去顶部横条、首个分区标题行右侧一颗 `WorkbenchButton sm chevron`「+ 新建」通过 `WorkbenchMenu trigger` `align="end" gap={4}` 紧贴按钮展开）**：
+  - 新落板目录 `docs/design/boards/2026-11-29-list-detail/`：`ListDetailA1.board.json`、`ListB1.board.json`、`preview/{A1,A1m,A1d,B1}.png` 与 `source/build.mjs`；
+  - 实窗 1440×900 `zh-CN`/`en` × `light`/`dark` 四轨截图与「拍板图 | 真截图」并排对照图已亲眼 Read 核验，交用户与协调签章。证据：`pnpm run check:board-parity`（61/61 通过）。
 
 ## ★9 验收与回滚
 

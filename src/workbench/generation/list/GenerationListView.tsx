@@ -7,7 +7,6 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { GenerationNodeKind } from '../../generationCanvas/model/generationCanvasTypes'
-import { getNodeSurfaceContract } from '../../generationCanvas/nodes/nodeSurfaceContract'
 import { useCanvasMenuPreferenceStore } from '../../generationCanvas/store/canvasMenuPreferenceStore'
 import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
@@ -19,13 +18,14 @@ import { useGenerationViewStore } from './generationViewStore'
 import { GenerationListCardView } from './GenerationListCard'
 import { useModelLabels } from './generationListModelLabels'
 import { DetailRail, GenerationListDetail } from './GenerationListDetail'
-import { GenerationListEmpty, ListCreateBar, UnreferencedAssetStrip } from './GenerationListParts'
+import { GenerationListEmpty, ListCreateMenuButton, UnreferencedAssetStrip } from './GenerationListParts'
 import { GenerationListSectionHeader } from './GenerationListSectionHeader'
 
 /** 窗口窄到放不下窄列 + 详情时，窄列让位（详情独占，「返回」回列表）。 */
 const RAIL_MIN_TOTAL_WIDTH = 760
 const TOP_LEAD = 8
 const BOTTOM_LEAD = 24
+const FLASH_MS = 1400
 
 function useSectionDefaultAspects(sections: readonly GenerationListSection[]): Map<string, string | null> {
   const designsByDocumentId = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
@@ -61,12 +61,13 @@ export function GenerationListView(): JSX.Element {
     ? { key: inspectorKey, nodeId: inspectorKey, variant: 'generation', storyboardShotNumber: null, storyboardScope: null, title: inspectorNodeTitle, status: null, referenceNodeIds: [] }
     : null), [listed, inspectorKey, inspectorNodeTitle])
 
+  // 新建 / 导入落下的卡留在列表里：滚到它、闪一下（B1 拍板）；不替创作者跳去详情或画布——
+  // 画布工具节点（剪辑等）在列表里就是一张指路卡，点它再去画布。
+  const [focusNodeId, setFocusNodeId] = React.useState<string | null>(null)
+  const [flashNodeId, setFlashNodeId] = React.useState<string | null>(null)
   const handleCreatedNode = React.useCallback(
-    ({ id, kind }: { id: string; kind: GenerationNodeKind }) => {
-      if (getNodeSurfaceContract(kind).stageMode === 'canvas-only') viewNodeInCanvas(id)
-      else setInspectorKey(id)
-    },
-    [setInspectorKey],
+    ({ id }: { id: string; kind: GenerationNodeKind }) => { setFocusNodeId(id) },
+    [],
   )
 
   React.useEffect(() => { void useCanvasMenuPreferenceStore.getState().load().catch(() => {}) }, [])
@@ -107,8 +108,20 @@ export function GenerationListView(): JSX.Element {
     getScrollElement: () => scrollRef.current,
     estimateSize: (index) => rows[index]?.kind === 'header' ? 56 : rows[index]?.kind === 'assets' ? 88 : CARD_MEDIA_HEIGHT + 96,
     getItemKey: (index) => rows[index]?.key ?? index,
+    initialRect: { width: 1200, height: 800 },
     overscan: 4,
   })
+
+  React.useEffect(() => {
+    if (!focusNodeId) return undefined
+    const index = rows.findIndex((row) => row.kind === 'cards' && row.cards.some((candidate) => candidate.nodeId === focusNodeId))
+    if (index < 0) return undefined
+    virtualizer.scrollToIndex(index, { align: 'center' })
+    setFlashNodeId(focusNodeId)
+    setFocusNodeId(null)
+    const timer = window.setTimeout(() => setFlashNodeId((current) => (current === focusNodeId ? null : current)), FLASH_MS)
+    return () => window.clearTimeout(timer)
+  }, [focusNodeId, rows, virtualizer])
 
   if (!model.sections.length && !card) {
     return (
@@ -130,12 +143,6 @@ export function GenerationListView(): JSX.Element {
 
   return (
     <div ref={rootRef} className="flex h-full min-h-0 flex-col bg-nomi-paper" data-generation-list data-list-layout="grid" aria-label={t('generationList.aria')}>
-      <div
-        className="flex shrink-0 items-center border-b border-nomi-line-soft py-2.5"
-        style={{ paddingLeft: SIDE_PADDING, paddingRight: SIDE_PADDING }}
-      >
-        <ListCreateBar variant="toolbar" onCreatedNode={handleCreatedNode} />
-      </div>
       <div ref={scrollRef} className="min-h-0 min-w-0 flex-1 overflow-y-auto" data-list-scroll>
         <div className="relative w-full" style={{ height: virtualizer.getTotalSize() + TOP_LEAD + BOTTOM_LEAD }}>
           {virtualizer.getVirtualItems().map((item) => {
@@ -150,7 +157,7 @@ export function GenerationListView(): JSX.Element {
                 style={{ transform: `translateY(${item.start + TOP_LEAD}px)`, paddingLeft: SIDE_PADDING, paddingRight: SIDE_PADDING }}
               >
                 {row.kind === 'header' ? (
-                  <div className={item.index === 0 ? 'pt-1' : 'pt-6'}>
+                  <div className={item.index === 0 ? 'pt-3' : 'pt-6'}>
                     <GenerationListSectionHeader
                       section={row.section}
                       collapsed={collapsed.has(row.section.key)}
@@ -161,6 +168,7 @@ export function GenerationListView(): JSX.Element {
                         return next
                       })}
                       onOpenAnchor={(nodeId) => setInspectorKey(nodeId)}
+                      leadingAction={item.index === 0 ? <ListCreateMenuButton onCreatedNode={handleCreatedNode} /> : undefined}
                     />
                   </div>
                 ) : row.kind === 'cards' ? (
@@ -169,6 +177,7 @@ export function GenerationListView(): JSX.Element {
                       <div key={rowCard.key} style={{ width: CARD_WIDTH }} className="shrink-0">
                         <GenerationListCardView
                           card={rowCard}
+                          flash={flashNodeId === rowCard.nodeId}
                           defaultAspect={defaults.get(row.section.key) ?? null}
                           modelLabel={modelLabel}
                           onSelect={() => setInspectorKey(rowCard.key)}

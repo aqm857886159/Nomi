@@ -8,7 +8,7 @@ import { selectIsNodeQueued, useGenerationQueueStore } from '../../generationCan
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconArrowLeft, IconChevronLeft, IconChevronRight, IconEye, IconFileText, IconPhoto, IconWaveSine } from '@tabler/icons-react'
-import { WorkbenchButton, WorkbenchIconButton } from '../../../design'
+import { ICON_TIERS, WorkbenchButton, WorkbenchIconButton } from '../../../design'
 import { notify } from '../../../ui/notificationPolicy'
 import { cn } from '../../../utils/cn'
 import { collapsePromptWhitespace, parsePromptSegments } from '../../assets/promptMentions'
@@ -27,6 +27,7 @@ import { resultIdentity } from '../../generationCanvas/model/nodeResultLifecycle
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { useGenerationViewStore } from './generationViewStore'
 import { ListStatusTag } from './GenerationListParts'
 import { formatSeconds, readAspect, readDurationSeconds } from './generationListMediaFacts'
 import { useNodeModelLabel } from './generationListModelLabels'
@@ -62,19 +63,18 @@ function RailRow({ card, active, onSelect }: { card: GenerationListCard; active:
   const generated = (!queued && Boolean(node?.result?.url)) || node?.kind === 'text' || Boolean(node?.result?.text)
   const FallbackIcon = execution === 'audio' ? IconWaveSine : node?.kind === 'text' ? IconFileText : IconPhoto
   return (
-    <button
-      type="button"
+    <WorkbenchButton
       onClick={onSelect}
       data-list-detail-row={card.key}
       aria-current={active ? 'true' : undefined}
       className={cn(
-        'flex w-full items-center gap-2.5 rounded-panel px-2 py-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nomi-ink',
-        active ? 'bg-nomi-accent-soft' : 'hover:bg-nomi-ink-05',
+        'h-auto w-full justify-start gap-2.5 rounded-panel border-0 px-2 py-1.5 text-left font-normal',
+        active ? 'bg-nomi-accent-soft hover:bg-nomi-accent-soft' : 'bg-transparent hover:bg-nomi-ink-05',
       )}
     >
       {preview?.kind === 'image'
         ? <img src={preview.src} alt="" className="h-[45px] w-20 shrink-0 rounded-field object-cover" />
-        : <span className="grid h-[45px] w-20 shrink-0 place-items-center rounded-field bg-nomi-ink-05 text-nomi-ink-40"><FallbackIcon size={16} stroke={1.5} aria-hidden /></span>}
+        : <span className="grid h-[45px] w-20 shrink-0 place-items-center rounded-field bg-nomi-ink-05 text-nomi-ink-40"><FallbackIcon size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden /></span>}
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-1.5">
           <span className="truncate text-caption font-semibold tabular-nums text-nomi-ink">{shotLabel(t, card)}</span>
@@ -86,7 +86,7 @@ function RailRow({ card, active, onSelect }: { card: GenerationListCard; active:
         </span>
         <span className={cn('mt-0.5 block truncate text-caption', active ? 'text-nomi-ink-80' : 'text-nomi-ink-60')}>{plainPrompt(node) || t('generationList.promptEmpty')}</span>
       </span>
-    </button>
+    </WorkbenchButton>
   )
 }
 
@@ -124,13 +124,48 @@ function DetailVersions({ node }: { node: GenerationCanvasNode }): JSX.Element |
   const newer = entries[index - 1]
   const go = (identity: string) => { void switchNodeMainVersion(node.id, identity) }
   return (
-    <div className="mt-2 flex w-full items-center justify-center gap-1.5 text-caption text-nomi-ink-40" data-list-detail-versions>
+    <div className="inline-flex items-center gap-1.5 text-caption text-nomi-ink-40" data-list-detail-versions>
       <WorkbenchIconButton icon={<IconChevronLeft />} label={t('generationList.detail.olderVersion')} size="sm" disabled={!older} onClick={() => older && go(older.identity)} />
       <span className="tabular-nums">{t('generationList.detail.version', { n: entries[index]!.versionNo, total: entries.length })}</span>
       <WorkbenchIconButton icon={<IconChevronRight />} label={t('generationList.detail.newerVersion')} size="sm" disabled={!newer} onClick={() => newer && go(newer.identity)} />
     </div>
   )
 }
+
+/**
+ * 在「画面下一行」点了「生成视频 / 多机位 / 截帧…」派生出新节点：详情切到新节点，左轨高亮它，不自动扣费（A1 拍板 #3）。
+ * 只认「点完这一行之后 3 秒内、从当前镜连出去」的新节点——Agent 或别处加的连线不会把创作者的视线拽走；
+ * 当前镜属于画布分组时，新节点同组紧随其后。
+ */
+const DERIVE_FOLLOW_WINDOW_MS = 3000
+function useFollowDerivedNode(sourceId: string | undefined): { arm: () => void } {
+  const setInspectorKey = useGenerationViewStore((state) => state.setInspectorKey)
+  const armedUntil = React.useRef(0)
+  React.useEffect(() => {
+    if (!sourceId) return undefined
+    const pending = new Set<string>()
+    let known = new Set(useGenerationCanvasStore.getState().nodes.map((candidate) => candidate.id))
+    return useGenerationCanvasStore.subscribe((state) => {
+      if (Date.now() > armedUntil.current) {
+        pending.clear()
+        known = new Set(state.nodes.map((candidate) => candidate.id))
+        return
+      }
+      for (const candidate of state.nodes) if (!known.has(candidate.id)) pending.add(candidate.id)
+      known = new Set(state.nodes.map((candidate) => candidate.id))
+      const derivedId = [...pending].find((id) => state.edges.some((edge) => edge.source === sourceId && edge.target === id))
+      if (!derivedId) return
+      pending.clear()
+      armedUntil.current = 0
+      const group = state.groups.find((candidate) => candidate.nodeIds.includes(sourceId))
+      if (group && !group.nodeIds.includes(derivedId)) state.moveNodeToGroup(derivedId, group.id)
+      setInspectorKey(derivedId)
+    })
+  }, [sourceId, setInspectorKey])
+  return { arm: () => { armedUntil.current = Date.now() + DERIVE_FOLLOW_WINDOW_MS } }
+}
+
+type DetailSlots = { stage: JSX.Element | null; actions: JSX.Element | null; headerTimeline: JSX.Element | null; headerMore: JSX.Element | null }
 
 export function GenerationListDetail({ card, onBack }: { card: GenerationListCard; onBack: () => void }): JSX.Element {
   const { t } = useTranslation()
@@ -143,6 +178,7 @@ export function GenerationListDetail({ card, onBack }: { card: GenerationListCar
     },
     [card.nodeId],
   )
+  const derived = useFollowDerivedNode(node?.id)
   const modelLabel = useNodeModelLabel(node)
   const execution = node ? getGenerationNodeExecutionKind(node.kind) : undefined
   const duration = node && (execution === 'video' || execution === 'audio') ? readDurationSeconds(node) : null
@@ -153,7 +189,7 @@ export function GenerationListDetail({ card, onBack }: { card: GenerationListCar
   const previewWidth = Math.round(Math.min(DETAIL_STAGE_MAX_WIDTH, DETAIL_PREVIEW_MAX_HEIGHT * ratio))
   const contract = node ? getNodeSurfaceContract(node.kind) : null
 
-  return (
+  const renderSection = (slots: DetailSlots): JSX.Element => (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col" data-list-inspector={card.key} data-list-detail data-node-id={node?.id} aria-label={shotLabel(t, card)}>
       <header className="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-nomi-line-soft px-4">
         <WorkbenchIconButton icon={<IconArrowLeft />} label={t('generationList.backToList')} size="sm" onClick={onBack} data-list-detail-back />
@@ -161,11 +197,15 @@ export function GenerationListDetail({ card, onBack }: { card: GenerationListCar
         {card.status ? <ListStatusTag status={card.status} queued={queued} /> : null}
         {meta ? <span className="min-w-0 truncate text-caption tabular-nums text-nomi-ink-40" data-list-detail-meta>{meta}</span> : null}
         <span className="flex-1" />
-        {node ? (
-          <WorkbenchButton size="sm" variant="default" onClick={() => viewNodeInCanvas(node.id)} data-list-detail-view-canvas>
-            <IconEye aria-hidden /> {t('generationList.viewInCanvas')}
-          </WorkbenchButton>
-        ) : null}
+        <div className="inline-flex shrink-0 items-center gap-2.5" data-board="detail.header-actions">
+          {slots.headerTimeline}
+          {node ? (
+            <WorkbenchButton size="sm" variant="default" onClick={() => viewNodeInCanvas(node.id)} data-list-detail-view-canvas>
+              <IconEye aria-hidden /> {t('generationList.viewInCanvas')}
+            </WorkbenchButton>
+          ) : null}
+          {slots.headerMore}
+        </div>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto" data-list-detail-scroll>
         <div className="mx-auto flex w-full max-w-[648px] flex-col items-center px-6 pb-8 pt-4" data-list-detail-coaxial>
@@ -175,41 +215,48 @@ export function GenerationListDetail({ card, onBack }: { card: GenerationListCar
                 {feedback}
               </p>
             ) : null}
-            {node ? (
+            {slots.stage}
+            {node && contract?.stageMode === 'shared-stage' ? (
               <>
-                <NodeStageSurface
-                  host="list-detail"
-                  node={node}
-                  visualSize={{ width: DETAIL_STAGE_MAX_WIDTH, height: DETAIL_PREVIEW_MAX_HEIGHT }}
-                  detailFrameStyle={{ maxWidth: previewWidth, aspectRatio: String(ratio) }}
-                  onFeedback={reportFeedback}
-                  onOpenInCanvas={() => viewNodeInCanvas(node.id)}
-                />
-                {contract?.stageMode === 'shared-stage' ? (
-                  <>
-                    <DetailVersions node={node} />
-                    {node.kind !== 'text' && !isCardRenderKind(resolveNodeRenderKind(node)) ? (
-                      <NodeSampleRow node={node} onFeedback={reportFeedback} flowWidth={DETAIL_STAGE_MAX_WIDTH} />
-                    ) : null}
-                    {nodeHasGenerationComposer(node.kind) ? (
-                      <div className="mt-3 flex w-full justify-center [&>div]:w-full" data-inspector-composer>
-                        <LazyNodeGenerationComposer
-                          node={node}
-                          visualSize={{ width: DETAIL_STAGE_MAX_WIDTH, height: 220 }}
-                          host="inline"
-                          onFeedback={reportFeedback}
-                        />
-                      </div>
-                    ) : (
-                      <p className="mt-3 text-center text-body-sm text-nomi-ink-60">{t('generationList.detail.referenceOnly')}</p>
-                    )}
-                  </>
+                {/* 画面与生成框之间只留这一行（A1）：左 = 版本翻页，右 = 修这张 / 接着做；没有外框。 */}
+                <div className="mt-2 flex w-full flex-wrap items-center gap-x-3 gap-y-1" data-list-detail-action-row data-board="detail.action-row">
+                  <DetailVersions node={node} />
+                  <div className="flex grow justify-end" onClickCapture={derived.arm}>{slots.actions}</div>
+                </div>
+                {node.kind !== 'text' && !isCardRenderKind(resolveNodeRenderKind(node)) ? (
+                  <NodeSampleRow node={node} onFeedback={reportFeedback} flowWidth={DETAIL_STAGE_MAX_WIDTH} />
                 ) : null}
+                {nodeHasGenerationComposer(node.kind) ? (
+                  <div className="mt-3 flex w-full justify-center [&>div]:w-full" data-inspector-composer>
+                    <LazyNodeGenerationComposer
+                      node={node}
+                      visualSize={{ width: DETAIL_STAGE_MAX_WIDTH, height: 220 }}
+                      host="inline"
+                      onFeedback={reportFeedback}
+                    />
+                  </div>
+                ) : (
+                  <p className="mt-3 text-center text-body-sm text-nomi-ink-60">{t('generationList.detail.referenceOnly')}</p>
+                )}
               </>
             ) : null}
           </div>
         </div>
       </div>
     </section>
+  )
+
+  if (!node) return renderSection({ stage: null, actions: null, headerTimeline: null, headerMore: null })
+
+  return (
+    <NodeStageSurface
+      host="list-detail"
+      node={node}
+      visualSize={{ width: DETAIL_STAGE_MAX_WIDTH, height: DETAIL_PREVIEW_MAX_HEIGHT }}
+      detailFrameStyle={{ maxWidth: previewWidth, aspectRatio: String(ratio) }}
+      onFeedback={reportFeedback}
+      onOpenInCanvas={() => viewNodeInCanvas(node.id)}
+      renderLayout={renderSection}
+    />
   )
 }

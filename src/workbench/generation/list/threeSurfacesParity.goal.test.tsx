@@ -90,7 +90,24 @@ if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
 
 if (typeof globalThis.ResizeObserver !== 'function') {
   globalThis.ResizeObserver = class ResizeObserver {
-    observe(): void {}
+    private readonly callback: ResizeObserverCallback
+    constructor(callback: ResizeObserverCallback) {
+      this.callback = callback
+    }
+    observe(target: Element): void {
+      queueMicrotask(() => {
+        this.callback(
+          [{
+            target,
+            contentRect: { x: 0, y: 0, top: 0, left: 0, right: 1200, bottom: 800, width: 1200, height: 800, toJSON: () => ({}) } as DOMRectReadOnly,
+            borderBoxSize: [{ inlineSize: 1200, blockSize: 800 }],
+            contentBoxSize: [{ inlineSize: 1200, blockSize: 800 }],
+            devicePixelContentBoxSize: [{ inlineSize: 1200, blockSize: 800 }],
+          }],
+          this as unknown as ResizeObserver,
+        )
+      })
+    }
     unobserve(): void {}
     disconnect(): void {}
   }
@@ -161,6 +178,9 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
     const textHtml = await renderUi(React.createElement(GenerationListDetail, { card: cardOf('text-1'), onBack: () => {} }))
     expect(textHtml).toContain(i18n.t('generationCommon.textDocument.label'))
     expect(textHtml).not.toContain('line-clamp-4')
+    // A1: 手写文稿不挂「已生成」状态标
+    expect(cardOf('text-1').status).toBeNull()
+    expect(textHtml).not.toContain('data-list-status="done"')
 
     const audioHtml = await renderUi(React.createElement(GenerationListDetail, { card: cardOf('audio-1'), onBack: () => {} }))
     expect(audioHtml).toContain('<audio')
@@ -177,13 +197,19 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
     expect(recoverableHtml).toContain(i18n.t('generationCommon.observability.action.releaseRegenerate.main'))
 
     const imageHtml = await renderUi(React.createElement(GenerationListDetail, { card: cardOf('img-1'), onBack: () => {} }))
+    // A1：顶栏 = 加到时间轴 · 去画布 · ⋯；画面下一行（无外框）= 版本翻页 + 修这张 / 接着做；中轴上没有带框的浮条。
+    expect(imageHtml).toContain('data-list-detail-action-row')
+    expect(imageHtml).toContain('data-board="detail.more"')
     expect(imageHtml).toContain('data-toolbar-action="add-to-timeline"')
-    expect(imageHtml).toContain('data-toolbar-action="toggle-frozen"')
-    expect(imageHtml).toContain(i18n.t('generationCommon.node.duplicateVariant'))
+    expect(imageHtml).toContain(i18n.t('generationCommon.imageToolbar.removeBackground'))
+    expect(imageHtml).toContain(i18n.t('generationList.detail.multiAngle'))
+    expect(imageHtml).not.toContain('shadow-nomi-sm')
+    // 低频管理（全屏 / 下载 / 记录 / 复制为变体 / 定稿）收进 ⋯，不在这一行重复
+    expect(imageHtml).not.toContain(i18n.t('generationCommon.node.duplicateVariant'))
     expect(imageHtml).toContain('max-w-[600px]')
   })
 
-  it('1b. GenerationListView exposes direct node creation and file import in both empty and populated grid states', async () => {
+  it('1b. GenerationListView: grid has ONE quiet +New menu trigger (no strip of create chips); empty state keeps centered start tiles', async () => {
     const emptyHtml = await renderUi(React.createElement(GenerationListView))
     expect(emptyHtml).toContain('data-list-layout="empty"')
     expect(emptyHtml).toContain('data-add-intent="image"')
@@ -192,11 +218,41 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
 
     const shotNode = createGenerationNode({ id: 'grid-shot-1', kind: 'image', title: '镜 1' })
     useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [shotNode], edges: [], groups: [], selectedNodeIds: [] })
-    const gridHtml = await renderUi(React.createElement(GenerationListView))
-    expect(gridHtml).toContain('data-list-layout="grid"')
-    expect(gridHtml).toContain('data-list-create-bar')
-    expect(gridHtml).toContain('data-add-intent="image"')
-    expect(gridHtml).toContain('data-add-intent="import-file"')
+    const gridContainer = document.createElement('div')
+    document.body.appendChild(gridContainer)
+    const gridRoot = createRoot(gridContainer)
+    try {
+      await act(async () => {
+        gridRoot.render(React.createElement(MantineProvider, { env: 'test' }, React.createElement(GenerationListView)))
+      })
+      expect(gridContainer.innerHTML).toContain('data-list-layout="grid"')
+      const triggers = gridContainer.querySelectorAll('[data-list-create-bar="menu"][data-board="list.create-menu"]')
+      expect(triggers).toHaveLength(1)
+      expect(triggers[0]!.getAttribute('aria-haspopup')).toBe('menu')
+      // 菜单没开：网格上没有一排新建胶囊
+      expect(gridContainer.querySelectorAll('[data-add-intent]')).toHaveLength(0)
+
+      // 设计系统守卫：定稿统一用 IconLock，不再把 IconSparkles 当定稿锁；列表加载统一用 NomiLoadingMark
+      const freezeFiles = [
+        path.join(__dirname, '../../generationCanvas/nodes/NodeDetailActionsMenu.tsx'),
+        path.join(__dirname, '../../generationCanvas/nodes/NodeVideoFrameToolbar.tsx'),
+        path.join(__dirname, '../../generationCanvas/nodes/NodeResultDownloadButton.tsx'),
+        path.join(__dirname, '../../generationCanvas/quickActions/ImageQuickActionsToolbar.tsx'),
+      ]
+      for (const file of freezeFiles) {
+        const src = fs.readFileSync(file, 'utf8')
+        expect(src).toContain('IconLock')
+        expect(src).not.toContain('IconSparkles')
+      }
+      const partsSrc = fs.readFileSync(path.join(__dirname, 'GenerationListParts.tsx'), 'utf8')
+      expect(partsSrc).toContain('NomiLoadingMark')
+      expect(partsSrc).not.toContain('IconLoader2')
+    } finally {
+      await act(async () => {
+        gridRoot.unmount()
+      })
+      gridContainer.remove()
+    }
   })
 
   it('2a. switchNodeMainVersion is the single shared command for switching versions (backfills media dimensions and leaves 1 write door to setNodeMainResult)', async () => {
@@ -363,13 +419,13 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
     expect(canvasBarHtml).toContain('data-crop-grid-action-bar="canvas"')
     expect(canvasBarHtml).toContain('top-[calc(100%+8px)]')
 
-    // B2 structural guard: TextDocumentNode wraps inline formatting bar + body card in flex-col with min-h-0 flex-1
+    // B2 structural guard: TextDocumentNode embeds formatting actions into card header in list-detail (zero external floating layer)
     const textDocSource = fs.readFileSync(
       path.join(__dirname, '../../generationCanvas/nodes/render/TextDocumentNode.tsx'),
       'utf8',
     )
-    expect(textDocSource).toContain('className="relative flex h-full w-full flex-col"')
-    expect(textDocSource).toContain('className="flex min-h-0 w-full flex-1 flex-col overflow-hidden')
+    expect(textDocSource).toContain('data-text-inline-header-toolbar="true"')
+    expect(textDocSource).toContain('{!isListDetail && editor && isFocused ? (')
   })
 
   it('4b. [B3] Switching cards in DetailRail remounts GenerationListDetail by nodeId so audio/editing local state never leaks across nodes', async () => {

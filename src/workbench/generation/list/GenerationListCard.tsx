@@ -147,8 +147,11 @@ export function GenerationListCardView({
   modelLabel,
   onSelect,
   onOpenInCanvas,
+  flash = false,
 }: {
   card: GenerationListCard
+  /** 刚新建 / 导入落下的卡：画面外圈亮一下，告诉创作者「它在这儿」。 */
+  flash?: boolean
   /** 这份分镜的默认画幅；卡的画幅与它不同才标角标。 */
   defaultAspect: string | null
   modelLabel: (node: GenerationCanvasNode | undefined) => string
@@ -182,7 +185,7 @@ export function GenerationListCardView({
       role="button"
       tabIndex={0}
     >
-      <div className="relative rounded-panel transition-shadow group-hover:ring-1 group-hover:ring-nomi-ink-20 group-focus-visible:ring-2 group-focus-visible:ring-nomi-ink">
+      <div className={cn('relative rounded-panel transition-shadow group-hover:ring-1 group-hover:ring-nomi-ink-20 group-focus-visible:ring-2 group-focus-visible:ring-nomi-ink', flash && 'ring-2 ring-nomi-ink')} data-list-card-flash={flash || undefined}>
         {draft ? (
           <div className="flex flex-col overflow-hidden rounded-panel bg-nomi-ink-05 px-4 py-3.5 ring-1 ring-inset ring-nomi-line-soft" style={{ height: CARD_MEDIA_HEIGHT }} data-list-draft-card>
             {node ? <CardPrompt node={node} lines={3} /> : null}

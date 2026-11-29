@@ -6,6 +6,7 @@ import type { AnchoredPopoverProps } from '../../../design/AnchoredPopover'
 import { WorkbenchMenu, type WorkbenchMenuAnchorRect, type WorkbenchMenuNode } from '../../../design/menu'
 import { cn } from '../../../utils/cn'
 import { ToolbarButton } from './NodeFloatingToolbar'
+import { useNodeStageHost } from './nodeStageHostContext'
 import { toolbarButtonClass } from './toolbarButtonClass'
 
 /**
@@ -63,6 +64,8 @@ export type ToolbarActionMenuProps = ToolbarMenuContent & {
   primary?: Readonly<{
     icon: React.ReactNode
     label: string
+    /** 读屏名；可见文字缩写时（如「多机位」）在这里写全名。 */
+    ariaLabel?: string
     title?: string
     disabled?: boolean
     onClick: () => void
@@ -90,6 +93,8 @@ export function ToolbarActionPanel(props: AnchoredPopoverProps): JSX.Element {
 
 export function ToolbarActionMenu(props: ToolbarActionMenuProps): JSX.Element {
   const { id, icon, label, menuLabel, disabled, iconOnly, primary } = props
+  // 画布上浮条在节点上方，菜单先向上开；列表大详情里这一行在画面下方，向下开（向上开会压在画面上）。
+  const side = useNodeStageHost() === 'list-detail' ? 'bottom' : 'top'
   const [open, setOpen] = React.useState(false)
   const [anchorRect, setAnchorRect] = React.useState<WorkbenchMenuAnchorRect>({ left: 0, top: 0, width: 0, height: 0 })
   const triggerRef = React.useRef<HTMLButtonElement>(null)
@@ -162,6 +167,7 @@ export function ToolbarActionMenu(props: ToolbarActionMenuProps): JSX.Element {
           <ToolbarButton
             icon={primary.icon}
             label={primary.label}
+            ariaLabel={primary.ariaLabel}
             title={primary.title}
             disabled={primary.disabled}
             className="rounded-r-none pl-3 pr-1"
@@ -172,7 +178,7 @@ export function ToolbarActionMenu(props: ToolbarActionMenuProps): JSX.Element {
       ) : trigger}
       {props.panel ? (
         open ? (
-          <ToolbarActionPanel anchorRef={primary ? groupRef : triggerRef} anchorRect={panelAnchorRect} side="top" gap={GAP} onClose={close}>
+          <ToolbarActionPanel anchorRef={primary ? groupRef : triggerRef} anchorRect={panelAnchorRect} side={side} gap={GAP} onClose={close}>
             <div data-testid={contentTestId}>{props.panel(close)}</div>
           </ToolbarActionPanel>
         ) : null
@@ -182,7 +188,7 @@ export function ToolbarActionMenu(props: ToolbarActionMenuProps): JSX.Element {
           onOpenChange={(next) => { if (!next) setOpen(false) }}
           anchorRect={anchorRect}
           gap={GAP}
-          side="top"
+          side={side}
           items={props.items ?? []}
           ariaLabel={menuLabel}
           onPointerDown={(event) => event.stopPropagation()}

@@ -8,14 +8,13 @@ import { useTranslation } from 'react-i18next'
 import {
   IconAlertTriangle,
   IconFileText,
-  IconLoader2,
   IconPhoto,
   IconPlus,
   IconStack2,
   IconVideo,
   IconWaveSine,
 } from '@tabler/icons-react'
-import { DesignBadge, WorkbenchButton, WorkbenchMenu, type WorkbenchMenuIcon, type WorkbenchMenuNode } from '../../../design'
+import { DesignBadge, ICON_TIERS, NomiLoadingMark, WORKBENCH_MENU_TRIGGER_OPEN_CLASS, WorkbenchButton, WorkbenchMenu, type WorkbenchMenuIcon, type WorkbenchMenuNode } from '../../../design'
 import { cn } from '../../../utils/cn'
 import {
   intentActionLabel,
@@ -63,7 +62,7 @@ function EmptyMedia({ kind }: { kind: string }): JSX.Element {
   const Icon = kind === 'video' ? IconVideo : kind === 'audio' ? IconWaveSine : kind === 'text' ? IconFileText : IconPhoto
   return (
     <div className="grid size-full place-items-center text-nomi-ink-30" data-list-media-empty={kind}>
-      <Icon size={28} stroke={1.4} aria-hidden />
+      <Icon size={ICON_TIERS.empty.size} stroke={ICON_TIERS.empty.stroke} aria-hidden />
     </div>
   )
 }
@@ -110,11 +109,11 @@ export function ListCardMedia({
     >
       {node?.kind === 'text' || execution === 'text' ? (
         <div className="flex size-full flex-col gap-2 p-3.5 text-left" data-list-media="text-summary">
-          <p className={cn('m-0 flex-1 line-clamp-3 whitespace-pre-line text-body-sm leading-relaxed', textSummary ? 'text-nomi-ink-80' : 'text-nomi-ink-40')}>
+          <p className={cn('m-0 line-clamp-3 whitespace-pre-line text-body-sm leading-relaxed', textSummary ? 'text-nomi-ink-80' : 'text-nomi-ink-40')}>
             {textSummary || t('generationList.textEmpty')}
           </p>
-          <span className="inline-flex items-center gap-1 text-micro text-nomi-ink-40">
-            <IconFileText size={13} stroke={1.6} aria-hidden />
+          <span className="mt-auto inline-flex items-center gap-1 text-micro text-nomi-ink-40">
+            <IconFileText size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden />
             {t('generationCommon.textDocument.label')}
           </span>
         </div>
@@ -123,14 +122,14 @@ export function ListCardMedia({
           <div className="flex size-full flex-col gap-2 p-3.5 text-left" data-list-media="audio-transcript">
             <p className="m-0 flex-1 line-clamp-3 text-body-sm leading-relaxed text-nomi-ink-80">{transcriptText}</p>
             <span className="inline-flex items-center gap-1 text-micro text-nomi-accent">
-              <IconFileText size={13} stroke={1.6} aria-hidden />
+              <IconFileText size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden />
               {t('generationCommon.audio.generateSubtitle')}
             </span>
           </div>
         ) : node.result?.url ? (
           <div className="flex size-full flex-col items-center justify-center gap-2 px-4 text-center" data-list-media="audio-ready">
             <span className="grid size-10 place-items-center rounded-full bg-nomi-ink text-nomi-paper">
-              <IconWaveSine size={18} stroke={1.7} aria-hidden />
+              <IconWaveSine size={ICON_TIERS.bar.size} stroke={ICON_TIERS.bar.stroke} aria-hidden />
             </span>
             <span className="max-w-full truncate text-caption text-nomi-ink-60">{node.title || t('generationCommon.audio.title')}</span>
           </div>
@@ -146,12 +145,12 @@ export function ListCardMedia({
       )}
       {placeholder === 'running' ? (
         <span className={cn('absolute inset-0 z-[1] grid place-items-center text-nomi-ink-60', preview && 'bg-nomi-paper/50')} data-list-media-running>
-          {queued ? t('generationCommon.observability.progress.queued') : <IconLoader2 size={24} stroke={1.6} className="motion-safe:animate-spin" aria-label={t('generationList.generating')} />}
+          {queued ? t('generationCommon.observability.progress.queued') : <NomiLoadingMark size={24} label={t('generationList.generating')} />}
         </span>
       ) : null}
       {placeholder === 'failed' ? (
         <span className="absolute inset-0 z-[1] flex flex-col items-center justify-center gap-1.5 px-4 text-center text-nomi-danger" data-list-media-failed>
-          <IconAlertTriangle size={22} stroke={1.6} aria-hidden />
+          <IconAlertTriangle size={ICON_TIERS.empty.size} stroke={ICON_TIERS.empty.stroke} aria-hidden />
           {node?.error ? <span className="line-clamp-2 text-caption">{generationFailureActions(node.error, node.runs?.[0]).reason}</span> : null}
         </span>
       ) : null}
@@ -173,18 +172,18 @@ export function UnreferencedAssetStrip({ nodeIds, onOpen }: { nodeIds: readonly 
         {assets.map((node) => {
           const preview = resolveLightweightNodePreview(node)
           return (
-            <button
+            <WorkbenchButton
               key={node.id}
-              type="button"
+              size="sm"
               onClick={() => onOpen(node.id)}
-              className="inline-flex max-w-[12rem] items-center gap-1.5 rounded-nomi-sm border border-nomi-line bg-nomi-paper p-1 pr-2 text-caption text-nomi-ink-80 hover:border-nomi-ink-30"
+              className="h-auto max-w-[12rem] gap-1.5 rounded-nomi-sm border-nomi-line bg-nomi-paper p-1 pr-2 text-caption font-normal text-nomi-ink-80 hover:border-nomi-ink-30"
               data-list-unreferenced-asset={node.id}
             >
               {preview?.kind === 'image'
                 ? <img src={preview.src} alt="" className="size-7 shrink-0 rounded-nomi-sm object-cover" />
-                : <span className="grid size-7 shrink-0 place-items-center rounded-nomi-sm bg-nomi-ink-05"><IconPhoto size={14} stroke={1.6} className="text-nomi-ink-40" /></span>}
+                : <IconPhoto className="mx-1.5 text-nomi-ink-40" />}
               <span className="truncate">{node.title || t('generationList.untitled')}</span>
-            </button>
+            </WorkbenchButton>
           )
         })}
       </div>
@@ -195,157 +194,111 @@ export function UnreferencedAssetStrip({ nodeIds, onOpen }: { nodeIds: readonly 
 const DEFAULT_INSERTION_ORIGIN = (): { x: number; y: number } => ({ x: 120, y: 120 })
 
 /**
- * 列表视图直接新建节点 / 导入素材入口（复用画布 `canvasToolbarModel` 同一张意图表与 `useCanvasAddIntentAction`，零并行创建逻辑）：
- * - `variant="toolbar"`：网格顶栏紧凑横条；
- * - `variant="empty"`：空列表居中和画布空态同源的一排起步卡片。
+ * 列表视图直接新建节点 / 导入素材（B1 拍板）：复用画布 `canvasToolbarModel` 同一张意图表与 `useCanvasAddIntentAction`，零并行创建逻辑。
+ * - 有卡片：首个分区标题行右侧**一颗**「+ 新建」菜单钮（`ListCreateMenuButton`）；菜单由真触发钮点开，默认左缘与按钮左缘对齐、
+ *   上沿紧挨按钮下沿（`align="end"` + `gap={4}`），视觉上和按钮连成一体；
+ * - 空列表：居中起步卡（`ListCreateBar`）。
  */
-export function ListCreateBar({
-  variant,
+function useListCreateIntents(onCreatedNode?: (created: { id: string; kind: GenerationNodeKind }) => void) {
+  const activeCategoryId = useWorkbenchStore((state) => state.activeCategoryId) || 'shots'
+  const preference = useCanvasMenuPreferenceStore((state) => state.preference)
+  const addIntent = useCanvasAddIntentAction({ getInsertionPosition: DEFAULT_INSERTION_ORIGIN, categoryId: activeCategoryId, onCreatedNode })
+  const resident = canvasResidentAddIntents(preference)
+  return {
+    addIntent,
+    preference,
+    // 「剪辑」是画布工具节点，列表里只能落一张指路卡，所以和更多工具一起放进「在画布里编辑」。
+    generate: resident.filter((intent) => intent.kind !== null && intent.id !== 'clip'),
+    importIntent: resident.find((intent) => intent.kind === null),
+    clip: resident.find((intent) => intent.id === 'clip'),
+  }
+}
+
+export function ListCreateMenuButton({
   onCreatedNode,
 }: {
-  variant: 'toolbar' | 'empty'
   onCreatedNode?: (created: { id: string; kind: GenerationNodeKind }) => void
 }): JSX.Element {
   const { t } = useTranslation()
-  const activeCategoryId = useWorkbenchStore((state) => state.activeCategoryId) || 'shots'
-  const preference = useCanvasMenuPreferenceStore((state) => state.preference)
-  const addIntent = useCanvasAddIntentAction({
-    getInsertionPosition: DEFAULT_INSERTION_ORIGIN,
-    categoryId: activeCategoryId,
-    onCreatedNode,
-  })
-  const [moreOpen, setMoreOpen] = React.useState(false)
-  const [moreRect, setMoreRect] = React.useState({ left: 0, top: 0, width: 0, height: 0 })
-  const moreRef = React.useRef<HTMLButtonElement>(null)
+  const { addIntent, preference, generate, importIntent, clip } = useListCreateIntents(onCreatedNode)
 
-  const moreItems = React.useMemo<WorkbenchMenuNode[]>(() => {
-    return canvasMoreAddSections(preference).map((section) => ({
-      kind: 'group' as const,
-      id: `list-more-${section.id}`,
-      label: t(section.labelKey),
-      items: section.intents.map((intent) => ({
-        id: `list-intent-${intent.id}`,
-        label: intentLabel(intent, t),
-        icon: intentIcon(intent) as unknown as WorkbenchMenuIcon,
-        onSelect: () => addIntent.run(intent),
-      })),
-    }))
-  }, [addIntent, preference, t])
-
-  const openMore = () => {
-    const rect = moreRef.current?.getBoundingClientRect()
-    if (rect) setMoreRect({ left: rect.left, top: rect.top, width: rect.width, height: rect.height })
-    setMoreOpen((prev) => !prev)
-  }
-
-  const residentIntents: readonly CanvasAddIntent[] = canvasResidentAddIntents(preference)
-
-  if (variant === 'empty') {
-    const tileClass = cn(
-      'inline-flex h-16 w-[68px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-nomi border-0 bg-nomi-paper p-0',
-      'font-[inherit] text-caption text-nomi-ink-80 shadow-nomi-sm ring-1 ring-inset ring-nomi-line',
-      'transition-colors hover:bg-nomi-ink-05 active:bg-nomi-ink-10',
-      'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-nomi-ink',
-    )
-    return (
-      <div className="flex max-w-[34rem] flex-wrap items-center justify-center gap-2" role="toolbar" aria-label={t('generationList.createBarAria')} data-list-create-bar="empty" data-board="list.create-bar">
-        {addIntent.pickerInput}
-        {residentIntents.map((intent) => {
-          const Icon = intentIcon(intent)
-          return (
-            <button
-              key={intent.id}
-              type="button"
-              data-add-intent={intent.id}
-              className={tileClass}
-              aria-label={intentActionLabel(intent, t)}
-              onClick={() => addIntent.run(intent)}
-            >
-              <Icon size={20} stroke={1.5} />
-              <span>{intentCardLabel(intent, t)}</span>
-            </button>
-          )
-        })}
-        {moreItems.length > 0 ? (
-          <>
-            <button
-              ref={moreRef}
-              type="button"
-              data-list-add-more="true"
-              aria-haspopup="menu"
-              aria-expanded={moreOpen}
-              className={cn(tileClass, moreOpen && 'bg-nomi-ink-05')}
-              onClick={openMore}
-            >
-              <IconPlus size={20} stroke={1.5} />
-              <span>{t('canvas.addSections.more')}</span>
-            </button>
-            <WorkbenchMenu
-              open={moreOpen}
-              onOpenChange={(next) => { if (!next) setMoreOpen(false) }}
-              anchorRect={moreRect}
-              gap={6}
-              items={moreItems}
-              ariaLabel={t('canvas.moreMenu')}
-            />
-          </>
-        ) : null}
-      </div>
-    )
-  }
-
-  const chipClass = cn(
-    'inline-flex h-7 items-center gap-1.5 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2.5 text-caption text-nomi-ink-80',
-    'cursor-pointer transition-colors hover:border-nomi-ink-30 hover:bg-nomi-ink-05 active:bg-nomi-ink-10',
-    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nomi-ink',
-  )
+  const items = React.useMemo<WorkbenchMenuNode[]>(() => {
+    const action = (intent: CanvasAddIntent, extra: { trailing?: string } = {}): WorkbenchMenuNode => ({
+      id: `list-create-${intent.id}`,
+      label: intentLabel(intent, t),
+      icon: intentIcon(intent) as unknown as WorkbenchMenuIcon,
+      dataAttributes: { 'data-add-intent': intent.id },
+      // 导入走文件选择器：必须在同一个用户手势里同步 .click()，所以这里不让菜单抢先关闭。
+      ...(intent.kind === null ? { closeOnSelect: false } : {}),
+      ...extra,
+      onSelect: () => addIntent.run(intent),
+    })
+    const canvasTools = [...(clip ? [clip] : []), ...canvasMoreAddSections(preference).flatMap((section) => section.intents)]
+    return [
+      ...generate.map((intent) => action(intent)),
+      ...(importIntent ? [{ kind: 'separator' as const, id: 'list-create-sep-import' }, action(importIntent, { trailing: t('generationList.createMenu.importHint') })] : []),
+      ...(canvasTools.length
+        ? [
+            { kind: 'separator' as const, id: 'list-create-sep-canvas' },
+            { kind: 'group' as const, id: 'list-create-canvas', label: t('generationList.createMenu.canvasGroup'), items: canvasTools.map((intent) => action(intent)) },
+          ]
+        : []),
+    ]
+  }, [addIntent, clip, generate, importIntent, preference, t])
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label={t('generationList.createBarAria')} data-list-create-bar="toolbar" data-board="list.create-bar">
+    <>
       {addIntent.pickerInput}
-      {residentIntents.map((intent, index) => {
+      <WorkbenchMenu
+        trigger={(
+          <WorkbenchButton
+            size="sm"
+            variant="default"
+            chevron
+            data-list-create-bar="menu"
+            data-board="list.create-menu"
+            className={WORKBENCH_MENU_TRIGGER_OPEN_CLASS}
+          >
+            <IconPlus aria-hidden />
+            {t('generationList.create')}
+          </WorkbenchButton>
+        )}
+        align="start"
+        gap={4}
+        className="min-w-52"
+        items={items}
+        ariaLabel={t('generationList.createBarAria')}
+      />
+    </>
+  )
+}
+
+export function ListCreateBar({
+  onCreatedNode,
+}: {
+  onCreatedNode?: (created: { id: string; kind: GenerationNodeKind }) => void
+}): JSX.Element {
+  const { t } = useTranslation()
+  const { addIntent, generate, importIntent } = useListCreateIntents(onCreatedNode)
+  const tileClass = 'h-16 w-[68px] flex-col gap-1.5 rounded-nomi px-0 text-caption font-normal text-nomi-ink-80 [&>svg]:size-5'
+  return (
+    <div className="flex max-w-[34rem] flex-wrap items-center justify-center gap-2" role="toolbar" aria-label={t('generationList.createBarAria')} data-list-create-bar="empty" data-board="list.create-menu">
+      {addIntent.pickerInput}
+      {[...generate, ...(importIntent ? [importIntent] : [])].map((intent) => {
         const Icon = intentIcon(intent)
         return (
-          <React.Fragment key={intent.id}>
-            {intent.id === 'import-file' && index > 0 ? <span className="mx-0.5 h-4 w-px bg-nomi-line" aria-hidden /> : null}
-            <button
-              type="button"
-              data-add-intent={intent.id}
-              className={chipClass}
-              aria-label={intentActionLabel(intent, t)}
-              onClick={() => addIntent.run(intent)}
-            >
-              <Icon size={14} stroke={1.6} />
-              <span>{intentCardLabel(intent, t)}</span>
-            </button>
-          </React.Fragment>
+          <WorkbenchButton
+            key={intent.id}
+            data-add-intent={intent.id}
+            className={tileClass}
+            aria-label={intentActionLabel(intent, t)}
+            onClick={() => addIntent.run(intent)}
+          >
+            <Icon />
+            <span>{intentCardLabel(intent, t)}</span>
+          </WorkbenchButton>
         )
       })}
-      {moreItems.length > 0 ? (
-        <>
-          <button
-            ref={moreRef}
-            type="button"
-            data-list-add-more="true"
-            aria-haspopup="menu"
-            aria-expanded={moreOpen}
-            aria-label={t('canvas.moreMenu')}
-            title={t('canvas.moreMenu')}
-            className={cn(chipClass, 'px-2', moreOpen && 'bg-nomi-ink-05')}
-            onClick={openMore}
-          >
-            <IconPlus size={14} stroke={1.7} />
-          </button>
-          <WorkbenchMenu
-            open={moreOpen}
-            onOpenChange={(next) => { if (!next) setMoreOpen(false) }}
-            anchorRect={moreRect}
-            gap={6}
-            items={moreItems}
-            ariaLabel={t('canvas.moreMenu')}
-          />
-        </>
-      ) : null}
     </div>
   )
 }
@@ -361,9 +314,9 @@ export function GenerationListEmpty({
   return (
     <div className="grid h-full min-h-[320px] place-items-center" data-list-empty>
       <div className="grid justify-items-center gap-4 text-center">
-        <span className="grid size-12 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-60"><IconStack2 size={24} /></span>
+        <span className="grid size-12 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-60"><IconStack2 size={ICON_TIERS.empty.size} stroke={ICON_TIERS.empty.stroke} /></span>
         <h2 className="m-0 text-body font-semibold text-nomi-ink">{t('generationList.empty')}</h2>
-        <ListCreateBar variant="empty" onCreatedNode={onCreatedNode} />
+        <ListCreateBar onCreatedNode={onCreatedNode} />
         <WorkbenchButton size="sm" variant="default" onClick={onBackToCanvas}>{t('generationList.backToCanvas')}</WorkbenchButton>
       </div>
     </div>

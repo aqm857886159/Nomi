@@ -29,6 +29,7 @@ import { canvasImageSourceOf } from './canvasImageSource'
 import { DeferredNodeImage } from './DeferredNodeMedia'
 import { isLocalImageOpPending, isRemoveBackgroundPending, isRemoveBackgroundResult } from './localImageOpPhase'
 import { NodeFailureReport } from './NodeErrorReport'
+import { NodeDetailMoreMenu, NodeDetailTimelineButton } from './NodeDetailActionsMenu'
 import { EmptyNodeVariantToolbar } from './NodeFloatingToolbar'
 import { NodeGeneratingOverlay } from './NodeGeneratingOverlay'
 import { NodeLayerSplitStatus } from './NodeLayerSplitStatus'
@@ -83,6 +84,11 @@ export type NodeStageSurfaceProps = {
   derivedReady?: boolean
   onFeedback: (message: string) => void
   onOpenInCanvas?: () => void
+  /**
+   * `list-detail` 宿主自定义整体版面（A1）：舞台（画面）/ 画面下一行轻按钮 / 顶栏的「加到时间轴」与「⋯」，由详情页按自己的版式安放，
+   * 中轴上不再有常驻浮框。不传 = 只返回舞台。
+   */
+  renderLayout?: (slots: { stage: JSX.Element; actions: JSX.Element | null; headerTimeline: JSX.Element | null; headerMore: JSX.Element | null }) => JSX.Element
 }
 
 function CanvasOnlyStagePointer({
@@ -132,6 +138,7 @@ function NodeStageSurfaceBody({
   derivedReady = false,
   onFeedback,
   onOpenInCanvas,
+  renderLayout,
 }: NodeStageSurfaceProps): JSX.Element {
   const isListDetail = host === 'list-detail'
   const contract = getNodeSurfaceContract(node.kind)
@@ -162,7 +169,8 @@ function NodeStageSurfaceBody({
   })
 
   if (isListDetail && contract.stageMode === 'canvas-only') {
-    return <CanvasOnlyStagePointer node={node} onOpenInCanvas={onOpenInCanvas} />
+    const pointerStage = <CanvasOnlyStagePointer node={node} onOpenInCanvas={onOpenInCanvas} />
+    return renderLayout ? renderLayout({ stage: pointerStage, actions: null, headerTimeline: null, headerMore: null }) : pointerStage
   }
 
   const isAssetKind = node.kind === 'asset'
@@ -328,8 +336,8 @@ function NodeStageSurfaceBody({
     )
   }
 
-  // ── host="list-detail"：600px 同中轴舞台（正文/媒体框 + 错误恢复 + 内联操作条 + 图层标 + 样片行）──
-  return (
+  // ── host="list-detail"：600px 同中轴清爽舞台（正文/媒体框 + 错误恢复 + 临时裁剪确认条；动作行与顶栏动作由详情页安放）──
+  const detailStage = (
     <div className="flex w-full flex-col items-center" data-node-stage-surface="list-detail" data-board="detail.stage-surface">
       <ProvenancePanel node={node} open={provenanceOpen} onClose={() => setProvenanceOpen(false)} />
       {whiteboardOpen ? (
@@ -377,9 +385,20 @@ function NodeStageSurfaceBody({
           <NodeLayerSplitStatus node={node} />
         </div>
       ) : null}
-      {toolbars}
     </div>
   )
+
+  const headerTimeline = readOnly ? null : <NodeDetailTimelineButton node={node} />
+  const headerMore = readOnly ? null : (
+    <NodeDetailMoreMenu
+      node={node}
+      onPreview={openMediaPreview}
+      onOpenProvenance={() => setProvenanceOpen(true)}
+      onFeedback={onFeedback}
+    />
+  )
+
+  return renderLayout ? renderLayout({ stage: detailStage, actions: toolbars, headerTimeline, headerMore }) : detailStage
 }
 
 export function NodeStageSurface(props: NodeStageSurfaceProps): JSX.Element {

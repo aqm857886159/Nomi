@@ -15,7 +15,7 @@ import {
   IconRotate2,
   IconRotateClockwise2,
   IconScissors,
-  IconSparkles,
+  IconLock,
 } from '@tabler/icons-react'
 import type { WorkbenchMenuIcon, WorkbenchMenuNode } from '../../../design/menu'
 import { NomiLoadingMark } from '../../../design'
@@ -33,10 +33,12 @@ import { ToolbarActionMenu } from '../nodes/ToolbarActionMenu'
 import { GridSplitPicker, type GridSplitSpec } from '../nodes/GridSplitPicker'
 import type { ImageTransformOp } from '../nodes/useNodeImageEditing'
 import type { CropGridSize } from '../nodes/render/ImageCropGridOverlay'
+import { useNodeStageHost } from '../nodes/nodeStageHostContext'
 import { useResultDownload } from '../nodes/useResultDownload'
 import { openWhiteboard } from '../nodes/whiteboard/whiteboardSession'
 import { readLayerSplitMark } from '../nodes/whiteboard/whiteboardState'
 import { readQuickActionMeta } from './deriveFromNode'
+import { ImageStageActionRow } from './ImageStageActionRow'
 import { quickActionsInGroup, type QuickActionDefinition, type QuickActionId } from './quickActionCatalog'
 import type { QuickActionGuide } from './capabilityGuide'
 
@@ -133,6 +135,7 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
     quickActionBlocked, quickActionGuides, onQuickAction,
   } = props
   const { t } = useTranslation()
+  const host = useNodeStageHost()
   const { downloading, download } = useResultDownload(node, reportFeedback)
   const imageUrl = node.result?.type === 'image' ? node.result.url || '' : ''
   const busy = editGrid !== null || imageOpBusy || removeBackgroundBusy
@@ -154,7 +157,7 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
     { op: 'flip-v' as const, icon: IconFlipVertical, key: 'generationCommon.imageToolbar.flipVertical' as const },
   ]).map(({ op, icon, key }) => ({ id: `transform-${op}`, label: t(key), icon: menuIcon(icon), onSelect: () => onTransform(op) }))
 
-  const refineItems: WorkbenchMenuNode[] = [
+  const makeRefineItems = (openGridPicker: (() => void) | undefined): WorkbenchMenuNode[] => [
     { kind: 'group', id: 'refine-generate', label: t('generationCommon.quickActions.groups.generate'), items: quickActionItems(refines, t, quickActionBlocked, onQuickAction, quickActionGuides) },
     { kind: 'separator', id: 'refine-sep' },
     {
@@ -163,10 +166,33 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
       label: t('generationCommon.quickActions.groups.local'),
       items: [
         { id: 'crop', label: t('generationCommon.imageToolbar.crop'), icon: menuIcon(IconCrop), onSelect: onCrop },
+        ...(openGridPicker ? [{ id: 'split-grid', label: t('generationList.detail.splitGrid'), icon: menuIcon(IconLayoutGrid), onSelect: openGridPicker }] : []),
         ...transformItems,
       ],
     },
   ]
+  const refineItems = makeRefineItems(undefined)
+
+  if (host === 'list-detail') {
+    return (
+      <ImageStageActionRow
+        node={node}
+        busy={busy}
+        imageUrl={imageUrl}
+        derivedGrid={derivedGrid}
+        featured={featured}
+        featuredBlocked={featuredBlocked}
+        featuredGuide={featuredGuide}
+        moreItems={moreItems}
+        makeRefineItems={makeRefineItems}
+        removeBackgroundBusy={removeBackgroundBusy}
+        onRemoveBackground={onRemoveBackground}
+        onCreateVideo={props.onCreateVideo}
+        onGridSplit={onGridSplit}
+        onQuickAction={onQuickAction}
+      />
+    )
+  }
 
   return (
     <>
@@ -181,7 +207,7 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
           <>
             <ToolbarButton
               actionId="toggle-frozen"
-              icon={frozen ? <IconCheck size={I.size} stroke={I.stroke} /> : <IconSparkles size={I.size} stroke={I.stroke} />}
+              icon={frozen ? <IconCheck size={I.size} stroke={I.stroke} /> : <IconLock size={I.size} stroke={I.stroke} />}
               label={frozen ? t('generationCommon.imageToolbar.frozen') : t('generationCommon.imageToolbar.freeze')}
               accent={!frozen}
               title={frozen ? t('generationCommon.imageToolbar.frozenHint') : t('generationCommon.imageToolbar.freezeHint')}
@@ -194,7 +220,7 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
         {!isAnchor && canFreezeShot && onToggleFreeze ? (
           <ToolbarIconButton
             actionId="toggle-frozen"
-            icon={frozen ? <IconCheck size={I.size} stroke={I.stroke} /> : <IconSparkles size={I.size} stroke={I.stroke} />}
+            icon={frozen ? <IconCheck size={I.size} stroke={I.stroke} /> : <IconLock size={I.size} stroke={I.stroke} />}
             title={frozen ? t('generationCommon.imageToolbar.shotFinalizedHint') : t('generationCommon.imageToolbar.shotFinalizeHint')}
             ariaLabel={frozen ? t('generationCommon.imageToolbar.shotFinalized') : t('generationCommon.imageToolbar.shotFinalize')}
             onClick={onToggleFreeze}

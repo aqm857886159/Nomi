@@ -91,11 +91,14 @@ type GenerationListInput = {
 }
 
 /** 行状态词表默认只认媒体 URL；文本正文（contentJson）或语音转写文本（result.text）已有内容时均视为已完成。 */
-function listNodeStatus(node: GenerationCanvasNode): ShotRowStatus {
+/**
+ * 手写的文稿不是「生成」出来的：没有状态标签（不挂「已生成」，也不挂「未生成」）；AI 写出的文字 / 音频转写才算 done。
+ */
+function listNodeStatus(node: GenerationCanvasNode): ShotRowStatus | null {
   const status = deriveNodeRowExec(node).status
   if (status !== 'ready') return status
   if (node.result?.text?.trim()) return 'done'
-  if (node.kind === 'text' && docToPlainText(node.contentJson).trim()) return 'done'
+  if (node.kind === 'text' && docToPlainText(node.contentJson).trim()) return null
   return status
 }
 
