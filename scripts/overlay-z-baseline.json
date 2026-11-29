@@ -1,8 +1,4 @@
 {
-  "src/ui/app-shell/UpdateDialog.tsx": {
-    "count": 1,
-    "reason": "更新弹窗（fixed inset-0，130）：该进 dialog 档；130 高过顶栏 100、用得了，迁 dialog 要连同花钱确认卡（同档）的叠放一起重测，留待以后迁"
-  },
   "src/ui/browser/dialog/NomiBrowserDialogView.tsx": {
     "count": 6,
     "reason": "内置浏览器停靠面板（520）和它的右键菜单 / 飞入图 / 提示词模式菜单（560–575）都是 fixed，:504 的拖拽条 570 是面板内局部层：整套该进 applicationModal + popover 档，现数字低于 3D 全屏编辑器（3000）和抽屉（4000），要整套一起迁、一起重测"

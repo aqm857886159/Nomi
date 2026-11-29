@@ -18,6 +18,7 @@ import { ShellTopBar } from '../../../ui/app-shell/shell/ShellTopBar'
 import { holdDesignLabReady } from '../labReadyHold'
 import notes0230 from '../../../../docs/release-notes/v0.23.0.md?raw'
 import notes0231 from '../../../../docs/release-notes/v0.23.1.md?raw'
+import notes0250 from '../../../../docs/release-notes/v0.25.0.md?raw'
 import { digestReleaseNotesHtml } from '../../../../electron/shared/releaseNotesDigest'
 import { UPDATER_INITIAL_STATE, buildReleaseNotesUrl, dialogDigest, deriveUpdatedCard, type UpdateLocale, type UpdaterErrorReason, type UpdaterErrorStage, type VersionNotes } from '../../../../electron/shared/updateReminder'
 import { UpdatePillView, type UpdatePillPhase } from '../../../ui/app-shell/UpdatePill'
@@ -30,9 +31,10 @@ export const UPDATE_REMINDER_WINDOW = { width: 1440, height: 960 } as const
 
 export type LabLocale = 'zh-CN' | 'en'
 
-const NOTES: Record<'0.23.0' | '0.23.1', VersionNotes> = {
+const NOTES: Record<'0.23.0' | '0.23.1' | '0.25.0', VersionNotes> = {
   '0.23.0': digestReleaseNotesHtml(marked.parse(notes0230, { async: false }), '0.23.0'),
   '0.23.1': digestReleaseNotesHtml(marked.parse(notes0231, { async: false }), '0.23.1'),
+  '0.25.0': digestReleaseNotesHtml(marked.parse(notes0250, { async: false }), '0.25.0'),
 }
 export const RELEASE_URL = buildReleaseNotesUrl
 /** 0.23.0 Windows 安装包大小：发版说明「安装包变小」表里的 272.4 MB（生产取 latest.yml 的 files[].size）。 */
@@ -251,10 +253,11 @@ export function AppBarStage({ locale = 'zh-CN', badge }: { locale?: LabLocale; b
   )
 }
 
-export function DialogStage({ locale = 'zh-CN', view, version, canAutoInstall = true, runningTasks, installBlocked, errorMessage, percent, errorStage, errorReason }: {
+export function DialogStage({ locale = 'zh-CN', view, version, currentVersion, canAutoInstall = true, runningTasks, installBlocked, errorMessage, percent, errorStage, errorReason }: {
   locale?: LabLocale
   view: UpdateDialogView
-  version: '0.23.0' | '0.23.1'
+  version: '0.23.0' | '0.23.1' | '0.25.0'
+  currentVersion?: string
   canAutoInstall?: boolean
   runningTasks?: number
   installBlocked?: boolean
@@ -264,17 +267,19 @@ export function DialogStage({ locale = 'zh-CN', view, version, canAutoInstall = 
   errorReason?: UpdaterErrorReason
 }): JSX.Element {
   const localeReady = useLabLocale(locale)
+  const resolvedCurrent = currentVersion ?? (version === '0.25.0' ? '0.24.1' : version === '0.23.0' ? '0.22.5' : '0.23.0')
   return (
-    // 底色 = 现役 UpdaterDialog 遮罩（bg-nomi-ink/20）压在页面底色上的样子；取景只到弹窗外沿 24px。
-    <div data-design-lab-stage="update-dialog" className="relative h-[800px] w-[560px] bg-nomi-bg [transform:translateZ(0)]">
+    // 底色 = 现役 UpdaterDialog 遮罩（bg-nomi-ink/20）压在页面底色上的样子；取景含 540px 弹窗外沿留白。
+    <div data-design-lab-stage="update-dialog" className="relative h-[min(800px,100vh)] w-[min(620px,100vw)] bg-nomi-bg [transform:translateZ(0)]">
       <div className="bg-nomi-ink/20 p-6">
         {localeReady ? (
           <UpdateDialogCard
             view={view}
             version={version}
+            currentVersion={resolvedCurrent}
             digest={digestFor(version, locale)}
             releaseUrl={RELEASE_URL(version)}
-            sizeLabel={canAutoInstall && version === '0.23.0' ? WIN_INSTALLER_SIZE_0230 : null}
+            sizeLabel={canAutoInstall && version !== '0.23.1' ? WIN_INSTALLER_SIZE_0230 : null}
             canAutoInstall={canAutoInstall}
             runningTasks={runningTasks}
             installBlocked={installBlocked}
