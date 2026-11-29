@@ -136,6 +136,17 @@ describe('还剩多久（C-D3）', () => {
     expect(at(0)).toEqual({ kind: 'expired', warning: false })
     expect(sampleExpiry(T0, undefined, T0)).toBeNull()
   })
+  it('上游返回精确 remoteExpiresAt 时优先按真实过期时刻判定剩余时长与可否出高清重试，缺省平滑回退 createdAt + ttlHours', () => {
+    const exactExpiresAt = T0 + 5 * HOUR
+    const withRemoteExpiry = { ...sampleResult('sample-exact', 'draft-exact', T0), remoteExpiresAt: exactExpiresAt } as GenerationNodeResult
+    const facts = sampleFactsOf({ runs: [] }, withRemoteExpiry)
+    expect(facts?.remoteExpiresAt).toBe(exactExpiresAt)
+    expect(sampleExpiry(T0, 72, T0 + 4 * HOUR, exactExpiresAt)).toEqual({ kind: 'hours', count: 1, warning: true })
+    expect(sampleExpiry(T0, 72, exactExpiresAt, exactExpiresAt)).toEqual({ kind: 'expired', warning: false })
+    const subject = node({ result: withRemoteExpiry })
+    expect(sampleFinalRetryOf(subject, 'draft-exact', T0 + 4 * HOUR)).toEqual({ draftTaskId: 'draft-exact', resolution: '1080p' })
+    expect(sampleFinalRetryOf(subject, 'draft-exact', exactExpiresAt + 1)).toBeNull()
+  })
 })
 
 describe('出高清在路上 / 没成：只认样片号', () => {

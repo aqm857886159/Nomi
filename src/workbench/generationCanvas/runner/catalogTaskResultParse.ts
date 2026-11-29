@@ -95,6 +95,26 @@ function readDurationSeconds(asset: { durationSeconds?: unknown } | null | undef
   return asFiniteNumber(asset?.durationSeconds)
 }
 
+export type TaskSettlementMeta = {
+  settledCredits?: number
+  settledUsd?: number
+  durationSeconds?: number
+}
+
+export function readTaskSettlementErrorMeta(error: unknown): TaskSettlementMeta {
+  if (!error || typeof error !== 'object') return {}
+  const meta = (error as { settlementMeta?: TaskSettlementMeta }).settlementMeta
+  if (!meta || typeof meta !== 'object') return {}
+  const settledCredits = asFiniteNumber(meta.settledCredits)
+  const settledUsd = asFiniteNumber(meta.settledUsd)
+  const durationSeconds = asFiniteNumber(meta.durationSeconds)
+  return {
+    ...(settledCredits !== undefined && settledCredits >= 0 ? { settledCredits } : {}),
+    ...(settledUsd !== undefined && settledUsd >= 0 ? { settledUsd } : {}),
+    ...(durationSeconds !== undefined && durationSeconds >= 0 ? { durationSeconds } : {}),
+  }
+}
+
 /** 一次运行落下的全部结果：至少一个，按上游交回的顺序（最后一个是最新的版本）。 */
 export type GenerationNodeResults = readonly [GenerationNodeResult, ...GenerationNodeResult[]]
 
@@ -109,11 +129,29 @@ export function normalizeCatalogTaskResults(
   onMediaDimensions?: (dimensions: MediaDimensions) => void,
 ): GenerationNodeResults {
   if (result.status === 'failed') {
-    throw new Error(describeTaskFailure(result))
+    const failure = new Error(describeTaskFailure(result)) as Error & { settlementMeta?: TaskSettlementMeta }
+    const settledCredits = asFiniteNumber(result.settledCredits)
+    const settledUsd = asFiniteNumber(result.settledUsd)
+    const durationSeconds = asFiniteNumber(result.actualDurationSec)
+    if (settledCredits !== undefined || settledUsd !== undefined || durationSeconds !== undefined) {
+      failure.settlementMeta = {
+        ...(settledCredits !== undefined && settledCredits >= 0 ? { settledCredits } : {}),
+        ...(settledUsd !== undefined && settledUsd >= 0 ? { settledUsd } : {}),
+        ...(durationSeconds !== undefined && durationSeconds >= 0 ? { durationSeconds } : {}),
+      }
+    }
+    throw failure
   }
   const baseId = `${node.id}-${result.id || Date.now()}`
   const createdAt = Date.now()
   const provenance = extractProvenanceFromTaskResult(result)
+  const rawSettledCredits = asFiniteNumber(result.settledCredits)
+    ?? (provenance?.cost?.unit === 'actual' && provenance.cost.currency === 'credits' ? provenance.cost.amount : undefined)
+  const settledCredits = rawSettledCredits !== undefined && rawSettledCredits >= 0 ? rawSettledCredits : undefined
+  const rawSettledUsd = asFiniteNumber(result.settledUsd)
+  const settledUsd = rawSettledUsd !== undefined && rawSettledUsd >= 0 ? rawSettledUsd : undefined
+  const rawExpiresAt = asFiniteNumber(result.remoteExpiresAt)
+  const remoteExpiresAt = rawExpiresAt !== undefined && rawExpiresAt > 0 ? rawExpiresAt : undefined
   // C5: 文本任务没有 asset，文本在 raw 里。单独成支，不走下面的媒体 asset 逻辑。
   if (TEXT_TASK_KINDS.has(result.kind)) {
     const text = extractTextFromChatRaw(result.raw)
@@ -125,6 +163,9 @@ export function normalizeCatalogTaskResults(
       model: selectedModelKey(node) || undefined,
       taskId: result.id,
       taskKind: 'text',
+      ...(settledCredits !== undefined ? { settledCredits } : {}),
+      ...(settledUsd !== undefined ? { settledUsd } : {}),
+      ...(remoteExpiresAt !== undefined ? { remoteExpiresAt } : {}),
       raw: result.raw,
       createdAt,
       ...(provenance ? { provenance } : {}),
@@ -154,6 +195,9 @@ export function normalizeCatalogTaskResults(
       taskKind: type,
       assetId: asset.assetId || undefined,
       assetRefId: asset.assetRefId || undefined,
+      ...(settledCredits !== undefined ? { settledCredits } : {}),
+      ...(settledUsd !== undefined ? { settledUsd } : {}),
+      ...(remoteExpiresAt !== undefined ? { remoteExpiresAt } : {}),
       raw: result.raw,
       createdAt,
       // E11: propagate provenance from electron TaskResult into the node result.

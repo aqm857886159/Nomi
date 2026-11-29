@@ -11,12 +11,25 @@
  * 导出：exportJobTaskCenter），组件只按 `group` 摆放，不自己判状态。分组名也只有 `taskCenter.groups.*`
  * 一套文案：区段标题和制作卡上的状态签用的是同一个词，结构上说不出两种话。
  */
-import type { SampleFinalRequest } from '../generationCanvas/model/sampleFacts'
+import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
+import type { SampleExpiry, SampleFinalRequest } from '../generationCanvas/model/sampleFacts'
 
 export const TASK_CENTER_GROUPS = ['attention', 'running', 'queued', 'done'] as const
 export type TaskCenterGroup = typeof TASK_CENTER_GROUPS[number]
 export type TaskCenterOutcome = 'success' | 'error' | 'cancelled'
 export type TaskCancelKind = 'free' | 'interrupt' | 'none'
+
+export type TaskCenterHistoryAttempt = {
+  id: string
+  /** 1-based chronological attempt number for this shot (oldest = 1). */
+  attemptIndex: number
+  outcome: TaskCenterOutcome
+  phaseText: string
+  settledCredits?: number
+  timestamp?: number
+  /** 仅仍有效的历史出高清失败保留可直点再出高清；已被覆盖的普通历史失败为 null。 */
+  action: GenerationTaskCenterProjection['action']
+}
 
 type TaskCenterProjectionBase = {
   id: string
@@ -24,6 +37,8 @@ type TaskCenterProjectionBase = {
   group: TaskCenterGroup
   outcome?: TaskCenterOutcome
   recoverable: boolean
+  /** 历史/已被后续成功覆盖的只读失败记录：留在已完成账本里供查账，不点亮顶栏红警、不计入当前待处理失败数。 */
+  historical?: boolean
   percent?: number
   phaseText?: string
   elapsedMs?: number
@@ -34,8 +49,20 @@ type TaskCenterProjectionBase = {
 export type GenerationTaskCenterProjection = TaskCenterProjectionBase & {
   kind: 'generation'
   batchId: string
+  /** 是否属于多镜批量任务（batch.total >= 2）；单发与磁盘单条归入「单独生成」。 */
+  isBatchMember?: boolean
+  batchTotal?: number
   nodeId: string
+  mediaKind?: GenerationCanvasNode['kind']
+  /** 40×24 缩略图地址（优先 result.thumbnailUrl，图片回退 result.url）。 */
+  thumbnailUrl?: string
   waveIndex: number
+  settledCredits?: number
+  sampleExpiry?: SampleExpiry | null
+  /** 同镜头更早的尝试记录（折叠在 ▾ 内，主列表一镜一行）。 */
+  historyAttempts?: readonly TaskCenterHistoryAttempt[]
+  /** 该镜头总尝试次数（含当前主行）；≥2 时主行展示「试了 N 次」与折叠箭头。 */
+  attemptCount?: number
   target: { kind: 'canvas_node'; nodeId: string }
   action:
     | { kind: 'cancel_generation_queue'; batchId: string; nodeId: string }
@@ -43,6 +70,8 @@ export type GenerationTaskCenterProjection = TaskCenterProjectionBase & {
     | { kind: 'retry_generation'; nodeId: string }
     /** 出高清没成：再出一次高清（只带样片号和清晰度），不是照节点设置重新生成一条样片；「全部重试」里也按它走。 */
     | { kind: 'retry_sample_final'; nodeId: string; sampleFinal: SampleFinalRequest }
+    /** 已完成且未过期的样片：行内直接给「出高清」按钮（与 NodeSampleRow 同源走 confirmAndRunNode）。 */
+    | { kind: 'make_sample_hd'; nodeId: string; sampleFinal: SampleFinalRequest }
     /** 等待超时（上游可能已出片）：查询、不是重新生成——不铸付费令牌、不弹确认。 */
     | { kind: 'recover_generation'; nodeId: string }
     | null

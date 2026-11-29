@@ -1,8 +1,5 @@
-// 顶栏「任务」入口。住 40px 合一顶栏右簇（src/ui/app-shell/shell/ShellTopBar.tsx） —— 那是唯一跨创作/生成/预览三区常驻的 chrome，
-// 正是「切到创作页就看不见生成跑到哪了」的解药。
-// 方案：docs/plan/2026-08-02-task-center-queue.md，样张 2026-08-02 拍板。
-//
-// 按钮同时表达“任务列表入口”和当前状态（10-08 外壳拍板稿）：图标 + 数字徽标（info 底），有活时徽标转 accent，失败时转提醒色。
+// 顶栏「任务」入口（D2b 拍板稿）。住 40px 合一顶栏右簇（src/ui/app-shell/shell/ShellTopBar.tsx） —— 唯一跨创作/画布/列表/预览四区常驻的任务入口。
+// 形态：图标按钮 + 有活跃任务时的环形进度环（SVG 圆环）+ 有未解决失败/等你处理时的右上小红点；去除了旧纯数字徽标。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconListCheck } from '@tabler/icons-react'
@@ -17,10 +14,13 @@ import { useGenerationQueueStore } from '../generationCanvas/runner/generationQu
 import { useProductionRunStore } from '../production/productionRunStore'
 import { useWorkbenchStore } from '../workbenchStore'
 import { TaskCenterPanel } from './TaskCenterPanel'
-import { buildTaskCenterView, pendingTaskCount, resolveTaskButtonTone, summarizeTaskCenterRows } from './taskCenterEntries'
+import { pendingTaskCount, resolveTaskButtonTone, summarizeTaskCenterGeneration, summarizeTaskCenterRows } from './taskCenterEntries'
 import { buildProductionRunTaskRows, mergeProductionRunSummaries, productionRunTaskLabels } from './productionRunTaskCenter'
 import { buildExportJobTaskRows, exportJobTaskLabels } from './exportJobTaskCenter'
 import { useBatchFinishNotifier } from './useBatchFinishNotifier'
+
+const RING_RADIUS = 11
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
 
 type Props = {
   projectId?: string | null
@@ -109,15 +109,42 @@ export function TaskCenterButton({ projectId, onRevealNode }: Props): JSX.Elemen
     }
   }, [])
 
-  // 与任务面板同一套行与汇总（面板关着时没有打开的整卡，制作行按摘要状态分组；计数只看「没结束」，两种分法一致）。
+  // 与任务面板同一套汇总口径（常驻顶栏走轻量汇总，避免面板关着时在每帧重排数千条完成历史）。
   const summary = React.useMemo(() => {
-    const generation = buildTaskCenterView({ entries, batches, nodes, fallbackTitle: '', now: Date.now() })
-    const production = buildProductionRunTaskRows(resolvedProductionRuns, productionRunTaskLabels((key, options) => t(key, options)))
-    const exports = buildExportJobTaskRows(resolvedExportJobs, exportJobTaskLabels((key) => t(key)))
-    return summarizeTaskCenterRows([...generation.rows, ...production, ...exports], generation.summary.pausedBatchId)
-  }, [entries, batches, nodes, resolvedExportJobs, resolvedProductionRuns, t])
+    const generation = summarizeTaskCenterGeneration({ projectId, entries, batches, nodes })
+    const extra = [
+      ...buildProductionRunTaskRows(resolvedProductionRuns, productionRunTaskLabels((key, options) => t(key, options))),
+      ...buildExportJobTaskRows(resolvedExportJobs, exportJobTaskLabels((key) => t(key))),
+    ]
+    if (extra.length === 0) return generation
+    const extraSummary = summarizeTaskCenterRows(extra)
+    const totalPending = pendingTaskCount(generation) + pendingTaskCount(extraSummary)
+    let overallProgressPercent: number | undefined
+    if (totalPending > 0) {
+      const weightedGen = (generation.overallProgressPercent ?? 0) * pendingTaskCount(generation)
+      const weightedExtra = (extraSummary.overallProgressPercent ?? 0) * pendingTaskCount(extraSummary)
+      overallProgressPercent = Math.round((weightedGen + weightedExtra) / totalPending)
+    }
+    return {
+      running: generation.running + extraSummary.running,
+      queued: generation.queued + extraSummary.queued,
+      attention: generation.attention + extraSummary.attention,
+      failed: generation.failed + extraSummary.failed,
+      cancellable: generation.cancellable + extraSummary.cancellable,
+      ...(overallProgressPercent !== undefined ? { overallProgressPercent } : {}),
+      ...(generation.pausedBatchId ? { pausedBatchId: generation.pausedBatchId } : {}),
+    }
+  }, [projectId, entries, batches, nodes, resolvedExportJobs, resolvedProductionRuns, t])
+
   const tone = resolveTaskButtonTone(summary)
   const pending = pendingTaskCount(summary)
+  const showRing = pending > 0
+  const showAlertDot = summary.attention > 0 || summary.failed > 0
+  const visualPercent = showRing ? Math.max(12, Math.min(100, summary.overallProgressPercent ?? 12)) : 0
+  const ringOffset = RING_CIRCUMFERENCE * (1 - visualPercent / 100)
+  const tooltipLabel = showRing && typeof summary.overallProgressPercent === 'number' && summary.overallProgressPercent > 0
+    ? `${t('taskCenter.title')} · ${summary.overallProgressPercent}%`
+    : t('taskCenter.title')
 
   return (
     <>
@@ -126,38 +153,69 @@ export function TaskCenterButton({ projectId, onRevealNode }: Props): JSX.Elemen
           <TooltipTrigger asChild>
             <WorkbenchButton
               className={cn(
-                'app-no-drag',
-                'inline-flex h-7 items-center gap-1 px-1.5',
+                'app-no-drag relative',
+                'inline-flex h-7 w-7 items-center justify-center p-0',
                 'rounded-nomi-sm border-0 bg-transparent font-inherit text-body-sm',
                 'transition-[background,color] duration-nomi-fast ease-nomi-fast',
                 'hover:bg-nomi-ink-05 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink',
                 opened && 'bg-nomi-ink-10',
-                tone === 'failed' ? 'text-nomi-danger' : 'text-nomi-ink-60 hover:text-nomi-ink',
+                tone === 'busy' ? 'text-nomi-ink' : tone === 'failed' ? 'text-nomi-danger' : 'text-nomi-ink-60 hover:text-nomi-ink',
               )}
               iconTier="bar"
               data-task-center-tone={tone}
+              data-task-center-pending={pending}
+              data-task-center-progress={showRing ? summary.overallProgressPercent ?? 0 : undefined}
               aria-label={t('taskCenter.title')}
               data-task-center-trigger="true"
               onClick={() => setOpened((value) => !value)}
             >
+              {/* 直接子元素保持为 bar 档 IconListCheck，满足顶栏图标档位测量与 D2b 视觉居中。 */}
               <IconListCheck aria-hidden="true" />
-              {pending > 0 ? (
+              {showRing ? (
                 <span
-                  className={cn(
-                    'inline-flex h-4 min-w-4 items-center justify-center rounded-pill px-1 text-micro font-medium tabular-nums',
-                    tone === 'busy' ? 'bg-nomi-accent text-nomi-paper' : tone === 'failed' ? 'bg-nomi-danger-soft text-nomi-danger-ink' : 'bg-nomi-info-soft text-nomi-info-ink',
-                  )}
-                  data-task-center-count={pending}
+                  aria-hidden="true"
+                  data-task-center-ring="true"
+                  className="pointer-events-none absolute inset-0 flex items-center justify-center"
                 >
-                  {pending}
+                  <svg viewBox="0 0 26 26" className="h-[26px] w-[26px] -rotate-90">
+                    <circle
+                      cx="13"
+                      cy="13"
+                      r={RING_RADIUS}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeOpacity="0.16"
+                      strokeWidth="1.75"
+                    />
+                    <circle
+                      cx="13"
+                      cy="13"
+                      r={RING_RADIUS}
+                      fill="none"
+                      stroke="var(--nomi-accent)"
+                      strokeWidth="1.75"
+                      strokeLinecap="round"
+                      strokeDasharray={RING_CIRCUMFERENCE}
+                      strokeDashoffset={ringOffset}
+                      className="transition-[stroke-dashoffset] duration-nomi-fast ease-nomi-fast"
+                    />
+                  </svg>
                 </span>
+              ) : null}
+              {showAlertDot ? (
+                <span
+                  aria-hidden="true"
+                  data-task-center-dot="true"
+                  className="pointer-events-none absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-nomi-danger ring-[1.5px] ring-nomi-chrome"
+                />
               ) : null}
             </WorkbenchButton>
           </TooltipTrigger>
-          <TooltipContent side="bottom">{t('taskCenter.title')}</TooltipContent>
+          <TooltipContent side="bottom">{tooltipLabel}</TooltipContent>
         </Tooltip>
       </TooltipProvider>
       <TaskCenterPanel
+        projectId={projectId}
         opened={opened}
         onClose={() => setOpened(false)}
         productionRuns={resolvedProductionRuns}

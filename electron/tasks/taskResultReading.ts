@@ -28,7 +28,17 @@ export type ExpectedMediaKind = "image" | "video" | "audio" | "model3d";
 /** 用了哪条规则取到地址：`contract` = 通道声明的位置；`generic:<路径>` = 通用规则在那个位置找到；`none` = 没取到。 */
 export type ResultReadRule = "contract" | `generic:${string}` | "none";
 
-export type TaskResponseReading = {
+/** 跨供应商中立的原生进度、结算成本、耗时与远端链接过期时间（毫秒）。 */
+export type TaskTelemetryFields = {
+  progressPercent?: number;
+  settledCredits?: number;
+  settledUsd?: number;
+  actualDurationSec?: number;
+  estimatedDurationSec?: number;
+  remoteExpiresAt?: number;
+};
+
+export type TaskResponseReading = TaskTelemetryFields & {
   status: TaskStatus;
   /** 上游给了、但谁都认不得的原始动词（空 = 认得或没给）。 */
   unrecognizedStatus: string;
@@ -207,7 +217,54 @@ export function requestEchoUrls(extras: unknown): Set<string> {
   return urls;
 }
 
-/** 读一份异步任务响应：状态 + 结果地址 + 用了哪条规则。两台引擎的唯一读法。 */
+function readMappedOrFallbackNumber(
+  response: unknown,
+  responseMapping: JsonRecord | null,
+  mappingKey: string,
+  fallbackExpressions: readonly string[],
+): number | undefined {
+  const expressions = [...mappingCandidates(responseMapping, mappingKey), ...fallbackExpressions];
+  for (const expression of expressions) {
+    for (const candidate of contractOutputValues(response, expression)) {
+      if (typeof candidate === "number" && Number.isFinite(candidate)) return candidate;
+    }
+  }
+  return undefined;
+}
+
+function normalizeEpochMs(value: number | undefined): number | undefined {
+  if (value === undefined || !Number.isFinite(value) || value <= 0) return undefined;
+  return value < 1_000_000_000_000 ? Math.round(value * 1000) : Math.round(value);
+}
+
+/** 唯一原生状态遥测与结算元数据读取：先按 mapping 声明键，再兜底标准 data.* 路径（兼容升级前已封存的旧回执）。 */
+export function readTaskTelemetry(response: unknown, responseMapping: JsonRecord | null): TaskTelemetryFields {
+  const rawProgress = readMappedOrFallbackNumber(response, responseMapping, "progress", ["data.progress"]);
+  const progressPercent = rawProgress !== undefined && rawProgress >= 0 && rawProgress <= 100 ? rawProgress : undefined;
+  const rawCredits = readMappedOrFallbackNumber(response, responseMapping, "credits_cost", ["data.credits_cost", "data.creditsConsumed"]);
+  const settledCredits = rawCredits !== undefined && rawCredits >= 0 ? rawCredits : undefined;
+  const rawUsd = readMappedOrFallbackNumber(response, responseMapping, "cost_usd", ["data.cost"]);
+  const settledUsd = rawUsd !== undefined && rawUsd >= 0 ? rawUsd : undefined;
+  const rawActual = readMappedOrFallbackNumber(response, responseMapping, "actual_time", ["data.actual_time"]);
+  const actualDurationSec = rawActual !== undefined && rawActual >= 0 ? rawActual : undefined;
+  const rawEstimated = readMappedOrFallbackNumber(response, responseMapping, "estimated_time", ["data.estimated_time"]);
+  const estimatedDurationSec = rawEstimated !== undefined && rawEstimated >= 0 ? rawEstimated : undefined;
+  const remoteExpiresAt = normalizeEpochMs(readMappedOrFallbackNumber(response, responseMapping, "expires_at", [
+    "data.result.images.0.expires_at",
+    "data.result.videos.0.expires_at",
+    "data.result.music.0.expires_at",
+  ]));
+  return {
+    ...(progressPercent !== undefined ? { progressPercent } : {}),
+    ...(settledCredits !== undefined ? { settledCredits } : {}),
+    ...(settledUsd !== undefined ? { settledUsd } : {}),
+    ...(actualDurationSec !== undefined ? { actualDurationSec } : {}),
+    ...(estimatedDurationSec !== undefined ? { estimatedDurationSec } : {}),
+    ...(remoteExpiresAt !== undefined ? { remoteExpiresAt } : {}),
+  };
+}
+
+/** 读一份异步任务响应：状态 + 结果地址 + 用了哪条规则 + 原生遥测字段。两台引擎的唯一读法。 */
 export function readTaskResponse(input: {
   response: unknown;
   responseMapping: JsonRecord | null;
@@ -218,6 +275,7 @@ export function readTaskResponse(input: {
   trace?: { vendor?: string; model?: string };
 }): TaskResponseReading {
   const echoUrls = input.echoUrls ?? new Set<string>();
+  const telemetry = readTaskTelemetry(input.response, input.responseMapping);
   // 合同读到的地址过同一道筛（V-1213 复验）：回显的参考地址不要、和期望类型对不上的不要（音频装视频容器除外）。
   // 下载那一步只核「字节是不是它自称的那种媒体」，不知道这笔任务要什么——类型在这里就得核。
   const contractUrls = Array.from(new Set(
@@ -226,7 +284,7 @@ export function readTaskResponse(input: {
   )).filter((url) => admissible(url, input.wantedKind, echoUrls));
   if (contractUrls.length > 0) {
     const resolved = resolveTaskStatus(input.response, input.responseMapping, input.statusMapping, contractUrls);
-    return { ...resolved, assetUrls: contractUrls, rule: "contract" };
+    return { ...telemetry, ...resolved, assetUrls: contractUrls, rule: "contract" };
   }
   const generic = findResultUrlByGenericRule(input.response, input.wantedKind, echoUrls);
   const assetUrls = generic ? generic.urls : [];
@@ -235,9 +293,9 @@ export function readTaskResponse(input: {
   // 「进行中」的响应里出现的地址多半是占位 / 预览，不能拿去落盘。
   if (generic && resolved.status === "succeeded") {
     if (input.trace) logInfo("tasks", "result-read-generic-rule", { vendor: input.trace.vendor || "?", model: input.trace.model || "?", rule: `generic:${generic.path}` });
-    return { ...resolved, assetUrls, rule: `generic:${generic.path}` };
+    return { ...telemetry, ...resolved, assetUrls, rule: `generic:${generic.path}` };
   }
-  return { ...resolved, assetUrls: [], rule: "none" };
+  return { ...telemetry, ...resolved, assetUrls: [], rule: "none" };
 }
 
 /**

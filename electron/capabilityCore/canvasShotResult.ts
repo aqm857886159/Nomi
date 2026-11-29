@@ -52,10 +52,22 @@ export function readSettledCanvasResult(projectRoot: string, run: ProductionRun,
     return undefined;
   }
   const [first, ...rest] = artifacts;
-  return first && resultFromArtifacts(run, job, [first, ...rest], kind);
+  if (!first) return undefined;
+  const base = resultFromArtifacts(run, job, [first, ...rest], kind);
+  const observed = canvasResult(receipt?.lastPoll?.raw);
+  return observed ? {
+    ...base,
+    ...(typeof observed.settledCredits === "number" ? { settledCredits: observed.settledCredits } : {}),
+    ...(typeof observed.settledUsd === "number" ? { settledUsd: observed.settledUsd } : {}),
+    ...(typeof observed.actualDurationSec === "number" ? { actualDurationSec: observed.actualDurationSec } : {}),
+    ...(typeof observed.remoteExpiresAt === "number" ? { remoteExpiresAt: observed.remoteExpiresAt } : {}),
+  } : base;
 }
 
-export function failedResult(job: ProductionJob, kind: string): CanvasTaskResult {
+export function failedResult(job: ProductionJob, kind: string, projectRoot?: string, run?: ProductionRun): CanvasTaskResult {
+  const observed = projectRoot && run
+    ? canvasResult(createProductionRunRuntimeEnvelope({ filePath: path.join(projectRoot, envelopeRefFor(run.runId, job.jobId)) }).read()?.lastPoll?.raw)
+    : undefined;
   return {
     id: job.providerTaskId ?? job.jobId,
     kind,
@@ -63,6 +75,9 @@ export function failedResult(job: ProductionJob, kind: string): CanvasTaskResult
     assets: [],
     raw: {},
     error: job.errorMessage || job.errorCode || "generation failed",
+    ...(observed?.status === "failed" && typeof observed.settledCredits === "number" ? { settledCredits: observed.settledCredits } : {}),
+    ...(observed?.status === "failed" && typeof observed.settledUsd === "number" ? { settledUsd: observed.settledUsd } : {}),
+    ...(observed?.status === "failed" && typeof observed.actualDurationSec === "number" ? { actualDurationSec: observed.actualDurationSec } : {}),
   };
 }
 

@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "change": {
+    "title": "任务中心持久化历史合流、开项自动续查与 APIMart 原生全字段直连",
+    "headSha": "9defbc1817956f971a134dc55e94cd56cc052244",
+    "headNote": "产品源码与测试合流停在该提交，实窗四轨走查与干净工作树性能采样基于该构建完成；紧随提交仅归档成绩单与性能 JSON 证据。",
+    "userCan": "生成途中看到上游真实百分比进度；成片完成看到实扣积分与样片精确剩余有效期，失败退款看到 0 积分已退回；关窗重开或切回项目后任务中心历史与积分账单完整保留，未完结远端任务自动在后台静默续查收尾。"
+  },
+  "scenarioId": "browse-away-during-long-task",
+  "verifier": {
+    "line": "implementation",
+    "kind": "实施自验，非独立验收"
+  },
+  "date": "2026-11-28",
+  "machine": {
+    "source": "walk-log",
+    "env": {
+      "device": "macOS arm64，真实隔离静默 Electron 实例",
+      "window": "1440×900，亮色与暗色双轨；发起生成、进行中轮询、终态结算/失败退回、回项目库再重开项目",
+      "language": "zh-CN / en",
+      "boundary": "本机回环 fake-apimart 服务模拟真实异步轮询、两字母 language 参数、积分结算与过期时间戳；真付费抽检由协调线在专用工作树跑。"
+    },
+    "attempts": [
+      {
+        "label": "首轮实窗截图目检（zh-CN 亮色）",
+        "result": "fail",
+        "note": "目检发现已完成样片行副文案拼出重复前缀「样片 · 样片 · 剩 2 天」，因 generationCommon.sample.expiry 词条本身已含「样片 · 」前缀；当场去掉 TaskCenterPanel 冗余前缀并重编译重拍。"
+      },
+      {
+        "label": "修复后 zh-CN 亮色与暗色 1440×900 实窗全链路",
+        "result": "pass",
+        "note": "5 步全过：进行中显示真实 18% / 33% 进度条；终态成功样片显示「1.5 积分 · 样片 · 剩 2 天」，失败图片显示「0 积分 · 已退回」；退回项目库再重开项目后任务中心完整保留两条持久化历史记录。"
+      },
+      {
+        "label": "修复后 en 亮色与暗色 1440×900 实窗全链路",
+        "result": "pass",
+        "note": "5 步全过：进行中显示真实 33% 进度条；终态成功样片显示「1.5 credits · Draft · 2 days left」，失败图片显示「0 credits · refunded」；退回项目库再重开项目后历史与结算积分完整保留。"
+      }
+    ],
+    "metrics": [
+      {
+        "name": "重开项目后已落盘生成运行在任务中心的保留率",
+        "unit": "%",
+        "baseline": 0,
+        "current": 100,
+        "n": 4,
+        "basis": "script-count",
+        "note": "旧实现只读会话内存队列，切回项目库重开项目后保留率为 0%；新实现合流 node.runs[] 后四轨（zh-CN/en × light/dark）实窗回读均为 100%。"
+      },
+      {
+        "name": "开项自动续查触发的额外付费 POST 提交次数",
+        "unit": "次",
+        "baseline": 0,
+        "current": 0,
+        "n": 4,
+        "basis": "script-count",
+        "note": "resumeRecoverableProjectTasks 复用单飞只读 recoverNodeResult 通道并跳过 submission-unknown 节点，零新增 POST、零重传参考图。"
+      },
+      {
+        "name": "192 节点规模生成顶栏与画布列表切换交互响应中位数",
+        "unit": "ms",
+        "baseline": 53.3,
+        "current": 46.3,
+        "n": 5,
+        "basis": "measured",
+        "note": "workbench-switch-canvas-list 干净提交 5 轮实测：中位数 46.3ms、p95 49.4ms（预算 100ms，基线 53.3/55.2ms），longTasks = 0；另测 workbench-list-queue-settle 中位数 49.1ms。"
+      }
+    ]
+  },
+  "human": {
+    "seq": null,
+    "events": {
+      "misclicks": null,
+      "backtracks": null,
+      "helpRequests": null,
+      "firstAttemptSuccess": null
+    },
+    "note": "本次为实施线自动化与实窗截图核验，未组织真人被试评分。"
+  },
+  "guardrails": [
+    {
+      "name": "APIMart 查询请求只传两字母 language=zh|en，不发区域码 zh-CN/en-US",
+      "result": "pass",
+      "evidence": "electron/tasks/apimartNativeTaskFields.test.ts 断言图片、视频、音乐与文本增强轮询 URL 查询参数。"
+    },
+    {
+      "name": "非官方源站或中转地址绝不发送账户折后估价或请求日志 Bearer Key",
+      "result": "pass",
+      "evidence": "electron/ai/onboarding/vendorPricePreview.test.ts 与 electron/tasks/apimartNativeTaskFields.test.ts 覆盖自定义 baseUrl 凭据隔离断言。"
+    },
+    {
+      "name": "submission-unknown（待核对）节点在打开项目时绝不自动重发或误标失败",
+      "result": "pass",
+      "evidence": "src/workbench/generationCanvas/runner/recoverTaskActions.projectIdentity.test.ts 验证自动续查显式跳过 submission-unknown。"
+    },
+    {
+      "name": "实窗验证全程屏外静默运行，不抢夺用户前台窗口焦点",
+      "result": "pass",
+      "evidence": "tests/ux/ui.mjs 默认隔离静默启动，四轨 20 张 1440×900 截图采集与关闭全程退出码 0。"
+    }
+  ],
+  "friction": {
+    "moment": "老版本存盘项目的历史运行记录未携带上游 settledCredits 与 remoteExpiresAt 字段。",
+    "decision": "不伪造 0 积分数字：老记录缺结算回执时任务中心仅展示完成/失败状态而不印积分小标，样片缺 remoteExpiresAt 时平滑回退 createdAt + ttlHours。"
+  },
+  "coordinatorDecision": null,
+  "unverified": [
+    {
+      "item": "真付费最小量抽检与线上会员折后价三方对账",
+      "owner": "协调",
+      "recheck": "由协调会话在专用付费工作树对真实 APIMart 账户跑一次折后估价与终态积分回执核对。"
+    },
+    {
+      "item": "异构独立验收线复核",
+      "owner": "协调",
+      "recheck": "四类严档改动，合并前由独立验收线对照设计卡 ★9 判据复验。"
+    },
+    {
+      "item": "真人 SEQ 与人工事件观察",
+      "owner": "协调",
+      "recheck": "有创作者实测样本时补充，当前记 null。"
+    }
+  ],
+  "evidence": [
+    "docs/plan/2026-11-28-task-center-durable-apimart-v2.md",
+    "docs/fixes/2026-11-28-task-center-durable-apimart-v2.root-cause.json",
+    "docs/evidence/2026-11-28-task-center-v2/perf-workbench-switch-canvas-list.json",
+    "docs/evidence/2026-11-28-task-center-v2/perf-workbench-list-queue-settle.json",
+    "electron/tasks/apimartNativeTaskFields.test.ts",
+    "electron/ai/onboarding/vendorPricePreview.test.ts",
+    "src/workbench/taskCenter/taskCenterEntries.test.ts",
+    "src/workbench/taskCenter/taskCenterOldUser.upgrade.test.ts",
+    "src/workbench/generationCanvas/runner/recoverTaskActions.projectIdentity.test.ts"
+  ]
+}

@@ -62,6 +62,7 @@ export const APIMART_VENDOR_SEED = {
   publicPricing: {
     listPath: "/api/pricing/models/all",
     modelPath: "/api/pricing/model",
+    authenticatedModelPath: "/v1/pricing/model",
   },
   /**
    * 账户余额只读端点与官方充值入口（带邀请码）：与公开价目完全解耦，
@@ -90,12 +91,20 @@ export const APIMART_STATUS_MAPPING: Record<string, string[]> = {
 export const APIMART_IMAGE_QUERY_OP: HttpOperation = {
   method: "GET",
   path: "/v1/tasks/{{providerMeta.task_id}}",
+  query: { language: "{{uiLanguage}}" },
   headers: { Authorization: "Bearer {{user_api_key}}" },
   response_mapping: {
     task_id: "data.id",
     status: "data.status",
+    progress: "data.progress",
+    credits_cost: "data.credits_cost",
+    cost_usd: "data.cost",
+    actual_time: "data.actual_time",
+    estimated_time: "data.estimated_time",
+    expires_at: "data.result.images.0.expires_at",
     image_url: ["data.result.images.0.url.0", "data.result.images.0.url"],
     error_message: "data.error.message",
+    error_code: "data.error.code",
     // 图层分离（Seedream 5.5 / 5.0 Pro，2026-11-26 核 docs.apimart.ai seedream-5-5/generation.md）：layers[] 与 url[] 按下标平行，
     // layers[0] 是底图（无框）。通用读法 tasks/taskLayerReading；普通出图响应里没有这张列表，读不到就当普通产物。
     layers: "data.result.images.0.layers",
@@ -113,12 +122,20 @@ export const APIMART_IMAGE_QUERY_OP: HttpOperation = {
 export const APIMART_VIDEO_QUERY_OP: HttpOperation = {
   method: "GET",
   path: "/v1/tasks/{{providerMeta.task_id}}",
+  query: { language: "{{uiLanguage}}" },
   headers: { Authorization: "Bearer {{user_api_key}}" },
   response_mapping: {
     task_id: "data.id",
     status: "data.status",
+    progress: "data.progress",
+    credits_cost: "data.credits_cost",
+    cost_usd: "data.cost",
+    actual_time: "data.actual_time",
+    estimated_time: "data.estimated_time",
+    expires_at: "data.result.videos.0.expires_at",
     video_url: ["data.result.videos.0.url.0", "data.result.videos.0.url"],
     error_message: "data.error.message",
+    error_code: "data.error.code",
   },
 };
 

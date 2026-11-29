@@ -8,6 +8,7 @@
 // 这条 electron-free 由 mcpLauncherClosure.test.ts 结构钉死——别往本文件加任何 electron/node 顶层导入。
 
 export type DesktopLocale = 'zh-CN' | 'en'
+export type DesktopTwoLetterLanguage = 'zh' | 'en'
 
 /**
  * 归一任意 locale 值 → 桌面双语枚举（en / zh-CN）。单一真相源：setDesktopLocale 与 MCP 传输取语言都用它。
@@ -42,4 +43,9 @@ export function setDesktopLocale(value: unknown): void {
 /** 当前桌面 locale（供 MCP 结果文案与判官 prompt 跟随 App/系统语言；GUI 路由渲染层语言开关同步）。 */
 export function getDesktopLocale(): DesktopLocale {
   return currentLocale
+}
+
+/** 两字母语言码（zh / en）：供只认 ISO 639-1 两字母码、拒绝区域码（如 APIMart GET /v1/tasks/{id}?language=zh|en）的上游查询使用。 */
+export function getDesktopTwoLetterLanguage(): DesktopTwoLetterLanguage {
+  return currentLocale.startsWith('zh') ? 'zh' : 'en'
 }

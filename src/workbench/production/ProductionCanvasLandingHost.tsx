@@ -1,5 +1,6 @@
 import { canvasOpenRuns } from '../api/taskApi'
 import { synchronizeCanvasOpenRuns } from './releaseUnknownSubmission'
+import { resumeRecoverableProjectTasks } from '../generationCanvas/runner/recoverTaskActions'
 import { isProjectExecutionContextCurrent, subscribeProjectOpened } from '../project/projectCanvasReadSurface'
 // P4 S5 — 画布落地 host（全程挂在工作区，跟着画布）。三件事：
 //   ① 画布上有制作节点时，把这些节点所属的每一份 Run 放进 landing store（「排队中 / 已停」小标、续拍入口、失败卡的返工判断，
@@ -59,8 +60,15 @@ export function ProductionCanvasLandingHost({ projectId }: { projectId: string |
     let disposed = false
     const unsubscribe = subscribeProjectOpened(project => {
       void canvasOpenRuns({ projectId: project.binding.projectId }).then(open => {
-        if (!disposed && isProjectExecutionContextCurrent(project)) synchronizeCanvasOpenRuns(open)
-      }).catch(error => logRendererWarn('canvas-open-runs-recovery-failed', { projectId: project.binding.projectId }, error))
+        if (disposed || !isProjectExecutionContextCurrent(project)) return
+        synchronizeCanvasOpenRuns(open)
+        void resumeRecoverableProjectTasks(project, { openRuns: open })
+      }).catch(error => {
+        logRendererWarn('canvas-open-runs-recovery-failed', { projectId: project.binding.projectId }, error)
+        if (!disposed && isProjectExecutionContextCurrent(project)) {
+          void resumeRecoverableProjectTasks(project)
+        }
+      })
     })
     return () => { disposed = true; unsubscribe() }
   }, [])

@@ -18,6 +18,10 @@
     {
       "path": "electron/ai/onboarding/vendorPriceRequest.ts",
       "symbol": "priceQueryFromRequest"
+    },
+    {
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "symbol": "readVendorPricePreview"
     }
   ],
   "forbidden_derivations": [],

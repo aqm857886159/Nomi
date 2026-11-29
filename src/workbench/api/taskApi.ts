@@ -49,6 +49,12 @@ export type TaskResultDto = {
   status: TaskStatus
   assets: TaskAssetDto[]
   raw: unknown
+  progressPercent?: number
+  settledCredits?: number
+  settledUsd?: number
+  actualDurationSec?: number
+  estimatedDurationSec?: number
+  remoteExpiresAt?: number
   /**
    * status==='failed' 时的真实失败原因（上游原话）。主进程 taskFailureMessageFromResponse 按
    * profile 声明的 error_message 映射取出（取不到才按形状下钻）——渲染层直接用，
@@ -74,7 +80,7 @@ export type TaskResultDto = {
     seed?: number
     params?: Record<string, unknown>
     vendorRequestId?: string
-    cost?: { amount: number; currency: string; unit: 'estimate' }
+    cost?: { amount: number; currency: string; unit: 'estimate' | 'actual' }
     timestamp: number
     agentRunId?: string
   }

@@ -311,10 +311,16 @@ const CONTEXT_IR_CREATE_OP: HttpOperation = {
 const CONTEXT_IR_QUERY_OP: HttpOperation = {
   method: "GET",
   path: "/v1/tasks/{{providerMeta.task_id}}",
+  query: { language: "{{uiLanguage}}" },
   headers: { Authorization: "Bearer {{user_api_key}}" },
   response_mapping: {
     task_id: "data.id",
     status: "data.status",
+    progress: "data.progress",
+    credits_cost: "data.credits_cost",
+    cost_usd: "data.cost",
+    actual_time: "data.actual_time",
+    estimated_time: "data.estimated_time",
     text: "data.result.prompt",
     error_message: "data.error.message",
   },

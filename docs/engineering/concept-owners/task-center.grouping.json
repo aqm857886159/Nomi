@@ -16,7 +16,7 @@
       "symbol": "TASK_CENTER_GROUPS"
     },
     {
-      "path": "src/workbench/taskCenter/taskCenterEntries.ts",
+      "path": "src/workbench/taskCenter/taskCenterHelpers.ts",
       "symbol": "summarizeTaskCenterRows"
     },
     {
@@ -27,13 +27,15 @@
   "forbidden_derivations": [],
   "allowed_consumers": [
     "src/workbench/taskCenter/taskCenterEntries.ts",
+    "src/workbench/taskCenter/taskCenterHelpers.ts",
     "src/workbench/taskCenter/productionRunTaskCenter.ts",
     "src/workbench/taskCenter/exportJobTaskCenter.ts",
     "src/workbench/production/productionRunView.ts",
     "src/workbench/production/ProductionRunTaskCard.tsx",
     "src/workbench/taskCenter/TaskCenterPanel.tsx",
+    "src/workbench/taskCenter/TaskCenterRow.tsx",
     "src/workbench/taskCenter/TaskCenterButton.tsx"
   ],
   "since": "2026-09-25",
-  "notes": "一个任务落在「进行中 / 等你处理 / 排队中 / 已完成」哪一组。每种任务只有一个映射投进来（生成：taskCenterEntries.generationRowState；制作：productionRunView 的 STATUS_GROUP 与各分支的 group；导出：buildExportJobTaskRows）；汇总与排序只有 summarizeTaskCenterRows / orderTaskCenterRows。分组名只有 taskCenter.groups.* 一套，区段标题和制作卡状态签共用。组件里再按状态自己分组 = 第二个 owner。 合同 docs/fixes/2026-11-02-generation-lock-exit.root-cause.json：历史行重试和顶部重试集合都读共享判据，结果不明只留人工出口。"
+  "notes": "一个任务落在「进行中 / 等你处理 / 排队中 / 已完成」哪一组。每种任务只有一个映射投进来（生成：taskCenterEntries.generationRowState / persistedRunRowState 合流去重当前会话排队与持久化 node.runs[]；制作：productionRunView 的 STATUS_GROUP 与各分支的 group；导出：buildExportJobTaskRows）；汇总与排序只有 summarizeTaskCenterRows / buildTaskCenterView。分组名只有 taskCenter.groups.* 一套，区段标题和制作卡状态签共用。组件里再按状态自己分组 = 第二个 owner。 合同 docs/fixes/2026-11-02-generation-lock-exit.root-cause.json：历史行重试和顶部重试集合都读共享判据，结果不明只留人工出口。 合同 docs/fixes/2026-11-28-task-center-durable-apimart-v2.root-cause.json：已发网生成任务与持久化 node.runs[] 单一正本合流去重，关窗重开与切项目历史不丢。"
 }

@@ -432,7 +432,7 @@ describe("APIMart observe-only generation provider", () => {
     const fetchImpl = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ code: 200, data: { id: "task-1", status: "processing" } }), { status: 200 }));
     const provider = createApimartGenerationProvider({ resolveConnection: () => ({ apiKey: "test-key" }), fetchImpl: fetchImpl as unknown as typeof fetch });
     await expect(provider.query?.("task-1")).resolves.toMatchObject({ status: "processing" });
-    expect(fetchImpl).toHaveBeenCalledWith("https://api.apimart.ai/v1/tasks/task-1", expect.objectContaining({ method: "GET" }));
+    expect(fetchImpl).toHaveBeenCalledWith("https://api.apimart.ai/v1/tasks/task-1?language=zh", expect.objectContaining({ method: "GET" }));
     expect(fetchImpl.mock.calls[0]?.[1]?.headers).not.toHaveProperty("Idempotency-Key");
   });
 

@@ -1,16 +1,26 @@
+import { createHash } from "node:crypto";
 import { createSingleFlightCache } from "../../shared/boundedCache";
 import { readCatalog } from "../../catalog/catalogStore";
+import { decryptApiKeyRecord } from "../../catalog/secrets";
+import type { CatalogState, Vendor } from "../../catalog/types";
 import { userVendorBaseUrl } from "../../catalog/userVendorBase";
-import { isJsonRecord } from "../../jsonUtils";
+import { vendorAuthSpec } from "../../catalog/vendorAuthSpec";
+import { findIllegalHeader, isJsonRecord } from "../../jsonUtils";
 import { builtinVendorKeyOfKey } from "../../shared/builtinVendorIdentity";
 import type { PublicPriceGap, PublicPriceListing, VendorPricePreview, VendorPriceQuery } from "../../shared/contracts/vendorPricePreview";
 import { builtinVendorSeed } from "../../catalog/builtinVendorSeeds";
 import { codeDeclaredFallbackOrigins, fetchVendorWithBaseFallback, rewriteVendorUrl } from "../../vendor/vendorBaseFallback";
+import { authorizeSubmitDestination } from "../../vendor/vendorOutboundGuard";
+import { authHeaders, looksLikeLogicalError } from "../requestPipeline";
 
 const MAX_AGE = 5 * 60_000;
 const cache = createSingleFlightCache<string, unknown>({
   maxEntries: 128, ttlMs: MAX_AGE, order: "fifo", evictBeforeSet: true,
   cacheResult: (body) => body !== null,
+});
+const authenticatedPriceCache = createSingleFlightCache<string, VendorPricePreview | null>({
+  maxEntries: 256, ttlMs: MAX_AGE, order: "fifo", evictBeforeSet: true,
+  cacheResult: (quote) => quote !== null,
 });
 
 /**
@@ -133,13 +143,89 @@ export async function readVendorPricePreview(query: VendorPriceQuery): Promise<V
   return (await readPublicPriceListing(query)).quote;
 }
 
+/**
+ * 官方 APIMart 已配有效 Bearer Key 时，优先走 `GET /v1/pricing/model` 获取当前凭据折后真实价（会员 / 专属折扣，零储值也可查）。
+ * 按 `keyFingerprint + origin + model + 规范化参数` 单飞缓存 5 分钟，绝不撞 60 rpm 限流；未配 Key 或请求瞬断返回 null 回退公开价。
+ */
+async function readAuthenticatedDiscountedPrice(
+  query: VendorPriceQuery,
+  vendor: Vendor,
+  origin: string,
+  authenticatedModelPath: string,
+  catalog: CatalogState,
+): Promise<VendorPricePreview | null> {
+  if (vendor.enabled === false) return null;
+  const keyRecord = catalog.apiKeysByVendor?.[vendor.key];
+  if (!keyRecord?.enabled) return null;
+  let apiKey: string;
+  try {
+    apiKey = decryptApiKeyRecord(keyRecord).trim();
+  } catch {
+    return null;
+  }
+  if (!apiKey) return null;
+  if (
+    query.layerSplit
+    || !["image", "video"].includes(query.kind)
+    || !Number.isSafeInteger(query.count)
+    || query.count <= 0
+    || query.referenceCount !== 0
+    || query.hasVideoInput === true
+    || query.hasAudio === true
+    || (query.kind === "video" && (typeof query.durationSec !== "number" || !Number.isFinite(query.durationSec) || query.durationSec <= 0))
+  ) {
+    return null;
+  }
+  const headers = authHeaders(vendorAuthSpec(vendor), apiKey);
+  if (findIllegalHeader(headers)) return null;
+  const target = new URL(authenticatedModelPath, origin);
+  target.searchParams.set("model", query.modelId);
+  target.searchParams.set("n", String(query.count));
+  if (query.resolution) target.searchParams.set("resolution", query.resolution);
+  if (query.size) target.searchParams.set("size", query.size);
+  if (query.quality) target.searchParams.set("quality", query.quality);
+  if (query.durationSec !== undefined) target.searchParams.set("duration", String(query.durationSec));
+  target.searchParams.sort();
+  if (await authorizeSubmitDestination({ vendor, url: target.href, carriesCredential: true })) return null;
+  const keyFingerprint = createHash("sha256").update(apiKey).digest("hex").slice(0, 16);
+  const cacheKey = `${keyFingerprint}:${rewriteVendorUrl(target.href)}`;
+  return authenticatedPriceCache.getOrLoad(cacheKey, async () => {
+    try {
+      const response = await fetchVendorWithBaseFallback(target.href, {
+        method: "GET",
+        headers,
+        redirect: "error",
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => {});
+        return null;
+      }
+      const body = await response.json().catch(() => null);
+      if (!isJsonRecord(body) || body.success === false || looksLikeLogicalError(body) !== null) return null;
+      const d = isJsonRecord(body.data) ? body.data : body;
+      const totalUsd = d.total_usd;
+      if (typeof totalUsd !== "number" || !Number.isFinite(totalUsd) || totalUsd <= 0 || !Number.isFinite(totalUsd * 10)) return null;
+      return {
+        source: rewriteVendorUrl(target.href),
+        usd: totalUsd,
+        credits: totalUsd * 10,
+        ...(d.estimated === true ? { basis: "output-estimate" as const } : {}),
+      };
+    } catch {
+      return null;
+    }
+  });
+}
+
 /** Same read as the send-button estimate, plus the listing's own reason when it publishes no fixed rate. */
 export async function readPublicPriceListing(query: VendorPriceQuery): Promise<PublicPriceListing> {
   const none = { quote: null, gap: null };
   if (!query || typeof query.vendorKey !== "string" || typeof query.modelId !== "string" || !/^[a-z0-9][a-z0-9._/-]{0,159}$/i.test(query.modelId)) return none;
   const builtinKey = builtinVendorKeyOfKey(query.vendorKey);
   const seed = builtinVendorSeed(builtinKey);
-  const vendor = readCatalog().vendors.find((v) => v.key === query.vendorKey);
+  const catalog = readCatalog();
+  const vendor = catalog.vendors.find((v) => v.key === query.vendorKey);
   const pricing = seed?.publicPricing;
   if (!seed || !pricing || !vendor) return none;
   const base = userVendorBaseUrl(vendor);
@@ -147,6 +233,10 @@ export async function readPublicPriceListing(query: VendorPriceQuery): Promise<P
   const url = new URL(base);
   if (url.username || url.password || !["/", "/v1", "/v1/"].includes(url.pathname)
       || ![new URL(seed.baseUrl).origin, ...codeDeclaredFallbackOrigins(builtinKey)].includes(url.origin)) return none;
+  if ("authenticatedModelPath" in pricing && typeof pricing.authenticatedModelPath === "string") {
+    const discounted = await readAuthenticatedDiscountedPrice(query, vendor, url.origin, pricing.authenticatedModelPath, catalog);
+    if (discounted) return { quote: discounted, gap: null };
+  }
   const list = new URL(pricing.listPath, url.origin);
   const source = new URL(pricing.modelPath, url.origin);
   source.searchParams.set("model", query.modelId);

@@ -79,6 +79,7 @@ describe('ui-driver defaults', () => {
     expect(launch.viewportSize).toEqual({ width: 700, height: 720 })
     expect(launch.initialLocalStorage).toMatchObject({ 'nomi:locale:v1': 'en', 'nomi-color-scheme': 'dark' })
     expect(Object.keys(SIZE_PRESETS)).toEqual(expect.arrayContaining(['1440x900', '1280x800', '1100x720', '1100x690', '700x720']))
+    expect(parseDriverArgs(['--size', '1440x900'], {}).size).toEqual({ width: 1440, height: 900 })
     expect(() => parseDriverArgs(['--size', '999x999'], {})).toThrow(/不认识的尺寸/)
   })
 

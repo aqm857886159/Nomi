@@ -24,5 +24,5 @@
   "parity_test": "src/workbench/generationCanvas/model/sampleFacts.test.ts",
   "allowed_consumers": [],
   "since": "2026-11-28",
-  "notes": "合同 docs/fixes/2026-11-28-sample-mode-receipt.root-cause.json：样片事实（sampleFactsOf）从冻结结果的 archetype 与 modeId 还原原始传输请求种类与计价输入，不受结果归一覆写 taskKind 影响；出高清请求（buildSampleFinalRequest）只按样片号与目标清晰度表达派生，不再强迫重抽（forceRerun 已删），派生单认领统一归主进程 PR0 canvasDerivedSubmission。"
+  "notes": "合同 docs/fixes/2026-11-28-sample-mode-receipt.root-cause.json：样片事实（sampleFactsOf）从冻结结果的 archetype 与 modeId 还原原始传输请求种类与计价输入，不受结果归一覆写 taskKind 影响；出高清请求（buildSampleFinalRequest）只按样片号与目标清晰度表达派生，不再强迫重抽（forceRerun 已删），派生单认领统一归主进程 PR0 canvasDerivedSubmission。 合同 docs/fixes/2026-11-28-task-center-durable-apimart-v2.root-cause.json：样片过期判定（sampleExpiry）优先读取上游原生返回的毫秒级 remoteExpiresAt，缺省回退 createdAt + ttlHours。"
 }

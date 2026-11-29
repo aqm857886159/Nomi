@@ -76,8 +76,8 @@ export type VendorSeed = {
    *   · `cost: 'paid'`（也是**缺省**）—— 它会花钱，发之前必须先经确认面问一句。
    */
   credentialProbe?: ProbeDeclaration & { cost?: "free" | "paid" };
-  /** 公开价目端点（不带凭据的只读 GET）；只对官方服务 origin（主域 + 代码声明的官方备用域）生效。 */
-  publicPricing?: { listPath: string; modelPath: string };
+  /** 公开价目与可选凭据折后价目端点；只对官方服务 origin（主域 + 代码声明的官方备用域）生效。 */
+  publicPricing?: { listPath: string; modelPath: string; authenticatedModelPath?: string };
   /** 账户余额只读查询端点与官方充值链接；只对官方服务 origin 生效，经 vendorHttp 带凭据绑定发送。 */
   accountBalance?: { userBalancePath: string; path: string; topUpUrl: string };
   /**

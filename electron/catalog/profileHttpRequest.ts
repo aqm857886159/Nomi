@@ -10,6 +10,7 @@
 // raw-vendor-send 名单（方向检查 `docs/engineering/direction-checks/2026-11-09-reference-assembly-boundary.md`）。
 
 import { authHeaders, buildTemplateContext, buildHttpRequest, type AuthType, type JsonRecord } from "../ai/requestPipeline";
+import { getDesktopTwoLetterLanguage } from "../desktopLocale";
 import { requestJson } from "../vendor/vendorHttp";
 import { vendorAuthSpec } from "./vendorAuthSpec";
 import { endpoint } from "../vendorEndpoint";
@@ -52,6 +53,7 @@ export function templateContext(
     modelKey: connectionWireModel(model),
     apiKey,
     providerMeta,
+    uiLanguage: getDesktopTwoLetterLanguage(),
   });
 }
 

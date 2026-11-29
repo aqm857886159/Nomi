@@ -141,6 +141,7 @@ export function buildTemplateContext(input: {
   modelKey: string;
   apiKey: string;
   providerMeta?: JsonRecord;
+  uiLanguage?: string;
 }): JsonRecord {
   return {
     request: { ...input.request, params: input.params },
@@ -153,6 +154,7 @@ export function buildTemplateContext(input: {
     account: { account_key: input.apiKey, api_key: input.apiKey },
     user_api_key: input.apiKey,
     providerMeta: input.providerMeta ?? {},
+    uiLanguage: input.uiLanguage || "zh",
   };
 }
 

@@ -35,7 +35,7 @@ async function startSemanticProvider() {
       hits.push({ method: req.method, url: req.url })
       let payload
       if (req.method === 'POST' && req.url === '/v1/images/generations') payload = { code: 200, data: [{ task_id: 'elicit-task-1' }] }
-      else if (req.method === 'GET' && req.url === '/v1/tasks/elicit-task-1') payload = { code: 200, data: { status: 'succeeded', result: { images: [{ id: 'elicit-out-1', url: PNG_DATA_URL }] } } }
+      else if (req.method === 'GET' && req.url?.split('?')[0] === '/v1/tasks/elicit-task-1') payload = { code: 200, data: { status: 'succeeded', result: { images: [{ id: 'elicit-out-1', url: PNG_DATA_URL }] } } }
       else payload = { code: 404, message: 'unknown fixture route' }
       res.writeHead(payload.code === 200 ? 200 : 404, { 'content-type': 'application/json' })
       res.end(JSON.stringify(payload))

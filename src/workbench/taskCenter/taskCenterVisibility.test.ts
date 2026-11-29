@@ -20,4 +20,20 @@ describe('任务面板入口常驻契约', () => {
     expect(topBarSource).toContain('<TaskCenterButton')
     expect(topBarSource).not.toContain('not(:has(button))')
   })
+
+  it('D2b 顶栏按钮采用进度环 + 小红点形态，不含旧数字徽标、裸 button 或 IconLoader2', () => {
+    const buttonSource = read('TaskCenterButton.tsx')
+    const panelSource = read('TaskCenterPanel.tsx')
+    const rowSource = read('TaskCenterRow.tsx')
+    expect(buttonSource).toContain('data-task-center-ring')
+    expect(buttonSource).toContain('data-task-center-dot')
+    expect(buttonSource).not.toContain('data-task-center-count')
+    for (const source of [buttonSource, panelSource, rowSource]) {
+      expect(source).not.toMatch(/<button[\s>]/)
+      expect(source).not.toContain('IconLoader2')
+      expect(source).not.toContain('animate-spin')
+    }
+    expect(panelSource).toContain('data-task-ledger-footer')
+    expect(panelSource).not.toContain('记录跟着项目保存')
+  })
 })

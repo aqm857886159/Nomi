@@ -530,9 +530,13 @@ async function waitForCatalogTaskResult(
     // S2:每个轮询 tick 回报进度(人话 + 已等秒数),不再静默吞掉 status。软超时后切「仍在生成·已超常规时长」。
     // 这一报同时给阶段时钟重新起算：下面这一次查结果的时限从这里开始（generationPhaseDeadline）。
     const overSoft = elapsedMs > softTimeoutMs
+    const currentPercent = typeof current.progressPercent === 'number' && Number.isFinite(current.progressPercent)
+      ? current.progressPercent
+      : undefined
     options.onProgress?.({
       phase: overSoft ? 'still-generating' : 'generating',
       message: narrateProgress(overSoft ? 'still-generating' : 'generating', { elapsedMs }),
+      ...(currentPercent !== undefined ? { percent: currentPercent } : {}),
       taskId: initialResult.id,
     })
     await awaitUnlessCancelled(delay(nextPollDelayMs(pollIntervalMs, rateLimitStreak, options.pollRandom)), guard.cancelled)
@@ -548,6 +552,16 @@ async function waitForCatalogTaskResult(
       }), guard)
       if (cancelNodeId && isTaskCancelRequested(cancelNodeId)) throw new LocalTaskCancelledError()
       current = response.result
+      if (!isTerminalTaskStatus(current.status) && typeof current.progressPercent === 'number' && Number.isFinite(current.progressPercent)) {
+        const afterElapsedMs = Date.now() - startedAt
+        const afterOverSoft = afterElapsedMs > softTimeoutMs
+        options.onProgress?.({
+          phase: afterOverSoft ? 'still-generating' : 'generating',
+          message: narrateProgress(afterOverSoft ? 'still-generating' : 'generating', { elapsedMs: afterElapsedMs }),
+          percent: current.progressPercent,
+          taskId: initialResult.id,
+        })
+      }
       pollFailureStreakStartedAt = null // 查成功 → 重置失败连击计数
       lastPollError = undefined
       rateLimitStreak = 0

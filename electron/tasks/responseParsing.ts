@@ -194,11 +194,26 @@ function failureTextByShape(value: unknown, depth = 0): string {
  * `data.error.message`），故取到文本后再解一层——否则用户看到的是一坨转义 JSON 而非「Requested
  * entity was not found.」。
  */
+const GENERIC_FAILURE_CODE_RE = /^(?:task_failed|failed|error|unknown|internal_error)$/
+
+function readSpecificFailureCode(response: unknown, responseMapping: JsonRecord | null): string {
+  const raw = firstString(
+    firstMappedString(response, responseMapping, "error_code"),
+    isJsonRecord(response) ? readNestedRecord(response, ["data", "error", "code"]) : "",
+    isJsonRecord(response) ? readNestedRecord(response, ["error", "code"]) : "",
+  );
+  if (!raw || /^\d+$/.test(raw) || GENERIC_FAILURE_CODE_RE.test(raw.toLowerCase())) return "";
+  return raw;
+}
+
 export function taskFailureMessageFromResponse(response: unknown, responseMapping: JsonRecord | null): string {
   const mapped = firstMappedString(response, responseMapping, "error_message");
-  const text = mapped || failureTextByShape(response);
-  if (!text) return "";
-  return failureTextByShape(text) || text;
+  const rawText = mapped || failureTextByShape(response);
+  const text = rawText ? (failureTextByShape(rawText) || rawText) : "";
+  const code = readSpecificFailureCode(response, responseMapping);
+  if (!text) return code;
+  if (code && !text.toLowerCase().includes(code.toLowerCase())) return `${text} (${code})`;
+  return text;
 }
 
 export function providerMetaFromResponse(response: unknown, mapping: JsonRecord | null): JsonRecord {

@@ -17,7 +17,7 @@ import { failedSampleFinalOf } from '../model/sampleFacts'
 
 export type NodeRunOutcome = (
   | Readonly<{ kind: 'result'; result: GenerationNodeResult; mediaDimensions?: MediaDimensions }>
-  | Readonly<{ kind: 'status'; status: GenerationNodeStatus; error?: string }>
+  | Readonly<{ kind: 'status'; status: GenerationNodeStatus; error?: string; settledCredits?: number; settledUsd?: number; durationSeconds?: number }>
   /** 这次运行成立了（记录已规范化：id/startedAt/updatedAt/durationSeconds 已定）：按开始时间插进运行记录。
    *  花钱的那条路只在主进程的准入回执到了才发它；不花钱的本地 / 文本运行开始即发。 */
   | Readonly<{ kind: 'run-started'; run: GenerationNodeRunRecord }>
@@ -101,7 +101,12 @@ export function nodeProgressChangesRecovery(node: GenerationCanvasNode, patch: N
     if (patch.runs.length !== before.size) return true
     const changed = patch.runs.some((run) => {
       const previous = before.get(run.id)
-      return !previous || previous.status !== run.status || previous.taskId !== run.taskId || previous.taskKind !== run.taskKind
+      return !previous
+        || previous.status !== run.status
+        || previous.taskId !== run.taskId
+        || previous.taskKind !== run.taskKind
+        || previous.settledCredits !== run.settledCredits
+        || previous.remoteExpiresAt !== run.remoteExpiresAt
     })
     if (changed) return true
   }
@@ -130,6 +135,9 @@ function resultPatch(node: GenerationCanvasNode, result: GenerationNodeResult, m
         taskKind: getResultTaskKind(result) ?? target.taskKind,
         assetId: result.assetId ?? target.assetId,
         assetRefId: result.assetRefId ?? target.assetRefId,
+        settledCredits: result.settledCredits ?? target.settledCredits,
+        settledUsd: result.settledUsd ?? target.settledUsd,
+        remoteExpiresAt: result.remoteExpiresAt ?? target.remoteExpiresAt,
         resultId: result.id,
         raw: result.raw ?? target.raw,
         completedAt,
@@ -172,13 +180,25 @@ function outcomeError(node: GenerationCanvasNode, status: GenerationNodeStatus, 
 }
 
 /** 带号：只改这次自己那条（已结束的不改），显示按记录算。不带号：改最新那条没结束的，显示照给的（D6）。 */
-function statusPatch(node: GenerationCanvasNode, status: GenerationNodeStatus, error: string | undefined, runId: string | undefined): NodeRunOutcomePatch {
+function statusPatch(
+  node: GenerationCanvasNode,
+  status: GenerationNodeStatus,
+  error: string | undefined,
+  runId: string | undefined,
+  settlement?: { settledCredits?: number; settledUsd?: number; durationSeconds?: number },
+): NodeRunOutcomePatch {
   const nextError = outcomeError(node, status, error)
   const runs = node.runs || []
   const index = runId ? runs.findIndex((run) => run.id === runId) : runs.findIndex((run) => !isEndedRun(run))
   const target = index >= 0 ? runs[index] : undefined
   const nextRuns = target && !isEndedRun(target)
-    ? replaceRun(runs, index, mergeRunRecord(target, { status: status === 'idle' ? 'cancelled' : status, error: nextError }))
+    ? replaceRun(runs, index, mergeRunRecord(target, {
+        status: status === 'idle' ? 'cancelled' : status,
+        error: nextError,
+        ...(settlement?.settledCredits !== undefined ? { settledCredits: settlement.settledCredits } : {}),
+        ...(settlement?.settledUsd !== undefined ? { settledUsd: settlement.settledUsd } : {}),
+        ...(settlement?.durationSeconds !== undefined ? { durationSeconds: settlement.durationSeconds } : {}),
+      }))
     : node.runs
   if (!runId) return { status, error: nextError, progress: status === 'queued' || status === 'running' ? node.progress : undefined, runs: nextRuns }
   if (target) return { ...projectNodeDisplay(node, nextRuns || []), runs: nextRuns }
@@ -233,7 +253,11 @@ function progressPatch(node: GenerationCanvasNode, progress: NodeProgressInput |
 export function nodeRunOutcomePatch(node: GenerationCanvasNode, outcome: NodeRunOutcome): NodeRunOutcomePatch {
   switch (outcome.kind) {
     case 'result': return resultPatch(node, outcome.result, outcome.mediaDimensions, outcome.runId)
-    case 'status': return statusPatch(node, outcome.status, outcome.error, outcome.runId)
+    case 'status': return statusPatch(node, outcome.status, outcome.error, outcome.runId, {
+      settledCredits: outcome.settledCredits,
+      settledUsd: outcome.settledUsd,
+      durationSeconds: outcome.durationSeconds,
+    })
     case 'run-started': return runStartedPatch(node, outcome.run)
     case 'attempt-started': return attemptStartedPatch(node, outcome.progress)
     case 'attempt-refused': return attemptRefusedPatch(node, outcome.runId)

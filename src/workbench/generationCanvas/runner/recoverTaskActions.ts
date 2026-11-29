@@ -1,11 +1,13 @@
 import { fetchWorkbenchTaskResultByVendor, pollCanvasShotRun, releaseCanvasShotRun, type TaskResultDto } from '../../api/taskApi'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { persistActiveWorkbenchProjectNow } from '../../project/workbenchProjectSession'
-import type { ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
+import { isProjectExecutionContextCurrent, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import type { GenerationCanvasNode, GenerationNodeRunRecord } from '../model/generationCanvasTypes'
 import { deliverRunOutcome, isRunTargetLoaded as isTargetLoaded, readRunGraph, type RunProjectTarget } from './runProjectDelivery'
 import type { CanvasShotSettledNotice } from '../../../../electron/shared/canvas/canvasShotSettled'
 import { landTaskResults } from './landTaskResults'
+import { readTaskSettlementErrorMeta } from './catalogTaskResultParse'
+import { isNodeSubmitInFlight } from './nodeSubmitInFlight'
 import { narrateProgress } from '../../observability/narrate'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import { asTrimmedString, resolveTaskKind, selectedModelKey, selectedVendor } from './catalogTaskResolve'
@@ -64,15 +66,39 @@ function resolveRecoverTarget(run: GenerationNodeRunRecord | undefined, project:
   return project.binding
 }
 
+const activeNodeRecoveries = new Map<string, Promise<void>>()
+
 /**
  * 重新拉取一个超时找回态节点的结果（query，不是 generate → 不铸付费令牌、不弹确认）。
  * 主进程 fetchTaskResult 在内存缓存 miss 时用 {vendor,modelKey,taskKind,taskId,projectId} 无状态重建查询，
  * 故重启 App 后仍可拉回。拉取期间节点显示 running（品牌 logo 转圈），出片回到**任务所属项目**的节点：
  * 用户中途切走项目，结果照样写进原项目（盘上副本），新项目零副作用。
+ * 同项目同节点的并发找回（如打开项目自动后台续查期间用户又点了一次「重新拉取」）共用同一轮单飞查询。
  */
-export async function recoverNodeResult(nodeId: string, project: ProjectExecutionContext): Promise<void> {
+export async function recoverNodeResult(
+  nodeId: string,
+  project: ProjectExecutionContext,
+  options?: { pollIntervalMs?: number },
+): Promise<void> {
   const id = String(nodeId || '').trim()
   if (!id) return
+  const lockKey = `${project.binding.projectId}:${id}`
+  const existing = activeNodeRecoveries.get(lockKey)
+  if (existing) return existing
+  const task = performRecoverNodeResult(id, project, options)
+  activeNodeRecoveries.set(lockKey, task)
+  try {
+    await task
+  } finally {
+    if (activeNodeRecoveries.get(lockKey) === task) activeNodeRecoveries.delete(lockKey)
+  }
+}
+
+async function performRecoverNodeResult(
+  id: string,
+  project: ProjectExecutionContext,
+  options?: { pollIntervalMs?: number },
+): Promise<void> {
   const store = useGenerationCanvasStore.getState()
   // 制作派出去、已经生成、只差取回的镜（#975 V-975）：重新取回归 Run（job.retry_retrieval），不走画布自己的任务查询。
   const productionRunId = productionRunIdOf(store.nodes.find((candidate) => candidate.id === id) ?? { meta: undefined })
@@ -108,7 +134,8 @@ export async function recoverNodeResult(nodeId: string, project: ProjectExecutio
   })
 
   const startedAt = Date.now()
-  let current: TaskResultDto | null = null
+  const pollIntervalMs = options?.pollIntervalMs ?? RECOVER_POLL_INTERVAL_MS
+  let current: TaskResultDto
   try {
     while (true) {
       // 找回的这次查询里可能就包着整段下载（主进程查到成片就地落盘，且不为找回广播「开始落地」），
@@ -137,14 +164,19 @@ export async function recoverNodeResult(nodeId: string, project: ProjectExecutio
       }
       // 进度只给前台看：原项目不在画布上时不写（那是别的项目的 store），也不为一句进度去写盘。
       if (isTargetLoaded(target)) {
+        const percent = typeof current.progressPercent === 'number' && Number.isFinite(current.progressPercent)
+          ? current.progressPercent
+          : undefined
+        const phase = percent !== undefined ? 'generating' : 'still-generating'
         await deliverRunOutcome(target, id, { kind: 'progress', runId, progress: {
           runId,
-          phase: 'still-generating',
-          message: narrateProgress('still-generating', { elapsedMs: Date.now() - startedAt }),
-          taskId: payload.taskId,
+          phase,
+          message: narrateProgress(phase, { elapsedMs: Date.now() - startedAt }),
+          taskId: payload.taskId || current.id,
+          ...(percent !== undefined ? { percent } : {}),
         } })
       }
-      await delay(RECOVER_POLL_INTERVAL_MS)
+      await delay(pollIntervalMs)
     }
   } catch (error) {
     // 网络/查询本身报错 → 退回可找回态（不是真失败），让用户能再点。
@@ -155,6 +187,54 @@ export async function recoverNodeResult(nodeId: string, project: ProjectExecutio
   }
 
   if (current) await landRetrievedResult(target, node, runId, current)
+}
+
+const MAX_AUTO_RESUME_CONCURRENCY = 4
+
+/**
+ * 打开项目后对所有具备有效远端任务句柄的 `recoverable` 节点自动后台非阻塞续查收尾：
+ * 严守只读查询通道（不铸令牌、不重交请求、不重传参考图），显式跳过 `submission-unknown`（`needs_reconcile`）节点。
+ */
+export async function resumeRecoverableProjectTasks(
+  project: ProjectExecutionContext,
+  options?: {
+    pollIntervalMs?: number
+    concurrency?: number
+    openRuns?: ReadonlyArray<{ nodeId: string; reason: 'in_flight' | 'needs_reconcile'; hasTaskId: boolean }>
+  },
+): Promise<void> {
+  if (!isProjectExecutionContextCurrent(project)) return
+  const reconcileNodes = new Set(
+    (options?.openRuns ?? []).filter((entry) => entry.reason === 'needs_reconcile').map((entry) => entry.nodeId),
+  )
+  const openTaskNodes = new Set(
+    (options?.openRuns ?? []).filter((entry) => entry.reason === 'in_flight' && entry.hasTaskId).map((entry) => entry.nodeId),
+  )
+  const candidates = useGenerationCanvasStore.getState().nodes.filter((node) => {
+    if (isNodeSubmitInFlight(node.id) || reconcileNodes.has(node.id)) return false
+    const latestRun = node.runs?.[0]
+    if (node.status !== 'recoverable' && latestRun?.status !== 'recoverable') return false
+    if (`${node.error || ''} ${latestRun?.error || ''}`.includes('submission-unknown')) return false
+    return Boolean(
+      productionRunIdOf(node)
+      || asTrimmedString(latestRun?.taskId)
+      || asTrimmedString(node.progress?.taskId)
+      || openTaskNodes.has(node.id),
+    )
+  })
+  if (candidates.length === 0) return
+  const workerCount = Math.max(1, Math.min(options?.concurrency ?? MAX_AUTO_RESUME_CONCURRENCY, candidates.length))
+  const recoverOpts = options?.pollIntervalMs ? { pollIntervalMs: options.pollIntervalMs } : undefined
+  let nextIndex = 0
+  await Promise.allSettled(
+    Array.from({ length: workerCount }, async () => {
+      while (nextIndex < candidates.length) {
+        const node = candidates[nextIndex++]!
+        if (!isProjectExecutionContextCurrent(project)) return
+        await recoverNodeResult(node.id, project, recoverOpts)
+      }
+    }),
+  )
 }
 
 /**
@@ -180,7 +260,9 @@ async function landRetrievedResult(target: RunProjectTarget, node: GenerationCan
     // 「结果取回」族（上游说成了却没地址等，带 retrieval-* 码）不是失败：留在可找回（#1213 原则 1）。
     const message = describeOpaqueFailure(error)
     const status = isRetrievalStageCode(matchNomiErrorCode(message)) ? 'recoverable' : 'error'
-    await deliverRunOutcome(target, id, { kind: 'status', runId, status, error: message })
+    const settlement = status === 'error' ? readTaskSettlementErrorMeta(error) : {}
+    const landed = await deliverRunOutcome(target, id, { kind: 'status', runId, status, error: message, ...settlement })
+    if (landed) await persistActiveWorkbenchProjectNow().catch(() => {})
   }
 }
 

@@ -460,12 +460,15 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
     });
     const providerStatus = settled.lastPoll?.status ?? "succeeded";
     const statusClass = classifyProviderStatus(providerStatus);
+    const liveRaw = statusClass === "pending" && "raw" in observation && observation.raw !== undefined && settled.state !== "materialized"
+      ? observation.raw
+      : settled.lastPoll?.raw;
     return {
       operationId: run.runId,
       runId: run.runId,
       jobId: job.jobId,
       providerTaskId: job.providerTaskId,
-      providerStatus, raw: settled.lastPoll?.raw,
+      providerStatus, raw: liveRaw,
       nextAction: statusClass === "pending" ? "poll" : statusClass === "succeeded" ? "materialize" : "attention",
     };
   }
