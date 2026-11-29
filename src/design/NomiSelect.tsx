@@ -58,6 +58,10 @@ export type NomiSelectOption = {
   /** 整行减淡（仍可点）——「能选但眼下不建议」，如近期连败的模型沉底后。 */
   dimmed?: boolean
   more?: boolean
+  /** 选项下方画一条细分隔线（如模型菜单顶部「自动 · 实际模型名」与下方平铺模型列表之间）。 */
+  dividerAfter?: boolean
+  /** 拍板图元素锚点（渲染为 `data-board`）。 */
+  boardAnchor?: string
 }
 
 export type NomiSelectProps = {
@@ -91,6 +95,10 @@ export type NomiSelectProps = {
   className?: string
   /** Long/model-file enums use a searchable, wrapping list; short selectors keep their compact layout. */
   searchable?: boolean
+  /** 搜索框自定义占位文案（如模型下拉「搜模型」）。缺省用 `common.searchOptions`。 */
+  searchPlaceholder?: string
+  /** 触发器按钮上的拍板图锚点（渲染为 `data-board`）。 */
+  boardAnchor?: string
   /** Nested floating panels own their portal so outside-click handling and scrolling stay correct. */
   portalTarget?: React.RefObject<HTMLElement | null>
   /**
@@ -167,6 +175,8 @@ export function NomiSelect({
   title,
   className,
   searchable = false,
+  searchPlaceholder,
+  boardAnchor,
   portalTarget,
   dropdownAlign = 'start',
   footerAction,
@@ -192,13 +202,19 @@ export function NomiSelect({
     }
     wasOpen.current = combobox.dropdownOpened
   }, [combobox.dropdownOpened, combobox.targetRef, searchable])
-  const selected = options.find((option) => option.value === value)
+  const selected = React.useMemo(() => options.find((option) => option.value === value), [options, value])
   const triggerText = nomiSelectTriggerText(selected, value, placeholder || t('common.select'))
-  const hasRichRows = options.some((option) => option.icon && option.description)
+  const hasRichRows = React.useMemo(() => options.some((option) => option.icon && option.description), [options])
   const heightClass = size === 'xs' ? 'h-6' : 'h-7'
   const query = search.trim().toLocaleLowerCase()
-  const visibleOptions = searchable && query ? options.filter((option) => option.label.toLocaleLowerCase().includes(query)) : options.filter((option) => more || !option.more || option.value === value)
-  const hasChips = options.some((option) => (option.chips?.length ?? 0) > 0)
+  const visibleOptions = React.useMemo(
+    () =>
+      searchable && query
+        ? options.filter((option) => option.label.toLocaleLowerCase().includes(query))
+        : options.filter((option) => more || !option.more || option.value === value),
+    [options, searchable, query, more, value],
+  )
+  const hasChips = React.useMemo(() => options.some((option) => (option.chips?.length ?? 0) > 0), [options])
   const optionsRef = React.useRef<HTMLDivElement | null>(null)
   // 行数不超过 NOMI_SELECT_WHOLE_ROWS 才挂 size 中间件、去掉固定最高；超过的菜单中间件和类名都和今天一样。
   const showWhole = visibleOptions.length <= NOMI_SELECT_WHOLE_ROWS
@@ -213,12 +229,101 @@ export function NomiSelect({
     if (!showWhole && optionsRef.current) optionsRef.current.style.maxHeight = ''
   }, [showWhole])
 
+  // keepMounted 模式下点开菜单只改 dropdownOpened，选项数据未变时不重跑 200+ 行 JSX 构造与对比。
+  const renderedOptionElements = React.useMemo(
+    () =>
+      visibleOptions.map((option, index) => {
+        const isSel = option.value === value
+        return (
+          <React.Fragment key={option.value}>
+            {option.group && option.group !== visibleOptions[index - 1]?.group ? <Combobox.Header>{option.group}</Combobox.Header> : null}
+            <Combobox.Option
+              value={option.value}
+              disabled={option.disabled}
+              active={isSel}
+              data-board={option.boardAnchor}
+              title={option.description ? `${option.label} · ${option.description}` : option.label}
+              {...(option.disabled && option.description ? { style: { opacity: 1 } } : {})}
+            >
+              <span className={cn('flex min-w-0 items-center gap-2 w-full', option.dimmed ? 'opacity-45' : '', option.description ? 'py-1.5' : '')}>
+                {option.icon ? <NomiIdentityIcon icon={option.icon} size={option.description ? 'lg' : 'md'} /> : null}
+                {option.glyph ? <span className={cn('grid shrink-0 place-items-center self-start pt-px', option.disabled ? 'text-nomi-ink-30' : 'text-nomi-ink-60')} aria-hidden>{option.glyph}</span> : null}
+                {option.description ? (
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span
+                      data-nomi-select-option-label
+                      className={cn('min-w-0 truncate text-caption', option.disabled ? 'text-nomi-ink-30' : isSel ? 'text-nomi-ink font-semibold' : 'text-nomi-ink-80')}
+                    >
+                      {option.label}
+                    </span>
+                    <span data-nomi-select-option-description className={cn('min-w-0 text-micro leading-tight text-nomi-ink-60', (option.icon || hasRichRows) ? 'truncate' : 'whitespace-normal text-balance')}>{option.description}</span>
+                  </span>
+                ) : (
+                  <span
+                    data-nomi-select-option-label
+                    className={cn('min-w-0 flex-1 text-caption', searchable ? 'whitespace-normal break-all py-1' : 'truncate', isSel ? 'text-nomi-ink font-semibold' : 'text-nomi-ink-80')}
+                  >
+                    {option.label}
+                  </span>
+                )}
+                {option.trailing ? (
+                  <span
+                    title={option.trailing}
+                    className={cn('shrink-0 max-w-[96px] truncate text-micro leading-none px-1.5 py-[1px] rounded-pill', toneClass(option.trailingTone, 'trailing'))}
+                  >
+                    {option.trailing}
+                  </span>
+                ) : null}
+                {option.chips?.length ? (
+                  <span className="flex shrink-0 items-center gap-1">
+                    {option.chips.slice(0, MAX_ROW_CHIPS).map((chip) => (
+                      <button
+                        key={chip.value}
+                        type="button"
+                        title={chip.label}
+                        aria-label={chip.label}
+                        aria-pressed={chip.active}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={(event) => {
+                          event.preventDefault()
+                          event.stopPropagation()
+                          onChipChange?.(option.value, chip.value)
+                        }}
+                        className={cn(
+                          'max-w-[76px] truncate rounded-pill border px-1.5 py-[1px] text-micro leading-none transition-colors',
+                          chip.active ? 'border-transparent bg-nomi-accent-soft text-nomi-ink' : 'border-nomi-line text-nomi-ink-40 hover:border-nomi-ink-30 hover:text-nomi-accent',
+                          'cursor-pointer',
+                        )}
+                      >
+                        {chip.label}
+                      </button>
+                    ))}
+                    {option.chips.length > MAX_ROW_CHIPS ? (
+                      <span className="text-micro leading-none text-nomi-ink-40">
+                        {t('common.plusMore', { count: option.chips.length - MAX_ROW_CHIPS })}
+                      </span>
+                    ) : null}
+                  </span>
+                ) : null}
+                <span className={cn('shrink-0 w-3.5 grid place-items-center', isSel ? '' : 'invisible')} aria-hidden>
+                  <IconCheck size={14} stroke={1.6} className="text-nomi-accent" aria-hidden />
+                </span>
+              </span>
+            </Combobox.Option>
+            {option.dividerAfter && index < visibleOptions.length - 1 ? <div className="mx-2 my-1 h-px bg-nomi-line-soft" aria-hidden="true" /> : null}
+          </React.Fragment>
+        )
+      }),
+    [visibleOptions, value, hasRichRows, searchable, onChipChange, t],
+  )
+
   // 只画图标：选中项真有图标才收（没有就照旧画字，不出空触发器）。
   const iconOnly = triggerIconOnly && Boolean(selected?.icon || selected?.glyph)
   const triggerButton = (
     <button
       type="button"
       aria-label={ariaLabel}
+      data-board={boardAnchor}
       title={iconOnly ? undefined : title ?? selected?.label ?? (value || undefined)}
       {...(iconOnly ? { 'aria-description': selected?.label } : {})}
       disabled={disabled}
@@ -308,8 +413,8 @@ export function NomiSelect({
               setSearch(event.currentTarget.value)
               combobox.updateSelectedOptionIndex()
             }}
-            aria-label={t('common.searchOptions')}
-            placeholder={t('common.searchOptions')}
+            aria-label={searchPlaceholder || t('common.searchOptions')}
+            placeholder={searchPlaceholder || t('common.searchOptions')}
             classNames={{ input: 'text-caption bg-nomi-paper text-nomi-ink border-nomi-line' }}
           />
         ) : null}
@@ -320,92 +425,7 @@ export function NomiSelect({
         {/* 带图 + 说明的行（模型菜单）每行 46px：240 只放得下 5 行，翻一屏才见「隐藏模型」——放到 8 行高；尾行钉在滚动区外、永远看得见。 */}
         <Combobox.Options ref={optionsRef} data-nomi-select-whole={showWhole ? '' : undefined} className={cn('nowheel nodrag overflow-auto', showWhole ? undefined : hasRichRows ? 'max-h-[380px]' : 'max-h-[240px]')}>
           {visibleOptions.length === 0 ? <Combobox.Empty>{t('common.noMatchingOptions')}</Combobox.Empty> : null}
-          {visibleOptions.map((option, index) => {
-            const isSel = option.value === value
-            return (
-              <React.Fragment key={option.value}>
-              {option.group && option.group !== visibleOptions[index - 1]?.group ? <Combobox.Header>{option.group}</Combobox.Header> : null}
-              <Combobox.Option value={option.value} disabled={option.disabled} active={isSel} title={option.description ? `${option.label} · ${option.description}` : option.label}
-                // 带小字的置灰行自己减淡名字和图标；Mantine 默认整行降透明度会把「为什么点不了」那句也一起抹淡。
-                {...(option.disabled && option.description ? { style: { opacity: 1 } } : {})}>
-                {/* dimmed：整行减淡但仍可点（「能选、眼下不建议」）。不用 disabled——那是"点不了"，
-                    两种语义别混（近期连败的模型仍允许手动选，是拍板过的原则）。 */}
-                <span className={cn('flex min-w-0 items-center gap-2 w-full', option.dimmed ? 'opacity-45' : '', option.description ? 'py-1.5' : '')}>
-                  {option.icon ? <NomiIdentityIcon icon={option.icon} size={option.description ? 'lg' : 'md'} /> : null}
-                  {option.glyph ? <span className={cn('grid shrink-0 place-items-center self-start pt-px', option.disabled ? 'text-nomi-ink-30' : 'text-nomi-ink-60')} aria-hidden>{option.glyph}</span> : null}
-                  {/* `flex-1` 而不是让附注 `ml-auto` 撑开：名字是这一行的主语，剩余宽度先归它，
-                      附注/chip/对勾都是 `shrink-0` 的附属物。没有 flex-1 时名字会被 chip 一路压到 0
-                      宽（2026-09-06 真机：三行只剩「3 家 + 三个 chip」，模型名一个字不剩）。 */}
-                  {/* data 锚点给走查用：「模型名被行尾 chip 挤到 0 宽」这条断言必须量到**这一个** span，
-                      按 class 形状猜会量到图标或对勾（都是十几 px），于是永远红——一条自己骗自己的断言。 */}
-                  {option.description ? (
-                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span
-                        data-nomi-select-option-label
-                        className={cn('min-w-0 truncate text-caption', option.disabled ? 'text-nomi-ink-30' : isSel ? 'text-nomi-ink font-semibold' : 'text-nomi-ink-80')}
-                      >
-                        {option.label}
-                      </span>
-                      {/* 带品牌图的行（模型菜单）：说明只占一行、放不下省略号，全文在整行 title 里；没图的行（方式菜单）说明照旧可换行不截断。 */}
-                      <span data-nomi-select-option-description className={cn('min-w-0 text-micro leading-tight text-nomi-ink-60', option.icon ? 'truncate' : 'whitespace-normal text-balance')}>{option.description}</span>
-                    </span>
-                  ) : (
-                    <span
-                      data-nomi-select-option-label
-                      className={cn('min-w-0 flex-1 text-caption', searchable ? 'whitespace-normal break-all py-1' : 'truncate', isSel ? 'text-nomi-ink font-semibold' : 'text-nomi-ink-80')}
-                    >
-                      {option.label}
-                    </span>
-                  )}
-                  {option.trailing ? (
-                    // max-w + truncate：trailing 是附注（厂商名/价格），不许反客为主挤压 label
-                    //（曾被「即梦会员（本地 CLI）」10 字长名挤乱布局）；悬停 title 看全文。
-                    <span
-                      title={option.trailing}
-                      className={cn('shrink-0 max-w-[96px] truncate text-micro leading-none px-1.5 py-[1px] rounded-pill', toneClass(option.trailingTone, 'trailing'))}
-                    >
-                      {option.trailing}
-                    </span>
-                  ) : null}
-                  {option.chips?.length ? (
-                    <span className="flex shrink-0 items-center gap-1">
-                      {option.chips.slice(0, MAX_ROW_CHIPS).map((chip) => (
-                        <button
-                          key={chip.value}
-                          type="button"
-                          title={chip.label}
-                          aria-label={chip.label}
-                          aria-pressed={chip.active}
-                          onMouseDown={(event) => event.preventDefault()}
-                          onClick={(event) => {
-                            event.preventDefault()
-                            event.stopPropagation()
-                            onChipChange?.(option.value, chip.value)
-                          }}
-                          className={cn(
-                            'max-w-[76px] truncate rounded-pill border px-1.5 py-[1px] text-micro leading-none transition-colors',
-                            chip.active ? 'border-transparent bg-nomi-accent-soft text-nomi-ink' : 'border-nomi-line text-nomi-ink-40 hover:border-nomi-ink-30 hover:text-nomi-accent',
-                            'cursor-pointer',
-                          )}
-                        >
-                          {chip.label}
-                        </button>
-                      ))}
-                      {option.chips.length > MAX_ROW_CHIPS ? (
-                        <span className="text-micro leading-none text-nomi-ink-40">
-                          {t('common.plusMore', { count: option.chips.length - MAX_ROW_CHIPS })}
-                        </span>
-                      ) : null}
-                    </span>
-                  ) : null}
-                  <span className={cn('shrink-0 w-3.5 grid place-items-center', isSel ? '' : 'invisible')} aria-hidden>
-                    <IconCheck size={14} stroke={1.6} className="text-nomi-accent" aria-hidden />
-                  </span>
-                </span>
-              </Combobox.Option>
-              </React.Fragment>
-            )
-          })}
+          {renderedOptionElements}
           {!more && !query && options.some((option) => option.more && option.value !== value) ? (
             <button type="button" onClick={() => { setMore(true); combobox.resetSelectedOption() }} className="w-full px-2 py-1.5 text-left text-caption text-nomi-ink-60">{t('onboardingProviders.modelControls.more')}</button>
           ) : null}
