@@ -8,13 +8,12 @@ import { useTranslation } from 'react-i18next'
 import {
   IconAlertTriangle,
   IconFileText,
-  IconLoader2,
   IconPhoto,
   IconStack2,
   IconVideo,
   IconWaveSine,
 } from '@tabler/icons-react'
-import { DesignBadge, WorkbenchButton } from '../../../design'
+import { DesignBadge, DesignEmptyState, ICON_TIERS, NomiLoadingMark, WorkbenchButton } from '../../../design'
 import { cn } from '../../../utils/cn'
 import { DeferredNodeImage, DeferredNodeVideo } from '../../generationCanvas/nodes/DeferredNodeMedia'
 import { resolveLightweightNodePreview } from '../../generationCanvas/components/canvasNodeLevelOfDetail'
@@ -49,7 +48,7 @@ function EmptyMedia({ kind }: { kind: string }): JSX.Element {
   const Icon = kind === 'video' ? IconVideo : kind === 'audio' ? IconWaveSine : kind === 'text' ? IconFileText : IconPhoto
   return (
     <div className="grid size-full place-items-center text-nomi-ink-30" data-list-media-empty={kind}>
-      <Icon size={28} stroke={1.4} aria-hidden />
+      <Icon size={ICON_TIERS.empty.size} stroke={ICON_TIERS.empty.stroke} aria-hidden />
     </div>
   )
 }
@@ -104,12 +103,12 @@ export function ListCardMedia({ node, height, kind, fit = 'cover', width }: { no
             ) : placeholder ? null : <EmptyMedia kind={execution ?? kind} />}
       {placeholder === 'running' ? (
         <span className={cn('absolute inset-0 z-[1] grid place-items-center text-nomi-ink-60', preview && 'bg-nomi-paper/50')} data-list-media-running>
-          {queued ? t('generationCommon.observability.progress.queued') : <IconLoader2 size={24} stroke={1.6} className="motion-safe:animate-spin" aria-label={t('generationList.generating')} />}
+          {queued ? t('generationCommon.observability.progress.queued') : <NomiLoadingMark size={ICON_TIERS.empty.size} label={t('generationList.generating')} />}
         </span>
       ) : null}
       {placeholder === 'failed' ? (
         <span className="absolute inset-0 z-[1] flex flex-col items-center justify-center gap-1.5 px-4 text-center text-nomi-danger" data-list-media-failed>
-          <IconAlertTriangle size={22} stroke={1.6} aria-hidden />
+          <IconAlertTriangle size={ICON_TIERS.empty.size} stroke={ICON_TIERS.empty.stroke} aria-hidden />
           {node?.error ? <span className="line-clamp-2 text-caption">{generationFailureActions(node.error, node.runs?.[0]).reason}</span> : null}
         </span>
       ) : null}
@@ -130,7 +129,7 @@ export function UnreferencedAssetStrip({ nodeIds, onOpen }: { nodeIds: readonly 
           const preview = resolveLightweightNodePreview(node)
           return (
             <button key={node.id} type="button" onClick={() => onOpen(node.id)} className="inline-flex max-w-[12rem] items-center gap-1.5 rounded-nomi-sm border border-nomi-line bg-nomi-paper p-1 pr-2 text-caption text-nomi-ink-80 hover:border-nomi-ink-30" data-list-unreferenced-asset={node.id}>
-              {preview?.kind === 'image' ? <img src={preview.src} alt="" className="size-7 shrink-0 rounded-nomi-sm object-cover" /> : <span className="grid size-7 shrink-0 place-items-center rounded-nomi-sm bg-nomi-ink-05"><IconPhoto size={14} stroke={1.6} className="text-nomi-ink-40" /></span>}
+              {preview?.kind === 'image' ? <img src={preview.src} alt="" className="size-7 shrink-0 rounded-nomi-sm object-cover" /> : <span className="grid size-7 shrink-0 place-items-center rounded-nomi-sm bg-nomi-ink-05"><IconPhoto size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="text-nomi-ink-40" /></span>}
               <span className="truncate">{node.title || t('generationList.untitled')}</span>
             </button>
           )
@@ -144,11 +143,12 @@ export function GenerationListEmpty({ onBackToCanvas }: { onBackToCanvas: () => 
   const { t } = useTranslation()
   return (
     <div className="grid h-full min-h-[320px] place-items-center" data-list-empty>
-      <div className="grid justify-items-center gap-3 text-center">
-        <span className="grid size-12 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-60"><IconStack2 size={24} /></span>
-        <h2 className="text-body font-semibold text-nomi-ink">{t('generationList.empty')}</h2>
-        <WorkbenchButton size="sm" variant="default" onClick={onBackToCanvas}>{t('generationList.backToCanvas')}</WorkbenchButton>
-      </div>
+      <DesignEmptyState
+        density="inline"
+        icon={<span className="grid size-12 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-60"><IconStack2 size={ICON_TIERS.empty.size} stroke={ICON_TIERS.empty.stroke} aria-hidden /></span>}
+        title={t('generationList.empty')}
+        action={<WorkbenchButton size="sm" variant="default" onClick={onBackToCanvas}>{t('generationList.backToCanvas')}</WorkbenchButton>}
+      />
     </div>
   )
 }

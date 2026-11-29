@@ -49,6 +49,12 @@ import { fileURLToPath } from 'node:url'
 import { discardedCommandOffenders } from './control-contract-discarded-commands.mjs'
 import { copyOffenders } from './control-contract-copy.mjs'
 import { repoRelativePosix } from './lib/repoPaths.mjs'
+import {
+  DESIGN_BYPASS_WRITE_COMMAND,
+  judgeDesignBypassSection,
+  loadDesignBypassBaseline,
+  scanDesignBypassRepo,
+} from './lib/designBypassScan.mjs'
 
 const require = createRequire(import.meta.url)
 const ts = require('typescript')
@@ -259,7 +265,20 @@ const copyFixed = copyBaseline.filter((id) => !copyAll.some((o) => o.id === id))
 // 那份分析要走模块图和 Promise 数据流，塞进本文件会把两种完全不同的判断搅在一起。
 const discarded = discardedCommandOffenders({ root: ROOT, files: SCANNED })
 
-if (offenders.length > 0 || discarded.length > 0 || copyAdded.length > 0) {
+// 规则七（2026-11-29）：design 原子之外不许新增原生 <button>。WorkbenchButton / WorkbenchIconButton / NomiSegmented 等原子已经
+// 带着三档、禁用说明、加载态与图标档，手写 <button> 等于每处重新发明一遍，且之前没有任何门拦。存量逐文件计数进
+// scripts/design-bypass-baseline.json 的 nativeButtons 段，只减不增；扫描器与豁免的原子文件见 scripts/lib/designBypassScan.mjs。
+const nativeButtonVerdict = judgeDesignBypassSection(
+  scanDesignBypassRepo(ROOT).nativeButtons,
+  loadDesignBypassBaseline(ROOT).nativeButtons,
+  {
+    label: '原生 <button>',
+    hint: '用 src/design 的 WorkbenchButton / WorkbenchIconButton（带三档、disabled 说明、loading 态、图标档）或 NomiSegmented / NomiSelect 等现成原子；确实要自造原子，把文件登记进 NATIVE_BUTTON_ATOM_FILES 并写理由',
+    writeCommand: DESIGN_BYPASS_WRITE_COMMAND,
+  },
+)
+
+if (offenders.length > 0 || discarded.length > 0 || copyAdded.length > 0 || nativeButtonVerdict.errors.length > 0) {
   console.error('✗ 控件契约门岗未通过（交互契约 §1.6 C1 / 文案契约 §1.8）：')
   // 两条规则的修法完全不同，别合成一段说。规则二在上面明写「不看 disabled」——
   // 对空 handler 说「去加 disabled」会把人指去加一个多半已经在那儿的属性（2026-09-07 实际踩到）。
@@ -306,13 +325,18 @@ if (offenders.length > 0 || discarded.length > 0 || copyAdded.length > 0) {
     console.error('  报给用户（像 recoverTaskActions.ts 那样 catch 完写回节点状态），此时它就不再 reject。\n')
     for (const d of discarded) console.error(`  · ${d.where}  ${d.handler}={() => void ${d.discarded}}  → ${d.command}（${d.module}）`)
   }
+  if (nativeButtonVerdict.errors.length > 0) {
+    console.error('\n【绕开设计系统原子】design 原子之外新增了原生 <button>（设计系统 §1.8，门岗规则七）：\n')
+    for (const error of nativeButtonVerdict.errors) console.error(`${error}\n`)
+  }
   process.exit(1)
 }
 
+for (const warning of nativeButtonVerdict.warnings) console.log(warning)
 if (copyFixed.length > 0) {
   console.log(`✓ 顺带清掉了 ${copyFixed.length} 条控件文案存量 —— 跑 --update-copy-baseline 把基线降下来。`)
 }
 console.log(
   `✓ 控件交互契约门岗通过：无「点了没反应」「点了失败没人说」的控件（例外 ${ALLOWLIST.size} 条，均已写明理由）；` +
-    `控件文案契约无新增违规（存量 ${copyAll.length} 条在棘轮里）。`,
+    `控件文案契约无新增违规（存量 ${copyAll.length} 条在棘轮里）；原生 <button> 无新增（存量逐文件计数在棘轮里）。`,
 )

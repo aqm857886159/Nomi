@@ -20,7 +20,7 @@
 ### 设计阶段（开始画图前）
 
 1. 通读 §1 设计原则、§2 Tokens、§3 组件库索引
-2. **要加/挪任何控件 → 先过 §1.5 控件层级规则（强制）**：判它是 L1 常驻还是 L2/L3/L4，
+2. **画图前先过四条确定性筛子（`docs/engineering/design-pipeline.md` 第 1 步，2026-11-29 用户拍板）**：熟悉性收敛（一致只是保底、比现状更好才是目标）、删冗余与解释性废话、图标盲测确定性、组件几何 100% 走系统——有唯一解的直接算完，只把无唯一解的偏好留给用户选。**要加/挪任何控件 → 过 §1.5 控件层级规则（强制）**：判它是 L1 常驻还是 L2/L3/L4，
    查这个面的常驻预算还够不够，确认这个动作**在别处是不是已经有家了**（一功能一个家）。
    跳过这一步 = 又给某个面加一个平铺按钮。
    **只要画的东西会随数据变多、变长、变窄（图片数、名字、文案、列表）→ 再过「会被数据撑开的地方」一节**：先数最大值，每处画空 / 常见 / 最大 / 最长文字四种，并写进边界表。
@@ -36,7 +36,7 @@
 5. Tailwind 类名优先用 token 化的（`text-nomi-ink`、`bg-nomi-paper`、`rounded-nomi`），不写 `#22201b`、`bg-[#fff]`
 6. 字体大小用 §2.3 表的 token，不写随意 `text-[13.7px]`
 7. 间距用 4 的倍数（4/8/12/16/24），不写 7px 11px
-8. 图标全部用 `@tabler/icons-react`，stroke 1.5，size 取 §6 规定
+8. 图标全部用 `@tabler/icons-react`，size / stroke 取 §6 四档（`ICON_TIERS`）；放进 `WorkbenchButton`/`WorkbenchIconButton` 里的图标不传数值，由按钮 `iconTier` 说了算；加载圈一律用 `NomiLoadingMark`
 
 ### Review 阶段（合 PR 前）
 
@@ -464,6 +464,11 @@ DaVinci Resolve 确实有「选中跟随播放头」，但它是 **opt-in 且默
 | 纯图标按钮没有名字（`aria-label` / `title`） | ✅ `check:icon-semantics` 规则三（原生 `<button>` 全是图标且无名字；带 `{...spread}` 的不判） | 「≤3 个动作该不该摆出来」是构图判断，人看 |
 | 同一动作第二种说法 | ✅ `check:controls`（owner = GLOSSARY「动作词」表，只覆盖已登记的**撤销 / 删除 / 关闭 / 取消 / 生成 / 确认**六组；整条文案相等才判，`确认删除` 不判） | 别的动作要管 → 先进 GLOSSARY |
 | icon 不在词典 | ✅ `check:icon-semantics`（新图标必须登记进 §6；**「同一动作两个图标」那一条本来就在这道门岗里，不重做**） | — |
+| design 原子之外的原生 `<button>`（2026-11-29） | ✅ `check:controls` 规则七（逐文件计数，只减不增；定义原子的文件登记在 `NATIVE_BUTTON_ATOM_FILES` 并写理由；新代码用 `WorkbenchButton` / `WorkbenchIconButton` / `NomiSegmented` 等现成原子） | 该用哪个原子、要不要新建原子是设计判断，先看 `src/design` |
+| 手写加载圈 `IconLoader*` / `animate-spin`（2026-11-29） | ✅ `check:icon-semantics` 规则五（应为 `NomiLoadingMark`，按钮加载态走 `WorkbenchButton` 的 `loading`） | — |
+| Tabler 图标 size / stroke 不在 `ICON_TIERS` 四档（2026-11-29） | ✅ `check:icon-semantics` 规则六（见 §6） | 「这个图标该落哪一档」是构图判断，人看 |
+
+> 以上三条同一份扫描器 `scripts/lib/designBypassScan.mjs`、同一份基线 `scripts/design-bypass-baseline.json`，自证 `scripts/designBypassScan.test.mjs`。清掉存量后跑 `node scripts/lib/designBypassScan.mjs --write-baseline` 收紧（只许变小）。批量替换会带出可见差异（按钮高度、图标档），先出图再改。
 | **一屏只有一个主动作** | ❌ 构图判断，AST 测不出来 | 样张阶段人眼（设计卡 ★1：谁在什么时刻做完哪件事） |
 | **这个动作有没有公认图形** | ❌ | §6 盲测：遮住文字，说得出它干嘛吗 |
 | **这个控件该不该存在** | ❌ | §1.5.2 一功能一个家 |
@@ -790,12 +795,12 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 
 ### 3.3 状态 status
 
-| 组件 | 用途 | 采纳现状（2026-09-07 实测）|
+| 组件 | 用途 | 采纳现状（2026-11-29 核实）|
 |---|---|---|
-| `DesignBadge` | 通用语义徽章，收**封闭 tone 词表**（neutral/info/success/warning/danger），不透传裸 `color` | ⚠️ **生产 0 调用**。保留待推广——画布侧另有 5 份手写徽章（`NodeQueuedBadge` / `NodeLockBadge` / `NodeDeconstructionBadge` / `TechnicalReviewBadge` / `ShotMountBadges`）|
-| `StatusBadge` | 同一套 tone 词表，`radius='md'` + 字距，形态偏「状态胶囊」 | ⚠️ **生产 0 调用**（旧文写的「含 data-status 切换样式」不存在，它只有 `tone`）。与 `DesignBadge` 是近重复，合并归属刀 4 |
-| `DesignProgress` | 进度条 | 4 个文件 |
-| `DesignEmptyState` | 面板级空态（居中 icon + 标题 + 说明 + 可选行动）。`density='panel'`(py-20) / `'inline'`(py-12) | 9 个文件（库页/面板族）。⚠️ **画布节点族没收口**：`nodes/render/NodeEmptyState.tsx`（+ `CardCommon.tsx:55` 的 `EmptyStateLauncher`）、`NodeDeconstructionPanel.tsx:326`、`components/CanvasEmptyState.tsx` 三份并行——它们在 ~180px 卡片里排版且本身可点，是另一个形态，要合并得先定形态。仅用于面板级居中空态；列表行/popover 的 `text-micro` 一行内联提示不归它 |
+| `DesignBadge` | 紧凑状态/分类标签（`radius='sm'`），收**封闭 5 色 tone 词表**（neutral/info/success/warning/danger），不透传裸 `color` | 1 个生产文件（`GenerationListParts.tsx` 的 `ListStatusTag`）；画布侧仍有 4 份手写徽章待迁（`NodeQueuedBadge` / `NodeDeconstructionBadge` / `TechnicalReviewBadge` / `ShotMountBadges`）|
+| `StatusBadge` | 同一套 tone 词表，`radius='md'` + `size='sm'` + 字距，用于凭据/状态胶囊 | 1 个生产文件（`ModelSettingsHome.tsx`）。与 `DesignBadge` 共用 tone 词表，新增徽章二选一、不手写裸色胶囊 |
+| `DesignProgress` | 进度条 | 5 个文件（含任务中心 `TaskCenterPanel`）|
+| `DesignEmptyState` | 面板级空态（居中 icon + 标题 + 说明 + 可选行动）。`density='panel'`(py-20) / `'inline'`(py-12) | 11 个文件（库页/面板族 + `TaskCenterPanel` + `GenerationListParts`）。⚠️ **画布节点族没收口**：`nodes/render/NodeEmptyState.tsx`（+ `CardCommon.tsx:55` 的 `EmptyStateLauncher`）、`NodeDeconstructionPanel.tsx:326`、`components/CanvasEmptyState.tsx` 三份并行——它们在 ~180px 卡片里排版且本身可点，是另一个形态，要合并得先定形态。仅用于面板级居中空态；列表行/popover 的 `text-micro` 一行内联提示不归它 |
 
 > 2026-09-07 删除：`DesignAlert`（生产 0 调用，且透传裸 Mantine `color` 绕过 tone 词表）。
 
@@ -876,7 +881,7 @@ mark 是 **28×28 viewBox 的圆角方块**：深色底（`oklch(0.22 0.01 80)` 
 | `NomiLogoMark` | 纯 logo 方块（无字）| `size=24` | 只需要标记、不需要字标处（消息头像、按钮内、AI 入口）|
 | `NomiBrand` | mark + 字标横排 | `markSize=26 wordSize=17` | 完整品牌签名（顶栏、开屏）|
 | `NomiAILabel` | mark +「Nomi {suffix}」，suffix 灰字 | `markSize=22 wordSize=14`，`suffix='AI'` | 标注「这是 Nomi 的某个 AI 助手」，suffix 传 `生成`/`创作` |
-| `NomiLoadingMark` | **全仓唯一的加载动画**：旋转的 logo mark | `size=18` | 一切 loading/spinner——别自己用 `IconLoader2`+`animate-spin`（§14 有 1 处违规）|
+| `NomiLoadingMark` | **全仓唯一的加载动画**：旋转的 logo mark | `size=18` | 一切 loading/spinner——别自己用 `IconLoader2`+`animate-spin`（`check:icon-semantics` 规则五拦新增，存量在 `design-bypass-baseline.json` 的 `loadingSpinners`）|
 | `NomiStepper` | 创作/生成/预览 三段 pill 切换器 | — | 顶栏工作区切换，唯一处 |
 | `NomiAgentFace` | **Agent 形象（Nomi 这个角色）**：logo 同一块底色（`--nomi-logo-ground`）、同一个圆角比例（25%）的形 + 两只眼。`variant="live"` 是顶栏入口的活形象（五种姿态之间按形变 token 连续变形、空闲 / 有新消息时约 20 秒眨一次、在跑转弧；眼睛不跟鼠标；「等你确认」不是一副脸，胶囊 / 角标由入口自己画）；`variant="mark"` 是静态脸，不动、不带状态 | live `size=26`（舞台边长，顶栏 28px 按钮里）；mark `size=16` | 只有两处：顶栏最右的 Nomi 入口（`ShellNomiEntry`，2026-11-22 NomiEntryTopbar 板取代右下小球）、聊天身份行（`NomiIdentityRow`）。App 图标、营销字标、加载标照旧用 logo（拍板 `docs/design/boards/2026-10-27-agent-persona/`）|
 
@@ -1193,7 +1198,7 @@ showUndoToast({ message, onUndo, isUndoable, watchUndoable })
 | 条档（节点浮条、顶栏图标、生成框参考入口） | 18 | 1.8 |
 | 空态档（节点大 / 中空态） | 24 | 1.5 |
 
-四档的代码真相源是 `src/design/iconTiers.ts` 的 `ICON_TIERS` / `ICON_TIER_CLASSES`；生产组件按场景引用，不在调用处写新数值。Sidebar 分类图标和弹窗 / 卡片头部图标若不属于这四个 F1 面，沿用各自现有合同。
+四档的代码真相源是 `src/design/iconTiers.ts` 的 `ICON_TIERS` / `ICON_TIER_CLASSES`；生产组件按场景引用，不在调用处写新数值。门岗覆盖整个 `src/`（2026-11-29）：Tabler 图标手传的 size / stroke 不在四档，`check:icon-semantics` 规则六按文件计数拦，存量在 `scripts/design-bypass-baseline.json` 的 `iconTierDeviations`，只减不增；ShellTopBar 等 F1 面恒为 0，不许进基线。
 
 **图标多大，按钮说了算（2026-10-24 用户拍板）。** `WorkbenchButton` / `WorkbenchIconButton` 收 `iconTier`（默认 `tool`，就是下面那条 16 / 2），按钮把档位类挂在自己身上，里面的图标**不传 size / stroke**——传了会被按钮的 `[&>svg]` 静默盖掉；也不许包一层 span 绕开选择器。下拉触发器给 `WorkbenchButton` 传 `chevron`，按钮自己在末尾画 ▾（恒为角标档），调用处不再自己放箭头。自带图标槽的其它容器（空态图标盘、顶栏图标钮）同样挂 `ICON_TIER_CLASSES`；只有不在任何容器里的裸图标才把 `ICON_TIERS` 的数值传给 Tabler。门岗：`check:icon-semantics` 规则四（存量按文件计数，只减不增）。
 
