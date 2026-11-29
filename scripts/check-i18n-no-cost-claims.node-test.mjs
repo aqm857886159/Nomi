@@ -158,7 +158,10 @@ test('T-5 Onboarding 拍板公开价与充值步骤：只认登记键的精确�
 test('任务中心结算回执积分与已退回词条：只放行登记键的精确原句，改写或换键必红', () => {
   const rowZh = { settledCredits: '{{amount}} 积分', settledRefunded: '0 积分 · 已退回' }
   const rowEn = { settledCredits: '{{amount}} credits', settledRefunded: '0 credits · refunded' }
-  assert.equal(scanDictionaries(dict({ taskCenter: { row: rowZh } }, { taskCenter: { row: rowEn } })).hits.length, 0)
+  const footerZh = { todaySpent: '今天 {{amount}} 积分' }
+  const footerEn = { todaySpent: 'Today {{amount}} credits' }
+  assert.equal(scanDictionaries(dict({ taskCenter: { row: rowZh, footer: footerZh } }, { taskCenter: { row: rowEn, footer: footerEn } })).hits.length, 0)
   assert.equal(scanDictionaries(dict({ taskCenter: { row: { ...rowZh, settledRefunded: '免费未扣费' } } }, { taskCenter: { row: rowEn } })).hits.length, 1)
-  assert.equal(scanDictionaries(dict({ other: rowZh }, { other: rowEn })).hits.length, 4)
+  assert.equal(scanDictionaries(dict({ taskCenter: { footer: { todaySpent: '今天免费 0 积分' } } }, { taskCenter: { footer: footerEn } })).hits.length, 1)
+  assert.equal(scanDictionaries(dict({ other: { ...rowZh, ...footerZh } }, { other: { ...rowEn, ...footerEn } })).hits.length, 6)
 })

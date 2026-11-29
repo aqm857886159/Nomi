@@ -406,8 +406,10 @@ try {
   const taskButton = getWin().locator('[data-task-center-trigger="true"]').first()
   assert(await taskButton.isVisible(), '有任务时显示“任务”入口')
   await expect(taskButton).toHaveAccessibleName(uiText('zh-CN', 'taskCenter.title'))
-  const pending = taskButton.locator('[data-task-center-count="2"]')
-  assert(await expect(pending).toHaveText('2').then(() => true, () => false), '任务入口显示待处理数量 2')
+  await expect(taskButton).toHaveAttribute('data-task-center-tone', 'busy')
+  await expect(taskButton).toHaveAttribute('data-task-center-pending', '2')
+  const progressRing = taskButton.locator('[data-task-center-ring="true"]')
+  assert(await progressRing.isVisible(), '有活跃任务时顶栏按钮渲染 D2b 进度环（无旧数字徽标）')
 
   const darkTopbar = getWin().locator('[data-shell-topbar]').first()
   await snap('01-dark-topbar.png', darkTopbar)

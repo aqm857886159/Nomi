@@ -36,8 +36,9 @@ it('unknown/in-flight history rows cannot offer ordinary retry; bulk retry reads
     entry({ nodeId: 'quota', state: 'error', error: '429 concurrency limit exceeded' }),
   ], batches, nodes: [node('unknown', { status: 'error', error: unknown }), node('flight', { status: 'error', error: inFlight }), node('quota', { status: 'error', error: '429 concurrency limit exceeded' })], fallbackTitle: 'Shot', now: 2000 })
   expect(view.rows.filter(row => row.nodeId !== 'quota').every(row => row.action === null)).toBe(true)
+  expect(view.rows.find(row => row.nodeId === 'unknown')?.historyAttempts?.every(attempt => attempt.action === null)).toBe(true)
   expect(view.rows.filter(row => row.action?.kind === 'retry_generation').map(row => row.nodeId)).toEqual(['quota'])
-  expect(view.summary.failed).toBe(4)
+  expect(view.summary.failed).toBe(3)
 })
 
 describe('buildTaskCenterView', () => {
@@ -136,7 +137,7 @@ describe('buildTaskCenterView', () => {
     expect(recovered.summary.failed).toBe(0)
   })
 
-  it('同一节点更早的那条仍按它自己的结局记（只有最新一条以节点为准）', () => {
+  it('同一节点更早的那条折叠进 historyAttempts 且按它自己的结局记（只有最新一条以节点为准）', () => {
     const view = buildTaskCenterView({
       entries: [
         entry({ id: 'b1:old', nodeId: 'n', state: 'error', startedAt: 1, endedAt: 2 }),
@@ -147,7 +148,11 @@ describe('buildTaskCenterView', () => {
       fallbackTitle: '未命名',
       now: 2000,
     })
-    expect(view.rows.find((row) => row.id === 'b1:old')).toMatchObject({ group: 'done', outcome: 'error' })
+    expect(view.rows).toHaveLength(1)
+    expect(view.rows[0]).toMatchObject({ id: 'b2:new', group: 'done', outcome: 'success', attemptCount: 2 })
+    expect(view.rows[0]?.historyAttempts).toEqual([
+      expect.objectContaining({ id: 'b1:old', attemptIndex: 1, outcome: 'error' }),
+    ])
   })
 
   it('分组排序：进行中 → 排队中（按波次）→ 已完成（新的在前）', () => {
@@ -232,8 +237,11 @@ describe('settled attempts retain their own outcome during regeneration', () => 
       batches, nodes: [node('n1', { status: 'running', progress: { phase: 'generating', updatedAt: 2000 } })],
       fallbackTitle: '图片', now: 22000,
     })
-    expect(view.rows.find(row => row.id === 'old')?.phaseText).not.toContain('生成中')
-    expect(view.rows.find(row => row.id === 'new')?.phaseText).toContain('生成中')
+    expect(view.rows).toHaveLength(1)
+    expect(view.rows[0]).toMatchObject({ id: 'new', attemptCount: 2 })
+    expect(view.rows[0]?.phaseText).toContain('生成中')
+    expect(view.rows[0]?.historyAttempts?.[0]?.id).toBe('old')
+    expect(view.rows[0]?.historyAttempts?.[0]?.phaseText).not.toContain('生成中')
   })
 })
 
@@ -258,10 +266,15 @@ describe('出高清那一行按样片号认（D-1126-sd-hd-retry-route）', () =
     expect(view.summary.failed).toBe(1)
   })
 
-  it('更早的出高清失败行（之后又照常生成过）同样只走再出高清，不走普通重试', () => {
+  it('更早的出高清失败行（之后又照常生成过）折叠进历史记录但仍保留只走再出高清，不走普通重试', () => {
     const later = entry({ id: 'later', batchId: 'b1', nodeId: 'v', state: 'success', enqueuedAt: T0 + 3 * HOUR })
     const view = buildTaskCenterView({ entries: [hdRow(), later], batches, nodes: [sampleNode()], fallbackTitle: 'Shot', now: T0 + 4 * HOUR })
-    expect(view.rows.find((row) => row.id === 'hd')?.action).toEqual({ kind: 'retry_sample_final', nodeId: 'v', sampleFinal: { draftTaskId: 'draft-1', resolution: '1080p' } })
+    expect(view.rows).toHaveLength(1)
+    expect(view.rows[0]?.historyAttempts?.find((attempt) => attempt.id === 'hd')?.action).toEqual({
+      kind: 'retry_sample_final',
+      nodeId: 'v',
+      sampleFinal: { draftTaskId: 'draft-1', resolution: '1080p' },
+    })
   })
 
   it('样片过期 / 不在了：如实留着失败，不给任何重试（不退回重新出样片）', () => {
@@ -372,14 +385,16 @@ describe('持久化 node.runs[] 合流去重与重开项目不失忆', () => {
 
     expect(view.rows.some((r) => r.nodeId === 'other-proj-node')).toBe(false)
     expect(view.summary.pausedBatchId).toBeUndefined()
-    expect(view.rows.filter((r) => r.nodeId === 'n1')).toHaveLength(2)
-    expect(view.rows[0]).toMatchObject({ id: 'ba:n1', outcome: 'success', settledCredits: 0.8 })
-    expect(view.rows[1]).toMatchObject({ id: 'run:run-history-0', outcome: 'error', settledCredits: 0, action: null, historical: true })
+    expect(view.rows.filter((r) => r.nodeId === 'n1')).toHaveLength(1)
+    expect(view.rows[0]).toMatchObject({ id: 'ba:n1', outcome: 'success', settledCredits: 0.8, attemptCount: 2 })
+    expect(view.rows[0]?.historyAttempts).toEqual([
+      expect.objectContaining({ id: 'run:run-history-0', attemptIndex: 1, outcome: 'error', settledCredits: 0, action: null }),
+    ])
     expect(view.summary.failed).toBe(0)
     expect(resolveTaskButtonTone(view.summary)).toBe('idle')
   })
 
-  it('节点先失败（0 积分退回）后重试成功（1.5 积分）：历史两笔账目都在，summary.failed === 0，顶栏恢复安静且旧失败行不挂重试', () => {
+  it('节点先失败（0 积分退回）后重试成功（1.5 积分）：一镜一行折叠历史两笔账目，summary.failed === 0，顶栏安静且旧失败不挂重试', () => {
     const nodes = [
       node('n-retried', {
         status: 'success',
@@ -402,18 +417,115 @@ describe('持久化 node.runs[] 合流去重与重开项目不失忆', () => {
     expect(inSession.summary).toEqual(fastInSession)
     expect(inSession.summary.failed).toBe(0)
     expect(resolveTaskButtonTone(inSession.summary)).toBe('idle')
-    expect(inSession.rows).toHaveLength(2)
-    expect(inSession.rows[0]).toMatchObject({ outcome: 'success', settledCredits: 1.5 })
-    expect(inSession.rows[1]).toMatchObject({ outcome: 'error', settledCredits: 0, action: null, historical: true })
+    expect(inSession.rows).toHaveLength(1)
+    expect(inSession.rows[0]).toMatchObject({ outcome: 'success', settledCredits: 1.5, attemptCount: 2 })
+    expect(inSession.rows[0]?.historyAttempts).toEqual([
+      expect.objectContaining({ attemptIndex: 1, outcome: 'error', settledCredits: 0, action: null }),
+    ])
+    expect(inSession.todayLedger).toEqual({ spentCredits: 1.5, refundedCount: 1, hasReceipts: true })
 
-    // 关窗重开（entries 为空）：同样保留两笔账目，不把顶栏锁成红灯，旧失败行不挂重试按钮
+    // 关窗重开（entries 为空）：同样折叠保留两笔账目，不把顶栏锁成红灯，旧失败不挂重试按钮
     const reopened = buildTaskCenterView({ projectId: 'project-test', entries: [], batches: {}, nodes, fallbackTitle: 'Shot', now: T0 + 6000 })
     const fastReopened = summarizeTaskCenterGeneration({ projectId: 'project-test', entries: [], batches: {}, nodes })
     expect(reopened.summary).toEqual(fastReopened)
     expect(reopened.summary.failed).toBe(0)
     expect(resolveTaskButtonTone(reopened.summary)).toBe('idle')
-    expect(reopened.rows).toHaveLength(2)
-    expect(reopened.rows[1]).toMatchObject({ id: 'run:run-1-fail', outcome: 'error', settledCredits: 0, action: null, historical: true })
+    expect(reopened.rows).toHaveLength(1)
+    expect(reopened.rows[0]?.historyAttempts).toEqual([
+      expect.objectContaining({ id: 'run:run-1-fail', attemptIndex: 1, outcome: 'error', settledCredits: 0, action: null }),
+    ])
+  })
+
+  it('D2a/D2b：已完成未过期样片直接提供「出高清」动作、已过期不给；活跃批次计算整体进度环百分比与今日账单', () => {
+    const sampleDraft = {
+      id: 'res-sample-hd',
+      type: 'video' as const,
+      url: 'nomi-local://asset/p/sample.mp4',
+      thumbnailUrl: 'nomi-local://asset/p/sample-poster.jpg',
+      taskId: 'task-sample-hd-1',
+      model: 'doubao-seedance-2.5-sample',
+      createdAt: T0,
+      remoteExpiresAt: T0 + 6 * HOUR,
+      settledCredits: 0.8,
+      provenance: {
+        provider: 'apimart',
+        timestamp: T0,
+        cost: { amount: 0.8, currency: 'credits', unit: 'actual' as const },
+        params: { extras: { archetype: { id: 'seedance-2.5-apimart-sample', modeId: 'text_to_video' }, modelKey: 'doubao-seedance-2.5-sample', modelVendor: 'apimart' } },
+      },
+    }
+    const batchMap: Record<string, GenerationQueueBatch> = {
+      b6: { id: 'b6', projectId: 'project-test', createdAt: T0, total: 3, cancelRequested: false, paused: false, consecutiveFailures: 0 },
+    }
+    const nodes = [
+      node('s-sample', {
+        kind: 'video',
+        status: 'success',
+        result: sampleDraft,
+        runs: [{ id: 'run-s1', status: 'success', taskId: 'task-sample-hd-1', resultId: 'res-sample-hd', settledCredits: 0.8, remoteExpiresAt: T0 + 6 * HOUR, startedAt: T0, updatedAt: T0 + 2000, completedAt: T0 + 2000 }],
+      }),
+      node('s-running', {
+        kind: 'image',
+        status: 'running',
+        progress: { phase: 'polling', percent: 60, updatedAt: T0 + 5000 },
+      }),
+      node('s-queued', { kind: 'image', status: 'idle' }),
+      node('s-yesterday', {
+        kind: 'image',
+        status: 'success',
+        runs: [{ id: 'run-yday', status: 'success', taskId: 't-old', settledCredits: 9.9, startedAt: T0 - 30 * HOUR, updatedAt: T0 - 30 * HOUR, completedAt: T0 - 30 * HOUR }],
+      }),
+    ]
+    const liveEntries = [
+      entry({ id: 'b6:s-sample', batchId: 'b6', nodeId: 's-sample', state: 'success', enqueuedAt: T0, startedAt: T0, endedAt: T0 + 2000 }),
+      entry({ id: 'b6:s-running', batchId: 'b6', nodeId: 's-running', state: 'running', enqueuedAt: T0, startedAt: T0 + 1000 }),
+      entry({ id: 'b6:s-queued', batchId: 'b6', nodeId: 's-queued', state: 'queued', enqueuedAt: T0 }),
+    ]
+    const view = buildTaskCenterView({ projectId: 'project-test', entries: liveEntries, batches: batchMap, nodes, fallbackTitle: 'Shot', now: T0 + HOUR })
+    const fast = summarizeTaskCenterGeneration({ projectId: 'project-test', entries: liveEntries, batches: batchMap, nodes })
+    expect(view.summary).toEqual(fast)
+    // 批次内 3 镜：1 完成(100) + 1 运行中(60) + 1 排队(0) = 53%
+    expect(view.summary.overallProgressPercent).toBe(53)
+    expect(view.rows.find((r) => r.nodeId === 's-sample')).toMatchObject({
+      isBatchMember: true,
+      batchTotal: 3,
+      thumbnailUrl: 'nomi-local://asset/p/sample-poster.jpg',
+      action: { kind: 'make_sample_hd', nodeId: 's-sample', sampleFinal: { draftTaskId: 'task-sample-hd-1', resolution: '1080p' } },
+    })
+    // 今日账单只计今天（0.8），绝不混入昨天的 9.9
+    expect(view.todayLedger).toEqual({ spentCredits: 0.8, refundedCount: 0, hasReceipts: true })
+
+    // 样片过期后不提供「出高清」按钮
+    const expiredView = buildTaskCenterView({ projectId: 'project-test', entries: [], batches: {}, nodes: [nodes[0]!], fallbackTitle: 'Shot', now: T0 + 8 * HOUR })
+    expect(expiredView.rows[0]?.action).toBeNull()
+  })
+
+  it('同镜头 60 秒内先失败再重试在跑：失败条目绝不误匹配新在跑 run，折叠历史恰好 1 条不重复', () => {
+    const quickNodes = [
+      node('n-quick', {
+        status: 'running',
+        progress: { phase: 'polling', percent: 80, updatedAt: T0 + 12_000 },
+        runs: [
+          { id: 'run-2-running', status: 'running', taskId: 't-2', progress: { phase: 'polling', percent: 80, updatedAt: T0 + 12_000 }, startedAt: T0 + 10_000, updatedAt: T0 + 12_000 },
+          { id: 'run-1-failed', status: 'error', taskId: 't-1', error: '提示词未通过安全审核 (content_policy_violation)', settledCredits: 0, startedAt: T0 + 1_000, updatedAt: T0 + 3_000, completedAt: T0 + 3_000 },
+        ],
+      }),
+    ]
+    const quickEntries = [
+      entry({ id: 'b1:n-quick', batchId: 'b1', nodeId: 'n-quick', state: 'error', error: '提示词未通过安全审核 (content_policy_violation)', enqueuedAt: T0 + 900, startedAt: T0 + 1_000, endedAt: T0 + 3_000 }),
+      entry({ id: 'b2:n-quick', batchId: 'b2', nodeId: 'n-quick', state: 'running', enqueuedAt: T0 + 9_900, startedAt: T0 + 10_000 }),
+    ]
+    const quickBatches: Record<string, GenerationQueueBatch> = {
+      b1: { id: 'b1', projectId: 'project-test', createdAt: T0 + 900, total: 1, cancelRequested: false, paused: false, consecutiveFailures: 1 },
+      b2: { id: 'b2', projectId: 'project-test', createdAt: T0 + 9_900, total: 1, cancelRequested: false, paused: false, consecutiveFailures: 0 },
+    }
+    const view = buildTaskCenterView({ projectId: 'project-test', entries: quickEntries, batches: quickBatches, nodes: quickNodes, fallbackTitle: 'Shot', now: T0 + 12_000 })
+    const fast = summarizeTaskCenterGeneration({ projectId: 'project-test', entries: quickEntries, batches: quickBatches, nodes: quickNodes })
+    expect(view.summary).toEqual(fast)
+    expect(view.rows).toHaveLength(1)
+    expect(view.rows[0]).toMatchObject({ id: 'b2:n-quick', group: 'running', percent: 80, attemptCount: 2 })
+    expect(view.rows[0]?.historyAttempts).toHaveLength(1)
+    expect(view.rows[0]?.historyAttempts?.[0]).toMatchObject({ attemptIndex: 1, outcome: 'error', settledCredits: 0 })
   })
 
   it('重开项目时仅存在遗留失败历史：面板保留 0 积分已退回与单行重试，但不永久把全局顶栏锁红', () => {
@@ -450,7 +562,7 @@ describe('持久化 node.runs[] 合流去重与重开项目不失忆', () => {
         fallbackTitle: 'Shot',
         now: T0 + 2000,
       })
-      expect(enView.rows.find((r) => r.id === 'e-raw')?.phaseText).toBe('Generation failed')
+      expect(enView.rows.find((r) => r.id === 'e-raw')?.phaseText).toBe(i18n.t('taskCenter.row.failed'))
       expect(enView.rows.find((r) => r.id === 'e-raw')?.phaseText).not.toContain('generation failed upstream')
       expect(enView.rows.find((r) => r.id === 'e-mod')?.phaseText).not.toContain('content_policy_violation')
 
@@ -463,7 +575,7 @@ describe('持久化 node.runs[] 合流去重与重开项目不失忆', () => {
         fallbackTitle: 'Shot',
         now: T0 + 2000,
       })
-      expect(zhView.rows[0]?.phaseText).toBe('生成失败')
+      expect(zhView.rows[0]?.phaseText).toBe(i18n.t('taskCenter.row.failed'))
     } finally {
       await i18n.changeLanguage(prevLang)
     }

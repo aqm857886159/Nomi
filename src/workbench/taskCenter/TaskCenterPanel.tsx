@@ -1,27 +1,32 @@
-// 任务中心面板（右上浮卡：不遮画布、不 dim、ESC/点外关）。
-// 方案：docs/plan/2026-08-02-task-center-queue.md，样张 2026-08-02 拍板。
-//
-// 只负责画；分组/排序/可取消性判定全在纯函数 taskCenterEntries.ts（可单测）。
+// 任务中心面板（D2a 拍板稿：按批分组 + 一镜一行缩略图 + ▾ 折叠历次重试 + 样片直出高清 + 简洁今日账单底栏）。
+// 只负责画；分组/排序/可取消性/今日账单判定全在纯函数 taskCenterEntries.ts（可单测）。
 import React, { type JSX } from 'react'
 import { useGenerationFeedbackClock } from '../observability/useGenerationFeedback'
 import { useTranslation } from 'react-i18next'
 import { Portal } from '@mantine/core'
-import { IconAlertTriangle, IconCheck, IconClock, IconLock, IconProgress, IconX } from '@tabler/icons-react'
+import {
+  IconAlertTriangle,
+  IconCheck,
+  IconChevronDown,
+  IconChevronRight,
+  IconClock,
+  IconProgress,
+  IconX,
+} from '@tabler/icons-react'
 import type { ExportJobSnapshot } from '../../../electron/shared/contracts/exportJobManager'
 import { runExportJobTaskAction } from './exportJobTaskAction'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodeProjection'
 import { useGenerationQueueStore } from '../generationCanvas/runner/generationQueueStore'
 import { requestTaskCancel } from '../generationCanvas/runner/localTaskControl'
-// 重试复用既有链路（单发 confirmAndRunNode / 批量 confirmAndRunPlan），不另起一套付费路径。
+// 重试与出高清复用既有链路（单发 confirmAndRunNode / 批量 confirmAndRunPlan），不另起一套付费路径。
 import { confirmAndRunNode } from '../generationCanvas/runner/generationRunController'
 // 重新拉取与节点上那颗按钮同一条路（查询，不花钱），项目身份在点击这一刻签发。
 import { recoverNodeResult } from '../generationCanvas/runner/recoverTaskActions'
 import { withProjectAction } from '../project/projectCanvasReadSurface'
 import { retryFailedGenerationRows, splitFailedRetries } from './retryFailedRows'
-import { buildTaskCenterView, formatElapsed, summarizeTaskCenterRows, type TaskCenterRow, type TaskCenterView } from './taskCenterEntries'
+import { buildTaskCenterView, summarizeTaskCenterRows, type TaskCenterRow, type TaskCenterView } from './taskCenterEntries'
 import { formatCreditValue } from '../generationCanvas/spend/sendCostFormat'
-import type { TranslationKey } from '../../i18n/translationKey'
 import { notify } from '../../ui/notificationPolicy'
 import {
   DesignEmptyState,
@@ -29,26 +34,34 @@ import {
   ICON_TIERS,
   NOMI_OVERLAY_Z_INDEX,
   NomiLoadingMark,
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
   useFloatingOutsideDismiss,
   WorkbenchButton,
   WorkbenchIconButton,
 } from '../../design'
 import { currentWorkbenchFloatingTopOffset } from '../../ui/app-shell/windowChrome'
 import type { ProductionRunSummary } from '../../../electron/shared/contracts/productionRunTypes'
-import { TASK_CENTER_GROUPS, type TaskCenterGroup, type TaskCenterProjection } from './taskCenterProjection'
+import {
+  TASK_CENTER_GROUPS,
+  type TaskCenterGroup,
+  type TaskCenterHistoryAttempt,
+  type TaskCenterProjection,
+} from './taskCenterProjection'
 import { buildProductionRunTaskRows, productionRunTaskLabels } from './productionRunTaskCenter'
 import { buildExportJobTaskRows, exportJobTaskLabels } from './exportJobTaskCenter'
 import { ProductionRunTaskCard } from '../production/ProductionRunTaskCard'
 import { useProductionStatus } from '../production/useProductionStatus'
 import { logRendererError } from '../../desktop/rendererLog'
+import { TaskRow } from './TaskCenterRow'
+
+export { TaskRow }
 
 const PANEL_WIDTH = 380
 const RIGHT_OFFSET = 12
-const EMPTY_VIEW: TaskCenterView = { rows: [], summary: { running: 0, queued: 0, attention: 0, failed: 0, cancellable: 0 } }
+const EMPTY_VIEW: TaskCenterView = {
+  rows: [],
+  summary: { running: 0, queued: 0, attention: 0, failed: 0, cancellable: 0 },
+  todayLedger: { spentCredits: 0, refundedCount: 0, hasReceipts: false },
+}
 
 type Props = {
   projectId?: string | null
@@ -61,10 +74,77 @@ type Props = {
   onRevealNode?: (nodeId: string) => void
 }
 
+type BatchGroupView = {
+  batchId: string
+  rows: TaskCenterRow[]
+  doneCount: number
+  totalCount: number
+  progressPercent: number
+  hasActive: boolean
+  cancellableCount: number
+  retryableFailedCount: number
+  dominantGroup: TaskCenterGroup
+}
+
+function buildBatchGroups(generationRows: readonly TaskCenterRow[]): {
+  batchGroups: BatchGroupView[]
+  standaloneRows: TaskCenterRow[]
+} {
+  const byBatch = new Map<string, TaskCenterRow[]>()
+  const standaloneRows: TaskCenterRow[] = []
+  for (const row of generationRows) {
+    if (row.isBatchMember) {
+      const list = byBatch.get(row.batchId)
+      if (list) list.push(row)
+      else byBatch.set(row.batchId, [row])
+    } else {
+      standaloneRows.push(row)
+    }
+  }
+  const batchGroups: BatchGroupView[] = []
+  for (const [batchId, rows] of byBatch.entries()) {
+    const doneCount = rows.filter((row) => row.group === 'done').length
+    const totalCount = Math.max(rows.length, rows[0]?.batchTotal ?? rows.length)
+    let sumPercent = 0
+    for (const row of rows) {
+      if (row.group === 'done') sumPercent += 100
+      else if (row.group === 'running' && typeof row.percent === 'number') {
+        sumPercent += Math.max(0, Math.min(100, row.percent))
+      }
+    }
+    const progressPercent = totalCount > 0 ? Math.round(sumPercent / totalCount) : 0
+    const hasActive = rows.some((row) => row.group !== 'done')
+    const cancellableCount = rows.filter((row) => row.cancel === 'free').length
+    const failedRetries = splitFailedRetries(rows)
+    const retryableFailedCount = failedRetries.regenerate.length + failedRetries.sampleFinals.length
+    const dominantGroup: TaskCenterGroup = rows.some((r) => r.group === 'attention')
+      ? 'attention'
+      : rows.some((r) => r.group === 'running')
+        ? 'running'
+        : rows.some((r) => r.group === 'queued')
+          ? 'queued'
+          : 'done'
+    batchGroups.push({
+      batchId,
+      rows,
+      doneCount,
+      totalCount,
+      progressPercent,
+      hasActive,
+      cancellableCount,
+      retryableFailedCount,
+      dominantGroup,
+    })
+  }
+  batchGroups.sort((a, b) => Number(b.hasActive) - Number(a.hasActive))
+  return { batchGroups, standaloneRows }
+}
+
 export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, exportJobs, onRevealProductionRun, onRevealNode }: Props): JSX.Element | null {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const panelRef = React.useRef<HTMLDivElement>(null)
   const [actionErrors, setActionErrors] = React.useState<Record<string, string>>({})
+  const [collapsedGroups, setCollapsedGroups] = React.useState<Record<string, boolean>>({})
   // 渲染时现算，别提到模块作用域：模块常量在 import 那一刻定死，拿不到 platform 就悄悄
   // 回落成 mac 的 64px，Windows 上浮卡上移 32px 贴进自绘窗口栏（issue #58 同因）。
   const topOffset = currentWorkbenchFloatingTopOffset()
@@ -75,8 +155,6 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
   // getState().nodes 拿真节点，不受投影影响。
   const nodes = useGenerationCanvasStore(selectStableCanvasNodes)
   const now = useGenerationFeedbackClock(opened)
-  // N1：制作任务的家搬到这里（原先在画布助手面板里，见 plan 2026-08-11-nomi-side-viewer-and-fallback）。
-  // 只在面板打开时加载/轮询完整 run——关着时徽标由 TaskCenterButton 的 summary 轮询维持。
   const production = useProductionStatus({ enabled: opened })
 
   React.useEffect(() => {
@@ -88,7 +166,6 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
     return () => window.removeEventListener('keydown', handler)
   }, [opened, onClose])
 
-  // 点开它的那一下（pointerdown）早在打开之前就过去了，不会把自己关掉；触发钮自己负责开合（再点一次 = 收），不算点外面。
   const { getFloatingProps } = useFloatingOutsideDismiss({
     open: opened,
     floating: panelRef,
@@ -100,7 +177,6 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
     () => (opened ? buildTaskCenterView({ projectId, entries, batches, nodes, fallbackTitle: t('taskCenter.untitledShot'), now }) : EMPTY_VIEW),
     [opened, projectId, entries, batches, nodes, t, now],
   )
-  // 打开成整卡的那份 Run：分组取自它完整的判断，卡放在哪一组和卡上的状态签是同一件事。
   const openedRunId = production.view ? production.production.run?.runId : undefined
   const openedGroup = production.view?.group
   const productionRows = React.useMemo(
@@ -115,29 +191,34 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
 
   if (!opened) return null
 
-  // 不排序：下面按 TASK_CENTER_GROUPS 逐组筛出来渲染，组的先后由那一份顺序决定，组内保持各映射给的顺序。
-  const rows: TaskCenterProjection[] = [...view.rows, ...productionRows, ...exportRows]
-  const summary = summarizeTaskCenterRows(rows, view.summary.pausedBatchId)
-  const rowsIn = (group: TaskCenterGroup) => rows.filter((row) => row.group === group)
-  const queued = rowsIn('queued')
-  const done = rowsIn('done')
+  const nonGenerationRows: TaskCenterProjection[] = [...productionRows, ...exportRows]
+  const allRows: TaskCenterProjection[] = [...view.rows, ...nonGenerationRows]
+  const summary = summarizeTaskCenterRows(allRows, view.summary.pausedBatchId)
+  const { batchGroups, standaloneRows } = buildBatchGroups(view.rows)
+  const hasActiveBatch = batchGroups.some((group) => group.hasActive)
+  const standaloneHasActive = standaloneRows.some((row) => row.group !== 'done')
+  const standaloneDefaultCollapsed = hasActiveBatch && !standaloneHasActive
+  const isStandaloneCollapsed = collapsedGroups.__standalone ?? standaloneDefaultCollapsed
+  const standaloneFailedRetries = splitFailedRetries(standaloneRows)
+  const standaloneRetryableFailedCount = standaloneFailedRetries.regenerate.length + standaloneFailedRetries.sampleFinals.length
+  const standaloneCancellableCount = standaloneRows.filter((row) => row.cancel === 'free').length
+
+  const toggleGroup = (key: string, defaultCollapsed = false): void => {
+    setCollapsedGroups((current) => ({ ...current, [key]: !(current[key] ?? defaultCollapsed) }))
+  }
 
   const cancelQueued = (row: TaskCenterRow) => useGenerationQueueStore.getState().cancelEntry(row.batchId, row.nodeId)
   const interruptRunning = (row: TaskCenterRow) => {
     const node = nodes.find((candidate) => candidate.id === row.nodeId)
     if (node) requestTaskCancel(node, (message) => setActionErrors((previous) => ({ ...previous, [row.id]: message })))
   }
-  const cancelAllQueued = () => {
-    const batchIds = new Set(queued.filter((row): row is TaskCenterRow => row.kind === 'generation').map((row) => row.batchId))
+  const cancelGroupQueued = (targetRows: readonly TaskCenterRow[]) => {
+    const batchIds = new Set(targetRows.filter((row) => row.cancel === 'free').map((row) => row.batchId))
     batchIds.forEach((batchId) => useGenerationQueueStore.getState().cancelBatchRemaining(batchId))
   }
-  // 失败重试：按行的种类走（普通失败重建依赖波次走批量卡；出高清失败只带样片号再出高清），成功的不重付。规矩在 retryFailedRows。
-  const failedRetries = splitFailedRetries(done)
-  const retryableFailedCount = failedRetries.regenerate.length + failedRetries.sampleFinals.length
-  const retryAllFailed = async (): Promise<void> => {
-    // 没发出去的那几镜：说在各自那一行上（和行上那颗钮失败同一个位置、同一句话）。
-    // 行是新的在前，同一节点的取最新那一行（翻过来再建 Map，后写的赢）。
-    const rowIdByNode = new Map(done.flatMap((row) => (row.kind === 'generation' ? [[row.nodeId, row.id] as const] : [])).reverse())
+  const retryFailedGroup = async (targetRows: readonly TaskCenterRow[]): Promise<void> => {
+    const failedRetries = splitFailedRetries(targetRows)
+    const rowIdByNode = new Map(targetRows.map((row) => [row.nodeId, row.id] as const).reverse())
     const present = (nodeId: string, error: unknown) => {
       logRendererError('task-center-retry-all-failed', error)
       const rowId = rowIdByNode.get(nodeId)
@@ -149,11 +230,12 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
       })
     }
     try {
-      for (const failure of await retryFailedGenerationRows(done)) present(failure.nodeId, failure.error)
+      for (const failure of await retryFailedGenerationRows(targetRows)) present(failure.nodeId, failure.error)
     } catch (error) {
       for (const nodeId of [...failedRetries.regenerate, ...failedRetries.sampleFinals.map((entry) => entry.nodeId)]) present(nodeId, error)
     }
   }
+
   const reveal = (row: TaskCenterProjection) => {
     onClose()
     if (row.kind === 'generation') {
@@ -164,10 +246,49 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
       onRevealProductionRun?.(row.projectId, row.runId)
     }
   }
-  /**
-   * 制作任务在这里长成完整卡（看片台 + 兜底）；其余任务仍是紧凑行。
-   * 只有 store 已载入的那个 run 出卡——其它 run 拿不到完整数据（gates/artifacts），保持行不撒谎。
-   */
+
+  const runAction = async (row: TaskCenterProjection): Promise<void> => {
+    const action = row.action
+    if (!action) return
+    setActionErrors((current) => { const next = { ...current }; delete next[row.id]; return next })
+    try {
+      // 项目身份在点击这一刻签发（projectActionIssuance 契约：签发前不许有任何 await），所以这一支排最前。
+      if (action.kind === 'recover_generation') await withProjectAction((project) => recoverNodeResult(action.nodeId, project))
+      else if (action.kind === 'cancel_generation_queue') cancelQueued(row as TaskCenterRow)
+      else if (action.kind === 'interrupt_generation') interruptRunning(row as TaskCenterRow)
+      else if (action.kind === 'retry_generation') await confirmAndRunNode(action.nodeId, { initiator: 'user' })
+      else if (action.kind === 'retry_sample_final' || action.kind === 'make_sample_hd') {
+        await confirmAndRunNode(action.nodeId, { initiator: 'user', sampleFinal: action.sampleFinal })
+      } else if (row.kind === 'export_job') {
+        if (!(await runExportJobTaskAction(row.action))) throw new Error('Export destination unavailable')
+        if (row.action.kind === 'return_to_export') onClose()
+      }
+    } catch (error) {
+      logRendererError('task-center-action-failed', error)
+      notify({
+        identity: row.id, reason: action.kind, level: 'inline', type: 'error',
+        message: row.kind === 'export_job' ? t('taskCenter.actionFailed')
+          : `${t('taskCenter.actionFailed')}: ${error instanceof Error ? error.message : String(error)}`,
+        present: (message) => setActionErrors((current) => ({ ...current, [row.id]: message })),
+      })
+    }
+  }
+
+  const runHistoryAction = async (row: TaskCenterRow, attempt: TaskCenterHistoryAttempt): Promise<void> => {
+    if (attempt.action?.kind !== 'retry_sample_final') return
+    setActionErrors((current) => { const next = { ...current }; delete next[row.id]; return next })
+    try {
+      await confirmAndRunNode(attempt.action.nodeId, { initiator: 'user', sampleFinal: attempt.action.sampleFinal })
+    } catch (error) {
+      logRendererError('task-center-history-action-failed', error)
+      notify({
+        identity: row.id, reason: attempt.action.kind, level: 'inline', type: 'error',
+        message: `${t('taskCenter.actionFailed')}: ${error instanceof Error ? error.message : String(error)}`,
+        present: (message) => setActionErrors((current) => ({ ...current, [row.id]: message })),
+      })
+    }
+  }
+
   const renderRow = (row: TaskCenterProjection): JSX.Element => {
     if (row.kind === 'production_run' && production.view && production.production.run?.runId === row.runId) {
       const run = production.production.run
@@ -186,39 +307,26 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
         </div>
       )
     }
-    return <TaskRow key={row.id} row={row} actionError={actionErrors[row.id]} onReveal={reveal} onAction={() => void runAction(row)} />
+    return (
+      <TaskRow
+        key={row.kind === 'generation' ? `shot:${row.nodeId}` : row.id}
+        row={row}
+        actionError={actionErrors[row.id]}
+        onReveal={reveal}
+        onAction={() => void runAction(row)}
+        onHistoryAction={row.kind === 'generation' ? (attempt) => void runHistoryAction(row, attempt) : undefined}
+      />
+    )
   }
 
-  /**
-   * 行上那颗操作钮（取消 / 中断 / 重试 / 取消导出）里有两条通到主进程，会失败。
-   * 此前整个 Promise 被裸 `void` 丢掉：用户点「取消导出」，行还在跑、按钮还在那儿、
-   * 一个字的解释也没有（设计系统 §4.1 C1）。失败就说一句，别让人对着不动的行猜。
-   */
-  const runAction = async (row: TaskCenterProjection): Promise<void> => {
-    const action = row.action
-    if (!action) return
-    setActionErrors((current) => { const next = { ...current }; delete next[row.id]; return next })
-    try {
-      // 项目身份在点击这一刻签发（projectActionIssuance 契约：签发前不许有任何 await），所以这一支排最前。
-      if (action.kind === 'recover_generation') await withProjectAction((project) => recoverNodeResult(action.nodeId, project))
-      else if (action.kind === 'cancel_generation_queue') cancelQueued(row as TaskCenterRow)
-      else if (action.kind === 'interrupt_generation') interruptRunning(row as TaskCenterRow)
-      else if (action.kind === 'retry_generation') await confirmAndRunNode(action.nodeId, { initiator: 'user' })
-      else if (action.kind === 'retry_sample_final') await confirmAndRunNode(action.nodeId, { initiator: 'user', sampleFinal: action.sampleFinal })
-      else if (row.kind === 'export_job') {
-        if (!(await runExportJobTaskAction(row.action))) throw new Error('Export destination unavailable')
-        if (row.action.kind === 'return_to_export') onClose()
-      }
-    } catch (error) {
-      logRendererError('task-center-action-failed', error)
-      notify({
-        identity: row.id, reason: action.kind, level: 'inline', type: 'error',
-        message: row.kind === 'export_job' ? t('taskCenter.actionFailed')
-          : `${t('taskCenter.actionFailed')}: ${error instanceof Error ? error.message : String(error)}`,
-        present: (message) => setActionErrors((current) => ({ ...current, [row.id]: message })),
-      })
-    }
-  }
+  const footerText = view.todayLedger.hasReceipts
+    ? [
+        t('taskCenter.footer.todaySpent', { amount: formatCreditValue(view.todayLedger.spentCredits, i18n.language) }),
+        view.todayLedger.refundedCount > 0
+          ? t('taskCenter.footer.todayRefundedCount', { count: view.todayLedger.refundedCount })
+          : '',
+      ].filter(Boolean).join(' · ')
+    : null
 
   return (
     <Portal>
@@ -230,7 +338,7 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
         data-nomi-right-panel="tasks"
         // app-no-drag：与模型设置浮卡同因同治（issue #58）——Portal 到 body 的浮层不是窗口栏后代，
         // 拿不到窗口栏内的拖拽豁免，压在 Windows 自绘拖拽带上的按钮点击会被系统当拖窗口吞掉。
-        className="app-no-drag motion-safe:animate-nomi-panel-pop flex flex-col overflow-hidden bg-nomi-paper border border-nomi-line shadow-nomi-lg"
+        className="app-no-drag motion-safe:animate-nomi-panel-pop flex flex-col overflow-hidden border border-nomi-line bg-nomi-paper shadow-nomi-lg"
         style={{
           position: 'fixed',
           top: topOffset,
@@ -241,8 +349,8 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
           zIndex: NOMI_OVERLAY_Z_INDEX.floatingPanel,
         }}
       >
-        <div className="flex items-center gap-2 px-3.5 pt-3 pb-2.5 border-b border-nomi-line">
-          <IconProgress size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="text-nomi-ink-80" />
+        <div className="flex items-center gap-2 border-b border-nomi-line px-3.5 pb-2.5 pt-3">
+          <IconProgress size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="text-nomi-ink-80" aria-hidden="true" />
           <span className="text-title text-nomi-ink">{t('taskCenter.title')}</span>
           <span className="flex-1" />
           <WorkbenchIconButton
@@ -254,36 +362,146 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
           />
         </div>
 
-        <TaskCenterSummaryBar
-          summary={summary}
-          retryableFailedCount={retryableFailedCount}
-          onRetryAllFailed={retryableFailedCount > 0 ? () => { void retryAllFailed() } : undefined}
-          onCancelAll={cancelAllQueued}
-          onResume={() => summary.pausedBatchId && useGenerationQueueStore.getState().resumeBatch(summary.pausedBatchId)}
-          onCancelPaused={() =>
-            summary.pausedBatchId && useGenerationQueueStore.getState().cancelBatchRemaining(summary.pausedBatchId)
-          }
-        />
+        {summary.pausedBatchId ? (
+          <div className="flex flex-col gap-1.5 border-b border-nomi-line bg-nomi-ink-05 px-3.5 py-2.5">
+            <div className="flex items-start gap-1.5 text-caption text-nomi-ink">
+              <IconAlertTriangle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="mt-0.5 shrink-0 text-nomi-danger" aria-hidden="true" />
+              <span>{t('taskCenter.brake.title')}</span>
+            </div>
+            <div className="text-micro leading-relaxed text-nomi-ink-60">{t('taskCenter.brake.hint')}</div>
+            <div className="flex gap-1.5">
+              <WorkbenchButton size="sm" onClick={() => useGenerationQueueStore.getState().resumeBatch(summary.pausedBatchId!)}>
+                {t('taskCenter.brake.resume')}
+              </WorkbenchButton>
+              <WorkbenchButton size="sm" onClick={() => useGenerationQueueStore.getState().cancelBatchRemaining(summary.pausedBatchId!)}>
+                {t('taskCenter.brake.cancelRest')}
+              </WorkbenchButton>
+            </div>
+          </div>
+        ) : null}
 
-        <div className="flex-1 min-h-0 overflow-y-auto py-1">
+        <div className="min-h-0 flex-1 overflow-y-auto py-1">
           {TASK_CENTER_GROUPS.map((group) => {
-            const groupRows = rowsIn(group)
+            const groupRows = nonGenerationRows.filter((row) => row.group === group)
             if (groupRows.length === 0) return null
             return (
-              <section key={group} data-task-group={group}>
+              <section key={`sys-${group}`} data-task-group={group}>
                 <SectionHeader
                   group={group}
                   icon={SECTION_ICONS[group]}
                   label={t(`taskCenter.groups.${group}`)}
                   count={groupRows.length}
-                  {...(group === 'queued' ? { note: t('taskCenter.freeToCancel') } : {})}
                 />
                 {groupRows.map((row) => renderRow(row))}
               </section>
             )
           })}
 
-          {rows.length === 0 ? (
+          {batchGroups.map((batch) => {
+            const collapsed = collapsedGroups[batch.batchId] ?? false
+            const showBatchBar = batch.hasActive || batch.doneCount < batch.totalCount
+            return (
+              <section
+                key={batch.batchId}
+                data-task-batch-group={batch.batchId}
+                data-task-group={batch.dominantGroup}
+                className="border-b border-nomi-line/60 pb-1 last:border-b-0"
+              >
+                <div
+                  data-task-section={batch.dominantGroup}
+                  className="flex items-center gap-1 px-2.5 pb-1 pt-2 text-micro text-nomi-ink-80"
+                >
+                  <WorkbenchIconButton
+                    icon={collapsed ? <IconChevronRight /> : <IconChevronDown />}
+                    label={t('taskCenter.batch.toggle')}
+                    size="sm"
+                    iconTier="corner"
+                    aria-expanded={!collapsed}
+                    onClick={() => toggleGroup(batch.batchId, false)}
+                  />
+                  <span className="truncate font-medium text-nomi-ink">{t('taskCenter.batch.title')}</span>
+                  <span className="shrink-0 tabular-nums text-nomi-ink-60">
+                    {batch.doneCount} / {batch.totalCount}
+                  </span>
+                  <span className="flex-1" />
+                  {batch.cancellableCount > 0 ? (
+                    <WorkbenchButton
+                      size="sm"
+                      aria-label={t('taskCenter.cancelQueued', { count: batch.cancellableCount })}
+                      onClick={() => cancelGroupQueued(batch.rows)}
+                      className="shrink-0"
+                    >
+                      {t('taskCenter.batch.cancelQueued')}
+                    </WorkbenchButton>
+                  ) : batch.retryableFailedCount > 0 ? (
+                    <WorkbenchButton
+                      size="sm"
+                      aria-label={t('taskCenter.retryFailed', { count: batch.retryableFailedCount })}
+                      data-task-batch-retry-failed={batch.batchId}
+                      onClick={() => { void retryFailedGroup(batch.rows) }}
+                      className="shrink-0"
+                    >
+                      {t('taskCenter.batch.retryFailed')}
+                    </WorkbenchButton>
+                  ) : null}
+                </div>
+                {showBatchBar ? (
+                  <div className="px-3.5 pb-1.5">
+                    <DesignProgress value={batch.progressPercent} size="xs" color="var(--nomi-accent)" />
+                  </div>
+                ) : null}
+                {!collapsed ? batch.rows.map((row) => renderRow(row)) : null}
+              </section>
+            )
+          })}
+
+          {standaloneRows.length > 0 ? (
+            <section
+              data-task-standalone-group="true"
+              data-task-group={standaloneHasActive ? 'running' : 'done'}
+              className="pb-1"
+            >
+              <div
+                data-task-section={standaloneHasActive ? 'running' : 'done'}
+                className="flex items-center gap-1 px-2.5 pb-1 pt-2 text-micro text-nomi-ink-60"
+              >
+                <WorkbenchIconButton
+                  icon={isStandaloneCollapsed ? <IconChevronRight /> : <IconChevronDown />}
+                  label={t('taskCenter.batch.toggle')}
+                  size="sm"
+                  iconTier="corner"
+                  data-task-standalone-toggle="true"
+                  aria-expanded={!isStandaloneCollapsed}
+                  onClick={() => toggleGroup('__standalone', standaloneDefaultCollapsed)}
+                />
+                <span className="truncate font-medium text-nomi-ink-80">{t('taskCenter.batch.standalone')}</span>
+                <span className="shrink-0 tabular-nums text-nomi-ink-60">{standaloneRows.length}</span>
+                <span className="flex-1" />
+                {standaloneCancellableCount > 0 ? (
+                  <WorkbenchButton
+                    size="sm"
+                    aria-label={t('taskCenter.cancelQueued', { count: standaloneCancellableCount })}
+                    onClick={() => cancelGroupQueued(standaloneRows)}
+                    className="shrink-0"
+                  >
+                    {t('taskCenter.batch.cancelQueued')}
+                  </WorkbenchButton>
+                ) : !standaloneHasActive && standaloneRetryableFailedCount > 0 ? (
+                  <WorkbenchButton
+                    size="sm"
+                    aria-label={t('taskCenter.retryFailed', { count: standaloneRetryableFailedCount })}
+                    onClick={() => { void retryFailedGroup(standaloneRows) }}
+                    className="shrink-0"
+                  >
+                    {t('taskCenter.batch.retryFailed')}
+                  </WorkbenchButton>
+                ) : null}
+              </div>
+              {!isStandaloneCollapsed ? standaloneRows.map((row) => renderRow(row)) : null}
+            </section>
+          ) : null}
+
+          {allRows.length === 0 ? (
             <DesignEmptyState
               density="inline"
               icon={<IconProgress size={ICON_TIERS.empty.size} stroke={ICON_TIERS.empty.stroke} className="text-nomi-ink-30" />}
@@ -294,6 +512,14 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
           ) : null}
         </div>
 
+        {footerText ? (
+          <div
+            data-task-ledger-footer="true"
+            className="flex items-center gap-2 border-t border-nomi-line px-3.5 py-2 text-micro tabular-nums text-nomi-ink-60"
+          >
+            <span>{footerText}</span>
+          </div>
+        ) : null}
       </div>
     </Portal>
   )
@@ -306,207 +532,12 @@ const SECTION_ICONS: Record<TaskCenterGroup, React.ReactNode> = {
   done: <IconCheck size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />,
 }
 
-function SectionHeader({ group, icon, label, count, note }: { group: TaskCenterGroup; icon: React.ReactNode; label: string; count: number; note?: string }): JSX.Element {
+function SectionHeader({ group, icon, label, count }: { group: TaskCenterGroup; icon: React.ReactNode; label: string; count: number }): JSX.Element {
   return (
-    <div data-task-section={group} className="flex items-center gap-1.5 px-3.5 pt-2 pb-1 text-micro text-nomi-ink-60">
+    <div data-task-section={group} className="flex items-center gap-1.5 px-3.5 pb-1 pt-2 text-micro text-nomi-ink-60">
       <span className="inline-flex text-nomi-ink-40">{icon}</span>
       <span>{label}</span>
       <span className="tabular-nums">{count}</span>
-      {note ? <span className="text-nomi-accent">· {note}</span> : null}
-    </div>
-  )
-}
-
-function TaskCenterSummaryBar({
-  summary,
-  retryableFailedCount,
-  onCancelAll,
-  onRetryAllFailed,
-  onResume,
-  onCancelPaused,
-}: {
-  summary: ReturnType<typeof buildTaskCenterView>['summary']
-  retryableFailedCount: number
-  onCancelAll: () => void
-  onRetryAllFailed?: () => void
-  onResume: () => void
-  onCancelPaused: () => void
-}): JSX.Element | null {
-  const { t } = useTranslation()
-  if (summary.pausedBatchId) {
-    // 连续失败刹车：这不是普通汇总，是要用户拿主意的一刻 —— 说清「为什么停」再给两条路。
-    return (
-      <div className="px-3.5 py-2.5 border-b border-nomi-line bg-nomi-ink-05 flex flex-col gap-1.5">
-        <div className="flex items-start gap-1.5 text-caption text-nomi-ink">
-          <IconAlertTriangle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="mt-0.5 shrink-0 text-nomi-danger" />
-          <span>{t('taskCenter.brake.title')}</span>
-        </div>
-        <div className="text-micro text-nomi-ink-60 leading-relaxed">{t('taskCenter.brake.hint')}</div>
-        <div className="flex gap-1.5">
-          <SummaryAction label={t('taskCenter.brake.resume')} onClick={onResume} />
-          <SummaryAction label={t('taskCenter.brake.cancelRest')} onClick={onCancelPaused} />
-        </div>
-      </div>
-    )
-  }
-  // 与分组同序（TASK_CENTER_GROUPS）：要你动手的先说。
-  const parts: string[] = []
-  if (summary.attention > 0) parts.push(t('taskCenter.summary.attention', { count: summary.attention }))
-  if (summary.running > 0) parts.push(t('taskCenter.summary.running', { count: summary.running }))
-  if (summary.queued > 0) parts.push(t('taskCenter.summary.queued', { count: summary.queued }))
-  if (summary.failed > 0) parts.push(t('taskCenter.summary.failed', { count: summary.failed }))
-  if (parts.length === 0) return null
-  return (
-    <div className="flex items-center gap-2 px-3.5 py-2 border-b border-nomi-line bg-nomi-ink-05 text-caption text-nomi-ink-80">
-      <span className="flex-1">{parts.join(' · ')}</span>
-      {/* 还有没提交的 → 先给「停」；都跑完了才轮到「重试失败的」（同一时刻只给一个主动作，不堆按钮）。 */}
-      {summary.cancellable > 0 ? (
-        <SummaryAction label={t('taskCenter.cancelQueued', { count: summary.cancellable })} onClick={onCancelAll} />
-      ) : summary.running === 0 && summary.failed > 0 && onRetryAllFailed ? (
-        <SummaryAction label={t('taskCenter.retryFailed', { count: retryableFailedCount })} onClick={onRetryAllFailed} />
-      ) : null}
-    </div>
-  )
-}
-
-function SummaryAction({ label, onClick }: { label: string; onClick: () => void }): JSX.Element {
-  return (
-    <WorkbenchButton size="sm" onClick={onClick} className="shrink-0">
-      {label}
-    </WorkbenchButton>
-  )
-}
-
-/**
- * 行动作的悬停说明（样张 D1-A）。「重新拉取」与付费的「重试」同一种小胶囊，悬停必须说清它只查不花钱；
- * 浮层走设计系统 Tooltip，层级取 popover 档——面板本身在 floatingPanel 档，不抬上去就被面板盖住。
- */
-function RowActionHint({ hint, children }: { hint?: string; children: React.ReactElement }): JSX.Element {
-  if (!hint) return children
-  return (
-    <TooltipProvider delayDuration={250} disableHoverableContent>
-      <Tooltip>
-        <TooltipTrigger asChild>{children}</TooltipTrigger>
-        <TooltipContent side="left" data-task-action-hint>{hint}</TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
-  )
-}
-
-const SAMPLE_EXPIRY_LABEL_KEY = {
-  days: 'generationCommon.sample.expiry.days',
-  hours: 'generationCommon.sample.expiry.hours',
-  minutes: 'generationCommon.sample.expiry.minutes',
-} as const satisfies Record<'days' | 'hours' | 'minutes', TranslationKey>
-
-export function TaskRow({
-  row,
-  actionError,
-  onReveal,
-  onAction,
-}: {
-  row: TaskCenterProjection
-  actionError?: string
-  onReveal?: (row: TaskCenterProjection) => void
-  onAction?: () => void
-}): JSX.Element {
-  const { t, i18n } = useTranslation()
-  const failed = row.outcome === 'error' && !row.recoverable
-  const revealable = row.kind !== 'export_job' && Boolean(onReveal)
-  const settledLabel = row.kind === 'generation' && row.group === 'done'
-    ? failed && row.settledCredits === 0
-      ? t('taskCenter.row.settledRefunded')
-      : typeof row.settledCredits === 'number'
-        ? t('taskCenter.row.settledCredits', { amount: formatCreditValue(row.settledCredits, i18n.language) })
-        : null
-    : null
-  const sampleExpiryLabel = row.kind === 'generation' && row.group === 'done' && row.outcome === 'success' && row.sampleExpiry
-    ? row.sampleExpiry.kind === 'expired'
-      ? t('generationCommon.sample.expiry.expired')
-      : t(SAMPLE_EXPIRY_LABEL_KEY[row.sampleExpiry.kind], { count: row.sampleExpiry.count })
-    : null
-  return (
-    <div
-      data-task-id={row.id}
-      data-task-node-id={row.kind === 'generation' ? row.nodeId : undefined}
-      data-task-group={row.group}
-      role={revealable ? 'button' : undefined}
-      tabIndex={revealable ? 0 : undefined}
-      onClick={() => { if (revealable) onReveal?.(row) }}
-      onKeyDown={(event) => {
-        if (revealable && (event.key === 'Enter' || event.key === ' ')) onReveal?.(row)
-      }}
-      className={`flex gap-2.5 px-3.5 py-2 items-start transition-[background] duration-nomi-fast ease-nomi-fast ${revealable ? 'cursor-pointer hover:bg-nomi-ink-05' : ''}`}
-    >
-      <div className="flex-1 min-w-0">
-        <div className={['text-body-sm truncate', failed ? 'text-nomi-ink' : 'text-nomi-ink-80'].join(' ')}>{row.title}</div>
-        <div className={['text-micro mt-0.5 truncate', failed ? 'text-nomi-danger' : 'text-nomi-ink-60'].join(' ')}>
-          {row.kind === 'generation' ? (
-            <>
-              <span data-generation-message>{row.phaseText}</span>
-              {row.group === 'running' && typeof row.percent === 'number' ? (
-                <span data-task-progress-percent className="tabular-nums"> · {Math.round(row.percent)}%</span>
-              ) : null}
-            </>
-          )
-            : row.group === 'running'
-              ? [row.phaseText, row.elapsedMs !== undefined ? t('taskCenter.row.elapsed', { time: formatElapsed(row.elapsedMs) }) : ''].filter(Boolean).join(' · ')
-              : row.phaseText}
-        </div>
-        {settledLabel || sampleExpiryLabel ? (
-          <div data-task-settlement className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-micro text-nomi-ink-60 tabular-nums">
-            {settledLabel ? <span data-task-settled-credits>{settledLabel}</span> : null}
-            {settledLabel && sampleExpiryLabel ? <span aria-hidden="true">·</span> : null}
-            {sampleExpiryLabel ? (
-              <span
-                data-task-sample-expiry={row.kind === 'generation' ? row.sampleExpiry?.kind : undefined}
-                className={row.kind === 'generation' && row.sampleExpiry?.warning ? 'text-nomi-warning-ink' : undefined}
-              >
-                {sampleExpiryLabel}
-              </span>
-            ) : null}
-          </div>
-        ) : null}
-        {row.kind === 'export_job' && row.error ? <div data-task-result-reason className="mt-1 text-micro text-nomi-danger">{row.error}</div> : null}
-        {actionError ? <div role="status" data-task-action-error className="mt-1 text-micro text-workbench-danger">{actionError}</div> : null}
-        {/* 只有真拿到百分比才画进度条。很多厂商不报进度，画一条永远空的槽会被读成分隔线（走查实锤），
-            也是在假装知道进度。没数就不画，靠区段标题 + 已跑时长表达「在跑」。 */}
-        {row.group === 'running' && typeof row.percent === 'number' ? (
-          <DesignProgress value={row.percent} size="xs" color="var(--nomi-accent)" className="mt-1.5" />
-        ) : null}
-        {row.kind === 'generation' && row.cancel === 'none' && row.group === 'running' ? (
-          // 诚实交付：云端提交后停不下来，钱已经花了。给个假的取消按钮等于撒谎。
-          <div className="flex items-center gap-1 text-micro text-nomi-ink-40 mt-1">
-            <IconLock size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />
-            {t('taskCenter.row.submittedNoStop')}
-          </div>
-        ) : null}
-      </div>
-      {row.action && onAction ? (
-        <RowActionHint hint={row.action.kind === 'recover_generation' ? t('taskCenter.row.recoverHint') : undefined}>
-          <WorkbenchButton
-            size="sm"
-            data-task-action={row.action.kind}
-            onClick={(event) => {
-              event.stopPropagation()
-              onAction()
-            }}
-            className="shrink-0"
-          >
-            {row.action.kind === 'reveal_export_output'
-              ? t('taskCenter.exportJob.revealOutput')
-              : row.action.kind === 'return_to_export'
-                ? t('taskCenter.exportJob.returnToExport')
-                : row.action.kind === 'retry_generation' || row.action.kind === 'retry_sample_final'
-              ? t('taskCenter.row.retry')
-              : row.action.kind === 'recover_generation'
-                ? t('generationCommon.production.runAction.retry-retrieval')
-              : row.cancel === 'free'
-                ? t('taskCenter.row.cancel')
-                : t('taskCenter.row.interrupt')}
-          </WorkbenchButton>
-        </RowActionHint>
-      ) : null}
     </div>
   )
 }

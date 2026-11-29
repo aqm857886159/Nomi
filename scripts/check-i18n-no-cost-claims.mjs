@@ -88,6 +88,7 @@ export const COST_LABEL_EXACT = Object.freeze({
   'modelSetup.apimartVerification.credits': Object.freeze({ 'zh-CN': '{{value}} 积分', en: '{{value}} credits' }),
   'taskCenter.row.settledCredits': Object.freeze({ 'zh-CN': '{{amount}} 积分', en: '{{amount}} credits' }),
   'taskCenter.row.settledRefunded': Object.freeze({ 'zh-CN': '0 积分 · 已退回', en: '0 credits · refunded' }),
+  'taskCenter.footer.todaySpent': Object.freeze({ 'zh-CN': '今天 {{amount}} 积分', en: 'Today {{amount}} credits' }),
   // 图层分离 ≥50 层提醒句里的约价（板 2026-11-26-layer-split · layers.params-panel）：单位跟发送键，积分档时印这一句。
   'generationCommon.layerSplitComposer.creditsAmount': Object.freeze({ 'zh-CN': '{{value}} 积分', en: '{{value}} credits' }),
   'modelSetup.apimartVerification.connectedBalance': Object.freeze({ 'zh-CN': ' · 余额 {{value}} 积分', en: ' · Balance {{value}} credits' }),

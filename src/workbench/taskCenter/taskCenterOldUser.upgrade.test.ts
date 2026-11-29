@@ -31,10 +31,13 @@ describe('老用户真实存盘升级路径（v0.24.0 目录 + v0.24.1 画布项
       (sum, node) => sum + (node.runs?.filter((r) => r.status !== 'cancelled').length ?? 0),
       0,
     )
-    expect(view.rows.length).toBe(legacyRunCount)
+    const legacyShotCount = opened.nodes.filter((node) => (node.runs?.filter((r) => r.status !== 'cancelled').length ?? 0) > 0).length
+    expect(view.rows.length).toBe(legacyShotCount)
+    expect(view.rows.reduce((sum, row) => sum + (row.attemptCount ?? 1), 0)).toBe(legacyRunCount)
     expect(fastSummary).toEqual(view.summary)
-    // 老数据无 settledCredits 回执时保持 undefined，绝不凭空编造 0 积分
+    // 老数据无 settledCredits 回执时保持 undefined，绝不凭空编造 0 积分或今日账单
     expect(view.rows.every((row) => row.settledCredits === undefined)).toBe(true)
+    expect(view.todayLedger.hasReceipts).toBe(false)
   })
 
   it('v0.24.0 / v0.24.1 真实 model-catalog.json 升级后：全部内置 APIMart 映射自愈补齐两字母 language 与原生遥测字段，用户自建卡保持原样且仍兼容提取原生遥测', () => {

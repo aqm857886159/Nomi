@@ -30,6 +30,7 @@
     "electron/catalog/profileHttpRequest.ts",
     "electron/productionRun/productionGenerationSubmission.ts",
     "electron/runtime.ts",
+    "electron/tasks/responseParsing.ts",
     "electron/tasks/taskResultReading.ts",
     "electron/vendor/cost.ts",
     "src/workbench/generationCanvas/model/sampleFacts.ts",
@@ -41,7 +42,9 @@
     "src/workbench/production/ProductionCanvasLandingHost.tsx",
     "src/workbench/taskCenter/TaskCenterButton.tsx",
     "src/workbench/taskCenter/TaskCenterPanel.tsx",
+    "src/workbench/taskCenter/TaskCenterRow.tsx",
     "src/workbench/taskCenter/taskCenterEntries.ts",
+    "src/workbench/taskCenter/taskCenterHelpers.ts",
     "src/workbench/taskCenter/taskCenterProjection.ts"
   ],
   "entry_points": [
@@ -1349,7 +1352,7 @@
     },
     {
       "kind": "read",
-      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "path": "src/workbench/taskCenter/TaskCenterRow.tsx",
       "symbol": "sampleExpiry"
     },
     {
@@ -2264,7 +2267,7 @@
     },
     {
       "kind": "write",
-      "path": "src/workbench/taskCenter/taskCenterEntries.ts",
+      "path": "src/workbench/taskCenter/taskCenterHelpers.ts",
       "symbol": "sampleExpiry"
     },
     {
@@ -2304,7 +2307,7 @@
     },
     {
       "kind": "write",
-      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "path": "src/workbench/taskCenter/TaskCenterRow.tsx",
       "symbol": "formatElapsed"
     },
     {
