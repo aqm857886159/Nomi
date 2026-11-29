@@ -312,6 +312,10 @@
       "reason": "只用了 NomiLoadingMark，不是 Agent 脸也不是顶栏，本次不碰"
     },
     {
+      "file": "src/ui/app-shell/UpdateDialog.tsx",
+      "reason": "只用了 NomiLogoMark，不是 Agent 脸也不是顶栏，本次不碰"
+    },
+    {
       "file": "src/ui/browser/dialog/NomiBrowserDialogView.tsx",
       "reason": "只用了 NomiLogoMark，不是 Agent 脸也不是顶栏，本次不碰"
     },

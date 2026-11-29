@@ -9,25 +9,25 @@ const SOURCE = '协调会话 10-08 brief-D-update：应用内更新提醒推荐�
 export const UPDATE_DIALOG_STATES: readonly LabState[] = [
   {
     id: 'update-03-dialog-windows-zh',
-    name: '③ Windows 有新版（0.23.0 真实说明）：标题句 + 前 4 组摘要 + 安装包大小 + 「项目都在你电脑上」，底栏 完整说明｜稍后 · 下载更新（中文）',
+    name: '③ Windows 有新版（0.25.0 真实说明 · v0.24.1 → v0.25.0）：U1 版头聚焦 + 分组卡片流 + 单行信任/体积条，底栏 完整说明｜稍后 · 下载更新（中文）',
     source: SOURCE,
     coverage: 'component-only',
-    render: () => <DialogStage locale={'zh-CN'} view="available" version="0.23.0" />,
+    render: () => <DialogStage locale={'zh-CN'} view="available" version="0.25.0" currentVersion="0.24.1" />,
   },
   {
     id: 'update-03-dialog-windows-en',
-    name: '③ Windows 有新版（0.23.0 真实说明）：标题句 + 前 4 组摘要 + 安装包大小 + 「项目都在你电脑上」，底栏 完整说明｜稍后 · 下载更新（English）',
+    name: '③ Windows 有新版（0.25.0 真实说明 · v0.24.1 → v0.25.0）：U1 版头聚焦 + 分组卡片流 + 单行信任/体积条，底栏 完整说明｜稍后 · 下载更新（English）',
     source: SOURCE,
     coverage: 'component-only',
-    render: () => <DialogStage locale={'en'} view="available" version="0.23.0" />,
+    render: () => <DialogStage locale={'en'} view="available" version="0.25.0" currentVersion="0.24.1" />,
   },
   {
     id: 'update-03-dialog-windows-zh-dark',
-    name: '③ Windows 有新版（0.23.0 真实说明）：标题句 + 前 4 组摘要 + 安装包大小 + 「项目都在你电脑上」，底栏 完整说明｜稍后 · 下载更新（中文 · 暗色）',
+    name: '③ Windows 有新版（0.25.0 真实说明 · v0.24.1 → v0.25.0）：U1 版头聚焦 + 分组卡片流 + 单行信任/体积条，底栏 完整说明｜稍后 · 下载更新（中文 · 暗色）',
     source: SOURCE,
     coverage: 'component-only',
     scheme: 'dark',
-    render: () => <DialogStage locale={'zh-CN'} view="available" version="0.23.0" />,
+    render: () => <DialogStage locale={'zh-CN'} view="available" version="0.25.0" currentVersion="0.24.1" />,
   },
   {
     id: 'update-04-dialog-mac-steps-zh',
