@@ -11,6 +11,7 @@ import { clampThinkingLevel, createAssistantMessageEventStream, createProvider, 
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
 import { openAIResponsesApi } from '@earendil-works/pi-ai/api/openai-responses.lazy';
 import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy';
+import { googleGenerativeAIApi } from '@earendil-works/pi-ai/api/google-generative-ai.lazy';
 import { z } from 'zod';
 import type { NomiModelConfig, NomiPricingBasis } from '../shared/agentLane/laneModelConfig.js';
 import { LANE_OUTPUT_TRUNCATED_DIAGNOSTIC, LANE_VENDOR_FAILURE_DIAGNOSTIC } from '../shared/agentLane/laneAssistantFault.js';
@@ -26,7 +27,7 @@ export type { NomiStreamGuard } from './laneProviderGuard.mjs';
 export type { NomiModelConfig, NomiPricingBasis } from '../shared/agentLane/laneModelConfig.js';
 
 export const modelConfigSchema = z.object({
-  kind: z.enum(['openai-compatible', 'openai-responses', 'anthropic']),
+  kind: z.enum(['openai-compatible', 'openai-responses', 'anthropic', 'google-generative-ai']),
   providerId: z.string().min(1).refine((value) => value === value.trim(), 'providerId must be exact'),
   modelId: z.string().min(1).refine((value) => value === value.trim(), 'modelId must be exact'),
   baseURL: z.string().url().refine((value) => /^https?:\/\//.test(value), 'HTTP model endpoint required'),
@@ -68,6 +69,7 @@ const protocols = {
   'openai-compatible': { api: 'openai-completions', streams: openAICompletionsApi },
   'openai-responses': { api: 'openai-responses', streams: openAIResponsesApi },
   anthropic: { api: 'anthropic-messages', streams: anthropicMessagesApi },
+  'google-generative-ai': { api: 'google-generative-ai', streams: googleGenerativeAIApi },
 } as const;
 
 function anthropicFetch(baseURL: string, fetchRequest: NonNullable<StreamOptions['fetch']>) {
@@ -100,6 +102,7 @@ export async function prewarmProviderProtocols(protocols: readonly NomiModelConf
     'openai-compatible': () => import('@earendil-works/pi-ai/api/openai-completions'),
     'openai-responses': () => import('@earendil-works/pi-ai/api/openai-responses'),
     anthropic: () => import('@earendil-works/pi-ai/api/anthropic-messages'),
+    'google-generative-ai': () => import('@earendil-works/pi-ai/api/google-generative-ai'),
   } satisfies Record<NomiModelConfig['kind'], () => Promise<unknown>>;
   const yieldToMain = () => new Promise<void>((resolve) => setImmediate(resolve));
   for (const protocol of new Set(protocols)) {
@@ -223,6 +226,12 @@ function modelCost(config: NomiModelConfig): Model<Api>['cost'] {
 export function createNomiModelDescriptor(config: NomiModelConfig): Model<Api> {
   const protocol = protocols[config.kind];
   const baseUrl = config.baseURL.replace(/\/+$/, '');
+  // pi-ai 对 openai-completions 默认按网址猜测开启 strict: true，但第三方 openai-compatible 中转站普遍不支持
+  // strict JSON Schema / anyOf[..., null] 并直接报 HTTP 400；这里对 openai-compatible 显式默认关闭，仅在模型行
+  // 明确声明 compat.supportsStrictMode === true 时启用；openai-responses 与 anthropic 保持原样按声明透传。
+  const compat = config.kind === 'openai-compatible'
+    ? { ...config.compat, supportsStrictMode: config.compat?.supportsStrictMode === true }
+    : config.compat;
   const model: Model<Api> = {
     provider: config.providerId, id: config.modelId, name: config.modelId,
     api: protocol.api, baseUrl, reasoning: config.reasoning ?? false, input: ['text', 'image'],
@@ -231,8 +240,7 @@ export function createNomiModelDescriptor(config: NomiModelConfig): Model<Api> {
     // 值为 null 的档被剔掉。这里只负责原样递过去，不在两侧各维护一份档位清单。
     ...(config.thinkingLevelMap
       ? { thinkingLevelMap: config.thinkingLevelMap as Model<Api>['thinkingLevelMap'] } : {}),
-    // 同理：compat 按协议分型、键的含义归 pi，声明了就原样递，没声明就不出现（pi 按网址自己探测，和今天一样）。
-    ...(config.compat ? { compat: config.compat as Model<Api>['compat'] } : {}),
+    ...(compat ? { compat: compat as Model<Api>['compat'] } : {}),
     cost: modelCost(config),
     // Descriptor maxTokens reflects only the actual wire output cap (4096 default on Anthropic, 0 when undeclared),
     // preventing pi-agent-core from misdiagnosing server-side 4K/8K output limits as context-window overflow.
@@ -257,10 +265,20 @@ function simplePicksReasoning(model: Model<Api>, options: SimpleStreamOptions | 
   return options?.reasoning !== undefined && clampThinkingLevel(model, options.reasoning) !== 'off';
 }
 
-/** `stream`（协议原生选项）这次点名了推理：OpenAI 两条的 `reasoningEffort` / `reasoningSummary`，Anthropic 的 `thinkingEnabled: true`。 */
+/** `stream`（协议原生选项）这次点名了推理：OpenAI 两条的 `reasoningEffort` / `reasoningSummary`，Anthropic 的 `thinkingEnabled: true`，Google 的 `thinking.enabled: true`。 */
 function streamPicksReasoning(options: StreamOptions | undefined): boolean {
-  const picked = options as { reasoningEffort?: unknown; reasoningSummary?: unknown; thinkingEnabled?: unknown } | undefined;
-  return Boolean(picked?.reasoningEffort || picked?.reasoningSummary || picked?.thinkingEnabled === true);
+  const picked = options as {
+    reasoningEffort?: unknown;
+    reasoningSummary?: unknown;
+    thinkingEnabled?: unknown;
+    thinking?: { enabled?: unknown };
+  } | undefined;
+  return Boolean(
+    picked?.reasoningEffort
+    || picked?.reasoningSummary
+    || picked?.thinkingEnabled === true
+    || picked?.thinking?.enabled === true,
+  );
 }
 
 export async function createNomiProvider(input: NomiModelConfig, fetchRequest: typeof globalThis.fetch, guard?: NomiStreamGuard) {
@@ -293,10 +311,20 @@ export async function createNomiProvider(input: NomiModelConfig, fetchRequest: t
         throw new Error('Expected a provider request object');
       }
       const body = { ...payload } as Record<string, unknown>;
+      const cap = options?.maxTokens ?? declaredOutputCap(config);
+      if (config.kind === 'google-generative-ai') {
+        const currentConfig = body.config && typeof body.config === 'object' && !Array.isArray(body.config)
+          ? { ...(body.config as Record<string, unknown>) }
+          : {};
+        if (cap === undefined) delete currentConfig.maxOutputTokens;
+        else currentConfig.maxOutputTokens = cap;
+        if (config.temperature !== undefined) currentConfig.temperature = config.temperature;
+        body.config = currentConfig;
+        return (await options?.onPayload?.(body, selected)) ?? body;
+      }
       delete body.max_tokens;
       delete body.max_completion_tokens;
       delete body.max_output_tokens;
-      const cap = options?.maxTokens ?? declaredOutputCap(config);
       if (cap !== undefined) {
         body[config.kind === 'openai-responses' ? 'max_output_tokens' : 'max_tokens'] = cap;
       }

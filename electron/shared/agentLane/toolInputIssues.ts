@@ -1,15 +1,15 @@
 // Agent 工具入参被拒收 → **一份** issue 清单 → **一个**格式器（2026-11-07）。
 //
 // 用户原话（11-07）：「经常出现什么参数不对 重试等问题」。拆开看是三个校验点各说各的话：
-//   · pi 的形状校验（TypeBox）：`Validation failed for tool "X": - shots.0: must not have additional properties`
-//     ——不说多了哪个键、不给合法值，后面再整份回显入参（12 镜一次 4–5k 字符）；
+//   · pi 的形状校验（`@earendil-works/pi-schema`）：`Validation failed for tool "X"`
+//     ——默认不说近似键或合法枚举，后面再回显入参；
 //   · 契约 parse（Zod）：裸 issue JSON，或只有「expected one of …」；
 //   · 准入层（模型档案）：中文好句子，但字段事实只在散文里。
 // 模型拿到的是三种格式，面板只能去正则其中一种。这里把三个来源先收成同一份结构化清单
 // （字段路径、收到的短值、合法值或近似键、范围），再由同一个函数写成模型读的那几行；
 // 面板读同一份清单的公开投影（不带收到的值），按 `kind` 出本地话。
 //
-// 本文件**零运行时依赖**（Zod / TypeBox 只取结构，不 import）：渲染层要读它的类型，主进程两种岛
+// 本文件**零运行时依赖**（Zod / pi-schema 只取结构，不 import）：渲染层要读它的类型，主进程两种岛
 // （NodeNext `.mts` 与 CommonJS）都要调它的函数。
 import type { LaneToolPublicIssue } from "./laneToolFailureEnvelope";
 
@@ -251,71 +251,173 @@ export function issuesFromZod(zodIssues: readonly ZodLikeIssue[], args: unknown,
   return dedupe(out);
 }
 
-// ── 来源二：TypeBox（pi 的形状校验，`typebox/compile` 的 `Errors()`） ──────────
-
-/** TypeBox 1.x 的结构化错误（与 AJV 同形）。 */
-export type TypeBoxLikeError = Readonly<{
-  keyword: string;
-  instancePath: string;
-  params?: Readonly<Record<string, unknown>>;
-  message: string;
-}>;
+// ── 来源二（pi 1.7.0）：`@earendil-works/pi-schema` 的结构化 `ValidationError` ────────
 
 function pointerSegments(pointer: string): string[] {
   if (!pointer) return [];
   return pointer.replace(/^\//, "").split("/").map((part) => part.replace(/~1/g, "/").replace(/~0/g, "~"));
 }
 
-export function issuesFromTypeBox(errors: readonly TypeBoxLikeError[], args: unknown, schema: unknown): ToolInputIssue[] {
+/** `pi-schema@1.7.0` `compile(...).parse(...)` 返回的错误项（零依赖结构子集）。 */
+export type PiSchemaLikeError = Readonly<{
+  path: string;
+  keyword: string;
+  message: string;
+}>;
+
+function schemaAllowedValuesAt(schema: unknown, segments: readonly string[], message: string): string[] {
+  const node = schemaNodeAt(schema, segments) as Record<string, unknown> | undefined;
+  if (node) {
+    if (Array.isArray(node.enum)) return node.enum.map(String);
+    if (Object.prototype.hasOwnProperty.call(node, "const")) return [String(node.const)];
+    const unionValues: string[] = [];
+    for (const branch of [...(Array.isArray(node.anyOf) ? node.anyOf : []), ...(Array.isArray(node.oneOf) ? node.oneOf : [])]) {
+      if (branch && typeof branch === "object" && Object.prototype.hasOwnProperty.call(branch, "const")) {
+        unionValues.push(String((branch as Record<string, unknown>).const));
+      }
+    }
+    if (unionValues.length > 0) return unionValues;
+  }
+  if (segments.length > 0) {
+    const parent = schemaNodeAt(schema, segments.slice(0, -1)) as Record<string, unknown> | undefined;
+    const tagKey = segments[segments.length - 1]!;
+    if (parent) {
+      const tagged: string[] = [];
+      for (const branch of [...(Array.isArray(parent.anyOf) ? parent.anyOf : []), ...(Array.isArray(parent.oneOf) ? parent.oneOf : [])]) {
+        const props = branch && typeof branch === "object" ? (branch as Record<string, unknown>).properties : undefined;
+        const prop = props && typeof props === "object" ? (props as Record<string, unknown>)[tagKey] : undefined;
+        if (prop && typeof prop === "object" && Object.prototype.hasOwnProperty.call(prop, "const")) {
+          tagged.push(String((prop as Record<string, unknown>).const));
+        }
+      }
+      if (tagged.length > 0) return tagged;
+    }
+  }
+  const match = /^expected one of (\[[\s\S]*\])$/.exec(message);
+  if (match) {
+    try {
+      const parsed = JSON.parse(match[1]!) as unknown;
+      if (Array.isArray(parsed)) return parsed.map(String);
+    } catch { /* truncated >20 list; fall through */ }
+  }
+  const single = /^expected (.+)$/.exec(message);
+  if (single) {
+    try { return [String(JSON.parse(single[1]!))]; } catch { return [single[1]!]; }
+  }
+  return [];
+}
+
+function schemaNumberAt(schema: unknown, segments: readonly string[], keyword: string): number | undefined {
+  const node = schemaNodeAt(schema, segments) as Record<string, unknown> | undefined;
+  if (node) {
+    for (const branch of schemaBranches(node as JsonSchemaNode)) {
+      const candidate = (branch as Record<string, unknown>)[keyword];
+      if (typeof candidate === "number") return candidate;
+    }
+  }
+  return undefined;
+}
+
+export function issuesFromPiSchema(errors: readonly PiSchemaLikeError[], args: unknown, schema: unknown): ToolInputIssue[] {
   const out: ToolInputIssue[] = [];
-  const branchy = new Set(["anyOf", "oneOf", "allOf", "if", "then", "else", "not"]);
-  const specific = errors.filter((error) => !branchy.has(error.keyword));
-  for (const error of specific.length > 0 ? specific : errors) {
-    const segments = pointerSegments(error.instancePath);
+  for (const error of errors) {
+    const segments = pointerSegments(error.path);
+    let wrappedNonArrayPrefix: { path: string; receivedType: string; received?: string } | undefined;
+    for (let index = 0; index < segments.length; index += 1) {
+      if (!/^\d+$/.test(segments[index]!)) continue;
+      const parentSegments = segments.slice(0, index);
+      const parentValue = valueAt(args, parentSegments);
+      if (parentValue === undefined || Array.isArray(parentValue)) continue;
+      const parentNode = schemaNodeAt(schema, parentSegments);
+      const expectsArray = parentNode
+        ? schemaBranches(parentNode).some((branch) => branch.type === "array" || (Array.isArray(branch.type) && branch.type.includes("array")))
+        : false;
+      if (expectsArray) {
+        const parentReceived = receivedOf(parentValue);
+        wrappedNonArrayPrefix = {
+          path: joinPath(parentSegments),
+          receivedType: typeNameOf(parentValue),
+          ...(parentReceived ? { received: parentReceived } : {}),
+        };
+        break;
+      }
+    }
+    if (wrappedNonArrayPrefix) {
+      out.push({
+        path: wrappedNonArrayPrefix.path,
+        kind: "wrong_type",
+        expected: "array",
+        receivedType: wrappedNonArrayPrefix.receivedType,
+        ...(wrappedNonArrayPrefix.received ? { received: wrappedNonArrayPrefix.received } : {}),
+      });
+      continue;
+    }
     const path = joinPath(segments);
     const value = valueAt(args, segments);
     const received = receivedOf(value);
-    const params = error.params ?? {};
     switch (error.keyword) {
       case "required":
-        for (const name of (params.requiredProperties as readonly string[] | undefined) ?? []) {
-          out.push({ path: joinPath([...segments, name]), kind: "missing" });
-        }
+      case "dependentRequired":
+        out.push({ path, kind: "missing" });
         break;
       case "additionalProperties":
-        for (const key of (params.additionalProperties as readonly string[] | undefined) ?? []) {
-          out.push(unknownFieldIssue(segments, key, schema));
+      case "unevaluatedProperties":
+        if (segments.length > 0) {
+          out.push(unknownFieldIssue(segments.slice(0, -1), segments[segments.length - 1]!, schema));
+        } else {
+          out.push({ path, kind: "invalid", note: error.message });
         }
         break;
       case "enum":
       case "const": {
-        const allowed = (error.keyword === "enum" ? (params.allowedValues as readonly unknown[] | undefined) ?? [] : [params.allowedValue]).map(String);
-        const nearest = typeof value === "string" ? closestKey(value, allowed) : undefined;
+        const allowed = schemaAllowedValuesAt(schema, segments, error.message);
+        const nearest = typeof value === "string" && allowed.length > 0 ? closestKey(value, allowed) : undefined;
         out.push({ path, kind: "not_allowed", allowed, ...(nearest ? { nearest } : {}), ...(received ? { received } : {}) });
         break;
       }
+      case "anyOf":
+      case "oneOf": {
+        if (error.message.startsWith("expected one of ")) {
+          const allowed = schemaAllowedValuesAt(schema, segments, error.message);
+          const nearest = typeof value === "string" && allowed.length > 0 ? closestKey(value, allowed) : undefined;
+          out.push({ path, kind: "not_allowed", allowed, ...(nearest ? { nearest } : {}), ...(received ? { received } : {}) });
+        } else {
+          out.push({ path, kind: "invalid", note: error.message, ...(received ? { received } : {}) });
+        }
+        break;
+      }
       case "type": {
-        const expected = Array.isArray(params.type) ? (params.type as unknown[]).map(String).join(" or ") : String(params.type ?? "");
+        const expected = /^expected (.+), got /.exec(error.message)?.[1] ?? "";
         out.push({ path, kind: "wrong_type", ...(expected ? { expected } : {}), receivedType: typeNameOf(value), ...(received ? { received } : {}) });
         break;
       }
-      case "minItems":
-        out.push({ path, kind: "too_few", ...(typeof params.limit === "number" ? { min: params.limit } : {}) });
+      case "minItems": {
+        const min = schemaNumberAt(schema, segments, "minItems") ?? (/expected at least (\d+)/.exec(error.message) ? Number(RegExp.$1) : undefined);
+        out.push({ path, kind: "too_few", ...(min !== undefined ? { min } : {}) });
         break;
-      case "maxItems":
-        out.push({ path, kind: "too_many", ...(typeof params.limit === "number" ? { max: params.limit } : {}) });
+      }
+      case "maxItems": {
+        const max = schemaNumberAt(schema, segments, "maxItems") ?? (/expected at most (\d+)/.exec(error.message) ? Number(RegExp.$1) : undefined);
+        out.push({ path, kind: "too_many", ...(max !== undefined ? { max } : {}) });
         break;
+      }
       case "minimum":
-      case "exclusiveMinimum":
-        out.push({ path, kind: "out_of_range", ...(typeof params.limit === "number" ? { min: params.limit } : {}), ...(received ? { received } : {}) });
+      case "exclusiveMinimum": {
+        const min = schemaNumberAt(schema, segments, error.keyword) ?? (/expected >=? (-?\d+(?:\.\d+)?)/.exec(error.message) ? Number(RegExp.$1) : undefined);
+        out.push({ path, kind: "out_of_range", ...(min !== undefined ? { min } : {}), ...(received ? { received } : {}) });
         break;
+      }
       case "maximum":
-      case "exclusiveMaximum":
-        out.push({ path, kind: "out_of_range", ...(typeof params.limit === "number" ? { max: params.limit } : {}), ...(received ? { received } : {}) });
+      case "exclusiveMaximum": {
+        const max = schemaNumberAt(schema, segments, error.keyword) ?? (/expected <=? (-?\d+(?:\.\d+)?)/.exec(error.message) ? Number(RegExp.$1) : undefined);
+        out.push({ path, kind: "out_of_range", ...(max !== undefined ? { max } : {}), ...(received ? { received } : {}) });
         break;
-      case "minLength":
-        out.push(params.limit === 1 ? { path, kind: "missing", expected: "string" } : { path, kind: "invalid", note: error.message });
+      }
+      case "minLength": {
+        const limit = schemaNumberAt(schema, segments, "minLength") ?? (/expected at least (\d+)/.exec(error.message) ? Number(RegExp.$1) : undefined);
+        out.push(limit === 1 ? { path, kind: "missing", expected: "string" } : { path, kind: "invalid", note: error.message });
         break;
+      }
       default:
         out.push({ path, kind: "invalid", note: error.message, ...(received ? { received } : {}) });
     }
