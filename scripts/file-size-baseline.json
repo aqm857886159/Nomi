@@ -388,25 +388,6 @@
         }
       ]
     },
-    "electron/capabilityCore/mcpProtocol.ts": {
-      "kind": "frozen",
-      "max": 818,
-      "reason": "新口径落地时已超线，冻结，按职责逐步拆",
-      "topDeclarations": [
-        {
-          "name": "createNomiMcpServer",
-          "lines": 525
-        },
-        {
-          "name": "guardMcpTransport",
-          "lines": 50
-        },
-        {
-          "name": "projectToolsList",
-          "lines": 27
-        }
-      ]
-    },
     "src/devlab/designLab/videoNodeNext/VideoEditStage.tsx": {
       "kind": "frozen",
       "max": 810,

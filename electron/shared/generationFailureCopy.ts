@@ -111,11 +111,11 @@ const TOOL_ERROR_HINT: Record<string, { zh: string; en: string; recover: Readonl
   // rollout 一起整条删除了（外部宿主发起生成现在默认就是开的），给一个抛不出来的码写人话，
   // 只会让这张表变成失真的第二份清单——而外部 AI 正是照着它学「Nomi 会怎么拒绝我」。
   capability_input_invalid: {
-    zh: '参数不合法（被拒的字段名在 details 里；最常见的是把读侧的 vendorKey/modelKey 直接当成了生成侧的 providerId/modelId）',
-    en: 'The arguments were rejected (the field names are in details; the usual cause is sending the read side\'s vendorKey/modelKey where the generation side wants providerId/modelId)',
+    zh: '参数不合法，请核对被拒字段的命名、必填项与允许取值',
+    en: 'The arguments were rejected; check the rejected field names, required fields, and allowed values',
     recover: [
-      { zh: '用 nomi_read（target=models）重读，按它印出来的字段名原样填', en: 'Re-read with nomi_read (target=models) and use the exact field names it prints' },
-      { zh: 'details 里点名了哪个字段就改哪个，别整包重猜', en: 'Fix the field details names; do not re-guess the whole payload' },
+      { zh: '按上面列出的被拒字段与可选值修正后重试，别整包重猜', en: 'Fix the rejected fields and expected values listed above, then retry; do not re-guess the whole payload' },
+      { zh: '若在调用生成，先用 nomi_read（target=models）核对 providerId/modelId（不要直接传读侧的 vendorKey/modelKey）', en: 'For generation calls, check providerId/modelId with nomi_read (target=models) rather than reusing read-side vendorKey/modelKey' },
     ],
   },
   integration_session_limit_reached: {

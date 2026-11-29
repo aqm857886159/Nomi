@@ -8,6 +8,8 @@ import {
   buildToolErrorOutcome,
   buildProgressStartMessage,
 } from './mcpToolResults'
+import { validateToolArguments } from './mcpProtocol'
+import { MCP_TOOL_RESOLVER } from './mcpToolCatalog'
 
 describe('buildToolOutcome (A2 结果重写：转述原材料 + 参数回显)', () => {
   it('run_start：状态首行 + 参数回显 + 下一步；结构化字段齐 runId/nextActions', () => {
@@ -289,6 +291,91 @@ describe('buildToolErrorOutcome (A6 错误契约)', () => {
     }, 'en')
     expect(text).toContain('waiting for reconciliation')
     expect((outcome as Record<string, unknown>).recovery).toMatchObject({ profile: 'submit_only', nextAction: 'manual_review' })
+  })
+
+  it.each(['zh-CN', 'en'] as const)(
+    'capability_input_invalid renders rejected field paths and allowed enum options directly in text (%s)',
+    (locale) => {
+      const canvasTool = MCP_TOOL_RESOLVER.resolve('nomi_canvas_edit')!
+      const invalidCanvas = validateToolArguments(canvasTool.name, canvasTool.runtimeInputSchema, {
+        operation: 'bad_op',
+        projectId: 'p1',
+      })
+      expect(invalidCanvas).not.toBeNull()
+      const canvasOutcome = buildToolErrorOutcome(canvasTool.name, invalidCanvas, locale)
+      expect(canvasOutcome.text).toContain(locale === 'en' ? 'Rejected fields:' : '被拒字段：')
+      expect(canvasOutcome.text).toContain('leaseHandle')
+      expect(canvasOutcome.text).toContain('operation')
+      expect(canvasOutcome.text).toContain('create_canvas_nodes')
+      expect(canvasOutcome.outcome).toMatchObject({
+        kind: 'error',
+        errorCode: 'capability_input_invalid',
+        details: { fields: expect.arrayContaining(['leaseHandle', 'operation']) },
+      })
+
+      const docTool = MCP_TOOL_RESOLVER.resolve('nomi_document_read')!
+      const invalidDoc = validateToolArguments(docTool.name, docTool.runtimeInputSchema, {
+        projectId: 'p1',
+        scope: 'invalid_scope',
+      })
+      expect(invalidDoc).not.toBeNull()
+      const docOutcome = buildToolErrorOutcome(docTool.name, invalidDoc, locale)
+      expect(docOutcome.text).toContain('scope')
+      expect(docOutcome.text).toContain('full')
+      expect(docOutcome.text).toContain('selection')
+    },
+  )
+
+  it('capability_input_invalid identifies unknown fields with closest-key or allowed-field hints', () => {
+    const canvasTool = MCP_TOOL_RESOLVER.resolve('nomi_canvas_edit')!
+    const invalid = validateToolArguments(canvasTool.name, canvasTool.runtimeInputSchema, {
+      action: 'add_nodes',
+      nodes: [],
+    })
+    const { text } = buildToolErrorOutcome(canvasTool.name, invalid, 'en')
+    expect(text).toContain('Rejected fields:')
+    expect(text).toContain('action')
+    expect(text).toContain('leaseHandle')
+    expect(text).toContain('operation')
+  })
+
+  it('capability_input_invalid falls back gracefully when details has no structured fields', () => {
+    const bare = Object.assign(new Error('raw private message /Users/alice/secret'), {
+      code: 'capability_input_invalid',
+    })
+    const zh = buildToolErrorOutcome('nomi_canvas_edit', bare, 'zh-CN')
+    const en = buildToolErrorOutcome('nomi_canvas_edit', bare, 'en')
+    expect(zh.text).toContain('参数不合法')
+    expect(zh.text).not.toContain('被拒字段：')
+    expect(zh.text).not.toContain('/Users/alice/secret')
+    expect(en.text).toContain('The arguments were rejected')
+    expect(en.text).not.toContain('Rejected fields:')
+    expect(en.text).not.toContain('/Users/alice/secret')
+  })
+
+  it('capability_input_invalid sanitizes stack traces, local paths, secrets, and bounds rendered length', () => {
+    const longField = 'x'.repeat(200)
+    const error = Object.assign(new Error('invalid'), {
+      code: 'capability_input_invalid',
+      details: {
+        issues: [
+          {
+            field: 'operation',
+            reason: 'bad value /Users/alice/project/secret.json Bearer sk-1234567890abcdef\n    at Object.parse (/Users/alice/app.ts:10:2)',
+            expected: 'a, b, c, '.repeat(40),
+          },
+          { field: longField, reason: 'r'.repeat(300) },
+        ],
+      },
+    })
+    const { text, outcome } = buildToolErrorOutcome('nomi_canvas_edit', error, 'en')
+    expect(text).toContain('operation')
+    expect(text).not.toContain('/Users/alice')
+    expect(text).not.toContain('sk-1234567890abcdef')
+    expect(text).not.toContain('at Object.parse')
+    expect(text.length).toBeLessThan(950)
+    expect(JSON.stringify(outcome)).not.toContain('/Users/alice')
+    expect(JSON.stringify(outcome)).not.toContain('sk-1234567890abcdef')
   })
 })
 
