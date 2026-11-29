@@ -125,6 +125,8 @@ export type GenerationListStageProps = {
   fixture: 'kinds' | 'long' | 'empty'
   locale?: Locale
   inspectorKey?: string
+  /** 进格子后用真手势点开这一处菜单（CSS 选择器，落在格子里）：菜单浮层是 portal，状态要用 `capture: 'viewport'` 截。 */
+  openMenu?: string
   width?: number
   height?: number
 }
@@ -142,7 +144,7 @@ function useLabLocale(locale: Locale): boolean {
 }
 
 /** 一格 = 生成页画布区那一块：左上「画布 | 列表」+ 现役列表视图。 */
-export function GenerationListStage({ fixture, locale: stateLocale = 'zh-CN', inspectorKey, width = GENERATION_LIST_CELL_WIDTH, height = GENERATION_LIST_CELL_HEIGHT }: GenerationListStageProps): JSX.Element {
+export function GenerationListStage({ fixture, locale: stateLocale = 'zh-CN', inspectorKey, openMenu, width = GENERATION_LIST_CELL_WIDTH, height = GENERATION_LIST_CELL_HEIGHT }: GenerationListStageProps): JSX.Element {
   // 证据脚本用 ?lang=en 把同一格再截一遍英文（格子本身只登记中文一份）。
   const locale = new URL(window.location.href).searchParams.get('lang') === 'en' ? 'en' : stateLocale
   React.useMemo(() => installCatalogBridge(), [])
@@ -161,8 +163,22 @@ export function GenerationListStage({ fixture, locale: stateLocale = 'zh-CN', in
     useGenerationViewStore.setState({ view: 'list', inspectorKey: inspectorKey ?? null })
     setSeeded(true)
   }, [fixture, inspectorKey, locale])
+  const stageRef = React.useRef<HTMLDivElement | null>(null)
+  const ready = seeded && chunkReady && languageReady
+  React.useEffect(() => {
+    if (!openMenu || !ready) return undefined
+    const release = holdDesignLabReady('generation-list:open-menu')
+    const timer = window.setTimeout(() => {
+      const trigger = stageRef.current?.querySelector<HTMLElement>(openMenu)
+      // Radix 菜单钮在 pointerdown 打开，浮条里的 ToolbarActionMenu 在 click 打开：两个都发，各取所需。
+      trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' }))
+      trigger?.click()
+      window.setTimeout(release, 300)
+    }, 500)
+    return () => { window.clearTimeout(timer); release() }
+  }, [openMenu, ready])
   return (
-    <div data-design-lab-stage="generation-list" className="relative overflow-hidden bg-nomi-bg" style={{ width, height }}>
+    <div ref={stageRef} data-design-lab-stage="generation-list" className="relative overflow-hidden bg-nomi-bg" style={{ width, height }}>
       {seeded && chunkReady && languageReady ? (
         <div className="absolute inset-0"><GenerationListView /></div>
       ) : null}

@@ -1,6 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconLayoutGrid } from '@tabler/icons-react'
+import { WorkbenchButton } from '../../../design'
 import { cn } from '../../../utils/cn'
 import { TOOLBAR_ICON as I } from './NodeFloatingToolbar'
 import { ToolbarActionMenu } from './ToolbarActionMenu'
@@ -48,7 +49,7 @@ export function GridSplitPicker({
   )
 }
 
-function GridSplitPanel({ onPick }: { onPick: (spec: GridSplitSpec) => void }): JSX.Element {
+export function GridSplitPanel({ onPick }: { onPick: (spec: GridSplitSpec) => void }): JSX.Element {
   const { t } = useTranslation()
   const [hover, setHover] = React.useState<GridSplitSpec | null>(null)
   return (
@@ -61,15 +62,15 @@ function GridSplitPanel({ onPick }: { onPick: (spec: GridSplitSpec) => void }): 
       <div className="flex flex-col gap-0.5">
         <span className="px-2 py-1 text-micro text-nomi-ink-60">{t('generationCommon.quickActions.gridPicker.even')}</span>
         {EVEN_PRESETS.map((spec) => (
-          <button
+          <WorkbenchButton
             key={`${spec.rows}x${spec.cols}`}
-            type="button"
-            className="inline-flex min-h-8 items-center gap-1.5 rounded-nomi-sm px-2 text-caption text-nomi-ink-80 transition-colors duration-nomi-fast hover:bg-nomi-ink-05 hover:text-nomi-ink"
+            size="sm"
+            className="justify-start gap-1.5 border-0 bg-transparent px-2 text-caption font-normal text-nomi-ink-80 hover:bg-nomi-ink-05 hover:text-nomi-ink"
             onClick={() => onPick(spec)}
           >
             <span>{t('generationCommon.quickActions.gridPicker.preset', { count: spec.rows * spec.cols })}</span>
             <span className="tabular-nums text-nomi-ink-40">{spec.rows}×{spec.cols}</span>
-          </button>
+          </WorkbenchButton>
         ))}
       </div>
       <div className="w-px bg-nomi-line" aria-hidden />
@@ -90,14 +91,13 @@ function GridSplitPanel({ onPick }: { onPick: (spec: GridSplitSpec) => void }): 
             const lit = hover !== null && row <= hover.rows && col <= hover.cols
             const spec = { rows: row, cols: col }
             return (
-              <button
+              <WorkbenchButton
                 key={index}
-                type="button"
                 aria-label={t('generationCommon.quickActions.gridPicker.size', spec)}
                 data-grid-cell={`${row}x${col}`}
                 className={cn(
-                  'size-5 rounded-nomi-sm border transition-colors duration-nomi-fast',
-                  lit ? 'border-transparent bg-nomi-accent-soft' : 'border-nomi-line bg-nomi-ink-05',
+                  'size-5 min-h-0 rounded-nomi-sm p-0 text-transparent',
+                  lit ? 'border-transparent bg-nomi-accent-soft hover:bg-nomi-accent-soft' : 'border-nomi-line bg-nomi-ink-05 hover:bg-nomi-ink-05',
                 )}
                 onMouseEnter={() => setHover(spec)}
                 onFocus={() => setHover(spec)}

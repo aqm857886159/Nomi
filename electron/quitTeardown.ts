@@ -137,6 +137,14 @@ export function exitWithoutConfirmation(reason: string): void {
   exitWithCriticalDrains(reason);
 }
 
+/**
+ * Pre-boot immediate exit before single-instance lock, lifecycle, or quit owner is installed
+ * (e.g. unexpected macOS Nomi Helper main-process launch, #1754). Keeps `app.exit` owned solely by quitTeardown.
+ */
+export function exitBeforeBoot(app: Pick<QuitLifecycleApp, "exit">, code = 0): void {
+  app.exit(code);
+}
+
 /** A cancellable close confirmation may undo a before-quit request. */
 export function resetQuitRequest(): void {
   if (!teardownStarted) {

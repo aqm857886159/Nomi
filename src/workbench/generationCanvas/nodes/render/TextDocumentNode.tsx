@@ -25,6 +25,7 @@ import { NODE_SCROLL_REGION_CLASS_NAME } from '../nodeScrollRegionClassName'
 import { useRichTextActions } from '../../../common/richTextActions'
 import { RichTextActionButton } from '../../../common/RichTextActionButton'
 import { FloatingToolbarShell } from '../NodeFloatingToolbar'
+import { useNodeStageHost } from '../nodeStageHostContext'
 import { NodeEmptyState } from './NodeEmptyState'
 import { isDocEmpty } from './emptyCardLabel'
 import { toast } from '../../../../ui/toast'
@@ -51,6 +52,8 @@ type Props = {
 
 function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
   const { t } = useTranslation()
+  const host = useNodeStageHost()
+  const isListDetail = host === 'list-detail'
   const writeNodeBody = useGenerationCanvasStore((state) => state.writeNodeBody)
   const commitPersistedChange = useGenerationCanvasStore((state) => state.commitPersistedChange)
 
@@ -129,10 +132,11 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
   const footer = running ? 'running' : splitCount !== null ? 'split' : characterCount >= LONG_TEXT_CHARACTERS ? 'long' : null
 
   return (
-    // 外层 overflow 可见，让格式条能浮到节点上方；圆角/阴影/裁剪都收进内层 body。
-    <div className="relative h-full w-full">
-      {/* 浮动格式条：编辑时浮在节点上方（不占节点高度），走节点浮条的共享外壳。 */}
-      {editor && isFocused ? (
+    // 外层 flex-col + overflow 可见：画布宿主下格式条 absolute 浮在节点上方（不占高度），
+    // 列表大详情宿主下格式小工具直接内聚在卡片顶栏右侧，绝不撑出卡片外额外浮层。
+    <div className="relative flex h-full w-full flex-col">
+      {/* 画布宿主浮动格式条：编辑时浮在节点上方（不占节点高度），走节点浮条的共享外壳。 */}
+      {!isListDetail && editor && isFocused ? (
         <FloatingToolbarShell ariaLabel={t('generationCommon.textDocument.formattingAria')} nodeId={null}>
           <TooltipProvider delayDuration={250} disableHoverableContent>
             {actions.map((action) => (
@@ -142,18 +146,35 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
         </FloatingToolbarShell>
       ) : null}
 
-      <div className="flex h-full w-full flex-col overflow-hidden rounded-nomi bg-nomi-paper shadow-nomi-md ring-1 ring-inset ring-nomi-line">
-        {/* 拖拽手柄：非 contenteditable，pointerdown 冒泡到 BaseGenerationNode 触发拖动。 */}
+      <div className="flex min-h-0 w-full flex-1 flex-col overflow-hidden rounded-nomi bg-nomi-paper shadow-nomi-md ring-1 ring-inset ring-nomi-line">
+        {/* 顶栏：画布宿主是拖拽手柄；列表大详情聚焦时右侧安静呈现内聚排版工具条。 */}
         <header
           className={cn(
-            'shrink-0 flex items-center gap-1 h-7 px-2',
-            'border-b border-nomi-line-soft text-nomi-ink-40',
-            'cursor-grab select-none',
+            'shrink-0 flex items-center gap-1 px-2.5',
+            isListDetail ? 'min-h-8 py-0.5' : 'h-7 px-2 cursor-grab',
+            'border-b border-nomi-line-soft text-nomi-ink-40 select-none',
           )}
           aria-label={t('generationCommon.textDocument.dragAria')}
         >
-          <IconGripVertical size={13} stroke={1.8} aria-hidden="true" />
-          <span className="text-micro font-medium tracking-[0.04em]">{t('generationCommon.textDocument.label')}</span>
+          {!isListDetail ? <IconGripVertical size={13} stroke={1.8} aria-hidden="true" /> : null}
+          <span className="shrink-0 text-micro font-medium tracking-[0.04em]">{t('generationCommon.textDocument.label')}</span>
+          <span className="flex-1" />
+          {isListDetail && editor && isFocused ? (
+            <div
+              className="flex flex-wrap items-center justify-end gap-0.5"
+              role="toolbar"
+              aria-label={t('generationCommon.textDocument.formattingAria')}
+              data-text-inline-header-toolbar="true"
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <TooltipProvider delayDuration={250} disableHoverableContent>
+                {actions.map((action) => (
+                  <RichTextActionButton key={action.id} action={action} side="top" className="size-6 [&>svg]:size-3.5" />
+                ))}
+              </TooltipProvider>
+            </div>
+          ) : null}
         </header>
 
         {/* 正文：ProseMirror 编辑区。stopPropagation 挡画布快捷键；select-text/touch-auto 覆盖

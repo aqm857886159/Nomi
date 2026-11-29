@@ -5,6 +5,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const appHandlers = new Map<string, (...args: unknown[]) => unknown>();
 const quit = vi.fn();
+const exitBeforeBoot = vi.fn();
+const dockHide = vi.fn();
+const requestSingleInstanceLock = vi.fn((_data?: unknown) => true);
+const setName = vi.fn();
+const logWarnMock = vi.fn();
 let windows: FakeWindow[] = [];
 
 type FakeWindow = {
@@ -24,19 +29,32 @@ vi.mock("electron", () => ({
     quit: () => quit(),
     isReady: () => true,
     getPath: () => "/tmp/nomi-lifecycle-test",
-    dock: { show: vi.fn() },
+    dock: { show: vi.fn(), hide: () => dockHide() },
     focus: vi.fn(),
+    requestSingleInstanceLock: (data?: unknown) => requestSingleInstanceLock(data),
+    setName: (name: string) => setName(name),
   },
   // 叫回不再「从所有窗口里挑一个」：这张表只用来证明辅助窗不会被挑中。
   BrowserWindow: { getAllWindows: () => windows },
 }));
-vi.mock("../logging/logger", () => ({ logInfo: vi.fn(), logWarn: vi.fn(), logError: vi.fn() }));
-vi.mock("../quitTeardown", () => ({ isQuitRequested: () => false, requestQuit: vi.fn(), exitWithoutConfirmation: vi.fn(), setRelaunchAfterExit: vi.fn() }));
+vi.mock("../logging/logger", () => ({
+  logInfo: vi.fn(),
+  logWarn: (...args: unknown[]) => logWarnMock(...args),
+  logError: vi.fn(),
+}));
+vi.mock("../quitTeardown", () => ({
+  isQuitRequested: () => false,
+  requestQuit: vi.fn(),
+  exitWithoutConfirmation: vi.fn(),
+  exitBeforeBoot: (...args: unknown[]) => exitBeforeBoot(...args),
+  setRelaunchAfterExit: vi.fn(),
+}));
 vi.mock("./artifactProjection", () => ({ loadOrCreateArtifactPreviewSecret: () => "secret" }));
 vi.mock("./productionRunRepository", () => ({ createProductionRunRepository: () => ({}) }));
 
 import { adoptMainWindow, installMainWindowOwner, openMainWindow, resetMainWindowOwnerForTests } from "../mainWindowPresence";
-import { installProductionRunDesktopLifecycle } from "./productionRunDesktopLifecycle";
+import { classifyProcessLaunch } from "./desktopLaunchIntent";
+import { installProductionRunDesktopLifecycle, runDesktopLaunchGate } from "./productionRunDesktopLifecycle";
 
 function fakeWindow(state: { minimized?: boolean; visible?: boolean } = {}): FakeWindow {
   let minimized = state.minimized ?? false;
@@ -90,6 +108,12 @@ describe("production run desktop lifecycle · 单实例再次启动", () => {
   beforeEach(() => {
     appHandlers.clear();
     quit.mockClear();
+    exitBeforeBoot.mockClear();
+    dockHide.mockClear();
+    requestSingleInstanceLock.mockClear();
+    requestSingleInstanceLock.mockReturnValue(true);
+    setName.mockClear();
+    logWarnMock.mockClear();
     windows = [];
     resetMainWindowOwnerForTests();
   });
@@ -200,5 +224,161 @@ describe("production run desktop lifecycle · 单实例再次启动", () => {
     expect(built[0]!.restore).toHaveBeenCalledTimes(1);
     expect(built[0]!.show).toHaveBeenCalledTimes(1);
     expect(built[0]!.focus).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("production run desktop lifecycle · 启动守卫集成测试（#1754）", () => {
+  beforeEach(() => {
+    appHandlers.clear();
+    quit.mockClear();
+    exitBeforeBoot.mockClear();
+    dockHide.mockClear();
+    requestSingleInstanceLock.mockClear();
+    requestSingleInstanceLock.mockReturnValue(true);
+    setName.mockClear();
+    logWarnMock.mockClear();
+    windows = [];
+    resetMainWindowOwnerForTests();
+  });
+
+  it("Issue #1754 冷启：macOS Nomi Helper 无 env 且无 MCP 脚本时，零锁零窗先藏 Dock 写脱敏日志后立即退出", () => {
+    const argv = ["/Applications/Nomi.app/Contents/Frameworks/Nomi Helper.app/Contents/MacOS/Nomi Helper"];
+    const launchMode = classifyProcessLaunch({ env: {}, argv, execPath: argv[0] });
+    const installMainLifecycle = vi.fn();
+    const bootMcpStdio = vi.fn();
+
+    const result = runDesktopLaunchGate({
+      launchMode,
+      argv,
+      allowE2eMultiInstance: false,
+      installMainLifecycle,
+      bootMcpStdio,
+    });
+
+    expect(result.kind).toBe("exited-unexpected-helper");
+    expect(result.hasSingleInstanceLock).toBe(false);
+    expect(dockHide).toHaveBeenCalledTimes(1);
+    expect(logWarnMock).toHaveBeenCalledWith("main", "unexpected-helper-main-exit", {
+      reason: "helper-executable",
+      argvLength: 1,
+      hasMcpScript: false,
+    });
+    expect(exitBeforeBoot).toHaveBeenCalledTimes(1);
+    expect(exitBeforeBoot.mock.calls[0]?.[1]).toBe(0);
+    // 严格顺序：先藏 Dock → 记脱敏日志 → 立即退出
+    expect(dockHide.mock.invocationCallOrder[0]).toBeLessThan(logWarnMock.mock.invocationCallOrder[0]!);
+    expect(logWarnMock.mock.invocationCallOrder[0]).toBeLessThan(exitBeforeBoot.mock.invocationCallOrder[0]!);
+    // 绝不装桌面生命周期、绝不抢单实例锁、绝不注册 second-instance、绝不起 MCP、绝不开窗口
+    expect(installMainLifecycle).not.toHaveBeenCalled();
+    expect(requestSingleInstanceLock).not.toHaveBeenCalled();
+    expect(bootMcpStdio).not.toHaveBeenCalled();
+    expect(quit).not.toHaveBeenCalled();
+    expect(appHandlers.has("second-instance")).toBe(false);
+    expect(windows).toHaveLength(0);
+  });
+
+  it("Issue #1754 变体：argv[0] 为简写但 execPath 命中 Nomi Helper，同样零锁零窗退出", () => {
+    const argv = ["./nomi-helper"];
+    const execPath = "/Applications/Nomi.app/Contents/Frameworks/Nomi Helper.app/Contents/MacOS/Nomi Helper";
+    const launchMode = classifyProcessLaunch({ env: {}, argv, execPath });
+    const installMainLifecycle = vi.fn();
+
+    const result = runDesktopLaunchGate({
+      launchMode,
+      argv,
+      allowE2eMultiInstance: false,
+      installMainLifecycle,
+    });
+
+    expect(result.kind).toBe("exited-unexpected-helper");
+    expect(result.hasSingleInstanceLock).toBe(false);
+    expect(dockHide).toHaveBeenCalledTimes(1);
+    expect(exitBeforeBoot).toHaveBeenCalledTimes(1);
+    expect(requestSingleInstanceLock).not.toHaveBeenCalled();
+    expect(installMainLifecycle).not.toHaveBeenCalled();
+  });
+
+  it("Nomi Helper 带 mcpNodeLauncher.js 时进入 mcp-stdio，绝不抢单实例锁也不触发误退", () => {
+    const argv = [
+      "/Applications/Nomi.app/Contents/Frameworks/Nomi Helper.app/Contents/MacOS/Nomi Helper",
+      "/Applications/Nomi.app/Contents/Resources/app.asar/dist-electron/capabilityCore/mcpNodeLauncher.js",
+    ];
+    const launchMode = classifyProcessLaunch({ env: {}, argv, execPath: argv[0] });
+    const installMainLifecycle = vi.fn();
+    const bootMcpStdio = vi.fn();
+
+    const result = runDesktopLaunchGate({
+      launchMode,
+      argv,
+      allowE2eMultiInstance: false,
+      appName: "Nomi",
+      installMainLifecycle,
+      bootMcpStdio,
+    });
+
+    expect(result.kind).toBe("mcp-stdio");
+    expect(result.hasSingleInstanceLock).toBe(false);
+    expect(dockHide).toHaveBeenCalledTimes(1);
+    expect(installMainLifecycle).toHaveBeenCalledTimes(1);
+    expect(setName).toHaveBeenCalledWith("Nomi");
+    expect(bootMcpStdio).toHaveBeenCalledWith(expect.objectContaining({ scriptKind: "node-launcher" }));
+    expect(requestSingleInstanceLock).not.toHaveBeenCalled();
+    expect(exitBeforeBoot).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      label: "macOS 正常主程序 Nomi.app/Contents/MacOS/Nomi",
+      argv: ["/Applications/Nomi.app/Contents/MacOS/Nomi"],
+      execPath: "/Applications/Nomi.app/Contents/MacOS/Nomi",
+    },
+    {
+      label: "开发态 Electron 二进制",
+      argv: ["/workspace/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron", "."],
+      execPath: "/workspace/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron",
+    },
+  ])("正对照：$label 正常装生命周期并申请单实例锁（绝不误杀）", ({ argv, execPath }) => {
+    const launchMode = classifyProcessLaunch({ env: {}, argv, execPath });
+    const installMainLifecycle = vi.fn();
+    const bootMcpStdio = vi.fn();
+
+    const result = runDesktopLaunchGate({
+      launchMode,
+      argv,
+      allowE2eMultiInstance: false,
+      installMainLifecycle,
+      bootMcpStdio,
+    });
+
+    expect(result.kind).toBe("interactive-desktop");
+    expect(result.hasSingleInstanceLock).toBe(true);
+    expect(installMainLifecycle).toHaveBeenCalledTimes(1);
+    expect(requestSingleInstanceLock).toHaveBeenCalledTimes(1);
+    expect(requestSingleInstanceLock).toHaveBeenCalledWith(undefined);
+    expect(dockHide).not.toHaveBeenCalled();
+    expect(exitBeforeBoot).not.toHaveBeenCalled();
+    expect(bootMcpStdio).not.toHaveBeenCalled();
+  });
+
+  it("后台桌面冷启（NOMI_LAUNCH_BACKGROUND=1）通过 requestSingleInstanceLock 传递 background 载荷", () => {
+    const argv = ["/Applications/Nomi.app/Contents/MacOS/Nomi"];
+    const launchMode = classifyProcessLaunch({
+      env: { NOMI_LAUNCH_BACKGROUND: "1" },
+      argv,
+      execPath: argv[0],
+    });
+    const installMainLifecycle = vi.fn();
+
+    const result = runDesktopLaunchGate({
+      launchMode,
+      argv,
+      allowE2eMultiInstance: false,
+      installMainLifecycle,
+    });
+
+    expect(result.kind).toBe("background-desktop");
+    expect(result.hasSingleInstanceLock).toBe(true);
+    expect(requestSingleInstanceLock).toHaveBeenCalledWith({ launchIntent: "background" });
+    expect(exitBeforeBoot).not.toHaveBeenCalled();
   });
 });

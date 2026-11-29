@@ -148,6 +148,15 @@ export function listNodeResultVersions(node: NodeResults): Array<GenerationNodeR
     .sort((a, b) => b.versionNo - a.versionNo)
 }
 
+/** 音频节点的版本列表（新 → 旧，共用 `normalizeNodeResultVersionNumbers` 唯一编号主人；供 C2c 紧凑试听胶囊使用）。 */
+export function listAudioNodeResultVersions(node: NodeResults): Array<GenerationNodeResult & { versionNo: number }> {
+  const numbered = normalizeNodeResultVersionNumbers(node)
+  return listDurableResults(numbered)
+    .filter((entry) => entry.type === 'audio' && Boolean(String(entry.url || '').trim()))
+    .map((entry) => entry as GenerationNodeResult & { versionNo: number })
+    .sort((a, b) => b.versionNo - a.versionNo)
+}
+
 /**
  * 删一版：只把它从持久顺序里拿掉，别的版本顺序和编号都不动。删的是主图时，剩下号最大的那一版顶上
  * （= 最新的一版，下游跟着换——提示里要写明，见方案 §1）。

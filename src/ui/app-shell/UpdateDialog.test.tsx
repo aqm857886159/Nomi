@@ -1,9 +1,12 @@
 import React from 'react'
+import { MantineProvider } from '@mantine/core'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
 import type { LocaleDigest, UpdateEvent } from '../../../electron/shared/updateReminder'
 import { UpdateDialogCard } from './UpdateDialog'
+import { UpdatedCardView } from './UpdatedCard'
+import { UpdatePillView } from './UpdatePill'
 import { deriveDialogView } from './updateDialogView'
 import { closeUpdateDialog, openUpdateDialog, requestInstall, resetUpdateStoreForTests, startUpdateSync, useUpdateStore } from './updateStore'
 
@@ -11,7 +14,27 @@ import { closeUpdateDialog, openUpdateDialog, requestInstall, resetUpdateStoreFo
 // 这里守更新状态和决定语义；真实 Mantine 高度 / 裁切由实验室普查量。
 vi.mock('../../design', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../design')>(),
-  DesignModal: ({ title, actions, children }: { title: React.ReactNode; actions: React.ReactNode; children: React.ReactNode }) => <section>{title}{children}{actions}</section>,
+  DesignModal: ({
+    title,
+    header,
+    size,
+    zIndex,
+    actions,
+    children,
+  }: {
+    title: React.ReactNode
+    header?: (title: React.ReactNode, rowAlignment: 'items-center' | 'items-start') => React.ReactNode
+    size?: number | string
+    zIndex?: number
+    actions: React.ReactNode
+    children: React.ReactNode
+  }) => (
+    <section data-modal-size={size} data-modal-z-index={zIndex ?? 'default'}>
+      <header>{header ? header(<h2>{title}</h2>, 'items-center') : <h2>{title}</h2>}</header>
+      {children}
+      {actions}
+    </section>
+  ),
 }))
 
 const digest: LocaleDigest = { title: '标题', groups: [{ heading: '组', items: ['条目'] }], hiddenGroups: 0 }
@@ -115,5 +138,96 @@ describe('主进程拒绝立即安装（有任务在跑，数量未知）后，�
     expect(html).toContain('还有任务在跑')
     expect(html).not.toContain('安装程序没能启动')
     expect(html).not.toContain('重试</button>')
+  })
+})
+
+describe('U1 弹窗版头、分组卡片与五态展示契约', () => {
+  it('大版本 available：540px 默认层级 + NomiLogoMark + v{from} → v{to} 胶囊 + 分组卡片 + 隐藏组提示 + 信任条', async () => {
+    await i18n.changeLanguage('zh-CN')
+    const richDigest: LocaleDigest = {
+      title: '一个账户几步接好模型',
+      groups: [
+        { heading: '接入模型与看清花费', items: ['一个账户接通模型', '发送键先看约价'] },
+        { heading: '画布、样片与生成框', items: ['480p 样片看动作'] },
+      ],
+      hiddenGroups: 2,
+    }
+    const html = renderToStaticMarkup(
+      <UpdateDialogCard
+        view="available"
+        version="0.25.0"
+        currentVersion="0.24.1"
+        digest={richDigest}
+        releaseUrl="https://example.com/v0.25.0"
+        sizeLabel="272 MB"
+        canAutoInstall
+      />,
+    )
+    expect(html).toContain('data-modal-size="540"')
+    expect(html).toContain('data-modal-z-index="default"')
+    expect(html).toContain('nomi-logo-mark')
+    expect(html).toContain('v0.24.1 → v0.25.0')
+    expect(html).toContain('接入模型与看清花费')
+    expect(html).toContain('画布、样片与生成框')
+    expect(html).toContain('还有 2 组改动')
+    expect(html).toContain('项目和素材都在你电脑上')
+    expect(html).toContain('272 MB')
+  })
+
+  it('缺省或相同 currentVersion 时仅展示 v{to}，不拼 vX → vX', async () => {
+    await i18n.changeLanguage('zh-CN')
+    const noFrom = renderToStaticMarkup(<UpdateDialogCard view="available" version="0.25.0" digest={digest} releaseUrl={null} canAutoInstall />)
+    const sameFrom = renderToStaticMarkup(<UpdateDialogCard view="available" version="0.25.0" currentVersion="0.25.0" digest={digest} releaseUrl={null} canAutoInstall />)
+    for (const html of [noFrom, sameFrom]) {
+      expect(html).toContain('>v0.25.0<')
+      expect(html).not.toContain('→')
+    }
+  })
+
+  it('热修小版（第三位非 0）与 downloading / failed / mac-steps 走紧凑版头，不渲染大版头 Logo', async () => {
+    await i18n.changeLanguage('zh-CN')
+    const hotfix = renderToStaticMarkup(<UpdateDialogCard view="available" version="0.23.1" currentVersion="0.23.0" digest={digest} releaseUrl={null} canAutoInstall />)
+    const downloading = renderToStaticMarkup(
+      <MantineProvider env="test">
+        <UpdateDialogCard view="downloading" version="0.25.0" digest={digest} releaseUrl={null} canAutoInstall percent={42} />
+      </MantineProvider>,
+    )
+    const failed = renderToStaticMarkup(<UpdateDialogCard view="failed" version="0.25.0" digest={digest} releaseUrl={null} canAutoInstall errorMessage="ECONNRESET" errorStage="download" errorReason="interrupted" />)
+    const macSteps = renderToStaticMarkup(<UpdateDialogCard view="mac-steps" version="0.25.0" digest={digest} releaseUrl={null} canAutoInstall={false} />)
+    for (const html of [hotfix, downloading, failed, macSteps]) expect(html).not.toContain('nomi-logo-mark')
+    expect(hotfix).toContain('v0.23.0 → v0.23.1')
+    expect(downloading).toContain('已下载 42%')
+    expect(failed).toContain(i18n.t('generationCommon.error.technicalDetails'))
+    expect(macSteps).toContain('data-update-mac-steps="true"')
+  })
+
+  it('ready 空闲态保留完整说明链接与本机数据承诺，有任务阻塞态用语义告警条', async () => {
+    await i18n.changeLanguage('zh-CN')
+    const idle = renderToStaticMarkup(
+      <UpdateDialogCard view="ready" version="0.25.0" digest={digest} releaseUrl="https://example.com/v0.25.0" canAutoInstall runningTasks={0} />,
+    )
+    expect(idle).toContain(i18n.t('updateReminder.dialog.fullNotes'))
+    expect(idle).toContain(i18n.t('updateReminder.dialog.localData'))
+    expect(idle).toContain(i18n.t('updateReminder.dialog.restart'))
+    const busy = renderToStaticMarkup(
+      <UpdateDialogCard view="ready" version="0.25.0" digest={digest} releaseUrl="https://example.com/v0.25.0" canAutoInstall runningTasks={2} />,
+    )
+    expect(busy).toContain('bg-nomi-warning-soft')
+    expect(busy).toContain('border-nomi-warning-edge')
+  })
+
+  it('UpdatedCardView 用轻底胶囊渲染要点，UpdatePillView 保留角标与收起态锚点', async () => {
+    await i18n.changeLanguage('zh-CN')
+    const card = renderToStaticMarkup(
+      <UpdatedCardView fromVersion="0.24.1" toVersion="0.25.0" headline="一句标题" items={['要点一', '要点二']} releaseUrl="https://example.com/v0.25.0" />,
+    )
+    expect(card).toContain('从 0.24.1 更新到 0.25.0')
+    expect(card).toContain('bg-nomi-ink-05')
+    expect(card).toContain('要点一')
+    expect(card).toContain(i18n.t('updateReminder.dialog.fullNotes'))
+
+    const pill = renderToStaticMarkup(<UpdatePillView phase="available" version="0.25.0" host="appbar" />)
+    expect(pill).toContain('data-update-badge="available"')
+    expect(pill).toContain('新版本 0.25')
   })
 })
