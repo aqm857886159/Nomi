@@ -33,6 +33,10 @@
     },
     {
       "path": "electron/quitTeardown.ts",
+      "symbol": "exitBeforeBoot"
+    },
+    {
+      "path": "electron/quitTeardown.ts",
       "symbol": "requestQuit"
     },
     {
@@ -48,6 +52,7 @@
   "parity_test": "electron/quitTeardown.test.ts",
   "allowed_consumers": [
     "electron/main.ts",
+    "electron/productionRun/productionRunDesktopLifecycle.ts",
     "electron/agentLane/laneIpc.ts",
     "electron/ai/antigravityIpc.ts",
     "electron/tasks/taskIpcHandlers.ts",

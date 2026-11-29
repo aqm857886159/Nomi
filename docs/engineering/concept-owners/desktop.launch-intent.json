@@ -1,5 +1,5 @@
 {
-  "name": "桌面进程启动意图与单实例交接判定（MCP stdio / 后台冷启 / 交互桌面）",
+  "name": "桌面进程启动意图与单实例交接判定（MCP stdio / 误入 Helper / 后台冷启 / 交互桌面）",
   "subject": "desktop.launch-intent",
   "lifecycle": "host",
   "authority_kind": "decision",
@@ -21,6 +21,10 @@
     },
     {
       "path": "electron/productionRun/productionRunDesktopLifecycle.ts",
+      "symbol": "runDesktopLaunchGate"
+    },
+    {
+      "path": "electron/productionRun/productionRunDesktopLifecycle.ts",
       "symbol": "installProductionRunDesktopLifecycle"
     }
   ],
@@ -35,5 +39,5 @@
     "electron/productionRun/productionRunDesktopLifecycle.ts"
   ],
   "since": "2026-11-23",
-  "notes": "合同 docs/fixes/2026-11-23-issue-1629-mcp-background-focus.root-cause.json：桌面主进程启动意图（mcp-stdio / background-desktop / interactive-desktop）与 second-instance 是否唤起主窗的唯一判定边界。所有启动期消费者与单实例交接共用 desktopLaunchIntent.ts，防止外部 MCP 宿主剥离 ELECTRON_RUN_AS_NODE / NOMI_MCP_STDIO 或后台冷启锁竞争时误将已收起的 Nomi 主窗切到前台。"
+  "notes": "合同 docs/fixes/2026-11-23-issue-1629-mcp-background-focus.root-cause.json 与 docs/fixes/2026-11-29-issue-1754-cold-helper-launch.root-cause.json：桌面主进程启动意图（mcp-stdio / unexpected-helper-main / background-desktop / interactive-desktop）、启动守卫 runDesktopLaunchGate 与 second-instance 是否唤起主窗的唯一判定边界。macOS Nomi Helper 永不是合法的交互/后台桌面主程序；未命中 mcp-stdio 时经 unexpected-helper-main 零锁零窗直接退出，不抢 SingletonLock、不开空白窗。"
 }

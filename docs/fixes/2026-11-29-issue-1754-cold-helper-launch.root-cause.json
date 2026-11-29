@@ -1,0 +1,206 @@
+{
+  "schema_version": 3,
+  "id": "2026-11-29-issue-1754-cold-helper-launch",
+  "detected_by": "user",
+  "recurrence_check_on": "2026-12-29",
+  "problem_type": "macos-helper-cold-launch-enters-desktop-main-process",
+  "symptom": "On macOS when Nomi is not running, starting or refocusing ChatGPT Desktop (owl runtime) spawns Nomi Helper and flashes a 1440x960 blank window for ~2 seconds while claiming SingletonLock and crash-looping GPU/NetworkService processes (exitCode=5).",
+  "direct_cause": "classifyProcessLaunch checked MCP env/flag/script arguments but did not check isHelperExecutable(argv[0]) or isHelperExecutable(execPath), unlike classifySecondInstance. When an external host launches Nomi Helper cold without ELECTRON_RUN_AS_NODE, NOMI_MCP_STDIO, or MCP script arguments, classifyProcessLaunch falls back to interactive-desktop, acquires SingletonLock, boots Electron main.ts, and opens a blank BrowserWindow under Nomi Helper.app.",
+  "class_root": "Cold-start launch classification (classifyProcessLaunch) and main-process boot orchestration lacked the invariant that macOS Nomi Helper executables can never become a desktop main process (neither interactive-desktop nor background-desktop); non-desktop consumers (stallMonitor, sessionExit) also checked only isMcpStdioLaunch instead of isDesktopMainLaunch.",
+  "affected_population": [
+    "macOS users with ChatGPT Desktop (owl / Codex runtime) or any MCP host that spawns Nomi Helper without preserving env vars or MCP launcher script args while Nomi is closed",
+    "macOS Nomi Preview users whose hosts spawn Nomi Preview Helper",
+    "Any launch where argv[0] is shortened/relative while process.execPath points to a Nomi Helper bundle"
+  ],
+  "scope_paths": [
+    "electron/productionRun/desktopLaunchIntent.ts",
+    "electron/productionRun/productionRunDesktopLifecycle.ts",
+    "electron/main.ts",
+    "electron/quitTeardown.ts",
+    "electron/mainProcessLifecycle.ts",
+    "electron/diagnostics/stallMonitor.ts",
+    "electron/telemetry/sessionExit.ts"
+  ],
+  "entry_points": [
+    "Shared process launch classifier (electron/productionRun/desktopLaunchIntent.ts#classifyProcessLaunch)",
+    "Main-process startup gate (electron/productionRun/productionRunDesktopLifecycle.ts#runDesktopLaunchGate) invoked at the top of electron/main.ts",
+    "Non-desktop diagnostic and telemetry guards (mainProcessLifecycle.ts, stallMonitor.ts, sessionExit.ts) and quitTeardown.ts#exitBeforeBoot"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://www.electronjs.org/docs/latest/api/app#appexitexitcode",
+      "checked_at": "2026-11-29",
+      "purpose": "Verify immediate pre-boot process termination via app.exit(0) without spinning up Chromium browser windows or quit-lifecycle hooks."
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://www.electronjs.org/docs/latest/api/app#appdockhide-macos",
+      "checked_at": "2026-11-29",
+      "purpose": "Verify early macOS Dock suppression before immediate exit when Nomi Helper unexpectedly enters main.js."
+    }
+  ],
+  "invariants": [
+    "On macOS, any Nomi Helper executable (Nomi Helper, Nomi Preview Helper, or suffixed helper variants via argv[0] or execPath) that does not match mcp-stdio (env, --mcp-stdio, or MCP launcher script) is classified by classifyProcessLaunch as unexpected-helper-main and can never enter interactive-desktop or background-desktop.",
+    "When runDesktopLaunchGate receives unexpected-helper-main, it hides Dock, emits one sanitized diagnostic warning (reason, argvLength, hasMcpScript=false), and exits immediately with code 0 via quitTeardown#exitBeforeBoot without installing desktop lifecycle, requesting SingletonLock, calling app.whenReady, or creating any BrowserWindow.",
+    "Normal desktop executables (Nomi.app/Contents/MacOS/Nomi, Nomi Preview.app/Contents/MacOS/Nomi Preview, dev Electron, Windows Nomi.exe) and valid Nomi Helper MCP stdio launches remain unaffected."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/productionRun",
+    "tests": [
+      "electron/productionRun/desktopLaunchIntent.test.ts",
+      "electron/productionRun/productionRunDesktopLifecycle.test.ts"
+    ]
+  },
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/productionRun/desktopLaunchIntent.ts",
+      "symbol": "classifyProcessLaunch"
+    },
+    {
+      "kind": "write",
+      "path": "electron/main.ts",
+      "symbol": "runDesktopLaunchGate"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunDesktopLifecycle.ts",
+      "symbol": "runDesktopLaunchGate"
+    },
+    {
+      "kind": "write",
+      "path": "electron/quitTeardown.ts",
+      "symbol": "exitBeforeBoot"
+    },
+    {
+      "kind": "write",
+      "path": "electron/mainProcessLifecycle.ts",
+      "symbol": "isMcpStdioLaunch"
+    },
+    {
+      "kind": "write",
+      "path": "electron/diagnostics/stallMonitor.ts",
+      "symbol": "isDesktopMainLaunch"
+    },
+    {
+      "kind": "write",
+      "path": "electron/telemetry/sessionExit.ts",
+      "symbol": "isDesktopMainLaunch"
+    }
+  ],
+  "door_reduction": {
+    "before": 7,
+    "after": 7,
+    "why_not": "Each surviving door owns one distinct lifecycle phase (shared classifier owner, main.ts entry call, unified startup gate, single app.exit owner, main lifecycle stderr/monitor forwarding, stall monitor skip, and session-exit telemetry skip); all startup branching now routes through classifyProcessLaunch + runDesktopLaunchGate instead of ad hoc checks."
+  },
+  "generality_proof": "Enforcing the macOS helper exclusion inside classifyProcessLaunch for both argv[0] and execPath (covering Nomi Helper, Nomi Preview Helper, and suffixed helper variants) and routing main.ts through the exhaustive runDesktopLaunchGate ensures no external host stripping env vars and/or args can ever boot a Helper executable into desktop mode, claim SingletonLock, open a blank window, or pollute stall/session telemetry.",
+  "shared_boundaries": [
+    {
+      "path": "electron/productionRun/desktopLaunchIntent.ts",
+      "symbol": "classifyProcessLaunch",
+      "responsibility": "Single source of truth classifying env + argv + execPath into mcp-stdio, unexpected-helper-main, background-desktop, or interactive-desktop."
+    },
+    {
+      "path": "electron/productionRun/productionRunDesktopLifecycle.ts",
+      "symbol": "runDesktopLaunchGate",
+      "responsibility": "Single startup gate enforcing Dock suppression, sanitized diagnostic logging, and immediate zero-lock/zero-window exit via quitTeardown#exitBeforeBoot for unexpected-helper-main."
+    },
+    {
+      "path": "electron/quitTeardown.ts",
+      "symbol": "exitBeforeBoot",
+      "responsibility": "Single owner of Electron app.exit for pre-boot immediate exits without adding ESLint exemptions."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/main.ts",
+      "entry_point": "runDesktopLaunchGate",
+      "disposition": "enforced",
+      "evidence": "Delegates launch mode handling to runDesktopLaunchGate and short-circuits protocol registration, resident surface boot, command-line switches, whenReady, and quit owner installation when exited-unexpected-helper."
+    },
+    {
+      "path": "electron/productionRun/desktopLaunchIntent.ts",
+      "entry_point": "classifySecondInstance",
+      "disposition": "enforced",
+      "evidence": "Shares the widened isHelperExecutable matcher (covering Nomi Helper, Nomi Preview Helper, and suffixed variants) so hot-launch second-instance events from any Helper variant never reveal the main window."
+    },
+    {
+      "path": "electron/diagnostics/stallMonitor.ts",
+      "entry_point": "installStallMonitor",
+      "disposition": "enforced",
+      "evidence": "Uses isDesktopMainLaunch({ env, argv, execPath }) so neither mcp-stdio nor unexpected-helper-main installs the desktop event-loop stall monitor."
+    },
+    {
+      "path": "electron/telemetry/sessionExit.ts",
+      "entry_point": "startAppSessionExitTracking",
+      "disposition": "enforced",
+      "evidence": "Uses isDesktopMainLaunch({ env, argv, execPath }) so neither mcp-stdio nor unexpected-helper-main writes desktop session exit markers."
+    },
+    {
+      "path": "electron/mainProcessLifecycle.ts",
+      "entry_point": "installMainProcessLifecycle",
+      "disposition": "enforced",
+      "evidence": "Forwards optional execPath alongside env and argv to isMcpStdioLaunch and installStallMonitor."
+    },
+    {
+      "path": "electron/backgroundLaunch.ts",
+      "entry_point": "isBackgroundLaunch",
+      "disposition": "not-affected",
+      "evidence": "Delegates to isBackgroundDesktopLaunch(), which returns false for unexpected-helper-main because classifyProcessLaunch classifies helper executables before background-desktop."
+    }
+  ],
+  "recurrence_of": "2026-11-23-issue-1629-mcp-background-focus",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Direct cold-start recurrence of #1629: any macOS MCP host (e.g. ChatGPT Desktop on owl runtime) that strips both env vars and script args when launching Nomi Helper reaches classifyProcessLaunch cold instead of second-instance.",
+    "same_class_scan": [
+      "node scripts/door-map.mjs classifyProcessLaunch and node scripts/door-map.mjs isDesktopMainLaunch verified every startup and non-desktop guard across electron/ and src/",
+      "Audited package.json and electron-builder.preview.cjs to cover both Nomi Helper and Nomi Preview Helper (plus Chromium suffixed Helper bundles)",
+      "Audited eslint.config.mjs and electron/quitLifecycleGuard.test.ts to route immediate pre-boot exit through quitTeardown#exitBeforeBoot instead of bypassing the single quit owner"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/productionRun/desktopLaunchIntent.ts",
+    "invariant": "All process launch consumers share classifyProcessLaunch (checking both argv[0] and execPath for macOS Helper executables) and main.ts enters desktop boot exclusively through runDesktopLaunchGate, making it impossible for Nomi Helper to enter interactive-desktop or background-desktop.",
+    "failure_mode": "Any macOS Nomi Helper launch lacking valid MCP stdio indicators is classified as unexpected-helper-main, hides Dock, writes one sanitized warning log, and exits immediately with code 0 via quitTeardown#exitBeforeBoot without acquiring SingletonLock or entering app.whenReady.",
+    "exception_policy": "none",
+    "strategy": "Eliminate the cold-start desktop fallback path for macOS Helper executables in the shared launch-intent classifier and centralize startup gating in runDesktopLaunchGate while keeping normal Nomi, Nomi Preview, dev Electron, and valid MCP stdio launches covered by parameterized matrix and startup-gate integration tests.",
+    "artifacts": [
+      "electron/productionRun/desktopLaunchIntent.ts",
+      "electron/productionRun/productionRunDesktopLifecycle.ts",
+      "electron/main.ts",
+      "electron/quitTeardown.ts",
+      "electron/mainProcessLifecycle.ts",
+      "electron/diagnostics/stallMonitor.ts",
+      "electron/telemetry/sessionExit.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/productionRun/desktopLaunchIntent.test.ts",
+    "electron/productionRun/productionRunDesktopLifecycle.test.ts",
+    "electron/diagnostics/stallMonitor.test.ts",
+    "electron/telemetry/sessionExit.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/productionRun/desktopLaunchIntent.test.ts",
+    "electron/productionRun/productionRunDesktopLifecycle.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "Existing user MCP host configs pointing to Nomi Helper + mcpNodeLauncher.js / mcpHttpForwarder.js continue to classify as mcp-stdio without reconfiguration."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Electron 43.4.1 already exposes process.execPath, app.dock.hide(), and app.exit(0); the defect was an incomplete application-level launch-intent classifier on the cold-start path.",
+    "exit_criteria": []
+  },
+  "migration": "No user config migration needed: valid MCP stdio entries with mcpNodeLauncher.js / mcpHttpForwarder.js / NOMI_MCP_STDIO=1 continue working unchanged, while stray cold-start Nomi Helper launches now exit silently without flashing a blank window.",
+  "residual_risks": [
+    "Live end-to-end replay against ChatGPT Desktop 26.1120.50957 (owl runtime) with a signed packaged Nomi.app on macOS is unverified in this worktree (no ChatGPT Desktop + packaged DMG harness); parameterized classifier matrix and startup-gate integration tests verify the exact cold-start helper path, ordering, zero-lock/zero-window behavior, and positive desktop controls."
+  ]
+}

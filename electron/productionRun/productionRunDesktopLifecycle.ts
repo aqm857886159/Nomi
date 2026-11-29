@@ -2,9 +2,15 @@ import { app } from "electron";
 import path from "node:path";
 
 import { revealMainWindow, sendToMainWindow } from "../mainWindowPresence";
-import { requestQuit } from "../quitTeardown";
+import { exitBeforeBoot, requestQuit } from "../quitTeardown";
 import { loadOrCreateArtifactPreviewSecret } from "./artifactProjection";
-import { classifySecondInstance, type McpStdioScriptKind } from "./desktopLaunchIntent";
+import {
+  classifySecondInstance,
+  singleInstanceLockData,
+  type DesktopLaunchMode,
+  type McpStdioScriptKind,
+  type SecondInstanceAdditionalData,
+} from "./desktopLaunchIntent";
 import { resolveProductionDeepLink, type ProductionDeepLinkTarget } from "./productionDeepLink";
 import { createProductionRunRepository } from "./productionRunRepository";
 import { logError, logInfo, logWarn } from "../logging/logger";
@@ -133,4 +139,101 @@ export function bootMcpStdioMainProcess(args: {
       process.stderr.write(`[nomi:mcp-stdio] 启动失败: ${error instanceof Error ? error.message : String(error)}\n`);
       requestQuit({ exitCode: 1 });
     });
+}
+
+export type DesktopLaunchGateArgs = {
+  launchMode: DesktopLaunchMode;
+  argv?: readonly string[];
+  allowE2eMultiInstance: boolean;
+  appName?: string;
+  installMainLifecycle: () => void;
+  hideDock?: () => void;
+  setAppName?: (name: string) => void;
+  requestSingleInstanceLock?: (data?: SecondInstanceAdditionalData) => boolean;
+  exitImmediate?: (code: number) => void;
+  installLifecycle?: typeof installProductionRunDesktopLifecycle;
+  bootMcpStdio?: typeof bootMcpStdioMainProcess;
+  logUnexpectedHelper?: typeof logWarn;
+};
+
+export type DesktopLaunchGateResult = {
+  kind: "exited-unexpected-helper" | "mcp-stdio" | "background-desktop" | "interactive-desktop";
+  hasSingleInstanceLock: boolean;
+  ensureArtifactPreviewSecret: () => void;
+  flushPendingProductionDeepLink: () => void;
+};
+
+const noop = (): void => undefined;
+
+/**
+ * 桌面主进程启动唯一守卫（#1629 / #1754）：
+ *   · `unexpected-helper-main`：macOS 上 Nomi Helper 绝不允许以交互/后台桌面主进程启动。先藏 Dock、
+ *     写一条脱敏诊断日志（仅含 reason/argvLength/hasMcpScript），经 quitTeardown#exitBeforeBoot 立即以 0 退出，
+ *     绝不装桌面生命周期、绝不碰 requestSingleInstanceLock、绝不进 app.whenReady 开窗或起能力核；
+ *   · `mcp-stdio`：先藏 Dock、装主进程生命周期，绝不抢单实例锁，走无头 MCP stdio/forwarder；
+ *   · `background-desktop` / `interactive-desktop`：正常装生命周期并按启动意图获取单实例锁。
+ */
+export function runDesktopLaunchGate(args: DesktopLaunchGateArgs): DesktopLaunchGateResult {
+  const { launchMode } = args;
+  if (launchMode.kind === "unexpected-helper-main") {
+    const argv = args.argv ?? process.argv;
+    if (args.hideDock) args.hideDock();
+    else app.dock?.hide?.();
+    (args.logUnexpectedHelper ?? logWarn)("main", "unexpected-helper-main-exit", {
+      reason: launchMode.reason,
+      argvLength: argv.length,
+      hasMcpScript: false,
+    });
+    if (args.exitImmediate) args.exitImmediate(0);
+    else exitBeforeBoot(app, 0);
+    return {
+      kind: "exited-unexpected-helper",
+      hasSingleInstanceLock: false,
+      ensureArtifactPreviewSecret: noop,
+      flushPendingProductionDeepLink: noop,
+    };
+  }
+
+  const installLifecycle = args.installLifecycle ?? installProductionRunDesktopLifecycle;
+  if (launchMode.kind === "mcp-stdio") {
+    if (args.hideDock) args.hideDock();
+    else app.dock?.hide?.();
+    args.installMainLifecycle();
+    if (args.appName) {
+      if (args.setAppName) args.setAppName(args.appName);
+      else app.setName(args.appName);
+    }
+    const lifecycle = installLifecycle({
+      isMcpStdio: true,
+      allowE2eMultiInstance: args.allowE2eMultiInstance,
+      hasSingleInstanceLock: false,
+    });
+    (args.bootMcpStdio ?? bootMcpStdioMainProcess)({
+      scriptKind: launchMode.scriptKind,
+      ensureArtifactPreviewSecret: lifecycle.ensureArtifactPreviewSecret,
+    });
+    return {
+      kind: "mcp-stdio",
+      hasSingleInstanceLock: false,
+      ...lifecycle,
+    };
+  }
+
+  args.installMainLifecycle();
+  const singleInstanceData = singleInstanceLockData(launchMode);
+  const requestLock =
+    args.requestSingleInstanceLock ??
+    ((data?: SecondInstanceAdditionalData) =>
+      data ? app.requestSingleInstanceLock(data) : app.requestSingleInstanceLock());
+  const hasSingleInstanceLock = args.allowE2eMultiInstance ? true : requestLock(singleInstanceData);
+  const lifecycle = installLifecycle({
+    isMcpStdio: false,
+    allowE2eMultiInstance: args.allowE2eMultiInstance,
+    hasSingleInstanceLock,
+  });
+  return {
+    kind: launchMode.kind,
+    hasSingleInstanceLock,
+    ...lifecycle,
+  };
 }
