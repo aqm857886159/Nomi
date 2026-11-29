@@ -11,9 +11,9 @@ import { useCanvasBottomDockRects } from '../reactFlow/useCanvasBottomDockRects'
 import { resolveUsableBottomAboveDocks } from '../../generation/workspaceBottomDocks'
 import { logRendererCrash } from '../../../desktop/rendererLog'
 import { canDragGenerationNodeToTimeline } from '../model/timelineDragAffordance'
-import { addGenerationNodeToTimelineEnd } from '../../timeline/addNodeToTimelineEnd'
-import { encodeTimelineGenerationNodeDragPayload, TIMELINE_GENERATION_NODE_DRAG_MIME } from '../../timeline/timelineDragPayload'
 import { ICON_TIERS } from '../../../design'
+import { useNodeStageHost } from './nodeStageHostContext'
+import { useToolbarTimelineAction } from './toolbarTimelineAction'
 
 // 节点浮动工具栏的**单一共享实现**（P1 收口）：图片编辑 / 视频抽帧 / 全景 / 下载三+条以前是三份
 // 几乎一字不差的拷贝、且各自带一堆 token 违规（rgba 硬编码 / gap-[7px] / 图标 16/1.8…）。这里一次性
@@ -33,10 +33,32 @@ const ICON = ICON_TIERS.bar
 type FloatingToolbarShellProps = { ariaLabel: string; nodeId: string | null; children: React.ReactNode; side?: 'above' | 'below'; centerOnNode?: boolean; avoidBottomDocks?: boolean; toolbarRef?: React.RefObject<HTMLDivElement | null> }
 
 export function FloatingToolbarShell(props: FloatingToolbarShellProps): JSX.Element {
+  const host = useNodeStageHost()
   return (
     <FloatingToolbarBoundary label={props.ariaLabel}>
-      <FloatingToolbarFrame {...props} />
+      {host === 'list-detail' ? <InlineStageToolbarFrame {...props} /> : <FloatingToolbarFrame {...props} />}
     </FloatingToolbarBoundary>
+  )
+}
+
+/**
+ * 列表大详情宿主下的浮条外壳：**不画框**——画面与生成框之间只留一行轻按钮（A1 拍板：中轴零按钮堆）。
+ * 「加到时间轴」不在这里追加：列表里它住顶栏（见 `NodeDetailActionsMenu`），同一个动作只一个家。
+ */
+function InlineStageToolbarFrame({ ariaLabel, children, toolbarRef }: FloatingToolbarShellProps): JSX.Element {
+  return (
+    <div
+      ref={(element) => { if (toolbarRef) toolbarRef.current = element }}
+      className="inline-flex max-w-full flex-wrap items-center justify-end gap-0.5"
+      data-node-floating-toolbar="true"
+      data-node-stage-inline-toolbar="true"
+      role="toolbar"
+      aria-label={ariaLabel}
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => event.stopPropagation()}
+    >
+      {children}
+    </div>
   )
 }
 
@@ -202,33 +224,16 @@ export function ToolbarIconButton({ icon, disabled, title, ariaLabel, actionId, 
 
 /** 媒体工具栏共用一个入口；动作触发时重读主结果，不沿用渲染时的旧版本。 */
 export function ToolbarTimelineButton({ nodeId, readOnly = false }: { nodeId: string; readOnly?: boolean }): JSX.Element | null {
-  const { t } = useTranslation()
-  const node = useGenerationCanvasStore((state) => selectCanvasNodeById(state, nodeId))
-  if (!node || !canDragGenerationNodeToTimeline(node, { readOnly })) return null
-  const liveNode = () => {
-    const current = selectCanvasNodeById(useGenerationCanvasStore.getState(), nodeId)
-    return current && canDragGenerationNodeToTimeline(current, { readOnly }) ? current : null
-  }
-  const label = t('timelineEditor.dragToTimeline')
+  const action = useToolbarTimelineAction(nodeId, readOnly)
+  if (!action) return null
   return <ToolbarIconButton
     icon={<IconTimeline size={ICON.size} stroke={ICON.stroke} />}
     actionId="add-to-timeline"
-    ariaLabel={label}
-    title={label}
+    ariaLabel={action.label}
+    title={action.label}
     draggable
-    onClick={(event) => {
-      event.preventDefault()
-      event.stopPropagation()
-      const current = liveNode()
-      if (current) void addGenerationNodeToTimelineEnd(current)
-    }}
-    onDragStart={(event) => {
-      event.stopPropagation()
-      const current = liveNode()
-      if (!current) { event.preventDefault(); return }
-      event.dataTransfer.effectAllowed = 'copy'
-      event.dataTransfer.setData(TIMELINE_GENERATION_NODE_DRAG_MIME, encodeTimelineGenerationNodeDragPayload(current))
-    }}
+    onClick={action.onClick}
+    onDragStart={action.onDragStart}
   />
 }
 
@@ -319,7 +324,9 @@ export function ToolbarVariantProvenanceActions({ nodeId, onOpenProvenance }: { 
 
 export function EmptyNodeVariantToolbar({ nodeId, visible }: { nodeId: string; visible: boolean }): JSX.Element | null {
   const { t } = useTranslation()
-  if (!visible) return null
+  const host = useNodeStageHost()
+  // 列表大详情里「复制为变体」住顶栏 ⋯ 菜单（同一个动作一个家），空节点不再另摆一条浮条。
+  if (!visible || host === 'list-detail') return null
   return (
     <FloatingToolbarShell ariaLabel={t('generationCommon.node.duplicateVariant')} nodeId={nodeId}>
       <ToolbarDuplicateVariantButton nodeId={nodeId} />

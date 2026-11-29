@@ -1,6 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconCut, IconDownload, IconLayoutRows, IconMaximize, IconPhoto, IconPlayerTrackNext, IconPlayerTrackPrev, IconTable } from '@tabler/icons-react'
+import { IconCheck, IconCut, IconDownload, IconLayoutRows, IconMaximize, IconPhoto, IconPlayerTrackNext, IconPlayerTrackPrev, IconLock, IconTable } from '@tabler/icons-react'
+import { anchorFreezeToolbarProps } from '../fixation/freezeAnchor'
 import {
   FloatingToolbarShell,
   TOOLBAR_ICON as I,
@@ -13,6 +14,7 @@ import {
 import { ToolbarActionMenu } from './ToolbarActionMenu'
 import type { VideoFrameRequest } from './extractVideoFrameToNode'
 import { useNodeVideoClock, useNodeVideoSession } from './useNodeVideoSession'
+import { useNodeStageHost } from './nodeStageHostContext'
 import NodeShotCutPanel from './NodeShotCutPanel'
 import NodeVideoClipPanel from './NodeVideoClipPanel'
 import { startVideoTrim } from './trimVideoToNode'
@@ -44,6 +46,7 @@ type Props = {
 export default function NodeVideoFrameToolbar({ reportFeedback, node, downloading, onDownload, onPreview, onOpenProvenance }: Props): JSX.Element {
 
   const { t } = useTranslation()
+  const inListDetail = useNodeStageHost() === 'list-detail'
   const session = useNodeVideoSession()
   const { busy } = session
   const clock = useNodeVideoClock(session.player)
@@ -104,22 +107,40 @@ export default function NodeVideoFrameToolbar({ reportFeedback, node, downloadin
         ]}
       />
       <NodeDepthActionButton reportFeedback={reportFeedback} node={node} disabled={busy} />
-      <ToolbarDuplicateVariantButton nodeId={node.id} />
-      <ToolbarDivider />
-      <ToolbarIconButton
-        icon={<IconMaximize size={I.size} stroke={I.stroke} />}
-        title={t('generationCommon.videoToolbar.fullscreen')}
-        ariaLabel={t('generationCommon.videoToolbar.fullscreenAria')}
-        onClick={onPreview}
-      />
-      <ToolbarIconButton
-        icon={<IconDownload size={I.size} stroke={I.stroke} />}
-        ariaLabel={t('generationCommon.imageToolbar.download')}
-        title={t('generationCommon.imageToolbar.downloadHint')}
-        disabled={downloading}
-        onClick={onDownload}
-      />
-      <ToolbarProvenanceButton onOpen={onOpenProvenance} />
+      {inListDetail ? null : <ToolbarDuplicateVariantButton nodeId={node.id} />}
+      {(() => {
+        // 列表大详情里 复制为变体 / 定稿 / 全屏 / 下载 / 记录 都在顶栏 ⋯ 菜单（拿走、管理离开创作中轴），这一行只留「接着做」。
+        if (inListDetail) return null
+        const freeze = anchorFreezeToolbarProps(node)
+        return freeze.canFreezeShot && freeze.onToggleFreeze ? (
+          <ToolbarIconButton
+            actionId="toggle-frozen"
+            icon={freeze.frozen ? <IconCheck size={I.size} stroke={I.stroke} /> : <IconLock size={I.size} stroke={I.stroke} />}
+            title={freeze.frozen ? t('generationCommon.imageToolbar.shotFinalizedHint') : t('generationCommon.imageToolbar.shotFinalizeHint')}
+            ariaLabel={freeze.frozen ? t('generationCommon.imageToolbar.shotFinalized') : t('generationCommon.imageToolbar.shotFinalize')}
+            onClick={freeze.onToggleFreeze}
+          />
+        ) : null
+      })()}
+      {inListDetail ? null : (
+        <>
+          <ToolbarDivider />
+          <ToolbarIconButton
+            icon={<IconMaximize size={I.size} stroke={I.stroke} />}
+            title={t('generationCommon.videoToolbar.fullscreen')}
+            ariaLabel={t('generationCommon.videoToolbar.fullscreenAria')}
+            onClick={onPreview}
+          />
+          <ToolbarIconButton
+            icon={<IconDownload size={I.size} stroke={I.stroke} />}
+            ariaLabel={t('generationCommon.imageToolbar.download')}
+            title={t('generationCommon.imageToolbar.downloadHint')}
+            disabled={downloading}
+            onClick={onDownload}
+          />
+          <ToolbarProvenanceButton onOpen={onOpenProvenance} />
+        </>
+      )}
       </FloatingToolbarShell>
     </>
   )

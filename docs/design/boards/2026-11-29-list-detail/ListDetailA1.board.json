@@ -1,0 +1,294 @@
+{
+  "board": "ListDetailA1",
+  "stage": "explored",
+  "approvedOn": "2026-11-29",
+  "approval": {
+    "date": "2026-11-29",
+    "quote": "第一个选A1。然后是B1，但B1新建点出来的框和上面不连着，比较割裂。你注意一下就行。",
+    "source": "2026-11-29 列表大详情 A（A1/A2/A3 三选一）与列表首屏 B（B1…）选型：用户选 A1 + B1，并点名 B1 的「+ 新建」菜单必须紧贴按钮、连成一体。",
+    "canvas": "仓库内：本目录 preview/*.png，由 source/build.mjs 用真 token + 真 Tabler 图标 + 现役组件尺寸生成（exploration，非实现合同）"
+  },
+  "userDecisions": [
+    {
+      "quote": "第一个选A1。然后是B1，但B1新建点出来的框和上面不连着，比较割裂。你注意一下就行。",
+      "date": "2026-11-29"
+    },
+    {
+      "quote": "我们的目标是让它更好，而不是一致……一致是保底",
+      "date": "2026-11-29"
+    }
+  ],
+  "artboards": [
+    "A1",
+    "A1m",
+    "A1d"
+  ],
+  "sourceBoundary": "preview/ 是 source/build.mjs 生成的探索图（真 token、真 Tabler 图标、现役组件尺寸），不是 Claude Design 画布导出；A2（原样搬浮条）/A3（右侧「这一镜」栏）两张对照图不入库，只作决定记录，实现只照 A1。",
+  "designIntent": "列表大详情中轴只剩四层：顶栏 → 画面 → 一行轻按钮 → 生成框。顶栏放「拿走 / 管理」（加到时间轴、去画布、⋯），画面下一行放「修这张 / 接着做」，画面和生成框之间没有常驻按钮框。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "LibTV",
+      "absent": "查了 LibTV 公开更新日志 liblib.tv/feature-updates：没有「按节点列表看图 + 点开大详情」这一屏；应用内要登录，本轮没取到真截图（未验证，协调补）。画布节点上的动作条同 Nomi 画布浮条，不是这一屏。"
+    },
+    {
+      "url": "https://help.runwayml.com/",
+      "takeaway": "Runway 资产详情把「下载 / 移动 / 收藏 / 删除」收在预览旁的更多菜单里，创作动作（送去别的工具）另放；选中多项时才出底部浮动工具条（搜索摘要，原页未逐条核）。",
+      "decisionImpact": "确认了：下载、记录、复制、定稿这类「拿走 / 管理」收进 ⋯，不和创作动作混在一行。"
+    },
+    {
+      "url": "https://www.krea.ai/",
+      "takeaway": "Krea 打开一张图的详情，预览下方直接放 Download / Edit / Upscale 等快捷钮，提示词与模型信息在旁侧（搜索摘要，原页未逐条核）。",
+      "decisionImpact": "确认了：创作动作（抠图、改图、生成视频）紧贴画面下方一行；改了：Krea 把下载也放在这一行，Nomi 把下载收进 ⋯ 让这一行只剩创作动作。"
+    },
+    {
+      "url": "https://support.google.com/flow/",
+      "takeaway": "Google Flow 的片段 / 资产用 ⋮ 菜单收下载、重命名、复制、删除，Extend 这类创作动作留在片段旁的提示栏（搜索摘要，原页未逐条核）。",
+      "decisionImpact": "确认了：⋯ 里放低频管理，高频创作动作留在画面旁；菜单项带右侧灰字提示（双击画面 / 锁住不再改）。"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "列表 / 列表大详情样张 ListDetail、List（288 窄列 + 600 同轴舞台、定宽 256 卡、顶栏 detail.open-in-canvas + detail.more）",
+      "source": "docs/design/boards/2026-10-08/ListDetail.board.json、List.board.json",
+      "stillValid": "算数；本板只改画面与生成框之间的动作归位、新建入口收成一颗菜单钮，不动 288/600/256 几何"
+    },
+    {
+      "what": "图标四档 corner13/tool16/bar18/empty24；控件文案 ≤4 字；定稿与分镜行菜单同用 IconLock，IconSparkles 只表示「AI 优化 / 生成」",
+      "source": "docs/design/nomi-design-system.md §1.8 / §6；用户 2026-11-29 A1m 拍板",
+      "stillValid": "算数；本轮把画布浮条与详情里的「定稿」图标从 IconSparkles 换成 IconLock"
+    },
+    {
+      "what": "菜单用 WorkbenchMenu trigger 入口（真触发钮、Radix 量锚点），旧 anchorRect 入口迁一处删一处",
+      "source": "docs/engineering/direction-checks/2026-11-23-workbench-menu-trigger-contract.md",
+      "stillValid": "算数；本轮新增的两个菜单都走 trigger"
+    },
+    {
+      "what": "出方案不以和现有一致为目标：一致是保底，比现状更好才是目标",
+      "source": "用户 2026-11-29「我们的目标是让它更好，而不是一致……一致是保底」",
+      "stillValid": "算数；A1 比「原样搬画布浮条（A2）」少一整个常驻按钮框"
+    }
+  ],
+  "components": [
+    "src/workbench/generationCanvas/nodes/NodeDetailActionsMenu.tsx",
+    "src/workbench/generationCanvas/quickActions/ImageStageActionRow.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "列表大详情（生成页 › 列表 › 点开一镜）顶栏与画面下一行",
+      "files": [
+        "src/workbench/generationCanvas/nodes/NodeStageSurface.tsx",
+        "src/workbench/generationCanvas/quickActions/ImageQuickActionsToolbar.tsx"
+      ],
+      "board": "ListDetailA1",
+      "element": "detail.action-row"
+    }
+  ],
+  "appearsInExcluded": [],
+  "boundarySheet": [
+    {
+      "where": "列表大详情顶栏标题（镜名 + 状态 + 模型 + 右侧三件）",
+      "max": "长镜头名「雨夜便利店 · 第三场 · 低机位怀表落水特写长镜头」+ 英文「Storyboard · Rainy Convenience Store · Shot 03」",
+      "source": "真实分镜标题与 lab 长标题夹具",
+      "layout": "标题 truncate，右侧「加到时间轴 / 去画布 / ⋯」shrink-0 不被挤",
+      "board": "ListDetailA1",
+      "element": "detail.header-actions"
+    },
+    {
+      "where": "画面下一行（版本翻页 | 修这张 | 接着做）",
+      "max": "1280 窗口 + 右侧 Agent 面板展开时详情宽约 600；英文「Remove background · Brush · Edit ▾ | Video · Angles ▾」",
+      "source": "lab 屏 list-width-1280 与英文态",
+      "layout": "一行放不下时右侧两组折到下一行、右对齐，不压生成框、不出横向滚动",
+      "board": "ListDetailA1",
+      "element": "detail.action-row"
+    }
+  ],
+  "elements": [
+    {
+      "id": "detail.header-actions",
+      "artboard": "A1",
+      "label": "顶栏右侧「拿走 / 管理」：加到时间轴（图标钮，点击贴尾 + 拖拽载荷）· 去画布 · ⋯",
+      "change": "changed",
+      "component": "src/workbench/generationCanvas/nodes/NodeDetailActionsMenu.tsx",
+      "anchor": "[data-board=\"detail.header-actions\"]",
+      "status": "implemented",
+      "owner": "impl-view-parity",
+      "states": [
+        "zh-en",
+        "dark",
+        "hover",
+        "narrow",
+        "long-text"
+      ]
+    },
+    {
+      "id": "detail.action-row",
+      "artboard": "A1",
+      "label": "画面下一行：左 = 版本翻页，右 = 修这张（抠图 · 画板 · 改图▾）｜接着做（生成视频 · 多机位▾）；视频镜 = 截帧▾ · 剪辑 · 拆解▾ · 提取深度；无外框",
+      "change": "changed",
+      "component": "src/workbench/generationCanvas/quickActions/ImageStageActionRow.tsx",
+      "anchor": "[data-board=\"detail.action-row\"]",
+      "status": "implemented",
+      "owner": "impl-view-parity",
+      "states": [
+        "zh-en",
+        "dark",
+        "hover",
+        "disabled",
+        "narrow"
+      ]
+    },
+    {
+      "id": "detail.more-menu",
+      "artboard": "A1m",
+      "label": "⋯ 展开菜单（WorkbenchMenu，trigger 入口，右缘对齐）：看 全屏查看（右侧「双击画面」）→ 拿 下载原图 / 生成记录 ｜ 管 复制为变体 / 定稿（IconLock，右侧「锁住不再改」）",
+      "change": "new",
+      "component": "src/workbench/generationCanvas/nodes/NodeDetailActionsMenu.tsx",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "impl-view-parity",
+      "states": [
+        "zh-en",
+        "dark",
+        "hover",
+        "disabled"
+      ]
+    },
+    {
+      "id": "detail.derive-follow",
+      "artboard": "A1",
+      "label": "在列表里点「生成视频 / 多机位 / 截帧」派生出的新节点：落在当前镜同组紧随其后，详情切到新节点、左轨高亮它，不自动扣费",
+      "change": "new",
+      "component": "src/workbench/generation/list/GenerationListDetail.tsx",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "impl-view-parity",
+      "states": [
+        "zh-en"
+      ]
+    },
+    {
+      "id": "detail.text-clean",
+      "artboard": "A1",
+      "label": "文稿详情：列表里不画拖不动的拖拽把手；手写文稿不挂「已生成」标签",
+      "change": "changed",
+      "component": "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx",
+      "anchor": "未定",
+      "status": "in-progress",
+      "owner": "impl-view-parity",
+      "states": [
+        "zh-en",
+        "dark"
+      ]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "加到时间轴",
+      "before": "图片 / 视频浮条最右一颗图标钮",
+      "after": "detail.header-actions",
+      "placement": "direct",
+      "ifRemoved": "创作者在详情里没法把这一镜上时间轴，只能回画布再拖"
+    },
+    {
+      "function": "去画布",
+      "before": "详情顶栏「去画布」",
+      "after": "detail.header-actions",
+      "placement": "direct",
+      "ifRemoved": "想用画布专属能力（连线、分组）时找不到回去的路"
+    },
+    {
+      "function": "全屏查看",
+      "before": "浮条图标钮「全屏预览」",
+      "after": "detail.more-menu",
+      "placement": "menu",
+      "ifRemoved": "看不清细节时不能放大（双击画面手势仍在，但没人知道）",
+      "frequency": "偶尔（有手势兜底）",
+      "peerPlacement": "Runway / Google Flow：预览旁更多菜单"
+    },
+    {
+      "function": "下载",
+      "before": "浮条图标钮「下载」",
+      "after": "detail.more-menu",
+      "placement": "menu",
+      "ifRemoved": "拿不走成品图",
+      "frequency": "常用但一次一张",
+      "peerPlacement": "Krea 把下载放在预览下方快捷钮；Runway / Flow 放更多菜单。Nomi 取后者，让创作动作一行更干净"
+    },
+    {
+      "function": "生成记录",
+      "before": "浮条图标钮 ⓘ",
+      "after": "detail.more-menu",
+      "placement": "menu",
+      "ifRemoved": "看不到这一版用了什么模型、花了多少积分",
+      "frequency": "偶尔",
+      "peerPlacement": "Runway / Flow：详情 / 信息面板"
+    },
+    {
+      "function": "复制为变体",
+      "before": "浮条「❐」纯图标钮",
+      "after": "detail.more-menu",
+      "placement": "menu",
+      "ifRemoved": "想在原镜旁试另一版时不知道怎么复制（纯图标盲测说不出意思，进菜单后有名字）",
+      "frequency": "偶尔",
+      "peerPlacement": "Google Flow：⋮ 菜单的「复制」"
+    },
+    {
+      "function": "定稿 / 定妆",
+      "before": "浮条 ✨ 图标钮",
+      "after": "detail.more-menu",
+      "placement": "menu",
+      "ifRemoved": "镜头定稿后仍会被批量生成覆盖；换 IconLock 后与分镜行菜单同一个图标",
+      "frequency": "偶尔（每镜一次）",
+      "peerPlacement": "分镜行菜单同位"
+    },
+    {
+      "function": "抠图 · 画板 · 改图▾",
+      "before": "浮条中段",
+      "after": "detail.action-row",
+      "placement": "direct",
+      "ifRemoved": "修这张图要回画布选中节点才能操作"
+    },
+    {
+      "function": "宫格▾（切成 4/9/16/25 + 自定义行列）",
+      "before": "浮条独立一颗「宫格▾」",
+      "after": "detail.action-row",
+      "placement": "menu",
+      "ifRemoved": "切分镜 / 九宫格素材的入口消失",
+      "frequency": "偶尔",
+      "peerPlacement": "LibTV / Runway 无同位；并进「改图▾」本机处理段（多 1 次点击，仍打开现役点阵面板）"
+    },
+    {
+      "function": "生成视频 · 多机位九宫格▾",
+      "before": "浮条左段",
+      "after": "detail.action-row",
+      "placement": "direct",
+      "ifRemoved": "图生视频、多机位派生要回画布"
+    },
+    {
+      "function": "视频镜：截帧▾ · 剪辑 · 拆解▾ · 提取深度",
+      "before": "视频浮条",
+      "after": "detail.action-row",
+      "placement": "direct",
+      "ifRemoved": "视频镜的取帧、剪辑、拆解在列表里做不了"
+    },
+    {
+      "function": "声音 / 其它结果：下载、复制为变体、定稿、记录",
+      "before": "各自一条小浮条",
+      "after": "detail.more-menu",
+      "placement": "menu",
+      "ifRemoved": "声音节点（本轮不动其详情排版）失去这些入口",
+      "frequency": "不知道（无埋点）",
+      "peerPlacement": "Runway / Google Flow：收在资产的更多菜单里（搜索摘要）"
+    },
+    {
+      "function": "空节点「复制为变体」浮条",
+      "before": "空节点上方一条只有一颗钮的浮条",
+      "after": "detail.more-menu",
+      "placement": "menu",
+      "ifRemoved": "空节点想复制时没入口",
+      "frequency": "不知道（无埋点）",
+      "peerPlacement": "Runway / Google Flow：收在资产的更多菜单里（搜索摘要）"
+    }
+  ]
+}

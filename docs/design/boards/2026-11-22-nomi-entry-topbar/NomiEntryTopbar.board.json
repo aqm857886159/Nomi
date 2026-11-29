@@ -276,6 +276,14 @@
   ],
   "appearsInExcluded": [
     {
+      "file": "src/workbench/generation/list/GenerationListParts.tsx",
+      "reason": "只取品牌加载标 NomiLoadingMark 做转圈，不是顶栏入口，不算入口真身出现的一处"
+    },
+    {
+      "file": "src/workbench/generationCanvas/quickActions/ImageStageActionRow.tsx",
+      "reason": "只取品牌加载标 NomiLoadingMark 做抠图忙态，不是顶栏入口，不算入口真身出现的一处"
+    },
+    {
       "file": "src/ui/app-shell/shell/agentFormProbe.testkit.ts",
       "reason": "测试探针（给单测摆形态用），不是界面；实现线同提交把它点「小球」的那两处（:134、:140）改成点入口"
     },
