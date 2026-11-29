@@ -25,8 +25,9 @@ export const GATE_INPUTS = Object.freeze({
   'check:tokens': { roots: ['src', 'electron'], exts: [...SOURCE_EXTS, 'css', 'mjs'], files: ['tailwind.config.ts', 'scripts/overlay-z-baseline.json'], entries: ['scripts/check-design-tokens.mjs'] },
   // check-vocabularies-scan.mjs：src / electron 下的 ts tsx mts cts；基线 scripts/vocabularies-baseline.json
   'check:vocabularies': { roots: ['src', 'electron'], exts: SOURCE_EXTS, files: ['scripts/vocabularies-baseline.json'], entries: ['scripts/check-vocabularies.mjs'] },
-  // check-control-contract.mjs：src 下的 .tsx（不含测试）；文案存量 scripts/control-copy-baseline.json
-  'check:controls': { roots: ['src'], exts: ['tsx'], files: ['scripts/control-copy-baseline.json'], entries: ['scripts/check-control-contract.mjs'] },
+  // check-control-contract.mjs：src 下的 .tsx（不含测试）；文案存量 scripts/control-copy-baseline.json；
+  // 规则七（原生 <button>）读 scripts/design-bypass-baseline.json，扫描器 scripts/lib/designBypassScan.mjs 在入口脚本的相对 import 闭包里，它还读 src/design/iconTiers.ts
+  'check:controls': { roots: ['src'], exts: ['tsx'], files: ['scripts/control-copy-baseline.json', 'scripts/design-bypass-baseline.json', 'src/design/iconTiers.ts'], entries: ['scripts/check-control-contract.mjs'] },
   // check-test-temp-static.node-test.mjs + _test-temp.node-test.mjs：scripts 与 tests 下全部 JS / TS 源码（systemTempScan 按语法树扫，含 .cjs / .mts / .cts / .tsx / .jsx）；存量基线 scripts/test-temp-bypass-baseline.json
   'test:temp-helper': { roots: ['scripts', 'tests'], exts: ['mjs', 'js', 'cjs', 'ts', 'mts', 'cts', 'tsx', 'jsx'], files: ['scripts/test-temp-bypass-baseline.json'], entries: ['scripts/check-test-temp-static.node-test.mjs', 'scripts/_test-temp.node-test.mjs'] },
   // check-test-copy-literals.mjs：src electron scripts tests evals packages 下的测试 / 走查文件，加词典（src/i18n、electron/desktopStrings 在这些根里）
@@ -36,7 +37,7 @@ export const GATE_INPUTS = Object.freeze({
   // check-store-lifetime.mjs：src 下非测试的 ts / tsx（zustand store 的 declareStoreLifetime 声明与释放点）
   'check:store-lifetime': { roots: ['src'], exts: ['ts', 'tsx'], files: [], entries: ['scripts/check-store-lifetime.mjs'] },
   // check-icon-semantics.mjs：src / electron 下的 .tsx（图标用法）与词典；基线 icon-semantics-baseline.json；设计系统文档里的图标登记表
-  'check:icon-semantics': { roots: ['src', 'electron'], exts: ['ts', 'tsx'], files: ['scripts/icon-semantics-baseline.json', 'docs/design/nomi-design-system.md'], entries: ['scripts/check-icon-semantics.mjs'] },
+  'check:icon-semantics': { roots: ['src', 'electron'], exts: ['ts', 'tsx'], files: ['scripts/icon-semantics-baseline.json', 'scripts/design-bypass-baseline.json', 'docs/design/nomi-design-system.md'], entries: ['scripts/check-icon-semantics.mjs'] },
   // check-error-surface.mjs：错误码词表、翻译与键映射，扫 src / electron
   'check:error-surface': { roots: ['src','electron'], exts: ['ts','tsx'], files: ['scripts/error-surface-baseline.json'], entries: ['scripts/check-error-surface.mjs'] },
   // check-heavy-path.mjs：src / electron 下非测试 ts 源
