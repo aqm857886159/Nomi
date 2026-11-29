@@ -3,7 +3,7 @@ import React, { type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { IconDownload, IconExternalLink, IconScissors } from '@tabler/icons-react'
-import { NomiSegmented, WorkbenchButton, WorkbenchIconButton } from '../../../design'
+import { NOMI_OVERLAY_Z_INDEX, NomiSegmented, WorkbenchButton, WorkbenchIconButton } from '../../../design'
 import { cn } from '../../../utils/cn'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
@@ -520,7 +520,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
     const top = anchorRect.top >= height + 20
       ? anchorRect.top - height - 12
       : Math.min(window.innerHeight - height - 12, anchorRect.bottom + 12)
-    return { position: 'fixed', left, top: Math.max(12, top), zIndex: 1000 }
+    return { position: 'fixed', left, top: Math.max(12, top), zIndex: NOMI_OVERLAY_Z_INDEX.floatingPanel }
   }, [anchorRect])
 
   const exportLayerStyle = React.useMemo<React.CSSProperties | null>(() => {
@@ -538,7 +538,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
     const top = fitsRight || fitsLeft
       ? Math.max(gap, Math.min(window.innerHeight - height - gap, anchorRect.top))
       : Math.max(gap, Math.min(window.innerHeight - height - gap, anchorRect.bottom + gap))
-    return { position: 'fixed', left, top, zIndex: 1001 }
+    return { position: 'fixed', left, top, zIndex: NOMI_OVERLAY_Z_INDEX.popover }
   }, [anchorRect])
 
   return (

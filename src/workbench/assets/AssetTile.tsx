@@ -5,6 +5,7 @@ import { Icon3dCubeSphere, IconPlayerPlayFilled, IconPlus } from '@tabler/icons-
 import { cn } from '../../utils/cn'
 import { NomiImage } from '../../design/media'
 import { ICON_TIERS } from '../../design/iconTiers'
+import { NOMI_OVERLAY_Z_INDEX } from '../../design/overlayLayers'
 import { AssetVideoCover } from './AssetVideoCover'
 import type { AssetRef } from './assetTypes'
 import { ThumbCornerX } from './ThumbCornerX'
@@ -68,7 +69,7 @@ function HoverLayer({ zoomed, rect, zoomSrc, name, source, tip }: {
         role="tooltip"
         data-asset-tile-tip="true"
         className="pointer-events-none whitespace-nowrap rounded-nomi-sm bg-nomi-ink px-2.5 py-1.5 text-caption leading-snug text-nomi-paper"
-        style={{ position: 'fixed', zIndex: 10000, left: Math.max(8, rect.left - 4), top: Math.max(8, rect.top - 36) }}
+        style={{ position: 'fixed', zIndex: NOMI_OVERLAY_Z_INDEX.popover, left: Math.max(8, rect.left - 4), top: Math.max(8, rect.top - 36) }}
       >
         {tip ?? (source ? `${name} · ${source}` : name)}
       </div>,
@@ -82,7 +83,7 @@ function HoverLayer({ zoomed, rect, zoomSrc, name, source, tip }: {
       className="pointer-events-none flex flex-col gap-1.5 rounded-nomi border border-nomi-line bg-nomi-paper p-1.5 shadow-nomi-lg"
       style={{
         position: 'fixed',
-        zIndex: 10000,
+        zIndex: NOMI_OVERLAY_Z_INDEX.popover,
         ...computeHoverZoomPosition(rect, { width: window.innerWidth, height: window.innerHeight }),
         maxWidth: HOVER_ZOOM_MAX + 12,
       }}

@@ -17,7 +17,6 @@
     "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx": 2,
     "src/workbench/generation/list/GenerationListCard.tsx": 1,
     "src/workbench/generation/list/GenerationListDetail.tsx": 4,
-    "src/workbench/generation/list/GenerationListSectionHeader.tsx": 2,
     "src/workbench/generationCanvas/components/CanvasControlsHelpPopover.tsx": 1,
     "src/workbench/generationCanvas/nodes/ClipNode.tsx": 1,
     "src/workbench/generationCanvas/nodes/ClipNodePreview.tsx": 5,

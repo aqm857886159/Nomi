@@ -49,6 +49,13 @@
  *   传 size / stroke / strokeWidth / width / height = 红；直接子节点是只装一个图标的 span / div（包一层绕开 `[&>svg]`）= 红。
  *   要别的档位给按钮传 `iconTier`；要下拉箭头给 WorkbenchButton 传 `chevron`。存量按**文件计数**进基线 `buttonIconOverrides`，只减不增。
  *
+ * 规则五（2026-11-29 加）：**加载圈必须是 NomiLoadingMark**。`IconLoader*` 图标与 `animate-spin` 类名都是手写转圈——
+ *   NomiLoadingMark 是全仓唯一的加载动画（尊重 reduced-motion、品牌一致），按钮的加载态走 WorkbenchButton 的 loading。
+ * 规则六（2026-11-29 加）：**Tabler 图标手传的 size / stroke 必须在 ICON_TIERS 四档**（数值读自 src/design/iconTiers.ts，不在脚本里再抄一份）。
+ *   取代了原先只守 6 个文件的零容忍清单；那 6 个文件现在靠「不许进基线」恒为 0。
+ *   规则五、六共用 scripts/lib/designBypassScan.mjs（与 check:controls 的原生 <button> 同一份扫描器、同一份基线
+ *   scripts/design-bypass-baseline.json，逐文件计数、只减不增，重拍：node scripts/lib/designBypassScan.mjs --write-baseline）。
+ *
  * 棘轮：`scripts/icon-semantics-baseline.json` 记录存量冲突（`conflicts`）与存量词典（`dictionary`），**只减不增**。
  *   `--update-baseline` 重拍快照（只在真的清掉了冲突之后用）。
  *   `--report` 只列出全部 动作→图标 映射，不判红。
@@ -61,23 +68,16 @@ import ts from 'typescript'
 import { pathToFileURL } from 'node:url'
 
 import { i18nKeyOf, isControlTag, jsxAttrsOf, jsxTagOf } from './lib/jsxControls.mjs'
+import {
+  DESIGN_BYPASS_WRITE_COMMAND,
+  judgeDesignBypassSection,
+  loadDesignBypassBaseline,
+  scanDesignBypassRepo,
+} from './lib/designBypassScan.mjs'
 
 const ROOT = process.cwd()
 const SCAN_ROOTS = ['src', 'electron']
 const BASELINE_FILE = path.join(ROOT, 'scripts', 'icon-semantics-baseline.json')
-
-// F1 只守四个已拍板的用户面；其它历史面仍由各自合同管理，避免把存量一次性
-// 伪装成「全仓四档」而制造无法修完的假红。
-export const ICON_TIER_SCOPE = Object.freeze([
-  'src/ui/app-shell/shell/ShellTopBar.tsx',
-  'src/workbench/taskCenter/TaskCenterButton.tsx',
-  'src/workbench/generationCanvas/nodes/NodeFloatingToolbar.tsx',
-  'src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx',
-  'src/workbench/generationCanvas/nodes/InlineParameterBar.tsx',
-  'src/workbench/assets/AssetReference.tsx',
-])
-const ICON_TIER_SIZES = new Set([13, 16, 18, 24])
-const ICON_TIER_STROKES = new Set([1.5, 1.8, 2])
 
 const EXCLUDED_PREFIXES = [
   'src/devlab/', // 设计实验室：刻意并列多种画法做对照，不是产品界面
@@ -302,48 +302,6 @@ export function scanUnnamedIconButtons(root = ROOT, scanRoots = SCAN_ROOTS) {
   return found
 }
 
-/** F1 四个面中的 Tabler 数值只能落在四档；token 引用不展开，也不会被误判成硬编码。 */
-export function scanIconTierViolations(root = ROOT, scope = ICON_TIER_SCOPE) {
-  const violations = []
-  for (const rel of scope) {
-    const file = path.join(root, rel)
-    if (!fs.existsSync(file)) continue
-    const text = fs.readFileSync(file, 'utf8')
-    const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
-    const tablerIcons = new Set()
-    source.forEachChild((node) => {
-      if (!ts.isImportDeclaration(node) || !ts.isStringLiteral(node.moduleSpecifier)) return
-      if (!node.moduleSpecifier.text.includes('tablerIcons') && node.moduleSpecifier.text !== '@tabler/icons-react') return
-      const named = node.importClause?.namedBindings
-      if (named && ts.isNamedImports(named)) for (const el of named.elements) tablerIcons.add(el.name.text)
-    })
-    const visit = (node) => {
-      if (ts.isJsxSelfClosingElement(node) || ts.isJsxElement(node)) {
-        const tag = jsxTagOf(node)
-        if (tablerIcons.has(tag)) {
-          const attrs = ts.isJsxSelfClosingElement(node) ? node.attributes.properties : node.openingElement.attributes.properties
-          for (const attr of attrs) {
-            if (!ts.isJsxAttribute(attr) || !attr.initializer || !ts.isJsxExpression(attr.initializer)) continue
-            const name = attr.name.getText()
-            if (name !== 'size' && name !== 'stroke') continue
-            const expr = attr.initializer.expression
-            if (!expr || !ts.isNumericLiteral(expr)) continue
-            const value = Number(expr.text)
-            const allowed = name === 'size' ? ICON_TIER_SIZES : ICON_TIER_STROKES
-            if (!allowed.has(value)) {
-              const line = source.getLineAndCharacterOfPosition(attr.getStart()).line + 1
-              violations.push({ file: rel, line, icon: tag, prop: name, value })
-            }
-          }
-        }
-      }
-      node.forEachChild(visit)
-    }
-    visit(source)
-  }
-  return violations
-}
-
 /* ───────────────────────── 规则四：按钮说了算 ───────────────────────── */
 
 /** 用 `[&>svg]` 给直接子图标定档位的按钮（src/design/actions.tsx 的 iconTier）。 */
@@ -484,14 +442,28 @@ const unnamed = scanUnnamedIconButtons()
 const unnamedCounts = Object.fromEntries(Object.entries(unnamed).map(([f, lines]) => [f, lines.length]).sort(([a], [b]) => a.localeCompare(b)))
 const overrides = scanButtonIconOverrides()
 const overrideCounts = Object.fromEntries(Object.entries(overrides).map(([f, hits]) => [f, hits.length]).sort(([a], [b]) => a.localeCompare(b)))
-const iconTierViolations = scanIconTierViolations()
-
-if (iconTierViolations.length > 0) {
-  console.error('❌ check:icon-semantics F1 四档 —— 目标面出现四档之外的 Tabler size / stroke：')
-  for (const violation of iconTierViolations) console.error(`  ✗ ${violation.file}:${violation.line} ${violation.icon} ${violation.prop}=${violation.value}`)
-  console.error('修法：引用 src/design/iconTiers.ts 的 ICON_TIERS，不在调用处写新档位。')
+// 规则五、六（2026-11-29）：加载圈必须是 NomiLoadingMark；Tabler 图标手传的 size / stroke 必须在 ICON_TIERS 四档。
+// 两条都是「现成原子在、却没人拦手写」——存量逐文件计数进 scripts/design-bypass-baseline.json，只减不增。
+// 扫描器、单位与局限见 scripts/lib/designBypassScan.mjs；取代了原先只守 6 个文件、零容忍的 ICON_TIER_SCOPE 清单
+// （那 6 个文件现在是基线里的「恒为 0」：design-bypass.test.mjs 断言它们不许进基线）。
+const bypassFound = scanDesignBypassRepo(ROOT)
+const bypassBaseline = loadDesignBypassBaseline(ROOT)
+const spinnerVerdict = judgeDesignBypassSection(bypassFound.loadingSpinners, bypassBaseline.loadingSpinners, {
+  label: '加载圈（IconLoader* / animate-spin）',
+  hint: '用 NomiLoadingMark（src/design，全仓唯一的加载动画，尊重 reduced-motion）；按钮的加载态传 WorkbenchButton 的 loading，别自己在按钮里放转圈',
+  writeCommand: DESIGN_BYPASS_WRITE_COMMAND,
+})
+const tierVerdict = judgeDesignBypassSection(bypassFound.iconTierDeviations, bypassBaseline.iconTierDeviations, {
+  label: '图标 size / stroke 不在四档',
+  hint: '引用 src/design/iconTiers.ts 的 ICON_TIERS（corner 13/1.8 · tool 16/2 · bar 18/1.8 · empty 24/1.5），或让按钮 / 容器按 iconTier 说了算、图标不传数值',
+  writeCommand: DESIGN_BYPASS_WRITE_COMMAND,
+})
+if (spinnerVerdict.errors.length + tierVerdict.errors.length > 0) {
+  console.error('❌ check:icon-semantics 规则五 / 六 —— 绕开设计系统原子（只减不增，新增即红）：\n')
+  for (const error of [...spinnerVerdict.errors, ...tierVerdict.errors]) console.error(`${error}\n`)
   process.exit(1)
 }
+for (const warning of [...spinnerVerdict.warnings, ...tierVerdict.warnings]) console.log(warning)
 
 const savedRaw = fs.existsSync(BASELINE_FILE) ? JSON.parse(fs.readFileSync(BASELINE_FILE, 'utf8')) : {}
 

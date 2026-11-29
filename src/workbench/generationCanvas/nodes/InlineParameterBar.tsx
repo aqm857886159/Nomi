@@ -7,6 +7,7 @@ import { IconChevronDown } from '@tabler/icons-react'
 import { cn } from '../../../utils/cn'
 import {
   ICON_TIERS,
+  NOMI_OVERLAY_Z_INDEX,
   NomiSelect,
   type NomiSelectOption,
 } from '../../../design'
@@ -483,7 +484,7 @@ export default function InlineParameterBar({
       data-board={summaryBoardAnchor === 'layers.composer-cell' ? 'layers.params-panel' : undefined}
       className="nokey fixed rounded-nomi-lg border border-nomi-line bg-nomi-paper"
       style={{
-        zIndex: 600,
+        zIndex: NOMI_OVERLAY_Z_INDEX.popover,
         left: panelInit?.left,
         ...(panelInit?.measured ? {} : { visibility: 'hidden' as const }),
         ...(panelInit?.side === 'above' && panelInit.measured ? { bottom: panelInit.top } : { top: panelInit?.top }),
