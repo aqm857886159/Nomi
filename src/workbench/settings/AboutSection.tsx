@@ -1,15 +1,16 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconAlertTriangle, IconChevronRight, IconCircleCheck, IconMap, IconMessage } from '@tabler/icons-react'
-import { NomiLoadingMark, NomiLogoMark, NomiWordmark, WorkbenchButton } from '../../design'
+import { IconAlertTriangle, IconCircleCheck } from '@tabler/icons-react'
+import { ICON_TIERS, NomiLoadingMark, NomiLogoMark, NomiWordmark, StatusBadge, WorkbenchButton } from '../../design'
 import { useUpdater } from '../../ui/app-shell/useUpdater'
 import { FeedbackShareContent } from '../../ui/community/FeedbackShareContent'
+import { OnboardingChecklistSection } from '../onboarding/OnboardingChecklist'
+import { useOnboardingProgress } from '../onboarding/onboardingProgress'
+import { SettingsGroup, SettingsPageHeader, SettingsRow } from './SettingsPrimitives'
 
-// 设置「关于」分区（2026-08-02 控件分层法 §1.5「归位」）。
-// 这一整块原先住在品牌钮的 AboutNomiPopover 里——那个弹窗一钮四用（品牌 + 手册 + 明暗 + 更新），
-// 品牌钮回归纯品牌后，版本/手册/更新搬来这儿，「外观」归到「通用」分区（同属偏好）。
-// P1 加新必删旧：AboutNomiPopover 已在同 commit 删除，不留并行版。
-// 开屏 SplashIntro 与「重看开屏动画」已按 Q18 删除。
+// 设置「关于」分区（Option S-A v2 · SettingsRedesign.board.json）：
+// 品牌与版本检查更新卡（真 NomiLogoMark / public/nomi-logo.svg）+ 帮助与引导（含从通用顶部迁入的「上手 4 步指引」/ 手册 / 反馈与分享）。
+// 开屏 SplashIntro 与「重看开屏动画」保持删除（Q18）。
 
 function platformLabel(info: { platform: string; arch: string } | null): string {
   if (!info) return ''
@@ -22,89 +23,98 @@ type AboutSectionProps = {
   onClose: () => void
 }
 
-/** 设置里的一行「图标 + 标题/副标题 + 右箭头」按钮，和手册/开屏两行共用。 */
-function AboutActionRow({
-  icon,
-  title,
-  description,
-  onClick,
-}: {
-  icon: React.ReactNode
-  title: string
-  description: string
-  onClick: () => void
-}): JSX.Element {
-  return (
-    <button
-      type="button"
-      className="flex w-full min-h-9 items-center gap-2.5 rounded-nomi-sm border-0 bg-nomi-ink-05 px-3 py-2 cursor-pointer text-left transition-colors hover:bg-nomi-ink-10"
-      onClick={onClick}
-    >
-      <span className="shrink-0 text-nomi-accent">{icon}</span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-body-sm text-nomi-ink">{title}</span>
-        <span className="block text-micro text-nomi-ink-40">{description}</span>
-      </span>
-      <IconChevronRight size={16} stroke={1.8} className="shrink-0 text-nomi-ink-40" aria-hidden="true" />
-    </button>
-  )
-}
-
 export function AboutSection({ onClose }: AboutSectionProps): JSX.Element {
   const { t } = useTranslation()
   const updater = useUpdater()
-  // 反馈与分享**内嵌**在「关于」区块里（获批样张：docs/design/mockups/2026-09-01-feedback-share-center*.png
-  // 画的是它长在设置弹窗右栏、左侧 tab 始终在）。此前它 dispatch 全局事件 + 关掉设置，
-  // 结果冒成一个脱离设置的独立浮层——那正是「反馈与分享点开变成独立框」这个反馈的根因。
-  // 改法：在 About 区块内切视图（about ↔ feedback），复用 FeedbackShareContent，**不**再关设置。
-  // 全局 FeedbackShareHost 保留，只服务四个失败面那条无设置外壳的情境入口（它直接呈现反馈卡）。
-  const [view, setView] = React.useState<'about' | 'feedback'>('about')
+  const progress = useOnboardingProgress()
+  const [view, setView] = React.useState<'about' | 'feedback' | 'onboarding'>('about')
 
   if (view === 'feedback') {
     return (
-      <FeedbackShareContent onBackToAbout={() => setView('about')} />
+      <div className="flex h-full min-h-0 flex-col overflow-hidden">
+        <SettingsPageHeader
+          title={t('about.feedbackShare')}
+          onBack={() => setView('about')}
+          backLabel={t('common.back')}
+        />
+        <div className="min-h-0 flex-1 overflow-y-auto p-5">
+          <FeedbackShareContent onBackToAbout={() => setView('about')} />
+        </div>
+      </div>
+    )
+  }
+
+  if (view === 'onboarding') {
+    return (
+      <div className="flex h-full min-h-0 flex-col overflow-hidden">
+        <SettingsPageHeader
+          title={t('settings.about.onboardingRowTitle')}
+          subtitle={t('settings.about.onboardingRowHint')}
+          onBack={() => setView('about')}
+          backLabel={t('common.back')}
+        />
+        <div className="min-h-0 flex-1 overflow-y-auto p-5">
+          <OnboardingChecklistSection forceVisible />
+        </div>
+      </div>
     )
   }
 
   return (
-    <div>
-      {/* 品牌头：真实 Nomi logo（圆角方块 mark）+ 文字标志 No·m·i + 版本号 */}
-      <div className="mb-4 flex items-center gap-3">
-        <NomiLogoMark size={40} />
-        <div className="min-w-0">
-          <NomiWordmark fontSize={17} className="text-nomi-ink" />
-          <p className="mt-0.5 text-micro text-nomi-ink-60">
-            {t('about.currentVersion', { version: updater.appInfo?.version ?? '…' })}
-            {updater.appInfo ? ` · ${platformLabel(updater.appInfo)}` : ''}
-          </p>
-        </div>
-      </div>
+    <div className="flex h-full min-h-0 flex-col overflow-hidden">
+      <SettingsPageHeader title={t('settings.tab.about')} />
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
+        <SettingsGroup>
+          <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <NomiLogoMark size={40} />
+              <div className="min-w-0">
+                <NomiWordmark fontSize={17} className="text-nomi-ink" />
+                <p className="mt-0.5 text-caption text-nomi-ink-60">
+                  {t('about.currentVersion', { version: updater.appInfo?.version ?? '…' })}
+                  {updater.appInfo ? ` · ${platformLabel(updater.appInfo)}` : ''}
+                </p>
+              </div>
+            </div>
+            <div className="shrink-0">
+              {!updater.supported ? (
+                <span className="text-caption text-nomi-ink-60">{t('about.desktopUpdateUnsupported')}</span>
+              ) : (
+                <UpdateBody updater={updater} onClose={onClose} />
+              )}
+            </div>
+          </div>
+        </SettingsGroup>
 
-      <div className="mb-4 flex flex-col gap-2">
-        <AboutActionRow
-          icon={<IconMessage size={18} stroke={1.6} aria-hidden="true" />}
-          title={t('about.feedbackShare')}
-          description={t('about.feedbackShareDescription')}
-          // 内嵌切视图，不 dispatch 全局事件、不关设置——反馈就长在设置弹窗里（样张形态）。
-          onClick={() => setView('feedback')}
-        />
-        <AboutActionRow
-          icon={<IconMap size={18} stroke={1.6} aria-hidden="true" />}
-          title={t('about.handbook')}
-          description={t('about.handbookDescription')}
-          onClick={() => {
-            window.dispatchEvent(new CustomEvent('nomi-open-handbook'))
-            onClose()
-          }}
-        />
-      </div>
-
-      <div className="border-t border-nomi-line-soft pt-4">
-        {!updater.supported ? (
-          <p className="text-body-sm text-nomi-ink-60">{t('about.desktopUpdateUnsupported')}</p>
-        ) : (
-          <UpdateBody updater={updater} onClose={onClose} />
-        )}
+        <SettingsGroup title={t('settings.about.groupHelp')}>
+          <SettingsRow
+            title={t('settings.about.onboardingRowTitle')}
+            subtitle={t('settings.about.onboardingRowHint')}
+            trailing={(
+              <StatusBadge tone={progress.doneCount >= progress.total ? 'success' : 'info'}>
+                {progress.doneCount} / {progress.total}
+              </StatusBadge>
+            )}
+            chevron
+            onClick={() => setView('onboarding')}
+            dataAttrs={{ 'data-about-onboarding-entry': 'true' }}
+          />
+          <SettingsRow
+            title={t('about.handbook')}
+            subtitle={t('about.handbookDescription')}
+            chevron
+            onClick={() => {
+              window.dispatchEvent(new CustomEvent('nomi-open-handbook'))
+              onClose()
+            }}
+          />
+          <SettingsRow
+            title={t('about.feedbackShare')}
+            subtitle={t('about.feedbackShareDescription')}
+            chevron
+            onClick={() => setView('feedback')}
+          />
+        </SettingsGroup>
       </div>
     </div>
   )
@@ -115,7 +125,7 @@ function UpdateBody({ updater, onClose }: { updater: ReturnType<typeof useUpdate
   const { phase } = updater
 
   if (!updater.canCheckUpdates) {
-    return <p className="text-body-sm text-nomi-ink-60">{t('about.previewUpdatesDisabled')}</p>
+    return <p className="text-caption text-nomi-ink-60">{t('about.previewUpdatesDisabled')}</p>
   }
 
   if (phase === 'checking') {
@@ -130,7 +140,7 @@ function UpdateBody({ updater, onClose }: { updater: ReturnType<typeof useUpdate
   if (phase === 'up-to-date') {
     return (
       <div className="flex min-h-8 items-center gap-1.5 text-body-sm text-nomi-ink">
-        <IconCircleCheck size={16} className="text-workbench-success" />
+        <IconCircleCheck size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="text-workbench-success" aria-hidden="true" />
         {t('about.upToDate')}
       </div>
     )
@@ -139,14 +149,12 @@ function UpdateBody({ updater, onClose }: { updater: ReturnType<typeof useUpdate
   // 检查本身失败（断网 / 开发版）：就地说明 + 重试。下载 / 安装的失败走下面的「查看」，细节在更新弹窗里。
   if (phase === 'error' && updater.errorStage === 'check') {
     return (
-      <div>
-        <div className="flex items-start gap-1.5 text-body-sm text-workbench-danger">
-          <IconAlertTriangle size={16} className="mt-0.5 shrink-0" />
+      <div className="flex flex-col items-end gap-2">
+        <div className="flex items-start gap-1.5 text-caption text-workbench-danger">
+          <IconAlertTriangle size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="mt-0.5 shrink-0" aria-hidden="true" />
           <span className="min-w-0 break-words">{updater.errorReason === 'offline' ? t('updateReminder.dialog.failedOffline') : t('about.updateError')}</span>
         </div>
-        <div className="mt-2.5 flex justify-end">
-          <WorkbenchButton variant="default" onClick={updater.retry}>{t('common.retry')}</WorkbenchButton>
-        </div>
+        <WorkbenchButton variant="default" onClick={updater.retry}>{t('common.retry')}</WorkbenchButton>
       </div>
     )
   }
@@ -161,8 +169,8 @@ function UpdateBody({ updater, onClose }: { updater: ReturnType<typeof useUpdate
           ? t(updater.errorStage === 'install' ? 'updateReminder.badge.installFailed' : 'updateReminder.badge.failed')
           : t('updateReminder.badge.available', { version: updater.latestVersion ?? '' })
     return (
-      <div className="flex min-h-8 items-center justify-between gap-3">
-        <span className="text-body-sm text-nomi-ink">{status}</span>
+      <div className="flex min-h-8 items-center gap-3">
+        <span className="text-caption text-nomi-ink">{status}</span>
         <WorkbenchButton
           variant="primary"
           onClick={() => {
@@ -178,9 +186,6 @@ function UpdateBody({ updater, onClose }: { updater: ReturnType<typeof useUpdate
 
   // idle
   return (
-    <div className="flex min-h-8 items-center justify-between gap-3">
-      <span className="text-body-sm text-nomi-ink-60">{t('about.checkAvailable')}</span>
-      <WorkbenchButton variant="primary" onClick={updater.check}>{t('about.checkUpdate')}</WorkbenchButton>
-    </div>
+    <WorkbenchButton variant="primary" onClick={updater.check}>{t('about.checkUpdate')}</WorkbenchButton>
   )
 }

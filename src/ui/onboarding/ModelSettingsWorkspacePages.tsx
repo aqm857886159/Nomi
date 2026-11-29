@@ -6,10 +6,15 @@ import { CatalogPackageActions } from './ModelCatalogNotices'
 import type { ModelSettingsHomeConnection } from './ModelSettingsHome'
 import { usageTotal, useModelUsage } from './useModelUsage'
 import React, { type JSX } from 'react'
-import { IconArrowLeft, IconChevronRight, IconCheck, IconChevronDown, IconPlus, IconTrash } from '@tabler/icons-react'
+import { IconArrowLeft, IconCheck, IconChevronDown, IconInfoCircle, IconPlus, IconTrash } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import type { Mapping } from '../../../electron/catalog/types'
-import { DesignButton, DesignSwitch, IconActionButton, NomiSegmented, NomiSelect } from '../../design'
+import { DesignButton, DesignSearchInput, DesignSwitch, ICON_TIERS, IconActionButton, NomiSegmented, NomiSelect, StatusBadge, VendorLogoImage } from '../../design'
+import { getAssistantBrandIcon } from '../../config/assistantIcons'
+import { VENDOR_LOGOS } from '../../assets/vendor-logos'
+import { isComfyuiVendorKey } from '../../workbench/generationCanvas/model/comfyuiVendor'
+import { LOCAL_TEXT_VENDOR_KEY } from './LocalModelCard'
+import { AssistantBrandLogo, SettingsGroup, SettingsLogoFrame, SettingsPageHeader, SettingsRow } from '../../workbench/settings/SettingsPrimitives'
 import type { ChipModel } from './ModelChipGroups'
 import { ModelCapabilitySummary } from './ModelCapabilitySummary'
 import { ModelAdapterStatusSection } from './ModelAdapterStatusSection'
@@ -345,27 +350,233 @@ export function ModelWorkspacePage({
   )
 }
 
-export function OtherConnectionWays({ local, onBack, onCustomApi, onDirectScript, onImported, dataSource, network, footer, section }: {
-  local: ModelSettingsHomeConnection[]; onBack: () => void; onCustomApi: () => void; onDirectScript: () => void; onImported: () => void
-  dataSource: React.ReactNode; network: React.ReactNode; footer: React.ReactNode; section?: 'data' | 'network'
+export type MoreBuiltinPlatformEntry = {
+  vendorKey: string
+  name: string
+  tagline: string
+  logo?: string
+  glyph: string
+  connected: boolean
+  onOpen: () => void
+}
+
+export function OtherConnectionWays({
+  local,
+  builtinCount,
+  onMoreBuiltin,
+  onTikhub,
+  onBack,
+  onCustomApi,
+  onDirectScript,
+  onImported,
+  network,
+  footer,
+  section,
+}: {
+  local: ModelSettingsHomeConnection[]
+  builtinCount: number
+  onMoreBuiltin: () => void
+  onTikhub: () => void
+  onBack: () => void
+  onCustomApi: () => void
+  onDirectScript: () => void
+  onImported: () => void
+  network: React.ReactNode
+  footer: React.ReactNode
+  section?: 'data' | 'network'
 }): JSX.Element {
   const { t } = useTranslation()
   const networkRef = React.useRef<HTMLDivElement>(null)
+  const [tikhubConfigured, setTikhubConfigured] = React.useState(false)
   React.useEffect(() => { if (section === 'network') networkRef.current?.scrollIntoView({ block: 'start' }) }, [section])
-  const row = 'flex min-h-10 w-full items-center border-b border-nomi-line-soft text-left text-caption hover:text-nomi-accent'
-  return <div className="min-h-0 overflow-y-auto" data-model-settings-page="otherWays">
-    <ModelSettingsPageHeader title={t('settings.modelsHome.waysTitle')} backLabel={t('common.back')} onBack={onBack} />
-    <div className="space-y-4 p-4">
-      <section><h3 className="text-caption font-semibold">{t('settings.modelsHome.local')}</h3>
-        {local.map(c => <button className={row} key={c.vendorKey} onClick={c.onOpen} data-local-connection={c.vendorKey}>
-          {translateModelDisplayText(c.name)} <IconChevronRight size={14} /></button>)}{footer}</section>
-      <button type="button" className={row} data-model-home-action="custom-api" onClick={onCustomApi}>{t('onboardingProviders.drawer.home.customApi')} <IconChevronRight size={14} /></button>
-      <section data-model-home-data-sources><h3 className="text-caption font-semibold">{t('onboardingProviders.drawer.home.dataSources')}</h3>{dataSource}</section>
-      <div ref={networkRef} data-model-home-advanced>{network}<CatalogPackageActions onImported={onImported} />
-        <button type="button" className={row} data-model-home-direct-script onClick={onDirectScript}>{t('onboardingProviders.drawer.home.directScript')} <IconChevronRight size={14} /></button>
+  React.useEffect(() => {
+    let active = true
+    void getDesktopBridge()?.connector?.tikhub?.keyStatus?.()
+      .then((res) => { if (active) setTikhubConfigured(res?.status === 'ok') })
+      .catch(() => undefined)
+    return () => { active = false }
+  }, [])
+
+  const localLeadingLogo = (vendorKey: string): React.ReactNode => {
+    if (vendorKey === LOCAL_TEXT_VENDOR_KEY) {
+      return <AssistantBrandLogo icon={getAssistantBrandIcon('ollama')} size={18} />
+    }
+    if (isComfyuiVendorKey(vendorKey)) {
+      return (
+        <SettingsLogoFrame>
+          <VendorLogoImage src={VENDOR_LOGOS.comfyui} className="size-full" />
+        </SettingsLogoFrame>
+      )
+    }
+    return undefined
+  }
+
+  return (
+    <div className="flex h-full min-h-0 flex-col overflow-hidden" data-model-settings-page="otherWays" data-board="settings.models.other-ways">
+      <SettingsPageHeader
+        title={t('settings.modelsHome.waysTitle')}
+        subtitle={t('settings.modelsHome.otherWaysSubtitle')}
+        backLabel={t('common.back')}
+        onBack={onBack}
+      />
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
+        <SettingsGroup title={t('settings.modelsHome.moreBuiltinTitle')}>
+          <SettingsRow
+            title={t('settings.modelsHome.moreBuiltinRowTitle')}
+            subtitle={t('settings.modelsHome.moreBuiltinRowHint', { count: builtinCount })}
+            trailing={<StatusBadge tone="neutral">{t('settings.modelsHome.moreBuiltinBadge', { count: builtinCount })}</StatusBadge>}
+            chevron
+            onClick={onMoreBuiltin}
+            dataAttrs={{ 'data-model-home-action': 'more-builtin' }}
+          />
+        </SettingsGroup>
+
+        <SettingsGroup title={t('settings.modelsHome.localAndCustom')}>
+          {local.map((c) => (
+            <SettingsRow
+              key={c.vendorKey}
+              title={translateModelDisplayText(c.name)}
+              leadingLogo={localLeadingLogo(c.vendorKey)}
+              chevron
+              onClick={c.onOpen}
+              dataAttrs={{ 'data-local-connection': c.vendorKey }}
+            />
+          ))}
+          {footer ? <div className="px-3.5 py-2">{footer}</div> : null}
+          <SettingsRow
+            title={t('onboardingProviders.drawer.home.customApi')}
+            chevron
+            onClick={onCustomApi}
+            dataAttrs={{ 'data-model-home-action': 'custom-api' }}
+          />
+          <SettingsRow
+            title={t('onboardingProviders.drawer.home.directScript')}
+            chevron
+            onClick={onDirectScript}
+            dataAttrs={{ 'data-model-home-direct-script': 'true' }}
+          />
+        </SettingsGroup>
+
+        <div data-model-home-data-sources>
+          <SettingsGroup title={t('onboardingProviders.drawer.home.dataSources')} sectionId="data-sources">
+            <SettingsRow
+              title={t('settings.ai.tikhub.title')}
+              subtitle={t('settings.modelsHome.tikhubRowHint')}
+              trailing={(
+                <StatusBadge tone={tikhubConfigured ? 'success' : 'neutral'}>
+                  {t(tikhubConfigured ? 'settings.modelsHome.tikhubConfigured' : 'settings.modelsHome.tikhubUnconfigured')}
+                </StatusBadge>
+              )}
+              chevron
+              onClick={onTikhub}
+              dataAttrs={{ 'data-model-home-action': 'tikhub' }}
+            />
+          </SettingsGroup>
+        </div>
+
+        <div ref={networkRef} data-model-home-advanced>
+          <SettingsGroup title={t('settings.modelsHome.networkAndBackup')}>
+            <div className="px-3.5 py-2">{network}</div>
+            <div className="px-3.5 py-2">
+              <CatalogPackageActions onImported={onImported} />
+            </div>
+          </SettingsGroup>
+        </div>
       </div>
     </div>
-  </div>
+  )
+}
+
+export function MoreBuiltinPlatformsPage({
+  platforms,
+  onBack,
+}: {
+  platforms: readonly MoreBuiltinPlatformEntry[]
+  onBack: () => void
+}): JSX.Element {
+  const { t } = useTranslation()
+  const [search, setSearch] = React.useState('')
+  const query = search.trim().toLocaleLowerCase()
+  const filtered = platforms.filter((item) => {
+    if (!query) return true
+    return [item.name, item.tagline, item.vendorKey].some((v) => v.toLocaleLowerCase().includes(query))
+  })
+
+  return (
+    <div className="flex h-full min-h-0 flex-col overflow-hidden" data-model-settings-page="moreBuiltin" data-board="settings.models.more-builtin">
+      <SettingsPageHeader
+        title={t('settings.modelsHome.moreBuiltinTitle')}
+        subtitle={t('settings.modelsHome.moreBuiltinSubtitle')}
+        backLabel={t('common.back')}
+        onBack={onBack}
+      />
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
+        <DesignSearchInput
+          className="w-full"
+          value={search}
+          onChange={setSearch}
+          placeholder={t('settings.modelsHome.moreBuiltinSearch')}
+          ariaLabel={t('settings.modelsHome.moreBuiltinSearch')}
+        />
+        <div className="flex items-start gap-2 rounded-nomi-sm bg-nomi-info-soft px-3 py-2.5 text-caption text-nomi-info-ink">
+          <IconInfoCircle size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <span>{t('settings.modelsHome.moreBuiltinNotice')}</span>
+        </div>
+        <SettingsGroup title={t('settings.modelsHome.moreBuiltinGroup', { count: filtered.length })}>
+          {filtered.map((item) => (
+            <SettingsRow
+              key={item.vendorKey}
+              title={item.name}
+              subtitle={item.tagline}
+              leadingLogo={(
+                <SettingsLogoFrame>
+                  {item.logo ? (
+                    <VendorLogoImage src={item.logo} className="size-full" />
+                  ) : (
+                    <span className="text-caption font-semibold leading-none text-nomi-ink-60">{item.glyph}</span>
+                  )}
+                </SettingsLogoFrame>
+              )}
+              trailing={(
+                <StatusBadge tone={item.connected ? 'success' : 'warning'}>
+                  {t(item.connected ? 'settings.modelsHome.connected' : 'settings.modelsHome.maintenanceShort')}
+                </StatusBadge>
+              )}
+              chevron
+              onClick={item.onOpen}
+              dataAttrs={{ 'data-builtin-platform': item.vendorKey }}
+            />
+          ))}
+          {filtered.length === 0 ? (
+            <p className="p-3.5 text-caption text-nomi-ink-60">{t('onboardingProviders.drawer.home.noResults')}</p>
+          ) : null}
+        </SettingsGroup>
+      </div>
+    </div>
+  )
+}
+
+export function TikhubDataSourcePage({
+  onBack,
+  children,
+}: {
+  onBack: () => void
+  children: React.ReactNode
+}): JSX.Element {
+  const { t } = useTranslation()
+  return (
+    <div className="flex h-full min-h-0 flex-col overflow-hidden" data-model-settings-page="tikhub">
+      <SettingsPageHeader
+        title={t('settings.ai.tikhub.title')}
+        subtitle={t('onboardingProviders.drawer.home.dataSources')}
+        backLabel={t('common.back')}
+        onBack={onBack}
+      />
+      <div className="min-h-0 flex-1 overflow-y-auto p-5">
+        {children}
+      </div>
+    </div>
+  )
 }
 
 export function ModelUsagePage({ vendor, name, onBack }: { vendor: string; name: string; onBack: () => void }): JSX.Element {

@@ -21,7 +21,7 @@ export function projectOnboardingConnections({ models, vendorMeta, dreaminaStatu
   models: ChipModel[]
   vendorMeta: ReadonlyMap<string, OnboardingVendorMeta>
   dreaminaStatus: DreaminaStatus | null
-  localNames: { dreamina: string; codex: string; antigravity: string }
+  localNames: { dreamina: string; dreaminaSubtitle?: string; codex: string; antigravity: string }
   openPage: (page: Exclude<ModelSettingsPage, { type: 'home' }>) => void
 }) {
   // 卡片显示的文字按当前界面语言取（目录本身只有数据）；调用方每次渲染都重投影，切语言即跟着变。
@@ -233,6 +233,36 @@ export function projectOnboardingConnections({ models, vendorMeta, dreaminaStatu
     return c.kind !== 'api' || meta?.builtinPreset === false
   }).map(c => availableHomeConnections.includes(c)
     ? { ...c, onOpen: () => openPage({ type: 'connection', vendorKey: c.vendorKey }) } : c)
-  return { accounts, previous, localOptions, knownCards, otherVendorGroups, comfyuiInstances, comfyuiConnected, codexImageEnabled,
+  const connectedKnownKeys = new Set(connectedKnown.map((c) => c.directory.vendorKey))
+  const moreBuiltinPlatforms = [
+    ...knownCards
+      .filter((card) => builtinVendorKeyOfKey(card.directory.vendorKey) !== 'apimart')
+      .map((card) => {
+        const connected = connectedKnownKeys.has(card.directory.vendorKey)
+        return {
+          vendorKey: card.directory.vendorKey,
+          name: translateModelDisplayText(card.meta.name),
+          tagline: card.directory.tagline,
+          logo: card.directory.logo,
+          glyph: card.directory.glyph,
+          connected,
+          onOpen: () => openPage(
+            connected || card.directory.usesPlatformConnect === false
+              ? { type: 'connection', vendorKey: card.directory.vendorKey }
+              : { type: 'platformConnect', vendorKey: card.directory.vendorKey },
+          ),
+        }
+      }),
+    ...(dreaminaAvailable ? [{
+      vendorKey: DREAMINA_CONNECTION_KEY,
+      name: localNames.dreamina,
+      tagline: localNames.dreaminaSubtitle ?? '',
+      logo: VENDOR_LOGOS.dreamina,
+      glyph: 'Jm',
+      connected: dreaminaConnected,
+      onOpen: () => openPage({ type: 'connection', vendorKey: DREAMINA_CONNECTION_KEY }),
+    }] : []),
+  ]
+  return { accounts, previous, localOptions, moreBuiltinPlatforms, knownCards, otherVendorGroups, comfyuiInstances, comfyuiConnected, codexImageEnabled,
     antigravityEnabled, connectionTitle, homeConnections, availableHomeConnections }
 }

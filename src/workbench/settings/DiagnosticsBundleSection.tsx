@@ -36,19 +36,25 @@ export function DiagnosticsBundleSection(): JSX.Element {
   }
 
   return (
-    <section className="mt-4" data-settings-section="diagnostics" data-diagnostics-state={busy ? 'exporting' : result?.ok ? 'saved' : result ? result.reason : 'idle'}>
-      <div className="mb-1.5 text-body-sm text-nomi-ink">{t('settings.general.diagnostics.title')}</div>
-      <p className="mb-2 text-caption leading-relaxed text-nomi-ink-40">{t('settings.general.diagnostics.description')}</p>
-      <p className="mb-3 text-micro leading-relaxed text-nomi-ink-40">{t('settings.general.diagnostics.contentNotice')}</p>
-      <DesignButton
-        type="button"
-        variant="default"
-        disabled={busy}
-        leftSection={<IconFileZip size={14} aria-hidden="true" />}
-        onClick={() => { void exportBundle() }}
-      >
-        {busy ? t('settings.general.diagnostics.exporting') : t('settings.general.diagnostics.export')}
-      </DesignButton>
+    <section className="px-3.5 py-3" data-settings-section="diagnostics" data-diagnostics-state={busy ? 'exporting' : result?.ok ? 'saved' : result ? result.reason : 'idle'}>
+      <div className="flex items-start gap-4">
+        <div className="min-w-0 flex-1">
+          <div className="text-body-sm font-medium text-nomi-ink">{t('settings.general.diagnostics.title')}</div>
+          <p className="mt-0.5 text-caption leading-snug text-nomi-ink-60">{t('settings.general.diagnostics.description')}</p>
+        </div>
+        <DesignButton
+          type="button"
+          variant="default"
+          size="xs"
+          disabled={busy}
+          leftSection={<IconFileZip size={13} stroke={1.8} aria-hidden="true" />}
+          onClick={() => { void exportBundle() }}
+          className="shrink-0"
+        >
+          {busy ? t('settings.general.diagnostics.exporting') : t('settings.general.diagnostics.export')}
+        </DesignButton>
+      </div>
+      <p className="mt-2 text-micro leading-relaxed text-nomi-ink-40">{t('settings.general.diagnostics.contentNotice')}</p>
       {result ? (
         <div className="mt-2 text-micro text-nomi-ink-40" data-diagnostics-result>
           {result.ok

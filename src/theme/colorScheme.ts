@@ -1,12 +1,17 @@
 import React from 'react'
 
 export type NomiColorScheme = 'light' | 'dark'
+export type NomiColorSchemePreference = 'light' | 'dark' | 'system'
 
 export type NomiColorSchemeContextValue = {
   colorScheme: NomiColorScheme
+  /** 用户当前偏好：显式 light / dark，或未锁定（system / 天黑自动暗）。 */
+  preference: NomiColorSchemePreference
   isDark: boolean
   /** 用户显式选择（写盘，OS 偏好从此不再覆盖）。 */
   setColorScheme: (scheme: NomiColorScheme) => void
+  /** 清除显式存储，恢复跟随自动策略。 */
+  setColorSchemePreference: (preference: NomiColorSchemePreference) => void
   toggleColorScheme: () => void
   /**
    * 全屏暗色面（导演台）声明「我这一屏必须是暗的」，返回释放函数；多处叠加按计数生效。
@@ -71,6 +76,15 @@ export function persistColorScheme(scheme: NomiColorScheme): void {
   if (typeof window === 'undefined') return
   try {
     window.localStorage.setItem(STORAGE_KEY, normalizeColorScheme(scheme))
+  } catch {
+    // 存储失败忽略：内存态本会话仍生效。
+  }
+}
+
+export function clearStoredColorScheme(): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.removeItem(STORAGE_KEY)
   } catch {
     // 存储失败忽略：内存态本会话仍生效。
   }

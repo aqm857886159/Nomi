@@ -1185,6 +1185,14 @@ showUndoToast({ message, onUndo, isUndoable, watchUndoable })
 
 ## 6. 图标使用规则（强制）
 
+### 三层图标与品牌徽标规则（2026-11-29 拍板 · 设置与全产品共用）
+
+图标和徽标按「表达的对象是谁」分三层，严禁混用：
+
+- **Tier A — 真实外部实体与品牌（供应商 / 模型家族 / 外部 AI 助手 / MCP / 本机引擎 / Nomi 自身）**：**必须使用真实官方 Logo**，禁止拿 Tabler 通用符号（如 `IconRobot` / `IconTerminal2` / `IconCursorText`）顶替外部品牌。真源按归属分四处：`src/assets/vendor-logos/*.png`（供应商 PNG，经 `VendorLogoImage` 渲染）、`@lobehub/icons-static-svg` 经 `src/config/modelFamilyIcons.ts`（模型家族单色 SVG，经 `NomiIdentityIcon` 渲染）与 `src/config/assistantIcons.ts`（外部 AI 助手 / MCP / 本机引擎官方 SVG，兼顾浅暗对比度）、`public/nomi-logo.svg` / `NomiLogoMark`（Nomi 自身）。
+- **Tier B — 导航与动作控件（左栏页签 / 工具条动作 / 返回 / 关闭 / 排序 / 显隐 / 展开）**：仅使用 `@tabler/icons-react` 词典图标，尺寸与线宽严格落 `ICON_TIERS` 四档，并通过「遮住文字能否一眼认出动作」盲测；新图标必先登记到下方语义词典表。
+- **Tier C — 普通设置行与属性行（外观 / 语言 / 手势 / 热键 / 隐私 / 通知 / 存储 / 关于条目）**：**零装饰性左侧图标框**。纯文本优先（左侧主标题 + 一句短副标，右侧操作控件或右对齐 `>`），绝不为凑视觉在普通设置行左侧加灰底小图标方块。
+
 ### 库
 
 **唯一图标库：`@tabler/icons-react`**。`lucide-react` 已删除。其它图标库不允许新增。

@@ -1,16 +1,25 @@
 import React, { type JSX } from 'react'
 import { IconChevronRight, IconDots, IconExternalLink, IconRefresh } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
-import { WorkbenchIconButton, WorkbenchMenu } from '../../design'
+import { VendorLogoImage, WorkbenchIconButton, WorkbenchMenu } from '../../design'
+import { VENDOR_LOGOS } from '../../assets/vendor-logos'
 import { getDesktopBridge } from '../../desktop/bridge'
 import type { ModelAccountBalance } from '../../../electron/shared/contracts/modelSettingsAccount'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 import { formatCreditValue } from '../../workbench/generationCanvas/spend/sendCostFormat'
-
+import { SettingsLogoFrame } from '../../workbench/settings/SettingsPrimitives'
 import { useModelUsage, usageTotal } from './useModelUsage'
 
-export function ModelAccountCard({ vendor, name, onAddress, onManage, onDisconnect, onUsage, readOnly }: {
-  vendor: string; name: string; onAddress: () => void; onManage: () => void; onDisconnect: () => void; onUsage: () => void; readOnly: boolean
+export function ModelAccountCard({ vendor, name, logo, onReplaceKey, onAddress, onManage, onDisconnect, onUsage, readOnly }: {
+  vendor: string
+  name: string
+  logo?: string
+  onReplaceKey: () => void
+  onAddress: () => void
+  onManage: () => void
+  onDisconnect: () => void
+  onUsage: () => void
+  readOnly: boolean
 }): JSX.Element {
   const { t, i18n } = useTranslation()
   const [balance, setBalance] = React.useState<ModelAccountBalance | null>()
@@ -40,8 +49,12 @@ export function ModelAccountCard({ vendor, name, onAddress, onManage, onDisconne
   const link = 'inline-flex items-center gap-0.5 whitespace-nowrap font-medium text-nomi-accent hover:underline'
   const reload = () => { refresh(); refreshUsage() }
   const retry = <button type="button" className={link} onClick={reload}>{t('settings.modelsHome.retry')}</button>
-  return <section data-model-account={vendor} className="rounded-nomi ring-1 ring-inset ring-nomi-line">
-    <header className="flex items-center gap-2 py-3 pl-3.5 pr-2">
+  const brandLogo = logo ?? VENDOR_LOGOS.apimart
+  return <section data-model-account={vendor} className="rounded-nomi bg-nomi-paper ring-1 ring-inset ring-nomi-line">
+    <header className="flex items-center gap-3 py-3 pl-3.5 pr-2.5">
+      <SettingsLogoFrame className="size-8">
+        <VendorLogoImage src={brandLogo} className="size-full" />
+      </SettingsLogoFrame>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2"><strong className="truncate text-body font-semibold">{translateModelDisplayText(name)}</strong>
           <span className="inline-flex h-5 items-center rounded-pill bg-workbench-success-soft px-1.5 text-micro text-workbench-success-ink">{t('settings.modelsHome.connected')}</span></div>
@@ -51,6 +64,7 @@ export function ModelAccountCard({ vendor, name, onAddress, onManage, onDisconne
       <WorkbenchIconButton size="sm" className="rounded-nomi-sm" icon={<IconRefresh />} label={t('settings.modelsHome.refresh')} disabled={loading} onClick={reload} />
       <WorkbenchMenu align="end" escapeLayer="menu" trigger={<WorkbenchIconButton size="sm" icon={<IconDots />} label={t('settings.modelsHome.more')} />}
         items={[
+          { id: 'replace-key', label: t('settings.modelsHome.replaceKey'), onSelect: onReplaceKey, disabled: readOnly },
           { id: 'address', label: t('settings.modelsHome.address'), onSelect: onAddress },
           { id: 'models', label: t('settings.modelsHome.manage'), onSelect: onManage },
           { id: 'disconnect', label: t('settings.modelsHome.disconnect'), onSelect: onDisconnect, danger: true, disabled: readOnly },

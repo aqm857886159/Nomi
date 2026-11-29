@@ -39,12 +39,12 @@ describe('MCP connection settings ownership', () => {
 
   it('provides the approved bilingual information architecture', () => {
     expect(zhSettings.automation.mcp).toMatchObject({
-      title: 'AI 助手连接（MCP）',
+      title: '外部 AI 助手（MCP 协议）',
       clients: 'Claude Code、Claude Desktop、Codex、Cursor 与 WorkBuddy',
       manage: '管理连接',
     })
     expect(enSettings.automation.mcp).toMatchObject({
-      title: 'AI agent connections (MCP)',
+      title: 'External AI assistants (MCP protocol)',
       clients: 'Claude Code, Claude Desktop, Codex, Cursor, and WorkBuddy',
       manage: 'Manage connections',
     })
