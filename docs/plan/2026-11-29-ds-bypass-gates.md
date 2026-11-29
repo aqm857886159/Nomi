@@ -12,6 +12,15 @@
 - [x] 大数据量 / 画布 / 长列表
 - [x] 新增功能 / 性能
 
+## ★0 先查别人
+
+- `scripts/lib/overlayZScan.mjs:1-50`（2026-10-27 开屏压顶栏根因门岗）· AST 扫描 + 逐文件计数基线只减不增 + 刻度值直读 `overlayLayers.ts` · **确认了**三道新门岗共用一份 AST 扫描器、一份逐文件基线，且四档数值直读 `src/design/iconTiers.ts` 不再双写。
+- `src/design/menu.tsx:174-205`（2026-11-23 真触发器入口合同）· 按钮下拉一律 `<WorkbenchMenu trigger={...} />`，普通下拉默认 `align="start"`，贴容器右端 `⋯` 用 `align="end"` 且走默认 `gap=6` · **改了** `GenerationListSectionHeader.tsx` 删掉 `anchorRect` 并改用 `align="end"` + 默认间距。
+- Radix UI DropdownMenu（https://www.radix-ui.com/primitives/docs/components/dropdown-menu）· 原语原子封装可访问性与聚焦归还、业务代码禁绕开原生 `<button>` 与手写定位，用只减不增基线渐进清零存量 · **确认了**先补门岗封口 + 先统一任务中心与生成列表底座，再做上层界面改造。
+- 出口：不涉及：本 PR 不新增、扩大或挪动挡住创作者操作的运行时保护（仅增编译/CI 静态门岗与底座原语复用，运行期所有取消/重试/关闭/展开行为与出口不变）
+
+## 设计卡九格
+
 | 格 | 结论 | 证据 |
 |---|---|---|
 | ★0 先查别人 | 1) 本仓前例 `scripts/lib/overlayZScan.mjs:1-50`（2026-10-27 开屏压顶栏根因门岗）· AST 扫描 + 逐文件计数基线只减不增 + 刻度值直读 `overlayLayers.ts` · **确认了**三道新门岗共用一份 AST 扫描器、一份逐文件基线，且四档数值直读 `src/design/iconTiers.ts` 不再双写；2) 本仓前例 `src/design/menu.tsx:174-205`（2026-11-23 真触发器入口合同）· 按钮下拉一律 `<WorkbenchMenu trigger={...} />`，普通下拉默认 `align="start"`，贴容器右端 `⋯` 用 `align="end"` 且走默认 `gap=6` · **改了** `GenerationListSectionHeader.tsx` 删掉 `anchorRect` 并改用 `align="end"` + 默认间距；3) Shopify Polaris / Radix UI 设计系统 lint 实践（[eslint-plugin-polaris / Radix DropdownMenu](https://www.radix-ui.com/primitives/docs/components/dropdown-menu)）· 原语原子封装可访问性与聚焦归还、业务代码禁绕开原生 `<button>` 与手写定位，用只减不增基线渐进清零存量 · **确认了**先补门岗封口 + 先统一任务中心与生成列表底座，再做上层界面改造。<br>出口：不涉及：本 PR 不新增、扩大或挪动挡住创作者操作的运行时保护（仅增编译/CI 静态门岗与底座原语复用，运行期所有取消/重试/关闭/展开行为与出口不变） | `scripts/lib/overlayZScan.mjs`、`src/design/menu.tsx`、`scripts/lib/designBypassScan.mjs` |
