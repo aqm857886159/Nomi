@@ -4,6 +4,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import assert from 'node:assert/strict'
 
+function normalizeHeaderCwd(rawCwd) {
+  return String(rawCwd ?? '').replace(/\\/g, '/').replace(/^[A-Za-z]:(?=\/nomi-lane\/)/, '')
+}
+
 export function readLaneTranscripts(projectRoot) {
   const root = path.join(projectRoot, '.nomi', 'agent-sessions')
   if (!fs.existsSync(root)) return []
@@ -34,25 +38,39 @@ export function readLaneTranscripts(projectRoot) {
   for (const { filePath } of transcripts) {
     let bytes
     try { bytes = fs.readFileSync(filePath, 'utf8') } catch (error) { if (vanished(error)) continue; throw error }
-    // A writer may currently be appending a transaction. Only complete JSONL
-    // records are committed observations; the full bytes remain available.
-    const lines = bytes.slice(0, bytes.lastIndexOf('\n')).split('\n')
+    // A writer may currently be appending an entry. Only complete newline-terminated
+    // JSONL records are committed observations; the full bytes remain available.
+    const lastNewline = bytes.lastIndexOf('\n')
+    if (lastNewline === -1) continue
+    const lines = bytes.slice(0, lastNewline).split('\n').map((line) => line.replace(/\r$/, ''))
     if (!lines[0]) continue
     const header = JSON.parse(lines[0])
-    assert.equal(header.kind, 'header', 'The app must write the current pi JSONL header')
-    assert.equal(header.v, 4)
-    assert.equal(header.storageVersion, 1)
+    assert.equal(header.type, 'session', 'The app must write the current pi JSONL header')
+    assert.equal(header.version, 3, 'The app must write the current pi JSONL header')
     assert.equal(typeof header.id, 'string')
-    assert.ok(header.cwd.startsWith('/nomi-lane/'), 'Lane identity comes from the actual session header')
-    const writes = lines.slice(1).filter(Boolean).flatMap((line) => {
-      const transaction = JSON.parse(line)
-      return Array.isArray(transaction) ? transaction : [transaction]
+    assert.ok(header.id.length > 0)
+    assert.equal(typeof header.timestamp, 'string')
+    assert.ok(Number.isFinite(Date.parse(header.timestamp)), 'Session header carries a valid ISO timestamp')
+    const normalizedCwd = normalizeHeaderCwd(header.cwd)
+    assert.ok(normalizedCwd.startsWith('/nomi-lane/'), 'Lane identity comes from the actual session header')
+    const entries = lines.slice(1).filter(Boolean).map((line) => {
+      const entry = JSON.parse(line)
+      assert.equal(typeof entry, 'object')
+      assert.ok(entry !== null && !Array.isArray(entry), 'SessionManager v3 writes flat SessionEntry records')
+      assert.equal(typeof entry.type, 'string')
+      assert.notEqual(entry.type, 'session', 'Session header only appears once')
+      assert.equal(typeof entry.id, 'string')
+      return entry
     })
-    for (let index = 1; index < writes.length; index += 1) {
-      assert.ok(writes[index].seq > writes[index - 1].seq, 'Persisted transactions keep their SDK sequence')
-    }
-    sessions.push({ laneName: header.cwd.slice('/nomi-lane/'.length), sessionId: header.id,
-      path: filePath, bytes, header, writes, entries: writes.filter((write) => write.kind === 'entry') })
+    sessions.push({
+      laneName: normalizedCwd.slice('/nomi-lane/'.length),
+      sessionId: header.id,
+      path: filePath,
+      bytes,
+      header,
+      writes: entries,
+      entries,
+    })
   }
   return sessions
 }

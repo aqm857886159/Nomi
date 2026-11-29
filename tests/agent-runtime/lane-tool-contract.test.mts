@@ -259,7 +259,7 @@ test('失败正文带机器码之外的人话与可行动下一步，且内外�
   // 字段行出自入参拒收的唯一格式器（`toolInputIssues.renderToolInputIssue`）：路径 + 该填什么。
   assert.ok(rendered.includes('  - operation: value is not allowed.'));
   // 隐私边界：issue 不带 `received` 时**不回传收到的值**——用户文稿正文、素材路径都可能在参数里。
-  // （短标量的回显只由 `issuesFromZod` / `issuesFromTypeBox` 判定后写进 `received`，见 `toolInputIssues.ts`。）
+  // （短标量的回显只由 `issuesFromZod` / `issuesFromPiSchema` 判定后写进 `received`，见 `toolInputIssues.ts`。）
   assert.ok(!rendered.includes('make_video') || rendered.indexOf('make_video') === rendered.indexOf(failure.message) + failure.message.indexOf('make_video'));
 
   // 内外同源：同一个描述符的两个投影，字段一致。

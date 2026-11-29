@@ -124,6 +124,10 @@ function readRoundTrajectory(projectDir, seenToolCallIds, seenResultIds) {
   const outcomes = []
   for (const session of readLaneTranscripts(projectDir)) {
     for (const write of session.writes) {
+      if (write?.type === 'custom' && write.customType === 'nomi.ui.trace' && write.data) {
+        outcomes.push({ key: write.data.runId, status: write.data.status, error: write.data.error })
+        continue
+      }
       if (write?.namespace !== 'pi.result' || write.op !== 'set' || !write.value) continue
       outcomes.push({ key: write.key, status: write.value.status, error: write.value.error })
     }
