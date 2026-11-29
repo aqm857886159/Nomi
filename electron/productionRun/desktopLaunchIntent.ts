@@ -1,22 +1,33 @@
-// 桌面主进程「这次启动是谁、想干什么」的唯一判定边界（#1629）。
+// 桌面主进程「这次启动是谁、想干什么」的唯一判定边界（#1629 / #1754）。
 //
 // 为什么不把判断散落在各处的 `process.env.NOMI_MCP_STDIO === "1"` 里：
-// 外部宿主（如 macOS 上的 ChatGPT Desktop 拉起 Codex 的本地 MCP 配置）可能剥离环境变量
-// （ELECTRON_RUN_AS_NODE / NOMI_MCP_STDIO）。此时打包版 Nomi Helper 会落进 Electron 主进程
-// `dist-electron/main.js`；若入口只认环境变量，它会误当交互桌面启动：先抢单实例锁再记
-// `single-instance-exit` 自杀，同时把已有实例的 `second-instance` 叫醒，把收起的 Nomi 窗口拉到前台。
+// 1. 外部宿主（如 macOS 上的 ChatGPT Desktop 拉起 Codex 的本地 MCP 配置）可能剥离环境变量
+//    （ELECTRON_RUN_AS_NODE / NOMI_MCP_STDIO）。此时打包版 Nomi Helper 会落进 Electron 主进程
+//    `dist-electron/main.js`；若入口只认环境变量，它会误当交互桌面启动：先抢单实例锁再记
+//    `single-instance-exit` 自杀，同时把已有实例的 `second-instance` 叫醒，把收起的 Nomi 窗口拉到前台（#1629）。
+// 2. 更甚者，若 Nomi 当时未运行（冷启动），且宿主连 `mcpNodeLauncher.js` 参数也剥掉直接拉起
+//    `Nomi Helper`，它在 macOS 上永远不是合法的交互/后台桌面主程序（正常桌面主程序是 `Nomi.app/Contents/MacOS/Nomi`
+//    或开发态 `Electron`）；放它落回 `interactive-desktop` 会抢占 SingletonLock、开出 1440×960 空白窗
+//    并引发 GPU/NetworkService 崩溃循环（#1754）。
 //
-// 本模块是纯函数、零 electron 依赖：启动入口（main.ts）、生命周期（mainProcessLifecycle）、
-// 监视器（stallMonitor）、遥测（sessionExit）、后台冷启（backgroundLaunch）与单实例交接
-// （productionRunDesktopLifecycle）共用这一份身份判定。
+// 本模块是纯函数、零 electron 依赖：启动入口（main.ts）、启动守卫与单实例交接
+// （productionRunDesktopLifecycle）、生命周期（mainProcessLifecycle）、监视器（stallMonitor）、
+// 遥测（sessionExit）与后台冷启（backgroundLaunch）共用这一份身份判定。
 
 export const MCP_STDIO_ARG = "--mcp-stdio";
 export const BACKGROUND_LAUNCH_ARG = "--nomi-background-launch";
 
 export type McpStdioScriptKind = "node-launcher" | "http-forwarder" | "server-entry";
 
+export type ProcessLaunchInput = {
+  env?: NodeJS.ProcessEnv;
+  argv?: readonly string[];
+  execPath?: string;
+};
+
 export type DesktopLaunchMode =
   | { kind: "mcp-stdio"; reason: "env" | "flag" | "script"; scriptKind?: McpStdioScriptKind }
+  | { kind: "unexpected-helper-main"; reason: "helper-executable" }
   | { kind: "background-desktop"; reason: "env" | "flag" }
   | { kind: "interactive-desktop" };
 
@@ -40,7 +51,8 @@ export type SecondInstanceDecision = {
 const MCP_NODE_LAUNCHER_RE = /(?:^|[\\/])mcpNodeLauncher\.(?:[cm]?js|ts)$/i;
 const MCP_HTTP_FORWARDER_RE = /(?:^|[\\/])mcpHttpForwarder\.(?:[cm]?js|ts)$/i;
 const MCP_SERVER_ENTRY_RE = /(?:^|[\\/])mcpServerEntry\.(?:[cm]?js|ts)$/i;
-const NOMI_HELPER_EXEC_RE = /(?:^|[\\/])Nomi Helper(?:\.app[\\/]Contents[\\/]MacOS[\\/]Nomi Helper)?$/i;
+const NOMI_HELPER_EXEC_RE =
+  /(?:^|[\\/])Nomi(?: Preview)? Helper(?:\s*\([^)]+\))?(?:\.app(?:[\\/]Contents[\\/]MacOS[\\/]Nomi(?: Preview)? Helper(?:\s*\([^)]+\))?)?)?$/i;
 
 function matchMcpScriptKind(args: readonly string[]): McpStdioScriptKind | undefined {
   for (const arg of args) {
@@ -56,12 +68,17 @@ function isHelperExecutable(arg: string | undefined): boolean {
   return typeof arg === "string" && arg.length > 0 && NOMI_HELPER_EXEC_RE.test(arg);
 }
 
-/** 判定当前进程启动模式：MCP stdio（不碰单实例锁与 Dock）、后台桌面冷启、或普通交互桌面。 */
-export function classifyProcessLaunch(
-  input: { env?: NodeJS.ProcessEnv; argv?: readonly string[] } = {},
-): DesktopLaunchMode {
+/**
+ * 判定当前进程启动模式：
+ *   · MCP stdio（不碰单实例锁与 Dock）
+ *   · 误入 main.js 的 macOS Nomi Helper（非合法桌面主程序，零锁零窗直接退出，#1754）
+ *   · 后台桌面冷启
+ *   · 普通交互桌面
+ */
+export function classifyProcessLaunch(input: ProcessLaunchInput = {}): DesktopLaunchMode {
   const env = input.env ?? process.env;
   const argv = input.argv ?? process.argv;
+  const execPath = input.execPath ?? process.execPath;
   const args = argv.slice(1);
   const scriptKind = matchMcpScriptKind(args);
 
@@ -74,6 +91,9 @@ export function classifyProcessLaunch(
   if (scriptKind) {
     return { kind: "mcp-stdio", reason: "script", scriptKind };
   }
+  if (isHelperExecutable(argv[0]) || isHelperExecutable(execPath)) {
+    return { kind: "unexpected-helper-main", reason: "helper-executable" };
+  }
   if (env.NOMI_LAUNCH_BACKGROUND === "1") {
     return { kind: "background-desktop", reason: "env" };
   }
@@ -83,11 +103,21 @@ export function classifyProcessLaunch(
   return { kind: "interactive-desktop" };
 }
 
-export function isMcpStdioLaunch(input: { env?: NodeJS.ProcessEnv; argv?: readonly string[] } = {}): boolean {
+export function isMcpStdioLaunch(input: ProcessLaunchInput = {}): boolean {
   return classifyProcessLaunch(input).kind === "mcp-stdio";
 }
 
-export function isBackgroundDesktopLaunch(input: { env?: NodeJS.ProcessEnv; argv?: readonly string[] } = {}): boolean {
+export function isUnexpectedHelperMainLaunch(input: ProcessLaunchInput = {}): boolean {
+  return classifyProcessLaunch(input).kind === "unexpected-helper-main";
+}
+
+/** 是否为真正的桌面主进程（交互桌面或后台桌面冷启）；MCP stdio 与误入主进程的 Helper 均返回 false。 */
+export function isDesktopMainLaunch(input: ProcessLaunchInput = {}): boolean {
+  const { kind } = classifyProcessLaunch(input);
+  return kind === "interactive-desktop" || kind === "background-desktop";
+}
+
+export function isBackgroundDesktopLaunch(input: ProcessLaunchInput = {}): boolean {
   return classifyProcessLaunch(input).kind === "background-desktop";
 }
 
