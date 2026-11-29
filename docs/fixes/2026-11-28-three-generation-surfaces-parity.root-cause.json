@@ -160,7 +160,7 @@
       "path": "src/workbench/creation/storyboard/anchorZone/StoryboardAnchorRow.tsx",
       "entry_point": "StoryboardAnchorRow",
       "disposition": "enforced",
-      "evidence": "Storyboard visual anchor bar and reference strip delegate mode switching to buildStoryboardModeChangeParams."
+      "evidence": "StoryboardAnchorRow (onSwitchMode/onModeChange) and StoryboardShotRow (onSwitchMode) intentionally retain non-destructive onUpdate({ modeId }) to preserve filled parameters in lockstep with applyHumanModeChoice and tests/model-params/contracts.test.mjs > storyboard-reference-mode/explanation."
     }
   ],
   "invariant_owner_layer": {
@@ -177,7 +177,7 @@
     "same_class_scan": [
       "node scripts/door-map.mjs setNodeMainResult -> reduced from 2 write doors (GenerationListDetail, NodeVersionCardsHost) to 1 (switchNodeMainVersion)",
       "node scripts/door-map.mjs enterCanvasPickMode -> checked all 3 callers (ProjectAgentResidentShell, nodeSlotReferencePick, nodeInputActions) for list-to-canvas unmount survival and round-trip",
-      "git grep onModeChange / onSwitchMode across src/workbench/creation/storyboard/ -> routed ShotComposerBar, StoryboardShotRow, and StoryboardAnchorRow through buildStoryboardModeChangeParams",
+      "git grep onModeChange / onSwitchMode across src/workbench/creation/storyboard/ -> routed ShotComposerBar (which previously wiped params: undefined) through buildStoryboardModeChangeParams while keeping non-destructive onUpdate({ modeId }) on StoryboardShotRow and StoryboardAnchorRow to match applyHumanModeChoice and tests/model-params/contracts.test.mjs > storyboard-reference-mode/explanation",
       "git grep useViewport across src/workbench/generationCanvas/nodes/ -> wrapped NodeFloatingToolbar, NodeVideoClipPanel, and NodeVideoControls via NodeStageHostContext"
     ]
   },

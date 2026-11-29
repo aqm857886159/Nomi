@@ -23,7 +23,7 @@ import { findModelOptionByIdentifier } from '../../../../config/modelOptionResol
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import type { PromptSegmentRange, StoryboardProfile } from '../../../generationCanvas/agent/storyboardPlan'
 import type { ModelOption } from '../../../../config/models'
-import { buildShotModeChangePatch, resolveShotArchetypeMode } from './shotRowModel'
+import { resolveShotArchetypeMode } from './shotRowModel'
 import { isPortraitBox, visualColumnWidth, type FrameMediaBox } from './shotFrameGeometry'
 import type { ShotRowExec } from '../exec/storyboardRowStatus'
 import type { Editor } from '@tiptap/react'
@@ -428,9 +428,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
           }}
           onInsertMention={mentionSearch ? insertMention : undefined}
           onTriggerMention={mentionSearch ? triggerAtMention : undefined}
-          onSwitchMode={exec?.resultUrl || exec?.status === 'generating' ? undefined : (modeId) => onUpdate(
-            buildShotModeChangePatch(modelOption, shot, modeId),
-          )}
+          onSwitchMode={exec?.resultUrl || exec?.status === 'generating' ? undefined : (modeId) => onUpdate({ modeId })}
           planned={exec?.plannedFirstFrame ?? null}
           layout={{ placement: 'above' }}
         />
