@@ -14,7 +14,6 @@ import {
 import {
   DesignProgress,
   ICON_TIERS,
-  NomiLoadingMark,
   Tooltip,
   TooltipContent,
   TooltipProvider,
@@ -50,7 +49,15 @@ function RowActionHint({ hint, children }: { hint?: string; children: React.Reac
   )
 }
 
-function ShotThumbnail({ row, failed }: { row: GenerationTaskCenterProjection; failed: boolean }): JSX.Element {
+function ShotThumbnail({
+  row,
+  failed,
+  runningIcon,
+}: {
+  row: GenerationTaskCenterProjection
+  failed: boolean
+  runningIcon?: React.ReactNode
+}): JSX.Element {
   const isRunning = row.group === 'running'
   const isRecoverable = row.recoverable
   const isQueued = row.group === 'queued'
@@ -64,12 +71,12 @@ function ShotThumbnail({ row, failed }: { row: GenerationTaskCenterProjection; f
     <div
       data-task-thumbnail={row.nodeId}
       className={cn(
-        'mt-0.5 flex h-6 w-10 shrink-0 items-center justify-center overflow-hidden rounded-nomi-xs border',
+        'mt-0.5 flex h-6 w-10 shrink-0 items-center justify-center overflow-hidden rounded-nomi-sm border',
         toneClass,
       )}
     >
       {isRunning ? (
-        <NomiLoadingMark size={ICON_TIERS.corner.size} />
+        runningIcon ?? <IconClock size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />
       ) : isRecoverable ? (
         <IconCloudDownload size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />
       ) : failed ? (
@@ -117,12 +124,14 @@ function resolveActionLabel(
 export function TaskRow({
   row,
   actionError,
+  runningIcon,
   onReveal,
   onAction,
   onHistoryAction,
 }: {
   row: TaskCenterProjection
   actionError?: string
+  runningIcon?: React.ReactNode
   onReveal?: (row: TaskCenterProjection) => void
   onAction?: () => void
   onHistoryAction?: (attempt: TaskCenterHistoryAttempt) => void
@@ -169,7 +178,7 @@ export function TaskRow({
       )}
     >
       <div className="flex items-start gap-2.5">
-        {isGeneration ? <ShotThumbnail row={row} failed={failed} /> : null}
+        {isGeneration ? <ShotThumbnail row={row} failed={failed} runningIcon={runningIcon} /> : null}
         <div className="min-w-0 flex-1">
           <div className={cn('truncate text-body-sm', failed ? 'text-nomi-ink' : 'text-nomi-ink-80')}>
             {row.title}

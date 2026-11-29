@@ -30,14 +30,12 @@ import {
   retryActionFor,
   summarizeTaskCenterRows,
   type RankedRow,
+  type TaskCenterSummary,
   type TaskCenterView,
 } from './taskCenterHelpers'
 
 export {
-  formatElapsed,
-  pendingTaskCount,
   resolveRunningCancelKind,
-  resolveTaskButtonTone,
   summarizeTaskCenterGeneration,
   summarizeTaskCenterRows,
   type TaskCenterRow,
@@ -45,6 +43,26 @@ export {
   type TaskCenterTodayLedger,
   type TaskCenterView,
 } from './taskCenterHelpers'
+
+/** 任务按钮上的数字：还没结束、也没被用户处理掉的一切（在跑 + 排队 + 等你处理）。 */
+export function pendingTaskCount(summary: TaskCenterSummary): number {
+  return summary.running + summary.queued + summary.attention
+}
+
+/** 顶栏按钮的状态：有没结束的 → accent 进度环；都结束了但有活跃失败 → 提醒态；否则安静。 */
+export function resolveTaskButtonTone(summary: TaskCenterSummary): 'busy' | 'failed' | 'idle' {
+  if (pendingTaskCount(summary) > 0) return 'busy'
+  return summary.failed > 0 ? 'failed' : 'idle'
+}
+
+/** 已跑 1:24 这种。只给分秒——生成任务不会跑到小时级，给小时反而占宽。 */
+export function formatElapsed(ms: number | undefined): string {
+  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) return ''
+  const total = Math.floor(ms / 1000)
+  const minutes = Math.floor(total / 60)
+  const seconds = total % 60
+  return `${minutes}:${String(seconds).padStart(2, '0')}`
+}
 
 const EMPTY_RESULT_MAP: ReadonlyMap<string, GenerationNodeResult> = new Map()
 

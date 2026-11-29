@@ -312,6 +312,7 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
         key={row.kind === 'generation' ? `shot:${row.nodeId}` : row.id}
         row={row}
         actionError={actionErrors[row.id]}
+        runningIcon={SECTION_ICONS.running}
         onReveal={reveal}
         onAction={() => void runAction(row)}
         onHistoryAction={row.kind === 'generation' ? (attempt) => void runHistoryAction(row, attempt) : undefined}
