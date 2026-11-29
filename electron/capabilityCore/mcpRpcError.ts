@@ -14,6 +14,7 @@ type RpcErrorWireDetails = Readonly<{
   errorCode?: string
   nextAction?: string
   capability?: string
+  details?: Readonly<Record<string, unknown>>
 }>
 
 type RpcErrorWirePayload = string | RpcErrorWireDetails
@@ -23,6 +24,7 @@ export class RpcTransportError extends Error {
   readonly errorCode?: string
   readonly nextAction?: string
   readonly capability?: string
+  readonly details?: Readonly<Record<string, unknown>>
 
   constructor(message: string, details: RpcErrorWireDetails) {
     super(message)
@@ -31,6 +33,7 @@ export class RpcTransportError extends Error {
     this.errorCode = details.errorCode ?? details.code
     this.nextAction = details.nextAction
     this.capability = details.capability
+    this.details = details.details
   }
 }
 
@@ -41,8 +44,12 @@ export function rpcErrorWirePayload(error: unknown): RpcErrorWirePayload {
     // Domain errors need the same public identity on direct and GUI RPC routes.
     // Reuse the MCP projection: never serialize arbitrary exception properties.
     const { outcome } = buildToolErrorOutcome('rpc', error)
+    const outcomeDetails =
+      outcome.details && typeof outcome.details === 'object' && !Array.isArray(outcome.details)
+        ? outcome.details as Record<string, unknown>
+        : undefined
     return typeof outcome.errorCode === 'string'
-      ? { message: String(outcome.message), code: outcome.errorCode }
+      ? { message: String(outcome.message), code: outcome.errorCode, ...(outcomeDetails ? { details: outcomeDetails } : {}) }
       : message
   }
   return {
@@ -50,6 +57,7 @@ export function rpcErrorWirePayload(error: unknown): RpcErrorWirePayload {
     code: error.code,
     nextAction: error.nextAction,
     capability: error.capability,
+    ...(error.details ? { details: error.details } : {}),
   }
 }
 

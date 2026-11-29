@@ -118,6 +118,8 @@ async function main() {
     const badArgs = await mcp.rpc('tools/call', { name: 'nomi_canvas_edit', arguments: { action: 'add_nodes', nodes: [] } }, 10_000)
     check(badArgs.result?.isError === true, 'C3 invalid tool arguments return isError')
     check(badArgs.result?.structuredContent?.nomiOutcome?.errorCode === 'capability_input_invalid', 'C3 invalid arguments include diagnostic code')
+    const badArgsText = badArgs.result?.content?.[0]?.text || ''
+    check(badArgsText.includes('operation') && badArgsText.includes('leaseHandle'), 'C3 invalid arguments render rejected field names in error text')
 
     // C4 · cancel a real long-poll call and require no response for that request.
     // 建项目/起 Run/长轮询全走收敛面：nomi_project_create / nomi_run_start / nomi_read(target=run_events)。
