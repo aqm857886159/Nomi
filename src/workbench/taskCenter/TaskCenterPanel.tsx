@@ -6,7 +6,7 @@ import React, { type JSX } from 'react'
 import { useGenerationFeedbackClock } from '../observability/useGenerationFeedback'
 import { useTranslation } from 'react-i18next'
 import { Portal } from '@mantine/core'
-import { IconAlertTriangle, IconCheck, IconClock, IconProgress, IconLoader2, IconLock, IconX } from '@tabler/icons-react'
+import { IconAlertTriangle, IconCheck, IconClock, IconLock, IconProgress, IconX } from '@tabler/icons-react'
 import type { ExportJobSnapshot } from '../../../electron/shared/contracts/exportJobManager'
 import { runExportJobTaskAction } from './exportJobTaskAction'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
@@ -23,7 +23,20 @@ import { buildTaskCenterView, formatElapsed, summarizeTaskCenterRows, type TaskC
 import { formatCreditValue } from '../generationCanvas/spend/sendCostFormat'
 import type { TranslationKey } from '../../i18n/translationKey'
 import { notify } from '../../ui/notificationPolicy'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, useFloatingOutsideDismiss } from '../../design'
+import {
+  DesignEmptyState,
+  DesignProgress,
+  ICON_TIERS,
+  NOMI_OVERLAY_Z_INDEX,
+  NomiLoadingMark,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+  useFloatingOutsideDismiss,
+  WorkbenchButton,
+  WorkbenchIconButton,
+} from '../../design'
 import { currentWorkbenchFloatingTopOffset } from '../../ui/app-shell/windowChrome'
 import type { ProductionRunSummary } from '../../../electron/shared/contracts/productionRunTypes'
 import { TASK_CENTER_GROUPS, type TaskCenterGroup, type TaskCenterProjection } from './taskCenterProjection'
@@ -225,21 +238,20 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
           width: `min(${PANEL_WIDTH}px, calc(100vw - 24px))`,
           maxHeight: `calc(100vh - ${topOffset + 16}px)`,
           borderRadius: 'var(--nomi-radius-lg)',
-          zIndex: 4000,
+          zIndex: NOMI_OVERLAY_Z_INDEX.floatingPanel,
         }}
       >
         <div className="flex items-center gap-2 px-3.5 pt-3 pb-2.5 border-b border-nomi-line">
-          <IconProgress size={16} stroke={1.8} className="text-nomi-ink-80" />
+          <IconProgress size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="text-nomi-ink-80" />
           <span className="text-title text-nomi-ink">{t('taskCenter.title')}</span>
           <span className="flex-1" />
-          <button
-            type="button"
-            aria-label={t('taskCenter.close')}
+          <WorkbenchIconButton
+            icon={<IconX />}
+            label={t('taskCenter.close')}
+            size="sm"
+            iconTier="corner"
             onClick={onClose}
-            className="inline-flex items-center justify-center size-6 rounded-nomi-sm text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink transition-[background,color] duration-nomi-fast ease-nomi-fast"
-          >
-            <IconX size={15} stroke={1.8} />
-          </button>
+          />
         </div>
 
         <TaskCenterSummaryBar
@@ -272,12 +284,13 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
           })}
 
           {rows.length === 0 ? (
-            <div className="px-3.5 py-9 text-center text-caption text-nomi-ink-40 leading-relaxed">
-              <IconProgress size={22} stroke={1.5} className="mx-auto mb-2 text-nomi-ink-30" />
-              {t('taskCenter.empty.title')}
-              <br />
-              {t('taskCenter.empty.hint')}
-            </div>
+            <DesignEmptyState
+              density="inline"
+              icon={<IconProgress size={ICON_TIERS.empty.size} stroke={ICON_TIERS.empty.stroke} className="text-nomi-ink-30" />}
+              title={t('taskCenter.empty.title')}
+              description={t('taskCenter.empty.hint')}
+              className="px-3.5 py-9"
+            />
           ) : null}
         </div>
 
@@ -287,10 +300,10 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
 }
 
 const SECTION_ICONS: Record<TaskCenterGroup, React.ReactNode> = {
-  running: <IconLoader2 size={13} stroke={1.8} />,
-  attention: <IconAlertTriangle size={13} stroke={1.8} />,
-  queued: <IconClock size={13} stroke={1.8} />,
-  done: <IconCheck size={13} stroke={1.8} />,
+  running: <NomiLoadingMark size={ICON_TIERS.corner.size} />,
+  attention: <IconAlertTriangle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />,
+  queued: <IconClock size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />,
+  done: <IconCheck size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />,
 }
 
 function SectionHeader({ group, icon, label, count, note }: { group: TaskCenterGroup; icon: React.ReactNode; label: string; count: number; note?: string }): JSX.Element {
@@ -325,7 +338,7 @@ function TaskCenterSummaryBar({
     return (
       <div className="px-3.5 py-2.5 border-b border-nomi-line bg-nomi-ink-05 flex flex-col gap-1.5">
         <div className="flex items-start gap-1.5 text-caption text-nomi-ink">
-          <IconAlertTriangle size={14} stroke={1.8} className="mt-0.5 shrink-0 text-nomi-danger" />
+          <IconAlertTriangle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="mt-0.5 shrink-0 text-nomi-danger" />
           <span>{t('taskCenter.brake.title')}</span>
         </div>
         <div className="text-micro text-nomi-ink-60 leading-relaxed">{t('taskCenter.brake.hint')}</div>
@@ -358,13 +371,9 @@ function TaskCenterSummaryBar({
 
 function SummaryAction({ label, onClick }: { label: string; onClick: () => void }): JSX.Element {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="shrink-0 text-micro text-nomi-ink-60 border border-nomi-line rounded-full px-2 py-0.5 hover:text-nomi-ink hover:border-nomi-ink-40 transition-[color,border-color] duration-nomi-fast ease-nomi-fast"
-    >
+    <WorkbenchButton size="sm" onClick={onClick} className="shrink-0">
       {label}
-    </button>
+    </WorkbenchButton>
   )
 }
 
@@ -463,28 +472,26 @@ export function TaskRow({
         {/* 只有真拿到百分比才画进度条。很多厂商不报进度，画一条永远空的槽会被读成分隔线（走查实锤），
             也是在假装知道进度。没数就不画，靠区段标题 + 已跑时长表达「在跑」。 */}
         {row.group === 'running' && typeof row.percent === 'number' ? (
-          <div className="h-[3px] bg-nomi-ink-10 rounded-full mt-1.5 overflow-hidden">
-            <div className="h-full bg-nomi-accent rounded-full transition-[width] duration-nomi-fast ease-nomi-fast" style={{ width: `${row.percent}%` }} />
-          </div>
+          <DesignProgress value={row.percent} size="xs" color="var(--nomi-accent)" className="mt-1.5" />
         ) : null}
         {row.kind === 'generation' && row.cancel === 'none' && row.group === 'running' ? (
           // 诚实交付：云端提交后停不下来，钱已经花了。给个假的取消按钮等于撒谎。
           <div className="flex items-center gap-1 text-micro text-nomi-ink-40 mt-1">
-            <IconLock size={11} stroke={1.8} />
+            <IconLock size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />
             {t('taskCenter.row.submittedNoStop')}
           </div>
         ) : null}
       </div>
       {row.action && onAction ? (
         <RowActionHint hint={row.action.kind === 'recover_generation' ? t('taskCenter.row.recoverHint') : undefined}>
-          <button
-            type="button"
+          <WorkbenchButton
+            size="sm"
             data-task-action={row.action.kind}
             onClick={(event) => {
               event.stopPropagation()
               onAction()
             }}
-            className="shrink-0 text-micro text-nomi-ink-60 border border-nomi-line rounded-full px-2 py-0.5 hover:text-nomi-ink hover:border-nomi-ink-40 transition-[color,border-color] duration-nomi-fast ease-nomi-fast"
+            className="shrink-0"
           >
             {row.action.kind === 'reveal_export_output'
               ? t('taskCenter.exportJob.revealOutput')
@@ -497,7 +504,7 @@ export function TaskRow({
               : row.cancel === 'free'
                 ? t('taskCenter.row.cancel')
                 : t('taskCenter.row.interrupt')}
-          </button>
+          </WorkbenchButton>
         </RowActionHint>
       ) : null}
     </div>
