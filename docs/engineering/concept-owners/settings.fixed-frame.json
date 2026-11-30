@@ -1,0 +1,31 @@
+{
+  "name": "设置弹窗固定 800×600px 外框与共用设置行原语（SettingsDialog / SettingsRow）",
+  "subject": "settings.fixed-frame",
+  "lifecycle": "preference",
+  "authority_kind": "projection",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/settings/SettingsPrimitives.tsx",
+    "symbol": "SettingsPageHeader"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/settings/SettingsPrimitives.tsx",
+      "symbol": "SettingsPageHeader"
+    },
+    {
+      "path": "src/workbench/settings/SettingsPrimitives.tsx",
+      "symbol": "SettingsRow"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "src/workbench/NomiStudioApp.tsx",
+    "src/workbench/generationCanvas/nodes/director/DirectorEditor.tsx",
+    "src/devlab/designLab/primitivesSurfaces/states/04-dialogs.tsx"
+  ],
+  "since": "2026-11-29",
+  "notes": "合同 docs/fixes/2026-11-29-settings-frame-height-jump.root-cause.json 与板 docs/design/boards/2026-11-29-settings-redesign/SettingsRedesign.board.json：SettingsDialog 唯一拥有固定 800×600px 外框（data-settings-frame=\"fixed\"，跨页签与子页 Δheight === 0px），SettingsRow 唯一拥有普通设置行（Tier C 纯文本优先）与真实外部实体行（Tier A 官方 Logo）的统一布局语法。"
+}

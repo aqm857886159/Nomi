@@ -286,11 +286,14 @@
       ],
       "component": "SettingsDialog（src/workbench/settings/SettingsDialog.tsx）外壳 data-settings-frame：固定 560 高改为高随内容（360–560），六个页签一起变",
       "anchor": "[data-board=\"settings.frame-height\"]",
-      "status": "implemented",
+      "status": "dropped",
       "owner": "S1 设置账户卡",
-      "assertions": [
-        "board:ModelSurfaces/settings.frame-height"
-      ]
+      "note": "已由 docs/design/boards/2026-11-29-settings-redesign/SettingsRedesign.board.json（settings.fixed-frame：永久锁定 800×600px，跨页签与子页 Δheight === 0px）替代并删除动态撑缩代码。",
+      "userDecision": {
+        "quote": "设置栏的设计有问题，甚至还会出现框的跳动……按推荐走……确认",
+        "date": "2026-11-29",
+        "supersededBy": "docs/design/boards/2026-11-29-settings-redesign/SettingsRedesign.board.json (settings.fixed-frame)"
+      }
     },
     {
       "id": "settings.connect-entry",

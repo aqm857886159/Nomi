@@ -1,0 +1,439 @@
+{
+  "board": "SettingsRedesign",
+  "stage": "built",
+  "approvedOn": "2026-11-29",
+  "approval": {
+    "date": "2026-11-29",
+    "quote": "方案 S-A：保留 6 个页签，理顺顺序与内部分组，窗口固定 800×600px 零跳动，全设置统一 SettingsPageHeader + SettingsGroup + SettingsRow 语法。",
+    "source": "2026-11-29 设置栏重设计选型（Option S-A）；视觉高保真稿待用户逐屏确认后转入实现。",
+    "canvas": "仓库内：本目录 preview/*.png（12 张 2x 截图），由 source/build.mjs 用 src/theme/nomi-tokens.css 真 token + 真 Tabler 图标生成（exploration，待视觉拍板）。"
+  },
+  "artboards": [
+    "00-overview-sheet",
+    "01-general-light",
+    "02-models-light",
+    "03-models-other-ways-light",
+    "04-models-more-builtin-light",
+    "05-ai-policy-light",
+    "06-ai-model-box-subpage-light",
+    "07-automation-mcp-light",
+    "08-file-light",
+    "09-about-light",
+    "10-models-dark",
+    "11-general-dark"
+  ],
+  "designIntent": "根治 PR #1665 / 12f6d8483 引入的跨页签高度剧烈跳动（360–560px）与多套散装样式并存问题：锁定 800×600px 固定框架（左栏 188px 固定 6 页签 + 右栏 612px 固定页头 56px 与独立滚动区，Δheight === 0px），统一 SettingsPageHeader + SettingsGroup + SettingsRow 语法，并严格执行三层图标与品牌徽标规则（Tier A 真实外部实体 100% 用官方 PNG/SVG；Tier B 仅导航与动作使用 Tabler 图标；Tier C 普通设置行零装饰性灰底图标框、纯文本优先）。APIMart 账户卡严格对齐 Main.png 三列积分布局（账户余额 / Key 额度 / 近 7 天花了）并补回 ⋯「更换 Key」，移除非交互伪设置与不存在的编造条目。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "Runway",
+      "absent": "查了 Runway 公开帮助中心 help.runwayml.com 的 Account & Workspace Settings 说明：账户设置采用固定高度左栏导航 + 右侧卡片分组，但应用内完整设置弹窗需登录账号，本轮未取到可校验真截图（公开文档可确认其账户与计费卡片归组方式）。"
+    },
+    {
+      "url": "https://docs.comfy.org/interface/settings",
+      "takeaway": "ComfyUI 桌面与前端设置使用固定尺寸的左栏分类 + 右侧滚动区弹窗，切换任何分类外框高度不变，每条设置左标题右控件对齐清晰，并带顶部实时搜索过滤。",
+      "decisionImpact": "确认了：设置弹窗必须锁定固定外框尺寸（800×600px，Δheight === 0px），且模型页在已接入 ≥1 个平台时常驻紧凑搜索框。"
+    },
+    {
+      "url": "https://www.capcut.com/resource/capcut-desktop-settings",
+      "takeaway": "剪映（CapCut）桌面端偏好设置将「外观、语言、快捷键、存储路径」归类为等高标签页，高频外观与语言放在首屏顶部，低频路径与诊断信息分组排列。",
+      "decisionImpact": "确认了：将「外观（浅色/深色/跟随系统）」与「界面语言」置顶「通用」第一屏，把「上手 4 步指引」迁入「关于」以避免挤占首屏。"
+    },
+    {
+      "url": "https://docs.tapnow.ai/",
+      "takeaway": "TapNow 将平台余额/积分用量与模型选择入口清晰分离：平台账户与额度集中在单张账户卡片内，模型偏好与默认生成设置按媒体类型分组。",
+      "decisionImpact": "确认了：保留 APIMart 账户卡与用量明细入口，同时补齐 ⋯ 菜单里的「更换 Key」；AI 策略默认生成模型按媒体类型分组并提供按场景细分开关。"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "设置弹窗高度随内容在 360–560px 间跳动（ModelSurfaces/settings.frame-height）",
+      "source": "docs/design/boards/2026-11-07-model-surfaces/ModelSurfaces.board.json & commit 12f6d8483",
+      "stillValid": "作废并替换（P1 单源演进）：实测跨页签跳变高达 ±200px，用户于 2026-11-29 拍板方案 S-A 永久锁定 800×600px 固定框架（Δheight === 0px），并反转 t6a-model-settings.walk.mjs 断言。"
+    },
+    {
+      "what": "删除阻塞式「测试连接 / 继续验证」按钮，保留保存/拉模型时明确 401/403 拒收",
+      "source": "PR #1560 / D-1117",
+      "stillValid": "算数；本轮模型页与更多内置平台目录保持不引入阻塞式测试连接按钮。"
+    },
+    {
+      "what": "删除开屏动画 SplashIntro 与关于页「重看开屏动画」入口",
+      "source": "PR #1650 / Q18",
+      "stillValid": "算数；「关于」页不恢复开屏重看，改为承接从通用顶部迁出的「上手 4 步指引」入口。"
+    },
+    {
+      "what": "保留 6 个设置页签（通用 / 模型 / AI 策略 / 自动化与权限 / 文件 / 关于）",
+      "source": "2026-11-29 用户拍板方案 S-A",
+      "stillValid": "算数；保持与现有深链 100% 兼容，理顺左栏顺序并将通用置顶。"
+    },
+    {
+      "what": "三层图标与品牌徽标规则 + 原批准板保真（Main.png 三列积分卡、§1.7.1 花钱确认不在设置里、不编造不存在的文件同步项）",
+      "source": "2026-11-29 v2 设计审查 + docs/design/nomi-design-system.md §1.7.1 + Main.png / M1-old-user.png / M6-ai-policy.png",
+      "stillValid": "算数；Tier A 真实外部实体用 src/assets/vendor-logos/*.png 与 @lobehub/icons-static-svg，Tier C 普通行零装饰灰框。"
+    }
+  ],
+  "components": [
+    "src/workbench/settings/SettingsDialog.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "工作台主界面顶栏设置入口（NomiStudioApp）",
+      "files": [
+        "src/workbench/NomiStudioApp.tsx"
+      ],
+      "board": "SettingsRedesign",
+      "element": "settings.fixed-frame"
+    },
+    {
+      "place": "设计实验室弹窗态验证屏（04-dialogs）",
+      "files": [
+        "src/devlab/designLab/primitivesSurfaces/states/04-dialogs.tsx"
+      ],
+      "board": "SettingsRedesign",
+      "element": "settings.fixed-frame"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/workbench/settings/useSettingsDialogController.ts",
+      "reason": "仅引用 SettingsTab / SettingsInitialSection 类型或状态控制器，不直接渲染设置外壳"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "设置弹窗外框尺寸与矮屏钳制",
+      "max": "任意页签及二级子页内容超长（如通用 8 项 / 其他接入方式 9 项 / 更多内置平台 12+ 家）",
+      "source": "2026-11-29 现网实测通用页 scrollH=1717px 与 12+ 家内置适配器清单",
+      "layout": "桌面标准视口严格锁定 800×600px（左栏 188px + 右栏 612px），小屏钳制 h-[min(600px,calc(100svh-64px))]；页头固定 56px，正文独立 overflow-y-auto，任意切换 Δheight === 0px。",
+      "board": "SettingsRedesign",
+      "element": "settings.fixed-frame"
+    },
+    {
+      "where": "模型 › 更多内置平台列表",
+      "max": "12+ 家已适配内置平台（火山方舟 / KIE / MiniMax / RunningHub / Fal / Runway / ElevenLabs / Meshy / ModelScope / Replicate / Agnes / 即梦会员等）",
+      "source": "src/config/knownVendors.ts",
+      "layout": "顶部常驻搜索框 + 温和维护提示条 + 统一 SettingsGroup 列表，单行截断副标题，右侧状态徽章 + 右对齐 > 永不折行。",
+      "board": "SettingsRedesign",
+      "element": "settings.models.more-builtin"
+    },
+    {
+      "where": "AI 策略 › 模型框显示与排序二级页",
+      "max": "4 类模型框（对话 / 图片 / 视频 / 音频），单类可达 30+ 模型且同模型多供应商芯片并排",
+      "source": "src/workbench/settings/ModelBoxOrderSection.tsx & modelCatalogApi",
+      "layout": "4 档 NomiSegmented 切类，每行左模型名单行省略、右侧供应商芯片 max-w 截断 + ↑/↓/眼睛图标按钮固定宽不挤换行，已隐藏单列分组。",
+      "board": "SettingsRedesign",
+      "element": "settings.ai.model-box-subpage"
+    },
+    {
+      "where": "文件 › 项目默认保存位置路径框",
+      "max": "深层本地绝对路径（如 /Users/<user>/Library/CloudStorage/iCloud Drive/.../Nomi Projects）",
+      "source": "src/workbench/settings/ProjectLocationSection.tsx",
+      "layout": "等宽字体单行省略（text-overflow: ellipsis）配 title 完整悬停提示，下方操作按钮左对齐排列不撑宽弹窗。",
+      "board": "SettingsRedesign",
+      "element": "settings.file.unified"
+    }
+  ],
+  "elements": [
+    {
+      "id": "settings.fixed-frame",
+      "artboard": "00-overview-sheet",
+      "label": "固定 800×600px 设置弹窗外框（左栏 188px 6 页签 + 右栏 612px 固定 56px 页头与滚动正文，全页签与子页 Δheight === 0px）",
+      "change": "changed",
+      "component": "src/workbench/settings/SettingsDialog.tsx",
+      "anchor": "[data-board=\"settings.fixed-frame\"]",
+      "status": "implemented",
+      "owner": "impl-settings-sa",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow",
+        "max-count"
+      ],
+      "assertions": [
+        "board:SettingsRedesign/settings.fixed-frame"
+      ]
+    },
+    {
+      "id": "settings.general.top-appearance-locale",
+      "artboard": "01-general-light",
+      "label": "通用页：外观（浅色/深色/跟随系统）与界面语言置顶第一屏，下接「交互与提醒」「隐私与诊断」分组，「上手 4 步」移出顶部",
+      "change": "changed",
+      "component": "src/workbench/settings/SettingsDialog.tsx",
+      "anchor": "[data-board=\"settings.general.top-appearance-locale\"]",
+      "status": "implemented",
+      "owner": "impl-settings-sa",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "assertions": [
+        "board:SettingsRedesign/settings.general.top-appearance-locale"
+      ]
+    },
+    {
+      "id": "settings.models.account-replace-key-and-search",
+      "artboard": "02-models-light",
+      "label": "模型页：对齐 Main.png 的 APIMart 三列积分账户卡（真 apimart.png + sk-•••• + 刷新 + ⋯ 补回「更换 Key」+ 账户余额/Key 额度/近 7 天花了）+ 常驻紧凑搜索框 + 更多接入（纯文本行）+ 以前接的（真 kie.png / volcengine.png）",
+      "change": "changed",
+      "component": "src/ui/onboarding/ModelSettingsHome.tsx",
+      "anchor": "[data-board=\"settings.models.account-replace-key-and-search\"]",
+      "status": "implemented",
+      "owner": "impl-settings-sa",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty"
+      ],
+      "assertions": [
+        "board:SettingsRedesign/settings.models.account-replace-key-and-search"
+      ]
+    },
+    {
+      "id": "settings.models.other-ways",
+      "artboard": "03-models-other-ways-light",
+      "label": "模型 › 其他接入方式：4 分组 SettingsGroup（更多内置平台 / 本机与自定义 / 数据源 TikHub 普通列表行 / 网络与备份），全部 > 严格右对齐",
+      "change": "changed",
+      "component": "src/ui/onboarding/ModelSettingsWorkspacePages.tsx",
+      "anchor": "[data-board=\"settings.models.other-ways\"]",
+      "status": "implemented",
+      "owner": "impl-settings-sa",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "assertions": [
+        "board:SettingsRedesign/settings.models.other-ways"
+      ]
+    },
+    {
+      "id": "settings.models.more-builtin",
+      "artboard": "04-models-more-builtin-light",
+      "label": "模型 › 更多内置平台二级页：展示火山方舟 / KIE / MiniMax / RunningHub / Fal / Runway / ElevenLabs / Meshy / 即梦会员等 12+ 家内置适配器与温和维护提示",
+      "change": "new",
+      "component": "src/ui/onboarding/ModelSettingsWorkspacePages.tsx",
+      "anchor": "[data-board=\"settings.models.more-builtin\"]",
+      "status": "implemented",
+      "owner": "impl-settings-sa",
+      "states": [
+        "zh-en",
+        "dark",
+        "max-count"
+      ],
+      "assertions": [
+        "board:SettingsRedesign/settings.models.more-builtin"
+      ]
+    },
+    {
+      "id": "settings.ai.default-models-and-policy",
+      "artboard": "05-ai-policy-light",
+      "label": "AI 策略：默认生成模型（图片/视频/音频 +「按场景细分」开关展开文生图/改图/文生视频/图生视频）+ 同模型多家优先顺序 + 模型框入口（含对话分类计数）+ 素材上传通道",
+      "change": "changed",
+      "component": "src/workbench/settings/AiModelsSection.tsx",
+      "anchor": "[data-board=\"settings.ai.default-models-and-policy\"]",
+      "status": "implemented",
+      "owner": "impl-settings-sa",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty"
+      ],
+      "assertions": [
+        "board:SettingsRedesign/settings.ai.default-models-and-policy"
+      ]
+    },
+    {
+      "id": "settings.ai.model-box-subpage",
+      "artboard": "06-ai-model-box-subpage-light",
+      "label": "AI 策略 › 模型框显示与排序独立二级页：4 分类切换（补回「对话」+ 图片/视频/音频）+ 排序/显隐开关列表，替换原生 <details>",
+      "change": "changed",
+      "component": "src/workbench/settings/ModelBoxOrderSection.tsx",
+      "anchor": "[data-board=\"settings.ai.model-box-subpage\"]",
+      "status": "implemented",
+      "owner": "impl-settings-sa",
+      "states": [
+        "zh-en",
+        "dark",
+        "max-count"
+      ],
+      "assertions": [
+        "board:SettingsRedesign/settings.ai.model-box-subpage"
+      ]
+    },
+    {
+      "id": "settings.automation.mcp-explicit",
+      "artboard": "07-automation-mcp-light",
+      "label": "自动化与权限：显式标注「MCP」协议（Claude Code / Codex / Cursor / 通用 MCP 使用真 Lobehub 官方 Logo）+ 任务完成系统通知开关（零装饰框，无伪设置行）",
+      "change": "changed",
+      "component": "src/workbench/settings/AutomationPermissionsSection.tsx",
+      "anchor": "[data-board=\"settings.automation.mcp-explicit\"]",
+      "status": "implemented",
+      "owner": "impl-settings-sa",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "assertions": [
+        "board:SettingsRedesign/settings.automation.mcp-explicit"
+      ]
+    },
+    {
+      "id": "settings.file.unified",
+      "artboard": "08-file-light",
+      "label": "文件页：统一 SettingsGroup 卡片语法展示真实项目默认保存位置、目录操作与读写状态（零装饰框，无编造同步项）",
+      "change": "changed",
+      "component": "src/workbench/settings/ProjectLocationSection.tsx",
+      "anchor": "[data-board=\"settings.file.unified\"]",
+      "status": "implemented",
+      "owner": "impl-settings-sa",
+      "states": [
+        "zh-en",
+        "dark",
+        "long-text"
+      ],
+      "assertions": [
+        "board:SettingsRedesign/settings.file.unified"
+      ]
+    },
+    {
+      "id": "settings.about.unified",
+      "artboard": "09-about-light",
+      "label": "关于页：品牌与版本检查更新卡 + 帮助与引导（含迁入的「上手 4 步指引」/ 使用手册 / 反馈与分享）+ 更新日志与开源协议（无开屏重看）",
+      "change": "changed",
+      "component": "src/workbench/settings/AboutSection.tsx",
+      "anchor": "[data-board=\"settings.about.unified\"]",
+      "status": "implemented",
+      "owner": "impl-settings-sa",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "assertions": [
+        "board:SettingsRedesign/settings.about.unified"
+      ]
+    },
+    {
+      "id": "settings.models.test-connection",
+      "artboard": "02-models-light",
+      "label": "阻塞式「测试连接 / 继续验证」按钮（已按 D-1117 永久删除，保存/拉模型时保留明确 401/403 拒收）",
+      "change": "removed",
+      "anchor": "未定",
+      "status": "dropped",
+      "states": [
+        "zh-en"
+      ],
+      "userDecision": {
+        "quote": "D-1117 / PR #1560 拍板删除阻塞式测试连接与继续验证，2026-11-29 方案 S-A 确认保持删除",
+        "date": "2026-11-29"
+      }
+    },
+    {
+      "id": "settings.about.replay-splash",
+      "artboard": "09-about-light",
+      "label": "关于页「重看开屏动画」入口（已按 Q18 / PR #1650 删除）",
+      "change": "removed",
+      "anchor": "未定",
+      "status": "dropped",
+      "states": [
+        "zh-en"
+      ],
+      "userDecision": {
+        "quote": "Q18 / PR #1650 拍板删除开屏动画与重看入口，2026-11-29 方案 S-A 确认保持删除",
+        "date": "2026-11-29"
+      }
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "外观（浅色/深色/跟随系统）与界面语言切换",
+      "before": "埋在通用页 1717px 滚动区第 2–3 屏",
+      "after": "settings.general.top-appearance-locale",
+      "placement": "direct",
+      "ifRemoved": "创作者无法第一时间切换暗色模式或中英文界面"
+    },
+    {
+      "function": "画布手势 / 全局截图热键 / 完成提醒音 / 遥测 / 诊断包 / Agent 日志",
+      "before": "通用页超长平铺堆积",
+      "after": "settings.general.top-appearance-locale",
+      "placement": "direct",
+      "ifRemoved": "创作者无法调画布操作方式、热键或导出排查诊断包"
+    },
+    {
+      "function": "上手 4 步指引",
+      "before": "占据通用页顶部大块首屏高度",
+      "after": "settings.about.unified",
+      "placement": "menu",
+      "frequency": "仅首次上手或偶尔回看（不知道精确频次）",
+      "peerPlacement": "剪映 / Runway：帮助与关于页内的引导入口",
+      "ifRemoved": "新用户关闭首次引导后找不到重看 4 步清单的地方"
+    },
+    {
+      "function": "APIMart 账户卡与 ⋯ 菜单「更换 Key」",
+      "before": "账户卡已有，但 ⋯ 菜单缺「更换 Key」，只能先断开再重接",
+      "after": "settings.models.account-replace-key-and-search",
+      "placement": "menu",
+      "frequency": "低频但关键（换账号或轮换 Key 时用）",
+      "peerPlacement": "TapNow / Runway：账户卡右上角 ⋯ 操作菜单",
+      "ifRemoved": "创作者更换 API Key 时被迫先断开连接再重走整套接入"
+    },
+    {
+      "function": "已接入平台与模型搜索框",
+      "before": "仅老连接 ≥5 家时才显示，单接 APIMart 时 60+ 模型无法搜索",
+      "after": "settings.models.account-replace-key-and-search",
+      "placement": "direct",
+      "ifRemoved": "创作者在几十个模型里找不到特定模型去启停或查看单价"
+    },
+    {
+      "function": "12+ 家内置已适配平台新增入口",
+      "before": "#1665 砍掉新增入口，仅老用户「以前接的」可见",
+      "after": "settings.models.more-builtin",
+      "placement": "menu",
+      "frequency": "中低频（接入第三方平台时使用）",
+      "peerPlacement": "ComfyUI / Runway：扩展与集成二级目录页",
+      "ifRemoved": "新用户或断开后的老用户完全找不到火山方舟 / MiniMax / Fal 等已内置平台的接入入口"
+    },
+    {
+      "function": "TikHub 数据源与本机/自定义/网络配置",
+      "before": "其他接入方式页 > 箭头未右对齐、TikHub 裸插整张 Key 表单",
+      "after": "settings.models.other-ways",
+      "placement": "menu",
+      "frequency": "低频（初次配置本机服务、代理或数据源时用）",
+      "peerPlacement": "ComfyUI：设置二级分组列表",
+      "ifRemoved": "创作者无法接入本机 Ollama / ComfyUI / Whisper 或配置代理与 TikHub"
+    },
+    {
+      "function": "默认生成模型按场景细分（文生图/改图、文生视频/图生视频）",
+      "before": "#1752 缩成仅图片/视频 2 行，无法分别指定改图或图生视频默认模型",
+      "after": "settings.ai.default-models-and-policy",
+      "placement": "direct",
+      "ifRemoved": "创作者无法为文生图与改图或文生视频与图生视频设置不同的默认主力模型"
+    },
+    {
+      "function": "模型框显示与排序（含对话/图片/视频/音频 4 类）",
+      "before": "漏掉「对话(text)」分类且塞进原生无样式 <details>",
+      "after": "settings.ai.model-box-subpage",
+      "placement": "menu",
+      "frequency": "偶尔（整理常用模型排序与隐藏不常用模型）",
+      "peerPlacement": "ComfyUI / TapNow：独立列表整理子页",
+      "ifRemoved": "创作者无法整理对话模型框顺序或隐藏不常用模型"
+    },
+    {
+      "function": "外部 AI 助手 MCP 接入与任务通知",
+      "before": "标题未显式写清 MCP，行风格孤立",
+      "after": "settings.automation.mcp-explicit",
+      "placement": "direct",
+      "ifRemoved": "创作者在设置里搜索 MCP 时找不到 Claude Code / Codex / Cursor 接入入口"
+    },
+    {
+      "function": "测试连接 / 继续验证按钮",
+      "before": "v0.24.1 曾有阻塞式测试按钮，#1560 已删",
+      "after": "settings.models.test-connection",
+      "placement": "dropped"
+    },
+    {
+      "function": "重看开屏动画入口",
+      "before": "v0.24.1 关于页曾有，#1650 已按 Q18 删除",
+      "after": "settings.about.replay-splash",
+      "placement": "dropped"
+    }
+  ]
+}

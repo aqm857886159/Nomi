@@ -55,8 +55,8 @@ export function TelemetrySection(): JSX.Element {
   if (!api) return <></>
   const statusKey = settings?.status === 'configured' ? 'statusConfigured' : settings?.status === 'unconfigured' ? 'statusUnconfigured' : 'statusDisabled'
   return (
-    <section className="mt-5 border-t border-nomi-line pt-4" data-settings-section="telemetry" data-telemetry-state={settings?.status || 'loading'}>
-      <div className="mb-1.5 text-body-sm text-nomi-ink">{t('settings.general.telemetry.title')}</div>
+    <section className="px-3.5 py-3" data-settings-section="telemetry" data-telemetry-state={settings?.status || 'loading'}>
+      <div className="mb-1 text-body-sm font-medium text-nomi-ink">{t('settings.general.telemetry.title')}</div>
       <p className="mb-1.5 text-caption leading-relaxed text-nomi-ink-40">{t('settings.general.telemetry.description')}</p>
       <details className="mb-3 text-caption text-nomi-ink-40" data-telemetry-detail>
         <summary className="cursor-pointer text-nomi-ink-60">{t('settings.general.telemetry.detailSummary')}</summary>

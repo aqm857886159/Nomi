@@ -1,12 +1,15 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconArrowLeft, IconChevronRight, IconRobot } from '@tabler/icons-react'
 
-import { DesignSwitch, IconActionButton } from '../../design'
+import { DesignSwitch, StatusBadge } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import type { McpInfo } from '../../desktop/mcpBridgeTypes'
 import { lazyWithChunkBoundary } from '../../ui/chunkBoundary'
 import type { AutomationPolicySettings } from '../../../electron/shared/contracts/automationPolicyContract'
+import { BUILTIN_MCP_CLIENTS } from '../../../electron/shared/mcpClientRegistry'
+import { getAssistantBrandIcon } from '../../config/assistantIcons'
+import { ASSISTANT_CLIENT_LABEL } from '../../ui/onboarding/assistantActivationState'
+import { AssistantBrandLogo, SettingsGroup, SettingsPageHeader, SettingsRow } from './SettingsPrimitives'
 
 const ConnectAssistantCard = lazyWithChunkBoundary('MCP', () =>
   import('../../ui/onboarding/ConnectAssistantCard').then((module) => ({ default: module.ConnectAssistantCard })),
@@ -30,35 +33,11 @@ function readMcpConnectionSnapshot(): McpConnectionSnapshot {
   }
 }
 
-function SettingRow({
-  title,
-  hint,
-  section,
-  children,
-}: {
-  title: string
-  hint?: string
-  section?: string
-  children: React.ReactNode
-}): JSX.Element {
-  return (
-    <div data-settings-section={section} className="flex min-h-12 items-center justify-between gap-4 py-2">
-      <div className="min-w-0">
-        <div className="text-body-sm text-nomi-ink">{title}</div>
-        {hint ? <div className="mt-0.5 text-caption leading-relaxed text-nomi-ink-40">{hint}</div> : null}
-      </div>
-      <div className="shrink-0">{children}</div>
-    </div>
-  )
-}
-
 export function AutomationPermissionsSection({ settings, onChange }: Props): JSX.Element {
   const { t } = useTranslation()
   const rootRef = React.useRef<HTMLDivElement>(null)
   const mcpBackButtonRef = React.useRef<HTMLButtonElement>(null)
-  const mcpEntryButtonRef = React.useRef<HTMLButtonElement>(null)
   const [page, setPage] = React.useState<'main' | 'mcp'>('main')
-  const [focusMcpEntry, setFocusMcpEntry] = React.useState(false)
   const [mcpSnapshot, setMcpSnapshot] = React.useState<McpConnectionSnapshot>(readMcpConnectionSnapshot)
   const refreshMcpInfo = React.useCallback(() => {
     setMcpSnapshot(readMcpConnectionSnapshot())
@@ -78,120 +57,136 @@ export function AutomationPermissionsSection({ settings, onChange }: Props): JSX
     return () => window.cancelAnimationFrame(frame)
   }, [page])
 
-  React.useEffect(() => {
-    if (page !== 'main' || !focusMcpEntry) return
-    const frame = window.requestAnimationFrame(() => {
-      mcpEntryButtonRef.current?.focus({ preventScroll: true })
-      setFocusMcpEntry(false)
-    })
-    return () => window.cancelAnimationFrame(frame)
-  }, [focusMcpEntry, page])
+  const openMcpManage = React.useCallback(() => {
+    refreshMcpInfo()
+    setPage('mcp')
+  }, [refreshMcpInfo])
 
   if (page === 'mcp') {
     return (
       <div
         ref={rootRef}
+        className="flex h-full min-h-0 flex-col overflow-hidden"
         data-settings-section="mcp-assistant-connections"
         onKeyDown={(event) => {
           if (event.key !== 'Escape' || event.defaultPrevented) return
           event.preventDefault()
           event.stopPropagation()
-          setFocusMcpEntry(true)
           setPage('main')
         }}
       >
-        <header className="mb-5 flex min-h-8 items-center gap-2 pr-10">
-          <IconActionButton
-            ref={mcpBackButtonRef}
-            onClick={() => {
-              setFocusMcpEntry(true)
-              setPage('main')
-            }}
-            aria-label={t('settings.automation.mcp.back')}
-            title={t('settings.automation.mcp.back')}
-            className="size-11 shrink-0 text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink sm:size-8"
-            icon={<IconArrowLeft size={16} stroke={1.8} aria-hidden="true" />}
-          />
-          <h2 className="min-w-0 text-title font-medium text-nomi-ink">{t('settings.automation.mcp.title')}</h2>
-        </header>
+        <SettingsPageHeader
+          title={t('settings.automation.mcp.title')}
+          onBack={() => setPage('main')}
+          backLabel={t('settings.automation.mcp.back')}
+          backButtonRef={mcpBackButtonRef}
+        />
 
-        {mcpSnapshot.phase === 'ready' ? (
-          <React.Suspense
-            fallback={(
-              <div role="status" className="rounded-nomi bg-nomi-ink-05 px-3 py-3 text-caption text-nomi-ink-40">
-                {t('settings.automation.mcp.loading')}
-              </div>
-            )}
-          >
-            <ConnectAssistantCard
-              info={{ ...mcpSnapshot.info, trustedHosts: settings.trustedHosts }}
-              onChanged={refreshMcpInfo}
-              onTrustChange={toggleHost}
-              detailMode
-            />
-            {/* TODO(ui-deferred, R8): CustomMcpClientCard — 自定义 MCP 客户端接入 UI。
-                底层能力（profile 注册表 / HMAC 签名 / watchFile 回流）已就绪（#298-v2）。
-                需先出 HTML mockup 样张、用户拍板（R8），再实现 CustomMcpClientCard 组件并挂在此处。
-                参考：docs/fixes/2026-09-03-generic-mcp-client-profiles.root-cause.json §ui_todo。
-            */}
-          </React.Suspense>
-        ) : (
-          <div role="status" className="rounded-nomi bg-nomi-ink-05 px-3 py-3 text-caption leading-relaxed text-nomi-ink-60">
-            {t('settings.automation.mcp.unavailable')}
-          </div>
-        )}
+        <div className="min-h-0 flex-1 overflow-y-auto p-5">
+          {mcpSnapshot.phase === 'ready' ? (
+            <React.Suspense
+              fallback={(
+                <div role="status" className="rounded-nomi bg-nomi-ink-05 px-3 py-3 text-caption text-nomi-ink-40">
+                  {t('settings.automation.mcp.loading')}
+                </div>
+              )}
+            >
+              <ConnectAssistantCard
+                info={{ ...mcpSnapshot.info, trustedHosts: settings.trustedHosts }}
+                onChanged={refreshMcpInfo}
+                onTrustChange={toggleHost}
+                detailMode
+              />
+            </React.Suspense>
+          ) : (
+            <div role="status" className="rounded-nomi bg-nomi-ink-05 px-3 py-3 text-caption leading-relaxed text-nomi-ink-60">
+              {t('settings.automation.mcp.unavailable')}
+            </div>
+          )}
+        </div>
       </div>
     )
   }
 
+  const info = mcpSnapshot.phase === 'ready' ? mcpSnapshot.info : null
+  const visibleClients = info
+    ? BUILTIN_MCP_CLIENTS.filter((key) => info.clients[key]?.appInstalled === true || info.clients[key]?.installed === true)
+    : BUILTIN_MCP_CLIENTS.slice(0, 3)
+  const clientsToShow = visibleClients.length > 0 ? visibleClients : BUILTIN_MCP_CLIENTS.slice(0, 3)
+
   return (
-    <div ref={rootRef} data-settings-section="automation">
-      <h2 className="mb-5 text-title font-medium text-nomi-ink">{t('settings.automation.title')}</h2>
+    <div
+      ref={rootRef}
+      className="flex h-full min-h-0 flex-col overflow-hidden"
+      data-settings-section="automation"
+      data-board="settings.automation.mcp-explicit"
+    >
+      <SettingsPageHeader
+        title={t('settings.automation.title')}
+        subtitle={t('settings.automation.subtitle')}
+      />
 
-      {/* 2026-09-14 删掉了「默认制作模式」三段与「支出与风险边界」整栏（审计 §⑥ 1/5）：
-          档位唯一 owner 是 Agent 面板输入框下方的「每步问 / 自动改 / 全自动」；花钱与不可逆
-          的确认是付费确认卡本身的规矩，不是这里能调的设置。 */}
-      <section className="mb-6" aria-labelledby="settings-mcp-title">
-        <h3 id="settings-mcp-title" className="mb-2 text-caption font-medium text-nomi-ink-60">
-          {t('settings.automation.mcp.title')}
-        </h3>
-        <button
-          ref={mcpEntryButtonRef}
-          type="button"
-          data-settings-action="manage-mcp-connections"
-          className="flex min-h-12 w-full items-center gap-2.5 rounded-nomi-sm border-0 bg-nomi-ink-05 px-3 py-2 text-left cursor-pointer transition-colors hover:bg-nomi-ink-10"
-          onClick={() => {
-            refreshMcpInfo()
-            setPage('mcp')
-          }}
-        >
-          <IconRobot size={18} stroke={1.6} className="shrink-0 text-nomi-accent" aria-hidden="true" />
-          <span className="min-w-0 flex-1">
-            <span className="block text-body-sm text-nomi-ink">{t('settings.automation.mcp.clients')}</span>
-            <span className="block text-micro leading-relaxed text-nomi-ink-40">{t('settings.automation.mcp.hint')}</span>
-          </span>
-          <span className="inline-flex shrink-0 items-center gap-1 text-caption text-nomi-ink-60">
-            <span className="hidden sm:inline">{t('settings.automation.mcp.manage')}</span>
-            <IconChevronRight size={16} stroke={1.8} className="text-nomi-ink-40" aria-hidden="true" />
-          </span>
-        </button>
-        <div className="mt-2 text-caption leading-relaxed text-nomi-ink-40">
-          {t('settings.automation.mcp.separationHint')}
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
+        {/* 2026-09-14 删掉了「默认制作模式」三段与「支出与风险边界」整栏（§1.7.1 不放非交互伪设置行）。 */}
+        <div>
+          <SettingsGroup
+            title={t('settings.automation.mcp.title')}
+            titleId="settings-mcp-title"
+          >
+            {clientsToShow.map((key, index) => {
+              const entry = info?.clients[key]
+              const connected = entry?.installed === true
+              const label = `${ASSISTANT_CLIENT_LABEL[key]} (MCP)`
+              return (
+                <SettingsRow
+                  key={key}
+                  title={label}
+                  subtitle={t('settings.automation.mcp.hint')}
+                  leadingLogo={<AssistantBrandLogo icon={getAssistantBrandIcon(key)} size={18} />}
+                  trailing={connected ? (
+                    <StatusBadge tone="success">{t('settings.automation.mcp.connectedBadge')}</StatusBadge>
+                  ) : (
+                    <span className="text-caption text-nomi-ink-60">{t('settings.automation.mcp.manage')}</span>
+                  )}
+                  chevron
+                  onClick={openMcpManage}
+                  data-settings-action={index === 0 ? 'manage-mcp-connections' : undefined}
+                  data-mcp-client-row={key}
+                />
+              )
+            })}
+            <SettingsRow
+              data-settings-action="manage-mcp-connections"
+              title={t('settings.automation.mcp.genericRowTitle')}
+              subtitle={t('settings.automation.mcp.genericRowHint')}
+              leadingLogo={<AssistantBrandLogo icon={getAssistantBrandIcon('mcp')} size={18} />}
+              chevron
+              onClick={openMcpManage}
+              data-mcp-client-row="generic"
+            />
+          </SettingsGroup>
+          <p className="mt-2 px-0.5 text-caption leading-relaxed text-nomi-ink-40">
+            {t('settings.automation.mcp.separationHint')}
+          </p>
         </div>
-      </section>
 
-      <section className="border-t border-nomi-line pt-4" aria-labelledby="settings-notifications-title">
-        <h3 id="settings-notifications-title" className="text-caption font-medium text-nomi-ink-60">
-          {t('settings.automation.notifications.title')}
-        </h3>
-        <SettingRow title={t('settings.automation.notifications.system')} hint={t('settings.automation.notifications.systemHint')}>
-          <DesignSwitch
-            checked={settings.systemNotifications}
-            onChange={(event) => onChange({ systemNotifications: event.currentTarget.checked })}
-            aria-label={t('settings.automation.notifications.system')}
+        <SettingsGroup
+          title={t('settings.automation.notifications.title')}
+          titleId="settings-notifications-title"
+        >
+          <SettingsRow
+            title={t('settings.automation.notifications.system')}
+            subtitle={t('settings.automation.notifications.systemHint')}
+            trailing={(
+              <DesignSwitch
+                checked={settings.systemNotifications}
+                onChange={(event) => onChange({ systemNotifications: event.currentTarget.checked })}
+                aria-label={t('settings.automation.notifications.system')}
+              />
+            )}
           />
-        </SettingRow>
-      </section>
+        </SettingsGroup>
+      </div>
     </div>
   )
 }

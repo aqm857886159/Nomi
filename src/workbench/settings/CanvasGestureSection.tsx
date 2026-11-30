@@ -26,10 +26,18 @@ export function CanvasGestureSection(): JSX.Element {
   const active = OPTIONS.find((option) => option.id === scheme) ?? OPTIONS[0]
 
   return (
-    <div className="mt-5 border-t border-nomi-line pt-4">
-      <div className="mb-1.5 text-body-sm text-nomi-ink">{t('settings.general.canvasGesture')}</div>
+    <div className="flex flex-wrap items-center gap-3 px-3.5 py-2.5">
+      <div className="min-w-0 flex-1">
+        <div className="text-body-sm font-medium text-nomi-ink">{t('settings.general.canvasGesture')}</div>
+        {/* 选中档的解释常驻：芯片本身只有「缩放/平移」两个字，说不清⌘+滚轮这类差异 */}
+        <div className="mt-0.5 text-caption leading-snug text-nomi-ink-60">{t(active.hintKey)}</div>
+      </div>
 
-      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t('settings.general.canvasGesture')}>
+      <div
+        className="inline-flex shrink-0 items-center gap-0.5 rounded-nomi-sm bg-nomi-ink-05 p-0.5"
+        role="radiogroup"
+        aria-label={t('settings.general.canvasGesture')}
+      >
         {OPTIONS.map((option) => (
           <button
             key={option.id}
@@ -39,20 +47,17 @@ export function CanvasGestureSection(): JSX.Element {
             data-canvas-gesture-scheme={option.id}
             onClick={() => setCanvasGestureScheme(option.id)}
             className={cn(
-              'rounded-nomi-sm border px-2.5 py-1.5 text-caption cursor-pointer',
+              'rounded-nomi-sm border-0 px-2.5 py-1 text-caption cursor-pointer',
               'transition-colors duration-nomi-fast ease-nomi-fast',
               option.id === scheme
-                ? 'border-transparent bg-nomi-accent-soft text-nomi-ink'
-                : 'border-nomi-line bg-nomi-paper text-nomi-ink-60 hover:bg-nomi-ink-05',
+                ? 'bg-nomi-paper font-medium text-nomi-ink shadow-nomi-sm'
+                : 'bg-transparent text-nomi-ink-60 hover:text-nomi-ink',
             )}
           >
             {t(option.labelKey)}
           </button>
         ))}
       </div>
-
-      {/* 选中档的解释常驻：芯片本身只有「缩放/平移」两个字，说不清⌘+滚轮这类差异 */}
-      <div className="mt-2 text-caption leading-relaxed text-nomi-ink-40">{t(active.hintKey)}</div>
     </div>
   )
 }

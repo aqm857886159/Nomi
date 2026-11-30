@@ -14,7 +14,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  IconCheck, IconChevronDown, IconCopy, IconExternalLink, IconRobot,
+  IconCheck, IconChevronDown, IconCopy, IconExternalLink,
 } from '@tabler/icons-react'
 
 import { DesignSegmentedControl } from '../../design'
@@ -31,7 +31,7 @@ import {
   type AssistedOnboardingHost,
 } from './aiAssistedOnboardingContent'
 import { genericMcpSnippet } from './mcpGenericSnippet'
-import { MODEL_ENTRY_HEAD_CLASS, MODEL_ENTRY_ROW_CLASS, ModelEntryChevron, ModelEntryIcon, ModelEntryText } from './ModelEntryRow'
+import { MODEL_ENTRY_HEAD_CLASS, ModelEntryChevron, ModelEntryText } from './ModelEntryRow'
 import { AssistedIntegrationProgress } from './AssistedIntegrationProgress'
 import type { AssistedProgressView } from './assistedProgressProjection'
 
@@ -95,12 +95,9 @@ export function AiAssistedOnboardingCard({
   return (
     <details open={progress ? true : undefined}
       data-model-home-assisted-onboarding={host}
-      className={cn('group', MODEL_ENTRY_ROW_CLASS)}
+      className="group bg-nomi-paper px-3.5 py-2.5"
     >
       <summary className={cn('cursor-pointer list-none [&::-webkit-details-marker]:hidden', MODEL_ENTRY_HEAD_CLASS)}>
-        <ModelEntryIcon>
-          <IconRobot size={16} stroke={1.7} aria-hidden="true" />
-        </ModelEntryIcon>
         <ModelEntryText
           title={t('onboardingProviders.assistedOnboarding.title')}
           hint={t('onboardingProviders.assistedOnboarding.subtitle')}

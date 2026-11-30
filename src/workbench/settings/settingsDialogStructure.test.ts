@@ -62,48 +62,16 @@ const APPROVED_NON_MODEL_SECTION_SHA256 = {
   // 2026-11-01（「项目在哪」收敛单第二轮，协调会话批准）：底部那行反馈在出错时改用危险色（被拒的位置原来和"检查通过"
   //             同一档灰字，读起来像没事）；其余状态仍是原来的灰。只改这一行的类名并引入 `cn`，布局与文案一个字没动。
   //             正向断言见下方 paints a rejected location line in the danger colour。
-  'ProjectLocationSection.tsx': 'a30e3767fcecb5fdbad9fe166f7b66c092327df82dc4dc94da139fdbe3d03dcc',
-  // 2026-09-02: AiModelsSection 按渲染边界收口供应商/模型展示名（translateModelDisplayText）。
-  // B4: user explicitly removed the global budget setting; the positive absence assertion is below.
-  // 2026-09-14：删「默认模型策略」整栏（说明文字 + 161 个白名单复选框 + 深链聚焦）；已接入即放行。
-  // 2026-09-21：目录读失败不再把供应商/模型清空（同形裸 catch 横扫）。清空等于替用户断言
-  //             「你没有这些」，而真相只是「这一次没读到」——用户那句「重装之后配置都没了」
-  //             就是这么来的。正向断言见下方 keeps the last catalog when a read fails。
-  // 2026-09-22（#831）：「已接入 Kie」的判据从 key 字面量改成经 builtinVendorIdentity 解析身份，
-  //             这样兄弟连接（`kie--x`）也认得出。两刀都只改判据，布局与文案一个字没动。
-  // 2026-10-10：用户拍板「蓝色描边都删掉」，设置各区块只把 `border-nomi-accent` 系类名换成灰线 / 透明边
-  //             （输入框聚焦 `focus:border-nomi-ink-40`、当前项 `border-transparent`；布局与文案一个字没动），
-  //             故更新相关文件哈希；协调会话在交付报告里知情。
-  // 2026-10-16（卡顿波 P-compose）：供应商列表改读异步目录 IPC（同步通道已删：主进程忙时「点设置没反应」），
-  //             读失败照旧保留上一份；布局与文案一个字没动，协调会话在交付报告里知情。
-  // 2026-11-17 用户「删掉，用设置开关」：偏好值沿用 ask / allow；11-24 按「先问我」展示，开启=ask，其余布局不变。
-  // 2026-11-28（SM-2）：仅将顶部 1 行 `import type { AutomationPolicySettings }` 迁往中立契约层
-  //             `electron/shared/contracts/automationPolicyContract`（零 JSX/布局/文案改动）；
-  //             正向断言见下方 imports AutomationPolicySettings from the neutral shared contracts layer。
-  // 2026-11-28（AutoModel SG-1）：向紧邻的 DefaultGenerationModelsSection 透传同页已持有的
-  //             `orderedVendorKeys`（供自动推荐同源选家）；
-  //             正向断言见下方 wires vendor preference into DefaultGenerationModelsSection。
-  'AiModelsSection.tsx': '3e1f312623ec845ce7e950855d28a110e830b846543365be5e6abd47fa56c75d',
-  // 2026-09-03：toggleHost 参数类型从 SettingsHostKey（四值联合）泛化为 string（支持自定义 profile key）；
-  // 新增 CustomMcpClientCard UI TODO 注释（底层能力已就绪，UI 面另排样张拍板）。
-  // 2026-09-09：声音归通用设置的单一入口，移除这里的旧开关；下方断言保留系统通知策略。
-  // 2026-09-14：删「默认制作模式」三段与「支出与风险边界」整栏（#781），并删掉独立的「可信发起方」栏——开关并进 MCP 连接页每张客户端卡（#783）。
-  // 2026-11-28（SM-2）：仅将顶部 1 行 `import type { AutomationPolicySettings }` 迁往中立契约层
-  //             `electron/shared/contracts/automationPolicyContract`（零 JSX/布局/文案改动）；
-  //             正向断言见下方 imports AutomationPolicySettings from the neutral shared contracts layer。
-  'AutomationPermissionsSection.tsx': 'da7c61d374abff24ed3597b5fca8b691f9f124e8f4b0505edcf0ec8699bf9d1b',
-  // 2026-10-15：当前项文字由强调色改 text-nomi-ink（去蓝色描边，仅类名；协调会话知情）。
-  'CanvasGestureSection.tsx': '2a867bb86fe566667cc0c15d5cee11ef1e2c29bc447de5c8c5e3b53022058759',
-  // 2026-09-15：两处非布局改动——① 那行注释原来提到 FeedbackShareDialog，而那份文件本次被删
-  // （失败面那条路不再套带标题的 modal 外壳，直接呈现反馈卡）；② `FeedbackShareContent` 的
-  // `variant` prop 只剩一个合法值，删掉之后这里的 `variant="embedded"` 也跟着去掉。
-  // 布局、区块顺序、文案一个字没动。更新这颗钉子是因为它钉的是整份文件的内容。
-  // 2026-10-09 协调会话批准：关于页更新入口收进共享弹窗，同一件事只留一个界面（关于页只报一句状态 + 「查看」，
-  //             下载 / 重启 / 去官网 / 重试 / 发版说明都在 UpdateDialog 里，功能一个没少）。
-  //             截图见 docs/evidence/2026-10-09-update-reminder/；正向断言见下方 hands every update action in the About section over to the shared update dialog。
-  // 2026-11-24（T-5 Q18 onb.drop.splash-replay，用户 2026-11-07 拍板「开屏动画删了」）：移除关于页「重看开屏动画」按钮与 onReplaySplash，
-  //             其余布局与文案一个字没动；正向断言见下方 drops splash replay from About per Q18。
-  'AboutSection.tsx': 'c88a227a4623047c485c9b007854d7767fcbf3852cb12aac182284be6704bcae',
+  // 2026-11-29（SettingsRedesign Option S-A v2）：统一 SettingsGroup 卡片语法，保留全部目录操作、跨设备指引与错误反馈语义。
+  'ProjectLocationSection.tsx': 'e268d8088ce5840d67dcb21954a108632e04a0ac65c891119901d07e8a449ddb',
+  // 2026-11-29（SettingsRedesign Option S-A v2）：接入 SettingsPageHeader / SettingsGroup / SettingsRow 与独立 ModelBoxOrderSubpage。
+  'AiModelsSection.tsx': '77c525a7356812e181e2dcbd8b4246fa745043c02fb80823c950a712b3030a48',
+  // 2026-11-29（SettingsRedesign Option S-A v2）：显式标注 MCP 协议并用真实 Lobehub 官方 Logo（AssistantBrandLogo）替换 IconRobot。
+  'AutomationPermissionsSection.tsx': '4878f5a4ae842b261f294898281c56764928e88934793bb9b236caeb17289195',
+  // 2026-11-29（SettingsRedesign Option S-A v2）：适配 SettingsGroup 内单行分段布局，保留 split motion tokens。
+  'CanvasGestureSection.tsx': '93f1ab01548b37f8ce8d20599479a6a4b0c094922e446141ff733f91d52a1ddb',
+  // 2026-11-29（SettingsRedesign Option S-A v2）：品牌版本卡 + 帮助与引导（含迁入的上手 4 步指引，继续保持删除开屏重看）。
+  'AboutSection.tsx': '27d35cc5f43c0c3caffb8891321e4ced256d9a67f5b342527f7be45fb395a0e7',
 } as const
 
 describe('settings dialog structure', () => {
@@ -229,23 +197,48 @@ describe('settings dialog structure', () => {
     expect(aboutSource).not.toContain("window.dispatchEvent(new CustomEvent('nomi-open-feedback-share'))")
   })
 
-  it('keeps the sidebar inside the shared height owner for every settings tab', () => {
+  it('keeps the sidebar inside the shared fixed 800x600 height owner for every settings tab (Option S-A v2)', () => {
     expect(settingsSource).toContain('data-settings-dialog')
     expect(settingsSource).toContain("aria-current={tab === id ? 'page' : undefined}")
     expect(settingsSource).toContain('<DesignModal')
     expect(settingsSource).not.toContain('<Portal>')
-    expect(settingsSource).toContain('size={760}')
-    expect(settingsSource).not.toContain('100svh')
-    expect(settingsSource).toContain('sm:w-[196px]')
-    expect(settingsSource).not.toContain('sm:max-w-[900px]')
-    expect(settingsSource).not.toContain('sm:h-[min(540px')
-    expect(settingsSource).not.toContain('sm:w-[184px]')
+    expect(settingsSource).toContain('size={800}')
+    expect(settingsSource).toContain('data-settings-frame="fixed"')
+    expect(settingsSource).toContain('h-[600px] max-h-full')
+    expect(settingsSource).toContain('w-full')
+    expect(settingsSource).not.toContain('!max-w-none')
+    expect(settingsSource).toContain('sm:w-[188px]')
+    expect(settingsSource).not.toContain('min-h-[360px]')
+    expect(settingsSource).not.toContain('max-h-[560px]')
+    expect(settingsSource).not.toContain('yOffset')
   })
 
-  it('keeps main padding and single-column content outside the unpadded model workspace', () => {
+  it('orders the 6 tabs in Option S-A sequence: general, models, ai, automation, file, about', () => {
+    const order = ["'general'", "'models'", "'ai'", "'automation'", "'file'", "'about'"]
+    const positions = order.map((id) => settingsSource.indexOf(`id: ${id}`))
+    for (let i = 0; i < positions.length; i += 1) {
+      expect(positions[i], order[i]).toBeGreaterThan(-1)
+      if (i > 0) expect(positions[i], `${order[i]} after ${order[i - 1]}`).toBeGreaterThan(positions[i - 1])
+    }
+  })
+
+  it('restores text category in ModelBoxOrderSection, granular default toggle, and Tier A official brand logos', () => {
+    const modelBoxSource = readCode(path.join(settingsDirectory, 'ModelBoxOrderSection.tsx'))
+    const defaultModelsSource = readCode(path.join(settingsDirectory, 'DefaultGenerationModelsSection.tsx'))
+    const automationSource = readCode(path.join(settingsDirectory, 'AutomationPermissionsSection.tsx'))
+    expect(modelBoxSource).toContain("value: 'text'")
+    expect(modelBoxSource).toContain('ModelBoxOrderSubpage')
+    expect(modelBoxSource).not.toContain('<details')
+    expect(defaultModelsSource).toContain('data-default-models-by-scene-toggle')
+    expect(defaultModelsSource).toContain('GENERATION_DEFAULT_TASK_KINDS')
+    expect(automationSource).toContain('AssistantBrandLogo')
+    expect(automationSource).toContain('getAssistantBrandIcon')
+    expect(automationSource).not.toContain('IconRobot')
+  })
+
+  it('keeps unified fixed-header + scrollable-body layout across settings tabs', () => {
     expect(settingsSource).toContain('data-settings-content')
     expect(settingsSource).toContain('data-settings-model-workspace')
-    expect(settingsSource).toContain("tab === 'models' ? 'overflow-hidden p-0' : 'overflow-y-auto p-4 sm:p-6'")
     expect(settingsSource).toContain('flex h-full min-h-0 flex-col overflow-hidden')
     expect(settingsSource).not.toContain('data-settings-page-grid')
     expect(settingsSource).not.toContain('SETTINGS_TWO_COLUMN_GRID_CLASS')
@@ -309,10 +302,10 @@ describe('settings dialog structure', () => {
   // 一块定有哪几行、什么顺序。把它挪去别的 tab 不会让任何快照变红，却会让用户去两个地方
   // 找同一件事（§1.5.2 一功能一个家）。
   it('hosts the model box order right below the vendor preference', () => {
-    expect(aiModelsSource).toContain("import { ModelBoxOrderSection } from './ModelBoxOrderSection'")
-    expect(aiModelsSource).toContain('<ModelBoxOrderSection />')
+    expect(aiModelsSource).toContain("import { ModelBoxOrderSection, ModelBoxOrderSubpage } from './ModelBoxOrderSection'")
+    expect(aiModelsSource).toContain('<ModelBoxOrderSection onOpenSubpage=')
     const vendorAt = aiModelsSource.indexOf('<VendorPreferenceOrderSection')
-    const modelBoxAt = aiModelsSource.indexOf('<ModelBoxOrderSection />')
+    const modelBoxAt = aiModelsSource.indexOf('<ModelBoxOrderSection')
     expect(vendorAt, '「默认走哪家」必须在前（每行标签的顺序是它定的）').toBeGreaterThan(-1)
     expect(modelBoxAt, '「显示哪些、排在哪」紧跟其后').toBeGreaterThan(vendorAt)
     const modelHome = readCode(path.join(process.cwd(), 'src/ui/onboarding/ModelSettingsHome.tsx'))

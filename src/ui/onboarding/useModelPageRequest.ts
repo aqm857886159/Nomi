@@ -19,7 +19,7 @@ export function useModelPageRequest(
 ): void {
   React.useEffect(() => {
     if (consumePendingModelNetworkScroll()) openPage({ type: 'otherWays', section: 'network' })
-    else if (dataSourceRequested) openPage({ type: 'otherWays', section: 'data' })
+    else if (dataSourceRequested) openPage({ type: 'tikhub' })
   }, [dataSourceRequested, openPage])
   const handledToken = React.useRef<number | null>(null)
   React.useEffect(() => {

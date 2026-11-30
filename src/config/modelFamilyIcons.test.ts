@@ -61,4 +61,26 @@ describe('modelBrandIcon（家族 → 品牌图的唯一对照表）', () => {
     expect(modelFamilyOf(model(undefined, 'x', 'kling-v4'))).toBe('kling')
     expect(modelBrandIcon(model(undefined, 'Foo Bar', 'foo-bar-unknown'))).toEqual({ kind: 'model', fallback: 'F' })
   })
+
+  it('对话模型严格按规范 modelKey 映射真实单色品牌图，绝不按显示名借牌子', () => {
+    for (const [label, key] of [
+      ['GPT-6 Astra', 'gpt-6-astra'],
+      ['OpenAI o3', 'openai/o3-mini'],
+      ['Claude Opus 5.5', 'claude-opus-5-5'],
+      ['Gemini 4 Argon', 'gemini-4-argon'],
+      ['DeepSeek R1', 'deepseek-r1'],
+      ['Qwen 3 Max', 'qwen-3-max'],
+      ['Doubao Pro', 'doubao-1-5-pro'],
+      ['Grok 4', 'grok-4'],
+      ['MiniMax M1', 'minimax-m1'],
+    ] as const) {
+      const icon = modelBrandIcon(model(undefined, label, key))
+      expect(icon.src, key).toBeTruthy()
+      expect(icon.monochrome, key).toBe(true)
+    }
+    // 守住 2026-09-14 不变量：显示名像 GPT / Claude / Seedream，但 modelKey 不是官方型号键，一律不借牌子。
+    expect(modelBrandIcon(model(undefined, 'GPT lookalike', 'custom-model'))).toEqual({ kind: 'model', fallback: 'G' })
+    expect(modelBrandIcon(model(undefined, 'Claude clone', 'my-local-llm'))).toEqual({ kind: 'model', fallback: 'C' })
+    expect(modelBrandIcon(model(undefined, 'Seedream lookalike', 'custom-model'))).toEqual({ kind: 'model', fallback: 'S' })
+  })
 })

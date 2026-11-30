@@ -1,6 +1,8 @@
 export type ModelSettingsPage =
   | { type: 'home' }
   | { type: 'otherWays'; section?: 'network' | 'data' }
+  | { type: 'moreBuiltin' }
+  | { type: 'tikhub' }
   | { type: 'usage'; vendorKey: string }
   | { type: 'platformConnect'; vendorKey: string }
   | {

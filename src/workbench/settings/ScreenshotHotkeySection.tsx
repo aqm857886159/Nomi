@@ -45,9 +45,12 @@ export function ScreenshotHotkeySection(): JSX.Element {
   const keyTaken = enabled && status !== null && status.screenAccess === 'granted' && !status.registered
 
   return (
-    <div>
-      <div className="mb-1.5 flex items-center justify-between">
-        <span className="text-body-sm text-nomi-ink">{t('settings.general.screenshot')}</span>
+    <div className="px-3.5 py-2.5">
+      <div className="flex items-center justify-between gap-4">
+        <div className="min-w-0 flex-1">
+          <div className="text-body-sm font-medium text-nomi-ink">{t('settings.general.screenshot')}</div>
+          <div className="mt-0.5 text-caption leading-snug text-nomi-ink-60">{t('settings.general.screenshotHint')}</div>
+        </div>
         <DesignSwitch
           checked={enabled}
           disabled={busy}
@@ -55,9 +58,8 @@ export function ScreenshotHotkeySection(): JSX.Element {
           aria-label={t('settings.general.screenshot')}
         />
       </div>
-      <div className="mb-3 text-caption leading-relaxed text-nomi-ink-40">{t('settings.general.screenshotHint')}</div>
 
-      <div className={cn('mb-3', !enabled && 'pointer-events-none opacity-45')}>
+      <div className={cn('mt-2.5', !enabled && 'pointer-events-none opacity-45')}>
         <div className="mb-1.5 text-caption text-nomi-ink-60">{t('settings.general.screenshotKey')}</div>
         <div className="flex flex-wrap gap-1.5">
           {ACCELERATORS.map((option) => (
@@ -68,7 +70,7 @@ export function ScreenshotHotkeySection(): JSX.Element {
               disabled={busy || !enabled}
               onClick={() => apply(enabled, option)}
               className={cn(
-                'rounded-nomi-sm border px-2.5 py-1.5 font-mono text-caption cursor-pointer',
+                'rounded-nomi-sm border px-2.5 py-1 font-mono text-caption cursor-pointer',
                 'transition-colors duration-nomi-fast ease-nomi-fast',
                 option === accelerator
                   ? 'border-transparent bg-nomi-accent-soft text-nomi-ink'

@@ -49,6 +49,8 @@ export type GenerationModelDefaults = {
   schemaVersion: 2;
   /** 只放用户显式设过的媒介类型；缺席 = 该类走「自动」。 */
   byKind: Partial<Record<GenerationDefaultMediaKind, GenerationModelDefault>>;
+  /** 可选：用户在「按场景细分」里显式指定的任务级默认模型（文生图/改图/文生视频/图生视频）。 */
+  byTaskKind?: Partial<Record<GenerationDefaultTaskKind, GenerationModelDefault>>;
 };
 
 export const DEFAULT_GENERATION_MODEL_DEFAULTS: GenerationModelDefaults = {
@@ -105,7 +107,19 @@ export function normalizeGenerationModelDefaults(value: unknown): GenerationMode
     if (!vendorKey || !modelKey) continue;
     byKind[mediaKind] = { vendorKey, modelKey };
   }
-  return { schemaVersion: 2, byKind };
+  const rawByTaskKind = record(raw.byTaskKind);
+  const byTaskKind: Partial<Record<GenerationDefaultTaskKind, GenerationModelDefault>> = {};
+  for (const [taskKind, entry] of Object.entries(rawByTaskKind)) {
+    if (!isGenerationDefaultTaskKind(taskKind)) continue;
+    const item = record(entry);
+    const vendorKey = keySegment(item.vendorKey);
+    const modelKey = keySegment(item.modelKey);
+    if (!vendorKey || !modelKey) continue;
+    byTaskKind[taskKind] = { vendorKey, modelKey };
+  }
+  return Object.keys(byTaskKind).length > 0
+    ? { schemaVersion: 2, byKind, byTaskKind }
+    : { schemaVersion: 2, byKind };
 }
 
 /** 双段身份的稳定字符串形式，供 Map/Set 去重与比对使用。 */

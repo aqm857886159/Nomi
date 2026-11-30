@@ -21,8 +21,8 @@ import { openApimartConnect } from '../../ui/onboarding/apimartConnectRoute'
 import type { ChecklistStep } from './onboardingState'
 import { useOnboardingProgress } from './onboardingProgress'
 
-/** 设置「通用」最上面那一块：上手清单。做完 / 关掉 / 过期后整块不出现。 */
-export function OnboardingChecklistSection(): JSX.Element | null {
+/** 设置「关于 › 帮助与引导」里的上手清单。默认做完/关掉/过期后不出现；点进引导子页时传 forceVisible 始终可见。 */
+export function OnboardingChecklistSection({ forceVisible = false }: { forceVisible?: boolean } = {}): JSX.Element | null {
   const { t } = useTranslation()
   const progress = useOnboardingProgress()
   const steps: { key: ChecklistStep; label: string; hint: string }[] = [
@@ -31,7 +31,7 @@ export function OnboardingChecklistSection(): JSX.Element | null {
     { key: 'generated', label: t('onboarding.steps.generated.label'), hint: t('onboarding.steps.generated.hint') },
     { key: 'exported', label: t('onboarding.steps.exported.label'), hint: t('onboarding.steps.exported.hint') },
   ]
-  if (!progress.active) return null
+  if (!forceVisible && !progress.active) return null
   return (
     <section
       data-onboarding-checklist="settings"

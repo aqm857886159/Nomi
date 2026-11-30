@@ -15,13 +15,15 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  IconTerminal2, IconCopy, IconCheck, IconExternalLink,
+  IconCopy, IconCheck, IconExternalLink,
   IconAlertTriangle, IconLock,
 } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { FoldableModelCard } from './FoldableModelCard'
 import { DesignSegmentedControl, DesignSwitch } from '../../design'
+import { getAssistantBrandIcon } from '../../config/assistantIcons'
+import { AssistantBrandLogo } from '../../workbench/settings/SettingsPrimitives'
 import type { McpConfigState, McpInfo, McpMigrationResult, McpMigrationState, McpVerifyReason, McpWriteRefusal } from '../../desktop/mcpBridgeTypes'
 import {
   ASSISTANT_CLIENT_LABEL,
@@ -455,7 +457,7 @@ export function ConnectAssistantCard({
 
   return (
     <FoldableModelCard
-      glyph={<IconTerminal2 size={16} stroke={1.6} />}
+      glyph={<AssistantBrandLogo icon={getAssistantBrandIcon('mcp')} size={16} framed={false} />}
       glyphTone="ink"
       name={t('onboardingProviders.assistant.name')}
       subtitle={t('onboardingProviders.assistant.subtitle')}
@@ -490,6 +492,7 @@ export function ConnectAssistantCard({
             data={detected.map((key) => ({
               label: (
                 <span className="inline-flex items-center gap-1.5">
+                  <AssistantBrandLogo icon={getAssistantBrandIcon(key)} size={14} framed={false} />
                   {clientDot(key)}
                   {CLIENT_LABEL[key]}
                 </span>
