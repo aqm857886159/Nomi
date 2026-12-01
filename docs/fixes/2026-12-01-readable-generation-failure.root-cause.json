@@ -1,0 +1,117 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-01-readable-generation-failure",
+  "problem_type": "Known moderation refusals and unclassified evidence get contradictory guidance",
+  "symptom": "Issue #1762 screenshot 07 pairs a content review rejection with an unknown-cause explanation.",
+  "direct_cause": "Only image-specific and provider-specific text signatures were recognized before HTTP-derived categories. The readable-title path always chose the no-detail hint.",
+  "class_root": "The failure decision discarded the specificity of the reported refusal and whether readable evidence was actually being shown when selecting guidance.",
+  "affected_population": [
+    "Canvas, storyboard and Agent users reading failed runs, including pre-upgrade plain text."
+  ],
+  "scope_paths": [
+    "electron/shared/generationFailure.ts",
+    "electron/shared/generationFailureDetect.ts",
+    "src/i18n/locales/generationCommon.ts"
+  ],
+  "entry_points": [
+    "Persisted node.error, asynchronous task error, and structured vendor responses."
+  ],
+  "external_sources": [],
+  "internal_only_reason": "The reported evidence and renderer language contract are stored inside Nomi. No provider protocol is being changed.",
+  "invariants": [
+    "A request-level moderation refusal names no specific input unless the report identifies it.",
+    "Showing a readable detail selects compatible help text and retains any available code."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/generationFailure.ts",
+    "tests": [
+      "electron/shared/generationFailure.audit1762.test.ts"
+    ]
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2026-12-31",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "src/workbench/observability/classifyError.ts",
+      "symbol": "decideGenerationFailure"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/observability/generationFailureActions.ts",
+      "symbol": "decideGenerationFailure"
+    }
+  ],
+  "door_reduction": {
+    "before": 2,
+    "after": 2,
+    "why_not": "classifyError projects general generation diagnostics while generationFailureActions also projects run-specific actions. Both delegate the decision to one owner."
+  },
+  "generality_proof": "The shared classifier consumes saved text, task envelopes and IPC errors; its single choice of kind, reason and hint feeds both UI projections.",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "decideGenerationFailure",
+      "responsibility": "Select guidance consistent with upstream evidence and localized display of the reason."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/observability/classifyError.ts",
+      "entry_point": "classifyGenerationError",
+      "disposition": "enforced",
+      "evidence": "Calls decideGenerationFailure before translating the result."
+    },
+    {
+      "path": "src/workbench/observability/generationFailureActions.ts",
+      "entry_point": "generationFailureActions",
+      "disposition": "enforced",
+      "evidence": "Calls decideGenerationFailure before translating the result."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any future unclassified readable response or old moderation failure can hit the shared fallback.",
+    "same_class_scan": [
+      "Traced vendorOriginatedText and the preserved plain, async task and structured IPC message shapes.",
+      "Inspected classifyGenerationError and generationFailureActions and their common classifier."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/generationFailure.ts",
+    "invariant": "Every surface receives the same request-level refusal or the same evidence-aware unknown guidance.",
+    "failure_mode": "Opaque technical failures retain the unknown hint; readable evidence always travels with a detail hint.",
+    "exception_policy": "none",
+    "strategy": "Resolve the presentation once at classification and remove the two independently assembled readable unknown reports.",
+    "artifacts": [
+      "electron/shared/generationFailure.ts",
+      "electron/shared/generationFailureDetect.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/shared/generationFailure.audit1762.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/shared/generationFailure.audit1762.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/shared/generationFailure.ts"
+    ],
+    "rationale": "Replace the parallel unknown returns that coupled specific reasons to generic no-evidence guidance."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Classification and locale projections are Nomi-owned pure functions.",
+    "exit_criteria": []
+  },
+  "migration": "Previously saved raw strings are interpreted when displayed, no persisted schema changes.",
+  "residual_risks": [
+    "The original raw provider payload was not attached. The reported wording and supported transport shapes are replayed locally."
+  ]
+}

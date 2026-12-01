@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest'
+import { decideGenerationFailure, formatTaskFailureMessage } from './generationFailure'
+import { encodeStructuredErrorMessage } from './vendorFailure'
+
+const refusal = '你的请求未通过内容安全审核，请调整提示词或输入素材后重试。'
+const input = { category: 'input', httpStatus: 400, vendorKey: 'example' }
+const decide = (message: string) => decideGenerationFailure({ message, locale: 'zh-CN' })
+
+describe('issue 1762: the error-card body agrees with the reason above it', () => {
+  it.each([
+    refusal,
+    formatTaskFailureMessage(refusal, { taskId: 't1', kind: 'image' }, 'zh-CN'),
+    encodeStructuredErrorMessage({ ...input, upstreamMsg: refusal }, 'HTTP 400'),
+    encodeStructuredErrorMessage({ ...input, upstreamCode: 'content_policy_violation' }, 'HTTP 400'),
+  ])('a rejection without an identified input does not blame only the prompt', message => {
+    const report = decide(message)
+    expect(report).toMatchObject({
+      kind: 'content-policy',
+      reason: { key: 'generationCommon.observability.error.contentPolicy.requestReason' },
+      hint: { key: 'generationCommon.observability.error.contentPolicy.requestHint' },
+    })
+  })
+
+  it('keeps unclassified readable feedback and the provider code together', () => {
+    const words = '本次渲染缺少匹配的工作环境'
+    const message = encodeStructuredErrorMessage({ vendorKey: 'example', httpStatus: 418, upstreamMsg: words, upstreamCode: 'render_env' }, words)
+    expect(decide(message)).toMatchObject({
+      kind: 'unknown', reason: { text: words },
+      hint: { key: 'generationCommon.observability.error.unknown.detailHintWithCode', params: { code: 'render_env' } },
+    })
+    expect(decide(words).hint).toEqual({ key: 'generationCommon.observability.error.unknown.detailHint' })
+    expect(decide('').unknownWithoutDetail).toBe(true)
+    expect(decide('参考图未通过内容安全审核').kind).toBe('input-image-blocked')
+    expect(decide('提示词未通过安全审核').reason).toEqual({ key: 'generationCommon.observability.error.contentPolicy.reason' })
+  })
+
+  it('does not infer a rejection from a pending review or diagnostics around the reply', () => {
+    expect(decide('请求正在等待内容安全审核').kind).toBe('unknown')
+    const message = encodeStructuredErrorMessage({ ...input, upstreamMsg: 'invalid dimensions' }, refusal)
+    expect(decide(message).kind).toBe('input')
+  })
+})

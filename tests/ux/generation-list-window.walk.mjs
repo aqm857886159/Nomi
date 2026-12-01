@@ -6,6 +6,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { launchNomiApp } from './_launchApp.mjs'
 import { clickOrFail, expect, expectAbsent, proveProbe, DEFAULT_TIMEOUT_MS, screenshotSettled } from './_assert.mjs'
 import { switchGenerationView } from './_shell.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
@@ -93,7 +94,7 @@ const nodes = shots.map((prompt, index) => ({
   position: { x: 80 + (index % 3) * 420, y: 120 + Math.floor(index / 3) * 360 }, size: { width: 360, height: 203 },
   // 镜 04 还没生成；镜 06 失败；镜 05 在走查里运行时才切成「生成中」（载入时会把存盘时在跑的收敛掉）。
   status: index === 3 ? 'idle' : index === 5 ? 'error' : 'success',
-  ...(index === 5 ? { error: T('内容未通过审核，换个描述再试', 'The prompt was rejected by the content check') } : {}),
+  ...(index === 5 ? { error: '你的请求未通过内容安全审核，请调整提示词或输入素材后重试。' } : {}),
   meta: { storyboardDesignId: designId, shotId: `s${index + 1}`, ...modelMeta },
   ...(index === 3 || index === 5 ? {} : { result: { id: `r${index + 1}`, type: 'image', url: art(...tones[index]), createdAt: index + 1 } }),
 }))
@@ -281,6 +282,9 @@ try {
   // ④ 窄列里点镜 06 → 大详情（失败）。
   await clickOrFail(win.locator('[data-list-detail-row="shot-6"]'), '窄列里点镜 06')
   await expect(win.locator('[data-list-inspector="shot-6"]'), '切到镜 06 的大详情失败').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  const failure = win.locator('[data-list-inspector="shot-6"]').getByRole('alert')
+  await expect(failure).toHaveAccessibleName(new RegExp(uiText(locale, 'generationCommon.observability.error.contentPolicy.requestReason')))
+  await expect(failure).toContainText(uiText(locale, 'generationCommon.observability.error.contentPolicy.requestHint'))
   await shot('detail-failed')
 
   // ⑤ 窄列里点镜 04 → 大详情（还没生成）。

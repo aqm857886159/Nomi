@@ -323,16 +323,25 @@ export function detectContentModerationTarget(
   upstream: string | undefined,
   raw: string,
   code?: string,
-): 'image' | 'prompt' | null {
+): 'image' | 'prompt' | 'request' | null {
   const normalizedCode = String(code || '').trim().toLowerCase()
-  const text = `${upstream || ''} ${raw}`.toLowerCase()
+  const text = legacyEvidence(upstream, raw).toLowerCase()
   const blocksImage =
     text.includes('inputimagesensitivecontentdetected') ||
     text.includes('may contain real person') ||
     text.includes('may contain a real person') ||
     ((text.includes('sensitive') || text.includes('敏感') || text.includes('审核')) &&
       (text.includes('input image') || text.includes('输入图片') || text.includes('参考图')))
+  // A request-level refusal may suggest changing the prompt or a reference without naming which failed.
+  const refusal = /未(?:能)?通过(?:内容)?安全审核|(?:内容)?安全审核(?:未通过|不通过)/.exec(text)
+  if (refusal) {
+    const subject = text.slice(0, refusal.index).split(/[。，；：,.!?:;\n]/).pop()?.trim() ?? ''
+    if (/(?:输入图(?:片|像)|参考图(?:片|像)?)$/.test(subject)) return 'image'
+    if (/提示词$/.test(subject)) return 'prompt'
+    return 'request'
+  }
   if (blocksImage) return 'image'
+  if (normalizedCode === 'content_policy_violation') return 'request'
   if (normalizedCode === 'content_filter' || text.includes('inputtextsensitivecontentdetected')) return 'prompt'
   return null
 }

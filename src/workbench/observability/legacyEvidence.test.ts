@@ -39,7 +39,7 @@ describe('结构化失败：外壳里的 URL / 端口 / id 不是证据', () => 
   it.each(HAZARD_URLS)('418 + 认不出的话 + URL=%s → 仍是 unknown，没被配上鉴权 / 余额 / 限流', (url) => {
     const report = classifyGenerationError(providerFailure(url, UNRECOGNIZED, { upstreamCode: 'render_farm_state' }))
     expect(report.kind).toBe('unknown')
-    expect(report.hint).toContain('没能认出这次失败的原因')
+    expect(report.providerMessage).toBe(UNRECOGNIZED)
     expect(report.hint).toContain('render_farm_state')
     expect(`${report.reason}${report.hint}`).not.toMatch(INVENTED_CAUSE)
     expect(report.primary).not.toBe('open-model-access')
@@ -62,7 +62,7 @@ describe('结构化失败：外壳里的 URL / 端口 / id 不是证据', () => 
     try {
       const report = classifyGenerationError(providerFailure(HAZARD_URLS[0], UNRECOGNIZED, { upstreamCode: 'render_farm_state' }))
       expect(report.kind).toBe('unknown')
-      expect(report.hint).toContain('will not guess')
+      expect(report.reason).toBe(UNRECOGNIZED)
       expect(`${report.reason}${report.hint}`).not.toMatch(INVENTED_CAUSE)
     } finally {
       await i18n.changeLanguage('zh-CN')

@@ -1,0 +1,24 @@
+{
+  "id": "USER-20261201-generation-error-guidance",
+  "since": "2026-12-01",
+  "source": "Issue #1762, screenshot 07 in PR #1763",
+  "category": "claims-and-outcomes",
+  "problem": "The node showed the reported content moderation refusal but described its cause as unknown in the error-card body.",
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "reviewed",
+  "manualReview": "reviewed",
+  "rootCauseContract": "docs/fixes/2026-12-01-readable-generation-failure.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "electron/shared/generationFailure.audit1762.test.ts"
+  },
+  "evidence": [
+    "src/workbench/observability/generationFailureSurfaces.test.tsx",
+    "tests/ux/generation-list-window.walk.mjs",
+    "https://github.com/aqm857886159/Nomi/issues/1762"
+  ],
+  "completionCommits": []
+}
