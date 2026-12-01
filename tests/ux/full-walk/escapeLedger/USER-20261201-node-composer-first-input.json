@@ -1,0 +1,20 @@
+{
+  "id": "USER-20261201-node-composer-first-input",
+  "since": "2026-12-01",
+  "source": "Nomi #1762 用户报告与截图 #1763，并在未修复 main 的隔离 Electron 重现",
+  "category": "interaction-semantics",
+  "problem": "图片、视频、音频生成框输入首字后整体收缩 30px，底栏按钮跟着上移，删除最后一字又下移。",
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "reviewed",
+  "manualReview": "reviewed",
+  "rootCauseContract": "docs/fixes/2026-12-01-node-composer-first-input-geometry.root-cause.json",
+  "classCheck": {"kind":"matrix","file":"tests/ux/composer-first-input-geometry.walk.mjs"},
+  "evidence": [
+    "主干 65dbbe648 的 Electron 真窗，图片 216→186→216、视频 236→206→236、音频 182→152→182；宽度 600，底栏随卡变化 30px。",
+    "新 Electron 回归覆盖空草稿、首字、续写、清空，逐态比较高度、宽度、底栏相对位置与实际编辑焦点，并验证有内容时空态推荐消失。"
+  ],
+  "completionCommits": []
+}

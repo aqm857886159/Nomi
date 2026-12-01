@@ -17,7 +17,7 @@ const STARTER_EFFECTS = ['effect-character-three-view', 'effect-scene-three-view
 
 export function useNodeEffectChips({ enabled, empty, kind, onSelect }: {
   enabled: boolean; empty: boolean; kind: string; onSelect: (item: LibraryPrompt) => void
-}): { recommendations: JSX.Element | null; more: JSX.Element } {
+}): { recommendations: JSX.Element; more: JSX.Element } {
   const { t, i18n } = useTranslation()
   const library = usePromptLibrary(enabled)
   const user = useUserPrompts(enabled)
@@ -44,13 +44,13 @@ export function useNodeEffectChips({ enabled, empty, kind, onSelect }: {
   const failed = Boolean(library.error || user.error)
   // 还焦点归 AnchoredPopover（Esc / 选一项还给触发钮，因点外面关闭不还），这里不自己塞回去。
   const close = () => setOpen(false)
-  const recommendations = empty ? <NodeEffectRecommendations>
-    {STARTER_EFFECTS.flatMap(id => {
+  const recommendations = <NodeEffectRecommendations>
+    {empty ? STARTER_EFFECTS.flatMap(id => {
       const item = effects.find(p => p.id === id)
       return item ? [<button key={id} type="button" onClick={() => onSelect(item)} data-effect-chip={id}
         className="shrink-0 whitespace-nowrap rounded-pill bg-nomi-ink-05 px-2 py-1 text-caption leading-4 text-nomi-ink-80 hover:text-nomi-accent">{promptDisplayTitle(item)}</button>] : []
-    })}
-  </NodeEffectRecommendations> : null
+    }) : null}
+  </NodeEffectRecommendations>
   const more = <>
     <NodePromptToolIconButton ref={anchorRef} toolId="effects" icon={<IconFileText size={16} stroke={2} />}
       label={t('generationCommon.composerBarV1.effects')} aria-expanded={open} aria-haspopup="dialog" data-effect-more
