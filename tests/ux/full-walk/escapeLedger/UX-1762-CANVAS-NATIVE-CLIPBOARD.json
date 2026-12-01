@@ -8,7 +8,8 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "reviewed",
+  "status": "fixed",
+  "fixedInPr": 1764,
   "manualReview": "reviewed",
   "evidence": [
     "tests/ux/canvas-shortcuts.walk.mjs：旧走查先清空系统剪贴板，只数新节点。原生双节点和内部边复现能区分节点图与一张新截图。",
