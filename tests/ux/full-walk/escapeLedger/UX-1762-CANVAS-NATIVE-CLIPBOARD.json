@@ -14,7 +14,7 @@
     "tests/ux/canvas-shortcuts.walk.mjs：旧走查先清空系统剪贴板，只数新节点。原生双节点和内部边复现能区分节点图与一张新截图。",
     "src/workbench/generationCanvas/components/useCanvasShortcuts.test.ts：只承认当前会话最近的原生复制标记。"
   ],
-  "completionCommits": [],
+  "completionCommits": ["3af4e4162b565a2e9e6b79727295c919921aa6f1"],
   "rootCauseContract": "docs/fixes/2026-12-01-canvas-native-clipboard-owner.root-cause.json",
   "classCheck": {
     "kind": "matrix",

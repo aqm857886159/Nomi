@@ -20,5 +20,5 @@
     "tests/ux/generation-list-window.walk.mjs",
     "https://github.com/aqm857886159/Nomi/issues/1762"
   ],
-  "completionCommits": []
+  "completionCommits": ["216adc26d17fafdd0c704e9ec163f27cc44950f3", "7520cb2d19d1d90864e8163677661bc5665bf1d9", "3b182f0af0eb56cfbda9f0f405e50a522a7327ce"]
 }

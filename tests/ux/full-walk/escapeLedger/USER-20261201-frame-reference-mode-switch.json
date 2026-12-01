@@ -19,5 +19,5 @@
     "src/workbench/generationCanvas/store/canvasFrameReferenceMode.test.ts",
     "tests/ux/frame-reference-mode.walk.mjs"
   ],
-  "completionCommits": []
+  "completionCommits": ["14b2b382f3427888313c711985bfb33ca4f8df13"]
 }
