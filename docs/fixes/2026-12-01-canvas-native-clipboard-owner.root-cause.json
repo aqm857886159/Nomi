@@ -43,14 +43,14 @@
   "shared_boundaries": [
     {
       "path": "src/workbench/generationCanvas/components/useCanvasShortcuts.ts",
-      "symbol": "handlePaste",
+      "symbol": "handleCanvasPaste",
       "responsibility": "Verify native clipboard ownership before routing the gesture."
     }
   ],
   "same_class_entry_points": [
     {
       "path": "src/workbench/generationCanvas/components/useCanvasShortcuts.ts",
-      "entry_point": "handlePaste",
+      "entry_point": "handleCanvasPaste",
       "disposition": "enforced",
       "evidence": "Native clipboard identity, visible-surface ownership, and editable-target checks precede graph paste and external media dispatch."
     },

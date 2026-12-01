@@ -350,7 +350,7 @@ export function useCanvasShortcuts(opts: {
       if (event.type === 'cut') cutSelectedNodes()
       else copySelectedNodes()
     }
-    const handlePaste = (event: ClipboardEvent) => {
+    const handleCanvasPaste = (event: ClipboardEvent) => {
       if (event.defaultPrevented || shouldIgnoreCanvasShortcut(event.target, stageRef)) return
       const data = event.clipboardData
       const placement = getPastePlacement()
@@ -386,13 +386,13 @@ export function useCanvasShortcuts(opts: {
     canvasWindowInput.addEventListener('keydown', handleKeyDown)
     canvasWindowInput.addEventListener('copy', handleCopyOrCut)
     canvasWindowInput.addEventListener('cut', handleCopyOrCut)
-    canvasWindowInput.addEventListener('paste', handlePaste)
+    canvasWindowInput.addEventListener('paste', handleCanvasPaste)
     return () => {
       unregisterHistory()
       canvasWindowInput.removeEventListener('keydown', handleKeyDown)
       canvasWindowInput.removeEventListener('copy', handleCopyOrCut)
       canvasWindowInput.removeEventListener('cut', handleCopyOrCut)
-      canvasWindowInput.removeEventListener('paste', handlePaste)
+      canvasWindowInput.removeEventListener('paste', handleCanvasPaste)
       offDesktopZoom?.()
     }
   }, [
