@@ -10,6 +10,8 @@ export const DEFAULT_CANVAS_SCENARIO_TIMEOUT_MS = 8 * 60_000
 export const MAX_CANVAS_SCENARIO_LOG_BYTES = 32 * 1024 * 1024
 
 export const CRITICAL_CANVAS_SCENARIOS = [
+  { id: 'shortcuts', script: 'tests/ux/canvas-shortcuts.walk.mjs' },
+  { id: 'composer-first-input', script: 'tests/ux/composer-first-input-geometry.walk.mjs' },
   { id: 'gestures', script: 'tests/ux/canvas-drag-pan-gestures.walk.mjs' },
   { id: 'group-ports', script: 'tests/ux/group-ports.walk.mjs' },
   { id: 'card-stack-persistence', script: 'tests/ux/canvas-card-stack.walk.mjs' },
@@ -18,7 +20,7 @@ export const CRITICAL_CANVAS_SCENARIOS = [
 
 export const FULL_CANVAS_SCENARIOS = [
   ...CRITICAL_CANVAS_SCENARIOS,
-  { id: 'shortcuts', script: 'tests/ux/canvas-shortcuts.walk.mjs' },
+  { id: 'frame-reference-mode', script: 'tests/ux/frame-reference-mode.walk.mjs' },
   { id: 'node-context-menu', script: 'tests/ux/canvas-node-context-menu.walk.mjs' },
   { id: 'blank-context-menu', script: 'tests/ux/canvas-context-menu-click.walk.mjs' },
   { id: 'batch-production', script: 'tests/ux/canvas-batch-production.walk.mjs' },
@@ -68,8 +70,8 @@ export const PERFORMANCE_CANVAS_SCENARIOS = [
 // 桶是显式清单而不是 index 取模：新场景加进 FULL_CANVAS_SCENARIOS 却没分桶时，
 // 每个 shard 启动即 fail-closed 抛错（见 assertFullCanvasShardPartition），场景不可能被静默漏跑。
 export const FULL_CANVAS_SHARDS = Object.freeze([
-  Object.freeze(['gestures', 'read-only-reload', 'blank-context-menu', 'group-baseline', 'group-reference-direction', 'canvas-reconcile', 'magnetic-handle', 'open-fit']),
-  Object.freeze(['group-ports', 'card-stack-persistence', 'shortcuts', 'node-context-menu', 'batch-production', 'canvas-landing', 'stuck-modifier', 'far-zoom-clip-drop']),
+  Object.freeze(['composer-first-input', 'gestures', 'read-only-reload', 'blank-context-menu', 'group-baseline', 'group-reference-direction', 'canvas-reconcile', 'magnetic-handle', 'open-fit']),
+  Object.freeze(['group-ports', 'frame-reference-mode', 'card-stack-persistence', 'shortcuts', 'node-context-menu', 'batch-production', 'canvas-landing', 'stuck-modifier', 'far-zoom-clip-drop']),
 ])
 
 // 画布性能同样按场景分两片并行（quality-gate.yml 的 canvas-performance matrix）。两个场景彼此独立：
