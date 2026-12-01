@@ -6,13 +6,15 @@ const refusal = '你的请求未通过内容安全审核，请调整提示词或
 const input = { category: 'input', httpStatus: 400, vendorKey: 'example' }
 const decide = (message: string) => decideGenerationFailure({ message, locale: 'zh-CN' })
 
+const requestRefusalMatrix = {
+  savedText: refusal,
+  asyncTask: formatTaskFailureMessage(refusal, { taskId: 't1', kind: 'image' }, 'zh-CN'),
+  upstreamText: encodeStructuredErrorMessage({ ...input, upstreamMsg: refusal }, 'HTTP 400'),
+  upstreamCode: encodeStructuredErrorMessage({ ...input, upstreamCode: 'content_policy_violation' }, 'HTTP 400'),
+}
+
 describe('issue 1762: the error-card body agrees with the reason above it', () => {
-  it.each([
-    refusal,
-    formatTaskFailureMessage(refusal, { taskId: 't1', kind: 'image' }, 'zh-CN'),
-    encodeStructuredErrorMessage({ ...input, upstreamMsg: refusal }, 'HTTP 400'),
-    encodeStructuredErrorMessage({ ...input, upstreamCode: 'content_policy_violation' }, 'HTTP 400'),
-  ])('a rejection without an identified input does not blame only the prompt', message => {
+  it.each(Object.entries(requestRefusalMatrix))('%s: a rejection without an identified input does not blame only the prompt', (_transport, message) => {
     const report = decide(message)
     expect(report).toMatchObject({
       kind: 'content-policy',
