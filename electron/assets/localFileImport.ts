@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { copyAssetFile, writeAsset } from "../runtime";
-import { canonicalAssetFileName, extensionFromMime, localAssetUrl } from "./assetPaths";
+import { canonicalAssetFileName, extensionFromMime } from "./assetPaths";
 import { mediaKindFromContentType, mediaKindFromExtension, resolveContentType } from "./mediaTypes";
 import {
   admitMediaImport,
@@ -23,10 +23,11 @@ import {
 import type { JsonRecord } from "../jsonUtils";
 import { logWarn } from "../logging/logger";
 import { projectDirById } from "../projects/repository";
+import { createUploadStagingDir, removeScratchAfterUse } from "./scratchCleanup";
 import { contentTypeFromStoredFile } from "./storedAssetFile";
 import { readAssetSidecarMeta } from "./assetSidecar";
 import type { AssetSourceFact } from "./assetSourceEvidence";
-import { attachStoredAssetPreview, createStoredAssetPreview, discardPreparedPreview, type AssetPreviewOptions, type StoredAssetPreview } from "./assetPreview";
+import { attachStoredAssetPreview, createStoredAssetPreview, type AssetPreviewOptions, type StoredAssetPreview } from "./assetPreview";
 import { createAssetImportProgressReporter, type AssetCopyProgress } from "./assetImportProgress";
 import type { CanvasPreviewFields } from "../shared/canvas/canvasMediaPreview";
 import type { ProjectBinding } from "../shared/projectBinding";
@@ -100,16 +101,12 @@ function surfaceFromPayload(raw: JsonRecord): MediaImportSurfaceId {
     : value === "asset-library" || value === "generation-canvas" ? value : "project-storage";
 }
 
-type NativeImportFeedback = { onCopyProgress?: AssetCopyProgress; onConversionProgress?: (ratio: number) => void; preparedPreview?: Promise<StoredAssetPreview | undefined> };
-
-/** 暂存预览只落在项目内（绝不写进用户自己的目录）；文件名带 .preview. 故素材库列表天然过滤掉。 */
-const IMPORT_PREVIEW_SCRATCH_DIR = path.join("assets", "imported", ".import-previews");
-
-function importPreviewScratchOwnerPath(projectId: string, nodeId: string): string | null {
-  const projectDir = projectDirById(projectId);
-  if (!projectDir) return null;
-  return path.join(projectDir, IMPORT_PREVIEW_SCRATCH_DIR, `${nodeId.replace(/[^A-Za-z0-9_-]/g, "_")}.src`);
-}
+type NativeImportFeedback = {
+  onCopyProgress?: AssetCopyProgress;
+  onConversionProgress?: (ratio: number) => void;
+  preparedPreview?: Promise<StoredAssetPreview | undefined>;
+  releasePreview?: () => Promise<void>;
+};
 
 /**
  * 拷贝开始前先出一帧 + 开一条进度上报：导入中节点的马赛克按「已拷贝字节 / 总字节」长出来，
@@ -120,6 +117,7 @@ async function prepareNativeImportFeedback(
   sourcePath: string,
   projectId: string,
   contentType: string,
+  projectRoot: string,
   signal?: AbortSignal,
 ): Promise<NativeImportFeedback> {
   const nodeId = String(raw.ownerNodeId || "").trim();
@@ -128,23 +126,30 @@ async function prepareNativeImportFeedback(
   const reporter = createAssetImportProgressReporter({ projectId, nodeId, totalBytes });
   // 先说话再干活：卡片立刻有「导入中 · 0% · 1.38 GB」，不等 ffprobe。
   reporter.announce();
-  const scratchOwnerPath = importPreviewScratchOwnerPath(projectId, nodeId);
-  // 预览与拷贝并行派生：4K 源的 ffprobe + 缩放要好几秒，挡在拷贝前面就是一张长时间的空卡。
-  const preparedPreview = scratchOwnerPath
-    ? createStoredAssetPreview(sourcePath, contentType, { previewOwnerPath: scratchOwnerPath, ...(signal ? { signal } : {}) }).then((preview) => {
-      const previewPath = preview.previewPath;
-      if (previewPath) {
-        const relativePath = path.posix.join(IMPORT_PREVIEW_SCRATCH_DIR.split(path.sep).join("/"), path.basename(previewPath));
-        reporter.setPreviewUrl(localAssetUrl(projectId, relativePath));
-      }
-      return preview;
-    }).catch((error) => {
-      if (signal?.aborted) throw error;
-      return undefined;
-    })
-    : undefined;
+  // Stage alongside the project's other imports. Its existing owner/sweeper also recovers an interrupted process.
+  let stagingDirectory: string | undefined;
+  const preparedPreview = (async () => {
+    stagingDirectory = await createUploadStagingDir(projectRoot);
+    const preview = await createStoredAssetPreview(sourcePath, contentType, {
+      previewOwnerPath: path.join(stagingDirectory, "frame"),
+      signal,
+    });
+    if (preview.previewPath && !signal?.aborted) {
+      // The renderer can start decoding after adoption. Only the bounded derivative crosses IPC, once.
+      const bytes = await fs.promises.readFile(preview.previewPath);
+      reporter.setPreviewUrl(`data:${contentTypeFromStoredFile(preview.previewPath)};base64,${bytes.toString("base64")}`);
+    }
+    return preview;
+  })().catch((error: unknown) => {
+    if (!signal?.aborted) logWarn("assets", "import-progress-preview-unavailable", { nodeId, projectId }, error);
+    return undefined;
+  });
   return {
     preparedPreview,
+    releasePreview: async () => {
+      await preparedPreview;
+      if (stagingDirectory) await removeScratchAfterUse(stagingDirectory);
+    },
     onConversionProgress: reporter.convert,
     onCopyProgress: (copiedBytes, streamTotalBytes) => {
       reporter.report(copiedBytes, streamTotalBytes);
@@ -238,12 +243,12 @@ export async function importLocalFile<K extends string = string>(payload: LocalF
 async function importLocalFileToStore(raw: JsonRecord, kind: CheckedUserAssetKind, projectId: string, sourcePath: string, hintedContentType: string, context: AssetWriteContext, signal?: AbortSignal): Promise<unknown> {
   if (sourcePath) {
     const rawName = String(raw.fileName || path.basename(sourcePath) || `asset-${Date.now()}.bin`);
-    const feedback = await prepareNativeImportFeedback(raw, sourcePath, projectId, hintedContentType, signal);
+    const feedback = await prepareNativeImportFeedback(raw, sourcePath, projectId, hintedContentType, context.root, signal);
     try {
       return await importNativeSourcePath(raw, kind, sourcePath, projectId, rawName, hintedContentType, context, feedback, signal);
-    } catch (error) {
-      discardPreparedPreview(await feedback.preparedPreview);
-      throw error;
+    } finally {
+      // Cache hits and early failures may finish without adopting the temporary preview.
+      await feedback.releasePreview?.();
     }
   }
   const bytes = bytesFromPayload(raw.bytes);

@@ -241,10 +241,12 @@ export function useDeferredNodeMediaSrc({
   src,
   kind,
   priority = false,
+  alreadyDecoded = false,
 }: {
   src?: string
   kind: DeferredNodeMediaKind
   priority?: boolean
+  alreadyDecoded?: boolean
 }): {
   activeSrc: string | null
   readySrc: string | null
@@ -256,15 +258,16 @@ export function useDeferredNodeMediaSrc({
   markFailed: () => boolean
   retry: () => void
 } {
-  const [activeSrc, setActiveSrc] = React.useState<string | null>(null)
-  const [readySrc, setReadySrc] = React.useState<string | null>(null)
-  const [state, setState] = React.useState<DeferredNodeMediaState>('idle')
+  const initialSrc = kind === 'image' && alreadyDecoded ? src ?? null : null
+  const [activeSrc, setActiveSrc] = React.useState<string | null>(initialSrc)
+  const [readySrc, setReadySrc] = React.useState<string | null>(initialSrc)
+  const [state, setState] = React.useState<DeferredNodeMediaState>(initialSrc ? 'ready' : 'idle')
   const [isVisible, setIsVisible] = React.useState(false)
   const [retryToken, setRetryToken] = React.useState(0)
   const [placeholderElement, setPlaceholderElement] = React.useState<HTMLDivElement | null>(null)
   const releaseRef = React.useRef<(() => void) | null>(null)
   const requestRef = React.useRef<DeferredNodeMediaSlotRequest | null>(null)
-  const stateRef = React.useRef<DeferredNodeMediaState>('idle')
+  const stateRef = React.useRef<DeferredNodeMediaState>(state)
   const readySrcRef = React.useRef<string | null>(null)
   const activeSrcRef = React.useRef<string | null>(null)
   const priorityRef = React.useRef(priority)

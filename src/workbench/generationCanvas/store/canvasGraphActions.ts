@@ -1,3 +1,4 @@
+import { createFrameReferenceModeAction } from './canvasFrameReferenceMode'
 import { materializeGroupLink, materializeGroupOutputLink, type GroupMaterializedConnection } from './canvasConnectionMaterialization'
 import { connectNodes, disconnectEdge, removeNodes } from '../model/graphOps'
 import { normalizeParameterEdges, readParameterReferenceSlots } from '../model/parameterReferenceSlots'
@@ -96,6 +97,7 @@ function writeCanvasEdge(
 }
 
 export const createCanvasGraphActions: CanvasSliceCreator<CanvasGraphActions> = (set, get, store) => ({
+  ...createFrameReferenceModeAction(set, get, store),
   // 框（Frame）自己的两个写口住在隔壁（R9 分层：本文件已顶到 800 行门岗）。
   ...createCanvasFrameStoreActions(set, get, store),
   ...createCanvasGroupMoveActions(set, get, store),

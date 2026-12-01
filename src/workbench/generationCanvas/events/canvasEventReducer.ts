@@ -110,7 +110,7 @@ export function applyCanvasEvent(projection: CanvasProjection, event: Replayable
       if (!edgeId) return projection
       return {
         ...projection,
-        edges: projection.edges.map((edge) => (edge.id === edgeId ? { ...edge, mode: payload.mode as GenerationCanvasEdge['mode'] } : edge)),
+        edges: projection.edges.map((edge) => (edge.id === edgeId ? { ...edge, mode: payload.mode as GenerationCanvasEdge['mode'], ...(typeof payload.order === 'number' ? { order: payload.order } : {}) } : edge)),
       }
     }
     case 'canvas.edge.disconnected': {

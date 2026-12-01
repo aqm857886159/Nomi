@@ -1,0 +1,243 @@
+{
+  "issue": 1762,
+  "platform": "macOS arm64 / Electron 43.4.1",
+  "viewport": {
+    "width": 1680,
+    "height": 1050
+  },
+  "baseline": {
+    "commit": "65dbbe6481895d2c84cea034db492ef4b14f68a8",
+    "buildTree": "600cf10aff1c65b6ead997a0bff5f7a2cb006af5"
+  },
+  "isolatedFix": {
+    "buildTree": "b3dc1845271697269e3c2c3a767396ae5a2e5ccc"
+  },
+  "assertion": "Maintain the same decoded asset in the viewport across a light/full detail transition; a new scene, absent image or frozen zoom cannot pass.",
+  "realElectronWalk": {
+    "script": "tests/ux/canvas-zoom-media-continuity.walk.mjs",
+    "fixture": "8 imported PNG nodes",
+    "evidence": [
+      {
+        "run": "lod-before",
+        "zoomPercent": [
+          54,
+          43,
+          34,
+          27,
+          34,
+          43,
+          54
+        ],
+        "measurements": {
+          "samples": 322,
+          "blank": 6,
+          "missing": 0,
+          "tiers": [
+            "full",
+            "light"
+          ]
+        }
+      },
+      {
+        "run": "lod-after",
+        "zoomPercent": [
+          54,
+          43,
+          34,
+          27,
+          34,
+          43,
+          54
+        ],
+        "measurements": {
+          "samples": 321,
+          "blank": 0,
+          "missing": 0,
+          "tiers": [
+            "full",
+            "light"
+          ]
+        }
+      },
+      {
+        "run": "lod-before-final",
+        "zoomPercent": [
+          54,
+          43,
+          34,
+          27,
+          34,
+          43,
+          54
+        ],
+        "measurements": {
+          "samples": 880,
+          "blank": 12,
+          "missing": 0,
+          "tiers": [
+            "full",
+            "light"
+          ]
+        }
+      },
+      {
+        "run": "lod-after-final",
+        "zoomPercent": [
+          54,
+          43,
+          34,
+          27,
+          34,
+          43,
+          54
+        ],
+        "measurements": {
+          "samples": 845,
+          "blank": 0,
+          "missing": 0,
+          "tiers": [
+            "full",
+            "light"
+          ]
+        }
+      },
+      {
+        "run": "lod-matrix-red",
+        "zoomPercent": [
+          54,
+          43,
+          34,
+          27,
+          34,
+          43,
+          54
+        ],
+        "measurements": {
+          "samples": 382,
+          "blank": 9,
+          "missing": 0,
+          "tiers": [
+            "full",
+            "light"
+          ]
+        }
+      },
+      {
+        "run": "lod-matrix-pass",
+        "zoomPercent": [
+          54,
+          43,
+          34,
+          27,
+          34,
+          43,
+          54
+        ],
+        "measurements": {
+          "samples": 602,
+          "blank": 0,
+          "missing": 0,
+          "tiers": [
+            "full",
+            "light"
+          ]
+        }
+      }
+    ],
+    "expectedTransitions": [
+      {
+        "direction": "out",
+        "steps": 3,
+        "tier": "light"
+      },
+      {
+        "direction": "in",
+        "steps": 3,
+        "tier": "full"
+      }
+    ]
+  },
+  "screencast": {
+    "fixture": "12 images and one video in two native file selections, then wheel zoom over the canvas. Only the tracked image is magenta.",
+    "measured": "Number of target-colour pixels in each 840x525 CDP screencast frame (R>110, G<80, B>90).",
+    "comparison": "zoom-paint-handoff.jpg",
+    "runs": [
+      {
+        "source": "dense",
+        "zoomPercent": [
+          46,
+          39,
+          30,
+          23,
+          20,
+          24,
+          30,
+          39,
+          46
+        ],
+        "frames": 18,
+        "frames_with_target": 17,
+        "min_target_pixels": 0,
+        "max_target_pixels": 5078,
+        "counts": [
+          5028,
+          5028,
+          5028,
+          2106,
+          2106,
+          1319,
+          1319,
+          941,
+          941,
+          1367,
+          1367,
+          2202,
+          2202,
+          3638,
+          3638,
+          0,
+          5078,
+          5078
+        ]
+      },
+      {
+        "source": "dense-after",
+        "zoomPercent": [
+          46,
+          39,
+          30,
+          23,
+          20,
+          24,
+          30,
+          39,
+          46
+        ],
+        "frames": 18,
+        "frames_with_target": 18,
+        "min_target_pixels": 941,
+        "max_target_pixels": 5078,
+        "counts": [
+          5028,
+          3594,
+          3594,
+          3594,
+          2106,
+          2106,
+          1319,
+          1319,
+          941,
+          941,
+          1367,
+          1367,
+          2202,
+          2202,
+          3638,
+          3638,
+          5078,
+          5078
+        ]
+      }
+    ]
+  }
+}

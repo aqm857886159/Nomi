@@ -169,6 +169,7 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
     delete: (projectId: string, intent: ProjectDeleteIntent) => ipcRenderer.invoke("nomi:projects:delete", projectId, intent),
   },
   clipboard: {
+    paste: () => ipcRenderer.invoke("nomi:clipboard:paste") as Promise<void>,
     readFilePaths: () => ipcRenderer.invoke("nomi:clipboard:read-file-paths") as Promise<string[]>,
     getPathForFile: (file: File) => webUtils.getPathForFile(file),
   },

@@ -1,0 +1,140 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-01-canvas-zoom-media-continuity",
+  "problem_type": "Detail-level handoff restarts playback-image admission for already visible content",
+  "symptom": "Issue #1762 reported zoom flicker. In a thirteen-node canvas, a real decoded PNG disappeared from a screencast frame during the return from 39% to 46%. Its card and other chrome remained on screen.",
+  "direct_cause": "The 40% threshold swaps entire renderer subtrees. A newly mounted DeferredNodeImage forgot that the same visible node had already decoded exactly that image, and returned to idle, intersection observation, shell paint and the cold queue.",
+  "class_root": "Image readiness belonged to an ephemeral detail renderer instead of the longer-lived entity which presents that image.",
+  "affected_population": [
+    "Imported and generated canvas image previews and video poster images rendered through DeferredNodeImage, when a visible node changes detail level."
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/reactFlow/generationFlowNodeContext.tsx",
+    "src/workbench/generationCanvas/nodes/DeferredNodeMedia.tsx",
+    "src/workbench/generationCanvas/nodes/deferredNodeMediaQueue.ts"
+  ],
+  "entry_points": [
+    "React Flow zoom, primary selection or a focus highlight can switch between the full renderer and its lightweight equivalent."
+  ],
+  "external_sources": [],
+  "internal_only_reason": "The 40% threshold, local-media scheduler and shared flow-node host are Nomi product boundaries.",
+  "invariants": [
+    "For a visible mounted flow node, switching presentation tiers must keep the same already-decoded image visible on every sampled frame. A new URL, new node or failed resource does not inherit readiness. Video admission and first-mount image concurrency are unchanged."
+  ],
+  "detected_by": "user",
+  "recurrence_check_on": "2026-12-15",
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/reactFlow/generationFlowNodeContext.tsx",
+    "tests": [
+      "tests/ux/canvas-zoom-media-continuity.walk.mjs"
+    ]
+  },
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowNodes.tsx",
+      "symbol": "GenerationFlowNodeScope"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/DeferredNodeMedia.tsx",
+      "symbol": "useFlowNodePaintedImage"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/DeferredNodeMedia.tsx",
+      "symbol": "useDeferredNodeMediaSrc"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/deferredNodeMediaQueue.ts",
+      "symbol": "useRef"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/generationFlowNodeContext.tsx",
+      "symbol": "useRef"
+    }
+  ],
+  "door_reduction": {
+    "before": 4,
+    "after": 5,
+    "why_not": "The new call reads the owning node’s decoded resource. The stable host, two local state holders and the deferred image are distinct roles; the per-node record replaces repeated cold admission."
+  },
+  "generality_proof": "Every image using the deferred loader under one flow-node scope may restore only its own identical successfully decoded source; the scope expires on node unmount and distinct nodes cannot cross-share.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/generationFlowNodeContext.tsx",
+      "symbol": "GenerationFlowNodeScope",
+      "responsibility": "Keep one reference to the last decoded image for this mounted flow node throughout full/lightweight handoffs."
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/DeferredNodeMedia.tsx",
+      "symbol": "DeferredNodeImage",
+      "responsibility": "Validate the source URL and the successfully decoded HTML image against the current preview before restoring it."
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/deferredNodeMediaQueue.ts",
+      "symbol": "useDeferredNodeMediaSrc",
+      "responsibility": "Initialize an already-decoded image without restarting the cold queue; retain the existing admission lifecycle for all new sources and for videos."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/components/LightweightGenerationNode.tsx",
+      "entry_point": "LightweightGenerationNode",
+      "disposition": "enforced",
+      "evidence": "Its image preview uses DeferredNodeImage inside the same flow node as the full renderer."
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/DeferredNodeMedia.tsx",
+      "entry_point": "DeferredNodeVideo",
+      "disposition": "not-affected",
+      "evidence": "Video decoding still uses the independent video concurrency slot; poster images use the shared image path."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Each user crossing the detail boundary after media decode previously discarded the local ready state.",
+    "same_class_scan": [
+      "Existing low-detail tests verify which content renderer to select. Existing queue tests verify first-load admission and limits. Neither samples settled content across a real zoom transition.",
+      "Electron reproduction on a cold baseline tracks one asset ID and URL across both tiers. The test fails if the node leaves the viewport, tier switching stops, or the pixels disappear."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/reactFlow/generationFlowNodeContext.tsx",
+    "invariant": "The source identity and last decoded image live with the flow node across presentation changes.",
+    "failure_mode": "Fresh node scopes start empty; a mismatched, incomplete or failed image cannot grant a warm start.",
+    "exception_policy": "none",
+    "strategy": "Reassociate presentation-only remounts with the node’s one previously painted image without weakening cold-load or error admission.",
+    "artifacts": [
+      "src/workbench/generationCanvas/reactFlow/generationFlowNodeContext.tsx",
+      "src/workbench/generationCanvas/nodes/DeferredNodeMedia.tsx",
+      "src/workbench/generationCanvas/nodes/deferredNodeMediaQueue.ts"
+    ]
+  },
+  "regression_tests": [
+    "tests/ux/canvas-zoom-media-continuity.walk.mjs"
+  ],
+  "class_regression_tests": [
+    "tests/ux/canvas-zoom-media-continuity.walk.mjs"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "The existing two presentations and one admission queue remain useful. Only their handoff regains lost resource state."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "The current browser image element exposes source and decode readiness. No new dependency is needed.",
+    "exit_criteria": []
+  },
+  "migration": "No new stored state. Existing projects gain a warm handoff after their same-node preview has loaded once.",
+  "residual_risks": [
+    "This regression checks browser readiness and computed image visibility each animation frame. Physical display refresh artefacts outside the compositor and media players without posters are not measured."
+  ]
+}

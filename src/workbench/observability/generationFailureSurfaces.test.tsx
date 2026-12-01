@@ -66,6 +66,17 @@ describe('published generation error-kind matrix × all five failure surfaces', 
     } finally { server.nodes = saved }
   })
 
+  it.each(['zh-CN', 'en'])('renders one coherent refusal on the node in %s', async locale => {
+    await i18n.changeLanguage(locale)
+    const error = '你的请求未通过内容安全审核，请调整提示词或输入素材。'
+    const node = { ...createGenerationNode({ id: 'policy', kind: 'image' }), status: 'error' as const, error }
+    const html = render(<NodeFailureReport node={node} onFeedback={noop} />)
+    const messages = 'generationCommon.observability.error'
+    expect(html).toContain(i18n.t(`${messages}.contentPolicy.requestReason`))
+    expect(html).toContain(i18n.t(`${messages}.contentPolicy.requestHint`))
+    expect(html).not.toContain(i18n.t(`${messages}.unknown.hint`))
+  })
+
   it('E3: rejected/failed row retry becomes clickable again when its action settles', () => {
     const node = { ...createGenerationNode({ id: 'retry-node', kind: 'image' }), status: 'error' as const, error: '429 rate limit', meta: { storyboardDesignId: 'd', shotId: 's' } }
     const exec = deriveShotRowExec({ plan, shot: plan.shots[0], designId: 'd', nodes: [node], mode: null })

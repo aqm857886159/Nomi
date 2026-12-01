@@ -44,7 +44,6 @@ export function createAssetImportProgressReporter(input: {
   previewUrl?: string
 }): { announce: () => void; report: AssetCopyProgress; convert: AssetConversionProgress; finalize: () => void; setPreviewUrl: (url: string) => void } {
   let lastSentAt = 0;
-  let previewUrl = input.previewUrl;
   // 显示给用户的永远是**他选的那个文件**的大小。视频先归一化再拷贝时，拷的是转码产物
   // （325.7 MB 的源会变成 68.1 MB 的中间件），让那个数字跳到标签上等于换了个文件在讲。
   const sourceBytes = input.totalBytes;
@@ -52,7 +51,7 @@ export function createAssetImportProgressReporter(input: {
   // 阶段词表的唯一 owner 是事件契约（`AssetLocalizationEvent["phase"]`）——
   // 在这里抄一份同样的联合，就是等着两边哪天不一样。
   let phase: NonNullable<AssetLocalizationEvent["phase"]> = "preparing";
-  const send = (ratio: number) => {
+  const send = (ratio: number, previewUrl?: string) => {
     lastSentAt = Date.now();
     lastRatio = ratio;
     void broadcastAssetImportProgress({
@@ -65,7 +64,7 @@ export function createAssetImportProgressReporter(input: {
     });
   };
   return {
-    announce: () => send(0),
+    announce: () => send(0, input.previewUrl),
     report: (copiedBytes, totalBytes) => {
       phase = "copying";
       const ratio = totalBytes > 0 ? Math.min(1, copiedBytes / totalBytes) : 0;
@@ -85,6 +84,6 @@ export function createAssetImportProgressReporter(input: {
     finalize: () => { phase = "finalizing"; send(1); },
     // 预览是和拷贝并行派生的（ffprobe+缩放对 4K 源要好几秒，绝不能挡在拷贝前面）：
     // 它什么时候好，就什么时候补一条带 URL 的进度，渲染层据此开始往上盖格子。
-    setPreviewUrl: (url: string) => { previewUrl = url; if (url) send(lastRatio); },
+    setPreviewUrl: (url: string) => { if (url) send(lastRatio, url); },
   };
 }
