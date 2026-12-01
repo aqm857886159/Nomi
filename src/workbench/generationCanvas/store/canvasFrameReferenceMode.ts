@@ -33,7 +33,12 @@ export const createFrameReferenceModeAction: CanvasSliceCreator<Pick<CanvasGraph
     pushUndoSnapshot(graph)
     set(state => {
       Object.assign(state.nodes.find(candidate => candidate.id === id)!, patch)
-      state.edges = plan.edges
+      for (const edge of state.edges) {
+        const change = plan.changes.get(edge.id)
+        if (!change) continue
+        edge.mode = change.mode
+        edge.order = change.order
+      }
       bumpPersistRevision(state)
       Object.assign(state, getHistoryFlags())
     })
