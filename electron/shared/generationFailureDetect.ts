@@ -325,6 +325,9 @@ export function detectContentModerationTarget(
   code?: string,
 ): 'image' | 'prompt' | 'request' | null {
   const normalizedCode = String(code || '').trim().toLowerCase()
+  const [codeFamily] = normalizedCode.split('.')
+  if (codeFamily === 'inputimagesensitivecontentdetected') return 'image'
+  if (codeFamily === 'inputtextsensitivecontentdetected') return 'prompt'
   const text = legacyEvidence(upstream, raw).toLowerCase()
   const blocksImage =
     text.includes('inputimagesensitivecontentdetected') ||

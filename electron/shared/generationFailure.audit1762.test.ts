@@ -21,6 +21,14 @@ describe('issue 1762: the error-card body agrees with the reason above it', () =
     })
   })
 
+  it.each([
+    ['InputImageSensitiveContentDetected.PrivacyInformation', 'input-image-blocked', 'inputImageBlocked'],
+    ['InputTextSensitiveContentDetected', 'content-policy', 'contentPolicy'],
+  ])('preserves a specific refusal code alongside a generic message: %s', (upstreamCode, kind, key) => {
+    const message = encodeStructuredErrorMessage({ ...input, upstreamMsg: refusal, upstreamCode }, 'HTTP 400')
+    expect(decide(message)).toMatchObject({ kind, reason: { key: `generationCommon.observability.error.${key}.reason` } })
+  })
+
   it('keeps unclassified readable feedback and the provider code together', () => {
     const words = '本次渲染缺少匹配的工作环境'
     const message = encodeStructuredErrorMessage({ vendorKey: 'example', httpStatus: 418, upstreamMsg: words, upstreamCode: 'render_env' }, words)
