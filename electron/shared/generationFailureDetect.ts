@@ -329,23 +329,24 @@ export function detectContentModerationTarget(
   if (codeFamily === 'inputimagesensitivecontentdetected') return 'image'
   if (codeFamily === 'inputtextsensitivecontentdetected') return 'prompt'
   const text = legacyEvidence(upstream, raw).toLowerCase()
-  const blocksImage =
-    text.includes('inputimagesensitivecontentdetected') ||
-    text.includes('may contain real person') ||
-    text.includes('may contain a real person') ||
-    ((text.includes('sensitive') || text.includes('敏感') || text.includes('审核')) &&
-      (text.includes('input image') || text.includes('输入图片') || text.includes('参考图')))
-  // A request-level refusal may suggest changing the prompt or a reference without naming which failed.
-  const refusal = /未(?:能)?通过(?:内容)?安全审核|(?:内容)?安全审核(?:未通过|不通过)/.exec(text)
-  if (refusal) {
-    const subject = text.slice(0, refusal.index).split(/[。，；：,.!?:;\n]/).pop()?.trim() ?? ''
-    if (/(?:输入图(?:片|像)|参考图(?:片|像)?)$/.test(subject)) return 'image'
-    if (/提示词$/.test(subject)) return 'prompt'
-    return 'request'
-  }
-  if (blocksImage) return 'image'
+  if (text.includes('inputimagesensitivecontentdetected')) return 'image'
+  if (text.includes('inputtextsensitivecontentdetected')) return 'prompt'
   if (normalizedCode === 'content_policy_violation') return 'request'
-  if (normalizedCode === 'content_filter' || text.includes('inputtextsensitivecontentdetected')) return 'prompt'
+  // The clause naming the rejected input is evidence. Later advice and directions for a
+  // hypothetical refusal do not identify what happened to this request.
+  for (const clause of text.split(/[。；，;,.!?！？\n]/)) {
+    const refusal = /(?:未(?:能)?|无法|没有|不)通过(?:内容)?(?:安全)?审核|(?:内容)?(?:安全)?审核(?:未通过|不通过)/.exec(clause)
+    if (refusal) {
+      const subject = clause.slice(0, refusal.index).trim()
+      if (/如果|假如|倘若|若|是否|一旦|除非|可能|如$/.test(subject)) continue
+      if (/(?:输入图(?:片|像)|参考图(?:片|像)?)$/.test(subject)) return 'image'
+      if (/提示词$/.test(subject)) return 'prompt'
+      if (refusal[0].includes('安全审核')) return 'request'
+    }
+    if (/(?:输入图片|参考图(?:片|像)?)(?:不能包含|含有|包含了|被判定为)敏感/.test(clause)) return 'image'
+    if (/\b(?:input|reference) image\b[^.;]{0,100}\b(?:may contain (?:a )?real person|contains? sensitive content|sensitive content detected)\b/.test(clause)) return 'image'
+  }
+  if (normalizedCode === 'content_filter') return 'prompt'
   return null
 }
 

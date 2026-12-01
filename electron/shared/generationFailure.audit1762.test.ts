@@ -42,6 +42,17 @@ describe('issue 1762: the error-card body agrees with the reason above it', () =
     expect(decide('提示词未通过安全审核').reason).toEqual({ key: 'generationCommon.observability.error.contentPolicy.reason' })
   })
 
+  it('a request-level code stays request-level when remediation mentions an input image', () => {
+    const message = encodeStructuredErrorMessage({ ...input, upstreamCode: 'content_policy_violation',
+      upstreamMsg: 'Request blocked due to sensitive content. Adjust your prompt or input image.' }, 'HTTP 400')
+    expect(decide(message).reason).toEqual({ key: 'generationCommon.observability.error.contentPolicy.requestReason' })
+  })
+
+  it.each(['参考图正在等待安全审核', '服务暂时不可用。如果未通过内容安全审核，我们会另行通知。'])(
+    'does not turn review status or a conditional instruction into a refusal: %s', message => {
+      expect(decide(message).kind).not.toMatch(/content-policy|input-image-blocked/)
+    })
+
   it('does not infer a rejection from a pending review or diagnostics around the reply', () => {
     expect(decide('请求正在等待内容安全审核').kind).toBe('unknown')
     const message = encodeStructuredErrorMessage({ ...input, upstreamMsg: 'invalid dimensions' }, refusal)

@@ -20,7 +20,8 @@
   "internal_only_reason": "The reported evidence and renderer language contract are stored inside Nomi. No provider protocol is being changed.",
   "invariants": [
     "A request-level moderation refusal names no specific input unless the report identifies it.",
-    "Showing a readable detail selects compatible help text and retains any available code."
+    "Showing a readable detail selects compatible help text and retains any available code.",
+    "An explicit request-wide rejection stays request-wide when its remediation mentions an image. Pending status or a hypothetical instruction alone provides no evidence of a rejection."
   ],
   "invariant_owner_layer": {
     "layer": "electron/shared/generationFailure.ts",
