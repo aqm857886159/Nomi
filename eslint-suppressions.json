@@ -16,7 +16,7 @@
   },
   "electron/assets/assetPreview.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 13
+      "count": 12
     }
   },
   "electron/assets/assetReferenceIdentity.ts": {
