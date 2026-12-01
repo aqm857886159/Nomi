@@ -37,7 +37,7 @@ import { useCanvasFrameActions } from '../components/useCanvasFrameActions'
 import { resolveSelectedGroupId } from '../model/selectedGroup'
 import { projectGroupConnectionPorts } from './groupConnectionPorts'
 import type { CanvasFrameInteraction } from '../components/GroupFrame'
-import { useCanvasShortcuts } from '../components/useCanvasShortcuts'
+import { requestCanvasCopy, requestCanvasCut, useCanvasShortcuts } from '../components/useCanvasShortcuts'
 import { connectSelectedCanvasNodes } from '../components/canvasSelectionConnection'
 import { useCanvasScreenshotCapture } from '../components/useCanvasScreenshotCapture'
 import { useCanvasFitSignal } from '../components/useCanvasFitSignal'
@@ -383,8 +383,8 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
     cancelConnection,
     addNode,
     startConnection,
-    copySelectedNodes,
-    cutSelectedNodes,
+    copySelectedNodes: requestCanvasCopy,
+    cutSelectedNodes: requestCanvasCut,
     pasteNodes,
     groupSelectedNodes: handleGroupSelectedNodes,
     deleteSelectedNodes,

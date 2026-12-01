@@ -123,11 +123,6 @@ const { app, win: initialWin } = await launchNomiApp({
   args: ['--no-proxy-server'], settleMs: 0,
   initialLocalStorage: { '__nomiE2E': '1', 'nomi:locale:v1': 'zh-CN' },
 })
-// keyboard.press(`${mod}+v`) emits a real paste event in Electron. Clear the
-// user's ambient OS clipboard so this walk exercises the canvas-node fallback,
-// not an unrelated URL/image import left by another app or test.
-await app.evaluate(({ clipboard }) => clipboard.clear())
-
 let passed = 0
 function assert(condition, label, detail = '') {
   if (!condition) throw new Error(`WALK FAIL: ${label}${detail ? ` — ${detail}` : ''}`)
@@ -370,6 +365,61 @@ try {
   await generation.waitFor({ timeout: 8000 })
   await generation.click()
   await canvasAddBar(getWin()).waitFor()
+
+  // #1762：把旧截图放进真实系统剪贴板；用不同的提示词与内部边辨别节点，源和目标张数相同也骗不过。
+  const blank = await findBlankPoint()
+  await getWin().mouse.click(blank.x, blank.y)
+  const initialNodes = await getWin().evaluate(() => {
+    const store = window.__nomiCanvasStore.getState()
+    const ids = ['image', 'video'].map((kind, i) => {
+      const node = store.addNode({ kind, categoryId: 'shots', position: { x: 100 + i * 400, y: 100 } })
+      store.updateNodePrompt(node.id, 'clipboard ownership ' + kind)
+      return node.id
+    })
+    store.connectNodes(ids[0], ids[1], 'reference')
+    store.selectNodes(ids)
+    return ids
+  })
+  const readClipboardClones = () => getWin().evaluate((originalIds) => {
+    const { nodes, edges } = window.__nomiCanvasStore.getState()
+    const clones = nodes.filter(node => !originalIds.includes(node.id))
+    return { prompts: clones.map(node => node.prompt), linked: edges.some(edge =>
+      edge.source === clones[0]?.id && edge.target === clones[1]?.id) }
+  }, initialNodes)
+  const writeScreenshot = () => app.evaluate(({ clipboard, nativeImage }, file) =>
+    clipboard.writeImage(nativeImage.createFromPath(file)), c19MediaFile)
+  const platformMod = process.platform === 'darwin' ? 'Meta' : 'Control'
+  await writeScreenshot()
+  await getWin().keyboard.press(platformMod + '+c')
+  await getWin().keyboard.press(platformMod + '+v')
+  await expect.poll(readClipboardClones, { message: '旧系统截图 → 复制两节点 → 粘贴须保留两个提示词和内部边' })
+    .toEqual({ prompts: ['clipboard ownership image', 'clipboard ownership video'], linked: true })
+  await getWin().keyboard.press(platformMod + '+z')
+  await expect.poll(readClipboardClones).toEqual({ prompts: [], linked: false })
+  await writeScreenshot()
+  await getWin().keyboard.press(platformMod + '+v')
+  await expect.poll(() => getWin().evaluate((ids) => {
+    const added = window.__nomiCanvasStore.getState().nodes.filter(node => !ids.includes(node.id))
+    return added.length === 1 && added[0].kind === 'asset' && added[0].result?.type === 'image' && Boolean(added[0].result.url)
+  }, initialNodes), { message: '外部重新复制截图 → 下一次粘贴只导入新图片' }).toBe(true)
+  await app.evaluate(({ clipboard }) => clipboard.writeText('external text after node copy'))
+  const countBeforeText = await countNodes()
+  await press(platformMod + '+v')
+  assert(await countNodes() === countBeforeText, '外部复制普通文字后画布不再生成旧节点')
+  await getWin().evaluate((id) => window.__nomiCanvasStore.getState().selectNodes([id]), initialNodes[0])
+  const imagePromptCopies = () => getWin().evaluate(() => window.__nomiCanvasStore.getState().nodes
+    .filter(node => node.prompt === 'clipboard ownership image').length)
+  await getWin().keyboard.press(platformMod + '+x')
+  await expect.poll(imagePromptCopies, { message: '剪切节点进入系统剪贴板并移出画布' }).toBe(0)
+  for (const copies of [1, 2]) {
+    await getWin().keyboard.press(platformMod + '+v')
+    await expect.poll(imagePromptCopies, { message: '连续粘贴同一剪切节点' }).toBe(copies)
+  }
+  await getWin().evaluate(() => {
+    const store = window.__nomiCanvasStore.getState()
+    store.selectAllNodes('shots')
+    store.deleteSelectedNodes()
+  })
 
   // 两套修饰键都要测：Windows 用户按 Ctrl，mac 用户按 Cmd，`mod = metaKey||ctrlKey` 承诺两者等价。
   for (const mod of ['Meta', 'Control']) {
