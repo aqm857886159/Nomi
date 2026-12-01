@@ -18,5 +18,5 @@
   "evidence": [
     "主干 65dbbe648 上反复跨越轻量/完整两个渲染档位。精确匹配同一节点 ID 和同一图片 URL；322 个 rAF 样本中有 6 个不可见，节点始终在视口内。"
   ],
-  "completionCommits": []
+  "completionCommits": ["ed5cab857b1ea886faa58e037d0977527272b1bb"]
 }
