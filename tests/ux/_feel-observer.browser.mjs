@@ -12,6 +12,17 @@ test('baseline accepts known counts and reports increases and reductions', () =>
   expect(compareFeelBaseline({ label: 'state', journey: 'agent-panel', screenshotName: 'state.png', findings: [{ rule: 'text-overlap' }] }, baseline)).toEqual([])
   expect(compareFeelBaseline({ label: 'state', journey: 'agent-panel', screenshotName: 'state.png', findings: [] }, baseline)[0].kind).toBe('reduced-update-baseline')
   expect(compareFeelBaseline({ label: 'other', findings: [{ rule: 'font-size' }] }, baseline)).toEqual([])
+  for (const rule of [
+    'toolbar-geometry-drift',
+    'toolbar-density-overload',
+    'ellipsis-truncation-burst',
+    'menu-divider-fragmentation',
+    'dialog-scroll-bloat',
+    'surface-collision',
+  ]) {
+    const withZeroBudget = { entries: [{ journey: 'smoke', screenshotName: 'state.png', rule, count: 0, owner: 'test' }] }
+    expect(compareFeelBaseline({ label: 'state', journey: 'smoke', screenshotName: 'state.png', findings: [{ rule }] }, withZeroBudget)).toEqual([])
+  }
 })
 
 test('shared observer scans screenshots and completed state waits without author calls', async () => {

@@ -505,3 +505,273 @@ test('duplicate-persona-stage catches twin live personas while sparing stage han
     await browser.close()
   }
 })
+
+test('toolbar-geometry-drift catches mixed control heights, icon sizes, and radius tiers while sparing uniform bars with dropdown carets and submit CTAs', async () => {
+  const browser = await chromium.launch({ headless: true })
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+    const svg = (size) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18"/></svg>`
+
+    // Positive 1: Issue #1762 topbar/panel header mixing 24px/28px/34px heights, 14px/18px/24px icons, and sharp/sm/pill radii
+    await page.setContent(`
+      <header style="height:40px;width:900px;display:flex;align-items:center;gap:8px;padding:0 12px">
+        <button type="button" style="height:26px;padding:0 8px;border-radius:6px;display:inline-flex;align-items:center;gap:4px">${svg(14)}<span>Project</span></button>
+        <button type="button" style="height:34px;padding:0 12px;border-radius:999px;display:inline-flex;align-items:center;gap:4px">${svg(18)}<span>Generate</span></button>
+        <button type="button" style="height:24px;width:24px;border-radius:0;display:inline-grid;place-items:center">${svg(14)}</button>
+        <button type="button" style="height:28px;width:28px;border-radius:999px;display:inline-grid;place-items:center">${svg(24)}</button>
+      </header>
+    `)
+    const drift1 = (await scanFeel(page)).findings.filter((f) => f.rule === 'toolbar-geometry-drift')
+    expect(drift1).toHaveLength(1)
+    expect(drift1[0].detail.heightSpread).toBeGreaterThan(4)
+    expect(drift1[0].detail.iconSizeSpread).toBeGreaterThan(3)
+    expect(drift1[0].detail.distinctRadiusBuckets).toBeGreaterThanOrEqual(3)
+
+    // Positive 2: Radius bucket drift alone (>= 3 distinct buckets: sharp, sm, pill) even at identical 28px height
+    await page.setContent(`
+      <div role="toolbar" style="height:36px;width:420px;display:flex;align-items:center;gap:6px">
+        <button type="button" style="height:28px;padding:0 10px;border-radius:0">Sharp</button>
+        <button type="button" style="height:28px;padding:0 10px;border-radius:6px">Small</button>
+        <button type="button" style="height:28px;padding:0 10px;border-radius:999px">Pill</button>
+      </div>
+    `)
+    expect((await scanFeel(page)).findings.filter((f) => f.rule === 'toolbar-geometry-drift')).toHaveLength(1)
+
+    // Negative: Single-tier 28px sm-radius bar with 18px primary icons, a 12px trailing dropdown caret, and a right-edge circular composer submit CTA
+    await page.setContent(`
+      <div style="width:560px;display:flex;flex-direction:column;gap:8px">
+        <div contenteditable="true" role="textbox" style="height:72px">Prompt text</div>
+        <div style="height:36px;display:flex;align-items:center;gap:6px">
+          <button type="button" style="height:28px;width:28px;border-radius:6px;background:transparent;display:inline-grid;place-items:center">${svg(18)}</button>
+          <button type="button" style="height:28px;padding:0 8px;border-radius:6px;background:transparent;display:inline-flex;align-items:center;gap:4px">${svg(18)}<span>Refine</span>${svg(12)}</button>
+          <button type="button" style="height:28px;padding:0 8px;border-radius:6px;background:transparent;display:inline-flex;align-items:center;gap:4px"><span>Model</span>${svg(12)}</button>
+          <span style="flex:1"></span>
+          <button type="button" style="height:32px;width:32px;border-radius:999px;background:#111;color:#fff;display:inline-grid;place-items:center">${svg(16)}</button>
+        </div>
+      </div>
+    `)
+    expect((await scanFeel(page)).findings.filter((f) => f.rule === 'toolbar-geometry-drift')).toEqual([])
+  } finally {
+    await browser.close()
+  }
+})
+
+test('toolbar-density-overload catches floating bars with > 7 buttons while sparing compact bars and top-level headers', async () => {
+  const browser = await chromium.launch({ headless: true })
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+    const btn = (label) => `<button type="button" style="height:30px;padding:0 8px">${label}</button>`
+
+    // Positive: Issue #1762 floating image action bar with 11 buttons (including a split button wrapper)
+    await page.setContent(`
+      <div style="position:relative;width:1000px;height:600px">
+        <div role="toolbar" style="position:absolute;left:180px;top:60px;display:inline-flex;align-items:center;gap:4px;padding:4px">
+          ${btn('Video')}${btn('Duplicate')}${btn('Lock')}
+          <span style="display:inline-flex">${btn('Multi-cam')}${btn('More effects')}</span>
+          ${btn('Cutout')}${btn('Refine')}${btn('Grid')}${btn('Brush')}${btn('Fullscreen')}${btn('Download')}
+        </div>
+      </div>
+    `)
+    const dense = (await scanFeel(page)).findings.filter((f) => f.rule === 'toolbar-density-overload')
+    expect(dense).toHaveLength(1)
+    expect(dense[0].detail.buttonCount).toBe(11)
+
+    // Negative: Clean floating bar with <= 7 buttons (overflow collapsed into ...) + fixed top-level <header>
+    await page.setContent(`
+      <div style="position:relative;width:1000px;height:600px">
+        <header style="position:fixed;left:0;top:0;right:0;height:40px;display:flex;align-items:center;gap:6px">
+          ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => btn(`Nav ${n}`)).join('')}
+        </header>
+        <div role="toolbar" style="position:absolute;left:180px;top:120px;display:inline-flex;align-items:center;gap:4px;padding:4px">
+          ${['Video', 'Cutout', 'Refine', 'Grid', 'Brush', 'Download', 'More'].map(btn).join('')}
+        </div>
+      </div>
+    `)
+    expect((await scanFeel(page)).findings.filter((f) => f.rule === 'toolbar-density-overload')).toEqual([])
+  } finally {
+    await browser.close()
+  }
+})
+
+test('ellipsis-truncation-burst catches >= 4 truncated labels in menus/dialogs while sparing content-sized overlays', async () => {
+  const browser = await chromium.launch({ headless: true })
+  try {
+    const page = await browser.newPage({ viewport: { width: 1000, height: 700 } })
+    const item = (label, narrow) => `<div role="menuitem" style="display:flex;width:${narrow ? '110px' : 'max-content'};padding:4px 8px"><span style="overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${label}</span></div>`
+
+    // Positive: Narrow 126px menu truncating 4 preset descriptions with ellipsis
+    await page.setContent(`
+      <div role="menu" style="width:126px;border:1px solid #ccc;padding:4px">
+        ${item('Cinematic rainy neon street wide establishing shot', true)}
+        ${item('Studio three-angle character turnaround sheet', true)}
+        ${item('Handheld documentary natural window portrait', true)}
+        ${item('Macro product hero shot on brushed aluminum', true)}
+      </div>
+    `)
+    const burst = (await scanFeel(page)).findings.filter((f) => f.rule === 'ellipsis-truncation-burst')
+    expect(burst).toHaveLength(1)
+    expect(burst[0].detail.truncatedCount).toBe(4)
+
+    // Negative: Content-derived menu width where items fit cleanly (at most 1 extreme user-authored label truncated)
+    await page.setContent(`
+      <div role="menu" style="width:360px;border:1px solid #ccc;padding:4px">
+        ${item('Cinematic rainy street', false)}
+        ${item('Character turnaround', false)}
+        ${item('Documentary portrait', false)}
+        ${item('Macro product shot', false)}
+        <div role="menuitem" style="display:flex;width:120px;padding:4px 8px"><span style="overflow:hidden;white-space:nowrap;text-overflow:ellipsis">One very long user custom item title that truncates</span></div>
+      </div>
+    `)
+    expect((await scanFeel(page)).findings.filter((f) => f.rule === 'ellipsis-truncation-burst')).toEqual([])
+  } finally {
+    await browser.close()
+  }
+})
+
+test('menu-divider-fragmentation catches over-segmented menus while sparing cohesive groups and single destructive dividers', async () => {
+  const browser = await chromium.launch({ headless: true })
+  try {
+    const page = await browser.newPage({ viewport: { width: 800, height: 600 } })
+    const mi = (label) => `<div role="menuitem" style="height:28px;padding:0 8px">${label}</div>`
+    const sep = '<div role="separator" style="height:1px;margin:4px 0;background:#ddd"></div>'
+
+    // Positive: Issue #1762 '...' menu with 5 items split into [1, 2, 2] by 2 dividers
+    await page.setContent(`
+      <div role="menu" style="width:220px;padding:4px;border:1px solid #ccc">
+        ${mi('Inspect item')}
+        ${sep}
+        ${mi('Export asset')}
+        ${mi('Audit provenance')}
+        ${sep}
+        ${mi('Clone branch')}
+        ${mi('Lock frame')}
+      </div>
+    `)
+    const frag = (await scanFeel(page)).findings.filter((f) => f.rule === 'menu-divider-fragmentation')
+    expect(frag).toHaveLength(1)
+    expect(frag[0].detail).toMatchObject({ separators: 2, items: 5, groups: [1, 2, 2] })
+
+    // Negative 1: Standard context menu with 1 destructive divider at the bottom ([4, 1])
+    await page.setContent(`
+      <div role="menu" style="width:180px;padding:4px;border:1px solid #ccc">
+        ${mi('Copy')}${mi('Cut')}${mi('Paste')}${mi('Group')}
+        ${sep}
+        ${mi('Delete')}
+      </div>
+    `)
+    expect((await scanFeel(page)).findings.filter((f) => f.rule === 'menu-divider-fragmentation')).toEqual([])
+
+    // Negative 2: Cohesive 8-item menu with 2 dividers forming [3, 3, 2] groups
+    await page.setContent(`
+      <div role="menu" style="width:200px;padding:4px;border:1px solid #ccc">
+        ${mi('A1')}${mi('A2')}${mi('A3')}
+        ${sep}
+        ${mi('B1')}${mi('B2')}${mi('B3')}
+        ${sep}
+        ${mi('C1')}${mi('C2')}
+      </div>
+    `)
+    expect((await scanFeel(page)).findings.filter((f) => f.rule === 'menu-divider-fragmentation')).toEqual([])
+  } finally {
+    await browser.close()
+  }
+})
+
+test('dialog-scroll-bloat catches 800x600 settings-style scroll bloat (> 1.6x) while sparing compact dialog pages', async () => {
+  const browser = await chromium.launch({ headless: true })
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } })
+
+    // Positive: Issue #1762 800x600 fixed dialog frame whose primary internal scroller (524px) scrolls to 1153px
+    await page.setContent(`
+      <div role="dialog" aria-modal="true" style="width:800px;height:600px;display:flex;overflow:hidden;border:1px solid #ccc">
+        <aside style="width:188px;height:600px;border-right:1px solid #eee">Nav</aside>
+        <section style="flex:1;display:flex;flex-direction:column;height:600px;overflow:hidden">
+          <div style="height:76px;flex:none">General Settings</div>
+          <div style="flex:1;overflow-y:auto;padding:20px">
+            <div style="height:1113px">Stacked verbose setting groups</div>
+          </div>
+        </section>
+      </div>
+    `)
+    const bloat = (await scanFeel(page)).findings.filter((f) => f.rule === 'dialog-scroll-bloat')
+    expect(bloat).toHaveLength(1)
+    expect(bloat[0].detail.ratio).toBeGreaterThan(1.6)
+
+    // Negative: Same 800x600 dialog shell where tab content fits comfortably (640px <= 524 * 1.6)
+    await page.setContent(`
+      <div role="dialog" aria-modal="true" style="width:800px;height:600px;display:flex;overflow:hidden;border:1px solid #ccc">
+        <aside style="width:188px;height:600px;border-right:1px solid #eee">Nav</aside>
+        <section style="flex:1;display:flex;flex-direction:column;height:600px;overflow:hidden">
+          <div style="height:76px;flex:none">General Settings</div>
+          <div style="flex:1;overflow-y:auto;padding:20px">
+            <div style="height:600px">Compact grouped rows</div>
+          </div>
+        </section>
+      </div>
+    `)
+    expect((await scanFeel(page)).findings.filter((f) => f.rule === 'dialog-scroll-bloat')).toEqual([])
+  } finally {
+    await browser.close()
+  }
+})
+
+test('surface-collision catches floating overlays covering sibling composer panels or external inputs while sparing non-overlapping popovers and backdrop modals', async () => {
+  const browser = await chromium.launch({ headless: true })
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+
+    // Positive 1: Issue #1762 Task popover (fixed top-right role="dialog") covering >= 25% of right docked panel while leaving its bottom composer exposed
+    await page.setContent(`
+      <div style="display:flex;width:1440px;height:900px">
+        <main style="flex:1">Stage</main>
+        <section style="width:390px;height:860px;margin-top:40px;display:flex;flex-direction:column;justify-content:space-between;border-left:1px solid #ddd">
+          <div style="height:40px">Assistant</div>
+          <div contenteditable="true" role="textbox" style="height:80px;margin:12px;border:1px solid #ccc">Write instructions</div>
+        </section>
+      </div>
+      <div role="dialog" style="position:fixed;top:48px;right:12px;width:380px;height:280px;background:#fff;border:1px solid #ccc">
+        Tasks popover
+      </div>
+    `)
+    const panelCollision = (await scanFeel(page)).findings.filter((f) => f.rule === 'surface-collision')
+    expect(panelCollision).toHaveLength(1)
+    expect(panelCollision[0].detail.kind).toBe('sibling-panel-coverage')
+
+    // Positive 2: Floating listbox directly overlapping an external textarea
+    await page.setContent(`
+      <div style="position:relative;width:800px;height:600px">
+        <textarea style="position:absolute;left:120px;top:180px;width:300px;height:90px">Prompt</textarea>
+        <div role="listbox" style="position:fixed;left:200px;top:150px;width:220px;height:160px;background:#fff">Options</div>
+      </div>
+    `)
+    const inputCollision = (await scanFeel(page, { rules: { hittable: false } })).findings.filter((f) => f.rule === 'surface-collision')
+    expect(inputCollision).toHaveLength(1)
+    expect(inputCollision[0].detail.kind).toBe('input-intersection')
+
+    // Negative 1: Floating popover anchored to the left of the right-hand dock (0% overlap with sibling panel)
+    await page.setContent(`
+      <div style="display:flex;width:1440px;height:900px">
+        <main style="flex:1">Stage</main>
+        <section style="width:390px;height:860px;margin-top:40px;display:flex;flex-direction:column;justify-content:space-between;border-left:1px solid #ddd">
+          <div style="height:40px">Assistant</div>
+          <div contenteditable="true" role="textbox" style="height:80px;margin:12px;border:1px solid #ccc">Write instructions</div>
+        </section>
+      </div>
+      <div role="dialog" style="position:fixed;top:48px;right:406px;width:360px;height:280px;background:#fff;border:1px solid #ccc">
+        Tasks popover shifted clear of dock
+      </div>
+    `)
+    expect((await scanFeel(page)).findings.filter((f) => f.rule === 'surface-collision')).toEqual([])
+
+    // Negative 2: Centered modal dialog with aria-modal="true" and full-viewport scrim
+    await page.setContent(`
+      <textarea style="width:400px;height:120px">Background editor</textarea>
+      <div style="position:fixed;inset:0;background:rgba(0,0,0,0.45)"></div>
+      <div role="dialog" aria-modal="true" style="position:fixed;left:320px;top:150px;width:800px;height:500px;background:#fff">Modal</div>
+    `)
+    expect((await scanFeel(page, { rules: { hittable: false } })).findings.filter((f) => f.rule === 'surface-collision')).toEqual([])
+  } finally {
+    await browser.close()
+  }
+})
