@@ -477,6 +477,25 @@ DaVinci Resolve 确实有「选中跟随播放头」，但它是 **opt-in 且默
 
 ---
 
+## 1.10 桌面创作表面构造纪律（强制 · Issue #1762 类根因收敛）
+
+> 起因（Issue #1762）：单靠静态代码扫描拦不住运行时渲染后的几何失调、打字跳高、浮条超载与浮层叠压。以下 6 条桌面创作表面构造规则同时作为**设计前置契约**与**自动化运行时标尺**，逐条绑定到通用几何探测器 [`tests/ux/_feel.mjs`](../../tests/ux/_feel.mjs) 与真实种子点击走查 [`tests/ux/ux-audit-sweep.walk.mjs`](../../tests/ux/ux-audit-sweep.walk.mjs)（`pnpm run ux:sweep`）。
+
+| 构造规则 | 硬约束（源头防呆判据） | 自动量具映射（`_feel.mjs` / `pnpm run ux:sweep`） |
+|---|---|---|
+| **1. Single Size Tier Per Bar**<br>单条同阶尺寸 | 同一水平工具栏（`height <= 56px`）内，非主提交按钮的高度极差 `<= 4px`、主图标最大边极差 `<= 3px`、圆角档位（`sharp`/`sm`/`lg`/`pill`）不超过 2 档；同一条内的下拉触发器交互与弹层角色一致；面板顶栏与底栏控件阶梯对齐。 | `_feel.mjs`: `toolbar-geometry-drift`<br>`ux:sweep`: `agent-bar-tier-mismatch`, `toolbar-dropdown-role-mismatch` |
+| **2. Zero Layout Jump on Input/Tab**<br>输入与切页零跳变 | 生成框打下首字（建议行切换）、切换模式或切换对话框页签（如设置 6 页签 800×600 外框）时，外框高度与提交按钮 Y 坐标跳变 `Δ === 0px`；固定壳内主滚动区 `scrollHeight <= clientHeight * 1.6`。 | `_feel.mjs`: `dialog-scroll-bloat`<br>`ux:sweep`: `composer-typing-height-jump`, `settings-shell-drift` |
+| **3. Explicit Progressive Disclosure**<br>显式渐进披露 | 浮动水平工具栏直出可点按钮 `<= 7` 颗（低频收进 `⋯`）；菜单内分割线 `separators < items / 3` 且不切出单条目孤岛组；弹层/菜单按内容定宽，禁止 `>= 4` 项同时发生省略号截断；禁止框外悬空无字孤儿图标钮。 | `_feel.mjs`: `toolbar-density-overload`, `menu-divider-fragmentation`, `ellipsis-truncation-burst`<br>`ux:sweep`: `detached-orphan-button` |
+| **4. Overlay Spatial Protocol**<br>浮层空间避让协议 | 非模态浮层（任务面板、锚点菜单、列表弹层）不得压住外部可编辑输入框，也不得遮挡相邻常驻面板 `>= 25%` 面积而把该面板底部输入框裸露在外；浮层高度随真实内容收束，不留大面积空壳。 | `_feel.mjs`: `surface-collision`<br>`ux:sweep`: `task-panel-whitespace-bloat` |
+| **5. Proportional Empty-State Scale**<br>空态比例协调 | 画布空节点（图片 / 视频 / 声音）占位内容簇须与画框尺寸成比例（内容包围盒面积占比 `>= 6%`），禁止大画框中央缩成一团微字，也禁止空节点头顶挂无字孤立浮条。 | `ux:sweep`: `empty-state-scale-imbalance`, `detached-orphan-button` |
+| **6. Single-Truth-Source State Projection**<br>状态投影单一真源 | 同一失败 / 进度 / 参考图角色在同屏只许说同一句话：节点顶部状态胶囊与内联错误卡共享唯一分类结论（禁止上方写具体审核拒绝原因、下方兜底报「未知错误 / 重试」），模式切换与参考槽标签同源同步。 | `_feel.mjs`: `duplicate-nearby-header`, `duplicate-action-bar`, `duplicate-persona-stage`<br>`ux:sweep`: `error-state-contradiction` |
+
+**运行与门禁档位**：
+- 默认遥测/审计档：`pnpm run ux:sweep` —— 启动隔离 Electron（`1680×1050` · `zh-CN` · 预埋真实 PNG 产物、空/连线/失败节点与任务记录），逐面点击、打字、展开菜单并在仓库外 `artifacts/ux-sweep/<timestamp>/`（或 `UX_SWEEP_OUT`）产出 `report.json`、`report.md`、`contact-sheet.html` 与单张全景诊断图 `contact-sheet.png`，默认退出码 `0`（不阻断存量修复前的常规流水线）。
+- 严格阻断档：`pnpm run ux:sweep -- --strict` —— 检出任一 `high` 级人因缺陷或运行期 `pageerror` / `404` 即以退出码 `1` 失败，供收敛批次合入后锁死零回归。
+
+---
+
 ## 2. 设计 Tokens（单一真相源）
 
 **所有数值都来自这里。** 三个源文件，按层级组合：
