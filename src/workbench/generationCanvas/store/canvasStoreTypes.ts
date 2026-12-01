@@ -96,7 +96,7 @@ export type CanvasNodeActions = {
   instantiateWorkflowTemplateSnapshot: (template: CanvasWorkflowTemplate, position: { x: number; y: number }) => GenerationCanvasNode[]
 }
 
-export type CanvasGraphActions = {
+export type CanvasGraphActions = import('./canvasFrameReferenceMode').FrameReferenceModeAction & {
   startConnection: (nodeId: string, side?: ConnectionAnchorSide) => void
   startGroupConnection: (groupId: string, side?: ConnectionAnchorSide) => void
   cancelConnection: () => void

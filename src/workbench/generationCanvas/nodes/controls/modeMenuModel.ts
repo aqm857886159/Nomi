@@ -158,6 +158,7 @@ export function buildModeMenu(args: {
   inputs: readonly ModeInput[]
   firstFrameEmpty?: boolean
   resolvedModeId: string
+  transition?: (mode: ArchetypeMode) => { kind: 'convert' } | { kind: 'blocked'; reason: string } | null
 }): ModeMenuModel | null {
   const { archetype, inputs } = args
   if (args.nodeKind !== 'video') return null
@@ -172,9 +173,10 @@ export function buildModeMenu(args: {
     // 小字按槽形状说（shape）；名字和图标按撞名消解之后的类（kind）。
     const shape = shapes[index]!
     const { kind, clash } = named[index]!
-    const takesEffect = modeForInputs(archetype, inputs, { modeId: mode.id, chosenBy: 'human' }, { firstFrameEmpty }).mode.id === mode.id
+    const transition = args.transition?.(mode)
+    const takesEffect = transition ? transition.kind === 'convert' : modeForInputs(archetype, inputs, { modeId: mode.id, chosenBy: 'human' }, { firstFrameEmpty }).mode.id === mode.id
     const name: ModeMenuText | string = clash || kind === 'other' ? termOf(mode) : { key: modeKindNameKey(kind) }
-    const description = takesEffect
+    const description = transition?.kind === 'blocked' ? { key: `${KEY}.${transition.reason}` } : takesEffect
       ? enabledDescription(shape, mode)
       : inputs.length === 0 ? emptyDescription(shape, mode) : blockedDescription(mode, inputs, firstFrameEmpty, name)
     return {

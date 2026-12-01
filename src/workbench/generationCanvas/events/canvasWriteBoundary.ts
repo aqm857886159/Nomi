@@ -30,7 +30,7 @@ export const CANVAS_ACTION_LAYERS = {
   duplicateNodeForRegeneration: 'edit', reassignNodeCategory: 'edit', copyNodeToCategory: 'edit', deleteNode: 'edit',
   saveSelectedAsWorkflowTemplate: 'edit', instantiateWorkflowTemplate: 'edit', instantiateWorkflowTemplateSnapshot: 'edit',
   startConnection: 'session', startGroupConnection: 'session', cancelConnection: 'session', connectToNode: 'edit', connectNodes: 'edit', addDerivedOutput: 'edit',
-  connectToGroup: 'edit', updateEdgeMode: 'edit', disconnectEdge: 'edit', moveGroupNodes: 'edit', duplicateGroupForDrag: 'edit',
+  connectToGroup: 'edit', updateEdgeMode: 'edit', selectVideoGenerationMode: 'edit', disconnectEdge: 'edit', moveGroupNodes: 'edit', duplicateGroupForDrag: 'edit',
   createGroup: 'edit', createFrame: 'edit', groupSelectedNodes: 'edit', renameGroup: 'edit', setGroupDescription: 'edit',
   setGroupColor: 'edit', arrangeGroup: 'edit', setGroupCollapsed: 'edit',
   ungroup: 'edit', ungroupGroups: 'edit', deleteGroup: 'edit', moveNodeToGroup: 'edit',
