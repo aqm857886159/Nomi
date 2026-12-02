@@ -6,6 +6,7 @@ import {
   IconBrush,
   IconCamera,
   IconCheck,
+  IconCopy,
   IconCrop,
   IconDots,
   IconDownload,
@@ -36,6 +37,7 @@ import { useNodeStageHost } from '../nodes/nodeStageHostContext'
 import { useResultDownload } from '../nodes/useResultDownload'
 import { openWhiteboard } from '../nodes/whiteboard/whiteboardSession'
 import { readLayerSplitMark } from '../nodes/whiteboard/whiteboardState'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { readQuickActionMeta } from './deriveFromNode'
 import { ImageStageActionRow } from './ImageStageActionRow'
 import { quickActionsInGroup, type QuickActionDefinition, type QuickActionId } from './quickActionCatalog'
@@ -124,6 +126,7 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
   } = props
   const { t } = useTranslation()
   const host = useNodeStageHost()
+  const duplicateAsVariant = useGenerationCanvasStore((state) => state.duplicateNodeForRegeneration)
   const { downloading, download } = useResultDownload(node, reportFeedback)
   const imageUrl = node.result?.type === 'image' ? node.result.url || '' : ''
   const busy = editGrid !== null || imageOpBusy || removeBackgroundBusy
@@ -247,6 +250,12 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
       icon: menuIcon(IconDownload),
       disabled: downloading,
       onSelect: download,
+    },
+    {
+      id: 'duplicate-variant',
+      label: t('generationCommon.node.duplicateVariant'),
+      icon: menuIcon(IconCopy),
+      onSelect: () => { duplicateAsVariant(node.id) },
     },
     { kind: 'separator', id: 'more-info-sep' },
     {

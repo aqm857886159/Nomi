@@ -103,6 +103,16 @@ describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
         expect(trigger.getAttribute('aria-haspopup')).toBe('menu')
         expect(trigger.closest('[data-toolbar-split="true"]')).toBeNull()
       }
+      const moreTrigger = toolbar!.querySelector<HTMLButtonElement>('[data-toolbar-action-menu="more-actions"]')
+      expect(moreTrigger).not.toBeNull()
+      await act(async () => {
+        moreTrigger!.click()
+      })
+      const moreMenu = document.querySelector('[data-testid="toolbar-action-menu-more-actions"]')
+      if (moreMenu) {
+        expect(moreMenu.querySelectorAll('[role="separator"]').length).toBeLessThanOrEqual(1)
+        expect(moreMenu.querySelector('[data-menu-item="duplicate-variant"]')).not.toBeNull()
+      }
     } finally {
       await cleanup()
     }

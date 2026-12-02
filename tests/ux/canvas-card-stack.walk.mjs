@@ -342,7 +342,8 @@ try {
   // 两扇门都删了。现在验：复制前后视口逐格相同；变体要么落在舞台里，要么边缘提示指得到它、点一下框住
   // （判据在 _canvasHit.mjs expectArrivalsReachable）；撤销只删节点，同样不挪画布。
   const viewportBeforeDuplicate = await waitForCanvasViewportSettled(win)
-  await clickOrFail(imageNode.getByRole('button', { name: '复制为变体' }), '复制当前节点为无结果的新变体')
+  await clickOrFail(imageNode.locator('[data-toolbar-action-menu="more-actions"]').first(), '打开图片浮条更多菜单')
+  await clickOrFail(win.locator('[data-menu-item="duplicate-variant"]').first(), '复制当前节点为无结果的新变体')
   const duplicateArrival = await expectArrivalsReachable(win, {
     knownIds: nodes.map((node) => node.id), expectedCount: 1, viewportBefore: viewportBeforeDuplicate, label: '复制为变体',
   })

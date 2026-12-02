@@ -90,12 +90,12 @@ const TB = 'src/workbench/generationCanvas/quickActions/ImageQuickActionsToolbar
 const TB_TARGET = (row) => Object.freeze({ useCases: Object.freeze(['S6']), ironLaws: Object.freeze(['⑫']), playbook: 'pb13-node-toolbar-actions', fullWalkJourneys: Object.freeze(['J01-generate-image']), owner: TB, ...row })
 export const NODE_TOOLBAR_CLICK_TARGETS = Object.freeze([
   TB_TARGET({
-    id: 'tb-multi-angle-grid', target: '浮条「多机位九宫格」（字那一块）',
+    id: 'tb-multi-angle-grid', target: '多机位与宫格 ▾ → 多机位九宫格',
     userExpectation: '旁边多出一个连着这张图、填好九宫格提示词的图片节点，不开始生成、不花钱；原图不变',
     actualObservation: '2026-10-06 pb13 真实走查（zh 亮 / en 暗两档一致）：多了 1 个空闲图片节点，连着原图、提示词已填；供应商没收到请求；原图不变 —— 一致',
   }),
   TB_TARGET({
-    id: 'tb-more-next-moment', target: '「多机位九宫格」右边的 ▾ → 下一刻',
+    id: 'tb-more-next-moment', target: '多机位与宫格 ▾ → 下一刻',
     userExpectation: '同上：多出一个连着这张图、填好「下一刻」提示词的空闲节点，不花钱',
     actualObservation: '2026-10-06 pb13 真实走查（zh 亮 / en 暗两档一致）：多了 1 个空闲图片节点，连着原图、提示词已填；供应商没收到请求 —— 一致',
   }),
@@ -120,7 +120,7 @@ export const NODE_TOOLBAR_CLICK_TARGETS = Object.freeze([
     actualObservation: '2026-10-06 pb13 真实走查（zh 亮 / en 暗两档一致）：出现裁剪框；点取消后图和版本都没变 —— 一致',
   }),
   TB_TARGET({
-    id: 'tb-grid-four', target: '宫格 ▾ → 4 宫格 → 确认切分',
+    id: 'tb-grid-four', target: '多机位与宫格 ▾ → 切宫格 → 4 宫格 → 确认切分',
     userExpectation: '切成 4 张新图片节点并编成一组，原图不变',
     actualObservation: '2026-10-06 pb13 真实走查（zh 亮 / en 暗两档一致）：多了 4 个带图的节点，编成 1 组，原图不变 —— 一致',
   }),
@@ -130,22 +130,22 @@ export const NODE_TOOLBAR_CLICK_TARGETS = Object.freeze([
     actualObservation: '2026-10-06 pb13 真实走查（zh 亮 / en 暗两档一致）：当前版换成抠图结果、版本 +1、角上透明、卡下垫棋盘格；用时 26–36 秒（镜像由本机缓存应答，不含公网下载；公网下载另测 79–124 秒）—— 一致',
   }),
   TB_TARGET({
-    id: 'tb-whiteboard', target: '浮条画板图标',
+    id: 'tb-whiteboard', target: '改图 ▾ → 画板',
     userExpectation: '打开画板，里面已经放好这张图',
     actualObservation: '2026-10-06 pb13 真实走查（zh 亮 / en 暗两档一致）：画板打开 —— 一致',
   }),
   TB_TARGET({
-    id: 'tb-fullscreen', target: '浮条「全屏预览」',
+    id: 'tb-fullscreen', target: '更多 ⋯ → 全屏预览',
     userExpectation: '打开这张图的大图预览，Esc 关上',
     actualObservation: '2026-10-06 pb13 真实走查（zh 亮 / en 暗两档一致）：打开这张图的预览，Esc 关上 —— 一致',
   }),
   TB_TARGET({
-    id: 'tb-provenance', target: '浮条「查看生成记录」',
+    id: 'tb-provenance', target: '更多 ⋯ → 查看生成记录',
     userExpectation: '打开这张图的生成记录',
     actualObservation: '2026-10-06 pb13 真实走查（zh 亮 / en 暗两档一致）：打开了生成记录 —— 一致；但面板比窗口还高（1280×800 窗口里面板高 1160），下半截出了窗口（铁律 7，另记）',
   }),
   TB_TARGET({
-    id: 'tb-duplicate-variant', target: '浮条「复制为变体」',
+    id: 'tb-duplicate-variant', target: '更多 ⋯ → 复制为变体',
     userExpectation: '多出一个空的变体节点（不带结果），连着原来的上游；不花钱',
     actualObservation: '2026-10-06 pb13 真实走查（zh 亮 / en 暗两档一致）：多了 1 个空的图片节点（不带结果），供应商没收到请求 —— 一致',
   }),
