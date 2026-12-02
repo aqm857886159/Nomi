@@ -184,6 +184,7 @@ export default function WorkbenchEditor(): JSX.Element {
     sanitizePaste: true,
     persistentSelection: true,
   })
+  const hasDocumentText = useEditorState({ editor, selector: () => Boolean(editor?.getText().trim()) })
 
   const rewrite = useAiRewrite(editor, { onDiscarded: () => toast(t('creationAi.rewrite.documentSwitched'), 'info') })
   // 编辑器会被不同文稿复用（正文一样时连同步事务都没有）：改写会话只认「打开它的那篇文稿」，换了就作废。
@@ -271,7 +272,7 @@ export default function WorkbenchEditor(): JSX.Element {
         ref={scrollRef}
         className={cn(
           'workbench-editor__scroll',
-          'min-w-0 min-h-0 overflow-auto',
+          'relative min-w-0 min-h-0 overflow-auto',
           // Tiptap Placeholder 渲染：空文档第一段显示 data-placeholder。
           // 规则只有一份（`tiptapPlaceholderClasses`），提示词框与这里共用——
           // 2026-09-21 之前这两处各抄一份官方配方，于是纵向溢出那条只在提示词框被发现。
@@ -279,6 +280,23 @@ export default function WorkbenchEditor(): JSX.Element {
         )}
       >
         <EditorContent editor={editor} />
+        {!hasDocumentText ? (
+          <div
+            data-board="u3.creation.empty-starter"
+            className="pointer-events-none absolute inset-x-0 top-1/3 flex justify-center px-6"
+          >
+            <div className="pointer-events-auto flex max-w-[360px] flex-col items-center gap-2.5 rounded-nomi-lg border border-nomi-line-soft bg-nomi-paper/90 px-5 py-4 text-center shadow-nomi-sm">
+              <p className="m-0 text-body-sm font-medium text-nomi-ink">{t('creationAi.editor.placeholder')}</p>
+              <WorkbenchButton
+                size="sm"
+                variant="accent"
+                onClick={() => { editor?.commands.focus() }}
+              >
+                {t('creationAi.editor.splitDocument')}
+              </WorkbenchButton>
+            </div>
+          </div>
+        ) : null}
       </div>
     </section>
   )
