@@ -139,7 +139,13 @@ export async function scanFeel(root, { rules = {}, label = 'page' } = {}) {
       if (view.getComputedStyle(el).pointerEvents === 'none') report('unreachable-interaction', [el])
     }
 
+    const visibleModalDialogs = elements.filter((el) => el.matches('[role="dialog"][aria-modal="true"]'))
+    const activeModalDialog = visibleModalDialogs.length > 0
+      ? visibleModalDialogs[visibleModalDialogs.length - 1]
+      : null
+
     function blockedInteraction(el) {
+      if (activeModalDialog && !activeModalDialog.contains(el)) return
       if (!config.interactiveTags.includes(el.tagName) || el.disabled) return
       if (view.getComputedStyle(el).pointerEvents === 'none') return
       const r = intersect(visibleRect(el), viewport)

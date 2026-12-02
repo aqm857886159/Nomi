@@ -58,8 +58,8 @@ export function useNodeEffectChips({ enabled, empty, kind, onSelect }: {
         if (open) { close(); return }
         setQuery(''); user.reload(); setOpen(true)
       }} />
-    {open && enabled ? <AnchoredPopover anchorRef={anchorRef} onClose={close}>
-      <div role="dialog" aria-label={t('generationCommon.composerBarV1.effects')} data-testid="node-effect-menu">
+    {open && enabled ? <AnchoredPopover anchorRef={anchorRef} anchorContainerSelector=".generation-canvas-v2-node__composer-card, [data-node-composer-card]" side="bottom" align="end" gap={8} onClose={close}>
+      <div role="dialog" aria-label={t('generationCommon.composerBarV1.effects')} data-testid="node-effect-menu" data-board="u3.composer.prompt-presets">
         <div data-testid="node-prompt-presets">
         <LibraryPicker rows={rows} categories={categories} query={query} onQueryChange={setQuery} onClose={close} autoFocus
           panelLabel={t('generationCommon.composerBarV1.effects')}

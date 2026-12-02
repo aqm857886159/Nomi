@@ -11,7 +11,7 @@ import {
   WorkbenchButton,
   type NomiSelectOption,
 } from '../../../design'
-import { openApimartConnect } from '../../../ui/onboarding/apimartConnectRoute'
+import { openApimartConnect, openModelSettingsHome } from '../../../ui/onboarding/apimartConnectRoute'
 
 export function ComposerFooterConnectButton({ connectTooltip }: { connectTooltip?: string }): JSX.Element {
   const { t } = useTranslation()
@@ -85,7 +85,7 @@ export function EmptyModelCatalogControl({
       onClick={(event) => {
         event.preventDefault()
         event.stopPropagation()
-        openApimartConnect()
+        openModelSettingsHome()
       }}
     >
       {t('onboardingProviders.entries.connectModel')}

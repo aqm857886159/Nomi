@@ -8,8 +8,8 @@ export function AgentTraceSection(): JSX.Element | null {
   const trace = useAgentTraceDirectory()
   if (!trace.available) return null
   return (
-    <section className="px-3.5 py-2.5" data-settings-section="agent-trace">
-      <div className="flex min-h-9 items-center gap-4">
+    <section className="px-3.5 py-2" data-settings-section="agent-trace">
+      <div className="flex min-h-8 items-center gap-4">
         <div className="min-w-0 flex-1">
           <div className="text-body-sm font-medium text-nomi-ink">{t('settings.general.trace.title')}</div>
           <div className="mt-0.5 text-caption text-nomi-ink-60">{t('settings.general.trace.description')}</div>

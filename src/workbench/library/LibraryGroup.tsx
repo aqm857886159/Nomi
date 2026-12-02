@@ -17,6 +17,7 @@ export function LibraryGroup<T>({
   className?: string
 }): JSX.Element {
   const { t } = useTranslation()
+  const [uncontrolledOpen, setUncontrolledOpen] = React.useState(Boolean(open))
   if (!group.label) return <>{children}</>
   const label = t('libraries.gallery.groupCount', { name: group.label, count: group.items.length })
   if (!group.collapsed) {
@@ -27,17 +28,22 @@ export function LibraryGroup<T>({
       </section>
     )
   }
+  const isOpen = open !== undefined ? open : uncontrolledOpen
   return (
     <details
       className={className}
       data-library-group={group.id}
-      open={open}
-      onToggle={(event) => onToggle?.(event.currentTarget.open)}
+      open={isOpen}
+      onToggle={(event) => {
+        const nextOpen = event.currentTarget.open
+        setUncontrolledOpen(nextOpen)
+        onToggle?.(nextOpen)
+      }}
     >
       <summary className="cursor-pointer rounded-nomi-sm px-2.5 py-1.5 text-micro font-medium text-nomi-ink-60 hover:bg-nomi-ink-05">
         {label}
       </summary>
-      {children}
+      {isOpen ? children : null}
     </details>
   )
 }
