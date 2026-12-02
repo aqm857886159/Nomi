@@ -19,7 +19,7 @@ export type UpdatePillHost = 'appbar'
 
 const HOST_CLASS: Record<UpdatePillHost, string> = {
   appbar: cn(
-    'inline-flex items-center gap-1.5 h-[30px] px-2.5',
+    'inline-flex items-center gap-1.5 h-8 px-2.5',
     'border border-transparent rounded-nomi-sm',
     'bg-transparent font-inherit text-body-sm font-medium',
     'transition-[background,color] duration-nomi-fast ease-nomi-fast',

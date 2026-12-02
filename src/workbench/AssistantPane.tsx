@@ -2,6 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../utils/cn'
 import { ASSISTANT_PANE_GUTTER, ASSISTANT_WIDTH_MIN, assistantWidthMaxFor, clampAssistantWidth } from './assistantWidthBounds'
+import { useTaskCenterOverlayStore } from './taskCenter/taskCenterOverlayStore'
 import { useWorkbenchStore } from './workbenchStore'
 
 /**
@@ -22,8 +23,25 @@ export function AssistantPane({ dockRef, collapsed = false, className }: {
   const { t } = useTranslation()
   const width = useWorkbenchStore(state => state.editingPanelLayout.assistantWidth)
   const setWidth = useWorkbenchStore(state => state.setAssistantWidth)
+  const taskRect = useTaskCenterOverlayStore(state => state.rect)
+  const asideRef = React.useRef<HTMLElement | null>(null)
+  const [topClearance, setTopClearance] = React.useState(0)
   const drag = React.useRef<{ x: number; width: number } | null>(null)
   const [dragging, setDragging] = React.useState(false)
+  React.useLayoutEffect(() => {
+    if (collapsed || !taskRect || !asideRef.current) {
+      setTopClearance(0)
+      return
+    }
+    const paneRect = asideRef.current.getBoundingClientRect()
+    const parentTop = asideRef.current.parentElement?.getBoundingClientRect().top ?? paneRect.top
+    const overlapsHorizontally = paneRect.right > taskRect.left + 4 && paneRect.left < taskRect.right - 4
+    if (!overlapsHorizontally) {
+      setTopClearance(0)
+      return
+    }
+    setTopClearance(Math.max(0, Math.ceil(taskRect.bottom + 8 - parentTop)))
+  }, [collapsed, taskRect, width])
   const shownWidth = (handle: HTMLElement): number => {
     const pane = handle.parentElement?.getBoundingClientRect().width
     return pane ? Math.round(pane - ASSISTANT_PANE_GUTTER) : width
@@ -34,7 +52,15 @@ export function AssistantPane({ dockRef, collapsed = false, className }: {
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
   }
   if (collapsed) return null
-  return <aside data-assistant-pane="true" className={cn('relative h-full min-h-0 min-w-0', className)} style={{ paddingLeft: ASSISTANT_PANE_GUTTER }}>
+  return <aside
+    ref={asideRef}
+    data-assistant-pane="true"
+    className={cn('relative min-h-0 min-w-0', topClearance === 0 && 'h-full', className)}
+    style={{
+      paddingLeft: ASSISTANT_PANE_GUTTER,
+      ...(topClearance > 0 ? { marginTop: topClearance, height: `calc(100% - ${topClearance}px)` } : {}),
+    }}
+  >
     <div
       role="separator" tabIndex={0} aria-orientation="vertical"
       aria-label={t('generationCommon.workspace.resizeAssistant')}

@@ -4,6 +4,7 @@ import { agentModelEntrySchema } from "../shared/agentCapabilities/availableMode
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { Model } from '../catalog/types'
+import { LANE_THINKING_LEVELS } from '../shared/agentLane/laneContracts'
 import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
 import type { OpenLaneOptions } from './laneRuntimePort'
 import { PROJECT_AGENT_APPROVAL_MODES } from '../shared/agentCapabilities/capabilityApprovalPolicy';
@@ -39,6 +40,7 @@ const intentSchema = z.object({
 }).strict()
 const composerSchema = intentSchema.extend({
   model: z.object({ vendorKey: z.string().min(1).max(256), modelKey: z.string().min(1).max(256) }).strict().optional(),
+  thinkingLevel: z.enum(LANE_THINKING_LEVELS).optional(),
   approvalPolicy: z.object({ mode: z.enum(PROJECT_AGENT_APPROVAL_MODES) }).strict(),
   availableModels: z.array(agentModelEntrySchema).max(2048).optional(),
   attachments: z.array(z.object({ assetId: z.string().min(1).max(256), version: z.number().int().positive() }).strict()).max(64).optional(),

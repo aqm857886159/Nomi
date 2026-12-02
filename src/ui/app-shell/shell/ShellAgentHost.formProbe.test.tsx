@@ -217,7 +217,7 @@ describe('独立验收查出的三条（先钉现状）', () => {
     expect(probe.shown(), '拉宽：显示存的样子').toBe('collapsed')
     expect(returnDockShown(), '拉宽：让位结束，那一枚跟着消失').toBe(false)
     probe.clickEntry()
-    expect(probe.shown()).toBe('float')
+    expect(probe.shown()).toBe('dock')
   })
 
   it('① 补格 · 让位还在时（没跨窗宽）点「回到对话」：对话回来、那一枚消失', async () => {
@@ -322,13 +322,12 @@ const NARROW_RELAUNCH: Record<OldForm, Record<Gesture, Cell>> = {
 
 /** 宽窗手势之后拉窄：停靠放不下 = 收起；浮窗、收起照旧。 */
 const narrowOf = (shown: Shown): Shown => (shown === 'dock' ? 'collapsed' : shown)
-const resolve = (cell: Cell, surface: AgentFormSurface): Shown => (cell === 'D' ? (surface === 'generation' ? 'float' : 'dock') : cell)
+const resolve = (cell: Cell, _surface: AgentFormSurface): Shown => (cell === 'D' ? 'dock' : cell)
 
-/** 窄窗里哪几格写存档：只有选浮窗、且存下的摆法本来不是浮窗（旧存档存小球的生成页默认摆法就是浮窗，一个字节不写）。 */
-function narrowWrites(stored: OldForm, gesture: Gesture, surface: AgentFormSurface): boolean {
+/** 窄窗里哪几格写存档：只有选浮窗、且存下的摆法本来不是浮窗。 */
+function narrowWrites(stored: OldForm, gesture: Gesture, _surface: AgentFormSurface): boolean {
   if (!PLACEMENT_GESTURES.has(gesture)) return false
   if (stored === 'float') return false
-  if (stored === 'ball') return surface !== 'generation'
   return true
 }
 
@@ -442,7 +441,7 @@ const HOLD_AFTER: Record<Hold, Record<'wide' | 'narrow', Record<OldForm, Partial
     // 宽窗：旧存档存小球（收着）的先点开（人的动作，记下「开着」，之后才量存档）。
     wide: {
       dock: { none: cell('collapsed', true), cross: cell('collapsed'), page: cell('collapsed', true), entry: cell('dock'), relaunch: cell('dock') },
-      ball: { none: cell('collapsed', true), cross: cell('float'), page: cell('collapsed', true), entry: cell('float'), relaunch: cell('float') },
+      ball: { none: cell('collapsed', true), cross: cell('collapsed'), page: cell('collapsed', true), entry: cell('dock'), relaunch: cell('dock') },
       float: { none: cell('collapsed', true), cross: cell('float'), page: cell('collapsed', true), entry: cell('float'), relaunch: cell('float') },
     },
     // 窄窗：存停靠 / 收着的先点开（窄窗里点开只改此刻）。拉宽 = 回到存的样子（存收着的就是收着）。
@@ -456,7 +455,7 @@ const HOLD_AFTER: Record<Hold, Record<'wide' | 'narrow', Record<OldForm, Partial
     // 宽窗存停靠 / 浮窗：本来就开着，机器不留覆盖；人点关闭钮就是平常的收起（宽窗记下「收着」）。
     wide: {
       dock: { none: cell('dock'), cross: cell('collapsed'), page: cell('dock'), close: cell('collapsed', false, true), relaunch: cell('dock') },
-      ball: { none: cell('float'), cross: cell('collapsed'), page: cell('float'), close: cell('collapsed'), relaunch: cell('collapsed') },
+      ball: { none: cell('dock'), cross: cell('collapsed'), page: cell('dock'), close: cell('collapsed'), relaunch: cell('collapsed') },
       float: { none: cell('float'), cross: cell('float'), page: cell('float'), close: cell('collapsed', false, true), relaunch: cell('float') },
     },
     narrow: {
@@ -469,7 +468,7 @@ const HOLD_AFTER: Record<Hold, Record<'wide' | 'narrow', Record<OldForm, Partial
 
 /** 让位还在、点「回到对话」之后（= 人点开）：此刻显示、那一枚没了、存档不变。 */
 const POINTER_RETURN: Record<'wide' | 'narrow', Record<OldForm, Shown>> = {
-  wide: { dock: 'dock', ball: 'float', float: 'float' },
+  wide: { dock: 'dock', ball: 'dock', float: 'float' },
   narrow: { dock: 'float', ball: 'float', float: 'float' },
 }
 
@@ -502,7 +501,7 @@ async function playDuring(p: Probe, during: During, width: 'wide' | 'narrow'): P
 // 两种让位叠起来：挑参考图把收着的对话摆出来，接着点聊天里的指向让开，再点「回到对话」。
 // 回到对话是人点开（openAgent）：对话回来；宽窗里存的是收着的那页记下「开着」（和人点顶栏入口一样）。只撤让位会回到收着——按了没反应那一类。
 const STACKED_RETURN: Record<'wide' | 'narrow', Record<OldForm, { shown: Shown; diskChanged: boolean }>> = {
-  wide: { ball: { shown: 'float', diskChanged: true }, dock: { shown: 'dock', diskChanged: false }, float: { shown: 'float', diskChanged: false } },
+  wide: { ball: { shown: 'dock', diskChanged: true }, dock: { shown: 'dock', diskChanged: false }, float: { shown: 'float', diskChanged: false } },
   narrow: { ball: { shown: 'float', diskChanged: false }, dock: { shown: 'float', diskChanged: false }, float: { shown: 'float', diskChanged: false } },
 }
 

@@ -82,7 +82,7 @@ describe('宽窗：机器让位只改此刻，让位结束（跨窗宽）后是�
       crossAndBack()
       expect(shownForm('generation')).toBe(stored)
       machineHold('generation', 'open')
-      expect(shownForm('generation')).toBe(stored === 'collapsed' ? 'float' : stored)
+      expect(shownForm('generation')).toBe(stored === 'collapsed' ? 'dock' : stored)
       crossAndBack()
       expect(shownForm('generation')).toBe(stored)
       expect(persisted()).toBe(before)

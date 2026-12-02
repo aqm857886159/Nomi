@@ -105,4 +105,19 @@ describe("lane command codec", () => {
         .toEqual({ kind: "lane-create", laneName: "第三场戏" });
     });
   });
+
+  describe("推理档位（thinking-level）", () => {
+    it("合法的七档思考深度各自解得出来，不透传多余字段", () => {
+      for (const level of ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const) {
+        expect(parseLaneCommand({ kind: "thinking-level", level, extra: "dropped" }))
+          .toEqual({ kind: "thinking-level", level });
+      }
+    });
+
+    it("未知或缺失的思考档位当场抛，不静默回落成 off", () => {
+      for (const level of [undefined, null, "", "auto", "ultra", 2, {}]) {
+        expect(() => parseLaneCommand({ kind: "thinking-level", level })).toThrow(LaneCommandError);
+      }
+    });
+  });
 });

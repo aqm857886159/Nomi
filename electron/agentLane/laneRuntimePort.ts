@@ -292,6 +292,7 @@ export type OpenLane = (options: OpenLaneOptions) => Promise<LaneHandle>
 
 export type OpenDesktopLaneWorkspace = (options: Omit<OpenLaneOptions, 'model'> & {
   model?: NomiModelConfig
+  modelPreview?: NomiModelConfig
   /** 项目级的待决出价读口（见 `LaneWorkspaceProjection.spend`）。给函数不给快照，理由同 `tasks`。 */
   spend?: () => PendingSpendRead
   approval: LaneApprovalOptions

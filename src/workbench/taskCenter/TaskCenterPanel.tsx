@@ -52,10 +52,11 @@ import { ProductionRunTaskCard } from '../production/ProductionRunTaskCard'
 import { useProductionStatus } from '../production/useProductionStatus'
 import { logRendererError } from '../../desktop/rendererLog'
 import { TaskRow } from './TaskCenterRow'
+import { setTaskCenterOverlayRect } from './taskCenterOverlayStore'
 
 export { TaskRow }
 
-const PANEL_WIDTH = 380
+const PANEL_WIDTH = 368
 const RIGHT_OFFSET = 12
 const EMPTY_VIEW: TaskCenterView = {
   rows: [],
@@ -142,7 +143,12 @@ function buildBatchGroups(generationRows: readonly TaskCenterRow[]): {
 
 export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, exportJobs, onRevealProductionRun, onRevealNode }: Props): JSX.Element | null {
   const { t, i18n } = useTranslation()
-  const panelRef = React.useRef<HTMLDivElement>(null)
+  const panelRef = React.useRef<HTMLDivElement | null>(null)
+  const [panelNode, setPanelNode] = React.useState<HTMLDivElement | null>(null)
+  const attachPanelRef = React.useCallback((node: HTMLDivElement | null) => {
+    panelRef.current = node
+    setPanelNode(node)
+  }, [])
   const [actionErrors, setActionErrors] = React.useState<Record<string, string>>({})
   const [collapsedGroups, setCollapsedGroups] = React.useState<Record<string, boolean>>({})
   // 渲染时现算，别提到模块作用域：模块常量在 import 那一刻定死，拿不到 platform 就悄悄
@@ -165,6 +171,35 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
   }, [opened, onClose])
+
+  React.useLayoutEffect(() => {
+    if (!opened || !panelNode) {
+      setTaskCenterOverlayRect(null)
+      return undefined
+    }
+    const syncRect = () => {
+      const box = panelNode.getBoundingClientRect()
+      if (box.width <= 0 || box.height <= 0) {
+        setTaskCenterOverlayRect(null)
+        return
+      }
+      setTaskCenterOverlayRect({
+        top: Math.round(box.top),
+        bottom: Math.round(box.bottom),
+        left: Math.round(box.left),
+        right: Math.round(box.right),
+      })
+    }
+    syncRect()
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncRect) : null
+    observer?.observe(panelNode)
+    window.addEventListener('resize', syncRect)
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', syncRect)
+      setTaskCenterOverlayRect(null)
+    }
+  }, [opened, panelNode])
 
   const { getFloatingProps } = useFloatingOutsideDismiss({
     open: opened,
@@ -332,11 +367,12 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
   return (
     <Portal>
       <div
-        ref={panelRef}
+        ref={attachPanelRef}
         {...getFloatingProps()}
         role="dialog"
         aria-label={t('taskCenter.title')}
         data-nomi-right-panel="tasks"
+        data-board="task-center.compact-non-overlap"
         // app-no-drag：与模型设置浮卡同因同治（issue #58）——Portal 到 body 的浮层不是窗口栏后代，
         // 拿不到窗口栏内的拖拽豁免，压在 Windows 自绘拖拽带上的按钮点击会被系统当拖窗口吞掉。
         className="app-no-drag motion-safe:animate-nomi-panel-pop flex flex-col overflow-hidden border border-nomi-line bg-nomi-paper shadow-nomi-lg"
@@ -345,14 +381,14 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
           top: topOffset,
           right: RIGHT_OFFSET,
           width: `min(${PANEL_WIDTH}px, calc(100vw - 24px))`,
-          maxHeight: `calc(100vh - ${topOffset + 16}px)`,
+          maxHeight: `min(292px, calc(42vh), calc(100vh - ${topOffset + 16}px))`,
           borderRadius: 'var(--nomi-radius-lg)',
           zIndex: NOMI_OVERLAY_Z_INDEX.floatingPanel,
         }}
       >
-        <div className="flex items-center gap-2 border-b border-nomi-line px-3.5 pb-2.5 pt-3">
+        <div className="flex h-9 shrink-0 items-center gap-2 border-b border-nomi-line px-3">
           <IconProgress size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="text-nomi-ink-80" aria-hidden="true" />
-          <span className="text-title text-nomi-ink">{t('taskCenter.title')}</span>
+          <span className="text-body-sm font-semibold text-nomi-ink">{t('taskCenter.title')}</span>
           <span className="flex-1" />
           <WorkbenchIconButton
             icon={<IconX />}
@@ -364,7 +400,7 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
         </div>
 
         {summary.pausedBatchId ? (
-          <div className="flex flex-col gap-1.5 border-b border-nomi-line bg-nomi-ink-05 px-3.5 py-2.5">
+          <div className="flex flex-col gap-1 border-b border-nomi-line bg-nomi-ink-05 px-3 py-2">
             <div className="flex items-start gap-1.5 text-caption text-nomi-ink">
               <IconAlertTriangle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="mt-0.5 shrink-0 text-nomi-danger" aria-hidden="true" />
               <span>{t('taskCenter.brake.title')}</span>
@@ -381,7 +417,7 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
           </div>
         ) : null}
 
-        <div className="min-h-0 flex-1 overflow-y-auto py-1">
+        <div className="min-h-0 flex-1 overflow-y-auto py-0.5">
           {TASK_CENTER_GROUPS.map((group) => {
             const groupRows = nonGenerationRows.filter((row) => row.group === group)
             if (groupRows.length === 0) return null
@@ -410,7 +446,7 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
               >
                 <div
                   data-task-section={batch.dominantGroup}
-                  className="flex items-center gap-1 px-2.5 pb-1 pt-2 text-micro text-nomi-ink-80"
+                  className="flex items-center gap-1 px-2.5 pb-0.5 pt-1.5 text-micro text-nomi-ink-80"
                 >
                   <WorkbenchIconButton
                     icon={collapsed ? <IconChevronRight /> : <IconChevronDown />}
@@ -464,7 +500,7 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
             >
               <div
                 data-task-section={standaloneHasActive ? 'running' : 'done'}
-                className="flex items-center gap-1 px-2.5 pb-1 pt-2 text-micro text-nomi-ink-60"
+                className="flex items-center gap-1 px-2.5 pb-0.5 pt-1.5 text-micro text-nomi-ink-60"
               >
                 <WorkbenchIconButton
                   icon={isStandaloneCollapsed ? <IconChevronRight /> : <IconChevronDown />}
@@ -505,10 +541,10 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
           {allRows.length === 0 ? (
             <DesignEmptyState
               density="inline"
-              icon={<IconProgress size={ICON_TIERS.empty.size} stroke={ICON_TIERS.empty.stroke} className="text-nomi-ink-30" />}
+              icon={<IconProgress size={ICON_TIERS.bar.size} stroke={ICON_TIERS.bar.stroke} className="text-nomi-ink-30" />}
               title={t('taskCenter.empty.title')}
               description={t('taskCenter.empty.hint')}
-              className="px-3.5 py-9"
+              className="px-3 py-3.5"
             />
           ) : null}
         </div>
@@ -516,7 +552,7 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
         {footerText ? (
           <div
             data-task-ledger-footer="true"
-            className="flex items-center gap-2 border-t border-nomi-line px-3.5 py-2 text-micro tabular-nums text-nomi-ink-60"
+            className="flex items-center gap-2 border-t border-nomi-line px-3 py-1.5 text-micro tabular-nums text-nomi-ink-60"
           >
             <span>{footerText}</span>
           </div>
@@ -535,7 +571,7 @@ const SECTION_ICONS: Record<TaskCenterGroup, React.ReactNode> = {
 
 function SectionHeader({ group, icon, label, count }: { group: TaskCenterGroup; icon: React.ReactNode; label: string; count: number }): JSX.Element {
   return (
-    <div data-task-section={group} className="flex items-center gap-1.5 px-3.5 pb-1 pt-2 text-micro text-nomi-ink-60">
+    <div data-task-section={group} className="flex items-center gap-1.5 px-3 pb-0.5 pt-1.5 text-micro text-nomi-ink-60">
       <span className="inline-flex text-nomi-ink-40">{icon}</span>
       <span>{label}</span>
       <span className="tabular-nums">{count}</span>

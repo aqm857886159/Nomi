@@ -12,8 +12,8 @@ import { DotMark } from './DotMark'
 import type { NomiEntryLook } from './nomiEntryLook'
 import { useNomiEntryView, type NomiEntryState } from './useNomiEntry'
 
-/** 入口里那张脸的边长（按钮 28，四周各留 1）。 */
-const NOMI_ENTRY_FACE_SIZE = 26
+/** 入口里那张脸的边长（按钮 32，舞台 28，四周平衡留白）。 */
+const NOMI_ENTRY_FACE_SIZE = 28
 
 type NomiEntryButtonProps = {
   look: NomiEntryLook
@@ -41,7 +41,7 @@ export const NomiEntryButton = React.forwardRef<HTMLButtonElement, NomiEntryButt
         'group/entry',
         capsule
           ? cn(
-            'app-no-drag relative inline-flex h-7 shrink-0 items-center gap-1.5 rounded-pill border-0 pl-2 pr-2.5',
+            'app-no-drag relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-pill border-0 pl-2 pr-2.5',
             'bg-nomi-warning-soft text-nomi-warning-ink ring-1 ring-inset ring-nomi-warning-edge',
             'focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink',
           )
@@ -69,14 +69,14 @@ export const NomiEntryButton = React.forwardRef<HTMLButtonElement, NomiEntryButt
         <IconLayoutSidebarRightCollapse aria-hidden="true" data-nomi-entry-toggle="" />
       ) : (
         <>
-          {/* 脸的舞台下沿比上沿多留一个形象单位：整体上移 1px，让 22u 的身体在 28px 钮里正中。 */}
-          <span className="pointer-events-none absolute left-px top-0 block size-[26px]" aria-hidden="true">
+          {/* 脸的舞台 28u 居于 32px 按钮中央（上移 1px 让 22u 身体视觉正中）。 */}
+          <span className="pointer-events-none absolute left-0.5 top-px block size-7" aria-hidden="true">
             <NomiAgentFace pose={look.status} size={NOMI_ENTRY_FACE_SIZE} className="[&_[data-nomi-agent-body]]:shadow-none" ringProps={{ 'data-nomi-entry-progress': true }} />
           </span>
           {look.badge ? (
             <span
               className={cn(
-                'pointer-events-none absolute -top-1 right-0 h-3.5 min-w-3.5 rounded-pill px-1 text-center text-micro font-semibold leading-[14px] tabular-nums',
+                'pointer-events-none absolute -top-0.5 right-0 h-3.5 min-w-3.5 rounded-pill px-1 text-center text-micro font-semibold leading-[14px] tabular-nums',
                 'bg-nomi-warning-soft text-nomi-warning-ink shadow-[inset_0_0_0_1px_var(--nomi-warning-edge)] ring-2',
                 under,
               )}
@@ -86,7 +86,7 @@ export const NomiEntryButton = React.forwardRef<HTMLButtonElement, NomiEntryButt
               {look.badge}
             </span>
           ) : null}
-          {look.dot ? <DotMark tone={look.dot === 'failed' ? 'danger' : 'accent'} className={cn('right-px top-0.5 size-[7px]', under)} data-nomi-entry-dot={look.dot} /> : null}
+          {look.dot ? <DotMark tone={look.dot === 'failed' ? 'danger' : 'accent'} className={cn('right-0.5 top-1 size-[7px]', under)} data-nomi-entry-dot={look.dot} /> : null}
         </>
       )}
     </button>

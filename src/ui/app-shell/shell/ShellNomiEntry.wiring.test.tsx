@@ -663,7 +663,7 @@ describe('顶栏入口侧接线 ②：点开聚焦 / ⌘J（入口点击与快�
 
     // 收起态点开：useNomiEntry.toggle → openAgent + requestResidentComposerFocus → 接收端落焦点。
     mounted.clickEntry()
-    expect(mounted.hostForm()).toBe('float')
+    expect(mounted.hostForm()).toBe('dock')
     expect(mounted.mustEntry().getAttribute('aria-pressed')).toBe('true')
     expect(useResidentComposerFocusStore.getState().request, '点开顶栏入口后必须发出聚焦请求').not.toBeNull()
     env.flushRaf()
@@ -688,7 +688,7 @@ describe('顶栏入口侧接线 ②：点开聚焦 / ⌘J（入口点击与快�
 
     const cmdJ = mounted.pressShortcut('j', { metaKey: true })
     expect(cmdJ.prevented).toBe(true)
-    expect(mounted.hostForm()).toBe('float')
+    expect(mounted.hostForm()).toBe('dock')
     expect(mounted.mustEntry().getAttribute('aria-pressed')).toBe('true')
     expect(useResidentComposerFocusStore.getState().request, '⌘J 必须发出聚焦请求').not.toBeNull()
     env.flushRaf()
@@ -700,7 +700,7 @@ describe('顶栏入口侧接线 ②：点开聚焦 / ⌘J（入口点击与快�
     expect(mounted.editor.view.hasFocus()).toBe(false)
     const ctrlJ = mounted.pressShortcut('J', { ctrlKey: true })
     expect(ctrlJ.prevented).toBe(true)
-    expect(mounted.hostForm()).toBe('float')
+    expect(mounted.hostForm()).toBe('dock')
     expect(useResidentComposerFocusStore.getState().request, '展开态按 Ctrl+J 仍必须发出聚焦请求').not.toBeNull()
     env.flushRaf()
     expect(mounted.editor.view.hasFocus()).toBe(true)

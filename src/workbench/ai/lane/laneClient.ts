@@ -13,7 +13,7 @@
 // `laneComposerIntent`，与主进程侧的验收门共用同一份。这一层只是照着它发命令。
 //
 import type {
-  LaneApprovalAction, LaneProjection, LaneSummary,
+  LaneApprovalAction, LaneProjection, LaneSummary, LaneThinkingLevel,
   LaneWorkspaceProjection,
 } from '../../../../electron/shared/agentLane/laneContracts'
 import type { ProjectBinding } from '../../../../electron/shared/projectBinding'
@@ -76,6 +76,8 @@ export interface LaneClient {
   connectionFailure(): LaneCommandResult | null
   close(): Promise<void>
   setPolicy(policy: LaneComposerContext['approvalPolicy']): Promise<LaneCommandResult>
+  setModel(model?: LaneComposerContext['model']): Promise<LaneCommandResult>
+  setThinkingLevel(level: LaneThinkingLevel, expected?: LaneConversationAddress): Promise<LaneCommandResult>
   context(): Readonly<{ subscriptionId: string; binding: ProjectBinding }> | null
   conversation(): LaneConversationAddress | null
   /** Capture this opening/reopening before any caller waits for catalogs or files. No conversation → throws `agent_lane_closed`, never a silent null. */
@@ -233,7 +235,8 @@ export function createLaneClient(bridge: LaneBridge | undefined = resolveLaneBri
     const startedBridge = bridge
     const startedEpoch = epoch
     const scoped = command.kind === 'prompt' || command.kind === 'steer' || command.kind === 'follow-up'
-      || command.kind === 'abort' || command.kind === 'approval' || command.kind === 'cancel-queued' || command.kind === 'history-older'
+      || command.kind === 'abort' || command.kind === 'approval' || command.kind === 'cancel-queued'
+      || command.kind === 'history-older' || command.kind === 'thinking-level'
     let address = scoped ? expected ?? conversation() : null
     // open / close 本身不能等自己（那是死锁），只有「装进这条对话」的命令要等。
     if (opening && command.kind !== 'workspace-open' && command.kind !== 'workspace-close') {
@@ -310,6 +313,8 @@ export function createLaneClient(bridge: LaneBridge | undefined = resolveLaneBri
       }
     },
     setPolicy: (policy) => send({ kind: 'workspace-policy', policy }),
+    setModel: (model) => send({ kind: 'workspace-model', ...(model ? { model } : {}) }),
+    setThinkingLevel: (level, expected) => send({ kind: 'thinking-level', level }, expected),
     context: () => current,
     conversation,
     prepareInput,

@@ -6,7 +6,7 @@ import type { ProjectBinding } from '../projectBinding'
 import type { ProjectAgentApprovalPolicy } from '../agentCapabilities/capabilityApprovalPolicy';
 import type { AgentContextSnapshot } from '../agentContextSnapshot'
 import type { PreconditionSet, TargetRef } from '../capabilityTargeting'
-import type { LaneCommand, LaneCommandOutcome, LaneConversationRef, LaneProjection } from './laneContracts'
+import type { LaneCommand, LaneCommandOutcome, LaneConversationRef, LaneProjection, LaneThinkingLevel } from './laneContracts'
 import type { LaneErrorCode } from './laneErrorCodes'
 import type { ProjectAgentProposalReceiptWrite, ProjectAgentProposalReceiptTransition, ProjectAgentProposalReceiptClear, ProjectAgentProposalReceiptView } from '../projectAgentProposalReceipt'
 
@@ -14,6 +14,7 @@ import type { ProjectAgentProposalReceiptWrite, ProjectAgentProposalReceiptTrans
 export interface LaneComposerContext {
   storyboardTarget?: StoryboardRequestTarget
   model?: { vendorKey: string; modelKey: string }
+  thinkingLevel?: LaneThinkingLevel
   approvalPolicy: ProjectAgentApprovalPolicy
   documentId?: string
   target?: TargetRef
@@ -70,6 +71,7 @@ export type LaneDesktopCommand = (LaneCommand | LaneReceiptCommand
   | { kind: 'workspace-open'; binding: ProjectBinding; model?: LaneComposerContext['model'] }
   | { kind: 'workspace-close' }
   | { kind: 'workspace-policy'; policy: ProjectAgentApprovalPolicy }
+  | { kind: 'workspace-model'; model?: LaneComposerContext['model'] }
 ) & { workspaceId?: string; expectedLane?: string; expectedSessionId?: string; context?: LaneComposerContext }
 
 export interface LaneRestoredDesktopInput {

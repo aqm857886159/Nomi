@@ -47,11 +47,11 @@ type SurfacePrefs = Prefs & {
   float: FloatRect | null
 }
 
-/** 默认：画布与列表 = 收起（入口在顶栏）、点开是浮窗；创作、分镜、预览 = 停靠右侧（拍板稿各页默认，同改存法前）。 */
+/** 默认：画布与列表 = 收起（入口在顶栏）、点开停靠右侧推挤画布不遮挡节点（UxU1AgentTopbar 板 agent.dock-default，小窗仍可手动切换）；创作、分镜、预览 = 停靠右侧。 */
 export const AGENT_FORM_DEFAULTS: Record<AgentFormSurface, Prefs> = {
   creation: { placement: 'dock', collapsed: false },
   storyboard: { placement: 'dock', collapsed: false },
-  generation: { placement: 'float', collapsed: true },
+  generation: { placement: 'dock', collapsed: true },
   preview: { placement: 'dock', collapsed: false },
 }
 

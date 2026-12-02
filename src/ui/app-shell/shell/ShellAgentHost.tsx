@@ -18,10 +18,11 @@ import { useTranslation } from 'react-i18next'
 import { Rnd } from 'react-rnd'
 import { createHtmlPortalNode, InPortal, OutPortal, type HtmlPortalNode } from 'react-reverse-portal'
 import { IconLayoutSidebarRight, IconLayoutSidebarRightCollapse, IconPictureInPicture } from '@tabler/icons-react'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../design'
+import { ICON_TIERS, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../design'
 import { modalInputLayerCovers } from '../../../design/modalInputLayer'
 import { cn } from '../../../utils/cn'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
+import { useTaskCenterOverlayStore } from '../../../workbench/taskCenter/taskCenterOverlayStore'
 import { useResidentActivityStore } from '../../../workbench/ai/residentActivity'
 import { requestResidentComposerFocus } from '../../../workbench/ai/residentComposerFocus'
 import { AgentPanelHeaderSlotContext, type AgentPanelHeaderSlot } from './agentPanelHeaderSlot'
@@ -63,30 +64,47 @@ function useAreaSize(node: HTMLElement | null): { width: number; height: number 
   return size
 }
 
-/** 面板头部右端：收起 · 浮窗 · 停靠 三选一，当前形态高亮（CanvasAgent 板 .form；第一项见 NomiEntryTopbar 板 panel.form-switch）。 */
+/** 面板头部右端：形态互切（停靠 ↔ 小窗）· 收起 两颗单层 28×28 按钮（UxU1AgentTopbar 板 agent.header.crisp-single-tier）。 */
 function FormSwitch({ surface, form }: { surface: AgentFormSurface; form: AgentForm }): JSX.Element {
   const { t } = useTranslation()
   const narrow = useAgentWindowNarrow()
-  // data-agent-form-to 写动作（collapse / float / dock），id 是形态本身。
-  const options: { id: AgentForm; to: 'collapse' | 'float' | 'dock'; label: string; icon: JSX.Element }[] = [
-    { id: 'collapsed', to: 'collapse', label: t('appShell.agent.withShortcut', { label: t('appShell.agent.toCollapse'), shortcut: `${MOD}\\` }), icon: <IconLayoutSidebarRightCollapse size={15} stroke={1.5} aria-hidden="true" /> },
-    { id: 'float', to: 'float', label: t('appShell.agent.toFloat'), icon: <IconPictureInPicture size={15} stroke={1.5} aria-hidden="true" /> },
-    { id: 'dock', to: 'dock', label: t('appShell.agent.toDock'), icon: <IconLayoutSidebarRight size={15} stroke={1.5} aria-hidden="true" /> },
+  const nextPlacement = form === 'dock' ? 'float' : 'dock'
+  // data-agent-form-to 写动作（float / dock / collapse），与单层 28×28 头部历史钮同尺（size-7 + 16px tool 档图标）。
+  const options: { key: string; to: 'collapse' | 'float' | 'dock'; label: string; icon: JSX.Element; blocked: boolean }[] = [
+    nextPlacement === 'float'
+      ? {
+          key: 'placement',
+          to: 'float',
+          label: t('appShell.agent.toFloat'),
+          icon: <IconPictureInPicture size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden="true" />,
+          blocked: false,
+        }
+      : {
+          key: 'placement',
+          to: 'dock',
+          label: t('appShell.agent.toDock'),
+          icon: <IconLayoutSidebarRight size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden="true" />,
+          blocked: narrow,
+        },
+    {
+      key: 'collapse',
+      to: 'collapse',
+      label: t('appShell.agent.withShortcut', { label: t('appShell.agent.toCollapse'), shortcut: `${MOD}\\` }),
+      icon: <IconLayoutSidebarRightCollapse size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden="true" />,
+      blocked: false,
+    },
   ]
   const narrowHint = t('appShell.agent.dockNarrow', { width: NARROW_TIER_WIDTH })
   return (
     <TooltipProvider delayDuration={250} disableHoverableContent>
-      <span className="ml-0.5 inline-flex h-7 shrink-0 items-center gap-0.5 rounded-pill bg-nomi-ink-05 p-0.5" role="radiogroup" aria-label={t('appShell.agent.formMenu')} data-agent-form-switch>
+      <span className="inline-flex shrink-0 items-center gap-0.5" role="group" aria-label={t('appShell.agent.formMenu')} data-agent-form-switch>
         {options.map((option) => {
-          const on = option.id === form
           // 窄窗档里「停靠」放不下：变灰、点了不动，悬停说为什么、什么时候自己回来（WindowNarrow 板 agent.form-switch-dock-disabled）。
-          const blocked = narrow && option.id === 'dock'
+          const { blocked } = option
           const button = (
             <button
-              key={option.id}
+              key={option.key}
               type="button"
-              role="radio"
-              aria-checked={on}
               aria-disabled={blocked || undefined}
               aria-label={blocked ? `${option.label} · ${narrowHint}` : option.label}
               title={blocked ? undefined : option.label}
@@ -94,18 +112,18 @@ function FormSwitch({ surface, form }: { surface: AgentFormSurface; form: AgentF
               data-agent-form-blocked={blocked ? 'narrow' : undefined}
               onClick={() => {
                 if (blocked) return
-                if (option.id === 'collapsed') collapseAgent(surface)
+                if (option.to === 'collapse') collapseAgent(surface)
                 else {
-                  chooseAgentPlacement(surface, option.id)
+                  chooseAgentPlacement(surface, option.to)
                   requestResidentComposerFocus()
                 }
               }}
               className={cn(
-                'grid h-6 w-7 place-items-center rounded-pill border-0 p-0 transition-[background,color,box-shadow] duration-nomi-fast',
+                'grid size-7 shrink-0 place-items-center rounded-nomi-sm border-0 bg-transparent p-0 transition-[background,color] duration-nomi-fast',
                 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink',
                 blocked
-                  ? 'cursor-not-allowed bg-transparent text-nomi-ink-30'
-                  : on ? 'bg-nomi-paper text-nomi-ink shadow-nomi-sm' : 'bg-transparent text-nomi-ink-60 hover:text-nomi-ink',
+                  ? 'cursor-not-allowed text-nomi-ink-30'
+                  : 'text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink',
               )}
             >
               {option.icon}
@@ -113,7 +131,7 @@ function FormSwitch({ surface, form }: { surface: AgentFormSurface; form: AgentF
           )
           if (!blocked) return button
           return (
-            <Tooltip key={option.id}>
+            <Tooltip key={option.key}>
               <TooltipTrigger asChild>{button}</TooltipTrigger>
               <TooltipContent side="top" data-agent-form-blocked-hint>{narrowHint}</TooltipContent>
             </Tooltip>
@@ -124,39 +142,60 @@ function FormSwitch({ surface, form }: { surface: AgentFormSurface; form: AgentF
   )
 }
 
-function AgentFloat({ surface, area, children }: { surface: AgentFormSurface; area: { width: number; height: number }; children: React.ReactNode }): JSX.Element | null {
+function AgentFloat({
+  surface,
+  area,
+  layerNode,
+  children,
+}: {
+  surface: AgentFormSurface
+  area: { width: number; height: number }
+  layerNode: HTMLElement | null
+  children: React.ReactNode
+}): JSX.Element | null {
   const { t } = useTranslation()
   const stored = useAgentFormStore((state) => state.bySurface[surface].float)
   const setFloatRect = useAgentFormStore((state) => state.setFloatRect)
+  const taskRect = useTaskCenterOverlayStore((state) => state.rect)
   if (!area.width || !area.height) return null
-  const rect = clampRect(stored ?? defaultFloatRect(area), area)
+  const baseRect = clampRect(stored ?? defaultFloatRect(area), area)
+  let effectiveY = baseRect.y
+  let effectiveHeight = baseRect.height
+  if (taskRect && layerNode) {
+    const layerBox = layerNode.getBoundingClientRect()
+    const floatLeft = layerBox.left + baseRect.x
+    const floatRight = floatLeft + baseRect.width
+    const overlapsHorizontally = floatRight > taskRect.left + 4 && floatLeft < taskRect.right - 4
+    if (overlapsHorizontally) {
+      const clearanceTop = Math.max(0, Math.ceil(taskRect.bottom + 8 - layerBox.top))
+      if (clearanceTop > effectiveY) {
+        effectiveY = Math.min(clearanceTop, Math.max(0, area.height - 200))
+        const availableHeight = Math.max(180, area.height - effectiveY - 8)
+        effectiveHeight = Math.min(baseRect.height, availableHeight)
+      }
+    }
+  }
   return (
     <Rnd
       className="pointer-events-auto"
       bounds="parent"
-      size={{ width: rect.width, height: rect.height }}
-      position={{ x: rect.x, y: rect.y }}
+      size={{ width: baseRect.width, height: effectiveHeight }}
+      position={{ x: baseRect.x, y: effectiveY }}
       minWidth={Math.min(FLOAT_MIN.width, area.width)}
-      minHeight={Math.min(FLOAT_MIN.height, area.height)}
+      minHeight={Math.min(FLOAT_MIN.height, effectiveHeight, area.height)}
       dragHandleClassName={DRAG_HANDLE}
-      cancel="button, input, textarea, [contenteditable='true'], [role='menu'], [role='radiogroup']"
-      onDragStop={(_event, data) => setFloatRect(surface, { ...rect, x: data.x, y: data.y })}
+      cancel="button, input, textarea, [contenteditable='true'], [role='menu'], [role='group'], [role='radiogroup']"
+      onDragStop={(_event, data) => setFloatRect(surface, { ...baseRect, x: data.x, y: data.y })}
       onResizeStop={(_event, _direction, element, _delta, position) => setFloatRect(surface, {
         x: position.x, y: position.y, width: element.offsetWidth, height: element.offsetHeight,
       })}
     >
       <section
-        className="relative size-full overflow-hidden rounded-nomi-lg bg-nomi-paper shadow-nomi-lg ring-1 ring-nomi-line-soft [&_[data-v4-panel]]:rounded-none [&_[data-v4-panel]]:ring-0"
+        className="relative size-full overflow-hidden rounded-nomi-lg bg-nomi-paper shadow-nomi-lg ring-1 ring-nomi-line [&_[data-v4-panel]]:rounded-none [&_[data-v4-panel]]:ring-0"
         aria-label={t('appShell.agent.floatAria')}
         data-agent-float={surface}
+        data-board="agent.float.clean-chrome"
       >
-        {/* 顶部中间六个点 = 拖动手柄的样子（真正的手柄是整条头部）；左上角折线 = 改大小的角。 */}
-        <svg className={cn(DRAG_HANDLE, 'absolute left-1/2 top-0.5 z-[2] h-2.5 w-5 -translate-x-1/2 cursor-move text-nomi-ink-30')} viewBox="0 0 20 10" aria-hidden="true">
-          {[4, 10, 16].flatMap((cx) => [3, 7].map((cy) => <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="1.2" fill="currentColor" />))}
-        </svg>
-        <svg className="pointer-events-none absolute left-[3px] top-[3px] z-[2] size-2.5 text-nomi-ink-30" viewBox="0 0 10 10" aria-hidden="true">
-          <path d="M1 9V1h8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-        </svg>
         {children}
       </section>
     </Rnd>
@@ -277,9 +316,9 @@ export function ShellAgentHost({
     attributes: { style: 'display:flex;flex-direction:column;width:100%;height:100%;min-width:0;min-height:0', 'data-agent-portal': 'true' },
   }))
   const panelOut = <OutPortal node={panelNode} />
-  const floating = form === 'float' ? <AgentFloat surface={surface} area={area}>{panelOut}</AgentFloat> : null
+  const floating = form === 'float' ? <AgentFloat surface={surface} area={area} layerNode={layer}>{panelOut}</AgentFloat> : null
   return (
-    <div ref={setOwnLayer} className="pointer-events-none absolute inset-0 z-[60]" data-shell-agent-layer data-agent-form={form}>
+    <div ref={setOwnLayer} className="pointer-events-none absolute inset-0 z-[60]" data-shell-agent-layer data-agent-form={form} data-board="agent.dock-default">
       <InPortal node={panelNode}>
         <AgentPanelHeaderSlotContext.Provider value={slot}>{agent}</AgentPanelHeaderSlotContext.Provider>
       </InPortal>

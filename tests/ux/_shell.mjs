@@ -52,7 +52,9 @@ export const NOMI_ENTRY_COLLAPSED = `${NOMI_ENTRY}[aria-pressed="false"]`
 /** 面板头部「收起」= 形态三选一里的第一项。 */
 export const COLLAPSE_BUTTON = '[data-agent-form-to="collapse"]'
 const TO_DOCK = '[data-agent-form-to="dock"]'
+const TO_FLOAT = '[data-agent-form-to="float"]'
 const DOCK_LAYER = '[data-shell-agent-layer][data-agent-form="dock"]'
+const FLOAT_LAYER = '[data-shell-agent-layer][data-agent-form="float"]'
 
 const PROJECT_MENU = '[data-shell-project-menu]'
 const BACK_TO_LIBRARY_ITEM = new RegExp(`^(${alternatives(['appShell.topbar.backToLibrary'])})$`)
@@ -112,6 +114,10 @@ export async function ensureAgentPanelOpen(win, label = '展开常驻 Agent 面�
   if (form === 'dock' && (await win.locator(DOCK_LAYER).count()) < 1) {
     await clickOrFail(win.locator(`${AGENT_PANEL} ${TO_DOCK}`).first(), `${label}（切到停靠）`, budget)
     await expect(win.locator(DOCK_LAYER).first(), `${label}：点了「停靠」仍不是停靠形态`).toBeAttached(budget)
+  }
+  if (form === 'float' && (await win.locator(FLOAT_LAYER).count()) < 1) {
+    await clickOrFail(win.locator(`${AGENT_PANEL} ${TO_FLOAT}`).first(), `${label}（切到浮窗）`, budget)
+    await expect(win.locator(FLOAT_LAYER).first(), `${label}：点了「浮窗」仍不是浮窗形态`).toBeAttached(budget)
   }
 }
 

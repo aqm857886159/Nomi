@@ -19,7 +19,7 @@ import { buildProductionRunTaskRows, mergeProductionRunSummaries, productionRunT
 import { buildExportJobTaskRows, exportJobTaskLabels } from './exportJobTaskCenter'
 import { useBatchFinishNotifier } from './useBatchFinishNotifier'
 
-const RING_RADIUS = 11
+const RING_RADIUS = 13
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
 
 type Props = {
@@ -154,7 +154,7 @@ export function TaskCenterButton({ projectId, onRevealNode }: Props): JSX.Elemen
             <WorkbenchButton
               className={cn(
                 'app-no-drag relative',
-                'inline-flex h-7 w-7 items-center justify-center p-0',
+                'inline-flex h-8 w-8 items-center justify-center p-0',
                 'rounded-nomi-sm border-0 bg-transparent font-inherit text-body-sm',
                 'transition-[background,color] duration-nomi-fast ease-nomi-fast',
                 'hover:bg-nomi-ink-05 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink',
@@ -177,10 +177,10 @@ export function TaskCenterButton({ projectId, onRevealNode }: Props): JSX.Elemen
                   data-task-center-ring="true"
                   className="pointer-events-none absolute inset-0 flex items-center justify-center"
                 >
-                  <svg viewBox="0 0 26 26" className="h-[26px] w-[26px] -rotate-90">
+                  <svg viewBox="0 0 30 30" className="h-[30px] w-[30px] -rotate-90">
                     <circle
-                      cx="13"
-                      cy="13"
+                      cx="15"
+                      cy="15"
                       r={RING_RADIUS}
                       fill="none"
                       stroke="currentColor"
@@ -188,8 +188,8 @@ export function TaskCenterButton({ projectId, onRevealNode }: Props): JSX.Elemen
                       strokeWidth="1.75"
                     />
                     <circle
-                      cx="13"
-                      cy="13"
+                      cx="15"
+                      cy="15"
                       r={RING_RADIUS}
                       fill="none"
                       stroke="var(--nomi-accent)"
@@ -206,7 +206,7 @@ export function TaskCenterButton({ projectId, onRevealNode }: Props): JSX.Elemen
                 <span
                   aria-hidden="true"
                   data-task-center-dot="true"
-                  className="pointer-events-none absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-nomi-danger ring-[1.5px] ring-nomi-chrome"
+                  className="pointer-events-none absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-nomi-danger ring-[1.5px] ring-nomi-chrome"
                 />
               ) : null}
             </WorkbenchButton>
