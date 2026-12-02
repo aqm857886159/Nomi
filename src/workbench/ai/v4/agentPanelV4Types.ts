@@ -90,8 +90,8 @@ export type ComposerMode = 'idle' | 'running' | 'reference'
 /** 权限三档 = 合同里的 approvalPolicy.mode，不是第二份词表。 */
 export type PermissionTier = ProjectAgentApprovalPolicy['mode']
 
-/** composer 底栏可弹的三个层，一次只开一个。 */
-export type ComposerPopover = 'model' | 'skill' | 'permission'
+/** composer 底栏可弹的四个层，一次只开一个。 */
+export type ComposerPopover = 'model' | 'thinking' | 'skill' | 'permission'
 
 export type V4ChipKind = 'file' | 'skill' | 'prompt' | 'clip'
 export type V4Chip = Readonly<{ reference?: { url: string; kind:'image'|'video'|'audio'; index:number }; id?: string; kind: V4ChipKind; label: string; description?: string; cover?: string; preview?: { url: string; type: 'image' | 'video' }; illustration?: boolean }>

@@ -624,9 +624,9 @@ async function runRound({ locale, scheme, tag, projectName }) {
       check(`${BOARD.entry} D3 / C4 提示以「${collapseLead} · ${status('dockNeedsConfirm', { count: 2 })}」开头`, Boolean(tip?.text?.startsWith(`${collapseLead} · ${status('dockNeedsConfirm', { count: 2 })}`)), tip?.text ?? '没出提示')
       await shot(win, 'open-pending-2-1440', true)
       await shot(win, 'open-pending-2-1440-full')
-      // K1：面板头只有 收起 / 浮窗 / 停靠。
+      // K1：面板头单层形态切换（停靠时显示切小窗 float + 收起 collapse）。
       const forms = await win.locator(`${AGENT_PANEL} [data-agent-form-to]`).evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-agent-form-to')))
-      check(`${BOARD.formSwitch} K1 形态切换只有 collapse / float / dock`, forms.join(',') === 'collapse,float,dock', forms.join(','))
+      check(`${BOARD.formSwitch} K1 形态切换只有 float / collapse`, forms.join(',') === 'float,collapse', forms.join(','))
       const collapseTitle = await win.locator(`${AGENT_PANEL} [data-agent-form-to="collapse"]`).first().getAttribute('title').catch(() => null)
       check(`${BOARD.formSwitch} K1「收起」悬停写「${t('appShell.agent.withShortcut', { label: t('appShell.agent.toCollapse'), shortcut: '⌘\\' })}」`, collapseTitle === t('appShell.agent.withShortcut', { label: t('appShell.agent.toCollapse'), shortcut: '⌘\\' }), String(collapseTitle))
       if (locale === 'en') check(`${BOARD.formSwitch} K1 英文轨：「收起」悬停里没有中文字`, Boolean(collapseTitle) && englishOnly(collapseTitle), String(collapseTitle))

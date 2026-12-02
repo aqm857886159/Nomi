@@ -108,7 +108,7 @@ function useTopbarYield(
       const metas = [...segment.querySelectorAll('[data-stepper-meta]')].map(visibleWidth)
       if (metas.length > 0 && metas.every((width) => width > 0)) savings.current.meta = metas.reduce((sum, width) => sum + width + 6, 0)
       const exportButton = header.querySelector('[data-shell-export]')
-      if (exportButton && exportButton.getAttribute('data-shell-export-compact') !== 'true') savings.current.export = Math.max(0, visibleWidth(exportButton) - 28)
+      if (exportButton && exportButton.getAttribute('data-shell-export-compact') !== 'true') savings.current.export = Math.max(0, visibleWidth(exportButton) - 32)
       const updateLabel = header.querySelector('[data-update-badge] [data-update-label]')
       if (updateLabel && visibleWidth(updateLabel) > 0) savings.current.update = visibleWidth(updateLabel) + 6
       // 左簇项目名全藏起时的右沿：项目菜单的箭头（名字和箭头之间 gap-1）；改名输入框时就是输入框本身。
@@ -198,7 +198,7 @@ function ProjectMenu({
     }
     return (
       <input
-        className="app-no-drag h-7 w-[220px] min-w-0 rounded-nomi-sm border border-nomi-ink-40 bg-nomi-paper px-2 text-body-sm text-nomi-ink outline-none"
+        className="app-no-drag h-8 w-[220px] min-w-0 rounded-nomi-sm border border-nomi-ink-40 bg-nomi-paper px-2 text-body-sm text-nomi-ink outline-none"
         // 项目名是用户内容（按创建那刻的语言存的），不是 UI 文案：EN-DOM 断言网整棵豁免。
         data-user-content
         autoFocus
@@ -220,7 +220,7 @@ function ProjectMenu({
         ref={triggerRef}
         type="button"
         className={cn(
-          'app-no-drag inline-flex h-7 min-w-0 max-w-[260px] items-center gap-1 rounded-nomi-sm border-0 bg-transparent pl-2 pr-1.5',
+          'app-no-drag inline-flex h-8 min-w-0 max-w-[260px] items-center gap-1 rounded-nomi-sm border-0 bg-transparent pl-2 pr-1.5',
           'text-body-sm font-medium text-nomi-ink transition-colors hover:bg-nomi-ink-05',
           'focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink',
           open && 'bg-nomi-ink-10',
@@ -390,8 +390,8 @@ export function ShellTopBar({
                 onClick={peerBreadcrumb.onBack}
                 data-apimart-back
                 className={cn(
-                  'app-no-drag inline-flex h-[26px] min-w-0 max-w-[240px] cursor-pointer items-center gap-1 rounded-field border-0 bg-transparent pl-1.5 pr-2 font-inherit text-body-sm font-normal text-nomi-ink-60 transition-colors hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink',
-                  ICON_TIER_CLASSES.corner,
+                  'app-no-drag inline-flex h-8 min-w-0 max-w-[240px] cursor-pointer items-center gap-1 rounded-nomi-sm border-0 bg-transparent pl-1.5 pr-2 font-inherit text-body-sm font-normal text-nomi-ink-60 transition-colors hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink',
+                  ICON_TIER_CLASSES.tool,
                 )}
               >
                 <IconArrowLeft className="shrink-0" aria-hidden="true" />
@@ -415,14 +415,14 @@ export function ShellTopBar({
             同样绝对定位、不占位、不参与居中（槽在分段的右沿之外），跟着分段一起挪。 */}
         {workspaceMode && onWorkspaceModeChange ? (
           <div ref={segmentRef} className="absolute left-1/2 top-0 flex h-full -translate-x-1/2 items-center" style={shift > 0 ? { left: `calc(50% - ${shift}px)` } : undefined} data-shell-stage-center>
-            <span className="app-no-drag"><NomiStepper value={workspaceMode} onChange={onWorkspaceModeChange} meta={stepperMeta} hideMeta={step >= 3} /></span>
+            <span className="app-no-drag [&_nav]:h-8 [&_[data-mode]]:h-7"><NomiStepper value={workspaceMode} onChange={onWorkspaceModeChange} meta={stepperMeta} hideMeta={step >= 3} /></span>
             {workspaceMode === 'generation' ? (
               <span className="app-no-drag absolute left-full top-1/2 ml-2 -translate-y-1/2" data-shell-view-switcher-slot>{viewSwitcher}</span>
             ) : null}
           </div>
         ) : null}
 
-        <div ref={toolbarRef} className="flex h-full shrink-0 items-center justify-end gap-0.5 justify-self-end pr-2" role="toolbar" aria-label={t('appBar.globalActions')}>
+        <div ref={toolbarRef} className="flex h-full shrink-0 items-center justify-end gap-0.5 justify-self-end pr-2" role="toolbar" aria-label={t('appBar.globalActions')} data-board="topbar.right-actions-32">
           {workspaceMode === 'preview' ? (
             <>
               <span className="app-no-drag"><EditingLayoutMenu /></span>
@@ -433,12 +433,12 @@ export function ShellTopBar({
                 >
                   <WorkbenchButton
                     className={cn(
-                      'app-no-drag mx-1 inline-flex h-7 items-center gap-1.5 rounded-pill border-0 text-caption font-medium',
+                      'app-no-drag mx-1 inline-flex h-8 items-center gap-1.5 rounded-pill border-0 text-caption font-medium',
                       'bg-nomi-ink text-nomi-paper hover:bg-nomi-ink-80 disabled:pointer-events-none disabled:opacity-60',
-                      // 第 ① 步：同一颗钮只留图标（28 圆），悬停出字（外面那层 BarTooltip）。
-                      exportCompact ? 'w-7 justify-center px-0' : 'px-3',
+                      // 第 ① 步：同一颗钮只留图标（32 圆），悬停出字（外面那层 BarTooltip）。
+                      exportCompact ? 'w-8 justify-center px-0' : 'px-3',
                     )}
-                    iconTier="corner"
+                    iconTier="tool"
                     aria-label={exportLabel}
                     aria-busy={exportCancelling || undefined}
                     data-export-busy={exportBusy ? 'true' : 'false'}

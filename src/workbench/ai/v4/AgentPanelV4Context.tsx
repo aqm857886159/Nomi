@@ -95,8 +95,7 @@ function ContextDetails({ usage, labels, expanded = false, onToggle, rows }: Con
     >
       <V4Row as="summary"
         className={cn(
-          'h-[22px] cursor-pointer list-none rounded-pill border border-nomi-line text-micro font-normal text-nomi-ink-60',
-          percent === undefined ? 'px-2' : 'pl-[5px] pr-2',
+          'h-5 cursor-pointer list-none rounded-nomi-sm px-1.5 text-micro font-normal tabular-nums text-nomi-ink-40 transition-colors hover:bg-nomi-ink-05 hover:text-nomi-ink-60',
         )}
         aria-label={labels.context}
       >
@@ -119,7 +118,7 @@ function ContextDetails({ usage, labels, expanded = false, onToggle, rows }: Con
             : labels.unknown}
         <IconChevronDown size={11} />
       </V4Row>
-      <div ref={popoverRef} style={position} className="absolute left-0 top-full z-10 w-[230px] overflow-auto rounded-nomi border border-nomi-line bg-nomi-paper text-caption shadow-nomi-md">
+      <div ref={popoverRef} style={position} className="absolute left-0 top-full z-40 w-[230px] overflow-auto rounded-nomi border border-nomi-line bg-nomi-paper text-caption shadow-nomi-md">
         <div className="p-2.5 pb-0">
           <V4Row as="div" className="">
             <strong>{percent === undefined ? labels.unknown : `${percent}%`}</strong>

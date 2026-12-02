@@ -37,7 +37,7 @@ import { laneClient } from './lane/laneClient'
 import { discardRecoveredAgentDraft, takeRecoveredAgentDraft, settleProjectAgentAttachment } from './projectAgentDraftRecovery'
 import { laneConversationOf } from '../../../electron/shared/agentLane/laneConversation'
 import { useV4DockStatus } from './v4/agentPanelV4DockStatus'
-import { V4ModelPopover, V4PermissionPopover, V4SkillPopover } from './v4/AgentPanelV4Composer'
+import { V4ModelPopover, V4PermissionPopover, V4SkillPopover, V4ThinkingPopover } from './v4/AgentPanelV4Composer'
 import { AgentPanelV4FocusTag } from './v4/AgentPanelV4FocusTag'
 import { useDirectorPatchNotices } from './v4/useDirectorPatchNotices'
 import { useShotFocusTag } from '../generationCanvas/nodes/director/panels/shotStrip/useShotFocusTag'
@@ -276,7 +276,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       const target = event.target as Element | null
       if (!target) return
       if (target.closest('[data-v4-popover-anchor]')) return
-      if (target.closest('[data-v4-control="model"], [data-v4-control="skill"], [data-v4-control="permission"]')) return
+      if (target.closest('[data-v4-control="model"], [data-v4-control="thinking"], [data-v4-control="skill"], [data-v4-control="permission"]')) return
       if (slashMenu.openedBySlash && target.closest('[data-v4-control="input"]')) return
       if (target.closest('[role="listbox"], [data-radix-popper-content-wrapper]')) return
       slashMenu.dismissPopover()
@@ -498,9 +498,11 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           onManage={() => { window.dispatchEvent(new Event('nomi-focus-skill-library')); slashMenu.dismissPopover() }}
         />
       )
-      : popover === 'permission'
-        ? <V4PermissionPopover permission={actions.permission} onSelect={(tier) => { autoMode.request(tier); setPopover(null) }} onEditSystemPrompt={() => { setPopover(null); setSystemPromptOpen(true) }} />
-        : undefined
+      : popover === 'thinking'
+        ? <V4ThinkingPopover thinking={data.thinking} onSelect={(level) => { actions.setThinkingLevel(level); setPopover(null) }} />
+        : popover === 'permission'
+          ? <V4PermissionPopover permission={actions.permission} onSelect={(tier) => { autoMode.request(tier); setPopover(null) }} onEditSystemPrompt={() => { setPopover(null); setSystemPromptOpen(true) }} />
+          : undefined
 
   const liveChips = useResidentComposerContext(surface, data.skills, data.skillLabel, attachmentApi.removeAttachment)
   const attachmentInput = <input ref={attachmentApi.inputRef} type="file" multiple accept={COMPOSER_ATTACHMENT_ACCEPT}
@@ -622,6 +624,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           modelLabel: hasTextModel === false && !data.selectedModel
             ? t('onboardingProviders.entries.modelChipEmpty')
             : data.modelLabel,
+          thinking: data.thinking,
           skillSelected: Boolean(activeSkill || actions.selectedLibraryPrompt),
           // 上面那张卡是在**问**用户（不是在求批准）时，composer 降一档（2026-09-21 拍板）。
           // 降的是注意力不是能力：淡下去、占位改口，仍然能用——用户本来就可以不理那个问题、

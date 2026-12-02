@@ -17,7 +17,7 @@ import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Mess
 import { V4ToolReceipt } from './AgentPanelV4Receipt'
 import { AgentPanelV4Panel, V4FlowRow } from './AgentPanelV4Panel'
 import ReconcileDeviationCard from '../../generationCanvas/components/ReconcileDeviationCard'
-import { AgentPanelV4Composer } from './AgentPanelV4Composer'
+import { AgentPanelV4Composer, V4ThinkingPopover } from './AgentPanelV4Composer'
 import type { NomiEditorOwner } from '../../common/useNomiRichTextEditor'
 import type { InterventionData, TaskCardData, ToolReceipt, V4InterventionKind, V4TaskStatus, V4ToolStatus } from './agentPanelV4Types'
 
@@ -696,6 +696,32 @@ describe('⑧ composer 底栏逐件', () => {
     expect(html(el(AgentPanelV4Composer, {}))).toContain('aria-readonly="true"')
     expect(html(el(AgentPanelV4Composer, { draft: fixedEditorOwner('只读'), draftReadOnly: true }))).toContain('aria-readonly="true"')
     expect(html(el(AgentPanelV4Composer, { draft: fixedEditorOwner('可编辑') }))).toContain('aria-readonly="false"')
+  })
+
+  it('推理/思考档位：模型未暴露推理档时明确禁用并带说明，支持多档时渲染当前档与可选弹层', () => {
+    const unsupported = html(el(AgentPanelV4Composer, {
+      thinking: { supportedLevels: ['off'], level: 'off', canTurnOff: true },
+    }))
+    expect(unsupported).toContain('data-v4-control="thinking"')
+    expect(unsupported).toContain('disabled=""')
+    expect(unsupported).toContain(zhAgentPanelV4.thinkingUnsupported)
+
+    const supported = html(el(AgentPanelV4Composer, {
+      thinking: { supportedLevels: ['off', 'low', 'medium', 'high'], level: 'high', canTurnOff: true },
+      openPopover: 'thinking',
+    }))
+    expect(supported).toContain('data-thinking-level="high"')
+    expect(supported).toContain('aria-expanded="true"')
+    expect(supported).toContain('推理深度：高')
+    expect(primaryClass(supported, 'thinking')).toContain('text-nomi-accent')
+
+    const popover = html(el(V4ThinkingPopover, {
+      thinking: { supportedLevels: ['off', 'low', 'medium', 'high'], level: 'medium', canTurnOff: true },
+    }))
+    expect(popover).toContain('data-v4-popover="thinking"')
+    expect(popover).toContain('data-thinking-option="medium"')
+    expect(popover).not.toContain('data-thinking-option="xhigh"')
+    expect(popover).toContain('aria-checked="true"')
   })
 })
 

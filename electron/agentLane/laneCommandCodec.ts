@@ -7,8 +7,8 @@
 //
 // 拆成独立文件是为了能不起 electron 就测它：`laneIpc.ts` 顶部 `import { ipcMain } from
 // "electron"`，那一行会让 node --test 直接炸。判据和绑定分开，判据就能被真正测到。
-import type { LaneApprovalAction, LaneCommand } from "../shared/agentLane/laneContracts";
-import { LANE_APPROVAL_ACTIONS } from "../shared/agentLane/laneContracts";
+import type { LaneApprovalAction, LaneCommand, LaneThinkingLevel } from "../shared/agentLane/laneContracts";
+import { LANE_APPROVAL_ACTIONS, LANE_THINKING_LEVELS } from "../shared/agentLane/laneContracts";
 
 export class LaneCommandError extends Error {
   readonly code = "agent_lane_invalid_command" as const;
@@ -24,6 +24,7 @@ const MAX_PROMPT_BYTES = 128 * 1024;
 const MAX_REASON_BYTES = 4 * 1024;
 
 const APPROVAL_ACTIONS: ReadonlySet<string> = new Set(LANE_APPROVAL_ACTIONS);
+const THINKING_LEVELS: ReadonlySet<string> = new Set(LANE_THINKING_LEVELS);
 
 /**
  * 把线上的任意值解成一条命令，或者**抛**。
@@ -41,6 +42,12 @@ export function parseLaneCommand(wire: unknown): LaneCommand {
   if (record.kind === "lane-select") return { kind: "lane-select", laneName: parseLaneName(record.laneName) };
   if (record.kind === "lane-create") return { kind: "lane-create", laneName: parseLaneName(record.laneName) };
   if (record.kind === "lane-delete") return { kind: "lane-delete", laneName: parseLaneName(record.laneName) };
+  if (record.kind === "thinking-level") {
+    if (typeof record.level !== "string" || !THINKING_LEVELS.has(record.level)) {
+      throw new LaneCommandError(`Unknown thinking level: ${String(record.level)}`);
+    }
+    return { kind: "thinking-level", level: record.level as LaneThinkingLevel };
+  }
   if (record.kind === "steer") return { kind: "steer", text: parseText(record.text, "A steer command") };
   if (record.kind === "follow-up") return { kind: "follow-up", text: parseText(record.text, "A follow-up command") };
   if (record.kind !== "prompt") {

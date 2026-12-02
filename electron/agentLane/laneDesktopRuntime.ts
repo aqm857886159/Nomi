@@ -87,6 +87,14 @@ function selectModel(preference: LaneComposerContext['model']): ResolvedModelSel
   return result
 }
 
+function peekModelConfig(preference: LaneComposerContext['model']): ResolvedModelSelection['config'] | undefined {
+  try {
+    return selectModel(preference).config
+  } catch {
+    return undefined
+  }
+}
+
 /** Owns desktop identity and domain ports; pi owns conversation execution and persistence. */
 export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
   generationFactory: () => ResidentGenerationAdapterFactory['factory'] | undefined,
@@ -97,6 +105,7 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
     workspace: LaneWorkspaceHandle
     configure(context: LaneComposerContext): Promise<void>
     setPolicy(policy: LaneComposerContext['approvalPolicy']): void
+    setModel(model: LaneComposerContext['model']): Promise<void>
     receipts: ReturnType<typeof createProjectAgentProposalReceiptService>
   } | undefined
   function validate(event: IpcMainInvokeEvent) {
@@ -184,6 +193,7 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
       try {
         const { openDesktopLaneWorkspace } = createRequire(__filename)('./laneNativeLoader.cjs') as { openDesktopLaneWorkspace: OpenDesktopLaneWorkspace }
         workspace = await measureProjectOpenMainStage('lane-workspace-open', () => openDesktopLaneWorkspace({ projectDir, fetch: appFetch,
+          modelPreview: peekModelConfig(composer.model),
           // 给函数不给快照（下同）：用户在 Agent 面板旁边导入一个技能包、或者让 Agent 自己写一个落盘，
           // 都发生在这条 lane 活着的时候。传数组时那条技能要关掉项目重开才出现（2026-09-11 走查）。
           native: { settingsRoot: getSettingsRoot(), skills: async () => (await readSkillRecords()).filter(isSkillSelectableInWorkbench) },
@@ -218,12 +228,36 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
         setPolicy: (policy: LaneComposerContext['approvalPolicy']) => {
           composer = { ...composer, approvalPolicy: writeAgentApprovalPolicy(policy) }
         },
+        setModel: async (nextModel: LaneComposerContext['model']) => {
+          const parsed = parseLaneComposerContext({
+            ...(nextModel ? { model: nextModel } : {}),
+            approvalPolicy: composer.approvalPolicy,
+          })
+          composer = { ...composer, model: parsed.model }
+          if (selected && !opened.projection().active.running) {
+            try {
+              const resolved = selectModel(parsed.model)
+              if (selected.config !== resolved.config && JSON.stringify(selected.config) !== JSON.stringify(resolved.config)) {
+                const previous = selected
+                selected = resolved
+                try { await opened.configureModel(resolved.config) } catch (error) { selected = previous; throw error }
+              }
+              return
+            } catch {
+              // Fall back to read-only preview if newly selected model is temporarily unavailable.
+            }
+          }
+          opened.previewModel?.(peekModelConfig(parsed.model))
+        },
         configure: async (next: LaneComposerContext) => {
           const model = selectModel(next.model)
           if (selected?.config !== model.config && JSON.stringify(selected?.config) !== JSON.stringify(model.config)) {
             const previous = selected
             selected = model
             try { await opened.configureModel(model.config) } catch (error) { selected = previous; throw error }
+          }
+          if (next.thinkingLevel !== undefined && opened.projection().active.thinking.supportedLevels.includes(next.thinkingLevel)) {
+            await opened.execute({ kind: 'thinking-level', level: next.thinkingLevel })
           }
           // 幂等写盘只归唯一持久化写口 `writeAgentApprovalPolicy`，这里不做第二层内存短路。
           composer = { ...next, approvalPolicy: writeAgentApprovalPolicy(next.approvalPolicy) }
@@ -246,6 +280,15 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
       validate(event)
       if (current!.workspace !== workspace) throw new Error('agent_lane_workspace_stale')
       current!.setPolicy(parseLaneComposerContext({ approvalPolicy: value }).approvalPolicy)
+    },
+    updateModel: async (event, value, workspace) => {
+      validate(event)
+      if (current!.workspace !== workspace) throw new Error('agent_lane_workspace_stale')
+      const parsed = parseLaneComposerContext({
+        ...(value !== undefined ? { model: value } : {}),
+        approvalPolicy: readAgentApprovalPolicy(),
+      })
+      await current!.setModel(parsed.model)
     },
     configure: async (event, wire, workspace) => {
       validate(event)

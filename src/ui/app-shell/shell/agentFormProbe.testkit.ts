@@ -151,11 +151,19 @@ export async function bootProbe(input: {
     clickEntry(): void {
       click(latest((props) => 'data-shell-nomi-entry' in props), '顶栏 Nomi 入口')
     },
-    /** 面板头部形态切换里点一项（收起 / 浮窗 / 停靠）；面板不在（此刻收着）返回 false。 */
+    /** 面板头部形态切换里点一项（收起 / 浮窗 / 停靠）；已在当前摆法时走「⋯」确认显式摆法；面板不在（此刻收着）返回 false。 */
     choose(to: 'collapse' | 'float' | 'dock'): boolean {
       if (shown() === 'collapsed') return false
-      click(latest((props) => props['data-agent-form-to'] === to), `形态切换「${to}」`)
-      return true
+      const direct = latest((props) => props['data-agent-form-to'] === to)
+      if (direct) {
+        click(direct, `形态切换「${to}」`)
+        return true
+      }
+      if (shown() === to) {
+        click(latest((props) => props['data-probe-more-item'] === `form-${to}`), `「⋯」里的「${to}」`)
+        return true
+      }
+      throw new Error(`探针：找不到 形态切换「${to}」`)
     },
     /** 头部窄时「⋯」菜单里的形态项。 */
     more(form: 'collapse' | 'float' | 'dock'): boolean {
