@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Batch U-2 · Canvas Toolbar, Empty States &amp; View Nav Design Board</title>
+  <style>
+    :root {
+      --bg: #f6f6f4;
+      --paper: #ffffff;
+      --ink: #1b1b19;
+      --ink-80: #3d3d39;
+      --ink-60: #666660;
+      --ink-40: #8e8e87;
+      --ink-05: rgba(27, 27, 25, 0.05);
+      --ink-10: rgba(27, 27, 25, 0.10);
+      --line: rgba(27, 27, 25, 0.12);
+      --accent: #3b63f6;
+      --accent-soft: rgba(59, 99, 246, 0.10);
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
+      --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.08);
+    }
+    [data-theme="dark"] {
+      --bg: #151618;
+      --paper: #1e2024;
+      --ink: #f2f2ef;
+      --ink-80: #d0d0ca;
+      --ink-60: #9d9d96;
+      --ink-40: #73736d;
+      --ink-05: rgba(255, 255, 255, 0.06);
+      --ink-10: rgba(255, 255, 255, 0.12);
+      --line: rgba(255, 255, 255, 0.13);
+      --accent: #6c8eff;
+      --accent-soft: rgba(108, 142, 255, 0.16);
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+      --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", sans-serif;
+      font-size: 13px;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 20px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--line);
+    }
+    .header h1 { margin: 0; font-size: 18px; font-weight: 650; }
+    .header .meta { font-size: 12px; color: var(--ink-60); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+    .card {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 18px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .card.wide { grid-column: span 2; }
+    .card-title { font-size: 13px; font-weight: 600; color: var(--ink); display: flex; justify-content: space-between; align-items: center; }
+    .card-title small { font-weight: 400; color: var(--ink-60); font-size: 11px; }
+    .canvas-stage {
+      background: radial-gradient(var(--ink-10) 1px, transparent 1px);
+      background-size: 16px 16px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+    .floating-toolbar {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 36px;
+      padding: 4px 6px;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      box-shadow: var(--shadow-md);
+    }
+    .tb-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 28px;
+      padding: 0 10px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--ink-80);
+      font-size: 12.5px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .tb-btn.icon-only { width: 28px; padding: 0; }
+    .tb-btn.active { background: var(--ink-05); color: var(--ink); }
+    .tb-sep { width: 1px; height: 18px; background: var(--line); margin: 0 2px; }
+    .menus-row { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; width: 100%; }
+    .menu {
+      width: 210px;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 6px;
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .menu-label { font-size: 11px; color: var(--ink-40); padding: 4px 8px 2px; }
+    .menu-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      height: 30px;
+      padding: 0 8px;
+      border-radius: 6px;
+      color: var(--ink-80);
+      font-size: 12.5px;
+    }
+    .menu-item .left { display: inline-flex; align-items: center; gap: 7px; }
+    .menu-item .hint { font-size: 11px; color: var(--ink-40); }
+    .menu-divider { height: 1px; background: var(--line); margin: 4px 6px; }
+    .empty-row { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; justify-content: center; }
+    .empty-node {
+      width: 260px;
+      height: 260px;
+      border-radius: 12px;
+      border: 1.5px solid var(--accent);
+      background: var(--paper);
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      text-align: center;
+      gap: 8px;
+    }
+    .empty-disc {
+      width: 48px;
+      height: 48px;
+      border-radius: 999px;
+      background: var(--ink-05);
+      border: 1px solid var(--line);
+      display: grid;
+      place-items: center;
+      color: var(--ink-80);
+    }
+    .empty-title { font-size: 14px; font-weight: 600; color: var(--ink); line-height: 20px; }
+    .empty-sub { font-size: 12px; color: var(--ink-60); line-height: 18px; max-width: 210px; }
+    .empty-actions { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; color: var(--ink-80); }
+    .empty-chip { height: 26px; padding: 0 8px; border-radius: 6px; background: var(--ink-05); display: inline-flex; align-items: center; }
+    .audio-strip {
+      width: 300px;
+      height: 80px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: var(--paper);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 14px;
+    }
+    .audio-disc {
+      width: 36px;
+      height: 36px;
+      border-radius: 999px;
+      background: var(--ink-05);
+      border: 1px solid var(--line);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .zoom-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      height: 36px;
+      padding: 2px;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      box-shadow: var(--shadow-sm);
+    }
+    .zoom-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      height: 32px;
+      min-width: 32px;
+      padding: 0 8px;
+      border-radius: 6px;
+      color: var(--ink-80);
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .zoom-pct { width: 44px; text-align: center; font-variant-numeric: tabular-nums; font-size: 12px; color: var(--ink-80); }
+    .dropped-note {
+      font-size: 12px;
+      color: var(--ink-60);
+      padding: 8px 12px;
+      border-radius: 8px;
+      background: var(--ink-05);
+      border: 1px dashed var(--line);
+    }
+    svg.ic { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    svg.ic-empty { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+    svg.caret { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <h1 data-i18n="title">Batch U-2 · 画布浮条收口、空态视觉比例与左下「视图」导航</h1>
+    <span class="meta">UxU2CanvasToolbar · Issue #1762 · 2026-12-02 · h-7 / 16px / rounded-nomi-sm</span>
+  </header>
+
+  <main class="grid">
+    <!-- A. Image Floating Toolbar + Unified Menus -->
+    <section class="card wide">
+      <div class="card-title">
+        <span data-i18n="secA">A. 图片节点浮条收口（≤6 颗直出钮）与统一 WorkbenchMenu 语法</span>
+        <small>u2.image-toolbar.shell · u2.image-toolbar.menus</small>
+      </div>
+      <div class="canvas-stage">
+        <div class="floating-toolbar" data-board="u2.image-toolbar.shell" role="toolbar">
+          <span class="tb-btn"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="6" width="14" height="12" rx="2"/><path d="M17 10l4-2v8l-4-2"/></svg><span data-i18n="video">生成视频</span></span>
+          <span class="tb-btn"><svg class="ic" viewBox="0 0 24 24"><circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.6 8.6L19 19M8.6 15.4L19 5"/></svg><span data-i18n="cutout">抠图</span></span>
+          <span class="tb-btn active"><svg class="ic" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span data-i18n="refine">改图</span><svg class="caret" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span>
+          <span class="tb-btn"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span data-i18n="multiGrid">多机位与宫格</span><svg class="caret" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span>
+          <span class="tb-btn"><svg class="ic" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg><span data-i18n="more">更多</span></span>
+          <span class="tb-sep"></span>
+          <span class="tb-btn icon-only" title="Add to timeline"><svg class="ic" viewBox="0 0 24 24"><path d="M4 12h16M8 8v8M16 8v8"/></svg></span>
+        </div>
+
+        <div class="menus-row" data-board="u2.image-toolbar.menus">
+          <div class="menu">
+            <div class="menu-label" data-i18n="grpGen">生成新图</div>
+            <div class="menu-item"><span class="left" data-i18n="layerSplit">图层分离</span></div>
+            <div class="menu-item"><span class="left" data-i18n="upscale">高清</span></div>
+            <div class="menu-item"><span class="left" data-i18n="outpaint">扩图</span></div>
+            <div class="menu-divider"></div>
+            <div class="menu-label" data-i18n="grpLocal">本机处理</div>
+            <div class="menu-item"><span class="left" data-i18n="whiteboard">画板</span></div>
+            <div class="menu-item"><span class="left" data-i18n="crop">裁剪</span></div>
+            <div class="menu-item"><span class="left" data-i18n="rotateFlip">旋转 / 翻转</span></div>
+          </div>
+
+          <div class="menu">
+            <div class="menu-label" data-i18n="grpDerive">多机位与推演</div>
+            <div class="menu-item"><span class="left" data-i18n="multiAngle">多机位九宫格</span></div>
+            <div class="menu-item"><span class="left" data-i18n="nextMoment">下一刻</span></div>
+            <div class="menu-item"><span class="left" data-i18n="prevMoment">前一刻</span></div>
+            <div class="menu-item"><span class="left" data-i18n="threeView">三视图</span></div>
+            <div class="menu-item"><span class="left" data-i18n="storyFour">剧情四宫格</span></div>
+            <div class="menu-divider"></div>
+            <div class="menu-item"><span class="left" data-i18n="splitGrid">切宫格…</span></div>
+            <div class="menu-item"><span class="left" data-i18n="splitN">切成 9 张</span></div>
+          </div>
+
+          <div class="menu">
+            <div class="menu-item"><span class="left" data-i18n="fullscreen">全屏查看</span></div>
+            <div class="menu-item"><span class="left" data-i18n="download">下载原图</span></div>
+            <div class="menu-divider"></div>
+            <div class="menu-item"><span class="left" data-i18n="provenance">生成记录</span></div>
+            <div class="menu-item"><span class="left" data-i18n="finalize">定稿</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- B + D. Empty Node Proportions & No Orphan Copy Button -->
+    <section class="card">
+      <div class="card-title">
+        <span data-i18n="secBD">B &amp; D. 空节点无悬浮孤立复制钮 + 统一视觉比例（≥15%）</span>
+        <small>u2.empty-node.scale · u2.empty-node.orphan-copy (dropped)</small>
+      </div>
+      <div class="canvas-stage">
+        <div class="empty-row" data-board="u2.empty-node.scale">
+          <div class="empty-node">
+            <div class="empty-disc"><svg class="ic-empty" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M21 15l-5-5-4 4-2-2-5 5"/></svg></div>
+            <div class="empty-title" data-i18n="imgKind">图片</div>
+            <div class="empty-sub" data-i18n="imgSub">输入描述生成画面，或连入参考图继续创作</div>
+            <div class="empty-actions"><span class="empty-chip" data-i18n="refToImg">参考图生图</span></div>
+          </div>
+          <div class="empty-node">
+            <div class="empty-disc"><svg class="ic-empty" viewBox="0 0 24 24"><rect x="3" y="6" width="14" height="12" rx="2"/><path d="M17 10l4-2v8l-4-2"/></svg></div>
+            <div class="empty-title" data-i18n="vidKind">视频</div>
+            <div class="empty-sub" data-i18n="vidSub">描述镜头画面，或连入首尾帧生成视频</div>
+            <div class="empty-actions"><span class="empty-chip" data-i18n="i2v">图生视频</span><span>·</span><span class="empty-chip" data-i18n="firstLast">首尾帧</span></div>
+          </div>
+        </div>
+        <div class="audio-strip">
+          <div class="audio-disc"><svg class="ic" viewBox="0 0 24 24"><path d="M2 12c2-6 4-6 6 0s4 6 6 0 4-6 6 0"/></svg></div>
+          <div>
+            <div class="empty-title" style="font-size:13px" data-i18n="audTitle">音频节点</div>
+            <div class="empty-sub" style="max-width:none" data-i18n="audSub">放入声音，为作品添加配乐或旁白。</div>
+          </div>
+        </div>
+        <div class="dropped-note" data-i18n="droppedOrphan">已移除：空节点上方无标签悬浮复制按钮（EmptyNodeVariantToolbar），复用 Cmd+C / Cmd+V 与右键菜单。</div>
+      </div>
+    </section>
+
+    <!-- C + E. Clean Detail More Menu & Bottom-Left View Nav -->
+    <section class="card">
+      <div class="card-title">
+        <span data-i18n="secCE">C &amp; E. 列表详情 ⋯ 菜单收口（≤1 分隔线）+ 左下显式「视图 ▾」</span>
+        <small>detail.more · u2.canvas.view-nav</small>
+      </div>
+      <div class="canvas-stage">
+        <div class="menu" data-board="detail.more" style="width:236px">
+          <div class="menu-item"><span class="left" data-i18n="fullscreen">全屏查看</span><span class="hint" data-i18n="dblClick">双击画面</span></div>
+          <div class="menu-item"><span class="left" data-i18n="download">下载原图</span></div>
+          <div class="menu-divider"></div>
+          <div class="menu-item"><span class="left" data-i18n="finalize">定稿</span><span class="hint" data-i18n="lockHint">锁住不再改</span></div>
+          <div class="menu-item"><span class="left" data-i18n="provenance">生成记录</span><span class="hint" data-i18n="provHint">模型 · 积分</span></div>
+        </div>
+        <div class="dropped-note" data-i18n="droppedDup">已移除：列表详情 ⋯ 菜单中的低频重复项「复制为变体」（两组各 ≥2 项，分隔线 2→1）。</div>
+
+        <div style="display:flex;flex-direction:column;align-items:flex-start;gap:10px;width:100%">
+          <div class="menu" style="width:216px">
+            <div class="menu-item"><span class="left" data-i18n="resetView">重置视图</span></div>
+            <div class="menu-item"><span class="left" data-i18n="frameTool">画框 / 编组</span></div>
+            <div class="menu-item"><span class="left" data-i18n="tidy">整理画布</span></div>
+            <div class="menu-item"><span class="left" data-i18n="minimap">显示地图</span></div>
+            <div class="menu-item"><span class="left" data-i18n="help">画布操作</span></div>
+          </div>
+          <div class="zoom-bar" data-board="u2.canvas.view-nav">
+            <span class="zoom-btn"><svg class="ic" viewBox="0 0 24 24"><path d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/><circle cx="12" cy="12" r="2"/></svg></span>
+            <span class="tb-sep"></span>
+            <span class="zoom-btn"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></span>
+            <span class="zoom-pct">100%</span>
+            <span class="zoom-btn"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>
+            <span class="tb-sep"></span>
+            <span class="zoom-btn active" style="padding:0 10px"><span data-i18n="viewBtn">视图</span><svg class="caret" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const EN = {
+      title: 'Batch U-2 · Canvas Toolbar Declutter, Empty Proportions & Explicit View Nav',
+      secA: 'A. Image Floating Toolbar (<= 6 Direct Buttons) & Unified WorkbenchMenu Grammar',
+      video: 'Create video',
+      cutout: 'Cut out',
+      refine: 'Edit',
+      multiGrid: 'Angles & Grid',
+      more: 'More',
+      grpGen: 'Generate new image',
+      layerSplit: 'Split layers',
+      upscale: 'Upscale',
+      outpaint: 'Outpaint',
+      grpLocal: 'On this device',
+      whiteboard: 'Whiteboard',
+      crop: 'Crop',
+      rotateFlip: 'Rotate / Flip',
+      grpDerive: 'Angles & Variations',
+      multiAngle: 'Multi-angle grid',
+      nextMoment: 'Next moment',
+      prevMoment: 'Previous moment',
+      threeView: 'Turnaround',
+      storyFour: 'Four-beat story',
+      splitGrid: 'Split into grid…',
+      splitN: 'Split ×9',
+      fullscreen: 'Fullscreen preview',
+      download: 'Download image',
+      provenance: 'Generation history',
+      finalize: 'Finalize',
+      secBD: 'B & D. Remove Detached Orphan Copy Button + Balanced Empty Scale (>= 15%)',
+      imgKind: 'Image',
+      imgSub: 'Describe a frame below, or connect a reference image',
+      refToImg: 'Reference to image',
+      vidKind: 'Video',
+      vidSub: 'Describe motion below, or connect start & end frames',
+      i2v: 'Image to video',
+      firstLast: 'First & last frame',
+      audTitle: 'Audio node',
+      audSub: 'Add sound for music, effects, or voiceover.',
+      droppedOrphan: 'Removed: detached unlabeled floating copy button (EmptyNodeVariantToolbar); covered by Cmd+C/V and context menu.',
+      secCE: 'C & E. Clean Detail More Menu (<= 1 Divider) + Explicit Bottom-Left "View ▾"',
+      dblClick: 'Double-click',
+      lockHint: 'Lock shot',
+      provHint: 'Model · Credits',
+      droppedDup: 'Removed: redundant "Duplicate as variant" in quick ... menu (2 groups of >= 2 items, dividers 2 -> 1).',
+      resetView: 'Reset view',
+      frameTool: 'Frame / Group',
+      tidy: 'Tidy canvas',
+      minimap: 'Show minimap',
+      help: 'Canvas controls',
+      viewBtn: 'View',
+    };
+    const params = new URLSearchParams(location.search);
+    if (params.get('theme') === 'dark') document.documentElement.dataset.theme = 'dark';
+    if (params.get('lang') === 'en') {
+      document.documentElement.lang = 'en';
+      for (const el of document.querySelectorAll('[data-i18n]')) {
+        const k = el.getAttribute('data-i18n');
+        if (EN[k]) el.textContent = EN[k];
+      }
+    }
+  </script>
+</body>
+</html>

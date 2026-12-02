@@ -114,7 +114,12 @@ export const zhGenerationCommon = {
     label: '试试',
     image: { reference: '参考图生图' },
     video: { firstFrame: '图生视频', firstLast: '首尾帧' },
-    status: { image: '还没生成', video: '还没生成', text: '还没有内容', clip: '还没有片段' },
+    status: {
+      image: '输入描述生成画面，或连入参考图继续创作',
+      video: '描述镜头画面，或连入首尾帧生成视频',
+      text: '还没有内容',
+      clip: '还没有片段',
+    },
     clip: { pick: '点选', library: '素材库', fromLibrary: '从素材库添加' },
   },
   nodeEmpty: {
@@ -552,19 +557,23 @@ export const zhGenerationCommon = {
     whiteboardLayersHint: '在画板中编辑图层',
     download: '下载',
     downloadHint: '下载 / 另存到本地',
+    more: '更多',
+    moreMenu: '更多图片操作',
     image: '图片',
   },
-  // 节点快捷动作（2026-10-04 批次 1 样张）：浮条上的「多机位九宫格 / 更多效果 / 改图 / 宫格」与节点右侧「用这个节点生成…」。
+  // 节点快捷动作（2026-10-04 批次 1 样张；2026-12-02 U-2 收口）：浮条上的「改图 ▾ / 多机位与宫格 ▾ / 更多 ⋯」。
   quickActions: {
     derivedReadyBadge: '已备好 · 未生成',
     featuredHint: '新建一个连着这张图、填好提示词的节点，点它的 ↑ 才生成',
     moreEffects: '更多效果',
+    multiAngleAndGrid: '多机位与宫格',
     refine: '改图',
     refineMenu: '改图',
     grid: '宫格',
     groups: {
       generate: '生成新图',
       local: '本机处理',
+      derive: '多机位与推演',
     },
     actions: {
       multiAngleGrid: '多机位九宫格',
@@ -1232,6 +1241,7 @@ export const zhGenerationCommon = {
     canvasControls: '画布操作',
     zoomOut: '缩小',
     zoomIn: '放大',
+    viewButton: '视图',
     viewOptions: '视图选项',
   },
   cameraMove: {
@@ -2037,7 +2047,12 @@ export const enGenerationCommon = {
     label: 'Try',
     image: { reference: 'Reference to image' },
     video: { firstFrame: 'Image to video', firstLast: 'First & last frame' },
-    status: { image: 'Not generated yet', video: 'Not generated yet', text: 'Nothing here yet', clip: 'No clips yet' },
+    status: {
+      image: 'Describe a frame below, or connect a reference image',
+      video: 'Describe motion below, or connect start & end frames',
+      text: 'Nothing here yet',
+      clip: 'No clips yet',
+    },
     clip: { pick: 'Pick', library: 'Library', fromLibrary: 'Add from library' },
   },
   nodeEmpty: {
@@ -2457,18 +2472,22 @@ export const enGenerationCommon = {
     whiteboardLayersHint: 'Edit the layers on the whiteboard',
     download: 'Download',
     downloadHint: 'Download or save locally',
+    more: 'More',
+    moreMenu: 'More image actions',
     image: 'Image',
   },
   quickActions: {
     derivedReadyBadge: 'Ready · not generated',
     featuredHint: 'Create a node linked to this image with the prompt filled in; press its ↑ to generate',
     moreEffects: 'More effects',
+    multiAngleAndGrid: 'Angles & Grid',
     refine: 'Edit',
     refineMenu: 'Edit image',
     grid: 'Grid',
     groups: {
       generate: 'Generate a new image',
       local: 'On this device',
+      derive: 'Angles & Variations',
     },
     actions: {
       multiAngleGrid: 'Multi-angle grid',
@@ -3109,6 +3128,7 @@ export const enGenerationCommon = {
     canvasControls: 'Canvas controls',
     zoomOut: 'Zoom out',
     zoomIn: 'Zoom in',
+    viewButton: 'View',
     viewOptions: 'View options',
   },
   cameraMove: {

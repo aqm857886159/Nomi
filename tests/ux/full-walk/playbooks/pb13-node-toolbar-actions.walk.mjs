@@ -176,7 +176,8 @@ try {
   await monitor.checkClickTarget(targetOf('tb-multi-angle-grid'), {
     observe: readPage,
     act: async () => {
-      await clickOrFail(button(text('generationCommon.quickActions.actions.multiAngleGrid')), '多机位九宫格')
+      await openMenu(text('generationCommon.quickActions.multiAngleAndGrid'))
+      await clickOrFail(win().locator('[data-menu-item="quick-multi-angle-grid"]').first(), '多机位九宫格')
       await expect.poll(async () => (await readPage()).nodes.length, { timeout: stationTimeout() }).toBeGreaterThan(1).catch(() => undefined)
     },
     judge: judgeDerived,
@@ -186,7 +187,7 @@ try {
   await monitor.checkClickTarget(targetOf('tb-more-next-moment'), {
     observe: readPage,
     act: async () => {
-      await openMenu(text('generationCommon.quickActions.moreEffects'))
+      await openMenu(text('generationCommon.quickActions.multiAngleAndGrid'))
       await clickOrFail(win().locator('[data-menu-item="quick-next-moment"]').first(), '下一刻')
       await expect.poll(async () => (await readPage()).nodes.length, { timeout: stationTimeout() }).toBeGreaterThan(2).catch(() => undefined)
     },
@@ -284,7 +285,9 @@ try {
     observe: readPage,
     act: async () => {
       const startCount = (await readPage()).nodes.length
-      await openMenu(text('generationCommon.quickActions.grid'))
+      await openMenu(text('generationCommon.quickActions.multiAngleAndGrid'))
+      await clickOrFail(win().locator('[data-toolbar-grid-entry]').first(), '切宫格')
+      await expect(win().locator('[data-grid-split-picker]').first(), '宫格切分面板打开').toBeVisible({ timeout: stationTimeout() })
       await clickOrFail(win().locator('[data-grid-split-picker] button').first(), '4 宫格')
       await clickOrFail(win().getByRole('button', { name: text('generationCommon.cropGrid.confirmSplit') }).first(), '确认切分')
       await expect.poll(async () => (await readPage()).nodes.length, { timeout: stationTimeout() }).toBeGreaterThanOrEqual(startCount + 4).catch(() => undefined)
@@ -344,7 +347,8 @@ try {
     act: async () => {
       const expectedUrl = nodeOf(await readPage(), SRC)?.resultUrl
       expect(expectedUrl, '源节点本身带原图').toBeTruthy()
-      await clickOrFail(toolbar().getByRole('button', { name: text('generationCommon.imageToolbar.whiteboard'), exact: true }).first(), '画板')
+      await openMenu(text('generationCommon.quickActions.refine'))
+      await clickOrFail(win().locator('[data-menu-item="whiteboard-open"]').first(), '画板')
       await expect(win().locator('[data-nomi-inline-whiteboard="true"]').first(), '画板打开').toBeVisible({ timeout: stationTimeout() })
       await expect(win().locator('[data-toolbar-action="whiteboard-importImage"]').first(), '画板初始加载就绪').toBeEnabled({ timeout: stationTimeout() })
       await expect.poll(async () => nodeOf(await readPage(), SRC)?.whiteboardAssetUrls ?? [], { timeout: stationTimeout(), message: '源节点原图已载入内联画板' }).toContain(expectedUrl)
@@ -384,7 +388,8 @@ try {
   await monitor.checkClickTarget(targetOf('tb-fullscreen'), {
     observe: readPage,
     act: async () => {
-      await clickOrFail(toolbar().getByRole('button', { name: text('generationCommon.imageToolbar.fullscreenAria'), exact: true }).first(), '全屏预览')
+      await openMenu(text('generationCommon.imageToolbar.more'))
+      await clickOrFail(win().locator('[data-menu-item="fullscreen"]').first(), '全屏预览')
       await win().waitForTimeout(600)
     },
     judge: (before, after) => ({ ok: after.dialogs.length > before.dialogs.length, actual: after.dialogs.length > before.dialogs.length ? `打开了预览（${after.dialogs.join(' / ')}）` : '没打开预览' }),
@@ -398,7 +403,8 @@ try {
   await monitor.checkClickTarget(targetOf('tb-provenance'), {
     observe: readPage,
     act: async () => {
-      await clickOrFail(toolbar().getByRole('button', { name: text('generationCommon.provenance.view'), exact: true }).first(), '查看生成记录')
+      await openMenu(text('generationCommon.imageToolbar.more'))
+      await clickOrFail(win().locator('[data-menu-item="provenance"]').first(), '查看生成记录')
       await win().waitForTimeout(600)
     },
     judge: (before, after) => ({ ok: after.dialogs.length > before.dialogs.length, actual: after.dialogs.length > before.dialogs.length ? `打开了（${after.dialogs.join(' / ')}）` : '没打开' }),
@@ -413,7 +419,8 @@ try {
     observe: readPage,
     act: async () => {
       const startCount = (await readPage()).nodes.length
-      await clickOrFail(toolbar().getByRole('button', { name: text('generationCommon.node.duplicateVariant'), exact: true }).first(), '复制为变体')
+      await openMenu(text('generationCommon.imageToolbar.more'))
+      await clickOrFail(win().locator('[data-menu-item="duplicate-variant"]').first(), '复制为变体')
       await expect.poll(async () => (await readPage()).nodes.length, { timeout: stationTimeout() }).toBeGreaterThan(startCount).catch(() => undefined)
     },
     judge: (before, after) => {

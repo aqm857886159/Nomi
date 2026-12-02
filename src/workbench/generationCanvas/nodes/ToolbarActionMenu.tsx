@@ -60,6 +60,10 @@ export type ToolbarActionMenuProps = ToolbarMenuContent & {
   onOpen?: () => void
   /** 只画图标 + ▾，不写字（title / aria-label 用 `menuLabel`）。 */
   iconOnly?: boolean
+  /** 隐藏尾部 ▾ 箭头（如「⋯ 更多」自带图标即可识别为菜单触发）。 */
+  hideChevron?: boolean
+  /** 拍板图锚点（落在触发钮的 `data-board` 上）。 */
+  dataBoard?: string
   /** 分体按钮的主体：点它直接做这件事；▾ 只开菜单。 */
   primary?: Readonly<{
     icon: React.ReactNode
@@ -92,7 +96,7 @@ export function ToolbarActionPanel(props: AnchoredPopoverProps): JSX.Element {
 }
 
 export function ToolbarActionMenu(props: ToolbarActionMenuProps): JSX.Element {
-  const { id, icon, label, menuLabel, disabled, iconOnly, primary } = props
+  const { id, icon, label, menuLabel, disabled, iconOnly, hideChevron = false, dataBoard, primary } = props
   // 画布上浮条在节点上方，菜单先向上开；列表大详情里这一行在画面下方，向下开（向上开会压在画面上）。
   const side = useNodeStageHost() === 'list-detail' ? 'bottom' : 'top'
   const [open, setOpen] = React.useState(false)
@@ -142,7 +146,7 @@ export function ToolbarActionMenu(props: ToolbarActionMenuProps): JSX.Element {
       className={cn(
         toolbarButtonClass(false),
         'gap-1',
-        primary ? 'rounded-l-none pl-0.5 pr-2.5' : iconOnly ? 'px-2' : 'px-3',
+        primary ? 'rounded-l-none pl-0.5 pr-2' : iconOnly ? 'px-2' : 'px-2.5',
         open && 'bg-nomi-ink-05 text-nomi-ink',
       )}
       aria-haspopup={isPanel ? 'dialog' : 'menu'}
@@ -153,10 +157,11 @@ export function ToolbarActionMenu(props: ToolbarActionMenuProps): JSX.Element {
       onClick={toggle}
       onPointerDown={() => { wasOpenAtPointerDown.current = open && !isPanel }}
       data-toolbar-action-menu={id}
+      data-board={dataBoard}
     >
       {primary ? null : icon}
       {primary || iconOnly ? null : <span>{label}</span>}
-      <IconChevronDown size={13} stroke={1.6} aria-hidden />
+      {hideChevron ? null : <IconChevronDown size={13} stroke={1.6} aria-hidden />}
     </button>
   )
 

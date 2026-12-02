@@ -5,7 +5,7 @@ import { CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM } from '../model/canvasFitBounds'
 // 以守住外壳 ≤800 行（R9）。容器负责定位（absolute left-4 bottom-3），minimap 改 relative 靠它定位。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconDots, IconFocusCentered, IconMinus, IconPlus } from '@tabler/icons-react'
+import { IconChevronDown, IconFocusCentered, IconMinus, IconPlus } from '@tabler/icons-react'
 import { TooltipProvider } from '../../../design'
 import { cn } from '../../../utils/cn'
 import { CanvasMinimap, MINIMAP_MIN_NODES } from './CanvasMinimap'
@@ -99,11 +99,12 @@ export function CanvasNavigationStack({
       <div
         className={cn(
           'generation-canvas-v2__zoom-bar',
-          // 拍板稿 Main 板：「⛶ | − 100% + | ⋯」一条紧凑的浮条，高 36。其余视图控件收进 ⋯（CanvasViewOptionsPopover）。
+          // 拍板稿 UxU2CanvasToolbar：「⛶ | − 100% + | 视图 ▾」一条紧凑的浮条，高 36。显式标签让画布视图操作一眼可见。
           'inline-flex h-9 items-center gap-0.5 pointer-events-auto p-0.5',
           'border border-workbench-border rounded-nomi',
           'bg-nomi-paper shadow-workbench-sm',
         )}
+        data-board="u2.canvas.view-nav"
         aria-label={t('generationCommon.navigation.zoomControls')}
       >
         <TooltipProvider delayDuration={250} disableHoverableContent>
@@ -116,7 +117,7 @@ export function CanvasNavigationStack({
             disabled={nodes.length === 0}
             onClick={onFitView}
           >
-            <IconFocusCentered size={18} stroke={1.5} aria-hidden="true" />
+            <IconFocusCentered size={16} stroke={1.5} aria-hidden="true" />
           </CanvasNavigationTooltipButton>
           <span className="mx-1 h-[18px] w-px shrink-0 bg-nomi-line" aria-hidden="true" />
           <CanvasNavigationTooltipButton className={BAR_BUTTON_CLASS} label={t('generationCommon.navigation.zoomOut')} disabled={zoomPercent <= CANVAS_MIN_ZOOM * 100} onClick={() => onZoomTo(stepZoom(zoomPercent, -1))}>
@@ -129,13 +130,19 @@ export function CanvasNavigationStack({
           <span className="mx-1 h-[18px] w-px shrink-0 bg-nomi-line" aria-hidden="true" />
           <span ref={moreAnchorRef} className="inline-flex">
             <CanvasNavigationTooltipButton
-              className={cn(BAR_BUTTON_CLASS, viewOptionsOpen && 'bg-nomi-ink-10 text-nomi-ink')}
+              className={cn(
+                'inline-flex h-8 min-h-8 items-center gap-1 rounded-nomi-sm border-0 bg-transparent px-2 text-caption font-medium text-nomi-ink-80',
+                'transition-colors hover:bg-nomi-ink-05 hover:text-nomi-ink active:bg-nomi-ink-10',
+                viewOptionsOpen && 'bg-nomi-ink-10 text-nomi-ink',
+              )}
               label={t('generationCommon.navigation.viewOptions')}
+              data-canvas-view-trigger="true"
               aria-haspopup="dialog"
               aria-expanded={viewOptionsOpen}
               onClick={() => setViewOptionsOpen((open) => !open)}
             >
-              <IconDots size={18} stroke={1.5} aria-hidden="true" />
+              <span>{t('generationCommon.navigation.viewButton')}</span>
+              <IconChevronDown size={13} stroke={1.8} aria-hidden="true" />
             </CanvasNavigationTooltipButton>
           </span>
         {viewOptionsOpen ? (
