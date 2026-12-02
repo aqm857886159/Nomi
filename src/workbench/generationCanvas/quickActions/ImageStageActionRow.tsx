@@ -26,6 +26,7 @@ export type ImageStageActionRowProps = {
   featured?: QuickActionDefinition
   featuredBlocked?: string
   featuredGuide?: QuickActionGuide
+  deriveItems: WorkbenchMenuNode[]
   moreItems: WorkbenchMenuNode[]
   /** 改图菜单；`openGridPicker` 给了就在「本机处理」段补一项「切宫格」（打开现役 GridSplitPicker 面板）。 */
   makeRefineItems: (openGridPicker: (() => void) | undefined) => WorkbenchMenuNode[]
@@ -37,7 +38,7 @@ export type ImageStageActionRowProps = {
 }
 
 export function ImageStageActionRow(props: ImageStageActionRowProps): JSX.Element {
-  const { node, busy, imageUrl, derivedGrid, featured, featuredBlocked, featuredGuide, moreItems, makeRefineItems } = props
+  const { node, busy, imageUrl, derivedGrid, featured, deriveItems, makeRefineItems } = props
   const { t } = useTranslation()
   const [gridOpen, setGridOpen] = React.useState(false)
   const refineZoneRef = React.useRef<HTMLSpanElement>(null)
@@ -113,20 +114,11 @@ export function ImageStageActionRow(props: ImageStageActionRowProps): JSX.Elemen
       ) : null}
       <ToolbarActionMenu
         id="more-effects"
-        iconOnly
-        icon={null}
-        label={t('generationCommon.quickActions.moreEffects')}
+        icon={featured ? <featured.icon size={I.size} stroke={I.stroke} /> : null}
+        label={t('generationList.detail.multiAngle')}
         menuLabel={t('generationCommon.quickActions.moreEffects')}
-        items={moreItems}
+        items={deriveItems}
         disabled={!imageUrl}
-        primary={featured ? {
-          icon: <featured.icon size={I.size} stroke={I.stroke} />,
-          label: t('generationList.detail.multiAngle'),
-          ariaLabel: t(featured.labelKey),
-          title: featuredGuide?.description ?? featuredBlocked ?? t(featured.labelKey),
-          disabled: !imageUrl || (!featuredGuide && Boolean(featuredBlocked)),
-          onClick: featuredGuide ? featuredGuide.onSelect : () => props.onQuickAction(featured.id),
-        } : undefined}
       />
     </div>
   )

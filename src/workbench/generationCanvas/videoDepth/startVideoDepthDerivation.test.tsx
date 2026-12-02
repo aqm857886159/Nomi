@@ -38,7 +38,6 @@ vi.mock('../nodes/NodeVideoPlaybackGuard', () => ({
 vi.mock('../nodes/NodeFloatingToolbar', async () => ({
   ...(await vi.importActual<typeof import('../nodes/NodeFloatingToolbar')>('../nodes/NodeFloatingToolbar')),
   FloatingToolbarShell: ({ children }: { children?: unknown }) => children ?? null,
-  EmptyNodeVariantToolbar: () => null,
 }))
 
 vi.mock('../nodes/ToolbarActionMenu', () => ({

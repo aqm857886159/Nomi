@@ -30,7 +30,6 @@ import { DeferredNodeImage } from './DeferredNodeMedia'
 import { isLocalImageOpPending, isRemoveBackgroundPending, isRemoveBackgroundResult } from './localImageOpPhase'
 import { NodeFailureReport } from './NodeErrorReport'
 import { NodeDetailMoreMenu, NodeDetailTimelineButton } from './NodeDetailActionsMenu'
-import { EmptyNodeVariantToolbar } from './NodeFloatingToolbar'
 import { NodeGeneratingOverlay } from './NodeGeneratingOverlay'
 import { NodeLayerSplitStatus } from './NodeLayerSplitStatus'
 import { resolveNodeVisualSize } from './nodeSizing'
@@ -143,7 +142,6 @@ function NodeStageSurfaceBody({
   const isListDetail = host === 'list-detail'
   const contract = getNodeSurfaceContract(node.kind)
   const [provenanceOpen, setProvenanceOpen] = React.useState(false)
-  const [textEditing, setTextEditing] = React.useState(false)
   const panoramaFullscreen = usePanoramaFullscreenTrigger()
   const panoramaUploadInputRef = React.useRef<HTMLInputElement | null>(null)
   const effectiveSize = visualSize ?? resolveNodeVisualSize(node)
@@ -185,10 +183,6 @@ function NodeStageSurfaceBody({
 
   const toolbars = (
     <>
-      <EmptyNodeVariantToolbar
-        nodeId={node.id}
-        visible={actionsActive && !hasResult && !whiteboardOpen && !textEditing}
-      />
       {node.kind === 'panorama' && actionsActive && node.result?.url ? (
         <PanoramaNodeToolbar
           node={node}
@@ -309,7 +303,7 @@ function NodeStageSurfaceBody({
         {isCardKind && !whiteboardOpen ? <NodeCardBody renderKind={renderKind} node={node} readOnly={readOnly} /> : null}
         {isTextKind ? (
           <div className="h-full w-full">
-            <TextDocumentNode node={node} onEditingChange={setTextEditing} />
+            <TextDocumentNode node={node} />
           </div>
         ) : null}
         <div
@@ -347,7 +341,7 @@ function NodeStageSurfaceBody({
       ) : isTextKind ? (
         <div className="relative h-[260px] w-full" data-list-detail-preview>
           <NodeFailureReport node={node} onFeedback={onFeedback} />
-          <TextDocumentNode node={node} onEditingChange={setTextEditing} />
+          <TextDocumentNode node={node} />
         </div>
       ) : isCardKind ? (
         <div

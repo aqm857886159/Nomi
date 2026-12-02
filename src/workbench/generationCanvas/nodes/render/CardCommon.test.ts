@@ -65,7 +65,7 @@ describe('empty node layout (Claude Design EmptyStates)', () => {
   it.each(['image', 'video'] as const)('%s: icon disc, bold kind name, status line, plain-text actions joined by dots', (kind) => {
     const out = html({ node: node(kind), selected: true })
     expect(out).not.toContain('bg-nomi-ink text-nomi-paper')
-    expect(out).toContain('size-9')
+    expect(out).toContain('size-12')
     expect(out).toContain('bg-nomi-ink-05')
     expect(out).toContain(`canvas.nodeKinds.${kind}`)
     expect(out).toContain(`nodeTry.status.${kind}`)

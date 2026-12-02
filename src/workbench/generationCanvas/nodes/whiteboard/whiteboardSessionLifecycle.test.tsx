@@ -39,8 +39,30 @@ vi.mock('../NodeFloatingToolbar', async () => {
     ToolbarIconButton: (props: Record<string, unknown>) => R.createElement('button', { ...props, 'data-action': props.actionId }),
     ToolbarButton: () => null, ToolbarDivider: () => null, ToolbarDuplicateVariantButton: () => null, ToolbarProvenanceButton: () => null }
 })
-vi.mock('../ToolbarActionMenu', () => ({ ToolbarActionMenu: () => null }))
-vi.mock('../GridSplitPicker', () => ({ GridSplitPicker: () => null }))
+vi.mock('../ToolbarActionMenu', async () => {
+  const R = await vi.importActual<typeof import('react')>('react')
+  type MockItem = { kind?: string; items?: MockItem[]; dataAttributes?: Record<string, string>; onSelect?: () => void }
+  const flatten = (nodes: MockItem[] = []): MockItem[] =>
+    nodes.flatMap((n) => (n.kind === 'group' && Array.isArray(n.items) ? flatten(n.items) : [n]))
+  return {
+    ToolbarActionMenu: ({ items }: { items?: MockItem[] }) =>
+      R.createElement(
+        R.Fragment,
+        null,
+        ...flatten(items)
+          .filter((item) => item.dataAttributes?.['data-toolbar-action'])
+          .map((item, idx) =>
+            R.createElement('button', {
+              key: idx,
+              'data-action': item.dataAttributes!['data-toolbar-action'],
+              onClick: () => item.onSelect?.(),
+            }),
+          ),
+      ),
+    ToolbarActionPanel: () => null,
+  }
+})
+vi.mock('../GridSplitPicker', () => ({ GridSplitPicker: () => null, GridSplitPanel: () => null }))
 vi.mock('../useResultDownload', () => ({ useResultDownload: () => ({ downloading: false, download: () => {} }) }))
 vi.mock('../deferredNodeMediaQueue', () => ({ useDeferredNodeMediaVisibility: () => ({ ref: () => {}, visible: false }) }))
 
