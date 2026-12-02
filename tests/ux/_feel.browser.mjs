@@ -815,6 +815,15 @@ test('blocked-interaction scopes to topmost visible aria-modal dialog', async ()
     const nonModalBlocked = (await scanFeel(page)).findings.filter((f) => f.rule === 'blocked-interaction')
     expect(nonModalBlocked).toHaveLength(1)
     expect(nonModalBlocked[0].text).toContain('Bg Action')
+
+    // Negative 2: Collapsed <details> children are hidden by UA slot and must not cause text-overlap or blocked-interaction
+    await page.setContent(`
+      <details><summary>Group A</summary><div><button>Hidden Item A</button></div></details>
+      <details><summary>Group B</summary><div><button>Hidden Item B</button></div></details>
+      <div><button>Visible Item C</button></div>
+    `)
+    const detailsFindings = (await scanFeel(page)).findings.filter((f) => f.rule === 'text-overlap' || f.rule === 'blocked-interaction')
+    expect(detailsFindings).toEqual([])
   } finally {
     await browser.close()
   }

@@ -58,6 +58,10 @@ export async function scanFeel(root, { rules = {}, label = 'page' } = {}) {
     function visibleRect(el, rect = el.getBoundingClientRect(), clipSelf = false) {
       let visible = intersect(rect, documentClip)
       for (let parent = clipSelf ? el : el.parentElement; parent; parent = parent.parentElement) {
+        if (parent.tagName === 'DETAILS' && !parent.open) {
+          const summary = el.closest('summary')
+          if (!summary || summary.parentElement !== parent) return null
+        }
         const style = view.getComputedStyle(parent)
         if (style.visibility === 'hidden' || Number(style.opacity) === 0) return null
         const box = parent.getBoundingClientRect()
