@@ -42,7 +42,7 @@ import {
   IconX,
 } from './AgentPanelV4Icons'
 import type { LaneThinking } from '../../../../electron/shared/agentLane/laneContracts'
-import { V4ThinkingControl, V4ThinkingPopover } from './AgentPanelV4Thinking'
+import { V4ThinkingControl, V4ThinkingPopover } from './AgentPanelV4Context'
 import { approvalPolicyForTier, maxComposerHeight, rowsFromContentHeight, useComposerHeight, shouldSubmitComposer } from './agentPanelV4Logic'
 import type { ComposerMode, ComposerPopover, PermissionTier, V4ComposerReference } from './agentPanelV4Types'
 import { DEFAULT_PERMISSION_TIER, PERMISSION_TIERS } from './agentPanelV4Types'

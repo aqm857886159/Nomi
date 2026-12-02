@@ -83,8 +83,8 @@
     "src/workbench/taskCenter/TaskCenterPanel.tsx",
     "src/ui/app-shell/shell/ShellAgentHost.tsx",
     "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
-    "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
-    "src/workbench/ai/v4/AgentPanelV4Thinking.tsx"
+    "src/workbench/ai/v4/AgentPanelV4Context.tsx",
+    "src/workbench/ai/v4/AgentPanelV4Composer.tsx"
   ],
   "appearsIn": [
     {
@@ -93,6 +93,7 @@
         "src/workbench/WorkbenchShell.tsx",
         "src/workbench/ai/ProjectAgentResidentShell.tsx",
         "src/workbench/generation/list/GenerationViewSwitcher.tsx",
+        "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
         "src/workbench/ai/v4/AgentPanelV4Composer.tsx"
       ],
       "board": "UxU1AgentTopbar",
@@ -272,7 +273,7 @@
       "artboard": "02-float-thinking-dark-zh",
       "label": "底部输入栏显式「推理 / 思考」档位选择器：紧邻模型钮展示当前思考档位与可选档位菜单，不支持思考的模型显示禁用态及原因提示",
       "change": "new",
-      "component": "src/workbench/ai/v4/AgentPanelV4Thinking.tsx",
+      "component": "src/workbench/ai/v4/AgentPanelV4Context.tsx",
       "anchor": "[data-board=\"agent.composer.thinking\"]",
       "status": "implemented",
       "owner": "impl-ux-u1-agent-shell",

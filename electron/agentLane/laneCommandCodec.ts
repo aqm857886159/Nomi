@@ -44,7 +44,7 @@ export function parseLaneCommand(wire: unknown): LaneCommand {
   if (record.kind === "lane-delete") return { kind: "lane-delete", laneName: parseLaneName(record.laneName) };
   if (record.kind === "thinking-level") {
     if (typeof record.level !== "string" || !THINKING_LEVELS.has(record.level)) {
-      throw new LaneCommandError(`Unknown thinking level: ${String(record.level)}`);
+      throw new LaneCommandError("agent_lane_invalid_command");
     }
     return { kind: "thinking-level", level: record.level as LaneThinkingLevel };
   }
