@@ -44,49 +44,64 @@ export function ScreenshotHotkeySection(): JSX.Element {
   const needsPermission = enabled && status !== null && status.screenAccess !== 'granted'
   const keyTaken = enabled && status !== null && status.screenAccess === 'granted' && !status.registered
 
+  const formatAccelerator = (option: string): string =>
+    option.replace('CommandOrControl', '⌘').replace('Alt', '⌥').replace('Shift', '⇧').replace(/\+/g, '')
+
   return (
-    <div className="px-3.5 py-2.5">
+    <div className="px-3.5 py-2">
       <div className="flex items-center justify-between gap-4">
         <div className="min-w-0 flex-1">
           <div className="text-body-sm font-medium text-nomi-ink">{t('settings.general.screenshot')}</div>
           <div className="mt-0.5 text-caption leading-snug text-nomi-ink-60">{t('settings.general.screenshotHint')}</div>
         </div>
-        <DesignSwitch
-          checked={enabled}
-          disabled={busy}
-          onChange={(event) => apply(event.currentTarget.checked, accelerator)}
-          aria-label={t('settings.general.screenshot')}
-        />
-      </div>
-
-      <div className={cn('mt-2.5', !enabled && 'pointer-events-none opacity-45')}>
-        <div className="mb-1.5 text-caption text-nomi-ink-60">{t('settings.general.screenshotKey')}</div>
-        <div className="flex flex-wrap gap-1.5">
-          {ACCELERATORS.map((option) => (
-            <button
-              key={option}
-              type="button"
-              data-screenshot-accelerator={option}
-              disabled={busy || !enabled}
-              onClick={() => apply(enabled, option)}
-              className={cn(
-                'rounded-nomi-sm border px-2.5 py-1 font-mono text-caption cursor-pointer',
-                'transition-colors duration-nomi-fast ease-nomi-fast',
-                option === accelerator
-                  ? 'border-transparent bg-nomi-accent-soft text-nomi-ink'
-                  : 'border-nomi-line bg-nomi-paper text-nomi-ink-60 hover:bg-nomi-ink-05',
-              )}
+        <div className="flex shrink-0 items-center gap-2">
+          {!enabled ? (
+            <span
+              className="rounded-nomi-sm border border-nomi-line bg-nomi-ink-05 px-2 py-0.5 font-mono text-caption text-nomi-ink-60"
+              title={t('settings.general.screenshotKey')}
             >
-              {option.replace('CommandOrControl', '⌘').replace('Alt', '⌥').replace('Shift', '⇧').replace(/\+/g, '')}
-            </button>
-          ))}
+              {formatAccelerator(accelerator)}
+            </span>
+          ) : null}
+          <DesignSwitch
+            checked={enabled}
+            disabled={busy}
+            onChange={(event) => apply(event.currentTarget.checked, accelerator)}
+            aria-label={t('settings.general.screenshot')}
+          />
         </div>
       </div>
+
+      {enabled ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-nomi-line-soft pt-2">
+          <span className="min-w-0 flex-1 text-caption text-nomi-ink-60">{t('settings.general.screenshotKey')}</span>
+          <div className="flex flex-wrap gap-1.5">
+            {ACCELERATORS.map((option) => (
+              <button
+                key={option}
+                type="button"
+                data-screenshot-accelerator={option}
+                disabled={busy}
+                onClick={() => apply(enabled, option)}
+                className={cn(
+                  'rounded-nomi-sm border px-2 py-0.5 font-mono text-caption cursor-pointer',
+                  'transition-colors duration-nomi-fast ease-nomi-fast',
+                  option === accelerator
+                    ? 'border-transparent bg-nomi-accent-soft text-nomi-ink'
+                    : 'border-nomi-line bg-nomi-paper text-nomi-ink-60 hover:bg-nomi-ink-05',
+                )}
+              >
+                {formatAccelerator(option)}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       {keyTaken ? (
         <div
           data-screenshot-warning="taken"
-          className="mb-2 flex items-start gap-2 rounded-nomi-sm bg-nomi-ink-05 px-2.5 py-2 text-caption leading-relaxed text-nomi-ink-80"
+          className="mt-2 flex items-start gap-2 rounded-nomi-sm bg-nomi-ink-05 px-2.5 py-1.5 text-caption leading-snug text-nomi-ink-80"
         >
           <IconAlertTriangle size={14} stroke={1.8} className="mt-0.5 flex-none" aria-hidden />
           {t('settings.general.screenshotKeyTaken')}
@@ -96,7 +111,7 @@ export function ScreenshotHotkeySection(): JSX.Element {
       {needsPermission ? (
         <div
           data-screenshot-warning="permission"
-          className="flex flex-col gap-2 rounded-nomi-sm bg-nomi-ink-05 px-2.5 py-2 text-caption leading-relaxed text-nomi-ink-80"
+          className="mt-2 flex flex-col gap-1.5 rounded-nomi-sm bg-nomi-ink-05 px-2.5 py-1.5 text-caption leading-snug text-nomi-ink-80"
         >
           <div className="flex items-start gap-2">
             <IconAlertTriangle size={14} stroke={1.8} className="mt-0.5 flex-none" aria-hidden />
@@ -104,7 +119,7 @@ export function ScreenshotHotkeySection(): JSX.Element {
           </div>
           <button
             type="button"
-            className="inline-flex w-fit items-center gap-1.5 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2.5 py-1.5 text-caption text-nomi-ink cursor-pointer hover:bg-nomi-ink-05"
+            className="inline-flex w-fit items-center gap-1.5 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2.5 py-1 text-caption text-nomi-ink cursor-pointer hover:bg-nomi-ink-05"
             onClick={() => void getDesktopBridge()?.screenshot?.openPermissionSettings?.().catch(() => undefined)}
           >
             <IconExternalLink size={13} stroke={1.7} aria-hidden /> {t('settings.general.screenshotOpenSettings')}

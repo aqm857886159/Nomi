@@ -398,20 +398,23 @@ export default function TimelinePreview({ activeClips, aspectRatio, fps, playhea
           'absolute inset-0 grid place-items-center pointer-events-none',
           hasMedia
             ? 'bg-[var(--nomi-paper)]'
-            : 'bg-[repeating-linear-gradient(45deg,var(--nomi-ink-05)_0_12px,var(--nomi-paper)_12px_24px)]',
+            : 'bg-nomi-ink-05/40',
         )} aria-hidden={hasMedia ? 'true' : 'false'}>
           {!hasMedia ? (
-            <div className={cn(
-              'workbench-preview-player__placeholder',
-              'flex flex-col items-center gap-1 p-0 bg-transparent border-none',
-            )}>
+            <div
+              data-board="u3.preview.empty-stage"
+              className={cn(
+                'workbench-preview-player__placeholder',
+                'flex max-w-[320px] flex-col items-center gap-1.5 px-4 text-center bg-transparent border-none',
+              )}
+            >
               <span className={cn(
                 'workbench-preview-player__placeholder-title',
                 'font-nomi-display text-title tracking-tight text-[var(--workbench-muted)]',
               )}>{t('timelinePreview.canvas')}</span>
               <span className={cn(
                 'workbench-preview-player__placeholder-sub',
-                'text-caption text-[var(--workbench-muted-soft)]',
+                'text-caption leading-snug text-[var(--workbench-muted-soft)]',
               )}>{isEmpty ? t('timelinePreview.emptyHint') : t('timelinePreview.gapHint')}</span>
             </div>
           ) : null}

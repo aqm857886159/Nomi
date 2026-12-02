@@ -83,6 +83,8 @@ export type AnchoredPopoverProps = {
    * 只管放哪儿；「点在锚点上不算点外面」仍按 `anchorRef`。
    */
   anchorRect?: () => DOMRect
+  /** Optional ancestor selector around `anchorRef` whose bounding box the popover must not cover. */
+  anchorContainerSelector?: string
   /** Optional workspace collision bounds; the caller owns reserved docks, placement stays shared. */
   boundaryRect?: (size: { width: number; height: number }) => DOMRect
   /** 相对锚点的横向对齐。 */
@@ -116,6 +118,7 @@ function naturalContentHeight(pop: HTMLElement | null): number {
 export function AnchoredPopover({
   anchorRef,
   anchorRect,
+  anchorContainerSelector,
   boundaryRect,
   align = 'start',
   side = 'bottom',
@@ -149,8 +152,9 @@ export function AnchoredPopover({
     const pop = popRef.current
     if (!anchor || !anchor.isConnected) return
     const size = { width: pop?.offsetWidth || 300, height: naturalContentHeight(pop) || 360 }
+    const rectTarget = anchorContainerSelector ? (anchor.closest<HTMLElement>(anchorContainerSelector) ?? anchor) : anchor
     setPlacement(resolveAnchoredPopoverPlacement(
-      anchorRectRef.current ? anchorRectRef.current() : anchor.getBoundingClientRect(),
+      anchorRectRef.current ? anchorRectRef.current() : rectTarget.getBoundingClientRect(),
       // 高度量内容的自然高：被 maxHeight 收过的外壳高度会让下一次判成「放得下」，来回抖；
       // 也不能用外壳的 scrollHeight——浮层里自己挂出来的下拉（NomiSelect 的 portalTarget 指回浮层）是绝对定位的，
       // 会把 scrollHeight 撑高，于是一打开子下拉就误判成「放不下」、收高度滚动，子下拉被裁掉（composerLifecycle 那条）。
@@ -160,7 +164,7 @@ export function AnchoredPopover({
       boundaryRectRef.current?.(size) ?? { width: window.innerWidth, height: window.innerHeight },
       side,
     ))
-  }, [align, anchorRef, gap, side])
+  }, [align, anchorContainerSelector, anchorRef, gap, side])
 
   // 两段式：先按估计尺寸放一次，渲染后按实测尺寸修正（修正前 visibility:hidden，不闪）。
   React.useLayoutEffect(reposition, [reposition])

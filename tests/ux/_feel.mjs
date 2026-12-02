@@ -58,6 +58,10 @@ export async function scanFeel(root, { rules = {}, label = 'page' } = {}) {
     function visibleRect(el, rect = el.getBoundingClientRect(), clipSelf = false) {
       let visible = intersect(rect, documentClip)
       for (let parent = clipSelf ? el : el.parentElement; parent; parent = parent.parentElement) {
+        if (parent.tagName === 'DETAILS' && !parent.open) {
+          const summary = el.closest('summary')
+          if (!summary || summary.parentElement !== parent) return null
+        }
         const style = view.getComputedStyle(parent)
         if (style.visibility === 'hidden' || Number(style.opacity) === 0) return null
         const box = parent.getBoundingClientRect()
@@ -139,7 +143,13 @@ export async function scanFeel(root, { rules = {}, label = 'page' } = {}) {
       if (view.getComputedStyle(el).pointerEvents === 'none') report('unreachable-interaction', [el])
     }
 
+    const visibleModalDialogs = elements.filter((el) => el.matches('[role="dialog"][aria-modal="true"]'))
+    const activeModalDialog = visibleModalDialogs.length > 0
+      ? visibleModalDialogs[visibleModalDialogs.length - 1]
+      : null
+
     function blockedInteraction(el) {
+      if (activeModalDialog && !activeModalDialog.contains(el)) return
       if (!config.interactiveTags.includes(el.tagName) || el.disabled) return
       if (view.getComputedStyle(el).pointerEvents === 'none') return
       const r = intersect(visibleRect(el), viewport)

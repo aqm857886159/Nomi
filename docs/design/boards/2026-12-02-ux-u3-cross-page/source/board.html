@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>UxU3CrossPage Design Board (Batch U-3)</title>
+<style>
+  :root {
+    --bg: #f6f6f7;
+    --paper: #ffffff;
+    --ink: #18181b;
+    --ink-60: #52525b;
+    --ink-40: #71717a;
+    --ink-05: #f4f4f5;
+    --line: #e4e4e7;
+    --accent: #2563eb;
+    --accent-soft: #eff6ff;
+  }
+  [data-theme="dark"] {
+    --bg: #111113;
+    --paper: #18181b;
+    --ink: #fafafa;
+    --ink-60: #a1a1aa;
+    --ink-40: #71717a;
+    --ink-05: #27272a;
+    --line: #2e2e32;
+    --accent: #3b82f6;
+    --accent-soft: #1e293b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    padding: 24px;
+  }
+  .board {
+    width: 1120px;
+    background: var(--bg);
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .board-title {
+    font-size: 18px;
+    font-weight: 600;
+    margin: 0;
+  }
+  .board-sub {
+    font-size: 12px;
+    color: var(--ink-60);
+    margin: 4px 0 0;
+  }
+  .settings-shell {
+    width: 800px;
+    height: 600px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    display: flex;
+    overflow: hidden;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.08);
+  }
+  .settings-nav {
+    width: 188px;
+    background: var(--ink-05);
+    border-right: 1px solid var(--line);
+    padding: 48px 12px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .nav-item {
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-size: 13px;
+    color: var(--ink-60);
+  }
+  .nav-item.active {
+    background: var(--ink);
+    color: var(--paper);
+    font-weight: 500;
+  }
+  .settings-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .settings-header {
+    height: 56px;
+    padding: 0 20px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .settings-header h2 { margin: 0; font-size: 14px; font-weight: 600; }
+  .settings-header p { margin: 2px 0 0; font-size: 12px; color: var(--ink-60); }
+  .settings-body {
+    flex: 1;
+    padding: 14px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow-y: auto;
+  }
+  .group-label { font-size: 11px; font-weight: 500; color: var(--ink-40); margin-bottom: 4px; }
+  .group-card {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .row:last-child { border-bottom: none; }
+  .row-title { font-size: 13px; font-weight: 500; }
+  .row-sub { font-size: 11px; color: var(--ink-60); margin-top: 2px; }
+  .seg {
+    display: inline-flex;
+    background: var(--ink-05);
+    padding: 2px;
+    border-radius: 6px;
+    gap: 2px;
+    font-size: 11px;
+  }
+  .seg span { padding: 4px 10px; border-radius: 5px; color: var(--ink-60); }
+  .seg span.active { background: var(--paper); color: var(--ink); font-weight: 500; }
+  .pill-btn {
+    border: 1px solid var(--line);
+    background: var(--paper);
+    color: var(--ink);
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 11px;
+  }
+  .switch {
+    width: 34px; height: 20px; border-radius: 99px; background: var(--ink-05); border: 1px solid var(--line);
+    position: relative;
+  }
+  .switch.on { background: var(--accent); border-color: var(--accent); }
+  .presets-stage {
+    width: 800px;
+    height: 460px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+  .popover {
+    width: 360px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--paper);
+    box-shadow: 0 10px 28px rgba(0,0,0,0.12);
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .popover-row {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 6px;
+    border-radius: 6px;
+    background: var(--ink-05);
+  }
+  .thumb { width: 48px; height: 34px; border-radius: 4px; background: var(--line); flex: none; }
+  .composer-box {
+    width: 560px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px 14px;
+    background: var(--paper);
+    box-shadow: 0 4px 14px rgba(0,0,0,0.06);
+  }
+  .empty-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    width: 960px;
+  }
+  .empty-card {
+    height: 360px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 24px;
+    gap: 10px;
+  }
+  .primary-cta {
+    background: var(--accent);
+    color: #ffffff;
+    border: none;
+    border-radius: 99px;
+    padding: 8px 16px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+</style>
+</head>
+<body>
+  <div id="artboard-general-light-zh" class="board" data-theme="light">
+    <div>
+      <h1 class="board-title">Batch U-3 · 设置「通用」紧凑单屏化（浅色 · 中文）</h1>
+      <p class="board-sub">固定 800×600px 零跳动外框，Linear 风格左右水平行，scrollHeight / clientHeight ≤ 1.45×</p>
+    </div>
+    <div class="settings-shell">
+      <aside class="settings-nav">
+        <div class="nav-item active">通用</div>
+        <div class="nav-item">模型</div>
+        <div class="nav-item">AI 策略</div>
+        <div class="nav-item">自动化与权限</div>
+        <div class="nav-item">文件</div>
+        <div class="nav-item">关于</div>
+      </aside>
+      <main class="settings-main">
+        <header class="settings-header">
+          <h2>通用</h2>
+          <p>外观、语言、画布手势与本机隐私诊断</p>
+        </header>
+        <div class="settings-body">
+          <div>
+            <div class="group-label">外观与语言</div>
+            <div class="group-card">
+              <div class="row">
+                <div><div class="row-title">外观</div><div class="row-sub">浅色、深色或跟随系统</div></div>
+                <div class="seg"><span class="active">浅色</span><span>深色</span><span>跟随系统</span></div>
+              </div>
+              <div class="row">
+                <div><div class="row-title">界面语言</div><div class="row-sub">切换菜单与提示文案语言</div></div>
+                <div class="seg"><span class="active">中文</span><span>English</span></div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="group-label">交互与提醒</div>
+            <div class="group-card">
+              <div class="row">
+                <div><div class="row-title">画布滚轮与触控板</div><div class="row-sub">滚轮直接缩放，按住空格拖动画布</div></div>
+                <div class="seg"><span class="active">缩放</span><span>平移</span></div>
+              </div>
+              <div class="row">
+                <div><div class="row-title">全局截图热键</div><div class="row-sub">默认关；开启后需 macOS 屏幕录制权限，热键 ⌥⇧Q</div></div>
+                <div style="display:flex;align-items:center;gap:8px;"><span class="pill-btn">⌥⇧Q</span><div class="switch"></div></div>
+              </div>
+              <div class="row">
+                <div><div class="row-title">需要我时响一声</div><div class="row-sub">后台待确认、长任务完成或耗时较久时轻响 · 自定义提示音</div></div>
+                <div style="display:flex;align-items:center;gap:8px;"><span class="pill-btn">试听</span><span class="pill-btn">换一个…</span><div class="switch on"></div></div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="group-label">隐私与诊断</div>
+            <div class="group-card">
+              <div class="row">
+                <div><div class="row-title">匿名使用统计</div><div class="row-sub">仅记录不含创作内容的计数 · 查看本机摘要 / 清空</div></div>
+                <div class="switch"></div>
+              </div>
+              <div class="row">
+                <div><div class="row-title">导出诊断包</div><div class="row-sub">打包本机日志与状态，绝不自动上传</div></div>
+                <span class="pill-btn">导出诊断</span>
+              </div>
+              <div class="row">
+                <div><div class="row-title">Agent 运行记录</div><div class="row-sub">在访达中打开当前项目 Trace 目录</div></div>
+                <span class="pill-btn">打开目录</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <div id="artboard-general-dark-zh" class="board" data-theme="dark" style="margin-top:32px;">
+    <div>
+      <h1 class="board-title">Batch U-3 · 设置「通用」紧凑单屏化（深色 · 中文）</h1>
+      <p class="board-sub">暗色双轨对齐：固定 800×600px 外壳，scrollHeight / clientHeight ≤ 1.45×</p>
+    </div>
+    <div class="settings-shell">
+      <aside class="settings-nav">
+        <div class="nav-item active">通用</div>
+        <div class="nav-item">模型</div>
+        <div class="nav-item">AI 策略</div>
+        <div class="nav-item">自动化与权限</div>
+        <div class="nav-item">文件</div>
+        <div class="nav-item">关于</div>
+      </aside>
+      <main class="settings-main">
+        <header class="settings-header">
+          <h2>通用</h2>
+          <p>外观、语言、画布手势与本机隐私诊断</p>
+        </header>
+        <div class="settings-body">
+          <div>
+            <div class="group-label">外观与语言</div>
+            <div class="group-card">
+              <div class="row">
+                <div><div class="row-title">外观</div><div class="row-sub">浅色、深色或跟随系统</div></div>
+                <div class="seg"><span>浅色</span><span class="active">深色</span><span>跟随系统</span></div>
+              </div>
+              <div class="row">
+                <div><div class="row-title">界面语言</div><div class="row-sub">切换菜单与提示文案语言</div></div>
+                <div class="seg"><span class="active">中文</span><span>English</span></div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="group-label">交互与提醒</div>
+            <div class="group-card">
+              <div class="row">
+                <div><div class="row-title">画布滚轮与触控板</div><div class="row-sub">滚轮直接缩放，按住空格拖动画布</div></div>
+                <div class="seg"><span class="active">缩放</span><span>平移</span></div>
+              </div>
+              <div class="row">
+                <div><div class="row-title">全局截图热键</div><div class="row-sub">默认关；开启后需 macOS 屏幕录制权限</div></div>
+                <div style="display:flex;align-items:center;gap:8px;"><span class="pill-btn">⌥⇧Q</span><div class="switch"></div></div>
+              </div>
+              <div class="row">
+                <div><div class="row-title">需要我时响一声</div><div class="row-sub">后台待确认 · 任务完成 · 耗时较久</div></div>
+                <div style="display:flex;align-items:center;gap:8px;"><span class="pill-btn">试听</span><div class="switch on"></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <div id="artboard-presets-light-en" class="board" data-theme="light" style="margin-top:32px;">
+    <div>
+      <h1 class="board-title">Batch U-3 · Prompt Presets Popover (Light · EN)</h1>
+      <p class="board-sub">Placed cleanly ABOVE composer card (surface-collision === 0) with readable multi-line titles &amp; excerpts (ellipsis-truncation-burst === 0)</p>
+    </div>
+    <div class="presets-stage">
+      <div class="popover">
+        <div style="font-size:12px;color:var(--ink-60);border:1px solid var(--line);border-radius:6px;padding:6px 8px;">Search prompt presets...</div>
+        <div class="popover-row">
+          <div class="thumb"></div>
+          <div>
+            <div class="row-title">Character Three-View Sheet</div>
+            <div class="row-sub">Front, side, and back orthographic character turnaround on clean neutral studio backdrop…</div>
+          </div>
+        </div>
+        <div class="popover-row">
+          <div class="thumb"></div>
+          <div>
+            <div class="row-title">Natural Film Texture Enhancement</div>
+            <div class="row-sub">Preserve authentic skin grain, soft natural lens falloff, subtle 35mm film halation…</div>
+          </div>
+        </div>
+      </div>
+      <div class="composer-box">
+        <div style="font-size:13px;color:var(--ink-40);margin-bottom:10px;">Describe the shot you want to generate…</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span class="pill-btn">Presets (above, zero overlap)</span>
+          <span class="primary-cta">Generate</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="artboard-empty-dark-en" class="board" data-theme="dark" style="margin-top:32px;">
+    <div>
+      <h1 class="board-title">Batch U-3 · Creation &amp; Preview Calm Empty States + In-Place Model Connect (Dark · EN)</h1>
+      <p class="board-sub">Centered Creation starter cue, calm Preview stage, and in-place Settings › Models connect</p>
+    </div>
+    <div class="empty-grid">
+      <div class="empty-card">
+        <div style="font-size:15px;font-weight:600;">Start your script or shot list</div>
+        <div class="row-sub">Write scenes directly or click below to focus the editor and split into storyboard shots.</div>
+        <button class="primary-cta" type="button">Start Writing</button>
+      </div>
+      <div class="empty-card">
+        <div style="font-size:15px;font-weight:600;">Preview Canvas</div>
+        <div class="row-sub">Drag generated shots or imported clips onto the timeline below to preview your cut.</div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

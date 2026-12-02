@@ -156,10 +156,10 @@ export function NodeErrorReport({
     [t],
   )
 
-  /** 「去模型接入」复用已有全局事件（AssistantErrorCard 同一条，不造第二套入口）。 */
+  /** 「去模型接入」原地打开设置 › 模型，保持画布上下文不跳离。 */
   const handleOpenModelAccess = React.useCallback((event: React.MouseEvent) => {
     event.stopPropagation()
-    window.dispatchEvent(new CustomEvent('nomi-open-model-catalog'))
+    window.dispatchEvent(new CustomEvent('nomi-open-settings', { detail: { tab: 'models' } }))
   }, [])
 
   // 画布任务（不是制作 Run）且节点记着这次的 taskId：才回得到可找回面板。

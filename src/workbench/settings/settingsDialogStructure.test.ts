@@ -68,8 +68,8 @@ const APPROVED_NON_MODEL_SECTION_SHA256 = {
   'AiModelsSection.tsx': '77c525a7356812e181e2dcbd8b4246fa745043c02fb80823c950a712b3030a48',
   // 2026-11-29（SettingsRedesign Option S-A v2）：显式标注 MCP 协议并用真实 Lobehub 官方 Logo（AssistantBrandLogo）替换 IconRobot。
   'AutomationPermissionsSection.tsx': '4878f5a4ae842b261f294898281c56764928e88934793bb9b236caeb17289195',
-  // 2026-11-29（SettingsRedesign Option S-A v2）：适配 SettingsGroup 内单行分段布局，保留 split motion tokens。
-  'CanvasGestureSection.tsx': '93f1ab01548b37f8ce8d20599479a6a4b0c094922e446141ff733f91d52a1ddb',
+  // 2026-12-02（UxU3CrossPage Batch U-3）：收紧通用页签行高至 py-2，消除 2.11× 滚动膨胀；保留 split motion tokens 与全部手势语义。
+  'CanvasGestureSection.tsx': '2ed5f52e59c9625126643381823b4d26b3b18312353e8dea093e37d3f208728c',
   // 2026-11-29（SettingsRedesign Option S-A v2）：品牌版本卡 + 帮助与引导（含迁入的上手 4 步指引，继续保持删除开屏重看）。
   'AboutSection.tsx': '27d35cc5f43c0c3caffb8891321e4ced256d9a67f5b342527f7be45fb395a0e7',
 } as const
@@ -367,6 +367,16 @@ describe('settings dialog structure', () => {
       const source = fs.readFileSync(path.join(settingsDirectory, fileName), 'utf8').replaceAll('\r\n', '\n')
       expect(createHash('sha256').update(source).digest('hex'), fileName).toBe(expectedHash)
     }
+  })
+
+  it('keeps the general tab compact with horizontal rows and folded disabled hotkey pills (Batch U-3)', () => {
+    const gesture = readCode(path.join(settingsDirectory, 'CanvasGestureSection.tsx'))
+    const hotkey = readCode(path.join(settingsDirectory, 'ScreenshotHotkeySection.tsx'))
+    const sound = readCode(path.join(settingsDirectory, 'AttentionSoundSection.tsx'))
+    expect(settingsSource).toContain('data-board="u3.settings.general-compact"')
+    expect(gesture).toContain('px-3.5 py-2')
+    expect(hotkey).toContain('{enabled ? (')
+    expect(sound).toContain('flex min-w-0 flex-wrap items-center gap-x-4')
   })
 
   it('shares one gesture preference between settings and both canvases', () => {

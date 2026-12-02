@@ -307,7 +307,10 @@ export function SettingsDialog({
                 title={t('settings.general.title')}
                 subtitle={t('settings.general.subtitle')}
               />
-              <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
+              <div
+                data-board="u3.settings.general-compact"
+                className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-3.5"
+              >
                 <SettingsGroup title={t('settings.general.groupAppearance')}>
                   <SettingsRow
                     title={t('theme.appearance')}

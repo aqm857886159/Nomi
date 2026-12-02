@@ -775,3 +775,56 @@ test('surface-collision catches floating overlays covering sibling composer pane
     await browser.close()
   }
 })
+
+test('blocked-interaction scopes to topmost visible aria-modal dialog', async () => {
+  const browser = await chromium.launch({ headless: true })
+  try {
+    const page = await browser.newPage({ viewport: { width: 800, height: 600 } })
+
+    // Negative: Accessible modal backdrop covers background buttons -> zero blocked-interaction noise
+    await page.setContent(`
+      <main>
+        <button style="position:absolute;left:20px;top:20px">Bg One</button>
+        <button style="position:absolute;left:20px;top:70px">Bg Two</button>
+      </main>
+      <div style="position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:10"></div>
+      <div role="dialog" aria-modal="true" style="position:fixed;left:200px;top:120px;width:400px;height:300px;background:#fff;z-index:20;padding:16px">
+        <button>Modal Action</button>
+      </div>
+    `)
+    expect((await scanFeel(page)).findings.filter((f) => f.rule === 'blocked-interaction')).toEqual([])
+
+    // Positive 1: Blocked button INSIDE the topmost aria-modal dialog is still flagged
+    await page.setContent(`
+      <button style="position:absolute;left:20px;top:20px">Bg Action</button>
+      <div style="position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:10"></div>
+      <div role="dialog" aria-modal="true" style="position:fixed;left:200px;top:120px;width:400px;height:300px;background:#fff;z-index:20">
+        <button style="position:absolute;left:20px;top:20px">Blocked Inside</button>
+        <div style="position:absolute;left:0;top:0;width:200px;height:80px;background:#eee"></div>
+      </div>
+    `)
+    const insideBlocked = (await scanFeel(page)).findings.filter((f) => f.rule === 'blocked-interaction')
+    expect(insideBlocked).toHaveLength(1)
+    expect(insideBlocked[0].text).toContain('Blocked Inside')
+
+    // Positive 2: Non-modal dialog (no aria-modal="true") covering background button still flags blocked-interaction
+    await page.setContent(`
+      <button style="position:absolute;left:20px;top:20px">Bg Action</button>
+      <div role="dialog" style="position:fixed;left:0;top:0;width:200px;height:100px;background:#fff">Popover</div>
+    `)
+    const nonModalBlocked = (await scanFeel(page)).findings.filter((f) => f.rule === 'blocked-interaction')
+    expect(nonModalBlocked).toHaveLength(1)
+    expect(nonModalBlocked[0].text).toContain('Bg Action')
+
+    // Negative 2: Collapsed <details> children are hidden by UA slot and must not cause text-overlap or blocked-interaction
+    await page.setContent(`
+      <details><summary>Group A</summary><div><button>Hidden Item A</button></div></details>
+      <details><summary>Group B</summary><div><button>Hidden Item B</button></div></details>
+      <div><button>Visible Item C</button></div>
+    `)
+    const detailsFindings = (await scanFeel(page)).findings.filter((f) => f.rule === 'text-overlap' || f.rule === 'blocked-interaction')
+    expect(detailsFindings).toEqual([])
+  } finally {
+    await browser.close()
+  }
+})

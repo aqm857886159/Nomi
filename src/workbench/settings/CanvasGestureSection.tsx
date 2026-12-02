@@ -26,7 +26,7 @@ export function CanvasGestureSection(): JSX.Element {
   const active = OPTIONS.find((option) => option.id === scheme) ?? OPTIONS[0]
 
   return (
-    <div className="flex flex-wrap items-center gap-3 px-3.5 py-2.5">
+    <div className="flex flex-wrap items-center gap-3 px-3.5 py-2">
       <div className="min-w-0 flex-1">
         <div className="text-body-sm font-medium text-nomi-ink">{t('settings.general.canvasGesture')}</div>
         {/* 选中档的解释常驻：芯片本身只有「缩放/平移」两个字，说不清⌘+滚轮这类差异 */}
