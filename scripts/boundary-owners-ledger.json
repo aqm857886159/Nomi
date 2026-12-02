@@ -3,6 +3,16 @@
   "note": "根因合同 shared_boundaries 声明过的 owner 的处置台账。由 scripts/check-boundary-owners.mjs 逐条核对。本文件只能手改：没有 --update，红了不许一键洗绿。2026-11-24 U-2：2026-10-02-paid-submit-no-blind-resend 的 submitOnce 仍在原锚。受理后的补记和结果未知时禁止机器重交由同一出口执行，故障证据见 2026-11-24-u2-paid-submission-recovery。",
   "reanchored": [
     {
+      "contract": "docs/fixes/2026-08-31-canvas-paste-routing.root-cause.json",
+      "path": "src/workbench/generationCanvas/components/useCanvasShortcuts.ts",
+      "symbol": "handlePaste",
+      "anchor": {
+        "path": "src/workbench/generationCanvas/components/useCanvasShortcuts.ts",
+        "symbol": "handleCanvasPaste"
+      },
+      "reason": "2026-12-01 将画布粘贴路由边界从通用名 handlePaste 改名为 handleCanvasPaste，避免与 AI 输入框附件粘贴 useComposerAttachments.ts#handlePaste 重名触发概念第二写口，画布粘贴归属不变量原样保留。"
+    },
+    {
       "contract": "docs/fixes/2026-09-10-b1c-coding-authority-before-approval.root-cause.json",
       "path": "electron/agentLane/laneHost.mts",
       "symbol": "before_tool",

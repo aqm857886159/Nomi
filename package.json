@@ -247,6 +247,7 @@
     "check:reference-contract": "pnpm exec tsx scripts/check-reference-outbound-contract.ts",
     "sweep": "node scripts/sweep.mjs",
     "sweep:nightly": "node scripts/sweep.mjs --packaged release/mac-arm64/Nomi.app",
+    "ux:sweep": "python3 scripts/with-gates-lock.py -- node tests/ux/ux-audit-sweep.walk.mjs",
     "feel:nightly": "python3 scripts/with-gates-lock.py -- node scripts/feel-nightly.mjs",
     "check:feel": "node scripts/check-feel.mjs",
     "test:feel:mechanism": "python3 scripts/with-gates-lock.py -- node --test tests/ux/_feel.browser.mjs tests/ux/_feel-observer.browser.mjs tests/ux/experience/collector.browser.mjs",

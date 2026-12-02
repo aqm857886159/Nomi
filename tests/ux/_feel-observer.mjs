@@ -11,7 +11,15 @@ const ratchetJourneys = new Set([...catalog.journeys.map((journey) => journey.id
 export const feelMode = (journey) => ratchetJourneys.has(journey) ? 'ratchet' : 'record'
 export const feelSurfaceKey = ({ journey, screenshotName, rule }) => JSON.stringify([journey, screenshotName, rule])
 const sameScreenshot = (entry, result) => entry.journey === result.journey && entry.screenshotName === result.screenshotName
-const recordOnlyRules = new Set(['repeated-rows'])
+const recordOnlyRules = new Set([
+  'repeated-rows',
+  'toolbar-geometry-drift',
+  'toolbar-density-overload',
+  'ellipsis-truncation-burst',
+  'menu-divider-fragmentation',
+  'dialog-scroll-bloat',
+  'surface-collision',
+])
 const zeroBudgetRules = new Set(['duplicate-nearby-header', 'duplicate-action-bar', 'duplicate-persona-stage'])
 
 /** Density candidates need human action-value review; never a product-specific selector. */

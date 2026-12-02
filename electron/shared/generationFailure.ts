@@ -238,6 +238,9 @@ function classify(message: string, locale: FailureLocale): Draft {
   // 内容安全拦截先于 category 判——审核拒绝走 HTTP 400，会被派生成「参数不被接受·检查比例/尺寸」
   // 并配一个必然再撞的「重试」（理由见 detectContentModerationTarget）。
   const moderated = detectContentModerationTarget(upstream, cleanRaw, structured?.upstreamCode)
+  if (moderated === 'request') {
+    return { ...reportFor('content-policy', cleanRaw, upstream), reason: { key: keyOf('content-policy', 'requestReason') }, hint: { key: keyOf('content-policy', 'requestHint') } }
+  }
   if (moderated) {
     return reportFor(moderated === 'image' ? 'input-image-blocked' : 'content-policy', cleanRaw, upstream)
   }
@@ -305,34 +308,19 @@ function classify(message: string, locale: FailureLocale): Draft {
   }
   const kind = detectLegacyErrorKind(legacyEvidence(upstream, raw))
   if (kind) return reportFor(kind, raw, upstream)
-  // 供应商说的话，只有**和界面同一种语言**才配当标题（读得懂、说得具体）；否则标题是界面语言的一句话，
-  // 原话降为「服务商原话」那一格的次要信息（中文界面不再顶着供应商的一整句英文，英文界面同理）。
-  // 认不出来源的（可能是我们自己的话）不走这里：照下面抠首行，别把我们自己说得很具体的话换成泛泛的「生成失败」。
-  if (upstream) {
-    const said = cleanProviderMessage(upstream)
-    if (said && isInLocale(said, locale)) {
-      return {
-        kind: 'unknown',
-        reason: { text: truncateLine(said) },
-        hint: failureCopyOf('unknown', unknownCopyParams(structured)).hint,
-        vendorSide: true, // 供应商说了话（且不是我们认得的任何一类）：它这次失败了
-        raw,
-        ...actionsOfKind('unknown'),
-      }
-    }
-    return { ...reportFor('unknown', raw, upstream, unknownCopyParams(structured)), vendorSide: true }
-  }
-  // 兜底:抠 raw 可读首行当 reason,通用建议出自 unknown 词条。
-  const readable = extractReadableErrorLine(raw)
-  if (!readable || isTechnicalErrorLine(readable)) return reportFor('unknown', raw, undefined, unknownCopyParams(structured))
+  const params = unknownCopyParams(structured)
+  const unknown = reportFor('unknown', raw, upstream, params)
+  const detail = upstream ? unknown.providerMessage : extractReadableErrorLine(raw)
+  if (!detail || isTechnicalErrorLine(detail)) return upstream ? { ...unknown, vendorSide: true } : unknown
+  // A quote in another language stays in the provider note. A local readable error
+  // has no attributed provider, so it remains the title in either locale.
+  const detailIsTitle = !upstream || isInLocale(detail, locale)
+  const reason = detailIsTitle ? { text: truncateLine(detail) } : unknown.reason
+  const hint = { key: keyOf('unknown', params ? 'detailHintWithCode' : 'detailHint'), ...(params && { params }) }
   return {
-    kind: 'unknown',
-    reason: { text: truncateLine(readable) },
-    hint: failureCopyOf('unknown', unknownCopyParams(structured)).hint,
-    // 认不出来源、也没有供应商说的话：可能是我们自己的话（本机护栏 / 内部错误），不点名任何一家。
-    vendorSide: false,
-    raw,
-    ...actionsOfKind('unknown'),
+    kind: 'unknown', reason, hint, raw, ...actionsOfKind('unknown'),
+    vendorSide: Boolean(upstream),
+    ...(!detailIsTitle && { providerMessage: detail }),
   }
 }
 

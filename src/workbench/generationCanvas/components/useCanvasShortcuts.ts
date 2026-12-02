@@ -7,7 +7,9 @@ import {
   showClipboardMediaPasteNotes,
 } from '../adapters/clipboardImagePaste'
 import type { CanvasPlacement, CanvasPlacementAnchor } from '../model/canvasPlacement'
-import { hasClipboardContent } from '../store/canvasClipboard'
+import { hasClipboardContent, markNativeCanvasCopy, ownsNativeCanvasPaste } from '../store/canvasClipboard'
+import { logRendererError } from '../../../desktop/rendererLog'
+import { platformModifier } from '../../../design/platformShortcut'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { showUndoToast } from '../../../utils/showUndoToast'
 import i18n from '../../../i18n'
@@ -69,7 +71,7 @@ type CanvasKeydownHandlerOptions = {
   ungroupSelectedNodes: () => void
   copySelectedNodes: () => void
   cutSelectedNodes: () => void
-  pasteNodes: (basePosition?: { x: number; y: number }) => void
+  pasteNodes: (event: KeyboardEvent) => void
   zoomByStep: (direction: -1 | 1) => void
   undo: () => void
   redo: () => void
@@ -238,30 +240,16 @@ export function createCanvasKeydownHandler(opts: CanvasKeydownHandlerOptions): (
       return
     }
     if (key === 'v') {
-      pasteNodes()
+      pasteNodes(event)
       return
     }
   }
   return handleKeyDown
 }
 
-/**
- * Decide which clipboard owns a canvas paste before any remote-media work starts.
- * Nomi's node clipboard is intentionally in-memory, so the OS clipboard can still
- * contain a URL copied from a browser. Only unambiguous external media may preempt
- * an existing in-app node clipboard; an ordinary URL or unknown text must not start
- * a download as a side effect of pasting a node.
- */
-export function shouldPreferCanvasClipboard(
-  data: DataTransfer | null | undefined,
-  internalClipboardAvailable = hasClipboardContent(),
-): boolean {
-  if (!internalClipboardAvailable) return false
-  if (extractClipboardMediaFiles(data).length > 0) return false
-  const candidate = extractClipboardMediaUrl(data)
-  if (!candidate) return true
-  return candidate.source !== 'html' && candidate.source !== 'uri-list' && !candidate.trustAsMedia
-}
+// Invoking the browser edit command dispatches the same native event as Edit > Copy/Cut.
+export const requestCanvasCopy = () => document.execCommand('copy')
+export const requestCanvasCut = () => document.execCommand('cut')
 
 /**
  * 画布全局快捷键（从 GenerationCanvas 抽出，R9 防巨壳）。
@@ -318,15 +306,8 @@ export function useCanvasShortcuts(opts: {
     openAddNodeMenu,
     tidyCanvas,
   } = opts
-  const pasteFallbackTimerRef = React.useRef<number | null>(null)
-
   React.useEffect(() => {
     if (readOnly) return undefined
-    const clearPasteFallback = () => {
-      if (pasteFallbackTimerRef.current === null) return
-      window.clearTimeout(pasteFallbackTimerRef.current)
-      pasteFallbackTimerRef.current = null
-    }
     const keydownOptions: Omit<CanvasKeydownHandlerOptions, 'selectedNodeCount'> = {
       stageRef,
       selectedGroupCount,
@@ -338,19 +319,15 @@ export function useCanvasShortcuts(opts: {
       deleteSelectedNodes,
       groupSelectedNodes,
       ungroupSelectedNodes,
-      copySelectedNodes,
-      cutSelectedNodes,
-      pasteNodes: (basePosition) => {
-        if (basePosition) {
-          pasteNodes(basePosition)
-          return
-        }
-        clearPasteFallback()
-        pasteFallbackTimerRef.current = window.setTimeout(() => {
-          pasteFallbackTimerRef.current = null
-          const placement = getPastePlacement()
-          pasteNodes(placement?.point, placement?.anchor)
-        }, 120)
+      copySelectedNodes: requestCanvasCopy,
+      cutSelectedNodes: requestCanvasCut,
+      pasteNodes: (event) => {
+        // The platform modifier already produces paste. On macOS Ctrl+V (or Windows Meta+V)
+        // needs the desktop host to dispatch the same event, including the current OS payload.
+        const nativeModifier = platformModifier(navigator.platform) === '⌘' ? event.metaKey : event.ctrlKey
+        if (nativeModifier || !window.nomiDesktop?.clipboard?.paste) return
+        event.preventDefault()
+        void window.nomiDesktop.clipboard.paste().catch((error: unknown) => logRendererError('canvas-native-paste-failed', error))
       },
       zoomByStep,
       undo,
@@ -365,19 +342,25 @@ export function useCanvasShortcuts(opts: {
       ...keydownOptions,
       selectedNodeCount: useGenerationCanvasStore.getState().selectedNodeIds.length,
     })(event)
-    const handlePaste = (event: ClipboardEvent) => {
-      // A real paste owns this keystroke even when it belongs to an editor. Cancel the keydown
-      // fallback before the editing guard so stale canvas clipboard nodes cannot appear later.
-      clearPasteFallback()
-      if (shouldIgnoreCanvasShortcut(event.target, stageRef)) return
-      // 节点粘贴与剪贴板媒体粘贴共用这一个落点来源（不留两套）。
+    const handleCopyOrCut = (event: ClipboardEvent) => {
+      if (event.defaultPrevented || !event.clipboardData || shouldIgnoreCanvasShortcut(event.target, stageRef)) return
+      if (window.getSelection()?.isCollapsed === false || !useGenerationCanvasStore.getState().selectedNodeIds.length) return
+      markNativeCanvasCopy(event.clipboardData)
+      event.preventDefault()
+      if (event.type === 'cut') cutSelectedNodes()
+      else copySelectedNodes()
+    }
+    const handleCanvasPaste = (event: ClipboardEvent) => {
+      if (event.defaultPrevented || shouldIgnoreCanvasShortcut(event.target, stageRef)) return
+      const data = event.clipboardData
       const placement = getPastePlacement()
-      const pasteCanvasNodes = () => pasteNodes(placement?.point, placement?.anchor)
-      if (shouldPreferCanvasClipboard(event.clipboardData)) {
+      if (ownsNativeCanvasPaste(data)) {
         event.preventDefault()
-        pasteCanvasNodes()
+        pasteNodes(placement?.point, placement?.anchor)
         return
       }
+      const candidate = extractClipboardMediaUrl(data)
+      if (!extractClipboardMediaFiles(data).length && !(candidate && (candidate.trustAsMedia || !hasClipboardContent()))) return
       event.preventDefault()
       // 粘贴事件即动作起点：此刻签发原项目；没有打开的项目就不落任何媒体。
       withProjectAction((projectContext) => {
@@ -388,14 +371,8 @@ export function useCanvasShortcuts(opts: {
           anchor: placement?.anchor,
           categoryId: activeCategoryId,
         }).then((result) => {
-          if (!result.handled) {
-            pasteCanvasNodes()
-            return
-          }
           showClipboardMediaPasteNotes(result, projectContext.binding.projectId)
-        }).catch(() => {
-          pasteCanvasNodes()
-        })
+        }).catch((error: unknown) => logRendererError('canvas-clipboard-import-failed', error))
       })
     }
     const offDesktopZoom = window.nomiDesktop?.window?.onCanvasZoomShortcut?.((direction) => {
@@ -407,12 +384,15 @@ export function useCanvasShortcuts(opts: {
     })
     const unregisterHistory = registerCanvasHistoryShortcut({ stageRef, undo, redo })
     canvasWindowInput.addEventListener('keydown', handleKeyDown)
-    canvasWindowInput.addEventListener('paste', handlePaste)
+    canvasWindowInput.addEventListener('copy', handleCopyOrCut)
+    canvasWindowInput.addEventListener('cut', handleCopyOrCut)
+    canvasWindowInput.addEventListener('paste', handleCanvasPaste)
     return () => {
-      clearPasteFallback()
       unregisterHistory()
       canvasWindowInput.removeEventListener('keydown', handleKeyDown)
-      canvasWindowInput.removeEventListener('paste', handlePaste)
+      canvasWindowInput.removeEventListener('copy', handleCopyOrCut)
+      canvasWindowInput.removeEventListener('cut', handleCopyOrCut)
+      canvasWindowInput.removeEventListener('paste', handleCanvasPaste)
       offDesktopZoom?.()
     }
   }, [

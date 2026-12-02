@@ -1,13 +1,19 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { type JSX } from 'react'
 
-const GenerationFlowNodeContext = React.createContext(false)
+// A mounted flow node owns its last decoded image across full/lightweight renderer handoffs.
+const GenerationFlowNodeContext = React.createContext<React.RefObject<HTMLImageElement | null> | null>(null)
 
 export function GenerationFlowNodeScope({ children }: { children: React.ReactNode }): JSX.Element {
-  return <GenerationFlowNodeContext.Provider value>{children}</GenerationFlowNodeContext.Provider>
+  const paintedImage = React.useRef<HTMLImageElement>(null)
+  return <GenerationFlowNodeContext.Provider value={paintedImage}>{children}</GenerationFlowNodeContext.Provider>
 }
 
 export function useGenerationFlowNodeManagedDrag(): boolean {
+  return React.useContext(GenerationFlowNodeContext) !== null
+}
+
+export function useFlowNodePaintedImage(): React.RefObject<HTMLImageElement | null> | null {
   return React.useContext(GenerationFlowNodeContext)
 }
 

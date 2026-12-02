@@ -73,6 +73,7 @@ import { useChannelCreateBodies, type VendorMappingsReader } from './controls/us
 import { useVariantAxisLiveOf } from './controls/useVariantAxisLiveOf'
 import { modeTransportFor, variantRecordedInMeta } from '../../../../electron/shared/modelArchetypes'
 import ModeBar from './controls/ModeBar'
+import { frameReferenceMode } from './controls/frameReferenceMode'
 import { buildModeMenu, modeRowName } from './controls/modeMenuModel'
 import { modeMenuOptions } from './controls/modeMenuOptions'
 import { composerAssetSlots } from './controls/composerAssetSlots'
@@ -306,9 +307,14 @@ export default function NodeParameterControls({
 
   // 人手选方式（视频底栏方式菜单 / 声音方式栏，只有这两扇门写偏好）：记偏好和「人手选的」，视频未手选比例时问 videoAspectSeed。
   const handleModeSwitch = (modeId: string) => {
-    if (!archetype) return
-    const next = buildModeSwitchMeta(latestNode(node.id) || node, archetype, modeId, graph, selectedModelOption)
-    updateNode(node.id, { meta: next })
+    if (!archetype || writeAccess.canWrite?.() === false) return
+    const current = latestNode(node.id)
+    if (!current) return
+    if (isVideoLike && canConnect) {
+      useGenerationCanvasStore.getState().selectVideoGenerationMode(current.id, archetype, modeId, selectedModelOption)
+    } else {
+      updateNode(node.id, { meta: buildModeSwitchMeta(current, archetype, modeId, graph, selectedModelOption) })
+    }
     setOpenSlotKey('')
   }
 
@@ -393,7 +399,7 @@ export default function NodeParameterControls({
   // 放了图就是按图改；声音 / 3D = 沿用旧的模式栏。
   const modeInputs = archetype && (isVideoLike || isImageLike) ? collectModeInputs(node, graph) : null
   const modeMenu = modeInputs && archetype && archMode
-    ? buildModeMenu({ nodeKind: isVideoLike ? 'video' : 'other', archetype: archetype, visible: modeChoices, inputs: modeInputs.inputs, firstFrameEmpty: modeInputs.firstFrameEmpty, resolvedModeId: archMode.id })
+    ? buildModeMenu({ nodeKind: isVideoLike ? 'video' : 'other', archetype: archetype, visible: modeChoices, inputs: modeInputs.inputs, firstFrameEmpty: modeInputs.firstFrameEmpty, resolvedModeId: archMode.id, transition: mode => canConnect ? frameReferenceMode(node, archetype, mode, graph) : null })
     : null
   const showModeBar = !isVideoLike && !isImageLike && modeChoices.length > 1
   // 当前模式的数组参考槽（全能参考，meta-only）+ 源视频单槽（HappyHorse 视频编辑）。

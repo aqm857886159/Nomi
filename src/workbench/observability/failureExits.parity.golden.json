@@ -151,18 +151,18 @@
       "secondary": "switch-model",
       "vendorSide": false,
       "reason": "Mundane malfunction",
-      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。"
+      "hint": "完整的原始报文见「技术详情」。"
     },
     "taskCenter": {
       "kind": "unknown",
       "primary": "retry",
       "secondary": "switch-model",
       "canRetry": true,
-      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。"
+      "hint": "完整的原始报文见「技术详情」。"
     },
     "storyboard": {
       "reason": "Mundane malfunction",
-      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。\n\n技术详情：Mundane malfunction",
+      "hint": "完整的原始报文见「技术详情」。\n\n技术详情：Mundane malfunction",
       "canRetry": true
     },
     "builtinAssistant": "服务商返回了一个没见过的错误。可以重试一次，或在模型设置里换一个模型；详情留在日志里。",
@@ -180,18 +180,18 @@
       "secondary": "switch-model",
       "vendorSide": false,
       "reason": "upstream hiccup 7731",
-      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。"
+      "hint": "完整的原始报文见「技术详情」。"
     },
     "taskCenter": {
       "kind": "unknown",
       "primary": "retry",
       "secondary": "switch-model",
       "canRetry": true,
-      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。"
+      "hint": "完整的原始报文见「技术详情」。"
     },
     "storyboard": {
       "reason": "upstream hiccup 7731",
-      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。\n\n技术详情：upstream hiccup 7731",
+      "hint": "完整的原始报文见「技术详情」。\n\n技术详情：upstream hiccup 7731",
       "canRetry": true
     },
     "builtinAssistant": "连不上服务商",
@@ -209,18 +209,18 @@
       "secondary": "switch-model",
       "vendorSide": false,
       "reason": "private cause",
-      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。"
+      "hint": "完整的原始报文见「技术详情」。"
     },
     "taskCenter": {
       "kind": "unknown",
       "primary": "retry",
       "secondary": "switch-model",
       "canRetry": true,
-      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。"
+      "hint": "完整的原始报文见「技术详情」。"
     },
     "storyboard": {
       "reason": "private cause",
-      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。\n\n技术详情：private cause",
+      "hint": "完整的原始报文见「技术详情」。\n\n技术详情：private cause",
       "canRetry": true
     },
     "builtinAssistant": "服务商返回了一个没见过的错误。可以重试一次，或在模型设置里换一个模型；详情留在日志里。",
@@ -240,18 +240,18 @@
       "secondary": "switch-model",
       "vendorSide": false,
       "reason": "A main-process receipt is required",
-      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。"
+      "hint": "完整的原始报文见「技术详情」。"
     },
     "taskCenter": {
       "kind": "unknown",
       "primary": "retry",
       "secondary": "switch-model",
       "canRetry": true,
-      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。"
+      "hint": "完整的原始报文见「技术详情」。"
     },
     "storyboard": {
       "reason": "A main-process receipt is required",
-      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。\n\n技术详情：A main-process receipt is required",
+      "hint": "完整的原始报文见「技术详情」。\n\n技术详情：A main-process receipt is required",
       "canRetry": true
     },
     "builtinAssistant": "服务商返回了一个没见过的错误。可以重试一次，或在模型设置里换一个模型；详情留在日志里。",
@@ -362,18 +362,18 @@
       "secondary": "switch-model",
       "vendorSide": false,
       "reason": "unknown_model_identity node_not_found",
-      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。"
+      "hint": "完整的原始报文见「技术详情」。"
     },
     "taskCenter": {
       "kind": "unknown",
       "primary": "retry",
       "secondary": "switch-model",
       "canRetry": true,
-      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。"
+      "hint": "完整的原始报文见「技术详情」。"
     },
     "storyboard": {
       "reason": "unknown_model_identity node_not_found",
-      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。\n\n技术详情：unknown_model_identity node_not_found",
+      "hint": "完整的原始报文见「技术详情」。\n\n技术详情：unknown_model_identity node_not_found",
       "canRetry": true
     },
     "builtinAssistant": "服务商返回了一个没见过的错误。可以重试一次，或在模型设置里换一个模型；详情留在日志里。",
@@ -393,18 +393,18 @@
       "secondary": "switch-model",
       "vendorSide": false,
       "reason": "still pending",
-      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。"
+      "hint": "完整的原始报文见「技术详情」。"
     },
     "taskCenter": {
       "kind": "unknown",
       "primary": "retry",
       "secondary": "switch-model",
       "canRetry": true,
-      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。"
+      "hint": "完整的原始报文见「技术详情」。"
     },
     "storyboard": {
       "reason": "still pending",
-      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。\n\n技术详情：still pending",
+      "hint": "完整的原始报文见「技术详情」。\n\n技术详情：still pending",
       "canRetry": true
     },
     "builtinAssistant": "服务商返回了一个没见过的错误。可以重试一次，或在模型设置里换一个模型；详情留在日志里。",
@@ -455,18 +455,18 @@
       "secondary": "switch-model",
       "vendorSide": false,
       "reason": "generate failed: renderer_or_provider_unknown",
-      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。"
+      "hint": "完整的原始报文见「技术详情」。"
     },
     "taskCenter": {
       "kind": "unknown",
       "primary": "retry",
       "secondary": "switch-model",
       "canRetry": true,
-      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。"
+      "hint": "完整的原始报文见「技术详情」。"
     },
     "storyboard": {
       "reason": "generate failed: renderer_or_provider_unknown",
-      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。\n\n技术详情：generate failed: renderer_or_provider_unknown",
+      "hint": "完整的原始报文见「技术详情」。\n\n技术详情：generate failed: renderer_or_provider_unknown",
       "canRetry": true
     },
     "builtinAssistant": "服务商返回了一个没见过的错误。可以重试一次，或在模型设置里换一个模型；详情留在日志里。",
@@ -516,18 +516,18 @@
       "secondary": "switch-model",
       "vendorSide": false,
       "reason": "POST http://127.0.0.1:59401/v1/tasks failed: 418 something odd",
-      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。"
+      "hint": "完整的原始报文见「技术详情」。"
     },
     "taskCenter": {
       "kind": "unknown",
       "primary": "retry",
       "secondary": "switch-model",
       "canRetry": true,
-      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。"
+      "hint": "完整的原始报文见「技术详情」。"
     },
     "storyboard": {
       "reason": "POST http://127.0.0.1:59401/v1/tasks failed: 418 something odd",
-      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。\n\n技术详情：POST http://127.0.0.1:59401/v1/tasks failed: 418 something odd",
+      "hint": "完整的原始报文见「技术详情」。\n\n技术详情：POST http://127.0.0.1:59401/v1/tasks failed: 418 something odd",
       "canRetry": true
     },
     "builtinAssistant": "服务商返回了一个没见过的错误。可以重试一次，或在模型设置里换一个模型；详情留在日志里。",
@@ -665,18 +665,18 @@
       "secondary": "switch-model",
       "vendorSide": false,
       "reason": "Mundane malfunction",
-      "hint": "Nomi could not tell what caused this failure, so it will not guess. The full original response is kept under “Technical details” on the error card. You can retry once, or choose another model."
+      "hint": "See Technical details for the full response."
     },
     "taskCenter": {
       "kind": "unknown",
       "primary": "retry",
       "secondary": "switch-model",
       "canRetry": true,
-      "hint": "Nomi could not tell what caused this failure, so it will not guess. The full original response is kept under “Technical details” on the error card. You can retry once, or choose another model."
+      "hint": "See Technical details for the full response."
     },
     "storyboard": {
       "reason": "Mundane malfunction",
-      "hint": "Nomi could not tell what caused this failure, so it will not guess. The full original response is kept under “Technical details” on the error card. You can retry once, or choose another model.\n\nTechnical details: Mundane malfunction",
+      "hint": "See Technical details for the full response.\n\nTechnical details: Mundane malfunction",
       "canRetry": true
     },
     "builtinAssistant": "The provider returned an error we do not recognize. Try once more, or switch to another model in Model settings; the details are kept in the log.",
@@ -694,18 +694,18 @@
       "secondary": "switch-model",
       "vendorSide": false,
       "reason": "generate failed: renderer_or_provider_unknown",
-      "hint": "Nomi could not tell what caused this failure, so it will not guess. The full original response is kept under “Technical details” on the error card. You can retry once, or choose another model."
+      "hint": "See Technical details for the full response."
     },
     "taskCenter": {
       "kind": "unknown",
       "primary": "retry",
       "secondary": "switch-model",
       "canRetry": true,
-      "hint": "Nomi could not tell what caused this failure, so it will not guess. The full original response is kept under “Technical details” on the error card. You can retry once, or choose another model."
+      "hint": "See Technical details for the full response."
     },
     "storyboard": {
       "reason": "generate failed: renderer_or_provider_unknown",
-      "hint": "Nomi could not tell what caused this failure, so it will not guess. The full original response is kept under “Technical details” on the error card. You can retry once, or choose another model.\n\nTechnical details: generate failed: renderer_or_provider_unknown",
+      "hint": "See Technical details for the full response.\n\nTechnical details: generate failed: renderer_or_provider_unknown",
       "canRetry": true
     },
     "builtinAssistant": "The provider returned an error we do not recognize. Try once more, or switch to another model in Model settings; the details are kept in the log.",

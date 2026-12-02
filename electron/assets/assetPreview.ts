@@ -332,12 +332,6 @@ function adoptPreparedPreview(absolutePath: string, prepared?: StoredAssetPrevie
   }
 }
 
-/** 导入失败/走了别的分支时丢掉暂存预览，别在项目里留孤儿文件。 */
-export function discardPreparedPreview(prepared?: StoredAssetPreview): void {
-  if (!prepared?.previewPath) return;
-  try { fs.rmSync(prepared.previewPath, { force: true }); } catch { /* non-fatal */ }
-}
-
 type AttachedPreview = {
   thumbnailRelativePath?: string;
   width?: number;

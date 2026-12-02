@@ -1,0 +1,31 @@
+{
+  "name": "画布缩放跨渲染档位的已解码媒体连续性",
+  "subject": "canvas.zoom-media-continuity",
+  "lifecycle": "live-interaction",
+  "authority_kind": "writer",
+  "trust_domain": "renderer",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/generationCanvas/reactFlow/generationFlowNodeContext.tsx",
+    "symbol": "GenerationFlowNodeScope"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/generationFlowNodeContext.tsx",
+      "symbol": "GenerationFlowNodeScope"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/DeferredNodeMedia.tsx",
+      "symbol": "DeferredNodeImage"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/deferredNodeMediaQueue.ts",
+      "symbol": "useDeferredNodeMediaSrc"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [],
+  "since": "2026-12-01",
+  "notes": "合同 docs/fixes/2026-12-01-canvas-zoom-media-continuity.root-cause.json：同一挂载中的画布节点在完整态与轻量态之间切换时，由 GenerationFlowNodeScope 持有最近一次成功解码的图片引用，DeferredNodeImage 与 useDeferredNodeMediaSrc 校验同源后直接复用而不重走冷启动队列。"
+}

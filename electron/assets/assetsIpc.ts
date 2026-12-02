@@ -129,6 +129,10 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
   registerOnboardingDemoAssetSourceDir(() => path.join(app.getAppPath(), "resources", "onboarding-demo"));
   // Explicit project/background imports retain disk identity without acquiring
   // interactive authority. Agent artifacts always provide the full binding.
+  ipcMain.handle("nomi:clipboard:paste", (event) => {
+    assertTrustedSender(event);
+    event.sender.paste();
+  });
   ipcMain.handle("nomi:clipboard:read-file-paths", (event) => {
     // 外泄面：剪贴板里的文件路径会暴露用户磁盘布局，只准主窗口读。
     assertTrustedSender(event);

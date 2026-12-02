@@ -389,7 +389,7 @@ export const zhGenerationCommon = {
         reason: '中转分组未开通生图路由',
         hint: '这家中转给你的令牌分组没开 OpenAI 生图端点（/v1/images/*）。Nomi 已自动改走聊天路由出图；若仍失败，说明分组连聊天出图也没开——去中转控制台给令牌换分组或开通生图，或换一个模型。',
       },
-      contentPolicy: { reason: '提示词被拦截', hint: '提示词触发了安全策略，请修改后重试。' },
+      contentPolicy: { requestReason: '请求未通过内容安全审核', requestHint: '请调整提示词或输入素材，再重新生成。', reason: '提示词被拦截', hint: '提示词触发了安全策略，请修改后重试。' },
       inputImageBlocked: {
         reason: '参考图被内容安全挡了',
         hint: '服务商判定这张参考图「可能含真人」，在开始生成前就拒收了——写实人像通常都会被拦，与它是不是 AI 生成的无关。同一张图重试只会再被拦：换一张参考图，或换一个模型（各家对人像输入的限制不一样）。',
@@ -477,6 +477,8 @@ export const zhGenerationCommon = {
       // 服务商给了错误码就带上码（hintWithCode）；原文和完整报文留在「技术详情」里。重试 / 换模型是动作建议，不是对原因的判断。
       unknown: {
         reason: '生成失败',
+        detailHint: '完整的原始报文见「技术详情」。',
+        detailHintWithCode: '服务商给的错误码是 {{code}}。完整的原始报文见「技术详情」。',
         hint: 'Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。',
         hintWithCode: 'Nomi 没能认出这次失败的原因，所以不去猜。服务商给的错误码是 {{code}}，完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。',
       },
@@ -1001,6 +1003,8 @@ export const zhGenerationCommon = {
     takesNoneImages_other: '已放 {{count}} 张图，这种方式一张也用不上',
     takesNoneItems_one: '已放 {{count}} 件素材，这种方式一件也用不上',
     takesNoneItems_other: '已放 {{count}} 件素材，这种方式一件也用不上',
+    adjustFrameLinks: '请先调整有冲突的帧连线或减少素材，再切换方式',
+    editMentionsFirst: '请先移除提示词里的 @ 引用，或继续使用参考方式',
     takesOneImages: '已放 {{count}} 张，{{name}}只用 1 张',
     takesOneItems: '已放 {{count}} 件，{{name}}只用 1 件',
     takesUpToImages: '已放 {{count}} 张，{{name}}最多 {{taken}} 张',
@@ -2301,7 +2305,7 @@ export const enGenerationCommon = {
         reason: 'Image route not enabled for this relay group',
         hint: 'Your relay token group has no access to the OpenAI image endpoints (/v1/images/*). Nomi already retried via the chat route; if it still fails, the group lacks chat image output too — switch the token group or enable image generation in the relay console, or pick another model.',
       },
-      contentPolicy: { reason: 'Prompt blocked', hint: 'The prompt triggered a safety policy. Edit it and try again.' },
+      contentPolicy: { requestReason: 'Request blocked by content moderation', requestHint: 'Review the prompt and input media before generating again.', reason: 'Prompt blocked', hint: 'The prompt triggered a safety policy. Edit it and try again.' },
       inputImageBlocked: {
         reason: 'Reference image blocked by content safety',
         hint: 'The provider rejected this reference image as possibly containing a real person, before generation even started. Photorealistic portraits are usually blocked whether or not they are AI-generated. Retrying the same image will be blocked again — use a different reference image, or choose another model (providers differ on portrait inputs).',
@@ -2382,6 +2386,8 @@ export const enGenerationCommon = {
       },
       unknown: {
         reason: 'Generation failed',
+        detailHint: 'See Technical details for the full response.',
+        detailHintWithCode: 'The provider’s error code is {{code}}. See Technical details for the full response.',
         hint: 'Nomi could not tell what caused this failure, so it will not guess. The full original response is kept under “Technical details” on the error card. You can retry once, or choose another model.',
         hintWithCode: 'Nomi could not tell what caused this failure, so it will not guess. The provider’s error code is {{code}}; the full original response is kept under “Technical details” on the error card. You can retry once, or choose another model.',
       },
@@ -2877,6 +2883,8 @@ export const enGenerationCommon = {
     takesNoneImages_other: '{{count}} images added, takes none',
     takesNoneItems_one: '{{count}} input added, takes none',
     takesNoneItems_other: '{{count}} inputs added, takes none',
+    adjustFrameLinks: 'Adjust conflicting frame links or remove excess inputs before switching.',
+    editMentionsFirst: 'Remove prompt mentions first, or keep using reference mode.',
     takesOneImages: '{{count}} images added, takes 1',
     takesOneItems: '{{count}} inputs added, takes 1',
     takesUpToImages: '{{count}} images added, takes up to {{taken}}',
