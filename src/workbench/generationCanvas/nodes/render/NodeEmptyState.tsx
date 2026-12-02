@@ -70,7 +70,7 @@ export function NodeEmptyState({ icon, title, description, action: requestedActi
     <span
       className={cn(
         'grid shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-nomi-ink-80 ring-1 ring-inset ring-nomi-line',
-        tier === 'full' ? cn('size-9', ICON_TIER_CLASSES.empty) : cn('size-6', ICON_TIER_CLASSES.corner),
+        tier === 'full' ? cn('size-12', ICON_TIER_CLASSES.empty) : cn('size-6', ICON_TIER_CLASSES.corner),
       )}
       aria-hidden="true"
     >
@@ -78,15 +78,15 @@ export function NodeEmptyState({ icon, title, description, action: requestedActi
     </span>
   )
   return (
-    <div data-node-empty-state="true" data-empty-tier={tier} className={cn('relative h-full w-full px-3 text-center', className)}>
-      <div className="absolute inset-x-0 flex flex-col items-center" style={topStyle}>
+    <div data-node-empty-state="true" data-empty-tier={tier} data-board="u2.empty-node.scale" className={cn('relative h-full w-full px-4 text-center', className)}>
+      <div className="absolute inset-x-0 flex flex-col items-center px-3" style={topStyle}>
         {tier === 'full' ? (
           <>
             {iconBadge}
             {title || description ? (
-              <span className="mt-2 flex min-w-0 flex-col items-center">
-                {title ? <span className="text-body-sm font-semibold leading-[18px] text-nomi-ink-80">{title}</span> : null}
-                {description ? <span className="mt-px max-w-[22rem] text-caption leading-4 text-nomi-ink-40">{description}</span> : null}
+              <span className="mt-2.5 flex min-w-0 flex-col items-center">
+                {title ? <span className="text-body font-semibold leading-5 text-nomi-ink">{title}</span> : null}
+                {description ? <span className="mt-1 max-w-[240px] text-caption leading-[18px] text-nomi-ink-60">{description}</span> : null}
               </span>
             ) : null}
             {action ? <div className="mt-3 flex max-w-full justify-center">{action}</div> : null}

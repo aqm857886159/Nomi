@@ -1,10 +1,10 @@
-// 列表大详情 52px 顶栏右侧的「拿走 / 管理」动作（A1 拍板）：
+// 列表大详情 52px 顶栏右侧的「拿走 / 管理」动作（A1 拍板，2026-12-02 U-2 收口）：
 //   · `NodeDetailTimelineButton`：加到时间轴（图标钮，点击贴尾 + 拖拽载荷，与画布浮条共用 `useToolbarTimelineAction`）；
-//   · `NodeDetailMoreMenu`：⋯ 菜单 = 看（全屏查看）→ 拿（下载、生成记录）｜ 管（复制为变体、定稿）。
+//   · `NodeDetailMoreMenu`：⋯ 菜单 = 两组（至多 1 条分隔线）：全屏查看 / 下载原图 ｜ 定稿 / 生成记录。
 // 「修这张 / 接着做」不在顶栏：它们是创作动作，留在画面下方一行（见 `ImageStageActionRow` / `NodeVideoFrameToolbar`）。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconCheck, IconCopy, IconDots, IconDownload, IconInfoCircle, IconLock, IconMaximize, IconTimeline } from '@tabler/icons-react'
+import { IconCheck, IconDots, IconDownload, IconInfoCircle, IconLock, IconMaximize, IconTimeline } from '@tabler/icons-react'
 import {
   WORKBENCH_MENU_TRIGGER_OPEN_CLASS,
   WorkbenchIconButton,
@@ -15,7 +15,6 @@ import {
 import { cn } from '../../../utils/cn'
 import { anchorFreezeToolbarProps } from '../fixation/freezeAnchor'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
-import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { useToolbarTimelineAction } from './toolbarTimelineAction'
 import { useResultDownload } from './useResultDownload'
 
@@ -51,7 +50,6 @@ export function NodeDetailMoreMenu({
   onFeedback: (message: string) => void
 }): JSX.Element | null {
   const { t } = useTranslation()
-  const duplicateAsVariant = useGenerationCanvasStore((state) => state.duplicateNodeForRegeneration)
   const { canDownload, downloading, download } = useResultDownload(node, onFeedback)
   const freeze = anchorFreezeToolbarProps(node)
   const resultType = node.result?.type
@@ -59,16 +57,16 @@ export function NodeDetailMoreMenu({
   const canFreeze = (freeze.isAnchor || freeze.canFreezeShot) && Boolean(freeze.onToggleFreeze)
   const hasResult = Boolean(node.result?.url || node.result?.text)
 
-  const lookItems: WorkbenchMenuNode[] = canPreview
-    ? [{
-        id: 'detail-fullscreen',
-        label: t('generationList.detail.menu.fullscreen'),
-        trailing: t('generationList.detail.menu.fullscreenHint'),
-        icon: menuIcon(IconMaximize),
-        onSelect: onPreview,
-      }]
-    : []
-  const takeItems: WorkbenchMenuNode[] = [
+  const viewExportItems: WorkbenchMenuNode[] = [
+    ...(canPreview
+      ? [{
+          id: 'detail-fullscreen',
+          label: t('generationList.detail.menu.fullscreen'),
+          trailing: t('generationList.detail.menu.fullscreenHint'),
+          icon: menuIcon(IconMaximize),
+          onSelect: onPreview,
+        }]
+      : []),
     ...(canDownload
       ? [{
           id: 'detail-download',
@@ -76,6 +74,20 @@ export function NodeDetailMoreMenu({
           icon: menuIcon(IconDownload),
           disabled: downloading,
           onSelect: () => download(),
+        }]
+      : []),
+  ]
+  const manageInfoItems: WorkbenchMenuNode[] = [
+    ...(!readOnly && canFreeze
+      ? [{
+          id: 'detail-freeze',
+          label: t(freeze.isAnchor
+            ? (freeze.frozen ? 'generationCommon.imageToolbar.frozen' : 'generationCommon.imageToolbar.freeze')
+            : (freeze.frozen ? 'generationCommon.imageToolbar.shotFinalized' : 'generationCommon.imageToolbar.shotFinalize')),
+          ...(freeze.frozen ? {} : { trailing: t('generationList.detail.menu.lockHint') }),
+          icon: menuIcon(freeze.frozen ? IconCheck : IconLock),
+          dataAttributes: { 'data-toolbar-action': 'toggle-frozen' },
+          onSelect: () => { freeze.onToggleFreeze?.() },
         }]
       : []),
     ...(hasResult
@@ -88,30 +100,8 @@ export function NodeDetailMoreMenu({
         }]
       : []),
   ]
-  const manageItems: WorkbenchMenuNode[] = readOnly
-    ? []
-    : [
-        {
-          id: 'detail-duplicate',
-          label: t('generationCommon.node.duplicateVariant'),
-          icon: menuIcon(IconCopy),
-          onSelect: () => { duplicateAsVariant(node.id) },
-        },
-        ...(canFreeze
-          ? [{
-              id: 'detail-freeze',
-              label: t(freeze.isAnchor
-                ? (freeze.frozen ? 'generationCommon.imageToolbar.frozen' : 'generationCommon.imageToolbar.freeze')
-                : (freeze.frozen ? 'generationCommon.imageToolbar.shotFinalized' : 'generationCommon.imageToolbar.shotFinalize')),
-              ...(freeze.frozen ? {} : { trailing: t('generationList.detail.menu.lockHint') }),
-              icon: menuIcon(freeze.frozen ? IconCheck : IconLock),
-              dataAttributes: { 'data-toolbar-action': 'toggle-frozen' },
-              onSelect: () => { freeze.onToggleFreeze?.() },
-            }]
-          : []),
-      ]
 
-  const sections = [lookItems, takeItems, manageItems].filter((items) => items.length > 0)
+  const sections = [viewExportItems, manageInfoItems].filter((items) => items.length > 0)
   const items: WorkbenchMenuNode[] = sections.flatMap((section, index) =>
     index === 0 ? section : [{ kind: 'separator' as const, id: `detail-sep-${index}` }, ...section])
   if (items.length === 0) return null

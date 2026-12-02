@@ -1,0 +1,310 @@
+{
+  "board": "UxU2CanvasToolbar",
+  "stage": "built",
+  "approvedOn": "2026-12-02",
+  "approval": {
+    "date": "2026-12-02",
+    "quote": "把这些任务全部完成",
+    "source": "Issue #1762 批次 U-2（画布图片浮条收口与下拉统一、移除空节点无标签悬浮复制按钮、清理列表详情 ⋯ 分隔线与冗余项、统一空节点视觉比例、左下角缩放条「视图 ▾」显式标签）",
+    "canvas": "docs/design/boards/2026-12-02-ux-u2-canvas-toolbar/preview/u2-{light,dark}-{zh,en}.png（由 source/board.html 经 Playwright 渲染）"
+  },
+  "designIntent": "系统性消除画布工具栏拥挤与下拉语法分裂、空节点悬浮孤立图标、列表详情 ⋯ 菜单分隔线碎片化、空节点居中视觉失衡以及左下缩放条 ⋯ 不可发现五类高频 UX 缺陷。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "Runway",
+      "screenshotSha256": "dc0b1333255316181d5267132077e6781649f48cad3e1836e4675def5621822e",
+      "seenOn": "2026-12-02",
+      "differences": [
+        {
+          "what": "Nomi 图片浮条收口为 5 颗主控（生成视频 / 抠图 / 改图 ▾ / 多机位与宫格 ▾ / 更多 ⋯）+ 上时间轴（总计 ≤6 颗直出按钮），且所有下拉统一为单一 WorkbenchMenu（aria-haspopup=menu），无分体按钮与双层弹层混用",
+          "why": "Nomi 画布同时承载节点卡、生成框与右侧常驻 Agent，单行 ≤6 颗且几何统一（h-7 / 28px 高、16px 图标、rounded-nomi-sm）可彻底根除密度过载与几何漂移"
+        },
+        {
+          "what": "Nomi 左下缩放条以显式文字按钮「视图 ▾」替代无文字 ⋯，保留适应视图与缩放加减",
+          "why": "重置视图、画框、整理画布、显示地图、画布操作与缩放滑块藏在匿名 ⋯ 中可发现性差；显式标签让创作者无需盲点试探"
+        }
+      ]
+    },
+    {
+      "url": "https://mobbin.com/screens/94b2cfbb-2213-4228-9b48-6449caea1352?utm_source=antigravity&utm_medium=ai-assistant&utm_source_platform=mcp",
+      "takeaway": "Canva 选中图片对象后的浮动工具条只保留 4–5 项高频主操作，其余低频项统一收进尾部 ⋯ 菜单，单行高度与圆角完全一致。",
+      "decisionImpact": "确认了：图片浮条直出控制严格压在 ≤5 主控 + 更多 ⋯（含时间轴总计 ≤6 颗），全部按钮共享单一 h-7 / 16px / rounded-nomi-sm 几何档位。"
+    },
+    {
+      "url": "https://mobbin.com/screens/8bb31aa8-95eb-49f9-b9f9-620d7df4cbe9?utm_source=antigravity&utm_medium=ai-assistant&utm_source_platform=mcp",
+      "takeaway": "Figma 画布缩放与视图菜单使用带下拉箭头的清晰标签入口，将重排、缩放比例、视图选项与快捷键帮助归拢在单一弹出层中。",
+      "decisionImpact": "改了：左下缩放条把无文字 ⋯ 换成显式「视图 ▾」（View ▾），保留适应画布与 − 100% +，让全部画布视图操作一眼可见。"
+    },
+    {
+      "url": "https://mobbin.com/screens/d8ccfe35-b4f4-402d-8b90-7aedb076eae1?utm_source=antigravity&utm_medium=ai-assistant&utm_source_platform=mcp",
+      "takeaway": "Miro 画布对象浮条采用统一菜单触发语义，不在空对象外侧额外悬浮无文字单图标复制按钮，菜单分隔线按大语义分组最多保留 1 条。",
+      "decisionImpact": "确认了：移除空节点悬浮无标签复制孤立按钮（Cmd+C/V 与右键菜单已完整覆盖），并把 ⋯ 菜单收成至多 1 条分隔线且每组 ≥2 项。"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "画布图片浮条原为 13 颗直出按钮（含多机位分体按钮 + 独立宫格弹层 + 画板/全屏/下载/记录/复制图标钮）",
+      "source": "docs/plan/2026-10-04-node-quick-actions-batch1.md",
+      "stillValid": "由 Issue #1762 批次 U-2 升级替换：按真实密度与一致性审计（toolbar-density-overload / toolbar-dropdown-role-mismatch / toolbar-geometry-drift）收口为 ≤6 颗直出钮与统一 WorkbenchMenu 语法，全部能力一个不丢"
+    },
+    {
+      "what": "列表大详情顶栏 ⋯ 菜单原按看/拿/管分 3 段（2 条分隔线、含复制为变体）",
+      "source": "docs/design/boards/2026-11-29-list-detail/ListDetailA1.board.json",
+      "stillValid": "由 U-2 优化：移除低价值重复项「复制为变体」，收成 2 段（全屏查看 / 下载原图 — 分隔线 — 定稿 / 生成记录），消除 menu-divider-fragmentation"
+    },
+    {
+      "what": "画布左下缩放簇原为「⛶ | − 100% + | ⋯」",
+      "source": "docs/design/boards/2026-10-08/Main.board.json",
+      "stillValid": "由 U-2 优化：保留适应视图与缩放簇，将匿名 ⋯ 升级为显式标签「视图 ▾」以提升画布视图操作可发现性"
+    },
+    {
+      "what": "空节点居中视觉块采用 45% 视觉中心与浏览态 48px 图标底盘",
+      "source": "docs/design/boards/2026-10-08/EmptyStates.board.json",
+      "stillValid": "延续 45% 视觉中心，并修正选中态图标底盘从 36px 缩水的问题为统一 48px、升级 14px 标题与说明行以达到 ≥15% 视觉比例"
+    }
+  ],
+  "components": [
+    "src/workbench/generationCanvas/quickActions/ImageQuickActionsToolbar.tsx",
+    "src/workbench/generationCanvas/nodes/NodeDetailActionsMenu.tsx",
+    "src/workbench/generationCanvas/nodes/render/NodeEmptyState.tsx",
+    "src/workbench/generationCanvas/components/CanvasNavigationStack.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "画布与列表大详情的图片节点动作条",
+      "files": [
+        "src/workbench/generationCanvas/quickActions/ImageQuickActionsToolbarHost.tsx",
+        "src/devlab/designLab/nodeQuickActions/nodeQuickActionsLabKit.tsx",
+        "src/devlab/nodeTimelineInteraction.tsx"
+      ],
+      "board": "UxU2CanvasToolbar",
+      "element": "u2.image-toolbar.shell"
+    },
+    {
+      "place": "节点统一舞台（列表大详情顶栏 ⋯ 菜单）",
+      "files": [
+        "src/workbench/generationCanvas/nodes/NodeStageSurface.tsx"
+      ],
+      "board": "UxU2CanvasToolbar",
+      "element": "detail.more"
+    },
+    {
+      "place": "各类空节点占位（图片、视频、音频、文本、导演台、全景、剪辑、3D、角色/场景/道具）",
+      "files": [
+        "src/workbench/generationCanvas/nodes/render/CardCommon.tsx",
+        "src/workbench/generationCanvas/nodes/render/AudioStripNode.tsx",
+        "src/workbench/generationCanvas/nodes/render/TextDocumentNode.tsx",
+        "src/workbench/generationCanvas/nodes/PanoramaUploadFallback.tsx",
+        "src/workbench/generationCanvas/nodes/director/DirectorNode.tsx",
+        "src/workbench/generationCanvas/quickActions/NodeTryList.tsx",
+        "src/workbench/generationCanvas/components/LightweightGenerationNode.tsx",
+        "src/devlab/designLab/emptyNodeRatios/emptyNodeRatiosLabKit.tsx",
+        "src/devlab/uiShellLab.tsx"
+      ],
+      "board": "UxU2CanvasToolbar",
+      "element": "u2.empty-node.scale"
+    },
+    {
+      "place": "生成画布左下角导航与缩放条",
+      "files": [
+        "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowOverlays.tsx"
+      ],
+      "board": "UxU2CanvasToolbar",
+      "element": "u2.canvas.view-nav"
+    }
+  ],
+  "appearsInExcluded": [],
+  "boundarySheet": [
+    {
+      "where": "图片节点浮条中英文最宽态（含英文标签 Create video / Remove background / Edit / Angles & Grid / More）",
+      "max": "英文全标签 + 窄画布（520px）下 6 颗直出钮",
+      "source": "designLab nodeQuickActions qa-09-narrow 与英文态",
+      "layout": "统一 h-7 / 16px 图标 / rounded-nomi-sm；1440px 下单行完整展示，极窄舞台由 FloatingToolbarShell 按 maxWidth 折行不裁切",
+      "board": "UxU2CanvasToolbar",
+      "element": "u2.image-toolbar.shell"
+    },
+    {
+      "where": "空图片 / 空视频节点居中提示区（默认 320×360 与最小满档 166px 高）",
+      "max": "英文两行副标题「Describe motion below, or connect start & end frames」+ 双动作「Image to video · First & last frame」",
+      "source": "ux:sweep 16-img-empty-selected / 19-vid-empty-selected 与 nodeEmptyStateLayout 最小满档",
+      "layout": "48px 圆形图标底盘 + 14px 标题 + max-w-[240px] 12px 副标题 + flex-nowrap 单行快捷动作，内容占比 ≥15% 且不溢出",
+      "board": "UxU2CanvasToolbar",
+      "element": "u2.empty-node.scale"
+    }
+  ],
+  "elements": [
+    {
+      "id": "u2.image-toolbar.shell",
+      "label": "图片节点浮条：收口为 ≤5 主控（生成视频 / 抠图 / 改图 ▾ / 多机位与宫格 ▾ / 更多 ⋯）+ 上时间轴，全条统一 h-7（28px）、16px 图标、rounded-nomi-sm",
+      "change": "changed",
+      "component": "src/workbench/generationCanvas/quickActions/ImageQuickActionsToolbar.tsx",
+      "anchor": "[data-board=\"u2.image-toolbar.shell\"]",
+      "assertions": [
+        "直出按钮总数 ≤6（toolbar-density-overload === 0）",
+        "全条按钮高度差 ≤4px、图标尺寸差 ≤3px、圆角统一 rounded-nomi-sm（toolbar-geometry-drift === 0）"
+      ],
+      "status": "implemented",
+      "states": ["zh-en", "dark", "hover", "disabled", "narrow", "long-text"]
+    },
+    {
+      "id": "u2.image-toolbar.menus",
+      "label": "图片浮条统一菜单语法：改图 ▾、多机位与宫格 ▾、更多 ⋯ 均走单一 WorkbenchMenu（aria-haspopup=menu），无分体按钮与 dialog 触发混用",
+      "change": "changed",
+      "component": "src/workbench/generationCanvas/quickActions/ImageQuickActionsToolbar.tsx",
+      "anchor": "[data-board=\"u2.image-toolbar.menus\"]",
+      "assertions": [
+        "浮条所有下拉触发器均为 aria-haspopup=menu 且无 split trigger（toolbar-dropdown-role-mismatch === 0）",
+        "每个下拉菜单至多 1 条分隔线，原有功能（图层分离/高清/扩图/画板/裁剪/旋转翻转/多机位与推演/切宫格/全屏/下载/记录/定稿）全部可达"
+      ],
+      "status": "implemented",
+      "states": ["zh-en", "dark", "hover", "disabled"]
+    },
+    {
+      "id": "u2.empty-node.orphan-copy",
+      "label": "空节点上方无标签悬浮复制孤立按钮（EmptyNodeVariantToolbar）",
+      "change": "removed",
+      "anchor": "未定",
+      "status": "dropped",
+      "states": ["selected"],
+      "userDecision": {
+        "quote": "把这些任务全部完成（Issue #1762 批次 U-2 item 5：移除空节点悬浮无标签复制按钮，由 PR #1764 Cmd+C/V 与右键菜单承载）",
+        "date": "2026-12-02"
+      }
+    },
+    {
+      "id": "detail.more",
+      "label": "列表大详情顶栏 ⋯ 菜单：至多 1 条分隔线、每组 ≥2 项（全屏查看 / 下载原图 — 分隔线 — 定稿 / 生成记录）",
+      "change": "changed",
+      "component": "src/workbench/generationCanvas/nodes/NodeDetailActionsMenu.tsx",
+      "anchor": "[data-board=\"detail.more\"]",
+      "assertions": [
+        "分隔线 ≤1 条且每组 ≥2 项（menu-divider-fragmentation === 0）"
+      ],
+      "status": "implemented",
+      "states": ["zh-en", "dark", "hover", "disabled"]
+    },
+    {
+      "id": "u2.detail.more-duplicate",
+      "label": "列表大详情 ⋯ 快捷菜单里的冗余「复制为变体」项",
+      "change": "removed",
+      "anchor": "未定",
+      "status": "dropped",
+      "states": ["zh-en"],
+      "userDecision": {
+        "quote": "把这些任务全部完成（Issue #1762 批次 U-2 item 5：清理 ⋯ 快捷菜单低价值重复项「复制为变体」，画布右键菜单与 Cmd+C/V 保留）",
+        "date": "2026-12-02"
+      }
+    },
+    {
+      "id": "u2.empty-node.scale",
+      "label": "空节点居中视觉比例统一：满档 48px 图标底盘 + 14px 标题 + 12px 引导副标题 + 清晰快捷动作，图像/视频空节点占比 ≥15%，音频条保持紧凑",
+      "change": "changed",
+      "component": "src/workbench/generationCanvas/nodes/render/NodeEmptyState.tsx",
+      "anchor": "[data-board=\"u2.empty-node.scale\"]",
+      "assertions": [
+        "图片与视频空节点选中态内容占比 ≥15%（empty-state-scale-imbalance === 0）",
+        "浏览态与选中态满档图标底盘保持 48px 一致不缩水"
+      ],
+      "status": "implemented",
+      "states": ["empty", "selected", "zh-en", "dark", "narrow", "long-text"]
+    },
+    {
+      "id": "u2.canvas.view-nav",
+      "label": "画布左下缩放条显式「视图 ▾」按钮：保留 [适应视图 | − 100% +]，用带文字「视图 ▾ / View ▾」取代匿名 ⋯",
+      "change": "changed",
+      "component": "src/workbench/generationCanvas/components/CanvasNavigationStack.tsx",
+      "anchor": "[data-board=\"u2.canvas.view-nav\"]",
+      "assertions": [
+        "左下缩放条可见「视图 / View」文字标签，点开弹出重置视图 / 画框 / 整理画布 / 显示地图 / 画布操作 / 缩放比例"
+      ],
+      "status": "implemented",
+      "states": ["zh-en", "dark", "hover", "selected"]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "生成视频（图片→视频）",
+      "before": "图片浮条第 1 颗文字钮",
+      "after": "u2.image-toolbar.shell",
+      "placement": "direct",
+      "ifRemoved": "图片出图后无法一键衔接视频节点"
+    },
+    {
+      "function": "抠图（去除背景）",
+      "before": "图片浮条直出文字钮",
+      "after": "u2.image-toolbar.shell",
+      "placement": "direct",
+      "ifRemoved": "高频去背操作需翻两层菜单才能触发"
+    },
+    {
+      "function": "改图（图层分离 / 高清 / 扩图 / 画板 / 裁剪 / 旋转翻转）",
+      "before": "改图▾ 菜单 + 独立画板纯图标钮",
+      "after": "u2.image-toolbar.menus",
+      "placement": "menu",
+      "frequency": "中频（按需修图）",
+      "peerPlacement": "Canva / Runway：统一收在 Edit 编辑菜单内",
+      "ifRemoved": "创作者无法拆分图层、高清放大、扩图、涂改或裁剪旋转图片"
+    },
+    {
+      "function": "多机位与宫格（多机位九宫格 / 下一刻 / 前一刻 / 三视图 / 剧情四宫格 / 切宫格 / 切成 N 张）",
+      "before": "多机位九宫格分体按钮 + 独立宫格 dialog 弹层 + 独立切成 N 张钮",
+      "after": "u2.image-toolbar.menus",
+      "placement": "menu",
+      "frequency": "中频（衍生镜头与切图）",
+      "peerPlacement": "Miro / Runway：同一语义派生与网格动作收进统一菜单",
+      "ifRemoved": "多机位分镜派生与宫格切分入口消失"
+    },
+    {
+      "function": "更多操作（全屏查看 / 下载原图 / 生成记录 / 定稿）",
+      "before": "图片浮条尾部 4 颗零散纯图标钮",
+      "after": "u2.image-toolbar.menus",
+      "placement": "menu",
+      "frequency": "低频查看与归档",
+      "peerPlacement": "Canva / Runway：收在工具条尾部 ⋯ 更多菜单",
+      "ifRemoved": "无法全屏预览、下载原图、查看花费记录或定稿锁定"
+    },
+    {
+      "function": "加到时间轴",
+      "before": "图片浮条最右一颗图标钮",
+      "after": "u2.image-toolbar.shell",
+      "placement": "direct",
+      "ifRemoved": "成品画面无法一键/拖拽送进时间轴"
+    },
+    {
+      "function": "空节点上方无标签悬浮复制按钮",
+      "before": "选中空图片 / 空视频 / 空音频节点上方悬浮的孤立复制图标钮",
+      "after": "u2.empty-node.orphan-copy",
+      "placement": "dropped"
+    },
+    {
+      "function": "列表详情 ⋯ 菜单（全屏 / 下载 / 定稿 / 生成记录）",
+      "before": "3 段 2 条分隔线的 ⋯ 菜单",
+      "after": "detail.more",
+      "placement": "menu",
+      "frequency": "低频查看与管理",
+      "peerPlacement": "Runway / Miro：按最多 2 组 1 分隔线收纳",
+      "ifRemoved": "列表大详情无法全屏、下载、定稿或查看生成记录"
+    },
+    {
+      "function": "列表详情 ⋯ 菜单中的「复制为变体」",
+      "before": "列表详情 ⋯ 菜单第 3 段第一项",
+      "after": "u2.detail.more-duplicate",
+      "placement": "dropped"
+    },
+    {
+      "function": "空节点居中占位引导",
+      "before": "36px 图标盘 + 极短状态字（占节点框 3.4%–5.9%）",
+      "after": "u2.empty-node.scale",
+      "placement": "direct",
+      "ifRemoved": "空节点视觉空洞，创作者难以立刻感知当前节点类型与下一步操作"
+    },
+    {
+      "function": "画布左下视图选项入口（重置视图 / 画框 / 整理画布 / 显示地图 / 画布操作 / 缩放比例）",
+      "before": "左下缩放条尾部无文字 ⋯ 按钮",
+      "after": "u2.canvas.view-nav",
+      "placement": "direct",
+      "ifRemoved": "创作者难以发现整理画布、重置视图、画框、小地图与快捷键说明"
+    }
+  ]
+}

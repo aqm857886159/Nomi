@@ -3,19 +3,22 @@ import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import {
   IconAdjustmentsHorizontal,
-  IconVideo,
   IconBrush,
+  IconCamera,
   IconCheck,
   IconCrop,
+  IconDots,
   IconDownload,
   IconFlipHorizontal,
   IconFlipVertical,
+  IconInfoCircle,
   IconLayoutGrid,
   IconLock,
   IconMaximize,
   IconRotate2,
   IconRotateClockwise2,
   IconScissors,
+  IconVideo,
 } from '@tabler/icons-react'
 import type { WorkbenchMenuIcon, WorkbenchMenuNode } from '../../../design/menu'
 import { NomiLoadingMark } from '../../../design'
@@ -24,13 +27,9 @@ import {
   FloatingToolbarShell,
   TOOLBAR_ICON as I,
   ToolbarButton,
-  ToolbarDivider,
-  ToolbarDuplicateVariantButton,
-  ToolbarIconButton,
-  ToolbarProvenanceButton,
 } from '../nodes/NodeFloatingToolbar'
-import { ToolbarActionMenu } from '../nodes/ToolbarActionMenu'
-import { GridSplitPicker, type GridSplitSpec } from '../nodes/GridSplitPicker'
+import { ToolbarActionMenu, ToolbarActionPanel } from '../nodes/ToolbarActionMenu'
+import { GridSplitPanel, type GridSplitSpec } from '../nodes/GridSplitPicker'
 import type { ImageTransformOp } from '../nodes/useNodeImageEditing'
 import type { CropGridSize } from '../nodes/render/ImageCropGridOverlay'
 import { useNodeStageHost } from '../nodes/nodeStageHostContext'
@@ -43,27 +42,16 @@ import { quickActionsInGroup, type QuickActionDefinition, type QuickActionId } f
 import type { QuickActionGuide } from './capabilityGuide'
 
 /**
- * 图片节点浮条 · 快捷动作版（2026-10-04 批次 1；取代了旧的 `NodeImageEditToolbar.tsx`，同一提交删掉旧文件）。
- * 纯展示：点多机位九宫格 / ▾ 下拉 / 改图里生成新图的项走 `useQuickActionHost` → `deriveFromNode`（生产宿主 `ImageQuickActionsToolbarHost`）。
+ * 图片节点浮条 · 快捷动作版（2026-12-02 Batch U-2 收口，拍板图 UxU2CanvasToolbar）。
  *
- * 一行四颗文字钮，和现在一样多（#969 刚收成一行，1280 窗口 + Agent 面板下英文锚卡已经折两行，
- * 再多一颗普通卡也会折）。左 → 右按创作优先级：
+ * 画布态严格收敛到 ≤5 颗主控（+ 外壳自动追加的上时间轴钮 = ≤6 颗直出按钮），全部共享同一几何档（h-7 / 16px / rounded-nomi-sm），
+ * 且所有下拉菜单统一走单一 `WorkbenchMenu`（`aria-haspopup="menu"`，无分体按钮、无 dialog 触发混用）：
  *
- *   [锁] │ [定妆*] │ [复制为变体] [重拍*] [切成 N 张*] · 多机位九宫格 [▾] · 抠图 改图▾ 宫格▾ · 画板(纯图标) · [全屏] [下载] [生成记录]
- *          锚卡才有        制作镜头才有   宫格派生才有   └ 派生新东西 ┘  └ 改这张 ┘     交接         看和拿
+ *   [生成视频 / 定妆*]  [抠图]  [改图 ▾]  [多机位与宫格 ▾]  [⋯ 更多]  [时间轴]
  *
- *   · **多机位九宫格**（文字钮）：最常用的一个效果直接放在浮条上（先按判断定，以后有使用数据再调）。点它 = 新建下游节点
- *     + 连参考 + 填效果库模板 + 沿用模型，**不生成**（`deriveFromNode.ts`；用户 2026-10-05 拍板：花钱留给用户在新节点上点 ↑）。
- *   · **▾**（分体按钮右块，和「宫格 ▾」同一个胶囊样子、中间不画竖线；title / aria-label「更多效果」）：其余效果（下一刻 / 前一刻 / 三视图 / 剧情四宫格），按常用程度排。
- *     菜单里不写价格、不写价格说明（2026-10-05 用户拍板：官方额度上线、价格真能拿到再做）。
- *   · **改图 ▾**：两段带名字——「生成新图」（图层分离 / 高清 / 扩图，也是派生，同样不生成）与「本机处理」
- *     （裁剪 / 旋转翻转；抠图不在这里，留在一级）。原「变换▾」平铺进第二段，不是再包一层（§1.5.4 反例第 2 行：不许把
- *     已经在二级的东西再降一级——这里点击数不变，都是两下）。
- *   · **宫格 ▾**：等分 4 / 9 / 16 / 25 + 自定义行列点阵。
- *   · **切成 N 张**：只出现在宫格类预设派生出来的节点上（它记得自己是几行几列），一下直达切割框。
- *
- * 「抠图」留在一级、「画板」改纯图标（2026-10-05 用户在两条拍板冲突时选的：设计系统 §1.5.4 反例第 1 行
- * 「不把抠图收进 ▾ 凑数」优先于批次方案「抠图并进改图▾」；文字钮仍是 4 颗）。
+ *   · **改图 ▾**：生成新图（图层分离 / 高清 / 扩图）— 分隔线 — 本机处理（画板 / 裁剪 / 旋转翻转）
+ *   · **多机位与宫格 ▾**：多机位与推演（多机位九宫格 / 下一刻 / 前一刻 / 三视图 / 剧情四宫格）— 分隔线 — 切宫格 / 切成 N 张*
+ *   · **更多 ⋯**：全屏查看 / 下载原图 — 分隔线 — 生成记录 / 定稿锁定*
  */
 
 export type ImageQuickActionsToolbarProps = {
@@ -140,14 +128,20 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
   const imageUrl = node.result?.type === 'image' ? node.result.url || '' : ''
   const busy = editGrid !== null || imageOpBusy || removeBackgroundBusy
   const derivedGrid = readQuickActionMeta(node)?.grid
+  const [gridPickerOpen, setGridPickerOpen] = React.useState(false)
+  const multiGridAnchorRef = React.useRef<HTMLSpanElement>(null)
 
   const featured = quickActionsInGroup('featured')[0]
   const more = quickActionsInGroup('more')
   const refines = quickActionsInGroup('refine')
 
+  const deriveActions = React.useMemo(
+    () => (featured ? [featured, ...more] : [...more]),
+    [featured, more],
+  )
+  const deriveActionItems = quickActionItems(deriveActions, t, quickActionBlocked, onQuickAction, quickActionGuides)
   const moreItems = quickActionItems(more, t, quickActionBlocked, onQuickAction, quickActionGuides)
   const featuredBlocked = featured ? quickActionBlocked?.[featured.id] : undefined
-  // 能力此刻没有（没有能改图的模型）：主体照样可点，点了去补；悬停说缺什么。
   const featuredGuide = featured ? quickActionGuides?.[featured.id] : undefined
 
   const transformItems: WorkbenchMenuNode[] = ([
@@ -157,7 +151,10 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
     { op: 'flip-v' as const, icon: IconFlipVertical, key: 'generationCommon.imageToolbar.flipVertical' as const },
   ]).map(({ op, icon, key }) => ({ id: `transform-${op}`, label: t(key), icon: menuIcon(icon), onSelect: () => onTransform(op) }))
 
-  const makeRefineItems = (openGridPicker: (() => void) | undefined): WorkbenchMenuNode[] => [
+  const makeRefineItems = (
+    openGridPicker: (() => void) | undefined,
+    includeWhiteboard = false,
+  ): WorkbenchMenuNode[] => [
     { kind: 'group', id: 'refine-generate', label: t('generationCommon.quickActions.groups.generate'), items: quickActionItems(refines, t, quickActionBlocked, onQuickAction, quickActionGuides) },
     { kind: 'separator', id: 'refine-sep' },
     {
@@ -165,13 +162,25 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
       id: 'refine-local',
       label: t('generationCommon.quickActions.groups.local'),
       items: [
+        ...(includeWhiteboard
+          ? [{
+              id: 'whiteboard-open',
+              label: t('generationCommon.imageToolbar.whiteboard'),
+              icon: menuIcon(IconBrush),
+              disabled: busy || !imageUrl,
+              dataAttributes: {
+                'data-toolbar-action': 'whiteboard-open',
+                ...(readLayerSplitMark(node.result) ? { 'data-board': 'layers.entry-whiteboard-hint' } : {}),
+              },
+              onSelect: () => { void openWhiteboard(node.id) },
+            }]
+          : []),
         { id: 'crop', label: t('generationCommon.imageToolbar.crop'), icon: menuIcon(IconCrop), onSelect: onCrop },
         ...(openGridPicker ? [{ id: 'split-grid', label: t('generationList.detail.splitGrid'), icon: menuIcon(IconLayoutGrid), onSelect: openGridPicker }] : []),
         ...transformItems,
       ],
     },
   ]
-  const refineItems = makeRefineItems(undefined)
 
   if (host === 'list-detail') {
     return (
@@ -183,8 +192,9 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
         featured={featured}
         featuredBlocked={featuredBlocked}
         featuredGuide={featuredGuide}
+        deriveItems={deriveActionItems}
         moreItems={moreItems}
-        makeRefineItems={makeRefineItems}
+        makeRefineItems={(openGridPicker) => makeRefineItems(openGridPicker, false)}
         removeBackgroundBusy={removeBackgroundBusy}
         onRemoveBackground={onRemoveBackground}
         onCreateVideo={props.onCreateVideo}
@@ -194,63 +204,93 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
     )
   }
 
+  const refineItems = makeRefineItems(undefined, true)
+
+  const multiGridItems: WorkbenchMenuNode[] = [
+    {
+      kind: 'group',
+      id: 'derive-angles',
+      label: t('generationCommon.quickActions.groups.derive'),
+      items: deriveActionItems,
+    },
+    { kind: 'separator', id: 'derive-grid-sep' },
+    {
+      id: 'split-grid',
+      label: t('generationList.detail.splitGrid'),
+      icon: menuIcon(IconLayoutGrid),
+      disabled: busy || !imageUrl,
+      dataAttributes: { 'data-toolbar-grid-entry': 'true' },
+      onSelect: () => setGridPickerOpen(true),
+    },
+    ...(derivedGrid
+      ? [{
+          id: 'split-derived-grid',
+          label: t('generationCommon.quickActions.splitInto', { count: derivedGrid.rows * derivedGrid.cols }),
+          icon: menuIcon(IconLayoutGrid),
+          disabled: busy || !imageUrl,
+          onSelect: () => onGridSplit(derivedGrid),
+        }]
+      : []),
+  ]
+
+  const moreMenuItems: WorkbenchMenuNode[] = [
+    {
+      id: 'fullscreen',
+      label: t('generationCommon.imageToolbar.fullscreen'),
+      icon: menuIcon(IconMaximize),
+      disabled: !imageUrl,
+      onSelect: onPreview,
+    },
+    {
+      id: 'download',
+      label: t('generationCommon.imageToolbar.download'),
+      icon: menuIcon(IconDownload),
+      disabled: downloading,
+      onSelect: download,
+    },
+    { kind: 'separator', id: 'more-info-sep' },
+    {
+      id: 'provenance',
+      label: t('generationCommon.provenance.view'),
+      icon: menuIcon(IconInfoCircle),
+      onSelect: onOpenProvenance,
+    },
+    ...(!isAnchor && canFreezeShot && onToggleFreeze
+      ? [{
+          id: 'toggle-frozen',
+          label: frozen ? t('generationCommon.imageToolbar.shotFinalized') : t('generationCommon.imageToolbar.shotFinalize'),
+          icon: menuIcon(frozen ? IconCheck : IconLock),
+          dataAttributes: { 'data-toolbar-action': 'toggle-frozen' },
+          onSelect: onToggleFreeze,
+        }]
+      : []),
+  ]
+
   return (
     <>
-      <FloatingToolbarShell ariaLabel={t('generationCommon.imageToolbar.aria')} nodeId={node.id}>
-        {imageUrl && node.kind === 'image' && <ToolbarButton
-          icon={<IconVideo size={I.size} stroke={I.stroke} />}
-          label={t('creationAi.selection.video')}
-          disabled={busy || node.status === 'queued' || node.status === 'running' || !props.onCreateVideo}
-          onClick={() => props.onCreateVideo?.()}
-        />}
-        {isAnchor && onToggleFreeze ? (
-          <>
-            <ToolbarButton
-              actionId="toggle-frozen"
-              icon={frozen ? <IconCheck size={I.size} stroke={I.stroke} /> : <IconLock size={I.size} stroke={I.stroke} />}
-              label={frozen ? t('generationCommon.imageToolbar.frozen') : t('generationCommon.imageToolbar.freeze')}
-              accent={!frozen}
-              title={frozen ? t('generationCommon.imageToolbar.frozenHint') : t('generationCommon.imageToolbar.freezeHint')}
-              onClick={onToggleFreeze}
-            />
-            <ToolbarDivider />
-          </>
+      <FloatingToolbarShell
+        ariaLabel={t('generationCommon.imageToolbar.aria')}
+        nodeId={node.id}
+        dataBoard="u2.image-toolbar.shell"
+      >
+        {imageUrl && node.kind === 'image' ? (
+          <ToolbarButton
+            icon={<IconVideo size={I.size} stroke={I.stroke} />}
+            label={t('creationAi.selection.video')}
+            disabled={busy || node.status === 'queued' || node.status === 'running' || !props.onCreateVideo}
+            onClick={() => props.onCreateVideo?.()}
+          />
         ) : null}
-        <ToolbarDuplicateVariantButton nodeId={node.id} />
-        {!isAnchor && canFreezeShot && onToggleFreeze ? (
-          <ToolbarIconButton
+        {isAnchor && onToggleFreeze ? (
+          <ToolbarButton
             actionId="toggle-frozen"
             icon={frozen ? <IconCheck size={I.size} stroke={I.stroke} /> : <IconLock size={I.size} stroke={I.stroke} />}
-            title={frozen ? t('generationCommon.imageToolbar.shotFinalizedHint') : t('generationCommon.imageToolbar.shotFinalizeHint')}
-            ariaLabel={frozen ? t('generationCommon.imageToolbar.shotFinalized') : t('generationCommon.imageToolbar.shotFinalize')}
+            label={frozen ? t('generationCommon.imageToolbar.frozen') : t('generationCommon.imageToolbar.freeze')}
+            accent={!frozen}
+            title={frozen ? t('generationCommon.imageToolbar.frozenHint') : t('generationCommon.imageToolbar.freezeHint')}
             onClick={onToggleFreeze}
           />
         ) : null}
-        {derivedGrid ? (
-          <ToolbarButton
-            icon={<IconLayoutGrid size={I.size} stroke={I.stroke} />}
-            label={t('generationCommon.quickActions.splitInto', { count: derivedGrid.rows * derivedGrid.cols })}
-            title={t('generationCommon.quickActions.splitIntoHint', derivedGrid)}
-            disabled={busy || !imageUrl}
-            onClick={() => onGridSplit(derivedGrid)}
-          />
-        ) : null}
-        <ToolbarActionMenu
-          id="more-effects"
-          iconOnly
-          icon={null}
-          label={t('generationCommon.quickActions.moreEffects')}
-          menuLabel={t('generationCommon.quickActions.moreEffects')}
-          items={moreItems}
-          disabled={!imageUrl}
-          primary={featured ? {
-            icon: <featured.icon size={I.size} stroke={I.stroke} />,
-            label: t(featured.labelKey),
-            title: featuredGuide?.description ?? featuredBlocked ?? t('generationCommon.quickActions.featuredHint'),
-            disabled: !imageUrl || (!featuredGuide && Boolean(featuredBlocked)),
-            onClick: featuredGuide ? featuredGuide.onSelect : () => onQuickAction(featured.id),
-          } : undefined}
-        />
         {onRemoveBackground ? (
           <ToolbarButton
             icon={removeBackgroundBusy ? <NomiLoadingMark size={I.size} /> : <IconScissors size={I.size} stroke={I.stroke} />}
@@ -263,41 +303,50 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
         ) : null}
         <ToolbarActionMenu
           id="refine"
+          dataBoard="u2.image-toolbar.menus"
           icon={<IconAdjustmentsHorizontal size={I.size} stroke={I.stroke} />}
           label={t('generationCommon.quickActions.refine')}
           menuLabel={t('generationCommon.quickActions.refineMenu')}
           items={refineItems}
           disabled={busy}
         />
-        <GridSplitPicker disabled={busy || !imageUrl} onSplit={onGridSplit} />
-        <ToolbarDivider />
-        <ToolbarIconButton
-          icon={<IconBrush size={I.size} stroke={I.stroke} />}
-          actionId="whiteboard-open"
-          dataBoard={readLayerSplitMark(node.result) ? 'layers.entry-whiteboard-hint' : undefined}
-          title={t(readLayerSplitMark(node.result) ? 'generationCommon.imageToolbar.whiteboardLayersHint' : 'generationCommon.imageToolbar.whiteboardHint')}
-          ariaLabel={t('generationCommon.imageToolbar.whiteboard')}
-          disabled={busy || !imageUrl}
-          onClick={() => void openWhiteboard(node.id)}
+        <span ref={multiGridAnchorRef} className="inline-flex">
+          <ToolbarActionMenu
+            id="more-effects"
+            icon={<IconCamera size={I.size} stroke={I.stroke} />}
+            label={t('generationCommon.quickActions.multiAngleAndGrid')}
+            menuLabel={t('generationCommon.quickActions.multiAngleAndGrid')}
+            items={multiGridItems}
+            disabled={!imageUrl}
+          />
+        </span>
+        <ToolbarActionMenu
+          id="more-actions"
+          icon={<IconDots size={I.size} stroke={I.stroke} />}
+          label={t('generationCommon.imageToolbar.more')}
+          menuLabel={t('generationCommon.imageToolbar.moreMenu')}
+          hideChevron
+          items={moreMenuItems}
         />
-        <ToolbarDivider />
-        <ToolbarIconButton
-          icon={<IconMaximize size={I.size} stroke={I.stroke} />}
-          title={t('generationCommon.imageToolbar.fullscreen')}
-          ariaLabel={t('generationCommon.imageToolbar.fullscreenAria')}
-          disabled={!imageUrl}
-          onClick={onPreview}
-        />
-        <ToolbarIconButton
-          icon={<IconDownload size={I.size} stroke={I.stroke} />}
-          ariaLabel={t('generationCommon.imageToolbar.download')}
-          title={t('generationCommon.imageToolbar.downloadHint')}
-          disabled={downloading}
-          onClick={download}
-        />
-        <ToolbarProvenanceButton onOpen={onOpenProvenance} />
       </FloatingToolbarShell>
-
+      {gridPickerOpen ? (
+        <ToolbarActionPanel
+          anchorRef={multiGridAnchorRef}
+          anchorRect={() => {
+            const zone = multiGridAnchorRef.current
+            if (!zone) return new DOMRect()
+            const own = zone.getBoundingClientRect()
+            const row = zone.closest('[data-node-floating-toolbar]')?.getBoundingClientRect()
+            if (!row) return own
+            return new DOMRect(own.left, Math.min(own.top, row.top), own.width, Math.max(own.bottom, row.bottom) - Math.min(own.top, row.top))
+          }}
+          side="top"
+          gap={6}
+          onClose={() => setGridPickerOpen(false)}
+        >
+          <GridSplitPanel onPick={(spec) => { setGridPickerOpen(false); onGridSplit(spec) }} />
+        </ToolbarActionPanel>
+      ) : null}
     </>
   )
 }
