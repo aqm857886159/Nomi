@@ -96,6 +96,7 @@ export const zhAgentPanelV4 = {
     max: '全力深度推演',
   },
   permission: { request: '请求批准', direct: '直接生成' },
+  permissionShort: { request: '批准', direct: '直接生成' },
   permissionGroup: 'Agent 权限',
   systemPrompt: '编辑系统提示词',
   permissionWhy: {
@@ -701,6 +702,7 @@ export const enAgentPanelV4 = {
     max: 'Full-depth reasoning',
   },
   permission: { request: 'Ask first', direct: 'Auto-run' },
+  permissionShort: { request: 'Ask', direct: 'Auto-run' },
   permissionGroup: 'Agent permission',
   systemPrompt: 'Edit system prompt',
   permissionWhy: {

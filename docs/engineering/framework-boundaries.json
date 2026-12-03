@@ -1397,8 +1397,8 @@
                   },
                   "parseIncompleteMarkdown": {
                     "verdict": "constant",
-                    "value": "false",
-                    "reason": "09-06 contract preserves incomplete source without speculative syntax completion."
+                    "value": "true",
+                    "reason": "Prevent streaming headings, emphasis, and inline backticks from flashing raw unfinished markup."
                   },
                   "normalizeHtmlIndentation": {
                     "verdict": "unused",

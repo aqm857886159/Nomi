@@ -487,9 +487,9 @@ export function AgentPanelV4Panel({
         </header>
         {legacyNotice ? <p className="shrink-0 truncate px-3 pt-2 text-micro text-nomi-ink-60" title={legacyNotice} data-v4-legacy="true">{legacyNotice}</p> : null}
         <div className="relative flex min-h-0 flex-1 flex-col">
-          <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-2.5" data-v4-flow="true">
+          <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 py-3" data-v4-flow="true">
             {/* 跟到底量的是这一层的高度；`grow` 让空态在内容不满时照样垂直居中。 */}
-            <div ref={contentRef} className="flex shrink-0 grow flex-col gap-2.5 [&>*]:shrink-0" data-v4-flow-rows="true">
+            <div ref={contentRef} className="flex shrink-0 grow flex-col gap-3 [&>*]:shrink-0" data-v4-flow-rows="true">
               {/* 空态只在**流为空**时占这块地方：来了第一条消息它就永远不再出现，
                   所以它不是常驻件、不参与控件预算（设计系统 §1.5）。 */}
               {historyError ? <div role="alert">{t('agentPanelV4.historyLoadFailed')}</div> : null}
@@ -535,7 +535,7 @@ export function AgentPanelV4Panel({
             {queueHint ? <p className="px-1 pt-1 text-micro text-nomi-ink-60">{queueHint}</p> : null}
           </div>
         ) : null}
-        <div className={cn('flex shrink-0 flex-col gap-1 px-2.5 pb-2.5', !slot && !queue?.length && 'pt-1.5')}>
+        <div className={cn('flex shrink-0 flex-col gap-1 px-2 pb-2.5', !slot && !queue?.length && 'pt-1.5')}>
           <div className="flex items-center justify-end px-1 empty:hidden">
             <V4ContextRing usage={context} labels={labels.context} />
           </div>
