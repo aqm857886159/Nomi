@@ -23,7 +23,7 @@ import { createUiClient, DriverDesync } from './uiClient.mjs'
 import { DIGEST_EXPR, ENRICH_EXPR, feelExpr } from './probes.mjs'
 import {
   borrowedInventoryRisks, buildInventoryIndex, classifyRisk, confirmDialogOpened, diffDigest, escClosed, focusReturned, iconOnlyWithoutName,
-  judgeClick, matchInventory, popupOpened, queueRank, riskPolicy, selectedLike, undoRestored,
+  judgeClick, matchInventory, popupOpened, queueRank, riskPolicy, selectedLike, undoRestored, unreachedReason,
 } from './judge.mjs'
 import { shotDelta } from './shotDiff.mjs'
 
@@ -613,7 +613,7 @@ class Explorer {
           step.shot = this.shotTo(dir, `${n}-${safeName(stepId)}`)
         } else if (!target) {
           step.reached = false
-          step.why = entry?.world === 'connected' && this.world !== 'connected' ? '前置状态造不出（要已连接模型）' : 'snap 里没有'
+          step.why = unreachedReason(entry ?? {}, this.world)
           step.shot = this.shotTo(dir, `${n}-${safeName(stepId)}-missing`)
         } else {
           step.reached = true

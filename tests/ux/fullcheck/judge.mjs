@@ -240,6 +240,7 @@ export function unreachedReason(entry, world) {
   if (entry.kind === 'shortcut') return '快捷键（不是可点元素）'
   if (entry.kind === 'drag' || /^gesture/.test(entry.locator ?? '') || entry.area === 'gesture') return '手势 / 拖放（不是可点元素）'
   if (entry.area === 'native') return '系统对话框 / 全局热键（不是页面元素）'
-  if (entry.world === 'connected' && world !== 'connected') return '前置状态造不出（要已连接模型）'
+  // 清单的 world 只说「盘点时在哪个世界看见它」，不说它为什么只在那儿出现（项目库头上的「新手引导」要库里先有项目，不要接模型）。
+  if (entry.world === 'connected' && world !== 'connected') return '前置状态造不出（清单只在 connected 世界见过它）'
   return 'snap 里没有'
 }

@@ -9,7 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { createRequire } from 'node:module'
-import { borrowedInventoryRisks, classifyRisk, confirmDialogOpened, diffDigest, escClosed, focusReturned, judgeClick, matchInventory, buildInventoryIndex, popupOpened, queueRank, riskPolicy, undoRestored } from './judge.mjs'
+import { borrowedInventoryRisks, classifyRisk, confirmDialogOpened, diffDigest, escClosed, focusReturned, judgeClick, matchInventory, buildInventoryIndex, popupOpened, queueRank, riskPolicy, undoRestored, unreachedReason } from './judge.mjs'
 import { shotDelta } from './shotDiff.mjs'
 import { keyItems } from './explore.mjs'
 
@@ -189,4 +189,12 @@ test('一屏里的点击顺序：会离开这个项目的排在普通项之后�
   assert.equal(queueRank({ text: '删除' }), 2)
   const order = [{ text: '删除' }, { aria: '项目菜单：p' }, { text: 'Skill' }].sort((a, b) => queueRank(a) - queueRank(b)).map((item) => item.text ?? item.aria)
   assert.deepEqual(order, ['Skill', '项目菜单：p', '删除'])
+})
+
+test('没到达的原因：拖放归手势；清单只在 connected 见过的，别的世界里记前置状态造不出、不猜原因', () => {
+  assert.match(unreachedReason({ locator: 'gesture.drop-file', kind: 'drag' }, 'connected'), /^手势/)
+  const why = unreachedReason({ world: 'connected', kind: 'button' }, 'new-user')
+  assert.match(why, /^前置状态造不出/)
+  assert.doesNotMatch(why, /模型/, '清单的 world 不说明为什么只在那个世界出现')
+  assert.equal(unreachedReason({ world: 'connected', kind: 'button' }, 'connected'), 'snap 里没有')
 })
