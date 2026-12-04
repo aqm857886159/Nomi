@@ -297,8 +297,8 @@ export function AgentPanelV4Composer({
           · 模型钮保底 64 宽、露模型名的省略形式（WindowNarrow 板 composer.tight）。有了这个底，面板最窄 300（行宽 270）
             时只能靠收间距放下发送钮。
           走查在 1060 / 1100 量发送钮在输入框内、这一排不溢出。按内容量，不看窗口宽。 */}
-      <div className="h-10 min-w-0 shrink-0 px-2 pb-2 pt-1 [container-type:inline-size]">
-      <V4Row as="div" className="h-full [@container_(min-width:286px)_and_(max-width:379px)]:gap-1 [@container_(max-width:285px)]:gap-0.5" data-board="agent.composer.single-tier">
+      <div className="h-10 min-w-0 shrink-0 px-1 pb-2 pt-1 [container-type:inline-size]">
+      <V4Row as="div" className="h-full [@container_(max-width:379px)]:gap-0.5" data-board="agent.composer.single-tier">
         {onAddReference ? <AssetReferenceButton onClick={onAddReference} iconOnly /> : null}
 
         <button
@@ -318,7 +318,7 @@ export function AgentPanelV4Composer({
           aria-expanded={openPopover === 'model'}
           title={modelLabel ?? undefined}
           style={{ maxWidth: MODEL_TRIGGER_WIDTH }}
-          className="h-7 min-w-14 shrink whitespace-nowrap rounded-nomi-sm px-1 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05"
+          className="h-7 min-w-14 shrink gap-0.5 whitespace-nowrap rounded-nomi-sm px-0.5 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05"
           data-v4-control="model"
         >
           <span className="min-w-0 truncate">{modelLabel ? compactModelLabel(modelLabel) : t('agentPanelV4.model')}</span>
@@ -340,7 +340,7 @@ export function AgentPanelV4Composer({
                   onClick={() => onTogglePopover?.('skill')}
                   aria-expanded={openPopover === 'skill'}
                   className={cn(
-                    'h-7 shrink-0 whitespace-nowrap rounded-nomi-sm px-1 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05',
+                    'h-7 shrink-0 gap-0.5 whitespace-nowrap rounded-nomi-sm px-0.5 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05',
                     skillSelected && 'bg-nomi-ink-05',
                   )}
                   data-v4-control="skill"
@@ -359,17 +359,27 @@ export function AgentPanelV4Composer({
         {/* 2026-09-10 走查反馈：权限+发送两钮会跟着模型名长度左右漂——定稿本就画了
             「Skill …… 权限」之间的推开的空档，这里把空档落成 flex-1 spacer，
             右簇（权限/发送）永远右锚定，左簇宽度再怎么变也只向左生长。 */}
-        <span className="min-w-0 flex-1" aria-hidden="true" />
-        <V4Row as="button"
-          type="button"
-          onClick={() => onTogglePopover?.('permission')}
-          aria-expanded={openPopover === 'permission'}
-          className="h-7 shrink-0 whitespace-nowrap rounded-nomi-sm px-1 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05"
-          data-v4-control="permission"
-        >
-          {t(`agentPanelV4.permission.${permission}`)}
-          <IconChevronDown size={14} />
-        </V4Row>
+        <span className="-mx-0.5 min-w-0 flex-1" aria-hidden="true" />
+        <TooltipProvider delayDuration={250} disableHoverableContent>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="inline-flex shrink-0">
+                <V4Row as="button"
+                  type="button"
+                  onClick={() => onTogglePopover?.('permission')}
+                  aria-expanded={openPopover === 'permission'}
+                  aria-label={t(`agentPanelV4.permission.${permission}`)}
+                  className="h-7 shrink-0 gap-0.5 whitespace-nowrap rounded-nomi-sm px-0.5 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05"
+                  data-v4-control="permission"
+                >
+                  {t(`agentPanelV4.permissionShort.${permission}`)}
+                  <IconChevronDown size={14} />
+                </V4Row>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="top" data-v4-permission-hint>{t(`agentPanelV4.permission.${permission}`)}</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
         {/* 有东西可发才点亮（文本或已挂 chip）。画布自己两种画法都出现过——
             高度① 那格（专门讲空框）画的是灰钮，Flow 三板画的是深钮。
             取「空框不该假装能发」这一条：它是那格的**论点**，另两处只是背景。

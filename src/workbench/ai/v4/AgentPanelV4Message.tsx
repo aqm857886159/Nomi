@@ -74,15 +74,15 @@ export function V4UserBubble({
     <div
       className={cn(
         'self-end max-w-[86%] rounded-nomi px-3 py-2 text-body-sm',
-        // 暗色下用 ink-10 底而不是纯黑（定稿 Dark 板批注）：token 翻转后纯 ink 会变成浅色块。
-        darkMode ? 'bg-nomi-ink-10 text-nomi-ink' : 'bg-nomi-ink text-nomi-paper',
+        // 暗色下用 ink-10 底，浅色下用 Claude 风格温和暖灰气泡 ink-05（去高对比黑块）。
+        darkMode ? 'bg-nomi-ink-10 text-nomi-ink' : 'bg-nomi-ink-05 text-nomi-ink',
       )}
       data-v4-block="user"
     >
       {visibleChips?.length ? (
         <div className="mb-1.5 flex flex-wrap gap-1.5">
           {visibleChips.map((chip) => (
-            <BubbleChip key={chip.id ?? chip.label} chip={chip} onDark={!darkMode} />
+            <BubbleChip key={chip.id ?? chip.label} chip={chip} onDark={false} />
           ))}
         </div>
       ) : null}

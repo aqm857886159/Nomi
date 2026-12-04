@@ -39,13 +39,13 @@ export function V4ToolReceipt({
   // 答完的反问不红：协议上它是一次 `output-denied`（lane 只有准 / 不准），但用户没有拒绝
   // 任何东西——他回答了一个问题。红色在这条面板上只说一件事「这里出问题了」，
   // 给一次正常的作答打上它，等于每答一个问题就在历史里留一条假警报。
-  const tone = receipt.answered ? 'text-nomi-ink-60' : STATUS_TONE[receipt.status] ?? 'text-nomi-accent'
+  const tone = receipt.answered ? 'text-nomi-ink-40' : STATUS_TONE[receipt.status] ?? 'text-nomi-accent'
   const row = (
     <>
-      <span className="shrink-0 text-nomi-ink-60">
+      <span className="shrink-0 text-nomi-ink-40">
         <ActionIcon action={receipt.action} />
       </span>
-      <span className="shrink-0 font-medium text-nomi-ink-80">{receipt.label}</span>
+      <span className="shrink-0 font-normal">{receipt.label}</span>
       {receipt.summary ? <div className="min-w-0 line-clamp-1 text-micro text-nomi-ink-40"><AgentPanelV4Markdown text={receipt.summary} /></div> : null}
       <span className={cn('flex shrink-0 items-center gap-1 text-micro', tone)}>
         {receipt.answered ? <IconCheck size={12} aria-hidden="true" /> : <ToolStatusIcon status={receipt.status} />}
@@ -78,7 +78,7 @@ export function V4ToolReceipt({
   if (!expandable) {
     return (
       <V4Row
-        className="min-h-7 rounded-nomi-sm px-2 text-caption text-nomi-ink-60"
+        className="min-h-6 px-0.5 text-caption text-nomi-ink-40"
         data-v4-block="tool"
         data-status={receipt.status}
         {...(receipt.answered ? { 'data-answered': 'true' } : {})}
@@ -96,13 +96,13 @@ export function V4ToolReceipt({
     >
       <V4Row as="summary"
         className={cn(
-          'min-h-7 cursor-pointer list-none rounded-nomi-sm px-2 text-caption text-nomi-ink-60 hover:bg-nomi-ink-05',
-          'group-open/receipt:bg-nomi-ink-05', SUMMARY_FOCUS,
+          'min-h-6 cursor-pointer list-none px-0.5 text-caption text-nomi-ink-40 transition-colors hover:text-nomi-ink-60',
+          'group-open/receipt:text-nomi-ink-60', SUMMARY_FOCUS,
         )}
       >
         {row}
       </V4Row>
-      <div className="mt-1 rounded-nomi-sm border border-nomi-line-soft bg-nomi-paper px-2.5 py-2 text-caption text-nomi-ink-60">
+      <div className="ml-1.5 mt-1 border-l border-nomi-line py-0.5 pl-2.5 text-caption text-nomi-ink-60">
         {receipt.output ? <ReceiptBlock labelKey="agentPanelV4.output" value={receipt.output} markdown /> : null}
       </div>
     </details>
@@ -159,14 +159,14 @@ export function V4ToolGroup({
     <details className="group/tool-group" data-v4-block="tool-group" data-status={group.status} data-count={group.count}>
       <V4Row as="summary"
         className={cn(
-          'min-h-7 cursor-pointer list-none rounded-nomi-sm px-2 text-caption text-nomi-ink-60 hover:bg-nomi-ink-05',
-          'group-open/tool-group:bg-nomi-ink-05', SUMMARY_FOCUS,
+          'min-h-6 cursor-pointer list-none px-0.5 text-caption text-nomi-ink-40 transition-colors hover:text-nomi-ink-60',
+          'group-open/tool-group:text-nomi-ink-60', SUMMARY_FOCUS,
         )}
       >
-        <span className="shrink-0 text-nomi-ink-60">
+        <span className="shrink-0 text-nomi-ink-40">
           <ActionIcon action={group.action} />
         </span>
-        <span className="shrink-0 font-medium text-nomi-ink-80">{group.label}</span>
+        <span className="shrink-0 font-normal">{group.label}</span>
         <span className="shrink-0 font-nomi-mono text-micro text-nomi-ink-40">
           {t('agentPanelV4.toolGroupCount', { count: group.count })}
         </span>
@@ -177,7 +177,7 @@ export function V4ToolGroup({
           <IconChevronRight size={12} className="text-nomi-ink-40 transition-transform group-open/tool-group:rotate-90" />
         </span>
       </V4Row>
-      <div className="mt-1 flex flex-col gap-0.5 border-l border-nomi-line-soft pl-1.5">
+      <div className="ml-1.5 mt-1 flex flex-col gap-0.5 border-l border-nomi-line pl-2.5">
         {group.receipts.map((receipt, index) => (
           <V4ToolReceipt key={`${receipt.label}-${index}`} receipt={receipt} statusLabel={statusLabel}
             undoLabel={undoLabel} onUndo={() => { if (receipt.toolCallId) onUndo?.(receipt.toolCallId) }} />
@@ -217,27 +217,29 @@ export function V4Process({ label, segments, running, elapsed, failed, retryNote
     return () => observer.disconnect()
   }, [children, segments])
   return (
-    <details key={running ? "running" : "settled"} open={open} onToggle={(event) => setOpen(event.currentTarget.open)} className={cn(
-      'group/process text-nomi-ink-60',
-      // Neutral text belongs to the process; status colors, icons and elapsed time do not.
-      '[&_:is(.text-nomi-ink,.text-nomi-ink-80,.text-nomi-ink-40):not(svg):not([data-process-elapsed])]:text-nomi-ink-60',
-      '[&_.font-medium]:font-normal [&_.font-semibold]:font-normal [&_.font-bold]:font-normal',
-      // Markdown emphasis and inline syntax colors cannot outrank their container either.
-      '[&_[data-v4-markdown]_*]:!text-nomi-ink-60 [&_[data-v4-markdown]_*]:!font-normal',
-    )} data-v4-block="process" data-running={Boolean(running)}>
-      <V4Row as="summary" className={cn("min-h-7 cursor-pointer list-none rounded-nomi-sm px-2 text-caption text-nomi-ink-60 hover:bg-nomi-ink-05 [&>svg]:text-nomi-ink-40", SUMMARY_FOCUS)}>
+    <details key={running ? "running" : "settled"} open={open} onToggle={(event) => setOpen(event.currentTarget.open)} className="group/process text-nomi-ink-40" data-v4-block="process" data-running={Boolean(running)}>
+      <V4Row as="summary" className={cn("min-h-6 cursor-pointer list-none px-0.5 text-caption text-nomi-ink-40 transition-colors hover:text-nomi-ink-60 group-open/process:text-nomi-ink-60 [&>svg]:text-nomi-ink-40", SUMMARY_FOCUS)}>
         <ActionIcon action={running ? 'think' : 'document'} />
         <>{running ? <V4Shimmer>{label}</V4Shimmer> : <span className="min-w-0 truncate">{label}</span>}</>
         {elapsed ? <span data-process-elapsed className="shrink-0 font-nomi-mono text-micro text-nomi-ink-40">{elapsed}</span> : null}
         <IconChevronRight size={12} className="shrink-0 text-nomi-ink-40 transition-transform group-open/process:rotate-90" />
       </V4Row>
-      <div ref={bodyRef} className={cn("mt-1 flex flex-col gap-1.5 border-l border-nomi-line-soft py-1 pl-2.5 text-caption leading-relaxed", !expanded && "max-h-[12lh] overflow-hidden", long && !expanded && "[mask-image:linear-gradient(black_80%,transparent)]")} data-process-folded={long && !expanded}>
+      <div ref={bodyRef} className={cn(
+        "ml-1.5 mt-1 flex flex-col gap-1 border-l border-nomi-line py-0.5 pl-2.5 text-caption leading-relaxed text-nomi-ink-60",
+        // Neutral text belongs to the process; status colors, icons and elapsed time do not.
+        "[&_:is(.text-nomi-ink,.text-nomi-ink-80,.text-nomi-ink-40):not(svg):not([data-process-elapsed])]:text-nomi-ink-60",
+        "[&_.font-medium]:font-normal [&_.font-semibold]:font-normal [&_.font-bold]:font-normal",
+        // Markdown emphasis and inline syntax colors cannot outrank their container either.
+        "[&_[data-v4-markdown]_*]:!text-nomi-ink-60 [&_[data-v4-markdown]_*]:!font-normal",
+        !expanded && "max-h-[12lh] overflow-hidden",
+        long && !expanded && "[mask-image:linear-gradient(black_80%,transparent)]",
+      )} data-process-folded={long && !expanded}>
         {children ?? segments.map((segment, index) => <AgentPanelV4Markdown key={index} text={segment} />)}
         {/* 「它还在自己修」——一句灰字，展开才看得见（2026-09-21 用户拍板②）。
             摘要那一行已经说了「第 N 次尝试」，这里说的是**为什么**又来一次。 */}
         {retryNote ? <p className="m-0 text-micro text-nomi-ink-40" data-v4-process-retry-note>{retryNote}</p> : null}
       </div>
-      {long ? <button type="button" className="mt-1 text-micro text-nomi-ink-60" onClick={() => setExpanded(value => !value)}>{t(expanded ? 'agentPanelV4.collapse' : 'agentPanelV4.expand')}</button> : null}
+      {long ? <button type="button" className="mt-1 pl-4 text-micro text-nomi-ink-40 hover:text-nomi-ink-60" onClick={() => setExpanded(value => !value)}>{t(expanded ? 'agentPanelV4.collapse' : 'agentPanelV4.expand')}</button> : null}
     </details>
   )
 }
