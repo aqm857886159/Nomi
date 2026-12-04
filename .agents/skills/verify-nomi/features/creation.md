@@ -16,7 +16,7 @@
 ## Driving it with ui.mjs
 
 ```bash
-node tests/ux/ui.mjs goto creation               # 没项目就新建一个空白项目，切到「创作」
+node tests/ux/ui.mjs goto creation               # 没项目就新建一个空白项目，切到「创作」；开着分镜编辑器就点「返回原稿」回文稿
 node tests/ux/ui.mjs snap
 node tests/ux/ui.mjs fill 'css:.ProseMirror' '雨后天台，一个人抬头看天。'
 node tests/ux/ui.mjs read "document.querySelector('.ProseMirror')?.textContent"

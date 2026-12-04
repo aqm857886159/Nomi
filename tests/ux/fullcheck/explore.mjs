@@ -333,8 +333,12 @@ class Explorer {
    */
   async enterInFreshProject(screen, why) {
     this.clearLeftovers()
+    // 生成页时间轴的展开 / 收起是整窗的状态（workbenchStoreLifetime：timelinePanelCollapsed = 'window'），换新项目也还开着；
+    // 开着时 1100×720 下生成框底栏落在时间轴下面（2026-12-05：点了「展开生成时间轴」之后花钱确认卡 / 出图两屏在新项目里也进不去）。
+    // 回项目库之前先收起（还在生成页上才有这颗钮）。
+    const collapsedTimeline = this.collapseGenerationTimeline()
     const home = this.goto({ name: 'library', args: [] })
-    fs.appendFileSync(path.join(this.out, 'restarts.log'), `${new Date().toISOString()} [fresh-project] ${screen.id}（上一个点的是「${this.lastKey ?? '—'}」）：${String(why).slice(0, 200)}\n`)
+    fs.appendFileSync(path.join(this.out, 'restarts.log'), `${new Date().toISOString()} [fresh-project] ${screen.id}（上一个点的是「${this.lastKey ?? '—'}」${collapsedTimeline ? '；先收起了生成页时间轴' : ''}）：${String(why).slice(0, 200)}\n`)
     if (!home.ok) return { goto: home }
     const next = await this.enterScreen(screen)
     if (next.goto.ok) this.freshProjects.push({ at: new Date().toISOString(), screen: screen.id, why: String(why).slice(0, 200), lastKey: this.lastKey ?? null })
@@ -349,11 +353,12 @@ class Explorer {
       if (!drift.length) return current
     }
     try {
+      // 先按两下 Esc 收掉上一次点出来的模式再 goto：goto 看到「已经在这一屏」就不动，留着的模式会让后面的点击全落空
+      // （2026-12-05：点了生成框里的「加参考」进了「选择要引用的节点」模式，goto canvas-node 照样算到达，后面 8 颗底栏芯片全判成疑似死按钮）。
+      this.clearLeftovers()
       let next = await this.enterScreen(screen)
       if (next.goto.ok) return next
-      // 回不去：先按两下 Esc 再走一次；还不行就重起这个世界（一次性资料，状态归零），记一笔。
-      this.ui.press('Escape')
-      this.ui.press('Escape')
+      // 回不去：再走一次；还不行就换新项目、再不行重起这个世界（一次性资料，状态归零），记一笔。
       next = await this.enterScreen(screen)
       if (next.goto.ok) return next
       next = await this.enterInFreshProject(screen, next.goto.error)
@@ -416,6 +421,7 @@ class Explorer {
     const stem = `${String(Date.now()).slice(-7)}-${safeName(label(item) || hookSig(item.data) || item.tag)}`
     const errOffset = fileSize(this.errorsLog)
     const netOffset = fileSize(this.networkLog)
+    const timelineCollapsedBefore = this.generationTimelineCollapsed()
     try {
       this.ui.move(item.x, item.y)
       await sleep(450)
@@ -478,6 +484,7 @@ class Explorer {
     }
     if (row.clicked) row.restoredCategory = this.restoreShotsCategory()
     if (row.clicked && item.role === 'tab' && row.verdict === 'alive') row.restoredTab = this.restoreTab(item, current.scan.items)
+    if (row.clicked && timelineCollapsedBefore) row.restoredTimeline = this.collapseGenerationTimeline() || undefined
     row.errors = readFrom(this.errorsLog, errOffset).map((line) => line.slice(0, 400))
     row.network = readFrom(this.networkLog, netOffset).map((line) => line.slice(0, 400))
     row.ms = Date.now() - t0
@@ -510,6 +517,29 @@ class Explorer {
       if (active() !== 'false') return undefined
       for (let attempt = 0; attempt < 2 && active() === 'false'; attempt += 1) this.ui.click('css:[data-category-id="shots"]')
       return active() === 'true'
+    } catch {
+      return false
+    }
+  }
+
+  /** 生成页时间轴此刻是收起态（壳底窄条 `data-timeline-strip` 在、面板内「收起」钮不在）。不在生成页 = false。 */
+  generationTimelineCollapsed() {
+    try {
+      return this.read(`Boolean(document.querySelector('[data-timeline-strip]')) && !document.querySelector('[data-timeline-collapse="true"]')`) === true
+    } catch {
+      return false
+    }
+  }
+
+  /**
+   * 生成页时间轴开着就点面板里的「收起」（整窗状态，见 enterInFreshProject）。点了一项把它展开了（「展开生成时间轴」、
+   * 「加到时间轴」都会展开）也用它还原，不然后面各屏选节点的生成框底栏被盖住。返回点了没有。
+   */
+  collapseGenerationTimeline() {
+    try {
+      if (!this.read(`Boolean(document.querySelector('[data-timeline-collapse="true"]'))`)) return false
+      this.ui.click('css:[data-timeline-collapse="true"]')
+      return this.generationTimelineCollapsed()
     } catch {
       return false
     }

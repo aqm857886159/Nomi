@@ -168,10 +168,11 @@ export const FEATURES = {
   creation: {
     summary: '创作页（文稿编辑器 + 文稿切换）；没有项目就新建一个',
     guide: ['creation.write-doc'],
-    exits: ['_shell.mjs#isInProject', '_shell.mjs#createBlankProject', '_shell.mjs#switchWorkspace'],
+    exits: ['_shell.mjs#isInProject', '_shell.mjs#createBlankProject', '_shell.mjs#switchWorkspace', '_shell.mjs#showCreationDocument'],
     async goto(ctx) {
       await ensureProject(ctx)
       await shell.switchWorkspace(ctx.win(), 'creation')
+      await shell.showCreationDocument(ctx.win(), 'goto creation')
     },
   },
   'view-options': {

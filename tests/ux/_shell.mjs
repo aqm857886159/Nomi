@@ -792,3 +792,17 @@ export async function openTimelineClipMenu(win, label = 'open timeline clip menu
   await clickOrFail(timelineClip(win), label, { button: 'right' })
   await expect(win.getByRole('menu').first(), `${label}：右键片段，菜单没出来`).toBeVisible()
 }
+
+/**
+ * 创作页落在文稿编辑器上（`data-creation-editor`）：开着的是分镜编辑器（之前点过方案行）就点它底栏的「返回原稿」——
+ * 那颗钮清掉当前方案、回到创作文稿（StoryboardPlanEditor onBack）。已经在文稿编辑器上就什么也不做。
+ * 不点左栏的文稿行（那是 `_creationResourceTree.mjs` 的事）。2026-12-05 全量体检：探查器点了文稿抽屉里的方案行，
+ * 之后回到创作页全是分镜编辑器，文稿工具条（加粗 / 标题 / 撤销…）27 项没点到。
+ */
+export async function showCreationDocument(win, label = 'show creation document') {
+  const editor = win.locator('[data-creation-editor="true"]:visible').first()
+  if (await editor.isVisible().catch(() => false)) return
+  const back = win.locator('[data-storyboard-plan-footer="true"]:visible').getByRole('button', { name: new RegExp(`^(${alternatives(['storyboardEditor.backToCreation'])})$`) }).first()
+  await clickOrFail(back, `${label}：点分镜编辑器底栏「返回原稿」`)
+  await expect(editor, `${label}：点了「返回原稿」，文稿编辑器没出来`).toBeVisible()
+}
