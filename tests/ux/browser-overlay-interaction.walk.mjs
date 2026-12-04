@@ -11,6 +11,7 @@
 // 修=溢出整窗的模态在场时热区扩到整窗。本走查断言修复生效 + 顺带遍历浮层控件。
 //
 // 用法: pnpm build && node tests/ux/browser-overlay-interaction.walk.mjs
+import { uiText } from './full-walk/invariants.mjs'
 import { launchNomiApp } from './_launchApp.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -65,7 +66,7 @@ try {
   await win.waitForTimeout(1200)
 
   // 打开浏览器 → 打开素材盒浮层
-  await win.getByRole('button', { name: '打开浏览器', exact: true }).click()
+  await win.getByRole('button', { name: uiText('zh-CN', 'appBar.openBrowser'), exact: true }).click()
   const address = win.getByRole('textbox', { name: '地址栏' })
   await expect(address).toBeVisible()
   results.browserOpen = await address.isVisible()
@@ -80,7 +81,7 @@ try {
       }
     })
   })
-  await win.getByRole('button', { name: '打开素材盒', exact: true }).click()
+  await win.getByRole('button', { name: uiText('zh-CN', 'browserAssets.openAssetBox'), exact: true }).click()
   const findOverlay = () => app.windows().find(page => page.url().includes('browser-asset-overlay'))
   await expect.poll(() => Boolean(findOverlay())).toBe(true)
   const overlay = findOverlay()

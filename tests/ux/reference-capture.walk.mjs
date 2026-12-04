@@ -12,6 +12,7 @@
 //   ⑥ 关浏览器后主窗素材库列表出现捕捞素材 + 顶栏素材盒徽章 ≥1
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { openRailDrawer, railDrawerPanel } from './_shell.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import { launchNomiApp } from './_launchApp.mjs'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -734,7 +735,7 @@ try {
   // —— ⑥ 关浏览器 → 主窗素材库回流（写入层广播）——
   let mainSeesAsset = false
   if (captured) {
-    await win.getByRole('button', { name: '关闭浏览器', exact: true }).click()
+    await win.getByRole('button', { name: uiText('zh-CN', 'browserAssets.closeBrowser'), exact: true }).click()
     await openRailDrawer(win, 'assets')
     const imported = railDrawerPanel(win, 'assets').getByRole('button', { name: /^(hero reference|hero-ref\.png)$/ })
     await imported.waitFor({ state: 'visible' })
