@@ -9,7 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { createRequire } from 'node:module'
-import { borrowedInventoryRisks, classifyRisk, diffDigest, escClosed, focusReturned, judgeClick, matchInventory, buildInventoryIndex, popupOpened, riskPolicy } from './judge.mjs'
+import { borrowedInventoryRisks, classifyRisk, confirmDialogOpened, diffDigest, escClosed, focusReturned, judgeClick, matchInventory, buildInventoryIndex, popupOpened, riskPolicy } from './judge.mjs'
 import { shotDelta } from './shotDiff.mjs'
 import { keyItems } from './explore.mjs'
 
@@ -114,6 +114,19 @@ test('popup open / Esc close / focus return', () => {
   assert.equal(focusReturned({ rect: [10, 10, 40, 30] }, { x: 20, y: 20 }), true)
   assert.equal(focusReturned({ rect: [100, 10, 140, 30] }, { x: 20, y: 20 }), false)
   assert.equal(focusReturned(null, { x: 20, y: 20 }), false)
+})
+
+test('popup: a menu item that closes the menu and opens a confirm dialog is a popup (same layer count), Esc back to the menu-less state closes it', () => {
+  const settings = { role: 'dialog', label: '设置', rect: [150, 60, 950, 660] }
+  const menuOpen = digest({ layers: [settings, { role: 'menu', label: '', rect: [700, 180, 900, 300] }] })
+  const confirm = digest({ layers: [settings, { role: 'dialog', label: '', rect: [360, 292, 740, 427] }] })
+  const settingsOnly = digest({ layers: [settings] })
+  assert.equal(popupOpened(menuOpen, confirm), true, '菜单换成确认框，总数一样也算弹层')
+  assert.equal(confirmDialogOpened(menuOpen, confirm), true)
+  assert.equal(confirmDialogOpened(settingsOnly, menuOpen), false, '只开了菜单不算确认框')
+  assert.equal(escClosed(menuOpen, settingsOnly), true)
+  assert.equal(escClosed(menuOpen, confirm), false, '确认框还在 = 没关掉')
+  assert.equal(popupOpened(menuOpen, menuOpen), false, '什么都没变 = 没弹层')
 })
 
 test('risk: external is never clicked, spend only in connected, workspace tabs are not spend', () => {

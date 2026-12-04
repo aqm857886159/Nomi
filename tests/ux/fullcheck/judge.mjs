@@ -120,14 +120,29 @@ export function riskPolicy(risk, world, item = {}) {
 
 // ── 弹层：开没开、Esc 关没关、焦点回没回 ──
 
+// 弹层按「角色:名字」逐类数，不只比总数：菜单里点一项、菜单关了同时弹出确认框，总数不变，但多了一个确认框
+// （2026-12-05：设置 → 模型 →「⋯」→「断开 APIMart」弹出确认框，按总数比判成「没弹层」，接着按了撤销）。
+const layerCounts = (digest) => (digest.layers ?? []).reduce((acc, layer) => acc.set(`${layer.role}:${layer.label}`, (acc.get(`${layer.role}:${layer.label}`) ?? 0) + 1), new Map())
+
+/** 点完多了弹层：某一类弹层比点前多，或展开的控件变多。 */
 export function popupOpened(before, after) {
   if (!before || !after) return false
-  return (after.layers?.length ?? 0) > (before.layers?.length ?? 0) || (after.expanded ?? 0) > (before.expanded ?? 0)
+  const prior = layerCounts(before)
+  return [...layerCounts(after)].some(([key, n]) => n > (prior.get(key) ?? 0)) || (after.expanded ?? 0) > (before.expanded ?? 0)
 }
 
+/** Esc 以后回到点前：没有哪一类弹层比点前多，展开的控件也不比点前多。 */
 export function escClosed(before, afterEsc) {
   if (!before || !afterEsc) return false
-  return (afterEsc.layers?.length ?? 0) <= (before.layers?.length ?? 0) && (afterEsc.expanded ?? 0) <= (before.expanded ?? 0)
+  const prior = layerCounts(before)
+  return [...layerCounts(afterEsc)].every(([key, n]) => n <= (prior.get(key) ?? 0)) && (afterEsc.expanded ?? 0) <= (before.expanded ?? 0)
+}
+
+/** 新出来的弹层里有对话框（确认框）：删除 / 断开类点了先弹确认、Esc 关掉就是取消，没真删，不该再按撤销。 */
+export function confirmDialogOpened(before, after) {
+  if (!before || !after) return false
+  const prior = layerCounts(before)
+  return [...layerCounts(after)].some(([key, n]) => /^(dialog|alertdialog):/.test(key) && n > (prior.get(key) ?? 0))
 }
 
 /** 焦点回到触发它的控件：焦点元素的框盖住触发点的中心。 */

@@ -22,8 +22,8 @@ import { FEATURES } from '../verifyFeatures.mjs'
 import { createUiClient, DriverDesync } from './uiClient.mjs'
 import { DIGEST_EXPR, ENRICH_EXPR, feelExpr } from './probes.mjs'
 import {
-  borrowedInventoryRisks, buildInventoryIndex, classifyRisk, diffDigest, escClosed, focusReturned, iconOnlyWithoutName, judgeClick,
-  matchInventory, popupOpened, riskPolicy, selectedLike,
+  borrowedInventoryRisks, buildInventoryIndex, classifyRisk, confirmDialogOpened, diffDigest, escClosed, focusReturned, iconOnlyWithoutName,
+  judgeClick, matchInventory, popupOpened, riskPolicy, selectedLike,
 } from './judge.mjs'
 import { shotDelta } from './shotDiff.mjs'
 
@@ -468,8 +468,10 @@ class Explorer {
       } else {
         row.stale = verdict.verdict === 'alive'
       }
-      // 删除 / 覆盖类：点完按撤销，看能不能回到点前。
-      if (risk.risk === 'destructive' && verdict.verdict === 'alive') {
+      // 删除 / 覆盖类：点完按撤销，看能不能回到点前。先弹确认框、Esc 已经关掉的 = 取消了，没真删，不按撤销。
+      if (risk.risk === 'destructive' && verdict.verdict === 'alive' && confirmDialogOpened(idleB, afterDigest) && row.popup?.escClosed) {
+        row.undo = { skipped: '点了先弹确认框，Esc 关掉 = 取消，没真删' }
+      } else if (risk.risk === 'destructive' && verdict.verdict === 'alive') {
         this.ui.press('Meta+z')
         const undo = this.digest()
         row.undo = { pressed: 'Meta+z', restored: undo.textHash === idleB.textHash && undo.where === idleB.where, whereAfterUndo: undo.where }
