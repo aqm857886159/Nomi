@@ -135,6 +135,7 @@ test('risk: external is never clicked, spend only in connected, workspace tabs a
   assert.equal(classifyRisk({ aria: '生成素材' }).risk, 'spend')
   assert.equal(classifyRisk({ text: '生成', current: 'page' }).risk, 'none')
   assert.equal(classifyRisk({ text: '删除' }).risk, 'destructive')
+  assert.equal(classifyRisk({ aria: '删除线' }).risk, 'none', '「删除线」是格式按钮，不是删东西')
   assert.equal(classifyRisk({ text: '图片' }, ['spend']).risk, 'spend', '清单风险取高')
   assert.equal(riskPolicy('external', 'connected').click, false)
   assert.equal(riskPolicy('spend', 'new-user').click, false)
