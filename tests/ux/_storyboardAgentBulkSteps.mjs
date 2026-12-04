@@ -60,7 +60,7 @@ export async function runStoryboardAgentBulk({ walk, modelLabels, beforeSend }) 
     await option.click()
     await expect.poll(async () => (await chip.innerText()).replace(/\s+/g, ' ').trim(), { message: `Row ${index} must show the authorized image model "${imageLabel}" after picking it` }).toMatch(chipShowsImage)
     // 上一行的菜单收干净了再开下一行的：收起动画里它还盖在新菜单上，点选项会被它的选项拦住（2026-12-05 免费走查）。
-    await expect(win.locator('[data-nomi-select-dropdown]:visible'), `Row ${index} model menu closes after picking`).toHaveCount(0)
+    await menu.waitFor({ state: 'hidden', timeout: 10_000 })
   }
   for (const index of [1, 2, 3]) await editor.locator(`input[data-storyboard-select="${index}"]`).check()
   const readPlan = async () => {
