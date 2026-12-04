@@ -53,7 +53,13 @@
 
 ## Patrocinadores
 
-Los patrocinadores ayudan a que Nomi siga siendo gratuito y de código abierto. Un patrocinador nunca se convierte en opción predeterminada ni en ruta integrada: tú conectas solo lo que eliges, con tu propia clave, y pagas directamente a su precio. [¿Quieres aparecer aquí?](#comunidad)
+Los patrocinadores ayudan a que Nomi siga siendo gratuito y de código abierto. Un patrocinio nunca compra una posición predeterminada ni una ruta forzada: tú conectas solo lo que eliges, con tu propia clave, y pagas directamente a su precio. [¿Quieres aparecer aquí?](#comunidad)
+
+<p>
+  <a href="https://www.runninghub.ai/call-api?source=github"><img src="docs/media/sponsors/runninghub-banner.png" alt="RunningHub API — Access 400+ leading AI models via API" width="100%" /></a>
+</p>
+
+**[RunningHub API](https://www.runninghub.ai/call-api?source=github)** — accede a más de 400 modelos líderes de IA (más de 8.000 versiones, incluyendo Seedance, Kling, MiniMax, Nano Banana, Veo y más) mediante una sola API, con alta concurrencia, pago por uso elástico, cifrado de extremo a extremo y pruebas gratuitas de la API. Nomi ya incluye RunningHub como proveedor opcional: pega tu propia clave API Enterprise-Shared para usarlo. **[Probar la API gratis →](https://www.runninghub.ai/call-api?source=github)** (descuentos y pruebas gratuitas: <zhenyuedong@haima.me>). ¡Gracias a RunningHub por patrocinar Nomi!
 
 <table>
 <tr>

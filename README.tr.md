@@ -53,7 +53,13 @@
 
 ## Sponsorlar
 
-Sponsorlar Nomi'nin ücretsiz ve açık kaynaklı kalmasına yardımcı olur. Bir sponsor hiçbir zaman varsayılan veya yerleşik bir rota hâline gelmez: yalnızca seçtiğinizi kendi anahtarınızla bağlar ve doğrudan kendi fiyatlarından ödeme yaparsınız. [Burada yer almak ister misiniz?](#topluluk)
+Sponsorlar Nomi'nin ücretsiz ve açık kaynaklı kalmasına yardımcı olur. Sponsorluk hiçbir zaman varsayılan öncelik veya zorunlu rota satın almaz: yalnızca seçtiğinizi kendi anahtarınızla bağlar ve doğrudan kendi fiyatlarından ödeme yaparsınız. [Burada yer almak ister misiniz?](#topluluk)
+
+<p>
+  <a href="https://www.runninghub.ai/call-api?source=github"><img src="docs/media/sponsors/runninghub-banner.png" alt="RunningHub API — Access 400+ leading AI models via API" width="100%" /></a>
+</p>
+
+**[RunningHub API](https://www.runninghub.ai/call-api?source=github)** — tek bir API üzerinden 400'den fazla önde gelen yapay zekâ modeline (Seedance, Kling, MiniMax, Nano Banana, Veo ve daha fazlası dahil 8.000'den fazla sürüm) yüksek eşzamanlılık, kullandıkça öde esnek faturalandırma, uçtan uca şifreleme ve ücretsiz API testi ile erişin. Nomi, RunningHub'ı isteğe bağlı bir sağlayıcı olarak zaten içerir — kullanmak için kendi Enterprise-Shared API anahtarınızı yapıştırmanız yeterlidir. **[API'yi Ücretsiz Test Edin →](https://www.runninghub.ai/call-api?source=github)** (indirimler ve ücretsiz test: <zhenyuedong@haima.me>). Nomi'ye sponsor olduğu için RunningHub'a teşekkürler!
 
 <table>
 <tr>

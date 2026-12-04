@@ -53,7 +53,13 @@
 
 ## スポンサー
 
-スポンサーのおかげで、Nomi は無料かつオープンソースであり続けられます。スポンサーが既定のものや組み込みのルートになることはありません。接続するのは自分で選んだものだけで、自分のキーを使い、その価格で直接支払います。[ここに載りたいですか？](#コミュニティ)
+スポンサーのおかげで、Nomi は無料かつオープンソースであり続けられます。スポンサーが既定のおすすめや強制ルートになることはありません。接続するのは自分で選んだものだけで、自分のキーを使い、その価格で直接支払います。[ここに載りたいですか？](#コミュニティ)
+
+<p>
+  <a href="https://www.runninghub.ai/call-api?source=github"><img src="docs/media/sponsors/runninghub-banner.png" alt="RunningHub API — Access 400+ leading AI models via API" width="100%" /></a>
+</p>
+
+**[RunningHub API](https://www.runninghub.ai/call-api?source=github)** — 単一の API で 400 以上の主要 AI モデル（Seedance、Kling、MiniMax、Nano Banana、Veo など 8,000 以上のバージョン）にアクセスでき、高同時実行・従量課金・エンドツーエンド暗号化・無料 API テストに対応しています。Nomi にはすでに任意のプロバイダーとして組み込まれており、自分の Enterprise-Shared API キーを貼り付けるだけで使えます。**[無料で API を試す →](https://www.runninghub.ai/call-api?source=github)**（割引・無料テストのお問い合わせ：<zhenyuedong@haima.me>）。Nomi を支援してくれている RunningHub に感謝します！
 
 <table>
 <tr>

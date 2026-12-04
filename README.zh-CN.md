@@ -55,7 +55,16 @@
 
 ## 赞助商
 
-赞助商帮 Nomi 保持免费和开源。赞助不会变成默认项或内置线路：接哪家由你自己选，用你自己的 Key，钱按它的原价直接付给它。[想出现在这里？](#社区)
+赞助商帮 Nomi 保持免费和开源。赞助不会换来默认推荐或强制线路：接哪家由你自己选，用你自己的 Key，钱按它的原价直接付给它。[想出现在这里？](#社区)
+
+<p>
+  <a href="https://www.runninghub.ai/call-api?source=github"><img src="docs/media/sponsors/runninghub-banner.png" alt="RunningHub API — Access 400+ leading AI models via API" width="100%" /></a>
+</p>
+<p>
+  <a href="https://www.runninghub.ai/call-api?source=github"><img src="docs/media/sponsors/runninghub-card-zh.png" alt="RunningHub API 介绍与优惠" width="100%" /></a>
+</p>
+
+**[RunningHub API](https://www.runninghub.ai/call-api?source=github)** —— Nomi 已内置 RunningHub 接入选项，填入你自己的企业级-共享 API Key 即可选用。折扣获取与免费测试联系：<zhenyuedong@haima.me>。感谢 RunningHub 赞助 Nomi！
 
 <table>
 <tr>

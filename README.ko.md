@@ -53,7 +53,13 @@
 
 ## 스폰서
 
-스폰서의 후원으로 Nomi는 무료 오픈소스로 유지됩니다. 스폰서가 기본값이나 내장 경로로 강제되는 일은 절대 없습니다. 사용자가 직접 고른 모델만 자신의 키로 연결하고 제공사에 원가 그대로 결제합니다. [여기에 소개되고 싶으신가요?](#커뮤니티)
+스폰서의 후원으로 Nomi는 무료 오픈소스로 유지됩니다. 스폰서가 기본 추천이나 강제 경로가 되는 일은 절대 없습니다. 사용자가 직접 고른 모델만 자신의 키로 연결하고 제공사에 원가 그대로 결제합니다. [여기에 소개되고 싶으신가요?](#커뮤니티)
+
+<p>
+  <a href="https://www.runninghub.ai/call-api?source=github"><img src="docs/media/sponsors/runninghub-banner.png" alt="RunningHub API — Access 400+ leading AI models via API" width="100%" /></a>
+</p>
+
+**[RunningHub API](https://www.runninghub.ai/call-api?source=github)** — 하나의 API로 400개 이상의 주요 AI 모델(Seedance, Kling, MiniMax, Nano Banana, Veo 등 8,000개 이상 버전)을 이용할 수 있으며, 높은 동시 처리, 종량제 결제, 종단 간 암호화, 무료 API 테스트를 지원합니다. Nomi에는 이미 선택형 제공사로 내장되어 있어 본인의 Enterprise-Shared API 키를 붙여 넣으면 바로 사용할 수 있습니다. **[무료 API 테스트 →](https://www.runninghub.ai/call-api?source=github)** (할인 및 무료 테스트 문의: <zhenyuedong@haima.me>). Nomi를 후원해 준 RunningHub에 감사드립니다!
 
 <table>
 <tr>
