@@ -34,7 +34,6 @@ try {
   await section.scrollIntoViewIfNeeded()
 
   const toggle = section.getByRole('checkbox', { name: copy('toggle'), exact: true })
-  const toggleLabel = section.locator('label').getByText(copy('toggle'), { exact: true })
   const readConsent = () => win.evaluate(() => window.nomiDesktop.settings.telemetry.get())
   await expect(toggle).toBeEnabled()
   await expect(toggle).not.toBeChecked()
@@ -42,7 +41,7 @@ try {
   expect(await readConsent()).toMatchObject({ enabled: false, status: 'disabled' })
   await shot(win, '01-disabled')
 
-  await toggleLabel.click()
+  await toggle.click()
   await expect(toggle).toBeChecked()
   await expect(section).toHaveAttribute('data-telemetry-state', 'unconfigured')
   expect(await readConsent()).toMatchObject({ enabled: true, status: 'unconfigured' })
@@ -69,7 +68,7 @@ try {
   await expectVisible(section.getByText(emptySummary, { exact: true }), '删除后摘要归零')
   await expectAbsent(summaryRows, { provenBy: summaryProof, message: '删除后没有摘要行' })
   await expect(toggle).toBeEnabled()
-  await toggleLabel.click()
+  await toggle.click()
   await expect(toggle).not.toBeChecked()
   await expect(section).toHaveAttribute('data-telemetry-state', 'disabled')
   expect(await readConsent()).toMatchObject({ enabled: false, status: 'disabled' })
