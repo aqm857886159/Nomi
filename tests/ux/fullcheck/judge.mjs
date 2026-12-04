@@ -51,7 +51,7 @@ export function selectedLike(item) {
 
 const RISK_RULES = [
   // 会弹系统框、开外部网页、出本机的：不真点，只记目标。
-  ['external', /打开浏览器|浏览器|打开位置|更换位置|open location|change location|在访达|show in finder|官网|open site|website|帮助文档|使用文档|\bdocs?\b|github|反馈|feedback|上传|upload|导入|import|选文件夹|choose folder|文件夹|folder|finder|访达|reveal|导出|export|下载|download|分享|share|登录|sign in|log ?in|检查更新|安装更新|立即更新|check for updates|install update|复制链接|copy link|外部链接|external|打开链接|open link|mcp|匿名分享|帮 nomi 变好|telemetry|隐私|privacy|邮件|email/i],
+  ['external', /打开浏览器|浏览器|打开位置|更换位置|open location|change location|在访达|show in finder|官网|open site|website|帮助文档|使用文档|\bdocs?\b|github|反馈|feedback|上传|upload|导入|import|添加任意文件|添加文件|add (any )?files?|选文件夹|choose folder|文件夹|folder|finder|访达|reveal|导出|export|下载|download|分享|share|登录|sign in|log ?in|检查更新|安装更新|立即更新|check for updates|install update|复制链接|copy link|外部链接|external|打开链接|open link|mcp|匿名分享|帮 nomi 变好|telemetry|隐私|privacy|邮件|email/i],
   // 会删、会盖、会清空、会退出的：一次性项目里点，记撤销能不能恢复。
   ['destructive', /删除(?!线)|delete|remove|移除|清空|clear|重置(?!视图|缩放)|reset(?! view| zoom)|覆盖|overwrite|丢弃|discard|退出|quit|卸载|断开|disconnect|忘记|forget|还原|revert|恢复默认|restore defaults/i],
   // 会花钱 / 花 token 的：只在 connected（假供应商）里点。

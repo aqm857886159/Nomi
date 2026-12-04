@@ -198,3 +198,9 @@ test('没到达的原因：拖放归手势；清单只在 connected 见过的，
   assert.doesNotMatch(why, /模型/, '清单的 world 不说明为什么只在那个世界出现')
   assert.equal(unreachedReason({ world: 'connected', kind: 'button' }, 'connected'), 'snap 里没有')
 })
+
+test('开系统文件框的「添加任意文件」按 external 记、不真点', () => {
+  assert.equal(classifyRisk({ aria: '添加任意文件' }).risk, 'external')
+  assert.equal(classifyRisk({ aria: 'Add any file' }).risk, 'external')
+  assert.equal(classifyRisk({ aria: '添加文字' }).risk, 'none')
+})
