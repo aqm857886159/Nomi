@@ -669,7 +669,7 @@ const GROUP_GENERATE = new RegExp(`^(${alternatives(['generationCommon.canvas.gr
  */
 export async function openGroupSpendConfirm(win, { prompt, label = 'open group spend confirm' } = {}) {
   const frame = win.locator(GROUP_FRAME).first()
-  if ((await frame.count()) === 0) {
+  if (!((await frame.count()) > 0)) {
     await selectOrAddCanvasNode(win, 'image', `${label}（第一个图片节点）`)
     await prepareSelectedNodeGeneration(win, { prompt, label: `${label}（第一个节点）` })
     await win.keyboard.press('Escape')
@@ -711,12 +711,17 @@ export async function confirmSpendAndWaitImage(win, { label = 'confirm spend and
   const image = win.locator(NODE_RESULT_IMAGE).first()
   await expect(confirm.or(image).first(), `${label}：点了生成，既没有花钱确认卡也没出图`).toBeVisible({ timeout })
   if (await confirm.isVisible().catch(() => false)) await clickOrFail(confirm, `${label}（花钱确认卡上的「确认」）`)
-  await expect.poll(() => image.evaluate((img) => img.complete && img.naturalWidth > 0).catch(() => false), { message: `${label}：节点上的图没解码出来`, timeout }).toBe(true)
+  await expect.poll(() => imageResultReady(win), { message: `${label}：节点上的图没解码出来`, timeout }).toBe(true)
 }
 
-/** 画布上的图片节点已经出了图（img 解码完）。只读。 */
+const DECODED_RESULT_INDEX = (nodes) => nodes.findIndex((node) => {
+  const img = node.querySelector('.generation-canvas-v2-node__preview img')
+  return Boolean(img && img.complete && img.naturalWidth > 0)
+})
+
+/** 画布上有没有一个图片节点已经出了图（img 解码完；画布上有好几个图片节点时看任意一个，不只看第一个）。只读。 */
 export async function imageResultReady(win) {
-  return win.locator(NODE_RESULT_IMAGE).first().evaluate((img) => img.complete && img.naturalWidth > 0).catch(() => false)
+  return (await win.locator(CANVAS_NODE('image')).evaluateAll(DECODED_RESULT_INDEX).catch(() => -1)) >= 0
 }
 
 /** 出了图的图片节点上点「加到时间轴」（节点浮条上那颗；点一下加到播放头处）。浮条没出来就先点一下节点。 */
@@ -737,6 +742,19 @@ export async function timelineHasClip(win, { timeout = 3000 } = {}) {
 }
 
 /**
+ * 画布切回「分镜」分类（目录抽屉里 `data-category-id="shots"`）。目录里点了角色 / 场景 / 道具 / 声音，画布就只显示那一类，
+ * 分镜里出了图的节点不在画布上（2026-12-05 全量体检冒烟：点「场景」后 goto canvas-result 回不来）。已经在分镜就什么也不做。
+ */
+export async function returnToShotsCategory(win, label = 'return to shots category') {
+  await openRailDrawer(win, 'catalog', `${label}（开目录）`)
+  const shots = railDrawer(win, 'catalog').locator('[data-category-id="shots"]').first()
+  await expect(shots, `${label}：目录里没有「分镜」分类行`).toBeVisible()
+  if ((await shots.getAttribute('data-active')) !== 'true') await clickOrFail(shots, label)
+  await expect(shots, `${label}：点了「分镜」仍没切过去`).toHaveAttribute('data-active', 'true')
+  await closeRailDrawer(win, 'catalog', `${label}（收目录）`)
+}
+
+/**
  * 画布上已经出了图的图片节点：点它左上角选中，等节点浮条出来（不要求生成框底栏够得着——
  * 时间轴展开时底栏会被盖住，选中出了图的节点只为露浮条）。没有出了图的节点就红。
  * 整组选中时点组里的节点仍是选着组（2026-12-05 实测）：浮条没出来就像人一样点画布空白处取消选择，再点一次节点
@@ -744,7 +762,8 @@ export async function timelineHasClip(win, { timeout = 3000 } = {}) {
  */
 export async function selectImageResultNode(win, label = 'select image result node') {
   await expect.poll(() => imageResultReady(win), { message: `${label}：画布上没有出了图的图片节点` }).toBe(true)
-  const node = win.locator(CANVAS_NODE('image')).filter({ has: win.locator('.generation-canvas-v2-node__preview img') }).first()
+  const index = await win.locator(CANVAS_NODE('image')).evaluateAll(DECODED_RESULT_INDEX)
+  const node = win.locator(CANVAS_NODE('image')).nth(Math.max(index, 0))
   const toolbar = win.locator('[data-node-floating-toolbar]').first()
   await node.click({ position: { x: 8, y: 8 } })
   if (await toolbar.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) return

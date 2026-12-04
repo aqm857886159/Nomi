@@ -95,6 +95,20 @@ export function classifyRisk(item, inventoryRisks = []) {
   return { risk, why }
 }
 
+/**
+ * 从对上的清单项借风险。按钩子对上的、或名字只对上一条的，风险照借；
+ * 名字对上好几条（「取消」能对上十来个不同地方的取消）只借「不点」类（spend / external，保守），
+ * 不借 destructive——destructive 会让探索器点完按 ⌘Z，误借了就把前面的操作撤掉了（2026-12-05 冒烟：确认卡「取消」撤掉了编组）。
+ */
+export function borrowedInventoryRisks(matches, riskOf) {
+  const nameMatches = matches.filter(({ by }) => by === 'name')
+  return matches.map(({ id, by }) => {
+    const risk = riskOf(id)
+    if (by !== 'name' || nameMatches.length === 1) return risk
+    return risk === 'destructive' ? null : risk
+  }).filter((risk) => risk && risk !== 'none')
+}
+
 /** 这一档在这个世界里点不点（任务书 §4）。 */
 export function riskPolicy(risk, world, item = {}) {
   // 退出整个应用：点了驱动就没了，后面的项全断。只记。

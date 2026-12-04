@@ -22,7 +22,7 @@ import { FEATURES } from '../verifyFeatures.mjs'
 import { createUiClient, DriverDesync } from './uiClient.mjs'
 import { DIGEST_EXPR, ENRICH_EXPR, feelExpr } from './probes.mjs'
 import {
-  buildInventoryIndex, classifyRisk, diffDigest, escClosed, focusReturned, iconOnlyWithoutName, judgeClick,
+  borrowedInventoryRisks, buildInventoryIndex, classifyRisk, diffDigest, escClosed, focusReturned, iconOnlyWithoutName, judgeClick,
   matchInventory, popupOpened, riskPolicy, selectedLike,
 } from './judge.mjs'
 import { shotDelta } from './shotDiff.mjs'
@@ -227,6 +227,7 @@ class Explorer {
       const started = Date.now()
       let base
       try {
+        this.clearLeftovers()
         base = await this.enterScreen(screen)
       } catch (error) {
         fs.appendFileSync(screenFile, `${JSON.stringify({ world: this.world, screen: screen.id, reached: false, error: String(error.message).slice(0, 400) })}\n`)
@@ -287,6 +288,13 @@ class Explorer {
   orderQueue(items) {
     const rank = (item) => (classifyRisk(item).risk === 'destructive' ? 1 : 0)
     return [...items].sort((a, b) => rank(a) - rank(b)).map((item) => item.key)
+  }
+
+  /** 换下一屏之前按两下 Esc：上一屏点开的弹层 / 确认卡留着会盖住下一屏的 goto（2026-12-05 冒烟：花钱确认卡没关，后三屏全超时）。 */
+  clearLeftovers() {
+    if (!this.doctor) return
+    this.ui.press('Escape')
+    this.ui.press('Escape')
   }
 
   async enterScreen(screen) {
@@ -359,7 +367,7 @@ class Explorer {
     const t0 = Date.now()
     const inventory = matchInventory(item, this.index)
     if (this.ids && !inventory.some(({ id }) => this.ids.has(id))) return this.baseRow(screen, item, { reached: true, clicked: false, skip: '不在 --ids 范围' })
-    const risk = classifyRisk(item, inventory.map(({ id }) => this.byId.get(id)?.risk))
+    const risk = classifyRisk(item, borrowedInventoryRisks(inventory, (id) => this.byId.get(id)?.risk))
     const policy = riskPolicy(risk.risk, this.world, item)
     const sig = `${item.tag}|${item.role}|${label(item)}|${hookSig(item.data)}|${Math.round(item.x / 8)}|${Math.round(item.y / 8)}`
     const row = this.baseRow(screen, item, {
@@ -477,7 +485,7 @@ class Explorer {
       }
       const dir = path.join(this.out, 'steps', safeName(feature.id))
       let base
-      try { base = await this.enterScreen(screen) } catch (error) { base = { goto: { ok: false, error: error.message } } }
+      try { this.clearLeftovers(); base = await this.enterScreen(screen) } catch (error) { base = { goto: { ok: false, error: error.message } } }
       if (!base.goto.ok) {
         fs.appendFileSync(file, `${JSON.stringify({ ...row, walked: false, stuck: 0, why: `goto ${screen.id} 没走到：${base.goto.error}`, shot: base.goto.shot })}\n`)
         continue

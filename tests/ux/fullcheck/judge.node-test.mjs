@@ -9,7 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { createRequire } from 'node:module'
-import { classifyRisk, diffDigest, escClosed, focusReturned, judgeClick, matchInventory, buildInventoryIndex, popupOpened, riskPolicy } from './judge.mjs'
+import { borrowedInventoryRisks, classifyRisk, diffDigest, escClosed, focusReturned, judgeClick, matchInventory, buildInventoryIndex, popupOpened, riskPolicy } from './judge.mjs'
 import { shotDelta } from './shotDiff.mjs'
 import { keyItems } from './explore.mjs'
 
@@ -146,4 +146,13 @@ test('inventory match: hook first, then accessible name incl. {{template}}; gene
 test('item keys are stable and numbered per duplicate label', () => {
   const keys = keyItems([{ tag: 'button', text: '图片' }, { tag: 'button', text: '图片' }, { tag: 'button', aria: '', text: '', data: { 'data-x': '1' } }], 's | ').map((item) => item.key)
   assert.deepEqual(keys, ['s | button:图片#1', 's | button:图片#2', 's | button:data-x=1#1'])
+})
+
+test('清单风险：名字对上好几条不借 destructive，钩子 / 唯一名字照借', () => {
+  const risks = { a: 'destructive', b: 'none', c: 'spend', d: 'destructive' }
+  const riskOf = (id) => risks[id]
+  assert.deepEqual(borrowedInventoryRisks([{ id: 'a', by: 'name' }, { id: 'b', by: 'name' }, { id: 'c', by: 'name' }], riskOf), ['spend'])
+  assert.deepEqual(borrowedInventoryRisks([{ id: 'a', by: 'name' }], riskOf), ['destructive'])
+  assert.deepEqual(borrowedInventoryRisks([{ id: 'd', by: 'hook:data-x' }, { id: 'a', by: 'name' }, { id: 'b', by: 'name' }], riskOf), ['destructive'])
+  assert.equal(classifyRisk({ text: '取消' }, borrowedInventoryRisks([{ id: 'a', by: 'name' }, { id: 'b', by: 'name' }], riskOf)).risk, 'none')
 })

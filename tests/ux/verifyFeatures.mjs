@@ -49,6 +49,8 @@ const FULLCHECK_PROMPT = 'FULLCHECK_image: rooftop after rain, static shot'
 async function ensureImageResult(ctx) {
   await ensureCanvas(ctx)
   await shell.collapseAgentPanel(ctx.win())
+  // 画布可能被目录切到了别的分类（角色 / 场景…），出了图的分镜节点不在画布上：先切回分镜再判。
+  if (!(await shell.imageResultReady(ctx.win()))) await shell.returnToShotsCategory(ctx.win())
   if (!(await shell.imageResultReady(ctx.win()))) {
     await shell.selectOrAddCanvasNode(ctx.win(), 'image')
     await shell.submitSelectedNodeGeneration(ctx.win(), { prompt: FULLCHECK_PROMPT })
