@@ -1,5 +1,6 @@
 import { uiText } from './full-walk/invariants.mjs'
 import { expect } from './_assert.mjs'
+import { stationTimeout } from './_station-budget.mjs'
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { collapseAgentPanel, ensureAgentPanelOpen } from './_shell.mjs'
 import { chooseAssistantModel, COMPOSER_INPUT, COMPOSER_PERMISSION, escapeForRegExp, permissionTier, readProject, STORYBOARD_PANEL, waitForV4TurnIdle } from './agent-runtime-walk-support.mjs'
@@ -60,7 +61,7 @@ export async function runStoryboardAgentBulk({ walk, modelLabels, beforeSend }) 
     await option.click()
     await expect.poll(async () => (await chip.innerText()).replace(/\s+/g, ' ').trim(), { message: `Row ${index} must show the authorized image model "${imageLabel}" after picking it` }).toMatch(chipShowsImage)
     // 上一行的菜单收干净了再开下一行的：收起动画里它还盖在新菜单上，点选项会被它的选项拦住（2026-12-05 免费走查）。
-    await menu.waitFor({ state: 'hidden', timeout: 10_000 })
+    await menu.waitFor({ state: 'hidden', timeout: stationTimeout({ operations: 1 }) })
   }
   for (const index of [1, 2, 3]) await editor.locator(`input[data-storyboard-select="${index}"]`).check()
   const readPlan = async () => {
