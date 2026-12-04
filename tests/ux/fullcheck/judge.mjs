@@ -145,6 +145,15 @@ export function confirmDialogOpened(before, after) {
   return [...layerCounts(after)].some(([key, n]) => /^(dialog|alertdialog):/.test(key) && n > (prior.get(key) ?? 0))
 }
 
+/**
+ * 删除类点完按 ⌘Z 后回没回到点前：比「浮层（菜单 / 下拉 / 提示 / 吐司）以外的字」和所在页。
+ * 点前开着的父菜单、撤销后弹的「已撤销」吐司都不算差别；旧摘要没有 restHash 时退回整页字。
+ */
+export function undoRestored(before, afterUndo) {
+  if (!before || !afterUndo) return false
+  return (afterUndo.restHash ?? afterUndo.textHash) === (before.restHash ?? before.textHash) && afterUndo.where === before.where
+}
+
 /** 焦点回到触发它的控件：焦点元素的框盖住触发点的中心。 */
 export function focusReturned(active, trigger) {
   if (!active?.rect || !trigger) return false

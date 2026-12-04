@@ -9,7 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { createRequire } from 'node:module'
-import { borrowedInventoryRisks, classifyRisk, confirmDialogOpened, diffDigest, escClosed, focusReturned, judgeClick, matchInventory, buildInventoryIndex, popupOpened, riskPolicy } from './judge.mjs'
+import { borrowedInventoryRisks, classifyRisk, confirmDialogOpened, diffDigest, escClosed, focusReturned, judgeClick, matchInventory, buildInventoryIndex, popupOpened, riskPolicy, undoRestored } from './judge.mjs'
 import { shotDelta } from './shotDiff.mjs'
 import { keyItems } from './explore.mjs'
 
@@ -170,4 +170,12 @@ test('清单风险：名字对上好几条不借 destructive，钩子 / 唯一�
   assert.deepEqual(borrowedInventoryRisks([{ id: 'a', by: 'name' }], riskOf), ['destructive'])
   assert.deepEqual(borrowedInventoryRisks([{ id: 'd', by: 'hook:data-x' }, { id: 'a', by: 'name' }, { id: 'b', by: 'name' }], riskOf), ['destructive'])
   assert.equal(classifyRisk({ text: '取消' }, borrowedInventoryRisks([{ id: 'a', by: 'name' }, { id: 'b', by: 'name' }], riskOf)).risk, 'none')
+})
+
+test('撤销后回没回到点前：只比浮层以外的字和所在页；什么都没恢复要判没恢复', () => {
+  const menuOpen = digest({ textHash: 'page+menu', restHash: 'page' })
+  assert.equal(undoRestored(menuOpen, digest({ textHash: 'page', restHash: 'page' })), true, '点前开着父菜单、撤销后菜单收了，不算差别')
+  assert.equal(undoRestored(menuOpen, digest({ textHash: 'page-minus-clip', restHash: 'page-minus-clip' })), false, '片段没回来')
+  assert.equal(undoRestored(menuOpen, digest({ textHash: 'page', restHash: 'page', where: '#/studio · 预览' })), false, '换了页不算恢复')
+  assert.equal(undoRestored(digest(), digest()), true, '旧摘要没有 restHash 时比整页字')
 })

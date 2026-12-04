@@ -23,7 +23,7 @@ import { createUiClient, DriverDesync } from './uiClient.mjs'
 import { DIGEST_EXPR, ENRICH_EXPR, feelExpr } from './probes.mjs'
 import {
   borrowedInventoryRisks, buildInventoryIndex, classifyRisk, confirmDialogOpened, diffDigest, escClosed, focusReturned, iconOnlyWithoutName,
-  judgeClick, matchInventory, popupOpened, riskPolicy, selectedLike,
+  judgeClick, matchInventory, popupOpened, riskPolicy, selectedLike, undoRestored,
 } from './judge.mjs'
 import { shotDelta } from './shotDiff.mjs'
 
@@ -477,7 +477,7 @@ class Explorer {
       } else if (risk.risk === 'destructive' && verdict.verdict === 'alive') {
         this.ui.press('Meta+z')
         const undo = this.digest()
-        row.undo = { pressed: 'Meta+z', restored: undo.textHash === idleB.textHash && undo.where === idleB.where, whereAfterUndo: undo.where }
+        row.undo = { pressed: 'Meta+z', restored: undoRestored(idleB, undo), whereAfterUndo: undo.where }
         row.stale = true
       }
     } catch (error) {

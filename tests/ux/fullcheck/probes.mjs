@@ -81,13 +81,18 @@ export const DIGEST_EXPR = `(() => {
   const tipRoots = [...document.querySelectorAll('[role="tooltip"]')].map((t) => t.closest('[data-radix-popper-content-wrapper]') || t);
   const inTip = (el) => tipRoots.some((root) => root.contains(el));
   const vis = (el) => { const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1 || r.bottom < 0 || r.top > innerHeight) return false; const s = getComputedStyle(el); return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.01; };
-  let text = '', runs = 0;
+  // restText = 去掉一点就收的浮层（菜单 / 下拉 / 提示 / 吐司）里的字：判「撤销后回没回到点前」用——
+  // 点前开着父菜单、撤销后菜单已收，不该算没恢复（2026-12-05 正式试跑：时间轴右键菜单里的删除全判成「撤销没恢复」）。
+  const transientRoots = [...document.querySelectorAll('[role="menu"],[role="listbox"],[role="tooltip"],[role="status"],[role="alert"],[aria-live],[data-nomi-select-dropdown]')];
+  const inTransient = (el) => transientRoots.some((root) => root.contains(el));
+  let text = '', restText = '', runs = 0;
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   let n;
   while ((n = walker.nextNode())) {
     const t = n.textContent.replace(/\\s+/g, ' ').trim();
     if (!t || !n.parentElement || inTip(n.parentElement) || !vis(n.parentElement)) continue;
     text += t + '|'; runs++;
+    if (!inTransient(n.parentElement)) restText += t + '|';
   }
   const layers = [...document.querySelectorAll(LAYERS)].filter((el) => !inTip(el) && vis(el)).map((el) => {
     const r = el.getBoundingClientRect();
@@ -104,7 +109,7 @@ export const DIGEST_EXPR = `(() => {
   return {
     hash: location.hash,
     where: location.hash.replace(/projectId=[^&]+/, 'projectId=*').split('?')[0] + ' · ' + current,
-    textHash: fnv(text), textRuns: runs,
+    textHash: fnv(text), restHash: fnv(restText), textRuns: runs,
     layers, expanded,
     statesHash: fnv(states),
     visibleCount,
