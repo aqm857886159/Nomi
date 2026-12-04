@@ -55,13 +55,11 @@
 
 スポンサーのおかげで、Nomi は無料かつオープンソースであり続けられます。スポンサーが既定のおすすめや強制ルートになることはありません。接続するのは自分で選んだものだけで、自分のキーを使い、その価格で直接支払います。[ここに載りたいですか？](#コミュニティ)
 
-<p>
-  <a href="https://www.runninghub.ai/call-api?source=github"><img src="docs/media/sponsors/runninghub-banner.png" alt="RunningHub API — Access 400+ leading AI models via API" width="100%" /></a>
-</p>
-
-**[RunningHub API](https://www.runninghub.ai/call-api?source=github)** — 単一の API で 400 以上の主要 AI モデル（Seedance、Kling、MiniMax、Nano Banana、Veo など 8,000 以上のバージョン）にアクセスでき、高同時実行・従量課金・エンドツーエンド暗号化・無料 API テストに対応しています。Nomi にはすでに任意のプロバイダーとして組み込まれており、自分の Enterprise-Shared API キーを貼り付けるだけで使えます。**[無料で API を試す →](https://www.runninghub.ai/call-api?source=github)**（割引・無料テストのお問い合わせ：<zhenyuedong@haima.me>）。Nomi を支援してくれている RunningHub に感謝します！
-
 <table>
+<tr>
+<td width="128" align="center"><a href="https://www.runninghub.ai/call-api?source=github"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/sponsors/runninghub-logo-dark.png" /><img src="docs/media/sponsors/runninghub-logo-light.png" alt="RunningHub API" width="96" /></picture></a></td>
+<td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> — 単一の API で 400 以上の主要 AI モデル（Seedance、Kling、MiniMax、Nano Banana、Veo など 8,000 以上のバージョン）にアクセスでき、高同時実行・従量課金・エンドツーエンド暗号化・無料 API テストに対応しています。Nomi にはすでに任意のプロバイダーとして組み込まれており、自分の Enterprise-Shared API キーを貼り付けるだけで使えます。<b><a href="https://www.runninghub.ai/call-api?source=github">無料で API を試す →</a></b>（割引・無料テストのお問い合わせ：<a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>）。Nomi を支援してくれている RunningHub に感謝します！</td>
+</tr>
 <tr>
 <td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="docs/media/sponsors/gway-logo.png" alt="Gway" width="96" /></a></td>
 <td><b><a href="https://gway.dev/sign-up?aff=8j8f">Gway</a></b> — AI 動画と複数画像リファレンスによる生成に特化した API プラットフォームです。Seedance 2.0 / 2.5、Wan 3、MiniMax などの主要モデルに対応し、OpenAI 互換で従量課金です。Nomi にはまだ組み込みのプリセットがありません。<b>Let AI connect it for me</b> をクリックすると、Claude Code または Codex があなたのキーで接続してくれます。Nomi を支援してくれている Gway に感謝します！ <i>（Gway のリンクには紹介コードが含まれています。）</i></td>

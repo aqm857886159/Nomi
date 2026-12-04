@@ -57,16 +57,11 @@
 
 赞助商帮 Nomi 保持免费和开源。赞助不会换来默认推荐或强制线路：接哪家由你自己选，用你自己的 Key，钱按它的原价直接付给它。[想出现在这里？](#社区)
 
-<p>
-  <a href="https://www.runninghub.ai/call-api?source=github"><img src="docs/media/sponsors/runninghub-banner.png" alt="RunningHub API — Access 400+ leading AI models via API" width="100%" /></a>
-</p>
-<p>
-  <a href="https://www.runninghub.ai/call-api?source=github"><img src="docs/media/sponsors/runninghub-card-zh.png" alt="RunningHub API 介绍与优惠" width="100%" /></a>
-</p>
-
-**[RunningHub API](https://www.runninghub.ai/call-api?source=github)** —— Nomi 已内置 RunningHub 接入选项，填入你自己的企业级-共享 API Key 即可选用。折扣获取与免费测试联系：<zhenyuedong@haima.me>。感谢 RunningHub 赞助 Nomi！
-
 <table>
+<tr>
+<td width="128" align="center"><a href="https://www.runninghub.ai/call-api?source=github"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/sponsors/runninghub-logo-dark.png" /><img src="docs/media/sponsors/runninghub-logo-light.png" alt="RunningHub API" width="96" /></picture></a></td>
+<td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> —— 单一接口接入 400+ 主流大模型（Seedance、可灵、MiniMax、Nano Banana、Veo 等，8000+ 版本），高并发、按需弹性计费、支持免费 API 测试。Nomi 已内置 RunningHub 接入选项，填入你自己的企业级-共享 API Key 即可选用。<b><a href="https://www.runninghub.ai/call-api?source=github">免费测试 API →</a></b>（折扣与测试联系：<a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>）。感谢 RunningHub 赞助 Nomi！</td>
+</tr>
 <tr>
 <td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="docs/media/sponsors/gway-logo.png" alt="极途 Gway" width="96" /></a></td>
 <td><b><a href="https://gway.dev/sign-up?aff=8j8f">极途 Gway</a></b> —— 专注 AI 视频与多图参考生成的 API 平台：Seedance 2.0 / 2.5、Wan 3、MiniMax 等主流模型，OpenAI 兼容，按量计费。Nomi 里暂时还没有它的内置预设，点<b>用 AI 帮我接入</b>，Claude Code 或 Codex 会用你的 Key 把它接好。感谢极途 Gway 赞助 Nomi！<i>（极途 Gway 的链接带推荐码。）</i></td>

@@ -55,13 +55,11 @@
 
 Sponsorlar Nomi'nin ücretsiz ve açık kaynaklı kalmasına yardımcı olur. Sponsorluk hiçbir zaman varsayılan öncelik veya zorunlu rota satın almaz: yalnızca seçtiğinizi kendi anahtarınızla bağlar ve doğrudan kendi fiyatlarından ödeme yaparsınız. [Burada yer almak ister misiniz?](#topluluk)
 
-<p>
-  <a href="https://www.runninghub.ai/call-api?source=github"><img src="docs/media/sponsors/runninghub-banner.png" alt="RunningHub API — Access 400+ leading AI models via API" width="100%" /></a>
-</p>
-
-**[RunningHub API](https://www.runninghub.ai/call-api?source=github)** — tek bir API üzerinden 400'den fazla önde gelen yapay zekâ modeline (Seedance, Kling, MiniMax, Nano Banana, Veo ve daha fazlası dahil 8.000'den fazla sürüm) yüksek eşzamanlılık, kullandıkça öde esnek faturalandırma, uçtan uca şifreleme ve ücretsiz API testi ile erişin. Nomi, RunningHub'ı isteğe bağlı bir sağlayıcı olarak zaten içerir — kullanmak için kendi Enterprise-Shared API anahtarınızı yapıştırmanız yeterlidir. **[API'yi Ücretsiz Test Edin →](https://www.runninghub.ai/call-api?source=github)** (indirimler ve ücretsiz test: <zhenyuedong@haima.me>). Nomi'ye sponsor olduğu için RunningHub'a teşekkürler!
-
 <table>
+<tr>
+<td width="128" align="center"><a href="https://www.runninghub.ai/call-api?source=github"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/sponsors/runninghub-logo-dark.png" /><img src="docs/media/sponsors/runninghub-logo-light.png" alt="RunningHub API" width="96" /></picture></a></td>
+<td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> — tek bir API üzerinden 400'den fazla önde gelen yapay zekâ modeline (Seedance, Kling, MiniMax, Nano Banana, Veo ve daha fazlası dahil 8.000'den fazla sürüm) yüksek eşzamanlılık, kullandıkça öde esnek faturalandırma, uçtan uca şifreleme ve ücretsiz API testi ile erişin. Nomi, RunningHub'ı isteğe bağlı bir sağlayıcı olarak zaten içerir — kullanmak için kendi Enterprise-Shared API anahtarınızı yapıştırmanız yeterlidir. <b><a href="https://www.runninghub.ai/call-api?source=github">API'yi Ücretsiz Test Edin →</a></b> (indirimler ve ücretsiz test: <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>). Nomi'ye sponsor olduğu için RunningHub'a teşekkürler!</td>
+</tr>
 <tr>
 <td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="docs/media/sponsors/gway-logo.png" alt="Gway" width="96" /></a></td>
 <td><b><a href="https://gway.dev/sign-up?aff=8j8f">Gway</a></b> — yapay zekâ video ve çoklu görsel referanslı üretime odaklanan bir API platformu: Seedance 2.0 / 2.5, Wan 3, MiniMax ve diğer ana akım modeller, OpenAI uyumlu, kullandıkça öde. Nomi'de henüz bunun için yerleşik bir ön ayar yok; <b>Let AI connect it for me</b> düğmesine tıkladığınızda Claude Code veya Codex anahtarınızla bağlantıyı kurar. Nomi'ye sponsor olduğu için Gway'e teşekkürler! <i>(Gway bağlantıları referans kodu içerir.)</i></td>

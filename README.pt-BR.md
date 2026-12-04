@@ -55,13 +55,11 @@
 
 Os patrocinadores ajudam a manter o Nomi gratuito e de código aberto. Um patrocínio nunca compra destaque padrão nem rota obrigatória: você conecta apenas o que escolher, com sua própria chave, e paga diretamente pelo preço dele. [Quer aparecer aqui?](#comunidade)
 
-<p>
-  <a href="https://www.runninghub.ai/call-api?source=github"><img src="docs/media/sponsors/runninghub-banner.png" alt="RunningHub API — Access 400+ leading AI models via API" width="100%" /></a>
-</p>
-
-**[RunningHub API](https://www.runninghub.ai/call-api?source=github)** — acesse mais de 400 modelos líderes de IA (mais de 8.000 versões, incluindo Seedance, Kling, MiniMax, Nano Banana, Veo e mais) por uma única API, com alta concorrência, cobrança flexível conforme o uso, criptografia de ponta a ponta e teste gratuito da API. O Nomi já inclui o RunningHub como provedor opcional — basta colar sua própria chave de API Enterprise-Shared para usar. **[Testar a API gratuitamente →](https://www.runninghub.ai/call-api?source=github)** (descontos e testes gratuitos: <zhenyuedong@haima.me>). Obrigado à RunningHub por patrocinar o Nomi!
-
 <table>
+<tr>
+<td width="128" align="center"><a href="https://www.runninghub.ai/call-api?source=github"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/sponsors/runninghub-logo-dark.png" /><img src="docs/media/sponsors/runninghub-logo-light.png" alt="RunningHub API" width="96" /></picture></a></td>
+<td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> — acesse mais de 400 modelos líderes de IA (mais de 8.000 versões, incluindo Seedance, Kling, MiniMax, Nano Banana, Veo e mais) por uma única API, com alta concorrência, cobrança flexível conforme o uso, criptografia de ponta a ponta e teste gratuito da API. O Nomi já inclui o RunningHub como provedor opcional — basta colar sua própria chave de API Enterprise-Shared para usar. <b><a href="https://www.runninghub.ai/call-api?source=github">Testar a API gratuitamente →</a></b> (descontos e testes gratuitos: <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>). Obrigado à RunningHub por patrocinar o Nomi!</td>
+</tr>
 <tr>
 <td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="docs/media/sponsors/gway-logo.png" alt="Gway" width="96" /></a></td>
 <td><b><a href="https://gway.dev/sign-up?aff=8j8f">Gway</a></b> — uma plataforma de API focada em vídeo com IA e geração com referência de múltiplas imagens: Seedance 2.0 / 2.5, Wan 3, MiniMax e outros modelos populares, compatível com OpenAI e com pagamento conforme o uso. O Nomi ainda não tem um preset nativo para ela; clique em <b>Let AI connect it for me</b> e o Claude Code ou o Codex fazem a conexão com a sua chave. Obrigado à Gway por patrocinar o Nomi! <i>(Os links da Gway contêm um código de indicação.)</i></td>
