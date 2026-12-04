@@ -4,7 +4,7 @@ import { readCatalog } from "../../catalog/catalogStore";
 import { builtinVendorSeed } from "../../catalog/builtinVendorSeeds";
 import { decryptApiKeyRecord, type ApiKeyRecord } from "../../catalog/secrets";
 import type { CatalogState } from "../../catalog/types";
-import { userVendorBaseUrl } from "../../catalog/userVendorBase";
+import { userVendorBaseUrl, userVendorFixtureOrigin } from "../../catalog/userVendorBase";
 import { vendorAuthSpec } from "../../catalog/vendorAuthSpec";
 import { findIllegalHeader, isJsonRecord } from "../../jsonUtils";
 import { builtinVendorKeyOfKey } from "../../shared/builtinVendorIdentity";
@@ -81,12 +81,16 @@ function balanceReader(payload: VendorAccountBalanceRequest, options: BalanceRea
   const base = userVendorBaseUrl(vendor);
   if (!URL.canParse(base)) return null;
   const parsedBase = new URL(base);
-  const allowedOrigins = [new URL(seed.baseUrl).origin, ...codeDeclaredFallbackOrigins(builtinKey)];
+  const officialOrigins = [new URL(seed.baseUrl).origin, ...codeDeclaredFallbackOrigins(builtinKey)];
+  const fixtureOrigin = userVendorFixtureOrigin(vendor);
+  const allowedOrigins = fixtureOrigin ? [...officialOrigins, fixtureOrigin] : officialOrigins;
+  const hint = String(vendor.baseUrlHint ?? "").trim();
   if (
     parsedBase.username
     || parsedBase.password
     || !["/", "/v1", "/v1/"].includes(parsedBase.pathname)
     || !allowedOrigins.includes(parsedBase.origin)
+    || (fixtureOrigin && hint && (!URL.canParse(hint) || !allowedOrigins.includes(new URL(hint).origin)))
   ) {
     return null;
   }
@@ -96,7 +100,10 @@ function balanceReader(payload: VendorAccountBalanceRequest, options: BalanceRea
   const read = async (subject: BalanceSubject): Promise<EndpointResult> => {
     const path = subject === "account" ? config.userBalancePath : config.path;
     const target = new URL(path, parsedBase.origin);
-    const refusal = await authorizeSubmitDestination({ vendor, url: target.href, carriesCredential: true });
+    const authUrl = fixtureOrigin && target.origin === fixtureOrigin
+      ? new URL(path, hint || seed.baseUrl).href
+      : target.href;
+    const refusal = await authorizeSubmitDestination({ vendor, url: authUrl, carriesCredential: true });
     if (refusal) return { status: "unavailable" };
     try {
       const response = await doFetch(target.href, {

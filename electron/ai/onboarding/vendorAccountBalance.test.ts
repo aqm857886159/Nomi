@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { APIMART_VENDOR_SEED } from "../../catalog/apimartVendor";
+import { deriveCredentialBinding } from "../../catalog/credentialBinding";
 import type { CatalogState } from "../../catalog/types";
+import { setProductionRunE2eFixturePackagedState } from "../../shared/productionRunE2eFixtureGate";
 import { checkVendorAccountBalance, parseVendorAccountBalance, readVendorAccountBalance } from "./vendorAccountBalance";
 
 const NOW = 1_763_800_000_000;
@@ -219,6 +221,102 @@ describe("onboarding balance diagnostics", () => {
     expect(await read(offline)).toEqual({ status: "offline", checkedKeyId: fixtureKeyId });
     expect(await read(() => Response.json({ remain_balance: 1 }))).toMatchObject({
       status: "received", accountBalance: { reportedBalance: 1 }, keyQuota: null,
+    });
+  });
+
+  describe("gated E2E loopback fixture origin", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      setProductionRunE2eFixturePackagedState(undefined);
+    });
+
+    it("routes candidate checks and post-save bound reads to the gated E2E loopback fixture while blocking relay, ungated loopback, packaged, and tampered bindings", async () => {
+      const loopbackFetch = vi.fn<typeof fetch>(async (input) => {
+        const url = new URL(String(input));
+        expect(url.origin).toBe("http://127.0.0.1:5555");
+        return url.pathname === "/v1/user/balance"
+          ? Response.json({ success: true, remain_credits: 52.3 })
+          : Response.json({ success: true, remain_balance: -1 });
+      });
+
+      // Ungated loopback baseUrlHint must fail closed with 0 outbound calls.
+      expect(await checkVendorAccountBalance(request, {
+        catalog: makeCatalog("http://127.0.0.1:5555", false),
+        candidateKey: "sk-ungated",
+        fetchImpl: loopbackFetch,
+      })).toEqual({ status: "unavailable" });
+      expect(loopbackFetch).not.toHaveBeenCalled();
+
+      setProductionRunE2eFixturePackagedState(false);
+      vi.stubEnv("NOMI_E2E", "1");
+      vi.stubEnv("NOMI_E2E_PRODUCTION_FIXTURE", "1");
+      vi.stubEnv("NOMI_E2E_FIXTURE_BASE_URL", "http://127.0.0.1:5555");
+
+      // Candidate check on ApimartConnectPage before key is saved.
+      const checkResult = await checkVendorAccountBalance(request, {
+        catalog: makeCatalog(undefined, false),
+        candidateKey: "sk-e2e-candidate",
+        fetchImpl: loopbackFetch,
+      });
+      expect(checkResult).toEqual({
+        status: "received",
+        checkedKeyId: createHash("sha256").update("sk-e2e-candidate").digest("hex"),
+        accountBalance: { remainCredits: 52.3, reportedBalance: null, unlimited: false },
+        keyQuota: { remainCredits: null, reportedBalance: null, unlimited: true },
+      });
+      expect(loopbackFetch).toHaveBeenCalledTimes(2);
+
+      // Post-save readVendorAccountBalance where credentialBinding was recorded against official seed.baseUrl.
+      const boundCatalog = makeCatalog();
+      const apimartVendor = boundCatalog.vendors[0]!;
+      apimartVendor.credentialBinding = deriveCredentialBinding(apimartVendor, "2026-12-05T00:00:00.000Z");
+      const snapshot = await readVendorAccountBalance(request, {
+        catalog: boundCatalog,
+        resolveApiKey: () => "sk-e2e-saved",
+        fetchImpl: loopbackFetch,
+        now: () => NOW,
+      });
+      expect(snapshot).toEqual({
+        remainCredits: 52.3,
+        remainUsd: null,
+        unlimited: false,
+        topUpUrl: TOP_UP,
+        fetchedAt: NOW,
+      });
+      expect(loopbackFetch).toHaveBeenCalledTimes(3);
+
+      // Even under gated E2E, tampered baseUrlHint or drifted auth placement must still be blocked with 0 outbound calls.
+      const blockedFetch = vi.fn<typeof fetch>();
+      const tamperedOriginCatalog = makeCatalog("https://relay.example.test");
+      tamperedOriginCatalog.vendors[0]!.credentialBinding = apimartVendor.credentialBinding;
+      expect(await readVendorAccountBalance(request, {
+        catalog: tamperedOriginCatalog,
+        resolveApiKey: () => "sk-e2e-saved",
+        fetchImpl: blockedFetch,
+      })).toBeNull();
+      expect(blockedFetch).not.toHaveBeenCalled();
+
+      const tamperedAuthCatalog = makeCatalog();
+      tamperedAuthCatalog.vendors[0]!.credentialBinding = apimartVendor.credentialBinding;
+      tamperedAuthCatalog.vendors[0]!.authType = "x-api-key";
+      tamperedAuthCatalog.vendors[0]!.authHeader = "X-Key";
+      expect(await readVendorAccountBalance(request, {
+        catalog: tamperedAuthCatalog,
+        resolveApiKey: () => "sk-e2e-saved",
+        fetchImpl: blockedFetch,
+      })).toBeNull();
+      expect(blockedFetch).not.toHaveBeenCalled();
+
+      // Packaged build without NOMI_E2E_PACKAGED_FIXTURE=1 must never route to loopback fixture.
+      setProductionRunE2eFixturePackagedState(true);
+      const officialFetch = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ success: true, remain_credits: 9 }));
+      await readVendorAccountBalance(request, {
+        catalog: boundCatalog,
+        resolveApiKey: () => "sk-live",
+        fetchImpl: officialFetch,
+      });
+      expect(officialFetch).toHaveBeenCalledTimes(1);
+      expect(String(officialFetch.mock.calls[0]![0])).toBe("https://api.apimart.ai/v1/user/balance");
     });
   });
 });

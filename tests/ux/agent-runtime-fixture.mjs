@@ -574,7 +574,12 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
       jsonResponse(response, 200, { object: 'list', data: [...new Set(listed.map((model) => model.modelKey))].map((id) => ({ id, object: 'model' })) })
       return
     }
-    // 接入页「保存」会对 APIMart 发一次只读的 key 有效性探测（electron/catalog/apimartVendor.ts 的 credentialProbe，免费）；夹具认它。
+    // 接入页「保存」与发送侧余额快照会对 APIMart 发只读的账户余额（/v1/user/balance）与 key 额度（/v1/balance）探测（免费）；
+    // balanceProbes 专记 /v1/balance 供演练核对 key 有效性探测次数，账户余额单独回 200。
+    if (apimartMode && request.method === 'GET' && record.path === '/v1/user/balance') {
+      jsonResponse(response, 200, { success: true, remain_credits: 52.3 })
+      return
+    }
     if (apimartMode && request.method === 'GET' && record.path === '/v1/balance') {
       balanceProbes.push(record)
       jsonResponse(response, 200, { remain_balance: -1 })

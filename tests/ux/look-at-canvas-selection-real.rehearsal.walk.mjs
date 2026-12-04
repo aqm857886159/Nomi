@@ -3,14 +3,14 @@
 import { expect } from './_assert.mjs'
 import { BRAIN } from './_agentVideoPaid.mjs'
 import { ENV_KEY_VAR } from './_paidEnvKey.mjs'
-import { openPaidWalk } from './_paidRun.mjs'
+import { REHEARSAL_FAKE_KEY, openPaidWalk } from './_paidRun.mjs'
 import { flattenRequestText } from './agent-runtime-fixture.mjs'
 import { createRuntimeWalk, toolNames } from './agent-runtime-walk-support.mjs'
 import { LOOK_AT_CANVAS, SELECTION_ASK } from './_lookAtCanvasSelectionScore.mjs'
 import { runSelectionJourney, selectionEvidence, writeSelectionEvidence } from './_lookAtCanvasSelectionSteps.mjs'
 
 const SCRIPT = 'look-at-canvas-selection-real.rehearsal.walk.mjs'
-const FAKE_KEY = 'rehearsal-fake-key-0123456789abcdef'
+const FAKE_KEY = REHEARSAL_FAKE_KEY
 const SELECTION_BUILD_MARKER = '节点行里标了「选中」'
 const OMITTED_CANVAS_BUILD_MARKER = 'call look_at_canvas with no arguments'
 const startedAt = new Date().toISOString()

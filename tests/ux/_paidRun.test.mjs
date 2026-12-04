@@ -16,6 +16,7 @@ import {
   REHEARSAL_ENDPOINTS, REHEARSAL_RECEIPT_VERSION, rehearsalEndpointOf,
 } from './_paidRun.mjs'
 import { isApimartKeyCandidate } from '../../electron/shared/contracts/vendorAccountBalance'
+import { FAKE_RELAY_KEY } from './_relayVideoFixture.mjs'
 import { REHEARSAL_STATIONS } from './_paidNetwork.mjs'
 import { finalizeRuntimeWalk } from './agent-runtime-walk-support.mjs'
 import { uiText } from './full-walk/invariants.mjs'
@@ -31,13 +32,54 @@ function walkScripts() {
     .split('\n').filter((file) => /\.mjs$/.test(file) && !/\.test\.mjs$/.test(file) && fs.existsSync(path.join(repoRoot, file)))
 }
 const repoPaidWalks = () => walkScripts().filter((file) => /\.paid\.mjs$/.test(file))
+const repoRehearsalAndLoopbackWalks = () => walkScripts().filter((file) => /\.walk\.mjs$/.test(file))
 const read = (file) => fs.readFileSync(path.join(repoRoot, file), 'utf8')
+
+function rehearsalEnvKeyProblems(files, readSource, knownKeys = { REHEARSAL_FAKE_KEY, FAKE_RELAY_KEY }) {
+  const problems = []
+  for (const file of files) {
+    const source = readSource(file)
+    for (const match of source.matchAll(/\[ENV_KEY_VAR\]\s*:\s*(['"`][^'"`]*['"`]|[A-Za-z_$][A-Za-z0-9_$]*)/g)) {
+      const expr = match[1].trim()
+      let candidate = null
+      if (/^['"`]/.test(expr)) {
+        candidate = expr.slice(1, -1)
+      } else if (Object.prototype.hasOwnProperty.call(knownKeys, expr)) {
+        candidate = knownKeys[expr]
+      } else {
+        const localConst = new RegExp(`\\bconst\\s+${expr}\\s*=\\s*(?:(['"\`])([^'"\`]*)\\1|([A-Za-z_$][A-Za-z0-9_$]*))`).exec(source)
+        if (localConst?.[2] !== undefined) candidate = localConst[2]
+        else if (localConst?.[3] && Object.prototype.hasOwnProperty.call(knownKeys, localConst[3])) candidate = knownKeys[localConst[3]]
+      }
+      if (candidate === '') continue
+      if (typeof candidate !== 'string' || !isApimartKeyCandidate(candidate)) {
+        problems.push(`${file}: [ENV_KEY_VAR]: ${expr} (${candidate ?? 'unresolved'}) fails isApimartKeyCandidate`)
+      }
+    }
+  }
+  return problems
+}
 
 describe('rehearsal fake key · same shape check as the product', () => {
   // 假钥匙是演练自己的一份：产品的接入页只收 isApimartKeyCandidate 认的形状（11-24 起），演练的假钥匙不合格就卡在接入页。
   // 直接拿产品那一个判断来判它，产品再收紧格式这里先红。
-  it('passes the APIMart connect page key-shape check', () => {
+  it('passes the APIMart connect page key-shape check across shared constants and every walk ENV_KEY_VAR assignment', () => {
     expect(isApimartKeyCandidate(REHEARSAL_FAKE_KEY)).toBe(true)
+    expect(isApimartKeyCandidate(FAKE_RELAY_KEY)).toBe(true)
+    expect(rehearsalEnvKeyProblems(repoRehearsalAndLoopbackWalks(), read)).toEqual([])
+  })
+
+  it('goes red when a walk passes a non-sk fake key literal or local constant to ENV_KEY_VAR', () => {
+    const fake = {
+      'tests/ux/inline-bad.rehearsal.walk.mjs': "openPaidWalk('x', 'y', [], { env: { [ENV_KEY_VAR]: 'rehearsal-fake-key-0123456789abcdef' } })",
+      'tests/ux/const-bad.walk.mjs': "const FAKE_KEY = 'reference-dead-link-fake-key'\nopenPaidWalk('x', 'y', [], { env: { [ENV_KEY_VAR]: FAKE_KEY } })",
+      'tests/ux/clear-ok.walk.mjs': "assertPaidRunAllowed('x', { [ENV_KEY_VAR]: '' })",
+      'tests/ux/shared-ok.rehearsal.walk.mjs': "openPaidWalk('x', 'y', [], { env: { [ENV_KEY_VAR]: REHEARSAL_FAKE_KEY } })",
+    }
+    expect(rehearsalEnvKeyProblems(Object.keys(fake), (file) => fake[file])).toEqual([
+      "tests/ux/inline-bad.rehearsal.walk.mjs: [ENV_KEY_VAR]: 'rehearsal-fake-key-0123456789abcdef' (rehearsal-fake-key-0123456789abcdef) fails isApimartKeyCandidate",
+      'tests/ux/const-bad.walk.mjs: [ENV_KEY_VAR]: FAKE_KEY (reference-dead-link-fake-key) fails isApimartKeyCandidate',
+    ])
   })
 })
 

@@ -15,12 +15,12 @@ import path from 'node:path'
 
 import { expect } from './_assert.mjs'
 import { ENV_KEY_VAR, assertNoSecretOnDisk, filesContainingSecret } from './_paidEnvKey.mjs'
-import { openPaidWalk } from './_paidRun.mjs'
+import { REHEARSAL_FAKE_KEY, openPaidWalk } from './_paidRun.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { CREATION_PANEL, chooseAssistantModel, createRuntimeWalk, expandResidentPanel, sendCreation } from './agent-runtime-walk-support.mjs'
 
-// 一眼就是假的：形状够长，值没有任何真实含义。
-const FAKE_KEY = 'rehearsal-fake-key-0123456789abcdef'
+// 一眼就是假的：复用全仓唯一演练假钥匙，与接入页 isApimartKeyCandidate 同一口子。
+const FAKE_KEY = REHEARSAL_FAKE_KEY
 const MODELS = [{ vendorKey: 'apimart', modelKey: 'deepseek-v4-flash' }, { vendorKey: 'apimart', modelKey: 'gpt-image-2' }]
 
 const paid = await openPaidWalk('paid-env-key-connect.rehearsal.walk.mjs', 'paid-env-key-connect-rehearsal', MODELS, {

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { localizeAssetsForVendor, resolveAssetIngestionWithFallback, type LocalAsset } from "./assetLocalization";
-import { userVendorBaseUrl } from "./userVendorBase";
+import { userVendorBaseUrl, userVendorFixtureOrigin } from "./userVendorBase";
 import { setProductionRunE2eFixturePackagedState } from "../shared/productionRunE2eFixtureGate";
 
 // 走真实路径：目标 vendor（带用户保存的 baseUrlHint）→ 候选通道排序 → localizeAssetsForVendor 真的发 multipart。
@@ -51,9 +51,12 @@ describe("APIMart 参考图上传跟着用户保存的接口地址走", () => {
     vi.stubEnv("NOMI_E2E", "1");
     vi.stubEnv("NOMI_E2E_PRODUCTION_FIXTURE", "1");
     vi.stubEnv("NOMI_E2E_FIXTURE_BASE_URL", "http://127.0.0.1:5555");
+    expect(userVendorFixtureOrigin({ key: "apimart" })).toBe("http://127.0.0.1:5555");
+    expect(userVendorFixtureOrigin({ key: "kie" })).toBeUndefined();
     expect(userVendorBaseUrl({ key: "apimart", baseUrlHint: "https://api.apimart.ai" })).toBe("http://127.0.0.1:5555");
     expect(userVendorBaseUrl({ key: "kie", baseUrlHint: "https://api.kie.ai" })).toBe("https://api.kie.ai");
     vi.stubEnv("NOMI_E2E_FIXTURE_BASE_URL", "https://evil.example");
+    expect(userVendorFixtureOrigin({ key: "apimart" })).toBeUndefined();
     expect(userVendorBaseUrl({ key: "apimart", baseUrlHint: "https://api.apimart.ai" })).toBe("https://api.apimart.ai");
   });
 

@@ -9,7 +9,7 @@
 // 中、英界面各走一遍，每遍拍三张图（出卡、卡开着时再点出的「忙」、确认后提示词库里新的那一条）。
 // 证据：docs/evidence/2026-10-27-browser-extract-grant/rehearsal/（report.json 与六张截图；落盘前查 key）。
 import { ENV_KEY_VAR } from './_paidEnvKey.mjs'
-import { openPaidWalk } from './_paidRun.mjs'
+import { REHEARSAL_FAKE_KEY, openPaidWalk } from './_paidRun.mjs'
 import { createRuntimeWalk } from './agent-runtime-walk-support.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import {
@@ -17,7 +17,7 @@ import {
 } from './_browserExtractSteps.mjs'
 
 const SCRIPT = 'browser-extract-real.rehearsal.walk.mjs'
-const FAKE_KEY = 'rehearsal-fake-key-0123456789abcdef'
+const FAKE_KEY = REHEARSAL_FAKE_KEY
 /** 夹具回给读图请求的那句话（形状 = parseBrowserPromptExtraction 认的 JSON）。 */
 const SCRIPTED_REPLY = { title: 'Rehearsal harbor at dawn', prompt: 'A quiet harbor at dawn, soft fog over still water, 35mm film still' }
 /** 反例演练要把证据写到别处（不覆盖通过的那份）：只给人工做反例时用。 */
