@@ -2,6 +2,11 @@ import type { ResultLocale } from './mcpToolResults'
 import { confirmPublicError } from '../shared/generationFailure'
 import { GENERATION_INPUT_INVALID_CODE } from '../shared/agentCapabilities/admissionRejectionHints'
 import { toolErrorHint, toolUserActionHint } from '../shared/generationFailureCopy'
+import {
+  formatInvalidInputLines,
+  normalizeInvalidInputDetails,
+  sanitizeValidationText,
+} from './mcpInputValidationDetails'
 
 type Ctx = { locale: ResultLocale }
 const L = (ctx: Ctx, zh: string, en: string): string => (ctx.locale === 'en' ? en : zh)
@@ -42,18 +47,42 @@ export function buildToolErrorOutcome(
         ...(typeof errorRecord.capability === 'string' ? { capability: errorRecord.capability } : {}),
       }
     : {}
-  // 可执行细节（currentRevision / missing 字段名…）。人话原因说的是「哪一类错」，
+  // 可执行细节（currentRevision / missing 字段名 / 被拒字段路径与可选值…）。人话原因说的是「哪一类错」，
   // 细节说的是「该拿什么值」——只有后者能让模型不用再猜。
-  const details = errorRecord.details && typeof errorRecord.details === 'object' && !Array.isArray(errorRecord.details)
-    ? errorRecord.details as Record<string, string | number>
+  const rawDetails = errorRecord.details && typeof errorRecord.details === 'object' && !Array.isArray(errorRecord.details)
+    ? errorRecord.details as Record<string, unknown>
     : null
+  const invalidInputDetails = code === 'capability_input_invalid'
+    ? normalizeInvalidInputDetails(errorRecord, error)
+    : null
+  const details: Record<string, unknown> | null = code === 'capability_input_invalid'
+    ? invalidInputDetails
+    : rawDetails
+  const detailLines: string[] = code === 'capability_input_invalid'
+    ? invalidInputDetails
+      ? formatInvalidInputLines(invalidInputDetails, locale)
+      : nextAction
+        ? [sanitizeValidationText(nextAction, 200)].filter(Boolean)
+        : []
+    : rawDetails
+      ? [
+          Object.entries(rawDetails)
+            .map(([key, value]) => {
+              const rendered = typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+                ? String(value)
+                : JSON.stringify(value)
+              return `${key}=${sanitizeValidationText(rendered ?? '', 160)}`
+            })
+            .join(' '),
+        ].filter(Boolean)
+      : []
   const hint = code ? toolErrorHint(code) : null
   const userAction = code ? toolUserActionHint(code) : null
   const recover = hint ? hint.recover.map((r) => L(ctx, r.zh, r.en)) : []
   const text = [
     `✗ ${userAction ? L(ctx, userAction.zh, userAction.en) : hint && code !== GENERATION_INPUT_INVALID_CODE ? L(ctx, hint.zh, hint.en) : message}`,
     userAction ? null : code ? `${L(ctx, '诊断', 'diagnostic')} ${code}` : null,
-    details ? Object.entries(details).map(([key, value]) => `${key}=${value}`).join(' ') : null,
+    ...detailLines,
     ...(!userAction ? recover.map((line, index) => `${index + 1}. ${line}`) : []),
   ].filter(Boolean).join('\n')
   return {

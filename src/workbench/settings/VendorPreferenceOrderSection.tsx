@@ -16,9 +16,10 @@ import React, { type JSX } from 'react'
 import { IconChevronDown, IconChevronUp } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 
-import { IconActionButton } from '../../design'
+import { ICON_TIERS, IconActionButton } from '../../design'
 import { saveVendorPreferenceOrder, useVendorPreferenceOrder } from '../common/useVendorPreference'
 import { orderConfiguredVendors, type VendorPreferenceEntry } from './vendorPreferenceOrder'
+import { SettingsGroup } from './SettingsPrimitives'
 
 export function VendorPreferenceOrderSection({ entries }: { entries: readonly VendorPreferenceEntry[] }): JSX.Element | null {
   const { t } = useTranslation()
@@ -46,40 +47,34 @@ export function VendorPreferenceOrderSection({ entries }: { entries: readonly Ve
   if (ordered.length < 2) return null
 
   return (
-    <section
+    <div
       data-settings-section="vendor-preference-order"
       data-vendor-preference-order
-      className="mb-6"
-      aria-labelledby="settings-vendor-preference-title"
     >
-      <h3 id="settings-vendor-preference-title" className="mb-1 text-caption font-medium text-nomi-ink-60">
-        {t('settings.ai.vendorPreference.title')}
-      </h3>
-      <div className="mb-3 text-micro leading-relaxed text-nomi-ink-40">
-        {t('settings.ai.vendorPreference.hint')}
-      </div>
-      {saveError ? (
-        <div role="alert" data-vendor-preference-error className="mb-3 text-micro leading-relaxed text-workbench-danger">
-          {t('settings.ai.vendorPreference.saveFailed')}
-        </div>
-      ) : null}
-      <ol className="grid gap-2">
+      <SettingsGroup
+        title={t('settings.ai.vendorPreference.title')}
+        titleId="settings-vendor-preference-title"
+      >
+        {saveError ? (
+          <div role="alert" data-vendor-preference-error className="px-3.5 py-2 text-micro leading-relaxed text-workbench-danger">
+            {t('settings.ai.vendorPreference.saveFailed')}
+          </div>
+        ) : null}
         {ordered.map((entry, index) => (
-          <li
+          <div
             key={entry.vendorKey}
             data-vendor-preference-row={entry.vendorKey}
-            className="flex min-h-8 min-w-0 items-center gap-3"
+            className="flex min-h-11 min-w-0 items-center gap-3 px-3.5 py-2"
           >
-            <span
-              aria-label={t('settings.ai.vendorPreference.rank', { rank: index + 1 })}
-              className="grid size-5 shrink-0 place-items-center rounded-full bg-nomi-accent-soft text-micro font-semibold text-nomi-accent"
-            >
-              {index + 1}
-            </span>
-            <span className="min-w-0 flex-1 truncate text-caption text-nomi-ink-80">{entry.name}</span>
-            {/* `disabled:bg-transparent`：Mantine 的 subtle 档给 disabled 铺了一块灰底，
-                而首尾两端**必然**有一个箭头是禁用的——铺了底反倒比能点的那个更抢眼，
-                读起来像「被选中」而不是「点不了」（设计系统 §1.6 C1）。这里只按淡化处理。 */}
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <span
+                aria-label={t('settings.ai.vendorPreference.rank', { rank: index + 1 })}
+                className="grid size-5 shrink-0 place-items-center rounded-full bg-nomi-accent-soft text-micro font-semibold text-nomi-accent"
+              >
+                {index + 1}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-body-sm text-nomi-ink">{entry.name}</span>
+            </div>
             <span className="flex shrink-0 gap-1">
               <IconActionButton
                 aria-label={t('settings.ai.vendorPreference.moveUp')}
@@ -87,7 +82,7 @@ export function VendorPreferenceOrderSection({ entries }: { entries: readonly Ve
                 disabled={index === 0}
                 onClick={() => { void move(index, -1) }}
                 className="size-7 text-nomi-ink-40 hover:text-nomi-accent disabled:bg-transparent"
-                icon={<IconChevronUp size={15} stroke={1.7} aria-hidden="true" />}
+                icon={<IconChevronUp size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />}
               />
               <IconActionButton
                 aria-label={t('settings.ai.vendorPreference.moveDown')}
@@ -95,12 +90,15 @@ export function VendorPreferenceOrderSection({ entries }: { entries: readonly Ve
                 disabled={index === ordered.length - 1}
                 onClick={() => { void move(index, 1) }}
                 className="size-7 text-nomi-ink-40 hover:text-nomi-accent disabled:bg-transparent"
-                icon={<IconChevronDown size={15} stroke={1.7} aria-hidden="true" />}
+                icon={<IconChevronDown size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />}
               />
             </span>
-          </li>
+          </div>
         ))}
-      </ol>
-    </section>
+      </SettingsGroup>
+      <p className="mt-1.5 px-0.5 text-micro leading-relaxed text-nomi-ink-40">
+        {t('settings.ai.vendorPreference.hint')}
+      </p>
+    </div>
   )
 }

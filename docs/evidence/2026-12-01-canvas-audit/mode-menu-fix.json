@@ -1,0 +1,55 @@
+{
+  "machine": "darwin arm64 Apple M5 x10 / 16GB",
+  "commit": "c0dbf727",
+  "head": "c0dbf7278b2bcb24e0d11663fba0ba3123ba4444",
+  "dirty": true,
+  "sourceTree": "0a6777a5f95f9f575ed81125e97e1a3f669b8ea3",
+  "date": "2026-12-01",
+  "runs": 5,
+  "results": [
+    {
+      "id": "composer-open-mode-menu-refs-30",
+      "metrics": {
+        "response": {
+          "runs": 5,
+          "median": 64.9,
+          "p95": 65.4
+        },
+        "longTasks": {
+          "runs": 5,
+          "median": 0,
+          "p95": 0
+        }
+      },
+      "samples": {
+        "response": [
+          65.4,
+          64.9,
+          64.9,
+          65.4,
+          61.7
+        ],
+        "longTasks": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "budget": 100,
+      "baseline": {
+        "median": 32.1,
+        "p95": 32.3,
+        "runs": 5,
+        "machine": "darwin arm64 Apple M5 x10 / 24GB",
+        "date": "2026-11-12",
+        "commit": "5029a9bc4"
+      },
+      "verdict": {
+        "status": "regression",
+        "note": "中位数 64.9 比基线 32.1 差 102%"
+      }
+    }
+  ]
+}

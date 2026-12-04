@@ -2,7 +2,7 @@ import { formatV4Tokens } from './agentPanelV4UsageFormat'
 // The lane owns conversation state; workbenchStore owns unsent input.
 import React from 'react'
 import { useTranslation } from 'react-i18next'
-import type { LanePendingApproval, LaneWorkspaceProjection } from '../../../../electron/shared/agentLane/laneContracts'
+import type { LanePendingApproval, LaneThinking, LaneWorkspaceProjection } from '../../../../electron/shared/agentLane/laneContracts'
 import { getCommittedProposal, subscribeCommittedProposal } from '../../generationCanvas/agent/proposalUndo'
 import { undoableLaneToolCallId } from '../lane/laneReceiptUndo'
 import { laneClient } from '../lane/laneClient'
@@ -118,6 +118,7 @@ export type AgentPanelV4Data = Readonly<{
   vendors: Readonly<Record<string, string>>
   selectedModel: ModelCatalogModelDto | undefined
   modelLabel: string
+  thinking: LaneThinking
   skills: readonly SkillListItemDto[]
   /** 技能 key → 界面上的名字（`skillLabelForKey`）。气泡、composer、恢复草稿行都读它，谁都不另存名字。 */
   skillLabel: (key: string) => string
@@ -224,6 +225,16 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     ? labelForModel(selectedModel, [...models], vendors)
     // 没选模型时说实话。写一个型号名当占位是最糟的一种「默认」：用户以为已经在用它了。
     : t('agentPanelV4.modelUnset')
+
+  const selectedVendorKey = selectedModel?.vendorKey ?? ''
+  const selectedModelKey = selectedModel?.modelKey ?? ''
+  React.useEffect(() => {
+    if (!snapshot.workspaceId) return
+    const nextModel = selectedVendorKey && selectedModelKey
+      ? { vendorKey: selectedVendorKey, modelKey: selectedModelKey }
+      : undefined
+    void laneClient.setModel(nextModel).catch(() => undefined)
+  }, [snapshot.workspaceId, selectedVendorKey, selectedModelKey])
 
   const timeline = useWorkbenchStore((state) => state.timeline)
   const view = React.useMemo(() => laneViewModel(snapshot.active, {
@@ -336,6 +347,7 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     vendors,
     selectedModel,
     modelLabel,
+    thinking: snapshot.active.thinking,
     skills,
     skillLabel,
     reloadModels,

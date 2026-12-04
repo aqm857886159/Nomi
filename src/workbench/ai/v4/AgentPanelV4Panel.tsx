@@ -260,10 +260,12 @@ export function AgentPanelV4Panel({
   const workspaceFrame = useWorkspacePanelFrame()
   const headerSlot = React.useContext(AgentPanelHeaderSlotContext)
   const personaStatus: V4DockStatus = persona?.status ?? 'idle'
-  const personaFace: NomiAgentPose = persona?.face === 'running' || persona?.face === 'done' || persona?.face === 'failed'
-    ? persona.face
-    : 'idle'
   const personaPending = persona?.pendingCount ?? 0
+  const personaFace: NomiAgentPose = personaStatus === 'needs-confirm' || personaPending > 0
+    ? 'needs-confirm'
+    : persona?.face === 'running' || persona?.face === 'done' || persona?.face === 'failed'
+      ? persona.face
+      : 'idle'
   const showLivePersona = !headerSlot?.collapsed
   const { buttonRef: spendConfirmButton, confirmDisplayedSpend } = useSpendEnterConfirmation(
     slot?.spendConfirmationId, !headerSlot?.collapsed,
@@ -433,13 +435,16 @@ export function AgentPanelV4Panel({
         style={{ width, height }}
         data-v4-panel="true"
       >
-        <header className={cn('flex shrink-0 items-center gap-2 text-body-sm font-semibold', workspaceFrame ? workspacePanelHeader : 'h-10 border-b border-nomi-line-soft px-3', headerSlot?.dragHandleClassName)}>
-          <span className="inline-flex shrink-0 items-center gap-1.5" data-v4-header-identity="">
+        <header
+          className={cn('flex shrink-0 items-center gap-2 text-body-sm font-semibold', workspaceFrame ? workspacePanelHeader : 'h-12 border-b border-nomi-line-soft px-3', headerSlot?.dragHandleClassName)}
+          data-board="agent.header.crisp-single-tier"
+        >
+          <span className="inline-flex shrink-0 items-center gap-2" data-v4-header-identity="">
             {showLivePersona ? (
-              <span className="relative -top-px block size-6 shrink-0" aria-hidden="true">
+              <span className="relative block size-[38px] shrink-0" aria-hidden="true">
                 <NomiAgentFace
                   pose={personaFace}
-                  size={24}
+                  size={38}
                   className="[&_[data-nomi-agent-body]]:shadow-none"
                   ringProps={{ 'data-v4-header-progress': true }}
                 />
@@ -468,26 +473,25 @@ export function AgentPanelV4Panel({
               {labels.headerStatus.failed}
             </span>
           ) : null}
-          <V4ContextRing usage={context} labels={labels.context} />
           <span className="flex-1" />
           {headerSlot ? (
             <V4HeaderShellActions slot={headerSlot} compact={width < AGENT_HEADER_COMPACT_WIDTH} onHistory={onHistory} historyLabel={t('agentPanelV4.history')} moreLabel={t('agentPanelV4.headerMore')} />
           ) : (
-          <span className="flex shrink-0 gap-2 text-nomi-ink-40">
-            <button type="button" aria-label={t('agentPanelV4.history')} onClick={onHistory} data-v4-control="history">
-              <IconHistory size={15} />
+          <span className="flex shrink-0 items-center gap-0.5 text-nomi-ink-60">
+            <button type="button" className="grid size-7 shrink-0 place-items-center rounded-nomi-sm hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink" aria-label={t('agentPanelV4.history')} onClick={onHistory} data-v4-control="history">
+              <IconHistory size={16} stroke={1.5} />
             </button>
-            <button type="button" aria-label={t('agentPanelV4.collapsePanel')} onClick={onCollapse} data-v4-control="collapse">
-              <IconLayoutSidebarRightCollapse size={15} />
+            <button type="button" className="grid size-7 shrink-0 place-items-center rounded-nomi-sm hover:bg-nomi-ink-05 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink" aria-label={t('agentPanelV4.collapsePanel')} onClick={onCollapse} data-v4-control="collapse">
+              <IconLayoutSidebarRightCollapse size={16} stroke={1.5} />
             </button>
           </span>
           )}
         </header>
         {legacyNotice ? <p className="shrink-0 truncate px-3 pt-2 text-micro text-nomi-ink-60" title={legacyNotice} data-v4-legacy="true">{legacyNotice}</p> : null}
         <div className="relative flex min-h-0 flex-1 flex-col">
-          <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-2.5" data-v4-flow="true">
+          <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 py-3" data-v4-flow="true">
             {/* 跟到底量的是这一层的高度；`grow` 让空态在内容不满时照样垂直居中。 */}
-            <div ref={contentRef} className="flex shrink-0 grow flex-col gap-2.5 [&>*]:shrink-0" data-v4-flow-rows="true">
+            <div ref={contentRef} className="flex shrink-0 grow flex-col gap-3 [&>*]:shrink-0" data-v4-flow-rows="true">
               {/* 空态只在**流为空**时占这块地方：来了第一条消息它就永远不再出现，
                   所以它不是常驻件、不参与控件预算（设计系统 §1.5）。 */}
               {historyError ? <div role="alert">{t('agentPanelV4.historyLoadFailed')}</div> : null}
@@ -533,7 +537,10 @@ export function AgentPanelV4Panel({
             {queueHint ? <p className="px-1 pt-1 text-micro text-nomi-ink-60">{queueHint}</p> : null}
           </div>
         ) : null}
-        <div className={cn('flex shrink-0 flex-col gap-1.5 px-2.5 pb-2.5', !slot && !queue?.length && 'pt-2')}>
+        <div className={cn('flex shrink-0 flex-col gap-1 px-2 pb-2.5', !slot && !queue?.length && 'pt-1.5')}>
+          <div className="flex items-center justify-end px-1 empty:hidden">
+            <V4ContextRing usage={context} labels={labels.context} />
+          </div>
           {composerBanner}
           <AgentPanelV4Composer
             panelHeight={height}

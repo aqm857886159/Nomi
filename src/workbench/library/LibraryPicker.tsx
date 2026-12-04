@@ -26,6 +26,13 @@ export type LibraryPickerHandle = {
   handleKeyDown: (event: LibraryPickerKeyEvent) => boolean
 }
 
+/** Trim long preset descriptions cleanly at character/word boundary without CSS single-line ellipsis burst. */
+function formatLibraryPickerExcerpt(text: string, maxChars = 64): string {
+  const normalized = text.replace(/\s+/g, ' ').trim()
+  if (normalized.length <= maxChars) return normalized
+  return `${normalized.slice(0, maxChars).trimEnd()}…`
+}
+
 /** Skill and node presets share the same chooser; hosts own data, filtering and application. */
 export function LibraryPicker({
   rows,
@@ -157,7 +164,7 @@ export function LibraryPicker({
     <aside
       data-library-picker
       aria-label={panelLabel}
-      className="w-[340px] max-w-[calc(100vw-24px)] overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper shadow-nomi-md"
+      className="w-[360px] max-w-[calc(100vw-24px)] overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper shadow-nomi-md"
       onKeyDown={(event) => {
         const tag = (event.target as HTMLElement | null)?.tagName
         // 焦点落在分类钮、分组 summary 或底栏钮上时，Enter 留给原生按钮激活；搜索框与列表行走键盘导航。
@@ -199,7 +206,7 @@ export function LibraryPicker({
         ))}
       </div>
       {status}
-      <div role="listbox" aria-label={panelLabel ?? searchLabel} className="max-h-[260px] overflow-y-auto overscroll-contain pb-1.5">
+      <div role="listbox" aria-label={panelLabel ?? searchLabel} className="max-h-[196px] overflow-y-auto overscroll-contain pb-1.5">
         {visibleRows.length === 0 ? empty : null}
         {groups.map((group) => {
           const isOpen = isSearching || !group.collapsed || expandedGroupIds.has(group.id)
@@ -251,8 +258,10 @@ export function LibraryPicker({
                           className="h-[35px] w-14 shrink-0 rounded-nomi-sm object-cover"
                         />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-caption font-medium text-nomi-ink">{row.name}</span>
-                          <span className="block truncate text-micro text-nomi-ink-60">{row.desc}</span>
+                          <span className="block break-words text-caption font-medium leading-snug text-nomi-ink">{row.name}</span>
+                          {row.desc ? (
+                            <span className="mt-0.5 block break-words text-micro leading-snug text-nomi-ink-60">{formatLibraryPickerExcerpt(row.desc)}</span>
+                          ) : null}
                         </span>
                       </button>
                     </HoverCardTrigger>

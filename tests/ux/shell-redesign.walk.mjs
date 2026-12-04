@@ -268,9 +268,14 @@ try {
     await canvasZoomStep(win, 'in')
     await expect.poll(() => canvasZoomPercent(win), { message: '点 + 没放大', timeout: DEFAULT_TIMEOUT_MS }).toBeGreaterThan(zoomBefore)
     await canvasZoomStep(win, 'out')
+    for (const option of ['minimap', 'tidy', 'frame-tool', 'fit-view', 'controls-help']) {
+      await expect(canvasViewOption(win, option), `1 键导航少了「${option}」`).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    }
     await openCanvasViewOptions(win)
-    for (const option of ['reset-view', 'frame-tool', 'tidy', 'minimap', 'controls-help']) await expect(canvasViewOption(win, option), `⋯ 里少了「${option}」`).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-    await expect(win.locator('[data-canvas-view-options] input[type="range"]'), '⋯ 里少了缩放滑块').toBeVisible()
+    for (const option of ['fit-view', 'reset-view', 'zoom-50', 'zoom-200']) {
+      await expect(win.locator(`[data-canvas-view-options] [data-view-option="${option}"]`).first(), `缩放浮层里少了「${option}」`).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    }
+    await expect(win.locator('[data-canvas-view-options] input[type="range"]'), '缩放浮层里少了缩放滑块').toBeVisible()
     await shoot(win, 'check-canvas-view-options')
     await closeCanvasViewOptions(win)
     await canvasSetZoomPercent(win, 60)
@@ -278,12 +283,10 @@ try {
     await canvasResetView(win)
     await expect.poll(() => canvasZoomPercent(win), { message: '重置视图没回到 100%', timeout: DEFAULT_TIMEOUT_MS }).toBe(100)
     // 滑块值也要是 100（deconstruction 走查用同一组出口读它；那条走查在本机停在更早一步，这里先证出口可用）。
-    await expect(await canvasZoomSlider(win), '重置后 ⋯ 里的缩放滑块不是 100').toHaveValue('100')
+    await expect(await canvasZoomSlider(win), '重置后缩放浮层里的滑块不是 100').toHaveValue('100')
     await closeCanvasViewOptions(win)
     await canvasToggleFrameTool(win)
-    await openCanvasViewOptions(win)
     await expect(canvasViewOption(win, 'frame-tool'), '画框没进入就绪态').toHaveAttribute('aria-pressed', 'true')
-    await closeCanvasViewOptions(win)
     await canvasToggleFrameTool(win)
     // 「+」：空间一组（导演台 / 3D 模型 / 全景 / 白板），向上展开。
     await canvasAddBar(win).locator('[data-canvas-add-more="true"]').click()
@@ -422,15 +425,18 @@ try {
     await win.keyboard.press('Escape')
   }
 
-  // CanvasAgent 板：点顶栏 Nomi 入口 = 浮窗（生成页默认摆法）
+  // UxU1AgentTopbar / CanvasAgent 板：生成页点顶栏 Nomi 入口默认右侧停靠，可一键切紧凑小窗再切回停靠
   if (want('canvas-agent') || want('chrome-assets') || want('chrome-rail-collapsed')) {
-    await clickOrFail(win.locator(NOMI_ENTRY_COLLAPSED), '点顶栏 Nomi 入口打开浮窗')
+    await clickOrFail(win.locator(NOMI_ENTRY_COLLAPSED), '点顶栏 Nomi 入口打开右侧停靠面板')
+    await expect(win.locator('[data-shell-agent-layer][data-agent-form="dock"]'), '右侧停靠没有打开').toBeAttached({ timeout: DEFAULT_TIMEOUT_MS })
+    await expectComposerFocused(win, CANVAS_PANEL, '点顶栏入口打开后焦点不在 Agent 输入框', stationTimeout())
+    await clickOrFail(win.locator(`${AGENT_PANEL} [data-agent-form-to="float"]`).first(), '停靠切到小窗')
     await expect(win.locator('[data-agent-float="generation"] [data-v4-panel]'), '浮窗没有打开').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-    await expectComposerFocused(win, CANVAS_PANEL, '点顶栏入口打开浮窗后焦点不在 Agent 输入框', stationTimeout())
     await win.waitForTimeout(700)
     measures.float = await box(win, '[data-agent-float="generation"]')
     await shoot(win, 'canvas-agent')
-    await clickOrFail(win.locator('[data-agent-form-to="collapse"]').first(), '浮窗收起（入口回到顶栏）')
+    await clickOrFail(win.locator(`${AGENT_PANEL} [data-agent-form-to="dock"]`).first(), '小窗切回停靠')
+    await clickOrFail(win.locator('[data-agent-form-to="collapse"]').first(), '面板收起（入口回到顶栏）')
 
     // Chrome 板：素材抽屉
     await clickOrFail(win.locator('[data-shell-rail-item="assets"]'), '点左栏素材')
@@ -475,7 +481,7 @@ try {
     await expect(win.locator(NOMI_ENTRY_COLLAPSED), '快捷键前 Nomi 应是收着').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     await win.locator('.workbench-generation__canvas').click({ position: { x: 500, y: 60 } })
     await win.keyboard.press('ControlOrMeta+J')
-    await expect(win.locator('[data-agent-float="generation"] [data-v4-panel]'), 'Mod+J 没有打开 Agent').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    await expect(win.locator('[data-shell-agent-layer][data-agent-form="dock"]'), 'Mod+J 没有打开右侧停靠 Agent').toBeAttached({ timeout: DEFAULT_TIMEOUT_MS })
     await expectComposerFocused(win, CANVAS_PANEL, 'Mod+J 打开后焦点不在 Agent 输入框', stationTimeout())
     // 用户按完 Mod+J 直接打字：字得落进输入框（键盘打，不经输入框的 locator——那会先替它点一下）。
     const input = win.locator(`${CANVAS_PANEL} ${COMPOSER_INPUT}`)
@@ -489,11 +495,11 @@ try {
     await expectComposerText(input, typed, '开着时再按 Mod+J，输入框里的字变了')
     await clearComposerText(input)
     await win.keyboard.press('Control+\\')
-    await expect(win.locator(NOMI_ENTRY_COLLAPSED), 'Ctrl+\\ 没把浮窗收起').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    await expect(win.locator(NOMI_ENTRY_COLLAPSED), 'Ctrl+\\ 没把面板收起').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     const entryProof = await proveProbe(win.locator(NOMI_ENTRY), '再展开前顶栏 Nomi 入口确实在')
     await win.keyboard.press('Control+\\')
-    // 上次选的是浮窗（Mod+J 打开的生成页浮窗）：展开回到浮窗，不被改成停靠。
-    await expect(win.locator('[data-shell-agent-layer][data-agent-form="float"]'), 'Ctrl+\\ 没把收着的 Nomi 展开回上次选的浮窗').toBeAttached({ timeout: DEFAULT_TIMEOUT_MS })
+    // 上次选的是停靠：展开回到停靠。
+    await expect(win.locator('[data-shell-agent-layer][data-agent-form="dock"]'), 'Ctrl+\\ 没把收着的 Nomi 展开回上次选的停靠').toBeAttached({ timeout: DEFAULT_TIMEOUT_MS })
     await expectAbsent(win.locator(NOMI_ENTRY_COLLAPSED), { provenBy: entryProof, message: '展开后顶栏入口还是「收着」' })
     await shoot(win, 'check-mod-backslash-reopen')
     await win.keyboard.press('Control+\\')

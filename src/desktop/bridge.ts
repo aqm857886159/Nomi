@@ -174,6 +174,7 @@ export type DesktopBridge = DesktopMediaBridge &
     onProductionDeepLink?: (cb: (payload: { projectId: string; runId?: string; nodeId?: string; artifactId?: string }) => void) => () => void
   }
   clipboard?: {
+    paste?: () => Promise<void>
     readFilePaths: () => Promise<string[]>
     getPathForFile?: (file: File) => string
   }

@@ -21,14 +21,18 @@ describe('外壳 / 画布底部与拍板稿 Main 板对齐', () => {
     expect(toolbar).toContain('CanvasMoreAddMenu')
   })
 
-  it('缩放簇：⛶ | − 100% + | ⋯，其余控件收进 ⋯ 的浮层一个不丢', () => {
+  it('缩放簇：[地图][整理][编组][适应] | [− 100% +] + [?]，缩放预设与滑块收进 100% 浮层', () => {
     const stack = source('../../../workbench/generationCanvas/components/CanvasNavigationStack.tsx')
     const options = source('../../../workbench/generationCanvas/components/CanvasViewOptionsPopover.tsx')
-    expect(stack.match(/<CanvasNavigationTooltipButton/g)).toHaveLength(4)
-    expect(stack).toContain('data-canvas-zoom-percent')
+    const help = source('../../../workbench/generationCanvas/components/CanvasControlsHelpPopover.tsx')
+    expect(stack.match(/<CanvasNavigationTooltipButton/g)).toHaveLength(7)
+    expect(stack).toContain('wrapperDataZoomPercent')
     expect(stack).toContain('<CanvasViewOptionsPopover')
+    expect(stack).toContain('<CanvasControlsHelpPopover')
     expect(stack).not.toContain('type="range"')
-    for (const option of ['reset-view', 'frame-tool', 'tidy', 'minimap', 'controls-help']) expect(options).toContain(`data-view-option="${option}"`)
+    for (const option of ['minimap', 'tidy', 'frame-tool', 'fit-view']) expect(stack).toContain(`data-view-option="${option}"`)
+    for (const option of ['fit-view', 'reset-view', 'zoom-50', 'zoom-200']) expect(options).toContain(`data-view-option="${option}"`)
+    expect(help).toContain('data-view-option="controls-help"')
     expect(options).toContain('type="range"')
   })
 
@@ -40,5 +44,34 @@ describe('外壳 / 画布底部与拍板稿 Main 板对齐', () => {
     expect(bar).toMatch(/absolute left-full top-1\/2/)
     // 不能回到「三列 grid 中间列居中」——那是在左右两簇之间的剩余空间里居中
     expect(bar).not.toMatch(/grid-cols-\[minmax\(0,1fr\)_auto_minmax\(0,1fr\)\]/)
+  })
+
+  it('Option 2A：顶栏右簇框成 36px 胶囊组 + 独立 36×36 侧栏开关；面板头 48px + 38px 活形象；收起态 48px 胶囊驻 ShellAgentHost', () => {
+    const bar = source('./ShellTopBar.tsx')
+    const btn = source('./barIconButton.ts')
+    const entry = source('./ShellNomiEntry.tsx')
+    const host = source('./ShellAgentHost.tsx')
+    const panel = source('../../../workbench/ai/v4/AgentPanelV4Panel.tsx')
+
+    expect(btn).toContain('h-9')
+    expect(btn).toContain('bg-nomi-paper')
+    expect(btn).toContain('border-nomi-line')
+    expect(btn).toContain('rounded-nomi')
+    expect(btn).toContain('shadow-nomi-sm')
+    expect(btn).toContain('size-9')
+    expect(bar).toContain('BAR_ACTIONS_GROUP')
+    expect(bar).toContain('data-shell-actions-group')
+    expect(entry).toContain('BAR_TOGGLE_BUTTON')
+    expect(entry).not.toContain('NomiAgentFace')
+
+    expect(host).toContain('data-shell-agent-collapsed-capsule')
+    expect(host).toContain('size={48}')
+    expect(host).toContain("surface !== 'storyboard'")
+    expect(host).toContain("layerTarget ? 'right-4 bottom-4' : 'right-5 bottom-5'")
+    expect(host).toContain('text-caption')
+
+    expect(panel).toContain('h-12')
+    expect(panel).toContain('size-[38px]')
+    expect(panel).toContain('size={38}')
   })
 })

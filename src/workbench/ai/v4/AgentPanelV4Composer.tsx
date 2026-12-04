@@ -41,11 +41,15 @@ import {
   IconPlus,
   IconX,
 } from './AgentPanelV4Icons'
+import type { LaneThinking } from '../../../../electron/shared/agentLane/laneContracts'
+import { V4ThinkingControl, V4ThinkingPopover } from './AgentPanelV4Context'
 import { approvalPolicyForTier, maxComposerHeight, rowsFromContentHeight, useComposerHeight, shouldSubmitComposer } from './agentPanelV4Logic'
 import type { ComposerMode, ComposerPopover, PermissionTier, V4ComposerReference } from './agentPanelV4Types'
 import { DEFAULT_PERMISSION_TIER, PERMISSION_TIERS } from './agentPanelV4Types'
 
 import { SkillMedia } from '../../skillLibrary/SkillMedia'
+
+export { V4ThinkingPopover }
 
 const COMPOSER_INPUT_ATTRIBUTES = { 'data-v4-control': 'input', role: 'textbox', 'aria-multiline': 'true' }
 const MODEL_TRIGGER_WIDTH = 164
@@ -119,6 +123,8 @@ export type AgentPanelV4ComposerProps = {
   onAddReference?: () => void
   /** 模型钮上显示的文字。没选模型时由调用方给「去选模型」一类的实话，不写死型号。 */
   modelLabel?: string
+  /** 当前对话的推理档位与模型支持列表（由 pi `getSupportedThinkingLevels` 单源导出）。 */
+  thinking?: LaneThinking
   /** 当前打开的弹层；一次只开一个（定稿）。 */
   openPopover?: ComposerPopover | null
   onTogglePopover?: (popover: ComposerPopover) => void
@@ -163,6 +169,7 @@ export function AgentPanelV4Composer({
   onAddFile,
   onAddReference,
   modelLabel,
+  thinking,
   openPopover = null,
   onTogglePopover,
   popover,
@@ -291,7 +298,7 @@ export function AgentPanelV4Composer({
             时只能靠收间距放下发送钮。
           走查在 1060 / 1100 量发送钮在输入框内、这一排不溢出。按内容量，不看窗口宽。 */}
       <div className="h-10 min-w-0 shrink-0 px-1 pb-2 pt-1 [container-type:inline-size]">
-      <V4Row as="div" className="h-full [@container_(min-width:286px)_and_(max-width:319px)]:gap-1 [@container_(max-width:285px)]:gap-0.5">
+      <V4Row as="div" className="h-full [@container_(max-width:379px)]:gap-0.5" data-board="agent.composer.single-tier">
         {onAddReference ? <AssetReferenceButton onClick={onAddReference} iconOnly /> : null}
 
         <button
@@ -300,7 +307,7 @@ export function AgentPanelV4Composer({
           onClick={onAddFile}
           data-v4-control="add-file"
           data-reference-add="true"
-          className="grid size-6 shrink-0 place-items-center rounded-nomi-sm text-nomi-ink-80 hover:bg-nomi-ink-05"
+          className="grid size-7 shrink-0 place-items-center rounded-nomi-sm text-nomi-ink-80 hover:bg-nomi-ink-05"
         >
           <IconPlus size={16} />
         </button>
@@ -311,12 +318,17 @@ export function AgentPanelV4Composer({
           aria-expanded={openPopover === 'model'}
           title={modelLabel ?? undefined}
           style={{ maxWidth: MODEL_TRIGGER_WIDTH }}
-          className="h-7 min-w-16 shrink whitespace-nowrap rounded-nomi-sm px-1 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05"
+          className="h-7 min-w-14 shrink gap-0.5 whitespace-nowrap rounded-nomi-sm px-0.5 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05"
           data-v4-control="model"
         >
           <span className="min-w-0 truncate">{modelLabel ? compactModelLabel(modelLabel) : t('agentPanelV4.model')}</span>
-          <IconChevronDown size={12} className="shrink-0" />
+          <IconChevronDown size={14} className="shrink-0" />
         </V4Row>
+        <V4ThinkingControl
+          thinking={thinking}
+          open={openPopover === 'thinking'}
+          onToggle={() => onTogglePopover?.('thinking')}
+        />
         <span className="h-4 w-px shrink-0 bg-nomi-line" aria-hidden="true" />
         {/* 面板窄到只剩图标时悬停出字：和顶栏「导出 MP4」只留图标时同一个设计系统提示（不用原生 title）。 */}
         <TooltipProvider delayDuration={250} disableHoverableContent>
@@ -328,14 +340,14 @@ export function AgentPanelV4Composer({
                   onClick={() => onTogglePopover?.('skill')}
                   aria-expanded={openPopover === 'skill'}
                   className={cn(
-                    'h-7 shrink-0 whitespace-nowrap rounded-nomi-sm px-1 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05',
+                    'h-7 shrink-0 gap-0.5 whitespace-nowrap rounded-nomi-sm px-0.5 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05',
                     skillSelected && 'bg-nomi-ink-05',
                   )}
                   data-v4-control="skill"
                   aria-pressed={skillSelected}
                   aria-label={t('agentPanelV4.skill')}
                 >
-                  <IconPackage size={14} />
+                  <IconPackage size={16} />
                   <span className="[@container_(max-width:285px)]:hidden">{t('agentPanelV4.skill')}</span>
                 </V4Row>
               </span>
@@ -347,17 +359,27 @@ export function AgentPanelV4Composer({
         {/* 2026-09-10 走查反馈：权限+发送两钮会跟着模型名长度左右漂——定稿本就画了
             「Skill …… 权限」之间的推开的空档，这里把空档落成 flex-1 spacer，
             右簇（权限/发送）永远右锚定，左簇宽度再怎么变也只向左生长。 */}
-        <span className="min-w-0 flex-1" aria-hidden="true" />
-        <V4Row as="button"
-          type="button"
-          onClick={() => onTogglePopover?.('permission')}
-          aria-expanded={openPopover === 'permission'}
-          className="h-7 shrink-0 whitespace-nowrap rounded-nomi-sm px-1 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05"
-          data-v4-control="permission"
-        >
-          {t(`agentPanelV4.permission.${permission}`)}
-          <IconChevronDown size={12} />
-        </V4Row>
+        <span className="-mx-0.5 min-w-0 flex-1" aria-hidden="true" />
+        <TooltipProvider delayDuration={250} disableHoverableContent>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="inline-flex shrink-0">
+                <V4Row as="button"
+                  type="button"
+                  onClick={() => onTogglePopover?.('permission')}
+                  aria-expanded={openPopover === 'permission'}
+                  aria-label={t(`agentPanelV4.permission.${permission}`)}
+                  className="h-7 shrink-0 gap-0.5 whitespace-nowrap rounded-nomi-sm px-0.5 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05"
+                  data-v4-control="permission"
+                >
+                  {t(`agentPanelV4.permissionShort.${permission}`)}
+                  <IconChevronDown size={14} />
+                </V4Row>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="top" data-v4-permission-hint>{t(`agentPanelV4.permission.${permission}`)}</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
         {/* 有东西可发才点亮（文本或已挂 chip）。画布自己两种画法都出现过——
             高度① 那格（专门讲空框）画的是灰钮，Flow 三板画的是深钮。
             取「空框不该假装能发」这一条：它是那格的**论点**，另两处只是背景。
@@ -377,7 +399,7 @@ export function AgentPanelV4Composer({
           onClick={stopping ? onStop : undefined}
           aria-label={stopping ? t('agentPanelV4.stop') : t('agentPanelV4.send')}
           className={cn(
-            'grid size-[30px] shrink-0 place-items-center rounded-pill',
+            'grid size-7 shrink-0 place-items-center rounded-pill',
             stopping
               ? 'border-[1.5px] border-nomi-ink bg-nomi-paper text-nomi-ink'
               : canSend
@@ -390,7 +412,7 @@ export function AgentPanelV4Composer({
           {stopping ? (
             <span className="size-2.5 rounded-sm bg-nomi-ink" aria-hidden="true" />
           ) : (
-            <IconArrowUp size={15} />
+            <IconArrowUp size={16} />
           )}
         </button>
       </V4Row>

@@ -122,24 +122,23 @@ export function NomiLogoMark({ size = 24, className }: NomiLogoMarkProps): JSX.E
 }
 
 /**
- * Agent 形象（Nomi 这个角色）的姿态。四个基本状态 + 「有新消息」变体；状态 → 姿态的映射由宿主做
- * （顶栏 Nomi 入口见 src/ui/app-shell/shell/nomiEntryLook.ts），这里只画。「等你确认」不是一副脸：
- * 入口那颗浅橙胶囊 / 角标由宿主自己画（NomiEntryTopbar 板，2026-11-22）。
+ * Agent 形象（Nomi 这个角色）的六种姿态（Option 2A v3：idle / unread / running / needs-confirm / done / failed）。
+ * 状态 → 姿态的映射由宿主做（src/ui/app-shell/shell/nomiEntryLook.ts & AgentPanelV4Panel.tsx），这里只画。
  * 拍板：docs/design/boards/2026-10-27-agent-persona/（G · 去框：logo 同一块底色、同一个圆角比例的形 + 两只眼）。
  */
-export type NomiAgentPose = 'idle' | 'unread' | 'running' | 'done' | 'failed'
+export type NomiAgentPose = 'idle' | 'unread' | 'running' | 'needs-confirm' | 'done' | 'failed'
 
 type NomiAgentFaceProps = {
   pose?: NomiAgentPose
   /**
-   * live = 活形象（开合移交舞台：收起时在顶栏 ShellNomiEntry 值班，打开时坐镇 AgentPanelV4Panel 头部）：
-   *   28 个形象单位的方舞台贴在宿主右缘，状态之间连续形变、眨眼、在跑转弧；
+   * live = 活形象（D7 开合移交舞台：收起时住 ShellAgentHost 右下角胶囊 48px，打开时坐镇 AgentPanelV4Panel 头部 38px）：
+   *   28 个形象单位的方舞台，状态之间连续形变、眨眼、在跑转弧；
    * mark = 静态脸：填满 size×size 的方框，空闲那一副长相，没有任何动效、没有状态。
    */
   variant?: 'live' | 'mark'
-  /** live：舞台边长（默认 26 = 顶栏入口的脸）；mark：方框边长（默认 16）。 */
+  /** live：舞台边长（默认 38 = 面板头部；收起胶囊传 48）；mark：方框边长（默认 16）。 */
   size?: number
-  /** 在跑那段弧上的额外属性（宿主的走查探针，如 data-nomi-entry-progress）。 */
+  /** 在跑那段弧上的额外属性（宿主的走查探针，如 data-nomi-entry-progress / data-v4-header-progress）。 */
   ringProps?: Record<`data-${string}`, string | boolean | undefined>
   className?: string
 }
@@ -148,29 +147,31 @@ type NomiAgentFaceProps = {
 const AGENT_STAGE_UNITS = 28
 type AgentBodyGeometry = { right: number; top: number; width: number; height: number; radius: number; rotate: number }
 type AgentEyeGeometry = { top: number; width: number; height: number; radius: number; left: readonly [number, number]; opacity: number }
-type AgentPoseGeometry = { body: AgentBodyGeometry; eyes: AgentEyeGeometry; smile: { top: number; opacity: number } }
+type AgentPoseGeometry = { body: AgentBodyGeometry; eyes: AgentEyeGeometry }
 
-/**
- * 每种姿态的几何（形象单位；身体按舞台右缘 / 上缘定位，眼睛和笑眼按身体定位）。照拍板小样
- * source/AgentPersona.dc.html 的 .st-* 规则逐项抄；小样用 left 定位身体，这里换成 right（同一个框），
- * 和宿主「贴右缘」的摆法一致。
- */
 const AGENT_IDLE_EYES: AgentEyeGeometry = { top: 6.6, width: 3.4, height: 6.6, radius: 1.7, left: [6.2, 12.4], opacity: 1 }
-const AGENT_IDLE_BODY: AgentBodyGeometry = { right: 3, top: 4, width: 22, height: 22, radius: 5.5, rotate: 0 }
+const AGENT_IDLE_BODY: AgentBodyGeometry = { right: 3, top: 3, width: 22, height: 22, radius: 5.5, rotate: 0 }
 const NOMI_AGENT_POSES: Readonly<Record<NomiAgentPose, AgentPoseGeometry>> = {
-  idle: { body: AGENT_IDLE_BODY, eyes: AGENT_IDLE_EYES, smile: { top: 9, opacity: 0 } },
-  // 有新消息：眼睛往屏幕里（左上）看。
-  unread: { body: AGENT_IDLE_BODY, eyes: { ...AGENT_IDLE_EYES, top: 5.8, left: [5.4, 11.6] }, smile: { top: 9, opacity: 0 } },
-  // 在跑：变圆，眼睛低头。
-  running: { body: { right: 4, top: 5, width: 20, height: 20, radius: 10, rotate: 0 }, eyes: { ...AGENT_IDLE_EYES, top: 8, height: 4.6, left: [5.6, 11] }, smile: { top: 9, opacity: 0 } },
-  // 刚做完：压扁一点、眯眼笑（眼睛收起，两道笑眼弧出来）。
-  done: { body: { right: 2, top: 8, width: 24, height: 18, radius: 8, rotate: 0 }, eyes: { ...AGENT_IDLE_EYES, top: 8.6, height: 0, opacity: 0, left: [7, 13.6] }, smile: { top: 7.2, opacity: 1 } },
-  // 出错：歪 9°，眼睛塌成两条。
-  failed: { body: { ...AGENT_IDLE_BODY, height: 21, rotate: -9 }, eyes: { ...AGENT_IDLE_EYES, top: 10, height: 1.7, radius: 0.85 }, smile: { top: 9, opacity: 0 } },
+  idle: { body: AGENT_IDLE_BODY, eyes: AGENT_IDLE_EYES },
+  // 有新消息：眼睛往屏幕里（左上）看 + 右上 accent 点。
+  unread: { body: AGENT_IDLE_BODY, eyes: { ...AGENT_IDLE_EYES, top: 5.6, left: [5.4, 11.6] } },
+  // 在跑：变圆 20×20u，眼睛低头扫视 + 外圈 crisp SVG 转弧。
+  running: { body: { right: 4, top: 4, width: 20, height: 20, radius: 10, rotate: 0 }, eyes: { ...AGENT_IDLE_EYES, top: 7.8, height: 4.6, left: [5.6, 11] } },
+  // 等你确认：高耸警觉眼 + 右上 warning 点。
+  'needs-confirm': { body: AGENT_IDLE_BODY, eyes: { top: 5.2, width: 3.6, height: 8.8, radius: 1.8, left: [6.0, 12.4], opacity: 1 } },
+  // 刚做完：25×20u 落定身体 + crisp SVG 弧形笑眼 + 右上 success 点。
+  done: { body: { right: 1.5, top: 4.5, width: 25, height: 20, radius: 8.5, rotate: 0 }, eyes: { ...AGENT_IDLE_EYES, top: 8.6, height: 0, opacity: 0, left: [7.2, 13.8] } },
+  // 出错：身体歪 -9°，平眼 + 右上 danger 点。
+  failed: { body: { ...AGENT_IDLE_BODY, top: 3.5, height: 21, rotate: -9 }, eyes: { ...AGENT_IDLE_EYES, top: 9.6, width: 3.8, height: 1.8, radius: 0.9, left: [5.8, 12.4] } },
 }
 
-/** 小样里笑眼弧的几何（形象单位，按身体定位）。 */
-const AGENT_SMILE = { left: [6.4, 12.6] as const, width: 5, height: 2.6, stroke: 1.6 }
+const AGENT_POSE_DOT_CLASS: Partial<Record<NomiAgentPose, string>> = {
+  unread: 'bg-nomi-accent',
+  'needs-confirm': 'bg-nomi-warning',
+  done: 'bg-nomi-success',
+  failed: 'bg-nomi-danger',
+}
+
 /** 约 20 秒眨一次眼；眨眼本身 600ms（与 tailwind.config.ts 的 nomi-agent-blink 同一个数）。组件常量，不是全局 token。 */
 const NOMI_AGENT_BLINK_EVERY_MS = 20_000
 const AGENT_BLINK_MS = 600
@@ -185,21 +186,6 @@ function bodyStyle(pose: NomiAgentPose): CSSProperties {
 function eyeStyle(pose: NomiAgentPose, side: 0 | 1): CSSProperties {
   const eyes = NOMI_AGENT_POSES[pose].eyes
   return { top: au(eyes.top), left: au(eyes.left[side]), width: au(eyes.width), height: au(eyes.height), borderRadius: au(eyes.radius), opacity: eyes.opacity }
-}
-
-function smileStyle(pose: NomiAgentPose, side: 0 | 1): CSSProperties {
-  const smile = NOMI_AGENT_POSES[pose].smile
-  const radius = au(AGENT_SMILE.height)
-  return {
-    top: au(smile.top),
-    left: au(AGENT_SMILE.left[side]),
-    width: au(AGENT_SMILE.width),
-    height: au(AGENT_SMILE.height),
-    borderWidth: au(AGENT_SMILE.stroke),
-    borderBottomWidth: 0,
-    borderRadius: `${radius} ${radius} 0 0`,
-    opacity: smile.opacity,
-  }
 }
 
 /**
@@ -238,15 +224,16 @@ export function NomiAgentFace({ pose = 'idle', variant = 'live', size, ringProps
     const side = size ?? 16
     return (
       <svg width={side} height={side} viewBox="0 0 22 22" fill="none" aria-hidden="true" className={cn('nomi-agent-face', 'block shrink-0', className)} data-nomi-agent-face="mark">
-        <rect width={AGENT_IDLE_BODY.width} height={AGENT_IDLE_BODY.height} rx={AGENT_IDLE_BODY.radius} fill="var(--nomi-logo-ground)" />
+        <rect width={AGENT_IDLE_BODY.width} height={AGENT_IDLE_BODY.height} rx={AGENT_IDLE_BODY.radius} className="fill-[var(--nomi-logo-ground)] dark:fill-nomi-ink" />
         {AGENT_IDLE_EYES.left.map((x) => (
-          <rect key={x} x={x} y={AGENT_IDLE_EYES.top} width={AGENT_IDLE_EYES.width} height={AGENT_IDLE_EYES.height} rx={AGENT_IDLE_EYES.radius} fill="white" />
+          <rect key={x} x={x} y={AGENT_IDLE_EYES.top} width={AGENT_IDLE_EYES.width} height={AGENT_IDLE_EYES.height} rx={AGENT_IDLE_EYES.radius} className="fill-nomi-media-ink dark:fill-nomi-bg" />
         ))}
       </svg>
     )
   }
-  const stage = size ?? 26
+  const stage = size ?? 38
   const morph = 'duration-nomi-morph ease-nomi-morph motion-reduce:transition-none'
+  const dotClass = AGENT_POSE_DOT_CLASS[pose]
   return (
     <span
       ref={root}
@@ -263,10 +250,10 @@ export function NomiAgentFace({ pose = 'idle', variant = 'live', size, ringProps
         <span
           className={cn(
             'absolute block overflow-hidden shadow-nomi-md ring-1',
-            'transition-[right,top,width,height,border-radius,box-shadow,transform]',
+            'transition-[right,top,width,height,border-radius,box-shadow,transform,background-color]',
             morph,
-            // 压在深色画面上 / 暗色模式：一圈浅描边，免得身体被背景吃掉（浅色画布上白描边本来就看不见）。
-            'bg-[var(--nomi-logo-ground)] ring-nomi-media-ink/30 dark:ring-nomi-media-ink/[0.14]',
+            // 暗色模式切高对比浅底身体（ink）+ 深色眼睛（bg），确保在暗底面板 / 画布上清晰立住。
+            'bg-[var(--nomi-logo-ground)] ring-nomi-media-ink/30 dark:bg-nomi-ink dark:ring-nomi-line',
           )}
           style={bodyStyle(pose)}
           data-nomi-agent-body=""
@@ -275,7 +262,7 @@ export function NomiAgentFace({ pose = 'idle', variant = 'live', size, ringProps
             <span
               key={side}
               className={cn(
-                'absolute block bg-nomi-media-ink transition-[left,top,width,height,border-radius,opacity]',
+                'absolute block bg-nomi-media-ink transition-[left,top,width,height,border-radius,opacity,background-color] dark:bg-nomi-bg',
                 morph,
                 pose === 'running' && 'animate-nomi-agent-scan motion-reduce:animate-none',
                 (pose === 'idle' || pose === 'unread') && 'group-data-[blink]/agent-face:animate-nomi-agent-blink motion-reduce:animate-none',
@@ -284,16 +271,46 @@ export function NomiAgentFace({ pose = 'idle', variant = 'live', size, ringProps
               data-nomi-agent-eye=""
             />
           ))}
-          {([0, 1] as const).map((side) => (
-            <span key={side} className={cn('absolute box-border block border-solid border-nomi-media-ink transition-[top,opacity]', morph)} style={smileStyle(pose, side)} data-nomi-agent-smile="" />
-          ))}
+          <svg
+            viewBox="0 0 25 20"
+            fill="none"
+            aria-hidden="true"
+            data-nomi-agent-smile=""
+            className={cn(
+              'pointer-events-none absolute inset-0 size-full text-nomi-media-ink transition-opacity dark:text-nomi-bg',
+              morph,
+              pose === 'done' ? 'opacity-100' : 'opacity-0',
+            )}
+          >
+            <path d="M 6.2 10.8 Q 8.8 7.4 11.4 10.8" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+            <path d="M 13.6 10.8 Q 16.2 7.4 18.8 10.8" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+          </svg>
         </span>
         {pose === 'running' ? (
-          // 在跑：外圈一段 accent 弧绕着转；减弱动效时停转，弧留着，看得出在跑。
+          // 在跑：外圈 crisp SVG accent 弧绕着转；减弱动效时停转，弧留着，看得出在跑。
           <span
             {...ringProps}
-            className="absolute block rounded-full border-solid border-transparent border-t-nomi-accent animate-nomi-agent-spin motion-reduce:animate-none"
-            style={{ left: au(2.4), top: au(3.4), width: au(23.2), height: au(23.2), borderWidth: au(1.4) }}
+            className="pointer-events-none absolute inset-0 block animate-nomi-agent-spin motion-reduce:animate-none"
+          >
+            <svg viewBox="0 0 28 28" fill="none" className="block size-full" aria-hidden="true">
+              <circle cx="14" cy="14" r="12.3" stroke="var(--nomi-accent)" strokeOpacity="0.16" strokeWidth="1.4" />
+              <circle
+                cx="14"
+                cy="14"
+                r="12.3"
+                stroke="var(--nomi-accent)"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeDasharray="22 56"
+              />
+            </svg>
+          </span>
+        ) : null}
+        {dotClass ? (
+          <span
+            data-nomi-agent-dot={pose}
+            className={cn('pointer-events-none absolute block rounded-full ring-[1.5px] ring-nomi-paper', dotClass)}
+            style={{ right: au(0.5), top: au(0.5), width: au(5), height: au(5) }}
           />
         ) : null}
       </span>

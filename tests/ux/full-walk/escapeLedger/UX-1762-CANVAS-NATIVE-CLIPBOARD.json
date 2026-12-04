@@ -1,0 +1,24 @@
+{
+  "id": "UX-1762-CANVAS-NATIVE-CLIPBOARD",
+  "since": "2026-12-01",
+  "source": "Nomi issue #1762 用户报告及 macOS 原生 Electron 基线复现",
+  "category": "interaction-semantics",
+  "problem": "系统先有截图，再复制画布节点。下一次粘贴导入截图，丢失所选节点和内部连线。",
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "fixed",
+  "fixedInPr": 1764,
+  "manualReview": "reviewed",
+  "evidence": [
+    "tests/ux/canvas-shortcuts.walk.mjs：旧走查先清空系统剪贴板，只数新节点。原生双节点和内部边复现能区分节点图与一张新截图。",
+    "src/workbench/generationCanvas/components/useCanvasShortcuts.test.ts：只承认当前会话最近的原生复制标记。"
+  ],
+  "completionCommits": ["3af4e4162b565a2e9e6b79727295c919921aa6f1"],
+  "rootCauseContract": "docs/fixes/2026-12-01-canvas-native-clipboard-owner.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "tests/ux/canvas-shortcuts.walk.mjs"
+  }
+}

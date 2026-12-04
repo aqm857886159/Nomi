@@ -18,6 +18,20 @@ export type ClipboardPastePayload = {
 
 let clipboard: GenerationCanvasClipboard | null = null
 
+const NODE_CLIPBOARD_TYPE = 'application/x-nomi-canvas-nodes'
+let latestCopyId = ''
+
+// Only an opaque reference crosses the OS boundary. Node data, prompts and local asset paths stay in this renderer.
+export function markNativeCanvasCopy(data: Pick<DataTransfer, 'setData'>): void {
+  const id = crypto.randomUUID()
+  data.setData(NODE_CLIPBOARD_TYPE, id)
+  latestCopyId = id
+}
+
+export function ownsNativeCanvasPaste(data: Pick<DataTransfer, 'getData'> | null): boolean {
+  return Boolean(clipboard && latestCopyId && data?.getData(NODE_CLIPBOARD_TYPE) === latestCopyId)
+}
+
 export function hasClipboardContent(): boolean {
   return clipboard !== null
 }

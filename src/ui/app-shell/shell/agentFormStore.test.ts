@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { AGENT_FORM_DEFAULTS, EDGE_GAP, FLOAT_MIN, clampRect, defaultFloatRect } from './agentFormStore'
 
 describe('Agent 三形态的几何（10-08 外壳重设计；收起 = 顶栏 Nomi 入口，2026-11-22）', () => {
-  it('默认：画布 / 列表收起（顶栏入口）、点开是浮窗，创作、分镜、预览开着停靠', () => {
+  it('默认：画布 / 列表收起（顶栏入口）、点开停靠右侧，创作、分镜、预览开着停靠', () => {
     expect(AGENT_FORM_DEFAULTS).toEqual({
       creation: { placement: 'dock', collapsed: false },
       storyboard: { placement: 'dock', collapsed: false },
-      generation: { placement: 'float', collapsed: true },
+      generation: { placement: 'dock', collapsed: true },
       preview: { placement: 'dock', collapsed: false },
     })
   })

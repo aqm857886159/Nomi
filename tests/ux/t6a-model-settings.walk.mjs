@@ -19,8 +19,6 @@ import { renderScorecard } from './experience/scorecard.mjs'
 import { writeFakeApimartCatalog } from './_mcpL2Fixture.mjs'
 import { initialPreferences } from './uiDriverOptions.mjs'
 
-import homeBoard from '../fixtures/boards/model-surfaces-settings-home.json' with { type: 'json' }
-
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const output = path.resolve(root, process.env.NOMI_WALK_OUT || 'docs/evidence/2026-11-24-t6a-model-settings')
 const board = path.join(root, 'docs/design/boards/2026-11-07-model-surfaces/preview')
@@ -70,13 +68,13 @@ async function expectFontSizes(win, rows) {
 }
 
 // #1704 measured the outer boxes, so include the border and the full cell dividers.
-async function checkConnectedHome(home, { locale, width, labelFor }) {
+async function checkConnectedHome(home, { locale, labelFor }) {
   const account = home.locator('[data-model-account]')
   const assisted = home.locator('[data-model-home-assisted-onboarding]')
   const ways = home.locator('[data-model-home-action="other-ways"]')
   const header = home.locator(':scope > header')
   await expect(header).toHaveCSS('height', '56px')
-  for (const card of [account, assisted, ways]) await expect(card).toHaveCSS('border-radius', '10px')
+  await expect(account).toHaveCSS('border-radius', '10px')
   const refresh = account.getByRole('button', { name: labelFor('refresh') })
   await refresh.hover()
   await expect(refresh).toHaveCSS('border-radius', '6px')
@@ -93,7 +91,6 @@ async function checkConnectedHome(home, { locale, width, labelFor }) {
     return color
   })
   await expect(storage).toHaveCSS('color', ink60)
-  await expect(ways.locator('[data-model-entry-icon] path').first()).toHaveAttribute('d', homeBoard.plugFirstPath)
   if (locale === 'en') {
     const englishAssistedTitle = uiText('en', 'onboardingProviders.assistedOnboarding.title')
     assert(m1EnBoardHtml.includes(`<span class="bs w6">${englishAssistedTitle}</span>`), 'M1-en board matches assisted onboarding title')
@@ -102,22 +99,15 @@ async function checkConnectedHome(home, { locale, width, labelFor }) {
   }
   const entryProof = await proveProbe(assisted.locator('summary'), 'The assisted entry is mounted')
   await expectAbsent(home.locator('[data-first-seen]'), { provenBy: entryProof, message: 'Opening Models has no first-visit highlight' })
-  for (const row of [assisted, ways]) {
-    const hint = row.locator('[data-model-entry-hint]')
-    await expect(hint).toHaveCSS('line-height', '18px')
-    const hintHeight = (await hint.boundingBox()).height
-    // At 700px the available text width can wrap additional lines.
-    const lines = width === 700 ? hintHeight / 18 : locale === 'en' && row === assisted ? 2 : 1
-    assert(Number.isInteger(lines) && lines >= 1)
-    await expect(row).toHaveCSS('height', (58 + 18 * (lines - 1)) + 'px')
-  }
+  await expect(ways).toBeVisible()
   const grid = account.locator('dl')
   const bounds = await account.boundingBox()
   const stats = await grid.boundingBox()
   const bottom = box => box.y + box.height
   assert.deepEqual([stats.x - bounds.x, bounds.width - stats.width, bottom(bounds) - bottom(stats)], [0, 0, 0], 'stats meet both sides and bottom of card')
-  const group = await home.locator('h3').boundingBox()
-  assert.equal(group.y - bottom(bounds), 16, 'card to next group heading')
+  const searchBox = await home.locator('[data-board="settings.search"]').boundingBox()
+  const group = await home.locator('h3').first().boundingBox()
+  assert(searchBox && searchBox.y > bottom(bounds) && group.y > bottom(searchBox), 'persistent search bar sits cleanly between account card and next group heading')
   await expect(grid).toHaveCSS('border-top-width', '1px')
   const cells = grid.locator(':scope > div')
   await expect(cells).toHaveCount(3)
@@ -317,7 +307,9 @@ async function scenario(kind, locale = 'zh-CN', theme = 'light', width = 1280) {
       await expect(loc('[data-local-connection="local-text"]')).toBeVisible()
       await expect(loc('[data-local-connection^="comfyui"]').first()).toBeVisible()
       await expect(loc('[data-model-home-direct-script]'), 'board:ModelSurfaces/settings.other-ways.misc').toBeVisible()
+      await loc('[data-model-home-action="tikhub"]').click()
       await expect(loc('[data-settings-section="tikhub-connector"]')).toBeVisible()
+      await back()
       await expect(loc('[data-catalog-package-action="export"]')).toBeVisible()
       await loc('[data-model-home-action="custom-api"]').click()
       await expect(loc('[data-model-settings-page="add"]'), 'board:ModelSurfaces/settings.other-ways.relay').toBeVisible()
@@ -339,15 +331,14 @@ async function scenario(kind, locale = 'zh-CN', theme = 'light', width = 1280) {
       const homeSection = await proveProbe(loc('[data-model-home-connected]'), 'The migrated model settings home renders its previous connections section')
       await expectAbsent(loc('[data-model-home-task-strip]'), { provenBy: homeSection, message: 'board:ModelSurfaces/settings.adapter-tasks' })
       const count = kind === 'old' ? 4 : 5
-      await expect(loc('[data-model-home-connected] h3')).toContainText(labelFor('connections', { count }))
+      await expect(loc('[data-model-home-connected]')).toContainText(labelFor('connections', { count }))
       await expect(loc('[data-model-home-connection]')).toHaveCount(count)
       const search = dialog.getByRole('searchbox')
+      await expect(search, 'board:SettingsRedesign/settings.models.account-replace-key-and-search').toBeVisible()
+      probes.search = await proveProbe(search, 'Connected profiles show the persistent search box')
       if (kind === 'old') {
-        await expectAbsent(search, { provenBy: probes.search, message: 'Four previous connections do not need a search box' })
         await shot(win, 'M1-old-user')
       } else {
-        await expect(search, 'board:ModelSurfaces/settings.search').toBeVisible()
-        probes.search = await proveProbe(search, 'Five previous connections show the search box')
         await search.fill('Relay One')
         await expect(loc('[data-model-home-connection]')).toHaveCount(1)
         await search.fill('')
@@ -375,58 +366,42 @@ async function scenario(kind, locale = 'zh-CN', theme = 'light', width = 1280) {
       // 这一屏所有带文字的元素量一遍字号（板：.cap 12 / .bs 13 / .b 14 / .sec-h 13，大数字板 18 → title 16，页头标题板 15 → body 14，
       // 见 D-1126-1665-type-scale）。期望值是字号令牌的计算值（探针），不写字面 px。
       await expectFontSizes(win, [
-        [loc('[data-model-settings-page="home"] > header h2'), 'text-body', 'page title (board 15, off the type scale → body like sibling headers)'],
-        [loc('[data-model-settings-page="home"] > header p'), 'text-caption', 'page subtitle (board .cap 12)'],
-        [account.locator('header strong'), 'text-body', 'card name (board .b 14)'],
-        [account.locator('[data-model-key-storage]'), 'text-caption', 'key line (board .cap 12)'],
-        [account.locator('dl dt'), 'text-caption', 'stat labels (board .cap 12)'],
-        [account.locator('dl dd'), 'text-caption', 'stat secondary rows (board .cap 12)'],
-        [account.locator('dl strong'), 'text-title', 'stat numbers (board 18, off the type scale → title 16)'],
-        [loc('[data-model-settings-page="home"] h3'), 'text-body-sm', 'section heading (board .sec-h 13)'],
-        [loc('[data-model-home-assisted-onboarding] [data-model-entry-title]'), 'text-body-sm', 'AI row title (board .bs 13)'],
-        [loc('[data-model-home-assisted-onboarding] [data-model-entry-hint]'), 'text-caption', 'AI row subtitle (board .cap 12)'],
-        [loc('[data-model-home-action="other-ways"] [data-model-entry-title]'), 'text-body-sm', 'other ways title (board .bs 13)'],
-        [loc('[data-model-home-action="other-ways"] [data-model-entry-hint]'), 'text-caption', 'other ways subtitle (board .cap 12)'],
+        [loc('[data-model-settings-page="home"] > header h2'), 'text-body', 'page title'],
+        [loc('[data-model-settings-page="home"] > header p'), 'text-caption', 'page subtitle'],
+        [account.locator('header strong'), 'text-body', 'card name'],
+        [account.locator('[data-model-key-storage]'), 'text-caption', 'key line'],
+        [account.locator('dl dt'), 'text-caption', 'stat labels'],
+        [account.locator('dl dd'), 'text-caption', 'stat secondary rows'],
+        [account.locator('dl strong'), 'text-title', 'stat numbers'],
+        [loc('[data-model-settings-page="home"] h3').first(), 'text-caption', 'section heading'],
+        [loc('[data-model-home-assisted-onboarding] [data-model-entry-title]'), 'text-body-sm', 'AI row title'],
+        [loc('[data-model-home-assisted-onboarding] [data-model-entry-hint]'), 'text-caption', 'AI row subtitle'],
       ])
       await checkConnectedHome(loc('[data-model-settings-page="home"]'), { locale, width, labelFor })
-      // 首页两行入口同一套行结构（板 .card.row.g12）：图标块左边距相等、行高相等、图标块有描边、箭头颜色与尺寸相同。
-      const entryRows = await win.evaluate(() => {
-        const rows = [document.querySelector('[data-model-home-assisted-onboarding] summary'), document.querySelector('[data-model-home-action="other-ways"]')]
-        return rows.map(row => {
-          const card = row.closest('details') ?? row
-          const icon = row.querySelector('[data-model-entry-icon]')
-          const chevron = row.querySelector('[data-model-entry-chevron]')
-          const rect = el => el.getBoundingClientRect()
-          const style = getComputedStyle(icon)
-          return {
-            iconLeft: rect(icon).left - rect(card).left, cardHeight: rect(card).height, textHeight: rect(row.querySelector('[data-model-entry-title]').parentElement).height, iconWidth: rect(icon).width,
-            iconBorder: parseFloat(style.borderTopWidth), chevronColor: getComputedStyle(chevron).color, chevronWidth: rect(chevron).width,
-            right: rect(card).right - rect(chevron).right,
-          }
-        })
+      // Option S-A v2 Tier C: ordinary rows have zero decorative left icon boxes (at most 1 trailing chevron SVG).
+      const tierCheck = await win.evaluate(() => {
+        const assistedTrigger = document.querySelector('[data-model-home-assisted-onboarding] button')
+        const ways = document.querySelector('[data-model-home-action="other-ways"]')
+        return {
+          assistedSvgCount: assistedTrigger ? assistedTrigger.querySelectorAll('svg').length : -1,
+          waysSvgCount: ways ? ways.querySelectorAll('svg').length : -1,
+        }
       })
-      assert.equal(entryRows[0].iconLeft, entryRows[1].iconLeft, 'entry rows: icon blocks start at the same left edge')
-      // 行高 = 文字块高 + 同一份内边距：文字折行（英文说明在 1280 下会折）时两行高度可以不同，但行壳多出来的部分必须一样。
-      assert.equal(entryRows[0].cardHeight - entryRows[0].textHeight, entryRows[1].cardHeight - entryRows[1].textHeight, 'entry rows: same row chrome ' + JSON.stringify(entryRows))
-      if (entryRows[0].textHeight === entryRows[1].textHeight) assert.equal(entryRows[0].cardHeight, entryRows[1].cardHeight, 'entry rows: same row height')
-      assert(entryRows.every(r => r.iconBorder > 0 && r.iconWidth > 0), 'entry rows: icon block has a border')
-      assert.equal(entryRows[0].chevronColor, entryRows[1].chevronColor, 'entry rows: same chevron color')
-      assert.equal(entryRows[0].chevronWidth, entryRows[1].chevronWidth, 'entry rows: same chevron size')
-      assert.equal(entryRows[0].right, entryRows[1].right, 'entry rows: chevrons end at the same right edge')
-      // 两处入口文案照板（D-1126-1665-entry-labels）：卡内导航链接「用量与单价」、列表行标题「其他接入方式」。
+      assert(tierCheck.assistedSvgCount >= 0 && tierCheck.assistedSvgCount <= 1, `Tier C: assisted onboarding row has no decorative left icon box (svgs=${tierCheck.assistedSvgCount})`)
+      assert(tierCheck.waysSvgCount >= 0 && tierCheck.waysSvgCount <= 1, `Tier C: other-ways row has no decorative left icon box (svgs=${tierCheck.waysSvgCount})`)
       await expect(account.getByRole('button', { name: labelFor('usageTitle') }), 'board: usage link label').toHaveText(new RegExp('^' + labelFor('usageTitle')))
-      await expect(loc('[data-model-home-action="other-ways"] [data-model-entry-title]'), 'board: other ways row title').toHaveText(labelFor('waysTitle'))
+      await expect(loc('[data-model-home-action="other-ways"]'), 'board: other ways row title').toContainText(labelFor('waysTitle'))
       await expect(account).toContainText(labelFor('credits', { amount: 19.6 }))
       await expect(account.getByRole('link')).toHaveAttribute('href', 'https://apimart.ai/billing')
       await expect(loc('[data-model-settings-page="home"] header').first(), 'board:ModelSurfaces/settings.header').toContainText(zh ? /图片 \d+/ : /Image \d+/)
-      await expectAbsent(dialog.getByRole('searchbox'), { provenBy: probes.search, message: 'A single account does not need a search box' })
-      const frame = loc('[data-settings-frame]')
+      await expect(dialog.getByRole('searchbox'), 'Option S-A v2: persistent search box when >=1 connection exists').toBeVisible()
+      const frame = loc('[data-settings-frame="fixed"]')
       const a = await frame.boundingBox()
-      assert(a.height >= 360 && a.height <= 560)
+      assert(a.height >= 480 && a.height <= 600, `fixed 800x600 frame height=${a.height}`)
       assert.equal(await frame.evaluate(el => el.scrollWidth <= el.clientWidth), true)
       const menu = account.getByRole('button', { name: labelFor('more') })
       await menu.click()
-      await expect(win.getByRole('menuitem'), 'board:ModelSurfaces/settings.account-menu').toHaveCount(3)
+      await expect(win.getByRole('menuitem'), 'board:SettingsRedesign/settings.models.account-replace-key-and-search').toHaveCount(4)
       const menuProof = await proveProbe(win.getByRole('menuitem'), 'The open account menu shows its actions')
       if (zh && theme === 'dark') await shot(win, 'M1-dark')
       await win.keyboard.press('Escape')
@@ -437,7 +412,7 @@ async function scenario(kind, locale = 'zh-CN', theme = 'light', width = 1280) {
       await win.keyboard.press('Tab')
       await expect(menu, 'Tab reaches the account menu trigger').toBeFocused()
       await win.keyboard.press('Enter')
-      await expect(win.getByRole('menuitem')).toHaveCount(3)
+      await expect(win.getByRole('menuitem')).toHaveCount(4)
       await win.keyboard.press('Escape')
       await expectAbsent(win.getByRole('menuitem'), { provenBy: menuProof, message: 'Escape closes the keyboard-opened account menu' })
       await expect(menu, 'keyboard-opened menu returns focus to its trigger').toBeFocused()
@@ -487,13 +462,15 @@ async function scenario(kind, locale = 'zh-CN', theme = 'light', width = 1280) {
       await expect(account.locator('[data-model-key-storage]'), 'board:ModelSurfaces/settings.account-card').toContainText(labelFor('keychain'))
       await openSettings(win, { tab: 'ai' })
       const b = await frame.boundingBox()
-      assert(Math.abs(b.y - a.y) < 1 && b.height >= 360 && b.height <= 560 && b.height > a.height, 'board:ModelSurfaces/settings.frame-height')
+      // 2026-11-29 Option S-A v2 (board:SettingsRedesign/settings.fixed-frame): strict zero-jump invariant across all 6 tabs and subpages.
+      assert(Math.abs(b.height - a.height) === 0 && Math.abs(b.width - a.width) === 0,
+        `board:SettingsRedesign/settings.fixed-frame height/width must stay identical across tabs (models=${a.width}x${a.height}, ai=${b.width}x${b.height})`)
       measurements.push({ locale, theme, width, home: a.height, policy: b.height, top: a.y })
       await expect(loc('[data-settings-tab-id]'), 'board:ModelSurfaces/other-tabs.unchanged').toHaveCount(6)
-      await expect(loc('[data-settings-section="default-generation-models"] button[aria-haspopup="listbox"], [data-settings-section="default-generation-models"] [data-default-model-kind] button'), 'board:AutoModel/policy.default-image-row').toHaveCount(2)
+      await expect(loc('[data-settings-section="default-generation-models"] [data-default-model-kind] button'), 'board:AutoModel/policy.default-image-row').toHaveCount(2)
       await expectAbsent(loc('[data-vendor-preference-order]'), { provenBy: probes.vendorOrder, message: 'A single vendor does not need priority ordering' })
-      const box = loc('[data-model-box-order] details')
-      await expect(box.locator('summary'), 'board:ModelSurfaces/policy.model-box').toBeVisible()
+      const boxOpen = loc('[data-model-box-open="true"]')
+      await expect(boxOpen, 'board:SettingsRedesign/settings.ai.model-box-subpage').toBeVisible()
       await expect(loc('[data-settings-upload-guidance]'), 'board:ModelSurfaces/policy.upload').toBeVisible()
       const relay = loc('[data-settings-custom-relay]')
       await expect(relay, 'board:ModelSurfaces/policy.relay-advanced').not.toHaveAttribute('open', '')
@@ -516,24 +493,44 @@ async function scenario(kind, locale = 'zh-CN', theme = 'light', width = 1280) {
         await expect(upload).not.toBeChecked()
         const savedHosting = () => win.evaluate(async () => (await window.nomiDesktop.settings.automationPolicy.get()).anonymousAssetHosting)
         await expect.poll(savedHosting).toBe('allow')
-        for (const tab of ['file', 'automation', 'general', 'about', 'ai']) await openSettings(win, { tab })
+        for (const tab of ['general', 'models', 'ai', 'automation', 'file', 'about', 'ai']) {
+          await openSettings(win, { tab })
+          const rect = await frame.boundingBox()
+          assert(Math.abs(rect.height - a.height) === 0 && Math.abs(rect.width - a.width) === 0,
+            `board:SettingsRedesign/settings.fixed-frame tab=${tab} jumped (${rect.width}x${rect.height} vs ${a.width}x${a.height})`)
+        }
         await expect(defaults).toHaveText(label)
         await expect(upload).not.toBeChecked()
         await upload.press('Space')
         await expect(upload).toBeChecked()
         await expect.poll(savedHosting).toBe('ask')
-        await box.locator('summary').click()
+        await boxOpen.click()
+        await expect(loc('[data-settings-section="model-box-subpage"]')).toBeVisible()
+        const subpageRect = await frame.boundingBox()
+        assert(Math.abs(subpageRect.height - a.height) === 0 && Math.abs(subpageRect.width - a.width) === 0,
+          'board:SettingsRedesign/settings.fixed-frame model-box subpage jumped')
         const model = loc('[data-model-box-row]').first()
         const key = await model.getAttribute('data-model-box-row')
         await model.getByRole('button').last().click()
         await expect(loc('[data-model-box-hidden-row="' + key + '"]')).toBeVisible()
         await loc('[data-model-box-hidden-row="' + key + '"]').getByRole('button').click()
         await expect(loc('[data-model-box-row="' + key + '"]')).toBeVisible()
-        await box.locator('summary').click()
+        await loc('[data-model-settings-back]').click()
         await relay.locator('summary').click()
         await expect(loc('[data-settings-field="asset-relay-endpoint"]')).toBeVisible()
         await openModelSettings(win)
-        for (const action of ['address', 'models']) {
+        await loc('[data-model-home-action="other-ways"]').click()
+        const otherWaysRect = await frame.boundingBox()
+        assert(Math.abs(otherWaysRect.height - a.height) === 0 && Math.abs(otherWaysRect.width - a.width) === 0,
+          'board:SettingsRedesign/settings.fixed-frame otherWays jumped')
+        await loc('[data-model-home-action="more-builtin"]').click()
+        await expect(loc('[data-model-settings-page="moreBuiltin"]')).toBeVisible()
+        const moreBuiltinRect = await frame.boundingBox()
+        assert(Math.abs(moreBuiltinRect.height - a.height) === 0 && Math.abs(moreBuiltinRect.width - a.width) === 0,
+          'board:SettingsRedesign/settings.fixed-frame moreBuiltin jumped')
+        await back()
+        await back()
+        for (const action of ['replace-key', 'address', 'models']) {
           await menu.click()
           await win.locator('[data-menu-item="' + action + '"]').click()
           await expect(loc('[data-model-settings-vendor="apimart"]')).toBeVisible()

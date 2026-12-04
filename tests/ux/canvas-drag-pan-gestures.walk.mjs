@@ -235,6 +235,7 @@ async function findMarqueeGesture() {
 async function frameOwnCards() {
   await canvasFitView(getWin())
   await getWin().waitForTimeout(420)
+  await centerOwnCards()
   const measure = () => getWin().evaluate(({ ownNode, paneSelector }) => {
     const stage = document.querySelector('.generation-canvas-v2__stage')?.getBoundingClientRect()
     const rects = Array.from(document.querySelectorAll(ownNode)).map((node) => node.getBoundingClientRect())
@@ -1363,6 +1364,8 @@ try {
     '平移档：滚轮纵向平移画布',
     `Δy=${Math.round(afterWheelVerticalPan.y - beforeWheelPan.y)}`,
   )
+  const horizPanPoint = await findBlankPoint()
+  await getWin().mouse.move(horizPanPoint.x, horizPanPoint.y)
   await getWin().mouse.wheel(180, 0)
   await getWin().waitForTimeout(360)
   const afterWheelHorizontalPan = await readTransform()
@@ -1371,6 +1374,8 @@ try {
     '平移档：横向滚动（触控板左右滑）横向平移画布',
     `Δx=${Math.round(afterWheelHorizontalPan.x - afterWheelVerticalPan.x)}`,
   )
+  const modifierZoomPoint = await findBlankPoint()
+  await getWin().mouse.move(modifierZoomPoint.x, modifierZoomPoint.y)
   await getWin().keyboard.down(mod)
   await getWin().mouse.wheel(0, -240)
   await getWin().keyboard.up(mod)

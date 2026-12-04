@@ -1,4 +1,4 @@
-// 「新建节点默认用哪个模型」设置区（2026-11-27 AutoModel 板 SG-1 / SG-3 定稿：图片、视频 2 行 + 实际模型名）。
+// 「新建节点默认用哪个模型」设置区（Option S-A v2 + 2026-11-27 AutoModel 板 SG-1 / SG-3）。
 //
 // 硬约束：
 // - auto.name-is-what-runs：「自动 · X」的 X 由 `resolveCatalogAutoGenerationModel`（与画布节点同源的
@@ -7,12 +7,14 @@
 //   一个可用模型都没有时印「自动 · 暂无可用模型」并给「去接入供应商」（edge.none-available）。
 // - edge.single-capability-pick：手选仅支持单一子能力的模型（如 Z-Image Turbo 只能文字出图）时，
 //   胶囊印手选名，行副标诚实写出另一子能力用自动（实际模型名）。
+// - Option S-A v2：保留简洁的「图片 / 视频」主行，新增可折叠「按场景细分」开关，展开文生图 / 改图 / 文生视频 / 图生视频细分选择。
 import { IconPlugConnected } from '@tabler/icons-react'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
   GENERATION_DEFAULT_MEDIA_KINDS,
+  GENERATION_DEFAULT_TASK_KINDS,
   type GenerationDefaultMediaKind,
   type GenerationDefaultTaskKind,
 } from '../../../electron/shared/contracts/generationModelDefaultsContract'
@@ -21,7 +23,7 @@ import {
   resolveCatalogAutoGenerationModel,
   type AutoModelAilingProbe,
 } from '../../config/autoGenerationModel'
-import { NomiSelect, type NomiSelectOption } from '../../design'
+import { DesignSwitch, ICON_TIERS, NomiSelect, type NomiSelectOption } from '../../design'
 import { openModelSettingsHome } from '../../ui/onboarding/apimartConnectRoute'
 import { QuotedUiNames } from '../../ui/onboarding/QuotedUiNames'
 import { cn } from '../../utils/cn'
@@ -29,6 +31,7 @@ import type { ModelCatalogModelDto } from '../api/modelCatalogApi'
 import type { GenerationModelDefaultMap } from '../generationCanvas/model/generationModelDefaults'
 import { isModelRecentlyAiling } from '../generationCanvas/runner/modelHealthMemory'
 import { buildDefaultModelOptions } from './defaultGenerationModelOptions'
+import { SettingsGroup, SettingsRow } from './SettingsPrimitives'
 
 type Props = {
   models: readonly ModelCatalogModelDto[]
@@ -52,6 +55,13 @@ const ROW_TITLE_KEY: Record<GenerationDefaultMediaKind, string> = {
 const ROW_SUBTITLE_KEY: Record<GenerationDefaultMediaKind, string> = {
   image: 'settings.ai.defaultModels.imageSubtitle',
   video: 'settings.ai.defaultModels.videoSubtitle',
+}
+
+const TASK_TITLE_KEY: Record<GenerationDefaultTaskKind, string> = {
+  text_to_image: 'settings.ai.defaultModels.textToImage',
+  image_edit: 'settings.ai.defaultModels.imageEdit',
+  text_to_video: 'settings.ai.defaultModels.textToVideo',
+  image_to_video: 'settings.ai.defaultModels.imageToVideo',
 }
 
 const SINGLE_CAPABILITY_KEYS: Record<GenerationDefaultTaskKind, { withAuto: string; noAuto: string }> = {
@@ -82,8 +92,10 @@ export function DefaultGenerationModelsSection({
   onChange,
 }: Props): JSX.Element {
   const { t, i18n } = useTranslation()
+  const hasGranularDefaults = GENERATION_DEFAULT_TASK_KINDS.some((taskKind) => Boolean(defaults[taskKind]))
+  const [bySceneOpen, setBySceneOpen] = React.useState(hasGranularDefaults)
 
-  const { optionsByMediaKind, decode, encode } = React.useMemo(
+  const { optionsByMediaKind, optionsByKind, decode, encode } = React.useMemo(
     () => buildDefaultModelOptions(models, vendorNameOf, t('settings.ai.defaultModels.auto')),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- i18n.language 驱动模型名与能力描述双语重算
     [models, vendorNameOf, t, i18n.language],
@@ -121,16 +133,29 @@ export function DefaultGenerationModelsSection({
     onChange(next)
   }
 
+  const handlePickTask = (taskKind: GenerationDefaultTaskKind, value: string): void => {
+    const next = { ...defaults }
+    const identity = value ? decode(value) : null
+    if (identity) next[taskKind] = identity
+    else delete next[taskKind]
+    onChange(next)
+  }
+
+  const handleToggleByScene = (enabled: boolean): void => {
+    setBySceneOpen(enabled)
+    if (!enabled && hasGranularDefaults) {
+      const next = { ...defaults }
+      for (const taskKind of GENERATION_DEFAULT_TASK_KINDS) delete next[taskKind]
+      onChange(next)
+    }
+  }
+
   return (
-    <section
-      data-settings-section="default-generation-models"
-      className="mb-3"
-      aria-labelledby="settings-default-models-title"
-    >
-      <h3 id="settings-default-models-title" className="mb-1.5 text-caption font-semibold text-nomi-ink">
-        {t('settings.ai.defaultModels.title')}
-      </h3>
-      <div className="divide-y divide-nomi-line-soft rounded-nomi border border-nomi-line bg-nomi-paper">
+    <div data-settings-section="default-generation-models">
+      <SettingsGroup
+        title={t('settings.ai.defaultModels.title')}
+        titleId="settings-default-models-title"
+      >
         {GENERATION_DEFAULT_MEDIA_KINDS.map((mediaKind) => {
           const current = defaults[mediaKind]
           const encoded = current ? encode(current) : null
@@ -176,51 +201,83 @@ export function DefaultGenerationModelsSection({
           const isDimmedEmpty = !current && !autoResolved
 
           return (
-            <div
+            <SettingsRow
               key={mediaKind}
-              data-board={ROW_BOARD_ANCHOR[mediaKind]}
-              data-default-model-kind={mediaKind}
-              className="flex min-w-0 items-center gap-3 px-3 py-2.5"
-            >
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="text-body-sm text-nomi-ink">{rowTitle}</span>
-                {singleCap ? (
-                  <span
-                    data-board="edge.single-capability-pick"
-                    className="whitespace-normal break-words text-caption leading-4 text-nomi-ink-60"
-                  >
-                    {singleCap.fallbackModelName
-                      ? t(SINGLE_CAPABILITY_KEYS[singleCap.supportedTask].withAuto, {
-                          model: singleCap.fallbackModelName,
-                        })
-                      : t(SINGLE_CAPABILITY_KEYS[singleCap.supportedTask].noAuto)}
-                  </span>
-                ) : (
-                  <span className="whitespace-normal break-words text-caption leading-4 text-nomi-ink-60">
-                    {t(ROW_SUBTITLE_KEY[mediaKind])}
-                  </span>
-                )}
-              </div>
-              <div
-                className="shrink-0"
-                data-board={!current && autoResolved?.isVendorFallback ? 'edge.vendor-fallback' : undefined}
-              >
-                <NomiSelect
-                  ariaLabel={t('settings.ai.defaultModels.pickerLabel', { task: rowTitle })}
-                  placeholder={autoLabel}
-                  value={missing ? 'unavailable' : encoded ?? ''}
-                  options={selectOptions}
-                  onChange={(next) => handlePick(mediaKind, next)}
-                  searchable={manualOptions.length > 0}
-                  searchPlaceholder={t('settings.ai.defaultModels.searchModels')}
-                  dropdownAlign="end"
-                  className={cn('shrink-0', isDimmedEmpty && '[&>span]:text-nomi-ink-60')}
-                />
-              </div>
-            </div>
+              boardAnchor={ROW_BOARD_ANCHOR[mediaKind]}
+              dataAttrs={{ 'data-default-model-kind': mediaKind }}
+              title={rowTitle}
+              subtitle={singleCap ? (
+                <span data-board="edge.single-capability-pick" className="whitespace-normal break-words">
+                  {singleCap.fallbackModelName
+                    ? t(SINGLE_CAPABILITY_KEYS[singleCap.supportedTask].withAuto, {
+                        model: singleCap.fallbackModelName,
+                      })
+                    : t(SINGLE_CAPABILITY_KEYS[singleCap.supportedTask].noAuto)}
+                </span>
+              ) : (
+                <span className="whitespace-normal break-words">{t(ROW_SUBTITLE_KEY[mediaKind])}</span>
+              )}
+              trailing={(
+                <div
+                  className="shrink-0"
+                  data-board={!current && autoResolved?.isVendorFallback ? 'edge.vendor-fallback' : undefined}
+                >
+                  <NomiSelect
+                    ariaLabel={t('settings.ai.defaultModels.pickerLabel', { task: rowTitle })}
+                    placeholder={autoLabel}
+                    value={missing ? 'unavailable' : encoded ?? ''}
+                    options={selectOptions}
+                    onChange={(next) => handlePick(mediaKind, next)}
+                    searchable={manualOptions.length > 0}
+                    searchPlaceholder={t('settings.ai.defaultModels.searchModels')}
+                    dropdownAlign="end"
+                    className={cn('shrink-0', isDimmedEmpty && '[&>span]:text-nomi-ink-60')}
+                  />
+                </div>
+              )}
+            />
           )
         })}
-      </div>
+
+        <SettingsRow
+          title={t('settings.ai.defaultModels.bySceneTitle')}
+          subtitle={t('settings.ai.defaultModels.bySceneHint')}
+          dataAttrs={{ 'data-default-models-by-scene-toggle': bySceneOpen ? 'open' : 'closed' }}
+          trailing={(
+            <DesignSwitch
+              checked={bySceneOpen}
+              onChange={(event) => handleToggleByScene(event.currentTarget.checked)}
+              aria-label={t('settings.ai.defaultModels.bySceneTitle')}
+            />
+          )}
+        />
+
+        {bySceneOpen ? (
+          <div className="grid gap-2.5 bg-nomi-ink-05/40 px-3.5 py-3 sm:grid-cols-2" data-default-models-by-scene-grid>
+            {GENERATION_DEFAULT_TASK_KINDS.map((taskKind) => {
+              const current = defaults[taskKind]
+              const encoded = current ? encode(current) : null
+              const options = optionsByKind[taskKind]
+              const taskLabel = t(TASK_TITLE_KEY[taskKind])
+              return (
+                <div key={taskKind} data-default-task-kind={taskKind} className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate text-caption text-nomi-ink-80">{taskLabel}</span>
+                  <NomiSelect
+                    ariaLabel={t('settings.ai.defaultModels.pickerLabel', { task: taskLabel })}
+                    value={encoded ?? ''}
+                    options={options}
+                    onChange={(next) => handlePickTask(taskKind, next)}
+                    size="sm"
+                    dropdownAlign="end"
+                    className="max-w-[168px] shrink-0"
+                  />
+                </div>
+              )
+            })}
+          </div>
+        ) : null}
+      </SettingsGroup>
+
       {noneAvailable ? (
         <div className="mt-2 flex items-center gap-2" data-board="edge.none-available">
           <button
@@ -228,14 +285,14 @@ export function DefaultGenerationModelsSection({
             onClick={() => openModelSettingsHome()}
             className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-body-sm font-medium text-nomi-accent hover:underline"
           >
-            <IconPlugConnected size={14} stroke={1.8} aria-hidden="true" />
+            <IconPlugConnected size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />
             <span>{t('settings.ai.defaultModels.connectProvider')}</span>
           </button>
         </div>
       ) : null}
-      <p data-board="policy.auto-caption" className="mt-2 text-caption text-nomi-ink-60">
+      <p data-board="policy.auto-caption" className="mt-2 px-0.5 text-caption text-nomi-ink-60">
         <QuotedUiNames text={t('settings.ai.defaultModels.hint')} />
       </p>
-    </section>
+    </div>
   )
 }

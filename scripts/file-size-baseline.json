@@ -22,7 +22,7 @@
     },
     "src/ui/onboarding/OnboardingDrawer.tsx": {
       "kind": "legacy",
-      "max": 844,
+      "max": 840,
       "reason": "Existing SettingsDialog shell now owns the durable integration handoff projection alongside the legacy model settings pages. Keep this reviewed baseline until the planned settings-surface extraction. (2026-08-29)；795（2026-09-21 合并 ① 按门岗提示拧紧，只减不增） → 845（2026-11-28 SM-3：零松弛按实测收紧） → 844（2026-11-28 #1665 合入后零松弛同步收紧）",
       "topDeclarations": [
         {
@@ -385,25 +385,6 @@
         {
           "name": "applyMappingUpsert",
           "lines": 51
-        }
-      ]
-    },
-    "electron/capabilityCore/mcpProtocol.ts": {
-      "kind": "frozen",
-      "max": 818,
-      "reason": "新口径落地时已超线，冻结，按职责逐步拆",
-      "topDeclarations": [
-        {
-          "name": "createNomiMcpServer",
-          "lines": 525
-        },
-        {
-          "name": "guardMcpTransport",
-          "lines": 50
-        },
-        {
-          "name": "projectToolsList",
-          "lines": 27
         }
       ]
     },

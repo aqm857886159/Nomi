@@ -5,6 +5,7 @@ import { WorkbenchButton } from '../../../design'
 import { NomiImage, type NomiImageProps } from '../../../design/media'
 import { cn } from '../../../utils/cn'
 import type { CanvasImageSource } from './canvasImageSource'
+import { useFlowNodePaintedImage } from '../reactFlow/generationFlowNodeContext'
 import {
   isDeferredVideoFrameReady,
   type DeferredNodeMediaState,
@@ -89,7 +90,10 @@ export function DeferredNodeImage({
   onError,
   ...props
 }: DeferredNodeImageProps): JSX.Element {
-  const media = useDeferredNodeMediaSrc({ src, kind: 'image', priority })
+  const painted = useFlowNodePaintedImage()
+  const previous = painted?.current
+  const decoded = previous?.getAttribute('src') === src && previous.complete && previous.naturalWidth > 0
+  const media = useDeferredNodeMediaSrc({ src, kind: 'image', priority, alreadyDecoded: decoded })
   const retainedSrc = media.readySrc && media.readySrc !== media.activeSrc ? media.readySrc : null
   return (
     <>
@@ -117,10 +121,12 @@ export function DeferredNodeImage({
           )}
           onLoad={(event) => {
             media.markLoaded()
+            if (painted && event.currentTarget.naturalWidth > 0) painted.current = event.currentTarget
             onLoad?.(event)
           }}
           onError={(event) => {
             media.markFailed()
+            if (painted?.current?.getAttribute('src') === src) painted.current = null
             onError?.(event)
           }}
         />

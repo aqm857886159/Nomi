@@ -3,7 +3,7 @@ import React, { type JSX } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 
-import { DesignSwitch, WorkbenchButton } from '../../design'
+import { DesignSwitch, ICON_TIERS, WorkbenchButton } from '../../design'
 import { getDesktopBridge, type AssetTransportChannelView } from '../../desktop/bridge'
 import type { AutomationPolicySettings } from '../../../electron/shared/contracts/automationPolicyContract'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
@@ -13,7 +13,8 @@ import { buildProviderHealthView, type SettingsProviderInput } from './settingsA
 import { listWorkbenchModelCatalogModels, type ModelCatalogModelDto } from '../api/modelCatalogApi'
 import { DefaultGenerationModelsSection } from './DefaultGenerationModelsSection'
 import { VendorPreferenceOrderSection } from './VendorPreferenceOrderSection'
-import { ModelBoxOrderSection } from './ModelBoxOrderSection'
+import { ModelBoxOrderSection, ModelBoxOrderSubpage } from './ModelBoxOrderSection'
+import { SettingsGroup, SettingsPageHeader, SettingsRow } from './SettingsPrimitives'
 import { useVendorPreferenceOrder } from '../common/useVendorPreference'
 import {
   getGenerationModelDefaults,
@@ -26,7 +27,6 @@ import {
 type Props = {
   settings: AutomationPolicySettings
   onChange: (patch: Partial<AutomationPolicySettings>) => void
-
 }
 
 /** 链接有效期的人话。不足 1 小时按分钟报——「0 小时」会让人以为是 bug。 */
@@ -52,8 +52,8 @@ export function AiModelsSection({
   onChange,
 }: Props): JSX.Element {
   const { t } = useTranslation()
+  const [view, setView] = React.useState<'main' | 'model-box'>('main')
   const [providers, setProviders] = React.useState<SettingsProviderInput[]>([])
-  // 模型清单只喂「新建卡片默认模型」四个下拉（权限白名单 2026-09-14 已删）。
   const [models, setModels] = React.useState<ModelCatalogModelDto[]>([])
   // 「现在走哪条通道」问 main 的真解析器，渲染层不重算优先级（重算 = 第二个真相源，会和真实行为漂移）。
   const [channels, setChannels] = React.useState<AssetTransportChannelView[]>([])
@@ -166,126 +166,138 @@ export function AiModelsSection({
     (vendorKey: string) => health.find((provider) => provider.key === vendorKey)?.name || vendorKey,
     [health],
   )
-  // 「已配置」= 现在真的能调（`needs-key` / `disabled` 都不算）。排一个调不动的家没有意义，
-  // 排了还会让人以为排完就能用。判据跟着 buildProviderHealthView 走，不在这里另立一套。
+  // 「已配置」= 现在真的能调（`needs-key` / `disabled` 都不算）。
   const configuredVendorEntries = React.useMemo(
     () => health
       .filter((provider) => provider.state !== 'needs-key' && provider.state !== 'disabled' && overlappingVendors.has(provider.key))
       .map((provider) => ({ vendorKey: provider.key, name: translateModelDisplayText(provider.name) })),
     [health, overlappingVendors],
   )
+
+  if (view === 'model-box') {
+    return <ModelBoxOrderSubpage onBack={() => setView('main')} />
+  }
+
   return (
-    <div data-settings-section="ai-models">
-      <h2 className="text-body font-semibold text-nomi-ink">{t('settings.ai.title')}</h2>
-      <p className="mb-3 text-micro text-nomi-ink-60">{t('settings.modelsHome.policyHint')}</p>
-
-      <DefaultGenerationModelsSection
-        models={models}
-        vendorNameOf={vendorNameOf}
-        orderedVendorKeys={orderedVendorKeys}
-        defaults={generationDefaults}
-        onChange={handleDefaultsChange}
+    <div className="flex h-full min-h-0 flex-col overflow-hidden" data-settings-section="ai-models" data-board="settings.ai.default-models-and-policy">
+      <SettingsPageHeader
+        title={t('settings.ai.title')}
+        subtitle={t('settings.modelsHome.policyHint')}
       />
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
+        <DefaultGenerationModelsSection
+          models={models}
+          vendorNameOf={vendorNameOf}
+          orderedVendorKeys={orderedVendorKeys}
+          defaults={generationDefaults}
+          onChange={handleDefaultsChange}
+        />
 
-      {/* 「默认走哪个模型」的紧邻兄弟：「默认走哪家供应商」。两块都是「已接好的东西怎么用」，
-          住一起才不会出现第二个「默认用什么」的家（设计系统 §1.5.2 / §1.7.2）。 */}
-      <VendorPreferenceOrderSection entries={configuredVendorEntries} />
+        {/* 「默认走哪个模型」的紧邻兄弟：「默认走哪家供应商」。两块都是「已接好的东西怎么用」，
+            住一起才不会出现第二个「默认用什么」的家（设计系统 §1.5.2 / §1.7.2）。 */}
+        <VendorPreferenceOrderSection entries={configuredVendorEntries} />
 
-      {/* 「默认走哪家」定的是每一行里高亮哪个标签；这一块定的是**有哪几行、什么顺序**。
-          两块必须紧挨着：用户心里它们是同一件事（「模型框里我看到什么」），分屏放就会去两个
-          地方找同一件事（§1.5.2 一功能一个家）。 */}
-      <ModelBoxOrderSection />
+        {/* 「默认走哪家」定的是每一行里高亮哪个标签；这一块定的是**有哪几行、什么顺序**。
+            两块必须紧挨着：用户心里它们是同一件事（「模型框里我看到什么」），分屏放就会去两个
+            地方找同一件事（§1.5.2 一功能一个家）。 */}
+        <ModelBoxOrderSection onOpenSubpage={() => setView('model-box')} />
 
-      {/* 2026-08-12 删掉顶部那段只读「模型连接」列表：模型的家搬去「模型」tab 之后，
-          它就是第二个家；而且下面「默认模型策略」的勾选框本来就逐个列了 provider 且带状态，
-          纯重复（P1 加新必删旧）。health 仍被策略区用来排序/取显示名，故变量保留。 */}
-      <section className="mb-6" aria-labelledby="settings-upload-title">
-        <h3 id="settings-upload-title" className="mb-1 text-caption font-medium text-nomi-ink-60">
-          {t('settings.ai.upload.title')}
-        </h3>
-        <div className="divide-y divide-nomi-line-soft rounded-nomi-sm border border-nomi-line px-3" data-settings-upload-guidance>
-          <div className="py-2" data-settings-upload-channels>
-            <strong className="text-caption font-medium">{t('settings.ai.upload.channel.title')}</strong>
-            {Array.from(channelGroups, ([key, group]) => {
-              const [channel] = group
-              const isPublic = channel.visibility === 'public-anonymous' || channel.visibility === 'public-provider'
-              return <div key={key} className="mt-0.5 flex flex-wrap items-center gap-x-2 text-micro text-nomi-ink-60">
-                <span className={channelGroups.size === 1 ? 'sr-only' : undefined}>
-                  {group.map((item, index) => <span key={item.kind} data-upload-channel={item.kind}>
-                    {index > 0 && t('settings.ai.upload.channel.separator')}{t(`settings.ai.upload.channel.kind.${item.kind}`)}
-                  </span>)}
-                </span>
-                <span className="rounded-pill bg-nomi-ink-05 px-1.5 text-nomi-ink-80">{channelHostLabel(channel, vendorNameOf, t)}</span>
-                {(channel.host || channel.vendorKey) && <span className="inline-flex items-center gap-1">
-                  {isPublic && <IconAlertTriangle size={12} className="text-nomi-warning-ink" aria-hidden="true" />}
-                  {t(isPublic ? 'settings.ai.upload.channel.publicLease' : 'settings.ai.upload.channel.privateLease', {
-                    lease: leaseLabel(channel.ttlSeconds, t),
-                  })}
-                </span>}
+        <div data-settings-upload-guidance>
+          <SettingsGroup
+            title={t('settings.ai.upload.title')}
+            titleId="settings-upload-title"
+          >
+            <div className="px-3.5 py-2.5" data-settings-upload-channels>
+              <strong className="text-body-sm font-medium text-nomi-ink">{t('settings.ai.upload.channel.title')}</strong>
+              {Array.from(channelGroups, ([key, group]) => {
+                const [channel] = group
+                const isPublic = channel.visibility === 'public-anonymous' || channel.visibility === 'public-provider'
+                return <div key={key} className="mt-1 flex flex-wrap items-center gap-x-2 text-caption text-nomi-ink-60">
+                  <span className={channelGroups.size === 1 ? 'sr-only' : undefined}>
+                    {group.map((item, index) => <span key={item.kind} data-upload-channel={item.kind}>
+                      {index > 0 && t('settings.ai.upload.channel.separator')}{t(`settings.ai.upload.channel.kind.${item.kind}`)}
+                    </span>)}
+                  </span>
+                  <span className="rounded-pill bg-nomi-ink-05 px-2 py-0.5 text-micro font-medium text-nomi-ink-80">{channelHostLabel(channel, vendorNameOf, t)}</span>
+                  {(channel.host || channel.vendorKey) && <span className="inline-flex items-center gap-1 text-micro">
+                    {isPublic && <IconAlertTriangle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="text-nomi-warning-ink" aria-hidden="true" />}
+                    {t(isPublic ? 'settings.ai.upload.channel.publicLease' : 'settings.ai.upload.channel.privateLease', {
+                      lease: leaseLabel(channel.ttlSeconds, t),
+                    })}
+                  </span>}
+                </div>
+              })}
+              {!channels.length && <p className="mt-1 text-caption text-nomi-ink-60">{t('settings.modelsHome.unavailable')}</p>}
+            </div>
+
+            <SettingsRow
+              title={t('settings.ai.upload.minimize')}
+              trailing={(
+                <DesignSwitch
+                  checked={settings.minimizeUploads}
+                  onChange={(event) => onChange({ minimizeUploads: event.currentTarget.checked })}
+                  aria-label={t('settings.ai.upload.minimize')}
+                />
+              )}
+            />
+
+            <SettingsRow
+              title={t('settings.ai.upload.anonymousPrompt')}
+              trailing={(
+                <DesignSwitch
+                  checked={settings.anonymousAssetHosting !== 'allow'}
+                  onChange={(event) => onChange({ anonymousAssetHosting: event.currentTarget.checked ? 'ask' : 'allow' })}
+                  aria-label={t('settings.ai.upload.anonymousPrompt')}
+                />
+              )}
+            />
+          </SettingsGroup>
+
+          <details className="mt-2.5 rounded-nomi border border-nomi-line bg-nomi-paper px-3.5 py-2" data-settings-custom-relay>
+            <summary className="cursor-pointer text-caption font-medium text-nomi-ink-80">
+              {t('settings.modelsHome.advanced')}
+            </summary>
+            <div className="mt-2.5 grid gap-2 pb-1">
+              <div className="text-micro leading-relaxed text-nomi-ink-40">
+                {t('settings.ai.upload.customRelay.hint')}
               </div>
-            })}
-            {!channels.length && <p className="text-caption text-nomi-ink-60">{t('settings.modelsHome.unavailable')}</p>}
-          </div>
-          <div className="flex min-h-9 items-center justify-between gap-3">
-            <span className="text-caption">{t('settings.ai.upload.minimize')}</span>
-            <DesignSwitch checked={settings.minimizeUploads}
-              onChange={(event) => onChange({ minimizeUploads: event.currentTarget.checked })}
-              aria-label={t('settings.ai.upload.minimize')} />
-          </div>
-          <div className="flex min-h-9 items-center justify-between gap-3">
-            <span className="text-caption">{t('settings.ai.upload.anonymousPrompt')}</span>
-            <DesignSwitch checked={settings.anonymousAssetHosting !== 'allow'}
-              onChange={(event) => onChange({ anonymousAssetHosting: event.currentTarget.checked ? 'ask' : 'allow' })}
-              aria-label={t('settings.ai.upload.anonymousPrompt')} />
-          </div>
+              <label className="grid gap-1">
+                <span className="text-micro text-nomi-ink-60">{t('settings.ai.upload.customRelay.endpoint')}</span>
+                <input
+                  data-settings-field="asset-relay-endpoint"
+                  type="url"
+                  value={relayEndpoint}
+                  onChange={(event) => setRelayEndpoint(event.target.value)}
+                  placeholder={t('settings.ai.upload.customRelay.endpointPlaceholder')}
+                  aria-label={t('settings.ai.upload.customRelay.endpoint')}
+                  className="h-8 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2.5 text-caption text-nomi-ink outline-none focus:border-nomi-ink-40"
+                />
+              </label>
+              <label className="grid gap-1">
+                <span className="text-micro text-nomi-ink-60">{t('settings.ai.upload.customRelay.token')}</span>
+                <input
+                  data-settings-field="asset-relay-token"
+                  type="password"
+                  value={relayToken}
+                  onChange={(event) => setRelayToken(event.target.value)}
+                  placeholder={relayHasToken ? t('settings.ai.upload.customRelay.tokenSaved') : t('settings.ai.upload.customRelay.tokenPlaceholder')}
+                  aria-label={t('settings.ai.upload.customRelay.token')}
+                  className="h-8 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2.5 text-caption text-nomi-ink outline-none focus:border-nomi-ink-40"
+                />
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <WorkbenchButton size="sm" disabled={relaySaving || !relayEndpoint.trim()} onClick={() => { void saveRelay() }}>
+                  {t('settings.ai.upload.customRelay.save')}
+                </WorkbenchButton>
+                <WorkbenchButton size="sm" disabled={relaySaving || (!relayEnabled && !relayHasToken)} onClick={() => { void clearRelay() }}>
+                  {t('settings.ai.upload.customRelay.clear')}
+                </WorkbenchButton>
+                {relayMessage ? <span className="text-micro text-nomi-ink-60" role="status">{relayMessage}</span> : null}
+              </div>
+            </div>
+          </details>
         </div>
-        <details className="mt-2" data-settings-custom-relay>
-          <summary className="cursor-pointer text-caption font-medium text-nomi-ink-80">
-            {t('settings.modelsHome.advanced')}
-          </summary>
-          <div className="mt-2 grid gap-2">
-            <div className="text-micro leading-relaxed text-nomi-ink-40">
-              {t('settings.ai.upload.customRelay.hint')}
-            </div>
-            <label className="grid gap-1">
-              <span className="text-micro text-nomi-ink-60">{t('settings.ai.upload.customRelay.endpoint')}</span>
-              <input
-                data-settings-field="asset-relay-endpoint"
-                type="url"
-                value={relayEndpoint}
-                onChange={(event) => setRelayEndpoint(event.currentTarget.value)}
-                placeholder={t('settings.ai.upload.customRelay.endpointPlaceholder')}
-                aria-label={t('settings.ai.upload.customRelay.endpoint')}
-                className="h-8 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 text-caption text-nomi-ink outline-none focus:border-nomi-ink-40"
-              />
-            </label>
-            <label className="grid gap-1">
-              <span className="text-micro text-nomi-ink-60">{t('settings.ai.upload.customRelay.token')}</span>
-              <input
-                data-settings-field="asset-relay-token"
-                type="password"
-                value={relayToken}
-                onChange={(event) => setRelayToken(event.currentTarget.value)}
-                placeholder={relayHasToken ? t('settings.ai.upload.customRelay.tokenSaved') : t('settings.ai.upload.customRelay.tokenPlaceholder')}
-                aria-label={t('settings.ai.upload.customRelay.token')}
-                className="h-8 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 text-caption text-nomi-ink outline-none focus:border-nomi-ink-40"
-              />
-            </label>
-            <div className="flex flex-wrap items-center gap-2">
-              <WorkbenchButton size="sm" disabled={relaySaving || !relayEndpoint.trim()} onClick={() => { void saveRelay() }}>
-                {t('settings.ai.upload.customRelay.save')}
-              </WorkbenchButton>
-              <WorkbenchButton size="sm" disabled={relaySaving || (!relayEnabled && !relayHasToken)} onClick={() => { void clearRelay() }}>
-                {t('settings.ai.upload.customRelay.clear')}
-              </WorkbenchButton>
-              {relayMessage ? <span className="text-micro text-nomi-ink-60" role="status">{relayMessage}</span> : null}
-            </div>
-          </div>
-        </details>
-      </section>
-      {/* 2026-09-14 删掉了「默认模型策略」整栏（审计 §⑥ 4/7）：两段纯说明文字与 161 个「允许的供应商 /
-          允许的模型」复选框。全局白名单不再存在——已接入的供应商/模型默认放行，每次提交在付费确认卡上
-          定这次用哪家/哪个模型（`electron/productionRun/connectedModelScope.ts`）。 */}
+      </div>
     </div>
   )
 }

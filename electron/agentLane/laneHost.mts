@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AgentMessage, AgentTool } from '@earendil-works/pi-agent-core';
 import {
+  clampThinkingLevel,
   createModels,
   getSupportedThinkingLevels,
   isContextOverflow,
@@ -166,7 +167,10 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
     if (sessionCtx.model?.provider !== model.provider || sessionCtx.model?.modelId !== model.id) {
       await session.appendModelChange(model.provider, model.id);
     }
-    const thinkingLevel = (sessionCtx.thinkingLevel || 'off') as LaneThinkingLevel;
+    let thinkingLevel = clampThinkingLevel(
+      model,
+      (sessionCtx.thinkingLevel || 'off') as Parameters<typeof clampThinkingLevel>[1],
+    ) as LaneThinkingLevel;
 
     const savedActiveToolsEntry = session.findBranchEntries({
       type: 'custom',
@@ -385,7 +389,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
       options,
       model,
       models,
-      thinkingLevel,
+      getThinkingLevel: () => thinkingLevel,
       compactionSettings,
       retryPolicy: LANE_RETRY_POLICY,
       turn,
@@ -466,6 +470,20 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
         if (command.kind === 'history-older') {
           await history.older(command.before);
           publish();
+          return {};
+        }
+        if (command.kind === 'thinking-level') {
+          if (!modelFacts.supportedThinkingLevels.includes(command.level)) {
+            throw new Error('agent_lane_invalid_command');
+          }
+          if (thinkingLevel !== command.level) {
+            thinkingLevel = command.level;
+            drive.setThinkingLevel(thinkingLevel);
+            const entryId = await session.appendThinkingLevelChange(thinkingLevel);
+            const persisted = session.getEntry(entryId);
+            if (persisted) history.append(persisted);
+            publish();
+          }
           return {};
         }
         if (command.kind === 'prompt' && !projection.running && !gate?.pending() && !drive.hasActiveDrive()) {

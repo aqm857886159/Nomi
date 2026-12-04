@@ -8,6 +8,8 @@
 
 import { getDesktopBridge } from '../../../desktop/bridge'
 import {
+  GENERATION_DEFAULT_MEDIA_KINDS,
+  GENERATION_DEFAULT_TASK_KINDS,
   mediaKindForTaskKind,
   type GenerationDefaultMediaKind,
   type GenerationDefaultTaskKind,
@@ -15,7 +17,7 @@ import {
   type GenerationModelDefaults,
 } from '../../../../electron/shared/contracts/generationModelDefaultsContract'
 
-export type GenerationModelDefaultMap = Partial<Record<GenerationDefaultMediaKind, GenerationModelDefault>>
+export type GenerationModelDefaultMap = Partial<Record<GenerationDefaultMediaKind | GenerationDefaultTaskKind, GenerationModelDefault>>
 
 // 渲染层统一从本模块取类型与映射函数，避免直连主进程 settings 目录触发边界门岗。
 export { mediaKindForTaskKind }
@@ -57,7 +59,21 @@ function applySnapshot(next: GenerationModelDefaultMap): GenerationModelDefaultM
 }
 
 function toMap(value: GenerationModelDefaults | undefined): GenerationModelDefaultMap {
-  return { ...(value?.byKind ?? {}) }
+  return { ...(value?.byKind ?? {}), ...(value?.byTaskKind ?? {}) }
+}
+
+function toContract(map: GenerationModelDefaultMap): GenerationModelDefaults {
+  const byKind: Partial<Record<GenerationDefaultMediaKind, GenerationModelDefault>> = {}
+  const byTaskKind: Partial<Record<GenerationDefaultTaskKind, GenerationModelDefault>> = {}
+  for (const k of GENERATION_DEFAULT_MEDIA_KINDS) {
+    if (map[k]) byKind[k] = map[k]
+  }
+  for (const k of GENERATION_DEFAULT_TASK_KINDS) {
+    if (map[k]) byTaskKind[k] = map[k]
+  }
+  return Object.keys(byTaskKind).length > 0
+    ? { schemaVersion: 2, byKind, byTaskKind }
+    : { schemaVersion: 2, byKind }
 }
 
 /**
@@ -87,7 +103,7 @@ export async function saveGenerationModelDefaults(
   const bridge = getDesktopBridge()?.settings?.generationModelDefaults
   if (!bridge?.set) return snapshot
   try {
-    const stored = await bridge.set({ schemaVersion: 2, byKind: next })
+    const stored = await bridge.set(toContract(next))
     return applySnapshot(toMap(stored))
   } catch {
     return snapshot

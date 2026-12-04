@@ -41,7 +41,7 @@ import { useModelSettingsPageFocus } from './useModelSettingsPageFocus'
 import { useOnboardingDrawerCatalog } from './useOnboardingDrawerCatalog'
 import { DREAMINA_CONNECTION_KEY } from './onboardingDrawerConstants'
 import { canConfigureModelRequestScript } from './modelRequestScriptAvailability'
-import { OtherConnectionWays, ModelUsagePage } from './ModelSettingsWorkspacePages'
+import { OtherConnectionWays, ModelUsagePage, MoreBuiltinPlatformsPage, TikhubDataSourcePage } from './ModelSettingsWorkspacePages'
 import { ModelSettingsHome } from './ModelSettingsHome'
 import { KnownVendorKeyConnectPage } from './KnownVendorKeyConnectPage'
 import {
@@ -362,7 +362,7 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
     antigravityEnabled,
     connectionTitle,
     homeConnections,
-    accounts, previous, localOptions,
+    accounts, previous, localOptions, moreBuiltinPlatforms,
   } = projectOnboardingConnections({
     models,
     vendorMeta,
@@ -370,68 +370,12 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
     openPage,
     localNames: {
       dreamina: t('onboardingProviders.dreamina.name'),
+      dreaminaSubtitle: t('onboardingProviders.dreamina.subtitle'),
       codex: t('onboardingProviders.codexImage.name'),
       antigravity: t('antigravity.name'),
     },
   })
-  const renderVendorCard = (
-    card: (typeof knownCards)[number],
-    detailMode = false,
-    focus?: Extract<ModelSettingsPage, { type: 'connection' }>['focus'],
-  ) => (
-    <VendorOnboardCard
-      key={card.directory.vendorKey}
-      directory={card.directory}
-      vendorName={translateModelDisplayText(card.meta.name)}
-      baseUrl={card.meta.baseUrl}
-      hasApiKey={card.meta.hasApiKey}
-      models={card.vendorModels}
-      onToggleModel={(model, enabled) => handleSetEnabled([model], enabled)}
-      onDeleteModel={(model) => void handleDelete([model])} onChanged={refresh}
-      detailMode={detailMode}
-      focus={focus}
-      {...(detailMode
-        ? {
-            onOpenModel: (model: ChipModel) =>
-              openPage({ type: 'model', vendorKey: model.vendorKey, modelKey: model.modelKey }),
-          }
-        : {})}
-      {...(!detailMode
-        ? { onOpenDetails: () => openPage({ type: 'connection', vendorKey: card.directory.vendorKey }) }
-        : {})}
-    />
-  )
-
-  const renderCustomVendorCard = (
-    group: (typeof otherVendorGroups)[number],
-    detailMode = false,
-    focus?: Extract<ModelSettingsPage, { type: 'connection' }>['focus'],
-  ): JSX.Element => {
-    const meta = vendorMeta.get(group.vendorKey)
-    return (
-      <CustomVendorCard
-        key={group.vendorKey}
-        vendorKey={group.vendorKey}
-        name={group.name}
-        models={group.models}
-        vendorMeta={meta}
-        onToggle={handleSetEnabled}
-        onDelete={handleDelete}
-        onCustomCall={(row) => openCustomCall(row.vendorKey, row.modelKey)}
-        onRetype={handleRetype}
-        onChanged={refresh}
-        detailMode={detailMode}
-        focus={focus}
-        {...(detailMode
-          ? {
-              onOpenModel: (model: ChipModel) =>
-                openPage({ type: 'model', vendorKey: model.vendorKey, modelKey: model.modelKey }),
-            }
-          : {})}
-        {...(!detailMode ? { onOpenDetails: () => openPage({ type: 'connection', vendorKey: group.vendorKey }) } : {})}
-      />
-    )
-  }
+  const openModelPage = (model: ChipModel) => openPage({ type: 'model', vendorKey: model.vendorKey, modelKey: model.modelKey })
   const handleCertificationStarted = React.useCallback(
     (run: DesktopHttpCertificationRun): void => {
       refresh()
@@ -465,10 +409,10 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
     vendorKey: string,
     focus?: Extract<ModelSettingsPage, { type: 'connection' }>['focus'],
   ): JSX.Element | null => {
-    const known = knownCards.find((card) => card.directory.vendorKey === vendorKey)
-    if (known) return renderVendorCard(known, true, focus)
+    const card = knownCards.find((item) => item.directory.vendorKey === vendorKey)
+    if (card) return <VendorOnboardCard key={card.directory.vendorKey} directory={card.directory} vendorName={translateModelDisplayText(card.meta.name)} baseUrl={card.meta.baseUrl} hasApiKey={card.meta.hasApiKey} models={card.vendorModels} onToggleModel={(model, enabled) => handleSetEnabled([model], enabled)} onDeleteModel={(model) => void handleDelete([model])} onChanged={refresh} detailMode focus={focus} onOpenModel={openModelPage} />
     const custom = otherVendorGroups.find((group) => group.vendorKey === vendorKey)
-    if (custom) return renderCustomVendorCard(custom, true, focus)
+    if (custom) return <CustomVendorCard key={custom.vendorKey} vendorKey={custom.vendorKey} name={custom.name} models={custom.models} vendorMeta={vendorMeta.get(custom.vendorKey)} onToggle={handleSetEnabled} onDelete={handleDelete} onCustomCall={(row) => openCustomCall(row.vendorKey, row.modelKey)} onRetype={handleRetype} onChanged={refresh} detailMode focus={focus} onOpenModel={openModelPage} />
     const comfy = comfyuiInstances.find((instance) => instance.key === vendorKey)
     if (comfy) {
       return (
@@ -746,15 +690,21 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
     )
   }
   if (page.type === 'usage') return <ModelUsagePage vendor={page.vendorKey} name={connectionTitle(page.vendorKey)} onBack={goBack} />
+  if (page.type === 'moreBuiltin') return <MoreBuiltinPlatformsPage platforms={moreBuiltinPlatforms} onBack={goBack} />
+  if (page.type === 'tikhub') return <TikhubDataSourcePage onBack={goBack}><TikhubConnectorCard /></TikhubDataSourcePage>
   if (page.type === 'otherWays') return <OtherConnectionWays onBack={goBack} section={page.section}
-    local={localOptions} onCustomApi={() => openWizard('newapi')} onDirectScript={() => openWizard(undefined, undefined, 'scriptDraft')}
-    onImported={refresh} dataSource={<TikhubConnectorCard />} network={<NetworkSection />}
+    local={localOptions} builtinCount={moreBuiltinPlatforms.length}
+    onMoreBuiltin={() => openPage({ type: 'moreBuiltin' })}
+    onTikhub={() => openPage({ type: 'tikhub' })}
+    onCustomApi={() => openWizard('newapi')} onDirectScript={() => openWizard(undefined, undefined, 'scriptDraft')}
+    onImported={refresh} network={<NetworkSection />}
     footer={comfyuiConnected.length > 0 && <AddComfyuiInstanceButton onAdded={refresh} />} />
   return (
     <ModelSettingsHome
       connections={homeConnections}
       accounts={accounts} previous={previous}
       onUsage={vendorKey => openPage({ type: 'usage', vendorKey })}
+      onReplaceKey={vendorKey => openPage({ type: 'connection', vendorKey, focus: { target: 'apiKey', requestId: Date.now() } })}
       onAddress={vendorKey => openPage({ type: 'connection', vendorKey, focus: { target: 'baseUrl', requestId: Date.now() } })}
       onWays={() => openPage({ type: 'otherWays' })}
       loaded={loaded}

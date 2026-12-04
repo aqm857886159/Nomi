@@ -21,7 +21,7 @@ import { useToolbarTimelineAction } from './toolbarTimelineAction'
 //
 // 几何：浮在节点正上方、反向缩放抵消画布 zoom（恒定屏幕尺寸，缩放也看得清），transform-origin 贴节点底边。
 
-const ICON = ICON_TIERS.bar
+const ICON = ICON_TIERS.tool
 
 /**
  * 浮条外壳：定位 + 反向缩放 + token 合规容器。
@@ -30,7 +30,7 @@ const ICON = ICON_TIERS.bar
  * 写成可选，下一条浮条忘了传就是静默少一颗按钮——让编译器拦，别留给走查。
  * `null` 是合法的一档：手艺产物浮条挂的不是生成节点，没有时间轴按钮。
  */
-type FloatingToolbarShellProps = { ariaLabel: string; nodeId: string | null; children: React.ReactNode; side?: 'above' | 'below'; centerOnNode?: boolean; avoidBottomDocks?: boolean; toolbarRef?: React.RefObject<HTMLDivElement | null> }
+type FloatingToolbarShellProps = { ariaLabel: string; nodeId: string | null; dataBoard?: string; children: React.ReactNode; side?: 'above' | 'below'; centerOnNode?: boolean; avoidBottomDocks?: boolean; toolbarRef?: React.RefObject<HTMLDivElement | null> }
 
 export function FloatingToolbarShell(props: FloatingToolbarShellProps): JSX.Element {
   const host = useNodeStageHost()
@@ -45,12 +45,13 @@ export function FloatingToolbarShell(props: FloatingToolbarShellProps): JSX.Elem
  * 列表大详情宿主下的浮条外壳：**不画框**——画面与生成框之间只留一行轻按钮（A1 拍板：中轴零按钮堆）。
  * 「加到时间轴」不在这里追加：列表里它住顶栏（见 `NodeDetailActionsMenu`），同一个动作只一个家。
  */
-function InlineStageToolbarFrame({ ariaLabel, children, toolbarRef }: FloatingToolbarShellProps): JSX.Element {
+function InlineStageToolbarFrame({ ariaLabel, dataBoard, children, toolbarRef }: FloatingToolbarShellProps): JSX.Element {
   return (
     <div
       ref={(element) => { if (toolbarRef) toolbarRef.current = element }}
       className="inline-flex max-w-full flex-wrap items-center justify-end gap-0.5"
       data-node-floating-toolbar="true"
+      data-board={dataBoard}
       data-node-stage-inline-toolbar="true"
       role="toolbar"
       aria-label={ariaLabel}
@@ -88,7 +89,7 @@ class FloatingToolbarBoundary extends React.Component<{ label: string; children:
   }
 }
 
-function FloatingToolbarFrame({ ariaLabel, nodeId, children, side = 'above', centerOnNode, avoidBottomDocks = false, toolbarRef }: FloatingToolbarShellProps): JSX.Element {
+function FloatingToolbarFrame({ ariaLabel, nodeId, dataBoard, children, side = 'above', centerOnNode, avoidBottomDocks = false, toolbarRef }: FloatingToolbarShellProps): JSX.Element {
   // 反向缩放用的必须是**此刻贴在 DOM 上的那个缩放**——React Flow 的 transform（唯一真相，见 canvasViewportScale）。
   // 不许读 workbenchStore 里「记住的视角」：那份只在手势 / 动画结束时才写，打开项目摆全貌那一刻还停在 1，
   // 和屏幕上的 2.1 倍差出一倍多，下面的测量环就是被它带进无限更新的（React #185，整块画布崩）。
@@ -153,6 +154,7 @@ function FloatingToolbarFrame({ ariaLabel, nodeId, children, side = 'above', cen
         'group-data-[dragging=true]/canvas:invisible',
       )}
       data-node-floating-toolbar="true"
+      data-board={dataBoard}
       style={{ maxWidth: placement.maxWidth, transform: `translate(${placement.shiftX / zoom}px, ${placement.shiftY / zoom}px) translateX(-50%) scale(${1 / zoom})`, transformOrigin: side === 'below' ? 'top center' : 'bottom center' }}
       role="toolbar"
       aria-label={ariaLabel}
@@ -189,7 +191,7 @@ export function ToolbarButton({ icon, label, accent, disabled, ariaBusy, title, 
     <button
       type="button"
       data-toolbar-action={actionId}
-      className={cn(toolbarButtonClass(accent), 'gap-1.5 px-3', accent && 'font-medium', className)}
+      className={cn(toolbarButtonClass(accent), 'gap-1.5 px-2.5', accent && 'font-medium', className)}
       title={title}
       aria-label={ariaLabel ?? label}
       aria-busy={ariaBusy || undefined}
@@ -209,7 +211,7 @@ export function ToolbarIconButton({ icon, disabled, title, ariaLabel, actionId, 
       type="button"
       data-toolbar-action={actionId}
       data-board={dataBoard}
-      className={cn(toolbarButtonClass(false), 'w-8')}
+      className={cn(toolbarButtonClass(false), 'w-7')}
       title={title}
       aria-label={ariaLabel}
       disabled={disabled}
@@ -322,17 +324,5 @@ export function ToolbarVariantProvenanceActions({ nodeId, onOpenProvenance }: { 
   )
 }
 
-export function EmptyNodeVariantToolbar({ nodeId, visible }: { nodeId: string; visible: boolean }): JSX.Element | null {
-  const { t } = useTranslation()
-  const host = useNodeStageHost()
-  // 列表大详情里「复制为变体」住顶栏 ⋯ 菜单（同一个动作一个家），空节点不再另摆一条浮条。
-  if (!visible || host === 'list-detail') return null
-  return (
-    <FloatingToolbarShell ariaLabel={t('generationCommon.node.duplicateVariant')} nodeId={nodeId}>
-      <ToolbarDuplicateVariantButton nodeId={nodeId} />
-    </FloatingToolbarShell>
-  )
-}
-
-/** 工具栏内统一图标尺寸（F1 条档：18/1.8）。 */
+/** 工具栏内统一图标尺寸（U-2 统一 tool 档：16/2）。 */
 export const TOOLBAR_ICON = ICON

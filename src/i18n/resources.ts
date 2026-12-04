@@ -103,12 +103,19 @@ export const zhCN = {
       attention: '等你处理',
       queued: '排队中',
       done: '已完成',
+      needsAttention: '需要处理',
     },
     summary: {
       running: '{{count}} 进行中',
       attention: '{{count}} 等你处理',
       queued: '{{count}} 排队',
       failed: '{{count}} 失败',
+      done: '{{count}} 完成',
+    },
+    filter: {
+      aria: '筛选任务',
+      all: '全部',
+      failed: '失败 {{count}}',
     },
     row: {
       elapsed: '已跑 {{time}}',
@@ -122,6 +129,7 @@ export const zhCN = {
       attempts: '试了 {{count}} 次',
       attemptIndex: '第 {{index}} 次',
       toggleHistory: '展开或收起重试记录',
+      justNow: '刚刚',
       cancel: '取消',
       interrupt: '中断',
       retry: '重试',
@@ -131,7 +139,7 @@ export const zhCN = {
       standalone: '单独生成',
       toggle: '展开或收起分组',
       cancelQueued: '取消排队',
-      retryFailed: '重试失败',
+      retryFailed: '全部重试',
     },
     footer: {
       todaySpent: '今天 {{amount}} 积分',
@@ -582,12 +590,19 @@ export const en = {
       attention: 'Waiting on you',
       queued: 'Queued',
       done: 'Done',
+      needsAttention: 'Needs attention',
     },
     summary: {
       running: '{{count}} running',
       attention: '{{count}} waiting on you',
       queued: '{{count}} queued',
       failed: '{{count}} failed',
+      done: '{{count}} done',
+    },
+    filter: {
+      aria: 'Filter tasks',
+      all: 'All',
+      failed: 'Failed {{count}}',
     },
     row: {
       elapsed: 'running {{time}}',
@@ -601,6 +616,7 @@ export const en = {
       attempts: '{{count}} tries',
       attemptIndex: 'Try {{index}}',
       toggleHistory: 'Toggle retry history',
+      justNow: 'Just now',
       cancel: 'Cancel',
       interrupt: 'Interrupt',
       retry: 'Retry',
@@ -610,7 +626,7 @@ export const en = {
       standalone: 'Single runs',
       toggle: 'Toggle group',
       cancelQueued: 'Cancel',
-      retryFailed: 'Retry',
+      retryFailed: 'Retry all',
     },
     footer: {
       todaySpent: 'Today {{amount}} credits',

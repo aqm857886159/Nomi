@@ -17,7 +17,7 @@ import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Mess
 import { V4ToolReceipt } from './AgentPanelV4Receipt'
 import { AgentPanelV4Panel, V4FlowRow } from './AgentPanelV4Panel'
 import ReconcileDeviationCard from '../../generationCanvas/components/ReconcileDeviationCard'
-import { AgentPanelV4Composer } from './AgentPanelV4Composer'
+import { AgentPanelV4Composer, V4ThinkingPopover } from './AgentPanelV4Composer'
 import type { NomiEditorOwner } from '../../common/useNomiRichTextEditor'
 import type { InterventionData, TaskCardData, ToolReceipt, V4InterventionKind, V4TaskStatus, V4ToolStatus } from './agentPanelV4Types'
 
@@ -84,9 +84,15 @@ describe('① 用户气泡', () => {
     expect(markup.indexOf('data-v4-chip')).toBeGreaterThan(markup.indexOf('data-v4-block="user"'))
   })
 
-  it('暗色下用 ink-10 底而不是纯 ink（token 翻转后纯 ink 会变浅块）', () => {
-    expect(html(el(V4UserBubble, { text: 'x', darkMode: true }))).toContain('bg-nomi-ink-10')
-    expect(html(el(V4UserBubble, { text: 'x' }))).toContain('bg-nomi-ink ')
+  it('浅色用温润 ink-05 气泡、暗色用 ink-10 底，气泡内 chip 保持边框可读', () => {
+    const dark = html(el(V4UserBubble, { text: 'x', darkMode: true }))
+    const light = html(el(V4UserBubble, { text: 'x', chips: [{ kind: 'file', label: '样图.png' }] }))
+    expect(dark).toContain('bg-nomi-ink-10')
+    expect(dark).toContain('text-nomi-ink')
+    expect(light).toContain('bg-nomi-ink-05')
+    expect(light).toContain('text-nomi-ink')
+    expect(light).not.toContain('bg-nomi-ink ')
+    expect(light).toContain('border-nomi-line')
   })
 })
 
@@ -197,6 +203,24 @@ describe('③ 一行收据 · 七态', () => {
 
   it('可撤销的行在行尾多一个撤销', () => {
     expect(html(el(V4ToolReceipt, { receipt: { ...base, undoable: true }, statusLabel: 'x', undoLabel: '撤销' }))).toContain('撤销')
+  })
+
+  it('过程与工具收据使用克制发丝线展开，无卡片边框或胶囊底', () => {
+    const receiptMarkup = html(el(V4ToolReceipt, { receipt: { ...base, output: 'ok' }, statusLabel: 'x' }))
+    expect(receiptMarkup).toContain('text-nomi-ink-40')
+    expect(receiptMarkup).toContain('border-l border-nomi-line')
+    expect(receiptMarkup).not.toContain('bg-nomi-paper')
+    expect(receiptMarkup).not.toContain('hover:bg-nomi-ink-05')
+
+    const groupMarkup = html(el(V4FlowRow, {
+      darkMode: false,
+      item: {
+        kind: 'tool-group', label: 'Canvas', action: 'canvas', status: 'output-available', count: 2,
+        trailing: 'Done', receipts: [base, base],
+      },
+    }))
+    expect(groupMarkup).toContain('border-l border-nomi-line')
+    expect(groupMarkup).not.toContain('hover:bg-nomi-ink-05')
   })
 })
 
@@ -696,6 +720,39 @@ describe('⑧ composer 底栏逐件', () => {
     expect(html(el(AgentPanelV4Composer, {}))).toContain('aria-readonly="true"')
     expect(html(el(AgentPanelV4Composer, { draft: fixedEditorOwner('只读'), draftReadOnly: true }))).toContain('aria-readonly="true"')
     expect(html(el(AgentPanelV4Composer, { draft: fixedEditorOwner('可编辑') }))).toContain('aria-readonly="false"')
+  })
+
+  it('推理/思考档位：模型未暴露推理档时明确禁用并带说明，支持多档时渲染当前档与可选弹层', () => {
+    const unsupported = html(el(AgentPanelV4Composer, {
+      thinking: { supportedLevels: ['off'], level: 'off', canTurnOff: true },
+    }))
+    expect(unsupported).toContain('data-v4-control="thinking"')
+    expect(unsupported).toContain('disabled=""')
+    expect(unsupported).toContain(zhAgentPanelV4.thinkingUnsupported)
+
+    const supported = html(el(AgentPanelV4Composer, {
+      thinking: { supportedLevels: ['off', 'low', 'medium', 'high'], level: 'high', canTurnOff: true },
+      openPopover: 'thinking',
+    }))
+    expect(supported).toContain('data-thinking-level="high"')
+    expect(supported).toContain('aria-expanded="true"')
+    expect(supported).toContain('推理深度：高')
+    expect(primaryClass(supported, 'thinking')).toContain('text-nomi-accent')
+    expect(supported).toContain('[@container_(max-width:295px)]:hidden')
+    expect(supported).not.toContain('[@container_(max-width:380px)]:hidden')
+    expect(supported).not.toContain('[@container_(max-width:320px)]:hidden')
+
+    const permissionBtn = supported.match(/<button\b[^>]*data-v4-control="permission"[^>]*>.*?<\/button>/)?.[0]
+    expect(permissionBtn).toContain(`aria-label="${zhAgentPanelV4.permission.request}"`)
+    expect(permissionBtn).toContain(`>${zhAgentPanelV4.permissionShort.request}<`)
+
+    const popover = html(el(V4ThinkingPopover, {
+      thinking: { supportedLevels: ['off', 'low', 'medium', 'high'], level: 'medium', canTurnOff: true },
+    }))
+    expect(popover).toContain('data-v4-popover="thinking"')
+    expect(popover).toContain('data-thinking-option="medium"')
+    expect(popover).not.toContain('data-thinking-option="xhigh"')
+    expect(popover).toContain('aria-checked="true"')
   })
 })
 

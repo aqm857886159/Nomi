@@ -1,40 +1,43 @@
-// 「模型框里显示哪些、排在哪」设置区（设置 → AI 策略，紧贴「默认走哪家」那张表下面）。
+// 「模型框里显示哪些、排在哪」设置区（Option S-A v2 · SettingsRedesign.board.json）。
 //
-// 解决的摩擦（2026-09-11 用户原话）：模型框里天天撞见的是三件事——列表里有一堆我从来不用的、
-// 我常用的那个排在很后面、切走再切回它又跳回别家。三件事以前没有任何一个地方能回答，
-// 各自散在不同代码路径里，有的根本没做。
-//
-// 为什么家在「AI 策略」而不是「模型」（设计系统 §1.7.2 的分界线）：填 key、连地址是**接入**（家在「模型」）；
-// 「已经接好的这些，哪些进模型框、谁排前面」是**策略**。它和上面那张「同一个模型多家都有，默认走哪家」
-// 回答的是同一句「怎么用」，必须同住一屏，否则用户要在两个 tab 里找「排序」这一件事（§1.5.2 一功能一个家）。
-//
-// 为什么隐藏用眼睛而不是勾选框：「模型」tab 里每个模型已经有一个勾选框，那是**启停**
-// （能不能用，所有生成路径都认）。这里是**看不看得见**（纯展示层，不动已经用它生成过的旧节点）。
-// 两层语义不同，共用同一种控件形状会让用户以为自己关掉了那个模型（Open WebUI 把 Hide 和 Enabled
-// 分成两层，正是同一条经验）。眼睛/闭眼是公认图形，不是自造 icon。
+// 2026-11-29 重设计：
+// - 补回 `text`（对话）分类：KINDS = ['text', 'image', 'video', 'audio'] 共 4 类。
+// - 用统一的 SettingsRow 入口（「模型框显示与排序」· 对话 X · 图片 Y · 视频 Z · 音频 W · 整理 ›）替换原生 <details>，
+//   点击进入独立二级整理页 ModelBoxOrderSubpage（含 4 分类切换、真实模型家族单色 SVG、排序与隐藏眼睛）。
 import React, { type JSX } from 'react'
 import { IconChevronDown, IconChevronUp, IconEye, IconEyeOff } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 
-import { IconActionButton, NomiSegmented } from '../../design'
+import { ICON_TIERS, IconActionButton, NomiIdentityIcon, NomiSegmented } from '../../design'
 import { useModelOptionsState } from '../../config/useModelOptions'
-import { dedupeModelOptions } from '../../config/modelIdentity'
+import { dedupeModelOptions, type DedupedModel } from '../../config/modelIdentity'
+import { modelBrandIcon } from '../../config/modelFamilyIcons'
 import { modelDisplayLabel, modelProviderLabel } from '../common/useDedupedModelSelect'
 import { useVendorPreferenceOrder } from '../common/useVendorPreference'
 import { saveModelBoxOrder, setModelHidden, useModelBoxPreference } from '../common/useModelBoxPreference'
 import { buildModelBoxRows, mergeModelOrderForKind, moveModelRow, type ModelBoxRow } from './modelBoxOrder'
+import { SettingsGroup, SettingsPageHeader, SettingsRow } from './SettingsPrimitives'
 
-/**
- * 分段开关的三档 = 三个真实的模型框（图片节点 / 视频节点 / 音频节点各读自己那一类）。
- * 文案键**写死不拼**：拼出来的键静态查不出来，词条哪天被删掉，屏幕上就直接显示那串 key。
- */
-const KINDS: readonly { value: 'image' | 'video' | 'audio'; labelKey: string }[] = [
+const KINDS: readonly { value: 'text' | 'image' | 'video' | 'audio'; labelKey: string }[] = [
+  { value: 'text', labelKey: 'settings.ai.modelBox.kind.text' },
   { value: 'image', labelKey: 'settings.ai.modelBox.kind.image' },
   { value: 'video', labelKey: 'settings.ai.modelBox.kind.video' },
   { value: 'audio', labelKey: 'settings.ai.modelBox.kind.audio' },
 ]
 
-/** `muted` = 已隐藏那一组：它现在不进模型框，标出「默认走哪家」只会误导（样张里这组的标签是灰的）。 */
+function useModelBoxGroups() {
+  const text = useModelOptionsState('text', 'any-published').options
+  const image = useModelOptionsState('image', 'any-published').options
+  const video = useModelOptionsState('video', 'any-published').options
+  const audio = useModelOptionsState('audio', 'any-published').options
+  return React.useMemo(() => ({
+    text: dedupeModelOptions(text),
+    image: dedupeModelOptions(image),
+    video: dedupeModelOptions(video),
+    audio: dedupeModelOptions(audio),
+  }), [text, image, video, audio])
+}
+
 function RowChips({ chips, muted = false }: { chips: ModelBoxRow['chips']; muted?: boolean }): JSX.Element | null {
   if (chips.length === 0) return null
   return (
@@ -55,28 +58,62 @@ function RowChips({ chips, muted = false }: { chips: ModelBoxRow['chips']; muted
   )
 }
 
-export function ModelBoxOrderSection(): JSX.Element | null {
+export function ModelBoxOrderSection({
+  onOpenSubpage,
+}: {
+  onOpenSubpage?: () => void
+}): JSX.Element | null {
+  const { t } = useTranslation()
+  const groups = useModelBoxGroups()
+
+  if (!KINDS.some((k) => groups[k.value].length)) return null
+
+  const summary = KINDS.map((k) => `${t(k.labelKey)} ${groups[k.value].length}`).join(' · ')
+
+  return (
+    <div data-settings-section="model-box-order" data-model-box-order>
+      <SettingsGroup title={t('settings.ai.modelBox.title')} titleId="settings-model-box-order-title">
+        <SettingsRow
+          title={t('settings.ai.modelBox.title')}
+          subtitle={summary}
+          trailing={<span className="text-caption font-medium text-nomi-accent">{t('settings.modelsHome.organize')}</span>}
+          chevron
+          onClick={onOpenSubpage}
+          dataAttrs={{ 'data-model-box-open': 'true' }}
+        />
+      </SettingsGroup>
+    </div>
+  )
+}
+
+export function ModelBoxOrderSubpage({ onBack }: { onBack: () => void }): JSX.Element {
   const { t, i18n } = useTranslation()
-  const [kind, setKind] = React.useState<(typeof KINDS)[number]['value']>('image')
-  const image = useModelOptionsState('image', 'any-published').options
-  const video = useModelOptionsState('video', 'any-published').options
-  const audio = useModelOptionsState('audio', 'any-published').options
-  const groups = React.useMemo(() => ({
-    image: dedupeModelOptions(image), video: dedupeModelOptions(video), audio: dedupeModelOptions(audio),
-  }), [image, video, audio])
+  const groups = useModelBoxGroups()
+  const firstPopulated = KINDS.find((k) => groups[k.value].length > 0)?.value ?? 'text'
+  const [kind, setKind] = React.useState<(typeof KINDS)[number]['value']>(firstPopulated)
   const orderedVendorKeys = useVendorPreferenceOrder()
   const preference = useModelBoxPreference()
   const [saveError, setSaveError] = React.useState(false)
+  const backButtonRef = React.useRef<HTMLButtonElement>(null)
+
+  React.useEffect(() => {
+    const frame = window.requestAnimationFrame(() => backButtonRef.current?.focus({ preventScroll: true }))
+    return () => window.cancelAnimationFrame(frame)
+  }, [])
 
   const deduped = groups[kind]
+  const modelById = React.useMemo(() => {
+    const map = new Map<string, DedupedModel>()
+    for (const m of deduped) map.set(m.canonicalId, m)
+    return map
+  }, [deduped])
+
   const rows = React.useMemo(
     () => buildModelBoxRows(deduped, preference, orderedVendorKeys, modelProviderLabel, modelDisplayLabel),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- i18n.language：切语言要重算行名
     [deduped, preference, orderedVendorKeys, i18n.language],
   )
 
-  // 顺序写在主进程（版本化原子 JSON）。写失败必须**说出来**：这个控件唯一的反馈就是行序变了，
-  // 失败时行序不动 = 和「点了没反应」在屏幕上完全一样（与「默认走哪家」同一套处理，不另发明）。
   const move = React.useCallback(async (index: number, delta: -1 | 1) => {
     const visibleIds = rows.visible.map((row) => row.canonicalId)
     const kindIds = new Set([...visibleIds, ...rows.hidden.map((row) => row.canonicalId)])
@@ -97,115 +134,123 @@ export function ModelBoxOrderSection(): JSX.Element | null {
     }
   }, [])
 
-  // 这一类一个模型都没有（还没接入任何能跑这类活的供应商）时整块不出现：
-  // 一个空的排序列表既排不了东西，又会让人以为「这里能加模型」（加的家在「模型」tab）。
-  if (!KINDS.some(k => groups[k.value].length)) return null
-
   return (
-    <section
-      data-settings-section="model-box-order"
-      data-model-box-order
-      className="mb-3"
-      aria-labelledby="settings-model-box-order-title"
+    <div
+      className="flex h-full min-h-0 flex-col overflow-hidden"
+      data-settings-section="model-box-subpage"
+      data-board="settings.ai.model-box-subpage"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.defaultPrevented) return
+        event.preventDefault()
+        event.stopPropagation()
+        onBack()
+      }}
     >
-      <h3 id="settings-model-box-order-title" className="mb-1 text-caption font-medium text-nomi-ink-60">{t('settings.ai.modelBox.title')}</h3>
-      <details className="rounded-nomi-sm border border-nomi-line px-3">
-        <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 text-caption">
-          <span>{KINDS.map(k => t(k.labelKey) + ' ' + groups[k.value].length).join(' · ')}</span>
-          <span className="text-nomi-accent">{t('settings.modelsHome.organize')}</span>
-        </summary>
-      <div className="mb-1 flex items-center gap-3">
-        <NomiSegmented
-          ariaLabel={t('settings.ai.modelBox.kindSwitch')}
-          fit="content"
-          density="compact"
-          value={kind}
-          options={KINDS.map((kind) => ({ value: kind.value, label: t(kind.labelKey) }))}
-          onChange={(value) => setKind(value as typeof kind)}
-        />
-      </div>
-      <div className="mb-3 text-micro leading-relaxed text-nomi-ink-40">
-        {t('settings.ai.modelBox.hint')}
-      </div>
-      {saveError ? (
-        <div role="alert" data-model-box-error className="mb-3 text-micro leading-relaxed text-workbench-danger">
-          {t('settings.ai.modelBox.saveFailed')}
+      <SettingsPageHeader
+        title={t('settings.ai.modelBox.title')}
+        subtitle={t('settings.ai.modelBox.subpageSubtitle')}
+        onBack={onBack}
+        backLabel={t('settings.ai.modelBox.back')}
+        backButtonRef={backButtonRef}
+      />
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <NomiSegmented
+            ariaLabel={t('settings.ai.modelBox.kindSwitch')}
+            fit="content"
+            density="compact"
+            value={kind}
+            options={KINDS.map((k) => ({ value: k.value, label: `${t(k.labelKey)} (${groups[k.value].length})` }))}
+            onChange={(value) => setKind(value as typeof kind)}
+          />
+          <span className="min-w-0 flex-1 text-right text-micro text-nomi-ink-40">{t('settings.ai.modelBox.hint')}</span>
         </div>
-      ) : null}
-      <ol className="grid gap-2">
-        {rows.visible.map((row, index) => (
-          <li
-            key={row.canonicalId}
-            data-model-box-row={row.canonicalId}
-            className="flex min-h-8 min-w-0 items-center gap-3"
-          >
-            <span
-              aria-label={t('settings.ai.modelBox.rank', { rank: index + 1 })}
-              className="grid size-5 shrink-0 place-items-center rounded-full bg-nomi-accent-soft text-micro font-semibold text-nomi-accent"
-            >
-              {index + 1}
-            </span>
-            <span className="min-w-0 flex-1 truncate text-caption text-nomi-ink-80">{row.label}</span>
-            <RowChips chips={row.chips} />
-            {/* `disabled:bg-transparent`：首尾两端**必然**有一个箭头是禁用的，Mantine subtle 档给
-                disabled 铺的灰底反倒比能点的更抢眼（设计系统 §1.6 C1）。与「默认走哪家」同一处理。 */}
-            <span className="flex shrink-0 gap-1">
-              <IconActionButton
-                aria-label={t('settings.ai.modelBox.moveUp')}
-                title={t('settings.ai.modelBox.moveUp')}
-                disabled={index === 0}
-                onClick={() => { void move(index, -1) }}
-                className="size-7 text-nomi-ink-40 hover:text-nomi-accent disabled:bg-transparent"
-                icon={<IconChevronUp size={15} stroke={1.7} aria-hidden="true" />}
-              />
-              <IconActionButton
-                aria-label={t('settings.ai.modelBox.moveDown')}
-                title={t('settings.ai.modelBox.moveDown')}
-                disabled={index === rows.visible.length - 1}
-                onClick={() => { void move(index, 1) }}
-                className="size-7 text-nomi-ink-40 hover:text-nomi-accent disabled:bg-transparent"
-                icon={<IconChevronDown size={15} stroke={1.7} aria-hidden="true" />}
-              />
-              <IconActionButton
-                aria-label={t('settings.ai.modelBox.hide')}
-                title={t('settings.ai.modelBox.hide')}
-                onClick={() => { void toggleHidden(row.canonicalId, true) }}
-                className="size-7 text-nomi-ink-40 hover:text-nomi-accent"
-                icon={<IconEye size={15} stroke={1.7} aria-hidden="true" />}
-              />
-            </span>
-          </li>
-        ))}
-      </ol>
-      {rows.hidden.length > 0 ? (
-        // 藏起来的东西必须看得见「去哪儿了、怎么找回」，否则隐藏就等于删除（方案 §7 卡点表②）。
-        <div data-model-box-hidden-group className="mt-3.5 grid gap-2 border-t border-nomi-line-soft pt-3">
-          <div className="text-micro leading-none text-nomi-ink-40">
-            {t('settings.ai.modelBox.hiddenGroup', { count: rows.hidden.length })}
+
+        {saveError ? (
+          <div role="alert" data-model-box-error className="text-micro leading-relaxed text-workbench-danger">
+            {t('settings.ai.modelBox.saveFailed')}
           </div>
-          {rows.hidden.map((row) => (
-            <div
-              key={row.canonicalId}
-              data-model-box-hidden-row={row.canonicalId}
-              className="flex min-h-8 min-w-0 items-center gap-3"
-            >
-              <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full bg-nomi-ink-05 text-micro text-nomi-ink-40">·</span>
-              <span className="min-w-0 flex-1 truncate text-caption text-nomi-ink-40">{row.label}</span>
-              <RowChips chips={row.chips} muted />
-              <span className="flex shrink-0 gap-1">
-                <IconActionButton
-                  aria-label={t('settings.ai.modelBox.show')}
-                  title={t('settings.ai.modelBox.show')}
-                  onClick={() => { void toggleHidden(row.canonicalId, false) }}
-                  className="size-7 text-nomi-ink-40 hover:text-nomi-accent"
-                  icon={<IconEyeOff size={15} stroke={1.7} aria-hidden="true" />}
-                />
-              </span>
-            </div>
-          ))}
-        </div>
-      ) : null}
-      </details>
-    </section>
+        ) : null}
+
+        <SettingsGroup title={t('settings.ai.modelBox.visibleGroup', { count: rows.visible.length })}>
+          {rows.visible.map((row, index) => {
+            const model = modelById.get(row.canonicalId)
+            return (
+              <div
+                key={row.canonicalId}
+                data-model-box-row={row.canonicalId}
+                className="flex min-h-11 min-w-0 items-center gap-3 px-3.5 py-2"
+              >
+                {model ? (
+                  <NomiIdentityIcon icon={modelBrandIcon(model)} size="md" />
+                ) : null}
+                <span className="min-w-0 flex-1 truncate text-body-sm text-nomi-ink">{row.label}</span>
+                <RowChips chips={row.chips} />
+                <span className="flex shrink-0 gap-1">
+                  <IconActionButton
+                    aria-label={t('settings.ai.modelBox.moveUp')}
+                    title={t('settings.ai.modelBox.moveUp')}
+                    disabled={index === 0}
+                    onClick={() => { void move(index, -1) }}
+                    className="size-7 text-nomi-ink-40 hover:text-nomi-accent disabled:bg-transparent"
+                    icon={<IconChevronUp size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />}
+                  />
+                  <IconActionButton
+                    aria-label={t('settings.ai.modelBox.moveDown')}
+                    title={t('settings.ai.modelBox.moveDown')}
+                    disabled={index === rows.visible.length - 1}
+                    onClick={() => { void move(index, 1) }}
+                    className="size-7 text-nomi-ink-40 hover:text-nomi-accent disabled:bg-transparent"
+                    icon={<IconChevronDown size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />}
+                  />
+                  <IconActionButton
+                    aria-label={t('settings.ai.modelBox.hide')}
+                    title={t('settings.ai.modelBox.hide')}
+                    onClick={() => { void toggleHidden(row.canonicalId, true) }}
+                    className="size-7 text-nomi-ink-40 hover:text-nomi-accent"
+                    icon={<IconEye size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />}
+                  />
+                </span>
+              </div>
+            )
+          })}
+          {rows.visible.length === 0 ? (
+            <p className="p-3.5 text-caption text-nomi-ink-60">{t('onboardingProviders.drawer.home.noResults')}</p>
+          ) : null}
+        </SettingsGroup>
+
+        {rows.hidden.length > 0 ? (
+          <div data-model-box-hidden-group>
+            <SettingsGroup title={t('settings.ai.modelBox.hiddenGroup', { count: rows.hidden.length })}>
+              {rows.hidden.map((row) => {
+                const model = modelById.get(row.canonicalId)
+                return (
+                  <div
+                    key={row.canonicalId}
+                    data-model-box-hidden-row={row.canonicalId}
+                    className="flex min-h-11 min-w-0 items-center gap-3 px-3.5 py-2 opacity-65"
+                  >
+                    {model ? (
+                      <NomiIdentityIcon icon={modelBrandIcon(model)} size="md" />
+                    ) : null}
+                    <span className="min-w-0 flex-1 truncate text-body-sm text-nomi-ink-60">{row.label}</span>
+                    <RowChips chips={row.chips} muted />
+                    <span className="flex shrink-0 gap-1">
+                      <IconActionButton
+                        aria-label={t('settings.ai.modelBox.show')}
+                        title={t('settings.ai.modelBox.show')}
+                        onClick={() => { void toggleHidden(row.canonicalId, false) }}
+                        className="size-7 text-nomi-ink-40 hover:text-nomi-accent"
+                        icon={<IconEyeOff size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />}
+                      />
+                    </span>
+                  </div>
+                )
+              })}
+            </SettingsGroup>
+          </div>
+        ) : null}
+      </div>
+    </div>
   )
 }

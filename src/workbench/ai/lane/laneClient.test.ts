@@ -487,4 +487,44 @@ describe('C23 late history delivery', () => {
       expect(sent.at(-1)).toMatchObject({ kind: 'prompt', expectedLane: 'research', expectedSessionId: 's-2' })
     } finally { client.dispose() }
   })
+
+  it('scopes setThinkingLevel to the active conversation and rejects stale conversation addresses', async () => {
+    const { bridge, sent, push } = fakeBridge()
+    bridge.send = async command => {
+      sent.push(command)
+      if (command.kind === 'workspace-open') return { ok: true, workspaceId: 'w-think' }
+      return { ok: true }
+    }
+    const client = createLaneClient(bridge)
+    try {
+      await client.open({ projectId: 'a', immutableProjectUuid: 'a', projectGeneration: 1 })
+      push({ ...workspace(projection('A')), workspaceId: 'w-think' })
+      const firstAddress = client.conversation()!
+      await expect(client.setThinkingLevel('high', firstAddress)).resolves.toEqual({ ok: true })
+      expect(sent.at(-1)).toMatchObject({
+        kind: 'thinking-level',
+        level: 'high',
+        workspaceId: 'w-think',
+        expectedLane: 'main',
+        expectedSessionId: 's-1',
+      })
+      await expect(client.setModel({ vendorKey: 'openai', modelKey: 'gpt-6' })).resolves.toEqual({ ok: true })
+      expect(sent.at(-1)).toMatchObject({
+        kind: 'workspace-model',
+        model: { vendorKey: 'openai', modelKey: 'gpt-6' },
+        workspaceId: 'w-think',
+      })
+      push({
+        workspaceId: 'w-think',
+        lanes: [{ laneName: 'second', sessionId: 's-2', createdAt: 1, updatedAt: 2 }],
+        active: { ...projection('B'), lane: 'second' },
+      })
+      await expect(client.setThinkingLevel('low', firstAddress)).resolves.toMatchObject({
+        ok: false,
+        code: 'agent_lane_workspace_stale',
+      })
+    } finally {
+      client.dispose()
+    }
+  })
 })

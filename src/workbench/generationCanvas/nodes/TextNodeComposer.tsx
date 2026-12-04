@@ -18,7 +18,7 @@ import { useTranslation } from 'react-i18next'
 import { IconArrowUp, IconChevronDown } from '@tabler/icons-react'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, WorkbenchButton } from '../../../design'
 import { WorkbenchMenu, type WorkbenchMenuAnchorRect, type WorkbenchMenuNode } from '../../../design/menu'
-import { openApimartConnect } from '../../../ui/onboarding/apimartConnectRoute'
+import { openModelSettingsHome } from '../../../ui/onboarding/apimartConnectRoute'
 import { cn } from '../../../utils/cn'
 import { persistActiveWorkbenchProjectNow } from '../../project/workbenchProjectSession'
 import { findModelOptionByIdentifier, useGenerationModelOptionsState } from '../adapters/modelOptionsAdapter'
@@ -203,7 +203,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
         {
           id: 'connect-model',
           label: `${t('generationCommon.parameters.noVendorConnected')} · ${t('generationCommon.parameters.connectVendorAction')}`,
-          onSelect: () => openApimartConnect(),
+          onSelect: () => openModelSettingsHome(),
         },
       ]
     : [
@@ -321,9 +321,9 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
                     className="shrink-0 rounded-pill px-3 font-semibold"
                     data-bar-segment="generate"
                     data-text-composer="connect"
-                    data-board="entry.composer-connect"
+                    data-board="u3.canvas.inplace-model-connect"
                     data-composer-connect="true"
-                    onClick={(event) => { event.stopPropagation(); openApimartConnect() }}
+                    onClick={(event) => { event.stopPropagation(); openModelSettingsHome() }}
                   >
                     {t('onboardingProviders.entries.connectModel')}
                   </WorkbenchButton>

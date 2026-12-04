@@ -1,0 +1,164 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-01-canvas-native-clipboard-owner",
+  "problem_type": "Canvas and operating-system clipboard ownership diverge",
+  "symptom": "A screenshot copied before a multi-node selection pastes instead of the nodes and their edges.",
+  "direct_cause": "Keyboard copy writes only memory. Paste prefers any OS image; ordinary text and import failures can paste old nodes.",
+  "class_root": "Copy fails to establish identity on the system clipboard for paste to verify.",
+  "affected_population": [
+    "Canvas users copying or cutting single nodes and connected selections, including when screenshots, web media or plain text were copied in another application."
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/components/useCanvasShortcuts.ts",
+    "src/workbench/generationCanvas/store/canvasClipboard.ts",
+    "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
+    "electron/assets/assetsIpc.ts",
+    "electron/preload.ts",
+    "src/desktop/bridge.ts"
+  ],
+  "entry_points": [
+    "Native copy/cut and paste from keyboard shortcuts and Edit-menu commands",
+    "Node context-menu copy/cut; explicit internal paste at pointer position",
+    "Duplicate/drag-duplicate operations that temporarily borrow the node payload"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://www.w3.org/TR/clipboard-apis/#overriding-the-copy-event",
+      "checked_at": "2026-12-01",
+      "purpose": "Override native copy/cut data within the event."
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://www.electronjs.org/docs/latest/api/web-contents#contentspaste",
+      "checked_at": "2026-12-01",
+      "purpose": "Produce a native paste on the requesting window."
+    }
+  ],
+  "invariants": [
+    "Only the current native-copy marker grants access to the internal node clipboard.",
+    "An external copy supersedes node copy. Node pastes preserve content and selected internal edges. Text editing remains native."
+  ],
+  "generality_proof": "The OS carries the latest copy marker. A single paste event routes on that identity for image, video and multi-node selections, independent of any previous screenshot.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/components/useCanvasShortcuts.ts",
+      "symbol": "handleCanvasPaste",
+      "responsibility": "Verify native clipboard ownership before routing the gesture."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/components/useCanvasShortcuts.ts",
+      "entry_point": "handleCanvasPaste",
+      "disposition": "enforced",
+      "evidence": "Native clipboard identity, visible-surface ownership, and editable-target checks precede graph paste and external media dispatch."
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/useCanvasMenuActions.ts",
+      "entry_point": "handleNodeContextAction paste",
+      "disposition": "not-affected",
+      "evidence": "右键菜单的 paste 明确调用 pasteNodes，不读取 DataTransfer，也不会进入网页媒体下载。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/adapters/clipboardImagePaste.ts",
+      "entry_point": "pasteClipboardMediaToGenerationCanvas",
+      "disposition": "not-affected",
+      "evidence": "这是外部媒体解析/导入领域函数；它由键盘边界按明确媒体条件调用，直接单测调用代表外部媒体导入合同。"
+    }
+  ],
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "MIME type cannot represent the order of independent copy actions. Replacing a URL with a screenshot defeats the former priority rule.",
+    "same_class_scan": [
+      "door-map pasteNodes and copySelectedNodes covered the keyboard handler, explicit context menu, React wiring and store duplication.",
+      "clipboardImagePaste covers native files, HTML, URI and plain media URLs. A material import failure must not restore a stale graph."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "enforcement_path": "src/workbench/generationCanvas/components/useCanvasShortcuts.ts",
+    "invariant": "Only the current native-copy marker grants access to the internal node clipboard.",
+    "failure_mode": "Unknown text gets no node paste; external media never falls back to a different payload.",
+    "exception_policy": "none",
+    "strategy": "Delete forced timer and MIME-priority restoration. Native clipboard identity is the single source of keyboard ownership.",
+    "artifacts": [
+      "src/workbench/generationCanvas/components/useCanvasShortcuts.ts",
+      "src/workbench/generationCanvas/store/canvasClipboard.ts"
+    ],
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion"
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/components/useCanvasShortcuts.test.ts",
+    "tests/ux/canvas-shortcuts.walk.mjs"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/components/useCanvasShortcuts.test.ts",
+    "tests/ux/canvas-shortcuts.walk.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/components/useCanvasShortcuts.ts"
+    ],
+    "rationale": "Remove the timer, media-type priority and asynchronous fallback to memory."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "The existing Chromium ClipboardEvent and Electron webContents.paste APIs are sufficient. No package update or fork is required.",
+    "exit_criteria": []
+  },
+  "migration": "Only transient session ownership changes; projects require no migration.",
+  "residual_risks": [
+    "The macOS native walk covers Meta and Control key combinations. Windows-native verification requires a Windows host.",
+    "The renderer only holds a transient graph. A marker from a different renderer cannot restore nodes across windows."
+  ],
+  "recurrence_of": "2026-08-31-canvas-paste-routing",
+  "detected_by": "user",
+  "recurrence_check_on": "2026-12-15",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/useCanvasShortcuts.ts",
+      "symbol": "pasteNodes"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
+      "symbol": "pasteNodes"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowMenus.ts",
+      "symbol": "pasteNodes"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/useCanvasMenuActions.ts",
+      "symbol": "pasteNodes"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/useCanvasShortcuts.ts",
+      "symbol": "pasteNodes"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/generationCanvasStore.ts",
+      "symbol": "pasteNodes"
+    }
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/components/useCanvasShortcuts.ts",
+    "tests": [
+      "src/workbench/generationCanvas/components/useCanvasShortcuts.test.ts",
+      "tests/ux/canvas-shortcuts.walk.mjs"
+    ]
+  },
+  "door_reduction": {
+    "before": 6,
+    "after": 6,
+    "why_not": "The shell and store wire keyboard, coordinate-specific context menus and direct duplication. Their placement and invocation semantics differ."
+  }
+}

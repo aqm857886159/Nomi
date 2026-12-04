@@ -5,60 +5,62 @@ import { nomiEntryBadgeText, nomiEntryLook, nomiEntryShortcutPrefix, nomiEntryTo
 
 const look = (over: Partial<Parameters<typeof nomiEntryLook>[0]> = {}): NomiEntryLook => nomiEntryLook({ face: 'idle', pendingCount: 0, unreadCount: 0, open: false, roomy: true, ...over })
 
-describe('nomiEntryLook（NomiEntryTopbar 板 A / B / C 组）', () => {
-  it('五种脸 × 有无未读：全表', () => {
-    const table = (['idle', 'running', 'done', 'failed'] as const).flatMap((face) => [0, 3].map((unreadCount) => {
+describe('nomiEntryLook（Option 2A D7：顶栏开关 toggle + 收起胶囊 6 姿态映射）', () => {
+  it('六种姿态 × 有无未读 / 待确认：全表', () => {
+    const table = (['idle', 'running', 'done', 'failed', 'needs-confirm'] as const).flatMap((face) => [0, 3].map((unreadCount) => {
       const { status, dot, badge, shape } = look({ face, unreadCount })
       return `${face}+${unreadCount} → ${status} / ${dot ?? '-'} / ${badge ?? '-'} / ${shape}`
     }))
     expect(table).toEqual([
-      'idle+0 → idle / - / - / face',
-      'idle+3 → unread / unread / - / face',
-      'running+0 → running / - / - / face',
-      'running+3 → running / unread / - / face',
-      'done+0 → done / - / - / face',
-      'done+3 → done / unread / - / face',
-      'failed+0 → failed / failed / - / face',
-      'failed+3 → failed / failed / - / face',
+      'idle+0 → idle / - / - / toggle',
+      'idle+3 → unread / unread / - / toggle',
+      'running+0 → running / - / - / toggle',
+      'running+3 → running / unread / - / toggle',
+      'done+0 → done / - / - / toggle',
+      'done+3 → done / unread / - / toggle',
+      'failed+0 → failed / failed / - / toggle',
+      'failed+3 → failed / failed / - / toggle',
+      'needs-confirm+0 → needs-confirm / - / - / toggle',
+      'needs-confirm+3 → needs-confirm / unread / - / toggle',
     ])
   })
 
-  it('面板还没发布过（null）当空闲；needs-confirm 不会出现在脸上', () => {
+  it('面板还没发布过（null）当空闲；只要有待确认即优先映成 needs-confirm 姿态与 warning 点（含 running 并存态）', () => {
     expect(look({ face: null }).status).toBe('idle')
-    expect(look({ face: 'needs-confirm' }).status).toBe('idle')
+    expect(look({ face: 'idle', pendingCount: 2 })).toMatchObject({ status: 'needs-confirm', dot: 'needs-confirm', badge: null, shape: 'toggle' })
+    expect(look({ face: 'needs-confirm', pendingCount: 1 })).toMatchObject({ status: 'needs-confirm', dot: 'needs-confirm', badge: null, shape: 'toggle' })
+    expect(look({ face: 'running', pendingCount: 2 })).toMatchObject({ status: 'needs-confirm', dot: 'needs-confirm', badge: null, shape: 'toggle' })
   })
 
-  it('B3：角标 9 → 「9」，10 → 「9+」，120 → 「9+」', () => {
+  it('B3：角标上限函数仍封顶 9+', () => {
     expect(nomiEntryBadgeText(1)).toBe('1')
     expect(nomiEntryBadgeText(9)).toBe('9')
     expect(nomiEntryBadgeText(10)).toBe('9+')
     expect(nomiEntryBadgeText(120)).toBe('9+')
-    expect(look({ pendingCount: 12, roomy: false }).badge).toBe('9+')
   })
 
-  it('B5：在做 + 等你确认 2 → 脸 running、角标 2（脸不被等你确认顶掉）', () => {
+  it('B5：在做 + 等你确认 2 → 单一优先级 needs-confirm > running，顶栏开关只出 warning 点、不塞角标', () => {
     const value = look({ face: 'running', pendingCount: 2, roomy: false })
-    expect(value).toMatchObject({ status: 'running', badge: '2', dot: null, shape: 'face' })
+    expect(value).toMatchObject({ status: 'needs-confirm', badge: null, dot: 'needs-confirm', shape: 'toggle' })
   })
 
-  it('B6：没成 + 等你确认 1 → 角标占角，红点不叠', () => {
-    expect(look({ face: 'failed', pendingCount: 1, roomy: false })).toMatchObject({ status: 'failed', badge: '1', dot: null })
+  it('B6：没成 + 等你确认 1 → 姿态映为 needs-confirm，开关只出一颗 warning 点', () => {
+    expect(look({ face: 'failed', pendingCount: 1, roomy: false })).toMatchObject({ status: 'needs-confirm', badge: null, dot: 'needs-confirm', shape: 'toggle' })
   })
 
-  it('C1 / C2 / C4：胶囊 = 有待确认 && 放得下 && 面板没开；面板开着退成安静侧栏开关 toggle；窄窗收起 → 脸 + 角标', () => {
-    expect(look({ pendingCount: 2, roomy: true })).toMatchObject({ shape: 'capsule', badge: null, dot: null })
-    expect(look({ pendingCount: 2, roomy: false })).toMatchObject({ shape: 'face', badge: '2' })
+  it('D7：顶栏开关无论开合或宽窄始终为 toggle；面板开着不出点', () => {
+    expect(look({ pendingCount: 2, roomy: true })).toMatchObject({ shape: 'toggle', badge: null, dot: 'needs-confirm' })
+    expect(look({ pendingCount: 2, roomy: false })).toMatchObject({ shape: 'toggle', badge: null, dot: 'needs-confirm' })
     expect(look({ pendingCount: 2, roomy: true, open: true })).toMatchObject({ shape: 'toggle', badge: null, dot: null })
     expect(look({ pendingCount: 2, roomy: false, open: true })).toMatchObject({ shape: 'toggle', badge: null, dot: null })
     expect(look({ face: 'failed', unreadCount: 3, open: true })).toMatchObject({ status: 'failed', shape: 'toggle', badge: null, dot: null })
-    expect(look({ pendingCount: 0, roomy: true }).shape).toBe('face')
+    expect(look({ pendingCount: 0, roomy: true }).shape).toBe('toggle')
   })
 
-  it('悬停那句：开头随形状 / 开合换，未读只在没有待确认时说', () => {
-    // 只验拼法（哪几段、什么顺序），字用占位，真文案按键从词典取的那条由走查 D5 量。
+  it('悬停那句：开头随开合换，未读只在没有待确认时说', () => {
     const labels = { open: 'OPEN', collapse: 'COLLAPSE', pending: (n: number) => `PENDING-${n}`, status: 'STATUS', unread: (n: number) => `UNREAD-${n}` }
     expect(nomiEntryTooltip(look({ unreadCount: 3 }), { pendingCount: 0, unreadCount: 3, open: false }, labels)).toBe('OPEN · STATUS · UNREAD-3')
-    expect(nomiEntryTooltip(look({ pendingCount: 2 }), { pendingCount: 2, unreadCount: 5, open: false }, labels)).toBe('PENDING-2 · STATUS')
+    expect(nomiEntryTooltip(look({ pendingCount: 2 }), { pendingCount: 2, unreadCount: 5, open: false }, labels)).toBe('OPEN · STATUS')
     expect(nomiEntryTooltip(look({ pendingCount: 2, open: true }), { pendingCount: 2, unreadCount: 0, open: true }, labels)).toBe('COLLAPSE · STATUS')
     expect(nomiEntryTooltip(look({ pendingCount: 2, roomy: false }), { pendingCount: 2, unreadCount: 0, open: false }, labels)).toBe('OPEN · STATUS')
   })

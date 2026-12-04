@@ -8,6 +8,12 @@ export const DEFAULT_RULES = {
   duplicateNearbyHeader: true,
   duplicateActionBar: true,
   duplicatePersonaStage: true,
+  toolbarGeometryDrift: true,
+  toolbarDensityOverload: true,
+  ellipsisTruncationBurst: true,
+  menuDividerFragmentation: true,
+  dialogScrollBloat: true,
+  surfaceCollision: true,
   interactiveTags: ['BUTTON', 'A', 'CANVAS', 'INPUT', 'SELECT', 'TEXTAREA'],
 }
 
@@ -40,17 +46,22 @@ export async function scanFeel(root, { rules = {}, label = 'page' } = {}) {
       documentClip.right = view.innerWidth
     }
     const findings = []
-    const report = (rule, elements) => findings.push({
+    const report = (rule, elements, detail) => findings.push({
       rule,
       target: elements.map((el) => el.tagName.toLowerCase()),
       text: elements.map((el) => el.textContent.trim().slice(0, 80)),
       rects: elements.map((el) => el.getBoundingClientRect().toJSON()),
       fontSizes: elements.map((el) => parseFloat(view.getComputedStyle(el).fontSize)),
+      ...(detail ? { detail } : {}),
     })
 
     function visibleRect(el, rect = el.getBoundingClientRect(), clipSelf = false) {
       let visible = intersect(rect, documentClip)
       for (let parent = clipSelf ? el : el.parentElement; parent; parent = parent.parentElement) {
+        if (parent.tagName === 'DETAILS' && !parent.open) {
+          const summary = el.closest('summary')
+          if (!summary || summary.parentElement !== parent) return null
+        }
         const style = view.getComputedStyle(parent)
         if (style.visibility === 'hidden' || Number(style.opacity) === 0) return null
         const box = parent.getBoundingClientRect()
@@ -132,7 +143,13 @@ export async function scanFeel(root, { rules = {}, label = 'page' } = {}) {
       if (view.getComputedStyle(el).pointerEvents === 'none') report('unreachable-interaction', [el])
     }
 
+    const visibleModalDialogs = elements.filter((el) => el.matches('[role="dialog"][aria-modal="true"]'))
+    const activeModalDialog = visibleModalDialogs.length > 0
+      ? visibleModalDialogs[visibleModalDialogs.length - 1]
+      : null
+
     function blockedInteraction(el) {
+      if (activeModalDialog && !activeModalDialog.contains(el)) return
       if (!config.interactiveTags.includes(el.tagName) || el.disabled) return
       if (view.getComputedStyle(el).pointerEvents === 'none') return
       const r = intersect(visibleRect(el), viewport)
@@ -353,9 +370,370 @@ export async function scanFeel(root, { rules = {}, label = 'page' } = {}) {
       if (liveStages.length >= 2) report('duplicate-persona-stage', liveStages)
     }
 
+    function toolbarGeometryDrift() {
+      const excludedBarScope = '[role="menu"], [role="listbox"], table, [role="grid"], tr, [role="row"]'
+      const ctrlSelector = 'button, a, select, [role="button"]'
+      const transparent = (bg) => !bg || bg === 'transparent' || bg === 'rgba(0, 0, 0, 0)'
+      const primaryIconSize = (ctrl) => {
+        const svgs = [...ctrl.querySelectorAll('svg')].filter((svg) => {
+          if (!elementSet.has(svg)) return false
+          const sr = svg.getBoundingClientRect()
+          return sr.width >= 8 && sr.height >= 8 && Math.max(sr.width, sr.height) <= 40
+        })
+        if (!svgs.length) return null
+        const hasLabel = norm(ctrl.textContent || '').length > 0
+        if (hasLabel) {
+          const textRect = unionRects(paintedNodes.filter((item) => ctrl.contains(item.el)).flatMap((item) => item.rects))
+          const nonCaret = textRect
+            ? svgs.filter((svg) => {
+              const sr = svg.getBoundingClientRect()
+              return !(Math.max(sr.width, sr.height) <= 14 && sr.left >= textRect.right - 2)
+            })
+            : svgs
+          if (!nonCaret.length) return null
+          return Math.max(...nonCaret.map((svg) => {
+            const sr = svg.getBoundingClientRect()
+            return Math.max(sr.width, sr.height)
+          }))
+        }
+        return Math.max(...svgs.map((svg) => {
+          const sr = svg.getBoundingClientRect()
+          return Math.max(sr.width, sr.height)
+        }))
+      }
+      const radiusBucket = (ctrl) => {
+        const h = ctrl.getBoundingClientRect().height
+        const raw = parseFloat(view.getComputedStyle(ctrl).borderTopLeftRadius) || 0
+        const eff = Math.min(raw, h / 2)
+        if (eff <= 2) return 'sharp'
+        if (eff <= 7) return 'sm'
+        if (eff >= h / 2 - 2) return 'pill'
+        return 'lg'
+      }
+
+      const candidates = []
+      for (const bar of elements) {
+        if (bar.matches(excludedBarScope) || bar.closest(excludedBarScope)) continue
+        const bRect = visibleRect(bar)
+        if (!bRect) continue
+        const barW = bRect.right - bRect.left
+        const barH = bRect.bottom - bRect.top
+        if (barH < 18 || barH > 56 || barW <= barH || barW < 96) continue
+        const bStyle = view.getComputedStyle(bar)
+        const isSemanticBar = bar.matches('header, nav, [role="toolbar"], [role="menubar"]')
+        const isFlexRow = /flex|grid/.test(bStyle.display) && !bStyle.flexDirection.startsWith('column')
+        if (!isSemanticBar && !isFlexRow) continue
+        const hasProseOrEditor = [...bar.querySelectorAll('textarea, [contenteditable="true"], [role="textbox"], p')]
+          .some((blk) => elementSet.has(blk) && !blk.closest(ctrlSelector))
+        if (hasProseOrEditor) continue
+
+        const rawControls = [...bar.querySelectorAll(ctrlSelector)].filter((ctrl) => {
+          if (!elementSet.has(ctrl)) return false
+          const ancCtrl = ctrl.parentElement ? ctrl.parentElement.closest(ctrlSelector) : null
+          if (ancCtrl && bar.contains(ancCtrl)) return false
+          const nestedOverlay = ctrl.closest('[role="menu"], [role="listbox"], [role="dialog"]')
+          if (nestedOverlay && bar.contains(nestedOverlay)) return false
+          const cr = ctrl.getBoundingClientRect()
+          return cr.width >= 14 && cr.height >= 14
+        })
+        if (rawControls.length < 3) continue
+
+        const sorted = [...rawControls].sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)
+        const centersY = sorted.map((c) => {
+          const r = c.getBoundingClientRect()
+          return (r.top + r.bottom) / 2
+        })
+        if (Math.max(...centersY) - Math.min(...centersY) > 12) continue
+
+        const hostHasComposer = Boolean(
+          bar.closest('form')
+          || (bar.parentElement && bar.parentElement.querySelector('textarea, [contenteditable="true"], [role="textbox"]')),
+        )
+        const maxRight = Math.max(...sorted.map((c) => c.getBoundingClientRect().right))
+        const controls = sorted.filter((ctrl) => {
+          if (ctrl.tagName === 'BUTTON' && ctrl.getAttribute('type') === 'submit') return false
+          const cr = ctrl.getBoundingClientRect()
+          const isRightEdge = cr.right >= maxRight - 2
+          if (!isRightEdge || sorted.length < 4) return true
+          const cs = view.getComputedStyle(ctrl)
+          if (transparent(cs.backgroundColor)) return true
+          const others = sorted.filter((o) => o !== ctrl)
+          const othersMostlyGhost = others.filter((o) => transparent(view.getComputedStyle(o).backgroundColor)).length >= Math.ceil(others.length * 0.6)
+          const isRoundAction = Math.abs(cr.width - cr.height) <= 2 && (parseFloat(cs.borderTopLeftRadius) || 0) >= cr.height / 2 - 2
+          const labelHint = `${ctrl.getAttribute('aria-label') || ''} ${ctrl.textContent || ''}`
+          const isSubmitIntent = /(send|submit|apply|publish|confirm|export|发送|提交|确认|导出)/i.test(labelHint)
+          if (othersMostlyGhost && (hostHasComposer || isRoundAction || isSubmitIntent)) return false
+          return true
+        })
+        if (controls.length < 3) continue
+
+        const heights = controls.map((c) => c.getBoundingClientRect().height)
+        const heightSpread = Math.round((Math.max(...heights) - Math.min(...heights)) * 10) / 10
+        const iconSizes = controls.map(primaryIconSize).filter((v) => v !== null)
+        const iconSizeSpread = iconSizes.length >= 2
+          ? Math.round((Math.max(...iconSizes) - Math.min(...iconSizes)) * 10) / 10
+          : 0
+        const buckets = new Set(controls.map(radiusBucket))
+        const distinctRadiusBuckets = buckets.size
+        if (heightSpread > 4 || iconSizeSpread > 3 || distinctRadiusBuckets >= 3) {
+          candidates.push({
+            bar,
+            controls,
+            detail: { heightSpread, iconSizeSpread, distinctRadiusBuckets, radiusBuckets: [...buckets] },
+          })
+        }
+      }
+
+      const deduped = candidates.filter((cand, idx) => !candidates.some((other, otherIdx) =>
+        idx !== otherIdx && cand.bar.contains(other.bar),
+      ))
+      for (const item of deduped) {
+        report('toolbar-geometry-drift', [item.bar, ...item.controls.slice(0, 6)], item.detail)
+      }
+    }
+
+    function toolbarDensityOverload() {
+      const excluded = 'header, nav, [role="menu"], [role="listbox"], [role="dialog"]'
+      const candidates = []
+      for (const bar of elements) {
+        const cs = view.getComputedStyle(bar)
+        if (cs.position !== 'fixed' && cs.position !== 'absolute') continue
+        if (bar.matches(excluded) || bar.closest(excluded)) continue
+        const r = visibleRect(bar)
+        if (!r) continue
+        const w = r.right - r.left
+        const h = r.bottom - r.top
+        if (w <= h || h < 20 || h > 96) continue
+        if (bar.querySelector('textarea, [contenteditable="true"], [role="textbox"], p')) continue
+
+        const directButtons = []
+        let nonSepSlots = 0
+        let buttonSlots = 0
+        for (const child of bar.children) {
+          if (!elementSet.has(child)) continue
+          if (child.matches('input[type="file"], [role="separator"], hr') || child.getAttribute('aria-hidden') === 'true') continue
+          const cr = visibleRect(child)
+          if (!cr || cr.right - cr.left <= 2 || cr.bottom - cr.top <= 2) continue
+          nonSepSlots++
+          if (child.matches('button, [role="button"]')) {
+            directButtons.push(child)
+            buttonSlots++
+            continue
+          }
+          if (child.matches('[role="menu"], [role="listbox"], [role="dialog"]')) continue
+          if (cr.right - cr.left <= 240 && cr.bottom - cr.top <= 64) {
+            const inner = [...child.querySelectorAll('button, [role="button"]')].filter((btn) =>
+              elementSet.has(btn)
+              && !(btn.parentElement && btn.parentElement.closest('button, [role="button"]') && child.contains(btn.parentElement.closest('button, [role="button"]')))
+              && !btn.closest('[role="menu"], [role="listbox"], [role="dialog"]'),
+            )
+            if (inner.length >= 1 && inner.length <= 3) {
+              directButtons.push(...inner)
+              buttonSlots++
+            }
+          }
+        }
+        const isToolbar = bar.getAttribute('role') === 'toolbar' || (nonSepSlots > 0 && buttonSlots / nonSepSlots >= 0.7)
+        if (isToolbar && directButtons.length > 7) {
+          candidates.push({ bar, buttons: directButtons })
+        }
+      }
+      const deduped = candidates.filter((cand, idx) => !candidates.some((other, otherIdx) =>
+        idx !== otherIdx && cand.bar.contains(other.bar) && cand.buttons.length === other.buttons.length,
+      ))
+      for (const item of deduped) {
+        report('toolbar-density-overload', [item.bar, ...item.buttons.slice(0, 8)], { buttonCount: item.buttons.length })
+      }
+    }
+
+    function ellipsisTruncationBurst() {
+      const surfaceSelector = '[role="menu"], [role="listbox"], [role="dialog"]'
+      const surfaces = elements.filter((el) => el.matches(surfaceSelector))
+      for (const surface of surfaces) {
+        const raw = elements.filter((el) => {
+          if (el === surface || !surface.contains(el)) return false
+          if (el.closest(surfaceSelector) !== surface) return false
+          if (!el.textContent.trim()) return false
+          const cs = view.getComputedStyle(el)
+          return cs.textOverflow === 'ellipsis' && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1
+        })
+        const truncated = raw.filter((el) => !raw.some((desc) => desc !== el && el.contains(desc)))
+        if (truncated.length >= 4) {
+          report('ellipsis-truncation-burst', [surface, ...truncated.slice(0, 6)], { truncatedCount: truncated.length })
+        }
+      }
+    }
+
+    function menuDividerFragmentation() {
+      const menuSelector = '[role="menu"], [role="listbox"]'
+      const itemSelector = '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], button'
+      const sepSelector = '[role="separator"], hr'
+      const menus = elements.filter((el) => el.matches(menuSelector))
+      for (const menu of menus) {
+        const nodes = [...menu.querySelectorAll(`${sepSelector}, ${itemSelector}`)].filter((node) => {
+          if (node.closest(menuSelector) !== menu) return false
+          const cs = view.getComputedStyle(node)
+          if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return false
+          const nr = node.getBoundingClientRect()
+          if (node.matches(sepSelector)) {
+            return nr.width > 2 && (nr.height >= 0.5 || parseFloat(cs.borderTopWidth) > 0 || parseFloat(cs.borderBottomWidth) > 0)
+          }
+          const ancItem = node.parentElement ? node.parentElement.closest(itemSelector) : null
+          if (ancItem && menu.contains(ancItem)) return false
+          return nr.width > 2 && nr.height > 2
+        })
+        const separators = []
+        const items = []
+        const groups = []
+        let currentGroup = 0
+        let started = false
+        for (const node of nodes) {
+          if (node.matches(sepSelector)) {
+            separators.push(node)
+            if (started) groups.push(currentGroup)
+            currentGroup = 0
+            started = true
+          } else {
+            items.push(node)
+            currentGroup++
+            started = true
+          }
+        }
+        if (currentGroup > 0) groups.push(currentGroup)
+        if (separators.length >= 2 && items.length > 0 && (separators.length >= items.length / 3 || groups.some((count) => count <= 1))) {
+          report('menu-divider-fragmentation', [menu, ...separators], {
+            separators: separators.length,
+            items: items.length,
+            groups,
+          })
+        }
+      }
+    }
+
+    function dialogScrollBloat() {
+      const dialogs = elements.filter((el) => el.matches('[role="dialog"]'))
+      for (const dialog of dialogs) {
+        const dRect = visibleRect(dialog)
+        if (!dRect) continue
+        const dStyle = view.getComputedStyle(dialog)
+        if (!/hidden|clip/.test(dStyle.overflowY) && dialog.clientHeight >= 240 && dialog.scrollHeight > dialog.clientHeight * 1.6) {
+          report('dialog-scroll-bloat', [dialog], {
+            clientHeight: dialog.clientHeight,
+            scrollHeight: dialog.scrollHeight,
+            ratio: Math.round((dialog.scrollHeight / dialog.clientHeight) * 100) / 100,
+          })
+          continue
+        }
+        const minPaneWidth = Math.min(240, (dRect.right - dRect.left) * 0.45)
+        const scrollers = elements
+          .filter((el) =>
+            el !== dialog
+            && dialog.contains(el)
+            && el.closest('[role="dialog"]') === dialog
+            && /auto|scroll/.test(view.getComputedStyle(el).overflowY)
+            && !el.matches('[role="listbox"], [role="menu"], [role="tree"], [role="log"]')
+            && el.clientHeight >= 240
+            && el.clientWidth >= minPaneWidth,
+          )
+          .sort((a, b) =>
+            b.scrollHeight / b.clientHeight - a.scrollHeight / a.clientHeight
+            || b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight,
+          )
+        const primary = scrollers[0]
+        if (primary && primary.scrollHeight > primary.clientHeight * 1.6) {
+          report('dialog-scroll-bloat', [dialog, primary], {
+            clientHeight: primary.clientHeight,
+            scrollHeight: primary.scrollHeight,
+            ratio: Math.round((primary.scrollHeight / primary.clientHeight) * 100) / 100,
+          })
+        }
+      }
+    }
+
+    function surfaceCollision() {
+      const overlaySelector = '[role="dialog"], [role="menu"], [role="listbox"]'
+      const inputSelector = 'textarea, [contenteditable="true"], input:not([type="hidden"])'
+      const isFloating = (overlay, oRect) => {
+        const oArea = area(oRect)
+        for (let cur = overlay, depth = 0; cur && cur !== doc.body && cur !== doc.documentElement && depth < 4; cur = cur.parentElement, depth++) {
+          const cr = cur.getBoundingClientRect()
+          if (cr.width * cr.height > oArea * 1.8 && cur !== overlay) break
+          const pos = view.getComputedStyle(cur).position
+          if (pos === 'fixed' || pos === 'absolute') return true
+        }
+        return false
+      }
+      const overlays = elements.filter((el) => el.matches(overlaySelector))
+      for (const overlay of overlays) {
+        if (overlay.getAttribute('aria-modal') === 'true') continue
+        const oRect = visibleRect(overlay)
+        if (!oRect || !isFloating(overlay, oRect)) continue
+        const hasModalScrim = elements.some((el) => {
+          if (overlay.contains(el) || el.contains(overlay)) return false
+          const cs = view.getComputedStyle(el)
+          if (cs.position !== 'fixed' || cs.pointerEvents === 'none') return false
+          if (!cs.backgroundColor || cs.backgroundColor === 'transparent' || cs.backgroundColor === 'rgba(0, 0, 0, 0)') return false
+          const r = visibleRect(el)
+          return Boolean(r && area(intersect(r, viewport)) >= area(viewport) * 0.85)
+        })
+        if (hasModalScrim) continue
+
+        const externalInputs = elements.filter((el) =>
+          el.matches(inputSelector) && !el.disabled && !overlay.contains(el) && !el.contains(overlay),
+        )
+        const intersectedInputs = new Set()
+        for (const inp of externalInputs) {
+          const iRect = visibleRect(inp)
+          if (iRect && area(intersect(oRect, iRect)) > 4) {
+            intersectedInputs.add(inp)
+            report('surface-collision', [overlay, inp], { kind: 'input-intersection' })
+          }
+        }
+
+        const panelCandidates = elements.filter((el) => {
+          if (!el.matches('section, aside, [role="complementary"], [role="region"], div')) return false
+          if (overlay.contains(el) || el.contains(overlay)) return false
+          const pRect = visibleRect(el)
+          if (!pRect) return false
+          const pw = pRect.right - pRect.left
+          const ph = pRect.bottom - pRect.top
+          if (pw < 180 || ph < 180 || area(pRect) > area(viewport) * 0.65) return false
+          if (area(intersect(oRect, pRect)) < area(pRect) * 0.25) return false
+          return externalInputs.some((inp) => {
+            if (!el.contains(inp) || intersectedInputs.has(inp)) return false
+            const ir = visibleRect(inp)
+            return Boolean(ir && area(ir) - area(intersect(oRect, ir)) >= area(ir) * 0.5)
+          })
+        })
+        const outermostPanels = panelCandidates.filter((panel) =>
+          !panelCandidates.some((anc) => anc !== panel && anc.contains(panel)),
+        )
+        for (const panel of outermostPanels) {
+          const pRect = visibleRect(panel)
+          const exposedInput = externalInputs.find((inp) => {
+            if (!panel.contains(inp) || intersectedInputs.has(inp)) return false
+            const ir = visibleRect(inp)
+            return Boolean(ir && area(ir) - area(intersect(oRect, ir)) >= area(ir) * 0.5)
+          })
+          if (pRect && exposedInput) {
+            report('surface-collision', [overlay, panel, exposedInput], {
+              kind: 'sibling-panel-coverage',
+              coverage: Math.round((area(intersect(oRect, pRect)) / area(pRect)) * 100) / 100,
+            })
+          }
+        }
+      }
+    }
+
     if (config.duplicateNearbyHeader) duplicateNearbyHeader()
     if (config.duplicateActionBar) duplicateActionBar()
     if (config.duplicatePersonaStage) duplicatePersonaStage()
+    if (config.toolbarGeometryDrift) toolbarGeometryDrift()
+    if (config.toolbarDensityOverload) toolbarDensityOverload()
+    if (config.ellipsisTruncationBurst) ellipsisTruncationBurst()
+    if (config.menuDividerFragmentation) menuDividerFragmentation()
+    if (config.dialogScrollBloat) dialogScrollBloat()
+    if (config.surfaceCollision) surfaceCollision()
     return { label, findings }
   }, { config: { ...DEFAULT_RULES, ...rules }, label })
 }

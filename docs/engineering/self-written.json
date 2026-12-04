@@ -753,6 +753,10 @@
       "reason": "模型档案的家族到品牌图标的对照：键是我们档案的 family，图本身取自现成的 Lobe Icons 图标库，这里只写我们档案到图的对应"
     },
     {
+      "path": "src/config/assistantIcons*",
+      "reason": "外部 AI 助手、MCP 与本机运行时的官方品牌图标对照：键是 Nomi 设置域的助手 / 运行时标识，图本身取自现成的 @lobehub/icons-static-svg 图标库，这里只写映射"
+    },
+    {
       "path": "src/config/modelBoxPreference*",
       "reason": "模型框偏好：画布模型下拉框的展示偏好（渲染层）"
     },
@@ -1429,6 +1433,7 @@
       "status": "to-replace",
       "plan": "docs/plan/2026-10-05-mcp-official-sdk.md",
       "paths": [
+        "electron/capabilityCore/mcpInputValidationDetails.ts",
         "electron/capabilityCore/mcpProtocol.ts",
         "electron/capabilityCore/mcpStdioServer.ts",
         "electron/capabilityCore/mcpNodeLauncher.ts",

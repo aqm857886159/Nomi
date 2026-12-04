@@ -50,17 +50,20 @@ type RpcPublicErrorDetails = Readonly<{
   code: RpcPublicErrorCode
   nextAction?: string
   capability?: RpcPublicCapability
+  details?: Readonly<Record<string, unknown>>
 }>
 
 export class RpcError extends Error {
   readonly code?: RpcPublicErrorCode
   readonly nextAction?: string
   readonly capability?: RpcPublicCapability
+  readonly details?: Readonly<Record<string, unknown>>
 
   constructor(message: string, readonly httpStatus: number, details?: RpcPublicErrorDetails) {
     super(message)
     this.code = details?.code
     this.nextAction = details?.nextAction
     this.capability = details?.capability
+    this.details = details?.details
   }
 }

@@ -393,10 +393,12 @@ async function runRound({ locale, scheme, tag, projectName }) {
       }, AGENT_PANEL)
       check(`${BOARD.tight} 1100（面板 340）：Skill 带字`, wide.skillTextShown === true, JSON.stringify(wide))
       check(`${BOARD.tight} 1100（面板 340）：发送钮在输入框里、这一排不溢出`, wide.sendInside === true && wide.rowOverflow === 0, JSON.stringify(wide))
-      // 基线是「停靠」钮本身：getAttribute 先要找到这颗钮（找不到就超时报错），再看它身上没有「放不下」的标。
+      // 1100 停靠态下切到小窗，验证「停靠」钮可点不灰，再切回停靠。
+      await clickOrFail(win.locator(`${AGENT_PANEL} [data-agent-form-to="float"]`).first(), '1100 停靠切小窗核验停靠钮')
       const dockButton = await rectOf(win, `${AGENT_PANEL} [data-agent-form-to="dock"]`)
       const blockedAttr = await win.locator(`${AGENT_PANEL} [data-agent-form-to="dock"]`).first().getAttribute('data-agent-form-blocked', { timeout: DEFAULT_TIMEOUT_MS })
       check(`${BOARD.dockDisabled} 1100：「停靠」不灰`, dockButton !== null && blockedAttr === null, `${JSON.stringify(dockButton)} blocked=${blockedAttr}`)
+      await clickOrFail(win.locator(`${AGENT_PANEL} [data-agent-form-to="dock"]`).first(), '1100 切回停靠')
     }
 
     // ── 700：点顶栏 Nomi 入口开浮窗 → 「停靠」变灰并说为什么 → 收起 → 等你确认出角标 ──

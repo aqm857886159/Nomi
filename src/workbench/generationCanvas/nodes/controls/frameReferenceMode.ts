@@ -1,0 +1,50 @@
+import type { ArchetypeMode, ModelArchetype } from '../../../../../electron/shared/modelArchetypes'
+import { modeForInputs, modeTakesAllInputs } from '../../../../../electron/shared/modelArchetypes/modeForInputs'
+import { mentionUrlsInOrder } from '../../../assets/promptMentions'
+import { referenceAssetKindForNode } from '../../agent/referenceEdgeCapability'
+import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
+import { nextEdgeOrderForTarget, sortEdgesByOrder } from '../../model/graphOps'
+import { resolveReferencePlacement } from '../../runner/referenceSlots'
+import type { ComposerGraph } from '../composerGraphSnapshot'
+import { collectModeInputs } from './archetypeMeta'
+
+/** Only an explicit selection may repurpose wired frames. An @ gesture never runs this transition. */
+export function frameReferenceMode(node: GenerationCanvasNode, archetype: ModelArchetype, mode: ArchetypeMode, graph: ComposerGraph) {
+  const hasFrameSlot = mode.slots.some(slot => slot.kind === 'first_frame' || slot.kind === 'last_frame')
+  const imageSlot = mode.slots.find(slot => slot.kind === 'image_ref')
+  if (hasFrameSlot && !imageSlot && mentionUrlsInOrder(node.prompt || '').length) {
+    return { kind: 'blocked', reason: 'editMentionsFirst' } as const
+  }
+  if (!imageSlot || hasFrameSlot || !['reference', 'multimodal', 'character'].includes(String(mode.intent))) return null
+  const incoming = graph.edges.filter(edge => edge.target === node.id && !edge.targetParamKey)
+  const frames = sortEdgesByOrder(incoming).filter(edge => edge.mode === 'first_frame' || edge.mode === 'last_frame')
+  if (!frames.length) return null
+  // A relay video, a group's inherited role, or two simultaneous roles on the same source cannot be
+  // reinterpreted as ordinary image references without changing or discarding another user choice.
+  const sourceIds = new Set(frames.map(edge => edge.source))
+  const sources = new Map(graph.nodes.map(source => [source.id, source]))
+  if (incoming.filter(edge => sourceIds.has(edge.source)).length !== sourceIds.size || frames.some(edge => {
+    const source = sources.get(edge.source)
+    return edge.viaGroupId || !source || referenceAssetKindForNode(source) !== 'image'
+  })) return { kind: 'blocked', reason: 'adjustFrameLinks' } as const
+
+  const ordered = [...frames.filter(edge => edge.mode === 'first_frame'), ...frames.filter(edge => edge.mode === 'last_frame')]
+  const baseOrder = nextEdgeOrderForTarget(incoming, node.id)
+  const changes = new Map(ordered.map((edge, index) => [edge.id, { ...edge, mode: 'reference' as const, order: baseOrder + index }]))
+  const edges = graph.edges.map(edge => changes.get(edge.id) ?? edge)
+  const { inputs, firstFrameEmpty } = collectModeInputs(node, { nodes: graph.nodes, edges })
+  const selected = modeForInputs(archetype, inputs, { modeId: mode.id, chosenBy: 'human' }, { firstFrameEmpty })
+  if (selected.mode.id !== mode.id || !modeTakesAllInputs(mode, inputs, { firstFrameEmpty })) return { kind: 'blocked', reason: 'adjustFrameLinks' } as const
+  // Frame slots order uploads and wires together. Reference arrays reserve positions for wires
+  // first. Compare the actual placements, so an upload-first / wired-last pair cannot silently swap.
+  const before = resolveReferencePlacement(node, graph.nodes, graph.edges).slots
+  const after = resolveReferencePlacement(node, graph.nodes, edges, { layout: mode }).slots.find(slot => slot.slotKind === 'image_ref')!
+  const beforeFrames = ['first_frame', 'last_frame'].flatMap(kind => before.find(slot => slot.slotKind === kind)?.fills ?? [])
+  const positions = beforeFrames.map(fill => after.fills.findIndex(candidate => fill.url
+    ? candidate.url === fill.url
+    : candidate.origin.type === 'edge' && fill.origin.type === 'edge' && candidate.origin.sourceNodeId === fill.origin.sourceNodeId))
+  if (positions.some((position, index) => position < 0 || (index > 0 && position <= positions[index - 1]!))) {
+    return { kind: 'blocked', reason: 'adjustFrameLinks' } as const
+  }
+  return { kind: 'convert', edges, changes } as const
+}

@@ -65,7 +65,7 @@ export function createLaneHostDrive(deps: {
   options: OpenLaneOptions;
   model: Model<Api>;
   models: Models;
-  thinkingLevel: LaneThinkingLevel;
+  getThinkingLevel: () => LaneThinkingLevel;
   compactionSettings: CompactionSettings;
   retryPolicy: RetryPolicy;
   turn: ReturnType<typeof createLaneTurnBudget>;
@@ -89,7 +89,7 @@ export function createLaneHostDrive(deps: {
   interrupted: ReturnType<typeof interruptedToolCalls>;
 }) {
   const {
-    laneName, session, sessionId, history, options, model, models, thinkingLevel,
+    laneName, session, sessionId, history, options, model, models, getThinkingLevel,
     compactionSettings, retryPolicy, turn, failures, toolInput, gate, toolAccessDenial,
     trace, executableTools, registeredToolNames, initialPrompt, renderModelIndex, systemPromptForRun,
     pendingSteer, pendingFollowUp, consumedQueueIds,
@@ -239,7 +239,7 @@ export function createLaneHostDrive(deps: {
     initialState: {
       systemPrompt: initialPrompt,
       model,
-      thinkingLevel,
+      thinkingLevel: getThinkingLevel(),
       tools: executableTools(),
       messages: session.buildSessionContext().messages,
     },
@@ -295,7 +295,7 @@ export function createLaneHostDrive(deps: {
       return {
         context: nextContext,
         model,
-        thinkingLevel,
+        thinkingLevel: getThinkingLevel(),
       };
     },
     prepareNextTurnWithContext: async (turnCtx, signal) => {
@@ -315,7 +315,7 @@ export function createLaneHostDrive(deps: {
         ...turnCtx,
         context: nextContext,
         model,
-        thinkingLevel,
+        thinkingLevel: getThinkingLevel(),
       };
     },
     beforeToolCall: async ({ toolCall, args }, signal) =>
@@ -465,6 +465,7 @@ export function createLaneHostDrive(deps: {
         }
         op.lastAssistant = undefined;
         const currentCtx = await buildRequestContext(session.buildSessionContext().messages);
+        agent.state.thinkingLevel = getThinkingLevel();
         agent.state.tools = currentCtx.tools;
         agent.state.messages = currentCtx.messages;
         await agent.continue();
@@ -605,6 +606,9 @@ export function createLaneHostDrive(deps: {
     agent,
     observations,
     entryIdByMessage,
+    setThinkingLevel: (next: LaneThinkingLevel) => {
+      agent.state.thinkingLevel = next;
+    },
     getLiveOperation: () => liveOperation,
     hasActiveDrive: () => activeDrivePromise !== null,
     waitActiveDrive: async () => {

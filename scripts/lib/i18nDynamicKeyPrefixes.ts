@@ -48,6 +48,7 @@ export const DYNAMIC_KEY_PREFIXES: DynamicPrefix[] = [
   { prefix: 'creationAi.rewrite.language', members: Object.keys(REWRITE_TRANSLATE_INSTRUCTIONS), why: '动态: 「翻译 ▾」展开的目标语言选项按 id 取标签;枚举来源: rewritePrompt.ts 的 REWRITE_TRANSLATE_INSTRUCTIONS 的键' },
   // ── agentPanelV4 ──
   { prefix: 'agentPanelV4.permission', why: "动态: Agent 面板 v4 的权限两档;枚举来源: PermissionTier = ProjectAgentApprovalPolicy['mode'] 的 request/direct(permission.* 词条)" },
+  { prefix: 'agentPanelV4.permissionShort', why: "动态: Agent 面板 v4 权限两档在底部输入栏的短标签;枚举来源: 同上两档(permissionShort.* 词条)" },
   { prefix: 'agentPanelV4.permissionWhy', why: "动态: 权限两档各自的一行灰字;枚举来源: 同上两档(permissionWhy.* 词条)" },
   { prefix: 'creationAi.mode', why: '动态: 创作助手模式 id;枚举来源: listCreationAiModes() 的内置 mode.id(CreationPromptPicker 用 `creationAi.mode.${id}` 再接 .label/.short/.title/.description)' },
   // ── antigravity ──

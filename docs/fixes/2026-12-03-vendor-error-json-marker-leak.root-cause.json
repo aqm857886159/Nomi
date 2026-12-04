@@ -1,0 +1,328 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-03-vendor-error-json-marker-leak",
+  "problem_type": "Legacy [vendor-error:{...}] wire markers leak raw JSON serialization into UI failure surfaces",
+  "symptom": "Seeded and persisted Shot 06 failure string '[vendor-error:{\"provider\":\"apimart\",\"code\":\"1301\",\"status\":400,\"message\":\"内容安全审核拒绝：画面描述含违规敏感元素\"}] ...' leaks raw '[vendor-error:{...}]' JSON onto GenerationList, GenerationStatusBar, TaskCenterRow, and NodeErrorCard.",
+  "direct_cause": "electron/shared/generationFailureWire.ts only recognized NOMI_VENDOR_ERR_B64:: base64 IPC markers in parseVendorErrorFromMessage and stripVendorErrorMarker, leaving legacy/JSON [vendor-error:{...}] prefixes unparsed and unstripped, while detectContentModerationTarget did not recognize '内容安全审核拒绝'.",
+  "class_root": "The shared failure wire boundary failed to normalize both current base64 IPC markers and legacy JSON [vendor-error:{...}] envelopes into VendorErrorStructuredLite and clean display text before classification and UI projection.",
+  "affected_population": [
+    "Canvas, generation list, TaskCenter, and observability consumers reading persisted or seeded [vendor-error:{...}] error strings."
+  ],
+  "scope_paths": [
+    "electron/shared/generationFailureWire.ts",
+    "electron/shared/generationFailureDetect.ts"
+  ],
+  "entry_points": [
+    "Persisted node.error, queue entry.error, and generation failure wire messages read by decideGenerationFailure / classifyGenerationError."
+  ],
+  "external_sources": [],
+  "internal_only_reason": "The [vendor-error:{...}] wire envelope and Nomi failure decision schema are internal to Nomi.",
+  "invariants": [
+    "Every valid [vendor-error:{...}] JSON envelope is parsed into VendorErrorStructuredLite (mapping provider->vendorKey, status->httpStatus, code->upstreamCode, message->upstreamMsg) at the single shared wire boundary.",
+    "stripVendorErrorMarker removes both NOMI_VENDOR_ERR_B64:: and [vendor-error:{...}] markers from display/raw strings so no UI surface ever displays raw '[vendor-error:' serialization.",
+    "Moderation rejections phrasing '内容安全审核拒绝' classify as content-policy without triggering on pending-review or conditional sentences."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/generationFailureWire.ts",
+    "tests": [
+      "electron/shared/generationFailureWire.test.ts"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2026-12-31",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "STRUCTURED_KINDS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/generationFailureDetect.ts",
+      "symbol": "VendorErrorStructuredLite"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/generationFailureWire.ts",
+      "symbol": "VendorErrorStructuredLite"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/generationTelemetry.ts",
+      "symbol": "VendorErrorStructuredLite"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneTrace.mts",
+      "symbol": "parseVendorErrorFromMessage"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneTraceRecorder.mts",
+      "symbol": "parseVendorErrorFromMessage"
+    },
+    {
+      "kind": "write",
+      "path": "electron/ai/runtimeVendorError.ts",
+      "symbol": "containsHtmlMarkup"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolErrorResults.ts",
+      "symbol": "confirmPublicError"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionGenerationMaterialization.ts",
+      "symbol": "parseVendorErrorFromMessage"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "cleanProviderMessage"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "parseVendorErrorFromMessage"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "stripVendorErrorMarker"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "vendorOriginatedText"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "detectMissingImageReference"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "detectModelRetired"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "detectModelKindMismatch"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "detectNoTextBrain"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "detectAccountGate"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "detectModelUnavailableUpstream"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "detectModelNotOpen"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "detectImageRouteDisabled"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "detectBalance"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "detectContextLengthExceeded"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "detectAssetTooLarge"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "detectAssetUploadFailed"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "detectContentModerationTarget"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "detectLegacyErrorKind"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "legacyEvidence"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "unknownCopyParams"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "extractReadableErrorLine"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "isTechnicalErrorLine"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "isInLocale"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "truncateLine"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailure.ts",
+      "symbol": "confirmPublicError"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailureDetect.ts",
+      "symbol": "containsHtmlMarkup"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailureDetect.ts",
+      "symbol": "isTechnicalErrorLine"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailureDetect.ts",
+      "symbol": "legacyEvidence"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailureDetect.ts",
+      "symbol": "parseTaskFailureMessage"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/api/generationTelemetry.ts",
+      "symbol": "parseVendorErrorFromMessage"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/api/taskApi.ts",
+      "symbol": "stripVendorErrorMarker"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "parseVendorErrorFromMessage"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResultParse.ts",
+      "symbol": "formatTaskFailureMessage"
+    }
+  ],
+  "door_reduction": {
+    "before": 42,
+    "after": 42,
+    "why_not": "The 42 doors represent read/write consumers across main, agentLane, productionRun, and renderer observability that all consume the single shared boundary in generationFailureWire.ts / generationFailureDetect.ts / generationFailure.ts; each caller serves a distinct lifecycle surface while delegating wire parsing and stripping to this one owner."
+  },
+  "generality_proof": "All renderer and main-process failure consumers (GenerationStatusBar, TaskCenterRow, NodeErrorCard, GenerationList, telemetry) read error messages through generationFailureWire / generationFailure; normalizing legacy JSON markers at that shared boundary eliminates raw marker leaks for any provider, code, status, or nested message payload.",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/generationFailureWire.ts",
+      "symbol": "parseVendorErrorFromMessage",
+      "responsibility": "Single shared parser for both NOMI_VENDOR_ERR_B64:: and [vendor-error:{...}] JSON markers."
+    },
+    {
+      "path": "electron/shared/generationFailureWire.ts",
+      "symbol": "stripVendorErrorMarker",
+      "responsibility": "Single shared sanitizer stripping both IPC and legacy [vendor-error:{...}] envelopes from human-facing text."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/observability/classifyError.ts",
+      "entry_point": "classifyGenerationError",
+      "disposition": "enforced",
+      "evidence": "Delegates to decideGenerationFailure which parses and strips via electron/shared/generationFailureWire.ts."
+    },
+    {
+      "path": "src/workbench/taskCenter/taskCenterEntries.ts",
+      "entry_point": "buildTaskCenterView",
+      "disposition": "enforced",
+      "evidence": "Calls classifyGenerationError so TaskCenterRow phaseText never contains raw [vendor-error:{...}] markers."
+    },
+    {
+      "path": "src/workbench/api/taskApi.ts",
+      "entry_point": "stripVendorErrorMarker",
+      "disposition": "enforced",
+      "evidence": "Calls stripVendorErrorMarker from electron/shared/generationFailure directly."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any persisted or upstream [vendor-error:{...}] payload across providers or UI surfaces would leak raw JSON whenever it bypassed the base64 IPC encoder.",
+    "same_class_scan": [
+      "Scanned all callers of parseVendorErrorFromMessage, stripVendorErrorMarker, decideGenerationFailure, and classifyGenerationError via scripts/door-map.mjs.",
+      "Verified GenerationStatusBar, TaskCenterRow, NodeErrorReport, and GenerationListParts all project via decideGenerationFailure / classifyGenerationError."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/generationFailureWire.ts",
+    "invariant": "parseVendorErrorFromMessage and stripVendorErrorMarker handle both NOMI_VENDOR_ERR_B64:: and [vendor-error:{...}] at the single shared wire boundary.",
+    "failure_mode": "Malformed JSON markers return null from parseVendorErrorFromMessage without fabricating fields; valid markers are always extracted and stripped before UI projection.",
+    "exception_policy": "none",
+    "strategy": "Unify legacy [vendor-error:{...}] JSON parsing and stripping inside electron/shared/generationFailureWire.ts so every downstream classifier and surface shares one normalized boundary.",
+    "artifacts": [
+      "electron/shared/generationFailureWire.ts",
+      "electron/shared/generationFailureDetect.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/shared/generationFailureWire.test.ts",
+    "src/workbench/observability/generationFailureSurfaces.test.tsx"
+  ],
+  "class_regression_tests": [
+    "electron/shared/generationFailureWire.test.ts",
+    "src/workbench/observability/generationFailureSurfaces.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "Extends the single shared wire parser/stripper in place without introducing a parallel fallback path."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Uses built-in JSON.parse and Nomi's own categorizeVendorFailure table with zero new dependencies.",
+    "exit_criteria": []
+  },
+  "migration": "Existing persisted/seeded [vendor-error:{...}] strings are normalized dynamically at read/classification time without mutating stored project files.",
+  "residual_risks": [
+    "Truncated or syntactically invalid [vendor-error:{... strings are intentionally rejected by the JSON parser rather than heuristically stripped."
+  ]
+}

@@ -1,0 +1,264 @@
+{
+  "board": "UxU3CrossPage",
+  "stage": "built",
+  "approvedOn": "2026-12-02",
+  "approval": {
+    "date": "2026-12-02",
+    "quote": "Batch U-3（Issue #1762）：压缩设置「通用」页签为 Linear 风格水平行（固定 800×600px 外壳不变，scrollHeight/clientHeight <= 1.45×）、提示词预设浮层去截断且置于输入框上方零遮挡、收紧创作与预览空白态并将画布未配置模型接入改为原地打开设置 › 模型。",
+    "source": "2026-12-02 Issue #1762 Batch U-3 跨页体验收口派工与 ux:sweep 实测基线。",
+    "canvas": "仓库内：本目录 source/board.html 与 Playwright 渲染的 preview/*.png（浅色/深色、中文/英文双轨高保真稿）。"
+  },
+  "artboards": [
+    "01-general-light-zh",
+    "02-general-dark-zh",
+    "03-presets-light-en",
+    "04-empty-states-dark-en"
+  ],
+  "designIntent": "在不破坏 800×600px 零跳动设置外框（Δheight === 0px）与既有新手引导契约的前提下，成批收敛四类跨页体验摩擦：① 将设置「通用」页签的堆叠块重构为紧凑左右水平行并折叠关闭态热键面板与冗长辅助文案，使滚动比从 2.11× 压至 ≤1.45×（dialog-scroll-bloat === 0）；② 将节点提示词预设浮层改为 composer 卡上方弹出（side=\"top\" + composer 卡 anchorRect）并移除单行激进省略截断（ellipsis-truncation-burst === 0，surface-collision === 0）；③ 收紧空白项目「创作」首屏起始引导与「预览」空白舞台视觉噪音，画布未配置模型快捷入口改为原地打开设置 › 模型；④ 在通用 _feel.mjs 扫描器中按 aria-modal=\"true\" 作用域收窄 blocked-interaction，消除打开模态遮罩时底层页面 44 条背景误报。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "Runway",
+      "screenshotSha256": "dc0b1333255316181d5267132077e6781649f48cad3e1836e4675def5621822e",
+      "seenOn": "2026-12-02",
+      "differences": [
+        {
+          "what": "设置通用项采用固定外框内紧凑水平分组行，热键未开启时不常驻整块按键矩阵",
+          "why": "Nomi 设置窗锁定 800×600px 零跳动框架，压缩垂直冗余可直接消除 2.11× 滚动膨胀，让创作者一屏扫完高频偏好。"
+        },
+        {
+          "what": "画布节点提示词预设浮层向上锚定在生成卡外缘且保留可读双行摘要",
+          "why": "避免遮挡正在输入的提示词编辑框，同时让中文/英文预设名与作用一眼可读而不靠单行省略号猜测。"
+        }
+      ]
+    },
+    {
+      "url": "https://mobbin.com/screens/d4e47b31-9152-40c7-a400-c6725e8de647?utm_source=antigravity&utm_medium=ai-assistant&utm_source_platform=mcp",
+      "takeaway": "Linear Preferences 将每项偏好收成严格对齐的水平行（左栏标题 + 1 行简短说明，右栏紧凑开关/分段控件），分组间距克制，避免多段说明与大块内嵌卡片拉长页面。",
+      "decisionImpact": "决定将设置「通用」页签中的截图热键、提醒音事件复选框与隐私诊断统一重构为 Linear 式水平紧凑行，折叠关闭态热键选择与冗余说明，压低 scrollHeight/clientHeight 至 ≤1.45×。"
+    },
+    {
+      "url": "https://mobbin.com/screens/4c03063e-692f-4199-a6f4-052c97f7417a?utm_source=antigravity&utm_medium=ai-assistant&utm_source_platform=mcp",
+      "takeaway": "Framer 的面板浮层与空白画布态严格遵守不遮挡活跃输入区、列表项保留清晰可读标题与摘要、空白舞台保持克制居中提示而非噪点背景或空洞白板。",
+      "decisionImpact": "决定将节点提示词预设浮层改为 composer 卡上方弹出并移除单行 CSS 省略截断，同时收紧创作空文档起始引导与预览空白舞台背景。"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "设置弹窗固定 800×600px 零跳动外框（Δheight === 0px）与 6 页签结构",
+      "source": "docs/design/boards/2026-11-29-settings-redesign/SettingsRedesign.board.json",
+      "stillValid": "算数；本轮完全保留 800×600px 外框与 6 页签，只压缩「通用」页签内部垂直排版密度。"
+    },
+    {
+      "what": "全局截图热键默认关闭，且需在文案中明确默认关与 macOS 屏幕录制权限",
+      "source": "2026-08-02 用户拍板与 tests/ux/screenshot-hotkey.walk.mjs",
+      "stillValid": "算数；默认关并保留核心说明文案，仅在开启后展开 4 组快捷键选择器。"
+    },
+    {
+      "what": "新手引导图片节点主发送位「连接模型」打开整窗 APIMart 连接大页",
+      "source": "tests/ux/t5-onboarding-s6.walk.mjs & tests/ux/t5-onboarding-s7a.walk.mjs",
+      "stillValid": "算数；保留新手引导主按钮契约，仅将文本节点下拉/未配置快捷入口与节点报错卡模型接入改为原地打开设置 › 模型。"
+    }
+  ],
+  "components": [
+    "src/workbench/settings/SettingsDialog.tsx",
+    "src/workbench/generationCanvas/nodes/NodeEffectChips.tsx",
+    "src/workbench/library/LibraryPicker.tsx",
+    "src/workbench/creation/WorkbenchEditor.tsx",
+    "src/workbench/preview/TimelinePreview.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "工作台主界面设置弹窗（NomiStudioApp）",
+      "files": [
+        "src/workbench/NomiStudioApp.tsx"
+      ],
+      "board": "UxU3CrossPage",
+      "element": "u3.settings.general-compact"
+    },
+    {
+      "place": "设计实验室设置弹窗态（04-dialogs）",
+      "files": [
+        "src/devlab/designLab/primitivesSurfaces/states/04-dialogs.tsx"
+      ],
+      "board": "UxU3CrossPage",
+      "element": "u3.settings.general-compact"
+    },
+    {
+      "place": "画布节点生成框提示词预设入口（NodeGenerationComposer）",
+      "files": [
+        "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx"
+      ],
+      "board": "UxU3CrossPage",
+      "element": "u3.composer.prompt-presets"
+    },
+    {
+      "place": "节点预设菜单调用共用 LibraryPicker（NodeEffectChips）",
+      "files": [
+        "src/workbench/generationCanvas/nodes/NodeEffectChips.tsx"
+      ],
+      "board": "UxU3CrossPage",
+      "element": "u3.composer.prompt-presets"
+    },
+    {
+      "place": "Agent 面板斜杠/技能选择器共用 LibraryPicker（AgentPanelV4Composer）",
+      "files": [
+        "src/workbench/ai/v4/AgentPanelV4Composer.tsx"
+      ],
+      "board": "UxU3CrossPage",
+      "element": "u3.composer.prompt-presets"
+    },
+    {
+      "place": "创作工作区文稿编辑器（CreationWorkspace）",
+      "files": [
+        "src/workbench/creation/CreationWorkspace.tsx"
+      ],
+      "board": "UxU3CrossPage",
+      "element": "u3.creation.empty-starter"
+    },
+    {
+      "place": "设计实验室创作改写验证屏（CreationAiRewriteStage）",
+      "files": [
+        "src/devlab/designLab/creationAiRewrite/CreationAiRewriteStage.tsx"
+      ],
+      "board": "UxU3CrossPage",
+      "element": "u3.creation.empty-starter"
+    },
+    {
+      "place": "预览工作区播放器舞台（PreviewWorkspace）",
+      "files": [
+        "src/workbench/preview/PreviewWorkspace.tsx"
+      ],
+      "board": "UxU3CrossPage",
+      "element": "u3.preview.empty-stage"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/workbench/settings/useSettingsDialogController.ts",
+      "reason": "仅引用 SettingsTab / SettingsInitialSection 类型，不直接渲染 SettingsDialog"
+    },
+    {
+      "file": "src/workbench/ai/resident/agentSlashMenu.ts",
+      "reason": "仅 import type LibraryPickerHandle / LibraryPickerKeyEvent，无运行时渲染"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "设置「通用」页签内容滚动容器",
+      "max": "全部 8 个通用偏好项同时渲染（含热键关闭/开启、提醒音 3 个事件、遥测与诊断包）",
+      "source": "src/workbench/settings/SettingsDialog.tsx 与 2026-12-02 ux:sweep 实测（原 1147/544 = 2.11×）",
+      "layout": "固定 800×600px 外壳不变；内部收紧分组间距与水平行高，热键默认折叠仅显示当前快捷键徽章、提醒音 3 个事件单行横向排列，确保 scrollHeight / clientHeight ≤ 1.45×。",
+      "board": "UxU3CrossPage",
+      "element": "u3.settings.general-compact"
+    },
+    {
+      "where": "节点提示词预设浮层（LibraryPicker）长标题与长提示词摘要",
+      "max": "40+ 条内置/公开提示词，单条 prompt 正文可达 200+ 字符",
+      "source": "src/workbench/promptLibrary/usePromptLibrary.ts 与 src/workbench/library/LibraryPicker.tsx",
+      "layout": "浮层宽 360px、以 composer 卡为 anchorRect 优先在上方弹出（side=\"top\"，gap=8）；标题自然换行不加单行 ellipsis，摘要按词/字边界截断至可读短句（≤68 字）不触发 CSS ellipsis 与 clipped-content，悬停 HoverCard 查看完整全文。",
+      "board": "UxU3CrossPage",
+      "element": "u3.composer.prompt-presets"
+    },
+    {
+      "where": "空白项目「创作」与「预览」空态区域",
+      "max": "1440×900 宽屏与窄屏双轨下的空文档 / 空时间轴",
+      "source": "src/workbench/creation/WorkbenchEditor.tsx 与 src/workbench/preview/TimelinePreview.tsx",
+      "layout": "创作空文档在编辑区居中呈现轻量可点击起始卡（不阻断原生 Tiptap 输入与选区），预览空舞台采用克制浅底居中提示卡片，不堆砌过多控件或噪点纹理。",
+      "board": "UxU3CrossPage",
+      "element": "u3.creation.empty-starter"
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "设置「通用」页签全部 8 项偏好（外观/语言/画布手势/截图热键/提醒音/遥测/诊断包/Agent 记录）",
+      "before": "堆叠多行块与常驻关闭态热键矩阵，scrollHeight 达 1147px（2.11×）",
+      "after": "u3.settings.general-compact",
+      "placement": "direct",
+      "ifRemoved": "用户无法调整主题、语言、画布手势、热键或导出诊断包"
+    },
+    {
+      "function": "节点提示词预设选择器（NodeEffectChips + LibraryPicker）",
+      "before": "默认向下方展开与输入框碰撞，且列表项单行 truncate 导致批量省略号截断",
+      "after": "u3.composer.prompt-presets",
+      "placement": "direct",
+      "ifRemoved": "用户无法在画布节点里快速搜索和套用提示词预设"
+    },
+    {
+      "function": "空白项目创作首屏与预览空舞台",
+      "before": "创作空页大面积留白仅左上角一行淡字；预览空舞台带斜纹底且居中文案略显生硬",
+      "after": "u3.creation.empty-starter",
+      "placement": "direct",
+      "ifRemoved": "新开空白项目时创作者不知道如何开始写作或把镜头排入预览"
+    },
+    {
+      "function": "画布未配置模型快捷接入（TextNodeComposer 与节点报错卡）",
+      "before": "点击后直接跳离画布进入整窗 APIMart 配置大页，打断画布上下文",
+      "after": "u3.canvas.inplace-model-connect",
+      "placement": "direct",
+      "ifRemoved": "未配置模型时无法原地打开设置 › 模型完成接入"
+    }
+  ],
+  "elements": [
+    {
+      "id": "u3.settings.general-compact",
+      "artboard": "01-general-light-zh",
+      "label": "设置「通用」紧凑水平行布局（保持 800×600px 外框零跳动，scrollHeight/clientHeight ≤ 1.45×）",
+      "change": "changed",
+      "component": "src/workbench/settings/SettingsDialog.tsx",
+      "anchor": "[data-board=\"u3.settings.general-compact\"]",
+      "status": "implemented",
+      "owner": "impl-ux-u3-polish",
+      "states": ["zh-en", "dark", "max-count"],
+      "assertions": ["board:UxU3CrossPage/u3.settings.general-compact"]
+    },
+    {
+      "id": "u3.composer.prompt-presets",
+      "artboard": "03-presets-light-en",
+      "label": "节点提示词预设浮层：置于 composer 卡上方零遮挡（side=top），去单行省略截断（可读标题 + 短句摘要）",
+      "change": "changed",
+      "component": "src/workbench/generationCanvas/nodes/NodeEffectChips.tsx",
+      "anchor": "[data-board=\"u3.composer.prompt-presets\"]",
+      "status": "implemented",
+      "owner": "impl-ux-u3-polish",
+      "states": ["zh-en", "dark", "long-text", "max-count"],
+      "assertions": ["board:UxU3CrossPage/u3.composer.prompt-presets"]
+    },
+    {
+      "id": "u3.creation.empty-starter",
+      "artboard": "04-empty-states-dark-en",
+      "label": "空白项目「创作」居中轻量起始引导卡（点击直入编辑器写作，不遮挡真实内容）",
+      "change": "changed",
+      "component": "src/workbench/creation/WorkbenchEditor.tsx",
+      "anchor": "[data-board=\"u3.creation.empty-starter\"]",
+      "status": "implemented",
+      "owner": "impl-ux-u3-polish",
+      "states": ["empty", "zh-en", "dark"],
+      "assertions": ["board:UxU3CrossPage/u3.creation.empty-starter"]
+    },
+    {
+      "id": "u3.preview.empty-stage",
+      "artboard": "04-empty-states-dark-en",
+      "label": "空白项目「预览」克制居中空舞台（去除噪点斜纹背景，保持清爽居中提示）",
+      "change": "changed",
+      "component": "src/workbench/preview/TimelinePreview.tsx",
+      "anchor": "[data-board=\"u3.preview.empty-stage\"]",
+      "status": "implemented",
+      "owner": "impl-ux-u3-polish",
+      "states": ["empty", "zh-en", "dark"],
+      "assertions": ["board:UxU3CrossPage/u3.preview.empty-stage"]
+    },
+    {
+      "id": "u3.canvas.inplace-model-connect",
+      "artboard": "04-empty-states-dark-en",
+      "label": "画布未配置模型快捷入口原地打开设置 › 模型（保留画布上下文，兼容既有新手引导契约）",
+      "change": "changed",
+      "component": "src/workbench/generationCanvas/nodes/TextNodeComposer.tsx",
+      "anchor": "[data-board=\"u3.canvas.inplace-model-connect\"]",
+      "status": "implemented",
+      "owner": "impl-ux-u3-polish",
+      "states": ["empty", "zh-en", "dark"],
+      "assertions": ["board:UxU3CrossPage/u3.canvas.inplace-model-connect"]
+    }
+  ]
+}

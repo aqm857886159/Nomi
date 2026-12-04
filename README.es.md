@@ -53,9 +53,13 @@
 
 ## Patrocinadores
 
-Los patrocinadores ayudan a que Nomi siga siendo gratuito y de código abierto. Un patrocinador nunca se convierte en opción predeterminada ni en ruta integrada: tú conectas solo lo que eliges, con tu propia clave, y pagas directamente a su precio. [¿Quieres aparecer aquí?](#comunidad)
+Los patrocinadores ayudan a que Nomi siga siendo gratuito y de código abierto. Un patrocinio nunca compra una posición predeterminada ni una ruta forzada: tú conectas solo lo que eliges, con tu propia clave, y pagas directamente a su precio. [¿Quieres aparecer aquí?](#comunidad)
 
 <table>
+<tr>
+<td width="128" align="center"><a href="https://www.runninghub.ai/call-api?source=github"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/sponsors/runninghub-logo-dark.png" /><img src="docs/media/sponsors/runninghub-logo-light.png" alt="RunningHub API" width="96" /></picture></a></td>
+<td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> — accede a más de 400 modelos líderes de IA (más de 8.000 versiones, incluyendo Seedance, Kling, MiniMax, Nano Banana, Veo y más) mediante una sola API, con alta concurrencia, pago por uso elástico, cifrado de extremo a extremo y pruebas gratuitas de la API. Nomi ya incluye RunningHub como proveedor opcional: pega tu propia clave API Enterprise-Shared para usarlo. <b><a href="https://www.runninghub.ai/call-api?source=github">Probar la API gratis →</a></b> (descuentos y pruebas gratuitas: <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>). ¡Gracias a RunningHub por patrocinar Nomi!</td>
+</tr>
 <tr>
 <td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="docs/media/sponsors/gway-logo.png" alt="Gway" width="96" /></a></td>
 <td><b><a href="https://gway.dev/sign-up?aff=8j8f">Gway</a></b> — plataforma de API centrada en video con IA y generación con referencia de múltiples imágenes: Seedance 2.0 / 2.5, Wan 3, MiniMax y otros modelos principales, compatible con OpenAI y de pago por uso. Nomi aún no incluye un ajuste preestablecido para Gway; haz clic en <b>Let AI connect it for me</b> y Claude Code o Codex lo configurarán con tu clave. ¡Gracias a Gway por patrocinar Nomi! <i>(Los enlaces de Gway incluyen un código de referido.)</i></td>

@@ -91,6 +91,7 @@ export {
   IconAlertTriangle,
   IconArrowUp,
   IconBooks,
+  IconBrain,
   IconBulb,
   IconCheck,
   IconChevronDown,

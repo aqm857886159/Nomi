@@ -1,0 +1,69 @@
+{
+  "schema_version": 3,
+  "id": "2026-11-29-workspace-save-lock-fake-timer-race",
+  "detected_by": "ci",
+  "recurrence_check_on": "2026-12-29",
+  "problem_type": "fake-timer loop exhaustion racing real libuv I/O in unit test",
+  "symptom": "CI Unit test suite intermittently timed out after 30000ms on electron/workspace/workspaceSaveLock.test.ts:132 (hit in 7232056c3 and PR #1753 Unit (1)).",
+  "direct_cause": "waitWithFakeTimers in electron/workspace/workspaceSaveLock.test.ts used a fixed loop of 2048 turns of setImmediate + advanceTimersByTimeAsync. Under high CI load, 2048 setImmediate turns ran out in ~1-2ms of real wall-clock time before libuv fs.promises.rename completed its callback. When the operation finally returned EPERM and scheduled a retry setTimeout under vi.useFakeTimers, the loop had already finished, leaving the retry timer unfired and the promise hung permanently.",
+  "class_root": "Testing async operations that combine real libuv asynchronous I/O (fs.promises) with fake timers (vi.useFakeTimers) using a bounded tick counter rather than real wall-clock deadline, exhausting turns when the background threadpool is busy.",
+  "migration": "No data or caller migration required; the helper signature maintains compatibility with all existing test cases in workspaceSaveLock.test.ts while adding an optional maxRealMs parameter.",
+  "affected_population": [
+    "CI runners executing electron/workspace/workspaceSaveLock.test.ts under CPU or I/O contention",
+    "Developers running workspaceSaveLock unit tests in parallel or background worktrees"
+  ],
+  "scope_paths": [
+    "electron/workspace/workspaceSaveLock.test.ts"
+  ],
+  "entry_points": [
+    "electron/workspace/workspaceSaveLock.test.ts: waitWithFakeTimers test helper coordinating vi.useFakeTimers with async workspace file operations"
+  ],
+  "invariants": [
+    "waitWithFakeTimers uses real wall-clock time (realDateNow() < deadline) with an explicit 15s deadline instead of a fixed iteration loop counter.",
+    "When no fake timers are queued (!settled && vi.getTimerCount() === 0), waitWithFakeTimers yields 1ms of real wall-clock time via unmocked globalThis.setTimeout to let libuv file I/O progress.",
+    "If the promise does not settle before deadline, waitWithFakeTimers fails fast with a descriptive diagnostic error rather than hanging silently."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/workspace",
+    "tests": [
+      "electron/workspace/workspaceSaveLock.test.ts"
+    ]
+  },
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/projects/repository.ts",
+      "symbol": "saveWorkspaceProject"
+    }
+  ],
+  "door_reduction": {
+    "before": 1,
+    "after": 1
+  },
+  "regression_tests": [
+    "electron/workspace/workspaceSaveLock.test.ts"
+  ],
+  "residual_risks": [
+    "None - waitWithFakeTimers is scoped to this test file and now properly yields real time to libuv while preserving fake timer advancement for fast determinism."
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Internal unit test synchronization helper in workspaceSaveLock.test.ts combining vitest fake timers with Node.js libuv filesystem asynchronous calls; no external provider contract or API drift involved.",
+  "recurrence": {
+    "classification": "one_off",
+    "reason": "This is an internal test synchronization helper specific to workspaceSaveLock.test.ts where real filesystem transactions race mocked setTimeout retry loops. Repository scan verified no other test helper uses a fixed 2048-turn setImmediate loop under vi.useFakeTimers.",
+    "same_class_scan": [
+      "Scanned electron/**/*.test.ts and src/**/*.test.ts for 'waitWithFakeTimers': only electron/workspace/workspaceSaveLock.test.ts defines and uses this helper.",
+      "Scanned for 'vi.useFakeTimers' combined with 'fs.promises': other tests either use real timers or purely mock the fs methods synchronously."
+    ]
+  },
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "Only the internal test helper implementation within electron/workspace/workspaceSaveLock.test.ts was replaced; no production or public paths were removed."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "No third-party dependency version is changed or deprecated; uses standard Vitest and Node.js APIs.",
+    "exit_criteria": []
+  }
+}

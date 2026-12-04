@@ -18,6 +18,8 @@ import { readLaneWorkspaceSelection, writeLaneWorkspaceSelection } from './laneW
 /** 打开一个项目的对话工作区。缺省恢复上次选择；只有没有会话的新项目才创建 `main`。 */
 export type LaneWorkspaceOptions = Omit<OpenLaneOptions, 'sessionId' | 'model'> & {
   model?: OpenLaneOptions['model'];
+  /** 冷开项目时只读预览模型推理档位（零落盘、不要求凭据先解密）。 */
+  modelPreview?: OpenLaneOptions['model'];
   /** 项目级的待决出价（付费卡）。工作区每次发布时现读一次，摊进投影；它不属于任何一条 lane。 */
   spend?: () => PendingSpendRead;
 };
@@ -200,9 +202,16 @@ export async function openLaneWorkspace(
     captureInputSignal: () => { assertOpen(); return inputs.capture(); },
     configureModel: (model) => changeStructure(async () => {
       if (active.projection().running) throw new Error('agent_lane_busy_running');
-      await switchTo(active.laneName, { ...options, model });
+      await switchTo(active.laneName, { ...options, model, modelPreview: model });
       lanes = await readLanes();
     }),
+    previewModel: (modelPreview) => {
+      options = { ...options, modelPreview };
+      if (!closed && !structuralPending) {
+        active.previewModel?.(modelPreview);
+        publish();
+      }
+    },
     receiptAuthority: (proposalId) => closed || structuralPending ? undefined : active.receiptAuthority(proposalId),
     projection: () => projection,
     subscribe: (listener) => {

@@ -36,6 +36,14 @@
       "symbol": "parseTaskFailureMessage"
     },
     {
+      "path": "electron/shared/generationFailureWire.ts",
+      "symbol": "parseVendorErrorFromMessage"
+    },
+    {
+      "path": "electron/shared/generationFailureWire.ts",
+      "symbol": "stripVendorErrorMarker"
+    },
+    {
       "path": "electron/tasks/taskIpcGuard.ts",
       "symbol": "runTaskIpcGuard"
     },
@@ -54,6 +62,14 @@
     {
       "path": "src/workbench/api/generationTelemetry.ts",
       "symbol": "generationFailureFacts"
+    },
+    {
+      "path": "electron/capabilityCore/mcpInputValidationDetails.ts",
+      "symbol": "extractSchemaValidationDetails"
+    },
+    {
+      "path": "electron/capabilityCore/mcpToolErrorResults.ts",
+      "symbol": "buildToolErrorOutcome"
     }
   ],
   "forbidden_derivations": [],

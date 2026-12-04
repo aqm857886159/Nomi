@@ -110,5 +110,7 @@ describe('进度上报器', () => {
     const last = vi.mocked(broadcastAssetImportProgress).mock.calls.at(-1)?.[0]
     expect(last?.copiedBytes).toBe(1_000)
     expect(last?.previewUrl).toBe('nomi-local://p1/late.preview.jpg')
+    reporter.finalize()
+    expect(vi.mocked(broadcastAssetImportProgress).mock.calls.at(-1)?.[0]).not.toHaveProperty('previewUrl')
   })
 })

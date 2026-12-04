@@ -1,0 +1,336 @@
+{
+  "board": "UxU1AgentTopbar",
+  "stage": "built",
+  "approvedOn": "2026-12-02",
+  "approval": {
+    "date": "2026-12-02",
+    "quote": "Batch U-1（Issue #1762）：顶栏右侧 4 枚动作钮升至 32×32px 平衡权重；任务面板去空洞留白并与右侧 Agent 无重叠排布；生成画布 Agent 默认右侧停靠、小窗去拖拽噪点、头部 28px 活形象与单层三钮降噪；底部输入栏统一 28px 单层规格并接入显式推理思考档位切换。",
+    "source": "Issue #1762 UX Ergonomics Remediation Batch U-1（Codex / Linear / Coda / Framer / Cursor 对照定稿）",
+    "canvas": "仓库内：本目录 source/board.html（exploration 高保真稿，含 zh/en 与 light/dark 四幅画板）及 Playwright 渲染的 preview/*.png。"
+  },
+  "artboards": [
+    "01-dock-task-light-zh",
+    "02-float-thinking-dark-zh",
+    "03-dock-task-light-en",
+    "04-float-thinking-dark-en"
+  ],
+  "designIntent": "系统性消除顶栏、任务面板与常驻 Agent 外壳的三处结构性人机工学摩擦：① 40px 顶栏右侧 4 枚图标按钮从 28×28px 升至 32×32px（18px 图标、30px 进度环、28px 小人脸），与左侧品牌标及居中阶段分段对齐视觉重心；② 任务中心收紧头部、分组与空态留白，并在打开时把底部几何边界同步给右侧 Agent 宿主，使右侧停靠栏与小窗自动下移留出 8px 呼吸缝，从结构上消灭浮层压面板与遮挡输入框（surface-collision === 0）；③ 生成画布 Agent 默认改为右侧停靠（初始仍收起，点开从右侧推开画布而不盖住右侧节点），保留一键切换 Linear 风格干净小窗（去除顶部 6 颗拖拽点与左上角折线噪点）；面板头部放大活形象至 28px、把上下文环移入底部安静元数据条、右侧收敛为 28×28px 单层三钮 [历史][小窗/停靠][收起]；④ 底部输入栏全部控件统一为 28px 单层高度（16px 主图标 / 14px 尾箭头，agent-bar-tier-mismatch === 0），并在模型钮旁直接提供显式「推理」思考档位切换（连接 pi-ai getSupportedThinkingLevels 与 appendThinkingLevelChange，不支持的模型明示禁用原因）。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "Higgsfield",
+      "screenshotSha256": "7c77c5a1073c1e97759f14ad1666d828e941a0bb2fc3b9d3b7a20f305f377c39",
+      "seenOn": "2026-12-02",
+      "differences": [
+        {
+          "what": "Higgsfield 在生成工作面仅使用单层底部参数浮框，没有跨文稿/画布/预览三阶段的右侧常驻 Agent 停靠栏与顶栏任务面板共存结构",
+          "why": "Nomi 同时承载多阶段工作区、批量异步队列与常驻 Agent：顶栏右侧 4 枚入口升至 32×32px 对齐阶段切换器权重，生成画布点开 Agent 默认停靠右侧推开画布，且任务面板打开时右侧 Agent 自动下移让位，保证两块面板零重叠"
+        },
+        {
+          "what": "Higgsfield 生成框只面向单次媒体参数，没有对话大脑的推理思考力度（thinkingLevel）控制",
+          "why": "Nomi 常驻 Agent 在拆镜规划与快速改词之间对思考深度需求迥异，因此在底部输入栏模型钮右侧紧邻提供单层 28px「推理」档位选择器"
+        }
+      ]
+    },
+    {
+      "url": "https://mobbin.com/screens/e9cc7255-20cb-4504-aba1-f865db25bd31?utm_source=antigravity&utm_medium=ai-assistant&utm_source_platform=mcp",
+      "takeaway": "ChatGPT Codex 采用右侧分栏工作区承载 Agent，任务与进度按需紧凑披露，底部输入栏保持克制的单行同高度控件排布。",
+      "decisionImpact": "将 Agent 头部与底部输入栏全部收敛为单一 28px 控件档位，上下文用量退居输入栏上方安静元数据位置，消除头尾字号与按钮尺寸断层。"
+    },
+    {
+      "url": "https://mobbin.com/screens/51c2bd60-f22d-4879-8c28-c5800ac1f4b6?utm_source=antigravity&utm_medium=ai-assistant&utm_source_platform=mcp",
+      "takeaway": "Linear 的紧凑浮动助手小窗仅靠干净的头部栏承载标题与最小化/展开/关闭图标，没有任何多余的六个拖拽圆点或角落装饰线。",
+      "decisionImpact": "删除 AgentFloat 顶部的 6 颗拖拽圆点 SVG 与左上角折线 SVG，保留整条头部拖拽与边缘缩放手柄，右侧统一为 [历史][停靠/小窗][收起] 三个 28×28px 幽灵图标钮。"
+    },
+    {
+      "url": "https://mobbin.com/screens/8afc95c3-c1be-431e-a1eb-8db4ceb86593?utm_source=antigravity&utm_medium=ai-assistant&utm_source_platform=mcp",
+      "takeaway": "Coda AI 以全高右侧停靠栏干净推开主工作面，不遮挡主画布右侧内容，也无需悬浮球或浮窗压在文档与卡片之上。",
+      "decisionImpact": "将 AGENT_FORM_DEFAULTS.generation.placement 从 float 改为 dock（初始仍收起保证全画布视野，点开时右侧停靠推开画布，避免遮挡画布右侧节点）。"
+    },
+    {
+      "url": "https://mobbin.com/screens/4c03063e-692f-4199-a6f4-052c97f7417a?utm_source=antigravity&utm_medium=ai-assistant&utm_source_platform=mcp",
+      "takeaway": "Framer 右侧属性与助手列遵循严格的空间互斥与垂直分段，弹出的任务或状态面板不直接糊在同侧活动面板的标题与输入区之上。",
+      "decisionImpact": "建立任务中心与右侧 Agent 的空间避让协议：任务中心紧凑停在右上角，打开期间右侧停靠栏与浮窗自动下移留出 8px 间隙，做到零遮挡。"
+    },
+    {
+      "url": "https://mobbin.com/screens/043722cd-1a42-45c8-a219-d90af48bffec?utm_source=antigravity&utm_medium=ai-assistant&utm_source_platform=mcp",
+      "takeaway": "Cursor 在单层底部输入栏里将模型选择与推理思考力度（Reasoning effort）紧邻并排为同高度胶囊触发器，一眼可读且点击即切。",
+      "decisionImpact": "在 AgentPanelV4Composer 底部栏紧挨模型钮右侧加入同为 28px 高的「推理」档位触发器与弹层，直连 LaneThinkingLevel 与会话持久化。"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "生成画布默认形态为收起、点开是右下浮窗（AGENT_FORM_DEFAULTS.generation.placement = 'float'）",
+      "source": "docs/plan/2026-10-08-shell-redesign.md & docs/design/boards/2026-10-08/CanvasAgent.board.json",
+      "stillValid": "部分更新（P1 单源演进）：初始收起（collapsed: true）继续保留以给画布全屏视野；点开后的默认摆法改为右侧停靠（placement: 'dock'），根治浮窗遮挡右侧画布节点的问题，同时保留头部一键切换小窗。"
+    },
+    {
+      "what": "顶栏右侧动作钮与 Nomi 入口统一为 32×32px（size-8，脸 28px）",
+      "source": "docs/design/boards/2026-12-02-nomi-entry-topbar / U-1",
+      "stillValid": "升级（Option 2A v3 PR 3）：顶栏升至 44px（SHELL_TOPBAR_HEIGHT = TITLE_BAR_HEIGHT = 44，macOS 红绿灯 y=16）；右簇全局动作（任务 / 浏览器 / 设置）框成 36px（h-9）纸面胶囊组（bg-nomi-paper border border-nomi-line rounded-nomi shadow-nomi-sm），相邻最右为 36×36px（size-9）侧栏开关（ShellNomiEntry），不在顶栏放压缩 28px 小人脸。"
+    },
+    {
+      "what": "开合移交舞台 · 一个角色一个真身（面板打开时顶栏入口退成侧栏开关，唯一活小人坐镇面板头）",
+      "source": "2026-11-28 方案 A（NomiEntryTopbar D7）",
+      "stillValid": "算数并升级（Option 2A v3 PR 3）：面板打开时头部高度升至 48px（h-12）、唯一活小人升至 38px；面板收起时活小人（48px）+ 状态短句 + ⌘J 住 ShellAgentHost 右下胶囊（有 layerTarget 的生成画布 portal 进画布层 right-4 bottom-4 让开收起与展开时间轴，其余非分镜页 right-5 bottom-5；分镜页 storyboard 不挂右下胶囊），顶栏始终为安静 36×36px 侧栏开关，全屏至多 1 个活体。"
+    }
+  ],
+  "components": [
+    "src/ui/app-shell/shell/ShellTopBar.tsx",
+    "src/ui/app-shell/shell/barIconButton.ts",
+    "src/ui/app-shell/shell/ShellNomiEntry.tsx",
+    "src/workbench/taskCenter/TaskCenterButton.tsx",
+    "src/workbench/taskCenter/TaskCenterPanel.tsx",
+    "src/ui/app-shell/shell/ShellAgentHost.tsx",
+    "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+    "src/workbench/ai/v4/AgentPanelV4Context.tsx",
+    "src/workbench/ai/v4/AgentPanelV4Composer.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "项目内四工作区主外壳（顶栏 + 任务中心 + 右侧停靠/小窗 Agent 宿主）",
+      "files": [
+        "src/workbench/WorkbenchShell.tsx",
+        "src/workbench/ai/ProjectAgentResidentShell.tsx",
+        "src/workbench/generation/list/GenerationViewSwitcher.tsx",
+        "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+        "src/workbench/ai/v4/AgentPanelV4Composer.tsx"
+      ],
+      "board": "UxU1AgentTopbar",
+      "element": "topbar.right-actions-32"
+    },
+    {
+      "place": "项目库首页与 APIMart 连接平级页顶栏",
+      "files": [
+        "src/workbench/library/ProjectLibraryPage.tsx",
+        "src/ui/onboarding/ApimartConnectPage.tsx"
+      ],
+      "board": "UxU1AgentTopbar",
+      "element": "topbar.right-actions-32"
+    },
+    {
+      "place": "设计实验室 Agent v4 画板（词汇表 / 输入栏 / 对话流 / 全自动 / 付费卡）",
+      "files": [
+        "src/devlab/designLab/v4/b2cFormFixtures.tsx",
+        "src/devlab/designLab/v4/states/01-vocabulary.tsx",
+        "src/devlab/designLab/v4/states/02-composer.tsx",
+        "src/devlab/designLab/v4/states/03-flow.tsx",
+        "src/devlab/designLab/v4/states/07-auto-mode.tsx",
+        "src/devlab/designLab/spendCard/spendCardLabKit.tsx",
+        "src/devlab/designLab/nodePointer/nodePointerLabKit.tsx"
+      ],
+      "board": "UxU1AgentTopbar",
+      "element": "agent.composer.single-tier"
+    },
+    {
+      "place": "设计实验室顶栏更新胶囊与任务进度反馈画板",
+      "files": [
+        "src/devlab/designLab/updateReminder/updateReminderLabKit.tsx",
+        "src/devlab/designLab/processFeedback/processFeedbackLabKit.tsx"
+      ],
+      "board": "UxU1AgentTopbar",
+      "element": "task-center.compact-non-overlap"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/ui/app-shell/shell/agentFormProbe.testkit.ts",
+      "reason": "单测探针夹具（供 ShellAgentHost.formProbe.test.tsx 挂载验证形态状态机），非用户可见界面或设计实验室屏幕"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "右上任务中心浮层列表与右侧 Agent 纵向共存",
+      "max": "单项目存在多批排队/运行/已完成任务（20+ 行）且右侧 Agent 同时处于展开态",
+      "source": "src/workbench/taskCenter/TaskCenterPanel.tsx & tests/ux/ux-audit-sweep.walk.mjs",
+      "layout": "任务中心宽 380px、44px 头部（标题 + 内联状态统计 + 失败筛选分段控件），最大高度钳制为 min(292px, 42vh) 内滚；空态单屏紧凑不超 156px；展开期间右侧停靠栏与浮窗顶边自动下移至任务面板底边 + 8px，确保两面板 0px² 交叠且 Agent 输入框完整露在视口内。",
+      "board": "UxU1AgentTopbar",
+      "element": "task-center.compact-non-overlap"
+    },
+    {
+      "where": "Agent 底部单层输入栏（超长模型名 + 推理档位 + 窄面板 300–340px）",
+      "max": "长模型名（如 DeepSeek V4.1 Flash / Qwen 3.8 2.4T A95B）与推理档位、Skill、权限同排且面板缩窄至 300px",
+      "source": "src/workbench/ai/v4/AgentPanelV4Composer.tsx & tests/ux/agent-panel-mechanics.walk.mjs",
+      "layout": "全部控件统一 28px 高；模型名设 max-w-[132px] min-w-14 单行省略；容器宽 ≤319px 时「推理（关闭态）」与「Skill」自动隐藏文字只留 16px 图标与悬停提示，发送钮恒定锚在框内右端永不溢出。",
+      "board": "UxU1AgentTopbar",
+      "element": "agent.composer.single-tier"
+    }
+  ],
+  "elements": [
+    {
+      "id": "topbar.right-actions-32",
+      "artboard": "01-dock-task-light-zh",
+      "label": "Option 2A 44px 顶栏右簇：任务 / 浏览器 / 设置框入 36px（h-9）纸面胶囊组（bg-nomi-paper border-nomi-line rounded-nomi shadow-nomi-sm），相邻最右为独立 36×36px（size-9）Nomi 侧栏开关（不塞小人脸）",
+      "change": "changed",
+      "component": "src/ui/app-shell/shell/ShellTopBar.tsx",
+      "anchor": "[data-board=\"topbar.right-actions-32\"]",
+      "status": "implemented",
+      "owner": "impl-2a-topbar-mascot",
+      "states": [
+        "zh-en",
+        "dark",
+        "hover",
+        "narrow"
+      ],
+      "assertions": [
+        "board:UxU1AgentTopbar/topbar.right-actions-32"
+      ]
+    },
+    {
+      "id": "task-center.compact-non-overlap",
+      "artboard": "01-dock-task-light-zh",
+      "label": "任务中心紧凑排布与右侧 Agent 自动避让：380px 宽、44px 头部（内联计数与失败筛选分段控件）、单镜流去嵌套（需要处理 / 1px 分隔线 / 已完成）、retryableFailedCount >= 2 才出全部重试、44×32px 缩略图平衡行，展开时向右侧停靠栏与小窗广播底部边界实现零重叠上下分栏",
+      "change": "changed",
+      "component": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "anchor": "[data-board=\"task-center.compact-non-overlap\"]",
+      "status": "implemented",
+      "owner": "impl-ux-u1-agent-shell",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty",
+        "max-count"
+      ],
+      "assertions": [
+        "board:UxU1AgentTopbar/task-center.compact-non-overlap"
+      ]
+    },
+    {
+      "id": "agent.dock-default",
+      "artboard": "01-dock-task-light-zh",
+      "label": "生成画布 Agent 默认右侧停靠（初始仍收起，点开从右侧推开画布，保留一键切回小窗）；收起态在 ShellAgentHost 右下展示 48px 活形象胶囊（有 layerTarget 的生成画布 portal 至画布层 right-4 bottom-4 避开时间轴，其余非分镜页 right-5 bottom-5；分镜页 storyboard 收起不挂右下胶囊）+ 状态短句 + ⌘J",
+      "change": "changed",
+      "component": "src/ui/app-shell/shell/ShellAgentHost.tsx",
+      "anchor": "[data-board=\"agent.dock-default\"]",
+      "status": "implemented",
+      "owner": "impl-2a-topbar-mascot",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "assertions": [
+        "board:UxU1AgentTopbar/agent.dock-default"
+      ]
+    },
+    {
+      "id": "agent.float.clean-chrome",
+      "artboard": "02-float-thinking-dark-zh",
+      "label": "Linear 风格紧凑浮动小窗：去除顶部 6 颗拖拽圆点与左上角折线 SVG，保留整条头部拖拽与四周无感缩放热区",
+      "change": "changed",
+      "component": "src/ui/app-shell/shell/ShellAgentHost.tsx",
+      "anchor": "[data-board=\"agent.float.clean-chrome\"]",
+      "status": "implemented",
+      "owner": "impl-ux-u1-agent-shell",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "assertions": [
+        "board:UxU1AgentTopbar/agent.float.clean-chrome"
+      ]
+    },
+    {
+      "id": "agent.header.crisp-single-tier",
+      "artboard": "01-dock-task-light-zh",
+      "label": "Agent 面板头部升至 48px（h-12）+ 38px 6 姿态活形象（D7 仅打开时渲染，收起时移交至 ShellAgentHost 右下 48px 胶囊）；右端保持 28×28px（16px 图标）单层三钮 [历史][小窗/停靠][收起]",
+      "change": "changed",
+      "component": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+      "anchor": "[data-board=\"agent.header.crisp-single-tier\"]",
+      "status": "implemented",
+      "owner": "impl-2a-topbar-mascot",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ],
+      "assertions": [
+        "board:UxU1AgentTopbar/agent.header.crisp-single-tier"
+      ]
+    },
+    {
+      "id": "agent.composer.single-tier",
+      "artboard": "02-float-thinking-dark-zh",
+      "label": "Agent 底部输入栏全控件统一 28px 单一尺寸档位（16px 图标 / 14px 下拉箭头 / 28px 圆形发送停止钮），消除头尾控件高度与图标差",
+      "change": "changed",
+      "component": "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
+      "anchor": "[data-board=\"agent.composer.single-tier\"]",
+      "status": "implemented",
+      "owner": "impl-ux-u1-agent-shell",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow",
+        "long-text"
+      ],
+      "assertions": [
+        "board:UxU1AgentTopbar/agent.composer.single-tier"
+      ]
+    },
+    {
+      "id": "agent.composer.thinking",
+      "artboard": "02-float-thinking-dark-zh",
+      "label": "底部输入栏显式「推理 / 思考」档位选择器：紧邻模型钮展示当前思考档位与可选档位菜单，不支持思考的模型显示禁用态及原因提示",
+      "change": "new",
+      "component": "src/workbench/ai/v4/AgentPanelV4Context.tsx",
+      "anchor": "[data-board=\"agent.composer.thinking\"]",
+      "status": "implemented",
+      "owner": "impl-ux-u1-agent-shell",
+      "states": [
+        "zh-en",
+        "dark",
+        "disabled",
+        "selected"
+      ],
+      "assertions": [
+        "board:UxU1AgentTopbar/agent.composer.thinking"
+      ]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "顶栏右侧任务 / 浏览器 / 设置 / Nomi 入口四个常驻动作按钮",
+      "placement": "direct",
+      "ifRemoved": "创作者在创作、画布、预览之间无法查看后台生成队列、打开参考浏览器、调整模型设置或呼出常驻 Agent",
+      "after": "topbar.right-actions-32"
+    },
+    {
+      "function": "任务中心按批分组、单镜重试/取消与今日积分回执底栏",
+      "placement": "direct",
+      "ifRemoved": "创作者无法集中查看多镜并发进度、取消排队任务或核对今日实际消耗积分",
+      "after": "task-center.compact-non-overlap"
+    },
+    {
+      "function": "Agent 面板停靠右侧与浮动小窗互切及收起动作（含 ⌘J / ⌘\\ 快捷键与窄窗 <340px 收进 ⋯ 菜单）",
+      "placement": "direct",
+      "ifRemoved": "创作者无法在全画布沉浸、右侧并排对话与浮动小窗之间按屏幕空间切换",
+      "after": "agent.header.crisp-single-tier"
+    },
+    {
+      "function": "Agent 对话历史线程切换入口",
+      "placement": "direct",
+      "ifRemoved": "创作者无法新建独立对话或找回同一项目早先的分镜讨论记录",
+      "after": "agent.header.crisp-single-tier"
+    },
+    {
+      "function": "Agent 上下文窗口真实 token 用量与本线程花费明细（V4ContextRing）",
+      "placement": "menu",
+      "frequency": "不知道",
+      "peerPlacement": "TapNow 与 Cursor 均将 token 用量放在输入框周边安静提示或二级悬停展开卡中，不占面板主标题行",
+      "ifRemoved": "长对话接近模型上下文上限或核对单线程 token 消耗时创作者缺少真实数值参考",
+      "after": "agent.header.crisp-single-tier"
+    },
+    {
+      "function": "浮动小窗顶部中间 6 颗装饰圆点与左上角折线图标",
+      "placement": "dropped",
+      "after": "agent.float.clean-chrome"
+    },
+    {
+      "function": "Agent 底部输入栏点选画布参考、添加本地附件、模型选择、Skill 技能库、权限档位与发送/停止",
+      "placement": "direct",
+      "ifRemoved": "创作者无法向 Agent 传入画布镜头引用、切换对话/生成默认模型、挂载技能或控制审批策略",
+      "after": "agent.composer.single-tier"
+    }
+  ]
+}

@@ -77,9 +77,9 @@
     {
       "id": "ai",
       "doc": "docs/research/2026-10-07-vercel-ai-sdk-reference-implementation-conformance.md",
-      "due": "2026-11-30",
+      "due": "2026-12-31",
       "plan": "docs/plan/2026-10-01-tech-stack-line-0.24.md",
-      "why": "Vercel AI SDK 是模型调用与流式转录那条线的底座，AI Elements demo 是它的参考实现。工具、转录渲染、控制流三层我们各写了一份宿主侧的版本，没有对照过它的分层。 2026-10-01 顺延：技术栈线推到 0.24，本笔跟 S5（AI SDK 主版本裁决），新到期日 2026-11-30，见 plan 字段。"
+      "why": "Vercel AI SDK 是模型调用与流式转录那条线的底座，AI Elements demo 是它的参考实现。工具、转录渲染、控制流三层我们各写了一份宿主侧的版本，没有对照过它的分层。 2026-10-01 顺延：技术栈线推到 0.24，本笔跟 S5（AI SDK 主版本裁决），新到期日 2026-11-30，见 plan 字段。 2026-12-01 顺延：原定 2026-11-30 到期，因 S4（两台发动机收敛）尚未合入且当前聚焦 v0.25.0 体验收敛（Issue #1762），S5（AI SDK 主版本裁决）与 S6（@mantine/core / Tailwind 4 / AI Elements 评估）合并至 post-v0.25.0 窗口一并处理，新到期日 2026-12-31。"
     },
     {
       "id": "@mantine/core",
@@ -1397,8 +1397,8 @@
                   },
                   "parseIncompleteMarkdown": {
                     "verdict": "constant",
-                    "value": "false",
-                    "reason": "09-06 contract preserves incomplete source without speculative syntax completion."
+                    "value": "true",
+                    "reason": "Prevent streaming headings, emphasis, and inline backticks from flashing raw unfinished markup."
                   },
                   "normalizeHtmlIndentation": {
                     "verdict": "unused",

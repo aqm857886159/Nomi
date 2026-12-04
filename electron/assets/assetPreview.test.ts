@@ -11,7 +11,7 @@ import { probeMediaMetadata } from "../export/mediaProbe";
 import { attachStoredAssetPreview, createStoredAssetPreview, pixelFormatHasAlpha, PREVIEW_LONG_EDGE_PX } from "./assetPreview";
 import { readAssetSidecarMeta } from "./assetSidecar";
 
-vi.mock("./assetEvents", () => ({ broadcastAssetsUpdated: vi.fn(), broadcastAssetLocalizationStarted: vi.fn() }));
+vi.mock("./assetEvents", () => ({ broadcastAssetsUpdated: vi.fn(), broadcastAssetLocalizationStarted: vi.fn(), broadcastAssetImportProgress: vi.fn() }));
 
 const tempRoots: string[] = [];
 let mockedDocumentsRoot = "";
@@ -155,6 +155,39 @@ describe("attachStoredAssetPreview", () => {
 });
 
 describe("import boundaries derive the same preview", () => {
+  it("keeps the announced frame readable after adoption and repeat imports; cleans every prepared file", async () => {
+    const { createProject } = await import("../projects/repository");
+    const { importLocalFile } = await import("./localFileImport");
+    const { broadcastAssetImportProgress } = await import("./assetEvents");
+    const { handleNomiLocalRequest } = await import("../protocol/localProtocol");
+    const projectRoot = makeTempDir();
+    const project = createProject({ rootPath: projectRoot, name: "Preview lifetime", payload: {} });
+    const source = path.join(makeTempDir(), "photo.jpg");
+    fs.writeFileSync(source, BIG_JPEG);
+    const getPreview = (url: string) => url.startsWith("nomi-local:")
+      ? handleNomiLocalRequest(new Request(url))
+      : fetch(url);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      vi.mocked(broadcastAssetImportProgress).mockClear();
+      const record = await importLocalFile({
+        projectId: project.id, ownerNodeId: "node-1", fileName: "photo.jpg",
+        sourcePath: source, contentType: "image/jpeg",
+      }, { allowSourcePath: true }) as { data: { thumbnailUrl: string } };
+      const urls = vi.mocked(broadcastAssetImportProgress).mock.calls.flatMap(([event]) => event.previewUrl ? [event.previewUrl] : []);
+      expect(urls.length).toBeGreaterThan(0);
+      const progressImage = await getPreview(urls[0]!);
+      expect(progressImage.status).toBe(200);
+      const finalImage = await getPreview(record.data.thumbnailUrl);
+      expect(finalImage.status).toBe(200);
+      const bytes = Buffer.from(await progressImage.arrayBuffer());
+      expect(bytes.length).toBeGreaterThan(0);
+      expect(Buffer.from(await finalImage.arrayBuffer())).toEqual(bytes);
+      expect(urls).toHaveLength(1);
+      const files = fs.readdirSync(projectRoot, { recursive: true, encoding: "utf8" });
+      expect(files.filter(file => file.split(path.sep).some(part => part.startsWith(".nomi-upload-") || part === ".import-previews"))).toEqual([]);
+    }
+  });
+
   it("importLocalFile (bytes) and localizeTaskAsset (remote) both hand the canvas a distinct preview", async () => {
     const { createProject } = await import("../projects/repository");
     const { importLocalFile } = await import("./localFileImport");

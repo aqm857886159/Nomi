@@ -132,8 +132,21 @@ function useOpenOnMount(rootRef: React.RefObject<HTMLDivElement | null>, open?: 
     let frame = 0
     let tries = 0
     const tick = (): void => {
-      const trigger = rootRef.current?.querySelector<HTMLButtonElement>(`[data-toolbar-action-menu="${open}"]`)
-      if (trigger && trigger.getAttribute('aria-expanded') !== 'true') trigger.click()
+      if (open === 'grid') {
+        const picker = document.querySelector('[data-grid-split-picker]')
+        if (!picker) {
+          const gridEntry = document.querySelector<HTMLElement>('[data-toolbar-grid-entry]')
+          if (gridEntry) {
+            gridEntry.click()
+          } else {
+            const trigger = rootRef.current?.querySelector<HTMLButtonElement>('[data-toolbar-action-menu="more-effects"]')
+            if (trigger && trigger.getAttribute('aria-expanded') !== 'true') trigger.click()
+          }
+        }
+      } else {
+        const trigger = rootRef.current?.querySelector<HTMLButtonElement>(`[data-toolbar-action-menu="${open}"]`)
+        if (trigger && trigger.getAttribute('aria-expanded') !== 'true') trigger.click()
+      }
       const cell = hoverCell ? document.querySelector<HTMLElement>(`[data-grid-cell="${hoverCell}"]`) : null
       if (cell) cell.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
       const opened = open === 'grid'

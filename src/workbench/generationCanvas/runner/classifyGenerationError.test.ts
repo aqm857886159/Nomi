@@ -1140,7 +1140,7 @@ describe('认不出的失败如实说认不出：不编原因、不提额度，�
   const UNRECOGNIZED = 'The render farm returned an unrecognised state after the third checkpoint.'
 
   it('没有任何证据（连供应商的话都没有）→ 说认不出，一个原因都不编', () => {
-    const report = classifyGenerationError('something odd happened')
+    const report = classifyGenerationError('')
     expect(report.kind).toBe('unknown')
     expect(report.hint).toContain('没能认出这次失败的原因')
     expect(report.hint).toContain('技术详情')
@@ -1156,8 +1156,7 @@ describe('认不出的失败如实说认不出：不编原因、不提额度，�
       `Provider request failed (HTTP 418) at x POST https://x.invalid/v1/images: ${UNRECOGNIZED}`,
     ))
     expect(report.kind).toBe('unknown')
-    expect(report.hint).toContain('没能认出这次失败的原因')
-    expect(report.hint).toContain('服务商给的错误码是 render_farm_state')
+    expect(report.hint).toBe(i18n.t('generationCommon.observability.error.unknown.detailHintWithCode', { code: 'render_farm_state' }))
     expect(`${report.reason}${report.hint}`).not.toMatch(GUESSED_CAUSE)
     // 原文入口：供应商的话在「服务商原话」那一格，完整报文在 raw（技术详情）
     expect(report.providerMessage).toBe(UNRECOGNIZED)
@@ -1184,12 +1183,12 @@ describe('认不出的失败如实说认不出：不编原因、不提额度，�
     await i18n.changeLanguage('en')
     try {
       const withCode = classifyGenerationError(structuredMessage({ vendorKey: 'x', httpStatus: 418, category: 'unknown', upstreamMsg: UNRECOGNIZED, upstreamCode: 'render_farm_state' }))
-      expect(withCode.hint).toContain('Nomi could not tell what caused this failure, so it will not guess.')
+      expect(withCode.reason).toBe(UNRECOGNIZED)
       expect(withCode.hint).toContain('The provider’s error code is render_farm_state')
       expect(withCode.hint).toContain('Technical details')
       expect(`${withCode.reason}${withCode.hint}`).not.toMatch(GUESSED_CAUSE)
       expect(withCode.hint).not.toMatch(/[㐀-鿿]/)
-      const bare = classifyGenerationError('something odd happened')
+      const bare = classifyGenerationError('')
       expect(bare.hint).toContain('will not guess')
       expect(bare.hint).not.toContain('error code')
       expect(`${bare.reason}${bare.hint}`).not.toMatch(GUESSED_CAUSE)

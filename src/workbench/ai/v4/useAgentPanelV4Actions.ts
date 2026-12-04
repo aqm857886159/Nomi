@@ -5,6 +5,7 @@ import { listAvailableModelsForAgent } from "../../generationCanvas/agent/availa
 // Composer intent and input remain local; the lane owns execution and approvals.
 import React from 'react'
 import { useTranslation } from 'react-i18next'
+import type { LaneThinkingLevel } from '../../../../electron/shared/agentLane/laneContracts'
 import type { PreconditionSet } from '../../../../electron/shared/capabilityTargeting'
 import { laneClient, type LaneCommandResult } from '../lane/laneClient'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -58,6 +59,7 @@ export type AgentPanelV4Actions = Readonly<{
   setSelectedLibraryPrompt: (prompt: LibraryPrompt | null) => void
   permission: PermissionTier
   setPermission: (tier: PermissionTier) => void
+  setThinkingLevel: (level: LaneThinkingLevel) => void
 }>
 
 export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPanelV4Data): AgentPanelV4Actions {
@@ -87,6 +89,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
   const run = React.useCallback((command: () => Promise<unknown>) => {
     void command().catch((caught: unknown) => setError(friendlyError(caught, t)))
   }, [t])
+  const thinkingLevel = data.thinking?.level ?? data.snapshot.active.thinking?.level
 
   const send = React.useCallback(async (rawText: string, options?: { skillKey?: string; displayText?: string; continueFromEntryId?: string; retryFromEntryId?: string; choice?: 'primary' | 'secondary'; openStoryboardResult?: true }) => {
     const text = rawText.trim()
@@ -155,6 +158,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
       pendingAdmission.current!.dispatched = true
       await checked(laneClient.say(text, options?.choice ?? 'primary', {
         ...(data.selectedModel ? { model: { vendorKey: data.selectedModel.vendorKey, modelKey: data.selectedModel.modelKey } } : {}),
+        ...(thinkingLevel ? { thinkingLevel } : {}),
         approvalPolicy: state.projectAgentApprovalPolicy,
         documentId: captured.activeDocumentId,
         ...(storyboardTarget ? { storyboardTarget } : {}),
@@ -199,7 +203,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
         useWorkbenchStore.setState({ projectAgentAdmissionId: null })
       }
     }
-  }, [checked, data.selectedModel, surface, t])
+  }, [checked, data.selectedModel, thinkingLevel, surface, t])
 
   const answer = (action: 'allow-once' | 'allow-session' | 'deny' | 'answer', reason?: string) => {
     const pending = data.primaryPending
@@ -278,5 +282,9 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
       await checked(laneClient.setPolicy(policy))
       setApprovalPolicy(policy)
     }),
+    setThinkingLevel: (level) => {
+      if (!visibleAddress) return
+      run(() => checked(laneClient.setThinkingLevel(level, visibleAddress)))
+    },
   }
 }

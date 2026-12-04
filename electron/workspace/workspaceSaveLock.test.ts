@@ -17,6 +17,8 @@ import { recentWorkspacesPath } from "./workspaceRegistry";
 import { readWorkspaceSyncBaseline } from "./workspaceSyncBaseline";
 import { withWorkspaceManifestStagedTransaction } from "./workspaceManifestTransaction";
 
+const realSetTimeout = globalThis.setTimeout;
+const realDateNow = Date.now.bind(Date);
 const roots: string[] = [];
 beforeEach(() => vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] }));
 afterEach(() => {
@@ -24,20 +26,22 @@ afterEach(() => {
   vi.useRealTimers();
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
-async function waitWithFakeTimers<T>(promise: Promise<T>, tickMs = 10): Promise<T> {
+async function waitWithFakeTimers<T>(promise: Promise<T>, tickMs = 10, maxRealMs = 15_000): Promise<T> {
   let settled = false;
   const tracked = promise.then(
     (value) => { settled = true; return value; },
     (error: unknown) => { settled = true; throw error; },
   );
   tracked.catch(() => undefined);
-  for (let turn = 0; !settled && turn < 2048; turn += 1) {
+  const deadline = realDateNow() + maxRealMs;
+  while (!settled && realDateNow() < deadline) {
     await new Promise<void>((resolve) => setImmediate(resolve));
     await new Promise<void>((resolve) => setImmediate(resolve));
-    if (!settled && vi.getTimerCount() > 0) {
-      await vi.advanceTimersByTimeAsync(tickMs);
-    }
+    if (settled) break;
+    if (vi.getTimerCount() > 0) await vi.advanceTimersByTimeAsync(tickMs);
+    else await new Promise<void>((resolve) => realSetTimeout(resolve, 1)); // waiting on real libuv I/O: yield real wall-clock
   }
+  if (!settled) throw new Error(`waitWithFakeTimers: promise unsettled after ${maxRealMs}ms real time (fake timers pending: ${vi.getTimerCount()})`);
   return tracked;
 }
 async function pumpTimers(ms: number): Promise<void> {
@@ -152,6 +156,26 @@ describe("project save ownership", () => {
     ).catch((error: unknown) => error);
     expect(await failure).toMatchObject({ code: "workspace_manifest_publish_failed", cause: denied });
     expect(f.bytes()).toEqual(before);
+  });
+
+  it("survives real I/O delay before transient publish failure without exhausting fake timer loop", async () => {
+    const f = fixture();
+    const rename = fs.promises.rename.bind(fs.promises);
+    const denied = Object.assign(new Error("publish denied with simulated real disk latency"), { code: "EPERM" });
+    let attempts = 0;
+    vi.spyOn(fs.promises, "rename").mockImplementation(async (from, to) => {
+      if (isPublish(from, to) && ++attempts === 1) {
+        await new Promise<void>((resolve) => realSetTimeout(resolve, 20));
+        throw denied;
+      }
+      return rename(from, to);
+    });
+    const saving = waitWithFakeTimers(
+      Promise.resolve().then(() => saveWorkspaceProject(f.created.id, { payload: { version: 1 } }, f.deps)),
+      10,
+    );
+    await expect(saving).resolves.toMatchObject({ payload: { version: 1 } });
+    expect(attempts).toBe(2);
   });
 
   it("validates all staged content before replacing either previous file", async () => {

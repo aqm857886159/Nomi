@@ -266,7 +266,8 @@ export interface LaneUsage {
 }
 
 /** pi 的思考档（`ModelThinkingLevel`）。中立层复述一遍，是因为 `src/` 那侧 import 不到 pi。 */
-export type LaneThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+export const LANE_THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
+export type LaneThinkingLevel = (typeof LANE_THINKING_LEVELS)[number]
 
 /**
  * 推理档位。**全部由 `getSupportedThinkingLevels(model)` derive**，不在我们这侧另列一张表：
@@ -654,6 +655,8 @@ export type LaneCommand =
   | { readonly kind: 'lane-create'; readonly laneName: string }
   /** 删掉一条对话（连同它的落盘转录）。当前这条不许删——删了就没有活着的对话了。 */
   | { readonly kind: 'lane-delete'; readonly laneName: string }
+  /** 切换当前对话的推理/思考档位（仅允许 `thinking.supportedLevels` 内的值）。 */
+  | { readonly kind: 'thinking-level'; readonly level: LaneThinkingLevel }
 
 /**
  * 一条命令执行完之后，主进程有没有东西要交还给用户。
@@ -699,6 +702,8 @@ export const LANE_IPC_CHANNELS = Object.freeze({
 export interface LaneHandle {
   readonly laneName: string
   readonly sessionId: string
+  /** Read-only history view updates its supported thinking levels when the user picks another model before sending. */
+  previewModel?(model: NomiModelConfig | undefined): void
   receiptAuthority(proposalId: string): CanvasWriteApprovalAuthority | undefined
   projection(): LaneProjection
   subscribe(listener: (projection: LaneProjection) => void): () => void
@@ -738,6 +743,8 @@ export interface LaneWorkspaceHandle {
   captureInputSignal(): AbortSignal
   /** Main-only configuration; credentials never enter the IPC projection. */
   configureModel(model: NomiModelConfig): Promise<void>
+  /** Main-only read-only model capability preview before first send (zero disk writes). */
+  previewModel?(model: NomiModelConfig | undefined): void
   receiptAuthority(proposalId: string): CanvasWriteApprovalAuthority | undefined
   projection(): LaneWorkspaceProjection
   subscribe(listener: (projection: LaneWorkspaceProjection) => void): () => void

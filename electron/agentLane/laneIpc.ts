@@ -16,6 +16,7 @@ export interface LaneIpcDependencies {
   /** Revalidate the stable project session before every operation, including approvals and cancellation. */
   validate(event: IpcMainInvokeEvent): void
   updatePolicy(event: IpcMainInvokeEvent, policy: unknown, workspace: LaneWorkspaceHandle): void
+  updateModel?(event: IpcMainInvokeEvent, model: unknown, workspace: LaneWorkspaceHandle): Promise<void>
   configure(event: IpcMainInvokeEvent, request: unknown, workspace: LaneWorkspaceHandle): Promise<void>
   receipt(event: IpcMainInvokeEvent, request: unknown, workspace: LaneWorkspaceHandle): Omit<Extract<LaneDesktopResult, { ok: true }>, 'ok'>
   restoreInput(workspace: LaneWorkspaceHandle, input: readonly import('../shared/agentLane/laneContracts').LaneDraftInput[]): readonly LaneRestoredDesktopInput[]
@@ -156,6 +157,10 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
       if (switching) throw new Error('agent_lane_opening')
       if (kind === 'workspace-policy') {
         dependencies.updatePolicy(event, (wire as { policy?: unknown }).policy, active.workspace)
+        return { ok: true as const }
+      }
+      if (kind === 'workspace-model') {
+        await dependencies.updateModel?.(event, (wire as { model?: unknown }).model, active.workspace)
         return { ok: true as const }
       }
       if (typeof kind === 'string' && kind.startsWith('receipt-')) {

@@ -13,6 +13,10 @@ import { ListCardMedia } from '../generation/list/GenerationListParts'
 import { GenerationListCardView } from '../generation/list/GenerationListCard'
 import { GenerationListDetail, DetailRail } from '../generation/list/GenerationListDetail'
 import { deriveGenerationList } from '../generation/list/generationListModel'
+import { GenerationStatusBar } from '../generationCanvas/nodes/GenerationStatusBar'
+import { generationFeedback } from './generationFeedback'
+import { TaskRow } from '../taskCenter/TaskCenterRow'
+import { buildTaskCenterView } from '../taskCenter/taskCenterEntries'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useGenerationQueueStore } from '../generationCanvas/runner/generationQueueStore'
 import { createGenerationNode } from '../generationCanvas/model/graphOps'
@@ -64,6 +68,17 @@ describe('published generation error-kind matrix × all five failure surfaces', 
         expect(html.includes(retry), `surface ${index} retry`).toBe(decision.canRetry)
       }
     } finally { server.nodes = saved }
+  })
+
+  it.each(['zh-CN', 'en'])('renders one coherent refusal on the node in %s', async locale => {
+    await i18n.changeLanguage(locale)
+    const error = '你的请求未通过内容安全审核，请调整提示词或输入素材。'
+    const node = { ...createGenerationNode({ id: 'policy', kind: 'image' }), status: 'error' as const, error }
+    const html = render(<NodeFailureReport node={node} onFeedback={noop} />)
+    const messages = 'generationCommon.observability.error'
+    expect(html).toContain(i18n.t(`${messages}.contentPolicy.requestReason`))
+    expect(html).toContain(i18n.t(`${messages}.contentPolicy.requestHint`))
+    expect(html).not.toContain(i18n.t(`${messages}.unknown.hint`))
   })
 
   it('E3: rejected/failed row retry becomes clickable again when its action settles', () => {
@@ -141,4 +156,38 @@ it.each(['zh-CN','en'])('G3: %s slow storyboard offers free retrieval before pai
  const labels=Array.from(html.matchAll(/<button\b[^>]*>([\s\S]*?)<\/button>/g),match=>match[1].replace(/<[^>]*>/g,'').trim())
  const free=labels.indexOf(i18n.t('generationCommon.production.runAction.retry-retrieval')),paid=labels.indexOf(i18n.t('generationCommon.observability.action.releaseRegenerate.main')),view=labels.indexOf(i18n.t('generationCommon.observability.action.reconcile.main'))
  expect(free).toBeGreaterThan(-1);expect(paid).toBeGreaterThan(free);expect(view).toBeGreaterThan(paid);expect(html).toContain('bg-nomi-ink');expect(html).not.toContain('border-workbench-danger')
+})
+
+it('Shot 06 legacy [vendor-error:{...}] never leaks into GenerationStatusBar, TaskCenterRow, or NodeErrorCard', async () => {
+  await i18n.changeLanguage('zh-CN')
+  const raw =
+    '[vendor-error:{"provider":"apimart","code":"1301","status":400,"message":"内容安全审核拒绝：画面描述含违规敏感元素"}] 内容安全审核拒绝：画面描述含违规敏感元素'
+  const node = {
+    ...createGenerationNode({ id: 'shot-06', kind: 'image', title: 'Shot 06' }),
+    status: 'error' as const,
+    error: raw,
+    runs: [{ id: 'run-shot-06', status: 'error' as const, error: raw, startedAt: 1000, updatedAt: 2000, completedAt: 2000 }],
+  }
+  const feedback = generationFeedback(node, 3000)!
+  const statusBarHtml = render(<GenerationStatusBar feedback={feedback} />)
+  const nodeErrorCardHtml = render(<NodeFailureReport node={node} onFeedback={noop} />)
+  const taskView = buildTaskCenterView({
+    entries: [{ id: 'b:shot-06', batchId: 'b', nodeId: 'shot-06', waveIndex: 0, state: 'error', error: raw, enqueuedAt: 900, startedAt: 1000, endedAt: 2000 }],
+    batches: { b: { id: 'b', projectId: 'p', createdAt: 900, total: 1, cancelRequested: false, paused: false, consecutiveFailures: 1 } },
+    nodes: [node],
+    fallbackTitle: 'Shot',
+    now: 3000,
+  })
+  const taskRowHtml = render(<TaskRow row={taskView.rows[0]!} now={3000} />)
+
+  for (const [surface, markup] of [
+    ['GenerationStatusBar', statusBarHtml],
+    ['TaskCenterRow', taskRowHtml],
+    ['NodeErrorCard', nodeErrorCardHtml],
+  ] as const) {
+    expect(markup, `${surface} must not leak [vendor-error:`).not.toContain('[vendor-error:')
+    expect(markup, `${surface} must not leak raw JSON provider`).not.toContain('"provider":"apimart"')
+    expect(markup, `${surface} shows human-readable moderation reason`).toContain(i18n.t('generationCommon.observability.error.contentPolicy.requestReason'))
+  }
+  expect(nodeErrorCardHtml).toContain('内容安全审核拒绝：画面描述含违规敏感元素')
 })

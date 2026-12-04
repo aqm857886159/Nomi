@@ -54,8 +54,12 @@ export type GenerationTaskCenterProjection = TaskCenterProjectionBase & {
   batchTotal?: number
   nodeId: string
   mediaKind?: GenerationCanvasNode['kind']
-  /** 40×24 缩略图地址（优先 result.thumbnailUrl，图片回退 result.url）。 */
+  /** 44×32 缩略图地址（优先 result.thumbnailUrl，图片回退 result.url）。 */
   thumbnailUrl?: string
+  /** 显示用模型名（已过展示词表翻译）。 */
+  modelName?: string
+  /** 该笔生成最近时间戳（用于相对时间右对齐展示）。 */
+  timestamp?: number
   waveIndex: number
   settledCredits?: number
   sampleExpiry?: SampleExpiry | null

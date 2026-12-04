@@ -59,8 +59,8 @@ describe('ModelSurfaces connection ownership', () => {
     expect(usage).toContain('data-model-settings-page="usage"')
     expect(usage).toContain('APIMart')
     expect(home(p)).toContain('data-legacy-notice')
-    expect(home(p)).not.toContain('type="search"')
-    expect(home({ ...p, previous: [...p.previous, { ...p.previous[0], vendorKey: 'fifth' }] })).toContain('type="search"')
+    // Option S-A v2: persistent compact search bar whenever >= 1 connection exists.
+    expect(home(p)).toContain('type="search"')
     expect(JSON.stringify(old.apiKeysByVendor)).toBe(before)
   })
   it('renders the connected English home with the approved entry and account details', async () => {
@@ -97,8 +97,9 @@ describe('ModelSurfaces connection ownership', () => {
       expect(approvedAssistedTitle).toBeTruthy()
       expect(element('header p').textContent).toBe(board.englishSubtitle)
       expect(element(assisted + ' [data-model-entry-title]').textContent).toBe(approvedAssistedTitle)
-      expect(element(ways + ' [data-model-entry-icon] path').getAttribute('d')).toBe(board.plugFirstPath)
-      for (const selector of [account, assisted, ways]) expect(element(selector).classList).toContain('rounded-nomi')
+      // Option S-A v2 Tier C: ordinary rows have zero decorative left icon box.
+      expect(container.querySelector(ways + ' [data-model-entry-icon]')).toBeNull()
+      expect(element(account).classList).toContain('rounded-nomi')
       expect(Array.from(element('[data-model-key-storage]').classList)).toEqual(expect.arrayContaining(['font-mono', 'text-nomi-ink-60']))
       expect(element('[data-model-key-storage]').textContent).toContain('f3a9 · ')
       expect(element(account + ' header strong').classList).toContain('font-semibold')
@@ -106,11 +107,9 @@ describe('ModelSurfaces connection ownership', () => {
       expect(badge.textContent).toBe('Connected')
       expect(badge.classList).toContain('h-5')
       expect(element('header').classList).toContain('min-h-14')
-      expect(element('h3').classList).toContain('mt-1')
       expect(element(account + ' header button').classList).toContain('rounded-nomi-sm')
       for (const selector of [assisted, ways]) {
         expect(element(selector).classList).toContain('py-2.5')
-        expect(element(selector + ' [data-model-entry-title]').classList).toContain('leading-5')
       }
       const stats = element(account + ' dl')
       expect(Array.from(stats.classList)).toEqual(expect.arrayContaining(['border-t', 'divide-x', '[&>div]:px-3.5', '[&>div]:py-2.5']))

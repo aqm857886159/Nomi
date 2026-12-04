@@ -6,7 +6,7 @@ export function NodeEffectRecommendations({ children }: { children: React.ReactN
   React.useLayoutEffect(() => {
     const row = rowRef.current
     const strip = row?.firstElementChild
-    if (!row || !(strip instanceof HTMLElement)) return
+    if (children === null || !row || !(strip instanceof HTMLElement)) return
     const measure = () => {
       for (const child of Array.from(strip.children)) {
         if (!(child instanceof HTMLElement)) continue
@@ -21,7 +21,8 @@ export function NodeEffectRecommendations({ children }: { children: React.ReactN
     measure()
     return () => observer.disconnect()
   }, [children])
-  return <div ref={rowRef} className="min-h-0 shrink overflow-hidden" data-node-effect-chips="empty">
+  // Only the commands retire on typing. Keep the same shrinkable slot and flex gap under the editor.
+  return <div ref={rowRef} className="min-h-0 shrink overflow-hidden" data-node-effect-chips={children === null ? undefined : 'empty'}>
     <div className="relative flex h-6 w-max items-start gap-1">{children}</div>
   </div>
 }

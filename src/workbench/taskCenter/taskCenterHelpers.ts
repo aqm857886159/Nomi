@@ -232,10 +232,12 @@ export function readSettlementAndSample(
   sampleExpiry?: SampleExpiry | null
   sampleFinalRequest?: SampleFinalRequest
   thumbnailUrl?: string
+  resultModel?: string
 } {
   const result = (run?.resultId ? resultById.get(run.resultId) : undefined) ?? (fallbackLatestResult ? node?.result : undefined)
   const settledCredits = settledCreditsOf(run, result)
   const thumbnailUrl = thumbnailForResult(result)
+  const resultModel = typeof result?.model === 'string' && result.model.trim() ? result.model.trim() : undefined
   const sampleFacts = node && result && result.type === 'video' && result.taskId ? sampleFactsOf(node, result) : null
   const expiry = sampleFacts
     ? sampleExpiry(sampleFacts.createdAt, sampleFacts.archetype.sampleOf.spec.ttlHours, now, sampleFacts.remoteExpiresAt)
@@ -248,6 +250,7 @@ export function readSettlementAndSample(
     ...(expiry ? { sampleExpiry: expiry } : {}),
     ...(sampleFinalRequest ? { sampleFinalRequest } : {}),
     ...(thumbnailUrl ? { thumbnailUrl } : {}),
+    ...(resultModel ? { resultModel } : {}),
   }
 }
 
