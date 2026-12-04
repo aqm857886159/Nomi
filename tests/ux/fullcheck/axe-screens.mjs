@@ -64,7 +64,8 @@ try {
     }
     if (row.reached) {
       try {
-        const result = await new AxeBuilder({ page: pick() }).analyze()
+        // 非 legacy 模式要另开一个空白页汇总结果，Electron 不支持（Target.createTarget: Not supported，2026-12-05 实测），所以用 legacy 模式在本页汇总。
+        const result = await new AxeBuilder({ page: pick() }).setLegacyMode(true).analyze()
         row.violations = result.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length, help: v.help, sample: v.nodes.slice(0, 3).map((n) => n.target.join(' ')) }))
       } catch (error) {
         row.axeError = String(error?.message || error).split('\n')[0].slice(0, 300)
