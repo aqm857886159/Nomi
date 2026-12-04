@@ -170,9 +170,9 @@ describe('generation canvas control structure', () => {
     const canvasStyles = source('../styles/generationCanvas.css')
 
     expect(generationCanvas).not.toContain('CanvasGestureHint')
-    // 外壳重设计后帮助入口收进左下缩放簇的「⋯」里（同一个浮层，触发钮换成带文字的整行）。
+    // 1-click 底栏：缩放百分比打开缩放预设/滑块浮层，帮助按钮独立邻接（36×36 [?]）。
     expect(navigationStack).toContain('<CanvasViewOptionsPopover')
-    expect(source('./CanvasViewOptionsPopover.tsx')).toContain('<CanvasControlsHelpPopover asRow')
+    expect(navigationStack).toContain('<CanvasControlsHelpPopover')
     expect(onboardingState).not.toContain('CANVAS_GESTURE_HINT_KEY')
     expect(canvasStyles).not.toContain('generation-canvas-v2__gesture-hint')
   })
@@ -409,15 +409,19 @@ describe('generation canvas control structure', () => {
   it('routes every icon-only navigation action through a styled tooltip component', () => {
     const navigationStack = source('./CanvasNavigationStack.tsx')
     const viewOptions = source('./CanvasViewOptionsPopover.tsx')
+    const helpPopover = source('./CanvasControlsHelpPopover.tsx')
     const tooltipButtons = navigationStack.match(/<CanvasNavigationTooltipButton/g) ?? []
 
-    // 4 = 适应视图 / 缩小 / 放大 / ⋯（拍板稿 Main 板「⛶ | − 100% + | ⋯」）。
-    // 重置 / 画框 / 整理 / 小地图开关 / 操作帮助 / 缩放滑块一个不丢，收进 ⋯ 的浮层（CanvasViewOptionsPopover），行上的说明走样式化 Tooltip。
-    expect(tooltipButtons).toHaveLength(4)
-    for (const option of ['reset-view', 'frame-tool', 'tidy', 'minimap', 'controls-help']) expect(viewOptions).toContain(`data-view-option="${option}"`)
+    // 7 = 地图 / 整理 / 编组 / 适应 / 缩小 / 100% / 放大；帮助钮独立邻接（CanvasControlsHelpPopover）。
+    // 全部保留 data-view-option 标记与样式化 Tooltip，绝不用原生 title=。
+    expect(tooltipButtons).toHaveLength(7)
+    for (const option of ['minimap', 'tidy', 'frame-tool', 'fit-view']) expect(navigationStack).toContain(`data-view-option="${option}"`)
+    for (const option of ['fit-view', 'reset-view', 'zoom-50', 'zoom-200']) expect(viewOptions).toContain(`data-view-option="${option}"`)
+    expect(helpPopover).toContain('data-view-option="controls-help"')
     expect(viewOptions).toContain('type="range"')
     expect(navigationStack).not.toContain('title=')
     expect(viewOptions).not.toContain('title=')
+    expect(helpPopover).not.toContain('title=')
   })
 
   it('keeps the keyboard icon available through the runtime Tabler allowlist', () => {

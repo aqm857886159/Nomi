@@ -268,9 +268,14 @@ try {
     await canvasZoomStep(win, 'in')
     await expect.poll(() => canvasZoomPercent(win), { message: '点 + 没放大', timeout: DEFAULT_TIMEOUT_MS }).toBeGreaterThan(zoomBefore)
     await canvasZoomStep(win, 'out')
+    for (const option of ['minimap', 'tidy', 'frame-tool', 'fit-view', 'controls-help']) {
+      await expect(canvasViewOption(win, option), `1 键导航少了「${option}」`).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    }
     await openCanvasViewOptions(win)
-    for (const option of ['reset-view', 'frame-tool', 'tidy', 'minimap', 'controls-help']) await expect(canvasViewOption(win, option), `⋯ 里少了「${option}」`).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-    await expect(win.locator('[data-canvas-view-options] input[type="range"]'), '⋯ 里少了缩放滑块').toBeVisible()
+    for (const option of ['fit-view', 'reset-view', 'zoom-50', 'zoom-200']) {
+      await expect(win.locator(`[data-canvas-view-options] [data-view-option="${option}"]`).first(), `缩放浮层里少了「${option}」`).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    }
+    await expect(win.locator('[data-canvas-view-options] input[type="range"]'), '缩放浮层里少了缩放滑块').toBeVisible()
     await shoot(win, 'check-canvas-view-options')
     await closeCanvasViewOptions(win)
     await canvasSetZoomPercent(win, 60)
@@ -278,12 +283,10 @@ try {
     await canvasResetView(win)
     await expect.poll(() => canvasZoomPercent(win), { message: '重置视图没回到 100%', timeout: DEFAULT_TIMEOUT_MS }).toBe(100)
     // 滑块值也要是 100（deconstruction 走查用同一组出口读它；那条走查在本机停在更早一步，这里先证出口可用）。
-    await expect(await canvasZoomSlider(win), '重置后 ⋯ 里的缩放滑块不是 100').toHaveValue('100')
+    await expect(await canvasZoomSlider(win), '重置后缩放浮层里的滑块不是 100').toHaveValue('100')
     await closeCanvasViewOptions(win)
     await canvasToggleFrameTool(win)
-    await openCanvasViewOptions(win)
     await expect(canvasViewOption(win, 'frame-tool'), '画框没进入就绪态').toHaveAttribute('aria-pressed', 'true')
-    await closeCanvasViewOptions(win)
     await canvasToggleFrameTool(win)
     // 「+」：空间一组（导演台 / 3D 模型 / 全景 / 白板），向上展开。
     await canvasAddBar(win).locator('[data-canvas-add-more="true"]').click()

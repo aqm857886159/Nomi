@@ -1,13 +1,13 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconKeyboard } from '@tabler/icons-react'
-import { AnchoredPopover, Tooltip, TooltipContent, TooltipTrigger, WorkbenchButton } from '../../../design'
+import { IconHelp, IconKeyboard } from '../../../vendor/tablerIcons'
+import { AnchoredPopover, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, WorkbenchButton } from '../../../design'
 import { cn } from '../../../utils/cn'
 import { useCanvasGestureScheme } from '../../../utils/canvasGesturePreference'
 import { canvasControlsHelpSections } from './canvasControlsHelpModel'
 
 /**
- * 画布左下「键盘」按钮弹出的快捷键帮助。
+ * 画布左下「?」按钮弹出的快捷键帮助。
  *
  * 浮层走 `AnchoredPopover`（Portal 到 body + overlayLayers 的 popover 档 + 视口内翻转/夹边），
  * 不再在导航竖列里原地 `absolute`：那样它被困在竖列的层叠上下文（z-8）里，
@@ -30,41 +30,53 @@ export function CanvasControlsHelpPopover({ asRow = false, rowClassName }: { asR
 
   const label = t('generationCommon.navigation.canvasControls')
 
+  const trigger = (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span ref={anchorRef} className={asRow ? 'block w-full' : 'inline-flex'}>
+          {asRow ? (
+            <button
+              type="button"
+              className={rowClassName}
+              aria-label={label}
+              aria-haspopup="dialog"
+              aria-expanded={open}
+              data-view-option="controls-help"
+              onClick={() => setOpen((value) => !value)}
+            >
+              <IconKeyboard size={16} stroke={1.5} aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          ) : (
+            <WorkbenchButton
+              size="sm"
+              iconTier="tool"
+              className={cn(
+                'grid size-9 min-h-9 shrink-0 place-items-center rounded-nomi border border-workbench-border bg-nomi-paper p-0 text-nomi-ink-60 shadow-workbench-sm pointer-events-auto',
+                'hover:bg-nomi-ink-05 hover:text-nomi-ink active:bg-nomi-ink-10',
+                'aria-pressed:bg-nomi-ink-10 aria-pressed:text-nomi-ink',
+              )}
+              aria-label={label}
+              aria-haspopup="dialog"
+              aria-expanded={open}
+              aria-pressed={open}
+              data-view-option="controls-help"
+              onClick={() => setOpen((value) => !value)}
+            >
+              <IconHelp aria-hidden="true" />
+            </WorkbenchButton>
+          )}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top">{label}</TooltipContent>
+    </Tooltip>
+  )
+
   return (
-    <div className={asRow ? 'relative block w-full' : 'relative inline-flex'}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span ref={anchorRef} className={asRow ? 'block w-full' : 'inline-flex'}>
-            {asRow ? (
-              // 收进「⋯」菜单里的一行：同一个帮助浮层，只是触发钮换成带文字的整行。
-              <button
-                type="button"
-                className={rowClassName}
-                aria-label={label}
-                aria-haspopup="dialog"
-                aria-expanded={open}
-                onClick={() => setOpen((value) => !value)}
-              >
-                <IconKeyboard size={16} stroke={1.5} aria-hidden="true" />
-                <span>{label}</span>
-              </button>
-            ) : (
-              <WorkbenchButton
-                aria-label={label}
-                aria-haspopup="dialog"
-                aria-expanded={open}
-                aria-pressed={open}
-                onClick={() => setOpen((value) => !value)}
-              >
-                <IconKeyboard size={15} stroke={1.8} aria-hidden="true" />
-              </WorkbenchButton>
-            )}
-          </span>
-        </TooltipTrigger>
-        <TooltipContent side="top">{label}</TooltipContent>
-      </Tooltip>
+    <div className={asRow ? 'relative block w-full' : 'relative inline-flex shrink-0'}>
+      {asRow ? trigger : <TooltipProvider delayDuration={250} disableHoverableContent>{trigger}</TooltipProvider>}
       {open ? (
-        <AnchoredPopover anchorRef={anchorRef} align="start" gap={8} onClose={close}>
+        <AnchoredPopover anchorRef={anchorRef} align="start" side="top" gap={8} onClose={close}>
           <div
             className={cn(
               'w-[min(38rem,calc(100vw-1rem))] max-h-[calc(100vh-1rem)] overflow-y-auto p-3',

@@ -34,6 +34,7 @@ import {
   ICON_TIERS,
   NOMI_OVERLAY_Z_INDEX,
   NomiLoadingMark,
+  NomiSegmented,
   useFloatingOutsideDismiss,
   WorkbenchButton,
   WorkbenchIconButton,
@@ -56,7 +57,7 @@ import { setTaskCenterOverlayRect } from './taskCenterOverlayStore'
 
 export { TaskRow }
 
-const PANEL_WIDTH = 368
+const PANEL_WIDTH = 380
 const RIGHT_OFFSET = 12
 const EMPTY_VIEW: TaskCenterView = {
   rows: [],
@@ -151,6 +152,7 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
   }, [])
   const [actionErrors, setActionErrors] = React.useState<Record<string, string>>({})
   const [collapsedGroups, setCollapsedGroups] = React.useState<Record<string, boolean>>({})
+  const [filter, setFilter] = React.useState<'all' | 'failed'>('all')
   // 渲染时现算，别提到模块作用域：模块常量在 import 那一刻定死，拿不到 platform 就悄悄
   // 回落成 mac 的 64px，Windows 上浮卡上移 32px 贴进自绘窗口栏（issue #58 同因）。
   const topOffset = currentWorkbenchFloatingTopOffset()
@@ -229,7 +231,21 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
   const nonGenerationRows: TaskCenterProjection[] = [...productionRows, ...exportRows]
   const allRows: TaskCenterProjection[] = [...view.rows, ...nonGenerationRows]
   const summary = summarizeTaskCenterRows(allRows, view.summary.pausedBatchId)
-  const { batchGroups, standaloneRows } = buildBatchGroups(view.rows)
+  const isActiveFailedRow = (row: TaskCenterProjection): boolean =>
+    row.outcome === 'error' && !row.recoverable && !row.historical
+  const activeFilter = summary.failed > 0 ? filter : 'all'
+  const visibleGenerationRows = activeFilter === 'failed' ? view.rows.filter(isActiveFailedRow) : view.rows
+  const visibleNonGenerationRows = activeFilter === 'failed' ? nonGenerationRows.filter(isActiveFailedRow) : nonGenerationRows
+  const doneCount = allRows.filter((row) => row.group === 'done' && !isActiveFailedRow(row)).length
+  const summaryParts = [
+    summary.attention > 0 ? t('taskCenter.summary.attention', { count: summary.attention }) : '',
+    summary.running > 0 ? t('taskCenter.summary.running', { count: summary.running }) : '',
+    summary.queued > 0 ? t('taskCenter.summary.queued', { count: summary.queued }) : '',
+    summary.failed > 0 ? t('taskCenter.summary.failed', { count: summary.failed }) : '',
+    doneCount > 0 ? t('taskCenter.summary.done', { count: doneCount }) : '',
+  ].filter(Boolean)
+
+  const { batchGroups, standaloneRows } = buildBatchGroups(visibleGenerationRows)
   const hasActiveBatch = batchGroups.some((group) => group.hasActive)
   const standaloneHasActive = standaloneRows.some((row) => row.group !== 'done')
   const standaloneDefaultCollapsed = hasActiveBatch && !standaloneHasActive
@@ -237,6 +253,8 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
   const standaloneFailedRetries = splitFailedRetries(standaloneRows)
   const standaloneRetryableFailedCount = standaloneFailedRetries.regenerate.length + standaloneFailedRetries.sampleFinals.length
   const standaloneCancellableCount = standaloneRows.filter((row) => row.cancel === 'free').length
+  const standaloneNeedsAttentionRows = standaloneRows.filter((row) => row.group !== 'done' || isActiveFailedRow(row))
+  const standaloneCompletedRows = standaloneRows.filter((row) => row.group === 'done' && !isActiveFailedRow(row))
 
   const toggleGroup = (key: string, defaultCollapsed = false): void => {
     setCollapsedGroups((current) => ({ ...current, [key]: !(current[key] ?? defaultCollapsed) }))
@@ -348,6 +366,7 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
         row={row}
         actionError={actionErrors[row.id]}
         runningIcon={SECTION_ICONS.running}
+        now={now}
         onReveal={reveal}
         onAction={() => void runAction(row)}
         onHistoryAction={row.kind === 'generation' ? (attempt) => void runHistoryAction(row, attempt) : undefined}
@@ -380,16 +399,37 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
           position: 'fixed',
           top: topOffset,
           right: RIGHT_OFFSET,
-          width: `min(${PANEL_WIDTH}px, calc(100vw - 24px))`,
+          width: PANEL_WIDTH,
+          maxWidth: 'calc(100vw - 24px)',
           maxHeight: `min(292px, calc(42vh), calc(100vh - ${topOffset + 16}px))`,
           borderRadius: 'var(--nomi-radius-lg)',
           zIndex: NOMI_OVERLAY_Z_INDEX.floatingPanel,
         }}
       >
-        <div className="flex h-9 shrink-0 items-center gap-2 border-b border-nomi-line px-3">
-          <IconProgress size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="text-nomi-ink-80" aria-hidden="true" />
-          <span className="text-body-sm font-semibold text-nomi-ink">{t('taskCenter.title')}</span>
-          <span className="flex-1" />
+        <div className="flex h-11 shrink-0 items-center gap-2 border-b border-nomi-line px-3">
+          <IconProgress size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="shrink-0 text-nomi-ink-80" aria-hidden="true" />
+          <span className="shrink-0 text-body-sm font-semibold text-nomi-ink">{t('taskCenter.title')}</span>
+          {summaryParts.length > 0 ? (
+            <span data-task-header-summary className="min-w-0 flex-1 truncate text-micro tabular-nums text-nomi-ink-60">
+              {summaryParts.join(' · ')}
+            </span>
+          ) : (
+            <span className="flex-1" />
+          )}
+          {summary.failed > 0 ? (
+            <NomiSegmented
+              density="compact"
+              fit="content"
+              ariaLabel={t('taskCenter.filter.aria')}
+              value={activeFilter}
+              onChange={(next) => setFilter(next === 'failed' ? 'failed' : 'all')}
+              options={[
+                { value: 'all', label: t('taskCenter.filter.all') },
+                { value: 'failed', label: t('taskCenter.filter.failed', { count: summary.failed }) },
+              ]}
+              className="shrink-0"
+            />
+          ) : null}
           <WorkbenchIconButton
             icon={<IconX />}
             label={t('taskCenter.close')}
@@ -419,7 +459,7 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
 
         <div className="min-h-0 flex-1 overflow-y-auto py-0.5">
           {TASK_CENTER_GROUPS.map((group) => {
-            const groupRows = nonGenerationRows.filter((row) => row.group === group)
+            const groupRows = visibleNonGenerationRows.filter((row) => row.group === group)
             if (groupRows.length === 0) return null
             return (
               <section key={`sys-${group}`} data-task-group={group}>
@@ -470,7 +510,7 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
                     >
                       {t('taskCenter.batch.cancelQueued')}
                     </WorkbenchButton>
-                  ) : batch.retryableFailedCount > 0 ? (
+                  ) : batch.retryableFailedCount >= 2 ? (
                     <WorkbenchButton
                       size="sm"
                       aria-label={t('taskCenter.retryFailed', { count: batch.retryableFailedCount })}
@@ -492,7 +532,61 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
             )
           })}
 
-          {standaloneRows.length > 0 ? (
+          {batchGroups.length === 0 && standaloneRows.length > 0 ? (
+            <>
+              {standaloneNeedsAttentionRows.length > 0 ? (
+                <section
+                  data-task-standalone-needs-attention="true"
+                  data-task-group="attention"
+                  className="pb-1"
+                >
+                  <div className="flex items-center gap-1.5 px-3 pb-0.5 pt-1.5 text-micro text-nomi-ink-60">
+                    <span className="font-medium text-nomi-ink-80">{t('taskCenter.groups.needsAttention')}</span>
+                    <span className="tabular-nums">{standaloneNeedsAttentionRows.length}</span>
+                    <span className="flex-1" />
+                    {standaloneCancellableCount > 0 ? (
+                      <WorkbenchButton
+                        size="sm"
+                        aria-label={t('taskCenter.cancelQueued', { count: standaloneCancellableCount })}
+                        onClick={() => cancelGroupQueued(standaloneRows)}
+                        className="shrink-0"
+                      >
+                        {t('taskCenter.batch.cancelQueued')}
+                      </WorkbenchButton>
+                    ) : standaloneRetryableFailedCount >= 2 ? (
+                      <WorkbenchButton
+                        size="sm"
+                        aria-label={t('taskCenter.retryFailed', { count: standaloneRetryableFailedCount })}
+                        data-task-standalone-retry-failed="true"
+                        onClick={() => { void retryFailedGroup(standaloneRows) }}
+                        className="shrink-0"
+                      >
+                        {t('taskCenter.batch.retryFailed')}
+                      </WorkbenchButton>
+                    ) : null}
+                  </div>
+                  {standaloneNeedsAttentionRows.map((row) => renderRow(row))}
+                </section>
+              ) : null}
+              {standaloneNeedsAttentionRows.length > 0 && standaloneCompletedRows.length > 0 ? (
+                <div data-task-standalone-divider="true" className="mx-3 my-1 border-t border-nomi-line" />
+              ) : null}
+              {standaloneCompletedRows.length > 0 ? (
+                <section
+                  data-task-standalone-completed="true"
+                  data-task-group="done"
+                  className="pb-1"
+                >
+                  <div className="flex items-center gap-1.5 px-3 pb-0.5 pt-1.5 text-micro text-nomi-ink-60">
+                    <span className="font-medium text-nomi-ink-60">
+                      {t('taskCenter.groups.done')} ({standaloneCompletedRows.length})
+                    </span>
+                  </div>
+                  {standaloneCompletedRows.map((row) => renderRow(row))}
+                </section>
+              ) : null}
+            </>
+          ) : batchGroups.length > 0 && standaloneRows.length > 0 ? (
             <section
               data-task-standalone-group="true"
               data-task-group={standaloneHasActive ? 'running' : 'done'}
@@ -523,10 +617,11 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
                   >
                     {t('taskCenter.batch.cancelQueued')}
                   </WorkbenchButton>
-                ) : !standaloneHasActive && standaloneRetryableFailedCount > 0 ? (
+                ) : !standaloneHasActive && standaloneRetryableFailedCount >= 2 ? (
                   <WorkbenchButton
                     size="sm"
                     aria-label={t('taskCenter.retryFailed', { count: standaloneRetryableFailedCount })}
+                    data-task-standalone-retry-failed="true"
                     onClick={() => { void retryFailedGroup(standaloneRows) }}
                     className="shrink-0"
                   >
