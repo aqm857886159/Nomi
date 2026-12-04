@@ -294,6 +294,7 @@ export const CANVAS_ADD_MORE_MENU = '.generation-canvas-v2-toolbar__more-menu'
 export const CANVAS_ZOOM_BAR = '.generation-canvas-v2__zoom-bar'
 export const CANVAS_NAV_STACK = '.generation-canvas-v2__navigation-stack'
 const CANVAS_VIEW_OPTIONS = '[data-canvas-view-options]'
+const DIRECT_NAV_OPTIONS = new Set(['minimap', 'tidy', 'frame-tool', 'fit-view', 'controls-help'])
 const navAny = (key) => new RegExp(`^(${alternatives([`generationCommon.navigation.${key}`])})$`)
 
 /** 加节点入口（空画布 0 节点时是正中起步格，有节点后是底部正中横排工具条；只读画布两处都不挂）。 */
@@ -395,16 +396,25 @@ export async function closeCanvasViewOptions(win) {
   await expect(win.locator(CANVAS_VIEW_OPTIONS).first()).toBeHidden()
 }
 
-/** ⋯ 里的某一项（`reset-view` | `frame-tool` | `tidy` | `minimap` | `controls-help`）的定位器；调用前要先 openCanvasViewOptions。 */
+/** 某一项导航控件（1 键栏常驻项在 `CANVAS_NAV_STACK` 找，缩放预设在 `CANVAS_VIEW_OPTIONS` 浮层找）。 */
 export function canvasViewOption(win, option) {
+  if (DIRECT_NAV_OPTIONS.has(option)) {
+    return win.locator(`${CANVAS_NAV_STACK} [data-view-option="${option}"]`).first()
+  }
   return win.locator(`${CANVAS_VIEW_OPTIONS} [data-view-option="${option}"]`).first()
 }
 
-/** 点 ⋯ 里的一项，点完收起 ⋯。 */
+/** 点 1 键栏或缩放浮层里的一项（常驻项直接露出并点击；缩放浮层项开 ⋯ -> 点 -> 关 ⋯）。 */
 export async function runCanvasViewOption(win, option, label = `view option ${option}`) {
+  if (DIRECT_NAV_OPTIONS.has(option)) {
+    const target = canvasViewOption(win, option)
+    await revealCanvasDock(win, target, label)
+    await clickOrFail(target, label)
+    return
+  }
   await openCanvasViewOptions(win, `${label}（开 ⋯）`)
-  await clickOrFail(option === 'controls-help' ? canvasViewOption(win, option).locator('button') : canvasViewOption(win, option), label)
-  if (option !== 'controls-help') await closeCanvasViewOptions(win)
+  await clickOrFail(canvasViewOption(win, option), label)
+  await closeCanvasViewOptions(win)
 }
 
 export const canvasResetView = (win, label = 'reset view') => runCanvasViewOption(win, 'reset-view', label)
@@ -436,24 +446,20 @@ export async function canvasZoomSlider(win) {
   return win.locator(`${CANVAS_VIEW_OPTIONS} input[type="range"]`).first()
 }
 
-/** 「画框」工具的开关钮（在 ⋯ 里，带 aria-pressed）：自动开 ⋯ 并返回定位器；⋯ 保持开着。 */
+/** 「画框」工具的开关钮（直接位于 1 键导航条，带 aria-pressed；禁止开弹窗或点空白）。 */
 export async function canvasFrameToolButton(win) {
-  await openCanvasViewOptions(win, 'open view options for the frame tool')
   return canvasViewOption(win, 'frame-tool')
 }
 
-/** 「画布操作」帮助那一行（在 ⋯ 里）里的触发钮：自动开 ⋯ 并返回定位器；⋯ 保持开着。 */
+/** 「画布操作」帮助触发钮（位于 1 键导航条旁，带 `[data-view-option="controls-help"]`；禁止开弹窗、点空白或 `.locator('button')`）。 */
 export async function canvasControlsHelpTrigger(win) {
-  await openCanvasViewOptions(win, 'open view options for the controls help')
-  return canvasViewOption(win, 'controls-help').locator('button')
+  return canvasViewOption(win, 'controls-help')
 }
 
-/** 画框工具此刻是不是就绪（读 ⋯ 里那一行的 aria-pressed，读完收起 ⋯）。 */
+/** 画框工具此刻是不是就绪（直接读 1 键导航条按钮的 aria-pressed，不开关弹窗）。 */
 export async function canvasFrameToolPressed(win) {
   const button = await canvasFrameToolButton(win)
-  const pressed = await button.getAttribute('aria-pressed')
-  await closeCanvasViewOptions(win)
-  return pressed === 'true'
+  return (await button.getAttribute('aria-pressed')) === 'true'
 }
 
 /** 「画布操作」帮助浮层（role=dialog）。 */
