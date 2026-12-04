@@ -66,7 +66,7 @@ async function resolverUsable(win) {
   })
 }
 async function apimartInConnectedSection(win) {
-  return win.evaluate(() => Boolean(document.querySelector('[data-model-home-connection="apimart"]')))
+  return win.evaluate(() => Boolean(document.querySelector('[data-model-account="apimart"]')))
 }
 
 // 用真实 bridge 把凭据写进某 profile（safeStorage 加密），返回后关闭。

@@ -10,11 +10,12 @@
 //
 // 用法: pnpm run build && node tests/ux/comfy-unknown-combo-feedback.walk.mjs
 // 产出: docs/plan/2026-09-11-triage-board-evidence/combo-unknown-shape.png
+import { openComfyImportPanel } from './_settingsSubpageNav.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
-import { openComfyImportPanel, pasteAndAnalyze, startFakeComfy } from './_comfyImportPanel.mjs'
+import { pasteAndAnalyze, startFakeComfy } from './_comfyImportPanel.mjs'
 
 const evidenceDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../docs/plan/2026-09-11-triage-board-evidence')
 fs.mkdirSync(evidenceDir, { recursive: true })

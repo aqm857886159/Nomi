@@ -247,7 +247,9 @@ async function assertAgreement(label, { usable, reasons, brainReady, shot }) {
   const main = await askMainProcess()
   await openSettings()
   if (brainReady) {
-    await expect(connectionRow().locator('[data-model-status]')).toHaveText(`${usable} 个可使用`)
+    await expect(connectionRow().locator('[data-model-status]'),
+      `${label}：主进程可用 ${main.usableCount}/${main.rowCount}，原因 ${main.reasons.join('、')}`,
+    ).toHaveText(`${usable} 个可使用`)
   } else {
     const apimart = await proveProbe(getWin().locator('[data-model-home-available="apimart"]'), '新接入的 APIMart 入口可见')
     await expectAbsent(connectionRow(), { provenBy: apimart, message: '无凭据的旧供应商不在模型首页' })

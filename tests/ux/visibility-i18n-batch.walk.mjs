@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { uiText } from './full-walk/invariants.mjs'
+import { openOtherWays } from './_settingsSubpageNav.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // R13 走查：2026-09-01 UXC 可见性/一致性修复批（fix/visibility-i18n-batch）。
 // 逐项钉死用户真机反馈的 5 个问题，全部用 _assert.mjs 的真断言（点不到/看不到即红），不留假绿路径：
@@ -17,7 +19,7 @@ import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
-import { openRailDrawer, setAppLanguage } from './_shell.mjs'
+import { openModelSettings, closeSettings, openRailDrawer, setAppLanguage } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import {
   expectVisible,
@@ -151,7 +153,23 @@ try {
   await applyColorSchemeForShot(getWin(), 'light')
 
   // ── 问题 5：模型配置无 logo 的家用统一「白底描边框」首字母徽标 ──
-  await getWin().evaluate(() => window.dispatchEvent(new CustomEvent('nomi-open-settings', { detail: { tab: 'models' } })))
+  await openModelSettings(getWin())
+  const ways = await openOtherWays(getWin())
+  const comfyLogo = ways.locator('[data-local-connection="comfyui-local"] img')
+  await expectVisible(comfyLogo, '本机 ComfyUI 行展示品牌图')
+  if (!(await comfyLogo.evaluate(img => img.complete && img.naturalWidth > 0 && parseFloat(getComputedStyle(img.parentElement).borderTopWidth) > 0))) {
+    throw new Error('ComfyUI 品牌图没有正常加载或没有描边框')
+  }
+  // 空目录不会显示旧连接。经公开表单保存一家没有 logo 的中转站，回首页量它的首字母徽标。
+  await ways.locator('[data-model-home-action="custom-api"]').click()
+  const form = getWin().locator('[data-model-settings-page="add"]')
+  await form.getByPlaceholder(uiText('zh-CN', 'modelSetup.vendorNamePlaceholder')).fill('UXC Local Relay')
+  await form.getByPlaceholder('https://api.openai.com/v1').fill('http://127.0.0.1:1/v1')
+  await form.getByLabel(uiText('zh-CN', 'modelSetup.noApiKey')).check()
+  await form.getByRole('button', { name: uiText('zh-CN', 'modelSetup.saveConnection'), exact: true }).click()
+  await expectVisible(form.locator('[data-model-connection-saved]'), '保存无品牌标的中转站')
+  await closeSettings(getWin())
+  await openModelSettings(getWin())
   // 探针：品牌标渲染出来了（logo 与首字母徽标都带稳定标记 data-connection-mark）。expectVisible 自会等它挂载。
   const anyConnectionMark = getWin().locator('[data-connection-mark]').first()
   await expectVisible(anyConnectionMark, '模型设置列表应渲染出品牌标', 20_000)
@@ -163,7 +181,7 @@ try {
       const kind = n.getAttribute('data-connection-mark')
       if (kind === 'logo') logo += 1
       else if (kind === 'monogram') monogram += 1
-      const bw = parseFloat(getComputedStyle(n).borderTopWidth || '0')
+      const bw = parseFloat(getComputedStyle(n.parentElement).borderTopWidth || '0')
       if (bw > 0) framed += 1; else unframed += 1
     }
     return { total: nodes.length, logo, monogram, framed, unframed }
