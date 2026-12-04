@@ -24,7 +24,6 @@ function labelsFor(locale) {
     goRetrieve: text('generationCommon.observability.action.openRecoverable.main'),
     retry: text('generationCommon.observability.action.retry.main'),
     markFailed: text('generationCommon.recoverable.dismiss'),
-    timedOut: text('generationCommon.recoverable.title'),
     unavailable: text('generationCommon.recoverable.unavailableTitle'),
     stillRunningTitle: text('generationCommon.spend.resend.title.image'),
     stillRunning: resendWaiting[0],
@@ -172,11 +171,20 @@ export async function recoveryJourney(ctx) {
   await goRetrieve.click()
   await expect(retrieve()).toBeVisible({ timeout: stationTimeout() })
 
-  // 故障好了：再点一次，真查、落地，还是只下过一单。
+  // 故障好了：真查、落地，还是只下过一单。
+  // 不重启：窗口一直开着，要创作者再点一次「重新取回」。
+  // 重启（faultOffRestarts）：新的 Run 宿主打开项目时按 Run 再查一次——和中断那次重启第一次查询是同一条路
+  // （docs/plan/2026-11-27-paid-result-recovery-foundation.md「重启按 Run 找回」），网络好了不用点就落地；
+  // 这里要求「不点也落地」，观察者重启后不接手时这一步会超时变红。
+  let getsAtLastClick = gets?.()
   page = (await faultOff()) ?? page
-  await expect(retrieve()).toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
-  const getsAtLastClick = gets?.()
-  await retrieve().click()
+  if (ctx.faultOffRestarts) {
+    report.landedWithoutClick = true
+  } else {
+    await expect(retrieve()).toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
+    getsAtLastClick = gets?.()
+    await retrieve().click()
+  }
   await expect.poll(async () => (await nodeFact(page, id)).status, { timeout: stationTimeout({ operations: 8 }) }).toBe('success')
   if (gets) expect(gets()).toBeGreaterThan(getsAtLastClick)
   expect(posts()).toBe(postsBefore + 1)
@@ -190,7 +198,8 @@ export async function recoveryJourney(ctx) {
 
 /**
  * 本机查不了：模型被关，Nomi 连问都问不了。全程不发查询、不下新单。
- * 关窗 / 重启后节点上还没有这条错误，第一眼是超时那句（已知限制），点一次才变成真实原因；窗口一直开着（不给 interrupt），第一眼就是真实原因。
+ * 关窗 / 重启后第一眼就是真实原因（「查不到这一单的结果」，不再先显示超时那句——那条已知限制已修，2026-12-05 免费走查实测）；
+ * 窗口一直开着（不给 interrupt）同样第一眼就是真实原因。
  */
 export async function unavailableJourney(ctx) {
   const { locale, page: firstPage, interrupt, modelOff, modelOn, posts, gets, shot, projectRoot, scenario } = ctx
@@ -208,7 +217,7 @@ export async function unavailableJourney(ctx) {
     page = await interrupt(page, runRecordId)
     await waitStoppedForRetrieval(projectRoot, runRecordId)
     await expect(retrieve()).toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
-    await expectVisibleText(card(), labels.timedOut, { message: 'recoverable card shows timeout title visibly' })
+    await expectVisibleText(card(), labels.unavailable, { message: 'after close / restart the card shows the real reason at first look' })
     await settledShot(`${scenario}-1-first-look`)
     const getsBefore = gets()
     await retrieveAndWait(page, id, retrieve)

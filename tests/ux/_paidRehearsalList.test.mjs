@@ -99,3 +99,32 @@ describe('「只到大脑」名单（只减不增）与三类终点', () => {
     expect(brainOnly).toEqual(['b'])
   })
 })
+
+describe('演练不写仓库证据', () => {
+  // 夜间 / 本机批量演练会跑每一份 targets 里的脚本；往 docs/evidence 写的脚本如果不分演练，
+  // 演练就会把仓库里的真付费证据盖成演练结果（2026-12-05 archetype-batch1-samples 实际发生过）。
+  // 批量永远跳过的（always）走自己的 --fixture 模式，不在这条规矩里。
+  it('every batch-rehearsed script that writes EVIDENCE_DIR checks paid.rehearsal right before the write', () => {
+    const offenders = targets
+      .filter((file) => !REHEARSAL_SKIPS[file]?.always)
+      .flatMap((file) => unguardedEvidenceWrites(fs.readFileSync(path.join('tests', 'ux', file), 'utf8')).map((at) => `${file}:${at}`))
+    expect(offenders).toEqual([])
+  })
+  it('the guard check fails on an unguarded write and passes on both guard shapes', () => {
+    const write = "fs.writeFileSync(path.join(EVIDENCE_DIR, 'report.json'), text)"
+    // 别处提到 paid.rehearsal 不算：要紧挨着写证据那一段。
+    expect(unguardedEvidenceWrites(`if (paid.rehearsal) { judge() }\n${'x\n'.repeat(200)}  ${write}\n`)).toHaveLength(1)
+    expect(unguardedEvidenceWrites(`  if (!paid.rehearsal) {\n    fs.mkdirSync(EVIDENCE_DIR, { recursive: true })\n    ${write}\n  }\n`)).toEqual([])
+    expect(unguardedEvidenceWrites(`  if (paid.rehearsal) return\n  fs.mkdirSync(EVIDENCE_DIR, { recursive: true })\n  const file = path.join(EVIDENCE_DIR, 'r.json')\n  fs.writeFileSync(file, text)\n`)).toEqual([])
+  })
+})
+
+/** 往 EVIDENCE_DIR 写 / 建目录的每一处，前面 300 字以内要有演练判断；返回没判断的行号。 */
+function unguardedEvidenceWrites(source) {
+  const lines = []
+  for (const match of source.matchAll(/fs\.(writeFileSync|copyFileSync|mkdirSync)\(\s*(path\.join\()?EVIDENCE_DIR/g)) {
+    const before = source.slice(Math.max(0, match.index - 300), match.index)
+    if (!/if \(!paid\.rehearsal\)|if \(paid\.rehearsal\) return/.test(before)) lines.push(source.slice(0, match.index).split('\n').length)
+  }
+  return lines
+}

@@ -70,6 +70,8 @@ function writeEvidence(error) {
   const key = String(process.env.APIMART_API_KEY ?? '').trim()
   const text = `${JSON.stringify(report, null, 2)}\n`
   if (key.length >= 8 && text.includes(key)) { console.error('[paid] 证据摘要里出现了 key 原串，拒绝写入仓库——请更换这把 key'); process.exitCode = 1; return }
+  // 演练不写仓库证据：真付费证据只由真付费写，免费演练不许盖掉它。
+  if (paid.rehearsal) return
   fs.mkdirSync(EVIDENCE_DIR, { recursive: true })
   const file = path.join(EVIDENCE_DIR, 'report.json')
   fs.writeFileSync(file, text)
