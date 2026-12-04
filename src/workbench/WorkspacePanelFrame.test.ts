@@ -23,11 +23,11 @@ describe('creation workspace frame boundary', () => {
   })
 })
 
-it('keeps the real Agent body identical and its 40px header outside creation', () => {
+it('keeps the real Agent body identical and uses the 48px header inside and outside creation', () => {
   const panel = React.createElement(AgentPanelV4Panel, { slotHandlers: NO_HANDLERS, flow: [], context: {} })
   const original = renderToStaticMarkup(panel)
   const creation = renderToStaticMarkup(React.createElement(WorkspacePanelFrameContext.Provider, { value: true }, panel))
-  expect(original.split('</header>')[0]).toContain('h-10')
+  expect(original.split('</header>')[0]).toContain('h-12')
   expect(creation.split('</header>')[0]).toContain('h-12')
   expect(creation.split('</header>')[1]).toBe(original.split('</header>')[1])
 })

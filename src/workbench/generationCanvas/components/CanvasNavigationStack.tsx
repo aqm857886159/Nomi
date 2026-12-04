@@ -13,8 +13,12 @@ import { CanvasControlsHelpPopover } from './CanvasControlsHelpPopover'
 import { CanvasNavigationTooltipButton } from './CanvasNavigationTooltipButton'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 
-/** 窄画布阈值：低于此宽度收起操作短标签，退成纯图标避免与底部居中加节点条相撞。 */
-export const WIDE_NAV_LABELS_MIN_STAGE_WIDTH = 960
+/**
+ * 窄画布阈值（舞台宽度）：`left-4` + 带短标签的 36px 导航条 + `[?]` 总宽 `≤ 426px`，
+ * 居中加节点条半宽 `~130px`（`stageWidth >= 820` 时居底一行）；留出安全间距需 `stageWidth >= 1160`，
+ * 使 `1280px`/`1440px` 出短标签，而 `1100px`（舞台宽 `~1032px`）及 `1440px+Agent` 自动折叠为纯图标不压加节点条。
+ */
+export const WIDE_NAV_LABELS_MIN_STAGE_WIDTH = 1160
 
 /** 每按一下 − / ＋ 缩放的倍率（乘性，低倍时步子小、高倍时步子大）。 */
 const ZOOM_STEP = 1.25

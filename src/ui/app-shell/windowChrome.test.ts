@@ -4,16 +4,21 @@ import { parseFragment, type DefaultTreeAdapterMap } from 'parse5'
 import { describe, expect, it } from 'vitest'
 import { NOMI_OVERLAY_Z_INDEX, NOMI_OVERLAY_Z_INDEX_CSS_VARS } from '../../design/overlayLayers'
 import '../../i18n'
+import { mainWindowChromeOptions, TITLE_BAR_HEIGHT } from '../../../electron/mainWindowChrome'
 import { fullscreenOverlayTopOffset, workbenchFloatingTopOffset } from './windowChrome'
 import { SHELL_TOPBAR_HEIGHT } from './shellGeometry'
 
 const read = (relativePath: string): string => readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)), 'utf8')
 
 describe('workbench floating surface top offset', () => {
-  // 10-08 外壳重设计：窗口栏与应用栏合成一条 40px 顶栏，两平台同高——浮卡一律贴它下沿。
-  it('clears the single 40px top bar on every platform', () => {
-    expect(workbenchFloatingTopOffset()).toBe(48)
-    expect(workbenchFloatingTopOffset(12)).toBe(52)
+  // Option 2A：窗口栏与应用栏合成一条 44px 顶栏，两平台同高——浮卡一律贴它下沿。
+  it('clears the single 44px top bar on every platform', () => {
+    expect(SHELL_TOPBAR_HEIGHT).toBe(44)
+    expect(TITLE_BAR_HEIGHT).toBe(44)
+    expect(mainWindowChromeOptions('darwin')).toEqual({ titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 16 } })
+    expect(mainWindowChromeOptions('win32').titleBarOverlay).toMatchObject({ height: 44 })
+    expect(workbenchFloatingTopOffset()).toBe(52)
+    expect(workbenchFloatingTopOffset(12)).toBe(56)
   })
 
   it('routes top floating surfaces through one offset', () => {

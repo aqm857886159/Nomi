@@ -65,14 +65,14 @@
       "stillValid": "部分更新（P1 单源演进）：初始收起（collapsed: true）继续保留以给画布全屏视野；点开后的默认摆法改为右侧停靠（placement: 'dock'），根治浮窗遮挡右侧画布节点的问题，同时保留头部一键切换小窗。"
     },
     {
-      "what": "顶栏右侧动作钮与 Nomi 入口统一为 28×28px（size-7，脸 26px）",
-      "source": "docs/design/boards/2026-11-22-nomi-entry-topbar/NomiEntryTopbar.board.json",
-      "stillValid": "升级尺寸（P1 单源演进）：入口归位顶栏最右与开合移交舞台规则完全保留；按钮盒尺寸统一升至 32×32px（size-8，图标 18px、任务环 30px、入口脸 28px），消除 40px 顶栏内右轻左重的失衡。"
+      "what": "顶栏右侧动作钮与 Nomi 入口统一为 32×32px（size-8，脸 28px）",
+      "source": "docs/design/boards/2026-12-02-nomi-entry-topbar / U-1",
+      "stillValid": "升级（Option 2A v3 PR 3）：顶栏升至 44px（SHELL_TOPBAR_HEIGHT = TITLE_BAR_HEIGHT = 44，macOS 红绿灯 y=16）；右簇全局动作（任务 / 浏览器 / 设置）框成 36px（h-9）纸面胶囊组（bg-nomi-paper border border-nomi-line rounded-nomi shadow-nomi-sm），相邻最右为 36×36px（size-9）侧栏开关（ShellNomiEntry），不在顶栏放压缩 28px 小人脸。"
     },
     {
       "what": "开合移交舞台 · 一个角色一个真身（面板打开时顶栏入口退成侧栏开关，唯一活小人坐镇面板头）",
       "source": "2026-11-28 方案 A（NomiEntryTopbar D7）",
-      "stillValid": "算数并强化：面板头部的唯一活小人从 24px 放大至清晰的 28px，搭配单层右侧三钮，角色辨识度更高。"
+      "stillValid": "算数并升级（Option 2A v3 PR 3）：面板打开时头部高度升至 48px（h-12）、唯一活小人升至 38px；面板收起时活小人（48px）+ 状态短句 + ⌘J 住 ShellAgentHost 右下胶囊（有 layerTarget 的生成画布 portal 进画布层 right-4 bottom-4 让开收起与展开时间轴，其余非分镜页 right-5 bottom-5；分镜页 storyboard 不挂右下胶囊），顶栏始终为安静 36×36px 侧栏开关，全屏至多 1 个活体。"
     }
   ],
   "components": [
@@ -160,12 +160,12 @@
     {
       "id": "topbar.right-actions-32",
       "artboard": "01-dock-task-light-zh",
-      "label": "顶栏右簇动作钮（任务 / 浏览器 / 设置 / Nomi 入口）统一升至 32×32px（size-8，18px 图标、30px 环形进度、28px 活小人脸），平衡 40px 顶栏左右视觉权重",
+      "label": "Option 2A 44px 顶栏右簇：任务 / 浏览器 / 设置框入 36px（h-9）纸面胶囊组（bg-nomi-paper border-nomi-line rounded-nomi shadow-nomi-sm），相邻最右为独立 36×36px（size-9）Nomi 侧栏开关（不塞小人脸）",
       "change": "changed",
       "component": "src/ui/app-shell/shell/ShellTopBar.tsx",
       "anchor": "[data-board=\"topbar.right-actions-32\"]",
       "status": "implemented",
-      "owner": "impl-ux-u1-agent-shell",
+      "owner": "impl-2a-topbar-mascot",
       "states": [
         "zh-en",
         "dark",
@@ -198,12 +198,12 @@
     {
       "id": "agent.dock-default",
       "artboard": "01-dock-task-light-zh",
-      "label": "生成画布 Agent 默认摆法改为右侧停靠（初始仍收起，点开从右侧推开画布而不压住右侧节点，保留一键切回小窗）",
+      "label": "生成画布 Agent 默认右侧停靠（初始仍收起，点开从右侧推开画布，保留一键切回小窗）；收起态在 ShellAgentHost 右下展示 48px 活形象胶囊（有 layerTarget 的生成画布 portal 至画布层 right-4 bottom-4 避开时间轴，其余非分镜页 right-5 bottom-5；分镜页 storyboard 收起不挂右下胶囊）+ 状态短句 + ⌘J",
       "change": "changed",
       "component": "src/ui/app-shell/shell/ShellAgentHost.tsx",
       "anchor": "[data-board=\"agent.dock-default\"]",
       "status": "implemented",
-      "owner": "impl-ux-u1-agent-shell",
+      "owner": "impl-2a-topbar-mascot",
       "states": [
         "zh-en",
         "dark",
@@ -234,12 +234,12 @@
     {
       "id": "agent.header.crisp-single-tier",
       "artboard": "01-dock-task-light-zh",
-      "label": "Agent 面板头部放大 28px 活形象并降噪：移除头部内联百分比环（迁至输入栏上方安静元数据行），右端简化为 28×28px（16px 图标）单层三钮 [历史][小窗/停靠][收起]",
+      "label": "Agent 面板头部升至 48px（h-12）+ 38px 6 姿态活形象（D7 仅打开时渲染，收起时移交至 ShellAgentHost 右下 48px 胶囊）；右端保持 28×28px（16px 图标）单层三钮 [历史][小窗/停靠][收起]",
       "change": "changed",
       "component": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
       "anchor": "[data-board=\"agent.header.crisp-single-tier\"]",
       "status": "implemented",
-      "owner": "impl-ux-u1-agent-shell",
+      "owner": "impl-2a-topbar-mascot",
       "states": [
         "zh-en",
         "dark",

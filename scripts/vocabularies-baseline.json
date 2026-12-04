@@ -1475,10 +1475,11 @@
         "done",
         "failed",
         "idle",
+        "needs-confirm",
         "running",
         "unread"
       ],
-      "reason": "NomiAgentPose 是品牌组件 NomiAgentFace 的「长相」词表（2026-10-27 Agent 形象拍板，docs/design/boards/2026-10-27-agent-persona/AgentPersona.board.json）：每个词对应一副画法（形、眼、弧、跳），只给设计系统画脸用；顶栏 Nomi 入口的 data-status（nomiEntryLook.ts 的 NomiEntryStatus）直接别名这份，不另起词表。它不是第二份注意力状态：真相源仍是 V4DockStatus 五个词，状态 → 长相的唯一映射写在 nomiEntryLook.ts 的 nomiEntryLook，和胶囊判定放在一起，nomiEntryLook.test.ts 断言各状态落到哪副长相。不能直接复用 V4DockStatus：① src/design 不依赖 src/workbench；② 长相和状态不一一对应——unread 是空闲时「眼睛往屏幕里看」的那副脸（未读在别的状态上只是叠一颗点），needs-confirm 不是一副脸：脸照不算待确认的状态画，待确认由宿主画胶囊 / 角标（2026-11-22 NomiEntryTopbar 板，旧的 confirm 胶囊长相随右下小球删掉）。",
+      "reason": "NomiAgentPose 是品牌组件 NomiAgentFace 的六态「长相」词表（AgentPersona 板与 Option 2A v3 PR 3：38px 面板头与 48px 右下收起胶囊共用的唯一品牌形象）：done / failed / idle / needs-confirm / running / unread 各自对应一套几何、眼神、状态弧与状态点画法，只给设计系统画脸用；顶栏 Nomi 入口（nomiEntryLook.ts 的 NomiEntryStatus）直接复用这份，不另起词表。真相源仍是 V4DockStatus 五个词，状态到长相与状态点的唯一映射写在 nomiEntryLook.ts 的 nomiEntryLook，并由 nomiEntryLook.test.ts 断言；src/design 不依赖 src/workbench，因此保留独立的视觉姿态词表。",
       "site": "src/design/identity.tsx::type:NomiAgentPose/type-union"
     },
     {

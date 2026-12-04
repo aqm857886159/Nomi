@@ -4,7 +4,7 @@
   "stage": "explored",
   "visualReview": "用户 2026-11-22 在 Claude Design 画布 v14 上看过 12 张板后说「照这版拍板」：一、入口长相；二、让位顺序 ①–④（③ 先于 ④）。Windows 700 宽英文那一格等 Windows 真机量过再定。同日补定两条（清单线发现 v14 里「面板开着 + 有待确认」一格和「面板开着 = 按下」自相矛盾）：选「C 不出胶囊」、眨眼放在入口的脸上；协调把画布改成 v16（只动 NomiEntry 组件规则、Wide1440 第 2 行和「已拍板」便签），并亲眼看过新的 Wide1440。",
   "sourceBoundary": "板源 = Claude Design 画布 v16 原样（v14 + 11-22 补定；source/ 下 12 个 .dc.html + canvas.json，不带 assets/）。preview/NomiEntryTopbar.html 是 12 张板按画布顺序拼成的静态页；preview/*.png 是本线用同一渲染器渲染的每张板。LibTV 两张截图不进仓库（LibTV.png 里只剩替代文字），哈希记在 priorArt[0]。",
-  "designIntent": "收起后的 Nomi 只住在一个地方：顶栏最右一颗 28px 入口，脸照 10-27 形象五种状态；等你确认放得下、面板又没开就是今天那颗浅橙胶囊，窄窗收起是脸 + 角标（封顶 9+）；面板打开时（2026-11-28 D7 方案 A 覆盖旧 D5/D6 对应条目）顶栏退成安静线性侧栏开关，唯一活小人与实时状态短句搬进面板头。顶栏挤时按 ①导出收图标 → ②分段左挪、项目名变短再藏 → ③藏进度数字 → ④「新版本」收小点 的顺序让，分段离两簇永远 ≥12px。内容区里不再有任何浮在上面的球。",
+  "designIntent": "Option 2A v3 D7 演进：顶栏升至 44px（SHELL_TOPBAR_HEIGHT = TITLE_BAR_HEIGHT = 44，macOS trafficLightPosition y = 16），右簇全局动作（任务 / 浏览器 / 设置）框成 36px（h-9）纸面胶囊组，相邻最右为 36×36px（size-9）安静线性侧栏开关（ShellNomiEntry，绝不在顶栏塞压缩 28px 小人脸或橙色胶囊）；严格 D7 单一活体移交：面板收起时活小人（48px）+ 状态短句 + ⌘J 住在 ShellAgentHost 右下角胶囊（有 layerTarget 的生成画布 portal 进画布层 right-4 bottom-4 让开收起/展开时间轴，其余非分镜页 right-5 bottom-5；分镜页 storyboard 满宽表格底栏密集，收起不挂右下胶囊），面板打开时活小人（38px）移交至 AgentPanelV4Panel 48px（h-12）头部，全屏任何时刻至多 1 个活 NomiAgentFace。顶栏挤时仍按 ①导出收图标 → ②分段左挪、项目名变短再藏 → ③藏进度数字 → ④「新版本」收小点 的顺序让，分段离两簇 ≥12px。",
   "decisions": [
     {
       "id": "D1",
@@ -74,13 +74,13 @@
     },
     {
       "id": "D7",
-      "text": "开合移交舞台 · 一个角色一个真身（覆盖 D5「面板开着画脸+角标」与 D6「面板内静态脸」对应条目）：软件标 [N] 退出 AgentPanelV4Panel 头部；面板收起时顶栏入口展示活小人 / 胶囊 / 角标 / 点，面板打开时顶栏入口退成安静线性侧栏开关（data-shape=toggle，按下底色 ink-10），唯一活小人与实时状态短句搬进面板头部左上角，全屏任何时刻最多 1 个活小人",
+      "text": "开合移交舞台 · 一个角色一个真身（Option 2A v3 PR 3 强化）：顶栏最右入口固定为 36×36px 安静侧栏开关（data-shape=toggle，打开时按下底色 ink-10，收起时纸面底色 + 可选状态点，绝不在顶栏画压缩 28px 小人脸）；面板收起时 48px 活 NomiAgentFace + 状态短句 + ⌘J 住在 ShellAgentHost 右下角胶囊（有 layerTarget 的生成画布 portal 进画布层 right-4 bottom-4 避开收起/展开时间轴，其余非分镜页 right-5 bottom-5；分镜页 storyboard 不挂右下胶囊）；面板打开时唯一活小人（38px）移交至 AgentPanelV4Panel 48px（h-12）头部且卸载右下角胶囊，全屏任何时刻至多 1 个活 NomiAgentFace",
       "appliesTo": [
         "nomi-entry",
         "nomi-entry.face",
         "nomi-entry.pending-badge"
       ],
-      "source": "用户 2026-11-28「方案 A：开合移交舞台 · 一个角色一个真身」"
+      "source": "用户 2026-11-28 方案 A + Option 2A v3 PR 3（44px 顶栏 / 36px 开关 / 48-38px 活形象移交）"
     }
   ],
   "mapping": "docs/design/boards/2026-11-22-nomi-entry-topbar/NomiEntryTopbar.mapping.md",
@@ -512,7 +512,7 @@
       "owner": "Nomi 入口搬进顶栏（docs/plan/2026-11-22-nomi-entry-topbar.md）",
       "assertions": ["board:NomiEntryTopbar/nomi-entry"],
       "id": "nomi-entry",
-      "label": "顶栏最右的 Nomi 入口：28px 图标钮，点开 / 收起面板；⌘J、⌘\\、别处的「叫回」都落到它",
+      "label": "顶栏最右的 Nomi 侧栏开关：36×36px（size-9）独立开关钮，点开 / 收起面板；⌘J、⌘\\、别处的「叫回」与右下胶囊都落到同一形态",
       "change": "added",
       "states": [
         "hover",
@@ -523,9 +523,9 @@
       ],
       "component": {
         "file": "src/ui/app-shell/shell/ShellNomiEntry.tsx",
-        "action": "新"
+        "action": "Option 2A v3：36×36px toggle + 可选状态点"
       },
-      "note": "入口右边照旧留 8px；2026-11-28 方案 A 开合舞台移交：面板打开时入口退成安静线性侧栏开关（data-shape=toggle，按下底色 ink-10），活小人移交至面板头",
+      "note": "入口右边留 8px；Option 2A v3 D7：顶栏始终为安静线性侧栏开关（data-shape=toggle，打开按下底色 ink-10，收起纸面底色 + 状态点），不塞小人脸",
       "anchor": "未定"
     },
     {
@@ -533,7 +533,7 @@
       "owner": "Nomi 入口搬进顶栏（docs/plan/2026-11-22-nomi-entry-topbar.md）",
       "assertions": ["board:NomiEntryTopbar/nomi-entry.face"],
       "id": "nomi-entry.face",
-      "label": "Nomi 活形象：五种状态（空闲 / 有新消息 / 在做 / 刚做完 / 有一步没成），收起时住在顶栏入口（26px），打开时移交至面板头（24px + 实时状态短句），全屏最多 1 个活小人",
+      "label": "Nomi 活形象：6 种姿态（idle / unread / running / needs-confirm / done / failed），收起时住在 ShellAgentHost 右下胶囊（48px），打开时移交至 AgentPanelV4Panel 48px 头部（38px），全屏最多 1 个活小人",
       "change": "changed",
       "states": [
         "empty",
@@ -543,9 +543,9 @@
       ],
       "component": {
         "file": "src/design/identity.tsx",
-        "action": "复用 NomiAgentFace（live）"
+        "action": "复用 NomiAgentFace（live 48/38px 6 姿态 + 暗色高对比浅底）"
       },
-      "note": "2026-11-28 方案 A：收起在顶栏、打开搬进 AgentPanelV4Panel 头部，软件标 [N] 退出面板头，面板内零重复 NomiIdentityRow",
+      "note": "Option 2A v3 D7：收起态住在 ShellAgentHost 右下角胶囊（48px）、打开态移交至 AgentPanelV4Panel 头部（38px），顶栏与面板内零重复",
       "anchor": "未定"
     },
     {
@@ -553,7 +553,7 @@
       "owner": "Nomi 入口搬进顶栏（docs/plan/2026-11-22-nomi-entry-topbar.md）",
       "assertions": ["board:NomiEntryTopbar/nomi-entry.pending-badge"],
       "id": "nomi-entry.pending-badge",
-      "label": "收起且不出胶囊时（窄于 900）有待确认：脸 + 同色角标，最多写 9+，悬停写全数；面板打开时由正下方面板头直接展示「等你确认 N 条」浅橙胶囊，顶栏开关不叠角标",
+      "label": "收起态待确认提示：顶栏开关挂 subtle warning 点（不塞数字角标），ShellAgentHost 右下胶囊直接展示 needs-confirm 48px 活形象 + 「等你确认 N」",
       "change": "added",
       "states": [
         "narrow",
@@ -563,9 +563,9 @@
       ],
       "component": {
         "file": "src/ui/app-shell/shell/ShellNomiEntry.tsx",
-        "action": "新"
+        "action": "Option 2A v3：顶栏开关点 + 右下胶囊状态"
       },
-      "note": "角标右沿收在按钮里（right 0、top −4），不探进右边 8px 留白；有角标时不叠红点 / 蓝点",
+      "note": "顶栏开关不叠挤数字角标；有待确认时右下胶囊展示 needs-confirm 48px 活形象与完整文案，面板打开时由头部展示",
       "anchor": "未定"
     },
     {
@@ -573,7 +573,7 @@
       "owner": "Nomi 入口搬进顶栏（docs/plan/2026-11-22-nomi-entry-topbar.md）",
       "assertions": ["board:NomiEntryTopbar/nomi-entry.pending-capsule"],
       "id": "nomi-entry.pending-capsule",
-      "label": "放得下时（≥900）：今天小球那颗浅橙胶囊「等你确认 N」，写全数",
+      "label": "收起态右下角胶囊（ShellAgentHost）：48px 活小人 + 简洁状态短句（含「等你确认 N」）+ ⌘J 提示；有 layerTarget 的生成画布 portal 至画布层 right-4 bottom-4（天然位于时间轴之上），其余非分镜页 right-5 bottom-5；分镜页（storyboard）收起时不挂右下胶囊",
       "change": "changed",
       "states": [
         "max-count",
@@ -582,10 +582,10 @@
         "dark"
       ],
       "component": {
-        "file": "src/ui/app-shell/shell/ShellNomiEntry.tsx",
-        "action": "新（长相照搬 AgentBallFace 胶囊）"
+        "file": "src/ui/app-shell/shell/ShellAgentHost.tsx",
+        "action": "Option 2A v3 D7：收起态右下角胶囊（48px 活小人 + 状态 + ⌘J）"
       },
-      "note": "只在「有待确认 && 放得下 && 面板没开」时出；面板开着不出胶囊（用户 2026-11-22「C 不出胶囊」，D-1122-topbar-open-pending-c）",
+      "note": "只在面板收起（form === 'collapsed'）时渲染；打开时卸载（D7 严格单一活体移交）",
       "anchor": "未定"
     },
     {
@@ -628,7 +628,7 @@
       "owner": "Nomi 入口搬进顶栏（docs/plan/2026-11-22-nomi-entry-topbar.md）",
       "assertions": ["board:NomiEntryTopbar/topbar.bar"],
       "id": "topbar.bar",
-      "label": "顶栏本身：高 40、按钮 28、间距 2、右边留 8；Windows 右端让出系统窗口钮",
+      "label": "顶栏本身：高 44（SHELL_TOPBAR_HEIGHT = TITLE_BAR_HEIGHT = 44，macOS 红绿灯 y=16）、右簇 36px 胶囊组 + 36×36 开关、右边留 8；Windows 右端让出系统窗口钮",
       "change": "changed",
       "states": [
         "narrow",
@@ -760,7 +760,7 @@
       "owner": "Nomi 入口搬进顶栏（docs/plan/2026-11-22-nomi-entry-topbar.md）",
       "assertions": ["board:NomiEntryTopbar/topbar.right-cluster"],
       "id": "topbar.right-cluster",
-      "label": "右簇：布局 / 导出 / 任务 / 浏览器 / 新版本 / 设置，入口在最右",
+      "label": "右簇：布局 / 导出 / 新版本，全局动作（任务 / 浏览器 / 设置）框成 36px（h-9）纸面胶囊组 + 相邻 36×36px（size-9）Nomi 侧栏开关",
       "change": "changed",
       "states": [
         "narrow",

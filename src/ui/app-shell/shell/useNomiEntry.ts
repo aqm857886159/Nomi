@@ -19,34 +19,50 @@ export type NomiEntryState = {
   roomy: boolean
 }
 
-/** 原料 → 长相 + 胶囊那句 + 悬停 / 读屏那句。store 版（useNomiEntry）和设计实验室（NomiEntryPreview）共用这一份。 */
+/** 原料 → 长相 + 胶囊状态短句 + 悬停 / 读屏那句。store 版（useNomiEntry）和设计实验室（NomiEntryPreview）共用这一份。 */
 export function useNomiEntryView({ status, face, pendingCount, unread, open, roomy }: NomiEntryState): {
   look: NomiEntryLook
   label: string
   capsuleText: string
+  statusText: string
+  shortcutHint: string
 } {
   const { t } = useTranslation()
   const labels = useV4Labels()
-  // 未读不含等你确认那几条（那几条已经在胶囊 / 角标里点名），同旧小球的算法。
+  // 未读不含等你确认那几条（那几条已经在 pendingCount 里点名）。
   const unreadCount = Math.max(0, unread - pendingCount)
   const look = nomiEntryLook({ face, pendingCount, unreadCount, open, roomy })
   const mod = nomiEntryShortcutPrefix(typeof navigator !== 'undefined' ? navigator.platform : '')
+  const shortcutHint = `${mod}J`
   const capsuleText = t('appShell.agent.entryPending', { count: pendingCount })
+  const statusText = pendingCount > 0
+    ? capsuleText
+    : look.status === 'running'
+      ? labels.dock.running
+      : look.status === 'done'
+        ? labels.dock.done
+        : look.status === 'failed'
+          ? labels.dock.failed
+          : unreadCount > 0
+            ? t('appShell.agent.entryUnread', { count: unreadCount })
+            : labels.dock.idle
   const label = nomiEntryTooltip(look, { pendingCount, unreadCount, open }, {
-    open: t('appShell.agent.entryOpen', { shortcut: `${mod}J` }),
+    open: t('appShell.agent.entryOpen', { shortcut: shortcutHint }),
     collapse: t('appShell.agent.withShortcut', { label: t('agentPanelV4.collapsePanel'), shortcut: `${mod}\\` }),
     pending: () => capsuleText,
     status: status ? dockStatusLabel(status, pendingCount, labels.dock) : labels.dock.idle,
     unread: (count) => t('appShell.agent.entryUnread', { count }),
   })
-  return { look, label, capsuleText }
+  return { look, label, capsuleText, statusText, shortcutHint }
 }
 
-/** 入口要的全部东西：长相、那一句、开没开、点一下做什么。只读 residentActivity 的角标投影和这一页的形态。 */
-export function useNomiEntry(surface: AgentFormSurface, roomy: boolean): {
+/** 入口要的全部东西：长相、那一句、状态短句、快捷键提示、开没开、点一下做什么。只读 residentActivity 的角标投影和这一页的形态。 */
+export function useNomiEntry(surface: AgentFormSurface, roomy = true): {
   look: NomiEntryLook
   label: string
   capsuleText: string
+  statusText: string
+  shortcutHint: string
   pendingCount: number
   open: boolean
   toggle: () => void
@@ -56,7 +72,7 @@ export function useNomiEntry(surface: AgentFormSurface, roomy: boolean): {
   const pendingCount = useResidentActivityStore((state) => state.dockPendingCount)
   const unread = useResidentActivityStore((state) => state.dockUnreadCount)
   const open = useShownForm(surface) !== 'collapsed'
-  const { look, label, capsuleText } = useNomiEntryView({ status, face, pendingCount, unread, open, roomy })
+  const { look, label, capsuleText, statusText, shortcutHint } = useNomiEntryView({ status, face, pendingCount, unread, open, roomy })
   const toggle = React.useCallback(() => {
     if (open) {
       collapseAgent(surface)
@@ -65,5 +81,5 @@ export function useNomiEntry(surface: AgentFormSurface, roomy: boolean): {
     openAgent(surface)
     requestResidentComposerFocus()
   }, [open, surface])
-  return { look, label, capsuleText, pendingCount, open, toggle }
+  return { look, label, capsuleText, statusText, shortcutHint, pendingCount, open, toggle }
 }

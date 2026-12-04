@@ -260,10 +260,12 @@ export function AgentPanelV4Panel({
   const workspaceFrame = useWorkspacePanelFrame()
   const headerSlot = React.useContext(AgentPanelHeaderSlotContext)
   const personaStatus: V4DockStatus = persona?.status ?? 'idle'
-  const personaFace: NomiAgentPose = persona?.face === 'running' || persona?.face === 'done' || persona?.face === 'failed'
-    ? persona.face
-    : 'idle'
   const personaPending = persona?.pendingCount ?? 0
+  const personaFace: NomiAgentPose = personaStatus === 'needs-confirm' || personaPending > 0
+    ? 'needs-confirm'
+    : persona?.face === 'running' || persona?.face === 'done' || persona?.face === 'failed'
+      ? persona.face
+      : 'idle'
   const showLivePersona = !headerSlot?.collapsed
   const { buttonRef: spendConfirmButton, confirmDisplayedSpend } = useSpendEnterConfirmation(
     slot?.spendConfirmationId, !headerSlot?.collapsed,
@@ -434,15 +436,15 @@ export function AgentPanelV4Panel({
         data-v4-panel="true"
       >
         <header
-          className={cn('flex shrink-0 items-center gap-2 text-body-sm font-semibold', workspaceFrame ? workspacePanelHeader : 'h-10 border-b border-nomi-line-soft px-3', headerSlot?.dragHandleClassName)}
+          className={cn('flex shrink-0 items-center gap-2 text-body-sm font-semibold', workspaceFrame ? workspacePanelHeader : 'h-12 border-b border-nomi-line-soft px-3', headerSlot?.dragHandleClassName)}
           data-board="agent.header.crisp-single-tier"
         >
           <span className="inline-flex shrink-0 items-center gap-2" data-v4-header-identity="">
             {showLivePersona ? (
-              <span className="relative -top-px block size-7 shrink-0" aria-hidden="true">
+              <span className="relative block size-[38px] shrink-0" aria-hidden="true">
                 <NomiAgentFace
                   pose={personaFace}
-                  size={28}
+                  size={38}
                   className="[&_[data-nomi-agent-body]]:shadow-none"
                   ringProps={{ 'data-v4-header-progress': true }}
                 />

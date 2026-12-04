@@ -40,7 +40,7 @@ import {
 } from '../../../workbench/preview/previewExportRequest'
 import { useLocalProjects } from '../../../workbench/library/localProjectStore'
 import { useOnboardingProgress } from '../../../workbench/onboarding/onboardingProgress'
-import { BAR_ICON_BUTTON } from './barIconButton'
+import { BAR_ACTIONS_GROUP, BAR_ICON_BUTTON } from './barIconButton'
 import { DotMark } from './DotMark'
 import { NomiEntryButton } from './ShellNomiEntry'
 import { useNomiEntry } from './useNomiEntry'
@@ -422,7 +422,7 @@ export function ShellTopBar({
           </div>
         ) : null}
 
-        <div ref={toolbarRef} className="flex h-full shrink-0 items-center justify-end gap-0.5 justify-self-end pr-2" role="toolbar" aria-label={t('appBar.globalActions')} data-board="topbar.right-actions-32">
+        <div ref={toolbarRef} className="flex h-full shrink-0 items-center justify-end gap-1.5 justify-self-end pr-2" role="toolbar" aria-label={t('appBar.globalActions')} data-board="topbar.right-actions-32">
           {workspaceMode === 'preview' ? (
             <>
               <span className="app-no-drag"><EditingLayoutMenu /></span>
@@ -455,30 +455,32 @@ export function ShellTopBar({
               </BarTooltip>
             </>
           ) : null}
-          {workspaceMode ? (
-            <TaskCenterButton
-              projectId={projectId}
-              onRevealNode={(nodeId) => {
-                onWorkspaceModeChange?.('generation')
-                useGenerationCanvasStore.getState().selectNodes([nodeId])
-              }}
-            />
-          ) : null}
-          <BarTooltip label={t('appBar.browser')}>
-            <button type="button" className={BAR_ICON_BUTTON} aria-label={t('appBar.openBrowser')} onClick={openBrowser} data-shell-browser>
-              <IconBrowser aria-hidden="true" />
-            </button>
-          </BarTooltip>
           {/* 更新胶囊（#1135）：只由主进程更新状态决定出不出；窄于 900 或挤到第 ④ 步收成带点图标，点开的弹窗由 NomiStudioApp 全局挂一份。 */}
           <UpdatePill host="appbar" compact={topbarUpdateCompact(yieldState.barWidth, step)} />
-          {onOpenSettings ? (
-            <BarTooltip label={onboarding.active ? t('appShell.topbar.settingsDot', { count: onboarding.total - onboarding.doneCount }) : t('settings.title')}>
-              <button type="button" className={BAR_ICON_BUTTON} aria-label={t('settings.title')} onClick={onOpenSettings} data-shell-settings>
-                <IconSettings aria-hidden="true" />
-                {onboarding.active ? <DotMark /> : null}
+          <div className={BAR_ACTIONS_GROUP} data-shell-actions-group="">
+            {workspaceMode ? (
+              <TaskCenterButton
+                projectId={projectId}
+                onRevealNode={(nodeId) => {
+                  onWorkspaceModeChange?.('generation')
+                  useGenerationCanvasStore.getState().selectNodes([nodeId])
+                }}
+              />
+            ) : null}
+            <BarTooltip label={t('appBar.browser')}>
+              <button type="button" className={BAR_ICON_BUTTON} aria-label={t('appBar.openBrowser')} onClick={openBrowser} data-shell-browser>
+                <IconBrowser aria-hidden="true" />
               </button>
             </BarTooltip>
-          ) : null}
+            {onOpenSettings ? (
+              <BarTooltip label={onboarding.active ? t('appShell.topbar.settingsDot', { count: onboarding.total - onboarding.doneCount }) : t('settings.title')}>
+                <button type="button" className={BAR_ICON_BUTTON} aria-label={t('settings.title')} onClick={onOpenSettings} data-shell-settings>
+                  <IconSettings aria-hidden="true" />
+                  {onboarding.active ? <DotMark className="ring-nomi-paper" /> : null}
+                </button>
+              </BarTooltip>
+            ) : null}
+          </div>
           {workspaceMode && agentSurface ? <NomiEntrySlot surface={agentSurface} roomy={topbarRoomy(yieldState.barWidth)} /> : null}
         </div>
       </TooltipProvider>

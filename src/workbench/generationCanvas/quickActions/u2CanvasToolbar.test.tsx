@@ -6,7 +6,8 @@ import { ReactFlowProvider } from '@xyflow/react'
 import { describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
-import { CanvasNavigationStack } from '../components/CanvasNavigationStack'
+import { CanvasNavigationStack, WIDE_NAV_LABELS_MIN_STAGE_WIDTH } from '../components/CanvasNavigationStack'
+import { ADD_BAR_SHARES_BOTTOM_ROW_MIN_STAGE_WIDTH } from '../components/CanvasToolbar'
 import { NodeDetailMoreMenu } from '../nodes/NodeDetailActionsMenu'
 import * as NodeFloatingToolbarModule from '../nodes/NodeFloatingToolbar'
 import ImageQuickActionsToolbar from './ImageQuickActionsToolbar'
@@ -149,7 +150,9 @@ describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
     }
   })
 
-  it('E. CanvasNavigationStack renders flat 1-click actions, responsive icon-only collapse < 960px, adjacent [?] help, and 100% zoom popover', async () => {
+  it('E. CanvasNavigationStack renders flat 1-click actions, responsive icon-only collapse < 1160px, adjacent [?] help, and 100% zoom popover', async () => {
+    expect(WIDE_NAV_LABELS_MIN_STAGE_WIDTH).toBeGreaterThanOrEqual(1160)
+    expect(WIDE_NAV_LABELS_MIN_STAGE_WIDTH).toBeGreaterThan(ADD_BAR_SHARES_BOTTOM_ROW_MIN_STAGE_WIDTH)
     await i18n.changeLanguage('zh-CN')
     const onFitView = vi.fn()
     const onTidy = vi.fn()
@@ -230,7 +233,7 @@ describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
         zoom={1}
         zoomPercent={100}
         offset={{ x: 0, y: 0 }}
-        stageSize={{ width: 900, height: 800 }}
+        stageSize={{ width: 1032, height: 800 }}
         minimapVisible={false}
         onToggleMinimap={onToggleMinimap}
         onJumpToCanvasPoint={vi.fn()}
@@ -248,6 +251,34 @@ describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
       expect(narrowBar?.querySelector('[data-view-option="minimap"]')?.textContent?.trim()).toBe('')
     } finally {
       await narrow.cleanup()
+    }
+
+    const wide = await renderDom(
+      <CanvasNavigationStack
+        readOnly={false}
+        nodes={[IMAGE_NODE]}
+        selectedIds={new Set()}
+        zoom={1}
+        zoomPercent={100}
+        offset={{ x: 0, y: 0 }}
+        stageSize={{ width: 1212, height: 800 }}
+        minimapVisible={false}
+        onToggleMinimap={onToggleMinimap}
+        onJumpToCanvasPoint={vi.fn()}
+        onFitView={onFitView}
+        onResetView={onResetView}
+        onTidy={onTidy}
+        onZoomTo={onZoomTo}
+        frameToolArmed={false}
+        onToggleFrameTool={onToggleFrameTool}
+      />,
+    )
+    try {
+      const wideBar = wide.container.querySelector('[data-board="u2.canvas.view-nav"]')
+      expect(wideBar?.getAttribute('data-nav-labels')).toBe('shown')
+      expect(wideBar?.querySelector('[data-view-option="minimap"]')?.textContent).toContain('地图')
+    } finally {
+      await wide.cleanup()
     }
   })
 })

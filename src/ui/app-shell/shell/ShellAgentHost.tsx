@@ -18,7 +18,7 @@ import { useTranslation } from 'react-i18next'
 import { Rnd } from 'react-rnd'
 import { createHtmlPortalNode, InPortal, OutPortal, type HtmlPortalNode } from 'react-reverse-portal'
 import { IconLayoutSidebarRight, IconLayoutSidebarRightCollapse, IconPictureInPicture } from '@tabler/icons-react'
-import { ICON_TIERS, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../design'
+import { ICON_TIERS, NomiAgentFace, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, WorkbenchButton } from '../../../design'
 import { modalInputLayerCovers } from '../../../design/modalInputLayer'
 import { cn } from '../../../utils/cn'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
@@ -47,6 +47,7 @@ import {
   type AgentFormSurface,
 } from './agentFormStore'
 import { nomiEntryShortcutPrefix } from './nomiEntryLook'
+import { useNomiEntry } from './useNomiEntry'
 
 const DRAG_HANDLE = 'shell-agent-drag-handle'
 const MOD = nomiEntryShortcutPrefix(typeof navigator !== 'undefined' ? navigator.platform : '')
@@ -219,6 +220,12 @@ export function ShellAgentHost({
 }): JSX.Element {
   const { t } = useTranslation()
   const form = useShownForm(surface)
+  const entry = useNomiEntry(surface)
+  const handleCollapsedCapsuleClick = React.useCallback(() => {
+    if (modalInputLayerCovers(document.body)) return
+    openAgent(surface)
+    requestResidentComposerFocus()
+  }, [surface])
   const narrow = useAgentWindowNarrow()
   const narrowMotion = useAgentNarrowMotion()
   const restoring = narrowMotion === 'restore'
@@ -317,6 +324,55 @@ export function ShellAgentHost({
   }))
   const panelOut = <OutPortal node={panelNode} />
   const floating = form === 'float' ? <AgentFloat surface={surface} area={area} layerNode={layer}>{panelOut}</AgentFloat> : null
+  const showCollapsedCapsule = form === 'collapsed' && surface !== 'storyboard'
+  const collapsedCapsule = showCollapsedCapsule ? (
+    <WorkbenchButton
+      onClick={handleCollapsedCapsuleClick}
+      aria-label={entry.label}
+      title={entry.label}
+      data-shell-agent-collapsed-capsule=""
+      data-status={entry.look.status}
+      data-pending={entry.pendingCount}
+      className={cn(
+        'pointer-events-auto absolute flex h-auto items-center justify-start gap-2.5 rounded-pill border py-1.5 pl-1.5 pr-4 shadow-nomi-lg',
+        'transition-[transform,background,border-color,box-shadow] duration-nomi-fast ease-nomi-fast',
+        'hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink',
+        layerTarget ? 'right-4 bottom-4' : 'right-5 bottom-5',
+        entry.look.status === 'needs-confirm'
+          ? 'border-nomi-warning-edge bg-nomi-warning-soft text-nomi-warning-ink hover:bg-nomi-warning-soft'
+          : 'border-nomi-line bg-nomi-paper text-nomi-ink hover:border-nomi-ink-20 hover:bg-nomi-paper',
+      )}
+    >
+      <span className="relative block size-12 shrink-0" aria-hidden="true">
+        <NomiAgentFace
+          pose={entry.look.status}
+          size={48}
+          className="[&_[data-nomi-agent-body]]:shadow-none"
+          ringProps={{ 'data-nomi-entry-progress': true }}
+        />
+      </span>
+      <span className="flex min-w-0 flex-col items-start text-left leading-tight">
+        <span
+          className={cn(
+            'whitespace-nowrap text-body-sm font-medium',
+            entry.look.status === 'failed'
+              ? 'text-nomi-danger'
+              : entry.look.status === 'running'
+                ? 'text-nomi-accent'
+                : entry.look.status === 'done'
+                  ? 'text-nomi-success-ink'
+                  : undefined,
+          )}
+          data-shell-agent-capsule-status=""
+        >
+          {entry.statusText}
+        </span>
+        <kbd className="font-nomi-mono text-caption font-normal opacity-60" data-shell-agent-capsule-shortcut="">
+          {entry.shortcutHint}
+        </kbd>
+      </span>
+    </WorkbenchButton>
+  ) : null
   return (
     <div ref={setOwnLayer} className="pointer-events-none absolute inset-0 z-[60]" data-shell-agent-layer data-agent-form={form} data-board="agent.dock-default">
       <InPortal node={panelNode}>
@@ -335,6 +391,7 @@ export function ShellAgentHost({
         dockTarget,
       ) : null}
       {form === 'collapsed' && hidden ? createPortal(panelOut, hidden) : null}
+      {collapsedCapsule ? (layerTarget ? createPortal(collapsedCapsule, layerTarget) : collapsedCapsule) : null}
       {layerTarget ? createPortal(floating, layerTarget) : floating}
     </div>
   )
