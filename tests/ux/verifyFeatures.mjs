@@ -51,6 +51,8 @@ async function ensureImageResult(ctx) {
   await shell.collapseAgentPanel(ctx.win())
   // 画布可能被目录切到了别的分类（角色 / 场景…），出了图的分镜节点不在画布上：先切回分镜再判。
   if (!(await shell.imageResultReady(ctx.win()))) await shell.returnToShotsCategory(ctx.win())
+  // 画布上已经有图片节点（比如刚在确认卡上点了生成、图还在路上）：先等它出图，别急着另起一次生成。
+  if (await shell.canvasHasNode(ctx.win(), 'image')) await shell.waitImageResult(ctx.win(), { timeout: 20_000 })
   if (!(await shell.imageResultReady(ctx.win()))) {
     await shell.selectOrAddCanvasNode(ctx.win(), 'image')
     await shell.submitSelectedNodeGeneration(ctx.win(), { prompt: FULLCHECK_PROMPT })
@@ -203,7 +205,7 @@ export const FEATURES = {
   'canvas-result': {
     summary: '画布上出了图的图片节点（选中，浮条露出；只在假供应商世界里走得到，没出过图就像用户一样生成一张）',
     guide: ['canvas.image-to-video', 'timeline.send-to'],
-    exits: ['_shell.mjs#imageResultReady', '_shell.mjs#selectOrAddCanvasNode', '_shell.mjs#submitSelectedNodeGeneration', '_shell.mjs#confirmSpendAndWaitImage', '_shell.mjs#selectImageResultNode'],
+    exits: ['_shell.mjs#imageResultReady', '_shell.mjs#returnToShotsCategory', '_shell.mjs#canvasHasNode', '_shell.mjs#waitImageResult', '_shell.mjs#selectOrAddCanvasNode', '_shell.mjs#submitSelectedNodeGeneration', '_shell.mjs#confirmSpendAndWaitImage', '_shell.mjs#selectImageResultNode'],
     async goto(ctx) {
       await ensureImageResult(ctx)
     },

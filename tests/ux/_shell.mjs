@@ -724,6 +724,16 @@ export async function imageResultReady(win) {
   return (await win.locator(CANVAS_NODE('image')).evaluateAll(DECODED_RESULT_INDEX).catch(() => -1)) >= 0
 }
 
+/** 画布上有没有某种节点（只看 DOM 里有没有，不管选没选中）。只读。 */
+export async function canvasHasNode(win, kind) {
+  return (await win.locator(CANVAS_NODE(kind)).count()) > 0
+}
+
+/** 等画布上任一图片节点出图（img 解码完），等满 `timeout` 还没有就返回 false（不红：调用方自己决定要不要另起一次生成）。 */
+export async function waitImageResult(win, { timeout = 20_000 } = {}) {
+  return expect.poll(() => imageResultReady(win), { timeout }).toBe(true).then(() => true, () => false)
+}
+
 /** 出了图的图片节点上点「加到时间轴」（节点浮条上那颗；点一下加到播放头处）。浮条没出来就先点一下节点。 */
 export async function addSelectedResultToTimeline(win, label = 'add result to timeline') {
   const button = win.locator(NODE_TOOLBAR_TIMELINE).first()
@@ -733,7 +743,8 @@ export async function addSelectedResultToTimeline(win, label = 'add result to ti
 
 /** 时间轴上的第一个片段（只返回定位器）。 */
 export function timelineClip(win) {
-  return win.locator(TIMELINE_CLIP).first()
+  // 页里还可能有看不见的 [data-clip-id]（画布上剪辑节点的小时间轴等），只认看得见的那条（2026-12-05：.first() 落在看不见的上，判成「没片段」）。
+  return win.locator(TIMELINE_CLIP).filter({ visible: true }).first()
 }
 
 /** 时间轴上有没有片段：切页后时间轴要渲染一会儿，等到 `timeout` 还没有才算没有。只读。 */
@@ -743,14 +754,15 @@ export async function timelineHasClip(win, { timeout = 3000 } = {}) {
 
 /**
  * 画布切回「分镜」分类（目录抽屉里 `data-category-id="shots"`）。目录里点了角色 / 场景 / 道具 / 声音，画布就只显示那一类，
- * 分镜里出了图的节点不在画布上（2026-12-05 全量体检冒烟：点「场景」后 goto canvas-result 回不来）。已经在分镜就什么也不做。
+ * 分镜里出了图的节点不在画布上（2026-12-05 全量体检冒烟：点「场景」后 goto canvas-result 回不来）。已经在分镜就只开关一下目录。
  */
 export async function returnToShotsCategory(win, label = 'return to shots category') {
   await openRailDrawer(win, 'catalog', `${label}（开目录）`)
   const shots = railDrawer(win, 'catalog').locator('[data-category-id="shots"]').first()
   await expect(shots, `${label}：目录里没有「分镜」分类行`).toBeVisible()
-  if ((await shots.getAttribute('data-active')) !== 'true') await clickOrFail(shots, label)
-  await expect(shots, `${label}：点了「分镜」仍没切过去`).toHaveAttribute('data-active', 'true')
+  // 点一个展开着的分类行只收起、不切（CategoryTree.handleCategoryRowClick：只有「这一下是展开」才切画布），所以最多点两下。
+  for (let attempt = 0; attempt < 2 && (await shots.getAttribute('data-active')) !== 'true'; attempt += 1) await clickOrFail(shots, label)
+  await expect(shots, `${label}：点了两下「分镜」仍没切过去`).toHaveAttribute('data-active', 'true')
   await closeRailDrawer(win, 'catalog', `${label}（收目录）`)
 }
 

@@ -37,6 +37,8 @@ export const WORLDS = Object.freeze({
 const GENERIC_HOOKS = new Set(['data-state', 'data-testid', 'data-active', 'data-disabled', 'data-selected', 'data-position', 'data-size', 'data-variant', 'data-orientation', 'data-expanded', 'data-side', 'data-align', 'data-highlighted', 'data-radix-collection-item'])
 const SHELL_TOP = 46
 const SHELL_RAIL = 52
+// 一屏里重置到第 2 次就不再点剩下的（每次重置要 up + 走回这一屏，共享锁下约 3 分钟；任务书「卡住 3 次就停」）。
+const MAX_RESETS_PER_SCREEN = 2
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const label = (item) => (item.aria || item.text || item.ph || '').replace(/\s+/g, ' ').trim().slice(0, 48)
@@ -255,8 +257,13 @@ class Explorer {
         write(this.baseRow(screen, item, { reached: false, unreached: 'snap 里没有（只有 cursor:pointer，没有可交互角色）' }))
       }
       let current = base
+      this.screenResets = 0
       for (const key of queue) {
         if (done.has(key)) continue
+        if (this.screenResets >= MAX_RESETS_PER_SCREEN) {
+          for (const rest of queue.filter((k) => !done.has(k))) write(this.baseRow(screen, { key: rest }, { reached: false, unreached: `被挡住（这一屏已重置 ${MAX_RESETS_PER_SCREEN} 次，剩下的不再点）` }))
+          break
+        }
         current = await this.ensureBaseline(screen, current)
         if (!current) {
           for (const rest of queue.filter((k) => !done.has(k))) write(this.baseRow(screen, { key: rest }, { reached: false, unreached: '被挡住（goto 回不到这一屏）' }))
@@ -269,6 +276,7 @@ class Explorer {
         }
         const row = await this.probe(screen, item, current, null)
         write(row)
+        this.lastKey = row.key
         current.stale = row.stale
         if (row.children?.length && this.depth >= 2) {
           for (const child of row.children.slice(0, this.maxChildren)) {
@@ -328,7 +336,8 @@ class Explorer {
       this.ui.press('Escape')
       next = await this.enterScreen(screen)
       if (next.goto.ok) return next
-      this.reset(`goto ${screen.id} 回不到这一屏：${String(next.goto.error).slice(0, 200)}`)
+      this.screenResets = (this.screenResets ?? 0) + 1
+      this.reset(`goto ${screen.id} 回不到这一屏（上一个点的是「${this.lastKey ?? '—'}」）：${String(next.goto.error).slice(0, 200)}`)
       next = await this.enterScreen(screen)
       return next.goto.ok ? next : null
     } catch (error) {
@@ -339,7 +348,7 @@ class Explorer {
 
   /** 不是驱动卡死、只是点乱了回不去：重起同一个世界，不算「卡住」，另记 resets。 */
   reset(reason) {
-    this.resets.push({ at: new Date().toISOString(), reason })
+    this.resets.push({ at: new Date().toISOString(), reason, lastKey: this.lastKey ?? null })
     fs.appendFileSync(path.join(this.out, 'restarts.log'), `${new Date().toISOString()} [reset] ${reason}\n`)
     try { this.ui.down() } catch { /* 已经没了 */ }
     const up = this.ui.up(this.upArgs())
@@ -445,10 +454,27 @@ class Explorer {
       }
       Object.assign(row, { error: String(error.message).slice(0, 300), stale: true })
     }
+    if (row.clicked) row.restoredCategory = this.restoreShotsCategory()
     row.errors = readFrom(this.errorsLog, errOffset).map((line) => line.slice(0, 400))
     row.network = readFrom(this.networkLog, netOffset).map((line) => line.slice(0, 400))
     row.ms = Date.now() - t0
     return row
+  }
+
+  /**
+   * 目录里点了别的分类 / 新建分组：画布从此只显示那一类，后面各屏的画布 goto 都落空（2026-12-05 冒烟：连着 5 次重置）。
+   * 每点完一项看一眼：目录开着（页里有「分镜」行）且分镜不是当前分类，就趁目录还开着切回分镜；
+   * 展开着的分类行点一下只收起、不切，所以最多点两下。返回切回去没有（不用切 = undefined）。
+   */
+  restoreShotsCategory() {
+    const active = () => this.read(`document.querySelector('[data-category-id="shots"]')?.dataset.active ?? 'none'`)
+    try {
+      if (active() !== 'false') return undefined
+      for (let attempt = 0; attempt < 2 && active() === 'false'; attempt += 1) this.ui.click('css:[data-category-id="shots"]')
+      return active() === 'true'
+    } catch {
+      return false
+    }
   }
 
   async probeChild(screen, parent, child, current) {
