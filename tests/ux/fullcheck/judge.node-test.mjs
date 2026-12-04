@@ -9,7 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { createRequire } from 'node:module'
-import { borrowedInventoryRisks, classifyRisk, confirmDialogOpened, diffDigest, escClosed, focusReturned, judgeClick, matchInventory, buildInventoryIndex, popupOpened, riskPolicy, undoRestored } from './judge.mjs'
+import { borrowedInventoryRisks, classifyRisk, confirmDialogOpened, diffDigest, escClosed, focusReturned, judgeClick, matchInventory, buildInventoryIndex, popupOpened, queueRank, riskPolicy, undoRestored } from './judge.mjs'
 import { shotDelta } from './shotDiff.mjs'
 import { keyItems } from './explore.mjs'
 
@@ -178,4 +178,15 @@ test('撤销后回没回到点前：只比浮层以外的字和所在页；什�
   assert.equal(undoRestored(menuOpen, digest({ textHash: 'page-minus-clip', restHash: 'page-minus-clip' })), false, '片段没回来')
   assert.equal(undoRestored(menuOpen, digest({ textHash: 'page', restHash: 'page', where: '#/studio · 预览' })), false, '换了页不算恢复')
   assert.equal(undoRestored(digest(), digest()), true, '旧摘要没有 restHash 时比整页字')
+})
+
+test('一屏里的点击顺序：会离开这个项目的排在普通项之后、destructive 之前', () => {
+  assert.equal(queueRank({ aria: '项目菜单：未命名项目 12/05 04:10' }), 1)
+  assert.equal(queueRank({ text: '新建项目' }), 1)
+  assert.equal(queueRank({ text: '回项目库' }), 1)
+  assert.equal(queueRank({ text: '新建项目文件夹说明' }), 0, '只认整名，不认包含')
+  assert.equal(queueRank({ text: '交给 Agent' }), 0)
+  assert.equal(queueRank({ text: '删除' }), 2)
+  const order = [{ text: '删除' }, { aria: '项目菜单：p' }, { text: 'Skill' }].sort((a, b) => queueRank(a) - queueRank(b)).map((item) => item.text ?? item.aria)
+  assert.deepEqual(order, ['Skill', '项目菜单：p', '删除'])
 })

@@ -23,7 +23,7 @@ import { createUiClient, DriverDesync } from './uiClient.mjs'
 import { DIGEST_EXPR, ENRICH_EXPR, feelExpr } from './probes.mjs'
 import {
   borrowedInventoryRisks, buildInventoryIndex, classifyRisk, confirmDialogOpened, diffDigest, escClosed, focusReturned, iconOnlyWithoutName,
-  judgeClick, matchInventory, popupOpened, riskPolicy, selectedLike, undoRestored,
+  judgeClick, matchInventory, popupOpened, queueRank, riskPolicy, selectedLike, undoRestored,
 } from './judge.mjs'
 import { shotDelta } from './shotDiff.mjs'
 
@@ -300,8 +300,7 @@ class Explorer {
 
   /** 先点不改东西的，删除 / 覆盖类放最后（一次性资料，但别让它先把后面要点的东西删了）。 */
   orderQueue(items) {
-    const rank = (item) => (classifyRisk(item).risk === 'destructive' ? 1 : 0)
-    return [...items].sort((a, b) => rank(a) - rank(b)).map((item) => item.key)
+    return [...items].sort((a, b) => queueRank(a) - queueRank(b)).map((item) => item.key)
   }
 
   /** 换下一屏之前按两下 Esc：上一屏点开的弹层 / 确认卡留着会盖住下一屏的 goto（2026-12-05 冒烟：花钱确认卡没关，后三屏全超时）。 */

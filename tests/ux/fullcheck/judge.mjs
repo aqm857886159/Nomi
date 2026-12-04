@@ -118,6 +118,18 @@ export function riskPolicy(risk, world, item = {}) {
   return { click: true, reason: risk === 'destructive' ? 'risk=destructive：一次性隔离资料里点，记撤销' : null }
 }
 
+/**
+ * 一屏里先点谁：0 普通 → 1 会把人带离这个项目的（项目菜单、回项目库、新建项目）→ 2 destructive。
+ * 项目菜单里的「切到别的项目 / 新建项目」点完，goto 回来落在另一个项目里，后面的控件全成了「回到这一屏后它不见了」
+ * （2026-12-05 正式试跑 connected：261 行里 218 行是这个，agent-panel 一屏 41 行）。所以它们排到最后再点。
+ */
+export function queueRank(item, risk = classifyRisk(item).risk) {
+  if (risk === 'destructive') return 2
+  const name = [item.aria, item.text].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim()
+  if (/^(项目菜单|project menu)|^(回项目库|新建项目|back to (the )?library|new project)$/i.test(name)) return 1
+  return 0
+}
+
 // ── 弹层：开没开、Esc 关没关、焦点回没回 ──
 
 // 弹层按「角色:名字」逐类数，不只比总数：菜单里点一项、菜单关了同时弹出确认框，总数不变，但多了一个确认框
