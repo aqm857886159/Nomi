@@ -477,10 +477,26 @@ class Explorer {
       Object.assign(row, { error: String(error.message).slice(0, 300), stale: true })
     }
     if (row.clicked) row.restoredCategory = this.restoreShotsCategory()
+    if (row.clicked && item.role === 'tab' && row.verdict === 'alive') row.restoredTab = this.restoreTab(item, current.scan.items)
     row.errors = readFrom(this.errorsLog, errOffset).map((line) => line.slice(0, 400))
     row.network = readFrom(this.networkLog, netOffset).map((line) => line.slice(0, 400))
     row.ms = Date.now() - t0
     return row
+  }
+
+  /**
+   * 点了一个页签、页面换了内容：点回进屏时同一排里选中的那个页签（2026-12-05：项目库切到「Skill / 提示词」页签后
+   * goto library 认不出项目库——它只找「新建项目」，不会切回「项目」页签——连着两次重置）。返回点回去的页签名，没找到 = null。
+   */
+  restoreTab(item, baseItems) {
+    const original = baseItems.find((candidate) => candidate.role === 'tab' && candidate.key !== item.key && selectedLike(candidate) && Math.abs(candidate.y - item.y) <= 12)
+    if (!original) return null
+    try {
+      this.ui.click(`xy:${original.x},${original.y}`)
+      return label(original)
+    } catch {
+      return null
+    }
   }
 
   /**
