@@ -11,6 +11,10 @@
 | 模型菜单和方式菜单 | [model-and-mode-menus.md](./model-and-mode-menus.md) | `model-menu` · `mode-menu` |
 | 模型设置页 | [model-settings.md](./model-settings.md) | `model-settings` |
 | Agent 面板（展开 / 收起进顶栏入口 / 窄窗浮窗） | [agent-panel.md](./agent-panel.md) | `agent-panel` · `agent-collapsed` |
+| 新手引导与接入 APIMart | [onboarding.md](./onboarding.md) | `tour` · `apimart-connect` |
+| 创作页（文稿） | [creation.md](./creation.md) | `creation` |
+| 画布视图菜单与素材抽屉 | [canvas-view-and-assets.md](./canvas-view-and-assets.md) | `view-options` · `assets` |
+| 出图、花钱确认卡、时间轴与预览（假供应商世界） | [generate-and-timeline.md](./generate-and-timeline.md) | `spend-confirm` · `canvas-result` · `timeline` · `preview` |
 | 设计实验室 | [design-lab.md](./design-lab.md) | `design-lab` |
 
 加一个功能：`verifyFeatures.mjs` 加一项（只调 `_shell.mjs` 等出口，缺出口补进 `_shell.mjs`）→ 这里加一份四节文件并登进上表 → 真跑一遍文件里写的每条命令再提交。

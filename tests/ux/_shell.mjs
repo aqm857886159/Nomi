@@ -588,3 +588,176 @@ export async function switchGenerationView(win, to, label = `switch to ${to}`) {
   await clickOrFail(button, label)
   await expect(button, `${label}：点完还没切过去`).toHaveAttribute('data-generation-view-switcher', to)
 }
+
+// ── 全量体检补的到达出口（2026-12-05，tests/ux/fullcheck；只新增，上面已有出口一个字不动）───────────────────
+// 「新手必会」功能里 goto 还到不了的几屏：新手引导、APIMart 接入页、出了图的节点、时间轴上有片段、花钱确认卡。
+// 生成类出口只该在假供应商世界（ui.mjs up --vendor fake-apimart）里用：它们像用户一样点「生成」，真供应商下会花钱。
+
+const TOUR_ENTRY = '[data-library-tour]'
+const TOUR_CARD = new RegExp(`^(${alternatives(['library.watchHow', 'library.replayGuide'])})`)
+const TOUR_SURFACE = '[data-journey-tour], [data-onboarding-spotlight-callout]'
+const APIMART_AVAILABLE = '[data-model-home-available="apimart"]'
+const APIMART_PAGE = '[data-apimart-connect-page]'
+const SPEND_CONFIRM_ACTION = '[data-spend-confirm-action]'
+const SPEND_CONFIRM = '[data-spend-confirm-action="confirm"]'
+const NODE_RESULT_IMAGE = '.generation-canvas-v2-node[data-kind="image"] .generation-canvas-v2-node__preview img'
+const NODE_TOOLBAR_TIMELINE = '[data-node-floating-toolbar] [data-toolbar-action="add-to-timeline"]'
+const TIMELINE_CLIP = '[data-clip-id]'
+
+/**
+ * 在项目库里开新手引导：库里有项目时点顶部「新手引导」胶囊（`data-library-tour`），空库点动作卡「看 Nomi 怎么出片 / 重看一遍引导」。
+ * 等引导的气泡或聚光卡出现。不在项目库就红。
+ */
+export async function startJourneyTour(win, label = 'start journey tour') {
+  await assertInLibrary(win, label)
+  const pill = win.locator(TOUR_ENTRY).first()
+  const card = win.getByRole('button', { name: TOUR_CARD }).first()
+  await expect(pill.or(card).first(), `${label}：项目库里既没有「新手引导」胶囊，也没有引导动作卡`).toBeVisible()
+  await clickOrFail((await pill.isVisible().catch(() => false)) ? pill : card, label)
+  await expect(win.locator(TOUR_SURFACE).first(), `${label}：点了引导入口，引导的气泡 / 聚光卡没出来`).toBeVisible()
+}
+
+/**
+ * 模型设置 → APIMart 接入页（首页「APIMart」那一行，只在还没有任何已接入账号时出现）。
+ * 已经接过模型（例如假供应商世界）就没有这一行——红，并说清楚，不去点别的行冒充。
+ */
+export async function openApimartConnect(win, { label = 'open APIMart connect page', timeout } = {}) {
+  const budget = timeout === undefined ? {} : { timeout }
+  await openModelSettings(win, { label, timeout })
+  const row = win.locator(APIMART_AVAILABLE).first()
+  await expect(row, `${label}：模型设置首页没有「APIMart」接入行（已经接过模型时首页只列已接入的账号）`).toBeVisible(budget)
+  await clickOrFail(row, label, budget)
+  await expect(win.locator(APIMART_PAGE).first(), `${label}：点了 APIMart，接入页没出来`).toBeVisible(budget)
+}
+
+/**
+ * 选中节点的生成框里写提示词、在模型菜单里选第一个能选的模型（不点生成）——像用户一样点，不调 store。
+ * 返回生成框（调用方要点生成就点它的 `generate` 段）。
+ */
+export async function prepareSelectedNodeGeneration(win, { prompt, label = 'prepare generation on selected node' } = {}) {
+  if (!prompt) throw new Error(`${label}：要给提示词`)
+  const composer = selectedNodeComposer(win)
+  await expect(composer, `${label}：没有选中的节点生成框`).toBeVisible()
+  await composer.locator('[data-prompt-box] [contenteditable="true"]').first().fill(prompt)
+  await openNodeModelMenu(win, `${label}（开模型菜单）`)
+  await clickOrFail(win.locator('[role="option"]:not([aria-disabled="true"])').first(), `${label}（选菜单里第一个能选的模型）`)
+  return composer
+}
+
+/**
+ * 选中节点写提示词、选模型、点「生成」。单个节点由用户自己点生成**不弹**花钱确认卡（spendConfirmationRequirement，
+ * 2026-09-25 拍板），所以出图用 confirmSpendAndWaitImage（卡出来才点）；要停在卡上走 openGroupSpendConfirm。
+ */
+export async function submitSelectedNodeGeneration(win, { prompt, label = 'submit generation on selected node' } = {}) {
+  const composer = await prepareSelectedNodeGeneration(win, { prompt, label })
+  const generate = composer.locator('[data-bar-segment="generate"]').first()
+  await expect(generate, `${label}：选了模型以后「生成」还是不能点`).toBeEnabled()
+  await clickOrFail(generate, label)
+}
+
+const SELECTION_TOOLBAR = '.generation-canvas-v2__selection-toolbar'
+const SELECTION_GROUP = new RegExp(`^(${alternatives(['generationCommon.selection.group'])})$`)
+const GROUP_FRAME = '[data-group-id][data-group-drag-surface="true"]'
+const GROUP_TOOLBAR = '[data-group-toolbar="true"]'
+const GROUP_GENERATE = new RegExp(`^(${alternatives(['generationCommon.canvas.group.toolbarGenerate'])})$`)
+
+/**
+ * 花钱确认卡只在「一下跑 ≥2 个」或 Agent 发起时出（spendConfirmationRequirement）。用户自己走得到的那条：
+ * 画布上两个写好提示词、选好模型的图片节点 → ⌘A 全选 → 选区浮条「编组」→ 组工具条「生成整组」→ 卡出来。
+ * 画布上已经有组框就先「适应视图」、点组框空白处选中它再点「生成整组」（goto 反复调用不越堆越多）。
+ * 不点组框头的「生成全部」：1100×720 下组框头常在窗口外（2026-12-05 实测），组工具条跟着选中的组走。
+ */
+export async function openGroupSpendConfirm(win, { prompt, label = 'open group spend confirm' } = {}) {
+  const frame = win.locator(GROUP_FRAME).first()
+  if ((await frame.count()) === 0) {
+    await selectOrAddCanvasNode(win, 'image', `${label}（第一个图片节点）`)
+    await prepareSelectedNodeGeneration(win, { prompt, label: `${label}（第一个节点）` })
+    await win.keyboard.press('Escape')
+    await addCanvasNode(win, 'image')
+    await expect(selectedNodeComposer(win), `${label}：新加的图片节点没选中`).toBeVisible()
+    await prepareSelectedNodeGeneration(win, { prompt, label: `${label}（第二个节点）` })
+    await win.keyboard.press('Escape')
+    await win.locator(CANVAS_NODE('image')).first().click({ position: { x: 8, y: 8 } })
+    await win.keyboard.press('ControlOrMeta+a')
+    const group = win.locator(SELECTION_TOOLBAR).getByRole('button', { name: SELECTION_GROUP }).first()
+    await expect(group, `${label}：⌘A 全选后选区浮条上没有「编组」`).toBeVisible()
+    await clickOrFail(group, `${label}（编组）`)
+  }
+  const toolbar = win.locator(GROUP_TOOLBAR).first()
+  if (!(await toolbar.isVisible().catch(() => false))) {
+    await canvasFitView(win, `${label}（适应视图，让组框整个露出来）`)
+    const box = await frame.boundingBox()
+    if (!box) throw new Error(`${label}：组框不在画面上`)
+    await frame.click({ position: { x: 10, y: box.height - 10 } })
+  }
+  await expect(toolbar, `${label}：选中组以后组工具条没出来`).toBeVisible()
+  const generate = toolbar.getByRole('button', { name: GROUP_GENERATE }).first()
+  await expect(generate, `${label}：组工具条「生成整组」是灰的`).toBeEnabled()
+  await clickOrFail(generate, `${label}（生成整组）`)
+  await waitSpendConfirm(win, label)
+}
+
+/** 点了生成以后等花钱确认卡出来（卡上的取消 / 确认钮）。不出就红。 */
+export async function waitSpendConfirm(win, label = 'wait spend confirm') {
+  await expect(win.locator(SPEND_CONFIRM_ACTION).first(), `${label}：点了生成，花钱确认卡没出来`).toBeVisible()
+}
+
+/**
+ * 点了生成以后：花钱确认卡出来就点「确认」（同一模型确认过以后可能不再问），再等图片节点上真出图（img 解码完）。
+ * 只在假供应商世界用。
+ */
+export async function confirmSpendAndWaitImage(win, { label = 'confirm spend and wait image', timeout = DEFAULT_TIMEOUT_MS * 4 } = {}) {
+  const confirm = win.locator(SPEND_CONFIRM).first()
+  const image = win.locator(NODE_RESULT_IMAGE).first()
+  await expect(confirm.or(image).first(), `${label}：点了生成，既没有花钱确认卡也没出图`).toBeVisible({ timeout })
+  if (await confirm.isVisible().catch(() => false)) await clickOrFail(confirm, `${label}（花钱确认卡上的「确认」）`)
+  await expect.poll(() => image.evaluate((img) => img.complete && img.naturalWidth > 0).catch(() => false), { message: `${label}：节点上的图没解码出来`, timeout }).toBe(true)
+}
+
+/** 画布上的图片节点已经出了图（img 解码完）。只读。 */
+export async function imageResultReady(win) {
+  return win.locator(NODE_RESULT_IMAGE).first().evaluate((img) => img.complete && img.naturalWidth > 0).catch(() => false)
+}
+
+/** 出了图的图片节点上点「加到时间轴」（节点浮条上那颗；点一下加到播放头处）。浮条没出来就先点一下节点。 */
+export async function addSelectedResultToTimeline(win, label = 'add result to timeline') {
+  const button = win.locator(NODE_TOOLBAR_TIMELINE).first()
+  if (!(await button.isVisible().catch(() => false))) await win.locator(CANVAS_NODE('image')).first().click({ position: { x: 8, y: 8 } })
+  await clickOrFail(button, label)
+}
+
+/** 时间轴上的第一个片段（只返回定位器）。 */
+export function timelineClip(win) {
+  return win.locator(TIMELINE_CLIP).first()
+}
+
+/** 时间轴上有没有片段：切页后时间轴要渲染一会儿，等到 `timeout` 还没有才算没有。只读。 */
+export async function timelineHasClip(win, { timeout = 3000 } = {}) {
+  return timelineClip(win).waitFor({ state: 'visible', timeout }).then(() => true, () => false)
+}
+
+/**
+ * 画布上已经出了图的图片节点：点它左上角选中，等节点浮条出来（不要求生成框底栏够得着——
+ * 时间轴展开时底栏会被盖住，选中出了图的节点只为露浮条）。没有出了图的节点就红。
+ * 整组选中时点组里的节点仍是选着组（2026-12-05 实测）：浮条没出来就像人一样点画布空白处取消选择，再点一次节点
+ * （出口里按 Esc 三次都没取消掉组选择，原因没查，所以不用 Esc）。
+ */
+export async function selectImageResultNode(win, label = 'select image result node') {
+  await expect.poll(() => imageResultReady(win), { message: `${label}：画布上没有出了图的图片节点` }).toBe(true)
+  const node = win.locator(CANVAS_NODE('image')).filter({ has: win.locator('.generation-canvas-v2-node__preview img') }).first()
+  const toolbar = win.locator('[data-node-floating-toolbar]').first()
+  await node.click({ position: { x: 8, y: 8 } })
+  if (await toolbar.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) return
+  const blank = await findCanvasBlankPoint(win)
+  if (!blank) throw new Error(`${label}：点了节点浮条没出来，画布上也找不到空白处来取消选择`)
+  await win.mouse.click(blank.x, blank.y)
+  await node.click({ position: { x: 8, y: 8 } })
+  await expect(toolbar, `${label}：取消选择后再点出了图的节点，浮条还是没出来`).toBeVisible()
+}
+
+/** 右键时间轴上的第一个片段，等右键菜单出来。没有片段就红。 */
+export async function openTimelineClipMenu(win, label = 'open timeline clip menu') {
+  await expect(timelineClip(win), `${label}：时间轴上没有片段`).toBeVisible()
+  await clickOrFail(timelineClip(win), label, { button: 'right' })
+  await expect(win.getByRole('menu').first(), `${label}：右键片段，菜单没出来`).toBeVisible()
+}

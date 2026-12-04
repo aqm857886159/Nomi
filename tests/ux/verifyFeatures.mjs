@@ -4,6 +4,8 @@
 // `_shell.mjs`（外壳）、`_canvasHit.mjs`（画布落点）、`_creationResourceTree.mjs`（文稿树 / 分镜方案行的唯一入口）、
 // `_modeMenu.mjs`（底栏方式格的唯一出口）。缺的出口补进 `_shell.mjs`。每个功能的 `exits` 列出它调到的出口，
 // `verify-features.node-test.mjs` 核对：地图里写的名字都在这里、这里列的出口都真实存在、本文件没有自写选择器。
+// `guide`（可选）= 清点 features.json 里从这一屏开始走的「新手必会」功能 id；全量体检探查器（tests/ux/fullcheck/explore.mjs --mode steps）
+// 按它把功能步骤对到 goto 名字上，`guideArgs` 是那时传给 goto 的参数。这张表就是功能地图唯一的家，新手指南也从这里取步骤。
 import * as shell from './_shell.mjs'
 import * as creationTree from './_creationResourceTree.mjs'
 import * as modeMenu from './_modeMenu.mjs'
@@ -40,9 +42,25 @@ async function ensureSelectedNode(ctx, kind = 'image') {
   await shell.selectOrAddCanvasNode(ctx.win(), kind)
 }
 
+// 全量体检（tests/ux/fullcheck）补的几屏要「出了图」：只在假供应商世界（up --vendor fake-apimart）里走得到，
+// 像用户一样写提示词、选模型、点生成、在花钱确认卡上点确认；已经出过图就不再生成。
+const FULLCHECK_PROMPT = 'FULLCHECK_image: rooftop after rain, static shot'
+
+async function ensureImageResult(ctx) {
+  await ensureCanvas(ctx)
+  await shell.collapseAgentPanel(ctx.win())
+  if (!(await shell.imageResultReady(ctx.win()))) {
+    await shell.selectOrAddCanvasNode(ctx.win(), 'image')
+    await shell.submitSelectedNodeGeneration(ctx.win(), { prompt: FULLCHECK_PROMPT })
+    await shell.confirmSpendAndWaitImage(ctx.win())
+  }
+  await shell.selectImageResultNode(ctx.win())
+}
+
 export const FEATURES = {
   library: {
     summary: '项目库（新建 / 打开项目的地方）',
+    guide: ['library.new-project', 'onboarding.first-tour'],
     exits: ['_shell.mjs#closeSettings', '_shell.mjs#leaveProjectIfOpen', '_shell.mjs#assertInLibrary'],
     async goto(ctx) {
       await shell.closeSettings(ctx.win(), 'goto library（先关掉开着的设置弹窗）')
@@ -52,6 +70,7 @@ export const FEATURES = {
   },
   storyboard: {
     summary: '创作页的分镜编辑器（镜头行 + 参考卡）；没有项目就新建一个（新项目自带一份空分镜方案）',
+    guide: ['storyboard.table'],
     exits: ['_shell.mjs#closeSettings', '_shell.mjs#isInProject', '_shell.mjs#createBlankProject', '_shell.mjs#switchWorkspace', '_creationResourceTree.mjs#openStoryboardEditor'],
     async goto(ctx) {
       await ensureProject(ctx)
@@ -61,6 +80,7 @@ export const FEATURES = {
   },
   canvas: {
     summary: '生成画布（加节点条 + 左下缩放簇）',
+    guide: ['canvas.add-node'],
     exits: ['_shell.mjs#isInProject', '_shell.mjs#createBlankProject', '_shell.mjs#switchWorkspace', '_shell.mjs#switchGenerationView'],
     async goto(ctx) {
       await ensureCanvas(ctx)
@@ -68,6 +88,7 @@ export const FEATURES = {
   },
   'canvas-node': {
     summary: '画布上选中一个节点，露出它的底栏（参数：image | video | text，默认 image）',
+    guide: ['canvas.generate-image'],
     exits: ['_shell.mjs#collapseAgentPanel', '_shell.mjs#selectOrAddCanvasNode'],
     async goto(ctx) {
       await ensureSelectedNode(ctx, ctx.args[0] || 'image')
@@ -106,6 +127,7 @@ export const FEATURES = {
   },
   'agent-panel': {
     summary: 'Agent 面板展开（停靠 / 浮窗）',
+    guide: ['agent.chat', 'agent.permission'],
     exits: ['_shell.mjs#isInProject', '_shell.mjs#createBlankProject', '_shell.mjs#ensureAgentPanelOpen'],
     async goto(ctx) {
       await ensureProject(ctx)
@@ -119,6 +141,94 @@ export const FEATURES = {
       await ensureProject(ctx)
       await shell.ensureAgentPanelOpen(ctx.win(), 'goto agent-collapsed（先展开）')
       await shell.collapseAgentPanel(ctx.win(), 'goto agent-collapsed')
+    },
+  },
+  // ── 全量体检补的到达（2026-12-05）。guide = 清点 features.json 里从这一屏开始的「新手必会」功能 id（新手指南按它取步骤）──
+  tour: {
+    summary: '新手引导（项目库里点「新手引导」/ 引导动作卡，停在第一段气泡或聚光卡上）',
+    exits: ['_shell.mjs#closeSettings', '_shell.mjs#leaveProjectIfOpen', '_shell.mjs#startJourneyTour'],
+    async goto(ctx) {
+      await shell.closeSettings(ctx.win(), 'goto tour（先关掉开着的设置弹窗）')
+      await shell.leaveProjectIfOpen(ctx.win(), 'goto tour')
+      await shell.startJourneyTour(ctx.win(), 'goto tour')
+    },
+  },
+  'apimart-connect': {
+    summary: '设置 → 模型 → APIMart 接入页（只在还没接过任何模型时有；假供应商世界里走不到）',
+    guide: ['onboarding.connect-apimart'],
+    exits: ['_shell.mjs#openApimartConnect'],
+    async goto(ctx) {
+      await shell.openApimartConnect(ctx.win(), { label: 'goto apimart-connect' })
+    },
+  },
+  creation: {
+    summary: '创作页（文稿编辑器 + 文稿切换）；没有项目就新建一个',
+    guide: ['creation.write-doc'],
+    exits: ['_shell.mjs#isInProject', '_shell.mjs#createBlankProject', '_shell.mjs#switchWorkspace'],
+    async goto(ctx) {
+      await ensureProject(ctx)
+      await shell.switchWorkspace(ctx.win(), 'creation')
+    },
+  },
+  'view-options': {
+    summary: '画布左下缩放簇里点百分比弹出的视图菜单（适应全部 / 100% / 50% / 200% / 缩放比例滑条）',
+    guide: ['canvas.view-menu'],
+    exits: ['_shell.mjs#switchGenerationView', '_shell.mjs#openCanvasViewOptions'],
+    async goto(ctx) {
+      await ensureCanvas(ctx)
+      await shell.openCanvasViewOptions(ctx.win(), 'goto view-options')
+    },
+  },
+  assets: {
+    summary: '左栏「素材」抽屉（素材库：上传 / 导入 / 引用）',
+    guide: ['canvas.import-assets'],
+    exits: ['_shell.mjs#isInProject', '_shell.mjs#createBlankProject', '_shell.mjs#openRailDrawer'],
+    async goto(ctx) {
+      await ensureProject(ctx)
+      await shell.openRailDrawer(ctx.win(), 'assets', 'goto assets')
+    },
+  },
+  'spend-confirm': {
+    summary: '花钱确认卡（单个节点自己点生成不弹卡；两个写好提示词的图片节点编组 → 组框头「生成全部」→ 停在卡上；只在假供应商世界里走得到）',
+    guide: ['spend.confirm'],
+    exits: ['_shell.mjs#collapseAgentPanel', '_shell.mjs#openGroupSpendConfirm'],
+    async goto(ctx) {
+      await ensureCanvas(ctx)
+      await shell.collapseAgentPanel(ctx.win())
+      await shell.openGroupSpendConfirm(ctx.win(), { prompt: FULLCHECK_PROMPT, label: 'goto spend-confirm' })
+    },
+  },
+  'canvas-result': {
+    summary: '画布上出了图的图片节点（选中，浮条露出；只在假供应商世界里走得到，没出过图就像用户一样生成一张）',
+    guide: ['canvas.image-to-video', 'timeline.send-to'],
+    exits: ['_shell.mjs#imageResultReady', '_shell.mjs#selectOrAddCanvasNode', '_shell.mjs#submitSelectedNodeGeneration', '_shell.mjs#confirmSpendAndWaitImage', '_shell.mjs#selectImageResultNode'],
+    async goto(ctx) {
+      await ensureImageResult(ctx)
+    },
+  },
+  timeline: {
+    summary: '预览页底部时间轴上有一个片段（假供应商世界：没有就先出一张图、点节点浮条「加到时间轴」）；参数 menu = 再右键片段开菜单',
+    guide: ['timeline.edit'],
+    guideArgs: ['menu'],
+    exits: ['_shell.mjs#timelineHasClip', '_shell.mjs#addSelectedResultToTimeline', '_shell.mjs#switchWorkspace', '_shell.mjs#openTimelineClipMenu'],
+    async goto(ctx) {
+      await ensureProject(ctx)
+      await shell.switchWorkspace(ctx.win(), 'preview')
+      if (!(await shell.timelineHasClip(ctx.win()))) {
+        await ensureImageResult(ctx)
+        await shell.addSelectedResultToTimeline(ctx.win(), 'goto timeline')
+        await shell.switchWorkspace(ctx.win(), 'preview')
+      }
+      if (ctx.args[0] === 'menu') await shell.openTimelineClipMenu(ctx.win(), 'goto timeline menu')
+    },
+  },
+  preview: {
+    summary: '预览页（播放器、布局预设、顶栏导出）；没有项目就新建一个',
+    guide: ['preview.play-layout', 'export.mp4'],
+    exits: ['_shell.mjs#isInProject', '_shell.mjs#createBlankProject', '_shell.mjs#switchWorkspace'],
+    async goto(ctx) {
+      await ensureProject(ctx)
+      await shell.switchWorkspace(ctx.win(), 'preview')
     },
   },
   'design-lab': {
