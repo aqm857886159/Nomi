@@ -806,3 +806,15 @@ export async function showCreationDocument(win, label = 'show creation document'
   await clickOrFail(back, `${label}：点分镜编辑器底栏「返回原稿」`)
   await expect(editor, `${label}：点了「返回原稿」，文稿编辑器没出来`).toBeVisible()
 }
+
+/**
+ * 生成页底部时间轴收成一条（`data-timeline-strip`）。开合是整个窗口共用的（workbenchStoreLifetime），不跟项目走；
+ * 1100×720 下展开的时间轴盖住生成框底栏。2026-12-05 全量体检：goto timeline 在新项目里先切预览、再回生成页，
+ * 时间轴是展开的，选节点时底栏够不着。已经收着（或这一页没有时间轴）就什么也不做。
+ */
+export async function collapseGenerationTimeline(win, label = 'collapse generation timeline') {
+  const collapse = win.locator('[data-timeline-collapse="true"]:visible').first()
+  if (!(await collapse.isVisible().catch(() => false))) return
+  await clickOrFail(collapse, `${label}：点时间轴「收起」`)
+  await expect(win.locator('[data-timeline-strip]:visible').first(), `${label}：点了「收起」，时间轴没收成一条`).toBeVisible()
+}
