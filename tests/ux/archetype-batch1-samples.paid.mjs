@@ -240,7 +240,7 @@ async function runSample(win, projectRoot, projectId, sources, sample, index, re
   const media = await probeLandedMedia(projectRoot, projectId, done.result.url)
   const keptAt = path.join(walk.report.outputDir, `${sample.id}-result${path.extname(media.filePath) || '.mp4'}`)
   fs.copyFileSync(media.filePath, keptAt)
-  record.landed = { durationSeconds: media.probe.durationSeconds ?? null, width: media.probe.width ?? null, height: media.probe.height ?? null, bytes: media.bytes, keptAt: path.relative(REPO_ROOT, keptAt) }
+  record.landed = { durationSeconds: media.probe.durationSeconds ?? null, width: media.probe.width ?? null, height: media.probe.height ?? null, bytes: media.bytes, keptAt: path.relative(walk.report.outputDir, keptAt) }
   await walk.snap(`${sample.id}-result-landed`)
   const after = [
     ...record.request.problems,

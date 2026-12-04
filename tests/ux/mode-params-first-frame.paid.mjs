@@ -105,7 +105,7 @@ try {
   const media = await probeLandedMedia(projectRoot, projectId, done.result.url)
   const keptAt = path.join(walk.report.outputDir, 'result.mp4')
   fs.copyFileSync(media.filePath, keptAt)
-  evidence.landed = { durationSeconds: media.probe.durationSeconds ?? null, width: media.probe.width ?? null, height: media.probe.height ?? null, bytes: media.bytes, keptAt: path.relative(REPO_ROOT, keptAt) }
+  evidence.landed = { durationSeconds: media.probe.durationSeconds ?? null, width: media.probe.width ?? null, height: media.probe.height ?? null, bytes: media.bytes, keptAt: path.relative(walk.report.outputDir, keptAt) }
   await walk.snap('result-landed')
   expect(done.runs?.length, '镜头恰好一次提交').toBe(1)
   expect(Boolean(done.result?.taskId), '结果带着供应商任务号').toBe(true)

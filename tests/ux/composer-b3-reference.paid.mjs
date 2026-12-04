@@ -79,7 +79,7 @@ function writeEvidence(error) {
     providerTaskIds: evidence.providerTaskIds ?? (walk.report.spend?.media ?? []).map((entry) => entry.taskId).filter(Boolean),
     networkAllowlist: walk.report.networkAllowlist ?? null,
     networkBlocked: walk.report.networkBlocked ?? [],
-    walkOutputDir: walk.report.outputDir ? path.relative(REPO_ROOT, walk.report.outputDir) : null,
+    walkOutputDir: walk.report.outputDir ? path.basename(walk.report.outputDir) : null,
     failure: error ? String(error?.message ?? error).slice(0, 2000) : null,
   }
   // 证据摘要进仓库：落盘前最后一道，内容里不许有 key 原串（openPaidWalk 的证据目录自检管不到这里）。

@@ -59,7 +59,7 @@ function writeEvidence(error) {
     providerTaskIds: (walk.report.spend?.media ?? []).map((entry) => entry.taskId).filter(Boolean),
     networkAllowlist: walk.report.networkAllowlist ?? null,
     networkBlocked: walk.report.networkBlocked ?? [],
-    walkOutputDir: walk.report.outputDir ? path.relative(REPO_ROOT, walk.report.outputDir) : null,
+    walkOutputDir: walk.report.outputDir ? path.basename(walk.report.outputDir) : null,
     failure: error ? String(error?.message ?? error).slice(0, 2000) : null,
   }
   const key = String(process.env.APIMART_API_KEY ?? '').trim()
