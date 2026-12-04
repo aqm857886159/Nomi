@@ -274,6 +274,7 @@ try {
   }
   for (const theme of ['light', 'dark']) {
     const ask = measured.find((row) => row.locale === 'zh' && row.theme === theme && row.kind === 'question')
+    const approval = measured.find((row) => row.locale === 'zh' && row.theme === theme && row.kind === 'approval')
     const spend = measured.find((row) => row.locale === 'zh' && row.theme === theme && row.kind === 'spend')
     if (!ask || !spend || ask.missing || spend.missing) continue
     if (ask.width !== spend.width) failures.push(`${theme}：两张卡不一样宽（反问 ${ask.width} / 付费 ${spend.width}）——同一个槽里宽度必须一致`)
@@ -282,8 +283,15 @@ try {
     if (ask.primary && spend.primary && ask.primary.radius !== spend.primary.radius) {
       failures.push(`${theme}：主按钮圆角不一样（反问 ${ask.primary.radius} / 付费 ${spend.primary.radius}）——按钮族要同一套`)
     }
-    if (ask.primary && spend.primary && ask.primary.height !== spend.primary.height) {
-      failures.push(`${theme}：主按钮高度不一样（反问 ${ask.primary.height} / 付费 ${spend.primary.height}）`)
+    // 拍板真源：反问卡 / 确认卡主按钮为 size="sm" (28px)，付费条为 size="md" (32px)（见 SpendAskSplit.board.json & nomi-agent-interaction.md §8.1）
+    if (ask.primary && approval?.primary && ask.primary.height !== approval.primary.height) {
+      failures.push(`${theme}：反问卡与确认卡主按钮高度不一致（反问 ${ask.primary.height} / 确认 ${approval.primary.height}）`)
+    }
+    if (ask.primary && ask.primary.height !== 28) {
+      failures.push(`${theme}：反问卡主按钮高度应为 28px（size="sm"），实测 ${ask.primary.height}`)
+    }
+    if (spend.primary && spend.primary.height !== 32) {
+      failures.push(`${theme}：付费卡主按钮高度应为 32px（size="md"），实测 ${spend.primary.height}`)
     }
     if (ask.composerGap !== null && spend.composerGap !== null && ask.composerGap !== spend.composerGap) {
       failures.push(`${theme}：卡与 composer 的间距不一样（反问 ${ask.composerGap} / 付费 ${spend.composerGap}）`)

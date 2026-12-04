@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import i18n, { DEFAULT_LOCALE } from '../../i18n'
+import expressionPack from '../../../electron/promptLibrary/builtinExpressionPack.json'
 import { isUntitledPrompt, promptDisplayTitle } from './promptDisplay'
 
 // 这两个字段会落盘。存储侧存稳定值(未命名 = 空串;来源由 origin 表达),显示名在这一层按界面语言取。
@@ -65,5 +66,25 @@ describe('curation 双语显示(按界面语言取值)', () => {
 
   it('无 curation 的存量/用户条目回退原字段', () => {
     expect(promptDisplayTitle({ title: '我的提示词' })).toBe('我的提示词')
+  })
+})
+
+describe('内置表情预设双语标题（防英文界面漏中文）', () => {
+  it('全部 25 条内置表情预设在英文下返回无 CJK 的地道英文标题，中文下保留中文标题', async () => {
+    expect(expressionPack).toHaveLength(25)
+    try {
+      await i18n.changeLanguage('en')
+      for (const entry of expressionPack) {
+        const enTitle = promptDisplayTitle(entry)
+        expect(enTitle.length, entry.id).toBeGreaterThan(0)
+        expect(/[\u4e00-\u9fff]/.test(enTitle), `${entry.id} en=${enTitle}`).toBe(false)
+      }
+      await i18n.changeLanguage('zh-CN')
+      for (const entry of expressionPack) {
+        expect(promptDisplayTitle(entry), entry.id).toBe(entry.title)
+      }
+    } finally {
+      await i18n.changeLanguage(DEFAULT_LOCALE)
+    }
   })
 })
