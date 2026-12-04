@@ -235,6 +235,7 @@ async function findMarqueeGesture() {
 async function frameOwnCards() {
   await canvasFitView(getWin())
   await getWin().waitForTimeout(420)
+  await centerOwnCards()
   const measure = () => getWin().evaluate(({ ownNode, paneSelector }) => {
     const stage = document.querySelector('.generation-canvas-v2__stage')?.getBoundingClientRect()
     const rects = Array.from(document.querySelectorAll(ownNode)).map((node) => node.getBoundingClientRect())
