@@ -106,9 +106,9 @@
       ],
       "anchor": "未定",
       "status": "implemented",
-      "component": "新品牌组件 NomiAgentFace（src/design/identity.tsx，§3.9 第七个品牌组件），AgentBallFace（src/ui/app-shell/shell/AgentBallFace.tsx）用它替换现在的 NomiLogoMark",
+      "component": "品牌组件 NomiAgentFace（src/design/identity.tsx，§3.9 第七个品牌组件，6 姿态：idle / unread / running / needs-confirm / done / failed）",
       "assertions": ["board:AgentPersona/persona.body"],
-      "note": "2026-11-22 起收起态断言落在顶栏最右的 Nomi 入口上（NomiEntryTopbar 板；走查 tests/ux/_agentPersonaWalk.mjs 量入口）；2026-11-28 方案 A 开合移交舞台：面板打开时唯一活小人坐镇 AgentPanelV4Panel 头部，顶栏退成安静线性侧栏开关，全屏最多 1 个活小人。"
+      "note": "Option 2A v3 D7：收起态住在 ShellAgentHost 右下角胶囊（48px，生成页 right-5 bottom-[72px] 避开时间轴，其余页 right-5 bottom-5），打开态移交至 AgentPanelV4Panel 48px 头部（38px），顶栏入口退为安静 36×36px 侧栏开关，全屏最多 1 个活小人。"
     },
     {
       "id": "persona.size",
@@ -174,7 +174,7 @@
     },
     {
       "id": "state.needs-confirm",
-      "label": "等你确认：长成 warning 胶囊，带眼睛和「等你确认 N」；右缘不动往左长",
+      "label": "等你确认：NomiAgentFace needs-confirm 姿态（高耸警觉眼 + 右上 warning 点），收起胶囊展示 48px 活小人 +「等你确认 N」+ ⌘J",
       "change": "changed",
       "states": [
         "long-text",
@@ -183,26 +183,26 @@
       ],
       "anchor": "未定",
       "status": "implemented",
-      "component": "AgentBallFace pill 分支（agentBallIsPill；ShellAgentHost 的 PILL_WIDTH 与右缘锚点照旧），文案沿用 appShell.agent.ballPending",
+      "component": "NomiAgentFace needs-confirm 姿态 + ShellAgentHost 收起胶囊 + AgentPanelV4Panel 头部",
       "assertions": ["board:AgentPersona/state.needs-confirm"],
-      "note": "2026-11-22 起断言落在顶栏最右的 Nomi 入口上（NomiEntryTopbar 板；走查 tests/ux/_agentPersonaWalk.mjs 量入口）。「等你确认 N」改由入口自己画：放得下（≥900、面板没开）是胶囊，否则脸加角标（nomi-entry.pending-capsule / nomi-entry.pending-badge）。"
+      "note": "Option 2A v3：NomiAgentFace 升级为 6 姿态（含 needs-confirm），收起态住在 ShellAgentHost 右下角胶囊（48px + 「等你确认 N」），打开态移交至 AgentPanelV4Panel 头部（38px）。"
     },
     {
       "id": "state.done",
-      "label": "刚做完：轻跳一下、眯眼笑，停 2.4 秒（V4_DOCK_DONE_HOLD_MS）后落回空闲；面板收起期间有新回复则落到「有新消息」",
+      "label": "刚做完：25×20u 落定身体 + crisp SVG 弧形笑眼 + 右上 success 点，轻跳停 2.4 秒（V4_DOCK_DONE_HOLD_MS）后落回空闲",
       "change": "changed",
       "states": [
         "dark"
       ],
       "anchor": "未定",
       "status": "implemented",
-      "component": "AgentBallFace，status = done",
+      "component": "NomiAgentFace done 姿态（25×20u + SVG 弧形笑眼 + success 点）",
       "assertions": ["board:AgentPersona/state.done"],
-      "note": "2026-11-22 起断言落在顶栏最右的 Nomi 入口上（NomiEntryTopbar 板；走查 tests/ux/_agentPersonaWalk.mjs 量入口）。"
+      "note": "Option 2A v3：done 姿态升级为 25×20u 落定身体、SVG 弧形笑眼与右上 success 点，48px 收起胶囊与 38px 面板头部共用。"
     },
     {
       "id": "state.failed",
-      "label": "出错：身体歪 9°、眼睛塌成两条，右上一颗 danger 点；读屏照旧读出出错",
+      "label": "出错：身体歪 -9°、平眼 + 右上 danger 点；读屏照旧读出出错",
       "change": "changed",
       "states": [
         "error",
@@ -210,9 +210,9 @@
       ],
       "anchor": "未定",
       "status": "implemented",
-      "component": "AgentBallFace failed 分支（danger 点与 aria-label 照旧）",
+      "component": "NomiAgentFace failed 姿态（-9deg 倾斜 + 平眼 + danger 点）",
       "assertions": ["board:AgentPersona/state.failed"],
-      "note": "2026-11-22 起断言落在顶栏最右的 Nomi 入口上（NomiEntryTopbar 板；走查 tests/ux/_agentPersonaWalk.mjs 量入口）。"
+      "note": "Option 2A v3：48px 收起胶囊与 38px 面板头部共用，顶栏开关收起时同步可带 subtle danger 点。"
     },
     {
       "id": "variant.unread",
@@ -290,16 +290,16 @@
     },
     {
       "id": "persona.on-dark",
-      "label": "压在深色画面上、暗色模式：身体加 1px 浅色描边（白 14–30%）以免被背景吃掉；暗色身体颜色随 token",
+      "label": "暗色模式（data-mantine-color-scheme=\"dark\"）：高对比浅底身体（bg-nomi-ink）+ 深色眼 / 笑弧（bg-nomi-bg），在暗背景面板与画布上清晰立住",
       "change": "added",
       "states": [
         "dark"
       ],
       "anchor": "未定",
       "status": "implemented",
-      "component": "NomiAgentFace 的描边，走 token，不写死 hex",
+      "component": "NomiAgentFace 暗色高对比浅底（bg-nomi-ink / bg-nomi-bg），全走 token 不写死 hex",
       "assertions": ["board:AgentPersona/persona.on-dark"],
-      "note": "2026-11-22 起断言落在顶栏最右的 Nomi 入口上（NomiEntryTopbar 板；走查 tests/ux/_agentPersonaWalk.mjs 量入口）。"
+      "note": "Option 2A v3：dark:bg-nomi-ink 身体 + dark:bg-nomi-bg 眼睛/笑弧，在暗色面板头与暗色画布右下胶囊上保持高对比度。"
     },
     {
       "id": "ball.behaviors",

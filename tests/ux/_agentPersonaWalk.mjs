@@ -25,7 +25,7 @@ function readFace(win) {
     const eyes = [...entry.querySelectorAll('[data-nomi-agent-eye]')]
     const smiles = [...entry.querySelectorAll('[data-nomi-agent-smile]')]
     const ring = entry.querySelector('[data-nomi-entry-progress]')
-    const capsule = entry.querySelector('[data-nomi-entry-capsule]')
+    const capsule = document.querySelector('[data-shell-agent-collapsed-capsule]')
     const box = (el) => { const b = el.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, right: b.right, bottom: b.bottom } }
     const probe = document.createElement('span')
     probe.style.background = 'var(--nomi-logo-ground)'

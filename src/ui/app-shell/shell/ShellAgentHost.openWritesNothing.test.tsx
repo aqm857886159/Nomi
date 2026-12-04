@@ -26,7 +26,10 @@ class FakeNode {
   nodeType = 1
   childNodes: FakeNode[] = []
   parentNode: FakeNode | null = null
-  style: Record<string, string> = {}
+  style: Record<string, unknown> = {
+    setProperty(name: string, value: string) { this[name] = value },
+    removeProperty(name: string) { delete this[name] },
+  }
   attributes = new Map<string, string>()
   namespaceURI = 'http://www.w3.org/1999/xhtml'
   constructor(public nodeName: string, public ownerDocument: unknown) {}

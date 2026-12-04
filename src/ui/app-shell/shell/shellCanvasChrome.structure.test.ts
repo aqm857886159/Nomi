@@ -41,4 +41,31 @@ describe('外壳 / 画布底部与拍板稿 Main 板对齐', () => {
     // 不能回到「三列 grid 中间列居中」——那是在左右两簇之间的剩余空间里居中
     expect(bar).not.toMatch(/grid-cols-\[minmax\(0,1fr\)_auto_minmax\(0,1fr\)\]/)
   })
+
+  it('Option 2A：顶栏右簇框成 36px 胶囊组 + 独立 36×36 侧栏开关；面板头 48px + 38px 活形象；收起态 48px 胶囊驻 ShellAgentHost', () => {
+    const bar = source('./ShellTopBar.tsx')
+    const btn = source('./barIconButton.ts')
+    const entry = source('./ShellNomiEntry.tsx')
+    const host = source('./ShellAgentHost.tsx')
+    const panel = source('../../../workbench/ai/v4/AgentPanelV4Panel.tsx')
+
+    expect(btn).toContain('h-9')
+    expect(btn).toContain('bg-nomi-paper')
+    expect(btn).toContain('border-nomi-line')
+    expect(btn).toContain('rounded-nomi')
+    expect(btn).toContain('shadow-nomi-sm')
+    expect(btn).toContain('size-9')
+    expect(bar).toContain('BAR_ACTIONS_GROUP')
+    expect(bar).toContain('data-shell-actions-group')
+    expect(entry).toContain('BAR_TOGGLE_BUTTON')
+    expect(entry).not.toContain('NomiAgentFace')
+
+    expect(host).toContain('data-shell-agent-collapsed-capsule')
+    expect(host).toContain('size={48}')
+    expect(host).toContain("surface === 'generation' ? 'right-5 bottom-[72px]' : 'right-5 bottom-5'")
+
+    expect(panel).toContain('h-12')
+    expect(panel).toContain('size-[38px]')
+    expect(panel).toContain('size={38}')
+  })
 })
