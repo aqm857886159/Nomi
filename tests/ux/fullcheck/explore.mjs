@@ -309,6 +309,9 @@ class Explorer {
     if (!this.doctor) return
     this.ui.press('Escape')
     this.ui.press('Escape')
+    // 预览「全屏」是 HTML 全屏（requestFullscreen）：合成的 Esc 退不出来（真 Esc 由浏览器层处理），留着它后面的 goto 全点不到
+    // （2026-12-05 正式试跑 connected：点了「全屏」，tour 屏 goto 失败）。像用户按 Esc 一样退出全屏。
+    try { this.read('document.fullscreenElement ? (document.exitFullscreen(), true) : false') } catch { /* 读不到就算了 */ }
   }
 
   async enterScreen(screen) {
