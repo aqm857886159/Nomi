@@ -42,11 +42,25 @@ export async function runStoryboardAgentBulk({ walk, modelLabels, beforeSend }) 
   const planTitle = 'Selected storyboard edit rehearsal'
   await editor.getByRole('textbox', { name: uiText('zh-CN', 'storyboardEditor.titleAria'), exact: true }).fill(planTitle)
   await editor.getByRole('button', { name: uiText('zh-CN', 'storyboardEditor.addShot'), exact: true }).click()
+  // 选模型按**整名**认：以前用 /GPT Image 2/ 前缀匹配 + .first()，目录里同名前缀的「GPT Image 2.6 Flare」排在前面就点成了它，
+  // 后两行点到的又是别的东西，落盘成 [image, image, video]（2026-12-05 免费演练）。整名只在菜单的名字那一格上比，
+  // 不在折叠区就先点「更多」展开；点完核对芯片上显示的就是这个名字（前面可以有一个单字符的供应商头像，后面跟「 · 」的参数段，或者到头）。
+  const exactImageLabel = new RegExp(`^${escapeForRegExp(imageLabel)}$`)
+  const chipShowsImage = new RegExp(`^(?:\\S )?${escapeForRegExp(imageLabel)}( ·|$)`)
   for (const index of [1, 2, 3]) {
     const row = editor.locator(`[data-storyboard-row="${index}"]`)
     await row.locator('[data-prompt-box] [contenteditable="true"]').fill(`Bulk edit shot ${index}`)
-    await row.getByRole('button', { name: uiText('zh-CN', 'generationCommon.parameters.model'), exact: true }).click()
-    await win.getByRole('option', { name: new RegExp(escapeForRegExp(imageLabel)) }).first().click()
+    const chip = row.getByRole('button', { name: uiText('zh-CN', 'generationCommon.parameters.model'), exact: true })
+    await chip.click()
+    const menu = win.locator('[data-nomi-select-dropdown]:visible').first()
+    await expect(menu).toBeVisible()
+    const option = menu.getByRole('option').filter({ has: win.locator('[data-nomi-select-option-label]', { hasText: exactImageLabel }) }).first()
+    const more = menu.getByRole('button', { name: uiText('zh-CN', 'onboardingProviders.modelControls.more'), exact: true })
+    if (!(await option.isVisible().catch(() => false)) && await more.isVisible().catch(() => false)) await more.click()
+    await option.click()
+    await expect.poll(async () => (await chip.innerText()).replace(/\s+/g, ' ').trim(), { message: `Row ${index} must show the authorized image model "${imageLabel}" after picking it` }).toMatch(chipShowsImage)
+    // 上一行的菜单收干净了再开下一行的：收起动画里它还盖在新菜单上，点选项会被它的选项拦住（2026-12-05 免费走查）。
+    await expect(win.locator('[data-nomi-select-dropdown]:visible'), `Row ${index} model menu closes after picking`).toHaveCount(0)
   }
   for (const index of [1, 2, 3]) await editor.locator(`input[data-storyboard-select="${index}"]`).check()
   const readPlan = async () => {

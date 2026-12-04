@@ -42,7 +42,13 @@ const KLING = { vendorKey: 'apimart', modelKey: 'kling-v4-flash' }
 const SEEDANCE = { vendorKey: 'apimart', modelKey: 'doubao-seedance-2.5' }
 const H3MAX = { vendorKey: 'apimart', modelKey: 'MiniMax-H3-Max' }
 const VEO = { vendorKey: 'apimart', modelKey: 'veo3.1-fast' }
-const metaOf = (model, archetypeId, modeId, params) => ({ modelKey: model.modelKey, modelVendor: model.vendorKey, vendor: model.vendorKey, archetype: { id: archetypeId, modeId }, ...params })
+// 样片写了比例 = 创作者在比例控件上手选过它：产品手选时同时写「明确选过」标记（NodeParameterControls.tsx 的比例控件，
+// 键名在 nodes/aspectExplicit.ts），连线 / 切方式时 videoAspectSeed 才不重铺。这里照产品的手势一并写上，不靠每一发各自记得：
+// 以前只有 C、D 手写了标记，A2 漏了——#1621（视频编辑未明确选过比例时跟随源视频）之后，连线那一刻 16:9 被清掉，花钱前核对拦下。
+const metaOf = (model, archetypeId, modeId, params) => ({
+  modelKey: model.modelKey, modelVendor: model.vendorKey, vendor: model.vendorKey, archetype: { id: archetypeId, modeId }, ...params,
+  ...(Object.hasOwn(params, 'aspect_ratio') ? { aspect_ratio_user_set: true } : {}),
+})
 
 /** 四发：输入（edge 用哪个素材）、节点参数、花钱前核对、请求体判据。 */
 const SAMPLES = [
@@ -79,8 +85,8 @@ const SAMPLES = [
   },
   {
     id: 'C', label: 'MiniMax H3-Max · 多模态参考 · adaptive · 768P', model: H3MAX, modeKind: 'reference', modeId: 'ref', input: 'image',
-    // 同 D：不带 aspect_ratio_user_set，连线那一刻比例按产品默认重铺成 16:9，花钱前核对拦下（11-15 演练走全 4 发时第一次跑到这发才暴露）。
-    meta: metaOf(H3MAX, 'minimax-h3-max', 'ref', { aspect_ratio: 'adaptive', aspect_ratio_user_set: true, resolution: '768P', duration: 5 }),
+    // 「明确选过」标记由 metaOf 带上：不带的话连线那一刻比例按产品默认重铺成 16:9，花钱前核对拦下（11-15 演练走全 4 发时第一次跑到这发才暴露）。
+    meta: metaOf(H3MAX, 'minimax-h3-max', 'ref', { aspect_ratio: 'adaptive', resolution: '768P', duration: 5 }),
     judge: (body) => [
       ...(body.aspect_ratio === 'adaptive' ? [] : [`aspect_ratio 是 ${JSON.stringify(body.aspect_ratio)}，应是 adaptive`]),
       ...(body.resolution === '768P' ? [] : [`resolution 是 ${JSON.stringify(body.resolution)}，应是 768P`]),
@@ -89,9 +95,9 @@ const SAMPLES = [
   },
   {
     id: 'D', label: 'Veo 3.1 Fast · 参考图 · 9:16 · 720p', model: VEO, modeKind: 'reference', modeId: 'reference', input: 'imageTall', optIn: true,
-    // aspect_ratio_user_set：创作者在比例控件上明确选过 9:16。不带这个标记，连线那一刻会按「视频比例的产品默认」
+    // 创作者在比例控件上明确选过 9:16（标记由 metaOf 带上）。不带标记，连线那一刻会按「视频比例的产品默认」
     // 重铺（nodes/videoAspectSeed），这一发要核的 9:16 就被换掉了——花钱前核对会拦下（2026-11-15 第一次跑就拦在这）。
-    meta: metaOf(VEO, 'veo-3.1', 'reference', { aspect_ratio: '9:16', aspect_ratio_user_set: true, resolution: '720p' }),
+    meta: metaOf(VEO, 'veo-3.1', 'reference', { aspect_ratio: '9:16', resolution: '720p' }),
     judge: (body) => [
       ...(body.aspect_ratio === '9:16' ? [] : [`aspect_ratio 是 ${JSON.stringify(body.aspect_ratio)}，这一发要 9:16`]),
       ...(body.resolution === '720p' ? [] : [`resolution 是 ${JSON.stringify(body.resolution)}，应是 720p`]),

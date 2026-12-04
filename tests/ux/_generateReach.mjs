@@ -38,5 +38,8 @@ export async function bringButtonIntoReach(win, button, label) {
     steps.push('zoom-out')
   }
   const last = await readButtonReach(button)
+  // 读不到按钮本身（定位器没对上 / 按钮已卸载）时 viewport、rect 都是 undefined，原因只在 last.error 里——
+  // 2026-12-05 archetype 走查报「视口 undefined」却看不出为什么，就是这句被吞了。
+  if (last.error) throw new Error(`点不到 ↑（一分钱没花）：${label}：调了 ${steps.join(' → ')} 之后读不到按钮本身：${last.error.split('\n')[0]}`)
   throw new Error(`点不到 ↑（一分钱没花）：${label}：调了 ${steps.join(' → ')} 之后，按钮中心点上是 ${last.hitElement ?? '视口外（没有元素）'}，视口 ${JSON.stringify(last.viewport)}，按钮 ${JSON.stringify(last.rect)}，禁用=${last.disabled}`)
 }
