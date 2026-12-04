@@ -53,7 +53,8 @@ function main() {
     const rows = readJsonl(path.join(dir, 'explore.jsonl'))
     const screens = readJsonl(path.join(dir, 'screens.jsonl'))
     const axe = readJsonl(path.join(dir, 'axe', 'axe.jsonl'))
-    const runInfo = fs.existsSync(path.join(dir, 'explore-run.explore.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'explore-run.explore.json'), 'utf8')) : null
+    const runFile = ['both', 'explore', 'steps'].map((mode) => path.join(dir, `explore-run.${mode}.json`)).find((file) => fs.existsSync(file))
+    const runInfo = runFile ? JSON.parse(fs.readFileSync(runFile, 'utf8')) : null
     allRows.push(...rows)
     for (const row of rows) {
       for (const { id } of row.inventory ?? []) {

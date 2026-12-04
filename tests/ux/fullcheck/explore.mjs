@@ -134,6 +134,7 @@ class Explorer {
     this.restarts = 0
     this.stuck = []
     this.resets = []
+    this.freshProjects = []
   }
 
   upArgs() {
@@ -237,13 +238,18 @@ class Explorer {
         continue
       }
       if (!base.goto.ok) {
-        fs.appendFileSync(screenFile, `${JSON.stringify({ world: this.world, screen: screen.id, reached: false, error: base.goto.error, shot: base.goto.shot })}\n`)
-        continue
+        const firstError = base.goto.error
+        try { base = await this.enterInFreshProject(screen, firstError) } catch (error) { base = { goto: { ok: false, error: error.message } } }
+        if (!base.goto.ok) {
+          fs.appendFileSync(screenFile, `${JSON.stringify({ world: this.world, screen: screen.id, reached: false, error: base.goto.error, firstError, shot: base.goto.shot })}\n`)
+          continue
+        }
+        base.freshProject = firstError
       }
       const feel = this.safeFeel(`${screen.id}`)
       const queue = this.orderQueue(base.scan.items)
       fs.appendFileSync(screenFile, `${JSON.stringify({
-        world: this.world, screen: screen.id, reached: true, at: base.goto.at, shot: base.shot, snapCount: base.scan.snap.length, snapTruncated: base.scan.truncated,
+        world: this.world, screen: screen.id, reached: true, at: base.goto.at, shot: base.shot, freshProjectAfter: base.freshProject ?? null, snapCount: base.scan.snap.length, snapTruncated: base.scan.truncated,
         outsideSnap: base.scan.outsideSnap.map((item) => ({ tag: item.tag, role: item.role, label: label(item), x: item.x, y: item.y, inSnapSelector: item.inSnapSelector })),
         pointerOnly: base.scan.pointerOnly, feel: feel?.findings ?? null,
       })}\n`)
@@ -321,6 +327,20 @@ class Explorer {
     }
   }
 
+  /**
+   * 进屏失败时回项目库、换一个新空白项目再进一次：项目里的画布被前面点乱 / 堆满了（2026-12-05：加了 4 个节点后，
+   * 下排节点的生成框底栏落到窗口外，goto canvas-node 缩小 6 档也露不出来），goto 会在新项目里重建自己要的前置状态。比重起整个世界便宜。
+   */
+  async enterInFreshProject(screen, why) {
+    this.clearLeftovers()
+    const home = this.goto({ name: 'library', args: [] })
+    fs.appendFileSync(path.join(this.out, 'restarts.log'), `${new Date().toISOString()} [fresh-project] ${screen.id}（上一个点的是「${this.lastKey ?? '—'}」）：${String(why).slice(0, 200)}\n`)
+    if (!home.ok) return { goto: home }
+    const next = await this.enterScreen(screen)
+    if (next.goto.ok) this.freshProjects.push({ at: new Date().toISOString(), screen: screen.id, why: String(why).slice(0, 200), lastKey: this.lastKey ?? null })
+    return next
+  }
+
   /** 上一次点击改了这一屏（换了页、开着弹层、状态变了）→ 重新 goto + snap。 */
   async ensureBaseline(screen, current) {
     if (current && !current.stale) {
@@ -335,6 +355,8 @@ class Explorer {
       this.ui.press('Escape')
       this.ui.press('Escape')
       next = await this.enterScreen(screen)
+      if (next.goto.ok) return next
+      next = await this.enterInFreshProject(screen, next.goto.error)
       if (next.goto.ok) return next
       this.screenResets = (this.screenResets ?? 0) + 1
       this.reset(`goto ${screen.id} 回不到这一屏（上一个点的是「${this.lastKey ?? '—'}」）：${String(next.goto.error).slice(0, 200)}`)
@@ -513,6 +535,10 @@ class Explorer {
       let base
       try { this.clearLeftovers(); base = await this.enterScreen(screen) } catch (error) { base = { goto: { ok: false, error: error.message } } }
       if (!base.goto.ok) {
+        row.freshProjectAfter = base.goto.error
+        try { base = await this.enterInFreshProject(screen, base.goto.error) } catch (error) { base = { goto: { ok: false, error: error.message } } }
+      }
+      if (!base.goto.ok) {
         fs.appendFileSync(file, `${JSON.stringify({ ...row, walked: false, stuck: 0, why: `goto ${screen.id} 没走到：${base.goto.error}`, shot: base.goto.shot })}\n`)
         continue
       }
@@ -586,10 +612,10 @@ async function main() {
     if (options.mode === 'explore' || options.mode === 'both') await explorer.explore(screens)
   } finally {
     const runFile = path.join(explorer.out, `explore-run.${options.mode}.json`)
-    fs.writeFileSync(runFile, JSON.stringify({ world: options.world, mode: options.mode, screens: screens.map((s) => s.id), ms: Date.now() - started, restarts: explorer.restarts, stuck: explorer.stuck, resets: explorer.resets }, null, 2))
+    fs.writeFileSync(runFile, JSON.stringify({ world: options.world, mode: options.mode, screens: screens.map((s) => s.id), ms: Date.now() - started, restarts: explorer.restarts, stuck: explorer.stuck, resets: explorer.resets, freshProjects: explorer.freshProjects }, null, 2))
     if (options.down) explorer.ui.down()
   }
-  console.log(`完成：${options.world} · ${screens.length} 屏 · ${Math.round((Date.now() - started) / 1000)}s · 重启 ${explorer.restarts} 次 · 重置 ${explorer.resets.length} 次 · ${explorer.out}`)
+  console.log(`完成：${options.world} · ${screens.length} 屏 · ${Math.round((Date.now() - started) / 1000)}s · 重启 ${explorer.restarts} 次 · 重置 ${explorer.resets.length} 次 · 换新项目 ${explorer.freshProjects.length} 次 · ${explorer.out}`)
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
