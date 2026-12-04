@@ -72,7 +72,7 @@
     {
       "what": "开合移交舞台 · 一个角色一个真身（面板打开时顶栏入口退成侧栏开关，唯一活小人坐镇面板头）",
       "source": "2026-11-28 方案 A（NomiEntryTopbar D7）",
-      "stillValid": "算数并升级（Option 2A v3 PR 3）：面板打开时头部高度升至 48px（h-12）、唯一活小人升至 38px；面板收起时活小人（48px）+ 状态短句 + ⌘J 住 ShellAgentHost 右下胶囊（生成画布 right-5 bottom-[72px]，其余页 right-5 bottom-5），顶栏始终为安静 36×36px 侧栏开关，全屏至多 1 个活体。"
+      "stillValid": "算数并升级（Option 2A v3 PR 3）：面板打开时头部高度升至 48px（h-12）、唯一活小人升至 38px；面板收起时活小人（48px）+ 状态短句 + ⌘J 住 ShellAgentHost 右下胶囊（有 layerTarget 的生成画布 portal 进画布层 right-4 bottom-4 让开收起与展开时间轴，其余非分镜页 right-5 bottom-5；分镜页 storyboard 不挂右下胶囊），顶栏始终为安静 36×36px 侧栏开关，全屏至多 1 个活体。"
     }
   ],
   "components": [
@@ -198,7 +198,7 @@
     {
       "id": "agent.dock-default",
       "artboard": "01-dock-task-light-zh",
-      "label": "生成画布 Agent 默认右侧停靠（初始仍收起，点开从右侧推开画布，保留一键切回小窗）；收起态在 ShellAgentHost 右下展示 48px 活形象胶囊（生成页 right-5 bottom-[72px] 避开时间轴，其余页 right-5 bottom-5）+ 状态短句 + ⌘J",
+      "label": "生成画布 Agent 默认右侧停靠（初始仍收起，点开从右侧推开画布，保留一键切回小窗）；收起态在 ShellAgentHost 右下展示 48px 活形象胶囊（有 layerTarget 的生成画布 portal 至画布层 right-4 bottom-4 避开时间轴，其余非分镜页 right-5 bottom-5；分镜页 storyboard 收起不挂右下胶囊）+ 状态短句 + ⌘J",
       "change": "changed",
       "component": "src/ui/app-shell/shell/ShellAgentHost.tsx",
       "anchor": "[data-board=\"agent.dock-default\"]",

@@ -62,7 +62,9 @@ describe('外壳 / 画布底部与拍板稿 Main 板对齐', () => {
 
     expect(host).toContain('data-shell-agent-collapsed-capsule')
     expect(host).toContain('size={48}')
-    expect(host).toContain("surface === 'generation' ? 'right-5 bottom-[72px]' : 'right-5 bottom-5'")
+    expect(host).toContain("surface !== 'storyboard'")
+    expect(host).toContain("layerTarget ? 'right-4 bottom-4' : 'right-5 bottom-5'")
+    expect(host).toContain('text-caption')
 
     expect(panel).toContain('h-12')
     expect(panel).toContain('size-[38px]')

@@ -260,12 +260,12 @@ export function AgentPanelV4Panel({
   const workspaceFrame = useWorkspacePanelFrame()
   const headerSlot = React.useContext(AgentPanelHeaderSlotContext)
   const personaStatus: V4DockStatus = persona?.status ?? 'idle'
-  const personaFace: NomiAgentPose = persona?.face === 'running' || persona?.face === 'done' || persona?.face === 'failed' || persona?.face === 'needs-confirm'
-    ? persona.face
-    : personaStatus === 'needs-confirm'
-      ? 'needs-confirm'
-      : 'idle'
   const personaPending = persona?.pendingCount ?? 0
+  const personaFace: NomiAgentPose = personaStatus === 'needs-confirm' || personaPending > 0
+    ? 'needs-confirm'
+    : persona?.face === 'running' || persona?.face === 'done' || persona?.face === 'failed'
+      ? persona.face
+      : 'idle'
   const showLivePersona = !headerSlot?.collapsed
   const { buttonRef: spendConfirmButton, confirmDisplayedSpend } = useSpendEnterConfirmation(
     slot?.spendConfirmationId, !headerSlot?.collapsed,

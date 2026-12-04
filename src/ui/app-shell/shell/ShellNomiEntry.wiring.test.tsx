@@ -429,6 +429,7 @@ type MountOptions = {
   workspaceMode?: 'creation' | 'generation' | 'preview' | null
   initialWidth?: number
   initialForm?: 'collapsed' | 'float' | 'dock'
+  withLayerTarget?: boolean
 }
 
 function mountTopbarAndHost(options: MountOptions = {}) {
@@ -455,6 +456,7 @@ function mountTopbarAndHost(options: MountOptions = {}) {
   // 真实面板在收起时挪进 hidden 容器，focus 必然落空；只有展开后（shownForm !== 'collapsed'）焦点才能真正落进编辑器。
   const editor = createComposerEditor(() => shownForm(surface) !== 'collapsed')
   const tree = createTreeRenderer()
+  const fakeLayerTarget = options.withLayerTarget ? ({} as unknown as HTMLDivElement) : null
 
   const renderApp = (mode = workspaceMode) => {
     tree.render(
@@ -469,6 +471,7 @@ function mountTopbarAndHost(options: MountOptions = {}) {
         <ShellAgentHost
           surface={surface}
           dockTarget={null}
+          layerTarget={fakeLayerTarget}
           agent={<ComposerFocusReceiver editor={editor} />}
         />
       </>,
@@ -565,7 +568,7 @@ afterEach(() => {
 describe('D7 收起态胶囊接线 ①：眨眼与六态（ShellAgentHost → NomiAgentFace）', () => {
   it('空闲与未读态：收起胶囊内的真实 NomiAgentFace 20 秒眨一次、600ms 后摘掉 data-blink，顶栏开关绝不塞脸', () => {
     vi.useFakeTimers()
-    mounted = mountTopbarAndHost({ surface: 'generation', initialForm: 'collapsed', initialWidth: 1200 })
+    mounted = mountTopbarAndHost({ surface: 'generation', initialForm: 'collapsed', initialWidth: 1200, withLayerTarget: true })
     useResidentActivityStore.getState().setResidentDockBadge('idle', 'idle', 0, 0)
     mounted.flush()
 
@@ -578,7 +581,7 @@ describe('D7 收起态胶囊接线 ①：眨眼与六态（ShellAgentHost → No
     expect(faceIdle, '收起胶囊里必须挂真实活形象 NomiAgentFace').not.toBeNull()
     expect(faceIdle!.getAttribute('data-nomi-agent-face')).toBe('idle')
     expect(faceIdle!.hasAttribute('data-blink')).toBe(false)
-    expect(String(mounted.mustCapsule().props.className)).toContain('bottom-[72px]')
+    expect(String(mounted.mustCapsule().props.className)).toContain('right-4 bottom-4')
 
     vi.advanceTimersByTime(19_999)
     expect(faceIdle!.hasAttribute('data-blink')).toBe(false)
@@ -666,11 +669,11 @@ describe('D7 收起态胶囊接线 ①：眨眼与六态（ShellAgentHost → No
     vi.advanceTimersByTime(20_000)
     expect(pendingFace.hasAttribute('data-blink')).toBe(false)
 
-    // 在做 + 等你确认：胶囊脸保持 running 转弧，顶栏开关出 warning 点。
+    // 在做 + 等你确认：单一优先级 needs-confirm > running，胶囊脸切到 needs-confirm 且顶栏开关出 warning 点。
     useResidentActivityStore.getState().setResidentDockBadge('needs-confirm', 'running', 2, 2)
     mounted.flush()
     const pendingRunningFace = mounted.mustCapsule().querySelector('[data-nomi-agent-face]')!
-    expect(pendingRunningFace.getAttribute('data-nomi-agent-face')).toBe('running')
+    expect(pendingRunningFace.getAttribute('data-nomi-agent-face')).toBe('needs-confirm')
     expect(mounted.mustEntry().querySelector('[data-nomi-entry-dot="needs-confirm"]')).not.toBeNull()
     vi.advanceTimersByTime(20_000)
     expect(pendingRunningFace.hasAttribute('data-blink')).toBe(false)
@@ -847,6 +850,20 @@ describe('顶栏入口侧接线 ③：窄窗临时收起（D7 单一活体移交
     expect(mounted.mustEntry().querySelector('[data-nomi-agent-face]')).toBeNull()
     expect(mounted.mustEntry().querySelector('[data-nomi-entry-dot]')).toBeNull()
     expect(mounted.capsule()).toBeNull()
+  })
+
+  it('分镜页（storyboard）收起时不挂右下胶囊；传入 layerTarget 时收起胶囊落进 layerTarget 并用 right-4 bottom-4', () => {
+    mounted = mountTopbarAndHost({ surface: 'storyboard', initialForm: 'collapsed', initialWidth: 1200 })
+    useResidentActivityStore.getState().setResidentDockBadge('needs-confirm', 'idle', 2, 0)
+    mounted.flush()
+    expect(mounted.capsule()).toBeNull()
+    expect(mounted.mustEntry().querySelector('[data-nomi-entry-dot="needs-confirm"]')).not.toBeNull()
+    mounted.close()
+
+    mounted = mountTopbarAndHost({ surface: 'generation', initialForm: 'collapsed', initialWidth: 1200, withLayerTarget: true })
+    mounted.flush()
+    expect(String(mounted.mustCapsule().props.className)).toContain('right-4 bottom-4')
+    expect(String(mounted.mustCapsule().props.className)).not.toContain('bottom-[72px]')
   })
 
   it('项目库页（workspaceMode=null）顶栏不挂 Nomi 入口', () => {

@@ -25,10 +25,11 @@ describe('nomiEntryLook（Option 2A D7：顶栏开关 toggle + 收起胶囊 6 �
     ])
   })
 
-  it('面板还没发布过（null）当空闲；待确认数在非 running 时映成 needs-confirm 姿态与 warning 点', () => {
+  it('面板还没发布过（null）当空闲；只要有待确认即优先映成 needs-confirm 姿态与 warning 点（含 running 并存态）', () => {
     expect(look({ face: null }).status).toBe('idle')
     expect(look({ face: 'idle', pendingCount: 2 })).toMatchObject({ status: 'needs-confirm', dot: 'needs-confirm', badge: null, shape: 'toggle' })
     expect(look({ face: 'needs-confirm', pendingCount: 1 })).toMatchObject({ status: 'needs-confirm', dot: 'needs-confirm', badge: null, shape: 'toggle' })
+    expect(look({ face: 'running', pendingCount: 2 })).toMatchObject({ status: 'needs-confirm', dot: 'needs-confirm', badge: null, shape: 'toggle' })
   })
 
   it('B3：角标上限函数仍封顶 9+', () => {
@@ -38,9 +39,9 @@ describe('nomiEntryLook（Option 2A D7：顶栏开关 toggle + 收起胶囊 6 �
     expect(nomiEntryBadgeText(120)).toBe('9+')
   })
 
-  it('B5：在做 + 等你确认 2 → 脸保持 running，顶栏开关只出 warning 点、不塞角标', () => {
+  it('B5：在做 + 等你确认 2 → 单一优先级 needs-confirm > running，顶栏开关只出 warning 点、不塞角标', () => {
     const value = look({ face: 'running', pendingCount: 2, roomy: false })
-    expect(value).toMatchObject({ status: 'running', badge: null, dot: 'needs-confirm', shape: 'toggle' })
+    expect(value).toMatchObject({ status: 'needs-confirm', badge: null, dot: 'needs-confirm', shape: 'toggle' })
   })
 
   it('B6：没成 + 等你确认 1 → 姿态映为 needs-confirm，开关只出一颗 warning 点', () => {

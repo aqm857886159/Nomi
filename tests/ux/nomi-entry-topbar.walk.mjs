@@ -70,11 +70,9 @@ const BOARD = {
 
 // 「最挤」那几行该走到第几步（对照表 E1–E10；E5 / E6 是 Windows，这台机器量不到，记 unverified）。
 const CROWDED_STEPS = {
-  'zh-CN': { 700: 2, 900: 2, '900-installFailed': 3 },
-  en: { 700: 3, 900: 3, '900-installFailed': 4 },
+  'zh-CN': { 700: 2, 900: 2, '900-installFailed': 2 },
+  en: { 700: 3, 900: 2, '900-installFailed': 3 },
 }
-// 胶囊宽（对照表 C1 / B4：等你确认 2 = 99、Confirm 2 = 98、等你确认 120 = 116、Confirm 120 = 115）。
-const CAPSULE_WIDTH = { 'zh-CN': { 2: 99, 120: 116 }, en: { 2: 98, 120: 115 } }
 
 const failures = []
 const unverified = []
@@ -167,7 +165,7 @@ function coveredControls(win) {
 
 /** 顶栏一次量全：分段（连同「画布 / 列表」）、两簇、入口、导出、新版本、进度数字。 */
 function measureBar(win) {
-  return win.evaluate((entrySelector) => {
+  return win.evaluate(([entrySelector, agentPanelSelector]) => {
     const rect = (el) => {
       if (!el) return null
       const r = el.getBoundingClientRect()
@@ -176,6 +174,7 @@ function measureBar(win) {
     const shown = (el) => Boolean(el) && el.getClientRects().length > 0 && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().width > 0
     const header = document.querySelector('[data-shell-topbar]')
     const toolbar = header?.querySelector('[role="toolbar"]')
+    const actionsGroup = header?.querySelector('[data-shell-actions-group]')
     const segment = header?.querySelector('[data-shell-stage-center]')
     const switcher = header?.querySelector('[data-shell-view-switcher-slot]')
     const menu = header?.querySelector('[data-shell-project-menu]')
@@ -183,6 +182,8 @@ function measureBar(win) {
     const left = header?.querySelector('[data-shell-left-cluster]')
     const entry = header?.querySelector(entrySelector)
     const anyEntry = document.querySelector(entrySelector)
+    const capsule = document.querySelector('[data-shell-agent-collapsed-capsule]')
+    const capsuleFace = capsule?.querySelector('[data-nomi-agent-face]') ?? null
     const exportButton = header?.querySelector('[data-shell-export]')
     const update = header?.querySelector('[data-update-badge]')
     const updateLabel = update ? [...update.querySelectorAll('span')].find((span) => span.textContent.trim().length > 1) : null
@@ -197,6 +198,7 @@ function measureBar(win) {
     const children = toolbar ? [...toolbar.children].filter((child) => shown(child) || [...child.querySelectorAll('*')].some(shown)) : []
     const childKey = (child) => {
       if (child.matches(entrySelector) || child.querySelector(entrySelector)) return 'entry'
+      if (child.matches('[data-shell-actions-group]')) return 'actions'
       if (child.querySelector('[data-shell-export]') || child.matches('[data-shell-export]')) return 'export'
       if (child.matches('[data-task-center-trigger]') || child.querySelector('[data-task-center-trigger]')) return 'tasks'
       if (child.matches('[data-shell-browser]') || child.querySelector('[data-shell-browser]')) return 'browser'
@@ -205,6 +207,8 @@ function measureBar(win) {
       return 'layout'
     }
     const entryStyle = entry ? getComputedStyle(entry) : null
+    const panelHeader = document.querySelector(`${agentPanelSelector} header`)
+    const panelFace = panelHeader?.querySelector('[data-nomi-agent-face]') ?? null
     return {
       vw: window.innerWidth,
       header: headerRect,
@@ -217,6 +221,13 @@ function measureBar(win) {
       leftContent: left ? left.clientWidth - parseFloat(getComputedStyle(left).paddingLeft) - parseFloat(getComputedStyle(left).paddingRight) : null,
       nameShown: shown(name),
       toolbar: toolbarRect,
+      actionsGroup: actionsGroup ? {
+        rect: rect(actionsGroup),
+        bg: getComputedStyle(actionsGroup).backgroundColor,
+        hasTasks: Boolean(actionsGroup.querySelector('[data-task-center-trigger]')),
+        hasBrowser: Boolean(actionsGroup.querySelector('[data-shell-browser]')),
+        hasSettings: Boolean(actionsGroup.querySelector('[data-shell-settings]')),
+      } : null,
       order: children.map(childKey),
       entryCount: document.querySelectorAll(entrySelector).length,
       entryInHeader: Boolean(entry),
@@ -232,13 +243,27 @@ function measureBar(win) {
         dot: entry.querySelector('[data-nomi-entry-dot]')?.getAttribute('data-nomi-entry-dot') ?? null,
         dotRect: rect(entry.querySelector('[data-nomi-entry-dot]')),
         dotColor: entry.querySelector('[data-nomi-entry-dot]') ? getComputedStyle(entry.querySelector('[data-nomi-entry-dot]')).backgroundColor : null,
-        capsuleText: document.querySelector('[data-shell-agent-collapsed-capsule]')?.textContent ?? null,
-        capsuleClipped: (() => { const c = document.querySelector('[data-shell-agent-collapsed-capsule]'); return c ? c.scrollWidth > c.clientWidth + 1 : null })(),
         toggleIcon: Boolean(entry.querySelector('[data-nomi-entry-toggle]')),
         hasFace: Boolean(entry.querySelector('[data-nomi-agent-face]')),
-        faceSpinning: [...entry.querySelectorAll('*')].some((node) => getComputedStyle(node).animationName.includes('spin') && getComputedStyle(node).animationPlayState === 'running'),
         bg: entryStyle.backgroundColor,
       } : null,
+      capsule: capsule ? {
+        rect: rect(capsule),
+        status: capsule.getAttribute('data-status'),
+        pending: capsule.getAttribute('data-pending'),
+        pose: capsuleFace?.getAttribute('data-nomi-agent-face') ?? null,
+        faceRect: rect(capsuleFace),
+        statusText: capsule.querySelector('[data-shell-agent-capsule-status]')?.textContent ?? null,
+        shortcutText: capsule.querySelector('[data-shell-agent-capsule-shortcut]')?.textContent ?? null,
+        dot: capsule.querySelector('[data-nomi-agent-dot]')?.getAttribute('data-nomi-agent-dot') ?? null,
+        ringAttached: Boolean(capsule.querySelector('[data-nomi-entry-progress]')),
+        faceSpinning: [...capsule.querySelectorAll('*')].some((node) => getComputedStyle(node).animationName.includes('spin') && getComputedStyle(node).animationPlayState === 'running'),
+        clipped: capsule.scrollWidth > capsule.clientWidth + 1,
+      } : null,
+      panelHeaderRect: rect(panelHeader),
+      panelFaceRect: rect(panelFace),
+      panelFacePose: panelFace?.getAttribute('data-nomi-agent-face') ?? null,
+      livePersonaCount: document.querySelectorAll('[data-persona-stage="live"]').length,
       entryOutsideHeader: Boolean(anyEntry) && !entry,
       settings: settings ? { rect: rect(settings), bg: getComputedStyle(settings).backgroundColor } : null,
       exportCompact: exportButton ? exportButton.getAttribute('data-shell-export-compact') === 'true' : null,
@@ -248,7 +273,7 @@ function measureBar(win) {
       metaTotal: meta.length,
       stepTitles: steps.map((step) => step.getAttribute('title')).filter(Boolean),
     }
-  }, ENTRY)
+  }, [ENTRY, AGENT_PANEL])
 }
 
 const gaps = (bar) => ({
@@ -357,24 +382,27 @@ async function runRound({ locale, scheme, tag, projectName }) {
     const hoverTooltip = async ({ stay = false } = {}) => {
       const entry = win.locator(ENTRY).first()
       if (!(await entry.isVisible().catch(() => false))) return null
-      await win.mouse.move(5, HEIGHT - 5)
-      await win.waitForTimeout(120)
-      await entry.hover()
+      await entry.evaluate((el) => el.blur()).catch(() => undefined)
       const content = win.locator('[data-radix-popper-content-wrapper] > *').last()
-      const ok = await content.waitFor({ state: 'visible', timeout: 2500 }).then(() => true, () => false)
+      let ok = false
+      for (let attempt = 0; attempt < 2 && !ok; attempt += 1) {
+        await win.mouse.move(20, 22)
+        await win.waitForTimeout(attempt === 0 ? 150 : 350)
+        await entry.hover()
+        ok = await content.waitFor({ state: 'visible', timeout: 1800 }).then(() => true, () => false)
+      }
       if (!ok) return null
       const info = await content.evaluate((el) => ({ text: [...el.querySelectorAll(':scope > span.block')].map((s) => s.textContent).join(' · ') || el.textContent, height: el.getBoundingClientRect().height, lines: el.querySelectorAll(':scope > span.block').length, clipped: el.scrollWidth > el.clientWidth + 1 }))
       if (stay) return info
       await win.mouse.move(5, HEIGHT - 5)
-      await win.waitForTimeout(120)
+      await win.waitForTimeout(150)
       return info
     }
     const leaveEntry = async () => {
       await win.mouse.move(5, HEIGHT - 5)
-      await win.waitForTimeout(120)
+      await win.waitForTimeout(150)
     }
-    // 每种长相真点一次（任务书「入口五种脸 × 胶囊 / 角标各真点一次」）：点 → 面板打开、入口按下；再用 store 收回去，
-    // 让下一格从收着量起（「再点入口收起」那一下由 D3 单独判，这里不重复）。
+    // 每种姿态真点一次：点 → 面板打开、入口按下且右下胶囊卸载（D7）；再用 store 收回去。
     const clickEntryOpens = async (label) => {
       const entry = win.locator(ENTRY).first()
       if (!(await entry.isVisible().catch(() => false))) {
@@ -386,10 +414,12 @@ async function runRound({ locale, scheme, tag, projectName }) {
         await win.waitForTimeout(300)
         const pressed = await entry.getAttribute('aria-pressed', { timeout: 2000 }).catch(() => null)
         const opened = await win.locator(AGENT_PANEL).first().isVisible().catch(() => false)
-        check(`${BOARD.entry} ${label}：点入口 → 面板打开、入口按下`, opened && pressed === 'true', `面板 ${opened} / 按下 ${pressed}`)
+        const capsuleGone = (await win.locator('[data-shell-agent-collapsed-capsule]').count().catch(() => 0)) === 0
+        check(`${BOARD.entry} ${label}：点入口 → 面板打开、入口按下、收起胶囊卸载`, opened && pressed === 'true' && capsuleGone, `面板 ${opened} / 按下 ${pressed} / 胶囊退场 ${capsuleGone}`)
       } catch (error) {
-        check(`${BOARD.entry} ${label}：点入口 → 面板打开、入口按下`, false, `点不动：${String(error?.message ?? error).split('\n')[0]}`)
+        check(`${BOARD.entry} ${label}：点入口 → 面板打开、入口按下、收起胶囊卸载`, false, `点不动：${String(error?.message ?? error).split('\n')[0]}`)
       } finally {
+        await entry.evaluate((el) => el.blur()).catch(() => undefined)
         await collapseAll().catch(() => undefined)
         await leaveEntry().catch(() => undefined)
         await win.waitForTimeout(200)
@@ -410,7 +440,7 @@ async function runRound({ locale, scheme, tag, projectName }) {
       }
     }
 
-    // ── 入口在顶栏最右；静止 / 悬停 / 焦点和「设置」一致（D1、D2、D4、topbar.bar、right-cluster） ──
+    // ── 入口在顶栏最右；44px 顶栏 + 36px 纸面框组 + 36×36 安静开关（D1、D2、D4、topbar.bar、right-cluster） ──
     await resize(1440)
     await goPage('generation')
     await collapseAll()
@@ -419,9 +449,9 @@ async function runRound({ locale, scheme, tag, projectName }) {
       const bar = await measureBar(win)
       check(`${BOARD.entry} 入口在顶栏里、只有一个`, bar.entryInHeader && bar.entryCount === 1 && !bar.entryOutsideHeader, `顶栏里 ${bar.entryInHeader} / 共 ${bar.entryCount}`)
       const rightGap = bar.entry && bar.header ? bar.header.right - bar.entry.rect.right : null
-      check(`${BOARD.bar} 顶栏高 40、入口 28×28、入口右沿离顶栏右沿 8px`, bar.header?.height === 40 && bar.entry?.rect.width === 28 && bar.entry?.rect.height === 28 && rightGap !== null && Math.abs(rightGap - 8) <= 0.5, `高 ${bar.header?.height} / 入口 ${bar.entry?.rect.width}×${bar.entry?.rect.height} / 右留 ${rightGap}`)
-      check(`${BOARD.right} 右簇顺序：…设置之后是入口（入口在最右）`, bar.order.at(-1) === 'entry' && bar.order.at(-2) === 'settings', bar.order.join(' > '))
-      check(`${BOARD.entry} D1 静止底色 = 「设置」钮底色`, Boolean(bar.entry) && bar.entry.bg === bar.settings?.bg, `${bar.entry?.bg} vs ${bar.settings?.bg}`)
+      check(`${BOARD.bar} 顶栏高 44、右簇框组高 36（任务/浏览器/设置）、入口 36×36、右沿留 8px`, bar.header?.height === 44 && bar.actionsGroup?.rect.height === 36 && bar.actionsGroup?.hasTasks && bar.actionsGroup?.hasBrowser && bar.actionsGroup?.hasSettings && bar.entry?.rect.width === 36 && bar.entry?.rect.height === 36 && rightGap !== null && Math.abs(rightGap - 8) <= 0.5, `高 ${bar.header?.height} / 框组 ${bar.actionsGroup?.rect.height} / 入口 ${bar.entry?.rect.width}×${bar.entry?.rect.height} / 右留 ${rightGap}`)
+      check(`${BOARD.right} 右簇顺序：…动作框组之后是开关（开关在最右）`, bar.order.at(-1) === 'entry' && bar.order.at(-2) === 'actions', bar.order.join(' > '))
+      check(`${BOARD.entry} D1 静止底色 = 动作框组纸面底色`, Boolean(bar.entry) && bar.entry.bg === bar.actionsGroup?.bg, `${bar.entry?.bg} vs ${bar.actionsGroup?.bg}`)
       const hoverBg = async (selector) => {
         const target = win.locator(selector).first()
         if (!(await target.isVisible().catch(() => false))) return null
@@ -434,7 +464,7 @@ async function runRound({ locale, scheme, tag, projectName }) {
       }
       const settingsHover = await hoverBg('[data-shell-settings]')
       const entryHover = await hoverBg(ENTRY)
-      check(`${BOARD.entry} D2 悬停底色 = 「设置」钮悬停底色`, entryHover !== null && entryHover === settingsHover, `${entryHover} vs ${settingsHover}`)
+      check(`${BOARD.entry} D2 悬停底色有反馈`, entryHover !== null && entryHover !== bar.entry?.bg && Boolean(settingsHover), `${entryHover} vs rest ${bar.entry?.bg}`)
       unverified.push('D2 浅色下悬停底色和顶栏底色看不看得出（画布便签 651，全顶栏同样）')
       const focusRing = (selector) => win.locator(selector).first().evaluate((el) => {
         el.focus({ focusVisible: true })
@@ -449,99 +479,56 @@ async function runRound({ locale, scheme, tag, projectName }) {
       await shot(win, 'bar-1440-idle', true)
     }
 
-    // ── 五种脸 + 点（A1–A5）、角标 / 胶囊（B1–B6）、提示（D5、G1） ──
+    // ── Option 2A D7：顶栏开关 36×36 安静态 + 右下 48px 六姿态收起胶囊（A1–A6）+ 提示（D5、G1） ──
     const lead = t('appShell.agent.entryOpen', { shortcut: process.platform === 'darwin' ? '⌘J' : 'Ctrl+J' })
     const status = (key, values) => t(`agentPanelV4.${key}`, values)
     const faceCases = [
-      { id: 'A1', name: 'idle', set: {}, status: 'idle', dot: null, tip: [lead, status('dockIdle')] },
-      { id: 'A2', name: 'unread', set: { unread: 3 }, status: 'unread', dot: 'unread', tip: [lead, status('dockIdle'), t('appShell.agent.entryUnread', { count: 3 })] },
-      { id: 'A3', name: 'running', set: { face: 'running' }, status: 'running', dot: null, tip: [lead, status('dockRunning')] },
-      { id: 'A4', name: 'done', set: { face: 'done' }, status: 'done', dot: null, tip: [lead, status('dockDone')] },
-      { id: 'A5', name: 'failed', set: { face: 'failed' }, status: 'failed', dot: 'failed', tip: [lead, status('dockFailed')] },
+      { id: 'A1', name: 'idle', set: {}, pose: 'idle', dot: null, capsuleDot: null, tip: [lead, status('dockIdle')] },
+      { id: 'A2', name: 'unread', set: { unread: 3 }, pose: 'unread', dot: 'unread', capsuleDot: 'unread', tip: [lead, status('dockIdle'), t('appShell.agent.entryUnread', { count: 3 })] },
+      { id: 'A3', name: 'running', set: { face: 'running' }, pose: 'running', dot: null, capsuleDot: null, tip: [lead, status('dockRunning')] },
+      { id: 'A4', name: 'needs-confirm', set: { face: 'running', pending: 2 }, pose: 'needs-confirm', dot: 'needs-confirm', capsuleDot: 'needs-confirm', tip: [lead, status('dockNeedsConfirm', { count: 2 })] },
+      { id: 'A5', name: 'done', set: { face: 'done' }, pose: 'done', dot: null, capsuleDot: 'done', tip: [lead, status('dockDone')] },
+      { id: 'A6', name: 'failed', set: { face: 'failed' }, pose: 'failed', dot: 'failed', capsuleDot: 'failed', tip: [lead, status('dockFailed')] },
     ]
     await resize(1440)
+    await goPage('generation')
+    await collapseAll()
     for (const item of faceCases) {
       await setAgent(item.set)
       const bar = await measureBar(win)
       const element = item.dot ? BOARD.dot : BOARD.face
-      check(`${element} ${item.id} ${item.name}：data-status=${item.status}，${item.dot ? `点 ${item.dot}` : '无点'}、无角标`, bar.entry?.status === item.status && bar.entry?.dot === item.dot && bar.entry?.badge === null && bar.entry?.shape === 'face', JSON.stringify(bar.entry && { status: bar.entry.status, dot: bar.entry.dot, badge: bar.entry.badge, shape: bar.entry.shape }))
+      check(`${element} ${item.id} ${item.name}：顶栏安静开关 data-shape=toggle（无脸无角标，${item.dot ? `点 ${item.dot}` : '无点'}），右下 48px 胶囊 pose=${item.pose}、唯一活体`, bar.entry?.shape === 'toggle' && bar.entry?.toggleIcon === true && bar.entry?.hasFace === false && bar.entry?.badge === null && bar.entry?.dot === item.dot && bar.capsule?.pose === item.pose && Math.round(bar.capsule?.faceRect?.width ?? 0) === 48 && bar.capsule?.dot === item.capsuleDot && bar.capsule?.clipped === false && bar.livePersonaCount === 1, JSON.stringify({ entry: bar.entry && { shape: bar.entry.shape, dot: bar.entry.dot, hasFace: bar.entry.hasFace }, capsule: bar.capsule && { pose: bar.capsule.pose, w: bar.capsule.faceRect?.width, dot: bar.capsule.dot }, live: bar.livePersonaCount }))
       if (item.dot && bar.entry?.dotRect) {
         const inside = bar.entry.dotRect.right <= bar.entry.rect.right + 0.5 && bar.entry.dotRect.top >= bar.entry.rect.top - 0.5
         check(`${BOARD.dot} ${item.id} 点在按钮内`, inside, JSON.stringify(bar.entry.dotRect))
       }
-      if (item.name === 'running') check(`${BOARD.face} A3 在做时弧在转`, Boolean(bar.entry?.faceSpinning))
+      if (item.name === 'running') check(`${BOARD.face} A3 在做时胶囊弧在转`, Boolean(bar.capsule?.faceSpinning))
       await shot(win, `face-${item.name}`, true)
-      // 空闲脸另拍一张悬停着的（D2 悬停底色的并排图用），提示出在顶栏下面、不进这张顶栏图。
+      await shotAround(win, `capsule-${item.name}`, '[data-shell-agent-collapsed-capsule]', 20)
       const tip = await hoverTooltip({ stay: item.name === 'idle' })
       check(`${BOARD.tooltip} ${item.id} 悬停提示 = 「${item.tip.join(' · ')}」`, tip?.text === item.tip.join(' · '), tip?.text ?? '没出提示')
       if (item.name === 'idle') {
         await shot(win, 'face-idle-hover', true)
         await leaveEntry()
       }
-      await clickEntryOpens(`${item.id} ${item.name} 脸`)
+      await clickEntryOpens(`${item.id} ${item.name}`)
     }
     {
       await win.emulateMedia({ reducedMotion: 'reduce' })
       await setAgent({ face: 'running' })
       const bar = await measureBar(win)
-      check(`${BOARD.face} A3 减弱动效下弧不转`, bar.entry?.status === 'running' && !bar.entry.faceSpinning)
+      check(`${BOARD.face} A3 减弱动效下弧留着不转`, bar.capsule?.pose === 'running' && bar.capsule?.ringAttached === true && !bar.capsule?.faceSpinning)
       await win.emulateMedia({ reducedMotion: 'no-preference' })
     }
-    // 角标在窄窗（<900 不出胶囊）：1 / 9 / 12 / 120。
-    await resize(700)
-    for (const count of [1, 9, 12, 120]) {
-      await setAgent({ pending: count })
-      const bar = await measureBar(win)
-      const text = count > 9 ? '9+' : String(count)
-      check(`${BOARD.badge} 700 等你确认 ${count}：角标 ${text}、data-pending=${count}、data-shape=face`, bar.entry?.badge === text && bar.entry?.pending === String(count) && bar.entry?.shape === 'face', JSON.stringify(bar.entry && { badge: bar.entry.badge, pending: bar.entry.pending, shape: bar.entry.shape }))
-      if (bar.entry?.badgeRect) check(`${BOARD.badge} 700 等你确认 ${count}：角标右沿不超出按钮右沿、上沿比按钮高 4`, bar.entry.badgeRect.right <= bar.entry.rect.right + 0.5 && Math.abs(bar.entry.badgeRect.top - (bar.entry.rect.top - 4)) <= 0.5, `${JSON.stringify(bar.entry.badgeRect)} / 按钮 ${JSON.stringify(bar.entry.rect)}`)
-      const tip = await hoverTooltip()
-      const expected = [lead, status('dockNeedsConfirm', { count })].join(' · ')
-      check(`${BOARD.tooltip} 700 等你确认 ${count}：提示写全数「${expected}」`, tip?.text === expected, tip?.text ?? '没出提示')
-      await shot(win, `badge-${count}-700`, true)
-      await clickEntryOpens(`700 等你确认 ${count} 角标`)
-    }
+    // 分镜页收起态不挂右下胶囊（避免压住底栏「+ 添加镜头 / 生成剩余 / 连接模型」）。
     {
-      await setAgent({ face: 'running', pending: 2 })
-      const bar = await measureBar(win)
-      check(`${BOARD.face} B5 在做 + 等确认 2：脸 running、角标 2`, bar.entry?.status === 'running' && bar.entry?.badge === '2' && Boolean(bar.entry?.faceSpinning), JSON.stringify(bar.entry && { status: bar.entry.status, badge: bar.entry.badge, spin: bar.entry.faceSpinning }))
-      const tip = await hoverTooltip()
-      const expected = [lead, status('dockNeedsConfirm', { count: 2 })].join(' · ')
-      check(`${BOARD.tooltip} B5 提示中段用合并状态「${expected}」`, tip?.text === expected, tip?.text ?? '没出提示')
-      await shot(win, 'running-pending-2-700', true)
-      await setAgent({ face: 'failed', pending: 1 })
-      const failed = await measureBar(win)
-      check(`${BOARD.dot} B6 没成 + 等确认 1：角标 1、没有点`, failed.entry?.badge === '1' && failed.entry?.dot === null && failed.entry?.status === 'failed', JSON.stringify(failed.entry && { status: failed.entry.status, badge: failed.entry.badge, dot: failed.entry.dot }))
-      await shot(win, 'failed-pending-1-700', true)
-      // 未读 + 等确认：只报等确认，提示不再加「N 条新消息」。
-      await setAgent({ pending: 2, unread: 5 })
-      const tipPending = await hoverTooltip()
-      check(`${BOARD.tooltip} 有待确认时不加新消息那一段`, tipPending?.text === [lead, status('dockNeedsConfirm', { count: 2 })].join(' · '), tipPending?.text ?? '没出提示')
-      // C2：899 也是角标。
-      await resize(899)
+      await goPage('creation')
+      await collapseAll()
       await setAgent({ pending: 2 })
-      const at899 = await measureBar(win)
-      check(`${BOARD.badge} C2 899 等你确认 2：data-shape=face、角标 2`, at899.entry?.shape === 'face' && at899.entry?.badge === '2', JSON.stringify(at899.entry && { shape: at899.entry.shape, badge: at899.entry.badge }))
-    }
-    // 胶囊：≥900 放得下、面板没开（C1、B4）。
-    for (const width of [900, 1100, 1440]) {
-      await resize(width)
-      for (const count of [2, 120]) {
-        await setAgent({ pending: count })
-        const bar = await measureBar(win)
-        const text = t('appShell.agent.entryPending', { count })
-        const want = CAPSULE_WIDTH[locale][count]
-        check(`${BOARD.capsule} ${width} 胶囊 ${count} 条：data-shape=capsule、写「${text}」、不截断、宽 ${want}±2`, bar.entry?.shape === 'capsule' && bar.entry?.capsuleText === text && bar.entry?.capsuleClipped === false && Math.abs((bar.entry?.rect.width ?? 0) - want) <= 2 && bar.entry?.badge === null, JSON.stringify(bar.entry && { shape: bar.entry.shape, text: bar.entry.capsuleText, width: bar.entry.rect.width, badge: bar.entry.badge }))
-        const rightGap = bar.entry && bar.header ? bar.header.right - bar.entry.rect.right : null
-        check(`${BOARD.bar} ${width} 胶囊右沿离顶栏右沿 8px`, rightGap !== null && Math.abs(rightGap - 8) <= 0.5, `右留 ${rightGap}`)
-        if (width === 900) {
-          const tip = await hoverTooltip()
-          const expected = [text, status('dockNeedsConfirm', { count })].join(' · ')
-          check(`${BOARD.tooltip} 900 胶囊悬停「${expected}」`, tip?.text === expected, tip?.text ?? '没出提示')
-          await shot(win, `capsule-${count}-900`, true)
-        }
-        await clickEntryOpens(`${width} 胶囊 ${count}`)
-      }
+      const bar = await measureBar(win)
+      check(`${BOARD.uncovered} 分镜页收起态不挂右下胶囊，顶栏开关保留 warning 点`, bar.capsule === null && bar.entry?.shape === 'toggle' && bar.entry?.dot === 'needs-confirm' && bar.livePersonaCount === 0, JSON.stringify({ capsule: bar.capsule, entry: bar.entry, live: bar.livePersonaCount }))
+      await goPage('generation')
+      await collapseAll()
     }
     // 最长提示（D5）：新消息 120，一行不折。
     {
@@ -554,9 +541,6 @@ async function runRound({ locale, scheme, tag, projectName }) {
         const label = await win.locator(`[data-shell-topbar] ${ENTRY}`).first().getAttribute('aria-label').catch(() => null)
         check(`${BOARD.tooltip} G1 / D5 英文轨：入口提示和名字里没有中文字`, Boolean(tip?.text) && Boolean(label) && englishOnly(tip?.text) && englishOnly(label), `${tip?.text ?? '没出提示'} | ${label}`)
       }
-      // 悬停着整窗拍：提示浮在顶栏下面。先等整页安定、再重新悬停、等提示淡入走完才拍；截图前后各看一眼提示开着，图里有没有提示有据可查。
-      // 11-22 终版走查四轨里三轨拍完提示已关、图里没有提示；装上事件记录再跑两轨都没复现，原因没查清。所以最多拍三次，
-      // 每次记下提示打开后到拍完之间：指针离开入口、窗口失焦、滚动、提示被摘掉；拍丢的那次把记录打进日志（[tooltip-capture]）。
       await waitForVisualQuiescence(win).catch(() => undefined)
       const onScreen = (box) => Boolean(box) && box.y >= 0 && box.x >= 0 && box.x + box.width <= 1440 && box.y + box.height <= HEIGHT
       const attempts = []
@@ -609,7 +593,7 @@ async function runRound({ locale, scheme, tag, projectName }) {
       const bar = await measureBar(win)
       const panelHeaderPending = await win.locator(`${AGENT_PANEL} [data-v4-header-status="needs-confirm"]`).first().textContent().catch(() => null)
       const livePersonaCount = await win.locator('[data-persona-stage="live"]:visible').count().catch(() => 0)
-      check(`${BOARD.badge} C4 1440 面板停靠开着 + 等你确认 2：顶栏退成 toggle 开关（aria-pressed=true、无角标无脸），面板头承接唯一活小人与「等你确认 2 条」`, bar.entry?.shape === 'toggle' && bar.entry?.pressed === 'true' && bar.entry?.badge === null && bar.entry?.toggleIcon === true && bar.entry?.hasFace === false && panelHeaderPending === status('dockNeedsConfirm', { count: 2 }) && livePersonaCount === 1, JSON.stringify({ entry: bar.entry && { shape: bar.entry.shape, pressed: bar.entry.pressed, badge: bar.entry.badge, toggleIcon: bar.entry.toggleIcon, hasFace: bar.entry.hasFace }, panelHeaderPending, livePersonaCount }))
+      check(`${BOARD.badge} C4 1440 面板停靠开着 + 等你确认 2：顶栏退成 toggle 开关（aria-pressed=true、无角标无脸），面板头 48px 承接唯一 38px 活小人与「等你确认 2 条」，无右下胶囊`, bar.entry?.shape === 'toggle' && bar.entry?.pressed === 'true' && bar.entry?.badge === null && bar.entry?.toggleIcon === true && bar.entry?.hasFace === false && bar.capsule === null && bar.panelHeaderRect?.height === 48 && Math.round(bar.panelFaceRect?.width ?? 0) === 38 && bar.panelFacePose === 'needs-confirm' && panelHeaderPending === status('dockNeedsConfirm', { count: 2 }) && livePersonaCount === 1, JSON.stringify({ entry: bar.entry && { shape: bar.entry.shape, pressed: bar.entry.pressed, badge: bar.entry.badge, toggleIcon: bar.entry.toggleIcon, hasFace: bar.entry.hasFace }, headerH: bar.panelHeaderRect?.height, faceW: bar.panelFaceRect?.width, facePose: bar.panelFacePose, capsule: bar.capsule, panelHeaderPending, livePersonaCount }))
       const pressedBg = await win.evaluate(() => {
         const probe = document.createElement('div')
         probe.className = 'bg-nomi-ink-10'
@@ -661,7 +645,7 @@ async function runRound({ locale, scheme, tag, projectName }) {
       await setAgent({ pending: 2 })
       const narrow = await measureBar(win)
       const floatHeaderPending = await win.locator(`${AGENT_PANEL} [data-v4-header-pending="2"]`).count().catch(() => 0)
-      check(`${BOARD.badge} C5 700 浮窗开着 + 等你确认 2：顶栏退成 toggle 开关（aria-pressed=true、无角标无脸），浮窗头承接「等你确认 2 条」`, narrow.entry?.shape === 'toggle' && narrow.entry?.pressed === 'true' && narrow.entry?.badge === null && narrow.entry?.toggleIcon === true && narrow.entry?.hasFace === false && floatHeaderPending > 0, JSON.stringify({ entry: narrow.entry && { shape: narrow.entry.shape, pressed: narrow.entry.pressed, badge: narrow.entry.badge, toggleIcon: narrow.entry.toggleIcon, hasFace: narrow.entry.hasFace }, floatHeaderPending }))
+      check(`${BOARD.badge} C5 700 浮窗开着 + 等你确认 2：顶栏退成 toggle 开关（aria-pressed=true、无角标无脸），浮窗头承接「等你确认 2 条」，无右下胶囊`, narrow.entry?.shape === 'toggle' && narrow.entry?.pressed === 'true' && narrow.entry?.badge === null && narrow.entry?.toggleIcon === true && narrow.entry?.hasFace === false && narrow.capsule === null && floatHeaderPending > 0, JSON.stringify({ entry: narrow.entry && { shape: narrow.entry.shape, pressed: narrow.entry.pressed, badge: narrow.entry.badge, toggleIcon: narrow.entry.toggleIcon, hasFace: narrow.entry.hasFace }, capsule: narrow.capsule, floatHeaderPending }))
       await shot(win, 'open-float-pending-2-700', true)
       await collapseAll()
       await win.waitForTimeout(200)
@@ -703,7 +687,7 @@ async function runRound({ locale, scheme, tag, projectName }) {
       check(`${BOARD.meta} ${key}：${want >= 3 ? '第 ③ 步藏起进度数字，悬停分段照样带数字' : '进度数字还在'}`, want >= 3 ? bar.metaShown === 0 && bar.metaTotal >= 0 && bar.stepTitles.length >= 2 : bar.metaShown >= 2, `露 ${bar.metaShown} / 悬停 ${bar.stepTitles.join(' | ')}`)
       check(`${BOARD.update} ${key}：${width < 900 || want >= 4 ? '「新版本」只留点，悬停出全句' : '「新版本」带字'}`, Boolean(bar.update) && bar.update.labelShown === !(width < 900 || want >= 4) && Boolean(bar.update.title), JSON.stringify(bar.update))
       check(`${BOARD.right} ${key}：入口还在最右、右留 8`, bar.order.at(-1) === 'entry' && bar.entry && Math.abs(bar.header.right - bar.entry.rect.right - 8) <= 0.5, bar.order.join(' > '))
-      check(`${BOARD.capsule} ${key}：${width >= 900 ? '≥900 胶囊照样带字（C3，胶囊不在让位顺序里）' : '<900 是角标'}`, width >= 900 ? bar.entry?.shape === 'capsule' : bar.entry?.shape === 'face' && bar.entry?.badge === '9+', JSON.stringify(bar.entry && { shape: bar.entry.shape, badge: bar.entry.badge, width: bar.entry.rect.width }))
+      check(`${BOARD.entry} ${key}：窄宽下顶栏入口保持 36×36 安静开关（不塞小人脸/胶囊）`, bar.entry?.shape === 'toggle' && Math.round(bar.entry?.rect.width ?? 0) === 36 && bar.entry?.badge === null && bar.entry?.hasFace === false, JSON.stringify(bar.entry && { shape: bar.entry.shape, badge: bar.entry.badge, width: bar.entry.rect.width, hasFace: bar.entry.hasFace }))
       await shot(win, `crowded-${key}`, true)
       return bar
     }

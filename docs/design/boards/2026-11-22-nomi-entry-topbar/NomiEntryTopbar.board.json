@@ -4,7 +4,7 @@
   "stage": "explored",
   "visualReview": "用户 2026-11-22 在 Claude Design 画布 v14 上看过 12 张板后说「照这版拍板」：一、入口长相；二、让位顺序 ①–④（③ 先于 ④）。Windows 700 宽英文那一格等 Windows 真机量过再定。同日补定两条（清单线发现 v14 里「面板开着 + 有待确认」一格和「面板开着 = 按下」自相矛盾）：选「C 不出胶囊」、眨眼放在入口的脸上；协调把画布改成 v16（只动 NomiEntry 组件规则、Wide1440 第 2 行和「已拍板」便签），并亲眼看过新的 Wide1440。",
   "sourceBoundary": "板源 = Claude Design 画布 v16 原样（v14 + 11-22 补定；source/ 下 12 个 .dc.html + canvas.json，不带 assets/）。preview/NomiEntryTopbar.html 是 12 张板按画布顺序拼成的静态页；preview/*.png 是本线用同一渲染器渲染的每张板。LibTV 两张截图不进仓库（LibTV.png 里只剩替代文字），哈希记在 priorArt[0]。",
-  "designIntent": "Option 2A v3 D7 演进：顶栏升至 44px（SHELL_TOPBAR_HEIGHT = TITLE_BAR_HEIGHT = 44，macOS trafficLightPosition y = 16），右簇全局动作（任务 / 浏览器 / 设置）框成 36px（h-9）纸面胶囊组，相邻最右为 36×36px（size-9）安静线性侧栏开关（ShellNomiEntry，绝不在顶栏塞压缩 28px 小人脸或橙色胶囊）；严格 D7 单一活体移交：面板收起时活小人（48px）+ 状态短句 + ⌘J 住在 ShellAgentHost 右下角胶囊（生成页 right-5 bottom-[72px] 让开底边时间轴，其余页 right-5 bottom-5），面板打开时活小人（38px）移交至 AgentPanelV4Panel 48px（h-12）头部，全屏任何时刻至多 1 个活 NomiAgentFace。顶栏挤时仍按 ①导出收图标 → ②分段左挪、项目名变短再藏 → ③藏进度数字 → ④「新版本」收小点 的顺序让，分段离两簇 ≥12px。",
+  "designIntent": "Option 2A v3 D7 演进：顶栏升至 44px（SHELL_TOPBAR_HEIGHT = TITLE_BAR_HEIGHT = 44，macOS trafficLightPosition y = 16），右簇全局动作（任务 / 浏览器 / 设置）框成 36px（h-9）纸面胶囊组，相邻最右为 36×36px（size-9）安静线性侧栏开关（ShellNomiEntry，绝不在顶栏塞压缩 28px 小人脸或橙色胶囊）；严格 D7 单一活体移交：面板收起时活小人（48px）+ 状态短句 + ⌘J 住在 ShellAgentHost 右下角胶囊（有 layerTarget 的生成画布 portal 进画布层 right-4 bottom-4 让开收起/展开时间轴，其余非分镜页 right-5 bottom-5；分镜页 storyboard 满宽表格底栏密集，收起不挂右下胶囊），面板打开时活小人（38px）移交至 AgentPanelV4Panel 48px（h-12）头部，全屏任何时刻至多 1 个活 NomiAgentFace。顶栏挤时仍按 ①导出收图标 → ②分段左挪、项目名变短再藏 → ③藏进度数字 → ④「新版本」收小点 的顺序让，分段离两簇 ≥12px。",
   "decisions": [
     {
       "id": "D1",
@@ -74,7 +74,7 @@
     },
     {
       "id": "D7",
-      "text": "开合移交舞台 · 一个角色一个真身（Option 2A v3 PR 3 强化）：顶栏最右入口固定为 36×36px 安静侧栏开关（data-shape=toggle，打开时按下底色 ink-10，收起时纸面底色 + 可选状态点，绝不在顶栏画压缩 28px 小人脸）；面板收起时 48px 活 NomiAgentFace + 状态短句 + ⌘J 住在 ShellAgentHost 右下角胶囊（生成画布 right-5 bottom-[72px] 避开时间轴条，其余页 right-5 bottom-5）；面板打开时唯一活小人（38px）移交至 AgentPanelV4Panel 48px（h-12）头部且卸载右下角胶囊，全屏任何时刻至多 1 个活 NomiAgentFace",
+      "text": "开合移交舞台 · 一个角色一个真身（Option 2A v3 PR 3 强化）：顶栏最右入口固定为 36×36px 安静侧栏开关（data-shape=toggle，打开时按下底色 ink-10，收起时纸面底色 + 可选状态点，绝不在顶栏画压缩 28px 小人脸）；面板收起时 48px 活 NomiAgentFace + 状态短句 + ⌘J 住在 ShellAgentHost 右下角胶囊（有 layerTarget 的生成画布 portal 进画布层 right-4 bottom-4 避开收起/展开时间轴，其余非分镜页 right-5 bottom-5；分镜页 storyboard 不挂右下胶囊）；面板打开时唯一活小人（38px）移交至 AgentPanelV4Panel 48px（h-12）头部且卸载右下角胶囊，全屏任何时刻至多 1 个活 NomiAgentFace",
       "appliesTo": [
         "nomi-entry",
         "nomi-entry.face",
@@ -573,7 +573,7 @@
       "owner": "Nomi 入口搬进顶栏（docs/plan/2026-11-22-nomi-entry-topbar.md）",
       "assertions": ["board:NomiEntryTopbar/nomi-entry.pending-capsule"],
       "id": "nomi-entry.pending-capsule",
-      "label": "收起态右下角胶囊（ShellAgentHost）：48px 活小人 + 简洁状态短句（含「等你确认 N」）+ ⌘J 提示；生成画布 right-5 bottom-[72px] 避开时间轴，其余页 right-5 bottom-5",
+      "label": "收起态右下角胶囊（ShellAgentHost）：48px 活小人 + 简洁状态短句（含「等你确认 N」）+ ⌘J 提示；有 layerTarget 的生成画布 portal 至画布层 right-4 bottom-4（天然位于时间轴之上），其余非分镜页 right-5 bottom-5；分镜页（storyboard）收起时不挂右下胶囊",
       "change": "changed",
       "states": [
         "max-count",

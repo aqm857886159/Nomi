@@ -108,7 +108,7 @@
       "status": "implemented",
       "component": "品牌组件 NomiAgentFace（src/design/identity.tsx，§3.9 第七个品牌组件，6 姿态：idle / unread / running / needs-confirm / done / failed）",
       "assertions": ["board:AgentPersona/persona.body"],
-      "note": "Option 2A v3 D7：收起态住在 ShellAgentHost 右下角胶囊（48px，生成页 right-5 bottom-[72px] 避开时间轴，其余页 right-5 bottom-5），打开态移交至 AgentPanelV4Panel 48px 头部（38px），顶栏入口退为安静 36×36px 侧栏开关，全屏最多 1 个活小人。"
+      "note": "Option 2A v3 D7：收起态住在 ShellAgentHost 右下角胶囊（48px；有 layerTarget 的生成画布 portal 进画布层 right-4 bottom-4 以天然让开收起/展开时间轴，其余非分镜页 right-5 bottom-5；分镜页 storyboard 满宽表格底栏密集，收起不画右下胶囊，退回顶栏 36×36 开关 + 状态点或 ⌘J/⌘\\），打开态移交至 AgentPanelV4Panel 48px 头部（38px），顶栏入口退为安静 36×36px 侧栏开关，全屏最多 1 个活小人。"
     },
     {
       "id": "persona.size",

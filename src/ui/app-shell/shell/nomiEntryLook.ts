@@ -36,7 +36,7 @@ export function nomiEntryLook({ face, pendingCount, unreadCount, open }: {
   const base: Exclude<NomiEntryStatus, 'unread'> =
     face === 'running' || face === 'done' || face === 'failed' || face === 'needs-confirm' ? face : 'idle'
   const pending = pendingCount > 0
-  const status: NomiEntryStatus = pending && base !== 'running'
+  const status: NomiEntryStatus = pending
     ? 'needs-confirm'
     : base === 'idle' && unreadCount > 0
       ? 'unread'

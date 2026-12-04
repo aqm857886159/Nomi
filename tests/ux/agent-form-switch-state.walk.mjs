@@ -218,7 +218,7 @@ try {
   await clickOrFail(panel.locator('[data-agent-form-to="collapse"]'), '回复到齐后 停靠 → 收起')
   await expect(ball, '没收起（顶栏入口没回到收着）').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await expect(ball, '面板开着时到的回复被记成了未读').not.toHaveAttribute('data-status', 'unread')
-  const quietBall = await proveProbe(ball.locator('[data-nomi-agent-face]'), '收起后顶栏入口的脸在（判未读点之前先证探针活着）')
+  const quietBall = await proveProbe(ball.locator('[data-nomi-entry-toggle]'), '收起后顶栏入口的开关在（判未读点之前先证探针活着）')
   await expectAbsent(ball.locator('[data-nomi-entry-dot="unread"]'), { provenBy: quietBall, message: '面板开着时刚做完，收起后却挂上了未读点 · board:AgentPersona/variant.unread' })
   await snap('06-collapsed-after-reply-no-unread')
 } catch (error) {
