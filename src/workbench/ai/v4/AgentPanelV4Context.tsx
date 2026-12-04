@@ -226,7 +226,7 @@ export function V4ThinkingControl({
               data-thinking-level={currentThinkingLevel}
               data-board="agent.composer.thinking"
               className={cn(
-                'h-7 shrink-0 whitespace-nowrap rounded-nomi-sm px-1.5 text-caption transition-colors',
+                'h-7 shrink-0 gap-0.5 whitespace-nowrap rounded-nomi-sm px-1 text-caption transition-colors',
                 !canConfigureThinking
                   ? 'cursor-not-allowed text-nomi-ink-40 opacity-60'
                   : thinkingActive
@@ -235,10 +235,10 @@ export function V4ThinkingControl({
               )}
             >
               <IconBrain size={16} className="shrink-0" />
-              <span className={thinkingActive ? '[@container_(max-width:320px)]:hidden' : '[@container_(max-width:380px)]:hidden'}>
+              <span className="[@container_(max-width:295px)]:hidden">
                 {thinkingActive ? t(THINKING_SHORT_KEYS[currentThinkingLevel]) : t('agentPanelV4.thinkingButton')}
               </span>
-              {canConfigureThinking ? <IconChevronDown size={14} className="shrink-0 [@container_(max-width:380px)]:hidden" /> : null}
+              {canConfigureThinking ? <IconChevronDown size={14} className="shrink-0 [@container_(max-width:295px)]:hidden" /> : null}
             </V4Row>
           </span>
         </TooltipTrigger>
