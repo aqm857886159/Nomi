@@ -36,6 +36,14 @@
       "symbol": "parseTaskFailureMessage"
     },
     {
+      "path": "electron/shared/generationFailureWire.ts",
+      "symbol": "parseVendorErrorFromMessage"
+    },
+    {
+      "path": "electron/shared/generationFailureWire.ts",
+      "symbol": "stripVendorErrorMarker"
+    },
+    {
       "path": "electron/tasks/taskIpcGuard.ts",
       "symbol": "runTaskIpcGuard"
     },

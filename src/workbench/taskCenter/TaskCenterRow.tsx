@@ -1,4 +1,4 @@
-// 任务中心单行组件（D2a 拍板稿）：左 40×24 缩略图 + 一镜一行摘要 + 样片直出高清钮 + ▾ 折叠历次重试账单。
+// 任务中心单行组件（Option 2A）：左 44×32 缩略图 + 垂直居中平衡行（min-h-[52px]）+ 样片直出高清钮 + ▾ 折叠历次重试账单。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -23,6 +23,7 @@ import {
 } from '../../design'
 import { cn } from '../../utils/cn'
 import type { TranslationKey } from '../../i18n/translationKey'
+import { formatUsageAgo } from '../../ui/onboarding/assistantActivationState'
 import { formatCreditValue } from '../generationCanvas/spend/sendCostFormat'
 import { formatElapsed } from './taskCenterEntries'
 import type { GenerationTaskCenterProjection, TaskCenterHistoryAttempt, TaskCenterProjection } from './taskCenterProjection'
@@ -71,7 +72,7 @@ function ShotThumbnail({
     <div
       data-task-thumbnail={row.nodeId}
       className={cn(
-        'mt-0.5 flex h-6 w-10 shrink-0 items-center justify-center overflow-hidden rounded-nomi-sm border',
+        'flex h-8 w-11 shrink-0 items-center justify-center overflow-hidden rounded-nomi-sm border',
         toneClass,
       )}
     >
@@ -125,6 +126,7 @@ export function TaskRow({
   row,
   actionError,
   runningIcon,
+  now,
   onReveal,
   onAction,
   onHistoryAction,
@@ -132,6 +134,7 @@ export function TaskRow({
   row: TaskCenterProjection
   actionError?: string
   runningIcon?: React.ReactNode
+  now?: number
   onReveal?: (row: TaskCenterProjection) => void
   onAction?: () => void
   onHistoryAction?: (attempt: TaskCenterHistoryAttempt) => void
@@ -160,6 +163,11 @@ export function TaskRow({
     ? t('taskCenter.row.attempts', { count: attemptCount })
     : null
   const isPrimaryAction = row.action?.kind === 'make_sample_hd'
+  const clockNow = now ?? Date.now()
+  const relativeTime = isGeneration && row.timestamp && row.group === 'done'
+    ? formatUsageAgo(row.timestamp, clockNow, i18n.language, t('taskCenter.row.justNow'))
+    : null
+  const modelName = isGeneration ? row.modelName : undefined
 
   return (
     <div
@@ -173,65 +181,79 @@ export function TaskRow({
         if (revealable && (event.key === 'Enter' || event.key === ' ')) onReveal?.(row)
       }}
       className={cn(
-        'flex flex-col px-3 py-1.5 transition-[background] duration-nomi-fast ease-nomi-fast',
+        'flex min-h-[52px] flex-col justify-center px-3 py-2 transition-[background] duration-nomi-fast ease-nomi-fast',
         revealable && 'cursor-pointer hover:bg-nomi-ink-05',
       )}
     >
-      <div className="flex items-start gap-2.5">
+      <div className="flex items-center gap-2.5">
         {isGeneration ? <ShotThumbnail row={row} failed={failed} runningIcon={runningIcon} /> : null}
         <div className="min-w-0 flex-1">
-          <div className={cn('truncate text-body-sm', failed ? 'text-nomi-ink' : 'text-nomi-ink-80')}>
-            {row.title}
+          <div className="flex items-center gap-2">
+            <span className={cn('min-w-0 flex-1 truncate text-body-sm', failed ? 'font-medium text-nomi-ink' : 'text-nomi-ink-80')}>
+              {row.title}
+            </span>
+            {relativeTime ? (
+              <span data-task-relative-time className="shrink-0 text-micro tabular-nums text-nomi-ink-40">
+                {relativeTime}
+              </span>
+            ) : null}
           </div>
 
           <div
             data-task-settlement={settledLabel || sampleExpiryLabel || attemptsLabel ? 'true' : undefined}
             className={cn(
-              'mt-0.5 flex flex-wrap items-center gap-x-1.5 text-micro tabular-nums',
+              'mt-0.5 flex items-center gap-2 text-micro tabular-nums',
               failed ? 'text-nomi-danger' : 'text-nomi-ink-60',
             )}
           >
-            {isGeneration ? (
-              <>
-                {showLiveMessageAnchor ? (
-                  <span data-generation-message className="truncate">{row.phaseText}</span>
-                ) : (
-                  <span className="truncate">{row.phaseText}</span>
-                )}
-                {row.group === 'running' && typeof row.percent === 'number' ? (
-                  <span data-task-progress-percent className="shrink-0">· {Math.round(row.percent)}%</span>
-                ) : null}
-                {attemptsLabel ? (
-                  <>
-                    <span aria-hidden="true" className="text-nomi-ink-40">·</span>
-                    <span data-task-attempt-count className="text-nomi-ink-60">{attemptsLabel}</span>
-                  </>
-                ) : null}
-                {settledLabel ? (
-                  <>
-                    <span aria-hidden="true" className="text-nomi-ink-40">·</span>
-                    <span data-task-settled-credits className="text-nomi-ink-60">{settledLabel}</span>
-                  </>
-                ) : null}
-                {sampleExpiryLabel ? (
-                  <>
-                    <span aria-hidden="true" className="text-nomi-ink-40">·</span>
-                    <span
-                      data-task-sample-expiry={row.sampleExpiry?.kind}
-                      className={row.sampleExpiry?.warning ? 'text-nomi-warning-ink' : 'text-nomi-ink-60'}
-                    >
-                      {sampleExpiryLabel}
-                    </span>
-                  </>
-                ) : null}
-              </>
-            ) : row.group === 'running' ? (
-              <span className="truncate">
-                {[row.phaseText, row.elapsedMs !== undefined ? t('taskCenter.row.elapsed', { time: formatElapsed(row.elapsedMs) }) : ''].filter(Boolean).join(' · ')}
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5">
+              {isGeneration ? (
+                <>
+                  {showLiveMessageAnchor ? (
+                    <span data-generation-message className="truncate">{row.phaseText}</span>
+                  ) : (
+                    <span className="truncate">{row.phaseText}</span>
+                  )}
+                  {row.group === 'running' && typeof row.percent === 'number' ? (
+                    <span data-task-progress-percent className="shrink-0">· {Math.round(row.percent)}%</span>
+                  ) : null}
+                  {attemptsLabel ? (
+                    <>
+                      <span aria-hidden="true" className="text-nomi-ink-40">·</span>
+                      <span data-task-attempt-count className="text-nomi-ink-60">{attemptsLabel}</span>
+                    </>
+                  ) : null}
+                  {settledLabel ? (
+                    <>
+                      <span aria-hidden="true" className="text-nomi-ink-40">·</span>
+                      <span data-task-settled-credits className="text-nomi-ink-60">{settledLabel}</span>
+                    </>
+                  ) : null}
+                  {sampleExpiryLabel ? (
+                    <>
+                      <span aria-hidden="true" className="text-nomi-ink-40">·</span>
+                      <span
+                        data-task-sample-expiry={row.sampleExpiry?.kind}
+                        className={row.sampleExpiry?.warning ? 'text-nomi-warning-ink' : 'text-nomi-ink-60'}
+                      >
+                        {sampleExpiryLabel}
+                      </span>
+                    </>
+                  ) : null}
+                </>
+              ) : row.group === 'running' ? (
+                <span className="truncate">
+                  {[row.phaseText, row.elapsedMs !== undefined ? t('taskCenter.row.elapsed', { time: formatElapsed(row.elapsedMs) }) : ''].filter(Boolean).join(' · ')}
+                </span>
+              ) : (
+                <span className="truncate">{row.phaseText}</span>
+              )}
+            </div>
+            {modelName ? (
+              <span data-task-model-name className="max-w-[120px] shrink-0 truncate text-nomi-ink-40">
+                {modelName}
               </span>
-            ) : (
-              <span className="truncate">{row.phaseText}</span>
-            )}
+            ) : null}
           </div>
 
           {row.kind === 'export_job' && row.error ? (
@@ -297,7 +319,7 @@ export function TaskRow({
         <div
           data-task-history-list={row.id}
           onClick={(event) => event.stopPropagation()}
-          className="ml-[50px] mt-1.5 flex flex-col gap-1 border-l border-nomi-line pl-2.5"
+          className="ml-[54px] mt-1.5 flex flex-col gap-1 border-l border-nomi-line pl-2.5"
         >
           {historyAttempts!.map((attempt) => {
             const attemptFailed = attempt.outcome === 'error'

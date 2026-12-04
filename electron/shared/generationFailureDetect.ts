@@ -335,7 +335,7 @@ export function detectContentModerationTarget(
   // The clause naming the rejected input is evidence. Later advice and directions for a
   // hypothetical refusal do not identify what happened to this request.
   for (const clause of text.split(/[。；，;,.!?！？\n]/)) {
-    const refusal = /(?:未(?:能)?|无法|没有|不)通过(?:内容)?(?:安全)?审核|(?:内容)?(?:安全)?审核(?:未通过|不通过)/.exec(clause)
+    const refusal = /(?:未(?:能)?|无法|没有|不)通过(?:内容)?(?:安全)?审核|(?:内容)?(?:安全)?审核(?:未通过|不通过|拒绝|拦截)/.exec(clause)
     if (refusal) {
       const subject = clause.slice(0, refusal.index).trim()
       if (/如果|假如|倘若|若|是否|一旦|除非|可能|如$/.test(subject)) continue

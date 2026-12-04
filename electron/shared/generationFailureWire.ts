@@ -1,6 +1,6 @@
 // 穿 IPC 的结构化载荷、异步任务失败格式、外部助手的公开码确证：判定家族里「从原文里读事实」的那几处。
 // 判定入口在 generationFailure.ts 的 decideGenerationFailure；这里只做解析与确证，不判类别。
-import { VENDOR_ERROR_IPC_MARKER } from './vendorFailure'
+import { VENDOR_ERROR_IPC_MARKER, categorizeVendorFailure } from './vendorFailure'
 import { CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES } from './surfacePortBinding'
 import { INTEGRATION_ERROR_CODES } from './integrationContract'
 import { GENERATION_INPUT_INVALID_CODE } from './agentCapabilities/admissionRejectionHints'
@@ -23,33 +23,158 @@ export type VendorErrorStructuredLite = {
   retryable?: boolean
 }
 
+const LEGACY_VENDOR_ERROR_PREFIX = '[vendor-error:'
+
+const INTERNAL_STRUCTURED_CODES: ReadonlySet<string> = new Set([
+  'submission_not_sent',
+  'node_generation_in_flight',
+  'production_shot_claimed',
+  'canvas_consent_predates_upgrade',
+  'director_preview_blocked',
+  'generation_input_changed',
+  'storyboard_content_conflict',
+])
+
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined
+}
+
+function finiteNumber(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Number(value.trim())
+    if (Number.isFinite(parsed)) return parsed
+  }
+  return undefined
+}
+
+function findLegacyVendorErrorSpan(text: string): { start: number; end: number; jsonText: string } | null {
+  const lower = text.toLowerCase()
+  const start = lower.indexOf(LEGACY_VENDOR_ERROR_PREFIX)
+  if (start < 0) return null
+  let cursor = start + LEGACY_VENDOR_ERROR_PREFIX.length
+  while (cursor < text.length && /\s/.test(text[cursor]!)) cursor += 1
+  if (text[cursor] !== '{') return null
+
+  let depth = 0
+  let inString = false
+  let escaped = false
+  const jsonStart = cursor
+  for (; cursor < text.length; cursor += 1) {
+    const ch = text[cursor]!
+    if (inString) {
+      if (escaped) escaped = false
+      else if (ch === '\\') escaped = true
+      else if (ch === '"') inString = false
+      continue
+    }
+    if (ch === '"') {
+      inString = true
+      continue
+    }
+    if (ch === '{') depth += 1
+    else if (ch === '}') {
+      depth -= 1
+      if (depth === 0) {
+        const jsonEnd = cursor + 1
+        let after = jsonEnd
+        while (after < text.length && /\s/.test(text[after]!)) after += 1
+        if (text[after] !== ']') return null
+        return { start, end: after + 1, jsonText: text.slice(jsonStart, jsonEnd) }
+      }
+    }
+  }
+  return null
+}
+
+function parseLegacyVendorErrorJson(jsonText: string): VendorErrorStructuredLite | null {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(jsonText)
+  } catch {
+    return null
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+  const record = parsed as Record<string, unknown>
+
+  const vendorKey = nonEmptyString(record.vendorKey) ?? nonEmptyString(record.provider)
+  const httpStatus = finiteNumber(record.httpStatus) ?? finiteNumber(record.status)
+  const logicalCode = typeof record.logicalCode === 'number' || typeof record.logicalCode === 'string'
+    ? record.logicalCode
+    : undefined
+  const upstreamMsg = nonEmptyString(record.upstreamMsg) ?? nonEmptyString(record.message)
+  const rawCode = nonEmptyString(record.code) ?? (typeof record.code === 'number' && Number.isFinite(record.code) ? String(record.code) : undefined)
+  const explicitUpstreamCode = nonEmptyString(record.upstreamCode)
+  const isInternalCode = Boolean(rawCode && INTERNAL_STRUCTURED_CODES.has(rawCode))
+  const code = explicitUpstreamCode || isInternalCode ? rawCode : undefined
+  const upstreamCode = explicitUpstreamCode ?? (!isInternalCode ? rawCode : undefined)
+  const reason = nonEmptyString(record.reason)
+  const explicitCategory = nonEmptyString(record.category)
+  const derived = httpStatus !== undefined || logicalCode !== undefined
+    ? categorizeVendorFailure(httpStatus, logicalCode, { code: upstreamCode })
+    : undefined
+  const category = explicitCategory ?? derived?.category
+  const retryable = typeof record.retryable === 'boolean' ? record.retryable : derived?.retryable
+
+  return {
+    ...(code !== undefined ? { code } : {}),
+    ...(reason !== undefined ? { reason } : {}),
+    ...(vendorKey !== undefined ? { vendorKey } : {}),
+    ...(httpStatus !== undefined ? { httpStatus } : {}),
+    ...(logicalCode !== undefined ? { logicalCode } : {}),
+    ...(upstreamMsg !== undefined ? { upstreamMsg } : {}),
+    ...(upstreamCode !== undefined ? { upstreamCode } : {}),
+    ...(category !== undefined ? { category } : {}),
+    ...(retryable !== undefined ? { retryable } : {}),
+  }
+}
+
 /** 从错误 message 中解出 structured;没有标记/解析失败 → null(走 legacy 正则兜底)。 */
 export function parseVendorErrorFromMessage(message: string): VendorErrorStructuredLite | null {
   const text = String(message || '')
   const start = text.indexOf(VENDOR_ERROR_IPC_MARKER)
-  if (start < 0) return null
-  const rest = text.slice(start + VENDOR_ERROR_IPC_MARKER.length)
-  const end = rest.indexOf('::')
-  if (end < 0) return null
-  try {
-    // base64 → UTF-8(upstreamMsg 可能是中文,atob 直接产 Latin-1 二进制串,需 TextDecoder)
-    const binary = atob(rest.slice(0, end))
-    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0))
-    return JSON.parse(new TextDecoder().decode(bytes)) as VendorErrorStructuredLite
-  } catch {
-    return null
+  if (start >= 0) {
+    const rest = text.slice(start + VENDOR_ERROR_IPC_MARKER.length)
+    const end = rest.indexOf('::')
+    if (end >= 0) {
+      try {
+        // base64 → UTF-8(upstreamMsg 可能是中文,atob 直接产 Latin-1 二进制串,需 TextDecoder)
+        const binary = atob(rest.slice(0, end))
+        const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0))
+        return JSON.parse(new TextDecoder().decode(bytes)) as VendorErrorStructuredLite
+      } catch {
+        return null
+      }
+    }
   }
+  const legacy = findLegacyVendorErrorSpan(text)
+  return legacy ? parseLegacyVendorErrorJson(legacy.jsonText) : null
 }
 
 /** 展示用:把 message 里的标记段剥掉,只留人读得懂的部分。 */
 export function stripVendorErrorMarker(message: string): string {
-  const text = String(message || '')
-  const start = text.indexOf(VENDOR_ERROR_IPC_MARKER)
-  if (start < 0) return text
-  const rest = text.slice(start + VENDOR_ERROR_IPC_MARKER.length)
-  const end = rest.indexOf(':: ')
-  if (end < 0) return text.slice(0, start).trim() || text
-  return (text.slice(0, start) + rest.slice(end + 3)).trim()
+  let out = String(message || '')
+  const start = out.indexOf(VENDOR_ERROR_IPC_MARKER)
+  if (start >= 0) {
+    const rest = out.slice(start + VENDOR_ERROR_IPC_MARKER.length)
+    const end = rest.indexOf(':: ')
+    out = end < 0 ? (out.slice(0, start).trim() || out) : (out.slice(0, start) + rest.slice(end + 3)).trim()
+  }
+
+  let fallbackUpstreamMsg: string | undefined
+  for (;;) {
+    const legacy = findLegacyVendorErrorSpan(out)
+    if (!legacy) break
+    const parsed = parseLegacyVendorErrorJson(legacy.jsonText)
+    if (!parsed) break
+    if (!fallbackUpstreamMsg && parsed.upstreamMsg) fallbackUpstreamMsg = parsed.upstreamMsg
+    const before = out.slice(0, legacy.start).trimEnd()
+    const after = out.slice(legacy.end).trimStart()
+    out = before && after ? `${before} ${after}` : (before || after)
+  }
+
+  const trimmed = out.trim()
+  return trimmed || fallbackUpstreamMsg || ''
 }
 
 type TaskFailureIds = { taskId?: string; kind?: string }
