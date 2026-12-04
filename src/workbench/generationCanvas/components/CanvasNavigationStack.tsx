@@ -1,17 +1,20 @@
 import { CANVAS_LAYER } from '../reactFlow/canvasLayerOrder'
 import { useCanvasChromeOcclusion } from './useCanvasChromeOcclusion'
 import { CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM } from '../model/canvasFitBounds'
-// 画布左下角导航竖列（navigation-stack）：小地图 + 紧凑缩放条（⛶ | − 100% + | ⋯），从 GenerationCanvas 抽出
-// 以守住外壳 ≤800 行（R9）。容器负责定位（absolute left-4 bottom-3），minimap 改 relative 靠它定位。
+// 画布左下角导航竖列（navigation-stack）：小地图 + 紧凑 36px 单排工具条（[🗺 地图][⊞ 整理][⌗ 编组][⛶ 适应] | [− 100% +]）+ 相邻 [?] 快捷键钮。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconChevronDown, IconFocusCentered, IconMinus, IconPlus } from '@tabler/icons-react'
+import { IconFocusCentered, IconFrame, IconLayoutGrid, IconMap, IconMinus, IconPlus } from '../../../vendor/tablerIcons'
 import { TooltipProvider } from '../../../design'
 import { cn } from '../../../utils/cn'
 import { CanvasMinimap, MINIMAP_MIN_NODES } from './CanvasMinimap'
 import { CanvasViewOptionsPopover } from './CanvasViewOptionsPopover'
+import { CanvasControlsHelpPopover } from './CanvasControlsHelpPopover'
 import { CanvasNavigationTooltipButton } from './CanvasNavigationTooltipButton'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+
+/** 窄画布阈值：低于此宽度收起操作短标签，退成纯图标避免与底部居中加节点条相撞。 */
+export const WIDE_NAV_LABELS_MIN_STAGE_WIDTH = 960
 
 /** 每按一下 − / ＋ 缩放的倍率（乘性，低倍时步子小、高倍时步子大）。 */
 const ZOOM_STEP = 1.25
@@ -20,8 +23,14 @@ function stepZoom(percent: number, direction: 1 | -1): number {
   return Math.min(CANVAS_MAX_ZOOM, Math.max(CANVAS_MIN_ZOOM, next / 100))
 }
 
-const BAR_BUTTON_CLASS = cn(
-  'grid size-8 min-h-8 place-items-center rounded-nomi-sm border-0 bg-transparent p-0 text-nomi-ink-60',
+const ACTION_BUTTON_BASE = cn(
+  'inline-flex h-8 min-h-8 items-center justify-center gap-1 rounded-nomi-sm border-0 bg-transparent text-caption font-medium text-nomi-ink-60',
+  'transition-colors hover:bg-nomi-ink-05 hover:text-nomi-ink active:bg-nomi-ink-10',
+  'aria-pressed:bg-nomi-ink-10 aria-pressed:text-nomi-ink',
+)
+
+const ZOOM_STEP_BUTTON_CLASS = cn(
+  'grid h-8 w-7 min-h-8 place-items-center rounded-nomi-sm border-0 bg-transparent p-0 text-nomi-ink-60',
   'transition-colors hover:bg-nomi-ink-05 hover:text-nomi-ink active:bg-nomi-ink-10',
 )
 
@@ -40,7 +49,7 @@ type CanvasNavigationStackProps = {
   onResetView: () => void
   onTidy: () => void
   onZoomTo: (nextZoom: number) => void
-  /** 框工具就绪中（左下这簇里唯一有开关态的一颗）。 */
+  /** 框工具就绪中。 */
   frameToolArmed?: boolean
   onToggleFrameTool?: () => void
   batchPlanOverlay?: React.ReactNode
@@ -68,10 +77,14 @@ export function CanvasNavigationStack({
   const { t } = useTranslation()
   const hasMinimapContent = nodes.length >= MINIMAP_MIN_NODES
   const showMinimap = minimapVisible && hasMinimapContent
+  const showLabels = stageSize.width === 0 || stageSize.width >= WIDE_NAV_LABELS_MIN_STAGE_WIDTH
   const [viewOptionsOpen, setViewOptionsOpen] = React.useState(false)
-  const moreAnchorRef = React.useRef<HTMLSpanElement>(null)
+  const zoomAnchorRef = React.useRef<HTMLSpanElement>(null)
   const dockRef = React.useRef<HTMLDivElement>(null)
   useCanvasChromeOcclusion(dockRef)
+
+  const minimapLabel = showMinimap ? t('generationCommon.navigation.hideMinimap') : t('generationCommon.navigation.showMinimap')
+  const actionButtonClass = cn(ACTION_BUTTON_BASE, showLabels ? 'px-1.5' : 'w-7 p-0')
 
   return (
     <div
@@ -96,72 +109,130 @@ export function CanvasNavigationStack({
         />
       ) : null}
       {batchPlanOverlay}
-      <div
-        className={cn(
-          'generation-canvas-v2__zoom-bar',
-          // 拍板稿 UxU2CanvasToolbar：「⛶ | − 100% + | 视图 ▾」一条紧凑的浮条，高 36。显式标签让画布视图操作一眼可见。
-          'inline-flex h-9 items-center gap-0.5 pointer-events-auto p-0.5',
-          'border border-workbench-border rounded-nomi',
-          'bg-nomi-paper shadow-workbench-sm',
-        )}
-        data-board="u2.canvas.view-nav"
-        aria-label={t('generationCommon.navigation.zoomControls')}
-      >
-        <TooltipProvider delayDuration={250} disableHoverableContent>
-          <CanvasNavigationTooltipButton
-            className={BAR_BUTTON_CLASS}
-            label={t('generationCommon.navigation.fitView')}
-            tooltip={
-              nodes.length === 0 ? t('generationCommon.navigation.emptyCanvas') : t('generationCommon.navigation.fitView')
-            }
-            disabled={nodes.length === 0}
-            onClick={onFitView}
-          >
-            <IconFocusCentered size={16} stroke={1.5} aria-hidden="true" />
-          </CanvasNavigationTooltipButton>
-          <span className="mx-1 h-[18px] w-px shrink-0 bg-nomi-line" aria-hidden="true" />
-          <CanvasNavigationTooltipButton className={BAR_BUTTON_CLASS} label={t('generationCommon.navigation.zoomOut')} disabled={zoomPercent <= CANVAS_MIN_ZOOM * 100} onClick={() => onZoomTo(stepZoom(zoomPercent, -1))}>
-            <IconMinus size={16} stroke={1.5} aria-hidden="true" />
-          </CanvasNavigationTooltipButton>
-          <span className="w-11 text-center text-caption tabular-nums text-nomi-ink-80" data-canvas-zoom-percent aria-live="off" aria-label={t('generationCommon.navigation.zoomRatio')}>{Math.round(zoomPercent)}%</span>
-          <CanvasNavigationTooltipButton className={BAR_BUTTON_CLASS} label={t('generationCommon.navigation.zoomIn')} disabled={zoomPercent >= CANVAS_MAX_ZOOM * 100} onClick={() => onZoomTo(stepZoom(zoomPercent, 1))}>
-            <IconPlus size={16} stroke={1.5} aria-hidden="true" />
-          </CanvasNavigationTooltipButton>
-          <span className="mx-1 h-[18px] w-px shrink-0 bg-nomi-line" aria-hidden="true" />
-          <span ref={moreAnchorRef} className="inline-flex">
+      <div className="flex items-center gap-2 pointer-events-none">
+        <div
+          className={cn(
+            'generation-canvas-v2__zoom-bar',
+            'inline-flex h-9 items-center gap-0.5 pointer-events-auto p-0.5',
+            'border border-workbench-border rounded-nomi',
+            'bg-nomi-paper shadow-workbench-sm',
+          )}
+          data-board="u2.canvas.view-nav"
+          data-nav-labels={showLabels ? 'shown' : 'collapsed'}
+          aria-label={t('generationCommon.navigation.zoomControls')}
+        >
+          <TooltipProvider delayDuration={250} disableHoverableContent>
             <CanvasNavigationTooltipButton
+              size="sm"
+              iconTier="tool"
+              className={actionButtonClass}
+              label={minimapLabel}
+              tooltip={hasMinimapContent ? minimapLabel : t('generationCommon.navigation.minimapThreshold', { count: MINIMAP_MIN_NODES })}
+              data-view-option="minimap"
+              aria-pressed={showMinimap}
+              onClick={onToggleMinimap}
+            >
+              <IconMap aria-hidden="true" />
+              {showLabels ? <span aria-hidden="true">{t('generationCommon.navigation.minimapShort')}</span> : null}
+            </CanvasNavigationTooltipButton>
+            {!readOnly ? (
+              <CanvasNavigationTooltipButton
+                size="sm"
+                iconTier="tool"
+                className={actionButtonClass}
+                label={t('generationCommon.navigation.tidy')}
+                tooltip={t('generationCommon.navigation.tidyHint')}
+                data-view-option="tidy"
+                onClick={onTidy}
+              >
+                <IconLayoutGrid aria-hidden="true" />
+                {showLabels ? <span aria-hidden="true">{t('generationCommon.navigation.tidyShort')}</span> : null}
+              </CanvasNavigationTooltipButton>
+            ) : null}
+            {!readOnly && onToggleFrameTool ? (
+              <CanvasNavigationTooltipButton
+                size="sm"
+                iconTier="tool"
+                className={actionButtonClass}
+                label={t('generationCommon.canvas.group.frameTool')}
+                tooltip={frameToolArmed ? t('generationCommon.canvas.group.frameToolArmed') : t('generationCommon.canvas.group.frameToolHint')}
+                data-view-option="frame-tool"
+                aria-pressed={frameToolArmed}
+                onClick={onToggleFrameTool}
+              >
+                <IconFrame aria-hidden="true" />
+                {showLabels ? <span aria-hidden="true">{t('generationCommon.navigation.frameShort')}</span> : null}
+              </CanvasNavigationTooltipButton>
+            ) : null}
+            <CanvasNavigationTooltipButton
+              size="sm"
+              iconTier="tool"
+              className={actionButtonClass}
+              label={t('generationCommon.navigation.fitView')}
+              tooltip={nodes.length === 0 ? t('generationCommon.navigation.emptyCanvas') : t('generationCommon.navigation.fitView')}
+              data-view-option="fit-view"
+              disabled={nodes.length === 0}
+              onClick={onFitView}
+            >
+              <IconFocusCentered aria-hidden="true" />
+              {showLabels ? <span aria-hidden="true">{t('generationCommon.navigation.fitViewShort')}</span> : null}
+            </CanvasNavigationTooltipButton>
+            <span className="mx-0.5 h-[18px] w-px shrink-0 bg-nomi-line" aria-hidden="true" />
+            <CanvasNavigationTooltipButton
+              size="sm"
+              iconTier="tool"
+              className={ZOOM_STEP_BUTTON_CLASS}
+              label={t('generationCommon.navigation.zoomOut')}
+              disabled={zoomPercent <= CANVAS_MIN_ZOOM * 100}
+              onClick={() => onZoomTo(stepZoom(zoomPercent, -1))}
+            >
+              <IconMinus aria-hidden="true" />
+            </CanvasNavigationTooltipButton>
+            <CanvasNavigationTooltipButton
+              size="sm"
+              iconTier="tool"
+              wrapperRef={zoomAnchorRef}
+              wrapperDataZoomPercent
               className={cn(
-                'inline-flex h-8 min-h-8 items-center gap-1 rounded-nomi-sm border-0 bg-transparent px-2 text-caption font-medium text-nomi-ink-80',
+                'inline-flex h-8 min-h-8 min-w-[38px] items-center justify-center rounded-nomi-sm border-0 bg-transparent px-1 text-caption font-medium tabular-nums text-nomi-ink-80',
                 'transition-colors hover:bg-nomi-ink-05 hover:text-nomi-ink active:bg-nomi-ink-10',
-                viewOptionsOpen && 'bg-nomi-ink-10 text-nomi-ink',
+                'aria-pressed:bg-nomi-ink-10 aria-pressed:text-nomi-ink',
               )}
               label={t('generationCommon.navigation.viewOptions')}
+              tooltip={t('generationCommon.navigation.viewOptions')}
               data-canvas-view-trigger="true"
               aria-haspopup="dialog"
               aria-expanded={viewOptionsOpen}
+              aria-pressed={viewOptionsOpen}
+              aria-live="off"
               onClick={() => setViewOptionsOpen((open) => !open)}
             >
-              <span>{t('generationCommon.navigation.viewButton')}</span>
-              <IconChevronDown size={13} stroke={1.8} aria-hidden="true" />
+              {Math.round(zoomPercent)}%
             </CanvasNavigationTooltipButton>
-          </span>
-        {viewOptionsOpen ? (
-          <CanvasViewOptionsPopover
-            anchorRef={moreAnchorRef}
-            onClose={() => setViewOptionsOpen(false)}
-            readOnly={readOnly}
-            zoomPercent={zoomPercent}
-            nodeCount={nodes.length}
-            minimapShown={showMinimap}
-            frameToolArmed={frameToolArmed}
-            onResetView={onResetView}
-            onTidy={onTidy}
-            onToggleMinimap={onToggleMinimap}
-            onToggleFrameTool={onToggleFrameTool}
-            onZoomTo={onZoomTo}
-          />
-        ) : null}
-        </TooltipProvider>
+            <CanvasNavigationTooltipButton
+              size="sm"
+              iconTier="tool"
+              className={ZOOM_STEP_BUTTON_CLASS}
+              label={t('generationCommon.navigation.zoomIn')}
+              disabled={zoomPercent >= CANVAS_MAX_ZOOM * 100}
+              onClick={() => onZoomTo(stepZoom(zoomPercent, 1))}
+            >
+              <IconPlus aria-hidden="true" />
+            </CanvasNavigationTooltipButton>
+            {viewOptionsOpen ? (
+              <CanvasViewOptionsPopover
+                anchorRef={zoomAnchorRef}
+                onClose={() => setViewOptionsOpen(false)}
+                zoomPercent={zoomPercent}
+                nodeCount={nodes.length}
+                onFitView={onFitView}
+                onResetView={onResetView}
+                onZoomTo={onZoomTo}
+              />
+            ) : null}
+          </TooltipProvider>
+        </div>
+        <CanvasControlsHelpPopover />
       </div>
     </div>
   )

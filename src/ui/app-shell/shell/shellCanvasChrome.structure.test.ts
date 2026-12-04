@@ -21,14 +21,18 @@ describe('外壳 / 画布底部与拍板稿 Main 板对齐', () => {
     expect(toolbar).toContain('CanvasMoreAddMenu')
   })
 
-  it('缩放簇：⛶ | − 100% + | ⋯，其余控件收进 ⋯ 的浮层一个不丢', () => {
+  it('缩放簇：[地图][整理][编组][适应] | [− 100% +] + [?]，缩放预设与滑块收进 100% 浮层', () => {
     const stack = source('../../../workbench/generationCanvas/components/CanvasNavigationStack.tsx')
     const options = source('../../../workbench/generationCanvas/components/CanvasViewOptionsPopover.tsx')
-    expect(stack.match(/<CanvasNavigationTooltipButton/g)).toHaveLength(4)
-    expect(stack).toContain('data-canvas-zoom-percent')
+    const help = source('../../../workbench/generationCanvas/components/CanvasControlsHelpPopover.tsx')
+    expect(stack.match(/<CanvasNavigationTooltipButton/g)).toHaveLength(7)
+    expect(stack).toContain('wrapperDataZoomPercent')
     expect(stack).toContain('<CanvasViewOptionsPopover')
+    expect(stack).toContain('<CanvasControlsHelpPopover')
     expect(stack).not.toContain('type="range"')
-    for (const option of ['reset-view', 'frame-tool', 'tidy', 'minimap', 'controls-help']) expect(options).toContain(`data-view-option="${option}"`)
+    for (const option of ['minimap', 'tidy', 'frame-tool', 'fit-view']) expect(stack).toContain(`data-view-option="${option}"`)
+    for (const option of ['fit-view', 'reset-view', 'zoom-50', 'zoom-200']) expect(options).toContain(`data-view-option="${option}"`)
+    expect(help).toContain('data-view-option="controls-help"')
     expect(options).toContain('type="range"')
   })
 

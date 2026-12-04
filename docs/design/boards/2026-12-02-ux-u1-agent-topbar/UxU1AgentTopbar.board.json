@@ -143,7 +143,7 @@
       "where": "右上任务中心浮层列表与右侧 Agent 纵向共存",
       "max": "单项目存在多批排队/运行/已完成任务（20+ 行）且右侧 Agent 同时处于展开态",
       "source": "src/workbench/taskCenter/TaskCenterPanel.tsx & tests/ux/ux-audit-sweep.walk.mjs",
-      "layout": "任务中心宽 368px、最大高度钳制为 min(300px, 40vh) 内滚；空态单屏紧凑不超 156px；展开期间右侧停靠栏与浮窗顶边自动下移至任务面板底边 + 8px，确保两面板 0px² 交叠且 Agent 输入框完整露在视口内。",
+      "layout": "任务中心宽 380px、44px 头部（标题 + 内联状态统计 + 失败筛选分段控件），最大高度钳制为 min(292px, 42vh) 内滚；空态单屏紧凑不超 156px；展开期间右侧停靠栏与浮窗顶边自动下移至任务面板底边 + 8px，确保两面板 0px² 交叠且 Agent 输入框完整露在视口内。",
       "board": "UxU1AgentTopbar",
       "element": "task-center.compact-non-overlap"
     },
@@ -179,7 +179,7 @@
     {
       "id": "task-center.compact-non-overlap",
       "artboard": "01-dock-task-light-zh",
-      "label": "任务中心紧凑排布与右侧 Agent 自动避让：36px 紧凑头部、精简分组与空态留白，展开时向右侧停靠栏与小窗广播底部边界实现零重叠上下分栏",
+      "label": "任务中心紧凑排布与右侧 Agent 自动避让：380px 宽、44px 头部（内联计数与失败筛选分段控件）、单镜流去嵌套（需要处理 / 1px 分隔线 / 已完成）、retryableFailedCount >= 2 才出全部重试、44×32px 缩略图平衡行，展开时向右侧停靠栏与小窗广播底部边界实现零重叠上下分栏",
       "change": "changed",
       "component": "src/workbench/taskCenter/TaskCenterPanel.tsx",
       "anchor": "[data-board=\"task-center.compact-non-overlap\"]",

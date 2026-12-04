@@ -211,15 +211,15 @@
     },
     {
       "id": "u2.canvas.view-nav",
-      "label": "画布左下缩放条显式「视图 ▾」按钮：保留 [适应视图 | − 100% +]，用带文字「视图 ▾ / View ▾」取代匿名 ⋯",
+      "label": "画布左下 1-click 扁平导航条（36px）：宽屏直出 [地图][整理][编组][适应] | [− 100% +]（< 960px 窄画布折叠为纯图标避免撞居中加节点条）+ 相邻 36×36px [?] 帮助钮；点击 100% 展开缩放预设（适应全部 / 100% / 50% / 200%）与缩放滑块",
       "change": "changed",
       "component": "src/workbench/generationCanvas/components/CanvasNavigationStack.tsx",
       "anchor": "[data-board=\"u2.canvas.view-nav\"]",
       "assertions": [
-        "左下缩放条可见「视图 / View」文字标签，点开弹出重置视图 / 画框 / 整理画布 / 显示地图 / 画布操作 / 缩放比例"
+        "左下 36px 单排条直出地图 / 整理 / 编组 / 适应与 − 100% +，窄屏 < 960px 自动收起文字标签为纯图标；相邻 36×36px [?] 触发快捷键帮助；点击 100% 弹出适应全部 / 100% / 50% / 200% 预设与缩放滑块"
       ],
       "status": "implemented",
-      "states": ["zh-en", "dark", "hover", "selected"]
+      "states": ["zh-en", "dark", "hover", "selected", "narrow"]
     }
   ],
   "functionCensus": [

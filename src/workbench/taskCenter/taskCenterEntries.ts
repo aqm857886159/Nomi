@@ -2,6 +2,7 @@ import { classifyGenerationError } from '../observability/classifyError'
 import { generationFeedback } from '../observability/generationFeedback'
 import { generationFailureActions } from '../observability/generationFailureActions'
 import { narrateTaskOutcome } from '../observability/narrate'
+import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 import { isProductionRunRecord } from '../../../electron/shared/productionShotPhase'
 // 任务中心的展示派生（纯函数，逻辑全在这，组件只负责画）。
 // 方案：docs/plan/2026-11-28-task-center-durable-apimart-v2.md
@@ -126,6 +127,11 @@ export function buildTaskCenterView(input: {
     return reason
   }
 
+  const resolveModelName = (raw: string | undefined): string | undefined => {
+    const trimmed = typeof raw === 'string' ? raw.trim() : ''
+    return trimmed ? translateModelDisplayText(trimmed) : undefined
+  }
+
   for (const entry of scopedEntries) {
     const node = nodeById.get(entry.nodeId)
     const batch = batches[entry.batchId]
@@ -144,13 +150,17 @@ export function buildTaskCenterView(input: {
       ? readSettlementAndSample(node, matchedRun, getResultsForNode(node), isLatestForNode && outcome === 'success', now)
       : {}
     const retryFailureText = node?.error || errorText || ''
+    const sortTime = matchedRun?.completedAt ?? entry.endedAt ?? entry.startedAt ?? entry.enqueuedAt
+    const modelName = resolveModelName(
+      matchedRun?.attempt?.modelKey ?? meta.resultModel ?? (typeof node?.meta?.modelKey === 'string' ? node.meta.modelKey : undefined),
+    )
     const sampleHdAction: GenerationTaskCenterProjection['action'] =
       group === 'done' && outcome === 'success' && isLatestForNode && node?.status !== 'running' && meta.sampleFinalRequest
         ? { kind: 'make_sample_hd', nodeId: entry.nodeId, sampleFinal: meta.sampleFinalRequest }
         : null
     ranked.push({
       seq: seq++,
-      sortTime: matchedRun?.completedAt ?? entry.endedAt ?? entry.startedAt ?? entry.enqueuedAt,
+      sortTime,
       row: {
         id: entry.id,
         kind: 'generation',
@@ -159,6 +169,8 @@ export function buildTaskCenterView(input: {
         nodeId: entry.nodeId,
         ...(node?.kind ? { mediaKind: node.kind } : {}),
         ...(meta.thumbnailUrl ? { thumbnailUrl: meta.thumbnailUrl } : {}),
+        ...(modelName ? { modelName } : {}),
+        ...(sortTime > 0 ? { timestamp: sortTime } : {}),
         title: (node?.title || '').trim() || fallbackTitle,
         group,
         outcome,
@@ -213,13 +225,17 @@ export function buildTaskCenterView(input: {
       const retryFailureText = (isLatestForNode ? node.error : undefined) || run.error || ''
       const historical = outcome === 'error' && !recoverable
       const canOfferPersistedRetry = isLatestForNode && node.status === 'error'
+      const sortTime = run.completedAt ?? run.updatedAt ?? run.startedAt ?? 0
+      const modelName = resolveModelName(
+        run.attempt?.modelKey ?? meta.resultModel ?? (typeof node.meta?.modelKey === 'string' ? node.meta.modelKey : undefined),
+      )
       const sampleHdAction: GenerationTaskCenterProjection['action'] =
         group === 'done' && outcome === 'success' && isLatestForNode && node.status !== 'running' && meta.sampleFinalRequest
           ? { kind: 'make_sample_hd', nodeId: node.id, sampleFinal: meta.sampleFinalRequest }
           : null
       ranked.push({
         seq: seq++,
-        sortTime: run.completedAt ?? run.updatedAt ?? run.startedAt ?? 0,
+        sortTime,
         row: {
           id: `run:${run.id}`,
           kind: 'generation',
@@ -227,6 +243,8 @@ export function buildTaskCenterView(input: {
           nodeId: node.id,
           mediaKind: node.kind,
           ...(meta.thumbnailUrl ? { thumbnailUrl: meta.thumbnailUrl } : {}),
+          ...(modelName ? { modelName } : {}),
+          ...(sortTime > 0 ? { timestamp: sortTime } : {}),
           title: nodeTitle,
           group,
           outcome,

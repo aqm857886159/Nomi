@@ -149,8 +149,14 @@ describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
     }
   })
 
-  it('E. CanvasNavigationStack renders an explicit labeled View trigger while preserving viewOptions aria-label', async () => {
+  it('E. CanvasNavigationStack renders flat 1-click actions, responsive icon-only collapse < 960px, adjacent [?] help, and 100% zoom popover', async () => {
     await i18n.changeLanguage('zh-CN')
+    const onFitView = vi.fn()
+    const onTidy = vi.fn()
+    const onToggleMinimap = vi.fn()
+    const onToggleFrameTool = vi.fn()
+    const onZoomTo = vi.fn()
+    const onResetView = vi.fn()
     const { container, cleanup } = await renderDom(
       <CanvasNavigationStack
         readOnly={false}
@@ -161,23 +167,87 @@ describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
         offset={{ x: 0, y: 0 }}
         stageSize={{ width: 1280, height: 800 }}
         minimapVisible={false}
-        onToggleMinimap={vi.fn()}
+        onToggleMinimap={onToggleMinimap}
         onJumpToCanvasPoint={vi.fn()}
-        onFitView={vi.fn()}
-        onResetView={vi.fn()}
-        onTidy={vi.fn()}
-        onZoomTo={vi.fn()}
+        onFitView={onFitView}
+        onResetView={onResetView}
+        onTidy={onTidy}
+        onZoomTo={onZoomTo}
+        frameToolArmed={false}
+        onToggleFrameTool={onToggleFrameTool}
       />,
     )
     try {
       const zoomBar = container.querySelector('[data-board="u2.canvas.view-nav"]')
       expect(zoomBar).not.toBeNull()
+      expect(zoomBar!.getAttribute('data-nav-labels')).toBe('shown')
+      expect(zoomBar!.className).toContain('h-9')
+
+      for (const [option, shortText] of [
+        ['minimap', '地图'],
+        ['tidy', '整理'],
+        ['frame-tool', '编组'],
+        ['fit-view', '适应'],
+      ] as const) {
+        const btn = zoomBar!.querySelector<HTMLButtonElement>(`[data-view-option="${option}"]`)
+        expect(btn, option).not.toBeNull()
+        expect(btn!.textContent).toContain(shortText)
+        expect(btn!.hasAttribute('title')).toBe(false)
+      }
+
+      const minimapBtn = zoomBar!.querySelector<HTMLButtonElement>('[data-view-option="minimap"]')!
+      const frameBtn = zoomBar!.querySelector<HTMLButtonElement>('[data-view-option="frame-tool"]')!
+      expect(minimapBtn.getAttribute('aria-pressed')).toBe('false')
+      expect(frameBtn.getAttribute('aria-pressed')).toBe('false')
+
+      const helpBtn = container.querySelector<HTMLButtonElement>('[data-view-option="controls-help"]')
+      expect(helpBtn).not.toBeNull()
+      expect(helpBtn!.className).toContain('size-9')
+
       const trigger = zoomBar!.querySelector<HTMLButtonElement>('[data-canvas-view-trigger="true"]')
       expect(trigger).not.toBeNull()
       expect(trigger!.getAttribute('aria-label')).toBe(i18n.t('generationCommon.navigation.viewOptions'))
-      expect(trigger!.textContent?.trim()).toBe(i18n.t('generationCommon.navigation.viewButton'))
+      expect(trigger!.textContent?.trim()).toBe('100%')
+
+      await act(async () => {
+        trigger!.click()
+      })
+      const popover = document.querySelector('[data-canvas-view-options="true"]')
+      expect(popover).not.toBeNull()
+      for (const option of ['fit-view', 'reset-view', 'zoom-50', 'zoom-200']) {
+        expect(popover!.querySelector(`[data-view-option="${option}"]`)).not.toBeNull()
+      }
+      expect(popover!.querySelector('input[type="range"]')).not.toBeNull()
     } finally {
       await cleanup()
+    }
+
+    const narrow = await renderDom(
+      <CanvasNavigationStack
+        readOnly={false}
+        nodes={[IMAGE_NODE]}
+        selectedIds={new Set()}
+        zoom={1}
+        zoomPercent={100}
+        offset={{ x: 0, y: 0 }}
+        stageSize={{ width: 900, height: 800 }}
+        minimapVisible={false}
+        onToggleMinimap={onToggleMinimap}
+        onJumpToCanvasPoint={vi.fn()}
+        onFitView={onFitView}
+        onResetView={onResetView}
+        onTidy={onTidy}
+        onZoomTo={onZoomTo}
+        frameToolArmed={false}
+        onToggleFrameTool={onToggleFrameTool}
+      />,
+    )
+    try {
+      const narrowBar = narrow.container.querySelector('[data-board="u2.canvas.view-nav"]')
+      expect(narrowBar?.getAttribute('data-nav-labels')).toBe('collapsed')
+      expect(narrowBar?.querySelector('[data-view-option="minimap"]')?.textContent?.trim()).toBe('')
+    } finally {
+      await narrow.cleanup()
     }
   })
 })
