@@ -124,6 +124,7 @@ export async function deliverRunOutcome(target: RunProjectTarget, nodeId: string
 
 async function deliverToOriginalProject(target: RunProjectTarget, nodeId: string, outcome: NodeRunOutcome): Promise<boolean> {
   if (isRunTargetLoaded(target)) return applyToStore(nodeId, outcome)
+  if (outcome.transient) return false
   return serializeDiskDelivery(target.projectId, async () => {
     if (isRunTargetLoaded(target)) return applyToStore(nodeId, outcome)
     const record = await readRunProjectRecord(target)

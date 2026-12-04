@@ -217,4 +217,54 @@ describe('project open auto-resume & native progress / settledCredits persistenc
     expect(unknownNode.status).toBe('error')
     expect(vi.mocked(fetchWorkbenchTaskResultByVendor).mock.calls.some(([c]) => c.taskId === 'run-unknown')).toBe(false)
   })
+
+  it('auto-resume keeps non-terminal processing and transient query errors purely in memory (zero persistRevision bump, zero canvas events) until a real terminal outcome arrives', async () => {
+    const store = useGenerationCanvasStore.getState()
+    const processingId = recoverableNode({ projectId: 'project-a', taskId: 'task-still-processing' })
+    const transientFailId = store.addNode({ kind: 'video', prompt: '瞬断镜', meta: { modelVendor: 'apimart', modelKey: 'video-model' } }).id
+    store.appendNodeRun(transientFailId, { id: 'run-transient', projectId: 'project-a', status: 'running', startedAt: 2, updatedAt: 2, taskId: 'task-transient-err' })
+    store.setNodeStatus(transientFailId, 'recoverable', 'timed out')
+
+    const emittedEvents: unknown[] = []
+    setCanvasEventSinkForTests((batch) => { emittedEvents.push(...batch) })
+    const baselineRevision = useGenerationCanvasStore.getState().persistRevision
+
+    const secondPollGate = deferred<FetchWorkbenchTaskResultResponseDto>()
+    let processingPolls = 0
+    vi.mocked(fetchWorkbenchTaskResultByVendor).mockImplementation(async (req) => {
+      if (req.taskId === 'task-still-processing') {
+        processingPolls += 1
+        if (processingPolls === 1) {
+          return { vendor: 'apimart', result: { id: 'task-still-processing', kind: 'text_to_image', status: 'running', progressPercent: 35, assets: [], raw: {} } }
+        }
+        return secondPollGate.promise
+      }
+      throw new Error('NOMI_ERR::retrieval-query:: network temporarily unreachable')
+    })
+
+    const resumed = withProjectAction((project) => resumeRecoverableProjectTasks(project, { pollIntervalMs: 5 }))
+
+    await vi.waitFor(() => {
+      const live = useGenerationCanvasStore.getState().nodes.find((n) => n.id === processingId)
+      expect(live?.status).toBe('running')
+      expect(live?.progress?.percent).toBe(35)
+      const fallback = useGenerationCanvasStore.getState().nodes.find((n) => n.id === transientFailId)
+      expect(fallback?.status).toBe('recoverable')
+    })
+
+    // While still processing (or falling back to recoverable on transient network error), zero disk-dirtying revisions or event log writes may occur!
+    expect(useGenerationCanvasStore.getState().persistRevision).toBe(baselineRevision)
+    expect(emittedEvents).toEqual([])
+
+    // Once a genuine terminal result arrives, persistence revision advances and run-updated event is emitted.
+    secondPollGate.resolve(succeeded('nomi-local://asset/project-a/final-landed.png'))
+    await resumed
+
+    expect(useGenerationCanvasStore.getState().persistRevision).toBeGreaterThan(baselineRevision)
+    expect(emittedEvents.length).toBeGreaterThan(0)
+    expect(useGenerationCanvasStore.getState().nodes.find((n) => n.id === processingId)).toMatchObject({
+      status: 'success',
+      result: { url: 'nomi-local://asset/project-a/final-landed.png' },
+    })
+  })
 })

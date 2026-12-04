@@ -1,0 +1,1090 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-05-project-readonly-open-r256",
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-04",
+  "problem_type": "只读项目打开触发 Agent 会话初始化与非终态续查落盘",
+  "symptom": "只读打开老项目不编辑即在 .nomi/ 新建 agent-workspace.json、agent-sessions/*.jsonl 与 *.trace/{trace.jsonl,trace.md} 四份文件，且 #1753 开项自动续查在远端仍 processing 时改写 project.json、project.backup.json 与 events/*。",
+  "direct_cause": "openLaneSession 在 readOnly:true 且无盘上会话时仍调 createNewSession 建盘上 JSONL，openLaneHistory 无条件调 writeLaneTrace 写派生轨迹，openLaneWorkspace 冷开无条件写 agent-workspace.json；同时 resumeRecoverableProjectTasks 调 recoverNodeResult 起始即调持久 setNodeStatus('running') 推进 persistRevision 并发 canvas.node.run-updated 事件。",
+  "class_root": "只读视图初始化与非终态运行态轮询共用了持久化写入口，未将「无用户意图与无真实终态」的内存态同落盘动作在源头隔离。",
+  "affected_population": [
+    "只读打开云盘同步或历史旧项目（v0.20.0 / v0.24.0 / v0.24.1）浏览剧本、分镜、画布与时间轴的创作者",
+    "重开含未完结远端生成任务（processing）项目的创作者"
+  ],
+  "scope_paths": [
+    "electron/agentLane/laneSession.mts",
+    "electron/agentLane/laneHistory.mts",
+    "electron/agentLane/laneWorkspace.mts",
+    "electron/agentLane/laneRuntimePort.ts",
+    "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+    "src/workbench/generationCanvas/store/canvasRunActions.ts",
+    "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
+    "src/workbench/generationCanvas/runner/recoverTaskActions.ts"
+  ],
+  "entry_points": [
+    "打开项目 → workspace-open（无模型激活）→ openLaneWorkspace → openLaneHistory → openLaneSession(readOnly:true)",
+    "打开项目 → ProductionCanvasLandingHost → resumeRecoverableProjectTasks → recoverNodeResult（远端 processing 或瞬时查询异常）",
+    "首次发消息（prompt / steer / follow-up → configureModel）或主动新建对话（lane-create）→ 首次原子落盘"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Agent 会话选择指针、pi SessionManager 内存只读装配与画布 persistRevision 边界均由 Nomi 内部契约定义。",
+  "invariants": [
+    "openLaneSession(readOnly:true) 在盘上无会话时只返回内存 SessionManager（persist=false），绝不建目录或写 .jsonl。",
+    "openLaneHistory 不在冷开路径写 .trace 派生文件；openLaneWorkspace 在未激活模型的只读打开路径不写 agent-workspace.json，且预铸内存 sessionId 在首次 configureModel 或 lane-create 时无损承接落盘。",
+    "recoverNodeResult 切入 running / 刷新 progress% 及开项自动续查的非终态回退均为 transient:true 内存瞬态，不推进 persistRevision、不发 canvas.node.run-updated、不在关项后写盘；仅真实终态（succeeded 结果落地或确定性 error）才触发持久化。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+    "tests": [
+      "electron/agentLane/laneReadonlyOpen.test.ts",
+      "src/workbench/generationCanvas/runner/recoverTaskActions.projectIdentity.test.ts"
+    ]
+  },
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneApprovalGate.ts",
+      "symbol": "LaneToolSpec"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneAskUserTool.ts",
+      "symbol": "LaneToolDescriptor"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneAskUserTool.ts",
+      "symbol": "LaneDomainFailure"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneCanvasTools.ts",
+      "symbol": "LaneToolExecutionContext"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneCanvasTools.ts",
+      "symbol": "LaneToolDescriptor"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneCanvasTools.ts",
+      "symbol": "LaneDomainFailure"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneCodingTools.mts",
+      "symbol": "LaneToolEffect"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneContextBudget.mts",
+      "symbol": "LaneSession"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneContextBudget.mts",
+      "symbol": "OpenLaneOptions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneDesktopInput.ts",
+      "symbol": "OpenLaneOptions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneDesktopRuntime.ts",
+      "symbol": "RunLaneSingleShot"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneDesktopRuntime.ts",
+      "symbol": "OpenDesktopLaneWorkspace"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneDesktopTools.ts",
+      "symbol": "LaneDomainFailure"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneDesktopTools.ts",
+      "symbol": "OpenLaneOptions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneDocumentTools.ts",
+      "symbol": "LaneToolExecutionContext"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneDocumentTools.ts",
+      "symbol": "LaneToolDescriptor"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneExtendedDesktopPorts.ts",
+      "symbol": "LaneDomainFailure"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneExtendedDesktopPorts.ts",
+      "symbol": "OpenLaneOptions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneExtendedTools.ts",
+      "symbol": "LaneToolNextAction"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneExtendedTools.ts",
+      "symbol": "LaneDomainFailure"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneExtendedTools.ts",
+      "symbol": "LaneToolDescriptor"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHistory.mts",
+      "symbol": "OpenLaneOptions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHistory.mts",
+      "symbol": "LaneHandle"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHistoryPage.mts",
+      "symbol": "LaneSession"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "LaneHandle"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "OpenLane"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "OpenLaneOptions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "LaneProjection"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "LaneSession"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "OpenLaneOptions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "OpenLaneOptions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "LaneSession"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneInputIntent.mts",
+      "symbol": "LaneSession"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneLegacyMigration.mts",
+      "symbol": "listLaneSessions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneModelRead.mts",
+      "symbol": "LaneToolSpec"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneNativeApproval.ts",
+      "symbol": "LaneToolEffect"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneNativeAssembly.mts",
+      "symbol": "LaneToolEffect"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneNativeAssembly.mts",
+      "symbol": "NO_CATALOG_MODEL_AVAILABILITY"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneNativeLoader.cts",
+      "symbol": "OpenDesktopLaneWorkspace"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneNativeLoader.cts",
+      "symbol": "RunLaneSingleShot"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneNativeLoader.cts",
+      "symbol": "readLaneTraceTurns"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/lanePromptSections.ts",
+      "symbol": "LaneToolSpec"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneProviderGuard.mts",
+      "symbol": "OpenLaneOptions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRuntimePort.ts",
+      "symbol": "LaneToolNextAction"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRuntimePort.ts",
+      "symbol": "LaneToolFailureShape"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRuntimePort.ts",
+      "symbol": "LaneToolSpec"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRuntimePort.ts",
+      "symbol": "LaneToolExecutionContext"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRuntimePort.ts",
+      "symbol": "LaneToolOutcome"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRuntimePort.ts",
+      "symbol": "LaneToolDescriptor"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRuntimePort.ts",
+      "symbol": "LaneToolPreflightHost"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRuntimePort.ts",
+      "symbol": "LaneApprovalOptions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRuntimePort.ts",
+      "symbol": "LaneTaskFactsResolver"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRuntimePort.ts",
+      "symbol": "LaneToolFailureEvent"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRuntimePort.ts",
+      "symbol": "LaneTurnCompletedEvent"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRuntimePort.ts",
+      "symbol": "LaneHandle"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRuntimePort.ts",
+      "symbol": "OpenLaneOptions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRuntimePort.ts",
+      "symbol": "LaneProjection"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneSession.mts",
+      "symbol": "LaneSessionMetadata"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneSession.mts",
+      "symbol": "LaneSession"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneSession.mts",
+      "symbol": "LaneSessionSummary"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneSession.mts",
+      "symbol": "LaneSessionOpen"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneSingleShot.mts",
+      "symbol": "OpenLaneOptions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneSingleShot.mts",
+      "symbol": "LaneProjection"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneTimelineTools.ts",
+      "symbol": "LaneToolExecutionContext"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneTimelineTools.ts",
+      "symbol": "LaneToolDescriptor"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneToolCatalog.ts",
+      "symbol": "LaneToolSpec"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneToolInputBoundary.mts",
+      "symbol": "LaneToolFailureEvent"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneToolInputBoundary.mts",
+      "symbol": "LaneToolFailureShape"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneToolInputBoundary.mts",
+      "symbol": "LaneDomainFailure"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneTools.mts",
+      "symbol": "LaneToolFailureShape"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneTools.mts",
+      "symbol": "LaneToolDescriptor"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneTrace.mts",
+      "symbol": "LaneSessionMetadata"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneTrace.mts",
+      "symbol": "LaneSession"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneTraceRecorder.mts",
+      "symbol": "OpenLaneOptions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneTraceRecorder.mts",
+      "symbol": "LaneToolFailureEvent"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneTraceRecorder.mts",
+      "symbol": "LaneSession"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneTraceRecorder.mts",
+      "symbol": "LaneTurnCompletedEvent"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneWorkspace.mts",
+      "symbol": "OpenLaneOptions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneWorkspace.mts",
+      "symbol": "LaneHandle"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneWorkspace.mts",
+      "symbol": "LaneWorkspaceOptions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneWorkspace.mts",
+      "symbol": "LaneOpener"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneWorkspace.mts",
+      "symbol": "listLaneSessions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/feedback/feedbackIpc.ts",
+      "symbol": "readLaneTraceTurns"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/verbs/directorStageShotFace.ts",
+      "symbol": "LaneDomainFailure"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/verbs/draftShotsProjection.ts",
+      "symbol": "LaneDomainFailure"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/verbs/writeVerbs.ts",
+      "symbol": "LaneDomainFailure"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/laneComposerIntent.ts",
+      "symbol": "LaneProjection"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/laneContracts.ts",
+      "symbol": "LaneToolNextAction"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/laneContracts.ts",
+      "symbol": "LaneProjection"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/laneDesktopContracts.ts",
+      "symbol": "LaneProjection"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/laneFailureFromDecision.ts",
+      "symbol": "LaneToolFailureShape"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/laneProjection.ts",
+      "symbol": "LaneProjection"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/laneToolContract.ts",
+      "symbol": "LaneToolFailureShape"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/laneToolContract.ts",
+      "symbol": "LaneDomainFailure"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/laneToolContract.ts",
+      "symbol": "LaneToolSpec"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/laneToolNextAction.ts",
+      "symbol": "LaneToolNextAction"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/v4/laneDrivenFixtures.ts",
+      "symbol": "LaneToolNextAction"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/lane/laneClient.ts",
+      "symbol": "LaneProjection"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/lane/laneViewModel.ts",
+      "symbol": "LaneProjection"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/multiShotCanvasLanding.ts",
+      "symbol": "HeldNodeOutcome"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/productionHandOverShotsOp.ts",
+      "symbol": "captureApprovedGenerationInputs"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/storyboardPresent.ts",
+      "symbol": "readRunProjectRecord"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/exec/storyboardActionGuard.ts",
+      "symbol": "RunGraph"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/exec/storyboardActionGuard.ts",
+      "symbol": "readRunProjectRecord"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/batchPlanPreview.ts",
+      "symbol": "RunGraph"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/batchPlanPreview.ts",
+      "symbol": "RunProjectTarget"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/trimVideoToNode.ts",
+      "symbol": "RunProjectTarget"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "RunGraph"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "RunProjectTarget"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "readRunGraph"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationRunWaves.ts",
+      "symbol": "readRunGraph"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "symbol": "RunProjectTarget"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "symbol": "readRunGraph"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/runOwnOutcomes.ts",
+      "symbol": "deliverRunOutcome"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/runOwnOutcomes.ts",
+      "symbol": "RunProjectTarget"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
+      "symbol": "RunProjectTarget"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
+      "symbol": "NodeRunOutcome"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
+      "symbol": "RunGraph"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
+      "symbol": "readRunProjectRecord"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
+      "symbol": "readRunGraph"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/canvasDocumentCommit.ts",
+      "symbol": "HeldNodeOutcome"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/canvasRunActions.ts",
+      "symbol": "LandedNodeOutcome"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/canvasStoreTypes.ts",
+      "symbol": "NodeRunOutcome"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/canvasStoreTypes.ts",
+      "symbol": "HeldNodeOutcome"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+      "symbol": "NodeRunOutcome"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+      "symbol": "LandedNodeOutcome"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+      "symbol": "HeldNodeOutcome"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/videoDepth/startVideoDepthDerivation.ts",
+      "symbol": "RunProjectTarget"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneAskUserTool.ts",
+      "symbol": "bindLaneTool"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneCanvasTools.ts",
+      "symbol": "bindLaneTool"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneDesktopTools.ts",
+      "symbol": "bindLaneTool"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneDocumentTools.ts",
+      "symbol": "bindLaneTool"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneExtendedTools.ts",
+      "symbol": "bindLaneTool"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHistory.mts",
+      "symbol": "openLaneSession"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "openLaneSession"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneLegacyImportLane.mts",
+      "symbol": "openLaneSession"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneNativeLoader.cts",
+      "symbol": "openLaneWorkspace"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneNativeLoader.cts",
+      "symbol": "openLaneTraceDirectory"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneSession.mts",
+      "symbol": "laneSessionCwd"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneSession.mts",
+      "symbol": "laneSessionSlug"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneSession.mts",
+      "symbol": "laneSessionsRoot"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneSession.mts",
+      "symbol": "laneSessionDirectory"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneSession.mts",
+      "symbol": "openLaneTraceDirectory"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneTimelineTools.ts",
+      "symbol": "bindLaneTool"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneWorkspace.mts",
+      "symbol": "openLaneHistory"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneWorkspace.mts",
+      "symbol": "openLaneSession"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneWorkspace.mts",
+      "symbol": "deleteLaneSession"
+    },
+    {
+      "kind": "write",
+      "path": "electron/diagnostics/agentTraceIpc.ts",
+      "symbol": "openLaneTraceDirectory"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "symbol": "landObservedCanvasRun"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/productionHandOverShotsOp.ts",
+      "symbol": "captureApprovedGenerationInputs"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/storyboardPresent.ts",
+      "symbol": "isRunTargetLoaded"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/exec/storyboardActionGuard.ts",
+      "symbol": "isRunTargetLoaded"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx",
+      "symbol": "recoverNodeResult"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/batchPlanPreview.ts",
+      "symbol": "captureApprovedGenerationInputs"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "symbol": "reopenRecoverableNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "symbol": "recoverNodeResult"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "symbol": "dismissRecoverableNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/trimVideoToNode.ts",
+      "symbol": "whenRunTargetLoaded"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/trimVideoToNode.ts",
+      "symbol": "nodeRunOutcomePatch"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/trimVideoToNode.ts",
+      "symbol": "deliverRunOutcome"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "whenRunTargetLoaded"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "isRunTargetLoaded"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "captureApprovedGenerationInputs"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunWaves.ts",
+      "symbol": "deliverRunOutcome"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "symbol": "deliverRunOutcome"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "symbol": "recoverNodeResult"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/runOwnOutcomes.ts",
+      "symbol": "deliverRunOutcome"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/runOwnOutcomes.ts",
+      "symbol": "whenRunTargetLoaded"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
+      "symbol": "isRunTargetLoaded"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
+      "symbol": "nodeRunOutcomePatch"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
+      "symbol": "nodeProgressChangesRecovery"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/textActions.ts",
+      "symbol": "whenRunTargetLoaded"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/textActions.ts",
+      "symbol": "deliverRunOutcome"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/textActions.ts",
+      "symbol": "nodeRunOutcomePatch"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasDocumentCommit.ts",
+      "symbol": "reapplyLandedOutcomes"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasDocumentCommit.ts",
+      "symbol": "nodeRunOutcomePatch"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasRunActions.ts",
+      "symbol": "nodeRunOutcomePatch"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasRunActions.ts",
+      "symbol": "nodeProgressChangesRecovery"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasRunActions.ts",
+      "symbol": "projectNodeDisplay"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasSnapshotNormalizer.ts",
+      "symbol": "projectNodeDisplay"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/generationCanvasStore.ts",
+      "symbol": "createCanvasRunActions"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+      "symbol": "projectNodeDisplay"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+      "symbol": "nodeRunOutcomePatch"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/videoDepth/startVideoDepthDerivation.ts",
+      "symbol": "isRunTargetLoaded"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/videoDepth/startVideoDepthDerivation.ts",
+      "symbol": "whenRunTargetLoaded"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/videoDepth/startVideoDepthDerivation.ts",
+      "symbol": "deliverRunOutcome"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/production/ProductionCanvasLandingHost.tsx",
+      "symbol": "resumeRecoverableProjectTasks"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "symbol": "recoverNodeResult"
+    }
+  ],
+  "door_reduction": {
+    "before": 188,
+    "after": 188,
+    "why_not": "只读历史（laneHistory）、活宿主（laneHost）与旧会话导入（laneLegacyImportLane）分担只读预览、真实对话执行与一次性迁移职责；分镜页、错误卡、任务中心与开项自动续查统一复用唯一 recoverNodeResult 门面，写盘分流在共享内核 openLaneSession 与 applyRunOutcome 收口。"
+  },
+  "generality_proof": "所有项目冷开只读路径均经 openLaneWorkspace(!model) -> openLaneHistory -> openLaneSession(readOnly:true)，无盘上文件时统一走 persist=false 内存会话且跳过选择指针与轨迹落盘；所有开项自动续查与找回轮询的非终态切换均在唯一 applyRunOutcome / deliverRunOutcome 入口按 transient:true 屏蔽 persistRevision 与事件追加。",
+  "shared_boundaries": [
+    {
+      "path": "electron/agentLane/laneSession.mts",
+      "symbol": "openLaneSession",
+      "responsibility": "readOnly:true 且盘上无会话时仅构造 persist=false 的内存会话，禁止建目录或写 .jsonl。"
+    },
+    {
+      "path": "electron/agentLane/laneWorkspace.mts",
+      "symbol": "openLaneWorkspace",
+      "responsibility": "只读打开维护内存投影与预铸 sessionId，仅在激活模型或显式会话变更命令时写 agent-workspace.json 并物化会话文件。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/canvasRunActions.ts",
+      "symbol": "createCanvasRunActions",
+      "responsibility": "对 transient:true 的非终态运行状态变更只更新内存投影，不推进 persistRevision、不发 canvas.node.run-updated。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "symbol": "recoverNodeResult",
+      "responsibility": "将找回启动中的 running/progress 与开项自动续查的非终态回退标为 transient，仅在真实终态（成片或确定性失败）落盘。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/agentLane/laneHistory.mts",
+      "entry_point": "openLaneHistory",
+      "disposition": "enforced",
+      "evidence": "移除冷开时无条件 writeLaneTrace，仅对已落盘会话注册诊断按需刷新钩子。"
+    },
+    {
+      "path": "src/workbench/production/ProductionCanvasLandingHost.tsx",
+      "entry_point": "resumeRecoverableProjectTasks",
+      "disposition": "enforced",
+      "evidence": "开项自动续查统一传入 transient:true 经 recoverNodeResult 与 deliverRunOutcome 收口，processing 与瞬断零落盘。"
+    },
+    {
+      "path": "electron/agentLane/laneLegacyMigration.mts",
+      "entry_point": "migrateLaneLegacy",
+      "disposition": "not-affected",
+      "evidence": "settledWithoutLock 在无旧版 V1/V2 遗留文件时零锁零写盘直接返回 NO_LEGACY_COUNTS。"
+    }
+  ],
+  "recurrence_of": "2026-11-27-project-readonly-open",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "继 #1713 收口渲染层打开直存后，Agent 工作区冷开会话初始化与 #1753 开项自动续查再次在无用户编辑/无真实终态下触发落盘。",
+    "same_class_scan": [
+      "用 door-map 全量扫描 writeLaneWorkspaceSelection、openLaneSession、writeLaneTrace、recoverNodeResult 与 applyRunOutcome 共 18 扇读写门。",
+      "逐项核对 r25-6 全目录递归 SHA256 证据（v0.24.1-storyboard、v0.24.1-readonly-open、v0.24.0-library、v0.20.0-library）定位全部 4 类新增与改写文件来源。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+    "invariant": "未发生真实用户消息/会话创建前不落盘 Agent 工作区与会话文件；未发生真实任务终态或用户编辑前不推进项目持久修订与事件日志。",
+    "failure_mode": "只读会话在首次发消息前保持 persist=false 内存态；非终态续查在关项或断网时退回内存 recoverable 而不写盘。",
+    "exception_policy": "none",
+    "strategy": "物理删除 openLaneHistory 冷开直写轨迹、openLaneSession(readOnly:true) 建空 JSONL、openLaneWorkspace 只读写选择指针与 recoverNodeResult 启动直标持久 running 四条写盘支路。",
+    "artifacts": [
+      "electron/agentLane/laneSession.mts",
+      "electron/agentLane/laneHistory.mts",
+      "electron/agentLane/laneWorkspace.mts",
+      "electron/agentLane/laneRuntimePort.ts",
+      "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
+      "src/workbench/generationCanvas/store/canvasRunActions.ts",
+      "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
+      "src/workbench/generationCanvas/runner/recoverTaskActions.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/agentLane/laneReadonlyOpen.test.ts",
+    "src/workbench/generationCanvas/runner/recoverTaskActions.projectIdentity.test.ts",
+    "tests/ux/project-readonly-open.walk.mjs"
+  ],
+  "class_regression_tests": [
+    "electron/agentLane/laneReadonlyOpen.test.ts",
+    "src/workbench/generationCanvas/runner/recoverTaskActions.projectIdentity.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/agentLane/laneHistory.mts",
+      "electron/agentLane/laneSession.mts",
+      "electron/agentLane/laneWorkspace.mts",
+      "src/workbench/generationCanvas/runner/recoverTaskActions.ts"
+    ],
+    "rationale": "移除冷开只读路径创建空会话文件、写派生 trace、写 agent-workspace.json 及自动续查未完结时推进持久修订与事件日志的旧路径。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "直接复用已安装的 @earendil-works/pi-coding-agent@1.7.0 SessionManager persist=false 原生能力与既有 Zustand store。",
+    "exit_criteria": []
+  },
+  "migration": "存量已含 agent-sessions 或 agent-workspace.json 的老项目只读打开原样读取且零改写；无会话老项目首次真实发消息或新建对话时按同一规则落盘。",
+  "residual_risks": [
+    "v0.20.0 无 immutableProjectUuid 的老项目首次打开仍按 open-writes-nothing 既有拍板补齐 2 个身份字段（二次打开零写入）；无 Key/断网重启下含在途 Run 的项目仍按 run-retrieval-recovery 矩阵落 needs_attention 防死锁。"
+  ]
+}

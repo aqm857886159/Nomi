@@ -78,7 +78,7 @@ const activeNodeRecoveries = new Map<string, Promise<void>>()
 export async function recoverNodeResult(
   nodeId: string,
   project: ProjectExecutionContext,
-  options?: { pollIntervalMs?: number },
+  options?: { pollIntervalMs?: number; transient?: boolean },
 ): Promise<void> {
   const id = String(nodeId || '').trim()
   if (!id) return
@@ -97,7 +97,7 @@ export async function recoverNodeResult(
 async function performRecoverNodeResult(
   id: string,
   project: ProjectExecutionContext,
-  options?: { pollIntervalMs?: number },
+  options?: { pollIntervalMs?: number; transient?: boolean },
 ): Promise<void> {
   const store = useGenerationCanvasStore.getState()
   // 制作派出去、已经生成、只差取回的镜（#975 V-975）：重新取回归 Run（job.retry_retrieval），不走画布自己的任务查询。
@@ -106,7 +106,12 @@ async function performRecoverNodeResult(
     try {
       if (await retryProductionRetrievalForNode(project.binding.projectId, productionRunId, id, productionRunApi)) return
     } catch (error) {
-      store.setNodeStatus(id, 'recoverable', error instanceof Error ? error.message : String(error))
+      store.applyRunOutcome(id, {
+        kind: 'status',
+        status: 'recoverable',
+        error: error instanceof Error ? error.message : String(error),
+        ...(options?.transient ? { transient: true } : {}),
+      })
       return
     }
   }
@@ -123,19 +128,25 @@ async function performRecoverNodeResult(
 
   const node = store.nodes.find((candidate) => candidate.id === id)
   if (!node) return
-  // 翻到 running：复用现有 run 记录，显示「正在拉取结果」（品牌 logo 转圈），清掉 recoverable 面板。
-  store.setNodeStatus(id, 'running')
+  // 翻到 running：复用现有 run 记录，仅作为内存瞬态显示「正在拉取结果」（品牌 logo 转圈），未达真实终态前绝不标脏或写事件（#1713）。
   const runId = node.runs?.[0]?.id
-  store.setNodeProgress(id, {
+  store.applyRunOutcome(id, { kind: 'status', runId, status: 'running', transient: true })
+  store.applyRunOutcome(id, {
+    kind: 'progress',
     runId,
-    phase: 'still-generating',
-    message: i18n.t('generationCommon.recoverable.retrievingResult'),
-    taskId: payload.taskId,
+    transient: true,
+    progress: {
+      runId,
+      phase: 'still-generating',
+      message: i18n.t('generationCommon.recoverable.retrievingResult'),
+      taskId: payload.taskId,
+    },
   })
 
   const startedAt = Date.now()
   const pollIntervalMs = options?.pollIntervalMs ?? RECOVER_POLL_INTERVAL_MS
   let current: TaskResultDto
+  let backedByRun = false
   try {
     while (true) {
       // 找回的这次查询里可能就包着整段下载（主进程查到成片就地落盘，且不为找回广播「开始落地」），
@@ -143,6 +154,7 @@ async function performRecoverNodeResult(
       // 单镜 Run 路交出去的这一次：经它的 Run 查（主进程记下这一次查询，出片就记进 Run）；旧运行记录没有 Run，照旧路查。
       const query = async () => {
         const viaRun = runId ? await pollCanvasShotRun({ projectId: target.projectId, runRecordId: runId }) : null
+        backedByRun = Boolean(viaRun)
         if (!viaRun && !payload.taskId) throw new Error(i18n.t('generationCommon.recoverable.missingTask'))
         return viaRun ? { vendor: payload.vendor, result: viaRun } : fetchWorkbenchTaskResultByVendor({
           taskId: payload.taskId,
@@ -157,9 +169,19 @@ async function performRecoverNodeResult(
       const response = await awaitMediaTransfer(query(), (waitedMs) => new Error(describePhaseSilence('still-generating', waitedMs)))
       current = response.result
       if (isTerminalTaskStatus(current.status)) break
+      if (options?.transient && backedByRun && runId && !isProjectExecutionContextCurrent(project)) {
+        await releaseCanvasShotRun({ projectId: target.projectId, runRecordId: runId }).catch(() => undefined)
+        return
+      }
       if (Date.now() - startedAt > RECOVER_POLL_TIMEOUT_MS) {
         // 仍没出来 → 退回可找回态，按钮重现，稍后可再拉。
-        await deliverRunOutcome(target, id, { kind: 'status', runId, status: 'recoverable', error: tagNomiError('retrieval-timeout', i18n.t('generationCommon.recoverable.stillUpstream')) })
+        await deliverRunOutcome(target, id, {
+          kind: 'status',
+          runId,
+          status: 'recoverable',
+          error: tagNomiError('retrieval-timeout', i18n.t('generationCommon.recoverable.stillUpstream')),
+          ...(options?.transient ? { transient: true } : {}),
+        })
         return
       }
       // 进度只给前台看：原项目不在画布上时不写（那是别的项目的 store），也不为一句进度去写盘。
@@ -168,7 +190,7 @@ async function performRecoverNodeResult(
           ? current.progressPercent
           : undefined
         const phase = percent !== undefined ? 'generating' : 'still-generating'
-        await deliverRunOutcome(target, id, { kind: 'progress', runId, progress: {
+        await deliverRunOutcome(target, id, { kind: 'progress', runId, transient: true, progress: {
           runId,
           phase,
           message: narrateProgress(phase, { elapsedMs: Date.now() - startedAt }),
@@ -177,23 +199,34 @@ async function performRecoverNodeResult(
         } })
       }
       await delay(pollIntervalMs)
+      if (options?.transient && backedByRun && runId && !isProjectExecutionContextCurrent(project)) {
+        await releaseCanvasShotRun({ projectId: target.projectId, runRecordId: runId }).catch(() => undefined)
+        return
+      }
     }
   } catch (error) {
     // 网络/查询本身报错 → 退回可找回态（不是真失败），让用户能再点。
     // 走 describeOpaqueFailure 而不是自己写一句「拉取结果失败」：这条路径正是出站被拦最常落地的地方，
     // 而那条错误的价值全在它的机器码和「钱没丢、去确认代理」那句人话上——一句同义反复会把它盖掉。
-    await deliverRunOutcome(target, id, { kind: 'status', runId, status: 'recoverable', error: describeOpaqueFailure(error) })
+    await deliverRunOutcome(target, id, {
+      kind: 'status',
+      runId,
+      status: 'recoverable',
+      error: describeOpaqueFailure(error),
+      ...(options?.transient ? { transient: true } : {}),
+    })
     return
   }
 
-  if (current) await landRetrievedResult(target, node, runId, current)
+  if (current) await landRetrievedResult(target, node, runId, current, Boolean(options?.transient))
 }
 
 const MAX_AUTO_RESUME_CONCURRENCY = 4
 
 /**
  * 打开项目后对所有具备有效远端任务句柄的 `recoverable` 节点自动后台非阻塞续查收尾：
- * 严守只读查询通道（不铸令牌、不重交请求、不重传参考图），显式跳过 `submission-unknown`（`needs_reconcile`）节点。
+ * 严守只读查询通道（不铸令牌、不重交请求、不重传参考图），且未达真实终态前纯内存运行、零磁盘写入（#1713），
+ * 显式跳过 `submission-unknown`（`needs_reconcile`）节点。
  */
 export async function resumeRecoverableProjectTasks(
   project: ProjectExecutionContext,
@@ -224,7 +257,10 @@ export async function resumeRecoverableProjectTasks(
   })
   if (candidates.length === 0) return
   const workerCount = Math.max(1, Math.min(options?.concurrency ?? MAX_AUTO_RESUME_CONCURRENCY, candidates.length))
-  const recoverOpts = options?.pollIntervalMs ? { pollIntervalMs: options.pollIntervalMs } : undefined
+  const recoverOpts = {
+    ...(options?.pollIntervalMs ? { pollIntervalMs: options.pollIntervalMs } : {}),
+    transient: true as const,
+  }
   let nextIndex = 0
   await Promise.allSettled(
     Array.from({ length: workerCount }, async () => {
@@ -241,7 +277,13 @@ export async function resumeRecoverableProjectTasks(
  * 查到终态的那一份结果落回它自己那一条运行记录（「重新取回」与观察者收尾后的摇铃共用这一段）：
  * 出片规范化、落地进任务所属项目、按号投；失败按取回阶段码落可找回或失败。
  */
-async function landRetrievedResult(target: RunProjectTarget, node: GenerationCanvasNode, runId: string | undefined, current: TaskResultDto): Promise<void> {
+async function landRetrievedResult(
+  target: RunProjectTarget,
+  node: GenerationCanvasNode,
+  runId: string | undefined,
+  current: TaskResultDto,
+  transientOnNonTerminal = false,
+): Promise<void> {
   const id = node.id
   try {
     let mediaDimensions: MediaDimensions | undefined
@@ -261,8 +303,16 @@ async function landRetrievedResult(target: RunProjectTarget, node: GenerationCan
     const message = describeOpaqueFailure(error)
     const status = isRetrievalStageCode(matchNomiErrorCode(message)) ? 'recoverable' : 'error'
     const settlement = status === 'error' ? readTaskSettlementErrorMeta(error) : {}
-    const landed = await deliverRunOutcome(target, id, { kind: 'status', runId, status, error: message, ...settlement })
-    if (landed) await persistActiveWorkbenchProjectNow().catch(() => {})
+    const transient = transientOnNonTerminal && status === 'recoverable'
+    const landed = await deliverRunOutcome(target, id, {
+      kind: 'status',
+      runId,
+      status,
+      error: message,
+      ...(transient ? { transient: true } : {}),
+      ...settlement,
+    })
+    if (landed && !transient) await persistActiveWorkbenchProjectNow().catch(() => {})
   }
 }
 

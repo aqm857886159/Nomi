@@ -673,6 +673,28 @@ async function createNewSession(projectDir: string, laneName: string, explicitId
   }
 }
 
+async function createInMemorySession(projectDir: string, laneName: string, explicitId?: string): Promise<LaneSessionOpen> {
+  const dir = laneSessionDirectory(projectDir, laneName);
+  const cwd = laneSessionCwd(laneName);
+  const { SessionManager } = await loadSessionManagerModule();
+  const manager = new SessionManager(cwd, dir, undefined, false, explicitId ? { id: explicitId } : undefined);
+  const header = manager.getHeader();
+  const timestamp = header ? toTimestampMs(header.timestamp) : Date.now();
+  const metadata: LaneSessionMetadata = {
+    id: manager.getSessionId(),
+    cwd,
+    path: '',
+    createdAt: timestamp,
+    modifiedAt: timestamp,
+  };
+  const session = createLaneSessionAdapter(manager, metadata, () => undefined);
+  return {
+    session,
+    sessionId: metadata.id,
+    release: async () => { await session.close(); },
+  };
+}
+
 export async function openLaneSession(
   options: { projectDir: string; laneName?: string; sessionId?: string; createSessionId?: string; readOnly?: boolean },
 ): Promise<LaneSessionOpen> {
@@ -695,7 +717,9 @@ export async function openLaneSession(
       }
       return known[0]
         ? await openExistingMetadata(known[0], laneName, readOnly)
-        : await createNewSession(options.projectDir, laneName, options.createSessionId);
+        : readOnly
+          ? await createInMemorySession(options.projectDir, laneName, options.createSessionId)
+          : await createNewSession(options.projectDir, laneName, options.createSessionId);
     }
     if (options.sessionId === undefined) {
       const newest = known.reduce<LaneSessionMetadata | undefined>(
@@ -704,7 +728,9 @@ export async function openLaneSession(
       );
       return newest
         ? await openExistingMetadata(newest, laneName, readOnly)
-        : await createNewSession(options.projectDir, laneName);
+        : readOnly
+          ? await createInMemorySession(options.projectDir, laneName)
+          : await createNewSession(options.projectDir, laneName);
     }
     const metadata = known.find((candidate) => candidate.id === options.sessionId);
     if (!metadata) {
