@@ -1,0 +1,1084 @@
+{
+ "source": "第一段 connected 世界 explore.jsonl（run1/connected）。只留形状，不留界面文字。换算规则：到达的行 → 在当时那一层（确认卡屏 = 层 1，其余屏 = 页面）、在最上层；被 mantine-Modal-overlay / 确认卡 body 挡住的 → 在页面、被层 1 盖住；被「目录」抽屉的 nav 挡住的 → 在页面、被层 1（抽屉，panel）盖住；被画布里的批量确认条（BatchPlanOverlay，页面里的 absolute 元素）挡住的 → 在页面、盖住它的不是层；中心点在窗口外的 → 在页面、出窗。",
+ "spendConfirm": {
+  "topLayer": 1,
+  "items": [
+   {
+    "tag": "button",
+    "x": 191,
+    "y": 22,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 486,
+    "y": 22,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 550,
+    "y": 22,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 614,
+    "y": 22,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 665,
+    "y": 22,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 963,
+    "y": 22,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 997,
+    "y": 22,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 1031,
+    "y": 22,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 1074,
+    "y": 22,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 30,
+    "y": 74,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 30,
+    "y": 126,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 30,
+    "y": 178,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 30,
+    "y": 230,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 30,
+    "y": 295,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 30,
+    "y": 347,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 30,
+    "y": 696,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "div",
+    "x": 848,
+    "y": 208,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 1219,
+    "y": 15,
+    "layer": null,
+    "topmost": false,
+    "offscreenX": true,
+    "coverLayer": null
+   },
+   {
+    "tag": "button",
+    "x": 544,
+    "y": 453,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div#mantine-X-body m_5df29311 flex min-h-0 flex-1 flex-col o"
+   },
+   {
+    "tag": "button",
+    "x": 630,
+    "y": 453,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div#mantine-X-body m_5df29311 flex min-h-0 flex-1 flex-col o"
+   },
+   {
+    "tag": "button",
+    "x": 727,
+    "y": 453,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div#mantine-X-body m_5df29311 flex min-h-0 flex-1 flex-col o"
+   },
+   {
+    "tag": "button",
+    "x": 825,
+    "y": 453,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 890,
+    "y": 453,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 922,
+    "y": 453,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 954,
+    "y": 453,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 1011,
+    "y": 453,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 469,
+    "y": 640,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 503,
+    "y": 640,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 537,
+    "y": 640,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 571,
+    "y": 640,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 605,
+    "y": 640,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 650,
+    "y": 640,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 684,
+    "y": 640,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 93,
+    "y": 642,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 123,
+    "y": 642,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 153,
+    "y": 642,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 183,
+    "y": 642,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 220,
+    "y": 642,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 257,
+    "y": 642,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 295,
+    "y": 642,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 338,
+    "y": 642,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 998,
+    "y": 629,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 576,
+    "y": 694,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   },
+   {
+    "tag": "button",
+    "x": 714,
+    "y": 298,
+    "layer": 1,
+    "topmost": true
+   },
+   {
+    "tag": "input",
+    "x": 384,
+    "y": 346,
+    "layer": 1,
+    "topmost": true
+   },
+   {
+    "tag": "input",
+    "x": 384,
+    "y": 374,
+    "layer": 1,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 642,
+    "y": 424,
+    "layer": 1,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 699,
+    "y": 424,
+    "layer": 1,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 1063,
+    "y": 453,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1,
+    "coveredByClass": "div mantine-Modal-overlay m_9814e45f mantine-Overlay-root"
+   }
+  ],
+  "expect": {
+   "inScope": 5,
+   "behindLayer": 44
+  }
+ },
+ "storyboardDrawer": {
+  "topLayer": null,
+  "items": [
+   {
+    "tag": "button",
+    "x": 191,
+    "y": 22,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 498,
+    "y": 22,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 550,
+    "y": 22,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 602,
+    "y": 22,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 963,
+    "y": 22,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 997,
+    "y": 22,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 1031,
+    "y": 22,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 1074,
+    "y": 22,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 30,
+    "y": 74,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 30,
+    "y": 126,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 30,
+    "y": 178,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 30,
+    "y": 230,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 30,
+    "y": 295,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 30,
+    "y": 347,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 30,
+    "y": 696,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "input",
+    "x": 195,
+    "y": 68,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 691,
+    "y": 68,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 357,
+    "y": 154,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 177,
+    "y": 362,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1
+   },
+   {
+    "tag": "button",
+    "x": 271,
+    "y": 362,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1
+   },
+   {
+    "tag": "button",
+    "x": 96,
+    "y": 403,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1
+   },
+   {
+    "tag": "input",
+    "x": 96,
+    "y": 420,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1
+   },
+   {
+    "tag": "button",
+    "x": 96,
+    "y": 438,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1
+   },
+   {
+    "tag": "button",
+    "x": 131,
+    "y": 408,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1
+   },
+   {
+    "tag": "button",
+    "x": 326,
+    "y": 418,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1
+   },
+   {
+    "tag": "div",
+    "x": 509,
+    "y": 461,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 364,
+    "y": 264,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 676,
+    "y": 512,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 96,
+    "y": 589,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1
+   },
+   {
+    "tag": "input",
+    "x": 96,
+    "y": 606,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1
+   },
+   {
+    "tag": "button",
+    "x": 96,
+    "y": 624,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1
+   },
+   {
+    "tag": "button",
+    "x": 131,
+    "y": 594,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1
+   },
+   {
+    "tag": "button",
+    "x": 326,
+    "y": 604,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1
+   },
+   {
+    "tag": "div",
+    "x": 509,
+    "y": 647,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 364,
+    "y": 528,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 676,
+    "y": 697,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": null
+   },
+   {
+    "tag": "button",
+    "x": 113,
+    "y": 686,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": 1
+   },
+   {
+    "tag": "button",
+    "x": 572,
+    "y": 686,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 679,
+    "y": 686,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 1006,
+    "y": 68,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 1036,
+    "y": 68,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 1050,
+    "y": 220,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 390,
+    "y": 64,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": null
+   }
+  ],
+  "expect": {
+   "behindLayer": 13
+  }
+ },
+ "canvasNodeBatchBar": {
+  "topLayer": null,
+  "items": [
+   {
+    "tag": "button",
+    "x": 191,
+    "y": 22,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 486,
+    "y": 22,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 550,
+    "y": 22,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 614,
+    "y": 22,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 665,
+    "y": 22,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 963,
+    "y": 22,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 997,
+    "y": 22,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 1031,
+    "y": 22,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 1074,
+    "y": 22,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 30,
+    "y": 74,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 30,
+    "y": 126,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 30,
+    "y": 178,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 30,
+    "y": 230,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 30,
+    "y": 295,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 30,
+    "y": 347,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 30,
+    "y": 696,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 622,
+    "y": 282,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 355,
+    "y": 447,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "div",
+    "x": 622,
+    "y": 495,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 373,
+    "y": 563,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 440,
+    "y": 600,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 542,
+    "y": 519,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 797,
+    "y": 519,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 827,
+    "y": 580,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 857,
+    "y": 606,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 894,
+    "y": 606,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 469,
+    "y": 640,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 503,
+    "y": 640,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 537,
+    "y": 640,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 571,
+    "y": 640,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 605,
+    "y": 640,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 650,
+    "y": 640,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 684,
+    "y": 640,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 93,
+    "y": 642,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": null
+   },
+   {
+    "tag": "button",
+    "x": 123,
+    "y": 642,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": null
+   },
+   {
+    "tag": "button",
+    "x": 153,
+    "y": 642,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": null
+   },
+   {
+    "tag": "button",
+    "x": 183,
+    "y": 642,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": null
+   },
+   {
+    "tag": "button",
+    "x": 220,
+    "y": 642,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": null
+   },
+   {
+    "tag": "button",
+    "x": 257,
+    "y": 642,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": null
+   },
+   {
+    "tag": "button",
+    "x": 295,
+    "y": 642,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": null
+   },
+   {
+    "tag": "button",
+    "x": 338,
+    "y": 642,
+    "layer": null,
+    "topmost": false,
+    "coverLayer": null
+   },
+   {
+    "tag": "button",
+    "x": 998,
+    "y": 629,
+    "layer": null,
+    "topmost": true
+   },
+   {
+    "tag": "button",
+    "x": 576,
+    "y": 694,
+    "layer": null,
+    "topmost": true
+   }
+  ],
+  "expect": {
+   "coveredInScope": 8
+  }
+ }
+}

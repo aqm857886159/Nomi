@@ -1,8 +1,10 @@
 // 全量体检的判据（纯函数，不碰驱动、不碰文件）：点了有没有反应、该不该点、弹层关没关、焦点回没回、对得上清单哪一项。
 // 单测在 judge.node-test.mjs：一组已知死的、一组已知活的；「全判活」要让死的那组红，「全判死」要让活的那组红。
 
+const norm = (text) => String(text ?? '').replace(/\s+/g, ' ').trim()
+
 /** DOM 摘要里算「可见变化」的字段（焦点 active 单列，不算——点一下按钮焦点本来就会挪到它身上）。 */
-export const DIGEST_FIELDS = ['where', 'hash', 'textHash', 'layers', 'expanded', 'statesHash', 'visibleCount']
+export const DIGEST_FIELDS = ['where', 'hash', 'textHash', 'contentHash', 'layers', 'expanded', 'statesHash', 'visibleCount']
 
 const layerKey = (layers = []) => layers.map((layer) => `${layer.role}:${layer.label}`).sort().join('|')
 
@@ -64,7 +66,13 @@ const higher = (a, b) => (RISK_ORDER.indexOf(a) >= RISK_ORDER.indexOf(b) ? a : b
  * 风险档。item 是 snap / 补全后的元素；inventoryRisks 是对上的清单项的 risk。
  * 导航类（顶栏工作区分段、页签）按名字会撞上「生成」「预览」——带 aria-current 或 role=tab 的不按名字判花钱。
  */
-export function classifyRisk(item, inventoryRisks = []) {
+export function classifyRisk(item, inventoryRisks = [], nameOverrides = []) {
+  // 风险改正表（M12，inventory/risk-overrides.json）按名字的那几条优先于词表 / 清单：名字一字不差对上就用它。
+  // 但外链（http 链接）和系统文件框是结构信号，改正表压不下去（英文里「Connect」这种短名字会撞上别处的按钮）。
+  const external = (item.href && /^https?:/i.test(item.href)) || (item.tag === 'input' && item.type === 'file')
+  const own = [item.aria, item.text].map(norm).filter(Boolean)
+  const override = external ? null : nameOverrides.find((entry) => own.some((name) => entry.names.includes(name)))
+  if (override) return { risk: override.risk, why: [`override:${override.why}`] }
   const name = [item.aria, item.text, item.title, item.ph].filter(Boolean).join(' ')
   const navigation = item.current !== null && item.current !== undefined || item.role === 'tab' || Boolean(item.data?.['data-mode'])
   let risk = 'none'
@@ -109,6 +117,23 @@ export function borrowedInventoryRisks(matches, riskOf) {
   }).filter((risk) => risk && risk !== 'none')
 }
 
+/**
+ * 风险改正表（M12）：清点清单的风险标错的，在 inventory/risk-overrides.json 里改，每条带理由；探查器先读它。
+ *   { overrides: [ { id: '<清单 id>', risk, why } | { uiKeys: ['<词典键>', …], risk, why } ] }
+ * 按 id 的改清单本身（再按钩子 / 名字借风险时借到的就是改过的）；按词典键的在当前语言下取出界面名字，名字对上就直接用（见 classifyRisk）。
+ * 返回 { riskOf(id), nameOverrides }。textOf(key) 由调用方按语言从词典取（不在这里抄文案）。
+ */
+export function applyRiskOverrides(file, riskOf, textOf) {
+  const entries = Array.isArray(file?.overrides) ? file.overrides : []
+  for (const entry of entries) {
+    if (!RISK_ORDER.includes(entry.risk)) throw new Error(`risk-overrides：${entry.id ?? entry.uiKeys} 的 risk「${entry.risk}」不认识`)
+    if (!entry.why) throw new Error(`risk-overrides：${entry.id ?? entry.uiKeys} 没写理由`)
+  }
+  const byId = new Map(entries.filter((entry) => entry.id).map((entry) => [entry.id, entry.risk]))
+  const nameOverrides = entries.filter((entry) => entry.uiKeys?.length).map((entry) => ({ risk: entry.risk, why: entry.why, names: entry.uiKeys.map((key) => norm(textOf(key))) }))
+  return { riskOf: (id) => (byId.has(id) ? byId.get(id) : riskOf(id)), nameOverrides }
+}
+
 /** 这一档在这个世界里点不点（任务书 §4）。 */
 export function riskPolicy(risk, world, item = {}) {
   // 退出整个应用：点了驱动就没了，后面的项全断。只记。
@@ -119,15 +144,31 @@ export function riskPolicy(risk, world, item = {}) {
 }
 
 /**
- * 一屏里先点谁：0 普通 → 1 会把人带离这个项目的（项目菜单、回项目库、新建项目）→ 2 destructive。
+ * 一屏里先点谁：0 普通 → 1 已知会改掉这一屏、又还原不回来的（drifters：探查器自己在这一格量出来记进文件的，M1）
+ * → 2 destructive → 3 会把人带离这个项目的（项目菜单、回项目库、新建项目）。
  * 项目菜单里的「切到别的项目 / 新建项目」点完，goto 回来落在另一个项目里，后面的控件全成了「回到这一屏后它不见了」
  * （2026-12-05 正式试跑 connected：261 行里 218 行是这个，agent-panel 一屏 41 行）。所以它们排到最后再点。
  */
-export function queueRank(item, risk = classifyRisk(item).risk) {
-  if (risk === 'destructive') return 2
+export function queueRank(item, risk = classifyRisk(item).risk, drifters = null) {
   const name = [item.aria, item.text].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim()
-  if (/^(项目菜单|project menu)|^(回项目库|新建项目|back to (the )?library|new project)$/i.test(name)) return 1
+  if (/^(项目菜单|project menu)|^(回项目库|新建项目|back to (the )?library|new project)$/i.test(name)) return 3
+  if (risk === 'destructive') return 2
+  if (drifters?.has(item.key)) return 1
   return 0
+}
+
+// ── 层（M2）：有真弹层开着时只点最上层弹层里的；底下那页的记「背后有弹层」，不算没到达 ──
+
+/**
+ * 一项在这一屏的归属。item 带 ENRICH 的 layer / coverLayer / topmost；topLayer 是整页最上层真弹层的 id（没有 = null）。
+ *   in-scope      这一屏该点的（之后照旧看它是不是被挡住 / 看不见）；
+ *   behind-layer  有真弹层开着、它不在那一层里；或没有真弹层、但中心点真被别的层（抽屉、引导气泡、提示、吐司）盖住。
+ * 没有层信息的（页面里互相盖住，比如确认条压住工具条）仍是 in-scope，照旧记「被挡住」——那是产品现象。
+ */
+export function scopeOf(item, topLayer) {
+  if (topLayer != null) return item.layer === topLayer ? 'in-scope' : 'behind-layer'
+  if (!item.topmost && item.coverLayer != null && item.coverLayer !== item.layer) return 'behind-layer'
+  return 'in-scope'
 }
 
 // ── 弹层：开没开、Esc 关没关、焦点回没回 ──
@@ -136,18 +177,21 @@ export function queueRank(item, risk = classifyRisk(item).risk) {
 // （2026-12-05：设置 → 模型 →「⋯」→「断开 APIMart」弹出确认框，按总数比判成「没弹层」，接着按了撤销）。
 const layerCounts = (digest) => (digest.layers ?? []).reduce((acc, layer) => acc.set(`${layer.role}:${layer.label}`, (acc.get(`${layer.role}:${layer.label}`) ?? 0) + 1), new Map())
 
-/** 点完多了弹层：某一类弹层比点前多，或展开的控件变多。 */
+/**
+ * 点完多了弹层：某一类弹层（dialog / menu / listbox / alertdialog…）比点前多。只有 aria-expanded 一类状态变了的不算（M4：
+ * 「切到列表」「收起」「展开属性」点完只是开关 / 面板状态变了，当成弹层去量 Esc 全是假阳性）。
+ */
 export function popupOpened(before, after) {
   if (!before || !after) return false
   const prior = layerCounts(before)
-  return [...layerCounts(after)].some(([key, n]) => n > (prior.get(key) ?? 0)) || (after.expanded ?? 0) > (before.expanded ?? 0)
+  return [...layerCounts(after)].some(([key, n]) => n > (prior.get(key) ?? 0))
 }
 
-/** Esc 以后回到点前：没有哪一类弹层比点前多，展开的控件也不比点前多。 */
+/** Esc 以后回到点前：没有哪一类弹层比点前多。 */
 export function escClosed(before, afterEsc) {
   if (!before || !afterEsc) return false
   const prior = layerCounts(before)
-  return [...layerCounts(afterEsc)].every(([key, n]) => n <= (prior.get(key) ?? 0)) && (afterEsc.expanded ?? 0) <= (before.expanded ?? 0)
+  return [...layerCounts(afterEsc)].every(([key, n]) => n <= (prior.get(key) ?? 0))
 }
 
 /** 新出来的弹层里有对话框（确认框）：删除 / 断开类点了先弹确认、Esc 关掉就是取消，没真删，不该再按撤销。 */
@@ -158,12 +202,18 @@ export function confirmDialogOpened(before, after) {
 }
 
 /**
- * 删除类点完按 ⌘Z 后回没回到点前：比「浮层（菜单 / 下拉 / 提示 / 吐司）以外的字」和所在页。
- * 点前开着的父菜单、撤销后弹的「已撤销」吐司都不算差别；旧摘要没有 restHash 时退回整页字。
+ * 删除类点完按 ⌘Z 后回没回到点前（M5）：
+ *   · 这一下改了作品内容（内容指纹 contentHash：时间轴片段、画布节点、文稿正文、分镜行、项目卡、素材卡）→ 只比内容指纹和所在页。
+ *     选中态带出来的东西（选中片段时 Agent 输入框上挂的引用、「这一段」工具条）不算——⌘Z 撤销内容，不负责还原选中
+ *     （2026-12-05 复现：时间轴删片段后 ⌘Z 片段回来了，选中没回来，按整页字判成了「没恢复」）。
+ *   · 内容指纹没变（删的是内容指纹管不到的东西：对话、布局、连接…）→ 退回比浮层以外的字和所在页。
+ * afterClick 是点完、按 ⌘Z 之前的摘要。
  */
-export function undoRestored(before, afterUndo) {
+export function undoRestored(before, afterClick, afterUndo) {
   if (!before || !afterUndo) return false
-  return (afterUndo.restHash ?? afterUndo.textHash) === (before.restHash ?? before.textHash) && afterUndo.where === before.where
+  if (afterUndo.where !== before.where) return false
+  if (before.contentHash && afterClick?.contentHash && afterClick.contentHash !== before.contentHash) return afterUndo.contentHash === before.contentHash
+  return (afterUndo.restHash ?? afterUndo.textHash) === (before.restHash ?? before.textHash)
 }
 
 /** 焦点回到触发它的控件：焦点元素的框盖住触发点的中心。 */
@@ -180,7 +230,6 @@ export function iconOnlyWithoutName(item) {
 
 // ── 和清单对账 ──
 
-const norm = (text) => String(text ?? '').replace(/\s+/g, ' ').trim()
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /** 清单里一项的名字（中英）→ 判定器：带 {{x}} 的按模板整串匹配，其余整串相等。 */

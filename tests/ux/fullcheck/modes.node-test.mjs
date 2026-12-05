@@ -1,0 +1,257 @@
+// 第二段量具的目标合同（node:test；文件名不用 *.test.mjs，那个后缀归 vitest 默认车道）。全用第一段 / 第二段取样的数据喂：
+//   · M2 层：确认卡开着时只点卡里的 5 项、底下 44 项记「背后有弹层」；抽屉盖住的记背后；画布里的确认条压住工具条仍记「被挡住」。
+//     反例：「什么都不做」（全算该点）和「全部拦下」（没在最上层的全算背后）都要红。
+//   · scan 档：一个都不点。popups 档：只点会开弹层的。
+//   · M1 还原梯子：上一个点的开关把下一项弄没了，原处再点一次还原，下一项照样点到。
+//   · M3 悬停才显形的先悬停再点；悬停后还看不见的才记没到达。
+//   · M9 网络失败的记录形状；调试口端口解析。
+// 假驱动只演「点了什么 / 按了什么」和 DOM 摘要，不起 App。
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import test from 'node:test'
+import { createRequire } from 'node:module'
+import { cleanupTestTemp, makeTempDir } from '../../../scripts/_test-temp.mjs'
+import { Explorer, knownPopupKeysFrom, keyItems, parseCli, popupQueue, screensFor } from './explore.mjs'
+import { scopeOf } from './judge.mjs'
+import { DIGEST_EXPR, ENRICH_EXPR } from './probes.mjs'
+import { netFailureRow, parseLsofPorts } from './cdp.mjs'
+
+const require = createRequire(import.meta.url)
+const { PNG } = createRequire(require.resolve('playwright/package.json'))('playwright-core/lib/utilsBundle')
+const fixture = (name) => JSON.parse(fs.readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'))
+const M2 = fixture('m2-layers-stage1.json')
+const POPUPS = fixture('popups-creation-stage1.json')
+
+// ── M2：层模型的归属判据 ──
+
+const countScopes = (items, topLayer, judge = scopeOf) => items.reduce((acc, item) => {
+  const scope = judge(item, topLayer)
+  acc[scope] = (acc[scope] ?? 0) + 1
+  if (scope === 'in-scope' && !item.topmost && !item.offscreenX) acc.coveredInScope = (acc.coveredInScope ?? 0) + 1
+  return acc
+}, {})
+
+const doNothing = () => 'in-scope'
+const blockAll = (item, topLayer) => (item.topmost && (topLayer == null || item.layer === topLayer) ? 'in-scope' : 'behind-layer')
+
+test('M2 确认卡开着：卡里 5 项该点，底下 44 项记「背后有弹层」', () => {
+  const { topLayer, items, expect } = M2.spendConfirm
+  const got = countScopes(items, topLayer)
+  assert.equal(got['in-scope'], expect.inScope)
+  assert.equal(got['behind-layer'], expect.behindLayer)
+})
+
+test('M2 没有真弹层时：抽屉盖住的记背后；页面里互相压住的（确认条压工具条）仍记被挡住', () => {
+  const drawer = countScopes(M2.storyboardDrawer.items, M2.storyboardDrawer.topLayer)
+  assert.equal(drawer['behind-layer'], M2.storyboardDrawer.expect.behindLayer)
+  const batch = countScopes(M2.canvasNodeBatchBar.items, M2.canvasNodeBatchBar.topLayer)
+  assert.equal(batch['behind-layer'] ?? 0, 0)
+  assert.equal(batch.coveredInScope, M2.canvasNodeBatchBar.expect.coveredInScope)
+})
+
+test('M2 反例「什么都不做」（底下的也算该点）在确认卡数据上红', () => {
+  const { topLayer, items, expect } = M2.spendConfirm
+  assert.notEqual(countScopes(items, topLayer, doNothing)['in-scope'], expect.inScope)
+})
+
+test('M2 反例「全部拦下」（没在最上层的全算背后）在确认条数据上红：产品自己的遮挡被藏起来了', () => {
+  const { topLayer, items, expect } = M2.canvasNodeBatchBar
+  assert.notEqual(countScopes(items, topLayer, blockAll).coveredInScope ?? 0, expect.coveredInScope)
+})
+
+// ── 假驱动 ──
+
+function fakeApp({ dir, items, topLayer = null, onClick = () => {}, controlVisible = () => true }) {
+  const png = PNG.sync.write(new PNG({ width: 4, height: 4 }))
+  const app = { open: false, toggled: false, clicks: [], presses: [], moves: [], lastMove: null, n: 0 }
+  const shoot = (name) => {
+    const file = path.join(dir, `${name}.png`)
+    fs.writeFileSync(file, png)
+    return file
+  }
+  const current = () => (typeof items === 'function' ? items(app) : items)
+  const digest = () => ({
+    where: '#/w · ', hash: '#/w', textHash: `t${app.toggled ? 1 : 0}`, restHash: `t${app.toggled ? 1 : 0}`, contentHash: 'c0',
+    layers: app.open ? [{ role: 'menu', label: '', rect: [0, 0, 0, 0], outOfWindow: false }] : [], expanded: 0, statesHash: 's0', visibleCount: 100, tips: [], active: null,
+  })
+  const ui = {
+    up: () => ({ status: 0, text: '' }),
+    down: () => ({ status: 0, text: '' }),
+    doctor: () => ({ ok: true, out: dir, profile: 'isolated-test', size: '1100x720', locale: 'zh-CN', theme: 'light', where: 'library' }),
+    goto: () => ({ at: 'ok', shot: null }),
+    snap: () => current().map((item) => ({ tag: item.tag, text: item.text ?? '', aria: item.aria, ph: '', x: item.x, y: item.y })),
+    shot: (name) => shoot(name),
+    click: (target) => {
+      const [x, y] = target.replace(/^xy:/, '').split(',').map(Number)
+      app.clicks.push({ x, y })
+      const hit = current().find((item) => item.x === x && item.y === y)
+      onClick(app, hit)
+      app.n += 1
+      return { shot: shoot(`fake-after-${app.n}`) }
+    },
+    press: (key) => {
+      app.presses.push(key)
+      if (key === 'Escape') app.open = false
+      return {}
+    },
+    move: (x, y) => {
+      app.moves.push({ x, y })
+      app.lastMove = { x, y }
+      return {}
+    },
+    read: (expr) => {
+      if (expr === ENRICH_EXPR) return { value: { vw: 1100, vh: 720, items: current(), pointerOnly: [], topLayer } }
+      if (expr === DIGEST_EXPR) return { value: digest() }
+      const at = /elementFromPoint\((\d+), (\d+)\)/.exec(expr)
+      if (at) {
+        const [x, y] = [Number(at[1]), Number(at[2])]
+        const hit = current().find((item) => item.x === x && item.y === y)
+        return { value: hit ? { found: true, visible: controlVisible(app, hit), x, y } : { found: false } }
+      }
+      return { value: null }
+    },
+  }
+  return { app, ui }
+}
+
+const enrichItem = (item) => ({
+  role: '', text: '', ph: '', title: '', data: {}, inSnapSelector: true, hidden: false, disabled: false, layer: null, coverLayer: null,
+  rect: [item.x - 6, item.y - 6, item.x + 6, item.y + 6], ...item,
+})
+
+function explorerIn(root, mode, ui, extra = {}) {
+  const out = path.join(root, 'cell', 'new-user')
+  fs.mkdirSync(out, { recursive: true })
+  const options = { world: 'new-user', out, 'inventory-dir': path.join(root, 'inventory'), size: '1100x720', locale: 'zh', theme: 'light', depth: '2', 'max-children': '24', 'budget-ms': '0', mode, ...extra }
+  const explorer = new Explorer(options, { ui, sleep: async () => {}, feelExpr: null })
+  return { explorer, out, rows: () => fs.readFileSync(path.join(out, 'explore.jsonl'), 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)) }
+}
+
+test('scan 档：确认卡那一屏一个都不点、不悬停；该点的 5 项和背后的 44 项都照记', async () => {
+  const root = makeTempDir('fullcheck-scan-')
+  try {
+    const items = M2.spendConfirm.items.map((item, i) => enrichItem({ ...item, aria: `s${i}` }))
+    const out = path.join(root, 'cell', 'new-user')
+    fs.mkdirSync(out, { recursive: true })
+    const { app, ui } = fakeApp({ dir: out, items, topLayer: { id: M2.spendConfirm.topLayer, z: 9100, desc: 'popup:dialog@z9100' } })
+    const { explorer, rows } = explorerIn(root, 'scan', ui)
+    explorer.ensureDriver()
+    await explorer.explore(screensFor('spend-confirm'), 'scan')
+    assert.equal(app.clicks.length, 0, 'scan 档点了东西')
+    assert.equal(app.moves.length, 0, 'scan 档悬停了')
+    const all = rows()
+    assert.equal(all.filter((row) => row.scope === 'behind-layer').length, M2.spendConfirm.expect.behindLayer)
+    assert.equal(all.filter((row) => row.skip?.startsWith('scan')).length, M2.spendConfirm.expect.inScope)
+    assert.ok(all.every((row) => row.mode === 'scan'))
+  } finally {
+    cleanupTestTemp(root)
+  }
+})
+
+const popupItems = () => POPUPS.items.map((item) => enrichItem({ tag: item.tag, role: item.role, x: item.x, y: item.y, aria: item.aria, topmost: item.reached !== false, opened: item.opened }))
+const popupKey = (item) => keyItems([item], `${POPUPS.screen} | `)[0].key
+
+test('popups 档的队列：只要声明会开弹层的（aria-haspopup）和第一段记过开出弹层的', () => {
+  const items = popupItems().map((item, i) => ({ ...item, hasPopup: i === 0 ? 'menu' : null, scope: 'in-scope' }))
+  const keyed = keyItems(items, `${POPUPS.screen} | `)
+  const known = knownPopupKeysFrom(POPUPS.items.filter((item) => item.opened).map((item) => ({ key: popupKey({ tag: item.tag, role: item.role, aria: item.aria }), clicked: true, popup: { layers: [{ role: 'menu' }] } })))
+  const queued = popupQueue(keyed, known)
+  const expected = keyed.filter((item, i) => i === 0 || item.opened)
+  assert.deepEqual(queued.map((item) => item.key), expected.map((item) => item.key))
+  assert.ok(queued.length < keyed.length, '数据里得有不会开弹层的，才分得出')
+})
+
+test('popups 档：创作页只点第一段开出过弹层的，量完按 Esc 关；指针打开的不量焦点（M6）', async () => {
+  const root = makeTempDir('fullcheck-popups-')
+  try {
+    const out = path.join(root, 'cell', 'new-user')
+    fs.mkdirSync(out, { recursive: true })
+    const items = popupItems()
+    const { app, ui } = fakeApp({ dir: out, items, onClick: (state, hit) => { if (hit?.opened) state.open = true } })
+    const knownFile = path.join(root, 'stage1.jsonl')
+    fs.writeFileSync(knownFile, POPUPS.items.filter((item) => item.opened).map((item) => JSON.stringify({ key: popupKey(item), clicked: true, popup: { layers: [{ role: 'menu' }] } })).join('\n'))
+    const { explorer, rows } = explorerIn(root, 'popups', ui, { 'known-popups': knownFile })
+    explorer.ensureDriver()
+    await explorer.explore(screensFor(POPUPS.screen), 'popups')
+    const openers = items.filter((item) => item.opened && item.topmost)
+    assert.ok(openers.length > 0)
+    const clickedNonOpener = app.clicks.filter(({ x, y }) => !items.some((item) => item.opened && item.x === x && item.y === y))
+    assert.deepEqual(clickedNonOpener, [], 'popups 档点了不会开弹层的')
+    assert.equal(app.clicks.length, openers.length)
+    const clicked = rows().filter((row) => row.clicked)
+    assert.ok(clicked.every((row) => row.popup?.escClosed === true && row.popup.focusReturned === null))
+    assert.equal(rows().filter((row) => row.skip?.startsWith('popups')).length, items.filter((item) => !item.opened).length, '不会开弹层的都记一行、不点')
+  } finally {
+    cleanupTestTemp(root)
+  }
+})
+
+test('M1 还原梯子：开关把下一项弄没了，原处再点一次还原，下一项照样点到，肇事者记进 drifters', async () => {
+  const root = makeTempDir('fullcheck-drift-')
+  try {
+    const out = path.join(root, 'cell', 'new-user')
+    fs.mkdirSync(out, { recursive: true })
+    const toggle = enrichItem({ tag: 'button', aria: 'a1', x: 100, y: 100, topmost: true })
+    const victim = enrichItem({ tag: 'button', aria: 'b1', x: 200, y: 100, topmost: true })
+    const { app, ui } = fakeApp({ dir: out, items: (state) => (state.toggled ? [toggle] : [toggle, victim]), onClick: (state, hit) => { if (hit === toggle) state.toggled = !state.toggled } })
+    const { explorer, rows } = explorerIn(root, 'explore', ui)
+    explorer.ensureDriver()
+    await explorer.explore(screensFor('creation'), 'explore')
+    const victimRow = rows().find((row) => row.label === 'b1')
+    assert.equal(victimRow.clicked, true, `下一项没点到：${victimRow.unreached ?? ''}`)
+    assert.equal(app.clicks.filter(({ x }) => x === 100).length, 2, '开关点了一次、还原又点了一次')
+    const drifters = JSON.parse(fs.readFileSync(path.join(root, 'cell', 'drifters.json'), 'utf8')).keys
+    const culprit = Object.entries(drifters).find(([key]) => key.includes('a1'))
+    assert.equal(culprit?.[1].restoredBy, 're-click')
+  } finally {
+    cleanupTestTemp(root)
+  }
+})
+
+test('M3 悬停才显形：先悬停、显形了就点；悬停后还看不见才记没到达', async () => {
+  const root = makeTempDir('fullcheck-hover-')
+  try {
+    const out = path.join(root, 'cell', 'new-user')
+    fs.mkdirSync(out, { recursive: true })
+    const shy = enrichItem({ tag: 'button', aria: 'h1', x: 300, y: 100, topmost: true, hidden: true })
+    const ghost = enrichItem({ tag: 'button', aria: 'g1', x: 400, y: 100, topmost: true, hidden: true })
+    const { ui } = fakeApp({ dir: out, items: [shy, ghost], controlVisible: (state, hit) => hit === shy && state.lastMove?.x === shy.x })
+    const { explorer, rows } = explorerIn(root, 'explore', ui)
+    explorer.ensureDriver()
+    await explorer.explore(screensFor('creation'), 'explore')
+    const shyRow = rows().find((row) => row.label === 'h1')
+    const ghostRow = rows().find((row) => row.label === 'g1')
+    assert.equal(shyRow.hoveredFirst, true)
+    assert.equal(shyRow.clicked, true)
+    assert.equal(ghostRow.reached, false)
+    assert.match(ghostRow.unreached, /悬停以后也没显形/)
+  } finally {
+    cleanupTestTemp(root)
+  }
+})
+
+// ── M9 / 调试口 ──
+
+test('M9 网络失败记录：≥400 和 loadingFailed 记方法与地址；成功、data:、blob: 不记', () => {
+  const request = { method: 'GET', url: 'https://api.example.test/v1/models' }
+  const http = netFailureRow({ method: 'Network.responseReceived', params: { type: 'Fetch', response: { status: 404, url: request.url } } }, request)
+  assert.deepEqual([http.kind, http.status, http.method, http.url], ['http', 404, 'GET', request.url])
+  const failed = netFailureRow({ method: 'Network.loadingFailed', params: { errorText: 'net::ERR_BLOCKED_BY_CLIENT', canceled: false } }, request)
+  assert.deepEqual([failed.kind, failed.method, failed.errorText], ['failed', 'GET', 'net::ERR_BLOCKED_BY_CLIENT'])
+  assert.equal(netFailureRow({ method: 'Network.responseReceived', params: { response: { status: 200, url: request.url } } }, request), null)
+  assert.equal(netFailureRow({ method: 'Network.loadingFailed', params: {} }, { method: 'GET', url: 'data:image/png;base64,xx' }), null)
+  assert.equal(netFailureRow({ method: 'Network.loadingFailed', params: {} }, { method: 'GET', url: 'blob:file:///x' }), null)
+})
+
+test('调试口端口：只认 127.0.0.1 上 LISTEN 的', () => {
+  const text = 'Electron 123 u 30u IPv4 0x1 0t0 TCP 127.0.0.1:53211 (LISTEN)\nElectron 123 u 31u IPv6 0x2 0t0 TCP [::1]:5000 (LISTEN)\nElectron 123 u 32u IPv4 0x3 0t0 TCP 127.0.0.1:53211 (LISTEN)\n'
+  assert.deepEqual(parseLsofPorts(text), [53211])
+})
+
+test('命令行：档位 / 语言写错直接拒', () => {
+  const base = ['--world', 'new-user', '--out', '/x', '--inventory-dir', '/y']
+  assert.equal(parseCli([...base, '--mode', 'scan']).mode, 'scan')
+  assert.throws(() => parseCli([...base, '--mode', 'click-all']), /--mode/)
+  assert.throws(() => parseCli([...base, '--locale', 'fr']), /--locale/)
+})

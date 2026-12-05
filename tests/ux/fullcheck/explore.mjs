@@ -1,31 +1,46 @@
 #!/usr/bin/env node
-// 全量体检探查器（第一段）：当常驻驱动 `tests/ux/ui.mjs` 的客户端，不另写驱动。
+// 全量体检探查器：当常驻驱动 `tests/ux/ui.mjs` 的客户端，不另写驱动。
 //
 //   explore 模式：对每个功能名 `goto` → `snap` 拿当前屏真实可点清单 → 逐项「停指针 → 点前拍两张 → 点 → 点后取证」，
 //                 点开了弹层就再往里点一层（--depth 2），每项一行 jsonl。
-//   steps 模式：  按清点的 features.json 每个功能的 steps（清单 id）一步一张截图，像用户一样一步步点下去，记走没走通。
+//   popups 模式： 同 explore，但只点会开弹层的（aria-haspopup，或 --known-popups 给的上一轮记过会开弹层的），量弹层、按 Esc 关掉；不往里点。
+//   scan 模式：   每屏只做 goto → snap → 版面检测 → axe → 截图，一个都不点。
+//   steps 模式：  按功能清单（features.v2.json）每个新手必会功能的步骤一步一张截图，像用户一样一步步点下去，记走没走通。
 //
 //   node tests/ux/fullcheck/explore.mjs --world new-user|old-user|connected --out <证据目录> --inventory-dir <清点目录>
-//        [--mode explore|steps|both] [--features library,canvas-node:video] [--ids <清单 id,…>] [--depth 2] [--size 1100x720] [--fresh] [--down]
-//   驱动没起就按 --world 的开关自己 up（证据目录 = --out）；--down 跑完收掉。整条命令套 gates 锁跑。
+//        [--mode explore|popups|scan|steps|both] [--locale zh|en] [--theme light|dark] [--size 1100x720]
+//        [--features library,canvas-node:video] [--ids <清单 id,…>] [--depth 2] [--budget-ms 480000]
+//        [--drifters <文件>] [--known-popups <explore.jsonl,…>] [--steps-out <步骤图目录>] [--fresh] [--down]
+//   驱动没起就按 --world / --locale / --theme / --size 自己 up（证据目录 = --out）；--down 跑完收掉。整条命令套 gates 锁跑。
+//   --budget-ms：到点就在行边界停（退出码 3 = 还没跑完，下一段接着跑；0 = 跑完），配合断点续跑把一个世界切成 ≤10 分钟的几段。
 //
 // 规矩（任务书 §2–§4）：
 //   · 只点 snap 列出来、且点在它自己身上的东西（中心点最顶层是它）；不按清单文字推定位器去硬点。
 //   · 读页面只用 `read` 只读探针（probes.mjs）；不用 read 改状态、不调 store、不灌 localStorage。
+//     网络失败和 axe 走 App 自带的调试口旁路（cdp.mjs），也只听、只读。
 //   · 三个世界都用驱动自己的开关起（WORLDS）；connected 世界里的「已出图」等状态只能经 goto（_shell.mjs 出口像用户一样点）造出来。
 //   · risk=external 不点只记目标；risk=spend 只在 connected 点；risk=destructive 点完按撤销、记能不能恢复。
-//   · 断点续跑：结果按 key 追加进 <out>/explore.jsonl / steps.jsonl，重跑跳过已有的 key（--fresh 从头来）。
+//     清单风险标错的在 <清点目录>/risk-overrides.json 里改正（M12），先读它。
+//   · 有真弹层开着时只点最上层弹层里的；底下那页的记「背后有弹层」（M2），不算没到达。
+//   · 断点续跑：结果按 key 追加进 <out>/explore.jsonl / steps.jsonl，重跑跳过已有的 key 和跑完的屏（--fresh 从头来）。
+import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { FEATURES } from '../verifyFeatures.mjs'
+import { LOCALES } from '../uiDriverOptions.mjs'
+import { uiText } from '../full-walk/invariants.mjs'
 import { createUiClient, DriverDesync } from './uiClient.mjs'
-import { DIGEST_EXPR, ENRICH_EXPR, feelExpr } from './probes.mjs'
+import { DIGEST_EXPR, ENRICH_EXPR, controlAtExpr, feelExpr } from './probes.mjs'
+import { findBrowserEndpoint, runAxe } from './cdp.mjs'
 import {
-  borrowedInventoryRisks, buildInventoryIndex, classifyRisk, confirmDialogOpened, diffDigest, escClosed, focusReturned, iconOnlyWithoutName,
-  judgeClick, matchInventory, popupOpened, queueRank, riskPolicy, selectedLike, undoRestored, unreachedReason,
+  applyRiskOverrides, borrowedInventoryRisks, buildInventoryIndex, classifyRisk, confirmDialogOpened, diffDigest, escClosed, iconOnlyWithoutName,
+  judgeClick, matchInventory, popupOpened, queueRank, riskPolicy, scopeOf, selectedLike, undoRestored, unreachedReason,
 } from './judge.mjs'
 import { shotDelta } from './shotDiff.mjs'
+
+const HERE = path.dirname(fileURLToPath(import.meta.url))
 
 /** 三个世界 = 驱动自己的开关（任务书 §2）。新用户 / 老用户世界驱动不挂网络守卫，这里给 App 进程补上产品自带的测试网络守卫和关自动更新。 */
 export const WORLDS = Object.freeze({
@@ -34,11 +49,16 @@ export const WORLDS = Object.freeze({
   connected: { up: ['--vendor', 'fake-apimart', '--vendor-pending', '1'], env: {} },
 })
 
+export const MODES = Object.freeze(['explore', 'popups', 'scan', 'steps', 'both'])
+
 const GENERIC_HOOKS = new Set(['data-state', 'data-testid', 'data-active', 'data-disabled', 'data-selected', 'data-position', 'data-size', 'data-variant', 'data-orientation', 'data-expanded', 'data-side', 'data-align', 'data-highlighted', 'data-radix-collection-item'])
 const SHELL_TOP = 46
 const SHELL_RAIL = 52
 // 一屏里重置到第 2 次就不再点剩下的（每次重置要 up + 走回这一屏，共享锁下约 3 分钟；任务书「卡住 3 次就停」）。
 const MAX_RESETS_PER_SCREEN = 2
+// 一屏里「回来就不见」的还原梯子最多试几次（每次最贵是换新项目，约 20 秒）。
+const MAX_DRIFT_LADDERS_PER_SCREEN = 4
+export const EXIT_BUDGET = 3
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const label = (item) => (item.aria || item.text || item.ph || '').replace(/\s+/g, ' ').trim().slice(0, 48)
@@ -58,7 +78,9 @@ const readFrom = (file, offset) => {
 const readJsonl = (file) => {
   try { return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)) } catch { return [] }
 }
+const readJson = (file, fallback) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return fallback } }
 const safeName = (text) => String(text).replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/-+/g, '-').slice(0, 60)
+const isLeaveProject = (item) => queueRank(item, 'none') === 3
 
 /** 屏上一项的稳定身份：标签 + 角色 + 名字（没名字用 data-* 钩子），同名的按出现顺序编号。 */
 export function keyItems(items, prefix) {
@@ -80,19 +102,37 @@ function joinSnap(snap, enriched) {
   })
 }
 
-function parseCli(argv) {
+/** 一项在这一屏归谁（M2）。对不上补全探针的 snap 项没有层信息，按「该点」算。 */
+const withScope = (items, topLayer) => items.map((item) => ({ ...item, scope: item.unmatched ? 'in-scope' : scopeOf(item, topLayer?.id ?? null) }))
+
+/** popups 档点哪些：这一屏该点的里，自己声明会开弹层（aria-haspopup）或上一轮记过它开出了弹层的。纯函数，单测喂第一段数据。 */
+export function popupQueue(items, knownPopupKeys = new Set()) {
+  return items.filter((item) => item.scope !== 'behind-layer' && ((item.hasPopup && item.hasPopup !== 'false') || knownPopupKeys.has(item.key)))
+}
+
+/** 上一轮的 explore.jsonl 里真开出了新弹层的行（M4 之后的口径：弹层类数变多，不算 aria-expanded）。 */
+export function knownPopupKeysFrom(rows) {
+  return new Set(rows.filter((row) => row.clicked && row.popup && (row.popup.layers?.length ?? 0) > 0).map((row) => row.key))
+}
+
+export function parseCli(argv) {
   const { values } = parseArgs({
     args: argv,
     options: {
       world: { type: 'string' }, out: { type: 'string' }, 'inventory-dir': { type: 'string' },
       mode: { type: 'string', default: 'explore' }, features: { type: 'string' }, ids: { type: 'string' },
+      locale: { type: 'string', default: 'zh' }, theme: { type: 'string', default: 'light' },
       depth: { type: 'string', default: '2' }, size: { type: 'string', default: '1100x720' }, fresh: { type: 'boolean', default: false },
       'max-children': { type: 'string', default: '24' }, 'no-restart': { type: 'boolean', default: false }, down: { type: 'boolean', default: false },
+      'budget-ms': { type: 'string', default: '0' }, drifters: { type: 'string' }, 'known-popups': { type: 'string' }, 'steps-out': { type: 'string' },
+      'features-file': { type: 'string' },
     },
   })
   if (!WORLDS[values.world]) throw new Error(`--world 只能是 ${Object.keys(WORLDS).join(' / ')}`)
+  if (!MODES.includes(values.mode)) throw new Error(`--mode 只能是 ${MODES.join(' / ')}`)
+  if (!LOCALES[values.locale]) throw new Error(`--locale 只能是 ${Object.keys(LOCALES).join(' / ')}`)
   if (!values.out) throw new Error('要 --out <证据目录>（和 up --out 同一个）')
-  if (!values['inventory-dir']) throw new Error('要 --inventory-dir <清点目录>（含 inventory.json / features.json）')
+  if (!values['inventory-dir']) throw new Error('要 --inventory-dir <清点目录>（含 inventory.json / features.v2.json / risk-overrides.json）')
   return values
 }
 
@@ -115,33 +155,67 @@ export function screensFor(spec) {
   })
 }
 
-class Explorer {
-  constructor(options) {
+/** 功能清单：优先 features.v2.json（第二段按现在的界面改过的步骤），没有才用原件。 */
+export function loadFeatures(inventoryDir, explicit) {
+  const file = explicit ?? [path.join(inventoryDir, 'features.v2.json'), path.join(inventoryDir, 'features.json')].find((f) => fs.existsSync(f))
+  const json = JSON.parse(fs.readFileSync(file, 'utf8'))
+  return { file, list: Array.isArray(json) ? json : json.features }
+}
+
+export class Explorer {
+  constructor(options, deps = {}) {
     this.o = options
     this.world = options.world
     this.out = path.resolve(options.out)
     this.itemsDir = path.join(this.out, 'items')
     fs.mkdirSync(this.itemsDir, { recursive: true })
     this.env = { ...process.env, ...WORLDS[this.world].env }
-    this.ui = createUiClient({ env: this.env, journal: (entry) => fs.appendFileSync(path.join(this.out, 'explore-client.jsonl'), `${JSON.stringify(entry)}\n`) })
-    const inventory = JSON.parse(fs.readFileSync(path.join(options['inventory-dir'], 'inventory.json'), 'utf8'))
+    this.ui = deps.ui ?? createUiClient({ env: this.env, journal: (entry) => fs.appendFileSync(path.join(this.out, 'explore-client.jsonl'), `${JSON.stringify(entry)}\n`) })
+    this.feel = deps.feelExpr ?? feelExprCache
+    this.sleep = deps.sleep ?? sleep
+    this.locale = LOCALES[options.locale ?? 'zh']
+    this.text = (key) => uiText(this.locale, key)
+    const inventoryDir = options['inventory-dir']
+    const inventory = readJson(path.join(inventoryDir, 'inventory.json'), [])
     this.inventory = Array.isArray(inventory) ? inventory : inventory.items
     this.index = buildInventoryIndex(this.inventory)
     this.byId = new Map(this.inventory.map((entry) => [entry.id, entry]))
+    // 风险改正表（M12）：先读它，按 id 的覆盖清单风险，按词典键的在当前语言下按名字覆盖。
+    this.overridesFile = path.join(inventoryDir, 'risk-overrides.json')
+    const overrides = applyRiskOverrides(readJson(this.overridesFile, null), (id) => this.byId.get(id)?.risk, this.text)
+    this.riskOf = overrides.riskOf
+    this.nameOverrides = overrides.nameOverrides
+    // 回来就不见的控件（M1）：这一格里量出来的，按 key 记在格子目录的 drifters.json，各世界共用，下次排到这一屏靠后。
+    this.driftersFile = options.drifters ? path.resolve(options.drifters) : path.join(path.dirname(this.out), 'drifters.json')
+    this.drifters = new Map(Object.entries(readJson(this.driftersFile, {}).keys ?? {}))
+    this.knownPopups = new Set()
+    for (const file of String(options['known-popups'] ?? '').split(',').filter(Boolean)) for (const key of knownPopupKeysFrom(readJsonl(file))) this.knownPopups.add(key)
     this.ids = options.ids ? new Set(options.ids.split(',')) : null
-    this.depth = Number(options.depth)
-    this.maxChildren = Number(options['max-children'])
+    this.depth = Number(options.depth ?? 2)
+    this.maxChildren = Number(options['max-children'] ?? 24)
+    this.deadline = Number(options['budget-ms'] ?? 0) > 0 ? Date.now() + Number(options['budget-ms']) : Infinity
+    this.stoppedForBudget = false
     this.restarts = 0
     this.stuck = []
     this.resets = []
     this.freshProjects = []
+    this.ladders = []
+    this.netFile = path.join(this.out, 'net-failures.jsonl')
+    this.netWatcher = null
+    this.watchedPid = null
+  }
+
+  outOfTime() {
+    if (Date.now() < this.deadline) return false
+    this.stoppedForBudget = true
+    return true
   }
 
   upArgs() {
-    return [...WORLDS[this.world].up, '--size', this.o.size, '--out', this.out]
+    return [...WORLDS[this.world].up, '--locale', this.o.locale ?? 'zh', '--theme', this.o.theme ?? 'light', '--size', this.o.size, '--out', this.out]
   }
 
-  /** 驱动在不在、是不是隔离资料、尺寸对不对；不在就按这个世界的开关起一个。 */
+  /** 驱动在不在、是不是隔离资料、尺寸 / 语言 / 主题对不对；不在就按这个世界的开关起一个。 */
   ensureDriver() {
     let doctor = null
     try { doctor = this.ui.doctor() } catch (error) { if (!(error instanceof DriverDesync)) throw error }
@@ -155,10 +229,26 @@ class Explorer {
   adopt(doctor) {
     if (!/^isolated/.test(doctor.profile ?? '')) throw new Error(`拒跑：驱动不是隔离资料（${doctor.profile}）。探查器只在一次性资料里点。`)
     if (doctor.size !== this.o.size) throw new Error(`驱动尺寸 ${doctor.size} ≠ ${this.o.size}`)
+    if (doctor.locale && doctor.locale !== this.locale) throw new Error(`驱动语言 ${doctor.locale} ≠ ${this.locale}`)
+    if (doctor.theme && doctor.theme !== (this.o.theme ?? 'light')) throw new Error(`驱动主题 ${doctor.theme} ≠ ${this.o.theme}`)
     this.doctor = doctor
-    this.errorsLog = path.join(doctor.out, 'errors.log')
-    this.networkLog = path.join(doctor.out, 'network.jsonl')
+    this.errorsLog = path.join(doctor.out ?? this.out, 'errors.log')
+    this.networkLog = path.join(doctor.out ?? this.out, 'network.jsonl')
+    this.startNetWatch(doctor.ours?.appPid)
     return doctor
+  }
+
+  /** M9：App 换了进程（up / 重启 / 重置）就重挂网络旁路（cdp.mjs watch 子进程，只听不发）。 */
+  startNetWatch(pid) {
+    if (!pid || pid === this.watchedPid) return
+    this.stopNetWatch()
+    this.watchedPid = pid
+    this.netWatcher = spawn(process.execPath, [path.join(HERE, 'cdp.mjs'), 'watch', String(pid), this.netFile], { stdio: 'ignore' })
+  }
+
+  stopNetWatch() {
+    try { this.netWatcher?.kill('SIGTERM') } catch { /* 已经没了 */ }
+    this.netWatcher = null
   }
 
   /** 驱动失步 / 卡死：down → up（同一世界开关）。第 3 次就停（任务书停点：卡住 3 次）。 */
@@ -203,29 +293,33 @@ class Explorer {
     return { ok: true, at: reply.at, shot: reply.shot }
   }
 
-  /** 当前屏：snap（真实可点清单）+ 补全探针，对齐成一张表。 */
+  /** 当前屏：snap（真实可点清单）+ 补全探针，对齐成一张表；每项带 scope（M2）。 */
   scan(prefix) {
     const snap = this.ui.snap()
     const enriched = this.read(ENRICH_EXPR)
-    const joined = keyItems(joinSnap(snap, enriched.items), prefix)
+    const topLayer = enriched.topLayer ?? null
+    const joined = withScope(keyItems(joinSnap(snap, enriched.items), prefix), topLayer)
     const snapKeys = new Set(joined.map((item) => `${item.tag}@${item.x},${item.y}`))
-    const outsideSnap = enriched.items.filter((item) => !snapKeys.has(`${item.tag}@${item.x},${item.y}`))
-    return { snap, items: joined, outsideSnap, pointerOnly: enriched.pointerOnly ?? [], viewport: { width: enriched.vw, height: enriched.vh }, truncated: snap.length >= 140 }
+    const outsideSnap = withScope(enriched.items.filter((item) => !snapKeys.has(`${item.tag}@${item.x},${item.y}`)), topLayer)
+    return { snap, items: joined, outsideSnap, pointerOnly: enriched.pointerOnly ?? [], viewport: { width: enriched.vw, height: enriched.vh }, truncated: snap.length >= 140, topLayer }
   }
 
-  // ── explore 模式 ──────────────────────────────────────────────────────────────
+  // ── explore / popups / scan 三档共用的进屏和记行 ─────────────────────────────────────
 
-  async explore(screens) {
+  async explore(screens, mode = 'explore') {
     const file = path.join(this.out, 'explore.jsonl')
     const screenFile = path.join(this.out, 'screens.jsonl')
     if (this.o.fresh) for (const f of [file, screenFile]) fs.rmSync(f, { force: true })
     const done = new Set(readJsonl(file).map((row) => row.key))
+    const finishedScreens = new Set(readJsonl(screenFile).filter((row) => row.finished || row.reached === false).map((row) => row.screen))
     this.clickedSig = new Map(readJsonl(file).filter((row) => row.clicked && row.sig).map((row) => [row.sig, row.key]))
     const write = (row) => {
-      fs.appendFileSync(file, `${JSON.stringify(row)}\n`)
+      fs.appendFileSync(file, `${JSON.stringify({ ...row, mode })}\n`)
       done.add(row.key)
     }
     for (const screen of screens) {
+      if (finishedScreens.has(screen.id)) continue
+      if (this.outOfTime()) return
       const prefix = `${screen.id} | `
       const started = Date.now()
       let base
@@ -247,25 +341,46 @@ class Explorer {
         base.freshProject = firstError
       }
       const feel = this.safeFeel(`${screen.id}`)
-      const queue = this.orderQueue(base.scan.items)
+      const axe = mode === 'scan' ? await this.safeAxe() : undefined
+      const inScope = base.scan.items.filter((item) => item.scope === 'in-scope')
+      const behind = base.scan.items.filter((item) => item.scope === 'behind-layer')
       fs.appendFileSync(screenFile, `${JSON.stringify({
         world: this.world, screen: screen.id, reached: true, at: base.goto.at, shot: base.shot, freshProjectAfter: base.freshProject ?? null, snapCount: base.scan.snap.length, snapTruncated: base.scan.truncated,
-        outsideSnap: base.scan.outsideSnap.map((item) => ({ tag: item.tag, role: item.role, label: label(item), x: item.x, y: item.y, inSnapSelector: item.inSnapSelector })),
-        pointerOnly: base.scan.pointerOnly, feel: feel?.findings ?? null,
+        topLayer: base.scan.topLayer, inScope: inScope.length, behindLayer: behind.length,
+        outsideSnap: base.scan.outsideSnap.map((item) => ({ tag: item.tag, role: item.role, label: label(item), x: item.x, y: item.y, inSnapSelector: item.inSnapSelector, scope: item.scope })),
+        pointerOnly: base.scan.pointerOnly, feel: feel?.findings ?? null, axe,
       })}\n`)
+      // 背后有弹层的（M2）：单记一类，不算没到达，也不点。
+      for (const item of behind) {
+        if (done.has(item.key)) continue
+        write(this.baseRow(screen, item, { reached: null, scope: 'behind-layer', behind: item.coverLayerDesc ?? base.scan.topLayer?.desc ?? null }))
+      }
       // 截断 / 口径外的也各记一行（没到达），覆盖率才算得清。
       for (const item of keyItems(base.scan.outsideSnap, `${prefix}(snap外) `)) {
         if (done.has(item.key)) continue
-        write(this.baseRow(screen, item, { reached: false, unreached: item.inSnapSelector ? 'snap 里没有（snap 截断到 140 项）' : 'snap 里没有（snap 口径外的角色：switch / checkbox / combobox…）' }))
+        if (item.scope === 'behind-layer') write(this.baseRow(screen, item, { reached: null, scope: 'behind-layer', behind: item.coverLayerDesc ?? base.scan.topLayer?.desc ?? null }))
+        else write(this.baseRow(screen, item, { reached: false, unreached: item.inSnapSelector ? 'snap 里没有（snap 截断到 140 项）' : 'snap 里没有（snap 口径外的角色：switch / checkbox / combobox…）' }))
       }
       for (const item of base.scan.pointerOnly.map((p, i) => ({ ...p, key: `${prefix}(只有指针手势) ${p.tag}:${label(p) || hookSig(p.data) || '?'}#${i + 1}` }))) {
         if (done.has(item.key)) continue
         write(this.baseRow(screen, item, { reached: false, unreached: 'snap 里没有（只有 cursor:pointer，没有可交互角色）' }))
       }
+      const clickable = mode === 'scan' ? [] : mode === 'popups' ? popupQueue(inScope, this.knownPopups) : inScope
+      const clickableKeys = new Set(clickable.map((item) => item.key))
+      // scan / popups 不点的那些：到达与否照记（按点前的样子判），不点。
+      for (const item of inScope.filter((candidate) => !clickableKeys.has(candidate.key))) {
+        if (done.has(item.key)) continue
+        write(this.unclickedRow(screen, item, mode === 'scan' ? 'scan 档：只扫不点' : 'popups 档：只点会开弹层的'))
+      }
+      const queue = this.orderQueue(clickable)
       let current = base
       this.screenResets = 0
+      this.screenLadders = 0
+      this.lastRow = null
+      let complete = true
       for (const key of queue) {
         if (done.has(key)) continue
+        if (this.outOfTime()) { complete = false; break }
         if (this.screenResets >= MAX_RESETS_PER_SCREEN) {
           for (const rest of queue.filter((k) => !done.has(k))) write(this.baseRow(screen, { key: rest }, { reached: false, unreached: `被挡住（这一屏已重置 ${MAX_RESETS_PER_SCREEN} 次，剩下的不再点）` }))
           break
@@ -275,32 +390,59 @@ class Explorer {
           for (const rest of queue.filter((k) => !done.has(k))) write(this.baseRow(screen, { key: rest }, { reached: false, unreached: '被挡住（goto 回不到这一屏）' }))
           break
         }
-        const item = current.scan.items.find((candidate) => candidate.key === key)
+        let item = current.scan.items.find((candidate) => candidate.key === key)
         if (!item) {
-          write(this.baseRow(screen, { key }, { reached: false, unreached: 'snap 里没有（回到这一屏后它不见了）' }))
+          const restored = await this.restoreDrift(screen, key)
+          if (restored) {
+            current = restored
+            item = current.scan.items.find((candidate) => candidate.key === key)
+          }
+        }
+        if (!item) {
+          write(this.baseRow(screen, { key }, { reached: false, unreached: 'snap 里没有（回到这一屏后它不见了）', drifter: this.lastRow?.key ?? null }))
+          continue
+        }
+        if (item.scope === 'behind-layer') {
+          write(this.baseRow(screen, item, { reached: false, unreached: `回到这一屏后它在弹层后面（${item.coverLayerDesc ?? current.scan.topLayer?.desc ?? '?'}）`, drifter: this.lastRow?.key ?? null }))
           continue
         }
         const row = await this.probe(screen, item, current, null)
         write(row)
-        this.lastKey = row.key
+        if (row.clicked) this.lastRow = row
         current.stale = row.stale
-        if (row.children?.length && this.depth >= 2) {
+        if (mode === 'explore' && row.children?.length && this.depth >= 2) {
           for (const child of row.children.slice(0, this.maxChildren)) {
             if (done.has(child.key)) continue
+            if (this.outOfTime()) { complete = false; break }
             current = await this.ensureBaseline(screen, current)
             if (!current) break
             write(await this.probeChild(screen, item, child, current))
             current.stale = false
           }
         }
+        if (!complete) break
       }
-      fs.appendFileSync(screenFile, `${JSON.stringify({ world: this.world, screen: screen.id, finished: true, ms: Date.now() - started })}\n`)
+      if (!complete || this.stoppedForBudget) return
+      fs.appendFileSync(screenFile, `${JSON.stringify({ world: this.world, screen: screen.id, finished: true, ms: Date.now() - started, mode })}\n`)
     }
   }
 
-  /** 先点不改东西的，删除 / 覆盖类放最后（一次性资料，但别让它先把后面要点的东西删了）。 */
+  /** scan / popups 档里不点的项：按点前的样子记到达与否。 */
+  unclickedRow(screen, item, why) {
+    const row = this.baseRow(screen, item, { reached: true, clicked: false, skip: why, noName: iconOnlyWithoutName(item), disabled: Boolean(item.disabled) })
+    if (item.offscreenX) return { ...row, reached: false, unreached: '被挡住（中心点在窗口外）' }
+    if (!item.topmost) return { ...row, reached: false, unreached: item.scrollClipped ? '在滚动区外（要滚动才看得见）' : '被挡住', coveredBy: item.coveredBy }
+    if (item.hidden) return { ...row, reached: false, unreached: 'snap 列出但看不见（悬停才显形，这一档不悬停）' }
+    return row
+  }
+
+  /**
+   * 先点普通的；已知回来就不见的（drifters）、destructive、会离开本项目的依次往后（judge.queueRank）。
+   * drifters 是这一格前面的世界 / 前一段量出来的（restoreDrift 记的），按 key 认。
+   */
   orderQueue(items) {
-    return [...items].sort((a, b) => queueRank(a) - queueRank(b)).map((item) => item.key)
+    const rank = (item) => queueRank(item, classifyRisk(item, [], this.nameOverrides).risk, this.drifters)
+    return [...items].map((item, i) => ({ item, i, r: rank(item) })).sort((a, b) => a.r - b.r || a.i - b.i).map(({ item }) => item.key)
   }
 
   /** 换下一屏之前按两下 Esc：上一屏点开的弹层 / 确认卡留着会盖住下一屏的 goto（2026-12-05 冒烟：花钱确认卡没关，后三屏全超时）。 */
@@ -340,11 +482,60 @@ class Explorer {
     // 回项目库之前先收起（还在生成页上才有这颗钮）。
     const collapsedTimeline = this.collapseGenerationTimeline()
     const home = this.goto({ name: 'library', args: [] })
-    fs.appendFileSync(path.join(this.out, 'restarts.log'), `${new Date().toISOString()} [fresh-project] ${screen.id}（上一个点的是「${this.lastKey ?? '—'}」${collapsedTimeline ? '；先收起了生成页时间轴' : ''}）：${String(why).slice(0, 200)}\n`)
+    fs.appendFileSync(path.join(this.out, 'restarts.log'), `${new Date().toISOString()} [fresh-project] ${screen.id}（上一个点的是「${this.lastRow?.key ?? '—'}」${collapsedTimeline ? '；先收起了生成页时间轴' : ''}）：${String(why).slice(0, 200)}\n`)
     if (!home.ok) return { goto: home }
     const next = await this.enterScreen(screen)
-    if (next.goto.ok) this.freshProjects.push({ at: new Date().toISOString(), screen: screen.id, why: String(why).slice(0, 200), lastKey: this.lastKey ?? null })
+    if (next.goto.ok) this.freshProjects.push({ at: new Date().toISOString(), screen: screen.id, why: String(why).slice(0, 200), lastKey: this.lastRow?.key ?? null })
     return next
+  }
+
+  /**
+   * M1「回到这一屏后它不见了」的还原梯子：上一个点的控件改了这一屏（整窗开关、内容变了），goto 回来要点的东西不在了。
+   * 像用户一样依次试：① 原处那颗控件还在（同标签同角色）就再点一次（开关点回去）→ 重进这一屏；② 换一个新项目重进。
+   * 还原得回来就接着点；回不来的按 key 记进格子的 drifters.json，这一格后面的世界和下一段把它排到这一屏靠后。
+   * 同一个肇事者只试一次，一屏最多试 MAX_DRIFT_LADDERS_PER_SCREEN 次。返回新的 current，或 null。
+   */
+  async restoreDrift(screen, key) {
+    const culprit = this.lastRow
+    if (!culprit || this.screenLadders >= MAX_DRIFT_LADDERS_PER_SCREEN || this.ladders.some((entry) => entry.culprit === culprit.key)) return null
+    this.screenLadders += 1
+    const ladder = { at: new Date().toISOString(), screen: screen.id, culprit: culprit.key, missing: key, tried: [], restoredBy: null }
+    this.ladders.push(ladder)
+    const has = (state) => state?.goto?.ok && state.scan.items.some((candidate) => candidate.key === key)
+    let state = null
+    try {
+      if (culprit.verdict === 'alive' && !culprit.popup?.layers?.length && culprit.risk !== 'destructive' && !isLeaveProject(culprit)) {
+        const again = this.read(controlAtExpr(culprit.x, culprit.y, culprit.tag, culprit.role))
+        if (again?.found) {
+          ladder.tried.push('re-click')
+          this.ui.click(`xy:${again.x},${again.y}`)
+          await this.sleep(300)
+          this.clearLeftovers()
+          state = await this.enterScreen(screen)
+          if (has(state)) ladder.restoredBy = 're-click'
+        }
+      }
+      if (!ladder.restoredBy) {
+        ladder.tried.push('fresh-project')
+        state = await this.enterInFreshProject(screen, `M1：点了「${culprit.key}」之后「${key}」不见了`)
+        if (has(state)) ladder.restoredBy = 'fresh-project'
+      }
+    } catch (error) {
+      if (/按停点停下/.test(error.message)) throw error
+      ladder.error = String(error.message).slice(0, 200)
+    }
+    this.recordDrifter(culprit, ladder)
+    fs.appendFileSync(path.join(this.out, 'drift-ladders.jsonl'), `${JSON.stringify(ladder)}\n`)
+    return state?.goto?.ok ? state : null
+  }
+
+  recordDrifter(culprit, ladder) {
+    const file = readJson(this.driftersFile, { keys: {} })
+    file.keys ??= {}
+    file.keys[culprit.key] = { world: this.world, screen: ladder.screen, restoredBy: ladder.restoredBy, missing: ladder.missing, at: ladder.at }
+    fs.mkdirSync(path.dirname(this.driftersFile), { recursive: true })
+    fs.writeFileSync(this.driftersFile, `${JSON.stringify(file, null, 2)}\n`)
+    this.drifters.set(culprit.key, file.keys[culprit.key])
   }
 
   /** 上一次点击改了这一屏（换了页、开着弹层、状态变了）→ 重新 goto + snap。 */
@@ -366,7 +557,7 @@ class Explorer {
       next = await this.enterInFreshProject(screen, next.goto.error)
       if (next.goto.ok) return next
       this.screenResets = (this.screenResets ?? 0) + 1
-      this.reset(`goto ${screen.id} 回不到这一屏（上一个点的是「${this.lastKey ?? '—'}」）：${String(next.goto.error).slice(0, 200)}`)
+      this.reset(`goto ${screen.id} 回不到这一屏（上一个点的是「${this.lastRow?.key ?? '—'}」）：${String(next.goto.error).slice(0, 200)}`)
       next = await this.enterScreen(screen)
       return next.goto.ok ? next : null
     } catch (error) {
@@ -377,7 +568,7 @@ class Explorer {
 
   /** 不是驱动卡死、只是点乱了回不去：重起同一个世界，不算「卡住」，另记 resets。 */
   reset(reason) {
-    this.resets.push({ at: new Date().toISOString(), reason, lastKey: this.lastKey ?? null })
+    this.resets.push({ at: new Date().toISOString(), reason, lastKey: this.lastRow?.key ?? null })
     fs.appendFileSync(path.join(this.out, 'restarts.log'), `${new Date().toISOString()} [reset] ${reason}\n`)
     try { this.ui.down() } catch { /* 已经没了 */ }
     const up = this.ui.up(this.upArgs())
@@ -387,7 +578,23 @@ class Explorer {
 
   /** _feel.mjs 的版面检测（整页一次）。量具自己出错不算产品问题，记 null。 */
   safeFeel(name) {
-    try { return this.read(feelExprCache.replace('"label":"fullcheck"', `"label":${JSON.stringify(name)}`)) } catch { return null }
+    if (!this.feel) return null
+    try { return this.read(this.feel.replace('"label":"fullcheck"', `"label":${JSON.stringify(name)}`)) } catch { return null }
+  }
+
+  /** scan 档的 axe：经调试口旁路在隔离世界里跑（cdp.mjs）。没找到调试口 / 跑错了记原因，不算产品问题。 */
+  async safeAxe() {
+    const pid = this.doctor?.ours?.appPid
+    if (!pid) return { error: '没有 App 进程号' }
+    try {
+      this.endpoint ??= await findBrowserEndpoint(pid)
+      if (!this.endpoint || this.endpointPid !== pid) { this.endpoint = await findBrowserEndpoint(pid); this.endpointPid = pid }
+      if (!this.endpoint) return { error: '没找到浏览器调试口' }
+      const result = await runAxe(this.endpoint.ws, {})
+      return { violations: result.violations }
+    } catch (error) {
+      return { error: String(error.message).slice(0, 200) }
+    }
   }
 
   baseRow(screen, item, extra = {}) {
@@ -405,16 +612,29 @@ class Explorer {
     const t0 = Date.now()
     const inventory = matchInventory(item, this.index)
     if (this.ids && !inventory.some(({ id }) => this.ids.has(id))) return this.baseRow(screen, item, { reached: true, clicked: false, skip: '不在 --ids 范围' })
-    const risk = classifyRisk(item, borrowedInventoryRisks(inventory, (id) => this.byId.get(id)?.risk))
+    const risk = classifyRisk(item, borrowedInventoryRisks(inventory, this.riskOf), this.nameOverrides)
     const policy = riskPolicy(risk.risk, this.world, item)
     const sig = `${item.tag}|${item.role}|${label(item)}|${hookSig(item.data)}|${Math.round(item.x / 8)}|${Math.round(item.y / 8)}`
     const row = this.baseRow(screen, item, {
       reached: true, sig, risk: risk.risk, riskWhy: risk.why, disabled: Boolean(item.disabled), noName: iconOnlyWithoutName(item), title: item.title || '',
       parent: parent?.key ?? null, shellArea: item.y <= SHELL_TOP ? 'topbar' : item.x <= SHELL_RAIL ? 'rail' : null,
     })
-    if (item.hidden) return { ...row, reached: false, unreached: 'snap 列出但看不见（透明 / visibility:hidden）' }
     if (item.offscreenX) return { ...row, reached: false, unreached: '被挡住（中心点在窗口外）' }
-    if (!item.topmost) return { ...row, reached: false, unreached: '被挡住', coveredBy: item.coveredBy }
+    if (item.hidden) {
+      // M3：悬停才显形的（项目卡、片段上的操作）先把指针停上去再看；还是看不见才记没到达。
+      try {
+        this.ui.move(item.x, item.y)
+        await this.sleep(350)
+        const now = this.read(controlAtExpr(item.x, item.y, item.tag, item.role))
+        if (!now?.found || !now.visible) return { ...row, reached: false, unreached: 'snap 列出但看不见（悬停以后也没显形）' }
+        row.hoveredFirst = true
+        item = { ...item, topmost: true }
+      } catch (error) {
+        if (error instanceof DriverDesync) throw error
+        return { ...row, reached: false, unreached: 'snap 列出但看不见（悬停时出错）', error: String(error.message).slice(0, 200) }
+      }
+    }
+    if (!item.topmost) return { ...row, reached: false, unreached: item.scrollClipped ? '在滚动区外（要滚动才看得见）' : '被挡住', coveredBy: item.coveredBy }
     if (!policy.click) return { ...row, clicked: false, skip: policy.reason, target: item.href || null }
     const dupOf = this.clickedSig.get(sig)
     if (dupOf && !parent) return { ...row, clicked: false, dupOf, skip: '同一控件已在别的屏点过' }
@@ -423,10 +643,11 @@ class Explorer {
     const stem = `${String(Date.now()).slice(-7)}-${safeName(label(item) || hookSig(item.data) || item.tag)}`
     const errOffset = fileSize(this.errorsLog)
     const netOffset = fileSize(this.networkLog)
+    const failOffset = fileSize(this.netFile)
     const timelineCollapsedBefore = this.generationTimelineCollapsed()
     try {
       this.ui.move(item.x, item.y)
-      await sleep(450)
+      await this.sleep(450)
       const idleA = this.digest()
       const idle = this.shotTo(dir, `${stem}.idle`)
       const before = this.shotTo(dir, `${stem}.before`)
@@ -437,7 +658,7 @@ class Explorer {
       const afterDigest = this.digest()
       const changed = diffDigest(idleB, afterDigest)
       const idleChanged = diffDigest(idleA, idleB)
-      const focusOnTarget = Boolean(afterDigest.active && focusReturned(afterDigest.active, item))
+      const focusOnTarget = Boolean(afterDigest.active && focusOn(afterDigest.active, item))
       const shot = shotDelta({ before, after, idle, targetRect: item.rect, excludeRects: [...(idleB.tips ?? []), ...(afterDigest.tips ?? [])], viewport: current.scan.viewport })
       const verdict = judgeClick({
         target: { disabled: item.disabled, editable: item.editable || item.tag === 'select', selectedLike: selectedLike(item) },
@@ -450,7 +671,7 @@ class Explorer {
       })
       if (verdict.verdict === 'suspect-dead') row.deadExpected = row.expected
       this.clickedSig.set(sig, row.key)
-      // 弹层：开了就量它（出窗 / 版面检测）、收集里面的一层子项、按 Esc 看关不关、焦点回不回。
+      // 弹层：真开出了新弹层（M4：只认弹层类数变多）才量它（出窗 / 版面检测）、收集里面的一层子项、按 Esc 看关不关。
       if (popupOpened(idleB, afterDigest)) {
         const prior = new Set((idleB.layers ?? []).map((layer) => `${layer.role}:${layer.label}`))
         const fresh = (afterDigest.layers ?? []).filter((layer) => !prior.has(`${layer.role}:${layer.label}`))
@@ -459,12 +680,19 @@ class Explorer {
         if (feel?.findings) row.popup.feel = feel.findings.filter((finding) => fresh.some((layer) => finding.rects?.some((rect) => inside({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }, layer.rect)))).map((finding) => ({ rule: finding.rule, text: finding.text?.map((t) => t.slice(0, 40)), detail: finding.detail ?? null }))
         if (!parent && fresh.length) {
           const inner = this.scan(`${item.key} > `)
-          row.children = inner.items.filter((child) => child.topmost && fresh.some((layer) => inside(child, layer.rect))).map((child) => ({ key: child.key, label: label(child), tag: child.tag, role: child.role }))
+          row.children = inner.items.filter((child) => child.topmost && child.scope === 'in-scope' && (inner.topLayer ? true : fresh.some((layer) => inside(child, layer.rect)))).map((child) => ({ key: child.key, label: label(child), tag: child.tag, role: child.role }))
         }
         this.ui.press('Escape')
-        const afterEsc = this.digest()
+        // 关闭动画走完再判（第一段「添加文字」菜单 Esc 后量到还在，疑是动画没走完）：最多再看 3 次、每次隔 200ms。
+        let afterEsc = this.digest()
+        for (let i = 0; i < 3 && !escClosed(idleB, afterEsc); i += 1) {
+          await this.sleep(200)
+          afterEsc = this.digest()
+        }
         row.popup.escClosed = escClosed(idleB, afterEsc)
-        row.popup.focusReturned = focusReturned(afterEsc.active, item)
+        // M6：指针打开的弹层按设计 Esc 后不还焦点（src/design/menu.tsx：只有键盘打开 + 键盘关闭才还）——不量，不记成问题。
+        row.popup.focusReturned = null
+        row.popup.focusMeasured = '没量：指针打开的（只有键盘打开才该还焦点）'
         row.popup.focusAfterEsc = afterEsc.active ? `${afterEsc.active.tag}:${afterEsc.active.aria || afterEsc.active.text}`.slice(0, 60) : 'body'
         row.stale = diffDigest(current.digest, afterEsc).some((field) => field !== 'visibleCount')
       } else {
@@ -475,8 +703,10 @@ class Explorer {
         row.undo = { skipped: '点了先弹确认框，Esc 关掉 = 取消，没真删' }
       } else if (risk.risk === 'destructive' && verdict.verdict === 'alive') {
         this.ui.press('Meta+z')
+        await this.sleep(300)
         const undo = this.digest()
-        row.undo = { pressed: 'Meta+z', restored: undoRestored(idleB, undo), whereAfterUndo: undo.where }
+        const contentChanged = Boolean(idleB.contentHash && afterDigest.contentHash && idleB.contentHash !== afterDigest.contentHash)
+        row.undo = { pressed: 'Meta+z', restored: undoRestored(idleB, afterDigest, undo), by: contentChanged ? '内容指纹' : '浮层以外的字', whereAfterUndo: undo.where }
         row.stale = true
       }
     } catch (error) {
@@ -491,6 +721,8 @@ class Explorer {
     if (row.clicked && timelineCollapsedBefore) row.restoredTimeline = this.collapseGenerationTimeline() || undefined
     row.errors = readFrom(this.errorsLog, errOffset).map((line) => line.slice(0, 400))
     row.network = readFrom(this.networkLog, netOffset).map((line) => line.slice(0, 400))
+    // M9：调试口旁路听到的请求失败（方法 + 地址 + 状态），按时间落在这一次点击里的。
+    row.netFailures = readFrom(this.netFile, failOffset).map((line) => { try { return JSON.parse(line) } catch { return null } }).filter((entry) => entry && entry.kind !== 'watcher')
     row.ms = Date.now() - t0
     return row
   }
@@ -566,22 +798,50 @@ class Explorer {
 
   // ── steps 模式：一步一张图 ──────────────────────────────────────────────────────────
 
-  async steps(featuresJson) {
+  /** 一步要找的东西：清单 id（按钩子 / 名字对上）、或 v2 里写的 find（钩子 / 词典键 + 角色）。 */
+  stepMatcher(step) {
+    const find = step.find ?? null
+    const names = find?.uiKey ? [].concat(find.uiKey).map((key) => this.text(key).replace(/\s+/g, ' ').trim()) : null
+    return (item) => {
+      if (find?.hook) {
+        const [attr, value] = find.hook.split('=')
+        const own = item.data?.[attr]
+        if (own === undefined || (value !== undefined && own !== value.replace(/^"|"$/g, ''))) return false
+        return !find.role || item.role === find.role || item.tag === find.role
+      }
+      if (names) {
+        const own = [item.aria, item.text].map((text) => String(text ?? '').replace(/\s+/g, ' ').trim())
+        const hit = find.prefix ? own.some((text) => names.some((name) => text.startsWith(name))) : own.some((text) => names.includes(text))
+        return hit && (!find.role || item.role === find.role || item.tag === find.role)
+      }
+      return step.id ? matchInventory(item, this.index).some(({ id }) => id === step.id) : false
+    }
+  }
+
+  /** 新手引导的「下一步 / 完成」（词典取名，中英都认）：等自动播放的步骤时一路点它（M11）。 */
+  tourAdvance(items) {
+    const names = new Set(['onboardingProviders.journey.next', 'onboardingProviders.journey.complete'].map((key) => this.text(key)))
+    return items.find((item) => item.tag === 'button' && item.topmost && names.has(String(item.text ?? '').replace(/\s+/g, ' ').trim()))
+  }
+
+  async steps(featureList) {
     const file = path.join(this.out, 'steps.jsonl')
     if (this.o.fresh) fs.rmSync(file, { force: true })
     const done = new Set(readJsonl(file).map((row) => row.feature))
     const guideToScreen = new Map()
     for (const [name, feature] of Object.entries(FEATURES)) for (const id of feature.guide ?? []) if (!guideToScreen.has(id)) guideToScreen.set(id, { name, args: feature.guideArgs ?? [], id: [name, ...(feature.guideArgs ?? [])].join(':') })
-    const wanted = featuresJson.filter((feature) => feature.level === '新手必会')
+    const wanted = featureList.filter((feature) => feature.level === '新手必会' && (!feature.world || feature.world === this.world))
     for (const feature of wanted) {
       if (done.has(feature.id)) continue
-      const screen = guideToScreen.get(feature.id)
+      if (this.outOfTime()) return
+      const screen = feature.screen ? screensFor(feature.screen)[0] : guideToScreen.get(feature.id)
       const row = { world: this.world, feature: feature.id, name: feature.name?.zh, prerequisites: feature.prerequisites, screen: screen?.id ?? null, steps: [], clicks: 0, t: new Date().toISOString() }
       if (!screen) {
         fs.appendFileSync(file, `${JSON.stringify({ ...row, walked: false, stuck: 0, why: '没有对到 goto 名字' })}\n`)
         continue
       }
       const dir = path.join(this.out, 'steps', safeName(feature.id))
+      fs.rmSync(dir, { recursive: true, force: true })
       let base
       try { this.clearLeftovers(); base = await this.enterScreen(screen) } catch (error) { base = { goto: { ok: false, error: error.message } } }
       if (!base.goto.ok) {
@@ -594,41 +854,65 @@ class Explorer {
       }
       this.moveShot(base.goto.shot, dir, '00-entry')
       let scan = base.scan
-      for (const [index, stepId] of feature.steps.entries()) {
-        const entry = this.byId.get(stepId)
+      for (const [index, raw] of feature.steps.entries()) {
+        const stepDef = typeof raw === 'string' ? { id: raw } : raw
+        const entry = stepDef.id ? this.byId.get(stepDef.id) : null
         const n = String(index + 1).padStart(2, '0')
-        const step = { n: index + 1, id: stepId, name: entry?.name?.zh ?? null, kind: entry?.kind ?? null, risk: entry?.risk ?? null }
-        const find = () => scan.items.find((item) => matchInventory(item, this.index).some(({ id }) => id === stepId))
-        let target = find()
-        if (!target && entry?.kind !== 'state' && index > 0) {
-          // 上一步点完可能关了弹层 / 换了屏：像人一样重新走到这一屏再找一次（只重试一次）。
-          try {
-            const again = await this.enterScreen(screen)
-            if (again.goto.ok) { scan = again.scan; target = find(); step.retried = true }
-          } catch (error) { step.retryError = String(error.message).slice(0, 200) }
+        const stepName = stepDef.id ?? stepDef.find?.hook ?? [].concat(stepDef.find?.uiKey ?? []).join('|')
+        const step = { n: index + 1, id: stepDef.id ?? null, find: stepDef.find ?? null, name: entry?.name?.zh ?? stepDef.note ?? null, kind: stepDef.kind ?? entry?.kind ?? null, risk: entry?.risk ?? null }
+        if (stepDef.gap) {
+          // v2 里写明的缺口（要真 Key / 要文本模型回复 / 要拖文件或系统文件框）：不算没走通，停在这里拍一张。
+          step.reached = null
+          step.gap = stepDef.gap
+          step.why = stepDef.note ?? stepDef.gap
+          step.shot = this.shotTo(dir, `${n}-${safeName(stepName)}-gap`)
+          row.steps.push(step)
+          row.gap = { n: index + 1, kind: stepDef.gap }
+          break
         }
-        if (entry?.kind === 'state' && !target) {
+        const matches = this.stepMatcher(stepDef)
+        let target = scan.items.find((item) => matches(item) && item.scope !== 'behind-layer')
+        if (!target && step.kind !== 'state') {
+          // M11：要等的步骤（自动播放之后才出现、点完要等结果的）就地等，不重新 goto；引导这一屏一路点「下一步」。
+          const until = Date.now() + (stepDef.wait ?? 6000)
+          while (!target && Date.now() < until) {
+            const advance = stepDef.advanceTour ? this.tourAdvance(scan.items) : null
+            if (advance) {
+              this.ui.click(`xy:${advance.x},${advance.y}`)
+              row.clicks += 1
+              step.advanced = (step.advanced ?? 0) + 1
+            }
+            await this.sleep(advance ? 600 : 1200)
+            scan = this.scan(`${screen.id} | `)
+            target = scan.items.find((item) => matches(item) && item.scope !== 'behind-layer')
+          }
+          step.waitedMs = (stepDef.wait ?? 6000) - Math.max(0, until - Date.now())
+        }
+        if (step.kind === 'state' && !target) {
           step.reached = true
           step.by = 'state（这一步是一屏状态，不是按钮）'
-          step.shot = this.shotTo(dir, `${n}-${safeName(stepId)}`)
+          step.shot = this.shotTo(dir, `${n}-${safeName(stepName)}`)
         } else if (!target) {
           step.reached = false
-          step.why = unreachedReason(entry ?? {}, this.world)
-          step.shot = this.shotTo(dir, `${n}-${safeName(stepId)}-missing`)
+          step.why = entry ? unreachedReason(entry, this.world) : 'snap 里没有'
+          step.shot = this.shotTo(dir, `${n}-${safeName(stepName)}-missing`)
         } else {
           step.reached = true
           step.at = { x: target.x, y: target.y, rect: target.rect, label: label(target) }
-          step.shot = this.shotTo(dir, `${n}-${safeName(stepId)}`)
-          const risk = classifyRisk(target, [entry?.risk])
+          if (target.hidden) { this.ui.move(target.x, target.y); await this.sleep(350) }
+          step.shot = this.shotTo(dir, `${n}-${safeName(stepName)}`)
+          const risk = classifyRisk(target, [this.riskOf(stepDef.id)].filter((r) => r && r !== 'none'), this.nameOverrides)
           const policy = riskPolicy(risk.risk, this.world, target)
-          if (!target.topmost) step.why = `被挡住（${target.coveredBy}）`
+          const clickIt = stepDef.click ?? !['input', 'select', 'state'].includes(step.kind)
+          if (!target.topmost && !target.hidden) step.why = `被挡住（${target.coveredBy}）`
           else if (!policy.click) step.why = policy.reason
-          else if (entry?.kind !== 'input' && entry?.kind !== 'select' && entry?.kind !== 'state') {
+          else if (clickIt) {
             try {
               const click = this.ui.click(`xy:${target.x},${target.y}`)
               row.clicks += 1
               step.clicked = !click.error
-              step.after = this.moveShot(click.shot, dir, `${n}-${safeName(stepId)}-after`)
+              if (stepDef.settle) await this.sleep(stepDef.settle)
+              step.after = stepDef.settle ? this.shotTo(dir, `${n}-${safeName(stepName)}-after`) : this.moveShot(click.shot, dir, `${n}-${safeName(stepName)}-after`)
               scan = this.scan(`${screen.id} | `)
             } catch (error) {
               if (error instanceof DriverDesync) this.restart(`steps ${feature.id}：${error.message}`)
@@ -637,12 +921,29 @@ class Explorer {
           }
         }
         row.steps.push(step)
+        if (step.reached === false) break
       }
-      const firstMissing = row.steps.find((step) => !step.reached)
-      Object.assign(row, { walked: !firstMissing, stuck: firstMissing ? firstMissing.n : null })
+      const firstMissing = row.steps.find((step) => step.reached === false)
+      Object.assign(row, { walked: row.gap ? 'gap' : !firstMissing, stuck: firstMissing ? firstMissing.n : null })
       fs.appendFileSync(file, `${JSON.stringify(row)}\n`)
+      if (this.o['steps-out']) {
+        const guideDir = path.join(path.resolve(this.o['steps-out']), safeName(feature.id))
+        fs.rmSync(guideDir, { recursive: true, force: true })
+        fs.cpSync(dir, guideDir, { recursive: true })
+      }
     }
   }
+
+  finish() {
+    this.stopNetWatch()
+  }
+}
+
+/** 焦点落在被点的元素身上（焦点框盖住点击点）。 */
+function focusOn(active, trigger) {
+  if (!active?.rect || !trigger) return false
+  const [left, top, right, bottom] = active.rect
+  return trigger.x >= left - 1 && trigger.x <= right + 1 && trigger.y >= top - 1 && trigger.y <= bottom + 1
 }
 
 let feelExprCache = null
@@ -651,21 +952,32 @@ async function main() {
   const options = parseCli(process.argv.slice(2))
   feelExprCache = await feelExpr('fullcheck')
   const explorer = new Explorer(options)
-  const doctor = explorer.ensureDriver()
-  console.log(`驱动：${doctor.profile} · ${doctor.size} · where=${doctor.where} · out=${doctor.out}`)
-  const screens = screensFor(options.features)
-  const featuresJson = JSON.parse(fs.readFileSync(path.join(options['inventory-dir'], 'features.json'), 'utf8'))
-  const list = Array.isArray(featuresJson) ? featuresJson : featuresJson.features
   const started = Date.now()
+  const screens = screensFor(options.features)
+  const features = loadFeatures(options['inventory-dir'], options['features-file'])
+  let exitCode = 0
   try {
-    if (options.mode === 'steps' || options.mode === 'both') await explorer.steps(list)
-    if (options.mode === 'explore' || options.mode === 'both') await explorer.explore(screens)
+    const doctor = explorer.ensureDriver()
+    console.log(`驱动：${doctor.profile} · ${doctor.locale} · ${doctor.theme} · ${doctor.size} · where=${doctor.where} · out=${doctor.out} · 功能清单 ${path.basename(features.file)}`)
+    if (options.mode === 'steps' || options.mode === 'both') await explorer.steps(features.list)
+    if (options.mode === 'explore' || options.mode === 'both') await explorer.explore(screens, 'explore')
+    if (options.mode === 'popups' || options.mode === 'scan') await explorer.explore(screens, options.mode)
+    if (explorer.stoppedForBudget) exitCode = EXIT_BUDGET
   } finally {
     const runFile = path.join(explorer.out, `explore-run.${options.mode}.json`)
-    fs.writeFileSync(runFile, JSON.stringify({ world: options.world, mode: options.mode, screens: screens.map((s) => s.id), ms: Date.now() - started, restarts: explorer.restarts, stuck: explorer.stuck, resets: explorer.resets, freshProjects: explorer.freshProjects }, null, 2))
+    const prior = readJson(runFile, null)
+    const segment = { at: new Date(started).toISOString(), ms: Date.now() - started, stoppedForBudget: explorer.stoppedForBudget, restarts: explorer.restarts, resets: explorer.resets.length, freshProjects: explorer.freshProjects.length, ladders: explorer.ladders.length }
+    fs.writeFileSync(runFile, JSON.stringify({
+      world: options.world, mode: options.mode, locale: options.locale, theme: options.theme, size: options.size, screens: screens.map((s) => s.id),
+      ms: (prior?.ms ?? 0) + segment.ms, segments: [...(prior?.segments ?? []), segment],
+      restarts: (prior?.restarts ?? 0) + explorer.restarts, stuck: [...(prior?.stuck ?? []), ...explorer.stuck], resets: [...(prior?.resets ?? []), ...explorer.resets],
+      freshProjects: [...(prior?.freshProjects ?? []), ...explorer.freshProjects], ladders: [...(prior?.ladders ?? []), ...explorer.ladders], complete: !explorer.stoppedForBudget,
+    }, null, 2))
+    explorer.finish()
     if (options.down) explorer.ui.down()
   }
-  console.log(`完成：${options.world} · ${screens.length} 屏 · ${Math.round((Date.now() - started) / 1000)}s · 重启 ${explorer.restarts} 次 · 重置 ${explorer.resets.length} 次 · 换新项目 ${explorer.freshProjects.length} 次 · ${explorer.out}`)
+  console.log(`${exitCode === EXIT_BUDGET ? '时间盒到了，未完（下一段接着跑）' : '完成'}：${options.world} · ${options.mode} · ${screens.length} 屏 · ${Math.round((Date.now() - started) / 1000)}s · 重启 ${explorer.restarts} 次 · 重置 ${explorer.resets.length} 次 · 换新项目 ${explorer.freshProjects.length} 次 · 还原梯子 ${explorer.ladders.length} 次 · ${explorer.out}`)
+  process.exit(exitCode)
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

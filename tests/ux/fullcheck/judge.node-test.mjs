@@ -10,7 +10,7 @@ import test from 'node:test'
 import { createRequire } from 'node:module'
 import { cleanupTestTemp, makeTempDir } from '../../../scripts/_test-temp.mjs'
 import { uiText, uiTextWith } from '../full-walk/invariants.mjs'
-import { borrowedInventoryRisks, classifyRisk, confirmDialogOpened, diffDigest, escClosed, focusReturned, judgeClick, matchInventory, buildInventoryIndex, popupOpened, queueRank, riskPolicy, undoRestored, unreachedReason } from './judge.mjs'
+import { applyRiskOverrides, borrowedInventoryRisks, classifyRisk, confirmDialogOpened, diffDigest, escClosed, focusReturned, judgeClick, matchInventory, buildInventoryIndex, popupOpened, queueRank, riskPolicy, undoRestored, unreachedReason } from './judge.mjs'
 import { shotDelta } from './shotDiff.mjs'
 import { keyItems } from './explore.mjs'
 
@@ -177,23 +177,70 @@ test('清单风险：名字对上好几条不借 destructive，钩子 / 唯一�
   assert.equal(classifyRisk({ text: '取消' }, borrowedInventoryRisks([{ id: 'a', by: 'name' }, { id: 'b', by: 'name' }], riskOf)).risk, 'none')
 })
 
-test('撤销后回没回到点前：只比浮层以外的字和所在页；什么都没恢复要判没恢复', () => {
-  const menuOpen = digest({ textHash: 'page+menu', restHash: 'page' })
-  assert.equal(undoRestored(menuOpen, digest({ textHash: 'page', restHash: 'page' })), true, '点前开着父菜单、撤销后菜单收了，不算差别')
-  assert.equal(undoRestored(menuOpen, digest({ textHash: 'page-minus-clip', restHash: 'page-minus-clip' })), false, '片段没回来')
-  assert.equal(undoRestored(menuOpen, digest({ textHash: 'page', restHash: 'page', where: '#/studio · 预览' })), false, '换了页不算恢复')
-  assert.equal(undoRestored(digest(), digest()), true, '旧摘要没有 restHash 时比整页字')
+test('撤销后回没回到点前（没改内容的删除）：退回比浮层以外的字和所在页；什么都没恢复要判没恢复', () => {
+  const menuOpen = digest({ textHash: 'page+menu', restHash: 'page', contentHash: 'c0' })
+  const clicked = digest({ textHash: 'page-x', restHash: 'page-x', contentHash: 'c0' })
+  assert.equal(undoRestored(menuOpen, clicked, digest({ textHash: 'page', restHash: 'page', contentHash: 'c0' })), true, '点前开着父菜单、撤销后菜单收了，不算差别')
+  assert.equal(undoRestored(menuOpen, clicked, digest({ textHash: 'page-x', restHash: 'page-x', contentHash: 'c0' })), false, '没回来')
+  assert.equal(undoRestored(menuOpen, clicked, digest({ textHash: 'page', restHash: 'page', contentHash: 'c0', where: '#/studio · 预览' })), false, '换了页不算恢复')
+  assert.equal(undoRestored(digest(), digest(), digest()), true, '旧摘要没有 restHash 时比整页字')
+  assert.equal(undoRestored(menuOpen, clicked, undefined), false, '没有撤销后的摘要 = 没恢复')
 })
 
-test('一屏里的点击顺序：会离开这个项目的排在普通项之后、destructive 之前', () => {
-  assert.equal(queueRank({ aria: '项目菜单：未命名项目 12/05 04:10' }), 1)
-  assert.equal(queueRank({ text: NEW_PROJECT }), 1)
-  assert.equal(queueRank({ text: zh('appShell.topbar.backToLibrary') }), 1)
+// M5：第二段现场取样（connected · 时间轴右键菜单 → 删除 → ⌘Z）三个时刻的摘要。片段回来了，选中没回来。
+const M5 = JSON.parse(fs.readFileSync(new URL('./fixtures/m5-timeline-undo.json', import.meta.url), 'utf8'))
+
+test('M5 撤销只比作品内容：时间轴删片段 ⌘Z 回来了判「能恢复」，没回来判「没恢复」', () => {
+  const { t1_menuOpen: before, t2_afterDelete: afterClick, t3_afterUndo: afterUndo } = M5
+  assert.notEqual(afterClick.contentHash, before.contentHash, '取样本身：删除改了内容指纹')
+  assert.equal(undoRestored(before, afterClick, afterUndo), true)
+  assert.equal(undoRestored(before, afterClick, afterClick), false, '「什么都不做」：⌘Z 没起作用，片段还缺着，必须判没恢复')
+})
+
+test('M5 反例：整页比字的旧判据在同一份取样上判错（选中没回来就算没恢复）', () => {
+  const { t1_menuOpen: before, t3_afterUndo: afterUndo } = M5
+  const wholePage = (a, b) => a.where === b.where && (b.restHash ?? b.textHash) === (a.restHash ?? a.textHash)
+  assert.equal(wholePage(before, afterUndo), false, '旧判据在这份数据上是红的——取样能分出两种判据')
+})
+
+test('一屏里的点击顺序：普通 → 回来就不见的（drifters）→ destructive → 会离开这个项目的', () => {
+  assert.equal(queueRank({ aria: '项目菜单：未命名项目 12/05 04:10' }), 3)
+  assert.equal(queueRank({ text: NEW_PROJECT }), 3)
+  assert.equal(queueRank({ text: zh('appShell.topbar.backToLibrary') }), 3)
   assert.equal(queueRank({ text: `${NEW_PROJECT}文件夹说明` }), 0, '只认整名，不认包含')
   assert.equal(queueRank({ text: zh('storyboardEditor.agentHandoff.selection') }), 0)
   assert.equal(queueRank({ text: '删除' }), 2)
-  const order = [{ text: '删除' }, { aria: '项目菜单：p' }, { text: 'Skill' }].sort((a, b) => queueRank(a) - queueRank(b)).map((item) => item.text ?? item.aria)
-  assert.deepEqual(order, ['Skill', '项目菜单：p', '删除'])
+  const drifters = new Map([['s | button:全屏#1', {}]])
+  assert.equal(queueRank({ key: 's | button:全屏#1', text: '全屏' }, 'none', drifters), 1)
+  assert.equal(queueRank({ key: 's | button:别的#1', text: '别的' }, 'none', drifters), 0)
+  const items = [{ key: 'd', text: '删除' }, { key: 'p', aria: '项目菜单：p' }, { key: 's | button:全屏#1', text: '全屏' }, { key: 'k', text: 'Skill' }]
+  const order = items.sort((a, b) => queueRank(a, undefined, drifters) - queueRank(b, undefined, drifters)).map((item) => item.key)
+  assert.deepEqual(order, ['k', 's | button:全屏#1', 'd', 'p'])
+})
+
+test('M4 只有开关状态变了（aria-expanded）不算开了弹层，不去量 Esc', () => {
+  const closed = digest({ expanded: 0 })
+  assert.equal(popupOpened(closed, digest({ expanded: 1, statesHash: 's1' })), false)
+  assert.equal(popupOpened(closed, digest({ layers: [{ role: 'listbox', label: '' }] })), true)
+})
+
+test('M12 风险改正表：按 id 改清单风险、按词典键按名字改；不认识的档 / 没写理由直接报错', () => {
+  const base = (id) => ({ 'canvas.bottom-dock.reset-view': 'destructive', 'x.other': 'spend' })[id]
+  const file = { overrides: [
+    { id: 'canvas.bottom-dock.reset-view', risk: 'none', why: '只改视图' },
+    { uiKeys: ['library.connectTextModel'], risk: 'none', why: '只是去设置页' },
+  ] }
+  const { riskOf, nameOverrides } = applyRiskOverrides(file, base, zh)
+  assert.equal(riskOf('canvas.bottom-dock.reset-view'), 'none')
+  assert.equal(riskOf('x.other'), 'spend', '没写的照旧')
+  const connect = { text: zh('library.connectTextModel') }
+  assert.equal(classifyRisk(connect, ['spend'], nameOverrides).risk, 'none', '名字改正优先于借来的风险')
+  assert.match(classifyRisk(connect, ['spend'], nameOverrides).why[0], /^override:/)
+  assert.equal(classifyRisk(connect, ['spend'], []).risk, 'spend', '「什么都不做」：没有改正表时仍是 spend')
+  assert.equal(classifyRisk({ ...connect, href: 'https://example.test/' }, [], nameOverrides).risk, 'external', '外链压不下去')
+  assert.throws(() => applyRiskOverrides({ overrides: [{ id: 'a', risk: 'harmless', why: 'x' }] }, base, zh), /不认识/)
+  assert.throws(() => applyRiskOverrides({ overrides: [{ id: 'a', risk: 'none' }] }, base, zh), /理由/)
+  assert.equal(applyRiskOverrides(null, base, zh).riskOf('x.other'), 'spend', '没有改正表 = 原样')
 })
 
 test('没到达的原因：拖放归手势；清单只在 connected 见过的，别的世界里记前置状态造不出、不猜原因', () => {
