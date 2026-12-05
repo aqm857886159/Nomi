@@ -74,7 +74,8 @@ describe('agentLane read-only project open writes zero files until real user int
         expect(conversationBefore?.sessionId).toMatch(/^[0-9a-f-]{36}$/i)
         expect(workspace.projection().lanes).toHaveLength(1)
 
-        workspace.previewModel(previewModel)
+        expect(workspace.previewModel).toBeTypeOf('function')
+        workspace.previewModel?.(previewModel)
         await workspace.execute({ kind: 'thinking-level', level: 'high' })
         expect(workspace.projection().active.thinking.level).toBe('high')
 
