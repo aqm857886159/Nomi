@@ -6,6 +6,7 @@
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
 
 // axe-core 不是直接依赖，跟 axe-screens.mjs 用的 @axe-core/playwright 走同一份（版本跟着它）。
 const require = createRequire(createRequire(import.meta.url).resolve('@axe-core/playwright'))
@@ -154,7 +155,7 @@ export async function runAxe(wsUrl, { urlHint = null, timeoutMs = 60_000 } = {})
 }
 
 // 当子进程跑：node cdp.mjs watch <appPid> <file>——探查器的 spawnSync 会卡住自己的事件循环，网络听在单独的进程里不丢事件。
-if (import.meta.url === `file://${process.argv[1]}` && process.argv[2] === 'watch') {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href && process.argv[2] === 'watch') {
   const [, , , pid, file] = process.argv
   const endpoint = await findBrowserEndpoint(Number(pid))
   if (!endpoint) {

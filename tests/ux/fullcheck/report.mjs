@@ -13,6 +13,7 @@
 //   该 area 里 layer=control、kind 不是 state 的全部条目。清单有、界面没对上的 = 范围内清单减去任一格任一世界对上过的。
 import fs from 'node:fs'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 
 const WORLDS = ['new-user', 'old-user', 'connected']
@@ -223,4 +224,4 @@ function main() {
   console.log(`汇总完成：${cells.join(' / ')} · 功能清单 ${path.basename(featuresFile)} · 范围内清单 ${coverage.inScopeInventory} 条 · 对上 ${coverage.inScopeMatched} · 到达率 ${rates} → ${run}`)
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main()
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main()
