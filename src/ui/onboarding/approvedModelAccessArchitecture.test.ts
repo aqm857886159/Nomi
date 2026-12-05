@@ -19,9 +19,7 @@ describe('approved model access architecture', () => {
 
     // Page structure: key input section before saved-success section.
     expect(page).toContain('data-key-only-vendor')
-    expect(page.match(/type="password"/g)).toHaveLength(1)
-    expect(page).toContain("value={saved ? 'saved-key' : apiKey}")
-    expect(page).toContain('disabled={busy || saved}')
+    expect(page).toContain('<KnownVendorCredentialForm')
     expect(page.indexOf('data-platform-key-only')).toBeLessThan(page.indexOf('data-key-only-success'))
     // 2026-09-29 用户拍板「一开始配置就该能改地址」（主域被墙的人得先换线路，key 才验得出去）：
     // 地址行用已接入卡片同一个组件、同一个保存入口，不在这页另写一份地址编辑。

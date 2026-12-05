@@ -1,0 +1,153 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-05-volcengine-speech-multifield-s2",
+  "problem_type": "平台凭据字段声明与录入入口分叉",
+  "symptom": "Settings S-A v2 的火山豆包语音只显示一个 API Key 框。",
+  "direct_cause": "连接页把单个字符串直接送入 upsertVendorApiKey，没读取目录的字段声明。",
+  "class_root": "首次接入与连接详情分别拥有字段渲染和组装，任一入口可以偏离供应商档案。",
+  "affected_population": [
+    "使用内置平台凭据声明的创作者，含首次接入和更换凭据。"
+  ],
+  "scope_paths": [
+    "src/ui/onboarding/KnownVendorKeyConnectPage.tsx",
+    "src/ui/onboarding/VendorOnboardCard.tsx",
+    "src/ui/onboarding/KnownVendorCredentialForm.tsx",
+    "src/ui/onboarding/OnboardingDrawer.tsx"
+  ],
+  "entry_points": [
+    "其他接入方式 → 已适配内置平台 → 平台连接页",
+    "设置中的连接详情 → 更换"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "字段顺序、分隔符、入口、加密槽和脱敏展示均由仓库内部目录与主进程契约决定。",
+  "invariants": [
+    "每个声明对应一个可访问字段；缺任一段时零写入；全部填齐后逐段 trim 并按声明顺序拼接。",
+    "存储事实仅用于锁定显示；所有锁定框只能显示固定掩码。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/ui/onboarding/KnownVendorCredentialForm.tsx",
+    "tests": [
+      "src/ui/onboarding/KnownVendorKeyConnectPage.test.tsx"
+    ]
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2026-12-19",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/config/knownVendors.ts",
+      "symbol": "credentialFields"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/catalogLiveness/states/01-listing.tsx",
+      "symbol": "VendorOnboardCard"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/KnownVendorCredentialForm.tsx",
+      "symbol": "credentialFields"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/KnownVendorCredentialForm.tsx",
+      "symbol": "credentialJoin"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/KnownVendorKeyConnectPage.tsx",
+      "symbol": "credentialFields"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/OnboardingDrawer.tsx",
+      "symbol": "KnownVendorKeyConnectPage"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/OnboardingDrawer.tsx",
+      "symbol": "VendorOnboardCard"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/VendorOnboardCard.tsx",
+      "symbol": "credentialFields"
+    }
+  ],
+  "door_reduction": {
+    "before": 6,
+    "after": 8,
+    "why_not": "目录本地化读取字段声明；页面和详情卡区分说明文案与布局；设置与实验室保留宿主入口。实际字段输入、必填判断和拼接都只发生在共用表单。"
+  },
+  "generality_proof": "两个入口仅提交共用表单交出的完整字符串。字段、顺序、明密文和自定义分隔符都随目录变化，普通单字段平台仍用原凭据槽。",
+  "shared_boundaries": [
+    {
+      "path": "src/ui/onboarding/KnownVendorCredentialForm.tsx",
+      "symbol": "KnownVendorCredentialForm",
+      "responsibility": "从同一声明生成字段，检查必填并组装完整字符串后才交调用者保存。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/ui/onboarding/KnownVendorKeyConnectPage.tsx",
+      "entry_point": "KnownVendorKeyConnectPage",
+      "disposition": "enforced",
+      "evidence": "首次填写、锁定展示和更换均交共用凭据表单。"
+    },
+    {
+      "path": "src/ui/onboarding/VendorOnboardCard.tsx",
+      "entry_point": "VendorOnboardCard",
+      "disposition": "enforced",
+      "evidence": "详情卡删除独立的输入实现，保存也从共用表单接收字符串。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每次从新接入页打开声明式平台都会复现，未来新增平台同受影响。",
+    "same_class_scan": [
+      "rg credentialFields|credentialJoin 找到目录声明、本地化投影与旧接入卡。",
+      "door-map credentialFields credentialJoin KnownVendorKeyConnectPage VendorOnboardCard --roots=src，核对档案、本地化、首次接入、详情及预览。",
+      "splitDoubaoCredential 按首个冒号拆解，原有单槽存储可以继续使用。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/ui/onboarding/KnownVendorCredentialForm.tsx",
+    "invariant": "两个 UI 都只接受同一字段表单验证并组装的完整凭据。",
+    "failure_mode": "任何空白段会标在对应字段并聚焦首个缺项，保留已填材料，保存回调收不到不完整值。",
+    "exception_policy": "none",
+    "strategy": "从详情卡提取字段声明到输入与存储字符串的唯一映射，移除连接页独立单框。",
+    "artifacts": [
+      "src/ui/onboarding/KnownVendorCredentialForm.tsx",
+      "src/ui/onboarding/KnownVendorKeyConnectPage.tsx",
+      "src/ui/onboarding/VendorOnboardCard.tsx"
+    ]
+  },
+  "regression_tests": [
+    "src/ui/onboarding/KnownVendorKeyConnectPage.test.tsx",
+    "tests/ux/volcengine-speech-credential.walk.mjs"
+  ],
+  "class_regression_tests": [
+    "src/ui/onboarding/KnownVendorKeyConnectPage.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/ui/onboarding/KnownVendorKeyConnectPage.tsx",
+      "src/ui/onboarding/VendorOnboardCard.tsx"
+    ],
+    "rationale": "删除两入口各自渲染输入、读取草稿和组装提交值的实现。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "缺陷发生在内部档案的呈现与入参组装，React 与密钥存储协议均无需变更。",
+    "exit_criteria": []
+  },
+  "migration": "既有凭据继续使用原 apiKey 单槽；界面只读取保存标记，更换时重新录入各段。",
+  "residual_risks": [
+    "真实账号鉴权及付费语音生成不在此次隔离验证范围。"
+  ]
+}

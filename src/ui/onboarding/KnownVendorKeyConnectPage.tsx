@@ -10,6 +10,7 @@ import { ModelChipGroups, type ChipModel } from './ModelChipGroups'
 import { groupModelsByKind } from './modelChipGrouping'
 import { ModelSettingsPageSurface } from './ModelSettingsPageSurface'
 import { VendorBaseUrlField } from './VendorBaseUrlField'
+import { KnownVendorCredentialForm } from './KnownVendorCredentialForm'
 import { resolveCredentialStored } from './credentialPresentation'
 
 export function KnownVendorKeyConnectPage({
@@ -59,7 +60,7 @@ export function KnownVendorKeyConnectPage({
   // 33 个 chip 一次全铺会把下面的 Key 输入框挤出首屏。
   const visibleModels = allGroupsOpen ? [...models] : [...(kindGroups[0]?.models ?? [])]
   const hiddenModelCount = modelCount - visibleModels.length
-  const [apiKey, setApiKey] = React.useState('')
+  const formId = React.useId()
   const [busy, setBusy] = React.useState(false)
   // 「存没存」只问存储事实（props = 目录里的凭据；savedHere = 本页刚存成的，等目录刷新）；
   // 「更换密钥」只是视图模式，不是存储事实——替换被拒后旧 key 仍在，提示不能跟着表单走。
@@ -68,21 +69,13 @@ export function KnownVendorKeyConnectPage({
   const stored = resolveCredentialStored({ credentialMaterialSaved, hasApiKey, savedHere })
   const saved = stored && !replacing
   const [error, setError] = React.useState('')
-  const inputRef = React.useRef<HTMLInputElement>(null)
-  const errorId = React.useId()
   // 保存只做一件事：存 key。明确 401 / 403 的 key 主进程不存、旧 key 留着（错误从 catch 出来）；
   // 其余一律存下，模型有请求格式就能用（D-1117-delete-verification）。
   const savedCopy = curatedModelsPublished
     ? { titleKey: 'onboardingProviders.keyOnly.publishedTitle', hintKey: 'onboardingProviders.keyOnly.publishedHint' } as const
     : { titleKey: 'onboardingProviders.keyOnly.savedTitle', hintKey: 'onboardingProviders.keyOnly.savedHint' } as const
 
-  const save = React.useCallback(async () => {
-    const cleanKey = apiKey.trim()
-    if (!cleanKey) {
-      setError(t('onboardingProviders.keyOnly.keyRequired'))
-      inputRef.current?.focus()
-      return
-    }
+  const save = React.useCallback(async (apiKey: string) => {
     const catalog = getDesktopBridge()?.modelCatalog
     if (!catalog) {
       setError(t('onboardingProviders.keyOnly.unavailable'))
@@ -91,10 +84,9 @@ export function KnownVendorKeyConnectPage({
     setBusy(true)
     setError('')
     try {
-      await catalog.upsertVendorApiKey(directory.vendorKey, { apiKey: cleanKey, enabled: false })
+      await catalog.upsertVendorApiKey(directory.vendorKey, { apiKey, enabled: false })
       setSavedHere(true)
       setReplacing(false)
-      setApiKey('')
       onSaved()
     } catch (reason) {
       setError(t('onboardingProviders.keyOnly.saveFailed', {
@@ -103,7 +95,7 @@ export function KnownVendorKeyConnectPage({
     } finally {
       setBusy(false)
     }
-  }, [apiKey, directory.vendorKey, onSaved, t])
+  }, [directory.vendorKey, onSaved, t])
 
   const openRegistration = React.useCallback(() => {
     if (directory.promo) window.open(directory.promo.url, '_blank', 'noopener')
@@ -117,7 +109,7 @@ export function KnownVendorKeyConnectPage({
           <h2 className="truncate text-body font-semibold text-nomi-ink">
             {t('onboardingProviders.keyOnly.title', { name: vendorName })}
           </h2>
-          <p className="truncate text-micro text-nomi-ink-40">{t('onboardingProviders.keyOnly.subtitle')}</p>
+          <p className="truncate text-micro text-nomi-ink-40">{directory.credentialFields ? directory.tagline : t('onboardingProviders.keyOnly.subtitle')}</p>
         </div>
       )}
       backLabel={t('common.back')}
@@ -166,36 +158,18 @@ export function KnownVendorKeyConnectPage({
               <VendorBaseUrlField vendorKey={directory.vendorKey} vendorName={vendorName} baseUrl={baseUrl} disabled={busy} onSaved={onSaved} />
             </div>
           ) : null}
-          <label htmlFor={`key-only-${directory.vendorKey}`} className="text-caption font-medium text-nomi-ink-80">
-            {t('onboardingProviders.keyOnly.keyLabel', { name: vendorName })}
-          </label>
-          <input
-            ref={inputRef}
-            id={`key-only-${directory.vendorKey}`}
-            type="password"
-            value={saved ? 'saved-key' : apiKey}
-            autoFocus={!saved}
-            // 光有 autoFocus 不够：页面级焦点管理在 rAF 里会把焦点收回「返回」键，晚于它执行。
-            // 这个标记就是告诉那一层「这页有更该聚焦的东西」（见 useModelSettingsPageFocus）。
-            data-model-settings-autofocus={saved ? undefined : ''}
-            disabled={busy || saved}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? errorId : undefined}
-            placeholder={directory.credentialPlaceholder ?? t('onboardingProviders.keyOnly.keyPlaceholder')}
-            onChange={(event) => {
-              setApiKey(event.currentTarget.value)
-              if (error) setError('')
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && !saved) save()
-            }}
-            className={cn(
-              'mt-2 h-10 w-full rounded-nomi-sm border bg-nomi-paper px-3 text-body-sm text-nomi-ink outline-none',
-              'placeholder:text-nomi-ink-40 focus:border-nomi-ink-40 disabled:text-nomi-ink-40 disabled:opacity-100',
-              error ? 'border-workbench-danger' : 'border-nomi-line',
-            )}
+          <KnownVendorCredentialForm
+            key={saved ? 'stored' : 'draft'}
+            id={formId}
+            layout="page"
+            directory={directory}
+            vendorName={vendorName}
+            locked={saved}
+            busy={busy}
+            onSave={save}
+            saveError={error}
+            onEdit={() => setError('')}
           />
-          {error ? <p id={errorId} className="mt-1 text-caption text-workbench-danger">{error}</p> : null}
           {/* 「这台机器上到底存没存住这把 key」——**从 `saved` 派生**，不是给失败态另写一条文案分支
               （2026-09-17，W-17）。失败时用户读到的是一句错误话，而界面上没有任何地方回答
               他真正在问的那件事：那把 key 进去了没有。 */}
@@ -203,7 +177,7 @@ export function KnownVendorKeyConnectPage({
             {t(stored ? 'onboardingProviders.keyOnly.storedYes' : 'onboardingProviders.keyOnly.storedNo', { name: vendorName })}
           </p>
           <p className="mt-3 text-caption leading-relaxed text-nomi-ink-40">
-            {t('onboardingProviders.keyOnly.managedHint')}
+            {directory.credentialHint ?? t('onboardingProviders.keyOnly.managedHint')}
           </p>
           {directory.promo ? (
             <button
@@ -219,7 +193,7 @@ export function KnownVendorKeyConnectPage({
             <div className="mt-5">
               <div className="flex flex-wrap justify-end gap-2">
                 <DesignButton variant="light" onClick={onBack}>{t('common.back')}</DesignButton>
-                <DesignButton variant="filled" loading={busy} onClick={save}>
+                <DesignButton variant="filled" loading={busy} type="submit" form={formId}>
                   {t('onboardingProviders.keyOnly.save')}
                 </DesignButton>
               </div>
@@ -244,15 +218,13 @@ export function KnownVendorKeyConnectPage({
             </div>
             <div className="mt-4 flex items-center justify-between gap-2">
               {/* 已有 key 的情况提供「更换密钥」出口，让用户不被困在此页 */}
-              {saved && apiKey === '' ? (
-                <button
-                  type="button"
-                  onClick={() => setReplacing(true)}
-                  className="text-caption text-nomi-ink-40 hover:text-nomi-ink-60"
-                >
-                  {t('onboardingProviders.keyOnly.replaceKey')}
-                </button>
-              ) : <span />}
+              <button
+                type="button"
+                onClick={() => setReplacing(true)}
+                className="text-caption text-nomi-ink-40 hover:text-nomi-ink-60"
+              >
+                {t('onboardingProviders.keyOnly.replaceKey')}
+              </button>
             </div>
           </div>
         ) : null}

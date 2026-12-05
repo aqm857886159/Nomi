@@ -393,6 +393,7 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
     }
     return (
       <KnownVendorKeyConnectPage
+        key={card.directory.vendorKey}
         directory={card.directory}
         vendorName={translateModelDisplayText(card.meta.name)} baseUrl={card.meta.baseUrl}
         // 数量与发布提示都读主进程 availability（#765）；列表与数量同源＝传过滤后的数组，不另立 modelCount（#788）。
