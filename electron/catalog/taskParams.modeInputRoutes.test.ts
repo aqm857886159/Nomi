@@ -118,7 +118,7 @@ function scan(route: SendRoute): { cells: Cell[]; noMapping: number } {
 
 /** 请求体真没有这个方式要的那一族素材的位置：APIMart 上 Suno V5.5 只有文生音乐那条路（续写 / 翻唱的原曲放不进去）。 */
 // 图层分离：5.0 Pro 与 Runway / fal 共用档案，那两家的线缆不读 layer_decomposition——发出去只是一次普通改图，发送前拒（taskParams 图层分离那一句）。
-const ROUTE_MISSING = ["apimart/suno-v5.5/cover", "apimart/suno-v5.5/extend", "fal/bytedance/seedream/v5/pro/layers", "runway/seedream5_pro/layers"];
+const ROUTE_MISSING = ["fal/bytedance/seedream/v5/pro/layers", "runway/seedream5_pro/layers"];
 
 /** 图层分离在自定义脚本接管时确定拒发（自定义脚本拿不到拆图层回执契约，入口与发送口统一拒收）。 */
 const SCRIPT_ROUTE_MISSING = [

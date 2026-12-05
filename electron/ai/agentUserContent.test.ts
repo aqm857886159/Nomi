@@ -59,7 +59,7 @@ describe("modelImageInputSupport：能 / 不能 / 不知道，只认声明", () 
     expect(verdicts.filter((entry) => entry.verdict === "unknown")).toEqual([]);
     for (const entry of verdicts) expect(entry.verdict === "supported", entry.id).toBe(entry.declaredTrue);
     expect(verdicts.filter((entry) => entry.verdict === "supported").map((entry) => entry.id)).toEqual(expect.arrayContaining([
-      "apimart/gemini-3.5-flash", "agnes/agnes-2.0-flash", "agnes/agnes-2.5-flash", "agnes/agnes-2.5-pro-alpha",
+      "agnes/agnes-2.0-flash", "agnes/agnes-2.5-flash", "agnes/agnes-2.5-pro-alpha",
       "agnes/agnes-2.5-pro-beta", "agnes/agnes-2.5-pro", "minimax/MiniMax-M3",
     ]));
   });

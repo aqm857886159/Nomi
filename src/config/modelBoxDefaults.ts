@@ -75,7 +75,6 @@ const DEFAULT_COLLAPSED: readonly string[] = [
   // 图片
   'gpt-image-2.5-sunburst',
   'gpt-image-2',
-  'gemini-2.5-flash-image-preview',
   'gemini-3.1-flash-image-preview',
   'gemini-nano-banana-2.1-ext',
   'gemini-3.1-flash-lite-image',

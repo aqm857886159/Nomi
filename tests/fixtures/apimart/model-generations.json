@@ -3,28 +3,32 @@
     "family": "suno-music",
     "source": "https://docs.apimart.ai/en/api-reference/audios/suno/generation.md",
     "latest": ["suno-v6", "suno-v6-wild", "suno-v6-mini"],
-    "previous": ["suno-v5.5"],
+    "previous": [],
+    "retired": ["suno-v5.5"],
     "older": []
   },
   {
     "family": "suno-sounds",
     "source": "https://docs.apimart.ai/en/api-reference/audios/suno/sounds.md",
     "latest": ["suno-sounds-v6", "suno-sounds-v6-wild", "suno-sounds-v6-mini"],
-    "previous": ["suno-sounds-v5.5"],
+    "previous": [],
+    "retired": ["suno-sounds-v5.5"],
     "older": []
   },
   {
     "family": "deepseek-flash",
     "source": "https://api.apimart.ai/api/pricing/models/all",
     "latest": ["deepseek-v4.1-flash"],
-    "previous": ["deepseek-v4-flash"],
+    "previous": [],
+    "retired": ["deepseek-v4-flash"],
     "older": []
   },
   {
     "family": "gemini-flash",
     "source": "https://api.apimart.ai/api/pricing/models/all",
     "latest": ["gemini-3.8-flash"],
-    "previous": ["gemini-3.5-flash"],
+    "previous": [],
+    "retired": ["gemini-3.5-flash"],
     "older": []
   },
   {

@@ -22,7 +22,7 @@ describe("APIMart native task polling & settlement fields", () => {
     const vendor = catalog.vendors.find((item) => item.key === "apimart")!;
     const imageModel = catalog.models.find((item) => item.vendorKey === "apimart" && item.kind === "image")!;
     const videoModel = catalog.models.find((item) => item.vendorKey === "apimart" && item.kind === "video")!;
-    const musicMapping = APIMART_AUDIO_MODELS.find((item) => item.modelKey === "suno-v5.5")!.mappings[0]!;
+    const musicMapping = APIMART_AUDIO_MODELS.find((item) => item.modelKey === "suno-v6")!.mappings[0]!;
     const textMapping = APIMART_TEXT_MAPPINGS[0]!;
 
     setDesktopLocale("zh-CN");

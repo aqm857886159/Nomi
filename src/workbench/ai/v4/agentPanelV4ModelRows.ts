@@ -22,6 +22,8 @@ import { buildDefaultModelOptions } from '../../settings/defaultGenerationModelO
 import { encodeModelIdentity } from '../assistantModelIdentity'
 import type { ModelCatalogModelDto } from '../../api/modelCatalogApi'
 import { labelForModel } from '../assistantModelIdentity'
+import type { LaneThinkingLevel } from '../../../../electron/shared/agentLane/laneContracts'
+import { THINKING_LEVEL_KEYS } from './agentPanelV4ModelLabel'
 
 export type AgentModelChoice = Readonly<{ value: string; label: string; trailing?: string }>
 
@@ -63,8 +65,41 @@ export function chatModelChoices(
   })))
 }
 
+/**
+ * 「推理」那一行（2026-12-05 用户拍板方案 A：档位并进模型菜单，D-1205-reasoning-in-model-button）。
+ *
+ * 档位表由模型决定（lane 投影 `thinking.supportedLevels`，照 pi 的取档规则在 `laneThinkingStart.mts` 收成一处）：
+ * 有几档出几档；只有一档（不支持）就**没有这一行**，不画一个点不动的灰下拉。
+ * 每档只写档名，五句近义说明换成下拉顶上一句共用提示（设计系统 §1.5.2-5：一种性质只说一次）。
+ */
+export function reasoningRow(
+  thinking: AgentPanelV4Data['thinking'] | undefined,
+  onChange: ((level: LaneThinkingLevel) => void) | undefined,
+  t: (key: string, options?: Record<string, unknown>) => string,
+): V4ModelRow | undefined {
+  if (!thinking || thinking.supportedLevels.length < 2) return undefined
+  const label = (level: LaneThinkingLevel): string => t(THINKING_LEVEL_KEYS[level])
+  return {
+    slot: t('agentPanelV4.modelReasoning'),
+    group: 'agent',
+    board: 'agent.model-menu.reasoning-row',
+    name: label(thinking.level),
+    heading: t('agentPanelV4.thinkingHint'),
+    options: thinking.supportedLevels.map(level => ({ value: level, label: label(level) })),
+    selectedValue: thinking.level,
+    onChange: (value: string) => {
+      const level = thinking.supportedLevels.find(candidate => candidate === value)
+      if (level) onChange?.(level)
+    },
+  }
+}
+
 /** Shared catalog-to-row projection used by the resident shell and visual fixtures. */
-export function buildV4ModelRows(data: Pick<AgentPanelV4Data, 'models' | 'vendors' | 'orderedVendorKeys' | 'selectedModel' | 'modelLabel' | 'selectModel' | 'generationModels' | 'generationDefaults' | 'setGenerationDefault'>, t: (key: string, options?: Record<string, unknown>) => string): readonly V4ModelRow[] {
+export function buildV4ModelRows(
+  data: Pick<AgentPanelV4Data, 'models' | 'vendors' | 'orderedVendorKeys' | 'selectedModel' | 'modelLabel' | 'selectModel' | 'generationModels' | 'generationDefaults' | 'setGenerationDefault' | 'thinking'>,
+  t: (key: string, options?: Record<string, unknown>) => string,
+  onThinkingChange?: (level: LaneThinkingLevel) => void,
+): readonly V4ModelRow[] {
   const generationOptions = buildDefaultModelOptions(data.generationModels, key => data.vendors[key] ?? key, t('agentPanelV4.modelAuto'))
   const rows: V4ModelRow[] = []
   const chatChoices = chatModelChoices(
@@ -77,6 +112,7 @@ export function buildV4ModelRows(data: Pick<AgentPanelV4Data, 'models' | 'vendor
   const selectedChat = data.selectedModel ? encodeModelIdentity(data.selectedModel) : ''
   rows.push({
     slot: t('agentPanelV4.modelChat'),
+    group: 'agent',
     name: data.modelLabel,
     cost: chatChoices.find(choice => choice.value === selectedChat)?.trailing,
     ...(chatChoices.length
@@ -90,6 +126,8 @@ export function buildV4ModelRows(data: Pick<AgentPanelV4Data, 'models' | 'vendor
         }
       : { empty: t('agentPanelV4.modelNone') }),
   })
+  const reasoning = reasoningRow(data.thinking, onThinkingChange, t)
+  if (reasoning) rows.push(reasoning)
   for (const [slot, mediaKind, taskKind] of [
     [t('agentPanelV4.imageDefault'), 'image', 'text_to_image'],
     [t('agentPanelV4.videoDefault'), 'video', 'text_to_video'],
@@ -103,6 +141,7 @@ export function buildV4ModelRows(data: Pick<AgentPanelV4Data, 'models' | 'vendor
     const label = options.find(option => option.value === selectedValue)?.label
     rows.push({
       slot,
+      group: 'generation',
       cost,
       // 目录里已经没有这个模型时明确标不可用；默认仍是现役自动选择。
       name: label ?? (current ? t('agentPanelV4.modelGone') : t('agentPanelV4.modelAuto')),

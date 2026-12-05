@@ -24,6 +24,7 @@ import type {
 } from '../../../workbench/ai/v4/agentPanelV4Types'
 import type { V4FlowItem } from '../../../workbench/ai/v4/AgentPanelV4Panel'
 import type { V4CommandRow, V4ModelRow } from '../../../workbench/ai/v4/AgentPanelV4Composer'
+import { reasoningRow } from '../../../workbench/ai/v4/agentPanelV4ModelRows'
 import type { LaneViewModelLabels } from '../../../workbench/ai/lane/laneViewModel'
 import { providerFailureText } from '../../../workbench/ai/lane/laneCommandFailure'
 
@@ -551,15 +552,20 @@ function buildFixtures(t: TFunction) {
   // 每行**一个下拉**（`NomiSelect`）。此前这里是一段静态胶囊文字，接线后的生产版
   // 却退化成「17 行都叫『对话』、一个下拉都没有」——两边谁都不是定稿的样子。
   // 现在实验室与生产渲染的是同一个 `V4ModelRow`：一行 = 一个决定 + 它的可选项。
+  // 推理那一行和生产同一个构造（`reasoningRow`）：GPT-6 一类五档、关不掉，当前「高」（AgentModelThinking 板）。
+  const reasoning = reasoningRow({ supportedLevels: ['low', 'medium', 'high', 'xhigh', 'max'], level: 'high', canTurnOff: false }, undefined, t)
   const modelRows: readonly V4ModelRow[] = [
     {
       slot: t('agentPanelV4.modelChat'),
+      group: 'agent',
       name: t('agentPanelV4.chatModel'),
       selectedValue: 'chat',
       options: [{ value: 'chat', label: t('agentPanelV4.chatModel') }],
     },
+    ...(reasoning ? [reasoning] : []),
     {
       slot: t('agentPanelV4.imageDefault'),
+      group: 'generation',
       name: t('agentPanelV4.imageModel'),
       cost: t('agentPanelV4.imagePrice'),
       selectedValue: 'image',
@@ -567,6 +573,7 @@ function buildFixtures(t: TFunction) {
     },
     {
       slot: t('agentPanelV4.videoDefault'),
+      group: 'generation',
       name: t('agentPanelV4.videoModel'),
       cost: t('agentPanelV4.videoPrice'),
       selectedValue: 'video',

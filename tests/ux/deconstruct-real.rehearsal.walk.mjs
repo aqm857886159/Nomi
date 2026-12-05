@@ -22,7 +22,7 @@ const SCRIPT = 'deconstruct-real.rehearsal.walk.mjs'
 // 付费走查要验的修复在产物里的字面量：主进程日志事件名（修前不存在，会原样进产物；函数名会被压缩，不能当标记）。
 const CANCEL_BUILD_MARKER = 'deconstruct.cancelled'
 // 被授权的读图模型：APIMart 上「看得见的那个」（electron/catalog/apimartTexts.ts）；演练里它的地址指到本机夹具。
-const VISION_MODEL = { vendorKey: 'apimart', modelKey: 'gemini-3.5-flash' }
+const VISION_MODEL = { vendorKey: 'apimart', modelKey: 'gemini-3.8-flash' }
 const READ_JSON = JSON.stringify({ shotSize: '中景', mood: '紧张', visual: '店员站在货架前低头看着手里的东西', onScreenText: '', imagePrompt: 'a clerk in a convenience store', motionPrompt: 'slow push in' })
 const READ_REPLY = { type: 'text', text: READ_JSON }
 

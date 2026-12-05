@@ -9,7 +9,7 @@
 //   ① 卡上点取消 → 供应商 0 次、库不变；② 卡开着时再点 → 回「忙」、始终 1 张卡；③ 在这张卡上确认 → 供应商恰好 1 次、库多 1 条，
 //   再等 60 秒仍是 1 次；④ 工具栏截图提取点取消 → 仍是 1 次。三方对账：卡上确认 1 次 = 出站 1 笔 = 供应商 1 个任务。
 //
-// 授权：只授权一个读图模型 apimart/gemini-3.5-flash（electron/catalog/apimartTexts.ts：浏览器提取与视频拆解读帧都走它，
+// 授权：只授权一个读图模型 apimart/gemini-3.8-flash（electron/catalog/apimartTexts.ts：浏览器提取与视频拆解读帧都走它，
 // deepseek 读不了图），不授权任何生成模型。最坏花费：1 次读图调用（登记的真素材 image-4k-png 压到长边 1920 的 PNG，约 3.6 MB，内联进一次请求；NOMI_EXTRACT_IMAGE_MAX_EDGE=0 才发原样 4K）；
 // 取消的步骤一个请求都不发。读图那一跳的出站由 App 的网络闸记账（recordAllowedBodies），与主进程出站计数、卡上确认点击数逐项对账。
 // 凭据与原库保护见 _paidRun.mjs / _realProfile.mjs：从真实资料目录拷密文进隔离副本、不读 key、跑完删凭据副本、原库指纹跑前跑后比对；

@@ -24,7 +24,7 @@
 //     NOMI_SPEND_OK=1 node tests/ux/agent-gpt6-responses-real.paid.mjs
 //   预计 3 次大脑请求（每次输出上限由应用自己定；GPT-6.1 Sol 的价目约一两分钱以内）。
 //
-// 选档抽检（2d-cat：内置 Astra / Sol 声明了推理以后）：NOMI_GPT6_WALK_THINKING=high 时，发送前在底栏「推理」里选这一档，
+// 选档抽检（2d-cat：内置 Astra / Sol 声明了推理以后）：NOMI_GPT6_WALK_THINKING=high 时，发送前在模型菜单「推理」那一行选这一档，
 // 另判三条（R7 换成「选档时带 include」，那是 pi 的 Responses 协议行为，全文由请求层测试钉）：
 //   R11 每次请求都带所选档位 reasoning.effort（读本机转发点收到的全文，演练和真付费同一条路，不再受账本 64KB 截断）
 //   R12 上游真按档位推理了：上游终态帧报的推理 token > 0（转发点逐帧读 response.completed；没有这一项时退回看推理摘要）
@@ -39,11 +39,10 @@ import http from 'node:http'
 import path from 'node:path'
 import { require as tsxRequire } from 'tsx/cjs/api'
 
-import { clickOrFail } from './_assert.mjs'
 import { ENV_KEY_VENDOR, redact } from './_paidEnvKey.mjs'
 import { openPaidWalk, paidRehearsalTier } from './_paidRun.mjs'
 import { startResponsesObserver } from './_responsesObserver.mjs'
-import { createRuntimeWalk, CREATION_PANEL, DOCUMENT, chooseAssistantModel, expandResidentPanel, sendCreation, waitForV4TurnIdle } from './agent-runtime-walk-support.mjs'
+import { createRuntimeWalk, CREATION_PANEL, DOCUMENT, chooseAssistantModel, chooseThinkingLevel, expandResidentPanel, sendCreation, waitForV4TurnIdle } from './agent-runtime-walk-support.mjs'
 import { laneMessages, readLaneTranscripts } from './agent-lane-observer.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 
@@ -303,18 +302,9 @@ try {
   await expandResidentPanel(win)
   await chooseAssistantModel(win, paid.label(MODEL.vendorKey, MODEL.modelKey), CREATION_PANEL)
   if (THINKING) {
-    // 像创作者那样点：底栏「推理」→ 选这一档；选完读回按钮上的档位，对不上就停（一分钱没花）。
-    const panel = win.locator(CREATION_PANEL)
-    const trigger = panel.locator('[data-v4-control="thinking"]').first()
-    await clickOrFail(trigger, '底栏推理按钮')
-    // 档位表是声明出来的（pi 内置目录同名行）：把展开的档位菜单留一张图，可选档有没有「关 / 最小」一眼看得见。
-    await walk.snap('thinking-picker')
-    await clickOrFail(win.locator(`[data-v4-popover="thinking"] [data-thinking-option="${THINKING}"]`).first(), `推理档位 ${THINKING}`)
-    const level = await trigger.getAttribute('data-thinking-level')
-    walk.report.thinkingLevelShown = level
-    if (level !== THINKING) throw new Error(`选了 ${THINKING}，底栏推理按钮读回 ${level ?? '（没有档位）'}（一分钱没花）`)
-    const popover = win.locator('[data-v4-popover="thinking"]').first()
-    if (await popover.isVisible().catch(() => false)) await win.keyboard.press('Escape')
+    // 像创作者那样点：模型钮 → 模型菜单「推理」那一行 → 选这一档；读回模型钮上的档位，对不上就停（一分钱没花）。
+    // 档位表是声明出来的（pi 内置目录同名行）：下拉开着时留一张图，可选档有没有「关 / 最小」一眼看得见。
+    walk.report.thinkingLevelShown = await chooseThinkingLevel(win, THINKING, { panel: CREATION_PANEL, snap: () => walk.snap('thinking-picker') })
   }
   const doc = win.locator(DOCUMENT)
   // 直接往文稿里输入，不先点中间：空文稿的起步卡会挡住编辑区中心的点击（R256-M8，修在 #1778），那和本检查无关。

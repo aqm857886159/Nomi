@@ -77,7 +77,8 @@ try {
   }
   const modelTrigger = panel.locator('[data-v4-control="model"]')
   await modelTrigger.click()
-  const modelRows = panel.locator('[data-v4-model-row]')
+  // 对话 + 图片默认 + 视频默认三行；模型支持推理档位时「对话」下还会多一行推理（AgentModelThinking 板），不算在这三行里。
+  const modelRows = panel.locator('[data-v4-model-row]:not([data-board="agent.model-menu.reasoning-row"])')
   await expect(modelRows).toHaveCount(3)
   for (const [key, name] of [['imageDefault', 'GPT Image 2'], ['videoDefault', 'MiniMax H3']]) {
     const select = modelRows.getByRole('button', { name: uiText('zh-CN', `agentPanelV4.${key}`), exact: true })

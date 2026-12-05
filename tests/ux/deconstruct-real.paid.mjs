@@ -12,7 +12,7 @@
 // 再在同一张表上点「拆解」整片拆完，判旧付费 e2e 那一套质量（镜号连续、区间首尾相接盖到片尾、每镜有画面描述与景别与原片帧、失败镜诚实回报）。
 //
 // 片子：从登记的真素材（video-canvas-follow-hand-1080p15）里切 8 段、首尾相接，无音轨（不碰转写，也就不碰本机转写）；为什么不直接用整条 15 秒写在 _deconstructRealScore.mjs 的「场景定义」。
-// 授权：只授权一个读图模型（APIMart 的 gemini-3.5-flash），不授权任何生成模型，不起草、不生成、不改别的画布内容。
+// 授权：只授权一个读图模型（APIMart 的 gemini-3.8-flash），不授权任何生成模型，不起草、不生成、不改别的画布内容。
 // 凭据与原库保护见 _paidRun.mjs / _realProfile.mjs：缺省从真实资料目录拷密文进隔离副本、不读 key、跑完删凭据副本、原库指纹跑前跑后比对；
 // 设了 APIMART_API_KEY 则走可见接入页装 key、跑完整个隔离副本删除（_paidEnvKey.mjs）。出网只放行被授权的那一家，被挡当场失败。
 //
@@ -27,7 +27,7 @@ const SCRIPT = 'deconstruct-real.paid.mjs'
 // 付费走查要验的修复在产物里的字面量：主进程日志事件名（修前不存在，会原样进产物；函数名会被压缩，不能当标记）。
 const CANCEL_BUILD_MARKER = 'deconstruct.cancelled'
 // 被授权的读图模型：APIMart 上「看得见的那个」（electron/catalog/apimartTexts.ts，R5 实测活着、认 image_url 多模态 part）。
-const VISION_MODEL = { vendorKey: 'apimart', modelKey: 'gemini-3.5-flash' }
+const VISION_MODEL = { vendorKey: 'apimart', modelKey: 'gemini-3.8-flash' }
 
 const startedAt = new Date().toISOString()
 const paid = await openPaidWalk(SCRIPT, 'deconstruct-real', [VISION_MODEL], { buildMarkers: [CANCEL_BUILD_MARKER] })
