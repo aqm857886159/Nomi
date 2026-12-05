@@ -100,19 +100,9 @@ function runWithOrigin(root, extraEnv = {}) {
 }
 
 describe('formatted TypeScript file-size gate', () => {
-  test('real repository passes check:filesize with zero errors and zero slack', () => {
-    const result = spawnSync(process.execPath, [path.join(repoRoot, 'scripts/check-file-sizes.mjs')], {
-      cwd: repoRoot,
-      encoding: 'utf8',
-      env: { ...process.env, NOMI_FILESIZE_SKIP_BASELINE_COMPARE: '1' },
-    })
-    expect(result.status, result.stderr).toBe(0)
-    expect(result.stdout).toContain('文件体积门岗通过')
-    const baseline = JSON.parse(fs.readFileSync(path.join(repoRoot, 'scripts/file-size-baseline.json'), 'utf8'))
-    for (const [file, entry] of Object.entries(baseline.entries)) {
-      expect(entry.max, `${file} 基线上限必须严格大于 800`).toBeGreaterThan(800)
-    }
-  }, 60_000)
+  // 整仓跑一遍 check:filesize 不放在单测里：它是 CI Contracts 里单独的一步（gates:contracts 的 check:filesize），
+  // 在并行的单测分片里再跑一遍只是重复，还会在分片争抢下撞 60 秒上限（2026-12-05 主线 run 47548298062 Unit (2)）。
+  // 「基线上限必须 > 800」由门岗自己判（baselineMessage / baselineEntriesValidityErrors），这里只用夹具测逻辑。
 
   test('rejects a new 801-line production module and names the largest declaration', () => {
     const root = createFixture({ files: { 'electron/harness/oversized.ts': fixtureContent(799, { name: 'oversized' }) } })
