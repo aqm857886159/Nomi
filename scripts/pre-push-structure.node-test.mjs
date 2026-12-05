@@ -38,6 +38,7 @@ import {
   parsePushRefs,
   pushDecision,
   runNode,
+  runRelatedGate,
   runWithDeadline,
   scanGuardsToRun,
   selectGates,
@@ -556,9 +557,42 @@ test('登记（C）：相关单测与结构门岗在选择表 / 输入声明 / �
   assert.ok(!selectGates(['docs/engineering/x.md']).includes(RELATED_TESTS_GATE.name))
   assert.ok(selectGates(null).includes(RELATED_TESTS_GATE.name))
   const entry = read('scripts/pre-push-contracts.mjs')
-  assert.match(entry, /runRelatedTests\(relatedTests\(/, '入口没接相关单测')
+  assert.match(entry, /runRelatedGate\(files, selected\)/, '入口没接相关单测')
+  assert.match(entry, /select\(files, \{ root: repoRoot, exclude \}\)[\s\S]{0,80}run\(selection, runNode\)/, '相关单测这道门要先挑再跑')
   assert.match(entry, /--list[\s\S]*known/, '入口的 known 清单')
   assert.ok(entry.includes('RELATED_TESTS_GATE.name, ...BODY_GATES'), '相关单测要在入口的 known 清单里')
+})
+
+// ── 挑不出来 = 结果未知 = 不放行（2026-12-06 同类收口：以前「算不出改动」「挑选报错」都写 status 0 +「CI 会跑」）────────────
+test('必红：相关单测挑不出来（算不出改动 / 挑选报错）→ 非零，说清原因和怎么重跑；不许写「CI 会跑」当通过', async () => {
+  let ran = false
+  const run = async () => { ran = true; return { name: RELATED_TESTS_GATE.name, status: 0, output: '', ms: 0 } }
+  const unknown = await runRelatedGate(null, new Set(), { run })
+  assert.notEqual(unknown.status, 0, '算不出改动不许当通过')
+  assert.match(unknown.note, /结果未知/)
+  assert.match(unknown.note, /git fetch origin main/, '要说怎么重跑')
+  assert.doesNotMatch(unknown.note, /CI 会跑/)
+  const broken = await runRelatedGate(['src/ui/A.tsx'], new Set(), { select: () => { throw new Error('依赖图读坏了') }, run })
+  assert.notEqual(broken.status, 0, '挑选报错不许当通过')
+  assert.match(broken.note, /挑相关单测失败（依赖图读坏了）/)
+  assert.match(broken.note, /结果未知/)
+  assert.doesNotMatch(broken.note, /CI 会跑/)
+  assert.equal(ran, false, '挑不出来就不该假装跑过')
+  const { text, failed } = formatSummary([{ name: RELATED_TESTS_GATE.name, ...broken }])
+  assert.deepEqual(failed.map((result) => result.name), [RELATED_TESTS_GATE.name])
+  assert.match(text, /BLOCKED/)
+  assert.doesNotMatch(read('scripts/pre-push-contracts.mjs'), /status: 0,[^\n]*CI 会跑/, '入口里不许再有「status 0 + CI 会跑」')
+})
+
+test('正例：挑得出来时照常先挑再跑，跑的结果原样返回（绿就是绿）', async () => {
+  const picked = { vitest: ['a.test.ts'], node: [], browser: [], skipped: [], truncated: 0 }
+  let got = null
+  const result = await runRelatedGate(['src/ui/A.tsx'], new Set(), {
+    select: (files) => { assert.deepEqual(files, ['src/ui/A.tsx']); return picked },
+    run: async (selection) => { got = selection; return { name: RELATED_TESTS_GATE.name, status: 0, output: 'ok', ms: 1 } },
+  })
+  assert.equal(got, picked)
+  assert.equal(result.status, 0)
 })
 
 // ── 超时 = 结果未知 = 不放行（2026-12-05 #1799：负载 35 + 冷缓存，typecheck 超时被软化成通过，TS2345 漏到 CI）──────────────

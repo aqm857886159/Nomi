@@ -444,6 +444,28 @@ export async function runScanTest(scan, files, { argv = scan.argvFor ? scan.argv
   return { name: scan.name, ...(await runNode(argv, scan.envFor?.(files) ?? {}, { name: scan.name, timeoutMs })) }
 }
 
+/**
+ * 相关单测这一道门。挑不出来（算不出改动 / 挑选报错）= 结果未知，非零拦下并说清原因和怎么重跑——
+ * 不许写「CI 会跑」当通过（2026-12-06 同类收口，见 direction-checks/2026-12-05-pre-push-timeout-soft-pass.md）。
+ * 算不出改动时 typecheck 等门已经全量跑（selectedGates(null) 全选、typecheck 不带改动清单 = 五份全跑）；
+ * 相关单测没有「全量」可退（全量单测是 CI 的几个分片，本机钩子跑不完），所以只能如实拦下。
+ * select / run 只给测试注入。
+ */
+export async function runRelatedGate(files, selected, { select = relatedTests, run = runRelatedTests } = {}) {
+  const name = RELATED_TESTS_GATE.name
+  if (files === null) {
+    return { name, status: 1, output: '', ms: 0, note: '算不出 origin/main...HEAD 的改动，相关单测无从挑选，结果未知（全量单测本机跑不完，不放行）。先 git fetch origin main，再重新推送' }
+  }
+  try {
+    // 只排除「这次真会由别的门岗跑」的测试：没被选中的扫描门岗不能连带吞掉相关单测对它的挑选
+    const exclude = new Set(SCAN_TESTS.filter((scan) => selected.has(scan.name)).flatMap((scan) => (scan.argvFor ? scan.argvFor(files).slice(2) : gateEntryFiles(scan.name))))
+    const selection = select(files, { root: repoRoot, exclude })
+    return await run(selection, runNode)
+  } catch (error) {
+    return { name, status: 1, output: String(error?.stack ?? error), ms: 0, note: `挑相关单测失败（${String(error?.message ?? error).split(/\r?\n/)[0]}），相关单测没跑，结果未知，不放行。修好挑选后重推；只想先看这次会挑中哪些：node -e "import('./scripts/pre-push-related-tests.mjs').then(m=>console.log(m.relatedTests(<改动文件数组>)))"` }
+  }
+}
+
 export async function main(argv = process.argv.slice(2), { stdinText = null, hookTimeoutMs = HOOK_TIMEOUT_MS } = {}) {
   const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
   const known = [...PRE_PUSH_GATES.map((gate) => gate.name), ...SCAN_TESTS.map((scan) => scan.name), LINT_GATE.name, RELATED_TESTS_GATE.name, ...BODY_GATES]
@@ -519,17 +541,8 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
     else tasks.push(task)
   }
   if (selected.has(RELATED_TESTS_GATE.name)) {
-    // 相关单测：最慢的一路之一，排在队列前面；选不出（算不出改动）或 git 出错都如实说「没跑」，不当通过
-    tasks.unshift(async () => {
-      if (files === null) return { name: RELATED_TESTS_GATE.name, status: 0, output: '', ms: 0, note: '算不出改动，相关单测没挑，CI 会跑' }
-      try {
-        // 只排除「这次真会由别的门岗跑」的测试：没被选中的扫描门岗不能连带吞掉相关单测对它的挑选
-        const exclude = new Set(SCAN_TESTS.filter((scan) => selected.has(scan.name)).flatMap((scan) => (scan.argvFor ? scan.argvFor(files).slice(2) : gateEntryFiles(scan.name))))
-        return await runRelatedTests(relatedTests(files, { root: repoRoot, exclude }), runNode)
-      } catch (error) {
-        return { name: RELATED_TESTS_GATE.name, status: 0, output: '', ms: 0, note: `挑相关单测失败（${String(error.message).split(/\r?\n/)[0]}），相关单测没跑，CI 会跑` }
-      }
-    })
+    // 相关单测：最慢的一路之一，排在队列前面
+    tasks.unshift(() => runRelatedGate(files, selected))
   }
   if (selected.has(LINT_GATE.name)) {
     tasks.push(async () => ({ name: LINT_GATE.name, ...(await runNode([path.join(repoRoot, LINT_GATE.script)], {}, { name: LINT_GATE.name })) }))
