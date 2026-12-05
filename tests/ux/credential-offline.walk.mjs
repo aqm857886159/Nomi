@@ -11,13 +11,13 @@ import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { expect, screenshotSettled } from './_assert.mjs'
-import { uiText, uiTextPattern } from './full-walk/invariants.mjs'
+import { openModelSettings } from './_shell.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 // NOMI_WALK_LOCALE=en walks the English UI; shots land in a per-locale folder so zh/en frames never overwrite each other.
 const locale = process.env.NOMI_WALK_LOCALE === 'en' ? 'en' : 'zh-CN'
 const text = (key) => uiText(locale, key)
-const pattern = (key) => new RegExp(uiTextPattern(text(key)))
 // 退役的说法（和 src/ui/onboarding/unverifiedUsableCopy.test.ts 同一组意思）：存 key 之后界面一个都不许出现。
 const RETIRED = locale === 'en' ? /not (yet )?verified|unverified|verification|re-?check/i : /未验证|待验证|验证中|复验|验证/
 const shots = process.env.NOMI_WALK_OUT ? path.resolve(process.env.NOMI_WALK_OUT) : path.join(root, 'tests/ux/shots/credential-offline', locale === 'en' ? 'en' : 'zh')
@@ -25,7 +25,7 @@ fs.mkdirSync(shots, { recursive: true })
 const seen = []
 const server = http.createServer((req, res) => {
   seen.push(`${req.method} ${req.url} ${req.headers.authorization ?? ''}`)
-  const valid = req.headers.authorization === 'Bearer fixture-offline-key'
+  const valid = req.headers.authorization === 'Bearer sk-fixture-offline-key'
   res.writeHead(valid ? 200 : 401, { 'Content-Type': 'application/json' })
   res.end(JSON.stringify(valid ? { data: [{ id: 'fixture-model' }] } : { error: { message: 'Invalid API key' } }))
 })
@@ -44,24 +44,30 @@ try {
   await win.evaluate(async (baseUrlHint) => {
     const catalog = window.nomiDesktop.modelCatalog
     const vendor = (await catalog.listVendors()).find(item => item.key === 'apimart')
-    catalog.upsertVendor({ ...vendor, baseUrlHint })
+    await catalog.upsertVendor({ ...vendor, baseUrlHint })
   }, `http://127.0.0.1:${port}/v1`)
-  await win.locator('button[aria-label*="设置"], button[aria-label*="Settings"]').first().click()
-  await win.locator('[data-settings-tab-id="models"]').click()
+  await openModelSettings(win)
   await win.locator('[data-model-home-available="apimart"]').click()
-  const page = win.locator('[data-key-only-vendor="apimart"]')
-  const success = page.locator('[data-key-only-success]')
+  const page = win.locator('[data-apimart-connect-page]')
+  const row = win.locator('[data-model-account="apimart"]')
 
   // ① 离线保存：服务没开，存下就是存下。
-  await page.locator('input[type="password"]').fill('fixture-offline-key')
-  await page.getByRole('button', { name: text('onboardingProviders.keyOnly.save'), exact: true }).click()
-  await expect(success).toContainText(pattern('onboardingProviders.keyOnly.publishedTitle'))
-  await expect(success).not.toContainText(RETIRED)
+  await page.locator('input[type="password"]').fill('sk-fixture-offline-key')
+  await page.locator('input[type="password"]').press('Enter')
+  await expect.poll(apimart, { message: '离线保存后应有已启用且落盘的凭证' }).toMatchObject({ enabled: true, credentialMaterialSaved: true, hasApiKey: true })
   const offline = await apimart()
   expect(offline.hasApiKey).toBe(true)
   expect(offline.credentialMaterialSaved).toBe(true)
   expect(offline.enabled).toBe(true)
   expect('credentialVerificationPending' in offline, '旧的「待验证」字段不该再出现在目录 DTO 上').toBe(false)
+  await expect.poll(() => win.evaluate(async () => {
+    const models = await window.nomiDesktop.modelCatalog.listModels({ vendorKey: 'apimart' })
+    return models.some(model => model.availability?.usable === true)
+  }), { message: '离线保存后预置模型应可用' }).toBe(true)
+  await expect(page, '离线保存成功后应返回原界面').toBeHidden()
+  await openModelSettings(win)
+  await expect(row).toContainText(text('settings.modelsHome.connected'))
+  await expect(row).not.toContainText(RETIRED)
   await screenshotSettled(win, { path: path.join(shots, '01-offline-saved.png') })
 
   // 联网：没有自动复验——服务开起来、发一次 online，什么都不会去探，卡片也不变。
@@ -69,25 +75,27 @@ try {
   await win.evaluate(() => window.dispatchEvent(new Event('online')))
   await win.waitForTimeout(1500)
   expect(seen, '联网后不该有任何「复验」请求').toEqual([])
-  await expect(success).toContainText(pattern('onboardingProviders.keyOnly.publishedTitle'))
+  await expect(row).toContainText(text('settings.modelsHome.connected'))
 
   // ② 换一把服务明确拒绝的 key：不存，旧 key 留着，「是否已存」照存储事实说。
-  await page.getByRole('button', { name: text('onboardingProviders.keyOnly.replaceKey'), exact: true }).click()
-  await page.locator('input[type="password"]').fill('fixture-rejected-key')
-  await page.getByRole('button', { name: text('onboardingProviders.keyOnly.save'), exact: true }).click()
-  await expect(page.locator('[aria-invalid="true"]')).toBeVisible()
-  await expect(page).toContainText(locale === 'en' ? 'previous' : '原密钥')
-  await expect(page.locator('[data-vendor-key-stored="yes"]')).toContainText(pattern('onboardingProviders.keyOnly.storedYes'))
+  await row.getByRole('button', { name: text('settings.modelsHome.more'), exact: true }).click()
+  await win.locator('[data-menu-item="replace-key"]').click()
+  const detail = win.locator('[data-model-settings-vendor="apimart"]')
+  const replacement = detail.locator('[data-model-connection-field="apiKey"]')
+  await replacement.fill('sk-fixture-rejected-key')
+  await replacement.press('Enter')
+  await expect(detail.locator('[aria-invalid="true"]')).toBeVisible()
+  await expect(detail).toContainText(locale === 'en' ? 'previous' : '原密钥')
+  await expect(detail).toContainText(text('onboardingProviders.vendorCard.credentialSaved'))
   await screenshotSettled(win, { path: path.join(shots, '02-rejected-keeps-key.png') })
 
   // ③ 旧 key 真的还在：主进程按 vendorKey 自取凭据去拉清单，回环服务只认旧 key。
   const listed = await win.evaluate(() => window.nomiDesktop.onboarding.httpConnectionListModels({ vendorKey: 'apimart' }))
   expect(listed?.ok, `按已存凭据拉清单没成功：${JSON.stringify(listed)}`).toBe(true)
-  expect(seen.some(line => line.endsWith('Bearer fixture-offline-key')), '拉清单带的不是旧 key').toBe(true)
+  expect(seen.some(line => line.endsWith('Bearer sk-fixture-offline-key')), '拉清单带的不是旧 key').toBe(true)
 
   // 回到首页：这一家在「已接入」里，行尾是五个状态词之一，不是「未验证」。
   await win.locator('[data-model-settings-back]').click()
-  const row = win.locator('[data-model-home-connection="apimart"]')
   await expect(row).toBeVisible()
   await expect(row).not.toContainText(RETIRED)
   await screenshotSettled(win, { path: path.join(shots, '03-home-row.png') })
