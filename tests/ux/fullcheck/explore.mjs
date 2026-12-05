@@ -82,7 +82,10 @@ const readJsonl = (file) => {
 }
 const readJson = (file, fallback) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return fallback } }
 const safeName = (text) => String(text).replace(/[^\p{L}\p{N}._-]+/gu, '-').replace(/-+/g, '-').slice(0, 60)
-const isLeaveProject = (item) => queueRank(item, 'none') === 3
+// 点了会建项目、改掉整个资料的入口（词典键，在当前语言下取名、按前缀认）：空库首屏的卡点了都会建项目，首屏从此不再画；
+// 「重看一遍引导 / 看 Nomi 怎么出片 / 新手引导」还会开一个示例项目、放起新手引导。排到这一屏最后点，放起的引导由 endTour 收掉
+// （2026-12-05 试跑：先点了「重看一遍引导」，后面创作页整屏是在示例项目里、引导开着量的）。
+const LEAVE_KEYS = ['library.newBlankProject', 'library.replayGuide', 'library.watchHow', 'appShell.library.tour']
 
 /** 屏上一项的稳定身份：标签 + 角色 + 名字（没名字用 data-* 钩子），同名的按出现顺序编号。 */
 export function keyItems(items, prefix) {
@@ -187,6 +190,7 @@ export class Explorer {
     const overrides = applyRiskOverrides(readJson(this.overridesFile, null), (id) => this.byId.get(id)?.risk, this.text)
     this.riskOf = overrides.riskOf
     this.nameOverrides = overrides.nameOverrides
+    this.leaveNames = LEAVE_KEYS.map((key) => this.text(key).replace(/\s+/g, ' ').trim())
     // 回来就不见的控件（M1）：这一格里量出来的，按 key 记在格子目录的 drifters.json，各世界共用，下次排到这一屏靠后。
     this.driftersFile = options.drifters ? path.resolve(options.drifters) : path.join(path.dirname(this.out), 'drifters.json')
     this.drifters = new Map(Object.entries(readJson(this.driftersFile, {}).keys ?? {}))
@@ -199,6 +203,8 @@ export class Explorer {
     this.stoppedForBudget = false
     this.restarts = 0
     this.freshWorlds = 0
+    this.toursEnded = 0
+    this.tourEnded = false
     this.stuck = []
     this.resets = []
     this.freshProjects = []
@@ -337,8 +343,7 @@ export class Explorer {
       const started = Date.now()
       let base
       try {
-        this.clearLeftovers()
-        base = await this.enterScreen(screen)
+        base = await this.enterClean(screen)
       } catch (error) {
         fs.appendFileSync(screenFile, `${JSON.stringify({ world: this.world, screen: screen.id, reached: false, error: String(error.message).slice(0, 400) })}\n`)
         if (/按停点停下/.test(error.message)) throw error
@@ -454,7 +459,7 @@ export class Explorer {
    * drifters 是这一格前面的世界 / 前一段量出来的（restoreDrift 记的），按 key 认。
    */
   orderQueue(items) {
-    const rank = (item) => queueRank(item, classifyRisk(item, [], this.nameOverrides).risk, this.drifters)
+    const rank = (item) => queueRank(item, classifyRisk(item, [], this.nameOverrides).risk, this.drifters, this.leaveNames)
     return [...items].map((item, i) => ({ item, i, r: rank(item) })).sort((a, b) => a.r - b.r || a.i - b.i).map(({ item }) => item.key)
   }
 
@@ -466,6 +471,38 @@ export class Explorer {
     // 预览「全屏」是 HTML 全屏（requestFullscreen）：合成的 Esc 退不出来（真 Esc 由浏览器层处理），留着它后面的 goto 全点不到
     // （2026-12-05 正式试跑 connected：点了「全屏」，tour 屏 goto 失败）。像用户按 Esc 一样退出全屏。
     try { this.read('document.fullscreenElement ? (document.exitFullscreen(), true) : false') } catch { /* 读不到就算了 */ }
+    // 前面点出来的新手引导：像用户一样「跳过」→ 收尾卡「先逛逛」收掉；收掉过就记下，下一次进屏换新项目（引导把人放在示例项目里）。
+    if (this.endTour() > 0) this.tourEnded = true
+  }
+
+  /**
+   * 收掉开着的新手引导（JourneyTourController）：自动播放气泡点「跳过」、聚光灯气泡按 Esc（onDismiss = skip），
+   * 两者都落到收尾卡，收尾卡点「先逛逛」（finish，不另建项目）。返回动了几下；没有引导 = 0。只读找位置，动作走真点击 / 真按键。
+   */
+  endTour() {
+    if (!this.doctor) return 0
+    const want = JSON.stringify({ skip: this.text('onboardingProviders.journey.skip'), browse: this.text('onboardingProviders.journey.browseFirst') })
+    const expr = `(() => { const want = ${want}; const at = (root, name) => { const b = root && [...root.querySelectorAll('button')].find((el) => el.textContent.trim() === name); if (!b) return null; const r = b.getBoundingClientRect(); return r.width && r.height ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } : null }; const finale = document.querySelector('[data-journey-tour="finale"]'); if (finale) { const p = at(finale, want.browse); return p ? { kind: 'finale', ...p } : null } const cine = document.querySelector('[data-journey-tour="cinematic"]'); if (cine) { const p = at(cine, want.skip); return p ? { kind: 'cinematic', ...p } : null } return document.querySelector('[data-onboarding-spotlight-callout="true"]') ? { kind: 'spotlight' } : null })()`
+    let moves = 0
+    for (let i = 0; i < 4; i += 1) {
+      let tour
+      try { tour = this.read(expr) } catch { break }
+      if (!tour?.kind) break
+      if (tour.kind === 'spotlight') this.ui.press('Escape')
+      else this.ui.click(`xy:${tour.x},${tour.y}`)
+      moves += 1
+      fs.appendFileSync(path.join(this.out, 'restarts.log'), `${new Date().toISOString()} [tour-ended] ${tour.kind}（上一个点的是「${this.lastRow?.key ?? '—'}」）\n`)
+    }
+    if (moves) this.toursEnded += 1
+    return moves
+  }
+
+  /** 清掉上一屏留下的再进屏；收掉过新手引导就换新项目进（不在示例项目里量）。 */
+  async enterClean(screen) {
+    this.clearLeftovers()
+    if (!this.tourEnded) return this.enterScreen(screen)
+    this.tourEnded = false
+    return this.enterInFreshProject(screen, '收掉了前面点出来的新手引导（示例项目），换新项目进')
   }
 
   async enterScreen(screen) {
@@ -518,7 +555,8 @@ export class Explorer {
     const has = (state) => state?.goto?.ok && state.scan.items.some((candidate) => candidate.key === key)
     let state = null
     try {
-      if (culprit.verdict === 'alive' && !culprit.popup?.layers?.length && culprit.risk !== 'destructive' && !isLeaveProject(culprit)) {
+      const leaves = queueRank({ text: culprit.label }, 'none', null, this.leaveNames) === 3
+      if (culprit.verdict === 'alive' && !culprit.popup?.layers?.length && culprit.risk !== 'destructive' && !leaves) {
         const again = this.read(controlAtExpr(culprit.x, culprit.y, culprit.tag, culprit.role))
         if (again?.found) {
           ladder.tried.push('re-click')
@@ -569,8 +607,7 @@ export class Explorer {
     try {
       // 先按两下 Esc 收掉上一次点出来的模式再 goto：goto 看到「已经在这一屏」就不动，留着的模式会让后面的点击全落空
       // （2026-12-05：点了生成框里的「加参考」进了「选择要引用的节点」模式，goto canvas-node 照样算到达，后面 8 颗底栏芯片全判成疑似死按钮）。
-      this.clearLeftovers()
-      let next = await this.enterScreen(screen)
+      let next = await this.enterClean(screen)
       if (next.goto.ok) return next
       // 回不去：再走一次；还不行就换新项目、再不行重起这个世界（一次性资料，状态归零），记一笔。
       next = await this.enterScreen(screen)
@@ -842,12 +879,12 @@ export class Explorer {
     }
   }
 
-  /** 某个选择器的元素在屏上（有大小）：一屏状态类的步骤用。只读。 */
-  selectorShown(selector) {
+  /** 某个选择器在屏上（有大小）的元素有几个：一屏状态类的步骤用。只读。 */
+  selectorCount(selector) {
     try {
-      return this.read(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 })()`) === true
+      return Number(this.read(`[...document.querySelectorAll(${JSON.stringify(selector)})].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 }).length`)) || 0
     } catch {
-      return false
+      return 0
     }
   }
 
@@ -886,7 +923,7 @@ export class Explorer {
       const dir = path.join(this.out, 'steps', safeName(feature.id))
       fs.rmSync(dir, { recursive: true, force: true })
       let base
-      try { this.clearLeftovers(); base = await this.enterScreen(screen) } catch (error) { base = { goto: { ok: false, error: error.message } } }
+      try { base = await this.enterClean(screen) } catch (error) { base = { goto: { ok: false, error: error.message } } }
       if (!base.goto.ok) {
         row.freshProjectAfter = base.goto.error
         try { base = await this.enterInFreshProject(screen, base.goto.error) } catch (error) { base = { goto: { ok: false, error: error.message } } }
@@ -897,6 +934,7 @@ export class Explorer {
       }
       this.moveShot(base.goto.shot, dir, '00-entry')
       let scan = base.scan
+      let pendingBefore = null
       for (const [index, raw] of feature.steps.entries()) {
         const stepDef = typeof raw === 'string' ? { id: raw } : raw
         const entry = stepDef.id ? this.byId.get(stepDef.id) : null
@@ -915,7 +953,15 @@ export class Explorer {
         }
         const selector = stepDef.find?.selector ?? null
         const matches = this.stepMatcher(stepDef)
-        const findTarget = () => (selector ? (this.selectorShown(selector) ? { state: true } : null) : scan.items.find((item) => matches(item) && item.scope !== 'behind-layer'))
+        // 紧跟在一次点击后面的选择器状态步：点之前就有几个记在 before 里，要比它多才算这一下点出了结果（「加一行」之前表里已有行，不加也不能算过）。
+        const before = selector && pendingBefore?.selector === selector ? pendingBefore.count : 0
+        pendingBefore = null
+        const findTarget = () => {
+          if (!selector) return scan.items.find((item) => matches(item) && item.scope !== 'behind-layer')
+          const count = this.selectorCount(selector)
+          step.selectorCount = { before, now: count }
+          return count > before ? { state: true } : null
+        }
         let target = findTarget()
         if (!target && step.kind === 'state' && !selector) {
           // 一屏状态没写选择器就核不了：不当成走通（第一段把这类一律算走通，「导出」那一步按钮其实是灰的也记了走通）。
@@ -953,7 +999,7 @@ export class Explorer {
         }
         if (!target) {
           step.reached = false
-          step.why = entry ? unreachedReason(entry, this.world) : 'snap 里没有'
+          step.why = selector && before > 0 ? `点之前选择器 ${selector} 就有 ${before} 个，点完没有变多` : entry ? unreachedReason(entry, this.world) : 'snap 里没有'
           step.shot = this.shotTo(dir, `${n}-${safeName(stepName)}-missing`)
         } else if (target.state) {
           step.reached = true
@@ -978,6 +1024,9 @@ export class Explorer {
             step.why = `该点却按风险不点：${policy.reason}`
           } else if (clickIt) {
             try {
+              const nextDef = feature.steps[index + 1]
+              const nextSelector = nextDef && typeof nextDef === 'object' && nextDef.kind === 'state' ? nextDef.find?.selector : null
+              if (nextSelector) pendingBefore = { selector: nextSelector, count: this.selectorCount(nextSelector) }
               const click = this.ui.click(`xy:${target.x},${target.y}`)
               row.clicks += 1
               step.clicked = !click.error
@@ -1039,7 +1088,7 @@ async function main() {
   } finally {
     const runFile = path.join(explorer.out, `explore-run.${options.mode}.json`)
     const prior = readJson(runFile, null)
-    const segment = { at: new Date(started).toISOString(), ms: Date.now() - started, stoppedForBudget: explorer.stoppedForBudget, restarts: explorer.restarts, resets: explorer.resets.length, freshProjects: explorer.freshProjects.length, ladders: explorer.ladders.length, freshWorlds: explorer.freshWorlds }
+    const segment = { at: new Date(started).toISOString(), ms: Date.now() - started, stoppedForBudget: explorer.stoppedForBudget, restarts: explorer.restarts, resets: explorer.resets.length, freshProjects: explorer.freshProjects.length, ladders: explorer.ladders.length, freshWorlds: explorer.freshWorlds, toursEnded: explorer.toursEnded }
     fs.writeFileSync(runFile, JSON.stringify({
       world: options.world, mode: options.mode, locale: options.locale, theme: options.theme, size: options.size, screens: screens.map((s) => s.id),
       ms: (prior?.ms ?? 0) + segment.ms, segments: [...(prior?.segments ?? []), segment],
@@ -1049,7 +1098,7 @@ async function main() {
     explorer.finish()
     if (options.down) explorer.ui.down()
   }
-  console.log(`${exitCode === EXIT_BUDGET ? '时间盒到了，未完（下一段接着跑）' : '完成'}：${options.world} · ${options.mode} · ${screens.length} 屏 · ${Math.round((Date.now() - started) / 1000)}s · 重启 ${explorer.restarts} 次 · 重置 ${explorer.resets.length} 次 · 换新项目 ${explorer.freshProjects.length} 次 · 还原梯子 ${explorer.ladders.length} 次 · 换新世界 ${explorer.freshWorlds} 次 · ${explorer.out}`)
+  console.log(`${exitCode === EXIT_BUDGET ? '时间盒到了，未完（下一段接着跑）' : '完成'}：${options.world} · ${options.mode} · ${screens.length} 屏 · ${Math.round((Date.now() - started) / 1000)}s · 重启 ${explorer.restarts} 次 · 重置 ${explorer.resets.length} 次 · 换新项目 ${explorer.freshProjects.length} 次 · 还原梯子 ${explorer.ladders.length} 次 · 换新世界 ${explorer.freshWorlds} 次 · 收掉引导 ${explorer.toursEnded} 次 · ${explorer.out}`)
   process.exit(exitCode)
 }
 

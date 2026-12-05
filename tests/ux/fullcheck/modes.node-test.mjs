@@ -63,7 +63,7 @@ test('M2 反例「全部拦下」（没在最上层的全算背后）在确认�
 
 // ── 假驱动 ──
 
-function fakeApp({ dir, items, topLayer = null, onClick = () => {}, controlVisible = () => true, selectorShown = () => false, onUp = () => {}, toastAt = () => null }) {
+function fakeApp({ dir, items, topLayer = null, onClick = () => {}, controlVisible = () => true, selectorShown = () => false, onUp = () => {}, toastAt = () => null, tourAt = () => null }) {
   const png = PNG.sync.write(new PNG({ width: 4, height: 4 }))
   const app = { open: false, toggled: false, clicks: [], presses: [], moves: [], lastMove: null, n: 0, gotos: 0 }
   const shoot = (name) => {
@@ -83,8 +83,9 @@ function fakeApp({ dir, items, topLayer = null, onClick = () => {}, controlVisib
     },
     down: () => ({ status: 0, text: '' }),
     doctor: () => ({ ok: true, out: dir, profile: 'isolated-test', size: '1100x720', locale: 'zh-CN', theme: 'light', where: 'library' }),
-    goto: () => {
+    goto: (name) => {
       app.gotos += 1
+      app.lastGoto = name
       return { at: 'ok', shot: null }
     },
     snap: () => current().map((item) => ({ tag: item.tag, text: item.text ?? '', aria: item.aria, ph: '', x: item.x, y: item.y })),
@@ -111,8 +112,9 @@ function fakeApp({ dir, items, topLayer = null, onClick = () => {}, controlVisib
       if (expr === ENRICH_EXPR) return { value: { vw: 1100, vh: 720, items: current(), pointerOnly: [], topLayer } }
       if (expr === DIGEST_EXPR) return { value: digest() }
       if (expr.includes('[data-toast-action]')) return { value: toastAt(app) }
-      const sel = /document\.querySelector\(("(?:[^"\\]|\\.)*")\)/.exec(expr)
-      if (sel) return { value: selectorShown(app, JSON.parse(sel[1])) }
+      if (expr.includes('data-onboarding-spotlight-callout')) return { value: tourAt(app) }
+      const sel = /document\.querySelectorAll\(("(?:[^"\\]|\\.)*")\)/.exec(expr)
+      if (sel) return { value: Number(selectorShown(app, JSON.parse(sel[1]))) }
       const at = /elementFromPoint\((\d+), (\d+)\)/.exec(expr)
       if (at) {
         const [x, y] = [Number(at[1]), Number(at[2])]
@@ -249,6 +251,44 @@ test('M1 还原梯子第 ③ 级：建了项目、换新项目也回不来的，
   }
 })
 
+test('新手引导收口：放引导的卡排到这一屏最后点；下一屏进之前点「跳过」→「先逛逛」收掉，换新项目进，不在示例项目里量', async () => {
+  const root = makeTempDir('fullcheck-tour-')
+  try {
+    const out = path.join(root, 'cell', 'new-user')
+    fs.mkdirSync(out, { recursive: true })
+    const zh = (key) => uiText('zh-CN', key)
+    // 空库卡片的可读名是「标题 + 说明」连在一起；它排在普通按钮前面。
+    const replay = enrichItem({ tag: 'button', text: `${zh('library.replayGuide')}${zh('library.watchNomiDescription')}`, aria: '', x: 100, y: 100, topmost: true })
+    const plain = enrichItem({ tag: 'button', aria: 'p1', x: 200, y: 100, topmost: true })
+    const write = enrichItem({ tag: 'button', aria: 'c1', x: 300, y: 100, topmost: true })
+    const skipAt = { x: 550, y: 680 }
+    const browseAt = { x: 600, y: 400 }
+    const { app, ui } = fakeApp({
+      dir: out,
+      items: (state) => (state.lastGoto === 'creation' ? [write] : [replay, plain]),
+      onClick: (state, hit) => {
+        const last = state.clicks.at(-1)
+        if (hit === replay) Object.assign(state, { tour: 'cinematic', toggled: true, order: [...(state.order ?? []), 'replay'] })
+        else if (hit === plain) state.order = [...(state.order ?? []), 'plain']
+        else if (hit === write) state.tourWhenWriting = state.tour ?? null
+        else if (state.tour === 'cinematic' && last.x === skipAt.x) state.tour = 'finale'
+        else if (state.tour === 'finale' && last.x === browseAt.x) state.tour = null
+      },
+      tourAt: (state) => (state.tour === 'cinematic' ? { kind: 'cinematic', ...skipAt } : state.tour === 'finale' ? { kind: 'finale', ...browseAt } : null),
+    })
+    const { explorer, rows } = explorerIn(root, 'explore', ui)
+    explorer.ensureDriver()
+    await explorer.explore(screensFor('library,creation'), 'explore')
+    assert.deepEqual(app.order, ['plain', 'replay'], '放引导的卡该排到这一屏最后点')
+    assert.equal(rows().find((row) => row.label === 'c1')?.clicked, true)
+    assert.equal(app.tourWhenWriting, null, '创作页是在引导开着的时候量的')
+    assert.equal(explorer.toursEnded, 1)
+    assert.match(fs.readFileSync(path.join(out, 'restarts.log'), 'utf8'), /\[fresh-project\] creation.*新手引导/)
+  } finally {
+    cleanupTestTemp(root)
+  }
+})
+
 test('M5 删除给了撤销提示就点提示上的「撤销」（不按 ⌘Z）；没给提示才按 ⌘Z', async () => {
   const root = makeTempDir('fullcheck-toast-undo-')
   try {
@@ -328,6 +368,33 @@ test('M11 步骤器：引导自动播放时就地等、一路点「下一步」�
     assert.equal(app.gotos, 1, '走引导时重新 goto 了（等于换了项目，引导就断了）')
     assert.equal(row.steps[1].advanced, 3)
     assert.equal(row.steps[2].clicked, true)
+  } finally {
+    cleanupTestTemp(root)
+  }
+})
+
+test('步骤器：点完核结果的选择器，点之前就有的不算；点完变多了才算', async () => {
+  const root = makeTempDir('fullcheck-steps-before-')
+  try {
+    const out = path.join(root, 'cell', 'new-user')
+    fs.mkdirSync(out, { recursive: true })
+    const add = enrichItem({ tag: 'button', aria: 'a1', x: 100, y: 100, topmost: true, data: { 'data-a': '' } })
+    const walk = async (addsRow) => {
+      fs.rmSync(path.join(out, 'steps.jsonl'), { force: true })
+      const state = { rows: 1 }
+      const { ui } = fakeApp({ dir: out, items: [add], onClick: (_, hit) => { if (hit === add && addsRow) state.rows += 1 }, selectorShown: (_, selector) => (selector === '[data-row]' ? state.rows : 0) })
+      const { explorer } = explorerIn(root, 'steps', ui)
+      explorer.ensureDriver()
+      await explorer.steps([{ id: 't.add', level: '新手必会', screen: 'library', steps: [{ find: { hook: 'data-a' } }, { find: { selector: '[data-row]' }, kind: 'state', wait: 1, regoto: false }] }])
+      return JSON.parse(fs.readFileSync(path.join(out, 'steps.jsonl'), 'utf8').trim())
+    }
+    const idle = await walk(false)
+    assert.equal(idle.walked, false, '点了没加出行，表里原来那一行不能算走通')
+    assert.equal(idle.stuck, 2)
+    assert.match(idle.steps[1].why, /点之前/)
+    const added = await walk(true)
+    assert.equal(added.walked, true)
+    assert.deepEqual(added.steps[1].selectorCount, { before: 1, now: 2 })
   } finally {
     cleanupTestTemp(root)
   }
