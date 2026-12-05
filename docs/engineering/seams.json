@@ -129,6 +129,17 @@
         "src/workbench/observability/generationFailureActions",
         "src/workbench/api/generationTelemetry"
       ]
+    },
+    {
+      "id": "agent-thinking-level",
+      "name": "推理档位：模型能力声明 → 起步 / 改档 / 换模型 → 请求",
+      "owner": "取档 electron/agentLane/laneThinkingStart.mts（照 pi sdk.js:121-143）；可选档与夹档归 pi-ai getSupportedThinkingLevels / clampThinkingLevel；能力声明归目录行 meta（electron/catalog/modelDeclaration.ts readModelDeclaration）",
+      "map": "docs/engineering/direction-checks/2026-12-05-agent-thinking-level-start.md",
+      "checked": true,
+      "prefixes": [
+        "electron/agentLane/laneThinkingStart",
+        "electron/catalog/modelDeclaration"
+      ]
     }
   ]
 }

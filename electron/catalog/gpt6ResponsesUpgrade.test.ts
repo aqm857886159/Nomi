@@ -142,7 +142,9 @@ describe("老用户升级（真实 v0.24.0 / v0.24.1 目录）", () => {
     expect(connectionKind(), "connection protocol untouched").toBe(vendorBefore);
     for (const modelKey of RESPONSES_ROWS) {
       const { vendor, model } = rowOf(after, modelKey);
-      expect(readModelDeclaration(model.meta), `${modelKey} declaration after upgrade`).toMatchObject({ textProtocol: "openai-responses", reasoning: true });
+      // 档位表跟着升级换成 pi 内置目录那份（关不掉、没有最小、有 xhigh / max），不是只补了协议。
+      expect(readModelDeclaration(model.meta), `${modelKey} declaration after upgrade`).toMatchObject({ textProtocol: "openai-responses", reasoning: true,
+        thinkingLevelMap: { off: null, minimal: null, low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" } });
       await withServer([{ type: "text", text: "Upgraded." }], async (server) => {
         const config = nomiModelConfigFor(pointAt(vendor, server.origin), model, API_KEY);
         await callModelOnce({ model: config, fetch: globalThis.fetch, content: "Hi." as never, signal: new AbortController().signal });

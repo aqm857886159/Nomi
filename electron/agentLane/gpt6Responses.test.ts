@@ -112,9 +112,12 @@ describe("GPT-6 Astra / 6.1 Sol：Agent 文本请求走 Responses 协议", () =>
       const lane = await openLane({ projectDir, fetch: globalThis.fetch, tools: [], systemPrompt: "You are Nomi.",
         model: nomiModelConfigFor(pointAt(vendor, server.origin), model, API_KEY) });
       try {
+        // 关不掉、没有「最小」（pi 内置目录同名行的档位表）：没存过档位的会话从 pi 默认档「中」起步
+        // （= 以前不带档位时上游的默认档，见 laneThinkingStart），界面显示的和请求里发的是同一档。
         const thinking = lane.projection().thinking;
-        expect(thinking.level).toBe("off");
-        expect(thinking.supportedLevels).toContain("high");
+        expect(thinking.supportedLevels).toEqual(["low", "medium", "high", "xhigh", "max"]);
+        expect(thinking.canTurnOff).toBe(false);
+        expect(thinking.level).toBe("medium");
         await lane.execute({ kind: "thinking-level", level: "high" });
         expect(lane.projection().thinking.level).toBe("high");
         await lane.execute({ kind: "prompt", text: "Say done." });
@@ -150,7 +153,12 @@ describe("GPT-6 Astra / 6.1 Sol：Agent 文本请求走 Responses 协议", () =>
         await lane.execute({ kind: "prompt", text: "Read the script twice, then say you are done." });
         // 整轮成没成：3 次请求、两个工具结果都不是错误、最后一句话到了。
         expect(server.requests, "requests of one multi-step turn").toHaveLength(3);
-        server.requests.forEach((request, index) => expectPlainResponsesRequest(request, `request ${index + 1}`));
+        // 关不掉推理：没手选档位的会话按 pi 默认档「中」发，每次都带档位和 include（界面显示的也是「中」）。
+        server.requests.forEach((request, index) => {
+          expect(request, `request ${index + 1}`).toMatchObject({ method: "POST", path: "/v1/responses", headers: { authorization: `Bearer ${API_KEY}` },
+            body: { reasoning: { effort: "medium" }, include: ["reasoning.encrypted_content"] } });
+        });
+        expect(lane.projection().thinking.level).toBe("medium");
         const parts = lane.projection().parts;
         const results = parts.filter((part) => part.kind === "tool-result");
         expect(results, "tool results").toHaveLength(2);

@@ -2,7 +2,6 @@
 import { randomUUID } from 'node:crypto';
 import type { AgentMessage, AgentTool } from '@earendil-works/pi-agent-core';
 import {
-  clampThinkingLevel,
   createModels,
   getSupportedThinkingLevels,
   isContextOverflow,
@@ -10,6 +9,7 @@ import {
   type JsonValue,
 } from '@earendil-works/pi-ai';
 import { awaitWithAbortSignal, createLaneInputAdmission } from './laneInputAdmission.mjs';
+import { laneThinkingLevel, savedThinkingLevel } from './laneThinkingStart.mjs';
 import { originalLaneEntry, precedingLaneInput, resolveLaneReplay } from './laneOriginalInput.mjs';
 import { withRestoredTemplate } from './laneInputIntent.mjs';
 import { openLaneHistoryPage } from './laneHistoryPage.mjs';
@@ -167,10 +167,8 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
     if (sessionCtx.model?.provider !== model.provider || sessionCtx.model?.modelId !== model.id) {
       await session.appendModelChange(model.provider, model.id);
     }
-    let thinkingLevel = clampThinkingLevel(
-      model,
-      (sessionCtx.thinkingLevel || 'off') as Parameters<typeof clampThinkingLevel>[1],
-    ) as LaneThinkingLevel;
+    // 会话里只存用户亲手选的档；没选过就每次按当前模型从默认档夹（不把非推理模型夹出的「关」记成选择）。
+    let thinkingLevel = laneThinkingLevel(model, savedThinkingLevel(session));
 
     const savedActiveToolsEntry = session.findBranchEntries({
       type: 'custom',
@@ -452,6 +450,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
     return {
       laneName,
       sessionId,
+      chosenThinkingLevel: () => savedThinkingLevel(session),
       receiptAuthority: (proposalId) => findLaneReceiptAuthority(snapshot, proposalId),
       projection: () => projection,
       subscribe: (listener) => {

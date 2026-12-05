@@ -704,6 +704,8 @@ export interface LaneHandle {
   readonly sessionId: string
   /** Read-only history view updates its supported thinking levels when the user picks another model before sending. */
   previewModel?(model: NomiModelConfig | undefined): void
+  /** 这条对话里用户亲手选过的推理档（没选过 = undefined）。换模型重开时只带它，不带按模型夹出来的档。 */
+  chosenThinkingLevel?(): LaneThinkingLevel | undefined
   receiptAuthority(proposalId: string): CanvasWriteApprovalAuthority | undefined
   projection(): LaneProjection
   subscribe(listener: (projection: LaneProjection) => void): () => void
