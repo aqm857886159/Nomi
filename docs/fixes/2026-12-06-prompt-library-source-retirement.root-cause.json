@@ -1,0 +1,127 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-06-prompt-library-source-retirement",
+  "problem_type": "Public prompt cache outlives its source registry",
+  "symptom": "Opening the library immediately after an upgrade can show a retired collection even offline.",
+  "direct_cause": "hydrateFromDisk accepted every old row and floor returned the cache irrespective of registry membership.",
+  "class_root": "The remote loader stamped current source IDs, but reads of previously materialized collections bypassed the registry.",
+  "affected_population": [
+    "Installations with a public prompt cache from before a collection was removed"
+  ],
+  "scope_paths": [
+    "electron/promptLibrary/promptLibraryStore.ts"
+  ],
+  "entry_points": [
+    "Public library list IPC returns bundled packs plus the cache or seed. Background refresh reads the same registry."
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Registry membership and cache compatibility are local product decisions in issue 1586 section 6.",
+  "invariants": [
+    "Keep cached prompts with an active source ID and preserve their order and cache time. Drop retired IDs before the first visible read and rewrite the disk cache when pruning occurred.",
+    "When pruning empties the cache, show the bundled seed and built-in packs immediately."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/promptLibrary/promptLibraryStore.ts",
+    "tests": [
+      "electron/promptLibrary/promptLibraryStore.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-06",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/promptLibrary/promptLibraryIpc.ts",
+      "symbol": "getPromptLibrary"
+    },
+    {
+      "kind": "write",
+      "path": "electron/promptLibrary/promptLibraryStore.ts",
+      "symbol": "persistToDisk"
+    },
+    {
+      "kind": "write",
+      "path": "electron/promptLibrary/promptLibraryStore.ts",
+      "symbol": "hydrateFromDisk"
+    }
+  ],
+  "door_reduction": {
+    "before": 3,
+    "after": 3,
+    "why_not": "IPC serves the public library, hydration reads old installations and the atomic writer saves the cleaned cache and later refreshes."
+  },
+  "generality_proof": "The source registry drives both network collection and local eligibility. Any future retirement takes effect through the same store before prompts reach IPC.",
+  "shared_boundaries": [
+    {
+      "path": "electron/promptLibrary/promptLibraryStore.ts",
+      "symbol": "activeSourcePrompts",
+      "responsibility": "Select eligible external rows from disk, memory and bundled data."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/promptLibrary/promptLibraryStore.ts",
+      "entry_point": "hydrateFromDisk",
+      "disposition": "enforced",
+      "evidence": "Filter old disk rows before setting cache and persist the survivors under the original timestamp."
+    },
+    {
+      "path": "electron/promptLibrary/promptLibraryStore.ts",
+      "entry_point": "floor",
+      "disposition": "enforced",
+      "evidence": "Both cache and seed reach the renderer through the same eligibility rule, including guarded offline reads."
+    },
+    {
+      "path": "electron/promptLibrary/userPromptStore.ts",
+      "entry_point": "listUserPrompts",
+      "disposition": "not-affected",
+      "evidence": "The user's own prompts have a separate backing file and IPC channel."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every future source retirement can strand previously cached rows on another installation.",
+    "same_class_scan": [
+      "Traced getPromptLibrary through IPC and fetchPromptLibrary to the prompt library hook.",
+      "Inspected disk hydration, TTL hits, background refresh fallback, packaged seed and built-in pack composition."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/promptLibrary/promptLibraryStore.ts",
+    "invariant": "External rows carrying a source ID must belong to the current registry before display.",
+    "failure_mode": "Retired rows are excluded and the cache is rewritten, even when all rows are removed. Built-in packs are composed separately.",
+    "exception_policy": "none",
+    "strategy": "Use PROMPT_SOURCES for collection and local admission instead of maintaining a second retirement list.",
+    "artifacts": [
+      "electron/promptLibrary/promptLibraryStore.ts",
+      "electron/promptLibrary/promptSources.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/promptLibrary/promptLibraryStore.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/promptLibrary/promptLibraryStore.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/promptLibrary/promptSources.ts",
+      "electron/promptLibrary/promptParsers.ts"
+    ],
+    "rationale": "Remove both retired source registrations and their exclusive parsers."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Filtering uses Nomi's own source registry and existing atomic cache writer.",
+    "exit_criteria": []
+  },
+  "migration": "On first hydration, persist the surviving rows, including an empty result. Fresh unaffected caches keep their timestamps and need no write.",
+  "residual_risks": [
+    "A read-only settings directory can prevent rewriting the disk cache. The filtered in-memory projection still applies on each launch."
+  ]
+}

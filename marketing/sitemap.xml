@@ -497,7 +497,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/en/prompts</loc>
-    <lastmod>2026-11-09</lastmod>
+    <lastmod>2026-12-05</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/prompts" />
@@ -539,24 +539,6 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/prompts/collections/imgedify-gpt4o" />
     <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/prompts/collections/imgedify-gpt4o" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/prompts/collections/imgedify-gpt4o" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/en/prompts/collections/sora-official</loc>
-    <lastmod>2026-11-09</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/prompts/collections/sora-official" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/prompts/collections/sora-official" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/prompts/collections/sora-official" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/en/prompts/collections/sora2-viral</loc>
-    <lastmod>2026-11-09</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/prompts/collections/sora2-viral" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/prompts/collections/sora2-viral" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/prompts/collections/sora2-viral" />
   </url>
   <url>
     <loc>https://nomiaqm.com/en/prompts/collections/youmind-nano-banana-pro</loc>
@@ -1442,7 +1424,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/prompts</loc>
-    <lastmod>2026-11-09</lastmod>
+    <lastmod>2026-12-05</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/prompts" />
@@ -1484,24 +1466,6 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/prompts/collections/imgedify-gpt4o" />
     <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/prompts/collections/imgedify-gpt4o" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/prompts/collections/imgedify-gpt4o" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/prompts/collections/sora-official</loc>
-    <lastmod>2026-11-09</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/prompts/collections/sora-official" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/prompts/collections/sora-official" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/prompts/collections/sora-official" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/prompts/collections/sora2-viral</loc>
-    <lastmod>2026-11-09</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/prompts/collections/sora2-viral" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/prompts/collections/sora2-viral" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/prompts/collections/sora2-viral" />
   </url>
   <url>
     <loc>https://nomiaqm.com/prompts/collections/youmind-nano-banana-pro</loc>

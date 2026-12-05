@@ -95,7 +95,7 @@ describe("builtin expression pack", () => {
   });
 
   it("withBuiltinPrompts 前置内置包并保持外部顺序", async () => {
-    const externals = [externalPrompt({ id: "ext-1" }), externalPrompt({ id: "ext-2", sourceId: "sora-official" })];
+    const externals = [externalPrompt({ id: "ext-1" }), externalPrompt({ id: "ext-2", sourceId: "imgedify-gpt4o", source: "GPT-4o 图像" })];
     const builtin = await getBuiltinPrompts();
     const merged = await withBuiltinPrompts(externals);
     expect(merged).toHaveLength(builtin.length + 2);

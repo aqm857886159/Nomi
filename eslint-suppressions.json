@@ -2273,11 +2273,6 @@
       "count": 1
     }
   },
-  "tests/ux/prompt-library-remote-media.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/prompt-picker.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1

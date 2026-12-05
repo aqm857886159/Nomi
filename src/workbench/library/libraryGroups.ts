@@ -6,7 +6,6 @@ export type LibraryGroup<T> = { id: string; label?: string; items: T[]; collapse
 const LOCALIZED_SOURCE_LABELS: Readonly<Record<string, { readonly 'zh-CN': string; readonly en: string }>> = {
   'builtin-expressions': { 'zh-CN': '表情预设', en: 'Expressions' },
   'imgedify-gpt4o': { 'zh-CN': 'GPT-4o 图像', en: 'GPT-4o Image' },
-  'sora-official': { 'zh-CN': 'Sora 官方', en: 'Sora Official' },
 }
 
 /** C20: category identity comes from declared metadata, never title heuristics. */

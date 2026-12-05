@@ -1,7 +1,7 @@
 // 已接入的公开提示词仓库清单(实查锁定 2026-06-21)。
 // 每源:从 rawBase 拉 files,逐文件喂 parse,聚合。图片源媒体稳;视频源结构干净但媒体可能降级。
 import type { ParsedPrompt } from "../shared/contracts/promptLibrary";
-import { parseEvoLinkAI, parseImgEdify, parseSeedance2, parseSora2, parseSoraOfficial, parseYouMind } from "./promptParsers";
+import { parseEvoLinkAI, parseImgEdify, parseSeedance2, parseYouMind } from "./promptParsers";
 
 export type PromptSource = {
   id: string;
@@ -26,8 +26,6 @@ const evo = gh("EvoLinkAI", "awesome-gpt-image-2-API-and-Prompts");
 const imgEdify = gh("ImgEdify", "Awesome-GPT4o-Image-Prompts");
 const youMind = gh("YouMind-OpenLab", "awesome-nano-banana-pro-prompts");
 const seedance2 = gh("YouMind-OpenLab", "awesome-seedance-2-prompts");
-const sora2 = gh("zhangchenchen", "awesome_sora2_prompt");
-const soraOfficial = gh("hr98w", "awesome-sora-prompts");
 
 export const PROMPT_SOURCES: PromptSource[] = [
   {
@@ -73,27 +71,5 @@ export const PROMPT_SOURCES: PromptSource[] = [
     files: ["README.md"],
     cap: 200,
     parse: parseSeedance2,
-  },
-  {
-    id: "sora2-viral",
-    label: "Sora 2",
-    sourceUrl: sora2.url,
-    promptType: "video",
-    license: "MIT",
-    rawBase: sora2.raw,
-    files: ["prompts/official-prompts.md", "prompts/sora2-viral-prompts.md", "prompts/hyperrealism-landscapes.md"],
-    cap: 200,
-    parse: parseSora2,
-  },
-  {
-    id: "sora-official",
-    label: "Sora 官方",
-    sourceUrl: soraOfficial.url,
-    promptType: "video",
-    license: "CC0-1.0",
-    rawBase: soraOfficial.raw,
-    files: ["README.md", "animating-prompts.md", "image-generation-prompts.md", "video-editing-prompts.md"],
-    cap: 120,
-    parse: parseSoraOfficial,
   },
 ];
