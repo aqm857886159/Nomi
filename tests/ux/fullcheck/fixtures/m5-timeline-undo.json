@@ -1,0 +1,29 @@
+{
+  "source": "2026-12-05 第二段现场取样：connected 世界 goto timeline menu → 点右键菜单的删除（data-menu-item=delete）→ ⌘Z；三个时刻的 DIGEST_EXPR 摘要。where 换成占位（只比相等）。截图在仓库外 run2/dev-probe3/m5-t1|t2|t3.zh-CN.light.png",
+  "t1_menuOpen": {
+    "where": "W1",
+    "textHash": "1scan4h",
+    "restHash": "19n9zbt",
+    "contentHash": "4r5po4",
+    "layers": [
+      {
+        "role": "menu",
+        "label": ""
+      }
+    ]
+  },
+  "t2_afterDelete": {
+    "where": "W1",
+    "textHash": "rwrr4z",
+    "restHash": "rwrr4z",
+    "contentHash": "1fglmpa",
+    "layers": []
+  },
+  "t3_afterUndo": {
+    "where": "W1",
+    "textHash": "c2r3hm",
+    "restHash": "c2r3hm",
+    "contentHash": "4r5po4",
+    "layers": []
+  }
+}
