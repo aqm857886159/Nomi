@@ -131,47 +131,6 @@ export const APIMART_AUDIO_MODELS: ApimartAudioModel[] = [
     ],
   },
   {
-    modelKey: "suno-v5.5",
-    labelZh: "Suno V5.5",
-    archetypeId: "suno-v5.5",
-    kind: "audio",
-    mappings: [
-      {
-        id: "seed-apimart-suno-v5-5-text_to_audio",
-        taskKind: "text_to_audio",
-        name: "Suno V5.5 · 音乐生成",
-        create: asyncMusicCreate("/v1/music/generations", {
-          model: "suno",
-          version: "v5.5",
-          custom: false,
-          prompt: "{{request.prompt}}",
-          instrumental: "{{request.params.instrumental}}",
-        }),
-        query: APIMART_MUSIC_QUERY,
-        statusMapping: APIMART_MUSIC_STATUS,
-      },
-    ],
-  },
-  {
-    modelKey: "suno-sounds-v5.5",
-    labelZh: "Suno Sounds V5.5",
-    archetypeId: "suno-sfx-v5.5",
-    kind: "audio",
-    mappings: [
-      {
-        id: "seed-apimart-suno-sounds-v5-5-text_to_audio",
-        taskKind: "text_to_audio",
-        name: "Suno Sounds V5.5 · 音效生成",
-        create: asyncMusicCreate("/v1/music/generations/sounds", {
-          ...SUNO_SOUNDS_BODY,
-          version: "v5.5",
-        }),
-        query: APIMART_MUSIC_QUERY,
-        statusMapping: APIMART_MUSIC_STATUS,
-      },
-    ],
-  },
-  {
     modelKey: "suno-v6",
     labelZh: "Suno V6",
     archetypeId: "suno-v6",

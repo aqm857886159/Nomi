@@ -20,7 +20,7 @@ describe('APIMart text model migration', () => {
     expect(state.models.find((model) => model.vendorKey === 'apimart' && model.modelKey === 'deepseek-v3.1-250821')).toMatchObject({ enabled: true, unlisted: true })
     for (const modelKey of [
       'deepseek-v4-pro',
-      'deepseek-v4-flash',
+      'deepseek-v4.1-flash',
     ]) {
       expect(state.models.find((model) => model.vendorKey === 'apimart' && model.modelKey === modelKey)).toMatchObject({
         kind: 'text',
@@ -37,7 +37,7 @@ describe('APIMart text model migration', () => {
     const { state } = applyBuiltinSeeds(catalog, '2026-09-06T00:00:00.000Z')
     expect(state.models.find((model) => model.vendorKey === 'apimart' && model.modelKey === 'deepseek-v3.2-think')).toMatchObject({ enabled: true, unlisted: true })
     // 同族仍在售的不许被连坐。
-    expect(state.models.some((model) => model.vendorKey === 'apimart' && model.modelKey === 'deepseek-v4-flash')).toBe(true)
+    expect(state.models.some((model) => model.vendorKey === 'apimart' && model.modelKey === 'deepseek-v4.1-flash')).toBe(true)
   })
 
   it('marks deepseek-v3.2 unlisted + legacy on an existing install and keeps the user enable decision (relay still lists it, upstream 404s)', () => {
@@ -46,14 +46,14 @@ describe('APIMart text model migration', () => {
     const catalog = catalogWithRetiredModel()
     catalog.models.push(
       { modelKey: 'deepseek-v3.2', vendorKey: 'apimart', labelZh: 'DeepSeek V3.2', kind: 'text', enabled: true, meta: { note: 'keep' }, createdAt: 'a', updatedAt: 'a' },
-      { modelKey: 'deepseek-v4-flash', vendorKey: 'apimart', labelZh: 'DeepSeek V4 Flash', kind: 'text', enabled: true, createdAt: 'a', updatedAt: 'a' },
+      { modelKey: 'deepseek-v4.1-flash', vendorKey: 'apimart', labelZh: 'DeepSeek V4.1 Flash', kind: 'text', enabled: true, createdAt: 'a', updatedAt: 'a' },
       { modelKey: 'deepseek-v3.2', vendorKey: 'custom', labelZh: 'Custom V3.2', kind: 'text', enabled: true, createdAt: 'a', updatedAt: 'a' },
     )
     const { state } = applyBuiltinSeeds(catalog, '2026-10-27T00:00:00.000Z')
     expect(state.models.find((model) => model.vendorKey === 'apimart' && model.modelKey === 'deepseek-v3.2'))
       .toMatchObject({ enabled: true, unlisted: true, meta: { note: 'keep', catalogLifecycle: 'legacy' } })
     // 同族在售的、别家同名的都不许被连坐。
-    expect(state.models.find((model) => model.vendorKey === 'apimart' && model.modelKey === 'deepseek-v4-flash')?.unlisted).toBeUndefined()
+    expect(state.models.find((model) => model.vendorKey === 'apimart' && model.modelKey === 'deepseek-v4.1-flash')?.unlisted).toBeUndefined()
     expect(state.models.find((model) => model.vendorKey === 'custom' && model.modelKey === 'deepseek-v3.2'))
       .toMatchObject({ enabled: true, labelZh: 'Custom V3.2' })
     expect(state.models.find((model) => model.vendorKey === 'custom' && model.modelKey === 'deepseek-v3.2')?.unlisted).toBeUndefined()
@@ -82,11 +82,11 @@ it('retired migration is one-time and preserves user re-enabling after inspectio
 
 it('a user-suppressed seeded identity stays absent across repeated seeding without affecting another vendor', () => {
   const first = applyBuiltinSeeds(catalogWithRetiredModel(), '2026-09-08').state
-  first.suppressedBuiltinModels = [{ vendorKey: 'apimart', modelKey: 'deepseek-v4-flash' }]
-  first.models = first.models.filter((model) => !(model.vendorKey === 'apimart' && model.modelKey === 'deepseek-v4-flash'))
-  first.models.push({ vendorKey: 'custom', modelKey: 'deepseek-v4-flash', labelZh: 'Custom', kind: 'text', enabled: true, createdAt: 'a', updatedAt: 'a' })
+  first.suppressedBuiltinModels = [{ vendorKey: 'apimart', modelKey: 'deepseek-v4.1-flash' }]
+  first.models = first.models.filter((model) => !(model.vendorKey === 'apimart' && model.modelKey === 'deepseek-v4.1-flash'))
+  first.models.push({ vendorKey: 'custom', modelKey: 'deepseek-v4.1-flash', labelZh: 'Custom', kind: 'text', enabled: true, createdAt: 'a', updatedAt: 'a' })
   const second = applyBuiltinSeeds(first, '2026-09-09').state
-  expect(second.models.some((model) => model.vendorKey === 'apimart' && model.modelKey === 'deepseek-v4-flash')).toBe(false)
-  expect(second.models.some((model) => model.vendorKey === 'custom' && model.modelKey === 'deepseek-v4-flash')).toBe(true)
+  expect(second.models.some((model) => model.vendorKey === 'apimart' && model.modelKey === 'deepseek-v4.1-flash')).toBe(false)
+  expect(second.models.some((model) => model.vendorKey === 'custom' && model.modelKey === 'deepseek-v4.1-flash')).toBe(true)
   expect(applyBuiltinSeeds(second, '2026-09-10').changed).toBe(false)
 })

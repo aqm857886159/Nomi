@@ -509,52 +509,6 @@
     }
    ]
   },
-  "builtin/apimart/deepseek-v4-flash": {
-   "model": "deepseek-v4-flash",
-   "lane": [
-    {
-     "method": "POST",
-     "path": "/v1/chat/completions",
-     "headers": "160153a99595",
-     "contentLength": "3678",
-     "body": "40883bed2f7f"
-    },
-    {
-     "method": "POST",
-     "path": "/v1/chat/completions",
-     "headers": "160153a99595",
-     "contentLength": "3917",
-     "body": "7c4a2dc5be24"
-    }
-   ],
-   "one-shot": [
-    {
-     "method": "POST",
-     "path": "/v1/chat/completions",
-     "headers": "160153a99595",
-     "contentLength": "708",
-     "body": "423583cfc4fa"
-    }
-   ],
-   "stream": [
-    {
-     "method": "POST",
-     "path": "/v1/chat/completions",
-     "headers": "160153a99595",
-     "contentLength": "709",
-     "body": "3da6b29e459d"
-    }
-   ],
-   "pdf": [
-    {
-     "method": "POST",
-     "path": "/v1/chat/completions",
-     "headers": "160153a99595",
-     "contentLength": "337",
-     "body": "be9907a18c9c"
-    }
-   ]
-  },
   "builtin/apimart/deepseek-v4-pro": {
    "model": "deepseek-v4-pro",
    "lane": [
@@ -643,52 +597,6 @@
      "path": "/v1/chat/completions",
      "headers": "160153a99595",
      "contentLength": "339",
-     "body": "be9907a18c9c"
-    }
-   ]
-  },
-  "builtin/apimart/gemini-3.5-flash": {
-   "model": "gemini-3.5-flash",
-   "lane": [
-    {
-     "method": "POST",
-     "path": "/v1/chat/completions",
-     "headers": "160153a99595",
-     "contentLength": "3677",
-     "body": "40883bed2f7f"
-    },
-    {
-     "method": "POST",
-     "path": "/v1/chat/completions",
-     "headers": "160153a99595",
-     "contentLength": "3916",
-     "body": "7c4a2dc5be24"
-    }
-   ],
-   "one-shot": [
-    {
-     "method": "POST",
-     "path": "/v1/chat/completions",
-     "headers": "160153a99595",
-     "contentLength": "707",
-     "body": "423583cfc4fa"
-    }
-   ],
-   "stream": [
-    {
-     "method": "POST",
-     "path": "/v1/chat/completions",
-     "headers": "160153a99595",
-     "contentLength": "708",
-     "body": "3da6b29e459d"
-    }
-   ],
-   "pdf": [
-    {
-     "method": "POST",
-     "path": "/v1/chat/completions",
-     "headers": "160153a99595",
-     "contentLength": "336",
      "body": "be9907a18c9c"
     }
    ]

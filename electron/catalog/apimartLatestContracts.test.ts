@@ -15,6 +15,7 @@ import { applyBuiltinSeeds } from './seedBuiltins';
 import { createCatalogAvailability } from './catalogModelAvailability';
 import { selectTextModelCandidates } from '../ai/textBrainResolver';
 import { curatedCatalogLifecycle } from './seedModelIdentity';
+import { retiredModelFor } from '../shared/retiredModels';
 import { selectTaskMapping, type CatalogState, type HttpOperation } from './types';
 import { CATALOG_LATEST_SAMPLES, actualChargeOf, runCatalogLatestSamples, settleSampleTask } from '../../tests/ux/catalogLatestSamples';
 
@@ -242,12 +243,12 @@ describe('every text declaration names where it comes from', () => {
   it('an image-input claim needs its own first-hand record; nothing claims image input on the protocol page alone', () => {
     const claimed = APIMART_TEXT_MODELS.filter(row => row.meta?.supportsImageInput === true);
     for (const row of claimed) expect(row.evidence.imageInput, `${row.modelKey} claims image input without a Vision tag or a live image call`).toEqual({ checkedAt: expect.any(String), record: expect.any(String) });
-    // 读图只认一手依据：gemini-3.5-flash 是 2026-08-12 带图真调用；另 6 个是 2026-11-08 一问一个带暗号图读出来的。
+    // 读图只认一手依据：这 6 个是 2026-11-08 一问一个带暗号图读出来的（gemini-3.5-flash 2026-12-05 下架）。
     // claude-fable-5.1 那次没调成（402），不写读图。
-    expect(claimed.map(row => row.modelKey)).toEqual(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'gemini-4-argon', 'gemini-3.8-flash', 'deepseek-v4.1-flash', 'gemini-3.5-flash']);
+    expect(claimed.map(row => row.modelKey)).toEqual(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'gemini-4-argon', 'gemini-3.8-flash', 'deepseek-v4.1-flash']);
     const state = applyBuiltinSeeds({ version: 11, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, '2026-11-07').state;
     const seededReaders = state.models.filter(row => row.vendorKey === 'apimart' && row.kind === 'text' && (row.meta as { supportsImageInput?: unknown } | undefined)?.supportsImageInput === true);
-    expect(seededReaders.map(row => row.modelKey).sort()).toEqual([...['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'gemini-4-argon', 'gemini-3.8-flash', 'deepseek-v4.1-flash', 'gemini-3.5-flash']].sort());
+    expect(seededReaders.map(row => row.modelKey).sort()).toEqual([...['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'gemini-4-argon', 'gemini-3.8-flash', 'deepseek-v4.1-flash']].sort());
   });
 
   it.each(['fresh', 'v0.24.1'])('%s keeps automatic text and image choices when only APIMart is available', (installation) => {
@@ -262,14 +263,15 @@ describe('every text declaration names where it comes from', () => {
     for (const models of [state.models, [...state.models].reverse()]) {
       const current = { ...state, models };
       const text = selectTextModelCandidates(current, undefined, false, availability);
-      expect(text.slice(0, 2).map(row => row.model.modelKey)).toEqual(['deepseek-v4-pro', 'deepseek-v4-flash']);
-      expect(selectTextModelCandidates(current, undefined, true, availability)[0]?.model.modelKey).toBe('gemini-3.5-flash');
+      // 2026-12-05：V4 Flash / Gemini 3.5 Flash 下架，自动角色挪给后继——v0.24.1 真实旧目录里那两行被摘后照样落到后继上。
+      expect(text.slice(0, 2).map(row => row.model.modelKey)).toEqual(['deepseek-v4-pro', 'deepseek-v4.1-flash']);
+      expect(selectTextModelCandidates(current, undefined, true, availability)[0]?.model.modelKey).toBe('gemini-3.8-flash');
       const preference = { vendorKey: 'apimart', modelKey: 'gpt-6-astra' };
       for (const withImage of [false, true]) {
         expect(selectTextModelCandidates(current, preference, withImage, availability).map(row => row.model.modelKey)).toEqual(['gpt-6-astra']);
       }
       const proOff = { ...current, models: models.map(row => row.vendorKey === 'apimart' && row.modelKey === 'deepseek-v4-pro' ? { ...row, enabled: false } : row) };
-      expect(selectTextModelCandidates(proOff, undefined, false, availability)[0]?.model.modelKey).toBe('deepseek-v4-flash');
+      expect(selectTextModelCandidates(proOff, undefined, false, availability)[0]?.model.modelKey).toBe('deepseek-v4.1-flash');
     }
   });
 
@@ -309,8 +311,10 @@ describe('current brains and old catalog compatibility', () => {
   it('declares exactly the current candidates without adding MiMo or changing old identities', () => {
     for (const key of BRAINS) expect(APIMART_TEXT_MODELS.find(row => row.modelKey === key), key).toBeDefined();
     expect(APIMART_TEXT_MODELS.some(row => row.modelKey.startsWith('mimo-'))).toBe(false);
+    // 下架的（electron/shared/retiredModels.ts）不在声明里；没下架的老身份照留。
     for (const key of ['deepseek-v4-flash', 'gemini-3.5-flash']) {
-      expect(APIMART_TEXT_MODELS.find(row => row.modelKey === key)).toBeDefined();
+      expect(APIMART_TEXT_MODELS.find(row => row.modelKey === key)).toBeUndefined();
+      expect(retiredModelFor('apimart', key)).toBeDefined();
     }
   });
 
@@ -320,7 +324,7 @@ describe('current brains and old catalog compatibility', () => {
     const before = structuredClone(original);
     const { state } = applyBuiltinSeeds(original, '2026-11-07');
     const removedTextModels = before.models.filter(row => row.vendorKey === 'apimart' && row.kind === 'text'
-      && !APIMART_TEXT_MODELS.some(current => current.modelKey === row.modelKey));
+      && !APIMART_TEXT_MODELS.some(current => current.modelKey === row.modelKey) && !retiredModelFor('apimart', row.modelKey));
     expect(removedTextModels).toHaveLength(1);
     state.apiKeysByVendor = { apimart: { vendorKey: 'apimart', apiKey: 'fixture-only', enc: 'plain', enabled: true, createdAt: '', updatedAt: '' } };
     const availability = createCatalogAvailability(state, () => 'ok');
@@ -329,26 +333,26 @@ describe('current brains and old catalog compatibility', () => {
     }
     expect(selectTextModelCandidates(state, undefined, false, availability)[0]?.model.modelKey).toBe('deepseek-v4-pro');
     for (const row of before.models) {
+      // 下架表里的行按设计被摘（换成谁见表）；其余每个身份连同用户字段原样留。
+      if (retiredModelFor(row.vendorKey, row.modelKey)) {
+        expect(state.models.find(next => next.vendorKey === row.vendorKey && next.modelKey === row.modelKey)).toBeUndefined();
+        continue;
+      }
       expect(state.models.find(next => next.vendorKey === row.vendorKey && next.modelKey === row.modelKey))
         .toMatchObject({ enabled: row.enabled, labelZh: row.labelZh, modelKey: row.modelKey, createdAt: row.createdAt });
     }
+    // Suno V5.5 两行 2026-12-05 下架：行与种子路由都摘掉，V6 的路由照在。
     for (const modelKey of ['suno-v5.5', 'suno-sounds-v5.5']) {
-      const mapping = selectTaskMapping(state.mappings, 'apimart', 'text_to_audio', modelKey)!;
-      expect(mapping).toBeTruthy();
-      expect(mapping.create.body).toMatchObject({ version: 'v5.5' });
-      // 上一代：旧作品照跑，新节点也照常能选（用户 2026-11-07：最新代和旧一代的都可以接）。
-      expect(curatedCatalogLifecycle(modelKey)).not.toBe('legacy');
+      expect(state.mappings.filter(mapping => mapping.vendorKey === 'apimart' && mapping.modelKey === modelKey)).toEqual([]);
     }
-    const sounds = preview('suno-sounds-v5.5', { sound_type: 'loop', sound_tempo: 80, sound_key: 'Cm' });
-    expect(sounds.built.body).toMatchObject({ version: 'v5.5', type: 'loop', bpm: 80, key: 'Cm' });
+    const sounds = preview('suno-sounds-v6', { sound_type: 'loop', sound_tempo: 80, sound_key: 'Cm' });
+    expect(sounds.built.body).toMatchObject({ version: 'v6', type: 'loop', bpm: 80, key: 'Cm' });
     // 老用户升级后看到的价：旧的一手厂商价整份换成 APIMart 价目接口的有效值（缓存价接口没有就不留），读图声明照旧。
-    for (const modelKey of ['deepseek-v4-pro', 'deepseek-v4-flash', 'gemini-3.5-flash']) {
+    for (const modelKey of ['deepseek-v4-pro']) {
       const upgraded = state.models.find(row => row.vendorKey === 'apimart' && row.modelKey === modelKey)!;
       expect(before.models.find(row => row.modelKey === modelKey)?.tokenPricing?.source?.url).not.toContain('api.apimart.ai');
       expect(upgraded.tokenPricing).toEqual(APIMART_TEXT_MODELS.find(row => row.modelKey === modelKey)!.tokenPricing);
     }
-    expect(state.models.find(row => row.modelKey === 'gemini-3.5-flash')?.tokenPricing?.cacheReadPerMTokUsd).toBeUndefined();
-    expect(state.models.find(row => row.modelKey === 'gemini-3.5-flash')?.meta).toMatchObject({ supportsImageInput: true });
     expect(applyBuiltinSeeds(state, '2026-11-08').changed).toBe(false);
   });
 });
@@ -356,7 +360,13 @@ describe('current brains and old catalog compatibility', () => {
 // 用户 2026-11-07：「最新代和旧一代的都可以接」。最新一代和上一代都是新节点的可选项（不是 legacy，legacy 会被收进「更多」）；
 // 只有比上一代更老的才是 legacy。表在 tests/fixtures/apimart/model-generations*.json，每个家族一条，新模型进目录必须先登记到这里。
 describe('model generations: latest and previous stay available to new nodes', () => {
-  const rows = generations as Array<{ family: string; latest: string[]; previous: string[]; older: string[] }>;
+  const rows = generations as Array<{ family: string; latest: string[]; previous: string[]; older: string[]; retired?: string[] }>;
+  it('retired generations are gone from the declarations and registered in the one retirement table', () => {
+    for (const key of rows.flatMap(row => row.retired ?? [])) {
+      expect(retiredModelFor('apimart', key), key).toBeDefined();
+      expect([...APIMART_AUDIO_MODELS, ...APIMART_TEXT_MODELS].some(row => row.modelKey === key), key).toBe(false);
+    }
+  });
   it.each(rows)('$family: latest and previous are not legacy, older ones are', row => {
     for (const key of [...row.latest, ...row.previous]) expect(curatedCatalogLifecycle(key), key).not.toBe('legacy');
     for (const key of row.older) expect(curatedCatalogLifecycle(key), key).toBe('legacy');

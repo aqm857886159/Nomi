@@ -1,0 +1,54 @@
+// 在 v0.24.1 的源码导出里跑（tests/fixtures/old-user-data/README.md「画布：节点用着已下架的模型」）：
+// 用 0.24.1 自己的真实 store 写口（addNode + ensureArchetypeNodeMeta + updateNode），造出「创作者在 0.24.1 里给节点选了
+// 后来（2026-12-05）被下架的 APIMart 模型」会得到的节点，再用 store 自己的存盘读口 readDocumentSnapshot() 取出画布存盘片段。
+// 输出目录由 V_OUT 给：canvas.json（存盘片段，原样）+ manifest.json（每个节点选的是哪个模型）。不手写任何节点 JSON。
+// 放到导出里的 src/workbench/generationCanvas/store/zzRetiredModelNodesGen.test.ts，去掉 .txt。
+import fs from 'node:fs'
+import path from 'node:path'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { useGenerationCanvasStore } from './generationCanvasStore'
+import { ensureArchetypeNodeMeta } from '../nodes/controls/archetypeMeta'
+import { MODEL_ARCHETYPES } from '../../../../electron/shared/modelArchetypes'
+
+const OUT = String(process.env.V_OUT || '').trim()
+
+// 节点 id 带时间和随机数；固定住，重生成时输出稳定（不改任何被测函数）。
+let clock = 1_700_000_000_000
+let rand = 0
+beforeAll(() => {
+  vi.spyOn(Date, 'now').mockImplementation(() => (clock += 1))
+  vi.spyOn(Math, 'random').mockImplementation(() => ((rand += 1) % 1000) / 1000 + 0.0005)
+})
+afterAll(() => vi.restoreAllMocks())
+
+const store = () => useGenerationCanvasStore.getState()
+
+// 0.24.1 内置目录里有、2026-12-05 下架的 APIMart 媒体模型（文本模型不落在画布节点上，走 Agent / 文本偏好）。
+const PICKS = [
+  { kind: 'image', title: 'Nano Banana 第一代', modelKey: 'gemini-2.5-flash-image-preview', archetypeId: 'nano-banana', prompt: '雨夜霓虹街角' },
+  { kind: 'audio', title: 'Suno V5.5 配乐', modelKey: 'suno-v5.5', archetypeId: 'suno-v5.5', prompt: '温柔的钢琴小品' },
+  { kind: 'audio', title: 'Suno Sounds V5.5 音效', modelKey: 'suno-sounds-v5.5', archetypeId: 'suno-sfx-v5.5', prompt: '木门吱呀声' },
+] as const
+
+describe('zzRetiredModelNodesGen', () => {
+  it('lands nodes that picked later-retired APIMart models with 0.24.1 real store ports', () => {
+    expect(OUT, 'set V_OUT').not.toBe('')
+    const nodes = PICKS.map((pick) => {
+      const archetype = MODEL_ARCHETYPES.find((a) => a.id === pick.archetypeId)
+      if (!archetype) throw new Error(`0.24.1 has no archetype ${pick.archetypeId}`)
+      const node = store().addNode({ kind: pick.kind, title: pick.title, prompt: pick.prompt, categoryId: 'shots', meta: { modelKey: pick.modelKey, modelVendor: 'apimart' } })
+      const ensured = ensureArchetypeNodeMeta(node.meta as Record<string, unknown>, archetype)
+      if (ensured) store().updateNode(node.id, { meta: ensured })
+      return { nodeId: node.id, vendorKey: 'apimart', modelKey: pick.modelKey, kind: pick.kind, how: `addNode(meta.modelKey) + ensureArchetypeNodeMeta(${pick.archetypeId})` }
+    })
+    const snapshot = store().readDocumentSnapshot()
+    fs.mkdirSync(OUT, { recursive: true })
+    fs.writeFileSync(path.join(OUT, 'canvas.json'), `${JSON.stringify(snapshot, null, 2)}\n`)
+    fs.writeFileSync(path.join(OUT, 'manifest.json'), `${JSON.stringify({
+      release: 'v0.24.1',
+      producedBy: 'tests/fixtures/old-user-data/generators/zzRetiredModelNodesGen.ts.txt，在 v0.24.1 导出里用 0.24.1 的真实 store 写口（addNode + ensureArchetypeNodeMeta + updateNode）造节点，readDocumentSnapshot() 取存盘片段',
+      canvasJsonIs: '项目文件 payload.generationCanvas 的存盘片段（readDocumentSnapshot 的原样输出）',
+      nodes,
+    }, null, 2)}\n`)
+  })
+})

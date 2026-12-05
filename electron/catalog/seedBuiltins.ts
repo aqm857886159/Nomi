@@ -64,7 +64,8 @@ import { MODELSCOPE_IMAGE_MODELS, MODELSCOPE_IMAGE_QUERY, MODELSCOPE_IMAGE_STATU
 import { MODELSCOPE_TEXT_MODELS } from "./modelscopeTexts";
 import { VOLCENGINE_VENDOR_SEED, VOLCENGINE_SPEECH_VENDOR_SEED } from "./volcengineVendor";
 import { BUILTIN_VENDOR_SEEDS, builtinVendorSeed, type VendorSeed } from "./builtinVendorSeeds";
-import { pruneRetiredMappings, pruneRetiredModels, restoreBuiltinOwnedFields, wholeVendorDeletions } from "./builtinOwnedFields";
+import { pruneRetiredBuiltins, restoreBuiltinOwnedFields, wholeVendorDeletions } from "./builtinOwnedFields";
+import { RETIRED_MODELS } from "../shared/retiredModels";
 import { DREAMINA_VENDOR_SEED } from "./dreaminaVendor";
 import { DREAMINA_CURATED_MODELS, DREAMINA_CURATED_MAPPINGS } from "./dreaminaVideos";
 import { DREAMINA_IMAGE_CURATED_MODELS, DREAMINA_IMAGE_CURATED_MAPPINGS } from "./dreaminaImages";
@@ -379,66 +380,15 @@ function certifySiblingCuratedMappings(mappings: Mapping[], now: string): boolea
   return changed;
 }
 
-/**
- * **退役的 curated 记录（变体合并迁移，2026-06-16）**：Seedance 一族原是 4 个独立 catalog 行
- * （标准/fast/face/fast-face），合并成 1 行后，老装机里残留 3 个变体模型 + 6 条 mapping 成孤儿
- * （reconcile 只 insert/update 不删）→ picker 仍显示 4 项。这里**精确按我们当初种的 seed id / modelKey**
- * 把它们删掉（不碰用户自建/改名的记录：模型按 (vendorKey, modelKey) 命中、mapping 按 seed- 前缀的稳定 id）。
- * 节点侧的旧 modelKey 由 renderer 的 normalizeArchetypeVariantMeta 归一成 基 modelKey + variantId（正交，互不依赖）。
- */
-const RETIRED_APIMART_VIDEO_MODEL_KEYS: readonly string[] = [
-  "doubao-seedance-2.0-fast",
-  "doubao-seedance-2.0-face",
-  "doubao-seedance-2.0-fast-face",
-];
-// KIE Seedance 标准/Fast 合并成 1 行 + 2 变体（2026-06-16）→ 老装机里残留的 fast catalog 行成孤儿，删掉。
-// 无孤儿 mapping（标准/fast 共用 SEEDANCE_MAPPING_ID，body 改 {{request.params.model}} 由 reconcileMappings 自愈）。
-const RETIRED_KIE_VIDEO_MODEL_KEYS: readonly string[] = [
-  "bytedance/seedance-2-fast",
-];
-/**
- * apimart Imagen 4 退役（2026-07-30 用户拍板）：上游 Google **确定性** 404
- * `Requested entity was not found.`（直连探针两次实锤，`credits_cost: 0` 不计费），而它在图片模型里
- * 排第一位 = 新装机自动默认必撞、开箱即死。apimart 侧并未下架（仍挂在 274 个在售模型列表里），
- * 只能我们这边摘。
- *
- * ⚠️ 与 APIMART_CURATED_MODELS 互斥：curated 里必须**同时**删掉该条，否则 reconcileModels 每次启动
- * 又插回来、和这里的 prune 来回抖。上游修好要恢复的话：curated 加回 + 删掉这两条，一次 commit。
- */
-const RETIRED_APIMART_IMAGE_MODEL_KEYS: readonly string[] = ["imagen-4.0-apimart"];
-const RETIRED_APIMART_IMAGE_MAPPING_IDS: readonly string[] = ["seed-apimart-imagen-4-text_to_image"];
-// 退役的 apimart 文本模型（与 APIMART_TEXT_MODELS 互斥，curated 必须同删，否则启动时插回来来回抖）：
+// 下架的 curated 记录（Seedance 旧变体、Imagen 4、Sora 2、2026-12-05 那一批……）全部登记在
+// `electron/shared/retiredModels.ts` 一张表里（含换成谁），启动对账据它摘行与路由（pruneRetiredBuiltins）。
+// ⚠️ 表里的行必须同时从 curated 清单里删掉，否则 reconcileModels 每次启动又插回来——门岗 retiredModels.test.ts 核。
+
+// 「列着但调不通」的 apimart 文本模型：行不删，只落 `unlisted` + legacy 旁注（与 APIMART_TEXT_MODELS 互斥）：
 // `deepseek-v3.1-250821` 早期误种；`deepseek-v3.2-think` 2026-09-06 实测退役（仍列在目录里但调用 400 ——
 // 教训同 imagen-4.0-apimart：目录列表不是可用性证据）；`deepseek-v3.2` 2026-10-27 退役（同样仍列在目录里，
 // 10-18 付费走查实录调用 404 `model_not_found`）。证据与回归见 apimartTextMigration.test.ts。
 const RETIRED_APIMART_TEXT_MODEL_KEYS = Object.freeze(["deepseek-v3.1-250821", "deepseek-v3.2-think", "deepseek-v3.2"]);
-/**
- * Sora 2 退役（2026-09-28 用户拍板，随 0.23.0 发出）：OpenAI 官方文档写明「The Sora 2 models and Videos API were
- * shut down on September 24, 2026」，APIMart 文档里也已经没有 Sora 2——两家的 Sora 2 都只剩必死的请求。
- * 两条目录都撤：APIMart `sora-2`（标准 / Pro 两个变体是同一行）与 RunningHub `rhart-video-s-official`。
- * 旧项目里用过它的节点照样能打开：记录不在了，生成时 findExecutableModel 报「Model is retired」→
- * 节点显示「这个模型已经下线了」+「换个模型」（classifyError 的 model-retired 那一档）。
- *
- * ⚠️ 与 APIMART_VIDEO_MODELS / RUNNINGHUB_VIDEO_CURATED_MODELS 互斥：curated 里必须**同时**删掉，否则
- * reconcileModels 每次启动又插回来、和这里的 prune 来回抖。
- */
-const RETIRED_APIMART_SORA_MODEL_KEYS: readonly string[] = ["sora-2"];
-const RETIRED_APIMART_SORA_MAPPING_IDS: readonly string[] = [
-  "seed-apimart-sora-2-text_to_video",
-  "seed-apimart-sora-2-image_to_video",
-];
-const RETIRED_RUNNINGHUB_VIDEO_MODEL_KEYS: readonly string[] = ["rhart-video-s-official"];
-const RETIRED_RUNNINGHUB_VIDEO_MAPPING_IDS: readonly string[] = ["seed-rh-sora2-t2v", "seed-rh-sora2-i2v"];
-
-const RETIRED_APIMART_VIDEO_MAPPING_IDS: readonly string[] = [
-  "seed-apimart-seedance-2-apimart-fast-text_to_video",
-  "seed-apimart-seedance-2-apimart-fast-image_to_video",
-  "seed-apimart-seedance-2-apimart-face-text_to_video",
-  "seed-apimart-seedance-2-apimart-face-image_to_video",
-  "seed-apimart-seedance-2-apimart-fast-face-text_to_video",
-  "seed-apimart-seedance-2-apimart-fast-face-image_to_video",
-];
-
 /** 供应商种子（裸 baseUrl + bearer）。存在即跳过（用户配置不覆盖）；仅对账代码声明的旧官方 host。
  *  多数种子默认 enabled:true；无鉴权本地后端（ComfyUI）带 `enabled:false` → 默认关、用户显式启用（污染防护）。 */
 function seedVendor(vendors: Vendor[], seed: VendorSeed, now: string): boolean {
@@ -575,13 +525,8 @@ export function applyBuiltinSeeds(state: CatalogState, now: string): { state: Ca
     if (seedVendor(vendors, seed, now)) changed = true;
   }
 
-  // 退役 curated 记录清理（变体合并迁移：删 Seedance 旧变体模型 + mapping 孤儿，picker 收成 1 项）。
-  if (pruneRetiredModels(models, APIMART_VENDOR_SEED.key, RETIRED_APIMART_VIDEO_MODEL_KEYS)) changed = true;
-  if (pruneRetiredMappings(mappings, RETIRED_APIMART_VIDEO_MAPPING_IDS)) changed = true;
-  // 上游确定性挂掉的模型下线（Imagen 4）——对老装机同样生效：种子不碰 enabled（那是用户数据），
-  // 只有走 prune 才摘得掉已经落在用户 catalog 里的那条。
-  if (pruneRetiredModels(models, APIMART_VENDOR_SEED.key, RETIRED_APIMART_IMAGE_MODEL_KEYS)) changed = true;
-  if (pruneRetiredMappings(mappings, RETIRED_APIMART_IMAGE_MAPPING_IDS)) changed = true;
+  // 下架表里的行与路由摘掉（对老装机同样生效：种子不碰 enabled，那是用户数据；只有走 prune 才摘得掉已落盘的行）。
+  if (pruneRetiredBuiltins(models, mappings, RETIRED_MODELS)) changed = true;
   // Explicit one-time migration: keep user configuration, including manual re-enabling afterwards.
   // 2026-09-21：这里原来连 `enabled: false` 一起写——和上面那行「种子不碰 enabled（那是用户数据）」
   // 自相矛盾，也和后台对账是同一个毛病：把「供应商不再列出」当成「替用户停用」。现在只落旁注，
@@ -593,12 +538,6 @@ export function applyBuiltinSeeds(state: CatalogState, now: string): { state: Ca
       changed = true;
     }
   }
-  if (pruneRetiredModels(models, KIE_VENDOR_SEED.key, RETIRED_KIE_VIDEO_MODEL_KEYS)) changed = true;
-  // Sora 2 退役（上游 2026-09-24 关停）：两家的行与 mapping 都摘，对老装机同样生效。
-  if (pruneRetiredModels(models, APIMART_VENDOR_SEED.key, RETIRED_APIMART_SORA_MODEL_KEYS)) changed = true;
-  if (pruneRetiredMappings(mappings, RETIRED_APIMART_SORA_MAPPING_IDS)) changed = true;
-  if (pruneRetiredModels(models, RUNNINGHUB_VENDOR_SEED.key, RETIRED_RUNNINGHUB_VIDEO_MODEL_KEYS)) changed = true;
-  if (pruneRetiredMappings(mappings, RETIRED_RUNNINGHUB_VIDEO_MAPPING_IDS)) changed = true;
 
   if (restoreBuiltinOwnedFields(vendors, models, mappings, now, CURATED_VENDOR_CONTRACTS)) changed = true;
 

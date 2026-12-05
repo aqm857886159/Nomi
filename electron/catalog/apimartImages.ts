@@ -165,17 +165,12 @@ export const APIMART_IMAGE_MODELS: ApimartImageModel[] = [
     },
     editParamMap: SEEDREAM_LAYER_PARAM_MAP,
   }),
-  // 共享档案（kie 已建）：Seedream / Nano Banana(Gemini) / GPT-Image-2 —— apimart 专属 params 由档案 vendorParams 提供。
+  // 共享档案（kie 已建）：Seedream / GPT-Image-2（Nano Banana 第一代 2026-12-05 下架，见 electron/shared/retiredModels.ts） —— apimart 专属 params 由档案 vendorParams 提供。
   imageModel({
     modelKey: "doubao-seedream-4.5", labelZh: "Seedream 4.5", archetypeId: "seedream",
     requestTransform: "apimart-canonical-model-id",
     t2iBody: { size: SIZE, resolution: RESOLUTION },
     editBody: { size: SIZE, resolution: RESOLUTION, image_urls: IMAGE_URLS },
-  }),
-  imageModel({
-    modelKey: "gemini-2.5-flash-image-preview", labelZh: "Nano Banana", archetypeId: "nano-banana",
-    t2iBody: { size: SIZE }, // resolution 固定 1K → 省略走默认
-    editBody: { size: SIZE, image_urls: IMAGE_URLS },
   }),
   // Nano Banana 2（2026-08-26 照 docs.apimart.ai gemini-3.1-flash/generation.md 对账）：
   // **≤14 张参考图**（全市场最多，直接服务跨镜身份一致性）；resolution 0.5K/1K/2K/4K，档案只暴露 1K/2K/4K

@@ -3,10 +3,11 @@ import fixture from "../../tests/fixtures/apimart/model-generations-media.json";
 import { APIMART_IMAGE_MODELS } from "./apimartImages";
 import { APIMART_VIDEO_MODELS } from "./apimartVideos";
 import { curatedCatalogLifecycle } from "./seedModelIdentity";
+import { retiredModelFor } from "../shared/retiredModels";
 
-type Family = { family: string; latest: string[]; previous: string[]; older: string[]; userKept?: string[] };
+type Family = { family: string; latest: string[]; previous: string[]; older: string[]; userKept?: string[]; retired?: string[] };
 const families: Family[] = fixture.families;
-const allKeys = (f: Family) => [...f.latest, ...f.previous, ...f.older, ...(f.userKept ?? [])];
+const allKeys = (f: Family) => [...f.latest, ...f.previous, ...f.older, ...(f.userKept ?? []), ...(f.retired ?? [])];
 
 // 用户 2026-11-07：「最新代和旧一代的都可以接」——Seedance 2.0 等上一代不能被收进「更多」。
 describe("media model generations: latest and previous stay available to new nodes", () => {
@@ -34,6 +35,15 @@ describe("media model generations: latest and previous stay available to new nod
     const declared = [...APIMART_IMAGE_MODELS, ...APIMART_VIDEO_MODELS].map((m) => m.modelKey);
     const missing = declared.filter((key) => !registered.has(key));
     expect(missing, `declared but not registered in model-generations-media.json: ${missing.join(", ")}`).toEqual([]);
+  });
+
+  // 下架的（2026-12-05 起登记在 electron/shared/retiredModels.ts）不在声明里，也必须在那张唯一的下架表里。
+  it("retired generations are gone from the declarations and registered in the retirement table", () => {
+    const declared = new Set([...APIMART_IMAGE_MODELS, ...APIMART_VIDEO_MODELS].map((m) => m.modelKey));
+    for (const k of families.flatMap((f) => f.retired ?? [])) {
+      expect(declared.has(k), k).toBe(false);
+      expect(retiredModelFor("apimart", k), k).toBeDefined();
+    }
   });
 
   it("the table has no duplicated model across families", () => {

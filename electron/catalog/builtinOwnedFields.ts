@@ -5,27 +5,31 @@
  */
 import { BUILTIN_VENDOR_SEEDS, builtinVendorSeed } from "./builtinVendorSeeds";
 import type { CatalogState, Mapping, Model, Vendor } from "./types";
+import type { RetiredModel } from "../shared/retiredModels";
 
 /** curated 契约里这里用得到的那几格（由 seedBuiltins 传进来，避免循环依赖）。 */
 type CuratedContract = Readonly<{ vendorKey: string; models: readonly { modelKey: string }[]; mappings: readonly { id: string }[] }>;
 
-/** 删退役 curated 模型（按 vendorKey+modelKey 精确命中我们种的行）。返回是否变更。 */
-export function pruneRetiredModels(models: Model[], vendorKey: string, retiredKeys: readonly string[]): boolean {
+/**
+ * 按下架表摘掉老装机里我们种过的退役行与路由（表：`electron/shared/retiredModels.ts`，唯一声明处）。返回是否变更。
+ *   · 模型行：按 (vendorKey, modelKey) 精确命中；用户自建渠道里同名的行 vendorKey 不同，不受影响；
+ *   · 路由：同 (vendorKey, modelKey) 且 id 是我们种的 `seed-` 前缀 → 连带摘（新下架不再手抄 id）；
+ *     早年没带 modelKey 的种子路由由表里的 `legacyMappingIds` 精确点名。用户自建路由 id 不带 seed- 前缀，不碰。
+ */
+export function pruneRetiredBuiltins(models: Model[], mappings: Mapping[], retired: readonly RetiredModel[]): boolean {
+  const isRetiredModel = (vendorKey: string, modelKey: string | undefined) =>
+    retired.some((row) => row.vendorKey === vendorKey && row.modelKey === modelKey);
+  const legacyIds = new Set(retired.flatMap((row) => row.legacyMappingIds ?? []));
   let changed = false;
   for (let i = models.length - 1; i >= 0; i -= 1) {
-    if (models[i].vendorKey === vendorKey && retiredKeys.includes(models[i].modelKey)) {
+    if (isRetiredModel(models[i].vendorKey, models[i].modelKey)) {
       models.splice(i, 1);
       changed = true;
     }
   }
-  return changed;
-}
-
-/** 删退役 curated mapping（按稳定 seed id 精确命中；用户自建 mapping id 不在表里，不受影响）。返回是否变更。 */
-export function pruneRetiredMappings(mappings: Mapping[], retiredIds: readonly string[]): boolean {
-  let changed = false;
   for (let i = mappings.length - 1; i >= 0; i -= 1) {
-    if (retiredIds.includes(mappings[i].id)) {
+    const mapping = mappings[i];
+    if (legacyIds.has(mapping.id) || (mapping.id.startsWith("seed-") && isRetiredModel(mapping.vendorKey, mapping.modelKey))) {
       mappings.splice(i, 1);
       changed = true;
     }
