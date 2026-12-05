@@ -1,3 +1,4 @@
+import { uiText } from './full-walk/invariants.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // Real production UI: import three media inputs, connect three canvas assets, restart, submit.
 // Local HTTP emulates ComfyUI upload/history only; this is NOT a GPU inference test.
@@ -181,8 +182,8 @@ try {
   await clickOrFail(settings.getByRole('button', { name: '导入', exact: true }), '保存全部三路输入')
   // Import is staging only. The durable integration handoff must be confirmed
   // before the candidate can be promoted into the selectable catalog.
-  await expect(settings.getByRole('heading', { name: '确认接入并开始验证', exact: true })).toBeVisible()
-  await clickOrFail(settings.getByRole('button', { name: '确认验证', exact: true }), '确认 ComfyUI 真实验证')
+  await expect(win.getByRole('dialog').getByRole('heading', { name: uiText('zh-CN', 'modelSetup.integrationSelfCheckTitle'), exact: true })).toBeVisible()
+  await clickOrFail(win.getByRole('dialog').getByRole('button', { name: uiText('zh-CN', 'modelSetup.integrationSelfCheckTitle'), exact: true }), '确认 ComfyUI 真实验证')
   const imported = readCatalog().models.find((model) => model.labelZh === workflowName)
   await expect.poll(() => {
     const current = readCatalog().models.find((model) => model.labelZh === workflowName)
@@ -195,7 +196,7 @@ try {
   expect(imported.meta.comfyWorkflowImport.binding.images).toHaveLength(references.length)
   expect(new Set(imported.meta.comfyWorkflowImport.binding.images.map((input) => input.paramKey)).size).toBe(references.length)
   await clickOrFail(settings.getByRole('button', { name: '关闭', exact: true }), '返回画布连接三张图')
-  const composer = win.locator('.generation-canvas-v2-node__composer')
+  const composer = win.locator('article[data-node-id="target"]')
   // The imported graph declares an image-to-video mode. Select that explicit
   // mode before opening the model list so the selector queries the same
   // published mode rather than the default text-to-video bucket.
@@ -260,7 +261,7 @@ try {
   await closeApp()
   await launch()
   await openProject()
-  const restoredComposer = win.locator('.generation-canvas-v2-node__composer')
+  const restoredComposer = win.locator('article[data-node-id="target"]')
   for (const reference of references) await expect(restoredComposer.getByRole('button', { name: `移除${reference.label}`, exact: true })).toBeVisible()
   expect(readProject().edges.filter((edge) => edge.target === 'target')).toEqual(edges)
   await snap('03-three-restored-light')

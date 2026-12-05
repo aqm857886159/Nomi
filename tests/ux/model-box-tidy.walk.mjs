@@ -122,6 +122,12 @@ const openSettings = async (win) => {
   await section.scrollIntoViewIfNeeded()
   return section
 }
+const openImageOrder = async (win) => {
+  await win.locator('[data-model-box-open]').click()
+  const page = win.locator('[data-settings-section="model-box-subpage"]')
+  await page.getByRole('radio', { name: /^图片 \(/ }).click()
+  return page
+}
 const closeSettings = async (win) => {
   await win.locator('[data-settings-close]').first().click().catch(() => win.keyboard.press('Escape'))
   await win.waitForTimeout(500)
@@ -176,7 +182,7 @@ try {
   check(twoListTitles[0]?.trim() === '同一个模型多家都有，默认走哪家' && twoListTitles[1]?.trim() === '模型框里显示哪些、排在哪',
     `两张表的标题与拍板样张逐字一致（${twoListTitles.map((text) => text.trim()).join(' / ')}）`)
   await snap(win, 'after-settings-two-lists.png', win.locator('[data-settings-dialog]'))
-  await section.scrollIntoViewIfNeeded()
+  section = await openImageOrder(win)
   const rowIds = async () => section.locator('[data-model-box-row]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-model-box-row')))
   const before = await rowIds()
   // 隔离 profile 上本来就有内置种子模型（即梦会员等免鉴权的家），所以断言只钉**我们这三个**的
@@ -272,7 +278,8 @@ try {
     `真实生成请求发到了手点过的那一家（${JSON.stringify(wireCalls)}）`)
 
   // ── ⑤ 找回：藏起来不是删除 ──
-  section = await openSettings(win)
+  await openSettings(win)
+  section = await openImageOrder(win)
   await section.locator('[data-model-box-hidden-row="model-box-gamma"]').getByRole('button', { name: /^显示$|^Show$/ }).click()
   await win.waitForTimeout(400)
   check(await expect(section.locator('[data-model-box-row="model-box-gamma"]')).toHaveCount(1).then(() => true, () => false), '在设置里一步就能把藏起来的模型找回来')
