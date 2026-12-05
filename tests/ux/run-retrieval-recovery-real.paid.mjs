@@ -47,6 +47,7 @@ try {
     node: { kind: 'image', vendor: MODEL.vendorKey, modelKey: MODEL.modelKey, prompt: 'A small blue marble on a plain table' },
     interrupt: () => restartWith(() => blockVendorOrigins(apiOrigins)),
     faultOff: () => restartWith(unblockVendorOrigins),
+    faultOffRestarts: true,
     // 只有提交花钱：数账本里的媒体笔数。查询到不了供应商，夹具也不在，这里不数 GET；落地本身证明查过。
     posts: () => spendReceipt(project.projectRoot).media.length,
     shot: async (name, locator) => { await locator.screenshot({ path: path.join(walk.outputDir, `${name}.png`) }) },

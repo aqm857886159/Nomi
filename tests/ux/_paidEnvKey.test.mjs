@@ -184,7 +184,7 @@ function fakeWin() {
     { vendorKey: 'apimart', modelKey: 'z-image-turbo', kind: 'image', labelZh: 'Z-Image Turbo', enabled: true, availability: { usable: true } },
     { vendorKey: 'apimart', modelKey: 'gpt-image-2', kind: 'image', labelZh: 'GPT Image 2', enabled: true, availability: { usable: true } },
   ]
-  globalThis.window = { nomiDesktop: { modelCatalog: {
+  globalThis.window = { dispatchEvent: () => true, nomiDesktop: { modelCatalog: {
     listModels: () => rows,
     upsertModel: ({ modelKey, enabled }) => { rows.find((row) => row.modelKey === modelKey).enabled = enabled },
   } } }

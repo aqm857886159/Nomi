@@ -1,0 +1,118 @@
+{
+  "script": "archetype-batch1-samples.paid.mjs",
+  "startedAt": "2026-12-04T19:32:13.552Z",
+  "samples": [
+    {
+      "id": "A2",
+      "label": "可灵 4.0 Flash · 视频编辑 · 16:9",
+      "model": "apimart/kling-v4-flash",
+      "request": {
+        "problems": [],
+        "createRequests": 1,
+        "keys": [
+          "aspect_ratio",
+          "model",
+          "nsfw_check",
+          "omni_reference_task_type",
+          "prompt",
+          "video_urls"
+        ],
+        "model": "kling-v4-flash",
+        "aspect_ratio": "16:9"
+      },
+      "providerTaskIds": [
+        "task_01M918PTDBM2C83MWH0EPEYJ1Z"
+      ],
+      "landed": {
+        "durationSeconds": 4.042,
+        "width": 1280,
+        "height": 720,
+        "bytes": 1776413,
+        "keptAt": "A2-result.mp4"
+      },
+      "result": "passed"
+    },
+    {
+      "id": "B",
+      "label": "Seedance 2.5 · 全能参考 · 1080p · mov",
+      "model": "apimart/doubao-seedance-2.5",
+      "request": {
+        "problems": [],
+        "createRequests": 1,
+        "keys": [
+          "duration",
+          "generate_audio",
+          "image_urls",
+          "model",
+          "nsfw_check",
+          "output_format",
+          "prompt",
+          "resolution",
+          "return_last_frame",
+          "size",
+          "watermark"
+        ],
+        "model": "seedance-2.5",
+        "aspect_ratio": null
+      },
+      "providerTaskIds": [],
+      "result": "failed",
+      "error": "成片没落到这个镜头上（最多等 1815 秒）：状态 error，Error invoking remote method 'nomi:tasks:canvas-submit': Error: NOMI_VENDOR_ERR_B64::eyJ2ZW5kb3JLZXkiOiJhcGltYXJ0IiwibWV0aG9kIjoiUE9TVCIsInVybCI6Imh0dHBzOi8vYXBpLmFwaW1hcnQuYWkvdjEvdmlkZW9zL2dlbmVyYXRpb25zIiwiaHR0cFN0YXR1cyI6NDAyLCJ1cHN0cmVhbU1zZyI6Ikluc3VmZmljaWVudCBhY2NvdW50IGJhbGFuY2UuIFBsZWFzZSB"
+    },
+    {
+      "id": "C",
+      "label": "MiniMax H3-Max · 多模态参考 · adaptive · 768P",
+      "model": "apimart/MiniMax-H3-Max",
+      "request": {
+        "problems": [],
+        "createRequests": 1,
+        "keys": [
+          "aspect_ratio",
+          "duration",
+          "image_urls",
+          "model",
+          "nsfw_check",
+          "prompt",
+          "resolution"
+        ],
+        "model": "MiniMax-H3-Max",
+        "aspect_ratio": "adaptive"
+      },
+      "providerTaskIds": [
+        "task_01M918T4174YPKWA4TB5N2A0V8"
+      ],
+      "landed": {
+        "durationSeconds": 5.166667,
+        "width": 768,
+        "height": 768,
+        "bytes": 2457872,
+        "keptAt": "C-result.mp4"
+      },
+      "result": "passed"
+    }
+  ],
+  "finishedAt": "2026-12-04T19:34:35.392Z",
+  "paidCalls": 3,
+  "spend": [
+    {
+      "taskId": "task_01M918PTDBM2C83MWH0EPEYJ1Z",
+      "status": "ready",
+      "model": "kling-v4-flash",
+      "vendor": "apimart"
+    },
+    {
+      "taskId": null,
+      "status": "error",
+      "model": "doubao-seedance-2.5",
+      "vendor": "apimart"
+    },
+    {
+      "taskId": "task_01M918T4174YPKWA4TB5N2A0V8",
+      "status": "ready",
+      "model": "MiniMax-H3-Max",
+      "vendor": "apimart"
+    }
+  ],
+  "result": "failed",
+  "error": "样片没过：B：成片没落到这个镜头上（最多等 1815 秒）：状态 error，Error invoking remote method 'nomi:tasks:canvas-submit': Error: NOMI_VENDOR_ERR_B64::eyJ2ZW5kb3JLZXkiOiJhcGltYXJ0IiwibWV0aG9kIjoiUE9TVCIsInVybCI6Imh0dHBzOi8vYXBpLmFwaW1hcnQuYWkvdjEvdmlkZW9zL2dlbmVyYXRpb25zIiwiaHR0cFN0YXR1cyI6NDAyLCJ1cHN0cmVhbU1zZyI6Ikluc3VmZmljaWVudCBhY2NvdW50IGJhbGFuY2UuIFBsZWFzZSB"
+}

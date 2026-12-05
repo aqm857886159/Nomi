@@ -38,6 +38,7 @@ const MODEL = { vendorKey: 'apimart', modelKey: 'seedream-5-5' }
 const LAYERS = 2
 const SIZE = '1K'
 const SOURCE_VIDEO = 'video-ai-shot-640x360'
+const SOURCE_SIZE = { width: 2560, height: 1440 }
 const LANDS_MS = stationTimeout({ turns: 4 })
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -64,12 +65,14 @@ try {
   await collapseAgentPanel(win)
   await win.waitForFunction(() => Boolean(window.__nomiCanvasStore), null, { timeout: stationTimeout({ operations: 2 }) })
 
-  // 参考图：仓库自带真实 AI 镜头的一帧（有人物、门框、桌面，拆得出东西）。
+  // 参考图：仓库自带真实 AI 镜头的一帧（有人物、门框、桌面，拆得出东西），放大到创作者常见的 2560×1440。
+  // 原尺寸 640×360（23 万像素）真跑时被上游拒收「期望像素至少为 2…」（官方文档没写下限，2026-12-05 真付费实测）；
+  // 免费演练的假供应商不校验像素，所以只有真跑能撞到。
   const { assets } = requireRealMediaAssets([SOURCE_VIDEO])
   const assetDir = path.join(projectRoot, 'assets', 'imported')
   fs.mkdirSync(assetDir, { recursive: true })
   const sourcePng = path.join(assetDir, 'layer-split-source.png')
-  execFileSync(ffmpeg.path, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', '2', '-i', assets.get(SOURCE_VIDEO).file, '-frames:v', '1', sourcePng], { stdio: 'pipe' })
+  execFileSync(ffmpeg.path, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', '2', '-i', assets.get(SOURCE_VIDEO).file, '-frames:v', '1', '-vf', `scale=${SOURCE_SIZE.width}:${SOURCE_SIZE.height}:flags=lanczos`, sourcePng], { stdio: 'pipe' })
   const sourceSize = pngSize(sourcePng)
 
   const sourceId = await win.evaluate(({ url, size }) => {
@@ -84,7 +87,7 @@ try {
 
   const canvasNow = () => win.evaluate(() => {
     const state = window.__nomiCanvasStore.getState()
-    return { nodes: state.nodes.map((node) => ({ id: node.id, kind: node.kind, meta: node.meta ?? {}, status: node.status, result: node.result ?? null, runs: node.runs ?? [], prompt: node.prompt ?? '' })), edges: state.edges.map((edge) => ({ source: edge.source, target: edge.target })) }
+    return { nodes: state.nodes.map((node) => ({ id: node.id, kind: node.kind, meta: node.meta ?? {}, status: node.status, error: node.error ?? null, result: node.result ?? null, runs: node.runs ?? [], prompt: node.prompt ?? '' })), edges: state.edges.map((edge) => ({ source: edge.source, target: edge.target })) }
   })
 
   // 改图 ▾ → 图层分离：只派生一个连着原图的节点，一个创建请求都不发。
@@ -155,7 +158,12 @@ try {
     if (evidence.request.problems.length) throw new Error(`请求体判据没过：${evidence.request.problems.join('；')}`)
   } else {
     evidence.providerTaskIds = (done?.runs ?? []).map((item) => item?.taskId).filter(Boolean)
-    if (!landed(done)) throw new Error(`图层没落到节点上：状态 ${done?.status ?? '（读不到节点）'}，${String(done?.error ?? '').slice(0, 300)}`)
+    if (!landed(done)) {
+      // 花过钱的失败要把上游原话留下：节点报错 + 每次运行的报错，测试收尾会删临时项目。
+      const runErrors = (done?.runs ?? []).map((item) => item?.error).filter(Boolean)
+      evidence.failedNode = { status: done?.status ?? null, error: done?.error ?? null, runErrors }
+      throw new Error(`图层没落到节点上：状态 ${done?.status ?? '（读不到节点）'}，${String(done?.error || runErrors.at(-1) || '').slice(0, 300)}`)
+    }
     const board = done.result.raw.whiteboardState
     const keptDir = path.join(walk.report.outputDir, 'layers')
     fs.mkdirSync(keptDir, { recursive: true })
@@ -169,7 +177,7 @@ try {
         const keptAt = path.join(keptDir, `${String(order).padStart(2, '0')}-${path.basename(file)}`)
         if (!info.missing) fs.copyFileSync(file, keptAt)
         const layer = board.layers.find((candidate) => candidate.id === asset.layerId)
-        return { order, name: layer?.name ?? asset.name ?? null, placed: { x: asset.x, y: asset.y, width: asset.width, height: asset.height }, file: info, keptAt: path.relative(REPO_ROOT, keptAt) }
+        return { order, name: layer?.name ?? asset.name ?? null, placed: { x: asset.x, y: asset.y, width: asset.width, height: asset.height }, file: info, keptAt: path.relative(walk.report.outputDir, keptAt) }
       }),
     }
     const base = evidence.shape.layers[0]?.file
