@@ -7,19 +7,18 @@
 // 它证的是「真付费脚本走得通、读数读得出、判据在真界面上判得对」；不证真供应商收到了什么。
 import { expect } from './_assert.mjs'
 import { ENV_KEY_VAR } from './_paidEnvKey.mjs'
-import { openPaidWalk } from './_paidRun.mjs'
+import { REHEARSAL_FAKE_KEY, openPaidWalk } from './_paidRun.mjs'
 import { createRuntimeWalk } from './agent-runtime-walk-support.mjs'
 import {
   ANCHOR_OUTBOUND_BUILD_OPTIONS, ANCHOR_OUTBOUND_PAID_MODELS, ANCHOR_OUTBOUND_PAID_OPTIONS, observeFixturePrompts, runAnchorOutboundJourney,
 } from './_anchorOutboundSteps.mjs'
 
 const SCRIPT = 'anchor-outbound-real.rehearsal.walk.mjs'
-const FAKE_KEY = 'rehearsal-fake-key-0123456789abcdef'
 
 const paid = await openPaidWalk(SCRIPT, 'anchor-outbound-rehearsal', ANCHOR_OUTBOUND_PAID_MODELS, {
   ...ANCHOR_OUTBOUND_PAID_OPTIONS,
   ...ANCHOR_OUTBOUND_BUILD_OPTIONS,
-  env: { ...process.env, CI: '', NOMI_SPEND_OK: '1', [ENV_KEY_VAR]: FAKE_KEY },
+  env: { ...process.env, CI: '', NOMI_SPEND_OK: '1', [ENV_KEY_VAR]: REHEARSAL_FAKE_KEY },
   createWalk: (name, options) => createRuntimeWalk(name, {
     ...options, generationProvider: 'apimart', seedApimartKey: false, trustFixtureOrigin: true, env: { ...options.env, NOMI_WALK_ALLOW_ORIGINS: '' },
   }),

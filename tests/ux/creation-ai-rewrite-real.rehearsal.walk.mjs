@@ -7,12 +7,12 @@
 import { expect } from './_assert.mjs'
 import { BRAIN } from './_agentVideoPaid.mjs'
 import { ENV_KEY_VAR } from './_paidEnvKey.mjs'
-import { openPaidWalk } from './_paidRun.mjs'
+import { REHEARSAL_FAKE_KEY, openPaidWalk } from './_paidRun.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { runCreationAiRewriteJourney } from './_creationAiRewriteSteps.mjs'
 import { CREATION_PANEL, chooseAssistantModel, createRuntimeWalk, expandResidentPanel } from './agent-runtime-walk-support.mjs'
 
-const FAKE_KEY = 'rehearsal-fake-key-0123456789abcdef'
+const FAKE_KEY = REHEARSAL_FAKE_KEY
 const SHORTER = '她慢慢展开纸条，像怕它碎掉。'
 // 假模型像 DeepSeek V4 这类思考型模型：先想 35 秒（每 5 秒一帧 reasoning）、再给正文。35 秒 > 主进程的 30 秒首字闸：
 // 首字闸只数正文时，这一格会在 30 秒处红「首字 30s 未响应」（2026-10-21 真模型走查就是这样红的，而立刻回话的假模型演练看不出来）。

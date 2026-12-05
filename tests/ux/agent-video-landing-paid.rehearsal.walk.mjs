@@ -11,7 +11,7 @@ import { expect } from './_assert.mjs'
 import { BRAIN, VIDEO } from './_agentVideoPaid.mjs'
 import { OBSERVATION_WINDOW_MS, runAgentVideoLanding } from './_agentVideoLandingSteps.mjs'
 import { ENV_KEY_VAR } from './_paidEnvKey.mjs'
-import { openPaidWalk } from './_paidRun.mjs'
+import { REHEARSAL_FAKE_KEY, openPaidWalk } from './_paidRun.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { flattenRequestText } from './agent-runtime-fixture.mjs'
 import { createRuntimeWalk, hasToolResult } from './agent-runtime-walk-support.mjs'
@@ -20,7 +20,6 @@ import { createRuntimeWalk, hasToolResult } from './agent-runtime-walk-support.m
 process.env.NOMI_WALK_UNPRICED_MODEL = '1'
 process.env.NOMI_POLL_TIMEOUT_MS = String(OBSERVATION_WINDOW_MS)
 
-const FAKE_KEY = 'rehearsal-fake-key-0123456789abcdef'
 const DRAFT_CALL = 'rh-video-1'
 const GENERATE_CALL = `${DRAFT_CALL}-generate`
 const lastUserText = (body) => flattenRequestText({ messages: (body.messages ?? []).filter((message) => message.role === 'user').slice(-1) })
@@ -70,7 +69,7 @@ function installBrain(fixture) {
 }
 
 const paid = await openPaidWalk('agent-video-landing-paid.rehearsal.walk.mjs', 'agent-video-landing-rehearsal', [BRAIN, VIDEO], {
-  env: { ...process.env, CI: '', NOMI_SPEND_OK: '1', [ENV_KEY_VAR]: FAKE_KEY },
+  env: { ...process.env, CI: '', NOMI_SPEND_OK: '1', [ENV_KEY_VAR]: REHEARSAL_FAKE_KEY },
   // trustFixtureOrigin：卡上「生成」交给画布那一台，画布要从本机夹具取回成片，产品出站策略默认拒 127.0.0.1（未打包构建里按精确 origin 放行）。
   createWalk: (name, options) => createRuntimeWalk(name, {
     ...options, generationProvider: 'apimart', seedApimartKey: false, trustFixtureOrigin: true, env: { ...options.env, NOMI_WALK_ALLOW_ORIGINS: '' },
