@@ -9,7 +9,9 @@ import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { applyColorSchemeForShot, DEFAULT_TIMEOUT_MS, expect } from './_assert.mjs'
 import { createBlankProject, collapseAgentPanel, selectedNodeComposer, selectOrAddCanvasNode, switchWorkspace } from './_shell.mjs'
 
-const out = path.join(repoRoot, 'docs/evidence/2026-11-24-t5-onboarding-s6')
+const out = process.env.EVIDENCE_DIR
+  ? path.join(process.env.EVIDENCE_DIR, 't5-onboarding-s6')
+  : path.join(repoRoot, 'docs/evidence/2026-11-24-t5-onboarding-s6')
 await fs.mkdir(out, { recursive: true })
 let response = 'positive'
 const requests = []
@@ -77,8 +79,10 @@ async function run(locale, theme, width, scenario = 'draft') {
     env: { NOMI_TEST_NETWORK_GUARD: '1', NOMI_WALK_ALLOW_ORIGINS: '', NOMI_TEST_NETWORK_REDIRECTS: JSON.stringify(redirects), NOMI_LAB_TRUSTED_PRIVATE_ORIGINS: origin },
   })
   try {
-    await applyColorSchemeForShot(win, theme)
     const library = win.locator('[data-library-hero-connect]')
+    if (nativeVisibility) nativeVisibility('restore')
+    await expect(library).toBeVisible()
+    await applyColorSchemeForShot(win, theme)
     await library.click()
     const input = win.locator('#apimart-connect-key-input')
     const rows = win.locator('[data-apimart-checks] li')
@@ -111,7 +115,7 @@ async function run(locale, theme, width, scenario = 'draft') {
       }
       const beforeRefresh = requests.length
       nativeVisibility('hide')
-      await win.waitForFunction(() => document.hidden, undefined, { timeout: DEFAULT_TIMEOUT_MS, polling: 50 })
+      await expect.poll(() => win.evaluate(() => document.hidden), { timeout: DEFAULT_TIMEOUT_MS }).toBe(true)
       response = 'positive'
       nativeVisibility('restore')
       await expect(rows.nth(1)).toContainText(credits(52.3))

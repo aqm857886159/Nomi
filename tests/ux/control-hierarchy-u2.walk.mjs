@@ -116,7 +116,7 @@ try {
   await openSettings(getWin(), { tab: 'about', label: '打开设置·关于' }).catch(() => {})
   await getWin().waitForTimeout(700)
   const aboutTexts = await getWin().evaluate(() => {
-    const d = document.querySelector('[role="dialog"][aria-label="设置"]')
+    const d = document.querySelector('[data-board="settings.about.unified"]')
     return d ? (d.textContent || '').replace(/\s+/g, ' ').slice(0, 300) : ''
   })
   note('设置·关于', aboutTexts.slice(0, 160))

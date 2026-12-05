@@ -160,11 +160,12 @@ try {
   await openCreationWorkspace()
 
   // —— F6：打开上手清单，断言第一步「接入模型」**没打勾**（key locked，真实不可用）——
-  // 10-08 外壳重设计：清单从顶栏下拉搬进「设置 → 通用」最上面一块；顶栏只在设置钮上留一个未完成点。
+  // 10-08 外壳重设计：清单现在经「设置 → 关于 → 上手 4 步指引」打开；顶栏只在设置钮上留一个未完成点。
   await clickOrFail(win.locator('[data-shell-settings]').first(), '顶栏设置（带上手未完成点）', { timeout: stationTimeout() })
-  await clickOrFail(win.locator('[data-settings-tab-id="general"]').first(), '设置「通用」页签', { timeout: stationTimeout() })
+  await clickOrFail(win.locator('[data-settings-tab-id="about"]').first(), '设置「关于」页签', { timeout: stationTimeout() })
+  await clickOrFail(win.locator('[data-about-onboarding-entry]'), '打开上手指引')
   const panel = win.locator('[data-onboarding-checklist="settings"]').first()
-  await expectVisible(panel, '设置「通用」里的上手清单应出现')
+  await expectVisible(panel, '设置「关于」里的上手清单应出现')
   await screenshotSettled(win, { path: path.join(shotsDir, '01-checklist-open.png') })
 
   // 阳性对照：四个步骤项确实渲染（探针活着）——否则下面 data-done 断言是空话。
@@ -185,11 +186,8 @@ try {
   await win.keyboard.press('Escape')
   await panel.waitFor({ state: 'hidden', timeout: stationTimeout() })
 
-  // —— F5：点 Agent 面板空态里的「拆分镜」起手式 → 因缺可用大脑失败，断言走 recovery 卡、**不含**英文原串 ——
-  // （旧入口：创作区里浮出的「拆成镜头·落画布」动作卡，那张卡在 Agent 宿主迁移后就没人挂了；起手式是现役的同一件事。）
-  const storyboardBtn = win.getByRole('button', { name: uiText('zh-CN', 'agentPanelV4.starterBreakShots'), exact: true }).first()
-  await clickOrFail(storyboardBtn, 'Agent 面板「拆分镜」起手式', { timeout: stationTimeout() })
-  // 起手式只把话填进输入框，要点「发送」才真发出去。
+  // locked 凭据下空态展示接入指引。把同一条拆分镜请求填入消息框，再走真实发送和报错路径。
+  await win.getByRole('textbox', { name: uiText('zh-CN', 'agentPanelV4.message'), exact: true }).fill(uiText('zh-CN', 'agentPanelV4.starterBreakShotsPrompt'))
   await clickOrFail(win.getByRole('button', { name: '发送', exact: true }).first(), 'Agent 面板「发送」', { timeout: stationTimeout() })
 
   // 缺大脑是**确定性**失败（不发网络请求，chooseTextModel 直接抛）——很快落终态。

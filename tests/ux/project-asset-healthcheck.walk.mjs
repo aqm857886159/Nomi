@@ -18,6 +18,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { switchWorkspace } from './_shell.mjs'
 import { screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 
@@ -105,12 +106,14 @@ try {
   const projectCard = win.locator('[data-project-card="true"]', { hasText: '开项目体检回归' }).first()
   await projectCard.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
   await projectCard.getByRole('button', { name: /继续创作/ }).first().click()
-  await win.waitForTimeout(1500)
+  await switchWorkspace(win, 'generation')
+  const videoNode = win.locator('.react-flow__node[data-id="healthcheck-node"]')
+  await videoNode.hover()
 
   // ① 体检把节点 result.url 从 http:// 换成 nomi-local://（后台异步，给它时间跑）。
   // 节点 <video> 的 src 即 result.url（buildVideoPlaybackUrl 对 nomi-local/http 都恒等透传），
   // 所以直接从 DOM 读 src：初始是 http（server 活着照样能播），体检落地后重挂载成 nomi-local。
-  const nodeVideo = win.locator('[data-node-preview-video="true"]').first()
+  const nodeVideo = videoNode.locator('[data-node-preview-video="true"]')
   await nodeVideo.waitFor({ state: 'attached', timeout: 20000 })
   await win.waitForFunction(() => {
     const v = document.querySelector('[data-node-preview-video="true"]')

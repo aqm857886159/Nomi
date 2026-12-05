@@ -455,8 +455,9 @@ try {
   await win.keyboard.press('Escape')
   await expectHidden(handbookDialog, 'Esc 关闭新手手册')
 
-  const generalDialog = await openSettings(win, { tab: 'general', label: `${BOARD.copyUnify}（打开设置 › 通用）` })
-  const checklistStepBtn = generalDialog.locator('[data-onboarding-step-connect="true"]')
+  const aboutDialog = await openSettings(win, { tab: 'about', label: `${BOARD.copyUnify}（打开设置 › 关于）` })
+  await clickOrFail(aboutDialog.locator('[data-about-onboarding-entry]'), '打开上手指引')
+  const checklistStepBtn = aboutDialog.locator('[data-onboarding-step-connect="true"]')
   await expectVisible(checklistStepBtn, `${BOARD.copyUnify}（MS-53 上手清单第 1 步）`)
   await expect(checklistStepBtn, BOARD.copyUnify).toContainText(uiText('zh-CN', 'onboarding.steps.model.label'))
   await clickOrFail(checklistStepBtn, `${BOARD.copyUnify}（点上手清单「连接模型」）`)
