@@ -147,6 +147,8 @@ export type GenerationNodeRunRecord = {
   assetRefId?: string
   progress?: GenerationNodeProgress
   resultId?: string
+  /** Identities landed by this run, including versions the creator later deleted. */
+  resultIds?: string[]
   /** Sealed atomically with this run's generated document, never ordinary editing. */
   textDocumentDigest?: string
   settledCredits?: number

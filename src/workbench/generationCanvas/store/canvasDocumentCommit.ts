@@ -92,7 +92,7 @@ export function settleRewind(restore: UndoRestore, live: readonly GenerationCanv
   for (const { nodeId, landed } of landingsAfter) {
     const node = byId.get(nodeId)
     const outcome = readOutcome(landed)
-    if (node && outcome) byId.set(nodeId, { ...node, ...nodeRunOutcomePatch(node, outcome) })
+    if (node && outcome) byId.set(nodeId, { ...node, ...nodeRunOutcomePatch(node, outcome, { restoreLandedMediaMeta: true }) })
   }
   const settled = settleNodeFacts(projection.nodes.map((node) => byId.get(node.id)!), live, held, withLiveRunState)
   // 规则 B：撤销的正是「建这个节点」（目标位置及之前它从没出现过），而它在那之后落过付费结果 → 节点原样留下；
