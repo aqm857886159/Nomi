@@ -572,10 +572,10 @@ test('步骤器：卡片名带描述时用词典键前缀找得到；找不到�
   try {
     const out = path.join(root, 'cell', 'new-user')
     fs.mkdirSync(path.join(root, 'inventory'), { recursive: true })
-    const entry = { id: 'page.library.card', layer: 'control', surface: 'page', kind: 'button', name: { zh: '新建空白项目', en: 'New blank project' }, locator: 'text="新建空白项目"', reach: 'connected: 启动 → 项目库', world: 'connected', risk: 'none', area: 'library' }
+    const entry = { id: 'page.library.card', layer: 'control', surface: 'page', kind: 'button', name: { zh: uiText('zh-CN', 'library.newBlankProject'), en: uiText('en', 'library.newBlankProject') }, locator: `text="${uiText('zh-CN', 'library.newBlankProject')}"`, reach: 'connected: 启动 → 项目库', world: 'connected', risk: 'none', area: 'library' }
     fs.writeFileSync(path.join(root, 'inventory', 'inventory.json'), JSON.stringify([entry]))
     fs.mkdirSync(out, { recursive: true })
-    const card = enrichItem({ tag: 'button', text: `${uiText('zh-CN', 'library.newBlankProject')}从一段文字或想法开始`, x: 254, y: 436, topmost: true })
+    const card = enrichItem({ tag: 'button', text: `${uiText('zh-CN', 'library.newBlankProject')}${uiText('zh-CN', 'library.newBlankProjectDescription')}`, x: 254, y: 436, topmost: true })
     const { ui } = fakeApp({ dir: out, items: [card] })
     const { explorer } = explorerIn(root, 'steps', ui)
     explorer.ensureDriver()
