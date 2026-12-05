@@ -662,10 +662,12 @@ export const enAgentPanelV4 = {
   skillAdDesc: '15-second e-commerce product template',
   goToSkillLibrary: 'Skill library',
   thinkingHint: 'Higher: slower, better on hard tasks',
+  // Button-only short names (user decision 12-05「改短档名」): the model button must show「GPT-6.1 Sol · Med」whole at the
+  // default 340 dock. The reasoning dropdown keeps the full names in thinkingLevels below.
   thinkingShort: {
-    minimal: 'Minimal',
+    minimal: 'Min',
     low: 'Low',
-    medium: 'Medium',
+    medium: 'Med',
     high: 'High',
     xhigh: 'XHigh',
     max: 'Max',

@@ -183,7 +183,7 @@ export const V4_COMPOSER_STATES: readonly LabState[] = [
   },
   {
     id: 'v4-composer-model-level-en',
-    name: 'composer · 模型钮带档位 · 英文默认档「GPT-6.1 Sol · Medium」（面板 340）',
+    name: 'composer · 模型钮带档位 · 英文默认档「GPT-6.1 Sol · Med」（面板 340，钮上短档名）',
     source: 'docs/design/boards/2026-12-05-agent-model-thinking · agent.composer.model-level',
     coverage: 'component-only',
     render: () => <ModelLevelCell locale="en" modelLabel="GPT-6.1 Sol" thinking={{ supportedLevels: GPT6_LEVELS, level: 'medium', canTurnOff: false }} width={PANEL_340} />,
@@ -194,6 +194,13 @@ export const V4_COMPOSER_STATES: readonly LabState[] = [
     source: 'docs/design/boards/2026-12-05-agent-model-thinking · 边界表',
     coverage: 'component-only',
     render: () => <ModelLevelCell modelLabel="Claude Sonnet 5.5" thinking={{ supportedLevels: ['off', 'low', 'medium', 'high', 'xhigh', 'max'], level: 'xhigh', canTurnOff: true }} width={PANEL_340} />,
+  },
+  {
+    id: 'v4-composer-model-level-longest-en',
+    name: 'composer · 最长名 + 最长档 · 英文「Claude Sonnet 5.5 · XHigh」（面板 340）',
+    source: 'docs/design/boards/2026-12-05-agent-model-thinking · 边界表',
+    coverage: 'component-only',
+    render: () => <ModelLevelCell locale="en" modelLabel="Claude Sonnet 5.5" thinking={{ supportedLevels: ['off', 'low', 'medium', 'high', 'xhigh', 'max'], level: 'xhigh', canTurnOff: true }} width={PANEL_340} />,
   },
   {
     id: 'v4-composer-model-unsupported',
