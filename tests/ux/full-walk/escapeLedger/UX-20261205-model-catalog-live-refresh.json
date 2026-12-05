@@ -8,8 +8,11 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "candidate",
-  "completionCommits": [],
+  "status": "reviewed",
+  "manualReview": "reviewed",
+  "completionCommits": [
+    "f408d8d1aae5ef60aac7528e96499b6c1e2fa07c"
+  ],
   "rootCauseContract": "docs/fixes/2026-12-05-catalog-mutate-broadcast-r256-m1.root-cause.json",
   "classCheck": {
     "kind": "matrix",
