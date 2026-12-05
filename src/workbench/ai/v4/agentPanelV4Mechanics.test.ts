@@ -40,7 +40,7 @@ describe('B2a mechanics', () => {
     expect(markup).not.toContain('>取消这条指令</button>')
   })
   it('C24 one model name per row', () => {
-    const markup = html(React.createElement(V4ModelPopover, { rows: [{ slot: '对话', name: 'DeepSeek V4 Pro', options: [{ value: 'ds', label: 'DeepSeek V4 Pro' }], selectedValue: 'ds' }] }))
+    const markup = html(React.createElement(V4ModelPopover, { rows: [{ slot: '对话', group: 'agent', name: 'DeepSeek V4 Pro', options: [{ value: 'ds', label: 'DeepSeek V4 Pro' }], selectedValue: 'ds' }] }))
     expect((markup.match(/>DeepSeek V4 Pro</g) ?? []).length).toBe(1)
   })
   it('C21 million context uses M', () => {
