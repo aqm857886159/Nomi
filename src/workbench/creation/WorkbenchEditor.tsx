@@ -182,7 +182,63 @@ export default function WorkbenchEditor(): JSX.Element {
     sanitizePaste: true,
     persistentSelection: true,
   })
-  const hasDocumentText = useEditorState({ editor, selector: () => Boolean(editor?.getText().trim()) })
+  const isDocumentEmpty = useEditorState({
+    editor,
+    selector: ({ editor: current }) => (current ? current.isEmpty : true),
+  })
+
+  const focusEditorFromGutter = React.useCallback(
+    (pos?: number) => {
+      if (!editor || editor.isDestroyed) return
+      if (typeof pos === 'number') {
+        editor.commands.setTextSelection(pos)
+      } else {
+        editor.commands.focus('end')
+      }
+      editor.view.focus()
+      if (document.activeElement !== editor.view.dom && editor.view.dom instanceof HTMLElement) {
+        editor.view.dom.focus({ preventScroll: true })
+      }
+    },
+    [editor],
+  )
+
+  const handleScrollAreaMouseDown = React.useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      if (!editor || editor.isDestroyed || event.button !== 0) return
+      if (event.target instanceof Element && event.target.closest('.ProseMirror, .tiptap')) return
+      const host = event.currentTarget
+      const hostRect = host.getBoundingClientRect()
+      if (
+        (host.clientWidth > 0 && event.clientX >= hostRect.left + host.clientWidth) ||
+        (host.clientHeight > 0 && event.clientY >= hostRect.top + host.clientHeight)
+      ) {
+        return
+      }
+      event.preventDefault()
+      const domRect = editor.view.dom.getBoundingClientRect()
+      if (domRect.width > 0 && domRect.height > 0) {
+        const clampedLeft = Math.min(Math.max(event.clientX, domRect.left + 1), domRect.right - 1)
+        const hit = editor.view.posAtCoords({ left: clampedLeft, top: event.clientY })
+        if (hit) {
+          focusEditorFromGutter(hit.pos)
+          return
+        }
+      }
+      focusEditorFromGutter()
+    },
+    [editor, focusEditorFromGutter],
+  )
+
+  const handleScrollAreaClick = React.useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      if (!editor || editor.isDestroyed || document.activeElement === editor.view.dom) return
+      if (event.target instanceof Element && event.target.closest('.ProseMirror, .tiptap')) return
+      if (window.getSelection()?.isCollapsed === false) return
+      focusEditorFromGutter()
+    },
+    [editor, focusEditorFromGutter],
+  )
 
   const rewrite = useAiRewrite(editor, { onDiscarded: () => toast(t('creationAi.rewrite.documentSwitched'), 'info') })
   // 编辑器会被不同文稿复用（正文一样时连同步事务都没有）：改写会话只认「打开它的那篇文稿」，换了就作废。
@@ -270,11 +326,13 @@ export default function WorkbenchEditor(): JSX.Element {
         ref={scrollRef}
         className={cn(
           'workbench-editor__scroll',
-          'relative min-w-0 min-h-0 overflow-auto',
+          'relative min-w-0 min-h-0 overflow-auto cursor-text',
         )}
+        onMouseDown={handleScrollAreaMouseDown}
+        onClick={handleScrollAreaClick}
       >
         <EditorContent editor={editor} />
-        {!hasDocumentText ? (
+        {isDocumentEmpty ? (
           <div
             data-board="u3.creation.empty-starter"
             className="pointer-events-none select-none absolute inset-x-0 top-1/3 !min-h-0 flex items-start justify-center px-6"
