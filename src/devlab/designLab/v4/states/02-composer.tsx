@@ -190,14 +190,14 @@ export const V4_COMPOSER_STATES: readonly LabState[] = [
   },
   {
     id: 'v4-composer-model-level-longest',
-    name: 'composer · 最长名 + 最长档「Claude Sonnet 5.5 · 超高」（面板 340）',
+    name: 'composer · 最长名 + 最长档「Claude Sonnet 5.5 · 超高」（面板 340）：家族名放不下「两个字 + …」就整段不画，读作「Sonnet 5.5 · 超高」',
     source: 'docs/design/boards/2026-12-05-agent-model-thinking · 边界表',
     coverage: 'component-only',
     render: () => <ModelLevelCell modelLabel="Claude Sonnet 5.5" thinking={{ supportedLevels: ['off', 'low', 'medium', 'high', 'xhigh', 'max'], level: 'xhigh', canTurnOff: true }} width={PANEL_340} />,
   },
   {
     id: 'v4-composer-model-level-longest-en',
-    name: 'composer · 最长名 + 最长档 · 英文「Claude Sonnet 5.5 · XHigh」（面板 340）',
+    name: 'composer · 最长名 + 最长档 · 英文「Claude Sonnet 5.5 · XHigh」（面板 340）：读作「Sonnet 5.5 · XHigh」，不留残字「C」',
     source: 'docs/design/boards/2026-12-05-agent-model-thinking · 边界表',
     coverage: 'component-only',
     render: () => <ModelLevelCell locale="en" modelLabel="Claude Sonnet 5.5" thinking={{ supportedLevels: ['off', 'low', 'medium', 'high', 'xhigh', 'max'], level: 'xhigh', canTurnOff: true }} width={PANEL_340} />,

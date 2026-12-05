@@ -43,3 +43,31 @@ export function visibleThinkingLevel(thinking: LaneThinking | undefined): Exclud
   if (!thinking || thinking.supportedLevels.length < 2 || thinking.level === 'off') return undefined
   return thinking.level
 }
+
+/**
+ * 家族名在这一排能分到多宽：它自己此刻的宽 + 右边推开的空档（flex-1 spacer）里还能让给钮的那部分（钮不过上限）。
+ * 家族名一藏，钮缩窄多少、空档就多出多少，所以藏前藏后算出同一个数——判定不会自己来回翻，面板拉宽也会把它叫回来。
+ * 前提（AgentPanelV4Composer 单行底排）：这一排除了模型钮和那个空档，别的控件都 shrink-0；钮里只有家族名会缩。
+ */
+export function familyRoom(widths: Readonly<{ family: number; spare: number; button: number }>, maxButton: number): number {
+  return widths.family + Math.max(0, Math.min(widths.spare, maxButton - widths.button))
+}
+
+/** 画布量字和排版差零点几像素；往「藏」那边让半像素——宁可不写家族名，也不留一个字母加省略号。 */
+const FAMILY_SUBPIXEL_SLACK = 0.5
+
+/**
+ * 家族名画不画（协调 12-05：钮上读成「C Sonnet 5.5 · XHigh」——家族名被切成一个光秃秃的 C，像另一个模型）。
+ * 放得下整段，或放得下「两个字 + …」才画；都放不下就整段不画，只留后半截「Sonnet 5.5 · XHigh」，绝不留残字。
+ * 名字只有一个词（没有后半截）时永远画——藏了钮上就没字了；还没量到宽度（首帧、服务端渲染）时也画。
+ */
+export function showModelFamily(
+  family: string,
+  rest: string,
+  room: number | undefined,
+  measure: (text: string) => number,
+): boolean {
+  if (!rest || room === undefined) return true
+  const twoAndEllipsis = `${Array.from(family).slice(0, 2).join('')}…`
+  return room >= Math.min(measure(family), measure(twoAndEllipsis)) + FAMILY_SUBPIXEL_SLACK
+}

@@ -110,7 +110,7 @@
       "where": "输入栏模型钮：最长模型名 + 最长档位，默认停靠面板 340（行宽 314）",
       "max": "「Claude Sonnet 5.5 · 超高」/「Claude Sonnet 5.5 · XHigh」（整露约 169.8，设计实验室按钮字体量；英文钮上用短档名 Low / Med / High / XHigh / Max（极简档 Min 为实现线补），菜单里全称）；目录里最长名「Qwen 3.8 2.4T A95B」「DeepSeek V4.1 Flash」",
       "source": "假 APIMart 目录对话模型 24 个（ui.mjs --vendor fake-apimart 实读）；档名 src/i18n/locales/agentPanelV4.ts thinkingShort",
-      "layout": "钮最宽 176（面板拉宽时才碰得到）、与 Skill / 批准 / 发送同排；挤时家族名先缩到 0、后半截不缩（自己都放不下才在末尾省略），档位不省略；整排不溢出、发送钮在框内",
+      "layout": "钮最宽 176（面板拉宽时才碰得到）、与 Skill / 批准 / 发送同排；挤时家族名先缩、缩到连「两个字 + …」都放不下就整段不画（不留残字，协调 12-05），后半截不缩（自己都放不下才在末尾省略），档位不省略；整排不溢出、发送钮在框内",
       "board": "AgentModelThinking",
       "element": "agent.composer.model-level"
     },

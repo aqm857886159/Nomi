@@ -337,8 +337,9 @@ export function AgentPanelV4Composer({
 
         {/* 2026-09-10 走查反馈：权限+发送两钮会跟着模型名长度左右漂——定稿本就画了
             「Skill …… 权限」之间的推开的空档，这里把空档落成 flex-1 spacer，
-            右簇（权限/发送）永远右锚定，左簇宽度再怎么变也只向左生长。 */}
-        <span className="-mx-0.5 min-w-0 flex-1" aria-hidden="true" />
+            右簇（权限/发送）永远右锚定，左簇宽度再怎么变也只向左生长。
+            模型钮按 data-v4-composer-spare 找它，量家族名能分到多宽（familyRoom）。 */}
+        <span className="-mx-0.5 min-w-0 flex-1" aria-hidden="true" data-v4-composer-spare="" />
         <TooltipProvider delayDuration={250} disableHoverableContent>
           <Tooltip>
             <TooltipTrigger asChild>
