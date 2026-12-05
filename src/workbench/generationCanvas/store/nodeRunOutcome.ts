@@ -11,7 +11,7 @@ import { computeMediaMetaPatch, resolveNodeVisualSize, type MediaDimensions } fr
 import type { GenerationCanvasNode, GenerationNodeResult, GenerationNodeRunRecord, GenerationNodeStatus, TiptapDocJson } from '../model/generationCanvasTypes'
 import { createProgress, getResultTaskKind, mergeRunRecord, type NodeProgressInput } from './runRecordHelpers'
 import { describeOpaqueFailure } from '../../observability/opaqueFailure'
-import { appendNodeResultVersion } from '../model/nodeResultLifecycle'
+import { appendNodeResultVersion, resultIdentity } from '../model/nodeResultLifecycle'
 import { isProductionRunRecord } from '../../../../electron/shared/productionShotPhase'
 import { failedSampleFinalOf } from '../model/sampleFacts'
 
@@ -122,10 +122,36 @@ export function nodeProgressChangesRecovery(node: GenerationCanvasNode, patch: N
  * 结果永远进这一镜（钱花了，D4）：带号的结果按号结掉自己那条记录；不带号的只结掉在跑的制作记录（D6），别的记录一个字不动。
  * 比它新的运行已经成功了 → 只进版本历史，当前图不动（时间轴据此不对账）；否则成为当前图。
  */
-function resultPatch(node: GenerationCanvasNode, result: GenerationNodeResult, mediaDimensions: MediaDimensions | undefined, runId: string | undefined): NodeRunOutcomePatch {
+export type NodeRunOutcomeOptions = Readonly<{
+  /** Undo/redo rewind resets user-edited `meta` before replaying landed runs; only restore dimensions when the node's active `result` is still this result. */
+  restoreLandedMediaMeta?: boolean
+}>
+
+function resultPatch(
+  node: GenerationCanvasNode,
+  result: GenerationNodeResult,
+  mediaDimensions: MediaDimensions | undefined,
+  runId: string | undefined,
+  options?: NodeRunOutcomeOptions,
+): NodeRunOutcomePatch {
   const runs = node.runs || []
   const index = runId ? runs.findIndex((run) => run.id === runId) : runs.findIndex((run) => isLiveRun(run) && isProductionRunRecord(run))
   const target = index >= 0 ? runs[index] : undefined
+  const incomingIdentity = resultIdentity(result)
+  const alreadyLanded = Boolean(runId && target?.status === 'success' && incomingIdentity && (
+    (result.id && target.resultId === result.id) || target.resultIds?.includes(incomingIdentity)
+    || node.history?.some((entry) => resultIdentity(entry) === incomingIdentity)
+  ))
+  if (alreadyLanded) {
+    if (options?.restoreLandedMediaMeta && mediaDimensions && node.result && resultIdentity(node.result) === incomingIdentity) {
+      const restoredMeta = computeMediaMetaPatch({ resultType: result.type, meta: node.meta ?? {}, ...mediaDimensions, durationSeconds: result.durationSeconds })
+      if (restoredMeta) return { meta: restoredMeta.meta }
+    }
+    return {}
+  }
+
+  // Older records only stored the last resultId. Carry it forward when the next batch item lands.
+  const previousIds = target?.resultIds ?? (target?.resultId ? [target.resultId] : [])
   const patch: NodeRunOutcomePatch = {}
   const completedAt = result.createdAt || Date.now()
   const nextRuns = target
@@ -139,6 +165,7 @@ function resultPatch(node: GenerationCanvasNode, result: GenerationNodeResult, m
         settledUsd: result.settledUsd ?? target.settledUsd,
         remoteExpiresAt: result.remoteExpiresAt ?? target.remoteExpiresAt,
         resultId: result.id,
+        ...(incomingIdentity && { resultIds: [...previousIds, incomingIdentity] }),
         raw: result.raw ?? target.raw,
         completedAt,
         durationSeconds: result.durationSeconds ?? target.durationSeconds,
@@ -250,9 +277,9 @@ function progressPatch(node: GenerationCanvasNode, progress: NodeProgressInput |
 }
 
 /** 这个结局落到节点上要改哪些字段（store 用 Object.assign 应用到草稿；盘上副本 spread 成新节点）。 */
-export function nodeRunOutcomePatch(node: GenerationCanvasNode, outcome: NodeRunOutcome): NodeRunOutcomePatch {
+export function nodeRunOutcomePatch(node: GenerationCanvasNode, outcome: NodeRunOutcome, options?: NodeRunOutcomeOptions): NodeRunOutcomePatch {
   switch (outcome.kind) {
-    case 'result': return resultPatch(node, outcome.result, outcome.mediaDimensions, outcome.runId)
+    case 'result': return resultPatch(node, outcome.result, outcome.mediaDimensions, outcome.runId, options)
     case 'status': return statusPatch(node, outcome.status, outcome.error, outcome.runId, {
       settledCredits: outcome.settledCredits,
       settledUsd: outcome.settledUsd,
