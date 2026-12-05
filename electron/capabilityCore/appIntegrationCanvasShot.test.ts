@@ -1,3 +1,4 @@
+import type { ProductionGenerationSubmission } from '../productionRun/productionGenerationSubmission'
 import { createProductionRunService } from '../productionRun/productionRunService'
 import fs from "node:fs";
 import path from "node:path";
@@ -168,6 +169,62 @@ describe("画布单节点 ↑ 经单镜 Run", () => {
 
     runs.release({ projectId: PROJECT, runRecordId: "run-node-a-1" });
     expect(observed).toHaveLength(1);
+  });
+
+  it.each(["succeeded", "failed"] as const)("重开后瞬态查询亲自收尾（%s）：不再摇观察者的铃", async (status) => {
+    const first = setup();
+    first.vendor.answer = queued("task-reopen");
+    const runRecordId = "reopened-run";
+    await first.submit("node-a", runRecordId);
+
+    const restarted = setup({ root: first.root });
+    restarted.runs.recoverOrphans(PROJECT);
+    expect(restarted.observed).toEqual([[PROJECT, canvasRunIdFor(runRecordId)]]);
+    if (status === "failed") {
+      restarted.vendor.poll = (id) => ({ id, kind: "text_to_image", status, assets: [], raw: {} });
+    }
+    await expect(restarted.runs.poll({ projectId: PROJECT, runRecordId, senderId: restarted.senderId, transient: true }))
+      .resolves.toMatchObject({ status });
+    expect(openCanvasRuns(first.root)).toEqual([]);
+    expect(restarted.settled).toHaveLength(0);
+  });
+
+  it.each(["pending", "query-error", "materialize-error"] as const)("瞬态查询未收尾（%s）：观察者接着完成仍摇一次", async (interruption) => {
+    const first = setup();
+    first.vendor.answer = queued("task-reopen");
+    const runRecordId = "observed-run";
+    await first.submit("node-a", runRecordId);
+
+    let observer: ProductionGenerationSubmission | undefined;
+    const restarted = setup({ root: first.root, observe: (submission) => { observer = submission as ProductionGenerationSubmission; } });
+    restarted.runs.recoverOrphans(PROJECT);
+    const succeed = restarted.vendor.poll;
+    if (interruption === "pending") {
+      restarted.vendor.poll = (id) => ({ id, kind: "text_to_image", status: "running", assets: [], raw: {} });
+    } else if (interruption === "query-error") {
+      restarted.vendor.poll = () => { throw new Error("query interrupted"); };
+    } else {
+      const repository = restarted.service.repository;
+      const execute = repository.execute.bind(repository);
+      const spy = vi.spyOn(repository, "execute").mockImplementation((projectId, runId, command) => {
+        if (command.type === "artifact.add") {
+          spy.mockRestore();
+          throw new Error("materialization interrupted");
+        }
+        return execute(projectId, runId, command);
+      });
+    }
+    const poll = restarted.runs.poll({ projectId: PROJECT, runRecordId, senderId: restarted.senderId, transient: true });
+    if (interruption === "query-error") await expect(poll).rejects.toThrow("query interrupted");
+    else await expect(poll).resolves.toMatchObject({ status: "running" });
+    expect(restarted.settled).toEqual([]);
+    expect(restarted.observed).toHaveLength(interruption === "materialize-error" ? 2 : 1);
+
+    restarted.vendor.poll = succeed;
+    const input = { projectId: PROJECT, operationId: canvasRunIdFor(runRecordId) };
+    await observer!.poll(input);
+    await observer!.materialize(input);
+    expect(restarted.settled.map((notice) => notice.runRecordId)).toEqual([runRecordId]);
   });
 
   it("旧运行记录（没有 Run）：查询回 null，交给旧路找回", async () => {

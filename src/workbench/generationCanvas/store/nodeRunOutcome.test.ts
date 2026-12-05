@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { GenerationCanvasNode, GenerationNodeResult } from '../model/generationCanvasTypes'
+import { generationNodeRunRecordSchema } from '../model/generationCanvasSchema'
+import { useGenerationCanvasStore } from './generationCanvasStore'
+import { onAfterCanvasGesture } from '../events/canvasEventEmitter'
 import { readNodeMediaAspectRatio, resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { nodeRunOutcomePatch, projectNodeDisplay } from './nodeRunOutcome'
-import { normalizeNodeResultVersionNumbers, removeNodeResult } from '../model/nodeResultLifecycle'
+import { normalizeNodeResultVersionNumbers, removeNodeResult, setNodeMainResultPatch } from '../model/nodeResultLifecycle'
 
 const imageResult: GenerationNodeResult = {
   id: 'result-1',
@@ -117,5 +120,95 @@ describe('出高清没成：节点照成功画（样片还在），别的失败�
   it('反例：普通失败、没有样片的出高清失败（老记录）照旧是 error', () => {
     expect(projectNodeDisplay({ status: 'error', result: sample }, [failedPlain]).status).toBe('error')
     expect(projectNodeDisplay({ status: 'error' }, [failedFinal]).status).toBe('error')
+  })
+})
+
+describe('同一 runId 的终态结果只落一次', () => {
+  const sample = { ...imageResult, id: 'sample', type: 'video' as const, url: 'sample.mp4' }
+  const hd = { ...sample, id: 'hd', url: 'hd.mp4' }
+  const start = (current: GenerationCanvasNode, id: string): GenerationCanvasNode => ({
+    ...current, ...nodeRunOutcomePatch(current, { kind: 'run-started', run: {
+      id, status: 'running', startedAt: (current.runs?.length ?? 0) + 1, updatedAt: 1,
+    } }),
+  })
+  const patch = (current: GenerationCanvasNode, runId: string, result: GenerationNodeResult) =>
+    nodeRunOutcomePatch(current, { kind: 'result', runId, result })
+  const land = (current: GenerationCanvasNode, runId: string, result: GenerationNodeResult): GenerationCanvasNode =>
+    ({ ...current, ...patch(current, runId, result) })
+
+  it('切回第 1 版后，同一 runId 迟到的高清投递不把主图顶回第 2 版', () => {
+    const draft = land(start(node(), 'draft-run'), 'draft-run', sample)
+    const final = land(start(draft, 'hd-run'), 'hd-run', hd)
+    expect(final.result).toMatchObject({ id: hd.id, versionNo: 2 })
+    const selected = { ...final, ...setNodeMainResultPatch(final, sample.id) }
+    expect(selected.result?.id).toBe(sample.id)
+    expect(patch(selected, 'hd-run', hd)).toEqual({})
+  })
+
+  it('删掉某次运行唯一的版本后，迟到投递不插回，新运行仍能插入', () => {
+    const final = land(start(node(), 'hd-run'), 'hd-run', hd)
+    const deleted = { ...final, ...removeNodeResult(final, hd.id) }
+    expect(deleted.result).toBeUndefined()
+    expect(deleted.history).toEqual([])
+    expect(patch(deleted, 'hd-run', hd)).toEqual({})
+    const next = land(start(deleted, 'new-run'), 'new-run', hd)
+    expect(next.history).toHaveLength(1)
+    expect(next.result).toMatchObject({ id: hd.id, versionNo: 2 })
+  })
+
+  it('同批第 2 张正常成为主图，删除第 1 张后它的迟到投递也不插回', () => {
+    const first = land(start(node(), 'batch'), 'batch', imageResult)
+    const second = { ...imageResult, id: 'result-2', url: 'second.png' }
+    const batch = land(first, 'batch', second)
+    expect(batch.result?.id).toBe(second.id)
+    expect(batch.history?.map((entry) => entry.id)).toEqual([second.id, imageResult.id])
+    const deleted = { ...batch, ...removeNodeResult(batch, imageResult.id) }
+    expect(deleted.history?.map((entry) => entry.id)).toEqual([second.id])
+    // Exercise the persisted run shape after the deleted image has also left history.
+    const reopened = { ...deleted, runs: deleted.runs!.map((run) => generationNodeRunRecordSchema.parse(run)) }
+    expect(reopened.runs[0].resultIds).toEqual([imageResult.id, second.id])
+    expect(patch(reopened, 'batch', imageResult)).toEqual({})
+  })
+
+  it('前台重复结果不改节点、不推进持久化修订，也不发事件', () => {
+    const store = useGenerationCanvasStore.getState()
+    const current = start(node(), 'hd-run')
+    store.restoreSnapshot({ nodes: [current], edges: [], groups: [], selectedNodeIds: [] })
+    const afterGesture = vi.fn()
+    const unsubscribe = onAfterCanvasGesture(afterGesture)
+    try {
+      const revision = useGenerationCanvasStore.getState().persistRevision
+      store.addNodeResult(current.id, hd, undefined, 'hd-run')
+      const first = useGenerationCanvasStore.getState()
+      expect(first.persistRevision).toBe(revision + 1)
+      expect(first.nodes[0].result?.id).toBe(hd.id)
+      expect(afterGesture).toHaveBeenCalledTimes(1)
+      store.addNodeResult(current.id, hd, undefined, 'hd-run')
+      expect(useGenerationCanvasStore.getState()).toBe(first)
+      expect(afterGesture).toHaveBeenCalledTimes(1)
+    } finally {
+      unsubscribe()
+    }
+  })
+
+  it('旧成功记录用 resultId 认出已删版本，用历史认出同批其它已落版本', () => {
+    const older = { ...imageResult, id: 'older' }
+    const legacy = { ...node(), history: [older], result: older, runs: [
+      { id: 'old-run', status: 'success' as const, resultId: imageResult.id, startedAt: 1, updatedAt: 2 },
+    ] }
+    expect(patch(legacy, 'old-run', older)).toEqual({})
+    expect(patch(legacy, 'old-run', imageResult)).toEqual({})
+  })
+
+  it('撤销重放只在新主图仍是该产物时补回被撤销擦掉的媒体尺寸，切回第 1 版后连撤销重放也不覆写', () => {
+    const landedHd = land(start(node(), 'hd-run'), 'hd-run', hd)
+    const afterRewindMeta = { ...landedHd, meta: { aspectRatio: '16:9' } }
+    const outcome = { kind: 'result' as const, runId: 'hd-run', result: hd, mediaDimensions: { width: 1200, height: 800 } }
+    expect(nodeRunOutcomePatch(afterRewindMeta, outcome)).toEqual({})
+    expect(nodeRunOutcomePatch(afterRewindMeta, outcome, { restoreLandedMediaMeta: true })).toEqual({
+      meta: { aspectRatio: '16:9', videoWidth: 1200, videoHeight: 800, videoAspectRatio: 1.5 },
+    })
+    const switchedToV1 = { ...afterRewindMeta, result: sample }
+    expect(nodeRunOutcomePatch(switchedToV1, outcome, { restoreLandedMediaMeta: true })).toEqual({})
   })
 })

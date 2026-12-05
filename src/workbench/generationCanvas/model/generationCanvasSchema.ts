@@ -71,6 +71,7 @@ export const generationNodeRunRecordSchema = z.object({
   assetRefId: z.string().optional(),
   progress: generationNodeProgressSchema.optional(),
   resultId: z.string().optional(),
+  resultIds: z.array(z.string().min(1)).optional(),
   textDocumentDigest: z.string().regex(/^sha256-[a-f0-9]{64}$/).optional(),
   error: z.string().optional(),
   raw: z.unknown().optional(),
