@@ -73,20 +73,34 @@ try {
   await expect(page.locator('[data-node-effect-chips="empty"] [data-effect-chip]')).toHaveCount(4)
   const chipsProof = await proveProbe(page.locator('[data-effect-chip]'), '空节点四个常用效果')
   await page.screenshot({ path: path.join(output, '04-node-empty.png') })
+  // 对齐 UxU3CrossPage.board.json `u3.composer.prompt-presets` 与 PR-W2-9 `NodeEffectChips` 锚定契约：
+  // 必须直接量到真实 `.generation-canvas-v2-node__composer-card`（零回退），同时锁死右边缘对齐（align="end"）与上方弹出（side="top", gap=8）。
+  const composer = page.locator('.generation-canvas-v2-node__composer').first()
+  const composerCard = composer.locator('.generation-canvas-v2-node__composer-card').first()
   await page.locator('[data-effect-more]').click()
   await expect(page.getByTestId('node-effect-menu')).toBeVisible()
-  const triggerRect = await page.locator('[data-effect-more]').boundingBox()
+  const anchorRect = await composerCard.boundingBox()
   const menuRect = await page.getByTestId('node-effect-menu').boundingBox()
-  expect(Math.abs(menuRect.x - triggerRect.x), 'Effect menu must remain beside its viewport anchor').toBeLessThan(32)
+  expect(anchorRect, 'Composer card anchor must have a real boundingBox').not.toBeNull()
+  expect(menuRect, 'Effect menu must have a real boundingBox').not.toBeNull()
+  const initialVerticalGap = anchorRect.y - (menuRect.y + menuRect.height)
+  expect(Math.abs((menuRect.x + menuRect.width) - (anchorRect.x + anchorRect.width)), 'Effect menu must remain right-aligned to its composer card anchor').toBeLessThan(16)
+  expect(initialVerticalGap, 'Effect menu must stay strictly separated above the composer card (gap > 0)').toBeGreaterThanOrEqual(4)
+  expect(Math.abs(initialVerticalGap - 8), 'Effect menu must keep gap=8 above its composer card anchor').toBeLessThanOrEqual(4)
   await page.keyboard.press('Escape')
-  const composer = page.locator('.generation-canvas-v2-node__composer').first()
   await composer.evaluate(element => { element.style.translate = '37px 19px' })
   await page.locator('[data-effect-more]').click()
   await expect.poll(async () => {
-    const trigger = await page.locator('[data-effect-more]').boundingBox()
+    const anchor = await composerCard.boundingBox()
     const menu = await page.getByTestId('node-effect-menu').boundingBox()
-    return Math.abs(menu.x - trigger.x)
-  }, { message: 'Additional transformed ancestry must not displace the menu anchor' }).toBeLessThan(32)
+    if (!anchor || !menu) return Infinity
+    const verticalGap = anchor.y - (menu.y + menu.height)
+    if (verticalGap < 4) return Infinity
+    return Math.max(
+      Math.abs((menu.x + menu.width) - (anchor.x + anchor.width)),
+      Math.abs(verticalGap - 8),
+    )
+  }, { message: 'Additional transformed ancestry must preserve both horizontal align="end" and vertical side="top" gap=8' }).toBeLessThanOrEqual(4)
   await page.keyboard.press('Escape')
   await composer.evaluate(element => { element.style.translate = '' })
   await page.locator('[data-effect-more]').click()

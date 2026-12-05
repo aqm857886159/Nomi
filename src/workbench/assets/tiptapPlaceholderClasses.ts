@@ -1,5 +1,5 @@
 /**
- * Tiptap 空态占位的**唯一一份**渲染规则（提示词框与创作编辑器共用）。
+ * Tiptap 行内空态占位的**唯一一份**渲染规则（供提示词框 `PromptEditor` 使用）。
  *
  * ## 官方配方少了一半
  *
@@ -24,9 +24,9 @@
  * （插入符落脚的地方）——不减，每个空提示词框都会白多出一行。`1lh` = 正好一个行盒，
  * 跟着 `line-height` 走，不是又一个要人工对齐的数字。
  *
- * 两个调用方共用这一份：提示词框（`PromptEditor`）与创作编辑器（`WorkbenchEditor`）。
- * 2026-09-17 修的是其中一处的横向溢出（`max-w-full`），纵向这条当时没人看见——
- * 同一个配方抄了两份，就是同一个 bug 要被发现两次。
+ * 当前由提示词框（`PromptEditor`）单点消费；创作编辑器（`WorkbenchEditor`）空态已收归居中穿透引导卡
+ * `[data-board="u3.creation.empty-starter"]`，不再叠加左上角 `data-placeholder` 伪元素。
+ * 保留单源常量，防止行内 Tiptap 输入面复制 `::before / ::after` 配方重蹈横向或纵向溢出。
  */
 export const TIPTAP_PLACEHOLDER_CLASSES = [
   // 可见的那份：官方配方（浮动 + 零高度，插入符留在第 0 列）。

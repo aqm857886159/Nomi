@@ -185,6 +185,11 @@ async function journey(locale) {
       // 诊断包这段话说的是日志里有什么：它不能比日志实际记的话更满。
       const diagnostics = (await openSettings(second.win, { tab: 'general', label: '打开设置 → 通用' })).locator('[data-settings-section="diagnostics"]').first()
       await diagnostics.scrollIntoViewIfNeeded()
+      const diagnosticsSummary = diagnostics.locator('details:not([open]) > summary').first()
+      if (await diagnosticsSummary.count()) {
+        await clickOrFail(diagnosticsSummary, '展开诊断包「查看完整清单」')
+        await expectVisible(diagnostics.locator('details[open]').first(), '诊断包完整清单应当展开')
+      }
       const notice = (await diagnostics.innerText().catch(() => '')).trim()
       if (!notice.includes(noticeText)) fail(`诊断包那段话不对：${JSON.stringify(notice)}`)
       await shot(second.win, 'settings-diagnostics-notice')
