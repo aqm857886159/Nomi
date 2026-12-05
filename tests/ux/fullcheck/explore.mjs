@@ -1133,7 +1133,7 @@ async function main() {
       freshProjects: [...(prior?.freshProjects ?? []), ...explorer.freshProjects], ladders: [...(prior?.ladders ?? []), ...explorer.ladders], complete: !explorer.stoppedForBudget,
     }, null, 2))
     explorer.finish()
-    if (options.down) explorer.ui.down()
+    if (options.down) explorer.downAndReap()
   }
   console.log(`${exitCode === EXIT_BUDGET ? '时间盒到了，未完（下一段接着跑）' : '完成'}：${options.world} · ${options.mode} · ${screens.length} 屏 · ${Math.round((Date.now() - started) / 1000)}s · 重启 ${explorer.restarts} 次 · 重置 ${explorer.resets.length} 次 · 换新项目 ${explorer.freshProjects.length} 次 · 还原梯子 ${explorer.ladders.length} 次 · 换新世界 ${explorer.freshWorlds} 次 · 收掉引导 ${explorer.toursEnded} 次 · ${explorer.out}`)
   process.exit(exitCode)
