@@ -15,6 +15,7 @@ export type FootprintResolver = (kind: string, size?: Size) => Size
 
 export type NodeBox = {
   kind: string
+  categoryId?: string
   position: { x: number; y: number }
   size?: { width: number; height: number }
 }
@@ -79,7 +80,7 @@ export function resolveInsertionPositionInAreaWith(
   return best
 }
 
-// 8 个方向（先右/下，再四角/左/上），保证优先往右下铺、视觉自然。两个螺旋解算器共用。
+// 单卡新建的 8 个避让方向，优先向右、向下。
 const SPIRAL_DIRS: readonly Point[] = [
   { x: 1, y: 0 },
   { x: 0, y: 1 },
@@ -132,42 +133,155 @@ export function resolveInsertionPositionWith(
   return belowEverything(footprint, base, existing)
 }
 
+type Rect = Point & Size
+type Region = { left: number; right: number; top: number; bottom: number }
+
+export type GroupPlacementView = {
+  area: Rect
+  visualBounds: Rect
+  overhang: number
+  pad: number
+}
+
+const unrestricted: Region = { left: -Infinity, right: Infinity, top: -Infinity, bottom: Infinity }
+const nearestZero = (low: number, high: number) => Math.max(low, Math.min(high, 0))
+
+// Round in translation space, then check the boundary integer in viewport space.
+// Subtracting a fractional viewport origin can round a just-infeasible edge to an integer.
+function firstInteger(edge: number, allowed: (d: number) => boolean): number {
+  const d = Math.ceil(edge)
+  if (!allowed(d)) return d + 1
+  return allowed(d - 1) ? d - 1 : d
+}
+
+function lastInteger(edge: number, allowed: (d: number) => boolean): number {
+  const d = Math.floor(edge)
+  if (!allowed(d)) return d - 1
+  return allowed(d + 1) ? d + 1 : d
+}
+
+function axisRange(start: number, extent: number, origin: number, size: number, inset: number) {
+  const room = extent - size
+  const offset = start - origin
+  return [
+    firstInteger(offset + inset, (d) => origin + d - start >= inset),
+    lastInteger(offset + room - inset, (d) => room - (origin + d - start) >= inset),
+  ] as const
+}
+
+// Endpoints are legal contact translations. Use the same addition order as overlaps()
+// when checking a contact, including for fractional positions from existing projects.
+function contactRange(origin: number, size: number, obstacle: number, extent: number) {
+  const end = obstacle + extent
+  return [
+    lastInteger(obstacle - size - origin, (d) => origin + d + size <= obstacle),
+    firstInteger(end - origin, (d) => origin + d >= end),
+  ] as const
+}
+
+/** First maximize bilateral padding. Release padding before composer clearance or card visibility. */
+function* placementRegions({ area, visualBounds: card, overhang, pad }: GroupPlacementView): Generator<Region> {
+  const horizontal = (inset: number) => axisRange(area.x, area.width, card.x, card.width, inset)
+  const vertical = (inset: number) => axisRange(area.y, area.height, card.y, card.height, inset)
+  const padX = Math.max(0, Math.min(pad, (area.width - card.width - 2 * overhang) / 2))
+  const padY = Math.max(0, Math.min(pad, (area.height - card.height) / 2))
+  const [paddedLeft, paddedRight] = horizontal(overhang + padX)
+  const [paddedTop, paddedBottom] = vertical(padY)
+  yield { left: paddedLeft, right: paddedRight, top: paddedTop, bottom: paddedBottom }
+
+  const [top, fullBottom] = vertical(0)
+  // If the body itself exceeds the stage height, keep its top edge in view. Horizontal
+  // composer and card constraints still apply independently on this shorter stage.
+  const visibleBottom = Math.ceil(area.y + area.height - card.y) - 1
+  const bottom = fullBottom < top ? visibleBottom : fullBottom
+  const [frameLeft, frameRight] = horizontal(overhang)
+  yield { left: frameLeft, right: frameRight, top, bottom }
+  const [left, right] = horizontal(0)
+  if (card.width + 2 * overhang > area.width && left <= right) {
+    const middle = area.x - card.x + (area.width - card.width) / 2
+    const radius = Math.abs(middle - Math.round(middle))
+    yield { left: Math.max(left, middle - radius), right: Math.min(right, middle + radius), top, bottom }
+  }
+  yield { left, right, top, bottom }
+  // Last in-view tier: keep the leading edge on stage even if obstacles preclude
+  // a fully visible body. Only then may the whole group land below the existing nodes.
+  const visibleRight = Math.ceil(area.x + area.width - card.x) - 1
+  yield { left, right: visibleRight, top, bottom }
+  if (bottom < visibleBottom) yield { left, right: visibleRight, top, bottom: visibleBottom }
+}
+
 /**
- * 整组落点避让（粘贴多节点用）：整簇当刚体求统一位移 delta，使位移后无一张卡压住 existing。
- * 步距 = 整簇包围盒 + GAP。不冲突 → {0,0}；螺旋用尽（极端密集）→ 整簇下移到所有已有节点下方（保证不相交）。
+ * Each contact x-line splits the plane into slabs with constant forbidden y intervals.
+ * In each slab, L2 is minimized at the projection of zero or the nearest outward-rounded
+ * edge. Sweep the sorted y edges to evaluate those feet/intersections without materializing
+ * their Cartesian product. Touching a footprint edge is legal (strict AABB overlap).
  */
-export function resolveGroupInsertionDeltaWith(
+function nearestInRegion(region: Region, forbidden: readonly Region[]): Point | null {
+  const left = Math.ceil(region.left), right = Math.floor(region.right)
+  const top = Math.ceil(region.top), bottom = Math.floor(region.bottom)
+  if (left > right || top > bottom) return null
+  const obstacles = forbidden.filter((r) => r.left < right && r.right > left && r.top < bottom && r.bottom > top)
+  const collides = (x: number, y: number) => obstacles.some((r) => x > r.left && x < r.right && y > r.top && y < r.bottom)
+  const x0 = nearestZero(left, right), y0 = nearestZero(top, bottom)
+  if (!collides(x0, y0)) return { x: x0, y: y0 }
+  const xs = new Set([x0])
+  for (const r of obstacles) {
+    xs.add(r.left)
+    xs.add(r.right)
+  }
+  let best: Point | null = null
+  let distance = Infinity
+  const consider = (x: number, lowY: number, highY: number) => {
+    if (lowY > highY) return
+    const y = nearestZero(lowY, highY)
+    const d = x * x + y * y
+    if (d < distance && !collides(x, y)) {
+      best = { x, y }
+      distance = d
+    }
+  }
+  // x0 already includes the projection onto the viewport edge. All other candidates are
+  // obstacle contacts; the far viewport edge cannot be closer within the same free slab.
+  for (const x of [...xs].filter((n) => n >= left && n <= right).sort((a, b) => Math.abs(a) - Math.abs(b))) {
+    if (x * x + y0 * y0 >= distance) break
+    let nextY = top
+    for (const r of obstacles) {
+      if (x <= r.left || x >= r.right) continue
+      consider(x, nextY, Math.min(bottom, r.top))
+      nextY = Math.max(nextY, r.bottom)
+      if (nextY > bottom) break
+    }
+    consider(x, nextY, bottom)
+  }
+  return best
+}
+
+export function resolveExactGroupPlacement(
   footprint: FootprintResolver,
   boxes: readonly NodeBox[],
   existing: readonly NodeBox[],
-  maxRings = 6,
+  view?: GroupPlacementView,
 ): Point {
   if (!boxes.length) return { x: 0, y: 0 }
-  const groupCollides = (dx: number, dy: number): boolean =>
-    boxes.some((box) => collidesAny({ x: box.position.x + dx, y: box.position.y + dy }, footprint(box.kind, box.size), existing, footprint))
-  if (!groupCollides(0, 0)) return { x: 0, y: 0 }
-
-  let minX = Infinity
-  let minY = Infinity
-  let maxX = -Infinity
-  let maxY = -Infinity
+  const occupied = existing.map((node) => ({ ...node, size: footprint(node.kind, node.size) }))
+  const forbidden: Region[] = []
   for (const box of boxes) {
     const size = footprint(box.kind, box.size)
-    minX = Math.min(minX, box.position.x)
-    minY = Math.min(minY, box.position.y)
-    maxX = Math.max(maxX, box.position.x + size.width)
-    maxY = Math.max(maxY, box.position.y + size.height)
-  }
-  const stepX = Math.round(maxX - minX + GAP)
-  const stepY = Math.round(maxY - minY + GAP)
-  for (let ring = 1; ring <= maxRings; ring += 1) {
-    for (const dir of SPIRAL_DIRS) {
-      const delta = { x: dir.x * stepX * ring, y: dir.y * stepY * ring }
-      if (!groupCollides(delta.x, delta.y)) return delta
+    for (const e of occupied) {
+      if (box.categoryId !== e.categoryId) continue
+      const [left, right] = contactRange(box.position.x, size.width, e.position.x, e.size.width)
+      const [top, bottom] = contactRange(box.position.y, size.height, e.position.y, e.size.height)
+      forbidden.push({ left, right, top, bottom })
     }
   }
-  const below = belowEverything(footprint, { x: minX, y: minY }, existing)
-  return { x: 0, y: below.y - minY }
+  forbidden.sort((a, b) => a.top - b.top)
+  for (const region of view ? placementRegions(view) : [unrestricted]) {
+    const delta = nearestInRegion(region, forbidden)
+    if (delta) return delta
+  }
+  const minY = Math.min(...boxes.map((b) => b.position.y))
+  const below = belowEverything(footprint, { x: 0, y: minY }, existing)
+  return { x: view ? Math.ceil(view.area.x - view.visualBounds.x) : 0, y: Math.ceil(below.y - minY) }
 }
 
 // ── 批量分层布局（原 agent/trajectoryLayout.ts 的数学，footprint 注入化）──────────────

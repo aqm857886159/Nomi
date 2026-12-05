@@ -41,6 +41,98 @@ describe('Cmd/Ctrl+V pastes the cluster centred on the pointer placement', () =>
     expect(pasted[1].position.x - pasted[0].position.x).toBe(300)
     expect(pasted[1].position.y - pasted[0].position.y).toBe(60)
   })
+  it('avoids overlapping existing nodes and clamps inside visible bounds including composer left overhang', () => {
+    useGenerationCanvasStore.getState().restoreSnapshot({
+      nodes: [imageNode('src', { x: 180, y: 180 }, { size: { width: 340, height: 340 } })],
+      edges: [],
+      groups: [],
+      selectedNodeIds: [],
+    })
+    const store = useGenerationCanvasStore.getState()
+    store.selectNodes(['src'])
+    store.copySelectedNodes()
+    const visibleBounds = { x: 0, y: 0, width: 1372, height: 812 }
+    // Pointer was on the left half of the source node near the left edge of the stage.
+    store.pasteNodes({ x: 200, y: 280 }, CENTER_PLACEMENT_ANCHOR, { visibleBounds, zoom: 1 })
+    const state = useGenerationCanvasStore.getState()
+    const pasted = state.nodes.filter((node) => node.id.includes('-copy-'))
+    expect(pasted).toHaveLength(1)
+    const copy = pasted[0]!
+    const src = state.nodes.find((node) => node.id === 'src')!
+    const copySize = resolveNodeVisualSize(copy)
+    const srcSize = resolveNodeVisualSize(src)
+    const overlapsSource = (
+      copy.position.x < src.position.x + srcSize.width &&
+      copy.position.x + copySize.width > src.position.x &&
+      copy.position.y < src.position.y + srcSize.height &&
+      copy.position.y + copySize.height > src.position.y
+    )
+    expect(overlapsSource).toBe(false)
+    // Selected pasted image node mounts a 600px centered composer: its left edge must stay inside the stage left bound.
+    const composerLeft = copy.position.x + copySize.width / 2 - 300
+    expect(copy.position.x).toBeGreaterThanOrEqual(visibleBounds.x)
+    expect(composerLeft).toBeGreaterThanOrEqual(visibleBounds.x)
+    expect(copy.position.x + copySize.width).toBeLessThanOrEqual(visibleBounds.x + visibleBounds.width)
+  })
+
+  it('clamps near-left-edge paste even when no existing node collides', () => {
+    useGenerationCanvasStore.getState().restoreSnapshot({
+      nodes: [imageNode('far', { x: 900, y: 200 }, { size: { width: 340, height: 340 } })],
+      edges: [],
+      groups: [],
+      selectedNodeIds: [],
+    })
+    const store = useGenerationCanvasStore.getState()
+    store.selectNodes(['far'])
+    store.copySelectedNodes()
+    const visibleBounds = { x: 0, y: 0, width: 1372, height: 812 }
+    store.pasteNodes({ x: 30, y: 260 }, CENTER_PLACEMENT_ANCHOR, { visibleBounds, zoom: 1 })
+    const copy = useGenerationCanvasStore.getState().nodes.find((node) => node.id.includes('-copy-'))!
+    const copySize = resolveNodeVisualSize(copy)
+    expect(copy.position.x).toBeGreaterThanOrEqual(visibleBounds.x)
+    expect(copy.position.x + copySize.width / 2 - 300).toBeGreaterThanOrEqual(visibleBounds.x)
+  })
+
+
+})
+
+describe('interactive paste in the measured viewport', () => {
+  const card = (id: string, x: number, y: number, kind: 'image' | 'text' = 'image') =>
+    imageNode(id, { x, y }, { kind, size: { width: 280, height: 190 } })
+
+  function paste(nodes: GenerationCanvasNode[], ids: string[], point: { x: number; y: number }, width: number, height: number, zoom: number) {
+    const store = useGenerationCanvasStore.getState()
+    store.restoreSnapshot({ nodes, edges: [], groups: [], selectedNodeIds: [] })
+    store.selectNodes(ids)
+    store.copySelectedNodes()
+    store.pasteNodes(point, CENTER_PLACEMENT_ANCHOR, {
+      visibleBounds: { x: 0, y: 0, width: width / zoom, height: height / zoom }, zoom,
+    })
+    return useGenerationCanvasStore.getState().nodes.filter((node) => node.id.includes('-copy-'))
+  }
+
+  it.each([
+    ['text', 1280, 0.5, 380, 16], ['text', 400, 0.5, 380, 10], ['image', 620, 1, 600, 10],
+  ] as const)('keeps the %s composer inside both edges of a %ipx stage', (kind, width, zoom, composer, inset) => {
+    for (const left of [true, false]) {
+      const [copy] = paste([card('source', 3000, 24, kind)], ['source'], { x: left ? 0 : width / zoom, y: 260 }, width, 760, zoom)
+      const mid = center(copy).x * zoom
+      expect(left ? mid - composer / 2 : mid + composer / 2).toBe(left ? inset : width - inset)
+    }
+  })
+
+  it.each([[0, 344], [24, 368]])('touches the source footprint at x=%i on an 820×440 stage', (x, expectedX) => {
+    const source = card('source', x, 24)
+    const [copy] = paste([source], ['source'], center(source), 820, 440, 1)
+    expect(copy.position).toEqual({ x: expectedX, y: 24 })
+    expect([center(copy).x - 300, center(copy).x + 300]).toEqual([expectedX - 160, expectedX + 440])
+  })
+
+  it('aligns an interior member with the middle obstacle on a 1090×300 stage', () => {
+    const copies = paste([card('a', -2000, 24), card('b', -1300, 24), card('obstacle', 391, 24)],
+      ['a', 'b'], { x: 490, y: 119 }, 1090, 300, 1)
+    expect(copies.map((node) => node.position)).toEqual([{ x: 35, y: 24 }, { x: 735, y: 24 }])
+  })
 })
 
 describe('Alt/⌥ drag of a frame duplicates the frame with its members in one undo step', () => {
