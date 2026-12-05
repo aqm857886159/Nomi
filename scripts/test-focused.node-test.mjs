@@ -6,7 +6,6 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import test, { afterEach } from 'node:test'
 import {
-  HEADROOM_REPORTER_ARGS,
   buildFocusedCommands,
   changedFiles,
   enforceHeadroom,
@@ -77,13 +76,13 @@ test('keeps direct and related Vitest invocations when a change set needs both',
     {
       label: 'focused Vitest',
       command: 'pnpm',
-      args: ['exec', 'vitest', 'run', ...HEADROOM_REPORTER_ARGS, 'electron/direct.test.ts'],
+      args: ['exec', 'vitest', 'run', 'electron/direct.test.ts'],
       headroom: true,
     },
     {
       label: 'focused related Vitest',
       command: 'pnpm',
-      args: ['exec', 'vitest', 'related', '--run', '--passWithNoTests', ...HEADROOM_REPORTER_ARGS, 'src/without-sibling.ts'],
+      args: ['exec', 'vitest', 'related', '--run', '--passWithNoTests', 'src/without-sibling.ts'],
       headroom: true,
     },
   ])
@@ -143,13 +142,12 @@ test('量不到不放行：量具没写出结果就红（不知道 ≠ 余量够
   assert.throws(() => readHeadroomCases(path.join(os.tmpdir(), 'nomi-no-such-headroom.json'), 'focused Vitest'), /量不到就不放行/)
 })
 
-test('快检车道真的挂上了余量量具：每条 Vitest 命令都带它，且 reporter 文件在', () => {
+test('快检车道真的接上了余量量具：每条 Vitest 命令都要量，且 vitest.config 每次都挂这个 reporter', () => {
   const projectRoot = makeProject()
   write(projectRoot, 'src/without-sibling.ts')
   const commands = buildFocusedCommands(selectFocusedTargets(['electron/direct.test.ts', 'src/without-sibling.ts'], projectRoot), 'linux')
-  for (const command of commands.filter((item) => item.args.includes('vitest'))) {
-    assert.equal(command.headroom, true)
-    assert.ok(command.args.includes('--reporter=./scripts/vitest-headroom-reporter.mjs'))
-  }
-  assert.ok(fs.existsSync(new URL('./vitest-headroom-reporter.mjs', import.meta.url)))
+  assert.ok(commands.length >= 2)
+  for (const command of commands.filter((item) => item.args.includes('vitest'))) assert.equal(command.headroom, true)
+  const config = fs.readFileSync(new URL('../vitest.config.ts', import.meta.url), 'utf8')
+  assert.match(config, /reporters: \[\s*"default",[\s\S]*?vitest-headroom-reporter\.mjs/)
 })
