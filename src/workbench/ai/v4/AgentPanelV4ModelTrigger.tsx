@@ -17,10 +17,11 @@ import { V4Row } from './AgentPanelV4Row'
 import { THINKING_SHORT_KEYS, compactModelLabel, splitModelName, visibleThinkingLevel } from './agentPanelV4ModelLabel'
 
 /**
- * 模型钮最宽多少（面板拉宽时才碰得到）。12-05 真组件量：最长「Claude Sonnet 5.5 · XHigh」整露约 169，
- * 中文「· 超高」约 159，176 留一点余量。默认停靠 340 时这一排只给得出约 133，由「家族名先让」接住。
+ * 模型钮最宽多少（面板拉宽时才碰得到）。12-05 设计实验室按钮上字体量：最长是英文默认档
+ * 「Claude Sonnet 5.5 · Medium」约 180.5（· Minimal 178.9、· XHigh 169.8，中文「· 超高」159.2），184 留一点余量。
+ * 默认停靠 340 时这一排只给得出约 136，由「家族名先让」接住。
  */
-const MODEL_TRIGGER_MAX_WIDTH = 176
+const MODEL_TRIGGER_MAX_WIDTH = 184
 
 export function V4ModelTrigger({
   modelLabel,

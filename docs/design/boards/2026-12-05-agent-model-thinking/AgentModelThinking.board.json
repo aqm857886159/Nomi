@@ -108,15 +108,15 @@
   "boundarySheet": [
     {
       "where": "输入栏模型钮：最长模型名 + 最长档位，默认停靠面板 340（行宽 314）",
-      "max": "「Claude Sonnet 5.5 · 超高」/「Claude Sonnet 5.5 · XHigh」；目录里最长名「Qwen 3.8 2.4T A95B」「DeepSeek V4.1 Flash」",
+      "max": "「Claude Sonnet 5.5 · 超高」/ 英文默认档「Claude Sonnet 5.5 · Medium」（整露约 180.5，设计实验室按钮字体量）；目录里最长名「Qwen 3.8 2.4T A95B」「DeepSeek V4.1 Flash」",
       "source": "假 APIMart 目录对话模型 24 个（ui.mjs --vendor fake-apimart 实读）；档名 src/i18n/locales/agentPanelV4.ts thinkingShort",
-      "layout": "钮最宽 176、与 Skill / 批准 / 发送同排；挤时家族名先缩到 0、后半截不缩（自己都放不下才在末尾省略），档位不省略；整排不溢出、发送钮在框内",
+      "layout": "钮最宽 184（面板拉宽时才碰得到）、与 Skill / 批准 / 发送同排；挤时家族名先缩到 0、后半截不缩（自己都放不下才在末尾省略），档位不省略；整排不溢出、发送钮在框内",
       "board": "AgentModelThinking",
       "element": "agent.composer.model-level"
     },
     {
       "where": "输入栏模型钮：最窄面板 300（1060 宽停靠，行宽 274）",
-      "max": "「GPT-6.1 Terra · 超高 / XHigh」与「GPT-6.1 Sol」同家族四个要分得清",
+      "max": "同家族四个 GPT-6 要分得清；真目录里只有 Astra / Sol 声明档位（Sol · 中 / Medium），「GPT-6.1 Terra · 超高 / XHigh」只在设计实验室与 agent-panel-mechanics 夹具里演",
       "source": "WindowNarrow 板 composer.tight 阈值；量具 Nomi-coord/tmp/design-reasoning/measure（旧排法 270 时 Sol / Terra 都成「GPT-6.1 …」）",
       "layout": "容器 ≤285 时档位去「·」只留档名、Skill 只留图标；名字家族名先让（DeepS… V4.1 Flash 与 DeepS… V4 Flash 分得清）",
       "board": "AgentModelThinking",
