@@ -19,7 +19,6 @@
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import ffmpeg from '@ffmpeg-installer/ffmpeg'
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { clickOrFail, expect, expectVisible, proveProbe } from './_assert.mjs'
@@ -41,7 +40,6 @@ const { buildModeMenu } = tsxRequire('../../src/workbench/generationCanvas/nodes
 export const IMAGE_FILE = 'one.png'
 export const APIMART_HOST = 'api.apimart.ai'
 const SCENE_FILES = [IMAGE_FILE]
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const ARCHETYPE = 'seedance-2-apimart'
 // 被验修复会原样进产物的字面量：modeForInputs 的结局之一（electron/shared/modelArchetypes/modeForInputs.ts，2026-11-12 起才有）。
 // 产物里没有它 = 跑在「方式按输入现算」之前的构建上，这条证明的前提不成立，拒跑。_paidRun.test.mjs 的 paidBuildMarkerProblems 零花费盯着。
@@ -292,7 +290,7 @@ export async function runComposerB3ReferenceJourney({ paid, evidence, probe = fa
     const media = await probeLandedMedia(projectRoot, projectId, done.result.url)
     const keptAt = path.join(walk.report.outputDir, 'result.mp4')
     fs.copyFileSync(media.filePath, keptAt) // 隔离副本删除前先留下成片
-    evidence.landed = { durationSeconds: media.probe.durationSeconds ?? null, videoCodec: media.probe.videoCodec ?? null, width: media.probe.width ?? null, height: media.probe.height ?? null, hasAudio: media.probe.hasAudio, bytes: media.bytes, keptAt: path.relative(REPO_ROOT, keptAt) }
+    evidence.landed = { durationSeconds: media.probe.durationSeconds ?? null, videoCodec: media.probe.videoCodec ?? null, width: media.probe.width ?? null, height: media.probe.height ?? null, hasAudio: media.probe.hasAudio, bytes: media.bytes, keptAt: path.relative(walk.report.outputDir, keptAt) }
     await walk.snap('result-landed')
 
     expect(done.runs?.length, '镜头恰好一次提交').toBe(1)

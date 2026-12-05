@@ -1,0 +1,105 @@
+{
+  "script": "layer-split-real.paid.mjs",
+  "startedAt": "2026-12-04T19:12:56.269Z",
+  "model": "apimart/seedream-5-5",
+  "layers": 2,
+  "size": "1K",
+  "beforeSpend": {
+    "cell": "图层分离 · 2 层 · 1K",
+    "sendKeyText": "参考图 1 张，都放满了 Seedream 5.5 图层分离 · 2 层 · 1K",
+    "sourceSize": {
+      "width": 2560,
+      "height": 1440
+    }
+  },
+  "request": {
+    "problems": [],
+    "createRequests": 1,
+    "keys": [
+      "image_urls",
+      "layer_decomposition",
+      "layer_decomposition_options",
+      "model",
+      "prompt",
+      "size"
+    ],
+    "model": "seedream-5-5",
+    "size": "1K",
+    "options": {
+      "max_images": 2,
+      "text_recognition": false
+    }
+  },
+  "providerTaskIds": [
+    "task_01M917KMCX838CPEWWAM1AG4JS"
+  ],
+  "shape": {
+    "mark": {
+      "layers": 2
+    },
+    "board": {
+      "width": 1280,
+      "height": 720
+    },
+    "layers": [
+      {
+        "order": 0,
+        "name": "底图",
+        "placed": {
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 720
+        },
+        "file": {
+          "isPng": true,
+          "hasAlpha": false,
+          "colorType": 2,
+          "width": 1365,
+          "height": 768,
+          "bytes": 922826
+        },
+        "keptAt": "layers/00-image-1796411611104.png",
+        "fullCanvas": true
+      },
+      {
+        "order": 1,
+        "name": "Short-haired woman in bright yellow hooded raincoat",
+        "placed": {
+          "x": 473,
+          "y": 0,
+          "width": 807,
+          "height": 720
+        },
+        "file": {
+          "isPng": true,
+          "hasAlpha": true,
+          "colorType": 6,
+          "width": 1084,
+          "height": 967,
+          "bytes": 1189150
+        },
+        "keptAt": "layers/01-image-1796411611105.png",
+        "fullCanvas": false
+      }
+    ]
+  },
+  "finishedAt": "2026-12-04T19:13:41.906Z",
+  "paidCalls": 1,
+  "spend": [
+    {
+      "taskId": "task_01M917KMCX838CPEWWAM1AG4JS",
+      "status": "ready",
+      "model": "seedream-5-5",
+      "vendor": "apimart"
+    }
+  ],
+  "providerCost": [
+    {
+      "taskId": "task_01M917KMCX838CPEWWAM1AG4JS",
+      "providerCost": null
+    }
+  ],
+  "result": "passed",
+  "error": null
+}

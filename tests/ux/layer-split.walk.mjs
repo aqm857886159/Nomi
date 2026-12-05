@@ -44,8 +44,6 @@ const L = {
   placeholder: T('generationCommon.layerSplitComposer.placeholder'),
   guide: en ? 'connect APIMart' : '接入 APIMart',
   disconnect: en ? 'Disconnect' : '断开',
-  boardHint: T('generationCommon.imageToolbar.whiteboardHint'),
-  layersHint: T('generationCommon.imageToolbar.whiteboardLayersHint'),
   // 发送键悬停：按层数上限估的那一句（口径 upper-bound）。
   upperBound: new RegExp(uiTextPattern(T('generationCommon.composer.sendCost.upperBound'), { anchored: true })),
 }
@@ -136,12 +134,13 @@ try {
   const sourceId = nodesOf(readProject()).find((node) => node.result?.type === 'image')?.id
   assert.ok(sourceId, 'source image node persisted')
 
-  // ② 改图 ▾ → 图层分离：只建好连着原图的新节点，0 个请求。
+  // ② 改图 ▾ → 图层分离：只建好连着原图的新节点，0 个请求（U-2：画板入口已迁入改图 ▾）。
   const before = { hits: nonGet(vendorHits()).length, nodes: nodesOf(readProject()).length, edges: readProject().payload.generationCanvas.edges.length }
   clickNodeCenter(sourceId)
-  const whiteboardTitle = () => read('document.querySelector(\'[data-toolbar-action="whiteboard-open"]\')?.getAttribute("title") || ""')
-  assert.equal(whiteboardTitle(), L.boardHint, 'an image that was never split keeps today\'s whiteboard hint')
+  const whiteboardBoardAttr = () => read('document.querySelector(\'[data-toolbar-action="whiteboard-open"]\')?.getAttribute("data-board") || ""')
   ui('click', 'css:[data-toolbar-action-menu="refine"]')
+  await until(visible('[data-toolbar-action="whiteboard-open"]'), 'refine menu lists whiteboard entry')
+  assert.equal(whiteboardBoardAttr(), '', 'an image that was never split has no layers.entry-whiteboard-hint marker')
   shot('LS01-refine-menu')
   const entry = read(`(() => { const item = [...document.querySelectorAll('[role="menuitem"]')].find(e => e.textContent.includes(${JSON.stringify(L.split)})); return item ? { disabled: item.getAttribute('aria-disabled') === 'true' || item.disabled === true, text: item.textContent } : null })()`)
   assert.ok(entry && !entry.disabled, `「${L.split}」is in the refine menu and enabled: ${JSON.stringify(entry)}`)
@@ -296,8 +295,10 @@ try {
   const person = board.canvasAssets.find((asset) => board.layers.find((layer) => layer.id === asset.layerId)?.name === '人物')
   assert.ok(person, 'the「人物」layer is on the board')
   clickNodeCenter(derived.id)
-  assert.equal(whiteboardTitle(), L.layersHint, 'a split node\'s whiteboard hint says it edits the layers')
-  console.log(`✓ whiteboard hint: never split「${L.boardHint}」/ split「${L.layersHint}」`)
+  ui('click', 'css:[data-toolbar-action-menu="refine"]')
+  await until(visible('[data-toolbar-action="whiteboard-open"]'), 'refine menu lists whiteboard entry for split node')
+  assert.equal(whiteboardBoardAttr(), 'layers.entry-whiteboard-hint', 'a split node\'s whiteboard entry marks layers.entry-whiteboard-hint')
+  console.log('✓ whiteboard entry marker: never split (absent) / split (data-board="layers.entry-whiteboard-hint")')
   ui('click', 'css:[data-toolbar-action="whiteboard-open"]')
   await until(visible('[data-whiteboard-stage]'), 'whiteboard opens', 3)
   ui('click', 'css:[data-toolbar-action="whiteboard-layers"]')
@@ -356,11 +357,13 @@ try {
 
   // ⑨ 没有能拆图层的模型：断开 APIMart 后，「图层分离」不灰、第二行点名去接，点了打开 APIMart 的接入页。
   ui('goto', 'model-settings')
-  ui('click', 'css:[data-model-home-connection="apimart"]')
-  ui('click', `css:button:text-is("${L.disconnect}")`)
+  await until(visible('[data-model-account="apimart"] button[aria-haspopup="menu"]'), 'APIMart account card menu is visible')
+  ui('click', 'css:[data-model-account="apimart"] button[aria-haspopup="menu"]')
+  await until(visible('[data-menu-item="disconnect"]'), 'disconnect menu item is visible')
+  ui('click', 'css:[data-menu-item="disconnect"]')
   await until(visible('[data-confirm-dialog-confirm]'), 'disconnect asks first')
   ui('click', 'css:[data-confirm-dialog-confirm]')
-  await until(visible('[data-model-connection-field="apiKey"]'), 'APIMart is disconnected (key field is back)')
+  await until(visible('[data-model-home-available="apimart"]'), 'APIMart is disconnected (connect entry is back)')
   // 设置里按 Esc 先退回模型首页、再关弹窗：按到弹窗没了为止（最多三下）。
   for (let i = 0; i < 3 && read(visible('[role="dialog"]')); i += 1) ui('press', 'Escape')
   await until(`!${visible('[role="dialog"]')}`, 'settings closed')

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 
-import { PAID_UNVERIFIED_EXIT_CODE, assertExactOrigin, blockedError, blockedRequestOf, classifyAllowedVendorResponse, describeBlocked, hostedUploadRelayOrigin, guardLoadedError, paidRunVerdict, paidWalkAllowlist, rehearsalLedgerRequests, rehearsalShotsReached, rehearsalShouldStop, rehearsalStation, rehearsalVerdict, scriptErrorText, standInLaunchEnv, startRehearsalStandIn, stationReaches, VENDOR_RESULT_DOMAINS, vendorRowClass } from './_paidNetwork.mjs'
+import { PAID_UNVERIFIED_EXIT_CODE, assertExactOrigin, blockedError, blockedRequestOf, classifyAllowedVendorResponse, describeBlocked, hostedUploadRelayOrigin, guardLoadedError, paidRunVerdict, paidWalkAllowlist, rehearsalLedgerRequests, rehearsalShotsReached, rehearsalShouldStop, rehearsalStation, rehearsalVerdict, scriptErrorText, standInLaunchEnv, startRehearsalStandIn, stationReaches, VENDOR_RESULT_DOMAINS, vendorRowClass, vendorUploadPaths } from './_paidNetwork.mjs'
 
 const catalog = {
   vendors: [
@@ -233,6 +233,29 @@ describe('rehearsalVerdict', () => {
     expect(verdict).toMatchObject({ passed: true, station: 'vendor-create' })
     expect(verdict.reason).toContain('方法没记、按路径推')
     expect(rehearsalShouldStop([loaded, mainCreate], { lockedAtEntry: 1, judgedAllow, now: Date.now() })).toBe('guard-block')
+  })
+  it('2026-12-05 · a blocked vendor upload (declared upload endpoint, no method recorded) is the upload station, never a create — a script that does not judge bodies must not pass on it', () => {
+    // layer-split 的 real-key 演练：闸挡下 APIMart 自己的上传口，没记方法，以前按路径推成了「创建」，报「1 发里走到 1 发」。
+    const mainUpload = { kind: 'blocked', via: 'product-guard', host: 'api.apimart.ai', url: 'https://api.apimart.ai/v1/uploads/images' }
+    expect(vendorRowClass(mainUpload)).toEqual({ station: 'upload-relay', methodInferred: true })
+    expect(vendorRowClass({ ...mainUpload, via: 'rehearsal-vendor', method: 'POST' })).toEqual({ station: 'upload-relay', methodInferred: false })
+    const verdict = rehearsalVerdict({ entries: [loaded, mainUpload], lockedAtEntry: 1, judgedAllow, stoppedBy: 'guard-block' })
+    expect(verdict).toMatchObject({ passed: false, station: 'upload-relay', shots: { declared: 1, reached: 0 } })
+    expect(verdict.reason).toContain('只走到了「upload-relay」')
+    expect(rehearsalShotsReached([loaded, mainUpload], { lockedAtEntry: 1, vendorAllow: judgedAllow })).toBe(0)
+    // 上传之后真走到了创建请求：照旧按创建算
+    const mainCreate = { kind: 'blocked', via: 'product-guard', host: 'api.apimart.ai', url: 'https://api.apimart.ai/v1/images/generations' }
+    expect(rehearsalVerdict({ entries: [loaded, mainUpload, mainCreate], lockedAtEntry: 1, judgedAllow, stoppedBy: 'guard-block' })).toMatchObject({ passed: true, station: 'vendor-create', shots: { reached: 1 } })
+  })
+  it('2026-12-05 · every upload endpoint the product declares (all vendors, image and video tables) is classified as upload, from the product declaration — not a hand-copied list', () => {
+    const paths = [...vendorUploadPaths()]
+    // 产品声明里至少有 APIMart 的图片上传口和 KIE 的两条（图片 base64、视频 stream）：声明表被改空 / 换名时这里先红。
+    expect(paths).toEqual(expect.arrayContaining(['/v1/uploads/images', '/api/file-base64-upload', '/api/file-stream-upload']))
+    for (const pathname of paths) {
+      expect(vendorRowClass({ kind: 'blocked', via: 'product-guard', host: 'vendor.example', url: `https://vendor.example${pathname}` }).station, pathname).toBe('upload-relay')
+    }
+    // 创建口不受影响
+    expect(vendorRowClass({ kind: 'blocked', via: 'product-guard', host: 'api.apimart.ai', url: 'https://api.apimart.ai/v1/videos/generations' }).station).toBe('vendor-create')
   })
   it('scriptErrorText: one line, no stack frames, every line of the message kept (not just the first)', () => {
     const error = new Error('花钱前核对没过（一分钱没花）：\n- aspect_ratio 是 1:1\n- duration 是 5')

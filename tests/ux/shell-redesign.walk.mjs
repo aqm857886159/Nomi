@@ -21,8 +21,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   CANVAS_ADD_BAR, CANVAS_NAV_STACK, CANVAS_ADD_MORE_MENU, CANVAS_ZOOM_BAR, canvasAddMoreMenu, canvasZoomSlider,
-  AGENT_PANEL, NOMI_ENTRY, NOMI_ENTRY_COLLAPSED, backToLibrary, canvasAddBar, canvasFitViewButton, canvasToggleFrameTool, canvasViewOption, canvasZoomPercent, canvasZoomStep,
-  closeCanvasViewOptions, openCanvasViewOptions, canvasResetView, canvasSetZoomPercent,
+  AGENT_PANEL, NOMI_ENTRY, NOMI_ENTRY_COLLAPSED, backToLibrary, canvasAddBar, canvasFitView, canvasFitViewButton, canvasToggleFrameTool, canvasViewOption, canvasZoomPercent, canvasZoomStep,
+  closeCanvasViewOptions, openCanvasViewOptions, openRailDrawer, canvasResetView, canvasSetZoomPercent,
 } from './_shell.mjs'
 import { CANVAS_PANEL, COMPOSER_INPUT, clearComposerText, expectComposerFocused, expectComposerText } from './agent-runtime-walk-support.mjs'
 
@@ -102,7 +102,7 @@ async function launch(label, projectsDir, root) {
     name: `shell-redesign-${label}-${tail}`,
     tempRoot: root,
     projectsDir,
-    args: ['--disable-gpu'],
+    args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'],
     timeout: 300000,
     settleMs: 1200,
     viewportSize: { width, height },
@@ -145,7 +145,7 @@ if (want('library-empty')) {
     const launched = await launch('empty', projectsDir, root)
     close = launched.close
     const win = launched.win
-    await expect(win.locator('[data-shell-topbar]'), '空项目库没有 40px 顶栏').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    await expect(win.locator('[data-shell-topbar]'), '空项目库没有 44px 顶栏').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     await expect(win.locator('[data-library-tab-button="projects"]'), '项目库没有页签').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     measures.libraryEmpty = { topbar: await box(win, '[data-shell-topbar]'), rail: await box(win, '[data-shell-rail]') }
     await shoot(win, 'library-empty')
@@ -324,7 +324,19 @@ try {
         return { sel, area: (right - left) * (bottom - top), x: Math.round(x), y: Math.round(y), inComposer: !!hit?.closest(composerSel), hit: hit ? `${hit.tagName.toLowerCase()}.${String(hit.className).slice(0, 60)}` : null }
       })
     }, { composerSel: composerSelector, docks: [CANVAS_ADD_BAR, CANVAS_ZOOM_BAR] })
-    // 外框控件的裁剪按帧更新，轮询到它跟上；超时就是真没盖住。
+    // 外框控件的裁剪按帧更新：若 fitView 留够了底部安全余量使默认位置未相交，先平移视口让生成框正压在加节点条上，拒绝断言空转。
+    if ((await measureOverlaps()).every((o) => o.area === 0)) {
+      const panForOverlap = await findCanvasBlankPoint(win)
+      expect(panForOverlap, '找不到画布空白处，没法把生成框移到外框控件上方验证遮挡').not.toBeNull()
+      const cBox = await rect(composerSelector)
+      const dBox = await rect(CANVAS_ADD_BAR)
+      const dx = Math.round(dBox.cx - cBox.cx)
+      const dy = Math.round((dBox.top + dBox.bottom) / 2 - (cBox.top + cBox.bottom) / 2)
+      await win.mouse.move(panForOverlap.x, panForOverlap.y)
+      await win.mouse.down()
+      await win.mouse.move(panForOverlap.x + dx, panForOverlap.y + dy, { steps: 10 })
+      await win.mouse.up()
+    }
     await expect.poll(async () => (await measureOverlaps()).every((o) => o.area === 0 || o.inComposer), { message: `生成框与外框控件相交处最顶层始终不是生成框：${JSON.stringify(await measureOverlaps())}`, timeout: DEFAULT_TIMEOUT_MS }).toBe(true)
     const overlaps = await measureOverlaps()
     expect(overlaps.some((o) => o.area > 0), `生成框没有和任何外框控件相交，断言空转：${JSON.stringify(overlaps)}`).toBe(true)
@@ -362,8 +374,9 @@ try {
   for (const [name, status, pending] of [['chrome-entry-running', 'running', 0], ['chrome-entry-failed', 'failed', 0], ['chrome-entry-pending', 'needs-confirm', 2]]) {
     if (!want(name)) continue
     await setBadge(status, pending)
-    const wanted = status === 'needs-confirm' ? `${NOMI_ENTRY}[data-shape="capsule"][data-pending="2"]` : `${NOMI_ENTRY}[data-status="${status}"]`
+    const wanted = status === 'needs-confirm' ? `${NOMI_ENTRY}[data-shape="toggle"][data-status="needs-confirm"][data-pending="2"]` : `${NOMI_ENTRY}[data-status="${status}"]`
     await expect(win.locator(wanted), `顶栏 Nomi 入口没有进入 ${status}`).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    await expect(win.locator(`[data-shell-agent-collapsed-capsule][data-status="${status}"]`), `右下收起胶囊没有进入 ${status}`).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     await shoot(win, name)
   }
   // 未读点（10-08 协调拍板：旧顶栏角标的未读数不能丢）：空闲 + 3 条未读 = 右上强调色小点，悬停 / 读屏那句带「3 条新消息」。
@@ -371,14 +384,16 @@ try {
     await setBadge('idle', 0, 3)
     const unreadEntry = win.locator(`${NOMI_ENTRY}[data-status="unread"]`)
     await expect(unreadEntry, '顶栏 Nomi 入口没有接住未读').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-    await expect(unreadEntry.locator('[data-nomi-entry-dot="unread"]'), '有未读却没冒点').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    const unreadDot = unreadEntry.locator('[data-nomi-entry-dot="unread"]')
+    await expect(unreadDot, '有未读却没冒点').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    const unreadDotProof = await proveProbe(unreadDot, '未读时顶栏入口挂着 unread 点')
     await expect(unreadEntry, '悬停 / 读屏那句没说有几条新消息').toHaveAttribute('aria-label', zh ? /3 条新消息/ : /New messages: 3/)
     await shoot(win, 'chrome-entry-unread')
-    // 等你确认优先：同时在时只出胶囊，不叠点。
+    // 等你确认优先（#1773 D7）：同时在时顶栏开关与右下胶囊均显示 needs-confirm，不叠未读点。
     await setBadge('needs-confirm', 1, 4)
-    await expect(win.locator(`${NOMI_ENTRY}[data-shape="capsule"]`), '等你确认没有压过未读').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-    const dotProof = await proveProbe(win.locator(NOMI_ENTRY), '顶栏 Nomi 入口在场（判点之前先证探针活着）')
-    await expectAbsent(win.locator(`${NOMI_ENTRY} [data-nomi-entry-dot]`), { provenBy: dotProof, message: '胶囊时还叠了未读点' })
+    await expect(win.locator(`${NOMI_ENTRY}[data-status="needs-confirm"] [data-nomi-entry-dot="needs-confirm"]`), '等你确认没有压过未读').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    await expect(win.locator('[data-shell-agent-collapsed-capsule][data-status="needs-confirm"]'), '右下胶囊没有进入等你确认态').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    await expectAbsent(win.locator(`${NOMI_ENTRY} [data-nomi-entry-dot="unread"]`), { provenBy: unreadDotProof, message: '等你确认时还叠了未读点' })
   }
   await setBadge('idle', 0)
 
@@ -555,6 +570,35 @@ try {
     }
   }
 
+  // Electron（尤其 macOS 后台 UIElement 进程）里原生拖放由系统接管，Playwright dragTo 只触发 dragstart 而不把 drop 送进 DOM（同 clip-drop-zoom.walk.mjs）：
+  // 按真实屏幕坐标做 elementFromPoint 命中检查（被遮挡照样失败），由源元素真 onDragStart 写出 DataTransfer 载荷后在目标命中点派发 dragenter/dragover/drop/dragend。
+  const html5Drag = async (source, target, { targetPosition, dropClientPoint } = {}) => {
+    await source.scrollIntoViewIfNeeded()
+    await expect.poll(async () => (await source.boundingBox())?.x ?? -1, { message: 'html5Drag：等源元素滑入视口' }).toBeGreaterThanOrEqual(0)
+    if (!dropClientPoint) await target.scrollIntoViewIfNeeded()
+    const sb = await source.boundingBox()
+    const tb = dropClientPoint ? { x: 0, y: 0, width: 1, height: 1 } : await target.boundingBox()
+    if (!sb || !tb) throw new Error('html5Drag：源或目标没有几何尺寸')
+    const sx = sb.x + sb.width / 2
+    const sy = sb.y + sb.height / 2
+    const tx = dropClientPoint ? dropClientPoint.x : targetPosition ? tb.x + targetPosition.x : tb.x + tb.width / 2
+    const ty = dropClientPoint ? dropClientPoint.y : targetPosition ? tb.y + targetPosition.y : tb.y + tb.height / 2
+    await source.evaluate((el, { sx: startX, sy: startY, tx: dropX, ty: dropY }) => {
+      const startHit = document.elementFromPoint(startX, startY)
+      if (!startHit || (startHit !== el && !el.contains(startHit) && !startHit.contains(el))) {
+        throw new Error(`html5Drag：源点 (${Math.round(startX)},${Math.round(startY)}) 被遮挡，命中 ${startHit?.tagName ?? 'null'}`)
+      }
+      const dt = new DataTransfer()
+      el.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, clientX: startX, clientY: startY, dataTransfer: dt }))
+      const dropHit = document.elementFromPoint(dropX, dropY)
+      if (!dropHit) throw new Error(`html5Drag：落点 (${Math.round(dropX)},${Math.round(dropY)}) 无元素`)
+      for (const kind of ['dragenter', 'dragover', 'drop']) {
+        dropHit.dispatchEvent(new DragEvent(kind, { bubbles: true, cancelable: true, clientX: dropX, clientY: dropY, dataTransfer: dt }))
+      }
+      el.dispatchEvent(new DragEvent('dragend', { bubbles: true, cancelable: true, clientX: dropX, clientY: dropY, dataTransfer: dt }))
+    }, { sx, sy, tx, ty })
+  }
+
   // ── #1136 验收复核：其余 5 行（中文轨跑，文案按中文找）──
   if (want('check-parity') && zh) {
     const parity = measures.parity ?? (measures.parity = {})
@@ -656,11 +700,11 @@ try {
     const catalog = win.locator('[data-shell-drawer="catalog"]')
     await expect(catalog.locator('button[title="走查组乙"]'), '#13 目录里没有走查组').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     const groupIds = () => win.evaluate(() => (window.__nomiCanvasStore?.getState().groups ?? []).filter((group) => group.name.startsWith('走查组')).map((group) => ({ name: group.name, nodeIds: group.nodeIds })))
-    await catalog.locator('button[data-node-id="shot-2"]').dragTo(catalog.locator('button[title="走查组乙"]'))
+    await html5Drag(catalog.locator('button[data-node-id="shot-2"]'), catalog.locator('button[title="走查组乙"]'))
     await expect.poll(async () => JSON.stringify(await groupIds()), { message: '#13 节点拖进分组没生效', timeout: stationTimeout() }).toContain('"name":"走查组乙","nodeIds":["shot-2"]')
     await expect(catalog, '#13 拖动时抽屉被「点外面收起」关掉了').toBeVisible()
     const orderBefore = (await groupIds()).map((group) => group.name).join(',')
-    await catalog.locator('button[title="走查组乙"]').dragTo(catalog.locator('button[title="走查组甲"]'))
+    await html5Drag(catalog.locator('button[title="走查组乙"]'), catalog.locator('button[title="走查组甲"]'))
     await expect.poll(async () => (await groupIds()).map((group) => group.name).join(','), { message: '#13 分组重排没生效', timeout: stationTimeout() }).not.toBe(orderBefore)
     parity.catalogDnD = { groups: await groupIds() }
     await shoot(win, 'check-parity-catalog-dnd')
@@ -678,7 +722,7 @@ try {
     await expect(folderTile, '#16 新建的文件夹没出现').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     const assetTile = assets.locator('div[draggable="true"]').first()
     await expect(assetTile, '#16 项目素材里没有可拖的素材').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-    await assetTile.dragTo(folderTile)
+    await html5Drag(assetTile, folderTile)
     await expect(folderTile, '#16 拖进文件夹后计数没变').toContainText('1', { timeout: stationTimeout() })
     await clickOrFail(folderTile, '#16 打开文件夹')
     const back = assets.locator('button[aria-label="返回全部项目素材"]')
@@ -709,20 +753,21 @@ try {
     const browser = win.locator('.nomi-browser-dialog__panel').first()
     await expect(browser, '#2 浏览器没打开').toBeVisible({ timeout: stationTimeout() })
     const browserRect = await rectOf(browser)
-    expect(browserRect.top >= 40 - 1, `#2 浏览器浮层压住了顶栏（${JSON.stringify(browserRect)}）`).toBe(true)
+    expect(browserRect.top >= 44 - 1, `#2 浏览器浮层压住了顶栏（${JSON.stringify(browserRect)}）`).toBe(true)
     await clickOrFail(browser.getByRole('button', { name: uiText('zh-CN', 'browserAssets.closeBrowser') }), '#2 关掉浏览器')
     const canvasForBrowser = await proveProbe(win.locator('.workbench-generation__canvas'), '画布在（判浏览器关掉之前先证探针活着）')
     await expectAbsent(browser, { provenBy: canvasForBrowser, message: '#2 浏览器关不掉' })
     parity2.browser = browserRect
 
-    // #6 上手清单：设置钮上的点 → 设置「通用」最上面那块，四步都在。
+    // #6 上手清单：设置钮上的点 → 设置「关于 › 上手指引」（SettingsRedesign 板迁入），四步都在。
     await clickOrFail(win.locator('[data-shell-settings]'), '#6 顶栏 · 设置')
-    await clickOrFail(win.locator('[data-settings-tab-id="general"]').first(), '#6 设置 · 通用')
+    await clickOrFail(win.locator('[data-settings-tab-id="about"]').first(), '#6 设置 · 关于')
+    await clickOrFail(win.locator('[data-about-onboarding-entry="true"]').first(), '#6 关于 · 上手指引')
     const checklist = win.locator('[data-onboarding-checklist="settings"]')
-    await expect(checklist, '#6 设置通用里没有上手清单').toBeVisible({ timeout: stationTimeout() })
+    await expect(checklist, '#6 设置关于里没有上手清单').toBeVisible({ timeout: stationTimeout() })
     expect(await checklist.locator('li[data-step]').count(), '#6 上手清单不是四步').toBe(4)
     await clickOrFail(win.locator('[data-settings-close]').first(), '#6 关设置')
-    parity2.onboarding = 'settings › general, 4 steps'
+    parity2.onboarding = 'settings › about › onboarding, 4 steps'
 
     // #43 底边窄条 ^ 展开时间轴、再收回窄条。
     const strip = win.locator('[data-timeline-strip]')
@@ -762,14 +807,17 @@ try {
     const assets = win.locator('[data-shell-drawer="assets"]')
     const tile = assets.locator('div[draggable="true"]').first()
     await expect(tile, '#14 素材抽屉里没有可拖的素材').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    await expect.poll(async () => (await tile.boundingBox())?.x ?? -1, { message: '#14 等素材抽屉滑入到位' }).toBeGreaterThanOrEqual(60)
     const before14 = await nodeCount()
-    await tile.dragTo(win.locator('.react-flow__pane').first(), { targetPosition: { x: 900, y: 360 } })
+    const dropBlank14 = await findCanvasBlankPoint(win)
+    if (!dropBlank14) throw new Error('#14 画布上找不到未被抽屉/浮窗遮挡的空白落点')
+    await html5Drag(tile, win.locator('.react-flow__pane').first(), { dropClientPoint: dropBlank14 })
     await expect.poll(nodeCount, { message: '#14 素材拖进画布没有落成节点', timeout: stationTimeout() }).toBe(before14 + 1)
     await tile.dblclick()
     const preview = win.locator('[data-asset-preview-dialog="true"]').first()
     await expect(preview, '#14 双击素材没打开全屏预览').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     const previewRect = await rectOf(preview)
-    expect(previewRect.top >= 40 - 1 && previewRect.bottom >= viewport.height - 1, `#50 素材全屏预览被裁切或压住顶栏（${JSON.stringify(previewRect)}）`).toBe(true)
+    expect(previewRect.top >= 44 - 1 && previewRect.bottom >= viewport.height - 1, `#50 素材全屏预览被裁切或压住顶栏（${JSON.stringify(previewRect)}）`).toBe(true)
     // 全屏预览要压在抽屉上面：在抽屉占的那块点一下，命中的必须是预览（层级合同：applicationModal 9000 > floatingPanel 4000）。
     const previewOnTop = await win.evaluate(() => Boolean(document.elementFromPoint(160, 300)?.closest('[data-asset-preview-dialog]')))
     expect(previewOnTop, '#50 素材全屏预览被左栏抽屉压在下面').toBe(true)
@@ -783,13 +831,14 @@ try {
     // #50 导演台是生成页里的一块（2026-10-29 起：经 GenerationPageLayer 挂进画布那一格，不再是盖住整窗的 body 层）：
     // 它的矩形 = 页格矩形，所以不压顶栏、不盖左栏；点左栏照样点得到。（旧断言是 left <= 1 且铺到窗底——正是「盖住左栏、点创作出不去」的旧行为。）
     await addCanvasNodeFromRail(win, 'director')
+    await canvasFitView(win, '#50 适应视图露出新建的导演台节点')
     await clickOrFail(win.locator('[data-testid="director-node-open"]').first(), '#50 进入导演台')
     const director = win.locator('[data-testid="director-editor"]')
     await expect(director, '#50 导演台没打开').toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
     const directorRect = await rectOf(director)
     const cellRect = await rectOf(win.locator('.workbench-generation__canvas').first())
     const sameBox = ['top', 'left', 'right', 'bottom'].every((side) => Math.abs(directorRect[side] - cellRect[side]) <= 1.5)
-    expect(sameBox && directorRect.top >= 40 - 1, `#50 导演台不是生成页那一格（${JSON.stringify({ directorRect, cellRect })}）`).toBe(true)
+    expect(sameBox && directorRect.top >= 44 - 1, `#50 导演台不是生成页那一格（${JSON.stringify({ directorRect, cellRect })}）`).toBe(true)
     const railHit = await win.evaluate(() => {
       const rail = document.querySelector('[data-shell-rail-item="docs"]')
       if (!rail) return false
@@ -820,11 +869,15 @@ try {
     parity2.projectRename = 'enter-commits, escape-cancels'
 
     // #22 / #23 文稿与方案：新建、改名、删除、复制、从文稿建方案。
-    await clickOrFail(win.locator('[data-shell-rail-item="docs"]'), '#22 打开文稿抽屉')
+    await openRailDrawer(win, 'docs', '#22 打开文稿抽屉')
     const docs = win.locator('[data-shell-drawer="docs"]')
     const docRows = docs.locator('[data-document-row]')
+    await expect(docRows.first(), '#22 初始至少有一篇文稿').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     // 抽屉「选中即收」：新建 / 复制 / 删除会换当前文稿或方案，抽屉随之让开；要继续点里面的东西就再开一次（走真左栏钮）。
-    const reopenDocs = async (label) => { if (!(await docs.isVisible().catch(() => false))) await clickOrFail(win.locator('[data-shell-rail-item="docs"]'), label) }
+    const reopenDocs = async (label) => {
+      await docs.waitFor({ state: 'hidden', timeout: 600 }).catch(() => {})
+      await openRailDrawer(win, 'docs', label)
+    }
     const docs0 = await docRows.count()
     await clickOrFail(docs.getByRole('button', { name: uiText('zh-CN', 'creationAi.documentList.newDocumentAria') }), '#22 新建文稿')
     await reopenDocs('#22 新建文稿后重开文稿抽屉')
@@ -843,6 +896,7 @@ try {
     await reopenDocs('#22 删除文稿后重开文稿抽屉')
     await expect.poll(() => docRows.count(), { message: '#22 删除文稿没少一行', timeout: stationTimeout() }).toBe(docs0)
     const plans = docs.locator('[data-storyboard-row]')
+    await expect(plans.first(), '#23 初始至少有一个分镜方案').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     const plans0 = await plans.count()
     await docs.locator('[data-storyboard-id="design-rain"]').click({ button: 'right' })
     await clickOrFail(win.locator('[data-creation-resource-menu="storyboard"] [data-resource-action="duplicate"]'), '#23 右键 · 复制方案')

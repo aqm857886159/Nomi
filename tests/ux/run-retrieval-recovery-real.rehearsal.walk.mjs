@@ -125,6 +125,7 @@ try {
     ...common, page: await cleared(page), scenario: 'restart-blocked', position: { x: 40, y: 400 }, gets: undefined, shot: async () => {},
     interrupt: () => restartApp(() => blockVendorOrigins([provider.origin])),
     faultOff: () => restartApp(() => { unblockVendorOrigins(); finishJobs() }),
+    faultOffRestarts: true,
   })
   page = blocked.page
   const local = {
