@@ -1238,7 +1238,7 @@
     },
     {
       "id": "lane-host-seams",
-      "capability": "lane 宿主与进程接缝：宿主生命周期、IPC、命令编解码、ESM 动态加载端口、单次调用",
+      "capability": "lane 宿主与进程接缝：宿主生命周期、IPC、命令编解码、ESM 动态加载端口、单次调用、一条对话此刻用哪一档（取档）",
       "status": "justified",
       "paths": [
         "electron/agentLane/laneHost.mts",
@@ -1248,7 +1248,8 @@
         "electron/agentLane/laneRuntimePort.ts",
         "electron/agentLane/laneIpc.ts",
         "electron/agentLane/laneCommandCodec.ts",
-        "electron/agentLane/laneSingleShot.mts"
+        "electron/agentLane/laneSingleShot.mts",
+        "electron/agentLane/laneThinkingStart.mts"
       ],
       "alternativesChecked": [
         {
@@ -1258,9 +1259,13 @@
         {
           "name": "pi --mode rpc 子进程集成",
           "source": "node_modules/@earendil-works/pi-coding-agent/docs/sdk.md:1150"
+        },
+        {
+          "name": "pi 新会话 / 恢复会话取档（存过用存的、没存过用默认档、再夹档；只在 createAgentSession 里，未导出）",
+          "source": "node_modules/@earendil-works/pi-coding-agent/dist/core/sdk.js:121"
         }
       ],
-      "whyNotIntegrated": "pi 包是 ESM-only，Electron 主进程只能动态 import；宿主只做三件事（lane 生命周期、把 Nomi 的闸挂到 before_tool / after_tool、投影推送）。AgentSession / RPC 两条官方路都会多一台状态机或一个进程，与「进程内耐久」冲突——但「进程内 AgentSession 能否承载」尚未评估（见 pi 九层对照的开放问题）。",
+      "whyNotIntegrated": "pi 包是 ESM-only，Electron 主进程只能动态 import；宿主只做三件事（lane 生命周期、把 Nomi 的闸挂到 before_tool / after_tool、投影推送）。AgentSession / RPC 两条官方路都会多一台状态机或一个进程，与「进程内耐久」冲突——但「进程内 AgentSession 能否承载」尚未评估（见 pi 九层对照的开放问题）。 取档：pi 只在 createAgentSession 里有这条规则、没导出，laneThinkingStart.mts 照它写几行，夹档与可选档仍直接调 pi-ai（复盘 docs/engineering/direction-checks/2026-12-05-agent-thinking-level-start.md）。",
       "revisitWhen": "评估完「进程内 AgentSession 能否承载 lane」之后；或 pi 的 CLI 开始使用 AgentHarness 时",
       "revisitBy": "2026-11-30"
     },

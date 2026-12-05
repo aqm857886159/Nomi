@@ -2,7 +2,6 @@
 import { randomUUID } from 'node:crypto';
 import type { AgentMessage, AgentTool } from '@earendil-works/pi-agent-core';
 import {
-  clampThinkingLevel,
   createModels,
   getSupportedThinkingLevels,
   isContextOverflow,
@@ -10,6 +9,7 @@ import {
   type JsonValue,
 } from '@earendil-works/pi-ai';
 import { awaitWithAbortSignal, createLaneInputAdmission } from './laneInputAdmission.mjs';
+import { laneThinkingLevel, savedThinkingLevel } from './laneThinkingStart.mjs';
 import { originalLaneEntry, precedingLaneInput, resolveLaneReplay } from './laneOriginalInput.mjs';
 import { withRestoredTemplate } from './laneInputIntent.mjs';
 import { openLaneHistoryPage } from './laneHistoryPage.mjs';
@@ -167,10 +167,10 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
     if (sessionCtx.model?.provider !== model.provider || sessionCtx.model?.modelId !== model.id) {
       await session.appendModelChange(model.provider, model.id);
     }
-    let thinkingLevel = clampThinkingLevel(
-      model,
-      (sessionCtx.thinkingLevel || 'off') as Parameters<typeof clampThinkingLevel>[1],
-    ) as LaneThinkingLevel;
+    // 起步档没存过就在第一次真实发送时连同消息落盘（只读打开不写盘，#1781），之后重开、换模型都按存的夹档。
+    const savedLevel = savedThinkingLevel(session);
+    let thinkingLevelSaved = savedLevel !== undefined;
+    let thinkingLevel = laneThinkingLevel(model, savedLevel);
 
     const savedActiveToolsEntry = session.findBranchEntries({
       type: 'custom',
@@ -480,6 +480,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
             thinkingLevel = command.level;
             drive.setThinkingLevel(thinkingLevel);
             const entryId = await session.appendThinkingLevelChange(thinkingLevel);
+            thinkingLevelSaved = true;
             const persisted = session.getEntry(entryId);
             if (persisted) history.append(persisted);
             publish();
@@ -497,6 +498,12 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
             admission.throwIfAborted();
           }
           admission.throwIfAborted();
+          if (!thinkingLevelSaved) {
+            const levelEntryId = await session.appendThinkingLevelChange(thinkingLevel);
+            thinkingLevelSaved = true;
+            const levelEntry = session.getEntry(levelEntryId);
+            if (levelEntry) history.append(levelEntry);
+          }
           const fromTipId = session.getTipId();
           const queuedBeforePrompt = [
             ...pendingSteer.splice(0),

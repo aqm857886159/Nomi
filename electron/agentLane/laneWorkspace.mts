@@ -200,7 +200,7 @@ export async function openLaneWorkspace(
       active = opened;
       const { createSessionId: _consumedId, persistSession: _consumedPersist, ...storedOptions } = nextOptions;
       options = storedOptions;
-      if (priorLevel && priorLevel !== 'off' && active.projection().thinking.supportedLevels.includes(priorLevel) && active.projection().thinking.level !== priorLevel) {
+      if (priorLevel && active.projection().thinking.supportedLevels.includes(priorLevel) && active.projection().thinking.level !== priorLevel) {
         await active.execute({ kind: 'thinking-level', level: priorLevel });
       }
       diskLanes = await readLanes();
