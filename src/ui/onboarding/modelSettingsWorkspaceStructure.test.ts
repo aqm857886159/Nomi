@@ -222,7 +222,8 @@ describe('model settings workspace structure', () => {
     expect(verification).toContain("onRecoverConnection(advice.action === 'fixUrl' ? 'baseUrl' : 'apiKey')")
     expect(drawer).toContain('openModelSettingsConnectionPage(current, run.vendorKey')
     // key 那一路仍归各自的卡（内置家支持多段凭证，自定义家恒单段——是真实差异，不是重复）。
-    expect(known).toContain('data-model-connection-field="apiKey"')
+    expect(known).toContain('firstInputRef={credentialInputRef}')
+    expect(read('src/ui/onboarding/KnownVendorCredentialForm.tsx')).toContain('data-model-connection-field="apiKey"')
     expect(custom).toContain('data-model-connection-field="apiKey"')
     // 地址那一路两张卡共用同一份实现，且都把 focus 透传下去，否则 fixUrl 的恢复流程会落空。
     for (const [name, source] of [['known', known], ['custom', custom]] as const) {
