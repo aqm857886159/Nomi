@@ -42,6 +42,10 @@
     {
       "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
       "symbol": "resumeRecoverableProjectTasks"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "symbol": "recoverNodeResult"
     }
   ],
   "forbidden_derivations": [],
