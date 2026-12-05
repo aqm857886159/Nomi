@@ -239,7 +239,7 @@ test('真杀：进程被 SIGKILL 后目录还在（退出钩子没机会跑，�
 })
 
 test('经 runner 杀进程树：孙进程建的目录被收走，创建者还活着的目录不动', async (t) => {
-  const { terminateAndReclaim } = await import('./pre-push-contracts.mjs')
+  const { terminateAndReclaim } = await import('./_test-temp.mjs')
   const base = makeTempDir('nomi-reclaim-runner-')
   const saved = { TMPDIR: process.env.TMPDIR, TEMP: process.env.TEMP, TMP: process.env.TMP }
   t.after(() => {

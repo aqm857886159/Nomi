@@ -1010,6 +1010,16 @@
         "symbol": "modelStatusOneHomeRule / scanSource / READERS"
       },
       "reason": "2026-11-28 SM-gates-B2：check:model-availability 退役并将同函数双判 scanSource 并入 scripts/model-status-one-home.mjs 的 ESLint 规则 modelStatusOneHomeRule，READERS 普查表存活断言并入 scripts/model-status-one-home.test.mjs，原独立 CLI 脚本与单测同提交删除。"
+    },
+    {
+      "contract": "docs/fixes/2026-10-28-test-temp-owner-reclaim.root-cause.json",
+      "path": "scripts/pre-push-contracts.mjs",
+      "symbol": "terminateAndReclaim",
+      "anchor": {
+        "path": "scripts/_test-temp.mjs",
+        "symbol": "terminateAndReclaim"
+      },
+      "reason": "2026-12-05 推送前门岗按职责拆开（复盘 docs/engineering/direction-checks/2026-12-05-pre-push-timeout-soft-pass.md）：杀进程树后回收临时目录的编排（treeGone / terminateAndReclaim / reclaimNote）搬回临时目录唯一主人 _test-temp.mjs，门岗的单门超时（runNode）与整体超时（runWithDeadline）照旧各经它一次；「杀的一方等整组退净再收」的不变量原样保留，scripts/pre-push-structure.node-test.mjs 守着门岗里一处直接杀树都没有。"
     }
   ],
   "retirements": [

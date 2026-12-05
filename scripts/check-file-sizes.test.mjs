@@ -299,4 +299,64 @@ describe('formatted TypeScript file-size gate', () => {
     expect(result.status, result.stderr).toBe(0)
     expect(result.stderr).toContain('基线下调 electron/catalog/seedBuiltins.ts: 840 < origin/main 850')
   })
+
+  test('scripts/ 纳入受检：扩范围那一次可冻结 scripts/ 存量，同 PR 别处新增冻结项照样红', () => {
+    const origin = { version: 1, entries: {} }
+    const root = createFixture({
+      originBaseline: origin,
+      commitAfterOrigin: true,
+      baselineEntries: { 'scripts/big-gate.mjs': frozenEntry(900), 'src/harness/sneaky.ts': frozenEntry(900) },
+      baselineMutator: (baseline) => { baseline.scanDirs = ['src', 'electron', 'scripts'] },
+      files: { 'scripts/big-gate.mjs': fixtureContent(898, { name: 'bigGate' }), 'src/harness/sneaky.ts': fixtureContent(898, { name: 'sneaky' }) },
+    })
+    const result = runWithOrigin(root)
+    expect(result.status, result.stderr).toBe(1)
+    expect(result.stderr).toContain('受检范围扩到 scripts')
+    expect(result.stderr).not.toContain('基线新增 scripts/big-gate.mjs')
+    expect(result.stderr).toContain('基线新增 src/harness/sneaky.ts')
+  })
+
+  test('scripts/ 合入后：新 801 行 .mjs 红、再加冻结项红；单测与 node-test 不计', () => {
+    const scope = (baseline) => { baseline.scanDirs = ['src', 'electron', 'scripts'] }
+    const origin = { version: 1, scanDirs: ['src', 'electron', 'scripts'], entries: {} }
+    const root = createFixture({
+      originBaseline: origin,
+      commitAfterOrigin: true,
+      baselineMutator: scope,
+      baselineEntries: { 'scripts/late-freeze.mjs': frozenEntry(900) },
+      files: {
+        'scripts/new-gate.mjs': fixtureContent(799, { name: 'newGate' }),
+        'scripts/late-freeze.mjs': fixtureContent(898, { name: 'lateFreeze' }),
+        'scripts/new-gate.node-test.mjs': fixtureContent(900, { name: 'ignoredNodeTest' }),
+        'scripts/new-gate.test.mjs': fixtureContent(900, { name: 'ignoredTest' }),
+      },
+    })
+    const result = runWithOrigin(root)
+    expect(result.status, result.stderr).toBe(1)
+    expect(result.stderr).toContain('scripts/new-gate.mjs: 801 行 > 上限 800')
+    expect(result.stderr).toContain('newGate')
+    expect(result.stderr).toContain('基线新增 scripts/late-freeze.mjs')
+    expect(result.stderr).not.toContain('new-gate.node-test.mjs')
+    expect(result.stderr).not.toContain('new-gate.test.mjs')
+  })
+
+  test('受检范围只许扩不许缩：把 scripts 移出 scanDirs 是红的', () => {
+    const origin = { version: 1, scanDirs: ['src', 'electron', 'scripts'], entries: {} }
+    const root = createFixture({ originBaseline: origin, commitAfterOrigin: true })
+    const result = runWithOrigin(root)
+    expect(result.status, result.stderr).toBe(1)
+    expect(result.stderr).toContain('受检目录 scripts 被移出 scanDirs')
+  })
+
+  test('正例：scripts/ 里 800 行以内的 .mjs 与生成文件不误伤', () => {
+    const root = createFixture({
+      baselineMutator: (baseline) => { baseline.scanDirs = ['src', 'electron', 'scripts'] },
+      files: {
+        'scripts/ok-gate.mjs': fixtureContent(798, { name: 'okGate' }),
+        'electron/schema/validator.generated.cjs': fixtureContent(1200, { name: 'generated' }),
+      },
+    })
+    const result = run(root)
+    expect(result.status, result.stderr).toBe(0)
+  })
 })

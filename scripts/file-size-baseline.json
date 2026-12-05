@@ -1,5 +1,10 @@
 {
   "version": 1,
+  "scanDirs": [
+    "src",
+    "electron",
+    "scripts"
+  ],
   "entries": {
     "electron/integrationCertification/integrationSession.ts": {
       "kind": "legacy",
@@ -385,6 +390,120 @@
         {
           "name": "EditInitial",
           "lines": 18
+        }
+      ]
+    },
+    "scripts/census-ui-rules.mjs": {
+      "kind": "frozen",
+      "max": 814,
+      "reason": "2026-12-06 scripts/ 首次纳入文件体积门岗（推送前门岗修复，方向检查 docs/engineering/direction-checks/2026-12-05-pre-push-timeout-soft-pass.md 第 4 条）：纳入时已超红线，按实测冻结，只减不增，按职责拆到 800 内即退表。",
+      "topDeclarations": [
+        {
+          "name": "<ForOfStatement>",
+          "lines": 369
+        },
+        {
+          "name": "<IfStatement>",
+          "lines": 56
+        },
+        {
+          "name": "<ForOfStatement>",
+          "lines": 34
+        }
+      ]
+    },
+    "scripts/check-board-parity.mjs": {
+      "kind": "frozen",
+      "max": 1216,
+      "reason": "2026-12-06 scripts/ 首次纳入文件体积门岗（推送前门岗修复，方向检查 docs/engineering/direction-checks/2026-12-05-pre-push-timeout-soft-pass.md 第 4 条）：纳入时已超红线，按实测冻结，只减不增，按职责拆到 800 内即退表。",
+      "topDeclarations": [
+        {
+          "name": "tokenizeModuleSource",
+          "lines": 93
+        },
+        {
+          "name": "checkBoardManifest",
+          "lines": 81
+        },
+        {
+          "name": "checkAppearsIn",
+          "lines": 74
+        }
+      ]
+    },
+    "scripts/concept-owners-lib.mjs": {
+      "kind": "frozen",
+      "max": 969,
+      "reason": "2026-12-06 scripts/ 首次纳入文件体积门岗（推送前门岗修复，方向检查 docs/engineering/direction-checks/2026-12-05-pre-push-timeout-soft-pass.md 第 4 条）：纳入时已超红线，按实测冻结，只减不增，按职责拆到 800 内即退表。",
+      "topDeclarations": [
+        {
+          "name": "validateRegistry",
+          "lines": 221
+        },
+        {
+          "name": "evaluateContracts",
+          "lines": 80
+        },
+        {
+          "name": "evaluateHistory",
+          "lines": 75
+        }
+      ]
+    },
+    "scripts/concept-owners-scan.mjs": {
+      "kind": "frozen",
+      "max": 1015,
+      "reason": "2026-12-06 scripts/ 首次纳入文件体积门岗（推送前门岗修复，方向检查 docs/engineering/direction-checks/2026-12-05-pre-push-timeout-soft-pass.md 第 4 条）：纳入时已超红线，按实测冻结，只减不增，按职责拆到 800 内即退表。",
+      "topDeclarations": [
+        {
+          "name": "findFailureDecisionBypass",
+          "lines": 239
+        },
+        {
+          "name": "findShotJobSelections",
+          "lines": 161
+        },
+        {
+          "name": "findResendOwnerBypass",
+          "lines": 146
+        }
+      ]
+    },
+    "scripts/pr-judgement-lib.mjs": {
+      "kind": "frozen",
+      "max": 896,
+      "reason": "2026-12-06 scripts/ 首次纳入文件体积门岗（推送前门岗修复，方向检查 docs/engineering/direction-checks/2026-12-05-pre-push-timeout-soft-pass.md 第 4 条）：纳入时已超红线，按实测冻结，只减不增，按职责拆到 800 内即退表。",
+      "topDeclarations": [
+        {
+          "name": "checkRoutingEvidence",
+          "lines": 97
+        },
+        {
+          "name": "evaluateProcessTier",
+          "lines": 67
+        },
+        {
+          "name": "inferRoutes",
+          "lines": 51
+        }
+      ]
+    },
+    "scripts/root-cause-contracts.mjs": {
+      "kind": "frozen",
+      "max": 974,
+      "reason": "2026-12-06 scripts/ 首次纳入文件体积门岗（推送前门岗修复，方向检查 docs/engineering/direction-checks/2026-12-05-pre-push-timeout-soft-pass.md 第 4 条）：纳入时已超红线，按实测冻结，只减不增，按职责拆到 800 内即退表。",
+      "topDeclarations": [
+        {
+          "name": "validateRecurringContract",
+          "lines": 145
+        },
+        {
+          "name": "validateDoorMap",
+          "lines": 98
+        },
+        {
+          "name": "validateContract",
+          "lines": 92
         }
       ]
     }

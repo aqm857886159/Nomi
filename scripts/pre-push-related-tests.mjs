@@ -18,7 +18,8 @@
 //   这是已知残留，CI 是裁判；哪天 vitest 的 related 能按范围提前缩小、或有持久化的依赖图缓存，再换。
 //
 // 总时间有硬上限（RELATED_BUDGET_MS）：超了就终止子进程（Windows 按 PID 杀进程树，见 pre-push-contracts.mjs 的 runNode），
-// 不算红，如实说「相关单测没跑完，CI 会跑」并列出文件。真红（上限内测试失败）照常拦。
+// 超时 = 结果未知，照样不放行（非零），如实说「超时，结果未知」并列出文件（2026-12-05 复盘：以前写「没跑完，CI 会跑」放行，
+// 和 typecheck 的软超时是同一类——把「不知道」当成「过了」）。真红（上限内测试失败）照常拦。
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -197,7 +198,7 @@ export function relatedRuns(selection) {
 
 /**
  * 跑相关单测，返回一道门岗结果 { name, status, output, ms, note }。run = runNode（由入口注入，避免循环 import）。
- * 超时（status 124）不算红：note 点名「没跑完，CI 会跑」和文件；有任何一路真红（非 124 的非零）就红。
+ * 超时（status 124）= 结果未知：不放行，status 保持 124，note 点名「超时，结果未知」和文件；任何一路真红（非 124 的非零）优先报真红。
  */
 export async function runRelatedTests(selection, run, { budgetMs = RELATED_BUDGET_MS } = {}) {
   const started = Date.now()
@@ -212,10 +213,10 @@ export async function runRelatedTests(selection, run, { budgetMs = RELATED_BUDGE
   let output = ''
   for (const { item, result } of results) {
     if (result.status === 124) {
-      notes.push(`相关单测没跑完（${item.label}，超过 ${budgetMs / 1000} 秒上限），CI 会跑：${item.files.join('、')}`)
-      continue
-    }
-    if (result.status !== 0) { status = result.status; output += `${result.output}\n` }
+      if (status === 0) status = 124
+      output += `${result.output}\n`
+      notes.push(`相关单测超时，结果未知（${item.label}，超过 ${budgetMs / 1000} 秒上限）：${item.files.join('、')}`)
+    } else if (result.status !== 0) { status = result.status; output += `${result.output}\n` }
     else notes.push(`${item.label} ${item.files.length} 个文件通过`)
   }
   if (selection.truncated > 0) notes.push(`另有 ${selection.truncated} 个相关单测超出单次上限（${MAX_RELATED_FILES} 个）没挑进来，CI 会跑`)

@@ -15,9 +15,12 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const MAX_LINES = 800
 const WARNING_LINES = 650
 const BASELINE_PATH = 'scripts/file-size-baseline.json'
-const SCAN_DIRS = ['src', 'electron']
-const SOURCE_RE = /\.(?:tsx?|[mc]ts)$/
-const TEST_RE = /\.test\.(?:tsx?|[mc]ts)$/
+/** 受检目录默认值：基线 JSON 没写 `scanDirs` 时（旧版基线）就是这两个。扫描范围的唯一真源是基线 JSON。 */
+const DEFAULT_SCAN_DIRS = ['src', 'electron']
+const SOURCE_RE = /\.(?:[jt]sx?|[mc][jt]s)$/
+const TEST_RE = /\.(?:test|node-test)\.(?:[jt]sx?|[mc][jt]s)$/
+const JSX_RE = /\.[jt]sx$/
+const JS_RE = /\.(?:jsx?|[mc]js)$/
 
 function readJson(relativePath) {
   return JSON.parse(fs.readFileSync(path.join(ROOT, relativePath), 'utf8'))
@@ -25,6 +28,17 @@ function readJson(relativePath) {
 
 const baseline = readJson(BASELINE_PATH)
 const baselineEntries = baseline.entries ?? {}
+const SCAN_DIRS = scanDirsOf(baseline)
+
+function scanDirsOf(json) {
+  const dirs = json?.scanDirs ?? DEFAULT_SCAN_DIRS
+  if (!Array.isArray(dirs) || dirs.some((dir) => typeof dir !== 'string' || dir.length === 0)) {
+    throw new Error(`${BASELINE_PATH} 的 scanDirs 必须是非空字符串数组`)
+  }
+  return dirs
+}
+
+const inDirs = (file, dirs) => dirs.some((dir) => file === dir || file.startsWith(`${dir}/`))
 
 function requestedPaths() {
   const raw = process.env.NOMI_FILESIZE_PATHS
@@ -44,6 +58,7 @@ function listFiles() {
     .filter((file) => SOURCE_RE.test(file))
     .filter((file) => !TEST_RE.test(file))
     .filter((file) => !/\.d\.(?:ts|[mc]ts)$/.test(file))
+    .filter((file) => !/\.generated\.[^/]+$/.test(file))
     .filter((file) => !/^src\/i18n\/(locales\/.*|resources)\.ts$/.test(file))
     .filter((file) => fs.existsSync(path.join(ROOT, file)))
   const trackedSet = new Set(allTracked)
@@ -110,8 +125,10 @@ function declarationName(node) {
 }
 
 function topDeclarations(formatted, relativePath, codeLines, starts) {
-  const scriptKind = relativePath.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
-  const languageVariant = relativePath.endsWith('.tsx') ? ts.LanguageVariant.JSX : ts.LanguageVariant.Standard
+  const jsx = JSX_RE.test(relativePath)
+  const js = JS_RE.test(relativePath)
+  const scriptKind = js ? (jsx ? ts.ScriptKind.JSX : ts.ScriptKind.JS) : jsx ? ts.ScriptKind.TSX : ts.ScriptKind.TS
+  const languageVariant = jsx ? ts.LanguageVariant.JSX : ts.LanguageVariant.Standard
   const sourceFile = ts.createSourceFile(relativePath, formatted, ts.ScriptTarget.Latest, true, scriptKind)
   if (sourceFile.parseDiagnostics.length > 0) {
     const message = ts.flattenDiagnosticMessageText(sourceFile.parseDiagnostics[0].messageText, ' ')
@@ -143,7 +160,7 @@ async function analyzeFile(relativePath, { force = false } = {}) {
   } catch (error) {
     throw new Error(`Prettier 格式化失败：${error.message}`, { cause: error })
   }
-  const languageVariant = relativePath.endsWith('.tsx') ? ts.LanguageVariant.JSX : ts.LanguageVariant.Standard
+  const languageVariant = JSX_RE.test(relativePath) ? ts.LanguageVariant.JSX : ts.LanguageVariant.Standard
   const { codeLines, starts } = formattedCodeLines(formatted, languageVariant)
   const { declarations } = topDeclarations(formatted, relativePath, codeLines, starts)
   return { relativePath, formattedLines: codeLines.size, declarations, skipped: false }
@@ -182,7 +199,8 @@ function originEntries() {
   const json = gitShow(baseRef, BASELINE_PATH)
   if (json) {
     try {
-      return { entries: JSON.parse(json).entries ?? {}, legacyAllowlist: false }
+      const parsed = JSON.parse(json)
+      return { entries: parsed.entries ?? {}, scanDirs: scanDirsOf(parsed), legacyAllowlist: false }
     } catch (error) {
       throw new Error(`${ref}:${BASELINE_PATH} 不是合法 JSON：${error.message}`, { cause: error })
     }
@@ -190,10 +208,10 @@ function originEntries() {
   const oldScript = gitShow(baseRef, 'scripts/check-file-sizes.mjs')
   if (!oldScript) return null
   const match = oldScript.match(/const ALLOWLIST = \{([\s\S]*?)\n\};/)
-  if (!match) return { entries: {}, legacyAllowlist: true }
+  if (!match) return { entries: {}, scanDirs: DEFAULT_SCAN_DIRS, legacyAllowlist: true }
   const entries = {}
   for (const item of match[1].matchAll(/"([^"]+)"\s*:\s*(\d+)/g)) entries[item[1]] = { kind: 'legacy', max: Number(item[2]) }
-  return { entries, legacyAllowlist: true }
+  return { entries, scanDirs: DEFAULT_SCAN_DIRS, legacyAllowlist: true }
 }
 
 function baselineDriftErrors() {
@@ -203,16 +221,23 @@ function baselineDriftErrors() {
   const migrationWindow = origin.legacyAllowlist
   const errors = []
   const warnings = []
+  // 受检范围只许扩不许缩：缩掉一个目录 = 把那里的巨壳整批放出门岗。
+  for (const dir of origin.scanDirs) {
+    if (!SCAN_DIRS.includes(dir)) errors.push(`✗ 受检目录 ${dir} 被移出 scanDirs（范围只许扩不许缩）`)
+  }
+  const newlyScanned = SCAN_DIRS.filter((dir) => !origin.scanDirs.includes(dir))
   for (const [file, entry] of Object.entries(baselineEntries)) {
     const old = previous[file]
     if (!old) {
-      if (!migrationWindow) errors.push(`✗ 基线新增 ${file}（清单只许变短；新增冻结/白名单必须先拆）`)
+      // 新冻结项只在「这个文件本 PR 才第一次进受检范围」时允许：扩范围那一次把已超线的存量冻结，之后清单只许变短。
+      if (!migrationWindow && !inDirs(file, newlyScanned)) errors.push(`✗ 基线新增 ${file}（清单只许变短；新增冻结/白名单必须先拆）`)
       continue
     }
     if (entry.max > old.max && !migrationWindow) errors.push(`✗ 基线上调 ${file}: ${entry.max} > origin/main ${old.max}（基线只许降不许升）`)
     if (entry.max < old.max) warnings.push(`↓ 基线下调 ${file}: ${entry.max} < origin/main ${old.max}`)
     if (entry.kind !== old.kind && !migrationWindow) errors.push(`✗ 基线 kind 变更 ${file}: ${old.kind ?? 'legacy'} → ${entry.kind}`)
   }
+  if (newlyScanned.length > 0) warnings.push(`ℹ 受检范围扩到 ${newlyScanned.join('、')}：这些目录里已超线的文件本次可冻结登记；合入后清单只许变短`)
   if (migrationWindow) warnings.push(`ℹ 一次性基线迁移已启用：origin/main 还没有 ${BASELINE_PATH}（只有旧白名单）；合入后清单只许变短`)
   return { errors, warnings }
 }

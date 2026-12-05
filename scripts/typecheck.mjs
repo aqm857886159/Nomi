@@ -17,19 +17,58 @@ import { spawn } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { TYPECHECK_PROJECTS } from './lib/typecheckProjects.mjs'
+import fs from 'node:fs'
+
+import { TYPECHECK_SIDE_INPUTS, programFiles } from './lib/typecheckCoverage.mjs'
+import { TYPECHECK_PROJECTS, TYPECHECK_SHARED_CONFIGS } from './lib/typecheckProjects.mjs'
 import { tscCommand } from './lib/tsc-run.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 /** 五份检查。顺序只影响输出顺序；少一份就是静默少查一块，scripts/typecheck.node-test.mjs 钉死名单。 */
 export const TYPECHECK_JOBS = Object.freeze([
-  Object.freeze({ name: 'tsc app', kind: 'tsc', args: ['-p', TYPECHECK_PROJECTS.app] }),
-  Object.freeze({ name: 'tsc electron', kind: 'tsc', args: ['-p', TYPECHECK_PROJECTS.electron] }),
-  Object.freeze({ name: 'tsc electron-pi', kind: 'tsc', args: ['-p', TYPECHECK_PROJECTS.electronPi, '--noEmit'] }),
-  Object.freeze({ name: 'tsc fixtures', kind: 'tsc', args: ['-p', TYPECHECK_PROJECTS.fixtures] }),
-  Object.freeze({ name: 'check:test-types', kind: 'script', script: 'scripts/check-test-types.mjs' }),
+  Object.freeze({ name: 'tsc app', kind: 'tsc', args: ['-p', TYPECHECK_PROJECTS.app], projects: Object.freeze([TYPECHECK_PROJECTS.app]) }),
+  Object.freeze({ name: 'tsc electron', kind: 'tsc', args: ['-p', TYPECHECK_PROJECTS.electron], projects: Object.freeze([TYPECHECK_PROJECTS.electron]) }),
+  Object.freeze({ name: 'tsc electron-pi', kind: 'tsc', args: ['-p', TYPECHECK_PROJECTS.electronPi, '--noEmit'], projects: Object.freeze([TYPECHECK_PROJECTS.electronPi]) }),
+  Object.freeze({ name: 'tsc fixtures', kind: 'tsc', args: ['-p', TYPECHECK_PROJECTS.fixtures], projects: Object.freeze([TYPECHECK_PROJECTS.fixtures]) }),
+  Object.freeze({ name: 'check:test-types', kind: 'script', script: 'scripts/check-test-types.mjs', projects: Object.freeze([TYPECHECK_PROJECTS.test, TYPECHECK_PROJECTS.nativeTest]) }),
 ])
+
+/** 推送前按改动挑份：改动清单经这个环境变量交进来（JSON 数组，相对仓库根）。没有它 = 五份全跑（CI、手动、gates 都是这样）。 */
+export const CHANGED_PATHS_ENV = 'NOMI_TYPECHECK_PATHS'
+
+/** 改了它们就是改了「怎么查」本身：编排器、两份测试类型检查、tsc 入口、份数清单。 */
+const TYPECHECK_IMPLEMENTATION = Object.freeze(['scripts/typecheck.mjs', 'scripts/check-test-types.mjs', 'scripts/lib/tsc-run.mjs', 'scripts/lib/typecheckProjects.mjs', 'scripts/lib/typecheckCoverage.mjs'])
+const COMPILED = /\.(?:[cm]?[jt]sx?|json)$/
+
+/**
+ * 这次改动要跑哪几份（2026-12-05，复盘 docs/engineering/direction-checks/2026-12-05-pre-push-timeout-soft-pass.md）。
+ * 一份被选中 = 改动里有文件在它的 program 里（programFiles：根文件 + import 拉进来的，和 tsc 同一个解析器）。
+ * 下面几种一律全跑，宁可多跑：算不出改动（null）；改了依赖 / 基线 / 任何 tsconfig / 查法本身；删了会被编译的文件
+ * （删掉的文件已不在任何 program 里，可它的 import 方会编不过——从现在的树上看不出来）。
+ * 返回 { jobs, skipped, reason }：skipped 里每份都写明为什么没跑。programFilesOf 可注入（测试）。
+ */
+export function typecheckJobsFor(changedFiles, { root = repoRoot, programFilesOf = (config) => programFiles(config, root), exists = (file) => fs.existsSync(path.join(root, file)) } = {}) {
+  const all = (reason) => ({ jobs: [...TYPECHECK_JOBS], skipped: [], reason })
+  if (!Array.isArray(changedFiles)) return all('算不出改动，五份全跑')
+  const wholesale = changedFiles.find((file) => TYPECHECK_SIDE_INPUTS.includes(file) || TYPECHECK_SHARED_CONFIGS.includes(file)
+    || /(?:^|\/)tsconfig[^/]*\.json$/.test(file) || TYPECHECK_IMPLEMENTATION.includes(file))
+  if (wholesale) return all(`改了 ${wholesale}（依赖 / 编译选项 / 查法本身），五份全跑`)
+  const deleted = changedFiles.find((file) => COMPILED.test(file) && !exists(file))
+  if (deleted) return all(`删了 ${deleted}（它的 import 方从现在的树上看不出来），五份全跑`)
+  const jobs = []
+  const skipped = []
+  for (const job of TYPECHECK_JOBS) {
+    const covered = job.projects.map((config) => programFilesOf(config))
+    const hit = changedFiles.find((file) => covered.some((files) => files.has(file)))
+    if (hit) jobs.push(job)
+    else skipped.push({ name: job.name, why: '这次改动的文件都不在它的编译范围里' })
+  }
+  return { jobs, skipped, reason: `按改动挑：${jobs.length} / ${TYPECHECK_JOBS.length} 份` }
+}
+
+/** 手动重跑这几份的命令（推送前超时或红了，输出里照着它重跑那一份）。 */
+export const rerunJobsCommand = (jobs) => `node scripts/typecheck.mjs --incremental --jobs ${JSON.stringify(jobs.map((job) => job.name).join(','))}`
 
 /**
  * 增量模式（推送前钩子用：`node scripts/typecheck.mjs --incremental`）：每份 tsc 加 --incremental，缓存放 node_modules/.cache/nomi-typecheck；
@@ -75,8 +114,33 @@ export async function runTypecheckJobs(jobs, { run = spawnJob, now = Date.now } 
   }
 }
 
+/** 命令行 / 环境 → 这次跑哪几份。`--jobs a,b`（手动重跑）优先；否则读 CHANGED_PATHS_ENV（推送前）；都没有 = 五份。 */
+export function selectFromInvocation(argv = process.argv.slice(2), env = process.env) {
+  const flag = argv.indexOf('--jobs')
+  if (flag !== -1) {
+    const names = String(argv[flag + 1] ?? '').split(',').map((name) => name.trim()).filter(Boolean)
+    const unknown = names.filter((name) => !TYPECHECK_JOBS.some((job) => job.name === name))
+    if (names.length === 0 || unknown.length > 0) throw new Error(`--jobs 只认 ${TYPECHECK_JOBS.map((job) => job.name).join('、')}；收到 ${JSON.stringify(argv[flag + 1] ?? '')}`)
+    return { jobs: TYPECHECK_JOBS.filter((job) => names.includes(job.name)), skipped: [], reason: `--jobs 点名 ${names.length} 份` }
+  }
+  if (env[CHANGED_PATHS_ENV] === undefined) return { jobs: [...TYPECHECK_JOBS], skipped: [], reason: '五份全跑' }
+  let changed
+  try { changed = JSON.parse(env[CHANGED_PATHS_ENV]) } catch { changed = null }
+  return typecheckJobsFor(Array.isArray(changed) ? changed : null)
+}
+
 async function main() {
-  const { results, failed, wallMs, sumMs } = await runTypecheckJobs(TYPECHECK_JOBS)
+  let selection
+  try { selection = selectFromInvocation() } catch (error) { console.error(`✖ ${error.message}`); process.exit(2) }
+  const { jobs, skipped, reason } = selection
+  // 先打这两行：推送前钩子超时时，输出末尾留下的就是「这次跑了哪几份、怎么单独重跑」。
+  console.log(`typecheck：${reason}${skipped.length ? `；没跑：${skipped.map((item) => `${item.name}（${item.why}）`).join('、')}` : ''}`)
+  if (jobs.length > 0 && jobs.length < TYPECHECK_JOBS.length) console.log(`单独重跑这几份：${rerunJobsCommand(jobs)}`)
+  if (jobs.length === 0) {
+    console.log('typecheck：这次改动不在任何一份的编译范围里，没有要查的')
+    return
+  }
+  const { results, failed, wallMs, sumMs } = await runTypecheckJobs(jobs)
   for (const result of results) {
     const mark = result.code === 0 ? '✅' : '✖'
     console.log(`${mark} ${result.name}（${(result.ms / 1000).toFixed(1)}s）`)

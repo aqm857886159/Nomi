@@ -1664,8 +1664,7 @@
     {
       "id": "gate-family",
       "capability": "仓库门岗族：现役 90 道 gates:contracts 门岗与 5 道链外 check:* 脚本（SM-gates A/B1/B2 已退役 14 道独立扫描器并迁入 tsc / ESLint / dependency-cruiser / Vitest）",
-      "status": "under-review",
-      "reviewBy": "2026-11-30",
+      "status": "justified",
       "renewed": [
         {
           "on": "2026-10-31",
@@ -1695,8 +1694,8 @@
           "source": "docs/audit/2026-10-01-gate-ledger.md"
         }
       ],
-      "whyNotIntegrated": "尚未下结论。大部分门岗检查的是 Nomi 自己的登记表与合同（概念 owner、根因合同、真实素材登记），没有现成工具；但「只加不减」本身是问题。结论等门岗账本出来后由用户按保留 / 合并 / 降级 / 删除逐项拍板。",
-      "revisitWhen": "门岗账本的保留 / 降级 / 删除清单被拍板后；之后每次周期审计重跑账本"
+      "whyNotIntegrated": "规则内容是 Nomi 自己的领域合同（交付、花钱、数据安全、设计系统），自写理由成立；检查引擎按用户 10-22 批的方向（docs/audit/2026-10-22-gate-family-direction.md）逐步换成现成工具（TypeScript / ESLint / dependency-cruiser / node:test）。替换进度由门岗退役线 SM-gates 的 B1–B3 批次和 12-06 新开的 T-text 线（规则转门岗 + 消融）驱动，不再靠本登记到期来催。协调 12-06 复评（2026-11-30 到期复评结论：justified）。",
+      "revisitWhen": "SM-gates B1–B3 或 T-text 线退役 / 换引擎一批门岗之后；之后每次周期审计重跑门岗账本"
     },
     {
       "id": "design-system",
@@ -2498,11 +2497,10 @@
     },
     {
       "id": "test-temp-owner-reclaim",
-      "capability": "测试 / 走查 / 门岗的系统临时目录按「创建者进程号」归属并回收：目录名 nomi-<前缀>-p<进程号>-<随机>，创建者被 SIGKILL 后由下一个进程第一次分配、或杀它的 runner（等整棵进程树没了）按进程是否存活回收。脚本侧（scripts/_test-temp.mjs 管系统临时目录里的测试 / 走查目录，scripts/pre-push-contracts.mjs 的 terminateAndReclaim 是杀后回收的唯一口子）与产品侧（electron/assets/scratchCleanup.ts 管用户项目根下的上传暂存）各一份——登记为什么是两份、各管哪边",
+      "capability": "测试 / 走查 / 门岗的系统临时目录按「创建者进程号」归属并回收：目录名 nomi-<前缀>-p<进程号>-<随机>，创建者被 SIGKILL 后由下一个进程第一次分配、或杀它的 runner（等整棵进程树没了）按进程是否存活回收。脚本侧（scripts/_test-temp.mjs 管系统临时目录里的测试 / 走查目录，同文件的 terminateAndReclaim 是杀后回收的唯一口子（2026-12-05 从 scripts/pre-push-contracts.mjs 搬回））与产品侧（electron/assets/scratchCleanup.ts 管用户项目根下的上传暂存）各一份——登记为什么是两份、各管哪边",
       "status": "justified",
       "paths": [
         "scripts/_test-temp.mjs",
-        "scripts/pre-push-contracts.mjs",
         "electron/assets/scratchCleanup.ts"
       ],
       "alternativesChecked": [
