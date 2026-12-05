@@ -5,8 +5,8 @@
 // 名字故意撞不上任何按名字猜的表（温度怪癖、PDF 名单）：这一行的一切只能从声明来。
 // 走真门：目录行 → `nomiModelConfigFor` → Agent lane（`openLane`，带工具、两次请求）/ 单发（`callModelOnce`）→ 真 pi →
 // 真 HTTP 打到本机假上游。只把「项目素材从哪读字节」换成内存。
-//   · 请求层：网址、鉴权头、pi 用的协议、PDF 文件块、compat 管的会话头；没选档 → 请求里没有任何推理参数、系统提示不变成
-//     developer（Chat、Anthropic 两条协议各再断一次单发）；
+//   · 请求层：网址、鉴权头、pi 用的协议、PDF 文件块、compat 管的会话头；单发不选档 → 请求里没有任何推理参数、系统提示不变成
+//     developer（Chat、Anthropic 两条协议各再断一次单发）；Agent 对话没存过档 → 发起步档「中」（laneThinkingStart）；
 //   · 描述层：交给 pi 的模型 `reasoning: true`、档位表和 compat 原样；laneHost 算出的可选档 = pi 对这份声明算出的那组。
 import fs from "node:fs";
 import os from "node:os";
@@ -74,13 +74,22 @@ function desktopInput(model: Model, kind: string) {
     prepare: async (captured) => captured, model: () => ({ model, kind: kind as never }) });
 }
 
-/** 声明行发出去的一次请求：网址先断（主线上这一格先红），再断鉴权、推理参数、系统提示角色。 */
-function expectDeclaredRequest(request: CapturedRequest, label: string) {
+/**
+ * 声明行发出去的一次请求：网址先断（主线上这一格先红），再断鉴权、推理参数、系统提示角色。
+ * 推理参数：单发不带档，一个推理参数都不许有；Agent 对话没存过档时从默认档「中」起步（laneThinkingStart，照 pi sdk.js），
+ * 发的就是界面显示的那一档。
+ */
+function expectDeclaredRequest(request: CapturedRequest, label: string, effort?: string) {
   expect(request.path, `${label}: URL`).toBe("/v1/responses");
   expect(request.headers.authorization, `${label}: auth`).toBe(`Bearer ${API_KEY}`);
-  for (const key of REASONING_KEYS) expect(request.body, `${label}: no ${key} without a chosen level`).not.toHaveProperty(key);
+  if (effort) {
+    expect(request.body.reasoning, `${label}: the level the lane shows`).toMatchObject({ effort });
+  } else {
+    for (const key of REASONING_KEYS) expect(request.body, `${label}: no ${key} without a chosen level`).not.toHaveProperty(key);
+  }
   const input = request.body.input as Array<{ role?: string }>;
-  expect(input[0]?.role, `${label}: system prompt keeps its role`).toBe("system");
+  // pi 对推理请求把系统提示发成 developer（OpenAI 推理模型的写法）；不带档时保持 system。
+  expect(input[0]?.role, `${label}: system prompt role`).toBe(effort ? "developer" : "system");
 }
 
 function expectPdfBlock(request: CapturedRequest, label: string) {
@@ -90,7 +99,7 @@ function expectPdfBlock(request: CapturedRequest, label: string) {
 }
 
 describe("声明行：Agent 文本请求只照 `model.meta` 的声明走", () => {
-  it("Agent lane：带工具的两次请求都走声明的 Responses、带 PDF、没有推理参数；laneHost 的可选档 = 声明", async () => {
+  it("Agent lane：带工具的两次请求都走声明的 Responses、带 PDF、发起步档「中」；laneHost 的可选档 = 声明", async () => {
     await withServer([
       { type: "tool", calls: [{ id: "call_declared_1", name: "read_script", arguments: { scope: "full" } }] },
       { type: "text", text: "Read it." },
@@ -104,7 +113,8 @@ describe("声明行：Agent 文本请求只照 `model.meta` 的声明走", () =>
       try {
         await lane.execute({ kind: "prompt", text: "Read the script and the attached brief." });
         expect(server.requests).toHaveLength(2);
-        server.requests.forEach((request, index) => expectDeclaredRequest(request, `lane request ${index + 1}`));
+        expect(lane.projection().thinking.level).toBe("medium");
+        server.requests.forEach((request, index) => expectDeclaredRequest(request, `lane request ${index + 1}`, "medium"));
         for (const request of server.requests) {
           expect(request.headers["x-client-request-id"], "compat: the session header pi keeps").toBeTruthy();
           expect(request.headers, "compat: the session header the declaration drops").not.toHaveProperty("session_id");

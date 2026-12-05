@@ -9,8 +9,9 @@ import type { LaneSnapshot } from '../shared/agentLane/laneSnapshotTypes.js';
 import type { LaneHandle, LaneThinkingLevel } from '../shared/agentLane/laneContracts.js';
 import type { NomiModelConfig } from '../shared/agentLane/laneModelConfig.js';
 import { projectLaneSnapshot } from '../shared/agentLane/laneProjection.js';
-import { clampThinkingLevel, getSupportedThinkingLevels, isContextOverflow, isRetryableAssistantError } from '@earendil-works/pi-ai';
+import { getSupportedThinkingLevels, isContextOverflow, isRetryableAssistantError } from '@earendil-works/pi-ai';
 import { createNomiModelDescriptor } from './laneModelProvider.mjs';
+import { laneThinkingLevel, savedThinkingLevel } from './laneThinkingStart.mjs';
 import { openLaneSession } from './laneSession.mjs';
 
 export async function openLaneHistory(
@@ -27,16 +28,15 @@ export async function openLaneHistory(
     // Runtime usage is separate from paged historical rows.
     const transcript = opened.session.activeTranscript();
     const stats = opened.session.getStats();
-    const savedLevel = (opened.session.buildSessionContext().thinkingLevel || 'off') as LaneThinkingLevel;
     let currentPreview = options.modelPreview;
-    let requestedLevel: LaneThinkingLevel = savedLevel;
+    let requestedLevel: LaneThinkingLevel | undefined = savedThinkingLevel(opened.session);
     const resolveFacts = () => {
       const descriptor = currentPreview ? createNomiModelDescriptor(currentPreview) : undefined;
       const supported = descriptor
         ? (getSupportedThinkingLevels(descriptor) as readonly LaneThinkingLevel[])
         : (['off'] as const);
       const effectiveLevel = descriptor
-        ? (clampThinkingLevel(descriptor, requestedLevel as Parameters<typeof clampThinkingLevel>[1]) as LaneThinkingLevel)
+        ? laneThinkingLevel(descriptor, requestedLevel)
         : 'off';
       return {
         effectiveLevel,
@@ -98,6 +98,7 @@ export async function openLaneHistory(
         currentPreview = nextPreview;
         publish();
       },
+      chosenThinkingLevel: () => requestedLevel,
       receiptAuthority: (proposalId) => findLaneReceiptAuthority(snapshot, proposalId),
       projection: () => projection,
       subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
