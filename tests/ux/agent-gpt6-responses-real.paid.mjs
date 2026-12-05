@@ -23,6 +23,12 @@
 //   真付费（协调跑，只跑一次，用本机真实资料里的 Key，不设 APIMART_API_KEY）：
 //     NOMI_SPEND_OK=1 node tests/ux/agent-gpt6-responses-real.paid.mjs
 //   预计 3 次大脑请求（每次输出上限由应用自己定；GPT-6.1 Sol 的价目约一两分钱以内）。
+//
+// 选档抽检（2d-cat：内置 Astra / Sol 声明了推理以后）：NOMI_GPT6_WALK_THINKING=high 时，发送前在底栏「推理」里选这一档，
+// 另判三条（R7 换成「选档时带 include」，那是 pi 的 Responses 协议行为，全文由请求层测试钉）：
+//   R11 每次请求都带所选档位 reasoning.effort（演练读假上游收到的全文；真付费读账本，被截到 64KB 之后看不见时记「量具限度」）
+//   R12 上游收下了 reasoning：回复里带推理摘要（只在请求带了 reasoning.summary 时才会回）
+//   没做成的版本（只在演练里认）：NOMI_GPT6_WALK_FAKE_REJECT_EFFORT=1  假上游收到带 effort 的请求就回 400 → 必须红
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
@@ -43,7 +49,12 @@ const REJECT_REPLAY = process.env.NOMI_GPT6_WALK_FAKE_REJECT_REPLAY === '1'
 const SCRIPT = ['第1场 · 海港', '清晨的渔港，雾还没散。老渔民阿福把缆绳一圈圈绕在木桩上。', '远处的汽笛声压着浪头，他回头看了一眼空荡荡的码头。'].join('\n')
 const ASK = '请先用 read_script 读一遍文稿全文（scope 填 full），等结果回来后再读一遍，两次都读完以后用一句话回答「读完了」。每次只调用一个工具，不要同时调用多个。'
 
+const THINKING = String(process.env.NOMI_GPT6_WALK_THINKING ?? '').trim()
+const REJECT_EFFORT = process.env.NOMI_GPT6_WALK_FAKE_REJECT_EFFORT === '1'
+
 if (REJECT_REPLAY && !paidRehearsalTier()) throw new Error('NOMI_GPT6_WALK_FAKE_REJECT_REPLAY 只在演练里认（NOMI_PAID_REHEARSAL=no-key）；真付费不许带假上游开关（一分钱没花）')
+if (REJECT_EFFORT && !paidRehearsalTier()) throw new Error('NOMI_GPT6_WALK_FAKE_REJECT_EFFORT 只在演练里认（NOMI_PAID_REHEARSAL=no-key）；真付费不许带假上游开关（一分钱没花）')
+if (REJECT_EFFORT && !THINKING) throw new Error('NOMI_GPT6_WALK_FAKE_REJECT_EFFORT 要和 NOMI_GPT6_WALK_THINKING 一起用：不选档就没有 effort 可拒（一分钱没花）')
 
 // ── 演练专用的本机假上游（真付费不起）──────────────────────────────────────────────
 // 应用 → 它 → 本机替身（只为让闸的账本记下这一发：大脑请求）；大脑请求的响应由假的 Responses 夹具回。
@@ -57,7 +68,7 @@ const FAKE_REPLIES = [
     { type: 'toolCall', id: 'call_walk_2', name: 'read_script', arguments: { scope: 'full' } }] },
   { type: 'text', text: '读完了。' },
 ]
-async function startFakeUpstream({ target, rejectReplay }) {
+async function startFakeUpstream({ target, rejectReplay, rejectEffort }) {
   const { createHttpFixture } = tsxRequire('../agent-runtime/httpFixture.mts', import.meta.url)
   const fixture = await createHttpFixture([])
   const served = []
@@ -72,11 +83,17 @@ async function startFakeUpstream({ target, rejectReplay }) {
       // 让替身账本记下这一发（它回 400，丢掉）；真正的回复在下面。
       await fetch(new URL(req.url, target), { method: 'POST', headers, body }).catch(() => {})
       if (!pathname.endsWith('/responses')) { res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ error: { message: 'fake upstream only speaks Responses' } })); return }
-      let input = []
-      try { input = JSON.parse(body.toString('utf8')).input ?? [] } catch { /* 不是 JSON：按 0 个工具结果回 */ }
+      let parsed = {}
+      try { parsed = JSON.parse(body.toString('utf8')) ?? {} } catch { /* 不是 JSON：按 0 个工具结果回 */ }
+      const input = Array.isArray(parsed.input) ? parsed.input : []
       const outputs = input.filter((item) => item?.type === 'function_call_output').length
       const carriesReasoning = input.some((item) => item?.type === 'reasoning')
-      served.push({ outputs, carriesReasoning })
+      const effort = typeof parsed.reasoning?.effort === 'string' ? parsed.reasoning.effort : null
+      served.push({ outputs, carriesReasoning, effort, include: Array.isArray(parsed.include) ? parsed.include : null })
+      if (rejectEffort && effort) {
+        res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ error: { message: 'Invalid request parameters: reasoning is not supported (fake upstream)' } }))
+        return
+      }
       if (rejectReplay && carriesReasoning) {
         res.writeHead(400, { 'content-type': 'application/json' }).end(JSON.stringify({ error: { message: 'Invalid input: reasoning item replay rejected (fake upstream)' } }))
         return
@@ -155,10 +172,22 @@ function reasoningOf(message) {
   }
   return found
 }
+/** 账本里这次请求带的 reasoning.effort：没被截就整体解析；被截了在可见的那段里找，找不到 = 看不见（不是没带）。 */
+export function effortOf(row) {
+  const text = row?.body?.text
+  if (typeof text !== 'string') return { effort: null, visible: false }
+  if (!row.body.truncated) {
+    try { const parsed = JSON.parse(text); return { effort: typeof parsed.reasoning?.effort === 'string' ? parsed.reasoning.effort : null, visible: true } } catch { return { effort: null, visible: false } }
+  }
+  const match = text.match(/"reasoning"\s*:\s*\{\s*"effort"\s*:\s*"([^"]+)"/)
+  return match ? { effort: match[1], visible: true } : { effort: null, visible: false }
+}
+/** 回复里的推理摘要：pi 把 Responses 推理条目的 summary 文字放进 thinking 块的 thinking 字段。 */
+const summaryOf = (message) => (Array.isArray(message?.content) ? message.content : []).filter((part) => part?.type === 'thinking').map((part) => String(part.thinking ?? '')).join('').trim()
 const callsOf = (message) => (Array.isArray(message?.content) ? message.content : []).filter((part) => part?.type === 'toolCall')
 const textOf = (message) => (Array.isArray(message?.content) ? message.content : []).filter((part) => part?.type === 'text').map((part) => String(part.text)).join('').trim()
 
-export function judgeGpt6Responses({ ledger, messages }) {
+export function judgeGpt6Responses({ ledger, messages, thinking = '', served = null }) {
   const requests = ledger.filter((row) => row.kind === 'allowed-request' && String(row.method).toUpperCase() === 'POST' && BRAIN_PATH.test(pathOf(row)))
   const bodies = requests.map(readRequestBody)
   const assistants = messages.filter((message) => message.role === 'assistant')
@@ -210,7 +239,14 @@ export function judgeGpt6Responses({ ledger, messages }) {
   // include：账本只存前 64KB，键在截断点之后就看不见——这是量具的限度，单列「限度」，不当通过也不当未验证；
   // 请求体全文里没有 include 由请求层测试钉（electron/agentLane/gpt6Responses.test.ts，REASONING_KEYS）。
   const laterBodies = bodies.slice(1, 3)
-  if (laterBodies.length < 2) add('R7', '第 2、3 次请求都没有 include', UNVERIFIED, '没有第 2 / 3 次请求')
+  if (thinking) {
+    // 选了档：pi 的 Responses 协议在带 effort 时一并带 include（取回加密推理条目），这是协议行为，不是我们拼的。
+    if (served?.length) add('R7', '选档时带 include', served.every((entry) => entry.include?.includes('reasoning.encrypted_content')) ? PASS : FAIL,
+      `假上游收到的全文：${served.map((entry) => (entry.include ?? ['（没带）']).join('+')).join(' · ')}`)
+    else if (bodies.some((entry) => entry.keys.includes('include'))) add('R7', '选档时带 include', PASS, '可见的顶层键里有 include')
+    else if (bodies.length && bodies.every((entry) => entry.keysComplete)) add('R7', '选档时带 include', FAIL, '请求体全文里没有 include')
+    else add('R7', '选档时带 include', LIMIT, '账本只存前 64KB，include 在截断点之后看不见；全文由请求层测试钉')
+  } else if (laterBodies.length < 2) add('R7', '第 2、3 次请求都没有 include', UNVERIFIED, '没有第 2 / 3 次请求')
   else if (laterBodies.some((entry) => entry.keys.includes('include'))) add('R7', '第 2、3 次请求都没有 include', FAIL, '回放请求里带了 include')
   else if (laterBodies.every((entry) => entry.keysComplete)) add('R7', '第 2、3 次请求都没有 include', PASS, '请求体全文里没有')
   else add('R7', '第 2、3 次请求都没有 include', LIMIT, '账本只存前 64KB：可见的顶层键（' + laterBodies[0].keys.join('、') + '）里没有，截断点之后的键看不见；全文由请求层测试钉')
@@ -233,6 +269,21 @@ export function judgeGpt6Responses({ ledger, messages }) {
   const last = assistants.at(-1)
   add('R10', '最后一句话到了', last && last.stopReason !== 'error' && textOf(last) && callsOf(last).length === 0 ? PASS : FAIL,
     last && textOf(last) ? `「${textOf(last).slice(0, 40)}」` : '最后一条回复没有文字')
+
+  if (thinking) {
+    // R11：演练读假上游收到的全文（served），真付费读账本（被截的体在可见段里找）。
+    const seen = served ? served.map((entry) => ({ effort: entry.effort, visible: true })) : requests.map(effortOf)
+    const wrongEffort = seen.map((entry, i) => ({ ...entry, i })).filter((entry) => entry.visible && entry.effort !== thinking)
+    if (!seen.length) add('R11', `每次请求都带 reasoning.effort=${thinking}`, FAIL, '一次请求都没有')
+    else if (wrongEffort.length) add('R11', `每次请求都带 reasoning.effort=${thinking}`, FAIL, `第 ${wrongEffort[0].i + 1} 次请求的 effort 是 ${wrongEffort[0].effort ?? '（没带）'}`)
+    else if (seen.every((entry) => entry.visible)) add('R11', `每次请求都带 reasoning.effort=${thinking}`, PASS, `${seen.length} 次请求都是 ${thinking}${served ? '（假上游收到的全文）' : ''}`)
+    else add('R11', `每次请求都带 reasoning.effort=${thinking}`, LIMIT, `账本只存前 64KB，${seen.filter((entry) => !entry.visible).length} 次请求的 reasoning 在截断点之后看不见；可见的都是 ${thinking}`)
+    const summarised = assistants.map(summaryOf).filter(Boolean)
+    const errored = assistants.find((message) => message.stopReason === 'error')
+    if (errored) add('R12', '上游收下了 reasoning（回复带推理摘要）', FAIL, `回合出错：${redact(String(errored.errorMessage ?? ''), []).slice(0, 240)}`)
+    else add('R12', '上游收下了 reasoning（回复带推理摘要）', summarised.length ? PASS : UNVERIFIED,
+      summarised.length ? `${summarised.length} 条回复带摘要，例如「${summarised[0].slice(0, 60)}」` : '回合没出错，但回复里没有推理摘要：收下了还是悄悄丢了分不清')
+  }
 
   const failed = items.filter((item) => item.status === FAIL)
   const unverified = items.filter((item) => item.status === UNVERIFIED)
@@ -257,15 +308,27 @@ try {
   if (paid.rehearsal) {
     const upstream = paid.vendorUpstream()
     if (!upstream.target) throw new Error('演练的本机替身没起来，没有上游可接（一分钱没花）')
-    fake = await startFakeUpstream({ target: upstream.target, rejectReplay: REJECT_REPLAY })
+    fake = await startFakeUpstream({ target: upstream.target, rejectReplay: REJECT_REPLAY, rejectEffort: REJECT_EFFORT })
     Object.assign(launchEnv, upstream.launchEnvVia(fake.origin))
   }
   const { win } = await walk.start({ first: true })
   await walk.newProject()
   await expandResidentPanel(win)
   await chooseAssistantModel(win, paid.label(MODEL.vendorKey, MODEL.modelKey), CREATION_PANEL)
+  if (THINKING) {
+    // 像创作者那样点：底栏「推理」→ 选这一档；选完读回按钮上的档位，对不上就停（一分钱没花）。
+    const panel = win.locator(CREATION_PANEL)
+    const trigger = panel.locator('[data-v4-control="thinking"]').first()
+    await clickOrFail(trigger, '底栏推理按钮')
+    await clickOrFail(win.locator(`[data-v4-popover="thinking"] [data-thinking-option="${THINKING}"]`).first(), `推理档位 ${THINKING}`)
+    const level = await trigger.getAttribute('data-thinking-level')
+    walk.report.thinkingLevelShown = level
+    if (level !== THINKING) throw new Error(`选了 ${THINKING}，底栏推理按钮读回 ${level ?? '（没有档位）'}（一分钱没花）`)
+    const popover = win.locator('[data-v4-popover="thinking"]').first()
+    if (await popover.isVisible().catch(() => false)) await win.keyboard.press('Escape')
+  }
   const doc = win.locator(DOCUMENT)
-  await clickOrFail(doc, '文稿编辑区')
+  // 直接往文稿里输入，不先点中间：空文稿的起步卡会挡住编辑区中心的点击（R256-M8，修在 #1778），那和本检查无关。
   await doc.fill(SCRIPT)
   const consent = win.getByRole('button', { name: '不分享', exact: true }).first()
   if (await consent.isVisible().catch(() => false)) await consent.click()
@@ -279,8 +342,8 @@ try {
   }
   await new Promise((resolve) => setTimeout(resolve, 1500))
   const messages = readLaneTranscripts(walk.report.projectRoot).flatMap((session) => laneMessages(session))
-  verdict = judgeGpt6Responses({ ledger: paid.readAllowedRequests(), messages })
-  walk.report.gpt6Responses = { ...verdict, rejectReplaySimulated: REJECT_REPLAY, fakeServed: fake?.served ?? null }
+  verdict = judgeGpt6Responses({ ledger: paid.readAllowedRequests(), messages, thinking: THINKING, served: fake?.served ?? null })
+  walk.report.gpt6Responses = { ...verdict, thinking: THINKING || null, rejectReplaySimulated: REJECT_REPLAY, rejectEffortSimulated: REJECT_EFFORT, fakeServed: fake?.served ?? null }
   for (const item of verdict.items) console.log(`[gpt6-walk] ${item.id} ${item.name}：${item.status} — ${item.detail}`)
   console.log(`[gpt6-walk] 总览：${verdict.headline}；大脑请求 ${verdict.requests} 次`)
   fs.writeFileSync(path.join(walk.outputDir, 'gpt6-responses-verdict.json'), `${JSON.stringify(walk.report.gpt6Responses, null, 2)}\n`)
