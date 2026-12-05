@@ -5,6 +5,7 @@ import type { CatalogState, Model, Vendor } from "../catalog/types";
 import type { ModelUnusableReason } from "../shared/modelAvailability";
 import { modelSupportsToolCalls } from "../shared/textModelCapabilities";
 import { modelSuccessorDepth } from "../shared/vendorLineage";
+import { retiredModelFor } from "../shared/modelRetirement";
 import { modelImageInputSupport, type ImageInputSupport } from "./agentUserContent";
 
 // vision/preview/audio 等常不可靠发 tool_use → 无偏好时降权（仍作回退），让通用对话模型优先做 Agent 主控（2026-06-07 真机走查 P0）。
@@ -173,6 +174,16 @@ export function selectTextModelCandidates(
       || b.model.updatedAt.localeCompare(a.model.updatedAt)
       || a.vendor.key.localeCompare(b.vendor.key))[0];
     if (successor) return [{ vendor: successor.vendor, model: successor.model }];
+    // 选的那个已经下架（下架表 electron/shared/modelRetirement.ts 登记了后继）：落后继，不报「不可用」也不回落到自动。
+    // 后继是同一家、逐项包含且不更贵的现役行（用户 12-05 拍板名单），渲染层同时把偏好改写成它，模型钮上看得到。
+    const retiredTo = retiredModelFor(preferredVendorKey, preferredModelKey)?.successor;
+    const retiredSuccessor = retiredTo
+      ? texts.find((model) => model.vendorKey === retiredTo.vendorKey && model.modelKey === retiredTo.modelKey)
+      : undefined;
+    const retiredSuccessorVendor = retiredSuccessor
+      ? state.vendors.find((vendor) => vendor.key === retiredSuccessor.vendorKey && vendor.enabled)
+      : undefined;
+    if (retiredSuccessor && retiredSuccessorVendor) return [{ vendor: retiredSuccessorVendor, model: retiredSuccessor }];
     throw new TextModelUnavailableError(
       unavailableReason(state, availability, preferredVendorKey, preferredModelKey),
       preferredVendorKey,
