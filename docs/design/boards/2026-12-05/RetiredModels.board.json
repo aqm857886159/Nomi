@@ -1,12 +1,30 @@
 {
-  "$comment": "旧模型下架（2026-12-05）三处可见改动的拍板稿：节点模型格、失败卡、设置「默认生成模型」。小改动档：跳过 Claude Design，直接生产组件搭 + 设计实验室出图（screen retired-models，走查 tests/ux/design-lab-retired-models.walk.mjs）。第 2 轮：改后格用真节点 + 生产生成框外壳（节点模型格的生产接线 NodeParameterControls 已在工作树里），失败卡底栏收成一行（NomiOverflowRow）。",
+  "$comment": "旧模型下架（2026-12-05）三处可见改动的拍板稿：节点模型格、失败卡、设置「默认生成模型」。小改动档：跳过 Claude Design，直接生产组件搭 + 设计实验室出图（screen retired-models，走查 tests/ux/design-lab-retired-models.walk.mjs）。第 2 轮：改后格用真节点 + 生产生成框外壳（节点模型格的生产接线 NodeParameterControls 已在工作树里），失败卡底栏收成一行（NomiOverflowRow）。 第 3 轮（2026-12-06 用户拍板 a–d 后）：三处生产接线完成——失败卡与设置页自己读下架表 + 目录（没有可忘传的 prop），分镜行与画布共用 useRetiredModelChip。",
   "board": "RetiredModels",
   "stage": "built",
   "approval": {
-    "status": "待拍板",
-    "canvas": "仓库内：本目录 preview/*.png（设计实验室用生产组件渲染，26 格 + _contact-sheet.png）",
-    "source": "协调会话派工 2026-12-05（下架名单 docs/plan/2026-12-05-retire-old-models.md 用户已拍板；样子待拍板）"
+    "status": "已拍板",
+    "date": "2026-12-06",
+    "quote": "用户 12-06「下架老模型样张的 a–d 四项； 没问题 可以的」——a 所有失败卡收「⋯」/ b 英文 Use 〈后继〉/ c 有后继不给次按钮 / d Removed，全按推荐",
+    "canvas": "仓库内：本目录 preview/*.png（设计实验室用生产组件渲染，26 格 + _contact-sheet.png）；实现截图 implemented/*.png（App 走查 tests/ux/retired-models-app.walk.mjs）",
+    "source": "协调会话派工 2026-12-05（下架名单 docs/plan/2026-12-05-retire-old-models.md 用户已拍板）"
   },
+  "supersedes": [
+    {
+      "board": "docs/design/boards/2026-11-02-unknown-result-card/UnknownResultCard.board.json",
+      "element": "restart.footer",
+      "was": "复制详情 / 反馈问题 / 技术详情三颗在画布和列表失败卡上直接可见（窄英文画布换行压出卡框）",
+      "now": "retired.fail-footer-overflow：所有失败卡底栏一行，放得下直接可见，放不下从右往左收进「⋯」菜单（技术详情为勾选项），永不出卡",
+      "reason": "用户 2026-12-06「下架老模型样张的 a–d 四项； 没问题 可以的」，a 项即「所有失败卡收「⋯」」"
+    },
+    {
+      "board": "docs/design/boards/2026-11-02-unknown-result-card/UnknownResultCard.board.json",
+      "element": "restart.view-task",
+      "was": "「查看任务」次按钮在画布 / 列表卡上直接可见",
+      "now": "retired.fail-footer-overflow：次动作与复制详情等同一排，放不下时最后收进「⋯」（窄画布卡上四颗都在「⋯」里）；分镜格不变",
+      "reason": "用户 2026-12-06「下架老模型样张的 a–d 四项； 没问题 可以的」，a 项即「所有失败卡收「⋯」」"
+    }
+  ],
   "artboards": [
     "retired-01-image-today",
     "retired-02-image-today-menu",
@@ -113,10 +131,12 @@
         "long-text"
       ],
       "source": "协调派工 2026-12-05 第 (1) 处",
-      "component": "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx（retiredModel prop → triggerBadge）；接线 NodeParameterControls.tsx 读 retiredModelFor",
-      "status": "in-progress",
-      "owner": "retired-models-board（claude/retire-old-models-list，接线前待拍板）",
-      "anchor": "[data-board=\"retired.node-model-chip\"]"
+      "component": "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx（retiredModel prop → triggerBadge）；接线 NodeParameterControls.tsx 与 StoryboardComposerParams.tsx 共用 useRetiredModelChip",
+      "status": "implemented",
+      "anchor": "[data-board=\"retired.node-model-chip\"]",
+      "assertions": [
+        "board:RetiredModels/retired.node-model-chip"
+      ]
     },
     {
       "id": "retired.node-model-row",
@@ -131,9 +151,11 @@
       ],
       "source": "协调派工 2026-12-05 第 (1) 处",
       "component": "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx（RETIRED_MODEL_VALUE 置灰行）",
-      "status": "in-progress",
-      "owner": "retired-models-board（claude/retire-old-models-list，接线前待拍板）",
-      "anchor": "[data-board=\"retired.node-model-row\"]"
+      "status": "implemented",
+      "anchor": "[data-board=\"retired.node-model-row\"]",
+      "assertions": [
+        "board:RetiredModels/retired.node-model-row"
+      ]
     },
     {
       "id": "retired.fail-switch-successor",
@@ -149,10 +171,12 @@
         "long-text"
       ],
       "source": "协调派工 2026-12-05 第 (2) 处",
-      "component": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx（retiredSuccessor prop → switch-same-capability；底栏 NomiOverflowRow）",
-      "status": "in-progress",
-      "owner": "retired-models-board（claude/retire-old-models-list，接线前待拍板）",
-      "anchor": "未定"
+      "component": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx（useRetiredSuccessor：后继此刻在目录里才给 switch-same-capability；底栏 NomiOverflowRow）",
+      "status": "implemented",
+      "anchor": "[data-board=\"retired.fail-switch-successor\"]",
+      "assertions": [
+        "board:RetiredModels/retired.fail-switch-successor"
+      ]
     },
     {
       "id": "retired.fail-footer-overflow",
@@ -167,9 +191,11 @@
       ],
       "source": "协调第 2 轮 2026-12-05（失败卡底栏不许换行、不许溢出）",
       "component": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx（底栏 NomiOverflowRow，src/design/NomiOverflowRow.tsx）",
-      "status": "in-progress",
-      "owner": "retired-models-board（claude/retire-old-models-list，接线前待拍板）",
-      "anchor": "未定"
+      "status": "implemented",
+      "anchor": "[data-board=\"retired.fail-footer-overflow\"]",
+      "assertions": [
+        "board:RetiredModels/retired.fail-footer-overflow"
+      ]
     },
     {
       "id": "retired.settings-trigger-label",
@@ -183,10 +209,12 @@
         "long-text"
       ],
       "source": "协调追加 2026-12-05（#1796 合入后的两行设置）",
-      "component": "src/workbench/settings/DefaultGenerationModelsSection.tsx（retiredLookup prop）",
-      "status": "in-progress",
-      "owner": "retired-models-board（claude/retire-old-models-list，接线前待拍板）",
-      "anchor": "未定"
+      "component": "src/workbench/settings/DefaultGenerationModelsSection.tsx（自己读 retiredModelFor：触发器写「已下线 · 用自动（X）」）",
+      "status": "implemented",
+      "anchor": "[data-board=\"retired.settings-trigger-label\"]",
+      "assertions": [
+        "board:RetiredModels/retired.settings-trigger-label"
+      ]
     },
     {
       "id": "retired.settings-switch",
@@ -199,10 +227,12 @@
         "dark"
       ],
       "source": "协调追加 2026-12-05",
-      "component": "src/workbench/settings/DefaultGenerationModelsSection.tsx",
-      "status": "in-progress",
-      "owner": "retired-models-board（claude/retire-old-models-list，接线前待拍板）",
-      "anchor": "[data-board=\"retired.settings-switch\"]"
+      "component": "src/workbench/settings/DefaultGenerationModelsSection.tsx（后继此刻在目录里才出钮，点了才改偏好）",
+      "status": "implemented",
+      "anchor": "[data-board=\"retired.settings-switch\"]",
+      "assertions": [
+        "board:RetiredModels/retired.settings-switch"
+      ]
     }
   ],
   "functionCensus": [
@@ -340,11 +370,10 @@
     }
   ],
   "unverified": [
-    "生产接线只做了节点模型格（NodeParameterControls，工作树未提交）；失败卡的 retiredSuccessor、设置的 retiredLookup 还没在画布 / 设置真路径传进去，截图对这两处是设计实验室里用生产组件 + 真目录行渲染",
-    "分镜表镜头行（StoryboardComposerParams）没接 retiredModelFor：分镜行里下架模型仍显示「默认模型」，与画布的「原名 + 已下线」不一致；接线时同样三行",
+    "分镜行：镜头记录里没有 modelVendor 的老镜头（只存 modelKey）不显示「原名 + 已下线」，因为下架表按 vendor+key 查；照旧显示「默认模型」",
     "覆盖不是满格交叉：音频模型格没有暗色格、图片失败卡没有暗色格，音频英文只画了音效（Suno Sounds V5.5）那一例",
     "设置卡 516 宽取自设计实验室同屏宽，未核设置页真窗最窄宽",
-    "「⋯」收起对所有失败卡生效（不只下架卡）：design-lab 里 pf-image-failed / pf-video-failed 两格（340 宽中文「检查模型 · 仍要重试」卡）改成一行、「反馈问题 · 技术详情」进「⋯」，基线未重做，待拍板；generation-lock-exit-approved 走查（断言三颗直接可见）未跑",
-    "没有一格画「次动作收进 ⋯」；240 英文最长主按钮（Set to image and retry 174）+「⋯」一行在卡内是在实验室里换字实测的（⋯ 右缘 434.4 ≤ 卡内缘 435），不是真失败态渲染"
+    "设计实验室 pf-image-failed / pf-video-failed 两格随 a 项变样，基线由协调从 CI 收（本线不动 __baselines__）",
+    "没有一格画「次动作收进 ⋯」；240 英文最长主按钮（Set to image and retry 174）+「⋯」一行在卡内是在实验室里换字实测的，不是真失败态渲染"
   ]
 }

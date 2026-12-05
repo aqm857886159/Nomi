@@ -26,7 +26,7 @@ import { CopyDetailsButton, ProviderMessageNote, TechnicalDetailsBlock, Technica
 import { stageForGenerationError } from '../../../ui/community/feedbackTypes'
 import { builtinVendorKeyOfKey } from '../../../../electron/shared/builtinVendorIdentity'
 import { revealNotificationTarget } from '../../../ui/notificationPolicy'
-import { useSameCapabilityAlternative } from './useSameCapabilityAlternative'
+import { useRetiredSuccessor, useSameCapabilityAlternative } from './useSameCapabilityAlternative'
 import { productionMetaOf } from '../model/productionMeta'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { reopenRecoverableNode } from '../runner/recoverTaskActions'
@@ -68,7 +68,6 @@ export function NodeErrorReport({
   nodeId,
   run,
   summaryVisible = true,
-  retiredSuccessor,
 }: {
   message: string
   /**
@@ -85,21 +84,17 @@ export function NodeErrorReport({
   meta?: Record<string, unknown>
   /** 失败卡挂在哪个节点上（「换成同能力的另一个」要读它的种类、请求类型和当前模型）。 */
   nodeId?: string
-  /**
-   * 「已下线」那一类的后继（下架表 `electron/shared/modelRetirement.ts` 的 successor，且它此刻在目录里）：
-   * 主按钮写「换成 〈后继名〉」，点一下只换不跑（2026-10-06「换模型要点一下才换」）；这一类仍不给次动作（ACTION_BY_KIND
-   * secondary: null —— 想挑别的，模型格就在节点底栏上，再加一颗「换个模型」只会把动作行挤成两行）；
-   * 说明换成「X 能做它能做的事；换过去不会自动生成」。不传或不是这一类 = 原样（主按钮「换个模型」）。
-   */
-  retiredSuccessor?: { label: string; apply: () => void }
 }): JSX.Element {
   const { t } = useTranslation()
   const report = generationFailureActions(message, { ...run, productionRunId: productionMetaOf({ meta })?.runId })
   const unknownResult = report.primary === 'release-regenerate'
   const showSummary = summaryVisible
   const taskId = run?.taskId
-  // 已下线且有后继：主动作换成「换成 〈后继〉」（与上游不可用那一类同一颗钮、同一个词）。
-  const successorTarget = report.kind === 'model-retired' ? retiredSuccessor ?? null : null
+  // 已下线且下架表写了后继、后继此刻在节点模型清单里：主动作换成「换成 〈后继〉」（与上游不可用那一类同一颗钮、同一个词），
+  // 点一下只换不跑（2026-10-06「换模型要点一下才换」）；这一类仍不给次动作（ACTION_BY_KIND secondary: null）。
+  // 由节点自己算（不靠调用方传），画布 / 列表 / 实验室同一条路；没下架 / 没后继 / 后继不在清单 → 原样「换个模型」。
+  const retiredSuccessor = useRetiredSuccessor(report.kind === 'model-retired' ? nodeId : undefined)
+  const successorTarget = React.useMemo(() => (retiredSuccessor ? { label: retiredSuccessor.option.label, apply: retiredSuccessor.apply } : null), [retiredSuccessor])
   const hint = successorTarget ? t('generationCommon.observability.error.modelRetired.hintSuccessor', { model: successorTarget.label }) : report.hint
   const reportPrimary: GenerationErrorAction = successorTarget ? 'switch-same-capability' : report.primary
   const reportSecondary = report.secondary
@@ -151,14 +146,16 @@ export function NodeErrorReport({
    */
   // 上游不可用：同能力里此刻可用的另一个（只在这一类错误时算，别的错误不读模型清单）。
   const sameCapability = useSameCapabilityAlternative(report.kind === 'model-unavailable-upstream' ? nodeId : undefined)
-  const switchTarget = successorTarget ?? (sameCapability ? { label: sameCapability.option.label, apply: sameCapability.apply } : null)
+  const switchTarget = React.useMemo(
+    () => successorTarget ?? (sameCapability ? { label: sameCapability.option.label, apply: sameCapability.apply } : null),
+    [successorTarget, sameCapability],
+  )
   const handleSwitchSameCapability = React.useCallback(
     (event?: StopEvent) => {
       event?.stopPropagation()
-      const target = successorTarget ?? sameCapability
-      target?.apply()
+      switchTarget?.apply()
     },
-    [successorTarget, sameCapability],
+    [switchTarget],
   )
 
   const handleSwitchModel = React.useCallback(
@@ -390,7 +387,7 @@ export function NodeErrorReport({
           设计系统唯一的「放不下就收」——`NomiOverflowRow`（量出来放不下才从右往左收进「⋯」，不按卡宽写断点）。
           放得下时与原来一模一样：每颗之间 8px（项自带 pr-1 + 这里 mr-1），「技术详情」靠右（ml-auto）。
           每颗仍是 shrink-0 whitespace-nowrap：窄处整颗收起，不把字劈两半（2026-08-11「换个模/型」）。 */}
-      <div className="flex items-center gap-2">
+      <div data-board="retired.fail-footer-overflow" className="flex items-center gap-2">
         {(() => {
           const PrimaryIcon = ACTION_ICON[primaryAction]
           const label = narrateErrorActionLabel(primaryAction, 'primary', actionLabelParams)
@@ -399,6 +396,7 @@ export function NodeErrorReport({
               size="sm"
               onClick={actionHandlers[primaryAction]}
               aria-label={label}
+              data-board={successorTarget ? 'retired.fail-switch-successor' : undefined}
               className={cn('shrink-0 whitespace-nowrap text-nomi-paper border-0', unknownResult ? 'bg-nomi-ink hover:bg-nomi-accent' : 'bg-workbench-danger hover:bg-workbench-danger-soft')}
             >
               <PrimaryIcon size={13} stroke={1.6} />

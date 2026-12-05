@@ -23,13 +23,13 @@ import {
   resolveCatalogAutoGenerationModel,
   type AutoModelAilingProbe,
 } from '../../config/autoGenerationModel'
-import type { RetiredModel } from '../../../electron/shared/modelRetirement'
+import { retiredModelFor } from '../../../electron/shared/modelRetirement'
 import { ICON_TIERS, NomiSelect, WorkbenchButton, type NomiSelectOption } from '../../design'
 import { openModelSettingsHome } from '../../ui/onboarding/apimartConnectRoute'
 import { QuotedUiNames } from '../../ui/onboarding/QuotedUiNames'
 import { cn } from '../../utils/cn'
 import type { ModelCatalogModelDto } from '../api/modelCatalogApi'
-import type { GenerationModelDefault, GenerationModelDefaultMap } from '../generationCanvas/model/generationModelDefaults'
+import type { GenerationModelDefaultMap } from '../generationCanvas/model/generationModelDefaults'
 import { isModelRecentlyAiling } from '../generationCanvas/runner/modelHealthMemory'
 import { buildDefaultModelOptions } from './defaultGenerationModelOptions'
 import { SettingsGroup, SettingsRow } from './SettingsPrimitives'
@@ -41,12 +41,6 @@ type Props = {
   isAiling?: AutoModelAilingProbe
   defaults: GenerationModelDefaultMap
   onChange: (next: GenerationModelDefaultMap) => void
-  /**
-   * 这一行记着的默认模型下架了没有（下架表 `electron/shared/modelRetirement.ts` 的 `retiredModelFor`）。
-   * 下架了：触发器写「已下线 · 用自动（X）」（照实说现在跑的是谁）；后继此刻在目录里时，行下多一颗「换成 〈后继〉」，
-   * 点一下才把偏好改成后继（不自动改偏好）；没后继维持「用自动」。不传 = 原样（只说「已不可用」）。
-   */
-  retiredLookup?: (identity: GenerationModelDefault) => RetiredModel | undefined
 }
 
 const ROW_BOARD_ANCHOR: Record<GenerationDefaultMediaKind, string> = {
@@ -90,7 +84,6 @@ export function DefaultGenerationModelsSection({
   isAiling = isModelRecentlyAiling,
   defaults,
   onChange,
-  retiredLookup,
 }: Props): JSX.Element {
   const { t, i18n } = useTranslation()
 
@@ -155,7 +148,9 @@ export function DefaultGenerationModelsSection({
             dividerAfter: manualOptions.length > 0,
             boardAnchor: 'policy.picker-auto-option',
           }
-          const retired = missing && current ? retiredLookup?.(current) : undefined
+          // 记着的默认模型下架了（下架表 retiredModelFor）：触发器写「已下线 · 用自动（X）」；后继此刻在目录里时，
+          // 下拉正下方多一颗「换成 〈后继〉」，点一下才把偏好改成后继（不自动改偏好）；没后继维持「用自动」。
+          const retired = missing && current ? retiredModelFor(current.vendorKey, current.modelKey) : undefined
           const successorValue = retired?.successor ? encode(retired.successor) : null
           const successorOption = successorValue ? manualOptions.find((option) => option.value === successorValue) : undefined
           const selectOptions: NomiSelectOption[] = missing
@@ -220,6 +215,7 @@ export function DefaultGenerationModelsSection({
                     searchable={manualOptions.length > 0}
                     searchPlaceholder={t('settings.ai.defaultModels.searchModels')}
                     dropdownAlign="end"
+                    boardAnchor={retired ? 'retired.settings-trigger-label' : undefined}
                     className={cn('shrink-0', isDimmedEmpty && '[&>span]:text-nomi-ink-60')}
                   />
                   {/* 「换成 〈后继〉」贴在触发器正下方（同一列右对齐）：放在左侧副标下会和右列触发器叠角（retired-24 实量 6px）。 */}

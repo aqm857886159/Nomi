@@ -4,11 +4,9 @@
 //   · 今天（coverage shell）：现役 `BaseGenerationNode` 本体，节点 meta 是老用户夹具里的真实形状
 //     （tests/fixtures/old-user-data/canvas/v0.24.1-retired-model-nodes），目录是 APIMart 内置目录的真实现役行
 //     （`apimartLabRows.ts`，逐行对真身）。今天长什么样由生产决定，这里不画一个像素。
-//   · 改后（coverage component-only）：同一批生产组件本体（`InlineParameterBar` / `NodeErrorReport` /
-//     `DefaultGenerationModelsSection`），只是把新加的 props（retiredModel / retiredSuccessor / retiredLookup）传进去——
-//     接线（节点、设置页把下架表接到这些 props）等拍板后另做，所以这几格是「组件已有、真机还走不到」。
-//
-// 名字一律从源头读：原名 = 下架表 `retiredModelFor(vendor, key).label`，后继名 = 目录现役行的 labelZh。
+//   · 改后：同一批生产组件本体（节点 / `NodeErrorReport` / `DefaultGenerationModelsSection`），key 命中下架表，
+//     原名、后继都由生产代码自己从下架表 + 目录算（2026-12-06 用户拍板后已接线，实验室不再传任何下架专用 props）。
+//   · 「今天」那几格给 key 加一段不会命中下架表的尾巴（BEFORE_TABLE_SUFFIX），走同一段生产代码的「没登记」那条路。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LabCanvasViewport } from '../labCanvasViewport'
@@ -26,7 +24,6 @@ import type { ModelOption } from '../../../config/models'
 import type { ModelCatalogModelDto } from '../../../workbench/api/modelCatalogApi'
 import type { GenerationCanvasNode } from '../../../workbench/generationCanvas/model/generationCanvasTypes'
 import type { GenerationModelDefaultMap } from '../../../workbench/generationCanvas/model/generationModelDefaults'
-import { retiredModelFor } from '../../../../electron/shared/modelRetirement'
 import { APIMART_AUDIO_LAB_ROWS, APIMART_IMAGE_LAB_ROWS, APIMART_VIDEO_LAB_ROWS, labCatalogRows } from './apimartLabRows'
 
 export const RETIRED_CELL_WIDTH = 760
@@ -76,16 +73,6 @@ const rowsOf = (kind: 'image' | 'audio'): ModelCatalogModelDto[] =>
 function optionsFor(kind: 'image' | 'audio', mode?: ProfileKind): ModelOption[] {
   const rows = rowsOf(kind).filter((row) => !mode || (row.publishedModes ?? []).includes(mode))
   return toCatalogModelOptions(rows)
-}
-
-/** 原名 + 后继名：都从源头读（下架表 label；后继 = 目录现役行 labelZh）。 */
-export function retiredNames(caseId: RetiredNodeCase): { label: string; successor: string | null } {
-  const { meta, kind } = CASES[caseId]
-  const row = retiredModelFor(String(meta.modelVendor), String(meta.modelKey))
-  if (!row?.label) throw new Error(`实验室：下架表里没有 ${String(meta.modelKey)} 的原名`)
-  const successor = row.successor ? rowsOf(kind).find((candidate) => candidate.modelKey === row.successor?.modelKey) : undefined
-  if (row.successor && !successor) throw new Error(`实验室：后继 ${row.successor.modelKey} 不在现役目录里`)
-  return { label: row.label, successor: successor?.labelZh ?? null }
 }
 
 function useLocale(locale: 'zh-CN' | 'en'): boolean {
@@ -170,7 +157,7 @@ const MODEL_TRIGGER = '[data-bar-segment="model-params"] button'
 /**
  * 「今天」的模型格：生成框已接上下架表（NodeParameterControls 传 retiredModel），真下架 key 只会画出改后的样子。
  * 今天的样子 = 这一行「目录里找不到、下架表里也没登记」时走的那条路（老代码对下架行就是这样）：给 key 加一段
- * 不会撞上任何目录行或下架行的尾巴，走的是同一段生产代码，只是没命中下架表。失败卡那几格不显示生成框，用真 key。
+ * 不会撞上任何目录行或下架行的尾巴，走的是同一段生产代码，只是没命中下架表（失败卡今天那几格同理：没命中 → 「换个模型」）。
  */
 const BEFORE_TABLE_SUFFIX = '~before-retirement-table'
 
@@ -185,7 +172,7 @@ export function RetiredNodeTodayStage({ caseId, open = false, error = false, loc
   phase?: 'today' | 'after'
 }): JSX.Element {
   const localeApplied = useLocale(locale)
-  const node = useSeededRetiredNode(caseId, error, undefined, phase === 'today' && !error)
+  const node = useSeededRetiredNode(caseId, error, undefined, phase === 'today')
   const stageRef = React.useRef<HTMLDivElement>(null)
   const live = Boolean(node && localeApplied)
   useSettleThenClick(stageRef, error ? null : open ? MODEL_TRIGGER : null, !error)
@@ -222,7 +209,8 @@ export function RetiredComposerAfterStage({ caseId, open = false, locale = 'zh-C
 }
 
 /**
- * 改后 · 失败卡：`NodeErrorReport` 本体盖在节点正文上（与画布节点同一个容器摆法），传 `retiredSuccessor`。
+ * 改后 · 失败卡：`NodeErrorReport` 本体盖在节点正文上（与画布节点同一个容器摆法），挂在真 store 里那个节点上——
+ * 后继由失败卡自己按节点模型清单算（useRetiredSuccessor），和画布同一条路。
  * `nodeWidth` 量最窄节点（MIN_NODE_WIDTH 240）下主按钮「换成 〈后继〉」放不放得下。
  */
 export function RetiredFailureAfterStage({ caseId, locale = 'zh-CN', nodeWidth, openMore = false }: {
@@ -234,7 +222,6 @@ export function RetiredFailureAfterStage({ caseId, locale = 'zh-CN', nodeWidth, 
 }): JSX.Element {
   const localeApplied = useLocale(locale)
   const spec = CASES[caseId]
-  const names = retiredNames(caseId)
   // 节点本体照今天画（不选中、不带错误），错误卡按画布上的摆法盖在节点正文上（inset-0），尺寸 = 节点真实视觉尺寸。
   const node = useSeededRetiredNode(caseId, false, nodeWidth)
   const live = Boolean(node && localeApplied)
@@ -274,7 +261,7 @@ export function RetiredFailureAfterStage({ caseId, locale = 'zh-CN', nodeWidth, 
                 summaryVisible={false}
                 onRetry={() => {}}
                 onDismiss={() => {}}
-                {...(names.successor ? { retiredSuccessor: { label: names.successor, apply: () => {} } } : {})}
+                nodeId={node.id}
               />
             </div>
           </>
@@ -293,14 +280,16 @@ const SETTINGS_MODELS: readonly ModelCatalogModelDto[] = [
   ...labCatalogRows(APIMART_VIDEO_LAB_ROWS, 'video'),
 ]
 const SETTINGS_DEFAULTS: GenerationModelDefaultMap = { image: { vendorKey: 'apimart', modelKey: 'gemini-2.5-flash-image-preview' } }
+/** 今天：同一个 key 加上没命中下架表的尾巴（见 BEFORE_TABLE_SUFFIX），走的是「目录里没有、也没登记」那条生产路。 */
+const SETTINGS_DEFAULTS_TODAY: GenerationModelDefaultMap = { image: { vendorKey: 'apimart', modelKey: `gemini-2.5-flash-image-preview${BEFORE_TABLE_SUFFIX}` } }
 
 /**
  * 设置 ·「默认生成模型」：创作者记着的默认图片模型正好是下架的 Nano Banana 第一代。
- * `after` = 传 `retiredLookup`（下架表 retiredModelFor）；不传就是今天的样子。点「换成 X」只改这一格里的偏好（演示点一下才换）。
+ * `after` = 真下架 key（设置自己查下架表）；今天 = 没命中下架表的 key。点「换成 X」只改这一格里的偏好（演示点一下才换）。
  */
 export function RetiredSettingsStage({ after, locale = 'zh-CN' }: { after: boolean; locale?: 'zh-CN' | 'en' }): JSX.Element {
   const localeApplied = useLocale(locale)
-  const [defaults, setDefaults] = React.useState<GenerationModelDefaultMap>(SETTINGS_DEFAULTS)
+  const [defaults, setDefaults] = React.useState<GenerationModelDefaultMap>(after ? SETTINGS_DEFAULTS : SETTINGS_DEFAULTS_TODAY)
   return (
     <div
       data-design-lab-stage="retired-models"
@@ -314,7 +303,6 @@ export function RetiredSettingsStage({ after, locale = 'zh-CN' }: { after: boole
           defaults={defaults}
           onChange={setDefaults}
           isAiling={() => false}
-          {...(after ? { retiredLookup: (identity) => retiredModelFor(identity.vendorKey, identity.modelKey) } : {})}
         />
       ) : null}
     </div>
