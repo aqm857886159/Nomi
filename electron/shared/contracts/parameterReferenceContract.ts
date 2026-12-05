@@ -1,3 +1,5 @@
+import { parseCustomCapabilityContract } from "../customCapabilityContract";
+
 function isComfyuiVendor(vendor: { key?: string } | null | undefined): boolean {
   const key = vendor?.key;
   return typeof key === "string" && (key === "comfyui-local" || key.startsWith("comfyui-local-"));
@@ -72,6 +74,7 @@ export function readParameterReferenceContract(meta: Record<string, unknown> | u
       ...(slot.mediaKind === 'image' || slot.mediaKind === 'video' || slot.mediaKind === 'audio' ? { mediaKind: slot.mediaKind } : {}),
     })
   }
+  if (slots.length === 0 && parseCustomCapabilityContract(meta) !== null) return null
   return { ...identity, slots }
 }
 

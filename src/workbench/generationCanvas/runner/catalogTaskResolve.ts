@@ -26,6 +26,7 @@ import {
 import type { ResolvedGenerationReferences } from './generationReferenceResolver'
 import {
   modeTransportFor,
+  parseCustomCapabilityContract,
   replaceCustomCapabilityContractMeta,
   resolveModelArchetype,
   variantRecordedInMeta,
@@ -96,24 +97,7 @@ export function uniqueStrings(values: readonly string[]): string[] {
   return Array.from(new Set(values.map((value) => value.trim()).filter(Boolean)))
 }
 
-export function resolveTaskArchetype(meta: Record<string, unknown>) {
-  const vendor = asTrimmedString(meta.modelVendor) || asTrimmedString(meta.vendor)
-  const modelKey = asTrimmedString(meta.modelKey) || asTrimmedString(meta.modelAlias)
-  // 本地 ComfyUI workflow 是用户导入的通用图，不是内置档案模型。旧节点可能残留上一模型的
-  // meta.archetype，若继续信它，参考图会被投到 archetypeInput 而不是 workflow 的 flat 参数。
-  // 判据必须用前缀判据而非字面量：第 2+ 台实例的 key 是 `comfyui-local-{slug}`（见
-  // AddComfyuiInstanceButton），硬比 'comfyui-local' 只保得住第一台。
-  if (isComfyuiVendorKey(vendor)) return null
-  return resolveModelArchetype({
-    modelKey,
-    modelAlias: asTrimmedString(meta.modelAlias),
-    vendorKey: vendor || null,
-    meta,
-  }, { variant: variantRecordedInMeta(meta, meta.modelKey) })
-}
-
-export function selectedVendor(node: GenerationCanvasNode): string {
-  const meta = node.meta || {}
+function metaVendor(meta: Record<string, unknown>): string {
   return (
     asTrimmedString(meta.modelVendor) ||
     asTrimmedString(meta.vendor) ||
@@ -122,14 +106,37 @@ export function selectedVendor(node: GenerationCanvasNode): string {
   )
 }
 
-export function selectedModelKey(node: GenerationCanvasNode): string {
-  const meta = node.meta || {}
+function metaModelKey(meta: Record<string, unknown>): string {
   return (
     asTrimmedString(meta.modelKey) ||
     asTrimmedString(meta.modelAlias) ||
     asTrimmedString(meta.imageModel) ||
     asTrimmedString(meta.videoModel)
   )
+}
+
+export function resolveTaskArchetype(meta: Record<string, unknown>) {
+  const vendor = metaVendor(meta)
+  const modelKey = metaModelKey(meta)
+  // 本地 ComfyUI workflow 是用户导入的通用图，不是内置档案模型。旧节点可能残留上一模型的
+  // meta.archetype，若继续信它，参考图会被投到 archetypeInput 而不是 workflow 的 flat 参数。
+  // 判据必须用前缀判据而非字面量：第 2+ 台实例的 key 是 `comfyui-local-{slug}`（见
+  // AddComfyuiInstanceButton），硬比 'comfyui-local' 只保得住第一台。
+  if (isComfyuiVendorKey(vendor) && !parseCustomCapabilityContract(meta)) return null
+  return resolveModelArchetype({
+    modelKey,
+    modelAlias: asTrimmedString(meta.modelAlias),
+    vendorKey: vendor || null,
+    meta,
+  }, { variant: variantRecordedInMeta(meta, modelKey) })
+}
+
+export function selectedVendor(node: GenerationCanvasNode): string {
+  return metaVendor(node.meta || {})
+}
+
+export function selectedModelKey(node: GenerationCanvasNode): string {
+  return metaModelKey(node.meta || {})
 }
 
 /**
@@ -145,6 +152,10 @@ export function dispatchedAttempt(node: GenerationCanvasNode): GenerationNodeRun
 
 function catalogKindForNode(node: GenerationCanvasNode): BillingModelKind {
   return getGenerationNodeCatalogKind(node.kind)
+}
+
+function projectCatalogExecutionMeta(meta: Record<string, unknown>, catalogMeta: ModelCatalogModelDto['meta']) {
+  return projectParameterReferenceSlots(replaceCustomCapabilityContractMeta(meta, catalogMeta), catalogMeta)
 }
 
 export async function resolveExecutableNodeFromCatalog(
@@ -178,7 +189,7 @@ export async function resolveExecutableNodeFromCatalog(
       )
       const matching = rows.filter((row) => row.kind === kind && row.enabled)
       const usable = matching.find((row) => row.availability.usable)
-      if (usable) return { ...node, meta: projectParameterReferenceSlots(node.meta || {}, usable.meta) }
+      if (usable) return { ...node, meta: projectCatalogExecutionMeta(node.meta || {}, usable.meta) }
 
       // 与 findExecutableModel 同序：当前 kind 没有启用候选时，以同名登记行诊断。
       // 行已退役或类型错配时保留节点身份，主进程会在发送前给出具体原因与修复目标。
@@ -231,12 +242,11 @@ export async function resolveExecutableNodeFromCatalog(
   const sourceArchetype = resolveModelArchetype({ modelKey, modelAlias, vendorKey: vendor, meta }, { variant: variantRecordedInMeta(meta, meta.modelKey) })
   const targetArchetype = resolveModelArchetype({ modelKey: match.modelKey, modelAlias: match.modelAlias, vendorKey: resolvedVendor, meta: match.meta }, { variant: { variantId: undefined, modelId: match.modelKey } })
   const carriedMeta = targetArchetype ? carryHumanModePreference(meta, sourceArchetype, targetArchetype) : meta
-  const migratedMeta = replaceCustomCapabilityContractMeta(carriedMeta, match.meta)
 
   return {
     ...node,
-    meta: projectParameterReferenceSlots({
-      ...migratedMeta,
+    meta: projectCatalogExecutionMeta({
+      ...carriedMeta,
       modelKey: asTrimmedString(match.modelKey) || modelKey,
       modelAlias: asTrimmedString(match.modelAlias) || modelKey,
       modelVendor: resolvedVendor,
@@ -266,10 +276,12 @@ export function resolveTaskKind(node: GenerationCanvasNode, references: Partial<
       if (transport) return transport
     }
   }
-  const parameterContract = readParameterReferenceContract(meta)
-  if (isComfyuiVendorKey(selectedVendor(node)) && parameterContract && isComfyuiVendorKey(parameterContract.vendorKey)
+  if (isComfyuiVendorKey(selectedVendor(node))
     && (executionKind === 'image' || executionKind === 'video' || executionKind === 'model3d')) {
-    return resolveComfyWorkflowTaskKind(executionKind, parameterContract.slots)
+    const parameterContract = readParameterReferenceContract(meta)
+    if (parameterContract && isComfyuiVendorKey(parameterContract.vendorKey)) {
+      return resolveComfyWorkflowTaskKind(executionKind, parameterContract.slots)
+    }
   }
   if (executionKind === 'video') {
     const hasFrame = Boolean(
