@@ -13,17 +13,7 @@ import { VendorBaseUrlField } from './VendorBaseUrlField'
 import { KnownVendorCredentialForm } from './KnownVendorCredentialForm'
 import { resolveCredentialStored } from './credentialPresentation'
 
-export function KnownVendorKeyConnectPage({
-  directory,
-  vendorName,
-  baseUrl = '',
-  models,
-  hasApiKey = false,
-  credentialMaterialSaved = false,
-  curatedModelsPublished = false,
-  onBack,
-  onSaved,
-}: {
+type Props = {
   directory: KnownVendor
   vendorName: string
   /** 这家现在的接口地址。填 key 之前就要能改：主域被墙的用户得先换线路，key 才验得出去（2026-09-29）。 */
@@ -50,7 +40,23 @@ export function KnownVendorKeyConnectPage({
   curatedModelsPublished?: boolean
   onBack: () => void
   onSaved: () => void
-}): JSX.Element {
+}
+
+export function KnownVendorKeyConnectPage(props: Props): JSX.Element {
+  return <VendorConnection key={props.directory.vendorKey} {...props} />
+}
+
+function VendorConnection({
+  directory,
+  vendorName,
+  baseUrl = '',
+  models,
+  hasApiKey = false,
+  credentialMaterialSaved = false,
+  curatedModelsPublished = false,
+  onBack,
+  onSaved,
+}: Props): JSX.Element {
   const { t } = useTranslation()
   // 数字和列表同源：都从这一份 models 派生，不再各传各的（数字真、列表空正是老 bug 的形状）。
   const modelCount = models.length

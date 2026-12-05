@@ -11,8 +11,7 @@
   "scope_paths": [
     "src/ui/onboarding/KnownVendorKeyConnectPage.tsx",
     "src/ui/onboarding/VendorOnboardCard.tsx",
-    "src/ui/onboarding/KnownVendorCredentialForm.tsx",
-    "src/ui/onboarding/OnboardingDrawer.tsx"
+    "src/ui/onboarding/KnownVendorCredentialForm.tsx"
   ],
   "entry_points": [
     "其他接入方式 → 已适配内置平台 → 平台连接页",

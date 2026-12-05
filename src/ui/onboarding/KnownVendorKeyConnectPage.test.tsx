@@ -149,3 +149,15 @@ it('validates the same fields when replacing from the connected detail card', as
   await click(i18n.t('onboardingProviders.vendorCard.unlock'))
   expect(write).toHaveBeenCalledExactlyOnceWith(directory.vendorKey, { apiKey: 'card:value', enabled: false })
 })
+
+it('starts with fresh fields when the open page switches platforms', async () => {
+  const directory = getKnownVendor('volcengine-speech')!
+  mount(directory)
+  const [id, token] = inputs()
+  fill(id, 'first-platform')
+  fill(token, 'first-fixture')
+  act(() => document.querySelector<HTMLButtonElement>('button[aria-controls="' + token.id + '"]')!.click())
+  mount({ ...directory, vendorKey: 'second-platform' })
+  expect(inputs().map(field => [field.value, field.type])).toEqual([['', 'text'], ['', 'password']])
+  expect(write).not.toHaveBeenCalled()
+})

@@ -2,7 +2,7 @@ import React from 'react'
 import { IconEye, IconEyeOff } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import type { CredentialField, KnownVendor } from '../../config/knownVendors'
-import { IconActionButton } from '../../design'
+import { WorkbenchButton, WorkbenchIconButton } from '../../design'
 import { cn } from '../../utils/cn'
 
 type Props = {
@@ -92,12 +92,12 @@ export function KnownVendorCredentialForm({
                 )}
               />
               {toggle ? (
-                <IconActionButton
-                  type="button" disabled={busy} aria-controls={inputId}
-                  aria-label={t(visible ? 'onboardingProviders.vendorCard.hideField' : 'onboardingProviders.vendorCard.showField', { name: field.label })}
+                <WorkbenchIconButton
+                  size="sm" iconTier="tool" disabled={busy} aria-controls={inputId}
+                  label={t(visible ? 'onboardingProviders.vendorCard.hideField' : 'onboardingProviders.vendorCard.showField', { name: field.label })}
                   onClick={() => setRevealed(visible ? undefined : field.key)}
-                  className="absolute right-1 top-1/2 size-7 -translate-y-1/2 text-nomi-ink-60"
-                  icon={visible ? <IconEyeOff size={15} /> : <IconEye size={15} />}
+                  className="absolute right-1 top-1/2 -translate-y-1/2 text-nomi-ink-60"
+                  icon={visible ? <IconEyeOff /> : <IconEye />}
                 />
               ) : null}
             </div>
@@ -112,7 +112,7 @@ export function KnownVendorCredentialForm({
         </p>
       )}
       {/* The card's DecisionBar sits alongside this form. Supply its native Enter submitter. */}
-      {!page && <button type="submit" hidden disabled={busy} />}
+      {!page && <WorkbenchButton type="submit" hidden className="hidden" disabled={busy} />}
     </form>
   )
 }
