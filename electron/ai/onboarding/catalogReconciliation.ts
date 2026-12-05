@@ -10,7 +10,6 @@
  */
 import { providerProxyUrl } from "../../providerNetwork";
 import { logWarn } from "../../logging/logger";
-import { BrowserWindow } from "electron";
 import { createHash } from "node:crypto";
 import type { AiSdkProviderKind } from "../../catalog/types";
 import { readCatalog, normalizeProviderKind, mutateCatalog } from "../../catalog/catalogStore";
@@ -98,7 +97,6 @@ async function pullModelList(vendorKey: string, target: Target): Promise<void> {
       // 只改「暂未列出」，从不改创作者的开关。
       for (const patch of modelListReconciliation(state.models, vendorKey, res)) tx.upsertModel(patch);
     });
-    for (const window of BrowserWindow.getAllWindows()) if (!window.isDestroyed()) window.webContents.send("nomi:model-catalog:changed");
   } finally {
     clearTimeout(timer);
   }

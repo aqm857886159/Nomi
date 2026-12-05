@@ -1,7 +1,6 @@
 import React from 'react'
 import { isApimartKeyCandidate, type VendorBalanceCheck, type VendorBalanceFailure, type VendorReportedBalance } from '../../../electron/shared/contracts/vendorAccountBalance'
 import { getDesktopBridge } from '../../desktop/bridge'
-import { refreshOnboardingModelAvailability } from './onboardingModelAvailability'
 import { APIMART_CONNECTED_EVENT, persistApimartOpenedAt } from './apimartConnectRoute'
 import { trackOnboardingStep } from '../../workbench/onboarding/onboardingState'
 
@@ -61,10 +60,6 @@ export function useApimartVerification(onSaved: () => void) {
         ? await catalog.upsertVendorApiKey('apimart', { apiKey: key, enabled: false, source: 'apimart-connect' }) as VendorBalanceCheck
         : await catalog.recheckApimartBalance?.()
       candidate.current = ''
-      if (key) {
-        window.dispatchEvent(new CustomEvent('nomi-model-catalog-changed'))
-        void refreshOnboardingModelAvailability().catch(() => {})
-      }
       if (result?.status === 'received') persistApimartOpenedAt(0)
       if (!mounted.current) return
       if (result?.status === 'received') {

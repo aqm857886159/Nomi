@@ -118,3 +118,28 @@ describe("catalog read cache", () => {
     expect(store.readCatalog().vendors[0]).not.toHaveProperty("credentialVerificationPending");
   });
 });
+
+it("publishes only successful changes and tolerates a windowless writer", async () => {
+  const store = await import("./catalogStore");
+  store.upsertModelCatalogVendor({ key: "relay", name: "Relay" });
+  const broadcast = vi.fn();
+  store.registerCatalogBroadcaster(broadcast);
+  expect(() => store.mutateCatalog((tx) => {
+    tx.deleteVendor("relay");
+    throw new Error("abort");
+  })).toThrow("abort");
+  store.mutateCatalog(() => {});
+  expect(store.listModelCatalogVendors().map((vendor) => vendor.key)).toContain("relay");
+  expect(broadcast).not.toHaveBeenCalled();
+  store.upsertModelCatalogVendorApiKey("relay", { apiKey: "test-key" });
+  expect(store.listModelCatalogVendors()[0]?.hasApiKey).toBe(true);
+  expect(broadcast.mock.calls).toEqual([["nomi:model-catalog:changed"]]);
+  broadcast.mockClear();
+  store.clearModelCatalogVendorApiKey("relay");
+  expect(store.listModelCatalogVendors()[0]?.hasApiKey).toBe(false);
+  expect(broadcast.mock.calls).toEqual([["nomi:model-catalog:changed"]]);
+  broadcast.mockClear();
+  store.mutateCatalog((tx) => tx.deleteVendor("relay"));
+  expect(store.listModelCatalogVendors()).toEqual([]);
+  expect(broadcast.mock.calls).toEqual([["nomi:model-catalog:changed"]]);
+});

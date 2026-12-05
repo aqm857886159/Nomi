@@ -16,6 +16,7 @@ import {
   deleteModelCatalogModels,
   deleteModelCatalogVendor,
   ensureBuiltinModelSeeds,
+  registerCatalogBroadcaster,
   exportModelCatalogPackage,
   getModelCatalogHealth,
   listModelCatalogMappings,
@@ -570,6 +571,13 @@ if (hasSingleInstanceLock)
   app
     .whenReady()
     .then(async () => {
+      registerCatalogBroadcaster((channel) => {
+        for (const win of BrowserWindow.getAllWindows()) {
+          if (win.isDestroyed() || win.webContents.isDestroyed()) continue;
+          try { win.webContents.send(channel); }
+          catch (error) { logWarn("catalog", "window-invalidation-failed", undefined, error); }
+        }
+      });
       setDesktopLocale(app.getLocale());
       ensureArtifactPreviewSecret();
       watchMcpProfiles();
