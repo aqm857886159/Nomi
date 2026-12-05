@@ -7,8 +7,11 @@
 // 2. **身份必须是双段 `(vendorKey, modelKey)`**：两个中转站可能提供同名模型，只记 modelKey 会串台。
 // 3. **缺席 = 自动（推荐梯队 + 本机可用连接 + 连败避让）**：不把当前推荐模型写死进盘，
 //    避免目录升级推荐模型后老用户永远卡在旧值上。
-// 4. **老用户旧 `schemaVersion: 1`（4 行 `byTaskKind`）不迁移（SG-3）**：读取旧版文件时不报错、
+// 4. **老用户旧 `schemaVersion: 1`（按四类任务各存一条）不迁移（SG-3）**：读取旧版文件时不报错、
 //    不猜冲突四键，直接归一为 `{ schemaVersion: 2, byKind: {} }` 回到「自动」。
+// 5. **只有 `byKind` 两项（2026-12-05 用户拍板「删掉，回到两行」）**：主线曾在设置里加过「按场景细分」，
+//    多存一份按任务的默认，但没有任何读者用它挑模型。类型里不再有这个字段；盘上旧文件多出来的字段
+//    读取时直接丢弃，不报错、不迁移、读时不回写（用户下次保存时自然不再写它）。
 
 /** 两类可设默认模型的生成媒介（设置 › AI 策略 2 行）。 */
 export const GENERATION_DEFAULT_MEDIA_KINDS = ["image", "video"] as const;
@@ -49,8 +52,6 @@ export type GenerationModelDefaults = {
   schemaVersion: 2;
   /** 只放用户显式设过的媒介类型；缺席 = 该类走「自动」。 */
   byKind: Partial<Record<GenerationDefaultMediaKind, GenerationModelDefault>>;
-  /** 可选：用户在「按场景细分」里显式指定的任务级默认模型（文生图/改图/文生视频/图生视频）。 */
-  byTaskKind?: Partial<Record<GenerationDefaultTaskKind, GenerationModelDefault>>;
 };
 
 export const DEFAULT_GENERATION_MODEL_DEFAULTS: GenerationModelDefaults = {
@@ -88,9 +89,9 @@ function keySegment(value: unknown): string | null {
 
 /**
  * 清洗一份可能来自旧版本 / 被手改过 / 被写坏的设置文件。
- * - SG-3：非 `schemaVersion: 2`（含老用户的 `schemaVersion: 1` 四行 `byTaskKind`）一律不迁移，
+ * - SG-3：非 `schemaVersion: 2`（含老用户 `schemaVersion: 1` 的四类任务各一条）一律不迁移，
  *   安全返回 `{ schemaVersion: 2, byKind: {} }` 回到「自动」。
- * - 丢弃：未知媒介类型、形状不对的条目、两段 key 缺任何一段的条目。
+ * - 丢弃：`byKind` 以外的一切字段（含已删的「按场景细分」）、未知媒介类型、形状不对的条目、两段 key 缺任何一段的条目。
  */
 export function normalizeGenerationModelDefaults(value: unknown): GenerationModelDefaults {
   const raw = record(value);
@@ -107,19 +108,7 @@ export function normalizeGenerationModelDefaults(value: unknown): GenerationMode
     if (!vendorKey || !modelKey) continue;
     byKind[mediaKind] = { vendorKey, modelKey };
   }
-  const rawByTaskKind = record(raw.byTaskKind);
-  const byTaskKind: Partial<Record<GenerationDefaultTaskKind, GenerationModelDefault>> = {};
-  for (const [taskKind, entry] of Object.entries(rawByTaskKind)) {
-    if (!isGenerationDefaultTaskKind(taskKind)) continue;
-    const item = record(entry);
-    const vendorKey = keySegment(item.vendorKey);
-    const modelKey = keySegment(item.modelKey);
-    if (!vendorKey || !modelKey) continue;
-    byTaskKind[taskKind] = { vendorKey, modelKey };
-  }
-  return Object.keys(byTaskKind).length > 0
-    ? { schemaVersion: 2, byKind, byTaskKind }
-    : { schemaVersion: 2, byKind };
+  return { schemaVersion: 2, byKind };
 }
 
 /** 双段身份的稳定字符串形式，供 Map/Set 去重与比对使用。 */

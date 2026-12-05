@@ -5,7 +5,13 @@ import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
 import type { ModelCatalogModelDto } from '../api/modelCatalogApi'
-import type { GenerationModelDefaultMap } from '../generationCanvas/model/generationModelDefaults'
+import {
+  getGenerationModelDefaults,
+  loadGenerationModelDefaults,
+  resetGenerationModelDefaultsForTest,
+  type GenerationModelDefaultMap,
+} from '../generationCanvas/model/generationModelDefaults'
+import mainBySceneFile from '../../../tests/fixtures/old-user-data/generation-defaults/main-by-scene/generation-model-defaults.json'
 import { DefaultGenerationModelsSection } from './DefaultGenerationModelsSection'
 
 const catalogRow = (
@@ -147,6 +153,35 @@ describe('DefaultGenerationModelsSection (AutoModel board parity)', () => {
     expect(container.querySelector('[data-board="edge.single-capability-pick"]')?.textContent).toBe(
       i18n.t('settings.ai.defaultModels.singleCapability.text_to_image', { model: 'GPT Image 2.6 Sunburst' }),
     )
+  })
+
+  it('old by-scene settings file (main before 12-05): only the two rows, showing the saved values; no by-scene block', async () => {
+    // 主线那一版真函数落的旧文件原样交给渲染层（主进程读盘已丢掉细分；这里再证渲染层快照也只认两行）。
+    vi.stubGlobal('nomiDesktop', { settings: { generationModelDefaults: { get: async () => mainBySceneFile } } })
+    resetGenerationModelDefaultsForTest()
+    try {
+      const loaded = await loadGenerationModelDefaults()
+      expect(Object.keys(loaded).sort()).toEqual(['image', 'video'])
+      expect(getGenerationModelDefaults()).toEqual(mainBySceneFile.byKind)
+
+      const models = [
+        catalogRow({ vendorKey: 'apimart', modelKey: 'doubao-seedream-4.5', labelZh: 'Seedream 4.5', kind: 'image' }),
+        catalogRow({ vendorKey: 'apimart', modelKey: 'gpt-image-2', labelZh: 'GPT Image 2', kind: 'image' }),
+        catalogRow({ vendorKey: 'apimart', modelKey: 'kling-v3', labelZh: '可灵 3.0', kind: 'video' }),
+        catalogRow({ vendorKey: 'apimart', modelKey: 'veo3.1-fast', labelZh: 'Veo 3.1', kind: 'video' }),
+      ]
+      await renderSection(models, loaded)
+
+      const rows = [...container.querySelectorAll('[data-default-model-kind]')]
+      expect(rows.map((row) => row.getAttribute('data-default-model-kind'))).toEqual(['image', 'video'])
+      expect(container.querySelector('[data-board="policy.default-image-row"] button')?.textContent).toBe('Seedream 4.5')
+      expect(container.querySelector('[data-board="policy.default-video-row"] button')?.textContent).toBe('可灵 3.0')
+      expect(container.querySelector('[role="switch"], input[type="checkbox"]')).toBeNull()
+      expect(container.textContent).not.toContain('GPT Image 2')
+      expect(container.textContent).not.toContain('Veo 3.1')
+    } finally {
+      resetGenerationModelDefaultsForTest()
+    }
   })
 
   it('renders none-available state and routes Connect a provider to Models tab', async () => {

@@ -42,10 +42,15 @@
     {
       "url": "https://docs.tapnow.ai/",
       "takeaway": "TapNow 将平台余额/积分用量与模型选择入口清晰分离：平台账户与额度集中在单张账户卡片内，模型偏好与默认生成设置按媒体类型分组。",
-      "decisionImpact": "确认了：保留 APIMart 账户卡与用量明细入口，同时补齐 ⋯ 菜单里的「更换 Key」；AI 策略默认生成模型按媒体类型分组并提供按场景细分开关。"
+      "decisionImpact": "确认了：保留 APIMart 账户卡与用量明细入口，同时补齐 ⋯ 菜单里的「更换 Key」；AI 策略默认生成模型按媒体类型分组（当时还提供按场景细分开关，2026-12-05 用户拍板删掉）。"
     }
   ],
   "priorDecisions": [
+    {
+      "what": "默认生成模型收成图片 / 视频两行，图片一行同时管文字出图与改图（AutoModel SG-1）",
+      "source": "2026-11-27 AutoModel 板拍板；docs/plan/2026-11-28-s-g-auto-model-explicit.md",
+      "stillValid": "算数，且 2026-12-05 用户再次拍板「删掉，回到两行」：S-A v2 加的「按场景细分」没有读者按任务挑模型，选了不生效，连同存它的字段一起删掉（census 标 dropped）。"
+    },
     {
       "what": "设置弹窗高度随内容在 360–560px 间跳动（ModelSurfaces/settings.frame-height）",
       "source": "docs/design/boards/2026-11-07-model-surfaces/ModelSurfaces.board.json & commit 12f6d8483",
@@ -226,7 +231,7 @@
     {
       "id": "settings.ai.default-models-and-policy",
       "artboard": "05-ai-policy-light",
-      "label": "AI 策略：默认生成模型（图片/视频/音频 +「按场景细分」开关展开文生图/改图/文生视频/图生视频）+ 同模型多家优先顺序 + 模型框入口（含对话分类计数）+ 素材上传通道",
+      "label": "AI 策略：默认生成模型（图片/视频两行；「按场景细分」开关 2026-12-05 用户拍板删掉）+ 同模型多家优先顺序 + 模型框入口（含对话分类计数）+ 素材上传通道",
       "change": "changed",
       "component": "src/workbench/settings/AiModelsSection.tsx",
       "anchor": "[data-board=\"settings.ai.default-models-and-policy\"]",
@@ -402,10 +407,13 @@
     },
     {
       "function": "默认生成模型按场景细分（文生图/改图、文生视频/图生视频）",
-      "before": "#1752 缩成仅图片/视频 2 行，无法分别指定改图或图生视频默认模型",
+      "before": "S-A v2（#1761）在图片/视频两行下加了开关和四格细分，但画布新节点、分镜落画布、Agent 补默认都只按图片/视频挑模型，细分选了从不生效",
       "after": "settings.ai.default-models-and-policy",
-      "placement": "direct",
-      "ifRemoved": "创作者无法为文生图与改图或文生视频与图生视频设置不同的默认主力模型"
+      "placement": "dropped",
+      "userDecision": {
+        "quote": "删掉，回到两行",
+        "date": "2026-12-05"
+      }
     },
     {
       "function": "模型框显示与排序（含对话/图片/视频/音频 4 类）",

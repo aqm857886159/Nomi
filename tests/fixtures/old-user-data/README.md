@@ -153,3 +153,14 @@ pnpm exec vitest run electron/projects/projectLocation.oldUser.test.ts
 ## 匿名统计的同意与待发队列（`telemetry/`）
 
 `telemetry/v0.24.1-outbox` 由 0.24.1（`21beebc789803925e2540d1eb4bd3e6255790673`）自己的 `writeTelemetrySettings` 与 `recordTelemetryEvent` 落盘：在 0.24.1 的 `electron/` 导出里用 tsx 跑 `generators/zzTelemetryOutboxGen.ts.txt`（显式临时设置目录、不配接收地址，什么都不发出去）。里面是开着统计、同意过告知范围 2 的设置文件，和 6 条当时各发送口形状的待发事件（生成完成带写死的 `attemptCountBucket`、没有补丁位）；`manifest.json` 记来源。没有内容、没有凭据，会话 id 是生成时随机的。回放在 `electron/telemetry/telemetryOutbox.test.ts` 的「0.24.1 开着统计」一条：升级后不重新确认、旧形状待发读出即丢不抛、新事件照常入队。
+
+## 默认生成模型（`generation-defaults/`）
+
+设置里「新建节点默认用哪个模型」的存盘文件 `generation-model-defaults.json`，用那一版自己的真实写口（`writeGenerationModelDefaults`）落盘。`model-catalog.json` 是同一版真实目录写口（`mutateCatalog` 空事务）落的空目录，只为让 `seedOldUserData` 认出这是一份设置目录；内置种子开机时会自己补，不进夹具。没有 Key、没有地址。
+
+| 目录 | 谁落的 | 怎么落的 | 里面有什么 |
+|---|---|---|---|
+| `generation-defaults/v0.24.1-four-rows` | 0.24.1（已发版；提交见 manifest.json） | 在 0.24.1 的导出里跑 `generators/zzGenerationDefaultsV1Gen.ts.txt` | `schemaVersion: 1`，四类任务（文字出图 / 改图 / 文字出视频 / 图片出视频）各手选一个模型。11-28 起（SG-3）读到它不迁移、两行回到「自动」 |
+| `generation-defaults/main-by-scene` | 主线 #1761 起、2026-12-05 删「按场景细分」之前的版本（未发版；提交见 manifest.json） | 在那一版的仓库根跑 `generators/zzGenerationDefaultsGen.ts.txt` | `schemaVersion: 2`，图片 / 视频两行手选过，另带「按场景细分」里选的改图、图片出视频（`byTaskKind`，没有读者用它挑模型） |
+
+用法：`electron/settings/generationModelDefaults.oldUser.test.ts`（读设置的结果、读盘不回写、下次保存后的样子）；`src/workbench/settings/DefaultGenerationModelsSection.test.tsx`（`main-by-scene` 的文件经桥进渲染层，设置页只出两行、显示原值）。界面上看：`node tests/ux/ui.mjs up --vendor fake-apimart --data main-by-scene`，再 `goto model-settings` 点「AI 策略」。

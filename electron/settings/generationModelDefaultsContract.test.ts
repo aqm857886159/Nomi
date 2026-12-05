@@ -34,6 +34,19 @@ describe("normalizeGenerationModelDefaults (schemaVersion 2)", () => {
     expect(upgraded).toEqual({ schemaVersion: 2, byKind: {} });
   });
 
+  it("drops the deleted by-scene field from a v2 file and keeps the two media rows (2026-12-05)", () => {
+    const value = normalizeGenerationModelDefaults({
+      schemaVersion: 2,
+      byKind: { image: { vendorKey: "apimart", modelKey: "doubao-seedream-4.5" } },
+      byTaskKind: { image_edit: { vendorKey: "apimart", modelKey: "gpt-image-2" } },
+    });
+    expect(value).toEqual({
+      schemaVersion: 2,
+      byKind: { image: { vendorKey: "apimart", modelKey: "doubao-seedream-4.5" } },
+    });
+    expect("byTaskKind" in value).toBe(false);
+  });
+
   it("drops half an identity — it cannot resolve to one model", () => {
     const value = normalizeGenerationModelDefaults({
       schemaVersion: 2,

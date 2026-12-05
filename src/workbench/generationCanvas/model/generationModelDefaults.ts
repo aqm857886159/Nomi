@@ -9,7 +9,6 @@
 import { getDesktopBridge } from '../../../desktop/bridge'
 import {
   GENERATION_DEFAULT_MEDIA_KINDS,
-  GENERATION_DEFAULT_TASK_KINDS,
   mediaKindForTaskKind,
   type GenerationDefaultMediaKind,
   type GenerationDefaultTaskKind,
@@ -17,7 +16,8 @@ import {
   type GenerationModelDefaults,
 } from '../../../../electron/shared/contracts/generationModelDefaultsContract'
 
-export type GenerationModelDefaultMap = Partial<Record<GenerationDefaultMediaKind | GenerationDefaultTaskKind, GenerationModelDefault>>
+/** 只按媒介（图片 / 视频）存默认；按任务另存一份的写法（已删的「按场景细分」）在类型上写不出来。 */
+export type GenerationModelDefaultMap = Partial<Record<GenerationDefaultMediaKind, GenerationModelDefault>>
 
 // 渲染层统一从本模块取类型与映射函数，避免直连主进程 settings 目录触发边界门岗。
 export { mediaKindForTaskKind }
@@ -58,22 +58,18 @@ function applySnapshot(next: GenerationModelDefaultMap): GenerationModelDefaultM
   return snapshot
 }
 
+/** 只取两项媒介默认；对面多给的任何字段（老主线版本写过的按场景细分）一律不进快照。 */
 function toMap(value: GenerationModelDefaults | undefined): GenerationModelDefaultMap {
-  return { ...(value?.byKind ?? {}), ...(value?.byTaskKind ?? {}) }
+  const map: GenerationModelDefaultMap = {}
+  for (const k of GENERATION_DEFAULT_MEDIA_KINDS) {
+    const entry = value?.byKind?.[k]
+    if (entry) map[k] = entry
+  }
+  return map
 }
 
 function toContract(map: GenerationModelDefaultMap): GenerationModelDefaults {
-  const byKind: Partial<Record<GenerationDefaultMediaKind, GenerationModelDefault>> = {}
-  const byTaskKind: Partial<Record<GenerationDefaultTaskKind, GenerationModelDefault>> = {}
-  for (const k of GENERATION_DEFAULT_MEDIA_KINDS) {
-    if (map[k]) byKind[k] = map[k]
-  }
-  for (const k of GENERATION_DEFAULT_TASK_KINDS) {
-    if (map[k]) byTaskKind[k] = map[k]
-  }
-  return Object.keys(byTaskKind).length > 0
-    ? { schemaVersion: 2, byKind, byTaskKind }
-    : { schemaVersion: 2, byKind }
+  return { schemaVersion: 2, byKind: toMap({ schemaVersion: 2, byKind: map }) }
 }
 
 /**
