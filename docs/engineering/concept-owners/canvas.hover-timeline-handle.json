@@ -1,0 +1,27 @@
+{
+  "name": "未选中节点悬停时间轴手柄按需挂载与标题让位",
+  "subject": "canvas.hover-timeline-handle",
+  "lifecycle": "live-interaction",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx",
+    "symbol": "BaseGenerationNodeImpl"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx",
+      "symbol": "BaseGenerationNodeImpl"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/generationCanvas/nodes/BaseGenerationNodeHoverHandle.test.tsx",
+  "allowed_consumers": [
+    "src/workbench/generationCanvas/components/LightweightGenerationNode.tsx",
+    "src/workbench/generationCanvas/nodes/NodeLabelRow.tsx"
+  ],
+  "since": "2026-12-05",
+  "notes": "合同 docs/fixes/2026-12-05-w2-9-paste-bounds-timeline-hit-presets.root-cause.json：未悬停且未聚焦时，BaseGenerationNodeImpl 与 LightweightGenerationNode 不在 DOM 挂载 NodeHoverTimelineHandle；仅悬停/聚焦或浮条可见时挂载，同时 NodeLabelRow 通过 reserveTimelineHandle 预留 right-11 避免标题拦截时间轴按钮点击。"
+}
