@@ -76,19 +76,19 @@ export function reachableModeSuggestion(
   if (carried.size === 0) return "";
   const failedKey = typeof failedBody === "undefined" ? undefined : JSON.stringify(failedBody);
   // 找出 body 覆盖了全部携带族的模式（排除刚失败的那条 body 本身）；同 taskKind 去重、记住是否多图。
-  const multiImageByMode = new Map<string, boolean>();
+  const byTaskKind = new Map<string, boolean>();
   for (const mode of modeBodies) {
     if (failedKey !== undefined && JSON.stringify(mode.body) === failedKey) continue; // 刚被判发不出的那条，不推荐它自己。
     const support = bodyReferenceSupport(mode.body, mode.selection);
     const covers = [...carried].every((family) => support[family]);
-    if (covers) multiImageByMode.set(mode.taskKind, (multiImageByMode.get(mode.taskKind) ?? false) || support.multiImage);
+    if (covers) byTaskKind.set(mode.taskKind, (byTaskKind.get(mode.taskKind) ?? false) || support.multiImage);
   }
   const carriedText = [...carried].map((f) => FAMILY_LABEL[f]).join(" + ");
-  if (multiImageByMode.size === 0) {
+  if (byTaskKind.size === 0) {
     // 一个模式都带不动——老实说，指路换模型。
     return `该模型没有任何模式能携带你连上的${carriedText}；请断开它们，或用 nomi_list_models 找一个 references 覆盖${carriedText}的模型。`;
   }
-  const parts = [...multiImageByMode.entries()].map(([taskKind, multiImage]) => {
+  const parts = [...byTaskKind.entries()].map(([taskKind, multiImage]) => {
     const modeName = TASK_KIND_LABEL[taskKind] || taskKind;
     const multi = multiImage && carried.has("image") ? "（支持多张参考图）" : "";
     return `${modeName}${multi}`;
