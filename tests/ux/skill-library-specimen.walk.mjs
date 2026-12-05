@@ -4,22 +4,27 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { expect, expectVisible, clickOrFail } from './_assert.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { assertOutsideRepo } from './uiDriverOptions.mjs'
+import { stationTimeout } from './_station-budget.mjs'
+import { startDevRendererServer } from './canvas-perf/devRendererServer.mjs'
 
-// Start Vite separately; the specimen reads the real Electron host, not fabricated DTOs.
-const base = process.env.NOMI_SKILL_UI_DEV_URL || 'http://127.0.0.1:5297'
 const output = assertOutsideRepo(makeTempDir('nomi-skill-library-specimen-'))
 process.env.EVIDENCE_DIR = output
 const locale = 'zh-CN'
-const run = await launchNomiApp({
-  name: 'skill-library-specimen',
-  settleMs: 0,
-  env: { NOMI_RENDERER_URL: base, VITE_DEV_SERVER_URL: base },
-  initialLocalStorage: { 'nomi:locale:v1': locale, 'nomi:splash:v1': 'seen' },
-})
+const server = process.env.NOMI_SKILL_UI_DEV_URL ? null : await startDevRendererServer({ preferredPort: 5297 })
+const base = new URL(process.env.NOMI_SKILL_UI_DEV_URL || server.url).origin
+let run
 try {
+  run = await launchNomiApp({
+    name: 'skill-library-specimen',
+    settleMs: 0,
+    env: { NOMI_RENDERER_URL: base, VITE_DEV_SERVER_URL: base },
+    observeWindow: page => page.waitForURL(url => url.origin === base),
+    initialLocalStorage: { 'nomi:locale:v1': locale, 'nomi:splash:v1': 'seen' },
+  })
   const projectTitle = run.win.getByText(uiText(locale, 'library.newBlankProject'), { exact: true })
   const newProject = run.win.locator('[data-library-first-run]').getByRole('button').filter({ has: projectTitle })
-  await expectVisible(newProject, '首启项目库的新建项目卡已经在真实 Electron 宿主渲染')
+  // A cold Vite server must compile the real workbench before the library can mount.
+  await expectVisible(newProject, '首启项目库的新建项目卡已经在真实 Electron 宿主渲染', stationTimeout({ operations: 8 }))
   await run.win.goto(`${base}/docs/design/verification/2026-09-09-skill-library/specimen.html`)
   const window = await run.app.browserWindow(run.win)
   await window.evaluate(w => w.setBounds({ x: 0, y: 0, width: 1440, height: 900 }))
@@ -35,4 +40,6 @@ try {
   await clickOrFail(card, '打开真实技能详情')
   await expectVisible(run.win.getByRole('dialog', { name: cardTitle, exact: true }), '技能详情弹窗打开')
   await run.win.screenshot({ path: path.join(output, 'specimen-detail.png') })
-} finally { await run.close() }
+} finally {
+  try { await run?.close() } finally { await server?.close() }
+}

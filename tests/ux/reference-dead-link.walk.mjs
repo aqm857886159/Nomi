@@ -11,18 +11,17 @@
 //      第二笔创建请求仍带活着的原链接 → 出结果。两笔创建请求、零次上传。
 // 凭据是一把假 key，APIMart 的地址被重定向到本机夹具，接入页真的走（同 composer-b3-reference-paid.rehearsal.walk.mjs）。放行名单清空：哪一层没重定向，真请求也会被走查闸当场挡下。
 import { ENV_KEY_VAR } from './_paidEnvKey.mjs'
-import { openPaidWalk } from './_paidRun.mjs'
+import { REHEARSAL_FAKE_KEY, openPaidWalk } from './_paidRun.mjs'
 import { createRuntimeWalk } from './agent-runtime-walk-support.mjs'
 import {
   REFERENCE_DEAD_LINK_PAID_MODELS, REFERENCE_DEAD_LINK_PAID_OPTIONS, REFUSAL_TEXT, observeFixture, runReferenceDeadLinkJourney,
 } from './_referenceDeadLinkSteps.mjs'
 
 const SCRIPT = 'reference-dead-link.walk.mjs'
-const FAKE_KEY = 'reference-dead-link-fake-key-0123456789'
 
 const paid = await openPaidWalk(SCRIPT, 'reference-dead-link', REFERENCE_DEAD_LINK_PAID_MODELS, {
   ...REFERENCE_DEAD_LINK_PAID_OPTIONS,
-  env: { ...process.env, CI: '', NOMI_SPEND_OK: '1', [ENV_KEY_VAR]: FAKE_KEY },
+  env: { ...process.env, CI: '', NOMI_SPEND_OK: '1', [ENV_KEY_VAR]: REHEARSAL_FAKE_KEY },
   // trustFixtureOrigin：发之前的试探和画布取回成片都要访问本机夹具，产品出站策略默认拒 127.0.0.1（未打包构建里按精确 origin 放行）。
   createWalk: (name, options) => createRuntimeWalk(name, {
     ...options, generationProvider: 'apimart', seedApimartKey: false, trustFixtureOrigin: true, env: { ...options.env, NOMI_WALK_ALLOW_ORIGINS: '' },

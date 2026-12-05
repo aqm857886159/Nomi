@@ -15,11 +15,11 @@ import {
 } from './_agentImageInputScore.mjs'
 import { prepareImages, runImageInputJourney, writeImageInputEvidence } from './_agentImageInputSteps.mjs'
 import { ENV_KEY_VAR } from './_paidEnvKey.mjs'
-import { openPaidWalk } from './_paidRun.mjs'
+import { REHEARSAL_FAKE_KEY, openPaidWalk } from './_paidRun.mjs'
 import { createRuntimeWalk } from './agent-runtime-walk-support.mjs'
 
 const SCRIPT = 'agent-image-input-real.rehearsal.walk.mjs'
-const FAKE_KEY = 'rehearsal-fake-key-0123456789abcdef'
+const FAKE_KEY = REHEARSAL_FAKE_KEY
 const BUILD_MARKER = 'Model does not accept image input:'
 const NO_IMAGE = '我这边没有看到图片。'
 const startedAt = new Date().toISOString()

@@ -2,7 +2,6 @@
 // 生成框压住底部外框控件时，控件盒子外的投影圈也必须让位。
 // 真 Electron、隔离 profile。只移动节点和截图。
 
-import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
@@ -21,25 +20,29 @@ const variants = [
   { id: 'en-dark', locale: 'en', scheme: 'dark', description: '英文暗色：加节点条投影圈与生成框底色对照' },
 ]
 
-function measureBrightness(imagePath, regions) {
-  const script = String.raw`
-from PIL import Image
-import json, sys
-im = Image.open(sys.argv[1]).convert('RGB')
-out = {}
-for name, box in json.loads(sys.argv[2]).items():
-    if isinstance(box, dict):
-        box = [box['left'], box['top'], box['right'], box['bottom']]
-    left, top, right, bottom = [int(round(v)) for v in box]
-    if right <= left or bottom <= top:
-        raise SystemExit(f'invalid region {name}: {box}')
-    pixels = list(im.crop((left, top, right, bottom)).getdata())
-    if not pixels:
-        raise SystemExit(f'empty region {name}: {box}')
-    out[name] = sum(sum(pixel) / 3 for pixel in pixels) / len(pixels)
-print(json.dumps(out))
-`
-  return JSON.parse(execFileSync('python3', ['-c', script, imagePath, JSON.stringify(regions)], { encoding: 'utf8' }))
+async function measureBrightness(win, png, regions) {
+  return win.evaluate(async ({ base64, regions }) => {
+    const image = new Image()
+    image.src = 'data:image/png;base64,' + base64
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = image.naturalWidth
+    canvas.height = image.naturalHeight
+    const context = canvas.getContext('2d', { willReadFrequently: true })
+    context.drawImage(image, 0, 0)
+    const means = {}
+    for (const [name, box] of Object.entries(regions)) {
+      const [left, right, top, bottom] = [box.left, box.right, box.top, box.bottom].map(Math.round)
+      if (left < 0 || top < 0 || right > canvas.width || bottom > canvas.height || left >= right || top >= bottom) {
+        throw new Error(`Invalid screenshot region ${name}: ${JSON.stringify(box)}`)
+      }
+      const { data } = context.getImageData(left, top, right - left, bottom - top)
+      let sum = 0
+      for (let i = 0; i < data.length; i += 4) sum += data[i] + data[i + 1] + data[i + 2]
+      means[name] = sum / (3 * (right - left) * (bottom - top))
+    }
+    return means
+  }, { base64: png.toString('base64'), regions })
 }
 
 function meanDelta(a, b) {
@@ -115,8 +118,8 @@ for (const variant of variants) {
       }
     }
 
-    await win.screenshot({ path: shotPath })
-    const brightness = measureBrightness(shotPath, { ring: geometry.ring, reference: geometry.reference })
+    const png = await win.screenshot({ path: shotPath, scale: 'css' })
+    const brightness = await measureBrightness(win, png, { ring: geometry.ring, reference: geometry.reference })
     const delta = meanDelta(brightness.ring, brightness.reference)
     console.log('OCCLUSION_PIXEL', JSON.stringify({ variant: variant.id, geometry, brightness, delta }))
     await expect(delta, `${variant.id}：生成框内的投影圈亮度应与生成框底色一致`).toBeLessThan(4)

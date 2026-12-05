@@ -147,7 +147,7 @@ try {
   // ========== ③ 关于页签 ==========
   await openSettings(getWin(), { tab: 'about', label: '打开设置·关于', timeout: 5000 })
   await getWin().waitForTimeout(800)
-  const about = await dialog().evaluate((el) => {
+  const about = await dialog().locator('[data-board="settings.about.unified"]').evaluate((el) => {
     const text = el.innerText
     return {
       version: /\d+\.\d+\.\d+/.test(text),

@@ -30,9 +30,13 @@ function pickLocalized(value: LocalizedText | undefined): string {
   return value[key] || value['zh-CN'] || value.en || ''
 }
 
-/** 卡片/悬浮框上显示的标题:精选条目按界面语言取 curation 双语标题;未命名走本地化占位;其余用用户自己起的名。 */
-export function promptDisplayTitle(prompt: Pick<LibraryPrompt, 'title'> & CurationTexts): string {
+/** 卡片/悬浮框上显示的标题:精选条目按界面语言取 curation 双语标题;内置包非中文取 titleEn;未命名走本地化占位;其余用用户自己起的名。 */
+export function promptDisplayTitle(prompt: Pick<LibraryPrompt, 'title' | 'titleEn'> & CurationTexts): string {
   const localized = pickLocalized(prompt.curation?.title)
   if (localized) return localized
+  if (!i18n.language?.startsWith('zh')) {
+    const titleEn = typeof prompt.titleEn === 'string' ? prompt.titleEn.trim() : ''
+    if (titleEn) return titleEn
+  }
   return isUntitledPrompt(prompt.title) ? i18n.t('libraries.prompt.card.unnamed') : prompt.title
 }

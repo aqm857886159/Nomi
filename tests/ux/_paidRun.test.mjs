@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import ts from 'typescript'
 import { describe, expect, it, vi } from 'vitest'
 
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
@@ -16,6 +17,7 @@ import {
   REHEARSAL_ENDPOINTS, REHEARSAL_RECEIPT_VERSION, rehearsalEndpointOf,
 } from './_paidRun.mjs'
 import { isApimartKeyCandidate } from '../../electron/shared/contracts/vendorAccountBalance'
+import { FAKE_RELAY_KEY } from './_relayVideoFixture.mjs'
 import { REHEARSAL_STATIONS } from './_paidNetwork.mjs'
 import { finalizeRuntimeWalk } from './agent-runtime-walk-support.mjs'
 import { uiText } from './full-walk/invariants.mjs'
@@ -31,13 +33,187 @@ function walkScripts() {
     .split('\n').filter((file) => /\.mjs$/.test(file) && !/\.test\.mjs$/.test(file) && fs.existsSync(path.join(repoRoot, file)))
 }
 const repoPaidWalks = () => walkScripts().filter((file) => /\.paid\.mjs$/.test(file))
+const repoRehearsalAndLoopbackWalks = () => walkScripts().filter((file) => /\.walk\.mjs$/.test(file))
 const read = (file) => fs.readFileSync(path.join(repoRoot, file), 'utf8')
 
-describe('rehearsal fake key · same shape check as the product', () => {
-  // 假钥匙是演练自己的一份：产品的接入页只收 isApimartKeyCandidate 认的形状（11-24 起），演练的假钥匙不合格就卡在接入页。
-  // 直接拿产品那一个判断来判它，产品再收紧格式这里先红。
-  it('passes the APIMart connect page key-shape check', () => {
+const SHARED_REHEARSAL_KEY_EXPORTS = Object.freeze({
+  './_paidRun.mjs': 'REHEARSAL_FAKE_KEY',
+  './_relayVideoFixture.mjs': 'FAKE_RELAY_KEY',
+})
+
+function collectBindingNames(bindingName, out) {
+  if (ts.isIdentifier(bindingName)) {
+    out.add(bindingName.text)
+    return
+  }
+  if (ts.isObjectBindingPattern(bindingName) || ts.isArrayBindingPattern(bindingName)) {
+    for (const elem of bindingName.elements) {
+      if (ts.isBindingElement(elem)) collectBindingNames(elem.name, out)
+    }
+  }
+}
+
+function bindingNameIncludes(bindingName, target) {
+  const names = new Set()
+  collectBindingNames(bindingName, names)
+  return names.has(target)
+}
+
+function findHoistedVarInContainer(container, target) {
+  let found = null
+  const walk = (node) => {
+    if (found) return
+    if (node !== container && ts.isFunctionLike(node)) return
+    if (ts.isVariableDeclarationList(node) && !(node.flags & ts.NodeFlags.BlockScoped)) {
+      for (const decl of node.declarations) {
+        if (bindingNameIncludes(decl.name, target)) { found = decl; return }
+      }
+    }
+    ts.forEachChild(node, walk)
+  }
+  ts.forEachChild(container, walk)
+  return found
+}
+
+function findDeclarationInScope(scope, target) {
+  if (ts.isFunctionLike(scope)) {
+    for (const param of scope.parameters) {
+      if (bindingNameIncludes(param.name, target)) return param
+    }
+    const hoisted = findHoistedVarInContainer(scope, target)
+    if (hoisted) return hoisted
+    if (scope.name && ts.isIdentifier(scope.name) && scope.name.text === target) return scope
+  }
+  if (ts.isCatchClause(scope) && scope.variableDeclaration && bindingNameIncludes(scope.variableDeclaration.name, target)) {
+    return scope.variableDeclaration
+  }
+  if ((ts.isForStatement(scope) || ts.isForInStatement(scope) || ts.isForOfStatement(scope)) && scope.initializer && ts.isVariableDeclarationList(scope.initializer)) {
+    for (const decl of scope.initializer.declarations) {
+      if (bindingNameIncludes(decl.name, target)) return decl
+    }
+  }
+  const statements = ts.isSourceFile(scope) || ts.isBlock(scope) || ts.isModuleBlock(scope)
+    ? scope.statements
+    : ts.isCaseClause(scope) || ts.isDefaultClause(scope)
+      ? scope.statements
+      : null
+  if (statements) {
+    for (const stmt of statements) {
+      if (ts.isImportDeclaration(stmt) && stmt.importClause) {
+        if (stmt.importClause.name?.text === target) return stmt.importClause
+        const named = stmt.importClause.namedBindings
+        if (named && ts.isNamespaceImport(named) && named.name.text === target) return named
+        if (named && ts.isNamedImports(named)) {
+          for (const spec of named.elements) {
+            if (spec.name.text === target) return spec
+          }
+        }
+      } else if (ts.isVariableStatement(stmt)) {
+        for (const decl of stmt.declarationList.declarations) {
+          if (bindingNameIncludes(decl.name, target)) return decl
+        }
+      } else if ((ts.isFunctionDeclaration(stmt) || ts.isClassDeclaration(stmt)) && stmt.name?.text === target) {
+        return stmt
+      }
+    }
+    if (ts.isSourceFile(scope)) {
+      const hoisted = findHoistedVarInContainer(scope, target)
+      if (hoisted) return hoisted
+    }
+  }
+  return null
+}
+
+function resolveLexicalDeclaration(ident) {
+  let cur = ident.parent
+  while (cur) {
+    const decl = findDeclarationInScope(cur, ident.text)
+    if (decl) return decl
+    cur = cur.parent
+  }
+  return null
+}
+
+function resolvesToSharedKeyImport(ident, depth = 0) {
+  if (depth > 4) return false
+  const decl = resolveLexicalDeclaration(ident)
+  if (!decl) return false
+  if (ts.isImportSpecifier(decl)) {
+    const importDecl = decl.parent?.parent?.parent
+    if (!importDecl || !ts.isImportDeclaration(importDecl) || !ts.isStringLiteral(importDecl.moduleSpecifier)) return false
+    const expectedExport = SHARED_REHEARSAL_KEY_EXPORTS[importDecl.moduleSpecifier.text]
+    return Boolean(expectedExport && (decl.propertyName ?? decl.name).text === expectedExport)
+  }
+  if (
+    ts.isVariableDeclaration(decl)
+    && ts.isIdentifier(decl.name)
+    && decl.parent
+    && ts.isVariableDeclarationList(decl.parent)
+    && Boolean(decl.parent.flags & ts.NodeFlags.Const)
+    && decl.initializer
+    && ts.isIdentifier(decl.initializer)
+  ) {
+    return resolvesToSharedKeyImport(decl.initializer, depth + 1)
+  }
+  return false
+}
+
+function rehearsalEnvKeyProblems(files, readSource) {
+  const problems = []
+  for (const file of files) {
+    const source = readSource(file)
+    if (!source.includes('ENV_KEY_VAR')) continue
+    const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS)
+    const visit = (node) => {
+      if (
+        ts.isPropertyAssignment(node)
+        && ts.isComputedPropertyName(node.name)
+        && ts.isIdentifier(node.name.expression)
+        && node.name.expression.text === 'ENV_KEY_VAR'
+      ) {
+        const init = node.initializer
+        const isClear = ts.isStringLiteralLike(init) && init.text === ''
+        const isSharedImport = ts.isIdentifier(init) && resolvesToSharedKeyImport(init)
+        if (!isClear && !isSharedImport) {
+          problems.push(`${file}: [ENV_KEY_VAR] must reference imported REHEARSAL_FAKE_KEY (_paidRun.mjs) or FAKE_RELAY_KEY (_relayVideoFixture.mjs), got ${init.getText(sf)}`)
+        }
+      }
+      ts.forEachChild(node, visit)
+    }
+    ts.forEachChild(sf, visit)
+  }
+  return problems
+}
+
+describe('rehearsal fake key · same shape check and single-source import enforcement', () => {
+  // 假钥匙只有两份受控正本：APIMart 演练统一从 _paidRun.mjs 导入 REHEARSAL_FAKE_KEY，
+  // 自定义中转视频夹具从 _relayVideoFixture.mjs 导入 FAKE_RELAY_KEY（保持 relay 单测与 Playwright 解耦）；
+  // 两者都必须过产品同一条 isApimartKeyCandidate，且按 [ENV_KEY_VAR] 使用点词法作用域解析真实 import 绑定。
+  it('passes the APIMart connect page key-shape check and enforces imported shared constants across every walk ENV_KEY_VAR assignment', () => {
     expect(isApimartKeyCandidate(REHEARSAL_FAKE_KEY)).toBe(true)
+    expect(isApimartKeyCandidate(FAKE_RELAY_KEY)).toBe(true)
+    expect(rehearsalEnvKeyProblems(repoRehearsalAndLoopbackWalks(), read)).toEqual([])
+  })
+
+  it('resolves lexical bindings at the usage site: catches inline literals, local constants, imported-then-shadowed blocks, and destructured overrides without false-flagging unrelated function parameters', () => {
+    const fake = {
+      'tests/ux/inline-bad.rehearsal.walk.mjs': "openPaidWalk('x', 'y', [], { env: { [ENV_KEY_VAR]: 'rehearsal-fake-key-0123456789abcdef' } })",
+      'tests/ux/inline-sk-bad.rehearsal.walk.mjs': "openPaidWalk('x', 'y', [], { env: { [ENV_KEY_VAR]: 'sk-locally-invented-fake-key' } })",
+      'tests/ux/const-bad.walk.mjs': "const FAKE_KEY = 'sk-reference-dead-link-fake-key'\nopenPaidWalk('x', 'y', [], { env: { [ENV_KEY_VAR]: FAKE_KEY } })",
+      'tests/ux/shadowed-after-import-bad.rehearsal.walk.mjs': "import { REHEARSAL_FAKE_KEY } from './_paidRun.mjs'\n{\n  const REHEARSAL_FAKE_KEY = 'sk-shadowed-after-real-import'\n  openPaidWalk('x', 'y', [], { env: { [ENV_KEY_VAR]: REHEARSAL_FAKE_KEY } })\n}",
+      'tests/ux/destructured-block-bad.rehearsal.walk.mjs': "import { REHEARSAL_FAKE_KEY } from './_paidRun.mjs'\n{\n  const { REHEARSAL_FAKE_KEY } = { REHEARSAL_FAKE_KEY: 'sk-destructured-override' }\n  openPaidWalk('x', 'y', [], { env: { [ENV_KEY_VAR]: REHEARSAL_FAKE_KEY } })\n}",
+      'tests/ux/unrelated-param-ok.rehearsal.walk.mjs': "import { REHEARSAL_FAKE_KEY } from './_paidRun.mjs'\nfunction formatKey(REHEARSAL_FAKE_KEY) { return String(REHEARSAL_FAKE_KEY) }\nformatKey('x')\nopenPaidWalk('x', 'y', [], { env: { [ENV_KEY_VAR]: REHEARSAL_FAKE_KEY } })",
+      'tests/ux/clear-ok.walk.mjs': "assertPaidRunAllowed('x', { [ENV_KEY_VAR]: '' })",
+      'tests/ux/shared-ok.rehearsal.walk.mjs': "import { REHEARSAL_FAKE_KEY } from './_paidRun.mjs'\nopenPaidWalk('x', 'y', [], { env: { [ENV_KEY_VAR]: REHEARSAL_FAKE_KEY } })",
+      'tests/ux/relay-ok.rehearsal.walk.mjs': "import { FAKE_RELAY_KEY } from './_relayVideoFixture.mjs'\nopenPaidWalk('x', 'y', [], { env: { [ENV_KEY_VAR]: FAKE_RELAY_KEY } })",
+    }
+    expect(rehearsalEnvKeyProblems(Object.keys(fake), (file) => fake[file])).toEqual([
+      "tests/ux/inline-bad.rehearsal.walk.mjs: [ENV_KEY_VAR] must reference imported REHEARSAL_FAKE_KEY (_paidRun.mjs) or FAKE_RELAY_KEY (_relayVideoFixture.mjs), got 'rehearsal-fake-key-0123456789abcdef'",
+      "tests/ux/inline-sk-bad.rehearsal.walk.mjs: [ENV_KEY_VAR] must reference imported REHEARSAL_FAKE_KEY (_paidRun.mjs) or FAKE_RELAY_KEY (_relayVideoFixture.mjs), got 'sk-locally-invented-fake-key'",
+      'tests/ux/const-bad.walk.mjs: [ENV_KEY_VAR] must reference imported REHEARSAL_FAKE_KEY (_paidRun.mjs) or FAKE_RELAY_KEY (_relayVideoFixture.mjs), got FAKE_KEY',
+      'tests/ux/shadowed-after-import-bad.rehearsal.walk.mjs: [ENV_KEY_VAR] must reference imported REHEARSAL_FAKE_KEY (_paidRun.mjs) or FAKE_RELAY_KEY (_relayVideoFixture.mjs), got REHEARSAL_FAKE_KEY',
+      'tests/ux/destructured-block-bad.rehearsal.walk.mjs: [ENV_KEY_VAR] must reference imported REHEARSAL_FAKE_KEY (_paidRun.mjs) or FAKE_RELAY_KEY (_relayVideoFixture.mjs), got REHEARSAL_FAKE_KEY',
+    ])
   })
 })
 

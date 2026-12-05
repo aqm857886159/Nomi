@@ -5,6 +5,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("electron", () => ({
   protocol: { handle: vi.fn() },
+  nativeImage: {
+    createFromPath: vi.fn(() => ({
+      isEmpty: () => false,
+      getSize: () => ({ width: 1672, height: 941 }),
+      resize: vi.fn(() => ({ toPNG: () => Buffer.from("resized-112") })),
+    })),
+  },
   net: {
     fetch: vi.fn(async (url: string) => {
       const filePath = new URL(url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
@@ -189,6 +196,10 @@ describe("curated media protocol", () => {
       const response = await handleNomiLocalRequest(new Request("nomi-local://skill-preview/curated-multi-view"));
       expect(response.status).toBe(200);
       expect(Buffer.from(await response.arrayBuffer())).toEqual(fs.readFileSync(path.join(path.dirname(record.filePath), record.curation!.preview!.path)));
+      const resized = await handleNomiLocalRequest(new Request("nomi-local://skill-preview/effect-character-three-view?w=112"));
+      expect(resized.status).toBe(200);
+      expect(resized.headers.get("Content-Type")).toBe("image/png");
+      expect(Buffer.from(await resized.arrayBuffer()).equals(Buffer.from("resized-112"))).toBe(true);
       for (const name of ["unknown", "curated-multi-view/assets/preview.jpg", "%2e%2e%2fprivate"]) {
         expect((await handleNomiLocalRequest(new Request(`nomi-local://skill-preview/${name}`))).status).toBe(404);
       }

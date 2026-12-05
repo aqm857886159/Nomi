@@ -28,6 +28,10 @@
       "symbol": "resolveBottomDockScope"
     },
     {
+      "path": "src/workbench/generation/workspaceBottomDocks.ts",
+      "symbol": "resolveCanvasStagePopoverBoundary"
+    },
+    {
       "path": "src/workbench/generationCanvas/reactFlow/useCanvasBottomDockRects.ts",
       "symbol": "useCanvasBottomDockRects"
     }
@@ -36,6 +40,7 @@
   "parity_test": "src/design/anchoredPopoverPlacement.test.ts",
   "allowed_consumers": [
     "src/workbench/generationCanvas/nodes/NodeFloatingToolbar.tsx",
+    "src/workbench/generationCanvas/nodes/NodeEffectChips.tsx",
     "src/workbench/generationCanvas/nodes/whiteboard/WhiteboardEditingToolbar.tsx",
     "src/workbench/generationCanvas/reactFlow/selectionToolbarPlacement.ts",
     "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx"

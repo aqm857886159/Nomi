@@ -1,37 +1,23 @@
 // 渲染层取提示词库的唯一入口(镜像 skillApi 的 requireDesktopRuntime 范式)。
 // 主进程已聚合+缓存;这里取全量,搜索/分类过滤是平凡纯函数,放渲染层(不重复后端逻辑)。
-import type { SkillCuration } from '../../../electron/shared/skillCuration'
-import type { UserPromptRestoreSnapshot } from '../../../electron/shared/contracts/promptLibrary'
+import type {
+  LibraryPrompt as SharedLibraryPrompt,
+  PromptMediaType,
+  PromptReferenceImage,
+  UserPromptRestoreSnapshot,
+} from '../../../electron/shared/contracts/promptLibrary'
 import { getDesktopBridge, type DesktopBridge } from '../../desktop/bridge'
 import i18n from '../../i18n'
 import { getAssistantModelPref } from '../ai/assistantModelPref'
 import { matchesLibraryQuery } from '../library/libraryDiscovery'
 import { beginUserPromptRequest, publishUserPrompts } from '../promptLibrary/userPromptList'
 
-export type PromptMediaType = 'image' | 'video'
+export type { PromptMediaType, PromptReferenceImage }
 
-export type PromptOrigin = 'public' | 'user'
+export type PromptOrigin = SharedLibraryPrompt['origin']
 
-export type PromptReferenceImage = { url: string; title?: string; sourceUrl?: string }
-
-export type LibraryPrompt = {
-  curation?: SkillCuration
-  id: string
-  title: string
-  prompt: string
-  mediaUrl: string
-  mediaType: PromptMediaType
-  promptType: PromptMediaType
+export type LibraryPrompt = Omit<SharedLibraryPrompt, 'tags'> & {
   tags: string[]
-  source: string
-  sourceId: string
-  sourceUrl: string
-  /** public=外部公开仓库(只读);user=我的库(可改可删,用户级跨项目)。 */
-  origin: PromptOrigin
-  /** 我的库条目的更新时间(ISO);public 无。 */
-  updatedAt?: string
-  /** 参考图(网页提取的截图/原图;素材面收敛 2026-07-22 随迁字段,封面 mediaUrl=首图)。 */
-  referenceImages?: PromptReferenceImage[]
 }
 
 function requireDesktopRuntime(feature: string): DesktopBridge {
@@ -48,11 +34,13 @@ function toPrompt(raw: unknown): LibraryPrompt | null {
   if (!id || !prompt) return null
   const mediaType: PromptMediaType = r.mediaType === 'video' ? 'video' : 'image'
   const promptType: PromptMediaType = r.promptType === 'video' ? 'video' : 'image'
+  const titleEn = typeof r.titleEn === 'string' && r.titleEn.trim() ? r.titleEn.trim() : undefined
   return {
     ...r,
     id,
-    curation: r.curation as SkillCuration | undefined,
+    curation: r.curation as LibraryPrompt['curation'],
     title: String(r.title ?? i18n.t('runtime.promptLibrary.untitled')),
+    titleEn,
     prompt,
     mediaUrl: String(r.mediaUrl ?? ''),
     mediaType,
@@ -151,13 +139,14 @@ export async function getTextBrain(options: { strict?: boolean } = {}): Promise<
 
 export type PromptCategory = 'all' | 'image' | 'video'
 
-/** 搜索一条提示词：标题、正文、来源、已有标签；精选条目的双语标题 / 组名都参与匹配（中文搜「转台」英文搜 "turntable" 都能中）。 */
+/** 搜索一条提示词：中英文标题、正文、来源、已有标签；精选条目的双语标题 / 组名都参与匹配（中文搜「转台」英文搜 "turntable" 都能中）。 */
 export function matchesPromptQuery(item: LibraryPrompt, keyword: string): boolean {
   return matchesLibraryQuery(
     {
       title: item.title,
       description: item.prompt,
       keywords: [
+        ...(item.titleEn ? [item.titleEn] : []),
         item.source,
         ...item.tags,
         ...([item.curation?.title['zh-CN'], item.curation?.title.en,

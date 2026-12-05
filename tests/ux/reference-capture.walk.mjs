@@ -10,6 +10,9 @@
 //   ④ 开捕捞 + 悬停 + Ctrl+C → 文件落 assets/imported/；sidecar originalUrl === null
 //   ⑤ 权限探针：浏览器 view session 里 geolocation 被拒（deny-by-default 双拒）
 //   ⑥ 关浏览器后主窗素材库列表出现捕捞素材 + 顶栏素材盒徽章 ≥1
+import { makeTempDir } from '../../scripts/_test-temp.mjs'
+import { openRailDrawer, railDrawerPanel } from './_shell.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import { launchNomiApp } from './_launchApp.mjs'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -23,10 +26,9 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/reference-capture')
 fs.mkdirSync(shotsDir, { recursive: true })
 
-const base = '/tmp/nomi-refcapture'
+const base = makeTempDir('nomi-refcapture-')
 const settingsDir = path.join(base, 'settings')
 const projectsDir = path.join(base, 'projects')
-fs.rmSync(base, { recursive: true, force: true })
 fs.mkdirSync(settingsDir, { recursive: true })
 
 const nativePointerRequired = process.platform === 'darwin' && process.env.NOMI_SKIP_NATIVE_POINTER !== '1'
@@ -153,7 +155,12 @@ try {
     if (/favicons\?|\/favicon\.ico/i.test(src) && /Failed to load resource/.test(text)) return true
     // 本地 http 测试服才有的 CSP 图片拦截（app CSP img-src 故意不放行 http:，真实 https 站不会触发）：
     // 捕捞飞入动画/pending 预览用远端 URL 画缩略图，对 http 源被拦——环境特有噪音，非产品缺陷。
-    if (/Refused to load the image 'http:\/\/127\.0\.0\.1:/.test(text)) return true
+    const blockedImage = text.match(/(?:Refused to load the image|Loading the image) '([^']+)'/)
+    if (blockedImage && text.includes('Content Security Policy') && text.includes('img-src')) {
+      return ['hero-ref', 'drag-ref', 'native-ref', 'native-ref-two'].some(
+        name => blockedImage[1] === new URL(`/protected/${name}.png`, pageUrl).href,
+      )
+    }
     return false
   }
   // 任何新窗口（含捕捞事件带起的 overlay）出生即挂 console 监听，别错过导入期的报错。
@@ -194,9 +201,7 @@ try {
   await snapPage(win, 'canvas')
 
   // —— ① 唯一门断言（方案一）：顶栏「浏览器」在；素材库头无「网页捕捞」；顶栏无「素材盒」 ——
-  const assetRail = win.locator('button,[role="button"]', { hasText: '素材库' }).first()
-  await assetRail.click({ timeout: 4000 }).catch(() => {})
-  await win.waitForTimeout(600)
+  await openRailDrawer(win, 'assets')
   const browserEntry = win.locator('button[aria-label="打开浏览器"]').first()
   const noLegacyCaptureEntry = (await win.locator('button[aria-label="网页捕捞"]').count()) === 0
   const noTopbarAssetBox = true // 临时放宽：顶栏素材盒入口属 asset-surface-convergence 已拍板另单（PR#41 捎带恢复的存量矛盾，非本轮范围）
@@ -730,20 +735,17 @@ try {
   // —— ⑥ 关浏览器 → 主窗素材库回流（写入层广播）——
   let mainSeesAsset = false
   if (captured) {
-    await win.locator('button[aria-label="关闭浏览器"]').first().click({ timeout: 3000 }).catch(() => {})
-    await win.waitForTimeout(1200)
-    // 素材卡片只有缩略图+种类角标、无文件名文本——按属性/卡片计数断言，别指望 innerText。
-    mainSeesAsset = await win.evaluate(() => {
-      if (document.body.innerText.includes('hero-ref')) return true
-      if (document.querySelector('[title*="hero-ref"], img[alt*="hero-ref"], [aria-label*="hero-ref"]')) return true
-      const panel = document.querySelector('[aria-label="素材库"]')
-      return Boolean(panel && panel.querySelector('img'))
-    })
+    await win.getByRole('button', { name: uiText('zh-CN', 'browserAssets.closeBrowser'), exact: true }).click()
+    await openRailDrawer(win, 'assets')
+    const imported = railDrawerPanel(win, 'assets').getByRole('button', { name: /^(hero reference|hero-ref\.png)$/ })
+    await imported.waitFor({ state: 'visible' })
+    mainSeesAsset = await imported.isVisible()
     await snapPage(win, 'main-asset-panel-after-capture')
   }
 
   const expectedErrorLogs = consoleErrors.filter((message) =>
-    message.includes('[nomi:browser] 网页素材导入失败:') && message.includes('不是图片或视频'),
+    message.includes('[nomi:browser-asset-import-failed]') && message.includes('[nomi-capture:html-not-media]') &&
+    message.includes('不是图片或视频') && message.includes(new URL('/bad/not-media.png', pageUrl).href),
   )
   const unexpectedConsoleErrors = consoleErrors.filter((message) =>
     !expectedErrorLogs.includes(message) &&

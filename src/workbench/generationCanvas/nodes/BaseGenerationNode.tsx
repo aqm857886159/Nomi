@@ -101,6 +101,9 @@ function BaseGenerationNodeImpl({
   const composerWanted = selected && !isMultiSelectActive && !readOnly && !versionGridOpen && !attachedPanelOpen && nodeHasGenerationComposer(node.kind)
   const composerMounted = React.useDeferredValue(composerWanted)
   const [belowRowSpace, setBelowRowSpace] = React.useState(0)
+  const [hovered, setHovered] = React.useState(false)
+  const [focusedWithin, setFocusedWithin] = React.useState(false)
+  const showHoverTimelineHandle = !readOnly && (hovered || focusedWithin)
   const labelCovered = useLabelCoveredByVersionGrid(
     node.id,
     { x: node.position.x, y: node.position.y, width: visualSize.width, height: visualSize.height },
@@ -133,11 +136,17 @@ function BaseGenerationNodeImpl({
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
+      onMouseEnter={readOnly ? undefined : () => setHovered(true)}
+      onMouseLeave={readOnly ? undefined : () => setHovered(false)}
+      onFocus={readOnly ? undefined : () => setFocusedWithin(true)}
+      onBlur={readOnly ? undefined : (event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocusedWithin(false)
+      }}
       onPointerEnter={videoPreview.onPointerEnter}
       onPointerLeave={videoPreview.onPointerLeave}
     >
       {feedback ? <p role="status" className="absolute inset-x-0 bottom-0 z-[15] m-0 bg-nomi-paper px-2 py-1 text-caption text-nomi-ink-60">{feedback}</p> : null}
-      <NodeLabelRow>
+      <NodeLabelRow reserveTimelineHandle={showHoverTimelineHandle && !(selected && !isMultiSelectActive)}>
         <NodeShotLabel node={node} shotRole={shotIdentity.shotRole}>
           {(!isCardKind && !isTextKind) || hasEmptyCardLabel({ isCardKind, isTextKind, hasResult, contentJson: node.contentJson })
             ? <NodeInlineImageTitle nodeId={node.id} value={node.title || ''} readOnly={readOnly} />
@@ -169,7 +178,7 @@ function BaseGenerationNodeImpl({
         <NodeSampleRow node={node} onFeedback={reportFeedback} readOnly={readOnly} onSpace={composerWanted ? setBelowRowSpace : undefined} />
       ) : null}
 
-      {!readOnly ? <NodeHoverTimelineHandle nodeId={node.id} readOnly={readOnly} /> : null}
+      {showHoverTimelineHandle ? <NodeHoverTimelineHandle nodeId={node.id} readOnly={readOnly} /> : null}
       <ProductionShotOverlays reportFeedback={reportFeedback} node={node} selected={selected && !isMultiSelectActive} />
       {composerWanted && composerMounted ? (
         <NodeBelowRowSpace.Provider value={belowRowSpace}>

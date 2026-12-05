@@ -248,6 +248,7 @@ export function UpdateDialogCard({
       onClose={onClose ?? noop}
       centered
       size={540}
+      innerScroll
       withinPortal={false}
       closeOnClickOutside={false}
       closeOnEscape={false}
@@ -355,7 +356,7 @@ export function UpdateDialogCard({
       }
     >
       <div
-        className="pt-4"
+        className="flex min-h-0 flex-1 flex-col pt-4"
         ref={(element) => {
           const dialog = element?.closest<HTMLElement>('[role="dialog"]') ?? null
           if (typeof dialogRef === 'function') dialogRef(dialog)
@@ -364,8 +365,12 @@ export function UpdateDialogCard({
       >
         {view === 'available' ? (
           <>
-            <DigestGroups digest={digest} />
-            <TrustMetaStrip sizeLabel={sizeLabel} />
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              <DigestGroups digest={digest} />
+            </div>
+            <div className="shrink-0">
+              <TrustMetaStrip sizeLabel={sizeLabel} />
+            </div>
           </>
         ) : null}
 

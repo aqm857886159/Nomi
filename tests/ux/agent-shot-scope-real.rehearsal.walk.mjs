@@ -13,7 +13,7 @@ import { BRAIN } from './_agentVideoPaid.mjs'
 import { GENERATE, TURNS } from './_agentShotScopeScore.mjs'
 import { runShotScopeJourney, shotScopeEvidence, writeShotScopeEvidence } from './_agentShotScopeSteps.mjs'
 import { ENV_KEY_VAR } from './_paidEnvKey.mjs'
-import { openPaidWalk } from './_paidRun.mjs'
+import { REHEARSAL_FAKE_KEY, openPaidWalk } from './_paidRun.mjs'
 import { flattenRequestText } from './agent-runtime-fixture.mjs'
 import { createRuntimeWalk, toolNames } from './agent-runtime-walk-support.mjs'
 
@@ -21,7 +21,7 @@ import { createRuntimeWalk, toolNames } from './agent-runtime-walk-support.mjs'
 process.env.NOMI_WALK_UNPRICED_MODEL = '1'
 
 const SCRIPT = 'agent-shot-scope-real.rehearsal.walk.mjs'
-const FAKE_KEY = 'rehearsal-fake-key-0123456789abcdef'
+const FAKE_KEY = REHEARSAL_FAKE_KEY
 const IMAGE = { vendorKey: 'apimart', modelKey: 'gemini-3.1-flash-image-preview' }
 const SHOT_SCOPE_BUILD_MARKER = 'call generate again with shotIds naming them'
 const MODEL = `${IMAGE.modelKey}@${IMAGE.vendorKey}`
