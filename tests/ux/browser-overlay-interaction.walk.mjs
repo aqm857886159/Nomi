@@ -11,18 +11,20 @@
 // 修=溢出整窗的模态在场时热区扩到整窗。本走查断言修复生效 + 顺带遍历浮层控件。
 //
 // 用法: pnpm build && node tests/ux/browser-overlay-interaction.walk.mjs
+import { uiText } from './full-walk/invariants.mjs'
 import { launchNomiApp } from './_launchApp.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { makeTempDir } from '../../scripts/_test-temp.mjs'
+import { expect } from './_assert.mjs'
 import { newProjectEntry } from './_shell.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/browser-overlay')
 fs.mkdirSync(shotsDir, { recursive: true })
 
-const base = '/tmp/nomi-overlay-walk'
-fs.rmSync(base, { recursive: true, force: true })
+const base = makeTempDir('nomi-overlay-walk-')
 fs.mkdirSync(path.join(base, 'projects'), { recursive: true })
 const uploadPath = path.join(base, 'walk-upload.png')
 fs.writeFileSync(uploadPath, Buffer.from(
@@ -64,17 +66,27 @@ try {
   await win.waitForTimeout(1200)
 
   // 打开浏览器 → 打开素材盒浮层
-  await win.evaluate(() => window.dispatchEvent(new CustomEvent('nomi-open-browser')))
-  await win.waitForTimeout(1800)
-  results.browserOpen = await win.locator('input[aria-label="地址栏"]').first().waitFor({ state: 'visible' }).then(() => true, () => false)
-  await win.evaluate(() => window.dispatchEvent(new CustomEvent('nomi-browser-asset-popover-open', { detail: { opened: true } })))
-  let overlay = null
-  for (let i = 0; i < 12 && !overlay; i++) {
-    await win.waitForTimeout(400)
-    overlay = app.windows().find((p) => p.url().includes('browser-asset-overlay')) || null
-  }
-  results.overlayOpen = Boolean(overlay)
-  if (!overlay) throw new Error('overlay window never appeared')
+  await win.getByRole('button', { name: uiText('zh-CN', 'appBar.openBrowser'), exact: true }).click()
+  const address = win.getByRole('textbox', { name: '地址栏' })
+  await expect(address).toBeVisible()
+  results.browserOpen = await address.isVisible()
+  // The quiet launcher parks every native window. Record the coordinates the
+  // product actually requested, before the launcher moves the overlay offscreen.
+  await app.evaluate(({ app }) => {
+    app.on('browser-window-created', (_event, window) => {
+      const setBounds = window.setBounds.bind(window)
+      window.setBounds = (bounds, ...rest) => {
+        window.__walkRequestedBounds = { ...bounds }
+        return setBounds(bounds, ...rest)
+      }
+    })
+  })
+  await win.getByRole('button', { name: uiText('zh-CN', 'browserAssets.openAssetBox'), exact: true }).click()
+  const findOverlay = () => app.windows().find(page => page.url().includes('browser-asset-overlay'))
+  await expect.poll(() => Boolean(findOverlay())).toBe(true)
+  const overlay = findOverlay()
+  await expect(overlay.getByRole('dialog', { name: '素材盒', exact: true })).toBeVisible()
+  results.overlayOpen = true
   overlay.on('console', (m) => { if (m.type() === 'error') consoleErrors.push('overlay: ' + m.text()) })
   overlay.on('pageerror', (e) => consoleErrors.push('overlay pageerror: ' + e.message))
   await overlay.waitForTimeout(1200)
@@ -82,7 +94,10 @@ try {
   const overlayScreen = async () =>
     app.evaluate(({ BrowserWindow }) => {
       const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('browser-asset-overlay'))
-      return w ? w.getContentBounds() : null
+      if (!w?.__walkRequestedBounds) return null
+      const { x, y } = w.__walkRequestedBounds
+      const { width, height } = w.getContentBounds()
+      return { x, y, width, height }
     })
   const cardRectScreen = async () => {
     const org = await overlayScreen()
@@ -273,7 +288,7 @@ try {
   await overlay.waitForTimeout(250)
   results.searchFilters = await overlay.getByText('没有匹配的素材', { exact: false }).first().waitFor({ state: 'visible' }).then(() => true, () => false)
   await search.fill('')
-  await overlay.locator('input[aria-label="选择素材文件"]').setInputFiles(uploadPath)
+  await overlay.getByRole('dialog', { name: '素材盒', exact: true }).drop({ files: uploadPath })
   await overlay.waitForTimeout(1200)
   results.uploadWorks = await overlay.getByText('walk-upload.png', { exact: false }).first().waitFor({ state: 'visible' }).then(() => true, () => false) ||
     await overlay.locator('[data-browser-asset-tile]').first().waitFor({ state: 'visible' }).then(() => true, () => false)
