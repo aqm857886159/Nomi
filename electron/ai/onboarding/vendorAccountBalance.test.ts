@@ -7,6 +7,7 @@ import { deriveCredentialBinding } from "../../catalog/credentialBinding";
 import type { CatalogState } from "../../catalog/types";
 import { userVendorBaseUrl } from "../../catalog/userVendorBase";
 import { setProductionRunE2eFixturePackagedState } from "../../shared/productionRunE2eFixtureGate";
+import { guardTestNetworkUrl } from "../../testNetworkGuard";
 import { codeDeclaredFallbackOrigins, resetVendorBaseFallbackForTests } from "../../vendor/vendorBaseFallback";
 import { checkVendorAccountBalance, parseVendorAccountBalance, readVendorAccountBalance } from "./vendorAccountBalance";
 
@@ -366,7 +367,6 @@ describe("onboarding balance diagnostics", () => {
 
         // 2b. Turning off ONLY NOMI_TEST_NETWORK_GUARD="0" (even with redirects and all 3 E2E flags "1"):
         //     guardTestNetworkUrl leaves the official target unredirected, so loopback server receives 0 new hits.
-        const { guardTestNetworkUrl } = await import("../../testNetworkGuard");
         stubAllFixtureSwitches({
           e2e: "1",
           productionFixture: "1",
