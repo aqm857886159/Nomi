@@ -333,6 +333,6 @@ export function selectionEvidence({ script, mode, startedAt, journey, walk, fail
     rounds: journey.rounds ?? [],
     spend: { text: walk.report.spend?.text ?? null, mediaCalls: walk.report.spend?.media?.length ?? null },
     networkBlocked: walk.report.networkBlocked ?? [],
-    walkOutputDir: walk.report.outputDir ? path.relative(REPO_ROOT, walk.report.outputDir) : null,
+    walkOutputDir: walk.report.outputDir ? path.basename(walk.report.outputDir) : null,
   }
 }

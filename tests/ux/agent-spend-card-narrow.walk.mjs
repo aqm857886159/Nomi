@@ -17,7 +17,7 @@
 import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { MIN_WINDOW } from './_minWindow.mjs'
-import { AGENT_PANEL, CANVAS_ADD_BAR, COLLAPSE_BUTTON } from './_shell.mjs'
+import { AGENT_PANEL, CANVAS_ADD_BAR, COLLAPSE_BUTTON, ensureAgentPanelOpen } from './_shell.mjs'
 import {
   CARD_PRIMARY, POINTER, armCanvasBridges, canvasHighlightOf, canvasNode, createPresenter, offerRows, pointerAway, pointerFace,
   pointerOf, primaryLabel, say, seenHighlights, shotNodes, watchCanvasHighlights,
@@ -398,6 +398,8 @@ try {
   const project = await walk.newProject()
   walk.report.projectId = project.projectId
   await openCanvas(win)
+  // #1769 起生成页默认停靠右侧；窄窗浮窗走查专门验证用户切为浮窗后的让位 / 回到对话 / 跨宽保持，先在宽窗切到浮窗。
+  await ensureAgentPanelOpen(win, '将生成页 Agent 切到浮窗形态', { form: 'float' })
   const noShare = win.getByRole('button', { name: '不分享', exact: true }).first()
   if (await noShare.isVisible().catch(() => false)) await noShare.click()
   walk.report.window = await walk.resizeWindow(MIN_WINDOW.width, MIN_WINDOW.height)

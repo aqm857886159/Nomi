@@ -71,13 +71,16 @@ it('keeps fixture text alongside authorized images while disabling other images'
   const other = { vendorKey: 'other', modelKey: 'image', kind: 'image', enabled: true }
   const rows = [image, text, other]
   const previous = globalThis.window
-  globalThis.window = { nomiDesktop: { modelCatalog: {
+  const events = []
+  globalThis.window = { dispatchEvent: event => events.push(event.type), nomiDesktop: { modelCatalog: {
     listModels: async () => rows,
     upsertModel: update => Object.assign(rows.find(row => row.vendorKey === update.vendorKey && row.modelKey === update.modelKey), update),
   } } }
   try {
     await expect(lockSpendToModels({ evaluate: (fn, arg) => fn(arg) }, [image])).resolves.toBe(1)
     expect([text.enabled, image.enabled, other.enabled]).toEqual([true, true, false])
+    // 2026-12-05：关完要像设置页一样通知渲染层，模型菜单才不会继续列启动时缓存的已停用模型（主进程这条写口不广播）。
+    expect(events).toEqual(['nomi-model-catalog-changed'])
   } finally {
     if (previous === undefined) delete globalThis.window
     else globalThis.window = previous
