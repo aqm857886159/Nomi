@@ -29,7 +29,10 @@ export function pruneRetiredBuiltins(models: Model[], mappings: Mapping[], retir
   }
   for (let i = mappings.length - 1; i >= 0; i -= 1) {
     const mapping = mappings[i];
-    if (legacyIds.has(mapping.id) || (mapping.id.startsWith("seed-") && isRetiredModel(mapping.vendorKey, mapping.modelKey))) {
+    // 盘上目录只核「是 JSON 对象」（catalogFileAccess.readCatalogFile），老文件 / 手改过的路由可能没有 id——那就不是我们种的，不碰。
+    const id: unknown = mapping.id;
+    const seeded = typeof id === "string" && id.startsWith("seed-");
+    if ((typeof id === "string" && legacyIds.has(id)) || (seeded && isRetiredModel(mapping.vendorKey, mapping.modelKey))) {
       mappings.splice(i, 1);
       changed = true;
     }

@@ -84,6 +84,13 @@ describe("2026-12-05 那一批：老装机摘行回放", () => {
       .toEqual(["apimart:gemini-3.8-flash"]);
   });
 
+  it("盘上没有 id 的路由（老文件 / 手改）不让启动对账崩，也不被摘", () => {
+    const state = oldInstall();
+    const noId = { vendorKey: "apimart", taskKind: "text_to_image", modelKey: "gemini-2.5-flash-image-preview", enabled: true } as unknown as CatalogState["mappings"][number];
+    const next = applyBuiltinSeeds({ ...state, mappings: [...state.mappings, noId] }, NOW).state;
+    expect(next.mappings).toContain(noId);
+  });
+
   it("反例：什么都不摘时（空表）老装机的五行原样留着——证明上面那条红得起来", () => {
     const state = oldInstall();
     const models = [...state.models];
