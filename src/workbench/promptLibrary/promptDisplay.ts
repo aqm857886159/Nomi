@@ -18,7 +18,6 @@ export function isUntitledPrompt(title: string | undefined): boolean {
 type LocalizedText = { readonly 'zh-CN': string; readonly en: string }
 /** getter 只消费 curation 的 title/group 两个双语字段；用最小结构而非整个 SkillCuration，调用方免带全量。 */
 type CurationTexts = { curation?: { title?: LocalizedText; group?: LocalizedText } }
-type BilingualTitle = { titleEn?: string }
 
 /**
  * 按当前界面语言取 curation 的双语字段(2026-09-10 走查反馈:数据里 title/summary/group 本就
@@ -32,7 +31,7 @@ function pickLocalized(value: LocalizedText | undefined): string {
 }
 
 /** 卡片/悬浮框上显示的标题:精选条目按界面语言取 curation 双语标题;内置包非中文取 titleEn;未命名走本地化占位;其余用用户自己起的名。 */
-export function promptDisplayTitle(prompt: Pick<LibraryPrompt, 'title'> & BilingualTitle & CurationTexts): string {
+export function promptDisplayTitle(prompt: Pick<LibraryPrompt, 'title' | 'titleEn'> & CurationTexts): string {
   const localized = pickLocalized(prompt.curation?.title)
   if (localized) return localized
   if (!i18n.language?.startsWith('zh')) {

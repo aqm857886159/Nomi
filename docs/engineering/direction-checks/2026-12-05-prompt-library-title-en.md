@@ -16,7 +16,7 @@
 
 ### 2. 为什么这一类会一直出现
 
-Nomi 的提示词库条目分三源：`user`（用户自建，标题不翻译）、`builtin-curated-effects`（带双语 `curation` 的 44 条效果）、以及 `builtin-expressions`（`builtinExpressionPack.json` 25 条静态 JSON，无 `curation`）。分组层 `libraryGroup`（`src/workbench/library/libraryGroups.ts:13-21`）已为无 `curation` 的内置包做了双语分组名且保持 `source:builtin-expressions` 稳定 ID；但标题层 `promptDisplayTitle`（`promptDisplay.ts:34-38`）只读 `prompt.curation?.title` 与 `isUntitledPrompt`，漏掉了无 `curation` 的内置双语条目这一象限。
+Nomi 的提示词库条目按来源分四类：`user`（用户自建，标题不翻译）、`builtin-curated-effects`（带双语 `curation` 的 44 条效果）、`builtin-expressions`（`builtinExpressionPack.json` 25 条静态 JSON，无 `curation`）以及还有外部公开源（`promptSources` 拉取与磁盘缓存）。分组层 `libraryGroup`（`src/workbench/library/libraryGroups.ts:13-21`）已为无 `curation` 的内置包做了双语分组名且保持 `source:builtin-expressions` 稳定 ID；但标题层 `promptDisplayTitle`（`promptDisplay.ts:34-38`）只读 `prompt.curation?.title` 与 `isUntitledPrompt`，漏掉了无 `curation` 的内置双语条目这一象限。
 
 #### 三条体验铁律
 
@@ -28,7 +28,7 @@ Nomi 的提示词库条目分三源：`user`（用户自建，标题不翻译）
 |---|---|
 | 英文界面下打开「提示词库」，25 条表情预设标题全部泄漏中文 CJK | `node tests/ux/i18n-sweep.walk.mjs` |
 | 若硬塞伪 `curation` 对象，`libraryGroup` 第 15 行会把分组 ID 从 `source:builtin-expressions` 改成 `category:...`，破坏分组折叠契约 | `npx vitest run src/workbench/library/libraryGroups.test.ts` 与 `node tests/ux/library-layout.walk.mjs` |
-| 后续新增内置静态 JSON 包若只填 `title`，相同英文泄漏在所有 `promptDisplayTitle` 消费方同步重现 | `npx vitest run src/workbench/promptLibrary/promptDisplay.test.ts` |
+| 后续新增内置静态 JSON 包若只填 `title`，相同英文泄漏在所有 `promptDisplayTitle` 消费方同步重现（当前已以 `builtinExpressionPack.json` 含中英与分组单测兜底） | `npx vitest run src/workbench/promptLibrary/promptDisplay.test.ts`（当前 `builtinExpressionPack.json` 含中英与分组单测） |
 
 ### 4. 靶子独立性检查
 

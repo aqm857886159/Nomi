@@ -104,7 +104,7 @@ try {
     for (const [where, kind, theme] of STATES) {
       const state = where.state[locale]
       if (!state) continue
-      await page.goto(`${BASE}/design-lab.html?screen=${where.screen}&frame=1&state=${state}&scheme=${theme}`, { waitUntil: 'networkidle' })
+      await page.goto(`${BASE}/design-lab.html?screen=${where.screen}&frame=1&state=${state}&scheme=${theme}`, { waitUntil: 'networkidle', timeout: stationTimeout({ operations: 8 }) })
       await page.waitForFunction(() => window.__designLabReady === true, null, { timeout: stationTimeout() })
       // token 翻转带 transition，不等就会读到 / 拍到插值中的那一帧（灰不灰、蓝不蓝）。
       await page.waitForTimeout(400)
@@ -284,14 +284,20 @@ try {
       failures.push(`${theme}：主按钮圆角不一样（反问 ${ask.primary.radius} / 付费 ${spend.primary.radius}）——按钮族要同一套`)
     }
     // 拍板真源：反问卡 / 确认卡主按钮为 size="sm" (28px)，付费条为 size="md" (32px)（见 SpendAskSplit.board.json & nomi-agent-interaction.md §8.1）
-    if (ask.primary && approval?.primary && ask.primary.height !== approval.primary.height) {
-      failures.push(`${theme}：反问卡与确认卡主按钮高度不一致（反问 ${ask.primary.height} / 确认 ${approval.primary.height}）`)
-    }
-    if (ask.primary && ask.primary.height !== 28) {
-      failures.push(`${theme}：反问卡主按钮高度应为 28px（size="sm"），实测 ${ask.primary.height}`)
-    }
-    if (spend.primary && spend.primary.height !== 32) {
-      failures.push(`${theme}：付费卡主按钮高度应为 32px（size="md"），实测 ${spend.primary.height}`)
+    if (!approval || approval.missing) {
+      failures.push(`${theme}：确认卡缺失，无法核对主按钮高度`)
+    } else if (!ask.primary || !approval.primary || !spend.primary) {
+      failures.push(`${theme}：存在未量到 primary 主按钮的卡片（ask=${Boolean(ask.primary)}, approval=${Boolean(approval.primary)}, spend=${Boolean(spend.primary)}）`)
+    } else {
+      if (ask.primary.height !== approval.primary.height) {
+        failures.push(`${theme}：反问卡与确认卡主按钮高度不一致（反问 ${ask.primary.height} / 确认 ${approval.primary.height}）`)
+      }
+      if (ask.primary.height !== 28) {
+        failures.push(`${theme}：反问卡主按钮高度应为 28px（size="sm"），实测 ${ask.primary.height}`)
+      }
+      if (spend.primary.height !== 32) {
+        failures.push(`${theme}：付费卡主按钮高度应为 32px（size="md"），实测 ${spend.primary.height}`)
+      }
     }
     if (ask.composerGap !== null && spend.composerGap !== null && ask.composerGap !== spend.composerGap) {
       failures.push(`${theme}：卡与 composer 的间距不一样（反问 ${ask.composerGap} / 付费 ${spend.composerGap}）`)

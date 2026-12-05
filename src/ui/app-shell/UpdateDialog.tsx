@@ -257,9 +257,6 @@ export function UpdateDialogCard({
       closeButtonProps={{ 'aria-label': t('common.close') }}
       // 对话框的名字 = 标题一句（外壳放进 Modal.Title）；标志、版本胶囊和副标走标题栏插槽，摆在名字旁边、不进名字。
       title={title}
-      // withinPortal={false} 时，Mantine 默认的 100dvh 上限会按外层视口算，大于含 transform 的舞台高度（800px）；
-      // 收成 100% 后始终贴合 Modal.inner 自身扣除上下留白后的高度，保证长摘要只滚中间区、头尾固定在视口内。
-      styles={{ root: { '--modal-content-max-height': '100%' } as React.CSSProperties }}
       classNames={{
         header: cn('border-b border-nomi-line-soft', isHeroHeader && 'bg-nomi-ink-05 items-start'),
         title: 'block m-0 text-title font-semibold text-nomi-ink',
