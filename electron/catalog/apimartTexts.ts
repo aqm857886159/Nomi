@@ -101,8 +101,19 @@ const SAW_IMAGE_20261108 = {
  * 官方文档写明「工具调用必须走 Responses」的行（OpenAI 迁移指南 https://developers.openai.com/api/docs/guides/migrate-to-responses ：
  * "GPT-6 Astra and GPT-6.1 Sol require the Responses API for tool calling"；推理条目要原样回放，`store: false` 下每条自带 `encrypted_content`）。
  * 协议只写在这一格行声明（`meta.textProtocol`），运行时不按名字认。2026-11-08 那次一问一个走的是 Chat，不是这条协议，所以这条路还没真跑过（`liveCall: 未`）。
+ *
+ * 推理档位表照抄模型能力的主人——pi 内置目录（pi-ai dist/providers/data/openai.json 同名两行，各家中转一致）：
+ * 关不掉、没有「最小」（OpenAI 推理指南：GPT-6.1 Sol 不支持 none / minimal，GPT-6 Astra 不支持 none），有 xhigh / max。
+ * 12-05 之前只写 `reasoning: true`，pi 就按默认给出「关 / 最小 / 低 / 中 / 高」：「关」按下去模型照样按默认档推理，
+ * 「最小」上游不认，xhigh / max 又没有。和 pi 分叉由 piReasoningParity.test.ts 拦。
+ * 不加 `compat.supportsMidConvoEffort`：那是 OpenAI 一方的写法（档位走 configuration_update 条目），pi 给第三方中转
+ * 都不加；APIMart 12-05 真跑对请求顶层的 `reasoning.effort` 原样回显。
  */
-const ASTRA_SOL_META = { textProtocol: "openai-responses", reasoning: true } as const;
+const ASTRA_SOL_META = {
+  textProtocol: "openai-responses",
+  reasoning: true,
+  thinkingLevelMap: { off: null, minimal: null, low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" },
+} as const;
 const unrunOnResponses = (modelKey: string): ApimartTextEvidence => ({ ...unrun(modelKey), protocolDoc: RESPONSES_PROTOCOL_DOC });
 /** 协议页 + 价目 + 2026-11-08 真调用通过；`sawImage` = 同一次带图也读出来了。 */
 const asked = (modelKey: string, modelDoc?: string, sawImage?: "sawImage"): ApimartTextEvidence => ({
