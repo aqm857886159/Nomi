@@ -105,7 +105,7 @@
 ## 实现记录（第 4 刀：口子 ①「关 = 不发参数」，12-05 晚，分支 `claude/builtin-reasoning-levels`）
 
 照第 6 节 (a) 写明的连带改动收口子 ①，不是沿原方向再补：
-- 不在 `sdkModelForCall` 里再猜「夹出来的 off 是哪种」：pi-agent-core 把「关」投成 `reasoning: undefined`（`agent.js:310`、`agent-loop.js:105,138`），到 `streamSimple` 时和「调用方没提档」分不开。lane 的档只有一个主人（`laneThinkingStart`），所以在 lane 唯一接缝 `laneProviderGuard.mts` 的 `createLaneStreamFn` 把「关」显式补成 `reasoning: 'off'`；`laneModelProvider.mts` 的判据从「夹档后是不是关」删成「提没提档」。提了（含关）就整交 pi，由 pi 发 `map.off`；没提档的文本任务 / 单发 / 流式照旧摘成普通请求。
+- 不在 `sdkModelForCall` 里再猜「夹出来的 off 是哪种」：pi-agent-core 把「关」投成 `reasoning: undefined`（`agent.js:310`、`agent-loop.js:105,138`），到 `streamSimple` 时和「调用方没提档」分不开。照 pi 的约定（`SimpleStreamOptions.reasoning` 的类型不收 `'off'`），`undefined` 就是「关」，所以 provider 的 `streamSimple` 不再摘，由 pi 发 `map.off`；「没提档 = 普通请求」只属于一次性调用，挪到它唯一的主人 `callModelOnce`（laneModelCall.mts）里，交给 pi 不推理的那份模型（`withoutReasoning`）。第一版曾在 lane 接缝补 `reasoning: 'off'`，越过 pi 的类型约定，被 CI 的 electron 构建拦下，已改。
 - 预测 2 兑现成测试：`laneModelDeclaration.test.ts`「Agent lane · … 选了「关」」在旧代码上两条协议都红（`expected undefined to be 'none'`），新代码上绿；对拍金样逐字节不变（今天内置没有一行声明了 `off` 字符串）。
 - 能力声明那一侧（第 2 节「能力」）：`piReasoningParity.test.ts` 改成按行点名出品方主人，「关」必须写明，照抄一张「关」没写的表也红（DeepSeek V4 Pro）。
 - 预测 1 仍在：Kimi K3、GLM 5.3 的出品方表没有「中」，按 #1791 新对话会被 pi 夹到「高」。逐行声明前交协调定（设计卡 `docs/plan/2026-12-05-builtin-reasoning-levels.md`）。

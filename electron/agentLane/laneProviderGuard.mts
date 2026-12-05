@@ -35,7 +35,6 @@ import { createAssistantMessageEventStream, type Api, type AssistantMessage,
 import { observeNativeStream, type NativeClock } from './laneStreamObserver.mjs';
 import { LANE_VENDOR_FAILURE_DIAGNOSTIC } from '../shared/agentLane/laneAssistantFault.js';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
-import type { LaneThinkingLevel } from '../shared/agentLane/laneContracts.js';
 
 /** 一条流的三个预算。**没有默认值**：忘了配就是没有看门狗，而那正是 09 月的 bug。 */
 export interface NomiStreamGuard {
@@ -290,15 +289,10 @@ function unwrapNonObjectToolCallArgs(message: AssistantMessage): AssistantMessag
 export function createLaneStreamFn(
   models: Models,
   options: OpenLaneOptions,
-  getThinkingLevel: () => LaneThinkingLevel,
 ): NonNullable<AgentOptions['streamFn']> {
   return (chosenModel, ctx, streamOpts) => {
     const rawStream = models.streamSimple(chosenModel, ctx, {
       ...streamOpts,
-      // pi-agent-core 把「关」投成 `reasoning: undefined`（agent.js createLoopConfig / agent-loop.js），到 streamSimple 时
-      // 「用户选了关」和「调用方没提档」是同一个值。lane 的档只有一个主人（laneThinkingStart），这里把「关」原样补回，
-      // 下游（laneModelProvider）才分得清：选了关 = 照 pi 发 `thinkingLevelMap.off`（真关）；没提档 = 普通请求。
-      ...(streamOpts?.reasoning === undefined && getThinkingLevel() === 'off' ? { reasoning: 'off' as const } : {}),
       onPayload: async (payload, selectedModel) => {
         const rewritten = options.input ? options.input.rewritePayload(payload, selectedModel.api) : payload;
         return (await streamOpts?.onPayload?.(rewritten, selectedModel)) ?? rewritten;

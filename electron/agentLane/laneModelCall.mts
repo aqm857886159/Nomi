@@ -13,7 +13,7 @@
 //   · 取消：signal 直达 SDK，pi 对 aborted 永不重试。
 // 本模块之外不许再调 `streamSimple` / `stream`（check:llm-stream-owner 门岗）。
 import { createModels } from '@earendil-works/pi-ai';
-import { createNomiProvider, prewarmProviderProtocols } from './laneModelProvider.mjs';
+import { createNomiProvider, prewarmProviderProtocols, withoutReasoning } from './laneModelProvider.mjs';
 import { LANE_STREAM_WATCHDOG, MODEL_CALL_CEILING_MS } from './laneProviderGuard.mjs';
 import { MODEL_CALL_CEILING_ERROR, type CallModelOnce, type ModelCallOptions, type ModelCallResult, type PrewarmModelCall } from '../shared/agentLane/modelCallPort.js';
 
@@ -35,7 +35,9 @@ export const callModelOnce: CallModelOnce = async (options: ModelCallOptions): P
   const models = createModels({ credentials });
   models.setProvider(provider);
   signal.throwIfAborted();
-  const stream = models.streamSimple(model, {
+  // 一次性调用不选档：交给 pi 的是不推理的那份模型，请求就是普通请求（声明了推理的行也一样）。
+  // 不能靠 `reasoning: undefined` 表达——照 pi 的约定那是「关」，pi 会发档位表的 off。
+  const stream = models.streamSimple(withoutReasoning(model), {
     ...(options.systemPrompt ? { systemPrompt: options.systemPrompt } : {}),
     messages: [{ role: 'user', content: options.content, timestamp: Date.now() }],
     tools: [],

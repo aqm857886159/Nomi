@@ -54,7 +54,7 @@ Chat 页没写推理参数。`thinking` 只写在 Messages 原生接口上，而
 ## ★0 先查别人
 
 - `pi-ai dist/api/openai-completions.js:652-661`：通用格式选档就发 `reasoning_effort = 表[档]`；「关」只在 `表.off` 是字符串时发，没写就什么都不发 · **改了**：第 ③ 条规则，「关」没写的行不许声明（DeepSeek V4 Pro、MiniMax M3、Claude Haiku 因此落选）。
-- `pi-agent-core dist/agent.js:310`、`agent-loop.js:105,138`：pi 把「关」投成 `reasoning: undefined`，靠协议层发 `表.off` 来真关 · **改了**：我们在 `sdkModelForCall` 把「没提档」摘成普通请求，「关」也一起被摘掉了。现在 lane 在接缝（`createLaneStreamFn`）把「关」显式补回，文本任务这些「没提档」的调用方不变。
+- `pi-agent-core dist/agent.js:310`、`agent-loop.js:105,138`：pi 把「关」投成 `reasoning: undefined`，靠协议层发 `表.off` 来真关 · **改了**：我们在 `sdkModelForCall` 把「没提档」摘成普通请求，「关」也一起被摘掉了。现在照 pi 的约定，`undefined` 就是「关」，provider 不再摘；「没提档 = 普通请求」只属于一次性调用，在它唯一的主人 `callModelOnce` 里交给 pi 不推理的那份模型。pi 的类型（`SimpleStreamOptions.reasoning` 不收 `'off'`）也说明「关」只能这么表达。
 - OpenRouter 在 pi 里的表（`openrouter.json`，`thinkingFormat: "openrouter"`）：它能替 DeepSeek / Kimi 关推理，所以写了 `off: "none"`，出品方表里没有 · **确认了**：主人取出品方那张，不取任何中转站的。同一个 id 各家表互相打架，正是中转层各写各的。
 - APIMart 文档（上面四页）：Chat 页没写推理参数，Qwen 专页写「关不掉」，Messages 页写了 `thinking` · **确认了**：逐行付费低 / 高对照才算数，文档和 pi 的表都不够。
 - OpenAI 推理指南（`apimartTexts.ts:102-110` 已引）：Sol 不支持 none / minimal · **确认了**：出品方表就是事实来源，`piReasoningParity` 原来那条规则对。
@@ -92,12 +92,12 @@ Chat 页没写推理参数。`thinking` 只写在 Messages 原生接口上，而
 
 - 「这个模型有哪几档、每档发什么值」：唯一主人是 pi 的出品方目录。我们这边的唯一声明处是 `apimartTexts.ts` 的 `meta.thinkingLevelMap`，`piReasoningParity.test.ts` 逐档对照主人。「主人是哪张表」也只写在一处：测试里的 `PI_OWNER`。
 - 「这条对话此刻是哪一档」：唯一主人是 `laneThinkingStart.mts`（#1791），本次不动。
-- 「这次请求发不发推理参数」：`laneModelProvider.mts` 的 `sdkModelForCall` 只看调用方有没有提档。lane 的「关」由 `createLaneStreamFn` 在唯一接缝补成显式值，别处拿不到 lane 的档，也就造不出第二条路。
-- 证据：`git grep -n "createLaneStreamFn\|sdkModelForCall"` 各一处定义、一处调用。
+- 「这次请求发不发推理参数」：两个调用方各管各的。lane（`createLaneStreamFn`）永远带 lane 的档，「关」是 `undefined`，由 pi 发 `map.off`。一次性调用（`callModelOnce`，文本任务 / 单发 / 编译器全经它，`check:llm-stream-owner` 守着只此两处调 `streamSimple`）从不选档，交给 pi 的是 `withoutReasoning(model)`。provider 不再猜调用方的意思。
+- 证据：`git grep -n "models.streamSimple(" -- electron` 只有这两处。
 
 ## ★3 源头无错与单源演进
 
-- 「关」：以前「提了关」和「没提档」到 `streamSimple` 是同一个值（`undefined`），下游分不开，只好一起摘。现在 lane 接缝把「关」变成显式值，下游的判据从「夹档后是不是关」简化成「提没提档」，分叉路径删掉了，不是多加一条分支。
+- 「关」：以前「提了关」和「没提档」到 `streamSimple` 是同一个值（`undefined`），下游分不开，只好一起摘。现在「没提档」由唯一知道这件事的调用方（`callModelOnce`）自己表达，provider 里「夹档后是不是关」那条判据删掉，不是多加一条分支。第一版曾在 lane 接缝把「关」补成 `reasoning: 'off'`，越过了 pi 的类型约定，CI 的 electron 构建拦下了（vitest 不查类型），已改成现在这样。
 - 档位表：一行声明推理就必须点名主人、逐档相等、「关」写明。三条写成一个纯函数 `reasoningDeclarationProblems`，每条带旧案和正例。「照抄了一张会撒谎的表」也造不出来：DeepSeek V4 Pro 照抄主人仍红。
 - 以前定过：11-22 模型能力一处声明（`docs/plan/2026-11-22-model-meta-declaration.md`）；12-05 #1791 档位照 pi。两条都仍服务长期价值，本次沿原方向扩，不换不删。
 
@@ -131,4 +131,4 @@ Chat 页没写推理参数。`thinking` 只写在 Messages 原生接口上，而
 
 付费（第 2 步）：先免费演练，再由协调付费。按每次输出上限 4k token、10 行 × 低 / 高（Terra / Luna 加「关」）估算，最贵的 Kimi K3（$12/M 输出）一次约 $0.05，全部合计 < $1，单次跑硬上限 $1。一次一行，批量前先报协调。
 
-回滚：revert 本 PR 的提交。`createLaneStreamFn` 多出来的参数和 `simpleNamesLevel` 一并回去，内置行行为不变（现在没有声明了「关」字符串的行）。
+回滚：revert 本 PR 的提交。`callModelOnce` 的 `withoutReasoning` 与 provider 的摘法一并回去，内置行行为不变（现在没有声明了「关」字符串的行）。

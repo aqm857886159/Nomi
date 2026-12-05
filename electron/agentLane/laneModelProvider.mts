@@ -250,24 +250,22 @@ export function createNomiModelDescriptor(config: NomiModelConfig): Model<Api> {
 }
 
 /**
- * 没提档 = 普通请求（取自 53f50094e 的 laneModelCall 那一段，原作者 Yang-86）：pi 在模型 `reasoning: true` 时没提档也会改请求
- * （Responses 发 `reasoning.effort` 和 `include`、Chat 发 `thinkingLevelMap.off`、系统提示的角色变 developer、Anthropic 发
- * `thinking: disabled`），所以调用方没提档（文本任务、流式文本、一次性提问）就在交给协议实现之前把推理能力摘掉。只摘这一次请求用的
- * 那份模型；描述层仍按声明给 pi，laneHost 算出的可选档 = 声明。未声明输出上限时给 SDK 内部思考预算留 16,384 基数，线上请求体仍由
- * onPayload 按声明裁剪。
+ * 交给协议实现之前的最后一步：`picked` 为假就把推理能力摘掉，只摘这一次请求用的那份模型（描述层仍按声明给 pi，
+ * laneHost 算出的可选档 = 声明）。未声明输出上限时给 SDK 内部思考预算留 16,384 基数，线上请求体仍由 onPayload 按声明裁剪。
  *
- * 提了档、哪怕提的是「关」，就原样交给 pi（12-05 起）：「关」由 pi 按档位表发 `off` 那一格（Chat 的 `reasoning_effort: "none"`、
- * Responses 的 `reasoning.effort: "none"`），上游才真不想；以前「关」也被摘成普通请求，界面写关、上游照默认档推理。
- * lane 的「关」由 `createLaneStreamFn` 显式补成 `reasoning: 'off'`（pi-agent-core 会把它投成 undefined）。
+ * `streamSimple` 一律 `picked`：照 pi 的约定，`reasoning: undefined` 就是「关」，由 pi 发档位表的 `off` 那一格（Chat 的
+ * `reasoning_effort: "none"`、Responses 的 `reasoning.effort: "none"`）——lane 的「关」走的就是这条，上游才真不想。
+ * 「没提档 = 普通请求」是一次性调用自己的事，在它唯一的主人 `callModelOnce` 里摘（laneModelCall.mts），不在这里猜。
+ * 12-05 之前在这里按「夹档后是不是关」一起摘，lane 选「关」也被摘成普通请求：界面写关、上游照默认档推理。
  */
 function sdkModelForCall(model: Model<Api>, picked: boolean): Model<Api> {
-  const shaped = picked || !model.reasoning ? model : { ...model, reasoning: false, thinkingLevelMap: undefined };
+  const shaped = picked || !model.reasoning ? model : withoutReasoning(model);
   return shaped.maxTokens > 0 ? shaped : { ...shaped, maxTokens: INTERNAL_THINKING_CEILING_TOKENS };
 }
 
-/** `streamSimple` 这次提了档（含「关」）。 */
-function simpleNamesLevel(options: SimpleStreamOptions | undefined): boolean {
-  return options?.reasoning !== undefined;
+/** 不推理的那份模型：pi 见到 `reasoning: false` 就不改请求（不发推理参数、系统提示不变 developer、Anthropic 不发 thinking）。 */
+export function withoutReasoning(model: Model<Api>): Model<Api> {
+  return { ...model, reasoning: false, thinkingLevelMap: undefined };
 }
 
 /** `stream`（协议原生选项）这次点名了推理：OpenAI 两条的 `reasoningEffort` / `reasoningSummary`，Anthropic 的 `thinkingEnabled: true`，Google 的 `thinking.enabled: true`。 */
@@ -352,7 +350,7 @@ export async function createNomiProvider(input: NomiModelConfig, fetchRequest: t
     stream: (chosen, context, options) => observed(chosen, options?.maxTokens, (fetch) =>
       native.stream(sdkModelForCall(chosen, streamPicksReasoning(options)), context, requestOptions(options, fetch))),
     streamSimple: (chosen, context, options) => observed(chosen, options?.maxTokens, (fetch) =>
-      native.streamSimple(sdkModelForCall(chosen, simpleNamesLevel(options)), context, requestOptions(options, fetch))),
+      native.streamSimple(sdkModelForCall(chosen, true), context, requestOptions(options, fetch))),
   };
   const streams = guard ? guardProviderStreams(base, guard) : base;
   const provider = createProvider({
