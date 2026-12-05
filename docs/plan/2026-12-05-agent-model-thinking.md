@@ -87,7 +87,7 @@
 
 ②单源演进：12-02 UX-U1 板「单独推理钮 + 不支持时灰钮加原因」（#1769）被 12-05 拍板取代：该元素在 `UxU1AgentTopbar.board.json` 改 `dropped` 并指向新板，旧实现同提交删除；D-1122-reasoning-control-a「模型弹层对话行下出一行」仍算数（本次正是这一形态）。选「换一种做法」：沿原方向修（保留单独钮只修菜单 = 方案 B）在常用宽度下模型名仍分不清、英文仍溢出（derivation §1）。
 
-证据：`git grep -n "V4ThinkingControl\|V4ThinkingPopover\|thinkingLevelDesc\|thinkingUnsupported"` 产品代码无命中（只剩本卡、拍板清单描述删除，和单测断言它不存在）；`pnpm run check:board-parity`。
+证据：`git grep -n "V4ThinkingControl\|V4ThinkingPopover\|thinkingLevelDesc\|thinkingUnsupported"` 产品代码无命中（只剩本卡与拍板清单里描述删除的文字）；单测另断言旧钮 `data-v4-control="thinking"` 不再出现；`pnpm run check:board-parity`。
 
 ## ★4 全状态
 

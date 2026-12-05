@@ -20,7 +20,7 @@ function Fixture() {
  const [model, setModel] = React.useState(false)
  const [queue, setQueue] = React.useState([{ title: '继续制作下一镜', status: 'queued' as const, destructiveAction: '取消这条指令' }])
  const flow: V4FlowItem[] = [{kind:'user',text:Array.from({length:8},(_,i)=>`第 ${i+1} 段剧本`).join('\n')}, ...Array.from({length:3},()=>[{kind:'thinking',label:'思考',meta:'检查工具组'} as V4FlowItem,{kind:'tool',receipt:{label:'准备工具',action:'write',status:'output-available'}} as V4FlowItem]).flat(), {kind:'assistant',status:'complete',text:(longAnswer ? Array.from({length:30},(_,i)=>`- 镜头 ${i+1}：已有画面。`).join('\n')+'\n\n' : '')+'分镜已写好。\n\n下一步：补齐角色参考图，再开始生成。'}]
- // 底排钮写死「GPT-6.1 Terra · 超高」只为量 340 / 300 两档的钮（readTrigger）；点开的弹层是 B2C 样本（B2cModelSpecimen，自带一份对话模型、档位关），
+ // 底排钮写死「GPT-6.1 Terra · 超高」只为量 340 / 300 两档的钮（readTrigger）；点开的弹层是 B2C 样本（B2cModelSpecimen，自带一份对话模型、不声明推理档），
  // 所以截图里钮上有档、弹层里没推理行——两份数据，不是缺陷。推理行的真样子看设计实验室 v4-composer-model-popover(-seven)。
  return <I18nextProvider i18n={i18n}><MantineProvider><main className="workbench-generation" style={{display:'flex',gap:16,padding:24,height:760}}>
  <section className="workbench-generation__canvas" style={{position:'relative',flex:1,background:'var(--nomi-ink-05)'}}><div data-canvas-content><button onClick={()=>setLongAnswer(!longAnswer)}>切换长回答</button><button onClick={()=>setApproval(!approval)}>切换审批卡</button><button onClick={()=>setPreview(true)}>打开媒体预览</button><img src={sample} alt="预览素材" /></div></section>

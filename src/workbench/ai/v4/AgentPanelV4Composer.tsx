@@ -410,6 +410,8 @@ export type V4ModelRow = Readonly<{
   group: 'agent' | 'generation'
   /** 下拉最上面那一句共用提示（推理行：「越高想得越久，难题更稳」），不是选项。 */
   heading?: string
+  /** 这一行实现的拍板元素（走查按它认行，不按有没有 heading 猜）。 */
+  board?: 'agent.model-menu.reasoning-row'
   /** 当前生效的模型名（没设默认时是「自动选」这类实话）。 */
   name: string
   /** 预计单价。目录没写价就没有——不印 `≈¥0.00`。 */
@@ -461,7 +463,7 @@ export function V4ModelPopover({
             className="col-span-full grid min-h-9 grid-cols-subgrid gap-x-2.5 px-2.5 text-left text-caption text-nomi-ink"
             data-v4-model-row={row.slot}
             data-v4-model-group={row.group}
-            data-board={row.heading ? 'agent.model-menu.reasoning-row' : undefined}
+            data-board={row.board}
           >
             <span className="text-micro text-nomi-ink-60">{row.slot}</span>
             <span className="min-w-0">

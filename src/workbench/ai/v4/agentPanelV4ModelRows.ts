@@ -82,6 +82,7 @@ export function reasoningRow(
   return {
     slot: t('agentPanelV4.modelReasoning'),
     group: 'agent',
+    board: 'agent.model-menu.reasoning-row',
     name: label(thinking.level),
     heading: t('agentPanelV4.thinkingHint'),
     options: thinking.supportedLevels.map(level => ({ value: level, label: label(level) })),
