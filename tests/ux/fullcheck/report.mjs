@@ -27,6 +27,16 @@ export const isModeSkip = (row) => /^(scan|popups)/.test(String(row.skip ?? ''))
 /** 真没到达：reached=false，且不是背后有弹层。 */
 export const isUnreached = (row) => row.reached === false && !isBehindLayer(row)
 
+/**
+ * 只在弹层背后出现过的控件：同一世界里按「角色 + 名字」认（同一颗钮在不同屏上 key 前缀不同），所有行都是背后有弹层、
+ * 一次也没在这一屏该点的范围里出现过的，就是这一轮从没量到的——单独报，不让「背后有弹层不算没到达」把它们藏掉。
+ */
+export function onlyBehindLayer(rows) {
+  const sig = (row) => `${row.tag ?? ''}|${String(row.label ?? '').replace(/\s+/g, ' ').trim()}`
+  const seen = new Set(rows.filter((row) => !isBehindLayer(row)).map(sig))
+  return [...new Set(rows.filter(isBehindLayer).map(sig))].filter((key) => !seen.has(key))
+}
+
 /** 一行里能看出的问题类（features-verdict-input 和 coverage 共用同一套名字）。 */
 export function problemClasses(row) {
   if (isBehindLayer(row)) return []
@@ -65,6 +75,8 @@ export function summarizeWorld(dir) {
       reached: rows.filter((r) => r.reached).length,
       clicked: rows.filter((r) => r.clicked).length,
       behindLayer: rows.filter(isBehindLayer).length,
+      onlyBehindLayer: onlyBehindLayer(rows).length,
+      onlyBehindLayerSamples: onlyBehindLayer(rows).slice(0, 20),
       modeSkipped: rows.filter(isModeSkip).length,
       unreached: rows.filter(isUnreached).length,
       verdicts: count(rows.filter((r) => r.clicked), (r) => r.verdict ?? '未判'),
@@ -76,7 +88,7 @@ export function summarizeWorld(dir) {
       hoveredFirst: rows.filter((r) => r.hoveredFirst).length,
       driftRestored: count(rows.filter((r) => r.drifter), (r) => r.drifter?.restoredBy ?? '没还原'),
       axe: axe.length ? { screens: axe.length, reached: axe.filter((a) => a.reached).length, violations: count(axe.flatMap((a) => a.violations ?? []), (v) => v.id) } : null,
-      runs: runs.map((run) => ({ mode: run.mode ?? null, segments: run.segments?.length ?? null, ms: run.ms ?? null, complete: run.complete ?? null, restarts: run.restarts ?? 0, resets: run.resets?.length ?? 0, freshProjects: run.freshProjects?.length ?? 0, ladders: run.ladders?.length ?? 0 })),
+      runs: runs.map((run) => ({ mode: run.mode ?? null, segments: run.segments?.length ?? null, ms: run.ms ?? null, complete: run.complete ?? null, restarts: run.restarts ?? 0, resets: run.resets?.length ?? 0, freshProjects: run.freshProjects?.length ?? 0, ladders: run.ladders?.length ?? 0, freshWorlds: (run.segments ?? []).reduce((sum, seg) => sum + (seg.freshWorlds ?? 0), 0), toursEnded: (run.segments ?? []).reduce((sum, seg) => sum + (seg.toursEnded ?? 0), 0) })),
     },
   }
 }
@@ -87,6 +99,7 @@ export function compareWorld(stage1, stage2) {
   const details = [...new Set([...Object.keys(stage1.unreachedByDetail ?? {}), ...Object.keys(stage2.unreachedByDetail ?? {})])].sort()
   return {
     clicked: { stage1: stage1.clicked, stage2: stage2.clicked },
+    onlyBehindLayer: { stage1: stage1.onlyBehindLayer ?? 0, stage2: stage2.onlyBehindLayer ?? 0 },
     unreached: { stage1: stage1.unreached ?? Object.values(stage1.unreachedByReason ?? {}).reduce((a, b) => a + b, 0), stage2: stage2.unreached },
     behindLayer: { stage1: stage1.behindLayer ?? 0, stage2: stage2.behindLayer },
     byReason: Object.fromEntries(reasons.map((reason) => [reason, { stage1: stage1.unreachedByReason?.[reason] ?? 0, stage2: stage2.unreachedByReason?.[reason] ?? 0 }])),
@@ -166,7 +179,9 @@ function main() {
       const worlds = Object.values(perCell[cell])
       const reached = worlds.reduce((sum, w) => sum + w.reached, 0)
       const unreached = worlds.reduce((sum, w) => sum + w.unreached, 0)
-      return [cell, { reached, unreached, behindLayer: worlds.reduce((sum, w) => sum + w.behindLayer, 0), clicked: worlds.reduce((sum, w) => sum + w.clicked, 0), rate: reached + unreached ? Number((reached / (reached + unreached)).toFixed(3)) : null }]
+      const rate = (r, u) => (r + u ? Number((r / (r + u)).toFixed(3)) : null)
+      const byWorld = Object.fromEntries(Object.entries(perCell[cell]).map(([world, w]) => [world, { reached: w.reached, unreached: w.unreached, clicked: w.clicked, behindLayer: w.behindLayer, onlyBehindLayer: w.onlyBehindLayer, modeSkipped: w.modeSkipped, rate: rate(w.reached, w.unreached) }]))
+      return [cell, { reached, unreached, behindLayer: worlds.reduce((sum, w) => sum + w.behindLayer, 0), onlyBehindLayer: worlds.reduce((sum, w) => sum + w.onlyBehindLayer, 0), clicked: worlds.reduce((sum, w) => sum + w.clicked, 0), rate: rate(reached, unreached), byWorld }]
     })),
     stage1Compare,
     mismatch: {
@@ -204,7 +219,7 @@ function main() {
     return { id: feature.id, name: feature.name?.zh, world: feature.world ?? null, screen: feature.screen ?? null, prerequisites: feature.prerequisites, steps: (feature.steps ?? []).map(stepName), byCell }
   })
   fs.writeFileSync(path.join(run, 'features-verdict-input.json'), `${JSON.stringify(verdicts, null, 2)}\n`)
-  const rates = Object.entries(coverage.reachRate).map(([cell, r]) => `${cell} ${r.rate ?? '—'}`).join(' · ')
+  const rates = Object.entries(coverage.reachRate).map(([cell, r]) => `${cell} ${r.rate ?? '—'}（点了 ${r.clicked}）`).join(' · ')
   console.log(`汇总完成：${cells.join(' / ')} · 功能清单 ${path.basename(featuresFile)} · 范围内清单 ${coverage.inScopeInventory} 条 · 对上 ${coverage.inScopeMatched} · 到达率 ${rates} → ${run}`)
 }
 

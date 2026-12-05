@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { cleanupTestTemp, makeTempDir } from '../../../scripts/_test-temp.mjs'
-import { compareWorld, isUnreached, problemClasses, stepName, summarizeWorld } from './report.mjs'
+import { compareWorld, isUnreached, onlyBehindLayer, problemClasses, stepName, summarizeWorld } from './report.mjs'
 
 const writeRows = (dir, rows) => {
   fs.mkdirSync(dir, { recursive: true })
@@ -63,6 +63,17 @@ test('第一段 / 第二段逐类并排：被挡住从 2 到 0、背后有弹层
   } finally {
     cleanupTestTemp(root)
   }
+})
+
+test('只在弹层背后出现过的控件单独数：别的屏上量到过的不算，一次也没量到的才算', () => {
+  const rows = [
+    { screen: 'a', key: 'a | button:导出#1', tag: 'button', label: '导出', reached: true, clicked: true },
+    { screen: 'b', key: 'b | button:导出#1', tag: 'button', label: '导出', reached: null, scope: 'behind-layer' },
+    { screen: 'b', key: 'b | button:时间轴#1', tag: 'button', label: '时间轴', reached: null, scope: 'behind-layer' },
+    { screen: 'c', key: 'c | button:时间轴#1', tag: 'button', label: '时间轴', reached: null, scope: 'behind-layer' },
+  ]
+  assert.deepEqual(onlyBehindLayer(rows), ['button|时间轴'])
+  assert.deepEqual(onlyBehindLayer(rows.filter((row) => row.label !== '时间轴')), [])
 })
 
 test('v2 步骤名：字符串 id、对象 id、缺口、选择器、钩子、词典键都能叫出名字', () => {
