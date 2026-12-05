@@ -90,12 +90,14 @@ const LEAVE_KEYS = ['library.newBlankProject', 'library.replayGuide', 'library.w
 // 新项目默认名里的建项目时刻（projectRepository.formatDefaultProjectName：zh「12/05 10:05」、en「12/05, 10:05 AM」，撞名再加「(2)」）。
 // 换一个新项目它就变，key 里留着它，同一颗「项目菜单」换项目后就对不上（2026-12-05 试跑：为它白跑一整架还原梯子）。
 const PROJECT_TIME = /\d{2}\/\d{2},? \d{1,2}:\d{2}(?:\s?[AP]M)?(?: \(\d+\))?/g
+// 先换时刻再截 48 字：en「Project menu: Untitled project 12/05, 09:05 AM (2)」50 字，先截会把「(2)」截成半个，key 又对不上。
+const keyLabel = (item) => (item.aria || item.text || item.ph || '').replace(/\s+/g, ' ').trim().replace(PROJECT_TIME, '<时刻>').slice(0, 48)
 
 /** 屏上一项的稳定身份：标签 + 角色 + 名字（没名字用 data-* 钩子；名字里的建项目时刻换成占位），同名的按出现顺序编号。 */
 export function keyItems(items, prefix) {
   const seen = new Map()
   return items.map((item) => {
-    const base = `${item.tag}${item.role ? `[${item.role}]` : ''}:${(label(item) || hookSig(item.data) || '?').replace(PROJECT_TIME, '<时刻>')}`
+    const base = `${item.tag}${item.role ? `[${item.role}]` : ''}:${keyLabel(item) || hookSig(item.data) || '?'}`
     const n = (seen.get(base) ?? 0) + 1
     seen.set(base, n)
     return { ...item, key: `${prefix}${base}#${n}` }

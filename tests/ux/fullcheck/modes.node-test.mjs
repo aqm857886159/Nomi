@@ -294,9 +294,11 @@ test('项目名里的建项目时刻不进 key：换了新项目，同一颗「�
   assert.equal(zhMenu('12/05 10:05'), zhMenu('12/05 10:23'))
   const ordinal = uiTextWith('zh-CN', 'appShell.topbar.projectMenu', { name: uiTextWith('zh-CN', 'runtime.project.untitledWithTimeOrdinal', { time: '12/06 09:41', ordinal: 2 }) })
   assert.equal(keyItems([enrichItem({ tag: 'button', aria: ordinal, x: 1, y: 1 })], 'creation | ')[0].key, zhMenu('12/05 10:05'), '撞名加的「(2)」也一起换掉')
-  // en 的时刻带逗号和上下午（toLocaleString en-US：12/05, 09:05 AM）。
-  const enMenu = (time) => keyItems([enrichItem({ tag: 'button', aria: `Project menu: Untitled project ${time}`, x: 1, y: 1 })], 'creation | ')[0].key
+  // en 的时刻带逗号和上下午（toLocaleString en-US：12/05, 09:05 AM）；撞名的那条 50 字，过了 snap 名字的 48 字截断。
+  const enKey = (name) => keyItems([enrichItem({ tag: 'button', aria: uiTextWith('en', 'appShell.topbar.projectMenu', { name }), x: 1, y: 1 })], 'creation | ')[0].key
+  const enMenu = (time) => enKey(uiTextWith('en', 'runtime.project.untitledWithTime', { time }))
   assert.equal(enMenu('12/05, 09:05 AM'), enMenu('12/05, 03:41 PM'))
+  assert.equal(enKey(uiTextWith('en', 'runtime.project.untitledWithTimeOrdinal', { time: '12/05, 09:05 AM', ordinal: 2 })), enMenu('12/05, 03:41 PM'), 'en 撞名那条超过 48 字也要对上')
   const named = (name) => keyItems([enrichItem({ tag: 'button', aria: uiTextWith('zh-CN', 'appShell.topbar.projectMenu', { name }), x: 1, y: 1 })], 'creation | ')[0].key
   assert.notEqual(named('甲'), named('乙'))
   assert.notEqual(named('甲'), zhMenu('12/05 10:05'))
