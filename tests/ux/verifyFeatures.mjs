@@ -196,7 +196,7 @@ export const FEATURES = {
     },
   },
   'spend-confirm': {
-    summary: '花钱确认卡（单个节点自己点生成不弹卡；两个写好提示词的图片节点编组 → 组框头「生成全部」→ 停在卡上；只在假供应商世界里走得到）',
+    summary: '花钱确认卡（单个节点自己点生成不弹卡；两个写好提示词的图片节点编组 → 组工具条「生成整组」→ 停在卡上；只在假供应商世界里走得到）',
     guide: ['spend.confirm'],
     exits: ['_shell.mjs#collapseAgentPanel', '_shell.mjs#openGroupSpendConfirm'],
     async goto(ctx) {
