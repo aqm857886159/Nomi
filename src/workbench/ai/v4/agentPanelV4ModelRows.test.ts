@@ -4,7 +4,8 @@
 // 这份测试钉的是「17 行为什么该收成一行一类」的那一半——供应商去重。
 import { describe, expect, it } from 'vitest'
 import type { ModelCatalogModelDto } from '../../api/modelCatalogApi'
-import { chatModelChoices, dedupeByModelKey } from './agentPanelV4ModelRows'
+import { chatModelChoices, dedupeByModelKey, reasoningRow } from './agentPanelV4ModelRows'
+import type { LaneThinkingLevel } from '../../../../electron/shared/agentLane/laneContracts'
 
 const model = (vendorKey: string, modelKey: string, labelZh = modelKey): ModelCatalogModelDto =>
   ({
@@ -73,11 +74,50 @@ it('projects all three catalog kinds through the production row owner and preser
   const image: ModelCatalogModelDto = { ...model('catalog', 'image'), kind: 'image', pricing: { enabled: true, cost: 3, specCosts: [] } }
   const video: ModelCatalogModelDto = { ...model('catalog', 'video'), kind: 'video' }
   let changed: unknown
-  const rows = buildV4ModelRows({ models: [chat], generationModels: [image, video], vendors: {}, orderedVendorKeys: [], selectedModel: chat, modelLabel: chat.labelZh, selectModel: () => {}, generationDefaults: { image, video }, setGenerationDefault: (kind, identity) => { changed = { kind, identity } } }, (key, args) => `${key}${args?.cost ?? ''}`)
+  const rows = buildV4ModelRows({ models: [chat], generationModels: [image, video], vendors: {}, orderedVendorKeys: [], selectedModel: chat, modelLabel: chat.labelZh, selectModel: () => {}, generationDefaults: { image, video }, setGenerationDefault: (kind, identity) => { changed = { kind, identity } }, thinking: { supportedLevels: ['off'], level: 'off', canTurnOff: true } }, (key, args) => `${key}${args?.cost ?? ''}`)
   expect(rows.map(row => row.slot)).toEqual(['agentPanelV4.modelChat', 'agentPanelV4.imageDefault', 'agentPanelV4.videoDefault'])
+  expect(rows.map(row => row.group)).toEqual(['agent', 'generation', 'generation'])
   expect(rows.every(row => row.options?.length)).toBe(true)
   expect(rows[1]?.cost).toBe('agentPanelV4.modelCredits3')
   expect(rows[2]?.cost).toBeUndefined()
   rows[2]?.onChange?.(rows[2].selectedValue!)
   expect(changed).toEqual({ kind: 'video', identity: { vendorKey: 'catalog', modelKey: 'video' } })
 })
+
+describe('推理那一行（档位并进模型菜单，2026-12-05 方案 A）', () => {
+  const t = (key: string): string => key
+
+  it('排在「对话」下面、两类默认上面，选档走传进来的写口', async () => {
+    const { buildV4ModelRows } = await import('./agentPanelV4ModelRows')
+    const chat = model('catalog', 'gpt-6.1-sol', 'GPT-6.1 Sol')
+    const picked: LaneThinkingLevel[] = []
+    const rows = buildV4ModelRows({ models: [chat], generationModels: [], vendors: {}, orderedVendorKeys: [], selectedModel: chat, modelLabel: chat.labelZh, selectModel: () => {}, generationDefaults: {}, setGenerationDefault: () => {}, thinking: { supportedLevels: ['low', 'medium', 'high', 'xhigh', 'max'], level: 'medium', canTurnOff: false } }, t, level => picked.push(level))
+    expect(rows.map(row => row.slot)).toEqual(['agentPanelV4.modelChat', 'agentPanelV4.modelReasoning', 'agentPanelV4.imageDefault', 'agentPanelV4.videoDefault'])
+    rows[1]?.onChange?.('xhigh')
+    expect(picked).toEqual(['xhigh'])
+  })
+
+  it('模型只有一档（不支持推理）就没有这一行——不画一个点不动的灰下拉', () => {
+    expect(reasoningRow({ supportedLevels: ['off'], level: 'off', canTurnOff: true }, undefined, t)).toBeUndefined()
+    expect(reasoningRow(undefined, undefined, t)).toBeUndefined()
+  })
+
+  it('有几档出几档，只写档名，提示只在下拉顶上说一次', () => {
+    const levels: LaneThinkingLevel[] = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
+    const row = reasoningRow({ supportedLevels: levels, level: 'off', canTurnOff: true }, undefined, t)!
+    expect(row.group).toBe('agent')
+    expect(row.options?.map(option => option.value)).toEqual(levels)
+    expect(row.options?.every(option => option.description === undefined)).toBe(true)
+    expect(row.heading).toBe('agentPanelV4.thinkingHint')
+    expect(row.selectedValue).toBe('off')
+  })
+
+  it('选中只认模型真有的档：下拉回一个不在表里的值不写', () => {
+    const picked: LaneThinkingLevel[] = []
+    const row = reasoningRow({ supportedLevels: ['low', 'medium', 'high'], level: 'medium', canTurnOff: false }, level => picked.push(level), t)!
+    row.onChange?.('high')
+    row.onChange?.('max')
+    expect(picked).toEqual(['high'])
+  })
+})
+

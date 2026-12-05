@@ -220,6 +220,7 @@ it("真实 APIMart 图片逐身份对账：设置、默认、助手、画布菜�
     models: [], generationModels: rows, vendors: { apimart: "APIMart" }, orderedVendorKeys: [],
     selectedModel: undefined, modelLabel: "", selectModel: () => {}, generationDefaults: {},
     setGenerationDefault: (_kind, value) => { if (value) selected.push(identity(value)); },
+    thinking: { supportedLevels: ["off"], level: "off", canTurnOff: true },
   }, key => key).find(row => row.slot === "agentPanelV4.imageDefault")!;
   for (const option of agent.options ?? []) if (option.value) agent.onChange!(option.value);
   pickerApi.models.mockResolvedValue(rows);

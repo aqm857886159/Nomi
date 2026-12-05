@@ -275,8 +275,13 @@
       "change": "new",
       "component": "src/workbench/ai/v4/AgentPanelV4Context.tsx",
       "anchor": "[data-board=\"agent.composer.thinking\"]",
-      "status": "implemented",
+      "status": "dropped",
       "owner": "impl-ux-u1-agent-shell",
+      "note": "改 dropped：2026-12-05 用户拍板方案 A（决定 D-1205-reasoning-in-model-button）——单独的推理钮、它的弹层和旁边的分隔线删掉，档位并进模型钮（「GPT-6.1 Sol · 高」）与模型菜单「推理」那一行；不支持档位的模型不再留灰钮加原因。去处：docs/design/boards/2026-12-05-agent-model-thinking/AgentModelThinking.board.json 的 agent.composer.model-level 与 agent.model-menu.reasoning-row。",
+      "userDecision": {
+        "quote": "A 并进模型钮 (Recommended)",
+        "date": "2026-12-05"
+      },
       "states": [
         "zh-en",
         "dark",
