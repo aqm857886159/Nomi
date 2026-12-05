@@ -59,6 +59,16 @@ describe("task IPC local operation lifecycle", () => {
     await expect(call("result", sender(32), id)).rejects.toThrow("OWNER_MISMATCH");
     await expect(call("result", owner, id)).resolves.toMatchObject({ status: "succeeded" });
   });
+  it("forwards a boolean transient flag from canvas-poll to the shot owner", async () => {
+    const pollCanvasShot = vi.fn();
+    registerTaskIpcHandlers(async () => ({}) as Runtime, async () => ({ pollCanvasShot }) as never);
+    const owner = sender(31);
+    const identity = { projectId: "project-a", runRecordId: "run-1" };
+    await call("canvas-poll", owner, { ...identity, transient: true });
+    expect(pollCanvasShot).toHaveBeenLastCalledWith({ ...identity, senderId: 31, transient: true });
+    await call("canvas-poll", owner, { ...identity, transient: "true" });
+    expect(pollCanvasShot).toHaveBeenLastCalledWith({ ...identity, senderId: 31 });
+  });
   it("registers one window-destruction cleanup callback across repeated submissions", async () => {
     registerTaskIpcHandlers(async () => ({ runTask: vi.fn() }) as unknown as Runtime, noCanvasCore);
     const owner = sender(31);

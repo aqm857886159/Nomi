@@ -23,13 +23,13 @@ export const createCanvasRunActions: CanvasSliceCreator<CanvasRunActions> = (set
       if (!node) return
       const patch = nodeRunOutcomePatch(node, outcome)
       if (Object.keys(patch).length === 0) return
-      const durable = outcome.kind !== 'progress' || nodeProgressChangesRecovery(node, patch)
+      const durable = !outcome.transient && (outcome.kind !== 'progress' || nodeProgressChangesRecovery(node, patch))
       Object.assign(node, patch)
       changed = true
       if (durable) bumpPersistRevision(state)
     })
-    // 进度是瞬态（S5-a3：轮询 tick 不入日志）；其余结局发后态整节点。
-    if (changed && outcome.kind !== 'progress') emitRunUpdated(nodeId)
+    // 进度与未达终态的后台续查是瞬态（S5-a3 / #1713：只读打开与轮询 tick 不入日志、不标脏）；其余真实结局发后态整节点。
+    if (changed && outcome.kind !== 'progress' && !outcome.transient) emitRunUpdated(nodeId)
   }
   return {
   setNodeRecoveryPresentation: (nodeId, resultUnknown, error) => {

@@ -14,6 +14,9 @@ import {
 import { resolveGroupInsertionDelta } from './resolveInsertionPosition'
 import { createDefaultGenerationCanvasSnapshot } from './generationCanvasDefaults'
 import { assignClonedShotIndexes } from '../model/shotNumbering'
+import { composerCanvasPlacement } from '../nodes/composerCanvasPlacement'
+import { nodeHasGenerationComposer } from '../nodes/resolveRenderKind'
+import { CANVAS_FOCUS_PADDING } from '../reactFlow/focusViewportRecovery'
 import { placementOrigin } from '../model/canvasPlacement'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { emitCanvasGesture, onAfterCanvasGesture } from '../events/canvasEventEmitter'
@@ -132,7 +135,7 @@ export const useGenerationCanvasStore = create<GenerationCanvasState>()(subscrib
     emitProductionCanvasSignal({ kind: 'detach', projectId: currentState.projectId, nodes: removedNodes })
     reconcileTimelineForDeletedNodes(removedIds)
   },
-  pasteNodes: (basePosition, anchor) => {
+  pasteNodes: (basePosition, anchor, bounds) => {
     const currentState = get()
     const clipboardPayload = getClipboard()
     if (!clipboardPayload) return
@@ -140,34 +143,28 @@ export const useGenerationCanvasStore = create<GenerationCanvasState>()(subscrib
     if (!cloned.nodes.length) return
     // 粘贴产物是新身份：镜头节点逐个领新编号，不复制原号（编号唯一，审计 A2）。
     const numberedNodes = assignClonedShotIndexes(currentState.nodes, cloned.nodes)
-    const positionedNodes = basePosition
-      ? (() => {
-          const minX = Math.min(...numberedNodes.map((node) => node.position.x))
-          const minY = Math.min(...numberedNodes.map((node) => node.position.y))
-          // 锚点按粘贴簇**看得见的**外接盒算（卡面尺寸唯一真相源 resolveNodeVisualSize），
-          // 「中心压在光标下」才是真的中心，不是按默认尺寸猜的。
-          const origin = anchor
-            ? placementOrigin({ point: basePosition, anchor }, {
-                width: Math.max(...numberedNodes.map((node) => node.position.x + resolveNodeVisualSize(node).width)) - minX,
-                height: Math.max(...numberedNodes.map((node) => node.position.y + resolveNodeVisualSize(node).height)) - minY,
-              })
-            : basePosition
-          const dx = Math.round(origin.x - minX)
-          const dy = Math.round(origin.y - minY)
-          return numberedNodes.map((node) => ({
-            ...node,
-            position: {
-              x: Math.round(node.position.x + dx),
-              y: Math.round(node.position.y + dy),
-            },
-          }))
-        })()
-      : numberedNodes
-    // 整簇避让：粘贴簇（已 +OFFSET）拿相关分类的已有卡求一个统一位移，整体挪开不遮挡，
-    // 保住簇内相对排布（刚体平移不变形）。只比簇内出现过的分类——跨分类不同屏、不遮挡。
-    const clusterCategories = new Set(positionedNodes.map((node) => node.categoryId || 'shots'))
-    const relevantExisting = currentState.nodes.filter((node) => clusterCategories.has(node.categoryId || 'shots'))
-    const delta = basePosition ? { x: 0, y: 0 } : resolveGroupInsertionDelta(positionedNodes, relevantExisting)
+    const sizes = numberedNodes.map(resolveNodeVisualSize)
+    const left = Math.min(...numberedNodes.map((node) => node.position.x))
+    const top = Math.min(...numberedNodes.map((node) => node.position.y))
+    const width = Math.max(...numberedNodes.map((node, i) => node.position.x + sizes[i].width)) - left
+    const height = Math.max(...numberedNodes.map((node, i) => node.position.y + sizes[i].height)) - top
+    const origin = basePosition && anchor ? placementOrigin({ point: basePosition, anchor }, { width, height }) : basePosition
+    const dx = origin ? Math.round(origin.x - left) : 0
+    const dy = origin ? Math.round(origin.y - top) : 0
+    const positionedNodes = numberedNodes.map((node) => ({
+      ...node, position: { x: node.position.x + dx, y: node.position.y + dy },
+    }))
+    const zoom = bounds && Number.isFinite(bounds.zoom) && bounds.zoom > 0 ? bounds.zoom : 1
+    const single = positionedNodes.length === 1 ? positionedNodes[0] : undefined
+    const composerWidth = bounds && single && nodeHasGenerationComposer(single.kind)
+      ? composerCanvasPlacement(sizes[0], zoom, single.kind === 'text' ? 'match-node' : 'standard').width : 0
+    const view = bounds && {
+      area: bounds.visibleBounds, visualBounds: { x: left + dx, y: top + dy, width, height },
+      overhang: Math.max(0, (composerWidth / zoom - sizes[0].width) / 2), pad: CANVAS_FOCUS_PADDING / zoom,
+    }
+    // An explicit programmatic origin is used to duplicate under the drag pointer.
+    const delta = basePosition && !anchor && !view ? { x: 0, y: 0 }
+      : resolveGroupInsertionDelta(positionedNodes, currentState.nodes, view)
     const pastedNodes =
       delta.x === 0 && delta.y === 0
         ? positionedNodes

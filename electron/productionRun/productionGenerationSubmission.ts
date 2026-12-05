@@ -18,7 +18,7 @@ import {
 import { authorizationGateForJob } from "../shared/productionSpendAuthority";
 import { DispatchConsentLapsedError, dispatchConsentOpen } from "../shared/productionDispatchConsent";
 import { prepareProviderOrLandRefusal, type JobRefusalPatch } from "./productionProviderPreparation";
-import { createProductionRunRuntimeEnvelope } from "./productionRunRuntimeEnvelope";
+import { createProductionRunRuntimeEnvelope, type ProductionRunRuntimeEnvelope } from "./productionRunRuntimeEnvelope";
 import { createProductionRunIntentLog } from "./productionRunIntentLog";
 import { productionRunPaths } from "./productionRunPaths";
 import { createProductionRunLock } from "./productionRunLock";
@@ -70,6 +70,11 @@ export type GenerationSubmissionResult = {
   attempt: number;
   rawReceipt?: unknown;
   nextAction: "observe";
+};
+
+export type GenerationSubmissionPollInput = GenerationSubmissionStartInput & {
+  /** Read-only open / background observation: skip durable pending writes and lifecycle locks until terminal. */
+  transient?: boolean;
 };
 
 export type GenerationSubmissionPollResult = {
@@ -415,34 +420,47 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
     });
   }
 
-  async function poll(input: GenerationSubmissionStartInput): Promise<GenerationSubmissionPollResult> {
+  async function poll(input: GenerationSubmissionPollInput): Promise<GenerationSubmissionPollResult> {
     let run = requiredRun(deps.repository, input.projectId, input.operationId);
     const execution = readGenerationExecution(deps.repository, run, input);
     const { contract } = execution;
     let job = execution.job;
     const stored = envelope(run.runId, job.jobId).read();
     if (stored && stored.contractHash !== contract.contractHash) throw new SubmissionReconciliationRequiredError("Run contract differs from the receipt");
-    if (!job.providerTaskId && stored) {
-      run = restoreEnvelopeAcceptance(deps.repository, run, job, stored, now);
-      job = run.jobs.find(candidate => candidate.jobId === job.jobId)!;
+    let providerTaskId = job.providerTaskId;
+    if (!providerTaskId && stored) {
+      if (
+        input.transient
+        && stored.providerTaskId
+        && job.status === "submitting"
+        && stored.state === "provider_accepted"
+        && stored.runId === run.runId
+        && stored.jobId === job.jobId
+        && job.executionBinding?.contractHash === stored.contractHash
+      ) {
+        providerTaskId = stored.providerTaskId;
+      } else {
+        run = restoreEnvelopeAcceptance(deps.repository, run, job, stored, now);
+        job = run.jobs.find(candidate => candidate.jobId === job.jobId)!;
+        providerTaskId = job.providerTaskId;
+      }
     }
-    if (!job.providerTaskId) throw new SubmissionReconciliationRequiredError("A provider task id is required before polling");
+    if (!providerTaskId) throw new SubmissionReconciliationRequiredError("A provider task id is required before polling");
     if (!stored) throw new SubmissionReconciliationRequiredError("A runtime envelope is required before polling");
     if (stored.state === "materialized") return {
-      operationId: run.runId, runId: run.runId, jobId: job.jobId, providerTaskId: job.providerTaskId,
+      operationId: run.runId, runId: run.runId, jobId: job.jobId, providerTaskId,
       providerStatus: stored.lastPoll?.status ?? "succeeded", nextAction: "materialize",
     };
     // 这笔任务的模型 / 模式从冻结合同里读、随查询递下去：供应商实例是每次新建的，
     // 它自己内存里记的「这笔任务用的哪个模型」活不过观察窗重踢 / 重开项目 / 重启（见 GenerationProviderTaskContext）。
     const envelopeStore = envelope(run.runId, job.jobId);
-    let observation: { status: string; raw?: unknown } | { error: unknown };
-    try {
-      const result = await adapter.query({ providerId: job.provider, providerTaskId: job.providerTaskId, context: { modelId: contract.modelId, mode: contract.mode, parameters: contract.parameters, acceptance: stored?.acceptance, rawReceipt: stored?.rawReceipt } });
-      observation = { status: result.providerStatus, raw: result.raw };
-    } catch (error) { observation = { error }; }
-    const settled = await envelopeStore.markPolled({ observed: stored, ...observation }, (next) => {
-      const current = requiredRun(deps.repository, input.projectId, input.operationId);
-      const currentJob = current.jobs.find((candidate) => candidate.jobId === job.jobId)!;
+    const onChanged = (next: ProductionRunRuntimeEnvelope) => {
+      let current = requiredRun(deps.repository, input.projectId, input.operationId);
+      let currentJob = current.jobs.find((candidate) => candidate.jobId === job.jobId)!;
+      if (!currentJob.providerTaskId && stored) {
+        current = restoreEnvelopeAcceptance(deps.repository, current, currentJob, stored, now);
+        currentJob = current.jobs.find((candidate) => candidate.jobId === job.jobId)!;
+      }
       const providerStatus = next.lastPoll!.status;
       const statusClass = classifyProviderStatus(providerStatus);
       const observedAt = next.lastPoll!.observedAt;
@@ -457,18 +475,27 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
       if (statusClass !== "pending" || statusChanged || nextStatus !== currentJob.status) command(current, nextStatus === currentJob.status ? "job.patch" : "job.status", {
         jobId: currentJob.jobId, ...(nextStatus === currentJob.status ? { patch } : { status: nextStatus, patch }),
       }, `poll:${current.revision}:${providerStatus}`);
-    });
-    const providerStatus = settled.lastPoll?.status ?? "succeeded";
-    const statusClass = classifyProviderStatus(providerStatus);
-    const liveRaw = statusClass === "pending" && "raw" in observation && observation.raw !== undefined && settled.state !== "materialized"
-      ? observation.raw
-      : settled.lastPoll?.raw;
+    };
+    const pollOutcome = await (async () => {
+      let observation: { status: string; raw?: unknown } | { error: unknown };
+      try {
+        const result = await adapter.query({ providerId: job.provider, providerTaskId, context: { modelId: contract.modelId, mode: contract.mode, parameters: contract.parameters, acceptance: stored.acceptance, rawReceipt: stored.rawReceipt } });
+        observation = { status: result.providerStatus, raw: result.raw };
+      } catch (error) { observation = { error }; }
+      return envelopeStore.markPolled({
+        observed: stored,
+        ...(input.transient ? { transient: true } : {}),
+        ...observation,
+      }, onChanged);
+    })();
+    const statusClass = classifyProviderStatus(pollOutcome.providerStatus);
     return {
       operationId: run.runId,
       runId: run.runId,
       jobId: job.jobId,
-      providerTaskId: job.providerTaskId,
-      providerStatus, raw: liveRaw,
+      providerTaskId,
+      providerStatus: pollOutcome.providerStatus,
+      raw: pollOutcome.raw,
       nextAction: statusClass === "pending" ? "poll" : statusClass === "succeeded" ? "materialize" : "attention",
     };
   }

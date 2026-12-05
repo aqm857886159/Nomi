@@ -1,4 +1,4 @@
-import type { CanvasPlacementAnchor } from '../model/canvasPlacement'
+import type { CanvasPlacementAnchor, PasteViewportBounds } from '../model/canvasPlacement'
 import type { StateCreator } from 'zustand'
 import type { CanvasFrameRect } from '../model/canvasFrameBounds'
 import type { GroupArrangeMode } from '../model/groupArrange'
@@ -227,7 +227,7 @@ export type GenerationCanvasState = {
    * 粘贴剪贴板里的节点。`basePosition` = 画布坐标点；`anchor` = 这一点压在粘贴簇外接盒的哪一处（比例），
    * 不传 = 左上角（旧约定，右键菜单之外的调用方都应传 anchor，见 model/canvasPlacement.ts）。
    */
-  pasteNodes: (basePosition?: { x: number; y: number }, anchor?: CanvasPlacementAnchor) => void
+  pasteNodes: (basePosition?: { x: number; y: number }, anchor?: CanvasPlacementAnchor, bounds?: PasteViewportBounds) => void
   readSnapshot: () => GenerationCanvasSnapshot
   /** 持久化视图(S5-b-0):无 selectedNodeIds——选区是会话态不进项目文件。 */
   readDocumentSnapshot: () => Omit<GenerationCanvasSnapshot, 'selectedNodeIds'>

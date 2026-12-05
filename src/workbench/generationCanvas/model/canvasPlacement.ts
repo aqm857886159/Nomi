@@ -7,6 +7,8 @@
  */
 export type CanvasPlacementAnchor = { xRatio: number; yRatio: number }
 
+export type PasteViewportBounds = { visibleBounds: { x: number; y: number; width: number; height: number }; zoom: number }
+
 export type CanvasPlacement = {
   /** 画布坐标（只许由画布内核 screenToFlowPosition 换算得到，不在调用方手算）。 */
   point: { x: number; y: number }

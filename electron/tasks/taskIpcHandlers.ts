@@ -100,11 +100,16 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
   });
   ipcMain.handle("nomi:tasks:canvas-poll", (event, payload) => {
     assertTrustedSender(event);
-    const raw = (payload || {}) as { projectId?: unknown; runRecordId?: unknown };
+    const raw = (payload || {}) as { projectId?: unknown; runRecordId?: unknown; transient?: unknown };
     const projectId = str(raw.projectId);
     const runRecordId = str(raw.runRecordId);
     if (!projectId || !runRecordId) throw new Error("canvas generation poll is invalid");
-    return runTaskIpcGuard(payload, async () => withTaskOwner(event.sender.id, async () => (await loadCore()).pollCanvasShot({ projectId, runRecordId, senderId: event.sender.id })));
+    return runTaskIpcGuard(payload, async () => withTaskOwner(event.sender.id, async () => (await loadCore()).pollCanvasShot({
+      projectId,
+      runRecordId,
+      senderId: event.sender.id,
+      ...(raw.transient === true ? { transient: true } : {}),
+    })));
   });
   ipcMain.handle("nomi:tasks:canvas-open-runs", async (event, payload) => {
     assertTrustedSender(event);

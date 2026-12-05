@@ -1,5 +1,4 @@
 import { openLaneHistoryPage } from './laneHistoryPage.mjs';
-import { logError } from '../logging/logger.js';
 import { registerLiveLaneTrace } from './laneTraceRecorder.mjs';
 import { writeLaneTrace } from './laneTrace.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
@@ -15,15 +14,15 @@ import { createNomiModelDescriptor } from './laneModelProvider.mjs';
 import { openLaneSession } from './laneSession.mjs';
 
 export async function openLaneHistory(
-  options: Pick<OpenLaneOptions, 'projectDir' | 'laneName' | 'tasks' | 'attachments'> & { modelPreview?: NomiModelConfig },
+  options: Pick<OpenLaneOptions, 'projectDir' | 'laneName' | 'createSessionId' | 'tasks' | 'attachments'> & {
+    modelPreview?: NomiModelConfig;
+    persistSession?: boolean;
+  },
 ): Promise<LaneHandle> {
-  const opened = await openLaneSession({ ...options, readOnly: true });
+  const opened = await openLaneSession({ ...options, readOnly: !options.persistSession });
   const laneName = options.laneName ?? 'main';
   let unregisterTrace: (() => void) | undefined;
   try {
-    await writeLaneTrace(opened.session).catch(() => {
-      logError('agent', 'derived-view-write-failed', new Error('Agent trace could not be written'));
-    });
     const history = await openLaneHistoryPage(opened.session);
     // Runtime usage is separate from paged historical rows.
     const transcript = opened.session.activeTranscript();
@@ -89,7 +88,9 @@ export async function openLaneHistory(
     };
     const unavailable = () => { throw new Error('Model is not configured'); };
     let closing: Promise<void> | undefined;
-    unregisterTrace = registerLiveLaneTrace(opened.session.metadata.path, () => writeLaneTrace(opened.session));
+    if (opened.session.metadata.path) {
+      unregisterTrace = registerLiveLaneTrace(opened.session.metadata.path, () => writeLaneTrace(opened.session));
+    }
     return {
       laneName,
       sessionId: opened.sessionId,

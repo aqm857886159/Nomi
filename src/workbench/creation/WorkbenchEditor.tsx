@@ -12,7 +12,6 @@ import { useAiRewrite } from './aiRewrite/aiRewriteBinding'
 import { WorkbenchButton } from '../../design/actions'
 import { NomiOverflowRow, TooltipProvider, type NomiOverflowRowGroup, type NomiOverflowRowItem } from '../../design'
 import { toMenuItem } from './editorToolbarMenuItem'
-import { TIPTAP_PLACEHOLDER_CLASSES } from '../assets/tiptapPlaceholderClasses'
 import { cn } from '../../utils/cn'
 import { useWorkbenchStore } from '../workbenchStore'
 import { normalizeWorkbenchContentJson, type WorkbenchDocument } from '../workbenchTypes'
@@ -117,6 +116,30 @@ function activeDocumentOf(state: DocumentsState): WorkbenchDocument {
   return state.workbenchDocuments.find((d) => d.id === state.activeDocumentId) ?? state.workbenchDocuments[0]
 }
 
+/**
+ * 仅当文档为空或只含唯一一个空段落时才视为「空白文稿」——任何非文本块级结构
+ * （如 `<hr>` 分隔线、空 3×3 `<table>`、空 `<pre>` 代码块、列表、引用、多空段）都已占版面，
+ * 不能依赖 Tiptap `editor.isEmpty`（其对无字表格/代码块仍返回 `true`）。
+ */
+function isBlankCreationDoc(editor: Editor | null): boolean {
+  if (!editor) return true
+  const { doc } = editor.state
+  return (
+    doc.childCount === 0 ||
+    (doc.childCount === 1 && doc.firstChild?.type.name === 'paragraph' && doc.firstChild.content.size === 0)
+  )
+}
+
+function isScrollbarHit(host: HTMLDivElement, clientX: number, clientY: number): boolean {
+  const hostRect = host.getBoundingClientRect()
+  const contentLeft = hostRect.left + host.clientLeft
+  const contentTop = hostRect.top + host.clientTop
+  return (
+    (host.clientWidth > 0 && (clientX < contentLeft || clientX >= contentLeft + host.clientWidth)) ||
+    (host.clientHeight > 0 && (clientY < contentTop || clientY >= contentTop + host.clientHeight))
+  )
+}
+
 export default function WorkbenchEditor(): JSX.Element {
   const { t } = useTranslation()
   const setWorkbenchDocument = useWorkbenchStore((state) => state.setWorkbenchDocument)
@@ -178,13 +201,83 @@ export default function WorkbenchEditor(): JSX.Element {
 
   const { editor, tools } = useNomiRichTextEditor({
     owner: editorOwner,
-    placeholder: t('creationAi.editor.placeholder'),
     onSelectionChange: handleSelectionChange,
     featureExtensions: RICH_TEXT_FEATURE_EXTENSIONS,
     sanitizePaste: true,
     persistentSelection: true,
   })
-  const hasDocumentText = useEditorState({ editor, selector: () => Boolean(editor?.getText().trim()) })
+  const isDocumentEmpty = useEditorState({
+    editor,
+    selector: ({ editor: current }) => isBlankCreationDoc(current),
+  })
+  const pointerGestureOriginRef = React.useRef<'inside' | 'scrollbar' | 'gutter' | null>(null)
+
+  const focusEditorFromGutter = React.useCallback(
+    (pos?: number) => {
+      if (!editor || editor.isDestroyed) return
+      if (typeof pos === 'number') {
+        editor.commands.setTextSelection(pos)
+      } else {
+        editor.commands.focus('end')
+      }
+      editor.view.focus()
+      if (document.activeElement !== editor.view.dom && editor.view.dom instanceof HTMLElement) {
+        editor.view.dom.focus({ preventScroll: true })
+      }
+    },
+    [editor],
+  )
+
+  const handleScrollAreaMouseDownCapture = React.useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      if (event.button !== 0) return
+      if (event.target instanceof Element && event.target.closest('.ProseMirror, .tiptap')) {
+        pointerGestureOriginRef.current = 'inside'
+        return
+      }
+      if (isScrollbarHit(event.currentTarget, event.clientX, event.clientY)) {
+        pointerGestureOriginRef.current = 'scrollbar'
+        return
+      }
+      pointerGestureOriginRef.current = 'gutter'
+    },
+    [],
+  )
+
+  const handleScrollAreaMouseDown = React.useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      if (!editor || editor.isDestroyed || event.button !== 0) return
+      if (event.target instanceof Element && event.target.closest('.ProseMirror, .tiptap')) return
+      if (isScrollbarHit(event.currentTarget, event.clientX, event.clientY)) return
+      event.preventDefault()
+      const domRect = editor.view.dom.getBoundingClientRect()
+      if (domRect.width > 0 && domRect.height > 0) {
+        const clampedLeft = Math.min(Math.max(event.clientX, domRect.left + 1), domRect.right - 1)
+        const hit = editor.view.posAtCoords({ left: clampedLeft, top: event.clientY })
+        if (hit) {
+          focusEditorFromGutter(hit.pos)
+          return
+        }
+      }
+      focusEditorFromGutter()
+    },
+    [editor, focusEditorFromGutter],
+  )
+
+  const handleScrollAreaClick = React.useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      const origin = pointerGestureOriginRef.current
+      pointerGestureOriginRef.current = null
+      if (!editor || editor.isDestroyed || event.button !== 0) return
+      if (origin === 'inside' || origin === 'scrollbar') return
+      if (event.target instanceof Element && event.target.closest('.ProseMirror, .tiptap')) return
+      if (isScrollbarHit(event.currentTarget, event.clientX, event.clientY)) return
+      if (!editor.state.selection.empty || window.getSelection()?.isCollapsed === false) return
+      if (document.activeElement === editor.view.dom) return
+      focusEditorFromGutter()
+    },
+    [editor, focusEditorFromGutter],
+  )
 
   const rewrite = useAiRewrite(editor, { onDiscarded: () => toast(t('creationAi.rewrite.documentSwitched'), 'info') })
   // 编辑器会被不同文稿复用（正文一样时连同步事务都没有）：改写会话只认「打开它的那篇文稿」，换了就作废。
@@ -272,28 +365,20 @@ export default function WorkbenchEditor(): JSX.Element {
         ref={scrollRef}
         className={cn(
           'workbench-editor__scroll',
-          'relative min-w-0 min-h-0 overflow-auto',
-          // Tiptap Placeholder 渲染：空文档第一段显示 data-placeholder。
-          // 规则只有一份（`tiptapPlaceholderClasses`），提示词框与这里共用——
-          // 2026-09-21 之前这两处各抄一份官方配方，于是纵向溢出那条只在提示词框被发现。
-          TIPTAP_PLACEHOLDER_CLASSES,
+          'relative min-w-0 min-h-0 overflow-auto cursor-text',
         )}
+        onMouseDownCapture={handleScrollAreaMouseDownCapture}
+        onMouseDown={handleScrollAreaMouseDown}
+        onClick={handleScrollAreaClick}
       >
         <EditorContent editor={editor} />
-        {!hasDocumentText ? (
+        {isDocumentEmpty ? (
           <div
             data-board="u3.creation.empty-starter"
-            className="pointer-events-none absolute inset-x-0 top-1/3 flex justify-center px-6"
+            className="pointer-events-none select-none absolute inset-x-0 top-1/3 !min-h-0 flex items-start justify-center px-6"
           >
-            <div className="pointer-events-auto flex max-w-[360px] flex-col items-center gap-2.5 rounded-nomi-lg border border-nomi-line-soft bg-nomi-paper/90 px-5 py-4 text-center shadow-nomi-sm">
-              <p className="m-0 text-body-sm font-medium text-nomi-ink">{t('creationAi.editor.placeholder')}</p>
-              <WorkbenchButton
-                size="sm"
-                variant="accent"
-                onClick={() => { editor?.commands.focus() }}
-              >
-                {t('creationAi.editor.splitDocument')}
-              </WorkbenchButton>
+            <div className="pointer-events-none flex max-w-[360px] flex-col items-center rounded-nomi-lg border border-nomi-line-soft bg-nomi-paper/90 px-5 py-4 text-center shadow-nomi-sm">
+              <p className="pointer-events-none m-0 text-body-sm font-medium text-nomi-ink">{t('creationAi.editor.placeholder')}</p>
             </div>
           </div>
         ) : null}

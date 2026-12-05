@@ -1,5 +1,7 @@
 import React from 'react'
-import { CENTER_PLACEMENT_ANCHOR, type CanvasPlacement } from '../model/canvasPlacement'
+import { CENTER_PLACEMENT_ANCHOR, type CanvasPlacement, type PasteViewportBounds } from '../model/canvasPlacement'
+import { resolveFreeViewRect, type FocusViewRect } from './focusViewportRecovery'
+import { collectCanvasOverlayRects } from '../../generation/workspaceBottomDocks'
 
 type ClientPoint = { x: number; y: number }
 type StageRect = Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom' | 'width' | 'height'>
@@ -14,10 +16,22 @@ type StageRect = Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom' | 'width' | '
 export function resolvePastePlacement(input: {
   lastPointer: ClientPoint | null
   stageRect: StageRect | null
+  freeRect?: FocusViewRect
   toCanvasPoint: (clientX: number, clientY: number) => { x: number; y: number }
-}): CanvasPlacement | null {
-  const client = resolveStageClientPoint(input.lastPointer, input.stageRect)
-  return client ? { point: input.toCanvasPoint(client.x, client.y), anchor: CENTER_PLACEMENT_ANCHOR } : null
+}): (CanvasPlacement & { bounds: PasteViewportBounds }) | null {
+  const { stageRect, toCanvasPoint } = input
+  const client = resolveStageClientPoint(input.lastPointer, stageRect)
+  if (!stageRect || !client) return null
+  const view = input.freeRect ?? { left: 0, top: 0, width: stageRect.width, height: stageRect.height }
+  const left = stageRect.left + view.left, top = stageRect.top + view.top
+  const start = toCanvasPoint(left, top)
+  const end = toCanvasPoint(left + view.width, top + view.height)
+  const width = end.x - start.x, height = end.y - start.y
+  if (!(width > 0 && height > 0)) return null
+  return {
+    point: toCanvasPoint(client.x, client.y), anchor: CENTER_PLACEMENT_ANCHOR,
+    bounds: { visibleBounds: { ...start, width, height }, zoom: view.width / width },
+  }
 }
 
 /**
@@ -37,7 +51,8 @@ export function resolveStageClientPoint(lastPointer: ClientPoint | null, stageRe
 export function useCanvasPastePlacement(
   hostRef: React.RefObject<HTMLElement | null>,
   toCanvasPoint: (clientX: number, clientY: number) => { x: number; y: number },
-): { getPastePlacement: () => CanvasPlacement | null; getStageClientPoint: () => ClientPoint | null } {
+  pasteNodes: (point: CanvasPlacement['point'], anchor: CanvasPlacement['anchor'], bounds: PasteViewportBounds) => void,
+) {
   // 最后一次在舞台里的指针位置；离开舞台即清空（离开后按 V 应回到舞台中央，而不是离开前那一点）。
   const lastPointerRef = React.useRef<ClientPoint | null>(null)
   React.useEffect(() => {
@@ -54,14 +69,22 @@ export function useCanvasPastePlacement(
       host.removeEventListener('pointerleave', forget)
     }
   }, [hostRef])
-  const getPastePlacement = React.useCallback(() => resolvePastePlacement({
-    lastPointer: lastPointerRef.current,
-    stageRect: hostRef.current?.getBoundingClientRect() ?? null,
-    toCanvasPoint,
-  }), [hostRef, toCanvasPoint])
+  const getPastePlacement = React.useCallback((client?: ClientPoint) => {
+    const host = hostRef.current
+    if (!host) return null
+    const stageRect = host.getBoundingClientRect()
+    return resolvePastePlacement({
+      lastPointer: client ?? lastPointerRef.current, stageRect, toCanvasPoint,
+      freeRect: resolveFreeViewRect(stageRect, collectCanvasOverlayRects(host, stageRect)),
+    })
+  }, [hostRef, toCanvasPoint])
+  const pasteAtClientPoint = React.useCallback((client?: ClientPoint) => {
+    const placement = getPastePlacement(client)
+    if (placement) pasteNodes(placement.point, placement.anchor, placement.bounds)
+  }, [getPastePlacement, pasteNodes])
   const getStageClientPoint = React.useCallback(
     () => resolveStageClientPoint(lastPointerRef.current, hostRef.current?.getBoundingClientRect() ?? null),
     [hostRef],
   )
-  return React.useMemo(() => ({ getPastePlacement, getStageClientPoint }), [getPastePlacement, getStageClientPoint])
+  return React.useMemo(() => ({ getPastePlacement, getStageClientPoint, pasteAtClientPoint }), [getPastePlacement, getStageClientPoint, pasteAtClientPoint])
 }

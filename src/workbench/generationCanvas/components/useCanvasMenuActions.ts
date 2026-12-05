@@ -1,5 +1,4 @@
 import type { GenerationNodeKind } from '../model/generationCanvasTypes'
-import { CENTER_PLACEMENT_ANCHOR, type CanvasPlacementAnchor } from '../model/canvasPlacement'
 import { importLocalFilesToGenerationCanvas } from './canvasStageDrop'
 import { createConnectedNode } from '../quickActions/nodeInputActions'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -37,7 +36,7 @@ type CanvasMenuActionsInput = {
   }) => { id: string }
   copySelectedNodes: () => void
   cutSelectedNodes: () => void
-  pasteNodes: (position: { x: number; y: number }, anchor?: CanvasPlacementAnchor) => void
+  pasteAtClientPoint: (client: { x: number; y: number }) => void
   groupSelectedNodes: () => void
   deleteSelectedNodes: () => void
 }
@@ -72,11 +71,11 @@ export function buildCanvasMenuActions(input: CanvasMenuActionsInput): {
   const handleNodeContextAction = (action: NodeContextMenuAction) => {
     if (!input.contextNodeMenu) return
     // 粘贴落在右键那一点，与「右键空白 → 添加节点」的落点语义一致。
-    const pastePosition = { x: input.contextNodeMenu.canvasX, y: input.contextNodeMenu.canvasY }
+    const { clientX, clientY } = input.contextNodeMenu
     input.setContextNodeMenu(null)
     if (action === 'copy') input.copySelectedNodes()
     else if (action === 'cut') input.cutSelectedNodes()
-    else if (action === 'paste') input.pasteNodes(pastePosition, CENTER_PLACEMENT_ANCHOR)
+    else if (action === 'paste') input.pasteAtClientPoint({ x: clientX, y: clientY })
     else if (action === 'group') input.groupSelectedNodes()
     else if (action === 'delete') input.deleteSelectedNodes()
     else if (action === 'duplicate-variant') {

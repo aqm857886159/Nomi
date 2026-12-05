@@ -38,6 +38,18 @@
     {
       "path": "src/workbench/generationCanvas/events/canvasWriteBoundary.ts",
       "symbol": "addDerivedOutput"
+    },
+    {
+      "path": "electron/shared/canvas/canvasNodeLayout.ts",
+      "symbol": "resolveExactGroupPlacement"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/resolveInsertionPosition.ts",
+      "symbol": "resolveGroupInsertionDelta"
+    },
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/useCanvasPastePlacement.ts",
+      "symbol": "useCanvasPastePlacement"
     }
   ],
   "forbidden_derivations": [],
@@ -46,8 +58,12 @@
     "src/workbench/generationCanvas/store/resolveInsertionPosition.ts",
     "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
     "src/workbench/assets/AssetLibraryPanel.tsx",
-    "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx"
+    "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
+    "src/workbench/generationCanvas/components/useCanvasShortcuts.ts",
+    "src/workbench/generationCanvas/components/useCanvasMenuActions.ts",
+    "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowMenus.ts",
+    "src/workbench/generationCanvas/store/generationCanvasStore.ts"
   ],
   "since": "2026-09-25",
-  "notes": "2026-09-25 用户拍板「程序不再主动平移 / 缩放画布；新建和导入尽量直接落在当前可见区域」（合同 docs/fixes/2026-09-25-canvas-no-auto-viewport.root-cause.json）。单点落点（visibleInsertionPoint，addNode 默认）、整批落点（placeBlockInVisibleArea）、可见区内找空位（resolveInsertionPosition 的 visibleArea 参数）都读这一份；舞台尺寸由画布宿主经 publishCanvasStageSize 发布（0×0 不覆盖）。不许再写死画布坐标当默认落点，也不许「落地后再挪画布露出」。 2026-10-19 派生节点落点（合同 docs/fixes/2026-10-19-derived-node-placement-rendered-size.root-cause.json）：按渲染占位避让（occupiedSize 统一换算占位尺寸）、找空位的共享算法（resolveInsertionPositionWith，带新节点自身尺寸、找不到就落到最下方）、派生节点一律走避让（addDerivedOutput 不许 exactPosition）也归本概念。"
+  "notes": "2026-09-25 用户拍板「程序不再主动平移 / 缩放画布；新建和导入尽量直接落在当前可见区域」（合同 docs/fixes/2026-09-25-canvas-no-auto-viewport.root-cause.json）。单点落点（visibleInsertionPoint，addNode 默认）、整批落点（placeBlockInVisibleArea）、可见区内找空位（resolveInsertionPosition 的 visibleArea 参数）都读这一份；舞台尺寸由画布宿主经 publishCanvasStageSize 发布（0×0 不覆盖）。不许再写死画布坐标当默认落点，也不许「落地后再挪画布露出」。 2026-10-19 派生节点落点（合同 docs/fixes/2026-10-19-derived-node-placement-rendered-size.root-cause.json）：按渲染占位避让（occupiedSize 统一换算占位尺寸）、找空位的共享算法（resolveInsertionPositionWith，带新节点自身尺寸、找不到就落到最下方）、派生节点一律走避让（addDerivedOutput 不许 exactPosition）也归本概念。 R256-08：键盘和菜单共用 pasteAtClientPoint，在执行时用 React Flow 换算光标和净视口。pasteNodes 按选中生成框宽度与视口缩放构造视觉约束；resolveExactGroupPlacement 按每个成员与同分类障碍求最近无碰撞整数平移。"
 }
