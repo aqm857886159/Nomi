@@ -490,17 +490,6 @@ function aiPolicyContent(theme = 'L') {
         subtitle: '新建配音与音效节点时默认选用',
         right: selectPill('自动 · MiniMax Speech 02'),
       }),
-      row({
-        title: '按场景细分',
-        subtitle: '分别为文生图 / 改图、文生视频 / 图生视频指定默认模型',
-        right: sw(true),
-      }),
-      `<div class="subgrid">
-        <div class="subgrid-row"><span>文生图</span>${selectPill('自动 · Seedream 4.0')}</div>
-        <div class="subgrid-row"><span>改图 / 局部重绘</span>${selectPill('GPT Image 1')}</div>
-        <div class="subgrid-row"><span>文生视频</span>${selectPill('自动 · Kling 2.1 Pro')}</div>
-        <div class="subgrid-row"><span>图生视频</span>${selectPill('自动 · Veo 3')}</div>
-      </div>`,
     ].join(''),
   })
 
@@ -767,7 +756,7 @@ function overviewFrame() {
   const cells = [
     ['01 · 通用（纯文本优先 · 外观/语言置顶）', generalContent('L')],
     ['02 · 模型（Main.png 三列账户卡 + 更换 Key）', modelsContent('L', { showMenu: true })],
-    ['03 · AI 策略（细分默认模型 + 对话分类）', aiPolicyContent('L')],
+    ['03 · AI 策略（默认模型 + 对话分类）', aiPolicyContent('L')],
     ['04 · 自动化与权限（真 MCP / 助手官方 Logo）', automationMcpContent('L')],
     ['05 · 文件（仅真实目录与读写状态）', fileContent('L')],
     ['06 · 关于（真 Nomi Logo · 含上手 4 步）', aboutContent('L')],
@@ -1282,25 +1271,6 @@ body{margin:0;background:#ecebe8;font-family:"Inter Variable",Inter,-apple-syste
 }
 .notice.info{background:var(--nomi-info-soft);color:var(--nomi-info-ink)}
 
-/* AI 策略：细分默认模型展开子格 */
-.subgrid{
-  border-top:1px solid var(--nomi-line-soft);
-  background:var(--nomi-ink-05);
-  padding:9px 14px;
-  display:grid;
-  grid-template-columns:1fr 1fr;
-  gap:8px 16px;
-}
-.D .subgrid{background:oklch(0.21 0.006 80)}
-.subgrid-row{
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:8px;
-  font-size:12px;
-  color:var(--nomi-ink-60);
-}
-
 .order-pills{display:inline-flex;align-items:center;gap:4px}
 .order-pills i{
   font-style:normal;
@@ -1368,7 +1338,7 @@ const SHOTS = [
   { id: '02-models-light', html: singleFrame('02-models-light', '模型 · Light（Main.png 三列账户卡 + 真官方 Logo + 更换 Key）', modelsContent('L', { showMenu: true }), 'L') },
   { id: '03-models-other-ways-light', html: singleFrame('03-models-other-ways-light', '模型 › 其他接入方式 · Light（4 分组 · 真 Ollama/ComfyUI Logo · 右对齐 >）', modelsOtherWaysContent('L'), 'L') },
   { id: '04-models-more-builtin-light', html: singleFrame('04-models-more-builtin-light', '模型 › 更多内置平台 · Light（12+ 家真官方 PNG Logo）', modelsMoreBuiltinContent('L'), 'L') },
-  { id: '05-ai-policy-light', html: singleFrame('05-ai-policy-light', 'AI 策略 · Light（纯文本优先 · 细分默认模型 + 对话分类）', aiPolicyContent('L'), 'L') },
+  { id: '05-ai-policy-light', html: singleFrame('05-ai-policy-light', 'AI 策略 · Light（纯文本优先 · 默认模型 + 对话分类）', aiPolicyContent('L'), 'L') },
   { id: '06-ai-model-box-subpage-light', html: singleFrame('06-ai-model-box-subpage-light', 'AI 策略 › 模型框显示与排序 · Light（真模型家族单色 SVG）', aiModelBoxSubpageContent('L'), 'L') },
   { id: '07-automation-mcp-light', html: singleFrame('07-automation-mcp-light', '自动化与权限 · Light（真 Claude Code / Codex / Cursor / MCP Logo）', automationMcpContent('L'), 'L') },
   { id: '08-file-light', html: singleFrame('08-file-light', '文件 · Light（仅真实目录与读写状态 · 零装饰框）', fileContent('L'), 'L') },
