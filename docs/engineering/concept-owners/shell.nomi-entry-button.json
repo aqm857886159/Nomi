@@ -1,0 +1,28 @@
+{
+  "name": "顶栏 Nomi 入口的原生按钮属性",
+  "subject": "shell.nomi-entry-button",
+  "lifecycle": "projection",
+  "authority_kind": "gateway",
+  "trust_domain": "renderer",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/ui/app-shell/shell/ShellNomiEntry.tsx",
+    "symbol": "NomiEntryButton"
+  },
+  "write_api": [
+    {
+      "path": "src/ui/app-shell/shell/ShellNomiEntry.tsx",
+      "symbol": "NomiEntryButton"
+    }
+  ],
+  "parity_test": "src/ui/app-shell/shell/NomiEntryButton.dom.test.tsx",
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "src/ui/app-shell/shell/ShellTopBar.tsx",
+    "src/ui/app-shell/shell/ShellNomiEntry.tsx",
+    "src/ui/app-shell/shell/agentFormProbe.testkit.ts"
+  ],
+  "since": "2026-12-05",
+  "notes": "顶栏、设计实验室预览和形态探针共用 NomiEntryButton。组件在渲染原生 button 前取出 capsuleText，按 open 写入 aria-pressed，并透传 title 和 onClick 等原生按钮属性与事件。"
+}

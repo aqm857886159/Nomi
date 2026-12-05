@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const broadcast = vi.hoisted(() => vi.fn());
+const commit = vi.hoisted(() => vi.fn());
 vi.mock("electron", () => ({
-  BrowserWindow: { getAllWindows: () => [{ isDestroyed: () => false, webContents: { send: broadcast } }] },
   app: { getPath: () => process.cwd(), getAppPath: () => process.cwd() },
   ipcMain: { handle: () => {} },
   safeStorage: {
@@ -14,6 +13,7 @@ const readCatalog = vi.fn();
 vi.mock("../../catalog/catalogStore", () => ({
   readCatalog: () => readCatalog(),
   mutateCatalog: (fn: (tx: { upsertModel: (patch: unknown) => void }, state: ReturnType<typeof readCatalog>) => void) => {
+    commit();
     const state = readCatalog();
     fn({ upsertModel: (raw) => {
       const patch = raw as { vendorKey: string; modelKey: string };
@@ -186,22 +186,22 @@ describe("reconcileVendorModelList — 请求形状与合流", () => {
       apiKeysByVendor: { v: encryptedRecord("sk-a", "one") },
     };
     readCatalog.mockReturnValue(catalog);
-    broadcast.mockClear();
+    commit.mockClear();
     fetchSpy.mockImplementation(async () => new Response("denied", { status: 401 }));
     await reconcileVendorModelList("v");
     fetchSpy.mockImplementation(async () => { throw new Error("offline"); });
     await reconcileVendorModelList("v");
     expect(catalog.models[0]).toEqual({ vendorKey: "v", modelKey: "gone", kind: "text", enabled: true, meta: {} });
-    expect(broadcast).not.toHaveBeenCalled();
+    expect(commit).not.toHaveBeenCalled();
   });
 });
 
 describe('live catalog reconciliation delivery', () => {
   const row = () => ({ vendorKey: 'v', modelKey: 'gone', kind: 'text', enabled: true, meta: { catalogLifecycle: 'value' } })
   const state = () => ({ vendors: [{ key: 'v', authType: 'bearer', hasApiKey: true, baseUrlHint: 'https://gateway.test/v1' }], models: [row()], apiKeysByVendor: { v: encryptedRecord('synthetic', 'one') } })
-  beforeEach(() => { resetCatalogReconciliationCache(); broadcast.mockClear() })
+  beforeEach(() => { resetCatalogReconciliationCache(); commit.mockClear() })
   afterEach(() => vi.unstubAllGlobals())
-  it('marks unlisted from a full response and broadcasts invalidation, without touching the user enable decision', async () => {
+  it('marks unlisted from a full response in one commit, without touching the user enable decision', async () => {
     // 2026-09-21：后台对账只落旁注。两处同改：① 断言从 enabled:false 改成 enabled 原样为 true
     // ② 清单从空数组改成「有内容但不含这一条」——一份成功但空的清单不再算证据（网关抖动会回它）。
     const catalog = state()
@@ -209,7 +209,7 @@ describe('live catalog reconciliation delivery', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: [{ id: 'still-here' }] }))))
     await reconcileVendorModelList('v')
     expect(catalog.models[0]).toMatchObject({ enabled: true, unlisted: true })
-    expect(broadcast).toHaveBeenCalledWith('nomi:model-catalog:changed')
+    expect(commit).toHaveBeenCalledTimes(1)
   })
   it('drops old list evidence if the connection changes while the request is in flight', async () => {
     const catalog = state()
@@ -221,6 +221,6 @@ describe('live catalog reconciliation delivery', () => {
     respond(new Response(JSON.stringify({ data: [{ id: 'still-here' }] })))
     await pending
     expect(catalog.models[0].enabled).toBe(true)
-    expect(broadcast).not.toHaveBeenCalled()
+    expect(commit).not.toHaveBeenCalled()
   })
 })

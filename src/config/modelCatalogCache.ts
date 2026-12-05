@@ -56,7 +56,10 @@ export function subscribeCatalogCache(listener: () => void): () => void {
   return () => { catalogCacheListeners.delete(listener) }
 }
 
+let catalogRevision = 0
+
 function invalidateAvailableCache() {
+  catalogRevision++
   catalogOptionsCache.clear()
   catalogPromiseCache.clear()
   catalogRowsCache.clear()
@@ -73,14 +76,16 @@ function invalidateAvailableCache() {
 export async function getCatalogHealth(): Promise<ModelCatalogHealthDto> {
   if (catalogHealthCache) return catalogHealthCache
   if (!catalogHealthPromise) {
+    const revision = catalogRevision
     catalogHealthPromise = (async () => {
       try {
         const health = await getWorkbenchModelCatalogHealth()
+        if (revision !== catalogRevision) return health
         catalogHealthCache = health
         notifyCatalogCacheChanged()
         return health
       } finally {
-        catalogHealthPromise = null
+        if (revision === catalogRevision) catalogHealthPromise = null
       }
     })()
   }
@@ -111,6 +116,7 @@ export function notifyModelOptionsRefresh(detail?: RefreshDetail) {
 async function getVendorNames(): Promise<Map<string, string>> {
   if (vendorNamesCache) return vendorNamesCache
   if (!vendorNamesPromise) {
+    const revision = catalogRevision
     vendorNamesPromise = (async () => {
       try {
         const vendors = await listWorkbenchModelCatalogVendors()
@@ -120,10 +126,10 @@ async function getVendorNames(): Promise<Map<string, string>> {
           const name = String(vendor?.name || '').trim()
           if (key && name) names.set(key, name)
         }
-        vendorNamesCache = names
+        if (revision === catalogRevision) vendorNamesCache = names
         return names
       } finally {
-        vendorNamesPromise = null
+        if (revision === catalogRevision) vendorNamesPromise = null
       }
     })()
   }
@@ -166,14 +172,15 @@ async function getCatalogRows(catalogKind: ModelCatalogModelDto['kind']): Promis
   if (cached) return cached
   const inflight = catalogRowsPromise.get(catalogKind)
   if (inflight) return inflight
+  const revision = catalogRevision
   const promise = (async () => {
     try {
       const rows = await listWorkbenchModelCatalogModels({ kind: catalogKind, enabled: true })
       const list = Array.isArray(rows) ? rows : []
-      catalogRowsCache.set(catalogKind, list)
+      if (revision === catalogRevision) catalogRowsCache.set(catalogKind, list)
       return list
     } finally {
-      catalogRowsPromise.delete(catalogKind)
+      if (revision === catalogRevision) catalogRowsPromise.delete(catalogKind)
     }
   })()
   catalogRowsPromise.set(catalogKind, promise)
@@ -210,16 +217,18 @@ async function getCatalogModelOptions(
   if (cached) return cached
   const inflight = catalogPromiseCache.get(cacheKey)
   if (inflight) return inflight
+  const revision = catalogRevision
   const promise = (async () => {
     try {
       const rows = await getCatalogRows(catalogKind)
       const names = await getVendorNames()
       const annotated = optionsFromRows(rows, names, requiredMode)
+      if (revision !== catalogRevision) return annotated
       catalogOptionsCache.set(cacheKey, annotated)
       lastGoodOptions.set(cacheKey, annotated)
       return annotated
     } finally {
-      catalogPromiseCache.delete(cacheKey)
+      if (revision === catalogRevision) catalogPromiseCache.delete(cacheKey)
     }
   })()
   catalogPromiseCache.set(cacheKey, promise)

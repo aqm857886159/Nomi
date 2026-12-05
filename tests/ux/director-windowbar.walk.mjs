@@ -11,6 +11,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { require as tsxRequire } from 'tsx/cjs/api'
 import { launchNomiApp } from './_launchApp.mjs'
 import { clickOrFail, expect, expectVisible, screenshotSettled } from './_assert.mjs'
 import { addCanvasNodeFromRail } from './_canvasRail.mjs'
@@ -19,6 +20,7 @@ import { createBlankProject, prepareIsolation } from '../../evals/lib/isoApp.mjs
 import { stationTimeout } from './_station-budget.mjs'
 import { newProjectEntry } from './_shell.mjs'
 
+const { SHELL_TOPBAR_HEIGHT } = tsxRequire('../../src/ui/app-shell/shellGeometry.ts', import.meta.url)
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/director/windowbar')
 fs.mkdirSync(shotsDir, { recursive: true })
@@ -74,7 +76,7 @@ await expectVisible(win.locator('[data-testid="director-editor"]'), '全屏导�
 await win.waitForFunction(() => Boolean(window.__nomiDirectorE2E), null, { timeout: stationTimeout({ operations: 4 }) })
 await snap('editor-open')
 
-// ── 量几何：40px 合一顶栏（同时是窗口栏，Windows 原生窗口按钮 titleBarOverlay 浮在它右端）/ 全屏壳 / 导演台顶栏按钮 ──
+// ── 量几何：合一顶栏（同时是窗口栏，Windows 原生窗口按钮 titleBarOverlay 浮在它右端）/ 全屏壳 / 导演台顶栏按钮 ──
 // 3D-BOX（2026-10-16 起唯一的导演台）有两个面、各一条悬浮顶栏：打开先落在「导演视图」（director-view-topbar），
 // 「精修」是 director-topbar。两条都得整条落在拖拽带之外——用户在哪个面都要点得动。
 const measure = (headerTestId) => win.evaluate((testId) => {
@@ -100,27 +102,27 @@ const measure = (headerTestId) => win.evaluate((testId) => {
 await expectVisible(win.getByTestId('director-view-topbar'), '进导演台没落在导演视图（导演视图顶栏没出来）')
 const geometry = await measure('director-view-topbar')
 
-// 两平台都是 40px 顶栏（窗口按钮在里面）：全屏壳与导演台顶栏都必须落在它下面。
-const bandHeight = geometry.windowbar?.height ?? 0
-console.log(`  · platform=${geometry.platform} 窗口栏高度=${bandHeight} 全屏壳 top=${geometry.editor?.top}`)
+// 窗口按钮在顶栏里：用真实下沿量全屏壳及两套顶栏按钮。
+const bandBottom = geometry.windowbar?.bottom
+console.log(`  · platform=${geometry.platform} 窗口栏下沿=${bandBottom} 全屏壳 top=${geometry.editor?.top}`)
 
 check(
   '① 全屏壳从窗口栏之下起画（不再 inset-0 铺满）',
-  Boolean(geometry.editor) && geometry.editor.top >= bandHeight,
-  `editor.top=${geometry.editor?.top} 需 ≥ ${bandHeight}`,
+  Boolean(geometry.editor) && geometry.editor.top >= bandBottom,
+  `editor.top=${geometry.editor?.top} 需 ≥ ${bandBottom}`,
 )
 
 check(
   '② 导演视图顶栏整条落在拖拽带之外（这才是「点得动」的充要条件）',
-  geometry.headerControlCount > 0 && geometry.headerControlMinTop !== null && geometry.headerControlMinTop >= bandHeight,
-  `${geometry.headerControlCount} 个按钮，最高的 top=${geometry.headerControlMinTop} 需 ≥ ${bandHeight}`,
+  geometry.headerControlCount > 0 && geometry.headerControlMinTop !== null && geometry.headerControlMinTop >= bandBottom,
+  `${geometry.headerControlCount} 个按钮，最高的 top=${geometry.headerControlMinTop} 需 ≥ ${bandBottom}`,
 )
 
-// 窗口按钮是系统原生的（titleBarOverlay），不在 DOM 里：「没被盖住」等价于全屏壳从 40px 顶栏下沿起画（①）。
+// 窗口按钮是系统原生的（titleBarOverlay），不在 DOM 里：「没被盖住」等价于整条顶栏必须满足外壳高度，且全屏壳紧接它的下沿。
 check(
   '③ 顶栏（含原生窗口按钮那一段）整条露在全屏壳之上',
-  Boolean(geometry.windowbar) && Math.abs((geometry.windowbar?.height ?? 0) - 40) <= 1 && (geometry.editor?.top ?? 0) >= (geometry.windowbar?.bottom ?? 0) - 1,
-  `topbar.height=${geometry.windowbar?.height} editor.top=${geometry.editor?.top}`,
+  geometry.windowbar?.top === 0 && geometry.windowbar.height === SHELL_TOPBAR_HEIGHT && geometry.editor?.top === bandBottom,
+  `topbar.height=${geometry.windowbar?.height}（应为 ${SHELL_TOPBAR_HEIGHT}） bottom=${bandBottom} editor.top=${geometry.editor?.top}`,
 )
 
 // 切到精修（真人点顶栏正中「精修」）：精修顶栏同样整条落在拖拽带之外
@@ -128,8 +130,8 @@ await enterRefine(win)
 const refineGeometry = await measure('director-topbar')
 check(
   '② 精修顶栏整条落在拖拽带之外',
-  refineGeometry.headerControlCount > 0 && refineGeometry.headerControlMinTop !== null && refineGeometry.headerControlMinTop >= bandHeight,
-  `${refineGeometry.headerControlCount} 个按钮，最高的 top=${refineGeometry.headerControlMinTop} 需 ≥ ${bandHeight}`,
+  refineGeometry.headerControlCount > 0 && refineGeometry.headerControlMinTop !== null && refineGeometry.headerControlMinTop >= refineGeometry.windowbar?.bottom,
+  `${refineGeometry.headerControlCount} 个按钮，最高的 top=${refineGeometry.headerControlMinTop} 需 ≥ ${refineGeometry.windowbar?.bottom}`,
 )
 
 // 顶栏工具真的还能用（渲染层行为回归；证不了原生命中测试，只证没把交互改坏）
@@ -145,4 +147,4 @@ if (failures.length) {
   console.error(`\n✗ 走查失败 ${failures.length} 条：\n  ${failures.join('\n  ')}`)
   process.exit(1)
 }
-console.log('\n✅ 导演台与 40px 合一顶栏共存走查通过（截图仍需人眼核对；原生窗口按钮的命中在真机验）')
+console.log('\n✅ 导演台与合一顶栏共存走查通过（截图仍需人眼核对；原生窗口按钮的命中在真机验）')

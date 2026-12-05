@@ -70,6 +70,25 @@ describe("密钥两入口并存的两条不变量", () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
+  it("publishes one committed catalog snapshot for a declaration and one for set_key", async () => {
+    const store = await import("../../catalog/catalogStore");
+    const { dispatchModelSetup } = await import("./dispatch");
+    const deps = { sessions: {} as never, owner: "claude" as const, withCredentialElicitationTicket: (value: Record<string, unknown>) => value };
+    const received: Array<{ channel: string; usable?: boolean; hasKey?: boolean }> = [];
+    store.registerCatalogBroadcaster((channel) => {
+      const model = store.listModelCatalogModels().find((row) => row.modelKey === "demo-image");
+      const vendor = store.listModelCatalogVendors().find((row) => row.key === model?.vendorKey);
+      received.push({ channel, usable: model?.availability.usable, hasKey: vendor?.hasApiKey });
+    });
+    const added = await dispatchModelSetup(deps, { action: "submit_declaration", name: "Relay", declaration: cardFor(BOUND) });
+    expect(added.ok).toBe(true);
+    const vendorKey = (added as { vendorKey: string }).vendorKey;
+    expect(received).toEqual([{ channel: "nomi:model-catalog:changed", usable: false, hasKey: false }]);
+    const keyed = await dispatchModelSetup(deps, { action: "set_key", vendorKey, apiKey: SENTINEL_KEY });
+    expect(keyed.ok).toBe(true);
+    expect(received.slice(1)).toEqual([{ channel: "nomi:model-catalog:changed", usable: true, hasKey: true }]);
+  });
+
   /**
    * 不变量 ①。复验它会红：把 `declaredProviderRegistration.ts` 里那句
    * `if (binding?.origin && binding.origin !== declaredOrigin) throw` 删掉 → 第一段断言当场红；

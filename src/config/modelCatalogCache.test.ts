@@ -41,6 +41,19 @@ describe('normal picker verified-only projection', () => {
     mocks.listVendors.mockResolvedValue([{ key: 'relay', name: 'Relay', enabled: true, authType: 'none' }])
   })
 
+  it('keeps the current options when an older catalog read completes after invalidation', async () => {
+    let finishOld!: (rows: ReturnType<typeof row>[]) => void
+    mocks.listModels.mockImplementationOnce(() => new Promise((resolve) => { finishOld = resolve }))
+    const previous = preloadModelOptions('image')
+    notifyModelOptionsRefresh('all')
+    mocks.listModels.mockResolvedValueOnce([row('new-model')])
+    await expect(preloadModelOptions('image')).resolves.toMatchObject([{ value: 'new-model' }])
+    finishOld([row('old-model')])
+    await previous
+    expect(peekCatalogModelOptions('image')).toMatchObject([{ value: 'new-model' }])
+    expect(peekLastGoodModelOptions('image')).toMatchObject([{ value: 'new-model' }])
+  })
+
   it('hides staged rows while preserving legacy and active-revision models', async () => {
     mocks.listModels.mockResolvedValue([
       row('legacy'),

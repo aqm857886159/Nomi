@@ -401,7 +401,7 @@ async function runRound({ locale, scheme, tag, projectName }) {
       await clickOrFail(win.locator(`${AGENT_PANEL} [data-agent-form-to="dock"]`).first(), '1100 切回停靠')
     }
 
-    // ── 700：点顶栏 Nomi 入口开浮窗 → 「停靠」变灰并说为什么 → 收起 → 等你确认出角标 ──
+    // ── 700：点顶栏 Nomi 入口开浮窗 → 「停靠」变灰并说为什么 → 收起 → 顶栏显示待确认点，胶囊显示数量 ──
     // （「窗口窄，Nomi 先收在这里」那句悬停提示随小球一起删：WindowNarrow 板 agent.ball-hover-tip 改 dropped。）
     await drag(WIDE, NARROW)
     await expect(narrowCollapsed.first()).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
@@ -441,13 +441,17 @@ async function runRound({ locale, scheme, tag, projectName }) {
     await clickOrFail(win.locator(`${AGENT_PANEL} ${COLLAPSE_BUTTON}`).first(), '浮窗收起（入口回到顶栏）')
     await expect(narrowCollapsed.first()).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     {
-      // 窄于 900 放不下胶囊：等你确认出成脸 + 右上角标（NomiEntryTopbar 板 B2；原窄窗胶囊 agent.pill-confirm 改 dropped）。
+      // NomiEntryTopbar 板 D7：顶栏开关显示待确认点，右下胶囊显示本地化的待确认数量。
       const setBadge = (status, pending, unread = 0) => win.evaluate(([s, n, u]) => window.__nomiResidentActivityStore?.getState().setResidentDockBadge(s, s === 'needs-confirm' ? 'idle' : s, n, u), [status, pending, unread])
       await setBadge('needs-confirm', 2)
-      const badge = win.locator(`${NOMI_ENTRY}[data-shape="face"][data-pending="2"] [data-nomi-entry-badge]`).first()
-      await expect(badge, '700 等你确认 2 没出角标').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-      check(`${BOARD.neverYield} 700：带「2」角标的顶栏 Nomi 入口整个在窗内`, (await outOfWindow(win, NOMI_ENTRY)).length === 0, (await outOfWindow(win, NOMI_ENTRY)).join('; '))
-      await shot(win, 'creation-700-pending-badge')
+      const dot = win.locator(`${NOMI_ENTRY_COLLAPSED}[data-shape="toggle"][data-pending="2"] [data-nomi-entry-dot="needs-confirm"]`)
+      await expect(dot, '700 顶栏开关应显示待确认点').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+      const status = win.locator('[data-shell-agent-collapsed-capsule][data-status="needs-confirm"] [data-shell-agent-capsule-status]')
+      await expect(status, '700 右下胶囊应显示待确认数量').toBeVisible()
+      await expect(status).toHaveText(uiTextWith(locale, 'appShell.agent.entryPending', { count: 2 }))
+      const problems = await outOfWindow(win, NOMI_ENTRY)
+      check(`${BOARD.neverYield} 700：带待确认点的顶栏 Nomi 入口整个在窗内`, problems.length === 0, problems.join('; '))
+      await shot(win, 'creation-700-pending')
       await setBadge(null, 0)
     }
 
