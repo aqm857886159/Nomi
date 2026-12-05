@@ -179,7 +179,7 @@ export const SCAN_TESTS = Object.freeze([
   // 设计实验室的纯 node 结构检查（#1145 在 CI 才撞到 mirrors 行号越界）；完整的 check:design-lab（tsc + 像素比对 + python 锁）留在 CI
   { name: 'check:design-lab-mirrors', argv: ['scripts/check-design-lab.mjs', '--mirrors-only'], rerun: 'node scripts/check-design-lab.mjs --mirrors-only', when: (files) => touchesGateInputs('check:design-lab-mirrors', files) },
   // 整库类型检查（10-09 #1137 合 main 后 3 处 TS2345，推送前不跑 typecheck）：增量模式复用 node_modules/.cache/nomi-typecheck 的缓存，首次约 100 秒、之后约 30 秒；最慢，排在任务队列最前
-  { name: 'typecheck', softTimeout: true, argv: ['scripts/typecheck.mjs', '--incremental'], rerun: 'node scripts/typecheck.mjs --incremental', when: (files) => touchesGateInputs('typecheck', files) },
+  { name: 'typecheck', argv: ['scripts/typecheck.mjs', '--incremental'], rerun: 'node scripts/typecheck.mjs --incremental', when: (files) => touchesGateInputs('typecheck', files) },
   { name: 'test:temp-helper', argv: ['--test', 'scripts/check-test-temp-static.node-test.mjs', 'scripts/_test-temp.node-test.mjs'], rerun: 'node --test scripts/check-test-temp-static.node-test.mjs scripts/_test-temp.node-test.mjs', when: (files) => touchesGateInputs('test:temp-helper', files) },
   { name: 'check:test-copy-literals', argv: ['scripts/check-test-copy-literals.mjs'], rerun: 'node scripts/check-test-copy-literals.mjs', when: (files) => touchesGateInputs('check:test-copy-literals', files) },
   { name: 'test:control-contract', argv: [VITEST_ENTRY, 'run', 'scripts/check-control-contract.test.mjs'], rerun: 'node node_modules/vitest/vitest.mjs run scripts/check-control-contract.test.mjs', when: (files) => touchesGateInputs('test:control-contract', files) },
@@ -404,24 +404,14 @@ export function runNode(argv, env = {}, { timeoutMs = GATE_TIMEOUT_MS, name = ar
       timedOut = true
       running.delete(child) // 它已经归这一处收尾，整体超时不要再对它发第二次杀
       const notice = `[pre-push] 超时：${name} 跑了 ${((Date.now() - started) / 1000).toFixed(1)} 秒仍未结束（上限 ${timeoutMs / 1000} 秒），已终止`
-      // 收尾期间 close 事件会先到（被杀的进程 status 为 null → 1），所以用 timedOut 挡住它改写结果；状态码恒为 124（softenTimeout 认它）
-      terminateAndReclaim([child]).then((outcome) => finish({ status: 124, output: `${output}\n${notice}${reclaimNote(outcome)}`, ms: Date.now() - started }))
+      // 收尾期间 close 事件会先到（被杀的进程 status 为 null → 1），所以用 timedOut 挡住它改写结果；状态码恒为 124（formatSummary 照实报「超时，结果未知」，不放行）
+      terminateAndReclaim([child]).then((outcome) => finish({ status: TIMED_OUT, output: `${output}\n${notice}${reclaimNote(outcome)}`, ms: Date.now() - started }))
     }, timeoutMs)
     child.stdout.on('data', (chunk) => { output += chunk })
     child.stderr.on('data', (chunk) => { output += chunk })
     child.on('error', (error) => { if (!timedOut) finish({ status: 1, output: `${output}${error.message}`, ms: Date.now() - started }) })
     child.on('close', (status) => { if (!timedOut) finish({ status: status ?? 1, output, ms: Date.now() - started }) })
   })
-}
-
-/**
- * 冷缓存才慢的门（softTimeout：typecheck 合 main 后增量缓存是冷的，首次约 100 秒以上，机器忙时超过单门上限）：
- * 超时 = 「本机没跑完」，不是「检查没过」——不拦推送，如实写明没跑完、CI 会跑。其它门挂住照旧按红处理。
- * 10-10 实证：合 origin/main 后第一次推送 typecheck 240.5 秒被当红拦下，重推同一提交就过了。
- */
-export function softenTimeout(scan, result) {
-  if (!scan.softTimeout || result.status !== 124) return result
-  return { ...result, status: 0, note: `${scan.name} 本机没跑完（超时，多半是增量缓存冷），CI 会跑；再推一次通常就热了` }
 }
 
 /** 简单并发池：按顺序启动，最多 limit 个同时跑。 */
@@ -469,15 +459,26 @@ export const rerunCommand = (name) => {
   return scan ? scan.rerun : `pnpm run ${name}`
 }
 
+/** runNode 超时恒给 124：那道门**结果未知**——既不是「过了」也不是「没过」，照实这么写，但同样不放行（复盘 2026-12-05）。 */
+export const TIMED_OUT = 124
+
+const markOf = (result) => (result.status === 0 ? '✅' : result.status === TIMED_OUT ? '⏱' : '✖')
+const verdictOf = (result) => (result.status === TIMED_OUT ? ' 超时，结果未知（没跑完，不放行）' : '')
+
 export function formatSummary(results) {
   const failed = results.filter((result) => result.status !== 0)
   const out = []
-  for (const result of results) out.push(`[pre-push] ${result.status === 0 ? '✅' : '✖'} ${result.name}（${(result.ms / 1000).toFixed(1)}s）${result.note ? ` ${result.note}` : ''}`)
+  for (const result of results) out.push(`[pre-push] ${markOf(result)} ${result.name}（${(result.ms / 1000).toFixed(1)}s）${verdictOf(result)}${result.note ? ` ${result.note}` : ''}`)
   if (failed.length === 0) return { text: out.join('\n'), failed }
   out.push('')
-  for (const result of failed) out.push(`──── ✖ ${result.name} ────`, tail(result.output, FAILURE_TAIL_LINES), '')
-  out.push(`[pre-push] BLOCKED：${failed.length} 项没过：${failed.map((result) => result.name).join('、')}`)
-  out.push('先在本机改好（这些都是几秒到几十秒的事），别推出去换一轮 40 分钟的 CI。单独重跑失败的那道：')
+  for (const result of failed) out.push(`──── ${markOf(result)} ${result.name} ────`, tail(result.output, FAILURE_TAIL_LINES), '')
+  const red = failed.filter((result) => result.status !== TIMED_OUT)
+  const unknown = failed.filter((result) => result.status === TIMED_OUT)
+  out.push(`[pre-push] BLOCKED：${[
+    red.length ? `${red.length} 项没过：${red.map((result) => result.name).join('、')}` : '',
+    unknown.length ? `${unknown.length} 项超时，结果未知：${unknown.map((result) => result.name).join('、')}` : '',
+  ].filter(Boolean).join('；')}`)
+  out.push('先在本机改好或跑完（这些都是几秒到几十秒的事），别推出去换一轮 40 分钟的 CI。单独重跑那一道：')
   for (const result of failed) out.push(`  ${rerunCommand(result.name)}`)
   return { text: out.join('\n'), failed }
 }
@@ -548,7 +549,7 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
     const argv = scan.argvFor ? scan.argvFor(files) : scan.argv
     const batch = scan.argvFor ? argv.length - 2 : 0
     const task = async () => {
-      const result = softenTimeout(scan, { name: scan.name, ...(await runNode(argv, {}, { name: scan.name })) })
+      const result = { name: scan.name, ...(await runNode(argv, {}, { name: scan.name })) }
       if (batch === 0) return result
       if (result.status === 0) return { ...result, note: `${batch} 个扫描型守卫测试一个进程批量跑` }
       return { ...result, output: [result.output, failedGuardSummary(result.output, argv.slice(2))].join('\n') }
