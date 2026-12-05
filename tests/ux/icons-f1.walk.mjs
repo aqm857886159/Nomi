@@ -26,8 +26,8 @@ const arg = (flag, fallback) => { const i = process.argv.indexOf(flag); return i
 const locale = arg('--locale', 'zh-CN'), scheme = arg('--scheme', 'light')
 const measureOnly = process.argv.includes('--measure-only')
 const tag = `${locale === 'en' ? 'en' : 'zh'}-${scheme}`
-const output = path.resolve(arg('--out', path.join(repoRoot, 'docs/evidence/2026-10-24-icons-f1-r3')))
 const tempRoot = makeTempDir('nomi-icons-f1-')
+const output = path.resolve(arg('--out', path.join(tempRoot, 'shots')))
 const settingsDir = path.join(tempRoot, 'settings'), projectsDir = path.join(tempRoot, 'projects')
 const projectId = 'icons-f1', projectRoot = path.join(projectsDir, projectId)
 fs.mkdirSync(output, { recursive: true }); fs.mkdirSync(settingsDir, { recursive: true })
@@ -59,7 +59,7 @@ fs.writeFileSync(path.join(projectRoot, 'assets', 'generated', 'rain.svg'), `<sv
 fs.copyFileSync(path.join(repoRoot, 'marketing/assets/demo.mp4'), path.join(projectRoot, 'assets', 'generated', 'demo.mp4'))
 
 const run = await launchNomiApp({ name: 'icons-f1', tempRoot, settingsDir, projectsDir,
-  userDataDir: path.join(tempRoot, 'user-data'), settleMs: 0, viewportSize: { width: 1680, height: 1050 },
+  userDataDir: path.join(tempRoot, 'user-data'), syntheticCredentialStorage: true, args: ['--no-proxy-server'], settleMs: 0, viewportSize: { width: 1680, height: 1050 },
   initialLocalStorage: { 'nomi:locale:v1': locale, 'nomi-color-scheme': scheme, '__nomiE2E': '1', 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen' },
 })
 let win = run.win
@@ -138,6 +138,8 @@ async function put(nodes, selectedId) {
 
 const article = (id) => `article[data-node-id="${id}"]`
 try {
+  // 隔离目录启用占位图像供应商（不发任何生成请求），使选中图像节点的生成框挂载真实参数摘要 pill 与 ↑ 发送钮而非未接入引导。
+  await win.evaluate(() => window.nomiDesktop.modelCatalog.upsertVendorApiKey('kie', { apiKey: 'nomi-e2e-placeholder', enabled: true }))
   await win.locator('[data-project-card]', { hasText: 'Icons F1' }).click()
   await expect.poll(() => run.app.windows().some((w) => w.url().includes(`projectId=${projectId}`))).toBe(true)
   win = run.app.windows().find((w) => w.url().includes(`projectId=${projectId}`))
@@ -176,24 +178,24 @@ try {
     await measure('composer.bar', 'reference pointer entry', `${composerCard} [data-reference-entry] > svg`, 'bar'),
     await measure('composer.bar', 'parameter summary ▾', `${composerCard} [data-parameter-summary] > svg`, 'corner'),
     await measure('composer.bar', 'prompt tool (first)', `${composerCard} [data-prompt-tool-cluster] button > svg.tabler-icon`, 'tool'),
-    await measure('composer.bar', 'generate ↑', `${composerCard} [data-bar-segment="generate"] > svg`, 'tool'),
+    await measure('composer.bar', 'generate ↑', `${composerCard} [data-bar-segment="generate"] svg.tabler-icon-arrow-up`, 'tool'),
   ]
   await measure('composer.bar', 'model chip ▾ (NomiSelect, outside F1 code scope)', `${composerCard} [data-bar-segment="model-params"] button svg.tabler-icon-chevron-down`, null)
   await shot('composer-bar', [composerCard])
   check('board:IconsF1/composer.bar', composer, 'reference entries 18/1.8, summary ▾ 13/1.8, prompt tools and generate arrow 16/2 — rendered geometry')
 
-  // ── 节点浮条：条档 18 / 1.8；视频播放器控件工具档 16 / 2（D1 / D2）。
+  // ── 节点浮条：#1768（UxU2CanvasToolbar）统一浮条按钮与视频播放器控件为工具档 16 / 2（TOOLBAR_ICON = ICON_TIERS.tool）。
   await put(SCENES.imageToolbar, 'result-image')
   const toolbar = '[data-node-floating-toolbar]'
   await proveProbe(win.locator(`${toolbar} [data-toolbar-action]`), 'image result shows its floating toolbar')
-  // 菜单触发钮的主图标是第一个 svg、▾ 永远是最后一个；拆分钮的 ▾ 触发钮只有 ▾（不是条档宿主，下面单独记）。
+  // 菜单触发钮的主图标是第一个 svg、▾ 永远是最后一个；拆分钮的 ▾ 触发钮只有 ▾（不是工具档主图标宿主，下面单独记）。
   const toolbarHosts = await win.evaluate((sel) => [...document.querySelectorAll(`${sel} [data-toolbar-action] > svg:first-child, ${sel} [data-toolbar-action-menu] > svg:first-child:not(:last-child)`)].map((svg) => {
     const button = svg.closest('button')
     return button.getAttribute('data-toolbar-action') ?? button.getAttribute('data-toolbar-action-menu')
   }), toolbar)
   const nodeHosts = []
   for (const action of [...new Set(toolbarHosts)]) {
-    nodeHosts.push(await measure('node.toolbar', `toolbar · ${action}`, `${toolbar} [data-toolbar-action="${action}"] > svg:first-child, ${toolbar} [data-toolbar-action-menu="${action}"] > svg:first-child:not(:last-child)`, 'bar'))
+    nodeHosts.push(await measure('node.toolbar', `toolbar · ${action}`, `${toolbar} [data-toolbar-action="${action}"] > svg:first-child, ${toolbar} [data-toolbar-action-menu="${action}"] > svg:first-child:not(:last-child)`, 'tool'))
   }
   await measure('node.toolbar', 'split menu ▾ (ToolbarActionMenu, outside F1 code scope)', `${toolbar} [data-toolbar-action-menu] > svg:last-child`, null)
   await shot('node-toolbar', [toolbar, article('result-image')])
@@ -202,10 +204,10 @@ try {
   nodeHosts.push(await measure('node.toolbar', 'video player · play', `${article('result-video')} [data-node-video-controls] button > svg`, 'tool'))
   nodeHosts.push(await measure('node.toolbar', 'video player · mute', `${article('result-video')} [data-node-video-controls] button:nth-of-type(2) > svg`, 'tool'))
   await shot('node-video', [toolbar, article('result-video')])
-  check('board:IconsF1/node.toolbar', nodeHosts, 'floating toolbar actions 18/1.8, video player controls 16/2 — rendered geometry')
+  check('board:IconsF1/node.toolbar', nodeHosts, 'floating toolbar actions and video player controls 16/2 — rendered geometry')
   check('board:IconsF1/empty.states', empty, 'big / medium empty states (incl. director inline) 24/1.5, audio strip and compact tier 13/1.8 — rendered geometry')
 
-  // ── 顶栏（预览页才有布局与导出）：图标条档 18 / 1.8；项目名 ▾、导出、布局 ▾ 角标 13 / 1.8（D1 / D3）。
+  // ── 顶栏（预览页才有布局与导出）：图标条档 18 / 1.8；导出胶囊钮工具档 16 / 2；项目名 ▾、布局 ▾ 角标 13 / 1.8。
   await switchWorkspace(win, 'preview', 'open preview for the full topbar')
   const topbar = '[data-shell-topbar]'
   const layout = `${topbar} button[aria-haspopup="menu"][aria-label="${uiText(locale, 'timelinePreview.previewLayout.title')}"]`
@@ -215,13 +217,13 @@ try {
     await measure('topbar', 'project ▾', `${topbar} [data-shell-project-menu] > svg`, 'corner'),
     await measure('topbar', 'layout menu icon', `${layout} > svg:first-child`, 'bar'),
     await measure('topbar', 'layout menu ▾', `${layout} > svg:last-child`, 'corner'),
-    await measure('topbar', 'export', `${topbar} [data-shell-export] > svg`, 'corner'),
+    await measure('topbar', 'export', `${topbar} [data-shell-export] > svg`, 'tool'),
     await measure('topbar', 'task center', `${topbar} [data-task-center-trigger] > svg`, 'bar'),
     await measure('topbar', 'browser', `${topbar} [data-shell-browser] > svg`, 'bar'),
     await measure('topbar', 'settings', `${topbar} [data-shell-settings] > svg`, 'bar'),
   ]
   await shot('topbar', [topbar], 0)
-  check('board:IconsF1/topbar', topbarHosts, 'bar icons 18/1.8, project ▾ / export / layout ▾ 13/1.8 — rendered geometry')
+  check('board:IconsF1/topbar', topbarHosts, 'bar icons 18/1.8, export 16/2, project ▾ / layout ▾ 13/1.8 — rendered geometry')
 
   fs.writeFileSync(path.join(output, `report-${tag}.json`), `${JSON.stringify(report, null, 2)}\n`)
   if (failures.length > 0) throw new Error(`F1 渲染尺寸不符拍板值（${failures.length} 处）：\n  ${failures.join('\n  ')}`)

@@ -135,9 +135,29 @@ const READ_METHODS = new Set(['GET', 'HEAD'])
 const BRAIN_PATH = /\/(?:chat\/completions|responses|messages)$/
 /**
  * 没记方法的行（产品闸、走查闸 fetch 层不记方法）按路径推：查列表 / 查余额 / 查任务是读；路径是个文件（下载成片）、
- * 或主机是供应商的成片下载域，也是读；连接层没有路径（推不出来），宁低不高按读；其余按创建算。
+ * 或主机是供应商的成片下载域，也是读；连接层没有路径（推不出来），宁低不高按读；声明过的上传口是上传；其余按创建算。
  */
 const READ_PATH = /\/(?:models|balance|pricing)(?:\/[^/]+)*$|\/tasks?\/[^/]+$|\.[a-z0-9]{2,5}$/i
+/**
+ * 供应商自己的上传口，按路径认。唯一出处是产品的上传声明（electron/catalog/assetIngestionRegistry.ts 的图片 / 视频两张表，
+ * 取每条上传声明的 endpointPath，没有就取 endpoint 的路径），不手抄第二份。
+ * 起因（2026-12-05）：有钥匙那档没有替身，闸挡下的上传行不记方法，以前按路径推成了「创建」——layer-split 把
+ * POST /v1/uploads/images 记成「1 发里走到 1 发」。不自己判请求体的脚本遇到同样情况会被误判通过。现在上传归「上传」站，不算走到创建。
+ */
+let declaredUploadPaths = null
+export function vendorUploadPaths() {
+  if (declaredUploadPaths) return declaredUploadPaths
+  const { CURATED_ASSET_INGESTION, CURATED_VIDEO_INGESTION } = tsxRequire('../../electron/catalog/assetIngestionRegistry.ts', import.meta.url)
+  const paths = new Set()
+  for (const ingestion of [...Object.values(CURATED_ASSET_INGESTION), ...Object.values(CURATED_VIDEO_INGESTION)]) {
+    if (!String(ingestion?.strategy ?? '').startsWith('upload')) continue
+    let declared = ingestion.endpointPath ?? null
+    if (!declared && ingestion.endpoint) { try { declared = new URL(ingestion.endpoint).pathname } catch { /* 读不出就不认 */ } }
+    if (declared && declared !== '/') paths.add(declared)
+  }
+  declaredUploadPaths = paths
+  return paths
+}
 const RESULT_HOSTS = parseAllowlist(Object.values(VENDOR_RESULT_DOMAINS).flat().join(','))
 const isStandInRow = (entry) => entry?.via === 'rehearsal-vendor' || entry?.via === 'rehearsal-relay'
 const isVendorRequestRow = (entry, vendorAllow) => entry?.kind === 'blocked' && entry?.role !== 'relay' && listsHost(vendorAllow, String(entry?.host ?? ''))
@@ -146,14 +166,16 @@ function rowPath(entry) {
 }
 
 /**
- * 一条供应商请求行是哪一类（纯函数）：'vendor-read' | 'brain' | 'vendor-create'，外加方法是不是推出来的。
+ * 一条供应商请求行是哪一类（纯函数）：'upload-relay' | 'vendor-read' | 'brain' | 'vendor-create'，外加方法是不是推出来的。
  * 方法有记就按方法（GET / HEAD = 读）；没记（有钥匙那档主进程的请求被产品闸或 fetch 层挡下）按路径推（2026-11-15 独立验收真问题 4：
- * 以前一律当读，主进程发出的创建请求永远判不到创建）。大脑按路径认，和方法无关。
+ * 以前一律当读，主进程发出的创建请求永远判不到创建）。大脑按路径认，和方法无关；产品声明过的上传口（vendorUploadPaths）是上传，
+ * 不是创建（2026-12-05：以前被推成创建，误判「走到了创建请求」）。
  */
 export function vendorRowClass(entry) {
   const pathname = rowPath(entry)
   const method = entry?.method ? String(entry.method).toUpperCase() : null
   if (method && READ_METHODS.has(method)) return { station: 'vendor-read', methodInferred: false }
+  if (vendorUploadPaths().has(pathname)) return { station: 'upload-relay', methodInferred: !method }
   if (BRAIN_PATH.test(pathname)) return { station: 'brain', methodInferred: !method }
   if (!method) {
     const read = !pathname || pathname === '/' || READ_PATH.test(pathname) || listsHost(RESULT_HOSTS, String(entry?.host ?? ''))

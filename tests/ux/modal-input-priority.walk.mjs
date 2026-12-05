@@ -141,10 +141,13 @@ async function pressCloses(locator, key, label, message) {
 
 /**
  * 真的 paste 事件打到 window，走真实的监听；内容是页内造的 DataTransfer，不读也不写用户的系统剪贴板。
- * 按键 Cmd+V 走的是兜底计时器那条路，这里补上事件那条路。
+ * 按键 Cmd+V 走的是兜底计时器那条路，这里补上事件那条路（#1764 要求携带真实画布剪贴板 MIME 标记）。
  */
 const dispatchPaste = (selector = null) => fixture.win.evaluate((target) => {
   const data = new DataTransfer()
+  if (window.__modalWalkCopyToken) {
+    data.setData('application/x-nomi-canvas-nodes', window.__modalWalkCopyToken)
+  }
   const event = new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
   ;(target ? document.querySelector(target) : window).dispatchEvent(event)
   return event.defaultPrevented
@@ -251,9 +254,9 @@ async function prepareTimelineEffects(root) {
 async function openLightbox() {
   const { win } = fixture
   await selectCanvasNode('shared-node')
-  const button = win.locator('.generation-canvas-v2-node[data-node-id="shared-node"]')
-    .getByRole('button', { name: /全屏预览图片|Preview image fullscreen/ }).first()
-  await button.click()
+  const node = win.locator('.generation-canvas-v2-node[data-node-id="shared-node"]')
+  await node.locator('[data-toolbar-action-menu="more-actions"]').first().click()
+  await win.locator('[data-testid="toolbar-action-menu-more-actions"] [data-menu-item="fullscreen"]').first().click()
   await expect(win.locator(LIGHTBOX)).toBeVisible()
 }
 
@@ -262,6 +265,14 @@ const agentForm = (surface = 'generation') => fixture.win.evaluate((name) => win
 try {
   fixture = await launchParityFixture('modal-input-priority')
   const { win, shot, locale } = fixture
+  // 记录画布 Cmd+C 写入 DataTransfer 的真实 MIME 标记，供页内合成 paste 事件携带（不碰系统剪贴板）。
+  await win.evaluate(() => {
+    const origSetData = DataTransfer.prototype.setData
+    DataTransfer.prototype.setData = function (type, value) {
+      if (type === 'application/x-nomi-canvas-nodes') window.__modalWalkCopyToken = value
+      return origSetData.call(this, type, value)
+    }
+  })
 
   await step('setup', '画布备好撤销、重做、剪贴板', prepareCanvasEffects)
   await saveCanvas()

@@ -12,6 +12,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { expect, screenshotSettled, applyColorSchemeForShot, proveProbe, expectAbsent } from './_assert.mjs'
 import { canvasFitViewButton, openRailDrawer, revealCanvasDock } from './_shell.mjs'
+import { waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 
@@ -182,6 +183,7 @@ async function fit(win) {
   const fitButton = canvasFitViewButton(win)
   await revealCanvasDock(win, fitButton, 'fit persisted real-media canvas')
   await fitButton.click()
+  await waitForCanvasViewportSettled(win)
 }
 async function clearSelection(win) {
   // Category changes preserve selection outside the visible category. Clear it through
@@ -208,6 +210,7 @@ async function select(win, id) {
     await fit(win)
   }
   await clearSelection(win)
+  await expect(node(win, id)).toBeVisible()
   const rect = await node(win, id).boundingBox()
   assert.ok(rect, `${id}: node must be rendered before selection`)
   // The sides belong to reference handles; video controls belong to its lower edge.
@@ -240,16 +243,47 @@ async function collapseTimeline(win) {
 async function retainedActions(win, id, locale) {
   if (!['image', 'video', 'audio'].includes(id)) return
   const bar = node(win, id).locator('[data-node-floating-toolbar]')
-  const icons = id === 'image'
-    ? ['copy', 'scissors', 'brush', 'maximize', 'download', 'info-circle']
-    : id === 'video'
-      ? ['copy', 'shadow', 'maximize', 'download', 'info-circle']
-      : ['copy', 'download', 'info-circle']
+  if (id === 'image') {
+    for (const icon of ['video', 'scissors']) await expect(bar.locator(`.tabler-icon-${icon}`)).toHaveCount(1)
+    for (const menu of ['refine', 'more-effects', 'more-actions']) await expect(bar.locator(`[data-toolbar-action-menu="${menu}"]`)).toHaveCount(1)
+    await expect(node(win, id).locator('[data-version-badge]')).toHaveCount(1)
+
+    await bar.locator('[data-toolbar-action-menu="refine"]').click()
+    const refineMenu = win.getByTestId('toolbar-action-menu-refine')
+    await expect(refineMenu).toBeVisible()
+    await expect(refineMenu.locator('[data-menu-item="whiteboard-open"] .tabler-icon-brush')).toHaveCount(1)
+    await win.keyboard.press('Escape')
+    await expect(refineMenu).toBeHidden()
+
+    await bar.locator('[data-toolbar-action-menu="more-effects"]').click()
+    const effectsMenu = win.getByTestId('toolbar-action-menu-more-effects')
+    await expect(effectsMenu).toBeVisible()
+    await expect(effectsMenu.locator('[data-toolbar-grid-entry]')).toHaveCount(1)
+    await win.keyboard.press('Escape')
+    await expect(effectsMenu).toBeHidden()
+
+    await bar.locator('[data-toolbar-action-menu="more-actions"]').click()
+    const moreMenu = win.getByTestId('toolbar-action-menu-more-actions')
+    await expect(moreMenu).toBeVisible()
+    await expect(moreMenu.locator('[data-menu-item="fullscreen"] .tabler-icon-maximize')).toHaveCount(1)
+    await expect(moreMenu.locator('[data-menu-item="download"] .tabler-icon-download')).toHaveCount(1)
+    await expect(moreMenu.locator('[data-menu-item="download"]')).toContainText(locale === 'en' ? 'Download' : '下载')
+    await expect(moreMenu.locator('[data-menu-item="duplicate-variant"] .tabler-icon-copy')).toHaveCount(1)
+    await expect(moreMenu.locator('[data-menu-item="provenance"] .tabler-icon-info-circle')).toHaveCount(1)
+    await expect(moreMenu.locator('[data-menu-item="provenance"]')).toContainText(uiText(locale, 'generationCommon.provenance.view'))
+    await win.keyboard.press('Escape')
+    await expect(moreMenu).toBeHidden()
+
+    record(`board:NodeTimelineToolbar/toolbar.retained ${locale} ${id}`)
+    return
+  }
+  const icons = id === 'video'
+    ? ['copy', 'shadow', 'maximize', 'download', 'info-circle']
+    : ['copy', 'download', 'info-circle']
   for (const icon of icons) await expect(bar.locator(`.tabler-icon-${icon}`)).toHaveCount(1)
-  const menus = id === 'image' ? ['more-effects', 'refine', 'grid'] : id === 'video' ? ['capture-frame', 'break-down'] : []
+  const menus = id === 'video' ? ['capture-frame', 'break-down'] : []
   for (const menu of menus) await expect(bar.locator(`[data-toolbar-action-menu="${menu}"]`)).toHaveCount(1)
   if (id === 'video') await expect(bar.locator('[data-toolbar-action="trim"]')).toHaveCount(1)
-  if (id === 'image') await expect(node(win, id).locator('[data-version-badge]')).toHaveCount(1)
   await expect(bar.getByRole('button', { name: locale === 'en' ? 'Download' : '下载', exact: true })).toHaveCount(1)
   await expect(bar.getByRole('button', { name: uiText(locale, 'generationCommon.provenance.view'), exact: true })).toHaveCount(1)
   record(`board:NodeTimelineToolbar/toolbar.retained ${locale} ${id}`)

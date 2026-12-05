@@ -386,7 +386,7 @@ async function runRound({ locale, scheme, tag, projectName }) {
       const content = win.locator('[data-radix-popper-content-wrapper] > *').last()
       let ok = false
       for (let attempt = 0; attempt < 2 && !ok; attempt += 1) {
-        await win.mouse.move(20, 22)
+        await win.mouse.move(5, HEIGHT - 5)
         await win.waitForTimeout(attempt === 0 ? 150 : 350)
         await entry.hover()
         ok = await content.waitFor({ state: 'visible', timeout: 1800 }).then(() => true, () => false)
@@ -603,7 +603,8 @@ async function runRound({ locale, scheme, tag, projectName }) {
         return bg
       })
       check(`${BOARD.entry} D3 面板开着：按下底色 = 任务钮开着时的底色（ink-10）`, bar.entry?.bg === pressedBg, `${bar.entry?.bg} vs ${pressedBg}`)
-      const collapseLead = t('appShell.agent.withShortcut', { label: t('agentPanelV4.collapsePanel'), shortcut: '⌘\\' })
+      const collapseShortcut = process.platform === 'darwin' ? '⌘\\' : 'Ctrl+\\'
+      const collapseLead = t('appShell.agent.withShortcut', { label: t('agentPanelV4.collapsePanel'), shortcut: collapseShortcut })
       const tip = await hoverTooltip()
       check(`${BOARD.entry} D3 / C4 提示以「${collapseLead} · ${status('dockNeedsConfirm', { count: 2 })}」开头`, Boolean(tip?.text?.startsWith(`${collapseLead} · ${status('dockNeedsConfirm', { count: 2 })}`)), tip?.text ?? '没出提示')
       await shot(win, 'open-pending-2-1440', true)
@@ -612,7 +613,8 @@ async function runRound({ locale, scheme, tag, projectName }) {
       const forms = await win.locator(`${AGENT_PANEL} [data-agent-form-to]`).evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-agent-form-to')))
       check(`${BOARD.formSwitch} K1 形态切换只有 float / collapse`, forms.join(',') === 'float,collapse', forms.join(','))
       const collapseTitle = await win.locator(`${AGENT_PANEL} [data-agent-form-to="collapse"]`).first().getAttribute('title').catch(() => null)
-      check(`${BOARD.formSwitch} K1「收起」悬停写「${t('appShell.agent.withShortcut', { label: t('appShell.agent.toCollapse'), shortcut: '⌘\\' })}」`, collapseTitle === t('appShell.agent.withShortcut', { label: t('appShell.agent.toCollapse'), shortcut: '⌘\\' }), String(collapseTitle))
+      const expectedCollapseTitle = t('appShell.agent.withShortcut', { label: t('appShell.agent.toCollapse'), shortcut: collapseShortcut })
+      check(`${BOARD.formSwitch} K1「收起」悬停写「${expectedCollapseTitle}」`, collapseTitle === expectedCollapseTitle, String(collapseTitle))
       if (locale === 'en') check(`${BOARD.formSwitch} K1 英文轨：「收起」悬停里没有中文字`, Boolean(collapseTitle) && englishOnly(collapseTitle), String(collapseTitle))
       const collapse = win.locator(`${AGENT_PANEL} [data-agent-form-to="collapse"]`).first()
       if (await collapse.isVisible().catch(() => false)) {

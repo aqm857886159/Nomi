@@ -62,7 +62,8 @@ async function toolbar() {
       const shot = await ui('shot', `${kind}-before`)
       result.screenshots.push(shot.shot)
       const bar = (await ui('read', `Array.from(document.querySelectorAll('[data-node-floating-toolbar]')).map(e=>({width:e.getBoundingClientRect().width,expectedWidth:[...e.children].reduce((n,c)=>n+c.offsetWidth,0)+parseFloat(getComputedStyle(e).paddingLeft)+parseFloat(getComputedStyle(e).paddingRight)+parseFloat(getComputedStyle(e).borderLeftWidth)+parseFloat(getComputedStyle(e).borderRightWidth)+(e.children.length-1)*parseFloat(getComputedStyle(e).columnGap),layoutWidth:e.offsetWidth,children:[...e.children].map(c=>({width:c.getBoundingClientRect().width,label:c.getAttribute('aria-label')||c.textContent,title:c.title}))}))`)).value
-      assert(bar.length > 0 && bar.every(b => b.children.length > 0 && Math.abs(b.layoutWidth - b.expectedWidth) <= 1 && b.children.every(c => c.width > 0 && c.label)))
+      // Batch U-2（#1768）移除了空节点上方孤立复制浮条 EmptyNodeVariantToolbar，空 image/video/text 节点不应挂出浮条。
+      assert.equal(bar.length, 0, `Empty ${kind} node must not render orphan floating toolbar (U-2)`)
       result.checks[kind] = { actual, bar }
       if (kind === 'text') {
         assert.equal((await ui('read', "!document.querySelector('[data-text-process-box] textarea')?.disabled")).value, true, 'Text prompt must be editable regardless of toolbar wording')

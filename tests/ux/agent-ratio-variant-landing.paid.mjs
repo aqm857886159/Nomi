@@ -208,7 +208,7 @@ try {
     const landed = await probeLandedMedia(projectRoot, projectId, done.result.url)
     const keptAt = path.join(walk.report.outputDir, 'result.mp4')
     fs.copyFileSync(landed.filePath, keptAt) // 隔离副本删除前先留下成片
-    evidence.landed = { durationSeconds: landed.probe.durationSeconds ?? null, width: landed.probe.width ?? null, height: landed.probe.height ?? null, hasAudio: landed.probe.hasAudio, bytes: landed.bytes, keptAt: path.relative(REPO_ROOT, keptAt) }
+    evidence.landed = { durationSeconds: landed.probe.durationSeconds ?? null, width: landed.probe.width ?? null, height: landed.probe.height ?? null, hasAudio: landed.probe.hasAudio, bytes: landed.bytes, keptAt: path.relative(walk.report.outputDir, keptAt) }
     await walk.snap('04-zh-result-landed')
 
     expect(done.runs?.length, '镜头恰好一次提交').toBe(1)
@@ -245,13 +245,15 @@ function writeEvidence(error) {
     providerTaskIds: evidence.providerTaskIds ?? (walk.report.spend?.media ?? []).map((entry) => entry.taskId).filter(Boolean),
     networkAllowlist: walk.report.networkAllowlist ?? null,
     networkBlocked: walk.report.networkBlocked ?? [],
-    walkOutputDir: walk.report.outputDir ? path.relative(REPO_ROOT, walk.report.outputDir) : null,
+    walkOutputDir: walk.report.outputDir ? path.basename(walk.report.outputDir) : null,
     failure: error ? String(error?.message ?? error).slice(0, 2000) : null,
   }
   // 证据摘要进仓库：落盘前最后一道，内容里不许有 key 原串（openPaidWalk 的证据目录自检管不到这里）。
   const key = String(process.env.APIMART_API_KEY ?? '').trim()
   const text = `${JSON.stringify(report, null, 2)}\n`
   if (key.length >= 8 && text.includes(key)) { console.error('[paid] 证据摘要里出现了 key 原串，拒绝写入仓库——请更换这把 key'); process.exitCode = 1; return }
+  // 演练不写仓库证据：真付费证据只由真付费写，免费演练不许盖掉它。
+  if (paid.rehearsal) return
   fs.mkdirSync(EVIDENCE_DIR, { recursive: true })
   const file = path.join(EVIDENCE_DIR, PROBE ? 'probe-report.json' : 'report.json')
   fs.writeFileSync(file, text)
