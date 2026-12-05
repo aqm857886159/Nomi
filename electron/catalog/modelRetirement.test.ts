@@ -1,8 +1,8 @@
-// 下架表（electron/shared/retiredModels.ts）的门岗 + 老装机摘行回放。
+// 下架表（electron/shared/modelRetirement.ts）的门岗 + 老装机摘行回放。
 // 源头规矩：下架行不得还在 curated 清单里（否则启动对账插回来、prune 摘掉，来回抖）；
 // 「换成谁」必须指向现役同类 curated 行（不许指向空气，也不许指向另一张下架行）。
 import { describe, expect, it } from "vitest";
-import { RETIRED_MODELS, retiredModelFor } from "../shared/retiredModels";
+import { RETIRED_MODELS, retiredModelFor } from "../shared/modelRetirement";
 import { applyBuiltinSeeds, builtinCatalogModelKeys } from "./seedBuiltins";
 import { pruneRetiredBuiltins } from "./builtinOwnedFields";
 import type { CatalogState } from "./types";

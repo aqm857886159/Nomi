@@ -165,7 +165,7 @@ export const APIMART_IMAGE_MODELS: ApimartImageModel[] = [
     },
     editParamMap: SEEDREAM_LAYER_PARAM_MAP,
   }),
-  // 共享档案（kie 已建）：Seedream / GPT-Image-2（Nano Banana 第一代 2026-12-05 下架，见 electron/shared/retiredModels.ts） —— apimart 专属 params 由档案 vendorParams 提供。
+  // 共享档案（kie 已建）：Seedream / GPT-Image-2（Nano Banana 第一代 2026-12-05 下架，见 electron/shared/modelRetirement.ts） —— apimart 专属 params 由档案 vendorParams 提供。
   imageModel({
     modelKey: "doubao-seedream-4.5", labelZh: "Seedream 4.5", archetypeId: "seedream",
     requestTransform: "apimart-canonical-model-id",

@@ -65,7 +65,7 @@ import { MODELSCOPE_TEXT_MODELS } from "./modelscopeTexts";
 import { VOLCENGINE_VENDOR_SEED, VOLCENGINE_SPEECH_VENDOR_SEED } from "./volcengineVendor";
 import { BUILTIN_VENDOR_SEEDS, builtinVendorSeed, type VendorSeed } from "./builtinVendorSeeds";
 import { pruneRetiredBuiltins, restoreBuiltinOwnedFields, wholeVendorDeletions } from "./builtinOwnedFields";
-import { RETIRED_MODELS } from "../shared/retiredModels";
+import { RETIRED_MODELS } from "../shared/modelRetirement";
 import { DREAMINA_VENDOR_SEED } from "./dreaminaVendor";
 import { DREAMINA_CURATED_MODELS, DREAMINA_CURATED_MAPPINGS } from "./dreaminaVideos";
 import { DREAMINA_IMAGE_CURATED_MODELS, DREAMINA_IMAGE_CURATED_MAPPINGS } from "./dreaminaImages";
@@ -381,8 +381,8 @@ function certifySiblingCuratedMappings(mappings: Mapping[], now: string): boolea
 }
 
 // 下架的 curated 记录（Seedance 旧变体、Imagen 4、Sora 2、2026-12-05 那一批……）全部登记在
-// `electron/shared/retiredModels.ts` 一张表里（含换成谁），启动对账据它摘行与路由（pruneRetiredBuiltins）。
-// ⚠️ 表里的行必须同时从 curated 清单里删掉，否则 reconcileModels 每次启动又插回来——门岗 retiredModels.test.ts 核。
+// `electron/shared/modelRetirement.ts` 一张表里（含换成谁），启动对账据它摘行与路由（pruneRetiredBuiltins）。
+// ⚠️ 表里的行必须同时从 curated 清单里删掉，否则 reconcileModels 每次启动又插回来——门岗 modelRetirement.test.ts 核。
 
 // 「列着但调不通」的 apimart 文本模型：行不删，只落 `unlisted` + legacy 旁注（与 APIMART_TEXT_MODELS 互斥）：
 // `deepseek-v3.1-250821` 早期误种；`deepseek-v3.2-think` 2026-09-06 实测退役（仍列在目录里但调用 400 ——

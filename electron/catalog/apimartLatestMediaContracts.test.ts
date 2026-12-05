@@ -3,7 +3,7 @@ import fixture from "../../tests/fixtures/apimart/model-generations-media.json";
 import { APIMART_IMAGE_MODELS } from "./apimartImages";
 import { APIMART_VIDEO_MODELS } from "./apimartVideos";
 import { curatedCatalogLifecycle } from "./seedModelIdentity";
-import { retiredModelFor } from "../shared/retiredModels";
+import { retiredModelFor } from "../shared/modelRetirement";
 
 type Family = { family: string; latest: string[]; previous: string[]; older: string[]; userKept?: string[]; retired?: string[] };
 const families: Family[] = fixture.families;
@@ -37,7 +37,7 @@ describe("media model generations: latest and previous stay available to new nod
     expect(missing, `declared but not registered in model-generations-media.json: ${missing.join(", ")}`).toEqual([]);
   });
 
-  // 下架的（2026-12-05 起登记在 electron/shared/retiredModels.ts）不在声明里，也必须在那张唯一的下架表里。
+  // 下架的（2026-12-05 起登记在 electron/shared/modelRetirement.ts）不在声明里，也必须在那张唯一的下架表里。
   it("retired generations are gone from the declarations and registered in the retirement table", () => {
     const declared = new Set([...APIMART_IMAGE_MODELS, ...APIMART_VIDEO_MODELS].map((m) => m.modelKey));
     for (const k of families.flatMap((f) => f.retired ?? [])) {

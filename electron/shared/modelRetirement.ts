@@ -4,7 +4,7 @@
 // 渲染层的节点模型格、失败卡「换成 X」、Agent / 文本偏好也要据它说出「这个模型下架了，换成谁」。
 // 两边各抄一份就一定会漂，所以只有这一份。
 //
-// 规矩（门岗 `electron/catalog/retiredModels.test.ts` 机器核）：
+// 规矩（门岗 `electron/catalog/modelRetirement.test.ts` 机器核）：
 //   · 表里的 (vendorKey, modelKey) 不得还在 curated 清单里——否则启动对账插回来、这里摘掉，来回抖；
 //   · `successor` 若写了，必须是**现役**的 curated 行、且与被下架的是同一类（kind）——不许指向空气；
 //   · 「换成谁」只是告诉创作者，**永远不替他换**：不要把旧 key 挂到新行的 `modelAlias` 上，执行侧和选择器

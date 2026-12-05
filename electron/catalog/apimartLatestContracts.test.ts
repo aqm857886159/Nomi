@@ -15,8 +15,8 @@ import { applyBuiltinSeeds } from './seedBuiltins';
 import { createCatalogAvailability } from './catalogModelAvailability';
 import { selectTextModelCandidates } from '../ai/textBrainResolver';
 import { curatedCatalogLifecycle } from './seedModelIdentity';
-import { retiredModelFor } from '../shared/retiredModels';
-import { selectTaskMapping, type CatalogState, type HttpOperation } from './types';
+import { retiredModelFor } from '../shared/modelRetirement';
+import { type CatalogState, type HttpOperation } from './types';
 import { CATALOG_LATEST_SAMPLES, actualChargeOf, runCatalogLatestSamples, settleSampleTask } from '../../tests/ux/catalogLatestSamples';
 
 const VERSIONS = ['v6', 'v6-wild', 'v6-mini'];
@@ -311,7 +311,7 @@ describe('current brains and old catalog compatibility', () => {
   it('declares exactly the current candidates without adding MiMo or changing old identities', () => {
     for (const key of BRAINS) expect(APIMART_TEXT_MODELS.find(row => row.modelKey === key), key).toBeDefined();
     expect(APIMART_TEXT_MODELS.some(row => row.modelKey.startsWith('mimo-'))).toBe(false);
-    // 下架的（electron/shared/retiredModels.ts）不在声明里；没下架的老身份照留。
+    // 下架的（electron/shared/modelRetirement.ts）不在声明里；没下架的老身份照留。
     for (const key of ['deepseek-v4-flash', 'gemini-3.5-flash']) {
       expect(APIMART_TEXT_MODELS.find(row => row.modelKey === key)).toBeUndefined();
       expect(retiredModelFor('apimart', key)).toBeDefined();

@@ -131,7 +131,7 @@ const asked = (modelKey: string, modelDoc?: string, sawImage?: "sawImage"): Apim
  * `deepseek-v3.2` 2026-10-27 下架：APIMart 的 `/v1/models` 仍列着它，调用却确定性 404 `model_not_found`
  * （10-18 付费走查实录）。退役清单与存量迁移见 seedBuiltins.ts 的 `RETIRED_APIMART_TEXT_MODEL_KEYS`。
  * - `gemini-3.8-flash`：**自动读图的那个**（`autoImageReader`）。视频拆解读帧等没指定模型的读图走它。
- *   2026-12-05 起接替下架的 `gemini-3.5-flash`；下架表见 electron/shared/retiredModels.ts。
+ *   2026-12-05 起接替下架的 `gemini-3.5-flash`；下架表见 electron/shared/modelRetirement.ts。
  *
  * R5 实测对账（2026-08-12，真 key 打 https://api.apimart.ai）：
  *   ✅ `gemini-3.5-flash` 在 OpenAI 兼容 `/v1/chat/completions` 上活着，且认 OpenAI 式

@@ -4,7 +4,7 @@
 // 看得见的那半（节点模型格「已下线」小标、失败卡「换成 X」）等拍板稿过了再接，见 docs/plan/2026-12-05-retire-old-models.md。
 import fs from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { RETIRED_MODELS, retiredModelFor } from '../../../../electron/shared/retiredModels'
+import { RETIRED_MODELS, retiredModelFor } from '../../../../electron/shared/modelRetirement'
 import { applyBuiltinSeeds } from '../../../../electron/catalog/seedBuiltins'
 import type { CatalogState } from '../../../../electron/catalog/types'
 import { classifyGenerationError } from '../../observability/classifyError'

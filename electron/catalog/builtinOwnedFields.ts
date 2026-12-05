@@ -5,13 +5,13 @@
  */
 import { BUILTIN_VENDOR_SEEDS, builtinVendorSeed } from "./builtinVendorSeeds";
 import type { CatalogState, Mapping, Model, Vendor } from "./types";
-import type { RetiredModel } from "../shared/retiredModels";
+import type { RetiredModel } from "../shared/modelRetirement";
 
 /** curated 契约里这里用得到的那几格（由 seedBuiltins 传进来，避免循环依赖）。 */
 type CuratedContract = Readonly<{ vendorKey: string; models: readonly { modelKey: string }[]; mappings: readonly { id: string }[] }>;
 
 /**
- * 按下架表摘掉老装机里我们种过的退役行与路由（表：`electron/shared/retiredModels.ts`，唯一声明处）。返回是否变更。
+ * 按下架表摘掉老装机里我们种过的退役行与路由（表：`electron/shared/modelRetirement.ts`，唯一声明处）。返回是否变更。
  *   · 模型行：按 (vendorKey, modelKey) 精确命中；用户自建渠道里同名的行 vendorKey 不同，不受影响；
  *   · 路由：同 (vendorKey, modelKey) 且 id 是我们种的 `seed-` 前缀 → 连带摘（新下架不再手抄 id）；
  *     早年没带 modelKey 的种子路由由表里的 `legacyMappingIds` 精确点名。用户自建路由 id 不带 seed- 前缀，不碰。

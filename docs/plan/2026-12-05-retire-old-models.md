@@ -96,7 +96,7 @@
 
 目标三件：选择器不再出现；已有节点能看、能换；再生成时说清换哪个。
 
-1. **一张表、一个主人**：新建中立层 `electron/shared/retiredModels.ts`，每行 `vendorKey · modelKey · successor?`。主进程摘行、渲染层模型格、失败卡、Agent / 文本偏好都读它；`seedBuiltins.ts` 里那几张平铺的 `RETIRED_*` 清单改成从它派生，摘行时**按 modelKey 连带摘 mapping**（不再手抄 mapping id，漏一条就是孤儿）。门岗：表里的 key 不得仍在 curated 清单里，后继必须是现役同类行。
+1. **一张表、一个主人**：新建中立层 `electron/shared/modelRetirement.ts`，每行 `vendorKey · modelKey · successor?`。主进程摘行、渲染层模型格、失败卡、Agent / 文本偏好都读它；`seedBuiltins.ts` 里那几张平铺的 `RETIRED_*` 清单改成从它派生，摘行时**按 modelKey 连带摘 mapping**（不再手抄 mapping id，漏一条就是孤儿）。门岗：表里的 key 不得仍在 curated 清单里，后继必须是现役同类行。
 2. **节点模型格**：找不到行且表里登记了 → 显示原名 + 「已下线」小标（照视频拆解「转写模型」已有的做法 `deconstructLegChoice.ts:35-36`），不再被「自动 · X」冒充。
 3. **失败卡**：`model-retired` 有后继时主按钮写「换成 X」，复用现成的「换成同能力另一个」动作，点一下才换、不自动跑（换模型可能换价，沿用 10-06 拍板）；没后继退回「换个模型」。不改执行侧错误串。
 4. **Agent / 文本偏好**：表命中时把偏好改写成后继，而不是清掉；严格路径同理。**等 #1797 合入后再改底栏**。默认生成模型两行同理**等 #1796**。
@@ -114,12 +114,12 @@
 ## 实际改动（按明确文件清单，不按 grep 批量删）
 
 第一步（本 PR，看不见的部分）：
-- 新增 `electron/shared/retiredModels.ts`：下架表，唯一声明处，每行带后继。Seedance 旧变体、Imagen 4、Sora 2 的旧清单一并迁入。
+- 新增 `electron/shared/modelRetirement.ts`：下架表，唯一声明处，每行带后继。Seedance 旧变体、Imagen 4、Sora 2 的旧清单一并迁入。
 - `electron/catalog/builtinOwnedFields.ts`：`pruneRetiredModels` + `pruneRetiredMappings` 两个换成一个 `pruneRetiredBuiltins`，按表摘行，路由按 (vendorKey, modelKey) + `seed-` 前缀连带摘；早年没带 modelKey 的路由用表里的 `legacyMappingIds`。
 - `electron/catalog/seedBuiltins.ts`：删掉 7 张平铺 `RETIRED_*` 清单，改读表。`RETIRED_APIMART_TEXT_MODEL_KEYS`（deepseek v3.x「列着但调不通」→ 行留着、只落 `unlisted` 旁注）是另一种处理，原样留着。
 - 删 curated 行：`apimartImages.ts`（Nano Banana 第一代）、`apimartTexts.ts`（V4 Flash、3.5 Flash；`autoTextPriority` / `autoImageReader` 挪给后继）、`apimartAudios.ts`（Suno V5.5、Sounds V5.5）。
 - `electron/catalog/seedModelIdentity.ts`、`src/config/autoGenerationModel.ts`、`src/config/modelBoxDefaults.ts`：从分档表、自动梯队、模型框默认顺序里删。
-- 门岗 `electron/catalog/retiredModels.test.ts`：表里的 key 不在 curated 清单里；后继是现役同类行；老装机回放（摘行、幂等、用户自建路由与别家同名行不碰）；空表反例。
+- 门岗 `electron/catalog/modelRetirement.test.ts`：表里的 key 不在 curated 清单里；后继是现役同类行；老装机回放（摘行、幂等、用户自建路由与别家同名行不碰）；空表反例。
 - 老项目夹具 `tests/fixtures/old-user-data/canvas/v0.24.1-retired-model-nodes/`（由 v0.24.1 自己的 store 写口落盘，生成脚本 `generators/zzRetiredModelNodesGen.ts.txt`）+ `src/workbench/generationCanvas/store/retiredModelNodes.oldUser.test.ts`。
 - 测试 / 夹具 / 走查同步：代际表加 `retired` 一栏；价目快照、出网字节金样、参数键快照删掉下架行；走查与付费脚本里写死的 3.5 Flash / V4 Flash 换成后继。
 - **不动**：`electron/shared/modelCanonicalIds.ts`（kie / Runway 兄弟行共用身份）；档案 `nanoBanana.ts`、`sunoAudio.ts`（kie / Runway 还在用）。
