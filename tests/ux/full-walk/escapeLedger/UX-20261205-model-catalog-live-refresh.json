@@ -8,7 +8,8 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "reviewed",
+  "status": "fixed",
+  "fixedInPr": 1795,
   "manualReview": "reviewed",
   "completionCommits": [
     "f408d8d1aae5ef60aac7528e96499b6c1e2fa07c"
