@@ -9,11 +9,12 @@ import type { GenerationCanvasNode, GenerationNodeRunRecord } from '../model/gen
 import type { WorkbenchProjectRecordV1 } from '../../project/projectRecordSchema'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { recoverNodeResult, resumeRecoverableProjectTasks } from './recoverTaskActions'
-import { fetchWorkbenchTaskResultByVendor, pollCanvasShotRun, type FetchWorkbenchTaskResultResponseDto, type TaskResultDto } from '../../api/taskApi'
+import { fetchWorkbenchTaskResultByVendor, type FetchWorkbenchTaskResultResponseDto } from '../../api/taskApi'
 import { setCanvasEventSinkForTests } from '../events/canvasEventEmitter'
 import { clearHistory } from '../events/canvasPatchHistory'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { createProjectSessionTestHarness, testProjectBinding, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
+import type { DesktopBridge } from '../../../desktop/bridge'
 import i18n from '../../../i18n'
 import { CANVAS_TEST_PROJECT, setupCanvasShots } from '../../../../electron/capabilityCore/canvasShotTestUtils'
 import type { CanvasTaskResult } from '../../../../electron/capabilityCore/canvasTransportProvider'
@@ -23,8 +24,9 @@ import { jobAwaitsRetrieval } from '../../../../electron/shared/productionShotPh
 
 const disk = vi.hoisted(() => new Map<string, unknown>())
 const applyCanvasNodePatch = vi.hoisted(() => vi.fn())
+const canvasPollMock = vi.hoisted(() => vi.fn<NonNullable<DesktopBridge['tasks']['canvasPoll']>>(async () => null))
 vi.mock('../../../desktop/bridge', () => ({
-  getDesktopBridge: () => ({ projects: { applyCanvasNodePatch } }),
+  getDesktopBridge: () => ({ projects: { applyCanvasNodePatch }, tasks: { canvasPoll: canvasPollMock } }),
 }))
 vi.mock('../../library/localProjectStore', () => ({
   readLocalProjectAsync: vi.fn(async (projectId: string) => structuredClone(disk.get(projectId) ?? null)),
@@ -34,7 +36,10 @@ vi.mock('../../library/localProjectStore', () => ({
   }),
 }))
 // 这些是旧运行记录（没有单镜 Run）：Run 那一侧回 null，照旧路查。
-vi.mock('../../api/taskApi', () => ({ fetchWorkbenchTaskResultByVendor: vi.fn(), pollCanvasShotRun: vi.fn(async () => null) }))
+vi.mock('../../api/taskApi', async () => ({
+  ...await vi.importActual<typeof import('../../api/taskApi')>('../../api/taskApi'),
+  fetchWorkbenchTaskResultByVendor: vi.fn(),
+}))
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -73,7 +78,8 @@ beforeEach(async () => {
     return { applied: true }
   })
   vi.mocked(fetchWorkbenchTaskResultByVendor).mockReset()
-  vi.mocked(pollCanvasShotRun).mockReset().mockResolvedValue(null)
+  canvasPollMock.mockReset()
+  useGenerationCanvasStore.setState({ persistRevision: useGenerationCanvasStore.getInitialState().persistRevision })
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], selectedNodeIds: [], groups: [] })
   clearHistory()
   setCanvasEventSinkForTests(() => {})
@@ -308,7 +314,6 @@ describe('project open auto-resume & native progress / settledCredits persistenc
       selectedNodeIds: [],
       groups: [],
     })
-    useGenerationCanvasStore.setState({ persistRevision: 0 })
     expect(useGenerationCanvasStore.getState().persistRevision).toBe(0)
 
     const emittedEvents: unknown[] = []
@@ -466,17 +471,7 @@ describe('project open auto-resume & native progress / settledCredits persistenc
       // Open CANVAS_TEST_PROJECT in workbench session and wire pollCanvasShotRun to the REAL main-process host!
       await session.open(CANVAS_TEST_PROJECT)
       pollPhase = 'readonly-resume'
-      const hostPollResults: Array<{ runRecordId: string; transient?: boolean; status?: string }> = []
-      vi.mocked(pollCanvasShotRun).mockImplementation(async (input) => {
-        const res = await host.runs.poll({
-          projectId: input.projectId,
-          runRecordId: input.runRecordId,
-          senderId: host.senderId,
-          ...(input.transient ? { transient: true } : {}),
-        })
-        hostPollResults.push({ runRecordId: input.runRecordId, transient: input.transient, status: res?.status })
-        return (res as unknown as TaskResultDto | null)
-      })
+      canvasPollMock.mockImplementation((input) => host.runs.poll({ ...input, senderId: host.senderId }))
 
       useGenerationCanvasStore.getState().restoreSnapshot({
         nodes: [
@@ -507,7 +502,6 @@ describe('project open auto-resume & native progress / settledCredits persistenc
         selectedNodeIds: [],
         groups: [],
       })
-      useGenerationCanvasStore.setState({ persistRevision: 0 })
       expect(useGenerationCanvasStore.getState().persistRevision).toBe(0)
 
       const emittedEvents: unknown[] = []
@@ -534,10 +528,9 @@ describe('project open auto-resume & native progress / settledCredits persistenc
 
         // Verify pollCanvasShotRun actually hit the real host (NOT null fallback!) and updated in-memory progress
         expect(vi.mocked(fetchWorkbenchTaskResultByVendor)).not.toHaveBeenCalled()
-        expect(hostPollResults).toEqual(expect.arrayContaining([
-          { runRecordId: 'run-await-retrieval', transient: true, status: 'running' },
-          { runRecordId: 'run-queued-to-running', transient: true, status: 'running' },
-        ]))
+        for (const runRecordId of ['run-await-retrieval', 'run-queued-to-running']) {
+          expect(canvasPollMock).toHaveBeenCalledWith({ projectId: CANVAS_TEST_PROJECT, runRecordId, transient: true })
+        }
         expect(useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'node-host-await')?.progress?.percent).toBe(61)
         expect(useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'node-host-queued')?.progress?.percent).toBe(61)
 
@@ -550,8 +543,7 @@ describe('project open auto-resume & native progress / settledCredits persistenc
         // 3) Recursive SHA256 snapshot of the entire project root (runs/*, runtime-envelope.json, .nomi/*) is byte-identical
         expect(snapshotTree(host.root)).toEqual(beforeTree)
         // 4) Renderer persistRevision is still 0 and zero canvas events emitted
-        useGenerationCanvasStore.setState({ persistRevision: 0 })
-      expect(useGenerationCanvasStore.getState().persistRevision).toBe(0)
+        expect(useGenerationCanvasStore.getState().persistRevision).toBe(0)
         expect(emittedEvents).toEqual([])
 
         // Release terminal succeeded replies and verify full durable settlement on both host Runs and canvas store!

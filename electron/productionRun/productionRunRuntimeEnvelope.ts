@@ -38,6 +38,11 @@ export type ProductionRunRuntimeEnvelope = {
   updatedAt: string;
 };
 
+export type RuntimeEnvelopePollOutcome =
+  | { kind: "superseded"; envelope: ProductionRunRuntimeEnvelope; providerStatus: string; raw?: unknown }
+  | { kind: "transient-pending"; envelope: ProductionRunRuntimeEnvelope; providerStatus: string; raw?: unknown }
+  | { kind: "settled"; envelope: ProductionRunRuntimeEnvelope; providerStatus: string; raw?: unknown };
+
 export type RuntimeEnvelopeSealInput = Omit<ProductionRunRuntimeEnvelope, "schemaVersion" | "state" | "updatedAt" | "providerTaskId" | "rawReceipt" | "settledResult">;
 
 export class RuntimeEnvelopeConflictError extends Error {
@@ -181,34 +186,57 @@ export function createProductionRunRuntimeEnvelope(deps: { filePath: string; now
     finally { clearInterval(heartbeat); lifecycle.release(lease); }
   }
 
-  async function markPolled(input: { observed: ProductionRunRuntimeEnvelope; transient?: boolean } & ({ status: string; raw?: unknown } | { error: unknown }), onChanged?: (next: ProductionRunRuntimeEnvelope) => void): Promise<ProductionRunRuntimeEnvelope> {
-    function unchanged(current: ProductionRunRuntimeEnvelope): boolean {
-      if (superseded(current, input.observed)) return true;
+  async function markPolled(input: { observed: ProductionRunRuntimeEnvelope; transient?: boolean } & ({ status: string; raw?: unknown } | { error: unknown }), onChanged?: (next: ProductionRunRuntimeEnvelope) => void): Promise<RuntimeEnvelopePollOutcome> {
+    function fastPath(current: ProductionRunRuntimeEnvelope): RuntimeEnvelopePollOutcome | null {
+      if (superseded(current, input.observed)) return {
+        kind: "superseded",
+        envelope: current,
+        providerStatus: current.lastPoll?.status ?? "succeeded",
+        ...(current.lastPoll?.raw === undefined ? {} : { raw: current.lastPoll.raw }),
+      };
       if ("error" in input) throw input.error;
       const status = input.status.trim();
       if (!status) throw new RuntimeEnvelopeConflictError("Provider poll status is required");
       const cls = classifyUpstreamTaskStatus(status);
       if (cls === "queued" || cls === "running") {
-        if (input.transient) return true;
         const prevCls = current.lastPoll ? classifyUpstreamTaskStatus(current.lastPoll.status) : null;
-        return prevCls === "queued" || prevCls === "running";
+        if (input.transient || prevCls === "queued" || prevCls === "running") return {
+          kind: "transient-pending",
+          envelope: current,
+          providerStatus: status,
+          ...(input.raw === undefined ? {} : { raw: input.raw }),
+        };
       }
-      return false;
+      return null;
     }
-    const current = accepted(read());
-    if (unchanged(current)) return current;
+
+    const immediate = fastPath(accepted(read()));
+    if (immediate) return immediate;
     return withLifecycle((assertOwned) => {
       const latest = accepted(read());
-      if (unchanged(latest)) return latest;
+      const rechecked = fastPath(latest);
+      if (rechecked) return rechecked;
       if ("error" in input) throw input.error;
       const observedAt = now();
-      const next: ProductionRunRuntimeEnvelope = { ...latest, lastPoll: { status: input.status.trim(),
-        revision: observationRevision(latest) + 1,
-        ...(input.raw === undefined ? {} : { raw: structuredClone(input.raw) }), observedAt }, updatedAt: observedAt };
+      const next = {
+        ...latest,
+        lastPoll: {
+          status: input.status.trim(),
+          revision: observationRevision(latest) + 1,
+          ...(input.raw === undefined ? {} : { raw: structuredClone(input.raw) }),
+          observedAt,
+        },
+        updatedAt: observedAt,
+      };
       assertOwned();
       onChanged?.(next);
       writeJsonFileAtomic(deps.filePath, next);
-      return next;
+      return {
+        kind: "settled",
+        envelope: next,
+        providerStatus: next.lastPoll.status,
+        ...(next.lastPoll.raw === undefined ? {} : { raw: next.lastPoll.raw }),
+      };
     });
   }
 

@@ -4,9 +4,9 @@
   "detected_by": "walkthrough",
   "recurrence_check_on": "2027-01-04",
   "problem_type": "只读项目打开触发 Agent 会话初始化与非终态续查落盘",
-  "symptom": "只读打开老项目不编辑即在 .nomi/ 新建 agent-workspace.json、agent-sessions/*.jsonl 与 *.trace/{trace.jsonl,trace.md} 四份文件，且 #1753 开项自动续查在远端仍 processing 时改写 project.json、project.backup.json 与 events/*。",
-  "direct_cause": "openLaneSession 在 readOnly:true 且无盘上会话时仍调 createNewSession 建盘上 JSONL，openLaneHistory 无条件调 writeLaneTrace 写派生轨迹，openLaneWorkspace 冷开无条件写 agent-workspace.json；同时 resumeRecoverableProjectTasks 调 recoverNodeResult 起始即调持久 setNodeStatus('running') 与未标 transient 的 setNodeProgress 推进 persistRevision，且主进程 createCanvasShotRuns.pollRun 在查询前即调 reopenSingleShotRetrieval 批写 Run 账本、createProductionRunRuntimeEnvelope.markPolled 在 queued->running 及瞬态轮询时仍进生命周期锁重写信封。",
-  "class_root": "只读视图初始化与非终态运行态轮询共用了持久化写入口，未将「无用户意图与无真实终态」的内存态同落盘动作与生命周期锁在源头隔离。",
+  "symptom": "只读打开老项目不编辑即在 .nomi/ 新建 agent-workspace.json、agent-sessions/*.jsonl 与 *.trace/{trace.jsonl,trace.md} 四份文件，且 #1753 开项自动续查在远端仍 processing 时改写 project.json、project.backup.json 与 events/*。并发续查时，已完成待落地的任务又显示轮询中或需要处理。",
+  "direct_cause": "openLaneSession 在 readOnly:true 且无盘上会话时仍调 createNewSession 建盘上 JSONL，openLaneHistory 无条件调 writeLaneTrace 写派生轨迹，openLaneWorkspace 冷开无条件写 agent-workspace.json；同时 resumeRecoverableProjectTasks 调 recoverNodeResult 起始即调持久 setNodeStatus('running') 与未标 transient 的 setNodeProgress 推进 persistRevision，且主进程 createCanvasShotRuns.pollRun 在查询前即调 reopenSingleShotRetrieval 批写 Run 账本、createProductionRunRuntimeEnvelope.markPolled 在 queued->running 及瞬态轮询时仍进生命周期锁重写信封。信封只返回快照，提交层按是否已落地猜测迟到回包是否有效，漏掉已推进观测修订但尚未落地的窗口。",
+  "class_root": "只读视图初始化与非终态运行态轮询共用了持久化写入口，未将「无用户意图与无真实终态」的内存态同落盘动作与生命周期锁在源头隔离。观测有效性与返回给调用方的状态、原文曾由两处独立判断。",
   "affected_population": [
     "只读打开云盘同步或历史旧项目（v0.20.0 / v0.24.0 / v0.24.1）浏览剧本、分镜、画布与时间轴的创作者",
     "重开含未完结远端生成任务（processing / queued）或待取回单镜 Run 项目的创作者"
@@ -20,6 +20,7 @@
     "electron/capabilityCore/canvasShotRunApi.ts",
     "electron/productionRun/productionGenerationSubmission.ts",
     "electron/productionRun/productionRunRuntimeEnvelope.ts",
+    "electron/productionRun/submissionIntent.ts",
     "electron/tasks/taskIpcHandlers.ts",
     "src/desktop/bridge.ts",
     "src/workbench/api/taskApi.ts",
@@ -31,21 +32,24 @@
   "entry_points": [
     "打开项目 → workspace-open（无模型激活）→ openLaneWorkspace → openLaneHistory → openLaneSession(readOnly:true)",
     "打开项目 → ProductionCanvasLandingHost → resumeRecoverableProjectTasks → recoverNodeResult（远端 processing 或瞬时查询异常）",
-    "首次发消息（prompt / steer / follow-up → configureModel）或主动新建对话（lane-create）→ 首次原子落盘"
+    "首次发消息（prompt / steer / follow-up → configureModel）或主动新建对话（lane-create）→ 首次原子落盘",
+    "开项瞬态续查 A 与手动查询 B 并发 → B 先确认完成 → A 迟到 → markPolled 按信封修订返回 B 的结果"
   ],
   "external_sources": [],
   "internal_only_reason": "Agent 会话选择指针、pi SessionManager 内存只读装配与画布 persistRevision 边界均由 Nomi 内部契约定义。",
   "invariants": [
     "openLaneSession(readOnly:true) 在盘上无会话时只返回内存 SessionManager（persist=false），绝不建目录或写 .jsonl。",
     "openLaneHistory 不在冷开路径写 .trace 派生文件；openLaneWorkspace 在未激活模型的只读打开路径不写 agent-workspace.json，且预铸内存 sessionId 在首次 configureModel 或 lane-create 时无损承接落盘。",
-    "recoverNodeResult 切入 running / 刷新初始与轮询 progress（含 taskId 仅在 node.progress 的历史节点）及开项自动续查的非终态回退均为 transient:true 内存瞬态，不推进 persistRevision、不发 canvas.node.run-updated、不在关项后写盘；主进程 pollCanvasShotRun(transient:true) 在确认真实终态前不调 reopenSingleShotRetrieval、不写 canvas-open-runs、不进生命周期锁重写 runtime-envelope（含 queued->running 待定迁移）；仅真实终态（succeeded 结果落地或确定性 error）才触发持久化。"
+    "recoverNodeResult 切入 running / 刷新初始与轮询 progress（含 taskId 仅在 node.progress 的历史节点）及开项自动续查的非终态回退均为 transient:true 内存瞬态，不推进 persistRevision、不发 canvas.node.run-updated、不在关项后写盘；主进程 pollCanvasShotRun(transient:true) 在确认真实终态前不调 reopenSingleShotRetrieval、不写 canvas-open-runs、不进生命周期锁重写 runtime-envelope（含 queued->running 待定迁移）；仅真实终态（succeeded 结果落地或确定性 error）才触发持久化。",
+    "markPolled 在处理供应商状态或异常前检查观测修订与落地状态。过期回包沿用当前信封的状态和原文，仍有效的瞬态待定查询返回本次进度。"
   ],
   "invariant_owner_layer": {
     "layer": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
     "tests": [
       "electron/agentLane/laneReadonlyOpen.test.ts",
       "electron/productionRun/productionRunRuntimeEnvelope.test.ts",
-      "src/workbench/generationCanvas/runner/recoverTaskActions.projectIdentity.test.ts"
+      "src/workbench/generationCanvas/runner/recoverTaskActions.projectIdentity.test.ts",
+      "electron/productionRun/productionGenerationCrashRecovery.test.ts"
     ]
   },
   "doors": [
@@ -3243,14 +3247,29 @@
       "kind": "write",
       "path": "src/workbench/useWorkspaceEvents.ts",
       "symbol": "isDesktopRuntime"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunRuntimeEnvelope.ts",
+      "symbol": "markPolled"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "markPolled"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/submissionIntent.ts",
+      "symbol": "markPolled"
     }
   ],
   "door_reduction": {
-    "before": 639,
-    "after": 639,
-    "why_not": "只读历史（laneHistory）、活宿主（laneHost）与旧会话导入（laneLegacyImportLane）分担只读预览、真实对话执行与一次性迁移职责；分镜页、错误卡、任务中心与开项自动续查统一复用唯一 recoverNodeResult 门面，写盘分流在共享内核 openLaneSession 与 applyRunOutcome 收口。"
+    "before": 642,
+    "after": 642,
+    "why_not": "只读历史（laneHistory）、活宿主（laneHost）与旧会话导入（laneLegacyImportLane）分担只读预览、真实对话执行与一次性迁移职责；分镜页、错误卡、任务中心与开项自动续查统一复用唯一 recoverNodeResult 门面，写盘分流在共享内核 openLaneSession 与 applyRunOutcome 收口。生产 Run 查询与提交意图结果记录各自接受观测，均由同一信封接口 markPolled 排序。"
   },
-  "generality_proof": "所有项目冷开只读路径均经 openLaneWorkspace(!model) -> openLaneHistory -> openLaneSession(readOnly:true)，无盘上文件时统一走 persist=false 内存会话且跳过选择指针与轨迹落盘；所有开项自动续查与找回轮询的非终态切换均在唯一 applyRunOutcome / deliverRunOutcome 入口按 transient:true 屏蔽 persistRevision 与事件追加，主进程单镜查询在 createCanvasShotRuns 与 createProductionRunRuntimeEnvelope 收口屏蔽查询前重开批写及待定轮询锁写入。",
+  "generality_proof": "所有项目冷开只读路径均经 openLaneWorkspace(!model) -> openLaneHistory -> openLaneSession(readOnly:true)，无盘上文件时统一走 persist=false 内存会话且跳过选择指针与轨迹落盘；所有开项自动续查与找回轮询的非终态切换均在唯一 applyRunOutcome / deliverRunOutcome 入口按 transient:true 屏蔽 persistRevision 与事件追加，主进程单镜查询在 createCanvasShotRuns 与 createProductionRunRuntimeEnvelope 收口屏蔽查询前重开批写及待定轮询锁写入。生产查询与提交意图记录都消费同一个 markPolled 裁决，修订超前和已落地两种覆盖情形均由信封判定。",
   "shared_boundaries": [
     {
       "path": "electron/agentLane/laneSession.mts",
@@ -3279,8 +3298,8 @@
     },
     {
       "path": "electron/productionRun/productionRunRuntimeEnvelope.ts",
-      "symbol": "createProductionRunRuntimeEnvelope",
-      "responsibility": "markPolled 对 transient:true 的待定状态与 queued->running 等同级待定迁移直接早退，不进生命周期锁、不重写 runtime-envelope.json。"
+      "symbol": "markPolled",
+      "responsibility": "按修订和落地状态裁决每次查询。过期或待定免写的观测在锁外返回，只有需持久化的观测进锁重查并推进修订。"
     }
   ],
   "same_class_entry_points": [
@@ -3301,6 +3320,18 @@
       "entry_point": "migrateLaneLegacy",
       "disposition": "not-affected",
       "evidence": "settledWithoutLock 在无旧版 V1/V2 遗留文件时零锁零写盘直接返回 NO_LEGACY_COUNTS。"
+    },
+    {
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "entry_point": "poll",
+      "disposition": "enforced",
+      "evidence": "外部查询及其异常仅在 markPolled 调用的局部作用域内可见。后续动作与原文均来自同一份 RuntimeEnvelopePollOutcome。"
+    },
+    {
+      "path": "electron/productionRun/submissionIntent.ts",
+      "entry_point": "recordResult",
+      "disposition": "enforced",
+      "evidence": "按裁决后的 providerStatus 与对应信封进入落地流程。"
     }
   ],
   "recurrence_of": "2026-11-27-project-readonly-open",
@@ -3309,7 +3340,8 @@
     "reason": "继 #1713 收口渲染层打开直存后，Agent 工作区冷开会话初始化与 #1753 开项自动续查再次在无用户编辑/无真实终态下触发落盘。",
     "same_class_scan": [
       "用 door-map 全量扫描 writeLaneWorkspaceSelection、openLaneSession、writeLaneTrace、recoverNodeResult 与 applyRunOutcome 共 18 扇读写门。",
-      "逐项核对 r25-6 全目录递归 SHA256 证据（v0.24.1-storyboard、v0.24.1-readonly-open、v0.24.0-library、v0.20.0-library）定位全部 4 类新增与改写文件来源。"
+      "逐项核对 r25-6 全目录递归 SHA256 证据（v0.24.1-storyboard、v0.24.1-readonly-open、v0.24.0-library、v0.20.0-library）定位全部 4 类新增与改写文件来源。",
+      "door-map markPolled 定位两个生产调用方 poll 与 recordResult。R2 先扣住瞬态查询，再写 completed，旧实现对迟到 running 返回 poll，对迟到 failed 返回 attention。"
     ]
   },
   "prevention": {
@@ -3320,7 +3352,7 @@
     "invariant": "未发生真实用户消息/会话创建前不落盘 Agent 工作区与会话文件；未发生真实任务终态或用户编辑前不推进项目持久修订与事件日志。",
     "failure_mode": "只读会话在首次发消息前保持 persist=false 内存态；非终态续查在关项或断网时退回内存 recoverable 而不写盘。",
     "exception_policy": "none",
-    "strategy": "物理删除 openLaneHistory 冷开直写轨迹、openLaneSession(readOnly:true) 建空 JSONL、openLaneWorkspace 只读写选择指针、recoverNodeResult 启动直调持久 setNodeStatus/setNodeProgress，以及主进程瞬态续查提前 reopenSingleShotRetrieval 与待定迁移重写 runtime-envelope 的写盘支路。",
+    "strategy": "物理删除 openLaneHistory 冷开直写轨迹、openLaneSession(readOnly:true) 建空 JSONL、openLaneWorkspace 只读写选择指针、recoverNodeResult 启动直调持久 setNodeStatus/setNodeProgress，以及主进程瞬态续查提前 reopenSingleShotRetrieval 与待定迁移重写 runtime-envelope 的写盘支路。删除提交层在 markPolled 返回后读取原始 observation 的路径，供应商状态与原文只从信封裁决取出。",
     "artifacts": [
       "electron/agentLane/laneSession.mts",
       "electron/agentLane/laneHistory.mts",
@@ -3336,7 +3368,8 @@
       "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
       "src/workbench/generationCanvas/store/canvasRunActions.ts",
       "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
-      "src/workbench/generationCanvas/runner/recoverTaskActions.ts"
+      "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "electron/productionRun/submissionIntent.ts"
     ]
   },
   "regression_tests": [
@@ -3345,12 +3378,15 @@
     "src/workbench/generationCanvas/runner/recoverTaskActions.projectIdentity.test.ts",
     "src/workbench/generationCanvas/store/canvasRunActions.idle.test.ts",
     "tests/agent-runtime/lane-identity-host-path.test.mts",
-    "tests/ux/project-readonly-open.walk.mjs"
+    "tests/ux/project-readonly-open.walk.mjs",
+    "electron/productionRun/productionGenerationCrashRecovery.test.ts",
+    "electron/tasks/taskIpcHandlers.test.ts"
   ],
   "class_regression_tests": [
     "electron/agentLane/laneReadonlyOpen.test.ts",
     "electron/productionRun/productionRunRuntimeEnvelope.test.ts",
-    "src/workbench/generationCanvas/runner/recoverTaskActions.projectIdentity.test.ts"
+    "src/workbench/generationCanvas/runner/recoverTaskActions.projectIdentity.test.ts",
+    "electron/productionRun/productionGenerationCrashRecovery.test.ts"
   ],
   "legacy_paths": {
     "status": "removed",
@@ -3360,7 +3396,8 @@
       "electron/agentLane/laneWorkspace.mts",
       "electron/capabilityCore/appIntegrationCanvasShot.ts",
       "electron/productionRun/productionRunRuntimeEnvelope.ts",
-      "src/workbench/generationCanvas/runner/recoverTaskActions.ts"
+      "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "electron/productionRun/productionGenerationSubmission.ts"
     ],
     "rationale": "移除冷开只读路径创建空会话文件、写派生 trace、写 agent-workspace.json 及自动续查未完结时推进持久修订与事件日志的旧路径。"
   },
