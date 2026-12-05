@@ -101,7 +101,9 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     return container!.querySelector<TiptapEditorHTMLElement>('.tiptap')!.editor!
   }
 
-  it.each(['strike', 'bold', 'italic', 'code', 'highlight', 'underline', 'link'] as const)(
+  const INLINE_MARK_MATRIX = ['strike', 'bold', 'italic', 'code', 'highlight', 'underline', 'link'] as const
+
+  it.each(INLINE_MARK_MATRIX)(
     'supports %s before typing in a legacy empty document, including undo and redo',
     async (mark) => {
       const editor = await mountEditor()
