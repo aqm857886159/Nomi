@@ -1656,8 +1656,7 @@
     {
       "id": "gate-family",
       "capability": "仓库门岗族：现役 90 道 gates:contracts 门岗与 5 道链外 check:* 脚本（SM-gates A/B1/B2 已退役 14 道独立扫描器并迁入 tsc / ESLint / dependency-cruiser / Vitest）",
-      "status": "under-review",
-      "reviewBy": "2026-11-30",
+      "status": "justified",
       "renewed": [
         {
           "on": "2026-10-31",
@@ -1687,8 +1686,8 @@
           "source": "docs/audit/2026-10-01-gate-ledger.md"
         }
       ],
-      "whyNotIntegrated": "尚未下结论。大部分门岗检查的是 Nomi 自己的登记表与合同（概念 owner、根因合同、真实素材登记），没有现成工具；但「只加不减」本身是问题。结论等门岗账本出来后由用户按保留 / 合并 / 降级 / 删除逐项拍板。",
-      "revisitWhen": "门岗账本的保留 / 降级 / 删除清单被拍板后；之后每次周期审计重跑账本"
+      "whyNotIntegrated": "规则内容是 Nomi 自己的领域合同（交付、花钱、数据安全、设计系统），自写理由成立；检查引擎按用户 10-22 批的方向（docs/audit/2026-10-22-gate-family-direction.md）逐步换成现成工具（TypeScript / ESLint / dependency-cruiser / node:test）。替换进度由门岗退役线 SM-gates 的 B1–B3 批次和 12-06 新开的 T-text 线（规则转门岗 + 消融）驱动，不再靠本登记到期来催。协调 12-06 复评（2026-11-30 到期复评结论：justified）。",
+      "revisitWhen": "SM-gates B1–B3 或 T-text 线退役 / 换引擎一批门岗之后；之后每次周期审计重跑门岗账本"
     },
     {
       "id": "design-system",
