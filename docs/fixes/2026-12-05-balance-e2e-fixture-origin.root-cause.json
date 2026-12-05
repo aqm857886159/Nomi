@@ -1,0 +1,142 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-05-balance-e2e-fixture-origin",
+  "problem_type": "APIMart account balance reader couples official-origin allowlist to E2E fixture base override and rehearsal walks duplicate stale non-sk fake keys",
+  "symptom": "14 nightly UX walkthroughs in C-02 (12 *.rehearsal.walk.mjs + reference-dead-link.walk.mjs + t5-onboarding-s7b.walk.mjs) fail on ApimartConnectPage: key submission hangs on [data-apimart-connect-page] or renders '模型目录当前不可用，请重启应用后再试' instead of verifying against the local loopback fixture.",
+  "direct_cause": "electron/ai/onboarding/vendorAccountBalance.ts read userVendorBaseUrl(vendor), which substitutes the loopback fixture origin when NOMI_E2E=1 && NOMI_E2E_PRODUCTION_FIXTURE=1 (plus NOMI_E2E_PACKAGED_FIXTURE=1 in packaged builds), causing balanceReader's official-origin allowlist to reject the swapped 127.0.0.1 URL even though appFetch already redirects https://api.apimart.ai via NOMI_TEST_NETWORK_REDIRECTS; simultaneously, agent-runtime-fixture.mjs lacked GET /v1/user/balance and 15 rehearsal/loopback files hardcoded pre-11-24 fake keys without the 'sk-' prefix required by isApimartKeyCandidate.",
+  "class_root": "Official-origin-only balance verification mixed E2E generation base substitution into URL construction instead of authorizing one official target URL and delegating E2E loopback redirection to appFetch's isolated test transport, while rehearsal scripts duplicated fake-key strings instead of importing shared constants.",
+  "affected_population": [
+    "All E2E loopback walkthroughs and paid-walk rehearsals connecting APIMart or reading APIMart account/key balance."
+  ],
+  "scope_paths": [
+    "electron/ai/onboarding/vendorAccountBalance.ts"
+  ],
+  "entry_points": [
+    "ApimartConnectPage save and recheck flows (upsertRendererCatalogVendorApiKey -> checkVendorAccountBalance), canvas send-button balance snapshot (readVendorAccountBalance), and Model Settings account card (readModelSettingsAccount)."
+  ],
+  "external_sources": [],
+  "internal_only_reason": "APIMart credential origin binding, appFetch test network redirection (testNetworkGuard.ts), and rehearsal fake-key contracts are internal Nomi boundaries.",
+  "invariants": [
+    "balanceReader in electron/ai/onboarding/vendorAccountBalance.ts constructs one final official/fallback target.href from vendor.baseUrlHint, authorizes that exact target.href via authorizeSubmitDestination, and dispatches that same target.href through fetchVendorWithBaseFallback -> appFetch; custom relays (e.g. https://relay.example.test) and loopback baseUrlHints fail closed with zero outbound calls regardless of E2E environment switches.",
+    "productionRunE2eFixtureGate.ts switches userVendorBaseUrl to loopback only when NOMI_E2E=1 && NOMI_E2E_PRODUCTION_FIXTURE=1 (and additionally NOMI_E2E_PACKAGED_FIXTURE=1 when isPackagedBuild() is true), whereas balanceReader ignores userVendorBaseUrl's loopback override and routes official APIMart balance GETs to loopback fixtures exclusively when appFetch's guardTestNetworkUrl has NOMI_TEST_NETWORK_GUARD=1 and NOMI_TEST_NETWORK_REDIRECTS configured (leaving official URLs unredirected whenever NOMI_TEST_NETWORK_GUARD !== '1').",
+    "Every walkthrough in tests/ux/*.walk.mjs passing a non-empty [ENV_KEY_VAR] credential imports either REHEARSAL_FAKE_KEY from ./_paidRun.mjs (APIMart rehearsals) or FAKE_RELAY_KEY from ./_relayVideoFixture.mjs (decoupled custom-relay video fixture), both verified against isApimartKeyCandidate."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/ai/onboarding/vendorAccountBalance.ts",
+    "tests": [
+      "electron/ai/onboarding/vendorAccountBalance.test.ts",
+      "tests/ux/_paidRun.test.mjs"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2026-12-31",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/onboardingIpc.ts",
+      "symbol": "readModelSettingsAccount"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/onboardingIpc.ts",
+      "symbol": "readVendorAccountBalance"
+    },
+    {
+      "kind": "write",
+      "path": "electron/ai/onboarding/onboardingIpc.ts",
+      "symbol": "checkVendorAccountBalance"
+    },
+    {
+      "kind": "write",
+      "path": "electron/ai/onboarding/vendorAccountBalance.ts",
+      "symbol": "parseVendorAccountBalance"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/rendererCatalogMutation.ts",
+      "symbol": "checkVendorAccountBalance"
+    }
+  ],
+  "door_reduction": {
+    "before": 5,
+    "after": 5,
+    "why_not": "The five doors serve distinct IPC/mutation responsibilities (key-save verification in rendererCatalogMutation, candidate/recheck IPC, send-side snapshot IPC, Model Settings account card IPC, and pure payload parsing) and all HTTP reads already converge on balanceReader in vendorAccountBalance.ts."
+  },
+  "generality_proof": "All three APIMart HTTP balance entry points (checkVendorAccountBalance, readVendorAccountBalance, readModelSettingsAccount) share balanceReader in vendorAccountBalance.ts, which authorizes and dispatches one official target.href via appFetch; meanwhile _paidRun.test.mjs parses AST imports across all tests/ux/*.walk.mjs scripts to ensure [ENV_KEY_VAR] only references imported REHEARSAL_FAKE_KEY or FAKE_RELAY_KEY.",
+  "shared_boundaries": [
+    {
+      "path": "electron/ai/onboarding/vendorAccountBalance.ts",
+      "symbol": "balanceReader",
+      "responsibility": "Constructs and authorizes a single official/fallback APIMart balance URL from vendor.baseUrlHint before dispatching via fetchVendorWithBaseFallback -> appFetch."
+    },
+    {
+      "path": "electron/ai/onboarding/vendorAccountBalance.ts",
+      "symbol": "checkVendorAccountBalance",
+      "responsibility": "Single verification entry point reading account balance and key quota in parallel through balanceReader."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/catalog/rendererCatalogMutation.ts",
+      "entry_point": "upsertRendererCatalogVendorApiKey",
+      "disposition": "enforced",
+      "evidence": "Calls checkVendorAccountBalance on source === 'apimart-connect', sharing balanceReader's single-target official URL construction and authorizeSubmitDestination check."
+    },
+    {
+      "path": "electron/ai/onboarding/onboardingIpc.ts",
+      "entry_point": "registerModelOnboardingIpc",
+      "disposition": "enforced",
+      "evidence": "Routes nomi:onboarding:vendor-account-balance and model-settings account reads through checkVendorAccountBalance, readVendorAccountBalance, and readModelSettingsAccount."
+    },
+    {
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "entry_point": "readPublicPriceListing",
+      "disposition": "not-affected",
+      "evidence": "Public uncredentialed price preview intentionally returns null when base is non-official so send-button pricing degrades cleanly without blocking generation."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Mixing E2E base substitution into an official-origin-only reader or copying local fake-key literals across rehearsal scripts causes silent breakage whenever E2E flags or key-shape validation evolve.",
+    "same_class_scan": [
+      "Ran node scripts/door-map.mjs electron/ai/onboarding/vendorAccountBalance.ts to verify all 5 balance doors route through balanceReader.",
+      "Parsed all tests/ux/*.walk.mjs references to ENV_KEY_VAR via TypeScript AST in _paidRun.test.mjs and verified both REHEARSAL_FAKE_KEY and FAKE_RELAY_KEY against isApimartKeyCandidate."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/ai/onboarding/vendorAccountBalance.ts",
+    "invariant": "balanceReader constructs and authorizes one final official/fallback URL from vendor.baseUrlHint and delegates E2E loopback redirection exclusively to appFetch's isolated test transport; walk [ENV_KEY_VAR] assignments AST-resolve only to imported REHEARSAL_FAKE_KEY or FAKE_RELAY_KEY.",
+    "failure_mode": "Any custom relay, loopback baseUrlHint, or tampered credentialBinding fails closed with zero outbound calls even when all three E2E fixture switches are set; any walk introducing an inline literal, local constant, or shadowed fake key fails _paidRun.test.mjs.",
+    "exception_policy": "none",
+    "strategy": "Read vendor.baseUrlHint directly in balanceReader so authorizeSubmitDestination and fetchVendorWithBaseFallback inspect and send the exact same official URL, let appFetch handle NOMI_TEST_NETWORK_REDIRECTS in E2E, verify Bearer auth headers on loopback balance endpoints, and enforce AST import provenance for walk fake keys.",
+    "artifacts": [
+      "electron/ai/onboarding/vendorAccountBalance.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/ai/onboarding/vendorAccountBalance.test.ts",
+    "tests/ux/_paidRun.test.mjs"
+  ],
+  "class_regression_tests": [
+    "electron/ai/onboarding/vendorAccountBalance.test.ts",
+    "tests/ux/_paidRun.test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "Removes userVendorBaseUrl E2E substitution from vendorAccountBalance.ts and local fake-key copies from 14 walk scripts in place with no compatibility fallback."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Uses existing Node/Electron URL, http, and TypeScript AST primitives with zero new dependencies.",
+    "exit_criteria": []
+  },
+  "migration": "No stored user catalog or project schema changes; production and packaged behavior for official, mirror, and custom relay origins is unchanged.",
+  "residual_risks": [
+    "Live APIMart balance payload schema changes upstream are governed by parseVendorAccountBalance unit tests and coordinator-run live paid checks."
+  ]
+}

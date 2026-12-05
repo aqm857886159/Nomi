@@ -9,7 +9,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { applyColorSchemeForShot, screenshotSettled } from './_assert.mjs'
 import { waitForCanvasViewportSettled } from './_canvasHit.mjs'
-import { canvasResetView } from './_shell.mjs'
+import { uiText } from './full-walk/invariants.mjs'
+import { canvasResetView, switchWorkspace } from './_shell.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const root = makeTempDir('nomi-clip-label-walk-')
@@ -58,30 +59,26 @@ const shots = {
 // 每个场景各起一次 app（语言 / 主题换了要整页重来，同一进程里 reload 会落在不同页面）。
 let app
 let win
-async function launch() {
-  const launched = await launchNomiApp({ name: 'clip-label-under-handle', userDataDir: settingsDir, settingsDir, projectsDir, settleMs: 1200 })
+async function launch({ locale, scheme }) {
+  const launched = await launchNomiApp({
+    name: 'clip-label-under-handle',
+    userDataDir: path.join(root, locale), settingsDir, projectsDir, settleMs: 0,
+    initialLocalStorage: {
+      'nomi:locale:v1': locale, 'nomi-color-scheme': scheme,
+      'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen',
+    },
+  })
   app = launched.app
   win = launched.win
-  await (await app.browserWindow(win)).evaluate((window) => { window.setIgnoreMouseEvents(true); window.setPosition(-12000, 0) })
 }
 async function closeApp() { await app?.close().catch(() => {}) }
 
 async function openCanvas({ locale, scheme }) {
-  await win.evaluate(({ locale: nextLocale, scheme: nextScheme }) => {
-    localStorage.setItem('nomi:locale:v1', nextLocale)
-    localStorage.setItem('nomi-color-scheme', nextScheme)
-    for (const key of ['nomi:splash:v1', 'nomi:journey-tour:v1', 'nomi:canvas-gesture-hint:v1']) localStorage.setItem(key, 'seen')
-  }, { locale, scheme })
-  await win.reload()
-  await win.waitForLoadState('domcontentloaded')
+  const card = win.locator('[data-project-card]', { hasText: project.name })
+  await card.hover()
+  await card.getByRole('button', { name: uiText(locale, 'library.continueCreating'), exact: true }).click()
+  await switchWorkspace(win, 'generation')
   const clipNodeEl = win.locator('[data-clip-node="true"][data-node-id="clip-editor"]')
-  if (!(await clipNodeEl.isVisible().catch(() => false))) {
-    const projectCard = win.locator('[data-project-card]').first()
-    await projectCard.waitFor({ state: 'visible' })
-    await projectCard.hover()
-    await projectCard.dblclick()
-    await win.locator('button,[role="tab"]', { hasText: /^(生成|Generate)$/ }).first().click().catch(() => {})
-  }
   await clipNodeEl.waitFor({ state: 'visible' })
   await waitForCanvasViewportSettled(win)
   await canvasResetView(win)
@@ -123,7 +120,7 @@ try {
     { locale: 'zh-CN', scheme: 'light', shot: shots.zhLight },
     { locale: 'en', scheme: 'dark', shot: shots.enDark },
   ]) {
-    await launch()
+    await launch(scenario)
     const node = await openCanvas(scenario)
     const items = node.locator('[data-clip-id]')
     await items.first().waitFor({ state: 'visible' })

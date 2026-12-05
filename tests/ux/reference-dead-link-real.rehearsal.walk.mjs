@@ -11,18 +11,17 @@
 // 真付费那一档不包含"模型拒绝 → 新卡 → 重试"（真供应商不会按我们的意愿拒绝）——那一段在 reference-dead-link.walk.mjs 里。
 import { expect } from './_assert.mjs'
 import { ENV_KEY_VAR } from './_paidEnvKey.mjs'
-import { openPaidWalk } from './_paidRun.mjs'
+import { REHEARSAL_FAKE_KEY, openPaidWalk } from './_paidRun.mjs'
 import { createRuntimeWalk } from './agent-runtime-walk-support.mjs'
 import {
   REFERENCE_DEAD_LINK_PAID_MODELS, REFERENCE_DEAD_LINK_PAID_OPTIONS, observeFixture, runReferenceDeadLinkJourney,
 } from './_referenceDeadLinkSteps.mjs'
 
 const SCRIPT = 'reference-dead-link-real.rehearsal.walk.mjs'
-const FAKE_KEY = 'rehearsal-fake-key-0123456789abcdef'
 
 const paid = await openPaidWalk(SCRIPT, 'reference-dead-link-rehearsal', REFERENCE_DEAD_LINK_PAID_MODELS, {
   ...REFERENCE_DEAD_LINK_PAID_OPTIONS,
-  env: { ...process.env, CI: '', NOMI_SPEND_OK: '1', [ENV_KEY_VAR]: FAKE_KEY },
+  env: { ...process.env, CI: '', NOMI_SPEND_OK: '1', [ENV_KEY_VAR]: REHEARSAL_FAKE_KEY },
   createWalk: (name, options) => createRuntimeWalk(name, {
     ...options, generationProvider: 'apimart', seedApimartKey: false, trustFixtureOrigin: true, env: { ...options.env, NOMI_WALK_ALLOW_ORIGINS: '' },
   }),

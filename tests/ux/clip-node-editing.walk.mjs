@@ -10,7 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, screenshotSettled } from './_assert.mjs'
-import { findEdgeHitPoint, findElementHitPoint, followArrivalHint, readArrivalLedger, readCanvasViewport, waitForCanvasViewportSettled } from './_canvasHit.mjs'
+import { findEdgeHitPoint, findElementHitPoint, findNodeHitPoint, followArrivalHint, readArrivalLedger, readCanvasViewport, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { canvasResetView, canvasZoomSlider } from './_shell.mjs'
 
@@ -379,29 +379,30 @@ try {
 
   await clip.click({ position: { x: 20, y: 20 } })
   const clips = clip.getByTestId('clip-node-clip')
-  await win.waitForFunction(() => {
-    const video = document.querySelector('[data-node-preview-video="true"]')
-    return video instanceof HTMLVideoElement && video.readyState >= 2 && getComputedStyle(video).opacity !== '0'
-  }, { timeout: 15_000 })
-  await win.waitForTimeout(1200)
+  // The idle node shows a poster. Focus the player to keep it mounted
+  // while moving the mouse off it to measure normal audio and then hover preview.
+  const sourceSelector = '.react-flow__node[data-id="canvas-video-source"]'
+  const sourcePoint = await findNodeHitPoint(win, { nodeSelector: sourceSelector })
+  if (!sourcePoint) throw new Error('找不到视频源节点的可点击位置')
+  await win.mouse.move(sourcePoint.x, sourcePoint.y)
+  const player = win.locator(sourceSelector).locator('[data-node-preview-video="true"]')
+  const frameReady = () => player.evaluate(video =>
+    video instanceof HTMLVideoElement && video.readyState >= 2 && getComputedStyle(video).opacity !== '0')
+  await expect.poll(frameReady).toBe(true)
+  await player.focus()
+  await win.mouse.move(5, 5)
+  await expect.poll(() => player.evaluate(video => video.muted)).toBe(false)
 
   const compactDefault = await clip.evaluate((element) => element.getAttribute('data-clip-mode') === 'compact')
     && (await clips.count()) === 4
     && (await win.getByTestId('clip-node-preview').count()) === 0
-  const canvasVideoFrameReady = await win.locator('[data-node-preview-video="true"]').evaluate((video) => (
-    video instanceof HTMLVideoElement && video.readyState >= 2 && getComputedStyle(video).opacity !== '0'
-  ))
-  const canvasVideoAudioEnabled = await win.locator('[data-node-preview-video="true"]').evaluate((video) => (
-    video instanceof HTMLVideoElement && video.muted === false
-  ))
-  const canvasVideoNode = win.locator('[data-node-preview-video="true"]').locator('xpath=ancestor::*[@data-node-id][1]')
-  await canvasVideoNode.hover()
-  await win.waitForFunction(() => document.querySelector('[data-node-preview-video="true"]')?.muted === true)
-  await clip.hover({ position: { x: 20, y: 20 } })
-  await win.waitForFunction(() => document.querySelector('[data-node-preview-video="true"]')?.muted === false)
-  const canvasVideoAudioRestoredAfterHover = await win.locator('[data-node-preview-video="true"]').evaluate((video) => (
-    video instanceof HTMLVideoElement && video.muted === false
-  ))
+  const canvasVideoFrameReady = await frameReady()
+  const canvasVideoAudioEnabled = await player.evaluate(video => video.muted === false)
+  await win.mouse.move(sourcePoint.x, sourcePoint.y)
+  await expect.poll(() => player.evaluate(video => video.muted)).toBe(true)
+  await win.mouse.move(5, 5)
+  await expect.poll(() => player.evaluate(video => video.muted)).toBe(false)
+  const canvasVideoAudioRestoredAfterHover = await player.evaluate(video => video.muted === false)
   const clipNodeIsWideEnough = (await clip.boundingBox())?.width >= 750
   const rulerBoxBeforeDrag = await clip.getByTestId('clip-node-ruler').boundingBox()
   const mediaLaneBox = await clip.getByTestId('clip-node-media-lane').boundingBox()

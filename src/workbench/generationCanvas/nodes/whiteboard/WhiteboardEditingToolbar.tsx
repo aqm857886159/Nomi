@@ -1,12 +1,11 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconArrowBackUp, IconArrowForwardUp, IconBrush, IconCamera, IconEraser, IconFlipHorizontal, IconFlipVertical, IconLayersSubtract, IconPhoto, IconPhotoPlus, IconPointer, IconStack2, IconTrash, IconTypography, IconWand } from '@tabler/icons-react'
-import { resolveAnchoredPopoverPlacement } from '../../../../design/anchoredPopoverPlacement'
+import { resolveCanvasStagePopoverBoundary } from '../../../generation/workspaceBottomDocks'
 import { DesignNumberInput } from '../../../../design/forms'
 import { NomiLoadingMark } from '../../../../design/identity'
 import { ToolbarActionPanel } from '../ToolbarActionMenu'
 import { FloatingToolbarShell, ToolbarButton, ToolbarDivider, ToolbarIconButton } from '../NodeFloatingToolbar'
-import { collectBottomDockRects, resolveUsableBottomAboveDocks } from '../../../generation/workspaceBottomDocks'
 import { ASPECT_RATIOS, COMMON_COLORS, type AspectRatioKey, type ToolKey } from './lib/canvas'
 import type { CanvasObjectTarget } from './whiteboardCanvasTypes'
 
@@ -40,21 +39,8 @@ function WhiteboardNumberInput({ value, min, max, onChange, label, className }: 
 export function WhiteboardEditingToolbar(p: WhiteboardEditingToolbarProps): React.JSX.Element {
   const { t } = useTranslation()
   const anchorRef = React.useRef<HTMLDivElement | null>(null)
-  const boundaryRect = (size: { width: number; height: number }) => {
-    const anchor = anchorRef.current
-    const stage = anchor?.closest<HTMLElement>('.generation-canvas-v2__stage')
-    if (!anchor || !stage) return new DOMRect(0, 0, window.innerWidth, window.innerHeight)
-    const rect = stage.getBoundingClientRect()
-    const bar = anchor.getBoundingClientRect()
-    const popup = resolveAnchoredPopoverPlacement(bar, size, 'center', 8, rect)
-    const left = popup.left - rect.left
-    const bottom = resolveUsableBottomAboveDocks({
-      viewport: { top: 0, bottom: rect.height },
-      span: { left, right: left + size.width },
-      docks: collectBottomDockRects(stage, rect),
-    })
-    return new DOMRect(rect.left, rect.top, rect.width, bottom)
-  }
+  const boundaryRect = (size: { width: number; height: number }) =>
+    resolveCanvasStagePopoverBoundary({ anchor: anchorRef.current, align: 'center', gap: 8, size })
   const labels: Record<string, string> = {
     title: t('generationCommon.whiteboard.title'),
     select: t('generationCommon.whiteboard.select'),

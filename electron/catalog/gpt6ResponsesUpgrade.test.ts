@@ -83,10 +83,22 @@ function expectPlainResponsesRequest(request: CapturedRequest, label: string) {
   expect(request.method, `${label}: method`).toBe("POST");
   expect(request.path, `${label}: URL`).toBe("/v1/responses");
   expect(request.headers.authorization, `${label}: auth`).toBe(`Bearer ${API_KEY}`);
-  for (const key of REASONING_KEYS) expect(request.body, `${label}: no ${key} (these rows declare no reasoning)`).not.toHaveProperty(key);
+  for (const key of REASONING_KEYS) expect(request.body, `${label}: no ${key} (no thinking level selected)`).not.toHaveProperty(key);
 }
 
 describe("声明不会被写入方冲掉、老用户升级后补上", () => {
+  it.each(RESPONSES_ROWS)("%s：已用 Responses 的存量行启动后补齐推理能力", async (modelKey) => {
+    const catalog = await seededCatalog();
+    const { vendor } = rowOf(textRows(catalog), modelKey);
+    catalog.mutateCatalog((_tx, state) => {
+      const row = state.models.find((item) => item.vendorKey === vendor.key && item.modelKey === modelKey)!;
+      row.meta = { textProtocol: "openai-responses", userNote: "keep" };
+    });
+    catalog.ensureBuiltinModelSeeds();
+    const healed = rowOf(textRows(catalog), modelKey);
+    expect(healed.model.meta).toMatchObject({ textProtocol: "openai-responses", reasoning: true, userNote: "keep" });
+  });
+
   it.each(RESPONSES_ROWS)("%s：设置页改这一行（带一份不含声明的 meta）后仍走 Responses——漏斗按键合并", async (modelKey) => {
     const catalog = await seededCatalog();
     const before = rowOf(textRows(catalog), modelKey);
@@ -130,7 +142,7 @@ describe("老用户升级（真实 v0.24.0 / v0.24.1 目录）", () => {
     expect(connectionKind(), "connection protocol untouched").toBe(vendorBefore);
     for (const modelKey of RESPONSES_ROWS) {
       const { vendor, model } = rowOf(after, modelKey);
-      expect(readModelDeclaration(model.meta).textProtocol, `${modelKey} declaration after upgrade`).toBe("openai-responses");
+      expect(readModelDeclaration(model.meta), `${modelKey} declaration after upgrade`).toMatchObject({ textProtocol: "openai-responses", reasoning: true });
       await withServer([{ type: "text", text: "Upgraded." }], async (server) => {
         const config = nomiModelConfigFor(pointAt(vendor, server.origin), model, API_KEY);
         await callModelOnce({ model: config, fetch: globalThis.fetch, content: "Hi." as never, signal: new AbortController().signal });

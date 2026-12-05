@@ -2,7 +2,7 @@
 //
 // 行都从**种子目录读出来**（空设置目录 → 启动种子 → `readCatalog`），不手搭带 meta 的行：手搭的行在主线上本来就绿，
 // 「什么都不做」红不了。每条断言都走真门：目录行 → `nomiModelConfigFor` → Agent lane（`openLane`）/ 单发（`callModelOnce`）→ 真 pi → 真 HTTP 打到本机假上游。
-//   · 请求层：两行的每一次请求都去 `/v1/responses`，鉴权头不变，没有推理参数、没有 `include`（这两行没声明推理，不开推理——第 3 刀的事）；
+//   · 请求层：两行的每一次请求都去 `/v1/responses`，鉴权头不变，默认关闭时没有推理参数或 `include`；选档后请求带所选 effort；
 //   · 多步回放：Agent 一轮 3 次请求、2 次工具调用；第 1、2 次响应里的推理条目（`encrypted_content`）在第 2、3 次请求里**原样**带回，
 //     顺序是「推理条目 → 它同一响应里的工具调用 → 工具结果」，工具调用的 `fc_` 条目 id 还在；整轮走完（两个工具结果都不是错误、最后一句话到了）；
 //   · 其余内置文本行的协议一个都不变（只有这两行行上带 `textProtocol`）。
@@ -100,10 +100,35 @@ function expectPlainResponsesRequest(request: CapturedRequest, label: string) {
   expect(request.method, `${label}: method`).toBe("POST");
   expect(request.path, `${label}: URL`).toBe("/v1/responses");
   expect(request.headers.authorization, `${label}: auth`).toBe(`Bearer ${API_KEY}`);
-  for (const key of REASONING_KEYS) expect(request.body, `${label}: no ${key} (these rows declare no reasoning)`).not.toHaveProperty(key);
+  for (const key of REASONING_KEYS) expect(request.body, `${label}: no ${key} (no thinking level selected)`).not.toHaveProperty(key);
 }
 
 describe("GPT-6 Astra / 6.1 Sol：Agent 文本请求走 Responses 协议", () => {
+  it.each(RESPONSES_ROWS)("%s · 底栏可选 high，Agent 回合将该档位发到 Responses", async (modelKey) => {
+    const { vendor, model } = rowOf(await seededRows(), modelKey);
+    await withServer([{ type: "text", text: "Done." }], async (server) => {
+      const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-gpt6-thinking-"));
+      roots.push(projectDir);
+      const lane = await openLane({ projectDir, fetch: globalThis.fetch, tools: [], systemPrompt: "You are Nomi.",
+        model: nomiModelConfigFor(pointAt(vendor, server.origin), model, API_KEY) });
+      try {
+        const thinking = lane.projection().thinking;
+        expect(thinking.level).toBe("off");
+        expect(thinking.supportedLevels).toContain("high");
+        await lane.execute({ kind: "thinking-level", level: "high" });
+        expect(lane.projection().thinking.level).toBe("high");
+        await lane.execute({ kind: "prompt", text: "Say done." });
+        expect(server.requests).toHaveLength(1);
+        expect(server.requests[0]).toMatchObject({
+          method: "POST", path: "/v1/responses", body: { model: modelKey, reasoning: { effort: "high" } },
+        });
+        expect(lane.projection().parts.at(-1)).toMatchObject({ kind: "assistant-text", text: "Done." });
+      } finally {
+        await lane.close();
+      }
+    });
+  });
+
   it.each(RESPONSES_ROWS)("%s · Agent lane 多步任务：3 次请求都去 /v1/responses，推理条目原样回放，整轮走完", async (modelKey) => {
     const { vendor, model } = rowOf(await seededRows(), modelKey);
     await withServer([
@@ -168,6 +193,9 @@ describe("协议只写在行声明一处，别的行不被带着变", () => {
     expect(rows.length).toBeGreaterThan(30);
     const declared = rows.filter((row) => readModelDeclaration(row.model.meta).textProtocol !== undefined).map((row) => row.model.modelKey).sort();
     expect(declared, "rows that carry a textProtocol declaration").toEqual([...RESPONSES_ROWS].sort());
+    const reasoning = rows.filter((row) => readModelDeclaration(row.model.meta).reasoning === true)
+      .map((row) => `${row.vendor.key}/${row.model.modelKey}`).sort();
+    expect(reasoning).toEqual(RESPONSES_ROWS.map((key) => `apimart/${key}`).sort());
     for (const row of rows) {
       const { textProtocol: _declared, ...rest } = (row.model.meta ?? {}) as Record<string, unknown>;
       const connectionDefault = nomiModelConfigFor(row.vendor, { ...row.model, meta: rest }, API_KEY).kind;

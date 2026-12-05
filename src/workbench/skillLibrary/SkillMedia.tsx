@@ -11,7 +11,7 @@ import { useRemoteExampleMedia } from '../../media/remoteExampleMedia'
  * - 视频不播放时只取首帧：首帧没出来之前（或永远出不来）显示视频占位，不再是一张白卡（LibraryStates 板）。
  * - 第三方示例地址失效：同一份会话记账（remoteExampleMedia.ts），占位 + 可选「已失效」。
  */
-export function SkillMedia({ cover, preview, play = false, controls = false, className, iconSize = 28, fallback, illustration = false, expiredLabel, preferCover = false }: {
+export function SkillMedia({ cover, preview, play = false, controls = false, className, iconSize = 28, fallback, illustration = false, expiredLabel, preferCover = false, thumbnailWidth }: {
   fallback?: React.ReactNode
   cover?: string
   preview?: { url: string; type: 'image' | 'video' }
@@ -29,9 +29,16 @@ export function SkillMedia({ cover, preview, play = false, controls = false, cla
   expiredLabel?: string
   /** 有静态封面就用封面（小卡不必为一张缩略图去拉视频）。 */
   preferCover?: boolean
+  /** Small thumbnail display width (2x CSS box) so high-res bundled covers are downsampled cleanly. */
+  thumbnailWidth?: number
 }): JSX.Element {
-  const url = preferCover && cover ? cover : preview?.url || cover
-  const isVideo = Boolean(url) && url === preview?.url && preview?.type === 'video'
+  const baseUrl = preferCover && cover ? cover : preview?.url || cover
+  const isVideo = Boolean(baseUrl) && baseUrl === preview?.url && preview?.type === 'video'
+  const url = React.useMemo(() => {
+    if (!baseUrl || isVideo || !thumbnailWidth || !baseUrl.startsWith('nomi-local://skill-preview/')) return baseUrl
+    const separator = baseUrl.includes('?') ? '&' : '?'
+    return `${baseUrl}${separator}w=${Math.round(thumbnailWidth)}`
+  }, [baseUrl, isVideo, thumbnailWidth])
   // 公开示例的媒体地址归第三方站点：失效与提示词卡片同一份会话记账（同一地址不反复请求）。
   const { broken, onError } = useRemoteExampleMedia(url)
   const [frameReady, setFrameReady] = React.useState(false)
@@ -56,5 +63,5 @@ export function SkillMedia({ cover, preview, play = false, controls = false, cla
     )
   }
   if (isVideo) return <video src={url} poster={cover} muted loop autoPlay controls={controls} playsInline preload="metadata" onError={onError} className={cn(className, illustrationClass)} data-skill-media="video" />
-  return <img src={url} alt="" loading="lazy" decoding="async" onError={onError} className={cn('block', className, illustrationClass)} data-skill-media="image" />
+  return <img src={url} alt="" loading="lazy" decoding={thumbnailWidth ? 'sync' : 'async'} onError={onError} className={cn('block', className, illustrationClass)} data-skill-media="image" />
 }

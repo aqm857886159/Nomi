@@ -14,7 +14,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
-import { screenshotSettled } from './_assert.mjs'
+import { openRailDrawer, switchWorkspace } from './_shell.mjs'
+import { expect, screenshotSettled } from './_assert.mjs'
 
 const require = createRequire(import.meta.url)
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -119,23 +120,10 @@ try {
   }
   const findAssetCard = (name) => getWin().getByRole('button', { name, exact: true }).first()
   const waitForRealCover = async (card) => {
-    await card.waitFor({ state: 'visible', timeout: 20_000 })
-    await card.evaluate((element) => new Promise((resolve, reject) => {
-      const deadline = Date.now() + 30_000
-      const poll = () => {
-        const cover = [...element.querySelectorAll('div')].find((node) => getComputedStyle(node).backgroundImage !== 'none')
-        if (cover) return resolve(true)
-        if (Date.now() >= deadline) return reject(new Error('30 秒内未生成视频封面'))
-        setTimeout(poll, 200)
-      }
-      poll()
-    }))
-    return card.evaluate((element) => {
-      const cover = [...element.querySelectorAll('div')].find((node) => getComputedStyle(node).backgroundImage !== 'none')
-      if (!cover) return null
-      const style = getComputedStyle(cover)
-      return { image: style.backgroundImage, size: style.backgroundSize, width: cover.clientWidth, height: cover.clientHeight }
-    })
+    const poster = card.locator('img')
+    await expect(poster).toBeVisible()
+    await expect.poll(() => poster.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true)
+    return poster.evaluate(img => img.currentSrc)
   }
 
   await win.evaluate(() => {
@@ -170,8 +158,8 @@ try {
   const currentCard = findAssetCard(currentVideoName)
   const foreignCover = await waitForRealCover(foreignCard)
   const currentCover = await waitForRealCover(currentCard)
-  check('跨项目视频卡出现真实胶片封面', Boolean(foreignCover?.image?.includes('nomi-local')), JSON.stringify(foreignCover))
-  check('当前项目视频卡也出现真实胶片封面', Boolean(currentCover?.image?.includes('nomi-local')), JSON.stringify(currentCover))
+  check('跨项目视频卡出现真实首帧封面', foreignCover.startsWith('nomi-local://asset/asset-video-foreign/'), JSON.stringify(foreignCover))
+  check('当前项目视频卡也出现真实首帧封面', currentCover.startsWith('nomi-local://asset/asset-video-current/'), JSON.stringify(currentCover))
   check(
     '胶片缓存写回视频所属项目（没有误写当前项目）',
     fs.existsSync(path.join(foreignRoot, '.nomi', 'cache', 'filmstrip')),
@@ -198,11 +186,8 @@ try {
   await getWin().waitForTimeout(700)
 
   // ② 预览页素材栏：单击同一素材直接加到匹配轨道，不再是无效果的“选中”。
-  await getWin().getByRole('button', { name: /预览/ }).first().click({ timeout: 5000 })
-  await getWin().waitForTimeout(1800)
-  const assetsSourceTab = getWin().getByRole('tab', { name: /^素材$/ }).first()
-  await assetsSourceTab.click({ timeout: 5000 })
-  await getWin().waitForTimeout(1000)
+  await switchWorkspace(getWin(), 'preview')
+  await openRailDrawer(getWin(), 'assets')
   const previewForeignCard = findAssetCard(foreignVideoName)
   await waitForRealCover(previewForeignCard)
   // The all-project view is intentionally browse-only for another project's asset.
@@ -213,8 +198,8 @@ try {
   await getWin().waitForTimeout(500)
   const foreignPreviewDialog = getWin().getByRole('dialog', { name: new RegExp(foreignVideoName.replace('.', '\\.')) }).first()
   check('预览页跨项目视频保持浏览态', await foreignPreviewDialog.isVisible().catch(() => false))
-  await getWin().keyboard.press('Escape')
-  await getWin().waitForTimeout(300)
+  if (await foreignPreviewDialog.isVisible()) await getWin().keyboard.press('Escape')
+  await openRailDrawer(getWin(), 'assets')
 
   const previewCurrentCard = findAssetCard(currentVideoName)
   await waitForRealCover(previewCurrentCard)

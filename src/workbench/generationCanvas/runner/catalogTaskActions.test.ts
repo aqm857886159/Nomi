@@ -478,6 +478,31 @@ describe('runCatalogGenerationTask — 旧节点供应商只由用户切换', ()
     expect(runTask.mock.calls[0]?.[1].extras?.modelKey).toBe('seedream')
   })
 
+  it('启用的文本模型用于图像节点 → 保留身份到主进程，类型错配且零出站', async ({ onTestFinished }) => {
+    const { buildWorld } = await import('../../../../tests/world')
+    const { runTask: runMainTask } = await import('../../../../electron/runtime')
+    const { listModelCatalogVendors, listModelCatalogModels } = await import('../../../../electron/catalog/catalogStore')
+    const world = buildWorld({ builtinSeeds: false, projects: [], catalog: {
+      vendors: [{ key: 'kie', name: 'Local fixture', enabled: true, authType: 'none' }],
+      models: [{ vendorKey: 'kie', modelKey: 'seedream', kind: 'text', enabled: true, selectable: true }],
+    } })
+    const restore = world.activate()
+    onTestFinished(() => { restore(); world.cleanup() })
+    const outbound = vi.fn(() => { throw new Error('unexpected HTTP request') })
+    vi.stubGlobal('fetch', outbound)
+    const runTask = vi.fn(async (vendor: string, request: TaskRequestDto) => {
+      await runMainTask({ vendor, request: { ...request, extras: { ...request.extras, grantId: 'test-grant' } } })
+      throw new Error('unexpected task success')
+    })
+    await expect(runCatalogGenerationTask(staleKieNode, { projectTarget: TEST_TARGET,
+      listCatalogVendors: async () => listModelCatalogVendors() as ModelCatalogVendorDto[],
+      listCatalogModels: async (params) => listModelCatalogModels(params) as ModelCatalogModelDto[],
+      runTask,
+    })).rejects.toThrow('Model kind mismatch: seedream (registered=text, requested=image)')
+    expect(runTask).toHaveBeenCalledOnce()
+    expect(outbound).not.toHaveBeenCalled()
+  })
+
   it('这家已停用、行也不在 → 仍是「供应商断开」的恢复路，一次执行都不发', async () => {
     const runTask = vi.fn()
     await expect(runCatalogGenerationTask(staleKieNode, { projectTarget: TEST_TARGET,
