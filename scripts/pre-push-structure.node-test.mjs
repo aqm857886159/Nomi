@@ -32,6 +32,7 @@ import {
   TAG_IN_MAIN_NOTICE,
   failedGuardSummary,
   formatSummary,
+  runScanTest,
   gateCommands,
   gateEntryFiles,
   parsePushRefs,
@@ -577,6 +578,20 @@ test('必红：任何门岗超时（含 typecheck）→ 非零，照实报「超
   assert.doesNotMatch(text, /✅ typecheck/, '超时不许打绿勾')
   assert.doesNotMatch(text, /✖ typecheck/, '超时也不许写成「没过」——它是不知道')
   assert.ok(text.includes(typecheck.rerun), '要给出手动重跑这一道的命令')
+})
+
+test('旧案 #1799 + 模拟超时：typecheck 经真实路径（runScanTest）超时 → 124，汇总非零、写「超时，结果未知」；改动清单真的交给了 typecheck', async () => {
+  const files = ['electron/agentLane/laneProviderGuard.mts', 'electron/agentLane/laneHostDrive.mts', 'electron/agentLane/laneModelProvider.mts']
+  assert.ok(selectGates(files).includes('typecheck'), '这三个文件必须选中 typecheck')
+  const typecheck = SCAN_TESTS.find((scan) => scan.name === 'typecheck')
+  assert.deepEqual(JSON.parse(typecheck.envFor(files).NOMI_TYPECHECK_PATHS), files, '按改动挑份：改动清单要交给 typecheck.mjs')
+  assert.deepEqual(typecheck.envFor(null), {}, '算不出改动就不交，五份全跑')
+  // 负载 35 + 冷缓存那次的形状：门岗本身跑不完。用永不退出的进程顶替 typecheck，走和钩子同一个 runScanTest。
+  const hung = await runScanTest({ ...typecheck, argv: ['-e', 'setInterval(() => {}, 1000)'] }, files, { timeoutMs: 1000 })
+  assert.equal(hung.status, 124)
+  const { text, failed } = formatSummary([hung])
+  assert.deepEqual(failed.map((result) => result.name), ['typecheck'], '超时必须让钩子非零（以前这里是 0，TS2345 漏到 CI）')
+  assert.match(text, /BLOCKED：1 项超时，结果未知：typecheck/)
 })
 
 // ── 扫全仓 / 扫目录的守卫测试必须有去处（2026-10-10 一天漏 4 个：#1156 offLedgerEgress.structure、#1142 fileIdentity / mcpClientRegistry / check-network-entry）──

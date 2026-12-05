@@ -83,3 +83,52 @@ test('没跑起来也算红（失败方向只有一个）', async () => {
   const outcome = await runTypecheckJobs(TYPECHECK_JOBS.slice(0, 1), { run: async (job) => ({ name: job.name, code: 1, output: 'spawn failed', ms: 1 }) })
   assert.equal(outcome.failed.length, 1)
 })
+
+// ── 推送前按改动挑份（2026-12-05，复盘 docs/engineering/direction-checks/2026-12-05-pre-push-timeout-soft-pass.md）──────────
+// 旧案 #1799：改了三个 electron/agentLane/*.mts，TS2345 出在 tsc electron-pi。挑份什么都不挑（或挑错份）就漏，这几条就红。
+const CASE_1799 = ['electron/agentLane/laneProviderGuard.mts', 'electron/agentLane/laneHostDrive.mts', 'electron/agentLane/laneModelProvider.mts']
+const names = (selection) => selection.jobs.map((job) => job.name)
+
+test('旧案 #1799：那三个 electron/agentLane 文件 → 挑中 tsc electron-pi（TS2345 就出在这一份），不白跑 tsc app', async () => {
+  const { typecheckJobsFor } = await import('./typecheck.mjs')
+  const selection = typecheckJobsFor(CASE_1799)
+  assert.ok(names(selection).includes('tsc electron-pi'), `挑中的：${names(selection).join('、') || '（一份没挑）'}`)
+  assert.ok(!names(selection).includes('tsc app'), '只碰 lane 的改动不该连带全量')
+  for (const item of selection.skipped) assert.ok(item.why, '没跑的每一份都要写明为什么')
+})
+
+test('挑份看的是 program 全部文件、不只根文件：改 electron/shared 会挑中 tsc app（736 个 src 文件 import electron/）', async () => {
+  const { typecheckJobsFor } = await import('./typecheck.mjs')
+  const shared = 'electron/shared/agentLane/laneContracts.ts'
+  assert.ok(names(typecheckJobsFor([shared])).includes('tsc app'))
+})
+
+test('正例：只改一个 src 组件只跑 tsc app 一份；只改文档不选 typecheck 这道门', async () => {
+  const { typecheckJobsFor } = await import('./typecheck.mjs')
+  const { touchesGateInputs } = await import('./pre-push-gate-inputs.mjs')
+  assert.deepEqual(names(typecheckJobsFor(['src/ui/app-shell/shell/ShellTopBar.tsx'])).filter((name) => name !== 'check:test-types'), ['tsc app'])
+  assert.equal(touchesGateInputs('typecheck', ['docs/engineering/x.md']), false)
+})
+
+test('宁可多跑：算不出改动、改了 tsconfig / 依赖 / 查法本身、删了会被编译的文件 → 五份全跑', async () => {
+  const { typecheckJobsFor, TYPECHECK_JOBS: jobs } = await import('./typecheck.mjs')
+  const everything = jobs.map((job) => job.name)
+  assert.deepEqual(names(typecheckJobsFor(null)), everything)
+  for (const file of ['tsconfig.app.json', 'electron/tsconfig.pi.json', 'package.json', 'scripts/typecheck.mjs', 'scripts/lib/typecheckProjects.mjs']) {
+    assert.deepEqual(names(typecheckJobsFor([file])), everything, file)
+  }
+  assert.deepEqual(names(typecheckJobsFor(['electron/agentLane/deleted-file.mts'], { exists: () => false })), everything)
+})
+
+test('--jobs 手动重跑点名的几份；点错名直接报错，不悄悄当全跑或一份不跑', async () => {
+  const { selectFromInvocation, rerunJobsCommand, typecheckJobsFor } = await import('./typecheck.mjs')
+  assert.deepEqual(names(selectFromInvocation(['--incremental', '--jobs', 'tsc electron-pi,check:test-types'], {})), ['tsc electron-pi', 'check:test-types'])
+  assert.throws(() => selectFromInvocation(['--jobs', 'tsc nope'], {}), /--jobs 只认/)
+  assert.throws(() => selectFromInvocation(['--jobs'], {}), /--jobs 只认/)
+  // 推送前那条路：环境变量交改动；重跑命令能原样喂回 --jobs
+  const viaEnv = selectFromInvocation([], { NOMI_TYPECHECK_PATHS: JSON.stringify(CASE_1799) })
+  assert.deepEqual(names(viaEnv), names(typecheckJobsFor(CASE_1799)))
+  const command = rerunJobsCommand(viaEnv.jobs)
+  const replayed = selectFromInvocation(['--incremental', '--jobs', JSON.parse(command.split('--jobs ')[1])], {})
+  assert.deepEqual(names(replayed), names(viaEnv))
+})
