@@ -101,3 +101,11 @@
 (a) 的「第一次真实发送时把起步档钉进会话」落地后反而造出同一类错：默认聊天模型是非推理的（只有「关」），第一次发送就把夹出来的「关」钉成这条对话的档；同一对话换到关不掉推理的 GPT-6.1 Sol，`clamp('off')` 往上夹成「低」——又一次「没选过」被当成「选了关」。CI 上 `tests/agent-runtime/lane-slice.test.mts` 的投影金样因多写一条条目整体错位，是同一处的症状。
 
 改为：**会话里只存用户亲手选的档，起步档不落盘**。没选过的对话每次都按当前模型从默认档「中」夹（`laneHost.mts`、`laneHistory.mts` 同调 `laneThinkingLevel(model, savedThinkingLevel(session))`）；换模型带档只带用户选过的（`LaneHandle.chosenThinkingLevel`，`laneWorkspace.mts` 不再读按模型夹出来的投影值）。这里偏离 pi `sdk.js:293-302`（pi 新会话即写起步档），领域理由：pi 的默认档对任何模型都有意义，而我们的默认聊天模型不推理、同一对话换模型是常态，钉住夹出来的值会把「关」带到推理模型上。上面三条「没钉住」由 `laneThinkingLevel.test.ts` 补上：非推理模型聊过再换 Sol 仍为「中」、亲手选的「高」跨模型保留、首次发送前换模型不带夹出来的档（换回旧行即红，实测 `Received: "low"`）。
+
+## 实现记录（第 4 刀：口子 ①「关 = 不发参数」，12-05 晚，分支 `claude/builtin-reasoning-levels`）
+
+照第 6 节 (a) 写明的连带改动收口子 ①，不是沿原方向再补：
+- 不在 `sdkModelForCall` 里再猜「夹出来的 off 是哪种」：pi-agent-core 把「关」投成 `reasoning: undefined`（`agent.js:310`、`agent-loop.js:105,138`），到 `streamSimple` 时和「调用方没提档」分不开。照 pi 的约定（`SimpleStreamOptions.reasoning` 的类型不收 `'off'`），`undefined` 就是「关」，所以 provider 的 `streamSimple` 不再摘，由 pi 发 `map.off`；「没提档 = 普通请求」只属于一次性调用，挪到它唯一的主人 `callModelOnce`（laneModelCall.mts）里，交给 pi 不推理的那份模型（`withoutReasoning`）。第一版曾在 lane 接缝补 `reasoning: 'off'`，越过 pi 的类型约定，被 CI 的 electron 构建拦下，已改。
+- 预测 2 兑现成测试：`laneModelDeclaration.test.ts`「Agent lane · … 选了「关」」在旧代码上两条协议都红（`expected undefined to be 'none'`），新代码上绿；对拍金样逐字节不变（今天内置没有一行声明了 `off` 字符串）。
+- 能力声明那一侧（第 2 节「能力」）：`piReasoningParity.test.ts` 改成按行点名出品方主人，「关」必须写明，照抄一张「关」没写的表也红（DeepSeek V4 Pro）。
+- 预测 1 仍在：Kimi K3、GLM 5.3 的出品方表没有「中」，按 #1791 新对话会被 pi 夹到「高」。逐行声明前交协调定（设计卡 `docs/plan/2026-12-05-builtin-reasoning-levels.md`）。
