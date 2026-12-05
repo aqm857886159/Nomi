@@ -231,7 +231,7 @@
     {
       "id": "settings.ai.default-models-and-policy",
       "artboard": "05-ai-policy-light",
-      "label": "AI 策略：默认生成模型（图片/视频两行；「按场景细分」开关 2026-12-05 用户拍板删掉）+ 同模型多家优先顺序 + 模型框入口（含对话分类计数）+ 素材上传通道",
+      "label": "AI 策略：默认生成模型（图片/视频/音频；「按场景细分」开关 2026-12-05 用户拍板删掉）+ 同模型多家优先顺序 + 模型框入口（含对话分类计数）+ 素材上传通道",
       "change": "changed",
       "component": "src/workbench/settings/AiModelsSection.tsx",
       "anchor": "[data-board=\"settings.ai.default-models-and-policy\"]",

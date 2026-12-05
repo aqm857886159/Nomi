@@ -756,7 +756,7 @@ function overviewFrame() {
   const cells = [
     ['01 · 通用（纯文本优先 · 外观/语言置顶）', generalContent('L')],
     ['02 · 模型（Main.png 三列账户卡 + 更换 Key）', modelsContent('L', { showMenu: true })],
-    ['03 · AI 策略（默认模型两行 + 对话分类）', aiPolicyContent('L')],
+    ['03 · AI 策略（默认模型 + 对话分类）', aiPolicyContent('L')],
     ['04 · 自动化与权限（真 MCP / 助手官方 Logo）', automationMcpContent('L')],
     ['05 · 文件（仅真实目录与读写状态）', fileContent('L')],
     ['06 · 关于（真 Nomi Logo · 含上手 4 步）', aboutContent('L')],
@@ -1338,7 +1338,7 @@ const SHOTS = [
   { id: '02-models-light', html: singleFrame('02-models-light', '模型 · Light（Main.png 三列账户卡 + 真官方 Logo + 更换 Key）', modelsContent('L', { showMenu: true }), 'L') },
   { id: '03-models-other-ways-light', html: singleFrame('03-models-other-ways-light', '模型 › 其他接入方式 · Light（4 分组 · 真 Ollama/ComfyUI Logo · 右对齐 >）', modelsOtherWaysContent('L'), 'L') },
   { id: '04-models-more-builtin-light', html: singleFrame('04-models-more-builtin-light', '模型 › 更多内置平台 · Light（12+ 家真官方 PNG Logo）', modelsMoreBuiltinContent('L'), 'L') },
-  { id: '05-ai-policy-light', html: singleFrame('05-ai-policy-light', 'AI 策略 · Light（纯文本优先 · 默认模型两行 + 对话分类）', aiPolicyContent('L'), 'L') },
+  { id: '05-ai-policy-light', html: singleFrame('05-ai-policy-light', 'AI 策略 · Light（纯文本优先 · 默认模型 + 对话分类）', aiPolicyContent('L'), 'L') },
   { id: '06-ai-model-box-subpage-light', html: singleFrame('06-ai-model-box-subpage-light', 'AI 策略 › 模型框显示与排序 · Light（真模型家族单色 SVG）', aiModelBoxSubpageContent('L'), 'L') },
   { id: '07-automation-mcp-light', html: singleFrame('07-automation-mcp-light', '自动化与权限 · Light（真 Claude Code / Codex / Cursor / MCP Logo）', automationMcpContent('L'), 'L') },
   { id: '08-file-light', html: singleFrame('08-file-light', '文件 · Light（仅真实目录与读写状态 · 零装饰框）', fileContent('L'), 'L') },
