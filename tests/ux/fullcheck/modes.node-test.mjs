@@ -14,6 +14,7 @@ import { createRequire } from 'node:module'
 import { cleanupTestTemp, makeTempDir } from '../../../scripts/_test-temp.mjs'
 import { Explorer, knownPopupKeysFrom, keyItems, parseCli, popupQueue, screensFor } from './explore.mjs'
 import { scopeOf } from './judge.mjs'
+import { uiText } from '../full-walk/invariants.mjs'
 import { DIGEST_EXPR, ENRICH_EXPR } from './probes.mjs'
 import { netFailureRow, parseLsofPorts } from './cdp.mjs'
 
@@ -62,9 +63,9 @@ test('M2 反例「全部拦下」（没在最上层的全算背后）在确认�
 
 // ── 假驱动 ──
 
-function fakeApp({ dir, items, topLayer = null, onClick = () => {}, controlVisible = () => true }) {
+function fakeApp({ dir, items, topLayer = null, onClick = () => {}, controlVisible = () => true, selectorShown = () => false }) {
   const png = PNG.sync.write(new PNG({ width: 4, height: 4 }))
-  const app = { open: false, toggled: false, clicks: [], presses: [], moves: [], lastMove: null, n: 0 }
+  const app = { open: false, toggled: false, clicks: [], presses: [], moves: [], lastMove: null, n: 0, gotos: 0 }
   const shoot = (name) => {
     const file = path.join(dir, `${name}.png`)
     fs.writeFileSync(file, png)
@@ -79,7 +80,10 @@ function fakeApp({ dir, items, topLayer = null, onClick = () => {}, controlVisib
     up: () => ({ status: 0, text: '' }),
     down: () => ({ status: 0, text: '' }),
     doctor: () => ({ ok: true, out: dir, profile: 'isolated-test', size: '1100x720', locale: 'zh-CN', theme: 'light', where: 'library' }),
-    goto: () => ({ at: 'ok', shot: null }),
+    goto: () => {
+      app.gotos += 1
+      return { at: 'ok', shot: null }
+    },
     snap: () => current().map((item) => ({ tag: item.tag, text: item.text ?? '', aria: item.aria, ph: '', x: item.x, y: item.y })),
     shot: (name) => shoot(name),
     click: (target) => {
@@ -103,6 +107,8 @@ function fakeApp({ dir, items, topLayer = null, onClick = () => {}, controlVisib
     read: (expr) => {
       if (expr === ENRICH_EXPR) return { value: { vw: 1100, vh: 720, items: current(), pointerOnly: [], topLayer } }
       if (expr === DIGEST_EXPR) return { value: digest() }
+      const sel = /document\.querySelector\(("(?:[^"\\]|\\.)*")\)/.exec(expr)
+      if (sel) return { value: selectorShown(app, JSON.parse(sel[1])) }
       const at = /elementFromPoint\((\d+), (\d+)\)/.exec(expr)
       if (at) {
         const [x, y] = [Number(at[1]), Number(at[2])]
@@ -226,6 +232,62 @@ test('M3 悬停才显形：先悬停、显形了就点；悬停后还看不见�
     assert.equal(shyRow.clicked, true)
     assert.equal(ghostRow.reached, false)
     assert.match(ghostRow.unreached, /悬停以后也没显形/)
+  } finally {
+    cleanupTestTemp(root)
+  }
+})
+
+// ── M11 步骤器 ──
+
+test('M11 步骤器：引导自动播放时就地等、一路点「下一步」到收尾卡，不重新 goto；收尾卡上的钮照样点到', async () => {
+  const root = makeTempDir('fullcheck-steps-')
+  try {
+    const out = path.join(root, 'cell', 'new-user')
+    fs.mkdirSync(out, { recursive: true })
+    const entry = enrichItem({ tag: 'button', aria: 'r1', x: 100, y: 100, topmost: true, data: { 'data-r': '' } })
+    const next = enrichItem({ tag: 'button', text: uiText('zh-CN', 'onboardingProviders.journey.next'), aria: '', x: 500, y: 600, topmost: true })
+    const own = enrichItem({ tag: 'button', aria: 's1', x: 550, y: 400, topmost: true, data: { 'data-s': '' } })
+    const state = { phase: 0 }
+    const { app, ui } = fakeApp({
+      dir: out,
+      items: () => (state.phase === 0 ? [entry] : state.phase < 4 ? [next] : [own]),
+      onClick: (_, hit) => { if (hit === entry || hit === next) state.phase += 1 },
+      selectorShown: (_, selector) => selector === '[data-f]' && state.phase >= 4,
+    })
+    const { explorer } = explorerIn(root, 'steps', ui)
+    explorer.ensureDriver()
+    await explorer.steps([{ id: 't.tour', level: '新手必会', world: 'new-user', screen: 'library', steps: [
+      { find: { hook: 'data-r' } },
+      { find: { selector: '[data-f]' }, kind: 'state', wait: 20000, advanceTour: true, regoto: false },
+      { find: { hook: 'data-s' }, regoto: false },
+    ] }])
+    const row = JSON.parse(fs.readFileSync(path.join(out, 'steps.jsonl'), 'utf8').trim())
+    assert.equal(row.walked, true, JSON.stringify(row.steps.map((step) => step.why)))
+    assert.equal(app.gotos, 1, '走引导时重新 goto 了（等于换了项目，引导就断了）')
+    assert.equal(row.steps[1].advanced, 3)
+    assert.equal(row.steps[2].clicked, true)
+  } finally {
+    cleanupTestTemp(root)
+  }
+})
+
+test('步骤器不白给走通：没写选择器的状态步、灰按钮、被挡住的都算卡住', async () => {
+  const root = makeTempDir('fullcheck-steps-honest-')
+  try {
+    const out = path.join(root, 'cell', 'new-user')
+    fs.mkdirSync(out, { recursive: true })
+    const grey = enrichItem({ tag: 'button', aria: 'e1', x: 100, y: 100, topmost: true, disabled: true, data: { 'data-e': '' } })
+    const covered = enrichItem({ tag: 'button', aria: 'c1', x: 200, y: 100, topmost: false, coveredBy: 'div', data: { 'data-c': '' } })
+    const { ui } = fakeApp({ dir: out, items: [grey, covered] })
+    const { explorer } = explorerIn(root, 'steps', ui)
+    explorer.ensureDriver()
+    await explorer.steps([
+      { id: 'a', level: '新手必会', steps: [{ find: { hook: 'data-c' }, wait: 1 }] },
+      { id: 'b', level: '新手必会', steps: [{ find: { hook: 'data-e' }, wait: 1 }] },
+      { id: 'c', level: '新手必会', steps: [{ id: 'x.state', kind: 'state', wait: 1 }] },
+    ].map((feature) => ({ ...feature, screen: 'library' })))
+    const rows = fs.readFileSync(path.join(out, 'steps.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+    assert.deepEqual(rows.map((row) => [row.feature, row.walked, row.stuck]), [['a', false, 1], ['b', false, 1], ['c', false, 1]])
   } finally {
     cleanupTestTemp(root)
   }

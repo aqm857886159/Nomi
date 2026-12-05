@@ -818,6 +818,15 @@ export class Explorer {
     }
   }
 
+  /** 某个选择器的元素在屏上（有大小）：一屏状态类的步骤用。只读。 */
+  selectorShown(selector) {
+    try {
+      return this.read(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 })()`) === true
+    } catch {
+      return false
+    }
+  }
+
   /** 新手引导的「下一步 / 完成」（词典取名，中英都认）：等自动播放的步骤时一路点它（M11）。 */
   tourAdvance(items) {
     const names = new Set(['onboardingProviders.journey.next', 'onboardingProviders.journey.complete'].map((key) => this.text(key)))
@@ -870,11 +879,22 @@ export class Explorer {
           row.gap = { n: index + 1, kind: stepDef.gap }
           break
         }
+        const selector = stepDef.find?.selector ?? null
         const matches = this.stepMatcher(stepDef)
-        let target = scan.items.find((item) => matches(item) && item.scope !== 'behind-layer')
-        if (!target && step.kind !== 'state') {
-          // M11：要等的步骤（自动播放之后才出现、点完要等结果的）就地等，不重新 goto；引导这一屏一路点「下一步」。
-          const until = Date.now() + (stepDef.wait ?? 6000)
+        const findTarget = () => (selector ? (this.selectorShown(selector) ? { state: true } : null) : scan.items.find((item) => matches(item) && item.scope !== 'behind-layer'))
+        let target = findTarget()
+        if (!target && step.kind === 'state' && !selector) {
+          // 一屏状态没写选择器就核不了：不当成走通（第一段把这类一律算走通，「导出」那一步按钮其实是灰的也记了走通）。
+          step.reached = false
+          step.why = 'state 步骤没写选择器，核不了'
+          step.shot = this.shotTo(dir, `${n}-${safeName(stepName)}-unverifiable`)
+          row.steps.push(step)
+          break
+        }
+        // M11：要等的步骤（自动播放之后才出现、点完要等结果的）就地等；引导一路点「下一步」。等不到、且这一步允许，才重新 goto 再找一次。
+        const wait = stepDef.wait ?? 4000
+        const waitFor = async () => {
+          const until = Date.now() + wait
           while (!target && Date.now() < until) {
             const advance = stepDef.advanceTour ? this.tourAdvance(scan.items) : null
             if (advance) {
@@ -884,29 +904,45 @@ export class Explorer {
             }
             await this.sleep(advance ? 600 : 1200)
             scan = this.scan(`${screen.id} | `)
-            target = scan.items.find((item) => matches(item) && item.scope !== 'behind-layer')
+            target = findTarget()
           }
-          step.waitedMs = (stepDef.wait ?? 6000) - Math.max(0, until - Date.now())
+          step.waitedMs = (step.waitedMs ?? 0) + wait - Math.max(0, until - Date.now())
         }
-        if (step.kind === 'state' && !target) {
-          step.reached = true
-          step.by = 'state（这一步是一屏状态，不是按钮）'
-          step.shot = this.shotTo(dir, `${n}-${safeName(stepName)}`)
-        } else if (!target) {
+        if (!target) await waitFor()
+        if (!target && stepDef.regoto !== false) {
+          const again = await this.enterScreen(screen)
+          if (again.goto.ok) {
+            step.regoto = true
+            scan = again.scan
+            target = findTarget()
+          }
+        }
+        if (!target) {
           step.reached = false
           step.why = entry ? unreachedReason(entry, this.world) : 'snap 里没有'
           step.shot = this.shotTo(dir, `${n}-${safeName(stepName)}-missing`)
-        } else {
+        } else if (target.state) {
           step.reached = true
+          step.by = `选择器 ${selector} 在屏上`
+          step.shot = this.shotTo(dir, `${n}-${safeName(stepName)}`)
+        } else {
           step.at = { x: target.x, y: target.y, rect: target.rect, label: label(target) }
           if (target.hidden) { this.ui.move(target.x, target.y); await this.sleep(350) }
           step.shot = this.shotTo(dir, `${n}-${safeName(stepName)}`)
           const risk = classifyRisk(target, [this.riskOf(stepDef.id)].filter((r) => r && r !== 'none'), this.nameOverrides)
           const policy = riskPolicy(risk.risk, this.world, target)
           const clickIt = stepDef.click ?? !['input', 'select', 'state'].includes(step.kind)
-          if (!target.topmost && !target.hidden) step.why = `被挡住（${target.coveredBy}）`
-          else if (!policy.click) step.why = policy.reason
-          else if (clickIt) {
+          step.reached = true
+          if (target.disabled) {
+            step.reached = false
+            step.why = '在屏上但是灰的（disabled）'
+          } else if (!target.topmost && !target.hidden) {
+            step.reached = false
+            step.why = `被挡住（${target.coverLayerDesc ?? target.coveredBy}）`
+          } else if (clickIt && !policy.click) {
+            step.reached = false
+            step.why = `该点却按风险不点：${policy.reason}`
+          } else if (clickIt) {
             try {
               const click = this.ui.click(`xy:${target.x},${target.y}`)
               row.clicks += 1
@@ -916,8 +952,11 @@ export class Explorer {
               scan = this.scan(`${screen.id} | `)
             } catch (error) {
               if (error instanceof DriverDesync) this.restart(`steps ${feature.id}：${error.message}`)
+              step.reached = false
               step.why = `点了出错：${String(error.message).slice(0, 200)}`
             }
+          } else {
+            step.by = '只核它在（这一步不点）'
           }
         }
         row.steps.push(step)
