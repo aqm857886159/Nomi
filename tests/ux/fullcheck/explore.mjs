@@ -952,6 +952,7 @@ export class Explorer {
       if (done.has(feature.id)) continue
       if (this.outOfTime()) return
       const screen = feature.screen ? screensFor(feature.screen)[0] : guideToScreen.get(feature.id)
+      // 步骤器只走清单标给这个世界的功能（上面 wanted 的过滤）：世界以功能为准，清单项自己的 world（盘点时在哪看见它）不再冒充「前置状态」（见失败原因那一行）。
       const row = { world: this.world, feature: feature.id, name: feature.name?.zh, prerequisites: feature.prerequisites, screen: screen?.id ?? null, steps: [], clicks: 0, t: new Date().toISOString() }
       if (!screen) {
         fs.appendFileSync(file, `${JSON.stringify({ ...row, walked: false, stuck: 0, why: '没有对到 goto 名字' })}\n`)
@@ -1036,7 +1037,7 @@ export class Explorer {
         }
         if (!target) {
           step.reached = false
-          step.why = selector && before > 0 ? `点之前选择器 ${selector} 就有 ${before} 个，点完没有变多` : entry ? unreachedReason(entry, this.world) : 'snap 里没有'
+          step.why = selector && before > 0 ? `点之前选择器 ${selector} 就有 ${before} 个，点完没有变多` : entry ? unreachedReason({ ...entry, world: this.world }, this.world) : 'snap 里没有'
           step.shot = this.shotTo(dir, `${n}-${safeName(stepName)}-missing`)
         } else if (target.state) {
           step.reached = true

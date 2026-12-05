@@ -557,3 +557,29 @@ test('down 之后旧驱动 pid 还活着：SIGTERM 收掉；本来就没了不�
 
   assert.equal(reapDriver(4321, { alive: () => true, kill: () => {}, sleep: () => {}, waitMs: 400, stepMs: 200 }), 'stuck')
 })
+
+// ── 两个新手功能没走过：卡片的可读名是「标题+描述」，清单名只是标题；失败原因还把清单的盘点世界当成前置状态 ──
+
+test('步骤器：卡片名带描述时用词典键前缀找得到；找不到时原因不拿清单的盘点世界冒充前置状态', async () => {
+  const root = makeTempDir('fullcheck-steps-cardname-')
+  try {
+    const out = path.join(root, 'cell', 'new-user')
+    fs.mkdirSync(path.join(root, 'inventory'), { recursive: true })
+    const entry = { id: 'page.library.card', layer: 'control', surface: 'page', kind: 'button', name: { zh: '新建空白项目', en: 'New blank project' }, locator: 'text="新建空白项目"', reach: 'connected: 启动 → 项目库', world: 'connected', risk: 'none', area: 'library' }
+    fs.writeFileSync(path.join(root, 'inventory', 'inventory.json'), JSON.stringify([entry]))
+    fs.mkdirSync(out, { recursive: true })
+    const card = enrichItem({ tag: 'button', text: `${uiText('zh-CN', 'library.newBlankProject')}从一段文字或想法开始`, x: 254, y: 436, topmost: true })
+    const { ui } = fakeApp({ dir: out, items: [card] })
+    const { explorer } = explorerIn(root, 'steps', ui)
+    explorer.ensureDriver()
+    await explorer.steps([
+      { id: 'with-prefix', level: '新手必会', world: 'new-user', screen: 'library', steps: [{ id: 'page.library.card', find: { uiKey: 'library.newBlankProject', prefix: true }, click: false, wait: 1 }] },
+      { id: 'id-only', level: '新手必会', world: 'new-user', screen: 'library', steps: [{ id: 'page.library.card', wait: 1 }] },
+    ])
+    const rows = fs.readFileSync(path.join(out, 'steps.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+    assert.deepEqual(rows.map((row) => [row.feature, row.walked]), [['with-prefix', true], ['id-only', false]], '带前缀才找得到；只写 id 的整串相等对不上卡片')
+    assert.equal(rows[1].steps[0].why, 'snap 里没有', '功能本来就标给 new-user，清单项的盘点世界 connected 不能记成「前置状态造不出」')
+  } finally {
+    cleanupTestTemp(root)
+  }
+})
