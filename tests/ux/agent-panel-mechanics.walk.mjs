@@ -53,15 +53,30 @@ const visibleChildren = await page.locator('.workbench-generation__ai').evaluate
 const inert = await page.locator('[data-canvas-content]').evaluate(el => el.inert)
 await page.getByRole('dialog').getByRole('button').click()
 await expect(page.locator('[data-canvas-content]')).not.toHaveAttribute('inert', '')
+// 推理档位并进模型钮（AgentModelThinking 板）：340 默认停靠、300 最窄两档宽度各量一次。
+// 家族名后面那截（Terra）整个露出来、档位露出来、这一排的钮都在面板里；300 时「·」让掉、档名留着。
+// 家族名要么整段不画，要么至少露「两个字 + …」——不留一个光秃秃的字母（协调 12-05「C Sonnet 5.5」）。用 DOM 量，和组件里的画布尺子互相对照。
+const readTrigger = () => page.locator('[data-v4-control="model"]').evaluate(el => {
+  const panel=el.closest('[data-v4-panel]').getBoundingClientRect()
+  const tail=el.querySelector('[data-v4-model-name-tail]'), level=el.querySelector('[data-v4-model-level]'), dot=level?.querySelector('[aria-hidden="true"]')
+  // 整露按「排出来的宽 ≥ 不受限时的宽」比：scrollWidth 是取整的，后半截被挤掉零点几像素时它量不出来，浏览器却已画出「Fla…」。
+  const natural=(node,text)=>{const c=node.cloneNode(true);if(text!==undefined)c.textContent=text;c.style.cssText='position:absolute;visibility:hidden;max-width:none;width:max-content';node.parentElement.appendChild(c);const w=c.getBoundingClientRect().width;c.remove();return w}
+  const family=el.querySelector('[data-v4-model-family]'), familyHidden=getComputedStyle(family).display==='none'
+  const familyNoStub=familyHidden || family.getBoundingClientRect().width >= Math.min(natural(family), natural(family,[...family.textContent].slice(0,2).join('')+'…')) - 0.01
+  return { familyHidden, familyNoStub, tailWhole:Boolean(tail) && tail.getBoundingClientRect().width >= natural(tail) - 0.01, level:level?.getAttribute('data-v4-model-level') ?? null, dotShown:dot ? getComputedStyle(dot).display !== 'none' : null,
+    controlsInside:[...el.parentElement.querySelectorAll('button')].every(button=>{const r=button.getBoundingClientRect();return r.left>=panel.left && r.right<=panel.right}) }
+})
 await page.goto(VITE_ORIGIN + '/tests/ux/fixtures/agent-panel-mechanics/?width=340')
 await expect(page.locator('[data-v4-panel]')).toBeVisible()
-const narrow = await page.locator('[data-v4-control="model"]').evaluate(el => {
-  const label=el.querySelector('span'), panel=el.closest('[data-v4-panel]').getBoundingClientRect()
-  return { modelReadable:label.scrollWidth <= label.clientWidth, controlsInside:[...el.parentElement.querySelectorAll('button')].every(button=>{const r=button.getBoundingClientRect();return r.left>=panel.left && r.right<=panel.right}) }
-})
+const narrow = await readTrigger()
 await page.screenshot({path:`${out}/model-narrow.png`})
-const result = { inside, queueDeleted: true, nextStepExposed, visibleChildren, inert, narrow, errors }
+await page.goto(VITE_ORIGIN + '/tests/ux/fixtures/agent-panel-mechanics/?width=300')
+await expect(page.locator('[data-v4-panel]')).toBeVisible()
+const narrowest = await readTrigger()
+await page.screenshot({path:`${out}/model-narrowest.png`})
+const triggerOk = (r, dot) => r.familyNoStub && r.tailWhole && r.level === 'xhigh' && r.dotShown === dot && r.controlsInside
+const result = { inside, queueDeleted: true, nextStepExposed, visibleChildren, inert, narrow, narrowest, errors }
 await writeFile(`${out}/browser-result.json`,JSON.stringify(result,null,2))
 await browser.close()
 console.log(result)
-if (!inside || !nextStepExposed || !visibleChildren || !inert || !narrow.modelReadable || !narrow.controlsInside || errors.length) process.exitCode = 1
+if (!inside || !nextStepExposed || !visibleChildren || !inert || !triggerOk(narrow, true) || !triggerOk(narrowest, false) || errors.length) process.exitCode = 1

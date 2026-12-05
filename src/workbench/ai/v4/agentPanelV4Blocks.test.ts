@@ -17,7 +17,7 @@ import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Mess
 import { V4ToolReceipt } from './AgentPanelV4Receipt'
 import { AgentPanelV4Panel, V4FlowRow } from './AgentPanelV4Panel'
 import ReconcileDeviationCard from '../../generationCanvas/components/ReconcileDeviationCard'
-import { AgentPanelV4Composer, V4ThinkingPopover } from './AgentPanelV4Composer'
+import { AgentPanelV4Composer } from './AgentPanelV4Composer'
 import type { NomiEditorOwner } from '../../common/useNomiRichTextEditor'
 import type { InterventionData, TaskCardData, ToolReceipt, V4InterventionKind, V4TaskStatus, V4ToolStatus } from './agentPanelV4Types'
 
@@ -722,37 +722,48 @@ describe('⑧ composer 底栏逐件', () => {
     expect(html(el(AgentPanelV4Composer, { draft: fixedEditorOwner('可编辑') }))).toContain('aria-readonly="false"')
   })
 
-  it('推理/思考档位：模型未暴露推理档时明确禁用并带说明，支持多档时渲染当前档与可选弹层', () => {
-    const unsupported = html(el(AgentPanelV4Composer, {
-      thinking: { supportedLevels: ['off'], level: 'off', canTurnOff: true },
-    }))
-    expect(unsupported).toContain('data-v4-control="thinking"')
-    expect(unsupported).toContain('disabled=""')
-    expect(unsupported).toContain(zhAgentPanelV4.thinkingUnsupported)
-
+  it('推理档位并进模型钮（AgentModelThinking 板）：钮上读「名 · 档」，不支持 / 关时不带档，也没有单独的推理钮', () => {
+    const modelButton = (markup: string): string => markup.match(/<button\b[^>]*data-v4-control="model"[^>]*>.*?<\/button>/)?.[0] ?? ''
     const supported = html(el(AgentPanelV4Composer, {
-      thinking: { supportedLevels: ['off', 'low', 'medium', 'high'], level: 'high', canTurnOff: true },
-      openPopover: 'thinking',
+      modelLabel: 'GPT-6.1 Sol · APIMart',
+      thinking: { supportedLevels: ['low', 'medium', 'high', 'xhigh', 'max'], level: 'high', canTurnOff: false },
+      openPopover: 'model',
     }))
-    expect(supported).toContain('data-thinking-level="high"')
-    expect(supported).toContain('aria-expanded="true"')
-    expect(supported).toContain('推理深度：高')
-    expect(primaryClass(supported, 'thinking')).toContain('text-nomi-accent')
-    expect(supported).toContain('[@container_(max-width:295px)]:hidden')
-    expect(supported).not.toContain('[@container_(max-width:380px)]:hidden')
-    expect(supported).not.toContain('[@container_(max-width:320px)]:hidden')
+    const button = modelButton(supported)
+    expect(supported).not.toContain('data-v4-control="thinking"')
+    expect(button).toContain('aria-expanded="true"')
+    expect(button).toContain('data-thinking-level="high"')
+    expect(button).toContain('data-board="agent.composer.model-level"')
+    // 供应商后缀只在菜单里有用：钮上是模型本身，家族名后面那截单独一段（挤的时候最后让）。
+    expect(button).toContain('data-v4-model-name="GPT-6.1 Sol"')
+    expect(button).toContain('data-v4-model-name-tail="true"> Sol<')
+    expect(button).toContain(`data-v4-model-level="high"`)
+    expect(button).toContain(`>${zhAgentPanelV4.thinkingShort.high}<`)
+    // 最窄面板（容器 ≤285）只去掉「·」，档名照留；档位用普通字色，不用强调蓝。
+    expect(button).toContain('[@container_(max-width:285px)]:hidden')
+    expect(button).not.toContain('text-nomi-accent')
+    expect(button).toContain('title="GPT-6.1 Sol · APIMart · 高"')
+
+    const unsupported = modelButton(html(el(AgentPanelV4Composer, {
+      modelLabel: 'DeepSeek V4 Pro',
+      thinking: { supportedLevels: ['off'], level: 'off', canTurnOff: true },
+    })))
+    expect(unsupported).not.toContain('data-v4-model-level')
+    expect(unsupported).not.toContain('data-thinking-level')
+    // 三个词的名字：版本和型号一起留到最后（按末尾一个词拆时，300 宽下 V4.1 Flash 和 V4 Flash 都成了「DeepSee… Flash」）。
+    expect(unsupported).toContain('data-v4-model-name-tail="true"> V4 Pro<')
+    const turnedOff = modelButton(html(el(AgentPanelV4Composer, {
+      modelLabel: 'Claude Sonnet 5.5',
+      thinking: { supportedLevels: ['off', 'low', 'medium', 'high'], level: 'off', canTurnOff: true },
+    })))
+    expect(turnedOff).not.toContain('data-v4-model-level')
+    // 没选模型：钮上是那句实话，不拆、不带档。
+    const empty = modelButton(html(el(AgentPanelV4Composer, {})))
+    expect(empty).not.toContain('data-v4-model-name-tail')
 
     const permissionBtn = supported.match(/<button\b[^>]*data-v4-control="permission"[^>]*>.*?<\/button>/)?.[0]
     expect(permissionBtn).toContain(`aria-label="${zhAgentPanelV4.permission.request}"`)
     expect(permissionBtn).toContain(`>${zhAgentPanelV4.permissionShort.request}<`)
-
-    const popover = html(el(V4ThinkingPopover, {
-      thinking: { supportedLevels: ['off', 'low', 'medium', 'high'], level: 'medium', canTurnOff: true },
-    }))
-    expect(popover).toContain('data-v4-popover="thinking"')
-    expect(popover).toContain('data-thinking-option="medium"')
-    expect(popover).not.toContain('data-thinking-option="xhigh"')
-    expect(popover).toContain('aria-checked="true"')
   })
 })
 

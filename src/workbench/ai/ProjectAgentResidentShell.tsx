@@ -37,7 +37,7 @@ import { laneClient } from './lane/laneClient'
 import { discardRecoveredAgentDraft, takeRecoveredAgentDraft, settleProjectAgentAttachment } from './projectAgentDraftRecovery'
 import { laneConversationOf } from '../../../electron/shared/agentLane/laneConversation'
 import { useV4DockStatus } from './v4/agentPanelV4DockStatus'
-import { V4ModelPopover, V4PermissionPopover, V4SkillPopover, V4ThinkingPopover } from './v4/AgentPanelV4Composer'
+import { V4ModelPopover, V4PermissionPopover, V4SkillPopover } from './v4/AgentPanelV4Composer'
 import { AgentPanelV4FocusTag } from './v4/AgentPanelV4FocusTag'
 import { useDirectorPatchNotices } from './v4/useDirectorPatchNotices'
 import { useShotFocusTag } from '../generationCanvas/nodes/director/panels/shotStrip/useShotFocusTag'
@@ -276,9 +276,10 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       const target = event.target as Element | null
       if (!target) return
       if (target.closest('[data-v4-popover-anchor]')) return
-      if (target.closest('[data-v4-control="model"], [data-v4-control="thinking"], [data-v4-control="skill"], [data-v4-control="permission"]')) return
+      if (target.closest('[data-v4-control="model"], [data-v4-control="skill"], [data-v4-control="permission"]')) return
       if (slashMenu.openedBySlash && target.closest('[data-v4-control="input"]')) return
-      if (target.closest('[role="listbox"], [data-radix-popper-content-wrapper]')) return
+      // 下拉整块（含推理行那句共用提示，它在 listbox 外面）都算弹层内。
+      if (target.closest('[data-nomi-select-dropdown], [role="listbox"], [data-radix-popper-content-wrapper]')) return
       slashMenu.dismissPopover()
     }
     document.addEventListener('pointerdown', onPointerDown, true)
@@ -465,15 +466,17 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
    * 也没有图片/视频那两行——等于把「选型」这件事整个推回给用户，还顺手把
    * `key={row.slot}` 全撞在一起。
    *
-   * 三行各接**已有的** owner，不新开偏好：
+   * 各行接**已有的** owner，不新开偏好：
    *   对话 → `assistantModelPref`（`data.selectModel`）
+   *   推理 → 这条对话的档位（`actions.setThinkingLevel`，lane 投影 `thinking` 只读；模型没得选就没有这一行）
    *   图片 → `generationModelDefaults.text_to_image`
    *   视频 → `generationModelDefaults.text_to_video`
    * 「音频默认」定稿里有、仓库里没有：`GENERATION_DEFAULT_TASK_KINDS` 只有图/视频四个 taskKind，
    * 也没有任何 audio 生成节点或解析器。画一个存不下去的下拉，比少画一行更糟——
    * 这一格待用户拍板（PR 正文里单独标出）。
    */
-  const modelRows = React.useMemo(() => buildV4ModelRows(data, t), [data, t])
+  const setThinkingLevel = actions.setThinkingLevel
+  const modelRows = React.useMemo(() => buildV4ModelRows(data, t, setThinkingLevel), [data, t, setThinkingLevel])
 
   const composerPopover = popover === 'model'
     ? (
@@ -498,11 +501,9 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           onManage={() => { window.dispatchEvent(new Event('nomi-focus-skill-library')); slashMenu.dismissPopover() }}
         />
       )
-      : popover === 'thinking'
-        ? <V4ThinkingPopover thinking={data.thinking} onSelect={(level) => { actions.setThinkingLevel(level); setPopover(null) }} />
-        : popover === 'permission'
-          ? <V4PermissionPopover permission={actions.permission} onSelect={(tier) => { autoMode.request(tier); setPopover(null) }} onEditSystemPrompt={() => { setPopover(null); setSystemPromptOpen(true) }} />
-          : undefined
+      : popover === 'permission'
+        ? <V4PermissionPopover permission={actions.permission} onSelect={(tier) => { autoMode.request(tier); setPopover(null) }} onEditSystemPrompt={() => { setPopover(null); setSystemPromptOpen(true) }} />
+        : undefined
 
   const liveChips = useResidentComposerContext(surface, data.skills, data.skillLabel, attachmentApi.removeAttachment)
   const attachmentInput = <input ref={attachmentApi.inputRef} type="file" multiple accept={COMPOSER_ATTACHMENT_ACCEPT}
