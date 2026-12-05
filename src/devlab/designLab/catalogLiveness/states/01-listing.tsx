@@ -14,15 +14,15 @@ function CatalogStage(): JSX.Element {
   const [selectedKey, setSelectedKey] = React.useState<string | null>(null)
   const [closed, setClosed] = React.useState(false)
   const [models, setModels] = React.useState(() => {
-    // v0.24.1 目录中的四个文本型号。只取这组角色，仍用生产声明，以免新型号改变旁注与删除的样张。
-    const sampleKeys = ['deepseek-v4-pro', 'deepseek-v4-flash', 'gemini-3.5-flash', 'MiniMax-H3-Context-IR']
+    // 文本型号四个角色（2026-12-05 起用下架后的后继）。只取这组角色，仍用生产声明，以免新型号改变旁注与删除的样张。
+    const sampleKeys = ['deepseek-v4-pro', 'deepseek-v4.1-flash', 'gemini-3.8-flash', 'MiniMax-H3-Context-IR']
     const rows: Model[] = sampleKeys.map(modelKey => {
       const model = APIMART_TEXT_MODELS.find(row => row.modelKey === modelKey)
       if (!model) throw new Error(`catalog-liveness sample missing: ${modelKey}`)
       return { ...model, vendorKey: 'apimart', kind: 'text', enabled: true,
         meta: { ...model.meta, catalogLifecycle: curatedCatalogLifecycle(modelKey) }, createdAt: '2026-09-08', updatedAt: '2026-09-08' }
     })
-    const list = rows.filter((model) => model.modelKey !== 'deepseek-v4-flash').map((model) => model.modelKey)
+    const list = rows.filter((model) => model.modelKey !== 'deepseek-v4.1-flash').map((model) => model.modelKey)
     const patches = modelListReconciliation(rows, 'apimart', { ok: true, models: list, statuses: [200] })
     return rows.map((model) => ({ ...model, ...patches.find((patch) => patch.modelKey === model.modelKey) }))
   })

@@ -536,21 +536,6 @@
       "status": "simulated"
     },
     {
-      "id": "apimart/audio/suno",
-      "vendorKey": "apimart",
-      "modelKey": "suno-v5.5",
-      "archetypeId": "suno-v5.5",
-      "modeId": "music",
-      "mappingId": "seed-apimart-suno-v5-5-text_to_audio",
-      "contractPath": "electron/catalog/apimartAudios.ts",
-      "archetypePath": "electron/shared/modelArchetypes/sunoAudio.ts",
-      "official": [{"url": "https://docs.apimart.ai/en/api-reference/audios", "checkedAt": "2026-08-30"}],
-      "capabilityBlockers": ["Current public APIMart index names Suno but does not expose a stable per-model page; keep this mapping simulated until the OpenAPI model path is re-published."],
-      "evidence": {"static": "passed", "loopback": "passed", "failureMatrix": "passed", "mcpDryRun": "passed"},
-      "live": {"status": "blocked", "blocker": "APIMart API key and a stable official Suno OpenAPI page are missing; no paid canary was attempted."},
-      "status": "blocked"
-    },
-    {
       "id": "apimart/audio/lyria",
       "vendorKey": "apimart",
       "modelKey": "flowmusic-lyria-3.5",

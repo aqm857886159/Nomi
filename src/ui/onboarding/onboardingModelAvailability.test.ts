@@ -22,8 +22,8 @@ describe('T-5 E0+S7b 连接可用性与实时模型数投影', () => {
     const counts = countApimartCatalogModels(REAL_APIMART_SEED_ROWS)
     expect(counts.image).toBeGreaterThanOrEqual(24)
     expect(counts.video).toBeGreaterThanOrEqual(28)
-    expect(counts.audio).toBeGreaterThanOrEqual(9)
-    expect(counts.text).toBeGreaterThanOrEqual(24)
+    expect(counts.audio).toBeGreaterThanOrEqual(8) // 2026-12-05 Suno V5.5 两行下架
+    expect(counts.text).toBeGreaterThanOrEqual(22) // 2026-12-05 DeepSeek V4 Flash、Gemini 3.5 Flash 下架
     expect(counts.total).toBe(counts.image + counts.video + counts.audio + counts.text)
 
     // 新增活跃模型立即反映到总数；退役（legacy）或仅润色（promptRefineOnly）不计入

@@ -126,12 +126,12 @@ const asked = (modelKey: string, modelDoc?: string, sawImage?: "sawImage"): Apim
  * apimart 的 curated 文本模型（单源）。
  *
  * - `deepseek-v4-pro`：默认大脑，思考型纯文本与工具调用的主控入口。
- * - `deepseek-v4-flash`：低延迟回退，纯文本与工具调用。
+ * - `deepseek-v4.1-flash`：低延迟回退（`autoTextPriority: 1`）。
  *
  * `deepseek-v3.2` 2026-10-27 下架：APIMart 的 `/v1/models` 仍列着它，调用却确定性 404 `model_not_found`
  * （10-18 付费走查实录）。退役清单与存量迁移见 seedBuiltins.ts 的 `RETIRED_APIMART_TEXT_MODEL_KEYS`。
- * - `gemini-3.5-flash`：**看得见的那个**。图进文字出（image_to_prompt）走它——浏览器「画面复刻/画面风格」
- *   提取、以及视频拆解读帧，都需要一个能读图的文本模型；deepseek 读不了图。
+ * - `gemini-3.8-flash`：**自动读图的那个**（`autoImageReader`）。视频拆解读帧等没指定模型的读图走它。
+ *   2026-12-05 起接替下架的 `gemini-3.5-flash`；下架表见 electron/shared/modelRetirement.ts。
  *
  * R5 实测对账（2026-08-12，真 key 打 https://api.apimart.ai）：
  *   ✅ `gemini-3.5-flash` 在 OpenAI 兼容 `/v1/chat/completions` 上活着，且认 OpenAI 式
@@ -200,7 +200,9 @@ export const APIMART_TEXT_MODELS: ApimartTextModel[] = [
     evidence: asked("gemini-4-argon", undefined, "sawImage"),
   },
   {
-    modelKey: "gemini-3.8-flash", labelZh: "Gemini 3.8 Flash", meta: { supportsImageInput: true },
+    // autoImageReader：没指定模型时自动读图（视频拆解读帧）用它。2026-12-05 从 Gemini 3.5 Flash 接过来
+    // （3.5 下架，用户拍板；3.8 同样能读图、收 PDF，价格一半）。
+    modelKey: "gemini-3.8-flash", labelZh: "Gemini 3.8 Flash", meta: { supportsImageInput: true, autoImageReader: true },
     tokenPricing: { inputPerMTokUsd: 0.6, outputPerMTokUsd: 3, cacheReadPerMTokUsd: 0.06, source: pricingSource("gemini-3.8-flash") },
     evidence: asked("gemini-3.8-flash", undefined, "sawImage"),
   },
@@ -210,7 +212,8 @@ export const APIMART_TEXT_MODELS: ApimartTextModel[] = [
     evidence: { protocolDoc: CHAT_PROTOCOL_DOC, modelDoc: CHAT_PROTOCOL_DOC, pricingApi: apimartTextPricingApi("deepseek-v4-pro"), liveCall: DEEPSEEK_PROBED_0821 },
   },
   {
-    modelKey: "deepseek-v4.1-flash", labelZh: "DeepSeek V4.1 Flash", meta: { supportsImageInput: true },
+    // autoTextPriority 1 = 同家的低延迟后备（V4 Pro 是 2）。2026-12-05 从 V4 Flash 接过来（V4 Flash 下架，用户拍板）。
+    modelKey: "deepseek-v4.1-flash", labelZh: "DeepSeek V4.1 Flash", meta: { supportsImageInput: true, autoTextPriority: 1 },
     tokenPricing: { inputPerMTokUsd: 0.2285712, outputPerMTokUsd: 0.9142856, cacheReadPerMTokUsd: 0.0228568, source: pricingSource("deepseek-v4.1-flash") },
     evidence: asked("deepseek-v4.1-flash", undefined, "sawImage"),
   },
@@ -263,28 +266,6 @@ export const APIMART_TEXT_MODELS: ApimartTextModel[] = [
     modelKey: "step-3.7-flash", labelZh: "Step 3.7 Flash",
     tokenPricing: { inputPerMTokUsd: 0.15424, outputPerMTokUsd: 0.92544, source: pricingSource("step-3.7-flash") },
     evidence: asked("step-3.7-flash"),
-  },
-  // Saved legacy identities remain executable; lifecycle policy only changes recommendation order.
-  {
-    modelKey: "deepseek-v4-flash", labelZh: "DeepSeek V4 Flash", meta: { autoTextPriority: 1 },
-    // 2026-11-07 起记 APIMart 价（以前记 DeepSeek 官网峰价 0.44 / 1.32 / 缓存读 0.014）。
-    tokenPricing: { inputPerMTokUsd: 0.3428568, outputPerMTokUsd: 1.0285712, cacheReadPerMTokUsd: 0.0342856, source: pricingSource("deepseek-v4-flash") },
-    evidence: { protocolDoc: CHAT_PROTOCOL_DOC, modelDoc: CHAT_PROTOCOL_DOC, pricingApi: apimartTextPricingApi("deepseek-v4-flash"), liveCall: DEEPSEEK_PROBED_0821 },
-  },
-  {
-    modelKey: "gemini-3.5-flash", labelZh: "Gemini 3.5 Flash",
-    // autoImageReader：没指定模型时自动读图（视频拆解读帧）用它。2026-08-12 单镜分镜提取实测过；
-    // 别的读图模型读帧的质量和花费还没比过，比过再换（计划表登记）。
-    meta: { supportsImageInput: true, autoImageReader: true },
-    // 2026-11-07 起记 APIMart 价（旧倍率计费，接口里没有缓存价；以前记 Google 官网 1.5 / 9 / 缓存读 0.15）。
-    tokenPricing: { inputPerMTokUsd: 1.2, outputPerMTokUsd: 7.2, source: pricingSource("gemini-3.5-flash") },
-    evidence: {
-      protocolDoc: CHAT_PROTOCOL_DOC,
-      modelDoc: "https://docs.apimart.ai/en/api-reference/texts/gemini/quickstart",
-      pricingApi: apimartTextPricingApi("gemini-3.5-flash"),
-      liveCall: { checkedAt: "2026-08-12", record: "上面的 R5 实测对账：真 key 打 /v1/chat/completions" },
-      imageInput: { checkedAt: "2026-08-12", record: "上面的 R5 实测对账：OpenAI 式 image_url 多模态 part 被认" },
-    },
   },
   // Context-IR 不是 chat 模型：它走 /v1/videos/generations 的异步任务，`textBrainResolver`
   // 的 `isPromptRefineOnlyModel` 明确把它挡在 Agent 主控之外（electron/ai/textBrainResolver.ts:26-31）。

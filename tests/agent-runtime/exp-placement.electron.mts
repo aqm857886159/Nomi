@@ -104,7 +104,7 @@ async function main() {
     apiKeysByVendor: Record<string, ApiKeyRecord>;
   };
   const vendor = catalog.vendors.find(v => v.key === 'apimart');
-  const modelId = process.env.EXP_MODEL ?? 'deepseek-v4-flash';
+  const modelId = process.env.EXP_MODEL ?? 'deepseek-v4.1-flash';
   if (!vendor || !catalog.models.some(m => m.vendorKey === vendor.key && m.modelKey === modelId && m.enabled)) throw new Error('EXP_MODEL_UNAVAILABLE');
   const { decryptApiKeyRecord } = await import('../../electron/catalog/secrets.js');
   const apiKey = decryptApiKeyRecord(catalog.apiKeysByVendor[vendor.key]);

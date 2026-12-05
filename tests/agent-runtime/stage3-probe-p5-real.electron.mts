@@ -29,7 +29,7 @@ import type { NomiModelConfig } from '../../electron/shared/agentLane/laneModelC
 import { PROBE_CONTEXT, openProbeLane, type ProbeBeforeToolHandler, type ProbeCleanup } from './stage3ProbeHarness.mjs';
 
 const VENDOR = process.env.NOMI_PROBE_VENDOR || 'apimart';
-const MODEL = process.env.NOMI_PROBE_MODEL || 'deepseek-v4-flash';
+const MODEL = process.env.NOMI_PROBE_MODEL || 'deepseek-v4.1-flash';
 const STORYBOARD_TOOL = 'draft_shots';
 const IDENTITY_PROMPT = [
   'You are Nomi, the assistant inside a local-first AI video workbench.',

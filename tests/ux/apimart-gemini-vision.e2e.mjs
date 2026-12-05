@@ -1,9 +1,9 @@
-// 真实端到端（R5 验收门 · 接模型必须验闭环）：验证 apimart 的 `gemini-3.5-flash` 在 **Nomi 自己的
+// 真实端到端（R5 验收门 · 接模型必须验闭环）：验证 apimart 的 `gemini-3.8-flash` 在 **Nomi 自己的
 // 任务管道**上「图进 → 文字出」跑得通。裸 curl 打通不算数——那绕过了 catalog 选型、extras 归一、
 // executeTextTask 的多模态 part 拼装和 SSE 解析，这几层任一处错都会让用户侧静默失败。
 //
 // 判定四条（全中才 PASS）：
-//   ① 种子把 gemini-3.5-flash 写进了 catalog（kind=text）；
+//   ① 种子把 gemini-3.8-flash 写进了 catalog（kind=text）；
 //   ② 它带 meta.supportsImageInput=true —— chooseTextModel 的 imageInputRank 靠这个把它排到
 //      带图请求的第一位（不靠 VISION_MODEL_RE 猜名字）；
 //   ③ 真跑一条 kind=image_to_prompt，喂一张**内容已知**的图，拿回非空文本；
@@ -22,7 +22,7 @@ if (!process.env.APIMART_E2E && !process.env.APIMART_API_KEY) {
   process.exit(0);
 }
 
-const MODEL_KEY = process.env.APIMART_VISION_MODEL || "gemini-3.5-flash";
+const MODEL_KEY = process.env.APIMART_VISION_MODEL || "gemini-3.8-flash";
 const ENV_KEY = process.env.APIMART_API_KEY;
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 

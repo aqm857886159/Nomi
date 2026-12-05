@@ -33,7 +33,7 @@ import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
 /** 被授权的读图模型：APIMart 上「看得见的那个」（electron/catalog/apimartTexts.ts：浏览器提取、视频拆解读帧都走它；deepseek 读不了图）。 */
-export const VISION_MODEL = Object.freeze({ vendorKey: 'apimart', modelKey: 'gemini-3.5-flash' })
+export const VISION_MODEL = Object.freeze({ vendorKey: 'apimart', modelKey: 'gemini-3.8-flash' })
 /** 登记的真素材（tests/ux/real-media-fixtures.json）：本机真实 4K PNG，素材不进仓库。 */
 export const REAL_IMAGE_ID = 'image-4k-png'
 /**

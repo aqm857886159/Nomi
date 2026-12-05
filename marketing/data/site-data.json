@@ -5283,11 +5283,6 @@
           "authType": "bearer"
         },
         {
-          "key": "apimart",
-          "name": "APIMart",
-          "authType": "bearer"
-        },
-        {
           "key": "runninghub",
           "name": "RunningHub",
           "authType": "bearer"
