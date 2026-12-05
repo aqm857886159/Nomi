@@ -32,6 +32,10 @@ describe("下架表门岗", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
+  it("2026-12-05 起下架的行带下架前的显示名（老节点模型格、失败卡要说出原来用的是谁，行已经没了）", () => {
+    for (const row of RETIRED_MODELS.filter((r) => r.since >= "2026-12-05")) expect(row.label?.trim(), row.modelKey).toBeTruthy();
+  });
+
   it("反例：curated 里还在的现役行不是下架行（门岗不误伤）", () => {
     expect(retiredModelFor("apimart", "gemini-3.8-flash")).toBeUndefined();
     expect(retiredModelFor("kie", "suno-v5.5")).toBeUndefined();
