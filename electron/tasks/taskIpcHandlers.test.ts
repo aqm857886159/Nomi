@@ -1,5 +1,7 @@
 import { EventEmitter } from "node:events";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { decideGenerationFailure } from "../shared/generationFailure";
+import { canvasOpenRuns as readCoreRuns } from "../capabilityCore/canvasShotRunApi";
 import { LocalTaskJobs, withTaskOwner } from "./localTaskJobs";
 
 type Sender = EventEmitter & { id: number };
@@ -17,7 +19,6 @@ vi.mock("electron", () => ({
 vi.mock("../ipcSenderGuard", () => ({ assertTrustedSender: mocks.guard }));
 vi.mock("../spendGrant", () => ({ mintSpendGrant: mocks.grant }));
 vi.mock("../submissionLedger", () => ({ runTaskWithIdempotency: (_payload: unknown, run: () => unknown) => run() }));
-vi.mock("./taskIpcGuard", () => ({ runTaskIpcGuard: (_payload: unknown, run: () => unknown) => run() }));
 vi.mock("../catalog/antigravityImageOperation", () => ({ antigravityImageJobs: {
   cancel: mocks.cancel, cancelOwner: mocks.cancelOwner, cancelAll: mocks.cancelAll,
 } }));
@@ -228,4 +229,14 @@ it('open canvas Run lookup validates payload and trusted sender before reading o
   mocks.guard.mockImplementation(() => { throw new Error('untrusted') })
   await expect(call('canvas-open-runs', sender(54), { projectId: 'p', nodeId: 'n' })).rejects.toThrow('untrusted')
   expect(canvasOpenRuns).toHaveBeenCalledTimes(2)
+})
+
+it('keeps the unavailable core fact across a message-only canvas-open-runs rejection', async () => {
+  vi.resetAllMocks()
+  mocks.handlers.clear()
+  registerTaskIpcHandlers(async () => ({}) as Runtime, async () => ({ canvasOpenRuns: readCoreRuns }) as never)
+  await expect(call('canvas-open-runs', sender(54), { projectId: 'p' })).rejects.toSatisfy((error: Error) => {
+    const message = `Error invoking remote method 'nomi:tasks:canvas-open-runs': Error: ${error.message}`
+    return decideGenerationFailure({ message, locale: 'en' }).capabilityCoreUnavailable === true
+  })
 })
