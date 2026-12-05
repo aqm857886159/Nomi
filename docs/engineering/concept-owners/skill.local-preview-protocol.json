@@ -1,0 +1,27 @@
+{
+  "name": "内置技能与提示词预设本地封面流式响应与缩略图重采样",
+  "subject": "skill.local-preview-protocol",
+  "lifecycle": "projection",
+  "authority_kind": "gateway",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/protocol/localProtocol.ts",
+    "symbol": "handleNomiLocalRequest"
+  },
+  "write_api": [
+    {
+      "path": "electron/protocol/localProtocol.ts",
+      "symbol": "handleNomiLocalRequest"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/protocol/localProtocol.test.ts",
+  "allowed_consumers": [
+    "src/workbench/skillLibrary/SkillMedia.tsx",
+    "src/workbench/library/LibraryPicker.tsx"
+  ],
+  "since": "2026-12-05",
+  "notes": "合同 docs/fixes/2026-12-05-w2-9-paste-bounds-timeline-hit-presets.root-cause.json：nomi-local://skill-preview/ 对带 ?w= 的列表缩略图请求在主进程通过 nativeImage best-quality 重采样并 LRU 缓存输出，避免 30 倍直接下采样导致线条破损；大图预览保持原图。"
+}

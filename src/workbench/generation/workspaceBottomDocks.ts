@@ -1,3 +1,5 @@
+import { resolveAnchoredPopoverPlacement, type AnchoredPopoverAlign, type AnchoredPopoverSide } from '../../design/anchoredPopoverPlacement'
+
 /**
  * 「工作区底部停靠区」的唯一 owner —— 谁常驻在生成面的下沿、别把浮的东西排到它身上。
  *
@@ -129,4 +131,29 @@ export function resolveUsableBottomAboveDocks(input: Readonly<{
     bottom = Math.min(bottom, dock.top - clearance)
   }
   return Math.max(viewport.top, bottom)
+}
+
+/** Shared stage-bounded collision rect for canvas popovers, excluding topbar/sidebar/timeline/bottom docks. */
+export function resolveCanvasStagePopoverBoundary(options: {
+  anchor: HTMLElement | null
+  anchorContainerSelector?: string
+  align: AnchoredPopoverAlign
+  side?: AnchoredPopoverSide
+  gap: number
+  size: { width: number; height: number }
+}): DOMRect {
+  const fallback = new DOMRect(0, 0, window.innerWidth, window.innerHeight)
+  const { anchor, anchorContainerSelector, align, side = 'bottom', gap, size } = options
+  const stage = anchor?.closest<HTMLElement>('.generation-canvas-v2__stage')
+  if (!anchor || !stage) return fallback
+  const rect = stage.getBoundingClientRect()
+  const target = anchorContainerSelector ? (anchor.closest<HTMLElement>(anchorContainerSelector) ?? anchor) : anchor
+  const popup = resolveAnchoredPopoverPlacement(target.getBoundingClientRect(), size, align, gap, rect, side)
+  const left = popup.left - rect.left
+  const bottom = resolveUsableBottomAboveDocks({
+    viewport: { top: 0, bottom: rect.height },
+    span: { left, right: left + size.width },
+    docks: collectBottomDockRects(stage, rect),
+  })
+  return new DOMRect(rect.left, rect.top, rect.width, bottom)
 }
