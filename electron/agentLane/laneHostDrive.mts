@@ -103,7 +103,7 @@ export function createLaneHostDrive(deps: {
   const observations: LaneOrderObservation[] = [];
   const entryIdByMessage = new WeakMap<object, string>();
 
-  const streamFn = createLaneStreamFn(models, options);
+  const streamFn = createLaneStreamFn(models, options, getThinkingLevel);
 
   const buildRequestContext = async (baseMessages: readonly AgentMessage[]): Promise<{
     messages: AgentMessage[];

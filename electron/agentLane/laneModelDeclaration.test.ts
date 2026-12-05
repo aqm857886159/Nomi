@@ -179,6 +179,38 @@ describe("声明行：Agent 文本请求只照 `model.meta` 的声明走", () =>
     });
   });
 
+  // 12-05 之前：选了「关」也被摘成普通请求，界面写关、上游照默认档推理。现在 lane 的「关」照 pi 发档位表的 `off` 那一格。
+  // Chat 那一格不带任何 compat（和 APIMart 这类通用中转站一样，靠 pi 的缺省：`reasoning_effort`）。
+  it.each([
+    { protocol: "openai-responses", path: "/v1/responses", off: (body: Record<string, unknown>) => (body.reasoning as { effort?: unknown } | undefined)?.effort,
+      low: (body: Record<string, unknown>) => (body.reasoning as { effort?: unknown } | undefined)?.effort },
+    { protocol: "openai-compatible", path: "/v1/chat/completions", off: (body: Record<string, unknown>) => body.reasoning_effort,
+      low: (body: Record<string, unknown>) => body.reasoning_effort },
+  ])("Agent lane · $protocol：选了「关」→ 发档位表的 off（真关）；再选「低」→ 发 low", async ({ protocol, path: wanted, off, low }) => {
+    await withServer([{ type: "text", text: "Off." }, { type: "text", text: "Low." }], async (server) => {
+      const model = row({ textProtocol: protocol, reasoning: true, thinkingLevelMap: THINKING_LEVEL_MAP });
+      const config = nomiModelConfigFor(connection(server.baseURL), model, API_KEY);
+      const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-declaration-off-"));
+      roots.push(projectDir);
+      const lane = await openLane({ fetch: globalThis.fetch, projectDir, systemPrompt: "NOMI_DECLARATION_SYSTEM", model: config,
+        tools: createDocumentLaneTools(createDocumentPort()) });
+      try {
+        await lane.execute({ kind: "thinking-level", level: "off" } as never);
+        expect(lane.projection().thinking.level).toBe("off");
+        await lane.execute({ kind: "prompt", text: "Say off." });
+        await lane.execute({ kind: "thinking-level", level: "low" } as never);
+        await lane.execute({ kind: "prompt", text: "Say low." });
+        expect(server.requests).toHaveLength(2);
+        const [offRequest, lowRequest] = server.requests;
+        expect(offRequest!.path.split("?")[0], "URL").toBe(wanted);
+        expect(off(offRequest!.body), "「关」发 thinkingLevelMap.off").toBe("none");
+        expect(low(lowRequest!.body), "「低」发 low").toBe("low");
+      } finally {
+        await lane.close();
+      }
+    });
+  });
+
   it("同一个连接下没声明的行：照连接的协议走、不推理、不发 PDF（声明是按行的，不是整家换）", async () => {
     await withServer([{ type: "text", text: "Read." }], async (server) => {
       const model = row();
