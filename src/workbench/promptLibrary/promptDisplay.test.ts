@@ -87,4 +87,13 @@ describe('内置表情预设双语标题（防英文界面漏中文）', () => {
       await i18n.changeLanguage(DEFAULT_LOCALE)
     }
   })
+
+  it('英文下遇到非字符串 titleEn（如异常值 42）不抛异常，安全回退原标题', async () => {
+    try {
+      await i18n.changeLanguage('en')
+      expect(promptDisplayTitle({ title: 'Original', titleEn: 42 as unknown as string })).toBe('Original')
+    } finally {
+      await i18n.changeLanguage(DEFAULT_LOCALE)
+    }
+  })
 })

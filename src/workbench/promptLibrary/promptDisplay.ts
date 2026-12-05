@@ -35,7 +35,7 @@ export function promptDisplayTitle(prompt: Pick<LibraryPrompt, 'title' | 'titleE
   const localized = pickLocalized(prompt.curation?.title)
   if (localized) return localized
   if (!i18n.language?.startsWith('zh')) {
-    const titleEn = prompt.titleEn?.trim()
+    const titleEn = typeof prompt.titleEn === 'string' ? prompt.titleEn.trim() : ''
     if (titleEn) return titleEn
   }
   return isUntitledPrompt(prompt.title) ? i18n.t('libraries.prompt.card.unnamed') : prompt.title

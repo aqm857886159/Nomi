@@ -178,6 +178,18 @@ describe('filterPrompts', () => {
     expect(broadEnHits).toContain('builtin-expr-joy-1')
     expect(broadEnHits.length).toBeGreaterThanOrEqual(5)
   })
+
+  it('drops non-string titleEn at the parser boundary instead of leaking malformed IPC fields', async () => {
+    const bridge = mountBridge()
+    bridge.list.mockResolvedValue({
+      ok: true,
+      prompts: [{ id: 'boundary', title: 'Original', prompt: 'text', titleEn: 42 }],
+    })
+    const items = await fetchPromptLibrary()
+    expect(items).toHaveLength(1)
+    expect(items[0].titleEn).toBeUndefined()
+    expect(matchesPromptQuery(items[0], 'Original')).toBe(true)
+  })
 })
 
 // —— 「我的库」列表的出口：读口 + 4 个写口收到的整表，都只经 acceptUserPromptList 发布进共享缓存 ——

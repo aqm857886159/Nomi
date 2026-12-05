@@ -40,7 +40,7 @@ function toPrompt(raw: unknown): LibraryPrompt | null {
     id,
     curation: r.curation as LibraryPrompt['curation'],
     title: String(r.title ?? i18n.t('runtime.promptLibrary.untitled')),
-    ...(titleEn ? { titleEn } : {}),
+    titleEn,
     prompt,
     mediaUrl: String(r.mediaUrl ?? ''),
     mediaType,
