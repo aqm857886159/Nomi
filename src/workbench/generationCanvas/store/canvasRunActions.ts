@@ -96,13 +96,17 @@ export const createCanvasRunActions: CanvasSliceCreator<CanvasRunActions> = (set
   },
   addNodeResult: (nodeId, result, mediaDimensions, runId) => {
     const outcome: LandedNodeOutcome = { kind: 'result', result, ...(mediaDimensions ? { mediaDimensions } : {}), ...(runId ? { runId } : {}) }
+    let changed = false
     set((state) => {
       const node = state.nodes.find((candidate) => candidate.id === nodeId)
       if (!node) return
-      Object.assign(node, nodeRunOutcomePatch(node, outcome))
+      const patch = nodeRunOutcomePatch(node, outcome)
+      if (Object.keys(patch).length === 0) return
+      Object.assign(node, patch)
       bumpPersistRevision(state)
+      changed = true
     })
-    emitRunUpdated(nodeId, outcome)
+    if (changed) emitRunUpdated(nodeId, outcome)
   },
   holdRunOutcome: (nodeId, outcome) => {
     // 节点在就不是「暂存」：调用方应走对应的落地动作。
