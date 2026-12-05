@@ -13,16 +13,14 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //   ⑤ 生成侧验收：图像模型下拉里现在有它了 —— 用户回到卡住的地方就能继续
 //
 // 用法: pnpm run build && node tests/ux/model-kind-misguess.walk.mjs
-import { launchNomiApp } from './_launchApp.mjs'
+import { encryptFixtureKey, launchNomiApp } from './_launchApp.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { clickOrFail, expectVisible, screenshotSettled } from './_assert.mjs'
 import { canvasAddBar, closeSettings, newProjectEntry, openModelSettings } from './_shell.mjs'
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const outDir = path.join(repoRoot, 'docs/design/mockups/2026-08-11-model-kind-misguess')
+const outDir = process.env.NOMI_SHOT_DIR || makeTempDir('nomi-kind-shots-', { retain: true })
 fs.mkdirSync(outDir, { recursive: true })
 
 const WIN_W = 1680
@@ -36,6 +34,7 @@ fs.mkdirSync(projectsDir, { recursive: true })
 // 病灶现场：一家中转，3 个模型全被猜成 text（含一个真图片模型 + 一个 3D），且**没有任何 mapping**
 // ——这正是 guessModelKind 猜不中时的真实落库形状（文本模型刻意不带通道）。
 const now = new Date().toISOString()
+const fixtureKey = encryptFixtureKey({ userDataDir: settingsDir, appName: 'nomi', plaintext: 'sk-test' })
 const model = (modelKey, labelZh) => ({
   modelKey, vendorKey: 'relay', modelAlias: modelKey, labelZh,
   kind: 'text', enabled: true,
@@ -55,7 +54,7 @@ fs.writeFileSync(path.join(settingsDir, 'model-catalog.json'), JSON.stringify({
     model('house-brand-v2', 'House Brand v2'),
   ],
   mappings: [],
-  apiKeysByVendor: { relay: { apiKey: 'sk-test', enabled: true, createdAt: now, updatedAt: now } },
+  apiKeysByVendor: { relay: { apiKey: fixtureKey, enc: 'safeStorage', enabled: true, createdAt: now, updatedAt: now } },
 }), 'utf8')
 
 const checks = []
@@ -69,6 +68,7 @@ const expect = (cond, label) => {
 const { app, win: initialWin } = await launchNomiApp({
   name: 'model-kind-misguess',
   userDataDir: settingsDir,
+  syntheticCredentialStorage: true,
   settingsDir,
   projectsDir,
   args: ['--no-proxy-server'],
@@ -196,6 +196,9 @@ try {
   // 现场用**真实 UI 路径**造，不注入假状态：现在 seedream 已是 image → 能在图像节点下拉里选中它
   // → 再从抽屉把它改回文本 → 那个节点就持有了一个「类型对不上」的 modelKey，正是旧项目/批跑的形状。
   // 点生成会在 findExecutableModel 处直接抛错（连 HTTP 都不发），零额度。
+  const detailDialog = getWin().locator('[data-model-settings-dialog]')
+  await clickOrFail(detailDialog.getByRole('button', { name: '关闭', exact: true }), '关闭模型详情')
+  await detailDialog.waitFor({ state: 'hidden' })
   await closeSettings(getWin())
   const blankProject = newProjectEntry(getWin())
   if (await blankProject.count()) {
@@ -218,18 +221,17 @@ try {
 
     // 在节点上把模型选成 seedream-4-0（此刻它是 image，下拉里有）。
     const modelTrigger = getWin().getByRole('button', { name: '模型', exact: true }).first()
-    if (await modelTrigger.count()) {
-      await modelTrigger.click()
-      await getWin().waitForTimeout(500)
-      const opt = getWin().locator('[data-combobox-option]:visible', { hasText: 'Seedream 4.0' }).first()
-      if (await opt.count()) { await opt.click(); await getWin().waitForTimeout(800) }
-    }
+    await clickOrFail(modelTrigger, '打开节点的模型下拉')
+    const opt = getWin().locator('[data-combobox-option]:visible', { hasText: 'Seedream 4.0' }).filter({ hasNotText: '自动' })
+    await clickOrFail(opt, '显式选中 Seedream 4.0')
     await snap('08-node-model-selected.png')
 
     // 把它改回文本 —— 制造「节点存着的 modelKey 与类型对不上」。
-    const flipped = await getWin().evaluate(() =>
-      Boolean(window.nomiDesktop?.modelCatalog?.retypeModel?.({ vendorKey: 'relay', modelKey: 'seedream-4-0', kind: 'text' })))
-    note('已把模型改回文本', String(flipped))
+    const flipped = await getWin().evaluate(async () => {
+      const row = await window.nomiDesktop.modelCatalog.retypeModel({ vendorKey: 'relay', modelKey: 'seedream-4-0', kind: 'text' })
+      return row.model.kind
+    })
+    expect(flipped === 'text', '已把模型改回文本')
 
     // 提示词非空生成钮才可点；且必须用节点上那颗（aria-label「生成素材」），
     // 顶栏那个「生成」是页面切换 tab，点它只会换页——第一次就是这么静默什么都没发生。
@@ -266,6 +268,7 @@ try {
       note('错误卡文案', txt)
       expect(/类型/.test(txt), '错误卡说的是「类型登记错了」，不再是假的「模型未配置」')
       expect(/seedream-4-0/.test(txt), '错误卡点名了是哪个模型')
+      expect(await errCard.getByRole('button', { name: '改成图像并重试', exact: true }).isVisible(), '错误卡有「改成图像并重试」按钮')
       // 按钮比旧版长（「改成图像并重试」），这条量几何：整排动作必须还在卡内，不许被挤出去。
       const fits = await getWin().evaluate(() => {
         const card = document.querySelector('[role="alert"]')
@@ -290,7 +293,7 @@ try {
         expect(fits.wrapped.length === 0, `没有按钮被压成折行断字（实测折行的：${fits.wrapped.join('/') || '无'}）`)
       }
     } else {
-      note('未渲染错误卡（可能未触发生成），跳过 ⑥')
+      expect(false, '生成后必须渲染错误卡')
     }
   }
 } catch (e) {

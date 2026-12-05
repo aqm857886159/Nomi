@@ -147,24 +147,6 @@ function catalogKindForNode(node: GenerationCanvasNode): BillingModelKind {
   return getGenerationNodeCatalogKind(node.kind)
 }
 
-/**
- * 这一行是不是**整条不在目录里了**（这家启用着，却查不到任何 kind、任何启停状态的同名行）。
- *
- * 判据与执行侧逐条同序：findExecutableModel 先看「这家启用没有」，再看「记录在不在」——不在就是
- * `Model is retired`（seedBuiltins 的退役清单摘掉了它）。这里不下「退役」结论，只决定**别抢答**：
- * 行不在 → 原样交给执行侧那唯一的判定；行还在（停用 / 钥匙不通 / 类型不符）→ 仍由下面给「供应商断开」的恢复路。
- */
-async function catalogRowIsGone(
-  listCatalogModels: NonNullable<CatalogTaskActionOptions['listCatalogModels']>,
-  vendors: readonly ModelCatalogVendorDto[],
-  vendorKey: string,
-  modelKey: string,
-): Promise<boolean> {
-  if (!modelKey || !vendors.some((row) => row.key === vendorKey && row.enabled)) return false
-  const rows = await listCatalogModels({ vendorKey })
-  return !rows.some((row) => row.vendorKey === vendorKey && [row.modelKey, row.modelAlias].includes(modelKey))
-}
-
 export async function resolveExecutableNodeFromCatalog(
   node: GenerationCanvasNode,
   options: CatalogTaskActionOptions,
@@ -185,26 +167,32 @@ export async function resolveExecutableNodeFromCatalog(
     return node
   }
   const listCatalogModels = options.listCatalogModels || listWorkbenchModelCatalogModels
-  let models: ModelCatalogModelDto[] | null = null
 
-  // Even an available vendor can have an updated parameter declaration. Refresh from the actual catalog.
-  // Vendor availability is not proof that this exact model is executable: a sibling can keep the source
-  // vendor alive after this model has migrated to a candidate revision. A missing exact row therefore
-  // continues into the same whole-catalog lineage resolver used for disconnected vendors.
-  // 目录里还有没有这一行供应商，是**身份**问题不是可用性问题（可用性由每行模型自带的 availability 答）。
-  // 留着这道前置判断是为了「这家整个没了」时别白跑一次目录读取——那一趟在没有 catalog bridge 的
-  // 调用方那里会被下面的 catch 吞成「原样返回」，用户就再也收不到「去模型设置」那句指路了。
-  if (vendor && vendors.some((row) => row.key === vendor)) {
+  // 已钉供应商：在同一份未按类型筛选的目录里区分行缺失、配置不可用和类型错配。
+  const pinnedVendor = vendors.find((row) => row.key === vendor)
+  if (modelKey && pinnedVendor?.enabled) {
     try {
-      models = await listCatalogModels({ kind: catalogKindForNode(node), enabled: true })
-      const match = models.find((model) =>
-        model.availability.usable && model.vendorKey === vendor && [model.modelKey, model.modelAlias].includes(modelKey),
+      const kind = catalogKindForNode(node)
+      const rows = (await listCatalogModels({ vendorKey: vendor })).filter((row) =>
+        row.vendorKey === vendor && [row.modelKey, row.modelAlias].includes(modelKey),
       )
-      if (match) return { ...node, meta: projectParameterReferenceSlots(node.meta || {}, match.meta) }
-      // 这家启用着、目录里却**整条都没有**这一行 = 已退役下线（如 Sora 2）。那不是「供应商断开」：
-      // 原样交给执行侧的唯一判定（findExecutableModel → `Model is retired`），节点落「这个模型已经下线了」
-      // +「换个模型」，身份一个字不改（2026-09-09「可用性不许改选中身份」的裁决不变）。
-      if (await catalogRowIsGone(listCatalogModels, vendors, vendor, modelKey)) return node
+      const matching = rows.filter((row) => row.kind === kind && row.enabled)
+      const usable = matching.find((row) => row.availability.usable)
+      if (usable) return { ...node, meta: projectParameterReferenceSlots(node.meta || {}, usable.meta) }
+
+      // 与 findExecutableModel 同序：当前 kind 没有启用候选时，以同名登记行诊断。
+      // 行已退役或类型错配时保留节点身份，主进程会在发送前给出具体原因与修复目标。
+      const registered = rows[0]
+      if (!registered) return node
+      if (!matching.length && registered.enabled && registered.kind !== kind) {
+        const availability = registered.availability
+        if (availability.usable) return node
+        // 缺声明 / 请求格式会先于凭据被报告；此时只核对连接凭据以决定能否显示改类型的动作。
+        // 行仍不可执行。重试时按新类型重建的通道和最新目录重新做准入。
+        if (availability.reason === 'model_unpublished' || availability.reason === 'capability_incomplete') {
+          if (pinnedVendor.authType === 'none' || pinnedVendor.hasApiKey) return node
+        }
+      }
     } catch {
       // Non-desktop/test callers may have no model catalog bridge; retain their already validated declaration.
       return node
@@ -217,15 +205,14 @@ export async function resolveExecutableNodeFromCatalog(
     throw new Error(tagNomiError('model-config', `供应商「${vendor}」已断开，且该节点未记录模型。请重新连接，或在该节点上改选已连接供应商的模型。`))
   }
 
-  if (!models) {
-    try {
-      models = await listCatalogModels({ kind: catalogKindForNode(node), enabled: true })
-    } catch (error: unknown) {
-      const message = error instanceof Error && error.message ? error.message : String(error)
-      const catalogError = new Error(`模型目录解析失败：${message}`) as Error & { cause?: unknown }
-      catalogError.cause = error
-      throw catalogError
-    }
+  let models: ModelCatalogModelDto[]
+  try {
+    models = await listCatalogModels({ kind: catalogKindForNode(node), enabled: true })
+  } catch (error: unknown) {
+    const message = error instanceof Error && error.message ? error.message : String(error)
+    const catalogError = new Error(`模型目录解析失败：${message}`) as Error & { cause?: unknown }
+    catalogError.cause = error
+    throw catalogError
   }
 
   const meta = node.meta || {}
