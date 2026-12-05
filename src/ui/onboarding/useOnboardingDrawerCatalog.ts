@@ -140,11 +140,12 @@ export function useOnboardingDrawerCatalog(): {
     return () => { alive = false }
   }, [version])
 
+  const refresh = React.useCallback(() => setVersion((value) => value + 1), [])
+
   React.useEffect(() => {
-    const changed = (): void => setVersion((value) => value + 1)
-    window.addEventListener('nomi-model-catalog-changed', changed)
-    return () => window.removeEventListener('nomi-model-catalog-changed', changed)
-  }, [])
+    window.addEventListener('nomi-model-catalog-changed', refresh)
+    return () => window.removeEventListener('nomi-model-catalog-changed', refresh)
+  }, [refresh])
 
   const reloadFromError = React.useCallback(() => {
     bridgeRetries.current = 0
@@ -152,10 +153,6 @@ export function useOnboardingDrawerCatalog(): {
     setLoadError(null)
     setLoaded(false)
     setVersion((value) => value + 1)
-  }, [])
-
-  const refresh = React.useCallback(() => {
-    window.dispatchEvent(new CustomEvent('nomi-model-catalog-changed'))
   }, [])
 
   return {

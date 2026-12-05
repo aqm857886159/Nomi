@@ -1,0 +1,24 @@
+{
+  "name": "模型目录提交后的窗口通知",
+  "subject": "catalog.commit-notification",
+  "lifecycle": "catalog",
+  "authority_kind": "writer",
+  "trust_domain": "main",
+  "fact_kind": "durable",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/catalog/catalogStore.ts",
+    "symbol": "commitCatalogChange"
+  },
+  "write_api": [
+    {
+      "path": "electron/catalog/catalogStore.ts",
+      "symbol": "commitCatalogChange"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [],
+  "parity_test": "electron/capabilityCore/modelOnboarding/credentialInvariants.test.ts",
+  "since": "2026-12-05",
+  "notes": "All application catalog writes, including credential writes, publish after persistence. The desktop startup callback delivers one payload-free invalidation per live window."
+}

@@ -21,7 +21,6 @@ import {
   readCatalog,
   upsertModelCatalogModel,
   upsertModelCatalogVendor,
-  upsertModelCatalogVendorApiKey,
   mutateCatalog,
 } from "../../catalog/catalogStore";
 import { readCredentialBinding } from "../../catalog/credentialBinding";
@@ -257,7 +256,13 @@ function setKey(args: Record<string, unknown>): OnboardingResult | OnboardingFai
     };
   }
   try {
-    upsertModelCatalogVendorApiKey(vendorKey, { apiKey });
+    mutateCatalog((tx) => {
+      tx.upsertApiKey(vendorKey, { apiKey });
+      tx.upsertVendor({
+        key: vendorKey,
+        meta: { ...(isJsonRecord(vendor.meta) ? vendor.meta : {}), credentialSource: { kind: "agent", at: new Date().toISOString() } },
+      });
+    });
   } catch (error) {
     // 写门自己的判据（非法字符等）原样透传：它说的是这把 key 本身的问题，我们没有更好的话。
     return {
@@ -266,11 +271,6 @@ function setKey(args: Record<string, unknown>): OnboardingResult | OnboardingFai
       nextAction: "Ask the user to check what they pasted, then send it again. Nothing was saved.",
     };
   }
-  // 界面上那一行「这把 key 是你的 AI 填的」。只记**来源与时间**，不记 key 的任何一段。
-  upsertModelCatalogVendor({
-    key: vendorKey,
-    meta: { ...(isJsonRecord(vendor.meta) ? vendor.meta : {}), credentialSource: { kind: "agent", at: new Date().toISOString() } },
-  });
   const binding = readCredentialBinding(listModelCatalogVendors().find((row) => row.key === vendorKey));
   return {
     ok: true, vendorKey,

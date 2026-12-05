@@ -164,7 +164,6 @@ async function fetchOnboardingModelAvailability(): Promise<ResolvedAvailability>
   return resolved
 }
 
-let bridgeUnsubscribe: (() => void) | null = null
 let windowListenerInstalled = false
 
 function ensureCatalogChangeListeners(): void {
@@ -175,18 +174,6 @@ function ensureCatalogChangeListeners(): void {
       void mutate(ONBOARDING_AVAILABILITY_SWR_KEY)
     })
   }
-  if (!bridgeUnsubscribe) {
-    const onChanged = getDesktopBridge()?.modelCatalog?.onChanged
-    if (typeof onChanged === 'function') {
-      bridgeUnsubscribe = onChanged(() => {
-        void mutate(ONBOARDING_AVAILABILITY_SWR_KEY)
-      })
-    }
-  }
-}
-
-export async function refreshOnboardingModelAvailability(): Promise<void> {
-  await mutate(ONBOARDING_AVAILABILITY_SWR_KEY)
 }
 
 export function useOnboardingModelAvailability(): OnboardingAvailabilitySnapshot {

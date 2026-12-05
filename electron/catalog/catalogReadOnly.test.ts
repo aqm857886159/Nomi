@@ -82,12 +82,15 @@ describe("catalog 高版本只读保护（拒绝降级写回）", () => {
   it("磁盘版本高于应用时，任何写操作被拒绝（抛错），磁盘文件不被降级", async () => {
     writeRawCatalog({ version: 99, vendors: [], models: [], mappings: [], apiKeysByVendor: {} });
 
-    const { upsertModelCatalogVendor } = await import("./catalogStore");
+    const { upsertModelCatalogVendor, registerCatalogBroadcaster } = await import("./catalogStore");
+    const broadcast = vi.fn();
+    registerCatalogBroadcaster(broadcast);
     expect(() =>
       upsertModelCatalogVendor({ key: "x", name: "X", enabled: true, authType: "bearer", baseUrlHint: "https://x" }),
     ).toThrow(/version|read-?only|只读|降级/i);
 
     // 写被拒后磁盘仍是高版本、且没有被塞进当前应用形状。
+    expect(broadcast).not.toHaveBeenCalled();
     const onDisk = readRawCatalog();
     expect(onDisk.version).toBe(99);
     expect(onDisk.vendors).toEqual([]);

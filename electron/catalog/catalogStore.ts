@@ -1,9 +1,10 @@
 import crypto from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { deepFreeze, findNonHeaderSafeChar, isJsonRecord, nowIso, type JsonRecord } from "../jsonUtils";
 import { sanitizeName } from "../projects/repository";
-import { configReadFailure, quarantineUnreadableConfigFile, writeConfigFileAtomic } from "../configFileStore";
+import { quarantineUnreadableConfigFile, writeConfigFileAtomic } from "../configFileStore";
 import {
-  catalogIsNewerOnDisk,
+  assertCatalogWritable,
   catalogPath,
   modelCatalogReadOnlyStatus,
   readCatalogFile,
@@ -79,9 +80,9 @@ function defaultCatalog(): CatalogState {
 
 // 读缓存（2026-09-25 画布跟手实测）：画布上选中一张卡，提示词面板经同步 IPC 连读十几次目录，每次都重新
 // 解析、迁移、逐家解密，渲染线程被卡 29–61 ms。盘上字节没变就复用上一次的结果——键是路径 + 原始字节，
-// 不是 mtime（同一毫秒两次写会漏），本进程 writeCatalog、别的实例、手改文件都自然失效。
+// 不是 mtime（同一毫秒两次写会漏），本进程 commitCatalogChange、别的实例、手改文件都自然失效。
 // 有密钥解不开（钥匙串锁着）时不缓存：解锁后下一次读必须重新解密，行为与无缓存时一致。
-// 两个读口：readCatalog() 给深拷贝，供「读 → 就地改 → writeCatalog」的写流程；readCatalogShared() 直接交出
+// 两个读口：readCatalog() 给深拷贝，供「读 → 就地改 → commitCatalogChange」的写流程；readCatalogShared() 直接交出
 // 冻结的缓存本体，供纯读接口（列表）——300 KB 的目录每次整份深拷贝再过滤，一次同步 IPC 仍要约 4 ms（二轮实测）。
 // 缓存本体深冻结：哪个读口的调用方误改了它，严格模式下当场抛，而不是静默污染下一次读。
 let catalogReadCache: { path: string; bytes: string; state: CatalogState } | null = null;
@@ -113,7 +114,7 @@ function readCatalogShared(): Readonly<CatalogState> {
   }
   if (outcome.status === "failed") {
     // **绝不覆盖**：读不出来的文件原样留在盘上（语法损坏的那一份改名留底），本次会话以空目录
-    // 运行且 writeCatalog 会一路拒绝落盘。旧代码在这里写 defaultCatalog()，一次读失败就把用户
+    // 运行且 commitCatalogChange 会一路拒绝落盘。旧代码在这里写 defaultCatalog()，一次读失败就把用户
     // 全部模型配置永久抹平。状态由 modelCatalogReadOnlyStatus() 向界面交代。
     quarantineUnreadableConfigFile(catalogPath());
     return defaultCatalog();
@@ -171,34 +172,25 @@ export function ensureBuiltinModelSeeds(): void {
   const current = outcome.status === "ok" ? outcome.value : null;
   const base = current ? migrateCatalogForward(snapshotBeforeMigration(current), defaultCatalog, writeCatalog) : defaultCatalog();
   const { state, changed } = applyBuiltinSeeds(base, new Date().toISOString());
-  if (!current || changed) writeCatalog(state);
+  if (!current || changed) commitCatalogChange(state);
 }
 
-/**
- * 只读保护（P1·修高版本静默降级根因）：写盘前先看磁盘当前文件的版本——若它高于本应用
- * 理解的 CURRENT_CATALOG_VERSION，则**拒绝写回**（抛错），绝不把更新版应用写入的新字段
- * 以当前形状压扁丢弃。保护设在唯一写盘 choke point，覆盖所有 upsert/delete/import，而非
- * 逐函数堵症状。读路径不调它 → 高版本文件仍可读、可用。
- */
+let catalogBroadcaster: ((channel: string) => void) | undefined;
+
+export function registerCatalogBroadcaster(broadcast: (channel: string) => void): void {
+  catalogBroadcaster = broadcast;
+}
+
+// Reads may initialize or migrate storage before a transaction starts.
 function writeCatalog(state: CatalogState): CatalogState {
-  const outcome = readCatalogFile();
-  // 读不出来就绝不写回（本次会话只读）——我们不知道盘上那份是什么，盖掉它就是永久丢失。
-  // 账本只在这份文件重新读通时销账，所以一次损坏不会在同一次运行里被后续某个 upsert 洗掉。
-  const failure = configReadFailure(catalogPath());
-  if (outcome.status === "failed" || failure) {
-    throw new Error(
-      `[catalog] refusing to write: the catalog file could not be read (${failure?.reason ?? "unreadable"}: ${failure?.message ?? "unknown"}). ` +
-        `CATALOG_UNREADABLE_READ_ONLY — the existing file is left untouched${failure?.quarantinedPath ? ` (kept as ${failure.quarantinedPath})` : ""}.`,
-    );
-  }
-  const diskVersion = catalogIsNewerOnDisk(outcome);
-  if (diskVersion != null) {
-    throw new Error(
-      `[catalog] refusing to write: on-disk version ${diskVersion} > app version ${CURRENT_CATALOG_VERSION} (read-only to avoid silent downgrade). Update the app to edit this catalog.`,
-    );
-  }
+  assertCatalogWritable();
   writeConfigFileAtomic(catalogPath(), state);
   return state;
+}
+
+function commitCatalogChange(state: CatalogState): void {
+  writeCatalog(state);
+  catalogBroadcaster?.("nomi:model-catalog:changed");
 }
 
 function normalizeEnabled(value: unknown, fallback = true): boolean {
@@ -392,7 +384,7 @@ export function upsertModelCatalogVendor(payload: unknown): Vendor {
   const key = String((payload as JsonRecord)?.key || "").trim();
   const existing = state.vendors.find((vendor) => vendor.key === key);
   const vendor = applyVendorUpsert(state, payload);
-  writeCatalog(state);
+  commitCatalogChange(state);
   if (existing && normalizedConnectionScope(existing) !== normalizedConnectionScope(vendor)) {
     invalidateProviderAdapterRunsForVendors(new Set([vendor.key]));
   }
@@ -406,7 +398,7 @@ export function deleteModelCatalogVendor(key: string): void {
   const state = readCatalog();
   const deleting = vendorLineageClosure(state, String(key || "").trim());
   deleteVendorLineageAndRestore(state, key);
-  writeCatalog(state);
+  commitCatalogChange(state);
   invalidateProviderAdapterRunsForVendors(deleting);
 }
 /** 纯函数:把一次 apiKey upsert 应用到内存 state(原地改 state.apiKeysByVendor)。见 applyVendorUpsert 同理。 */
@@ -447,7 +439,7 @@ export const builtinVendorDeletedUntilKeySaved = (vendorKey: string): boolean =>
 export function upsertModelCatalogVendorApiKey(vendorKey: string, payload: unknown): unknown {
   const state = readCatalog();
   applyApiKeyUpsert(state, vendorKey, payload);
-  writeCatalog(state);
+  commitCatalogChange(state);
   const key = String(vendorKey || "").trim();
   const rec = state.apiKeysByVendor[key];
   if (rec?.enabled === false) invalidateProviderAdapterRunsForVendors(new Set([key]));
@@ -464,7 +456,7 @@ export function clearModelCatalogVendorApiKey(vendorKey: string): unknown {
     delete state.apiKeysByVendor[key];
   }
   invalidateVendorValidation(state, key);
-  writeCatalog(state);
+  commitCatalogChange(state);
   invalidateProviderAdapterRunsForVendors(new Set([key]));
   return { vendorKey: key, hasApiKey: false, enabled: false, createdAt: t, updatedAt: t };
 }
@@ -497,7 +489,7 @@ function migrateLegacyCustomConfigForWrite(state: CatalogState): CatalogState {
 export function upsertModelCatalogCustomCallConfig(vendorKey: string, payload: unknown): CustomCallConfigPublicEntry[] {
   const state = migrateLegacyCustomConfigForWrite(readCatalog());
   const result = replaceCustomCallConfig(state, vendorKey, payload);
-  writeCatalog(state);
+  commitCatalogChange(state);
   return result;
 }
 /** 纯函数:把一次 model upsert 应用到内存 state(原地改 state.models)。见 applyVendorUpsert 同理。 */
@@ -539,7 +531,7 @@ function applyModelUpsert(state: CatalogState, payload: unknown): Model {
 export function upsertModelCatalogModel(payload: unknown): Model {
   const state = readCatalog();
   const model = applyModelUpsert(state, payload);
-  writeCatalog(state);
+  commitCatalogChange(state);
   return model;
 }
 export function deleteModelCatalogModel(vendorKey: string, modelKey: string): void {
@@ -566,7 +558,7 @@ export function deleteModelCatalogModels(targets: Array<{ vendorKey: string; mod
   state.mappings = state.mappings.filter(
     (mapping) => !mapping.modelKey || !keySet.has(`${mapping.vendorKey}\0${mapping.modelKey}`),
   );
-  writeCatalog(state);
+  commitCatalogChange(state);
 }
 /** 纯函数:把一次 mapping upsert 应用到内存 state(原地改 state.mappings)。见 applyVendorUpsert 同理。 */
 function applyMappingUpsert(state: CatalogState, payload: unknown): Mapping {
@@ -620,13 +612,13 @@ function applyMappingUpsert(state: CatalogState, payload: unknown): Mapping {
 export function upsertModelCatalogMapping(payload: unknown): Mapping {
   const state = readCatalog();
   const mapping = applyMappingUpsert(state, payload);
-  writeCatalog(state);
+  commitCatalogChange(state);
   return mapping;
 }
 export function deleteModelCatalogMapping(id: string): void {
   const state = readCatalog();
   state.mappings = state.mappings.filter((mapping) => mapping.id !== id);
-  writeCatalog(state);
+  commitCatalogChange(state);
 }
 export function exportModelCatalogPackage(): CatalogPackage {
   // 形状与凭据裁决都住在 catalogPackageFormat（那里同时放着它必须满足的 zod 契约与「永不带 key」的理由）。
@@ -635,7 +627,7 @@ export function exportModelCatalogPackage(): CatalogPackage {
 }
 /**
  * 事务化导入（P2·根治半成品）：整包先在**一份内存 state** 上逐项应用 + 校验，全部成功才
- * `writeCatalog` 一次性落盘；任一 bundle 抛错则**整体不写**——磁盘保持导入前原样，绝不留下
+ * `commitCatalogChange` 一次性落盘；任一 bundle 抛错则**整体不写**——磁盘保持导入前原样，绝不留下
  * 「vendor 写了但它的 model 校验失败」这类不可用的半接入空壳。失败原因汇进 errors 返回。
  *
  * 为什么是「全有或全无」而非「跳过坏的、留下好的」：一个 bundle 内部就是 vendor+key+model+mapping
@@ -748,9 +740,9 @@ export function importModelCatalogPackage(payload: unknown, options?: { conflict
     // 整体回滚：不写盘（磁盘还是导入前的 state），返回 0 计数 + 清晰错误。
     return emptyImportResult([error instanceof Error ? error.message : String(error)]);
   }
-  // 全部成功 → 一次性提交，走的就是手动保存那一扇写入门（writeCatalog），所以：读不出来拒绝写、
+  // 全部成功 → 一次性提交，走的就是手动保存那一扇写入门（commitCatalogChange），所以：读不出来拒绝写、
   // 盘上版本更新拒绝写、写前把上一版轮转成 model-catalog.bak.json —— 导入前的留底不需要另写一份。
-  writeCatalog(state);
+  commitCatalogChange(state);
   return { imported: { vendors, models, mappings }, kept, conflicts, errors: [] };
 }
 
@@ -766,12 +758,13 @@ export type CatalogMutation = {
 
 /**
  * 单次「读-改-写」事务（P2·根治多步落盘留半截）：读一份内存 state，把 apply* 暴露给 fn 在其上
- * 攒齐，fn 正常返回才一次性 writeCatalog；fn 抛错则整体不写（磁盘保持原样）。与
+ * 攒齐，fn 正常返回才一次性 commitCatalogChange；fn 抛错则整体不写（磁盘保持原样）。与
  * importModelCatalogPackage 共用同一套「全有或全无」边界——单条手动接入（commitOnboardedModelToCatalog
  * 的 vendor+key+model+mapping 四步）复用它，不再四次独立落盘、不再留「vendor 写了 model 没写成」的半接入空壳。
  */
 export function mutateCatalog<T>(fn: (tx: CatalogMutation, state: Readonly<CatalogState>) => T): T {
-  const state = readCatalog();
+  const before = readCatalogShared();
+  const state: CatalogState = structuredClone(before);
   const invalidatedVendors = new Set<string>();
   const tx: CatalogMutation = {
     upsertVendor: (payload) => applyVendorUpsert(state, payload),
@@ -799,7 +792,7 @@ export function mutateCatalog<T>(fn: (tx: CatalogMutation, state: Readonly<Catal
     },
   };
   const result = fn(tx, state);
-  writeCatalog(state);
+  if (!isDeepStrictEqual(before, state)) commitCatalogChange(state);
   invalidateProviderAdapterRunsForVendors(invalidatedVendors);
   return result;
 }
