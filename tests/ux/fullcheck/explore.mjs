@@ -723,11 +723,14 @@ export class Explorer {
       if (risk.risk === 'destructive' && verdict.verdict === 'alive' && confirmDialogOpened(idleB, afterDigest) && row.popup?.escClosed) {
         row.undo = { skipped: '点了先弹确认框，Esc 关掉 = 取消，没真删' }
       } else if (risk.risk === 'destructive' && verdict.verdict === 'alive') {
-        this.ui.press('Meta+z')
+        // 产品给了撤销提示（showUndoToast：「已删除…」加一颗撤销钮，5 秒）就走它——那是这类删除的撤销路径，⌘Z 不管它；没给才按 ⌘Z。
+        const toastUndo = this.toastUndoAt()
+        if (toastUndo) this.ui.click(`xy:${toastUndo.x},${toastUndo.y}`)
+        else this.ui.press('Meta+z')
         await this.sleep(300)
         const undo = this.digest()
         const contentChanged = Boolean(idleB.contentHash && afterDigest.contentHash && idleB.contentHash !== afterDigest.contentHash)
-        row.undo = { pressed: 'Meta+z', restored: undoRestored(idleB, afterDigest, undo), by: contentChanged ? '内容指纹' : '浮层以外的字', whereAfterUndo: undo.where }
+        row.undo = { pressed: toastUndo ? 'toast:undo' : 'Meta+z', restored: undoRestored(idleB, afterDigest, undo), by: contentChanged ? '内容指纹' : '浮层以外的字', whereAfterUndo: undo.where }
         row.stale = true
       }
     } catch (error) {
@@ -845,6 +848,16 @@ export class Explorer {
       return this.read(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 })()`) === true
     } catch {
       return false
+    }
+  }
+
+  /** 撤销提示上的「撤销」钮（toast 的 data-toast-action、字是词典 common.undo）中心点；没有 = null。只读。 */
+  toastUndoAt() {
+    try {
+      const at = this.read(`(() => { const want = ${JSON.stringify(this.text('common.undo'))}; const b = [...document.querySelectorAll('[data-toast-action]')].find((el) => el.textContent.trim() === want); if (!b) return null; const r = b.getBoundingClientRect(); return r.width && r.height ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } : null })()`)
+      return at?.x ? at : null
+    } catch {
+      return null
     }
   }
 

@@ -63,7 +63,7 @@ test('M2 反例「全部拦下」（没在最上层的全算背后）在确认�
 
 // ── 假驱动 ──
 
-function fakeApp({ dir, items, topLayer = null, onClick = () => {}, controlVisible = () => true, selectorShown = () => false, onUp = () => {} }) {
+function fakeApp({ dir, items, topLayer = null, onClick = () => {}, controlVisible = () => true, selectorShown = () => false, onUp = () => {}, toastAt = () => null }) {
   const png = PNG.sync.write(new PNG({ width: 4, height: 4 }))
   const app = { open: false, toggled: false, clicks: [], presses: [], moves: [], lastMove: null, n: 0, gotos: 0 }
   const shoot = (name) => {
@@ -110,6 +110,7 @@ function fakeApp({ dir, items, topLayer = null, onClick = () => {}, controlVisib
     read: (expr) => {
       if (expr === ENRICH_EXPR) return { value: { vw: 1100, vh: 720, items: current(), pointerOnly: [], topLayer } }
       if (expr === DIGEST_EXPR) return { value: digest() }
+      if (expr.includes('[data-toast-action]')) return { value: toastAt(app) }
       const sel = /document\.querySelector\(("(?:[^"\\]|\\.)*")\)/.exec(expr)
       if (sel) return { value: selectorShown(app, JSON.parse(sel[1])) }
       const at = /elementFromPoint\((\d+), (\d+)\)/.exec(expr)
@@ -243,6 +244,34 @@ test('M1 还原梯子第 ③ 级：建了项目、换新项目也回不来的，
     assert.deepEqual(ladder.tried, ['re-click', 'fresh-project', 'fresh-world'])
     assert.equal(ladder.restoredBy, 'fresh-world')
     assert.equal(app.ups, 1, '驱动本来就在（不 up），换新世界 up 一次')
+  } finally {
+    cleanupTestTemp(root)
+  }
+})
+
+test('M5 删除给了撤销提示就点提示上的「撤销」（不按 ⌘Z）；没给提示才按 ⌘Z', async () => {
+  const root = makeTempDir('fullcheck-toast-undo-')
+  try {
+    const out = path.join(root, 'cell', 'new-user')
+    fs.mkdirSync(out, { recursive: true })
+    const del = enrichItem({ tag: 'button', aria: '删除', x: 100, y: 100, topmost: true })
+    const toast = { x: 900, y: 80 }
+    const { app, ui } = fakeApp({
+      dir: out,
+      items: [del],
+      onClick: (state, hit) => {
+        if (hit === del) Object.assign(state, { toggled: true, toast: true })
+        else if (state.clicks.at(-1)?.x === toast.x && state.toast) Object.assign(state, { toggled: false, toast: false })
+      },
+      toastAt: (state) => (state.toast ? toast : null),
+    })
+    const { explorer, rows } = explorerIn(root, 'explore', ui)
+    explorer.ensureDriver()
+    await explorer.explore(screensFor('creation'), 'explore')
+    const row = rows().find((r) => r.label === '删除')
+    assert.equal(row.undo.pressed, 'toast:undo')
+    assert.equal(row.undo.restored, true)
+    assert.ok(!app.presses.includes('Meta+z'), '有撤销提示时不该再按 ⌘Z')
   } finally {
     cleanupTestTemp(root)
   }
