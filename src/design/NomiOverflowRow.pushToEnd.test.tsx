@@ -44,8 +44,8 @@ afterEach(() => {
 const groups = (pushToEnd: boolean): NomiOverflowRowGroup[] => [{
   id: 'g',
   items: [
-    { id: 'copy', node: <button type="button">复制详情</button>, menuItem: { label: '复制详情', onSelect: () => {} } },
-    { id: 'technical', ...(pushToEnd ? { pushToEnd: true } : {}), node: <button type="button">技术详情</button>, menuItem: { label: '技术详情', onSelect: () => {} } },
+    { id: 'copy', node: <button type="button">first</button>, menuItem: { label: 'first', onSelect: () => {} } },
+    { id: 'technical', ...(pushToEnd ? { pushToEnd: true } : {}), node: <button type="button">trailing</button>, menuItem: { label: 'trailing', onSelect: () => {} } },
   ],
 }]
 
@@ -62,7 +62,7 @@ describe('NomiOverflowRow pushToEnd', () => {
   it('反例：pushToEnd 那一项收进「⋯」后，占位还在，「⋯」仍贴行尾（占位之后没有别的可见项）', async () => {
     const row = await render(true)
     const technical = row.querySelector('[data-overflow-item=technical]')!
-    expect(technical.hasAttribute('data-overflowing'), '宽度桩下「技术详情」应被收起').toBe(true)
+    expect(technical.hasAttribute('data-overflowing'), '宽度桩下贴行尾那一项应被收起').toBe(true)
     const spacer = row.querySelector('[data-overflow-push-end]')
     expect(spacer).not.toBeNull()
     expect(spacer!.className).toContain('flex-1')
