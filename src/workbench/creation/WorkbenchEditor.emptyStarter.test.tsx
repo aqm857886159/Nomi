@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import type { TiptapEditorHTMLElement } from '@tiptap/core'
 import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import i18n from '../../i18n'
@@ -91,6 +92,59 @@ describe('WorkbenchEditor empty-starter pass-through contract (C-01)', () => {
     globalThis.ResizeObserver = originalResizeObserver
     window.matchMedia = originalMatchMedia
     document.elementFromPoint = originalElementFromPoint
+  })
+
+  async function mountEditor() {
+    await act(async () => {
+      root!.render(<MantineProvider env="test"><WorkbenchEditor /></MantineProvider>)
+    })
+    return container!.querySelector<TiptapEditorHTMLElement>('.tiptap')!.editor!
+  }
+
+  it.each(['strike', 'bold', 'italic', 'code', 'highlight', 'underline', 'link'] as const)(
+    'supports %s before typing in a legacy empty document, including undo and redo',
+    async (mark) => {
+      const editor = await mountEditor()
+      act(() => {
+        if (mark === 'code') {
+          // Inline code is a menu-only action in the creation toolbar.
+          editor.chain().focus().toggleCode().run()
+        } else if (mark === 'underline') {
+          editor.chain().focus().toggleUnderline().run()
+        } else {
+          container!.querySelector<HTMLButtonElement>(`[data-rich-text-action="${mark}"]`)!.click()
+        }
+      })
+
+      // Exercise StarterKit's Mod-z key binding. A stored mark alone adds no undo step.
+      const mac = /Mac|iP(hone|ad|od)/.test(navigator.platform)
+      const undoKey = new KeyboardEvent('keydown', { key: 'z', metaKey: mac, ctrlKey: !mac })
+      const pressUndo = () => editor.view.someProp('handleKeyDown', handle => handle(editor.view, undoKey))
+      act(() => { expect(pressUndo()).toBeFalsy() })
+      expect(editor.isActive(mark)).toBe(true)
+      expect(useWorkbenchStore.getState().workbenchDocuments[0].updatedAt).toBe(1)
+      act(() => { editor.view.dispatch(editor.state.tr.insertText('稿')) })
+      const typed = editor.getJSON()
+      expect(typed.content?.[0].content?.[0]).toMatchObject({ text: '稿', marks: [{ type: mark }] })
+      act(() => { expect(pressUndo()).toBe(true) })
+      expect(editor.getJSON()).toEqual({ type: 'doc', content: [{ type: 'paragraph' }] })
+      act(() => { expect(editor.commands.redo()).toBe(true) })
+      expect(editor.getJSON()).toEqual(typed)
+    },
+  )
+
+  it('keeps an equivalent external empty document out of editing history', async () => {
+    const initial = useWorkbenchStore.getState().workbenchDocuments[0]
+    act(() => {
+      useWorkbenchStore.getState().setWorkbenchDocument({
+        ...initial, contentJson: { type: 'doc', content: [{ type: 'paragraph' }] },
+      })
+    })
+    const editor = await mountEditor()
+    expect(editor.can().undo()).toBe(false)
+    act(() => { useWorkbenchStore.getState().setWorkbenchDocument(initial) })
+    expect(editor.getJSON()).toEqual({ type: 'doc', content: [{ type: 'paragraph' }] })
+    expect(editor.can().undo()).toBe(false)
   })
 
   it('renders u3.creation.empty-starter as pure pointer-events-none without splitDocument CTA, delegates outer gutter mousedown/click to .tiptap focus, and hides once text exists', async () => {

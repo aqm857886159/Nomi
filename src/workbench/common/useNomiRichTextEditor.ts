@@ -69,7 +69,7 @@ export type NomiEditorSource<V> = Pick<NomiEditorOwner<V>, 'subscribe' | 'getSna
 /** 值与 TipTap 文档的互转。归编辑器种类（提示词框 / 文稿），不归 owner。 */
 export type NomiEditorCodec<V> = {
   /** 值 → TipTap 文档。 */
-  toDoc: (value: V) => JSONContent
+  toDoc: (value: V, schema: Editor['schema']) => JSONContent
   /** TipTap 文档 → 值。 */
   fromDoc: (doc: JSONContent) => V
   /** 值的比较键：同一版值键相同（提示词就是它自己，文档是它的 JSON 串）。 */
@@ -140,7 +140,7 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
       ...(onSelectionUpdate === undefined ? {} : { onSelectionUpdate }),
       onBeforeCreate: ({ editor: created }) => {
         const truth = ownerRef.current.getSnapshot()
-        created.setOptions({ content: codecRef.current.toDoc(truth) })
+        created.setOptions({ content: codecRef.current.toDoc(truth, created.schema) })
         sync.reset(codecRef.current.keyOf(truth))
       },
       onUpdate: ({ editor: current, transaction }) => {
@@ -161,7 +161,7 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
     if (!isEditorReady(editor)) return
     const truth = ownerRef.current.getSnapshot()
     if (!sync.receive(codecRef.current.keyOf(truth))) return
-    const doc = codecRef.current.toDoc(truth)
+    const doc = codecRef.current.toDoc(truth, editor.schema)
     // owner 回流的是「同一篇文档的另一种写法」（键序 / 空段落省不省 content 不同，字符串比不等）时，
     // 这不是外部改写：再 setContent 只会往撤销栈里压一条看不见的等价记录。按文档结构比，相等就什么都不做。
     if (docsAreEqual(editor, doc)) return
@@ -212,9 +212,15 @@ function readSelectedText(editor: Editor): string {
   return editor.state.doc.textBetween(from, to, '\n').trim()
 }
 
-const identityDoc = (doc: JSONContent): JSONContent => doc
 /** 文稿的编解码：值就是 TipTap JSON，比较键是它的 JSON 串。 */
-const DOC_CODEC: NomiEditorCodec<JSONContent> = { toDoc: identityDoc, fromDoc: identityDoc, keyOf: JSON.stringify }
+const DOC_CODEC: NomiEditorCodec<JSONContent> = {
+  // Persisted drafts may have zero blocks. Fill the root before history can record its first paragraph.
+  toDoc: (doc, schema) => doc.type === schema.topNodeType.name && !doc.content?.length
+    ? schema.topNodeType.createAndFill(doc.attrs)!.toJSON()
+    : doc,
+  fromDoc: (doc) => doc,
+  keyOf: JSON.stringify,
+}
 
 export function useNomiRichTextEditor(options: {
   /**

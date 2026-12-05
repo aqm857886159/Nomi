@@ -1,0 +1,22 @@
+{
+  "id": "USER-20261205-creation-empty-doc-mark-undo",
+  "since": "2026-12-05",
+  "source": "创作编辑器 #1775，R256-M9",
+  "category": "interaction-semantics",
+  "problem": "空文稿点删除线再按 Cmd+Z，撤销崩溃并报 Invalid content for node doc。",
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "candidate",
+  "manualReview": "pending",
+  "completionCommits": [],
+  "rootCauseContract": "docs/fixes/2026-12-05-creation-empty-doc-mark-undo-r256-m9.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "src/workbench/creation/WorkbenchEditor.emptyStarter.test.tsx"
+  },
+  "evidence": [
+    "src/workbench/creation/WorkbenchEditor.emptyStarter.test.tsx：修前七种格式在真实历史命令上复现相同 RangeError。"
+  ]
+}
