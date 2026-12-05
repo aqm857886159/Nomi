@@ -87,11 +87,15 @@ const safeName = (text) => String(text).replace(/[^\p{L}\p{N}._-]+/gu, '-').repl
 // （2026-12-05 试跑：先点了「重看一遍引导」，后面创作页整屏是在示例项目里、引导开着量的）。
 const LEAVE_KEYS = ['library.newBlankProject', 'library.replayGuide', 'library.watchHow', 'appShell.library.tour']
 
-/** 屏上一项的稳定身份：标签 + 角色 + 名字（没名字用 data-* 钩子），同名的按出现顺序编号。 */
+// 新项目默认名里的建项目时刻（projectRepository.formatDefaultProjectName：zh「12/05 10:05」、en「12/05, 10:05 AM」，撞名再加「(2)」）。
+// 换一个新项目它就变，key 里留着它，同一颗「项目菜单」换项目后就对不上（2026-12-05 试跑：为它白跑一整架还原梯子）。
+const PROJECT_TIME = /\d{2}\/\d{2},? \d{1,2}:\d{2}(?:\s?[AP]M)?(?: \(\d+\))?/g
+
+/** 屏上一项的稳定身份：标签 + 角色 + 名字（没名字用 data-* 钩子；名字里的建项目时刻换成占位），同名的按出现顺序编号。 */
 export function keyItems(items, prefix) {
   const seen = new Map()
   return items.map((item) => {
-    const base = `${item.tag}${item.role ? `[${item.role}]` : ''}:${label(item) || hookSig(item.data) || '?'}`
+    const base = `${item.tag}${item.role ? `[${item.role}]` : ''}:${(label(item) || hookSig(item.data) || '?').replace(PROJECT_TIME, '<时刻>')}`
     const n = (seen.get(base) ?? 0) + 1
     seen.set(base, n)
     return { ...item, key: `${prefix}${base}#${n}` }
@@ -464,7 +468,7 @@ export class Explorer {
   }
 
   /** 换下一屏之前按两下 Esc：上一屏点开的弹层 / 确认卡留着会盖住下一屏的 goto（2026-12-05 冒烟：花钱确认卡没关，后三屏全超时）。 */
-  clearLeftovers() {
+  clearLeftovers({ keepTour = false } = {}) {
     if (!this.doctor) return
     this.ui.press('Escape')
     this.ui.press('Escape')
@@ -472,7 +476,7 @@ export class Explorer {
     // （2026-12-05 正式试跑 connected：点了「全屏」，tour 屏 goto 失败）。像用户按 Esc 一样退出全屏。
     try { this.read('document.fullscreenElement ? (document.exitFullscreen(), true) : false') } catch { /* 读不到就算了 */ }
     // 前面点出来的新手引导：像用户一样「跳过」→ 收尾卡「先逛逛」收掉；收掉过就记下，下一次进屏换新项目（引导把人放在示例项目里）。
-    if (this.endTour() > 0) this.tourEnded = true
+    if (!keepTour && this.endTour() > 0) this.tourEnded = true
   }
 
   /**
@@ -499,7 +503,9 @@ export class Explorer {
 
   /** 清掉上一屏留下的再进屏；收掉过新手引导就换新项目进（不在示例项目里量）。 */
   async enterClean(screen) {
-    this.clearLeftovers()
+    // 这一屏的 goto 自己就放引导（verifyFeatures tour：离开项目 → startJourneyTour），量的就是引导开着的样子：不收它，goto 会重放
+    // （2026-12-05 试跑：引导屏每行都先收引导、换新项目再 goto，13 行收了 13 次）。
+    this.clearLeftovers({ keepTour: (FEATURES[screen.name]?.exits ?? []).includes('_shell.mjs#startJourneyTour') })
     if (!this.tourEnded) return this.enterScreen(screen)
     this.tourEnded = false
     return this.enterInFreshProject(screen, '收掉了前面点出来的新手引导（示例项目），换新项目进')
@@ -511,6 +517,7 @@ export class Explorer {
         if (!this.doctor) this.ensureDriver()
         const goto = this.goto(screen)
         if (!goto.ok) return { goto }
+        if (this.closeStrayDocsDrawer()) await this.sleep(300)
         const shot = this.moveShot(goto.shot, path.join(this.itemsDir, safeName(screen.id)), '00-screen')
         const scan = this.scan(`${screen.id} | `)
         return { goto, shot, scan, digest: this.digest(), stale: false }
@@ -519,6 +526,21 @@ export class Explorer {
         this.restart(`${screen.id} 进屏时：${error.message}`)
       }
     }
+  }
+
+  /**
+   * goto 自己留下的文稿抽屉：goto storyboard 经 openStoryboardEditor 点左栏「文稿」再点方案行，本意是选中后抽屉自己收
+   * （_creationResourceTree.mjs）；但已经在这份方案上时再点一次，当前文稿 / 方案 / 模式都没变，抽屉不收（ShellRail.tsx 的收起判据），
+   * 回到这一屏后左边一片都在抽屉后面（2026-12-05 试跑：分镜屏 13 行记成「在弹层后面（panel:dialog@z4000）」）。
+   * 没有哪个 goto 以开着文稿抽屉为终点，所以开着就像用户一样按一下 Esc 收掉（ShellRail 的 Esc 只在上面没别的弹层时收）。
+   */
+  closeStrayDocsDrawer() {
+    let open
+    try { open = this.read(`Boolean(document.querySelector('[data-shell-drawer="docs"]'))`) === true } catch { return false }
+    if (!open) return false
+    this.ui.press('Escape')
+    this.drawersClosed = (this.drawersClosed ?? 0) + 1
+    return true
   }
 
   /**

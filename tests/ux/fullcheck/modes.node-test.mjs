@@ -14,7 +14,7 @@ import { createRequire } from 'node:module'
 import { cleanupTestTemp, makeTempDir } from '../../../scripts/_test-temp.mjs'
 import { Explorer, knownPopupKeysFrom, keyItems, parseCli, popupQueue, screensFor } from './explore.mjs'
 import { scopeOf } from './judge.mjs'
-import { uiText } from '../full-walk/invariants.mjs'
+import { uiText, uiTextWith } from '../full-walk/invariants.mjs'
 import { DIGEST_EXPR, ENRICH_EXPR } from './probes.mjs'
 import { netFailureRow, parseLsofPorts } from './cdp.mjs'
 
@@ -284,6 +284,94 @@ test('新手引导收口：放引导的卡排到这一屏最后点；下一屏�
     assert.equal(app.tourWhenWriting, null, '创作页是在引导开着的时候量的')
     assert.equal(explorer.toursEnded, 1)
     assert.match(fs.readFileSync(path.join(out, 'restarts.log'), 'utf8'), /\[fresh-project\] creation.*新手引导/)
+  } finally {
+    cleanupTestTemp(root)
+  }
+})
+
+test('项目名里的建项目时刻不进 key：换了新项目，同一颗「项目菜单」照样对得上；名字真不同的仍分开', () => {
+  const zhMenu = (time) => keyItems([enrichItem({ tag: 'button', aria: uiTextWith('zh-CN', 'appShell.topbar.projectMenu', { name: uiTextWith('zh-CN', 'runtime.project.untitledWithTime', { time }) }), x: 1, y: 1 })], 'creation | ')[0].key
+  assert.equal(zhMenu('12/05 10:05'), zhMenu('12/05 10:23'))
+  const ordinal = uiTextWith('zh-CN', 'appShell.topbar.projectMenu', { name: uiTextWith('zh-CN', 'runtime.project.untitledWithTimeOrdinal', { time: '12/06 09:41', ordinal: 2 }) })
+  assert.equal(keyItems([enrichItem({ tag: 'button', aria: ordinal, x: 1, y: 1 })], 'creation | ')[0].key, zhMenu('12/05 10:05'), '撞名加的「(2)」也一起换掉')
+  // en 的时刻带逗号和上下午（toLocaleString en-US：12/05, 09:05 AM）。
+  const enMenu = (time) => keyItems([enrichItem({ tag: 'button', aria: `Project menu: Untitled project ${time}`, x: 1, y: 1 })], 'creation | ')[0].key
+  assert.equal(enMenu('12/05, 09:05 AM'), enMenu('12/05, 03:41 PM'))
+  const named = (name) => keyItems([enrichItem({ tag: 'button', aria: uiTextWith('zh-CN', 'appShell.topbar.projectMenu', { name }), x: 1, y: 1 })], 'creation | ')[0].key
+  assert.notEqual(named('甲'), named('乙'))
+  assert.notEqual(named('甲'), zhMenu('12/05 10:05'))
+})
+
+test('goto 回来留着文稿抽屉（点的是已经开着的方案，抽屉不收）：进屏先按 Esc 收掉，抽屉后面的照样点到', async () => {
+  const root = makeTempDir('fullcheck-docs-drawer-')
+  try {
+    const out = path.join(root, 'cell', 'new-user')
+    fs.mkdirSync(out, { recursive: true })
+    // 两颗都会改这一屏（点完要重新进屏）；第二次起 goto 回来，左栏文稿抽屉开着，把这一屏都盖在下面。
+    const at = [100, 200]
+    const items = (state) => at.map((x, i) => enrichItem({ tag: 'button', aria: `d${i + 1}`, x, y: 100, topmost: !state.drawer, coverLayer: state.drawer ? 7 : null }))
+    const { app, ui } = fakeApp({ dir: out, items, onClick: (state, hit) => { if (hit) state.toggled = !state.toggled } })
+    const goto = ui.goto
+    ui.goto = (name) => {
+      const result = goto(name)
+      if (app.gotos > 1) app.drawer = true
+      return result
+    }
+    const press = ui.press
+    ui.press = (key) => {
+      if (key === 'Escape') app.drawer = false
+      return press(key)
+    }
+    const read = ui.read
+    ui.read = (expr) => (expr.includes('data-shell-drawer') ? { value: Boolean(app.drawer) } : read(expr))
+    const { explorer, rows } = explorerIn(root, 'explore', ui)
+    explorer.ensureDriver()
+    await explorer.explore(screensFor('storyboard'), 'explore')
+    for (const name of ['d1', 'd2']) {
+      const row = rows().find((candidate) => candidate.label === name)
+      assert.equal(row?.clicked, true, `${name} 没点到：${row?.unreached ?? '没有这一行'}`)
+    }
+    assert.ok(app.gotos >= 2, '第一颗点完该重新进屏')
+    assert.ok(explorer.drawersClosed >= 1, '进屏后没收掉文稿抽屉')
+  } finally {
+    cleanupTestTemp(root)
+  }
+})
+
+test('引导屏自己放引导：回到这一屏前不收引导、不换新项目（goto 会重放引导），引导里的项照样点到', async () => {
+  const root = makeTempDir('fullcheck-tour-screen-')
+  try {
+    const out = path.join(root, 'cell', 'new-user')
+    fs.mkdirSync(out, { recursive: true })
+    const skipAt = { x: 550, y: 680 }
+    const browseAt = { x: 600, y: 400 }
+    const alive = enrichItem({ tag: 'button', aria: 't1', x: 100, y: 100, topmost: true })
+    const next = enrichItem({ tag: 'button', aria: 't2', x: 200, y: 100, topmost: true })
+    const { app, ui } = fakeApp({
+      dir: out,
+      items: [alive, next],
+      onClick: (state, hit) => {
+        const last = state.clicks.at(-1)
+        if (hit) state.toggled = !state.toggled
+        else if (state.tour === 'cinematic' && last.x === skipAt.x) state.tour = 'finale'
+        else if (state.tour === 'finale' && last.x === browseAt.x) state.tour = null
+      },
+      tourAt: (state) => (state.tour === 'cinematic' ? { kind: 'cinematic', ...skipAt } : state.tour === 'finale' ? { kind: 'finale', ...browseAt } : null),
+    })
+    const goto = ui.goto
+    ui.goto = (name) => {
+      const result = goto(name)
+      if (name === 'tour') app.tour = 'cinematic'
+      return result
+    }
+    const { explorer, rows } = explorerIn(root, 'explore', ui)
+    explorer.ensureDriver()
+    await explorer.explore(screensFor('tour'), 'explore')
+    for (const name of ['t1', 't2']) assert.equal(rows().find((row) => row.label === name)?.clicked, true, `${name} 没点到`)
+    assert.ok(app.gotos >= 2, '第一颗点完该重新进屏')
+    assert.equal(explorer.toursEnded, 0, '引导屏上把引导收掉了')
+    const restarts = path.join(out, 'restarts.log')
+    assert.doesNotMatch(fs.existsSync(restarts) ? fs.readFileSync(restarts, 'utf8') : '', /\[fresh-project\] tour/)
   } finally {
     cleanupTestTemp(root)
   }
