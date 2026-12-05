@@ -441,6 +441,8 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
   const modelListProbes = []
   /** 接入页保存 key 时那一次免费的 key 有效性探测（GET /v1/balance）。 */
   const balanceProbes = []
+  /** 接入页保存与发送侧读取账户资金快照（GET /v1/user/balance），独立记录鉴权头以免混入 key 探测计数。 */
+  const accountBalanceProbes = []
   const expectations = []
   /**
    * 常驻应答（全功能走查用）：App 自己在后台发起、次数不定的文本调用（出图后的镜级审片等）。
@@ -575,14 +577,19 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
       return
     }
     // 接入页「保存」与发送侧余额快照会对 APIMart 发只读的账户余额（/v1/user/balance）与 key 额度（/v1/balance）探测（免费）；
-    // balanceProbes 专记 /v1/balance 供演练核对 key 有效性探测次数，账户余额单独回 200。
-    if (apimartMode && request.method === 'GET' && record.path === '/v1/user/balance') {
-      jsonResponse(response, 200, { success: true, remain_credits: 52.3 })
-      return
-    }
-    if (apimartMode && request.method === 'GET' && record.path === '/v1/balance') {
-      balanceProbes.push(record)
-      jsonResponse(response, 200, { remain_balance: -1 })
+    // 两路均核验非空 Bearer 鉴权头，分别记入 accountBalanceProbes 与 balanceProbes（保持 key 探测计数独立）。
+    if (apimartMode && request.method === 'GET' && (record.path === '/v1/user/balance' || record.path === '/v1/balance')) {
+      if (!/^Bearer\s+\S+$/.test(String(record.authorization ?? ''))) {
+        jsonResponse(response, 401, { error: { message: 'missing bearer credential' } })
+        return
+      }
+      if (record.path === '/v1/user/balance') {
+        accountBalanceProbes.push(record)
+        jsonResponse(response, 200, { success: true, remain_credits: 52.3 })
+      } else {
+        balanceProbes.push(record)
+        jsonResponse(response, 200, { remain_balance: -1 })
+      }
       return
     }
     if (request.method !== 'POST') {
@@ -731,7 +738,7 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
     })
     await writeFile(path.join(settingsDir, 'model-catalog.json'), `${JSON.stringify(catalog, null, 2)}\n`, { flag: 'wx' })
     return {
-      baseURL, requests, images, videos, speeches, uploads, unexpected, modelListProbes, balanceProbes, close, generationProvider,
+      baseURL, requests, images, videos, speeches, uploads, unexpected, modelListProbes, balanceProbes, accountBalanceProbes, close, generationProvider,
       /** 已受理的 apimart 图片任务先停在 `processing`（true），放开后下一次轮询照常出图（false）。 */
       holdTasks(on) { holdTasks = Boolean(on) },
       /** 参考图 multipart 上传收到完整请求后停住；由走查显式 release，禁止固定毫秒数掩盖上传窗口。 */

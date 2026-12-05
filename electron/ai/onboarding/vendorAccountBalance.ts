@@ -4,7 +4,6 @@ import { readCatalog } from "../../catalog/catalogStore";
 import { builtinVendorSeed } from "../../catalog/builtinVendorSeeds";
 import { decryptApiKeyRecord, type ApiKeyRecord } from "../../catalog/secrets";
 import type { CatalogState } from "../../catalog/types";
-import { userVendorBaseUrl, userVendorFixtureOrigin } from "../../catalog/userVendorBase";
 import { vendorAuthSpec } from "../../catalog/vendorAuthSpec";
 import { findIllegalHeader, isJsonRecord } from "../../jsonUtils";
 import { builtinVendorKeyOfKey } from "../../shared/builtinVendorIdentity";
@@ -65,6 +64,10 @@ type EndpointResult =
   | { status: "received"; body: unknown }
   | { status: VendorBalanceFailure };
 
+function configuredVendorBase(vendor: { baseUrlHint?: string | null }): string {
+  return String(vendor.baseUrlHint ?? "").trim().replace(/\/+$/, "");
+}
+
 function balanceReader(payload: VendorAccountBalanceRequest, options: BalanceReadOptions & { candidateKey?: string }) {
   const vendorKey = typeof payload?.vendorKey === "string" ? payload.vendorKey.trim() : "";
   if (!vendorKey) return null;
@@ -78,19 +81,15 @@ function balanceReader(payload: VendorAccountBalanceRequest, options: BalanceRea
   const resolveApiKey = options.resolveApiKey ?? decryptApiKeyRecord;
   const apiKey = (options.candidateKey ?? resolveApiKey(catalog.apiKeysByVendor[vendor.key])).trim();
   if (!apiKey) return null;
-  const base = userVendorBaseUrl(vendor);
+  const base = configuredVendorBase(vendor);
   if (!URL.canParse(base)) return null;
   const parsedBase = new URL(base);
-  const officialOrigins = [new URL(seed.baseUrl).origin, ...codeDeclaredFallbackOrigins(builtinKey)];
-  const fixtureOrigin = userVendorFixtureOrigin(vendor);
-  const allowedOrigins = fixtureOrigin ? [...officialOrigins, fixtureOrigin] : officialOrigins;
-  const hint = String(vendor.baseUrlHint ?? "").trim();
+  const allowedOrigins = [new URL(seed.baseUrl).origin, ...codeDeclaredFallbackOrigins(builtinKey)];
   if (
     parsedBase.username
     || parsedBase.password
     || !["/", "/v1", "/v1/"].includes(parsedBase.pathname)
     || !allowedOrigins.includes(parsedBase.origin)
-    || (fixtureOrigin && hint && (!URL.canParse(hint) || !allowedOrigins.includes(new URL(hint).origin)))
   ) {
     return null;
   }
@@ -100,10 +99,7 @@ function balanceReader(payload: VendorAccountBalanceRequest, options: BalanceRea
   const read = async (subject: BalanceSubject): Promise<EndpointResult> => {
     const path = subject === "account" ? config.userBalancePath : config.path;
     const target = new URL(path, parsedBase.origin);
-    const authUrl = fixtureOrigin && target.origin === fixtureOrigin
-      ? new URL(path, hint || seed.baseUrl).href
-      : target.href;
-    const refusal = await authorizeSubmitDestination({ vendor, url: authUrl, carriesCredential: true });
+    const refusal = await authorizeSubmitDestination({ vendor, url: target.href, carriesCredential: true });
     if (refusal) return { status: "unavailable" };
     try {
       const response = await doFetch(target.href, {
@@ -172,7 +168,7 @@ function settingsAccountTarget(key: string) {
   const vendor = catalog.vendors.find(row => row.key === key && row.enabled);
   const record = catalog.apiKeysByVendor[key];
   if (!vendor || !record?.enabled) return null;
-  const revision = createHash("sha256").update(JSON.stringify([record, userVendorBaseUrl(vendor), vendor.credentialBinding, vendorAuthSpec(vendor)])).digest("hex");
+  const revision = createHash("sha256").update(JSON.stringify([record, configuredVendorBase(vendor), vendor.credentialBinding, vendorAuthSpec(vendor)])).digest("hex");
   return { catalog, revision };
 }
 

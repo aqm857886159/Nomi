@@ -1,9 +1,13 @@
 import { createHash } from "node:crypto";
+import { once } from "node:events";
+import http from "node:http";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { APIMART_VENDOR_SEED } from "../../catalog/apimartVendor";
 import { deriveCredentialBinding } from "../../catalog/credentialBinding";
 import type { CatalogState } from "../../catalog/types";
+import { userVendorBaseUrl } from "../../catalog/userVendorBase";
 import { setProductionRunE2eFixturePackagedState } from "../../shared/productionRunE2eFixtureGate";
+import { codeDeclaredFallbackOrigins, resetVendorBaseFallbackForTests } from "../../vendor/vendorBaseFallback";
 import { checkVendorAccountBalance, parseVendorAccountBalance, readVendorAccountBalance } from "./vendorAccountBalance";
 
 const NOW = 1_763_800_000_000;
@@ -224,99 +228,169 @@ describe("onboarding balance diagnostics", () => {
     });
   });
 
-  describe("gated E2E loopback fixture origin", () => {
+  describe("single-target authorization and isolated test transport under E2E switches", () => {
     afterEach(() => {
       vi.unstubAllEnvs();
       setProductionRunE2eFixturePackagedState(undefined);
+      resetVendorBaseFallbackForTests();
     });
 
-    it("routes candidate checks and post-save bound reads to the gated E2E loopback fixture while blocking relay, ungated loopback, packaged, and tampered bindings", async () => {
-      const loopbackFetch = vi.fn<typeof fetch>(async (input) => {
-        const url = new URL(String(input));
-        expect(url.origin).toBe("http://127.0.0.1:5555");
-        return url.pathname === "/v1/user/balance"
-          ? Response.json({ success: true, remain_credits: 52.3 })
-          : Response.json({ success: true, remain_balance: -1 });
+    function stubAllFixtureSwitches(opts: {
+      e2e: string;
+      productionFixture: string;
+      packagedFixture: string;
+      fixtureBaseUrl: string;
+      networkGuard?: string;
+      redirects?: string;
+    }) {
+      vi.stubEnv("NOMI_E2E", opts.e2e);
+      vi.stubEnv("NOMI_E2E_PRODUCTION_FIXTURE", opts.productionFixture);
+      vi.stubEnv("NOMI_E2E_PACKAGED_FIXTURE", opts.packagedFixture);
+      vi.stubEnv("NOMI_E2E_FIXTURE_BASE_URL", opts.fixtureBaseUrl);
+      vi.stubEnv("NOMI_E2E_FIXTURE_VENDOR", "apimart");
+      vi.stubEnv("NOMI_TEST_NETWORK_GUARD", opts.networkGuard ?? "0");
+      vi.stubEnv("NOMI_TEST_NETWORK_REDIRECTS", opts.redirects ?? "");
+      vi.stubEnv("NOMI_TEST_NETWORK_FIXTURE_ORIGINS", "");
+      vi.stubEnv("NOMI_WALK_ALLOW_ORIGINS", "");
+    }
+
+    it("authorizes and fetches only the official target URL via appFetch redirects while rejecting loopback or relay baseUrlHints in both dev and packaged modes", async () => {
+      const seenAuth: Array<{ path: string; auth: string }> = [];
+      const server = http.createServer((req, res) => {
+        const path = req.url ?? "/";
+        seenAuth.push({ path, auth: String(req.headers.authorization ?? "") });
+        if (path === "/v1/user/balance") {
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify({ success: true, remain_credits: 52.3 }));
+          return;
+        }
+        if (path === "/v1/balance") {
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify({ success: true, remain_balance: -1 }));
+          return;
+        }
+        res.writeHead(404).end();
       });
+      server.listen(0, "127.0.0.1");
+      await once(server, "listening");
+      const address = server.address();
+      const port = typeof address === "object" && address ? address.port : 0;
+      const loopbackOrigin = `http://127.0.0.1:${port}`;
+      const redirects = JSON.stringify(
+        codeDeclaredFallbackOrigins("apimart").map((from) => ({ from, to: loopbackOrigin })),
+      );
+      const { appFetch: realAppFetch } = await vi.importActual<typeof import("../../appFetch")>("../../appFetch");
 
-      // Ungated loopback baseUrlHint must fail closed with 0 outbound calls.
-      expect(await checkVendorAccountBalance(request, {
-        catalog: makeCatalog("http://127.0.0.1:5555", false),
-        candidateKey: "sk-ungated",
-        fetchImpl: loopbackFetch,
-      })).toEqual({ status: "unavailable" });
-      expect(loopbackFetch).not.toHaveBeenCalled();
+      try {
+        // 1. Even when all three E2E fixture switches are enabled (unpackaged and packaged),
+        //    userVendorBaseUrl switches to loopbackOrigin, yet balanceReader keeps a single official target URL
+        //    and routes to loopback strictly through appFetch's isolated test network redirect.
+        for (const [isPackaged, packagedFlag] of [[false, "0"], [true, "1"]] as const) {
+          setProductionRunE2eFixturePackagedState(isPackaged);
+          stubAllFixtureSwitches({
+            e2e: "1",
+            productionFixture: "1",
+            packagedFixture: packagedFlag,
+            fixtureBaseUrl: loopbackOrigin,
+            networkGuard: "1",
+            redirects,
+          });
+          const catalog = makeCatalog();
+          expect(userVendorBaseUrl(catalog.vendors[0])).toBe(loopbackOrigin);
 
-      setProductionRunE2eFixturePackagedState(false);
-      vi.stubEnv("NOMI_E2E", "1");
-      vi.stubEnv("NOMI_E2E_PRODUCTION_FIXTURE", "1");
-      vi.stubEnv("NOMI_E2E_FIXTURE_BASE_URL", "http://127.0.0.1:5555");
+          const inspectedTargets: string[] = [];
+          const transportFetch: typeof fetch = (input, init) => {
+            inspectedTargets.push(String(input));
+            return realAppFetch(input, init);
+          };
 
-      // Candidate check on ApimartConnectPage before key is saved.
-      const checkResult = await checkVendorAccountBalance(request, {
-        catalog: makeCatalog(undefined, false),
-        candidateKey: "sk-e2e-candidate",
-        fetchImpl: loopbackFetch,
-      });
-      expect(checkResult).toEqual({
-        status: "received",
-        checkedKeyId: createHash("sha256").update("sk-e2e-candidate").digest("hex"),
-        accountBalance: { remainCredits: 52.3, reportedBalance: null, unlimited: false },
-        keyQuota: { remainCredits: null, reportedBalance: null, unlimited: true },
-      });
-      expect(loopbackFetch).toHaveBeenCalledTimes(2);
+          const checkResult = await checkVendorAccountBalance(request, {
+            catalog: makeCatalog(undefined, false),
+            candidateKey: "sk-e2e-candidate",
+            fetchImpl: transportFetch,
+          });
+          expect(checkResult).toEqual({
+            status: "received",
+            checkedKeyId: createHash("sha256").update("sk-e2e-candidate").digest("hex"),
+            accountBalance: { remainCredits: 52.3, reportedBalance: null, unlimited: false },
+            keyQuota: { remainCredits: null, reportedBalance: null, unlimited: true },
+          });
+          expect(inspectedTargets.sort()).toEqual([
+            "https://api.apimart.ai/v1/balance",
+            "https://api.apimart.ai/v1/user/balance",
+          ]);
 
-      // Post-save readVendorAccountBalance where credentialBinding was recorded against official seed.baseUrl.
-      const boundCatalog = makeCatalog();
-      const apimartVendor = boundCatalog.vendors[0]!;
-      apimartVendor.credentialBinding = deriveCredentialBinding(apimartVendor, "2026-12-05T00:00:00.000Z");
-      const snapshot = await readVendorAccountBalance(request, {
-        catalog: boundCatalog,
-        resolveApiKey: () => "sk-e2e-saved",
-        fetchImpl: loopbackFetch,
-        now: () => NOW,
-      });
-      expect(snapshot).toEqual({
-        remainCredits: 52.3,
-        remainUsd: null,
-        unlimited: false,
-        topUpUrl: TOP_UP,
-        fetchedAt: NOW,
-      });
-      expect(loopbackFetch).toHaveBeenCalledTimes(3);
+          catalog.vendors[0]!.credentialBinding = deriveCredentialBinding(catalog.vendors[0]!, "2026-12-05T00:00:00.000Z");
+          const snapshot = await readVendorAccountBalance(request, {
+            catalog,
+            resolveApiKey: () => "sk-e2e-saved",
+            fetchImpl: transportFetch,
+            now: () => NOW,
+          });
+          expect(snapshot).toEqual({
+            remainCredits: 52.3,
+            remainUsd: null,
+            unlimited: false,
+            topUpUrl: TOP_UP,
+            fetchedAt: NOW,
+          });
+        }
+        expect(seenAuth).toHaveLength(6);
+        expect(seenAuth.every((row) => row.auth.startsWith("Bearer sk-e2e-"))).toBe(true);
 
-      // Even under gated E2E, tampered baseUrlHint or drifted auth placement must still be blocked with 0 outbound calls.
-      const blockedFetch = vi.fn<typeof fetch>();
-      const tamperedOriginCatalog = makeCatalog("https://relay.example.test");
-      tamperedOriginCatalog.vendors[0]!.credentialBinding = apimartVendor.credentialBinding;
-      expect(await readVendorAccountBalance(request, {
-        catalog: tamperedOriginCatalog,
-        resolveApiKey: () => "sk-e2e-saved",
-        fetchImpl: blockedFetch,
-      })).toBeNull();
-      expect(blockedFetch).not.toHaveBeenCalled();
+        // 2. Packaged build with NOMI_E2E_PACKAGED_FIXTURE="0" keeps userVendorBaseUrl on official origin too.
+        setProductionRunE2eFixturePackagedState(true);
+        stubAllFixtureSwitches({
+          e2e: "1",
+          productionFixture: "1",
+          packagedFixture: "0",
+          fixtureBaseUrl: loopbackOrigin,
+        });
+        expect(userVendorBaseUrl(makeCatalog().vendors[0])).toBe("https://api.apimart.ai");
 
-      const tamperedAuthCatalog = makeCatalog();
-      tamperedAuthCatalog.vendors[0]!.credentialBinding = apimartVendor.credentialBinding;
-      tamperedAuthCatalog.vendors[0]!.authType = "x-api-key";
-      tamperedAuthCatalog.vendors[0]!.authHeader = "X-Key";
-      expect(await readVendorAccountBalance(request, {
-        catalog: tamperedAuthCatalog,
-        resolveApiKey: () => "sk-e2e-saved",
-        fetchImpl: blockedFetch,
-      })).toBeNull();
-      expect(blockedFetch).not.toHaveBeenCalled();
+        // 3. Direct loopback baseUrlHint, custom relay baseUrlHint, and credentialBinding tampering
+        //    must ALWAYS fail closed with 0 outbound calls even when all three E2E switches are "1".
+        stubAllFixtureSwitches({
+          e2e: "1",
+          productionFixture: "1",
+          packagedFixture: "1",
+          fixtureBaseUrl: loopbackOrigin,
+          networkGuard: "1",
+          redirects,
+        });
+        const blockedFetch = vi.fn<typeof fetch>();
+        expect(await checkVendorAccountBalance(request, {
+          catalog: makeCatalog(loopbackOrigin, false),
+          candidateKey: "sk-loopback-hint",
+          fetchImpl: blockedFetch,
+        })).toEqual({ status: "unavailable" });
+        expect(await readVendorAccountBalance(request, {
+          catalog: makeCatalog("https://relay.example.test"),
+          resolveApiKey: () => "sk-relay",
+          fetchImpl: blockedFetch,
+        })).toBeNull();
 
-      // Packaged build without NOMI_E2E_PACKAGED_FIXTURE=1 must never route to loopback fixture.
-      setProductionRunE2eFixturePackagedState(true);
-      const officialFetch = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ success: true, remain_credits: 9 }));
-      await readVendorAccountBalance(request, {
-        catalog: boundCatalog,
-        resolveApiKey: () => "sk-live",
-        fetchImpl: officialFetch,
-      });
-      expect(officialFetch).toHaveBeenCalledTimes(1);
-      expect(String(officialFetch.mock.calls[0]![0])).toBe("https://api.apimart.ai/v1/user/balance");
+        const tamperedOriginCatalog = makeCatalog("https://relay.example.test");
+        tamperedOriginCatalog.vendors[0]!.credentialBinding = deriveCredentialBinding(makeCatalog().vendors[0]!, "2026-12-05T00:00:00.000Z");
+        expect(await readVendorAccountBalance(request, {
+          catalog: tamperedOriginCatalog,
+          resolveApiKey: () => "sk-tampered-origin",
+          fetchImpl: blockedFetch,
+        })).toBeNull();
+
+        const tamperedAuthCatalog = makeCatalog();
+        tamperedAuthCatalog.vendors[0]!.credentialBinding = deriveCredentialBinding(tamperedAuthCatalog.vendors[0]!, "2026-12-05T00:00:00.000Z");
+        tamperedAuthCatalog.vendors[0]!.authType = "x-api-key";
+        tamperedAuthCatalog.vendors[0]!.authHeader = "X-Key";
+        expect(await readVendorAccountBalance(request, {
+          catalog: tamperedAuthCatalog,
+          resolveApiKey: () => "sk-tampered-auth",
+          fetchImpl: blockedFetch,
+        })).toBeNull();
+        expect(blockedFetch).not.toHaveBeenCalled();
+      } finally {
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+      }
     });
   });
 });

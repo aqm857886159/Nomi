@@ -19,16 +19,11 @@ function fixtureVendorKey(): string {
   return String(process.env.NOMI_E2E_FIXTURE_VENDOR || "apimart").trim() || "apimart";
 }
 
-/** 仅在 Gated E2E 回环门全开且命中夹具点名供应商时返回本机回环 origin；其余一律 undefined。 */
-export function userVendorFixtureOrigin(vendor: { key?: string } | null | undefined): string | undefined {
-  return vendor?.key && vendor.key === fixtureVendorKey()
-    ? productionFixtureBaseOriginFromEnv(process.env)
-    : undefined;
-}
-
 /** 用户这条连接的 base（无尾斜杠）；没填 = 空串。 */
 export function userVendorBaseUrl(vendor: { key?: string; baseUrlHint?: string | null } | null | undefined): string {
-  const fixture = userVendorFixtureOrigin(vendor);
+  const fixture = vendor?.key && vendor.key === fixtureVendorKey()
+    ? productionFixtureBaseOriginFromEnv(process.env)
+    : undefined;
   if (fixture) return fixture;
   return String(vendor?.baseUrlHint ?? "").trim().replace(/\/+$/, "");
 }

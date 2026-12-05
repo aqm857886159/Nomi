@@ -51,6 +51,7 @@ import {
 import { uiText } from './full-walk/invariants.mjs'
 
 const { SHELL_TOPBAR_HEIGHT } = tsxRequire('../../src/ui/app-shell/shellGeometry.ts', import.meta.url)
+const { codeDeclaredFallbackOrigins } = tsxRequire('../../electron/vendor/vendorBaseFallback.ts', import.meta.url)
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const boardPreviewDir = path.join(repoRoot, 'docs/design/boards/2026-11-07-onboarding/preview')
 const evidenceDir = path.join(repoRoot, 'docs/evidence/2026-11-24-t5-onboarding-s7b')
@@ -231,12 +232,9 @@ try {
       NOMI_TEST_NETWORK_GUARD: '1',
       NOMI_WALK_ALLOW_ORIGINS: '',
       NOMI_TEST_NETWORK_REDIRECTS: JSON.stringify(
-        ['apimart.ai', 'apib.ai', 'aiuxu.com', 'aishuch.com'].map((domain) => ({ from: `https://api.${domain}`, to: loopback.baseURL })),
+        codeDeclaredFallbackOrigins('apimart').map((from) => ({ from, to: loopback.baseURL })),
       ),
       NOMI_LAB_TRUSTED_PRIVATE_ORIGINS: loopback.baseURL,
-      NOMI_E2E_PRODUCTION_FIXTURE: '1',
-      NOMI_E2E_FIXTURE_BASE_URL: loopback.baseURL,
-      NOMI_E2E_FIXTURE_API_KEY: '',
     },
   })
   const { app, win } = launched
