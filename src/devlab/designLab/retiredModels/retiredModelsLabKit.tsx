@@ -162,17 +162,17 @@ const MODEL_TRIGGER = '[data-bar-segment="model-params"] button'
 const BEFORE_TABLE_SUFFIX = '~before-retirement-table'
 
 /**
- * 今天：现役节点本体 + 老用户夹具 meta + 真实目录。`open` = 点开模型菜单；`error` = 上次生成撞上「已下线」。
+ * 今天：现役节点本体 + 老用户夹具 meta + 真实目录。`open` = 点开模型菜单；`error` = 上次生成撞上「已下线」；`after` = 改后（命中下架表）。
  */
-export function RetiredNodeTodayStage({ caseId, open = false, error = false, locale = 'zh-CN', phase = 'today' }: {
+export function RetiredNodeTodayStage({ caseId, open = false, error = false, locale = 'zh-CN', after = false }: {
   caseId: RetiredNodeCase
   open?: boolean
   error?: boolean
   locale?: 'zh-CN' | 'en'
-  phase?: 'today' | 'after'
+  after?: boolean
 }): JSX.Element {
   const localeApplied = useLocale(locale)
-  const node = useSeededRetiredNode(caseId, error, undefined, phase === 'today')
+  const node = useSeededRetiredNode(caseId, error, undefined, !after)
   const stageRef = React.useRef<HTMLDivElement>(null)
   const live = Boolean(node && localeApplied)
   useSettleThenClick(stageRef, error ? null : open ? MODEL_TRIGGER : null, !error)
@@ -205,7 +205,7 @@ export function RetiredComposerAfterStage({ caseId, open = false, locale = 'zh-C
   open?: boolean
   locale?: 'zh-CN' | 'en'
 }): JSX.Element {
-  return <RetiredNodeTodayStage caseId={caseId} open={open} locale={locale} phase="after" />
+  return <RetiredNodeTodayStage caseId={caseId} open={open} locale={locale} after />
 }
 
 /**
