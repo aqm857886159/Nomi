@@ -57,6 +57,7 @@ test('第一段 / 第二段逐类并排：被挡住从 2 到 0、背后有弹层
     assert.deepEqual(cmp.byReason['被挡住'], { stage1: 2, stage2: 0 })
     assert.deepEqual(cmp.byReason['snap 里没有'], { stage1: 1, stage2: 0 })
     assert.deepEqual(cmp.byReason['在滚动区外'], { stage1: 0, stage2: 1 })
+    assert.deepEqual(cmp.byDetail['snap 里没有（回到这一屏后它不见了）'], { stage1: 1, stage2: 0 })
     assert.deepEqual(cmp.unreached, { stage1: 3, stage2: 1 })
     assert.deepEqual(cmp.behindLayer, { stage1: 0, stage2: 2 })
   } finally {

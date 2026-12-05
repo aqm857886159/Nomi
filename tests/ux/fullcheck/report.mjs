@@ -70,6 +70,7 @@ export function summarizeWorld(dir) {
       verdicts: count(rows.filter((r) => r.clicked), (r) => r.verdict ?? '未判'),
       skipped: count(rows.filter((r) => r.skip && !isModeSkip(r)), (r) => reasonClass(r.skip)),
       unreachedByReason: count(rows.filter(isUnreached), (r) => reasonClass(r.unreached)),
+      unreachedByDetail: count(rows.filter(isUnreached), (r) => String(r.unreached ?? '未知')),
       problems: count(rows.flatMap(problemClasses), (p) => p),
       netFailures: { total: netFailures.length, byStatus: count(netFailures, (f) => String(f.status ?? f.errorText ?? '未知')), samples: netFailures.slice(0, 20) },
       hoveredFirst: rows.filter((r) => r.hoveredFirst).length,
@@ -83,11 +84,13 @@ export function summarizeWorld(dir) {
 /** 第一段 / 第二段同格同世界并排：按「没到达的原因」逐类比，外加点了几个。 */
 export function compareWorld(stage1, stage2) {
   const reasons = [...new Set([...Object.keys(stage1.unreachedByReason ?? {}), ...Object.keys(stage2.unreachedByReason ?? {})])].sort()
+  const details = [...new Set([...Object.keys(stage1.unreachedByDetail ?? {}), ...Object.keys(stage2.unreachedByDetail ?? {})])].sort()
   return {
     clicked: { stage1: stage1.clicked, stage2: stage2.clicked },
     unreached: { stage1: stage1.unreached ?? Object.values(stage1.unreachedByReason ?? {}).reduce((a, b) => a + b, 0), stage2: stage2.unreached },
     behindLayer: { stage1: stage1.behindLayer ?? 0, stage2: stage2.behindLayer },
     byReason: Object.fromEntries(reasons.map((reason) => [reason, { stage1: stage1.unreachedByReason?.[reason] ?? 0, stage2: stage2.unreachedByReason?.[reason] ?? 0 }])),
+    byDetail: Object.fromEntries(details.map((detail) => [detail, { stage1: stage1.unreachedByDetail?.[detail] ?? 0, stage2: stage2.unreachedByDetail?.[detail] ?? 0 }])),
   }
 }
 
