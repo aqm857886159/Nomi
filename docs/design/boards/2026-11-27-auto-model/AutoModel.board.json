@@ -71,6 +71,7 @@
     { "place": "画布节点生成框左下的模型名和下拉", "files": ["src/workbench/generationCanvas/nodes/LazyNodeGenerationComposer.tsx", "src/workbench/generationCanvas/nodes/composerAnchor.tsx"], "board": "AutoModel", "element": "node.model-chip-auto" }
   ],
   "appearsInExcluded": [
+    { "file": "src/devlab/designLab/retiredModels/retiredModelsLabKit.tsx", "reason": "设计实验室「旧模型下架」拍板稿屏（RetiredModels 板），复用同一组件出图，不是创作者看得到的另一处" },
     { "file": "src/devlab/designLab/nodeComposerBar/nodeComposerB3LabKit.tsx", "reason": "设计实验室的生成框样张屏，复用同一组件；模型名跟着组件走，不单独出图" },
     { "file": "src/devlab/designLab/nodeComposerBar/nodeComposerBarLabKit.tsx", "reason": "同上，设计实验室样张屏" },
     { "file": "src/devlab/designLab/nodeComposerBar/yieldHistoryLab.tsx", "reason": "设计实验室的让位历史屏，不展示模型名" }

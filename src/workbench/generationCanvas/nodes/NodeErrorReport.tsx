@@ -11,7 +11,7 @@ import { MODEL_ACCESS_ENTRY } from '../../../../electron/shared/contracts/modelA
 import { useTranslation } from 'react-i18next'
 import { IconClockSearch, IconListCheck, IconListDetails, IconRefresh, IconReplace, IconSettings, IconWand, IconX } from '@tabler/icons-react'
 import { cn } from '../../../utils/cn'
-import { WorkbenchButton } from '../../../design'
+import { NomiOverflowRow, TooltipProvider, WorkbenchButton, type NomiOverflowRowGroup } from '../../../design'
 import { isKnownVendor } from '../../../config/knownVendors'
 import { notifyModelOptionsRefresh } from '../../../config/modelCatalogCache'
 import { getDesktopBridge } from '../../../desktop/bridge'
@@ -21,6 +21,7 @@ import { nodeSelectedModelAddress } from './controls/parameterControlModel'
 import { generationFailureActions } from '../../observability/generationFailureActions'
 import { narrateErrorActionLabel, narrateModelKind, type GenerationErrorAction } from '../../observability/narrate'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
+import { copyFailureDetails } from './copyFailureDetails'
 import { CopyDetailsButton, ProviderMessageNote, TechnicalDetailsBlock, TechnicalDetailsToggle } from './NodeFailureDetails'
 import { stageForGenerationError } from '../../../ui/community/feedbackTypes'
 import { builtinVendorKeyOfKey } from '../../../../electron/shared/builtinVendorIdentity'
@@ -29,6 +30,9 @@ import { useSameCapabilityAlternative } from './useSameCapabilityAlternative'
 import { productionMetaOf } from '../model/productionMeta'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { reopenRecoverableNode } from '../runner/recoverTaskActions'
+
+/** 动作既从行内按钮点（带事件，要拦冒泡防选中节点），也从「⋯」菜单点（没有事件）。 */
+type StopEvent = { stopPropagation: () => void }
 
 const ACTION_ICON: Record<GenerationErrorAction, typeof IconRefresh> = {
   retry: IconRefresh,
@@ -64,6 +68,7 @@ export function NodeErrorReport({
   nodeId,
   run,
   summaryVisible = true,
+  retiredSuccessor,
 }: {
   message: string
   /**
@@ -80,14 +85,23 @@ export function NodeErrorReport({
   meta?: Record<string, unknown>
   /** 失败卡挂在哪个节点上（「换成同能力的另一个」要读它的种类、请求类型和当前模型）。 */
   nodeId?: string
+  /**
+   * 「已下线」那一类的后继（下架表 `electron/shared/modelRetirement.ts` 的 successor，且它此刻在目录里）：
+   * 主按钮写「换成 〈后继名〉」，点一下只换不跑（2026-10-06「换模型要点一下才换」）；这一类仍不给次动作（ACTION_BY_KIND
+   * secondary: null —— 想挑别的，模型格就在节点底栏上，再加一颗「换个模型」只会把动作行挤成两行）；
+   * 说明换成「X 能做它能做的事；换过去不会自动生成」。不传或不是这一类 = 原样（主按钮「换个模型」）。
+   */
+  retiredSuccessor?: { label: string; apply: () => void }
 }): JSX.Element {
   const { t } = useTranslation()
   const report = generationFailureActions(message, { ...run, productionRunId: productionMetaOf({ meta })?.runId })
   const unknownResult = report.primary === 'release-regenerate'
   const showSummary = summaryVisible
   const taskId = run?.taskId
-  const hint = report.hint
-  const reportPrimary = report.primary
+  // 已下线且有后继：主动作换成「换成 〈后继〉」（与上游不可用那一类同一颗钮、同一个词）。
+  const successorTarget = report.kind === 'model-retired' ? retiredSuccessor ?? null : null
+  const hint = successorTarget ? t('generationCommon.observability.error.modelRetired.hintSuccessor', { model: successorTarget.label }) : report.hint
+  const reportPrimary: GenerationErrorAction = successorTarget ? 'switch-same-capability' : report.primary
   const reportSecondary = report.secondary
   // 自定义调用入口目标：节点当前模型属于「自定义/中转家」才给（内置家各有专属通道，不添噪音）。
   const customCallTarget = React.useMemo(() => {
@@ -103,8 +117,8 @@ export function NodeErrorReport({
   }, [meta, report.kind])
 
   const handleOpenCustomCall = React.useCallback(
-    (event: React.MouseEvent) => {
-      event.stopPropagation()
+    (event?: StopEvent) => {
+      event?.stopPropagation()
       if (!customCallTarget) return
       setPendingCustomCallIntent({ vendorKey: customCallTarget.vendorKey, modelKey: customCallTarget.modelKey })
       window.dispatchEvent(new CustomEvent('nomi-open-model-catalog'))
@@ -115,16 +129,16 @@ export function NodeErrorReport({
   const rootRef = React.useRef<HTMLDivElement>(null)
 
   const handleRetry = React.useCallback(
-    (event: React.MouseEvent) => {
-      event.stopPropagation()
+    (event?: StopEvent) => {
+      event?.stopPropagation()
       onRetry?.()
     },
     [onRetry],
   )
 
   const handleDismiss = React.useCallback(
-    (event: React.MouseEvent) => {
-      event.stopPropagation()
+    (event?: StopEvent) => {
+      event?.stopPropagation()
       onDismiss?.()
     },
     [onDismiss],
@@ -137,17 +151,19 @@ export function NodeErrorReport({
    */
   // 上游不可用：同能力里此刻可用的另一个（只在这一类错误时算，别的错误不读模型清单）。
   const sameCapability = useSameCapabilityAlternative(report.kind === 'model-unavailable-upstream' ? nodeId : undefined)
+  const switchTarget = successorTarget ?? (sameCapability ? { label: sameCapability.option.label, apply: sameCapability.apply } : null)
   const handleSwitchSameCapability = React.useCallback(
-    (event: React.MouseEvent) => {
-      event.stopPropagation()
-      sameCapability?.apply()
+    (event?: StopEvent) => {
+      event?.stopPropagation()
+      const target = successorTarget ?? sameCapability
+      target?.apply()
     },
-    [sameCapability],
+    [successorTarget, sameCapability],
   )
 
   const handleSwitchModel = React.useCallback(
-    (event: React.MouseEvent) => {
-      event.stopPropagation()
+    (event?: StopEvent) => {
+      event?.stopPropagation()
       const nodeRoot = rootRef.current?.closest('[data-node-id]')
       const trigger = nodeRoot?.querySelector<HTMLElement>(`[aria-label="${t('generationCommon.parameters.model')}"]`)
       trigger?.scrollIntoView({ block: 'nearest' })
@@ -157,20 +173,20 @@ export function NodeErrorReport({
   )
 
   /** 「去模型接入」原地打开设置 › 模型，保持画布上下文不跳离。 */
-  const handleOpenModelAccess = React.useCallback((event: React.MouseEvent) => {
-    event.stopPropagation()
+  const handleOpenModelAccess = React.useCallback((event?: StopEvent) => {
+    event?.stopPropagation()
     window.dispatchEvent(new CustomEvent('nomi-open-settings', { detail: { tab: 'models' } }))
   }, [])
 
   // 画布任务（不是制作 Run）且节点记着这次的 taskId：才回得到可找回面板。
   const canvasRetrievable = Boolean(nodeId && taskId?.trim() && !productionMetaOf({ meta })?.runId)
-  const handleOpenRecoverable = React.useCallback((event: React.MouseEvent) => {
-    event.stopPropagation()
+  const handleOpenRecoverable = React.useCallback((event?: StopEvent) => {
+    event?.stopPropagation()
     if (nodeId) reopenRecoverableNode(nodeId)
   }, [nodeId])
 
-  const handleReconcile = React.useCallback((event: React.MouseEvent) => {
-    event.stopPropagation()
+  const handleReconcile = React.useCallback((event?: StopEvent) => {
+    event?.stopPropagation()
     const runId = productionMetaOf({ meta })?.runId
     withProjectAction((project) => {
       void revealNotificationTarget({ projectId: project.binding.projectId, ...(runId ? { runId } : {}), taskCenter: true })
@@ -191,8 +207,8 @@ export function NodeErrorReport({
   }, [meta, report])
 
   const handleFixModelKind = React.useCallback(
-    (event: React.MouseEvent) => {
-      event.stopPropagation()
+    (event?: StopEvent) => {
+      event?.stopPropagation()
       if (!kindFixTarget) return
       const retype = getDesktopBridge()?.modelCatalog.retypeModel
       if (!retype) {
@@ -219,17 +235,17 @@ export function NodeErrorReport({
     [kindFixTarget, onRetry],
   )
 
-  const actionHandlers: Record<GenerationErrorAction, ((event: React.MouseEvent) => void) | undefined> = {
+  const actionHandlers: Record<GenerationErrorAction, ((event?: StopEvent) => void) | undefined> = {
     retry: onRetry ? handleRetry : undefined,
     'switch-model': handleSwitchModel,
-    'switch-same-capability': sameCapability ? handleSwitchSameCapability : undefined,
+    'switch-same-capability': switchTarget ? handleSwitchSameCapability : undefined,
     'open-model-access': handleOpenModelAccess,
     'fix-model-kind': kindFixTarget ? handleFixModelKind : undefined,
     reconcile: handleReconcile,
     'view-task': handleReconcile,
     'open-recoverable': canvasRetrievable ? handleOpenRecoverable : undefined,
     // 画布在继续时向主进程查询占用；制作镜沿用元数据里的 Run。
-    'release-regenerate': nodeId ? (event: React.MouseEvent) => { event.stopPropagation(); void confirmAndRunNode(nodeId, { initiator: 'user', resend: true }) } : undefined,
+    'release-regenerate': nodeId ? (event?: StopEvent) => { event?.stopPropagation(); void confirmAndRunNode(nodeId, { initiator: 'user', resend: true }) } : undefined,
   }
   // 主动作点不了（例：同能力里没有另一个）时退到次动作，再不行才去模型接入。
   // 「已提交、没取回」那一类的去处按任务来源分：制作 Run 去「查看制作任务」（任务中心里那一笔）；画布任务回到可找回面板
@@ -238,10 +254,10 @@ export function NodeErrorReport({
   const primaryAction = actionHandlers[sourcePrimary] ? sourcePrimary : reportSecondary && actionHandlers[reportSecondary] ? reportSecondary : 'open-model-access'
   const secondaryAction = reportSecondary && reportSecondary !== primaryAction && actionHandlers[reportSecondary] ? reportSecondary : null
   // 「改成图片」要点出改成**哪个**类型，否则按钮只是「改类型」——用户还得自己再想一步。
-  const actionLabelParams: Record<string, string> | undefined = kindFixTarget ? { kind: narrateModelKind(kindFixTarget.requested) } : sameCapability ? { model: sameCapability.option.label } : undefined
+  const actionLabelParams: Record<string, string> | undefined = kindFixTarget ? { kind: narrateModelKind(kindFixTarget.requested) } : switchTarget ? { model: switchTarget.label } : undefined
 
-  const handleFeedback = React.useCallback((event: React.MouseEvent) => {
-    event.stopPropagation()
+  const handleFeedback = React.useCallback((event?: StopEvent) => {
+    event?.stopPropagation()
     const { vendorKey, modelKey } = nodeSelectedModelAddress(meta)
     window.dispatchEvent(new CustomEvent('nomi-open-feedback-share', {
       detail: {
@@ -257,6 +273,46 @@ export function NodeErrorReport({
       },
     }))
   }, [meta, report.kind, report.providerMessage, report.reason])
+
+  const toggleRaw = React.useCallback(() => setShowRaw((value) => !value), [])
+  const secondaryLabel = secondaryAction
+    ? (unknownResult && secondaryAction === 'reconcile' ? t('generationCommon.observability.action.reconcile.main') : narrateErrorActionLabel(secondaryAction, 'secondary', actionLabelParams))
+    : ''
+  const secondaryHandler = secondaryAction ? actionHandlers[secondaryAction] : undefined
+  const detailGroups: NomiOverflowRowGroup[] = [{
+    id: 'failure-details',
+    items: [
+      // 次动作排第一：同优先级时靠后的先收，所以它最后才进「⋯」（英文 240 窄卡「Set to image and retry · Switch model」一行放不下）。
+      ...(secondaryAction && secondaryHandler ? [{
+        id: 'secondary',
+        node: (
+          <button type="button" onClick={secondaryHandler} className="shrink-0 whitespace-nowrap text-caption text-nomi-ink-40 hover:text-nomi-ink">
+            {secondaryLabel}
+          </button>
+        ),
+        menuItem: { label: secondaryLabel, onSelect: () => secondaryHandler() },
+      }] : []),
+      {
+        id: 'copy',
+        node: <CopyDetailsButton raw={report.raw} />,
+        menuItem: { label: t('generationCommon.error.copyDetails'), onSelect: () => { void copyFailureDetails(report.raw) } },
+      },
+      {
+        id: 'feedback',
+        node: (
+          <button type="button" onClick={handleFeedback} className="shrink-0 whitespace-nowrap text-caption text-nomi-ink-40 hover:text-nomi-ink">
+            {t('generationCommon.error.feedback')}
+          </button>
+        ),
+        menuItem: { label: t('generationCommon.error.feedback'), onSelect: () => handleFeedback() },
+      },
+      {
+        id: 'technical',
+        node: <TechnicalDetailsToggle open={showRaw} onToggle={toggleRaw} />,
+        menuItem: { kind: 'checkbox', label: t('generationCommon.error.technicalDetails'), checked: showRaw, onCheckedChange: toggleRaw },
+      },
+    ],
+  }]
 
   return (
     <div
@@ -329,10 +385,12 @@ export function NodeErrorReport({
       {/* 主动作按类型走（narrate 的 ACTION_BY_KIND）：确定性失败给「换个模型/去模型接入」，
           偶发失败才给「重试」。以前一律红「重试」，和「重试还会是同样结果」的文案自相矛盾。
 
-          flex-wrap + 每颗 shrink-0 whitespace-nowrap：不加的话 flex 会压缩次要按钮，把文案**从词中间
-          断开**成「换个模/型」「复制详/情」（2026-08-11 走查截图实拍）。几何断言抓不到它——没有溢出、
-          没有越界，只是难看得像坏了。窄处该做的是整颗换行，不是把字劈两半（AssistantErrorCard 同款处理）。 */}
-      <div className="flex flex-wrap items-center gap-2">
+          这一排**只占一行、永不出卡**（2026-12-05 旧模型下架拍板稿：长主按钮「换成 Suno Sounds V6」在 80 高的音频条上
+          把「技术详情」挤出卡外，图片卡上挤成两行）。只有主动作永不让位；「次动作 · 复制详情 · 反馈问题 · 技术详情」交给
+          设计系统唯一的「放不下就收」——`NomiOverflowRow`（量出来放不下才从右往左收进「⋯」，不按卡宽写断点）。
+          放得下时与原来一模一样：每颗之间 8px（项自带 pr-1 + 这里 mr-1），「技术详情」靠右（ml-auto）。
+          每颗仍是 shrink-0 whitespace-nowrap：窄处整颗收起，不把字劈两半（2026-08-11「换个模/型」）。 */}
+      <div className="flex items-center gap-2">
         {(() => {
           const PrimaryIcon = ACTION_ICON[primaryAction]
           const label = narrateErrorActionLabel(primaryAction, 'primary', actionLabelParams)
@@ -348,21 +406,14 @@ export function NodeErrorReport({
             </WorkbenchButton>
           )
         })()}
-        {secondaryAction ? (
-          <button
-            type="button"
-            onClick={actionHandlers[secondaryAction]}
-            className="shrink-0 whitespace-nowrap text-caption text-nomi-ink-40 hover:text-nomi-ink"
-          >
-            {unknownResult && secondaryAction === 'reconcile' ? t('generationCommon.observability.action.reconcile.main') : narrateErrorActionLabel(secondaryAction, 'secondary', actionLabelParams)}
-          </button>
-        ) : null}
-        <CopyDetailsButton raw={report.raw} />
-        <button type="button" onClick={handleFeedback} className="shrink-0 whitespace-nowrap text-caption text-nomi-ink-40 hover:text-nomi-ink">
-          {t('generationCommon.error.feedback')}
-        </button>
-        <div className="min-w-0 flex-1" />
-        <TechnicalDetailsToggle open={showRaw} onToggle={() => setShowRaw((value) => !value)} />
+        <TooltipProvider delayDuration={120}>
+          <NomiOverflowRow
+            groups={detailGroups}
+            overflowLabel={t('generationCommon.error.moreActions')}
+            overflowButtonClassName="size-6"
+            className="[&>[data-overflow-item=secondary]>*]:mr-1 [&>[data-overflow-item=copy]>*]:mr-1 [&>[data-overflow-item=feedback]>*]:mr-1 [&>[data-overflow-item=technical]]:ml-auto [&>[data-overflow-item=technical]]:pr-0 [&>[data-overflow-menu]]:ml-auto"
+          />
+        </TooltipProvider>
       </div>
     </div>
   )

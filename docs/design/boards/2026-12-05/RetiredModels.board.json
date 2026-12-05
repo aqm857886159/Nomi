@@ -1,0 +1,350 @@
+{
+  "$comment": "旧模型下架（2026-12-05）三处可见改动的拍板稿：节点模型格、失败卡、设置「默认生成模型」。小改动档：跳过 Claude Design，直接生产组件搭 + 设计实验室出图（screen retired-models，走查 tests/ux/design-lab-retired-models.walk.mjs）。第 2 轮：改后格用真节点 + 生产生成框外壳（节点模型格的生产接线 NodeParameterControls 已在工作树里），失败卡底栏收成一行（NomiOverflowRow）。",
+  "board": "RetiredModels",
+  "stage": "built",
+  "approval": {
+    "status": "待拍板",
+    "canvas": "仓库内：本目录 preview/*.png（设计实验室用生产组件渲染，26 格 + _contact-sheet.png）",
+    "source": "协调会话派工 2026-12-05（下架名单 docs/plan/2026-12-05-retire-old-models.md 用户已拍板；样子待拍板）"
+  },
+  "artboards": [
+    "retired-01-image-today",
+    "retired-02-image-today-menu",
+    "retired-03-image-after",
+    "retired-04-image-after-menu",
+    "retired-05-audio-today",
+    "retired-06-audio-today-menu",
+    "retired-07-audio-after",
+    "retired-08-audio-after-menu",
+    "retired-09-image-after-en",
+    "retired-10-image-after-menu-en",
+    "retired-11-sfx-after-en",
+    "retired-12-image-after-dark",
+    "retired-13-image-fail-today",
+    "retired-14-image-fail-after",
+    "retired-15-audio-fail-today",
+    "retired-16-audio-fail-after",
+    "retired-17-image-fail-after-en",
+    "retired-18-audio-fail-after-dark",
+    "retired-19-fail-no-successor",
+    "retired-20-image-fail-narrow-en",
+    "retired-21-sfx-fail-strip-en",
+    "retired-22-image-fail-narrow-en-more",
+    "retired-23-settings-today",
+    "retired-24-settings-after",
+    "retired-25-settings-after-en",
+    "retired-26-settings-after-dark"
+  ],
+  "designIntent": "老节点 / 老偏好里记着的模型下架后，照实说出「原来用的是谁、它已下线」，有后继就给一颗「换成 〈后继〉」，点一下才换、不自动跑、不自动改偏好（2026-10-06「换模型要点一下才换」）。今天的样子是把下架行当成「不在目录」：模型格悄悄印成「自动 · X」，创作者不知道自己原来选的模型没了。原名只从下架表 electron/shared/modelRetirement.ts 的 label 读，后继名只从目录现役行 labelZh 读，两处都不另写名字。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "LibTV",
+      "absent": "2026-12-05 查了 https://www.liblib.tv/feature-updates 更新日志全文：没有任何模型下线 / 下架公告，也没写老画布节点上的旧模型怎么显示或迁移；应用内要登录，本线未登录查看。同登记表里 TapNow / 即梦 / 可灵 的公开帮助页本线未逐一查（缺口）。"
+    },
+    {
+      "url": "https://helpx.adobe.com/creative-cloud/apps/generative-ai/model-deprecation.html",
+      "takeaway": "Adobe 维护一张「生成模型退役表」，每行模型名 + 日期 + Deprecated / Removed；社区里有用户反映 Firefly 网页的选择器里 Gemini 2.5（Nano Banana）没了，只能复制旧作品的设置才能接着用它，Nano Banana 2 / Pro 仍在。",
+      "decisionImpact": "照它「先弃用、后移除，一张表管名字和日期」做：我们的下架表同样是唯一声明处，并带 label 让老节点能说出原名；不走「复制旧设置还能偷偷用」这条暗路——选择器里下架行置灰不可选（retired.node-model-row），有后继给明确的「换成」。"
+    },
+    {
+      "url": "https://www.krea.ai/docs/developers/deprecations.md",
+      "takeaway": "Krea 每个弃用模型都点名 replacement（sora-2 例外：没有直接替代就不点名），410 视为终态「重试也没用」；迁移不自动，要调用方自己改 model。",
+      "decisionImpact": "失败卡：有后继时主按钮写「换成 〈后继〉」并在提示里说「重试也没用」；没后继（Imagen 4）不硬凑替代、维持「换个模型」；换不自动发生（retired.fail-switch-successor 只改节点模型，不起生成）。"
+    },
+    {
+      "url": "https://help.runwayml.com/hc/en-us/articles/50313449637523-Sora-Deprecation",
+      "takeaway": "Runway 下线托管的 Sora 2 / Sora 2 Pro 时单独发帮助页，写清下线时刻并单列「Your existing work」一节说明老作品怎么办（正文 403 未读到，仅见标题与摘要）。",
+      "decisionImpact": "老作品（老节点、老偏好）是下架时必须单独回答的一块：本板三处都只针对「已经记着下架模型」的老数据，新建节点不出现下架模型。"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "模型格原名 + 「已下线」小标",
+      "max": "最长下架原名「Suno Sounds V5.5」+ 英文「Removed」",
+      "source": "electron/shared/modelRetirement.ts 的 label（本批最长）",
+      "layout": "胶囊随字变宽，生成框 600 宽内一行放得下（retired-11）；外壳与今天同一个生产生成框，01 / 03 只有胶囊区像素不同",
+      "board": "RetiredModels",
+      "element": "retired.node-model-chip"
+    },
+    {
+      "where": "失败卡主按钮 · 最窄图片节点",
+      "max": "节点宽 240（MIN_NODE_WIDTH）· 英文「Use Nano Banana 2」",
+      "source": "nodeSizing MIN_NODE_WIDTH=240；后继名取目录 labelZh",
+      "layout": "底栏不换行：主按钮整颗不劈字，复制详情 / 反馈 / 技术详情按实量从右往左收进「⋯」（NomiOverflowRow）；240 宽时三颗都进「⋯」（retired-20，菜单展开见 retired-22）。英文原写法「Switch to Nano Banana 2」按钮 190、底栏内宽 206，连「⋯」都放不下，故英文改「Use 〈后继〉」",
+      "board": "RetiredModels",
+      "element": "retired.fail-switch-successor"
+    },
+    {
+      "where": "失败卡主按钮 · 音频条",
+      "max": "音频条固定约 420×80 · 最长后继名英文「Use Suno Sounds V6」/ 中文「换成 Suno Sounds V6」",
+      "source": "resolveNodeVisualSize（音频条不吃节点宽）",
+      "layout": "一行，放不下的「技术详情」收进「⋯」、不出卡（retired-21）；中文「换成 Suno V6」三颗都放得下、与今天同排法（retired-16 / 18）",
+      "board": "RetiredModels",
+      "element": "retired.fail-switch-successor"
+    },
+    {
+      "where": "设置默认图片模型触发器",
+      "max": "英文「Removed · using Auto (GPT Image 2.6 Sunburst)」",
+      "source": "settings.ai.defaultModels.retired + 自动模型最长显示名",
+      "layout": "516 宽设置卡（设计实验室 AutoModel 板同宽）里触发器一行放得下；「换成 / Use」钮在触发器正下方同列右对齐（retired-25）。初稿把钮放在左侧副标下，实量与触发器叠角 6px，已改",
+      "board": "RetiredModels",
+      "element": "retired.settings-trigger-label"
+    },
+    {
+      "where": "失败卡底栏 · 主动作 + 次动作都长",
+      "max": "240 宽英文「Set to image and retry」+「Switch model」；音频条英文「Use Suno Sounds V6」",
+      "source": "generationCommon.observability.action（fixModelKind / switchModel / switchSameCapability）；nodeSizing MIN_NODE_WIDTH=240",
+      "layout": "主动作整颗留着；次动作排在可收项第一、最后才进「⋯」；其余从右往左收，一行不出卡（retired-20 / 21 / 22）",
+      "board": "RetiredModels",
+      "element": "retired.fail-footer-overflow"
+    }
+  ],
+  "elements": [
+    {
+      "id": "retired.node-model-chip",
+      "artboard": "retired-03-image-after",
+      "region": "节点生成框底栏模型胶囊",
+      "label": "老节点记着下架模型时，胶囊写原名（下架表 label）+ 红色「已下线 / Removed」小标，不再印「自动 · X」",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "long-text"
+      ],
+      "source": "协调派工 2026-12-05 第 (1) 处",
+      "component": "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx（retiredModel prop → triggerBadge）；接线 NodeParameterControls.tsx 读 retiredModelFor",
+      "status": "in-progress",
+      "owner": "retired-models-board（claude/retire-old-models-list，接线前待拍板）",
+      "anchor": "[data-board=\"retired.node-model-chip\"]"
+    },
+    {
+      "id": "retired.node-model-row",
+      "artboard": "retired-04-image-after-menu",
+      "region": "模型下拉第一行",
+      "label": "下拉顶上一行置灰的原名 +「已下线」，带勾、不可选；下面是现役模型（新节点仍选不到下架模型）",
+      "change": "added",
+      "states": [
+        "disabled",
+        "zh-en",
+        "dark"
+      ],
+      "source": "协调派工 2026-12-05 第 (1) 处",
+      "component": "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx（RETIRED_MODEL_VALUE 置灰行）",
+      "status": "in-progress",
+      "owner": "retired-models-board（claude/retire-old-models-list，接线前待拍板）",
+      "anchor": "[data-board=\"retired.node-model-row\"]"
+    },
+    {
+      "id": "retired.fail-switch-successor",
+      "artboard": "retired-14-image-fail-after",
+      "region": "节点失败卡主按钮",
+      "label": "model-retired 失败且有后继：提示写「重试也没用，〈后继〉逐项包含它；换不会起生成」，主按钮「换成 〈后继〉/ Use 〈后继〉」点了只改节点模型；无后继（Imagen 4）维持「换个模型」；这时不再给次按钮。底栏永远一行：复制详情 / 反馈 / 技术详情放不下时从右往左收进「⋯」菜单（技术详情在菜单里是可勾选项），放得下时与今天像素一致（13 / 15 / 19）",
+      "change": "changed",
+      "states": [
+        "error",
+        "zh-en",
+        "dark",
+        "narrow",
+        "long-text"
+      ],
+      "source": "协调派工 2026-12-05 第 (2) 处",
+      "component": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx（retiredSuccessor prop → switch-same-capability；底栏 NomiOverflowRow）",
+      "status": "in-progress",
+      "owner": "retired-models-board（claude/retire-old-models-list，接线前待拍板）",
+      "anchor": "未定"
+    },
+    {
+      "id": "retired.fail-footer-overflow",
+      "artboard": "retired-22-image-fail-narrow-en-more",
+      "region": "节点失败卡底栏「⋯」",
+      "label": "底栏只占一行：主动作永不让位；次动作 · 复制详情 · 反馈问题 · 技术详情放不下时从右往左收进「⋯」菜单（次动作最后收；技术详情在菜单里是勾选项）。放得下时与今天像素一致",
+      "change": "changed",
+      "states": [
+        "narrow",
+        "zh-en",
+        "long-text"
+      ],
+      "source": "协调第 2 轮 2026-12-05（失败卡底栏不许换行、不许溢出）",
+      "component": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx（底栏 NomiOverflowRow，src/design/NomiOverflowRow.tsx）",
+      "status": "in-progress",
+      "owner": "retired-models-board（claude/retire-old-models-list，接线前待拍板）",
+      "anchor": "未定"
+    },
+    {
+      "id": "retired.settings-trigger-label",
+      "artboard": "retired-24-settings-after",
+      "region": "设置 · 默认生成模型 · 图片行触发器",
+      "label": "记着的默认模型下架：触发器写「已下线 · 用自动（X）」（今天是「已不可用 · 用自动（X）」）；没自动可用时写「已下线 · 暂无可用模型」",
+      "change": "changed",
+      "states": [
+        "zh-en",
+        "dark",
+        "long-text"
+      ],
+      "source": "协调追加 2026-12-05（#1796 合入后的两行设置）",
+      "component": "src/workbench/settings/DefaultGenerationModelsSection.tsx（retiredLookup prop）",
+      "status": "in-progress",
+      "owner": "retired-models-board（claude/retire-old-models-list，接线前待拍板）",
+      "anchor": "未定"
+    },
+    {
+      "id": "retired.settings-switch",
+      "artboard": "retired-24-settings-after",
+      "region": "设置 · 默认生成模型 · 图片行下拉正下方（同列右对齐）",
+      "label": "有后继且后继在目录里：行下一颗「换成 Nano Banana 2」，点一下才把偏好改成后继；没后继不出这颗",
+      "change": "added",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "source": "协调追加 2026-12-05",
+      "component": "src/workbench/settings/DefaultGenerationModelsSection.tsx",
+      "status": "in-progress",
+      "owner": "retired-models-board（claude/retire-old-models-list，接线前待拍板）",
+      "anchor": "[data-board=\"retired.settings-switch\"]"
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "RM-1",
+      "function": "老节点模型格说出这个节点用的模型",
+      "before": "下架 key 不在目录 → 退成「自动 · X」，原来选的是谁看不见",
+      "after": "retired.node-model-chip",
+      "placement": "direct",
+      "ifRemoved": "创作者以为老节点一直在用自动，看不出原模型已下线、生成会失败"
+    },
+    {
+      "censusId": "RM-2",
+      "function": "从模型下拉看见当前（下架）选择",
+      "before": "下拉里没有它，勾打在自动上",
+      "after": "retired.node-model-row",
+      "placement": "direct",
+      "ifRemoved": "下拉和胶囊说法对不上"
+    },
+    {
+      "censusId": "RM-3",
+      "function": "失败后给下一步",
+      "before": "「换个模型」打开下拉自己挑",
+      "after": "retired.fail-switch-successor",
+      "placement": "direct",
+      "ifRemoved": "创作者反复点重试花时间，或在 20 多个模型里自己找替代"
+    },
+    {
+      "censusId": "RM-4",
+      "function": "设置里说明默认模型失效",
+      "before": "「已不可用 · 用自动（X）」不说为什么",
+      "after": "retired.settings-trigger-label",
+      "placement": "direct",
+      "ifRemoved": "不知道是网络 / 供应商问题还是模型没了"
+    },
+    {
+      "censusId": "RM-5",
+      "function": "把默认偏好改到后继",
+      "before": "无（要打开下拉自己找 Nano Banana 2）",
+      "after": "retired.settings-switch",
+      "placement": "direct",
+      "ifRemoved": "偏好一直停在下架行，新节点一直走自动"
+    },
+    {
+      "censusId": "RM-6",
+      "function": "失败卡上复制详情 / 反馈问题 / 看技术详情 / 次动作",
+      "before": "放不下时整颗换到第二行（矮卡上落到卡外）",
+      "after": "retired.fail-footer-overflow",
+      "placement": "direct",
+      "ifRemoved": "窄卡与音频条上这几样被挤出卡外、点不到"
+    }
+  ],
+  "components": [
+    "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
+    "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+    "src/workbench/settings/DefaultGenerationModelsSection.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "画布节点生成框底栏（模型胶囊 + 下拉）",
+      "files": [
+        "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx"
+      ],
+      "board": "RetiredModels",
+      "element": "retired.node-model-chip"
+    },
+    {
+      "place": "分镜表镜头行生成参数（同一个参数条）",
+      "files": [
+        "src/workbench/creation/storyboard/shotRow/StoryboardComposerParams.tsx"
+      ],
+      "board": "RetiredModels",
+      "element": "retired.node-model-chip"
+    },
+    {
+      "place": "画布节点失败卡（节点正文遮罩）",
+      "files": [
+        "src/workbench/generationCanvas/nodes/NodeStageSurface.tsx"
+      ],
+      "board": "RetiredModels",
+      "element": "retired.fail-switch-successor"
+    },
+    {
+      "place": "设置 · AI 模型 · 默认生成模型",
+      "files": [
+        "src/workbench/settings/AiModelsSection.tsx"
+      ],
+      "board": "RetiredModels",
+      "element": "retired.settings-switch"
+    },
+    {
+      "place": "设计实验室 retired-models 屏（本板出图）",
+      "files": [
+        "src/devlab/designLab/retiredModels/retiredModelsLabKit.tsx"
+      ],
+      "board": "RetiredModels",
+      "element": "retired.node-model-chip"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/devlab/designLab/nodeComposerBar/nodeComposerBarLabKit.tsx",
+      "reason": "生成框底栏的设计实验室屏，不传 retiredModel，长相不变"
+    },
+    {
+      "file": "tests/ux/fixtures/param-panel-numeric/main.tsx",
+      "reason": "数值参数面板走查夹具，不传 retiredModel"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "换模型要点一下才换，不替创作者静默换（含不把旧 key 挂到新行 modelAlias）",
+      "source": "用户 2026-10-06；electron/shared/modelRetirement.ts 头注释",
+      "stillValid": "算数：三处的「换成」都只在点击时改"
+    },
+    {
+      "what": "model-retired 失败卡不给次按钮（ACTION_BY_KIND primary switch-model / secondary null）",
+      "source": "2026-09-29 Sora 下架时定",
+      "stillValid": "算数：有后继时同样不给「换个模型」次按钮；ACTION_BY_KIND 本身不改（Agent 拒绝卡、分镜、批量预览也读它）"
+    },
+    {
+      "what": "设置「默认生成模型」只剩图片 / 视频两行；「自动 · X」的 X 由 resolveCatalogAutoGenerationModel 算",
+      "source": "AutoModel 板 2026-11-27（policy.default-image-row）+ 用户 2026-12-05 删按场景细分（#1796）",
+      "stillValid": "算数：本板只在图片行上加字和一颗钮"
+    },
+    {
+      "what": "下架名单与后继",
+      "source": "docs/plan/2026-12-05-retire-old-models.md（用户 2026-12-05 拍板）",
+      "stillValid": "算数"
+    },
+    {
+      "what": "推荐替代以按钮给出、点了才生效的先例",
+      "source": "deconstructLegChoice（拆解腿选择卡）",
+      "stillValid": "算数"
+    }
+  ],
+  "unverified": [
+    "生产接线只做了节点模型格（NodeParameterControls，工作树未提交）；失败卡的 retiredSuccessor、设置的 retiredLookup 还没在画布 / 设置真路径传进去，截图对这两处是设计实验室里用生产组件 + 真目录行渲染",
+    "分镜表镜头行（StoryboardComposerParams）没接 retiredModelFor：分镜行里下架模型仍显示「默认模型」，与画布的「原名 + 已下线」不一致；接线时同样三行",
+    "覆盖不是满格交叉：音频模型格没有暗色格、图片失败卡没有暗色格，音频英文只画了音效（Suno Sounds V5.5）那一例",
+    "设置卡 516 宽取自设计实验室同屏宽，未核设置页真窗最窄宽",
+    "「⋯」收起对所有失败卡生效（不只下架卡）：design-lab 里 pf-image-failed / pf-video-failed 两格（340 宽中文「检查模型 · 仍要重试」卡）改成一行、「反馈问题 · 技术详情」进「⋯」，基线未重做，待拍板；generation-lock-exit-approved 走查（断言三颗直接可见）未跑",
+    "没有一格画「次动作收进 ⋯」；240 英文最长主按钮（Set to image and retry 174）+「⋯」一行在卡内是在实验室里换字实测的（⋯ 右缘 434.4 ≤ 卡内缘 435），不是真失败态渲染"
+  ]
+}

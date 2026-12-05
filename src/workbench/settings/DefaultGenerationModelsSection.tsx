@@ -9,7 +9,7 @@
 //   胶囊印手选名，行副标诚实写出另一子能力用自动（实际模型名）。
 // - 只有「图片 / 视频」两行（2026-11-27 SG-1：图片一行同时管文字出图与改图）。S-A v2 曾加过「按场景细分」，
 //   但没有任何读者按任务挑模型，选了也不生效；2026-12-05 用户拍板「删掉，回到两行」。
-import { IconPlugConnected } from '@tabler/icons-react'
+import { IconPlugConnected, IconReplace } from '@tabler/icons-react'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -23,12 +23,13 @@ import {
   resolveCatalogAutoGenerationModel,
   type AutoModelAilingProbe,
 } from '../../config/autoGenerationModel'
-import { ICON_TIERS, NomiSelect, type NomiSelectOption } from '../../design'
+import type { RetiredModel } from '../../../electron/shared/modelRetirement'
+import { ICON_TIERS, NomiSelect, WorkbenchButton, type NomiSelectOption } from '../../design'
 import { openModelSettingsHome } from '../../ui/onboarding/apimartConnectRoute'
 import { QuotedUiNames } from '../../ui/onboarding/QuotedUiNames'
 import { cn } from '../../utils/cn'
 import type { ModelCatalogModelDto } from '../api/modelCatalogApi'
-import type { GenerationModelDefaultMap } from '../generationCanvas/model/generationModelDefaults'
+import type { GenerationModelDefault, GenerationModelDefaultMap } from '../generationCanvas/model/generationModelDefaults'
 import { isModelRecentlyAiling } from '../generationCanvas/runner/modelHealthMemory'
 import { buildDefaultModelOptions } from './defaultGenerationModelOptions'
 import { SettingsGroup, SettingsRow } from './SettingsPrimitives'
@@ -40,6 +41,12 @@ type Props = {
   isAiling?: AutoModelAilingProbe
   defaults: GenerationModelDefaultMap
   onChange: (next: GenerationModelDefaultMap) => void
+  /**
+   * 这一行记着的默认模型下架了没有（下架表 `electron/shared/modelRetirement.ts` 的 `retiredModelFor`）。
+   * 下架了：触发器写「已下线 · 用自动（X）」（照实说现在跑的是谁）；后继此刻在目录里时，行下多一颗「换成 〈后继〉」，
+   * 点一下才把偏好改成后继（不自动改偏好）；没后继维持「用自动」。不传 = 原样（只说「已不可用」）。
+   */
+  retiredLookup?: (identity: GenerationModelDefault) => RetiredModel | undefined
 }
 
 const ROW_BOARD_ANCHOR: Record<GenerationDefaultMediaKind, string> = {
@@ -83,6 +90,7 @@ export function DefaultGenerationModelsSection({
   isAiling = isModelRecentlyAiling,
   defaults,
   onChange,
+  retiredLookup,
 }: Props): JSX.Element {
   const { t, i18n } = useTranslation()
 
@@ -147,13 +155,20 @@ export function DefaultGenerationModelsSection({
             dividerAfter: manualOptions.length > 0,
             boardAnchor: 'policy.picker-auto-option',
           }
+          const retired = missing && current ? retiredLookup?.(current) : undefined
+          const successorValue = retired?.successor ? encode(retired.successor) : null
+          const successorOption = successorValue ? manualOptions.find((option) => option.value === successorValue) : undefined
           const selectOptions: NomiSelectOption[] = missing
             ? [
                 {
                   value: 'unavailable',
-                  label: autoResolved
-                    ? t('settings.ai.defaultModels.unavailable', { model: autoResolved.displayName })
-                    : t('settings.ai.defaultModels.unavailableNoAuto'),
+                  label: retired
+                    ? autoResolved
+                      ? t('settings.ai.defaultModels.retired', { model: autoResolved.displayName })
+                      : t('settings.ai.defaultModels.retiredNoAuto')
+                    : autoResolved
+                      ? t('settings.ai.defaultModels.unavailable', { model: autoResolved.displayName })
+                      : t('settings.ai.defaultModels.unavailableNoAuto'),
                 },
                 autoOption,
                 ...manualOptions,
@@ -193,7 +208,7 @@ export function DefaultGenerationModelsSection({
               )}
               trailing={(
                 <div
-                  className="shrink-0"
+                  className="flex shrink-0 flex-col items-end gap-1.5"
                   data-board={!current && autoResolved?.isVendorFallback ? 'edge.vendor-fallback' : undefined}
                 >
                   <NomiSelect
@@ -207,6 +222,18 @@ export function DefaultGenerationModelsSection({
                     dropdownAlign="end"
                     className={cn('shrink-0', isDimmedEmpty && '[&>span]:text-nomi-ink-60')}
                   />
+                  {/* 「换成 〈后继〉」贴在触发器正下方（同一列右对齐）：放在左侧副标下会和右列触发器叠角（retired-24 实量 6px）。 */}
+                  {successorOption && successorValue ? (
+                    <WorkbenchButton
+                      size="sm"
+                      variant="accent"
+                      data-board="retired.settings-switch"
+                      onClick={() => handlePick(mediaKind, successorValue)}
+                    >
+                      <IconReplace />
+                      {t('settings.ai.defaultModels.switchTo', { model: successorOption.label })}
+                    </WorkbenchButton>
+                  ) : null}
                 </div>
               )}
             />
