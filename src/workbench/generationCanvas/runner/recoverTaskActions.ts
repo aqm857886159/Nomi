@@ -131,16 +131,11 @@ async function performRecoverNodeResult(
   // 翻到 running：复用现有 run 记录，仅作为内存瞬态显示「正在拉取结果」（品牌 logo 转圈），未达真实终态前绝不标脏或写事件（#1713）。
   const runId = node.runs?.[0]?.id
   store.applyRunOutcome(id, { kind: 'status', runId, status: 'running', transient: true })
-  store.applyRunOutcome(id, {
-    kind: 'progress',
+  store.setNodeProgress(id, {
     runId,
-    transient: true,
-    progress: {
-      runId,
-      phase: 'still-generating',
-      message: i18n.t('generationCommon.recoverable.retrievingResult'),
-      taskId: payload.taskId,
-    },
+    phase: 'still-generating',
+    message: i18n.t('generationCommon.recoverable.retrievingResult'),
+    ...(payload.taskId ? { taskId: payload.taskId } : {}),
   })
 
   const startedAt = Date.now()
