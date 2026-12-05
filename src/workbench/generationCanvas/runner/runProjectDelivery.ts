@@ -117,8 +117,8 @@ async function handRunToObserver(target: RunProjectTarget, nodeId: string, runId
  */
 export async function deliverRunOutcome(target: RunProjectTarget, nodeId: string, outcome: NodeRunOutcome): Promise<boolean> {
   const landed = await deliverToOriginalProject(target, nodeId, outcome)
-  // 落完再放手：观察者要是先落了结果，不能再被这一笔可找回盖掉。
-  if (outcome.kind === 'status' && outcome.status === 'recoverable') await handRunToObserver(target, nodeId, outcome.runId)
+  // 落完再放手：观察者要是先落了结果，不能再被这一笔可找回盖掉；瞬态只读续查本未领租约，不触发 release/handOff。
+  if (outcome.kind === 'status' && outcome.status === 'recoverable' && !outcome.transient) await handRunToObserver(target, nodeId, outcome.runId)
   return landed
 }
 

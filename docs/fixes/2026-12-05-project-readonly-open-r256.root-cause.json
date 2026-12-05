@@ -5,17 +5,24 @@
   "recurrence_check_on": "2027-01-04",
   "problem_type": "只读项目打开触发 Agent 会话初始化与非终态续查落盘",
   "symptom": "只读打开老项目不编辑即在 .nomi/ 新建 agent-workspace.json、agent-sessions/*.jsonl 与 *.trace/{trace.jsonl,trace.md} 四份文件，且 #1753 开项自动续查在远端仍 processing 时改写 project.json、project.backup.json 与 events/*。",
-  "direct_cause": "openLaneSession 在 readOnly:true 且无盘上会话时仍调 createNewSession 建盘上 JSONL，openLaneHistory 无条件调 writeLaneTrace 写派生轨迹，openLaneWorkspace 冷开无条件写 agent-workspace.json；同时 resumeRecoverableProjectTasks 调 recoverNodeResult 起始即调持久 setNodeStatus('running') 推进 persistRevision 并发 canvas.node.run-updated 事件。",
-  "class_root": "只读视图初始化与非终态运行态轮询共用了持久化写入口，未将「无用户意图与无真实终态」的内存态同落盘动作在源头隔离。",
+  "direct_cause": "openLaneSession 在 readOnly:true 且无盘上会话时仍调 createNewSession 建盘上 JSONL，openLaneHistory 无条件调 writeLaneTrace 写派生轨迹，openLaneWorkspace 冷开无条件写 agent-workspace.json；同时 resumeRecoverableProjectTasks 调 recoverNodeResult 起始即调持久 setNodeStatus('running') 与未标 transient 的 setNodeProgress 推进 persistRevision，且主进程 createCanvasShotRuns.pollRun 在查询前即调 reopenSingleShotRetrieval 批写 Run 账本、createProductionRunRuntimeEnvelope.markPolled 在 queued->running 及瞬态轮询时仍进生命周期锁重写信封。",
+  "class_root": "只读视图初始化与非终态运行态轮询共用了持久化写入口，未将「无用户意图与无真实终态」的内存态同落盘动作与生命周期锁在源头隔离。",
   "affected_population": [
     "只读打开云盘同步或历史旧项目（v0.20.0 / v0.24.0 / v0.24.1）浏览剧本、分镜、画布与时间轴的创作者",
-    "重开含未完结远端生成任务（processing）项目的创作者"
+    "重开含未完结远端生成任务（processing / queued）或待取回单镜 Run 项目的创作者"
   ],
   "scope_paths": [
     "electron/agentLane/laneSession.mts",
     "electron/agentLane/laneHistory.mts",
     "electron/agentLane/laneWorkspace.mts",
     "electron/agentLane/laneRuntimePort.ts",
+    "electron/capabilityCore/appIntegrationCanvasShot.ts",
+    "electron/capabilityCore/canvasShotRunApi.ts",
+    "electron/productionRun/productionGenerationSubmission.ts",
+    "electron/productionRun/productionRunRuntimeEnvelope.ts",
+    "electron/tasks/taskIpcHandlers.ts",
+    "src/desktop/bridge.ts",
+    "src/workbench/api/taskApi.ts",
     "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
     "src/workbench/generationCanvas/store/canvasRunActions.ts",
     "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
@@ -31,12 +38,13 @@
   "invariants": [
     "openLaneSession(readOnly:true) 在盘上无会话时只返回内存 SessionManager（persist=false），绝不建目录或写 .jsonl。",
     "openLaneHistory 不在冷开路径写 .trace 派生文件；openLaneWorkspace 在未激活模型的只读打开路径不写 agent-workspace.json，且预铸内存 sessionId 在首次 configureModel 或 lane-create 时无损承接落盘。",
-    "recoverNodeResult 切入 running / 刷新 progress% 及开项自动续查的非终态回退均为 transient:true 内存瞬态，不推进 persistRevision、不发 canvas.node.run-updated、不在关项后写盘；仅真实终态（succeeded 结果落地或确定性 error）才触发持久化。"
+    "recoverNodeResult 切入 running / 刷新初始与轮询 progress（含 taskId 仅在 node.progress 的历史节点）及开项自动续查的非终态回退均为 transient:true 内存瞬态，不推进 persistRevision、不发 canvas.node.run-updated、不在关项后写盘；主进程 pollCanvasShotRun(transient:true) 在确认真实终态前不调 reopenSingleShotRetrieval、不写 canvas-open-runs、不进生命周期锁重写 runtime-envelope（含 queued->running 待定迁移）；仅真实终态（succeeded 结果落地或确定性 error）才触发持久化。"
   ],
   "invariant_owner_layer": {
     "layer": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
     "tests": [
       "electron/agentLane/laneReadonlyOpen.test.ts",
+      "electron/productionRun/productionRunRuntimeEnvelope.test.ts",
       "src/workbench/generationCanvas/runner/recoverTaskActions.projectIdentity.test.ts"
     ]
   },
@@ -453,8 +461,403 @@
     },
     {
       "kind": "read",
+      "path": "electron/assets/assetEvents.ts",
+      "symbol": "AssetLocalizationEvent"
+    },
+    {
+      "kind": "read",
+      "path": "electron/assets/assetImportProgress.ts",
+      "symbol": "AssetLocalizationEvent"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/agentPanelSpendConfirmTestUtils.ts",
+      "symbol": "CanvasConsentShot"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "CanvasShotRequest"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "CanvasShotGesture"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "CanvasHandOverLink"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "ProductionGenerationSubmission"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "CanvasShotDeps"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "readCanvasProjectIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "CanvasShotSubmitInput"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "SubmissionReconciliationRequiredError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "CanvasConsentShot"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "consentedDraft"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "createCanvasShotRuns"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationRunObservation.ts",
+      "symbol": "createProductionGenerationSubmission"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasDerivedSubmission.ts",
+      "symbol": "CanvasShotSubmitInput"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasShotHandover.ts",
+      "symbol": "CanvasHandOverLink"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasShotHandover.ts",
+      "symbol": "CanvasConsentShot"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasShotHandover.ts",
+      "symbol": "CanvasShotGesture"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasShotRunApi.ts",
+      "symbol": "CanvasShotRuns"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasShotRunApi.ts",
+      "symbol": "CanvasConsentShot"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasShotRunApi.ts",
+      "symbol": "CanvasShotSubmitInput"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasShotRunApi.ts",
+      "symbol": "CanvasShotRequest"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasShotTestUtils.ts",
+      "symbol": "CanvasShotRequest"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasShotTestUtils.ts",
+      "symbol": "CanvasConsentShot"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasTransportProvider.ts",
+      "symbol": "TaskStatus"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationDomain.ts",
+      "symbol": "createProductionGenerationSubmission"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationSingleShot.ts",
+      "symbol": "SubmissionReceiptUnknownError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/codexCli.ts",
+      "symbol": "TaskStatus"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/comfyuiCandidateLifecycle.ts",
+      "symbol": "TaskStatus"
+    },
+    {
+      "kind": "read",
+      "path": "electron/export/exportJobManager.ts",
+      "symbol": "ExportJobSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "electron/export/exportJobManager.ts",
+      "symbol": "ExportJobEvent"
+    },
+    {
+      "kind": "read",
+      "path": "electron/export/exportJobManager.ts",
+      "symbol": "ExportJobVerification"
+    },
+    {
+      "kind": "read",
+      "path": "electron/export/exportJobs.ts",
+      "symbol": "ExportJobSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "electron/export/exportJobs.ts",
+      "symbol": "ExportJobVerification"
+    },
+    {
+      "kind": "read",
+      "path": "electron/export/exportJobs.ts",
+      "symbol": "ExportJobEvent"
+    },
+    {
+      "kind": "read",
+      "path": "electron/export/exportJobStore.ts",
+      "symbol": "ExportJobSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "electron/export/exportTempInput.ts",
+      "symbol": "ExportJobSnapshot"
+    },
+    {
+      "kind": "read",
       "path": "electron/feedback/feedbackIpc.ts",
       "symbol": "readLaneTraceTurns"
+    },
+    {
+      "kind": "read",
+      "path": "electron/integrationCertification/comfyuiConnector.ts",
+      "symbol": "TaskStatus"
+    },
+    {
+      "kind": "read",
+      "path": "electron/integrationCertification/integrationSession.ts",
+      "symbol": "mintSpendGrant"
+    },
+    {
+      "kind": "read",
+      "path": "electron/preload/mediaBridge.ts",
+      "symbol": "AssetLocalizationEvent"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/generationSubmission.ts",
+      "symbol": "RuntimeEnvelopeSealInput"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/generationSubmission.ts",
+      "symbol": "ProductionRunRuntimeEnvelopeStore"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/generationSubmission.ts",
+      "symbol": "SubmissionReceiptUnknownError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/multiShotBatchScheduler.ts",
+      "symbol": "ProductionGenerationSubmission"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/multiShotBatchScheduler.ts",
+      "symbol": "GenerationMaterializationUnsupportedError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/multiShotBatchScheduler.ts",
+      "symbol": "GenerationOutputRetrievalFailedError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationBinding.ts",
+      "symbol": "ProductionRunRuntimeEnvelope"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationMaterialization.ts",
+      "symbol": "GenerationMaterializationError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "GenerationSubmissionStartInput"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "ProductionGenerationSubmissionDependencies"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "createProductionRunRuntimeEnvelope"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "GenerationSubmissionResult"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "GenerationSubmissionDispatchInput"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "SubmissionReconciliationRequiredError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "GenerationSubmissionPollInput"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "GenerationSubmissionPollResult"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "GenerationSubmissionMaterializeResult"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "GenerationMaterializationError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "GenerationMaterializationUnsupportedError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "GenerationOutputRetrievalFailedError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "createProductionGenerationSubmission"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunRuntimeEnvelope.ts",
+      "symbol": "RUNTIME_ENVELOPE_SCHEMA_VERSION"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunRuntimeEnvelope.ts",
+      "symbol": "RuntimeEnvelopeState"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunRuntimeEnvelope.ts",
+      "symbol": "ProductionRunRuntimeEnvelope"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunRuntimeEnvelope.ts",
+      "symbol": "RuntimeEnvelopeConflictError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunRuntimeEnvelope.ts",
+      "symbol": "RuntimeEnvelopeSealInput"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunRuntimeEnvelope.ts",
+      "symbol": "createProductionRunRuntimeEnvelope"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/singleShotGenerationObserver.ts",
+      "symbol": "ProductionGenerationSubmission"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/singleShotGenerationObserver.ts",
+      "symbol": "GenerationSubmissionStartInput"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/singleShotGenerationObserver.ts",
+      "symbol": "GenerationSubmissionMaterializeResult"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/singleShotGenerationObserver.ts",
+      "symbol": "GenerationSubmissionPollResult"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/singleShotProductionStart.ts",
+      "symbol": "ProductionGenerationSubmission"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/singleShotProductionStart.ts",
+      "symbol": "GenerationSubmissionResult"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/singleShotRunLifecycle.ts",
+      "symbol": "ProductionRunRuntimeEnvelope"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "SubmissionReconciliationRequiredError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "SubmissionReceiptUnknownError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/runtime.ts",
+      "symbol": "TaskStatus"
+    },
+    {
+      "kind": "read",
+      "path": "electron/screenshot/screenshotHotkey.ts",
+      "symbol": "ScreenshotHotkeyStatus"
     },
     {
       "kind": "read",
@@ -523,8 +926,758 @@
     },
     {
       "kind": "read",
+      "path": "electron/shared/contracts/taskStatus.ts",
+      "symbol": "TaskStatus"
+    },
+    {
+      "kind": "read",
+      "path": "electron/tasks/localTaskJobs.ts",
+      "symbol": "TaskStatus"
+    },
+    {
+      "kind": "read",
+      "path": "electron/tasks/responseParsing.ts",
+      "symbol": "TaskStatus"
+    },
+    {
+      "kind": "read",
+      "path": "electron/tasks/taskResultReading.ts",
+      "symbol": "TaskStatus"
+    },
+    {
+      "kind": "read",
+      "path": "src/api/desktopClient.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/api/desktopClient.ts",
+      "symbol": "ProviderKind"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridge.ts",
+      "symbol": "DesktopProxyMode"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridge.ts",
+      "symbol": "DesktopProxyProbeAttempt"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridge.ts",
+      "symbol": "DesktopDirectorBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridge.ts",
+      "symbol": "DesktopExportJobStartPayload"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridge.ts",
+      "symbol": "DesktopExportJobStartResult"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridge.ts",
+      "symbol": "ExportJobSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridge.ts",
+      "symbol": "DesktopExportTempInputWritePayload"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridge.ts",
+      "symbol": "DesktopExportTempInputWriteResult"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridge.ts",
+      "symbol": "DesktopMp4ExportResult"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridge.ts",
+      "symbol": "ExportJobVerification"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridge.ts",
+      "symbol": "ExportJobEvent"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridge.ts",
+      "symbol": "DesktopAppInfo"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridge.ts",
+      "symbol": "DesktopUpdateEvent"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridge.ts",
+      "symbol": "DesktopProxyStatus"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridge.ts",
+      "symbol": "DesktopProxyProbe"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridge.ts",
+      "symbol": "AssetTransportChannelView"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridge.ts",
+      "symbol": "DesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridge.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridgeAssetsSurface.ts",
+      "symbol": "DesktopAssetDto"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridgeAssetsSurface.ts",
+      "symbol": "DesktopAssetFoldersState"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridgeAssetsSurface.ts",
+      "symbol": "AssetLocalizationEvent"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridgeBrowserTypes.ts",
+      "symbol": "DesktopBrowserAssetOverlayRect"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridgeBrowserTypes.ts",
+      "symbol": "DesktopBrowserViewBounds"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridgeBrowserTypes.ts",
+      "symbol": "DesktopBrowserAssetOverlayCaptureRequest"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridgeBrowserTypes.ts",
+      "symbol": "DesktopBrowserAssetOverlayDockMode"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridgeBrowserTypes.ts",
+      "symbol": "DesktopBrowserResourceCaptureRect"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridgeBrowserTypes.ts",
+      "symbol": "DesktopAssetDto"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridgeBrowserTypes.ts",
+      "symbol": "DesktopBrowserPromptReferenceResult"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridgeBrowserTypes.ts",
+      "symbol": "DesktopBrowserPromptScreenshotSelection"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridgeBrowserTypes.ts",
+      "symbol": "DesktopBrowserChromeMenuItem"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridgeBrowserTypes.ts",
+      "symbol": "DesktopBrowserChromeMenuResult"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridgeBrowserTypes.ts",
+      "symbol": "DesktopBrowserAssetOverlayConfig"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridgeBrowserTypes.ts",
+      "symbol": "DesktopBrowserAssetOverlayState"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridgeBrowserTypes.ts",
+      "symbol": "DesktopBrowserPromptCaptureEvent"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridgeBrowserTypes.ts",
+      "symbol": "DesktopBrowserTextPromptSaveEvent"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridgeBrowserTypes.ts",
+      "symbol": "DesktopBrowserResourceCaptureEvent"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridgeBrowserTypes.ts",
+      "symbol": "DesktopBrowserViewState"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridgeMedia.ts",
+      "symbol": "ScreenshotHotkeyStatus"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridgeMedia.ts",
+      "symbol": "DesktopAssetFolder"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/directorBridgeTypes.ts",
+      "symbol": "DesktopDirectorMobileStatus"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/directorBridgeTypes.ts",
+      "symbol": "DesktopDirectorMobileEvent"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/onboardingBridgeTypes.ts",
+      "symbol": "DesktopAdapterModeResult"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/onboardingBridgeTypes.ts",
+      "symbol": "DesktopProviderAdapterRun"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/onboardingBridgeTypes.ts",
+      "symbol": "DesktopProviderRegistration"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/onboardingBridgeTypes.ts",
+      "symbol": "ProviderKind"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/rendererLog.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/useAgentTraceDirectory.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/primitivesSurfaces/states/04-dialogs.tsx",
+      "symbol": "DesktopBridge"
+    },
+    {
+      "kind": "read",
       "path": "src/devlab/designLab/v4/laneDrivenFixtures.ts",
       "symbol": "LaneToolNextAction"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/index.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/media/useFilmstrip.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/media/useVideoPlaybackHeal.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/media/videoCodecProbe.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/media/videoPlaybackTelemetry.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/NomiRouterApp.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/app-shell/UpdateDialog.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/app-shell/updateStore.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/app-shell/useUpdater.ts",
+      "symbol": "DesktopAppInfo"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/app-shell/useUpdater.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/browser/dialog/NomiBrowserDialog.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/browser/dialog/NomiBrowserDialog.tsx",
+      "symbol": "DesktopBrowserAssetOverlayDockMode"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/browser/dialog/NomiBrowserDialog.tsx",
+      "symbol": "DesktopBrowserResourceCaptureEvent"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/browser/dialog/NomiBrowserDialog.tsx",
+      "symbol": "DesktopBrowserViewBounds"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/browser/dialog/NomiBrowserDialog.tsx",
+      "symbol": "DesktopBrowserAssetOverlayCaptureRequest"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/browser/dialog/NomiBrowserDialog.tsx",
+      "symbol": "DesktopBrowserViewState"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/browser/dialog/NomiBrowserDialogModel.tsx",
+      "symbol": "DesktopBrowserViewBounds"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/browser/dialog/NomiBrowserDialogModel.tsx",
+      "symbol": "DesktopBrowserResourceCaptureEvent"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/browser/dialog/NomiBrowserDialogModel.tsx",
+      "symbol": "DesktopBrowserAssetOverlayCaptureRequest"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/browser/dialog/NomiBrowserDialogModel.tsx",
+      "symbol": "DesktopBrowserPromptCaptureEvent"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/browser/dialog/useBrowserDialogActions.ts",
+      "symbol": "DesktopBrowserChromeMenuItem"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/browser/dialog/useBrowserDialogActions.ts",
+      "symbol": "DesktopBrowserPromptCaptureEvent"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/browser/dialog/useBrowserDialogActions.ts",
+      "symbol": "DesktopBrowserTextPromptSaveEvent"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/browser/overlay/BrowserAssetOverlayApp.tsx",
+      "symbol": "DesktopBrowserAssetOverlayDockMode"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/browser/overlay/BrowserAssetOverlayApp.tsx",
+      "symbol": "DesktopBrowserAssetOverlayRect"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/browser/overlay/BrowserAssetOverlayApp.tsx",
+      "symbol": "DesktopBrowserAssetOverlayCaptureRequest"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/browser/overlay/BrowserAssetOverlayApp.tsx",
+      "symbol": "DesktopBrowserAssetOverlayConfig"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/browser/overlay/BrowserAssetOverlayApp.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/browser/popover/browserAssetPopoverUtils.ts",
+      "symbol": "DesktopAssetDto"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/browser/popover/NomiBrowserAssetPopover.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/browser/popover/useBrowserAssetActions.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/browser/popover/useBrowserAssetLibraryModel.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/browser/prompt/browserPromptExtraction.ts",
+      "symbol": "TaskResultDto"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/browser/prompt/browserPromptExtractionRunner.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/browser/prompt/browserPromptExtractionRunner.ts",
+      "symbol": "TaskResultDto"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/chunkBoundary.tsx",
+      "symbol": "reloadRendererWindow"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/community/feedbackDiagnostics.ts",
+      "symbol": "DesktopAppInfo"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/community/FeedbackReportCard.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/ErrorBoundary.tsx",
+      "symbol": "reloadRendererWindow"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/adapterTaskVisibility.ts",
+      "symbol": "DesktopProviderAdapterRun"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/AdapterVerificationScreen.tsx",
+      "symbol": "DesktopAdapterModeResult"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/AdapterVerificationScreen.tsx",
+      "symbol": "DesktopProviderAdapterRun"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/adapterVerificationViewModel.ts",
+      "symbol": "DesktopProviderAdapterRun"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/AddComfyuiInstanceButton.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/AiAssistedOnboardingSection.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/antigravityCardModel.ts",
+      "symbol": "DesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/AntigravityConnectionCard.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/CodexLocalImageCard.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/comfyCandidateUiFlow.ts",
+      "symbol": "TaskKind"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/ComfyuiLocalCard.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/ComfyuiPresetSection.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/ComfyuiTemplateLibrary.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/ComfyuiWorkflowImportPanel.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/ComfyuiWorkflowImportPanel.tsx",
+      "symbol": "TaskKind"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/ConnectAssistantCard.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/CustomCallEditor.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/CustomVendorManage.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/DirectScriptDraftForm.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/DreaminaMemberCard.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/ExistingConnectionModelPicker.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/IntegrationSelfCheckPanel.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/KnownVendorKeyConnectPage.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/LocalModelCard.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/ModelAccountCard.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/ModelCapabilityEditor.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/ModelSettingsHome.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/ModelSettingsWorkspacePages.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/NetworkSection.tsx",
+      "symbol": "DesktopProxyMode"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/NetworkSection.tsx",
+      "symbol": "DesktopProxyStatus"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/NetworkSection.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/onboardingAuth.ts",
+      "symbol": "ProviderKind"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/OnboardingDrawer.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/onboardingModelAvailability.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/onboardingProviderKindLabels.ts",
+      "symbol": "ProviderKind"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/OnboardingWizard.tsx",
+      "symbol": "DesktopProviderRegistration"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/OnboardingWizard.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/OnboardingWizard.tsx",
+      "symbol": "ProviderKind"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/OnboardingWizardAdvancedFields.tsx",
+      "symbol": "ProviderKind"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/providerPresets.ts",
+      "symbol": "ProviderKind"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/useAntigravitySettings.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/useApimartVerification.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/useCustomCallTestRun.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/useDuplicateHostHint.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/useMcpUsage.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/useModelUsage.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/useOnboardingDrawerCatalog.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/useProviderAdapterTasks.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/VendorBaseUrlField.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/vendorDeleteAction.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/VendorOnboardCard.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx",
+      "symbol": "TaskKind"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/workflowPage/runTestGeneration.ts",
+      "symbol": "ComfyCandidateTestResultDto"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/workflowPage/runTestGeneration.ts",
+      "symbol": "TaskKind"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/workflowPage/useWorkflowCatalog.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/adoption/adoptGenerationNode.ts",
+      "symbol": "getDesktopBridge"
     },
     {
       "kind": "read",
@@ -538,6 +1691,231 @@
     },
     {
       "kind": "read",
+      "path": "src/workbench/ai/v4/AgentPanelV4Consent.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/assetUploadApi.ts",
+      "symbol": "TaskKind"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/assetUploadApi.ts",
+      "symbol": "DesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/assetUploadApi.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/modelBoxPreferenceApi.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/modelCatalogApi.ts",
+      "symbol": "DesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/modelCatalogApi.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/promptLibraryApi.ts",
+      "symbol": "DesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/promptLibraryApi.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/skillApi.ts",
+      "symbol": "DesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/skillApi.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/taskApi.ts",
+      "symbol": "TaskKind"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/taskApi.ts",
+      "symbol": "TaskStatus"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/taskApi.ts",
+      "symbol": "TaskAssetDto"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/taskApi.ts",
+      "symbol": "TaskRequestDto"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/taskApi.ts",
+      "symbol": "TaskProjectIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/taskApi.ts",
+      "symbol": "TaskResultDto"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/taskApi.ts",
+      "symbol": "DesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/taskApi.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/taskApi.ts",
+      "symbol": "CanvasConsentShot"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/taskApi.ts",
+      "symbol": "ComfyCandidateTestResultDto"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/taskApi.ts",
+      "symbol": "FetchWorkbenchTaskResultRequestDto"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/taskApi.ts",
+      "symbol": "FetchWorkbenchTaskResultResponseDto"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/taskApi.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/taskApi.ts",
+      "symbol": "canvasResendDecide"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/textActionIntent.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/vendorPreferenceApi.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/assetFileDeletion.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/assetLibraryLocalImport.ts",
+      "symbol": "DesktopAssetDto"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/assetLibraryLocalImport.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/assetLibraryMaterialize.ts",
+      "symbol": "DesktopAssetDto"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/assetLibraryMaterialize.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/AssetLibraryPanel.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/AssetPreviewDialog.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/assetSurfaceMigration.ts",
+      "symbol": "DesktopAssetFoldersState"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/assetSurfaceMigration.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/FindReferencePanel.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/pasteShareLinkImport.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/storageCapacitySnapshot.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/useAllProjectAssets.ts",
+      "symbol": "DesktopAssetDto"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/useAllProjectAssets.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/useAssetFolders.ts",
+      "symbol": "DesktopAssetFoldersState"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/useAssetFolders.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/useLocalAssetPreview.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
       "path": "src/workbench/capability/multiShotCanvasLanding.ts",
       "symbol": "HeldNodeOutcome"
     },
@@ -548,8 +1926,23 @@
     },
     {
       "kind": "read",
+      "path": "src/workbench/capability/productionHandOverShotsOp.ts",
+      "symbol": "CanvasConsentShot"
+    },
+    {
+      "kind": "read",
       "path": "src/workbench/capability/storyboardPresent.ts",
       "symbol": "readRunProjectRecord"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/storyboardPresent.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/useIntegrationSelfCheckNotice.ts",
+      "symbol": "getDesktopBridge"
     },
     {
       "kind": "read",
@@ -560,6 +1953,41 @@
       "kind": "read",
       "path": "src/workbench/creation/storyboard/exec/storyboardActionGuard.ts",
       "symbol": "readRunProjectRecord"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/systemPromptOverrides.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/export/exportApi.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/export/exportApi.ts",
+      "symbol": "DesktopMp4ExportResult"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/shotVerifyJudge.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/comfyuiProgressBridge.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/batchPlanPreview.ts",
+      "symbol": "CanvasConsentShot"
     },
     {
       "kind": "read",
@@ -570,6 +1998,91 @@
       "kind": "read",
       "path": "src/workbench/generationCanvas/components/batchPlanPreview.ts",
       "symbol": "RunProjectTarget"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/groupDownload.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/useCanvasScreenshotCapture.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/events/canvasEventEmitter.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/generationModelDefaults.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/artifact/ArtifactNodeToolbar.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/ClipNode.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/director/bridge/persistOutputs.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/director/useMobileCamera.ts",
+      "symbol": "DesktopDirectorMobileStatus"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/director/useMobileCamera.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/director/useMobileCamera.ts",
+      "symbol": "DesktopDirectorMobileEvent"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/director/useMobilePreview.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/extractShotCutsToNodes.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/extractVideoFrameToNode.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeShotCutPanel.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/shotTable/factBridge.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/trimVideoToNode.ts",
+      "symbol": "getDesktopBridge"
     },
     {
       "kind": "read",
@@ -578,6 +2091,101 @@
     },
     {
       "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/useResultDownload.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/versionCards/switchNodeMainVersion.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowEffects.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/resultMediaBackfillBridge.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reviewEventBridge.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "TaskKind"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "TaskRequestDto"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "TaskResultDto"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "fetchWorkbenchTaskResultByVendor"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "runWorkbenchTextTaskStream"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "runWorkbenchTaskByVendor"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "symbol": "TaskProjectIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "symbol": "TaskRequestDto"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "symbol": "TaskResultDto"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "symbol": "FetchWorkbenchTaskResultRequestDto"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "symbol": "TaskKind"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResultParse.ts",
+      "symbol": "TaskKind"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResultParse.ts",
+      "symbol": "TaskResultDto"
+    },
+    {
+      "kind": "read",
       "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
       "symbol": "RunGraph"
     },
@@ -593,8 +2201,28 @@
     },
     {
       "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
       "path": "src/workbench/generationCanvas/runner/generationRunWaves.ts",
       "symbol": "readRunGraph"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/landTaskResults.ts",
+      "symbol": "TaskResultDto"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/localTaskControl.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/recoverableTimeout.ts",
+      "symbol": "TaskKind"
     },
     {
       "kind": "read",
@@ -604,7 +2232,22 @@
     {
       "kind": "read",
       "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "symbol": "TaskResultDto"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
       "symbol": "readRunGraph"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/relayFrameResolver.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/resultAssetLocalization.ts",
+      "symbol": "getDesktopBridge"
     },
     {
       "kind": "read",
@@ -643,8 +2286,43 @@
     },
     {
       "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/spendConfirm.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/useVendorBalance.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/assetImportProgressStore.ts",
+      "symbol": "AssetLocalizationEvent"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/assetImportProgressStore.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
       "path": "src/workbench/generationCanvas/store/canvasDocumentCommit.ts",
       "symbol": "HeldNodeOutcome"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/canvasMenuPreferenceStore.ts",
+      "symbol": "getDesktopBridge"
     },
     {
       "kind": "read",
@@ -680,6 +2358,231 @@
       "kind": "read",
       "path": "src/workbench/generationCanvas/videoDepth/startVideoDepthDerivation.ts",
       "symbol": "RunProjectTarget"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/videoDepth/startVideoDepthDerivation.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/library/openWorkspaceFlow.ts",
+      "symbol": "DesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/library/ProjectLibraryPage.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/library/projectSyncInspectStore.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/library/useHasTextModel.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/NomiStudioApp.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/observability/perfCollector.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/onboarding/demoProject.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/onboarding/onboardingState.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/previewExportFeedback.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/production/productionRunApi.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/production/releaseUnknownSubmission.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/project/projectHydrationRecovery.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/project/projectMediaMigration.ts",
+      "symbol": "DesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/project/projectMediaMigration.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/project/projectQuarantineAnnounce.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/project/projectQuarantineSidecar.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/project/projectRepository.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/project/useProjectNotificationTarget.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/project/useProjectWindowLifecycle.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/project/workbenchProjectSession.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/settings/AiModelsSection.tsx",
+      "symbol": "AssetTransportChannelView"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/settings/AiModelsSection.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/settings/AttentionSoundSection.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/settings/AutomationPermissionsSection.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/settings/DiagnosticsBundleSection.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/settings/ProjectLocationSection.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/settings/ScreenshotHotkeySection.tsx",
+      "symbol": "ScreenshotHotkeyStatus"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/settings/ScreenshotHotkeySection.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/settings/SettingsDialog.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/settings/TelemetrySection.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/settings/TikhubConnectorCard.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/exportJobTaskAction.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/exportJobTaskCenter.ts",
+      "symbol": "ExportJobSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/TaskCenterButton.tsx",
+      "symbol": "ExportJobSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/TaskCenterButton.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "symbol": "ExportJobSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/taskCenterSettings.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/agent/exportToolCall.ts",
+      "symbol": "ExportJobSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/agent/exportToolCall.ts",
+      "symbol": "ExportJobVerification"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/agent/exportToolCall.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/agent/mediaToolCall.ts",
+      "symbol": "DesktopAssetDto"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/agent/mediaToolCall.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/TimelineSecondaryAddRow.tsx",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/workspace/useWorkspaceFiles.ts",
+      "symbol": "getDesktopBridge"
     },
     {
       "kind": "write",
@@ -778,8 +2681,233 @@
     },
     {
       "kind": "write",
+      "path": "electron/capabilityCore/agentPanelSpendConfirmTestUtils.ts",
+      "symbol": "installCanvasShotRuns"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/agentPanelSpendConfirmTestUtils.ts",
+      "symbol": "withdrawQueuedHandOvers"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegration.ts",
+      "symbol": "followCanvasShotChange"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegration.ts",
+      "symbol": "withdrawQueuedHandOvers"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegration.ts",
+      "symbol": "createCanvasShotRuns"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegration.ts",
+      "symbol": "installCanvasShotRuns"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "consentedDraft"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "canvasCandidate"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "canvasPolicy"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "withdrawnDraft"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "withdrawQueuedHandOversImpl"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotResult.ts",
+      "symbol": "createProductionRunRuntimeEnvelope"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotRunApi.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotRunApi.ts",
+      "symbol": "canvasLocalArtifactReceipt"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotTestUtils.ts",
+      "symbol": "createCanvasShotRuns"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotTestUtils.ts",
+      "symbol": "createProductionGenerationSubmission"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotTestUtils.ts",
+      "symbol": "canvasLocalArtifactReceipt"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationDomain.ts",
+      "symbol": "createProductionGenerationSubmission"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationDomain.ts",
+      "symbol": "canvasAwareOutputMaterializer"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/modelOnboarding/tryModel.ts",
+      "symbol": "mintSpendGrant"
+    },
+    {
+      "kind": "write",
       "path": "electron/diagnostics/agentTraceIpc.ts",
       "symbol": "openLaneTraceDirectory"
+    },
+    {
+      "kind": "write",
+      "path": "electron/integrationCertification/integrationSession.ts",
+      "symbol": "mintSpendGrant"
+    },
+    {
+      "kind": "write",
+      "path": "electron/integrationCertification/integrationSessionRuntimeInstall.ts",
+      "symbol": "mintSpendGrant"
+    },
+    {
+      "kind": "write",
+      "path": "electron/main.ts",
+      "symbol": "registerTaskIpcHandlers"
+    },
+    {
+      "kind": "write",
+      "path": "electron/parity/generationParityTestUtils.ts",
+      "symbol": "mintSpendGrant"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "createProductionRunRuntimeEnvelope"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "addressedGenerationAttempt"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/singleShotRunLifecycle.ts",
+      "symbol": "createProductionRunRuntimeEnvelope"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/submissionIntent.ts",
+      "symbol": "createProductionRunRuntimeEnvelope"
+    },
+    {
+      "kind": "write",
+      "path": "electron/spendConfirmGrant.ts",
+      "symbol": "mintSpendGrant"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/taskIpcHandlers.ts",
+      "symbol": "releaseCanvasShotSender"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/taskIpcHandlers.ts",
+      "symbol": "mintSpendGrant"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/taskIpcHandlers.ts",
+      "symbol": "consentCanvasShots"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/taskIpcHandlers.ts",
+      "symbol": "withdrawCanvasShots"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/taskIpcHandlers.ts",
+      "symbol": "submitCanvasShot"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/taskIpcHandlers.ts",
+      "symbol": "pollCanvasShot"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/taskIpcHandlers.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/taskIpcHandlers.ts",
+      "symbol": "decideCanvasResend"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/taskIpcHandlers.ts",
+      "symbol": "releaseCanvasShot"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/onboarding/ComfyuiWorkflowImportPanel.tsx",
+      "symbol": "cancelComfyCandidateTestRevision"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/onboarding/CustomCallEditor.tsx",
+      "symbol": "runWorkbenchTextTaskStream"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/onboarding/CustomCallEditor.tsx",
+      "symbol": "textTaskFailureText"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx",
+      "symbol": "cancelComfyCandidateTestRevision"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/onboarding/workflowPage/runTestGeneration.ts",
+      "symbol": "runComfyCandidateTestByVendor"
+    },
+    {
+      "kind": "write",
+      "path": "src/ui/onboarding/workflowPage/runTestGeneration.ts",
+      "symbol": "cancelComfyCandidateTestRevision"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/api/canvasResendDecideTestUtils.ts",
+      "symbol": "canvasOpenRuns"
     },
     {
       "kind": "write",
@@ -789,7 +2917,17 @@
     {
       "kind": "write",
       "path": "src/workbench/capability/productionHandOverShotsOp.ts",
+      "symbol": "withdrawCanvasShots"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/productionHandOverShotsOp.ts",
       "symbol": "captureApprovedGenerationInputs"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/productionHandOverShotsOp.ts",
+      "symbol": "consentCanvasShots"
     },
     {
       "kind": "write",
@@ -798,8 +2936,23 @@
     },
     {
       "kind": "write",
+      "path": "src/workbench/creation/aiRewrite/rewriteModel.ts",
+      "symbol": "runWorkbenchTextTaskStream"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/aiRewrite/rewriteModel.ts",
+      "symbol": "textTaskFailureText"
+    },
+    {
+      "kind": "write",
       "path": "src/workbench/creation/storyboard/exec/storyboardActionGuard.ts",
       "symbol": "isRunTargetLoaded"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "symbol": "canvasOpenRuns"
     },
     {
       "kind": "write",
@@ -809,7 +2962,22 @@
     {
       "kind": "write",
       "path": "src/workbench/generationCanvas/components/batchPlanPreview.ts",
+      "symbol": "consentCanvasShots"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/batchPlanPreview.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/batchPlanPreview.ts",
       "symbol": "captureApprovedGenerationInputs"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/batchPlanPreview.ts",
+      "symbol": "withdrawCanvasShots"
     },
     {
       "kind": "write",
@@ -828,6 +2996,26 @@
     },
     {
       "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodePromptOptimizer.tsx",
+      "symbol": "runWorkbenchTextTaskStream"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodePromptOptimizer.tsx",
+      "symbol": "textTaskFailureText"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodePromptTranslator.tsx",
+      "symbol": "runWorkbenchTextTaskStream"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodePromptTranslator.tsx",
+      "symbol": "textTaskFailureText"
+    },
+    {
+      "kind": "write",
       "path": "src/workbench/generationCanvas/nodes/trimVideoToNode.ts",
       "symbol": "whenRunTargetLoaded"
     },
@@ -843,6 +3031,21 @@
     },
     {
       "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "submitCanvasShotRun"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "pollCanvasShotRun"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationQueueStore.ts",
+      "symbol": "withdrawCanvasShots"
+    },
+    {
+      "kind": "write",
       "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
       "symbol": "whenRunTargetLoaded"
     },
@@ -854,12 +3057,47 @@
     {
       "kind": "write",
       "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "releaseCanvasShotRun"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "withdrawCanvasShots"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
       "symbol": "captureApprovedGenerationInputs"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "canvasResendDecide"
     },
     {
       "kind": "write",
       "path": "src/workbench/generationCanvas/runner/generationRunWaves.ts",
       "symbol": "deliverRunOutcome"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunWaves.ts",
+      "symbol": "withdrawCanvasShots"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "symbol": "pollCanvasShotRun"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "symbol": "fetchWorkbenchTaskResultByVendor"
     },
     {
       "kind": "write",
@@ -870,6 +3108,11 @@
       "kind": "write",
       "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
       "symbol": "recoverNodeResult"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "symbol": "releaseCanvasShotRun"
     },
     {
       "kind": "write",
@@ -885,6 +3128,11 @@
       "kind": "write",
       "path": "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
       "symbol": "isRunTargetLoaded"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
+      "symbol": "releaseCanvasShotRun"
     },
     {
       "kind": "write",
@@ -974,20 +3222,35 @@
     {
       "kind": "write",
       "path": "src/workbench/production/ProductionCanvasLandingHost.tsx",
+      "symbol": "canvasOpenRuns"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/production/ProductionCanvasLandingHost.tsx",
       "symbol": "resumeRecoverableProjectTasks"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/production/useProductionStatus.ts",
+      "symbol": "canvasResendDecide"
     },
     {
       "kind": "write",
       "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
       "symbol": "recoverNodeResult"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/useWorkspaceEvents.ts",
+      "symbol": "isDesktopRuntime"
     }
   ],
   "door_reduction": {
-    "before": 188,
-    "after": 188,
+    "before": 639,
+    "after": 639,
     "why_not": "只读历史（laneHistory）、活宿主（laneHost）与旧会话导入（laneLegacyImportLane）分担只读预览、真实对话执行与一次性迁移职责；分镜页、错误卡、任务中心与开项自动续查统一复用唯一 recoverNodeResult 门面，写盘分流在共享内核 openLaneSession 与 applyRunOutcome 收口。"
   },
-  "generality_proof": "所有项目冷开只读路径均经 openLaneWorkspace(!model) -> openLaneHistory -> openLaneSession(readOnly:true)，无盘上文件时统一走 persist=false 内存会话且跳过选择指针与轨迹落盘；所有开项自动续查与找回轮询的非终态切换均在唯一 applyRunOutcome / deliverRunOutcome 入口按 transient:true 屏蔽 persistRevision 与事件追加。",
+  "generality_proof": "所有项目冷开只读路径均经 openLaneWorkspace(!model) -> openLaneHistory -> openLaneSession(readOnly:true)，无盘上文件时统一走 persist=false 内存会话且跳过选择指针与轨迹落盘；所有开项自动续查与找回轮询的非终态切换均在唯一 applyRunOutcome / deliverRunOutcome 入口按 transient:true 屏蔽 persistRevision 与事件追加，主进程单镜查询在 createCanvasShotRuns 与 createProductionRunRuntimeEnvelope 收口屏蔽查询前重开批写及待定轮询锁写入。",
   "shared_boundaries": [
     {
       "path": "electron/agentLane/laneSession.mts",
@@ -1007,7 +3270,17 @@
     {
       "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
       "symbol": "recoverNodeResult",
-      "responsibility": "将找回启动中的 running/progress 与开项自动续查的非终态回退标为 transient，仅在真实终态（成片或确定性失败）落盘。"
+      "responsibility": "将找回启动中的 running/progress（含 taskId 仅住 node.progress）与开项自动续查的非终态回退及主进程轮询标为 transient，仅在真实终态（成片或确定性失败）落盘。"
+    },
+    {
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "createCanvasShotRuns",
+      "responsibility": "瞬态只读轮询（transient:true）在确认真实终态前不领发送方租约、不写 canvas-open-runs、不提前调 reopenSingleShotRetrieval 批写账本。"
+    },
+    {
+      "path": "electron/productionRun/productionRunRuntimeEnvelope.ts",
+      "symbol": "createProductionRunRuntimeEnvelope",
+      "responsibility": "markPolled 对 transient:true 的待定状态与 queued->running 等同级待定迁移直接早退，不进生命周期锁、不重写 runtime-envelope.json。"
     }
   ],
   "same_class_entry_points": [
@@ -1047,12 +3320,19 @@
     "invariant": "未发生真实用户消息/会话创建前不落盘 Agent 工作区与会话文件；未发生真实任务终态或用户编辑前不推进项目持久修订与事件日志。",
     "failure_mode": "只读会话在首次发消息前保持 persist=false 内存态；非终态续查在关项或断网时退回内存 recoverable 而不写盘。",
     "exception_policy": "none",
-    "strategy": "物理删除 openLaneHistory 冷开直写轨迹、openLaneSession(readOnly:true) 建空 JSONL、openLaneWorkspace 只读写选择指针与 recoverNodeResult 启动直标持久 running 四条写盘支路。",
+    "strategy": "物理删除 openLaneHistory 冷开直写轨迹、openLaneSession(readOnly:true) 建空 JSONL、openLaneWorkspace 只读写选择指针、recoverNodeResult 启动直调持久 setNodeStatus/setNodeProgress，以及主进程瞬态续查提前 reopenSingleShotRetrieval 与待定迁移重写 runtime-envelope 的写盘支路。",
     "artifacts": [
       "electron/agentLane/laneSession.mts",
       "electron/agentLane/laneHistory.mts",
       "electron/agentLane/laneWorkspace.mts",
       "electron/agentLane/laneRuntimePort.ts",
+      "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "electron/capabilityCore/canvasShotRunApi.ts",
+      "electron/productionRun/productionGenerationSubmission.ts",
+      "electron/productionRun/productionRunRuntimeEnvelope.ts",
+      "electron/tasks/taskIpcHandlers.ts",
+      "src/desktop/bridge.ts",
+      "src/workbench/api/taskApi.ts",
       "src/workbench/generationCanvas/store/nodeRunOutcome.ts",
       "src/workbench/generationCanvas/store/canvasRunActions.ts",
       "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
@@ -1061,11 +3341,15 @@
   },
   "regression_tests": [
     "electron/agentLane/laneReadonlyOpen.test.ts",
+    "electron/productionRun/productionRunRuntimeEnvelope.test.ts",
     "src/workbench/generationCanvas/runner/recoverTaskActions.projectIdentity.test.ts",
+    "src/workbench/generationCanvas/store/canvasRunActions.idle.test.ts",
+    "tests/agent-runtime/lane-identity-host-path.test.mts",
     "tests/ux/project-readonly-open.walk.mjs"
   ],
   "class_regression_tests": [
     "electron/agentLane/laneReadonlyOpen.test.ts",
+    "electron/productionRun/productionRunRuntimeEnvelope.test.ts",
     "src/workbench/generationCanvas/runner/recoverTaskActions.projectIdentity.test.ts"
   ],
   "legacy_paths": {
@@ -1074,6 +3358,8 @@
       "electron/agentLane/laneHistory.mts",
       "electron/agentLane/laneSession.mts",
       "electron/agentLane/laneWorkspace.mts",
+      "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "electron/productionRun/productionRunRuntimeEnvelope.ts",
       "src/workbench/generationCanvas/runner/recoverTaskActions.ts"
     ],
     "rationale": "移除冷开只读路径创建空会话文件、写派生 trace、写 agent-workspace.json 及自动续查未完结时推进持久修订与事件日志的旧路径。"

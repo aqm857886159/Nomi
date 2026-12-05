@@ -128,3 +128,63 @@ it("does not rewrite an unchanged pending observation but preserves terminal raw
     expect(envelope.read()?.lastPoll?.raw).toEqual({ result: "final" });
   } finally { writes.mockRestore(); }
 });
+
+it("skips lifecycle lock acquisition and disk rewrites on transient read-only polls and queued -> running pending transitions", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-transient-envelope-"));
+  tempDirs.push(dir);
+  const filePath = path.join(dir, "runtime-envelope.json");
+  const envelope = createProductionRunRuntimeEnvelope({ filePath, lifecycleWaitMs: 30, now: () => "2026-12-05T00:00:00.000Z" });
+  envelope.seal({
+    runId: "run-readonly",
+    jobId: "job-readonly",
+    runtimeTaskId: "task-readonly",
+    contractHash: "a".repeat(64),
+    providerIdempotencyKey: "key-readonly",
+    requestFingerprint: "b".repeat(64),
+    request: { prompt: "readonly probe" },
+  });
+  envelope.markProviderAccepted({ providerTaskId: "provider-readonly-1" });
+  const acceptedSnapshot = fs.readFileSync(filePath, "utf8");
+
+  // Hold a live lifecycle lock from another owner: any attempt to enter withLifecycle would throw ProductionRunLockBusyError.
+  const activeLock = JSON.stringify({
+    schemaVersion: 1,
+    ownerId: "external-holder",
+    pid: 999999,
+    acquiredAt: new Date().toISOString(),
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    fencingEpoch: 1,
+    nonce: "held",
+  });
+  fs.writeFileSync(`${filePath}.lifecycle-lock`, activeLock);
+  const onChanged = vi.fn();
+  const renames = vi.spyOn(fs, "renameSync");
+  try {
+    // 1) Transient read-only polls (even before any initial lastPoll exists) must neither touch the lock nor write disk.
+    await envelope.markPolled({ observed: envelope.read()!, transient: true, status: "queued", raw: { progress: 5 } }, onChanged);
+    await envelope.markPolled({ observed: envelope.read()!, transient: true, status: "running", raw: { progress: 42 } }, onChanged);
+    expect(onChanged).not.toHaveBeenCalled();
+    expect(renames).not.toHaveBeenCalled();
+    expect(fs.readFileSync(filePath, "utf8")).toBe(acceptedSnapshot);
+
+    // 2) Non-transient queued -> running pending transition must also skip lock acquisition and disk rewrites.
+    fs.rmSync(`${filePath}.lifecycle-lock`, { force: true });
+    await envelope.markPolled({ observed: envelope.read()!, status: "queued", raw: { stage: "queued" } });
+    const queuedSnapshot = fs.readFileSync(filePath, "utf8");
+    renames.mockClear();
+    fs.writeFileSync(`${filePath}.lifecycle-lock`, activeLock);
+    await envelope.markPolled({ observed: envelope.read()!, status: "running", raw: { progress: 65 } }, onChanged);
+    await envelope.markPolled({ observed: envelope.read()!, status: "processing", raw: { progress: 80 } }, onChanged);
+    expect(onChanged).not.toHaveBeenCalled();
+    expect(renames).not.toHaveBeenCalled();
+    expect(fs.readFileSync(filePath, "utf8")).toBe(queuedSnapshot);
+
+    // 3) Terminal observation enters withLifecycle, persists, and triggers onChanged.
+    fs.rmSync(`${filePath}.lifecycle-lock`, { force: true });
+    await envelope.markPolled({ observed: envelope.read()!, transient: true, status: "succeeded", raw: { assetUrl: "ok" } }, onChanged);
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(envelope.read()?.lastPoll?.status).toBe("succeeded");
+  } finally {
+    renames.mockRestore();
+  }
+});

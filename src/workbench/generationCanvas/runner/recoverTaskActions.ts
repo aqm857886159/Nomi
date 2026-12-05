@@ -17,6 +17,7 @@ import { isRetrievalStageCode, matchNomiErrorCode, tagNomiError } from '../../..
 import type { MediaDimensions } from '../nodes/nodeSizing'
 import { awaitMediaTransfer, describePhaseSilence } from './generationPhaseDeadline'
 import { isTerminalTaskStatus } from '../../../../electron/shared/taskStatus'
+import { deriveProductionShotState, productionShotIdForNode } from '../../../../electron/shared/productionShotPhase'
 import { productionRunIdOf } from '../../production/productionShotOwnership'
 import { retryProductionRetrievalForNode } from '../../production/retryProductionRetrieval'
 import { productionRunApi } from '../../production/productionRunApi'
@@ -103,16 +104,20 @@ async function performRecoverNodeResult(
   // 制作派出去、已经生成、只差取回的镜（#975 V-975）：重新取回归 Run（job.retry_retrieval），不走画布自己的任务查询。
   const productionRunId = productionRunIdOf(store.nodes.find((candidate) => candidate.id === id) ?? { meta: undefined })
   if (productionRunId) {
-    try {
-      if (await retryProductionRetrievalForNode(project.binding.projectId, productionRunId, id, productionRunApi)) return
-    } catch (error) {
-      store.applyRunOutcome(id, {
-        kind: 'status',
-        status: 'recoverable',
-        error: error instanceof Error ? error.message : String(error),
-        ...(options?.transient ? { transient: true } : {}),
-      })
-      return
+    if (options?.transient) {
+      const owned = await productionRunApi.read(project.binding.projectId, productionRunId).catch(() => null)
+      if (owned && deriveProductionShotState(owned, productionShotIdForNode(owned, id))?.phase === 'unretrieved') return
+    } else {
+      try {
+        if (await retryProductionRetrievalForNode(project.binding.projectId, productionRunId, id, productionRunApi)) return
+      } catch (error) {
+        store.applyRunOutcome(id, {
+          kind: 'status',
+          status: 'recoverable',
+          error: error instanceof Error ? error.message : String(error),
+        })
+        return
+      }
     }
   }
   const payload = buildRecoverPayload(id)
@@ -131,25 +136,34 @@ async function performRecoverNodeResult(
   // 翻到 running：复用现有 run 记录，仅作为内存瞬态显示「正在拉取结果」（品牌 logo 转圈），未达真实终态前绝不标脏或写事件（#1713）。
   const runId = node.runs?.[0]?.id
   store.applyRunOutcome(id, { kind: 'status', runId, status: 'running', transient: true })
-  store.setNodeProgress(id, {
+  store.applyRunOutcome(id, {
+    kind: 'progress',
     runId,
-    phase: 'still-generating',
-    message: i18n.t('generationCommon.recoverable.retrievingResult'),
-    ...(payload.taskId ? { taskId: payload.taskId } : {}),
+    transient: true,
+    progress: {
+      runId,
+      phase: 'still-generating',
+      message: i18n.t('generationCommon.recoverable.retrievingResult'),
+      ...(payload.taskId ? { taskId: payload.taskId } : {}),
+    },
   })
 
   const startedAt = Date.now()
   const pollIntervalMs = options?.pollIntervalMs ?? RECOVER_POLL_INTERVAL_MS
   let current: TaskResultDto
-  let backedByRun = false
   try {
     while (true) {
       // 找回的这次查询里可能就包着整段下载（主进程查到成片就地落盘，且不为找回广播「开始落地」），
       // 所以按一次媒体传输那一档给时限；到点抛错，由下面的 catch 落回「可找回」，按钮重现。
       // 单镜 Run 路交出去的这一次：经它的 Run 查（主进程记下这一次查询，出片就记进 Run）；旧运行记录没有 Run，照旧路查。
       const query = async () => {
-        const viaRun = runId ? await pollCanvasShotRun({ projectId: target.projectId, runRecordId: runId }) : null
-        backedByRun = Boolean(viaRun)
+        const viaRun = runId
+          ? await pollCanvasShotRun({
+              projectId: target.projectId,
+              runRecordId: runId,
+              ...(options?.transient ? { transient: true } : {}),
+            })
+          : null
         if (!viaRun && !payload.taskId) throw new Error(i18n.t('generationCommon.recoverable.missingTask'))
         return viaRun ? { vendor: payload.vendor, result: viaRun } : fetchWorkbenchTaskResultByVendor({
           taskId: payload.taskId,
@@ -164,8 +178,7 @@ async function performRecoverNodeResult(
       const response = await awaitMediaTransfer(query(), (waitedMs) => new Error(describePhaseSilence('still-generating', waitedMs)))
       current = response.result
       if (isTerminalTaskStatus(current.status)) break
-      if (options?.transient && backedByRun && runId && !isProjectExecutionContextCurrent(project)) {
-        await releaseCanvasShotRun({ projectId: target.projectId, runRecordId: runId }).catch(() => undefined)
+      if (options?.transient && !isProjectExecutionContextCurrent(project)) {
         return
       }
       if (Date.now() - startedAt > RECOVER_POLL_TIMEOUT_MS) {
@@ -194,8 +207,7 @@ async function performRecoverNodeResult(
         } })
       }
       await delay(pollIntervalMs)
-      if (options?.transient && backedByRun && runId && !isProjectExecutionContextCurrent(project)) {
-        await releaseCanvasShotRun({ projectId: target.projectId, runRecordId: runId }).catch(() => undefined)
+      if (options?.transient && !isProjectExecutionContextCurrent(project)) {
         return
       }
     }
@@ -244,8 +256,7 @@ export async function resumeRecoverableProjectTasks(
     if (node.status !== 'recoverable' && latestRun?.status !== 'recoverable') return false
     if (`${node.error || ''} ${latestRun?.error || ''}`.includes('submission-unknown')) return false
     return Boolean(
-      productionRunIdOf(node)
-      || asTrimmedString(latestRun?.taskId)
+      asTrimmedString(latestRun?.taskId)
       || asTrimmedString(node.progress?.taskId)
       || openTaskNodes.has(node.id),
     )

@@ -72,6 +72,11 @@ export type GenerationSubmissionResult = {
   nextAction: "observe";
 };
 
+export type GenerationSubmissionPollInput = GenerationSubmissionStartInput & {
+  /** Read-only open / background observation: skip durable pending writes and lifecycle locks until terminal. */
+  transient?: boolean;
+};
+
 export type GenerationSubmissionPollResult = {
   operationId: string;
   runId: string;
@@ -415,21 +420,35 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
     });
   }
 
-  async function poll(input: GenerationSubmissionStartInput): Promise<GenerationSubmissionPollResult> {
+  async function poll(input: GenerationSubmissionPollInput): Promise<GenerationSubmissionPollResult> {
     let run = requiredRun(deps.repository, input.projectId, input.operationId);
     const execution = readGenerationExecution(deps.repository, run, input);
     const { contract } = execution;
     let job = execution.job;
     const stored = envelope(run.runId, job.jobId).read();
     if (stored && stored.contractHash !== contract.contractHash) throw new SubmissionReconciliationRequiredError("Run contract differs from the receipt");
-    if (!job.providerTaskId && stored) {
-      run = restoreEnvelopeAcceptance(deps.repository, run, job, stored, now);
-      job = run.jobs.find(candidate => candidate.jobId === job.jobId)!;
+    let providerTaskId = job.providerTaskId;
+    if (!providerTaskId && stored) {
+      if (
+        input.transient
+        && stored.providerTaskId
+        && job.status === "submitting"
+        && stored.state === "provider_accepted"
+        && stored.runId === run.runId
+        && stored.jobId === job.jobId
+        && job.executionBinding?.contractHash === stored.contractHash
+      ) {
+        providerTaskId = stored.providerTaskId;
+      } else {
+        run = restoreEnvelopeAcceptance(deps.repository, run, job, stored, now);
+        job = run.jobs.find(candidate => candidate.jobId === job.jobId)!;
+        providerTaskId = job.providerTaskId;
+      }
     }
-    if (!job.providerTaskId) throw new SubmissionReconciliationRequiredError("A provider task id is required before polling");
+    if (!providerTaskId) throw new SubmissionReconciliationRequiredError("A provider task id is required before polling");
     if (!stored) throw new SubmissionReconciliationRequiredError("A runtime envelope is required before polling");
     if (stored.state === "materialized") return {
-      operationId: run.runId, runId: run.runId, jobId: job.jobId, providerTaskId: job.providerTaskId,
+      operationId: run.runId, runId: run.runId, jobId: job.jobId, providerTaskId,
       providerStatus: stored.lastPoll?.status ?? "succeeded", nextAction: "materialize",
     };
     // 这笔任务的模型 / 模式从冻结合同里读、随查询递下去：供应商实例是每次新建的，
@@ -437,12 +456,20 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
     const envelopeStore = envelope(run.runId, job.jobId);
     let observation: { status: string; raw?: unknown } | { error: unknown };
     try {
-      const result = await adapter.query({ providerId: job.provider, providerTaskId: job.providerTaskId, context: { modelId: contract.modelId, mode: contract.mode, parameters: contract.parameters, acceptance: stored?.acceptance, rawReceipt: stored?.rawReceipt } });
+      const result = await adapter.query({ providerId: job.provider, providerTaskId, context: { modelId: contract.modelId, mode: contract.mode, parameters: contract.parameters, acceptance: stored?.acceptance, rawReceipt: stored?.rawReceipt } });
       observation = { status: result.providerStatus, raw: result.raw };
     } catch (error) { observation = { error }; }
-    const settled = await envelopeStore.markPolled({ observed: stored, ...observation }, (next) => {
-      const current = requiredRun(deps.repository, input.projectId, input.operationId);
-      const currentJob = current.jobs.find((candidate) => candidate.jobId === job.jobId)!;
+    const settled = await envelopeStore.markPolled({
+      observed: stored,
+      ...(input.transient ? { transient: true } : {}),
+      ...observation,
+    }, (next) => {
+      let current = requiredRun(deps.repository, input.projectId, input.operationId);
+      let currentJob = current.jobs.find((candidate) => candidate.jobId === job.jobId)!;
+      if (!currentJob.providerTaskId && stored) {
+        current = restoreEnvelopeAcceptance(deps.repository, current, currentJob, stored, now);
+        currentJob = current.jobs.find((candidate) => candidate.jobId === job.jobId)!;
+      }
       const providerStatus = next.lastPoll!.status;
       const statusClass = classifyProviderStatus(providerStatus);
       const observedAt = next.lastPoll!.observedAt;
@@ -458,7 +485,9 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
         jobId: currentJob.jobId, ...(nextStatus === currentJob.status ? { patch } : { status: nextStatus, patch }),
       }, `poll:${current.revision}:${providerStatus}`);
     });
-    const providerStatus = settled.lastPoll?.status ?? "succeeded";
+    const providerStatus = ("status" in observation && settled.state !== "materialized" ? observation.status.trim() : "")
+      || settled.lastPoll?.status
+      || "succeeded";
     const statusClass = classifyProviderStatus(providerStatus);
     const liveRaw = statusClass === "pending" && "raw" in observation && observation.raw !== undefined && settled.state !== "materialized"
       ? observation.raw
@@ -467,7 +496,7 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
       operationId: run.runId,
       runId: run.runId,
       jobId: job.jobId,
-      providerTaskId: job.providerTaskId,
+      providerTaskId,
       providerStatus, raw: liveRaw,
       nextAction: statusClass === "pending" ? "poll" : statusClass === "succeeded" ? "materialize" : "attention",
     };

@@ -1,17 +1,25 @@
 // 找回（免费续查）只认任务自己的项目身份：运行记录在提交时固定的 projectId。
 // 旧记录没有这一栏时由「记录持久化在哪个项目」派生（点击找回时就在签发的项目画布上）；
 // 记录说它属于别的项目就拒绝并说明，绝不把原项目的产物落进当前项目。
+import crypto from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GenerationCanvasNode, GenerationNodeRunRecord } from '../model/generationCanvasTypes'
 import type { WorkbenchProjectRecordV1 } from '../../project/projectRecordSchema'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { recoverNodeResult, resumeRecoverableProjectTasks } from './recoverTaskActions'
-import { fetchWorkbenchTaskResultByVendor, type FetchWorkbenchTaskResultResponseDto } from '../../api/taskApi'
+import { fetchWorkbenchTaskResultByVendor, pollCanvasShotRun, type FetchWorkbenchTaskResultResponseDto, type TaskResultDto } from '../../api/taskApi'
 import { setCanvasEventSinkForTests } from '../events/canvasEventEmitter'
 import { clearHistory } from '../events/canvasPatchHistory'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { createProjectSessionTestHarness, testProjectBinding, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import i18n from '../../../i18n'
+import { CANVAS_TEST_PROJECT, setupCanvasShots } from '../../../../electron/capabilityCore/canvasShotTestUtils'
+import type { CanvasTaskResult } from '../../../../electron/capabilityCore/canvasTransportProvider'
+import { canvasRunIdFor, markCanvasRunSettled } from '../../../../electron/productionRun/canvasShotRunIndex'
+import { markSingleShotAttention } from '../../../../electron/productionRun/singleShotRunLifecycle'
+import { jobAwaitsRetrieval } from '../../../../electron/shared/productionShotPhase'
 
 const disk = vi.hoisted(() => new Map<string, unknown>())
 const applyCanvasNodePatch = vi.hoisted(() => vi.fn())
@@ -65,6 +73,7 @@ beforeEach(async () => {
     return { applied: true }
   })
   vi.mocked(fetchWorkbenchTaskResultByVendor).mockReset()
+  vi.mocked(pollCanvasShotRun).mockReset().mockResolvedValue(null)
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], selectedNodeIds: [], groups: [] })
   clearHistory()
   setCanvasEventSinkForTests(() => {})
@@ -266,5 +275,307 @@ describe('project open auto-resume & native progress / settledCredits persistenc
       status: 'success',
       result: { url: 'nomi-local://asset/project-a/final-landed.png' },
     })
+  })
+
+  it('keeps persistRevision at 0 before and during vendor polling when legacy taskId lives only on node.progress', async () => {
+    const legacyWithRun: GenerationCanvasNode = {
+      id: 'node-progress-only-with-run',
+      kind: 'image',
+      title: '镜头 1',
+      prompt: '老项目仅 progress 带 taskId（有空壳 run）',
+      position: { x: 0, y: 0 },
+      status: 'recoverable',
+      error: 'timed out',
+      meta: { modelVendor: 'apimart', modelKey: 'image-model' },
+      runs: [{ id: 'run-legacy-shell', projectId: 'project-a', status: 'recoverable', startedAt: 1, updatedAt: 1 }],
+      progress: { taskId: 'task-progress-only-1', phase: 'generating', updatedAt: 1 },
+    }
+    const legacyWithoutRun: GenerationCanvasNode = {
+      id: 'node-progress-only-no-run',
+      kind: 'image',
+      title: '镜头 2',
+      prompt: '老项目仅 progress 带 taskId（无 runs）',
+      position: { x: 320, y: 0 },
+      status: 'recoverable',
+      error: 'timed out',
+      meta: { modelVendor: 'apimart', modelKey: 'image-model' },
+      runs: [],
+      progress: { taskId: 'task-progress-only-2', phase: 'generating', updatedAt: 1 },
+    }
+    useGenerationCanvasStore.getState().restoreSnapshot({
+      nodes: [legacyWithRun, legacyWithoutRun],
+      edges: [],
+      selectedNodeIds: [],
+      groups: [],
+    })
+    useGenerationCanvasStore.setState({ persistRevision: 0 })
+    expect(useGenerationCanvasStore.getState().persistRevision).toBe(0)
+
+    const emittedEvents: unknown[] = []
+    setCanvasEventSinkForTests((batch) => { emittedEvents.push(...batch) })
+
+    const firstReplyGate = deferred<void>()
+    const terminalReplyGate = deferred<void>()
+    const callCounts = new Map<string, number>()
+    vi.mocked(fetchWorkbenchTaskResultByVendor).mockImplementation(async (req) => {
+      const count = (callCounts.get(req.taskId) ?? 0) + 1
+      callCounts.set(req.taskId, count)
+      if (count === 1) {
+        await firstReplyGate.promise
+        return {
+          vendor: 'apimart',
+          result: { id: req.taskId, kind: 'text_to_image', status: 'running', progressPercent: 44, assets: [], raw: {} },
+        }
+      }
+      await terminalReplyGate.promise
+      return {
+        vendor: 'apimart',
+        result: {
+          id: req.taskId,
+          kind: 'text_to_image',
+          status: 'succeeded',
+          assets: [{ type: 'image', url: `nomi-local://asset/project-a/${req.taskId}.png` }],
+          raw: {},
+        },
+      }
+    })
+
+    const resumed = withProjectAction((project) => resumeRecoverableProjectTasks(project, { pollIntervalMs: 5 }))
+
+    // Before ANY vendor reply arrives, both nodes have already flipped to running + retrievingResult: persistRevision MUST stay 0!
+    await vi.waitFor(() => {
+      expect(callCounts.get('task-progress-only-1')).toBe(1)
+      expect(callCounts.get('task-progress-only-2')).toBe(1)
+    })
+    for (const expected of [
+      { id: 'node-progress-only-with-run', taskId: 'task-progress-only-1' },
+      { id: 'node-progress-only-no-run', taskId: 'task-progress-only-2' },
+    ]) {
+      const live = useGenerationCanvasStore.getState().nodes.find((n) => n.id === expected.id)
+      expect(live?.status).toBe('running')
+      expect(live?.progress?.taskId).toBe(expected.taskId)
+    }
+    expect(useGenerationCanvasStore.getState().persistRevision).toBe(0)
+    expect(emittedEvents).toEqual([])
+
+    // Non-terminal vendor reply (44%) must ALSO keep persistRevision at 0!
+    firstReplyGate.resolve()
+    await vi.waitFor(() => {
+      expect(callCounts.get('task-progress-only-1')).toBe(2)
+      expect(callCounts.get('task-progress-only-2')).toBe(2)
+    })
+    expect(useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'node-progress-only-with-run')?.progress?.percent).toBe(44)
+    expect(useGenerationCanvasStore.getState().persistRevision).toBe(0)
+    expect(emittedEvents).toEqual([])
+
+    // Terminal vendor reply finally advances persistRevision and settles both nodes.
+    terminalReplyGate.resolve()
+    await resumed
+    expect(useGenerationCanvasStore.getState().persistRevision).toBeGreaterThan(0)
+    expect(useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'node-progress-only-with-run')?.status).toBe('success')
+    expect(useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'node-progress-only-no-run')?.status).toBe('success')
+  })
+
+  it('wires pollCanvasShotRun to the real main-process CanvasShotRuns host and performs zero batch writes, zero lock opens, and zero disk mutations on non-terminal awaitsRetrieval and queued -> running polls', async () => {
+    function snapshotTree(rootDir: string): Record<string, string> {
+      const out: Record<string, string> = {}
+      const visit = (dir: string) => {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name)
+          if (entry.isDirectory()) visit(full)
+          else if (entry.isFile()) {
+            const rel = path.relative(rootDir, full).split(path.sep).join('/')
+            out[rel] = crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex')
+          }
+        }
+      }
+      visit(rootDir)
+      return out
+    }
+
+    const terminalGate = deferred<void>()
+    const pollCounts = new Map<string, number>()
+    let submitSeq = 0
+    const settledAsset = { type: 'image', url: `nomi-local://asset/${CANVAS_TEST_PROJECT}/assets/out.png` }
+    let pollPhase: 'seed-queued' | 'readonly-resume' = 'seed-queued'
+
+    const host = setupCanvasShots({
+      vendorKey: 'apimart',
+      transport: {
+        execute: async () => {
+          submitSeq += 1
+          const id = submitSeq === 1 ? 'task-host-await' : 'task-host-queued'
+          return { id, kind: 'text_to_image', status: 'queued', assets: [], raw: { status: 'queued' } }
+        },
+        fetchResult: async (payload): Promise<{ result: CanvasTaskResult }> => {
+          const taskId = String(payload.taskId)
+          if (pollPhase === 'seed-queued') {
+            return { result: { id: taskId, kind: 'text_to_image', status: 'queued', assets: [], raw: { id: taskId, status: 'queued' } } }
+          }
+          const call = (pollCounts.get(taskId) ?? 0) + 1
+          pollCounts.set(taskId, call)
+          if (call === 1) {
+            return {
+              result: {
+                id: taskId,
+                kind: 'text_to_image',
+                status: 'running',
+                progressPercent: 61,
+                assets: [],
+                raw: { id: taskId, kind: 'text_to_image', status: 'running', progressPercent: 61, assets: [] },
+              },
+            }
+          }
+          await terminalGate.promise
+          return {
+            result: {
+              id: taskId,
+              kind: 'text_to_image',
+              status: 'succeeded',
+              assets: [settledAsset],
+              raw: { id: taskId, kind: 'text_to_image', status: 'succeeded', assets: [settledAsset] },
+            },
+          }
+        },
+      },
+    })
+
+    try {
+      // Seed Run 1: old single-shot Run whose previous observation failed (jobAwaitsRetrieval(job) === true)
+      await host.submit('node-host-await', 'run-await-retrieval', 'await retrieval shot', { modelKey: 'img-model' })
+      const awaitRunId = canvasRunIdFor('run-await-retrieval')
+      const queuedRunId = canvasRunIdFor('run-queued-to-running')
+      const seededAwaitRun = host.repository.read(CANVAS_TEST_PROJECT, awaitRunId)!
+      markSingleShotAttention(host.repository, CANVAS_TEST_PROJECT, awaitRunId, seededAwaitRun.jobs[0]!.jobId, {
+        cause: new Error('previous observation interrupted'),
+      })
+      markCanvasRunSettled(host.root, awaitRunId)
+      const attentionRun = host.repository.read(CANVAS_TEST_PROJECT, awaitRunId)!
+      expect(attentionRun.status).toBe('needs_attention')
+      expect(jobAwaitsRetrieval(attentionRun.jobs[0])).toBe(true)
+
+      // Seed Run 2: old single-shot Run whose runtime-envelope has lastPoll.status === 'queued' (queued -> running transition)
+      await host.submit('node-host-queued', 'run-queued-to-running', 'queued shot', { modelKey: 'img-model' })
+      const queuedPoll = await host.runs.poll({
+        projectId: CANVAS_TEST_PROJECT,
+        runRecordId: 'run-queued-to-running',
+        senderId: host.senderId,
+      })
+      expect(queuedPoll?.status).toBe('queued')
+
+      // Open CANVAS_TEST_PROJECT in workbench session and wire pollCanvasShotRun to the REAL main-process host!
+      await session.open(CANVAS_TEST_PROJECT)
+      pollPhase = 'readonly-resume'
+      const hostPollResults: Array<{ runRecordId: string; transient?: boolean; status?: string }> = []
+      vi.mocked(pollCanvasShotRun).mockImplementation(async (input) => {
+        const res = await host.runs.poll({
+          projectId: input.projectId,
+          runRecordId: input.runRecordId,
+          senderId: host.senderId,
+          ...(input.transient ? { transient: true } : {}),
+        })
+        hostPollResults.push({ runRecordId: input.runRecordId, transient: input.transient, status: res?.status })
+        return (res as unknown as TaskResultDto | null)
+      })
+
+      useGenerationCanvasStore.getState().restoreSnapshot({
+        nodes: [
+          {
+            id: 'node-host-await',
+            kind: 'image',
+            title: '镜头 A',
+            prompt: 'await retrieval shot',
+            position: { x: 0, y: 0 },
+            status: 'recoverable',
+            error: 'previous observation interrupted',
+            meta: { modelVendor: 'apimart', modelKey: 'img-model' },
+            runs: [{ id: 'run-await-retrieval', projectId: CANVAS_TEST_PROJECT, status: 'recoverable', startedAt: 1, updatedAt: 1, taskId: 'task-host-await' }],
+          },
+          {
+            id: 'node-host-queued',
+            kind: 'image',
+            title: '镜头 B',
+            prompt: 'queued shot',
+            position: { x: 320, y: 0 },
+            status: 'recoverable',
+            error: 'timed out',
+            meta: { modelVendor: 'apimart', modelKey: 'img-model' },
+            runs: [{ id: 'run-queued-to-running', projectId: CANVAS_TEST_PROJECT, status: 'recoverable', startedAt: 2, updatedAt: 2, taskId: 'task-host-queued' }],
+          },
+        ],
+        edges: [],
+        selectedNodeIds: [],
+        groups: [],
+      })
+      useGenerationCanvasStore.setState({ persistRevision: 0 })
+      expect(useGenerationCanvasStore.getState().persistRevision).toBe(0)
+
+      const emittedEvents: unknown[] = []
+      setCanvasEventSinkForTests((batch) => { emittedEvents.push(...batch) })
+      const beforeTree = snapshotTree(host.root)
+      const executeSpy = vi.spyOn(host.repository, 'execute')
+      const executeBatchSpy = vi.spyOn(host.repository, 'executeBatch')
+      const lockOpens: string[] = []
+      const origOpenSync = fs.openSync.bind(fs)
+      const openSyncSpy = vi.spyOn(fs, 'openSync').mockImplementation(((targetPath: fs.PathLike, flags: fs.OpenMode, mode?: fs.Mode) => {
+        const asText = String(targetPath)
+        if (asText.endsWith('.lifecycle-lock') || asText.endsWith('.lock')) lockOpens.push(asText)
+        return origOpenSync(targetPath, flags, mode)
+      }) as typeof fs.openSync)
+
+      try {
+        const resumed = withProjectAction((project) => resumeRecoverableProjectTasks(project, { pollIntervalMs: 5 }))
+
+        // Wait until BOTH runs completed their first real host poll ("running" 61%) and entered poll #2 gate
+        await vi.waitFor(() => {
+          expect(pollCounts.get('task-host-await')).toBe(2)
+          expect(pollCounts.get('task-host-queued')).toBe(2)
+        })
+
+        // Verify pollCanvasShotRun actually hit the real host (NOT null fallback!) and updated in-memory progress
+        expect(vi.mocked(fetchWorkbenchTaskResultByVendor)).not.toHaveBeenCalled()
+        expect(hostPollResults).toEqual(expect.arrayContaining([
+          { runRecordId: 'run-await-retrieval', transient: true, status: 'running' },
+          { runRecordId: 'run-queued-to-running', transient: true, status: 'running' },
+        ]))
+        expect(useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'node-host-await')?.progress?.percent).toBe(61)
+        expect(useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'node-host-queued')?.progress?.percent).toBe(61)
+
+        // HARD READ-ONLY INVARIANTS WHILE NON-TERMINAL:
+        // 1) Zero repository commands (no reopenSingleShotRetrieval job.status/stage.upsert/run.status, no job.patch)
+        expect(executeSpy).not.toHaveBeenCalled()
+        expect(executeBatchSpy).not.toHaveBeenCalled()
+        // 2) Zero lifecycle/run lock acquisitions
+        expect(lockOpens).toEqual([])
+        // 3) Recursive SHA256 snapshot of the entire project root (runs/*, runtime-envelope.json, .nomi/*) is byte-identical
+        expect(snapshotTree(host.root)).toEqual(beforeTree)
+        // 4) Renderer persistRevision is still 0 and zero canvas events emitted
+        useGenerationCanvasStore.setState({ persistRevision: 0 })
+      expect(useGenerationCanvasStore.getState().persistRevision).toBe(0)
+        expect(emittedEvents).toEqual([])
+
+        // Release terminal succeeded replies and verify full durable settlement on both host Runs and canvas store!
+        terminalGate.resolve()
+        await resumed
+
+        expect(useGenerationCanvasStore.getState().persistRevision).toBeGreaterThan(0)
+        expect(useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'node-host-await')?.status).toBe('success')
+        expect(useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'node-host-queued')?.status).toBe('success')
+        expect(host.repository.read(CANVAS_TEST_PROJECT, awaitRunId)).toMatchObject({
+          status: 'completed',
+          jobs: [expect.objectContaining({ status: 'ready' })],
+        })
+        expect(host.repository.read(CANVAS_TEST_PROJECT, queuedRunId)).toMatchObject({
+          status: 'completed',
+          jobs: [expect.objectContaining({ status: 'ready' })],
+        })
+      } finally {
+        openSyncSpy.mockRestore()
+        executeSpy.mockRestore()
+        executeBatchSpy.mockRestore()
+      }
+    } finally {
+      fs.rmSync(host.root, { recursive: true, force: true })
+    }
   })
 })

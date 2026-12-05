@@ -5,9 +5,10 @@ import { canvasProviderId, isCanvasProviderId } from "./canvasTransportProvider"
 import type { createGenerationOutputMaterializer } from "./generationOutputMaterializer";
 import type { PlanCandidate } from "./executionContract";
 import type { GenerationProviderOutput } from "./generationRuntimeAdapter";
-import type { AutomationPolicy, ProductionArtifact } from "../productionRun/productionRunTypes";
-import { queuedHandOversOfClosedPresentations } from "../shared/productionGenerationPresentation";
-import type { ProductionRun } from "../productionRun/productionRunTypes";
+import type { AutomationPolicy, ProductionArtifact, ProductionRun } from "../productionRun/productionRunTypes";
+import type { GenerationAuthorizationProjectIdentity } from "../productionRun/prepareProductionGenerationAuthorization";
+import type { WorkspaceProjectRecordV2 } from "../workspace/workspaceTypes";
+import { presentationIsOpen, queuedHandOversOfClosedPresentations, undecidedShotIds } from "../shared/productionGenerationPresentation";
 import type { CanvasConsentShot, CanvasShotRuns, CanvasShotSubmitInput, CanvasShotRequest } from "./appIntegrationCanvasShot";
 import { installResendDecisions, type CanvasResendDecideInput } from "./canvasResendDecision";
 import type { CanvasResendDecision } from "../shared/canvas/canvasResendDecide";
@@ -45,6 +46,7 @@ export function pollCanvasShot(input: {
   projectId: string;
   runRecordId: string;
   senderId: number;
+  transient?: boolean;
 }): ReturnType<CanvasShotRuns["poll"]> {
   return activeRuns().poll(input);
 }
@@ -91,6 +93,41 @@ export function canvasOpenRuns(input: { projectId: string; nodeId?: string }): R
 /** 「我想再发一次」：要不要问、放行哪几笔由主进程定（受信 IPC 进来）。 */
 export function decideCanvasResend(input: CanvasResendDecideInput): CanvasResendDecision {
   return activeRuns().resend.decideResend(input);
+}
+
+/** 批量卡上同意了、还没轮到交的那一镜：草稿、出价开着、这一镜还没决定、一笔作业都没有。 */
+export function consentedDraft(run: ProductionRun | null): run is ProductionRun {
+  const plan = run?.generationPlan;
+  return Boolean(
+    run && plan && plan.state === "draft" && run.jobs.length === 0
+      && presentationIsOpen(plan) && undecidedShotIds(run).includes(plan.candidate.candidateId),
+  );
+}
+
+/** 出价收回了（卡上去掉 / 整批 × / 窗口没了）、一笔都没交过：这一镜不生成。 */
+export function withdrawnDraft(run: ProductionRun | null): boolean {
+  const plan = run?.generationPlan;
+  return Boolean(run && plan && run.jobs.length === 0 && (plan.presentations?.length ?? 0) > 0 && !presentationIsOpen(plan));
+}
+
+export function readCanvasProjectIdentity(
+  readProject: (projectId: string) => WorkspaceProjectRecordV2 | null,
+  resolveProjectRoot: (projectId: string) => string | null,
+  projectId: string,
+): { lease: GenerationAuthorizationProjectIdentity; record: WorkspaceProjectRecordV2; projectRoot: string } {
+  const record = readProject(projectId);
+  const projectRoot = resolveProjectRoot(projectId);
+  if (!record?.immutableProjectUuid || !record.projectGeneration || !Number.isInteger(record.revision) || !projectRoot) {
+    throw Object.assign(new Error(`Project is unavailable: ${projectId}`), {
+      code: "project_unavailable",
+      reason: "project_unavailable",
+    });
+  }
+  return {
+    lease: { projectId, immutableProjectUuid: record.immutableProjectUuid, projectGeneration: record.projectGeneration, revocationEpoch: 0 },
+    record,
+    projectRoot,
+  };
 }
 
 /** 回执现读现算哈希的次数（只有没带哈希的旧调用方会走到；测试看它涨没涨，按 fd 读的 fs spy 会恒空）。 */

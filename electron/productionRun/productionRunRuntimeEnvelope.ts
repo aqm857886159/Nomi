@@ -181,14 +181,19 @@ export function createProductionRunRuntimeEnvelope(deps: { filePath: string; now
     finally { clearInterval(heartbeat); lifecycle.release(lease); }
   }
 
-  async function markPolled(input: { observed: ProductionRunRuntimeEnvelope } & ({ status: string; raw?: unknown } | { error: unknown }), onChanged?: (next: ProductionRunRuntimeEnvelope) => void): Promise<ProductionRunRuntimeEnvelope> {
+  async function markPolled(input: { observed: ProductionRunRuntimeEnvelope; transient?: boolean } & ({ status: string; raw?: unknown } | { error: unknown }), onChanged?: (next: ProductionRunRuntimeEnvelope) => void): Promise<ProductionRunRuntimeEnvelope> {
     function unchanged(current: ProductionRunRuntimeEnvelope): boolean {
       if (superseded(current, input.observed)) return true;
       if ("error" in input) throw input.error;
       const status = input.status.trim();
       if (!status) throw new RuntimeEnvelopeConflictError("Provider poll status is required");
       const cls = classifyUpstreamTaskStatus(status);
-      return (cls === "queued" || cls === "running") && current.lastPoll?.status === status;
+      if (cls === "queued" || cls === "running") {
+        if (input.transient) return true;
+        const prevCls = current.lastPoll ? classifyUpstreamTaskStatus(current.lastPoll.status) : null;
+        return prevCls === "queued" || prevCls === "running";
+      }
+      return false;
     }
     const current = accepted(read());
     if (unchanged(current)) return current;
