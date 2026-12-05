@@ -83,21 +83,24 @@ try {
   const menuRect = await page.getByTestId('node-effect-menu').boundingBox()
   expect(anchorRect, 'Composer card anchor must have a real boundingBox').not.toBeNull()
   expect(menuRect, 'Effect menu must have a real boundingBox').not.toBeNull()
+  const initialVerticalGap = anchorRect.y - (menuRect.y + menuRect.height)
   expect(Math.abs((menuRect.x + menuRect.width) - (anchorRect.x + anchorRect.width)), 'Effect menu must remain right-aligned to its composer card anchor').toBeLessThan(16)
-  expect(menuRect.y + menuRect.height, 'Effect menu must open above the composer card (side="top") without overlapping it').toBeLessThanOrEqual(anchorRect.y)
-  expect(Math.abs(anchorRect.y - (menuRect.y + menuRect.height) - 8), 'Effect menu must keep gap=8 above its composer card anchor').toBeLessThan(16)
+  expect(initialVerticalGap, 'Effect menu must stay strictly separated above the composer card (gap > 0)').toBeGreaterThanOrEqual(4)
+  expect(Math.abs(initialVerticalGap - 8), 'Effect menu must keep gap=8 above its composer card anchor').toBeLessThanOrEqual(4)
   await page.keyboard.press('Escape')
   await composer.evaluate(element => { element.style.translate = '37px 19px' })
   await page.locator('[data-effect-more]').click()
   await expect.poll(async () => {
     const anchor = await composerCard.boundingBox()
     const menu = await page.getByTestId('node-effect-menu').boundingBox()
-    if (!anchor || !menu || menu.y + menu.height > anchor.y) return Infinity
+    if (!anchor || !menu) return Infinity
+    const verticalGap = anchor.y - (menu.y + menu.height)
+    if (verticalGap < 4) return Infinity
     return Math.max(
       Math.abs((menu.x + menu.width) - (anchor.x + anchor.width)),
-      Math.abs(anchor.y - (menu.y + menu.height) - 8),
+      Math.abs(verticalGap - 8),
     )
-  }, { message: 'Additional transformed ancestry must preserve both horizontal align="end" and vertical side="top" gap=8' }).toBeLessThan(16)
+  }, { message: 'Additional transformed ancestry must preserve both horizontal align="end" and vertical side="top" gap=8' }).toBeLessThanOrEqual(4)
   await page.keyboard.press('Escape')
   await composer.evaluate(element => { element.style.translate = '' })
   await page.locator('[data-effect-more]').click()

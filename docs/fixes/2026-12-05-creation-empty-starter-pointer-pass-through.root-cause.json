@@ -17,9 +17,9 @@
   "external_sources": [],
   "internal_only_reason": "The empty-starter overlay markup, pointer-event ownership, and UxU3CrossPage board anchor inside WorkbenchEditor are internal Nomi UI contracts.",
   "invariants": [
-    "When editor.isEmpty is true, [data-board=\"u3.creation.empty-starter\"] renders the centered placeholder cue strictly as a non-interactive pass-through subtree (pointer-events-none across root and all descendants, zero interactive buttons/links/inputs) and does not stretch .workbench-editor__scroll height; non-text block content (such as <hr>) immediately unmounts the empty-starter cue.",
+    "When isBlankCreationDoc(editor) is true (zero children or a single empty paragraph), [data-board=\"u3.creation.empty-starter\"] renders the centered placeholder cue strictly as a non-interactive pass-through subtree (pointer-events-none across root and all descendants, zero interactive buttons/links/inputs) and does not stretch .workbench-editor__scroll height; any non-paragraph or non-empty block content (such as <hr>, empty <table>, or empty <pre> codeBlock) immediately unmounts the empty-starter cue.",
     "Empty or non-text documents never render an active splitDocument ('拆成镜头 / To shots') CTA; the toolbar [data-document-storyboard] button remains the sole owner of document-to-shots splitting and stays disabled until non-empty text exists.",
-    "The underlying .tiptap[contenteditable=\"true\"] surface keeps its 680px reading measure while receiving pointer hit-testing and focus across the entire .workbench-editor__scroll viewport (including left and right gutters outside 680px); once content is entered, [data-board=\"u3.creation.empty-starter\"] unmounts."
+    "The underlying .tiptap[contenteditable=\"true\"] surface keeps its 680px reading measure while receiving pointer hit-testing and focus across the entire .workbench-editor__scroll content area (including left and right gutters outside 680px, while ignoring native scrollbar clicks and preserving drag-selections that start inside .tiptap); once content is entered, [data-board=\"u3.creation.empty-starter\"] unmounts."
   ],
   "invariant_owner_layer": {
     "layer": "src/workbench/creation/WorkbenchEditor.tsx",

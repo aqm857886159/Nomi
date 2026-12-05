@@ -116,6 +116,30 @@ function activeDocumentOf(state: DocumentsState): WorkbenchDocument {
   return state.workbenchDocuments.find((d) => d.id === state.activeDocumentId) ?? state.workbenchDocuments[0]
 }
 
+/**
+ * 仅当文档为空或只含唯一一个空段落时才视为「空白文稿」——任何非文本块级结构
+ * （如 `<hr>` 分隔线、空 3×3 `<table>`、空 `<pre>` 代码块、列表、引用、多空段）都已占版面，
+ * 不能依赖 Tiptap `editor.isEmpty`（其对无字表格/代码块仍返回 `true`）。
+ */
+function isBlankCreationDoc(editor: Editor | null): boolean {
+  if (!editor) return true
+  const { doc } = editor.state
+  return (
+    doc.childCount === 0 ||
+    (doc.childCount === 1 && doc.firstChild?.type.name === 'paragraph' && doc.firstChild.content.size === 0)
+  )
+}
+
+function isScrollbarHit(host: HTMLDivElement, clientX: number, clientY: number): boolean {
+  const hostRect = host.getBoundingClientRect()
+  const contentLeft = hostRect.left + host.clientLeft
+  const contentTop = hostRect.top + host.clientTop
+  return (
+    (host.clientWidth > 0 && (clientX < contentLeft || clientX >= contentLeft + host.clientWidth)) ||
+    (host.clientHeight > 0 && (clientY < contentTop || clientY >= contentTop + host.clientHeight))
+  )
+}
+
 export default function WorkbenchEditor(): JSX.Element {
   const { t } = useTranslation()
   const setWorkbenchDocument = useWorkbenchStore((state) => state.setWorkbenchDocument)
@@ -184,8 +208,9 @@ export default function WorkbenchEditor(): JSX.Element {
   })
   const isDocumentEmpty = useEditorState({
     editor,
-    selector: ({ editor: current }) => (current ? current.isEmpty : true),
+    selector: ({ editor: current }) => isBlankCreationDoc(current),
   })
+  const pointerGestureOriginRef = React.useRef<'inside' | 'scrollbar' | 'gutter' | null>(null)
 
   const focusEditorFromGutter = React.useCallback(
     (pos?: number) => {
@@ -203,18 +228,27 @@ export default function WorkbenchEditor(): JSX.Element {
     [editor],
   )
 
+  const handleScrollAreaMouseDownCapture = React.useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      if (event.button !== 0) return
+      if (event.target instanceof Element && event.target.closest('.ProseMirror, .tiptap')) {
+        pointerGestureOriginRef.current = 'inside'
+        return
+      }
+      if (isScrollbarHit(event.currentTarget, event.clientX, event.clientY)) {
+        pointerGestureOriginRef.current = 'scrollbar'
+        return
+      }
+      pointerGestureOriginRef.current = 'gutter'
+    },
+    [],
+  )
+
   const handleScrollAreaMouseDown = React.useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
       if (!editor || editor.isDestroyed || event.button !== 0) return
       if (event.target instanceof Element && event.target.closest('.ProseMirror, .tiptap')) return
-      const host = event.currentTarget
-      const hostRect = host.getBoundingClientRect()
-      if (
-        (host.clientWidth > 0 && event.clientX >= hostRect.left + host.clientWidth) ||
-        (host.clientHeight > 0 && event.clientY >= hostRect.top + host.clientHeight)
-      ) {
-        return
-      }
+      if (isScrollbarHit(event.currentTarget, event.clientX, event.clientY)) return
       event.preventDefault()
       const domRect = editor.view.dom.getBoundingClientRect()
       if (domRect.width > 0 && domRect.height > 0) {
@@ -232,9 +266,14 @@ export default function WorkbenchEditor(): JSX.Element {
 
   const handleScrollAreaClick = React.useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
-      if (!editor || editor.isDestroyed || document.activeElement === editor.view.dom) return
+      const origin = pointerGestureOriginRef.current
+      pointerGestureOriginRef.current = null
+      if (!editor || editor.isDestroyed || event.button !== 0) return
+      if (origin === 'inside' || origin === 'scrollbar') return
       if (event.target instanceof Element && event.target.closest('.ProseMirror, .tiptap')) return
-      if (window.getSelection()?.isCollapsed === false) return
+      if (isScrollbarHit(event.currentTarget, event.clientX, event.clientY)) return
+      if (!editor.state.selection.empty || window.getSelection()?.isCollapsed === false) return
+      if (document.activeElement === editor.view.dom) return
       focusEditorFromGutter()
     },
     [editor, focusEditorFromGutter],
@@ -328,6 +367,7 @@ export default function WorkbenchEditor(): JSX.Element {
           'workbench-editor__scroll',
           'relative min-w-0 min-h-0 overflow-auto cursor-text',
         )}
+        onMouseDownCapture={handleScrollAreaMouseDownCapture}
         onMouseDown={handleScrollAreaMouseDown}
         onClick={handleScrollAreaClick}
       >
