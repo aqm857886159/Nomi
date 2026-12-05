@@ -8,9 +8,11 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "candidate",
-  "manualReview": "pending",
-  "completionCommits": [],
+  "status": "reviewed",
+  "manualReview": "reviewed",
+  "completionCommits": [
+    "01df4e5d8848922831d123869fb49cde2154bf34"
+  ],
   "rootCauseContract": "docs/fixes/2026-12-05-creation-empty-doc-mark-undo-r256-m9.root-cause.json",
   "classCheck": {
     "kind": "matrix",
