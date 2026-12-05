@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import http from 'node:http'
-import { test } from 'node:test'
+import { test } from 'vitest'
 import { capRequestBody, startResponsesObserver, summarizeRequest, terminalOf } from './_responsesObserver.mjs'
 
 const frame = (type, payload) => `event: ${type}\ndata: ${JSON.stringify({ type, ...payload })}\n\n`
