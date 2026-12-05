@@ -31,7 +31,8 @@ import { parseArgs } from 'node:util'
 import { FEATURES } from '../verifyFeatures.mjs'
 import { LOCALES } from '../uiDriverOptions.mjs'
 import { uiText } from '../full-walk/invariants.mjs'
-import { createUiClient, DriverDesync } from './uiClient.mjs'
+import { createUiClient, DriverDesync, reapDriver } from './uiClient.mjs'
+import { pidAlive } from '../uiDriverOptions.mjs'
 import { DIGEST_EXPR, ENRICH_EXPR, controlAtExpr, feelExpr } from './probes.mjs'
 import { findBrowserEndpoint, runAxe } from './cdp.mjs'
 import {
@@ -266,13 +267,25 @@ export class Explorer {
     this.netWatcher = null
   }
 
+  /** down；驱动卡在一条命令里 down 关不掉时，把我们记下的那个旧驱动 pid 收掉，不然紧接着的 up 会被拒。 */
+  downAndReap() {
+    const pid = this.doctor?.ours?.driverPid
+    try { this.ui.down() } catch { /* 已经没了 */ }
+    const how = reapDriver(pid, {
+      alive: pidAlive,
+      kill: (target, signal) => { try { process.kill(target, signal) } catch { /* 已经没了 */ } },
+      sleep: (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms),
+    })
+    if (how !== 'dead') fs.appendFileSync(path.join(this.out, 'restarts.log'), `${new Date().toISOString()} [reap] 旧驱动 pid ${pid} down 没关掉，收尸：${how}\n`)
+  }
+
   /** 驱动失步 / 卡死：down → up（同一世界开关）。第 3 次就停（任务书停点：卡住 3 次）。 */
   restart(reason) {
     this.restarts += 1
     this.stuck.push({ at: new Date().toISOString(), reason })
     fs.appendFileSync(path.join(this.out, 'restarts.log'), `${new Date().toISOString()} ${reason}\n`)
     if (this.restarts >= 3 || this.o['no-restart']) throw new Error(`驱动第 ${this.restarts} 次卡住，按停点停下：${reason}`)
-    try { this.ui.down() } catch { /* 已经没了 */ }
+    this.downAndReap()
     const up = this.ui.up(this.upArgs())
     if (up.status !== 0) throw new Error(`重启 up 失败：${up.text.slice(0, 400)}`)
     this.adopt(this.ui.doctor())
@@ -282,7 +295,7 @@ export class Explorer {
   freshWorld(reason) {
     this.freshWorlds += 1
     fs.appendFileSync(path.join(this.out, 'restarts.log'), `${new Date().toISOString()} [fresh-world] ${String(reason).slice(0, 200)}\n`)
-    try { this.ui.down() } catch { /* 已经没了 */ }
+    this.downAndReap()
     const up = this.ui.up(this.upArgs())
     if (up.status !== 0) throw new Error(`换新世界 up 失败：${up.text.slice(0, 400)}`)
     this.adopt(this.ui.doctor())

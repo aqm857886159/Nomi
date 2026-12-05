@@ -17,6 +17,7 @@ import { scopeOf } from './judge.mjs'
 import { uiText, uiTextWith } from '../full-walk/invariants.mjs'
 import { DIGEST_EXPR, ENRICH_EXPR } from './probes.mjs'
 import { netFailureRow, parseLsofPorts } from './cdp.mjs'
+import { reapDriver } from './uiClient.mjs'
 
 const require = createRequire(import.meta.url)
 const { PNG } = createRequire(require.resolve('playwright/package.json'))('playwright-core/lib/utilsBundle')
@@ -535,4 +536,24 @@ test('命令行：档位 / 语言写错直接拒', () => {
   assert.equal(parseCli([...base, '--mode', 'scan']).mode, 'scan')
   assert.throws(() => parseCli([...base, '--mode', 'click-all']), /--mode/)
   assert.throws(() => parseCli([...base, '--locale', 'fr']), /--locale/)
+})
+
+// ── 重启收尸：down 关不掉卡住的驱动时，旧 pid 要被结束，up 才不会被拒 ──
+
+test('down 之后旧驱动 pid 还活着：SIGTERM 收掉；本来就没了不动它；SIGTERM 不退再 SIGKILL', () => {
+  const dead = { alive: () => false, kill: () => assert.fail('已经没了不该杀'), sleep: () => {} }
+  assert.equal(reapDriver(4321, dead), 'dead')
+  assert.equal(reapDriver(undefined, dead), 'dead')
+
+  let up = true
+  const calls = []
+  assert.equal(reapDriver(4321, { alive: () => up, kill: (_pid, signal) => { calls.push(signal); up = false }, sleep: () => {} }), 'term')
+  assert.deepEqual(calls, ['SIGTERM'])
+
+  let stubborn = true
+  const calls2 = []
+  assert.equal(reapDriver(4321, { alive: () => stubborn, kill: (_pid, signal) => { calls2.push(signal); if (signal === 'SIGKILL') stubborn = false }, sleep: () => {}, waitMs: 400, stepMs: 200 }), 'kill')
+  assert.deepEqual(calls2, ['SIGTERM', 'SIGKILL'])
+
+  assert.equal(reapDriver(4321, { alive: () => true, kill: () => {}, sleep: () => {}, waitMs: 400, stepMs: 200 }), 'stuck')
 })

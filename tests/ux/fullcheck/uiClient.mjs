@@ -9,6 +9,27 @@ import { fileURLToPath } from 'node:url'
 
 const CLIENT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui.mjs')
 
+/**
+ * down 之后收尸：驱动卡在一条命令里时，`ui.mjs down` 的 quit 等不到回执（60 秒后退出 3，不会去结束进程），
+ * 登记着的旧 pid 还活着，紧接着的 up 就被拒（2026-12-05 两次实测：goto mode-menu 卡住 → 重启 up 失败 → 这一屏记成进不去）。
+ * 这里在 down 之后检查旧驱动 pid：还活着就 SIGTERM，等最多 waitMs，仍不退再 SIGKILL。只动我们自己记下的那个 pid。
+ * 返回 'dead'（本来就没了）| 'term'（SIGTERM 后退了）| 'kill'（SIGKILL 才退）| 'stuck'（杀不掉）。
+ */
+export function reapDriver(pid, { alive, kill, sleep, waitMs = 10_000, stepMs = 200 }) {
+  if (!Number.isInteger(pid) || pid <= 0 || !alive(pid)) return 'dead'
+  const waitDead = () => {
+    for (let waited = 0; waited < waitMs; waited += stepMs) {
+      if (!alive(pid)) return true
+      sleep(stepMs)
+    }
+    return !alive(pid)
+  }
+  kill(pid, 'SIGTERM')
+  if (waitDead()) return 'term'
+  kill(pid, 'SIGKILL')
+  return waitDead() ? 'kill' : 'stuck'
+}
+
 export class DriverDesync extends Error {
   constructor(message) {
     super(message)
