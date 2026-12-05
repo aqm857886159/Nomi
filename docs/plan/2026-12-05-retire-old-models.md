@@ -128,6 +128,8 @@
 
 第三步（等 #1797 / #1796 合入）：Agent / 文本偏好改写成后继（`electron/ai/textBrainResolver.ts`、`src/workbench/ai/v4/useAgentPanelV4Data.ts`）；设置页默认生成模型两行说出「换成谁」。
 
+- Agent 对话模型偏好（#1797 合入后，单独 PR）：两边读同一张下架表——主进程 `textBrainResolver.selectTextModelCandidates` 在精确行和跨家后继都找不到时，落下架表登记的、此刻可用的后继（严格的花钱路径也落它，不再报「选的模型不可用」）；渲染层 `assistantModelIdentity.reconcileAssistantModelPref` 把记着的偏好改写成同一个后继，模型钮显示后继名。后继不可用 / 没下架只是被删 → 照旧清掉。
+
 ## 后续（不在本次）
 
 - Suno V6 档案没声明全：APIMart 文档里 V6 有自定义模式与续写，我们只声明了基础模式。

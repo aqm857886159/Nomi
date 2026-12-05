@@ -58,6 +58,25 @@ describe("Nomi text brain resolver", () => {
     expect(source).not.toMatch(FORBIDDEN_OWNER_IMPORT);
   });
 
+  // 2026-12-05 下架：Agent 偏好停在已下架的 V4 Flash（老用户），花钱的严格路径落后继 V4.1 Flash，不报「不可用」。
+  it("a preference for a retired model lands on its registered successor when the successor is usable", () => {
+    const state = catalog({ vendors: [freeVendor("apimart")], models: [model("apimart", "deepseek-v4-pro"), model("apimart", "deepseek-v4.1-flash")] });
+    expect(resolver.selectTextModelCandidates(state, { vendorKey: "apimart", modelKey: "deepseek-v4-flash" }).map(({ model }) => model.modelKey))
+      .toEqual(["deepseek-v4.1-flash"]);
+    vi.mocked(readCatalog).mockReturnValue(state);
+    expect(resolver.resolveTextBrainStatus({ vendorKey: "apimart", modelKey: "deepseek-v4-flash" }, { strict: true }))
+      .toMatchObject({ status: "ok", brain: { vendor: "apimart", modelKey: "deepseek-v4.1-flash" } });
+  });
+
+  it("counterexamples: no successor row, or a model that was never retired, still report unavailable", () => {
+    const withoutSuccessor = catalog({ vendors: [freeVendor("apimart")], models: [model("apimart", "deepseek-v4-pro")] });
+    expect(() => resolver.selectTextModelCandidates(withoutSuccessor, { vendorKey: "apimart", modelKey: "deepseek-v4-flash" }))
+      .toThrow(resolver.TextModelUnavailableError);
+    const live = catalog({ vendors: [freeVendor("apimart")], models: [model("apimart", "deepseek-v4.1-flash")] });
+    expect(() => resolver.selectTextModelCandidates(live, { vendorKey: "apimart", modelKey: "some-removed-by-user" }))
+      .toThrow(resolver.TextModelUnavailableError);
+  });
+
   it("prefers the complete vendor/model identity even for same-named models", () => {
     const state = catalog({ vendors: [freeVendor("a"), freeVendor("b")], models: [model("a", "gpt-5.2"), model("b", "gpt-5.2")] });
     expect(resolver.selectTextModelCandidates(state, { vendorKey: " b ", modelKey: " gpt-5.2 " }).map((candidate) => candidate.vendor.key)).toEqual(["b"]);

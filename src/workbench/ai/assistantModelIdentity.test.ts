@@ -8,6 +8,7 @@ import {
   encodeModelIdentity,
   filterUsableAssistantTextModels,
   labelForModel,
+  reconcileAssistantModelPref,
 } from './assistantModelIdentity'
 
 describe('模型身份编解码', () => {
@@ -90,5 +91,28 @@ describe('助手可选模型 = 主进程的可用性结论 + 本下拉独有的�
     ])
 
     expect(models).toEqual([])
+  })
+})
+
+describe('reconcileAssistantModelPref（2026-12-05 下架：偏好改写成后继，不清成自动）', () => {
+  const usable = [
+    { vendorKey: 'apimart', modelKey: 'deepseek-v4-pro' },
+    { vendorKey: 'apimart', modelKey: 'deepseek-v4.1-flash' },
+    { vendorKey: 'apimart', modelKey: 'gemini-3.8-flash' },
+  ]
+
+  it('还在可用清单里 → 原样', () => {
+    expect(reconcileAssistantModelPref({ vendorKey: 'apimart', modelKey: 'deepseek-v4-pro' }, usable)).toEqual({ kind: 'keep', model: usable[0] })
+  })
+
+  it('已下架、后继可用 → 改写成后继（V4 Flash → V4.1 Flash、3.5 Flash → 3.8 Flash）', () => {
+    expect(reconcileAssistantModelPref({ vendorKey: 'apimart', modelKey: 'deepseek-v4-flash' }, usable)).toEqual({ kind: 'rewrite', model: usable[1] })
+    expect(reconcileAssistantModelPref({ vendorKey: 'apimart', modelKey: 'gemini-3.5-flash' }, usable)).toEqual({ kind: 'rewrite', model: usable[2] })
+  })
+
+  it('反例：后继此刻不可用、没下架只是被删了、没有偏好 → 清掉', () => {
+    expect(reconcileAssistantModelPref({ vendorKey: 'apimart', modelKey: 'deepseek-v4-flash' }, [usable[0]])).toEqual({ kind: 'clear' })
+    expect(reconcileAssistantModelPref({ vendorKey: 'apimart', modelKey: 'user-removed' }, usable)).toEqual({ kind: 'clear' })
+    expect(reconcileAssistantModelPref(null, usable)).toEqual({ kind: 'clear' })
   })
 })

@@ -17,7 +17,7 @@ import { listWorkbenchModelCatalogModels, listWorkbenchModelCatalogVendors, type
 import { listWorkbenchSkills, type SkillListItemDto } from '../../api/skillApi'
 import { skillForKey, skillLabelForKey } from '../../skillLibrary/skillDisplay'
 import { onSkillLibraryChanged } from '../../skillLibrary/skillLibraryChanged'
-import { decodeModelIdentity, encodeModelIdentity, filterUsableAssistantTextModels, labelForModel } from '../assistantModelIdentity'
+import { decodeModelIdentity, encodeModelIdentity, filterUsableAssistantTextModels, labelForModel, reconcileAssistantModelPref } from '../assistantModelIdentity'
 import { getAssistantModelPref, setAssistantModelPref } from '../assistantModelPref'
 import { useTimelinePlanRows } from '../resident/timelineAgentSurface'
 import { useVendorPreferenceOrder } from '../../common/useVendorPreference'
@@ -174,13 +174,15 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
         const usable = filterUsableAssistantTextModels(modelRows)
         setModels(usable)
         setVendors(Object.fromEntries(vendorRows.map((row) => [row.key, row.name])))
-        const pref = getAssistantModelPref()
-        const found = pref && usable.find((row) => row.vendorKey === pref.vendorKey && row.modelKey === pref.modelKey)
-        if (found) setSelectedModelId(encodeModelIdentity(found))
-        else {
-          // 目录里已经没有这个模型了：清掉偏好，别让钮上继续显示一个按不动的名字。
+        const reconciled = reconcileAssistantModelPref(getAssistantModelPref(), usable)
+        if (reconciled.kind === 'clear') {
+          // 目录里已经没有这个模型（也没有登记过的后继）：清掉偏好，别让钮上继续显示一个按不动的名字。
           setAssistantModelPref(null)
           setSelectedModelId('')
+        } else {
+          // 已下架且后继可用：偏好改写成后继，钮上看得到换成了谁。
+          if (reconciled.kind === 'rewrite') setAssistantModelPref({ vendorKey: reconciled.model.vendorKey, modelKey: reconciled.model.modelKey })
+          setSelectedModelId(encodeModelIdentity(reconciled.model))
         }
       })
       .catch(() => {

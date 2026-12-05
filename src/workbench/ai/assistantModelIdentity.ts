@@ -10,6 +10,7 @@
 
 import type { ModelAvailability } from '../../../electron/shared/modelAvailability'
 import { modelSupportsToolCalls } from '../../../electron/shared/textModelCapabilities'
+import { retiredModelFor } from '../../../electron/shared/modelRetirement'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText';
 export type ModelIdentity = { vendorKey: string; modelKey: string };
 
@@ -74,6 +75,24 @@ export function pickRecoverableAssistantBrain(
 
 /** 两段身份 → DOM 安全且可逆的 option value。用 encodeURIComponent 是因为 vendorKey 是从
  *  baseUrl 派生的串，什么字符都可能有，随便挑个分隔符迟早撞上。 */
+/**
+ * 记着的 Agent 对话模型偏好此刻落哪一行（模型钮读它，主进程 textBrainResolver 对同一张下架表落同一行）：
+ *   · 还在可用清单里 → 原样；
+ *   · 已下架、下架表登记的后继此刻可用 → 改写成后继（2026-12-05 用户批准「改写成后继，不清成自动」）；
+ *   · 其余（用户删了 / 停了 / 没后继）→ 清掉，钮上不留一个按不动的名字。
+ */
+export function reconcileAssistantModelPref<T extends ModelIdentity>(
+  pref: ModelIdentity | null,
+  usable: readonly T[],
+): { kind: 'keep'; model: T } | { kind: 'rewrite'; model: T } | { kind: 'clear' } {
+  if (!pref) return { kind: 'clear' }
+  const found = usable.find((row) => row.vendorKey === pref.vendorKey && row.modelKey === pref.modelKey)
+  if (found) return { kind: 'keep', model: found }
+  const retiredTo = retiredModelFor(pref.vendorKey, pref.modelKey)?.successor
+  const successor = retiredTo && usable.find((row) => row.vendorKey === retiredTo.vendorKey && row.modelKey === retiredTo.modelKey)
+  return successor ? { kind: 'rewrite', model: successor } : { kind: 'clear' }
+}
+
 export function encodeModelIdentity(identity: ModelIdentity): string {
   return `${encodeURIComponent(identity.vendorKey)}/${encodeURIComponent(identity.modelKey)}`;
 }
