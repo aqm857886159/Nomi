@@ -58,6 +58,8 @@ const SHELL_RAIL = 52
 const MAX_RESETS_PER_SCREEN = 2
 // 一屏里「回来就不见」的还原梯子最多试几次（每次最贵是换新项目，约 20 秒）。
 const MAX_DRIFT_LADDERS_PER_SCREEN = 4
+/** 还原梯子第 ③ 级「换新世界」（重起一个一次性资料）每段最多几次：一次 30–60 秒，只给换新项目也回不来的（建了项目、空库首屏就没了）。 */
+const MAX_FRESH_WORLDS = 3
 export const EXIT_BUDGET = 3
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -196,6 +198,7 @@ export class Explorer {
     this.deadline = Number(options['budget-ms'] ?? 0) > 0 ? Date.now() + Number(options['budget-ms']) : Infinity
     this.stoppedForBudget = false
     this.restarts = 0
+    this.freshWorlds = 0
     this.stuck = []
     this.resets = []
     this.freshProjects = []
@@ -260,6 +263,16 @@ export class Explorer {
     try { this.ui.down() } catch { /* 已经没了 */ }
     const up = this.ui.up(this.upArgs())
     if (up.status !== 0) throw new Error(`重启 up 失败：${up.text.slice(0, 400)}`)
+    this.adopt(this.ui.doctor())
+  }
+
+  /** M1 还原梯子第 ③ 级：down → up 一个新的一次性资料（同一世界、同一格）。不是卡住，不计进 restarts（3 次停点只数卡住）。 */
+  freshWorld(reason) {
+    this.freshWorlds += 1
+    fs.appendFileSync(path.join(this.out, 'restarts.log'), `${new Date().toISOString()} [fresh-world] ${String(reason).slice(0, 200)}\n`)
+    try { this.ui.down() } catch { /* 已经没了 */ }
+    const up = this.ui.up(this.upArgs())
+    if (up.status !== 0) throw new Error(`换新世界 up 失败：${up.text.slice(0, 400)}`)
     this.adopt(this.ui.doctor())
   }
 
@@ -491,7 +504,8 @@ export class Explorer {
 
   /**
    * M1「回到这一屏后它不见了」的还原梯子：上一个点的控件改了这一屏（整窗开关、内容变了），goto 回来要点的东西不在了。
-   * 像用户一样依次试：① 原处那颗控件还在（同标签同角色）就再点一次（开关点回去）→ 重进这一屏；② 换一个新项目重进。
+   * 像用户一样依次试：① 原处那颗控件还在（同标签同角色）就再点一次（开关点回去）→ 重进这一屏；② 换一个新项目重进；
+   * ③ 还不行（改的是整个资料，比如空库里建了项目）就换一个新的一次性资料重进（每段最多 MAX_FRESH_WORLDS 次）。
    * 还原得回来就接着点；回不来的按 key 记进格子的 drifters.json，这一格后面的世界和下一段把它排到这一屏靠后。
    * 同一个肇事者只试一次，一屏最多试 MAX_DRIFT_LADDERS_PER_SCREEN 次。返回新的 current，或 null。
    */
@@ -519,6 +533,13 @@ export class Explorer {
         ladder.tried.push('fresh-project')
         state = await this.enterInFreshProject(screen, `M1：点了「${culprit.key}」之后「${key}」不见了`)
         if (has(state)) ladder.restoredBy = 'fresh-project'
+      }
+      // ③ 换新项目也回不来：改的是整个资料（空库首屏点「新建空白项目」，库里从此有项目，首屏三张卡不再画）。重起一个一次性资料再进。
+      if (!ladder.restoredBy && this.freshWorlds < MAX_FRESH_WORLDS && !this.o['no-restart']) {
+        ladder.tried.push('fresh-world')
+        this.freshWorld(`M1：点了「${culprit.key}」之后「${key}」不见了，换新项目也回不来`)
+        state = await this.enterScreen(screen)
+        if (has(state)) ladder.restoredBy = 'fresh-world'
       }
     } catch (error) {
       if (/按停点停下/.test(error.message)) throw error
@@ -1005,7 +1026,7 @@ async function main() {
   } finally {
     const runFile = path.join(explorer.out, `explore-run.${options.mode}.json`)
     const prior = readJson(runFile, null)
-    const segment = { at: new Date(started).toISOString(), ms: Date.now() - started, stoppedForBudget: explorer.stoppedForBudget, restarts: explorer.restarts, resets: explorer.resets.length, freshProjects: explorer.freshProjects.length, ladders: explorer.ladders.length }
+    const segment = { at: new Date(started).toISOString(), ms: Date.now() - started, stoppedForBudget: explorer.stoppedForBudget, restarts: explorer.restarts, resets: explorer.resets.length, freshProjects: explorer.freshProjects.length, ladders: explorer.ladders.length, freshWorlds: explorer.freshWorlds }
     fs.writeFileSync(runFile, JSON.stringify({
       world: options.world, mode: options.mode, locale: options.locale, theme: options.theme, size: options.size, screens: screens.map((s) => s.id),
       ms: (prior?.ms ?? 0) + segment.ms, segments: [...(prior?.segments ?? []), segment],
@@ -1015,7 +1036,7 @@ async function main() {
     explorer.finish()
     if (options.down) explorer.ui.down()
   }
-  console.log(`${exitCode === EXIT_BUDGET ? '时间盒到了，未完（下一段接着跑）' : '完成'}：${options.world} · ${options.mode} · ${screens.length} 屏 · ${Math.round((Date.now() - started) / 1000)}s · 重启 ${explorer.restarts} 次 · 重置 ${explorer.resets.length} 次 · 换新项目 ${explorer.freshProjects.length} 次 · 还原梯子 ${explorer.ladders.length} 次 · ${explorer.out}`)
+  console.log(`${exitCode === EXIT_BUDGET ? '时间盒到了，未完（下一段接着跑）' : '完成'}：${options.world} · ${options.mode} · ${screens.length} 屏 · ${Math.round((Date.now() - started) / 1000)}s · 重启 ${explorer.restarts} 次 · 重置 ${explorer.resets.length} 次 · 换新项目 ${explorer.freshProjects.length} 次 · 还原梯子 ${explorer.ladders.length} 次 · 换新世界 ${explorer.freshWorlds} 次 · ${explorer.out}`)
   process.exit(exitCode)
 }
 

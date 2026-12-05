@@ -63,7 +63,7 @@ test('M2 反例「全部拦下」（没在最上层的全算背后）在确认�
 
 // ── 假驱动 ──
 
-function fakeApp({ dir, items, topLayer = null, onClick = () => {}, controlVisible = () => true, selectorShown = () => false }) {
+function fakeApp({ dir, items, topLayer = null, onClick = () => {}, controlVisible = () => true, selectorShown = () => false, onUp = () => {} }) {
   const png = PNG.sync.write(new PNG({ width: 4, height: 4 }))
   const app = { open: false, toggled: false, clicks: [], presses: [], moves: [], lastMove: null, n: 0, gotos: 0 }
   const shoot = (name) => {
@@ -77,7 +77,10 @@ function fakeApp({ dir, items, topLayer = null, onClick = () => {}, controlVisib
     layers: app.open ? [{ role: 'menu', label: '', rect: [0, 0, 0, 0], outOfWindow: false }] : [], expanded: 0, statesHash: 's0', visibleCount: 100, tips: [], active: null,
   })
   const ui = {
-    up: () => ({ status: 0, text: '' }),
+    up: () => {
+      onUp(app)
+      return { status: 0, text: '' }
+    },
     down: () => ({ status: 0, text: '' }),
     doctor: () => ({ ok: true, out: dir, profile: 'isolated-test', size: '1100x720', locale: 'zh-CN', theme: 'light', where: 'library' }),
     goto: () => {
@@ -210,6 +213,36 @@ test('M1 还原梯子：开关把下一项弄没了，原处再点一次还原�
     const drifters = JSON.parse(fs.readFileSync(path.join(root, 'cell', 'drifters.json'), 'utf8')).keys
     const culprit = Object.entries(drifters).find(([key]) => key.includes('a1'))
     assert.equal(culprit?.[1].restoredBy, 're-click')
+  } finally {
+    cleanupTestTemp(root)
+  }
+})
+
+test('M1 还原梯子第 ③ 级：建了项目、换新项目也回不来的，换一个新的一次性资料再进；不算卡住', async () => {
+  const root = makeTempDir('fullcheck-fresh-world-')
+  try {
+    const out = path.join(root, 'cell', 'new-user')
+    fs.mkdirSync(out, { recursive: true })
+    const create = enrichItem({ tag: 'button', aria: 'n1', x: 100, y: 100, topmost: true })
+    const card = enrichItem({ tag: 'button', aria: 'o1', x: 200, y: 100, topmost: true })
+    const { app, ui } = fakeApp({
+      dir: out,
+      items: (state) => (state.created ? [create] : [create, card]),
+      // 建了项目：页面变了（toggled 进摘要），而且只有新资料能回到空库。
+      onClick: (state, hit) => { if (hit === create) Object.assign(state, { created: true, toggled: true }) },
+      onUp: (state) => { Object.assign(state, { created: false, toggled: false, ups: (state.ups ?? 0) + 1 }) },
+    })
+    const { explorer, rows } = explorerIn(root, 'explore', ui)
+    explorer.ensureDriver()
+    await explorer.explore(screensFor('creation'), 'explore')
+    const cardRow = rows().find((row) => row.label === 'o1')
+    assert.equal(cardRow.clicked, true, `空库的卡没点到：${cardRow.unreached ?? ''}`)
+    assert.equal(explorer.restarts, 0, '换新世界不该算卡住')
+    assert.equal(explorer.freshWorlds, 1)
+    const ladder = JSON.parse(fs.readFileSync(path.join(out, 'drift-ladders.jsonl'), 'utf8').trim())
+    assert.deepEqual(ladder.tried, ['re-click', 'fresh-project', 'fresh-world'])
+    assert.equal(ladder.restoredBy, 'fresh-world')
+    assert.equal(app.ups, 1, '驱动本来就在（不 up），换新世界 up 一次')
   } finally {
     cleanupTestTemp(root)
   }
