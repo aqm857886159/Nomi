@@ -83,14 +83,15 @@ describe("ProductionRunRuntimeEnvelope", () => {
     envelope.markProviderAccepted({ providerTaskId: "provider-task-1" });
 
     const observed = await envelope.markPolled({ observed: envelope.read()!, status: "processing", raw: { status: "processing", progress: 42 } });
-    expect(observed).toMatchObject({
+    expect(observed).toMatchObject({ kind: "settled", providerStatus: "processing", raw: { status: "processing", progress: 42 } });
+    expect(observed.envelope).toMatchObject({
       state: "provider_accepted",
       providerTaskId: "provider-task-1",
       lastPoll: { status: "processing", raw: { progress: 42 }, observedAt: "2026-08-23T00:02:00.000Z" },
       request: { prompt: "fox" },
     });
     const restarted = createProductionRunRuntimeEnvelope({ filePath: path.join(dir, "envelope.json") });
-    expect(restarted.read()).toEqual(observed);
+    expect(restarted.read()).toEqual(observed.envelope);
   });
 });
 
@@ -127,4 +128,107 @@ it("does not rewrite an unchanged pending observation but preserves terminal raw
     await envelope.markPolled({ observed: envelope.read()!, status: "succeeded", raw: { result: "final" } });
     expect(envelope.read()?.lastPoll?.raw).toEqual({ result: "final" });
   } finally { writes.mockRestore(); }
+});
+
+it("skips locks and writes for transient or unchanged pending polls and persists other observations", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-transient-envelope-"));
+  tempDirs.push(dir);
+  const filePath = path.join(dir, "runtime-envelope.json");
+  const envelope = createProductionRunRuntimeEnvelope({ filePath, lifecycleWaitMs: 30, now: () => "2026-12-05T00:00:00.000Z" });
+  envelope.seal({
+    runId: "run-readonly",
+    jobId: "job-readonly",
+    runtimeTaskId: "task-readonly",
+    contractHash: "a".repeat(64),
+    providerIdempotencyKey: "key-readonly",
+    requestFingerprint: "b".repeat(64),
+    request: { prompt: "readonly probe" },
+  });
+  const accepted = envelope.markProviderAccepted({ providerTaskId: "provider-readonly-1" });
+  const acceptedSnapshot = fs.readFileSync(filePath, "utf8");
+
+  const onChanged = vi.fn();
+  const opens = vi.spyOn(fs, "openSync");
+  const renames = vi.spyOn(fs, "renameSync");
+  function expectReadOnly(snapshot: string) {
+    expect(opens.mock.calls.filter(([file]) => file === `${filePath}.lifecycle-lock`)).toEqual([]);
+    expect(renames).not.toHaveBeenCalled();
+    expect(fs.readFileSync(filePath, "utf8")).toBe(snapshot);
+    expect(onChanged).not.toHaveBeenCalled();
+  }
+  try {
+    // 1) Transient pending polls return live progress both before and after the first durable poll.
+    expect(accepted.lastPoll).toBeUndefined();
+    await expect(envelope.markPolled({ observed: accepted, transient: true, status: "queued", raw: { progress: 5 } }, onChanged))
+      .resolves.toEqual({ kind: "transient-pending", envelope: accepted, providerStatus: "queued", raw: { progress: 5 } });
+    await expect(envelope.markPolled({ observed: accepted, transient: true, status: "running", raw: { progress: 61 } }, onChanged))
+      .resolves.toEqual({ kind: "transient-pending", envelope: accepted, providerStatus: "running", raw: { progress: 61 } });
+    expectReadOnly(acceptedSnapshot);
+
+    await envelope.markPolled({ observed: accepted, status: "queued", raw: { stage: "queued" } });
+    const queued = envelope.read()!;
+    expect(queued.lastPoll?.status).toBe("queued");
+    const queuedSnapshot = fs.readFileSync(filePath, "utf8");
+    opens.mockClear();
+    renames.mockClear();
+    for (const [status, progress] of [["running", 65], ["processing", 80]] as const) {
+      const raw = { progress };
+      await expect(envelope.markPolled({ observed: queued, transient: true, status, raw }, onChanged))
+        .resolves.toEqual({ kind: "transient-pending", envelope: queued, providerStatus: status, raw });
+    }
+    expectReadOnly(queuedSnapshot);
+
+    // 2) A non-transient pending poll persists only when the provider status changes.
+    await expect(envelope.markPolled({ observed: queued, status: "queued" }, onChanged))
+      .resolves.toEqual({ kind: "transient-pending", envelope: queued, providerStatus: "queued" });
+    expectReadOnly(queuedSnapshot);
+    await expect(envelope.markPolled({ observed: queued, status: "running" }, onChanged))
+      .resolves.toMatchObject({ kind: "settled", providerStatus: "running" });
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(envelope.read()?.lastPoll?.status).toBe("running");
+
+    // 3) Terminal observation enters withLifecycle, persists, and triggers onChanged.
+    onChanged.mockClear();
+    await envelope.markPolled({ observed: envelope.read()!, transient: true, status: "succeeded", raw: { assetUrl: "ok" } }, onChanged);
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(envelope.read()?.lastPoll?.status).toBe("succeeded");
+  } finally {
+    opens.mockRestore();
+    renames.mockRestore();
+  }
+});
+
+it.each(["provider_accepted", "materialized"] as const)("R2 race: superseded polls return the %s completion without opening a lock or writing", async (state) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-superseded-envelope-"));
+  tempDirs.push(dir);
+  const filePath = path.join(dir, "envelope.json");
+  const delayed = createProductionRunRuntimeEnvelope({ filePath });
+  const winner = createProductionRunRuntimeEnvelope({ filePath });
+  delayed.seal({ runId: "run", jobId: "job", runtimeTaskId: "task", contractHash: "h", providerIdempotencyKey: "k", requestFingerprint: "f", request: {} });
+  const accepted = delayed.markProviderAccepted({ providerTaskId: "task" });
+  expect(accepted.lastPoll).toBeUndefined();
+  const raw = { assetUrl: "result.png" };
+  await winner.markPolled({ observed: accepted, status: "completed", raw });
+  const completed = winner.read()!;
+  expect(completed).toMatchObject({ state: "provider_accepted", lastPoll: { revision: 1, status: "completed", raw } });
+  // Equal observation revisions isolate the materialized-state fence.
+  const observed = state === "materialized" ? completed : accepted;
+  if (state === "materialized") await winner.withMaterialization(completed, async (_current, complete) => complete());
+  const current = winner.read();
+  expect(current?.state).toBe(state);
+  const opens = vi.spyOn(fs, "openSync");
+  const before = fs.statSync(filePath, { bigint: true });
+  const onChanged = vi.fn();
+  try {
+    for (const reply of [{ status: "running", raw: { progress: 61 } }, { status: "failed", raw: { error: "stale" } }, { error: new Error("late-fail") }]) {
+      await expect(delayed.markPolled({ observed, transient: true, ...reply }, onChanged))
+        .resolves.toEqual({ kind: "superseded", envelope: current, providerStatus: "completed", raw });
+    }
+    expect(opens.mock.calls.filter(([file]) => file === `${filePath}.lifecycle-lock`)).toEqual([]);
+    expect(fs.statSync(filePath, { bigint: true })).toMatchObject({ ino: before.ino, mtimeNs: before.mtimeNs });
+    expect(onChanged).not.toHaveBeenCalled();
+    expect(delayed.read()).toEqual(current);
+  } finally {
+    opens.mockRestore();
+  }
 });

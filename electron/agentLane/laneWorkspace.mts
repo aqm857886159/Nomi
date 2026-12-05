@@ -10,16 +10,18 @@ import type {
   LaneCommand, LaneCommandOutcome, LaneHandle, LaneSummary, LaneWorkspaceHandle, LaneWorkspaceProjection,
 } from '../shared/agentLane/laneContracts.js';
 import { openLaneHistory } from './laneHistory.mjs';
-import { deleteLaneSession, listLaneSessions } from './laneSession.mjs';
+import { deleteLaneSession, listLaneSessions, openLaneSession } from './laneSession.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { PendingSpendRead } from '../shared/contracts/pendingSpendConfirm.js';
 import { readLaneWorkspaceSelection, writeLaneWorkspaceSelection } from './laneWorkspaceSelection.js';
 
-/** 打开一个项目的对话工作区。缺省恢复上次选择；只有没有会话的新项目才创建 `main`。 */
+/** 打开一个项目的对话工作区。冷开只读路径零落盘；首次激活模型或显式新建/切换对话时才落盘。 */
 export type LaneWorkspaceOptions = Omit<OpenLaneOptions, 'sessionId' | 'model'> & {
   model?: OpenLaneOptions['model'];
   /** 冷开项目时只读预览模型推理档位（零落盘、不要求凭据先解密）。 */
   modelPreview?: OpenLaneOptions['model'];
+  /** 显式新建对话（尚未配置模型）时落盘该空会话。 */
+  persistSession?: boolean;
   /** 项目级的待决出价（付费卡）。工作区每次发布时现读一次，摊进投影；它不属于任何一条 lane。 */
   spend?: () => PendingSpendRead;
 };
@@ -41,24 +43,42 @@ export async function openLaneWorkspace(
   let structuralPending = 0;
   let laneChangePending = 0;
   let structure = Promise.resolve();
-  let lanes: readonly LaneSummary[] = await readLanes();
+  let diskLanes: readonly LaneSummary[] = await readLanes();
   let selection = readLaneWorkspaceSelection(options.projectDir);
-  const selected = lanes.find((lane) => lane.laneName === selection?.laneName && lane.sessionId === selection.sessionId);
-  const explicit = options.laneName === undefined ? undefined : lanes.find((lane) => lane.laneName === options.laneName);
-  if (options.laneName !== undefined && lanes.length && !explicit) {
+  const selected = diskLanes.find((lane) => lane.laneName === selection?.laneName && lane.sessionId === selection.sessionId);
+  const explicit = options.laneName === undefined ? undefined : diskLanes.find((lane) => lane.laneName === options.laneName);
+  if (options.laneName !== undefined && diskLanes.length && !explicit) {
     throw new Error('agent_lane_conversation_missing');
   }
-  const initialLane = explicit?.laneName ?? selected?.laneName ?? lanes[0]?.laneName ?? options.laneName ?? DEFAULT_LANE;
+  const initialLane = explicit?.laneName ?? selected?.laneName ?? diskLanes[0]?.laneName ?? options.laneName ?? DEFAULT_LANE;
+  const openedAt = Date.now();
   let active: LaneHandle = await openOne({ ...options, laneName: initialLane });
+  let ephemeralSummary: LaneSummary | undefined;
   try {
-    rememberSelection();
-    lanes = await readLanes();
+    if (options.model || options.persistSession) rememberSelection();
+    diskLanes = await readLanes();
+    if (!diskLanes.some((lane) => lane.laneName === active.laneName && lane.sessionId === active.sessionId)) {
+      ephemeralSummary = {
+        laneName: active.laneName,
+        sessionId: active.sessionId,
+        createdAt: openedAt,
+        updatedAt: openedAt,
+      };
+    }
   } catch (error) {
     await active.close();
     throw error;
   }
+  let lanes: readonly LaneSummary[] = composeLanes();
   let projection: LaneWorkspaceProjection = withSpend({ lanes, active: active.projection() });
   let unsubscribeActive = active.subscribe(() => publish());
+
+  function composeLanes(): readonly LaneSummary[] {
+    if (!ephemeralSummary || diskLanes.some((lane) => lane.laneName === ephemeralSummary!.laneName)) {
+      return diskLanes;
+    }
+    return [ephemeralSummary, ...diskLanes];
+  }
 
   function rememberSelection(): void {
     if (selection?.laneName === active.laneName && selection.sessionId === active.sessionId) return;
@@ -152,16 +172,43 @@ export async function openLaneWorkspace(
     }));
   }
 
-  async function switchTo(laneName: string, nextOptions = options): Promise<void> {
+  async function switchTo(laneName: string, nextOptions = options, persistOptions?: { createLane?: boolean }): Promise<void> {
     unsubscribeActive();
     try {
+      const priorEphemeral = ephemeralSummary;
+      const priorLevel = priorEphemeral?.laneName === laneName ? active.projection().thinking.level : undefined;
       await active.close();
       assertOpen();
-      const opened = await openOne({ ...nextOptions, laneName });
+      const createSessionId = priorEphemeral?.laneName === laneName ? priorEphemeral.sessionId : undefined;
+      const openInput: LaneWorkspaceOptions = {
+        ...nextOptions,
+        laneName,
+        ...(createSessionId ? { createSessionId } : {}),
+        ...(persistOptions?.createLane ? { persistSession: true } : {}),
+      };
+      const opened = await openOne(openInput);
       if (closed) { await opened.close(); assertOpen(); }
+      if (priorEphemeral && priorEphemeral.laneName !== laneName && (nextOptions.model || persistOptions?.createLane)) {
+        const seeded = await openLaneSession({
+          projectDir: nextOptions.projectDir,
+          laneName: priorEphemeral.laneName,
+          createSessionId: priorEphemeral.sessionId,
+        });
+        await seeded.release();
+        ephemeralSummary = undefined;
+      }
       active = opened;
-      options = nextOptions;
+      const { createSessionId: _consumedId, persistSession: _consumedPersist, ...storedOptions } = nextOptions;
+      options = storedOptions;
+      if (priorLevel && priorLevel !== 'off' && active.projection().thinking.supportedLevels.includes(priorLevel) && active.projection().thinking.level !== priorLevel) {
+        await active.execute({ kind: 'thinking-level', level: priorLevel });
+      }
+      diskLanes = await readLanes();
+      if (diskLanes.some((lane) => lane.laneName === active.laneName && lane.sessionId === active.sessionId)) {
+        if (ephemeralSummary?.laneName === active.laneName) ephemeralSummary = undefined;
+      }
       rememberSelection();
+      lanes = composeLanes();
       unsubscribeActive = active.subscribe(() => publish());
     } catch (error) {
       publishClosed();
@@ -175,8 +222,7 @@ export async function openLaneWorkspace(
       if (lanes.some((lane) => lane.laneName === command.laneName)) {
         throw new Error('agent_lane_conversation_exists');
       }
-      await switchTo(command.laneName);
-      lanes = await readLanes();
+      await switchTo(command.laneName, options, { createLane: true });
       return;
     }
     if (command.kind === 'lane-select') {
@@ -185,16 +231,21 @@ export async function openLaneWorkspace(
         throw new Error('agent_lane_conversation_missing');
       }
       await switchTo(command.laneName);
-      lanes = await readLanes();
       return;
     }
     if (command.laneName === active.laneName) {
       throw new Error('agent_lane_conversation_in_use');
     }
+    if (ephemeralSummary?.laneName === command.laneName) {
+      ephemeralSummary = undefined;
+      lanes = composeLanes();
+      return;
+    }
     if (!(await deleteLaneSession(options.projectDir, command.laneName))) {
       throw new Error('agent_lane_conversation_missing');
     }
-    lanes = await readLanes();
+    diskLanes = await readLanes();
+    lanes = composeLanes();
   }
 
   let closing: Promise<void> | undefined;
@@ -203,7 +254,6 @@ export async function openLaneWorkspace(
     configureModel: (model) => changeStructure(async () => {
       if (active.projection().running) throw new Error('agent_lane_busy_running');
       await switchTo(active.laneName, { ...options, model, modelPreview: model });
-      lanes = await readLanes();
     }),
     previewModel: (modelPreview) => {
       options = { ...options, modelPreview };

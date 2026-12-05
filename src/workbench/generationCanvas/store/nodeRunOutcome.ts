@@ -30,7 +30,7 @@ export type NodeRunOutcome = (
   /** 文本生成定稿后的文档（续写/重写落地）。 */
   | Readonly<{ kind: 'content'; contentJson: TiptapDocJson; runId?: string }>
 
-) & Readonly<{ runId?: string }>
+) & Readonly<{ runId?: string; transient?: boolean }>
 
 type NodeRunOutcomePatch = Partial<Pick<GenerationCanvasNode, 'size' | 'meta' | 'runs' | 'result' | 'history' | 'resultVersionMax' | 'status' | 'error' | 'progress' | 'contentJson'>>
 type NodeDisplay = Pick<GenerationCanvasNode, 'status' | 'error' | 'progress'>

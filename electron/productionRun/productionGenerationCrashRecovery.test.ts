@@ -9,6 +9,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { compileExecutionContract, type PlanCandidate } from "../capabilityCore/executionContract";
+import type { GenerationProvider } from "../capabilityCore/generationRuntimeAdapter";
 import { createModuleRegistry } from "../capabilityCore/moduleRegistry";
 import { createProductionGenerationSubmission } from "./productionGenerationSubmission";
 import { sealAndApproveProductionGeneration } from "./productionGenerationAuthorizationTestUtils";
@@ -49,19 +50,19 @@ async function acceptedTask(status = "completed") {
   const shared = {
     status,
     submit: vi.fn(async () => ({ providerTaskId: "task-1" })),
-    queries: vi.fn(),
     materializeOutput: vi.fn(async () => ({ artifactId: "art-1", kind: "image" as const, contentHash: "c".repeat(64), projectRelativePath: "assets/a.png" })),
   };
+  const query = vi.fn<NonNullable<GenerationProvider["query"]>>(async () => ({ status: shared.status, raw: { source: "query" } }));
   const submissionOn = (repo: ReturnType<typeof createProductionRunRepository>) => createProductionGenerationSubmission({
     repository: repo, projectRoot: root, immutableProjectUuid: "project-uuid-1", projectGeneration: 1, intentMacKey: "non-secret-fixture", beforeDispatch: () => undefined, now,
     materializeOutput: shared.materializeOutput as never,
     provider: { providerId: "fixture-provider", capabilities: PROVIDER_CAPABILITIES, buildRequest: (value: unknown) => value, submit: shared.submit as never,
-      query: async () => { shared.queries(); return { status: shared.status, raw: { source: "query" } }; },
+      query,
       materialize: async () => ({ outputs: [{ kind: "image", url: "https://cdn.example.test/a.png" }] }) } as never,
   });
   const started = await submissionOn(repository).start({ ...input, admission: await landedAdmission(repository, input.projectId, input.operationId) });
   const envelopeFile = path.join(root, ".nomi/runs/op-1/jobs", started.jobId, "runtime-envelope.json");
-  return { root, repository, shared, submissionOn, envelopeFile, jobId: started.jobId, read: () => repository.read("project-1", "op-1")! };
+  return { root, repository, shared, query, submissionOn, envelopeFile, jobId: started.jobId, read: () => repository.read("project-1", "op-1")! };
 }
 
 /** 崩在写这条命令的时候：这一次之前的都已落盘，这条和后面的都没写。 */
@@ -75,6 +76,33 @@ function crashingOn(root: string, fragment: string) {
   }) as typeof execute;
   return repository;
 }
+
+it.each([
+  { status: "running", raw: { progress: 61 } },
+  { status: "failed", raw: { error: "stale" } },
+])("R2 race: a late transient $status poll returns the completion awaiting materialization", async (lateReply) => {
+  const test = await acceptedTask();
+  const submission = test.submissionOn(test.repository);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  test.query.mockImplementationOnce(async () => {
+    await held;
+    return lateReply;
+  });
+  const delayed = submission.poll({ ...input, transient: true });
+  await vi.waitFor(() => expect(test.query).toHaveBeenCalledOnce());
+
+  const expected = { providerStatus: "completed", raw: { source: "query" }, nextAction: "materialize" };
+  try {
+    await expect(submission.poll(input)).resolves.toMatchObject(expected);
+    expect(JSON.parse(fs.readFileSync(test.envelopeFile, "utf8"))).toMatchObject({
+      state: "provider_accepted", lastPoll: { revision: 1, status: "completed" },
+    });
+  } finally { release(); }
+  await expect(delayed).resolves.toMatchObject(expected);
+  expect(test.read().jobs[0]).toMatchObject({ providerStatus: "completed", status: "provider_accepted" });
+  expect(test.shared.materializeOutput).not.toHaveBeenCalled();
+});
 
 describe("落地崩在任何两步之间，下一次查都能收尾", () => {
   it.each([

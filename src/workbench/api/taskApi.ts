@@ -294,7 +294,7 @@ export async function submitCanvasShotRun(input: {
 }
 
 /** 查这一次运行的结果：经它的单镜 Run（主进程记下每一次查询，出片就记进 Run）。没有这个 Run 回 null。 */
-export async function pollCanvasShotRun(input: { projectId: string; runRecordId: string }): Promise<TaskResultDto | null> {
+export async function pollCanvasShotRun(input: { projectId: string; runRecordId: string; transient?: boolean }): Promise<TaskResultDto | null> {
   const desktop = getDesktopBridge()
   if (!desktop?.tasks?.canvasPoll) return null
   const result = await desktop.tasks.canvasPoll(input) as TaskResultDto | null

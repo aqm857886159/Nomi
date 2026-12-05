@@ -1,0 +1,34 @@
+{
+  "name": "Agent 工作区与会话冷打开惰性落盘边界（只读打开内存态，真实交互才建盘）",
+  "subject": "agent-lane.readonly-session-materialization",
+  "lifecycle": "project-data",
+  "authority_kind": "writer",
+  "trust_domain": "main",
+  "fact_kind": "durable",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/agentLane/laneSession.mts",
+    "symbol": "openLaneSession"
+  },
+  "write_api": [
+    {
+      "path": "electron/agentLane/laneSession.mts",
+      "symbol": "openLaneSession"
+    },
+    {
+      "path": "electron/agentLane/laneWorkspace.mts",
+      "symbol": "openLaneWorkspace"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/agentLane/laneReadonlyOpen.test.ts",
+  "allowed_consumers": [
+    "electron/agentLane/laneHistory.mts",
+    "electron/agentLane/laneHost.mts",
+    "electron/agentLane/laneLegacyImportLane.mts",
+    "electron/agentLane/laneNativeLoader.cts",
+    "electron/agentLane/laneWorkspace.mts"
+  ],
+  "since": "2026-12-05",
+  "notes": "老项目冷只读打开（readOnly 且未显式配置模型/持久化）时使用 SessionManager(persist=false) 纯内存态投影会话 UUID，不创建 .nomi/agent-workspace.json、agent-sessions/*.jsonl 或 *.trace；仅在首次真实配置模型发消息（configureModel + createSessionId）或显式新建对话（lane-create）时原子落盘。合同 docs/fixes/2026-12-05-project-readonly-open-r256.root-cause.json。"
+}

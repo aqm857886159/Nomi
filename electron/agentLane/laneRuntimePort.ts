@@ -178,6 +178,8 @@ export interface OpenLaneOptions {
   laneName?: string
   /** 复用已存在的会话（冷重启走这条）。缺省新建一条并把 id 报出来。 */
   sessionId?: string
+  /** 将冷开只读阶段预铸的内存会话按同一 sessionId 首次原子落盘。 */
+  createSessionId?: string
   model: NomiModelConfig
   /**
    * 宿主的身份提示词。`Available tools` / `Guidelines` 两段由 `openLane` 按 `tools` 自己拼，别在这里手写。
