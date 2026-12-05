@@ -289,7 +289,7 @@ try {
   }
   if (!(await composer.isVisible().catch(() => false))) {
     await getWin().locator('[data-kind="image"]').first().click({ position: { x: 8, y: 8 } })
-    await composer.waitFor({ timeout: 5000 })
+    await expectVisible(composer, '重选图像节点后生成框可见')
   }
   const modelSelect = composer.getByRole('button', { name: '模型', exact: true }).first()
   await modelSelect.click()
