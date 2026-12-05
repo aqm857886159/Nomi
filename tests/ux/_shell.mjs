@@ -640,7 +640,9 @@ export async function prepareSelectedNodeGeneration(win, { prompt, label = 'prep
   await expect(composer, `${label}：没有选中的节点生成框`).toBeVisible()
   await composer.locator('[data-prompt-box] [contenteditable="true"]').first().fill(prompt)
   await openNodeModelMenu(win, `${label}（开模型菜单）`)
-  await clickOrFail(win.locator('[role="option"]:not([aria-disabled="true"])').first(), `${label}（选菜单里第一个能选的模型）`)
+  // 只在看得见的那份菜单里挑：分镜表等处常驻着 0×0 的模型下拉（Mantine Combobox 不卸载），`.first()` 会落在那里
+  // 等满超时（2026-12-05 第二段：storyboard 屏之后 goto spend-confirm / timeline 都卡在这一步）。
+  await clickOrFail(win.locator('[role="option"]:not([aria-disabled="true"])').filter({ visible: true }).first(), `${label}（选菜单里第一个能选的模型）`)
   return composer
 }
 
