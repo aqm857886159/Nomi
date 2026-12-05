@@ -24,6 +24,8 @@ export function B2cModelSpecimen(): JSX.Element {
     models: B2C_MODELS.filter(model => model.kind === 'text'), generationModels: B2C_MODELS.filter(model => model.kind !== 'text'),
     vendors: { 'b2c-catalog': 'Catalog' }, orderedVendorKeys: ['b2c-catalog'], selectedModel,
     modelLabel: selectedModel?.labelZh ?? '', selectModel, generationDefaults,
+    // B2C 目录的对话模型不声明推理档：没有「推理」那一行。
+    thinking: { supportedLevels: ['off'], level: 'off', canTurnOff: true },
     setGenerationDefault: (kind, identity) => setDefaults(current => ({ ...current, [kind === 'image' || kind === 'video' ? kind : kind === 'text_to_image' || kind === 'image_edit' ? 'image' : 'video']: identity ?? undefined })),
   }, t)
   return <V4ModelPopover rows={rows} />

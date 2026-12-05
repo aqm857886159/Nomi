@@ -1,0 +1,68 @@
+// Agent 输入栏 · 模型钮（2026-12-05 用户拍板方案 A，决定 D-1205-reasoning-in-model-button）。
+//
+// 推理档位是模型的一个属性，不是另一个功能：钮上读作「模型名 · 档」（GPT-6.1 Sol · 高），
+// 改档位在同一个模型菜单里「推理」那一行。此前它旁边还有一颗单独的推理钮 + 分隔线——
+// 1100 宽停靠（行宽 ≈310）时那颗钮把模型名挤成「GPT…」，四个 GPT-6 一个都分不出来，英文整排还溢出 6px
+// （量具：Nomi-coord/tmp/design-reasoning/derivation.md §1）。
+//
+// 三条规矩，都是「看得见的就是真的」：
+//   · 档位只在模型真有档可选（supportedLevels 多于一项）、且此刻不是「关」时才出；不支持的模型不留灰钮，名字拿回那块地方。
+//   · 名字挤的时候**家族名先让、版本和型号最后让**（DeepS… V4.1 Flash、GPT… Terra）：同一家族里分彼此的是后半截；档位不省略。
+//   · 容器 ≤285（面板最窄 300）时去掉「·」，只留档名，把那几像素还给名字。
+import React, { type JSX } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { LaneThinking } from '../../../../electron/shared/agentLane/laneContracts'
+import { IconChevronDown } from './AgentPanelV4Icons'
+import { V4Row } from './AgentPanelV4Row'
+import { THINKING_SHORT_KEYS, compactModelLabel, splitModelName, visibleThinkingLevel } from './agentPanelV4ModelLabel'
+
+/**
+ * 模型钮最宽多少（面板拉宽时才碰得到）。12-05 真组件量：最长「Claude Sonnet 5.5 · XHigh」整露约 169，
+ * 中文「· 超高」约 159，176 留一点余量。默认停靠 340 时这一排只给得出约 133，由「家族名先让」接住。
+ */
+const MODEL_TRIGGER_MAX_WIDTH = 176
+
+export function V4ModelTrigger({
+  modelLabel,
+  thinking,
+  open,
+  onToggle,
+}: {
+  modelLabel?: string
+  thinking?: LaneThinking
+  open: boolean
+  onToggle?: () => void
+}): JSX.Element {
+  const { t } = useTranslation()
+  const name = modelLabel ? compactModelLabel(modelLabel) : t('agentPanelV4.model')
+  const [head, tail] = splitModelName(name)
+  const level = visibleThinkingLevel(thinking)
+  const levelText = level ? t(THINKING_SHORT_KEYS[level]) : undefined
+  return (
+    <V4Row as="button"
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      title={modelLabel ? (levelText ? `${modelLabel} · ${levelText}` : modelLabel) : undefined}
+      style={{ maxWidth: MODEL_TRIGGER_MAX_WIDTH }}
+      className="h-7 min-w-14 shrink gap-0.5 whitespace-nowrap rounded-nomi-sm px-0.5 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05"
+      data-v4-control="model"
+      data-board="agent.composer.model-level"
+      data-thinking-level={level}
+    >
+      <span className="flex min-w-0" data-v4-model-name={name}>
+        <span className="min-w-0 truncate">{head}</span>
+        {/* 后半截不缩，家族名先缩到 0；后半截自己都放不下时才在末尾省略（max-w-full）。
+            不用 flex-shrink 权重排先后：权重再悬殊，后半截也会跟着缩零点几像素，浏览器就画出「Fla…」（12-05 真组件截图）。 */}
+        {tail ? <span className="max-w-full shrink-0 overflow-hidden text-ellipsis whitespace-pre" data-v4-model-name-tail="true">{tail}</span> : null}
+      </span>
+      {levelText ? (
+        <span className="ml-0.5 shrink-0 text-nomi-ink-60" data-v4-model-level={level}>
+          <span className="mr-1 [@container_(max-width:285px)]:hidden" aria-hidden="true">·</span>
+          {levelText}
+        </span>
+      ) : null}
+      <IconChevronDown size={14} className="shrink-0" />
+    </V4Row>
+  )
+}

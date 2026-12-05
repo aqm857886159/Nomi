@@ -13,7 +13,9 @@ import {
 } from '../../../../workbench/ai/v4/AgentPanelV4Composer'
 import { fixedEditorOwner } from '../../fixedEditorOwner'
 import type { ComposerMode, PermissionTier } from '../../../../workbench/ai/v4/agentPanelV4Types'
-import { Piece, useV4Fixtures } from '../agentPanelV4LabKit'
+import { Piece, useV4Fixtures, useV4Locale } from '../agentPanelV4LabKit'
+import type { LaneThinking } from '../../../../../electron/shared/agentLane/laneContracts'
+import { reasoningRow } from '../../../../workbench/ai/v4/agentPanelV4ModelRows'
 import { useGenerationCanvasStore } from '../../../../workbench/generationCanvas/store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../../../../workbench/generationCanvas/model/generationCanvasTypes'
 import { mention } from '../../nodeComposerBar/nodeComposerB3LabKit'
@@ -55,6 +57,39 @@ function ComposerCell({
       />
     </Piece>
   )
+}
+
+/**
+ * 推理档位并进模型钮（AgentModelThinking 板，2026-12-05 方案 A）的边界格。
+ * 取景宽度照真面板算：Piece 内边距 10 + 边框 1，composer = 面板宽 − 16——
+ * 面板 340（1100 宽默认停靠，行宽 314）→ Piece 346；面板最窄 300（1060，行宽 274）→ Piece 306。
+ */
+const GPT6_LEVELS: LaneThinking['supportedLevels'] = ['low', 'medium', 'high', 'xhigh', 'max']
+const PANEL_340 = 346
+const PANEL_300 = 306
+
+function ModelLevelCell({ modelLabel, thinking, width, locale = 'zh-CN' }: {
+  modelLabel: string
+  thinking: LaneThinking
+  width: number
+  locale?: 'zh-CN' | 'en'
+}): JSX.Element {
+  const ready = useV4Locale(locale)
+  if (!ready) return <Piece width={width}><div /></Piece>
+  return (
+    <Piece width={width}>
+      <AgentPanelV4Composer panelHeight={620} mode="idle" permission="request" draft={fixedEditorOwner('')} draftReadOnly
+        onAddReference={() => undefined} onAddFile={() => undefined} modelLabel={modelLabel} thinking={thinking} />
+    </Piece>
+  )
+}
+
+/** 七档、能关的模型：菜单最长的那一种。下拉本身用实验室驱动点开看（ui.mjs goto design-lab），这一格钉住行本身。 */
+function SevenLevelPopoverCell(): JSX.Element {
+  const fx = useV4Fixtures()
+  const reasoning = reasoningRow({ supportedLevels: ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'], level: 'off', canTurnOff: true }, undefined, fx.t)
+  const rows = reasoning ? [fx.modelRows[0]!, reasoning, ...fx.modelRows.filter(row => row.group === 'generation')] : fx.modelRows
+  return <Piece><V4ModelPopover rows={rows} /></Piece>
 }
 
 /**
@@ -124,7 +159,7 @@ export const V4_COMPOSER_STATES: readonly LabState[] = [
   },
   {
     id: 'v4-composer-model-popover',
-    name: 'composer · 模型弹层（对话 + 图片/视频两类默认 + 单价）',
+    name: 'composer · 模型弹层（对话 + 推理 ｜ 图片/视频两类默认 + 单价）',
     source: '2026-09-06-agent-panel-v4.md · Composer 板',
     coverage: 'component-only',
     render: () => {
@@ -138,6 +173,55 @@ export const V4_COMPOSER_STATES: readonly LabState[] = [
       }
       return <Cell />
     },
+  },
+  {
+    id: 'v4-composer-model-level',
+    name: 'composer · 模型钮带档位「GPT-6.1 Sol · 高」（面板 340）',
+    source: 'docs/design/boards/2026-12-05-agent-model-thinking · agent.composer.model-level',
+    coverage: 'component-only',
+    render: () => <ModelLevelCell modelLabel="GPT-6.1 Sol" thinking={{ supportedLevels: GPT6_LEVELS, level: 'high', canTurnOff: false }} width={PANEL_340} />,
+  },
+  {
+    id: 'v4-composer-model-level-en',
+    name: 'composer · 模型钮带档位 · 英文默认档「GPT-6.1 Sol · Medium」（面板 340）',
+    source: 'docs/design/boards/2026-12-05-agent-model-thinking · agent.composer.model-level',
+    coverage: 'component-only',
+    render: () => <ModelLevelCell locale="en" modelLabel="GPT-6.1 Sol" thinking={{ supportedLevels: GPT6_LEVELS, level: 'medium', canTurnOff: false }} width={PANEL_340} />,
+  },
+  {
+    id: 'v4-composer-model-level-longest',
+    name: 'composer · 最长名 + 最长档「Claude Sonnet 5.5 · 超高」（面板 340）',
+    source: 'docs/design/boards/2026-12-05-agent-model-thinking · 边界表',
+    coverage: 'component-only',
+    render: () => <ModelLevelCell modelLabel="Claude Sonnet 5.5" thinking={{ supportedLevels: ['off', 'low', 'medium', 'high', 'xhigh', 'max'], level: 'xhigh', canTurnOff: true }} width={PANEL_340} />,
+  },
+  {
+    id: 'v4-composer-model-unsupported',
+    name: 'composer · 不支持档位的模型「DeepSeek V4 Pro」：不带档、不留灰钮（面板 340）',
+    source: 'docs/design/boards/2026-12-05-agent-model-thinking · 边界表',
+    coverage: 'component-only',
+    render: () => <ModelLevelCell modelLabel="DeepSeek V4 Pro" thinking={{ supportedLevels: ['off'], level: 'off', canTurnOff: true }} width={PANEL_340} />,
+  },
+  {
+    id: 'v4-composer-model-narrow',
+    name: 'composer · 最窄面板 300「GPT-6.1 Terra 超高」：去「·」、名字家族名先让',
+    source: 'docs/design/boards/2026-12-05-agent-model-thinking · 边界表',
+    coverage: 'component-only',
+    render: () => <ModelLevelCell modelLabel="GPT-6.1 Terra" thinking={{ supportedLevels: GPT6_LEVELS, level: 'xhigh', canTurnOff: false }} width={PANEL_300} />,
+  },
+  {
+    id: 'v4-composer-model-narrow-en',
+    name: 'composer · 最窄面板 300 · 英文「GPT-6.1 Terra XHigh」',
+    source: 'docs/design/boards/2026-12-05-agent-model-thinking · 边界表',
+    coverage: 'component-only',
+    render: () => <ModelLevelCell locale="en" modelLabel="GPT-6.1 Terra" thinking={{ supportedLevels: GPT6_LEVELS, level: 'xhigh', canTurnOff: false }} width={PANEL_300} />,
+  },
+  {
+    id: 'v4-composer-model-popover-seven',
+    name: 'composer · 模型弹层 · 七档能关的模型（推理行当前「关闭」）',
+    source: 'docs/design/boards/2026-12-05-agent-model-thinking · 边界表',
+    coverage: 'component-only',
+    render: () => <SevenLevelPopoverCell />,
   },
   {
     id: 'v4-composer-skill-popover',
