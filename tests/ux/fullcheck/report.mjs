@@ -1,22 +1,35 @@
-// 全量体检的汇总：把各世界证据目录里的 explore.jsonl / screens.jsonl / steps.jsonl（+ axe.jsonl）算成两份只写事实的报告。
-//   node tests/ux/fullcheck/report.mjs --run <run 目录> --inventory-dir <清点目录> [--worlds new-user,old-user,connected]
-// 产物：<run>/coverage.json、<run>/features-verdict-input.json。不下结论、不给建议（findings-draft.md 由人按根因写）。
+// 全量体检的汇总：把各格（语言-主题-宽）各世界证据目录里的 explore.jsonl / screens.jsonl / steps.jsonl（+ axe.jsonl）算成两份只写事实的报告。
+//   node tests/ux/fullcheck/report.mjs --run <run 目录> --inventory-dir <清点目录> [--cells zh-light-1100,en-light-1100]
+//        [--baseline <第一段 run 目录> --baseline-cell zh-light-1100]
+// 目录：<run>/<格>/<世界>/explore.jsonl（第二段）；第一段是 <run1>/<世界>/explore.jsonl（只有 zh-light-1100 一格）。
+// 产物：<run>/coverage.json、<run>/features-verdict-input.json。不下结论、不给建议（findings-draft 由人按根因写）。
 //
-// 「范围内清单」的算法（写进 coverage.json 的 scopeRule）：
-//   ① 17 个「新手必会」功能的全部步骤 id；
-//   ② 走到的屏上对上过的清单条目所在的 area（同一 area 在各世界合计对上 ≥2 条才算这一屏经过了它），
-//      该 area 里 layer=control、kind 不是 state 的全部条目。
-//   清单有、界面没对上的 = 范围内清单减去任一世界对上过的；界面有、清单没有的 = 到达过但一条清单都没对上的行。
+// 口径（第二段）：
+//   · 「背后有弹层」（scope=behind-layer：弹层开着时它底下那页的控件）单独计数，不算没到达（M2）；
+//   · scan / popups 模式按设计不点的行（skip 以「scan」「popups」开头）单独计数，不算没到达、也不算跳过的风险项；
+//   · Esc 后焦点只认 focusReturned === false（M6：指针打开的不量，记 null）；
+//   · 调试口听到的请求失败（M9）单列一类，带方法、地址、状态。
+//   「范围内清单」：① 17 个「新手必会」功能的全部步骤 id；② 走到的屏上对上过的清单条目所在的 area（全部格合计 ≥2 条），
+//   该 area 里 layer=control、kind 不是 state 的全部条目。清单有、界面没对上的 = 范围内清单减去任一格任一世界对上过的。
 import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 
+const WORLDS = ['new-user', 'old-user', 'connected']
 const readJsonl = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)) : [])
 const count = (list, keyOf) => list.reduce((acc, item) => { const key = keyOf(item); if (key != null) acc[key] = (acc[key] ?? 0) + 1; return acc }, {})
 const reasonClass = (text) => String(text ?? '').replace(/（.*$/, '').trim() || '未知'
 
+/** 弹层开着时底下那页的控件（M2）。 */
+export const isBehindLayer = (row) => row.scope === 'behind-layer'
+/** scan / popups 模式按设计不点的行。 */
+export const isModeSkip = (row) => /^(scan|popups)/.test(String(row.skip ?? ''))
+/** 真没到达：reached=false，且不是背后有弹层。 */
+export const isUnreached = (row) => row.reached === false && !isBehindLayer(row)
+
 /** 一行里能看出的问题类（features-verdict-input 和 coverage 共用同一套名字）。 */
 export function problemClasses(row) {
+  if (isBehindLayer(row)) return []
   const out = []
   if (row.verdict === 'suspect-dead') out.push('疑似死按钮')
   if (row.verdict === 'inconclusive') out.push('判不了（没点时页面就在动）')
@@ -27,72 +40,132 @@ export function problemClasses(row) {
   if (row.popup && row.popup.escClosed && row.popup.focusReturned === false) out.push('Esc 后焦点没回触发钮')
   if (row.noName) out.push('纯图标钮没名字')
   if (row.errors?.length) out.push('点了出错误日志')
+  if (row.netFailures?.length) out.push('点了有请求失败')
   if (row.undo && row.undo.restored === false) out.push('删除后撤销没恢复')
-  if (row.reached === false) out.push(`没到达：${reasonClass(row.unreached)}`)
+  if (isUnreached(row)) out.push(`没到达：${reasonClass(row.unreached)}`)
   return out
 }
 
-function main() {
-  const { values } = parseArgs({ options: { run: { type: 'string' }, 'inventory-dir': { type: 'string' }, worlds: { type: 'string', default: 'new-user,old-user,connected' } } })
-  if (!values.run || !values['inventory-dir']) throw new Error('要 --run <run 目录> --inventory-dir <清点目录>')
-  const run = path.resolve(values.run)
-  const inventory = JSON.parse(fs.readFileSync(path.join(values['inventory-dir'], 'inventory.json'), 'utf8'))
-  const items = Array.isArray(inventory) ? inventory : inventory.items
-  const featuresJson = JSON.parse(fs.readFileSync(path.join(values['inventory-dir'], 'features.json'), 'utf8'))
-  const features = (Array.isArray(featuresJson) ? featuresJson : featuresJson.features).filter((feature) => feature.level === '新手必会')
-  const byId = new Map(items.map((item) => [item.id, item]))
-  const worlds = values.worlds.split(',').map((w) => w.trim()).filter((w) => fs.existsSync(path.join(run, w)))
-
-  const perWorld = {}
-  const matchedAnywhere = new Set()
-  const areaHits = {}
-  const uiOnly = []
-  const allRows = []
-  for (const world of worlds) {
-    const dir = path.join(run, world)
-    const rows = readJsonl(path.join(dir, 'explore.jsonl'))
-    const screens = readJsonl(path.join(dir, 'screens.jsonl'))
-    const axe = readJsonl(path.join(dir, 'axe', 'axe.jsonl'))
-    const runFile = ['both', 'explore', 'steps'].map((mode) => path.join(dir, `explore-run.${mode}.json`)).find((file) => fs.existsSync(file))
-    const runInfo = runFile ? JSON.parse(fs.readFileSync(runFile, 'utf8')) : null
-    allRows.push(...rows)
-    for (const row of rows) {
-      for (const { id } of row.inventory ?? []) {
-        matchedAnywhere.add(id)
-        const area = byId.get(id)?.area
-        if (area) areaHits[area] = (areaHits[area] ?? 0) + 1
-      }
-      if (row.reached && !(row.inventory ?? []).length) uiOnly.push({ world, screen: row.screen, key: row.key })
-    }
-    const screenStarts = screens.filter((s) => !s.finished)
-    perWorld[world] = {
+/** 一个世界目录的事实汇总（第一段、第二段同一套口径，方便并排）。 */
+export function summarizeWorld(dir) {
+  const rows = readJsonl(path.join(dir, 'explore.jsonl'))
+  const screens = readJsonl(path.join(dir, 'screens.jsonl'))
+  const axe = readJsonl(path.join(dir, 'axe', 'axe.jsonl'))
+  const runFiles = ['explore', 'popups', 'scan', 'both', 'steps'].map((mode) => path.join(dir, `explore-run.${mode}.json`)).filter((file) => fs.existsSync(file))
+  const runs = runFiles.map((file) => JSON.parse(fs.readFileSync(file, 'utf8')))
+  const screenStarts = screens.filter((s) => !s.finished)
+  const netFailures = rows.flatMap((row) => (row.netFailures ?? []).map((failure) => ({ screen: row.screen, key: row.key, method: failure.method ?? null, url: failure.url ?? null, status: failure.status ?? null, errorText: failure.errorText ?? null })))
+  return {
+    rows,
+    summary: {
       screens: screenStarts.length,
       screensReached: screenStarts.filter((s) => s.reached).length,
       screensFailed: screenStarts.filter((s) => !s.reached).map((s) => ({ screen: s.screen, error: String(s.error ?? '').slice(0, 200), shot: s.shot ?? null })),
       rows: rows.length,
       reached: rows.filter((r) => r.reached).length,
       clicked: rows.filter((r) => r.clicked).length,
+      behindLayer: rows.filter(isBehindLayer).length,
+      modeSkipped: rows.filter(isModeSkip).length,
+      unreached: rows.filter(isUnreached).length,
       verdicts: count(rows.filter((r) => r.clicked), (r) => r.verdict ?? '未判'),
-      skipped: count(rows.filter((r) => r.skip), (r) => reasonClass(r.skip)),
-      unreachedByReason: count(rows.filter((r) => r.reached === false), (r) => reasonClass(r.unreached)),
+      skipped: count(rows.filter((r) => r.skip && !isModeSkip(r)), (r) => reasonClass(r.skip)),
+      unreachedByReason: count(rows.filter(isUnreached), (r) => reasonClass(r.unreached)),
       problems: count(rows.flatMap(problemClasses), (p) => p),
+      netFailures: { total: netFailures.length, byStatus: count(netFailures, (f) => String(f.status ?? f.errorText ?? '未知')), samples: netFailures.slice(0, 20) },
+      hoveredFirst: rows.filter((r) => r.hoveredFirst).length,
+      driftRestored: count(rows.filter((r) => r.drifter), (r) => r.drifter?.restoredBy ?? '没还原'),
       axe: axe.length ? { screens: axe.length, reached: axe.filter((a) => a.reached).length, violations: count(axe.flatMap((a) => a.violations ?? []), (v) => v.id) } : null,
-      run: runInfo,
+      runs: runs.map((run) => ({ mode: run.mode ?? null, segments: run.segments?.length ?? null, ms: run.ms ?? null, complete: run.complete ?? null, restarts: run.restarts ?? 0, resets: run.resets?.length ?? 0, freshProjects: run.freshProjects?.length ?? 0, ladders: run.ladders?.length ?? 0 })),
+    },
+  }
+}
+
+/** 第一段 / 第二段同格同世界并排：按「没到达的原因」逐类比，外加点了几个。 */
+export function compareWorld(stage1, stage2) {
+  const reasons = [...new Set([...Object.keys(stage1.unreachedByReason ?? {}), ...Object.keys(stage2.unreachedByReason ?? {})])].sort()
+  return {
+    clicked: { stage1: stage1.clicked, stage2: stage2.clicked },
+    unreached: { stage1: stage1.unreached ?? Object.values(stage1.unreachedByReason ?? {}).reduce((a, b) => a + b, 0), stage2: stage2.unreached },
+    behindLayer: { stage1: stage1.behindLayer ?? 0, stage2: stage2.behindLayer },
+    byReason: Object.fromEntries(reasons.map((reason) => [reason, { stage1: stage1.unreachedByReason?.[reason] ?? 0, stage2: stage2.unreachedByReason?.[reason] ?? 0 }])),
+  }
+}
+
+/** 步骤名：v2 步骤可以是字符串 id 或对象。 */
+export const stepName = (step) => (typeof step === 'string' ? step : step.id ?? step.gap ?? step.find?.selector ?? step.find?.hook ?? [].concat(step.find?.uiKey ?? []).join('|'))
+
+function loadFeatures(inventoryDir) {
+  const v2 = path.join(inventoryDir, 'features.v2.json')
+  const file = fs.existsSync(v2) ? v2 : path.join(inventoryDir, 'features.json')
+  const json = JSON.parse(fs.readFileSync(file, 'utf8'))
+  return { file, features: (Array.isArray(json) ? json : json.features).filter((feature) => feature.level === '新手必会') }
+}
+
+function main() {
+  const { values } = parseArgs({ options: {
+    run: { type: 'string' }, 'inventory-dir': { type: 'string' }, cells: { type: 'string' },
+    baseline: { type: 'string' }, 'baseline-cell': { type: 'string', default: 'zh-light-1100' },
+  } })
+  if (!values.run || !values['inventory-dir']) throw new Error('要 --run <run 目录> --inventory-dir <清点目录>')
+  const run = path.resolve(values.run)
+  const inventory = JSON.parse(fs.readFileSync(path.join(values['inventory-dir'], 'inventory.json'), 'utf8'))
+  const items = Array.isArray(inventory) ? inventory : inventory.items
+  const { file: featuresFile, features } = loadFeatures(values['inventory-dir'])
+  const byId = new Map(items.map((item) => [item.id, item]))
+  const cells = (values.cells ? values.cells.split(',') : fs.readdirSync(run).filter((name) => /^(zh|en)-(light|dark)-\d+$/.test(name))).map((c) => c.trim()).filter((c) => fs.existsSync(path.join(run, c))).sort()
+
+  const perCell = {}
+  const matchedAnywhere = new Set()
+  const areaHits = {}
+  const uiOnly = []
+  const allRows = []
+  for (const cell of cells) {
+    perCell[cell] = {}
+    for (const world of WORLDS) {
+      const dir = path.join(run, cell, world)
+      if (!fs.existsSync(path.join(dir, 'explore.jsonl'))) continue
+      const { rows, summary } = summarizeWorld(dir)
+      perCell[cell][world] = summary
+      allRows.push(...rows.map((row) => ({ ...row, cell })))
+      for (const row of rows) {
+        for (const { id } of row.inventory ?? []) {
+          matchedAnywhere.add(id)
+          const area = byId.get(id)?.area
+          if (area) areaHits[area] = (areaHits[area] ?? 0) + 1
+        }
+        if (row.reached && !(row.inventory ?? []).length) uiOnly.push({ cell, world, screen: row.screen, key: row.key })
+      }
+    }
+  }
+
+  let stage1Compare = null
+  if (values.baseline && perCell[values['baseline-cell']]) {
+    stage1Compare = { cell: values['baseline-cell'], baseline: path.resolve(values.baseline), worlds: {} }
+    for (const world of WORLDS) {
+      const dir = path.join(path.resolve(values.baseline), world)
+      const now = perCell[values['baseline-cell']][world]
+      if (!now || !fs.existsSync(path.join(dir, 'explore.jsonl'))) continue
+      stage1Compare.worlds[world] = compareWorld(summarizeWorld(dir).summary, now)
     }
   }
 
   const passedAreas = new Set(Object.entries(areaHits).filter(([, n]) => n >= 2).map(([area]) => area))
-  const stepIds = new Set(features.flatMap((feature) => feature.steps))
+  const stepIds = new Set(features.flatMap((feature) => (feature.steps ?? []).map((step) => (typeof step === 'string' ? step : step.id)).filter(Boolean)))
   const inScope = items.filter((item) => stepIds.has(item.id) || (item.layer === 'control' && item.kind !== 'state' && passedAreas.has(item.area)))
   const inventoryNotInUi = inScope.filter((item) => !matchedAnywhere.has(item.id))
   const coverage = {
-    scopeRule: '范围内 = 17 个新手必会功能的步骤 id + 走到的屏上对上过（各世界合计 ≥2 条）的 area 里 layer=control、kind≠state 的条目',
-    worlds,
+    scopeRule: '范围内 = 17 个新手必会功能的步骤 id + 走到的屏上对上过（全部格合计 ≥2 条）的 area 里 layer=control、kind≠state 的条目',
+    countingRule: '背后有弹层（弹层开着时底下那页的控件）单独计、不算没到达；scan / popups 模式按设计不点的行单独计；焦点只认 focusReturned=false；请求失败来自调试口旁路',
+    cells,
     inScopeInventory: inScope.length,
     inScopeMatched: inScope.length - inventoryNotInUi.length,
-    snapped: allRows.filter((r) => r.reached).length,
-    clicked: allRows.filter((r) => r.clicked).length,
-    unreachedByReason: count(allRows.filter((r) => r.reached === false), (r) => reasonClass(r.unreached)),
+    reachRate: Object.fromEntries(cells.map((cell) => {
+      const worlds = Object.values(perCell[cell])
+      const reached = worlds.reduce((sum, w) => sum + w.reached, 0)
+      const unreached = worlds.reduce((sum, w) => sum + w.unreached, 0)
+      return [cell, { reached, unreached, behindLayer: worlds.reduce((sum, w) => sum + w.behindLayer, 0), clicked: worlds.reduce((sum, w) => sum + w.clicked, 0), rate: reached + unreached ? Number((reached / (reached + unreached)).toFixed(3)) : null }]
+    })),
+    stage1Compare,
     mismatch: {
       uiNotInInventory: uiOnly.length,
       inventoryNotInUi: inventoryNotInUi.length,
@@ -100,30 +173,36 @@ function main() {
       inventoryNotInUiByArea: count(inventoryNotInUi, (item) => item.area ?? '未标'),
     },
     passedAreas: [...passedAreas].sort(),
-    perWorld,
+    perCell,
     samples: { uiNotInInventory: uiOnly.slice(0, 40), inventoryNotInUi: inventoryNotInUi.slice(0, 40).map((item) => ({ id: item.id, world: item.world, reach: item.reach })) },
   }
   fs.writeFileSync(path.join(run, 'coverage.json'), `${JSON.stringify(coverage, null, 2)}\n`)
 
   const verdicts = features.map((feature) => {
-    const byWorld = {}
-    for (const world of worlds) {
-      const step = readJsonl(path.join(run, world, 'steps.jsonl')).filter((row) => row.feature === feature.id).at(-1)
-      const related = allRows.filter((row) => row.world === world && (row.inventory ?? []).some(({ id }) => feature.steps.includes(id)))
-      byWorld[world] = step ? {
-        walked: step.walked,
-        stuckStep: step.stuck ? { n: step.stuck, id: step.steps?.[step.stuck - 1]?.id ?? null, why: step.why ?? step.steps?.[step.stuck - 1]?.why ?? null } : (step.walked ? null : { n: null, why: step.why ?? null }),
-        steps: step.steps?.length ?? 0,
-        clicks: step.clicks ?? 0,
-        screen: step.screen,
-        shots: (step.steps ?? []).map((s) => s.shot).filter(Boolean),
-        problemGroups: count(related.flatMap(problemClasses), (p) => p),
-      } : { walked: null, why: '这个世界没跑 steps' }
+    const byCell = {}
+    for (const cell of cells) {
+      const worlds = feature.world ? [feature.world] : WORLDS
+      for (const world of worlds) {
+        const step = readJsonl(path.join(run, cell, world, 'steps.jsonl')).filter((row) => row.feature === feature.id).at(-1)
+        if (!step) continue
+        const stuck = step.stuck ? step.steps?.[step.stuck - 1] : null
+        byCell[cell] = {
+          world,
+          walked: step.walked,
+          stuckStep: stuck ? { n: step.stuck, name: stepName(stuck.id ? stuck.id : stuck), why: stuck.why ?? null } : (step.walked === false ? { n: null, why: step.why ?? null } : null),
+          gap: step.gap ?? null,
+          steps: (step.steps ?? []).map((s) => ({ n: s.n, id: s.id ?? null, find: s.find ?? null, reached: s.reached, clicked: s.clicked ?? false, by: s.by ?? null, why: s.why ?? null, waitedMs: s.waitedMs ?? null, advanced: s.advanced ?? null, regoto: s.regoto ?? null })),
+          clicks: step.clicks ?? 0,
+          screen: step.screen,
+          shots: (step.steps ?? []).flatMap((s) => [s.shot, s.after]).filter(Boolean),
+        }
+      }
     }
-    return { id: feature.id, name: feature.name?.zh, prerequisites: feature.prerequisites, steps: feature.steps, byWorld }
+    return { id: feature.id, name: feature.name?.zh, world: feature.world ?? null, screen: feature.screen ?? null, prerequisites: feature.prerequisites, steps: (feature.steps ?? []).map(stepName), byCell }
   })
   fs.writeFileSync(path.join(run, 'features-verdict-input.json'), `${JSON.stringify(verdicts, null, 2)}\n`)
-  console.log(`汇总完成：${worlds.join(' / ')} · 范围内清单 ${coverage.inScopeInventory} 条 · 对上 ${coverage.inScopeMatched} · 点了 ${coverage.clicked} → ${run}`)
+  const rates = Object.entries(coverage.reachRate).map(([cell, r]) => `${cell} ${r.rate ?? '—'}`).join(' · ')
+  console.log(`汇总完成：${cells.join(' / ')} · 功能清单 ${path.basename(featuresFile)} · 范围内清单 ${coverage.inScopeInventory} 条 · 对上 ${coverage.inScopeMatched} · 到达率 ${rates} → ${run}`)
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) main()
