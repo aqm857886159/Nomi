@@ -127,6 +127,14 @@ export function DesignModal(designProps: DesignModalProps): JSX.Element {
   const typography = Object.entries(resolvedStyles.title ?? {}).filter(([property]) => !titleFlowStyles.has(property))
   const mergedStyles: ModalProps['styles'] = {
     ...resolvedStyles,
+    ...(rootProps.withinPortal === false ? {
+      root: {
+        // withinPortal={false} 时（如设计实验室含 transform 的 800px 舞台），Mantine 默认 100dvh 会按外层视口算而顶出容器；
+        // 由唯一高度主人按 min(视口扣除留白, 100%) 收口，同时兼容更矮真实窗口与含 transform 舞台。
+        '--modal-content-max-height': 'min(calc(100dvh - var(--modal-y-offset, 5dvh) * 2), 100%)',
+        ...resolvedStyles.root,
+      } as React.CSSProperties,
+    } : {}),
     title: { ...Object.fromEntries(typography), whiteSpace: 'normal', overflowWrap: 'anywhere' },
   }
 

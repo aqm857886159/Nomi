@@ -4,6 +4,8 @@ export type PromptMediaType = "image" | "video";
 /** parser 产出的原子(还没补 id/source 元信息)。 */
 export type ParsedPrompt = {
   title: string;
+  /** Optional English display title for built-in packs without SkillCuration metadata. */
+  titleEn?: string;
   prompt: string;
   /** 封面媒体 URL;视频源可能缺(token 失效)→ 空串,UI 显占位。 */
   mediaUrl: string;
