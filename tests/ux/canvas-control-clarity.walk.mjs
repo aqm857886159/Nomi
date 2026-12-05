@@ -11,7 +11,7 @@ import { mkdirSync, mkdtempSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
-import { canvasAddBar, canvasAddMoreMenu, newProjectEntry } from './_shell.mjs'
+import { CANVAS_ADD_BAR, canvasAddBar, canvasAddMoreMenu, newProjectEntry, revealCanvasDock } from './_shell.mjs'
 
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 
@@ -200,16 +200,16 @@ try {
   await ensureGenerationWorkspace()
   await expectVisible(getWin().locator('.react-flow').first(), '生产生成画布必须挂载 React Flow renderer')
 
-  // ① 左侧栏（2026-09-06 第三档）：**5 个常驻 + 一个「更多」**，常驻每颗悬浮名称完整；
-  //    收起去的 5 个必须在「更多」里、且每段有名字。原来那条「9 个平铺」的断言随设计一起退役
-  //    （P1：不留两套期望）——它当时钉的是「没有省略号」，现在钉的是「收纳之后仍然找得到」。
-  const toolbar = canvasAddBar(getWin())
+  // ① 空画布起步格（0 节点，resolveCanvasCreationSurface = 'empty-starter'）与底部常驻工具条（≥1 节点）同源：
+  //    6 个常驻（五种生成 + 导入）+ 一个「更多」（「空间」一组 4 个）。空画布起步格直接印卡面短字与无障碍动作名；
+  //    建出第一个节点切换到底部纯图标工具条后，再逐颗验悬浮/聚焦完整名称 tooltip。
+  const starter = canvasAddBar(getWin())
   const residentTools = [
-    ['image', '图片节点'],
-    ['video', '视频节点'],
-    ['audio', '声音节点'],
-    ['text', '文字节点'],
-    ['clip', '剪辑节点'],
+    ['image', '图片节点', '图片', '添加图片节点'],
+    ['video', '视频节点', '视频', '添加视频节点'],
+    ['audio', '声音节点', '声音', '添加声音节点'],
+    ['text', '文字节点', '文字', '添加文字节点'],
+    ['clip', '剪辑节点', '剪辑', '添加剪辑节点'],
   ]
   const moreTools = [
     ['director', '导演台'],
@@ -217,21 +217,19 @@ try {
     ['panorama', '全景图'],
     ['whiteboard', '画板'],
   ]
-  const residentButtons = toolbar.locator('[data-add-intent]')
+  const residentButtons = starter.locator('[data-add-intent]')
   assert(
     (await residentButtons.count()) === residentTools.length + 1,
     '左侧常驻恰好 6 个（五种生成 + 导入；09-10 起文字回到常驻）',
     `实测 ${await residentButtons.count()} 个`,
   )
-  for (const [kind, tooltipText] of residentTools) {
-    const button = toolbar.locator(`[data-add-intent="${kind}"]`)
+  for (const [kind, tooltipText, cardLabel, actionLabel] of residentTools) {
+    const button = starter.locator(`[data-add-intent="${kind}"]`)
     assert(await button.isVisible(), `${tooltipText}常驻入口可见`)
-    await button.focus()
-    const tooltip = getWin().locator('[role="tooltip"]', { hasText: tooltipText }).last()
-    await tooltip.waitFor({ timeout: 2400 })
-    assert((await tooltip.textContent())?.trim() === tooltipText, `${tooltipText}悬浮/聚焦名称正确`)
+    assert((await button.textContent())?.trim() === cardLabel, `${tooltipText}空画布起步格直显名称「${cardLabel}」`)
+    assert((await button.getAttribute('aria-label')) === actionLabel, `${tooltipText}无障碍动作名为「${actionLabel}」`)
   }
-  const importButton = toolbar.locator('[data-add-intent="import-file"]')
+  const importButton = starter.locator('[data-add-intent="import-file"]')
   assert(await importButton.isVisible(), '导入入口常驻可见')
   assert(
     (await importButton.getAttribute('aria-label')) === '导入文件',
@@ -240,8 +238,8 @@ try {
 
   // 「更多」：先展开、证明收进去的 4 个都在（这是基线），再收起来证明它们真的不占常驻位。
   // 顺序不能反——没有基线的「没看到」和「探针根本没生效」在观测上一模一样。
-  const moreButton = toolbar.locator('[data-canvas-add-more="true"]')
-  await expectVisible(moreButton, '左侧栏底部必须有一颗「更多」')
+  const moreButton = starter.locator('[data-canvas-add-more="true"]')
+  await expectVisible(moreButton, '创建入口必须有一颗「更多」')
   await moreButton.click()
   const moreMenu = canvasAddMoreMenu(getWin())
   await expectVisible(moreMenu, '「更多」点开必须弹出菜单')
@@ -250,7 +248,7 @@ try {
     const item = moreMenu.locator(`[data-node-kind="${kind}"]`)
     assert(await item.isVisible(), `「更多」里找得到${label}`)
     assert((await item.textContent())?.includes(label), `「更多」里${label}写的是它自己的名字`)
-    moreProofs.push([kind, label, await proveProbe(toolbar.locator(`[data-node-kind="${kind}"]`), `展开时${label}在工具条里`)])
+    moreProofs.push([kind, label, await proveProbe(moreMenu.locator(`[data-node-kind="${kind}"]`), `展开时${label}在更多菜单里`)])
   }
   // §1.5.3「分段要有名字」：两段各自带名字，不是一条看不见的分隔线。
   // 2026-10-08 Claude Design 拍板稿：「+」点开 = 「空间」一组（导演台 / 3D 模型 / 全景 / 白板），文字在常驻里，不再有「更多」那一段。
@@ -262,7 +260,7 @@ try {
   }
   await getWin().keyboard.press('Escape')
   for (const [kind, label, proof] of moreProofs) {
-    await expectAbsent(toolbar.locator(`[data-node-kind="${kind}"]`), {
+    await expectAbsent(starter.locator(`[data-node-kind="${kind}"]`).or(moreMenu.locator(`[data-node-kind="${kind}"]`)), {
       provenBy: proof,
       message: `${label}收进了「更多」，收起后不再占常驻位`,
     })
@@ -270,12 +268,29 @@ try {
     console.log(`  ✓ ${label}收起后不占常驻位（kind=${kind}）`)
   }
 
-  // ② 新建图像节点并打开真实参数面板。
-  await toolbar.locator('[data-node-kind="image"]').click()
+  // ② 新建图像节点（≥1 节点后切换到底部纯图标工具条）并核验工具条悬浮/聚焦名称与真实参数面板。
+  await starter.locator('[data-node-kind="image"]').click()
   const node = getWin().locator('[data-kind="image"][data-selected="true"]').first()
   const composer = getWin().locator('.generation-canvas-v2-node__composer-card').first()
   await node.waitFor({ timeout: 5000 })
   await composer.waitFor({ timeout: 5000 })
+  const bottomToolbar = getWin().locator(CANVAS_ADD_BAR).first()
+  await expectVisible(bottomToolbar, '有节点后切换到底部常驻工具条')
+  for (const [kind, tooltipText] of residentTools) {
+    const button = bottomToolbar.locator(`[data-add-intent="${kind}"]`)
+    await revealCanvasDock(getWin(), button, `${tooltipText}常驻钮`)
+    await button.focus()
+    const tooltip = getWin().locator('[role="tooltip"]', { hasText: tooltipText }).last()
+    if (!(await tooltip.waitFor({ state: 'visible', timeout: 1200 }).then(() => true, () => false))) {
+      await button.hover()
+      await tooltip.waitFor({ state: 'visible', timeout: 2400 })
+    }
+    assert((await tooltip.textContent())?.trim() === tooltipText, `${tooltipText}底部工具条悬浮/聚焦名称正确`)
+  }
+  if (!(await composer.isVisible().catch(() => false))) {
+    await getWin().locator('[data-kind="image"]').first().click({ position: { x: 8, y: 8 } })
+    await composer.waitFor({ timeout: 5000 })
+  }
   const modelSelect = composer.getByRole('button', { name: '模型', exact: true }).first()
   await modelSelect.click()
   const modelName = 'Nano Banana 2'
@@ -371,6 +386,10 @@ try {
   const seedream = modelOption('Seedream 5.0 Pro')
   await expectVisible(seedream, '数量测试要用 Seedream 5.0 Pro')
   await seedream.getByRole('button', { name: 'Runway Dev', exact: true }).click()
+  if (await menu.isVisible().catch(() => false)) {
+    await getWin().keyboard.press('Escape')
+    await expect(menu).toHaveCount(0)
+  }
   const quantity = composer.locator('[data-bar-segment="quantity"]')
   const countSelect = quantity.getByRole('button', { name: uiText('zh-CN', 'generationCommon.composerB3.quantity'), exact: true })
   const quantityLabel = (count) => uiTextWith('zh-CN', 'generationCommon.composerB3.quantityImage', { count })
@@ -396,10 +415,12 @@ try {
   const nodeId = await node.getAttribute('data-node-id')
   const queueReady = await getWin().evaluate(() => Boolean(window.__nomiQueueStore))
   assert(queueReady && Boolean(nodeId), '任务走查桥与真实节点 ID 就绪')
-  await getWin().evaluate((id) => {
+  await getWin().evaluate(async (id) => {
+    const projects = await window.nomiDesktop.projects.listAsync()
+    const pid = new URLSearchParams(location.search || location.hash.split('?')[1] || '').get('projectId') || projects[0]?.id
     const queue = window.__nomiQueueStore
     queue.setState({ entries: [], batches: {} })
-    const batch = queue.getState().enqueueBatch([[id, `${id}-second`]])
+    const batch = queue.getState().enqueueBatch([[id, `${id}-second`]], pid)
     queue.getState().markRunning(batch, id)
   }, nodeId)
   await getWin().waitForTimeout(450)
