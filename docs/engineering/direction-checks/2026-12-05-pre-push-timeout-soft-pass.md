@@ -4,7 +4,7 @@
 
 ## 0. 一句话根因
 
-`scripts/pre-push-contracts.mjs`（625 行）把「门岗挑选与调度」「被杀子进程的进程树终止与回收编排」「超时判据策略」耦合在同一个文件和同一个热点概念桶里；同时为了掩盖「每次推送全跑 5 个顶层检查（共 6 份 `tsconfig`）导致冷缓存/高负载超时」的粒度问题，在 `softenTimeout`（以及同类的 `test:related` 的 `runRelatedTests`）里把超时（`124`）静默改写成了通过（`0`）。
+`scripts/pre-push-contracts.mjs`（625 行）把「门岗挑选与调度」「被杀子进程的进程树终止与回收编排」「超时判据策略」耦合在同一个文件和同一个热点概念桶里；同时为了掩盖「一旦选中 `typecheck` 即无差别全跑 5 项检查、覆盖 6 份 `tsconfig` 导致冷缓存/高负载超时」的粒度问题，在 `softenTimeout`（以及已按改动选完单测之后的同类 `test:related` 的 `runRelatedTests`）里把超时（`124`）静默改写成了通过（`0`）。
 
 ## 1. 归类表：前 3 刀 + 本次第 4 刀 → 直接原因 → 类
 
@@ -41,12 +41,12 @@
 ## 5. 这一整块归谁（P0）
 
 - 这一整块：推送前快速门岗调度与超时的进程树终止/临时目录回收编排（含类型检查与相关测试的超时阻断语义）。
-- 归谁：临时目录按进程号归属与回收的自写登记在 `docs/engineering/self-written.json` 的 `test-temp-owner-reclaim`，唯一主人是 `scripts/_test-temp.mjs:1`（`docs/engineering/concept-owners/delivery.test-temp-roots.json`，当前已有 `reclaimAbandonedTestTemp` 在 `:68`，应把进程终止与回收的编排 `treeGone`/`terminateAndReclaim` 一并收敛过去）；6 份 `tsconfig` 清单的唯一正本在 `scripts/lib/typecheckProjects.mjs:3-12`、由 `scripts/typecheck.mjs:23` 调度运行；按改动缩窄本地检查范围与增量的标准参考 `lint-staged --diff`（https://github.com/lint-staged/lint-staged#--diff ）及 TypeScript `--incremental` / `--build` 模式（https://www.typescriptlang.org/tsconfig/incremental.html 与 https://www.typescriptlang.org/docs/handbook/project-references.html#build-mode-for-typescript ）。
-- 我们哪里绕开了它：`scripts/pre-push-contracts.mjs:332-379` 虽调用了 `_test-temp.mjs:68` 的 `reclaimAbandonedTestTemp`，却把杀树等清零编排 `treeGone` / `terminateAndReclaim` / `reclaimNote` 留在调度器里并发进了 `delivery.test-temp-roots.json` 的 `write_api`；同时 `scripts/pre-push-contracts.mjs:182,422-425,551` 与 `scripts/pre-push-related-tests.mjs:211-224` 绕开了「按改动缩窄 `tsconfig` / 单测检查面」，在调度层把 `124` 改写成 `0`。
+- 归谁：临时目录按进程号归属与回收的自写登记在 `docs/engineering/self-written.json` 的 `test-temp-owner-reclaim`，唯一主人是 `scripts/_test-temp.mjs:1`（`docs/engineering/concept-owners/delivery.test-temp-roots.json`，当前已有 `reclaimAbandonedTestTemp` 在 `:68`，应把进程终止与回收的编排 `treeGone`/`terminateAndReclaim` 一并收敛过去）；6 份 `tsconfig` 清单的唯一正本在 `scripts/lib/typecheckProjects.mjs:3-12`，五项检查定义在 `scripts/typecheck.mjs:26-32`（第 20 行导入清单、第 5 项经 `scripts/check-test-types.mjs:32-33` 覆两份测试工程）；按改动缩窄检查范围与增量的外部标准参考 `lint-staged --diff`（https://github.com/lint-staged/lint-staged#--diff ）及 TypeScript `--incremental` / `--build` 模式（https://www.typescriptlang.org/tsconfig/incremental.html 与 https://www.typescriptlang.org/docs/handbook/project-references.html#build-mode-for-typescript ）。
+- 我们哪里绕开了它：`scripts/pre-push-contracts.mjs:332-379` 虽调用了 `_test-temp.mjs:68` 的 `reclaimAbandonedTestTemp`，却把杀树等清零编排 `treeGone` / `terminateAndReclaim` / `reclaimNote` 留在调度器里并发进了 `delivery.test-temp-roots.json` 的 `write_api`；同时 `scripts/pre-push-contracts.mjs:182,422-425,551` 绕开了「选中 `typecheck` 后按改动缩窄 `tsconfig` 检查面」，而 `scripts/pre-push-related-tests.mjs:211-224` 虽已由 `relatedTests`（`pre-push-contracts.mjs:566`）按改动挑出单测，却仍在执行后把超时 `124` 直接 `continue` 改判成 `0`。
 
 ## 6. 三条路对比表 + 结论（三选一）
 
-**同类产品对照（`husky + lint-staged`、`tsc --incremental / --build`）**：`lint-staged` 默认检查暂存区，用于推送前范围时需显式指定 `--diff` 按变更过滤；`tsc --incremental` 复用 `.tsbuildinfo` 增量缓存、`tsc --build` 按工程引用和最新状态决定重建范围，两者解决「缩小工作量避免超时」，而**对工具超时或非零退出的本身语义均 fail-closed（直接非零失败退出），不会靠把超时改写成 exit 0 来证明检查通过**。
+**同类产品对照（`husky + lint-staged`、`tsc --incremental / --build`）**：`lint-staged` 默认读取暂存区，用于推送范围时需显式指定 `--diff` 按变更过滤；`tsc --incremental` 复用 `.tsbuildinfo` 增量缓存，`tsc --build` 按工程引用与最新状态决定重建范围。以上官方机制只解决「缩小重建 / 检查范围以降低超时概率」，并未规定外层 runner 超时后如何映射退出码；**「超时（`124`）必须非零阻断、严禁改写成 exit `0` 假绿」**是 Nomi 自身外层 runner 的 fail-closed 硬要求。
 
 | 选项 | 做什么 | 代价 | 选了以后同一类还会不会出现 | 风险 | 推荐 |
 |---|---|---|---|---|---|
