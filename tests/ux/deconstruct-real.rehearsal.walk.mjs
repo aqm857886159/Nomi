@@ -12,14 +12,13 @@
 //   场景 2 · 压着的应答全部放开后，剩下的读图一律立刻回。
 import { expect } from './_assert.mjs'
 import { ENV_KEY_VAR } from './_paidEnvKey.mjs'
-import { openPaidWalk } from './_paidRun.mjs'
+import { REHEARSAL_FAKE_KEY, openPaidWalk } from './_paidRun.mjs'
 import { flattenRequestText } from './agent-runtime-fixture.mjs'
 import { createRuntimeWalk } from './agent-runtime-walk-support.mjs'
 import { FASTCUT_PIECES, describeVerdict } from './_deconstructRealScore.mjs'
 import { deconstructEvidence, runDeconstructJourney } from './_deconstructRealSteps.mjs'
 
 const SCRIPT = 'deconstruct-real.rehearsal.walk.mjs'
-const FAKE_KEY = 'rehearsal-fake-key-0123456789abcdef'
 // 付费走查要验的修复在产物里的字面量：主进程日志事件名（修前不存在，会原样进产物；函数名会被压缩，不能当标记）。
 const CANCEL_BUILD_MARKER = 'deconstruct.cancelled'
 // 被授权的读图模型：APIMart 上「看得见的那个」（electron/catalog/apimartTexts.ts）；演练里它的地址指到本机夹具。
@@ -49,7 +48,7 @@ function installReads(fixture) {
 
 const startedAt = new Date().toISOString()
 const paid = await openPaidWalk(SCRIPT, 'deconstruct-real-rehearsal', [VISION_MODEL], {
-  env: { ...process.env, CI: '', NOMI_SPEND_OK: '1', [ENV_KEY_VAR]: FAKE_KEY },
+  env: { ...process.env, CI: '', NOMI_SPEND_OK: '1', [ENV_KEY_VAR]: REHEARSAL_FAKE_KEY },
   buildMarkers: [CANCEL_BUILD_MARKER],
   createWalk: (name, options) => createRuntimeWalk(name, {
     ...options, generationProvider: 'apimart', seedApimartKey: false, env: { ...options.env, NOMI_WALK_ALLOW_ORIGINS: '' },

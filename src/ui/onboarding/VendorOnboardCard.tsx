@@ -12,7 +12,7 @@ import React, { type JSX } from 'react'
 import { MODEL_ACCESS_ENTRY } from '../../../electron/shared/contracts/modelAccessCapabilities'
 import { useTranslation } from 'react-i18next'
 import { IconExternalLink } from '@tabler/icons-react'
-import { cn } from '../../utils/cn'
+import { KnownVendorCredentialForm } from './KnownVendorCredentialForm'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { confirmDialog, DecisionBar, VendorLogoImage } from '../../design'
 import type { KnownVendor } from '../../config/knownVendors'
@@ -60,8 +60,7 @@ export function VendorOnboardCard({
   const { t } = useTranslation()
   // 已连通默认折叠 key 输入（显「已保存」）；点「更换」展开输入。
   const [editing, setEditing] = React.useState(!hasApiKey)
-  // 多段凭证（如火山语音 App ID + Access Token）的草稿，按字段 key 存；单段家只有一个字段。
-  const [drafts, setDrafts] = React.useState<Record<string, string>>({})
+  const credentialFormRef = React.useRef<HTMLFormElement>(null)
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState('')
   const credentialInputRef = React.useRef<HTMLInputElement>(null)
@@ -86,44 +85,14 @@ export function VendorOnboardCard({
 
   const enabledN = models.filter((model) => model.enabled).length
 
-  // 凭证字段：档案声明了 credentialFields 就按声明渲染多框；否则退化成单框（沿用 credentialPlaceholder）。
-  const fields = React.useMemo(
-    () =>
-      directory.credentialFields ?? [
-        {
-          key: 'apiKey',
-          label: '',
-          placeholder: directory.credentialPlaceholder ?? t('onboardingProviders.vendorCard.defaultKeyPlaceholder'),
-          secret: true,
-        },
-      ],
-    [directory.credentialFields, directory.credentialPlaceholder, t],
-  )
-  const isMulti = fields.length > 1
-
-  const setDraft = React.useCallback((key: string, value: string) => {
-    setDrafts((prev) => ({ ...prev, [key]: value }))
-  }, [])
-
-  const handleUnlock = React.useCallback(async () => {
-    const parts = fields.map((field) => (drafts[field.key] ?? '').trim())
-    if (parts.some((part) => !part)) {
-      setError(
-        isMulti
-          ? t('onboardingProviders.vendorCard.fillAllCredentials')
-          : t('onboardingProviders.vendorCard.pasteApiKeyFirst'),
-      )
-      return
-    }
-    // 多段拼成单串存进唯一 key 槽（火山语音 → APP_ID:ACCESS_KEY）；后端按同一分隔符拆。
-    const apiKey = parts.join(directory.credentialJoin ?? ':')
+  const isMulti = (directory.credentialFields?.length ?? 0) > 1
+  const handleUnlock = React.useCallback(async (apiKey: string) => {
     const bridge = getDesktopBridge()
     if (!bridge) return
     setBusy(true)
     setError('')
     try {
       await bridge.modelCatalog.upsertVendorApiKey(directory.vendorKey, { apiKey, enabled: false })
-      setDrafts({})
       setEditing(false)
       onChanged()
     } catch (e) {
@@ -133,7 +102,7 @@ export function VendorOnboardCard({
     } finally {
       setBusy(false)
     }
-  }, [fields, drafts, isMulti, directory.vendorKey, directory.credentialJoin, onChanged, t])
+  }, [directory.vendorKey, onChanged, t])
 
   const handleDisconnect = React.useCallback(async () => {
     const bridge = getDesktopBridge()
@@ -190,82 +159,29 @@ export function VendorOnboardCard({
       {/* key 区 */}
       {editing ? (
         <div className="flex flex-col gap-2">
-          {isMulti ? (
-            // 多段凭证：每段一个标注好的独立框，别让用户自己拼（D1）。
-            <div className="flex flex-col gap-2.5">
-              {fields.map((field) => (
-                <div key={field.key} className="flex flex-col gap-1">
-                  <label
-                    htmlFor={`${directory.vendorKey}-${field.key}`}
-                    className="text-caption font-medium text-nomi-ink-80"
-                  >
-                    {field.label}
-                  </label>
-                  <input
-                    ref={field === fields[0] ? credentialInputRef : undefined}
-                    data-model-connection-field="apiKey"
-                    id={`${directory.vendorKey}-${field.key}`}
-                    type={field.secret ? 'password' : 'text'}
-                    aria-label={`${vendorName} ${field.label}`}
-                    placeholder={field.placeholder}
-                    value={drafts[field.key] ?? ''}
-                    onChange={(e) => setDraft(field.key, e.currentTarget.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleUnlock()
-                    }}
-                    disabled={busy}
-                    className={cn(
-                      'h-8 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2.5',
-                      'text-body-sm text-nomi-ink placeholder:text-nomi-ink-40',
-                      'outline-none focus:border-nomi-ink-40',
-                    )}
-                  />
-                  {field.hint ? <div className="text-micro text-nomi-ink-40">{field.hint}</div> : null}
-                </div>
-              ))}
-              <DecisionBar
-                cancelLabel={hasApiKey ? t('common.cancel') : undefined}
-                onCancel={() => setEditing(false)}
-                cancelDisabled={busy}
-                primaryLabel={t('onboardingProviders.vendorCard.unlock')}
-                onPrimary={handleUnlock}
-                primaryDisabled={busy}
+          <div className={isMulti ? 'flex flex-col gap-2.5' : 'flex flex-wrap items-center gap-2'}>
+            <div className="min-w-[10rem] flex-[1_1_auto]">
+              <KnownVendorCredentialForm
+                layout="card"
+                directory={directory}
+                vendorName={vendorName}
+                busy={busy}
+                formRef={credentialFormRef}
+                firstInputRef={credentialInputRef}
+                onSave={handleUnlock}
+                onEdit={() => setError('')}
               />
             </div>
-          ) : (
-            // 单段凭证：输入框 + 解锁按钮同排（绝大多数家）。
-            <>
-              <div className="flex flex-wrap gap-2">
-                <input
-                  ref={credentialInputRef}
-                  data-model-connection-field="apiKey"
-                  type={fields[0].secret ? 'password' : 'text'}
-                  aria-label={t('onboardingProviders.vendorCard.apiKeyAria', { name: vendorName })}
-                  placeholder={fields[0].placeholder}
-                  value={drafts[fields[0].key] ?? ''}
-                  onChange={(e) => setDraft(fields[0].key, e.currentTarget.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleUnlock()
-                  }}
-                  disabled={busy}
-                  className={cn(
-                    'min-w-[10rem] flex-[1_1_10rem] h-8 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2.5',
-                    'text-body-sm text-nomi-ink placeholder:text-nomi-ink-40',
-                    'outline-none focus:border-nomi-ink-40',
-                  )}
-                />
-                <DecisionBar
-                  inline
-                  cancelLabel={hasApiKey ? t('common.cancel') : undefined}
-                  onCancel={() => setEditing(false)}
-                  cancelDisabled={busy}
-                  primaryLabel={t('onboardingProviders.vendorCard.unlock')}
-                  onPrimary={handleUnlock}
-                  primaryDisabled={busy}
-                />
-              </div>
-            </>
-          )}
+            <DecisionBar
+              inline={!isMulti}
+              cancelLabel={hasApiKey ? t('common.cancel') : undefined}
+              onCancel={() => setEditing(false)}
+              cancelDisabled={busy}
+              primaryLabel={t('onboardingProviders.vendorCard.unlock')}
+              onPrimary={() => credentialFormRef.current?.requestSubmit()}
+              primaryDisabled={busy}
+            />
+          </div>
           <div className="text-caption text-nomi-ink-40">
             {directory.credentialHint ?? t('onboardingProviders.vendorCard.credentialHint')}
           </div>

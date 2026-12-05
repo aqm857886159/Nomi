@@ -253,6 +253,7 @@ export function LibraryPicker({
                           preview={row.preview}
                           illustration={row.illustration}
                           preferCover
+                          thumbnailWidth={112}
                           fallback={mediaFallback}
                           iconSize={16}
                           className="h-[35px] w-14 shrink-0 rounded-nomi-sm object-cover"

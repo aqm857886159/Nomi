@@ -57,7 +57,7 @@ try {
   const features = ui('features').features
   assert.ok(features['canvas-node'] && features.storyboard)
   ui('goto', 'model-settings')
-  await generated(visible('[data-model-home-connected] [data-model-home-connection="apimart"], [data-model-home-connected] [data-model-home-available="apimart"]'), 'APIMart appears in connected suppliers')
+  await generated(visible('[data-model-account="apimart"]'), 'APIMart appears in connected suppliers')
   shot('vendor-connected')
 
   for (const kind of ['image', 'video']) {
@@ -69,7 +69,12 @@ try {
     ui('click', `aria:${en ? 'Generate asset' : '生成素材'}`)
     const selector = `.generation-canvas-v2-node[data-kind="${kind}"] ${kind === 'image' ? '.generation-canvas-v2-node__preview img' : 'video'}`
     await generated(kind === 'image' ? imageReady(selector) : videoReady(selector), `canvas ${kind} decodes on node`)
-    ui('click', `aria:${en ? `Preview ${kind} fullscreen` : `全屏预览${kind === 'image' ? '图片' : '视频'}`}`)
+    if (kind === 'image') {
+      ui('click', 'css:[data-toolbar-action-menu="more-actions"]')
+      ui('click', 'css:[data-menu-item="fullscreen"]')
+    } else {
+      ui('click', `aria:${en ? 'Preview video fullscreen' : '全屏预览视频'}`)
+    }
     await generated(kind === 'image' ? imageReady('[role="dialog"] img') : videoReady('[role="dialog"] video'), `canvas ${kind} opens in preview`)
     shot(`canvas-${kind}-opened`)
     ui('press', 'Escape')

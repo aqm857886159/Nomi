@@ -92,13 +92,33 @@ try {
     const toolbar = node.getByRole('toolbar', { name: uiText(locale, `${key}.aria`), exact: true })
     const order = await toolbar.getByRole('button').evaluateAll((buttons) =>
       buttons.map((button) => button.getAttribute('aria-label') || button.getAttribute('title') || button.textContent?.trim()))
+    assert(order.length > 0, `${kind} 工具栏浮出（${order.length} 个按钮）`)
+    if (kind === 'image') {
+      const moreTrigger = toolbar.locator('[data-toolbar-action-menu="more-actions"]')
+      const moreLabel = await moreTrigger.getAttribute('aria-label')
+      const moreIdx = order.indexOf(moreLabel)
+      assert(order.length <= 6, `图片浮条直出按钮 ≤ 6（实得 ${order.length}）`)
+      assert(moreIdx > 0, `image 「更多 ⋯」在创作动作后（idx=${moreIdx}）`)
+      assert(order[0] === uiText(locale, 'creationAi.selection.video'), `图片工具栏最左保留创作动作（${order[0]}）`)
+      await screenshotSettled(win, { path: path.join(outDir, `${shot}.png`) })
+      await moreTrigger.click()
+      const menu = win.getByTestId('toolbar-action-menu-more-actions')
+      await expect(menu).toBeVisible()
+      const menuItems = await menu.locator('[role="menuitem"]').evaluateAll((items) =>
+        items.map((item) => item.getAttribute('data-menu-item') || item.textContent?.trim()))
+      const fsIndex = menuItems.indexOf('fullscreen')
+      const dlIndex = menuItems.indexOf('download')
+      assert(fsIndex >= 0, `image 全屏在更多菜单内（${JSON.stringify(menuItems)}）`)
+      assert(dlIndex >= 0 && Math.abs(fsIndex - dlIndex) === 1, `image 全屏与下载相邻（${fsIndex}, ${dlIndex}）`)
+      await win.keyboard.press('Escape')
+      await expect(menu).toBeHidden()
+      return
+    }
     const fullscreen = uiText(locale, `${key}.fullscreenAria`)
     const fsIndex = order.indexOf(fullscreen)
     const dlIndex = order.indexOf(uiText(locale, 'generationCommon.imageToolbar.download'))
-    assert(order.length > 0, `${kind} 工具栏浮出（${order.length} 个按钮）`)
     assert(fsIndex > 0, `${kind} 全屏在创作动作后（idx=${fsIndex}）`)
     assert(dlIndex >= 0 && Math.abs(fsIndex - dlIndex) === 1, `${kind} 全屏与下载相邻（${fsIndex}, ${dlIndex}）`)
-    if (kind === 'image') assert(order[0] !== fullscreen, `图片工具栏最左保留创作动作（${order[0]}）`)
     await screenshotSettled(win, { path: path.join(outDir, `${shot}.png`) })
   }
 

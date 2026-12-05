@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // Real Electron, IPC, runtime Zod and disk writes; loopback brain, fake credential, no public egress.
-import { DEFAULT_PAID_BRAIN, openPaidWalk } from './_paidRun.mjs'
+import { DEFAULT_PAID_BRAIN, REHEARSAL_FAKE_KEY, openPaidWalk } from './_paidRun.mjs'
 import { ENV_KEY_VAR } from './_paidEnvKey.mjs'
 import { createRuntimeWalk, hasToolResult } from './agent-runtime-walk-support.mjs'
 import { DEFAULT_SCHEMA_DRAFT_IMAGE, runToolSchemaJourney } from './_toolSchemaSteps.mjs'
 for (const locale of ['zh-CN', 'en']) {
   const paid = await openPaidWalk('tool-schema-real.rehearsal.walk.mjs', `tool-schema-rehearsal-${locale}`, [DEFAULT_PAID_BRAIN, DEFAULT_SCHEMA_DRAFT_IMAGE], {
-    env: { ...process.env, CI: '', NOMI_SPEND_OK: '1', [ENV_KEY_VAR]: 'rehearsal-fake-key-0123456789abcdef' },
+    env: { ...process.env, CI: '', NOMI_SPEND_OK: '1', [ENV_KEY_VAR]: REHEARSAL_FAKE_KEY },
     buildMarkers: ['outside the common model schema profile'], vendorNetwork: false,
     createWalk: (name, options) => createRuntimeWalk(name, {
       ...options, generationProvider: 'apimart', seedApimartKey: false,

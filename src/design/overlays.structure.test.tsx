@@ -68,4 +68,11 @@ describe('DesignModal 外壳：高度与滚动归属（§3.5）', () => {
     expect(classTokens(inner, 'data-design-modal-scroll')).toEqual(expect.arrayContaining(['flex', 'flex-col', 'min-h-0', 'overflow-y-auto']))
     expect(inner).toContain('data-design-modal-scroll="inner"')
   })
+
+  it('withinPortal=false 时由唯一外壳设置 --modal-content-max-height 兼顾真实视口与变换舞台', () => {
+    const portaled = render()
+    expect(portaled).not.toContain('--modal-content-max-height')
+    const inlineModal = render({ withinPortal: false })
+    expect(inlineModal).toContain('--modal-content-max-height:min(calc(100dvh - var(--modal-y-offset, 5dvh) * 2), 100%)')
+  })
 })

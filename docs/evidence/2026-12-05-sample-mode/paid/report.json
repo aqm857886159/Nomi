@@ -1,0 +1,192 @@
+{
+  "script": "sample-mode-real.paid.mjs",
+  "startedAt": "2026-12-04T19:15:40.747Z",
+  "model": "apimart/doubao-seedance-2.5-sample",
+  "label": "Seedance 2.5（样片模式）",
+  "prompt": "远景，雨后天台，人物转身看向窗外",
+  "projectId": "project-1796411745763-a028uh",
+  "nodeId": "gen-v2-video-mx9d68d5-pdj6",
+  "beforeSpend": {
+    "chip": "Seedance 2.5（样片模式）",
+    "resolutionChoices": [
+      {
+        "text": "480p",
+        "on": true
+      }
+    ],
+    "durationSeconds": 4,
+    "metaDuration": 4,
+    "archetype": {
+      "id": "seedance-2.5-apimart-sample",
+      "modeId": "t2v"
+    },
+    "sendKeyText": "远景，雨后天台，人物转身看向窗外 Seedance 2.5（样片模式） 文生视频 4s"
+  },
+  "sample": {
+    "confirmDialogShown": false,
+    "request": {
+      "problems": [],
+      "createRequests": 1,
+      "keys": [
+        "draft",
+        "duration",
+        "generate_audio",
+        "model",
+        "nsfw_check",
+        "output_format",
+        "prompt",
+        "resolution",
+        "return_last_frame",
+        "size",
+        "watermark"
+      ],
+      "model": "seedance-2.5",
+      "draft": true,
+      "resolution": "480p",
+      "duration": 4
+    },
+    "runs": [
+      {
+        "id": "run-gen-v2-video-mx9d68d5-pdj6-1796411752554-vvdqlr",
+        "status": "success",
+        "taskId": "task_01M917RETXDWKT76A1XA5EM9MB",
+        "resultId": "gen-v2-video-mx9d68d5-pdj6-task_01M917RETXDWKT76A1XA5EM9MB"
+      }
+    ],
+    "taskId": "task_01M917RETXDWKT76A1XA5EM9MB",
+    "row": {
+      "state": "ready",
+      "expiry": "样片 · 剩 3 天",
+      "makeFinal": "出高清"
+    },
+    "receipt": {
+      "taskId": "task_01M917RETXDWKT76A1XA5EM9MB",
+      "status": "ready",
+      "providerCost": null
+    }
+  },
+  "reopenAfterSample": {
+    "row": {
+      "state": "ready",
+      "expiry": "样片 · 剩 3 天",
+      "makeFinal": "出高清"
+    },
+    "videoCreatePosts": 1
+  },
+  "final": {
+    "confirmDialogShown": false,
+    "request": {
+      "problems": [],
+      "createRequests": 1,
+      "keys": [
+        "draft_task_id",
+        "model",
+        "resolution"
+      ],
+      "model": "seedance-2.5",
+      "draftTaskId": "task_01M917RETXDWKT76A1XA5EM9MB",
+      "resolution": "1080p"
+    },
+    "videoCreatePostsTotal": 2,
+    "runs": [
+      {
+        "id": "run-gen-v2-video-mx9d68d5-pdj6-1796411893171-lx4wrt",
+        "status": "success",
+        "taskId": "task_01M917WR4YJKHYSXD7KHR5RDM4",
+        "resultId": "gen-v2-video-mx9d68d5-pdj6-task_01M917WR4YJKHYSXD7KHR5RDM4"
+      },
+      {
+        "id": "run-gen-v2-video-mx9d68d5-pdj6-1796411752554-vvdqlr",
+        "status": "success",
+        "taskId": "task_01M917RETXDWKT76A1XA5EM9MB",
+        "resultId": "gen-v2-video-mx9d68d5-pdj6-task_01M917RETXDWKT76A1XA5EM9MB"
+      }
+    ],
+    "lastRowState": "final-active",
+    "taskId": "task_01M917WR4YJKHYSXD7KHR5RDM4",
+    "versions": {
+      "badge": "2",
+      "cards": [
+        {
+          "no": "2",
+          "primary": "true",
+          "label": "高清版"
+        },
+        {
+          "no": "1",
+          "primary": null,
+          "label": "第 1 版"
+        }
+      ]
+    },
+    "sampleRowWhileFinalPrimary": 0,
+    "receipt": {
+      "taskId": "task_01M917WR4YJKHYSXD7KHR5RDM4",
+      "status": "ready",
+      "providerCost": null
+    }
+  },
+  "reopenAfterFinal": {
+    "versions": {
+      "badge": "2",
+      "cards": [
+        {
+          "no": "2",
+          "primary": "true",
+          "label": "高清版"
+        },
+        {
+          "no": "1",
+          "primary": null,
+          "label": "第 1 版"
+        }
+      ]
+    },
+    "videoCreatePosts": 2,
+    "receiptMedia": [
+      {
+        "taskId": "task_01M917WR4YJKHYSXD7KHR5RDM4",
+        "status": "ready",
+        "model": "doubao-seedance-2.5-sample",
+        "vendor": "apimart"
+      },
+      {
+        "taskId": "task_01M917RETXDWKT76A1XA5EM9MB",
+        "status": "ready",
+        "model": "doubao-seedance-2.5-sample",
+        "vendor": "apimart"
+      }
+    ],
+    "receiptNotes": []
+  },
+  "videoCreatePostsAtFinish": 2,
+  "finishedAt": "2026-12-04T19:19:59.859Z",
+  "rehearsal": null,
+  "paidCalls": 2,
+  "spend": [
+    {
+      "taskId": "task_01M917WR4YJKHYSXD7KHR5RDM4",
+      "status": "ready",
+      "model": "doubao-seedance-2.5-sample",
+      "vendor": "apimart"
+    },
+    {
+      "taskId": "task_01M917RETXDWKT76A1XA5EM9MB",
+      "status": "ready",
+      "model": "doubao-seedance-2.5-sample",
+      "vendor": "apimart"
+    }
+  ],
+  "providerCost": [
+    {
+      "taskId": "task_01M917WR4YJKHYSXD7KHR5RDM4",
+      "providerCost": null
+    },
+    {
+      "taskId": "task_01M917RETXDWKT76A1XA5EM9MB",
+      "providerCost": null
+    }
+  ],
+  "result": "passed",
+  "error": null
+}

@@ -2,6 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconFileText } from '@tabler/icons-react'
 import { AnchoredPopover } from '../../../design/AnchoredPopover'
+import { resolveCanvasStagePopoverBoundary } from '../../generation/workspaceBottomDocks'
 import { LibraryPicker } from '../../library/LibraryPicker'
 import { libraryGroup } from '../../library/libraryGroups'
 import { NodeEffectRecommendations } from './NodeEffectRecommendations'
@@ -51,6 +52,18 @@ export function useNodeEffectChips({ enabled, empty, kind, onSelect }: {
         className="shrink-0 whitespace-nowrap rounded-pill bg-nomi-ink-05 px-2 py-1 text-caption leading-4 text-nomi-ink-80 hover:text-nomi-accent">{promptDisplayTitle(item)}</button>] : []
     }) : null}
   </NodeEffectRecommendations>
+  const composerAnchorSelector = '.generation-canvas-v2-node__composer-card, [data-node-composer-card]'
+  const boundaryRect = React.useCallback(
+    (size: { width: number; height: number }) => resolveCanvasStagePopoverBoundary({
+      anchor: anchorRef.current,
+      anchorContainerSelector: composerAnchorSelector,
+      align: 'end',
+      side: 'top',
+      gap: 8,
+      size,
+    }),
+    [],
+  )
   const more = <>
     <NodePromptToolIconButton ref={anchorRef} toolId="effects" icon={<IconFileText size={16} stroke={2} />}
       label={t('generationCommon.composerBarV1.effects')} aria-expanded={open} aria-haspopup="dialog" data-effect-more
@@ -58,7 +71,7 @@ export function useNodeEffectChips({ enabled, empty, kind, onSelect }: {
         if (open) { close(); return }
         setQuery(''); user.reload(); setOpen(true)
       }} />
-    {open && enabled ? <AnchoredPopover anchorRef={anchorRef} anchorContainerSelector=".generation-canvas-v2-node__composer-card, [data-node-composer-card]" side="bottom" align="end" gap={8} onClose={close}>
+    {open && enabled ? <AnchoredPopover anchorRef={anchorRef} anchorContainerSelector={composerAnchorSelector} boundaryRect={boundaryRect} side="top" align="end" gap={8} onClose={close}>
       <div role="dialog" aria-label={t('generationCommon.composerBarV1.effects')} data-testid="node-effect-menu" data-board="u3.composer.prompt-presets">
         <div data-testid="node-prompt-presets">
         <LibraryPicker rows={rows} categories={categories} query={query} onQueryChange={setQuery} onClose={close} autoFocus

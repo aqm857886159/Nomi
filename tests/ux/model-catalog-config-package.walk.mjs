@@ -1,3 +1,5 @@
+import { uiText } from './full-walk/invariants.mjs'
+import { openOtherWays } from './_settingsSubpageNav.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // R13 走查 —— 「重装之后我的模型配置还在不在、能不能搬走」（2026-09-21）。
 //
@@ -63,9 +65,10 @@ async function openModelSettings(locale) {
   await expectVisible(win.locator('[data-settings-dialog]'), '设置弹窗')
   await clickOrFail(win.locator('[data-settings-tab-id="models"]'), '设置「模型」页签')
   await expectVisible(win.locator('[data-model-settings-page="home"]'), '模型设置首页')
+  await openOtherWays(win)
   // 证明真的在这一语言的现场，别把中文屏当成英文证据。
   await expectVisible(
-    win.getByText(locale === 'en' ? 'Advanced' : '高级', { exact: false }).first(),
+    win.getByText(uiText(locale, 'settings.modelsHome.networkAndBackup'), { exact: true }).first(),
     `界面没有切到 ${locale}`,
   )
 }

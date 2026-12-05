@@ -45,10 +45,7 @@ import {
   markCanvasRunSettled,
   openCanvasRuns,
 } from "../productionRun/canvasShotRunIndex";
-import {
-  prepareProductionGenerationAuthorization,
-  type GenerationAuthorizationProjectIdentity,
-} from "../productionRun/prepareProductionGenerationAuthorization";
+import { prepareProductionGenerationAuthorization } from "../productionRun/prepareProductionGenerationAuthorization";
 import { SubmissionReconciliationRequiredError } from "../productionRun/submissionOutbox";
 import type { ProductionGenerationSubmission } from "../productionRun/productionGenerationSubmission";
 import type { ProductionRunService } from "../productionRun/productionRunService";
@@ -60,7 +57,6 @@ import type {
 import { markInterruptedSingleShotUnknown, isObservationContention, markSingleShotAttention, markSingleShotCompleted, reopenSingleShotRetrieval } from "../productionRun/singleShotRunLifecycle";
 import type { ShotPrice } from "../shared/contracts/shotPricingRule";
 import { admitShotsForDispatch } from "../productionRun/shotLandingAdmission";
-import { presentationIsOpen, undecidedShotIds } from "../shared/productionGenerationPresentation";
 import { jobAwaitsRetrieval, productionJobOpenAs, productionJobPhase } from "../shared/productionShotPhase";
 import { createCanvasShotResend, type CanvasOpenRunEntry } from "./canvasResendDecision";
 import { isTerminalTaskStatus } from "../shared/taskStatus";
@@ -101,7 +97,7 @@ import {
   type CanvasHandOverLink,
   type ConsentEnd,
 } from "./canvasShotHandover";
-import { canvasCandidate, canvasPolicy, withdrawQueuedHandOversImpl } from "./canvasShotRunApi";
+import { canvasCandidate, canvasPolicy, consentedDraft, readCanvasProjectIdentity, withdrawQueuedHandOversImpl, withdrawnDraft } from "./canvasShotRunApi";
 
 export type { CanvasHandOverLink } from "./canvasShotHandover";
 
@@ -150,30 +146,6 @@ function coded(message: string, code: string, reason: string): Error {
   return Object.assign(new Error(message), { code, reason });
 }
 
-/** 这个画布单镜 Run 是替哪个制作 Run 的哪一镜交的（建同意时记在来历里）。 */
-
-/** 批量卡上同意了、还没轮到交的那一镜：草稿、出价开着、这一镜还没决定、一笔作业都没有。 */
-function consentedDraft(run: ProductionRun | null): run is ProductionRun {
-  const plan = run?.generationPlan;
-  return Boolean(
-    run &&
-    plan &&
-    plan.state === "draft" &&
-    run.jobs.length === 0 &&
-    presentationIsOpen(plan) &&
-    undecidedShotIds(run).includes(plan.candidate.candidateId),
-  );
-}
-
-/** 出价收回了（卡上去掉 / 整批 × / 窗口没了）、一笔都没交过：这一镜不生成。 */
-function withdrawnDraft(run: ProductionRun | null): boolean {
-  const plan = run?.generationPlan;
-  return Boolean(
-    run && plan && run.jobs.length === 0 && (plan.presentations?.length ?? 0) > 0 && !presentationIsOpen(plan),
-  );
-}
-
-
 export function createCanvasShotRuns(deps: CanvasShotDeps) {
   const now = deps.now ?? (() => new Date().toISOString());
   /** 同一个运行记录号的两次「交」同时到（还没写盘）：第二次等第一次，之后一律照 Run 账本回话。 */
@@ -187,33 +159,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
   const resend = createCanvasShotResend(readCanvasOpenRuns, () => repository());
 
   const repository = () => deps.service.repository;
-
-  function identity(projectId: string): {
-    lease: GenerationAuthorizationProjectIdentity;
-    record: WorkspaceProjectRecordV2;
-    projectRoot: string;
-  } {
-    const record = deps.readProject(projectId);
-    const projectRoot = deps.resolveProjectRoot(projectId);
-    if (
-      !record?.immutableProjectUuid ||
-      !record.projectGeneration ||
-      !Number.isInteger(record.revision) ||
-      !projectRoot
-    ) {
-      throw coded(`Project is unavailable: ${projectId}`, "project_unavailable", "project_unavailable");
-    }
-    return {
-      lease: {
-        projectId,
-        immutableProjectUuid: record.immutableProjectUuid,
-        projectGeneration: record.projectGeneration,
-        revocationEpoch: 0,
-      },
-      record,
-      projectRoot,
-    };
-  }
+  const identity = (projectId: string) => readCanvasProjectIdentity(deps.readProject, deps.resolveProjectRoot, projectId);
 
   const bell = createCanvasShotSettledBell({ identity, notify: deps.notifySettled });
   /** 交给观察者的每一笔都记下，它一收尾就摇渲染层（渲染层拿回去查了就不记）。 */
@@ -555,7 +501,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     throw coded(`node_generation_in_flight: ${run.runId}`, "node_generation_in_flight", "in_flight");
   }
 
-  async function pollRun(projectId: string, runId: string, kindHint?: string): Promise<CanvasTaskResult> {
+  async function pollRun(projectId: string, runId: string, kindHint?: string, transient = false): Promise<CanvasTaskResult> {
     const { projectRoot } = identity(projectId);
     let run = repository().read(projectId, runId);
     if (!run) throw new Error(`Canvas generation run not found: ${runId}`);
@@ -564,20 +510,26 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     const kind = kindHint ?? contractRequest?.kind ?? "text_to_image";
     let job = latestJob(run);
     if (!job) throw new Error(`Canvas generation run has no job: ${runId}`);
-    // 只差取回的那一笔（判据 `jobAwaitsRetrieval`）：放回轮询，下面真去查一次。这里永远不提交。
-    const reopened = jobAwaitsRetrieval(job);
-    if (reopened) {
-      run = reopenSingleShotRetrieval(repository(), projectId, runId, job.jobId, { now })?.run ?? run;
+    const reopenRetrieval = () => {
+      run = reopenSingleShotRetrieval(repository(), projectId, runId, job!.jobId, { now })?.run ?? run!;
       job = latestJob(run) ?? job;
+    };
+    const hasOpenMarker = () => openCanvasRuns(projectRoot).some((entry) => entry.runId === runId);
+    // 只差取回的那一笔（判据 `jobAwaitsRetrieval`）：手动找回放回轮询，只读瞬态查询在确认真实终态前绝不写盘重开。
+    const awaitsRetrieval = jobAwaitsRetrieval(job);
+    const reopened = awaitsRetrieval && !transient;
+    if (reopened) {
+      reopenRetrieval();
       if (run.origin.nodeId) markCanvasRunOpen(projectRoot, runId, run.origin.nodeId);
     }
     const settled = readSettledCanvasResult(projectRoot, run, job, kind);
     if (settled) {
-      settle(projectId, projectRoot, runId, job, true);
+      if (awaitsRetrieval && transient && run.status !== "completed") reopenRetrieval();
+      if (!transient || run.status !== "completed" || hasOpenMarker()) settle(projectId, projectRoot, runId, job, true);
       return settled;
     }
-    if (job.status === "needs_attention") {
-      settle(projectId, projectRoot, runId, job);
+    if (job.status === "needs_attention" && !awaitsRetrieval) {
+      if (!transient || hasOpenMarker()) settle(projectId, projectRoot, runId, job);
       return failedResult(job, kind, projectRoot, run);
     }
     const running = (id: string): CanvasTaskResult => ({ id, kind, status: "running", assets: [], raw: {} });
@@ -587,7 +539,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     if (!readyArtifacts(run, job).length) {
       let polled: Awaited<ReturnType<ProductionGenerationSubmission["poll"]>>;
       try {
-        polled = await submission.poll({ projectId, operationId: runId });
+        polled = await submission.poll({ projectId, operationId: runId, ...(transient ? { transient: true } : {}) });
       } catch (error) {
         // poll first restores a durable acceptance if the process died before the journal write.
         const awaitingHandle = !job.providerTaskId && error instanceof SubmissionReconciliationRequiredError
@@ -605,6 +557,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
         return failure?.status === "failed" ? failure : failedResult(job, kind, projectRoot, run);
       }
     }
+    if (awaitsRetrieval && transient) reopenRetrieval();
     try {
       await submission.materialize({ projectId, operationId: runId });
       settle(projectId, projectRoot, runId, job, true);
@@ -770,14 +723,16 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
       confirm: resend.confirmsCompleted,
     }),
     /** 渲染层「查」：每一次都经 Run（poll → 出片就 materialize）；没有这个 Run 回 null（旧项目的旧运行记录，照旧路查）。 */
-    async poll(input: { projectId: string; runRecordId: string; senderId: number }): Promise<CanvasTaskResult | null> {
+    async poll(input: { projectId: string; runRecordId: string; senderId: number; transient?: boolean }): Promise<CanvasTaskResult | null> {
       const click = canvasRunIdFor(input.runRecordId);
       const direct = repository().read(input.projectId, click);
       const runId = direct?.jobs.length ? click : await attachedCanvasRunId(identity(input.projectId).projectRoot, click);
       if (!(runId === click ? direct : repository().read(input.projectId, runId))) return null;
-      leases.set(runId, { projectId: input.projectId, senderId: input.senderId, touchedAt: Date.now() });
-      bell.reclaimed(input.projectId, runId);
-      return pollRun(input.projectId, runId);
+      if (!input.transient) {
+        leases.set(runId, { projectId: input.projectId, senderId: input.senderId, touchedAt: Date.now() });
+        bell.reclaimed(input.projectId, runId);
+      }
+      return pollRun(input.projectId, runId, undefined, Boolean(input.transient));
     },
     /** 渲染层不再等这一笔（点了停）：还在路上的交给观察者收完，钱花了的结果照样进项目；还没交的同意收回。 */
     async release(input: { projectId: string; runRecordId: string }): Promise<void> {

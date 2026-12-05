@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import expressionPack from '../../../electron/promptLibrary/builtinExpressionPack.json'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { setAssistantModelPref } from '../ai/assistantModelPref'
 import { getUserPromptsSnapshot, hasLoadedUserPrompts, resetUserPromptListForTests, subscribeUserPrompts } from '../promptLibrary/userPromptList'
@@ -159,6 +160,35 @@ describe('filterPrompts', () => {
     expect(items.filter((item) => matchesPromptQuery(item, 'sora')).map((item) => item.id)).toEqual(['b'])
     expect(filterPrompts(items, 'all', '').map((item) => item.id)).toEqual(['a', 'b'])
     expect(filterPrompts(items, 'image', 'sora')).toEqual([])
+  })
+
+  it('matches built-in expression presets by both Chinese title and titleEn using the real pack fixture', () => {
+    const items: LibraryPrompt[] = expressionPack.map((entry) => ({
+      ...entry,
+      mediaType: 'image',
+      promptType: 'image',
+      origin: 'public',
+      tags: [],
+    }))
+    const zhHits = filterPrompts(items, 'all', '一丝笑意').map((item) => item.id)
+    const enHits = filterPrompts(items, 'all', 'Hint of a Smile').map((item) => item.id)
+    const broadEnHits = filterPrompts(items, 'all', 'Joy').map((item) => item.id)
+    expect(zhHits).toEqual(['builtin-expr-joy-1'])
+    expect(enHits).toEqual(zhHits)
+    expect(broadEnHits).toContain('builtin-expr-joy-1')
+    expect(broadEnHits.length).toBeGreaterThanOrEqual(5)
+  })
+
+  it('drops non-string titleEn at the parser boundary instead of leaking malformed IPC fields', async () => {
+    const bridge = mountBridge()
+    bridge.list.mockResolvedValue({
+      ok: true,
+      prompts: [{ id: 'boundary', title: 'Original', prompt: 'text', titleEn: 42 }],
+    })
+    const items = await fetchPromptLibrary()
+    expect(items).toHaveLength(1)
+    expect(items[0].titleEn).toBeUndefined()
+    expect(matchesPromptQuery(items[0], 'Original')).toBe(true)
   })
 })
 

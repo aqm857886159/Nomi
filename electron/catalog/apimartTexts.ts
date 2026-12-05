@@ -102,7 +102,7 @@ const SAW_IMAGE_20261108 = {
  * "GPT-6 Astra and GPT-6.1 Sol require the Responses API for tool calling"；推理条目要原样回放，`store: false` 下每条自带 `encrypted_content`）。
  * 协议只写在这一格行声明（`meta.textProtocol`），运行时不按名字认。2026-11-08 那次一问一个走的是 Chat，不是这条协议，所以这条路还没真跑过（`liveCall: 未`）。
  */
-const RESPONSES_DECLARATION = { textProtocol: "openai-responses" } as const;
+const ASTRA_SOL_META = { textProtocol: "openai-responses", reasoning: true } as const;
 const unrunOnResponses = (modelKey: string): ApimartTextEvidence => ({ ...unrun(modelKey), protocolDoc: RESPONSES_PROTOCOL_DOC });
 /** 协议页 + 价目 + 2026-11-08 真调用通过；`sawImage` = 同一次带图也读出来了。 */
 const asked = (modelKey: string, modelDoc?: string, sawImage?: "sawImage"): ApimartTextEvidence => ({
@@ -144,12 +144,12 @@ const asked = (modelKey: string, modelDoc?: string, sawImage?: "sawImage"): Apim
  */
 export const APIMART_TEXT_MODELS: ApimartTextModel[] = [
   {
-    modelKey: "gpt-6-astra", labelZh: "GPT-6 Astra", meta: RESPONSES_DECLARATION,
+    modelKey: "gpt-6-astra", labelZh: "GPT-6 Astra", meta: ASTRA_SOL_META,
     tokenPricing: { inputPerMTokUsd: 16.0, outputPerMTokUsd: 60.0, cacheReadPerMTokUsd: 1.6, cacheWritePerMTokUsd: 40.0, source: pricingSource("gpt-6-astra") },
     evidence: unrunOnResponses("gpt-6-astra"),
   },
   {
-    modelKey: "gpt-6.1-sol", labelZh: "GPT-6.1 Sol", meta: RESPONSES_DECLARATION,
+    modelKey: "gpt-6.1-sol", labelZh: "GPT-6.1 Sol", meta: ASTRA_SOL_META,
     tokenPricing: { inputPerMTokUsd: 3.2, outputPerMTokUsd: 12.0, cacheReadPerMTokUsd: 0.16, cacheWritePerMTokUsd: 8.0, source: pricingSource("gpt-6.1-sol") },
     evidence: unrunOnResponses("gpt-6.1-sol"),
   },

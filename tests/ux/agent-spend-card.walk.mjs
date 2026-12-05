@@ -23,6 +23,7 @@
 // 只有远端供应商是 loopback 夹具（零额度）；SDK、IPC、ProductionRun、渲染层、落盘全是真的。不灌 store、不直调桥。
 import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { canvasFitView } from './_shell.mjs'
 import { checkSpendScopeJourney } from './_agentSpendScopeJourney.mjs'
 import { flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
@@ -151,6 +152,9 @@ try {
   await expect.poll(() => canvasHighlightOf(win, nodesA[1].nodeId), { message: '定位那一下闪完了', timeout: stationTimeout() }).toBe(null)
 
   // 点「全部生成（3）」：每一镜走画布单节点提交。
+  // #1769 生成页 Agent 默认停靠右侧（390px），前面点第 2 镜把视口移到了中间，第 3 镜可能落在视口外被 React Flow 卸载；
+  // 关卡片触发「完成时各亮一下」与供应商出片前先适应视图让三镜都在视口内，确保三镜闪烁与 DOM data-status 都真实可见。
+  await canvasFitView(win, '适应视图让任务 A 三镜都在视口内')
   const videosBeforeA = walk.fixture.videos.length
   await watchCanvasHighlights(win)
   await pressPrimary(cardA, '任务 A：「全部生成（3）」')

@@ -7,7 +7,7 @@
 // 产出：tests/ux/shots/director/ual-mannequin-<locale>/NN-*.png（gitignore），人眼 Read 过才算数。
 import fs from 'node:fs'
 import path from 'node:path'
-import { clickOrFail, expectVisible, launchDirectorLab, openAddMenu } from './_directorLab.mjs'
+import { clickOrFail, directorText, expectVisible, launchDirectorLab, openAddMenu } from './_directorLab.mjs'
 
 const locale = process.env.NOMI_WALK_LOCALE === 'en' ? 'en' : 'zh-CN'
 const zh = locale === 'zh-CN'
@@ -20,6 +20,7 @@ const L = zh
 const lab = await launchDirectorLab({ name: `ual-mannequin-${zh ? 'zh' : 'en'}`, viewport: { width: 1600, height: 900 } })
 const { page, check } = lab
 try {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   if (!zh) {
     await page.evaluate(() => window.localStorage.setItem('nomi:locale:v1', 'en'))
     // 重开后落在导演视图：lab.reload 按英文词典点「Refine」进精修
@@ -109,7 +110,7 @@ try {
   await clickOrFail(page.getByRole('menuitem', { name: L.addAction, exact: true }), `追加片段菜单·${L.addAction}`)
   const modal = page.getByRole('dialog').filter({ hasText: L.modal })
   await expectVisible(modal, '动作库弹窗没打开')
-  await page.waitForTimeout(1500)
+  await modal.getByText(await directorText(page, 'action.previewLoading'), { exact: true }).waitFor({ state: 'hidden' })
   await lab.snap('action-modal')
   const options = modal.getByRole('option')
   const count = await options.count()
@@ -119,19 +120,56 @@ try {
   for (let index = 0; index < count; index += 1) {
     const option = options.nth(index)
     await option.click()
-    await page.waitForTimeout(index ? 900 : 1500) // 第一个动作要多等一下：模型首次加载
+    await modal.getByRole('option', { selected: true }).and(option).waitFor()
     const label = (await option.innerText()).split('\n').filter(Boolean)
-    const png = await canvas.screenshot()
-    tiles.push({ name: label[0] ?? '', kind: label[1] ?? '', data: png.toString('base64') })
+    // Sample the live WebGL drawing after Three's render callback, before compositing clears it.
+    // Each tile must contain painted detail. A lost context or a blank readback is a failure.
+    const data = await canvas.evaluate(async (source) => {
+      const frame = document.createElement('canvas')
+      frame.width = source.width
+      frame.height = source.height
+      const context = frame.getContext('2d', { willReadFrequently: true })
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
+        context.drawImage(source, 0, 0)
+        resolve()
+      })))
+      const pixels = context.getImageData(0, 0, frame.width, frame.height).data
+      const colors = new Set()
+      for (let i = 0; i < pixels.length && colors.size < 16; i += 4) {
+        if (pixels[i + 3]) colors.add((pixels[i] << 16) | (pixels[i + 1] << 8) | pixels[i + 2])
+      }
+      if (colors.size < 16) throw new Error('Action preview contains no rendered detail')
+      return frame.toDataURL('image/png')
+    })
+    tiles.push({ name: label[0] ?? '', kind: label[1] ?? '', data })
   }
-  const sheet = await page.context().browser().newPage()
-  await sheet.setViewportSize({ width: 1600, height: 900 })
-  await sheet.setContent(`<html><body style="margin:0;background:#111;color:#ddd;font:12px sans-serif"><div style="display:grid;grid-template-columns:repeat(8,1fr);gap:4px;padding:4px">${tiles
-    .map((tile) => `<div><img style="width:100%;display:block" src="data:image/png;base64,${tile.data}"><div>${tile.name} · ${tile.kind}</div></div>`)
-    .join('')}</div></body></html>`)
   const sheetFile = path.join(lab.shotsDir, 'actions-contact-sheet.png')
-  await sheet.screenshot({ path: sheetFile, fullPage: true })
-  await sheet.close()
+  const sheet = await page.evaluate(async tiles => {
+    const images = await Promise.all(tiles.map(async tile => {
+      const image = new Image()
+      image.src = tile.data
+      await image.decode()
+      return image
+    }))
+    const sheet = document.createElement('canvas')
+    const columns = 8, width = 195, gap = 4
+    const height = Math.round(width * images[0].height / images[0].width)
+    sheet.width = columns * (width + gap) + gap
+    sheet.height = Math.ceil(tiles.length / columns) * (height + 20 + gap) + gap
+    const ctx = sheet.getContext('2d')
+    ctx.fillStyle = '#111'
+    ctx.fillRect(0, 0, sheet.width, sheet.height)
+    ctx.fillStyle = '#ddd'
+    ctx.font = '12px sans-serif'
+    tiles.forEach((tile, i) => {
+      const x = gap + (i % columns) * (width + gap)
+      const y = gap + Math.floor(i / columns) * (height + 20 + gap)
+      ctx.drawImage(images[i], x, y, width, height)
+      ctx.fillText(`${tile.name} · ${tile.kind}`, x, y + height + 14, width)
+    })
+    return sheet.toDataURL('image/png').split(',')[1]
+  }, tiles)
+  fs.writeFileSync(sheetFile, Buffer.from(sheet, 'base64'))
   console.log(`  · shot ${sheetFile}`)
   fs.writeFileSync(path.join(lab.shotsDir, 'actions.json'), JSON.stringify(tiles.map(({ name, kind }) => ({ name, kind })), null, 2))
   await modal.getByRole('option', { name: new RegExp(`^${L.walk}`) }).first().dblclick()

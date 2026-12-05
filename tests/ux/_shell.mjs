@@ -12,7 +12,7 @@
 //   · 回项目库 = 顶栏项目名（`data-shell-project-menu`）打开的菜单里的「回项目库」一项。
 //   · Agent 三形态：收起 / 浮窗 / 停靠；面板头部的三选一钮是 `data-agent-form-to="collapse|float|dock"`。
 //     收起后叫回在顶栏最右那颗 Nomi 入口（`data-shell-nomi-entry`，NomiEntryTopbar 板 2026-11-22；内容区里不再有小球）。
-//     生成页默认收起，创作 / 分镜 / 预览默认停靠。面板收起时仍挂着，但在 hidden 容器里——「在不在」用 attached、
+//     生成页默认收起（点开停靠右侧），创作 / 分镜 / 预览默认停靠。面板收起时仍挂着，但在 hidden 容器里——「在不在」用 attached、
 //     「看得见」用 visible，别混。
 //   · 设置 = 顶栏齿轮（`data-shell-settings`）→ 设置弹窗（`data-settings-dialog`，页签 `data-settings-tab-id=file|models|ai|automation|general|about`，关闭钮 `data-settings-close`）。
 //     模型设置 = 其中的「模型」页签（项目库右上那颗直达模型页的钮没有了）；语言 = 「通用」页签里的 `data-settings-locale=zh-CN|en` 分段（顶栏没有语言控件了）。
@@ -271,6 +271,11 @@ export async function openRailDrawer(win, item, label = `open ${item} drawer`) {
   // 左栏 / 「展开左栏」二者必有其一（项目刚打开时要等它挂上来——等的是元素，不是时长）；都没有 = 还在项目库。
   await expect(button.or(expand).first(), `${label}：左栏上没有「${item}」，也没有「展开左栏」——还在项目库？`).toBeVisible()
   if (!(await button.isVisible().catch(() => false))) await clickOrFail(expand, `${label}（先展开左栏）`)
+  // 若上一拍刚在抽屉内选中文稿 / 方案，ShellRail 的 selectionKey useEffect 会在下一帧自动收起抽屉；
+  // 看到还按着时先让两帧结算完再判，避免卡在自动收起临界点漏点或反切。
+  if ((await button.getAttribute('aria-pressed')) === 'true') {
+    await win.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  }
   if ((await button.getAttribute('aria-pressed')) !== 'true') await clickOrFail(button, label)
   await expect(button, `${label}：点完左栏按钮没有按下`).toHaveAttribute('aria-pressed', 'true')
   await expect(railDrawer(win, item), `${label}：点完抽屉仍没开`).toBeVisible()

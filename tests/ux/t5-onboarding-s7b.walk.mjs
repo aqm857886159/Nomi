@@ -25,6 +25,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { require as tsxRequire } from 'tsx/cjs/api'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { launchNomiApp } from './_launchApp.mjs'
 import {
@@ -49,6 +50,8 @@ import {
 } from './_shell.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
+const { SHELL_TOPBAR_HEIGHT } = tsxRequire('../../src/ui/app-shell/shellGeometry.ts', import.meta.url)
+const { codeDeclaredFallbackOrigins } = tsxRequire('../../electron/vendor/vendorBaseFallback.ts', import.meta.url)
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const boardPreviewDir = path.join(repoRoot, 'docs/design/boards/2026-11-07-onboarding/preview')
 const evidenceDir = path.join(repoRoot, 'docs/evidence/2026-11-24-t5-onboarding-s7b')
@@ -87,7 +90,7 @@ function startApimartLoopbackServer() {
   const server = http.createServer((req, res) => {
     const auth = String(req.headers.authorization || '')
     requests.push({ method: req.method, url: req.url, auth })
-    if (req.url?.startsWith('/v1/balance')) {
+    if (req.url === '/v1/balance' || req.url === '/v1/user/balance') {
       if (auth === `Bearer ${VALID_LOOPBACK_KEY}`) {
         res.writeHead(200, { 'content-type': 'application/json' })
         res.end(
@@ -227,6 +230,10 @@ try {
     mainRequire: [path.join(repoRoot, 'scripts', 'walkthrough-network-guard.cjs')],
     env: {
       NOMI_TEST_NETWORK_GUARD: '1',
+      NOMI_WALK_ALLOW_ORIGINS: '',
+      NOMI_TEST_NETWORK_REDIRECTS: JSON.stringify(
+        codeDeclaredFallbackOrigins('apimart').map((from) => ({ from, to: loopback.baseURL })),
+      ),
       NOMI_LAB_TRUSTED_PRIVATE_ORIGINS: loopback.baseURL,
     },
   })
@@ -341,7 +348,7 @@ try {
     .locator('[data-shell-topbar]:visible')
     .first()
     .evaluate((el) => Math.round(el.getBoundingClientRect().height))
-  expect(topbarHeight, `${BOARD.bigPage}：共用 40px 外壳顶栏`).toBe(40)
+  expect(topbarHeight, `${BOARD.bigPage}：共用 ${SHELL_TOPBAR_HEIGHT}px 外壳顶栏`).toBe(SHELL_TOPBAR_HEIGHT)
   await expectVisible(win.locator('[data-apimart-back]'), BOARD.bigBack)
   await expect(win.locator('[data-apimart-back]'), BOARD.bigBack).toContainText(uiText('zh-CN', 'appShell.topbar.library'))
 
@@ -516,17 +523,7 @@ try {
   await resizeWindow(app, win, 1440, 900)
 
   // ── 4. 粘贴 Key 保存闭环（401 拒收 → 合法 Key 通过 → 回原处 + O0-old-user-empty）──
-  // 把 apimart 的探测上游切到本机回环夹具（见 credential-probe-free.walk.mjs），零公网真实验证主进程保存链路
-  await win.evaluate((origin) => {
-    return window.nomiDesktop.modelCatalog.upsertVendor({
-      key: 'apimart',
-      name: 'APIMart',
-      baseUrlHint: origin,
-      authType: 'bearer',
-      authHeader: 'Authorization',
-      providerKind: 'openai-compatible',
-    })
-  }, loopback.baseURL)
+  // 经 Gated E2E 回环夹具零公网真实验证主进程保存链路（保持内置 apimart 官方连接配置原样，不手改 baseUrlHint）
   const keyInput = win.locator('#apimart-connect-key-input')
   await expect(keyInput, '密码框类型不回显明文').toHaveAttribute('type', 'password')
 

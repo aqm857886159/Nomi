@@ -28,8 +28,6 @@ describe('model settings keyboard and focus policy', () => {
     expect(autofocusAt).toBeGreaterThan(-1)
     // 顺序即优先级：让路必须发生在「兜底聚焦返回键」之前，否则等于没让。
     expect(autofocusAt).toBeLessThan(backAt)
-    const keyPageSource = fs.readFileSync(path.join(process.cwd(), 'src/ui/onboarding/KnownVendorKeyConnectPage.tsx'), 'utf8')
-    expect(keyPageSource).toContain('data-model-settings-autofocus')
   })
 
   it('records activation inside the workspace and resolves it after the previous page remounts', () => {

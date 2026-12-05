@@ -36,9 +36,12 @@ test('a fresh project lists its conversation with stable identity slug and recov
   assert.deepEqual(projection.lanes.map(lane => lane.laneName), ['main'],
     '新项目一打开就要有 main 这一条——列表为空时渲染层没有任何地方能把第一句话装进去')
   assert.ok(laneConversationOf(projection), '渲染层判「有没有对话」用的就是这一个函数')
+  assert.deepEqual(await listLaneSessions(freshFixture.projectDir), [],
+    '冷只读打开绝不提前落盘建会话文件（#1713 老项目只读打开零写盘）')
+  await workspace.configureModel(freshFixture.options.model)
   const listed = await listLaneSessions(freshFixture.projectDir)
   assert.deepEqual(listed.map(lane => [lane.laneName, lane.sessionId]), [['main', projection.lanes[0]!.sessionId]],
-    '冷读列表与打开时认到的是同一条会话——身份在写入与读回两侧是同一个串')
+    '首次真实落盘后冷读列表与冷开预铸认到的是同一条会话——身份在写入与读回两侧是同一个串')
 
   const pollutedListed = await listLaneSessions(fixture.projectDir)
   assert.deepEqual(pollutedListed.map(lane => [lane.laneName, lane.sessionId]), [

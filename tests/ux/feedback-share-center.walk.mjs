@@ -1,3 +1,4 @@
+import { openSettings } from './_shell.mjs'
 // 2026-09-01 · 反馈与分享中心（PR #271 → 内嵌 placement 修复）真机走查。
 //
 // 锁三件用户看得见的事：
@@ -166,15 +167,12 @@ fs.writeFileSync(projectFile, `${JSON.stringify(project, null, 2)}\n`)
   await win.waitForTimeout(2000)
   await installOpenRecorder(win)
 
-  // 打开设置并落在「关于」tab（生产事件约定 nomi-open-settings + detail.tab）。
-  await win.evaluate(() => window.dispatchEvent(new CustomEvent('nomi-open-settings', { detail: { tab: 'about' } })))
-  const settingsDialog = win.getByRole('dialog', { name: '设置' })
-  await expectVisible(settingsDialog, '设置弹窗没打开')
+  const settingsDialog = await openSettings(win, { tab: 'about' })
   await shot(settingsDialog, 'A01-settings-about.png')
 
   // 规范入口按钮（About 区块里的行；此时设置弹窗仍在，用 About 区块内的标题定位避免歧义）。
   await clickOrFail(
-    settingsDialog.getByText('反馈与分享', { exact: true }).first(),
+    settingsDialog.getByRole('button').filter({ has: win.getByText('反馈', { exact: true }) }),
     '关于页「反馈与分享」入口',
   )
 

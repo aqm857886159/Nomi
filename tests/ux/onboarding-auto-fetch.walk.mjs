@@ -1,3 +1,4 @@
+import { uiText } from './full-walk/invariants.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // R13 走查 —— 接模型「失焦自动拉取」+ ByteString 人话（2026-06-27）。
 // 对着忠实 mock new-api（零额度）驱动真实弹窗：填地址+Key 失焦 → 自动拉取 → 列表出现 → 保存可点；
@@ -53,11 +54,10 @@ try {
   await openCustomApiWizard(win, { label: '开接入向导' })
   check('找到「自定义 API / 中转站」入口', true)
   await win.waitForTimeout(700)
-  check('弹窗打开', await win.locator('text=添加一个 AI 模型').first().waitFor({ state: 'visible' }).then(() => true, () => false))
-
-  // 选 new-api 中转。
-  await win.locator('button', { hasText: 'new-api 中转' }).first().click({ timeout: 3000 })
-  await win.waitForTimeout(400)
+  const wizard = win.locator('[data-model-settings-page="add"]')
+  const title = wizard.getByRole('heading', { name: uiText('zh-CN', 'modelSetup.customApiTitle'), exact: true })
+  check('中转站接入页打开', await title.isVisible())
+  // 当前入口已预选中转站，不再显示预设选择按钮。
   // 验证：动手前是「重新拉取」（P1 删旧：不再有「拉取可用模型」）。
   check('按钮已是「重新拉取」', await win.locator('text=重新拉取').first().waitFor({ state: 'visible' }).then(() => true, () => false))
   check('旧「拉取可用模型」已删', (await win.locator('text=拉取可用模型').count()) === 0)
@@ -67,7 +67,7 @@ try {
   await win.locator('input[placeholder="https://api.openai.com/v1"]').first().fill(MOCK_BASE)
   await win.locator('input[placeholder="sk-..."]').first().fill('sk-mock')
   // 失焦：点弹窗标题（不点任何按钮），模拟用户填完移走焦点。
-  await win.locator('text=添加一个 AI 模型').first().click({ timeout: 2000 }).catch(() => {})
+  await title.click()
   // 等自动拉取出结果（最多 ~8s）。
   let populated = false
   for (let i = 0; i < 16; i++) {

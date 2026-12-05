@@ -61,7 +61,7 @@ async function browse(win, project) {
   await expect(win.locator(`[data-node-id="${nodes[0].id}"]:visible`).first()).toBeVisible()
   const running = nodes.find(node => node.runs?.some(run => run.taskId === taskId))
   if (running) {
-    await expect(win.locator(`[data-node-id="${running.id}"][data-status="recoverable"]`).first()).toBeVisible()
+    await expect(win.locator(`[data-node-id="${running.id}"][data-status="running"]`).first()).toBeVisible()
   }
   await switchWorkspace(win, 'preview')
   await expect(win.locator('[data-timeline-toolbar-row]:visible').first()).toBeVisible()

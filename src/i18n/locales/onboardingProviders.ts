@@ -588,6 +588,8 @@ export const zhOnboardingProviders = {
   },
   vendorCard: {
     defaultKeyPlaceholder: '粘贴你的 API Key（sk-…）',
+    showField: '显示{{name}}',
+    hideField: '隐藏{{name}}',
     fillAllCredentials: '请把上面每一项都填上。',
     pasteApiKeyFirst: '请先粘贴 API Key。',
     unlockFailed: '解锁失败：{{message}}',
@@ -1932,6 +1934,8 @@ export const enOnboardingProviders = {
   },
   vendorCard: {
     defaultKeyPlaceholder: 'Paste your API key (sk-…)',
+    showField: 'Show {{name}}',
+    hideField: 'Hide {{name}}',
     fillAllCredentials: 'Complete every credential field above.',
     pasteApiKeyFirst: 'Paste an API key first.',
     unlockFailed: 'Unlock failed: {{message}}',

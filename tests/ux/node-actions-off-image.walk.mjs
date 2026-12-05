@@ -129,10 +129,10 @@ try {
   check('未选中时画面上零遮挡', overlayIdle?.count === 0, JSON.stringify(overlayIdle))
   await snap('01-node-idle.png')
 
-  // ========== ②③ 选中：浮条上有「生成记录」，放大只一个入口 ==========
+  // ========== ②③ 选中：浮条「更多 ⋯」里有「生成记录」与唯一「全屏预览」，画面零遮挡 ==========
   await getWin().locator('[data-node-id]').first().click({ timeout: 5000 }).catch(() => {})
   await getWin().waitForTimeout(1200)
-  const selectedState = await getWin().evaluate(() => {
+  const overlaySelected = await getWin().evaluate(() => {
     const node = document.querySelector('[data-node-id]')
     const img = node?.querySelector('img')
     const r = img?.getBoundingClientRect()
@@ -144,18 +144,32 @@ try {
             getComputedStyle(b).position !== 'static'
         }).map((b) => b.getAttribute('aria-label') || '?')
       : []
-    const all = [...document.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.getAttribute('title') || '')
+    const toolbar = node?.querySelector('[data-node-floating-toolbar]')
+    const directBtns = toolbar ? [...toolbar.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.getAttribute('title') || b.textContent?.trim() || '') : []
     return {
       overlayOnImage: over,
-      provenance: all.filter((l) => /生成记录/.test(l)).length,
-      enlarge: all.filter((l) => /放大|全屏查看|查看大图/.test(l)).length,
+      directFullscreen: directBtns.filter((l) => /全屏预览|放大|查看大图/.test(l)).length,
+      hasMoreTrigger: Boolean(toolbar?.querySelector('[data-toolbar-action-menu="more-actions"]')),
     }
   })
+  await getWin().locator('[data-node-floating-toolbar] [data-toolbar-action-menu="more-actions"]').first().click({ timeout: stationTimeout() })
+  await getWin().locator('[data-testid="toolbar-action-menu-more-actions"]').waitFor({ state: 'visible', timeout: stationTimeout() })
+  const menuState = await getWin().evaluate(() => {
+    const menu = document.querySelector('[data-testid="toolbar-action-menu-more-actions"]')
+    const items = menu ? [...menu.querySelectorAll('[role="menuitem"]')] : []
+    return {
+      provenance: items.filter((el) => el.getAttribute('data-menu-item') === 'provenance' && /生成记录/.test(el.textContent || '')).length,
+      enlargeInMenu: items.filter((el) => el.getAttribute('data-menu-item') === 'fullscreen' && /全屏预览/.test(el.textContent || '')).length,
+    }
+  })
+  const selectedState = { ...overlaySelected, ...menuState }
   console.log('  · 选中态:', JSON.stringify(selectedState))
   check('选中时画面上仍零遮挡（浮条在卡片上方）', selectedState.overlayOnImage.length === 0, JSON.stringify(selectedState.overlayOnImage))
-  check('「生成记录」没丢，迁到了浮条', selectedState.provenance >= 1, `${selectedState.provenance} 个入口`)
-  check('放大入口收敛到 1 个', selectedState.enlarge === 1, `${selectedState.enlarge} 个`)
+  check('「生成记录」没丢，迁到了浮条更多菜单', selectedState.provenance === 1, `${selectedState.provenance} 个入口`)
+  check('放大入口收敛到 1 个（浮条更多菜单）', selectedState.directFullscreen === 0 && selectedState.enlargeInMenu === 1, `直出 ${selectedState.directFullscreen} / 菜单 ${selectedState.enlargeInMenu}`)
   await snap('02-node-selected.png')
+  await getWin().keyboard.press('Escape')
+  await getWin().locator('[data-testid="toolbar-action-menu-more-actions"]').waitFor({ state: 'hidden', timeout: stationTimeout() }).catch(() => {})
 
   // ========== ④ 双击画面 = 放大 ==========
   const img = getWin().locator('[data-node-id] img').first()

@@ -19,6 +19,7 @@ vi.mock('../../design', async (importOriginal) => ({
     header,
     size,
     zIndex,
+    innerScroll,
     actions,
     children,
   }: {
@@ -26,10 +27,15 @@ vi.mock('../../design', async (importOriginal) => ({
     header?: (title: React.ReactNode, rowAlignment: 'items-center' | 'items-start') => React.ReactNode
     size?: number | string
     zIndex?: number
+    innerScroll?: boolean
     actions: React.ReactNode
     children: React.ReactNode
   }) => (
-    <section data-modal-size={size} data-modal-z-index={zIndex ?? 'default'}>
+    <section
+      data-modal-size={size}
+      data-modal-z-index={zIndex ?? 'default'}
+      data-modal-inner-scroll={innerScroll ? 'true' : 'false'}
+    >
       <header>{header ? header(<h2>{title}</h2>, 'items-center') : <h2>{title}</h2>}</header>
       {children}
       {actions}
@@ -165,6 +171,8 @@ describe('U1 弹窗版头、分组卡片与五态展示契约', () => {
     )
     expect(html).toContain('data-modal-size="540"')
     expect(html).toContain('data-modal-z-index="default"')
+    expect(html).toContain('data-modal-inner-scroll="true"')
+    expect(html).toContain('overflow-y-auto')
     expect(html).toContain('nomi-logo-mark')
     expect(html).toContain('v0.24.1 → v0.25.0')
     expect(html).toContain('接入模型与看清花费')

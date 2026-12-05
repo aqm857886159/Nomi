@@ -134,7 +134,7 @@ try {
     const pngInfo = inspectPngAlpha(filePath)
     const keptAt = path.join(walk.report.outputDir, 'result.png')
     fs.copyFileSync(filePath, keptAt)
-    evidence.landed = { ...pngInfo, keptAt: path.relative(REPO_ROOT, keptAt) }
+    evidence.landed = { ...pngInfo, keptAt: path.relative(walk.report.outputDir, keptAt) }
     await walk.snap('result-landed')
     const after = [
       ...evidence.request.problems,

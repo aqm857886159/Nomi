@@ -1,7 +1,8 @@
 import { resolveSkillPreview } from "../skills/skillPreview";
 import { readSkillRecords } from "../skills/skillStore";
 import { CANVAS_PREVIEW_QUERY, readMemoryPreview } from "../assets/assetPreview";
-import { protocol } from "electron";
+import { LRUCache } from "lru-cache";
+import { nativeImage, protocol } from "electron";
 import fs from "node:fs";
 import { createOwnedFileStream } from "./fileResponseStream";
 import { contentTypeFromPath } from "../assets/assetPaths";
@@ -126,6 +127,38 @@ function rangeNotSatisfiable(size: number): Response {
   });
 }
 
+const skillPreviewThumbCache = new LRUCache<string, Buffer>({
+  maxSize: 8 * 1024 * 1024,
+  sizeCalculation: (value) => value.length,
+});
+
+function parseSkillPreviewThumbWidth(rawUrl: string): number | null {
+  try {
+    const parsed = new URL(rawUrl);
+    const raw = parsed.searchParams.get("w");
+    if (!raw || !/^\d+$/.test(raw)) return null;
+    const width = Number(raw);
+    return Number.isInteger(width) && width >= 64 && width <= 640 ? width : null;
+  } catch {
+    return null;
+  }
+}
+
+function readSkillPreviewThumbnail(filePath: string, mtimeMs: number, width: number): Buffer | null {
+  if (typeof nativeImage?.createFromPath !== "function") return null;
+  const key = `${filePath}:${mtimeMs}:${width}`;
+  const cached = skillPreviewThumbCache.get(key);
+  if (cached) return cached;
+  const loaded = nativeImage.createFromPath(filePath);
+  if (loaded.isEmpty()) return null;
+  const size = loaded.getSize();
+  if (!(size.width > width)) return null;
+  const resized = loaded.resize({ width, quality: "best" }).toPNG();
+  if (!resized.length) return null;
+  skillPreviewThumbCache.set(key, resized);
+  return resized;
+}
+
 /**
  * 随包运行时资产（ort 的 wasm）与已下载权重的伺服。
  *
@@ -143,6 +176,19 @@ async function handleNonProjectHost(request: Request, hostname: string, segments
           : null;
   if (!target) return hostname === "runtime" || hostname === "model" || hostname === "skill-preview" ? new Response("Not found", { status: 404 }) : null;
   const stat = fs.statSync(target.filePath);
+  if (hostname === "skill-preview") {
+    const thumbWidth = parseSkillPreviewThumbWidth(request.url);
+    if (thumbWidth !== null) {
+      const thumbBytes = readSkillPreviewThumbnail(target.filePath, stat.mtimeMs, thumbWidth);
+      if (thumbBytes) {
+        const headers = withLocalAssetHeaders({
+          "Content-Type": "image/png",
+          "Content-Length": String(thumbBytes.length),
+        });
+        return new Response(request.method === "HEAD" ? null : new Uint8Array(thumbBytes), { status: 200, headers });
+      }
+    }
+  }
   const rangeHeader = request.headers.get("range");
   if (rangeHeader) {
     const range = parseRangeHeader(rangeHeader, stat.size);

@@ -15,12 +15,12 @@ import path from 'node:path'
 
 import { expect } from './_assert.mjs'
 import { ENV_KEY_VAR, assertNoSecretOnDisk, filesContainingSecret } from './_paidEnvKey.mjs'
-import { openPaidWalk } from './_paidRun.mjs'
+import { REHEARSAL_FAKE_KEY, openPaidWalk } from './_paidRun.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { CREATION_PANEL, chooseAssistantModel, createRuntimeWalk, expandResidentPanel, sendCreation } from './agent-runtime-walk-support.mjs'
 
-// 一眼就是假的：形状够长，值没有任何真实含义。
-const FAKE_KEY = 'rehearsal-fake-key-0123456789abcdef'
+// 一眼就是假的：复用全仓唯一演练假钥匙，与接入页 isApimartKeyCandidate 同一口子。
+const FAKE_KEY = REHEARSAL_FAKE_KEY
 const MODELS = [{ vendorKey: 'apimart', modelKey: 'deepseek-v4-flash' }, { vendorKey: 'apimart', modelKey: 'gpt-image-2' }]
 
 const paid = await openPaidWalk('paid-env-key-connect.rehearsal.walk.mjs', 'paid-env-key-connect-rehearsal', MODELS, {
@@ -59,9 +59,14 @@ try {
   // ④ DOM 里没有这把 key。
   const domHasKey = await win.evaluate((needle) => document.documentElement.outerHTML.includes(needle), FAKE_KEY)
   expect(domHasKey, '页面 DOM（含文字节点）里没有这把 key').toBe(false)
-  // ② 夹具只收到那一次免费探测，鉴权头是这把假 key。
+  // ② 夹具只收到那一次免费 key 探测，且账户余额与 key 探测的鉴权头全部是填进去的那把共享假 key。
   expect(walk.fixture.balanceProbes, 'key 有效性探测只发了一次、只到过本机夹具').toHaveLength(1)
   expect(walk.fixture.balanceProbes[0].authorization, '探测带的就是填进去的那把 key').toBe(`Bearer ${FAKE_KEY}`)
+  expect(walk.fixture.accountBalanceProbes.length, '账户余额探测到达本机夹具').toBeGreaterThanOrEqual(1)
+  expect(
+    walk.fixture.accountBalanceProbes.every((probe) => probe.authorization === `Bearer ${FAKE_KEY}`),
+    '账户余额探测带的鉴权头全部是填进去的那把共享假 key',
+  ).toBe(true)
   // ⑦ 接入完成后 Agent 真的能用这把 key 说话：选被授权的大脑模型、发一句话，夹具（= 重定向后的 APIMart）收到一次对话请求，
   //    鉴权头就是这把 key（不是空的环境变量、不是别的凭据），面板上出现夹具回的那句话、没有红卡。
   //    2026-10-16 真 key 首跑：每轮都是红卡「服务商返回了一个没见过的错误」、0 token——这一步就是为它守的。

@@ -3,7 +3,7 @@ import http from 'node:http'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-export const FAKE_RELAY_KEY = 'relay-rehearsal-placeholder-key'
+export const FAKE_RELAY_KEY = 'sk-relay-rehearsal-placeholder-key'
 export const RELAY_CASES = [
   { id: 'opaque-alpha', kind: 'video', duration: 3, resolution: '720p' },
   { id: 'opaque-beta', kind: 'video', frameOnly: true, duration: 3, resolution: '540p' },
@@ -73,6 +73,7 @@ export async function startRelayVideoFixture({ shape = 'plural-url', models = RE
     const json = (status, value) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(value)) }
     if (pathname === '/asset.mp4') { res.writeHead(200, { 'Content-Type': 'video/mp4' }); return res.end(MP4) }
     if (!hit.authorized) return json(401, { error: { message: 'fixture key required' } })
+    if (pathname === '/v1/user/balance') return json(200, { success: true, remain_credits: 52.3 })
     if (pathname === '/v1/balance') return json(200, { remain_balance: 100 })
     if (pathname === '/models' || pathname === '/v1/models') return json(200, { data: models.filter((m) => !listedIds || listedIds.includes(m.id)).map((m) => ({ id: m.id, ...(descriptors ? { architecture: { input_modalities: m.frameOnly ? ['image'] : ['text'], output_modalities: ['video'] } } : {}) })) })
     if (req.method === 'POST' && pathname === root) {

@@ -319,7 +319,7 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
         const observed = envelope.read();
         if (!observed || observed.state === "materialized") return;
         const polled = await envelope.markPolled({ observed, status: result.status || "unknown", raw: result });
-        if (result.status === "succeeded" && result.assets?.length) await envelope.withMaterialization(polled, async (_current, complete) => complete());
+        if (polled.providerStatus === "succeeded" && result.assets?.length) await envelope.withMaterialization(polled.envelope, async (_current, complete) => complete());
       } finally { lock.release(lease); }
     } catch { /* see above */ }
   }

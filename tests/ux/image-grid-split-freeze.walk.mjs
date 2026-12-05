@@ -130,13 +130,15 @@ try {
     }
   })
 
-  // —— 真实路径：选中节点 →（裁剪按钮 / 切图 ▾ 选档位）→ 确认 ——
+  // —— 真实路径：选中节点 →（改图 ▾ → 裁剪 / 多机位与宫格 ▾ → 切宫格 选档位）→ 确认 ——
   await clickOrFail(getWin().locator('[data-node-id]').first(), '图片节点')
   if (GRID === 1) {
-    await clickOrFail(getWin().getByRole('button', { name: '改图', exact: true }), '浮条「改图 ▾」')
+    await clickOrFail(getWin().locator('[data-toolbar-action-menu="refine"]').first(), '浮条「改图 ▾」')
     await clickOrFail(getWin().getByRole('menuitem', { name: '裁剪' }), '菜单项「裁剪」')
   } else {
-    await clickOrFail(getWin().getByRole('button', { name: '宫格', exact: true }), '浮条「宫格 ▾」')
+    await clickOrFail(getWin().locator('[data-toolbar-action-menu="more-effects"]').first(), '浮条「多机位与宫格 ▾」')
+    await clickOrFail(getWin().locator('[data-toolbar-grid-entry]').first(), '菜单项「切宫格」')
+    await expectVisible(getWin().locator('[data-grid-split-picker]').first(), '宫格点阵面板没打开')
     await snap('01-split-menu.png')
     await clickOrFail(getWin().getByRole('button', { name: new RegExp(`^${GRID * GRID} 宫格`) }), `宫格点阵「${GRID_LABEL}」`)
   }

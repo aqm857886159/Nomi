@@ -11,16 +11,15 @@
 // 不证 APIMart 真收到了什么（那只有真付费的账本证得了）。放行名单清空：哪一层没重定向，真请求也会被走查闸当场挡下。
 import { expect } from './_assert.mjs'
 import { ENV_KEY_VAR } from './_paidEnvKey.mjs'
-import { openPaidWalk } from './_paidRun.mjs'
+import { REHEARSAL_FAKE_KEY, openPaidWalk } from './_paidRun.mjs'
 import { createRuntimeWalk } from './agent-runtime-walk-support.mjs'
 import { COMPOSER_B3_PAID_MODELS, COMPOSER_B3_PAID_OPTIONS, judgeModeWire, runComposerB3ReferenceJourney } from './_composerB3ReferenceSteps.mjs'
 
 const SCRIPT = 'composer-b3-reference-paid.rehearsal.walk.mjs'
-const FAKE_KEY = 'rehearsal-fake-key-0123456789abcdef'
 
 const paid = await openPaidWalk(SCRIPT, 'composer-b3-reference-rehearsal', COMPOSER_B3_PAID_MODELS, {
   ...COMPOSER_B3_PAID_OPTIONS,
-  env: { ...process.env, CI: '', NOMI_SPEND_OK: '1', [ENV_KEY_VAR]: FAKE_KEY },
+  env: { ...process.env, CI: '', NOMI_SPEND_OK: '1', [ENV_KEY_VAR]: REHEARSAL_FAKE_KEY },
   // trustFixtureOrigin：画布直生成要从本机夹具取回成片，产品出站策略默认拒 127.0.0.1（未打包构建里按精确 origin 放行）。
   createWalk: (name, options) => createRuntimeWalk(name, {
     ...options, generationProvider: 'apimart', seedApimartKey: false, trustFixtureOrigin: true, env: { ...options.env, NOMI_WALK_ALLOW_ORIGINS: '' },

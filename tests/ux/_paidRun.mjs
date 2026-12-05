@@ -311,6 +311,9 @@ export function writeRehearsalReceipt({ script, entry, build, tier, verdict, rec
  * 为什么非在 App 起来之后做：App 首启会把内置目录补进隔离副本（同一家 APIMart 下几十个生成模型），
  * 它们和被授权的那一个共用同一把 key——不停掉，Agent 在 list_models 里点到哪个贵的、全自动档就直接花了。
  * 停用走的是设置页同一条 IPC（`modelCatalog.upsertModel`），等于用户在设置里把别的生成模型关掉。
+ * 设置页关完还会派发一次 `nomi-model-catalog-changed`（useOnboardingDrawerCatalog.ts），渲染层的模型菜单才重读；
+ * 主进程这条写口自己不广播。2026-12-05 之前这里漏了这一步：分镜行的模型菜单还列着启动时缓存的近 30 个已停用模型，
+ * 走查按名字点进了「GPT Image 2.6 Flare」（免费探针实测）。真花钱不受影响：主进程执行时拒绝停用模型。
  * 可用性问的是主进程的唯一答案（含钥匙解不解得开）：Windows 上漏拷 Local State，这里就会红，一分钱没花。
  * 开发构建与打包产物（例如发版前在安装包上的真实核对）走的是同一份。
  */
@@ -323,6 +326,7 @@ export async function lockSpendToModels(win, seeded) {
       window.nomiDesktop.modelCatalog.upsertModel({ vendorKey: row.vendorKey, modelKey: row.modelKey, enabled: false })
       off.push(`${row.vendorKey}/${row.modelKey}`)
     }
+    if (off.length) window.dispatchEvent(new Event('nomi-model-catalog-changed'))
     return off
   }, [...authorized])
   const rows = await win.evaluate(() => window.nomiDesktop.modelCatalog.listModels({}))
