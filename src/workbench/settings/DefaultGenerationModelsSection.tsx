@@ -7,14 +7,14 @@
 //   一个可用模型都没有时印「自动 · 暂无可用模型」并给「去接入供应商」（edge.none-available）。
 // - edge.single-capability-pick：手选仅支持单一子能力的模型（如 Z-Image Turbo 只能文字出图）时，
 //   胶囊印手选名，行副标诚实写出另一子能力用自动（实际模型名）。
-// - Option S-A v2：保留简洁的「图片 / 视频」主行，新增可折叠「按场景细分」开关，展开文生图 / 改图 / 文生视频 / 图生视频细分选择。
+// - 只有「图片 / 视频」两行（2026-11-27 SG-1：图片一行同时管文字出图与改图）。S-A v2 曾加过「按场景细分」，
+//   但没有任何读者按任务挑模型，选了也不生效；2026-12-05 用户拍板「删掉，回到两行」。
 import { IconPlugConnected } from '@tabler/icons-react'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import {
   GENERATION_DEFAULT_MEDIA_KINDS,
-  GENERATION_DEFAULT_TASK_KINDS,
   type GenerationDefaultMediaKind,
   type GenerationDefaultTaskKind,
 } from '../../../electron/shared/contracts/generationModelDefaultsContract'
@@ -23,7 +23,7 @@ import {
   resolveCatalogAutoGenerationModel,
   type AutoModelAilingProbe,
 } from '../../config/autoGenerationModel'
-import { DesignSwitch, ICON_TIERS, NomiSelect, type NomiSelectOption } from '../../design'
+import { ICON_TIERS, NomiSelect, type NomiSelectOption } from '../../design'
 import { openModelSettingsHome } from '../../ui/onboarding/apimartConnectRoute'
 import { QuotedUiNames } from '../../ui/onboarding/QuotedUiNames'
 import { cn } from '../../utils/cn'
@@ -57,13 +57,6 @@ const ROW_SUBTITLE_KEY: Record<GenerationDefaultMediaKind, string> = {
   video: 'settings.ai.defaultModels.videoSubtitle',
 }
 
-const TASK_TITLE_KEY: Record<GenerationDefaultTaskKind, string> = {
-  text_to_image: 'settings.ai.defaultModels.textToImage',
-  image_edit: 'settings.ai.defaultModels.imageEdit',
-  text_to_video: 'settings.ai.defaultModels.textToVideo',
-  image_to_video: 'settings.ai.defaultModels.imageToVideo',
-}
-
 const SINGLE_CAPABILITY_KEYS: Record<GenerationDefaultTaskKind, { withAuto: string; noAuto: string }> = {
   text_to_image: {
     withAuto: 'settings.ai.defaultModels.singleCapability.text_to_image',
@@ -92,10 +85,8 @@ export function DefaultGenerationModelsSection({
   onChange,
 }: Props): JSX.Element {
   const { t, i18n } = useTranslation()
-  const hasGranularDefaults = GENERATION_DEFAULT_TASK_KINDS.some((taskKind) => Boolean(defaults[taskKind]))
-  const [bySceneOpen, setBySceneOpen] = React.useState(hasGranularDefaults)
 
-  const { optionsByMediaKind, optionsByKind, decode, encode } = React.useMemo(
+  const { optionsByMediaKind, decode, encode } = React.useMemo(
     () => buildDefaultModelOptions(models, vendorNameOf, t('settings.ai.defaultModels.auto')),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- i18n.language 驱动模型名与能力描述双语重算
     [models, vendorNameOf, t, i18n.language],
@@ -131,23 +122,6 @@ export function DefaultGenerationModelsSection({
     if (identity) next[mediaKind] = identity
     else delete next[mediaKind]
     onChange(next)
-  }
-
-  const handlePickTask = (taskKind: GenerationDefaultTaskKind, value: string): void => {
-    const next = { ...defaults }
-    const identity = value ? decode(value) : null
-    if (identity) next[taskKind] = identity
-    else delete next[taskKind]
-    onChange(next)
-  }
-
-  const handleToggleByScene = (enabled: boolean): void => {
-    setBySceneOpen(enabled)
-    if (!enabled && hasGranularDefaults) {
-      const next = { ...defaults }
-      for (const taskKind of GENERATION_DEFAULT_TASK_KINDS) delete next[taskKind]
-      onChange(next)
-    }
   }
 
   return (
@@ -238,44 +212,6 @@ export function DefaultGenerationModelsSection({
             />
           )
         })}
-
-        <SettingsRow
-          title={t('settings.ai.defaultModels.bySceneTitle')}
-          subtitle={t('settings.ai.defaultModels.bySceneHint')}
-          dataAttrs={{ 'data-default-models-by-scene-toggle': bySceneOpen ? 'open' : 'closed' }}
-          trailing={(
-            <DesignSwitch
-              checked={bySceneOpen}
-              onChange={(event) => handleToggleByScene(event.currentTarget.checked)}
-              aria-label={t('settings.ai.defaultModels.bySceneTitle')}
-            />
-          )}
-        />
-
-        {bySceneOpen ? (
-          <div className="grid gap-2.5 bg-nomi-ink-05/40 px-3.5 py-3 sm:grid-cols-2" data-default-models-by-scene-grid>
-            {GENERATION_DEFAULT_TASK_KINDS.map((taskKind) => {
-              const current = defaults[taskKind]
-              const encoded = current ? encode(current) : null
-              const options = optionsByKind[taskKind]
-              const taskLabel = t(TASK_TITLE_KEY[taskKind])
-              return (
-                <div key={taskKind} data-default-task-kind={taskKind} className="flex items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate text-caption text-nomi-ink-80">{taskLabel}</span>
-                  <NomiSelect
-                    ariaLabel={t('settings.ai.defaultModels.pickerLabel', { task: taskLabel })}
-                    value={encoded ?? ''}
-                    options={options}
-                    onChange={(next) => handlePickTask(taskKind, next)}
-                    size="sm"
-                    dropdownAlign="end"
-                    className="max-w-[168px] shrink-0"
-                  />
-                </div>
-              )
-            })}
-          </div>
-        ) : null}
       </SettingsGroup>
 
       {noneAvailable ? (

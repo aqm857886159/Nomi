@@ -222,15 +222,16 @@ describe('settings dialog structure', () => {
     }
   })
 
-  it('restores text category in ModelBoxOrderSection, granular default toggle, and Tier A official brand logos', () => {
+  it('restores text category in ModelBoxOrderSection, keeps default models to two rows, and Tier A official brand logos', () => {
     const modelBoxSource = readCode(path.join(settingsDirectory, 'ModelBoxOrderSection.tsx'))
     const defaultModelsSource = readCode(path.join(settingsDirectory, 'DefaultGenerationModelsSection.tsx'))
     const automationSource = readCode(path.join(settingsDirectory, 'AutomationPermissionsSection.tsx'))
     expect(modelBoxSource).toContain("value: 'text'")
     expect(modelBoxSource).toContain('ModelBoxOrderSubpage')
     expect(modelBoxSource).not.toContain('<details')
-    expect(defaultModelsSource).toContain('data-default-models-by-scene-toggle')
-    expect(defaultModelsSource).toContain('GENERATION_DEFAULT_TASK_KINDS')
+    // 2026-12-05 用户拍板「删掉，回到两行」：按场景细分没有读者，选了不生效。
+    expect(defaultModelsSource).not.toContain('by-scene')
+    expect(defaultModelsSource).not.toContain('GENERATION_DEFAULT_TASK_KINDS')
     expect(automationSource).toContain('AssistantBrandLogo')
     expect(automationSource).toContain('getAssistantBrandIcon')
     expect(automationSource).not.toContain('IconRobot')
