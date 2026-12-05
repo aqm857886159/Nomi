@@ -3,6 +3,11 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { splitNulPaths } from './lib/gitPaths.mjs'
+import { makeTempDir } from './_test-temp.mjs'
+import { HEADROOM_OUT_ENV, HEADROOM_RATIO, formatHeadroomFailure, headroomViolations, slowestCases } from './vitest-headroom-reporter.mjs'
+
+/** 快检车道的 Vitest 都挂上余量量具（见 vitest-headroom-reporter.mjs 顶部：PR 上单跑就用掉一半超时的，合入后满载分片必超时）。 */
+export const HEADROOM_REPORTER_ARGS = Object.freeze(['--reporter=default', '--reporter=./scripts/vitest-headroom-reporter.mjs'])
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -70,13 +75,14 @@ export function buildFocusedCommands(targets, platform = process.platform) {
   const pnpm = platform === 'win32' ? 'pnpm.cmd' : 'pnpm'
   const commands = []
   if (targets.vitest.length > 0) {
-    commands.push({ label: 'focused Vitest', command: pnpm, args: ['exec', 'vitest', 'run', ...targets.vitest] })
+    commands.push({ label: 'focused Vitest', command: pnpm, args: ['exec', 'vitest', 'run', ...HEADROOM_REPORTER_ARGS, ...targets.vitest], headroom: true })
   }
   if (targets.related.length > 0) {
     commands.push({
       label: 'focused related Vitest',
       command: pnpm,
-      args: ['exec', 'vitest', 'related', '--run', '--passWithNoTests', ...targets.related],
+      args: ['exec', 'vitest', 'related', '--run', '--passWithNoTests', ...HEADROOM_REPORTER_ARGS, ...targets.related],
+      headroom: true,
     })
   }
   if (targets.node.length > 0) {
@@ -85,9 +91,10 @@ export function buildFocusedCommands(targets, platform = process.platform) {
   return commands
 }
 
-function run(command, args, cwd) {
+function run(command, args, cwd, env = process.env) {
   const result = spawnSync(command, args, {
     cwd,
+    env,
     stdio: 'inherit',
     shell: process.platform === 'win32' && command.endsWith('.cmd'),
   })
@@ -105,10 +112,34 @@ export function runFocusedValidation(projectRoot = root, files = changedFiles({ 
     console.log('focused tests: no executable test target for this change; contracts gate remains required')
     return
   }
-  for (const invocation of commands) {
-    console.log(`${invocation.label}: ${invocation.args.join(' ')}`)
-    run(invocation.command, invocation.args, projectRoot)
+  const measured = []
+  const outDir = makeTempDir('nomi-focused-headroom-')
+  try {
+    commands.forEach((invocation, index) => {
+      console.log(`${invocation.label}: ${invocation.args.join(' ')}`)
+      const out = path.join(outDir, `${index}.json`)
+      run(invocation.command, invocation.args, projectRoot, invocation.headroom ? { ...process.env, [HEADROOM_OUT_ENV]: out } : process.env)
+      if (invocation.headroom) measured.push(...readHeadroomCases(out, invocation.label))
+    })
+  } finally {
+    fs.rmSync(outDir, { recursive: true, force: true })
   }
+  enforceHeadroom(measured)
+}
+
+/** 量具没写出结果 = 没量到，不当「余量够」（P2：不知道 ≠ 过了）。 */
+export function readHeadroomCases(out, label) {
+  if (!fs.existsSync(out)) throw Object.assign(new Error(`${label}：余量量具没写出结果（${out}），量不到就不放行`), { exitCode: 1 })
+  return JSON.parse(fs.readFileSync(out, 'utf8')).cases
+}
+
+export function enforceHeadroom(cases, ratio = HEADROOM_RATIO) {
+  if (cases.length > 0) {
+    const top = slowestCases(cases).map((item) => `${item.file} > ${item.name} ${(item.durationMs / 1000).toFixed(1)}s / ${(item.timeoutMs / 1000).toFixed(0)}s（${Math.round((item.durationMs / item.timeoutMs) * 100)}%）`)
+    console.log(`focused headroom：${cases.length} 条用例，最慢的 ${top.length} 条：\n  ${top.join('\n  ')}`)
+  }
+  const violations = headroomViolations(cases, ratio)
+  if (violations.length > 0) throw Object.assign(new Error(formatHeadroomFailure(violations, ratio)), { exitCode: 1 })
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
