@@ -143,6 +143,8 @@ export function parseCli(argv) {
   if (!WORLDS[values.world]) throw new Error(`--world 只能是 ${Object.keys(WORLDS).join(' / ')}`)
   if (!MODES.includes(values.mode)) throw new Error(`--mode 只能是 ${MODES.join(' / ')}`)
   if (!LOCALES[values.locale]) throw new Error(`--locale 只能是 ${Object.keys(LOCALES).join(' / ')}`)
+  // --fresh 清的是整个 --out 里的结果，不是 --features 点名的那几屏：两个一起给，「只想补两屏」会清掉整个世界。补跑要另起 --out。
+  if (values.fresh && values.features) throw new Error('--fresh 会清掉整个 --out 的结果，不能和 --features 一起用；只补几屏请用另起的 --out')
   if (!values.out) throw new Error('要 --out <证据目录>（和 up --out 同一个）')
   if (!values['inventory-dir']) throw new Error('要 --inventory-dir <清点目录>（含 inventory.json / features.v2.json / risk-overrides.json）')
   return values

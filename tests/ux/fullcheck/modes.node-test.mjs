@@ -538,6 +538,13 @@ test('命令行：档位 / 语言写错直接拒', () => {
   assert.throws(() => parseCli([...base, '--locale', 'fr']), /--locale/)
 })
 
+test('命令行：--fresh 和 --features 一起给直接拒（只补几屏会清掉整个世界）；单给任一个照旧', () => {
+  const base = ['--world', 'new-user', '--out', '/x', '--inventory-dir', '/y']
+  assert.throws(() => parseCli([...base, '--fresh', '--features', 'library']), /不能和 --features 一起用/)
+  assert.equal(parseCli([...base, '--fresh']).fresh, true)
+  assert.equal(parseCli([...base, '--features', 'library']).features, 'library')
+})
+
 // ── 重启收尸：down 关不掉卡住的驱动时，旧 pid 要被结束，up 才不会被拒 ──
 
 test('down 之后旧驱动 pid 还活着：SIGTERM 收掉；本来就没了不动它；SIGTERM 不退再 SIGKILL', () => {
