@@ -1,13 +1,6 @@
-// 「这一行退役了没有」只有一个答案：执行侧 findExecutableModel 的「记录整条不在 = Model is retired」。
-//
-// 渲染层 resolveExecutableNodeFromCatalog 在请求出门前还要替节点把关（钉死的那家断开了就给明确的恢复路，
-// 不许静默换家）。2026-09-09 起它对「这家在、可这一行用不了」一律抢答「供应商断开」，于是退役行的
-// 「这个模型已经下线了」+「换个模型」从画布上再也够不着（2026-09-29 Sora 2 退役走查抓到）。
-// 修法是渲染层**行不在就不抢答**，原样交给执行侧——这就要求两层对「行不在」的判据逐条同序。
-//
-// 本文件是两层的对等棘轮：同一份落盘目录，渲染层「不抢答」⇔ 执行侧「Model is retired」。
-// 渲染层读的是真实 catalogStore 的清单（与 IPC 背后同一个函数），执行侧读的是同一个文件；
-// 哪一层单独改了判据（加 kind 过滤、只看启用行、别名不认……），这里就红。
+// b43624e31 放行了退役行，却把已启用的类型错配也固化为「供应商断开」。
+// 两层共读同一份落盘目录：退役或仅登记类型不符应把原节点交给 findExecutableModel；
+// 停用与凭据不可用则应在渲染层提示配置，不能提交。
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -50,13 +43,16 @@ function model(overrides: Partial<Model>): Model {
   return { vendorKey: "apimart", modelKey: "veo3.1-fast", labelZh: "Veo 3.1 Fast", kind: "video", enabled: true, createdAt: now, updatedAt: now, ...overrides };
 }
 
-function seed(input: { vendorEnabled?: boolean; models: Model[] }): void {
+function seed(input: { vendorEnabled?: boolean; missingKey?: boolean; models: Model[] }): void {
   const state: CatalogState = {
     version: CURRENT_CATALOG_VERSION,
     vendors: [{ key: "apimart", name: "APIMart", enabled: input.vendorEnabled ?? true, authType: "bearer", createdAt: now, updatedAt: now }],
     models: input.models,
-    mappings: [],
-    apiKeysByVendor: {
+    mappings: [{
+      id: "video", vendorKey: "apimart", modelKey: "sora-2", taskKind: "text_to_video",
+      enabled: true, name: "video", create: { method: "POST", path: "/videos" }, createdAt: now, updatedAt: now,
+    }],
+    apiKeysByVendor: input.missingKey ? {} : {
       apimart: { vendorKey: "apimart", apiKey: Buffer.from("placeholder").toString("base64"), enc: "safeStorage", enabled: true, createdAt: now, updatedAt: now },
     },
   };
@@ -71,7 +67,8 @@ async function rendererVerdict(): Promise<"defer" | "pre-empt" | "resolved"> {
       listCatalogModels: async (params) => listModelCatalogModels(params) as unknown as ModelCatalogModelDto[],
     });
     return resolved === oldNode ? "defer" : "resolved";
-  } catch {
+  } catch (error) {
+    expect(String(error)).toContain("NOMI_ERR::model-config");
     return "pre-empt";
   }
 }
@@ -96,32 +93,28 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("退役判据两层对等：渲染层不抢答 ⇔ 执行侧 Model is retired", () => {
-  const cases: Array<{ name: string; vendorEnabled?: boolean; models: Model[] }> = [
-    { name: "这家启用着、行整条不在（已退役，如 Sora 2）", models: [model({})] },
-    { name: "行还在、只是被停用", models: [model({}), model({ modelKey: "sora-2", labelZh: "Sora 2", enabled: false })] },
-    { name: "行还在、登记成了别的类型", models: [model({ modelKey: "sora-2", labelZh: "Sora 2", kind: "image" })] },
-    { name: "行在、按别名认得出（停用）", models: [model({ modelKey: "sora-2-vendor-id", modelAlias: "sora-2", labelZh: "Sora 2", enabled: false })] },
-    { name: "这家本身没启用、行也不在", vendorEnabled: false, models: [model({})] },
+describe("退役与启用行类型错配由执行侧诊断", () => {
+  const image = model({ modelKey: "sora-2", kind: "image" });
+  const text = model({ modelKey: "sora-2", kind: "text" });
+  const alias = model({ modelKey: "vendor-id", modelAlias: "sora-2", kind: "text" });
+  const video = model({ modelKey: "sora-2" });
+  const cases = [
+    { name: "同类型可用行照常解析", models: [video], renderer: "resolved", main: "executable" },
+    { name: "同类型缺凭据，画布先提示配置", missingKey: true, models: [video], renderer: "pre-empt", main: "API key missing: apimart（未配置——请在 Nomi 应用的模型接入里填入 apimart 的 API Key）" },
+    { name: "启用供应商的模型已退役", models: [model({})], renderer: "defer", main: "Model is retired: sora-2" },
+    { name: "模型停用", models: [{ ...text, enabled: false }], renderer: "pre-empt", main: "Model is not enabled: sora-2" },
+    { name: "启用模型登记为图像", models: [image], renderer: "defer", main: "Model kind mismatch: sora-2 (registered=image, requested=video)" },
+    { name: "错配且缺请求格式、缺凭据，画布先提示配置", missingKey: true, models: [image], renderer: "pre-empt", main: "Model kind mismatch: sora-2 (registered=image, requested=video)" },
+    { name: "启用模型别名命中、登记为文本", models: [alias], renderer: "defer", main: "Model kind mismatch: sora-2 (registered=text, requested=video)" },
+    { name: "别名命中停用模型", models: [{ ...alias, enabled: false }], renderer: "pre-empt", main: "Model is not enabled: sora-2" },
+    { name: "供应商停用、模型行缺失", vendorEnabled: false, models: [model({})], renderer: "pre-empt", main: "Vendor is not enabled: apimart" },
+    { name: "错配且缺凭据，画布先提示配置", missingKey: true, models: [text], renderer: "pre-empt", main: "Model kind mismatch: sora-2 (registered=text, requested=video)" },
   ];
 
-  for (const testCase of cases) {
-    it(testCase.name, async () => {
-      seed(testCase);
-      const renderer = await rendererVerdict();
-      const main = mainVerdict();
-      // 对等：渲染层放行 恰好当 执行侧说「已退役」。任何一边单独改判据，这一行就红。
-      expect({ renderer, retired: main.startsWith("Model is retired:") }).toEqual({
-        renderer: main.startsWith("Model is retired:") ? "defer" : "pre-empt",
-        retired: main.startsWith("Model is retired:"),
-      });
-    });
-  }
-
-  it("退役那一种：放行的节点身份一个字不改，执行侧给的正是退役签名", async () => {
-    seed({ models: [model({})] });
-    expect(await rendererVerdict()).toBe("defer");
-    expect(mainVerdict()).toBe("Model is retired: sora-2");
+  it.each(cases)("$name", async (testCase) => {
+    seed(testCase);
+    expect(mainVerdict()).toBe(testCase.main);
+    expect(await rendererVerdict()).toBe(testCase.renderer);
     expect(oldNode.meta).toMatchObject({ modelKey: "sora-2", modelVendor: "apimart" });
   });
 });
