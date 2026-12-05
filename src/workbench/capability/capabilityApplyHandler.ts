@@ -55,7 +55,7 @@ import { handOverShotsOp } from './productionHandOverShotsOp'
 import { HAND_OVER_SHOTS_OP } from '../../../electron/shared/contracts/canvasHandOver'
 import { CANVAS_SHOT_SETTLED_OP, parseCanvasShotSettledNotice } from '../../../electron/shared/canvas/canvasShotSettled'
 import { landObservedCanvasRun } from '../generationCanvas/runner/recoverTaskActions'
-import { extendAgentStoryboardDesign, patchAgentStoryboardDesign, upsertAgentStoryboardDesign } from '../creation/storyboard/agentStoryboardDesign'
+import { extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryboardDesign, upsertAgentStoryboardDesign } from '../creation/storyboard/agentStoryboardDesign'
 import { spendModelLine } from './spendCardModelLine'
 import { dedicatedSpendCardFor } from './spendCardByIntent'
 import { displayEditingPanelLayout, type EditingPanelLayoutPatch } from '../preview/editingPanelLayoutSlice'
@@ -323,6 +323,7 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
   if (op === 'director.preview-blocks') return directorPreviewBlocksOp(data)
   // Agent 付费卡 / 「直接生成」档把几镜交给画布（D2 第③步）：主进程记了交接、落好了节点，这里开同意并照画布批量那条路发。
   if (op === HAND_OVER_SHOTS_OP) return handOverShotsOp(data)
+  if (op === 'storyboard.has-design') return hasAgentStoryboardDesign(data)
   if (op === 'storyboard.upsert-design') return upsertAgentStoryboardDesign(data)
   if (op === 'storyboard.patch-design') return patchAgentStoryboardDesign(data)
   if (op === 'storyboard.extend-design') return extendAgentStoryboardDesign(data)

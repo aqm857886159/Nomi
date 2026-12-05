@@ -68,7 +68,7 @@ describe('selected storyboard · lane, renderer and external Agent receipt', () 
     }))
     const batch = vi.spyOn(rowActions, 'runStoryboardBatch').mockResolvedValue('declined')
     try {
-      const result = await presentStoryboardAuthoring({ candidate: { candidateId: 'c' } as Parameters<typeof presentStoryboardAuthoring>[0]['candidate'], sourceDocumentId: 'doc' },
+      const result = await presentStoryboardAuthoring('doc',
         PROJECT_ID, 'design', requested, async (_op, payload) => presentStoryboard(payload as Record<string, unknown>))
       expect(expected.error).toBeUndefined()
       expect(result.shots, 'external Agent final receipt from the real renderer').toEqual(expected.value)
