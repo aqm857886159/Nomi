@@ -77,7 +77,6 @@ export function NoTextModelRecoveryCard({
     setState('enabling')
     try {
       await upsertWorkbenchModelCatalogModel({ ...recoverable, kind: 'text', enabled: true })
-      window.dispatchEvent(new CustomEvent('nomi-model-catalog-changed'))
       setState('done')
       onResolved?.()
     } catch {

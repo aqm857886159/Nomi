@@ -87,3 +87,28 @@ export function snapshotBeforeMigration(parsed: CatalogState): CatalogState {
   }
   return parsed;
 }
+
+/**
+ * 只读保护（P1·修高版本静默降级根因）：写盘前先看磁盘当前文件的版本——若它高于本应用
+ * 理解的 CURRENT_CATALOG_VERSION，则**拒绝写回**（抛错），绝不把更新版应用写入的新字段
+ * 以当前形状压扁丢弃。保护设在唯一写盘 choke point，覆盖所有 upsert/delete/import，而非
+ * 逐函数堵症状。读路径不调它 → 高版本文件仍可读、可用。
+ */
+export function assertCatalogWritable(): void {
+  const outcome = readCatalogFile();
+  // 读不出来就绝不写回（本次会话只读）——我们不知道盘上那份是什么，盖掉它就是永久丢失。
+  // 账本只在这份文件重新读通时销账，所以一次损坏不会在同一次运行里被后续某个 upsert 洗掉。
+  const failure = configReadFailure(catalogPath());
+  if (outcome.status === "failed" || failure) {
+    throw new Error(
+      `[catalog] refusing to write: the catalog file could not be read (${failure?.reason ?? "unreadable"}: ${failure?.message ?? "unknown"}). ` +
+        `CATALOG_UNREADABLE_READ_ONLY — the existing file is left untouched${failure?.quarantinedPath ? ` (kept as ${failure.quarantinedPath})` : ""}.`,
+    );
+  }
+  const diskVersion = catalogIsNewerOnDisk(outcome);
+  if (diskVersion != null) {
+    throw new Error(
+      `[catalog] refusing to write: on-disk version ${diskVersion} > app version ${CURRENT_CATALOG_VERSION} (read-only to avoid silent downgrade). Update the app to edit this catalog.`,
+    );
+  }
+}

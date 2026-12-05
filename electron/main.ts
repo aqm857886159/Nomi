@@ -22,6 +22,7 @@ import {
   listModelCatalogModels,
   listModelCatalogVendors,
 } from "./catalog/catalogStore";
+import { installCatalogBroadcaster } from "./catalog/catalogBroadcast";
 import { projectRendererCatalogModel } from "./catalog/catalogModelAvailability";
 import { importRendererCatalogPackage, upsertRendererCatalogMapping, upsertRendererCatalogModel, upsertRendererCatalogVendor } from "./catalog/rendererCatalogMutation";
 import { registerAssetTransportIpc } from "./assetTransportIpc";
@@ -570,6 +571,7 @@ if (hasSingleInstanceLock)
   app
     .whenReady()
     .then(async () => {
+      installCatalogBroadcaster();
       setDesktopLocale(app.getLocale());
       ensureArtifactPreviewSecret();
       watchMcpProfiles();

@@ -18,6 +18,10 @@
     {
       "path": "src/config/modelCatalogCache.ts",
       "symbol": "peekChannelMappings"
+    },
+    {
+      "path": "src/config/modelCatalogCache.ts",
+      "symbol": "notifyModelOptionsRefresh"
     }
   ],
   "forbidden_derivations": [],
