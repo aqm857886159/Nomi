@@ -24,11 +24,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { reclaimAbandonedTestTemp } from './_test-temp.mjs'
+import { reclaimNote, terminateAndReclaim } from './_test-temp.mjs'
 import { recordBlockEvent } from './lib/blockEvents.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { resolvePullRequestBody } from './lib/prBody.mjs'
-import { killProcessTree, processTreeSpawnOptions } from './lib/processTree.mjs'
+import { processTreeSpawnOptions } from './lib/processTree.mjs'
 import { TEST_FILE } from './lib/scanGuardDetect.mjs'
 import { implementationFiles, touchesGateInputs } from './pre-push-gate-inputs.mjs'
 import { CI_ONLY, PARTIAL_LOCAL } from './pre-push-gate-table.mjs'
@@ -328,55 +328,6 @@ export const HOOK_TIMEOUT_MS = 600_000
 
 /** 仍在跑的子进程：{ child → { name, started } }，给整体超时点名并终止用。 */
 const running = new Map()
-
-/** 杀完以后最多等多久让整棵进程树真的退出（SIGKILL 整组实测 1–17 毫秒；等不到就不回收，留给下一次分配）。 */
-const TREE_GONE_WAIT_MS = 5_000
-const TREE_GONE_POLL_MS = 10
-
-/**
- * 这棵进程树退干净了吗？POSIX 子进程自成进程组（processTreeSpawnOptions），组里只要还剩一个成员（含还没被收尸的僵尸）
- * kill(-pgid, 0) 就不报 ESRCH；Windows 没有进程组，只看组长。
- */
-async function treeGone(child, waitMs) {
-  const pid = child?.pid
-  if (!pid) return true
-  const target = process.platform === 'win32' ? pid : -pid
-  const giveUp = Date.now() + waitMs
-  for (;;) {
-    try {
-      process.kill(target, 0)
-    } catch (error) {
-      if (error?.code === 'ESRCH') return true
-    }
-    if (Date.now() >= giveUp) return false
-    await new Promise((resolve) => setTimeout(resolve, TREE_GONE_POLL_MS))
-  }
-}
-
-/**
- * 终止进程树 → 等它们真的没了 → 回收被杀进程留下的测试临时目录。单门超时与整体超时两处都只走这一个口子（结构测试守着：
- * 本文件里 killProcessTree 的每一处调用都在这里）。
- *
- * 为什么杀的一方要收：被 SIGKILL 的进程跑不了 _test-temp.mjs 的退出钩子，它建的目录（pre-push-contracts.node-test.mjs 整仓克隆 0.85G）
- * 就留在系统临时目录里——10-24 到 10-28 漏了 10 份、约 8.6G。目录名带创建者的进程号，所以这里调的就是 _test-temp.mjs 的同一个回收函数，
- * 不另写判据。创建目录的往往是被杀进程的后代（node --test 再起文件子进程），runner 只认识组长，所以不按组长的进程号点名，
- * 而是等整组退干净后回收「创建者已死」的全部目录。必须先等：SIGKILL 刚发出去时进程还没真的死（实测 40 次里 40 次
- * 孙进程与僵尸组长都还「活着」），此刻回收会把它们的目录当成还有人要。
- * 前提：runner 与被杀的子进程共用同一个临时根——runNode 只加门岗自己的环境变量，从不改 TMPDIR / TEMP / TMP；
- * 子进程自己换了临时根的，那个根里的目录留给它的下一次分配时回收。
- * 杀其它进程树的入口（git-hook 分发器、git-delivery 等）不在这里改：它们留下的目录由下一个进程第一次分配时回收。
- */
-export async function terminateAndReclaim(children) {
-  for (const child of children) killProcessTree(child, 'SIGKILL')
-  const gone = (await Promise.all(children.map((child) => treeGone(child, TREE_GONE_WAIT_MS)))).every(Boolean)
-  return { reclaimed: reclaimAbandonedTestTemp(), gone }
-}
-
-/** 超时输出末尾追加的一句：回收了几个；有进程树没退出就如实说「留给下一次」。 */
-const reclaimNote = ({ reclaimed, gone }) => [
-  reclaimed.length > 0 ? `；已回收 ${reclaimed.length} 个被杀进程留下的临时目录` : '',
-  gone ? '' : `；有进程树 ${TREE_GONE_WAIT_MS / 1000} 秒内没退出，它们的临时目录留给下一次分配时回收`,
-].join('')
 
 export function runNode(argv, env = {}, { timeoutMs = GATE_TIMEOUT_MS, name = argv.join(' ') } = {}) {
   return new Promise((resolve) => {

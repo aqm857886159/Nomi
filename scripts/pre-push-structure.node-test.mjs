@@ -397,26 +397,33 @@ test('结构：scripts/ 里 spawn 出来的子进程统一走 processTree；直�
   assert.match(helper, /taskkill.*\/T.*\/F/s, 'Windows 必须保留 taskkill /T /F')
 })
 
-test('结构：pre-push-contracts.mjs 里每一处 killProcessTree( 都在 terminateAndReclaim 里，单门超时与整体超时各走它一次——杀进程的一方收它留下的目录，不留直接杀的口子', () => {
-  const file = 'scripts/pre-push-contracts.mjs'
-  const ast = ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest, true)
-  const enclosingFunction = (node) => {
-    for (let current = node.parent; current; current = current.parent) if (ts.isFunctionDeclaration(current) && current.name) return current.name.text
-    return null
-  }
-  const kills = []
-  const terminations = []
-  const visit = (node) => {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
-      if (node.expression.text === 'killProcessTree') kills.push(enclosingFunction(node))
-      if (node.expression.text === 'terminateAndReclaim') terminations.push(enclosingFunction(node))
+test('结构：杀进程树只在临时目录主人 _test-temp.mjs 的 terminateAndReclaim 里；推送前门岗一处直接杀都没有，单门超时与整体超时各经它一次', () => {
+  // 2026-12-05 起杀后回收归临时目录的唯一主人（复盘 docs/engineering/direction-checks/2026-12-05-pre-push-timeout-soft-pass.md）。
+  const callsIn = (file) => {
+    const ast = ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest, true)
+    const enclosingFunction = (node) => {
+      for (let current = node.parent; current; current = current.parent) if (ts.isFunctionDeclaration(current) && current.name) return current.name.text
+      return null
     }
-    ts.forEachChild(node, visit)
+    const kills = []
+    const terminations = []
+    const visit = (node) => {
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+        if (node.expression.text === 'killProcessTree') kills.push(enclosingFunction(node))
+        if (node.expression.text === 'terminateAndReclaim') terminations.push(enclosingFunction(node))
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(ast)
+    return { kills, terminations }
   }
-  visit(ast)
-  assert.ok(kills.length > 0, '没找到 killProcessTree 的调用：结构变了，这条测试要跟着改')
-  assert.deepEqual([...new Set(kills)], ['terminateAndReclaim'], `直接杀进程树、不经 terminateAndReclaim 的口子：${JSON.stringify(kills)}`)
-  assert.deepEqual(terminations.sort(), ['runNode', 'runWithDeadline'], '单门超时（runNode）与整体超时（runWithDeadline）都要走 terminateAndReclaim')
+  const owner = callsIn('scripts/_test-temp.mjs')
+  assert.ok(owner.kills.length > 0, '没找到 killProcessTree 的调用：结构变了，这条测试要跟着改')
+  assert.deepEqual([...new Set(owner.kills)], ['terminateAndReclaim'], `主人里直接杀进程树、不经 terminateAndReclaim 的口子：${JSON.stringify(owner.kills)}`)
+  const runner = callsIn('scripts/pre-push-contracts.mjs')
+  assert.deepEqual(runner.kills, [], '推送前门岗不许自己杀进程树（杀了就得收，收归临时目录主人）')
+  assert.deepEqual(runner.terminations.sort(), ['runNode', 'runWithDeadline'], '单门超时（runNode）与整体超时（runWithDeadline）都要走 terminateAndReclaim')
+  assert.doesNotMatch(read('scripts/pre-push-contracts.mjs'), /function treeGone|terminateAndReclaim\s*\(children\)\s*\{/, '杀后回收的实现不许回到门岗里')
 })
 
 test('必红：钩子环境里的 GIT_DIR / GIT_INDEX_FILE 等不传给门岗与测试子进程（10-10 测试的 git init 把真仓库改成 bare）', async () => {
