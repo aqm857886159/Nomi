@@ -248,7 +248,7 @@ export function chooseTextModel(
  * 所以这条路径**没有新增**任何 safeStorage 往返；旧注释里「首屏绝不触碰钥匙串」在那行落地之后就已不成立。
  *
  * `preferImageInput`：本轮要喂图时传 true，按读图三态排（imageInputRank → modelImageInputSupport：
- * 声明能读的如 gemini-3.5-flash 第一，没声明的自配行其次，声明不能 / 内置纯文本种子最后）。
+ * 声明能读的如 gemini-3.8-flash 第一，没声明的自配行其次，声明不能 / 内置纯文本种子最后）。
  * 默认 false，既有调用方行为完全不变——无偏好时仍按「像不像通用对话模型」排序，
  * 把 vision/preview 降到末尾（它们常发不可靠的 tool_use，agent 主控要避开）。
  * 视频拆解读帧、浏览器「画面复刻」都要靠这个偏好选到读图脑（否则默认脑是 deepseek，读不了图）。

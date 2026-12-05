@@ -197,9 +197,9 @@ function buildUiDriver({ appRef, winRef, profile, samplePath, loopback }) {
     if (step.action === 'selectModel') {
       const panel = await openAgent(win)
       await panel.locator(COMPOSER_MODEL).click()
-      const identity = loopback ? `${FIXTURE_VENDOR}/${FIXTURE_MODEL}` : 'apimart/gemini-3.5-flash'
+      const identity = loopback ? `${FIXTURE_VENDOR}/${FIXTURE_MODEL}` : 'apimart/gemini-3.8-flash'
       // v4 的模型弹层每行只有显示名，没有身份串挂点——按名字点，身份仍记在 evidence 里。
-      const modelLabel = loopback ? FIXTURE_MODEL_LABEL : 'gemini-3.5-flash'
+      const modelLabel = loopback ? FIXTURE_MODEL_LABEL : 'gemini-3.8-flash'
       const item = panel.locator(MODEL_POPOVER).getByRole('button', { name: new RegExp(modelLabel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).first()
       await item.waitFor({ state: 'visible', timeout: 10_000 })
       await item.click()

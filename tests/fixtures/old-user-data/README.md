@@ -83,6 +83,7 @@
 | 目录 | 谁落的 | 怎么落的 | 里面有什么 |
 |---|---|---|---|
 | `canvas/v0.24.1-mode-nodes` | 0.24.1 | 在 0.24.1 的导出里跑 `generators/zzCanvasModeGen.ts.txt`：真实的 `addNode` / `connectNodes` / `updateNode` + `applyArchetypeModeSwitch`（参数面板点分段）/ `copySelectedNodes` + `pasteNodes` / `disconnectEdge`，Agent 计划写入用 0.24.1 的 `buildPlannedNodeMeta`，最后 `readDocumentSnapshot()` 取存盘片段 | `canvas.json`（= 项目文件 `payload.generationCanvas`，原样）、`manifest.json`（每个节点在 0.24.1 里创作者怎么操作得到的 + 0.24.1 自己读它读出的方式 / 任务种类 / 钮状态） |
+| `canvas/v0.24.1-retired-model-nodes` | 0.24.1 | 在 0.24.1 的导出里跑 `generators/zzRetiredModelNodesGen.ts.txt`：真实的 `addNode` + `ensureArchetypeNodeMeta` + `updateNode`，给节点选 2026-12-05 下架的 APIMart 模型（Nano Banana 第一代、Suno V5.5、Suno Sounds V5.5），`readDocumentSnapshot()` 取存盘片段 | `canvas.json`、`manifest.json`（每个节点选了哪个模型）。依赖照上面「重生成」的做法借主线 `node_modules`。`src/workbench/generationCanvas/store/retiredModelNodes.oldUser.test.ts` 读它 |
 
 13 个生成节点：设计卡「生成方式按输入现算」★1c 的 8 种（`dc1`…`dc8`，其中 ⑥ 拆成 Agent 写改图 `dc6` 和 Agent 写首尾帧 `dc6b`）+ 4 个对照（`ctrl-*`：文生图无图、改图有图、文生视频、首帧有首帧），外加它们连着的来源图节点。节点 id 里的时间 / 随机数在生成时固定住了，重生成输出逐字节一致。分镜落地（`electron/` 里的 `multiShotCanvasLanding`）没有单独跑：它和 Agent 计划写的是同一份 meta 形状（`buildPlannedNodeMeta`），这里用后者。
 

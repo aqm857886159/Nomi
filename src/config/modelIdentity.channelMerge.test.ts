@@ -54,7 +54,7 @@ const MERGED: ReadonlyArray<{ kind: Kind; canonicalId: string; label: string; pr
   { kind: 'video', canonicalId: 'happyhorse 1.0', label: 'HappyHorse 1.0', providers: ['kie:happyhorse', 'runway:happyhorse_1_0'] },
   { kind: 'image', canonicalId: 'gpt image 2', label: 'GPT Image 2', providers: ['kie:gpt-image-2-text-to-image', 'kie:gpt-image-2-image-to-image', 'apimart:gpt-image-2', 'runninghub:rhart-image-g-2-official', 'runway:gpt_image_2'] },
   { kind: 'image', canonicalId: 'nano banana 2', label: 'Nano Banana 2', providers: ['kie:nano-banana-2', 'apimart:gemini-3.1-flash-image-preview', 'fal:fal-ai/nano-banana-2', 'runway:gemini_image3.1_flash'] },
-  { kind: 'image', canonicalId: 'nano banana', label: 'Nano Banana', providers: ['kie:nano-banana', 'apimart:gemini-2.5-flash-image-preview', 'runninghub:rhart-image-v1', 'runway:gemini_2.5_flash'] },
+  { kind: 'image', canonicalId: 'nano banana', label: 'Nano Banana', providers: ['kie:nano-banana', 'runninghub:rhart-image-v1', 'runway:gemini_2.5_flash'] },
   { kind: 'image', canonicalId: 'seedream 5.0 pro', label: 'Seedream 5.0 Pro', providers: ['kie:seedream/5-pro-text-to-image', 'apimart:doubao-seedream-5-0-pro', 'volcengine:doubao-seedream-5-0-pro-260628', 'fal:bytedance/seedream/v5/pro', 'runway:seedream5_pro'] },
   { kind: 'image', canonicalId: 'seedream 5.0 lite', label: 'Seedream 5.0 Lite', providers: ['kie:seedream/5-lite-text-to-image', 'volcengine:doubao-seedream-5-0-260128', 'runway:seedream5_lite'] },
   { kind: 'audio', canonicalId: 'eleven v3', label: 'Eleven v3', providers: ['elevenlabs:eleven_v3', 'runway:eleven_v3'] },

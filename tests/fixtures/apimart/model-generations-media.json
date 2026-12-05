@@ -1,5 +1,5 @@
 {
-  "rule": "用户 2026-11-07：最新代和上一代都对新节点可用（不是 legacy）；只有更老的代才 legacy。",
+  "rule": "用户 2026-11-07：最新代和上一代都对新节点可用（不是 legacy）；只有更老的代才 legacy。retired = 已下架（electron/shared/modelRetirement.ts，2026-12-05 用户拍板），不再在目录里。",
   "families": [
     {
       "family": "seedance",
@@ -50,7 +50,8 @@
       "source": "docs/plan/2026-11-07-catalog-media.md",
       "latest": ["gemini-nano-banana-2.1", "gemini-nano-banana-2.1-ext", "gemini-3.1-flash-lite-image", "gemini-3.1-flash-lite-image-ext"],
       "previous": ["gemini-3.1-flash-image-preview", "nano-banana-2"],
-      "older": ["nano-banana", "gemini_2.5_flash", "gemini-2.5-flash-image-preview"],
+      "older": ["nano-banana", "gemini_2.5_flash"],
+      "retired": ["gemini-2.5-flash-image-preview"],
       "note": "2.1 是最新，Nano Banana 2 是上一代，第一代才是旧代"
     },
     {

@@ -137,7 +137,6 @@ const FLAGSHIP_MODEL_KEYS = new Set([
 ]);
 
 const VALUE_MODEL_KEYS = new Set([
-  "deepseek-v4-flash",
   "nano-banana-2-lite",
   "seedream/5-lite-text-to-image",
   "doubao-seedream-5-0-260128",
@@ -160,7 +159,6 @@ const VALUE_MODEL_KEYS = new Set([
 const LEGACY_MODEL_KEYS = new Set([
   "doubao-seedream-4-0-250828",
   "nano-banana",
-  "gemini-2.5-flash-image-preview",
   "rhart-image-v1",
   "gemini_2.5_flash",
   "agnes-2.0-flash",

@@ -18,8 +18,8 @@ import {
 import { switchAppLocale } from './_permissionTiersPaidSteps.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
-const BRAIN_MODEL = 'deepseek-v4-flash'
-const BRAIN_LABEL = 'DeepSeek V4 Flash'
+const BRAIN_MODEL = 'deepseek-v4.1-flash'
+const BRAIN_LABEL = 'DeepSeek V4.1 Flash'
 const CANARY = 'S4_CANARY：只回一句话。'
 const CANARY_REPLY = 'S4_CANARY_OK'
 const ASK = 'S4_BALANCE：再回一句话。'
