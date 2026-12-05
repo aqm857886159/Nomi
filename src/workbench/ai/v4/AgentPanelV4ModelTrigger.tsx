@@ -54,9 +54,11 @@ export function V4ModelTrigger({
   const [head, tail] = splitModelName(name)
   const level = visibleThinkingLevel(thinking)
   const levelText = level ? t(THINKING_SHORT_KEYS[level]) : undefined
+  // 读屏和悬停都读完整名字：家族名可能整段不画（「Sonnet 5.5 · XHigh」），钮里露出的字不全。
+  const fullLabel = modelLabel ? (levelText ? `${modelLabel} · ${levelText}` : modelLabel) : undefined
   const familyRef = React.useRef<HTMLSpanElement>(null)
   const [familyShown, setFamilyShown] = React.useState(true)
-  // 钮、家族名、空档任一变宽变窄都重判；换模型时在 layout effect 里先判一次，上屏前就定好，不先闪一个残字。
+  // 钮、家族名、空档任一变宽变窄都重判；换模型或只换档时在 layout effect 里先判一次，上屏前就定好，不先闪一个残字。
   React.useLayoutEffect(() => {
     const family = familyRef.current
     // 只在真浏览器里量（测试渲染器给的不是 DOM 节点）；量不了就照常画家族名。
@@ -75,13 +77,14 @@ export function V4ModelTrigger({
     const observer = new ResizeObserver(decide)
     for (const element of [family, button, spare]) observer.observe(element)
     return () => observer.disconnect()
-  }, [head, tail])
+  }, [head, tail, levelText])
   return (
     <V4Row as="button"
       type="button"
       onClick={onToggle}
       aria-expanded={open}
-      title={modelLabel ? (levelText ? `${modelLabel} · ${levelText}` : modelLabel) : undefined}
+      title={fullLabel}
+      aria-label={fullLabel}
       style={{ maxWidth: MODEL_TRIGGER_MAX_WIDTH }}
       className="h-7 min-w-14 shrink gap-0.5 whitespace-nowrap rounded-nomi-sm px-0.5 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05"
       data-v4-control="model"

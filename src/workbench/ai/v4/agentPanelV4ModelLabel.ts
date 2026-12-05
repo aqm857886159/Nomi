@@ -31,7 +31,8 @@ export function compactModelLabel(label: string): string {
 /**
  * 名字拆成「家族名 + 其余」（DeepSeek | V4.1 Flash）。挤的时候家族名先让，版本和型号最后让：
  * 同一家族里分彼此的是后面那截——12-05 真组件量过，按末尾一个词拆时 300 宽下「DeepSeek V4.1 Flash」和
- * 「DeepSeek V4 Flash」都成了「DeepSee… Flash」。后半截带着前导空格，读屏和文字内容仍是完整的名字。
+ * 「DeepSeek V4 Flash」都成了「DeepSee… Flash」。后半截带着前导空格；家族名可能整段不画（showModelFamily），
+ * 所以读屏靠钮上的 aria-label 读完整名字，不靠钮里露出的字。
  */
 export function splitModelName(name: string): readonly [family: string, rest: string] {
   const at = name.indexOf(' ')
