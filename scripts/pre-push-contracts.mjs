@@ -24,13 +24,14 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { reclaimAbandonedTestTemp } from './_test-temp.mjs'
+import { reclaimNote, terminateAndReclaim } from './_test-temp.mjs'
 import { recordBlockEvent } from './lib/blockEvents.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { resolvePullRequestBody } from './lib/prBody.mjs'
-import { killProcessTree, processTreeSpawnOptions } from './lib/processTree.mjs'
+import { processTreeSpawnOptions } from './lib/processTree.mjs'
 import { TEST_FILE } from './lib/scanGuardDetect.mjs'
 import { implementationFiles, touchesGateInputs } from './pre-push-gate-inputs.mjs'
+import { CHANGED_PATHS_ENV as TYPECHECK_CHANGED_PATHS_ENV } from './typecheck.mjs'
 import { CI_ONLY, PARTIAL_LOCAL } from './pre-push-gate-table.mjs'
 import { RELATED_TESTS_GATE, SOURCE_FILE, relatedTests, runRelatedTests } from './pre-push-related-tests.mjs'
 import { SCAN_GUARDS, SCAN_GUARDS_GATE, SCAN_MODULES, moduleScanGuards, touchesScanGuard } from './pre-push-scan-guards.mjs'
@@ -178,8 +179,9 @@ function scanGuardBatch(files, nodeTests = false) {
 export const SCAN_TESTS = Object.freeze([
   // 设计实验室的纯 node 结构检查（#1145 在 CI 才撞到 mirrors 行号越界）；完整的 check:design-lab（tsc + 像素比对 + python 锁）留在 CI
   { name: 'check:design-lab-mirrors', argv: ['scripts/check-design-lab.mjs', '--mirrors-only'], rerun: 'node scripts/check-design-lab.mjs --mirrors-only', when: (files) => touchesGateInputs('check:design-lab-mirrors', files) },
-  // 整库类型检查（10-09 #1137 合 main 后 3 处 TS2345，推送前不跑 typecheck）：增量模式复用 node_modules/.cache/nomi-typecheck 的缓存，首次约 100 秒、之后约 30 秒；最慢，排在任务队列最前
-  { name: 'typecheck', softTimeout: true, argv: ['scripts/typecheck.mjs', '--incremental'], rerun: 'node scripts/typecheck.mjs --incremental', when: (files) => touchesGateInputs('typecheck', files) },
+  // 整库类型检查（10-09 #1137 合 main 后 3 处 TS2345，推送前不跑 typecheck）：增量模式复用 node_modules/.cache/nomi-typecheck 的缓存，首次约 100 秒、之后约 30 秒；最慢，排在任务队列最前。
+  // 2026-12-05 起只跑被改动碰到的那几份（envFor 把改动交给 typecheck.mjs 的 typecheckJobsFor 挑），超时照实报「结果未知」、不放行
+  { name: 'typecheck', argv: ['scripts/typecheck.mjs', '--incremental'], envFor: (files) => (files === null ? {} : { [TYPECHECK_CHANGED_PATHS_ENV]: JSON.stringify(files) }), rerun: 'node scripts/typecheck.mjs --incremental（只想重跑这次挑中的几份：用上面输出里「单独重跑这几份」那一行）', when: (files) => touchesGateInputs('typecheck', files) },
   { name: 'test:temp-helper', argv: ['--test', 'scripts/check-test-temp-static.node-test.mjs', 'scripts/_test-temp.node-test.mjs'], rerun: 'node --test scripts/check-test-temp-static.node-test.mjs scripts/_test-temp.node-test.mjs', when: (files) => touchesGateInputs('test:temp-helper', files) },
   { name: 'check:test-copy-literals', argv: ['scripts/check-test-copy-literals.mjs'], rerun: 'node scripts/check-test-copy-literals.mjs', when: (files) => touchesGateInputs('check:test-copy-literals', files) },
   { name: 'test:control-contract', argv: [VITEST_ENTRY, 'run', 'scripts/check-control-contract.test.mjs'], rerun: 'node node_modules/vitest/vitest.mjs run scripts/check-control-contract.test.mjs', when: (files) => touchesGateInputs('test:control-contract', files) },
@@ -329,55 +331,6 @@ export const HOOK_TIMEOUT_MS = 600_000
 /** 仍在跑的子进程：{ child → { name, started } }，给整体超时点名并终止用。 */
 const running = new Map()
 
-/** 杀完以后最多等多久让整棵进程树真的退出（SIGKILL 整组实测 1–17 毫秒；等不到就不回收，留给下一次分配）。 */
-const TREE_GONE_WAIT_MS = 5_000
-const TREE_GONE_POLL_MS = 10
-
-/**
- * 这棵进程树退干净了吗？POSIX 子进程自成进程组（processTreeSpawnOptions），组里只要还剩一个成员（含还没被收尸的僵尸）
- * kill(-pgid, 0) 就不报 ESRCH；Windows 没有进程组，只看组长。
- */
-async function treeGone(child, waitMs) {
-  const pid = child?.pid
-  if (!pid) return true
-  const target = process.platform === 'win32' ? pid : -pid
-  const giveUp = Date.now() + waitMs
-  for (;;) {
-    try {
-      process.kill(target, 0)
-    } catch (error) {
-      if (error?.code === 'ESRCH') return true
-    }
-    if (Date.now() >= giveUp) return false
-    await new Promise((resolve) => setTimeout(resolve, TREE_GONE_POLL_MS))
-  }
-}
-
-/**
- * 终止进程树 → 等它们真的没了 → 回收被杀进程留下的测试临时目录。单门超时与整体超时两处都只走这一个口子（结构测试守着：
- * 本文件里 killProcessTree 的每一处调用都在这里）。
- *
- * 为什么杀的一方要收：被 SIGKILL 的进程跑不了 _test-temp.mjs 的退出钩子，它建的目录（pre-push-contracts.node-test.mjs 整仓克隆 0.85G）
- * 就留在系统临时目录里——10-24 到 10-28 漏了 10 份、约 8.6G。目录名带创建者的进程号，所以这里调的就是 _test-temp.mjs 的同一个回收函数，
- * 不另写判据。创建目录的往往是被杀进程的后代（node --test 再起文件子进程），runner 只认识组长，所以不按组长的进程号点名，
- * 而是等整组退干净后回收「创建者已死」的全部目录。必须先等：SIGKILL 刚发出去时进程还没真的死（实测 40 次里 40 次
- * 孙进程与僵尸组长都还「活着」），此刻回收会把它们的目录当成还有人要。
- * 前提：runner 与被杀的子进程共用同一个临时根——runNode 只加门岗自己的环境变量，从不改 TMPDIR / TEMP / TMP；
- * 子进程自己换了临时根的，那个根里的目录留给它的下一次分配时回收。
- * 杀其它进程树的入口（git-hook 分发器、git-delivery 等）不在这里改：它们留下的目录由下一个进程第一次分配时回收。
- */
-export async function terminateAndReclaim(children) {
-  for (const child of children) killProcessTree(child, 'SIGKILL')
-  const gone = (await Promise.all(children.map((child) => treeGone(child, TREE_GONE_WAIT_MS)))).every(Boolean)
-  return { reclaimed: reclaimAbandonedTestTemp(), gone }
-}
-
-/** 超时输出末尾追加的一句：回收了几个；有进程树没退出就如实说「留给下一次」。 */
-const reclaimNote = ({ reclaimed, gone }) => [
-  reclaimed.length > 0 ? `；已回收 ${reclaimed.length} 个被杀进程留下的临时目录` : '',
-  gone ? '' : `；有进程树 ${TREE_GONE_WAIT_MS / 1000} 秒内没退出，它们的临时目录留给下一次分配时回收`,
-].join('')
-
 export function runNode(argv, env = {}, { timeoutMs = GATE_TIMEOUT_MS, name = argv.join(' ') } = {}) {
   return new Promise((resolve) => {
     const started = Date.now()
@@ -404,24 +357,14 @@ export function runNode(argv, env = {}, { timeoutMs = GATE_TIMEOUT_MS, name = ar
       timedOut = true
       running.delete(child) // 它已经归这一处收尾，整体超时不要再对它发第二次杀
       const notice = `[pre-push] 超时：${name} 跑了 ${((Date.now() - started) / 1000).toFixed(1)} 秒仍未结束（上限 ${timeoutMs / 1000} 秒），已终止`
-      // 收尾期间 close 事件会先到（被杀的进程 status 为 null → 1），所以用 timedOut 挡住它改写结果；状态码恒为 124（softenTimeout 认它）
-      terminateAndReclaim([child]).then((outcome) => finish({ status: 124, output: `${output}\n${notice}${reclaimNote(outcome)}`, ms: Date.now() - started }))
+      // 收尾期间 close 事件会先到（被杀的进程 status 为 null → 1），所以用 timedOut 挡住它改写结果；状态码恒为 124（formatSummary 照实报「超时，结果未知」，不放行）
+      terminateAndReclaim([child]).then((outcome) => finish({ status: TIMED_OUT, output: `${output}\n${notice}${reclaimNote(outcome)}`, ms: Date.now() - started }))
     }, timeoutMs)
     child.stdout.on('data', (chunk) => { output += chunk })
     child.stderr.on('data', (chunk) => { output += chunk })
     child.on('error', (error) => { if (!timedOut) finish({ status: 1, output: `${output}${error.message}`, ms: Date.now() - started }) })
     child.on('close', (status) => { if (!timedOut) finish({ status: status ?? 1, output, ms: Date.now() - started }) })
   })
-}
-
-/**
- * 冷缓存才慢的门（softTimeout：typecheck 合 main 后增量缓存是冷的，首次约 100 秒以上，机器忙时超过单门上限）：
- * 超时 = 「本机没跑完」，不是「检查没过」——不拦推送，如实写明没跑完、CI 会跑。其它门挂住照旧按红处理。
- * 10-10 实证：合 origin/main 后第一次推送 typecheck 240.5 秒被当红拦下，重推同一提交就过了。
- */
-export function softenTimeout(scan, result) {
-  if (!scan.softTimeout || result.status !== 124) return result
-  return { ...result, status: 0, note: `${scan.name} 本机没跑完（超时，多半是增量缓存冷），CI 会跑；再推一次通常就热了` }
 }
 
 /** 简单并发池：按顺序启动，最多 limit 个同时跑。 */
@@ -469,17 +412,58 @@ export const rerunCommand = (name) => {
   return scan ? scan.rerun : `pnpm run ${name}`
 }
 
+/** runNode 超时恒给 124：那道门**结果未知**——既不是「过了」也不是「没过」，照实这么写，但同样不放行（复盘 2026-12-05）。 */
+export const TIMED_OUT = 124
+
+const markOf = (result) => (result.status === 0 ? '✅' : result.status === TIMED_OUT ? '⏱' : '✖')
+const verdictOf = (result) => (result.status === TIMED_OUT ? ' 超时，结果未知（没跑完，不放行）' : '')
+
 export function formatSummary(results) {
   const failed = results.filter((result) => result.status !== 0)
   const out = []
-  for (const result of results) out.push(`[pre-push] ${result.status === 0 ? '✅' : '✖'} ${result.name}（${(result.ms / 1000).toFixed(1)}s）${result.note ? ` ${result.note}` : ''}`)
+  for (const result of results) out.push(`[pre-push] ${markOf(result)} ${result.name}（${(result.ms / 1000).toFixed(1)}s）${verdictOf(result)}${result.note ? ` ${result.note}` : ''}`)
   if (failed.length === 0) return { text: out.join('\n'), failed }
   out.push('')
-  for (const result of failed) out.push(`──── ✖ ${result.name} ────`, tail(result.output, FAILURE_TAIL_LINES), '')
-  out.push(`[pre-push] BLOCKED：${failed.length} 项没过：${failed.map((result) => result.name).join('、')}`)
-  out.push('先在本机改好（这些都是几秒到几十秒的事），别推出去换一轮 40 分钟的 CI。单独重跑失败的那道：')
+  for (const result of failed) out.push(`──── ${markOf(result)} ${result.name} ────`, tail(result.output, FAILURE_TAIL_LINES), '')
+  const red = failed.filter((result) => result.status !== TIMED_OUT)
+  const unknown = failed.filter((result) => result.status === TIMED_OUT)
+  out.push(`[pre-push] BLOCKED：${[
+    red.length ? `${red.length} 项没过：${red.map((result) => result.name).join('、')}` : '',
+    unknown.length ? `${unknown.length} 项超时，结果未知：${unknown.map((result) => result.name).join('、')}` : '',
+  ].filter(Boolean).join('；')}`)
+  out.push('先在本机改好或跑完（这些都是几秒到几十秒的事），别推出去换一轮 40 分钟的 CI。单独重跑那一道：')
   for (const result of failed) out.push(`  ${rerunCommand(result.name)}`)
   return { text: out.join('\n'), failed }
+}
+
+/**
+ * 跑一道扫描型门岗（SCAN_TESTS 的一项），结果原样交回：超时就是 TIMED_OUT（124），这里不改判——
+ * 2026-12-05 以前 typecheck 在这一步被「软超时」改判成 0（#1799 的 TS2345 因此漏到 CI）。timeoutMs 只给测试注入。
+ */
+export async function runScanTest(scan, files, { argv = scan.argvFor ? scan.argvFor(files) : scan.argv, timeoutMs = GATE_TIMEOUT_MS } = {}) {
+  return { name: scan.name, ...(await runNode(argv, scan.envFor?.(files) ?? {}, { name: scan.name, timeoutMs })) }
+}
+
+/**
+ * 相关单测这一道门。挑不出来（算不出改动 / 挑选报错）= 结果未知，非零拦下并说清原因和怎么重跑——
+ * 不许写「CI 会跑」当通过（2026-12-06 同类收口，见 direction-checks/2026-12-05-pre-push-timeout-soft-pass.md）。
+ * 算不出改动时 typecheck 等门已经全量跑（selectedGates(null) 全选、typecheck 不带改动清单 = 五份全跑）；
+ * 相关单测没有「全量」可退（全量单测是 CI 的几个分片，本机钩子跑不完），所以只能如实拦下。
+ * select / run 只给测试注入。
+ */
+export async function runRelatedGate(files, selected, { select = relatedTests, run = runRelatedTests } = {}) {
+  const name = RELATED_TESTS_GATE.name
+  if (files === null) {
+    return { name, status: 1, output: '', ms: 0, note: '算不出 origin/main...HEAD 的改动，相关单测无从挑选，结果未知（全量单测本机跑不完，不放行）。先 git fetch origin main，再重新推送' }
+  }
+  try {
+    // 只排除「这次真会由别的门岗跑」的测试：没被选中的扫描门岗不能连带吞掉相关单测对它的挑选
+    const exclude = new Set(SCAN_TESTS.filter((scan) => selected.has(scan.name)).flatMap((scan) => (scan.argvFor ? scan.argvFor(files).slice(2) : gateEntryFiles(scan.name))))
+    const selection = select(files, { root: repoRoot, exclude })
+    return await run(selection, runNode)
+  } catch (error) {
+    return { name, status: 1, output: String(error?.stack ?? error), ms: 0, note: `挑相关单测失败（${String(error?.message ?? error).split(/\r?\n/)[0]}），相关单测没跑，结果未知，不放行。修好挑选后重推；只想先看这次会挑中哪些：node -e "import('./scripts/pre-push-related-tests.mjs').then(m=>console.log(m.relatedTests(<改动文件数组>)))"` }
+  }
 }
 
 export async function main(argv = process.argv.slice(2), { stdinText = null, hookTimeoutMs = HOOK_TIMEOUT_MS } = {}) {
@@ -548,7 +532,7 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
     const argv = scan.argvFor ? scan.argvFor(files) : scan.argv
     const batch = scan.argvFor ? argv.length - 2 : 0
     const task = async () => {
-      const result = softenTimeout(scan, { name: scan.name, ...(await runNode(argv, {}, { name: scan.name })) })
+      const result = await runScanTest(scan, files, { argv })
       if (batch === 0) return result
       if (result.status === 0) return { ...result, note: `${batch} 个扫描型守卫测试一个进程批量跑` }
       return { ...result, output: [result.output, failedGuardSummary(result.output, argv.slice(2))].join('\n') }
@@ -557,17 +541,8 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
     else tasks.push(task)
   }
   if (selected.has(RELATED_TESTS_GATE.name)) {
-    // 相关单测：最慢的一路之一，排在队列前面；选不出（算不出改动）或 git 出错都如实说「没跑」，不当通过
-    tasks.unshift(async () => {
-      if (files === null) return { name: RELATED_TESTS_GATE.name, status: 0, output: '', ms: 0, note: '算不出改动，相关单测没挑，CI 会跑' }
-      try {
-        // 只排除「这次真会由别的门岗跑」的测试：没被选中的扫描门岗不能连带吞掉相关单测对它的挑选
-        const exclude = new Set(SCAN_TESTS.filter((scan) => selected.has(scan.name)).flatMap((scan) => (scan.argvFor ? scan.argvFor(files).slice(2) : gateEntryFiles(scan.name))))
-        return await runRelatedTests(relatedTests(files, { root: repoRoot, exclude }), runNode)
-      } catch (error) {
-        return { name: RELATED_TESTS_GATE.name, status: 0, output: '', ms: 0, note: `挑相关单测失败（${String(error.message).split(/\r?\n/)[0]}），相关单测没跑，CI 会跑` }
-      }
-    })
+    // 相关单测：最慢的一路之一，排在队列前面
+    tasks.unshift(() => runRelatedGate(files, selected))
   }
   if (selected.has(LINT_GATE.name)) {
     tasks.push(async () => ({ name: LINT_GATE.name, ...(await runNode([path.join(repoRoot, LINT_GATE.script)], {}, { name: LINT_GATE.name })) }))

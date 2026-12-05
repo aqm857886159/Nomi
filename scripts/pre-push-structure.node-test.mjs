@@ -32,15 +32,16 @@ import {
   TAG_IN_MAIN_NOTICE,
   failedGuardSummary,
   formatSummary,
+  runScanTest,
   gateCommands,
   gateEntryFiles,
   parsePushRefs,
   pushDecision,
   runNode,
+  runRelatedGate,
   runWithDeadline,
   scanGuardsToRun,
   selectGates,
-  softenTimeout,
 } from './pre-push-contracts.mjs'
 import { NOT_SOURCE_SCANS, SCAN_GUARDS, SCAN_GUARD_CI_ONLY, SCAN_GUARD_COVERED_BY_GATE, SCAN_GUARDS_GATE, SCAN_MODULES, gateImplementation, moduleScanGuards, scanGuardProblems, touchesScanGuard } from './pre-push-scan-guards.mjs'
 import { MAX_RELATED_FILES, NODE_TEST_ARGV_PREFIX, RELATED_TESTS_GATE, SLOW_TEST_FILES, relatedTests, runRelatedTests, startsBrowser, stemOf, tokenReferences } from './pre-push-related-tests.mjs'
@@ -398,26 +399,33 @@ test('结构：scripts/ 里 spawn 出来的子进程统一走 processTree；直�
   assert.match(helper, /taskkill.*\/T.*\/F/s, 'Windows 必须保留 taskkill /T /F')
 })
 
-test('结构：pre-push-contracts.mjs 里每一处 killProcessTree( 都在 terminateAndReclaim 里，单门超时与整体超时各走它一次——杀进程的一方收它留下的目录，不留直接杀的口子', () => {
-  const file = 'scripts/pre-push-contracts.mjs'
-  const ast = ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest, true)
-  const enclosingFunction = (node) => {
-    for (let current = node.parent; current; current = current.parent) if (ts.isFunctionDeclaration(current) && current.name) return current.name.text
-    return null
-  }
-  const kills = []
-  const terminations = []
-  const visit = (node) => {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
-      if (node.expression.text === 'killProcessTree') kills.push(enclosingFunction(node))
-      if (node.expression.text === 'terminateAndReclaim') terminations.push(enclosingFunction(node))
+test('结构：杀进程树只在临时目录主人 _test-temp.mjs 的 terminateAndReclaim 里；推送前门岗一处直接杀都没有，单门超时与整体超时各经它一次', () => {
+  // 2026-12-05 起杀后回收归临时目录的唯一主人（复盘 docs/engineering/direction-checks/2026-12-05-pre-push-timeout-soft-pass.md）。
+  const callsIn = (file) => {
+    const ast = ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest, true)
+    const enclosingFunction = (node) => {
+      for (let current = node.parent; current; current = current.parent) if (ts.isFunctionDeclaration(current) && current.name) return current.name.text
+      return null
     }
-    ts.forEachChild(node, visit)
+    const kills = []
+    const terminations = []
+    const visit = (node) => {
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+        if (node.expression.text === 'killProcessTree') kills.push(enclosingFunction(node))
+        if (node.expression.text === 'terminateAndReclaim') terminations.push(enclosingFunction(node))
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(ast)
+    return { kills, terminations }
   }
-  visit(ast)
-  assert.ok(kills.length > 0, '没找到 killProcessTree 的调用：结构变了，这条测试要跟着改')
-  assert.deepEqual([...new Set(kills)], ['terminateAndReclaim'], `直接杀进程树、不经 terminateAndReclaim 的口子：${JSON.stringify(kills)}`)
-  assert.deepEqual(terminations.sort(), ['runNode', 'runWithDeadline'], '单门超时（runNode）与整体超时（runWithDeadline）都要走 terminateAndReclaim')
+  const owner = callsIn('scripts/_test-temp.mjs')
+  assert.ok(owner.kills.length > 0, '没找到 killProcessTree 的调用：结构变了，这条测试要跟着改')
+  assert.deepEqual([...new Set(owner.kills)], ['terminateAndReclaim'], `主人里直接杀进程树、不经 terminateAndReclaim 的口子：${JSON.stringify(owner.kills)}`)
+  const runner = callsIn('scripts/pre-push-contracts.mjs')
+  assert.deepEqual(runner.kills, [], '推送前门岗不许自己杀进程树（杀了就得收，收归临时目录主人）')
+  assert.deepEqual(runner.terminations.sort(), ['runNode', 'runWithDeadline'], '单门超时（runNode）与整体超时（runWithDeadline）都要走 terminateAndReclaim')
+  assert.doesNotMatch(read('scripts/pre-push-contracts.mjs'), /function treeGone|terminateAndReclaim\s*\(children\)\s*\{/, '杀后回收的实现不许回到门岗里')
 })
 
 test('必红：钩子环境里的 GIT_DIR / GIT_INDEX_FILE 等不传给门岗与测试子进程（10-10 测试的 git init 把真仓库改成 bare）', async () => {
@@ -496,13 +504,15 @@ test('慢测试不进相关单测：pre-push-contracts.node-test.mjs 被命中�
   for (const file of Object.keys(SLOW_TEST_FILES)) assert.ok(fs.existsSync(path.join(repoRoot, file)), `SLOW_TEST_FILES 里的 ${file} 已不存在`)
 })
 
-test('必红：假慢测试（永不退出）→ 到上限被终止、不算红、note 点名文件并说「没跑完，CI 会跑」；真红的测试照样红', async (t) => {
+test('必红：假慢测试（永不退出）→ 到上限被终止、**非零**、note 照实写「超时，结果未知」并点名文件；真红的测试照样红', async (t) => {
+  // 2026-12-05 复盘（docs/engineering/direction-checks/2026-12-05-pre-push-timeout-soft-pass.md）：以前这里断言「超时不算红」，
+  // 把「没跑完」写成了通过。超时是「不知道」，不是「过了」——推送前不知道就不放行，照实说结果未知。
   const { result: timedOut, file: slow } = await readyTreeTimeout(t, (file, budgetMs) =>
     runRelatedTests({ vitest: [], node: [file], browser: [], skipped: [], truncated: 0 }, isolatedRun, { budgetMs }))
-  assert.equal(timedOut.status, 0, '超时不算红')
-  assert.match(timedOut.note, /相关单测没跑完/)
-  assert.match(timedOut.note, /CI 会跑/)
-  assert.ok(timedOut.note.includes(slow), '要点名没跑的文件')
+  assert.notEqual(timedOut.status, 0, '超时不许当通过')
+  assert.match(timedOut.note, /超时，结果未知/)
+  assert.doesNotMatch(timedOut.note, /CI 会跑/, '不许用「CI 会跑」把没跑完说成没事')
+  assert.ok(timedOut.note.includes(slow), '要点名没跑完的文件')
   const dir = makeTempDir('nomi-related-red-')
   const red = path.join(dir, 'red.node-test.mjs')
   fs.writeFileSync(red, ["import test from 'node:test'", "import assert from 'node:assert/strict'", "test('red', () => assert.equal(1, 2))", ''].join('\n'))
@@ -547,30 +557,75 @@ test('登记（C）：相关单测与结构门岗在选择表 / 输入声明 / �
   assert.ok(!selectGates(['docs/engineering/x.md']).includes(RELATED_TESTS_GATE.name))
   assert.ok(selectGates(null).includes(RELATED_TESTS_GATE.name))
   const entry = read('scripts/pre-push-contracts.mjs')
-  assert.match(entry, /runRelatedTests\(relatedTests\(/, '入口没接相关单测')
+  assert.match(entry, /runRelatedGate\(files, selected\)/, '入口没接相关单测')
+  assert.match(entry, /select\(files, \{ root: repoRoot, exclude \}\)[\s\S]{0,80}run\(selection, runNode\)/, '相关单测这道门要先挑再跑')
   assert.match(entry, /--list[\s\S]*known/, '入口的 known 清单')
   assert.ok(entry.includes('RELATED_TESTS_GATE.name, ...BODY_GATES'), '相关单测要在入口的 known 清单里')
 })
 
-// ── 超时不等于红（10-10：合 main 后 typecheck 冷缓存 240.5 秒被当红拦推送，重推同一提交就过了）────────────────────
+// ── 挑不出来 = 结果未知 = 不放行（2026-12-06 同类收口：以前「算不出改动」「挑选报错」都写 status 0 +「CI 会跑」）────────────
+test('必红：相关单测挑不出来（算不出改动 / 挑选报错）→ 非零，说清原因和怎么重跑；不许写「CI 会跑」当通过', async () => {
+  let ran = false
+  const run = async () => { ran = true; return { name: RELATED_TESTS_GATE.name, status: 0, output: '', ms: 0 } }
+  const unknown = await runRelatedGate(null, new Set(), { run })
+  assert.notEqual(unknown.status, 0, '算不出改动不许当通过')
+  assert.match(unknown.note, /结果未知/)
+  assert.match(unknown.note, /git fetch origin main/, '要说怎么重跑')
+  assert.doesNotMatch(unknown.note, /CI 会跑/)
+  const broken = await runRelatedGate(['src/ui/A.tsx'], new Set(), { select: () => { throw new Error('依赖图读坏了') }, run })
+  assert.notEqual(broken.status, 0, '挑选报错不许当通过')
+  assert.match(broken.note, /挑相关单测失败（依赖图读坏了）/)
+  assert.match(broken.note, /结果未知/)
+  assert.doesNotMatch(broken.note, /CI 会跑/)
+  assert.equal(ran, false, '挑不出来就不该假装跑过')
+  const { text, failed } = formatSummary([{ name: RELATED_TESTS_GATE.name, ...broken }])
+  assert.deepEqual(failed.map((result) => result.name), [RELATED_TESTS_GATE.name])
+  assert.match(text, /BLOCKED/)
+  assert.doesNotMatch(read('scripts/pre-push-contracts.mjs'), /status: 0,[^\n]*CI 会跑/, '入口里不许再有「status 0 + CI 会跑」')
+})
 
-test('必红：typecheck 超时 → 推送不被拦（状态 0）、输出写明「本机没跑完，CI 会跑」；其它门挂住照旧按红处理', async () => {
+test('正例：挑得出来时照常先挑再跑，跑的结果原样返回（绿就是绿）', async () => {
+  const picked = { vitest: ['a.test.ts'], node: [], browser: [], skipped: [], truncated: 0 }
+  let got = null
+  const result = await runRelatedGate(['src/ui/A.tsx'], new Set(), {
+    select: (files) => { assert.deepEqual(files, ['src/ui/A.tsx']); return picked },
+    run: async (selection) => { got = selection; return { name: RELATED_TESTS_GATE.name, status: 0, output: 'ok', ms: 1 } },
+  })
+  assert.equal(got, picked)
+  assert.equal(result.status, 0)
+})
+
+// ── 超时 = 结果未知 = 不放行（2026-12-05 #1799：负载 35 + 冷缓存，typecheck 超时被软化成通过，TS2345 漏到 CI）──────────────
+// 以前（10-10）这里断言「typecheck 超时 → 状态 0、写『本机没跑完，CI 会跑』」，是把错误当正例守着的靶子（复盘第 4 节）。
+
+test('必红：任何门岗超时（含 typecheck）→ 非零，照实报「超时，结果未知」并给重跑命令；没有软超时这条路', async () => {
   const typecheck = SCAN_TESTS.find((scan) => scan.name === 'typecheck')
-  assert.equal(typecheck.softTimeout, true, 'typecheck 要标 softTimeout')
+  assert.ok(typecheck, 'typecheck 要在推送前门岗里')
+  assert.deepEqual(SCAN_TESTS.filter((scan) => 'softTimeout' in scan).map((scan) => scan.name), [], '没有哪道门可以软超时')
+  assert.doesNotMatch(read('scripts/pre-push-contracts.mjs'), /softTimeout|softenTimeout/, '入口里不许留把超时改判成通过的函数')
+  assert.doesNotMatch(read('scripts/pre-push-related-tests.mjs'), /status === 124\)\s*\{[^}]*continue/, '相关单测不许跳过超时')
   const hung = await isolatedRun(['-e', 'setInterval(() => {}, 1000)'], {}, { timeoutMs: 1000, name: 'typecheck' })
   assert.equal(hung.status, 124, '先确认这是真超时')
-  const softened = softenTimeout(typecheck, { name: 'typecheck', ...hung })
-  assert.equal(softened.status, 0)
-  assert.match(softened.note, /本机没跑完/)
-  assert.match(softened.note, /CI 会跑/)
-  const { text, failed } = formatSummary([softened])
-  assert.equal(failed.length, 0)
-  assert.match(text, /没跑完/)
-  // 不带 softTimeout 的门：超时仍是红；真红（非 124）的 typecheck 仍是红
-  const strict = SCAN_TESTS.find((scan) => scan.name !== 'typecheck')
-  assert.equal(softenTimeout(strict, { name: strict.name, ...hung }).status, 124)
-  assert.equal(softenTimeout(typecheck, { name: 'typecheck', status: 1, output: 'TS2345', ms: 5 }).status, 1)
-  assert.deepEqual(SCAN_TESTS.filter((scan) => scan.softTimeout).map((scan) => scan.name), ['typecheck'], '只有 typecheck 可以软超时')
+  const { text, failed } = formatSummary([{ name: 'typecheck', ...hung }])
+  assert.deepEqual(failed.map((result) => result.name), ['typecheck'], '超时的门必须让钩子非零')
+  assert.match(text, /typecheck[^\n]*超时，结果未知/)
+  assert.doesNotMatch(text, /✅ typecheck/, '超时不许打绿勾')
+  assert.doesNotMatch(text, /✖ typecheck/, '超时也不许写成「没过」——它是不知道')
+  assert.ok(text.includes(typecheck.rerun), '要给出手动重跑这一道的命令')
+})
+
+test('旧案 #1799 + 模拟超时：typecheck 经真实路径（runScanTest）超时 → 124，汇总非零、写「超时，结果未知」；改动清单真的交给了 typecheck', async () => {
+  const files = ['electron/agentLane/laneProviderGuard.mts', 'electron/agentLane/laneHostDrive.mts', 'electron/agentLane/laneModelProvider.mts']
+  assert.ok(selectGates(files).includes('typecheck'), '这三个文件必须选中 typecheck')
+  const typecheck = SCAN_TESTS.find((scan) => scan.name === 'typecheck')
+  assert.deepEqual(JSON.parse(typecheck.envFor(files).NOMI_TYPECHECK_PATHS), files, '按改动挑份：改动清单要交给 typecheck.mjs')
+  assert.deepEqual(typecheck.envFor(null), {}, '算不出改动就不交，五份全跑')
+  // 负载 35 + 冷缓存那次的形状：门岗本身跑不完。用永不退出的进程顶替 typecheck，走和钩子同一个 runScanTest。
+  const hung = await runScanTest({ ...typecheck, argv: ['-e', 'setInterval(() => {}, 1000)'] }, files, { timeoutMs: 1000 })
+  assert.equal(hung.status, 124)
+  const { text, failed } = formatSummary([hung])
+  assert.deepEqual(failed.map((result) => result.name), ['typecheck'], '超时必须让钩子非零（以前这里是 0，TS2345 漏到 CI）')
+  assert.match(text, /BLOCKED：1 项超时，结果未知：typecheck/)
 })
 
 // ── 扫全仓 / 扫目录的守卫测试必须有去处（2026-10-10 一天漏 4 个：#1156 offLedgerEgress.structure、#1142 fileIdentity / mcpClientRegistry / check-network-entry）──
