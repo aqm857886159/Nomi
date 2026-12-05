@@ -10,6 +10,7 @@
   ],
   "scope_paths": [
     "electron/catalog/catalogStore.ts",
+    "electron/catalog/catalogBroadcast.ts",
     "electron/main.ts",
     "src/NomiRouterApp.tsx",
     "src/config/modelCatalogCache.ts",
@@ -149,8 +150,13 @@
     },
     {
       "kind": "write",
-      "path": "electron/main.ts",
+      "path": "electron/catalog/catalogBroadcast.ts",
       "symbol": "registerCatalogBroadcaster"
+    },
+    {
+      "kind": "write",
+      "path": "electron/main.ts",
+      "symbol": "installCatalogBroadcaster"
     },
     {
       "kind": "write",
@@ -255,7 +261,7 @@
   ],
   "door_reduction": {
     "before": 45,
-    "after": 42
+    "after": 43
   },
   "generality_proof": "Bulk transactions and direct key, model and mapping writes all commit through commitCatalogChange. All open renderers can observe a change regardless of its caller.",
   "shared_boundaries": [
@@ -292,7 +298,8 @@
       "door-map mutateCatalog: 12 write doors, 1 read door, 19 occurrences.",
       "Searched both event names and modelCatalog.onChanged. Readers include the router, drawer, availability, Studio, Agent picker, recovery card and library.",
       "Traced direct key store/clear, MCP and renderer model writes to writeCatalog.",
-      "Extended the mutateCatalog map with the direct credential APIs, writeCatalog, commitCatalogChange, registerCatalogBroadcaster, catalogIsNewerOnDisk, notifyModelOptionsRefresh and invalidateAvailableCache. Counted literal IPC and DOM subscriptions/sends separately (AST identifier search excludes strings)."
+      "Extended the mutateCatalog map with the direct credential APIs, writeCatalog, commitCatalogChange, registerCatalogBroadcaster, catalogIsNewerOnDisk, notifyModelOptionsRefresh and invalidateAvailableCache. Counted literal IPC and DOM subscriptions/sends separately (AST identifier search excludes strings).",
+      "The desktop startup entry calls installCatalogBroadcaster. Only the catalog broadcast module registers the window delivery callback, matching the dedicated skill-library and asset broadcast modules."
     ]
   },
   "prevention": {
@@ -306,6 +313,7 @@
     "strategy": "Shared-core persistence with route-deletion of independent reconciliation and renderer senders.",
     "artifacts": [
       "electron/catalog/catalogStore.ts",
+      "electron/catalog/catalogBroadcast.ts",
       "electron/main.ts",
       "src/NomiRouterApp.tsx",
       "electron/ai/onboarding/catalogReconciliation.ts",
