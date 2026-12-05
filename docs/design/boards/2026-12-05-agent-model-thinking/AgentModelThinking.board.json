@@ -138,8 +138,8 @@
       "change": "changed",
       "component": "src/workbench/ai/v4/AgentPanelV4ModelTrigger.tsx",
       "anchor": "[data-board=\"agent.composer.model-level\"]",
-      "status": "in-progress",
-      "owner": "claude/agent-model-thinking-merge",
+      "status": "implemented",
+      "owner": "claude-accept-model-thinking",
       "states": [
         "zh-en",
         "dark",
@@ -162,8 +162,8 @@
       "change": "new",
       "component": "src/workbench/ai/v4/agentPanelV4ModelRows.ts",
       "anchor": "[data-board=\"agent.model-menu.reasoning-row\"]",
-      "status": "in-progress",
-      "owner": "claude/agent-model-thinking-merge",
+      "status": "implemented",
+      "owner": "claude-accept-model-thinking",
       "states": [
         "zh-en",
         "dark",
@@ -182,8 +182,8 @@
       "change": "changed",
       "component": "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
       "anchor": "[data-board=\"agent.model-menu.grid\"]",
-      "status": "in-progress",
-      "owner": "claude/agent-model-thinking-merge",
+      "status": "implemented",
+      "owner": "claude-accept-model-thinking",
       "states": [
         "zh-en",
         "dark"
