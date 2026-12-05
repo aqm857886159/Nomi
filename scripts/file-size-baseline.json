@@ -369,25 +369,6 @@
         }
       ]
     },
-    "electron/catalog/catalogStore.ts": {
-      "kind": "frozen",
-      "max": 823,
-      "reason": "新口径落地时已超线，冻结，按职责逐步拆",
-      "topDeclarations": [
-        {
-          "name": "importModelCatalogPackage",
-          "lines": 93
-        },
-        {
-          "name": "applyVendorUpsert",
-          "lines": 74
-        },
-        {
-          "name": "applyMappingUpsert",
-          "lines": 51
-        }
-      ]
-    },
     "src/devlab/designLab/videoNodeNext/VideoEditStage.tsx": {
       "kind": "frozen",
       "max": 810,

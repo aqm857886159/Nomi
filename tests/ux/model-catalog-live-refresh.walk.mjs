@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { buildWorld } from './_world.mjs'
-import { expect, screenshotSettled } from './_assert.mjs'
+import { expect, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { launchNomiApp } from './_launchApp.mjs'
 import { packagedMcpRuntime } from './_packagedMcpRuntime.mjs'
 import { FEATURES } from './verifyFeatures.mjs'
@@ -43,8 +43,9 @@ try {
   const concrete = options.filter({ hasNotText: /^(?:自动|Auto)\s*·/ })
   const control = concrete.filter({ hasText: 'Walk Video' })
   await expect(control).toHaveCount(21)
-  await expect(concrete.filter({ hasText: newLabel })).toHaveCount(0)
-  await expect(concrete.filter({ hasText: lockedLabel })).toHaveCount(0)
+  const menuProof = await proveProbe(control, '视频模型菜单具体选项可见')
+  await expectAbsent(concrete.filter({ hasText: newLabel }), { provenBy: menuProof, message: '提交新模型前尚未出现 R256 Connected Video' })
+  await expectAbsent(concrete.filter({ hasText: lockedLabel }), { provenBy: menuProof, message: '存 key 前尚未出现 R256 Credential Video' })
   const before = await options.count()
   const documentStart = await win.evaluate(() => performance.timeOrigin)
   async function capture(name) {
