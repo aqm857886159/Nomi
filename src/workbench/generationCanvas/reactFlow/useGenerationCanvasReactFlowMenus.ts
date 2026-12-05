@@ -1,6 +1,5 @@
 import { canvasWindowInput } from '../../shortcutSurface'
 import React from 'react'
-import type { CanvasPlacementAnchor } from '../model/canvasPlacement'
 import type { OnConnectEnd, OnConnectStart } from '@xyflow/react'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { GenerationNodeKind } from '../model/generationCanvasTypes'
@@ -68,7 +67,7 @@ type UseGenerationCanvasReactFlowMenusArgs = {
   startConnection: (nodeId: string, side: ConnectionSide) => void
   copySelectedNodes: () => void
   cutSelectedNodes: () => void
-  pasteNodes: (position: { x: number; y: number }, anchor?: CanvasPlacementAnchor) => void
+  pasteAtClientPoint: (client: { x: number; y: number }) => void
   groupSelectedNodes: () => void
   deleteSelectedNodes: () => void
   /** 画布指针层（useGenerationCanvasReactFlowPointer）的原始回调，菜单层在它们之前插一脚。 */
@@ -113,7 +112,7 @@ export function useGenerationCanvasReactFlowMenus({
   startConnection,
   copySelectedNodes,
   cutSelectedNodes,
-  pasteNodes,
+  pasteAtClientPoint,
   groupSelectedNodes,
   deleteSelectedNodes,
   handleCanvasPointerDownCapture,
@@ -258,7 +257,7 @@ export function useGenerationCanvasReactFlowMenus({
     addNode,
     copySelectedNodes,
     cutSelectedNodes,
-    pasteNodes,
+    pasteAtClientPoint,
     groupSelectedNodes,
     deleteSelectedNodes,
   })

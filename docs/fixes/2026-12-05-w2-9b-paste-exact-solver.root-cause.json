@@ -1,0 +1,240 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-05-w2-9b-paste-exact-solver",
+  "problem_type": "Viewport-constrained rigid cluster insertion",
+  "symptom": "Edge paste clips the selected composer or lands a copy on existing cards. The R2 candidate skips an available interior-member contact.",
+  "direct_cause": "Explicit targets bypass avoidance on the branch base. The reviewed R2 spiral/grid and cluster clamp omit member-specific contacts and discard composer clearance with padding.",
+  "class_root": "Interactive paste did not carry the visible region and all pairwise collision constraints to one placement decision.",
+  "affected_population": [
+    "Creators pasting single or multiple generation canvas cards with the keyboard or context menu at varying zoom levels."
+  ],
+  "scope_paths": [
+    "electron/shared/canvas/canvasNodeLayout.ts",
+    "src/workbench/generationCanvas/model/canvasPlacement.ts",
+    "src/workbench/generationCanvas/store/resolveInsertionPosition.ts",
+    "src/workbench/generationCanvas/store/generationCanvasStore.ts",
+    "src/workbench/generationCanvas/store/canvasStoreTypes.ts",
+    "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
+    "src/workbench/generationCanvas/reactFlow/useCanvasPastePlacement.ts",
+    "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowMenus.ts",
+    "src/workbench/generationCanvas/components/useCanvasShortcuts.ts",
+    "src/workbench/generationCanvas/components/useCanvasMenuActions.ts"
+  ],
+  "entry_points": [
+    "Native canvas paste at pointer or stage center",
+    "Context-menu paste at recorded client coordinates"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "The application owns card footprints, selection composer sizing and safe stage semantics. React Flow already supplies the coordinate transform.",
+  "invariants": [
+    "The first feasible viewport tier wins. Within it use the smallest squared integer translation; preserve member offsets and avoid same-category footprints."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/canvas/canvasNodeLayout.ts",
+    "tests": [
+      "src/workbench/generationCanvas/store/canvasDuplicatePlacement.test.ts",
+      "src/workbench/generationCanvas/reactFlow/useCanvasPastePlacement.test.ts",
+      "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowMenus.test.tsx",
+      "electron/shared/canvas/exactGroupPlacement.test.ts"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2026-12-19",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/adapters/assetImportAdapter.ts",
+      "symbol": "CanvasPlacementAnchor"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/adapters/clipboardImagePaste.ts",
+      "symbol": "CanvasPlacementAnchor"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/useCanvasShortcuts.ts",
+      "symbol": "pasteAtClientPoint"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/canvasPlacement.ts",
+      "symbol": "CanvasPlacementAnchor"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
+      "symbol": "pasteNodes"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
+      "symbol": "pasteAtClientPoint"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/useCanvasPastePlacement.ts",
+      "symbol": "PasteViewportBounds"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/useCanvasPastePlacement.ts",
+      "symbol": "pasteNodes"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/useCanvasPastePlacement.ts",
+      "symbol": "pasteAtClientPoint"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowMenus.ts",
+      "symbol": "pasteAtClientPoint"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/canvasStoreTypes.ts",
+      "symbol": "CanvasPlacementAnchor"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/canvasStoreTypes.ts",
+      "symbol": "PasteViewportBounds"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/resolveInsertionPosition.ts",
+      "symbol": "resolveExactGroupPlacement"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/canvas/canvasNodeLayout.ts",
+      "symbol": "nearestInRegion"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/useCanvasMenuActions.ts",
+      "symbol": "pasteAtClientPoint"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/useCanvasShortcuts.ts",
+      "symbol": "pasteNodes"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/useCanvasShortcuts.ts",
+      "symbol": "pasteAtClientPoint"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/reactFlow/useCanvasPastePlacement.ts",
+      "symbol": "pasteNodes"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/generationCanvasStore.ts",
+      "symbol": "pasteNodes"
+    }
+  ],
+  "door_reduction": {
+    "before": 14,
+    "after": 19,
+    "why_not": "Native paste and recorded menu clicks are distinct inputs. Both share a measured client-point callback. Type readers, store duplication, and the injected geometry adapter retain their own roles. Direct pasteNodes doors went from six to five."
+  },
+  "generality_proof": "Forbidden translations are the union of open axis-aligned rectangles, one per member and same-category obstacle. In each orthogonal cell the nearest integer point is the projection of zero or a contact with a cell boundary. Enumerating contacts covers narrow channels independently of card spacing.",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/canvas/canvasNodeLayout.ts",
+      "symbol": "resolveExactGroupPlacement",
+      "responsibility": "Select the nearest legal rigid translation in the first feasible region."
+    },
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/useCanvasPastePlacement.ts",
+      "symbol": "useCanvasPastePlacement",
+      "responsibility": "Measure the visible stage and dispatch the keyboard or menu target and bounds together."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/components/useCanvasShortcuts.ts",
+      "entry_point": "useCanvasShortcuts",
+      "disposition": "enforced",
+      "evidence": "The native clipboard event calls the same measured paste callback as the menu."
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/useCanvasMenuActions.ts",
+      "entry_point": "buildCanvasMenuActions",
+      "disposition": "enforced",
+      "evidence": "The recorded context-menu client point goes to the shared interactive paste callback."
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/generationCanvasStore.ts",
+      "entry_point": "duplicateNodesForDrag",
+      "disposition": "not-affected",
+      "evidence": "Drag duplicates start at their originals with an explicit programmatic point before following the pointer."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any caller that supplies a pointer without the stage or any member contact between sampled offsets can repeat the failure.",
+    "same_class_scan": [
+      "node scripts/door-map.mjs pasteNodes: checked native paste, menu paste and borrowed clipboard duplication.",
+      "Searched resolveGroupInsertionDelta and composerCanvasPlacement: checked renderer sizing and shared footprint resolution."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/canvas/canvasNodeLayout.ts",
+    "invariant": "Every interactive paste sends its measured stage into the same member-wise collision solver.",
+    "failure_mode": "Relax padding before composer visibility, prefer balanced clipping for oversized composers and whole-card visibility next. Below all existing footprints is the last resort.",
+    "exception_policy": "none",
+    "strategy": "UI entry points provide client coordinates to one callback. The store solves viewport constraints and all obstacle contacts together before committing a single translation.",
+    "artifacts": [
+      "electron/shared/canvas/canvasNodeLayout.ts",
+      "src/workbench/generationCanvas/store/resolveInsertionPosition.ts",
+      "src/workbench/generationCanvas/store/generationCanvasStore.ts",
+      "src/workbench/generationCanvas/reactFlow/useCanvasPastePlacement.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/store/canvasDuplicatePlacement.test.ts",
+    "src/workbench/generationCanvas/reactFlow/useCanvasPastePlacement.test.ts",
+    "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowMenus.test.tsx",
+    "electron/shared/canvas/exactGroupPlacement.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/store/canvasDuplicatePlacement.test.ts",
+    "src/workbench/generationCanvas/reactFlow/useCanvasPastePlacement.test.ts",
+    "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowMenus.test.tsx",
+    "electron/shared/canvas/exactGroupPlacement.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/shared/canvas/canvasNodeLayout.ts"
+    ],
+    "rationale": "Replace the complete group spiral implementation in place. The earlier reviewed clamp/grid candidate is absent from the branch base."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "The change concerns application-owned geometry. Existing React Flow, composer and footprint owners continue to supply their facts.",
+    "exit_criteria": []
+  },
+  "migration": "Only future paste operations change. Existing node coordinates, clipboard format, project storage and programmatic exact-position duplication keep their semantics.",
+  "residual_risks": [
+    "Reference enumeration covers finite randomized small domains; it does not measure latency on arbitrarily dense production canvases."
+  ],
+  "verification": {
+    "prediction": "For every generated viewport with a feasible integer translation, the pasted cluster remains inside it and avoids all same-category footprints.",
+    "measure": "Deterministic production store probes and exhaustive small-domain fast-check reference.",
+    "status": "Production-store probes passed for both sides at 400px/0.5x and 620px/1x, tight contact at 820×440, and interior member contact at 1090×300. See the PR body for the independent exhaustive and UI coverage.",
+    "before": "13 red assertions or missing contracts across four targeted suites. Actual composer left edges at the left pointer were -190 and -300 screen pixels.",
+    "after": "Composer intervals [10,390] and [10,610]. Source x=24 lands at (368,24); source x=0 at (344,24). Group positions are (35,24) and (735,24).",
+    "limits": "No live Electron window evidence in this worktree. The driver could not verify its build stamp and the installed Electron executable aborted on startup.",
+    "random_reference": "2,000 seeded small-domain scenarios with integer enumeration and direct AABB checks; fractional contact and balanced clipping also have deterministic fixtures."
+  }
+}

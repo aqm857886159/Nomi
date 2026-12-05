@@ -4,15 +4,15 @@ import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import {
   resolveInsertionPositionInAreaWith,
   resolveInsertionPositionWith,
-  resolveGroupInsertionDeltaWith,
+  resolveExactGroupPlacement,
+  type GroupPlacementView,
   type NodeBox as SharedNodeBox,
 } from '../../../../electron/shared/canvas/canvasNodeLayout'
 
 /**
  * 新建节点落点真碰撞避让（审计 A4 根治）——**薄封装**：数学在共享层
- * `electron/capabilityCore/canvasNodeLayout`（与 electron 能力核共用同一份，杜绝两路分叉），
+ * `electron/shared/canvas/canvasNodeLayout`（与 electron 能力核共用同一份，杜绝两路分叉），
  * 这里只注入渲染层的**渲染足迹**（registry 名义尺寸 + NODE_RENDER_SAFETY，吸收「渲染 > 名义」增量）。
- * 函数名/签名/行为与旧版逐字节一致——「渲染层继续用同名函数」不变，既有调用方与测试零改动。
  */
 
 // 注入的足迹解析器：kind（+可选显式 size）→ 含安全余量的包围盒尺寸（单一真相源在 registry）。
@@ -78,12 +78,15 @@ export function resolveInsertionPosition(
 
 /**
  * 整组落点避让（粘贴多节点用）：整簇当刚体求统一位移 delta，使位移后无一张卡压住 existing——
- * 保住簇内相对排布（单一位移不变形）。不冲突 → {0,0}；极端密集 → 最后一个候选（行为可预期）。
+ * 视觉边界约束卡片与生成框，碰撞边界使用含安全余量的占位。
  */
 export function resolveGroupInsertionDelta(
   boxes: readonly NodeBox[],
   existing: readonly NodeBox[],
-  maxRings = 6,
+  view?: GroupPlacementView,
 ): Point {
-  return resolveGroupInsertionDeltaWith(footprint, boxes.map(withOccupiedSize) as readonly SharedNodeBox[], existing.map(withOccupiedSize) as readonly SharedNodeBox[], maxRings)
+  const category = (box: NodeBox) => box.categoryId || 'shots'
+  const categories = new Set(boxes.map(category))
+  const occupied = (box: NodeBox) => ({ ...withOccupiedSize(box), categoryId: category(box) })
+  return resolveExactGroupPlacement(footprint, boxes.map(occupied), existing.filter((box) => categories.has(category(box))).map(occupied), view)
 }

@@ -348,7 +348,7 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
   const getCanvasPointFromClientPoint = React.useCallback((clientX: number, clientY: number) => {
     return flow.screenToFlowPosition({ x: clientX, y: clientY })
   }, [flow])
-  const { getPastePlacement, getStageClientPoint } = useCanvasPastePlacement(hostRef, getCanvasPointFromClientPoint)
+  const pastePlacement = useCanvasPastePlacement(hostRef, getCanvasPointFromClientPoint, pasteNodes)
   const {
     contextNodeMenu,
     closeContextNodeMenu,
@@ -385,7 +385,7 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
     startConnection,
     copySelectedNodes: requestCanvasCopy,
     cutSelectedNodes: requestCanvasCut,
-    pasteNodes,
+    pasteAtClientPoint: pastePlacement.pasteAtClientPoint,
     groupSelectedNodes: handleGroupSelectedNodes,
     deleteSelectedNodes,
     handleCanvasPointerDownCapture,
@@ -575,9 +575,9 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
   const handleTidy = React.useCallback(() => tidy(stageSize.width / Math.max(1, stageSize.height)), [stageSize, tidy])
   // Tab 新建：与 Cmd+V 同一个落点判据（鼠标在舞台里 → 那一点；否则舞台中央）。
   const openAddNodeMenu = React.useCallback(() => {
-    const point = getStageClientPoint()
+    const point = pastePlacement.getStageClientPoint()
     if (point) openAddNodeMenuAt(point.x, point.y)
-  }, [getStageClientPoint, openAddNodeMenuAt])
+  }, [pastePlacement, openAddNodeMenuAt])
 
   useCanvasShortcuts({
     readOnly,
@@ -593,8 +593,8 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
     ungroupSelectedNodes: handleUngroupSelectedNodes,
     copySelectedNodes,
     cutSelectedNodes,
-    pasteNodes,
-    getPastePlacement,
+    getPastePlacement: pastePlacement.getPastePlacement,
+    pasteAtClientPoint: pastePlacement.pasteAtClientPoint,
     zoomByStep: handleZoomByStep,
     undo,
     redo,

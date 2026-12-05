@@ -1,4 +1,7 @@
 import React from 'react'
+import { useCanvasShortcuts } from '../components/useCanvasShortcuts'
+import { clearClipboard, markNativeCanvasCopy, setClipboard } from '../store/canvasClipboard'
+import { useCanvasPastePlacement } from './useCanvasPastePlacement'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createReactTestRenderer } from '../../ai/v4/testReactRenderer'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
@@ -50,7 +53,7 @@ it.each([
   let menus!: ReturnType<typeof useGenerationCanvasReactFlowMenus>
   function Probe() {
     menus = useGenerationCanvasReactFlowMenus({
-      ...store,
+      ...store, pasteAtClientPoint: vi.fn(),
       readOnly: false, activeCategoryId: 'shots', hostRef: { current: host },
       offsetRef: { current: { x: 0, y: 0 } }, zoomRef: { current: 1 },
       pendingConnectionSourceId: useGenerationCanvasStore((state) => state.pendingConnectionSourceId),
@@ -83,5 +86,66 @@ it.each([
       .toEqual(targets.map((target) => ['image', target]))
   } finally {
     renderer.close()
+  }
+})
+
+it('passes the same live viewport through native and menu paste, preserving their distinct target points', () => {
+  vi.stubGlobal('window', input)
+  vi.stubGlobal('document', { activeElement: null })
+  const values = new Map<string, string>()
+  const clipboardData = { getData: (key: string) => values.get(key) ?? '', setData: (key: string, value: string) => { values.set(key, value) } }
+  setClipboard({ nodes: [], edges: [] })
+  markNativeCanvasCopy(clipboardData)
+  const pasteNodes = vi.fn()
+  let stageWidth = 800
+  const bounds = { visibleBounds: { x: -200, y: -100, width: 1600, height: 1200 }, zoom: 0.5 }
+  const host = {
+    addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    closest: (selector: string) => selector === '[data-workspace-input-active="true"]' ? host : null,
+    querySelectorAll: () => [],
+    getBoundingClientRect: () => ({ left: 0, top: 0, right: stageWidth, bottom: 600, width: stageWidth, height: 600 }),
+  } as unknown as HTMLDivElement
+  let menus!: ReturnType<typeof useGenerationCanvasReactFlowMenus>
+  function Probe() {
+    const { pasteAtClientPoint, getPastePlacement } = useCanvasPastePlacement({ current: host }, (x, y) => ({ x: 2 * x - 200, y: 2 * y - 100 }), pasteNodes)
+    useCanvasShortcuts({
+      ...useGenerationCanvasStore.getState(), readOnly: false, stageRef: { current: host },
+      activeCategoryId: 'shots', selectedGroupCount: 0, setActiveEdge: vi.fn(),
+      groupSelectedNodes: vi.fn(), ungroupSelectedNodes: vi.fn(), connectSelectedNodes: vi.fn(),
+      pasteAtClientPoint, getPastePlacement, zoomByStep: vi.fn(), openAddNodeMenu: vi.fn(), tidyCanvas: vi.fn(),
+    })
+    menus = useGenerationCanvasReactFlowMenus({
+      readOnly: false, activeCategoryId: 'shots', hostRef: { current: host },
+      offsetRef: { current: { x: 0, y: 0 } }, zoomRef: { current: 1 },
+      pendingConnectionSourceId: null, nodeById: new Map(), visibleGroups: [],
+      getCanvasPointFromClientPoint: (x, y) => ({ x, y }),
+      handleConnectToGroup: vi.fn(), clearSelection: vi.fn(), cancelConnection: vi.fn(),
+      addNode: vi.fn(() => ({ id: 'n' })), startConnection: vi.fn(),
+      copySelectedNodes: vi.fn(), cutSelectedNodes: vi.fn(),
+      pasteAtClientPoint,
+      groupSelectedNodes: vi.fn(), deleteSelectedNodes: vi.fn(),
+      handleCanvasPointerDownCapture: vi.fn(), handleCanvasPointerDown: vi.fn(),
+      handleCanvasPointerMove: vi.fn(), handleCanvasPointerEnd: vi.fn(),
+      shouldSuppressContextMenu: () => false,
+    })
+    return null
+  }
+  const renderer = createReactTestRenderer()
+  try {
+    renderer.render(<Probe />)
+    renderer.flushPassiveEffects()
+    input.dispatchEvent(Object.assign(new Event('paste', { cancelable: true }), { clipboardData }))
+    expect(pasteNodes).toHaveBeenNthCalledWith(1, { x: 600, y: 500 }, { xRatio: 0.5, yRatio: 0.5 }, bounds)
+    menus.openAddNodeMenuAt(12, 90)
+    renderer.render(<Probe />)
+    renderer.flushPassiveEffects()
+    menus.handleNodeContextAction('paste')
+    expect(pasteNodes).toHaveBeenNthCalledWith(2, { x: -176, y: 80 }, { xRatio: 0.5, yRatio: 0.5 }, bounds)
+    stageWidth = 0
+    input.dispatchEvent(Object.assign(new Event('paste', { cancelable: true }), { clipboardData }))
+    expect(pasteNodes).toHaveBeenCalledTimes(2)
+  } finally {
+    renderer.close()
+    clearClipboard()
   }
 })

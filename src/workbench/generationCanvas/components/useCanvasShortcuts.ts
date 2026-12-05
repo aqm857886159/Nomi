@@ -6,7 +6,7 @@ import {
   extractClipboardMediaUrl,
   showClipboardMediaPasteNotes,
 } from '../adapters/clipboardImagePaste'
-import type { CanvasPlacement, CanvasPlacementAnchor } from '../model/canvasPlacement'
+import type { CanvasPlacement } from '../model/canvasPlacement'
 import { hasClipboardContent, markNativeCanvasCopy, ownsNativeCanvasPaste } from '../store/canvasClipboard'
 import { logRendererError } from '../../../desktop/rendererLog'
 import { platformModifier } from '../../../design/platformShortcut'
@@ -275,8 +275,8 @@ export function useCanvasShortcuts(opts: {
   ungroupSelectedNodes: () => void
   copySelectedNodes: () => void
   cutSelectedNodes: () => void
-  pasteNodes: (basePosition?: { x: number; y: number }, anchor?: CanvasPlacementAnchor) => void
-  /** 鼠标在舞台里 → 那一点；否则舞台中央。`null` = 舞台还没量到尺寸（走 store 的默认落点）。 */
+  pasteAtClientPoint: () => void
+  /** 鼠标在舞台里 → 那一点；否则舞台中央。`null` = 舞台还没量到尺寸。 */
   getPastePlacement: () => CanvasPlacement | null
   zoomByStep: (direction: -1 | 1) => void
   undo: () => void
@@ -296,7 +296,7 @@ export function useCanvasShortcuts(opts: {
     ungroupSelectedNodes,
     copySelectedNodes,
     cutSelectedNodes,
-    pasteNodes,
+    pasteAtClientPoint,
     getPastePlacement,
     zoomByStep,
     undo,
@@ -353,15 +353,15 @@ export function useCanvasShortcuts(opts: {
     const handleCanvasPaste = (event: ClipboardEvent) => {
       if (event.defaultPrevented || shouldIgnoreCanvasShortcut(event.target, stageRef)) return
       const data = event.clipboardData
-      const placement = getPastePlacement()
       if (ownsNativeCanvasPaste(data)) {
         event.preventDefault()
-        pasteNodes(placement?.point, placement?.anchor)
+        pasteAtClientPoint()
         return
       }
       const candidate = extractClipboardMediaUrl(data)
       if (!extractClipboardMediaFiles(data).length && !(candidate && (candidate.trustAsMedia || !hasClipboardContent()))) return
       event.preventDefault()
+      const placement = getPastePlacement()
       // 粘贴事件即动作起点：此刻签发原项目；没有打开的项目就不落任何媒体。
       withProjectAction((projectContext) => {
         void pasteClipboardMediaToGenerationCanvas({
@@ -409,7 +409,7 @@ export function useCanvasShortcuts(opts: {
     deleteActiveFrame,
     getPastePlacement,
     groupSelectedNodes,
-    pasteNodes,
+    pasteAtClientPoint,
     readOnly,
     redo,
     selectedGroupCount,
