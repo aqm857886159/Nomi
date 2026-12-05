@@ -167,10 +167,8 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
     if (sessionCtx.model?.provider !== model.provider || sessionCtx.model?.modelId !== model.id) {
       await session.appendModelChange(model.provider, model.id);
     }
-    // 起步档没存过就在第一次真实发送时连同消息落盘（只读打开不写盘，#1781），之后重开、换模型都按存的夹档。
-    const savedLevel = savedThinkingLevel(session);
-    let thinkingLevelSaved = savedLevel !== undefined;
-    let thinkingLevel = laneThinkingLevel(model, savedLevel);
+    // 会话里只存用户亲手选的档；没选过就每次按当前模型从默认档夹（不把非推理模型夹出的「关」记成选择）。
+    let thinkingLevel = laneThinkingLevel(model, savedThinkingLevel(session));
 
     const savedActiveToolsEntry = session.findBranchEntries({
       type: 'custom',
@@ -452,6 +450,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
     return {
       laneName,
       sessionId,
+      chosenThinkingLevel: () => savedThinkingLevel(session),
       receiptAuthority: (proposalId) => findLaneReceiptAuthority(snapshot, proposalId),
       projection: () => projection,
       subscribe: (listener) => {
@@ -480,7 +479,6 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
             thinkingLevel = command.level;
             drive.setThinkingLevel(thinkingLevel);
             const entryId = await session.appendThinkingLevelChange(thinkingLevel);
-            thinkingLevelSaved = true;
             const persisted = session.getEntry(entryId);
             if (persisted) history.append(persisted);
             publish();
@@ -498,12 +496,6 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
             admission.throwIfAborted();
           }
           admission.throwIfAborted();
-          if (!thinkingLevelSaved) {
-            const levelEntryId = await session.appendThinkingLevelChange(thinkingLevel);
-            thinkingLevelSaved = true;
-            const levelEntry = session.getEntry(levelEntryId);
-            if (levelEntry) history.append(levelEntry);
-          }
           const fromTipId = session.getTipId();
           const queuedBeforePrompt = [
             ...pendingSteer.splice(0),

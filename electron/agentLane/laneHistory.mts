@@ -98,6 +98,7 @@ export async function openLaneHistory(
         currentPreview = nextPreview;
         publish();
       },
+      chosenThinkingLevel: () => requestedLevel,
       receiptAuthority: (proposalId) => findLaneReceiptAuthority(snapshot, proposalId),
       projection: () => projection,
       subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },

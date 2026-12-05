@@ -176,7 +176,7 @@ export async function openLaneWorkspace(
     unsubscribeActive();
     try {
       const priorEphemeral = ephemeralSummary;
-      const priorLevel = priorEphemeral?.laneName === laneName ? active.projection().thinking.level : undefined;
+      const priorLevel = priorEphemeral?.laneName === laneName ? active.chosenThinkingLevel?.() : undefined;
       await active.close();
       assertOpen();
       const createSessionId = priorEphemeral?.laneName === laneName ? priorEphemeral.sessionId : undefined;
