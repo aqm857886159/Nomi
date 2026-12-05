@@ -5,10 +5,11 @@
 // 截图差 shotDelta 用真 PNG 喂：只有目标自身框变 / 只有没点时就在动的像素变 → 不算；框外变 → 算。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { createRequire } from 'node:module'
+import { cleanupTestTemp, makeTempDir } from '../../../scripts/_test-temp.mjs'
+import { uiText, uiTextWith } from '../full-walk/invariants.mjs'
 import { borrowedInventoryRisks, classifyRisk, confirmDialogOpened, diffDigest, escClosed, focusReturned, judgeClick, matchInventory, buildInventoryIndex, popupOpened, queueRank, riskPolicy, undoRestored, unreachedReason } from './judge.mjs'
 import { shotDelta } from './shotDiff.mjs'
 import { keyItems } from './explore.mjs'
@@ -18,6 +19,10 @@ const { PNG } = createRequire(require.resolve('playwright/package.json'))('playw
 
 const digest = (over = {}) => ({ where: '#/library · ', hash: '#/library', textHash: 't0', layers: [], expanded: 0, statesHash: 's0', visibleCount: 120, active: null, ...over })
 const quietShot = { outsidePx: 0, thresholdPx: 80, unusable: false }
+// 界面文案按键从词典取（check:test-copy-literals），不在测试里另抄一份。
+const zh = (key) => uiText('zh-CN', key)
+const NEW_PROJECT = zh('appShell.topbar.newProject')
+const DOC_SWITCHER = zh('appShell.docSwitcher.aria')
 
 /** 已知死的：点了什么都没变（包括目标自己的悬停 / 焦点环——那在 shotDelta 里就被扣掉了）。 */
 const DEAD = [
@@ -84,7 +89,7 @@ const block = (x0, y0, x1, y1, value = 0) => (image) => {
 }
 
 test('shotDelta: changes inside the target box or in idle-noise pixels do not count; changes elsewhere do', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fullcheck-shot-'))
+  const dir = makeTempDir('fullcheck-shot-')
   try {
     const before = png(dir, 'before')
     const ownRing = png(dir, 'own-ring', block(20, 20, 40, 40))
@@ -99,7 +104,7 @@ test('shotDelta: changes inside the target box or in idle-noise pixels do not co
     assert.ok(opened.outsidePx > opened.thresholdPx, `菜单 80×80 应算变化：${JSON.stringify(opened)}`)
     assert.equal(shotDelta({ before, after: menu, targetRect: target, excludeRects: [[100, 10, 180, 90]], viewport }).outsidePx, 0, '排除区（悬停提示）里的变化不算')
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true })
+    cleanupTestTemp(dir)
   }
 })
 
@@ -107,7 +112,7 @@ test('shotDelta: changes inside the target box or in idle-noise pixels do not co
 
 test('popup open / Esc close / focus return', () => {
   const closed = digest()
-  const open = digest({ layers: [{ role: 'menu', label: '视图选项', rect: [0, 0, 100, 100] }] })
+  const open = digest({ layers: [{ role: 'menu', label: zh('generationCommon.navigation.viewOptions'), rect: [0, 0, 100, 100] }] })
   assert.equal(popupOpened(closed, open), true)
   assert.equal(escClosed(closed, closed), true)
   assert.equal(escClosed(closed, open), false)
@@ -130,13 +135,13 @@ test('popup: a menu item that closes the menu and opens a confirm dialog is a po
 })
 
 test('risk: external is never clicked, spend only in connected, workspace tabs are not spend', () => {
-  assert.equal(classifyRisk({ text: '打开官网' }).risk, 'external')
+  assert.equal(classifyRisk({ text: zh('onboardingProviders.apimartConnect.openSite') }).risk, 'external')
   assert.equal(classifyRisk({ tag: 'input', type: 'file' }).risk, 'external')
-  assert.equal(classifyRisk({ aria: '生成素材' }).risk, 'spend')
+  assert.equal(classifyRisk({ aria: zh('generationCommon.composer.generateAsset') }).risk, 'spend')
   assert.equal(classifyRisk({ text: '生成', current: 'page' }).risk, 'none')
   assert.equal(classifyRisk({ text: '删除' }).risk, 'destructive')
   assert.equal(classifyRisk({ aria: '删除线' }).risk, 'none', '「删除线」是格式按钮，不是删东西')
-  assert.equal(classifyRisk({ aria: '重置视图' }).risk, 'none', '视图操作不进撤销栈，不按删东西记撤销')
+  assert.equal(classifyRisk({ aria: zh('generationCommon.navigation.resetView') }).risk, 'none', '视图操作不进撤销栈，不按删东西记撤销')
   assert.equal(classifyRisk({ text: '图片' }, ['spend']).risk, 'spend', '清单风险取高')
   assert.equal(riskPolicy('external', 'connected').click, false)
   assert.equal(riskPolicy('spend', 'new-user').click, false)
@@ -147,13 +152,13 @@ test('risk: external is never clicked, spend only in connected, workspace tabs a
 
 test('inventory match: hook first, then accessible name incl. {{template}}; generic data-* alone does not match', () => {
   const index = buildInventoryIndex([
-    { id: 'a', layer: 'control', locator: '[data-library-new-project]', name: { zh: '新建项目' }, reach: 'new-user: x' },
-    { id: 'b', layer: 'control', locator: 'text="切换文稿：{{title}}"', name: { zh: '切换文稿：{{title}}' }, reach: 'connected: x' },
+    { id: 'a', layer: 'control', locator: '[data-library-new-project]', name: { zh: NEW_PROJECT }, reach: 'new-user: x' },
+    { id: 'b', layer: 'control', locator: `text="${DOC_SWITCHER}"`, name: { zh: DOC_SWITCHER }, reach: 'connected: x' },
     { id: 'c', layer: 'control', locator: '[data-state="open"]', name: { zh: '别的' }, reach: 'connected: x' },
-    { id: 'd', layer: 'surface', locator: '[data-library-new-project]', name: { zh: '新建项目' } },
+    { id: 'd', layer: 'surface', locator: '[data-library-new-project]', name: { zh: NEW_PROJECT } },
   ])
   assert.deepEqual(matchInventory({ data: { 'data-library-new-project': '' }, text: '新建' }, index).map((m) => m.id), ['a'])
-  assert.deepEqual(matchInventory({ data: {}, aria: '切换文稿：第一稿' }, index).map((m) => m.id), ['b'])
+  assert.deepEqual(matchInventory({ data: {}, aria: uiTextWith('zh-CN', 'appShell.docSwitcher.aria', { title: '第一稿' }) }, index).map((m) => m.id), ['b'])
   assert.deepEqual(matchInventory({ data: { 'data-state': 'closed' }, text: 'x' }, index), [])
   assert.equal(index.find((entry) => entry.id === 'b').world, 'connected')
 })
@@ -182,10 +187,10 @@ test('撤销后回没回到点前：只比浮层以外的字和所在页；什�
 
 test('一屏里的点击顺序：会离开这个项目的排在普通项之后、destructive 之前', () => {
   assert.equal(queueRank({ aria: '项目菜单：未命名项目 12/05 04:10' }), 1)
-  assert.equal(queueRank({ text: '新建项目' }), 1)
-  assert.equal(queueRank({ text: '回项目库' }), 1)
-  assert.equal(queueRank({ text: '新建项目文件夹说明' }), 0, '只认整名，不认包含')
-  assert.equal(queueRank({ text: '交给 Agent' }), 0)
+  assert.equal(queueRank({ text: NEW_PROJECT }), 1)
+  assert.equal(queueRank({ text: zh('appShell.topbar.backToLibrary') }), 1)
+  assert.equal(queueRank({ text: `${NEW_PROJECT}文件夹说明` }), 0, '只认整名，不认包含')
+  assert.equal(queueRank({ text: zh('storyboardEditor.agentHandoff.selection') }), 0)
   assert.equal(queueRank({ text: '删除' }), 2)
   const order = [{ text: '删除' }, { aria: '项目菜单：p' }, { text: 'Skill' }].sort((a, b) => queueRank(a) - queueRank(b)).map((item) => item.text ?? item.aria)
   assert.deepEqual(order, ['Skill', '项目菜单：p', '删除'])
@@ -200,7 +205,7 @@ test('没到达的原因：拖放归手势；清单只在 connected 见过的，
 })
 
 test('开系统文件框的「添加任意文件」按 external 记、不真点', () => {
-  assert.equal(classifyRisk({ aria: '添加任意文件' }).risk, 'external')
-  assert.equal(classifyRisk({ aria: 'Add any file' }).risk, 'external')
-  assert.equal(classifyRisk({ aria: '添加文字' }).risk, 'none')
+  assert.equal(classifyRisk({ aria: zh('agentPanelV4.addAnyFile') }).risk, 'external')
+  assert.equal(classifyRisk({ aria: uiText('en', 'agentPanelV4.addAnyFile') }).risk, 'external')
+  assert.equal(classifyRisk({ aria: zh('timelinePreview.addText') }).risk, 'none')
 })
