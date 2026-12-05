@@ -1,6 +1,7 @@
 // 全量体检的一次性 axe 扫描：常驻驱动不把页面对象交出来（`read` 只许读，不许往页面里注入 axe），
-// 所以这里另起一个隔离实例，**复用**常驻驱动的起法（uiDriverOptions 的 parseDriverArgs / seedDataFixture / buildLaunchOptions
-// + _launchApp.launchNomiApp）和功能地图的 goto（verifyFeatures.FEATURES），每到一屏只跑一次 axe，不点别的。
+// 所以这里另起一个隔离实例，**复用**常驻驱动的起法（uiDriverOptions 的 parseDriverArgs / buildLaunchOptions
+// + _launchApp.launchNomiApp；老用户旧数据走 tests/world 的 seedOldUserData）和功能地图的 goto（verifyFeatures.FEATURES），
+// 每到一屏只跑一次 axe，不点别的。
 // 没有假供应商：只扫新用户 / 老用户两个世界；只在已连接世界走得到的几屏（花钱确认卡、出了图的节点、时间轴）记成缺口。
 //
 //   node tests/ux/fullcheck/axe-screens.mjs --world new-user|old-user --out <证据目录> [--size 1100x720] [--features a,b]
@@ -11,8 +12,9 @@ import { parseArgs } from 'node:util'
 import { AxeBuilder } from '@axe-core/playwright'
 import { cleanupTempRoot, launchNomiApp, repoRoot } from '../_launchApp.mjs'
 import { makeTempDir } from '../../../scripts/_test-temp.mjs'
-import { buildLaunchOptions, parseDriverArgs, seedDataFixture } from '../uiDriverOptions.mjs'
+import { buildLaunchOptions, parseDriverArgs } from '../uiDriverOptions.mjs'
 import { FEATURES, describeWhere } from '../verifyFeatures.mjs'
+import { seedOldUserData } from '../_world.mjs'
 import { screensFor } from './explore.mjs'
 
 const CONNECTED_ONLY = new Set(['spend-confirm', 'canvas-result', 'timeline', 'mode-menu', 'params'])
@@ -30,9 +32,15 @@ if (!values.out) throw new Error('要 --out <证据目录>')
 const out = path.resolve(values.out)
 fs.mkdirSync(out, { recursive: true })
 const options = parseDriverArgs(['--size', values.size, '--out', out, ...(values.world === 'old-user' ? ['--data', 'v0.24.0-library'] : [])])
-const tempRoot = makeTempDir('fullcheck-axe-')
-const settingsDir = seedDataFixture(options.data, tempRoot)
-const launchOptions = buildLaunchOptions(options, { tempRoot, settingsDir })
+// 老用户的旧数据交给世界的主人造（seedOldUserData），启动器只收它发的 world 句柄；
+// 手传 settingsDir 会被 launchNomiApp 拒掉（launch_option_removed，2026-12-05 正式试跑实测）。
+const world = options.data ? seedOldUserData(options.data) : null
+const tempRoot = world ? world.rootDir : makeTempDir('fullcheck-axe-')
+const launchOptions = buildLaunchOptions(options, { tempRoot })
+if (world) {
+  delete launchOptions.tempRoot
+  launchOptions.world = world
+}
 Object.assign(launchOptions.env, { NOMI_TEST_NETWORK_GUARD: '1', NOMI_DISABLE_AUTO_UPDATE: '1' })
 const file = path.join(out, 'axe.jsonl')
 fs.rmSync(file, { force: true })
@@ -76,6 +84,7 @@ try {
   }
 } finally {
   await app.close().catch(() => {})
-  cleanupTempRoot(tempRoot)
+  if (world) world.cleanup()
+  else cleanupTempRoot(tempRoot)
 }
 console.log(`axe 扫描完成：${values.world} → ${file}`)
