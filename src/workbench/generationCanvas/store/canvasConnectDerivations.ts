@@ -34,10 +34,8 @@ type ConnectDerivationStore = {
  * 按节点**当前生成方式**取——peekGenerationNodeModelOptions；只发布「图生视频」的模型在默认的文生视频清单里找不到）；
  * 目录还没载入 → 不改（这一刻说不清这个模型有哪些比例档，不猜）。
  */
-function seedTargetVideoAspect(store: ConnectDerivationStore, targetNodeId: string, edgeMode: GenerationCanvasEdgeMode | undefined): void {
-  if (!isAspectInputEdgeMode(edgeMode)) return
-  const target = store.nodes.find((n) => n.id === targetNodeId)
-  if (!target || !isVideoLikeGenerationNodeKind(target.kind)) return
+export function connectedVideoAspectMeta(store: Pick<ConnectDerivationStore, 'nodes' | 'edges'>, target: GenerationCanvasNode): Record<string, unknown> | undefined {
+  if (!isVideoLikeGenerationNodeKind(target.kind)) return
   const meta = (target.meta || {}) as Record<string, unknown>
   const address = nodeSelectedModelAddress(meta)
   if (!address.modelKey) return
@@ -45,9 +43,16 @@ function seedTargetVideoAspect(store: ConnectDerivationStore, targetNodeId: stri
   if (!option) return
   const mode = resolveRenderedMode(option, meta, true, { node: target, graph: store })
   const controls = resolveRenderedControls(option, meta, isImageLikeGenerationNodeKind(target.kind), true, { node: target, graph: store })
-  const patch = videoAspectSeedPatch({ nodeId: targetNodeId, nodes: store.nodes, edges: store.edges, controls, meta, mode, respectExplicit: true })
+  const patch = videoAspectSeedPatch({ nodeId: target.id, nodes: store.nodes, edges: store.edges, controls, meta, mode, respectExplicit: true })
   if (Object.keys(patch).length === 0) return
-  store.updateNode(targetNodeId, { meta: applyVideoAspectSeed(meta, patch) }, { history: false })
+  return applyVideoAspectSeed(meta, patch)
+}
+
+function seedTargetVideoAspect(store: ConnectDerivationStore, targetNodeId: string, edgeMode: GenerationCanvasEdgeMode | undefined): void {
+  if (!isAspectInputEdgeMode(edgeMode)) return
+  const target = store.nodes.find(node => node.id === targetNodeId)
+  const meta = target && connectedVideoAspectMeta(store, target)
+  if (meta) store.updateNode(targetNodeId, { meta }, { history: false })
 }
 
 /**
