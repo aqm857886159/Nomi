@@ -305,6 +305,7 @@ export function NodeErrorReport({
       },
       {
         id: 'technical',
+        pushToEnd: true,
         node: <TechnicalDetailsToggle open={showRaw} onToggle={toggleRaw} />,
         menuItem: { kind: 'checkbox', label: t('generationCommon.error.technicalDetails'), checked: showRaw, onCheckedChange: toggleRaw },
       },
@@ -385,7 +386,7 @@ export function NodeErrorReport({
           这一排**只占一行、永不出卡**（2026-12-05 旧模型下架拍板稿：长主按钮「换成 Suno Sounds V6」在 80 高的音频条上
           把「技术详情」挤出卡外，图片卡上挤成两行）。只有主动作永不让位；「次动作 · 复制详情 · 反馈问题 · 技术详情」交给
           设计系统唯一的「放不下就收」——`NomiOverflowRow`（量出来放不下才从右往左收进「⋯」，不按卡宽写断点）。
-          放得下时与原来一模一样：每颗之间 8px（项自带 pr-1 + 这里 mr-1），「技术详情」靠右（ml-auto）。
+          放得下时与原来一模一样：每颗之间 8px（项自带 pr-1 + 这里 mr-1），「技术详情」靠右（NomiOverflowRow 的 pushToEnd 占位；收起后「⋯」接着靠右）。
           每颗仍是 shrink-0 whitespace-nowrap：窄处整颗收起，不把字劈两半（2026-08-11「换个模/型」）。 */}
       <div data-board="retired.fail-footer-overflow" className="flex items-center gap-2">
         {(() => {
@@ -409,7 +410,7 @@ export function NodeErrorReport({
             groups={detailGroups}
             overflowLabel={t('generationCommon.error.moreActions')}
             overflowButtonClassName="size-6"
-            className="[&>[data-overflow-item=secondary]>*]:mr-1 [&>[data-overflow-item=copy]>*]:mr-1 [&>[data-overflow-item=feedback]>*]:mr-1 [&>[data-overflow-item=technical]]:ml-auto [&>[data-overflow-item=technical]]:pr-0 [&>[data-overflow-menu]]:ml-auto"
+            className="[&>[data-overflow-item=secondary]>*]:mr-1 [&>[data-overflow-item=copy]>*]:mr-1 [&>[data-overflow-item=feedback]>*]:mr-1 [&>[data-overflow-item=technical]]:pr-0"
           />
         </TooltipProvider>
       </div>

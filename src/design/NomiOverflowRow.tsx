@@ -28,6 +28,11 @@ export type NomiOverflowRowItem = Readonly<{
   node: React.ReactNode
   /** 收进「⋯」后在菜单里的那一项（图标 + 名字）。 */
   menuItem: Omit<WorkbenchMenuAction, 'id'> | Omit<WorkbenchMenuCheckbox, 'id'>
+  /**
+   * 从这一项起靠行尾：它前面放一块 flex-1 占位（不登记给测量器，不占「放得下」的账）。
+   * 这一项收起后占位还在，于是「⋯」接着靠行尾——放得下时它靠右，收起时「⋯」靠右，同一个占位。
+   */
+  pushToEnd?: boolean
 }>
 
 export type NomiOverflowRowGroup = Readonly<{ id: string; items: readonly NomiOverflowRowItem[] }>
@@ -202,7 +207,10 @@ export function NomiOverflowRow({ groups, overflowItems = [], overflowLabel, ove
           <React.Fragment key={group.id}>
             {index > 0 ? <OverflowDivider groupId={group.id} /> : null}
             {group.items.map((item) => (
-              <OverflowItem key={item.id} id={item.id} groupId={group.id}>{item.node}</OverflowItem>
+              <React.Fragment key={item.id}>
+                {item.pushToEnd ? <div aria-hidden="true" data-overflow-push-end className="min-w-0 flex-1" /> : null}
+                <OverflowItem id={item.id} groupId={group.id}>{item.node}</OverflowItem>
+              </React.Fragment>
             ))}
           </React.Fragment>
         ))}
