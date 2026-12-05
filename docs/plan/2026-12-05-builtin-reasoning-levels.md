@@ -37,6 +37,8 @@ pi 在 APIMart 这种不认识的主机上会自动认成通用格式（`pi-ai d
 | deepseek-v4.1-flash、qwen3.8-27b、qwen3.8-2.4t-a95b、step-3.7-flash | 出品方在 pi 里没有这一行 | — | — | — | Chat | **不声明**：没有主人，各家中转表互相打架 |
 | claude-opus / sonnet / haiku-5-5、fable-5.1 | anthropic | opus / sonnet：low…max，off null；haiku：off 没写；fable：只有 xhigh / max | — | — | Chat | **单列一项，本次不做**（见下） |
 
+**要协调先定的一处（起步档）**：GLM 5.3 / 5.3 Flash、Kimi K3 的出品方表没有「中」。按 #1791「新对话从中起、再夹档」，pi 往上夹到「高」，所以这几行新对话默认更贵、更慢（复盘 `direction-checks/2026-12-05-agent-thinking-level-start.md` 预测 1）。推荐照 #1791 不变，菜单上显示的就是「高」，显示即发送；代价写进付费对照的报告。另一个办法是给这几行写按行起步档，但那会重开 #1791 已定的规则，本卡不做。
+
 ### Claude 四行：单列，代价
 
 Chat 页没写推理参数。`thinking` 只写在 Messages 原生接口上，而且页面列的是 4.x。想让 Claude 真按档想，得把这四行改走 `textProtocol: "anthropic"`（Messages）。代价：
