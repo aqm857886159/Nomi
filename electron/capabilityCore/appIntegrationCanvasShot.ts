@@ -249,6 +249,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     completed = false,
     cause?: unknown,
   ): void {
+    bell.reclaimed(projectId, runId);
     try {
       if (completed)
         markSingleShotCompleted(repository(), projectId, runId, { jobId: job?.jobId });
@@ -537,10 +538,21 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     const submission = submissionFor(projectId);
     // A previous materialization may have recorded some artifacts before it was interrupted.
     if (!readyArtifacts(run, job).length) {
+      // poll itself can write needs_attention and synchronously notify the bell.
+      const restoreObserverBell = () => {
+        const lease = leases.get(runId);
+        if (!transient || (lease && Date.now() - lease.touchedAt < LEASE_MS) || !hasOpenMarker()) return;
+        bell.handedOff(projectId, runId);
+        // The independent observer may have finished while the renderer was waiting for its reply.
+        const current = repository().read(projectId, runId);
+        if (current) bell.followRunChange(current);
+      };
+      bell.reclaimed(projectId, runId);
       let polled: Awaited<ReturnType<ProductionGenerationSubmission["poll"]>>;
       try {
         polled = await submission.poll({ projectId, operationId: runId, ...(transient ? { transient: true } : {}) });
       } catch (error) {
+        restoreObserverBell();
         // poll first restores a durable acceptance if the process died before the journal write.
         const awaitingHandle = !job.providerTaskId && error instanceof SubmissionReconciliationRequiredError
           && (job.status === "authorized" || productionJobOpenAs(job.status) === "in_flight");
@@ -548,8 +560,10 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
         if (reopened) settle(projectId, projectRoot, runId, latestJob(repository().read(projectId, runId) ?? run), false, error);
         throw error;
       }
-      if (polled.nextAction === "poll")
+      if (polled.nextAction === "poll") {
+        restoreObserverBell();
         return canvasResult(polled.raw) ?? running(polled.providerTaskId);
+      }
       if (polled.nextAction === "attention") {
         job = latestJob(repository().read(projectId, runId) ?? run) ?? job;
         settle(projectId, projectRoot, runId, job);
@@ -559,6 +573,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     }
     if (awaitsRetrieval && transient) reopenRetrieval();
     try {
+      bell.reclaimed(projectId, runId);
       await submission.materialize({ projectId, operationId: runId });
       settle(projectId, projectRoot, runId, job, true);
     } catch (error) {
