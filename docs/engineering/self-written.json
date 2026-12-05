@@ -534,6 +534,14 @@
       "reason": "模型下拉里按我们目录呈现的模型行"
     },
     {
+      "path": "src/workbench/ai/v4/AgentPanelV4ModelTrigger*",
+      "reason": "输入栏模型钮：按我们目录的模型名 + lane 投影的推理档位读作「模型 · 档」（D-1205-reasoning-in-model-button）；省略只用 CSS 现成的 text-overflow，不自写测量"
+    },
+    {
+      "path": "src/workbench/ai/v4/agentPanelV4ModelLabel*",
+      "reason": "模型钮上那串字的领域规则：目录标签去供应商后缀、按家族名 / 版本型号拆（同一家族靠后半截分彼此）、档位可见判定与档名整键"
+    },
+    {
       "path": "src/workbench/ai/v4/agentPanelV4ToolOutput*",
       "reason": "领域工具输出的面板呈现"
     },

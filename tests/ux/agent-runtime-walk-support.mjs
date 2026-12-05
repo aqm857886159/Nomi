@@ -348,6 +348,34 @@ export async function chooseAssistantModel(win, modelLabel, panel = CREATION_PAN
   await clickOrFail(option, `当前 Agent 文本模型 ${modelLabel}`)
 }
 
+/**
+ * 选推理档（2026-12-05 用户拍板方案 A：档位并进模型钮与模型菜单，单独的推理钮已删）。
+ * 路径照创作者：开模型弹层 → 「推理」那一行的下拉 → 按档名挑 → 读回模型钮上的档位。
+ * 模型不支持档位时没有「推理」这一行——那是失败，不是跳过。`snap` 在下拉开着时调一次（留一张档位表的图）。
+ * 档名从词典按 key 取（uiText），档位「关」时钮上不带后缀，读回的是没有 data-thinking-level。
+ */
+export async function chooseThinkingLevel(win, level, { panel = CREATION_PANEL, locale = 'zh-CN', snap } = {}) {
+  const { uiText } = await import('./full-walk/invariants.mjs')
+  const trigger = win.locator(`${panel} ${COMPOSER_MODEL}`)
+  const popover = win.locator(`${panel} ${MODEL_POPOVER}`)
+  if (!(await popover.isVisible().catch(() => false))) await clickOrFail(trigger, '当前 Agent 模型选择器')
+  await expect(popover).toBeVisible()
+  const row = popover.locator('[data-board="agent.model-menu.reasoning-row"]')
+  await expect(row, '这个模型没有可选的推理档（模型菜单里没有「推理」那一行）').toBeVisible()
+  await clickOrFail(row.locator('button').first(), '模型弹层「推理」那一行的下拉')
+  const label = uiText(locale, `agentPanelV4.thinkingLevels.${level}`)
+  const option = win.locator('[data-nomi-select-dropdown]:visible [data-nomi-select-option-label]')
+    .filter({ hasText: new RegExp(`^${escapeForRegExp(label)}$`) })
+    .first()
+  await expect(option, `推理档表里没有「${label}」`).toBeVisible()
+  if (snap) await snap()
+  await clickOrFail(option, `推理档位 ${label}`)
+  const shown = await trigger.getAttribute('data-thinking-level')
+  if ((shown ?? 'off') !== level) throw new Error(`选了 ${level}，模型钮上读回 ${shown ?? '（没有档位）'}`)
+  await win.keyboard.press('Escape')
+  return shown
+}
+
 /** Playwright 的 name 正则要吃字面量文本，模型名里可能有 `.` `(` 之类。 */
 export function escapeForRegExp(text) {
   return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
