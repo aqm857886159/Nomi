@@ -38,7 +38,7 @@ const urls = (count: number, ext: string, tag = "fixture") => Array.from({ lengt
 describe("复盘那六组：同一笔给四份，两台引擎都读出四份", () => {
   const image = urls(4, "png");
   const songs = urls(2, "mp3");
-  const suno = APIMART_AUDIO_MODELS.find((model) => model.modelKey === "suno-v5.5")!.mappings[0]!.query!;
+  const suno = APIMART_AUDIO_MODELS.find((model) => model.modelKey === "suno-v6")!.mappings[0]!.query!;
   const rows: Array<[string, HttpOperation, unknown, ExpectedMediaKind, string[]]> = [
     ["newapi · create", NEWAPI_IMAGE_CREATE_OP, { created: 1, data: image.map((url) => ({ url })) }, "image", image],
     ["Higgsfield · query", HIGGSFIELD_IMAGE_QUERY_OP, { status: "completed", images: image.map((url) => ({ url })) }, "image", image],

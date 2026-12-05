@@ -24,9 +24,7 @@
     "kimi-k3",
     "grok-4.7",
     "minimax-m3",
-    "step-3.7-flash",
-    "deepseek-v4-flash",
-    "gemini-3.5-flash"
+    "step-3.7-flash"
   ],
   "unpricedOnPurpose": {},
   "models": {
@@ -699,61 +697,6 @@
       "tier_count": 1,
       "legacy_ratio": {
         "model_ratio": 0.0964,
-        "completion_ratio": 6
-      }
-    },
-    "deepseek-v4-flash": {
-      "billing_type": "tiered_token",
-      "source": "v2",
-      "price_factor": 0.8,
-      "time_rate": 1,
-      "time_pricing": {
-        "base_window": "peak",
-        "windows": [
-          {
-            "name": "peak",
-            "rate": 1
-          },
-          {
-            "name": "off_peak",
-            "rate": 0.5
-          }
-        ]
-      },
-      "rates": {
-        "input": 0.428571,
-        "cached_input": 0.042857,
-        "output": 1.285714
-      },
-      "effective_rates": {
-        "input": 0.3428568,
-        "cached_input": 0.0342856,
-        "output": 1.0285712
-      },
-      "tier_count": 1,
-      "limits": {
-        "max_input_tokens": 1000000,
-        "max_output_tokens": 393216,
-        "supports_cache_read": true,
-        "supports_cache_write": false
-      }
-    },
-    "gemini-3.5-flash": {
-      "billing_type": "model_ratio",
-      "source": "v1",
-      "price_factor": 0.8,
-      "time_rate": 1,
-      "rates": {
-        "input": 1.5,
-        "output": 9
-      },
-      "effective_rates": {
-        "input": 1.2,
-        "output": 7.2
-      },
-      "tier_count": 1,
-      "legacy_ratio": {
-        "model_ratio": 0.75,
         "completion_ratio": 6
       }
     }

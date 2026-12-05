@@ -29,13 +29,13 @@ async function main() {
     apiKeysByVendor: Record<string, ApiKeyRecord>;
   };
   const vendor = catalog.vendors.find(v => v.key === 'apimart');
-  if (!vendor || !catalog.models.some(m => m.vendorKey === vendor.key && m.modelKey === 'deepseek-v4-flash' && m.enabled)) throw new Error('B1_MODEL_UNAVAILABLE');
+  if (!vendor || !catalog.models.some(m => m.vendorKey === vendor.key && m.modelKey === 'deepseek-v4.1-flash' && m.enabled)) throw new Error('B1_MODEL_UNAVAILABLE');
   const { decryptApiKeyRecord } = await import('../../electron/catalog/secrets.js');
   const apiKey = decryptApiKeyRecord(catalog.apiKeysByVendor[vendor.key]);
   if (!apiKey) throw new Error('B1_CREDENTIAL_UNAVAILABLE');
   const pricing = JSON.parse(await readFile('/tmp/nomi-b1-pricing.json', 'utf8'));
   if (pricing.unit !== 'usd_per_million_tokens' || pricing.tier_count !== 1 || !(pricing.rates.input > 0) || !(pricing.rates.output > 0)) throw new Error('B1_PRICE_UNKNOWN');
-  const model: NomiModelConfig = { kind: 'openai-compatible', providerId: vendor.key, modelId: 'deepseek-v4-flash',
+  const model: NomiModelConfig = { kind: 'openai-compatible', providerId: vendor.key, modelId: 'deepseek-v4.1-flash',
     baseURL: vendor.baseUrlHint!.replace(/\/+$/, '') + (new URL(vendor.baseUrlHint!).pathname === '/' ? '/v1' : ''),
     authType: 'api-key', apiKey, maxOutputTokens: 2048,
     tokenPricing: { inputPerMTokUsd: pricing.rates.input, outputPerMTokUsd: pricing.rates.output,

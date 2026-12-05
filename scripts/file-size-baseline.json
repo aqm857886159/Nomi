@@ -186,7 +186,7 @@
     },
     "electron/catalog/seedBuiltins.ts": {
       "kind": "frozen",
-      "max": 935,
+      "max": 900,
       "reason": "新口径落地时已超线，冻结，按职责逐步拆；→ 935（2026-11-26 APIMart 视频映射原样展开）",
       "topDeclarations": [
         {
