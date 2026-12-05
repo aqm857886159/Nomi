@@ -1,0 +1,47 @@
+{
+  "script": "archetype-batch1-samples.paid.mjs",
+  "startedAt": "2026-12-04T19:27:24.430Z",
+  "samples": [
+    {
+      "id": "A1",
+      "label": "可灵 4.0 Flash · 视频编辑 · 比例不动",
+      "model": "apimart/kling-v4-flash",
+      "request": {
+        "problems": [],
+        "createRequests": 1,
+        "keys": [
+          "model",
+          "nsfw_check",
+          "omni_reference_task_type",
+          "prompt",
+          "video_urls"
+        ],
+        "model": "kling-v4-flash",
+        "aspect_ratio": null
+      },
+      "providerTaskIds": [
+        "task_01M918DYQJKPQ4R2GRWK3PY1YB"
+      ],
+      "landed": {
+        "durationSeconds": 4.042,
+        "width": 960,
+        "height": 960,
+        "bytes": 1377903,
+        "keptAt": "A1-result.mp4"
+      },
+      "result": "passed"
+    }
+  ],
+  "finishedAt": "2026-12-04T19:29:02.098Z",
+  "paidCalls": 1,
+  "spend": [
+    {
+      "taskId": "task_01M918DYQJKPQ4R2GRWK3PY1YB",
+      "status": "ready",
+      "model": "kling-v4-flash",
+      "vendor": "apimart"
+    }
+  ],
+  "result": "passed",
+  "error": null
+}
