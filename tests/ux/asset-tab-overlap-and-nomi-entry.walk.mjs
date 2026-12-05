@@ -3,7 +3,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //   ① 剪辑页左栏「素材」拉到最窄（240px）：「全部素材 / 项目素材」两个标签的字不越出自己的按钮、不压到旁边的钮；
 //      再往左拖过最小宽度：左栏变成收起条（不再把整块面板挤进 32px）；从收起条拖开：面板回来；
 //   ② 生成页侧栏拉到最窄：同上；
-//   ③ 剪辑页收起 Nomi：叫回 Nomi 的入口只有一个（顶栏角标），右侧不再多一条竖条。
+//   ③ 剪辑页收起 Nomi：顶栏开关和右下胶囊都能叫回 Nomi，且只有这两处。
 // zh / en 各跑一遍（英文标签长 1.5–2 倍，截断只有真截图看得出）。
 // 用法: pnpm build && node tests/ux/asset-tab-overlap-and-nomi-entry.walk.mjs [--locale en]
 import fs from 'node:fs'
@@ -11,8 +11,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { expectAbsent, proveProbe } from './_assert.mjs'
-import { openRailDrawer, railDrawer, switchWorkspace } from './_shell.mjs'
+import { expect, expectAbsent, proveProbe } from './_assert.mjs'
+import { AGENT_PANEL, NOMI_ENTRY_COLLAPSED, collapseAgentPanel, ensureAgentPanelOpen, openRailDrawer, railDrawer, switchWorkspace } from './_shell.mjs'
 
 const locale = process.argv.includes('--locale') ? process.argv[process.argv.indexOf('--locale') + 1] : 'zh-CN'
 const en = locale === 'en'
@@ -151,14 +151,28 @@ try {
   await snap(win, '04-editing-source-drag-reopened')
   check('① 从收起条拖开：面板完整回来', !reopened.rail && reopened.width >= 240, JSON.stringify(reopened))
 
-  // —— ③ 收起 Nomi：叫回入口只有一个 ——
+  // —— ③ 剪辑页收起后，两处叫回入口分别能打开面板 ——
+  await ensureAgentPanelOpen(win)
   await win.keyboard.press('Meta+Backslash')
-  await win.waitForTimeout(800)
-  const reopenEntries = await win.evaluate(() => [...document.querySelectorAll('button[aria-label]')]
-    .filter((button) => /^(展开 Nomi|打开 Nomi|Open Nomi|Expand Nomi)/.test(button.getAttribute('aria-label') || '') && button.getBoundingClientRect().width > 0)
-    .map((button) => button.getAttribute('aria-label')))
+  const recall = win.getByRole('button', { name: /^(展开 Nomi|打开 Nomi|Open Nomi|Expand Nomi)/ })
+  const toggle = recall.and(win.locator(`${NOMI_ENTRY_COLLAPSED}[data-shape="toggle"]`))
+  const capsule = recall.and(win.locator('[data-shell-agent-layer][data-agent-form="collapsed"] [data-shell-agent-collapsed-capsule]'))
+  await expect(recall, '剪辑页应恰有两个叫回入口').toHaveCount(2)
+  await expect(toggle).toBeVisible()
+  await expect(capsule).toBeVisible()
+  const inset = await capsule.evaluate((button) => {
+    const layer = button.closest('[data-shell-agent-layer]').getBoundingClientRect()
+    const box = button.getBoundingClientRect()
+    return { right: layer.right - box.right, bottom: layer.bottom - box.bottom }
+  })
+  check('③ 剪辑页胶囊位于内容区右下，两侧留 20px', Math.abs(inset.right - 20) <= 1 && Math.abs(inset.bottom - 20) <= 1, JSON.stringify(inset))
   await snap(win, '05-editing-nomi-collapsed')
-  check('③ 剪辑页收起 Nomi 后，叫回入口只有顶栏那一个', reopenEntries.length === 1, JSON.stringify(reopenEntries))
+  for (const entry of [toggle, capsule]) {
+    await entry.click()
+    await expect(win.locator(AGENT_PANEL).first(), '点叫回入口应展开面板').toBeVisible()
+    await collapseAgentPanel(win)
+  }
+  check('③ 剪辑页收起后，只有顶栏开关与右下胶囊，两者都能叫回 Nomi', true)
 } catch (error) {
   console.log(`  FAIL walk crashed: ${error?.stack || error}`)
   results.push({ name: 'crash', ok: false })

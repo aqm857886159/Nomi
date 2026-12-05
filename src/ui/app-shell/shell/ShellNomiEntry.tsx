@@ -23,7 +23,7 @@ type NomiEntryButtonProps = {
 } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'aria-label' | 'aria-pressed'>
 
 export const NomiEntryButton = React.forwardRef<HTMLButtonElement, NomiEntryButtonProps>(function NomiEntryButton(
-  { look, pendingCount, open, label, className, ...rest },
+  { look, pendingCount, capsuleText: _capsuleText, open, label, className, ...rest },
   ref,
 ): JSX.Element {
   return (
