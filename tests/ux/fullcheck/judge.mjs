@@ -95,6 +95,8 @@ export function classifyRisk(item, inventoryRisks = [], nameOverrides = []) {
     why.push('input[type=file]')
   }
   for (const inventoryRisk of inventoryRisks) {
+    // 导航类（切工作区 / 页签）只换视图、不花钱：清单按名字借来的 spend 同样不认（2026-12-05：顶栏「生成」分段按名字对上三条 spend，new-user 里没点）。
+    if (inventoryRisk === 'spend' && navigation) continue
     if (RISK_ORDER.includes(inventoryRisk) && inventoryRisk !== 'none') {
       risk = higher(risk, inventoryRisk)
       why.push(`inventory:${inventoryRisk}`)

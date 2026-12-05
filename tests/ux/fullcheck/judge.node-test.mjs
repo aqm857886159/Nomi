@@ -256,3 +256,11 @@ test('开系统文件框的「添加任意文件」按 external 记、不真点'
   assert.equal(classifyRisk({ aria: uiText('en', 'agentPanelV4.addAnyFile') }).risk, 'external')
   assert.equal(classifyRisk({ aria: zh('timelinePreview.addText') }).risk, 'none')
 })
+
+test('导航类（顶栏工作区分段 data-mode、页签）不借清单的 spend；同名的工具条「生成」照借', () => {
+  const phase = { tag: 'button', text: '生成', data: { 'data-mode': 'generation' } }
+  assert.equal(classifyRisk(phase, ['spend', 'spend', 'spend']).risk, 'none')
+  assert.equal(classifyRisk({ tag: 'button', role: 'tab', text: '预览' }, ['spend']).risk, 'none')
+  assert.equal(classifyRisk({ tag: 'button', text: '生成', data: { 'data-toolbar-action': 'generate' } }, ['spend']).risk, 'spend')
+  assert.equal(classifyRisk(phase, ['destructive']).risk, 'destructive', '只放过 spend，别的照借')
+})
