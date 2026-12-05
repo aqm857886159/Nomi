@@ -338,15 +338,45 @@ describe("onboarding balance diagnostics", () => {
         expect(seenAuth).toHaveLength(6);
         expect(seenAuth.every((row) => row.auth.startsWith("Bearer sk-e2e-"))).toBe(true);
 
-        // 2. Packaged build with NOMI_E2E_PACKAGED_FIXTURE="0" keeps userVendorBaseUrl on official origin too.
+        // 2a. Turning off ONLY NOMI_E2E_PACKAGED_FIXTURE="0" on isPackaged=true (while keeping
+        //     NOMI_TEST_NETWORK_GUARD="1" and NOMI_TEST_NETWORK_REDIRECTS active):
+        //     productionRunE2eFixtureGate refuses loopback for userVendorBaseUrl (stays official),
+        //     while appFetch/guardTestNetworkUrl still redirects official balance GETs to loopbackOrigin.
         setProductionRunE2eFixturePackagedState(true);
         stubAllFixtureSwitches({
           e2e: "1",
           productionFixture: "1",
           packagedFixture: "0",
           fixtureBaseUrl: loopbackOrigin,
+          networkGuard: "1",
+          redirects,
         });
-        expect(userVendorBaseUrl(makeCatalog().vendors[0])).toBe("https://api.apimart.ai");
+        const packagedGuardedCatalog = makeCatalog();
+        packagedGuardedCatalog.vendors[0]!.credentialBinding = deriveCredentialBinding(packagedGuardedCatalog.vendors[0]!, "2026-12-05T00:00:00.000Z");
+        expect(userVendorBaseUrl(packagedGuardedCatalog.vendors[0])).toBe("https://api.apimart.ai");
+        const packagedGuardedSnapshot = await readVendorAccountBalance(request, {
+          catalog: packagedGuardedCatalog,
+          resolveApiKey: () => "sk-e2e-packaged-redirect",
+          fetchImpl: (input, init) => realAppFetch(input, init),
+          now: () => NOW,
+        });
+        expect(packagedGuardedSnapshot?.remainCredits).toBe(52.3);
+        expect(seenAuth).toHaveLength(7);
+        expect(seenAuth.at(-1)?.auth).toBe("Bearer sk-e2e-packaged-redirect");
+
+        // 2b. Turning off ONLY NOMI_TEST_NETWORK_GUARD="0" (even with redirects and all 3 E2E flags "1"):
+        //     guardTestNetworkUrl leaves the official target unredirected, so loopback server receives 0 new hits.
+        const { guardTestNetworkUrl } = await import("../../testNetworkGuard");
+        stubAllFixtureSwitches({
+          e2e: "1",
+          productionFixture: "1",
+          packagedFixture: "1",
+          fixtureBaseUrl: loopbackOrigin,
+          networkGuard: "0",
+          redirects,
+        });
+        expect(guardTestNetworkUrl("https://api.apimart.ai/v1/user/balance")).toBe("https://api.apimart.ai/v1/user/balance");
+        expect(seenAuth).toHaveLength(7);
 
         // 3. Direct loopback baseUrlHint, custom relay baseUrlHint, and credentialBinding tampering
         //    must ALWAYS fail closed with 0 outbound calls even when all three E2E switches are "1".
