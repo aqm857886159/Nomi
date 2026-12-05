@@ -141,7 +141,7 @@ try {
     const media = await probeLandedMedia(projectRoot, projectId, done.result.url)
     const keptAt = path.join(walk.report.outputDir, `result${path.extname(media.filePath) || '.mp4'}`)
     fs.copyFileSync(media.filePath, keptAt)
-    evidence.landed = { durationSeconds: media.probe.durationSeconds ?? null, width: media.probe.width ?? null, height: media.probe.height ?? null, bytes: media.bytes, keptAt: path.relative(REPO_ROOT, keptAt) }
+    evidence.landed = { durationSeconds: media.probe.durationSeconds ?? null, width: media.probe.width ?? null, height: media.probe.height ?? null, bytes: media.bytes, keptAt: path.relative(walk.report.outputDir, keptAt) }
     await walk.snap('result-landed')
     const after = [
       ...evidence.request.problems,

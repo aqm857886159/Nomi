@@ -124,7 +124,7 @@ try {
     const dims = probeImageDims(filePath)
     const keptAt = path.join(walk.report.outputDir, `result${path.extname(filePath) || '.png'}`)
     fs.copyFileSync(filePath, keptAt)
-    evidence.landed = { ...dims, keptAt: path.relative(REPO_ROOT, keptAt) }
+    evidence.landed = { ...dims, keptAt: path.relative(walk.report.outputDir, keptAt) }
     await walk.snap('result-landed')
     const after = [
       ...evidence.request.problems,
