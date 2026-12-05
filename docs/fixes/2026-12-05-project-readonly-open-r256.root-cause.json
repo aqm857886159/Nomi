@@ -5,7 +5,7 @@
   "recurrence_check_on": "2027-01-04",
   "problem_type": "只读项目打开触发 Agent 会话初始化与非终态续查落盘",
   "symptom": "只读打开老项目不编辑即在 .nomi/ 新建 agent-workspace.json、agent-sessions/*.jsonl 与 *.trace/{trace.jsonl,trace.md} 四份文件，且 #1753 开项自动续查在远端仍 processing 时改写 project.json、project.backup.json 与 events/*。并发续查时，已完成待落地的任务又显示轮询中或需要处理。",
-  "direct_cause": "openLaneSession 在 readOnly:true 且无盘上会话时仍调 createNewSession 建盘上 JSONL，openLaneHistory 无条件调 writeLaneTrace 写派生轨迹，openLaneWorkspace 冷开无条件写 agent-workspace.json；同时 resumeRecoverableProjectTasks 调 recoverNodeResult 起始即调持久 setNodeStatus('running') 与未标 transient 的 setNodeProgress 推进 persistRevision，且主进程 createCanvasShotRuns.pollRun 在查询前即调 reopenSingleShotRetrieval 批写 Run 账本、createProductionRunRuntimeEnvelope.markPolled 在 queued->running 及瞬态轮询时仍进生命周期锁重写信封。信封只返回快照，提交层按是否已落地猜测迟到回包是否有效，漏掉已推进观测修订但尚未落地的窗口。",
+  "direct_cause": "openLaneSession 在 readOnly:true 且无盘上会话时仍调 createNewSession 建盘上 JSONL，openLaneHistory 无条件调 writeLaneTrace 写派生轨迹，openLaneWorkspace 冷开无条件写 agent-workspace.json；同时 resumeRecoverableProjectTasks 调 recoverNodeResult 起始即调持久 setNodeStatus('running') 与未标 transient 的 setNodeProgress 推进 persistRevision，且主进程 createCanvasShotRuns.pollRun 在查询前即调 reopenSingleShotRetrieval 批写 Run 账本、createProductionRunRuntimeEnvelope.markPolled 在瞬态待定轮询（含 queued->running）时仍进生命周期锁重写信封。随后将免写条件扩大到所有待定迁移，导致非瞬态 processing->queued 未推进 Run 修订。信封只返回快照，提交层按是否已落地猜测迟到回包是否有效，漏掉已推进观测修订但尚未落地的窗口。",
   "class_root": "只读视图初始化与非终态运行态轮询共用了持久化写入口，未将「无用户意图与无真实终态」的内存态同落盘动作与生命周期锁在源头隔离。观测有效性与返回给调用方的状态、原文曾由两处独立判断。",
   "affected_population": [
     "只读打开云盘同步或历史旧项目（v0.20.0 / v0.24.0 / v0.24.1）浏览剧本、分镜、画布与时间轴的创作者",
@@ -41,7 +41,7 @@
     "openLaneSession(readOnly:true) 在盘上无会话时只返回内存 SessionManager（persist=false），绝不建目录或写 .jsonl。",
     "openLaneHistory 不在冷开路径写 .trace 派生文件；openLaneWorkspace 在未激活模型的只读打开路径不写 agent-workspace.json，且预铸内存 sessionId 在首次 configureModel 或 lane-create 时无损承接落盘。",
     "recoverNodeResult 切入 running / 刷新初始与轮询 progress（含 taskId 仅在 node.progress 的历史节点）及开项自动续查的非终态回退均为 transient:true 内存瞬态，不推进 persistRevision、不发 canvas.node.run-updated、不在关项后写盘；主进程 pollCanvasShotRun(transient:true) 在确认真实终态前不调 reopenSingleShotRetrieval、不写 canvas-open-runs、不进生命周期锁重写 runtime-envelope（含 queued->running 待定迁移）；仅真实终态（succeeded 结果落地或确定性 error）才触发持久化。",
-    "markPolled 在处理供应商状态或异常前检查观测修订与落地状态。过期回包沿用当前信封的状态和原文，仍有效的瞬态待定查询返回本次进度。"
+    "markPolled 在处理供应商状态或异常前检查观测修订与落地状态。过期回包沿用当前信封的状态和原文，对仍有效的待定查询，transient:true（含 queued->running）或非瞬态且状态字符串与 lastPoll.status 相同时，直接返回本次观测，零锁零写盘。非瞬态状态变化须进锁落盘并推进修订。"
   ],
   "invariant_owner_layer": {
     "layer": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
@@ -3269,7 +3269,7 @@
     "after": 642,
     "why_not": "只读历史（laneHistory）、活宿主（laneHost）与旧会话导入（laneLegacyImportLane）分担只读预览、真实对话执行与一次性迁移职责；分镜页、错误卡、任务中心与开项自动续查统一复用唯一 recoverNodeResult 门面，写盘分流在共享内核 openLaneSession 与 applyRunOutcome 收口。生产 Run 查询与提交意图结果记录各自接受观测，均由同一信封接口 markPolled 排序。"
   },
-  "generality_proof": "所有项目冷开只读路径均经 openLaneWorkspace(!model) -> openLaneHistory -> openLaneSession(readOnly:true)，无盘上文件时统一走 persist=false 内存会话且跳过选择指针与轨迹落盘；所有开项自动续查与找回轮询的非终态切换均在唯一 applyRunOutcome / deliverRunOutcome 入口按 transient:true 屏蔽 persistRevision 与事件追加，主进程单镜查询在 createCanvasShotRuns 与 createProductionRunRuntimeEnvelope 收口屏蔽查询前重开批写及待定轮询锁写入。生产查询与提交意图记录都消费同一个 markPolled 裁决，修订超前和已落地两种覆盖情形均由信封判定。",
+  "generality_proof": "所有项目冷开只读路径均经 openLaneWorkspace(!model) -> openLaneHistory -> openLaneSession(readOnly:true)，无盘上文件时统一走 persist=false 内存会话且跳过选择指针与轨迹落盘；所有开项自动续查与找回轮询的非终态切换均在唯一 applyRunOutcome / deliverRunOutcome 入口按 transient:true 屏蔽 persistRevision 与事件追加，主进程单镜查询在 createCanvasShotRuns 与 createProductionRunRuntimeEnvelope 收口屏蔽查询前重开批写及瞬态待定轮询锁写入。生产查询与提交意图记录都消费同一个 markPolled 裁决，修订超前和已落地两种覆盖情形均由信封判定。",
   "shared_boundaries": [
     {
       "path": "electron/agentLane/laneSession.mts",
@@ -3373,6 +3373,7 @@
     ]
   },
   "regression_tests": [
+    "electron/productionRun/productionGenerationSubmission.test.ts",
     "electron/agentLane/laneReadonlyOpen.test.ts",
     "electron/productionRun/productionRunRuntimeEnvelope.test.ts",
     "src/workbench/generationCanvas/runner/recoverTaskActions.projectIdentity.test.ts",

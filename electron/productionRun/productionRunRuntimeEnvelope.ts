@@ -198,15 +198,12 @@ export function createProductionRunRuntimeEnvelope(deps: { filePath: string; now
       const status = input.status.trim();
       if (!status) throw new RuntimeEnvelopeConflictError("Provider poll status is required");
       const cls = classifyUpstreamTaskStatus(status);
-      if (cls === "queued" || cls === "running") {
-        const prevCls = current.lastPoll ? classifyUpstreamTaskStatus(current.lastPoll.status) : null;
-        if (input.transient || prevCls === "queued" || prevCls === "running") return {
-          kind: "transient-pending",
-          envelope: current,
-          providerStatus: status,
-          ...(input.raw === undefined ? {} : { raw: input.raw }),
-        };
-      }
+      if ((cls === "queued" || cls === "running") && (input.transient || current.lastPoll?.status === status)) return {
+        kind: "transient-pending",
+        envelope: current,
+        providerStatus: status,
+        ...(input.raw === undefined ? {} : { raw: input.raw }),
+      };
       return null;
     }
 
