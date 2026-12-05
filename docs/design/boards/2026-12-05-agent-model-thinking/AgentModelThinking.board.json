@@ -63,8 +63,8 @@
     },
     {
       "what": "档名 低/中/高/超高/最高（Low / Medium / High / Extra high / Max），档数跟模型走",
-      "source": "决定 D-1205-reasoning-level-names（2026-12-05）；钮上英文短名：用户 12-05「改短档名」",
-      "stillValid": "算数：菜单写全名；英文钮上用短名 Min / Low / Med / High / XHigh / Max（默认停靠 340 时「GPT-6.1 Sol · Med」整露），中文钮上同全名"
+      "source": "决定 D-1205-reasoning-level-names（2026-12-05）；钮上英文短名 Low / Med / High / XHigh / Max：用户 12-05「改短档名」；极简档 Min 为实现线照同一规则补",
+      "stillValid": "算数：菜单写全名；英文钮上用短名 Low / Med / High / XHigh / Max（用户定），极简档写 Min（实现线照同一规则补，只有七档能关的模型才有）；默认停靠 340 时「GPT-6.1 Sol · Med」整露，中文钮上同全名"
     },
     {
       "what": "模型弹层每类一行（对话 / 图片默认 / 视频默认），每行一个下拉；图片 / 视频默认和设置 › AI 策略同一份",
@@ -108,7 +108,7 @@
   "boundarySheet": [
     {
       "where": "输入栏模型钮：最长模型名 + 最长档位，默认停靠面板 340（行宽 314）",
-      "max": "「Claude Sonnet 5.5 · 超高」/「Claude Sonnet 5.5 · XHigh」（整露约 169.8，设计实验室按钮字体量；英文钮上用短档名 Min / Low / Med / High / XHigh / Max，菜单里全称）；目录里最长名「Qwen 3.8 2.4T A95B」「DeepSeek V4.1 Flash」",
+      "max": "「Claude Sonnet 5.5 · 超高」/「Claude Sonnet 5.5 · XHigh」（整露约 169.8，设计实验室按钮字体量；英文钮上用短档名 Low / Med / High / XHigh / Max（极简档 Min 为实现线补），菜单里全称）；目录里最长名「Qwen 3.8 2.4T A95B」「DeepSeek V4.1 Flash」",
       "source": "假 APIMart 目录对话模型 24 个（ui.mjs --vendor fake-apimart 实读）；档名 src/i18n/locales/agentPanelV4.ts thinkingShort",
       "layout": "钮最宽 176（面板拉宽时才碰得到）、与 Skill / 批准 / 发送同排；挤时家族名先缩到 0、后半截不缩（自己都放不下才在末尾省略），档位不省略；整排不溢出、发送钮在框内",
       "board": "AgentModelThinking",
