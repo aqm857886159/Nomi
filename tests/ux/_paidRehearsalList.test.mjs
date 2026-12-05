@@ -99,3 +99,49 @@ describe('「只到大脑」名单（只减不增）与三类终点', () => {
     expect(brainOnly).toEqual(['b'])
   })
 })
+
+describe('演练不写仓库证据', () => {
+  // 夜间 / 本机批量演练会跑每一份 targets 里的脚本；往 docs/evidence 写的脚本如果不分演练，
+  // 演练就会把仓库里的真付费证据盖成演练结果（2026-12-05 archetype-batch1-samples 实际发生过）。
+  // 批量永远跳过的（always）走自己的 --fixture 模式，不在这条规矩里。
+  it('every batch-rehearsed script that writes EVIDENCE_DIR checks paid.rehearsal right before the write', () => {
+    const offenders = targets
+      .filter((file) => !REHEARSAL_SKIPS[file]?.always)
+      .flatMap((file) => unguardedEvidenceWrites(fs.readFileSync(path.join('tests', 'ux', file), 'utf8')).map((at) => `${file}:${at}`))
+    expect(offenders).toEqual([])
+  })
+  it('the guard check fails on an unguarded write and passes on both guard shapes', () => {
+    const write = "fs.writeFileSync(path.join(EVIDENCE_DIR, 'report.json'), text)"
+    // 别处提到 paid.rehearsal 不算：要紧挨着写证据那一段。
+    expect(unguardedEvidenceWrites(`if (paid.rehearsal) { judge() }\n${'x\n'.repeat(200)}  ${write}\n`)).toHaveLength(1)
+    expect(unguardedEvidenceWrites(`  if (!paid.rehearsal) {\n    fs.mkdirSync(EVIDENCE_DIR, { recursive: true })\n    ${write}\n  }\n`)).toEqual([])
+    expect(unguardedEvidenceWrites(`  if (paid.rehearsal) return\n  fs.mkdirSync(EVIDENCE_DIR, { recursive: true })\n  const file = path.join(EVIDENCE_DIR, 'r.json')\n  fs.writeFileSync(file, text)\n`)).toEqual([])
+  })
+})
+
+describe('证据里不带本机目录', () => {
+  // 走查输出目录通常在仓库外（NOMI_WALK_OUT），按仓库根换算会写出 ../../.. 加本机私有目录名，进公开仓库。
+  // 留下的成片 / 输出目录只记相对走查输出目录的路径或目录名（2026-12-05 layer-split / archetype 证据实际发生过）。
+  it('no walk script records a kept file or the walk output dir relative to the repo root', () => {
+    const files = fs.readdirSync(path.join('tests', 'ux')).filter((file) => file.endsWith('.mjs') && !file.endsWith('.test.mjs'))
+    const offenders = files.filter((file) => LOCAL_PATH_IN_EVIDENCE.test(fs.readFileSync(path.join('tests', 'ux', file), 'utf8')))
+    expect(offenders).toEqual([])
+  })
+  it('the pattern catches both shapes and leaves the output-relative form alone', () => {
+    expect(LOCAL_PATH_IN_EVIDENCE.test('keptAt: path.relative(REPO_ROOT, keptAt) }')).toBe(true)
+    expect(LOCAL_PATH_IN_EVIDENCE.test('walkOutputDir: walk.report.outputDir ? path.relative(REPO_ROOT, walk.report.outputDir) : null')).toBe(true)
+    expect(LOCAL_PATH_IN_EVIDENCE.test('keptAt: path.relative(walk.report.outputDir, keptAt) }')).toBe(false)
+  })
+})
+
+const LOCAL_PATH_IN_EVIDENCE = /path\.relative\(\s*(REPO_ROOT|repoRoot)\s*,\s*(keptAt|walk\.report\.outputDir)\b/
+
+/** 往 EVIDENCE_DIR 写 / 建目录的每一处，前面 300 字以内要有演练判断；返回没判断的行号。 */
+function unguardedEvidenceWrites(source) {
+  const lines = []
+  for (const match of source.matchAll(/fs\.(writeFileSync|copyFileSync|mkdirSync)\(\s*(path\.join\()?EVIDENCE_DIR/g)) {
+    const before = source.slice(Math.max(0, match.index - 300), match.index)
+    if (!/if \(!paid\.rehearsal\)|if \(paid\.rehearsal\) return/.test(before)) lines.push(source.slice(0, match.index).split('\n').length)
+  }
+  return lines
+}

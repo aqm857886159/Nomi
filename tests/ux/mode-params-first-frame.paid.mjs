@@ -105,7 +105,7 @@ try {
   const media = await probeLandedMedia(projectRoot, projectId, done.result.url)
   const keptAt = path.join(walk.report.outputDir, 'result.mp4')
   fs.copyFileSync(media.filePath, keptAt)
-  evidence.landed = { durationSeconds: media.probe.durationSeconds ?? null, width: media.probe.width ?? null, height: media.probe.height ?? null, bytes: media.bytes, keptAt: path.relative(REPO_ROOT, keptAt) }
+  evidence.landed = { durationSeconds: media.probe.durationSeconds ?? null, width: media.probe.width ?? null, height: media.probe.height ?? null, bytes: media.bytes, keptAt: path.relative(walk.report.outputDir, keptAt) }
   await walk.snap('result-landed')
   expect(done.runs?.length, '镜头恰好一次提交').toBe(1)
   expect(Boolean(done.result?.taskId), '结果带着供应商任务号').toBe(true)
@@ -118,9 +118,13 @@ try {
   process.exitCode = 1
 } finally {
   await paid.finish(failure)
-  fs.mkdirSync(EVIDENCE_DIR, { recursive: true })
   const report = { ...evidence, finishedAt: new Date().toISOString(), paidCalls: walk.report.paidCalls ?? null, spend: (walk.report.spend?.media ?? []).map(({ taskId, status, model, vendor }) => ({ taskId, status, model, vendor })), result: failure ? 'failed' : 'passed', error: failure ? String(failure.message ?? failure).slice(0, 600) : null }
-  fs.writeFileSync(path.join(EVIDENCE_DIR, 'report.json'), `${JSON.stringify(report, null, 2)}\n`)
+  fs.writeFileSync(path.join(walk.report.outputDir, 'paid-summary.json'), `${JSON.stringify(report, null, 2)}\n`)
+  // 演练只写演练目录：真付费证据只由真付费写，免费演练不许盖掉它。
+  if (!paid.rehearsal) {
+    fs.mkdirSync(EVIDENCE_DIR, { recursive: true })
+    fs.writeFileSync(path.join(EVIDENCE_DIR, 'report.json'), `${JSON.stringify(report, null, 2)}\n`)
+  }
 }
 
 /** 闸账本里发往 APIMart 的视频创建请求：恰好 1 次、没有 size、首帧形状对。 */

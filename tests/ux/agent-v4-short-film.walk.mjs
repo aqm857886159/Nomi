@@ -231,7 +231,9 @@ try {
   if (creationOverflow < 80) throw new Error(`最小窗下对话流只溢出 ${creationOverflow}px，滚动位置这条断言证不了任何东西`)
   // 停在**半路**（这里取最顶）而不是底：跟到底那条逻辑本来就会把底还原成底，
   // 只有翻在半路才分得出「把位置还回来」与「又跟了一次底」。
-  await creationFlow.evaluate((node) => { node.scrollTop = 0 })
+  // 用真实鼠标滚轮上滚（不用 node.scrollTop = 0），让 use-stick-to-bottom 收到用户脱离跟底手势。
+  await creationFlow.hover()
+  await win.mouse.wheel(0, -Math.max(400, creationOverflow + 200))
   await expect.poll(async () => await creationFlow.evaluate((node) => node.scrollTop),
     { message: '把对话流翻到顶这一步没生效' }).toBe(0)
   await clickOrFail(panel.locator(COLLAPSE_BUTTON), '翻在半路时收起面板')
