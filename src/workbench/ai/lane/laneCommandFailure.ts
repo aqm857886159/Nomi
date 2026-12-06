@@ -11,14 +11,13 @@
 // 这一层就是那条通路的收口：**只认码**。`diagnostic` 只进 console 与「技术详情」，
 // 任何情况下都不会成为界面文字——它可能是内部断言、第三方栈文本，或一句没翻译的英文，
 // 三者都不是用户能据以行动的事实。
-import { looksLikeMachineCode, isLaneErrorCode } from '../../../../electron/shared/agentLane/laneErrorCodes'
+import { isLaneErrorCode } from '../../../../electron/shared/agentLane/laneErrorCodes'
 import type { LaneErrorCode } from '../../../../electron/shared/observability/errorTaxonomy'
 import type { LaneAssistantFault } from '../../../../electron/shared/agentLane/laneAssistantFault'
 import type { TranslationKey } from '../../../i18n/translationKey'
-import { classifyGenerationError } from '../../observability/classifyError'
+import { describeSurfaceFailure } from '../../observability/classifyError'
 import { logRendererError } from '../../../desktop/rendererLog'
 import type { UserText } from '../../project/projectOperationFailureText'
-import { leaksInternals, stripClassificationMarkers } from '../resident/residentToolText'
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
 
@@ -88,27 +87,6 @@ export class LaneCommandFailure extends Error {
     this.laneCode = laneCode
     this.diagnostic = text
   }
-}
-
-/** 有没有中日韩字。仓库里 electron 侧的存量人话文案是中文的（`check:i18n` 的 electron 基线在收），
- * 它们已经是**给人看的**，不该被这条防线一并打成兜底句；一句拉丁散句则永远是泄漏。 */
-function hasHan(value: string): boolean {
-  return /[㐀-鿿豈-﫿]/u.test(value)
-}
-
-/**
- * 未被任何分类认领的原始串，能不能直接印给用户？
- *
- * 判据是**形状**（有没有汉字、是不是机器码），不是子串匹配——子串匹配正是
- * `nomiErrorCodes.ts` 当初要替掉的那一族（文案一改分类就断）。
- */
-function showableRaw(raw: string): boolean {
-  const text = raw.trim()
-  if (!text) return false
-  if (looksLikeMachineCode(text)) return false
-  // 带汉字的原始 JSON / 内部标识同样不是人话（`{"code":1,"msg":"系统错误"}`）。
-  if (leaksInternals(text)) return false
-  return hasHan(text)
 }
 
 /**
@@ -209,9 +187,6 @@ function classifiedFailureText(raw: string, t: Translate, fallbackKey: 'agentRes
 
 function classifiedFailure(raw: string, t: Translate, fallbackKey: 'agentResident.sendFailed' | 'agentResident.providerUnknownError', options?: { readonly transient?: boolean }): { text: string; unclassified: boolean } {
   // pi 判过「瞬时」（断线 / 超时 / 限流 / 5xx）是**输入事实**：判定处遇到「认不出」时归到网络类，这里不再改判。
-  const report = classifyGenerationError(raw, { transient: options?.transient })
-  const reason = stripClassificationMarkers(report.reason)
-  if (report.kind === 'unknown' && (report.unknownWithoutDetail || !showableRaw(reason))) return { text: t(fallbackKey), unclassified: true }
-  const providerMessage = report.providerMessage ? stripClassificationMarkers(report.providerMessage) : ''
-  return { text: providerMessage && !leaksInternals(providerMessage) ? t('agentPanelV4.errorWithDetail', { reason, detail: providerMessage }) : reason, unclassified: false }
+  const report = describeSurfaceFailure(raw, options?.transient)
+  return report.kind === 'unknown' ? { text: t(fallbackKey), unclassified: true } : { text: report.reason, unclassified: false }
 }

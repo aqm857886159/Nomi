@@ -93,8 +93,11 @@ describe('B2e 审计 D1–D13：单一 Markdown 内核', () => {
     it('D13 流式光标归内核，不再匹配每个 p:last-of-type', () => {
         expect(readFileSync('src/workbench/ai/v4/vendor/aiElementsPrimitives.tsx', 'utf8')).not.toContain('[&_p:last-of-type]');
     });
-    it('同类出口：任务、错误、计划都经同一内核', () => {
-        expect(html(React.createElement(V4ErrorBar, { reason: text }))).toContain('<table');
+    it('任务和计划的正文使用 Markdown，错误原文默认收起', () => {
+        const error = html(React.createElement(V4ErrorBar, { reason: text }));
+        expect(error).toContain('aria-expanded="false"');
+        expect(error).not.toContain('<table');
+        expect(error).not.toContain('「重点」');
         expect(html(React.createElement(V4TaskCard, { task: { title: 'task', action: 'document', status: 'complete', excerpt: text }, labels: { status: { queued: '', running: '', complete: '', failed: '', stopped: '' }, adopt: '', undo: '' } }))).toContain('<table');
         expect(html(React.createElement(V4Intervention, { ...NO_HANDLERS, data: { kind: 'plan', title: 'plan', plan: [{ label: '**步骤**', detail: text, checked: true }] }, labels: slotLabels }))).toContain('<table');
     });

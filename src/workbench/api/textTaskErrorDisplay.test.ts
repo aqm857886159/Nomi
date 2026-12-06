@@ -3,12 +3,13 @@
 // 文本任务的错误经 IPC 过来时带着结构化标记（`NOMI_VENDOR_ERR_B64::<base64>:: 人话`）：文本节点的错误卡用
 // classifyError 读它、剥掉它再给人看。可提示词优化、翻译、AI 起草脚本这三处直接把 `e.message` 摆上界面，
 // 服务商一报错，用户看到的就是一长串 base64。这里证两件事：
-//   ① 真实的那句错误（主进程真编出来的标记串）经这三处的展示函数后，不再含标记、仍带服务商原话；
+//   ① 真实的那句错误（主进程真编出来的标记串）经这三处的展示函数后，只显示本地化原因和下一步；
 //   ② 三个组件的 catch 都走这一个展示函数（结构上不许再有第四种「直接摆 e.message」的写法）。
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { VendorRequestError, encodeVendorErrorMessage } from '../../../electron/vendor/vendorHttp'
+import { classifyGenerationError } from '../observability/classifyError'
 import { textTaskFailureText } from './taskApi'
 
 const repoRoot = path.resolve(__dirname, '../../..')
@@ -18,15 +19,20 @@ const markerMessage = encodeVendorErrorMessage(new VendorRequestError('（HTTP 4
 }))
 
 describe('文本任务错误给人看的那一句', () => {
-  it('结构化标记被剥掉，服务商原话留着', () => {
+  it('主区只用本地化原因和下一步，技术原话仍可读取', () => {
     expect(markerMessage).toContain('NOMI_VENDOR_ERR_B64::')
     const shown = textTaskFailureText(new Error(markerMessage))
     expect(shown).not.toContain('NOMI_VENDOR_ERR_B64')
-    expect(shown).toBe('（HTTP 429）Too many requests, slow down')
+    const report = classifyGenerationError(markerMessage)
+    expect(shown).toBe([report.reason, report.hint].join(' '))
+    expect(shown).not.toContain('Too many requests')
+    expect(report.raw).toContain('Too many requests, slow down')
   })
 
-  it('没有标记的错误原样；不是 Error 的给空串（调用方用自己的兜底文案）', () => {
-    expect(textTaskFailureText(new Error('relay upstream failed'))).toBe('relay upstream failed')
+  it('没有标记的错误也用本地化说明；不是 Error 的给空串（调用方用自己的兜底文案）', () => {
+    const shown = textTaskFailureText(new Error('relay upstream failed'))
+    expect(shown.trim()).not.toBe('')
+    expect(shown).not.toContain('relay upstream failed')
     expect(textTaskFailureText('boom')).toBe('')
   })
 

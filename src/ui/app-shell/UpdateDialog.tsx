@@ -1,3 +1,5 @@
+import { ErrorDetailsDisclosure } from '../../workbench/observability/ErrorDetailsDisclosure'
+import { FeedbackButton } from '../community/FeedbackButton'
 // 「为什么更新」弹窗（U1：版头聚焦 + 分组卡片流，540px）：点胶囊 / 横幅 / 设置→关于才开，从不主动弹。
 // 只显示当前界面语言那一段发版说明（主进程已摘好）；底栏走 DecisionBar（取消在左、主动作在右）。
 // Windows：点「下载更新」= 同意更新，下好后下次退出 Nomi 时自动装；有任务在跑时只说明、不给「重启」。
@@ -7,8 +9,6 @@ import { useTranslation } from 'react-i18next'
 import {
   IconAlertTriangle,
   IconBolt,
-  IconChevronDown,
-  IconChevronRight,
   IconDownload,
   IconExternalLink,
   IconLayoutDashboard,
@@ -218,7 +218,6 @@ export function UpdateDialogCard({
   const { t } = useTranslation()
   const noop = (): void => undefined
   const blocked = runningTasks > 0 || installBlocked
-  const [showRaw, setShowRaw] = React.useState(false)
   const shown = version
   const title = view === 'ready'
     ? t('updateReminder.dialog.readyTitle', { version: shown })
@@ -421,19 +420,9 @@ export function UpdateDialogCard({
             {/* 原文是英文技术串，不当正文：折叠在「技术详情」里，和节点错误卡同一个做法。 */}
             {errorMessage ? (
               <div className="mt-2 pl-6">
-                <WorkbenchButton
-                  size="sm"
-                  iconTier="corner"
-                  onClick={() => setShowRaw((value) => !value)}
-                  aria-expanded={showRaw}
-                  className="h-6 border-0 bg-transparent px-1.5 text-micro text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink"
-                >
-                  {showRaw ? <IconChevronDown aria-hidden="true" /> : <IconChevronRight aria-hidden="true" />}
-                  {t('generationCommon.error.technicalDetails')}
-                </WorkbenchButton>
-                {showRaw ? (
-                  <pre className="mb-0 mt-1.5 max-h-[88px] select-text overflow-auto whitespace-pre-wrap break-all rounded-nomi-sm bg-nomi-ink-05 p-2 font-nomi-mono text-micro text-nomi-ink-60">{errorMessage}</pre>
-                ) : null}
+                <ErrorDetailsDisclosure raw={errorMessage}>
+                  <FeedbackButton request={{ summary: t(failureKey(errorStage, errorReason)) }} />
+                </ErrorDetailsDisclosure>
               </div>
             ) : null}
           </div>

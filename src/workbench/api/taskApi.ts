@@ -7,7 +7,7 @@ import { classifyGenerationError } from '../observability/classifyError'
 import { describeOpaqueFailure } from '../observability/opaqueFailure'
 import { trackNodeSubmit } from '../generationCanvas/runner/nodeSubmitInFlight'
 import { tryConsumeFirstGenerationTelemetry } from '../onboarding/onboardingState'
-import { stripVendorErrorMarker } from '../../../electron/shared/generationFailureWire'
+import { describeSurfaceFailure } from '../observability/classifyError'
 import type { CanvasResendDecidePayload, CanvasResendDecision } from '../../../electron/shared/canvas/canvasResendDecide'
 import type { TaskResultLayer } from '../../../electron/shared/contracts/taskResultLayer'
 
@@ -386,7 +386,9 @@ export async function fetchWorkbenchTaskResultByVendor(
  * 提示词优化、翻译、AI 起草脚本都经这里（textTaskErrorDisplay.test.ts 钉住三处都用它）。
  */
 export function textTaskFailureText(error: unknown): string {
-  return error instanceof Error ? stripVendorErrorMarker(error.message) : ''
+  if (!(error instanceof Error)) return ''
+  const { reason, hint } = describeSurfaceFailure(error.message)
+  return [reason, hint].join(' ')
 }
 
 /**

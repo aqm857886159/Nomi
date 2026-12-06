@@ -46,7 +46,9 @@ vi.mock('../../desktop/bridge', () => {
 })
 vi.mock('../../design', () => ({
   DesignButton: ({ children, disabled }: { children?: React.ReactNode; disabled?: boolean }) => <button disabled={disabled}>{children}</button>,
-  DesignCheckbox: ({ label }: { label?: React.ReactNode }) => <label>{label}</label>,
+  DesignCheckbox: ({ label, description, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { label?: React.ReactNode; description?: React.ReactNode }) => (
+    <label><input type="checkbox" {...props} />{label}{description}</label>
+  ),
   DesignTextInput: ({ value }: { value?: string }) => <input value={value} readOnly />,
 }))
 vi.mock('../../workbench/observability/perfCollector', () => ({ snapshotPerfSummary: () => seen.perf }))
@@ -281,6 +283,19 @@ describe('FeedbackReportCard', () => {
       await mount(LANE_REQUEST)
       expect(find('data-feedback-include-content')?.checked).toBe(false)
       expect(text(find('data-feedback-attaches')?.children)).toBe('附带 日志 · 模型目录 · 工具轨迹')
+    })
+
+    it('预览和发送带同一个回合与问题标识，勾选才附内容', async () => {
+      seen.send.mockResolvedValueOnce({ ok: false, reason: 'failed' } satisfies FeedbackSendResult)
+      const occurrence = { turnId: 'failed-input', problem: { class: 'network', code: 'generation.network' } } as const
+      await mount({ ...LANE_REQUEST, ...occurrence, errorKind: occurrence.problem.code })
+      await view()
+      expect(seen.preview).toHaveBeenLastCalledWith(expect.objectContaining({ ...occurrence, includeContent: false }))
+      await tickContent(true)
+      await press()
+      expect(seen.send).toHaveBeenCalledWith(seen.preview.mock.lastCall?.[0])
+      expect(seen.send).toHaveBeenCalledWith(expect.objectContaining({ ...occurrence, includeContent: true }))
+      expect(text(find('data-feedback-error')?.children)).toBe(zhFeedbackReport.failedWithContent)
     })
 
     it('攒够卡顿数据才说带卡顿数字', async () => {

@@ -1,3 +1,4 @@
+import type { FeedbackOccurrence } from '../../../electron/feedback/feedbackReport'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconCheck, IconClock } from '@tabler/icons-react'
@@ -58,7 +59,7 @@ export function FeedbackReportCard({
   showHeading = true,
   frame,
 }: {
-  request?: FeedbackOpenRequest | null
+  request?: (FeedbackOpenRequest & FeedbackOccurrence) | null
   /** 发完（拿到编号或排队）后调用，带上这行回执该留多久。浮层态用它关窗，内嵌态用它退回首页。 */
   onDone?: (lingerMs: number) => void
   /**
@@ -77,6 +78,7 @@ export function FeedbackReportCard({
   const bridge = getDesktopBridge()
   const api = bridge?.feedback
   const [appInfo, setAppInfo] = React.useState<{ version?: string; platform?: string; arch?: string } | null>(null)
+  const hasLane = Boolean(request?.laneName)
   const [includeContent, setIncludeContent] = React.useState(false)
   const [note, setNote] = React.useState('')
   const [phase, setPhase] = React.useState<Phase>('idle')
@@ -128,14 +130,16 @@ export function FeedbackReportCard({
     surface: feedbackSurfaceOf(request),
     summary,
     ...(request?.errorKind ? { errorCode: request.errorKind } : {}),
-    includeContent,
+    includeContent: hasLane && includeContent,
+    ...(request?.turnId ? { turnId: request.turnId } : {}),
+    ...(request?.problem ? { problem: request.problem } : {}),
     ...(diagnostics.context.provider ? { provider: diagnostics.context.provider } : {}),
     ...(diagnostics.context.model ? { model: diagnostics.context.model } : {}),
     ...(request?.laneName ? { laneName: request.laneName } : {}),
     // 项目由发起的那个失败面给（见 feedbackTypes.projectId）；这里只转发，不自己去查。
     ...(request?.projectId ? { projectId: request.projectId } : {}),
     ...(perf ? { perf } : {}),
-  }), [diagnostics.context.model, diagnostics.context.provider, includeContent, perf, request, summary])
+  }), [diagnostics.context.model, diagnostics.context.provider, hasLane, includeContent, perf, request, summary])
 
   // 「查看」只算清单，不发任何东西。勾选变了清单跟着变：用户点发送前看到的要是实情。
   React.useEffect(() => {
@@ -193,7 +197,7 @@ export function FeedbackReportCard({
   }
 
   // 这一行写的是这次真会带什么：工具轨迹只有对话里的问题才有，卡顿数字要攒够了才有。
-  const attachItems = ['logs', 'catalog', ...(request?.laneName ? ['trace'] : []), ...(perf ? ['perf'] : [])]
+  const attachItems = ['logs', 'catalog', ...(hasLane ? ['trace'] : []), ...(perf ? ['perf'] : [])]
   const contentAttached = manifest !== null && manifest !== 'loading'
     && !manifest.excluded.some((item) => item.what === FEEDBACK_MANIFEST_ITEMS.content)
 
@@ -275,10 +279,12 @@ export function FeedbackReportCard({
       ) : null}
 
       {/* 内容只住在对话轨迹里。这个问题不在对话里就没有东西可带，给一个勾只会让人以为带了。 */}
-      {request?.laneName ? (
+      {hasLane ? (
         <DesignCheckbox
           data-feedback-include-content
           label={t('feedbackReport.includeContent')}
+          radius="xs"
+          description={t('feedbackReport.includeContentHint')}
           checked={includeContent}
           onChange={(event) => setIncludeContent(event.currentTarget.checked)}
         />
@@ -296,7 +302,7 @@ export function FeedbackReportCard({
         <p data-feedback-error className="text-caption text-nomi-ink-60">{t('feedbackReport.unconfigured')}</p>
       ) : null}
       {phase === 'failed' ? (
-        <p data-feedback-error className="text-caption text-nomi-ink-60">{t('feedbackReport.failed')}</p>
+        <p data-feedback-error className="text-caption text-nomi-ink-60">{t(includeContent ? 'feedbackReport.failedWithContent' : 'feedbackReport.failed')}</p>
       ) : null}
 
       {frame ? null : (
