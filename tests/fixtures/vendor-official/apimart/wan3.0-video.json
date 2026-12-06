@@ -796,5 +796,115 @@
         }
       ]
     }
-  }
+  },
+  "requestFields": [
+    {
+      "name": "model",
+      "quote": "Video generation model name. Allowed values:",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/wan3.0-video/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "nsfw_check",
+      "quote": "Whether to run content moderation before submitting the video task.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/wan3.0-video/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "prompt",
+      "quote": "Text description. **Required unless** media fields are provided (at least one of prompt or media).",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/wan3.0-video/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "prompt_extend",
+      "quote": "Enable intelligent prompt rewriting. `true` or omission enables it (upstream default); `false` disables it. Rewriting can improve short prompts but may increase latency.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/wan3.0-video/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "resolution",
+      "quote": "Output resolution (case-insensitive)",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/wan3.0-video/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "size",
+      "quote": "Aspect ratio. `aspect_ratio` is also accepted.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/wan3.0-video/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "duration",
+      "quote": "Duration in seconds:",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/wan3.0-video/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "audio",
+      "quote": "Whether the output includes an audio track. Default `true`. **Price is the same with or without audio.**",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/wan3.0-video/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "seed",
+      "quote": "Integer random seed: `-1` or `[0, 2147483647]`. `-1` is equivalent to omission and selects a random seed. Out-of-range values such as `-2` or `2147483648` return HTTP 400 at submission.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/wan3.0-video/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "watermark",
+      "quote": "Whether to add a watermark. Default `false`",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/wan3.0-video/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "generation_type",
+      "quote": "How bare `image_urls` are classified:",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/wan3.0-video/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "image_urls",
+      "quote": "Image URL array. Role assignment follows mutual exclusion rules.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/wan3.0-video/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "image_with_roles",
+      "quote": "Images with explicit roles. Each item:",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/wan3.0-video/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "video_urls",
+      "quote": "Reference videos, up to **5** clips; each 1–15s, **total ≤ 15s**",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/wan3.0-video/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "audio_urls",
+      "quote": "Reference audio, up to **5** clips; each 1–15s, **total ≤ 15s**",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/wan3.0-video/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "audio_url",
+      "quote": "Single reference audio (single-value form of `audio_urls`)",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/wan3.0-video/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "file_url",
+      "quote": "Reference document URL, at most **1**. **Cannot be combined with `link_url`.**",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/wan3.0-video/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "link_url",
+      "quote": "Public web page URL, at most **1**. Login-free pages only. **Cannot be combined with `file_url`.**",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/wan3.0-video/generation.md",
+      "fetchedAt": "2026-12-06"
+    }
+  ]
 }

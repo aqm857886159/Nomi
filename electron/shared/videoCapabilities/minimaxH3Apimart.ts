@@ -73,13 +73,15 @@ export const MINIMAX_H3_APIMART_ARCHETYPE: ModelArchetype = {
   family: "minimax",
   label: "MiniMax H3",
   kind: "video",
+  fixedOutputByVendor: { apimart: { audioTrack: true } },
   sources: [
+    { url: "https://api.apimart.ai/api/pricing/model?model=MiniMax-H3", checkedAt: "2026-12-06", vendorKey: "apimart", covers: "Input video billing is duration-based; input_image_free_count is a billing allowance." },
     { url: "https://platform.minimax.io/docs/guides/video-generation", checkedAt: "2026-09-08", covers: "Mixed input is capped at 12 files in total" },
     {
-      url: "https://docs.apimart.ai/cn/api-reference/videos/minimax-h3/generation",
-      checkedAt: "2026-08-11",
+      url: "https://docs.apimart.ai/en/api-reference/videos/minimax-h3/generation.md",
+      checkedAt: "2026-12-06",
       vendorKey: "apimart",
-      covers: "MiniMax-H3 文生/首帧/首尾帧/多模态参考的 POST /v1/videos/generations 参数与异步任务契约",
+      covers: "Output with audio track, no audio toggle; up to 9 reference images, 3 videos and 3 audios. Audio requires an image or video.",
     },
   ],
   defaultModeId: "t2v",

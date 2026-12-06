@@ -44,13 +44,10 @@ describe('Seedance 2.5 · apimart vs official docs', () => {
     expect(size?.defaultValue).toBe('adaptive')
   })
 
-  // 文档页（2026-11-12 取）原文：「Resolution supports 480p / 720p / 1080p」「(2.0’s 4k is not available on 2.5)」；
-  // 参数节：「Resolution — only: 480p / 720p (default) / 1080p. Unsupported values like 2k / 4k return a sync 400.」
-  // 8 月那版页面只写 480p / 720p，档案跟着只有两档；页面现已加上 1080p。每一种方式（含首帧 / 首尾帧）都带清晰度控件。
-  it('offers exactly 480p / 720p / 1080p, default 720p (2k / 4k are rejected upstream)', () => {
+  it('offers 4k in each generation mode and keeps the 720p default', () => {
     for (const mode of SEEDANCE_2_5_APIMART_ARCHETYPE.modes) {
       const resolution = mode.params.find((p) => p.key === 'resolution')
-      expect(resolution?.options.map((o) => o.value), `${mode.id} 清晰度档位`).toEqual(['480p', '720p', '1080p'])
+      expect(resolution?.options.map((o) => o.value), `${mode.id} 清晰度档位`).toEqual(['480p', '720p', '1080p', '4k'])
       expect(resolution?.defaultValue, `${mode.id} 清晰度默认值`).toBe('720p')
     }
   })

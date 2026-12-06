@@ -1,11 +1,12 @@
 import type { CatalogState } from '../../catalog/types'
 import { selectTaskMapping } from '../../catalog/types'
 import { modelReferenceSelection } from '../../catalog/modelCatalogListing'
-import { applyHeadlessParamDefaults } from '../../catalog/taskParams'
+import { applyHeadlessParamDefaults, variantFromRequestExtras } from '../../catalog/taskParams'
 import { buildProfileHttpRequest } from '../../catalog/profileHttpRequest'
 import { normalizeApimartCanonicalModelId } from '../../catalog/apimartModelIds'
 import { isJsonRecord } from '../../jsonUtils'
 import type { VendorPriceQuery, VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
+import { projectChannelFacts, resolveModelArchetype } from '../../shared/modelArchetypes'
 import { builtinVendorKeyOfKey } from '../../shared/builtinVendorIdentity'
 
 /**
@@ -64,7 +65,8 @@ function layerSplitMaxImages(body: Record<string, unknown>): number | null | und
 export function priceQueryFromRequest(payload: VendorPriceRequest, catalog: CatalogState): VendorPriceQuery | null {
   const vendorKey = payload?.vendorKey
   const request = payload?.request
-  if (typeof vendorKey !== 'string' || builtinVendorKeyOfKey(vendorKey) !== 'apimart' || !request) return null
+  const builtinVendor = builtinVendorKeyOfKey(vendorKey)
+  if (typeof vendorKey !== 'string' || builtinVendor !== 'apimart' || !request) return null
   const kind = request.kind === 'text_to_image' || request.kind === 'image_edit' ? 'image' : request.kind === 'text_to_video' ? 'video' : null
   if (!kind || !isJsonRecord(request.extras)) return null
   const vendor = catalog.vendors.find(row => row.key === vendorKey && row.enabled)
@@ -97,7 +99,12 @@ export function priceQueryFromRequest(payload: VendorPriceRequest, catalog: Cata
     if (layerMax === null || (request.kind === 'image_edit' ? layerMax === undefined : referenceCount > 0 || layerMax !== undefined)) return null
     const count = Number(body.n ?? body.count ?? 1)
     if (!Number.isSafeInteger(count) || count < 1) return null
-    const durationSec = body.duration == null ? undefined : Number(body.duration)
+    const archetype = kind === 'video' && body.duration == null
+      ? resolveModelArchetype(model, { variant: every => variantFromRequestExtras(every, request.extras, model.modelKey) })
+      : null
+    const channelFacts = archetype ? projectChannelFacts(archetype, builtinVendor) : null
+    const duration = body.duration ?? channelFacts?.fixedOutput?.durationSeconds
+    const durationSec = duration == null ? undefined : Number(duration)
     if (durationSec != null && (!Number.isFinite(durationSec) || durationSec <= 0)) return null
     const audio = body.generate_audio ?? body.audio
     if (audio != null && typeof audio !== 'boolean') return null

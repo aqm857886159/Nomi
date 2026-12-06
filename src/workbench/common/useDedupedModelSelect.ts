@@ -251,8 +251,12 @@ function menuRowLabel(row: ModelMenuRow): string {
 /** 行上的一句能力描述：按这一行的档案（变体行按变体收窄后的档案）现算。 */
 function menuRowDescription(row: ModelMenuRow): string {
   // 没分档的行说的是这个模型任一档能做的（并集）；变体行按那一档收窄。
-  const archetype = modelArchetypeOf(row.model, row.variant?.source === 'archetype' ? { variantId: row.variant.id, modelId: undefined } : EVERY_VARIANT)
-  return archetype ? modelCapabilityLine(archetype) : ''
+  const variant = row.variant?.source === 'archetype' ? { variantId: row.variant.id, modelId: undefined } : EVERY_VARIANT
+  const providers = row.variant?.provider ? [row.variant.provider] : row.model.providers
+  return modelCapabilityLine(providers.flatMap(provider => {
+    const archetype = modelArchetypeOf({ providers: [provider] }, variant)
+    return archetype ? [{ archetype, vendor: provider.vendor }] : []
+  }))
 }
 
 /** 菜单上默认走的那家：被最多行选作生效供应商的那家（并列取全局顺序里靠前的）。 */

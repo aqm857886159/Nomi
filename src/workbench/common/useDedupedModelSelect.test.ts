@@ -544,3 +544,15 @@ describe('变体行由调用方的一处声明决定', () => {
     expect(described.description).toMatch(/文生/)
   })
 })
+
+it('merges the actual channel profiles in a deduplicated Kling row in either order', () => {
+  const channels: ModelOption[] = [
+    { ...option('kling-v3', 'apimart', 'Kling 3.0'), kind: 'video', meta: { canonicalModelId: 'kling-3-0', archetypeId: 'kling-3.0' } },
+    { ...option('rh-kling', 'runninghub', 'Kling 3.0'), kind: 'video', meta: { canonicalModelId: 'kling-3-0', archetypeId: 'rh-kling-3.0' } },
+  ]
+  for (const order of [channels, [...channels].reverse()]) {
+    const rows = buildModelSelectOptions(dedupeModelOptions(order), healthy)
+    expect(rows).toHaveLength(1)
+    expect(rows[0].description).toBe('文生/图生/首尾帧 · 最高 4K · 最长 15 秒')
+  }
+})

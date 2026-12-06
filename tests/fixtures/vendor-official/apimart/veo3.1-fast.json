@@ -201,5 +201,67 @@
       ],
       "unverified": "Only fast variant covered. Omitted generation_type with one image, frame-specific hard cap, quality/lite variants are unverified."
     }
-  }
+  },
+  "requestFields": [
+    {
+      "name": "model",
+      "quote": "Video generation model name",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "nsfw_check",
+      "quote": "Whether to run content moderation before submitting the video task.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "prompt",
+      "quote": "Text description for video generation",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "duration",
+      "quote": "Video duration in seconds",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "aspect_ratio",
+      "quote": "Video aspect ratio",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "generation_type",
+      "quote": "Video generation type",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "image_urls",
+      "quote": "Array of reference image URLs for image-to-video generation",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "resolution",
+      "quote": "Video resolution",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "enable_gif",
+      "quote": "Enable GIF output format. Default: false",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "official_fallback",
+      "quote": "Whether to use official channel as fallback",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation.md",
+      "fetchedAt": "2026-12-06"
+    }
+  ]
 }

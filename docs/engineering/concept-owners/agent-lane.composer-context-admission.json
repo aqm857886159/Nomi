@@ -18,6 +18,10 @@
     {
       "path": "electron/shared/agentCapabilities/availableModelsSchema.ts",
       "symbol": "agentParamShape"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/availableModelsSchema.ts",
+      "symbol": "agentParamOptionShape"
     }
   ],
   "forbidden_derivations": [],

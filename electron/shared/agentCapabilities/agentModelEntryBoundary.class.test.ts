@@ -100,6 +100,16 @@ describe("Agent 模型清单：全部内置档案经真实投影都过真实入�
     expect(detailFailures).toEqual([]);
   });
 
+  it("preserves declared output resolution and rejects undeclared nested option keys", () => {
+    const entry = fromCatalog.find(row => row.vendor === "apimart" && row.modelId === "kling-v3")!;
+    const parsed = agentModelEntrySchema.parse(entry);
+    const tier = parsed.modes.flatMap(mode => mode.params).flatMap(param => param.options)
+      .find(option => option.outputResolution === "4K")!;
+    expect(tier.value).toBe("4k");
+    Object.assign(tier, { undeclaredOptionKey: true });
+    expect(agentModelEntrySchema.safeParse(parsed).success).toBe(false);
+  });
+
   it("两道门仍拒未知键：放宽成照单全收（去掉 strict）的改法在这里红", () => {
     const sample = fromRenderer.find((entry) => entry.modes.some((mode) => mode.params.length > 0))!;
     const target = sample.modes.findIndex((mode) => mode.params.length > 0);

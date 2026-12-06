@@ -100,3 +100,41 @@ describe("APIMart curated video profiles stay aligned across shared planning and
     expect(violations).toEqual([]);
   });
 });
+
+describe("APIMart generation documents checked 2026-12-06", () => {
+  const profile = (key: string) => candidates.find((candidate) => candidate.modelKey === key)!.archetype;
+  const controls = (key: string) => profile(key).modes.find((mode) => mode.id === "t2v")!.params;
+
+  it("uses the documented output tiers and audio keys in both Kling request mappings", () => {
+    const mode = controls("kling-v3").find((control) => control.key === "mode");
+    expect(mode?.defaultValue).toBe("pro");
+    expect(mode?.options.map(({ value, outputResolution }) => [value, outputResolution])).toEqual([
+      ["std", "720p"], ["pro", "1080p"], ["4k", "4K"],
+    ]);
+    for (const mapping of APIMART_VIDEO_MODELS.find((model) => model.modelKey === "kling-v3")!.mappings) {
+      expect(mapping.create.body).toMatchObject({ mode: "{{request.params.mode}}", audio: "{{request.params.audio}}" });
+      for (const key of ["resolution", "sound", "enable_audio"]) expect(mapping.create.body).not.toHaveProperty(key);
+    }
+  });
+
+  it("keeps native output, reference audio and user controls distinct on each channel", () => {
+    for (const key of ["wan3.0-video", "kling-v3"]) {
+      expect(controls(key)).toContainEqual(expect.objectContaining({ key: "audio", type: "boolean" }));
+    }
+    for (const key of ["veo3.1-fast-official", "veo3.1-quality-official"]) {
+      expect(controls(key)).toContainEqual(expect.objectContaining({ key: "generate_audio", defaultValue: false }));
+      expect(controls(key).find((p) => p.key === "duration")?.options.map((o) => o.value)).toEqual([4, 6, 8]);
+    }
+    expect(profile("veo3.1-fast").fixedOutputByVendor?.apimart).toEqual({ durationSeconds: 8 });
+    expect(profile("MiniMax-H3").fixedOutputByVendor?.apimart).toEqual({ audioTrack: true });
+    for (const key of ["veo3.1-fast", "MiniMax-H3"]) {
+      for (const mode of profile(key).modes) {
+        expect(mode.params.map((p) => p.key)).not.toContain("audio");
+        expect(mode.params.map((p) => p.key)).not.toContain("generate_audio");
+      }
+    }
+    const ref = profile("MiniMax-H3").modes.find((mode) => mode.id === "ref")!;
+    expect(ref.slots.map(({ inputKey, max }) => [inputKey, max])).toEqual([["image_urls", 9], ["video_urls", 3], ["audio_urls", 3]]);
+    expect(ref.slots.find((slot) => slot.kind === "audio_ref")?.requiresAnyOf).toEqual(["image_ref", "video_ref"]);
+  });
+});

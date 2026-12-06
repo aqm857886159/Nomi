@@ -98,7 +98,7 @@ function sizeDefaultIsRatioSemantic(
 }
 
 /** 请求里记着的变体（只认属于这个档案的记录；没写 id 的宿主合同也算），连同模型名交给变体的唯一 owner。 */
-function recordedVariantRequest(archetype: ModelArchetype, extras: Record<string, unknown> | undefined, modelKey: string | undefined): ArchetypeVariantRequest {
+export function variantFromRequestExtras(archetype: ModelArchetype, extras: Record<string, unknown> | undefined, modelKey: string | undefined): ArchetypeVariantRequest {
   const selection = isJsonRecord(extras?.archetype) ? extras.archetype : {};
   const id = firstString(selection.id);
   const belongs = !id || id === archetype.id || (archetype.legacyIds ?? []).includes(id);
@@ -143,7 +143,7 @@ export function applyHeadlessParamDefaults(
   const declaredArchetype = isJsonRecord(selected.modelMeta) ? selected.modelMeta.archetypeId : undefined;
   const archetypeId = typeof declaredArchetype === "string" && declaredArchetype ? declaredArchetype : undefined;
   // 档案按请求里记着的那一档收窄（入口给的就是收窄好的；方式、管辖键、输入核对都读这一份）。
-  const variant = (every: ModelArchetype) => recordedVariantRequest(every, extras, selected.modelKey);
+  const variant = (every: ModelArchetype) => variantFromRequestExtras(every, extras, selected.modelKey);
   const archetype = selected.modeId || archetypeId ? resolveModelArchetype({
     modelKey: selected.modelKey, modelAlias: selected.modelAlias, vendorKey, meta: selected.modelMeta,
   }, { variant }) : null;

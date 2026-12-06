@@ -41,3 +41,28 @@ describe('modelCapabilityLine（一行能力描述，按档案现算）', () => 
     expect(line).not.toMatch(/[一-鿿]/)
   })
 })
+
+describe('channel-specific capability cells', () => {
+  afterEach(async () => { await i18n.changeLanguage('zh-CN') })
+
+  it.each([
+    ['zh-CN', '最高 4K', '最高 1080p', '最长 8 秒'],
+    ['en', 'Up to 4K', 'Up to 1080p', 'Up to 8 s'],
+  ])('%s uses the selected channel and keeps at most three cells', async (locale, fourK, hd, eight) => {
+    await i18n.changeLanguage(locale)
+    const kling = getArchetypeById('kling-3.0')!
+    const veo = getArchetypeById('veo-3.1')!
+    const apimart = modelCapabilityLine(kling, 'apimart')
+    expect(apimart.split(' · ')).toContain(fourK)
+    expect(apimart.split(' · ').length).toBeLessThanOrEqual(3)
+    expect(modelCapabilityLine(veo, 'apimart').split(' · ')).toContain(eight)
+    const runway = modelCapabilityLine(veo, 'runway')
+    expect(runway.split(' · ')).toContain(eight)
+    expect(runway).not.toContain('4K')
+    const combined = modelCapabilityLine(veo, ['runway', 'apimart']).split(' · ')
+    expect(combined).toContain(fourK)
+    expect(combined).toContain(eight)
+    expect(combined).toHaveLength(3)
+    expect(modelCapabilityLine(getArchetypeById('kling-3.0-turbo'), 'apimart').split(' · ')).toContain(hd)
+  })
+})

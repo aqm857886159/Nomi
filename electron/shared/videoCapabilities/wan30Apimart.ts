@@ -79,9 +79,10 @@ export const WAN_3_0_APIMART_ARCHETYPE: ModelArchetype = {
   identifierPatterns: ["wan3.0-video", "wan3-0-video", "wan-3.0-video"],
   familyIdentifierPatterns: WAN_3_0_FAMILY_NAMES,
   sources: [
+    { url: "https://api.apimart.ai/api/pricing/model?model=wan3.0-video", checkedAt: "2026-12-06", vendorKey: "apimart", covers: "Per-second pricing for 480P, 720P and 1080P." },
     {
-      url: "https://docs.apimart.ai/cn/api-reference/videos/wan3.0-video/generation",
-      checkedAt: "2026-08-26",
+      url: "https://docs.apimart.ai/en/api-reference/videos/wan3.0-video/generation.md",
+      checkedAt: "2026-12-06",
       vendorKey: "apimart",
       covers:
         "POST /v1/videos/generations 扁平 body，model 固定 wan3.0-video（单 id，模式靠 generation_type 区分）；" +

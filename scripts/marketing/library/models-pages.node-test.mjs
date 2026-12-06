@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { readFileSync } from 'node:fs'
 import { modelMetaDescription, specRows } from './models-pages.mjs'
 
 const model = (facts = {}) => ({
@@ -53,4 +54,27 @@ test('capability card: only providers that connect with an API key are listed, a
   assert.equal(rows[0][0], 'Modes')
   assert.equal(rows.at(-1)[0], 'Connect via')
   assert.deepEqual(row(rows, 'Resolution'), ['1080p', '4K'], 'resolutions are normalised and sorted')
+})
+
+test('the public video specifications preserve the documented APIMart channel scope', () => {
+  const { models } = JSON.parse(readFileSync(new URL('../../../marketing/data/site-data.json', import.meta.url), 'utf8'))
+  const get = (slug) => models.find((entry) => entry.slug === slug)
+  assert.ok(get('seedance-2-5').facts.resolutions.includes('4k'))
+  assert.deepEqual(get('kling-3-0').facts.resolutions, ['720p', '1080p', '4K'])
+  assert.equal(get('kling-3-0').facts.audio, true)
+  assert.equal(get('wan-3-0').facts.audio, true)
+  const h3 = get('minimax-h3').facts
+  assert.equal(h3.audio, true)
+  assert.deepEqual([h3.references.image_ref, h3.references.video_ref, h3.references.audio_ref], [9, 3, 3])
+  const ext = get('veo-3-1')
+  assert.deepEqual(ext.facts.fixedDurationByVendor, { apimart: 8 })
+  assert.ok(!ext.facts.audioVendors.includes('apimart'))
+  for (const locale of ['en', 'zh-CN']) {
+    const rendered = specRows(ext, locale).flat(2).join(' ')
+    assert.match(rendered, /APIMart · 8/i)
+  }
+  for (const slug of ['veo3-1-fast-official', 'veo3-1-quality-official']) {
+    assert.deepEqual(get(slug).facts.durationSeconds.options, ['4', '6', '8'])
+    assert.equal(get(slug).facts.audio, true)
+  }
 })

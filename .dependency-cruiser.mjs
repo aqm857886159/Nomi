@@ -36,7 +36,7 @@ const NODE_EDITOR_PATH = `^src/workbench/generationCanvas/nodes/(?:(?:${NODE_EDI
  */
 export const ARCHETYPE_PUBLIC_FILES = Object.freeze([
   'index', 'entry', 'anchorPolicy', 'variantResolution', 'modelNameSource', 'wireModelIdentity',
-  'modeParams', 'referenceKeys', 'modeForInputs', 'types',
+  'channelFacts', 'modeParams', 'referenceKeys', 'modeForInputs', 'types',
 ])
 const ARCHETYPE_DIR = '^electron/shared/modelArchetypes/'
 const ARCHETYPE_PRIVATE_PATH = `${ARCHETYPE_DIR}(?!(?:${ARCHETYPE_PUBLIC_FILES.join('|')})\\.(?:tsx?|mts)$)`

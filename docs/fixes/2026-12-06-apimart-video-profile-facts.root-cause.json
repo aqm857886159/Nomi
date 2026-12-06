@@ -1,0 +1,312 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-06-apimart-video-profile-facts",
+  "problem_type": "Provider-specific output facts lost between the model profile, request and public model page",
+  "symptom": "Creators cannot select documented Seedance 4K or see the correct output capabilities of several APIMart channels.",
+  "direct_cause": "The Seedance resolution enum predates 4K. The site aggregates raw archetypes without vendor specialization and equates an audio parameter spelling with output support. Veo Ext omits its fixed duration from the quoted request.",
+  "class_root": "Fixed outputs and resolution tiers encoded as mode names have no machine-readable representation at the provider profile boundary.",
+  "affected_population": [
+    "APIMart video creators, agent callers and readers of the bilingual public model pages"
+  ],
+  "scope_paths": [
+    "electron/shared/videoCapabilities/seedance25Apimart.ts",
+    "electron/shared/videoCapabilities/veo31.ts",
+    "electron/shared/videoCapabilities/veoOfficial.ts",
+    "electron/shared/videoCapabilities/kling.ts",
+    "electron/shared/videoCapabilities/wan30Apimart.ts",
+    "electron/shared/videoCapabilities/minimaxH3Apimart.ts",
+    "electron/shared/videoCapabilities/types.ts",
+    "scripts/site/export-site-data.mts",
+    "electron/shared/modelArchetypes/types.ts",
+    "scripts/marketing/library/models-pages.mjs",
+    "electron/shared/modelArchetypes/channelFacts.ts",
+    "electron/ai/onboarding/vendorPriceRequest.ts",
+    "src/config/modelCapabilityLine.ts",
+    "electron/catalog/taskParams.ts",
+    "electron/shared/modelArchetypes/entry.ts"
+  ],
+  "entry_points": [
+    "Generation mode selection, prepared HTTP requests, public price queries and bilingual site export"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-5/generation.md",
+      "checked_at": "2026-12-06",
+      "purpose": "Provider wire parameters and documented output capabilities"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation.md",
+      "checked_at": "2026-12-06",
+      "purpose": "Provider wire parameters and documented output capabilities"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/videos/veo3/generation-official.md",
+      "checked_at": "2026-12-06",
+      "purpose": "Provider wire parameters and documented output capabilities"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/videos/kling-v3/generation.md",
+      "checked_at": "2026-12-06",
+      "purpose": "Provider wire parameters and documented output capabilities"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/videos/wan3.0-video/generation.md",
+      "checked_at": "2026-12-06",
+      "purpose": "Provider wire parameters and documented output capabilities"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/videos/minimax-h3/generation.md",
+      "checked_at": "2026-12-06",
+      "purpose": "Provider wire parameters and documented output capabilities"
+    }
+  ],
+  "invariants": [
+    "A fixed output can be reported without inventing a user control. Reference audio alone is not evidence of an audio track.",
+    "Channels keep their own duration options and defaults."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/modelArchetypes/channelFacts.ts",
+    "tests": [
+      "electron/shared/modelArchetypes/channelFacts.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2026-12-20",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/shared/modelArchetypes/types.ts",
+      "symbol": "FixedVideoOutput"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/videoCapabilities/kling.ts",
+      "symbol": "APIMART_KLING_PARAMS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/videoCapabilities/minimaxH3Apimart.ts",
+      "symbol": "MODES"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/videoCapabilities/registry.ts",
+      "symbol": "KLING_3_ARCHETYPE"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/videoCapabilities/registry.ts",
+      "symbol": "MINIMAX_H3_APIMART_ARCHETYPE"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/videoCapabilities/registry.ts",
+      "symbol": "SEEDANCE_2_5_APIMART_ARCHETYPE"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/videoCapabilities/registry.ts",
+      "symbol": "VEO_31_FAST_OFFICIAL_ARCHETYPE"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/videoCapabilities/registry.ts",
+      "symbol": "VEO_31_QUALITY_OFFICIAL_ARCHETYPE"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/videoCapabilities/registry.ts",
+      "symbol": "VEO_3_1_ARCHETYPE"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/videoCapabilities/registry.ts",
+      "symbol": "WAN_3_0_APIMART_ARCHETYPE"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/videoCapabilities/seedance25Apimart.ts",
+      "symbol": "BASE_PARAMS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/videoCapabilities/seedance25ApimartSample.ts",
+      "symbol": "SEEDANCE_2_5_APIMART_ARCHETYPE"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/videoCapabilities/types.ts",
+      "symbol": "FixedVideoOutput"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/videoCapabilities/veoOfficial.ts",
+      "symbol": "veoOfficial"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/videoCapabilities/wan30Apimart.ts",
+      "symbol": "WAN_3_0_APIMART_ARCHETYPE"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/marketing/library/models-pages.mjs",
+      "symbol": "specRows"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/site/export-site-data.mts",
+      "symbol": "factsFor"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "symbol": "variantFromRequestExtras"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "symbol": "projectChannelFacts"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/taskParams.ts",
+      "symbol": "variantFromRequestExtras"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/modelArchetypes/channelFacts.ts",
+      "symbol": "fixedOutputByVendor"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/modelArchetypes/channelFacts.ts",
+      "symbol": "outputResolution"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/videoCapabilities/veo31.ts",
+      "symbol": "VEO_EXT_OUTPUT"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/site/export-site-data.mts",
+      "symbol": "projectChannelFacts"
+    },
+    {
+      "kind": "read",
+      "path": "src/config/modelCapabilityLine.ts",
+      "symbol": "projectChannelFacts"
+    },
+    {
+      "kind": "read",
+      "path": "src/config/modelCatalogMeta.ts",
+      "symbol": "outputResolution"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/common/useDedupedModelSelect.ts",
+      "symbol": "modelCapabilityLine"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/settings/defaultGenerationModelOptions.ts",
+      "symbol": "modelCapabilityLine"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/modelArchetypes/entry.ts",
+      "symbol": "resolvedScope"
+    }
+  ],
+  "door_reduction": {
+    "before": 15,
+    "after": 29,
+    "why_not": "Model definitions, site routes, menu rows and prepared price queries have distinct consumers. All three reporting paths share one model/channel projection."
+  },
+  "generality_proof": "Public facts come from actual catalog provider profiles, including their parameter overrides and reference slots. Consumers do not maintain a second model-name table.",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/modelArchetypes/channelFacts.ts",
+      "symbol": "projectChannelFacts",
+      "responsibility": "Project channel-specific parameters, reference capacities and fixed outputs for the public site, menu and quote."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "entry_point": "priceQueryFromRequest",
+      "disposition": "enforced",
+      "evidence": "Quotes the rendered duration or the selected channel’s fixed duration. Veo Ext requests omit duration."
+    },
+    {
+      "path": "scripts/site/export-site-data.mts",
+      "entry_point": "exportModels",
+      "disposition": "enforced",
+      "evidence": "Passes actual provider routes through to the public facts projection."
+    },
+    {
+      "path": "src/config/modelCapabilityLine.ts",
+      "entry_point": "modelCapabilityLine",
+      "disposition": "enforced",
+      "evidence": "Aggregates the projected channel maxima into the existing three menu cells."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "New vendor overrides or fixed outputs can diverge in both the public projection and a prepared generation request. The site-data sync check compared generated bytes with the same exporter. It never checked the channel claims against the vendor documents.",
+    "same_class_scan": [
+      "Checked APIMart Kling mode vs resolution, Wan audio vs generate_audio, H3 reference inputs and fixed audio track.",
+      "Compared Veo Ext to Official and Runway request recipes and verified the site currently discards the vendor identity."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/modelArchetypes/channelFacts.ts",
+    "invariant": "The three readers project facts after selecting the channel.",
+    "failure_mode": "An audio reference slot cannot become an output capability and a vendor override cannot leak to another route.",
+    "exception_policy": "none",
+    "strategy": "Read effective controls and fixed outputs in one projection. Use fixed duration for pricing even when omitted from the wire.",
+    "artifacts": [
+      "electron/shared/modelArchetypes/channelFacts.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/catalog/apimartVideoSharedContracts.test.ts",
+    "electron/ai/onboarding/vendorPriceRequest.test.ts",
+    "electron/shared/modelArchetypes/seedance25ApimartContract.test.ts",
+    "electron/parity/apimartDocsBatch1Wire.test.ts",
+    "scripts/marketing/library/models-pages.node-test.mjs",
+    "electron/shared/modelArchetypes/channelFacts.test.ts",
+    "src/config/modelCapabilityLine.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/catalog/apimartVideoSharedContracts.test.ts",
+    "electron/shared/modelArchetypes/channelFacts.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "scripts/site/export-site-data.mts"
+    ],
+    "rationale": "Replace the raw archetype-only projection inside the existing exporter."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "These are vendor HTTP contracts and local profile declarations. No package upgrade supplies the missing facts.",
+    "exit_criteria": []
+  },
+  "migration": "Stored model IDs, parameters and variants retain their meaning. Quotes use fixed output for Veo Ext, whose wire recipe omits duration.",
+  "residual_risks": [
+    "No paid generation. Vendor behavior and billing after the evidence date require a subsequent document audit."
+  ]
+}

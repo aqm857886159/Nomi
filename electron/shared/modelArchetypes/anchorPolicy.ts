@@ -1,6 +1,7 @@
 import type { ArchetypeReferenceSlotKind } from './types'
 
-export type AnchorConsumption = 'character' | 'scene' | 'firstFrame' | 'none'
+import type { AnchorConsumption } from '../videoCapabilities/types'
+export type { AnchorConsumption } from '../videoCapabilities/types'
 export type ReferenceAssetKind = 'image' | 'video' | 'audio'
 
 /** Shared by edge admission and storyboard policy; never inferred from model names. */

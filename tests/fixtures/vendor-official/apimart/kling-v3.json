@@ -97,5 +97,91 @@
         }
       ]
     }
-  }
+  },
+  "requestFields": [
+    {
+      "name": "model",
+      "quote": "Video generation model name",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v3/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "nsfw_check",
+      "quote": "Whether to run content moderation before submitting the video task.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v3/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "prompt",
+      "quote": "Text prompt",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v3/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "negative_prompt",
+      "quote": "Negative prompt to exclude unwanted content",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v3/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "mode",
+      "quote": "Generation mode: std (720P) / pro (1080P)",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v3/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "duration",
+      "quote": "Default: `5`",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v3/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "aspect_ratio",
+      "quote": "Video aspect ratio",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v3/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "image_urls",
+      "quote": "When using `element_list`, you must provide at least 1 image via `image_urls`.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v3/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "watermark",
+      "quote": "Whether to add watermark",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v3/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "audio",
+      "quote": "Whether to generate video with audio",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v3/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "multi_shot",
+      "quote": "Whether to enable multi-shot mode.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v3/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "shot_type",
+      "quote": "Shot split method: `customize` / `intelligence`.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v3/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "multi_prompt",
+      "quote": "Per-shot information, such as prompt and duration.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v3/generation.md",
+      "fetchedAt": "2026-12-06"
+    },
+    {
+      "name": "element_list",
+      "quote": "When using `element_list`, you must provide at least 1 image via `image_urls`.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v3/generation.md",
+      "fetchedAt": "2026-12-06"
+    }
+  ]
 }
