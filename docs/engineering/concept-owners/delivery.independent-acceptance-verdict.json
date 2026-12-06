@@ -1,0 +1,23 @@
+{
+  "name": "独立验收报告首行的结论",
+  "subject": "delivery.independent-acceptance-verdict",
+  "lifecycle": "delivery",
+  "authority_kind": "decision",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/pr-body-criteria.mjs",
+    "symbol": "classifyAcceptanceVerdict"
+  },
+  "write_api": [
+    {
+      "path": "scripts/pr-body-criteria.mjs",
+      "symbol": "classifyAcceptanceVerdict"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [],
+  "since": "2026-12-06",
+  "notes": "PR 正文摘录与报告原件共用首行分类器。合并档只接受明确的「通过」，有未解除的阻断仍判红。"
+}
