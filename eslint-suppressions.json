@@ -1180,11 +1180,6 @@
       "count": 1
     }
   },
-  "scripts/test-focused.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "scripts/text-error-card-walkthrough.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1

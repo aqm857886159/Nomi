@@ -345,12 +345,8 @@ test("match: unknown change_kind fails closed", () => {
   assert.match(result.errors.join("\n"), /change_kind/);
 });
 
-test("match: every existing docs/fixes contract still validates through the formal checker", () => {
-  assert.doesNotThrow(() => execFileSync(process.execPath, ["./scripts/check-root-cause-contracts.mjs"], {
-    cwd: repoRoot,
-    stdio: "pipe",
-  }));
-});
+// 「现存每份 docs/fixes 合同都过正式检查」不在单测里整仓重跑：check:root-cause-contracts 是 CI Contracts 里单独的一步
+// （gates:contracts），这里再跑一遍是重复，单这一条就 37 秒（2026-12-06 余量体检；同类见 check-file-sizes.test.mjs 头部）。
 
 // 判据要读正文的规则，必须拿得到它要判的那些文件的正文。
 // `@generated` 纯数据免门（isGeneratedDataFile）判的**正是没有门的文件**，而 CLI 一度只按
