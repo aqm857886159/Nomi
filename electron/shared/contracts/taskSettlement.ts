@@ -11,10 +11,8 @@ export type SettledTask = typeof SETTLED_TASKS[number]
 export const TASK_SETTLED_RESULTS = ['success', 'failure', 'cancelled'] as const
 export type TaskSettledResult = typeof TASK_SETTLED_RESULTS[number]
 export type SettlementOutcome =
-  | { result: 'success'; class?: never; code?: never }
-  | { result: 'cancelled'; class?: never; code?: never }
-  | ({ result: 'failure' } & NomiProblemIdentity)
-  | ({ result: 'cancelled' } & NomiProblemIdentity)
+  | { result: Exclude<TaskSettledResult, 'failure'>; class?: never; code?: never }
+  | ({ result: Exclude<TaskSettledResult, 'success'> } & NomiProblemIdentity)
 export type TaskSettledProps = { task: SettledTask; durationBucket: DurationBucket | 'unknown' } & SettlementOutcome
 
 export function isTaskSettledProps(value: unknown): value is TaskSettledProps {
