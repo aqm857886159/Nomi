@@ -7,7 +7,7 @@ import { classifyGenerationError } from '../observability/classifyError'
 import { describeOpaqueFailure } from '../observability/opaqueFailure'
 import { trackNodeSubmit } from '../generationCanvas/runner/nodeSubmitInFlight'
 import { tryConsumeFirstGenerationTelemetry } from '../onboarding/onboardingState'
-import { stripVendorErrorMarker } from '../../../electron/shared/generationFailure'
+import { stripVendorErrorMarker } from '../../../electron/shared/generationFailureWire'
 import type { CanvasResendDecidePayload, CanvasResendDecision } from '../../../electron/shared/canvas/canvasResendDecide'
 import type { TaskResultLayer } from '../../../electron/shared/contracts/taskResultLayer'
 

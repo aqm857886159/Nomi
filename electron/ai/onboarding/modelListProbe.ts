@@ -18,13 +18,13 @@ import {
   type VendorAuthSpec,
 } from "../requestPipeline";
 import { describeIllegalHeader, findIllegalHeader, isJsonRecord, mergeHeadersCaseInsensitive, pickUpstreamMessage } from "../../jsonUtils";
-import { parseModelListPage, type ModelListResult, type ModelListDescriptor, type ModelListFailureKind } from "./modelListResponse";
+import { parseModelListPage, type ModelListResult, type ModelListDescriptor } from "./modelListResponse";
+import type { ModelListFailureKind } from "../../shared/observability/errorTaxonomy";
 import { modelListErrorRedactor } from "./modelListSafety";
 import { createExplicitProxyDispatcher } from "../../systemProxy";
 import { desktopT } from "../../desktopStrings";
 import { isRedirectRefusal, safeNetworkUrl } from "../../networkErrorDetails";
 import type { Dispatcher } from "undici";
-export type { ModelListFailureKind } from "./modelListResponse";
 
 function redirectRefusalMessage(location: string | null, from: URL): string {
   if (location) {

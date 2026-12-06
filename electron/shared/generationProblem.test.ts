@@ -2,7 +2,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  GENERATION_PROBLEM_CODE_LIST,
   GENERATION_PROBLEM_NEXT_ACTION_EN,
   GENERATION_PROBLEM_NEXT_LIST,
   generationProblemFrom,
@@ -11,6 +10,7 @@ import {
   isGenerationProblemCode,
   type GenerationProblemInput,
 } from "./generationProblem";
+import { GENERATION_PROBLEM_CODE_LIST } from "./observability/errorTaxonomy";
 
 /** 每个码一份典型入参（带上只给模型读的事实，好验它们不进公开那一份）。 */
 const SAMPLES: Readonly<Record<GenerationProblemInput["code"], GenerationProblemInput>> = {

@@ -2,8 +2,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  ADMISSION_NOTHING_SENT, ADMISSION_REJECTION_CODES, ADMISSION_REJECTION_HINTS, DRAFT_REFUSAL_NEXT_ACTION_EN, admissionNextActionEn,
+  ADMISSION_NOTHING_SENT,
+  ADMISSION_REJECTION_HINTS,
+  DRAFT_REFUSAL_NEXT_ACTION_EN,
+  admissionNextActionEn,
 } from "./admissionRejectionHints";
+import { ADMISSION_REJECTION_CODES } from "../observability/errorTaxonomy";
 import { laneFailureFromDecision } from "../agentLane/laneFailureFromDecision";
 import { buildToolErrorOutcome } from "../../capabilityCore/mcpToolErrorResults";
 import { ContractCompilationError } from "../../capabilityCore/executionContract";

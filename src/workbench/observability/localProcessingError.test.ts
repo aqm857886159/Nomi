@@ -3,7 +3,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { classifyGenerationError } from './classifyError'
 import { localProcessingError } from './localProcessingError'
-import { actionsOfKind, isVendorSideKind } from '../../../electron/shared/generationFailure'
+import { actionsOfKind, isVendorSideKind } from '../../../electron/shared/observability/errorTaxonomy'
 
 describe('本机处理失败 = 一类（失败卡只留「重试」）', () => {
   it('带码的失败：分到 local-processing，动作只有重试，不点名服务商，不印「服务商原话」', () => {

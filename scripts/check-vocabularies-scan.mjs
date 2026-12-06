@@ -79,7 +79,7 @@ const SEMANTIC_OWNER_TOKENS = new Set([
 const CANONICAL_ERROR_CODE_OWNERS = [
   ['electron/shared/surfacePortBinding.ts', 'SURFACE_PORT_WIRE_ERROR_CODE_LIST'],
   ['electron/shared/integrationContract.ts', 'INTEGRATION_ERROR_CODES'],
-  ['electron/shared/agentLane/laneErrorCodes.ts', 'LANE_ERROR_CODES'],
+  ['electron/shared/observability/errorTaxonomyDomains.ts', 'LANE_ERROR_CODES'],
 ]
 
 const TYPE_SELECTOR_ARGUMENTS = new Map([

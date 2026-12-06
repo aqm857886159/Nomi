@@ -42,7 +42,7 @@ export { modeTransportFor } from "./modeTransport";
 export { archetypeModeForModel, combineChannelForMode, combineRoleForSlot, REFERENCE_ROLE_FOR_KIND, referenceCombineChannelFor, slotJoinsCombine } from "./referenceChannels";
 export type { CombineRoleSlot, ReferenceCombineChannel } from "./referenceChannels";
 export { applyMergeProposal, applySplitProposal, resolveGenerationPlan } from "./planResolver";
-export { GenerationResolveErrorCode } from "./planResolutionContracts";
+
 export { effectiveVideoModes, recommendVideoGeneration } from "./recommendation";
 export type {
   VideoCatalogModel,

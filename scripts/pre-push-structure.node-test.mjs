@@ -69,6 +69,7 @@ const DIRECT_KILL_EXCEPTIONS = Object.freeze({
 const SCANNER_READS = {
   'check:store-lifetime': ['src/workbench/x/useXStore.ts', 'src/ui/Y.tsx', 'scripts/check-store-lifetime.mjs'],
   'check:icon-semantics': ['src/ui/Icon.tsx', 'electron/x.ts', 'scripts/check-icon-semantics.mjs', 'scripts/icon-semantics-baseline.json', 'scripts/design-bypass-baseline.json', 'scripts/lib/designBypassScan.mjs', 'docs/design/nomi-design-system.md'],
+  'check:error-registries': ['src/a.tsx', 'electron/b.mts', 'scripts/check-error-registries.mjs'],
   'check:error-surface': ['src/a.tsx', 'electron/b.ts', 'scripts/error-surface-baseline.json', 'scripts/check-error-surface.mjs'],
   'check:heavy-path': ['src/a.ts', 'electron/b.mts', 'electron/c.cts', 'scripts/heavy-path-baseline.json'],
   'check:read-path-writes': ['src/a.ts', 'electron/b.tsx', 'scripts/read-path-writes-baseline.json'],

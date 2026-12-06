@@ -18,8 +18,10 @@ import { require as tsxRequire } from 'tsx/cjs/api'
 const { listsHost, parseAllowlist } = createRequire(import.meta.url)('../../electron/shared/walkAllowlist.cjs')
 // 请求体脱敏与闸同一份（不记请求头；Key 形状的串、签名查询串打码）。
 const { scrubText: scrubUrlText } = createRequire(import.meta.url)('../../scripts/walkthrough-url-shape.cjs')
-// 上游错误归类的唯一主人（electron/shared/generationFailure.ts）：付费总闸直接调它，不另写第二份认字规则。
-const { decideGenerationFailure, formatTaskFailureMessage } = tsxRequire('../../electron/shared/generationFailure.ts', import.meta.url)
+// 付费总闸使用与产品相同的线协议、事实提取与分类。
+const { decideProblem } = tsxRequire('../../electron/shared/observability/errorTaxonomy.ts', import.meta.url)
+const { readGenerationFailureEvidence } = tsxRequire('../../electron/shared/generationFailureDetect.ts', import.meta.url)
+const { formatTaskFailureMessage } = tsxRequire('../../electron/shared/generationFailureWire.ts', import.meta.url)
 const { categorizeVendorFailure, encodeStructuredErrorMessage } = tsxRequire('../../electron/shared/vendorFailure.ts', import.meta.url)
 const { modelCallFailure } = tsxRequire('../../electron/ai/runtimeVendorError.ts', import.meta.url)
 const { describeAgentError } = tsxRequire('../../electron/ai/agentError.ts', import.meta.url)
@@ -361,12 +363,17 @@ function parseSseErrorPayload(rawText) {
   return null
 }
 
+function projectVendorResponse(message) {
+  const decision = decideProblem(readGenerationFailureEvidence({ message, locale: 'zh-CN' }))
+  return { kind: decision.kind, vendorSide: decision.vendorSide, providerMessage: decision.providerMessage ?? null }
+}
+
 /**
- * 单条供应商出网响应行 → 产品唯一错误分类器（decideGenerationFailure）的类别；正常成功响应返回 null。
- *   · HTTP ≥400：走文本 / Agent 调用同一套 modelCallFailure → describeAgentError → decideGenerationFailure；
- *   · HTTP 2xx 业务错误信封（{ code: 402/1620/429, msg }）：走 vendorHttp 同一套 looksLikeLogicalError → categorizeVendorFailure → decideGenerationFailure；
- *   · HTTP 2xx 异步任务轮询失败（{ data: { status: 'failed', error } }）：走 formatTaskFailureMessage → decideGenerationFailure；
- *   · HTTP 2xx SSE 流内错误帧（event: error / response.failed）：提取上游错误对象后走结构化载荷 → decideGenerationFailure。
+ * 单条供应商出网响应行 → 产品唯一错误分类器（decideProblem）的类别；正常成功响应返回 null。
+ *   · HTTP ≥400：走文本 / Agent 调用同一套 modelCallFailure → describeAgentError → decideProblem；
+ *   · HTTP 2xx 业务错误信封（{ code: 402/1620/429, msg }）：走 vendorHttp 同一套 looksLikeLogicalError → categorizeVendorFailure → decideProblem；
+ *   · HTTP 2xx 异步任务轮询失败（{ data: { status: 'failed', error } }）：走 formatTaskFailureMessage → decideProblem；
+ *   · HTTP 2xx SSE 流内错误帧（event: error / response.failed）：提取上游错误对象后走结构化载荷 → decideProblem。
  */
 export function classifyAllowedVendorResponse(entry) {
   const status = typeof entry?.status === 'number' ? entry.status : null
@@ -376,8 +383,7 @@ export function classifyAllowedVendorResponse(entry) {
   const method = entry?.method ? String(entry.method).toUpperCase() : 'POST'
   if (status !== null && status >= 400) {
     const wire = describeAgentError(modelCallFailure({ vendorKey, attempt: { kind: 'http', status, url, body: rawText } }))
-    const decision = decideGenerationFailure({ message: wire, locale: 'zh-CN' })
-    return { kind: decision.kind, vendorSide: decision.vendorSide, providerMessage: decision.providerMessage ?? null }
+    return projectVendorResponse(wire)
   }
   if (status !== null && status >= 200 && status < 400 && rawText.trim()) {
     let parsed
@@ -392,16 +398,14 @@ export function classifyAllowedVendorResponse(entry) {
           ...(upstreamCode ? { upstreamCode } : {}),
           ...categorizeVendorFailure(undefined, logicalCode, { code: upstreamCode, type: pickUpstreamType(parsed) }),
         }, `Provider request failed (code ${logicalCode}) at ${vendorKey} ${method} ${url}: ${detail}`)
-        const decision = decideGenerationFailure({ message: wire, locale: 'zh-CN' })
-        return { kind: decision.kind, vendorSide: decision.vendorSide, providerMessage: decision.providerMessage ?? null }
+        return projectVendorResponse(wire)
       }
       if (isJsonRecord(parsed.data) && (parsed.data.status === 'failed' || parsed.data.status === 'error')) {
         const detail = pickUpstreamMessage(parsed.data, String) || pickUpstreamMessage(parsed, String)
         if (detail) {
           const taskId = typeof parsed.data.id === 'string' && parsed.data.id ? parsed.data.id : 'task'
           const wire = formatTaskFailureMessage(detail, { taskId }, 'zh-CN')
-          const decision = decideGenerationFailure({ message: wire, locale: 'zh-CN' })
-          return { kind: decision.kind, vendorSide: decision.vendorSide, providerMessage: decision.providerMessage ?? null }
+          return projectVendorResponse(wire)
         }
       }
       return null
@@ -418,8 +422,7 @@ export function classifyAllowedVendorResponse(entry) {
           ...(upstreamCode ? { upstreamCode } : {}),
           category: 'unknown', retryable: false,
         }, text)
-        const decision = decideGenerationFailure({ message: wire, locale: 'zh-CN' })
-        return { kind: decision.kind, vendorSide: decision.vendorSide, providerMessage: decision.providerMessage ?? null }
+        return projectVendorResponse(wire)
       }
     }
   }

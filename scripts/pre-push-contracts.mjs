@@ -68,6 +68,7 @@ export const PRE_PUSH_GATES = Object.freeze([
   { name: 'check:controls', when: (files) => touchesGateInputs('check:controls', files) },
   { name: 'check:store-lifetime', when: (files) => touchesGateInputs('check:store-lifetime', files) },
   { name: 'check:icon-semantics', when: (files) => touchesGateInputs('check:icon-semantics', files) },
+  { name: 'check:error-registries', when: (files) => touchesGateInputs('check:error-registries', files) },
   { name: 'check:error-surface', when: (files) => touchesGateInputs('check:error-surface', files) },
   { name: 'check:heavy-path', when: (files) => touchesGateInputs('check:heavy-path', files) },
   { name: 'check:read-path-writes', when: (files) => touchesGateInputs('check:read-path-writes', files) },

@@ -8,7 +8,8 @@ import { compileExecutionContract, type PlanCandidate } from "../capabilityCore/
 import type { GenerationProvider } from "../capabilityCore/generationRuntimeAdapter";
 import { createModuleRegistry } from "../capabilityCore/moduleRegistry";
 import type { ProjectLeaseV2 } from "../capabilityCore/projectLease";
-import { decideGenerationFailure } from "../shared/generationFailure";
+import { decideProblem } from "../shared/observability/errorTaxonomy";
+import { readGenerationFailureEvidence } from "../shared/generationFailureDetect";
 import { encodeStructuredErrorMessage, VendorRequestError } from "../vendor/vendorHttp";
 import { landedAdmission } from "./landFirstTestUtils";
 import { prepareProductionGenerationAuthorization } from "./prepareProductionGenerationAuthorization";
@@ -138,6 +139,6 @@ describe.each([canvasEngine, catalogEngine])("$name", (engine) => {
     const job = h.repository.read("project-1", "op-1")!.jobs[0];
     expect(job.errorCode).toBe("provider_task_failed");
     expect(job.errorMessage).not.toContain("opaque diagnostic");
-    expect(decideGenerationFailure({ message: job.errorMessage ?? "", locale: "en" }).kind).toBe(kind);
+    expect(decideProblem(readGenerationFailureEvidence({ message: job.errorMessage ?? "", locale: "en" })).kind).toBe(kind);
   });
 });

@@ -1,5 +1,5 @@
 import { safeTransportFailure } from "./transportFailure";
-import { CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES } from "../shared/surfacePortBinding";
+import { CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODE_SET } from "../shared/surfacePortBinding";
 import { CANVAS_READ_CAPABILITY, type CanvasReadResult } from "../shared/agentCapabilities/canvasRead";
 import type { IpcMainInvokeEvent } from "electron";
 import type { RuntimeToolCall, RuntimeToolDecision } from "../shared/agentCapabilities/transportContracts";
@@ -30,12 +30,8 @@ export function isCanvasReadTransportMethod(method: string): boolean {
   return true;
 }
 
-// C4：放行清单从 owner 派生。这一份以前少了 `capability_receipt_unresolved` 与
-// `capability_target_stale`——两者都会被静默换成 `capability_execution_failed`。
-const PUBLIC_FAILURE_CODES = CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES;
-
 function safeFailure(error: unknown): Extract<RuntimeToolDecision, { ok: false }> {
-  return safeTransportFailure(error, { allowedCodes: PUBLIC_FAILURE_CODES, fallbackCode: "capability_execution_failed" });
+  return safeTransportFailure(error, { allowedCodes: CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODE_SET, fallbackCode: "capability_execution_failed" });
 }
 
 export function createMcpCanvasReadTransportAdapter(

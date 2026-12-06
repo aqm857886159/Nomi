@@ -11,7 +11,8 @@
 // 这一层就是那条通路的收口：**只认码**。`diagnostic` 只进 console 与「技术详情」，
 // 任何情况下都不会成为界面文字——它可能是内部断言、第三方栈文本，或一句没翻译的英文，
 // 三者都不是用户能据以行动的事实。
-import { looksLikeMachineCode, isLaneErrorCode, type LaneErrorCode } from '../../../../electron/shared/agentLane/laneErrorCodes'
+import { looksLikeMachineCode, isLaneErrorCode } from '../../../../electron/shared/agentLane/laneErrorCodes'
+import type { LaneErrorCode } from '../../../../electron/shared/observability/errorTaxonomy'
 import type { LaneAssistantFault } from '../../../../electron/shared/agentLane/laneAssistantFault'
 import type { TranslationKey } from '../../../i18n/translationKey'
 import { classifyGenerationError } from '../../observability/classifyError'

@@ -1031,12 +1031,12 @@ describe('paid walk · 服务商余额 / 额度错误判「未验证」，产品
     expect(recovered.exitCode).toBe(0)
   })
 
-  it('单源守卫：付费总闸与网闸不自写第二套余额/额度关键词表，统一调产品 decideGenerationFailure', () => {
+  it('单源守卫：付费总闸与网闸不自写第二套余额/额度关键词表，统一调产品 decideProblem', () => {
     const codeOnly = (source) => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
     const netSource = codeOnly(read('tests/ux/_paidNetwork.mjs'))
     const runSource = codeOnly(read('tests/ux/_paidRun.mjs'))
     const guardSource = codeOnly(read('scripts/walkthrough-network-guard.cjs'))
-    expect(`${netSource}\n${runSource}`).toContain('decideGenerationFailure')
+    expect(`${netSource}\n${runSource}`).toContain('decideProblem')
     for (const duplicateToken of ['insufficient_quota', 'insufficient_balance', '请充值', '欠费']) {
       expect(netSource).not.toContain(duplicateToken)
       expect(runSource).not.toContain(duplicateToken)

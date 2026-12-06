@@ -7,7 +7,7 @@ import type { ProjectAgentApprovalPolicy } from '../agentCapabilities/capability
 import type { AgentContextSnapshot } from '../agentContextSnapshot'
 import type { PreconditionSet, TargetRef } from '../capabilityTargeting'
 import type { LaneCommand, LaneCommandOutcome, LaneConversationRef, LaneProjection, LaneThinkingLevel } from './laneContracts'
-import type { LaneErrorCode } from './laneErrorCodes'
+import type { LaneErrorCode } from '../observability/errorTaxonomy'
 import type { ProjectAgentProposalReceiptWrite, ProjectAgentProposalReceiptTransition, ProjectAgentProposalReceiptClear, ProjectAgentProposalReceiptView } from '../projectAgentProposalReceipt'
 
 /** User input only. Model credentials and capability authority are resolved in main. */

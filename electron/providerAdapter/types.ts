@@ -1,3 +1,4 @@
+import type { AdapterCompileFailureReason } from "../shared/observability/errorTaxonomy";
 import type {
   AiSdkProviderKind,
   BillingModelKind,
@@ -152,7 +153,6 @@ export type ProviderAdapterDraft = {
  *   我们**刻意不编造**契约。用户不是配错了，是这条路本来就不通，得走直接脚本 / ComfyUI 工作流。
  * - `docs_not_understood`：我们没读懂这家的接口文档，没生成出调用方式。和用户填的东西无关。
  */
-export type AdapterCompileFailureReason = "no_generic_contract" | "docs_not_understood";
 
 export type ProviderAdapterCompileFailure = {
   modelKey: string;

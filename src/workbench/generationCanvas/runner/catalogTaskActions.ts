@@ -55,7 +55,7 @@ import {
   type PhaseClock,
   type PhaseWaitGuard,
 } from './generationPhaseDeadline'
-import { parseVendorErrorFromMessage } from '../../../../electron/shared/generationFailure'
+import { parseVendorErrorFromMessage } from '../../../../electron/shared/generationFailureWire'
 import { collectLocalAssetUrls } from './referenceUrl'
 import { readParameterReferenceContract } from '../../../../electron/catalog/parameterReferenceContract'
 import { GENERIC_REFERENCE_KEYS } from '../../../../electron/shared/modelArchetypes/referenceKeys'

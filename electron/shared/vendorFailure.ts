@@ -52,7 +52,7 @@ export class VendorRequestError extends Error {
 
 /**
  * Electron IPC 的 promise rejection 只保留 message 字符串(自定义字段全丢)。
- * structured 经 base64 标记嵌进 message 穿过 IPC;解析端在 electron/shared/generationFailure.ts，复用本常量（不再双端各存一份）。
+ * structured 经 base64 标记嵌进 message 穿过 IPC，generationFailureWire.ts 解析时复用本常量。
  */
 export const VENDOR_ERROR_IPC_MARKER = "NOMI_VENDOR_ERR_B64::";
 

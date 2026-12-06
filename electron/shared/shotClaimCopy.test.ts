@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { shotClaimCopy } from './generationFailure'
+import { shotClaimCopy } from './observability/errorTaxonomy'
 
 describe('shotClaimCopy', () => {
   it('covers every production-owned reason emitted by decideShotClaim', () => {

@@ -1,3 +1,5 @@
+import { PROJECT_TRASH_FAILURE_REASONS, type ProjectTrashFailureReason } from "./observability/errorTaxonomy";
+
 /**
  * 删除项目时，用户在确认框里确认的是哪一种（V-plibrary2，2026-10-22）。
  *
@@ -34,8 +36,6 @@ export function isProjectDeleteStateChangedError(error: unknown): boolean {
  * 名字和原因都写进信息开头：ipcRenderer.invoke 只把信息文本带回渲染层。
  */
 export const PROJECT_TRASH_FAILED_ERROR_NAME = "ProjectTrashFailedError";
-export const PROJECT_TRASH_FAILURE_REASONS = ["permission", "no-trash", "in-use", "unknown"] as const;
-export type ProjectTrashFailureReason = (typeof PROJECT_TRASH_FAILURE_REASONS)[number];
 
 export function projectTrashFailedMessage(reason: ProjectTrashFailureReason, detail: string): string {
   return `${PROJECT_TRASH_FAILED_ERROR_NAME}[${reason}]: project folder was not moved to the trash and nothing was deleted (${detail})`;

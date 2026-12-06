@@ -1,3 +1,4 @@
+import type { AdmissionRejectionCode } from "../shared/observability/errorTaxonomy";
 import crypto from "node:crypto";
 
 import type { ResolvedModule } from "./moduleRegistry";
@@ -46,17 +47,9 @@ export type PlanCandidate = {
  * 能自纠的前提是错误里说得出**合法键**与**合法取值**。旧实现两样都没有：未知键直接丢，
  * 值不合法只回一句「不符合当前模型的声明」。
  */
-export type ParameterRejectionCode =
-  | "unknown_parameter"
-  | "parameter_type_mismatch"
-  | "parameter_not_in_enum"
-  | "parameter_out_of_range"
-  | "missing_required_parameter"
-  | "unknown_variant"
-  | "mode_input_missing";
 
 export type ParameterRejection = {
-  code: ParameterRejectionCode;
+  code: AdmissionRejectionCode;
   /** `parameters.<key>` 或 `variantId`——模型下一次该改哪一处。 */
   path: string;
   /** 这个模型此刻接受的全部参数键（字典序，稳定）。 */
@@ -118,7 +111,7 @@ export class ContractCompilationError extends Error {
    * 带 rejection 时就是那条具体的码（`unknown_parameter` 等），否则是笼统的 `contract_invalid`。
    * 具体码才让模型知道该改什么；`buildToolErrorOutcome` 按它查 zh/en 文案与恢复动作。
    */
-  readonly code: ParameterRejectionCode | "contract_invalid";
+  readonly code: AdmissionRejectionCode | "contract_invalid";
   /** Present whenever the rejection is about a value the caller sent (see `ParameterRejection`). */
   readonly rejection?: ParameterRejection;
   /** 语言中立的事实，由传输层原样送到模型眼前。 */

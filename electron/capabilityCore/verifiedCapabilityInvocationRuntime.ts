@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 
 import { CANVAS_READ_CAPABILITY, type CanvasReadInput } from "../shared/agentCapabilities/canvasRead";
 import type { PreconditionSet } from "../shared/capabilityTargeting";
+import type { CapabilityTransportPublicErrorCode } from "../shared/surfacePortBinding";
 import type { ProjectBinding } from "../shared/projectBinding";
 import type { ProjectSurfaceSession } from "./canvasReadSurfaceRegistry";
 import type { CapturedCanvasReadSnapshotPort } from "./canvasReadCapturedSnapshotRegistry";
@@ -51,11 +52,12 @@ export type VerifiedCapabilityInvocation<Input, Target> = Readonly<{
   readonly [verifiedCapabilityInvocationBrand]: never;
 }>;
 
-export type CapabilityInvocationErrorCode =
+export type CapabilityInvocationErrorCode = Extract<CapabilityTransportPublicErrorCode,
   | "capability_invocation_unverified"
   | "capability_authority_invalid"
   | "capability_input_invalid"
-  | "capability_policy_stale";
+  | "capability_policy_stale"
+>;
 
 export class CapabilityInvocationError extends Error {
   constructor(readonly code: CapabilityInvocationErrorCode) {
