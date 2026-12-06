@@ -47,7 +47,7 @@ test('overlay retains completion and dispatch verbatim and folds eight keyword f
 })
 
 test('each rubric has a passing fixture and a failing empty submission', async t => {
-  const rows = runFixtures()
+  const rows = await runFixtures()
   const kinds = [...new Set(rows.map(r => r.kind))]
   assert.deepEqual(kinds.sort(), ['T1', 'T2', 'T3-card', 'T3-code', 'T4a-block', 'T4a-clean', 'T4b', 'T5-brief', 'T5-conflict', 'T5-decision'])
   for (const kind of kinds) {

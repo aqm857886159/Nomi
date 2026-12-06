@@ -2,7 +2,6 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { resolveCacheDir } from '../../scripts/lib/intake-radar/store.mjs'
 
 export const root = path.resolve(import.meta.dirname, '../..')
 export const preregistration = '67f47200667521bb44a9f5086b6ea2b4fc0ba653'
@@ -22,16 +21,28 @@ export function measureArms() {
   }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't-text-arms-'))
   try {
-    // SessionStart is identical in both arms. Sample it once to avoid first-run/cache order effects.
+    // SessionStart is identical in both arms. Seed today's cache + stub gh in PATH so hooks run end-to-end with zero live HTTP waits.
     const cache = path.join(dir, 'cache')
+    const bin = path.join(dir, 'bin')
     fs.mkdirSync(cache)
-    for (const file of ['daily-radar.json', 'inbox.json']) {
-      const source = path.join(resolveCacheDir(), file)
-      if (fs.existsSync(source)) fs.copyFileSync(source, path.join(cache, file))
-    }
+    fs.mkdirSync(bin)
+    const now = new Date()
+    const pad = n => String(n).padStart(2, '0')
+    const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+    const sampleSummary = kind => Array.from({ length: 10 }, (_, i) => `• ${kind} fixture status line ${i + 1}: baseline healthy, 0 blocking drifts detected`).join('\n')
+    fs.writeFileSync(path.join(cache, 'inbox.json'), JSON.stringify({ version: 1, items: [] }))
+    fs.writeFileSync(path.join(cache, 'daily-radar.json'), JSON.stringify({
+      date: today,
+      intake: { ok: true, at: '09:00', text: sampleSummary('intake') },
+      models: { ok: true, at: '09:00', text: sampleSummary('models') },
+      docs: { ok: true, at: '09:00', text: sampleSummary('docs') },
+      nightly: { ok: true, at: '09:00', text: sampleSummary('nightly') },
+    }))
+    const ghStub = path.join(bin, 'gh')
+    fs.writeFileSync(ghStub, '#!/usr/bin/env sh\necho "[]"\n', { mode: 0o755 })
     const sessionBytes = Object.fromEntries(sessions.map(name => {
       const output = run('bash', ['scripts/claude-hooks/' + name], {
-        env: { ...process.env, CLAUDE_PROJECT_DIR: root, NOMI_INTAKE_CACHE: cache },
+        env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}`, CLAUDE_PROJECT_DIR: root, NOMI_INTAKE_CACHE: cache, NOMI_PRIVATE_REPO: '' },
       })
       if (!output.toString().trim()) throw new Error('Empty SessionStart: ' + name)
       return [name, output.length]
@@ -42,10 +53,7 @@ export function measureArms() {
     }
     run(process.execPath, [path.join(dir, 'scripts/gen-agents-md.mjs'), '--check'])
     run('bash', ['-n', path.join(assets, hook)])
-    const state = path.join(dir, '.claude')
-    fs.mkdirSync(state)
-    const log = path.join(root, '.claude/violations.log')
-    if (fs.existsSync(log)) fs.copyFileSync(log, path.join(state, 'violations.log'))
+    fs.mkdirSync(path.join(dir, '.claude'))
     function arm(tree) {
       const submit = prompt => run('bash', [path.join(tree, hook)], {
         input: JSON.stringify({ prompt }), env: { ...process.env, CLAUDE_PROJECT_DIR: dir, CLAUDE_USER_PROMPT: '' },

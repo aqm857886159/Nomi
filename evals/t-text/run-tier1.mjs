@@ -3,9 +3,9 @@ import { measureArms, root } from './arms.mjs'
 import { execute } from './scorers.mjs'
 import { runFixtures } from './fixtures/cases.mjs'
 
-function run() {
+async function run() {
   const bytes = measureArms()
-  const fixtures = runFixtures()
+  const fixtures = await runFixtures()
   const stats = execute(root, process.execPath, ['--test', '--test-reporter=tap', path.join(import.meta.dirname, 'stats.node-test.mjs')])
   const statsTests = Number(/^# pass (\d+)$/m.exec(stats.stdout)?.[1])
   const statistics = { testsPassed: statsTests, pass: stats.status === 0 && statsTests > 0 }
@@ -36,7 +36,7 @@ function markdown(report) {
 
 // stdout is one JSON document; stderr is its human-readable Markdown companion.
 try {
-  const report = run()
+  const report = await run()
   process.stdout.write(JSON.stringify(report, null, 2) + '\n')
   console.error(markdown(report))
   if (!report.pass) process.exitCode = 1

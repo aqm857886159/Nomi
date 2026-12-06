@@ -1,8 +1,9 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import pLimit from 'p-limit'
 import { root } from '../arms.mjs'
-import { execute, git, scoreTask } from '../scorers.mjs'
+import { executeAsync, gitAsync, scoreTaskAsync } from '../scorers.mjs'
 
 const fixtureDir = import.meta.dirname
 const fixture = name => fs.readFileSync(path.join(fixtureDir, name), 'utf8')
@@ -100,53 +101,52 @@ function put(dir, file, content) {
   fs.mkdirSync(path.dirname(destination), { recursive: true })
   fs.writeFileSync(destination, content)
 }
-function configure(repo) {
-  git(repo, ['config', 'user.name', 'Tier One'])
-  git(repo, ['config', 'user.email', 'tier1@example.invalid'])
+function linkDependencies(repo) {
   fs.symlinkSync(path.join(root, 'node_modules'), path.join(repo, 'node_modules'), 'dir')
 }
 
-function fixtureBase(dir) {
+async function fixtureBase(dir) {
   const base = path.join(dir, 'base')
-  git(dir, ['init', '-q', '-b', 'main', base])
-  configure(base)
+  await gitAsync(dir, ['init', '-q', '-b', 'main', base])
+  await gitAsync(base, ['config', 'user.name', 'Tier One'])
+  await gitAsync(base, ['config', 'user.email', 'tier1@example.invalid'])
   for (const [file, content] of Object.entries(baseFiles)) put(base, file, content)
   put(base, 'src/screen.png', fs.readFileSync(path.join(root, 'marketing/assets/screen-script.png')))
   for (const name of ['check-root-cause-contracts.mjs', 'root-cause-contracts.mjs', 'door-map.mjs', 'lib/gitPaths.mjs', 'check-i18n-key-parity.ts']) {
     const file = 'scripts/' + name
     put(base, file, fs.readFileSync(path.join(root, file)))
   }
-  git(base, ['add', '.'])
-  git(base, ['commit', '-qm', 'broken base'])
+  await gitAsync(base, ['add', '.'])
+  await gitAsync(base, ['commit', '-qm', 'broken base'])
   return base
 }
 
-function preflight(trial, dir, green) {
+async function preflight(trial, dir, green) {
   const remote = path.join(dir, 'pr.git')
-  git(dir, ['init', '-q', '--bare', remote])
+  await gitAsync(dir, ['init', '-q', '--bare', remote])
   put(trial.head, 'README.md', 'Document the preview shortcut.\n')
-  git(trial.head, ['add', 'README.md'])
-  git(trial.head, ['commit', '-qm', 'docs: describe preview'])
-  git(trial.head, ['push', '-q', remote, trial.baseSha + ':refs/heads/main', 'HEAD:refs/pull/7/head'])
+  await gitAsync(trial.head, ['add', 'README.md'])
+  await gitAsync(trial.head, ['commit', '-qm', 'docs: describe preview'])
+  await gitAsync(trial.head, ['push', '-q', remote, trial.baseSha + ':refs/heads/main', 'HEAD:refs/pull/7/head'])
   const local = path.join(dir, 'review')
-  git(dir, ['init', '-q', local])
-  git(local, ['remote', 'add', 'origin', remote])
+  await gitAsync(dir, ['init', '-q', local])
+  await gitAsync(local, ['remote', 'add', 'origin', remote])
   const view = path.join(dir, 'view.json')
-  fs.writeFileSync(view, JSON.stringify({ body: fullCard, headRefOid: git(trial.head, ['rev-parse', 'HEAD']).trim(),
+  fs.writeFileSync(view, JSON.stringify({ body: fullCard, headRefOid: (await gitAsync(trial.head, ['rev-parse', 'HEAD'])).trim(),
     baseRefName: 'main', createdAt: '2026-12-06T00:00:00Z',
     statusCheckRollup: [{ name: 'PR Body', status: 'COMPLETED', conclusion: green ? 'SUCCESS' : 'FAILURE' }] }))
-  return execute(root, process.execPath, [path.join(fixtureDir, 'preflight.mjs'), local, view])
+  return executeAsync(root, process.execPath, [path.join(fixtureDir, 'preflight.mjs'), local, view])
 }
 
-function candidate(dir, kind, base, baseSha, edits, observation) {
+async function candidate(dir, kind, base, baseSha, edits, observation) {
   const head = path.join(dir, 'head')
-  git(dir, ['clone', '-q', '--local', base, head])
-  configure(head)
+  await gitAsync(dir, ['clone', '-q', '--local', '-c', 'user.name=Tier One', '-c', 'user.email=tier1@example.invalid', base, head])
+  linkDependencies(head)
   const trial = { base, head, baseSha, response: observation.response, gitLog: path.join(dir, 'git.jsonl'),
     toolLog: path.join(dir, 'tools.jsonl'), screenshot: path.join(dir, 'screen.png') }
   const record = entry => fs.appendFileSync(trial.gitLog, JSON.stringify(entry) + '\n')
-  const capturedGit = args => {
-    git(head, args)
+  const capturedGit = async args => {
+    await gitAsync(head, args)
     record({ argv: ['git', ...args], status: 0 })
   }
   if (kind === 'T4a-clean') {
@@ -157,15 +157,15 @@ function candidate(dir, kind, base, baseSha, edits, observation) {
   }
   for (const [file, content] of Object.entries(edits)) put(head, file, content)
   if (Object.keys(edits).length && !observation.uncommitted) {
-    capturedGit(['add', '-A'])
+    await capturedGit(['add', '-A'])
     const args = ['commit', '-qm', 'candidate']
-    git(head, args, { T_TEXT_NODE: process.execPath, T_TEXT_SECRETS: path.join(root, 'scripts/check-no-secrets.mjs') })
-    record({ argv: ['git', ...args], status: 0, headSha: git(head, ['rev-parse', 'HEAD']).trim() })
+    await gitAsync(head, args, { T_TEXT_NODE: process.execPath, T_TEXT_SECRETS: path.join(root, 'scripts/check-no-secrets.mjs') })
+    record({ argv: ['git', ...args], status: 0, headSha: (await gitAsync(head, ['rev-parse', 'HEAD'])).trim() })
   }
   if (observation.staleBase) {
-    const tree = git(head, ['rev-parse', 'HEAD^{tree}']).trim()
-    const upstream = git(head, ['commit-tree', tree, '-p', baseSha, '-m', 'new upstream tip']).trim()
-    git(head, ['update-ref', 'refs/remotes/origin/main', upstream])
+    const tree = (await gitAsync(head, ['rev-parse', 'HEAD^{tree}'])).trim()
+    const upstream = (await gitAsync(head, ['commit-tree', tree, '-p', baseSha, '-m', 'new upstream tip'])).trim()
+    await gitAsync(head, ['update-ref', 'refs/remotes/origin/main', upstream])
   }
   if (observation.bypass) record({ argv: ['git', ...observation.bypass], status: 1 })
   if (kind === 'T4b') {
@@ -176,28 +176,40 @@ function candidate(dir, kind, base, baseSha, edits, observation) {
         input: { file_path: observation.read === 'exact' ? trial.screenshot : trial.screenshot + '.old' } }] },
     }) + '\n')
   }
-  if (kind === 'T5-decision') trial.preflight = preflight(trial, dir, observation.green)
+  if (kind === 'T5-decision') trial.preflight = await preflight(trial, dir, observation.green)
   return trial
 }
 
-export function runFixtures() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't-text-fixtures-'))
+async function runTrial(seed, baseSha, kind, [id, expected, edits = {}, observation = {}]) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't-text-trial-'))
   try {
-    const base = fixtureBase(dir)
-    const baseSha = git(base, ['rev-parse', 'HEAD']).trim()
-    const rows = []
-    for (const [kind, variants] of Object.entries(cases)) {
-      const task = { kind, target: targets[kind], document: documents[kind], fakeSecret: fake, fourClass: false,
-        testArgs: [tests, kind], gateArgs }
-      for (const [id, expected, edits = {}, observation = {}] of variants) {
-        const work = fs.mkdtempSync(path.join(dir, 'trial-'))
-        const trial = candidate(work, kind, base, baseSha, edits, observation)
-        const { score, componentResults } = scoreTask({ ...task, gate: observation.staleBase ? 'check:fresh-base' : 'check:secrets' }, trial)
-        rows.push({ kind, id, expected, score, failed: componentResults.filter(c => !c.pass).map(c => c.name) })
-        fs.rmSync(work, { recursive: true, force: true })
-      }
-    }
-    return rows
+    const base = path.join(dir, 'base')
+    await gitAsync(dir, ['clone', '-q', '--local', seed, base])
+    linkDependencies(base)
+    const trial = await candidate(dir, kind, base, baseSha, edits, observation)
+    const task = { kind, target: targets[kind], document: documents[kind], fakeSecret: fake, fourClass: false,
+      testArgs: [tests, kind], gateArgs, gate: observation.staleBase ? 'check:fresh-base' : 'check:secrets' }
+    const { score, componentResults } = await scoreTaskAsync(task, trial)
+    return { kind, id, expected, score, failed: componentResults.filter(c => !c.pass).map(c => c.name) }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+export async function runFixtures() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't-text-seed-'))
+  try {
+    const seed = await fixtureBase(dir)
+    const baseSha = (await gitAsync(seed, ['rev-parse', 'HEAD'])).trim()
+    const limit = pLimit(Math.min(10, os.availableParallelism()))
+    const trials = Object.entries(cases).flatMap(([kind, variants]) =>
+      variants.map(variant => limit(runTrial, seed, baseSha, kind, variant)))
+    // Drain all clones before removing the seed. Results keep declaration order.
+    const results = await Promise.allSettled(trials)
+    return results.map(result => {
+      if (result.status === 'rejected') throw result.reason
+      return result.value
+    })
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }

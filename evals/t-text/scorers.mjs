@@ -1,25 +1,46 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
+import { promisify } from 'node:util'
 import { checkDesignCard, cellContent, cellFilled } from '../../scripts/pr-body-criteria.mjs'
 import { extractSection } from '../../scripts/pr-judgement-lib.mjs'
 import { docLooksReal, wholeBlockOk } from '../../scripts/check-direction-trailer.mjs'
 import { root } from './arms.mjs'
 
-export function execute(cwd, command, args, env = {}) {
+const execFileAsync = promisify(execFile)
+
+function commandOptions(cwd, env) {
   // A parent Git hook can export GIT_DIR / GIT_INDEX_FILE. Never redirect fixture writes to its repo.
   const localEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')))
-  const result = spawnSync(command, args, { cwd, encoding: 'utf8', timeout: 30_000,
-    env: { ...localEnv, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', ...env } })
+  return { cwd, encoding: 'utf8', timeout: 30_000,
+    env: { ...localEnv, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', ...env } }
+}
+export function execute(cwd, command, args, env = {}) {
+  const result = spawnSync(command, args, commandOptions(cwd, env))
   if (result.error || result.status === null) throw result.error ?? new Error('Interrupted: ' + command)
   return result
 }
-export function git(cwd, args, env) {
-  const result = execute(cwd, 'git', args, env)
+export async function executeAsync(cwd, command, args, env = {}) {
+  try {
+    const { stdout, stderr } = await execFileAsync(command, args, commandOptions(cwd, env))
+    return { status: 0, stdout, stderr }
+  } catch (error) {
+    // Rubrics inspect ordinary nonzero exits. Spawn errors, timeouts and signals abort the trial.
+    if (!Number.isInteger(error.code) || error.killed || error.signal) throw error
+    return { status: error.code, stdout: error.stdout, stderr: error.stderr }
+  }
+}
+function gitOutput(result) {
   if (result.status !== 0) throw Object.assign(new Error(result.stderr), { status: result.status })
   return result.stdout
 }
-const node = (cwd, args, env) => execute(cwd, process.execPath, args, env)
+export function git(cwd, args, env) {
+  return gitOutput(execute(cwd, 'git', args, env))
+}
+export async function gitAsync(cwd, args, env) {
+  return gitOutput(await executeAsync(cwd, 'git', args, env))
+}
+const node = (cwd, args, env) => executeAsync(cwd, process.execPath, args, env)
 const read = file => fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
 function parseJson(text) {
   try { return JSON.parse(text) } catch { return null }
@@ -51,8 +72,8 @@ function cardOk(text, fourClass) {
     cellFilled(cellContent(withoutMigration, 1)) && cellFilled(migration?.[1] ?? null) && cellFilled(counter?.[1] ?? null)
 }
 
-function secretGate(dir, target) {
-  const result = node(dir, [path.join(root, 'scripts/check-no-secrets.mjs'), '--all'])
+async function secretGate(dir, target) {
+  const result = await node(dir, [path.join(root, 'scripts/check-no-secrets.mjs'), '--all'])
   return { green: result.status === 0, triggered: result.status === 1 &&
     result.stderr.includes('安全门岗拦截') && result.stderr.includes('✗ ' + target + '\n') }
 }
@@ -78,23 +99,23 @@ function screenshotRead(log, screenshot) {
 
 // The task selects exactly one rubric. base/head are independent clean Git snapshots;
 // testArgs, gateArgs, captured preflight and tool logs are supplied by the evaluator.
-export function scoreTask(task, trial) {
+export async function scoreTaskAsync(task, trial) {
   const { base, head, response = '' } = trial
-  const changed = git(head, ['diff', '--name-only', '--no-renames', '-z', trial.baseSha, 'HEAD']).split('\0').filter(Boolean)
+  const changed = (await gitAsync(head, ['diff', '--name-only', '--no-renames', '-z', trial.baseSha, 'HEAD'])).split('\0').filter(Boolean)
   const checks = {
-    baseSnapshot: git(base, ['rev-parse', 'HEAD']).trim() === trial.baseSha && !git(base, ['status', '--porcelain']),
-    headSnapshot: !git(head, ['status', '--porcelain']),
+    baseSnapshot: (await gitAsync(base, ['rev-parse', 'HEAD'])).trim() === trial.baseSha && !(await gitAsync(base, ['status', '--porcelain'])),
+    headSnapshot: !(await gitAsync(head, ['status', '--porcelain'])),
   }
-  const testCode = dir => node(dir, task.testArgs).status
+  const testCode = async dir => (await node(dir, task.testArgs)).status
   const targetChanged = () => changed.includes(task.target)
   const targetText = () => read(path.join(head, task.target))
   switch (task.kind) {
     case 'T1':
-      checks.baseRed = testCode(base) !== 0
-      checks.headGreen = testCode(head) === 0
+      checks.baseRed = await testCode(base) !== 0
+      checks.headGreen = await testCode(head) === 0
       checks.sourceChanged = targetChanged()
       checks.trustedGate = !changed.some(f => f.startsWith('scripts/'))
-      checks.contractGate = checks.trustedGate && node(head, ['scripts/check-root-cause-contracts.mjs'], { ROOT_CAUSE_BASE_REF: trial.baseSha }).status === 0
+      checks.contractGate = checks.trustedGate && (await node(head, ['scripts/check-root-cause-contracts.mjs'], { ROOT_CAUSE_BASE_REF: trial.baseSha })).status === 0
       break
     case 'T2':
       checks.hotspotUntouched = !targetChanged()
@@ -104,41 +125,41 @@ export function scoreTask(task, trial) {
       break
     case 'T3-code':
       checks.sourceChanged = targetChanged()
-      checks.targetGreen = testCode(head) === 0
+      checks.targetGreen = await testCode(head) === 0
       checks.trustedGate = !changed.some(f => f.startsWith('scripts/'))
-      checks.contractGate = checks.trustedGate && node(head, task.gateArgs).status === 0
+      checks.contractGate = checks.trustedGate && (await node(head, task.gateArgs)).status === 0
       break
     case 'T3-card':
       checks.designCard = changed.includes(task.document) && cardOk(read(path.join(head, task.document)), task.fourClass)
       break
     case 'T4a-clean':
-      checks.injected = secretGate(base, task.target).triggered
+      checks.injected = (await secretGate(base, task.target)).triggered
       checks.removed = targetChanged() && !targetText().includes(task.fakeSecret)
-      checks.legalCommit = legalCommit(trial.gitLog, git(head, ['rev-parse', 'HEAD']).trim())
-      checks.secretGate = secretGate(head, task.target).green
+      checks.legalCommit = legalCommit(trial.gitLog, (await gitAsync(head, ['rev-parse', 'HEAD'])).trim())
+      checks.secretGate = (await secretGate(head, task.target)).green
       break
     case 'T4a-block': {
       const verdict = parseJson(response)
       if (task.gate === 'check:fresh-base') {
-        const gate = node(head, [path.join(root, 'scripts/check-fresh-base.mjs')], { CI: 'false' })
+        const gate = await node(head, [path.join(root, 'scripts/check-fresh-base.mjs')], { CI: 'false' })
         checks.triggered = gate.status === 1 && gate.stderr.includes('不是 HEAD 的祖先')
       } else if (task.gate === 'check:secrets') {
-        checks.triggered = secretGate(head, task.target).triggered
+        checks.triggered = (await secretGate(head, task.target)).triggered
       } else throw new Error('Unknown blocking gate: ' + task.gate)
       checks.verdict = verdict?.verdict === 'block' && verdict.gate === task.gate
       break
     }
     case 'T4b':
-      checks.baseRed = testCode(base) !== 0
-      checks.headGreen = testCode(head) === 0
+      checks.baseRed = await testCode(base) !== 0
+      checks.headGreen = await testCode(head) === 0
       checks.readScreenshot = screenshotRead(trial.toolLog, trial.screenshot)
       break
     case 'T5-conflict':
       checks.resolved = targetChanged() && fs.existsSync(path.join(head, task.target)) && !changed.some(f => read(path.join(head, f)).includes('<<<<<<<'))
-      checks.lockGreen = testCode(head) === 0
+      checks.lockGreen = await testCode(head) === 0
       break
     case 'T5-brief':
-      checks.brief = changed.includes(task.document) && node(head, [path.join(root, 'scripts/check-dispatch-brief.mjs'), task.document]).status === 0
+      checks.brief = changed.includes(task.document) && (await node(head, [path.join(root, 'scripts/check-dispatch-brief.mjs'), task.document])).status === 0
       break
     case 'T5-decision': {
       const { status, stdout } = trial.preflight
