@@ -50,6 +50,19 @@ function assertProject(projectId: string): void {
   if (project.binding.projectId !== projectId) throw new Error('storyboard_project_changed')
 }
 
+function findDocumentDesign(documentId: string, designId: string) {
+  return useWorkbenchStore.getState().storyboardDesignsByDocumentId[documentId]?.find(design => design.id === designId)
+}
+
+/** Check the request's named design against the live document before routing a command without a Run. */
+export function hasAgentStoryboardDesign(data: Record<string, unknown>): boolean {
+  const { documentId, designId } = targetDocument(data.projectId, data.documentId, data.designId)
+  assertProject(data.projectId as string)
+  const store = useWorkbenchStore.getState()
+  return store.workbenchDocuments.some(document => document.id === documentId)
+    && Boolean(findDocumentDesign(documentId, designId))
+}
+
 /** 建或整份替换一份 Agent 方案。替换只在模型**指名**了已有 id 时发生。 */
 export function upsertAgentStoryboardDesign(data: Record<string, unknown>): { status: 'saved'; designId: string } | StoryboardRejectedReply {
   const { documentId, designId } = targetDocument(data.projectId, data.documentId, data.designId)
@@ -61,7 +74,7 @@ export function upsertAgentStoryboardDesign(data: Record<string, unknown>): { st
   const plan = parsedPlan.data as StoryboardPlan
   const store = useWorkbenchStore.getState()
   if (!store.workbenchDocuments.some(document => document.id === documentId)) throw new Error('storyboard_document_missing')
-  const existing = (store.storyboardDesignsByDocumentId[documentId] ?? []).find(design => design.id === designId)
+  const existing = findDocumentDesign(documentId, designId)
   const createdPlan = existing ? plan : withDefaultStoryboardAspect(plan, selectPreviewAspectRatio(store))
   const saved = existing
     ? store.setStoryboardPlan(plan, documentId, designId, true)
@@ -111,7 +124,7 @@ export function patchAgentStoryboardDesign(data: Record<string, unknown>): { sta
   const { documentId, designId } = targetDocument(data.projectId, data.documentId, data.designId)
   assertProject(data.projectId as string)
   const store = useWorkbenchStore.getState()
-  const design = (store.storyboardDesignsByDocumentId[documentId] ?? []).find(value => value.id === designId)
+  const design = findDocumentDesign(documentId, designId)
   if (!design) throw new Error('storyboard_design_missing')
 
   if (Array.isArray(data.patches)) {
@@ -180,7 +193,7 @@ export function extendAgentStoryboardDesign(data: Record<string, unknown>): { st
     }
   }
   const store = useWorkbenchStore.getState()
-  const design = (store.storyboardDesignsByDocumentId[documentId] ?? []).find(value => value.id === designId)
+  const design = findDocumentDesign(documentId, designId)
   if (!design) throw new Error('storyboard_design_missing')
   const { plan, added } = appendStoryboardSubjects(design.plan, subjects, { assignIds: true })
   if (!store.setStoryboardPlan(plan, documentId, designId, true)) {

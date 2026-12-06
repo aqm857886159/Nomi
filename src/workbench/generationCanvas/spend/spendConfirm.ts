@@ -1,3 +1,4 @@
+import { parameterReferenceModelIdentity } from '../../../../electron/shared/contracts/parameterReferenceContract'
 import type { GenerationCanvasNode, GenerationNodeKind } from '../model/generationCanvasTypes'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -29,12 +30,13 @@ export function generationCostContextForNode(
   projectId: string | null,
 ): GenerationCostContext {
   const meta = node?.meta || {}
-  const read = (key: string): string => typeof meta[key] === 'string' ? String(meta[key]).trim() : ''
+  const { vendorKey, modelKey } = parameterReferenceModelIdentity(meta)
+  const recipeAlias = typeof meta.modelAlias === 'string' ? meta.modelAlias.trim() : ''
   return {
-    vendorKey: read('modelVendor') || read('vendor') || read('imageModelVendor') || read('videoModelVendor') || undefined,
+    vendorKey: vendorKey || undefined,
     // generationEtaStats indexes the recipe identity from provenance, where modelAlias wins.
     // Keep the confirmation card on that same identity or known history silently becomes cold start.
-    modelKey: read('modelAlias') || read('modelKey') || read('imageModel') || read('videoModel') || undefined,
+    modelKey: recipeAlias || modelKey || undefined,
     ...(projectId ? { projectId } : {}),
   }
 }
@@ -207,11 +209,7 @@ export const useSpendConfirmStore = create<SpendConfirmState>()((set, get) => ({
  */
 export function generationSpendsCredits(nodes: Array<{ meta?: Record<string, unknown> | null } | undefined>): boolean {
   const vendors = nodes
-    .map((n) => {
-      const meta = n?.meta || {}
-      const pick = (k: string) => (typeof meta[k] === 'string' ? (meta[k] as string).trim() : '')
-      return pick('modelVendor') || pick('vendor') || pick('imageModelVendor') || pick('videoModelVendor')
-    })
+    .map((node) => parameterReferenceModelIdentity(node?.meta ?? undefined).vendorKey)
     .filter(Boolean)
   // 一个供应商都认不出 → 保守当付费（宁可多问一次，不可偷偷花钱）。
   if (vendors.length === 0) return true

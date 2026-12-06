@@ -590,11 +590,12 @@ export async function runStoryboardBatch(
   if (!landing?.placementOnly) ctx.plan = ctx.actionGuard
     ? await ctx.actionGuard.refreshReferences()
     : autoReferenceFromCanvas(ctx.plan, ctx.designId, canvasState().nodes, useGenerationQueueStore.getState().entries)
-  const spendChanged = !landing?.placementOnly && await ctx.actionGuard?.hasSpendChanges(confirmed.rows.map(row => stableShotId(row.shot)))
   const [imageModelOptions, videoModelOptions] = await Promise.all([preloadModelOptions('image', 'any-published'), preloadModelOptions('video', 'any-published')])
   const selectedIds = new Set(confirmed.rows.map(row => stableShotId(row.shot)))
   const currentRows = deriveStoryboardRowRuntimes({ plan: ctx.plan, designId: ctx.designId, nodes: canvasState().nodes, imageModelOptions, videoModelOptions })
     .filter(row => selectedIds.has(stableShotId(row.shot)))
+  const stillOwnedRows = () => currentRows.filter(row =>
+    storyboardBatchShotUnclaimed(ctx, row.shot, confirmedShotRuns.get(stableShotId(row.shot))))
   const runIds: string[] = []
   for (const row of currentRows) {
     if (ctx.gesture?.canWrite && !ctx.gesture.canWrite()) throw new Error('Canvas changed before storyboard batch')
@@ -616,9 +617,10 @@ export async function runStoryboardBatch(
   // 只摆位不生成：一张卡都没弹过。
   if (landing?.placementOnly) return 'nothing-to-run'
   await ctx.assertCurrent?.()
+  const spendChanged = ctx.actionGuard?.hasSpendChanges(stillOwnedRows().map(row => stableShotId(row.shot)))
   const { nodes, edges } = canvasState()
   const filterBeforeEnqueue = (ids: string[]) => {
-    const unclaimedIds = new Set(currentRows.filter(row => storyboardBatchShotUnclaimed(ctx, row.shot, confirmedShotRuns.get(stableShotId(row.shot))))
+    const unclaimedIds = new Set(stillOwnedRows()
       .flatMap(row => { const bound = existingRowBindings(ctx, row.shot); return [bound.shotNode?.id, bound.keyframeNode?.id] }))
     return ids.filter(id => unclaimedIds.has(id))
   }

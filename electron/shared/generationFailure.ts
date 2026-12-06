@@ -10,7 +10,7 @@ import { withoutIpcInvokeWrapper } from './contracts/ipcInvokeFailure'
 import { type FailureLocale } from './generationFailureCopy'
 import { ERROR_KEY_BY_KIND, actionsOfKind, isVendorSideKind, shotClaimCopy, type GenerationErrorAction, type GenerationErrorKind } from './generationFailureKinds'
 import { parseVendorErrorFromMessage, stripVendorErrorMarker, confirmPublicError } from './generationFailureWire'
-import { cleanProviderMessage, extractReadableErrorLine, isTechnicalErrorLine, unknownCopyParams, truncateLine, STRUCTURED_KINDS, detectMissingImageReference, legacyEvidence, detectLegacyErrorKind, detectModelNotOpen, detectImageRouteDisabled, detectAccountGate, detectBalance, detectContentModerationTarget, detectContextLengthExceeded, detectAssetUploadFailed, detectAssetTooLarge, vendorOriginatedText, detectModelUnavailableUpstream, detectModelRetired, detectModelKindMismatch, detectNoTextBrain, isInLocale } from './generationFailureDetect'
+import { cleanProviderMessage, extractReadableErrorLine, isTechnicalErrorLine, unknownCopyParams, truncateLine, STRUCTURED_KINDS, detectMissingImageReference, legacyEvidence, detectLegacyErrorKind, detectModelNotOpen, detectImageRouteDisabled, detectAccountGate, detectBalance, detectContentModerationTarget, detectContextLengthExceeded, detectAssetUploadFailed, detectAssetTooLarge, vendorAnswered, vendorOriginatedText, detectModelUnavailableUpstream, detectModelRetired, detectModelKindMismatch, detectNoTextBrain, isInLocale } from './generationFailureDetect'
 
 export type { FailureLocale } from './generationFailureCopy'
 export * from './generationFailureKinds'
@@ -30,6 +30,8 @@ export type GenerationFailureDecision = {
   primary: GenerationErrorAction
   secondary: GenerationErrorAction | null
   vendorSide: boolean
+  /** The local capability core cannot accept a retrieval query yet. */
+  capabilityCoreUnavailable?: true
   reason: FailureText
   hint: FailureText
   /** 清洗过的供应商原话（有来源证据才有）；与 reason 相同的情况由投影按翻译后的 reason 去掉。 */
@@ -112,6 +114,12 @@ function classify(message: string, locale: FailureLocale): Draft {
   const cleanRaw = stripVendorErrorMarker(String(message || '')).split('\n→')[0].trim()
   // 供应商说的那句话（能证明来源才有值）：判据、「服务商原话」框、标题的语言规矩都读它，不再各自从 raw 里抠。
   const upstream = vendorOriginatedText(structured, cleanRaw)
+  if (structured?.code === 'core_starting') {
+    return {
+      ...localRefusal({ text: withoutIpcInvokeWrapper(cleanRaw) }, { text: '' }, cleanRaw, actionsOfKind('local-refusal')),
+      capabilityCoreUnavailable: true,
+    }
+  }
   const missingImageReference = detectMissingImageReference(cleanRaw)
   if (missingImageReference) {
     return {
@@ -336,6 +344,22 @@ export function decideGenerationFailure(input: DecideInput): GenerationFailureDe
     return { ...network, raw: draft.raw, ...(draft.providerMessage ? { providerMessage: draft.providerMessage } : {}), publicCode }
   }
   return { ...draft, publicCode }
+}
+
+/**
+ * A local retrieval observation is useful until the provider has answered. Keep the raw
+ * message (including its IPC evidence) so the next reader can render it in its own locale.
+ */
+export function recoverableFailureMessage(incoming: string | undefined, ...previous: (string | undefined)[]): string | undefined {
+  if (previous.some(Boolean)) {
+    for (const message of [incoming, ...previous]) {
+      if (!message) continue
+      const structured = parseVendorErrorFromMessage(message)
+      const decision = decideGenerationFailure({ message, locale: 'en' })
+      if (decision.providerMessage || (structured !== null && vendorAnswered(structured))) return message
+    }
+  }
+  return incoming || undefined
 }
 
 /** Admission races are not generation failures and must not replace the original Run. */

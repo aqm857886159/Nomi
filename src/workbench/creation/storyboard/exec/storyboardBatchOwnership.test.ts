@@ -2,6 +2,7 @@
 // confirmAndRunNode / 队列 / 咽喉 runGenerationNode；只假执行器（按节点数次数）和主进程 IPC。
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { runStoryboardAction } from './storyboardActionGuard'
+import { autoReferencePlan } from './storyboardAutoReference'
 import { generateShotRow, runStoryboardBatch } from './storyboardRowActions'
 import { confirmAndRunNode } from '../../../generationCanvas/runner/generationRunController'
 import { deriveStoryboardRowRuntimes } from './storyboardRowStatus'
@@ -120,6 +121,27 @@ it('资产阶段单点一镜：跑完后批次第二阶段不得再发同一镜�
   console.log('REPRO result replaced =', nodeOfShot('shot-2').result?.id !== firstResult)
   expect(sends('shot-1')).toBe(1)
   expect(sends('shot-2')).toBe(1)
+})
+
+it('keeps the first approval when an independently settled shot already adopted an automatic reference mode', async () => {
+  const current = plan()
+  current.shots.push({ ...current.shots[0], index: 3, shotId: 'shot-3' })
+  current.shots[1] = { ...current.shots[1], modelKey: 'seedance-2-5', modelVendor: 'kie', modeId: 't2v' }
+  seed(current)
+  const release = holdAnchors()
+  const batch = editor(current).runBatch()
+  await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
+  const adopted = autoReferencePlan(current, [{ anchorId: 'actor', name: 'Actor', url: 'https://fixture.invalid/actor.png' }])
+  expect(adopted.shots[1].modeId).toBe('omni')
+  useWorkbenchStore.getState().setStoryboardPlan(adopted, 'doc', 'design')
+  await editor(adopted).clickRow('shot-2')
+  const cardCount = confirmCards.length
+  release()
+  await batch
+  expect(confirmCards).toHaveLength(cardCount)
+  expect(sends('shot-1')).toBe(1)
+  expect(sends('shot-2')).toBe(1)
+  expect(failures).toEqual([])
 })
 
 it('同一窗口·单点后还锁定了：批次第二阶段不得覆盖已锁定的结果', async () => {

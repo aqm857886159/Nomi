@@ -3,7 +3,7 @@ import { isRunTargetLoaded, readRunProjectRecord } from '../../../generationCanv
 import { useWorkbenchStore } from '../../../workbenchStore'
 import type { RowActionContext } from './storyboardRowActions'
 import { stableProjectAgentJson } from '../../../../../electron/shared/legacyAgentJson'
-import { stableShotId, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
+import { stableShotId, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import type { RunGraph } from '../../../generationCanvas/runner/runProjectDelivery'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
@@ -13,6 +13,19 @@ import { autoReferenceFromCanvas } from './storyboardAutoReference'
 /** Compare the same JSON shape that project persistence retains, including Agent optional fields. */
 function storyboardComparableContent(value: unknown): string {
   return stableProjectAgentJson(JSON.parse(JSON.stringify(value)))
+}
+
+// Anchors may finish in either order. Their identities survive that ordering difference,
+// while the position of a manually selected input remains part of the approval.
+function spendReferences(shot: PlanShot) {
+  return Object.fromEntries(Object.entries(shot.referenceBindings ?? {}).map(([slot, bindings]) => [
+    slot,
+    bindings.map((binding, index) => ({
+      key: binding.anchorId && shot.autoReferenced?.includes(binding.anchorId) ? `anchor:${binding.anchorId}` : `slot:${index}`,
+      url: binding.url,
+      ignore: binding.ignore,
+    })).sort((a, b) => a.key.localeCompare(b.key)),
+  ]))
 }
 
 /** Approval owns its selected shots; execution owns only the row bound to that node. */
@@ -39,7 +52,10 @@ export function createStoryboardActionGuard(input: {
     const normalized = autoReferenceFromCanvas(plan, input.designId, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries)
     const { shots, anchors: _anchors, ...global } = normalized
     return storyboardComparableContent({ ...global, shots: shots.filter(shot => targets.has(stableShotId(shot)))
-      .map(({ prompt: _prompt, referenceBindings: _bindings, autoReferenced: _auto, ...spend }) => spend) })
+      .map(shot => {
+        const { prompt: _prompt, autoReferenced: _auto, ...spend } = shot
+        return { ...spend, referenceBindings: spendReferences(shot) }
+      }) })
   }
   return {
     hasSpendChanges(shotIds: readonly string[]) {
