@@ -44,15 +44,30 @@
     {
       "id": "window-shell-layout",
       "name": "窗口宽度 → 外壳形态 → 存档",
-      "owner": "未核（src/workbench/preview/panelLayout.ts 是最常被改的一个）",
-      "map": "无",
-      "checked": false,
+      "owner": "窄窗阈值与运行时覆盖归 agentFormViewStore.ts + ShellAgentHost.tsx；三形态偏好与唯一派生归 agentFormStore.ts (shownForm)；停靠列宽与网格轨归 assistantWidthBounds.ts (assistantDockColumns)；剪辑排版求解归 panelLayout.ts (resolveEditingStageFrame) + editingPanelLayoutSlice.ts；顶栏让位与左栏存档归 topbarYield.ts + shellLayoutStore.ts；顶栏避让归 windowChrome.ts（N-4 待补：外壳安全区占用契约 + NomiSelect/浮层 Floating UI 边界）",
+      "map": "docs/engineering/direction-checks/2026-12-06-window-shell-layout.md",
+      "checked": true,
       "prefixes": [
-        "src/workbench/preview/panelLayout",
-        "src/workbench/preview/PreviewWorkspace",
-        "src/ui/app-shell/",
+        "src/ui/app-shell/shell/",
+        "src/ui/app-shell/shellGeometry",
+        "src/ui/app-shell/toastRightOffset",
+        "src/ui/app-shell/windowChrome",
+        "src/workbench/WorkbenchShell",
         "src/workbench/AssistantPane",
-        "src/workbench/creation/CreationWorkspace"
+        "src/workbench/assistantWidthBounds",
+        "src/workbench/creation/CreationWorkspace",
+        "src/workbench/creation/storyboard/StoryboardWorkspace",
+        "src/workbench/generation/GenerationWorkspace",
+        "src/workbench/generation/workspaceBottomDocks",
+        "src/workbench/generation/dockCollapsePrefs",
+        "src/workbench/preview/panelLayout",
+        "src/workbench/preview/editingPanelLayoutSlice",
+        "src/workbench/preview/PreviewWorkspace",
+        "src/workbench/generationCanvas/components/groupToolbarPlacement",
+        "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan",
+        "src/design/NomiSelect",
+        "src/design/AnchoredPopover",
+        "src/design/anchoredPopoverPlacement"
       ]
     },
     {
