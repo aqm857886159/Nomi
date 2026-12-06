@@ -3,17 +3,20 @@
 import { describe, expect, it } from 'vitest'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { columnsFor, sameListNodes } from './generationListSource'
+import { selectStableCanvasNodes } from '../../generationCanvas/store/canvasNodeProjection'
 
 const node = (id: string, patch: Partial<GenerationCanvasNode> = {}): GenerationCanvasNode =>
   ({ id, kind: 'image', title: id, prompt: 'p', position: { x: 0, y: 0 }, status: 'success', categoryId: 'shots', meta: { aspect_ratio: '16:9' }, ...patch }) as GenerationCanvasNode
 
 describe('sameListNodes', () => {
-  it('ignores decoded-size measurements, position and size', () => {
+  it('ignores decoded-size measurements and size, delegating position blindness to selectStableCanvasNodes', () => {
     const before = [node('a'), node('b')]
     const measured = [{ ...before[0]!, meta: { ...before[0]!.meta, imageWidth: 1024, imageHeight: 576, imageAspectRatio: 16 / 9, cardInfoHeight: 40 } }, before[1]!]
-    const moved = [{ ...measured[0]!, position: { x: 50, y: 50 }, size: { width: 400, height: 225 } }, before[1]!]
+    const resized = [{ ...measured[0]!, size: { width: 400, height: 225 } }, before[1]!]
+    const moved = [{ ...before[0]!, position: { x: 50, y: 50 } }, before[1]!]
     expect(sameListNodes(before, measured)).toBe(true)
-    expect(sameListNodes(before, moved)).toBe(true)
+    expect(sameListNodes(before, resized)).toBe(true)
+    expect(selectStableCanvasNodes({ nodes: moved })).toBe(selectStableCanvasNodes({ nodes: before }))
   })
 
   it('reacts to anything the list shows or groups by', () => {

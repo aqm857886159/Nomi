@@ -32,8 +32,20 @@
       "symbol": "useNodeUsageCount"
     }
   ],
-  "forbidden_derivations": [],
+  "forbidden_derivations": [
+    {
+      "symbol": "applyCanvasDragPositionChanges",
+      "kind": "definition",
+      "why": "逐帧位置由 React Flow 内核持有，复制节点数组会为同一手势产生第二份位置。"
+    },
+    {
+      "symbol": "overlayCanvasDragDraft",
+      "kind": "definition",
+      "why": "视口直接消费节点投影；叠加草稿会让 React 再次写入内核正在移动的位置。"
+    }
+  ],
   "allowed_consumers": [],
   "since": "2026-10-05",
-  "notes": "React Flow 的高频位置投影、拖动草稿与稳定节点派生共用一个渲染层边界。"
+  "notes": "位置无关的节点读者统一订阅 selectStableCanvasNodes。Alt 拖动把临时副本加入 React Flow，位置变化映射到副本 ID；取消时撤掉预览，松手时才提交正式副本及其位置。",
+  "parity_test": "src/workbench/generationCanvas/store/canvasNodeProjection.test.ts"
 }

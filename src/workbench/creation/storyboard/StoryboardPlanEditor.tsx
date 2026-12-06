@@ -9,6 +9,7 @@ import { WorkbenchButton } from '../../../design'
 import { notify } from '../../../ui/notificationPolicy'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { selectStableCanvasNodes } from '../../generationCanvas/store/canvasNodeProjection'
 import { useModelOptionsState } from '../../../config/useModelOptions'
 import {
   addAnchor,
@@ -137,10 +138,9 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   }, [activeDesign, legacySetStoryboardPlan])
   const setWorkspaceMode = useWorkbenchStore((s) => s.setWorkspaceMode)
   const setActiveStoryboardId = useWorkbenchStore((s) => s.setActiveStoryboardId)
-  const selectedDocumentId = useWorkbenchStore((s) => s.activeDocumentId)
-  const activeDocumentId = selectedDocumentId
+  const activeDocumentId = useWorkbenchStore((s) => s.activeDocumentId)
   const setProjectAgentReferences = useWorkbenchStore((s) => s.setProjectAgentReferences)
-  const canvasNodes = useGenerationCanvasStore((s) => s.nodes)
+  const canvasNodes = useGenerationCanvasStore(selectStableCanvasNodes)
   // 图片/视频模型清单各拉一次，按镜头种类传给镜行的模型选择器 + 参数控件（完整 option 供解析 archetype 参数）。
   const videoModelOptions = useModelOptionsState('video', 'any-published').options
   const imageModelOptions = useModelOptionsState('image', 'any-published').options

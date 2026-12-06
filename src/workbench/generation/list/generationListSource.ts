@@ -3,10 +3,11 @@
 import React from 'react'
 import { useStoreWithEqualityFn } from 'zustand/traditional'
 import { MEDIA_MEASUREMENT_META_KEYS } from '../../generationCanvas/nodes/nodeSizing'
-import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
+import type { GenerationCanvasEdge, GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { useModelOptionsState } from '../../../config/useModelOptions'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { selectStableCanvasNodes } from '../../generationCanvas/store/canvasNodeProjection'
 import { FOCUS_GENERATION_NODE_EVENT } from '../../generationCanvas/nodes/nodeSizing'
 import { focusCanvasNodeWhenReady } from '../../deepLinkFocus'
 import { deriveGenerationList, type GenerationListCard, type GenerationListModel, type GenerationListSection } from './generationListModel'
@@ -52,12 +53,12 @@ const sameShallow = (left: Record<string, unknown>, right: Record<string, unknow
 /**
  * 列表关心的节点输入有没有变：画布上图片一张张解码完会往节点 meta 里写尺寸（运行时测量，不是内容），
  * 一个 200 节点的项目开着就是 200 次写入——每次都重排整张列表 + 重绘所有卡，第一次切到列表就卡 4~6 秒。
- * 位置 / 尺寸 / 测量字段不影响列表，忽略；其余任何字段变了都重算。
+ * 位置由 selectStableCanvasNodes 处理；列表再忽略尺寸和测量字段。
  */
 export function sameListNodes(previous: readonly GenerationCanvasNode[], next: readonly GenerationCanvasNode[]): boolean {
   if (previous === next) return true
   if (previous.length !== next.length) return false
-  const skipNodeKeys = new Set(['position', 'size', 'meta'])
+  const skipNodeKeys = new Set(['size', 'meta'])
   for (let index = 0; index < previous.length; index += 1) {
     const left = previous[index]!
     const right = next[index]!
@@ -68,10 +69,16 @@ export function sameListNodes(previous: readonly GenerationCanvasNode[], next: r
   return true
 }
 
+// List chips depend on endpoint pairs and their order.
+function sameListEdges(previous: readonly GenerationCanvasEdge[], next: readonly GenerationCanvasEdge[]): boolean {
+  return previous === next || (previous.length === next.length && previous.every((edge, index) =>
+    edge.source === next[index]!.source && edge.target === next[index]!.target))
+}
+
 /** 读画布 + 分镜方案 → 列表投影。只在列表真正关心的输入变化时重算。 */
 export function useGenerationListModel(): GenerationListModel {
-  const nodes = useStoreWithEqualityFn(useGenerationCanvasStore, (state) => state.nodes, sameListNodes)
-  const edges = useGenerationCanvasStore((state) => state.edges)
+  const nodes = useStoreWithEqualityFn(useGenerationCanvasStore, selectStableCanvasNodes, sameListNodes)
+  const edges = useStoreWithEqualityFn(useGenerationCanvasStore, (state) => state.edges, sameListEdges)
   const groups = useGenerationCanvasStore((state) => state.groups)
   const designsByDocumentId = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
   const imageModelOptions = useModelOptionsState('image').options

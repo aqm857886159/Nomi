@@ -17,6 +17,7 @@ import { showUndoToast } from '../../utils/showUndoToast'
 import { cn } from '../../utils/cn'
 import { useWorkbenchStore } from '../workbenchStore'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodeProjection'
 import { materializedShotIds } from './storyboard/exec/storyboardNodeBinding'
 
 type EditingTarget = { kind: 'document' | 'storyboard'; id: string } | null
@@ -98,7 +99,7 @@ export default function DocumentListSidebar(): JSX.Element {
   const documents = useWorkbenchStore((state) => state.workbenchDocuments)
   const activeDocumentId = useWorkbenchStore((state) => state.activeDocumentId)
   const activeStoryboardId = useWorkbenchStore((state) => state.activeStoryboardId)
-  const canvasNodes = useGenerationCanvasStore((state) => state.nodes)
+  const canvasNodes = useGenerationCanvasStore(selectStableCanvasNodes)
   const designsByDocumentId = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
   const setActiveDocumentId = useWorkbenchStore((state) => state.setActiveDocumentId)
   const setActiveStoryboardId = useWorkbenchStore((state) => state.setActiveStoryboardId)

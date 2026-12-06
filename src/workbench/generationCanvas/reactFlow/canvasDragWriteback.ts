@@ -94,7 +94,6 @@ type CanvasDragWritebackContext = {
   t: TFunction
   draggingRef: MutableRefObject<boolean>
   dragStartPositionsRef: MutableRefObject<Map<string, DragPosition>>
-  dragDraftNodesRef: MutableRefObject<GenerationFlowNode[]>
   moveNode: ReturnType<typeof useGenerationCanvasStore.getState>['moveNode']
   commitPersistedChange: ReturnType<typeof useGenerationCanvasStore.getState>['commitPersistedChange']
 }
@@ -108,7 +107,6 @@ export function commitCanvasNodeDragStop({
   t,
   draggingRef,
   dragStartPositionsRef,
-  dragDraftNodesRef,
   moveNode,
   commitPersistedChange,
 }: CanvasDragWritebackContext): void {
@@ -116,7 +114,6 @@ export function commitCanvasNodeDragStop({
   draggingRef.current = false
   if (readOnly || !wasDragging) {
     dragStartPositionsRef.current.clear()
-    dragDraftNodesRef.current = []
     return
   }
   const pointer = 'changedTouches' in event ? event.changedTouches[0] : event
@@ -132,7 +129,6 @@ export function commitCanvasNodeDragStop({
       })
       commitPersistedChange()
       dragStartPositionsRef.current.clear()
-      dragDraftNodesRef.current = []
       return
     }
     toast(t('generationCommon.node.generateBeforeTimeline'), 'info')
@@ -148,7 +144,6 @@ export function commitCanvasNodeDragStop({
     commitPersistedChange()
   }
   dragStartPositionsRef.current.clear()
-  dragDraftNodesRef.current = []
 }
 
 /**
@@ -172,7 +167,6 @@ export function cancelCanvasNodeDrag(input: {
   dragLeaseRef: { current: { release: () => void } | null }
   draggingRef: { current: boolean }
   dragStartPositionsRef: { current: Map<string, { x: number; y: number }> }
-  dragDraftNodesRef: { current: unknown[] }
   duplicateDragIdsRef: { current: Map<string, string> }
   setNodeDragActive: (active: boolean) => void
   cancelFramePreview: () => void
@@ -185,11 +179,10 @@ export function cancelCanvasNodeDrag(input: {
   input.draggingRef.current = false
   input.setNodeDragActive(false)
   input.dragStartPositionsRef.current.clear()
-  input.dragDraftNodesRef.current = []
   input.duplicateDragIdsRef.current.clear()
   input.cancelFramePreview()
-  restoreCanvasDragKernelOwnership(input.flowStore)
   input.restoreFlowNodes()
+  restoreCanvasDragKernelOwnership(input.flowStore)
 }
 
 /**
