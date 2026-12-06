@@ -1,0 +1,16 @@
+{
+  "name": "教程页分享卡片",
+  "subject": "site.docs-social-preview",
+  "lifecycle": "projection",
+  "authority_kind": "decision",
+  "trust_domain": "tooling",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": {"path": "marketing-docs/src/components/Head.astro", "symbol": "og:image:alt"},
+  "write_api": [{"path": "marketing-docs/src/components/Head.astro", "symbol": "og:image:alt"}],
+  "forbidden_derivations": [],
+  "parity_test": "scripts/marketing/docs-site.node-test.mjs",
+  "allowed_consumers": ["marketing-docs/astro.config.mjs"],
+  "since": "2026-12-06",
+  "notes": "中英文教程共用 Starlight Head，在这里把官网元数据生成器提供的分享图和本地化替代文本写入页面。"
+}
