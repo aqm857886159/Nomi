@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>更新完成卡</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Noto+Sans+SC:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:oklch(0.45 0.13 250)}a:hover{color:oklch(0.38 0.13 250)}
+</style>
+</helmet>
+<div style="width: 1360px; height: 560px; box-sizing: border-box; padding: 40px; background: oklch(0.985 0.003 90); font-family: Inter, 'Noto Sans SC', sans-serif; color: oklch(0.22 0.01 80); display: flex; flex-direction: column; gap: 16px;">
+
+  <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.04em; color: oklch(0.50 0.01 80);">改前 · 现在的样子（项目库顶部）</div>
+  <img src="/_blob/0ec920d42a11d485862e46fad0f9a13d" alt="现在的更新完成卡" style="width: 100%; border-radius: 12px; border: 1px solid oklch(0.91 0.004 80); display: block;">
+
+  <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.04em; color: oklch(0.50 0.01 80); margin-top: 8px;">改后 · 多一节，不占原来 4 组的名额</div>
+  <div style="background: oklch(1 0 0); border: 1px solid oklch(0.91 0.004 80); border-radius: 12px; padding: 18px 20px; display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: 12px; row-gap: 10px;">
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="oklch(0.45 0.13 250)" stroke-width="1.8" style="margin-top: 1px;"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9.5"/></svg>
+    <div style="display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;">
+      <span style="font-size: 14px; font-weight: 600;">已更新到 0.25.0</span>
+      <span style="font-size: 12px; color: oklch(0.50 0.01 80);">样片模式、图层分离、Agent 推理档位</span>
+    </div>
+    <span></span>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+      <span style="font-size: 12px; padding: 4px 10px; border-radius: 6px; background: oklch(0.97 0.003 80);">样片先出 480p，满意再出 1080p</span>
+      <span style="font-size: 12px; padding: 4px 10px; border-radius: 6px; background: oklch(0.97 0.003 80);">图片能拆成图层再改</span>
+      <span style="font-size: 12px; padding: 4px 10px; border-radius: 6px; background: oklch(0.97 0.003 80);">Agent 推理档位并进模型按钮</span>
+    </div>
+    <span></span>
+    <div style="display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid oklch(0.95 0.003 80);">
+      <span style="font-size: 12px; font-weight: 600;">靠你开着的数据反馈修好的</span>
+      <span style="font-size: 12px; line-height: 1.55; color: oklch(0.32 0.01 80);">Agent 传错参数后反复重试 → 现在连错 3 次就停下，并说清是哪个参数不对</span>
+      <span style="font-size: 12px; line-height: 1.55; color: oklch(0.32 0.01 80);">英文界面里花费提示被截断 → 现在完整显示</span>
+    </div>
+    <span></span>
+    <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
+      <a href="#notes" style="font-size: 12px; text-decoration: none;">完整说明</a>
+      <span style="font-size: 11px; color: oklch(0.50 0.01 80);">数据反馈可在 设置 › 通用 › 隐私与诊断 关闭</span>
+    </div>
+  </div>
+  <p style="margin: 0; font-size: 12px; line-height: 1.6; color: oklch(0.50 0.01 80);">这一节的条目只从发版说明的同名专节取（docs/release-notes 里单独一节），每条要能指到当版真实修复和对应数据；当版没有就整节不出现。上面两条是示例写法。发版说明正文同样单列这一节。English heading: “Fixed thanks to your usage data”.</p>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":560}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
