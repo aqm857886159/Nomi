@@ -95,7 +95,11 @@ export type ArchetypeTransportTaskKind =
   | "text_to_3d"
   | "image_to_3d";
 
+export type AnchorConsumption = "character" | "scene" | "firstFrame" | "none";
+
 export type ArchetypeMode = {
+  /** Derived from the reference slots by anchorsConsumedBy. */
+  readonly consumesAnchors?: readonly AnchorConsumption[];
   id: string;
   intent: ArchetypeIntent;
   vendorTerm: string;
@@ -135,13 +139,13 @@ export type ArchetypeMode = {
   layerSplit?: { maxLayers: number };
 };
 
-export type ModelArchetypeVariant = {
+export interface ModelArchetypeVariant {
   id: string;
   label: string;
   modelKey: string;
   identifierPatterns?: string[];
   paramOverrides?: Record<string, (params: ModelParameterControl[]) => ModelParameterControl[]>;
-};
+}
 
 export type ArchetypeSource = {
   url: string;

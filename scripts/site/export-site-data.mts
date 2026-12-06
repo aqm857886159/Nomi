@@ -17,8 +17,7 @@ import { discoverSkillRecords } from "../../electron/agentLane/laneSkillCatalog.
 import { applyBuiltinSeeds } from "../../electron/catalog/seedBuiltins.ts";
 import type { CatalogState } from "../../electron/catalog/types.ts";
 import { PROMPT_SOURCES } from "../../electron/promptLibrary/promptSources.ts";
-import { aspectRatioControlKey, aspectRatioControlsOf } from "../../electron/shared/aspectRatioValue.ts";
-import { specializeArchetypeForVendor } from "../../electron/shared/modelArchetypes/index.ts";
+import { mergeChannelDuration, projectChannelFacts, type ChannelDuration } from "../../electron/shared/modelArchetypes/index.ts";
 import { MODEL_ARCHETYPES } from "../../electron/shared/modelArchetypes/builtInCatalog.ts";
 import { dedupeModelOptions, modelCatalogLifecycle } from "../../src/config/modelIdentity.ts";
 import { toCatalogModelOptions } from "../../src/config/modelOptionMappers.ts";
@@ -66,7 +65,7 @@ type ModelFacts = {
   references: Record<SlotKind, number | null>;
   resolutions: string[];
   aspectRatios: string[];
-  durationSeconds: { min?: number; max?: number; options?: string[] } | null;
+  durationSeconds: ChannelDuration | null;
   /** Fixed channel duration on pages that also list a variable-duration provider. */
   fixedDurationByVendor?: Record<string, number>;
   audio: boolean;
@@ -88,44 +87,16 @@ function factsFor(routes: readonly ModelRoute[]): ModelFacts {
   for (const { archetypeId, vendor } of routes) {
     const base = archetypeById.get(archetypeId);
     if (!base) continue;
-    const archetype = base.kind === "video" ? specializeArchetypeForVendor(base, vendor) : base;
-    const fixed = archetype.fixedOutputByVendor?.[vendor];
-    if (fixed?.audioTrack) audioVendors.add(vendor);
-    if (fixed?.durationSeconds !== undefined) {
-      fixedDurations[vendor] = fixed.durationSeconds;
-      const duration = facts.durationSeconds ??= {};
-      pushUnique(duration.options ??= [], String(fixed.durationSeconds));
+    const channel = projectChannelFacts(base, vendor);
+    if (channel.hasAudio) audioVendors.add(vendor);
+    if (channel.fixedOutput?.durationSeconds !== undefined) fixedDurations[vendor] = channel.fixedOutput.durationSeconds;
+    facts.durationSeconds = mergeChannelDuration(facts.durationSeconds, channel.durationSeconds);
+    for (const key of ["intents", "modeTerms", "variants", "resolutions", "aspectRatios"] as const) {
+      for (const value of channel[key]) pushUnique(facts[key], value);
     }
-    for (const variant of archetype.variants ?? []) pushUnique(facts.variants, variant.label);
-    for (const mode of archetype.modes) {
-      pushUnique(facts.intents, mode.intent);
-      if (typeof mode.vendorTerm === "string") pushUnique(facts.modeTerms, mode.vendorTerm);
-      for (const slot of mode.slots ?? []) {
-        const previous = facts.references[slot.kind];
-        const max = typeof slot.max === "number" ? slot.max : null;
-        facts.references[slot.kind] = previous === undefined ? max : previous === null || max === null ? (previous ?? max) : Math.max(previous, max);
-      }
-      const ratioKey = aspectRatioControlKey(aspectRatioControlsOf(mode.params ?? []));
-      for (const param of mode.params ?? []) {
-        const options = (param.options ?? []).map((option) => String(option.value));
-        if (param.key === "resolution") options.forEach((value) => pushUnique(facts.resolutions, value));
-        for (const option of param.options ?? []) {
-          if (option.outputResolution) pushUnique(facts.resolutions, option.outputResolution);
-        }
-        // 「这是比例控件」只认 App 自己的判据（aspectRatioControlKey：这个模式里唯一一个选项全是比例的控件，
-        // Agent 落比例、参数面板认比例控件都走它），不按 key 名：GPT Image 2.6 的比例控件叫 size。
-        if (param.key === ratioKey) options.forEach((value) => pushUnique(facts.aspectRatios, value));
-        if (archetype.kind === "video" && param.type === "boolean" && ["audio", "sound", "generate_audio", "generateAudio"].includes(param.key)) {
-          audioVendors.add(vendor);
-        }
-        if (param.key === "duration") {
-          const current = facts.durationSeconds ?? {};
-          if (typeof param.min === "number") current.min = current.min === undefined ? param.min : Math.min(current.min, param.min);
-          if (typeof param.max === "number") current.max = current.max === undefined ? param.max : Math.max(current.max, param.max);
-          if (options.length) current.options = [...new Set([...(current.options ?? []), ...options])];
-          facts.durationSeconds = current;
-        }
-      }
+    for (const [kind, max] of Object.entries(channel.maxReferencesBySlotKind)) {
+      const previous = facts.references[kind];
+      facts.references[kind] = max === null ? previous ?? null : Math.max(previous ?? 0, max);
     }
   }
   facts.audio = audioVendors.size > 0;

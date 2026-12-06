@@ -55,7 +55,7 @@ function capabilityDescriptionOf(model: ModelCatalogModelDto): string | undefine
     { variant: { variantId: undefined, modelId: model.modelKey } },
   )
   if (!archetype) return undefined
-  const line = modelCapabilityLine(archetype)
+  const line = modelCapabilityLine(archetype, model.vendorKey)
   return line || undefined
 }
 

@@ -120,6 +120,14 @@ const everyVariantOf = new WeakMap<ModelArchetype, ModelArchetype>();
  */
 const declaredRawOf = new WeakMap<ModelArchetype, ModelArchetype>();
 
+// A resolved row may be projected for another channel. Restart from its base and retain the selected variant.
+type ResolvedScope = {
+  base: ModelArchetype;
+  model: Pick<ArchetypeModelLike, "vendorKey" | "modelKey" | "modelAlias">;
+  variant: ArchetypeVariantPick;
+};
+const resolvedScope = new WeakMap<ModelArchetype, ResolvedScope>();
+
 /** 声明门（paramValue.ts）：各方式的控件过一遍；没有要换的方式原样留（引用不变）。 */
 function admitDeclaredModes(archetype: ModelArchetype): ModelArchetype {
   let changed = false;
@@ -145,6 +153,8 @@ function scopedArchetype(base: ModelArchetype, model: ArchetypeModelLike): Model
   const value = admitDeclaredModes(raw);
   if (!byKey) scopedCache.set(base, (byKey = new Map()));
   byKey.set(key, value);
+  const { vendorKey, modelKey, modelAlias } = model;
+  resolvedScope.set(value, { base, model: { vendorKey, modelKey, modelAlias }, variant: EVERY_VARIANT });
   everyVariantOf.set(value, value);
   declaredRawOf.set(value, raw);
   return value;
@@ -177,6 +187,8 @@ function narrowToVariant(every: ModelArchetype, pick: ArchetypeVariantPick): Mod
   };
   if (!byVariant) narrowedCache.set(every, (byVariant = new Map()));
   byVariant.set(variant.id, { overrides, value });
+  const scope = resolvedScope.get(every);
+  if (scope) resolvedScope.set(value, { ...scope, variant: request });
   everyVariantOf.set(value, every);
   return value;
 }
@@ -306,6 +318,11 @@ function resolveBaseArchetype(model: ArchetypeModelLike): ModelArchetype | null 
 export function specializeArchetypeForVendor(archetype: ModelArchetype, vendorKey: string | null | undefined): ModelArchetype {
   const key = typeof vendorKey === "string" ? vendorKey.trim() : "";
   if (!key) return archetype;
+  const scope = resolvedScope.get(archetype);
+  if (scope) {
+    if (scope.model.vendorKey === key) return archetype;
+    return narrowToVariant(scopedArchetype(scope.base, { ...scope.model, vendorKey: key }), scope.variant);
+  }
   if (!archetype.modes.some((mode) => mode.vendorParams?.[key] || mode.slots.some((slot) => slot.vendorMax?.[key] !== undefined))) return archetype;
   return {
     ...archetype,

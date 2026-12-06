@@ -60,16 +60,16 @@
     "date": "2026-12-06"
   },
   "/en/models": {
-    "hash": "b163b961f152e7fb",
+    "hash": "6ff677c86b63bc72",
     "date": "2026-12-06"
   },
   "/en/models/agnes-image-2-1": {
-    "hash": "d2c840c0621f097f",
-    "date": "2026-11-09"
+    "hash": "d53237c8199a1bb9",
+    "date": "2026-12-06"
   },
   "/en/models/agnes-video-2-5": {
-    "hash": "b3efde69914e8238",
-    "date": "2026-11-09"
+    "hash": "678e335a864321fe",
+    "date": "2026-12-06"
   },
   "/en/models/dop": {
     "hash": "259b419a6025b995",
@@ -88,32 +88,32 @@
     "date": "2026-11-09"
   },
   "/en/models/gemini-image-3-pro": {
-    "hash": "8279d23954a2edc9",
-    "date": "2026-11-09"
+    "hash": "e1a4a07f37d44f4e",
+    "date": "2026-12-06"
   },
   "/en/models/gemini-omni-1-1-flash": {
     "hash": "1ee8e17099428bd4",
     "date": "2026-12-06"
   },
   "/en/models/gpt-image-2": {
-    "hash": "02f3864a09ea5c29",
-    "date": "2026-11-09"
+    "hash": "d09c96ff3934ebdb",
+    "date": "2026-12-06"
   },
   "/en/models/gpt-image-2-5-flare": {
-    "hash": "1f047fe7acf5b8cc",
-    "date": "2026-11-09"
+    "hash": "f270cf6af3b15818",
+    "date": "2026-12-06"
   },
   "/en/models/gpt-image-2-5-sunburst": {
-    "hash": "c35ae9c4badf5d26",
-    "date": "2026-11-09"
+    "hash": "ed821216dabdb43f",
+    "date": "2026-12-06"
   },
   "/en/models/grok-imagine-1-5": {
     "hash": "d9c485a1eabcb573",
     "date": "2026-12-06"
   },
   "/en/models/grok-imagine-image-2": {
-    "hash": "854ed386a8d30d5a",
-    "date": "2026-11-09"
+    "hash": "b7f20a01f1aafe2b",
+    "date": "2026-12-06"
   },
   "/en/models/hailuo-2-3": {
     "hash": "959f1e6c4d35c1fd",
@@ -184,12 +184,12 @@
     "date": "2026-12-06"
   },
   "/en/models/seedream-5-0-lite": {
-    "hash": "8314bf0e2775b5bc",
-    "date": "2026-11-09"
+    "hash": "7e7335a02c3ff710",
+    "date": "2026-12-06"
   },
   "/en/models/seedream-5-0-pro": {
-    "hash": "1af0b8e22c3f24da",
-    "date": "2026-11-12"
+    "hash": "6311009672297cef",
+    "date": "2026-12-06"
   },
   "/en/models/soul-2": {
     "hash": "685d5699ddb822c5",
@@ -472,16 +472,16 @@
     "date": "2026-12-06"
   },
   "/models": {
-    "hash": "848008aa9c1ad662",
+    "hash": "eb09a64ef1605384",
     "date": "2026-12-06"
   },
   "/models/agnes-image-2-1": {
-    "hash": "ed9778e5a21899a8",
-    "date": "2026-11-09"
+    "hash": "9a0e8126d07292fc",
+    "date": "2026-12-06"
   },
   "/models/agnes-video-2-5": {
-    "hash": "6ad8b111b85884ef",
-    "date": "2026-11-09"
+    "hash": "f2f98fb7502bf819",
+    "date": "2026-12-06"
   },
   "/models/dop": {
     "hash": "8101d16d9d79624f",
@@ -500,32 +500,32 @@
     "date": "2026-11-09"
   },
   "/models/gemini-image-3-pro": {
-    "hash": "4b1143e2bd2ccaf0",
-    "date": "2026-11-09"
+    "hash": "ccb769644e342e47",
+    "date": "2026-12-06"
   },
   "/models/gemini-omni-1-1-flash": {
     "hash": "67a1424b6de244a9",
     "date": "2026-12-06"
   },
   "/models/gpt-image-2": {
-    "hash": "40bad2d1ab8cb9a5",
-    "date": "2026-11-09"
+    "hash": "c5cc67848397d2db",
+    "date": "2026-12-06"
   },
   "/models/gpt-image-2-5-flare": {
-    "hash": "53c76a77f4abc5ad",
-    "date": "2026-11-09"
+    "hash": "051d5c2f0332c856",
+    "date": "2026-12-06"
   },
   "/models/gpt-image-2-5-sunburst": {
-    "hash": "cd6afcef7a48856a",
-    "date": "2026-11-09"
+    "hash": "0781296ad32a3337",
+    "date": "2026-12-06"
   },
   "/models/grok-imagine-1-5": {
     "hash": "b9dfa57bb76fa062",
     "date": "2026-12-06"
   },
   "/models/grok-imagine-image-2": {
-    "hash": "8d8028179c58bd35",
-    "date": "2026-11-09"
+    "hash": "3f9a1158ae6ad50d",
+    "date": "2026-12-06"
   },
   "/models/hailuo-2-3": {
     "hash": "5deadef02b97750c",
@@ -596,12 +596,12 @@
     "date": "2026-12-06"
   },
   "/models/seedream-5-0-lite": {
-    "hash": "f869dba08ab4d6d4",
-    "date": "2026-11-09"
+    "hash": "a3f7fabb1d4be559",
+    "date": "2026-12-06"
   },
   "/models/seedream-5-0-pro": {
-    "hash": "4fdade702da74ac4",
-    "date": "2026-11-12"
+    "hash": "02233b265d3d9719",
+    "date": "2026-12-06"
   },
   "/models/soul-2": {
     "hash": "e5573d21f249ac62",

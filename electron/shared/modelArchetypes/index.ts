@@ -42,3 +42,5 @@ export {
   variantRecordedInMeta,
 } from "./entry";
 export type { ArchetypeModelLike, ArchetypeVariantPick, ArchetypeVariantRequest } from "./entry";
+export { highestResolution, mergeChannelDuration, projectChannelFacts } from "./channelFacts";
+export type { ChannelDuration, ChannelFacts } from "./channelFacts";

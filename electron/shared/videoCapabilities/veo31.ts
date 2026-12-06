@@ -5,7 +5,7 @@ import { RUNWAY_GENERATE_AUDIO_CONTROL, runwayDurationControl, runwayRatioContro
 // Veo 3.1（apimart 独占）视频档案。
 // 变体（官方 model 枚举 veo3.1-fast/quality/lite）：fast 默认。注：lite 仅文生、quality 不支持「参考图」
 //   ——这类「变体×模式」禁忌当前未做门控（变体轴只做 paramOverrides），误选 vendor 会明确报错（错误透传）。
-// duration：官方固定 8s（仅此一值）→ 不出控件，请求和约价都用固定值（极简且不会发非法值）。
+// APIMart Ext 固定 8s：请求省略 duration，约价和菜单从渠道固定输出读时长。
 // generation_type（C 类）：图模式分「参考图 reference」（≤3 张）与「首尾帧 frame」（image_urls[0]首[1]尾）。
 //   由模式 fixedParams 注入，不需用户选 1 项下拉（R2 极简）。
 
@@ -30,7 +30,7 @@ const RUNWAY_PARAMS: ModelParameterControl[] = [
   RUNWAY_GENERATE_AUDIO_CONTROL,
 ];
 
-export const VEO_EXT_OUTPUT = { durationSeconds: 8 } as const;
+const VEO_EXT_OUTPUT = { durationSeconds: 8 } as const;
 
 export const VEO_3_1_ARCHETYPE: ModelArchetype = {
   // Runway 的 veo3.1 / veo3.1_fast 两行原挂平台档案 runway-video（已删）；存量节点靠 legacyIds 迁到这里。

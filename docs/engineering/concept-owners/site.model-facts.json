@@ -14,13 +14,19 @@
     {
       "path": "scripts/site/export-site-data.mts",
       "symbol": "factsFor"
+    },
+    {
+      "path": "electron/shared/modelArchetypes/channelFacts.ts",
+      "symbol": "projectChannelFacts"
     }
   ],
   "forbidden_derivations": [],
   "parity_test": "scripts/marketing/library/models-pages.node-test.mjs",
   "allowed_consumers": [
-    "scripts/marketing/library/models-pages.mjs"
+    "scripts/marketing/library/models-pages.mjs",
+    "src/config/modelCapabilityLine.ts",
+    "electron/ai/onboarding/vendorPriceRequest.ts"
   ],
   "since": "2026-12-06",
-  "notes": "官网能力表由目录实际接入的模型档案导出。视频按供应商解析控件、固定输出与参考槽，页面直接读取导出的事实。"
+  "notes": "每条渠道的参数、固定输出和参考槽由 projectChannelFacts 投影，菜单与报价读同一份结果。factsFor 按目录中实际可用的渠道合并，官网直接读导出的事实。"
 }
