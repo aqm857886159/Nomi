@@ -102,19 +102,16 @@ export function resolveJudgementStage(env = process.env, argv = []) {
  * 独立验收的结论怎么分（看报告第一行）：仅明确的「通过」为 pass；否定结论为 fail，其余为 unknown。
  * 通过类的结论里写着仍有未解除的阻断（「仍有阻断」「阻断：B1 …」）算 blocked——写「通过」也不能放行。
  */
+const VERDICT_FORMAT_HINT = '报告第一行要以『通过』或『不通过』开头，例：通过：<一句话>；复验写『通过（复验）：…』'
 const OPEN_BLOCKER = /(?:仍有|尚有|还有|存在|未解除的?|未关闭的?)\s*阻断|阻断\s*[:：]\s*(?!无|0|没有)\S/
 export function classifyAcceptanceVerdict(text) {
-  const t = String(text || '')
-  if (/不通过|未通过|不予通过/.test(t)) return { verdict: 'fail', blocked: true }
-  // 首行可以直接写结论，或在报告标题 / 验收线后的冒号处写。说明里出现的「通过」不能代替结论。
-  const [headline] = t.replace(/[（(][^）)]*(?:[）)]|$)/gu, '（）').split(/[，,。；;·]/u)
-  const field = headline.split(/[:：]/, 2).find((part) => part.includes('通过')) ?? ''
-  const verdict = /^通过(?=$|[\s\p{P}`])/u.test(stripMark(field)) ? 'pass' : 'unknown'
-  return { verdict, blocked: verdict !== 'unknown' && OPEN_BLOCKER.test(t) }
+  const first = String(text ?? '').split(/\r?\n/, 1)[0].replace(/^[\s#>*「]+/u, '')
+  if (first.startsWith('不通过')) return { verdict: 'fail', blocked: true }
+  if (/^通过(?=$|[\s\p{P}])/u.test(first)) return { verdict: 'pass', blocked: OPEN_BLOCKER.test(first) }
+  return { verdict: 'unknown', blocked: false }
 }
 
 const ACCEPTANCE_LINK = /https?:\/\/\S+|docs\/\S+\.md|[A-Za-z]:[\\/][^\s|，,；;）)]*\.md|(?<![\w./\\-])\/[^\s|，,；;）)]*\.md/
-const stripMark = (text) => String(text).replace(/^[\s#>*`「」-]+|[\s*`「」]+$/g, '').trim()
 const squash = (text) => String(text).replace(/[\s*#`「」>-]/g, '')
 export const shaMatches = (a, b) => {
   const x = String(a || '').toLowerCase()
@@ -170,14 +167,13 @@ export function checkIndependentAcceptance(body, { stage = 'merge', strict = fal
       const { verdict, blocked } = classifyAcceptanceVerdict(first)
       const excerpt = `（${first.slice(0, 60)}）`
       if (verdict === 'fail') flag(`${source}结论是不通过${excerpt}`)
-      else if (verdict !== 'pass') flag(`${source}认不出结论${excerpt}：只有明确写「通过」才能合`)
+      else if (verdict !== 'pass') flag(`${source}认不出结论${excerpt}：${VERDICT_FORMAT_HINT}`)
       else if (blocked) flag(`${source}结论里仍有未解除的阻断${excerpt}`)
       else lines.push(`✅ ${source}结论：通过`)
     }
-    const first = /(?:报告首行|报告第一行|结论原文)\s*[:：]\s*(.+)/.exec(section)?.[1]
-    const quoted = first ? stripMark(first) : null
+    const quoted = /(?:报告首行|报告第一行|结论原文)[^\S\r\n]*[:：]([^\r\n]*)/.exec(section)?.[1]?.trim()
     const claimedHead = /验收\s*HEAD\s*[:：]\s*`?([0-9a-fA-F]{7,40})/.exec(section)?.[1] ?? null
-    if (!quoted) flag('独立验收没贴报告第一行的结论原文（格式：报告首行：<原文>）——只贴链接不算实证')
+    if (!quoted) flag(`独立验收没贴报告第一行的结论原文（格式：报告首行：<原文>）。${VERDICT_FORMAT_HINT}`)
     else checkVerdict(quoted, '报告')
     // 验收的版本 vs PR 当前 head：相等；或祖先 + 之后只有干净合 main / docs/evidence 提交（headRelation，见 scripts/lib/prEvidenceInputs.mjs）
     const versionLine = (label, sha) => {
@@ -195,7 +191,7 @@ export function checkIndependentAcceptance(body, { stage = 'merge', strict = fal
       if (text === null) flag(`独立验收的报告读不到（${report}）：读不到不能当通过——报告放仓库里，或让合并前扫描在本机读得到`)
       else if (text === undefined) lines.push(`⚠ 报告 ${report} 在这个环境读不到：只核了正文贴的首行 / HEAD / 验收线，报告本体由合并前扫描在本机核`)
       else {
-        const reportFirst = stripMark(text.split(/\r?\n/).find((row) => row.trim()) ?? '')
+        const reportFirst = text.split(/\r?\n/, 1)[0]
         if (quoted && squash(reportFirst) !== squash(quoted)) flag(`正文贴的报告首行和报告本体第一行对不上（报告写的是「${reportFirst.slice(0, 60)}」）`)
         checkVerdict(reportFirst, '报告本体')
         const inReport = reportHead(text)

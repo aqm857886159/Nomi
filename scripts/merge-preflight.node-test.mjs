@@ -529,7 +529,7 @@ test('Q-report-link：同仓库 PR / issue 评论链接经 gh api 读验收报�
   assert.equal(readReportRef('https://github.com/other/repo/pull/1712#issuecomment-7224317666', () => 'x', () => 'y', { repoSlug: 'o/r', readComment: () => 'body' }), null)
 
   const repo = spendRepo(t)
-  const firstLine = `【验收】PR0-recovery @ ${repo.headSha.slice(0, 9)}：通过（8 项合同与撤底座必红反例全部实跑通过；真付费抽检按约定由协调合并前执行）`
+  const firstLine = `通过：PR0-recovery @ ${repo.headSha.slice(0, 9)}（8 项合同与撤底座必红反例全部实跑通过；真付费抽检按约定由协调合并前执行）`
   const pr1712CommentBody = [
     firstLine,
     '',
@@ -560,7 +560,7 @@ test('Q-report-link：同仓库 PR / issue 评论链接经 gh api 读验收报�
 
   // #1807：PR 正文如实摘录同仓验收评论，只变首行的结论。
   const url = 'https://github.com/o/r/pull/7#issuecomment-7224317666'
-  for (const [first, code] of [['结论：通过', 0], ['结论：有条件通过', 1]]) {
+  for (const [first, code] of [['通过（复验）：8 项通过', 0], ['有条件通过', 1]]) {
     const checked = runPreflight(repo, {
       createdAt: '2026-12-06T00:00:00Z',
       body: makeFourClassBody(url, first),
@@ -575,8 +575,8 @@ test('Q-report-link：同仓库 PR / issue 评论链接经 gh api 读验收报�
     assert.deepEqual(checked.calls, [...ONLY_PR_VIEW, 'api repos/o/r/issues/comments/7224317666'])
     assert.equal(checked.code, code, checked.out)
     if (code === 1) {
-      assert.match(checked.out, /✖ 报告认不出结论.*结论：有条件通过/)
-      assert.match(checked.out, /✖ 报告本体.*结论：有条件通过/)
+      assert.match(checked.out, /✖ 报告认不出结论.*有条件通过/)
+      assert.match(checked.out, /✖ 报告本体.*有条件通过/)
     }
   }
 
@@ -610,7 +610,7 @@ test('Q-report-link：同仓库 PR / issue 评论链接经 gh api 读验收报�
     body: makeFourClassBody('https://github.com/o/r/pull/7#issuecomment-7224317666'),
     comments: {
       'repos/o/r/issues/comments/7224317666': {
-        body: pr1712CommentBody.replace(firstLine, '结论：不通过'),
+        body: pr1712CommentBody.replace(firstLine, '不通过：仍有阻断'),
         html_url: 'https://github.com/o/r/pull/7#issuecomment-7224317666',
         author_association: 'COLLABORATOR',
       },

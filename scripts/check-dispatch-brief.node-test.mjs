@@ -9,6 +9,7 @@ import * as checker from './check-dispatch-brief.mjs'
 import { checkDispatchBrief, roundNumber, seamProblems } from './check-dispatch-brief.mjs'
 import { loadSeams, seamUnits } from './fix-churn-units.mjs'
 
+const REPORT_FORMAT = '报告第一行以『通过』或『不通过』开头'
 const GOAL = '\n目标：创作者点生成后在节点上看到这一次的新图；目标测试在什么都不做、全部拦下两个版本上都必须红。'
 const STAR9 = '\n## 自验\n设计卡 ★9 每条反例改坏 → 红、还原 → 绿，日志进报告。'
 const SELF_CHECK = GOAL + STAR9
@@ -137,7 +138,8 @@ describe('Claude 派线执行点', () => {
     const result = runHook(`读任务书 ${file}`)
     assert.equal(result.status, 2)
     assert.match(result.stderr, /缺目标合同/)
-    fs.writeFileSync(file, `${GOOD}${GOAL}`)
+    assert.ok(result.stderr.includes(REPORT_FORMAT))
+    fs.writeFileSync(file, `${GOOD}${GOAL}\n${REPORT_FORMAT}`)
     assert.equal(runHook(`读任务书 ${file}`).status, 0)
   })
   test('未引用任务书路径时放行', () => {
@@ -243,8 +245,16 @@ describe('目标合同：做完只按目标判，判据要能失败', () => {
     const goalNoNothing = '\n目标：看到新图；全部拦下时目标测试红。\n什么都不做不适用：本来就有图。\n全部拦下不适用：没有入口。'
     assert.match(contract(`${IMPLEMENTATION_GOOD}${goalNoNothing}${STAR9}`), /「什么都不做」时目标测试必须红/)
   })
+  test('验收任务书按文件名、标题或首行验收线要求报告格式', () => {
+    for (const [name, title] of [['V-a.md', '# 任务'], ['brief.md', '# V-a'], ['brief.md', '# 独立验收线']]) {
+      const brief = `${title}\n${GOOD}${GOAL}`
+      assert.ok(contract(brief, { name }).includes(REPORT_FORMAT), title)
+      assert.equal(contract(`${brief}\n${REPORT_FORMAT}`, { name }), '')
+    }
+    assert.equal(contract(`# 调研线\n${GOOD}\n结果交验收线。`, { name: 'R-a.md' }), '')
+  })
   test('验收线要目标和两种版本，不要 ★9、删掉、调用方', () => {
-    assert.deepEqual(contract(`${GOOD}${GOAL}`, ACCEPTANCE), '')
+    assert.deepEqual(contract(`${GOOD}${GOAL}\n${REPORT_FORMAT}`, ACCEPTANCE), '')
     assert.match(contract(GOOD, ACCEPTANCE), /缺目标合同/)
     assert.doesNotMatch(contract(GOOD, ACCEPTANCE), /★ ?9|删掉|调用方/)
   })
@@ -464,7 +474,7 @@ describe('派工通用规则（原协调本机检查）', () => {
 
   test('实现线好任务书（今天真派出去的形状）整份通过；验收线也过', () => {
     assert.deepEqual(checkDispatchBrief(IMPL_OK, { name: 'I-x.md', implementation: true }), [])
-    const acceptance = `# V-x（Mac，Claude 独立验收线）：某事\n${GOAL}\n范围：只验。\n不碰清单：不改仓库。\n停点：报告写完就停。\n声明：不起窗口\n临时文件放 <证据目录>/x/，不写草稿目录（scratchpad）。`
+    const acceptance = `# V-x（Mac，Claude 独立验收线）：某事\n${REPORT_FORMAT}\n${GOAL}\n范围：只验。\n不碰清单：不改仓库。\n停点：报告写完就停。\n声明：不起窗口\n临时文件放 <证据目录>/x/，不写草稿目录（scratchpad）。`
     assert.deepEqual(checkDispatchBrief(acceptance, { name: 'V-x.md', acceptance: true }), [])
   })
   test('不许叫子线本机跑全量：坏 / 好 / 放行写法', () => {

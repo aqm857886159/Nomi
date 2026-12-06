@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { checkBoardClaim, checkEscapeContract, checkIndependentAcceptance, englishHeadingHint, evaluatePrBody, isGrandfathered, mergeReport } from './pr-body-criteria.mjs'
+import { checkBoardClaim, checkEscapeContract, checkIndependentAcceptance, classifyAcceptanceVerdict, englishHeadingHint, evaluatePrBody, isGrandfathered, mergeReport } from './pr-body-criteria.mjs'
 
 const STAR = [
   '## 设计卡',
@@ -16,21 +16,42 @@ const STAR = [
 
 const docsChange = [{ path: 'docs/engineering/x.md', status: 'M' }]
 
-test('#1807 · 首行只取结论，说明里另有「通过」不能令报告过关', () => {
-  for (const [first, ok] of [
-    ['结论：通过', true],
-    ['结论：**通过**（8 项核对完成）', true],
-    ['结论：有条件通过', false],
-    ['结论：有条件通过（复查结果：通过）', false],
-    ['结论：待复核（单测：通过）', false],
-    ['待复核（单测：通过）', false],
-    ['待复核；单测：通过', false],
-    ['独立验收报告（V-x）：通过 · 验收记录齐全', true],
-  ]) {
-    const body = `实现线：I-x\n## 独立验收\n验收线：V-x\n报告：docs/evidence/r.md\n报告首行：${first}\n验收 HEAD：abcdef1`
-    const result = checkIndependentAcceptance(body, { strict: true, headSha: 'abcdef1' })
-    assert.equal(result.ok, ok, result.lines.join('\n'))
+const acceptanceResult = (first) => checkIndependentAcceptance(
+  `实现线：I-x\n## 独立验收\n验收线：V-x\n报告：docs/evidence/r.md\n报告首行：${first}\n验收 HEAD：abcdef1`,
+  { strict: true, headSha: 'abcdef1' },
+)
+
+test('验收首行 · 通过与复验均放行（全拦必红）', () => {
+  for (const first of ['通过：8 项核对完成', '通过（复验）：阻断已解除']) {
+    assert.equal(classifyAcceptanceVerdict(first).verdict, 'pass', first)
+    assert.equal(acceptanceResult(first).ok, true)
   }
+})
+
+test('验收首行 · 不通过判 fail', () => {
+  assert.equal(classifyAcceptanceVerdict('不通过：撤销会丢字').verdict, 'fail')
+  assert.equal(acceptanceResult('不通过：撤销会丢字').ok, false)
+})
+
+test('验收首行 · 有条件通过与旧标题均提示固定格式（旧判法必红）', () => {
+  for (const first of [
+    '有条件通过：缺真机', '仍通过：已复查', '【独立验收 · 通过】PR #1752（HEAD …）',
+    '验收线 = Codex，验收 HEAD = abc：通过（...）', '结论：通过', '通过率为 100%',
+    '结论：有条件通过（复查结果：通过）', '待复核（单测：通过）', '待复核；单测：通过',
+  ]) {
+    const result = acceptanceResult(first)
+    assert.equal(result.ok, false, first)
+    assert.match(result.lines.join('\n'), /报告第一行要以『通过』或『不通过』开头，例：通过：<一句话>；复验写『通过（复验）：…』/, first)
+  }
+})
+
+test('验收首行 · 忽略行首标记，按通过后的分隔符判定并保留阻断', () => {
+  for (const separator of ['', ' ', ':', '：', '.', '。', ',', '，', '!', ';', '；', '(', '（']) {
+    const first = `  # > **「通过${separator}${separator ? '核对完成' : ''}`
+    assert.deepEqual(classifyAcceptanceVerdict(first), { verdict: 'pass', blocked: false })
+  }
+  assert.equal(acceptanceResult('通过：初验不通过的问题已修复').ok, true)
+  assert.equal(acceptanceResult('通过：仍有阻断 B1').ok, false)
 })
 
 test('独立验收报告路径紧跟中文标点也能读取，仍拒绝无效路径', () => {

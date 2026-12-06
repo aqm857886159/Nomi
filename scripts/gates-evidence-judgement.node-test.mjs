@@ -22,7 +22,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const HEAD = 'abcdef1234567890abcdef1234567890abcdef12'
 
 // ── 1. 独立验收 ─────────────────────────────────────────────────────────────────────────────────────────
-const acceptanceBody = ({ line = 'V-x', link = 'D:/Nomi-coord-state/reports/V-x.md', first = 'V-x：通过', head = 'abcdef1' } = {}) => [
+const acceptanceBody = ({ line = 'V-x', link = 'D:/Nomi-coord-state/reports/V-x.md', first = '通过：核对完成', head = 'abcdef1' } = {}) => [
   '## 独立验收',
   `- 验收线：${line}`,
   link ? `- 报告：${link}` : '',
@@ -30,7 +30,7 @@ const acceptanceBody = ({ line = 'V-x', link = 'D:/Nomi-coord-state/reports/V-x.
   head === null ? '' : `- 验收 HEAD：${head}`,
   '实现线：I-x',
 ].filter(Boolean).join('\n')
-const reportText = ({ first = 'V-x：通过', head = 'abcdef1234567890abcdef1234567890abcdef12', line = 'V-x' } = {}) => `${first}\n\n# V-x 独立验收\n\n- 验收线：${line}（独立于 I-x）\n- 验收 HEAD：\`${head}\`\n`
+const reportText = ({ first = '通过：核对完成', head = 'abcdef1234567890abcdef1234567890abcdef12', line = 'V-x' } = {}) => `${first}\n\n# V-x 独立验收\n\n- 验收线：${line}（独立于 I-x）\n- 验收 HEAD：\`${head}\`\n`
 const strict = (body, extra = {}) => checkIndependentAcceptance(body, { stage: 'merge', strict: true, headSha: HEAD, readReport: () => undefined, ...extra })
 const red = (result, pattern) => {
   assert.equal(result.ok, false, `应该红：\n${result.lines.join('\n')}`)
@@ -47,15 +47,15 @@ test('独立验收·只有链接没有结论 → 红（旧判据：链接在就�
 })
 
 test('独立验收·报告结论是「不通过」→ 红；含条件的结论 → 红；「通过」→ 绿；认不出结论 → 红', () => {
-  red(strict(acceptanceBody({ first: 'V-x：不通过（阻断：B1 误写目标文稿）' })), /不通过/)
-  green(strict(acceptanceBody({ first: 'V-x：通过' })))
-  red(strict(acceptanceBody({ first: 'V-x：有条件通过（缺真机，已记未验证）' })), /有条件通过/)
+  red(strict(acceptanceBody({ first: '不通过（阻断：B1 误写目标文稿）' })), /不通过/)
+  green(strict(acceptanceBody({ first: '通过：核对完成' })))
+  red(strict(acceptanceBody({ first: '有条件通过（缺真机，已记未验证）' })), /有条件通过/)
   red(strict(acceptanceBody({ first: 'V-x：已看过，大体可以' })), /认不出/)
 })
 
 test('独立验收·结论写通过但仍带未解除的阻断 → 红', () => {
-  red(strict(acceptanceBody({ first: 'V-x：通过（仍有阻断：B2 撤销会丢字）' })), /阻断/)
-  green(strict(acceptanceBody({ first: 'V-x：通过（无阻断；缺真机已记未验证）' })))
+  red(strict(acceptanceBody({ first: '通过（仍有阻断：B2 撤销会丢字）' })), /阻断/)
+  green(strict(acceptanceBody({ first: '通过（无阻断；缺真机已记未验证）' })))
 })
 
 test('独立验收·验收的 HEAD 和 PR 当前 head 不一致 → 红；写得对 → 绿；缺 HEAD → 红；拿不到 PR head → 红', () => {
@@ -70,9 +70,14 @@ test('独立验收·验收的 HEAD 和 PR 当前 head 不一致 → 红；写得
 })
 
 test('独立验收·读得到报告本体时：首行与正文贴的不同、报告里的 HEAD 过期、报告写不通过而正文写通过 → 红', () => {
-  red(strict(acceptanceBody(), { readReport: () => reportText({ first: 'V-x：通过（另一句）' }) }), /首行/)
+  red(strict(acceptanceBody(), { readReport: () => reportText({ first: '通过（另一句）' }) }), /首行/)
   red(strict(acceptanceBody(), { readReport: () => reportText({ head: '0123456789abcdef0123456789abcdef01234567' }), headRelation: () => ({ ok: false, reason: '分支又加了代码提交' }) }), /报告里的验收 HEAD|HEAD/)
-  red(strict(acceptanceBody({ first: 'V-x：通过' }), { readReport: () => reportText({ first: 'V-x：不通过（阻断：B1）' }) }), /不通过/)
+  red(strict(acceptanceBody({ first: '通过：核对完成' }), { readReport: () => reportText({ first: '不通过（阻断：B1）' }) }), /不通过/)
+})
+
+test('独立验收·不能用下一行的通过补空首行', () => {
+  red(strict(acceptanceBody({ first: '\n通过：核对完成' })), /报告第一行要以『通过』或『不通过』开头/)
+  red(strict(acceptanceBody(), { readReport: () => `\n${reportText()}` }), /报告本体认不出结论/)
 })
 
 test('独立验收·报告读不到 → 红；本环境不读本机报告（CI）→ 只核正文并提示本机核', () => {
@@ -217,6 +222,15 @@ const judge = (body, files, { createdAt = '2026-10-23T00:00:00Z', boards = BOARD
 const modifiedTsx = [{ path: 'src/workbench/Foo.tsx', status: 'M' }]
 const text = (result) => result.lines.join('\n')
 
+test('独立验收按 PR 创建日切换首行格式，含生效日当天', () => {
+  const body = [FULL_CARD, acceptanceBody({ first: '结论：通过' }), '## 拍板图', '- Foo: a, b'].join('\n')
+  const files = [{ path: 'src/workbench/NewPanel.tsx', status: 'A' }]
+  assert.equal(judge(body, files, { createdAt: '2026-10-21T23:59:59Z' }).blocked, false)
+  const strictResult = judge(body, files, { createdAt: '2026-10-22T00:00:00Z' })
+  assert.equal(strictResult.blocked, true)
+  assert.match(text(strictResult), /报告第一行要以『通过』或『不通过』开头/)
+})
+
 test('改界面·好例：认领拍板图清单里的元素，且元素都 implemented → 过', () => {
   const result = judge(`${CARD}\n## 拍板图\n- Foo: a, b`, modifiedTsx)
   assert.equal(result.blocked, false, text(result))
@@ -286,7 +300,7 @@ test('#1807 · check-pr-judgement 合并档核验收 HEAD，报告首行只有�
     encoding: 'utf8',
     env: { ...process.env, PR_JUDGEMENT_REPO_ROOT: root, PR_JUDGEMENT_BASE_REF: base, PR_JUDGEMENT_CREATED_AT: '2026-10-23T00:00:00Z', NOMI_PR_BODY: body, GITHUB_EVENT_NAME: '', GITHUB_EVENT_PATH: '', CI: '1' },
   })
-  const body = (head, first = '结论：通过') => [FULL_CARD, acceptanceBody({ head, first }), '## 拍板图', '- 不适用：single-element-restyle：只调了一个令牌的颜色值'].join('\n')
+  const body = (head, first = '通过：核对完成') => [FULL_CARD, acceptanceBody({ head, first }), '## 拍板图', '- 不适用：single-element-restyle：只调了一个令牌的颜色值'].join('\n')
   const stale = run(body(base.slice(0, 12)))
   assert.equal(stale.status, 1, stale.stdout + stale.stderr)
   assert.match(stale.stdout, /验收 HEAD/)
@@ -294,9 +308,9 @@ test('#1807 · check-pr-judgement 合并档核验收 HEAD，报告首行只有�
   assert.equal(fresh.status, 0, fresh.stdout + fresh.stderr)
   assert.match(fresh.stdout, /验收 HEAD/)
   assert.doesNotMatch(fresh.stdout, /✖ .*验收 HEAD/)
-  const conditional = run(body(head.slice(0, 12), '结论：有条件通过'))
+  const conditional = run(body(head.slice(0, 12), '有条件通过'))
   assert.equal(conditional.status, 1, conditional.stdout + conditional.stderr)
-  assert.match(conditional.stdout, /✖ .*结论：有条件通过/)
+  assert.match(conditional.stdout, /✖ .*有条件通过/)
 })
 
 // ── 合并前扫描在本机读报告：本机路径读得到、读不到 / 外部链接 = null（判据按红处理），仓库内路径从 PR 头读 ──────────
