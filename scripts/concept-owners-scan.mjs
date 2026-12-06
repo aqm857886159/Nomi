@@ -10,41 +10,13 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript'
-import { dedupeDoors, mapDoorOccurrences } from './door-map.mjs'
 import { parseCatFileBatch } from './lib/entryDirectory.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
+import { dedupeDoors, mapDoorOccurrences } from './door-map.mjs'
+import { DEFINITION_ROOTS, EQUALITY, PRODUCTION_ROOTS, SKIPPED_DIRECTORY, isScannableSource, mentionsAny, normalizePath, parseSource, rootOf, unwrapExpression } from './concept-owners-source.mjs'
 
-export const SOURCE_EXTENSION = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/
-/** 定义扫描的根：第二个 owner 可能长在任何一处——产品代码、测试夹具之外的走查脚本、门岗脚本、官网 worker。 */
-export const DEFINITION_ROOTS = ['src', 'electron', 'tests', 'evals', 'scripts', 'worker', 'workers']
-/** 「生产入口」只数这两处（pending 冻结管的是生产写入口）；owner 住在别处的概念另加它自己的根。 */
-export const PRODUCTION_ROOTS = ['src', 'electron']
-/** 目录遍历时整棵跳过的：依赖、构建产物、临时编译输出。 */
-const SKIPPED_DIRECTORY = /(?:^|\/)(?:node_modules|dist|release|\.tmp)(?:\/|$)/
-/** 不是「生产或走查代码」的文件：单测、夹具、类型声明。它们里面的同名定义是替身，不是第二个 owner。 */
-const NOT_A_SOURCE_OF_TRUTH = /(?:^|\/)(?:__tests__|fixtures)(?:\/|$)|\.(?:test|spec)\.[^./]+$|\.node-test\.[cm]?js$|\.d\.ts$/
-
-export function normalizePath(value) {
-  return String(value ?? '').replaceAll('\\', '/').replace(/^\.\//, '')
-}
-
-/** 能当「真相」读的源码文件：扩展名对、不是单测/夹具/类型声明。 */
-export function isScannableSource(file) {
-  const rel = normalizePath(file)
-  return SOURCE_EXTENSION.test(rel) && !NOT_A_SOURCE_OF_TRUTH.test(rel) && !SKIPPED_DIRECTORY.test(rel)
-}
-
-export function rootOf(file) {
-  const rel = normalizePath(file)
-  const slash = rel.indexOf('/')
-  return slash === -1 ? '' : rel.slice(0, slash)
-}
-
-/** 一个文件落在给定根里吗（'' 表示仓库根目录下的文件，如 vite.config.ts）。 */
-export function underRoots(file, roots) {
-  const root = rootOf(file)
-  return roots.includes(root)
-}
+export { DEFINITION_ROOTS, PRODUCTION_ROOTS, SOURCE_EXTENSION, isScannableSource, normalizePath, parseSource, rootOf, underRoots } from './concept-owners-source.mjs'
+export { FAILURE_DECISION_OWNER_FILES, findFailureDecisionBypass } from './concept-owners-failure-scan.mjs'
 
 // ─── 源码来源：工作树 / 某个提交 ─────────────────────────────────────────────
 
@@ -180,27 +152,7 @@ export function gitRefSource(repoRoot, ref) {
   }
 }
 
-// ─── 定义 ─────────────────────────────────────────────────────────────────────
-
-function scriptKindOf(file) {
-  if (file.endsWith('.tsx')) return ts.ScriptKind.TSX
-  if (file.endsWith('.jsx')) return ts.ScriptKind.JSX
-  return /\.(?:js|mjs|cjs)$/.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS
-}
-
-export function parseSource(file, text) {
-  return ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, scriptKindOf(file))
-}
-
-const IDENTIFIER_TOKEN = /[A-Za-z_$][A-Za-z0-9_$]*/g
-
-/** 文本里出现过这批符号里的任何一个吗——解析 AST 之前的廉价预筛。 */
-function mentionsAny(text, wanted) {
-  for (const match of text.matchAll(IDENTIFIER_TOKEN)) {
-    if (wanted.has(match[0])) return true
-  }
-  return false
-}
+// ─── 定义 ──────────────────────────────────────────────────────────────────
 
 function definedName(node) {
   if ((ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node) || ts.isInterfaceDeclaration(node)
@@ -212,16 +164,6 @@ function definedName(node) {
     return node.name.text
   }
   return null
-}
-
-function unwrapExpression(expression) {
-  let current = expression
-  while (current && (ts.isParenthesizedExpression(current) || ts.isAsExpression(current)
-    || ts.isNonNullExpression(current) || ts.isTypeAssertionExpression(current)
-    || (typeof ts.isSatisfiesExpression === 'function' && ts.isSatisfiesExpression(current)))) {
-    current = current.expression
-  }
-  return current
 }
 
 /** 初值里有没有「按同名取成员」——`useStore((s) => s.rememberX)` 这种选择器写法取的是 owner 那一份。 */
@@ -500,179 +442,6 @@ export function findShotJobSelections({ files, read }) {
     visit(source)
   }
   return found
-}
-
-// ─── 失败判定旁路（diagnostics.generation-failure-decision）─────────────────────
-export const FAILURE_DECISION_OWNER_FILES = new Set([
-  'electron/shared/observability/errorTaxonomy.ts',
-  'electron/shared/generationFailureWire.ts', 'electron/shared/generationFailureDetect.ts',
-  'electron/shared/generationFailureCopy.ts',
-])
-const FAILURE_FAMILY = new Set([
-  'classifyGenerationError', 'GenerationErrorReport', 'GenerationErrorAction',
-  'decideProblem', 'NomiProblemDetails', 'projectGenerationFailure', 'failureActionsFor',
-  'narrateGenerationError', 'buildToolErrorOutcome', 'confirmPublicError', 'generationFailureActions',
-])
-const FAILURE_FIELDS = new Set(['kind', 'code', 'class', 'errorCode', 'publicCode', 'primary', 'secondary', 'vendorSide'])
-const FAILURE_COPY_FIELDS = new Set([...FAILURE_FIELDS, 'reason', 'hint', 'key', 'recoveryActions', 'nextActions'])
-const FAILURE_PRODUCERS = new Set(['decideProblem', 'classifyGenerationError', 'projectGenerationFailure', 'buildToolErrorOutcome', 'confirmPublicError', 'failureActionsFor', 'generationFailureActions'])
-const RAW_NAME = /(?:message|raw|msg|text|stderr)$/i
-const RAW_METHODS = new Set(['includes', 'indexOf', 'startsWith', 'endsWith', 'match', 'matchAll', 'test', 'search', 'exec'])
-const EQUALITY = new Set([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken])
-
-/** 跟踪原文到判断、判断到判定字段；原文仅用于显示或传给主人不算第二次判定。 */
-export function findFailureDecisionBypass({ files, read }) {
-  const found = []
-  for (const file of files) {
-    const rel = normalizePath(file)
-    if (!isScannableSource(rel) || !PRODUCTION_ROOTS.includes(rootOf(rel)) || FAILURE_DECISION_OWNER_FILES.has(rel)) continue
-    const text = read(rel)
-    if (typeof text !== 'string') continue
-    if (!mentionsAny(text, FAILURE_FAMILY)) continue
-    const source = parseSource(rel, text)
-    // 用 TS 的词法绑定区分别名与同名局部变量；不加载依赖或类型库。
-    const host = { getSourceFile: (name) => name === rel ? source : undefined, getDefaultLibFileName: () => '',
-      writeFile() {}, getCurrentDirectory: () => '', getDirectories: () => [], fileExists: (name) => name === rel,
-      readFile: (name) => name === rel ? text : undefined, getCanonicalFileName: (name) => name,
-      useCaseSensitiveFileNames: () => true, getNewLine: () => '\n' }
-    const checker = ts.createProgram([rel], { noResolve: true, noLib: true }, host).getTypeChecker()
-    const producers = new Set(FAILURE_PRODUCERS)
-    const decisionTypes = new Set(['NomiProblemDetails', 'GenerationErrorReport'])
-    let family = false
-    const findFamily = (node) => {
-      if (ts.isIdentifier(node) && FAILURE_FAMILY.has(node.text)) family = true
-      if (ts.isImportSpecifier(node)) {
-        const imported = (node.propertyName ?? node.name).text
-        if (FAILURE_PRODUCERS.has(imported)) producers.add(node.name.text)
-        if (decisionTypes.has(imported)) decisionTypes.add(node.name.text)
-      }
-      ts.forEachChild(node, findFamily)
-    }
-    findFamily(source)
-    const writes = new Map()
-    const collectWrites = (node) => {
-      if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(node.left)) {
-        const symbol = checker.getSymbolAtLocation(node.left)
-        if (!symbol) return
-        if (!writes.has(symbol)) writes.set(symbol, [])
-        writes.get(symbol).push(node)
-      }
-      ts.forEachChild(node, collectWrites)
-    }
-    collectWrites(source)
-    const member = (node) => ts.isPropertyAccessExpression(node) ? node.name.text
-      : ts.isElementAccessExpression(node) && node.argumentExpression && ts.isStringLiteralLike(node.argumentExpression) ? node.argumentExpression.text : ''
-    const callee = (node) => ts.isIdentifier(node) ? node.text : member(node)
-    const symbolOfIdentifier = (node) => ts.isShorthandPropertyAssignment(node.parent)
-      ? checker.getShorthandAssignmentValueSymbol(node.parent) : checker.getSymbolAtLocation(node)
-    const declarations = (node) => symbolOfIdentifier(node)?.declarations ?? []
-    const anyChild = (node, predicate, seen) => ts.forEachChild(node, (child) => predicate(child, new Set(seen)) || undefined) || false
-    const fromDeclaration = (node, predicate, seen) => declarations(node).map((declaration) => {
-      if (declaration.initializer) return predicate(declaration.initializer, new Set(seen))
-      if (ts.isBindingElement(declaration)) {
-        const binding = declaration.parent.parent
-        return binding.initializer && predicate(binding.initializer, new Set(seen))
-      }
-      return false
-    }).find(Boolean) || false
-    const raw = (expression, seen = new Set()) => {
-      const node = unwrapExpression(expression)
-      if (!node || seen.has(node)) return false
-      seen.add(node)
-      if (['raw', 'message'].includes(member(node))) return true
-      if (FAILURE_COPY_FIELDS.has(member(node)) && decision(node.expression)) return false
-      if (ts.isCallExpression(node) && producers.has(callee(node.expression))) return false
-      if (ts.isIdentifier(node)) {
-        if (declarations(node).some((d) => ts.isBindingElement(d) && ['raw', 'message'].includes((d.propertyName ?? d.name).getText(source)))) return true
-        if (fromDeclaration(node, raw, seen)) return true
-        return RAW_NAME.test(node.text) && declarations(node).some((d) => ts.isParameter(d))
-      }
-      if (ts.isCallExpression(node) && callee(node.expression) === 'String' && node.arguments.some((arg) => /^(?:e|err|error)$/i.test(arg.getText(source)))) return true
-      return anyChild(node, raw, seen)
-    }
-    const displayRaw = (expression, seen = new Set()) => {
-      const node = unwrapExpression(expression)
-      if (!node || seen.has(node)) return false
-      seen.add(node)
-      if (['raw', 'message'].includes(member(node))) return true
-      if (ts.isStringLiteralLike(node)) return node.text === ''
-      if (ts.isIdentifier(node)) return fromDeclaration(node, displayRaw, seen)
-        || (RAW_NAME.test(node.text) && declarations(node).some((d) => ts.isParameter(d)))
-      if (ts.isConditionalExpression(node)) return displayRaw(node.whenTrue, new Set(seen)) && displayRaw(node.whenFalse, new Set(seen))
-      if (ts.isCallExpression(node) && ['trim', 'slice', 'substring', 'replace', 'replaceAll'].includes(member(node.expression))) return displayRaw(node.expression.expression, seen)
-      return false
-    }
-    const judgment = (expression, seen = new Set()) => {
-      const node = unwrapExpression(expression)
-      if (!node || seen.has(node)) return false
-      seen.add(node)
-      if (ts.isConditionalExpression(node) && displayRaw(node)) return false
-      if (ts.isIdentifier(node)) return fromDeclaration(node, judgment, seen)
-        || (writes.get(symbolOfIdentifier(node)) ?? []).map((write) => !seen.has(write)
-          && (judgment(write.right, new Set([...seen, write])) || controlled(write, new Set([...seen, write])))).find(Boolean)
-      if (ts.isBinaryExpression(node) && EQUALITY.has(node.operatorToken.kind) && (raw(node.left) || raw(node.right))) return node
-      if (ts.isCallExpression(node) && RAW_METHODS.has(member(node.expression)) && raw(node)) return node
-      return anyChild(node, judgment, seen)
-    }
-    const decision = (expression, seen = new Set()) => {
-      const node = unwrapExpression(expression)
-      if (!node || seen.has(node)) return false
-      seen.add(node)
-      if (ts.isCallExpression(node) && producers.has(callee(node.expression))) return true
-      if (ts.isIdentifier(node)) {
-        if (declarations(node).some((d) => d.type && [...decisionTypes].some((name) => new RegExp(`\\b${name}\\b`).test(d.type.getText(source))))) return true
-        return fromDeclaration(node, decision, seen)
-      }
-      if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) return decision(node.expression, seen)
-      return ts.isObjectLiteralExpression(node) && node.properties.some((p) => ts.isSpreadAssignment(p) && decision(p.expression, seen))
-    }
-    const controlled = (node, seen = new Set()) => {
-      for (let at = node.parent; at && !ts.isFunctionLike(at); at = at.parent) {
-        if (ts.isIfStatement(at)) { const origin = judgment(at.expression, new Set(seen)); if (origin) return origin }
-        if (ts.isConditionalExpression(at) && at.condition !== node) { const origin = judgment(at.condition, new Set(seen)); if (origin) return origin }
-        if (ts.isCaseBlock(at) && raw(at.parent.expression)) return at.parent.expression
-      }
-      return false
-    }
-    const reported = new Set()
-    const report = (node, shape) => {
-      const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1
-      const identity = `${line}:${shape}`
-      if (reported.has(identity)) return
-      reported.add(identity)
-      let symbol = '<module>'
-      for (let at = node.parent; at; at = at.parent) {
-        if (!ts.isFunctionLike(at)) continue
-        symbol = at.name?.getText(source) ?? (ts.isVariableDeclaration(at.parent) ? at.parent.name.getText(source) : '<callback>')
-        break
-      }
-      found.push({ path: rel, line,
-        symbol, shape, value: node.getText(source).slice(0, 120) })
-    }
-    const visit = (node) => {
-      if (ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment
-        && FAILURE_FIELDS.has(member(node.left)) && decision(node.left.expression)) report(node, 'decision-field-write')
-      if (ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) {
-        const name = node.name && (ts.isIdentifier(node.name) || ts.isStringLiteralLike(node.name)) ? node.name.text : ''
-        const value = ts.isPropertyAssignment(node) ? node.initializer : node.name
-        const spreadDecision = ts.isObjectLiteralExpression(node.parent) && node.parent.properties.some((p) => ts.isSpreadAssignment(p) && decision(p.expression))
-        if (FAILURE_FIELDS.has(name) && spreadDecision && !(member(value) === name && decision(value.expression))) report(node, 'decision-field-override')
-        else if (family && FAILURE_COPY_FIELDS.has(name)) {
-          const origin = judgment(value) || controlled(node)
-          if (origin) report(origin, 'raw-judgment-to-decision')
-        }
-      }
-      if (family && ts.isCallExpression(node) && ['classifyGenerationError', 'decideProblem'].includes(callee(node.expression))) {
-        const first = node.arguments[0] && unwrapExpression(node.arguments[0])
-        const message = first && ts.isObjectLiteralExpression(first)
-          ? first.properties.find((p) => ts.isPropertyAssignment(p) && p.name.getText(source) === 'message')?.initializer : first
-        if (message && ts.isStringLiteralLike(message) && message.text.trim()) report(node, 'synthetic-rejudge')
-      }
-      ts.forEachChild(node, visit)
-    }
-    visit(source)
-  }
-  return found.sort((left, right) => `${left.path}:${left.line}`.localeCompare(`${right.path}:${right.line}`))
 }
 
 // ─── 重发放行旁路（canvas.shot-run：失败后再发一次只由主进程一处定）──────────────

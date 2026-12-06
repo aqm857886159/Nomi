@@ -946,6 +946,7 @@ test('当前任务：真实旧阶段与单镜旁路、改名、内联、别名�
 })
 
 const taxonomyOwner = 'electron/shared/observability/errorTaxonomy.ts'
+const taxonomyDomains = 'electron/shared/observability/errorTaxonomyDomains.ts'
 const transport = 'electron/shared/surfacePortBinding.ts'
 
 test('registry declarations are restricted by symbol and location, including private declarations', () => {
@@ -961,6 +962,9 @@ test('registry declarations are restricted by symbol and location, including pri
     [transport, 'const CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES = new Set(codes)'],
     [taxonomyOwner, 'const parsed = /forbidden/.test(message)'],
     [taxonomyOwner, 'const parsed = new RegExp(pattern)'],
+    [taxonomyDomains, 'const parsed = /forbidden/.test(message)'],
+    [taxonomyDomains, "type NomiErrorCode = 'duplicate'"],
+    [taxonomyOwner, "type BrowserCaptureErrorCode = 'duplicate'"],
     [taxonomyOwner, 'const classified = facts.providerMessage.includes("failed")'],
     [taxonomyOwner, 'const classified = raw === "permission denied"'],
   ]) assert.ok(registryProblems(path, text).length, text)
@@ -969,6 +973,7 @@ test('registry declarations are restricted by symbol and location, including pri
 test('protocol definitions, structured projections and consumers stay valid', () => {
   for (const [path, text] of [
     [taxonomyOwner, 'const reason = facts.category'],
+    [taxonomyDomains, "type BrowserCaptureErrorCode = DomainWireCode<'capture'>"],
     ['electron/shared/vendorFailure.ts', "export type VendorErrorCategory = 'auth' | 'unknown'"],
     ['electron/telemetry/telemetryEvents.ts', "export type UpdateFailureReason = 'network' | 'parse' | 'other'"],
     ['electron/capabilityCore/verifiedCapabilityInvocationRuntime.ts',
@@ -1013,6 +1018,11 @@ test('failure-decision-bypass 拦原文改判与决定写入', () => {
   for (const snippet of bad) assert.ok(scan(snippet).length, snippet)
   assert.ok(scan("import type { NomiProblemDetails as D } from './failure'; function f(d: D) { d.primary = 'retry' }").length)
   assert.ok(scan("import { decideProblem as decide } from './failure'; function f(message: string) { const d = decide({ message }); d.vendorSide = true }").length)
+  const projectionFile = 'electron/consumer.ts'
+  const projection = "import { projectDomainProblem as project } from './errorTaxonomy'; const result = project('capture', 'network');"
+  const scanProjection = (body) => findFailureDecisionBypass({ files: [projectionFile], read: () => projection + body })
+  assert.deepEqual(scanProjection('const copy = { ...result, code: result.code }'), [])
+  assert.ok(scanProjection("result.class = 'user'").some((hit) => hit.shape === 'decision-field-write'))
   const located = scan("function f(error: Error) {\n const code = error.message.includes('unlisted') ? 'new-code' : null;\n return { errorCode: code };\n}")
   assert.ok(located.some((hit) => hit.line === 3), '指向原文判断所在行，而不是下游投影行')
   // 数据流绑定按词法作用域隔离，不把同名参数/局部变量串起来。
@@ -1046,6 +1056,8 @@ test('failure-decision-bypass ESLint 禁止两个进程的出口读整表或码�
     for (const code of [
       "import { TOOL_ERROR_HINT as hints } from '../shared/generationFailureCopy'; console.log(hints)",
       "import { PUBLIC_ERROR_CODES as codes } from '../shared/observability/errorTaxonomy'; console.log(codes)",
+      "import { PUBLIC_ERROR_CODES as codes } from '../shared/observability/errorTaxonomyDomains'; console.log(codes)",
+      "const { GENERATION } = await import('../shared/observability/errorTaxonomyDomains'); console.log(GENERATION)",
       "import * as hints from '../shared/generationFailureCopy'; console.log(hints.TOOL_ERROR_HINT)",
       "const { TOOL_ERROR_HINT: hints } = await import('../shared/generationFailureCopy'); console.log(hints)",
     ]) {

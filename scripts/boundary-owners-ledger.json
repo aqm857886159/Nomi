@@ -1066,7 +1066,7 @@
       "path": "electron/shared/contracts/tikhubErrorKinds.ts",
       "symbol": "TIKHUB_ERROR_KINDS",
       "anchor": {
-        "path": "electron/shared/observability/errorTaxonomy.ts",
+        "path": "electron/shared/observability/errorTaxonomyDomains.ts",
         "symbol": "TIKHUB_ERROR_KINDS"
       },
       "reason": "O-loop Slice 1 将 TIKHUB_ERROR_KINDS 的定义收进 errorTaxonomy，线协议编解码继续读取同一份注册表。"

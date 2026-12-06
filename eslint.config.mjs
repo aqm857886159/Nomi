@@ -422,7 +422,8 @@ const dynamicModuleSelectors = (name, importNames, message) => {
 const boundaryPlugin = (...ruleIds) => ({ rules: Object.fromEntries(ruleIds.map((id) => [id, builtinRules.get(id)])) })
 
 const FAILURE_COPY_MESSAGE = '失败人话整表和公开码清单只留在共享层；出口只按确证码调用 toolErrorHint / toolUserActionHint，不遍历原文重判。'
-const FAILURE_COPY_NAMES = ['TOOL_ERROR_HINT', 'TOOL_USER_ACTION_HINT', 'TASK_FAILED_FALLBACK', 'PUBLIC_ERROR_CODES', 'TOOL_ERROR_CODES']
+const FAILURE_COPY_MODULES = ['generationFailureCopy', 'generationFailureWire', 'errorTaxonomy', 'errorTaxonomyDomains']
+const FAILURE_COPY_NAMES = ['GENERATION', 'TOOL_ERROR_HINT', 'TOOL_USER_ACTION_HINT', 'TASK_FAILED_FALLBACK', 'PUBLIC_ERROR_CODES', 'TOOL_ERROR_CODES']
 const FAILURE_TABLE_NAMES = ['actionsOfKind', 'withoutTaskOfKind', 'failureCopyOf']
 const FAILURE_TABLE_MESSAGE = '失败的动作表 / 词条键表 / 无任务表只许经界面投影（narrate / classifyError / generationFailureActions）读；要「这类失败说什么、能做什么」调 decideProblem 或 classifyGenerationError，不自己查表。'
 const RAW_VENDOR_SEND_NAMES = ['requestJson', 'requestMultipart', 'requestBinary']
@@ -979,8 +980,8 @@ export default tseslint.config(
     ignores: [...GENERATION_BOUNDARY_TEST_FILES, 'electron/shared/observability/errorTaxonomy.ts', 'electron/shared/generationFailureWire.ts', 'electron/shared/generationFailureDetect.ts', 'electron/shared/generationFailureCopy.ts'],
     plugins: { 'failure-copy-owner': boundaryPlugin('no-restricted-imports', 'no-restricted-syntax') },
     rules: {
-      'failure-copy-owner/no-restricted-imports': ['error', { patterns: [{ group: [...moduleSources('generationFailureCopy'), ...moduleSources('generationFailureWire'), ...moduleSources('errorTaxonomy')], importNames: FAILURE_COPY_NAMES, message: FAILURE_COPY_MESSAGE }] }],
-      'failure-copy-owner/no-restricted-syntax': ['error', ...['generationFailureCopy', 'generationFailureWire', 'errorTaxonomy'].flatMap((name) => dynamicModuleSelectors(name, FAILURE_COPY_NAMES, FAILURE_COPY_MESSAGE))],
+      'failure-copy-owner/no-restricted-imports': ['error', { patterns: [{ group: FAILURE_COPY_MODULES.flatMap(moduleSources), importNames: FAILURE_COPY_NAMES, message: FAILURE_COPY_MESSAGE }] }],
+      'failure-copy-owner/no-restricted-syntax': ['error', ...FAILURE_COPY_MODULES.flatMap((name) => dynamicModuleSelectors(name, FAILURE_COPY_NAMES, FAILURE_COPY_MESSAGE))],
     },
   },
   {

@@ -8,6 +8,9 @@ import { gitRefSource, isScannableSource, parseSource } from './concept-owners-s
 import { trackedFiles } from './lib/gitPaths.mjs'
 
 const owner = 'electron/shared/observability/errorTaxonomy.ts'
+const domains = 'electron/shared/observability/errorTaxonomyDomains.ts'
+const taxonomyFiles = new Set([owner, domains])
+const publicIdentityTypes = new Set(['NomiProblemClass', 'NomiProblemCode', 'NomiErrorCode'])
 const retired = new Set([
   'electron/shared/generationFailure.ts', 'electron/shared/generationFailureKinds.ts',
   'src/workbench/ai/agentFailureDiagnostics.ts',
@@ -73,7 +76,7 @@ function readsRawText(node) {
 
 export function registryProblems(file, text) {
   if (retired.has(file)) return [`${file}: retired error owner still exists`]
-  if (file !== owner && !/(?:Error|Failure|Problem|Rejection)(?:Code|Kind|Categor|Reason|Type|Class)|_(?:CODES|KINDS|CATEGORIES|REASONS|TYPES|CLASSES|CODE_LIST)|OnboardingFailReason|AgentFaultCategory|GenerationLocalRefusal|TOOL_ERROR_HINT/.test(text)) return []
+  if (!taxonomyFiles.has(file) && !/(?:Error|Failure|Problem|Rejection)(?:Code|Kind|Categor|Reason|Type|Class)|_(?:CODES|KINDS|CATEGORIES|REASONS|TYPES|CLASSES|CODE_LIST)|OnboardingFailReason|AgentFaultCategory|GenerationLocalRefusal|TOOL_ERROR_HINT/.test(text)) return []
   const source = parseSource(file, text)
   const problems = []
   function report(node, why) {
@@ -81,12 +84,13 @@ export function registryProblems(file, text) {
     problems.push(`${file}:${line + 1}: ${why}`)
   }
   function visit(node) {
-    if (file === owner) {
+    if (taxonomyFiles.has(file)) {
       if (readsRawText(node) || node.kind === ts.SyntaxKind.RegularExpressionLiteral ||
           ((ts.isCallExpression(node) || ts.isNewExpression(node)) && node.expression.getText(source) === 'RegExp')) {
         report(node, 'the taxonomy must project structured facts; text matching belongs at the evidence boundary')
       }
-    } else if ((ts.isTypeAliasDeclaration(node) || ts.isEnumDeclaration(node) || ts.isInterfaceDeclaration(node) ||
+    }
+    if ((ts.isTypeAliasDeclaration(node) || ts.isEnumDeclaration(node) || ts.isInterfaceDeclaration(node) ||
         ts.isVariableDeclaration(node)) && ts.isIdentifier(node.name)) {
       const name = node.name.text
       if (file === invocation && name === 'CapabilityInvocationErrorCode') {
@@ -104,7 +108,8 @@ export function registryProblems(file, text) {
         const key = node.type && ts.isTypeReferenceNode(node.type) && node.type.typeArguments?.[0]
         if (!key || !ts.isTypeReferenceNode(key) || key.typeName.getText(source) !== 'ToolHintCode') report(node, 'key tool hints by the closed code type')
       } else if ((namedRegistry.test(name) || additionalNames.has(name)) && !protocols[file]?.includes(name)) {
-        report(node, `${name}: declare the registry in ${owner}`)
+        const home = publicIdentityTypes.has(name) ? owner : domains
+        if (file !== home) report(node, `${name}: declare the registry in ${home}`)
       }
     } else if (ts.isExportSpecifier(node) && (
       (file === 'src/desktop/onboardingBridgeTypes.ts' && node.name.text === 'ExistingConnectionErrorCode') ||
@@ -119,7 +124,7 @@ export function registryProblems(file, text) {
 }
 
 export function checkRegistries(files, read) {
-  const problems = files.includes(owner) ? [] : [`${owner}: missing error taxonomy`]
+  const problems = [...taxonomyFiles].filter((file) => !files.includes(file)).map((file) => `${file}: missing error taxonomy`)
   for (const file of files) {
     if (!/^(src|electron)\//.test(file) || !isScannableSource(file)) continue
     problems.push(...registryProblems(file, read(file)))

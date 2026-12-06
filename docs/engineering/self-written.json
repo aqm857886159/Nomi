@@ -1315,6 +1315,7 @@
       "paths": [
         "electron/telemetry/",
         "electron/shared/observability/errorTaxonomy.ts",
+        "electron/shared/observability/errorTaxonomyDomains.ts",
         "electron/shared/contracts/perfTelemetry.ts",
         "electron/settings/telemetryIpc.ts",
         "src/workbench/api/generationTelemetry.ts",

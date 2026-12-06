@@ -10,6 +10,7 @@
   ],
   "scope_paths": [
     "electron/shared/observability/errorTaxonomy.ts",
+    "electron/shared/observability/errorTaxonomyDomains.ts",
     "src/workbench/observability/classifyError.ts",
     "src/workbench/observability/generationFailureActions.ts",
     "src/workbench/production/ProductionCanvasLandingHost.tsx",
@@ -54,7 +55,7 @@
     },
     {
       "kind": "read",
-      "path": "electron/shared/observability/errorTaxonomy.ts",
+      "path": "electron/shared/observability/errorTaxonomyDomains.ts",
       "symbol": "GenerationResolveErrorCode"
     },
     {
@@ -180,6 +181,7 @@
     "strategy": "Delete the parallel registries and use the schema-derived domain types and the shared projection for every generation reader.",
     "artifacts": [
       "electron/shared/observability/errorTaxonomy.ts",
+      "electron/shared/observability/errorTaxonomyDomains.ts",
       "scripts/check-error-registries.mjs"
     ]
   },
