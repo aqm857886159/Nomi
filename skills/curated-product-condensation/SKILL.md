@@ -38,11 +38,9 @@ metadata:
           - >-
             https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/README.md
       preview:
-        path: assets/preview.png
+        path: assets/cover.png
         type: image
-        provenance: upstream-output
-        sourceUrl: >-
-          https://raw.githubusercontent.com/LichAmnesia/awesome-ad-video-prompts/main/images/frost-glass-serum-condensation-macro.png
+        provenance: illustration
 ---
 
 # 凝露产品广告

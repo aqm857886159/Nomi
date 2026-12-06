@@ -35,10 +35,9 @@ metadata:
           - https://x.com/ZHO_ZHO_ZHO/status/1963156830458085674
           - https://x.com/ZHO_ZHO_ZHO
       preview:
-        path: assets/preview.jpg
+        path: assets/cover.png
         type: image
-        provenance: upstream-output
-        sourceUrl: https://raw.githubusercontent.com/PicoTrex/Awesome-Nano-Banana-images/main/images/case34/case.jpg
+        provenance: illustration
 ---
 
 # 参考表情迁移

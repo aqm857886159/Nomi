@@ -35,10 +35,9 @@ metadata:
           - https://x.com/Error_HTTP_404/status/1960405116701303294
           - https://x.com/Error_HTTP_404
       preview:
-        path: assets/preview.jpg
+        path: assets/cover.png
         type: image
-        provenance: upstream-output
-        sourceUrl: https://raw.githubusercontent.com/PicoTrex/Awesome-Nano-Banana-images/main/images/case23/output.jpg
+        provenance: illustration
 ---
 
 # 多视图设定
