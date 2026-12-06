@@ -1,0 +1,29 @@
+{
+  "name": "官网页面的字体与宣传片静帧加载",
+  "subject": "site.page-resources",
+  "lifecycle": "projection",
+  "authority_kind": "decision",
+  "trust_domain": "tooling",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/marketing/shell.mjs",
+    "symbol": "renderDocument"
+  },
+  "write_api": [
+    { "path": "scripts/marketing/shell.mjs", "symbol": "renderDocument" },
+    { "path": "scripts/marketing/content.mjs", "symbol": "promoStill" }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "tests/ux/marketing-home.static.mjs",
+  "allowed_consumers": [
+    "scripts/marketing/content.mjs",
+    "scripts/marketing/template.mjs",
+    "scripts/marketing/features.mjs",
+    "scripts/marketing/library/models-pages.mjs",
+    "scripts/marketing/library/prompts-pages.mjs",
+    "scripts/marketing/library/skills-pages.mjs"
+  ],
+  "since": "2026-12-06",
+  "notes": "页面外壳统一输出字体链接，中英文首页共用非阻塞加载和无脚本字体。网页展示的宣传片静帧由 promoStill 选择 WebP；README 与 JSON-LD 的 JPEG 是已发布的外部地址。"
+}

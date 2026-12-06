@@ -17,6 +17,7 @@ const contentTypes = new Map([
   ['.svg', 'image/svg+xml'],
   ['.png', 'image/png'],
   ['.jpg', 'image/jpeg'],
+  ['.webp', 'image/webp'],
   ['.jpeg', 'image/jpeg'],
   ['.mp4', 'video/mp4'],
   ['.vtt', 'text/vtt; charset=utf-8'],
@@ -102,10 +103,6 @@ async function auditStandardCase(browser, testCase) {
       return style.display !== 'none' && style.visibility !== 'hidden' && Number(style.opacity) !== 0
     })(),
     groupQrSource: document.querySelector('#community-qr img')?.getAttribute('src') || '',
-    groupQrSize: (() => {
-      const image = document.querySelector('#community-qr img')
-      return image ? [image.naturalWidth, image.naturalHeight] : [0, 0]
-    })(),
     businessLink: Boolean(document.querySelector('a[href*="business_inquiry.yml"]')),
     discussionsLink: Boolean(document.querySelector('a[href*="/issues"]')),
     wechatText: (document.body.textContent || '').includes('TZ857886159'),
@@ -171,10 +168,6 @@ async function auditStandardCase(browser, testCase) {
     `${testCase.name}: current group QR is directly visible`,
   )
   assert(
-    facts.groupQrSize[0] === 720 && facts.groupQrSize[1] >= 1000,
-    `${testCase.name}: group QR keeps the supplied 720-wide asset`,
-  )
-  assert(
     facts.businessLink && facts.discussionsLink && facts.wechatText,
     `${testCase.name}: community and project fallbacks remain usable`,
   )
@@ -210,6 +203,11 @@ async function auditStandardCase(browser, testCase) {
     `${testCase.name}: product media does not dominate the page vertically`,
   )
   assert(browserErrors.length === 0, `${testCase.name}: no page errors`)
+  const qr = page.locator('#community-qr img')
+  await qr.scrollIntoViewIfNeeded()
+  await expect(qr).toHaveJSProperty('naturalWidth', 720)
+  assert(await qr.evaluate((image) => image.naturalHeight >= 1000), `${testCase.name}: supplied group QR loads in view`)
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
   await page.screenshot({ path: path.join(shotsDir, `home-${testCase.name}.png`), fullPage: true })
 
   assert(await expect(page.locator('[data-github-hero]')).toHaveCount(1).then(() => true, () => false), `${testCase.name}: one hero GitHub CTA exists`)

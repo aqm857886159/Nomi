@@ -41,7 +41,8 @@
 <link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" media="print" onload="this.media='all'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" /></noscript>
 <style>
 :root {
   --ground: #faf9f6;
@@ -299,7 +300,7 @@ html[lang="en"] .tree .note { font-family: var(--font-ui); }
     </div>
     <figure class="window" id="film">
       <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><span>Nomi 0.22 · 90 秒看懂</span></div>
-      <div class="film"><video class="film-video" data-film src="/assets/video/nomi-0.22-film.mp4" poster="/assets/promo-0.22/cover-zh-light.jpg" controls preload="none" playsinline aria-label="Nomi 0.22 宣传片封面：对话出片，模型按原价"></video><button class="film-play" type="button" data-film-play hidden><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5v11l9-5.5z" fill="currentColor" /></svg>播放宣传片（有声音）</button></div>
+      <div class="film"><video class="film-video" data-film src="/assets/video/nomi-0.22-film.mp4" poster="/assets/promo-0.22/cover-zh-light.jpg" controls preload="none" width="1920" height="1080" playsinline aria-label="Nomi 0.22 宣传片封面：对话出片，模型按原价"></video><button class="film-play" type="button" data-film-play hidden><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5v11l9-5.5z" fill="currentColor" /></svg>播放宣传片（有声音）</button></div>
     </figure>
   </div>
 </section>
@@ -333,7 +334,7 @@ html[lang="en"] .tree .note { font-family: var(--font-ui); }
       <div class="node">
         <p class="node-title">Agent · 一句话出四个镜头</p>
         <div class="node-frame">
-          <video class="segment" data-segment data-start="13" data-end="22" src="/assets/video/nomi-0.22-film.mp4#t=13,22" poster="/assets/promo-0.22/still-agent.jpg" muted playsinline preload="none" aria-label="Nomi 的 Agent 把一句需求变成画布上的四张关键帧"></video>
+          <video class="segment" data-segment data-start="13" data-end="22" src="/assets/video/nomi-0.22-film.mp4#t=13,22" poster="/assets/promo-0.22/still-agent.webp" muted playsinline preload="none" width="1920" height="1080" loading="lazy" aria-label="Nomi 的 Agent 把一句需求变成画布上的四张关键帧"></video>
           <span class="segment-time">0:13–0:22</span>
         </div>
       </div>
@@ -347,7 +348,7 @@ html[lang="en"] .tree .note { font-family: var(--font-ui); }
       <div class="node">
         <p class="node-title">Agent · 自主程度</p>
         <div class="node-frame">
-          <video class="segment" data-segment data-start="29" data-end="35" src="/assets/video/nomi-0.22-film.mp4#t=29,35" poster="/assets/promo-0.22/still-charge.jpg" muted playsinline preload="none" aria-label="Agent 面板里切到全自动前的确认卡"></video>
+          <video class="segment" data-segment data-start="29" data-end="35" src="/assets/video/nomi-0.22-film.mp4#t=29,35" poster="/assets/promo-0.22/still-charge.webp" muted playsinline preload="none" width="1920" height="1080" loading="lazy" aria-label="Agent 面板里切到全自动前的确认卡"></video>
           <span class="segment-time">0:29–0:35</span>
         </div>
       </div>
@@ -361,7 +362,7 @@ html[lang="en"] .tree .note { font-family: var(--font-ui); }
       <div class="node">
         <p class="node-title">分镜表 · 黄雨衣女孩的海边一天</p>
         <div class="node-frame">
-          <video class="segment" data-segment data-start="35" data-end="44" src="/assets/video/nomi-0.22-film.mp4#t=35,44" poster="/assets/promo-0.22/still-storyboard.jpg" muted playsinline preload="none" aria-label="分镜表里四个镜头都已出片，角色参考卡已锁定"></video>
+          <video class="segment" data-segment data-start="35" data-end="44" src="/assets/video/nomi-0.22-film.mp4#t=35,44" poster="/assets/promo-0.22/still-storyboard.webp" muted playsinline preload="none" width="1920" height="1080" loading="lazy" aria-label="分镜表里四个镜头都已出片，角色参考卡已锁定"></video>
           <span class="segment-time">0:35–0:44</span>
         </div>
       </div>
@@ -375,7 +376,7 @@ html[lang="en"] .tree .note { font-family: var(--font-ui); }
       <div class="node">
         <p class="node-title">导演台 · 街角咖啡馆</p>
         <div class="node-frame">
-          <video class="segment" data-segment data-start="44" data-end="58" src="/assets/video/nomi-0.22-film.mp4#t=44,58" poster="/assets/promo-0.22/still-director.jpg" muted playsinline preload="none" aria-label="3D 导演台和手机取景页"></video>
+          <video class="segment" data-segment data-start="44" data-end="58" src="/assets/video/nomi-0.22-film.mp4#t=44,58" poster="/assets/promo-0.22/still-director.webp" muted playsinline preload="none" width="1920" height="1080" loading="lazy" aria-label="3D 导演台和手机取景页"></video>
           <span class="segment-time">0:44–0:58</span>
         </div>
       </div>
@@ -389,7 +390,7 @@ html[lang="en"] .tree .note { font-family: var(--font-ui); }
       <div class="node">
         <p class="node-title">空镜 · 清晨渔港</p>
         <div class="node-frame">
-          <video class="segment" data-segment data-start="58" data-end="66" src="/assets/video/nomi-0.22-film.mp4#t=58,66" poster="/assets/promo-0.22/still-model.jpg" muted playsinline preload="none" aria-label="同一张视频卡换成可灵 3.0 再拍一版"></video>
+          <video class="segment" data-segment data-start="58" data-end="66" src="/assets/video/nomi-0.22-film.mp4#t=58,66" poster="/assets/promo-0.22/still-model.webp" muted playsinline preload="none" width="1920" height="1080" loading="lazy" aria-label="同一张视频卡换成可灵 3.0 再拍一版"></video>
           <span class="segment-time">0:58–1:06</span>
         </div>
       </div>
@@ -403,7 +404,7 @@ html[lang="en"] .tree .note { font-family: var(--font-ui); }
       <div class="node">
         <p class="node-title">设置 · 模型</p>
         <div class="node-frame">
-          <video class="segment" data-segment data-start="66" data-end="75" src="/assets/video/nomi-0.22-film.mp4#t=66,75" poster="/assets/promo-0.22/still-newmodel.jpg" muted playsinline preload="none" aria-label="「用 AI 帮我接入」卡片，五步都已完成"></video>
+          <video class="segment" data-segment data-start="66" data-end="75" src="/assets/video/nomi-0.22-film.mp4#t=66,75" poster="/assets/promo-0.22/still-newmodel.webp" muted playsinline preload="none" width="1920" height="1080" loading="lazy" aria-label="「用 AI 帮我接入」卡片，五步都已完成"></video>
           <span class="segment-time">1:06–1:15</span>
         </div>
       </div>
@@ -443,8 +444,8 @@ html[lang="en"] .tree .note { font-family: var(--font-ui); }
         </div>
       </div>
       <div class="qr-row">
-        <figure class="qr" id="community-qr"><img src="/assets/group-wechat-2026-12-03.jpg" alt="Nomi 用户群微信二维码" width="140" height="209" /><figcaption>扫码进用户群</figcaption></figure>
-        <figure class="qr"><img src="/assets/qingyang-wechat.jpg" alt="Nomi 维护者微信二维码" width="140" height="178" /><figcaption>群码过期加维护者 TZ857886159</figcaption></figure>
+        <figure class="qr" id="community-qr"><img src="/assets/group-wechat-2026-12-03.jpg" alt="Nomi 用户群微信二维码" width="720" height="1074" loading="lazy" decoding="async" /><figcaption>扫码进用户群</figcaption></figure>
+        <figure class="qr"><img src="/assets/qingyang-wechat.jpg" alt="Nomi 维护者微信二维码" width="888" height="1131" loading="lazy" decoding="async" /><figcaption>群码过期加维护者 TZ857886159</figcaption></figure>
       </div>
     </div>
     <div class="teams">
@@ -477,7 +478,7 @@ html[lang="en"] .tree .note { font-family: var(--font-ui); }
 </footer>
 <dialog id="author-dialog" aria-labelledby="author-title">
   <div class="dialog-head"><strong id="author-title">添加维护者微信</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
-  <div class="dialog-body qr-content"><img src="/assets/qingyang-wechat.jpg" alt="添加维护者微信" width="960" height="960" /><p>微信号：TZ857886159。请简单说明项目、当前流程和最想解决的问题。</p></div>
+  <div class="dialog-body qr-content"><img src="/assets/qingyang-wechat.jpg" alt="添加维护者微信" width="888" height="1131" loading="lazy" decoding="async" /><p>微信号：TZ857886159。请简单说明项目、当前流程和最想解决的问题。</p></div>
 </dialog>
 <dialog id="download-dialog" aria-labelledby="download-title">
   <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>

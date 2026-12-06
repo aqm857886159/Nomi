@@ -1,0 +1,144 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-06-homepage-resource-loading",
+  "problem_type": "Render-blocking resources on marketing entry pages",
+  "symptom": "Cold mobile homepage FCP 2517 ms (zh) and 2504 ms (en), with six full-size JPEG segment posters.",
+  "direct_cause": "A synchronous Google Fonts stylesheet and eager offscreen assets compete with the first viewport.",
+  "class_root": "The shared homepage markup never distinguished resources needed for the first viewport from later media.",
+  "affected_population": [
+    "Cold visits to both homepage locales and readers of the same promo stills on features and quickstart."
+  ],
+  "scope_paths": [
+    "scripts/marketing/shell.mjs",
+    "scripts/marketing/content.mjs",
+    "scripts/marketing/template.mjs",
+    "scripts/marketing/features.mjs"
+  ],
+  "entry_points": [
+    "Bilingual home, features and quickstart generators."
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://html.spec.whatwg.org/multipage/media.html#attr-media-loading",
+      "checked_at": "2026-12-06",
+      "purpose": "Native lazy poster fetching keeps the real video poster and play controls."
+    }
+  ],
+  "invariants": [
+    "First paint can proceed before Google Fonts CSS arrives, and the same fonts remain available with and without script.",
+    "All six screenshot posters stay available at native resolution with smaller transfer sizes."
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/marketing/shell.mjs",
+    "tests": [
+      "tests/ux/marketing-home.static.mjs"
+    ]
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2026-12-20",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "scripts/marketing/features.mjs",
+      "symbol": "renderFeatures"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/marketing/pages.mjs",
+      "symbol": "renderHomepage"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/marketing/pages.mjs",
+      "symbol": "renderQuickstart"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/marketing/template.mjs",
+      "symbol": "renderFeatures"
+    }
+  ],
+  "door_reduction": {
+    "before": 4,
+    "after": 4,
+    "why_not": "Home, features and quickstart render different content and the homepage has its own video section."
+  },
+  "generality_proof": "Both languages use the same head template, video markup and promo still URL builder.",
+  "shared_boundaries": [
+    {
+      "path": "scripts/marketing/shell.mjs",
+      "symbol": "renderDocument",
+      "responsibility": "Emits identical font families and a non-blocking stylesheet for homepage visits."
+    },
+    {
+      "path": "scripts/marketing/content.mjs",
+      "symbol": "promoStill",
+      "responsibility": "Resolves every display use of a film still to the same WebP file."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/marketing/template.mjs",
+      "entry_point": "renderHomepage",
+      "disposition": "enforced",
+      "evidence": "Both locales use the same document shell and segment renderer."
+    },
+    {
+      "path": "scripts/marketing/features.mjs",
+      "entry_point": "renderFeatures",
+      "disposition": "enforced",
+      "evidence": "Feature page screenshots use the same promo still builder as the homepage."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "The same generated request waterfall is served to every cold visitor in both locales.",
+    "same_class_scan": [
+      "Checked homepage video posters, quickstart images and feature-page image sources.",
+      "Checked all README locales, metadata JSON-LD, QR byte checks and serving headers."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "scripts/marketing/shell.mjs",
+    "invariant": "Every homepage locale receives the non-blocking font link and a no-script copy using the same URL.",
+    "failure_mode": "Homepage callers supply no font link or media format of their own.",
+    "exception_policy": "none",
+    "strategy": "Bind first-viewport font scheduling to the homepage shell and resolve display stills in one builder.",
+    "artifacts": [
+      "scripts/marketing/shell.mjs",
+      "scripts/marketing/content.mjs",
+      "scripts/marketing/template.mjs",
+      "scripts/marketing/features.mjs"
+    ]
+  },
+  "regression_tests": [
+    "tests/ux/marketing-home.static.mjs"
+  ],
+  "class_regression_tests": [
+    "tests/ux/marketing-home.static.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "scripts/marketing/shell.mjs",
+      "scripts/marketing/content.mjs",
+      "scripts/marketing/template.mjs",
+      "scripts/marketing/features.mjs"
+    ],
+    "rationale": "Replaced the homepage blocking link and all inline JPEG still references in display templates."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Static markup and asset choices are owned by the generator. No runtime package controls them.",
+    "exit_criteria": []
+  },
+  "migration": "Existing README and structured-data URLs continue serving their original JPEGs.",
+  "residual_risks": [
+    "CLS and paint timing depend on browser, locale, network and installed fonts. Repeat a cold Lighthouse run with the baseline configuration."
+  ]
+}

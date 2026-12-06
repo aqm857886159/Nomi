@@ -23,7 +23,7 @@ function renderHero(content, shared) {
     </div>
     <figure class="window" id="film">
       <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><span>${escapeText(content.hero.windowTitle)}</span></div>
-      <div class="film"><video class="film-video" data-film src="${escapeAttr(shared.film)}" poster="${escapeAttr(poster)}" controls preload="none" playsinline aria-label="${escapeAttr(content.hero.posterAlt)}"></video><button class="film-play" type="button" data-film-play hidden><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5v11l9-5.5z" fill="currentColor" /></svg>${escapeText(content.hero.play)}</button></div>
+      <div class="film"><video class="film-video" data-film src="${escapeAttr(shared.film)}" poster="${escapeAttr(poster)}" controls preload="none" width="1920" height="1080" playsinline aria-label="${escapeAttr(content.hero.posterAlt)}"></video><button class="film-play" type="button" data-film-play hidden><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5v11l9-5.5z" fill="currentColor" /></svg>${escapeText(content.hero.play)}</button></div>
     </figure>
   </div>
 </section>`
@@ -60,7 +60,7 @@ function renderFeatures(content, shared) {
       <div class="node">
         <p class="node-title">${escapeText(item.nodeTitle)}</p>
         <div class="node-frame">
-          <video class="segment" data-segment data-start="${item.start}" data-end="${item.end}" src="${escapeAttr(`${shared.film}#t=${item.start},${item.end}`)}" poster="${escapeAttr(item.still)}" muted playsinline preload="none" aria-label="${escapeAttr(item.stillAlt)}"></video>
+          <video class="segment" data-segment data-start="${item.start}" data-end="${item.end}" src="${escapeAttr(`${shared.film}#t=${item.start},${item.end}`)}" poster="${escapeAttr(item.still)}" muted playsinline preload="none" width="1920" height="1080" loading="lazy" aria-label="${escapeAttr(item.stillAlt)}"></video>
           <span class="segment-time">${time(item.start)}–${time(item.end)}</span>
         </div>
       </div>
@@ -117,8 +117,8 @@ function renderCommunity(content, shared) {
         </div>
       </div>
       <div class="qr-row">
-        <figure class="qr" id="community-qr"><img src="${escapeAttr(shared.groupQr)}" alt="${escapeAttr(c.groupAlt)}" width="140" height="209" /><figcaption>${escapeText(c.groupCaption)}</figcaption></figure>
-        <figure class="qr"><img src="${escapeAttr(shared.authorQr)}" alt="${escapeAttr(c.authorAlt)}" width="140" height="178" /><figcaption>${escapeText(c.authorCaption)}</figcaption></figure>
+        <figure class="qr" id="community-qr"><img src="${escapeAttr(shared.groupQr)}" alt="${escapeAttr(c.groupAlt)}" width="720" height="1074" loading="lazy" decoding="async" /><figcaption>${escapeText(c.groupCaption)}</figcaption></figure>
+        <figure class="qr"><img src="${escapeAttr(shared.authorQr)}" alt="${escapeAttr(c.authorAlt)}" width="888" height="1131" loading="lazy" decoding="async" /><figcaption>${escapeText(c.authorCaption)}</figcaption></figure>
       </div>
     </div>
     <div class="teams">
@@ -137,7 +137,7 @@ function renderQuickstartMain(content, shared, version) {
   const steps = q.steps.map((step) => {
     const aside = step.id === 'install'
       ? `<div><p class="latest"><span data-latest-version>v${escapeText(version)}</span></p><div class="download-options">${renderDownloadOptions(content)}</div><p class="tip">${escapeText(q.installTip)}</p></div>`
-      : `<div class="shot"><img src="${escapeAttr(step.image)}" alt="${escapeAttr(step.imageAlt)}" width="1920" height="1080" /></div>`
+      : `<div class="shot"><img src="${escapeAttr(step.image)}" alt="${escapeAttr(step.imageAlt)}" width="1920" height="1080" loading="lazy" decoding="async" /></div>`
     return `<li class="step" id="step-${escapeAttr(step.id)}">
       <div>
         <p class="step-label">${escapeText(step.label)}</p>

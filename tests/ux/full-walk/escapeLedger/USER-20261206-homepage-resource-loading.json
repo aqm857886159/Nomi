@@ -1,0 +1,19 @@
+{
+  "id": "USER-20261206-homepage-resource-loading",
+  "since": "2026-12-06",
+  "source": "#1586 W-site 3b, measurements 7444119801 and 7450651277",
+  "category": "performance-coverage",
+  "problem": "Cold homepage paint waits for external font CSS. Six lower-page film stills transfer 1,145,241 bytes in JPEG form.",
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "candidate",
+  "manualReview": "pending",
+  "rootCauseContract": "docs/fixes/2026-12-06-homepage-resource-loading.root-cause.json",
+  "evidence": [
+    "tests/ux/marketing-home.static.mjs",
+    "tests/ux/marketing-home.visual.mjs"
+  ],
+  "completionCommits": []
+}

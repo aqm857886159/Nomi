@@ -41,7 +41,8 @@
 <link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" media="print" onload="this.media='all'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" /></noscript>
 <style>
 :root {
   --ground: #faf9f6;
@@ -299,7 +300,7 @@ html[lang="en"] .tree .note { font-family: var(--font-ui); }
     </div>
     <figure class="window" id="film">
       <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><span>Nomi 0.22 · in 90 seconds</span></div>
-      <div class="film"><video class="film-video" data-film src="/assets/video/nomi-0.22-film.mp4" poster="/assets/promo-0.22/cover-en-light.jpg" controls preload="none" playsinline aria-label="Nomi 0.22 film poster: pro-grade AI video, models at their real price"></video><button class="film-play" type="button" data-film-play hidden><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5v11l9-5.5z" fill="currentColor" /></svg>Play the film (with sound)</button></div>
+      <div class="film"><video class="film-video" data-film src="/assets/video/nomi-0.22-film.mp4" poster="/assets/promo-0.22/cover-en-light.jpg" controls preload="none" width="1920" height="1080" playsinline aria-label="Nomi 0.22 film poster: pro-grade AI video, models at their real price"></video><button class="film-play" type="button" data-film-play hidden><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5v11l9-5.5z" fill="currentColor" /></svg>Play the film (with sound)</button></div>
     </figure>
   </div>
 </section>
@@ -333,7 +334,7 @@ html[lang="en"] .tree .note { font-family: var(--font-ui); }
       <div class="node">
         <p class="node-title">Agent · four shots from one request</p>
         <div class="node-frame">
-          <video class="segment" data-segment data-start="13" data-end="22" src="/assets/video/nomi-0.22-film.mp4#t=13,22" poster="/assets/promo-0.22/still-agent.jpg" muted playsinline preload="none" aria-label="The Nomi agent turning one request into four keyframes on the canvas"></video>
+          <video class="segment" data-segment data-start="13" data-end="22" src="/assets/video/nomi-0.22-film.mp4#t=13,22" poster="/assets/promo-0.22/still-agent.webp" muted playsinline preload="none" width="1920" height="1080" loading="lazy" aria-label="The Nomi agent turning one request into four keyframes on the canvas"></video>
           <span class="segment-time">0:13–0:22</span>
         </div>
       </div>
@@ -347,7 +348,7 @@ html[lang="en"] .tree .note { font-family: var(--font-ui); }
       <div class="node">
         <p class="node-title">Agent · autonomy</p>
         <div class="node-frame">
-          <video class="segment" data-segment data-start="29" data-end="35" src="/assets/video/nomi-0.22-film.mp4#t=29,35" poster="/assets/promo-0.22/still-charge.jpg" muted playsinline preload="none" aria-label="The confirmation card shown before switching the agent to Full auto"></video>
+          <video class="segment" data-segment data-start="29" data-end="35" src="/assets/video/nomi-0.22-film.mp4#t=29,35" poster="/assets/promo-0.22/still-charge.webp" muted playsinline preload="none" width="1920" height="1080" loading="lazy" aria-label="The confirmation card shown before switching the agent to Full auto"></video>
           <span class="segment-time">0:29–0:35</span>
         </div>
       </div>
@@ -361,7 +362,7 @@ html[lang="en"] .tree .note { font-family: var(--font-ui); }
       <div class="node">
         <p class="node-title">Storyboard · a day by the sea</p>
         <div class="node-frame">
-          <video class="segment" data-segment data-start="35" data-end="44" src="/assets/video/nomi-0.22-film.mp4#t=35,44" poster="/assets/promo-0.22/still-storyboard.jpg" muted playsinline preload="none" aria-label="The storyboard with all four shots generated and the character reference locked"></video>
+          <video class="segment" data-segment data-start="35" data-end="44" src="/assets/video/nomi-0.22-film.mp4#t=35,44" poster="/assets/promo-0.22/still-storyboard.webp" muted playsinline preload="none" width="1920" height="1080" loading="lazy" aria-label="The storyboard with all four shots generated and the character reference locked"></video>
           <span class="segment-time">0:35–0:44</span>
         </div>
       </div>
@@ -375,7 +376,7 @@ html[lang="en"] .tree .note { font-family: var(--font-ui); }
       <div class="node">
         <p class="node-title">Director · corner café</p>
         <div class="node-frame">
-          <video class="segment" data-segment data-start="44" data-end="58" src="/assets/video/nomi-0.22-film.mp4#t=44,58" poster="/assets/promo-0.22/still-director.jpg" muted playsinline preload="none" aria-label="The 3D director with the phone viewfinder page"></video>
+          <video class="segment" data-segment data-start="44" data-end="58" src="/assets/video/nomi-0.22-film.mp4#t=44,58" poster="/assets/promo-0.22/still-director.webp" muted playsinline preload="none" width="1920" height="1080" loading="lazy" aria-label="The 3D director with the phone viewfinder page"></video>
           <span class="segment-time">0:44–0:58</span>
         </div>
       </div>
@@ -389,7 +390,7 @@ html[lang="en"] .tree .note { font-family: var(--font-ui); }
       <div class="node">
         <p class="node-title">Establishing shot · harbor at dawn</p>
         <div class="node-frame">
-          <video class="segment" data-segment data-start="58" data-end="66" src="/assets/video/nomi-0.22-film.mp4#t=58,66" poster="/assets/promo-0.22/still-model.jpg" muted playsinline preload="none" aria-label="The same video card generated again with Kling 3.0"></video>
+          <video class="segment" data-segment data-start="58" data-end="66" src="/assets/video/nomi-0.22-film.mp4#t=58,66" poster="/assets/promo-0.22/still-model.webp" muted playsinline preload="none" width="1920" height="1080" loading="lazy" aria-label="The same video card generated again with Kling 3.0"></video>
           <span class="segment-time">0:58–1:06</span>
         </div>
       </div>
@@ -403,7 +404,7 @@ html[lang="en"] .tree .note { font-family: var(--font-ui); }
       <div class="node">
         <p class="node-title">Settings · Models</p>
         <div class="node-frame">
-          <video class="segment" data-segment data-start="66" data-end="75" src="/assets/video/nomi-0.22-film.mp4#t=66,75" poster="/assets/promo-0.22/still-newmodel.jpg" muted playsinline preload="none" aria-label="The “Let AI connect it for me” card with all five steps done"></video>
+          <video class="segment" data-segment data-start="66" data-end="75" src="/assets/video/nomi-0.22-film.mp4#t=66,75" poster="/assets/promo-0.22/still-newmodel.webp" muted playsinline preload="none" width="1920" height="1080" loading="lazy" aria-label="The “Let AI connect it for me” card with all five steps done"></video>
           <span class="segment-time">1:06–1:15</span>
         </div>
       </div>
@@ -443,8 +444,8 @@ html[lang="en"] .tree .note { font-family: var(--font-ui); }
         </div>
       </div>
       <div class="qr-row">
-        <figure class="qr" id="community-qr"><img src="/assets/group-wechat-2026-12-03.jpg" alt="WeChat QR code for the Nomi user group" width="140" height="209" /><figcaption>WeChat user group</figcaption></figure>
-        <figure class="qr"><img src="/assets/qingyang-wechat.jpg" alt="WeChat QR code for the Nomi maintainer" width="140" height="178" /><figcaption>Group code expired? Add TZ857886159</figcaption></figure>
+        <figure class="qr" id="community-qr"><img src="/assets/group-wechat-2026-12-03.jpg" alt="WeChat QR code for the Nomi user group" width="720" height="1074" loading="lazy" decoding="async" /><figcaption>WeChat user group</figcaption></figure>
+        <figure class="qr"><img src="/assets/qingyang-wechat.jpg" alt="WeChat QR code for the Nomi maintainer" width="888" height="1131" loading="lazy" decoding="async" /><figcaption>Group code expired? Add TZ857886159</figcaption></figure>
       </div>
     </div>
     <div class="teams">
@@ -477,7 +478,7 @@ html[lang="en"] .tree .note { font-family: var(--font-ui); }
 </footer>
 <dialog id="author-dialog" aria-labelledby="author-title">
   <div class="dialog-head"><strong id="author-title">Maintainer WeChat</strong><button class="dialog-close" type="button" aria-label="Close">×</button></div>
-  <div class="dialog-body qr-content"><img src="/assets/qingyang-wechat.jpg" alt="Maintainer WeChat" width="960" height="960" /><p>WeChat ID: TZ857886159. Include a short description of the project, your current workflow, and what you most want to solve.</p></div>
+  <div class="dialog-body qr-content"><img src="/assets/qingyang-wechat.jpg" alt="Maintainer WeChat" width="888" height="1131" loading="lazy" decoding="async" /><p>WeChat ID: TZ857886159. Include a short description of the project, your current workflow, and what you most want to solve.</p></div>
 </dialog>
 <dialog id="download-dialog" aria-labelledby="download-title">
   <div class="dialog-head"><strong id="download-title">Choose the version for this computer</strong><button class="dialog-close" type="button" aria-label="Close">×</button></div>

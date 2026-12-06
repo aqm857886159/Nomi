@@ -24,14 +24,16 @@ export const shared = Object.freeze({
   filmPosterEn: '/assets/promo-0.22/cover-en-light.jpg',
 })
 
+export const promoStill = (id) => `/assets/promo-0.22/still-${id}.webp`
+
 /** 功能段：每段对应宣传片里的一段秒数（与片场 plan.ts 的镜头表一致）。id 与顺序两种语言必须相同。 */
 const FEATURE_SEGMENTS = [
-  { id: 'agent', start: 13, end: 22, still: '/assets/promo-0.22/still-agent.jpg' },
-  { id: 'charge', start: 29, end: 35, still: '/assets/promo-0.22/still-charge.jpg' },
-  { id: 'storyboard', start: 35, end: 44, still: '/assets/promo-0.22/still-storyboard.jpg' },
-  { id: 'director', start: 44, end: 58, still: '/assets/promo-0.22/still-director.jpg' },
-  { id: 'model', start: 58, end: 66, still: '/assets/promo-0.22/still-model.jpg' },
-  { id: 'newmodel', start: 66, end: 75, still: '/assets/promo-0.22/still-newmodel.jpg' },
+  { id: 'agent', start: 13, end: 22, still: promoStill('agent') },
+  { id: 'charge', start: 29, end: 35, still: promoStill('charge') },
+  { id: 'storyboard', start: 35, end: 44, still: promoStill('storyboard') },
+  { id: 'director', start: 44, end: 58, still: promoStill('director') },
+  { id: 'model', start: 58, end: 66, still: promoStill('model') },
+  { id: 'newmodel', start: 66, end: 75, still: promoStill('newmodel') },
 ]
 const segment = (id) => FEATURE_SEGMENTS.find((item) => item.id === id)
 
@@ -152,9 +154,9 @@ const zhCN = {
     lede: '四步。唯一要准备的是一个模型供应商的 Key——没有的话，第二步告诉你去哪拿。',
     steps: [
       { id: 'install', label: '下载安装', title: '下载对应你电脑的安装包', description: '安装包暂时没有做签名，第一次打开系统会拦一下，照下面做就行。' },
-      { id: 'connect', label: '接模型', title: '接一个模型，贴一个 Key', description: '打开「设置 → 模型」，选 APIMart 或 Kie.ai，贴上在它们官网拿到的 Key，常用的图片、视频、对话模型就都能用了。也可以接你自己的中转站或本地 ComfyUI；不想自己弄，点「用 AI 帮我接入」交给 Claude Code 或 Codex。', image: '/assets/promo-0.22/still-newmodel.jpg', imageAlt: '设置里的「用 AI 帮我接入」卡片' },
-      { id: 'ask', label: '跟 Agent 说', title: '说你想拍什么', description: '新建项目，在右边的 Agent 面板里用大白话说：拍什么、几个镜头、大概多长。建议先用默认的「自动改」档：它改文稿和时间轴不打扰你，要花钱生成时先让你确认。', image: '/assets/promo-0.22/still-agent.jpg', imageAlt: 'Agent 在画布上出了四张关键帧' },
-      { id: 'export', label: '挑片导出', title: '挑满意的版本，排好，导出', description: '不满意的镜头在分镜表里改提示词、换模型、再生成一版；角色要统一就锁一张参考卡。排好时间轴，导出 MP4。', image: '/assets/promo-0.22/still-storyboard.jpg', imageAlt: '分镜表里四个镜头都已出片' },
+      { id: 'connect', label: '接模型', title: '接一个模型，贴一个 Key', description: '打开「设置 → 模型」，选 APIMart 或 Kie.ai，贴上在它们官网拿到的 Key，常用的图片、视频、对话模型就都能用了。也可以接你自己的中转站或本地 ComfyUI；不想自己弄，点「用 AI 帮我接入」交给 Claude Code 或 Codex。', image: promoStill('newmodel'), imageAlt: '设置里的「用 AI 帮我接入」卡片' },
+      { id: 'ask', label: '跟 Agent 说', title: '说你想拍什么', description: '新建项目，在右边的 Agent 面板里用大白话说：拍什么、几个镜头、大概多长。建议先用默认的「自动改」档：它改文稿和时间轴不打扰你，要花钱生成时先让你确认。', image: promoStill('agent'), imageAlt: 'Agent 在画布上出了四张关键帧' },
+      { id: 'export', label: '挑片导出', title: '挑满意的版本，排好，导出', description: '不满意的镜头在分镜表里改提示词、换模型、再生成一版；角色要统一就锁一张参考卡。排好时间轴，导出 MP4。', image: promoStill('storyboard'), imageAlt: '分镜表里四个镜头都已出片' },
     ],
     installTip: 'macOS：第一次打开被拦时，到「系统设置 → 隐私与安全性」点「仍要打开」。Windows：提示风险时点「更多信息 → 仍要运行」。',
     faqTitle: '常见问题',
@@ -333,9 +335,9 @@ const english = {
     lede: 'Four steps. The only thing to prepare is one provider key — step two tells you where to get it.',
     steps: [
       { id: 'install', label: 'Install', title: 'Download the build for your computer', description: 'The installers are not code-signed yet, so the first launch gets a warning. Here’s how to get past it.' },
-      { id: 'connect', label: 'Connect', title: 'Connect a model with one key', description: 'Open Settings → Models, pick APIMart or Kie.ai, and paste the key from their site — the common image, video and chat models are ready. You can also add your own relay or local ComfyUI, or click “Let AI connect it for me” and hand it to Claude Code or Codex.', image: '/assets/promo-0.22/still-newmodel.jpg', imageAlt: 'The “Let AI connect it for me” card in settings' },
-      { id: 'ask', label: 'Ask', title: 'Say what you want to make', description: 'Create a project and tell the agent panel on the right, in plain words: what, how many shots, roughly how long. Start with the default Auto-edit level — it edits documents and the timeline without bothering you, and asks before any paid generation.', image: '/assets/promo-0.22/still-agent.jpg', imageAlt: 'The agent put four keyframes on the canvas' },
-      { id: 'export', label: 'Export', title: 'Keep the good takes, arrange, export', description: 'For a shot you don’t like, change the prompt or the model in the storyboard and generate again; lock a reference card to keep a character consistent. Arrange the timeline and export MP4.', image: '/assets/promo-0.22/still-storyboard.jpg', imageAlt: 'All four shots generated in the storyboard' },
+      { id: 'connect', label: 'Connect', title: 'Connect a model with one key', description: 'Open Settings → Models, pick APIMart or Kie.ai, and paste the key from their site — the common image, video and chat models are ready. You can also add your own relay or local ComfyUI, or click “Let AI connect it for me” and hand it to Claude Code or Codex.', image: promoStill('newmodel'), imageAlt: 'The “Let AI connect it for me” card in settings' },
+      { id: 'ask', label: 'Ask', title: 'Say what you want to make', description: 'Create a project and tell the agent panel on the right, in plain words: what, how many shots, roughly how long. Start with the default Auto-edit level — it edits documents and the timeline without bothering you, and asks before any paid generation.', image: promoStill('agent'), imageAlt: 'The agent put four keyframes on the canvas' },
+      { id: 'export', label: 'Export', title: 'Keep the good takes, arrange, export', description: 'For a shot you don’t like, change the prompt or the model in the storyboard and generate again; lock a reference card to keep a character consistent. Arrange the timeline and export MP4.', image: promoStill('storyboard'), imageAlt: 'All four shots generated in the storyboard' },
     ],
     installTip: 'macOS: if the first launch is blocked, open System Settings → Privacy & Security and click Open Anyway. Windows: on the SmartScreen prompt choose More info → Run anyway.',
     faqTitle: 'FAQ',
