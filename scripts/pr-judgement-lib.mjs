@@ -469,15 +469,14 @@ export function checkRoutingEvidence(body, categoryIds, table = loadRoutingTable
   const manualFull = manualFullEvidence(categoryIds, table)
   const manualNote = manualFull.length ? [`· 手动全量跑覆盖（PR 正文不要求）：${manualFull.map((item) => item.id).join('、')}`] : []
   if (required.length === 0) return { ok: true, lines: ['· 验收证据：没有类别要求证据', ...manualNote], gaps: [] }
-  const section = extractSection(body, EVIDENCE_SECTION)
-  const sectionLines = (section ?? '').split('\n').filter((line) => line.trim())
+  const sectionLines = (extractSection(body, EVIDENCE_SECTION) ?? '').split('\n').filter((line) => line.trim())
   const missing = []
   const bad = []
   const gaps = []
   const perfReasons = []
   const paidReasons = []
   const upgradeReasons = []
-  const paidNotes = []
+  const evidenceNotes = []
   let provided = 0
   let unverifiedCount = 0
   for (const item of required) {
@@ -500,7 +499,8 @@ export function checkRoutingEvidence(body, categoryIds, table = loadRoutingTable
       if (item.id === UPGRADE_PATH_EVIDENCE_ID) upgradeReasons.push(...verdicts.map((verdict) => verdict.reason).filter(Boolean))
       continue
     }
-    if (paidStrict && item.id === PAID_SAMPLE_EVIDENCE_ID && good.waived) paidNotes.push(`⚠ ${PAID_SAMPLE_EVIDENCE_ID}：协调豁免——${good.reason}（没有真付费抽检；豁免理由请协调会话合并前再看一眼）`)
+    if (item.id === PERF_EVIDENCE_ID && good.baselineStatus) evidenceNotes.push(`ℹ ${PERF_EVIDENCE_ID}：${good.id}（${good.baselineStatus}）`)
+    if (paidStrict && item.id === PAID_SAMPLE_EVIDENCE_ID && good.waived) evidenceNotes.push(`⚠ ${PAID_SAMPLE_EVIDENCE_ID}：协调豁免——${good.reason}（没有真付费抽检；豁免理由请协调会话合并前再看一眼）`)
     provided += 1
     if (good.unverified) {
       unverifiedCount += 1
@@ -526,8 +526,7 @@ export function checkRoutingEvidence(body, categoryIds, table = loadRoutingTable
     lines.push(`✅ 验收证据：${required.length} 项都有条目（实证 ${provided - unverifiedCount}，未验证 ${unverifiedCount}）`)
   }
   for (const gap of gaps) lines.push(`⚠ 缺工具：${gap.id}（${gap.label}）——${gap.toolRef}`)
-  lines.push(...paidNotes)
-  lines.push(...manualNote)
+  lines.push(...evidenceNotes, ...manualNote)
   return { ok, lines, gaps }
 }
 

@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { parseArgs } from 'node:util'
-import { readNodeMetricRuns } from '../../scripts/perf-scenarios-lib.mjs'
+import { currentPerfMachine, readNodeMetricRuns } from '../../scripts/perf-scenarios-lib.mjs'
 
 try {
   const { values, positionals } = parseArgs({ options: { instrument: { type: 'string' }, runs: { type: 'string' }, out: { type: 'string' } }, allowPositionals: true })
@@ -22,6 +22,8 @@ try {
   try { payload = JSON.parse(fs.readFileSync(output, 'utf8')) }
   catch (error) { throw new Error(`Invalid instrument JSON: ${error.message}`, { cause: error }) }
   readNodeMetricRuns(payload, Object.keys(payload.metrics ?? {}), runs)
+  const machine = currentPerfMachine()
+  if (payload.machine !== machine) fs.writeFileSync(output, `${JSON.stringify({ ...payload, machine }, null, 2)}\n`)
 } catch (error) {
   console.error(error.message)
   process.exitCode = 1

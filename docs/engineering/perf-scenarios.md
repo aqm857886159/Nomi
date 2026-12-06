@@ -60,7 +60,7 @@
    - `tests/perf/canvas-scale-bench.mjs`：画布手势的帧间隔 / 长任务（拖动、框选、缩放、平移），可选规模 `--scales`、场景 `--scenarios`；
      工作台场景（`tests/perf/canvas-scale/workbenchScenarios.mjs`，点名才跑）：点一下到界面到位的 `response`（选中出生成框、连续新建、切阶段、画布 ⇄ 列表、长文打字）、时间轴播放 / 拖动、后台在忙时平移（生成中 / Agent 流式，另记主进程往返 `mainRoundTripMax`）。「操作 → 界面到位」的计时器只有一个：`tests/perf/canvas-scale/responseTimer.mjs`；
    - `tests/ux/project-open-stages.e2e.mjs`：打开项目分阶段计时；`--library-projects N` 另量「回项目库 → N+1 张卡到位」；
-   - 其余量具（`tests/ux/windows-freeze-sweep.walk.mjs`、`tests/ux/canvas-real-suite.mjs`）要用时，先在 `scripts/perf-scenarios-lib.mjs` 的 `DRIVERS` 里补它的参数拼法和读结果（几行），再登记场景。
+   - 其余量具（`tests/ux/windows-freeze-sweep.walk.mjs`、`tests/ux/canvas-real-suite.mjs`）要用时，先在 `scripts/perf-scenarios-drivers.mjs` 的 `DRIVERS` 里补它的参数拼法和读结果（几行），再登记场景。
 2. 新建 `tests/perf/scenarios/<id>.json`（id 小写字母数字加连字符，文件名同 id）：
 
 ```json
@@ -112,7 +112,11 @@ pnpm run perf:scenarios -- --measure-only --out perf-<机器>.json   # 只量不
 
 Windows 上 `pnpm run perf:scenarios` 外面那层 `python3 scripts/with-gates-lock.py` 可能撞上应用商店的 `python3` 别名（退出 49、一行输出都没有，见 `docs/lessons/windows-agent-toolchain-traps.md` 第 4 条）；直接用 `node scripts/perf-scenarios.mjs <同样的参数>`。
 
-窗口在屏幕外、只用临时目录、不连真实资料（量具自己保证）。判定：中位数 > 预算 = `over-budget`（登记了欠账、且没比欠账基线差 >20% 的判 `known-debt`，不算失败）；中位数比基线差 >20% = `regression`（基线标了 `noisy` 只提示）；没采到数据 = `no-data`；待测场景 = `pending`（跳过）。`over-budget` / `regression` / `no-data` 让命令退出码为 1。
+窗口在屏幕外，只用临时目录。量具、统一报告和每条场景结果都记录采样机器，例如 `darwin arm64 Apple M5 x10 / 16GB`。PR 复核读结果记录的 `machine`，旧报告读顶层 `machine`。
+
+- 采样机与 `baseline.machine` 相同时，按登记的统计层级比基线。变差超过 20% 判 `regression`，噪声基线只提示。登记了欠账的场景仍按原棘轮判 `known-debt` 或 `regression`。
+- 机器不同、任一方缺机器串或场景还没有基线时，报告 `no-same-machine-baseline`，这一轮只能说明是否达到绝对预算。欠账豁免和还清欠账都需要同机证据。
+- 任何机器都检查主预算及适用的 p95 尾部预算。超限仍判 `over-budget`，同时缺同机基线时在 `verdict.baselineStatus` 保留原因。缺数据判 `no-data`，待测场景跳过并记为 `pending`。`over-budget`、`regression`、`no-data` 的命令退出码为 1。
 
 诊断腿（定根因用，数字不进基线）：`--diag-out <目录>`（canvas-scale-bench、project-open-stages、document-switch-bench 都认）在第一个计数样本的窗口里抓 CDP trace、渲染 / 主进程 CPU profile、IPC 计时、store 写、合成层（`tests/perf/canvas-scale/diagnostics.mjs`）；读法 `node tests/perf/canvas-scale/profileReport.mjs <x.cpuprofile|x.trace.json>`（渲染层先 `npx vite build --mode production --sourcemap` 才能还原到源文件）。trace 一次几十 MB，目录放在空间够的盘上。
 
@@ -191,7 +195,7 @@ node scripts/perf-scenarios.mjs --measure-only --out perf-$(node -p "process.pla
 - **样本数够、数字有限**：主指标 `runs` ≥ 5；median / p95 必须是有限数（null / NaN / Infinity 红）。
 - **正文数字要和原始结果对上**（误差 0.1）：正文自己写一行数字不算数。
 - **按声明的层级和适用的预算判**：见上面「预算比哪个统计层级」；p95 声明的场景比 p95，response 类另判 p95 尾部预算。
-- **旧欠账**只对登记了 `budgetDebt` 的存量场景放行（棘轮照旧）；待测（pending）不是欠账，不放行。
+- **旧欠账**只对有同机证据且登记了 `budgetDebt` 的存量场景放行（棘轮照旧）；待测（pending）不是欠账，不放行。
 - 「不适用：理由」照旧，不要求原始结果。
 
 - **场景文件默认全拦、白名单放行**（2026-10-22）：场景文件按 base 与 head 的整份规范化内容对比；白名单（PR 可以自己改）只有 `feature` / `scale` / `group` 描述字段和 `baseline` 的 `machine` / `date` / `commit`，**其余任何差异**（预算、统计层级、尾部预算、主指标、预算状态、欠账 / 噪声、基线的 median / p95 / runs、待测状态、量具与参数、`budgetBasis`、以后新加的字段、整个文件被删、PR 新增的场景）判定一律用 base 的值，要用 PR 自己的值得协调确认（`node scripts/coord-approve.mjs --pr <号> --perf <场景 id>`，哈希绑整份规范化内容）。`merge-preflight` 没有记录红，CI 只提示「待协调确认」。机制见 `delivery-and-review.md` 的「协调确认记录」。基线刷新的批量确认是后续跟进。
