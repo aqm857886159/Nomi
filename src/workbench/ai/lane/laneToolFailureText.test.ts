@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { enAgentToolFailure, zhAgentToolFailure } from '../../../i18n/locales/agentToolFailure'
 import { laneToolFailureOf, type LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
-import { GENERATION_PROBLEM_CODE_LIST, type GenerationProblem } from '../../../../electron/shared/generationProblem'
+import { type GenerationProblem } from '../../../../electron/shared/generationProblem'
+import { GENERATION_PROBLEM_CODE_LIST } from '../../../../electron/shared/observability/errorTaxonomy'
 import { laneToolFailureDetail, laneToolFailureSummary } from './laneToolFailureText'
 
 // 用真词典插值（不是 key 回显）：钉住的是创作者真正读到的那句话由哪几块拼成，zh / en 两轨。

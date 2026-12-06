@@ -7,12 +7,12 @@
   "fact_kind": "value-object",
   "migration_status": "converged",
   "owner": {
-    "path": "electron/shared/nomiErrorCodes.ts",
+    "path": "electron/shared/observability/errorTaxonomy.ts",
     "symbol": "NomiErrorCode"
   },
   "write_api": [
     {
-      "path": "electron/shared/nomiErrorCodes.ts",
+      "path": "electron/shared/observability/errorTaxonomy.ts",
       "symbol": "NomiErrorCode"
     },
     {

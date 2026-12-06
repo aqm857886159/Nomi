@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { LANE_IPC_CHANNELS, type LaneWorkspaceHandle, type LaneWorkspaceProjection } from '../shared/agentLane/laneContracts'
-import { LANE_ERROR_CODES } from '../shared/agentLane/laneErrorCodes'
+import { LANE_ERROR_CODES } from '../shared/observability/errorTaxonomy'
 
 const ipc = vi.hoisted(() => ({ handlers: new Map<string, (...args: unknown[]) => unknown>() }))
 vi.mock('electron', () => ({ ipcMain: {

@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { decideGenerationFailure, formatTaskFailureMessage } from './generationFailure'
+import { decideProblem } from './observability/errorTaxonomy'
+import { formatTaskFailureMessage } from './generationFailureWire'
+import { readGenerationFailureEvidence } from './generationFailureDetect'
 import { encodeStructuredErrorMessage } from './vendorFailure'
 
 const refusal = '你的请求未通过内容安全审核，请调整提示词或输入素材后重试。'
 const input = { category: 'input', httpStatus: 400, vendorKey: 'example' }
-const decide = (message: string) => decideGenerationFailure({ message, locale: 'zh-CN' })
+const decide = (message: string) => decideProblem(readGenerationFailureEvidence({ message, locale: 'zh-CN' }))
 
 const requestRefusalMatrix = {
   savedText: refusal,

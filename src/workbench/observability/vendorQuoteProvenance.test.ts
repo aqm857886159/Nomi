@@ -8,7 +8,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
 import { classifyGenerationError } from './classifyError'
 import { providerFailureIsUnclassified, providerFailureText, takeUnclassifiedProviderFailures } from '../ai/lane/laneCommandFailure'
-import { decideGenerationFailure, formatTaskFailureMessage } from '../../../electron/shared/generationFailure'
+import { decideProblem } from '../../../electron/shared/observability/errorTaxonomy'
+import { formatTaskFailureMessage } from '../../../electron/shared/generationFailureWire'
+import { readGenerationFailureEvidence } from '../../../electron/shared/generationFailureDetect'
 import { encodeVendorErrorMessage, requestJson, VendorRequestError } from '../../../electron/vendor/vendorHttp'
 import { describeAgentError } from '../../../electron/ai/agentError'
 import { modelCallFailure } from '../../../electron/ai/runtimeVendorError'
@@ -193,14 +195,14 @@ describe('服务商回复里的诊断和业务说明', () => {
   })
 
   it.each(['ServiceUnavailableError', 'Service Unavailable', '503 Service Unavailable', 'Bad Gateway', 'Gateway Timeout'])('没有状态码也没有瞬时标记的 %s 按服务端失败处理', message => {
-    const decision = decideGenerationFailure({ message, locale: 'en', transient: false })
+    const decision = decideProblem(readGenerationFailureEvidence({ message, locale: 'en', transient: false }))
     expect(decision).toMatchObject({ kind: 'server', reason: { key: 'generationCommon.observability.error.server.reason' }, raw: message })
     expect(decision.providerMessage).toBeUndefined()
   })
 
   it.each(['RenderPipelineException', 'RENDER_BACKEND_FAULT', 'com.vendor.RenderPipelineException',
     'io.grpc.StatusRuntimeException', '{"code":500}', 'TypeError: Failed to render\n  at render (worker.js:4:2)'])('无来源的 %s 只留在技术详情', message => {
-    const decision = decideGenerationFailure({ message, locale: 'en' })
+    const decision = decideProblem(readGenerationFailureEvidence({ message, locale: 'en' }))
     expect(decision).toMatchObject({ kind: 'unknown', reason: { key: 'generationCommon.observability.error.unknown.reason' }, raw: message })
   })
 })
@@ -224,7 +226,7 @@ describe('审查回归：业务动作、技术详情和 Agent 未分类日志', 
 
   it('旧节点保留服务地区限制和下一步', () => {
     const message = 'Service unavailable in your region. Select a different region.'
-    expect(decideGenerationFailure({ message, locale: 'en' })).toMatchObject({ kind: 'unknown', reason: { text: message } })
+    expect(decideProblem(readGenerationFailureEvidence({ message, locale: 'en' }))).toMatchObject({ kind: 'unknown', reason: { text: message } })
   })
 
   it.each([stack, stack.replace(/\s+/g, ' '), 'com.vendor.RenderPipelineException'])(

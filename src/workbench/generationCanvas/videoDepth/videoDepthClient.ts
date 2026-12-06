@@ -12,9 +12,9 @@ import {
   estimateVideoDepthEtaSeconds,
   initialVideoDepthRunState,
   nextVideoDepthRunState,
-  type VideoDepthErrorCode,
   type VideoDepthRunState,
 } from '../../../../electron/shared/canvas/videoDepthRun'
+import type { VideoDepthErrorCode } from '../../../../electron/shared/observability/errorTaxonomy'
 import { VIDEO_DEPTH_RECIPE } from '../../../../electron/shared/canvas/videoDepth'
 import { runVideoDepthBatches } from './videoDepthBatchRunner'
 import {

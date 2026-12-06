@@ -1,3 +1,5 @@
+import { GENERATION_PROBLEM_CODE_LIST, type GenerationProblemCode } from "./observability/errorTaxonomy";
+
 /**
  * 生成入参被拒时的**闭合原因**（2026-11-08，`docs/plan/2026-11-08-generation-request-chain.md` S1）。
  *
@@ -16,33 +18,10 @@
  * 不走 HTTP 媒体类型——这里没有 HTTP。`next` 是**我们自己的**闭合动作词表：同一个码在不同事实下下一步不同
  * （`unknown_model` 有最近的就换成它，没有就去 list_models 里挑）。
  *
- * 本文件**一个运行时依赖都没有**：渲染层要 import 码表和读回函数，理由与 `laneToolFailureEnvelope.ts` 逐字相同（#614 白屏）。
+ * 码表来自 errorTaxonomy；共享解码器可由主进程和渲染层直接使用。
  */
 
-/**
- * 闭合码表。加码 = 改这里 + 面板 zh / en 各一句 + 模型正文一句。后两处都是穷尽 `switch`
- * （`laneToolFailureText.problemSentence`、下面的 `generationProblemModelText`）：漏写一句类型检查就红；遥测自动认得。
- */
-export const GENERATION_PROBLEM_CODE_LIST = [
-  /** 调用里点了名的模型在目录里不存在。带 `nearest`（目录里最接近的那一个）。 */
-  "unknown_model",
-  /** 没点名，也没有可用的默认模型。带 `media`（缺的是图片还是视频的默认）。 */
-  "no_default_model",
-  /** 这个模型没有要的这种模式。带 `allowed`（它有的模式）。 */
-  "mode_not_in_model",
-  /** 这个模式出不了要的比例。带 `allowed`；没有 `allowed` = 这个模式根本没有比例可选。 */
-  "ratio_not_in_mode",
-  /** 时长不在这个模式的档里。带 `min` / `max` 或 `allowed`；都没有 = 这个模式不收时长。 */
-  "duration_not_in_mode",
-  /** 参考素材超过这个模式的上限。带 `max`。 */
-  "reference_over_capacity",
-  /** 这个模式不接这种参考用途。带 `allowed`。 */
-  "reference_role_not_in_mode",
-  /** 其它入参值不允许（字段级问题见失败信封的 `issues`）。 */
-  "parameter_not_allowed",
-] as const;
-
-export type GenerationProblemCode = (typeof GENERATION_PROBLEM_CODE_LIST)[number];
+export type { GenerationProblemCode } from "./observability/errorTaxonomy";
 
 const CODES: ReadonlySet<string> = new Set(GENERATION_PROBLEM_CODE_LIST);
 

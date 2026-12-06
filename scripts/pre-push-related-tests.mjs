@@ -24,6 +24,8 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { gitPaths } from './lib/gitPaths.mjs'
+import { loadTypeScript } from './lib/moduleReferences.mjs'
+import { resolveRelative } from './lib/scanGuardDetect.mjs'
 
 /** 触发：改动里有这些根目录下的源码（含测试）。纯文档、配置不触发。 */
 export const SOURCE_FILE = /^(?:src|electron|evals|scripts|tests)\/.*\.(?:[cm]?[jt]sx?)$/
@@ -122,6 +124,18 @@ function gitLines(root, args) {
 
 const isTestFile = (file) => NODE_TEST_FILE.test(file) || VITEST_TEST_FILE.test(file)
 
+function importsChangedTypeScript(file, source, changedModules, root) {
+  const ts = loadTypeScript()
+  const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS)
+  return ast.statements.some((statement) => {
+    if (!ts.isImportDeclaration(statement)) return false
+    const bindings = statement.importClause?.namedBindings
+    const spec = statement.moduleSpecifier.text
+    return bindings && ts.isNamedImports(bindings) && bindings.elements.length > 0
+      && spec?.startsWith('.') && changedModules.has(resolveRelative(file, spec, root))
+  })
+}
+
 /**
  * 选相关单测。files = 改动路径（origin/main...HEAD）；exclude = 已经由别的门岗跑的测试文件（不重复）。
  * 返回 { vitest: [...], node: [...], skipped: [{ file, reason }], truncated: n }；没有源码改动 → 全空。
@@ -168,16 +182,30 @@ export function relatedTests(files, { root, exclude = new Set(), maxFiles = MAX_
     for (const hit of [...hits].sort()) add(hit, changedDirs.has(path.posix.dirname(hit)) ? 2 : 3)
   }
 
+  return selectRunnableTests(ordered, sources, { root, exclude, maxFiles })
+}
+
+function selectRunnableTests(ordered, sources, { root, exclude, maxFiles }) {
+  const changed = new Set(sources)
+  const changedModules = new Set(sources.filter((file) => /\.[cm]?tsx?$/.test(file)))
+  const changedTests = []
+  const namedImporters = []
+  const remaining = []
   const skipped = []
   const browser = []
-  const picked = []
   for (const [file] of [...ordered.entries()].sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]))) {
     if (exclude.has(file)) continue
     if (file in SLOW_TEST_FILES) { skipped.push({ file, reason: SLOW_TEST_FILES[file] }); continue }
     if (!fs.existsSync(path.join(root, file))) continue // 改动里被删掉的测试
-    if (startsBrowser(fs.readFileSync(path.join(root, file), 'utf8'))) { browser.push(file); continue } // 起浏览器的只在 CI 跑
-    picked.push(file)
+    const source = fs.readFileSync(path.join(root, file), 'utf8')
+    if (startsBrowser(source)) { browser.push(file); continue }
+    if (changed.has(file)) changedTests.push(file)
+    // tsc does not check MJS test imports. Give direct consumers the next slots when the cap is in play.
+    else if (ordered.size > maxFiles && changedModules.size && file.endsWith('.mjs')
+      && importsChangedTypeScript(file, source, changedModules, root)) namedImporters.push(file)
+    else remaining.push(file)
   }
+  const picked = [...changedTests, ...namedImporters, ...remaining]
   const kept = picked.slice(0, maxFiles)
   return {
     vitest: kept.filter((file) => VITEST_TEST_FILE.test(file)),

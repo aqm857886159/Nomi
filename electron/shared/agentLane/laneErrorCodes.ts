@@ -21,67 +21,7 @@
 // 穿透 IPC rejection）；这份管**对话域**里 lane 命令的成败（桥的返回值本来就是结构化对象，
 // 不需要往字符串里塞标记）。两者都不做「按人话子串分类」。
 
-/**
- * lane 命令可能失败的全部原因。**新增一种失败必须在这里加一个码**，并在
- * `src/i18n/locales/agentLaneError.ts` 里给出两种语言的文案 + `LANE_ERROR_TEXT_KEY` 的整键
- * ——少一样 `check:error-surface` 当场红。
- *
- * 键表住渲染层而不是这里，是因为**整键字面量**才是死键门岗认的精确引用：
- * 在这边拼 `agentLaneError.${code}` 会被判成「覆盖整个命名空间的动态前缀」，
- * 那等于主动放弃整个命名空间的死键检测（`scripts/check-i18n-dead-keys.ts` 的判据）。
- *
- * 码的形状（`agent_lane_*` / `project_*`）与主进程既有的 throw 字面量一致，因此
- * `laneErrorCodeOf` 认得出它们，不需要把几十处 throw 全改一遍。
- */
-export const LANE_ERROR_CODES = [
-  /** 这个构建没有把 lane 桥暴露给渲染层（浏览器实验室 / 未打包）。 */
-  'agent_lane_bridge_absent',
-  /** 这个窗口没有打开的对话——命令无处可去。 */
-  'agent_lane_closed',
-  /** 整条 lane IPC 已随 app 退出注销。 */
-  'agent_lane_disposed',
-  /** 对话正在开/关的中途；命令没有确定的归属。 */
-  'agent_lane_opening',
-  /** 另一个窗口正持有这个项目的对话。 */
-  'agent_lane_owner_mismatch',
-  /** 命令说的那条对话已经被换掉/关掉了（切项目、切对话）。 */
-  'agent_lane_workspace_stale',
-  /** 过桥的命令本身解不出来（形状/长度/字符集）。 */
-  'agent_lane_invalid_command',
-  /** 同一个 requestId 的单发请求已经在跑。 */
-  'agent_lane_request_duplicate',
-  /** 模型侧回了 error 但没给任何可读原因。 */
-  'agent_lane_provider_error',
-  /** 本地没有可用的文本模型。 */
-  'agent_lane_model_unconfigured',
-  /** 这条消息引用的技能已经不在了。 */
-  'agent_skill_unavailable',
-  'agent_skill_version_changed',
-  'agent_lane_input_reference_invalid',
-  /** Stop cancelled this input before pi accepted it. The unsent draft remains editable. */
-  'agent_lane_input_cancelled',
-  'agent_lane_original_media_unavailable',
-  /** 项目身份在命令飞行途中变了（切项目/重新绑定）。 */
-  'project_binding_stale',
-  /** 拿不到项目目录。 */
-  'project_identity_unavailable',
-  /** 项目 Agent 这一侧整体不可用。 */
-  'project_agent_unavailable',
-  /** 面板点进了一条盘上已经没有的对话（列表过期）。 */
-  'agent_lane_conversation_missing',
-  /** 「新建对话」撞上同名的一条——静默打开旧的会让他以为自己在白纸上开始。 */
-  'agent_lane_conversation_exists',
-  /** 要删的正是当前这条。 */
-  'agent_lane_conversation_in_use',
-  /** 这一轮还在跑，换模型得先停。 */
-  'agent_lane_busy_running',
-  /** 答的那张审批卡已经不在等了（切走/超时/已答过）。 */
-  'agent_lane_approval_missing',
-  /** 兜底：没被上面任何一条认领的失败。**它的诊断串不是给用户看的**。 */
-  'agent_lane_execute_failed',
-] as const
-
-export type LaneErrorCode = (typeof LANE_ERROR_CODES)[number]
+import { LANE_ERROR_CODES, type LaneErrorCode } from "../observability/errorTaxonomy";
 
 const CODE_SET: ReadonlySet<string> = new Set(LANE_ERROR_CODES)
 

@@ -5,7 +5,7 @@ import { canvasRunIdFor } from "../productionRun/canvasShotRunIndex";
 import { envelopeRefFor } from "../productionRun/productionGenerationBinding";
 import { SubmissionNotDispatchedError } from "../productionRun/submissionOutbox";
 import { VendorRequestError } from "../vendor/vendorHttp";
-import { isOpenGenerationRefusal } from "../shared/generationFailure";
+import { isOpenGenerationRefusal } from "../shared/generationFailureDetect";
 import { createRunObservationDrivers } from "./appIntegrationRunObservation";
 import { CANVAS_TEST_PROJECT as projectId, setupCanvasShots } from "./canvasShotTestUtils";
 import { buildWorld } from "../../tests/world";

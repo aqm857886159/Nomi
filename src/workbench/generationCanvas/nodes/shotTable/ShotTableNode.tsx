@@ -7,6 +7,7 @@ import { IconTable } from '@tabler/icons-react'
 import { WorkbenchMenu, promptDialog } from '../../../../design'
 import { cn } from '../../../../utils/cn'
 import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
+import { selectStableCanvasNodes } from '../../store/canvasNodeProjection'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { readShotTable, type ShotTableColumn } from '../../../../../electron/shared/canvas/shotTable'
 import { selectShotTableRows, shotTableTotalSeconds } from './selectShotTableRows'
@@ -36,7 +37,7 @@ function ShotTableContent({ node: rawNode, selected, readOnly = false, flowDensi
   const isMultiSelectActive = useGenerationCanvasStore(state => selected && state.selectedNodeIds.length > 1)
   const { t } = useTranslation()
   const table = React.useMemo(() => readShotTable(node.meta), [node.meta])
-  const nodes = useGenerationCanvasStore(state => state.nodes)
+  const nodes = useGenerationCanvasStore(selectStableCanvasNodes)
   // 画布外的宿主（设计实验室样张）没有视口，也就没有缩放——按 1 档算。
   // 画布内的档位由 FlowShotTable 从 React Flow 的 transform 订阅（唯一真相）。
   const zoomDensity = shotTableDensityForZoom(1)

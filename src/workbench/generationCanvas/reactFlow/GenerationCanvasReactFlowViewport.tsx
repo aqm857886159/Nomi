@@ -38,7 +38,6 @@ import { CANVAS_LAYER_CSS_VARS } from './canvasLayerOrder'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { selectSelectedContactSheetCount } from '../components/useCanvasGroupActions'
-import { overlayCanvasDragDraft } from './canvasDragDraft'
 import { useGenerationCanvasReactFlowProjection, type CanvasFlowProjectionInput } from './useGenerationCanvasReactFlowProjection'
 
 type GenerationCanvasReactFlowViewportProps = {
@@ -46,8 +45,6 @@ type GenerationCanvasReactFlowViewportProps = {
   projection: CanvasFlowProjectionInput
   /** 本分类的节点（选区外接框用）。 */
   categoryNodes: readonly GenerationCanvasNode[]
-  /** 拖动草稿（壳持有）：拖动中投影变了，把草稿位置叠回去，别让卡跳回拖动前。 */
-  dragDraft: { draggingRef: React.MutableRefObject<boolean>; dragDraftNodesRef: React.MutableRefObject<GenerationFlowNode[]> }
   /** 回写给壳：最近一次投影出来的节点（壳的拖动 / 取消回调在事件里读它，不靠订阅）。 */
   projectedFlowNodesRef: React.MutableRefObject<GenerationFlowNode[]>
   viewport: Viewport
@@ -121,7 +118,6 @@ function CanvasNodeProjectionSync({
 export function GenerationCanvasReactFlowViewport({
   projection,
   categoryNodes,
-  dragDraft,
   projectedFlowNodesRef,
   viewport,
   stageSize,
@@ -171,13 +167,8 @@ export function GenerationCanvasReactFlowViewport({
   // 选区只在这一层订阅（React Flow 性能指南：别让画布父层订阅会频繁变的状态）：选中一张卡，重渲的是视口层，不是整个画布壳。
   const selectedNodeIds = useGenerationCanvasStore((state) => state.selectedNodeIds)
   const contactSheetCount = useGenerationCanvasStore(selectSelectedContactSheetCount)
-  const { flowNodes: projectedFlowNodes, flowEdges } = useGenerationCanvasReactFlowProjection({ ...projection, selectedNodeIds })
-  React.useLayoutEffect(() => { projectedFlowNodesRef.current = projectedFlowNodes }, [projectedFlowNodes, projectedFlowNodesRef])
-  const { draggingRef, dragDraftNodesRef } = dragDraft
-  const flowNodes = React.useMemo(() => {
-    if (!draggingRef.current || dragDraftNodesRef.current.length === 0) return projectedFlowNodes
-    return overlayCanvasDragDraft(projectedFlowNodes, dragDraftNodesRef.current)
-  }, [dragDraftNodesRef, draggingRef, projectedFlowNodes])
+  const { flowNodes, flowEdges } = useGenerationCanvasReactFlowProjection({ ...projection, selectedNodeIds })
+  React.useLayoutEffect(() => { projectedFlowNodesRef.current = flowNodes }, [flowNodes, projectedFlowNodesRef])
   // 浮条只在多选时出现，外接框也只在那时算。
   const selectedBounds = React.useMemo(
     () => (selectedNodeIds.length > 1 ? getSelectedBounds(categoryNodes, selectedNodeIds) : null),

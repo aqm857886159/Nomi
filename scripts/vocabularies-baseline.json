@@ -746,7 +746,7 @@
         "project_identity_unavailable"
       ],
       "reason": "Canonical lane error codes shared by IPC and renderer translations, including cancelled admissions, invalid original-input references, unavailable replay media and changed skill versions. Consumers import this owner.",
-      "site": "electron/shared/agentLane/laneErrorCodes.ts::variable:LANE_ERROR_CODES/as-const"
+      "site": "electron/shared/observability/errorTaxonomyDomains.ts::variable:LANE_ERROR_CODES/as-const"
     },
     {
       "members": [

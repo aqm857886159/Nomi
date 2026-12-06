@@ -38,6 +38,7 @@ export const GATE_INPUTS = Object.freeze({
   'check:store-lifetime': { roots: ['src'], exts: ['ts', 'tsx'], files: [], entries: ['scripts/check-store-lifetime.mjs'] },
   // check-icon-semantics.mjs：src / electron 下的 .tsx（图标用法）与词典；基线 icon-semantics-baseline.json；设计系统文档里的图标登记表
   'check:icon-semantics': { roots: ['src', 'electron'], exts: ['ts', 'tsx'], files: ['scripts/icon-semantics-baseline.json', 'scripts/design-bypass-baseline.json', 'docs/design/nomi-design-system.md'], entries: ['scripts/check-icon-semantics.mjs'] },
+  'check:error-registries': { roots: ['src', 'electron'], exts: [...SOURCE_EXTS, 'js', 'jsx', 'mjs', 'cjs'], files: [], entries: ['scripts/check-error-registries.mjs'] },
   // check-error-surface.mjs：错误码词表、翻译与键映射，扫 src / electron
   'check:error-surface': { roots: ['src','electron'], exts: ['ts','tsx'], files: ['scripts/error-surface-baseline.json'], entries: ['scripts/check-error-surface.mjs'] },
   // check-heavy-path.mjs：src / electron 下非测试 ts 源

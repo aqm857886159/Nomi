@@ -166,7 +166,7 @@ async function readScrubbedPrefix(clonedResponse, limit = RESPONSE_SNIPPET_LIMIT
   return scrubUrlText(text).slice(0, limit)
 }
 
-/** 200 JSON 是否携带错误信封（只做结构识别：语义归类唯一归产品 decideGenerationFailure）。 */
+/** 200 JSON 是否携带错误信封（只做结构识别：语义归类唯一归产品 decideProblem）。 */
 function hasJsonErrorEnvelope(text) {
   try {
     const parsed = JSON.parse(String(text || '').trim())

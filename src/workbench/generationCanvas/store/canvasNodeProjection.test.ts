@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // Class-level test for the off-canvas node subscription boundary (R21 · suspect
 // #1/#4 remediation). Proves the invariant the boundary owns:
 //
@@ -11,7 +12,14 @@
 // still propagates. We drive the REAL store's `moveNode`/`updateNode` so the
 // test tracks the production write path, not a hand-rolled immer stand-in.
 
-import { beforeEach, describe, expect, it } from 'vitest'
+import React, { act, createElement, Profiler } from 'react'
+import { createRoot } from 'react-dom/client'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import ShotTableNode from '../nodes/shotTable/ShotTableNode'
+import DocumentListSidebar from '../../creation/DocumentListSidebar'
+import StoryboardPlanEditor from '../../creation/storyboard/StoryboardPlanEditor'
+import { useDirectorPatchNotices } from '../../ai/v4/useDirectorPatchNotices'
+import { useGenerationListModel } from '../../generation/list/generationListSource'
 import { useGenerationCanvasStore } from './generationCanvasStore'
 import {
   __resetStableCanvasNodesCacheForTests,
@@ -44,6 +52,47 @@ describe('selectStableCanvasNodes — off-canvas subscription boundary', () => {
   beforeEach(() => {
     __resetStableCanvasNodesCacheForTests()
     seed([node('a'), node('b', { position: { x: 300, y: 0 } }), node('c', { position: { x: 0, y: 300 } })])
+  })
+
+  it('off-canvas readers (shot table, document sidebar, director notices, storyboard editor, generation list) do not re-render during moveNode position ticks', async () => {
+    function DirectorNotices() {
+      useDirectorPatchNotices([], [])
+      return null
+    }
+    function GenerationList() {
+      useGenerationListModel()
+      return null
+    }
+
+    const readers = {
+      shotTable: createElement(ShotTableNode, { node: node('table', { kind: 'shot_table' }), selected: false }),
+      sidebar: createElement(DocumentListSidebar),
+      directorNotices: createElement(DirectorNotices),
+      storyboard: createElement(StoryboardPlanEditor, {}),
+      generationList: createElement(GenerationList),
+    }
+    const renders = new Map<string, number>()
+    const root = createRoot(document.createElement('div'))
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    try {
+      await act(() => root.render(createElement(React.Fragment, null,
+        Object.entries(readers).map(([id, reader]) => createElement(Profiler, {
+          key: id, id, onRender: () => renders.set(id, (renders.get(id) ?? 0) + 1),
+        }, reader)),
+      )))
+      const mounted = new Map(renders)
+      expect(mounted.size).toBe(5)
+      for (let tick = 1; tick <= 10; tick++) {
+        await act(() => useGenerationCanvasStore.getState().moveNode('b', { x: 300 + tick, y: tick }, { persist: false, emit: false }))
+      }
+      expect(renders).toEqual(mounted)
+
+      await act(() => useGenerationCanvasStore.getState().updateNode('b', { status: 'running' }, { persist: false, emit: false }))
+      for (const [id, count] of mounted) expect(renders.get(id), id).toBe(count + 1)
+    } finally {
+      await act(() => root.unmount())
+      vi.unstubAllGlobals()
+    }
   })
 
   it('returns an identical reference across a position-only mutation (drag tick)', () => {

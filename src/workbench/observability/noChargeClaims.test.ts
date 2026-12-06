@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { resources } from '../../i18n/resources'
 import { narrateGenerationError } from './narrate'
-import { ERROR_KEY_BY_KIND } from '../../../electron/shared/generationFailure'
+import { GENERATION_REASONS } from '../../../electron/shared/observability/errorTaxonomy'
 
 /**
  * 失败文案不谈钱：现在生成都走中转站，扣没扣钱 Nomi 不知道，界面只说事实（比如「请求还没发出去」）和下一步。
@@ -58,7 +58,7 @@ describe('失败文案目录里不谈钱', () => {
   })
 
   it('失败标题（reason）不附任何「未计费」角标', () => {
-    for (const kind of Object.keys(ERROR_KEY_BY_KIND) as Array<keyof typeof ERROR_KEY_BY_KIND>) {
+    for (const kind of GENERATION_REASONS) {
       const { reason } = narrateGenerationError(kind)
       expect(reason, kind).not.toMatch(NO_CHARGE_CLAIM)
       expect(reason, kind).not.toContain(' · ')

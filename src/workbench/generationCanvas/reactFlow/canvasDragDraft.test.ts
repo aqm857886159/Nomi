@@ -1,12 +1,29 @@
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
-import type { InternalNode, NodeChange, ReactFlowState } from '@xyflow/react'
+import { createElement, type ComponentProps } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { useStoreApi, type InternalNode, type NodeChange, type ReactFlowState } from '@xyflow/react'
+import GenerationCanvasReactFlow from './GenerationCanvasReactFlow'
+import type { GenerationCanvasReactFlowViewport } from './GenerationCanvasReactFlowViewport'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import type { GenerationFlowEdge } from './generationCanvasReactFlowAdapter'
 import type { GenerationFlowNode } from './generationCanvasReactFlowAdapter'
 import {
   applyCanvasDragKernelPositionChanges,
-  applyCanvasDragPositionChanges,
-  overlayCanvasDragDraft,
   restoreCanvasDragKernelOwnership,
 } from './canvasDragDraft'
+
+// Capture the shell's actual gesture callbacks and its provider's live store.
+// The headless viewport supplies the projection that the DOM normally measures.
+type ViewportProps = ComponentProps<typeof GenerationCanvasReactFlowViewport>
+const captureViewport = vi.fn<(props: ViewportProps, store: ReturnType<typeof useStoreApi<GenerationFlowNode, GenerationFlowEdge>>) => void>()
+vi.mock('./GenerationCanvasReactFlowViewport', () => ({
+  GenerationCanvasReactFlowViewport: (props: ViewportProps) => {
+    captureViewport(props, useStoreApi<GenerationFlowNode, GenerationFlowEdge>())
+    return null
+  },
+}))
+vi.mock('./GenerationCanvasReactFlowOverlays', () => ({ GenerationCanvasReactFlowOverlays: () => null }))
 
 function flowNode(id: string, x: number, y = 0): GenerationFlowNode {
   return {
@@ -35,40 +52,38 @@ function flowNode(id: string, x: number, y = 0): GenerationFlowNode {
 }
 
 describe('canvas drag draft', () => {
-  it('keeps the domain nodes and moveNode untouched during position ticks', () => {
-    const storeNodes = [flowNode('a', 10), flowNode('b', 200)]
-    const moveNode = vi.fn()
-    const changes = [{
-      type: 'position',
-      id: 'a',
-      position: { x: 42, y: 18 },
-      dragging: true,
-    }] as NodeChange<GenerationFlowNode>[]
+  it('moves only the Alt preview in the React Flow kernel and removes its temporary ID on release', () => {
+    const original = flowNode('a', 10)
+    const originalPosition = { ...original.position }
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [original.data.generationNode], edges: [], groups: [] })
+    const domainBeforeDrag = useGenerationCanvasStore.getState().nodes
+    renderToStaticMarkup(createElement(GenerationCanvasReactFlow, {}))
+    const [viewport, store] = captureViewport.mock.lastCall!
+    viewport.projectedFlowNodesRef.current = [original]
+    store.getState().setNodes([original])
 
-    const draftNodes = applyCanvasDragPositionChanges(storeNodes, changes)
+    // XYDrag reports the ID of the grabbed original throughout the gesture.
+    const event = { altKey: true, changedTouches: [] } as unknown as TouchEvent
+    viewport.onNodeDragStart(event, original, [original])
+    const copy = store.getState().nodes.find(node => node.id !== original.id)
+    expect(copy).toBeDefined()
+    expect(store.getState().hasDefaultNodes).toBe(false)
+    const position = { x: 42, y: 18 }
+    viewport.onNodesChange([{ type: 'position', id: original.id, position, dragging: true }])
+    const { nodeLookup } = store.getState()
+    expect(nodeLookup.get(copy!.id)?.internals.positionAbsolute).toEqual(position)
+    expect(nodeLookup.get(original.id)?.position).toEqual(originalPosition)
+    expect(useGenerationCanvasStore.getState().nodes).toBe(domainBeforeDrag)
 
-    expect(storeNodes[0].position).toEqual({ x: 10, y: 0 })
-    expect(storeNodes).toEqual([flowNode('a', 10), flowNode('b', 200)])
-    expect(draftNodes[0].position).toEqual({ x: 42, y: 18 })
-    expect(draftNodes[1]).toBe(storeNodes[1])
-    expect(moveNode).not.toHaveBeenCalled()
-  })
-
-  it('overlays only draft node geometry and preserves the other projection identities', () => {
-    const projected = [flowNode('a', 10), flowNode('b', 200), flowNode('c', 400)]
-    const draft = applyCanvasDragPositionChanges(projected, [{
-      type: 'position',
-      id: 'b',
-      position: { x: 230, y: 12 },
-      dragging: true,
-    }] as NodeChange<GenerationFlowNode>[])
-
-    const rendered = overlayCanvasDragDraft(projected, draft)
-
-    expect(rendered[0]).toBe(projected[0])
-    expect(rendered[1]).not.toBe(projected[1])
-    expect(rendered[1].position).toEqual({ x: 230, y: 12 })
-    expect(rendered[2]).toBe(projected[2])
+    const dropped = { ...original, position }
+    viewport.onNodeDragStop(event, dropped, [dropped])
+    const persisted = useGenerationCanvasStore.getState().nodes
+    expect(persisted).toHaveLength(2)
+    expect(persisted.find(node => node.id === original.id)?.position).toEqual(originalPosition)
+    expect(persisted.find(node => node.id !== original.id)).toMatchObject({ position })
+    expect(persisted.some(node => node.id === copy!.id)).toBe(false)
+    expect(store.getState().nodeLookup.has(copy!.id)).toBe(false)
+    expect(store.getState().hasDefaultNodes).toBe(true)
   })
 
   it.each([true, false])('updates only kernel geometry preserving business nodes and existing ownership %s', (ownsNodes) => {

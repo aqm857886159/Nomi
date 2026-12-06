@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import type { LanePart } from '../../../../electron/shared/agentLane/laneContracts'
 import { LANE_RECEIPT_AUTHORITY_NOTE, parseLaneReceiptAuthority } from '../../../../electron/shared/agentLane/laneReceiptAuthority'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { selectStableCanvasNodes } from '../../generationCanvas/store/canvasNodeProjection'
 import { findDirectorPatchNote, type DirectorPatchNoteTarget } from '../../generationCanvas/nodes/director/model/directorPatchNotes'
 import type { V4FlowItem } from './agentPanelV4Types'
 
@@ -56,7 +57,7 @@ function withNotice(item: V4FlowItem, notices: ReadonlyMap<string, string>): V4F
 
 export function useDirectorPatchNotices(flow: readonly V4FlowItem[], parts: readonly LanePart[]): readonly V4FlowItem[] {
   const { t } = useTranslation()
-  const nodes = useGenerationCanvasStore((state) => state.nodes)
+  const nodes = useGenerationCanvasStore(selectStableCanvasNodes)
   return React.useMemo(() => {
     const notices = directorPatchNoticesFor(parts, nodes, t as unknown as Translate)
     return notices.size ? flow.map((item) => withNotice(item, notices)) : flow

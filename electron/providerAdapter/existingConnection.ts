@@ -1,3 +1,4 @@
+import type { ExistingConnectionErrorCode, ModelListFailureKind } from "../shared/observability/errorTaxonomy";
 import type { ApiKeyRecord } from "../catalog/secrets";
 import type {
   AiSdkProviderKind,
@@ -6,7 +7,7 @@ import type {
   Model,
   Vendor,
 } from "../catalog/types";
-import type { ModelListFailureKind, ModelListResult } from "../ai/onboarding/modelListProbe";
+import type { ModelListResult } from "../ai/onboarding/modelListProbe";
 import type { VendorAuthSpec } from "../ai/requestPipeline";
 import { vendorAuthSpec } from "../catalog/vendorAuthSpec";
 import { modelListErrorRedactor, publicModelListUrl } from "../ai/onboarding/modelListSafety";
@@ -15,16 +16,6 @@ import type { ProviderAdapterRun } from "./types";
 import { derivePublishedExecution } from "../shared/modelPublication";
 import { isTerminalAdapterRunStage } from "../shared/contracts/providerAdapterContract";
 
-export type ExistingConnectionErrorCode =
-  | "CONNECTION_NOT_FOUND"
-  | "BASE_URL_MISSING"
-  | "CREDENTIAL_MISSING"
-  | "MODEL_LIST_UNAVAILABLE"
-  | "NO_MODELS_SELECTED"
-  | "RUN_NOT_FOUND"
-  | "RUN_ACTIVE"
-  | "RUN_MODELS_MISSING"
-  | "START_FAILED";
 
 export type ExistingConnectionModel = {
   modelKey: string;

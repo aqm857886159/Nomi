@@ -18,7 +18,7 @@
  * 而它不能把 `agentCapabilities/*` → zod 那条链拖进浏览器 bundle（#614 白屏）。
  */
 import { generationProblemOf, type GenerationProblem } from "../generationProblem";
-import { CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES } from "../surfacePortBinding";
+import { CLOSED_TRAJECTORY_TOOL_FAILURE_CODES } from "../observability/errorTaxonomy";
 
 /**
  * 一条入参问题属于哪一类。面板按它出本地话（「没有这个字段，是不是要写 X」「要填 A、B 之一」……），
@@ -112,58 +112,6 @@ function publicIssueOf(value: unknown): LaneToolPublicIssue[] {
     ...(typeof record.max === "number" ? { max: record.max } : {}),
   }];
 }
-
-/**
- * lane 工具**自己**产出的失败码（不含从域里流过来的传输码）。
- *
- * 传输那一族的唯一值源在 `surfacePortBinding.ts`（C4）；这里只列 lane 工具这一层自有的。
- * 两者合起来就是「面板需要有一句本地话」的闭合集合，由 `check:error-surface` 规则④ 逐条比对。
- *
- * 码不在这个集合里时（域里还有大量更专门的码），面板退到 `unknown` 那一条——
- * 它是本语言的一句人话，**不带码**（码是给排查看的，不是给创作者看的），也**绝不是**模型收到的那段英文散文。
- */
-export const LANE_TOOL_OWN_FAILURE_CODE_LIST = [
-  "tool_arguments_invalid",
-  "tool_execution_failed",
-  "tool_timed_out",
-  "wrong_verb",
-  "generation_surface_unavailable",
-  "task_reference_required",
-  "generation_operation_not_found",
-  "production_run_not_found",
-  "generation_execution_failed",
-  // 与上面那条的区别是**事实**，不是措辞：账本里没有任何一份提交意图落过盘，
-  // 所以「没发起」是可验证的，不是安慰话。分两个码，是因为用户下一步该做的事不一样：
-  // 一个是「改一下再按」，另一个是「先去核对，别再付一次」。
-  "generation_not_started",
-  "generation_provider_unavailable",
-  // 准入层（模型档案）拒收入参的粗码。它不是 lane 自己铸的，但它是 Agent 起草时**最常见**的失败
-  // （11-07 用户反馈「经常参数不合法」）；不在这张表里时面板只能落到兜底那一句。
-  "generation_input_invalid",
-  // 入参边界：同一工具自上次成功以来连败 3 次后又被调用，这一次没执行、这一轮结束（`laneToolInputBoundary.mts`）。
-  "tool_retry_stopped",
-] as const;
-
-export type LaneToolOwnFailureCode = (typeof LANE_TOOL_OWN_FAILURE_CODE_LIST)[number];
-
-/**
- * 反馈包出站轨迹与会话派生允许保留的工具失败闭合码表（P0 隐私硬锁：表外值一律归为 `unknown_tool_failure`，绝不放行自由文本或裸标识符）。
- */
-export const CLOSED_TRAJECTORY_TOOL_FAILURE_CODES: ReadonlySet<string> = new Set<string>([
-  ...CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES,
-  ...LANE_TOOL_OWN_FAILURE_CODE_LIST,
-  "approval_denied_by_policy",
-  "approval_denied_by_user",
-  "tool_cancelled",
-  "surface_authority_denied",
-  "coding_access_denied",
-  "unknown_tool",
-  "question_has_no_one_to_ask",
-  "director_preview_pending",
-  "generation_held_by_user",
-  "tool_failed",
-  "unknown_tool_failure",
-]);
 
 export function isClosedTrajectoryToolFailureCode(value: unknown): value is string {
   return typeof value === "string" && CLOSED_TRAJECTORY_TOOL_FAILURE_CODES.has(value);

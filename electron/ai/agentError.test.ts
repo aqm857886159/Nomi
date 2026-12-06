@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { describeAgentError, describeEmptyAgentReply } from "./agentError";
 import { modelCallFailure } from "./runtimeVendorError";
-import { parseVendorErrorFromMessage, stripVendorErrorMarker } from "../shared/generationFailure";
+import { parseVendorErrorFromMessage, stripVendorErrorMarker } from "../shared/generationFailureWire";
 
 /** 服务商回了非 2xx：传输层记下的事实 → 文本任务抛出的那个错误（与生产同一个映射）。 */
 function httpFailure(status: number, body = "", vendorKey = "relay"): Error {

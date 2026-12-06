@@ -160,7 +160,7 @@ const IMPORT_SPEC = /(?:from|import|require)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g
 const RESOLVE_EXTS = ['', '.mjs', '.js', '.cjs', '.mts', '.cts', '.ts', '.tsx', '/index.mjs', '/index.js', '/index.ts', '/index.tsx']
 const JS_TO_TS = { '.js': ['.ts', '.tsx'], '.mjs': ['.mts'], '.cjs': ['.cts'] }
 
-function resolveRelative(fromFile, spec, root) {
+export function resolveRelative(fromFile, spec, root) {
   const base = path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), spec))
   const ext = path.posix.extname(base)
   const swapped = (JS_TO_TS[ext] ?? []).map((replacement) => `${base.slice(0, -ext.length)}${replacement}`)

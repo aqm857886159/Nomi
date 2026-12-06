@@ -1,6 +1,6 @@
+import type { ExistingConnectionErrorCode, ModelListFailureKind } from '../../electron/shared/observability/errorTaxonomy'
 import type { ProviderKind } from './providerKind'
 import type { AntigravityConnectionStatus, AntigravityTestRequest } from '../../electron/shared/antigravity'
-import type { ModelListFailureKind } from '../../electron/ai/onboarding/modelListResponse'
 import type { AdapterRunStage } from '../../electron/shared/contracts/providerAdapterContract'
 import type { CertificationSubmissionState } from '../../electron/integrationCertification/types'
 export type { AntigravityConnectionStatus } from '../../electron/shared/antigravity'
@@ -115,17 +115,6 @@ export type DesktopExistingConnectionSummary = {
     kind: 'text' | 'image' | 'video' | 'audio' | 'model3d'
   }>
 }
-
-export type ExistingConnectionErrorCode =
-  | 'CONNECTION_NOT_FOUND'
-  | 'BASE_URL_MISSING'
-  | 'CREDENTIAL_MISSING'
-  | 'MODEL_LIST_UNAVAILABLE'
-  | 'NO_MODELS_SELECTED'
-  | 'RUN_NOT_FOUND'
-  | 'RUN_ACTIVE'
-  | 'RUN_MODELS_MISSING'
-  | 'START_FAILED'
 
 type ExistingConnectionFailure = {
   ok: false

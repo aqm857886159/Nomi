@@ -1,7 +1,7 @@
 import { encodeStructuredErrorMessage } from '../../../electron/vendor/vendorHttp'
 // 生成结果上报：失败带类别码（不带原文），异步任务在终态才报一次，不再把「还在跑」记成取消。
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { GENERATION_ERROR_KINDS } from '../../../electron/shared/generationFailure'
+import { GENERATION_REASONS } from '../../../electron/shared/observability/errorTaxonomy'
 import { TELEMETRY_ERROR_TYPE_PATTERN } from '../../../electron/shared/contracts/telemetry'
 import { isTelemetryProps } from '../../../electron/telemetry/telemetryEvents'
 import { fetchWorkbenchTaskResultByVendor, runWorkbenchTaskByVendor } from './taskApi'
@@ -86,7 +86,7 @@ describe('generation.completed 上报', () => {
   })
 
   it('分类表里每一个 kind 都装得进 errorType 的形状', () => {
-    for (const kind of GENERATION_ERROR_KINDS) expect(TELEMETRY_ERROR_TYPE_PATTERN.test(kind), kind).toBe(true)
+    for (const kind of GENERATION_REASONS) expect(TELEMETRY_ERROR_TYPE_PATTERN.test(kind), kind).toBe(true)
   })
 })
 

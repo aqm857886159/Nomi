@@ -3,8 +3,8 @@ import {
   tikhubErrorKindOf,
   formatTikhubErrorMessage,
   stripTikhubErrorMarker,
-  TIKHUB_ERROR_KINDS,
 } from "./tikhubErrorKinds";
+import { TIKHUB_ERROR_KINDS } from "../observability/errorTaxonomy";
 
 describe("tikhubErrorKindOf — 跨 IPC 唯一一份 kind 提取器", () => {
   it("从 .kind 字段直读（同进程、未过 IPC 时）", () => {

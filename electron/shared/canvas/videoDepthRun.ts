@@ -1,3 +1,5 @@
+import type { VideoDepthErrorCode } from "../observability/errorTaxonomy";
+
 /**
  * 深度视频节点 —— 一次运行的阶段词表与纯 reducer（跨进程唯一 owner）。
  *
@@ -46,28 +48,6 @@ export type VideoDepthMainOwnedPhase = Extract<VideoDepthPhase, "downloading" | 
 export function isTerminalVideoDepthPhase(phase: VideoDepthPhase): boolean {
   return TERMINAL_VIDEO_DEPTH_PHASES.has(phase);
 }
-
-/**
- * 失败分类。每一类都必须能对用户说出**下一步**——压成一句「处理失败」等于没说
- * （`check:outbound-policy` 规则 4 抓的就是那一族）。
- */
-export type VideoDepthErrorCode =
-  /** 源视频不在项目里/读不动。 */
-  | "source-unavailable"
-  /** ffprobe 量不出尺寸或时长——量不出就不开跑，不猜默认值。 */
-  | "source-unmeasurable"
-  /** 这次的参数会跑到天荒地老（预算门在开跑前拦下）。 */
-  | "over-budget"
-  /** 权重下载失败（网络/出站策略/校验）。 */
-  | "model-download-failed"
-  /** 这台机器没有可用的 WebGPU。fail-closed，不静默退 CPU。 */
-  | "webgpu-unavailable"
-  /** 推理中途抛了。 */
-  | "inference-failed"
-  /** ffmpeg 抽帧或合成失败。 */
-  | "media-failed"
-  /** 同一个项目已经有一个深度任务在跑。 */
-  | "already-running";
 
 export type VideoDepthProgress =
   | { kind: "bytes"; doneBytes: number; totalBytes: number }
