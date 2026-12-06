@@ -327,6 +327,11 @@ export function checkDispatchBrief(text, { name = '', implementation = false, de
   if (implementation && !DELETE_ANSWER.test(text)) problems.push('缺「删掉：」一行：先答这件事能不能直接删（选 / 不选，加一句理由），再写怎么修或怎么做（CLAUDE.md P5 三条路）')
   if (implementation || design) problems.push(...callerAnswerProblems(text))
   if (implementation || acceptance) problems.push(...goalContractProblems(text, { implementation }))
+  const formatInstruction = '报告第一行以『通过』或『不通过』开头'
+  const acceptanceTitle = /^\s*(?:#{1,6}\s+)?V-/.test(text.split('\n', 1)[0])
+  if ((acceptance || acceptanceTitle || isAcceptanceBrief(text, name)) && !text.includes(formatInstruction)) {
+    problems.push(`验收任务书缺报告格式说明，请补上「${formatInstruction}」。`)
+  }
   const scope = briefSection(text, '范围|scope').split(/^\s*(?:不在范围|范围外)[：:]/m, 1)[0]
   // 流程批准不是界面拍板，明确排除的界面也不触发设计要求。
   const interfaceText = withoutNegatedMentions(text).replace(/^\s*(?:不在范围|范围外)[：:][^\n]*/gm, '').replace(/[^。\n]*用户[^。\n]*拍板[^。\n]*/g, (sentence) => /界面|样张|拍板图/.test(sentence) ? sentence : '')
