@@ -17,7 +17,8 @@ import path from 'node:path'
 import { clickOrFail, expect } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { flattenRequestText } from './agent-runtime-fixture.mjs'
-import { APPROVAL_CARD, CANVAS_PANEL, INTERVENTION_CONFIRM, INTERVENTION_REJECT, recorded, sendCanvas } from './agent-runtime-walk-support.mjs'
+import { APPROVAL_CARD, CANVAS_PANEL, INTERVENTION_CONFIRM, INTERVENTION_REJECT, recorded, sendCanvas, waitForV4TurnIdle } from './agent-runtime-walk-support.mjs'
+import { lastUserText } from './full-walk/brain.mjs'
 import { uiTextWith } from './full-walk/invariants.mjs'
 
 export const SPEND_CARD = `${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="spend"]`
@@ -83,7 +84,7 @@ function askText(tag, count, kind, locale) {
 /**
  * 每条走查一个起草器（`prefix` 区分走查）：Agent 起草 `shots`、再 `generate` 把它们摆上卡（`generate` 等用户答完卡才返回）。
  * `shots(tag)` 给出这一轮 draft_shots 的镜头（标题、提示词、taskKind、candidate、参数）；`shotIds` 只摆其中几镜（默认全摆）。
- * 返回卡、operationId、「这一轮说完了」的等待、Agent 收到的回执原文，以及回执回到模型的那一次请求全文（卡开着时打的字跟着它回去）。
+ * turnDone.received 只证明模型收到工具回执。连续发送的轮次用 waitForTurnEnd 等本轮答复上屏和面板空闲。
  */
 export function createPresenter(prefix) {
   let round = 0
@@ -93,9 +94,11 @@ export function createPresenter(prefix) {
     const planCall = `${prefix.toLowerCase().replace(/_/g, '-')}-${round}`
     const generateCall = `${planCall}-generate`
     const drafted = shots(tag)
+    const ask = askText(tag, drafted.length, kind, locale)
+    const done = `${tag}_DONE`
     const planner = walk.fixture.expectText({
       label: `the agent drafts ${drafted.length} ${kind} shots (${tag})`,
-      match: (body) => flattenRequestText(body).includes(tag),
+      match: (body) => lastUserText(body).includes(ask),
       reply: { type: 'tool', id: planCall, name: 'draft_shots', args: { shots: drafted } },
     })
     let operationId
@@ -120,9 +123,9 @@ export function createPresenter(prefix) {
         request = flattenRequestText(body)
         return true
       },
-      reply: { type: 'text', text: `${tag}_DONE` },
+      reply: { type: 'text', text: done },
     })
-    await sendCanvas(win, askText(tag, drafted.length, kind, locale))
+    await sendCanvas(win, ask)
     await recorded(planner.received, `${tag} draft request`)
     // 草稿要落 N 个节点：按工作量给安全网。
     await recorded(draftResult.received, `${tag} draft result`, stationTimeout({ operations: Math.max(4, drafted.length) }))
@@ -142,7 +145,13 @@ export function createPresenter(prefix) {
         { timeout: stationTimeout({ operations: Math.max(4, Math.ceil(count / 4)) }) })
       await expect(offerRows(card), `${tag}：对话里出现这一次要确认的那一组`).toHaveCount(1, { timeout: stationTimeout() })
     }
-    return { card, operationId, turnDone, tag, receipt: () => receipt, request: () => request }
+    // received 是回执到达模型；只有本轮回复已经上屏且 composer 退出运行态，才可以开始下一轮。
+    const waitForTurnEnd = () => waitForV4TurnIdle(win, {
+      panel: CANVAS_PANEL,
+      settledBy: win.locator(CANVAS_PANEL).getByText(done, { exact: true }),
+      doneTimeout: stationTimeout({ operations: 4 }),
+    })
+    return { card, operationId, turnDone, waitForTurnEnd, tag, receipt: () => receipt, request: () => request }
   }
 }
 
