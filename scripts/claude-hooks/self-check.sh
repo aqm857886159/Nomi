@@ -3,7 +3,7 @@
 # 重构（2026-06-17，docs/plan/2026-06-17-discipline-system-overhaul.md）：从平铺 9 条 → 按「三个决策时刻」
 # 组织(杠杆2)；顶部吐 violations.log→数据驱动、会变、针对真实毛病(杠杆3，抗横幅失明)。
 # 升级（2026-06-21，docs/plan/2026-06-21-context-handoff-and-self-iterating-control-files.md，S2）：
-# 改为按「踩坑次数 hits」排序取前 2——反复犯的优先顶眼前，不再单纯按时间。兼容旧平铺行。
+# 置顶按近 14 天命中次数取前 2，同次数按最近命中日期排序。
 # 升级（2026-10-02，规则体系瘦身）：常驻只留约 0.7 KB，其余拆成关键词块；用户消息改从 stdin JSON 读（见下）。
 # 升级（2026-09-03）：新增设计流程关键词检测，命中时注入一行提示；注入正文按可机器化分诊瘦身（详见 docs/engineering/rule-enforcement-audit.md）。
 # 完整规则仍以 CLAUDE.md 为单一真相源。stdout 在 exit 0 被 harness 注入上下文。
@@ -11,37 +11,65 @@ set +e
 ROOT="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}"
 LOG="$ROOT/.claude/violations.log"
 
-if [ -s "$LOG" ]; then
-  echo "⚠️ 最近栽过的坑（别重蹈 · 来自 violations.log，按踩坑次数排序，反复犯的优先）："
-  if command -v python3 >/dev/null 2>&1; then
-    python3 - "$LOG" <<'PY'
+if [ -s "$LOG" ] && command -v python3 >/dev/null 2>&1; then
+  python3 - "$LOG" <<'PYTHON'
+from datetime import date, timedelta
+import os
 import sys
+
+override = os.environ.get('NOMI_VIOLATIONS_TODAY')
+today = date.fromisoformat(override) if override else date.today()
+start = today - timedelta(days=14)
+
+def parse_date(value):
+    value = value.strip()
+    if len(value) == 5:  # 老日志只有 MM-DD，跨年时回到上一个年份
+        year = today.year - (value > today.isoformat()[5:])
+        value = '%04d-%s' % (year, value)
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
+
+def in_window(day):
+    return day is not None and start <= day <= today
+
 rows = []
-for ln in open(sys.argv[1]).read().splitlines():
-    if not ln.strip():
-        continue
-    parts = [p.strip() for p in ln.split('|')]
-    if len(parts) >= 5 and parts[1].startswith('hits='):
-        # 软 prune：status=dead 的行留历史但不再顶眼前（S1）
-        if any(p.replace(' ', '') == 'status=dead' for p in parts[5:]):
+with open(sys.argv[1]) as log:
+    for line in log:
+        parts = [p.strip() for p in line.split('|')]
+        if len(parts) < 5 or not parts[1].startswith('hits='):
             continue
-        try:
-            hits = int(parts[1][5:])
-        except Exception:
-            hits = 1
-        last = parts[3].replace('last=', '')
-        rows.append((hits, last, parts[4]))
-    else:
-        rows.append((1, '', ln))  # 兼容旧平铺行
-rows.sort(key=lambda r: (r[0], r[1]), reverse=True)
-for hits, _last, text in rows[:2]:
-    tag = '(×%d) ' % hits if hits > 1 else ''
-    print('   · %s%s' % (tag, text))
-PY
-  else
-    grep -v '^[[:space:]]*$' "$LOG" | tail -2 | sed 's/^/   · /'
-  fi
-  echo ""
+        fields = {}
+        for field in parts[5:]:
+            key, _, value = field.partition('=')
+            fields[key.strip()] = value.strip()
+        if fields.get('status') == 'dead':
+            continue
+        last = parse_date(parts[3][len('last='):])
+        if 'dates' in fields:
+            recent_hits = sum(in_window(parse_date(d)) for d in fields['dates'].split(','))
+        elif in_window(last):
+            # 缺少明细时，只有首尾都在窗口内才能把累计数全部算入。
+            recent_hits = 1
+            if in_window(parse_date(parts[2][len('first='):])):
+                try:
+                    recent_hits = int(parts[1][len('hits='):])
+                except ValueError:
+                    pass
+        else:
+            continue
+        if recent_hits > 0:
+            rows.append((recent_hits, last or date.min, parts[4]))
+
+if rows:
+    rows.sort(key=lambda row: row[:2], reverse=True)
+    print('⚠️ 最近栽过的坑（别重蹈 · 来自 violations.log，按近 14 天次数排序，近期反复犯的优先）：')
+    for recent_hits, _, text in rows[:2]:
+        tag = '(×%d) ' % recent_hits if recent_hits > 1 else ''
+        print('   · %s%s' % (tag, text))
+    print()
+PYTHON
 fi
 
 # ── 关键词触发的块：只在用户这条消息命中时才注入（其余时候一个字都不占）─────────────────────────

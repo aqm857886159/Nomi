@@ -1104,11 +1104,6 @@
       "count": 1
     }
   },
-  "scripts/self-check-hook.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "scripts/self-written-lib.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
