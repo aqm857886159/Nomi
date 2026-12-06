@@ -1,6 +1,6 @@
 // 功能介绍页（/features）：按创作顺序讲 Nomi 能干完哪些活。每块一张真实界面图、三件具体能做的事、一个去深处的链接。
 // 只写已经能用的能力；做不到的照实写（对口型）。截图集中在 FEATURE_SHOTS，界面大改后在这一处换。
-import { contentByLocale } from './content.mjs'
+import { contentByLocale, promoStill } from './content.mjs'
 import { libraryPaths } from './library/data.mjs'
 import { renderDownloadBand, renderLibraryHero } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
@@ -9,12 +9,12 @@ import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } fr
 
 /** 每块能力用哪张真实界面图（0.22 宣传片静帧与 2026-08-17 的界面截图）。 */
 const FEATURE_SHOTS = {
-  agent: { src: '/assets/promo-0.22/still-agent.jpg', width: 1920, height: 1080 },
-  autonomy: { src: '/assets/promo-0.22/still-charge.jpg', width: 1920, height: 1080 },
-  storyboard: { src: '/assets/promo-0.22/still-storyboard.jpg', width: 1920, height: 1080 },
+  agent: { src: promoStill('agent'), width: 1920, height: 1080 },
+  autonomy: { src: promoStill('charge'), width: 1920, height: 1080 },
+  storyboard: { src: promoStill('storyboard'), width: 1920, height: 1080 },
   canvas: { src: '/assets/screen-canvas-2026-08-17.png', width: 3200, height: 1722 },
-  director: { src: '/assets/promo-0.22/still-director.jpg', width: 1920, height: 1080 },
-  models: { src: '/assets/promo-0.22/still-model.jpg', width: 1920, height: 1080 },
+  director: { src: promoStill('director'), width: 1920, height: 1080 },
+  models: { src: promoStill('model'), width: 1920, height: 1080 },
   timeline: { src: '/assets/screen-timeline-2026-08-17.png', width: 3200, height: 1722 },
 }
 
@@ -97,7 +97,7 @@ export function renderFeatures(locale, runtimeFacts) {
     <ul class="feature-points">${item.points.map((point) => `<li>${escapeText(point)}</li>`).join('')}</ul>
     ${link}
   </div>
-  <figure class="feature-shot"><img src="${escapeAttr(shot.src)}" alt="${escapeAttr(item.title)}" width="${shot.width}" height="${shot.height}" loading="${index < 2 ? 'eager' : 'lazy'}" decoding="async" /></figure>
+  <figure class="feature-shot"><img src="${escapeAttr(shot.src)}" alt="${escapeAttr(item.title)}" width="${shot.width}" height="${shot.height}" loading="${index === 0 ? 'eager' : 'lazy'}" decoding="async" /></figure>
 </article>`
   }).join('\n')
   const main = `${renderLibraryHero({ eyebrow: page.eyebrow, titleLead: page.titleLead, titleEmphasis: page.titleEmphasis, lede: page.lede, locale })}

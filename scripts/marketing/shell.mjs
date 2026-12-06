@@ -127,7 +127,7 @@ function renderDialogs(content, shared, withAuthorDialog) {
   // 维护者微信弹窗只有首页有入口（社区一节的按钮）；其余页面只要下载选择弹窗。
   const author = withAuthorDialog ? `<dialog id="author-dialog" aria-labelledby="author-title">
   <div class="dialog-head"><strong id="author-title">${escapeText(content.a11y.authorTitle)}</strong><button class="dialog-close" type="button" aria-label="${escapeAttr(content.a11y.close)}">×</button></div>
-  <div class="dialog-body qr-content"><img src="${escapeAttr(shared.authorQr)}" alt="${escapeAttr(content.a11y.authorTitle)}" width="960" height="960" /><p>${escapeText(content.a11y.authorCopy)}</p></div>
+  <div class="dialog-body qr-content"><img src="${escapeAttr(shared.authorQr)}" alt="${escapeAttr(content.a11y.authorTitle)}" width="888" height="1131" loading="lazy" decoding="async" /><p>${escapeText(content.a11y.authorCopy)}</p></div>
 </dialog>
 ` : ''
   return `${author}<dialog id="download-dialog" aria-labelledby="download-title">
@@ -143,11 +143,14 @@ function renderNoScriptDownload(content) {
 // Tripo 联盟计划（走 impact.com）的站点归属验证：它抓首页 <head> 找这一行，原样照抄、不能改写法。
 const IMPACT_SITE_VERIFICATION = `<meta name='impact-site-verification' value='0000cd66-6785-40fa-969f-40fb56143c8d'>`
 
+const fontStylesheet = 'https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;700;900&display=swap'
+
 /**
  * 一整页。`pageKey` 管顶栏高亮与 body class；`alternateHref` 是另一种语言的同一页（语言切换与页脚都用它）。
- * `home` 为真才带首页独有的三样：语言自动跳转脚本、维护者微信弹窗、功能段片段播放。
+ * 首页复用播放器的 heroPoster 地址预加载封面。
  */
-export function renderDocument({ locale, pageKey, runtimeFacts, metadata, css, main, alternateHref, home = false }) {
+export function renderDocument({ locale, pageKey, runtimeFacts, metadata, css, main, alternateHref, heroPoster }) {
+  const home = pageKey === 'home'
   const content = contentByLocale[locale]
   if (!content) throw new Error(`Unknown marketing locale: ${locale}`)
   return `<!doctype html>
@@ -159,7 +162,9 @@ ${renderMetadata(metadata)}
 ${home ? `${IMPACT_SITE_VERIFICATION}\n` : ''}${home ? `<script>${localeBootstrapJs()}</script>\n` : ''}<link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" />
+${home ? `<link rel="preload" as="image" href="${escapeAttr(heroPoster)}" fetchpriority="high" />
+<link rel="stylesheet" href="${fontStylesheet}" media="print" onload="this.media='all'" />
+<noscript><link rel="stylesheet" href="${fontStylesheet}" /></noscript>` : `<link rel="stylesheet" href="${fontStylesheet}" />`}
 <style>${css}</style>
 </head>
 <body class="page-${pageKey}">
