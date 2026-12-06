@@ -1,6 +1,14 @@
 {
   "origin": "https://nomiaqm.com",
-  "publicPaths": ["/", "/en/", "/quickstart", "/en/quickstart"],
+  "publicPaths": [
+    "/", "/en/",
+    "/quickstart", "/en/quickstart",
+    "/features", "/en/features",
+    "/models", "/en/models",
+    "/skills", "/en/skills",
+    "/prompts", "/en/prompts",
+    "/docs", "/en/docs"
+  ],
   "schedule": "weekly",
   "optionalSecrets": {
     "PAGESPEED_API_KEY": "Adds a mobile PageSpeed performance score and LCP/CLS/INP measurements."

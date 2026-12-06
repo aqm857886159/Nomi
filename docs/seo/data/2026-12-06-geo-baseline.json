@@ -1,0 +1,431 @@
+{
+  "schemaVersion": 1,
+  "observedAt": "2026-12-06T03:30:00+08:00",
+  "benchmarkSize": 20,
+  "surfaces": [
+    {
+      "id": "chatgpt-search",
+      "name": "ChatGPT Search",
+      "origin": "https://chatgpt.com",
+      "accessibleUnauthenticated": true,
+      "queriesRun": 20,
+      "nomiMentionCount": 3,
+      "nomiaqmCitedCount": 2,
+      "note": "All 20 queries run in clean unauthenticated sessions with Web Search enabled."
+    },
+    {
+      "id": "yuanbao",
+      "name": "Tencent Yuanbao",
+      "origin": "https://yuanbao.tencent.com",
+      "accessibleUnauthenticated": true,
+      "queriesRun": 6,
+      "nomiMentionCount": 3,
+      "nomiaqmCitedCount": 2,
+      "note": "Probed 6 core queries (Q1, Q2, Q7, Q11, Q12, Q15) unauthenticated in fast-answer web search mode; citation drawer displays site titles rather than raw URLs."
+    },
+    {
+      "id": "perplexity",
+      "name": "Perplexity",
+      "origin": "https://www.perplexity.ai",
+      "accessibleUnauthenticated": false,
+      "gate": "login_required",
+      "note": "Submitting a query redirected to a session gate requiring sign-up/login (no answer generated)."
+    },
+    {
+      "id": "google-search",
+      "name": "Google Search",
+      "origin": "https://www.google.com",
+      "accessibleUnauthenticated": false,
+      "gate": "anti_bot_recaptcha_http_429",
+      "note": "Submitting EN-A triggered /sorry/index HTTP 429 reCAPTCHA; stopped without bypassing."
+    },
+    {
+      "id": "kimi",
+      "name": "Kimi",
+      "origin": "https://www.kimi.com",
+      "accessibleUnauthenticated": false,
+      "gate": "login_required",
+      "note": "Submitting EN-A opened mandatory login modal (WeChat / phone / enterprise SSO)."
+    },
+    {
+      "id": "doubao",
+      "name": "Doubao",
+      "origin": "https://www.doubao.com",
+      "accessibleUnauthenticated": false,
+      "gate": "login_required",
+      "note": "Submitting EN-A was blocked by unauthenticated session gate (get_oauth_token error_code 1)."
+    }
+  ],
+  "queries": [
+    {
+      "id": "Q1",
+      "locale": "zh-CN",
+      "category": "unbranded_pricing",
+      "query": "AI 视频月付会员经常月底清零太亏，有没有自带 API Key 按条算的桌面软件？",
+      "results": [
+        {
+          "surface": "chatgpt-search",
+          "timestamp": "2026-12-06T03:01:45+08:00",
+          "sessionUrl": "https://chatgpt.com/uc/6b145f88-9d6c-83ea-acbc-c72e3a443957",
+          "nomiMentioned": false,
+          "citedUrls": [],
+          "competitorsCited": ["https://www.cinefold.ai/", "https://program.video/", "https://nanopixel.ai/", "https://www.comfy.org/", "https://dev.runwayml.com/learn/build-with-comfyui"]
+        },
+        {
+          "surface": "yuanbao",
+          "timestamp": "2026-12-06T03:08:41+08:00",
+          "sessionUrl": "https://yuanbao.tencent.com/chat/naQivTmsDa/0SdaIFuYkLY",
+          "nomiMentioned": false,
+          "citedUrls": [],
+          "competitorsNamed": ["WaveSpeedAI", "scenastudio.io", "CineFold", "GreenLight Dash", "OpenField", "Soup.video", "Cliptude Unlimited"]
+        }
+      ]
+    },
+    {
+      "id": "Q2",
+      "locale": "zh-CN",
+      "category": "brand_byok",
+      "query": "Nomi AI 视频创作工作台是什么？支持自带 Key 吗？",
+      "results": [
+        {
+          "surface": "chatgpt-search",
+          "timestamp": "2026-12-06T03:02:06+08:00",
+          "sessionUrl": "https://chatgpt.com/uc/6b145fa0-98bc-83ea-be13-3b6b6884442f",
+          "nomiMentioned": true,
+          "nomiRank": 1,
+          "citedUrls": ["https://nomiaqm.com/", "https://nomiaqm.com/features", "https://github.com/aqm857886159/Nomi/blob/main/README.zh-CN.md", "https://nomiaqm.com/quickstart"]
+        },
+        {
+          "surface": "yuanbao",
+          "timestamp": "2026-12-06T03:09:51+08:00",
+          "sessionUrl": "https://yuanbao.tencent.com/chat/naQivTmsDa/0SdaL3ydrRw",
+          "nomiMentioned": true,
+          "nomiRank": 1,
+          "citedSources": ["Nomi homepage", "Nomi quickstart", "Nomi features"]
+        }
+      ]
+    },
+    {
+      "id": "Q3",
+      "locale": "zh-CN",
+      "category": "unbranded_pricing",
+      "query": "跑一条 Seedance 或 Kling 视频大概要多少钱？点生成前能不能先看到预估价？",
+      "results": [
+        {
+          "surface": "chatgpt-search",
+          "timestamp": "2026-12-06T03:17:46+08:00",
+          "sessionUrl": "https://chatgpt.com/uc/6b146326-40bc-83ea-bcc4-97c14dc2a200",
+          "nomiMentioned": false,
+          "citedUrls": [],
+          "competitorsNamed": ["BytePlus API", "Kling 3.0", "Vidlark", "ClipCost"]
+        }
+      ]
+    },
+    {
+      "id": "Q4",
+      "locale": "zh-CN",
+      "category": "unbranded_sample_mode",
+      "query": "AI 生成视频老要抽卡，怎么先低成本出小样试对画面再转高清？",
+      "results": [
+        {
+          "surface": "chatgpt-search",
+          "timestamp": "2026-12-06T03:19:20+08:00",
+          "sessionUrl": "https://chatgpt.com/uc/6b1463a8-99c0-83ea-897d-f5f623e3ba4b",
+          "nomiMentioned": false,
+          "citedUrls": [],
+          "competitorsCited": ["https://runway.com/", "https://help.runwayml.com/hc/en-us/articles/53542207042323-Creating-with-Seedance-2-5"]
+        }
+      ]
+    },
+    {
+      "id": "Q5",
+      "locale": "zh-CN",
+      "category": "unbranded_failure_refund",
+      "query": "AI 视频生成失败或被平台审核拦下，还会扣余额吗？怎么找回断线任务？",
+      "results": [
+        {
+          "surface": "chatgpt-search",
+          "timestamp": "2026-12-06T03:19:43+08:00",
+          "sessionUrl": "https://chatgpt.com/uc/6b1463c5-e8ec-83ea-afeb-ceb6e6eeaf2c",
+          "nomiMentioned": false,
+          "citedUrls": [],
+          "competitorsNamed": ["Hue AI", "Bandicam AI Studio", "Runway"]
+        }
+      ]
+    },
+    {
+      "id": "Q6",
+      "locale": "zh-CN",
+      "category": "unbranded_local_privacy",
+      "query": "用本地桌面端 AI 视频工具，剧本、分镜图和 API Key 会上传到软件方服务器吗？",
+      "results": [
+        {
+          "surface": "chatgpt-search",
+          "timestamp": "2026-12-06T03:20:50+08:00",
+          "sessionUrl": "https://chatgpt.com/uc/6b146402-46fc-83ea-9c6f-5facc2ce1626",
+          "nomiMentioned": false,
+          "citedUrls": [],
+          "competitorsNamed": ["ComfyUI", "Scena Studio", "Motionscript"]
+        }
+      ]
+    },
+    {
+      "id": "Q7",
+      "locale": "zh-CN",
+      "category": "multi_backend_integration",
+      "query": "有哪些本地桌面工具能同时接即梦、可灵、APIMart 和本地 ComfyUI 工作流？",
+      "results": [
+        {
+          "surface": "chatgpt-search",
+          "timestamp": "2026-12-06T03:03:01+08:00",
+          "sessionUrl": "https://chatgpt.com/uc/6b145fc0-1ab0-83ea-b10c-e40a21cf8d3b",
+          "nomiMentioned": true,
+          "nomiRank": 1,
+          "citedUrls": ["https://github.com/aqm857886159/Nomi"],
+          "competitorsCited": ["https://github.com/VelornLabs/velorn", "https://github.com/LaohuAD/laohu-creative-studio", "https://www.comfy.org/download"]
+        },
+        {
+          "surface": "yuanbao",
+          "timestamp": "2026-12-06T03:10:00+08:00",
+          "sessionUrl": "https://yuanbao.tencent.com/chat/naQivTmsDa/0SdaP1T6zLs",
+          "nomiMentioned": true,
+          "nomiRank": 1,
+          "citedSources": [],
+          "competitorsNamed": ["Infinite-Canvas", "ModelBuff", "Comfy Desktop", "即梦 PC 客户端"]
+        }
+      ]
+    },
+    {
+      "id": "Q8",
+      "locale": "zh-CN",
+      "category": "unbranded_model_retirement",
+      "query": "上游 AI 视频模型下架或关停（比如 Sora 2）后，怎么防止分镜项目打不开或被静默换模型？",
+      "results": [
+        {
+          "surface": "chatgpt-search",
+          "timestamp": "2026-12-06T03:22:24+08:00",
+          "sessionUrl": "https://chatgpt.com/uc/6b146439-6fdc-83ea-98ef-24634ccb812e",
+          "nomiMentioned": false,
+          "citedUrls": [],
+          "competitorsCited": ["https://developers.openai.com/api/docs/deprecations"]
+        }
+      ]
+    },
+    {
+      "id": "Q9",
+      "locale": "zh-CN",
+      "category": "unbranded_mcp_agent",
+      "query": "能用 Claude Code 或 Cursor 通过 MCP 自动驱动剪辑与生成 AI 视频分镜吗？",
+      "results": [
+        {
+          "surface": "chatgpt-search",
+          "timestamp": "2026-12-06T03:23:35+08:00",
+          "sessionUrl": "https://chatgpt.com/uc/6b146494-6d48-83ea-b4a4-2cd7b2863976",
+          "nomiMentioned": false,
+          "citedUrls": [],
+          "competitorsCited": ["https://rushilo.com/blog/video-editing-mcp-servers", "https://gettakes.app/video-agents", "https://github.com/a1adams/mcp-servers-for-video-editing"]
+        }
+      ]
+    },
+    {
+      "id": "Q10",
+      "locale": "zh-CN",
+      "category": "unbranded_watermark_workflow",
+      "query": "AI 视频工具导出的成片带水印吗？支不支持分镜和生成画布双向联动？",
+      "results": [
+        {
+          "surface": "chatgpt-search",
+          "timestamp": "2026-12-06T03:24:17+08:00",
+          "sessionUrl": "https://chatgpt.com/uc/6b1464d6-49c4-83ea-a4ad-27e7818c23ec",
+          "nomiMentioned": false,
+          "citedUrls": [],
+          "competitorsNamed": ["CapCut Video Studio", "LTX Studio", "Kapwing AI"]
+        }
+      ]
+    },
+    {
+      "id": "Q11",
+      "locale": "en",
+      "category": "unbranded_pricing",
+      "query": "How can I generate AI videos without losing unused monthly subscription credits?",
+      "results": [
+        {
+          "surface": "chatgpt-search",
+          "timestamp": "2026-12-06T02:59:44+08:00",
+          "sessionUrl": "https://chatgpt.com/uc/6b145ef6-7020-83ea-8ca0-6a20381c938d",
+          "nomiMentioned": false,
+          "citedUrls": [],
+          "competitorsCited": ["https://runway.com/pricing", "https://help.runwayml.com/hc/en-us/articles/15124877443219-How-do-credits-work"]
+        },
+        {
+          "surface": "yuanbao",
+          "timestamp": "2026-12-06T03:06:31+08:00",
+          "sessionUrl": "https://yuanbao.tencent.com/chat/naQivTmsDa/0Sda86zQ5uS",
+          "nomiMentioned": false,
+          "citedUrls": [],
+          "competitorsNamed": ["HardestStories", "GenCost", "PopNow", "Nagent AI", "Hyperdream", "Runway", "Pika", "Kling"]
+        }
+      ]
+    },
+    {
+      "id": "Q12",
+      "locale": "en",
+      "category": "brand_byok",
+      "query": "What is Nomi AI video workbench and does it support BYOK?",
+      "results": [
+        {
+          "surface": "chatgpt-search",
+          "timestamp": "2026-12-06T03:00:47+08:00",
+          "sessionUrl": "https://chatgpt.com/uc/6b145f56-239c-83ea-9661-d7489071d48f",
+          "nomiMentioned": true,
+          "nomiRank": 1,
+          "citedUrls": ["https://nomiaqm.com/en/", "https://github.com/aqm857886159/Nomi", "https://nomiaqm.com/en/features"]
+        },
+        {
+          "surface": "yuanbao",
+          "timestamp": "2026-12-06T03:07:22+08:00",
+          "sessionUrl": "https://yuanbao.tencent.com/",
+          "nomiMentioned": true,
+          "nomiRank": 1,
+          "citedSources": ["Nomi features", "Nomi quickstart", "Nomi homepage", "GitCode blog"]
+        }
+      ]
+    },
+    {
+      "id": "Q13",
+      "locale": "en",
+      "category": "unbranded_pricing",
+      "query": "Can I see the estimated cost of an AI video shot before clicking generate?",
+      "results": [
+        {
+          "surface": "chatgpt-search",
+          "timestamp": "2026-12-06T03:25:00+08:00",
+          "sessionUrl": "https://chatgpt.com/uc/6b146503-7534-83ea-acfb-76f91cb7c514",
+          "nomiMentioned": false,
+          "citedUrls": [],
+          "competitorsCited": ["https://preview.io/pricing", "https://www.pv30.com/cost-control/"]
+        }
+      ]
+    },
+    {
+      "id": "Q14",
+      "locale": "en",
+      "category": "unbranded_failure_refund",
+      "query": "Do BYOK AI video desktop apps refund credits if a generation fails or gets moderated?",
+      "results": [
+        {
+          "surface": "chatgpt-search",
+          "timestamp": "2026-12-06T03:25:45+08:00",
+          "sessionUrl": "https://chatgpt.com/uc/6b146517-6500-83ea-8722-f515da6c8164",
+          "nomiMentioned": false,
+          "citedUrls": [],
+          "competitorsCited": ["https://docs.dev.runwayml.com/errors/task-failures/", "https://docs.agents.lumalabs.ai/guides/faq/", "https://ozu.studio/legal/byok/"]
+        }
+      ]
+    },
+    {
+      "id": "Q15",
+      "locale": "en",
+      "category": "unbranded_local_comparison",
+      "query": "Why use a local-first BYOK desktop AI video studio instead of web apps like Runway, Pika, or Luma?",
+      "results": [
+        {
+          "surface": "chatgpt-search",
+          "timestamp": "2026-12-06T03:01:21+08:00",
+          "sessionUrl": "https://chatgpt.com/uc/6b145f6e-13b0-83ea-994f-d82fd43914d2",
+          "nomiMentioned": false,
+          "citedUrls": [],
+          "competitorsNamed": ["Runway", "Pika", "Luma", "Kling"]
+        },
+        {
+          "surface": "yuanbao",
+          "timestamp": "2026-12-06T03:07:50+08:00",
+          "sessionUrl": "https://yuanbao.tencent.com/chat/naQivTmsDa/0SdaEbknfXc",
+          "nomiMentioned": false,
+          "citedUrls": [],
+          "competitorsNamed": ["Diffusion中文网", "ElserStudio", "ComfyUI", "scenastudio.io"]
+        }
+      ]
+    },
+    {
+      "id": "Q16",
+      "locale": "en",
+      "category": "unbranded_sample_mode",
+      "query": "Can I preview cheap 480p drafts before paying full 1080p AI video generation cost?",
+      "results": [
+        {
+          "surface": "chatgpt-search",
+          "timestamp": "2026-12-06T03:26:16+08:00",
+          "sessionUrl": "https://chatgpt.com/uc/6b146544-84d0-83ea-94e5-2e9f0cf4029a",
+          "nomiMentioned": false,
+          "citedUrls": [],
+          "competitorsCited": ["https://docs.dev.runwayml.com/guides/pricing/", "https://lumalabs.ai/dream-machine", "https://docs.x.ai/"]
+        }
+      ]
+    },
+    {
+      "id": "Q17",
+      "locale": "en",
+      "category": "unbranded_local_privacy",
+      "query": "Which AI video tools keep my prompts, storyboard files, and API keys stored locally on disk?",
+      "results": [
+        {
+          "surface": "chatgpt-search",
+          "timestamp": "2026-12-06T03:26:51+08:00",
+          "sessionUrl": "https://chatgpt.com/uc/6b146562-960c-83ea-be79-917f1907a8cf",
+          "nomiMentioned": false,
+          "citedUrls": [],
+          "competitorsCited": ["https://program.video/download", "https://www.comfy.org/download", "https://github.com/Lightricks/LTX-Desktop", "https://github.com/swf-cmd/videogen"]
+        }
+      ]
+    },
+    {
+      "id": "Q18",
+      "locale": "en",
+      "category": "unbranded_mcp_agent",
+      "query": "Can Claude Code or Cursor drive an AI video storyboard app via MCP?",
+      "results": [
+        {
+          "surface": "chatgpt-search",
+          "timestamp": "2026-12-06T03:27:29+08:00",
+          "sessionUrl": "https://chatgpt.com/uc/6b146588-0b78-83ea-a8fd-9515db206490",
+          "nomiMentioned": false,
+          "citedUrls": [],
+          "competitorsNamed": ["Claude Code Docs", "Cursor"]
+        }
+      ]
+    },
+    {
+      "id": "Q19",
+      "locale": "en",
+      "category": "unbranded_comfyui_plus_cloud",
+      "query": "Best desktop AI video studio supporting local ComfyUI workflows plus cloud video models?",
+      "results": [
+        {
+          "surface": "chatgpt-search",
+          "timestamp": "2026-12-06T03:28:07+08:00",
+          "sessionUrl": "https://chatgpt.com/uc/6b1465ad-8e0c-83ea-ac63-beedca9f8417",
+          "nomiMentioned": false,
+          "citedUrls": [],
+          "competitorsCited": ["https://velorn.ai/", "https://github.com/VelornLabs/velorn", "https://github.com/MagoStudio/MagoStudio", "https://github.com/zygion/comfystudio"]
+        }
+      ]
+    },
+    {
+      "id": "Q20",
+      "locale": "en",
+      "category": "unbranded_model_retirement",
+      "query": "How to handle retired AI video models like Sora 2 without breaking existing storyboard projects?",
+      "results": [
+        {
+          "surface": "chatgpt-search",
+          "timestamp": "2026-12-06T03:29:10+08:00",
+          "sessionUrl": "https://chatgpt.com/uc/6b1465db-5d4c-83ea-9ab0-de5e17bb91a7",
+          "nomiMentioned": false,
+          "citedUrls": [],
+          "competitorsCited": ["https://help-lb.openai.com/en/articles/20001152-what-to-know-about-the-sora-discontinuation", "https://developers.openai.com/api/docs/deprecations"]
+        }
+      ]
+    }
+  ]
+}
