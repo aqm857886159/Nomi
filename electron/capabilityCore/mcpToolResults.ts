@@ -297,15 +297,10 @@ function safeArtifactValue(value: unknown, key = ""): unknown {
     }
     return out;
   }
-  if (
-    typeof value === "string" &&
-    /path|file/i.test(key) &&
-    (/^(?:\/|[A-Za-z]:[\\/])/.test(value) || value.includes("\\"))
-  )
-    return "[redacted]";
-  if (typeof value === "string" && /^https?:\/\//i.test(value) && /provider|vendor|source/i.test(key))
-    return "[redacted]";
-  return typeof value === "string" ? redactKernel(value, { urls: 'local', mask: '[redacted]' }) : value;
+  if (typeof value !== "string") return value;
+  if (/path|file/i.test(key) && (/^(?:\/|[A-Za-z]:[\\/])/.test(value) || value.includes("\\"))) return "[redacted]";
+  if (/^https?:\/\//i.test(value) && /provider|vendor|source/i.test(key)) return "[redacted]";
+  return redactKernel(value, { urls: 'local', mask: '[redacted]' });
 }
 
 /** Final redaction seam shared by tool results and the versioned artifact resource reader. */

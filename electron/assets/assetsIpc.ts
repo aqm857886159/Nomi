@@ -64,22 +64,28 @@ async function importAssetResult(
   imports: IpcRequestRegistry,
   sender: IpcRequestSender,
 ): Promise<AssetImportResult<unknown>> {
-  const { importLocalFile, MediaImportRejectedError, AssetImportCancelledError } = await import('./localFileImport');
+  let rejectReason: AssetImportFailure['reason'] = 'import-failed';
   try {
     const asset = await observeAssetImport(async () => {
       const assertCurrent = capture();
-      const done = await runImport(imports, sender, assertCurrent, (signal) => importLocalFile(payload as LocalFileImportPayload, {
-        allowSourcePath,
-        assertCurrent,
-        signal,
-      }));
-      if (done) return done.result;
-      assertCurrent?.();
-      throw new AssetImportCancelledError();
+      const { importLocalFile, MediaImportRejectedError, AssetImportCancelledError } = await import('./localFileImport');
+      try {
+        const done = await runImport(imports, sender, assertCurrent, (signal) => importLocalFile(payload as LocalFileImportPayload, {
+          allowSourcePath,
+          assertCurrent,
+          signal,
+        }));
+        if (done) return done.result;
+        assertCurrent?.();
+        throw new AssetImportCancelledError();
+      } catch (error) {
+        if (error instanceof MediaImportRejectedError) rejectReason = error.rejection.reason;
+        throw error;
+      }
     });
     return { ok: true, asset };
   } catch (error) {
-    return importFailure(error, error instanceof MediaImportRejectedError ? error.rejection.reason : 'import-failed');
+    return importFailure(error, rejectReason);
   }
 }
 
