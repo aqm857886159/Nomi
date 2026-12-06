@@ -44,7 +44,7 @@
     {
       "id": "window-shell-layout",
       "name": "窗口宽度 → 外壳形态 → 存档",
-      "owner": "窄窗阈值与运行时覆盖归 agentFormViewStore.ts + ShellAgentHost.tsx；三形态偏好与唯一派生归 agentFormStore.ts (shownForm)；停靠列宽与网格轨归 assistantWidthBounds.ts (assistantDockColumns)；剪辑排版求解归 panelLayout.ts (resolveEditingStageFrame) + editingPanelLayoutSlice.ts；顶栏让位与左栏存档归 topbarYield.ts + shellLayoutStore.ts；顶栏避让归 windowChrome.ts（N-4 待补：外壳安全区占用契约 + NomiSelect/浮层 Floating UI 边界）",
+      "owner": "窄窗阈值与运行时覆盖归 agentFormViewStore.ts + ShellAgentHost.tsx；三形态偏好与唯一派生归 agentFormStore.ts (shownForm)；停靠列宽与网格轨归 assistantWidthBounds.ts (assistantDockColumns)；剪辑排版求解归 panelLayout.ts (resolveEditingStageFrame) + editingPanelLayoutSlice.ts；顶栏让位与左栏存档归 topbarYield.ts + shellLayoutStore.ts；顶栏避让归 windowChrome.ts（44px 来自 shellGeometry.ts:6）；画布自适应/落点/底栏让位归 canvasFitBounds.ts + useSelectionComposerPan.ts + selectionComposerViewport.ts + focusViewportRecovery.ts + canvasVisibleArea.ts + workspaceBottomDocks.ts + CanvasToolbar.tsx + CanvasNavigationStack.tsx；N-4 待补：外壳安全区占用契约 + NomiSelect/浮层 Floating UI 边界 + Q-canvas-fit-label + Q-canvas-2#2 + UX-A5 + UX-B2。刻意排除 src/workbench/workbenchStore.ts（765 行根 store 含 40+ 无关领域字段，其 :371-373 setAssistantWidth 已转调已登记的 assistantWidthBounds 与 editingPanelLayoutSlice，纳入会误伤无关提交）",
       "map": "docs/engineering/direction-checks/2026-12-06-window-shell-layout.md",
       "checked": true,
       "prefixes": [
@@ -63,11 +63,24 @@
         "src/workbench/preview/panelLayout",
         "src/workbench/preview/editingPanelLayoutSlice",
         "src/workbench/preview/PreviewWorkspace",
+        "src/workbench/generationCanvas/components/CanvasGroupToolbar",
         "src/workbench/generationCanvas/components/groupToolbarPlacement",
+        "src/workbench/generationCanvas/components/CanvasToolbar",
+        "src/workbench/generationCanvas/components/CanvasNavigationStack",
+        "src/workbench/generationCanvas/model/canvasFitBounds",
+        "src/workbench/generationCanvas/nodes/NodeLabelRow",
+        "src/workbench/generationCanvas/nodes/InlineParameterBar",
+        "src/workbench/generationCanvas/nodes/controls/AdvancedSettings",
         "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan",
+        "src/workbench/generationCanvas/reactFlow/selectionComposerViewport",
+        "src/workbench/generationCanvas/reactFlow/focusViewportRecovery",
+        "src/workbench/generationCanvas/store/canvasVisibleArea",
+        "src/workbench/generationCanvas/store/resolveInsertionPosition",
+        "src/workbench/generationCanvas/store/canvasMenuPreferenceStore",
         "src/design/NomiSelect",
         "src/design/AnchoredPopover",
-        "src/design/anchoredPopoverPlacement"
+        "src/design/anchoredPopoverPlacement",
+        "src/design/overlayLayers"
       ]
     },
     {
