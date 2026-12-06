@@ -19,6 +19,12 @@ describe('public price preview uses the selected production mapping', () => {
       modelId: 'seedance-2.0-mini', resolution: '720p', durationSec: 5, count: 1, referenceCount: 0,
     })
   })
+  it.each(['fast', 'quality'])('quotes Veo Ext %s at its fixed eight seconds, even with a stale duration', (variantId) => {
+    const request: VendorPriceRequest = { vendorKey: 'apimart', request: { kind: 'text_to_video', prompt: 'sunrise',
+      extras: { modelKey: 'veo3.1-fast', archetype: { id: 'veo-3.1', modeId: 't2v', variantId },
+        archetypeInput: { resolution: '720p', duration: 4 } } } }
+    expect(priceQueryFromRequest(request, seeded())).toMatchObject({ modelId: `veo3.1-${variantId}`, durationSec: 8 })
+  })
   it('refuses other connections, input media, custom transforms and disabled mappings', () => {
     expect(priceQueryFromRequest({ ...mini, vendorKey: 'kie' }, seeded())).toBeNull()
     expect(priceQueryFromRequest({ ...mini, request: { ...mini.request, kind: 'image_to_video' } }, seeded())).toBeNull()

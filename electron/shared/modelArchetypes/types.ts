@@ -11,6 +11,7 @@
 
 import type { ModelParameterControl } from "../videoCapabilities/types";
 import type {
+  FixedVideoOutput,
   ArchetypeMode as SharedArchetypeMode,
   ArchetypeExpressionChannel as SharedArchetypeExpressionChannel,
   ArchetypeReferenceSlotKind as SharedArchetypeReferenceSlotKind,
@@ -133,6 +134,7 @@ export type ArchetypeSampleSpec = SharedArchetypeSampleSpec;
 export type ArchetypeSampleOf = SharedArchetypeSampleOf;
 
 export type ModelArchetype = {
+  fixedOutputByVendor?: Readonly<Record<string, FixedVideoOutput>>;
   /** Older shared profile IDs accepted only when model identity matches this profile. */
   legacyIds?: string[];
   id: string; // 'seedance-2'

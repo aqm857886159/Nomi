@@ -37,6 +37,12 @@ const NBL: Official = {
 };
 // 视频里「自动」比例经 omitAuto 不发出，不算官方取值之外。
 const VIDEO_RATIOS_AUTO = [...RATIOS_7, "auto"];
+// wan3.0-video/generation.md specifies the same parameters for the base and Prime channels.
+const WAN_30: Official = {
+  size: ["adaptive", "16:9", "4:3", "1:1", "3:4", "9:16"],
+  resolution: ["480p", "720p", "1080p"],
+  duration: { min: 2, max: 30 },
+};
 const VEO_OFFICIAL: Official = { aspect_ratio: ["16:9", "9:16"], resolution: ["720p", "1080p", "4k"], duration: [4, 6, 8] };
 const VIDU_Q3_PRO: Official = {
   aspect_ratio: ["16:9", "9:16", "4:3", "3:4", "1:1"],
@@ -98,8 +104,8 @@ export const OFFICIAL_VALUES: Record<string, Official> = {
   "kling-v4-flash": { aspect_ratio: ["16:9", "9:16", "1:1", "21:9", "auto"], duration: { min: 3, max: 20 }, audio_setting: ["auto", "origin"] },
   // MiniMax H3-Max（videos/minimax-h3/max）：480P / 768P / 1080P、5–15 秒；文生六档比例，参考方式多一个 adaptive。
   "minimax-h3-max": { resolution: ["480p", "768p", "1080p"], duration: { min: 5, max: 15 }, aspect_ratio: ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16", "adaptive"] },
-  // Seedance 2.5（videos/seedance-2-5/generation）：「only 480p/720p/1080p」，输出容器 mp4 / mov。
-  "seedance-2.5-apimart": { size: ["16:9", "4:3", "1:1", "3:4", "9:16", "21:9", "adaptive"], resolution: ["480p", "720p", "1080p"], duration: { min: 4, max: 30 }, output_format: ["mp4", "mov"] },
+  // Seedance 2.5（videos/seedance-2-5/generation）：「480p/720p/1080p/4k」，输出容器 mp4 / mov。
+  "seedance-2.5-apimart": { size: ["16:9", "4:3", "1:1", "3:4", "9:16", "21:9", "adaptive"], resolution: ["480p", "720p", "1080p", "4k"], duration: { min: 4, max: 30 }, output_format: ["mp4", "mov"] },
   // Seedance 2.5 样片（同一页 Draft mode）：「resolution must be 480p, also used when omitted; any other resolution, including 4k, returns HTTP 400」。
   "seedance-2.5-apimart-sample": { size: ["16:9", "4:3", "1:1", "3:4", "9:16", "21:9", "adaptive"], resolution: ["480p"], duration: { min: 4, max: 30 }, output_format: ["mp4", "mov"] },
   "grok-imagine-video-1.5-official": { aspect_ratio: VIDEO_RATIOS_AUTO, resolution: ["480p", "720p", "1080p"], duration: { min: 1, max: 15 } },
@@ -120,10 +126,11 @@ export const OFFICIAL_VALUES: Record<string, Official> = {
     resolution: ["hd", "fhd", "720p", "1080p"],
     duration: { min: 5, max: 20 },
   },
-  "wan-3.0-prime-apimart": {
-    size: ["adaptive", "16:9", "4:3", "1:1", "3:4", "9:16"],
-    resolution: ["480p", "720p", "1080p"],
-    duration: { min: 2, max: 30 },
+  "wan-3.0-apimart": WAN_30,
+  "wan-3.0-prime-apimart": WAN_30,
+  "minimax-h3-apimart": {
+    aspect_ratio: ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"],
+    resolution: ["768P", "2K"], duration: { min: 4, max: 15 },
   },
   // 2026-11-15 再核：videos/veo3/generation「16:9 / 9:16」（不分方式，图模式同样声明并发出）「720p (Default) / 1080p / 4k」，时长固定 8 不声明。
   "veo-3.1": { aspect_ratio: ["16:9", "9:16"], resolution: ["720p", "1080p", "4k"] },

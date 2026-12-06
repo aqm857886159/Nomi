@@ -18,6 +18,7 @@ import { applyBuiltinSeeds } from "../../electron/catalog/seedBuiltins.ts";
 import type { CatalogState } from "../../electron/catalog/types.ts";
 import { PROMPT_SOURCES } from "../../electron/promptLibrary/promptSources.ts";
 import { aspectRatioControlKey, aspectRatioControlsOf } from "../../electron/shared/aspectRatioValue.ts";
+import { specializeArchetypeForVendor } from "../../electron/shared/modelArchetypes/index.ts";
 import { MODEL_ARCHETYPES } from "../../electron/shared/modelArchetypes/builtInCatalog.ts";
 import { dedupeModelOptions, modelCatalogLifecycle } from "../../src/config/modelIdentity.ts";
 import { toCatalogModelOptions } from "../../src/config/modelOptionMappers.ts";
@@ -58,6 +59,7 @@ const sha256 = (file: string) => createHash("sha256").update(fs.readFileSync(fil
 // ---------- 模型 ----------
 
 type SlotKind = string;
+type ModelRoute = { archetypeId: string; vendor: string };
 type ModelFacts = {
   intents: string[];
   modeTerms: string[];
@@ -65,7 +67,10 @@ type ModelFacts = {
   resolutions: string[];
   aspectRatios: string[];
   durationSeconds: { min?: number; max?: number; options?: string[] } | null;
+  /** Fixed channel duration on pages that also list a variable-duration provider. */
+  fixedDurationByVendor?: Record<string, number>;
   audio: boolean;
+  audioVendors?: string[];
   variants: string[];
 };
 
@@ -76,11 +81,21 @@ function pushUnique(list: string[], value: string) {
 }
 
 /** 一个模型在所有供应商那里的档案取并集：「至少有一家能做到」就算 Nomi 能做到。 */
-function factsFor(archetypeIds: readonly string[]): ModelFacts {
+function factsFor(routes: readonly ModelRoute[]): ModelFacts {
   const facts: ModelFacts = { intents: [], modeTerms: [], references: {}, resolutions: [], aspectRatios: [], durationSeconds: null, audio: false, variants: [] };
-  for (const id of archetypeIds) {
-    const archetype = archetypeById.get(id);
-    if (!archetype) continue;
+  const audioVendors = new Set<string>();
+  const fixedDurations: Record<string, number> = {};
+  for (const { archetypeId, vendor } of routes) {
+    const base = archetypeById.get(archetypeId);
+    if (!base) continue;
+    const archetype = base.kind === "video" ? specializeArchetypeForVendor(base, vendor) : base;
+    const fixed = archetype.fixedOutputByVendor?.[vendor];
+    if (fixed?.audioTrack) audioVendors.add(vendor);
+    if (fixed?.durationSeconds !== undefined) {
+      fixedDurations[vendor] = fixed.durationSeconds;
+      const duration = facts.durationSeconds ??= {};
+      pushUnique(duration.options ??= [], String(fixed.durationSeconds));
+    }
     for (const variant of archetype.variants ?? []) pushUnique(facts.variants, variant.label);
     for (const mode of archetype.modes) {
       pushUnique(facts.intents, mode.intent);
@@ -94,10 +109,15 @@ function factsFor(archetypeIds: readonly string[]): ModelFacts {
       for (const param of mode.params ?? []) {
         const options = (param.options ?? []).map((option) => String(option.value));
         if (param.key === "resolution") options.forEach((value) => pushUnique(facts.resolutions, value));
+        for (const option of param.options ?? []) {
+          if (option.outputResolution) pushUnique(facts.resolutions, option.outputResolution);
+        }
         // 「这是比例控件」只认 App 自己的判据（aspectRatioControlKey：这个模式里唯一一个选项全是比例的控件，
         // Agent 落比例、参数面板认比例控件都走它），不按 key 名：GPT Image 2.6 的比例控件叫 size。
         if (param.key === ratioKey) options.forEach((value) => pushUnique(facts.aspectRatios, value));
-        if (param.key === "generate_audio") facts.audio = true;
+        if (archetype.kind === "video" && param.type === "boolean" && ["audio", "sound", "generate_audio", "generateAudio"].includes(param.key)) {
+          audioVendors.add(vendor);
+        }
         if (param.key === "duration") {
           const current = facts.durationSeconds ?? {};
           if (typeof param.min === "number") current.min = current.min === undefined ? param.min : Math.min(current.min, param.min);
@@ -108,6 +128,10 @@ function factsFor(archetypeIds: readonly string[]): ModelFacts {
       }
     }
   }
+  facts.audio = audioVendors.size > 0;
+  const vendors = new Set(routes.map((route) => route.vendor));
+  if (audioVendors.size && audioVendors.size < vendors.size) facts.audioVendors = [...audioVendors];
+  if (vendors.size > 1 && Object.keys(fixedDurations).length) facts.fixedDurationByVendor = fixedDurations;
   return facts;
 }
 
@@ -120,9 +144,11 @@ function exportModels() {
   const deduped = dedupeModelOptions(toCatalogModelOptions(rows as never));
   const slugs = new Map<string, string>();
   return deduped.map((model) => {
-    const archetypeIds = [...new Set(model.providers
-      .map((provider) => (provider.option.meta as { archetypeId?: unknown } | undefined)?.archetypeId)
-      .filter((id): id is string => typeof id === "string" && id.length > 0))];
+    const routes = model.providers.flatMap((provider) => {
+      const id = (provider.option.meta as { archetypeId?: unknown } | undefined)?.archetypeId;
+      return typeof id === "string" && id ? [{ archetypeId: id, vendor: provider.vendor ?? "" }] : [];
+    });
+    const archetypeIds = [...new Set(routes.map((route) => route.archetypeId))];
     const asciiId = /^[\x20-\x7e]+$/.test(model.canonicalId) ? model.canonicalId : "";
     let slug = slugify(asciiId || archetypeIds[0] || model.canonicalId);
     // 同一个 slug 被两条 canonical 身份抢：说明 App 那边没认出它们是同一个模型（§12 第 5 题）。
@@ -145,7 +171,7 @@ function exportModels() {
       family: archetypeById.get(archetypeIds[0] ?? "")?.family ?? null,
       identityGapWith: identityGap,
       vendors,
-      facts: factsFor(archetypeIds),
+      facts: factsFor(routes),
     };
   });
 }

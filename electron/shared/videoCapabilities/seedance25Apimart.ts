@@ -11,7 +11,7 @@ const SIZE: ModelParameterControl = {
 };
 
 const BASE_PARAMS: ModelParameterControl[] = [
-  { key: "resolution", label: "清晰度", type: "select", options: opt(["480p", "720p", "1080p"]), defaultValue: "720p" },
+  { key: "resolution", label: "清晰度", type: "select", options: opt(["480p", "720p", "1080p", "4k"]), defaultValue: "720p" },
   { key: "duration", label: "时长(秒)", type: "number", options: [], min: 4, max: 30, defaultValue: 5 },
   { key: "generate_audio", label: "生成音频", type: "boolean", options: [], defaultValue: true },
   { key: "return_last_frame", label: "返回尾帧", type: "boolean", options: [], defaultValue: false },
@@ -42,21 +42,12 @@ export const SEEDANCE_2_5_APIMART_ARCHETYPE: ModelArchetype = {
   kind: "video",
   sources: [
     {
-      url: "https://docs.apimart.ai/cn/api-reference/videos/doubao-seedance-2-5",
-      checkedAt: "2026-11-12",
+      url: "https://docs.apimart.ai/en/api-reference/videos/seedance-2-5/generation.md",
+      checkedAt: "2026-12-06",
       vendorKey: "apimart",
-      covers:
-        "reference channels, first/last-frame roles, parameter ranges and task constraints; resolution 480p / 720p(default) / 1080p " +
-        "(4k and 2k return 400)",
+      covers: "480p / 720p (default) / 1080p / 4k; 2160p is invalid. Drafts use 480p; 4k finals require a 4k-capable draft channel.",
     },
-    {
-      url: "https://docs.apimart.ai/en/api-reference/videos/seedance-2-5/generation",
-      checkedAt: "2026-11-26",
-      vendorKey: "apimart",
-      covers:
-        "draft two-step flow (sampleMode): draft:true makes a 480p draft valid for 3 days; draft_task_id makes the final video " +
-        "without resending inherited fields; drafts bill as normal 480p, finals bill at the requested resolution",
-    },
+    { url: "https://api.apimart.ai/api/pricing/model?model=doubao-seedance-2.5", checkedAt: "2026-12-06", vendorKey: "apimart", covers: "Resolution prices include 4K and 4K-input." },
   ],
   // 样片两步流程：文档「draft: Set to true to generate a 480p draft ... Drafts are valid for 3 days」、
   // 「draft_task_id: Generate a 1080p final video from a completed draft」。4k 成片要原样片的通道支持，查不到，先不放（能力表「待定」）。

@@ -12,6 +12,8 @@ export type ModelParameterControlOption = {
   value: string | number | boolean;
   label: string;
   priceLabel?: string;
+  /** Resolution produced by a quality tier whose wire value names a mode. */
+  outputResolution?: string;
 };
 
 export type ModelParameterControl = {
@@ -148,7 +150,11 @@ export type ArchetypeSource = {
   covers?: string;
 };
 
+/** Documented output properties of a channel that have no user-adjustable parameter. */
+export type FixedVideoOutput = { durationSeconds?: number; audioTrack?: true };
+
 export type ModelArchetype = {
+  fixedOutputByVendor?: Readonly<Record<string, FixedVideoOutput>>;
   /** Older shared profile IDs accepted only when model identity matches this profile. */
   legacyIds?: string[];
   id: string;

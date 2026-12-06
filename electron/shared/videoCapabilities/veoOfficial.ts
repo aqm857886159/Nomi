@@ -3,7 +3,7 @@ import type { ModelArchetype } from "./types";
 
 // Veo 3.1 官方通道 Fast / Quality（APIMart 官方页 docs.apimart.ai/en/api-reference/videos/veo3/generation-official.md，2026-11-07 核）。
 // model `veo3.1-fast-official` / `veo3.1-quality-official`，参数逐字相同，只是快慢与单价不同；
-// 与现有 veo-3.1 档案（Ext 通道，按次计费、固定 8 秒）是不同通道，两者都可选。
+// 与现有 veo-3.1 档案（Ext 通道，固定 8 秒）是不同通道，两者都可选。
 // 官方通道：按秒计费，duration 4 / 6 / 8，resolution 720p(默认) / 1080p / 4K，比例 16:9 / 9:16，
 // generate_audio 官方默认 false（开了每秒更贵），本档案声明并默认关。
 // 有图就是图生视频：first_frame_image 必填，last_frame_image 可选。
@@ -27,7 +27,7 @@ function veoOfficial(modelId: string, label: string): ModelArchetype {
     transportTaskKind: "text_to_video",
     identifierPatterns: [modelId],
     sources: [{
-      url: "https://docs.apimart.ai/en/api-reference/videos/veo3/generation-official.md", checkedAt: "2026-11-07", vendorKey: "apimart",
+      url: "https://docs.apimart.ai/en/api-reference/videos/veo3/generation-official.md", checkedAt: "2026-12-06", vendorKey: "apimart",
       covers:
         `POST /v1/videos/generations，model \`${modelId}\`；duration 整数 4|6|8(默认 8，不能加引号)；aspect_ratio 16:9(默认)|9:16；` +
         "resolution 720p(默认)|1080p|4K；generate_audio 布尔(默认 false)；有图即图生：first_frame_image 必填、last_frame_image 可选；" +

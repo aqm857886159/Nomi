@@ -5,7 +5,7 @@ import { RUNWAY_GENERATE_AUDIO_CONTROL, runwayDurationControl, runwayRatioContro
 // Veo 3.1（apimart 独占）视频档案。
 // 变体（官方 model 枚举 veo3.1-fast/quality/lite）：fast 默认。注：lite 仅文生、quality 不支持「参考图」
 //   ——这类「变体×模式」禁忌当前未做门控（变体轴只做 paramOverrides），误选 vendor 会明确报错（错误透传）。
-// duration：官方固定 8s（仅此一值）→ 不出控件、不发字段，走 API 默认 8（极简且不会发非法值）。
+// duration：官方固定 8s（仅此一值）→ 不出控件，请求和约价都用固定值（极简且不会发非法值）。
 // generation_type（C 类）：图模式分「参考图 reference」（≤3 张）与「首尾帧 frame」（image_urls[0]首[1]尾）。
 //   由模式 fixedParams 注入，不需用户选 1 项下拉（R2 极简）。
 
@@ -30,12 +30,19 @@ const RUNWAY_PARAMS: ModelParameterControl[] = [
   RUNWAY_GENERATE_AUDIO_CONTROL,
 ];
 
+export const VEO_EXT_OUTPUT = { durationSeconds: 8 } as const;
+
 export const VEO_3_1_ARCHETYPE: ModelArchetype = {
   // Runway 的 veo3.1 / veo3.1_fast 两行原挂平台档案 runway-video（已删）；存量节点靠 legacyIds 迁到这里。
   legacyIds: ["runway-video"],
   id: "veo-3.1",
   family: "veo",
-  sources: [{ url: "https://docs.apimart.ai/en/api-reference/videos/veo3/generation.md", checkedAt: "2026-11-15", vendorKey: "apimart", covers: "aspect_ratio 16:9 / 9:16，不分方式；请求示例同时带 image_urls 与 \"aspect_ratio\": \"16:9\"（图模式发比例上游认不认：unverified，待一发付费核）；Note: veo3.1-quality model does not support reference mode；veo3.1-lite model does not support this parameter（generation_type / image_urls）" }],
+  fixedOutputByVendor: { apimart: VEO_EXT_OUTPUT },
+  sources: [
+    { url: "https://docs.apimart.ai/en/api-reference/videos/veo3/generation.md", checkedAt: "2026-12-06", vendorKey: "apimart",
+      covers: "Ext fast / quality / lite: fixed 8s, no audio generation parameter. Fast supports reference and frame, quality excludes reference, lite is text only." },
+    { url: "https://api.apimart.ai/api/pricing/model?model=veo3.1-fast", checkedAt: "2026-12-06", vendorKey: "apimart", covers: "duration_options [8]; per-second pricing by resolution." },
+  ],
   label: "Veo 3.1",
   kind: "video",
   defaultModeId: "t2v",

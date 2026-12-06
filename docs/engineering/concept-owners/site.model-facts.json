@@ -1,0 +1,26 @@
+{
+  "name": "官网模型能力表",
+  "subject": "site.model-facts",
+  "lifecycle": "catalog",
+  "authority_kind": "projection",
+  "trust_domain": "tooling",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/site/export-site-data.mts",
+    "symbol": "factsFor"
+  },
+  "write_api": [
+    {
+      "path": "scripts/site/export-site-data.mts",
+      "symbol": "factsFor"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "scripts/marketing/library/models-pages.node-test.mjs",
+  "allowed_consumers": [
+    "scripts/marketing/library/models-pages.mjs"
+  ],
+  "since": "2026-12-06",
+  "notes": "官网能力表由目录实际接入的模型档案导出。视频按供应商解析控件、固定输出与参考槽，页面直接读取导出的事实。"
+}

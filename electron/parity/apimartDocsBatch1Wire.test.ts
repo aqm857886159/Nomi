@@ -2,7 +2,7 @@
  * APIMart 文档对齐第一批（2026-11-12）：带用户参数的真实出站请求体。
  *
  * 每条断言的值都是官方页里的字面量（字段名 + 取值），画布路（引擎 A）和 Run 路（引擎 B）都量：
- *   · Seedance 2.5：1080p；视频编辑钉 omni_reference_task_type=edit + size=adaptive 且不发 duration（节点上残留的时长也不发）；续写同理。
+ *   · Seedance 2.5：1080p / 4k；视频编辑钉 omni_reference_task_type=edit + size=adaptive 且不发 duration（节点上残留的时长也不发）；续写同理。
  *   · Seedream 5.0 Pro：1.5K；透明背景 + png；水印 / 内容审核开关。
  *   · 可灵 4.0 Flash：五种方式各一条；图生不发比例；「auto」不上线；没声明的清晰度（节点上残留 1080p）不发。
  *   · MiniMax H3-Max：1080P；首尾帧用 first_frame_image / last_frame_image；多模态参考三类素材各走各的字段；水印永不发。
@@ -79,15 +79,28 @@ async function run(p: { modelId: string; modeId: string; mode: string; params?: 
   return record.request.body as Body;
 }
 
-describe("Seedance 2.5：清晰度 1080p / 水印 / 容器 / 内容审核，编辑与续写", () => {
+it.each([
+  { mode: "std", audio: false },
+  { mode: "pro", audio: true },
+  { mode: "4k", audio: true },
+])("Kling sends mode=$mode and audio=$audio through canvas and Run", async (params) => {
+  const canvasBody = await canvas({ modelKey: "kling-v3", archetypeId: "kling-3.0", kind: "video", modeId: "t2v", params });
+  const runBody = await run({ modelId: "kling-v3", mode: "text_to_video", modeId: "t2v", params });
+  for (const body of [canvasBody, runBody]) {
+    expect(body).toMatchObject({ model: "kling-v3", ...params });
+    for (const field of ["resolution", "sound", "enable_audio"]) expect(body).not.toHaveProperty(field);
+  }
+});
+
+describe("Seedance 2.5：清晰度 / 水印 / 容器 / 内容审核，编辑与续写", () => {
   const K = { modelKey: "doubao-seedance-2.5", archetypeId: "seedance-2.5-apimart", kind: "video" as const };
 
-  it("文生视频选 1080p：两条路都发 resolution=1080p、model=seedance-2.5，水印 / 容器 / 审核原样带出", async () => {
-    const params = { resolution: "1080p", watermark: true, output_format: "mov", nsfw_check: true, duration: 8 };
+  it.each(["1080p", "4k"])("文生视频选 %s：两条路都发所选清晰度、model=seedance-2.5，水印 / 容器 / 审核原样带出", async (resolution) => {
+    const params = { resolution, watermark: true, output_format: "mov", nsfw_check: true, duration: 8 };
     const a = await canvas({ ...K, modeId: "t2v", params });
     const b = await run({ modelId: K.modelKey, modeId: "t2v", mode: "text_to_video", params });
     for (const body of [a, b]) {
-      expect(body).toMatchObject({ model: "seedance-2.5", resolution: "1080p", watermark: true, output_format: "mov", nsfw_check: true, duration: 8 });
+      expect(body).toMatchObject({ model: "seedance-2.5", resolution, watermark: true, output_format: "mov", nsfw_check: true, duration: 8 });
     }
   });
 

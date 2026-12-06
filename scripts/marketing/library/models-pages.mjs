@@ -85,14 +85,22 @@ export function specRows(model, locale) {
     .map((kind) => (facts.references[kind] == null ? copy.slots[kind] : `${copy.slots[kind]} ${facts.references[kind]}`))
   if (refs.length) out.push([rows.refs, refs])
   const durations = durationValues(facts.durationSeconds, copy)
+  const vendors = apiVendors(model, locale)
+  for (const [key, seconds] of Object.entries(facts.fixedDurationByVendor ?? {})) {
+    const vendor = vendors.find((item) => item.key === key)
+    if (vendor) durations.push(`${vendor.name} · ${copy.model.seconds(seconds, seconds)}`)
+  }
   if (durations.length) out.push([rows.duration, durations])
   const resolutions = resolutionsOf(model)
   if (resolutions.length) out.push([rows.resolution, resolutions])
   const aspects = aspectValues(facts.aspectRatios, copy)
   if (aspects.length) out.push([rows.aspect, aspects])
-  if (facts.audio) out.push([rows.audio, [copy.model.audioYes]])
+  if (facts.audio) {
+    const names = vendors.filter((vendor) => facts.audioVendors?.includes(vendor.key)).map((vendor) => vendor.name)
+    out.push([rows.audio, [copy.model.audioYes, ...names]])
+  }
   if (facts.variants.length) out.push([rows.variants, facts.variants])
-  out.push([rows.vendors, apiVendors(model, locale).map((vendor) => vendor.name)])
+  out.push([rows.vendors, vendors.map((vendor) => vendor.name)])
   return out
 }
 
