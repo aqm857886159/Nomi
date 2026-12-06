@@ -15,6 +15,7 @@
 //   · projectionRecomputeMs：面板投影对这 20 条拒收各重推一次信封（failureOf，宿主按 toolCallId 只算一次）的总耗时；
 //   · rejectedPerTurn：这一轮真被拒的次数（应为 20，量具本身的自检）。
 // 接口同 tests/perf/node-json-bench.mjs 的约定：--runs N --out 文件 → { runs, noisy, metrics: { 名字: number[] } }。
+import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import os from 'node:os'
@@ -136,7 +137,7 @@ try {
 const report = {
   scope: `${CALLS} draft_shots calls of ${SHOTS} shots each in one turn, ${REJECTED} rejected (${SHAPE_REJECTIONS} shape, ${PREPARE_REJECTIONS} prepare-step); real input boundary + real repeated-failure tracker, no model, no network`,
   date: new Date().toISOString(),
-  machine: `${process.platform} ${process.arch} ${os.cpus()[0]?.model}`,
+  machine: currentPerfMachine(),
   node: process.version,
   noisy,
   runs,

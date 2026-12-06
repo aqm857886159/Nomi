@@ -1,3 +1,4 @@
+import { isE2eModeEnabled } from "../shared/productionRunE2eFixtureGate";
 import { app } from "electron";
 import { writeJsonFileAtomic } from "../jsonFile";
 import { readCatalog } from "../catalog/catalogStore";
@@ -18,13 +19,12 @@ type LiveConfig = {
   maxMs?: number;
   quit?: boolean;
 };
-
 export function isLiveAdapterTerminalStage(stage: ProviderAdapterRun["stage"]): boolean {
   return isTerminalAdapterRunStage(stage);
 }
 
 export function liveHarnessEnabled(env: Record<string, string | undefined>): boolean {
-  return env.NOMI_E2E === "1"
+  return isE2eModeEnabled(env)
     && Boolean(env.NOMI_PROVIDER_ADAPTER_LIVE_CONFIG)
     && Boolean(env.NOMI_PROVIDER_ADAPTER_LIVE_OUTPUT);
 }

@@ -5,7 +5,7 @@ import { findCanvasBlankPoint, findNodeHitPoint } from './_canvasHit.mjs'
 import { expect } from './_assert.mjs'
 import { closeCanvasViewOptions, openCanvasViewOptions } from './_shell.mjs'
 import fs from 'node:fs'
-import os from 'node:os'
+import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -1596,11 +1596,7 @@ const results = {
   dirty: Boolean(commandOutput('git', ['status', '--porcelain'])),
   platform: process.platform,
   arch: process.arch,
-  machine: {
-    cpu: os.cpus()[0]?.model || null,
-    logicalCpus: os.cpus().length,
-    totalMemoryGB: Math.round((os.totalmem() / 1024 / 1024 / 1024) * 10) / 10,
-  },
+  machine: currentPerfMachine(),
   viewport: { width: 1600, height: 1000 },
   viewportOverride,
   sampleCount,
@@ -1648,7 +1644,7 @@ try {
           })
           if (failure) results.warmupFailures.push(failure)
         } else {
-          results.results.push(sample)
+          results.results.push({ machine: results.machine, ...sample })
         }
         writeResults(results, label)
       }

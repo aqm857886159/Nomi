@@ -6,6 +6,7 @@
 // 不含 Playwright 往返；confirm-exit 从点确认到进程退出，量的是用户点完到 Nomi 真消失这一段。
 // 关窗确认在 E2E 下默认不装，所以仅在主窗口构造那一拍把 NOMI_E2E 置 0 让它装上，下一拍还原（和用户现场一致）。
 // 接口同 tests/perf/node-json-bench.mjs 的约定：--runs N --out 文件 → { runs, noisy, metrics: { response: number[] } }。
+import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -127,7 +128,7 @@ const report = {
     : 'close window, confirm quit, time from clicking confirm until the process exits with code 0; real Electron, isolated profile, close confirmation installed',
   op,
   date: new Date().toISOString(),
-  machine: `${process.platform} ${process.arch} ${os.cpus()[0]?.model}`,
+  machine: currentPerfMachine(),
   node: process.version,
   noisy,
   runs,

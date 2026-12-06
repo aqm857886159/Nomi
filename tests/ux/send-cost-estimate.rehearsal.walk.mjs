@@ -21,6 +21,7 @@
 //   NOMI_SURFACE_SCHEME=dark 整轮按暗色起；NOMI_SEND_COST_EVIDENCE=<目录> 截图与收据目录（缺省 .tmp/send-cost-estimate）。
 //   --out <文件> [--runs 5]（性能量具 tests/perf/node-json-bench.mjs 传入）：量「改一个参数 → 键上出现新数」的耗时；
 //   缺省只跑中文一轮（性能场景 send-cost-param-update），--locale en 只跑英文一轮（send-cost-param-update-en）。
+import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -438,7 +439,7 @@ try {
     }
   }
   assert.equal(nonGet(), explicitSends, 'non-GET only from the explicit send click')
-  if (perfFile) fs.writeFileSync(perfFile, JSON.stringify({ runs, noisy: os.loadavg()[0] >= 10, metrics: BASELINE ? { paramUi: paramUiMs } : { response: pricedUpdateMs, paramUi: paramUiMs } }))
+  if (perfFile) fs.writeFileSync(perfFile, JSON.stringify({ machine: currentPerfMachine(), runs, noisy: os.loadavg()[0] >= 10, metrics: BASELINE ? { paramUi: paramUiMs } : { response: pricedUpdateMs, paramUi: paramUiMs } }))
 } finally {
   fs.writeFileSync(path.join(output, `receipt${scheme === 'dark' ? '-dark' : ''}.json`), JSON.stringify({ results, reads: calls, explicitSends, pricedUpdateMs, paramUiMs }, null, 2))
   server.closeAllConnections()

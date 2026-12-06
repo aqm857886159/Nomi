@@ -9,7 +9,7 @@ import type { GenerationProvider } from "./generationRuntimeAdapter";
 import { createCatalogGenerationProvider } from "./apimartGenerationProvider";
 import type { GenerationProviderReadiness, GenerationProviderReadinessMap } from "./moduleCatalogBootstrap";
 import { modelHasPublishedExecution } from "../shared/modelPublication";
-import { productionFixtureBaseOrigin } from "../shared/productionRunE2eFixtureGate";
+import { e2eFixtureApiKey, e2eFixtureVendorKey, productionFixtureBaseOrigin } from "../shared/productionRunE2eFixtureGate";
 
 type GenerationProviderBootstrapOptions = {
   connectionResolver?: (vendorKey: string) => { apiKey: string; baseUrl?: string } | null;
@@ -54,17 +54,6 @@ function hasSafeDirectKeyScope(state: CatalogState, vendorKey: string): boolean 
   return !isCertificationOwnedConnection(state, vendorKey) && builtinVendorScopeMatches(vendor);
 }
 
-/** 夹具只认一家：`NOMI_E2E_FIXTURE_VENDOR`（缺省 apimart）。 */
-function fixtureVendorKey(): string {
-  return String(process.env.NOMI_E2E_FIXTURE_VENDOR || "apimart").trim() || "apimart";
-}
-
-function safeFixtureApiKey(baseUrl: string | undefined): string | undefined {
-  if (!baseUrl) return undefined;
-  const value = String(process.env.NOMI_E2E_FIXTURE_API_KEY || '').trim();
-  return value || undefined;
-}
-
 /**
  * The only main-process boundary that turns a saved credential into a
  * semantic generation provider.
@@ -100,8 +89,8 @@ export function createGenerationProviderBootstrap(
   const providers: GenerationProvider[] = [];
   const catalogReader = options.catalogReader ?? readCatalog;
   const fixtureBaseUrl = productionFixtureBaseOrigin(options.fixtureBaseUrlOverride, process.env);
-  const fixtureApiKey = safeFixtureApiKey(fixtureBaseUrl);
-  const fixtureVendor = fixtureVendorKey();
+  const fixtureApiKey = e2eFixtureApiKey(fixtureBaseUrl);
+  const fixtureVendor = e2eFixtureVendorKey();
   const { credentialStatusFor } = createCatalogAvailability(state);
 
   for (const vendor of state.vendors) {

@@ -1,0 +1,67 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-06-e2e-env-single-owner",
+  "change_kind": "structural",
+  "scope_paths": [
+    "electron/shared/productionRunE2eFixtureGate.ts",
+    "electron/main.ts",
+    "electron/preload.ts",
+    "electron/mainWindowInteractions.ts",
+    "electron/screenshot/screenshotIpc.ts",
+    "electron/connectors/tikhubConnector.ts",
+    "electron/capabilityCore/hostConfigWrite.ts",
+    "electron/capabilityCore/mcpStdioServer.ts",
+    "electron/capabilityCore/mcpHttpEndpoint.ts",
+    "electron/capabilityCore/generationProviderBootstrap.ts",
+    "electron/catalog/userVendorBase.ts",
+    "electron/productionRun/productionRunE2eFixture.ts",
+    "electron/providerAdapter/liveHarness.ts",
+    "electron/telemetry/telemetryEvents.ts"
+  ],
+  "regression_tests": [
+    "electron/productionRun/productionRunE2eFixture.test.ts",
+    "electron/productionRun/productionRunE2eFixture.matrix.test.ts"
+  ],
+  "structural_evidence": {
+    "affected_paths": [
+      "electron/shared/productionRunE2eFixtureGate.ts",
+      "electron/main.ts",
+      "electron/preload.ts",
+      "electron/mainWindowInteractions.ts",
+      "electron/screenshot/screenshotIpc.ts",
+      "electron/connectors/tikhubConnector.ts",
+      "electron/capabilityCore/hostConfigWrite.ts",
+      "electron/capabilityCore/mcpStdioServer.ts",
+      "electron/capabilityCore/mcpHttpEndpoint.ts",
+      "electron/capabilityCore/generationProviderBootstrap.ts",
+      "electron/catalog/userVendorBase.ts",
+      "electron/productionRun/productionRunE2eFixture.ts",
+      "electron/providerAdapter/liveHarness.ts",
+      "electron/telemetry/telemetryEvents.ts"
+    ],
+    "preserved_exports": [
+      {
+        "path": "electron/shared/productionRunE2eFixtureGate.ts",
+        "name": "productionFixtureBaseOriginFromEnv"
+      },
+      {
+        "path": "electron/capabilityCore/generationProviderBootstrap.ts",
+        "name": "createGenerationProviderBootstrap"
+      },
+      {
+        "path": "electron/catalog/userVendorBase.ts",
+        "name": "userVendorBaseUrl"
+      },
+      {
+        "path": "electron/providerAdapter/liveHarness.ts",
+        "name": "liveHarnessEnabled"
+      },
+      {
+        "path": "electron/telemetry/telemetryEvents.ts",
+        "name": "isAutomatedLaunch"
+      }
+    ],
+    "behavior_preservation": "Move the 17 external E2E environment reads to the shared fixture gate. Keep each flag’s exact opt-in value, injected environment, packaged and loopback checks, and the apimart default shared by generation and catalog routing.",
+    "verification_limits": "The AST census measures ownership. Behavioral tests compare catalog and generation routing and change the environment after import. The desktop project-switch walkthrough runs on the host."
+  }
+}
