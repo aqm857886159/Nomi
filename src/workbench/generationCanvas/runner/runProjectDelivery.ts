@@ -1,4 +1,7 @@
 import { stableProjectAgentJson } from '../../../../electron/shared/legacyAgentJson'
+import { ASPECT_EXPLICIT_META_KEY } from '../nodes/aspectExplicit'
+import { firstFrameResultAspect } from '../nodes/videoAspectSeed'
+import { connectedVideoAspectMeta } from '../store/canvasConnectDerivations'
 import { getGenerationNodeCatalogKind } from '../model/generationNodeKinds'
 import { selectedVendor, selectedModelKey } from './catalogTaskResolve'
 import { resolveRenderedControls } from '../nodes/nodeModelArchetype'
@@ -150,18 +153,19 @@ async function deliverToOriginalProject(target: RunProjectTarget, nodeId: string
  */
 export function captureApprovedGenerationInputs(nodeIds: readonly string[]): (graph: RunGraph, executingNodeId: string, runId?: string) => void {
   const ids = new Set(nodeIds)
-  const initial = useGenerationCanvasStore.getState()
+  const { nodes: approvedNodes, edges: approvedEdges } = useGenerationCanvasStore.getState()
+  const initial = { nodes: approvedNodes, edges: approvedEdges }
   const initialOutputs = new Map(initial.nodes.filter(node => ids.has(node.id)).map(node => [node.id, { result: node.result, history: node.history, contentJson: node.contentJson }]))
   const approvedRuns = new Map<string, string>()
   const initialTextNodes = new Map(initial.nodes.filter(node => ids.has(node.id) && node.kind === 'text').map(node => [node.id, node]))
-  const token = (graph: RunGraph, executingNodeId: string): string => {
+  const token = (graph: RunGraph, executingNodeId: string, derivedMeta?: Record<string, unknown>): string => {
     const nodes = graph.nodes.map(node => ids.has(node.id) ? { ...node, ...initialOutputs.get(node.id) } : node)
     const edges = graph.edges.filter(edge => ids.has(edge.target))
     return stableProjectAgentJson(JSON.parse(JSON.stringify([executingNodeId].map(id => {
       const found = nodes.find(node => node.id === id)
       if (!found) throw new Error('node not found')
       const archetype = archetypeForNode(found)
-      const meta = found.meta || {}
+      const meta = derivedMeta ?? found.meta ?? {}
       const node = { ...found, meta }
       const modelKey = selectedModelKey(node)
       const vendor = selectedVendor(node)
@@ -174,6 +178,7 @@ export function captureApprovedGenerationInputs(nodeIds: readonly string[]): (gr
         // 方式按输入现算（批准时与执行时同一个算法）：输入变了，方式跟着变，令牌也就不同。
         mode: archetype ? effectiveArchetypeMode(archetype, node, { nodes, edges }).mode.id : undefined,
         variant: archetype ? currentArchetypeVariant(archetype, meta)?.id : undefined,
+        explicitAspect: meta[ASPECT_EXPLICIT_META_KEY] === true,
         dialogue: meta.dialogue,
         edges: edges.filter(edge => edge.target === id),
         resolved: resolveGenerationReferences(node, { nodes, edges }),
@@ -184,7 +189,11 @@ export function captureApprovedGenerationInputs(nodeIds: readonly string[]): (gr
   const expected = new Map(nodeIds.map(id => [id, token({ nodes: initial.nodes, edges: initial.edges }, id)]))
   // 「正在跑的是哪次」由运行自己报号（D9）：花钱的那次在主进程准入之前不在运行记录里，不能拿第一条记录顶。
   return (graph, executingNodeId, runId) => {
-    if (token(graph, executingNodeId) !== expected.get(executingNodeId)) throw new Error('generation_input_changed')
+    const approvedToken = expected.get(executingNodeId)
+    if (approvedToken === undefined) throw new Error('generation_input_changed')
+    const liveToken = token(graph, executingNodeId)
+    const firstFrame = initial.edges.find(edge => edge.target === executingNodeId && edge.mode === 'first_frame')
+    let approvedFrame: GenerationCanvasNode | undefined
     const originalText = initialTextNodes.get(executingNodeId)
     const executing = graph.nodes.find(node => node.id === executingNodeId)!
     const executingRun = runId ? executing.runs?.find(run => run.id === runId) : executing.runs?.[0]
@@ -204,6 +213,7 @@ export function captureApprovedGenerationInputs(nodeIds: readonly string[]): (gr
       const outputAllowed = approvedRun
         ? Boolean(run) && run!.resultId === source.result?.id
         : stableProjectAgentJson(source.result ?? null) === stableProjectAgentJson(initialOutputs.get(sourceId)?.result ?? null)
+      if (run && outputAllowed && sourceId === firstFrame?.source && firstFrameResultAspect(source)) approvedFrame = source
       const originalSource = initialTextNodes.get(sourceId)
       if (originalSource) {
         const unchangedDocument = textDocumentDigest(source.contentJson) === textDocumentDigest(originalSource.contentJson)
@@ -218,6 +228,16 @@ export function captureApprovedGenerationInputs(nodeIds: readonly string[]): (gr
           : unchangedDocument && (outputAllowed || initialStillInUse)
         if (!documentAllowed) throw new Error('generation_input_changed')
       } else if (!outputAllowed) throw new Error('generation_input_changed')
+    }
+    if (liveToken !== approvedToken) {
+      // Replay landing on the approved graph: only this run's first-frame pixels may change the expected default.
+      const target = initial.nodes.find(node => node.id === executingNodeId)
+      const frame = approvedFrame
+      const meta = frame && target && connectedVideoAspectMeta({
+        nodes: initial.nodes.map(node => node.id === frame.id ? frame : node),
+        edges: initial.edges,
+      }, target)
+      if (!meta || liveToken !== token(initial, executingNodeId, meta)) throw new Error('generation_input_changed')
     }
     const approvedId = runId ?? executingRun?.id
     if (approvedId) approvedRuns.set(executingNodeId, approvedId)

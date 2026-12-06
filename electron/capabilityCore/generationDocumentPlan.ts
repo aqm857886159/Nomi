@@ -9,6 +9,7 @@ import { GENERATE_USER_DECISION_KEY, type GenerateUserDecision } from '../shared
 import type { PlanAnchor, PlanShot, StoryboardPlan } from '../shared/storyboard/storyboardPlan';
 import { appendStoryboardSubjects, type AppendedStoryboardSubject } from '../shared/storyboard/storyboardSubjectIdentity';
 import { storyboardReferenceSlot, storyboardSubjectFromCandidate } from '../shared/storyboard/storyboardSubjectAdapter';
+import { GenerationOperationNotFoundError } from '../productionRun/productionRunErrors';
 import type { PlanCandidate } from './executionContract';
 import type { GenerationOperationDraftShot } from './mcpGenerationMultiShot';
 import { refuseArgument } from './transportFailure';
@@ -139,17 +140,17 @@ function storyboardUserDecision(value: unknown): GenerateUserDecision | undefine
 }
 
 export async function presentStoryboardAuthoring(
-  current: { candidate: PlanCandidate; sourceDocumentId?: string },
+  sourceDocumentId: string,
   projectId: string,
   designId: string,
   requested: unknown,
   request?: (op: string, payload: unknown) => Promise<unknown>,
 ) {
-  if (!request || !current.sourceDocumentId) throw new Error('storyboard_renderer_required');
+  if (!request) throw new Error('storyboard_renderer_required');
   const reply = await request('storyboard.present', {
     projectId,
     designId,
-    sourceDocumentId: current.sourceDocumentId,
+    sourceDocumentId,
     ...(requested === undefined ? {} : { shotIds: requested }),
   });
   const receipt = reply as { status?: unknown; designId?: unknown; shotIds?: unknown; decision?: unknown; operations?: unknown } | null;
@@ -288,6 +289,14 @@ export function createDocumentPlanAuthoring(deps: { requestRenderer?: RequestRen
   };
 
   return {
+    async resolveDesignDocument(projectId: string, designId: string, target: GenerationInvocationContext['storyboardTarget']): Promise<string | undefined> {
+      if (!target || target.projectId !== projectId || (target.designId && target.designId !== designId)
+        || !target.plans.some(plan => plan.id === designId)) return undefined;
+      const documentId = target.sourceDocumentId;
+      const exists = await renderer()('storyboard.has-design', { projectId, documentId, designId }, STORYBOARD_RENDERER_TIMEOUT_MS);
+      return exists === true ? documentId : undefined;
+    },
+
     planToExtend(
       projectId: string,
       source: SourceDocument | undefined,
@@ -330,4 +339,50 @@ export function createDocumentPlanAuthoring(deps: { requestRenderer?: RequestRen
       });
     },
   };
+}
+
+/** Read a durable operation without hiding storage I/O failures behind absence. */
+export async function readOperationAllowMissing<T>(
+  read: (projectId: string, operationId: string) => T | Promise<T>,
+  projectId: string,
+  operationId: string,
+): Promise<NonNullable<T> | null> {
+  try {
+    const value = await read(projectId, operationId);
+    return value ?? null;
+  } catch (error) {
+    // The durable Run store signals verified absence with a typed error. A failed disk read is not absence.
+    if (!(error instanceof GenerationOperationNotFoundError)) throw error;
+    return null;
+  }
+}
+
+export async function dispatchDocumentAuthoringCapability(args: {
+  capability: string;
+  operationId: string;
+  current: { sourceDocumentId?: string } | null;
+  resolveDocumentId: () => Promise<string | undefined>;
+  present: (sourceDocumentId: string) => Promise<unknown>;
+  patch: (sourceDocumentId: string) => Promise<unknown>;
+}): Promise<unknown | undefined> {
+  const { capability, operationId, current } = args;
+  if (capability !== 'plan' && capability !== 'preview' && capability !== 'present') return undefined;
+  const sourceDocumentId = current ? current.sourceDocumentId : await args.resolveDocumentId();
+  if (!sourceDocumentId) return undefined;
+  if (capability === 'present') return args.present(sourceDocumentId);
+  if (capability === 'plan') await args.patch(sourceDocumentId);
+  return { ...(current ? { operation: current } : { operationId }), taskRef: generationTaskReference(operationId), nextAction: capability === 'plan' ? 'preview' : 'present' };
+}
+
+export function startSealedGenerationOperation(args: {
+  current: { state: string; shots?: readonly unknown[]; contract?: unknown; authorization?: { status?: string } };
+  operationId: string;
+  start?: () => unknown;
+}): unknown {
+  const { current, operationId, start } = args;
+  // 单镜只发一次：已提交就是观察。多镜每点一次批一份（2026-09-30 逐镜）：已在跑的计划又批了一镜，要再推一下调度器——
+  // 它只派有任务、批过的镜，同一镜不会派两次，所以重放也只是观察。
+  if (current.state === 'submitted' && !current.shots?.length) return { operation: current, taskRef: generationTaskReference(operationId), operationId, nextAction: 'observe' };
+  if ((current.state !== 'sealed' && current.state !== 'submitted') || !current.contract || current.authorization?.status !== 'approved') refuseArgument('Confirm the generation plan before starting: the user has not approved this draft yet.');
+  return start?.() ?? { operationId, state: current.state, nextAction: 'provider_not_configured' };
 }

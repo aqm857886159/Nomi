@@ -1,0 +1,41 @@
+{
+  "name": "目录参数参考合同读口（声明能力优先于空平铺槽占位）",
+  "subject": "generation.parameter-reference-contract",
+  "lifecycle": "execution",
+  "authority_kind": "decision",
+  "trust_domain": "shared",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/shared/contracts/parameterReferenceContract.ts",
+    "symbol": "readParameterReferenceContract"
+  },
+  "write_api": [
+    {
+      "path": "electron/shared/contracts/parameterReferenceContract.ts",
+      "symbol": "readParameterReferenceContract"
+    },
+    {
+      "path": "electron/shared/contracts/parameterReferenceContract.ts",
+      "symbol": "readParameterReferenceSlotsContract"
+    },
+    {
+      "path": "electron/shared/contracts/parameterReferenceContract.ts",
+      "symbol": "parameterReferenceModelIdentity"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/generationCanvas/runner/catalogTaskResolve.test.ts",
+  "allowed_consumers": [
+    "src/workbench/generationCanvas/model/parameterReferenceSlots.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+    "src/workbench/generationCanvas/runner/generationReferenceResolver.ts",
+    "electron/shared/canvas/edgeAdmission.ts",
+    "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts",
+    "src/workbench/generationCanvas/nodes/controls/parameterControlModel.ts",
+    "src/workbench/generationCanvas/spend/spendConfirm.ts"
+  ],
+  "since": "2026-12-06",
+  "notes": "readParameterReferenceContract 与 readParameterReferenceSlotsContract 从节点 metadata 读出显式参数参考合同；若节点已绑定 customCapabilityContract 且平铺槽为空（slots.length === 0），合同读口与投影侧同口径返回 null，不拿空 parameterReferenceSlots 覆盖能力数组槽。 节点的目录模型与供应商由 parameterReferenceModelIdentity 统一读取，优先采用当前字段，兼容旧节点的图像与视频字段。预估、参考与实际交付的对账由 electron/ai/onboarding/pricePreviewMatchesSubmittedWire.test.ts 覆盖。"
+}

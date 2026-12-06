@@ -114,7 +114,7 @@
     },
     "electron/capabilityCore/mcpGenerationTools.ts": {
       "kind": "frozen",
-      "max": 841,
+      "max": 834,
       "reason": "新口径落地时已超线，冻结，按职责逐步拆 → 841（2026-11-28：将画布批量改稿与新建草稿回执收进 generationPlanPatch / generationDraftAdmission）",
       "topDeclarations": [
         {

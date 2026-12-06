@@ -17,6 +17,10 @@
     },
     {
       "path": "electron/catalog/paramTranslate.ts",
+      "symbol": "bodyReferencedParamKeys"
+    },
+    {
+      "path": "electron/catalog/paramTranslate.ts",
       "symbol": "ratioResToOpenAiSize"
     },
     {

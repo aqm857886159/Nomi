@@ -6,6 +6,7 @@
 //
 // 归属（docs/plan/2026-11-07-shot-result-ownership.md）：运行记录是正本，每个结局按自己的运行记录号找自己那条；
 // 节点显示（status / error / progress）是从记录算出来的投影。没有「只认第一条」，被拒 / 取消不回滚快照。
+import { recoverableFailureMessage } from '../../../../electron/shared/generationFailure'
 import { textDocumentDigest } from '../runner/textGenerationDocument'
 import { computeMediaMetaPatch, resolveNodeVisualSize, type MediaDimensions } from '../nodes/nodeSizing'
 import type { GenerationCanvasNode, GenerationNodeResult, GenerationNodeRunRecord, GenerationNodeStatus, TiptapDocJson } from '../model/generationCanvasTypes'
@@ -194,40 +195,37 @@ function resultPatch(
   return { ...patch, ...(liveDisplay(node, nextRuns || []) ?? { status: 'success', error: undefined, progress: undefined }) }
 }
 
-/**
- * 结局附带的原因：失败要有原因（没给就用兜底句），**可找回也要留下传进来的那句**——那是最后一次取回
- * 失败的原话（HTTP 503 无可用渠道 / 404 / 出站被拦……），各有各的下一步。以前这里只给 error 留，
- * 可找回一律置空：面板无从显示、节点不落盘、运行记录也没有，用户截图里一点证据都没有（#1213）。
- * 可找回没给原因就是没有（纯等待超时），不编兜底句。
- */
-function outcomeError(node: GenerationCanvasNode, status: GenerationNodeStatus, error?: string): string | undefined {
+type StatusOutcome = Extract<NodeRunOutcome, { kind: 'status' }>
+
+/** Keep the upstream reply on the run while a free poll is in flight or returns a local observation. */
+function outcomeError(node: GenerationCanvasNode, outcome: StatusOutcome, target?: GenerationNodeRunRecord): string | undefined {
+  const { status, error } = outcome
   if (status === 'error') return error || node.error || describeOpaqueFailure(null)
-  if (status === 'recoverable') return error || undefined
+  if (status === 'recoverable' || (outcome.transient && status === 'running')) {
+    // Old projects may carry the reason only on the displayed node. Never borrow another run’s reply.
+    const displayed = target === node.runs?.[0] ? node.error : undefined
+    return recoverableFailureMessage(error, target?.error, displayed)
+  }
   return undefined
 }
 
 /** 带号：只改这次自己那条（已结束的不改），显示按记录算。不带号：改最新那条没结束的，显示照给的（D6）。 */
-function statusPatch(
-  node: GenerationCanvasNode,
-  status: GenerationNodeStatus,
-  error: string | undefined,
-  runId: string | undefined,
-  settlement?: { settledCredits?: number; settledUsd?: number; durationSeconds?: number },
-): NodeRunOutcomePatch {
-  const nextError = outcomeError(node, status, error)
+function statusPatch(node: GenerationCanvasNode, outcome: StatusOutcome): NodeRunOutcomePatch {
+  const { status, runId, settledCredits, settledUsd, durationSeconds } = outcome
   const runs = node.runs || []
   const index = runId ? runs.findIndex((run) => run.id === runId) : runs.findIndex((run) => !isEndedRun(run))
   const target = index >= 0 ? runs[index] : undefined
+  const nextError = outcomeError(node, outcome, target)
   const nextRuns = target && !isEndedRun(target)
     ? replaceRun(runs, index, mergeRunRecord(target, {
         status: status === 'idle' ? 'cancelled' : status,
         error: nextError,
-        ...(settlement?.settledCredits !== undefined ? { settledCredits: settlement.settledCredits } : {}),
-        ...(settlement?.settledUsd !== undefined ? { settledUsd: settlement.settledUsd } : {}),
-        ...(settlement?.durationSeconds !== undefined ? { durationSeconds: settlement.durationSeconds } : {}),
+        ...(settledCredits !== undefined ? { settledCredits } : {}),
+        ...(settledUsd !== undefined ? { settledUsd } : {}),
+        ...(durationSeconds !== undefined ? { durationSeconds } : {}),
       }))
     : node.runs
-  if (!runId) return { status, error: nextError, progress: status === 'queued' || status === 'running' ? node.progress : undefined, runs: nextRuns }
+  if (!runId) return { status, error: target && status === 'running' ? undefined : nextError, progress: status === 'queued' || status === 'running' ? node.progress : undefined, runs: nextRuns }
   if (target) return { ...projectNodeDisplay(node, nextRuns || []), runs: nextRuns }
   // 记录里没有这个号：只有点下去还没准入、正占着显示的那一下能动显示。
   return optimisticAttempt(node, runs) === runId ? { status, error: nextError, progress: undefined } : {}
@@ -250,7 +248,8 @@ function attemptRefusedPatch(node: GenerationCanvasNode, runId: string): NodeRun
 }
 
 /** 进度按号收账（D2）：只写在跑的那条记录；显示只在这次正占着显示时跟着动。不带号的进度（本机处理、取回）落在跑的那条。 */
-function progressPatch(node: GenerationCanvasNode, progress: NodeProgressInput | undefined, outcomeRunId: string | undefined): NodeRunOutcomePatch {
+function progressPatch(node: GenerationCanvasNode, outcome: Extract<NodeRunOutcome, { kind: 'progress' }>): NodeRunOutcomePatch {
+  const { progress, runId: outcomeRunId } = outcome
   if (!progress) return { progress: undefined }
   const runs = node.runs || []
   const runId = progress.runId ?? outcomeRunId ?? runs.find(isLiveRun)?.id
@@ -270,7 +269,7 @@ function progressPatch(node: GenerationCanvasNode, progress: NodeProgressInput |
     if (owner?.id !== target.id) return { runs: nextRuns }
     return { status: 'running', error: undefined, progress: nextProgress, runs: nextRuns }
   }
-  if (!runId) return { status: nextStatus, error: undefined, progress: nextProgress }
+  if (!runId) return { status: nextStatus, error: outcome.transient && !runs.length ? node.error : undefined, progress: nextProgress }
   // 记录里没有这个号：只有点下去还没准入、正占着显示的那一下能动显示。
   if (node.progress?.runId === runId && !owner) return { status: nextStatus, error: undefined, progress: nextProgress }
   return {}
@@ -280,15 +279,11 @@ function progressPatch(node: GenerationCanvasNode, progress: NodeProgressInput |
 export function nodeRunOutcomePatch(node: GenerationCanvasNode, outcome: NodeRunOutcome, options?: NodeRunOutcomeOptions): NodeRunOutcomePatch {
   switch (outcome.kind) {
     case 'result': return resultPatch(node, outcome.result, outcome.mediaDimensions, outcome.runId, options)
-    case 'status': return statusPatch(node, outcome.status, outcome.error, outcome.runId, {
-      settledCredits: outcome.settledCredits,
-      settledUsd: outcome.settledUsd,
-      durationSeconds: outcome.durationSeconds,
-    })
+    case 'status': return statusPatch(node, outcome)
     case 'run-started': return runStartedPatch(node, outcome.run)
     case 'attempt-started': return attemptStartedPatch(node, outcome.progress)
     case 'attempt-refused': return attemptRefusedPatch(node, outcome.runId)
-    case 'progress': return progressPatch(node, outcome.progress, outcome.runId)
+    case 'progress': return progressPatch(node, outcome)
     case 'content': {
       const run = node.runs?.[0]
       if (outcome.runId && run?.id !== outcome.runId) throw new Error('generation_run_changed')

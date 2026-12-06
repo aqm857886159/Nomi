@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { encodeStructuredErrorMessage } from '../../../../electron/shared/vendorFailure'
 import type { GenerationCanvasNode, GenerationNodeResult } from '../model/generationCanvasTypes'
 import { generationNodeRunRecordSchema } from '../model/generationCanvasSchema'
 import { useGenerationCanvasStore } from './generationCanvasStore'
@@ -92,6 +93,45 @@ describe('nodeRunOutcomePatch keeps the reason a node landed recoverable (#1213)
     expect(patch.status).toBe('recoverable')
     expect(patch.error).toBe(RETRIEVAL_FAILURE)
     expect(patch.runs?.[0]).toMatchObject({ status: 'recoverable', error: RETRIEVAL_FAILURE })
+  })
+
+  const savedReply = encodeStructuredErrorMessage({ httpStatus: 503, upstreamMsg: 'No available channel', category: 'server' }, RETRIEVAL_FAILURE)
+  const localRefusal = 'capability core is starting'
+  const timeout = 'NOMI_ERR::retrieval-timeout:: Timed out waiting for retrieval'
+  const newerReply = encodeStructuredErrorMessage({ httpStatus: 404, upstreamMsg: 'Task expired' }, 'HTTP 404')
+
+  it.each([
+    [savedReply, localRefusal, savedReply],
+    [savedReply, timeout, savedReply],
+    [savedReply, newerReply, newerReply],
+    [undefined, localRefusal, localRefusal],
+    [undefined, timeout, timeout],
+    ['timed out', timeout, timeout],
+    ['fetch failed', timeout, timeout],
+  ])('settles a recovery poll on its own run using the latest upstream reply (case %#)', (saved, incoming, expected) => {
+    const run = { id: 'r', status: 'recoverable' as const, error: saved, taskId: 'paid-1', startedAt: 1, updatedAt: 1 }
+    const reopened = { ...node(), status: 'recoverable' as const, error: saved, runs: [run] }
+    const polling = { ...reopened, ...nodeRunOutcomePatch(reopened, { kind: 'status', runId: run.id, status: 'running', transient: true }) }
+    const patch = nodeRunOutcomePatch(polling, { kind: 'status', runId: run.id, status: 'recoverable', error: incoming })
+    expect(patch.error).toBe(expected)
+    expect(patch.runs?.[0]?.error).toBe(expected)
+  })
+
+  it('does not copy the displayed run’s upstream reply to a different run', () => {
+    const runs = ['newest', 'older'].map((id, index) => ({
+      id, status: 'recoverable' as const, error: index ? undefined : savedReply, startedAt: 2 - index, updatedAt: 2,
+    }))
+    const current = { ...node(), status: 'recoverable' as const, error: savedReply, runs }
+    const patch = nodeRunOutcomePatch(current, { kind: 'status', runId: 'older', status: 'recoverable', error: localRefusal })
+    expect(patch.error).toBe(savedReply)
+    expect(patch.runs?.[1]?.error).toBe(localRefusal)
+  })
+
+  it('retains a legacy node-only reply through transient progress without a run record', () => {
+    let current: GenerationCanvasNode = { ...node(), status: 'recoverable', error: savedReply }
+    current = { ...current, ...nodeRunOutcomePatch(current, { kind: 'status', status: 'running', transient: true }) }
+    current = { ...current, ...nodeRunOutcomePatch(current, { kind: 'progress', transient: true, progress: { phase: 'still-generating', taskId: 'paid-1' } }) }
+    expect(nodeRunOutcomePatch(current, { kind: 'status', status: 'recoverable', error: timeout }).error).toBe(savedReply)
   })
 
   it('a plain wait-timeout with no reason stays reasonless (no invented fallback sentence)', () => {
