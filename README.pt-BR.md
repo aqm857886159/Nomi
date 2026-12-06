@@ -86,7 +86,8 @@ Todas as telas do filme mostram a interface real do Nomi, e todas as imagens e c
 
 Descreva o filme que você quer criar. O agente lê o seu canvas, divide a história em planos, gera quadros-chave, transforma em vídeo e organiza a linha do tempo. Tudo o que ele produz cai direto no canvas, onde você pode visualizar e alterar.
 
-Você decide o quanto ele pergunta: **Ask each step** (perguntar a cada etapa), **Auto-edit** (edição automática — gerações pagas continuam pedindo confirmação) ou **Full auto** (totalmente automático).
+- **Ask first** (Padrão. O agente faz diretamente as alterações que você pode desfazer, como reescrever texto ou posicionar nós. Antes de gerar conteúdo ou executar uma ação irreversível, ele aguarda sua confirmação.)
+- **Auto-run** (A geração começa imediatamente. Se um mesmo plano falhar várias vezes ou se uma geração sair do planejado, o agente para e pede sua confirmação. Ações irreversíveis sempre exigem confirmação. Você pode clicar em Parar a qualquer momento. Ao gerar a partir do storyboard do seu documento, o agente pede confirmação uma vez por lote.)
 
 ### Dirija cada plano
 

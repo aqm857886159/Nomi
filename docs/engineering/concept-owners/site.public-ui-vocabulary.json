@@ -1,0 +1,24 @@
+{
+  "name": "公开文档的界面用词",
+  "subject": "site.public-ui-vocabulary",
+  "lifecycle": "delivery",
+  "authority_kind": "gateway",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": { "path": "scripts/check-retired-ui-terms.mjs", "symbol": "retiredTerms" },
+  "write_api": [
+    { "path": "scripts/check-retired-ui-terms.mjs", "symbol": "retiredTerms" },
+    { "path": "scripts/marketing/agent-permissions.mjs", "symbol": "agentPermissions" }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "scripts/check-retired-ui-terms.node-test.mjs",
+  "allowed_consumers": [
+    "package.json",
+    "scripts/marketing/content.mjs",
+    "scripts/marketing/features.mjs",
+    "marketing-docs/src/content/docs"
+  ],
+  "since": "2026-12-06",
+  "notes": "官网与教程从 Agent 面板本地化资源取得权限文案；README 和站点正文的退役词检查只读 docs/GLOSSARY.md 的退役表。替换既有文字规则：无。"
+}

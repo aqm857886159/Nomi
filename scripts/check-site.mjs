@@ -15,12 +15,7 @@ const pair = (name, extraTests = []) => [
 ]
 
 export const SITE_STEPS = [
-  {
-    label: 'site-data',
-    command: process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm',
-    args: ['exec', 'tsx', 'scripts/site/export-site-data.mts', '--check'],
-    shell: process.platform === 'win32',
-  },
+  node('site-data', '--import', 'tsx', 'scripts/site/export-site-data.mts', '--check'),
   node('docs-site (tests)', '--test', './scripts/marketing/docs-site.node-test.mjs', './scripts/marketing/home-features-quickstart-resources.node-test.mjs'),
   node('marketing docs', 'scripts/build-marketing-docs.mjs', '--check'),
   node('marketing site', 'scripts/build-marketing-site.mjs', '--check'),
