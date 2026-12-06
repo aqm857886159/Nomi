@@ -1,0 +1,51 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-06-docs-social-preview",
+  "problem_type": "Docs builds dropped the localized alternative text for the site's social preview.",
+  "symptom": "META-OG failed on each of the 12 built docs pages because og:image:alt was absent.",
+  "direct_cause": "Head.astro assembled its own preview image URL and emitted only the image, discarding buildMetadata's imageAlt.",
+  "class_root": "The docs head selected the image independently of its description. check:site rebuilt the same incomplete HTML and checked descriptions but did not run the static social-card audit on it.",
+  "affected_population": ["Readers sharing Chinese or English docs links"],
+  "scope_paths": ["marketing-docs/src/components/Head.astro"],
+  "entry_points": ["Starlight docs index and article pages in both locales"],
+  "external_sources": [],
+  "internal_only_reason": "The required fields, per-locale preview copy and failing HTML are all in this repository.",
+  "invariants": ["Each docs link supplies one OG preview image with its localized description and passes auditHtml."],
+  "invariant_owner_layer": {
+    "layer": "marketing-docs/src/components/Head.astro",
+    "tests": ["scripts/marketing/docs-site.node-test.mjs"]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2026-12-13",
+  "doors": [{"kind": "read", "path": "marketing-docs/astro.config.mjs", "symbol": "starlight"}],
+  "door_reduction": {"before": 1, "after": 1},
+  "generality_proof": "Every docs route uses the same configured Head. The contract exercises the generated bilingual page manifest, including new routes.",
+  "shared_boundaries": [{"path": "marketing-docs/src/components/Head.astro", "symbol": "og:image:alt", "responsibility": "Render the shared preview metadata for every docs route."}],
+  "same_class_entry_points": [
+    {"path": "marketing-docs/astro.config.mjs", "entry_point": "starlight", "disposition": "enforced", "evidence": "Both locale trees configure the same Head override."},
+    {"path": "scripts/marketing/shell.mjs", "entry_point": "renderMetadata", "disposition": "not-affected", "evidence": "The marketing shell already emits og:image and og:image:alt from metadata.openGraph."}
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every new docs page inherits this template.",
+    "same_class_scan": ["Inspected Starlight's rendered head on both docs indexes and all ten articles.", "Compared image and alt rendering in the marketing shell and the docs override."]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "marketing-docs/src/components/Head.astro",
+    "invariant": "All docs pages emit the locale's shared image and description together.",
+    "failure_mode": "Page authors receive both tags automatically from the docs head.",
+    "exception_policy": "none",
+    "strategy": "Remove manual image selection and render both fields from the same localized openGraph object.",
+    "artifacts": ["marketing-docs/src/components/Head.astro"]
+  },
+  "regression_tests": ["scripts/marketing/docs-site.node-test.mjs"],
+  "class_regression_tests": ["scripts/marketing/docs-site.node-test.mjs"],
+  "legacy_paths": {"status": "removed", "removed_paths": ["marketing-docs/src/components/Head.astro"], "rationale": "Removed the parallel per-locale image URL calculation."},
+  "dependency_lifecycle": {"decision": "not-applicable", "rationale": "The docs override owns these image tags and can render the existing marketing metadata directly.", "exit_criteria": []},
+  "migration": "Rebuild the static docs pages with pnpm run build:docs.",
+  "residual_risks": ["The static audit measures the HTML served to crawlers. External preview caches refresh on their own schedule."]
+}
