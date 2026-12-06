@@ -90,13 +90,13 @@ test('门岗必红：预算状态不认识、提议的预算没写依据', () =>
 
 test('画布规模基准的读结果：工作台场景的响应与主进程往返按样本读出，缺的数不凑 0', () => {
   const payload = { results: [{ samples: [
-    { frameP95Ms: 12, longTasks: 0, responseMs: 80, mainRoundTripMaxMs: 40 },
+    { frameP95Ms: 12, longTasks: 0, responseMs: 80, keyP50Ms: 18, keyMaxMs: 93, mainRoundTripMaxMs: 40 },
     { frameP95Ms: 14, longTasks: 1, responseMs: 95, mediaRequests: 7, blankCardPct: 0 },
   ] }] }
   const runs = DRIVERS['tests/perf/canvas-scale-bench.mjs'].readRuns(payload)
   // mediaRequests：库场景（library-*）打开那一下发出的图片 / 视频请求数（设计卡 2026-10-23-skill-prompt-library-layout ★7）。
   // blankCardPct：远看密集（far-dense-pan）的缺块率；阳性对照没过的样本不交这个数（缺的不凑 0）。
-  assert.deepEqual(runs, { frameGapP95: [12, 14], longTasks: [0, 1], response: [80, 95], mainRoundTripMax: [40], mediaRequests: [7], blankCardPct: [0] })
+  assert.deepEqual(runs, { frameGapP95: [12, 14], longTasks: [0, 1], response: [80, 95], keyP50Ms: [18], keyMaxMs: [93], mainRoundTripMax: [40], mediaRequests: [7], blankCardPct: [0] })
   const open = DRIVERS['tests/ux/project-open-stages.e2e.mjs'].readRuns({ samples: [
     { kind: 'cold', clickToMediaMs: 900, longTaskCount: 2, backToLibraryMs: 210 },
     { kind: 'reopen', clickToMediaMs: 500, longTaskCount: 0 },
@@ -115,6 +115,34 @@ test('仓库真实登记表通过门岗，且每个场景的量具都有适配',
   assert.ok(entries.length >= 2, '至少有两个种子场景')
   assert.deepEqual(validateScenarios(entries, { exists: (rel) => fs.existsSync(path.join(repoRoot, rel)) }), [])
   for (const entry of entries) assert.ok(DRIVERS[entry.data.script], entry.file)
+})
+
+test('10 万字登记项实际装载 10 万个正文字符', async () => {
+  const { prepareWorkbenchLaunch } = await import('../tests/perf/canvas-scale/workbenchScenarios.mjs')
+  const entry = loadScenarios(repoRoot).find(({ data }) => data?.id === 'document-100k-typing')
+  assert.ok(entry, '缺少 document-100k-typing')
+  const { args } = entry.data
+  const projectRoot = makeTempDir('typing-fixture-')
+  const manifest = path.join(projectRoot, '.nomi', 'project.json')
+  fs.mkdirSync(path.dirname(manifest))
+  fs.writeFileSync(manifest, JSON.stringify({ payload: {} }))
+  const scenario = args[args.indexOf('--scenarios') + 1]
+  await prepareWorkbenchLaunch(scenario, { fixture: { projectRoot } })
+  const { payload } = JSON.parse(fs.readFileSync(manifest, 'utf8'))
+  const active = payload.workbenchDocuments.find((doc) => doc.id === payload.activeDocumentId)
+  const paragraphs = active.contentJson.content.map((p) => p.content[0].text)
+  assert.equal(paragraphs.length, 2000)
+  assert.ok(paragraphs.every((text) => text.length === 50))
+  assert.equal(paragraphs.join('').length, 100_000)
+})
+
+test('document-100k-typing accepts 2000 × 50 characters and rejects the 400-paragraph fixture', async () => {
+  const { assertDocumentTypingSize, DOCUMENT_TYPING_SIZES } = await import('../tests/perf/canvas-scale/workbenchScenarios.mjs')
+  const expected = DOCUMENT_TYPING_SIZES['document-100k-typing']
+  const smallParagraphs = DOCUMENT_TYPING_SIZES['document-typing'].paragraphs
+  assertDocumentTypingSize(expected, { paragraphs: 2000, chars: 100_000 })
+  assert.throws(() => assertDocumentTypingSize(expected, { paragraphs: smallParagraphs, chars: 20_000 }), /400 !== 2000\b/)
+  assert.throws(() => assertDocumentTypingSize(expected, { paragraphs: 2000, chars: 99_999 }), /99999 !== 100000\b/)
 })
 
 test('统计：中位数与 p95 同 project-open-stages 的线性插值口径', () => {
