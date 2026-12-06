@@ -12,7 +12,8 @@
   },
   "write_api": [
     { "path": "scripts/marketing/shell.mjs", "symbol": "renderDocument" },
-    { "path": "scripts/marketing/content.mjs", "symbol": "promoStill" }
+    { "path": "scripts/marketing/content.mjs", "symbol": "promoStill" },
+    { "path": "scripts/marketing/styles.mjs", "symbol": "homeCss" }
   ],
   "forbidden_derivations": [],
   "parity_test": "tests/ux/marketing-home.static.mjs",

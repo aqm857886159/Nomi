@@ -14,7 +14,7 @@
   "rootCauseContract": "docs/fixes/2026-12-06-homepage-resource-loading.root-cause.json",
   "classCheck": {
     "kind": "matrix",
-    "file": "scripts/marketing/page-resources.node-test.mjs"
+    "file": "scripts/marketing/home-features-quickstart-resources.node-test.mjs"
   },
   "evidence": [
     "tests/ux/marketing-home.static.mjs",

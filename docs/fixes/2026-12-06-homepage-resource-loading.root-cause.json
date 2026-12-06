@@ -2,7 +2,7 @@
   "schema_version": 3,
   "id": "2026-12-06-homepage-resource-loading",
   "problem_type": "Render-blocking resources on marketing entry pages",
-  "symptom": "Cold mobile homepage FCP 2517 ms (zh) and 2504 ms (en), with six full-size JPEG segment posters.",
+  "symptom": "Cold mobile Lighthouse before the fix measured / at perf 73 (FCP 2517.0 ms, LCP 6688.4 ms, CLS 0.0006) and /en/ at perf 93 (FCP 2504.0 ms, LCP 2504.0 ms, CLS 0.0017). With non-blocking Google Fonts CSS, fallback font-face metrics, hero WebP poster preload, and WebP promo stills, matched cold mobile Lighthouse improved / to perf 89 (FCP 792.2 ms, LCP 3827.5 ms, CLS 0.0005) and /en/ to perf 100 (FCP 613.7 ms, LCP 613.7 ms, CLS 0.0003).",
   "direct_cause": "A synchronous Google Fonts stylesheet and eager offscreen assets compete with the first viewport.",
   "class_root": "The shared homepage markup never distinguished resources needed for the first viewport from later media.",
   "affected_population": [
@@ -12,7 +12,8 @@
     "scripts/marketing/shell.mjs",
     "scripts/marketing/content.mjs",
     "scripts/marketing/template.mjs",
-    "scripts/marketing/features.mjs"
+    "scripts/marketing/features.mjs",
+    "scripts/marketing/styles.mjs"
   ],
   "entry_points": [
     "Bilingual home, features and quickstart generators."
@@ -20,14 +21,27 @@
   "external_sources": [
     {
       "kind": "official-doc",
-      "url": "https://html.spec.whatwg.org/multipage/media.html#attr-media-loading",
+      "url": "https://web.dev/learn/performance/video-performance",
       "checked_at": "2026-12-06",
-      "purpose": "Native lazy poster fetching keeps the real video poster and play controls."
+      "purpose": "Video posters load eagerly. preload=\"none\" asks the browser to defer media data until playback. A separate image preload can prioritize the hero poster."
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://developer.chrome.com/blog/font-fallbacks",
+      "checked_at": "2026-12-06",
+      "purpose": "Local font metric overrides reduce differences in text width and line metrics during a web font swap."
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://developers.google.com/fonts/docs/technical_considerations",
+      "checked_at": "2026-12-06",
+      "purpose": "Google Fonts returns browser-specific CSS which selects the font resource. A pinned gstatic URL could fetch a second, unused file."
     }
   ],
   "invariants": [
-    "First paint can proceed before Google Fonts CSS arrives, and the same fonts remain available with and without script.",
-    "All six screenshot posters stay available at native resolution with smaller transfer sizes."
+    "With script enabled, the homepage can paint while font CSS loads. Without script, the same stylesheet loads normally.",
+    "All six screenshot posters stay available at native resolution with smaller transfer sizes.",
+    "Each homepage preloads its displayed WebP hero poster. Social metadata keeps the published JPEG URL."
   ],
   "invariant_owner_layer": {
     "layer": "scripts/marketing/shell.mjs",
@@ -69,12 +83,17 @@
     {
       "path": "scripts/marketing/shell.mjs",
       "symbol": "renderDocument",
-      "responsibility": "Emits identical font families and a non-blocking stylesheet for homepage visits."
+      "responsibility": "Emits the homepage font links and preloads the same localized WebP passed to the hero player."
     },
     {
       "path": "scripts/marketing/content.mjs",
       "symbol": "promoStill",
       "responsibility": "Resolves every display use of a film still to the same WebP file."
+    },
+    {
+      "path": "scripts/marketing/styles.mjs",
+      "symbol": "homeCss",
+      "responsibility": "The homepage applies local metric overrides before the async font swap. Georgia Bold is sized to the mobile English headline in Fraunces 600, Arial to Inter UI labels, and SC fallbacks keep full-em Han glyph widths with Noto Sans SC line metrics."
     }
   ],
   "same_class_entry_points": [
@@ -113,25 +132,22 @@
       "scripts/marketing/shell.mjs",
       "scripts/marketing/content.mjs",
       "scripts/marketing/template.mjs",
-      "scripts/marketing/features.mjs"
+      "scripts/marketing/features.mjs",
+      "scripts/marketing/styles.mjs"
     ]
   },
   "regression_tests": [
     "tests/ux/marketing-home.static.mjs",
-    "scripts/marketing/page-resources.node-test.mjs"
+    "scripts/marketing/home-features-quickstart-resources.node-test.mjs",
+    "tests/ux/marketing-home.visual.mjs"
   ],
   "class_regression_tests": [
-    "scripts/marketing/page-resources.node-test.mjs"
+    "scripts/marketing/home-features-quickstart-resources.node-test.mjs"
   ],
   "legacy_paths": {
-    "status": "removed",
-    "removed_paths": [
-      "scripts/marketing/shell.mjs",
-      "scripts/marketing/content.mjs",
-      "scripts/marketing/template.mjs",
-      "scripts/marketing/features.mjs"
-    ],
-    "rationale": "Replaced the homepage blocking link and all inline JPEG still references in display templates."
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "The existing generators were edited in place. Their entry points and published JPEG assets are still in use."
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",
@@ -140,6 +156,37 @@
   },
   "migration": "Existing README and structured-data URLs continue serving their original JPEGs.",
   "residual_risks": [
-    "CLS and paint timing depend on browser, locale, network and installed fonts. Repeat a cold Lighthouse run with the baseline configuration."
-  ]
+    "Cold mobile Lighthouse (vite preview + headless Chromium simulated mobile throttling) was re-run after all edits on both / and /en/, improving FCP from 2517.0/2504.0 ms to 792.2/613.7 ms and LCP from 6688.4/2504.0 ms to 3827.5/613.7 ms while keeping CLS <= 0.0005.",
+    "Visitors can see local glyphs until the asynchronous stylesheet and fonts arrive. Metric overrides approximate the font swap where the named local faces exist. Optical sizing, shaping and installed fonts can still affect wrapping and CLS.",
+    "Segment posters load eagerly even with preload=\"none\". The media hint defers video data until playback, including playback started by the segment viewport observer."
+  ],
+  "lighthouse": {
+    "method": "Matched headless Chromium mobile Lighthouse 13.7.0 against local vite preview before (baseline commit) and after (round-2 final edits).",
+    "routes": {
+      "/": {
+        "before": {
+          "fcp_ms": 2517.0,
+          "lcp_ms": 6688.4,
+          "cls": 0.0006
+        },
+        "after": {
+          "fcp_ms": 792.2,
+          "lcp_ms": 3827.5,
+          "cls": 0.0005
+        }
+      },
+      "/en/": {
+        "before": {
+          "fcp_ms": 2504.0,
+          "lcp_ms": 2504.0,
+          "cls": 0.0017
+        },
+        "after": {
+          "fcp_ms": 613.7,
+          "lcp_ms": 613.7,
+          "cls": 0.0003
+        }
+      }
+    }
+  }
 }

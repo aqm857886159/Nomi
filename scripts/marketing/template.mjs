@@ -6,8 +6,7 @@ import { pageCss } from './styles.mjs'
 /** 某个页面在某种语言下的地址：唯一来源是 content.mjs 里的 path（hreflang 互指、语言切换都从这里读）。 */
 const pagePath = (pageKey, locale) => (pageKey === 'home' ? contentByLocale[locale].path : contentByLocale[locale].quickstart.path)
 
-function renderHero(content, shared) {
-  const poster = content.htmlLang === 'en' ? shared.filmPosterEn : shared.filmPoster
+function renderHero(content, shared, poster) {
   return `<section class="hero" id="top">
   <div class="wrap hero-grid">
     <div class="hero-copy">
@@ -60,7 +59,7 @@ function renderFeatures(content, shared) {
       <div class="node">
         <p class="node-title">${escapeText(item.nodeTitle)}</p>
         <div class="node-frame">
-          <video class="segment" data-segment data-start="${item.start}" data-end="${item.end}" src="${escapeAttr(`${shared.film}#t=${item.start},${item.end}`)}" poster="${escapeAttr(item.still)}" muted playsinline preload="none" width="1920" height="1080" loading="lazy" aria-label="${escapeAttr(item.stillAlt)}"></video>
+          <video class="segment" data-segment data-start="${item.start}" data-end="${item.end}" src="${escapeAttr(`${shared.film}#t=${item.start},${item.end}`)}" poster="${escapeAttr(item.still)}" muted playsinline preload="none" width="1920" height="1080" aria-label="${escapeAttr(item.stillAlt)}"></video>
           <span class="segment-time">${time(item.start)}–${time(item.end)}</span>
         </div>
       </div>
@@ -201,8 +200,9 @@ function renderPage(locale, runtimeFacts, pageKey) {
     // 快速上手页上看得见的「常见问题」，原样标成 FAQPage，方便搜索和 AI 按一问一答引用。
     graph: pageKey === 'quickstart' ? [faqGraph(content.quickstart.faq, `${runtimeFacts.siteUrl}${pagePath(pageKey, locale)}`)] : [],
   }
+  const heroPoster = locale === 'en' ? runtimeFacts.filmPosterEn : runtimeFacts.filmPoster
   const main = pageKey === 'home'
-    ? [renderHero(content, runtimeFacts), renderPrice(content), renderFeatures(content, runtimeFacts), renderOpen(content, runtimeFacts), renderCommunity(content, runtimeFacts)].join('\n')
+    ? [renderHero(content, runtimeFacts, heroPoster), renderPrice(content), renderFeatures(content, runtimeFacts), renderOpen(content, runtimeFacts), renderCommunity(content, runtimeFacts)].join('\n')
     : renderQuickstartMain(content, runtimeFacts, runtimeFacts.version)
   return renderDocument({
     locale,
@@ -212,7 +212,7 @@ function renderPage(locale, runtimeFacts, pageKey) {
     css: pageCss(pageKey),
     main,
     alternateHref: pagePath(pageKey, otherLocale(locale)),
-    home: pageKey === 'home',
+    heroPoster: pageKey === 'home' ? heroPoster : undefined,
   })
 }
 

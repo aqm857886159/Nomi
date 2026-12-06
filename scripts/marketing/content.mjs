@@ -20,8 +20,8 @@ export const shared = Object.freeze({
   mcpGuideUrl: 'https://github.com/aqm857886159/Nomi/blob/main/docs/guide/capability-core-cli-mcp.md',
   // 0.22 宣传片：一个文件。首屏整片播放；功能段只循环播放它里面对应的那几秒（不另剪短版）。
   film: '/assets/video/nomi-0.22-film.mp4',
-  filmPoster: '/assets/promo-0.22/cover-zh-light.jpg',
-  filmPosterEn: '/assets/promo-0.22/cover-en-light.jpg',
+  filmPoster: '/assets/promo-0.22/cover-zh-light.webp',
+  filmPosterEn: '/assets/promo-0.22/cover-en-light.webp',
 })
 
 export const promoStill = (id) => `/assets/promo-0.22/still-${id}.webp`

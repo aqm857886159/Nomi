@@ -147,9 +147,10 @@ const fontStylesheet = 'https://fonts.googleapis.com/css2?family=Fraunces:opsz,w
 
 /**
  * 一整页。`pageKey` 管顶栏高亮与 body class；`alternateHref` 是另一种语言的同一页（语言切换与页脚都用它）。
- * `home` 为真才带首页独有的三样：语言自动跳转脚本、维护者微信弹窗、功能段片段播放。
+ * 首页复用播放器的 heroPoster 地址预加载封面。
  */
-export function renderDocument({ locale, pageKey, runtimeFacts, metadata, css, main, alternateHref, home = false }) {
+export function renderDocument({ locale, pageKey, runtimeFacts, metadata, css, main, alternateHref, heroPoster }) {
+  const home = pageKey === 'home'
   const content = contentByLocale[locale]
   if (!content) throw new Error(`Unknown marketing locale: ${locale}`)
   return `<!doctype html>
@@ -161,7 +162,8 @@ ${renderMetadata(metadata)}
 ${home ? `${IMPACT_SITE_VERIFICATION}\n` : ''}${home ? `<script>${localeBootstrapJs()}</script>\n` : ''}<link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-${home ? `<link rel="stylesheet" href="${fontStylesheet}" media="print" onload="this.media='all'" />
+${home ? `<link rel="preload" as="image" href="${escapeAttr(heroPoster)}" fetchpriority="high" />
+<link rel="stylesheet" href="${fontStylesheet}" media="print" onload="this.media='all'" />
 <noscript><link rel="stylesheet" href="${fontStylesheet}" /></noscript>` : `<link rel="stylesheet" href="${fontStylesheet}" />`}
 <style>${css}</style>
 </head>

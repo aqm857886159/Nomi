@@ -144,6 +144,38 @@ dialog::backdrop { background: rgb(20 18 16 / 0.45); }
 
 /** 只有首页用：首屏片子窗口、价差、功能段、文件夹、愿景与社区。 */
 const homeCss = `
+/* Match the mobile English headline at Fraunces 600 / opsz 40 and Latin UI labels at Inter 400. */
+@font-face {
+  font-family: "Fraunces Fallback";
+  src: local("Georgia Bold");
+  font-weight: 600;
+  size-adjust: 90.8%;
+  ascent-override: 107.7%;
+  descent-override: 28.1%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Inter Fallback";
+  src: local("Arial"), local("Liberation Sans");
+  size-adjust: 105.9%;
+  ascent-override: 91.5%;
+  descent-override: 22.8%;
+  line-gap-override: 0%;
+}
+/* Han glyphs use a full em in both faces. Match the Noto Sans SC line metrics. */
+@font-face {
+  font-family: "Noto Sans SC Fallback";
+  src: local("PingFang SC Regular"), local("Microsoft YaHei"), local("Noto Sans CJK SC");
+  size-adjust: 100%;
+  ascent-override: 116%;
+  descent-override: 28.8%;
+  line-gap-override: 0%;
+}
+:root {
+  --font-en: "Fraunces", "Fraunces Fallback", Georgia, "Times New Roman", serif;
+  --font-zh: "Noto Sans SC", "Noto Sans SC Fallback", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --font-ui: "Inter", "Inter Fallback", "Noto Sans SC", "Noto Sans SC Fallback", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
 @media (max-width: 380px) {
   .nav { gap: 6px; }
   .brand { gap: 6px; }

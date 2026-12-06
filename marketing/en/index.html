@@ -41,6 +41,7 @@
 <link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="preload" as="image" href="/assets/promo-0.22/cover-en-light.webp" fetchpriority="high" />
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" media="print" onload="this.media='all'" />
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" /></noscript>
 <style>
@@ -183,6 +184,38 @@ dialog::backdrop { background: rgb(20 18 16 / 0.45); }
 .dialog-body { padding: 16px 18px 20px; overflow-y: auto; }
 .dialog-body > p { margin: 0; color: var(--ink-2); font-size: 14px; }
 
+/* Match the mobile English headline at Fraunces 600 / opsz 40 and Latin UI labels at Inter 400. */
+@font-face {
+  font-family: "Fraunces Fallback";
+  src: local("Georgia Bold");
+  font-weight: 600;
+  size-adjust: 90.8%;
+  ascent-override: 107.7%;
+  descent-override: 28.1%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Inter Fallback";
+  src: local("Arial"), local("Liberation Sans");
+  size-adjust: 105.9%;
+  ascent-override: 91.5%;
+  descent-override: 22.8%;
+  line-gap-override: 0%;
+}
+/* Han glyphs use a full em in both faces. Match the Noto Sans SC line metrics. */
+@font-face {
+  font-family: "Noto Sans SC Fallback";
+  src: local("PingFang SC Regular"), local("Microsoft YaHei"), local("Noto Sans CJK SC");
+  size-adjust: 100%;
+  ascent-override: 116%;
+  descent-override: 28.8%;
+  line-gap-override: 0%;
+}
+:root {
+  --font-en: "Fraunces", "Fraunces Fallback", Georgia, "Times New Roman", serif;
+  --font-zh: "Noto Sans SC", "Noto Sans SC Fallback", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --font-ui: "Inter", "Inter Fallback", "Noto Sans SC", "Noto Sans SC Fallback", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
 @media (max-width: 380px) {
   .nav { gap: 6px; }
   .brand { gap: 6px; }
@@ -300,7 +333,7 @@ html[lang="en"] .tree .note { font-family: var(--font-ui); }
     </div>
     <figure class="window" id="film">
       <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><span>Nomi 0.22 · in 90 seconds</span></div>
-      <div class="film"><video class="film-video" data-film src="/assets/video/nomi-0.22-film.mp4" poster="/assets/promo-0.22/cover-en-light.jpg" controls preload="none" width="1920" height="1080" playsinline aria-label="Nomi 0.22 film poster: pro-grade AI video, models at their real price"></video><button class="film-play" type="button" data-film-play hidden><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5v11l9-5.5z" fill="currentColor" /></svg>Play the film (with sound)</button></div>
+      <div class="film"><video class="film-video" data-film src="/assets/video/nomi-0.22-film.mp4" poster="/assets/promo-0.22/cover-en-light.webp" controls preload="none" width="1920" height="1080" playsinline aria-label="Nomi 0.22 film poster: pro-grade AI video, models at their real price"></video><button class="film-play" type="button" data-film-play hidden><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5v11l9-5.5z" fill="currentColor" /></svg>Play the film (with sound)</button></div>
     </figure>
   </div>
 </section>
@@ -334,7 +367,7 @@ html[lang="en"] .tree .note { font-family: var(--font-ui); }
       <div class="node">
         <p class="node-title">Agent · four shots from one request</p>
         <div class="node-frame">
-          <video class="segment" data-segment data-start="13" data-end="22" src="/assets/video/nomi-0.22-film.mp4#t=13,22" poster="/assets/promo-0.22/still-agent.webp" muted playsinline preload="none" width="1920" height="1080" loading="lazy" aria-label="The Nomi agent turning one request into four keyframes on the canvas"></video>
+          <video class="segment" data-segment data-start="13" data-end="22" src="/assets/video/nomi-0.22-film.mp4#t=13,22" poster="/assets/promo-0.22/still-agent.webp" muted playsinline preload="none" width="1920" height="1080" aria-label="The Nomi agent turning one request into four keyframes on the canvas"></video>
           <span class="segment-time">0:13–0:22</span>
         </div>
       </div>
@@ -348,7 +381,7 @@ html[lang="en"] .tree .note { font-family: var(--font-ui); }
       <div class="node">
         <p class="node-title">Agent · autonomy</p>
         <div class="node-frame">
-          <video class="segment" data-segment data-start="29" data-end="35" src="/assets/video/nomi-0.22-film.mp4#t=29,35" poster="/assets/promo-0.22/still-charge.webp" muted playsinline preload="none" width="1920" height="1080" loading="lazy" aria-label="The confirmation card shown before switching the agent to Full auto"></video>
+          <video class="segment" data-segment data-start="29" data-end="35" src="/assets/video/nomi-0.22-film.mp4#t=29,35" poster="/assets/promo-0.22/still-charge.webp" muted playsinline preload="none" width="1920" height="1080" aria-label="The confirmation card shown before switching the agent to Full auto"></video>
           <span class="segment-time">0:29–0:35</span>
         </div>
       </div>
@@ -362,7 +395,7 @@ html[lang="en"] .tree .note { font-family: var(--font-ui); }
       <div class="node">
         <p class="node-title">Storyboard · a day by the sea</p>
         <div class="node-frame">
-          <video class="segment" data-segment data-start="35" data-end="44" src="/assets/video/nomi-0.22-film.mp4#t=35,44" poster="/assets/promo-0.22/still-storyboard.webp" muted playsinline preload="none" width="1920" height="1080" loading="lazy" aria-label="The storyboard with all four shots generated and the character reference locked"></video>
+          <video class="segment" data-segment data-start="35" data-end="44" src="/assets/video/nomi-0.22-film.mp4#t=35,44" poster="/assets/promo-0.22/still-storyboard.webp" muted playsinline preload="none" width="1920" height="1080" aria-label="The storyboard with all four shots generated and the character reference locked"></video>
           <span class="segment-time">0:35–0:44</span>
         </div>
       </div>
@@ -376,7 +409,7 @@ html[lang="en"] .tree .note { font-family: var(--font-ui); }
       <div class="node">
         <p class="node-title">Director · corner café</p>
         <div class="node-frame">
-          <video class="segment" data-segment data-start="44" data-end="58" src="/assets/video/nomi-0.22-film.mp4#t=44,58" poster="/assets/promo-0.22/still-director.webp" muted playsinline preload="none" width="1920" height="1080" loading="lazy" aria-label="The 3D director with the phone viewfinder page"></video>
+          <video class="segment" data-segment data-start="44" data-end="58" src="/assets/video/nomi-0.22-film.mp4#t=44,58" poster="/assets/promo-0.22/still-director.webp" muted playsinline preload="none" width="1920" height="1080" aria-label="The 3D director with the phone viewfinder page"></video>
           <span class="segment-time">0:44–0:58</span>
         </div>
       </div>
@@ -390,7 +423,7 @@ html[lang="en"] .tree .note { font-family: var(--font-ui); }
       <div class="node">
         <p class="node-title">Establishing shot · harbor at dawn</p>
         <div class="node-frame">
-          <video class="segment" data-segment data-start="58" data-end="66" src="/assets/video/nomi-0.22-film.mp4#t=58,66" poster="/assets/promo-0.22/still-model.webp" muted playsinline preload="none" width="1920" height="1080" loading="lazy" aria-label="The same video card generated again with Kling 3.0"></video>
+          <video class="segment" data-segment data-start="58" data-end="66" src="/assets/video/nomi-0.22-film.mp4#t=58,66" poster="/assets/promo-0.22/still-model.webp" muted playsinline preload="none" width="1920" height="1080" aria-label="The same video card generated again with Kling 3.0"></video>
           <span class="segment-time">0:58–1:06</span>
         </div>
       </div>
@@ -404,7 +437,7 @@ html[lang="en"] .tree .note { font-family: var(--font-ui); }
       <div class="node">
         <p class="node-title">Settings · Models</p>
         <div class="node-frame">
-          <video class="segment" data-segment data-start="66" data-end="75" src="/assets/video/nomi-0.22-film.mp4#t=66,75" poster="/assets/promo-0.22/still-newmodel.webp" muted playsinline preload="none" width="1920" height="1080" loading="lazy" aria-label="The “Let AI connect it for me” card with all five steps done"></video>
+          <video class="segment" data-segment data-start="66" data-end="75" src="/assets/video/nomi-0.22-film.mp4#t=66,75" poster="/assets/promo-0.22/still-newmodel.webp" muted playsinline preload="none" width="1920" height="1080" aria-label="The “Let AI connect it for me” card with all five steps done"></video>
           <span class="segment-time">1:06–1:15</span>
         </div>
       </div>
