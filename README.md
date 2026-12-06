@@ -159,7 +159,7 @@ The send button shows an estimated cost for the shot you are about to generate. 
 - **@ a reference:** mention an asset in the prompt and that generation refers to it.
 - **Timeline:** send generated images and clips to the timeline in one click, edit, export MP4.
 - **Bring your own agent:** an MCP server lets Claude Code, Codex or Cursor drive Nomi, reusing the credits that come with your agent subscription. See [Let your AI connect Nomi](docs/integrate-with-your-agent-en.md).
-- **Yours:** a project is a plain folder on your disk: canvas, storyboard, timeline, every generated file, and the exported film. No account. Nothing is sent by default; anonymous usage statistics are opt-in (Settings → Privacy & diagnostics) and can be turned off any time.
+- **Yours:** a project is a plain folder on your disk: canvas, storyboard, timeline, every generated file, and the exported film. No account. Data feedback is announced in the app before anything is sent. Depending on your region it starts on or off, and you can turn it off any time in Settings → Privacy & diagnostics. API keys, your files, images and videos are never collected.
 
 ## Prices on APIMart
 
