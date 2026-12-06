@@ -6,7 +6,7 @@
 
 ### 0. 一句话根因
 
-`2026-11-18` 只把分散的自由文本正则与 33 档旧枚举搬进了 `generationFailure.ts` + `generationFailureKinds.ts`、靠门岗 AST 后扫防绕过，既未在源头收成闭合的 `{ class, code }` 契约、也未清零全仓并存的 19+27 份离散码表，导致上游新错误形态一来仍只能在 33 档与检测器里打补丁。
+`2026-11-18` 只把分散的自由文本正则与 33 档旧枚举搬进了 `generationFailure.ts` + `generationFailureKinds.ts`、靠门岗 AST 后扫防绕过，既未在源头收成闭合的 `{ class, code }` 契约、也未清零全仓并存的离散码表（基础扫描 19 项包含在扩展扫描 27 项内，广义扫描 30 项 + 3 处公开集合共 33 项），导致上游新错误形态一来仍只能在 33 档与检测器里打补丁。
 
 ### 1. 归类表：bug → 直接原因 → 类
 
@@ -15,12 +15,12 @@
 | `e00f4dff1`（2026-11-22，`gen-chain-s4`） | 上游 403/429 余额码曾被状态码表猜成 `auth`/`quota`，改到 `vendorFailure.ts` 后 `generationFailure.ts:223` 的 `detectBalance` 纯文本检测仍保留「等 S7 删」 | 传输结构与自由文本判据双轨并存 |
 | `5d08ae050` / `44415ef64`（2026-11-27，`fix(error)`） | 上游诊断/HTML/栈帧漏进可读报错或 Agent 未知错误，只得连续收紧 `generationFailureDetect.ts` 技术报文正则边界并修 `generationFailure.ts` | 靠正则猜原始文本区分业务话与技术壳 |
 | `49bdfd822`（2026-11-28，`fix(agent)`） | HTTP 200 SSE 流内报错与输出截断丢失结构字段，必须在 `generationFailure.ts` 与 `vendorFailure.ts` 补协议分支 | 缺统一问题详情载体与协议投影边界 |
-| `b88e4c82c`（2026-12-02，`#1762`） / `4ccad68cc`（2026-12-06，`#78`） | 参考/恢复语义变化再次改到 `generationFailure.ts` 的分类优先级与证据保留 | 判定优先级与恢复证据硬编码在 33 档旧链 |
+| `b88e4c82c`（2026-12-02，PR `#1764` / 关联 `#1762`） / `4ccad68cc`（2026-12-06，`#78`） | 参考/恢复语义变化再次改到 `generationFailure.ts` 的分类优先级与证据保留 | 判定优先级与恢复证据硬编码在 33 档旧链 |
 | 离散码表并发漂移（`registry-map.md` #10/#12/#20/#21/#22） | `src/workbench/ai/agentFailureDiagnostics.ts:1`（正则猜大类）、`electron/telemetry/telemetryEvents.ts:59`、`electron/shared/contracts/telemetry.ts:35,57,65,99` 等各自维护失败枚举 | 无全局注册表唯一主人与扫描门岗 |
 
 ### 2. 为什么这一类会一直出现
 
-1. **为什么换掉 `2026-11-18` 的落点**：`2026-11-18` 把判据收进 `electron/shared/generationFailure.ts:339`（`decideGenerationFailure`）和 `electron/shared/generationFailureKinds.ts:6-73`（33 档 `GenerationErrorKind`），但存在三处结构缺陷——① **仍依赖自由文本与旁路门岗后扫**：`generationFailure.ts:205-254,317` 仍排队调用 `generationFailureDetect.ts:1-539` 做关键词/正则嗅探，再用 `check-concept-owners` 的 `failure-decision-bypass` AST 扫描事后拦截出口改判，无法在类型层物理阻断新分支；② **与全仓外部/局部错误注册表并存**：除 `generationFailureKinds.ts` 外，仓内还存在 19（基础）/ 27（扩展，广义 30 + 3 处公开集合 = 33 项）份导出错误枚举（`registry-map.md` §1–2），`AgentFailureCategory`、遥测枚举与连接器各自为政；③ **缺乏唯一标准的问题详情契约**：画布、Agent 面板（`F-E-2`）、接入探测（`F-E-3`）、遥测与反馈仍消费不同形状，没有 RFC 9457 五字段语义收口。因此本次**同 commit 删掉** `generationFailure.ts` 与 `generationFailureKinds.ts`（以及 `#10`/`#12`/`#20`），改为唯一主人 `electron/shared/observability/errorTaxonomy.ts`（闭合 `{ class, code }` + RFC 9457 `NomiProblemDetails`）配 `scripts/check-error-registries.mjs` 硬门岗。
+1. **为什么换掉 `2026-11-18` 的落点**：`2026-11-18` 把判据收进 `electron/shared/generationFailure.ts:339`（`decideGenerationFailure`）和 `electron/shared/generationFailureKinds.ts:6-73`（33 档 `GenerationErrorKind`），但存在三处结构缺陷——① **仍依赖自由文本与旁路门岗后扫**：`generationFailure.ts:205-254,317` 仍排队调用 `generationFailureDetect.ts:1-539` 做关键词/正则嗅探，再用 `check-concept-owners` 的 `failure-decision-bypass` AST 扫描事后拦截出口改判，无法在类型层物理阻断新分支；② **与全仓外部/局部错误注册表并存**：全仓扩展扫描命中 27 份导出错误枚举（含基础扫描 19 项及 `generationFailureKinds.ts` 本身；广义 30 项 + 3 处公开集合共 33 项，`registry-map.md` §1–2），`AgentFailureCategory`、遥测枚举与连接器各自为政；③ **缺乏唯一标准的问题详情契约**：画布、Agent 面板（`F-E-2`）、接入探测（`F-E-3`）、遥测与反馈仍消费不同形状，没有 RFC 9457 五字段语义收口。因此本次**同 commit 删掉** `generationFailure.ts` 与 `generationFailureKinds.ts`（以及 `#10`/`#12`/`#20`），改为唯一主人 `electron/shared/observability/errorTaxonomy.ts`（闭合 `{ class, code }` + RFC 9457 `NomiProblemDetails`）配 `scripts/check-error-registries.mjs` 硬门岗。
 2. **传输层边界（`registry-map.md` #31，第 73 行）**：`electron/shared/vendorFailure.ts:10` 的 `VendorErrorCategory`（8 码）**保留为传输层协议**，只负责把 HTTP 状态码、上游 `error.code`/`error.type` 等协议事实归一；进入 `electron/shared/observability/errorTaxonomy.ts` 时，**只从 `VendorErrorCategory`（及既有结构化码）投影成闭合 `{ class, code }`，不另读原文、不另写正则**。
 3. **三条体验铁律（类根因落点）**：落到 **⑫ 点了=以为的**——创作者在画布、分镜、任务中心、内置助手与外部助手（MCP）看到的原因与可点下一步动作必须同源；只要仍允许出口或正则各自猜错，同一失败在各面板仍会给出不同归因与恢复按钮（⑩ 意图参数、⑪ 模型参数清单不直接适用本类）。
 
@@ -41,7 +41,7 @@
 
 这一整块：全仓失败分类、闭合 `{ class, code }` 遥测/诊断标签、RFC 9457 问题详情契约及各出口投影（含 `VendorErrorCategory` 传输层归一边界）。
 归谁：语义标准遵循 RFC 9457 Problem Details（https://www.rfc-editor.org/rfc/rfc9457.html）与 OpenTelemetry `error.type` 规范（https://opentelemetry.io/docs/specs/semconv/attributes-registry/error/）；本仓既有传输层协议边界归 `electron/shared/vendorFailure.ts:10`（`VendorErrorCategory`），旧判据暂居 `electron/shared/generationFailure.ts:339` 与 `electron/shared/generationFailureKinds.ts:6`（O-loop Slice 1 同 commit 删掉并迁入唯一主人 `electron/shared/observability/errorTaxonomy.ts`；不引入 Sentry/OTel 运行时 SDK，守住 `docs/engineering/self-written.json` 的 `telemetry-pipeline` 全闭合白名单底线）。
-我们哪里绕开了它：`electron/shared/generationFailure.ts:205-254,317` 在 `structured?.category` 之外继续调用 `generationFailureDetect.ts:1-539` 对原文做自由文本正则猜错，并与 `electron/shared/generationFailureKinds.ts:6-73`（33 档）、`src/workbench/ai/agentFailureDiagnostics.ts:1`（`AgentFailureCategory` 正则猜类）、`electron/telemetry/telemetryEvents.ts:59`、`electron/shared/contracts/telemetry.ts:35,57,65,99` 等 19+27 份离散注册表并存；`src/workbench/observability/classifyError.ts:6`、`narrate.ts:84-89` 等 12 个非测试文件仍绑定旧 `generationFailure` 导出，缺少 `check:error-registries` 在源头阻断第二套码表。
+我们哪里绕开了它：`electron/shared/generationFailure.ts:205-254,317` 在 `structured?.category` 之外继续调用 `generationFailureDetect.ts:1-539` 对原文做自由文本正则猜错，并与 `electron/shared/generationFailureKinds.ts:6-73`（33 档）、`src/workbench/ai/agentFailureDiagnostics.ts:1`（`AgentFailureCategory` 正则猜类）、`electron/telemetry/telemetryEvents.ts:59`、`electron/shared/contracts/telemetry.ts:35,57,65,99` 等全仓 27 项扩展扫描枚举（广义 30 + 3 处公开集合共 33 项）并存；`src/workbench/observability/classifyError.ts:6`、`narrate.ts:84-89` 等 12 个非测试文件仍绑定旧 `generationFailure` 导出，缺少 `check:error-registries` 在源头阻断第二套码表。
 
 ### 6. 三条路对比表 + 推荐
 
@@ -50,7 +50,7 @@
 | 沿原方向修（`7454816053` §一 路线 A） | 保留 `generationFailure.ts`（33 档）、分散码表与正则检测器，只在 9 事件与局部枚举上继续补分支 | 单次改动小 | **会继续出现**：自由文本正则与多套局部枚举并存，每新增上游报错或面板表面就会再修一轮 | 继续维持 14 天 14 次高频返工与规则漂移 | 否 |
 | 换一种做法：引入第三方 SDK（`7454816053` §一 路线 B） | 引入 OTel / Sentry SDK（https://github.com/getsentry/sentry-electron）接管错误归类与遥测采集上报 | 接入与包体积改造大；需改动既有出站管道 | 通用采集字典无法在编译期物理阻断提示词/本机路径外泄 | 破坏 `hasExactKeys` + `isPrimitive` 物理白名单可自证承诺及 `self-written.json` 边界 | 否 |
 | **换一种做法 + 先删再合并（`7454816053` §一 路线 C）** | 由 Slice 1 在同 commit **新建**唯一主人 `electron/shared/observability/errorTaxonomy.ts`（对齐 RFC 9457 https://www.rfc-editor.org/rfc/rfc9457.html 五字段与 OTel `error.type` https://opentelemetry.io/docs/specs/semconv/attributes-registry/error/ 低基数 `{ class, code }`）与 `scripts/check-error-registries.mjs`，**同 commit 删掉** `generationFailure.ts`、`generationFailureKinds.ts`（33 档）、`#10`/`#12`/`#20`，全量切接 12 个调用方；**保留** `electron/shared/vendorFailure.ts:10` 为传输层协议边界，`errorTaxonomy.ts` 只从它投影、不另读原文不写正则；Slice 2/3 接续删遥测旧枚举与 `NodeFailureDetails.tsx` | 一次性切接 12 个调用方并更新 `diagnostics.generation-error-copy.json`、`production.shot-generation-ownership.json`、`model-call.failure.json` | **不会再从双轨/第二码表出现**：`{ class, code }` 闭合类型 + `check:error-registries` + `check:concept-owners` 源头拦死新增离散码表与绕过正则 | 切接期需用五出口对拍表与已有单测锁死界面现有文案快照不变 | **是（推荐）** |
-| 删掉（最小可删边界，随路线 C 执行） | 最小可删单位：`electron/shared/generationFailure.ts`、`electron/shared/generationFailureKinds.ts`（33 档）、`#10` `onboardingBridgeTypes.ts:119`、`#12` `canvasReadSurfaceRegistry.ts:17`、`#20` `agentFailureDiagnostics.ts:1`（禁留 `re-export` 与别名）；**不可删**：错误分类与恢复动作本身及 `VendorErrorCategory` 传输层归一（否则退回裸英文与误重试）；老用户已落盘旧错误文本在展示/遥测回放边界按单源兼容映射表（`registry-map.md` §4 表 A）归入 `{ class, code }` | 零兼容壳，须同步完成 12 个调用方迁移 | 单独只删不立唯一主人会丢失失败归因与动作；配合路线 C 同 commit 执行则彻底收口 | 误删 `VendorErrorCategory` 传输映射或遗漏 12 个调用方之一会导致编译/运行断裂 | 随路线 C 同 commit 执行 |
+| 删掉（最小可删边界，随路线 C 执行） | 最小可删单位：`electron/shared/generationFailure.ts`、`electron/shared/generationFailureKinds.ts`（33 档）、`#10` `onboardingBridgeTypes.ts:119`、`#12` `canvasReadSurfaceRegistry.ts:17`、`#20` `agentFailureDiagnostics.ts:1`（禁留 `re-export` 与别名）；**不可删**：错误分类与恢复动作本身及 `VendorErrorCategory` 传输层归一（否则退回裸英文与误重试）；老用户已落盘历史遥测枚举与反馈 `errorCode`（含历史 33 档失败码）在 `intake:radar` 聚合边界按单源历史映射表（`registry-map.md` §4 表 A，`aggregate.mjs`）归入 `{ class, code }`，已有失败文本展示兼容留在导出边界、Slice 1 不改现有文案快照 | 零兼容壳，须同步完成 12 个调用方迁移 | 单独只删不立唯一主人会丢失失败归因与动作；配合路线 C 同 commit 执行则彻底收口 | 误删 `VendorErrorCategory` 传输映射或遗漏 12 个调用方之一会导致编译/运行断裂 | 随路线 C 同 commit 执行 |
 
 ### 7. 用户要权衡的核心
 
