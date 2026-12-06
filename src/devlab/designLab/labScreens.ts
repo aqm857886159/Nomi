@@ -58,6 +58,8 @@ import { NODE_POINTER_STATES } from './nodePointer/states/01-node-pointer'
 import { NODE_POINTER_CELL_HEIGHT, NODE_POINTER_CELL_WIDTH } from './nodePointer/nodePointerLabKit'
 import { SPEND_CARD_STATES } from './spendCard/states/01-spend-card'
 import { SPEND_CARD_CELL_HEIGHT, SPEND_CARD_CELL_WIDTH } from './spendCard/spendCardLabKit'
+import { RETIRED_MODELS_STATES } from './retiredModels/retiredModelsStates'
+import { RETIRED_CELL_HEIGHT, RETIRED_CELL_WIDTH } from './retiredModels/retiredModelsLabKit'
 import type { LabScreen, LabState } from './labScreen'
 
 /**
@@ -66,6 +68,8 @@ import type { LabScreen, LabState } from './labScreen'
  * 只改一处 = 那一屏要么截不出图、要么孤儿基线）。
  */
 export const LAB_SCREENS: readonly LabScreen[] = [
+  // 旧模型下架（RetiredModels 板，2026-12-05）：模型格 / 失败卡 / 设置默认模型「今天」对「改后」，改后几格等拍板再接线。
+  { id: 'retired-models', label: '旧模型下架（模型格 · 失败卡 · 默认模型）', states: RETIRED_MODELS_STATES, cell: { width: RETIRED_CELL_WIDTH, height: RETIRED_CELL_HEIGHT } },
   { id: 'creation-ai-rewrite', label: '写作区 · 选中文字 AI 编辑', states: [...CREATION_AI_REWRITE_STATES, ...SELECTION_ACTIONS_STATES], cell: { width: 760, height: 460 } },
   { id: 'no-accent-outline', label: '去掉强调色描边（样张）', states: NO_ACCENT_OUTLINE_STATES, cell: { width: 1100, height: 700 } },
   { id: 'empty-node-ratios', label: '空节点比例', states: EMPTY_NODE_RATIOS_STATES, cell: { width: EMPTY_NODE_RATIOS_WIDTH, height: EMPTY_NODE_RATIOS_HEIGHT } },

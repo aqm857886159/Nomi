@@ -5,6 +5,7 @@ import type { ModelParameterControl } from '../../../../config/modelCatalogMeta'
 import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import InlineParameterBar, { type ComposerFooterSlots } from '../../../generationCanvas/nodes/InlineParameterBar'
+import { useRetiredModelChip } from '../../../generationCanvas/nodes/retiredModelChip'
 import { modelOptionIdentity } from '../../../common/useDedupedModelSelect'
 import { resolveStoryboardImageDefault, resolveStoryboardVideoDefault } from '../../../generationCanvas/agent/availableModels'
 import { buildModeMenu } from '../../../generationCanvas/nodes/controls/modeMenuModel'
@@ -91,6 +92,8 @@ export default function StoryboardComposerParams({
   const { t } = useTranslation()
   const orderedVendorKeys = useVendorPreferenceOrder()
   const option = findModelOptionByIdentifier(modelOptions, target.modelKey, target.modelVendor, orderedVendorKeys)
+  // 这一镜记着的模型已下架：和画布节点同一个格子说法（原名 +「已下线」），不让「默认模型」冒充。
+  const retiredModel = useRetiredModelChip(option, target.modelVendor, target.modelKey)
   const meta = React.useMemo(
     () => ({ ...storyboardComposerMeta(target, composerEntryIndex(option)), ...(metaOverrides ?? {}) }),
     [target, option, metaOverrides],
@@ -160,6 +163,7 @@ export default function StoryboardComposerParams({
         {...(headlineParts.length ? { summaryParts: headlineParts } : {})}
         wrap={compact}
         leadingModelOption={leadingModelOption}
+        {...(retiredModel ? { retiredModel } : {})}
         {...(modeOptions.length ? {
           modeMenu: {
             value: modeId,

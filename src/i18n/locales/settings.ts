@@ -131,6 +131,10 @@ export const zhSettings = {
       pickerLabel: '{{task}} 默认模型',
       unavailable: '已不可用 · 用自动（{{model}}）',
       unavailableNoAuto: '已不可用 · 暂无可用模型',
+      // 记着的默认模型被下架（下架表 electron/shared/modelRetirement.ts）：照实说现在跑的是谁；有后继时行下给「换成 X」。
+      retired: '已下线 · 用自动（{{model}}）',
+      retiredNoAuto: '已下线 · 暂无可用模型',
+      switchTo: '换成 {{model}}',
     },
     vendorPreference: {
       title: '同一个模型多家都有，默认走哪家',
@@ -504,6 +508,9 @@ export const enSettings = {
       },
       pickerLabel: 'Default model for {{task}}',
       unavailable: 'Unavailable · using Auto ({{model}})',
+      retired: 'Removed · using Auto ({{model}})',
+      retiredNoAuto: 'Removed · no models available',
+      switchTo: 'Use {{model}}',
       unavailableNoAuto: 'Unavailable · no models available',
     },
     vendorPreference: {
