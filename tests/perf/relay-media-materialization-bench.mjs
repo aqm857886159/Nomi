@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Zero-spend transport instrument. Production streaming sink, true loopback HTTP, producer in a child process.
 // Transfer/write and cancellation only; decoder/publication are covered by the protocol matrix.
+import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -146,7 +147,7 @@ if (process.argv.includes('--server')) {
       if (!failed || !abortAt) throw new Error('cancellation workload completed before cancellation')
       cancelMs = performance.now() - abortAt
     }
-    sample = { implementation, phase, bytes, concurrency, producerMaxConcurrent: producerStats.maxConcurrent, receivedBytes: received, run, clientPid: process.pid, freshClient: true,
+    sample = { machine: currentPerfMachine(), implementation, phase, bytes, concurrency, producerMaxConcurrent: producerStats.maxConcurrent, receivedBytes: received, run, clientPid: process.pid, freshClient: true,
       warmupBytes: phase === 'warm-download' ? 1024 : 0, outcome,
       memoryMiB: Object.fromEntries(metrics.map((key) => [key, { initial: initial[key] / 1024 ** 2, peak: peak[key] / 1024 ** 2, increase: (peak[key] - initial[key]) / 1024 ** 2, afterHeadersIncrease: afterHeaders ? (afterHeaders[key] - initial[key]) / 1024 ** 2 : null }])),
       transferMs, cancelMs, mainByteCap: implementation === 'main-url-buffer' ? PROVIDER_MEDIA_BYTE_CAP : null,
@@ -184,7 +185,7 @@ if (process.argv.includes('--server')) {
   const quietWaitMs = performance.now() - quietStarted
   if (load5 >= admissionLoad5) {
     fs.mkdirSync(path.dirname(output), { recursive: true })
-    fs.writeFileSync(output, JSON.stringify({ date: new Date().toISOString(), noisy: true, status: 'quiet-window-unavailable', load5, admissionLoad5, quietWaitMs, runs, samples: [] }, null, 2))
+    fs.writeFileSync(output, JSON.stringify({ machine: currentPerfMachine(), date: new Date().toISOString(), noisy: true, status: 'quiet-window-unavailable', load5, admissionLoad5, quietWaitMs, runs, samples: [] }, null, 2))
     console.error(`Quiet window unavailable: load5=${load5}; no performance verdict`)
     process.exit(75)
   }
@@ -239,7 +240,7 @@ if (process.argv.includes('--server')) {
     if (!noisy && runs >= 5 && (!relationships.referenceWithinBudget || !relationships.relationWithinBudget)) failure = new Error(`Media memory relationship budget exceeded: ${JSON.stringify(relationships)}`)
   }
   const report = { scope: 'Split first 1KiB fetch and post-1KiB-warmup transfer/write; fresh client and independent producer each sample; no decode/publication',
-    date: new Date().toISOString(), sourceRef, machine: `${process.platform} ${process.arch} ${os.cpus()[0]?.model}`, node: process.version,
+    date: new Date().toISOString(), sourceRef, machine: currentPerfMachine(), node: process.version,
     case: caseName, diagnosticTriggered, admissionLoad5, quietWaitMs,
     control: controlRef ? { ref: controlRef, function: 'fetchProviderMedia', sourceUnchanged: true, policy: 'original main byte cap retained; a refused transfer is not a successful-download memory baseline' } : null,
     noisy, runs, samples, relationships,

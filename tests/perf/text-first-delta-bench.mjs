@@ -15,6 +15,7 @@
 //   （别的模块在用），所以这里量到的是「协议 SDK + 核心」现装的代价，这才是用户「刚启动就点」付的那一段。先 `pnpm run build`。
 // 用法：node tests/perf/text-first-delta-bench.mjs --mode warm|cold --runs 5 --label <label> [--no-prewarm] [--electron]
 // 结果：tests/perf/results/text-first-delta-<label>.json（{ results: [{ samples: [{ responseMs }] }] }，给 perf:scenarios 读）。
+import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -87,9 +88,10 @@ async function main() {
       : mode === 'cold'
         ? Array.from({ length: runs }, () => spawnAt(1)[0])
         : spawnAt(runs + 1).slice(1)
+    const machine = currentPerfMachine()
     const out = path.join(repoRoot, 'tests/perf/results', `text-first-delta-${label}.json`)
     fs.mkdirSync(path.dirname(out), { recursive: true })
-    fs.writeFileSync(out, `${JSON.stringify({ mode, results: [{ samples: samples.map((responseMs) => ({ responseMs })) }] }, null, 2)}\n`)
+    fs.writeFileSync(out, `${JSON.stringify({ mode, machine, results: [{ machine, samples: samples.map((responseMs) => ({ machine, responseMs })) }] }, null, 2)}\n`)
     console.log(`${mode}: ${samples.join(', ')} ms → ${path.relative(repoRoot, out)}`)
   } finally {
     upstream.stop()

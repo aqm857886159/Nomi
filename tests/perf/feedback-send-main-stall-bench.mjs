@@ -10,6 +10,7 @@
 //   · feedbackQueueDrainRoundTripMax：接收端恢复，把这 51 份一条条发完（每送达一份改写一次队列文件）。
 // 后两个是离线几个月才可能攒到的规模，只留在原始结果里，不登记、不判预算。
 // 接口同 tests/perf/node-json-bench.mjs 的约定：--runs N --out 文件 → { runs, noisy, metrics: { 名字: number[] } }。
+import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
 import fs from 'node:fs'
 import { createServer } from 'node:http'
 import os from 'node:os'
@@ -180,7 +181,7 @@ try {
 const report = {
   scope: `299 capped log lines plus a ${LOG_BYTES} byte rolled log, ${CATALOG_BYTES} byte catalog; send with an empty queue, then with ${QUEUED_REPORTS} queued ${OLD_REPORT_BYTES} byte reports; main process round trip through real Electron`,
   date: new Date().toISOString(),
-  machine: `${process.platform} ${process.arch} ${os.cpus()[0]?.model}`,
+  machine: currentPerfMachine(),
   node: process.version,
   noisy,
   runs,

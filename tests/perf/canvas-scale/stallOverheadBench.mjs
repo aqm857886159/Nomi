@@ -9,6 +9,7 @@
 //                                  否则这一轮作废（窗内计数防空断言：docs/lessons/complexity-invariants-need-counters-not-wall-clock.md）。
 // 关 / 开靠 stallInject.cjs 拿到产品创建的那份直方图后 disable() / enable()，产品代码里没有任何开关。
 // 用法：node tests/perf/canvas-scale/stallOverheadBench.mjs --runs 5 --label x [--window-sec 60]
+import { currentPerfMachine } from '../../../scripts/perf-scenarios-lib.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -94,7 +95,7 @@ async function oneRun(runIndex) {
       }
       const isWindows = process.platform === 'win32'
       return {
-        run: runIndex,
+        machine, run: runIndex,
         order: onFirst ? 'on-first' : 'off-first',
         resolutionMs: histograms[0].resolution,
         windowSec: WINDOW_SEC,
@@ -117,13 +118,14 @@ async function oneRun(runIndex) {
   }
 }
 
+const machine = currentPerfMachine()
 const samples = []
 for (let run = 0; run < RUNS; run += 1) {
   const sample = await oneRun(run)
   samples.push(sample)
   console.log(JSON.stringify(sample))
 }
-const payload = { label: LABEL, platform: process.platform, arch: process.arch, samples }
+const payload = { machine, label: LABEL, platform: process.platform, arch: process.arch, samples }
 const outFile = path.join(repoRoot, 'tests/perf/results', `stall-overhead-${LABEL}.json`)
 fs.mkdirSync(path.dirname(outFile), { recursive: true })
 fs.writeFileSync(outFile, `${JSON.stringify(payload, null, 2)}\n`)

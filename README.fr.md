@@ -86,7 +86,8 @@ Chaque écran du film montre la véritable interface de Nomi, et chaque image ai
 
 Décrivez le film que vous voulez créer. L'agent lit votre canevas, découpe l'histoire en plans, génère les images clés, les transforme en vidéo et organise la timeline. Tout ce qu'il produit arrive sur le canevas, où vous pouvez le voir et le modifier.
 
-Vous choisissez le degré d'autonomie : **Ask each step** (demander à chaque étape), **Auto-edit** (édition auto, avec confirmation pour les générations payantes) ou **Full auto** (entièrement automatique).
+- **Ask first** (Par défaut. L’agent effectue directement les modifications que vous pouvez annuler, comme réécrire un texte ou placer des nœuds. Il attend votre accord avant toute génération ou action irréversible.)
+- **Auto-run** (La génération démarre immédiatement. Si le même plan échoue plusieurs fois ou si une génération sort du cadre prévu, l’agent s’arrête et vous demande votre accord. Toute action irréversible nécessite votre confirmation. Vous pouvez cliquer sur Arrêter à tout moment. Pour générer à partir du storyboard de votre document, l’agent demande votre accord une fois par lot.)
 
 ### Mettez en scène chaque plan
 

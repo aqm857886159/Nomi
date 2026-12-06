@@ -8,6 +8,7 @@
 //   · projectionMs（主指标）：批量跑着时一轮里 200 个节点各来一个进度、一个结果（按号找记录 + 投影），合计毫秒；
 //   · convergeMs：打开项目时 200 个节点都停在「生成中」（最旧那条在跑、比它新的有成功的），收敛一遍的毫秒。
 // 接口同 tests/perf/node-json-bench.mjs 的约定：--runs N --out 文件 → { runs, noisy, metrics: { 名字: number[] } }。
+import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -84,7 +85,7 @@ try {
 const report = {
   scope: `${NODES} nodes x ${RUNS_PER_NODE} run records; one progress + one result per node per round (projectionMs), then restart convergence of all nodes (convergeMs); pure computation through the real nodeRunOutcomePatch / convergeStuckMidFlightNodes`,
   date: new Date().toISOString(),
-  machine: `${process.platform} ${process.arch} ${os.cpus()[0]?.model}`,
+  machine: currentPerfMachine(),
   node: process.version,
   noisy,
   runs,

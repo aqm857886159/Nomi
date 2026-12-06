@@ -1,5 +1,6 @@
 // Run after pnpm build. Exercise the shipped inspector in an isolated Electron
 // project. Schedule input on animation frames to keep driver latency out of p95.
+import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -145,6 +146,7 @@ try {
     const outPath = path.resolve(values.out)
     fs.mkdirSync(path.dirname(outPath), { recursive: true })
     fs.writeFileSync(outPath, `${JSON.stringify({
+      machine: currentPerfMachine(),
       runs,
       noisy: false,
       metrics: {

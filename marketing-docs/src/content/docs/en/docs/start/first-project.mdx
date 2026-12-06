@@ -3,7 +3,10 @@ title: "Make your first piece in ten minutes"
 description: "Create a project, connect a model, write a story, generate shots, arrange them in Preview and export an MP4. A step-by-step first run in Nomi."
 ---
 
+import { agentPermissions } from '../../../../../../../scripts/marketing/agent-permissions.mjs';
 import { Steps, Aside } from '@astrojs/starlight/components';
+
+export const permission = agentPermissions.en;
 
 This page takes you from an empty project to an exported MP4. Most of the time is spent waiting for generations, not clicking.
 
@@ -36,7 +39,9 @@ This page takes you from an empty project to an exported MP4. Most of the time i
 
    ![The Agent panel on the Generate page: input, model picker and level](/docs-media/en/agent-panel.png)
 
-   The level at the bottom right of the Agent panel decides how often it asks you about changes. If you are new, keep the default, Auto-edit: document and timeline edits happen directly. A generation that spends money is asked first on all three levels.
+   **{permission.defaultLabel}** — {permission.requestWhy}
+
+   **{permission.direct}** — {permission.directWhy}
 
 5. **Arrange and export.** Switch to **Preview**. **Shots** on the left lists the videos already generated on the canvas. Put them on the timeline, check the pacing, and add captions and music if you need them. When you are happy, click **Export MP4** at the top right.
 
@@ -59,7 +64,7 @@ While the canvas has no finished shots, **Shots** on the Preview page is empty a
 ## Quick check before you export
 
 - A model is connected: the **Models** page in Settings lists the provider you added.
-- Before a generation that spends money, a confirmation shows up in the Agent panel or on the node, and the request is only submitted after you confirm.
+- With **{permission.request}**, before a generation that spends money, a confirmation shows up in the Agent panel or on the node, and the request is only submitted after you confirm.
 - Play the whole film once in Preview before exporting.
 
 **Next:** to let another AI assistant operate Nomi, read [Before you connect](/en/docs/mcp/before-you-connect).

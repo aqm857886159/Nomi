@@ -17,6 +17,7 @@ import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 // --cold-click-at-ms N：cold 那一下在 App 起来（launchNomiApp 返回）后第 N 毫秒点，用来量「启动后几秒内打开项目」撞上后台装载时的样子。
 // 结果：tests/ux/perf-results/project-open-<label>.json，终端打印中位数 / p95 表。
 // 窗口默认挂屏幕外、不抢焦点；只用临时目录，不碰真实 profile；零花费（不发任何生成请求）。
+import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -163,7 +164,7 @@ async function openOnce(app, page, kind, launchedAt) {
   for (const { name, ms } of renderer.measures) stages[name] = (stages[name] || 0) + ms
   for (const { name, ms } of main) stages[`main:${name}`] = (stages[`main:${name}`] || 0) + ms
   return {
-    kind,
+    machine, kind,
     clickToMediaMs,
     stages,
     longTaskCount: renderer.longTasks.length,
@@ -207,7 +208,8 @@ function summarize(samples) {
   return out
 }
 
-const results = { label, scale, runs, warmup, coldClickAtMs, executable: executablePath || 'dev-electron', platform: process.platform, startedAt: new Date().toISOString(), fixture: fixture.summary, samples: [] }
+const machine = currentPerfMachine()
+const results = { machine, label, scale, runs, warmup, coldClickAtMs, executable: executablePath || 'dev-electron', platform: process.platform, startedAt: new Date().toISOString(), fixture: fixture.summary, samples: [] }
 try {
   // 迁移打开：夹具是测试写的，第一次打开会走一次性迁移（补身份、补字段）。用户自己的老项目早就是稳定态。
   {

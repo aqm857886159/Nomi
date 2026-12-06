@@ -14,6 +14,7 @@
 //   · encodedStrings：量具自检（字符串档的节点报文里时长都是字符串，应恒为字符串档节点数 120）；
 //   · conflictShotSeconds：量具自检（打架的那一镜读成几秒，修后恒为 12，修前是 0）。
 // 接口同 tests/perf/node-json-bench.mjs 的约定：--runs N --out 文件 → { runs, noisy, metrics: { 名字: number[] } }。
+import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -97,7 +98,7 @@ try {
 const report = {
   scope: `${NODES} video nodes across ${MODELS.length} archetypes (half stored against the declared type), ${SHOTS}-shot plan with half conflicting durations; real send-door and plan-read functions`,
   date: new Date().toISOString(),
-  machine: `${process.platform} ${process.arch} ${os.cpus()[0]?.model}`,
+  machine: currentPerfMachine(),
   node: process.version,
   noisy: loads.some((value) => value >= 10),
   loads,

@@ -9,6 +9,7 @@
 //   · perGateCatalogReadMs：目录没变时门问一次目录的单次毫秒（缓存命中：读文件字节 + 比身份）；
 //   · catalogRebuildMs：目录刚变过（交卡 / 存密钥）之后的第一次问，重算整张模型表的毫秒。
 // 接口同 tests/perf/node-json-bench.mjs 的约定：--runs N --out 文件 → { runs, noisy, metrics: { 名字: number[] } }。
+import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -120,6 +121,6 @@ for (let run = 0; run < runs; run += 1) {
 }
 noisy = noisy || load() >= 10
 fs.mkdirSync(path.dirname(path.resolve(output)), { recursive: true })
-fs.writeFileSync(output, `${JSON.stringify({ runs, noisy, metrics }, null, 2)}\n`)
+fs.writeFileSync(output, `${JSON.stringify({ machine: currentPerfMachine(), runs, noisy, metrics }, null, 2)}\n`)
 console.log(JSON.stringify({ ...metrics, noisy }))
 fs.rmSync(root, { recursive: true, force: true })

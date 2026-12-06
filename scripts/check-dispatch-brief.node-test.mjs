@@ -4,6 +4,8 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { cruise } from 'dependency-cruiser'
+import { mapDoors } from './door-map.mjs'
 import { makeTempDir } from './_test-temp.mjs'
 import * as checker from './check-dispatch-brief.mjs'
 import { checkDispatchBrief, roundNumber, seamProblems } from './check-dispatch-brief.mjs'
@@ -455,12 +457,12 @@ describe('交接处：任务书点到的路径命中交接处且这一处两周�
   test('真实表里「档案 → Agent 写参数」这一处按表命中（夹具历史）', () => {
     const seams = loadSeams(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'))
     const out = seamProblems(scopeBrief(['electron/agentLane/y.ts']), { seams, history: [fixAt(2, ['electron/agentLane/x.ts'])], now: SEAM_NOW })
-    assert.equal(out.length, 1)
-    assert.match(out[0], /档案 → Agent 写参数/)
-    // 「全图」那一句的期望从表里现读：登记了全图就该印出那个路径，没登记才是「还没有，先画」。
     const seam = seams.find((unit) => unit.name === '档案 → Agent 写参数')
-    if (seam?.map) assert.ok(out[0].includes(`全图：${seam.map}`), `应印出表里登记的全图 ${seam.map}`)
-    else assert.match(out[0], /还没有，先画/)
+    assert.ok(seam)
+    const message = out.find((problem) => problem.startsWith(seam.label))
+    assert.ok(message, out.join('\n'))
+    if (seam.map) assert.ok(message.includes(`全图：${seam.map}`), `应印出表里登记的全图 ${seam.map}`)
+    else assert.match(message, /还没有，先画/)
   })
 })
 
@@ -586,6 +588,42 @@ describe('T-8 自动发现触点 2：派工书范围路径自动输出已有主�
   })
 })
 
+describe('派工影响面（固定夹具）', () => {
+  test('按文件数直接与两跳上游，按符号列读写门', async (t) => {
+    const root = makeTempDir('dispatch-impact')
+    const put = (file, source) => fs.writeFileSync(path.join(root, file), source)
+    put('target.ts', 'export function readValue() { return 1 }\nexport function setValue() {}')
+    put('reader.ts', "import { readValue } from './target'\nexport const value = readValue()")
+    put('writer.ts', "import { setValue } from './target'\nsetValue()")
+    put('view.ts', "import { value } from './reader'\nexport const shown = value")
+
+    async function summary() {
+      const files = fs.readdirSync(root)
+      const { output } = await cruise(files, { baseDir: root, reaches: '^target\\.ts$' })
+      const doors = mapDoors({
+        files,
+        readFile: (file) => fs.readFileSync(path.join(root, file), 'utf8'),
+        targetSymbols: ['readValue', 'setValue'],
+      })
+      return checker.formatImpactSummary(1, output.modules, doors)
+    }
+
+    assert.deepEqual((await summary()).split('\n'), [
+      '【派工影响面】目标 1 个 · 直接上游 2 个 · 两跳内运行时上游 3 个 · 读门 1 扇 · 写门 1 扇',
+      'reader.ts  直接上游 · read readValue',
+      'writer.ts  直接上游 · write setValue',
+      'view.ts  间接上游',
+    ])
+
+    await t.test('新增一个读取方，直接上游、两跳上游和读门各增一', async () => {
+      put('extra.ts', "import { readValue } from './target'\nreadValue()")
+      const updated = await summary()
+      assert.match(updated, /直接上游 3 个 · 两跳内运行时上游 4 个 · 读门 2 扇 · 写门 1 扇/)
+      assert.ok(updated.split('\n').includes('extra.ts  直接上游 · read readValue'), updated)
+    })
+  })
+})
+
 describe('派工 CLI 自动影响面', () => {
   function runBrief(scope) {
     const brief = writeBrief(`## 范围\n${scope}\n## 不碰清单\n其它文件。\n## 停点\n核对完成就停。`, 'scope.md')
@@ -596,29 +634,13 @@ describe('派工 CLI 自动影响面', () => {
     return result.stdout
   }
 
-  test('canvasNodeProjection 的 9 个直接上游、两跳与符号门', async (t) => {
+  test('canvasNodeProjection 的影响面在字节上限内列出计数和带符号的直接上游', () => {
     const output = runBrief('只改 `src/workbench/generationCanvas/store/canvasNodeProjection.ts`。')
     const summary = output.match(/【派工影响面】[\s\S]*?\n(?=派工书检查：)/)?.[0]
     assert.ok(summary, output)
     assert.ok(Buffer.byteLength(summary) <= 1500)
-    assert.match(summary, /直接上游 9 个/)
-    const direct = summary.split('\n').filter((line) => line.includes('  直接上游'))
-    assert.equal(direct.length, 9)
-
-    await t.test('1A 两跳内的模块数在截短文本前已受限', () => {
-      const count = Number(/两跳内运行时上游 (\d+) 个/.exec(summary)?.[1])
-      assert.ok(count > direct.length && count < 100, `运行时上游 ${count} 个`)
-      assert.match(summary, /src\/workbench\/assets\/AssetLibraryPanel\.tsx\s+间接上游/)
-    })
-    await t.test('1B 每个直接上游列出 door-map 的符号与读写方向', () => {
-      assert.match(summary, /读门 8 扇 · 写门 1 扇/)
-      const readers = direct.filter((line) => line.endsWith('read selectStableCanvasNodes'))
-      assert.deepEqual(readers.map((line) => path.basename(line.split('  ')[0])).sort(), [
-        'CategoryTree.tsx', 'GenerationTimingHint.tsx', 'TaskCenterButton.tsx', 'TaskCenterPanel.tsx',
-        'TimelinePreview.tsx', 'TimelineTransitionLayer.tsx', 'onboardingProgress.ts', 'useAssetPool.ts',
-      ])
-      assert.match(summary, /useStableCategoryNodes\.ts\s+直接上游 · write filterNodesStable/)
-    })
+    assert.match(summary, /^【派工影响面】目标 \d+ 个 · 直接上游 \d+ 个 · 两跳内运行时上游 \d+ 个 · 读门 \d+ 扇 · 写门 \d+ 扇$/m)
+    assert.match(summary, /^\S+ {2}直接上游(?: · (?:read|write) [a-zA-Z_$][\w$]*)+$/m)
   })
 
   test('文档和纯测试范围跳过影响面，仍以 0 退出', () => {
