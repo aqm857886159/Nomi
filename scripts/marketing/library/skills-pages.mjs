@@ -137,8 +137,7 @@ export function renderSkillDetail(locale, runtimeFacts, data, group, item) {
     <div class="use-grid" aria-label="${escapeAttr(copy.skill.useTitle)}">
       <div class="use-box"><h2>${escapeText(copy.skill.useInNomi)}</h2><p>${escapeText(copy.skill.useInNomiBody)}</p></div>
       <div class="use-box"><h2>${escapeText(copy.skill.useElsewhere)}</h2><p>${escapeText(item.nomiTools.length ? copy.skill.useElsewhereNomiTools : copy.skill.useElsewhereBody)}</p></div>
-    </div>
-    ${preview}
+    </div>${preview}
   </div>
 </section>
 <section class="block skill-body">

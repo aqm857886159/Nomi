@@ -37,10 +37,9 @@ metadata:
           - https://x.com/jamesyeung18/status/1992597408128045462?s=20
           - https://x.com/jamesyeung18
       preview:
-        path: assets/preview.jpg
+        path: assets/cover.png
         type: image
-        provenance: upstream-output
-        sourceUrl: https://raw.githubusercontent.com/PicoTrex/Awesome-Nano-Banana-images/main/images/pro_case27/output.jpg
+        provenance: illustration
 ---
 
 # 电影分镜

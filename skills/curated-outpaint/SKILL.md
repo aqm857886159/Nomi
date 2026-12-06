@@ -35,10 +35,9 @@ metadata:
           - https://x.com/bwabbage/status/1962903212937130450
           - https://x.com/bwabbage
       preview:
-        path: assets/preview.jpg
+        path: assets/cover.png
         type: image
-        provenance: upstream-output
-        sourceUrl: https://raw.githubusercontent.com/PicoTrex/Awesome-Nano-Banana-images/main/images/case50/output.jpg
+        provenance: illustration
 ---
 
 # 自然扩图

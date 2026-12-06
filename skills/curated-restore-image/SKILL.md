@@ -35,10 +35,9 @@ metadata:
           - https://x.com/op7418/status/1960540798573011209
           - https://x.com/op7418
       preview:
-        path: assets/preview.png
+        path: assets/cover.png
         type: image
-        provenance: upstream-output
-        sourceUrl: https://raw.githubusercontent.com/PicoTrex/Awesome-Nano-Banana-images/main/images/case74/output.png
+        provenance: illustration
 ---
 
 # 旧图重新绘制

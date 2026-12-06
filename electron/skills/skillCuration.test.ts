@@ -97,7 +97,8 @@ describe("curated Skill and effect intake", () => {
 it("rejects a declared binary preview omitted by the text transport", () => {
   const dir = "curated-multi-view";
   const files = readSkillDirFiles(path.join(root, "skills", dir));
-  expect(files["assets/preview.jpg"]).toBeUndefined();
+  const preview = readSkillCuration(parseSkillFrontmatter(files["SKILL.md"]).values)!.preview!;
+  expect(files[preview.path]).toBeUndefined();
   expect(validateSkillPackage(buildSkillPackage(dir, files, 0)).ok).toBe(false);
 });
 it("projects a preview address independent of dev or packaged renderer location", async () => {

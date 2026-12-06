@@ -19,7 +19,6 @@ const args = process.argv.slice(2)
 const value = (flag) => args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined
 const dryRun = args.includes('--dry-run')
 const anchor = path.join(root, 'docs/design/covers/anchors/anchor-3.png')
-const anchorHash = createHash('sha256').update(fs.readFileSync(anchor)).digest('hex')
 const limit = Number(value('--limit') ?? 33)
 const rework = args.includes('--rework')
 const resume = args.includes('--resume')
@@ -70,6 +69,12 @@ function promptFor(metaphor) {
 }
 
 async function main() {
+  // Plain Node renders local, hand-drawn artwork. Historical Electron jobs keep their explicit workflow.
+  if (!process.versions.electron && (!args.length || (args.length === 1 && args[0] === '--check'))) {
+    const { renderIllustrations } = await import('./render-illustrations.mjs')
+    return renderIllustrations(path.join(root, 'skills'), args.includes('--check'))
+  }
+  const anchorHash = createHash('sha256').update(fs.readFileSync(anchor)).digest('hex')
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_CALLS) throw new Error('--limit must be 1–90')
   if (args.some((arg) => !['--dry-run', '--rework', '--resume', '--limit', value('--limit')].includes(arg))) throw new Error('Unknown argument')
   if (resume && rework) throw new Error('Resume only polls an existing task; do not combine with rework')

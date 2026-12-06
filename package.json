@@ -320,6 +320,7 @@
     "@mantine/modals": "^8.3.18",
     "@mantine/notifications": "^8.3.18",
     "@mastra/core": "^1.45.0",
+    "@napi-rs/canvas": "0.1.100",
     "@photo-sphere-viewer/core": "5.14.3",
     "@playwright/test": "1.60.0",
     "@radix-ui/react-context-menu": "2.3.7",

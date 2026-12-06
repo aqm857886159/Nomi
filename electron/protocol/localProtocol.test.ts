@@ -200,7 +200,7 @@ describe("curated media protocol", () => {
       expect(resized.status).toBe(200);
       expect(resized.headers.get("Content-Type")).toBe("image/png");
       expect(Buffer.from(await resized.arrayBuffer()).equals(Buffer.from("resized-112"))).toBe(true);
-      for (const name of ["unknown", "curated-multi-view/assets/preview.jpg", "%2e%2e%2fprivate"]) {
+      for (const name of ["unknown", `${record.directoryName}/${record.curation!.preview!.path}`, "%2e%2e%2fprivate"]) {
         expect((await handleNomiLocalRequest(new Request(`nomi-local://skill-preview/${name}`))).status).toBe(404);
       }
     } finally { spy.mockRestore(); }

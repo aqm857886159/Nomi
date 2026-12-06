@@ -5,14 +5,15 @@
 // 能力取模型档案，技能取 App 的技能加载器，公开合集取 promptSources。官网只读这份 JSON。
 // 方案：docs/plan/2026-09-28-site-libraries-seo.md §6。
 //
-// 用法：tsx scripts/site/export-site-data.mts          写出 JSON 与派生图片
-//       tsx scripts/site/export-site-data.mts --check  只核对（JSON 逐字相同、派生图片与源文件哈希对得上）
+// 用法：node --import tsx scripts/site/export-site-data.mts          写出 JSON 与派生图片
+//       node --import tsx scripts/site/export-site-data.mts --check  只核对（JSON 逐字相同、派生图片与源文件哈希对得上）
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import ffmpegInstaller from "@ffmpeg-installer/ffmpeg";
+import { createCanvas, loadImage, type Image } from "@napi-rs/canvas";
+import { renderIllustration } from "../covers/render-illustrations.mjs";
+import { writeFileAtomicSync } from "../lib/atomicFile.mjs";
 import { discoverSkillRecords } from "../../electron/agentLane/laneSkillCatalog.mts";
 import { applyBuiltinSeeds } from "../../electron/catalog/seedBuiltins.ts";
 import type { CatalogState } from "../../electron/catalog/types.ts";
@@ -152,22 +153,44 @@ function exportModels() {
 
 // ---------- 技能与效果 ----------
 
-type MediaEntry = { source: string; sourceHash: string; files: Record<string, string> };
+type MediaEntry = {
+  source: string;
+  sourceHash: string;
+  files: Record<string, string>;
+  artworkHash?: string;
+  fileHashes?: Record<string, string>;
+};
 
-function deriveMedia(sourceFile: string, name: string, manifest: MediaEntry[], widths: readonly number[] = MEDIA_WIDTHS) {
+async function deriveMedia(sourceFile: string, name: string, manifest: MediaEntry[], widths: readonly number[] = MEDIA_WIDTHS, artworkFile?: string) {
+  const source = path.relative(root, sourceFile).replaceAll("\\", "/");
   const sourceHash = sha256(sourceFile);
+  const prior = previousMedia.get(source);
+  const artworkHash = artworkFile ? sha256(artworkFile) : undefined;
+  const fileHashes: Record<string, string> = {};
+  let image: Image | undefined;
   const files: Record<string, string> = {};
   for (const width of widths) {
     const fileName = `${name}-${width}.webp`;
     const target = path.join(MEDIA_DIR, fileName);
     files[width] = `${MEDIA_URL}/${fileName}`;
-    if (checkOnly || listNamesOnly) continue;
-    const prior = previousMedia.get(path.relative(root, sourceFile).replaceAll("\\", "/"));
-    if (prior && prior.sourceHash === sourceHash && fs.existsSync(target)) continue;
-    fs.mkdirSync(MEDIA_DIR, { recursive: true });
-    execFileSync(ffmpegInstaller.path, ["-y", "-loglevel", "error", "-i", sourceFile, "-vf", `scale='min(${width},iw)':-2`, "-c:v", "libwebp", "-quality", "80", target]);
+    if (listNamesOnly) continue;
+    // Compare committed digests on any OS. Native rasterizers can encode identical pixels differently.
+    if (artworkHash && fs.existsSync(target)) fileHashes[width] = sha256(target);
+    if (checkOnly) continue;
+    if (prior?.sourceHash === sourceHash && fs.existsSync(target)
+      && (!artworkHash || (prior.artworkHash === artworkHash && prior.fileHashes?.[width] === fileHashes[width]))) continue;
+    image ??= await loadImage(sourceFile);
+    const targetWidth = Math.min(width, image.width);
+    const targetHeight = Math.max(2, Math.round(image.height * targetWidth / image.width / 2) * 2);
+    const canvas = createCanvas(targetWidth, targetHeight);
+    const context = canvas.getContext("2d");
+    context.imageSmoothingQuality = "high";
+    context.drawImage(image, 0, 0, targetWidth, targetHeight);
+    const encoded = canvas.encodeSync("webp", 80);
+    writeFileAtomicSync(target, encoded);
+    if (artworkHash) fileHashes[width] = sha256(target);
   }
-  manifest.push({ source: path.relative(root, sourceFile).replaceAll("\\", "/"), sourceHash, files });
+  manifest.push({ source, sourceHash, files, ...(artworkHash ? { artworkHash, fileHashes } : {}) });
   return files;
 }
 
@@ -177,37 +200,52 @@ async function exportLibrary(media: MediaEntry[], releasedVersion: string | null
   const { records, diagnostics } = await discoverSkillRecords([{ path: path.join(root, "skills"), origin: "builtin" }]);
   const errors = diagnostics.filter((diagnostic) => diagnostic.type === "error");
   if (errors.length) throw new Error(`技能目录有错误：\n${errors.map((error) => `- ${error.path}: ${error.message}`).join("\n")}`);
-  return records
+  const published = records
     .filter((record) => record.curation && !record.manifestError)
     // 官网只展示最新已发布版本里就有的技能：声明了 available-since 而版本没到的不导出；没声明的照旧。
     .filter((record) => isReleasedForSite(record.manifest?.availableSince, releasedVersion))
-    .sort((left, right) => left.directoryName.localeCompare(right.directoryName))
-    .map((record) => {
-      const curation = record.curation!;
-      const licenseFile = ["LICENSE.txt", "LICENSE", "LICENSE.md"].map((name) => path.join(record.packageDir, name)).find((file) => fs.existsSync(file));
-      const previewFile = curation.preview ? path.join(record.packageDir, curation.preview.path) : null;
-      const preview = previewFile && fs.existsSync(previewFile) && curation.preview!.type === "image"
-        ? { ...deriveMedia(previewFile, record.directoryName, media), provenance: curation.preview!.provenance, sourceUrl: curation.preview!.sourceUrl ?? null }
-        : null;
-      return {
-        name: record.directoryName,
-        kind: curation.kind,
-        group: curation.group as Localized,
-        groupId: slugify(curation.group.en),
-        title: curation.title as Localized,
-        summary: curation.summary as Localized,
-        appliesTo: curation.appliesTo,
-        slots: curation.slots,
-        license: curation.license,
-        licenseText: licenseFile ? fs.readFileSync(licenseFile, "utf8").trim() : null,
-        source: { url: curation.source.url, author: curation.source.author, revision: curation.source.revision, changes: curation.source.changes },
-        preview,
-        repositoryPath: `skills/${record.directoryName}`,
-        /** 声明了 Nomi 工具的技能只能在 Nomi 里跑（官网「在其他助手里用」要照实说）。 */
-        nomiTools: record.manifest?.tools ?? [],
-        body: record.content.trim(),
-      };
+    .sort((left, right) => left.directoryName.localeCompare(right.directoryName));
+  const library = [];
+  for (const record of published) {
+    const curation = record.curation!;
+    const licenseFile = ["LICENSE.txt", "LICENSE", "LICENSE.md"].map((name) => path.join(record.packageDir, name)).find((file) => fs.existsSync(file));
+    const illustration = curation.kind === "skill" && curation.preview?.provenance === "illustration";
+    if (record.directoryName.startsWith("curated-") && !illustration) {
+      throw new Error(`${record.directoryName}: public curated skills require a hand-drawn illustration`);
+    }
+    if (illustration) {
+      if (curation.preview?.path !== "assets/cover.png" || curation.preview.type !== "image" || curation.preview.sourceUrl) {
+        throw new Error(`${record.directoryName}: use the local illustration as the skill preview`);
+      }
+      if (!checkOnly && !listNamesOnly) await renderIllustration(path.join(record.packageDir, "assets"), false);
+    }
+    // Genuine app output can remain in its skill package. Only illustrated skill previews go on the site.
+    const publicMedia = curation.kind === "effect" || illustration ? curation.preview : undefined;
+    const previewFile = publicMedia ? path.join(record.packageDir, publicMedia.path) : null;
+    const artworkFile = illustration ? path.join(record.packageDir, "assets/cover.svg") : undefined;
+    const preview = previewFile && fs.existsSync(previewFile) && publicMedia?.type === "image"
+      ? { ...await deriveMedia(previewFile, record.directoryName, media, MEDIA_WIDTHS, artworkFile), provenance: publicMedia.provenance, sourceUrl: publicMedia.sourceUrl ?? null }
+      : null;
+    library.push({
+      name: record.directoryName,
+      kind: curation.kind,
+      group: curation.group as Localized,
+      groupId: slugify(curation.group.en),
+      title: curation.title as Localized,
+      summary: curation.summary as Localized,
+      appliesTo: curation.appliesTo,
+      slots: curation.slots,
+      license: curation.license,
+      licenseText: licenseFile ? fs.readFileSync(licenseFile, "utf8").trim() : null,
+      source: { url: curation.source.url, author: curation.source.author, revision: curation.source.revision, changes: curation.source.changes },
+      preview,
+      repositoryPath: `skills/${record.directoryName}`,
+      /** 声明了 Nomi 工具的技能只能在 Nomi 里跑（官网「在其他助手里用」要照实说）。 */
+      nomiTools: record.manifest?.tools ?? [],
+      body: record.content.trim(),
     });
+  }
+  return library;
 }
 
 // ---------- 公开合集与表情预设 ----------
@@ -225,17 +263,19 @@ function exportCollections() {
   }));
 }
 
-function exportExpressions(media: MediaEntry[]) {
+async function exportExpressions(media: MediaEntry[]) {
   const pack = JSON.parse(fs.readFileSync(path.join(root, "electron/promptLibrary/builtinExpressionPack.json"), "utf8")) as Array<{ id: string; title: string; prompt: string; mediaUrl: string }>;
-  return pack.map((item) => {
+  const expressions = [];
+  for (const item of pack) {
     const sourceFile = path.join(root, "public", item.mediaUrl);
-    return {
+    expressions.push({
       id: item.id,
       title: item.title,
       prompt: item.prompt,
-      media: fs.existsSync(sourceFile) ? deriveMedia(sourceFile, `expression-${item.id}`, media, [640]) : null,
-    };
-  });
+      media: fs.existsSync(sourceFile) ? await deriveMedia(sourceFile, `expression-${item.id}`, media, [640]) : null,
+    });
+  }
+  return expressions;
 }
 
 // ---------- 写出 / 核对 ----------
@@ -258,7 +298,7 @@ async function main() {
     models: exportModels(),
     library: await exportLibrary(media, releasedVersion),
     collections: exportCollections(),
-    expressions: exportExpressions(media),
+    expressions: await exportExpressions(media),
   };
   const json = `${JSON.stringify(data, null, 2)}\n`;
   const mediaJson = `${JSON.stringify(media, null, 2)}\n`;

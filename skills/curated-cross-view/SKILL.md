@@ -35,10 +35,9 @@ metadata:
           - https://x.com/op7418/status/1960896630586310656
           - https://x.com/op7418
       preview:
-        path: assets/preview.jpg
+        path: assets/cover.png
         type: image
-        provenance: upstream-output
-        sourceUrl: https://raw.githubusercontent.com/PicoTrex/Awesome-Nano-Banana-images/main/images/case9/output.jpg
+        provenance: illustration
 ---
 
 # 跨视角构图

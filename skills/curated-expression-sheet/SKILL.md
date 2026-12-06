@@ -37,10 +37,9 @@ metadata:
           - https://x.com/vista8/status/1966164427243458977
           - https://x.com/vista8
       preview:
-        path: assets/preview.png
+        path: assets/cover.png
         type: image
-        provenance: upstream-output
-        sourceUrl: https://raw.githubusercontent.com/PicoTrex/Awesome-Nano-Banana-images/main/images/case77/output.png
+        provenance: illustration
 ---
 
 # 表情设定表
