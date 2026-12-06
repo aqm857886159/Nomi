@@ -12,6 +12,7 @@
 // 卡摆出来就一直开着——没人按「生成」，零花费。
 import { timelineTrimHistory } from './timelineTrimHistory.mjs'
 import { generationIdle, prepareGenerationIdle } from './generationIdleScenario.mjs'
+import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { armResponse, takeResponse } from './responseTimer.mjs'
@@ -570,6 +571,13 @@ async function switchCanvasList(page, ctx) {
   return { raw, responseMs: Math.max(toList, toCanvas), toList, toCanvas, path: 'view switcher' }
 }
 
+export function assertDocumentTypingSize(expected, { paragraphs, chars }) {
+  assert.equal(paragraphs, expected.paragraphs)
+  if (expected.charsPerParagraph !== undefined) {
+    assert.equal(chars, expected.paragraphs * expected.charsPerParagraph)
+  }
+}
+
 /**
  * ⑦ 文稿长文打字：在文稿末尾连打 42 个字符（每 60ms 一个，像正常打字）。
  * 每一键：keydown 的时间戳 → 编辑器 DOM 改了之后再过两帧 = 这一键的「按到看见」。主数取 p95。
@@ -585,9 +593,7 @@ async function documentTyping(page, ctx, size) {
     paragraphs: root.querySelectorAll(':scope > p').length,
     chars: root.textContent.length,
   }))
-  if (paragraphs !== size.paragraphs || (size.charsPerParagraph && chars !== paragraphs * size.charsPerParagraph)) {
-    throw new Error(`文稿规模不符：实际 ${paragraphs} 段 / ${chars} 字`)
-  }
+  assertDocumentTypingSize(size, { paragraphs, chars })
   const tail = editor.locator(':scope > p').last()
   await editor.focus()
   await tail.evaluate((p) => getSelection().collapse(p.lastChild, p.lastChild.length))

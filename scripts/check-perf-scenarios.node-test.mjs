@@ -132,7 +132,17 @@ test('10 万字登记项实际装载 10 万个正文字符', async () => {
   const active = payload.workbenchDocuments.find((doc) => doc.id === payload.activeDocumentId)
   const paragraphs = active.contentJson.content.map((p) => p.content[0].text)
   assert.equal(paragraphs.length, 2000)
+  assert.ok(paragraphs.every((text) => text.length === 50))
   assert.equal(paragraphs.join('').length, 100_000)
+})
+
+test('document-100k-typing accepts 2000 × 50 characters and rejects the 400-paragraph fixture', async () => {
+  const { assertDocumentTypingSize, DOCUMENT_TYPING_SIZES } = await import('../tests/perf/canvas-scale/workbenchScenarios.mjs')
+  const expected = DOCUMENT_TYPING_SIZES['document-100k-typing']
+  const smallParagraphs = DOCUMENT_TYPING_SIZES['document-typing'].paragraphs
+  assertDocumentTypingSize(expected, { paragraphs: 2000, chars: 100_000 })
+  assert.throws(() => assertDocumentTypingSize(expected, { paragraphs: smallParagraphs, chars: 20_000 }), /400 !== 2000\b/)
+  assert.throws(() => assertDocumentTypingSize(expected, { paragraphs: 2000, chars: 99_999 }), /99999 !== 100000\b/)
 })
 
 test('统计：中位数与 p95 同 project-open-stages 的线性插值口径', () => {
