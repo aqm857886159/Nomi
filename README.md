@@ -95,6 +95,21 @@ The installer has no Authenticode signature. In the SmartScreen prompt, choose *
 
 More: [quick start](https://nomiaqm.com/en/quickstart) · [connect your first model (English)](docs/guide/model-connection-en.md) · [user guide](docs/user-guide.md) · [providers](docs/provider-integration.md) · [CLI + MCP](docs/guide/capability-core-cli-mcp.md)
 
+## Sponsors
+
+Sponsors help keep Nomi free and open source. Sponsorship never buys default placement or a forced route: you connect only what you choose, with your own key, and pay them directly. [Want to appear here?](#community)
+
+<table>
+<tr>
+<td width="128" align="center"><a href="https://www.runninghub.ai/call-api?source=github"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/sponsors/runninghub-logo-dark.png" /><img src="docs/media/sponsors/runninghub-logo-light.png" alt="RunningHub API" width="96" /></picture></a></td>
+<td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> — access 400+ leading AI models (8,000+ versions, including Seedance, Kling, MiniMax, Nano Banana, Veo, and more) through one API, with high concurrency, pay-as-you-go elastic billing, end-to-end encryption, and free API testing. Nomi already includes RunningHub as an optional provider — paste your own Enterprise-Shared API key to use it. <b><a href="https://www.runninghub.ai/call-api?source=github">Test the API for Free →</a></b> (discounts &amp; free testing: <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>). Thanks to RunningHub for sponsoring Nomi!</td>
+</tr>
+<tr>
+<td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="docs/media/sponsors/gway-logo.png" alt="Gway" width="96" /></a></td>
+<td><b><a href="https://gway.dev/sign-up?aff=8j8f">Gway</a></b> — an API platform focused on AI video and multi-image reference generation: Seedance 2.0 / 2.5, Wan 3, MiniMax and other mainstream models, OpenAI-compatible, pay-as-you-go. Nomi has no built-in preset for it yet; click <b>Let AI connect it for me</b> and Claude Code or Codex wires it in with your key. Thanks to Gway for sponsoring Nomi! <i>(The Gway links carry a referral code.)</i></td>
+</tr>
+</table>
+
 ## What you can do
 
 ### Split the story into shots, one row per shot
@@ -120,7 +135,7 @@ The icon beside "Generate" in the top bar switches to a list: the same shots as 
 The agent reads your script and canvas, splits shots, arranges generations and the timeline. Two modes:
 
 - **Ask first** (default). Undoable edits like rewriting text or placing nodes happen directly. Anything that generates, or cannot be undone, waits for your confirmation first.
-- **Auto-run**. Generation starts right away, with no confirmation each time. If one shot keeps failing, or a generation falls outside the plan, it stops and asks you. You can press Stop at any time. Generating from a storyboard plan in your document still asks once per batch.
+- **Auto-run**. Generation starts right away, with no confirmation each time. If one shot keeps failing, or a generation falls outside the plan, it stops and asks you. You can press Stop at any time. Generating from a storyboard plan in your document still asks once per batch. In this mode, irreversible actions are still confirmed every time.
 
 When the agent is unsure it asks you, or shows a plan to confirm before it acts.
 
@@ -128,7 +143,7 @@ When the agent is unsure it asks you, or shows a plan to confirm before it acts.
 
 <img src="docs/assets/readme/en/price.webp" alt="The estimate chip and tooltip next to the send button" width="100%" />
 
-The send button shows an estimated cost for the shot you are about to generate. Amounts are estimates from the connected channel's public rate; they are recorded at the actual charge once the job is done.
+The send button shows an estimated cost for the shot you are about to generate. Amounts are estimates, calculated at the APIMart public rate; they are recorded at the actual APIMart charge once the job is done.
 
 ### Connect what you already use
 
@@ -140,6 +155,7 @@ The send button shows an estimated cost for the shot you are about to generate. 
 
 ### And more
 
+- **Draft mode:** render a cheaper draft first, and make the full-quality version once you like it.
 - **@ a reference:** mention an asset in the prompt and that generation refers to it.
 - **Timeline:** send generated images and clips to the timeline in one click, edit, export MP4.
 - **Bring your own agent:** an MCP server lets Claude Code, Codex or Cursor drive Nomi, reusing the credits that come with your agent subscription. See [Let your AI connect Nomi](docs/integrate-with-your-agent-en.md).
@@ -156,21 +172,6 @@ Amounts below are estimates, read from [APIMart's pricing page](https://apimart.
 | Nano Banana Pro · 1K / 2K | $0.1072 / image | $0.134 / image |
 | Nano Banana Pro · 4K | $0.192 / image | $0.24 / image |
 | GPT Image 2 (official channel) · image output | $24 / million tokens | $30 / million tokens |
-
-## Sponsors
-
-Sponsors help keep Nomi free and open source. Sponsorship never buys default placement or a forced route: you connect only what you choose, with your own key, and pay them directly. [Want to appear here?](#community)
-
-<table>
-<tr>
-<td width="128" align="center"><a href="https://www.runninghub.ai/call-api?source=github"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/sponsors/runninghub-logo-dark.png" /><img src="docs/media/sponsors/runninghub-logo-light.png" alt="RunningHub API" width="96" /></picture></a></td>
-<td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> — access 400+ leading AI models (8,000+ versions, including Seedance, Kling, MiniMax, Nano Banana, Veo, and more) through one API, with high concurrency, pay-as-you-go elastic billing, end-to-end encryption, and free API testing. Nomi already includes RunningHub as an optional provider — paste your own Enterprise-Shared API key to use it. <b><a href="https://www.runninghub.ai/call-api?source=github">Test the API for Free →</a></b> (discounts &amp; free testing: <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>). Thanks to RunningHub for sponsoring Nomi!</td>
-</tr>
-<tr>
-<td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="docs/media/sponsors/gway-logo.png" alt="Gway" width="96" /></a></td>
-<td><b><a href="https://gway.dev/sign-up?aff=8j8f">Gway</a></b> — an API platform focused on AI video and multi-image reference generation: Seedance 2.0 / 2.5, Wan 3, MiniMax and other mainstream models, OpenAI-compatible, pay-as-you-go. Nomi has no built-in preset for it yet; click <b>Let AI connect it for me</b> and Claude Code or Codex wires it in with your key. Thanks to Gway for sponsoring Nomi! <i>(The Gway links carry a referral code.)</i></td>
-</tr>
-</table>
 
 ## Community
 

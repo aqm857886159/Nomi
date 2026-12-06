@@ -99,6 +99,21 @@ xattr -dr com.apple.quarantine "/Applications/Nomi.app"
 
 更多：[快速上手](https://nomiaqm.com/quickstart) · [B 站视频教程](https://www.bilibili.com/video/BV1Lf8b6nEjf/) · [对话式接入模型](docs/guide/conversational-model-integration.md) · [用户指南](docs/user-guide.md) · [供应商](docs/provider-integration.md) · [CLI + MCP](docs/guide/capability-core-cli-mcp.md)
 
+## 赞助商
+
+赞助商帮 Nomi 保持免费和开源。赞助不会换来默认推荐或强制线路：接哪家由你自己选，用你自己的 Key，钱直接付给它。[想出现在这里？](#社区)
+
+<table>
+<tr>
+<td width="128" align="center"><a href="https://www.runninghub.ai/call-api?source=github"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/sponsors/runninghub-logo-dark.png" /><img src="docs/media/sponsors/runninghub-logo-light.png" alt="RunningHub API" width="96" /></picture></a></td>
+<td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> —— 单一接口接入 400+ 主流大模型（Seedance、可灵、MiniMax、Nano Banana、Veo 等，8000+ 版本），高并发、按需弹性计费、支持免费 API 测试。Nomi 已内置 RunningHub 接入选项，填入你自己的企业级-共享 API Key 即可选用。<b><a href="https://www.runninghub.ai/call-api?source=github">免费测试 API →</a></b>（折扣与测试联系：<a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>）。感谢 RunningHub 赞助 Nomi！</td>
+</tr>
+<tr>
+<td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="docs/media/sponsors/gway-logo.png" alt="极途 Gway" width="96" /></a></td>
+<td><b><a href="https://gway.dev/sign-up?aff=8j8f">极途 Gway</a></b> —— 专注 AI 视频与多图参考生成的 API 平台：Seedance 2.0 / 2.5、Wan 3、MiniMax 等主流模型，OpenAI 兼容，按量计费。Nomi 里暂时还没有它的内置预设，点<b>用 AI 帮我接入</b>，Claude Code 或 Codex 会用你的 Key 把它接好。感谢极途 Gway 赞助 Nomi！<i>（极途 Gway 的链接带推荐码。）</i></td>
+</tr>
+</table>
+
 ## 你能用它做什么
 
 ### 把故事拆成镜头，一镜一行
@@ -124,7 +139,7 @@ xattr -dr com.apple.quarantine "/Applications/Nomi.app"
 Agent 读你的文稿和画布，拆镜头、排生成、排时间轴。两档权限：
 
 - **请求批准**（默认）。改文案、摆节点这类能撤销的直接做；要生成，或做撤销不了的事，先停下来等你确认。
-- **直接生成**。要生成就直接开跑，不用一次次确认；同一个镜头连续失败、或要做计划外的生成时会停下来问你，随时可以点停止。按文稿里的分镜方案出图，仍会每批问一次。
+- **直接生成**。要生成就直接开跑，不用一次次确认；同一个镜头连续失败、或要做计划外的生成时会停下来问你，随时可以点停止。按文稿里的分镜方案出图，仍会每批问一次。撤销不了的操作仍然每次问。
 
 Agent 拿不准时会问你，或先摆出计划等你确认再动手。
 
@@ -132,7 +147,7 @@ Agent 拿不准时会问你，或先摆出计划等你确认再动手。
 
 <img src="docs/assets/readme/zh/price.webp" alt="发送键旁的预估胶囊和说明" width="100%" />
 
-发送键旁会显示这一镜的预估花费。金额是预估，按所接渠道的公开价估算，出完按实际扣费记。
+发送键旁会显示这一镜的预估花费。金额是预估，按 APIMart 公开价估算，出完按 APIMart 实际扣费记。
 
 ### 接你已经在用的
 
@@ -144,6 +159,7 @@ Agent 拿不准时会问你，或先摆出计划等你确认再动手。
 
 ### 还有
 
+- **样片模式：** 先出便宜的样片看效果，满意了再出高清版。
 - **@ 引用素材：** 在提示词里 @ 一张素材，这次生成就参照它。
 - **时间轴：** 生成好的图和视频一键排进时间轴，再剪、再导出 MP4。
 - **用你自己的 Agent：** 自带 MCP 服务，Claude Code、Codex、Cursor 都能直接驱动 Nomi，顺便用上你会员套餐里送的额度。见《[让你的 AI 帮你接入 Nomi](docs/integrate-with-your-agent.md)》。
@@ -160,21 +176,6 @@ Agent 拿不准时会问你，或先摆出计划等你确认再动手。
 | Nano Banana Pro · 1K / 2K | $0.1072 / 张 | $0.134 / 张 |
 | Nano Banana Pro · 4K | $0.192 / 张 | $0.24 / 张 |
 | GPT Image 2（官方渠道）· 图片输出 | $24 / 百万 token | $30 / 百万 token |
-
-## 赞助商
-
-赞助商帮 Nomi 保持免费和开源。赞助不会换来默认推荐或强制线路：接哪家由你自己选，用你自己的 Key，钱直接付给它。[想出现在这里？](#社区)
-
-<table>
-<tr>
-<td width="128" align="center"><a href="https://www.runninghub.ai/call-api?source=github"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/sponsors/runninghub-logo-dark.png" /><img src="docs/media/sponsors/runninghub-logo-light.png" alt="RunningHub API" width="96" /></picture></a></td>
-<td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> —— 单一接口接入 400+ 主流大模型（Seedance、可灵、MiniMax、Nano Banana、Veo 等，8000+ 版本），高并发、按需弹性计费、支持免费 API 测试。Nomi 已内置 RunningHub 接入选项，填入你自己的企业级-共享 API Key 即可选用。<b><a href="https://www.runninghub.ai/call-api?source=github">免费测试 API →</a></b>（折扣与测试联系：<a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>）。感谢 RunningHub 赞助 Nomi！</td>
-</tr>
-<tr>
-<td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="docs/media/sponsors/gway-logo.png" alt="极途 Gway" width="96" /></a></td>
-<td><b><a href="https://gway.dev/sign-up?aff=8j8f">极途 Gway</a></b> —— 专注 AI 视频与多图参考生成的 API 平台：Seedance 2.0 / 2.5、Wan 3、MiniMax 等主流模型，OpenAI 兼容，按量计费。Nomi 里暂时还没有它的内置预设，点<b>用 AI 帮我接入</b>，Claude Code 或 Codex 会用你的 Key 把它接好。感谢极途 Gway 赞助 Nomi！<i>（极途 Gway 的链接带推荐码。）</i></td>
-</tr>
-</table>
 
 ## 社区
 
