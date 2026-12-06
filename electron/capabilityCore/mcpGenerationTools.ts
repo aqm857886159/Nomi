@@ -1,7 +1,6 @@
 import { refuseArgument } from "./transportFailure";
 import { pinAssetReference } from "./semanticGenerationCandidate";
-import { presentStoryboardAuthoring, patchStoryboardAuthoring, addShotsGuidance } from './mcpGenerationMultiShot';
-import { createDocumentPlanAuthoring } from './generationDocumentPlan';
+import { createDocumentPlanAuthoring, dispatchDocumentAuthoringCapability, readOperationAllowMissing, startSealedGenerationOperation } from './generationDocumentPlan';
 import { GenerationOperationNotFoundError } from '../productionRun/productionRunErrors';
 import { generationTaskReference } from '../shared/agentCapabilities/taskReference';
 import type { GenerationInvocationContext } from '../shared/agentCapabilities/generationInvocationContext';
@@ -17,7 +16,10 @@ import {
   type ShotPrice,
 } from "../productionRun/shotPricing";
 import {
+  addShotsGuidance,
   createMultiShotCreateHelpers,
+  patchStoryboardAuthoring,
+  presentStoryboardAuthoring,
   resolveGateScope,
   type GenerationOperationDraftShot,
 } from "./mcpGenerationMultiShot";
@@ -330,12 +332,10 @@ async function handleExtendOperation(
 
 async function handlePresentOperation(
   ctx: PlanningCallContext,
-  current: GenerationOperation,
   input: PlanningInput,
   lease: ProjectLeaseV2,
   operationId: string,
 ): Promise<unknown> {
-  if (current.sourceDocumentId) return presentStoryboardAuthoring(current, lease.projectId, operationId, input.params.shotIds, ctx.deps.requestRendererDecision);
   // `generate` 动词：把草稿摆到用户面前。草稿一字不动，只让报价卡可投影；点头/花钱仍是用户在卡上的动作。
   // The durable owner validates lifecycle and preserves prior execution evidence.
   // 2026-09-22 上午这里有一条「被 × 过的 operationId 不许再 present」的拒绝。当天下午用户改窄了裁决 D：
@@ -355,10 +355,6 @@ async function handlePlanPatchOperation(
   operationId: string,
 ): Promise<unknown> {
   const { params } = input;
-  if (current.sourceDocumentId) {
-    await patchStoryboardAuthoring(current, params, lease.projectId, operationId, ctx.resolvePatchReferences, ctx.deps.resolveStoryboardReferenceUrl, ctx.deps.requestRenderer);
-    return { operation: current, taskRef: generationTaskReference(operationId), nextAction: "preview" };
-  }
   return executeCanvasPlanPatchBatch({
     current,
     params,
@@ -380,7 +376,6 @@ function handlePreviewOperation(
   operationId: string,
   storedLeftovers: readonly unknown[],
 ): unknown {
-  if (current.sourceDocumentId) return { operation: current, taskRef: generationTaskReference(operationId), nextAction: "present" };
   const candidate = normalizeVideoCandidate(current.candidate, ctx.deps.videoModelCandidates);
   const contract = ctx.contractFor(candidate, lease.projectId);
   const readiness = resolveProviderReadiness(ctx.deps, candidate);
@@ -468,37 +463,30 @@ async function handleGateRequestOperation(
   return buildSingleShotGateReceipt({ sealed, operationId, projectId: lease.projectId, contract, price, expiresAt, readiness });
 }
 
-function handleStartOperation(
-  deps: GenerationPlanningCallDependencies,
-  current: GenerationOperation,
-  lease: ProjectLeaseV2,
-  operationId: string,
-): unknown {
-  // The Host gate adapter starts immediately after the verified receipt is
-  // committed. A model may still issue its explicit start tool on the next
-  // turn; treat that replay as an observation instead of attempting a
-  // second provider submission.
-  // 单镜只发一次：已提交就是观察。多镜每点一次批一份（2026-09-30 逐镜）：已在跑的计划又批了一镜，要再推一下调度器——
-  // 它只派有任务、批过的镜，同一镜不会派两次，所以重放也只是观察。
-  if (current.state === "submitted" && !current.shots?.length) return { operation: current, taskRef: generationTaskReference(operationId), operationId, nextAction: "observe" };
-  if ((current.state !== "sealed" && current.state !== "submitted") || !current.contract || current.authorization?.status !== "approved") refuseArgument("Confirm the generation plan before starting: the user has not approved this draft yet.");
-  return deps.start?.(current, lease) ?? { operationId, state: current.state, nextAction: "provider_not_configured" };
-}
-
-async function dispatchStoredOperationCapability(
+async function dispatchOperationCapability(
   ctx: PlanningCallContext,
   input: PlanningInput,
   lease: ProjectLeaseV2,
   operationId: string,
-  current: GenerationOperation,
+  current: GenerationOperation | null,
   storedLeftovers: readonly unknown[],
 ): Promise<unknown> {
   const { params } = input;
+  const docResult = await dispatchDocumentAuthoringCapability({
+    capability: input.capability,
+    operationId,
+    current,
+    resolveDocumentId: () => ctx.documentPlans.resolveDesignDocument(lease.projectId, operationId, input.storyboardTarget),
+    present: (sourceDocumentId) => presentStoryboardAuthoring(sourceDocumentId, lease.projectId, operationId, params.shotIds, ctx.deps.requestRendererDecision),
+    patch: (sourceDocumentId) => patchStoryboardAuthoring({ sourceDocumentId }, params, lease.projectId, operationId, ctx.resolvePatchReferences, ctx.deps.resolveStoryboardReferenceUrl, ctx.deps.requestRenderer),
+  });
+  if (docResult !== undefined) return docResult;
+  if (!current) throw new GenerationOperationNotFoundError();
   switch (input.capability) {
     case "extend":
       return handleExtendOperation(ctx, current, lease, params);
     case "present":
-      return handlePresentOperation(ctx, current, input, lease, operationId);
+      return handlePresentOperation(ctx, input, lease, operationId);
     case "plan":
       return handlePlanPatchOperation(ctx, current, input, lease, operationId);
     case "preview":
@@ -508,7 +496,7 @@ async function dispatchStoredOperationCapability(
     case "gate_decide":
       throw new Error("Generation gate decisions must use the Run-owned authorization seam");
     case "start":
-      return handleStartOperation(ctx.deps, current, lease, operationId);
+      return startSealedGenerationOperation({ current, operationId, start: ctx.deps.start ? () => ctx.deps.start!(current, lease) : undefined });
     case "withdraw": {
       // 宿主内部用（不在任何模型可见的方法表里）：问这句话的那个回合没了 → 收回这一次出价，计划留着。
       if (current.sourceDocumentId) return { operation: current, taskRef: generationTaskReference(operationId), nextAction: "present" };
@@ -578,8 +566,8 @@ function planningForCall(deps: GenerationPlanningCallDependencies, documentPlans
       ? input.params.operationId.trim()
       : `op-${crypto.randomUUID()}`;
     if (input.capability === "create") return handleCreateOperation(ctx, input, input.lease, operationId);
-    const stored = await deps.operations.read(input.lease.projectId, operationId);
-    if (!stored) throw new GenerationOperationNotFoundError();
+    const stored = await readOperationAllowMissing(deps.operations.read, input.lease.projectId, operationId);
+    if (!stored) return dispatchOperationCapability(ctx, input, input.lease, operationId, null, []);
     // 读盘归一（**唯一**的存量残留清理点）：所有 capability 都经这里，所以读出来的就是干净的、
     // 而且已落盘。逐入口补会漏——上一轮就漏在 gate_request 上（预览看得见、点确认时炸）。
     const normalizedDraft = await normalizeStoredDraft({
@@ -591,7 +579,7 @@ function planningForCall(deps: GenerationPlanningCallDependencies, documentPlans
       videoModelCandidates: deps.videoModelCandidates,
       patch: (projectId, id, patch, at, shotId) => deps.operations.patch(projectId, id, patch, at, shotId),
     });
-    return dispatchStoredOperationCapability(ctx, input, input.lease, operationId, normalizedDraft.operation as typeof stored, normalizedDraft.clearedParameters);
+    return dispatchOperationCapability(ctx, input, input.lease, operationId, normalizedDraft.operation as typeof stored, normalizedDraft.clearedParameters);
   };
 }
 

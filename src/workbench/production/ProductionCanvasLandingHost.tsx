@@ -1,3 +1,6 @@
+import { decideGenerationFailure } from '../../../electron/shared/generationFailure'
+import { describeOpaqueFailure } from '../observability/opaqueFailure'
+import { uiFailureLocale } from '../observability/classifyError'
 import { canvasOpenRuns } from '../api/taskApi'
 import { synchronizeCanvasOpenRuns } from './releaseUnknownSubmission'
 import { resumeRecoverableProjectTasks } from '../generationCanvas/runner/recoverTaskActions'
@@ -65,9 +68,9 @@ export function ProductionCanvasLandingHost({ projectId }: { projectId: string |
         void resumeRecoverableProjectTasks(project, { openRuns: open })
       }).catch(error => {
         logRendererWarn('canvas-open-runs-recovery-failed', { projectId: project.binding.projectId }, error)
-        if (!disposed && isProjectExecutionContextCurrent(project)) {
-          void resumeRecoverableProjectTasks(project)
-        }
+        if (disposed || !isProjectExecutionContextCurrent(project)) return
+        const failure = decideGenerationFailure({ message: describeOpaqueFailure(error), locale: uiFailureLocale() })
+        if (!failure.capabilityCoreUnavailable) void resumeRecoverableProjectTasks(project)
       })
     })
     return () => { disposed = true; unsubscribe() }

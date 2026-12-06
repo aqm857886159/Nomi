@@ -20,9 +20,6 @@ import { createExtendedLaneTools } from '../agentLane/laneExtendedTools'
 import { GENERATE_USER_DECISION_KEY } from '../shared/agentLane/generateUserDecision'
 
 const DESIGN_ID = 'design-1'
-const CANDIDATE = { candidateId: 'cand-1', revision: 1, moduleId: 'generation.single-shot',
-  providerId: 'fixture', modelId: 'fixture-image', mode: 'text_to_image', prompt: '一只橘猫', parameters: {}, references: [] }
-
 /** 渲染层那一侧的回包。`decision` 缺席 = 旧渲染层 / 没有人答过。 */
 function renderer(decision?: unknown) {
   return vi.fn(async (op: string) => {
@@ -33,7 +30,7 @@ function renderer(decision?: unknown) {
 }
 
 const present = (decision?: unknown) => presentStoryboardAuthoring(
-  { candidate: CANDIDATE as never, sourceDocumentId: 'doc-1' }, 'project-1', DESIGN_ID, undefined, renderer(decision))
+  'doc-1', 'project-1', DESIGN_ID, undefined, renderer(decision))
 
 /** 真正的 `generate` 回执（`laneExtendedTools.generateReceipt`），喂的是主进程刚拼出来的那份结果。 */
 async function receiptFor(result: unknown) {

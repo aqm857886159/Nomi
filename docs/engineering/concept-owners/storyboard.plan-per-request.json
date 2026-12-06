@@ -14,6 +14,10 @@
     {
       "path": "electron/capabilityCore/generationDocumentPlan.ts",
       "symbol": "createDocumentPlanAuthoring"
+    },
+    {
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "dispatchOperationCapability"
     }
   ],
   "forbidden_derivations": [],
@@ -21,5 +25,5 @@
     "electron/capabilityCore/mcpGenerationTools.ts"
   ],
   "since": "2026-10-05",
-  "notes": "文稿方案 id 只在这里铸（= 草稿 id）。同一请求（storyboardTarget.requestId）里不带 operationId 的第二次起草补到这一请求已建的那份；模型传 newPlan（用户明确要另起一份）才新建；带 operationId 的新镜头补到那份；补到不存在的方案被拒，绝不新建。协调会话 D5 拍板：一次请求一份方案由宿主保证。"
+  "notes": "文稿方案 id 只在这里铸（= 草稿 id）。同一请求（storyboardTarget.requestId）里不带 operationId 的第二次起草补到这一请求已建的那份；模型传 newPlan（用户明确要另起一份）才新建；带 operationId 的新镜头补到那份；补到不存在的方案被拒，绝不新建。协调会话 D5 拍板：一次请求一份方案由宿主保证。 手工方案的 id 由文稿宿主创建。没有 Run 时，调度器按本次请求的项目和文稿向该宿主核实方案，再交给相同的改稿、预览和呈现入口。"
 }

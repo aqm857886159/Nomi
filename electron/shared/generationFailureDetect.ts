@@ -448,7 +448,7 @@ export function vendorOriginatedText(structured: VendorErrorStructuredLite | nul
  * （`fetch failed`、`ECONNRESET: read ECONNRESET`、我们自己的超时句）。主进程 audioTaskRunner / relayNativeWireUpgrade 同样按
  * httpStatus 认（2026-10-27 用户拍板：只认有来源的原话）。
  */
-function vendorAnswered(structured: VendorErrorStructuredLite): boolean {
+export function vendorAnswered(structured: VendorErrorStructuredLite): boolean {
   return typeof structured.httpStatus === 'number' || (structured.logicalCode !== undefined && structured.logicalCode !== '')
 }
 

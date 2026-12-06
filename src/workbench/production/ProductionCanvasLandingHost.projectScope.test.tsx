@@ -1,4 +1,5 @@
 import React from 'react'
+import { encodeStructuredErrorMessage } from '../../../electron/shared/vendorFailure'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,10 +8,11 @@ const api = vi.hoisted(() => ({
   read: vi.fn(),
   command: vi.fn(),
   open: vi.fn(async () => []),
+  poll: vi.fn(),
 }))
 const logs = vi.hoisted(() => ({ warn: vi.fn(), error: vi.fn() }))
 
-vi.mock('../api/taskApi', () => ({ canvasOpenRuns: api.open }))
+vi.mock('../api/taskApi', () => ({ canvasOpenRuns: api.open, pollCanvasShotRun: api.poll }))
 vi.mock('./productionRunApi', () => ({ productionRunApi: api }))
 vi.mock('../../desktop/rendererLog', () => ({ logRendererWarn: logs.warn, logRendererError: logs.error }))
 
@@ -76,6 +78,7 @@ describe('ProductionCanvasLandingHost project-scoped signal routing', () => {
 
   beforeEach(() => {
     api.open.mockReset().mockResolvedValue([])
+    api.poll.mockReset()
     api.read.mockResolvedValue({ runId: 'run-a', projectId: 'project-a', revision: 1, status: 'running', jobs: [], gates: [] })
     api.command.mockResolvedValue({ run: {}, events: [] })
     logs.warn.mockReset()
@@ -101,6 +104,24 @@ describe('ProductionCanvasLandingHost project-scoped signal routing', () => {
       await act(async () => { await session.open('project-a') })
       expect(api.open).toHaveBeenCalledExactlyOnceWith({ projectId: 'project-a' })
       expect(useGenerationCanvasStore.getState().nodes[0]).toMatchObject({ status: 'error', error: expect.stringContaining('submission-unknown') })
+    } finally { session.dispose() }
+  })
+
+  it('reopens a saved HTTP 503 with the original quote and skips recovery polling while the core is unavailable', async () => {
+    const session = createProjectSessionTestHarness()
+    try {
+      const saved = encodeStructuredErrorMessage({ httpStatus: 503, upstreamMsg: 'No available channel', category: 'server' }, 'HTTP 503')
+      const run = { id: 'saved-run', taskId: 'paid-task', status: 'recoverable' as const, error: saved, startedAt: 1, updatedAt: 2 }
+      const shot = { ...node('saved-shot'), meta: { modelVendor: 'relay', modelKey: 'm' }, status: 'recoverable' as const, error: saved, runs: [run] }
+      useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [shot], edges: [], groups: [] }, 'project-a')
+      const failure = encodeStructuredErrorMessage({ code: 'core_starting', reason: 'core_starting' }, 'capability core is starting')
+      api.open.mockRejectedValueOnce(new Error(`Error invoking remote method 'nomi:tasks:canvas-open-runs': Error: ${failure}`))
+      api.poll.mockRejectedValueOnce(new Error('capability core is starting'))
+      await act(async () => { root!.render(React.createElement(ProductionCanvasLandingHost, { projectId: null })) })
+      await act(async () => { await session.open('project-a') })
+      expect(api.open).toHaveBeenCalledExactlyOnceWith({ projectId: 'project-a' })
+      expect(api.poll).not.toHaveBeenCalled()
+      expect(useGenerationCanvasStore.getState().nodes[0]).toMatchObject({ status: 'recoverable', error: saved, runs: [run] })
     } finally { session.dispose() }
   })
 

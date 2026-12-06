@@ -43,7 +43,7 @@ it('A7: queued main or keyframe nodes stay unchanged; explicit phase refresh is 
   await expect(guard.assertCurrent()).resolves.toBeUndefined()
 })
 
-it.each(['selected-spend', 'prompt-only', 'reverse-assets', 'unselected-spend'] as const)('A11: %s is compared after both plans receive automatic references', async change => {
+it.each(['selected-spend', 'selected-reference', 'prompt-only', 'reverse-assets', 'unselected-spend'] as const)('A11: %s is compared after both plans receive automatic references', async change => {
   let current = plan()
   current.anchors.push({ id: 'b', name: 'Shop', kind: 'scene', carrier: 'visual', description: 'Shop' })
   current.shots = current.shots.map(s => ({ ...s, prompt: 'Actor walks into Shop', anchorIds: ['a', 'b'] }))
@@ -56,9 +56,10 @@ it.each(['selected-spend', 'prompt-only', 'reverse-assets', 'unselected-spend'] 
     current = autoReferenceFromCanvas(current, 'design', graph, [])
     expect(current.shots[0].modeId).toBe('omni')
   } else current = { ...current, shots: current.shots.map(s => s.shotId === (change === 'unselected-spend' ? 's3' : 's2')
-    ? change === 'prompt-only' ? { ...s, prompt: 'Actor now reads in Shop' } : { ...s, modelKey: 'new-model', params: { resolution: '4k' } } : s) }
+    ? change === 'prompt-only' ? { ...s, prompt: 'Actor now reads in Shop' }
+      : change === 'selected-reference' ? { ...s, referenceBindings: { first_frame: [{ url: 'https://fixture.invalid/manual.png' }] } } : { ...s, modelKey: 'new-model', params: { resolution: '4k' } } : s) }
   await guard.refreshReferences()
-  expect(guard.hasSpendChanges(['s1', 's2'])).toBe(change === 'selected-spend')
+  expect(guard.hasSpendChanges(['s1', 's2'])).toBe(change === 'selected-spend' || change === 'selected-reference')
   expect(current.shots[1].prompt).toContain(change === 'prompt-only' ? 'now reads' : 'walks')
 })
 

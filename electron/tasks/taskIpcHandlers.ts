@@ -117,7 +117,7 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
     const projectId = str(raw.projectId);
     const nodeId = str(raw.nodeId);
     if (!projectId) throw new Error("canvas open run query is invalid");
-    return (await loadCore()).canvasOpenRuns({ projectId, ...(nodeId ? { nodeId } : {}) });
+    return runTaskIpcGuard(payload, async () => (await loadCore()).canvasOpenRuns({ projectId, ...(nodeId ? { nodeId } : {}) }));
   });
   // 「我想再发一次」：渲染层只报意图和身份（节点 / 绑着的制作 Run / 任务中心点名的那一笔），要不要问、放行哪几笔由主进程定。
   ipcMain.handle("nomi:tasks:canvas-resend-decide", async (event, payload) => {

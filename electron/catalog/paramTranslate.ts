@@ -300,7 +300,7 @@ export function consumedCanonicalKeys(paramMap: ParamMap | undefined): string[] 
   return [...keys];
 }
 
-const PARAM_TOKEN = /\{\{\s*request\.params\.([a-zA-Z0-9_]+)\s*\}\}/g;
+const PARAM_TOKEN = /\{\{\s*request\.params\.([a-zA-Z0-9_]+)(?:\.[0-9]+)?\s*\}\}/g;
 
 /**
  * 这条 create op **整体**引用了哪些 canonical 参数键——HTTP body 与进程型 transport 的 CLI args 一起算。
@@ -322,7 +322,7 @@ export function wireReferencedParamKeys(create: {
   ])];
 }
 
-/** 扫一个 body 模板（任意嵌套 JSON）里所有 `{{request.params.X}}` 令牌引用的键。 */
+/** Both request.params.X and request.params.X.0 read the canonical parameter X. */
 export function bodyReferencedParamKeys(body: unknown): string[] {
   const keys = new Set<string>();
   const walk = (node: unknown): void => {

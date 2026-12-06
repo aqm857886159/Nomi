@@ -1,0 +1,147 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-06-document-design-operation-lookup",
+  "problem_type": "A document authoring command requires a record in the execution ledger",
+  "symptom": "The Agent cannot edit the selected shots of a storyboard made by hand (#1121, #89).",
+  "direct_cause": "The dispatcher returns generation_operation_not_found before asking the document that owns the named design.",
+  "class_root": "A Run lookup was used as the only proof that the addressed storyboard exists, although manual designs are born in the project document.",
+  "affected_population": [
+    "Manual and copied storyboard designs with no durable generation operation"
+  ],
+  "scope_paths": [
+    "electron/capabilityCore/mcpGenerationTools.ts",
+    "electron/capabilityCore/generationDocumentPlan.ts",
+    "src/workbench/creation/storyboard/agentStoryboardDesign.ts",
+    "src/workbench/capability/capabilityApplyHandler.ts"
+  ],
+  "entry_points": [
+    "Selected-shot revision in the document Agent",
+    "Document plan preview and presentation"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Storyboard design ownership, request scope and Run storage are internal Nomi contracts.",
+  "invariants": [
+    "An authorized hand-made design remains editable, previewable and presentable in place without creating a Run.",
+    "An absent Run permits document authoring only for an existing design covered by the request in the leased project. Other storage errors remain errors."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/capabilityCore/mcpGenerationTools.ts",
+    "tests": [
+      "src/workbench/creation/storyboard/storyboardPlanSingleOwner.loopback.test.ts"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2026-12-20",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "resolveDesignDocument"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "symbol": "hasAgentStoryboardDesign"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/agentStoryboardDesign.ts",
+      "symbol": "findDocumentDesign"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationDocumentPlan.ts",
+      "symbol": "refuseIfStoryboardRejected"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "planningForCall"
+    }
+  ],
+  "door_reduction": {
+    "before": 2,
+    "after": 5,
+    "why_not": "The planning entry and document write receipts already existed. The dispatcher now resolves document-only targets through a read on the renderer, which shares the same lookup as patch, extend and upsert."
+  },
+  "generality_proof": "Every planning transport reaches the same dispatcher. For authoring it asks the source document identified by the request about the named design. Execution still requires the durable operation.",
+  "shared_boundaries": [
+    {
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "dispatchOperationCapability",
+      "responsibility": "Resolve operations and route storyboard authoring for all planning transports."
+    },
+    {
+      "path": "electron/capabilityCore/generationDocumentPlan.ts",
+      "symbol": "createDocumentPlanAuthoring",
+      "responsibility": "Bind the request target to a live design lookup in the leased project."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "entry_point": "plan",
+      "disposition": "enforced",
+      "evidence": "Patch commands for either origin use patchStoryboardAuthoring and the renderer edits the existing design in place."
+    },
+    {
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "entry_point": "present",
+      "disposition": "enforced",
+      "evidence": "The same design lookup feeds presentation to the existing storyboard decision bridge."
+    },
+    {
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "entry_point": "start",
+      "disposition": "not-affected",
+      "evidence": "A document authoring target cannot start a generation operation in the Run store."
+    }
+  ],
+  "recurrence_of": "2026-09-21-agent-plan-one-home",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every manually minted design lacks an operation. Addressing the same design later or through another planning entry reproduced the same false absence.",
+    "same_class_scan": [
+      "Checked workbenchDocumentSlice.createDesign and generationDocumentPlan.saveDocumentPlan for the two identity producers.",
+      "Traced generationTransportAdapters document admission and planningForCall through patch, preview, present and start."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/capabilityCore/mcpGenerationTools.ts",
+    "invariant": "Document authoring resolves the exact design identity through its project and document owner.",
+    "failure_mode": "Unknown and out-of-scope addresses are rejected before any mutation or presentation. Corrupt or unavailable Run reads propagate.",
+    "exception_policy": "none",
+    "strategy": "Route both manual and Run-associated designs through the shared document authoring commands with their source document; no synthetic candidate or Run.",
+    "artifacts": [
+      "electron/capabilityCore/mcpGenerationTools.ts",
+      "electron/capabilityCore/generationDocumentPlan.ts",
+      "src/workbench/creation/storyboard/agentStoryboardDesign.ts",
+      "src/workbench/capability/capabilityApplyHandler.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/creation/storyboard/storyboardPlanSingleOwner.loopback.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/creation/storyboard/storyboardPlanSingleOwner.loopback.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/capabilityCore/mcpGenerationTools.ts"
+    ],
+    "rationale": "Removed the unconditional missing-operation rejection in front of all document authoring."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Only the existing Nomi project store, planning transport and renderer request are involved.",
+    "exit_criteria": []
+  },
+  "migration": "Existing designs retain their IDs, storage and user edits. The lookup reads the live document and never writes a surrogate operation.",
+  "residual_risks": [
+    "The loopback exercises real editing with an isolated project store and a scripted presentation decision; it does not submit to a media provider."
+  ]
+}
