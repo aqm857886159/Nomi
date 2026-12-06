@@ -51,7 +51,7 @@ function sendingControls(card) {
 /** ① 正在发出 1/12：拍那一画面，然后放开受理、让它跑完。 */
 async function sendingRound(walk, win, projectId, locale) {
   const imagesBefore = walk.fixture.images.length
-  const { card, operationId, turnDone } = await present(walk, win, { locale, kind: 'image', shots: twelve })
+  const { card, operationId, turnDone, waitForTurnEnd } = await present(walk, win, { locale, kind: 'image', shots: twelve })
   const cardProbe = await proveProbe(card, `${locale}：12 张的卡`)
   await expect(card.locator(CARD_PRIMARY), `${locale}：主按钮是「全部生成（12）」`).toContainText(primaryLabel(locale, { count: 12, kind: 'image' }))
   walk.fixture.holdSubmits(true)
@@ -78,13 +78,14 @@ async function sendingRound(walk, win, projectId, locale) {
   expect(offer.handOvers.map((entry) => entry.outcome), `${locale}：十二笔交接都落成「交到了」`).toEqual(Array(12).fill('accepted'))
   expect(offer.productionJobs, `${locale}：制作 Run 自己一笔作业都没派`).toBe(0)
   walk.report.sending = { ...(walk.report.sending ?? {}), [locale]: { peakInFlight: peak } }
+  await waitForTurnEnd()
   return 12
 }
 
 /** ② 中途「取消」：供应商门口到了 6 笔（已经在交）时点「取消」，排着队的 6 镜收回。 */
 async function stopRound(walk, win, projectId, locale) {
   const imagesBefore = walk.fixture.images.length
-  const { card, operationId, turnDone, receipt } = await present(walk, win, { locale, kind: 'image', shots: twelve })
+  const { card, operationId, turnDone, waitForTurnEnd, receipt } = await present(walk, win, { locale, kind: 'image', shots: twelve })
   const cardProbe = await proveProbe(card, `${locale}：12 张的卡`)
   await watchStopNotice(win)
   walk.fixture.holdSubmits(true)
@@ -115,6 +116,7 @@ async function stopRound(walk, win, projectId, locale) {
   expect(vendorShots(walk, imagesBefore, decision.prompts).sort(), `${locale}：回执里在生成的那几镜，正好是供应商收到的那几镜`)
     .toEqual([...decision.generating].sort())
   walk.report.stopped = { ...(walk.report.stopped ?? {}), [locale]: { ...counts, said, atStop } }
+  await waitForTurnEnd()
   return counts.sent
 }
 

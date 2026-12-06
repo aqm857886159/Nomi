@@ -25,7 +25,7 @@ import { fallbackSummaryParts, summaryFitCandidates } from './composerHeadlineSu
 import { nomiSelectTriggerText } from '../../../design/NomiSelect'
 import { ComposerSendButton, COMPOSER_SEND_FRAME } from './ComposerSendButton'
 import { COMPOSER_YIELD_NONE, ComposerBarYieldContext, composerYieldPick, modeHasIcon, sameComposerYieldStep, type ComposerYieldStep } from './composerBarYield'
-import { useDedupedModelSelect, type ModelVariantMenu } from '../../common/useDedupedModelSelect'
+import { modelDisplayLabel, useDedupedModelSelect, type ModelVariantMenu } from '../../common/useDedupedModelSelect'
 import { AdvancedSettingsIconButton, AdvancedSettingsSection } from './controls/AdvancedSettings'
 import { NodePromptToolCluster } from './NodePromptToolCluster'
 import { resolveAnchoredPopoverPlacement } from '../../../design/anchoredPopoverPlacement'
@@ -132,12 +132,8 @@ type InlineParameterBarProps = {
   }
   /** 节点当前处于「自动 · 实际模型名」状态：触发器选中首项、底层参数仍读 `selectedModelOption`。 */
   forceLeadingModelSelected?: boolean
-  /**
-   * 节点记着的模型已下架（下架表 `electron/shared/modelRetirement.ts` 登记过、目录里已没有这一行）：
-   * 格子照实印原名 + 「已下线」小标，不让「自动 · X」冒充（空值正好命中自动那一项）。下拉里这一行只在这个节点上出现、
-   * 置灰点不了——新节点选不到它；换成谁由失败卡「换成 X」或用户在下拉里自己挑。不传 = 原样。
-   */
-  retiredModel?: { label: string; icon?: NomiSelectOption['icon'] }
+  /** 已存的不可选模型在菜单里置灰，只有下架表登记过的显示「已下线」。 */
+  unavailableModel?: { label: string; retired?: boolean; icon?: NomiSelectOption['icon'] } | undefined
   /** 模型触发胶囊上的拍板图锚点（如 `node.model-chip-auto`）。 */
   modelChipBoardAnchor?: string
   modelGroupLabels?: Record<'image' | 'video', string> | undefined
@@ -155,7 +151,7 @@ type InlineParameterBarProps = {
 }
 
 /** 下架模型那一行的下拉值：不能是空串（空串 = 「自动」那一项），也不会和任何目录行的值撞上。 */
-const RETIRED_MODEL_VALUE = '__nomi-retired-model__'
+const SAVED_MODEL_VALUE = '__nomi-saved-model__'
 
 export type ComposerFooterSlots = {
   /** 右边那排小图标（提示词预设 / 翻译 / 优化）；高级设置那颗排在它们后面。 */
@@ -211,7 +207,7 @@ export default function InlineParameterBar({
   onModeSelect,
   leadingModelOption,
   forceLeadingModelSelected = false,
-  retiredModel,
+  unavailableModel,
   modelChipBoardAnchor,
   modelGroupLabels,
   panelFooter,
@@ -228,15 +224,22 @@ export default function InlineParameterBar({
     variantMenu,
   )
 
-  const modelSelectValue = retiredModel ? RETIRED_MODEL_VALUE : forceLeadingModelSelected && leadingModelOption ? '' : modelSelect.modelValue
+  const emptyCatalog = modelOptions.length === 0 && !unavailableModel
+  const modelSelectValue = unavailableModel ? SAVED_MODEL_VALUE : forceLeadingModelSelected && leadingModelOption ? '' : modelSelect.modelValue
   const neverTruncateModel = Boolean(leadingModelOption?.neverTruncate && modelSelectValue === '')
   const retiredLabel = t('generationCommon.parameters.retired')
   const mergedModelOptions = React.useMemo(() => {
     const base = leadingModelOption ? [{ value: '', ...leadingModelOption }, ...modelSelect.modelOptions] : modelSelect.modelOptions
-    if (!retiredModel) return base
-    const retiredRow: NomiSelectOption = { value: RETIRED_MODEL_VALUE, label: retiredModel.label, icon: retiredModel.icon, trailing: retiredLabel, trailingTone: 'danger', disabled: true, dividerAfter: true, boardAnchor: 'retired.node-model-row' }
-    return [retiredRow, ...base]
-  }, [leadingModelOption, modelSelect.modelOptions, retiredModel, retiredLabel])
+    if (!unavailableModel) return base
+    const unavailableLabel = unavailableModel.retired
+      ? unavailableModel.label
+      : modelDisplayLabel({ label: unavailableModel.label })
+    const savedRow: NomiSelectOption = {
+      value: SAVED_MODEL_VALUE, label: unavailableLabel, icon: unavailableModel.icon, disabled: true, dividerAfter: true,
+      ...(unavailableModel.retired ? { trailing: retiredLabel, trailingTone: 'danger' as const, boardAnchor: 'retired.node-model-row' } : {}),
+    }
+    return [savedRow, ...base]
+  }, [leadingModelOption, modelSelect.modelOptions, unavailableModel, retiredLabel])
   const panelControls = footer ? renderedControls.filter((control) => parameterPlacement(control) === 'panel') : renderedControls
   const advancedControls = footer ? renderedControls.filter((control) => parameterPlacement(control) === 'advanced') : []
   const advancedChanged = advancedControls.some((control) => controlDiffersFromDefault(control, meta))
@@ -284,7 +287,7 @@ export default function InlineParameterBar({
   const modeCollapsible = modeHasIcon(modeMenu?.options, modeMenu?.value)
   const sendCollapsible = Boolean(footer?.send?.label)
   const summaryCandidates = fitCandidates?.length ?? 1
-  const yielding = Boolean(footer && !wrap && modelOptions.length > 0)
+  const yielding = Boolean(footer && !wrap && !emptyCatalog)
   const footerRowRef = React.useRef<HTMLDivElement | null>(null)
   const rulerRef = React.useRef<HTMLDivElement | null>(null)
   const rulerRoot = React.useRef<ShadowRoot | null>(null)
@@ -439,7 +442,7 @@ export default function InlineParameterBar({
   }, [panelOpen, closePanel])
 
   const controlWiring = { meta, onCatalogControlChange, onParameterControlChange }
-  const showFooterConnect = modelOptions.length === 0 && modelCatalogStatus.status !== 'loading' && Boolean(footer?.send)
+  const showFooterConnect = emptyCatalog && modelCatalogStatus.status !== 'loading' && Boolean(footer?.send)
 
   /** 有底栏就把参数格放进整条底栏（四处同一份排法）；没有就只交参数格。 */
   const wrapFooter = (params: JSX.Element): JSX.Element => {
@@ -474,7 +477,7 @@ export default function InlineParameterBar({
     )
   }
 
-  if (modelOptions.length === 0) {
+  if (emptyCatalog) {
     return wrapFooter(
       <EmptyModelCatalogControl
         status={modelCatalogStatus.status}
@@ -553,9 +556,9 @@ export default function InlineParameterBar({
           ariaLabel={t('generationCommon.parameters.model')}
           placeholder={t('generationCommon.parameters.selectModel')}
           triggerMaxWidth={neverTruncateModel ? undefined : wrap ? 260 : 200}
-          boardAnchor={retiredModel ? 'retired.node-model-chip' : modelChipBoardAnchor}
+          boardAnchor={unavailableModel?.retired ? 'retired.node-model-chip' : modelChipBoardAnchor}
           className={modelChipClass}
-          triggerBadge={retiredModel ? { text: retiredLabel, tone: 'danger' } : undefined}
+          triggerBadge={unavailableModel?.retired ? { text: retiredLabel, tone: 'danger' } : undefined}
           value={modelSelectValue}
           options={mergedModelOptions}
           onChange={(id) => (id || !leadingModelOption ? modelSelect.onModelPick(id) : onModelChange(''))}

@@ -7,7 +7,7 @@ import type { LabState } from '../../labScreen'
 import { RetiredComposerAfterStage, RetiredFailureAfterStage, RetiredNodeTodayStage, RetiredSettingsStage } from '../retiredModelsLabKit'
 
 const TODAY = '现役 BaseGenerationNode + 老用户夹具 tests/fixtures/old-user-data/canvas/v0.24.1-retired-model-nodes（今天的样子；生成框已接下架表，模型格「今天」几格的 key 加尾巴 ~before-retirement-table = 没命中下架表时走的同一条老路径）'
-const AFTER_CELL = 'docs/plan/2026-12-05-retire-old-models.md · InlineParameterBar 新 prop retiredModel（原名 = 下架表 label）'
+const AFTER_CELL = 'docs/plan/2026-12-05-retire-old-models.md · InlineParameterBar 新 prop unavailableModel（原名 = 下架表 label）'
 const AFTER_FAIL = 'docs/plan/2026-12-05-retire-old-models.md · NodeErrorReport 新 prop retiredSuccessor（后继名 = 目录现役行 labelZh）'
 const SETTINGS = 'docs/plan/2026-12-05-retire-old-models.md · DefaultGenerationModelsSection 新 prop retiredLookup'
 
