@@ -10,7 +10,7 @@ import ShotComposerBar from './ShotComposerBar'
  * 分镜镜头行记着的模型已下架（2026-12-06 用户拍板 RetiredModels 板）：模型格和画布节点同一个说法——原名 +「已下线」，
  * 不再印「默认模型」冒充。量法同 ShotComposerBar.imageMode.test：把设计系统下拉换成记属性的替身，取模型那一颗。
  */
-type SelectOption = { value: string; label: string; disabled?: boolean; trailing?: string }
+type SelectOption = { value: string; label: string; disabled?: boolean; trailing?: string; trailingTone?: string; boardAnchor?: string }
 type SelectProps = { ariaLabel?: string; value: string; options: SelectOption[]; triggerBadge?: { text: string } }
 const selects: SelectProps[] = []
 
@@ -29,26 +29,26 @@ const shot = (modelKey: string): PlanShot => ({
   index: 1, shotId: 'shot-1', shotKind: 'image', durationSec: 3, anchorIds: [], prompt: '雨夜巷口', modelKey, modelVendor: 'apimart',
 })
 
-function modelSelectOf(modelKey: string): SelectProps {
+function renderShot(modelKey: string, modelOptions: ModelOption[] = [GPT_IMAGE]) {
   selects.length = 0
-  renderToStaticMarkup(React.createElement(MantineProvider, { env: 'test' }, React.createElement(ShotComposerBar, {
-    shot: shot(modelKey), modelOptions: [GPT_IMAGE], aspect: '16:9', onChangeAspect: () => {}, onUpdate: () => {},
+  const html = renderToStaticMarkup(React.createElement(MantineProvider, { env: 'test' }, React.createElement(ShotComposerBar, {
+    shot: shot(modelKey), modelOptions, onGenerate: vi.fn(), aspect: '16:9', onChangeAspect: () => {}, onUpdate: () => {},
   })))
   const select = selects.find((candidate) => candidate.ariaLabel === 'generationCommon.parameters.model')
   if (!select) throw new Error('分镜行没有模型格')
-  return select
+  return { select, html }
 }
 
 describe('分镜行：记着的模型已下架 → 原名 +「已下线」', () => {
   it('正例：Nano Banana 第一代（下架表登记、目录已无）→ 格子印原名带小标，下拉顶上一行置灰', () => {
-    const select = modelSelectOf('gemini-2.5-flash-image-preview')
+    const { select } = renderShot('gemini-2.5-flash-image-preview')
     expect(select.triggerBadge?.text).toBe('generationCommon.parameters.retired')
     expect(select.options[0]).toMatchObject({ label: 'Nano Banana', disabled: true, trailing: 'generationCommon.parameters.retired' })
     expect(select.value).toBe(select.options[0]!.value)
   })
 
   it('反例：目录里还有的模型 → 原样，没有下架行', () => {
-    const select = modelSelectOf('gpt-image-2')
+    const { select } = renderShot('gpt-image-2')
     expect(select.triggerBadge).toBeUndefined()
     expect(select.value, '选中的是目录里那一行').not.toBe('')
     expect(select.options.find((option) => option.value === select.value)?.disabled).toBeFalsy()
@@ -56,8 +56,24 @@ describe('分镜行：记着的模型已下架 → 原名 +「已下线」', () 
   })
 
   it('反例：目录里没有、下架表也没登记 → 原样（「默认模型」那条路），不冒称已下线', () => {
-    const select = modelSelectOf('some-unknown-model')
+    const { select } = renderShot('some-unknown-model')
     expect(select.triggerBadge).toBeUndefined()
     expect(select.value).toBe('')
+  })
+
+  it.each([
+    { key: 'seedream-4-0', label: 'seedream-4-0', retired: false },
+    { key: 'gemini-2.5-flash-image-preview', label: 'Nano Banana', retired: true },
+  ])('空目录仍显示 $label 并保留生成按钮', ({ key, label, retired }) => {
+    const { select, html } = renderShot(key, [])
+    const row = select.options.find((option) => option.value === select.value)
+    expect(row).toMatchObject({ label, disabled: true })
+    const badge = retired ? 'generationCommon.parameters.retired' : undefined
+    expect(select.triggerBadge?.text).toBe(badge)
+    expect(row?.trailing).toBe(badge)
+    expect(row?.trailingTone).toBe(retired ? 'danger' : undefined)
+    expect(row?.boardAnchor).toBe(retired ? 'retired.node-model-row' : undefined)
+    expect(html).toContain('data-storyboard-generate-state="idle"')
+    expect(html).not.toContain('data-composer-connect')
   })
 })

@@ -1,0 +1,85 @@
+// @vitest-environment jsdom
+import React, { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MantineProvider } from '@mantine/core'
+import { expect, it, vi } from 'vitest'
+import { RETIRED_MODELS } from '../../../../electron/shared/modelRetirement'
+import i18n from '../../../i18n'
+import { nomiTheme } from '../../../theme/nomiTheme'
+import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import InlineParameterBar from './InlineParameterBar'
+import NodeParameterControls from './NodeParameterControls'
+
+const sendLabel = i18n.t('generationCommon.composer.generateAsset')
+
+function renderImageFooter(meta: GenerationCanvasNode['meta']) {
+  const node: GenerationCanvasNode = { id: 'shot', kind: 'image', title: 'Shot', position: { x: 0, y: 0 }, prompt: 'Still life', meta }
+  return renderToStaticMarkup(<MantineProvider theme={nomiTheme}>
+    <NodeParameterControls node={node} section="parameters" graph={{ nodes: [node], edges: [] }}
+      modelOptionsState={{ options: [], status: 'kind_empty', statusMessage: '', health: null, loading: false, error: null, healthError: null }}
+      readMappings={() => undefined} footer={{ send: { ariaLabel: sendLabel, onClick: vi.fn() } }} />
+  </MantineProvider>)
+}
+
+it('keeps the saved selection and the send action when retyping empties the image picker', () => {
+  const html = renderImageFooter({ modelVendor: 'relay', modelKey: 'seedream-4-0', modelLabel: 'Seedream 4.0' })
+  expect(html).toContain('Seedream 4.0')
+  expect(html).toContain(`aria-label="${sendLabel}"`)
+  expect(html).not.toContain('data-board="entry.composer-connect"')
+  expect(html).not.toContain('data-board="retired.node-model-chip"')
+})
+
+it('keeps the onboarding chip and connection action on an unselected node', () => {
+  const html = renderImageFooter({})
+  expect(html).toContain(i18n.t('onboardingProviders.entries.modelChipEmpty'))
+  expect(html).toContain('data-board="entry.composer-connect"')
+  expect(html).not.toContain(`aria-label="${sendLabel}"`)
+})
+
+it('uses the saved image key when a legacy node has no display label', () => {
+  const html = renderImageFooter({ imageModel: 'legacy-image', imageModelVendor: 'relay' })
+  expect(html).toContain('legacy-image')
+  expect(html).toContain(`aria-label="${sendLabel}"`)
+})
+
+it('preserves the retirement label and board anchor even with no replacement candidates', () => {
+  const retired = RETIRED_MODELS.find(row => row.kind === 'image' && row.label)!
+  const html = renderImageFooter({ modelVendor: retired.vendorKey, modelKey: retired.modelKey })
+  expect(html).toContain(retired.label!)
+  expect(html).toContain('data-board="retired.node-model-chip"')
+  expect(html).toContain(`aria-label="${sendLabel}"`)
+})
+
+it('keeps an automatic node on the connection path even if its last model retired', () => {
+  const html = renderImageFooter({ modelAuto: true, modelVendor: 'apimart', modelKey: 'gemini-2.5-flash-image-preview' })
+  expect(html).toContain('data-composer-connect="true"')
+  expect(html).not.toContain(`aria-label="${sendLabel}"`)
+})
+
+it('lets the creator send from the retired model chip with an empty catalog', async () => {
+  const onSend = vi.fn()
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  try {
+    await act(async () => root.render(
+      <MantineProvider env="test">
+        <InlineParameterBar modelOptions={[]} modelCatalogStatus={{ message: '' }} selectedModelOption={null}
+          unavailableModel={{ label: 'Nano Banana', retired: true }} renderedControls={[]} archetype={null}
+          meta={{}} onModelChange={vi.fn()} onCatalogControlChange={vi.fn()} onParameterControlChange={vi.fn()}
+          wrap footer={{ send: { ariaLabel: sendLabel, onClick: onSend } }} />
+      </MantineProvider>,
+    ))
+    expect(container.querySelector('[data-board="retired.node-model-chip"]')?.textContent).toContain('Nano Banana')
+    expect(container.querySelector('[data-composer-connect]')).toBeNull()
+    const send = container.querySelector<HTMLButtonElement>(`button[aria-label="${sendLabel}"]`)
+    expect(send?.disabled).toBe(false)
+    await act(async () => send!.click())
+    expect(onSend).toHaveBeenCalledOnce()
+  } finally {
+    await act(async () => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})

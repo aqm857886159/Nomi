@@ -98,7 +98,7 @@ const oneShot = (tag) => [{ title: `${tag} 六棱柱`, prompt: `${tag} 一个悬
  */
 export async function singleStopRound(walk, win, projectId, locale, { present, mode }) {
   const imagesBefore = walk.fixture.images.length
-  const { card, operationId, turnDone, receipt } = await present(walk, win, { locale, kind: 'image', shots: oneShot })
+  const { card, operationId, turnDone, waitForTurnEnd, receipt } = await present(walk, win, { locale, kind: 'image', shots: oneShot })
   await watchStopNotice(win)
   if (mode === 'immediate') {
     const pressed = await win.evaluate(({ cardSelector, primary, cancel }) => {
@@ -147,5 +147,6 @@ export async function singleStopRound(walk, win, projectId, locale, { present, m
   walk.report.singleStopped = { ...(walk.report.singleStopped ?? {}), [`${mode}:${locale}`]: {
     closedBy: decision.closedBy, generating: decision.generating, vendor: vendorShots(walk, imagesBefore, decision.prompts), said: said ?? null,
   } }
+  await waitForTurnEnd()
   return decision.generating.length
 }

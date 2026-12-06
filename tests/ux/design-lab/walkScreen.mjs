@@ -19,6 +19,7 @@ import { chromium } from 'playwright'
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { makeTempDir } from '../../../scripts/_test-temp.mjs'
 import { readLabStates, REPO_ROOT } from './labStates.mjs'
 import { assertLabPortOwnership, labPortFor } from './labServer.mjs'
 import { withFreshLabPage } from './labPage.mjs'
@@ -63,7 +64,7 @@ function waitForServer(url, timeoutMs = 60000) {
  * 于是「这两条 npm script 从来没跑起来过」只能等有人手动跑那条 script 才会暴露。
  * 这里把多出来的键也变成当场抛：死参数不许安静地躺着（R28 防线建在最早能拦住的那层）。
  */
-const CONFIG_KEYS = new Set(['screen', 'title', 'role', 'cellWidth', 'columns', 'viewport', 'outDir', 'beforeCapture', 'assertState'])
+const CONFIG_KEYS = new Set(['screen', 'title', 'role', 'cellWidth', 'columns', 'viewport', 'outDir', 'bundle', 'beforeCapture', 'assertState'])
 
 /**
  * @param {{
@@ -74,6 +75,7 @@ const CONFIG_KEYS = new Set(['screen', 'title', 'role', 'cellWidth', 'columns', 
  *   columns: number,
  *   viewport?: {width: number, height: number},
  *   outDir?: string,
+ *   bundle?: boolean,
  *   beforeCapture?: (page: import('playwright').Page, state: {id: string, name: string}) => Promise<void>,
  *   assertState?: (page: import('playwright').Page, state: {id: string, name: string}, record: (message: string) => void) => Promise<void>,
  * }} config
@@ -106,11 +108,20 @@ export async function walkDesignLabScreen(config) {
   const tailwind = spawnSync('node', ['scripts/build-tailwind.mjs'], { cwd: REPO_ROOT, stdio: 'inherit' })
   if (tailwind.status !== 0) throw new Error('build-tailwind 失败：整页会没有样式，截图无意义')
 
-  console.log('▶ 启动 vite dev server…')
+  const viteCli = path.join(REPO_ROOT, 'node_modules/vite/bin/vite.js')
+  let serverArgs = []
+  if (config.bundle) {
+    // 大屏逐格重载同一份打包产物；各趟有自己的目录，不与视觉基线或别的走查互相覆盖。
+    const bundleArgs = ['--config', 'tests/ux/design-lab/vite.lab.config.mjs', '--outDir', makeTempDir('lab-walk-bundle')]
+    const build = spawnSync(process.execPath, [viteCli, 'build', ...bundleArgs, '--logLevel', 'warn'], { cwd: REPO_ROOT, stdio: 'inherit' })
+    if (build.status !== 0) throw new Error('实验室打包失败')
+    serverArgs = ['preview', ...bundleArgs]
+  }
+  console.log('▶ 启动实验室服务器…')
   // 起之前先看这口是不是别人的；是就当场停，别把别人的服务器当自己的。
   assertLabPortOwnership(config.role)
   // 直接用 node 跑 vite 的入口：Windows 上 spawn('npx') 找不到可执行文件（npx 是 .cmd），整趟走查起不来。
-  const vite = spawn(process.execPath, [path.join(REPO_ROOT, 'node_modules/vite/bin/vite.js'), '--host', HOST, '--port', String(PORT), '--strictPort'], {
+  const vite = spawn(process.execPath, [viteCli, ...serverArgs, '--host', HOST, '--port', String(PORT), '--strictPort'], {
     cwd: REPO_ROOT,
     // stderr 不再丢掉：--strictPort 撞口时 vite 是从这里喊的，
     // 以前 'ignore' 把它咽掉，于是「没绑上」和「绑上了」在日志里长得一模一样。

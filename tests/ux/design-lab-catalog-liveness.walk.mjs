@@ -11,8 +11,12 @@ await walkDesignLabScreen({
     const note = page.getByText(uiText('zh-CN', 'onboardingProviders.modelControls.unlisted'), { exact: true })
     const more = page.getByRole('button', { name: uiText('zh-CN', 'onboardingProviders.modelControls.more'), exact: true })
     const remove = page.getByRole('button', { name: uiText('zh-CN', 'common.delete'), exact: true })
-    const missing = page.getByRole('button', { name: 'DeepSeek V4 Flash', exact: true })
-    const listed = page.getByRole('button', { name: 'DeepSeek V4 Pro', exact: true })
+    const labels = await page.evaluate(async () => {
+      const { listingSample } = await import('/src/devlab/designLab/catalogLiveness/listingSample.ts')
+      return { listed: listingSample.listed.labelZh, unlisted: listingSample.unlisted.labelZh }
+    })
+    const missing = page.getByRole('button', { name: labels.unlisted, exact: true })
+    const listed = page.getByRole('button', { name: labels.listed, exact: true })
     if (!(await expect(note).toHaveCount(1).then(() => true, () => false))) record(`${state.id}: expected one unlisted note`)
     // This sample contains current models only. The fold is reserved for explicit legacy rows.
     await expect(listed).toBeVisible()
