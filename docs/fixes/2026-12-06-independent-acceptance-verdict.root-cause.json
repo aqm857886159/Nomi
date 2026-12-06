@@ -1,0 +1,143 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-06-independent-acceptance-verdict",
+  "problem_type": "独立验收报告的结论被误判为可合并",
+  "symptom": "Mac 协调从最近 300 个已合 PR 取到 121 份报告首行。#1815 拦下 32 份有条件通过，但把 89 份真实通过中的 10 份判成无法识别（4 份括号标题、5 份仍通过、1 份先写验收线与 HEAD）。",
+  "direct_cause": "main 在整行找「通过」，会放行有条件通过。#1815 改按逗号、间隔号与冒号切句，仍要猜验收结论出现在标题的哪个位置。",
+  "class_root": "验收任务书没有约定报告第一行的格式，门岗只能从自由书写的标题推断验收结论。",
+  "affected_population": [
+    "需要独立验收的 PR，含 CI 只能读正文摘录和协调本机可读报告原件两种情况。"
+  ],
+  "scope_paths": [
+    "scripts/pr-body-criteria.mjs",
+    "scripts/check-dispatch-brief.mjs"
+  ],
+  "entry_points": [
+    "协调派发验收任务书",
+    "PR Body 合并档读取正文摘录",
+    "merge-preflight 读取正文摘录并核对报告原件"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "独立验收的交付格式和历史抽样来自 Mac 协调在 #1586 的评论 7451996896。",
+  "invariants": [
+    "验收任务书写明报告第一行以『通过』或『不通过』开头。只有以「通过」及规定分隔符或行尾开头且无未解除阻断的报告才能过合并档。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/pr-body-criteria.mjs",
+    "tests": [
+      "scripts/pr-body-criteria.node-test.mjs",
+      "scripts/gates-evidence-judgement.node-test.mjs",
+      "scripts/merge-preflight.node-test.mjs"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-05",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "scripts/check-pr-judgement.mjs",
+      "symbol": "evaluatePrBody"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/merge-preflight.mjs",
+      "symbol": "evaluatePrBody"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/pr-body-criteria.mjs",
+      "symbol": "classifyAcceptanceVerdict"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/pr-body-criteria.mjs",
+      "symbol": "checkIndependentAcceptance"
+    }
+  ],
+  "door_reduction": {
+    "before": 4,
+    "after": 4,
+    "why_not": "CI 和本机各自提供可读证据，evaluatePrBody 汇总判据，checkIndependentAcceptance 对正文和报告原件调用同一分类器。"
+  },
+  "generality_proof": "所有报告来源都把第一行交给 classifyAcceptanceVerdict；更换报告位置或只读正文摘录均执行同一成功条件。",
+  "shared_boundaries": [
+    {
+      "path": "scripts/pr-body-criteria.mjs",
+      "symbol": "classifyAcceptanceVerdict",
+      "responsibility": "在首行结论位置识别通过，并核未解除的阻断。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/check-dispatch-brief.mjs",
+      "entry_point": "checkDispatchBrief",
+      "disposition": "enforced",
+      "evidence": "派工前检查任务书带有首行格式指令；报告交回后的结论由 classifyAcceptanceVerdict 判定。"
+    },
+    {
+      "path": "scripts/check-pr-judgement.mjs",
+      "entry_point": "evaluatePrBody",
+      "disposition": "enforced",
+      "evidence": "PR Body 合并档经 evaluatePrBody 核正文贴出的报告首行。"
+    },
+    {
+      "path": "scripts/merge-preflight.mjs",
+      "entry_point": "evaluatePrBody",
+      "disposition": "enforced",
+      "evidence": "readReportRef 读评论或文件，同一判据再核原件。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "验收线可以自拟标题；换一个标题就可能在 CI 与本机合并前扫描中重现误判。",
+    "same_class_scan": [
+      "rg 有条件通过 scripts docs/engineering .github 命中共享分类器、文档和三套过绿夹具。",
+      "door-map --roots=scripts 覆盖两个 evaluatePrBody 调用方及 checkIndependentAcceptance 内两次结论分类。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "scripts/pr-body-criteria.mjs",
+    "invariant": "验收任务书写明报告第一行以『通过』或『不通过』开头。只有以「通过」及规定分隔符或行尾开头且无未解除阻断的报告才能过合并档。",
+    "failure_mode": "其他结论在合并档判红，仍有阻断时也判红。",
+    "exception_policy": "none",
+    "strategy": "在派工时要求写明首行格式；正文摘录和报告原件共用同一首行分类器，删除按标题切句猜测结论的路径。",
+    "artifacts": [
+      "scripts/pr-body-criteria.mjs",
+      "scripts/check-dispatch-brief.mjs"
+    ]
+  },
+  "regression_tests": [
+    "scripts/pr-body-criteria.node-test.mjs",
+    "scripts/gates-evidence-judgement.node-test.mjs",
+    "scripts/merge-preflight.node-test.mjs",
+    "scripts/check-dispatch-brief.node-test.mjs",
+    "scripts/gates-evidence-approvals.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/pr-body-criteria.node-test.mjs",
+    "scripts/gates-evidence-judgement.node-test.mjs",
+    "scripts/merge-preflight.node-test.mjs",
+    "scripts/check-dispatch-brief.node-test.mjs",
+    "scripts/gates-evidence-approvals.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "scripts/pr-body-criteria.mjs"
+    ],
+    "rationale": "删除带条件通过的成功分支与按分句、冒号位置猜结论的路径。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "仓内 JavaScript 分类器直接执行交付政策，无第三方依赖。",
+    "exit_criteria": []
+  },
+  "migration": "2026-10-22 起开的待合并 PR 同步更新报告原件第一行与正文摘录。此前开的 PR 沿用原口径，已合 PR 保留原文。",
+  "residual_risks": [
+    "验收结论的真实性由独立验收线负责；门岗只核报告声明和证据。"
+  ]
+}
