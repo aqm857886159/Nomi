@@ -34,7 +34,7 @@ import {
 import { carryHumanModePreference, sendArchetypeMode } from '../nodes/controls/archetypeMeta'
 import { isComfyuiVendorKey } from '../model/comfyuiVendor'
 import { resolveComfyWorkflowTaskKind } from '../../../../electron/catalog/comfyuiWorkflowTaskContract'
-import { readParameterReferenceContract } from '../../../../electron/shared/contracts/parameterReferenceContract'
+import { parameterReferenceModelIdentity, readParameterReferenceContract } from '../../../../electron/shared/contracts/parameterReferenceContract'
 import { resolveUsableModelForNode } from './usableVendorModel'
 import type { MediaDimensions } from '../nodes/nodeSizing'
 
@@ -97,27 +97,8 @@ export function uniqueStrings(values: readonly string[]): string[] {
   return Array.from(new Set(values.map((value) => value.trim()).filter(Boolean)))
 }
 
-function metaVendor(meta: Record<string, unknown>): string {
-  return (
-    asTrimmedString(meta.modelVendor) ||
-    asTrimmedString(meta.vendor) ||
-    asTrimmedString(meta.imageModelVendor) ||
-    asTrimmedString(meta.videoModelVendor)
-  )
-}
-
-function metaModelKey(meta: Record<string, unknown>): string {
-  return (
-    asTrimmedString(meta.modelKey) ||
-    asTrimmedString(meta.modelAlias) ||
-    asTrimmedString(meta.imageModel) ||
-    asTrimmedString(meta.videoModel)
-  )
-}
-
 export function resolveTaskArchetype(meta: Record<string, unknown>) {
-  const vendor = metaVendor(meta)
-  const modelKey = metaModelKey(meta)
+  const { vendorKey: vendor, modelKey } = parameterReferenceModelIdentity(meta)
   // 本地 ComfyUI workflow 是用户导入的通用图，不是内置档案模型。旧节点可能残留上一模型的
   // meta.archetype，若继续信它，参考图会被投到 archetypeInput 而不是 workflow 的 flat 参数。
   // 判据必须用前缀判据而非字面量：第 2+ 台实例的 key 是 `comfyui-local-{slug}`（见
@@ -132,21 +113,20 @@ export function resolveTaskArchetype(meta: Record<string, unknown>) {
 }
 
 export function selectedVendor(node: GenerationCanvasNode): string {
-  return metaVendor(node.meta || {})
+  return parameterReferenceModelIdentity(node.meta).vendorKey
 }
 
 export function selectedModelKey(node: GenerationCanvasNode): string {
-  return metaModelKey(node.meta || {})
+  return parameterReferenceModelIdentity(node.meta).modelKey
 }
 
 /**
- * 这个节点**此刻会发给谁**：与 `buildCatalogTaskRequest` 读同一对选择器（`selectedVendor` / `selectedModelKey`），
+ * 这个节点**此刻会发给谁**：与 `buildCatalogTaskRequest` 共用 `parameterReferenceModelIdentity`，
  * 所以它就是请求真正发往的那一家、那个模型。运行开始时读一次、存进运行记录（GenerationNodeRunRecord.attempt）。
  * 选不出完整的一对（还没选模型）→ undefined：没有「发给谁」，也就没有「谁失败了」。
  */
 export function dispatchedAttempt(node: GenerationCanvasNode): GenerationNodeRunAttempt | undefined {
-  const vendorKey = selectedVendor(node)
-  const modelKey = selectedModelKey(node)
+  const { vendorKey, modelKey } = parameterReferenceModelIdentity(node.meta)
   return vendorKey && modelKey ? { vendorKey, modelKey } : undefined
 }
 
@@ -162,8 +142,7 @@ export async function resolveExecutableNodeFromCatalog(
   node: GenerationCanvasNode,
   options: CatalogTaskActionOptions,
 ): Promise<GenerationCanvasNode> {
-  const vendor = selectedVendor(node)
-  const modelKey = selectedModelKey(node)
+  const { vendorKey: vendor, modelKey } = parameterReferenceModelIdentity(node.meta)
 
   // 没钉供应商也没 modelKey → 交给下游报「请先选择模型」（保持原行为）。
   if (!vendor && !modelKey) return node
@@ -230,7 +209,7 @@ export async function resolveExecutableNodeFromCatalog(
   const modelAlias = asTrimmedString(meta.modelAlias)
   const match = resolveUsableModelForNode({ modelKey, modelAlias, vendor, meta, models, vendors })
   if (!match) {
-    const sourceArchetype = resolveModelArchetype({ modelKey, modelAlias, vendorKey: vendor, meta }, { variant: variantRecordedInMeta(meta, meta.modelKey) })
+    const sourceArchetype = resolveModelArchetype({ modelKey, modelAlias, vendorKey: vendor, meta }, { variant: variantRecordedInMeta(meta, modelKey) })
     const brand = sourceArchetype?.label || asTrimmedString(meta.modelLabel) || modelKey
     throw new Error(tagNomiError('model-config', `当前没有已连接的供应商提供「${brand}」模型。请重新连接原供应商，或在该节点上改选一个已连接供应商的模型。`))
   }
@@ -239,7 +218,7 @@ export async function resolveExecutableNodeFromCatalog(
   if (!resolvedVendor) throw new Error(`模型目录缺少 vendorKey：${modelKey}`)
   // 跨档案迁移（family 兜底，如 Seedance kie↔apimart）：不替节点挑方式（这次按什么发由现算的方式按意图对上目标档案，
   // 见 sendArchetypeMode）；人手选过的摆法按同一种意图带过去。同档案（同 id）保持原样。
-  const sourceArchetype = resolveModelArchetype({ modelKey, modelAlias, vendorKey: vendor, meta }, { variant: variantRecordedInMeta(meta, meta.modelKey) })
+  const sourceArchetype = resolveModelArchetype({ modelKey, modelAlias, vendorKey: vendor, meta }, { variant: variantRecordedInMeta(meta, modelKey) })
   const targetArchetype = resolveModelArchetype({ modelKey: match.modelKey, modelAlias: match.modelAlias, vendorKey: resolvedVendor, meta: match.meta }, { variant: { variantId: undefined, modelId: match.modelKey } })
   const carriedMeta = targetArchetype ? carryHumanModePreference(meta, sourceArchetype, targetArchetype) : meta
 

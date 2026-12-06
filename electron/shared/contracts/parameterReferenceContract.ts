@@ -43,7 +43,8 @@ function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 }
 
-export function parameterReferenceModelIdentity(meta: Record<string, unknown>): { modelKey: string; vendorKey: string } {
+/** Catalog address stored on a canvas node, including older image/video selections. */
+export function parameterReferenceModelIdentity(meta: Record<string, unknown> = {}): { modelKey: string; vendorKey: string } {
   return {
     modelKey: text(meta.modelKey) || text(meta.modelAlias) || text(meta.imageModel) || text(meta.videoModel),
     vendorKey: text(meta.modelVendor) || text(meta.vendor) || text(meta.imageModelVendor) || text(meta.videoModelVendor),

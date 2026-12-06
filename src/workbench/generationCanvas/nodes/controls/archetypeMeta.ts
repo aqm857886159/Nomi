@@ -1,3 +1,4 @@
+import { parameterReferenceModelIdentity } from '../../../../../electron/shared/contracts/parameterReferenceContract'
 import { resolveModelParams } from '../../../../../electron/shared/videoCapabilities/resolveModelParams'
 // 内置「模型档案」与生成节点 UI 之间的桥（C2b）。
 //
@@ -256,7 +257,7 @@ export function lonelyNodeGraph(node: GenerationCanvasNode): ModeGraph {
 /** 这个节点存着的 variantId（只认同一档案的）与模型名——问唯一 owner 时的那组输入。 */
 function variantInputOf(archetype: ModelArchetype, meta: Record<string, unknown> | undefined): { variantId?: string; modelId?: unknown } {
   const stored = readArchetypeNodeMeta(meta)
-  return { ...(stored?.id === archetype.id ? { variantId: stored.variantId } : {}), modelId: meta?.modelKey }
+  return { ...(stored?.id === archetype.id ? { variantId: stored.variantId } : {}), modelId: parameterReferenceModelIdentity(meta).modelKey }
 }
 
 /**

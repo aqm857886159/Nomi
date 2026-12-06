@@ -1,7 +1,7 @@
 // 生成框里「这次是不是图层分离、放了几张图、层数能不能选」——提示词占位、效果小胶囊、发送键禁用原因、底栏上方那一句
 // 都问这一处（设计卡 docs/plan/2026-11-26-layer-split.md；板 2026-11-26-layer-split）。
 // 方式只由 effectiveArchetypeMode 现算（唯一 owner）；这里不另判方式，只把结论收成生成框要用的几件。
-import { resolveModelArchetype, variantRecordedInMeta } from '../../../../electron/shared/modelArchetypes'
+import { archetypeForNode } from '../../../../electron/shared/canvas/edgeAdmission'
 import { isLayerSplitMode, LAYER_COUNT_KEY } from '../../../../electron/shared/modelArchetypes/modeForInputs'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { collectModeInputs, effectiveArchetypeMode, type ModeGraph } from './controls/archetypeMeta'
@@ -16,13 +16,7 @@ export type LayerSplitComposerState = {
 }
 
 export function layerSplitComposerState(node: Pick<GenerationCanvasNode, 'id' | 'meta' | 'kind'>, graph: ModeGraph): LayerSplitComposerState | null {
-  const meta = (node.meta || {}) as Record<string, unknown>
-  const archetype = resolveModelArchetype({
-    modelKey: typeof meta.modelKey === 'string' ? meta.modelKey : undefined,
-    modelAlias: typeof meta.modelAlias === 'string' ? meta.modelAlias : undefined,
-    vendorKey: typeof meta.modelVendor === 'string' ? meta.modelVendor : typeof meta.vendor === 'string' ? meta.vendor : null,
-    meta,
-  }, { variant: variantRecordedInMeta(meta, meta.modelKey) })
+  const archetype = archetypeForNode(node)
   if (!archetype || archetype.kind !== 'image') return null
   const { mode } = effectiveArchetypeMode(archetype, node, graph)
   if (!isLayerSplitMode(mode) || !mode.layerSplit) return null
