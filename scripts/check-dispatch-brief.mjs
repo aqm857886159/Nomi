@@ -417,12 +417,12 @@ export async function briefImpactSummary(text) {
   const { cruiseProjectGraph } = await import('./check-boundaries.mjs')
   const reaches = `^(?:${targets.map((file) => file.replaceAll('.', '\\.')).join('|')})$`
   const { modules } = await cruiseProjectGraph({ reaches, validate: false })
-  const { direct, runtime } = upstreamImpact(modules)
   const { doorsForTargets } = await import('./door-map.mjs')
-  return formatImpactSummary(targets.length, direct, runtime, doorsForTargets(targets))
+  return formatImpactSummary(targets.length, modules, doorsForTargets(targets))
 }
 
-function formatImpactSummary(targetCount, direct, runtime, doors) {
+export function formatImpactSummary(targetCount, modules, doors) {
+  const { direct, runtime } = upstreamImpact(modules)
   const writes = doors.filter((door) => door.kind === 'write').length
   const rows = new Map([...direct].sort().map((source) => [source, ['直接上游']]))
   for (const { kind, path: source, symbol } of doors) {

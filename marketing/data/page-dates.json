@@ -1,6 +1,6 @@
 {
   "/": {
-    "hash": "4d55c587e93bf7c9",
+    "hash": "db387e26555b23d8",
     "date": "2026-12-06"
   },
   "/docs": {
@@ -20,15 +20,15 @@
     "date": "2026-12-06"
   },
   "/docs/start/first-project": {
-    "hash": "57c01322a57b80cb",
+    "hash": "ecfac0c66751f985",
     "date": "2026-12-06"
   },
   "/docs/start/what-is-nomi": {
-    "hash": "1cd54fbcb4261f0f",
+    "hash": "87d9c464b45c076f",
     "date": "2026-12-06"
   },
   "/en/": {
-    "hash": "a286e55811c81610",
+    "hash": "f4375f9bcd8aa5d4",
     "date": "2026-12-06"
   },
   "/en/docs": {
@@ -48,15 +48,15 @@
     "date": "2026-12-06"
   },
   "/en/docs/start/first-project": {
-    "hash": "7c12132d171433a9",
+    "hash": "eeb70856e3cbf7f5",
     "date": "2026-12-06"
   },
   "/en/docs/start/what-is-nomi": {
-    "hash": "4a3b5f277396c9eb",
+    "hash": "e2e7f42765c7389d",
     "date": "2026-12-06"
   },
   "/en/features": {
-    "hash": "edacd7ae3996e7a6",
+    "hash": "884bf505d398fb04",
     "date": "2026-12-06"
   },
   "/en/models": {
@@ -268,7 +268,7 @@
     "date": "2026-11-09"
   },
   "/en/quickstart": {
-    "hash": "ae5705d19b6a6fa0",
+    "hash": "5a9ddfab192c5d67",
     "date": "2026-12-06"
   },
   "/en/skills": {
@@ -468,7 +468,7 @@
     "date": "2026-11-09"
   },
   "/features": {
-    "hash": "26a18daa9c9b1c86",
+    "hash": "c56a8f163189557f",
     "date": "2026-12-06"
   },
   "/models": {
@@ -680,7 +680,7 @@
     "date": "2026-11-09"
   },
   "/quickstart": {
-    "hash": "12358a08f9d13e7e",
+    "hash": "d0eb422934c44b88",
     "date": "2026-12-06"
   },
   "/skills": {

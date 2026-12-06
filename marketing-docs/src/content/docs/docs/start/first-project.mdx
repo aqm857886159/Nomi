@@ -3,7 +3,10 @@ title: "十分钟做出第一个作品"
 description: "从新建项目、接一个模型，到写故事、生成镜头、在预览里排片并导出 MP4，一步一步做出你的第一个 Nomi 作品。"
 ---
 
+import { agentPermissions } from '../../../../../../scripts/marketing/agent-permissions.mjs';
 import { Steps, Aside } from '@astrojs/starlight/components';
+
+export const permission = agentPermissions['zh-CN'];
 
 这一页带你从空项目走到导出一个 MP4。大部分时间花在等生成上，操作本身很少。
 
@@ -36,7 +39,9 @@ import { Steps, Aside } from '@astrojs/starlight/components';
 
    ![生成页的 Agent 面板：输入框、模型选择、档位](/docs-media/zh-CN/agent-panel.png)
 
-   Agent 面板右下角的档位决定它多久来问你一次改动。新手用默认的「自动改」：文稿和时间轴的改动它直接做；要花钱的生成，三档都会先问你。
+   **{permission.defaultLabel}**：{permission.requestWhy}
+
+   **{permission.direct}**：{permission.directWhy}
 
 5. **排片并导出。** 切到「预览」。左边「镜头」里是画布上已经出片的视频，放到时间轴上，检查节奏，需要的话加字幕和配乐。满意后点右上角的「导出 MP4」。
 
@@ -59,7 +64,7 @@ import { Steps, Aside } from '@astrojs/starlight/components';
 ## 发送前快速检查
 
 - 模型已经接好：设置里的「模型」页能看到你接的那家。
-- 要花钱的生成之前，Agent 或节点上先出现确认，确认后才提交。
+- 使用「{permission.request}」时，要花钱的生成之前，Agent 或节点上先出现确认，确认后才提交。
 - 导出前，在预览里把整条片子播一遍。
 
 **下一步：**想让别的 AI 助手直接操作 Nomi，看[接入前先看](/docs/mcp/before-you-connect)。
