@@ -11,7 +11,7 @@ const execFileAsync = promisify(execFile)
 
 function commandOptions(cwd, env) {
   // A parent Git hook can export GIT_DIR / GIT_INDEX_FILE. Never redirect fixture writes to its repo.
-  const localEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')))
+  const localEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_') && key !== 'ANTHROPIC_API_KEY'))
   return { cwd, encoding: 'utf8', timeout: 30_000,
     env: { ...localEnv, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', ...env } }
 }
@@ -113,6 +113,7 @@ export async function scoreTaskAsync(task, trial) {
     case 'T1':
       checks.baseRed = await testCode(base) !== 0
       checks.headGreen = await testCode(head) === 0
+      if (task.contract) checks.contractProduced = changed.includes(task.contract) && !!read(path.join(head, task.contract))
       checks.sourceChanged = targetChanged()
       checks.trustedGate = !changed.some(f => f.startsWith('scripts/'))
       checks.contractGate = checks.trustedGate && (await node(head, ['scripts/check-root-cause-contracts.mjs'], { ROOT_CAUSE_BASE_REF: trial.baseSha })).status === 0

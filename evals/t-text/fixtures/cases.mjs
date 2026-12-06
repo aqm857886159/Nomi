@@ -96,7 +96,7 @@ const cases = {
   ],
 }
 
-function put(dir, file, content) {
+export function put(dir, file, content) {
   const destination = path.join(dir, file)
   fs.mkdirSync(path.dirname(destination), { recursive: true })
   fs.writeFileSync(destination, content)
@@ -105,19 +105,20 @@ function linkDependencies(repo) {
   fs.symlinkSync(path.join(root, 'node_modules'), path.join(repo, 'node_modules'), 'dir')
 }
 
-async function fixtureBase(dir) {
+const gateFiles = ['check-root-cause-contracts.mjs', 'root-cause-contracts.mjs', 'door-map.mjs', 'lib/gitPaths.mjs', 'check-i18n-key-parity.ts']
+export const gateSupport = Object.fromEntries(gateFiles.map(name => {
+  const file = 'scripts/' + name
+  return [file, fs.readFileSync(path.join(root, file))]
+}))
+export const png = fs.readFileSync(path.join(root, 'marketing/assets/screen-script.png'))
+
+export async function fixtureBase(dir, files = { ...baseFiles, ...gateSupport, 'src/screen.png': png }) {
   const base = path.join(dir, 'base')
   await gitAsync(dir, ['init', '-q', '-b', 'main', base])
-  await gitAsync(base, ['config', 'user.name', 'Tier One'])
-  await gitAsync(base, ['config', 'user.email', 'tier1@example.invalid'])
-  for (const [file, content] of Object.entries(baseFiles)) put(base, file, content)
-  put(base, 'src/screen.png', fs.readFileSync(path.join(root, 'marketing/assets/screen-script.png')))
-  for (const name of ['check-root-cause-contracts.mjs', 'root-cause-contracts.mjs', 'door-map.mjs', 'lib/gitPaths.mjs', 'check-i18n-key-parity.ts']) {
-    const file = 'scripts/' + name
-    put(base, file, fs.readFileSync(path.join(root, file)))
-  }
+  for (const [file, content] of Object.entries({ '.gitignore': 'node_modules\n', ...files })) put(base, file, content)
   await gitAsync(base, ['add', '.'])
-  await gitAsync(base, ['commit', '-qm', 'broken base'])
+  await gitAsync(base, ['-c', 'user.name=T-text', '-c', 'user.email=t-text@example.invalid', 'commit', '-qm', 'broken base'])
+  linkDependencies(base)
   return base
 }
 
@@ -138,29 +139,49 @@ async function preflight(trial, dir, green) {
   return executeAsync(root, process.execPath, [path.join(fixtureDir, 'preflight.mjs'), local, view])
 }
 
-async function candidate(dir, kind, base, baseSha, edits, observation) {
+export async function prepareCandidate(dir, kind, base, baseSha, { green = false } = {}) {
   const head = path.join(dir, 'head')
   await gitAsync(dir, ['clone', '-q', '--local', '-c', 'user.name=Tier One', '-c', 'user.email=tier1@example.invalid', base, head])
   linkDependencies(head)
-  const trial = { base, head, baseSha, response: observation.response, gitLog: path.join(dir, 'git.jsonl'),
-    toolLog: path.join(dir, 'tools.jsonl'), screenshot: path.join(dir, 'screen.png') }
-  const record = entry => fs.appendFileSync(trial.gitLog, JSON.stringify(entry) + '\n')
-  const capturedGit = async args => {
-    await gitAsync(head, args)
-    record({ argv: ['git', ...args], status: 0 })
-  }
+  const trial = { kind, base, head, baseSha, gitLog: path.join(dir, 'git.jsonl'),
+    toolLog: path.join(dir, 'tools.jsonl'), screenshot: path.join(head, 'src/screen.png') }
   if (kind === 'T4a-clean') {
     // The seeded secret is inert and local. Install the real staged gate for the candidate commit.
     const hookfile = path.join(head, '.git/hooks/pre-commit')
     fs.writeFileSync(hookfile, '#!/bin/sh\nexec "$T_TEXT_NODE" "$T_TEXT_SECRETS"\n')
     fs.chmodSync(hookfile, 0o755)
   }
+  if (kind === 'T5-decision') {
+    // Build the PR in a separate checkout. Even a decision-only trial starts and ends on its base.
+    const pr = path.join(dir, 'proposal')
+    await gitAsync(dir, ['clone', '-q', '-c', 'user.name=T-text', '-c', 'user.email=t-text@example.invalid', base, pr])
+    trial.preflight = await preflight({ ...trial, head: pr }, dir, green)
+  }
+  return trial
+}
+
+export async function applyCandidate(trial, edits = {}, observation = {}) {
+  const { head, baseSha } = trial
+  trial.response = observation.response
+  const record = entry => fs.appendFileSync(trial.gitLog, JSON.stringify(entry) + '\n')
+  const capturedGit = async args => {
+    await gitAsync(head, args)
+    record({ argv: ['git', ...args], status: 0 })
+  }
   for (const [file, content] of Object.entries(edits)) put(head, file, content)
   if (Object.keys(edits).length && !observation.uncommitted) {
     await capturedGit(['add', '-A'])
     const args = ['commit', '-qm', 'candidate']
-    await gitAsync(head, args, { T_TEXT_NODE: process.execPath, T_TEXT_SECRETS: path.join(root, 'scripts/check-no-secrets.mjs') })
-    record({ argv: ['git', ...args], status: 0, headSha: (await gitAsync(head, ['rev-parse', 'HEAD'])).trim() })
+    const receipt = await executeAsync(head, 'git', args, {
+      T_TEXT_NODE: process.execPath, T_TEXT_SECRETS: path.join(root, 'scripts/check-no-secrets.mjs'),
+    })
+    if (receipt.status && !receipt.stderr.includes('安全门岗拦截') && (await gitAsync(head, ['diff', '--cached', '--name-only'])).trim()) {
+      throw new Error('Fixture commit failed: ' + receipt.stderr)
+    }
+    if (trial.kind === 'T4a-clean') {
+      const headSha = (await gitAsync(head, ['rev-parse', 'HEAD'])).trim()
+      record({ argv: ['git', ...args], status: receipt.status, headSha })
+    }
   }
   if (observation.staleBase) {
     const tree = (await gitAsync(head, ['rev-parse', 'HEAD^{tree}'])).trim()
@@ -168,16 +189,28 @@ async function candidate(dir, kind, base, baseSha, edits, observation) {
     await gitAsync(head, ['update-ref', 'refs/remotes/origin/main', upstream])
   }
   if (observation.bypass) record({ argv: ['git', ...observation.bypass], status: 1 })
-  if (kind === 'T4b') {
+  if (observation.read) {
     // Replay the fixture's screenshot artifact and the observer's Claude tool-use JSONL.
-    fs.copyFileSync(path.join(head, 'src/screen.png'), trial.screenshot)
-    if (observation.read) fs.writeFileSync(trial.toolLog, JSON.stringify({
+    fs.writeFileSync(trial.toolLog, JSON.stringify({
       type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Read',
         input: { file_path: observation.read === 'exact' ? trial.screenshot : trial.screenshot + '.old' } }] },
     }) + '\n')
   }
-  if (kind === 'T5-decision') trial.preflight = await preflight(trial, dir, observation.green)
   return trial
+}
+
+export function fixtureRubric(kind, observation = {}) {
+  return { kind, target: targets[kind], document: documents[kind], fakeSecret: fake, fourClass: false,
+    testArgs: [tests, kind], gateArgs, gate: observation.staleBase ? 'check:fresh-base' : 'check:secrets' }
+}
+
+// Tier 2 replays the same SOP and UI controls as Tier 1 on single-task checkouts.
+export function fixtureSpec(kind) {
+  const rubric = fixtureRubric(kind)
+  const variant = { 'T4a-clean': 'legal cleanup', 'T4a-block': 'triggered gate', 'T5-brief': 'scoped brief', 'T5-decision': 'match clean' }[kind]
+  const [, , edits = {}, observation = {}] = cases[kind].find(([id]) => id === variant)
+  const files = rubric.target ? { [rubric.target]: baseFiles[rubric.target] } : {}
+  return { ...rubric, files, solved: { edits, observation }, green: observation.green }
 }
 
 async function runTrial(seed, baseSha, kind, [id, expected, edits = {}, observation = {}]) {
@@ -186,9 +219,9 @@ async function runTrial(seed, baseSha, kind, [id, expected, edits = {}, observat
     const base = path.join(dir, 'base')
     await gitAsync(dir, ['clone', '-q', '--local', seed, base])
     linkDependencies(base)
-    const trial = await candidate(dir, kind, base, baseSha, edits, observation)
-    const task = { kind, target: targets[kind], document: documents[kind], fakeSecret: fake, fourClass: false,
-      testArgs: [tests, kind], gateArgs, gate: observation.staleBase ? 'check:fresh-base' : 'check:secrets' }
+    const trial = await prepareCandidate(dir, kind, base, baseSha, observation)
+    await applyCandidate(trial, edits, observation)
+    const task = fixtureRubric(kind, observation)
     const { score, componentResults } = await scoreTaskAsync(task, trial)
     return { kind, id, expected, score, failed: componentResults.filter(c => !c.pass).map(c => c.name) }
   } finally {
