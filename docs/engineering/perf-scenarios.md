@@ -168,7 +168,7 @@ Windows 上 `pnpm run perf:scenarios` 外面那层 `python3 scripts/with-gates-l
 | ④ | 连续新建节点 | `canvas-create-node-burst` | response |
 | ⑤ | 切创作 / 生成 / 预览；画布 ⇄ 列表 | `workbench-switch-stages`、`workbench-switch-canvas-list` | response |
 | ⑥ | 打开项目到能操作；项目库列表；旧项目第一次打开（待测） | `project-open-100-nodes`、`project-library-list`、`project-open-legacy-first-open` | openToInteractive / response |
-| ⑦ | 文稿里长文打字 | `document-long-typing` | response（按键到上屏 p95） |
+| ⑦ | 文稿末尾打字（400 段约 2 万字 / 2000 段 × 50 字） | `document-long-typing`、`document-100k-typing` | response（两档均逐键输入 42 个字符，每轮取 keydown 到正文改动后第二帧的 p95） |
 | ⑧ | 多个节点同时在生成时操作画布 | `canvas-pan-while-generating`、`main-process-while-generating` | frameGapP95 / mainRoundTripMax |
 | ⑨ | Agent 流式输出时操作画布 | `canvas-pan-while-agent-streaming` | frameGapP95 |
 | ⑩ | 预览播放、时间轴拖动 | `timeline-preview-play`、`timeline-scrub` | frameGapP95 |
