@@ -11,6 +11,7 @@
 //   · 唯一被端点 description 明写的干净直链字段：fetch_video_high_quality_play_url 的
 //     data.original_video_url（最高画质无水印）。抖音首选走它（一步到位）。
 //   · fetch_one_video_by_share_url（抖音/TikTok）返回原始 aweme，直链要在 aweme 里按候选路径找。
+import { isE2eModeEnabled } from "../shared/productionRunE2eFixtureGate";
 import { hardenedFetch } from "../hardenedFetch";
 import { firstString, isJsonRecord, trim, type JsonRecord } from "../jsonUtils";
 import { formatTikhubErrorMessage, type TikhubErrorKind } from "../shared/contracts/tikhubErrorKinds";
@@ -126,7 +127,7 @@ export type ResolvedShareVideo = {
 export function getTikhubTestOrigin(): string | null {
   const raw = trim(process.env.NOMI_TIKHUB_TEST_ORIGIN);
   if (!raw) return null;
-  if (process.env.NOMI_E2E !== "1") {
+  if (!isE2eModeEnabled()) {
     throw new TikhubConnectorError("bad-response", "TikHub 本地测试线路只允许在 E2E 测试进程中启用。");
   }
   let parsed: URL;
