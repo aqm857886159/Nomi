@@ -12,7 +12,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { openModelSettings, openCustomApiWizard } from './_shell.mjs'
-import { screenshotSettled } from './_assert.mjs'
+import { expect, screenshotSettled } from './_assert.mjs'
+import { uiTextWith } from './full-walk/invariants.mjs'
+import { relayDeclaration } from './_relayVideoFixture.mjs'
+import { relayModelClient } from './_relayVideoWalk.mjs'
 
 const shotsDir = process.env.NOMI_WALK_OUT ? path.resolve(process.env.NOMI_WALK_OUT) : path.join(repoRoot, 'tests/ux/shots/local-gateway')
 fs.rmSync(shotsDir, { recursive: true, force: true })
@@ -119,7 +122,10 @@ async function snap(win, name) {
 }
 
 // 统一启动器（tests/ux/_launchApp.mjs）：必需 env 由它钉死，手抄样板漏一条就是静默挂死。
-const { app, win } = await launchNomiApp({ name: 'local-gateway-onboarding', userDataDir: userData })
+const env = { NOMI_WALK_ALLOW_ORIGINS: '', NOMI_LAB_TRUSTED_PRIVATE_ORIGINS: gatewayBase }
+const { app, win, tempRoot, settingsDir, userDataDir } = await launchNomiApp({
+  name: 'local-gateway-onboarding', userDataDir: userData, env,
+})
 // 清场：跳过 splash / 引导。
 await win.evaluate(() => {
   for (const k of ['nomi:splash:v1', 'nomi:journey-tour:v1', 'nomi:canvas-gesture-hint:v1']) {
@@ -168,23 +174,21 @@ await win.locator('[data-model-connection-saved]').waitFor()
 await win.getByRole('button', { name: /获取模型|Get Models/i, exact: true }).click()
 await win.getByRole('button', { name: 'gpt-image-2', exact: true }).waitFor()
 await snap(win, 'pick-models')
-const groupAll = win.locator('button', { hasText: /全选本组/ })
-const initialGroups = await groupAll.count()
-console.log(`  · 有 ${initialGroups} 个「全选本组」`)
-for (let g = 0; g < initialGroups; g += 1) {
-  // 点击后按钮会变成「取消本组」，locator 会立即缩短，所以每轮都点当前 first。
-  await groupAll.first().click({ timeout: 2000 })
-  await win.waitForTimeout(250)
-}
-const remainingGroups = await groupAll.count()
-if (remainingGroups !== 0) throw new Error(`仍有 ${remainingGroups} 个模型分组没有选中`)
-await win.waitForTimeout(600)
+const locale = await win.locator('html').getAttribute('lang')
+const copy = (key, values) => uiTextWith(locale, key, values)
+for (const id of MODELS) await win.getByRole('button', { name: id, exact: true }).click()
 await snap(win, 'picked-all')
-await win.getByRole('button', { name: /添加 [1-9] 个/ }).click()
-await win.waitForTimeout(8000)
-await snap(win, 'verify-result')
-await win.waitForTimeout(12000)
-await snap(win, 'verify-result-late')
+await win.getByRole('button', { name: copy('onboardingProviders.modelControls.addModels', { count: MODELS.length }), exact: true }).click()
+
+// #1392: a model name cannot establish a gateway's video wire. Verify both states in the same connection.
+const videoId = 'kling-v2-master'
+const resultPage = win.locator('[data-model-settings-page="verification"]')
+const verificationCopy = (key, values) => copy(`onboardingProviders.adapterVerification.${key}`, values)
+await expect(resultPage.getByText(verificationCopy('availabilitySummary', { verified: 3, pending: 1 }), { exact: true })).toBeVisible()
+const klingRow = resultPage.locator('div.border-nomi-line').filter({ has: win.getByText(videoId, { exact: true }) })
+await expect(klingRow.getByText(verificationCopy('why.noGenericContract'), { exact: true })).toBeVisible()
+await expect(klingRow.getByRole('button', { name: verificationCopy('action.manualSetup'), exact: true })).toBeEnabled()
+await snap(win, 'video-needs-protocol')
 
 // ── 断言：屏幕上不许再出现 Invalid URL ──
 const bodyText = await win.evaluate(() => document.body.innerText)
@@ -195,27 +199,58 @@ console.log(`  屏幕含 "Invalid URL": ${hasInvalidUrl}`)
 const docsHostLeak = /docs\.\d/.test(bodyText)
 console.log(`  屏幕含 "docs.<数字>" 畸形域名: ${docsHostLeak}`)
 
-// 失败不能再是准入闸：故意失败的图片模型仍需启用、出现在 kind=image 列表；
-// 同时，排在它后面的视频模型必须有请求格式并落下可执行 mapping。
-const catalog = await win.evaluate(async (baseUrl) => {
+await resultPage.getByRole('button', { name: copy('modelSetup.done'), exact: true }).click()
+const connection = win.locator('[data-model-settings-page="connection"]')
+await expect(connection).toBeVisible()
+const vendorKey = await connection.getAttribute('data-model-settings-vendor')
+const readGatewayModels = () => win.evaluate(async (key) => {
   const bridge = window.nomiDesktop.modelCatalog
-  const vendor = ((await bridge.listVendors()) || []).find((item) => item.baseUrlHint === baseUrl)
-  if (!vendor) return { vendor: null, models: [], imageModels: [], videoModels: [], mappings: [] }
-  const own = (rows) => (rows || []).filter((item) => item.vendorKey === vendor.key)
+  const vendor = (await bridge.listVendors()).find(item => item.key === key)
+  const own = rows => rows.filter(item => item.vendorKey === key)
   return {
     vendor,
-    models: (await bridge.listModels({ vendorKey: vendor.key })) || [],
-    imageModels: own((await bridge.listModels({ kind: 'image', enabled: true }))),
-    videoModels: own((await bridge.listModels({ kind: 'video', enabled: true }))),
-    mappings: (await bridge.listMappings({ vendorKey: vendor.key, enabled: true })) || [],
+    models: await bridge.listModels({ vendorKey: key }),
+    imageModels: own(await bridge.listModels({ kind: 'image', enabled: true })),
+    videoModels: own(await bridge.listModels({ kind: 'video', enabled: true })),
+    mappings: await bridge.listMappings({ vendorKey: key, enabled: true }),
   }
-}, gatewayBase)
+}, vendorKey)
+
+const initial = await readGatewayModels()
+expect(initial.vendor?.baseUrlHint).toBe(gatewayBase)
+expect(initial.models.filter(model => model.availability?.usable).map(model => model.modelKey).sort())
+  .toEqual(MODELS.filter(id => id !== videoId).sort())
+expect(initial.models.find(model => model.modelKey === videoId)?.availability).toMatchObject({ usable: false, reason: 'model_unpublished' })
+expect(initial.mappings.some(mapping => mapping.modelKey === videoId && mapping.taskKind === 'text_to_video')).toBe(false)
+
+// Use Settings' AI-assisted setup handoff. The fixture acts as the external assistant on its supported MCP transport.
+await connection.locator('[data-model-settings-back]').click()
+const assisted = win.locator('[data-model-home-assisted-onboarding]')
+await assisted.locator('summary').click()
+await assisted.locator('[data-assisted-onboarding-copy]').click()
+await expect(assisted.locator('[data-assisted-onboarding-next-steps]')).toBeVisible()
+const client = await relayModelClient({ settingsDir, userDataDir, tempRoot, env })
+try {
+  const declaration = relayDeclaration(gatewayBase, { id: videoId, shape: 'legacy-url' })
+  declaration.models[0].modes[0].query.response_mapping.video_url = 'data.0.url'
+  await client.call('nomi_model_setup', {
+    action: 'submit_declaration', vendorKey, declaration: JSON.stringify(declaration),
+  })
+} finally {
+  await client.close()
+}
+await win.reload()
+await openModelSettings(win)
+await win.locator(`[data-model-home-connection="${vendorKey}"]`).click()
+await connection.getByText(videoId, { exact: true }).last().click()
+await expect(win.locator(`[data-model-settings-model="${videoId}"] [data-model-status="ready"]`)).toBeVisible()
+await snap(win, 'declared-video-ready')
+const catalog = await readGatewayModels()
 fs.writeFileSync(path.join(shotsDir, 'catalog.json'), JSON.stringify(catalog, null, 2))
 
 const failedImage = catalog.models.find((model) => model.modelKey === 'gpt-image-2')
 const laterVideo = catalog.models.find((model) => model.modelKey === 'kling-v2-master')
 const checks = {
-  resultCopyMatchesUnlockedBehavior: bodyText.includes('请求格式都已就绪，可以在画布里使用。'),
   allFourModelsCommitted: MODELS.every((id) => catalog.models.some((model) => model.modelKey === id)),
   failedImageEnabled: failedImage?.enabled === true,
   imageVerificationMetadataWithheld: failedImage?.meta?.adapter?.state === undefined,
@@ -223,7 +258,8 @@ const checks = {
   laterVideoReady: laterVideo?.availability?.usable === true,
   laterVideoVisibleByKind: catalog.videoModels.some((model) => model.modelKey === 'kling-v2-master'),
   laterVideoHasMapping: catalog.mappings.some((mapping) =>
-    mapping.modelKey === 'kling-v2-master' && mapping.taskKind === 'text_to_video'),
+    mapping.modelKey === videoId && mapping.taskKind === 'text_to_video'
+      && mapping.create?.path === '/v1/video/generations' && mapping.query?.path === '/v1/video/generations/{{providerMeta.task_id}}'),
 }
 for (const [name, passed] of Object.entries(checks)) console.log(`  ${passed ? '✓' : '✗'} ${name}`)
 
@@ -234,4 +270,4 @@ if (hasInvalidUrl || docsHostLeak || Object.values(checks).some((passed) => !pas
   console.error('\nWALK FAIL: 本地网关接入或失败后继续编请求格式回归')
   process.exit(1)
 }
-console.log('\nWALK DONE：HTTP 本地网关、失败后继续编请求格式、失败模型仍可选均通过。')
+console.log('\nWALK DONE：三种格式自动就绪，Kling 声明协议后可用。')

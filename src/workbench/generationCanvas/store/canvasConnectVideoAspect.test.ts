@@ -16,6 +16,7 @@ import { ASPECT_EXPLICIT_META_KEY } from '../nodes/aspectExplicit'
 import { readNodeAspectRatio } from '../nodes/aspectRatio'
 import { normalizeAspectRatioToWH } from '../../../../electron/shared/aspectRatioValue'
 import { archetypeForNode } from '../agent/referenceEdgeCapability'
+import { captureApprovedGenerationInputs } from '../runner/runProjectDelivery'
 import { effectiveArchetypeMode } from '../nodes/controls/archetypeMeta'
 
 // Veo 3.1 Fast 官方通道：图连进来按「参考」边收（比例规则只看首帧 / 尾帧 / 参考三种输入，角色参考不算——2026-07-17 规则原样）。
@@ -355,4 +356,40 @@ it('reseeds a connected video on landing, main-version selection and late decode
   state().updateNode(img.id, { meta: { imageWidth: 90, imageHeight: 160 } })
   expect(aspectOf('auto')).toBe('9:16')
   expect(aspectOf('explicit')).toBe('16:9')
+})
+
+it('admits a video reseeded by its approved square first frame and rejects other changes', () => {
+  const frame = image('frame', '16:9')
+  const target = video('shot', {}, VIDU)
+  const otherTarget = video('outside-plan', {}, VIDU)
+  state().restoreSnapshot({ nodes: [frame, target, otherTarget], edges: [target, otherTarget].map(node => ({
+    id: node.id, source: frame.id, target: node.id, mode: 'first_frame',
+  })), groups: [] })
+  expect(aspectOf(target.id)).toBe('16:9')
+  const check = captureApprovedGenerationInputs([frame.id, target.id])
+  const run = state().appendNodeRun(frame.id, { status: 'running' })
+  check(state(), frame.id, run.id)
+  const result = { id: 'approved-frame', type: 'image' as const, url: 'nomi-local://asset/square.png', createdAt: 1 }
+  state().addNodeResult(frame.id, result, { width: 720, height: 720 }, run.id)
+  const landed = state()
+  expect(aspectOf(target.id)).toBe('1:1')
+  expect(() => check(landed, target.id)).not.toThrow()
+  expect(() => check(landed, otherTarget.id)).toThrow('generation_input_changed')
+
+  const current = landed.nodes.find(node => node.id === target.id)!
+  const edits: Partial<GenerationCanvasNode>[] = [
+    { prompt: 'different shot' },
+    { meta: { ...current.meta, modelKey: 'other-video' } },
+    { meta: { ...current.meta, duration: 13 } },
+    { meta: { ...current.meta, [ASPECT_EXPLICIT_META_KEY]: true } },
+    { meta: { ...current.meta, aspect_ratio: '9:16' } },
+  ]
+  for (const edit of edits) {
+    const nodes = landed.nodes.map(node => node.id === target.id ? { ...node, ...edit } : node)
+    expect(() => check({ nodes, edges: landed.edges }, target.id)).toThrow('generation_input_changed')
+  }
+  // Another run with identical dimensions still lacks this plan's approval.
+  const other = state().appendNodeRun(frame.id, { status: 'running' })
+  state().addNodeResult(frame.id, { ...result, id: 'other-frame' }, { width: 720, height: 720 }, other.id)
+  expect(() => check(state(), target.id)).toThrow('generation_input_changed')
 })

@@ -1,0 +1,302 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-06-comfy-indexed-reference-reachability",
+  "problem_type": "Catalog reference declarations lose their identity between workflow promotion and canvas dispatch.",
+  "symptom": "In walk #35 the canvas hides a usable image-to-video mode. A pinned workflow can also select text_to_video after reload.",
+  "direct_cause": "Promotion writes indexed media tokens but the key reader only recognizes whole parameters. Pinned resolution refreshes parameter slots without copying the capability contract, and flat-control parameter projection stamps an empty parameterReferenceSlots contract onto promoted ComfyUI workflows so reference resolution wipes canvas/picked array inputs and misses promptRequired.",
+  "class_root": "Consumers treat a partial representation of a catalog declaration as the entire declaration. An indexed use still reads its parent parameter, and promoted capability contracts own media slots and prompt requirements instead of empty flat-control placeholders.",
+  "affected_population": [
+    "Imported workflows with indexed image, video or audio controls, particularly bodies that also bind a scalar.",
+    "Saved canvas nodes pinned to a usable model whose capability declaration has changed or was never saved."
+  ],
+  "scope_paths": [
+    "electron/catalog/paramTranslate.ts",
+    "electron/shared/contracts/parameterReferenceContract.ts",
+    "electron/providerAdapter/promotionMeta.ts",
+    "src/workbench/generationCanvas/model/parameterReferenceSlots.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskResolve.ts"
+  ],
+  "entry_points": [
+    "Imported workflow mode availability on the canvas",
+    "Submit a saved or newly selected catalog model"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Nomi owns the template grammar, workflow promotion, saved canvas metadata and task-kind selection.",
+  "invariants": [
+    "Every indexed array binding contributes its parent key exactly once. Named nested fields do not declare a parent parameter.",
+    "A usable catalog row supplies the same capability and slot metadata to pinned and unpinned execution. A promoted ComfyUI capability contract owns media slots (no empty parameterReferenceSlots) and dispatches without an arbitrary prompt requirement unless the graph binds request.prompt."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+    "tests": [
+      "electron/catalog/workflowCompleteReferences.test.ts",
+      "src/workbench/generationCanvas/runner/catalogTaskResolve.test.ts"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2026-12-20",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/shared/contracts/parameterReferenceContract.ts",
+      "symbol": "readParameterReferenceContract"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/adapters/modelOptionsAdapter.ts",
+      "symbol": "resolveTaskKind"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "readParameterReferenceContract"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "resolveTaskArchetype"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "resolveTaskKind"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "resolveExecutableNodeFromCatalog"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "symbol": "resolveTaskArchetype"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "symbol": "readParameterReferenceContract"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationReferenceResolver.ts",
+      "symbol": "readParameterReferenceContract"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "resolveTaskArchetype"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/promptRequirement.ts",
+      "symbol": "resolveTaskArchetype"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/recoverTaskActions.ts",
+      "symbol": "resolveTaskKind"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationProjection.ts",
+      "symbol": "bodyReferencedParamKeys"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/apimartGenerationProvider.ts",
+      "symbol": "bodyReferencedParamKeys"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/declaredProviderRegistration.ts",
+      "symbol": "projectDeclaredModel"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/paramTranslate.ts",
+      "symbol": "bodyReferencedParamKeys"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/referenceReachability.ts",
+      "symbol": "bodyReferencedParamKeys"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/taskParams.ts",
+      "symbol": "bodyReferencedParamKeys"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/taskParamsGuard.ts",
+      "symbol": "bodyReferencedParamKeys"
+    },
+    {
+      "kind": "write",
+      "path": "electron/providerAdapter/promotionMeta.ts",
+      "symbol": "projectDeclaredModel"
+    },
+    {
+      "kind": "write",
+      "path": "electron/providerAdapter/serviceCatalog.ts",
+      "symbol": "projectDeclaredModel"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationLowering/headlessReferences.ts",
+      "symbol": "bodyReferencedParamKeys"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationLowering/runReferences.ts",
+      "symbol": "bodyReferencedParamKeys"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/videoCapabilities/referenceChannels.ts",
+      "symbol": "bodyReferencedParamKeys"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/model/parameterReferenceSlots.ts",
+      "symbol": "parseCustomCapabilityContract"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/buildNodeModelChangePatch.ts",
+      "symbol": "projectParameterReferenceSlots"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/useNodeModelAutoSelect.ts",
+      "symbol": "projectParameterReferenceSlots"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "promptRequiredForNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "symbol": "projectParameterReferenceSlots"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/production/handOverPrecheck.ts",
+      "symbol": "promptRequiredForNode"
+    }
+  ],
+  "door_reduction": {
+    "before": 29,
+    "after": 30,
+    "why_not": "Catalog discovery, promotion, guards, lowering, reference resolution, prompt validation, and task-kind selection inspect declarations at different pipeline stages. Adding parseCustomCapabilityContract to parameterReferenceSlots aligns slot projection with the shared capability contract rather than duplicating a second slot schema."
+  },
+  "generality_proof": "The wire reader accepts one numeric index on any parameter in nested JSON or process arguments. Both catalog lookup paths refresh the validated declaration, promoted ComfyUI workflows retain promptRequired=false when omitting request.prompt, and neither projection nor reading stamps an empty parameterReferenceSlots contract over a valid customCapabilityContract.",
+  "shared_boundaries": [
+    {
+      "path": "electron/catalog/paramTranslate.ts",
+      "symbol": "bodyReferencedParamKeys",
+      "responsibility": "Identify canonical parameters referenced by the wire template."
+    },
+    {
+      "path": "electron/shared/contracts/parameterReferenceContract.ts",
+      "symbol": "readParameterReferenceContract",
+      "responsibility": "Ensure promoted customCapabilityContract workflows never expose a legacy empty parameter-slot contract."
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "symbol": "resolveExecutableNodeFromCatalog",
+      "responsibility": "Refresh execution metadata and archetype resolution from the selected usable model."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "entry_point": "resolveTaskArchetype",
+      "disposition": "enforced",
+      "evidence": "Local workflow dispatch resolves the promoted capability archetype instead of discarding customCapabilityContract."
+    },
+    {
+      "path": "src/workbench/generationCanvas/model/parameterReferenceSlots.ts",
+      "entry_point": "projectParameterReferenceSlots",
+      "disposition": "enforced",
+      "evidence": "Omits explicit empty ComfyUI parameterReferenceSlots when catalogMeta already declares a customCapabilityContract."
+    },
+    {
+      "path": "electron/providerAdapter/promotionMeta.ts",
+      "entry_point": "projectDeclaredModel",
+      "disposition": "enforced",
+      "evidence": "Sets promptRequired from actual request.prompt bindings for local ComfyUI modes."
+    },
+    {
+      "path": "electron/catalog/referenceReachability.ts",
+      "entry_point": "modeSlotReach",
+      "disposition": "enforced",
+      "evidence": "Uses the shared key set to compare each slot inputKey with the create body."
+    },
+    {
+      "path": "electron/shared/generationLowering/headlessReferences.ts",
+      "entry_point": "lowerHeadlessReferences",
+      "disposition": "enforced",
+      "evidence": "Collects keys from the same body reader before applying model-specific reference declarations."
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "entry_point": "runCatalogGenerationTask",
+      "disposition": "enforced",
+      "evidence": "Resolves the executable node and array capability references before building the catalog request."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "The same mismatch applies to every imported media array and to every promoted workflow whose flat controls omit capability-owned array slots.",
+    "same_class_scan": [
+      "door-map bodyReferencedParamKeys, projectParameterReferenceSlots, readParameterReferenceContract, resolveTaskArchetype, promptRequiredForNode, and projectDeclaredModel identified all promotion, slot projection, contract reading, lowering, and dispatch entry points.",
+      "Compared the pinned path and unpinned path in resolveExecutableNodeFromCatalog with explicit model selection in buildNodeModelChangePatch and parameterReferenceContract reading in catalogTaskActions / generationReferenceResolver.",
+      "Previous tests checked indexed filename rendering and unpromoted empty parameterControls, but never dispatched a promptless promoted workflow mixing connected canvas edges and picked array slots."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/contracts/parameterReferenceContract.ts",
+    "invariant": "All clients read an indexed binding under its declared parameter key, and a promoted customCapabilityContract workflow cannot present an empty legacy parameterReferenceSlots contract or spurious prompt requirement.",
+    "failure_mode": "Named nested paths do not advertise support. Promoted workflows ignore empty flat-control slot placeholders at both write and read boundaries.",
+    "exception_policy": "none",
+    "strategy": "Recognize numeric indices in bodyReferencedParamKeys; project and read customCapabilityContract as the single capability authority for promoted ComfyUI workflows; align promptRequired with graph bindings; verify live canvas plus picked array dispatch.",
+    "artifacts": [
+      "electron/catalog/paramTranslate.ts",
+      "electron/shared/contracts/parameterReferenceContract.ts",
+      "electron/providerAdapter/promotionMeta.ts",
+      "src/workbench/generationCanvas/model/parameterReferenceSlots.ts",
+      "src/workbench/generationCanvas/runner/catalogTaskResolve.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/catalog/workflowCompleteReferences.test.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskResolve.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/catalog/workflowCompleteReferences.test.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskResolve.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/runner/catalogTaskResolve.ts"
+    ],
+    "rationale": "Remove the pinned success path that only refreshed parameter slots. Both successful lookups project the current declaration."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "The failure is in application-owned template inspection and metadata projection.",
+    "exit_criteria": []
+  },
+  "migration": "Existing mappings are inspected as stored. Saved pins refresh from the current usable row on execution, without rewriting projects.",
+  "residual_risks": [
+    "Desktop walks tests/ux/comfy-workflow-multiref.walk.mjs (plain and --with-video) passed against the local fixture server after rebuild; live external GPU inference on a remote ComfyUI node was not exercised."
+  ]
+}

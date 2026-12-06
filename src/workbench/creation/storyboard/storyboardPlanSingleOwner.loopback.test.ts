@@ -7,7 +7,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useWorkbenchStore } from '../../workbenchStore'
-import { extendAgentStoryboardDesign, patchAgentStoryboardDesign, upsertAgentStoryboardDesign } from './agentStoryboardDesign'
+import { extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryboardDesign, upsertAgentStoryboardDesign } from './agentStoryboardDesign'
 import { createModuleRegistry } from '../../../../electron/capabilityCore/moduleRegistry'
 import { createGenerationPlanningHandler, createInMemoryGenerationOperationStore } from '../../../../electron/capabilityCore/mcpGenerationTools'
 import { createPiGenerationTransportAdapterForTest as createPiGenerationTransportAdapter } from '../../../../electron/capabilityCore/generationPlanning.testkit'
@@ -18,6 +18,7 @@ import type { ProjectLeaseV2 } from '../../../../electron/capabilityCore/project
 import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import { addAnchor, addShot, updateShotPrompt } from '../../generationCanvas/agent/storyboardPlanEdits'
 import { patchStoryboardSubject } from '../../../../electron/shared/storyboard/storyboardSubjectAdapter'
+import { GenerationOperationNotFoundError } from '../../../../electron/productionRun/productionRunErrors'
 import { withFixedCatalog } from '../../../../electron/capabilityCore/generationFixedCatalog.testkit'
 
 vi.mock('../../project/projectCanvasReadSurface', () => ({
@@ -42,6 +43,7 @@ const lease = { ...binding, version: 2, keyId: 'k', algorithm: 'HMAC-SHA256', is
 /** 渲染层那一侧：`capabilityApplyHandler` 对这三个 op 调的就是这三个函数。 */
 const renderer = async (op: string, payload: unknown): Promise<unknown> => {
   const data = payload as Record<string, unknown>
+  if (op === 'storyboard.has-design') return hasAgentStoryboardDesign(data)
   if (op === 'storyboard.upsert-design') return upsertAgentStoryboardDesign(data)
   if (op === 'storyboard.patch-design') return patchAgentStoryboardDesign(data)
   if (op === 'storyboard.extend-design') return extendAgentStoryboardDesign(data)
@@ -78,6 +80,67 @@ beforeEach(() => {
   const store = useWorkbenchStore.getState()
   store.hydrateWorkbenchDocuments([{ id: 'doc', version: 1, title: 'Doc', updatedAt: 1, contentJson: { type: 'doc', content: [] } }], 'doc')
   store.hydrateStoryboardDesigns({})
+})
+
+describe('manual storyboard without a generation operation (#89)', () => {
+  const manualDesign = () => useWorkbenchStore.getState()
+    .setStoryboardPlan(addShot({ title: 'Manual design', anchors: [], shots: [] }), 'doc', undefined, true, 'user')!
+  const targetFor = (id: string): StoryboardRequestTarget => ({
+    projectId: lease.projectId, sourceDocumentId: 'doc', sourceDocumentRevision: 1, sourceDocumentContentHash: 'hash',
+    targetKind: 'storyboard', requestId: 'manual-selection', plans: [{ id, title: 'Manual design' }],
+    designId: id, shotIds: ['shot-1'],
+  })
+
+  it.each(['nullable', 'durable'] as const)('addresses the original design through a %s store', async (kind) => {
+    const design = manualDesign()
+    const operations = createInMemoryGenerationOperationStore()
+    if (kind === 'durable') vi.spyOn(operations, 'read').mockImplementation(() => { throw new GenerationOperationNotFoundError() })
+    const present = vi.fn(async (_op: string, _payload: unknown) =>
+      ({ status: 'presented', designId: design.id, shotIds: ['shot-1'], decision: 'declined' }))
+    const handler = createGenerationPlanningHandler(withFixedCatalog({ registry, operations, requestRenderer: renderer, requestRendererDecision: present }))
+    const input = { lease, storyboardTarget: targetFor(design.id), params: { operationId: design.id } }
+    const adapter = createPiGenerationTransportAdapter(binding, { planning: handler, leaseFor: () => lease })
+    const translated = verbToTransportCall({ toolName: 'draft_shots', toolCallId: 'manual-edit', args: {
+      ...input.params, shots: [{ shotId: 'shot-1', taskKind: 'text_to_video', model: 'video-model@apimart', aspectRatio: '9:16' }],
+    } }, [{ vendor: 'apimart', modelId: 'video-model' }])!
+    const revised = await adapter.tryExecute(translated.call, new AbortController().signal, { storyboardTarget: input.storyboardTarget })
+    expect(revised, JSON.stringify(revised)).toMatchObject({ ok: true, result: { operationId: design.id } })
+    expect(designs()).toHaveLength(1)
+    expect(planOf(design.id).shots[0]).toMatchObject({ shotKind: 'video', params: { aspect_ratio: '9:16' } })
+    await expect(handler({ capability: 'preview', ...input })).resolves.toMatchObject({ operationId: design.id, nextAction: 'present' })
+    expect(present).not.toHaveBeenCalled()
+    await expect(handler({ capability: 'present', ...input, params: { ...input.params, shotIds: ['shot-1'] } })).resolves.toMatchObject({ status: 'presented' })
+    expect(present).toHaveBeenCalledWith('storyboard.present', { projectId: lease.projectId, sourceDocumentId: 'doc', designId: design.id, shotIds: ['shot-1'] })
+  })
+
+  it('propagates a storage failure before contacting the document owner', async () => {
+    const design = manualDesign()
+    const failure = new Error('unreadable Run')
+    const operations = createInMemoryGenerationOperationStore()
+    vi.spyOn(operations, 'read').mockRejectedValue(failure)
+    const requestRenderer = vi.fn(renderer)
+    const handler = createGenerationPlanningHandler(withFixedCatalog({ registry, operations, requestRenderer }))
+    await expect(handler({ capability: 'preview', lease, storyboardTarget: targetFor(design.id), params: { operationId: design.id } }))
+      .rejects.toBe(failure)
+    expect(requestRenderer).not.toHaveBeenCalled()
+  })
+
+  it('rejects unknown, stale, unlisted and out-of-project targets without changing the plan', async () => {
+    const design = manualDesign()
+    const target = targetFor(design.id)
+    const handler = createGenerationPlanningHandler(withFixedCatalog({ registry, operations: createInMemoryGenerationOperationStore(), requestRenderer: renderer }))
+    for (const [operationId, storyboardTarget] of [
+      ['deleted', targetFor('deleted')], [design.id, { ...target, plans: [] }], [design.id, { ...target, designId: 'other' }],
+      [design.id, { ...target, projectId: 'other' }], [design.id, { ...target, sourceDocumentId: 'other' }], [design.id, undefined],
+    ] as const) {
+      await expect(handler({ capability: 'plan', lease, storyboardTarget, params: {
+        operationId, shotId: 'shot-1', patch: { prompt: 'Unauthorized' },
+      } })).rejects.toBeInstanceOf(GenerationOperationNotFoundError)
+    }
+    await expect(handler({ capability: 'start', lease, storyboardTarget: target, params: { operationId: design.id } }))
+      .rejects.toBeInstanceOf(GenerationOperationNotFoundError)
+    expect(planOf(design.id)).toEqual(design.plan)
+  })
 })
 
 const MODELS = [{ vendor: 'apimart', modelId: 'gpt-image-2' }]

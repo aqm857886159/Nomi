@@ -8,7 +8,7 @@ import { resolveReferencePlacement } from './referenceSlots'
 import { asUrl, findNodeResultUrl, resolveReferenceUrl } from './referenceUrl'
 import { resolveIndexedParameterReferenceAssignments } from '../model/parameterReferenceSlots'
 import { isComfyuiVendorKey } from '../model/comfyuiVendor'
-import { readParameterReferenceContract } from '../../../../electron/shared/contracts/parameterReferenceContract'
+import { parameterReferenceModelIdentity, readParameterReferenceContract } from '../../../../electron/shared/contracts/parameterReferenceContract'
 
 export type ResolvedGenerationReferences = {
   /** Live parameter-specific inputs. null reserves a pending edge without reviving stale uploaded values. */
@@ -271,9 +271,9 @@ export function resolveGenerationReferences(
   // buildArchetypeInputParams / uploadPlacementForMode 按当前方式落槽，和参考行同一个推导）。旧的「别处抬上来」
   // 的来源（node.references、meta.referenceImages / upstreamResultUrls、firstFrameUrl / first_frame_url / *Ref 这些按槽存的键）
   // 参考行从来不显示，这里也不再抬成首帧 / 参考——URL 型的旧键已在 readReferenceList 里归一进列表，看得见、才发得出。
-  const vendorKey = typeof meta.modelVendor === 'string' ? meta.modelVendor : typeof meta.vendor === 'string' ? meta.vendor : ''
+  const { vendorKey } = parameterReferenceModelIdentity(meta)
   // 与 catalogTaskResolve.resolveTaskArchetype 同口径：ComfyUI 工作流不吃档案。
-  const ownsUploadsViaList = !isComfyuiVendorKey(vendorKey) && Boolean(archetypeForNode(node))
+  const ownsUploadsViaList = !isComfyuiVendorKey(vendorKey) && Boolean(nodeArchetype)
   if (!ownsUploadsViaList) {
     ;(node.references || []).forEach((reference) => {
       const directUrl = asUrl(reference)

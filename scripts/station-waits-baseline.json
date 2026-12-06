@@ -419,10 +419,6 @@
     "9603d0604445bf7c87e7854824886627d58ca24fa29f0246cea99ecb405e6708": 1,
     "3d7a03faf1db9b99f02b02c82d45beda2fc60ad2ca20f5443e01deca79a071cd": 1
   },
-  "tests/ux/local-gateway-onboarding.walk.mjs": {
-    "dadb96dbe2ecab5cbf320cee510b061fb2c3bd0d7aab3e97b0402f2e7cf75388": 1,
-    "935aa40330290fdfa7dd3d5862085bd6f5cca3b2dcebe7b3641b9c9167907970": 1
-  },
   "tests/ux/local-model-connect.walk.mjs": {
     "2cfc572cf2a23f854d3f42191e9ec940eb16197631edf4c58abd9d3f5cd99591": 1
   },

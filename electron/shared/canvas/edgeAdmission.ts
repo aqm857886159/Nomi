@@ -7,6 +7,7 @@
 //
 // 只管**新建**：已经存在的旧边（老项目）照常加载、显示、能断开，这里不回头删它们。
 import { resolveModelArchetype, variantRecordedInMeta, type ArchetypeReferenceSlotKind, type ModelArchetype } from '../modelArchetypes'
+import { parameterReferenceModelIdentity } from '../contracts/parameterReferenceContract'
 import { SLOT_ACCEPTS, type ReferenceAssetKind } from '../modelArchetypes/anchorPolicy'
 import { NODE_EXECUTION_KIND_BY_NODE_KIND } from './nodeExecutionKinds'
 
@@ -123,11 +124,11 @@ export function archetypeForNode(node: EdgeEndpoint): ModelArchetype | null {
   const meta = node.meta
   if (!meta || typeof meta !== 'object') return null
   const record = meta as Record<string, unknown>
-  const modelKey = typeof record.modelKey === 'string' ? record.modelKey : ''
-  const modelVendor = record.modelVendor
+  const { modelKey, vendorKey } = parameterReferenceModelIdentity(record)
   return resolveModelArchetype({
     modelKey,
-    vendorKey: typeof modelVendor === 'string' ? modelVendor : null,
+    vendorKey,
+    modelAlias: typeof record.modelAlias === 'string' ? record.modelAlias : undefined,
     meta,
   }, { variant: variantRecordedInMeta(meta, modelKey) })
 }
