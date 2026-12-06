@@ -4,26 +4,26 @@
 //   2. og:description 与 twitter:description 都要等于 meta description；
 //   3. 没有站点地图自动生成的 sitemap-index 链接（真正的 sitemap 由根包 build-marketing-sitemap.mjs 统一出）。
 // 另补分享图、robots、theme-color，和官网其它页面一致。
-import { shared } from '../../../scripts/marketing/content.mjs'
+import { contentByLocale, shared } from '../../../scripts/marketing/content.mjs'
 import { buildMetadata } from '../../../scripts/marketing/metadata.mjs'
 
 const { head, lang, entry } = Astro.locals.starlightRoute
 const cleanUrl = (value) => (typeof value === 'string' ? value.replace(/\.html$/, '') : value)
 const description = entry.data.description
-const image = `${shared.siteUrl}/assets/social-preview-${lang === 'en' ? 'en' : 'zh'}.jpg`
 
 // 结构化数据：和官网其它页面同一个出处（metadata.mjs 的 buildMetadata），门岗对它的要求一模一样。
 const route = Astro.url.pathname.replace(/\.html$/, '')
 const english = lang === 'en'
+const locale = english ? 'en' : 'zh-CN'
 const zhRoute = english ? route.replace(/^\/en(?=\/|$)/, '') || '/' : route
 const enRoute = english ? route : `/en${route}`
 const homeCrumb = { name: 'Nomi', path: english ? '/en/' : '/' }
 const docsHome = english ? '/en/docs' : '/docs'
-const metadata = buildMetadata(english ? 'en' : 'zh-CN', {
+const metadata = buildMetadata(locale, {
   path: route,
-  htmlLang: english ? 'en' : 'zh-CN',
+  htmlLang: locale,
   ogLocale: english ? 'en_US' : 'zh_CN',
-  meta: { title: entry.data.title, description, imageAlt: 'Nomi' },
+  meta: { title: entry.data.title, description, imageAlt: contentByLocale[locale].meta.imageAlt },
   alternates: { 'zh-CN': zhRoute, en: enRoute },
   breadcrumbs: [homeCrumb, ...(route === docsHome ? [] : [{ name: english ? 'Docs' : '教程', path: docsHome }]), { name: entry.data.title, path: route }],
 }, shared)
@@ -44,8 +44,9 @@ const extra = [
   { name: 'theme-color', content: '#faf9f6' },
   { name: 'twitter:title', content: entry.data.title },
   { name: 'twitter:description', content: description },
-  { name: 'twitter:image', content: image },
-  { property: 'og:image', content: image },
+  { name: 'twitter:image', content: metadata.openGraph.image },
+  { property: 'og:image', content: metadata.openGraph.image },
+  { property: 'og:image:alt', content: metadata.openGraph.imageAlt },
 ]
 ---
 

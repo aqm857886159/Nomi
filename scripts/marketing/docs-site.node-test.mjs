@@ -1,6 +1,34 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cleanInternalLinks, isDocsHtml, logicalAssetName, manifestFromHtmlPaths, missingAstroReferences, missingPagefindReferences, normalizeBundlerHashes } from './docs-site.mjs'
+import { auditHtml } from '../seo/seo-audit.mjs'
+import { contentByLocale, shared } from './content.mjs'
+import { cleanInternalLinks, docsPages, isDocsHtml, logicalAssetName, manifestFromHtmlPaths, missingAstroReferences, missingPagefindReferences, normalizeBundlerHashes } from './docs-site.mjs'
+import { tagAttributes } from './html-scan.mjs'
+import { routeFromOutputPath } from './routes.mjs'
+
+test('built docs pages pass the static SEO audit and have unique, localized social tags', () => {
+  const pages = docsPages()
+  assert.ok(pages.some(({ output }) => output.en === 'marketing/en/docs.html' && output['zh-CN'] === 'marketing/docs.html'))
+  for (const { output, render } of pages) {
+    for (const [locale, file] of Object.entries(output)) {
+      const html = render(locale)
+      const url = shared.siteUrl + routeFromOutputPath(file)
+      assert.deepEqual(auditHtml(html, url, { requiredAlternate: true }).failures, [], file)
+
+      const seen = new Map()
+      for (const { name, property, content } of tagAttributes(html, 'meta')) {
+        const key = property ?? name
+        if (!/^(og|twitter):/.test(key)) continue
+        assert.ok(!seen.has(key), `${file}: duplicate ${key}`)
+        assert.ok(content?.trim(), `${file}: empty ${key}`)
+        seen.set(key, content)
+      }
+      assert.equal(seen.get('og:url'), url, file)
+      assert.equal(seen.get('og:type'), 'article', file)
+      assert.equal(seen.get('og:image:alt'), contentByLocale[locale].meta.imageAlt, file)
+    }
+  }
+})
 
 test('cleanInternalLinks strips .html from internal links only, keeping anchors', () => {
   const html = '<a href="/docs/start/first-project.html#steps">a</a><a href="/en/docs.html">b</a><a href="https://example.com/x.html">c</a><a href="#top">d</a><a href="/index.html">e</a>'
