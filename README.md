@@ -86,7 +86,8 @@ Every screen in the film is Nomi's real UI, and every image and clip in it was g
 
 Describe the film you want. The agent reads your canvas, splits the story into shots, generates keyframes, turns them into video, and arranges the timeline. Everything it makes lands on the canvas, where you can see it and change it.
 
-You decide how much it asks: **Ask each step**, **Auto-edit** (paid generation still asks), or **Full auto**.
+- **Ask first** (default). Undoable edits like rewriting text or placing nodes happen directly. Anything that generates, or cannot be undone, waits for your confirmation first.
+- **Auto-run**. Generation starts right away, with no confirmation each time. If one shot keeps failing, or a generation falls outside the plan, it stops and asks you. You can press Stop at any time. Generating from a storyboard plan in your document still asks once per batch. In this mode, irreversible actions are still confirmed every time.
 
 ### Direct every shot
 

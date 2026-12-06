@@ -2,6 +2,8 @@
 //
 // 夹具文案（分镜名、提示词摘录、花费）也走这里：设计实验室渲的是**现役组件**，
 // 组件里不许留硬编码中文，哪怕它只在实验室出现——否则 `check:i18n` 的基线只会越欠越多。
+export const zhIrreversibleApproval = '撤销不了的操作仍然每次问'
+
 export const zhAgentPanelV4 = {
   legacyNotice: '这段对话来自旧版本',
   legacyArrayOrder: '保留原记录顺序',
@@ -570,7 +572,7 @@ export const zhAgentPanelV4 = {
 
   // 「直接生成」档（2026-09-10 增量 2 的「全自动」；2026-10-12 用户拍板收成两档）
   autoModeConfirmTitle: '切到「直接生成」？',
-  autoModeConfirmBody: '之后要生成时 Nomi 会**直接开跑，不再逐次问你**——这一次确认就是你对它的授权。同一个镜头连续失败、或要做计划外的生成时会停下来问你；撤销不了的操作仍然每次问；随时可以点停止。按文稿里的分镜方案出图，仍会每批问一次。',
+  autoModeConfirmBody: `之后要生成时 Nomi 会**直接开跑，不再逐次问你**——这一次确认就是你对它的授权。同一个镜头连续失败、或要做计划外的生成时会停下来问你；${zhIrreversibleApproval}；随时可以点停止。按文稿里的分镜方案出图，仍会每批问一次。`,
   autoModeConfirmOk: '切到直接生成',
   autoModeConfirmCancel: '取消',
   autoModeBannerNote: '不可逆的仍会问',
@@ -600,6 +602,8 @@ export const zhAgentPanelV4 = {
   reconnect: '重新连接',
   queueMakeVideo: '把第 2 张做成视频',
 } as const
+
+export const enIrreversibleApproval = 'irreversible actions are still confirmed every time'
 
 export const enAgentPanelV4 = {
   legacyNotice: 'This conversation came from an earlier version',
@@ -1109,7 +1113,7 @@ export const enAgentPanelV4 = {
   },
 
   autoModeConfirmTitle: 'Switch to Auto-run?',
-  autoModeConfirmBody: 'From now on Nomi will **start generating right away, without asking you each time** — this confirmation is your authorisation for it. If one shot keeps failing, or a generation falls outside the plan, it stops and asks you; irreversible actions are still confirmed every time; you can press Stop at any time. Generating from a storyboard plan in your document still asks once per batch.',
+  autoModeConfirmBody: `From now on Nomi will **start generating right away, without asking you each time** — this confirmation is your authorisation for it. If one shot keeps failing, or a generation falls outside the plan, it stops and asks you; ${enIrreversibleApproval}; you can press Stop at any time. Generating from a storyboard plan in your document still asks once per batch.`,
   autoModeConfirmOk: 'Switch to auto-run',
   autoModeConfirmCancel: 'Cancel',
   autoModeBannerNote: 'Irreversible still asks',

@@ -86,7 +86,8 @@ Filmdeki her ekran Nomi'nin gerçek arayüzüdür ve içindeki her görsel ve kl
 
 Yapmak istediğiniz filmi tarif edin. Ajan tuvalinizi okur, hikâyeyi çekimlere böler, ana kareler üretir, bunları videoya dönüştürür ve zaman çizelgesini düzenler. Ürettiği her şey, görüp değiştirebileceğiniz tuvalin üzerine gelir.
 
-Ne kadar soru soracağına siz karar verirsiniz: **Ask each step** (Her adımda sor), **Auto-edit** (Otomatik düzenleme — ücretli üretim hâlâ onay ister) veya **Full auto** (Tam otomatik).
+- **Ask first** (Varsayılan. Ajan, metni yeniden yazmak veya düğümleri yerleştirmek gibi geri alınabilir düzenlemeleri doğrudan yapar. İçerik üretmeden veya geri alınamaz bir işlem yapmadan önce onayınızı bekler.)
+- **Auto-run** (Üretim hemen başlar. Aynı çekimde üretim art arda başarısız olursa veya plan dışı bir üretim gerekirse ajan durur ve onayınızı ister. Geri alınamaz işlemler için her seferinde onay gerekir. İstediğiniz anda Durdur’a basabilirsiniz. Belgenizdeki görsel senaryoya göre üretim yaparken her grup için bir kez onay ister.)
 
 ### Her çekimi yönetin
 
