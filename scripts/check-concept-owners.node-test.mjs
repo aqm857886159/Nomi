@@ -10,6 +10,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { registryProblems } from './check-error-registries.mjs'
 import { OPEN_AS_OWNER_FILE, findFailureDecisionBypass, findIdentityComparators, findResendOwnerBypass, findShotJobSelections, workingTreeSource } from './concept-owners-scan.mjs'
 import { trustDomainOfPath } from './concept-owners-lib.mjs'
 import { CONCEPT_OWNERS_DIR, conceptFileName } from './concept-registry-lib.mjs'
@@ -944,40 +945,74 @@ test('当前任务：真实旧阶段与单镜旁路、改名、内联、别名�
   assert.deepEqual(findShotJobSelections({ files: Object.keys(negative), read: (file) => negative[file] }), [])
 })
 
+const taxonomyOwner = 'electron/shared/observability/errorTaxonomy.ts'
+const transport = 'electron/shared/surfacePortBinding.ts'
+
+test('registry declarations are restricted by symbol and location, including private declarations', () => {
+  for (const [path, text] of [
+    ['electron/new.ts', "type AnotherFailureReason = 'one' | 'two'"],
+    [transport, "export const NEW_PROBLEM_CODES = ['other'] as const"],
+    ['src/new.ts', "enum NewProblemCode { Unknown = 'unknown' }"],
+    ['electron/shared/generationFailureWire.ts', 'const PUBLIC_ERROR_CODES = collect()'],
+    ['electron/shared/generationFailureCopy.ts', 'const TOOL_ERROR_HINT: Record<string, Copy> = {}'],
+    ['src/desktop/onboardingBridgeTypes.ts', 'export type { ExistingConnectionErrorCode } from "./duplicate"'],
+    ['electron/telemetry/telemetryEvents.ts', "type AnotherFailureReason = 'new'"],
+    ['electron/capabilityCore/verifiedCapabilityInvocationRuntime.ts', "type CapabilityInvocationErrorCode = 'copy'"],
+    [transport, 'const CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES = new Set(codes)'],
+    [taxonomyOwner, 'const parsed = /forbidden/.test(message)'],
+    [taxonomyOwner, 'const parsed = new RegExp(pattern)'],
+    [taxonomyOwner, 'const classified = facts.providerMessage.includes("failed")'],
+    [taxonomyOwner, 'const classified = raw === "permission denied"'],
+  ]) assert.ok(registryProblems(path, text).length, text)
+})
+
+test('protocol definitions, structured projections and consumers stay valid', () => {
+  for (const [path, text] of [
+    [taxonomyOwner, 'const reason = facts.category'],
+    ['electron/shared/vendorFailure.ts', "export type VendorErrorCategory = 'auth' | 'unknown'"],
+    ['electron/telemetry/telemetryEvents.ts', "export type UpdateFailureReason = 'network' | 'parse' | 'other'"],
+    ['electron/capabilityCore/verifiedCapabilityInvocationRuntime.ts',
+      "type CapabilityInvocationErrorCode = Extract<CapabilityTransportPublicErrorCode, 'capability_input_invalid'>"],
+    [transport, 'const CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES = [...wire, ...verification] as const'],
+    ['src/consumer.ts', 'import type { BrowserCaptureErrorCode } from "./errorTaxonomy"'],
+    ['electron/shared/generationFailureCopy.ts', 'const TOOL_ERROR_HINT: Record<ToolHintCode, Copy> = hints'],
+  ]) assert.deepEqual(registryProblems(path, text), [], text)
+})
+
 // 按数据流认原文判断和判定写入，不按某个码、词条或对象字面量写法枚举。
 test('failure-decision-bypass 拦原文改判与决定写入', () => {
   const file = 'src/workbench/exit.ts'
-  const prefix = "import { decideGenerationFailure, type GenerationFailureDecision } from '../shared/generationFailure';\n"
+  const prefix = "import { decideProblem, type NomiProblemDetails } from '../shared/observability/errorTaxonomy';\n"
   const scan = (snippet) => findFailureDecisionBypass({ files: [file], read: () => prefix + snippet })
   const bad = [
     // 验收发现的三种动态码表；原表、别名和内联共用同一个原文判断判据。
     ...['TOOL_ERROR_HINT', 'renamedHints', '{ node_not_found: true }'].map((table) =>
       `function f(error: Error) { const rawMessage = error.message; const code = Object.keys(${table}).find(key => rawMessage.includes(key)); return { errorCode: code } }`),
-    "function f(decision: GenerationFailureDecision) { const reason = decision.raw === 'independent_probe_trigger' ? i18n.t('generationCommon.observability.error.auth.reason') : narrateFailureText(decision.reason); return { reason } }",
-    "function f(decision: GenerationFailureDecision) { if (decision.raw === 'independent_probe_trigger') decision.primary = 'open-model-access' }",
-    "function f(decision: GenerationFailureDecision) { return { vendorSide: decision.raw === 'independent_probe_trigger' ? true : decision.vendorSide } }",
+    "function f(decision: NomiProblemDetails) { const reason = decision.raw === 'independent_probe_trigger' ? i18n.t('generationCommon.observability.error.auth.reason') : narrateFailureText(decision.reason); return { reason } }",
+    "function f(decision: NomiProblemDetails) { if (decision.raw === 'independent_probe_trigger') decision.primary = 'open-model-access' }",
+    "function f(decision: NomiProblemDetails) { return { vendorSide: decision.raw === 'independent_probe_trigger' ? true : decision.vendorSide } }",
     // 原文 / 判断别名、所有列明的方法、switch；词条和码可以完全不在已知词表里。
     ...['includes', 'indexOf', 'startsWith', 'endsWith', 'match', 'search'].map((method) =>
       `function f(error: Error) { const renamed = error.message; const match = renamed.${method}('new-failure'); return { primary: match ? 'retry' : 'open-model-access' } }`),
     ...['test', 'exec'].map((method) =>
       `function f(error: Error) { const renamed = String(error); return { kind: /new-failure/.${method}(renamed) ? 'auth' : 'unknown' } }`),
     ...['===', '!=='].map((op) =>
-      `function f(decision: GenerationFailureDecision) { const renamed = decision.raw; const match = renamed ${op} 'unlisted'; return { errorCode: match ? 'new-code' : null } }`),
+      `function f(decision: NomiProblemDetails) { const renamed = decision.raw; const match = renamed ${op} 'unlisted'; return { errorCode: match ? 'new-code' : null } }`),
     "function f(error: Error) { const renamed = error.message; switch (renamed) { case 'unlisted': return { kind: 'auth' }; default: return {} } }",
-    "function f(decision: GenerationFailureDecision) { let reason = narrateFailureText(decision.reason); if (decision.raw === 'unlisted') reason = 'wrong'; return { reason } }",
+    "function f(decision: NomiProblemDetails) { let reason = narrateFailureText(decision.reason); if (decision.raw === 'unlisted') reason = 'wrong'; return { reason } }",
     // 真实旧案 cb2cced31：端口 59401 中找 401，不能在出口产生 auth。
     "function f(error: Error) { return { kind: error.message.includes('401') ? 'auth' : 'unknown' } }",
-    ...['kind', 'errorCode', 'publicCode', 'primary', 'secondary', 'vendorSide'].flatMap((field) => [
-      `function f(decision: GenerationFailureDecision) { const alias = decision; alias['${field}'] = replacement }`,
-      `function f(message: string) { const d = decideGenerationFailure({ message }); return { ...d, ${field}: replacement } }`,
+    ...['kind', 'class', 'code', 'errorCode', 'publicCode', 'primary', 'secondary', 'vendorSide'].flatMap((field) => [
+      `function f(decision: NomiProblemDetails) { const alias = decision; alias['${field}'] = replacement }`,
+      `function f(message: string) { const d = decideProblem({ message }); return { ...d, ${field}: replacement } }`,
     ]),
-    "function f(raw: string) { const d = decideGenerationFailure({ message: raw }); return d.kind === 'unknown' ? { ...d, kind: 'network' } : d }",
-    "function f(raw: string) { return decideGenerationFailure({ message: 'network error' }) }",
-    "function f(decision: GenerationFailureDecision) { const { raw: renamed } = decision; return { kind: renamed.includes('x') ? 'auth' : 'unknown' } }",
+    "function f(raw: string) { const d = decideProblem({ message: raw }); return d.kind === 'unknown' ? { ...d, kind: 'network' } : d }",
+    "function f(raw: string) { return decideProblem({ message: 'network error' }) }",
+    "function f(decision: NomiProblemDetails) { const { raw: renamed } = decision; return { kind: renamed.includes('x') ? 'auth' : 'unknown' } }",
   ]
   for (const snippet of bad) assert.ok(scan(snippet).length, snippet)
-  assert.ok(scan("import type { GenerationFailureDecision as D } from './failure'; function f(d: D) { d.primary = 'retry' }").length)
-  assert.ok(scan("import { decideGenerationFailure as decide } from './failure'; function f(message: string) { const d = decide({ message }); d.vendorSide = true }").length)
+  assert.ok(scan("import type { NomiProblemDetails as D } from './failure'; function f(d: D) { d.primary = 'retry' }").length)
+  assert.ok(scan("import { decideProblem as decide } from './failure'; function f(message: string) { const d = decide({ message }); d.vendorSide = true }").length)
   const located = scan("function f(error: Error) {\n const code = error.message.includes('unlisted') ? 'new-code' : null;\n return { errorCode: code };\n}")
   assert.ok(located.some((hit) => hit.line === 3), '指向原文判断所在行，而不是下游投影行')
   // 数据流绑定按词法作用域隔离，不把同名参数/局部变量串起来。
@@ -992,9 +1027,9 @@ test('failure-decision-bypass 正例：显示、标记、原样传给主人与�
     'electron/agentLane/laneProviderGuard.mts': "function normalizeProviderErrorText(text: string) { const hit = rules.find(rule => rule.match.test(text)); return hit ? `${text} [nomi-classified: ${hit.marker}]` : text }",
     // laneCommandFailure：判断原文能不能印，只决定显示。
     'src/workbench/ai/lane/laneCommandFailure.ts': "import { classifyGenerationError } from './failure'; function showableRaw(raw: string) { const text = raw.trim(); if (/^machine/.test(text)) return false; return text.includes('汉字') } function f(raw: string) { const report = classifyGenerationError(raw); return { text: showableRaw(raw) ? report.reason : 'fallback', unclassified: !showableRaw(raw) } }",
-    'electron/capabilityCore/mcpToolErrorResults.ts': "import { confirmPublicError } from '../shared/generationFailure'; function f(rawMessage: string) { const confirmed = confirmPublicError(undefined, rawMessage); return { errorCode: confirmed.code, message: rawMessage } }",
-    'src/workbench/observability/classifyError.ts': "import { decideGenerationFailure } from './failure'; function f(message: string) { const d = decideGenerationFailure({ message }); return { kind: d.kind, reason: narrateFailureText(d.reason), primary: d.primary, vendorSide: d.vendorSide, raw: d.raw } }",
-    'src/workbench/actions.ts': "import { decideGenerationFailure, failureActionsFor } from './failure'; function f(message: string) { const d = decideGenerationFailure({ message }); const actions = failureActionsFor(d, {}); return { ...d, primary: actions.primary, secondary: actions.secondary } }",
+    'electron/capabilityCore/mcpToolErrorResults.ts': "import { confirmPublicError } from '../shared/generationFailureWire'; function f(rawMessage: string) { const confirmed = confirmPublicError(undefined, rawMessage); return { errorCode: confirmed.code, message: rawMessage } }",
+    'src/workbench/observability/classifyError.ts': "import { decideProblem } from './failure'; function f(message: string) { const d = decideProblem({ message }); return { kind: d.kind, reason: narrateFailureText(d.reason), primary: d.primary, vendorSide: d.vendorSide, raw: d.raw } }",
+    'src/workbench/actions.ts': "import { decideProblem, failureActionsFor } from './failure'; function f(message: string) { const d = decideProblem({ message }); const actions = failureActionsFor(d, {}); return { ...d, primary: actions.primary, secondary: actions.secondary } }",
     'src/workbench/unrelated.ts': "function f(code: string) { return { kind: code === 'node_not_found' ? 'auth' : 'unknown' } }",
   }
   for (const [file, snippet] of Object.entries(good)) {
@@ -1010,7 +1045,7 @@ test('failure-decision-bypass ESLint 禁止两个进程的出口读整表或码�
   for (const filePath of ['src/workbench/observability/classifyError.ts', 'electron/capabilityCore/mcpToolErrorResults.ts']) {
     for (const code of [
       "import { TOOL_ERROR_HINT as hints } from '../shared/generationFailureCopy'; console.log(hints)",
-      "import { PUBLIC_ERROR_CODES as codes } from '../shared/generationFailure'; console.log(codes)",
+      "import { PUBLIC_ERROR_CODES as codes } from '../shared/observability/errorTaxonomy'; console.log(codes)",
       "import * as hints from '../shared/generationFailureCopy'; console.log(hints.TOOL_ERROR_HINT)",
       "const { TOOL_ERROR_HINT: hints } = await import('../shared/generationFailureCopy'); console.log(hints)",
     ]) {

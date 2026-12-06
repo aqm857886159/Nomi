@@ -406,7 +406,7 @@ describe('rehearsalVerdict', () => {
   })
 })
 
-describe('paidRunVerdict · 真付费总闸判据（按产品 decideGenerationFailure 归类）', () => {
+describe('paidRunVerdict · 真付费总闸判据（按产品 decideProblem 归类）', () => {
   const vendorAllow = ['https://api.apimart.ai', '*.getapib.org']
   const allow = [...vendorAllow, 'https://relay.example.test']
   const loaded = { kind: 'guard-loaded', layers: ['fetch', 'socket', 'chromium'] }
@@ -415,7 +415,7 @@ describe('paidRunVerdict · 真付费总闸判据（按产品 decideGenerationFa
     url: 'https://api.apimart.ai/v1/responses', status, text: typeof body === 'string' ? body : JSON.stringify(body), ...extra,
   })
 
-  it('delegates vendor HTTP / envelope classification to decideGenerationFailure without custom wording rules', () => {
+  it('delegates vendor HTTP / envelope classification to decideProblem without custom wording rules', () => {
     expect(PAID_UNVERIFIED_EXIT_CODE).toBe(3)
     expect(classifyAllowedVendorResponse(responseRow(402, { error: { message: 'Insufficient account balance for this request' } }))).toMatchObject({ kind: 'balance', vendorSide: true })
     expect(classifyAllowedVendorResponse(responseRow(400, { error: { message: 'Invalid input: replay rejected' } }))).toMatchObject({ kind: 'input', vendorSide: true })

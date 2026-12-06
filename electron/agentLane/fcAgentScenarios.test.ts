@@ -27,7 +27,9 @@ import { MODEL_TOOL_READ_TIMEOUT_MS_VALUE } from '../shared/agentCapabilities/ve
 import { LANE_VENDOR_FAILURE_DIAGNOSTIC, laneVendorFailureText } from '../shared/agentLane/laneAssistantFault'
 import { parseDirectorPlan } from '../shared/director/directorPlanSchema'
 import { applyDirectorPlanEdits, directorPlanRevision } from '../shared/director/planPatch'
-import { decideGenerationFailure, parseVendorErrorFromMessage } from '../shared/generationFailure'
+import { decideProblem } from '../shared/observability/errorTaxonomy'
+import { parseVendorErrorFromMessage } from '../shared/generationFailureWire'
+import { readGenerationFailureEvidence } from '../shared/generationFailureDetect'
 import { tagNomiError } from '../shared/nomiErrorCodes'
 import { categorizeVendorFailure } from '../shared/vendorFailure'
 import { createCanvasLaneTools } from './laneCanvasTools'
@@ -498,7 +500,7 @@ describe('F-C · 场景 6、7、8 流内报错与通用协议级错误码收口�
       })
       const payload = laneVendorFailureText(message)!
       expect(payload, entry.protocol).toBeTruthy()
-      expect(decideGenerationFailure({ message: payload, locale: 'zh-CN' }).kind, entry.protocol).toBe('input')
+      expect(decideProblem(readGenerationFailureEvidence({ message: payload, locale: 'zh-CN' })).kind, entry.protocol).toBe('input')
       expect(providerFailureIsUnclassified(payload), entry.protocol).toBe(false)
       const rendered = await renderBothLocales(payload)
       expect(rendered.zh, entry.protocol).toContain(zhGenerationCommon.observability.error.input.reason)

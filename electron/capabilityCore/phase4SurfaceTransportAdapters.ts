@@ -1,5 +1,5 @@
 import { safeTransportFailure } from "./transportFailure";
-import { CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES } from "../shared/surfacePortBinding";
+import { CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODE_SET } from "../shared/surfacePortBinding";
 import type { RuntimeToolCall, RuntimeToolDecision } from "../shared/agentCapabilities/transportContracts";
 import { assetReadInputForAlias, type AssetReadInput } from "../shared/agentCapabilities/assetRead";
 import {
@@ -17,9 +17,6 @@ import {
   createRendererExportWriteVerifiedInvocationFactory,
   type VerifiedCapabilityInvocation,
 } from "./verifiedCapabilityInvocation";
-
-// C4：放行清单从 owner 派生。这一份以前少了 `project_identity_unavailable`。
-const PUBLIC_FAILURE_CODES = CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES;
 
 /**
  * 我们自己 schema 产生的**字段级**理由：只有字段名与期望类型，**绝不含收到的值**
@@ -39,7 +36,7 @@ function zodFieldDetail(error: unknown): string | undefined {
 }
 
 function safeFailure(error: unknown): Extract<RuntimeToolDecision, { ok: false }> {
-  return safeTransportFailure(error, { allowedCodes: PUBLIC_FAILURE_CODES,
+  return safeTransportFailure(error, { allowedCodes: CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODE_SET,
     fallbackCode: "capability_execution_failed", detail: zodFieldDetail });
 }
 
@@ -86,7 +83,7 @@ export function createPiPhase4SurfaceTransportAdapter(input: Readonly<{
       } catch (error) {
         // 2026-09-22：这里原来把**为什么不合法**整个丢掉，模型只收到一个裸码。
         // 字段级理由只有字段名与期望类型，不含收到的值（用户文稿/素材路径可能在参数里）。
-        return safeTransportFailure(error, { allowedCodes: PUBLIC_FAILURE_CODES,
+        return safeTransportFailure(error, { allowedCodes: CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODE_SET,
           fallbackCode: "capability_input_invalid", detail: zodFieldDetail });
       }
       if (!semanticInput || !kind) return null;

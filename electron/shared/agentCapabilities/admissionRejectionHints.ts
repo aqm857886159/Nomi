@@ -1,3 +1,5 @@
+import type { AdmissionRejectionCode } from "../observability/errorTaxonomy";
+
 // 「准入层的拒绝 → 模型下一步该怎么做」**按码的指引表，全仓唯一的一份**（2026-10-18）。
 //
 // 为什么它非存在不可：起草阶段的参数拒绝（`seed: "abc"`、`variant: "fast"`……）发生在**什么都没发出去**的时候，
@@ -8,12 +10,6 @@
 //
 // 现在两边读这一张表：MCP 渲染 zh/en 的人话与恢复动作，lane 用 `en` 那一半拼 `Next:`。
 // 想改指引只改这里；`admissionRejectionHints.test.ts` 钉住「每个准入码都有 zh / en / 恢复动作、且都说了没提交没扣钱」。
-export const ADMISSION_REJECTION_CODES = [
-  "unknown_parameter", "parameter_type_mismatch", "parameter_not_in_enum",
-  "parameter_out_of_range", "missing_required_parameter", "unknown_variant",
-  "mode_input_missing",
-] as const;
-export type AdmissionRejectionCode = (typeof ADMISSION_REJECTION_CODES)[number];
 
 type Line = { zh: string; en: string };
 

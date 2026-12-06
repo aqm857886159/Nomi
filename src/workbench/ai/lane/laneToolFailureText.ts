@@ -11,7 +11,7 @@
 // 按字段摆结构化细节。**它不接受、也不回退到模型正文**：那段字是给模型的，
 // 印给用户就是名实不一（英文、第三人称、还带着 `Next:` 这种只对模型成立的指令）。
 import type { LaneToolPublicFailure, LaneToolPublicIssue } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
-import { LANE_TOOL_OWN_FAILURE_CODE_LIST } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
+import { LANE_TOOL_OWN_FAILURE_CODE_LIST } from '../../../../electron/shared/observability/errorTaxonomy'
 import type { GenerationProblem } from '../../../../electron/shared/generationProblem'
 import {
   CAPABILITY_TRANSPORT_VERIFICATION_ERROR_CODE_LIST,

@@ -2,15 +2,10 @@
 // 全部是纯函数，不碰网络；自查探针仍先装进程级 fetch 拦截 + 金丝雀（非回环一律抛）。
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import {
-  GENERATION_ERROR_KINDS,
-  PUBLIC_ERROR_CODES,
-  actionsOfKind,
-  confirmPublicError,
-  decideGenerationFailure,
-  failureActionsFor,
-  isVendorSideKind,
-} from './generationFailure'
+import { GENERATION_REASONS, PUBLIC_ERROR_CODES, actionsOfKind, decideProblem, isVendorSideKind } from './observability/errorTaxonomy'
+import { failureActionsFor } from './generationFailureCopy'
+import { confirmPublicError } from './generationFailureWire'
+import { readGenerationFailureEvidence } from './generationFailureDetect'
 
 const realFetch = globalThis.fetch
 beforeAll(async () => {
@@ -24,7 +19,7 @@ beforeAll(async () => {
 afterAll(() => { vi.unstubAllGlobals() })
 
 const decide = (message: string, extra: { code?: string; transient?: boolean; locale?: 'zh-CN' | 'en' } = {}) =>
-  decideGenerationFailure({ message, locale: extra.locale ?? 'zh-CN', ...(extra.code ? { code: extra.code } : {}), ...(extra.transient ? { transient: true } : {}) })
+  decideProblem(readGenerationFailureEvidence({ message, locale: extra.locale ?? 'zh-CN', ...(extra.code ? { code: extra.code } : {}), ...(extra.transient ? { transient: true } : {}) }))
 
 describe('确证码：整词、取最先出现、字段优先', () => {
   it('U1 码是别的词的一部分 → 不是码', () => {
@@ -59,7 +54,7 @@ describe('确证码：整词、取最先出现、字段优先', () => {
     }
   })
 
-  it('decideGenerationFailure 把确证码一并给出（publicCode），生成类别不受它影响', () => {
+  it('decideProblem 把确证码一并给出（publicCode），生成类别不受它影响', () => {
     const decision = decide('still pending', { code: 'asset_not_localized' })
     expect(decision.publicCode).toBe('asset_not_localized')
     expect(decision.kind).toBe('unknown')
@@ -83,10 +78,10 @@ describe('全部拦下的反例：该认的必须认出来（判定不能一律 
   })
 
   it('不是每一类都只给重试：动作表里存在非 retry 的主动作', () => {
-    const primaries = new Set(GENERATION_ERROR_KINDS.map((kind) => actionsOfKind(kind).primary))
+    const primaries = new Set(GENERATION_REASONS.map((kind) => actionsOfKind(kind).primary))
     expect(primaries.size).toBeGreaterThan(3)
-    expect(GENERATION_ERROR_KINDS.some((kind) => !isVendorSideKind(kind))).toBe(true)
-    expect(GENERATION_ERROR_KINDS.some((kind) => isVendorSideKind(kind))).toBe(true)
+    expect(GENERATION_REASONS.some((kind) => !isVendorSideKind(kind))).toBe(true)
+    expect(GENERATION_REASONS.some((kind) => isVendorSideKind(kind))).toBe(true)
   })
 
   it('model-unavailable-upstream → 换同能力模型', () => {

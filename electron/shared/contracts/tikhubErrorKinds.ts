@@ -1,38 +1,6 @@
-// TikHub connector 失败分类的**中立契约单一 owner**（electron/shared/contracts/ = renderer+main 都可合法 import，
-// 见 .dependency-cruiser.mjs 的 src-no-import-electron 豁免）。
-//
-// 为什么在这儿：这套 kind 既被主进程 connector 用（electron/connectors/tikhubConnector.ts 的 TikhubConnectorError.kind），
-// 又要跨 IPC 出现在渲染层，让失败态按 kind 给对应「下一步」（素材库贴链接、设置区 key 校验都要）。
-// 同 ApiKeyDecryptStatus 的做法：立成中立 owner，两侧都从它 derive，extractor 也只有这一份
-// （消掉「各处各写一遍从序列化错误里嗅 kind」的重复，R14.1 单一语义 owner）。
-//
-//   · missing-key         ：没配 key。
-//   · auth                ：401，key 无效/过期。
-//   · quota               ：403 权限不足 / **402 余额不足**（2026-09-07 补：官方文档 docs.tikhub.io
-//                          明列 402，此前掉进 bad-response，用户看到的是「响应结构异常」而不是「余额不足」）。
-//   · not-found           ：404，链接解析不到作品。
-//   · unsupported-platform：不是抖音/TikTok 链接。
-//   · no-play-url         ：拿到作品但抽不出直链。
-//   · upstream            ：5xx / 风控波动 / 网络。
-//   · no-route            ：两个候选域（主 api.tikhub.io + 加速 api.tikhub.dev）都探测不通。
-//   · rate-limited        ：429，超了 QPS 10/秒（spec info.description 的 Rate Limit）。
-//                          与 quota 分开是因为**处置不同**：quota 要充值，这个只要稍后重试。
-//   · bad-response        ：非 JSON / 信封异常。
+import { TIKHUB_ERROR_KINDS, type TikhubErrorKind } from "../observability/errorTaxonomy";
 
-export const TIKHUB_ERROR_KINDS = [
-  "missing-key",
-  "auth",
-  "quota",
-  "not-found",
-  "unsupported-platform",
-  "no-play-url",
-  "rate-limited",
-  "upstream",
-  "no-route",
-  "bad-response",
-] as const;
-
-export type TikhubErrorKind = (typeof TIKHUB_ERROR_KINDS)[number];
+export type { TikhubErrorKind } from "../observability/errorTaxonomy";
 
 /**
  * 机读 kind 标记前缀。为什么存在：Electron IPC **只序列化 Error.message**，自定义字段 `.kind`

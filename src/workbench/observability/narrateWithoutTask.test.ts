@@ -6,12 +6,8 @@ import { afterAll, describe, expect, it } from 'vitest'
 import i18n from '../../i18n'
 import { classifyGenerationError } from './classifyError'
 import { narrateGenerationError, type GenerationErrorAction } from './narrate'
-import {
-  GENERATION_ERROR_KINDS,
-  actionsOfKind,
-  failureActionsFor,
-  withoutTaskOfKind,
-} from '../../../electron/shared/generationFailure'
+import { GENERATION_REASONS, actionsOfKind } from '../../../electron/shared/observability/errorTaxonomy'
+import { failureActionsFor, withoutTaskOfKind } from '../../../electron/shared/generationFailureCopy'
 import { generatedMediaValidationError } from '../../../electron/assets/generatedMediaDecode'
 import { retrievalStageError } from '../../../electron/tasks/retrievalStageError'
 
@@ -26,7 +22,7 @@ function retrieveAgainLabels(): string[] {
 }
 
 /** 节点上没有任务号时这一类最终给的说明与动作（与 NodeErrorReport 同一条选法）。 */
-function withoutTask(kind: (typeof GENERATION_ERROR_KINDS)[number]) {
+function withoutTask(kind: (typeof GENERATION_REASONS)[number]) {
   const shown = failureActionsFor({ kind, ...actionsOfKind(kind) }, { isProductionRecord: false })
   return { hint: shown.hintKey ? i18n.t(shown.hintKey as 'common.ok') : narrateGenerationError(kind).hint, primary: shown.primary, secondary: shown.secondary }
 }
@@ -59,7 +55,7 @@ describe('类守门：没有任务号时，任何一类都不暗示能取回', (
   for (const lang of ['zh-CN', 'en'] as const) {
     it(`${lang} · 全部失败类别`, async () => {
       await i18n.changeLanguage(lang)
-      const offenders = GENERATION_ERROR_KINDS
+      const offenders = GENERATION_REASONS
         // 结果不明和本机占用拒绝即使没有服务商任务号也要去本机任务中心；其余类无号不暗示可取回。
         // 结果未知那一类说的就是「可能有一笔」：去任务中心核对是它的本分，不归这条管。
         .filter((kind) => kind !== 'submission-unknown' && kind !== 'local-refusal')

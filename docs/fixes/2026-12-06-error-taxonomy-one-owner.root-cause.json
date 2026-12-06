@@ -1,0 +1,210 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-06-error-taxonomy-one-owner",
+  "problem_type": "Parallel error registries and inconsistent ownership of generation attribution",
+  "symptom": "A failure could acquire its category from the generation registry, a second domain enum, or Agent message matching.",
+  "direct_cause": "Independent vocabularies and a barrel exposed unchecked copies to multiple exits.",
+  "class_root": "The transport protocol and application attribution lacked a shared, closed identity across domains.",
+  "affected_population": [
+    "Creators and assistants reading saved, structured and locally refused generation runs."
+  ],
+  "scope_paths": [
+    "electron/shared/observability/errorTaxonomy.ts",
+    "src/workbench/observability/classifyError.ts",
+    "src/workbench/observability/generationFailureActions.ts",
+    "src/workbench/production/ProductionCanvasLandingHost.tsx",
+    "electron/shared/generationFailureDetect.ts",
+    "electron/capabilityCore/generationResolveIpc.ts",
+    "electron/providerAdapter/existingConnection.ts",
+    "electron/providerAdapter/types.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskResultParse.ts"
+  ],
+  "entry_points": [
+    "Classify the creator-facing reason, choose run recovery actions and reconcile evidence across retrieval attempts."
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Nomi owns its classes, codes and presentation contract. Provider transport and persisted payloads remain compatible.",
+  "invariants": [
+    "One typed domain and reason determines the class. Five exits preserve existing language and recovery actions, including old saved failures."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/observability/errorTaxonomy.ts",
+    "tests": [
+      "electron/shared/observability/errorTaxonomy.test.ts"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2027-01-05",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationResolveIpc.ts",
+      "symbol": "GenerationResolveErrorCode"
+    },
+    {
+      "kind": "read",
+      "path": "electron/providerAdapter/existingConnection.ts",
+      "symbol": "ExistingConnectionErrorCode"
+    },
+    {
+      "kind": "read",
+      "path": "electron/providerAdapter/types.ts",
+      "symbol": "AdapterCompileFailureReason"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/observability/errorTaxonomy.ts",
+      "symbol": "GenerationResolveErrorCode"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/onboardingBridgeTypes.ts",
+      "symbol": "ExistingConnectionErrorCode"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/certificationFailureMessage.ts",
+      "symbol": "ExistingConnectionErrorCode"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/useStoryboardStrategy.ts",
+      "symbol": "GenerationResolveErrorCode"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneTrace.mts",
+      "symbol": "parseVendorErrorFromMessage"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneTraceRecorder.mts",
+      "symbol": "parseVendorErrorFromMessage"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionGenerationMaterialization.ts",
+      "symbol": "parseVendorErrorFromMessage"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailureDetect.ts",
+      "symbol": "parseVendorErrorFromMessage"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailureDetect.ts",
+      "symbol": "decideProblem"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/observability/errorTaxonomy.ts",
+      "symbol": "projectDomainProblem"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/api/generationTelemetry.ts",
+      "symbol": "parseVendorErrorFromMessage"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "parseVendorErrorFromMessage"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResultParse.ts",
+      "symbol": "formatTaskFailureMessage"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/observability/classifyError.ts",
+      "symbol": "decideProblem"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/observability/generationFailureActions.ts",
+      "symbol": "decideProblem"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/production/ProductionCanvasLandingHost.tsx",
+      "symbol": "decideProblem"
+    }
+  ],
+  "door_reduction": {
+    "before": 17,
+    "after": 19,
+    "why_not": "Saved task envelopes, IPC decoding, adapter and connection failures, generation plans and the three renderer projections still have distinct readers. They share their code declarations; the new identity projection is called by the owner."
+  },
+  "generality_proof": "Every generation reader projects the same typed transport or legacy evidence. Domain producers derive their bounded identities from the same owner.",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/observability/errorTaxonomy.ts",
+      "symbol": "decideProblem",
+      "responsibility": "Project decoded evidence into one attribution and recovery decision."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/observability/classifyError.ts",
+      "entry_point": "classifyGenerationError",
+      "disposition": "enforced",
+      "evidence": "Reads the same decision for localized narration."
+    },
+    {
+      "path": "src/workbench/observability/generationFailureActions.ts",
+      "entry_point": "generationFailureActions",
+      "disposition": "enforced",
+      "evidence": "Reads the same decision for task-aware recovery."
+    }
+  ],
+  "recurrence_of": "2026-12-01-readable-generation-failure",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "The direction check records five fixes at the prior owner and an independent raw-message classifier.",
+    "same_class_scan": [
+      "registry-map section 2 inventories 33 registries and protocol exceptions.",
+      "door-map decideGenerationFailure finds four direct generation readers including retrieval and the UI projections."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/observability/errorTaxonomy.ts",
+    "invariant": "Every stable machine code has one class and every creator-facing generation failure has one action decision.",
+    "failure_mode": "Unregistered domain codes fail typechecking; unrecognized external evidence yields a bounded unknown reason.",
+    "exception_policy": "none",
+    "strategy": "Delete the parallel registries and use the schema-derived domain types and the shared projection for every generation reader.",
+    "artifacts": [
+      "electron/shared/observability/errorTaxonomy.ts",
+      "scripts/check-error-registries.mjs"
+    ]
+  },
+  "regression_tests": [
+    "electron/shared/observability/errorTaxonomy.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/shared/observability/errorTaxonomy.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/shared/generationFailure.ts",
+      "electron/shared/generationFailureKinds.ts",
+      "src/workbench/ai/agentFailureDiagnostics.ts"
+    ],
+    "rationale": "Replace both generation owners and the unrelated Agent text classifier."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "The classification model needs no third-party runtime dependency.",
+    "exit_criteria": []
+  },
+  "migration": "Decode saved pre-marker strings and existing transport envelopes at the detection boundary. Wire codes and stored user data keep their representation.",
+  "residual_risks": [
+    "Telemetry schema and intake history are migrated by later slices."
+  ]
+}

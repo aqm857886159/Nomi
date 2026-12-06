@@ -6,7 +6,7 @@
 //
 // 归属（docs/plan/2026-11-07-shot-result-ownership.md）：运行记录是正本，每个结局按自己的运行记录号找自己那条；
 // 节点显示（status / error / progress）是从记录算出来的投影。没有「只认第一条」，被拒 / 取消不回滚快照。
-import { recoverableFailureMessage } from '../../../../electron/shared/generationFailure'
+import { recoverableFailureMessage } from '../../../../electron/shared/generationFailureDetect'
 import { textDocumentDigest } from '../runner/textGenerationDocument'
 import { computeMediaMetaPatch, resolveNodeVisualSize, type MediaDimensions } from '../nodes/nodeSizing'
 import type { GenerationCanvasNode, GenerationNodeResult, GenerationNodeRunRecord, GenerationNodeStatus, TiptapDocJson } from '../model/generationCanvasTypes'

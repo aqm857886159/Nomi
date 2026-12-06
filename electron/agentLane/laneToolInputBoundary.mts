@@ -25,7 +25,8 @@ import {
   toolArgumentsRejected,
   type LaneToolFailureShape,
 } from '../shared/agentLane/laneToolContract.js';
-import type { LaneToolOwnFailureCode, LaneToolPublicFailure } from '../shared/agentLane/laneToolFailureEnvelope.js';
+import type { LaneToolPublicFailure } from '../shared/agentLane/laneToolFailureEnvelope.js';
+import type { LaneToolOwnFailureCode } from '../shared/observability/errorTaxonomy.js';
 import { LANE_REPEATED_FAILURE_BLOCK, type LaneFailureIdentity, type LaneRepeatedFailureTracker } from './laneRepeatedFailure.mjs';
 import type { LaneToolFailureEvent } from './laneRuntimePort.js';
 

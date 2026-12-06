@@ -446,10 +446,15 @@ export type CapabilityTransportVerificationErrorCode =
  *
  * adapter 只许 `new Set([...CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES, ...自己那几个])`。
  */
-export const CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES: ReadonlySet<string> = new Set<string>([
+export const CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES = [
   ...SURFACE_PORT_WIRE_ERROR_CODE_LIST,
   ...CAPABILITY_TRANSPORT_VERIFICATION_ERROR_CODE_LIST,
-]);
+] as const;
+
+export type CapabilityTransportPublicErrorCode = (typeof CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES)[number];
+
+export const CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODE_SET: ReadonlySet<string> =
+  new Set(CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES);
 
 /**
  * `fields`：只随 `capability_input_invalid` 走——渲染层的 store 写入口拒收（存不下的方案）时，说清「哪个字段、要什么」。

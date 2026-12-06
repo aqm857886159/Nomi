@@ -1,4 +1,5 @@
-import { decideGenerationFailure } from '../../../electron/shared/generationFailure'
+import { decideProblem } from '../../../electron/shared/observability/errorTaxonomy'
+import { readGenerationFailureEvidence } from '../../../electron/shared/generationFailureDetect'
 import { describeOpaqueFailure } from '../observability/opaqueFailure'
 import { uiFailureLocale } from '../observability/classifyError'
 import { canvasOpenRuns } from '../api/taskApi'
@@ -69,7 +70,7 @@ export function ProductionCanvasLandingHost({ projectId }: { projectId: string |
       }).catch(error => {
         logRendererWarn('canvas-open-runs-recovery-failed', { projectId: project.binding.projectId }, error)
         if (disposed || !isProjectExecutionContextCurrent(project)) return
-        const failure = decideGenerationFailure({ message: describeOpaqueFailure(error), locale: uiFailureLocale() })
+        const failure = decideProblem(readGenerationFailureEvidence({ message: describeOpaqueFailure(error), locale: uiFailureLocale() }))
         if (!failure.capabilityCoreUnavailable) void resumeRecoverableProjectTasks(project)
       })
     })

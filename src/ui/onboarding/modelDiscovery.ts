@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next'
 import type { DesktopExistingConnectionSummary } from '../../desktop/onboardingBridgeTypes'
-import type { ModelListFailureKind } from '../../../electron/ai/onboarding/modelListResponse'
+import type { ModelListFailureKind } from '../../../electron/shared/observability/errorTaxonomy'
 import type { PickerModel } from './ModelPickerScreen'
 
 export type PickerDiscoveryResult = {

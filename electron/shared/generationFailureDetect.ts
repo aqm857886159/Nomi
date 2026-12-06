@@ -1,10 +1,11 @@
-// 失败原文里的各类「检测器」：看原文 / 供应商结构化字段，回答「是不是 X」。判定入口在 generationFailure.ts 的 decideGenerationFailure；
+// 失败原文里的各类「检测器」：看原文 / 供应商结构化字段，回答「是不是 X」。判定入口在 observability/errorTaxonomy.ts 的 decideProblem；
 // 这里只检测、不决定类别，也不产生任何词条文字。
-import { matchNomiErrorCode, stripNomiErrorCode } from './nomiErrorCodes'
+import { isRetrievalStageCode, matchNomiErrorCode, stripNomiErrorCode } from './nomiErrorCodes'
 import { withoutIpcInvokeWrapper } from './contracts/ipcInvokeFailure'
 import { type FailureLocale } from './generationFailureCopy'
-import { type GenerationErrorKind } from './generationFailureKinds'
-import { parseTaskFailureMessage, type VendorErrorStructuredLite } from './generationFailureWire'
+import { decideProblem, type GenerationReason } from './observability/errorTaxonomy'
+import { isReferenceFetchRefusal } from './assets/referenceFetchRefusal'
+import { confirmPublicError, parseVendorErrorFromMessage, stripVendorErrorMarker, parseTaskFailureMessage, type VendorErrorStructuredLite } from './generationFailureWire'
 
 /** 两个入口都可能拿到整页、内联标签或已截断的标签。 */
 export function containsHtmlMarkup(text: string): boolean {
@@ -108,8 +109,6 @@ export function truncateLine(value: string): string {
   return clean.length > 100 ? `${clean.slice(0, 99)}…` : clean
 }
 
-export const STRUCTURED_KINDS: readonly GenerationErrorKind[] = ['auth', 'balance', 'quota', 'network', 'server', 'input']
-
 export function detectMissingImageReference(raw: string): 'image_edit' | 'image_to_video' | null {
   if (raw.includes('图生图缺少参考图')) return 'image_edit'
   if (raw.includes('图生视频缺少参考图')) return 'image_to_video'
@@ -145,7 +144,7 @@ export function legacyEvidence(upstream: string | undefined, raw: string): strin
 }
 
 /** legacy 字符串 → 类别(老项目持久化的 node.error / 非 vendor 错误的兜底识别;文案不在这里)。`raw` 是 legacyEvidence 挑出的那段字。 */
-export function detectLegacyErrorKind(raw: string): GenerationErrorKind | null {
+export function detectLegacyErrorKind(raw: string): GenerationReason | null {
   const lower = raw.toLowerCase()
   // 输出截断（agentError.describeEmptyAgentReply 的 length 签名）最先判——它是确定性失败，
   // 落进 unknown 会给出「稍等重试」的误导（重试必再撞）。短语来自我们自己的文案，单一来源。
@@ -421,14 +420,14 @@ export function detectAssetTooLarge(raw: string): boolean {
  * 只登记**有明确类别、且各家共用**的标识码（OpenAI 兼容 / new-api 一族的 `model_not_found` 等）；没登记的码
  * 不猜——落回文案判据与状态码。加一行 = 加一个码、一条用例，不写「某某家」的分支。
  */
-const UPSTREAM_CODE_KINDS: ReadonlyArray<readonly [GenerationErrorKind, readonly string[]]> = [
+const UPSTREAM_CODE_KINDS: ReadonlyArray<readonly [GenerationReason, readonly string[]]> = [
   ['model-unavailable-upstream', ['model_not_found', 'model_not_available', 'model_unavailable', 'model_deprecated', 'model_offline', 'model_decommissioned']],
 ]
-const KIND_BY_UPSTREAM_CODE: ReadonlyMap<string, GenerationErrorKind> = new Map(
+const KIND_BY_UPSTREAM_CODE: ReadonlyMap<string, GenerationReason> = new Map(
   UPSTREAM_CODE_KINDS.flatMap(([kind, codes]) => codes.map((code) => [code, kind] as const)),
 )
 
-function upstreamCodeKind(code: string | undefined): GenerationErrorKind | null {
+function upstreamCodeKind(code: string | undefined): GenerationReason | null {
   return KIND_BY_UPSTREAM_CODE.get(String(code || '').trim().toLowerCase().replace(/[-.\s]+/g, '_')) ?? null
 }
 
@@ -537,3 +536,85 @@ export function isInLocale(text: string, locale: FailureLocale): boolean {
   const hasHan = /[㐀-鿿]/.test(text)
   return locale === 'zh-CN' ? hasHan : !hasHan
 }
+
+/**
+ * A local retrieval observation is useful until the provider has answered. Keep the raw
+ * message (including its IPC evidence) so the next reader can render it in its own locale.
+ */
+export function recoverableFailureMessage(incoming: string | undefined, ...previous: (string | undefined)[]): string | undefined {
+  if (previous.some(Boolean)) {
+    for (const message of [incoming, ...previous]) {
+      if (!message) continue
+      const structured = parseVendorErrorFromMessage(message)
+      const decision = decideProblem(readGenerationFailureEvidence({ message, locale: 'en' }, structured))
+      if (decision.providerMessage || (structured !== null && vendorAnswered(structured))) return message
+    }
+  }
+  return incoming || undefined
+}
+
+/** Admission races are not generation failures and must not replace the original Run. */
+export function isOpenGenerationRefusal(message: string, error = parseVendorErrorFromMessage(message)): boolean {
+  return error?.code === 'node_generation_in_flight'
+    || (error?.code === 'production_shot_claimed' && (error.reason === 'in_flight' || error.reason === 'needs_reconcile'))
+    || /node_generation_in_flight|production_shot_claimed:\s*(?:in_flight|needs_reconcile)/.test(message)
+}
+
+/** Decode saved text and wire evidence once. Expensive legacy detectors run only if
+ * the decision reaches them, after higher-priority structured evidence was considered. */
+export function readGenerationFailureEvidence(input: {
+  message: string
+  code?: string
+  locale: FailureLocale
+  transient?: boolean
+}, structured = parseVendorErrorFromMessage(input.message)) {
+  const { message, locale } = input
+  const full = stripVendorErrorMarker(String(message || ''))
+  const raw = full.split('\n→')[0].trim()
+  const upstream = vendorOriginatedText(structured, raw)
+  const providerMessage = cleanProviderMessage(upstream)
+  const outboundCode = matchNomiErrorCode(raw)
+  return {
+    transport: { code: structured?.code, reason: structured?.reason, category: structured?.category },
+    raw, outboundCode, providerMessage,
+    transient: input.transient,
+    hasUpstream: Boolean(upstream),
+    publicCode: confirmPublicError(input.code, message).code,
+    get displayRaw() { return stripNomiErrorCode(raw) },
+    get fullDisplayRaw() { return stripNomiErrorCode(full) },
+    get localReason() { return withoutIpcInvokeWrapper(raw) },
+    get localDetail() { return stripNomiErrorCode(raw.split('\n')[0]) },
+    get assetHint() {
+      return outboundCode && raw.includes('\n') ? stripNomiErrorCode(withoutIpcInvokeWrapper(raw.split('\n')[0])) : undefined
+    },
+    retrievalStage: isRetrievalStageCode(outboundCode),
+    get missingImageReference() { return detectMissingImageReference(raw) },
+    get modelRetired() { return detectModelRetired(raw) },
+    get modelKindMismatch() { return detectModelKindMismatch(raw) },
+    get noTextBrain() { return detectNoTextBrain(raw) },
+    get accountGate() { return detectAccountGate(upstream, raw) },
+    get modelUnavailable() { return detectModelUnavailableUpstream(structured?.upstreamCode, upstream, raw) },
+    get modelNotOpen() { return detectModelNotOpen(upstream, raw) },
+    get imageRouteDisabled() { return detectImageRouteDisabled(upstream, raw) },
+    get balance() { return detectBalance(upstream, raw) },
+    get contextLengthExceeded() { return detectContextLengthExceeded(structured?.upstreamCode, upstream) },
+    get assetTooLarge() { return detectAssetTooLarge(raw) },
+    get assetUploadFailed() { return detectAssetUploadFailed(raw) },
+    get referenceUnfetchable() {
+      return isReferenceFetchRefusal({ upstreamCode: structured?.upstreamCode, text: `${upstream ?? ''}\n${raw}` })
+    },
+    get moderated() { return detectContentModerationTarget(upstream, raw, structured?.upstreamCode) },
+    get openRefusal() { return isOpenGenerationRefusal(message, structured) },
+    get storyboardChanged() { return /generation_input_changed|storyboard_content_conflict|Storyboard target changed/.test(raw) },
+    get webMediaDownloadFailed() { return raw.includes('网页媒体下载失败') },
+    get legacyKind() { return detectLegacyErrorKind(legacyEvidence(upstream, raw)) },
+    get unknownParams() { return unknownCopyParams(structured) },
+    get readableDetail() {
+      const text = upstream ? providerMessage : extractReadableErrorLine(raw)
+      if (!text || isTechnicalErrorLine(text)) return undefined
+      return { text, title: !upstream || isInLocale(text, locale) ? truncateLine(text) : undefined }
+    },
+  }
+}
+
+export type GenerationFailureEvidence = ReturnType<typeof readGenerationFailureEvidence>

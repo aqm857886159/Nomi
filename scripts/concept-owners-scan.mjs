@@ -504,18 +504,18 @@ export function findShotJobSelections({ files, read }) {
 
 // ─── 失败判定旁路（diagnostics.generation-failure-decision）─────────────────────
 export const FAILURE_DECISION_OWNER_FILES = new Set([
-  'electron/shared/generationFailure.ts', 'electron/shared/generationFailureKinds.ts',
+  'electron/shared/observability/errorTaxonomy.ts',
   'electron/shared/generationFailureWire.ts', 'electron/shared/generationFailureDetect.ts',
   'electron/shared/generationFailureCopy.ts',
 ])
 const FAILURE_FAMILY = new Set([
-  'classifyGenerationError', 'GenerationErrorReport', 'GenerationErrorKind', 'GenerationErrorAction',
-  'decideGenerationFailure', 'GenerationFailureDecision', 'projectGenerationFailure', 'failureActionsFor',
+  'classifyGenerationError', 'GenerationErrorReport', 'GenerationErrorAction',
+  'decideProblem', 'NomiProblemDetails', 'projectGenerationFailure', 'failureActionsFor',
   'narrateGenerationError', 'buildToolErrorOutcome', 'confirmPublicError', 'generationFailureActions',
 ])
-const FAILURE_FIELDS = new Set(['kind', 'errorCode', 'publicCode', 'primary', 'secondary', 'vendorSide'])
+const FAILURE_FIELDS = new Set(['kind', 'code', 'class', 'errorCode', 'publicCode', 'primary', 'secondary', 'vendorSide'])
 const FAILURE_COPY_FIELDS = new Set([...FAILURE_FIELDS, 'reason', 'hint', 'key', 'recoveryActions', 'nextActions'])
-const FAILURE_PRODUCERS = new Set(['decideGenerationFailure', 'classifyGenerationError', 'projectGenerationFailure', 'buildToolErrorOutcome', 'confirmPublicError', 'failureActionsFor', 'generationFailureActions'])
+const FAILURE_PRODUCERS = new Set(['decideProblem', 'classifyGenerationError', 'projectGenerationFailure', 'buildToolErrorOutcome', 'confirmPublicError', 'failureActionsFor', 'generationFailureActions'])
 const RAW_NAME = /(?:message|raw|msg|text|stderr)$/i
 const RAW_METHODS = new Set(['includes', 'indexOf', 'startsWith', 'endsWith', 'match', 'matchAll', 'test', 'search', 'exec'])
 const EQUALITY = new Set([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken])
@@ -537,7 +537,7 @@ export function findFailureDecisionBypass({ files, read }) {
       useCaseSensitiveFileNames: () => true, getNewLine: () => '\n' }
     const checker = ts.createProgram([rel], { noResolve: true, noLib: true }, host).getTypeChecker()
     const producers = new Set(FAILURE_PRODUCERS)
-    const decisionTypes = new Set(['GenerationFailureDecision', 'GenerationErrorReport'])
+    const decisionTypes = new Set(['NomiProblemDetails', 'GenerationErrorReport'])
     let family = false
     const findFamily = (node) => {
       if (ts.isIdentifier(node) && FAILURE_FAMILY.has(node.text)) family = true
@@ -662,7 +662,7 @@ export function findFailureDecisionBypass({ files, read }) {
           if (origin) report(origin, 'raw-judgment-to-decision')
         }
       }
-      if (family && ts.isCallExpression(node) && ['classifyGenerationError', 'decideGenerationFailure'].includes(callee(node.expression))) {
+      if (family && ts.isCallExpression(node) && ['classifyGenerationError', 'decideProblem'].includes(callee(node.expression))) {
         const first = node.arguments[0] && unwrapExpression(node.arguments[0])
         const message = first && ts.isObjectLiteralExpression(first)
           ? first.properties.find((p) => ts.isPropertyAssignment(p) && p.name.getText(source) === 'message')?.initializer : first

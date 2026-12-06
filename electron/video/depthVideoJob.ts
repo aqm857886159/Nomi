@@ -33,7 +33,8 @@ import {
   type VideoDepthProcessingPlan,
 } from "../shared/canvas/videoDepth";
 import { VIDEO_DEPTH_MODEL_MANIFEST, videoDepthRequiredAssets } from "../shared/canvas/videoDepthModels";
-import type { VideoDepthErrorCode, VideoDepthMainOwnedPhase } from "../shared/canvas/videoDepthRun";
+import type { VideoDepthMainOwnedPhase } from "../shared/canvas/videoDepthRun";
+import type { VideoDepthErrorCode } from "../shared/observability/errorTaxonomy";
 import { ensureVideoDepthModels, pendingVideoDepthDownloadBytes } from "./depthVideoModelCache";
 import {
   buildExtractFramesArgs,

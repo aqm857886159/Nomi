@@ -4,13 +4,10 @@ import type { Rectangle } from "electron";
 import path from "node:path";
 import { BROWSER_MEDIA_MAX_BYTES } from "./browserMediaValidation";
 import type { BrowserResourceCaptureRectPayload, BrowserViewRecord } from "../core/browserViewTypes";
-import {
-  captureError,
-  captureErrorCode,
-  type BrowserCaptureErrorCode,
-} from "../../shared/contracts/browserCaptureError";
+import { captureError, captureErrorCode } from "../../shared/contracts/browserCaptureError";
+import type { BrowserCaptureErrorCode } from "../../shared/observability/errorTaxonomy";
 
-export { captureError, captureErrorCode, type BrowserCaptureErrorCode };
+export { captureError, captureErrorCode };
 
 /** 把下载层抛出的原始错误归类成错误码（importBrowserMedia 汇合点统一包装）。 */
 export function classifyDownloadError(reason: string): BrowserCaptureErrorCode {

@@ -1,11 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { shell } from "electron";
-import {
-  PROJECT_TRASH_FAILED_ERROR_NAME,
-  projectTrashFailedMessage,
-  type ProjectTrashFailureReason,
-} from "../shared/projectDeleteIntent";
+import { PROJECT_TRASH_FAILED_ERROR_NAME, projectTrashFailedMessage } from "../shared/projectDeleteIntent";
+import type { ProjectTrashFailureReason } from "../shared/observability/errorTaxonomy";
 
 /**
  * 把一个项目文件夹移进系统回收站——删项目文件夹的**唯一做法**（⑭，用户 2026-10-22 拍板；

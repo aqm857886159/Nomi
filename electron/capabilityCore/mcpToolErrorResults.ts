@@ -1,5 +1,5 @@
 import type { ResultLocale } from './mcpToolResults'
-import { confirmPublicError } from '../shared/generationFailure'
+import { confirmPublicError } from '../shared/generationFailureWire'
 import { GENERATION_INPUT_INVALID_CODE } from '../shared/agentCapabilities/admissionRejectionHints'
 import { toolErrorHint, toolUserActionHint } from '../shared/generationFailureCopy'
 import {

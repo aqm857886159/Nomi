@@ -5,7 +5,8 @@ import {
   createGenerationPlanningHandler,
   createInMemoryGenerationOperationStore,
 } from "./mcpGenerationTools";
-import { SEEDANCE_2_5_APIMART_ARCHETYPE, GenerationResolveErrorCode } from "../shared/videoCapabilities";
+import { SEEDANCE_2_5_APIMART_ARCHETYPE } from "../shared/videoCapabilities";
+import { GenerationResolveErrorCode } from "../shared/observability/errorTaxonomy";
 import { PROJECT_LEASE_ALGORITHM, PROJECT_LEASE_AUDIENCE, PROJECT_LEASE_VERSION, type ProjectLeaseV2 } from "./projectLease";
 import {
   GenerationResolveError,

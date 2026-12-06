@@ -15,7 +15,9 @@ import { normalizeProviderErrorText } from '../../electron/agentLane/laneProvide
 import type { LaneProjection, LaneRetry } from '../../electron/shared/agentLane/laneContracts.js';
 import { LANE_READ_TOOL_TIMEOUT_MS } from '../../electron/shared/agentLane/laneToolContract.js';
 import { createLaneFixture, FIXTURE_DESCRIBE, mustConfirm, readFixtureNativeEntries } from './laneFixture.mjs';
-import { decideGenerationFailure, parseVendorErrorFromMessage } from '../../electron/shared/generationFailure.js';
+import { decideProblem } from '../../electron/shared/observability/errorTaxonomy.js';
+import { readGenerationFailureEvidence } from '../../electron/shared/generationFailureDetect.js';
+import { parseVendorErrorFromMessage } from '../../electron/shared/generationFailureWire.js';
 import { isContextOverflow, isRetryableAssistantError, type AssistantMessage } from '@earendil-works/pi-ai';
 import { LANE_OUTPUT_TRUNCATED_DIAGNOSTIC, laneAssistantFaultOf } from '../../electron/shared/agentLane/laneAssistantFault.js';
 
@@ -193,7 +195,7 @@ test('G-12 · a 5xx whose body carries a balance code is not retried three times
 
 test('G-12 · a 5xx that only says “balance” in words, with no code, is retried like any 5xx', async (t) => {
   // 带 HTTP 结构的失败不再读正文认余额（协调 11-22 定 A）：这种「500 + 只有文字」的形状是手编的、没见过真样本，
-  // 多重试 3 次也不花钱。渲染层 `generationFailure.ts:208` 的 detectBalance 仍会按文字把这一行说成余额不足——
+  // 多重试 3 次也不花钱。渲染层 `generationFailureDetect.ts` 的 detectBalance 仍会按文字把这一行说成余额不足——
   // 两处口径不一，残留挂 S7、和那处文字判读同一刀删（docs/plan/2026-11-22-gen-chain-s4.md）。
   const fixture = await createLaneFixture(t, [
     { type: 'error', status: 500, message: '账户余额不足，请充值后重试' },
@@ -288,7 +290,7 @@ test('S4 #16 · a 403 balance code whose amount happens to contain “500” is 
   const errors = errorParts(lane.projection());
   assert.equal(errors.length, 1);
   assert.equal(parseVendorErrorFromMessage(errors[0]!.text)?.category, 'balance');
-  assert.equal(decideGenerationFailure({ message: errors[0]!.text, locale: 'zh-CN' }).kind, 'balance',
+  assert.equal(decideProblem(readGenerationFailureEvidence({ message: errors[0]!.text, locale: 'zh-CN' })).kind, 'balance',
     'the one decision the panel reads says balance, not “API Key invalid”');
 });
 
@@ -309,7 +311,7 @@ test('S4 #13a · a 429 whose type is insufficient_quota is balance and is sent o
   assert.equal(fixture.http.requests.length, 1);
   const text = errorParts(lane.projection())[0]!.text;
   assert.deepEqual([parseVendorErrorFromMessage(text)?.category, parseVendorErrorFromMessage(text)?.retryable], ['balance', false]);
-  assert.equal(decideGenerationFailure({ message: text, locale: 'zh-CN' }).kind, 'balance');
+  assert.equal(decideProblem(readGenerationFailureEvidence({ message: text, locale: 'zh-CN' })).kind, 'balance');
 });
 
 test('S4 #18 阳性对照 · a 429 rate_limit_error is still throttling and is still retried', async (t) => {

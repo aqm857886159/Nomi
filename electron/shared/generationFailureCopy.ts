@@ -1,7 +1,7 @@
-// 失败的**词条数据**（纯数据，无 i18n、无 React、无桌面桥）：判定在 generationFailure.ts 一处做，这里只放
-// 「这个码对外部助手说什么、能做什么」与「任务失败兜底句」两样。界面（画布 / 分镜 / 任务中心 / 内置助手）的原因与说明词条
-// 仍在 src/i18n 的 generationCommon（共享层只返回键，不搬）。
+// 展示 errorTaxonomy 决定的失败原因。外部助手使用闭合码的恢复建议；界面根据任务来源选择动作和 i18n 词条。
 import { ADMISSION_REJECTION_HINTS, GENERATION_INPUT_INVALID_CODE, GENERATION_INPUT_INVALID_HINT } from "./agentCapabilities/admissionRejectionHints";
+
+import { isToolHintCode, type GenerationErrorAction, type GenerationReason, type NomiProblemDetails, type ToolHintCode } from "./observability/errorTaxonomy";
 
 export type FailureLocale = "zh-CN" | "en";
 
@@ -12,7 +12,7 @@ export const TASK_FAILED_FALLBACK: Readonly<Record<FailureLocale, string>> = {
 };
 
 /** 外部助手（MCP）的公开错误码：已知错误码 → 人话原因 + 恢复动作（只登记确证的码，不编造；未知码原样透传）。 */
-const TOOL_ERROR_HINT: Record<string, { zh: string; en: string; recover: ReadonlyArray<{ zh: string; en: string }> }> = {
+const TOOL_ERROR_HINT: Record<ToolHintCode, { zh: string; en: string; recover: ReadonlyArray<{ zh: string; en: string }> }> = {
   node_not_found: {
     zh: '目标画布节点已不存在或不在当前项目',
     en: 'The target canvas node is missing from the current project',
@@ -151,13 +151,50 @@ const TOOL_USER_ACTION_HINT: Record<string, { action: string; zh: string; en: st
   lease_revoked: { action: 'reselect_project', zh: '项目连接已撤销，请重新选择当前项目。', en: 'The project connection was revoked; select the current project again.' },
 }
 
-// 码清单仅供共享判定和共享层快照测试；出口只能按确证码取投影。
-export const TOOL_ERROR_CODES: readonly string[] = Object.keys(TOOL_ERROR_HINT)
-
 export function toolErrorHint(code: string) {
-  return Object.prototype.hasOwnProperty.call(TOOL_ERROR_HINT, code) ? TOOL_ERROR_HINT[code] : undefined
+  return isToolHintCode(code) ? TOOL_ERROR_HINT[code] : undefined
 }
 
 export function toolUserActionHint(code: string) {
   return Object.prototype.hasOwnProperty.call(TOOL_USER_ACTION_HINT, code) ? TOOL_USER_ACTION_HINT[code] : undefined
+}
+
+/**
+ * 没有可以再查的任务时（2026-10-28）：同步供应商把结果放在创建请求的那一次回答里，Nomi 本机没能把它落进项目——
+ * 节点上没有任务号，结果地址也只在那一次回答里，再取一次无从谈起。默认动作 / 说明会把人领去「重新取回」的那几类，
+ * 这里给不暗示能取回的那一版：动作按「有没有任务号」选（主动作重试 = 重新生成），说明换成 hintWithoutTask 词条。
+ * 不在表里的类照默认。守门：narrateWithoutTask.test 遍历全部类别。
+ */
+const WITHOUT_TASK_BY_KIND: Readonly<Partial<Record<GenerationReason, Pick<NomiProblemDetails, 'primary' | 'secondary'> & { hintKey: string }>>> = {
+  'retrieval-incomplete': { primary: 'retry', secondary: null, hintKey: 'generationCommon.observability.error.retrievalIncomplete.hintWithoutTask' },
+  'output-retrieval-failed': { primary: 'retry', secondary: null, hintKey: 'generationCommon.observability.error.retrievalIncomplete.hintWithoutTask' },
+}
+
+/** 这一类失败在「没有可以再查的任务」时的说明键与动作；`null` = 照默认。 */
+export function withoutTaskOfKind(kind: GenerationReason): { hintKey: string; primary: GenerationErrorAction; secondary: GenerationErrorAction | null } | null {
+  const entry = WITHOUT_TASK_BY_KIND[kind]
+  return entry ? { hintKey: entry.hintKey, primary: entry.primary, secondary: entry.secondary } : null
+}
+
+export type FailureRunFacts = Readonly<{ taskId?: string; productionRunId?: string; isProductionRecord: boolean }>
+
+/**
+ * 三个制作页面和任务中心读同一个「失败动作」判据：任务来源决定动作。
+ * 没有可再查的任务（无任务号、也不是制作记录）→ 用无任务那一版；有任务号且不是制作 Run → 把「去任务面板」换成「去重新取回」。
+ */
+export function failureActionsFor(
+  decision: Pick<NomiProblemDetails, 'kind' | 'primary' | 'secondary'>,
+  run?: FailureRunFacts,
+): { primary: GenerationErrorAction; secondary: GenerationErrorAction | null; hintKey: string | null; canRetry: boolean } {
+  const hasTask = Boolean(run?.taskId?.trim())
+  const withoutTask = decision.primary !== 'release-regenerate' && !hasTask && !run?.isProductionRecord
+    ? withoutTaskOfKind(decision.kind) : null
+  const primary = withoutTask?.primary ?? decision.primary
+  const secondary = withoutTask ? withoutTask.secondary : decision.secondary
+  return {
+    primary: primary === 'view-task' && hasTask && !run?.productionRunId ? 'open-recoverable' : primary,
+    secondary,
+    hintKey: withoutTask?.hintKey ?? null,
+    canRetry: primary === 'retry' || secondary === 'retry',
+  }
 }

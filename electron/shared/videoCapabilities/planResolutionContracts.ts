@@ -40,17 +40,3 @@ export type GenerationResolvePlanValue = {
 export type GenerationResolvePlanEnvelope =
   | { ok: true; value: GenerationResolvePlanValue }
   | { ok: false; error: { code: string; message: string } };
-
-/** 信封错误码（稳定字符串；渲染层按 code 映射 i18n 文案，message 只作开发者兜底）。 */
-export const GenerationResolveErrorCode = {
-  /** 请求形状非法（projectId/shot 缺失、非数组等）。 */
-  InputInvalid: "generation_input_invalid",
-  /** 当前没有打开项目，或请求的 projectId 与 committed selection 不一致（切了项目/旧标签页）。 */
-  ProjectStale: "project_binding_stale",
-  /** 能力核未启动 / planning seam 未装配。 */
-  CoreUnavailable: "generation_core_unavailable",
-  /** seam 返回形状异常（防御性；正常不应发生）。 */
-  InvalidResult: "generation_resolve_invalid_result",
-  /** 其它未分类失败（携带原始 code 时优先用原始 code）。 */
-  Failed: "generation_resolve_failed",
-} as const;

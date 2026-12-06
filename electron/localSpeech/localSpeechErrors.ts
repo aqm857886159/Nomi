@@ -11,19 +11,8 @@
  *  · `retryable` 与「能不能改用云端」是两件事：任何一条都能改用云端（那是另一个 provider），
  *    但只有网络类适合原地重试。**不许**任何一条在代码里自动切云端——那是静默兜底（P1）。
  */
+import type { LocalSpeechFailureReason } from "../shared/observability/errorTaxonomy";
 import { desktopT } from "../i18n";
-
-export type LocalSpeechFailureReason =
-  | "unsupported-platform"
-  | "download-failed"
-  | "checksum-mismatch"
-  | "disk-full"
-  | "extract-failed"
-  | "engine-start-failed"
-  | "chunk-failed"
-  | "empty-result"
-  | "audio-unreadable"
-  | "cancelled";
 
 export class LocalSpeechError extends Error {
   readonly reason: LocalSpeechFailureReason;
