@@ -614,7 +614,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/en/skills</loc>
-    <lastmod>2026-11-09</lastmod>
+    <lastmod>2026-12-06</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills" />
@@ -773,6 +773,15 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-restore-image" />
     <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-restore-image" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-restore-image" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/en/skills/director-3dbox</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/director-3dbox" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/director-3dbox" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/director-3dbox" />
   </url>
   <url>
     <loc>https://nomiaqm.com/en/skills/director-action</loc>
@@ -1541,7 +1550,7 @@
   </url>
   <url>
     <loc>https://nomiaqm.com/skills</loc>
-    <lastmod>2026-11-09</lastmod>
+    <lastmod>2026-12-06</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills" />
@@ -1700,6 +1709,15 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-restore-image" />
     <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-restore-image" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-restore-image" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/skills/director-3dbox</loc>
+    <lastmod>2026-12-06</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/director-3dbox" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/director-3dbox" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/director-3dbox" />
   </url>
   <url>
     <loc>https://nomiaqm.com/skills/director-action</loc>
