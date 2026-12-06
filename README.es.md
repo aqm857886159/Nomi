@@ -86,7 +86,8 @@ Cada pantalla del video es la interfaz real de Nomi, y todas las imágenes y cli
 
 Describe el video que quieres crear. El agente lee tu lienzo, divide la historia en planos, genera los fotogramas clave, los convierte en video y organiza la línea de tiempo. Todo lo que crea aparece en el lienzo para que puedas verlo y modificarlo.
 
-Tú decides cuánto pregunta: **Ask each step** (preguntar en cada paso), **Auto-edit** (edición automática; la generación de pago sigue pidiendo confirmación) o **Full auto** (totalmente automático).
+- **Ask first** (Predeterminado. El agente hace directamente los cambios que puedes deshacer, como reescribir texto o colocar nodos. Antes de generar contenido o de realizar una acción irreversible, espera tu confirmación.)
+- **Auto-run** (La generación empieza de inmediato. Si un mismo plano falla varias veces o una generación queda fuera del plan, el agente se detiene y te pregunta. Siempre pide confirmación para las acciones irreversibles. Puedes pulsar Detener en cualquier momento. Al generar a partir del guion gráfico de tu documento, pide confirmación una vez por lote.)
 
 ### Dirige cada plano
 

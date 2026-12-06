@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { tagAttributes } from '../../scripts/marketing/html-scan.mjs'
 import { shared } from '../../scripts/marketing/content.mjs'
 
 // 官网首页 + 快速上手 + README 的静态合同。
@@ -91,6 +92,13 @@ expect(en.includes('Pro-grade AI video.') && en.includes('Models at their real p
 expect(!zh.includes('把 AI 视频的成本') && !en.includes('Bring the cost of AI video'), 'old cost claim is removed')
 
 for (const html of [zh, en]) {
+  const fontStyles = (markup) => tagAttributes(markup, 'link').filter((link) =>
+    link.rel === 'stylesheet' && link.href.startsWith('https://fonts.googleapis.com/css2?'))
+  const noScript = html.match(/<noscript>(<link [^>]+>)<\/noscript>/)?.[1] ?? ''
+  const [fallback] = fontStyles(noScript)
+  const styles = fontStyles(html.replace(noScript, ''))
+  expect(styles.length === 1 && styles[0].media === 'print' && styles[0].onload?.includes("this.media='all'"), 'screen rendering can proceed while the font stylesheet loads')
+  expect(fallback?.href === styles[0].href && !fallback.media, 'no-JS visitors receive the same font stylesheet')
   for (const section of ['price', 'features', 'open', 'community']) {
     expect(html.includes(`id="${section}"`), `${section} section exists in both locales`)
   }
@@ -111,6 +119,7 @@ for (const html of [zh, en]) {
   for (const [, start, end, src, poster] of segments) {
     expect(Number(start) < Number(end) && Number(end) <= 90, `segment ${start}-${end} lies inside the 90-second film`)
     expect(src === `${film}#t=${start},${end}`, `segment ${start}-${end} plays its own seconds of the one film`)
+    expect(poster.endsWith('.webp'), `segment ${start}-${end} serves a WebP still`)
     expect(fs.existsSync(path.join(root, 'marketing', poster)), `segment poster ${poster} exists`)
   }
 

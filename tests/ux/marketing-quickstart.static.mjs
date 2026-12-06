@@ -19,6 +19,7 @@ const contentTypes = new Map([
   ['.svg', 'image/svg+xml'],
   ['.png', 'image/png'],
   ['.jpg', 'image/jpeg'],
+  ['.webp', 'image/webp'],
   ['.jpeg', 'image/jpeg'],
   ['.gif', 'image/gif'],
   ['.mp4', 'video/mp4'],
@@ -49,6 +50,11 @@ async function auditViewport(browser, target, name, viewport) {
   const page = await browser.newPage({ viewport })
   await page.goto(target.url)
   await page.waitForLoadState('networkidle')
+  for (const image of await page.locator('.step img').all()) {
+    await image.scrollIntoViewIfNeeded()
+    await image.evaluate((element) => element.decode())
+  }
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
   await page.screenshot({ path: path.join(shotsDir, `quickstart-${target.name}-${name}.png`), fullPage: true })
 
   const result = await page.evaluate(() => {

@@ -375,7 +375,76 @@ export function briefCapabilityHints(text, { root = REPO_ROOT, registries = null
   return `【动手前自动发现 · 已有主人与现成库（按任务范围 ${primary}${paths.length > 1 ? ` 等 ${paths.length} 处` : ''}）】\n${index.text}`
 }
 
-function main() {
+function isImpactHub(mod) {
+  return /(?:Store|\/(?:store|index|barrel))\.[^.]+$/.test(mod.source)
+    || (mod.dependencies.length > 0 && mod.dependencies.every((edge) => edge.dependencyTypes.includes('export')))
+}
+
+// 直接上游包含类型消费者；有界遍历只沿运行时依赖。
+export function upstreamImpact(modules, depth = 2) {
+  const bySource = new Map(modules.map((mod) => [mod.source, mod]))
+  const roots = modules.filter((mod) => mod.matchesReaches)
+  const direct = new Set(roots.flatMap((mod) => mod.dependents))
+  let frontier = roots
+  const visited = new Set(roots.map((mod) => mod.source))
+  const runtime = new Set()
+  for (let hop = 0; hop < depth && frontier.length; hop++) {
+    const next = []
+    for (const mod of frontier) {
+      if (hop > 0 && isImpactHub(mod)) continue
+      for (const source of mod.dependents) {
+        if (visited.has(source)) continue
+        const upstream = bySource.get(source)
+        if (!upstream?.dependencies.some((edge) => edge.resolved === mod.source && !edge.dependencyTypes.includes('type-only'))) continue
+        visited.add(source)
+        runtime.add(source)
+        next.push(upstream)
+      }
+    }
+    frontier = next
+  }
+  return { direct, runtime }
+}
+
+export async function briefImpactSummary(text) {
+  const scope = briefSection(text.replace(/```[\s\S]*?```/g, ''), '范围|scope|只许改|只改|仅改')
+    .split(/(?:不在范围|范围外|不碰(?:清单)?|停点|do not touch)[ \t]*(?:[：:]|$)/im, 1)[0]
+    .replaceAll(`${REPO_ROOT}/`, '')
+  const paths = scope.match(/(?<![\w./-])(?:\.\/)?(?:src|electron)\/(?:[\w@.-]+\/)*[\w@.-]+\.(?:[cm]?[jt]s|[jt]sx)(?![\w/-]|\.\w)/g) ?? []
+  const targets = [...new Set(paths.map((file) => file.replace(/^\.\//, '')))].filter((file) => !file.split('/').includes('..') && !/\.(?:test|spec|e2e)\./.test(file))
+  if (!targets.length) return ''
+
+  const { cruiseProjectGraph } = await import('./check-boundaries.mjs')
+  const reaches = `^(?:${targets.map((file) => file.replaceAll('.', '\\.')).join('|')})$`
+  const { modules } = await cruiseProjectGraph({ reaches, validate: false })
+  const { doorsForTargets } = await import('./door-map.mjs')
+  return formatImpactSummary(targets.length, modules, doorsForTargets(targets))
+}
+
+export function formatImpactSummary(targetCount, modules, doors) {
+  const { direct, runtime } = upstreamImpact(modules)
+  const writes = doors.filter((door) => door.kind === 'write').length
+  const rows = new Map([...direct].sort().map((source) => [source, ['直接上游']]))
+  for (const { kind, path: source, symbol } of doors) {
+    if (!rows.has(source)) rows.set(source, [])
+    rows.get(source).push(`${kind} ${symbol}`)
+  }
+  for (const source of [...runtime].sort()) {
+    if (!rows.has(source)) rows.set(source, ['间接上游'])
+  }
+
+  let summary = `【派工影响面】目标 ${targetCount} 个 · 直接上游 ${direct.size} 个 · 两跳内运行时上游 ${runtime.size} 个 · 读门 ${doors.length - writes} 扇 · 写门 ${writes} 扇`
+  const entries = [...rows]
+  for (const [index, [source, labels]] of entries.entries()) {
+    const row = `\n${source}  ${labels.join(' · ')}`
+    const omitted = `\n… 省略 ${entries.length - index} 个文件`
+    if (Buffer.byteLength(summary + row + omitted + '\n') > 1500) return summary + omitted
+    summary += row
+  }
+  return summary
+}
+
+async function main() {
   const file = process.argv[2]
   if (!file || !fs.existsSync(file)) { console.error('用法：node scripts/check-dispatch-brief.mjs <任务书.md>'); return 2 }
   const text = fs.readFileSync(file, 'utf8')
@@ -388,8 +457,12 @@ function main() {
   }
   const hints = briefCapabilityHints(text)
   if (hints) console.log(hints)
+  const impact = await briefImpactSummary(text)
+  if (impact) console.log(impact)
   console.log('派工书检查：范围、不碰清单、停点、删不删、调用方、删除范围齐全，第 3 轮复盘、模型可见工具清单、目标合同、热点方向检查与设计系统引用检查通过。')
   return 0
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(main())
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().then((code) => { process.exitCode = code })
+}

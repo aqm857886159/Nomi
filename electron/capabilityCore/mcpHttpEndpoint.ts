@@ -3,6 +3,7 @@
 //
 // 只放名字、地址、身份头的形状和那份端点文件的读写；不放协议，也不放领域。
 // 必须保持 electron-free：转发口跑在裸 Node 上（同 mcpNodeLauncher 的约束）。
+import { isE2eModeEnabled } from '../shared/productionRunE2eFixtureGate'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -45,7 +46,7 @@ export function resolveMcpHttpPort(env: NodeJS.ProcessEnv = process.env): number
     const port = Number(explicit)
     return Number.isInteger(port) && port >= 0 && port <= 65535 ? port : null
   }
-  if (env.NOMI_E2E === '1' || String(env.NOMI_CAPABILITY_DIR ?? '').trim()) return null
+  if (isE2eModeEnabled(env) || String(env.NOMI_CAPABILITY_DIR ?? '').trim()) return null
   return MCP_HTTP_DEFAULT_PORT
 }
 

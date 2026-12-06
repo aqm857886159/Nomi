@@ -1,3 +1,4 @@
+import { isE2eModeEnabled, isE2eMultiInstanceAllowed } from "./shared/productionRunE2eFixtureGate";
 import { app, BrowserWindow, dialog, ipcMain, powerMonitor, protocol, session, shell } from "electron";
 import MIN_WINDOW_SIZE from "./shared/mainWindowSize.json";
 import { mainWindowWebPreferences } from "./mainWindowWebPreferences";
@@ -103,7 +104,7 @@ if (configuredUserDataDir) {
   app.setPath("logs", path.join(configuredUserDataDir, "logs"));
 }
 const launchMode = classifyProcessLaunch();
-const allowE2eMultiInstance = process.env.NOMI_E2E_ALLOW_MULTI_INSTANCE === "1";
+const allowE2eMultiInstance = isE2eMultiInstanceAllowed();
 // 统一启动守卫（#1629 / #1754）：
 //   · unexpected-helper-main（macOS Nomi Helper 无 MCP 参数误入 main.js）：先藏 Dock、写一条脱敏日志，
 //     经 quitTeardown#exitBeforeBoot 立刻退出，绝不抢单实例锁、绝不进 app.whenReady 开窗或起能力核；
@@ -320,7 +321,7 @@ installMainWindowOwner({
   onWindowReady: () => flushPendingProductionDeepLink(),
   isBusy: isProductionWorkBusy,
   isBackgroundLaunch,
-  allowRelaunch: process.env.NOMI_E2E !== "1",
+  allowRelaunch: !isE2eModeEnabled(),
   platform: process.platform,
 });
 
@@ -564,7 +565,7 @@ function registerIpc(): void {
   startAutoUpdateCheck();
   setEventLogSecretsProvider(catalogSecretsProvider);
 }
-const SKIP_CROSS_ORIGIN_ISOLATION = process.env.NOMI_E2E === "1";
+const SKIP_CROSS_ORIGIN_ISOLATION = isE2eModeEnabled();
 const SKIP_CROSS_ORIGIN_ISOLATION_FOR_WINDOWS_FRAMELESS = process.platform === "win32";
 
 if (hasSingleInstanceLock)

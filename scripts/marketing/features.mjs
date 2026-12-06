@@ -1,20 +1,23 @@
 // 功能介绍页（/features）：按创作顺序讲 Nomi 能干完哪些活。每块一张真实界面图、三件具体能做的事、一个去深处的链接。
 // 只写已经能用的能力；做不到的照实写（对口型）。截图集中在 FEATURE_SHOTS，界面大改后在这一处换。
-import { contentByLocale } from './content.mjs'
+import { agentPermissions } from './agent-permissions.mjs'
+import { contentByLocale, promoStill } from './content.mjs'
 import { libraryPaths } from './library/data.mjs'
 import { renderDownloadBand, renderLibraryHero } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
 import { buildMetadata } from './metadata.mjs'
 import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } from './shell.mjs'
 
+const { 'zh-CN': zhPermissions, en: enPermissions } = agentPermissions
+
 /** 每块能力用哪张真实界面图（0.22 宣传片静帧与 2026-08-17 的界面截图）。 */
 const FEATURE_SHOTS = {
-  agent: { src: '/assets/promo-0.22/still-agent.jpg', width: 1920, height: 1080 },
-  autonomy: { src: '/assets/promo-0.22/still-charge.jpg', width: 1920, height: 1080 },
-  storyboard: { src: '/assets/promo-0.22/still-storyboard.jpg', width: 1920, height: 1080 },
+  agent: { src: promoStill('agent'), width: 1920, height: 1080 },
+  autonomy: { src: promoStill('charge'), width: 1920, height: 1080 },
+  storyboard: { src: promoStill('storyboard'), width: 1920, height: 1080 },
   canvas: { src: '/assets/screen-canvas-2026-08-17.png', width: 3200, height: 1722 },
-  director: { src: '/assets/promo-0.22/still-director.jpg', width: 1920, height: 1080 },
-  models: { src: '/assets/promo-0.22/still-model.jpg', width: 1920, height: 1080 },
+  director: { src: promoStill('director'), width: 1920, height: 1080 },
+  models: { src: promoStill('model'), width: 1920, height: 1080 },
   timeline: { src: '/assets/screen-timeline-2026-08-17.png', width: 3200, height: 1722 },
 }
 
@@ -33,7 +36,7 @@ const zhCN = {
   more: '详细了解',
   items: [
     { id: 'agent', kicker: 'Agent', title: '说一句，它就开始干活', body: '用大白话说你想拍什么。Agent 会读你的画布，把故事拆成镜头、出关键帧、做成视频、排进时间轴。它做的每一样东西都落在画布上，看得见，也随时能改。', points: ['读得懂画布上已经有什么，接着往下做', '拆镜头、写提示词、出图出视频、排时间轴一条龙', '背后有一套导演和编剧技能，拆镜头有章法'], link: { label: '看 Agent 用的技能', path: libraryPaths.skills } },
-    { id: 'autonomy', kicker: '你说了算', title: '每一步问不问你，你来定', body: '三档自主程度：每步都问、自动改、全自动。自动改这一档，它改文稿和时间轴不打扰你，但要花钱的生成仍然先问。切到全自动要你亲手确认一次，不可逆的操作永远先问。', points: ['默认「自动改」：花钱的事先问', '全自动要手动确认才能打开', '删除这类不可逆操作永远先问'], link: null },
+    { id: 'autonomy', kicker: '你说了算', title: '每一步问不问你，你来定', body: '在 Agent 面板里选择权限。', points: [`${zhPermissions.defaultLabel}：${zhPermissions.requestWhy}`, `${zhPermissions.direct}：${zhPermissions.directWhy}`], link: null },
     { id: 'storyboard', kicker: '分镜表', title: '一镜一行，由你导演', body: '每个镜头一行：提示词、首帧、模型、时长，一眼看全。给角色或场景锁一张参考卡，用到它的镜头都是同一张脸、同一个地方。', points: ['一镜一行，批量改提示词、换模型', '参考卡锁住角色和场景', '每个镜头单独选模型'], link: { label: '看角色与场景配方', path: `${libraryPaths.skills}#character-and-scene` } },
     { id: 'canvas', kicker: '生成画布', title: '每次生成都留着，挑最好的那版', body: '镜头落在画布上变成节点：文生视频、首帧、首尾帧、多参考四种方式随手切。每次生成都留一个版本，不满意就再来一版，最后挑最好的那张放进时间轴。', points: ['四种生成方式：文生、首帧、首尾帧、多参考', '同一个镜头的多个版本并排比较', '效果提示词一键套到卡片上'], link: { label: '看提示词库', path: libraryPaths.prompts } },
     { id: 'director', kicker: '3D 导演台', title: '拿起手机，就是取景器', body: '在 3D 场景里摆好人物姿势、定好机位，用手机当取景器拍。拍到的画面直接回到画布上，接着拿去做视频。', points: ['摆人物、摆机位', '手机扫码当取景器', '拍到的画面直接当首帧'], link: null },
@@ -61,7 +64,7 @@ const english = {
   more: 'Learn more',
   items: [
     { id: 'agent', kicker: 'Agent', title: 'Say what you want, and it gets to work', body: 'Describe the film in plain words. The agent reads your canvas, splits the story into shots, generates keyframes and video and lays them on the timeline. Everything it makes lands on the canvas, where you can see it and change it.', points: ['Understands what is already on the canvas', 'Shots, prompts, images, video and timeline in one pass', 'Backed by directing and writing skills, so shots are planned'], link: { label: 'See the skills it uses', path: libraryPaths.skills } },
-    { id: 'autonomy', kicker: 'You decide', title: 'You choose when it asks', body: 'Three levels: ask at every step, edit automatically, or fully automatic. On the default level it edits the script and timeline without interrupting you, but still asks before any paid generation. Full autonomy needs your explicit confirmation, and irreversible actions always ask first.', points: ['Default level asks before spending money', 'Full autonomy has to be switched on by hand', 'Irreversible actions such as deleting always ask'], link: null },
+    { id: 'autonomy', kicker: 'You decide', title: 'You choose when it asks', body: 'Choose a permission in the Agent panel.', points: [`${enPermissions.defaultLabel} — ${enPermissions.requestWhy}`, `${enPermissions.direct} — ${enPermissions.directWhy}`], link: null },
     { id: 'storyboard', kicker: 'Storyboard', title: 'One row per shot, and you direct', body: 'Each shot is one row: prompt, first frame, model and duration at a glance. Lock a reference card for a character or location and every shot that uses it keeps the same face and the same place.', points: ['Edit prompts and switch models row by row', 'Reference cards keep characters and places consistent', 'Pick a model per shot'], link: { label: 'Character and scene recipes', path: `${libraryPaths.skills}#character-and-scene` } },
     { id: 'canvas', kicker: 'Generation canvas', title: 'Every take is kept, so you pick the best', body: 'Shots become nodes on the canvas. Switch between text to video, first frame, first and last frame, and multi-reference. Every generation stays as a version; if it is not right, make another and put the best one on the timeline.', points: ['Four modes: text, first frame, first and last frame, multi-reference', 'Compare versions of the same shot side by side', 'Apply effect prompts to a card with one click'], link: { label: 'Browse the prompts', path: libraryPaths.prompts } },
     { id: 'director', kicker: '3D director’s stage', title: 'Your phone is the viewfinder', body: 'Pose the characters and place the camera in a 3D scene, then frame the shot with your phone. The frame goes straight back to the canvas and on into video.', points: ['Pose characters and place cameras', 'Scan a code and use your phone as the viewfinder', 'Use the captured frame as the first frame'], link: null },
@@ -97,7 +100,7 @@ export function renderFeatures(locale, runtimeFacts) {
     <ul class="feature-points">${item.points.map((point) => `<li>${escapeText(point)}</li>`).join('')}</ul>
     ${link}
   </div>
-  <figure class="feature-shot"><img src="${escapeAttr(shot.src)}" alt="${escapeAttr(item.title)}" width="${shot.width}" height="${shot.height}" loading="${index < 2 ? 'eager' : 'lazy'}" decoding="async" /></figure>
+  <figure class="feature-shot"><img src="${escapeAttr(shot.src)}" alt="${escapeAttr(item.title)}" width="${shot.width}" height="${shot.height}" loading="${index === 0 ? 'eager' : 'lazy'}" decoding="async" /></figure>
 </article>`
   }).join('\n')
   const main = `${renderLibraryHero({ eyebrow: page.eyebrow, titleLead: page.titleLead, titleEmphasis: page.titleEmphasis, lede: page.lede, locale })}

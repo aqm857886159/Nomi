@@ -30,7 +30,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { cruise } from 'dependency-cruiser'
 import extractTSConfig from 'dependency-cruiser/config-utl/extract-ts-config'
 import ruleConfig from '../.dependency-cruiser.mjs'
@@ -72,22 +72,25 @@ function readableCycle(violation) {
   return path0.join(' -> ')
 }
 
-async function runCruise() {
-  const tsConfig = extractTSConfig(path.join(repoRoot, 'tsconfig.base.json'))
+export async function cruiseProjectGraph({ targets = CRUISE_TARGETS, reaches, validate = true } = {}) {
+  const configFile = path.resolve(repoRoot, ruleConfig.options.tsConfig.fileName)
+  const tsConfig = extractTSConfig(configFile)
   const cruiseOptions = {
     ...ruleConfig.options,
-    validate: true,
-    ruleSet: { forbidden: ruleConfig.forbidden },
+    baseDir: repoRoot,
+    tsConfig: { ...ruleConfig.options.tsConfig, fileName: configFile },
+    validate,
+    ...(validate && { ruleSet: { forbidden: ruleConfig.forbidden } }),
+    ...(reaches && { reaches }),
     outputType: 'json',
   }
-  const targets = CRUISE_TARGETS.map((t) => path.join(repoRoot, t))
-  const result = await cruise(targets, cruiseOptions, undefined, { tsConfig })
+  const result = await cruise(targets.map(toRepoRelative), cruiseOptions, undefined, { tsConfig })
   const output = typeof result.output === 'string' ? JSON.parse(result.output) : result.output
   return output
 }
 
 /**
- * depcruise 返回的模块路径是绝对路径（因为我们传的是绝对 target）。归一成仓库相对，
+ * 绝对路径或仓库相对路径统一为仓库相对路径，
  * 让 baseline 身份在不同机器/worktree 上一致。
  */
 function toRepoRelative(p) {
@@ -179,7 +182,7 @@ function rel(p) {
 }
 
 async function main() {
-  const output = await runCruise()
+  const output = await cruiseProjectGraph()
   const buckets = collectViolations(output)
   const updateBaseline = process.argv.includes('--update-baseline')
 
@@ -246,7 +249,9 @@ async function main() {
   console.log('✅ 分层边界棘轮通过（无新增越界/硬环；基线只减不增）。')
 }
 
-main().catch((err) => {
-  console.error('✖ check:boundaries 运行失败：', err?.stack || err)
-  process.exit(1)
-})
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((err) => {
+    console.error('✖ check:boundaries 运行失败：', err?.stack || err)
+    process.exit(1)
+  })
+}

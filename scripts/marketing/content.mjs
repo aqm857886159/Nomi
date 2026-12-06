@@ -1,4 +1,10 @@
+import { agentPermissions } from './agent-permissions.mjs'
+
 export const locales = ['zh-CN', 'en']
+
+const { 'zh-CN': zhPermissions, en: enPermissions } = agentPermissions
+const zhPermissionSummary = `${zhPermissions.defaultLabel}：${zhPermissions.requestWhy}${zhPermissions.direct}：${zhPermissions.directWhy}`
+const enPermissionSummary = `${enPermissions.defaultLabel} — ${enPermissions.requestWhy} ${enPermissions.direct} — ${enPermissions.directWhy}`
 
 export const shared = Object.freeze({
   siteUrl: 'https://nomiaqm.com',
@@ -20,18 +26,20 @@ export const shared = Object.freeze({
   mcpGuideUrl: 'https://github.com/aqm857886159/Nomi/blob/main/docs/guide/capability-core-cli-mcp.md',
   // 0.22 宣传片：一个文件。首屏整片播放；功能段只循环播放它里面对应的那几秒（不另剪短版）。
   film: '/assets/video/nomi-0.22-film.mp4',
-  filmPoster: '/assets/promo-0.22/cover-zh-light.jpg',
-  filmPosterEn: '/assets/promo-0.22/cover-en-light.jpg',
+  filmPoster: '/assets/promo-0.22/cover-zh-light.webp',
+  filmPosterEn: '/assets/promo-0.22/cover-en-light.webp',
 })
+
+export const promoStill = (id) => `/assets/promo-0.22/still-${id}.webp`
 
 /** 功能段：每段对应宣传片里的一段秒数（与片场 plan.ts 的镜头表一致）。id 与顺序两种语言必须相同。 */
 const FEATURE_SEGMENTS = [
-  { id: 'agent', start: 13, end: 22, still: '/assets/promo-0.22/still-agent.jpg' },
-  { id: 'charge', start: 29, end: 35, still: '/assets/promo-0.22/still-charge.jpg' },
-  { id: 'storyboard', start: 35, end: 44, still: '/assets/promo-0.22/still-storyboard.jpg' },
-  { id: 'director', start: 44, end: 58, still: '/assets/promo-0.22/still-director.jpg' },
-  { id: 'model', start: 58, end: 66, still: '/assets/promo-0.22/still-model.jpg' },
-  { id: 'newmodel', start: 66, end: 75, still: '/assets/promo-0.22/still-newmodel.jpg' },
+  { id: 'agent', start: 13, end: 22, still: promoStill('agent') },
+  { id: 'charge', start: 29, end: 35, still: promoStill('charge') },
+  { id: 'storyboard', start: 35, end: 44, still: promoStill('storyboard') },
+  { id: 'director', start: 44, end: 58, still: promoStill('director') },
+  { id: 'model', start: 58, end: 66, still: promoStill('model') },
+  { id: 'newmodel', start: 66, end: 75, still: promoStill('newmodel') },
 ]
 const segment = (id) => FEATURE_SEGMENTS.find((item) => item.id === id)
 
@@ -90,7 +98,7 @@ const zhCN = {
     title: '从一句话，到排好的时间轴。',
     items: [
       { ...segment('agent'), kicker: 'Agent', title: '说一句，它就开始干活', description: '说说你想拍什么。Agent 会看你的画布、把故事拆成镜头、出关键帧、做成视频、排进时间轴。它做的每样东西都落在画布上，看得见，也随时能改。', nodeTitle: 'Agent · 一句话出四个镜头', stillAlt: 'Nomi 的 Agent 把一句需求变成画布上的四张关键帧' },
-      { ...segment('charge'), kicker: '你说了算', title: '每一步问不问你，你来定', description: '三档：每步问、自动改（花钱的生成仍然先问）、全自动。切到全自动要你亲手确认一次；不可逆的操作永远先问。', nodeTitle: 'Agent · 自主程度', stillAlt: 'Agent 面板里切到全自动前的确认卡' },
+      { ...segment('charge'), kicker: '你说了算', title: '每一步问不问你，你来定', description: zhPermissionSummary, nodeTitle: 'Agent · 自主程度', stillAlt: `Agent 面板里切换到「${zhPermissions.direct}」的确认卡` },
       { ...segment('storyboard'), kicker: '分镜表', title: '一镜一镜，由你导演', description: '一镜一行：提示词、首帧、模型、时长，一眼看全。给角色或场景锁一张参考卡，用到它的镜头都还是同一张脸。', nodeTitle: '分镜表 · 黄雨衣女孩的海边一天', stillAlt: '分镜表里四个镜头都已出片，角色参考卡已锁定' },
       { ...segment('director'), kicker: '3D 导演台', title: '拿起手机，就是取景器', description: '摆好人物姿势、定好机位，用手机取景。拍到的画面直接回到画布上，接着拿去做视频。', nodeTitle: '导演台 · 街角咖啡馆', stillAlt: '3D 导演台和手机取景页' },
       { ...segment('model'), kicker: '换模型', title: '哪家模型都能用，一镜一换', description: '同一个镜头，Seedance、可灵、Wan、海螺随手换一版。模型下拉里直接看得到每个模型在哪几家能用。', nodeTitle: '空镜 · 清晨渔港', stillAlt: '同一张视频卡换成可灵 3.0 再拍一版' },
@@ -152,9 +160,9 @@ const zhCN = {
     lede: '四步。唯一要准备的是一个模型供应商的 Key——没有的话，第二步告诉你去哪拿。',
     steps: [
       { id: 'install', label: '下载安装', title: '下载对应你电脑的安装包', description: '安装包暂时没有做签名，第一次打开系统会拦一下，照下面做就行。' },
-      { id: 'connect', label: '接模型', title: '接一个模型，贴一个 Key', description: '打开「设置 → 模型」，选 APIMart 或 Kie.ai，贴上在它们官网拿到的 Key，常用的图片、视频、对话模型就都能用了。也可以接你自己的中转站或本地 ComfyUI；不想自己弄，点「用 AI 帮我接入」交给 Claude Code 或 Codex。', image: '/assets/promo-0.22/still-newmodel.jpg', imageAlt: '设置里的「用 AI 帮我接入」卡片' },
-      { id: 'ask', label: '跟 Agent 说', title: '说你想拍什么', description: '新建项目，在右边的 Agent 面板里用大白话说：拍什么、几个镜头、大概多长。建议先用默认的「自动改」档：它改文稿和时间轴不打扰你，要花钱生成时先让你确认。', image: '/assets/promo-0.22/still-agent.jpg', imageAlt: 'Agent 在画布上出了四张关键帧' },
-      { id: 'export', label: '挑片导出', title: '挑满意的版本，排好，导出', description: '不满意的镜头在分镜表里改提示词、换模型、再生成一版；角色要统一就锁一张参考卡。排好时间轴，导出 MP4。', image: '/assets/promo-0.22/still-storyboard.jpg', imageAlt: '分镜表里四个镜头都已出片' },
+      { id: 'connect', label: '接模型', title: '接一个模型，贴一个 Key', description: '打开「设置 → 模型」，选 APIMart 或 Kie.ai，贴上在它们官网拿到的 Key，常用的图片、视频、对话模型就都能用了。也可以接你自己的中转站或本地 ComfyUI；不想自己弄，点「用 AI 帮我接入」交给 Claude Code 或 Codex。', image: promoStill('newmodel'), imageAlt: '设置里的「用 AI 帮我接入」卡片' },
+      { id: 'ask', label: '跟 Agent 说', title: '说你想拍什么', description: `新建项目，在右边的 Agent 面板里用大白话说：拍什么、几个镜头、大概多长。${zhPermissionSummary}`, image: promoStill('agent'), imageAlt: 'Agent 在画布上出了四张关键帧' },
+      { id: 'export', label: '挑片导出', title: '挑满意的版本，排好，导出', description: '不满意的镜头在分镜表里改提示词、换模型、再生成一版；角色要统一就锁一张参考卡。排好时间轴，导出 MP4。', image: promoStill('storyboard'), imageAlt: '分镜表里四个镜头都已出片' },
     ],
     installTip: 'macOS：第一次打开被拦时，到「系统设置 → 隐私与安全性」点「仍要打开」。Windows：提示风险时点「更多信息 → 仍要运行」。',
     faqTitle: '常见问题',
@@ -271,7 +279,7 @@ const english = {
     title: 'From one sentence to a finished timeline.',
     items: [
       { ...segment('agent'), kicker: 'Agent', title: 'Just ask — it gets to work', description: 'Describe the film you want. The agent reads your canvas, splits the story into shots, generates keyframes, turns them into video, and arranges the timeline. Everything lands on the canvas, where you can see it and change it.', nodeTitle: 'Agent · four shots from one request', stillAlt: 'The Nomi agent turning one request into four keyframes on the canvas' },
-      { ...segment('charge'), kicker: 'You stay in charge', title: 'You decide how much it asks', description: 'Three levels: Ask each step, Auto-edit (paid generation still asks), and Full auto. Switching to Full auto takes your explicit confirmation, and irreversible actions are always confirmed.', nodeTitle: 'Agent · autonomy', stillAlt: 'The confirmation card shown before switching the agent to Full auto' },
+      { ...segment('charge'), kicker: 'You stay in charge', title: 'You decide how much it asks', description: enPermissionSummary, nodeTitle: 'Agent · autonomy', stillAlt: `The confirmation card for switching to ${enPermissions.direct}` },
       { ...segment('storyboard'), kicker: 'Storyboard', title: 'Direct every shot', description: 'One row per shot — prompt, first frame, model, duration. Lock a reference card for a character or place, and every shot that uses it keeps the same face.', nodeTitle: 'Storyboard · a day by the sea', stillAlt: 'The storyboard with all four shots generated and the character reference locked' },
       { ...segment('director'), kicker: '3D director', title: 'Your phone is the viewfinder', description: 'Pose characters, place cameras, and frame the shot with your phone. The captures go straight back onto the canvas, ready to become video.', nodeTitle: 'Director · corner café', stillAlt: 'The 3D director with the phone viewfinder page' },
       { ...segment('model'), kicker: 'Any model', title: 'Any model, swapped per shot', description: 'Take the same shot again with Seedance, Kling, Wan, or Hailuo. The model picker shows which providers offer each model.', nodeTitle: 'Establishing shot · harbor at dawn', stillAlt: 'The same video card generated again with Kling 3.0' },
@@ -333,9 +341,9 @@ const english = {
     lede: 'Four steps. The only thing to prepare is one provider key — step two tells you where to get it.',
     steps: [
       { id: 'install', label: 'Install', title: 'Download the build for your computer', description: 'The installers are not code-signed yet, so the first launch gets a warning. Here’s how to get past it.' },
-      { id: 'connect', label: 'Connect', title: 'Connect a model with one key', description: 'Open Settings → Models, pick APIMart or Kie.ai, and paste the key from their site — the common image, video and chat models are ready. You can also add your own relay or local ComfyUI, or click “Let AI connect it for me” and hand it to Claude Code or Codex.', image: '/assets/promo-0.22/still-newmodel.jpg', imageAlt: 'The “Let AI connect it for me” card in settings' },
-      { id: 'ask', label: 'Ask', title: 'Say what you want to make', description: 'Create a project and tell the agent panel on the right, in plain words: what, how many shots, roughly how long. Start with the default Auto-edit level — it edits documents and the timeline without bothering you, and asks before any paid generation.', image: '/assets/promo-0.22/still-agent.jpg', imageAlt: 'The agent put four keyframes on the canvas' },
-      { id: 'export', label: 'Export', title: 'Keep the good takes, arrange, export', description: 'For a shot you don’t like, change the prompt or the model in the storyboard and generate again; lock a reference card to keep a character consistent. Arrange the timeline and export MP4.', image: '/assets/promo-0.22/still-storyboard.jpg', imageAlt: 'All four shots generated in the storyboard' },
+      { id: 'connect', label: 'Connect', title: 'Connect a model with one key', description: 'Open Settings → Models, pick APIMart or Kie.ai, and paste the key from their site — the common image, video and chat models are ready. You can also add your own relay or local ComfyUI, or click “Let AI connect it for me” and hand it to Claude Code or Codex.', image: promoStill('newmodel'), imageAlt: 'The “Let AI connect it for me” card in settings' },
+      { id: 'ask', label: 'Ask', title: 'Say what you want to make', description: `Create a project and tell the agent panel on the right, in plain words: what, how many shots, roughly how long. ${enPermissionSummary}`, image: promoStill('agent'), imageAlt: 'The agent put four keyframes on the canvas' },
+      { id: 'export', label: 'Export', title: 'Keep the good takes, arrange, export', description: 'For a shot you don’t like, change the prompt or the model in the storyboard and generate again; lock a reference card to keep a character consistent. Arrange the timeline and export MP4.', image: promoStill('storyboard'), imageAlt: 'All four shots generated in the storyboard' },
     ],
     installTip: 'macOS: if the first launch is blocked, open System Settings → Privacy & Security and click Open Anyway. Windows: on the SmartScreen prompt choose More info → Run anyway.',
     faqTitle: 'FAQ',

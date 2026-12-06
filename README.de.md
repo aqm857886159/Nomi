@@ -86,7 +86,8 @@ Jeder Screen im Film zeigt die echte Oberfläche von Nomi, und jedes Bild sowie 
 
 Beschreibe den Film, den du machen willst. Der Agent liest deine Leinwand, teilt die Geschichte in Einstellungen auf, erzeugt Keyframes, macht daraus Videos und ordnet die Timeline an. Alles, was er erstellt, landet direkt auf der Leinwand, wo du es sehen und anpassen kannst.
 
-Du bestimmst, wie oft er nachfragt: **Ask each step** (bei jedem Schritt fragen), **Auto-edit** (automatisch bearbeiten — kostenpflichtige Generierungen fragen weiterhin nach) oder **Full auto** (vollautomatisch).
+- **Ask first** (Standard. Änderungen, die du rückgängig machen kannst, etwa Text umschreiben oder Knoten platzieren, führt der Agent direkt aus. Vor jeder Generierung und jeder unumkehrbaren Aktion fragt er dich.)
+- **Auto-run** (Die Generierung startet sofort. Wenn dieselbe Einstellung wiederholt fehlschlägt oder eine Generierung außerhalb des Plans liegt, hält der Agent an und fragt nach. Unumkehrbare Aktionen musst du jedes Mal bestätigen. Du kannst jederzeit auf Stopp klicken. Bei einem Storyboard-Plan aus deinem Dokument fragt der Agent einmal pro Stapel.)
 
 ### Regie über jede Einstellung
 
