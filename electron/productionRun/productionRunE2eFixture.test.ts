@@ -6,6 +6,15 @@ import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
 
 import {
+  e2eFixtureApiKey,
+  e2eFixtureVendorKey,
+  isE2eModeEnabled,
+  isE2eMultiInstanceAllowed,
+  isE2eProductionQaFailOnce,
+  isE2eSyntheticCredentialStorage,
+  shouldProbeSystemLocaleInE2e,
+} from '../shared/productionRunE2eFixtureGate'
+import {
   createProductionRunE2eRenderer,
   isProductionRunE2eFixtureEnabled,
   setProductionRunE2eFixturePackagedState,
@@ -14,6 +23,27 @@ import {
 const require = createRequire(import.meta.url)
 
 describe('production Run E2E fixture', () => {
+  it.each([undefined, '0', 'true', '1'])('reads each opt-in flag using exact equality (%s)', (value) => {
+    const enabled = value === '1'
+    expect(isE2eModeEnabled({ NOMI_E2E: value })).toBe(enabled)
+    expect(isE2eMultiInstanceAllowed({ NOMI_E2E_ALLOW_MULTI_INSTANCE: value })).toBe(enabled)
+    expect(isE2eSyntheticCredentialStorage({ NOMI_E2E_SYNTHETIC_CREDENTIAL_STORAGE: value })).toBe(enabled)
+    expect(isE2eProductionQaFailOnce({ NOMI_E2E_PRODUCTION_QA_FAIL_ONCE: value })).toBe(enabled)
+    expect(shouldProbeSystemLocaleInE2e({ NOMI_TEST_SYSTEM_LOCALE: value })).toBe(true)
+    expect(shouldProbeSystemLocaleInE2e({ NOMI_E2E: '1', NOMI_TEST_SYSTEM_LOCALE: value })).toBe(enabled)
+  })
+
+  it('normalizes the fixture vendor and reads a nonblank fixture key only with a base', () => {
+    expect(e2eFixtureVendorKey({})).toBe('apimart')
+    expect(e2eFixtureVendorKey({ NOMI_E2E_FIXTURE_VENDOR: '   ' })).toBe('apimart')
+    expect(e2eFixtureVendorKey({ NOMI_E2E_FIXTURE_VENDOR: ' kie ' })).toBe('kie')
+    const env = { NOMI_E2E_FIXTURE_API_KEY: ' fixture-key ' }
+    const base = 'http://127.0.0.1:5555'
+    expect(e2eFixtureApiKey(undefined, env)).toBeUndefined()
+    expect(e2eFixtureApiKey(base, { NOMI_E2E_FIXTURE_API_KEY: ' ' })).toBeUndefined()
+    expect(e2eFixtureApiKey(base, env)).toBe('fixture-key')
+  })
+
   it('requires both explicit E2E flags and refuses packaged builds by default', () => {
     setProductionRunE2eFixturePackagedState(false)
     expect(isProductionRunE2eFixtureEnabled({})).toBe(false)
