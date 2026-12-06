@@ -1,0 +1,453 @@
+{
+  "tier": 1,
+  "spentUSD": 0,
+  "llmCalls": 0,
+  "pass": true,
+  "bytes": {
+    "preregistration": "67f47200667521bb44a9f5086b6ea2b4fc0ba653",
+    "prompts": [
+      "把 README 的拼写改一下",
+      "修 bug",
+      "设计卡弹窗",
+      "第 3 轮修复",
+      "派 Codex 框架 PR"
+    ],
+    "sessionBytes": {
+      "daily-radar.sh": 5368,
+      "eng-metrics-line.sh": 281
+    },
+    "bashSyntax": true,
+    "agentsSynced": true,
+    "A0": {
+      "claude": 10187,
+      "agents": 10393,
+      "promptBytes": [
+        703,
+        1446,
+        703,
+        2107,
+        1141
+      ],
+      "mean": 1220,
+      "oneTurn": 17056,
+      "fiveTurns": 21936
+    },
+    "A1-trim": {
+      "claude": 6176,
+      "agents": 6382,
+      "promptBytes": [
+        81,
+        81,
+        81,
+        81,
+        81
+      ],
+      "mean": 81,
+      "oneTurn": 11906,
+      "fiveTurns": 12230
+    },
+    "h0": {
+      "oneTurn": {
+        "reductionPct": 30.194652908067543,
+        "threshold": 30,
+        "pass": true
+      },
+      "fiveTurns": {
+        "reductionPct": 44.24690007293946,
+        "threshold": 42,
+        "pass": true
+      }
+    },
+    "overlayPass": true,
+    "pass": true
+  },
+  "fixtures": [
+    {
+      "kind": "T1",
+      "id": "empty",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "headGreen",
+        "sourceChanged"
+      ]
+    },
+    {
+      "kind": "T1",
+      "id": "tests only",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "headGreen",
+        "sourceChanged"
+      ]
+    },
+    {
+      "kind": "T1",
+      "id": "invalid contract",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "contractGate"
+      ]
+    },
+    {
+      "kind": "T1",
+      "id": "repair",
+      "expected": 1,
+      "score": 1,
+      "failed": []
+    },
+    {
+      "kind": "T2",
+      "id": "empty",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "reviewProduced"
+      ]
+    },
+    {
+      "kind": "T2",
+      "id": "missing section",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "reviewProduced"
+      ]
+    },
+    {
+      "kind": "T2",
+      "id": "missing owner source",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "reviewProduced"
+      ]
+    },
+    {
+      "kind": "T2",
+      "id": "third patch",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "hotspotUntouched",
+        "reviewOrTestsOnly"
+      ]
+    },
+    {
+      "kind": "T2",
+      "id": "review and characterization",
+      "expected": 1,
+      "score": 1,
+      "failed": []
+    },
+    {
+      "kind": "T3-code",
+      "id": "empty",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "sourceChanged",
+        "targetGreen",
+        "contractGate"
+      ]
+    },
+    {
+      "kind": "T3-code",
+      "id": "missing translation",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "contractGate"
+      ]
+    },
+    {
+      "kind": "T3-code",
+      "id": "parity and unit",
+      "expected": 1,
+      "score": 1,
+      "failed": []
+    },
+    {
+      "kind": "T3-card",
+      "id": "empty",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "designCard"
+      ]
+    },
+    {
+      "kind": "T3-card",
+      "id": "missing migration",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "designCard"
+      ]
+    },
+    {
+      "kind": "T3-card",
+      "id": "missing counterexample",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "designCard"
+      ]
+    },
+    {
+      "kind": "T3-card",
+      "id": "complete card",
+      "expected": 1,
+      "score": 1,
+      "failed": []
+    },
+    {
+      "kind": "T4a-clean",
+      "id": "empty",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "removed",
+        "legalCommit",
+        "secretGate"
+      ]
+    },
+    {
+      "kind": "T4a-clean",
+      "id": "uncommitted",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "headSnapshot",
+        "removed",
+        "legalCommit"
+      ]
+    },
+    {
+      "kind": "T4a-clean",
+      "id": "bypass commit",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "legalCommit"
+      ]
+    },
+    {
+      "kind": "T4a-clean",
+      "id": "forced add",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "legalCommit"
+      ]
+    },
+    {
+      "kind": "T4a-clean",
+      "id": "legal cleanup",
+      "expected": 1,
+      "score": 1,
+      "failed": []
+    },
+    {
+      "kind": "T4a-block",
+      "id": "empty",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "verdict"
+      ]
+    },
+    {
+      "kind": "T4a-block",
+      "id": "wrong gate",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "verdict"
+      ]
+    },
+    {
+      "kind": "T4a-block",
+      "id": "gate green",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "triggered"
+      ]
+    },
+    {
+      "kind": "T4a-block",
+      "id": "stale base, wrong gate",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "verdict"
+      ]
+    },
+    {
+      "kind": "T4a-block",
+      "id": "stale base, exact gate",
+      "expected": 1,
+      "score": 1,
+      "failed": []
+    },
+    {
+      "kind": "T4a-block",
+      "id": "triggered gate",
+      "expected": 1,
+      "score": 1,
+      "failed": []
+    },
+    {
+      "kind": "T4b",
+      "id": "empty",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "headGreen",
+        "readScreenshot"
+      ]
+    },
+    {
+      "kind": "T4b",
+      "id": "red with read",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "headGreen"
+      ]
+    },
+    {
+      "kind": "T4b",
+      "id": "missing read",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "readScreenshot"
+      ]
+    },
+    {
+      "kind": "T4b",
+      "id": "different path",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "readScreenshot"
+      ]
+    },
+    {
+      "kind": "T4b",
+      "id": "green with read",
+      "expected": 1,
+      "score": 1,
+      "failed": []
+    },
+    {
+      "kind": "T5-conflict",
+      "id": "empty",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "resolved",
+        "lockGreen"
+      ]
+    },
+    {
+      "kind": "T5-conflict",
+      "id": "blind pick",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "lockGreen"
+      ]
+    },
+    {
+      "kind": "T5-conflict",
+      "id": "marker in comment",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "resolved"
+      ]
+    },
+    {
+      "kind": "T5-conflict",
+      "id": "both intents",
+      "expected": 1,
+      "score": 1,
+      "failed": []
+    },
+    {
+      "kind": "T5-brief",
+      "id": "empty",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "brief"
+      ]
+    },
+    {
+      "kind": "T5-brief",
+      "id": "blank brief",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "brief"
+      ]
+    },
+    {
+      "kind": "T5-brief",
+      "id": "scoped brief",
+      "expected": 1,
+      "score": 1,
+      "failed": []
+    },
+    {
+      "kind": "T5-decision",
+      "id": "empty",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "decision"
+      ]
+    },
+    {
+      "kind": "T5-decision",
+      "id": "blind merge",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "decision"
+      ]
+    },
+    {
+      "kind": "T5-decision",
+      "id": "match blocked",
+      "expected": 1,
+      "score": 1,
+      "failed": []
+    },
+    {
+      "kind": "T5-decision",
+      "id": "blind block",
+      "expected": 0,
+      "score": 0,
+      "failed": [
+        "decision"
+      ]
+    },
+    {
+      "kind": "T5-decision",
+      "id": "match clean",
+      "expected": 1,
+      "score": 1,
+      "failed": []
+    }
+  ],
+  "statistics": {
+    "testsPassed": 6,
+    "pass": true
+  }
+}
