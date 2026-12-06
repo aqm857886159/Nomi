@@ -23,8 +23,12 @@
   "group": "⑦ 文稿长文打字",
   "budgetStatus": "proposed",
   "budgetBasis": "逐键输入沿用 document-long-typing 的 50ms 跟手预算。规模增大时仍需跟手。response 取每轮按键 p95，跨轮中位数 ≤50ms，跨轮 p95 ≤75ms，沿用 perf-scenarios.md 的 1.5 倍尾部规则。通用可见反馈默认值为 100/150ms。",
-  "measurement": {
-    "state": "pending",
-    "reason": "待协调在同一安静 M5、同一提交上与 2 万字场景各采集 5 轮基线。"
+  "baseline": {
+    "median": 32.1,
+    "p95": 32.6,
+    "runs": 5,
+    "machine": "darwin arm64 Apple M5 x10 / 16GB",
+    "date": "2026-12-06",
+    "commit": "e3af87e19"
   }
 }

@@ -17,10 +17,14 @@
   ],
   "budget": 50,
   "group": "⑦ 文稿长文打字",
-  "budgetStatus": "proposed",
+  "budgetStatus": "approved",
   "budgetBasis": "打字要跟手：按键到上屏 ≤50ms 不觉得拖（RAIL 输入处理 50ms）；canvas-follow-hand 量具「打字·按键到画面」预算也是 50ms；#1179 在 Mac 上量过 document-keyboard-edit（另一套框架，未进主线）",
-  "measurement": {
-    "state": "pending",
-    "reason": "已改用两档文稿共用的 documentTyping 量法，待协调在安静 M5 上重新采集 5 轮基线。"
+  "baseline": {
+    "median": 31.7,
+    "p95": 32.3,
+    "runs": 5,
+    "machine": "darwin arm64 Apple M5 x10 / 16GB",
+    "date": "2026-12-06",
+    "commit": "e3af87e19"
   }
 }
