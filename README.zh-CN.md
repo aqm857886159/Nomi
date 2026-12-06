@@ -1,25 +1,22 @@
 <p align="center">
   <a href="https://nomiaqm.com/">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="marketing/assets/promo-0.22/cover-zh-dark.jpg" />
-      <img src="marketing/assets/promo-0.22/cover-zh-light.jpg" alt="Nomi —— 对话出片，模型按原价" width="100%" />
-    </picture>
+    <img src="docs/assets/readme/zh/hero.webp" alt="Nomi：不收订阅费的商业级 AI 视频画布。Nomi 画布上六个已生成的镜头。" width="100%" />
   </a>
 </p>
 
-<h1 align="center">Nomi — 开源、本地优先的 AI 视频工作台</h1>
+<h1 align="center">Nomi — 不收订阅费的商业级 AI 视频画布</h1>
 
 <p align="center">
-  跟它的 Agent 说你想拍什么，它自己拆镜头、出关键帧、做视频、排进时间轴——<br />
-  用的是<em>你自己接</em>的模型，按<em>供应商的原价</em>付钱。
+  接你自己的中转站、API Key 或本地 ComfyUI，从剧本到成片一站做完，钱只付给你选的模型渠道。<br />
+  开源（AGPL-3.0）、本地优先，支持 macOS 和 Windows。
 </p>
 
 <p align="center">
   <a href="#下载"><b>下载</b></a> ·
   <a href="https://nomiaqm.com/">官网</a> ·
-  <a href="https://atomgit.com/aqm857886159/Nomi">AtomGit 国内托管</a> ·
-  <a href="#看宣传片">看 90 秒宣传片</a> ·
   <a href="https://nomiaqm.com/quickstart">快速上手</a> ·
+  <a href="https://github.com/aqm857886159/Nomi/releases/latest">Releases</a> ·
+  <a href="https://atomgit.com/aqm857886159/Nomi">AtomGit 国内托管</a> ·
   <a href="https://pan.quark.cn/s/d3322c17e7b6">夸克网盘镜像</a> ·
   <a href="docs/integrate-with-your-agent.md">让你的 AI 帮你接入</a> ·
   <a href="#社区">加入用户群</a> ·
@@ -41,83 +38,21 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--only-1a1816" alt="许可证" /></a>
 </p>
 
+<p align="center">
+  <a href="https://nomiaqm.com/"><b>▶ 观看 90 秒宣传片</b></a> ·
+  <a href="https://github.com/aqm857886159/Nomi/blob/main/marketing/assets/video/nomi-0.22-film.mp4">0.22 宣传片（MP4）</a>
+</p>
+
 ## 一览
 
-- **是什么：** 一个桌面端 AI 视频工作台。Agent 把你的故事拆成镜头，生成关键帧和视频，排进可以继续剪的时间轴，最后导出 MP4。
-- **平台：** macOS（Apple 芯片和 Intel）和 Windows。
-- **费用：** Nomi 本身免费。模型由你自己接，按供应商原价直接付给供应商；不用注册 Nomi 账号，不订阅，不加价。
-- **模型：** Seedance、可灵、Wan、海螺、Nano Banana、GPT Image 等，可以通过 APIMart、Kie.ai、火山方舟、魔搭社区、即梦会员、任意 OpenAI 兼容接口或本地 ComfyUI 接入。
+- **是什么：** 一个桌面端 AI 视频画布。把故事拆成镜头，一镜一镜出关键帧和视频，排进可以继续剪的时间轴，导出 MP4。
+- **费用：** Nomi 本身免费：不用注册 Nomi 账号，不收订阅费。钱只付给你接入的模型渠道。
+- **接入：** 内置 APIMart，也可以接任意 OpenAI 兼容接口 / 中转站，以及本地或云端 ComfyUI。
 - **Agent：** 自带 MCP 服务，Claude Code、Codex、Cursor 可以直接操作 Nomi。
-- **本地优先：** 项目、提示词和 Key 都留在你自己的电脑上。
+- **本地优先：** 一个项目就是你硬盘上的一个文件夹；Key 加密存放在你自己的电脑上。
+- **平台：** macOS（Apple 芯片和 Intel）和 Windows。
 - **许可证：** 自 2026-08-01 起为 AGPL-3.0-only。v0.18.1 及以前的版本按 Apache-2.0 发布，继续适用 Apache-2.0。
-- **最新版本：** 见 [Releases](https://github.com/aqm857886159/Nomi/releases/latest)。
 - **重名说明：** 这里的 Nomi 是 AI 视频软件，和 nomi.ai 的 AI 陪伴聊天产品没有关系。
-
-## 赞助商
-
-赞助商帮 Nomi 保持免费和开源。赞助不会换来默认推荐或强制线路：接哪家由你自己选，用你自己的 Key，钱按它的原价直接付给它。[想出现在这里？](#社区)
-
-<table>
-<tr>
-<td width="128" align="center"><a href="https://www.runninghub.ai/call-api?source=github"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/sponsors/runninghub-logo-dark.png" /><img src="docs/media/sponsors/runninghub-logo-light.png" alt="RunningHub API" width="96" /></picture></a></td>
-<td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> —— 单一接口接入 400+ 主流大模型（Seedance、可灵、MiniMax、Nano Banana、Veo 等，8000+ 版本），高并发、按需弹性计费、支持免费 API 测试。Nomi 已内置 RunningHub 接入选项，填入你自己的企业级-共享 API Key 即可选用。<b><a href="https://www.runninghub.ai/call-api?source=github">免费测试 API →</a></b>（折扣与测试联系：<a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>）。感谢 RunningHub 赞助 Nomi！</td>
-</tr>
-<tr>
-<td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="docs/media/sponsors/gway-logo.png" alt="极途 Gway" width="96" /></a></td>
-<td><b><a href="https://gway.dev/sign-up?aff=8j8f">极途 Gway</a></b> —— 专注 AI 视频与多图参考生成的 API 平台：Seedance 2.0 / 2.5、Wan 3、MiniMax 等主流模型，OpenAI 兼容，按量计费。Nomi 里暂时还没有它的内置预设，点<b>用 AI 帮我接入</b>，Claude Code 或 Codex 会用你的 Key 把它接好。感谢极途 Gway 赞助 Nomi！<i>（极途 Gway 的链接带推荐码。）</i></td>
-</tr>
-</table>
-
-## 为什么是 Nomi
-
-中转站、官方 API、ComfyUI、本地模型，本身都很便宜。商业 AI 视频产品用的往往是同一批模型，价钱却常常翻几倍。
-
-Nomi 给你商业产品级别的工作流，底下跑的是**你自己的**模型：钱直接付给供应商，上游什么价你就付什么价。连 Agent 用的也是你挑的模型——不订阅，不加价。
-
-## 看宣传片
-
-[![看 90 秒 Nomi 0.22 宣传片](marketing/assets/promo-0.22/film-poster-zh.jpg)](https://github.com/aqm857886159/Nomi/blob/main/marketing/assets/video/nomi-0.22-film.mp4)
-
-片子里的界面都是 Nomi 的真实组件，画面素材都是用 Nomi 生成的。
-
-## 你能用它做什么
-
-### 说一句，Agent 在画布上替你干活
-
-<img src="marketing/assets/promo-0.22/still-agent.jpg" alt="Nomi 的 Agent 把一句需求变成画布上的四张关键帧" width="100%" />
-
-说说你想拍什么。Agent 会看你的画布、把故事拆成镜头、出关键帧、做成视频、排进时间轴。它做的每样东西都落在画布上，你看得见，也随时能改。
-
-- **请求批准**（默认）。改文案、摆节点这类能撤销的直接做；要生成，或做撤销不了的事，先停下来等你确认。
-- **直接生成**。要生成就直接开跑，不用一次次确认；同一个镜头连续失败、或要做计划外的生成时会停下来问你，随时可以点停止。按文稿里的分镜方案出图，仍会每批问一次。撤销不了的操作仍然每次问。
-
-### 一镜一镜，由你导演
-
-<img src="marketing/assets/promo-0.22/still-storyboard.jpg" alt="分镜表里四个镜头都已出片，角色参考卡已锁定" width="100%" />
-
-分镜表一镜一行：提示词、首帧、模型、时长，一眼看全。给角色或场景锁一张参考卡，用到它的每个镜头都还是同一张脸。
-
-### 拿在手里的 3D 导演台
-
-<img src="marketing/assets/promo-0.22/still-director.jpg" alt="3D 导演台和手机取景页" width="100%" />
-
-摆好人物姿势、定好机位，拿起手机就能取景。拍到的画面直接回到画布上。
-
-### 哪家模型都能用，一镜一换
-
-<img src="marketing/assets/promo-0.22/still-model.jpg" alt="同一张视频卡换个模型再拍一版" width="100%" />
-
-Seedance、可灵、Wan、海螺、Nano Banana、GPT Image……走 APIMart、Kie.ai、火山方舟、魔搭社区、即梦会员、任意 OpenAI 兼容的中转站，或者你本地的 ComfyUI 都行。同一个镜头换个模型，再拍一版。
-
-### 新模型，当天就能用
-
-新模型一出，点「**用 AI 帮我接入**」，让 Claude Code 或 Codex 替你接进来：地址、参数、模型 ID 它去查；Key 你在 Nomi 自己的页面里贴（助手看不到）；它真跑一次验证，通过了模型就出现在列表里。
-
-### 东西都是你的
-
-一个项目就是你硬盘上的一个文件夹：画布、分镜、时间轴、每一个生成的文件、导出的成片都在里面。不用注册。默认不上报任何数据；想帮忙改进的话，可以在设置里自愿开启匿名统计，随时能关。代码 AGPL-3.0 开源。
-
-**下一步：AI 剪辑。** Nomi 要做的是一站式的内容创作 AI 工作台，欢迎一起来做。
 
 ## 下载
 
@@ -156,17 +91,91 @@ xattr -dr com.apple.quarantine "/Applications/Nomi.app"
 
 ## 快速上手
 
-1. **接一个模型。** 选 APIMart 或 Kie.ai，贴一个 Key 就能用；也可以接你自己的中转站、OpenAI 兼容接口或本地 ComfyUI。懒得自己弄？把《[让你的 AI 帮你接入 Nomi](docs/integrate-with-your-agent.md)》丢给 Claude Code 或 Codex。
+1. **接一个模型。** 选内置的 APIMart，贴一个 Key 就能用；也可以接你自己的中转站、OpenAI 兼容接口，或本地 / 云端 ComfyUI。懒得自己弄？把《[让你的 AI 帮你接入 Nomi](docs/integrate-with-your-agent.md)》丢给 Claude Code 或 Codex。
 2. **说你想拍什么。** 直接在 Agent 面板里说，或者从分镜表里的一段故事开始。
 3. **挑片、排片、导出。** 留下满意的版本，排好时间轴，导出 MP4。
 
-> **说明：** APIMart 的链接带推荐码。你永远用自己的 Key、按供应商原价直接付钱；Nomi 不代理、不转售任何模型调用，每一家都能换成你自己的接口。
+> **说明：** APIMart 的链接带推荐码。你永远用自己的 Key、直接付钱给模型渠道；Nomi 不代理、不转售任何模型调用，每一家都能换成你自己的接口。
 
 更多：[快速上手](https://nomiaqm.com/quickstart) · [B 站视频教程](https://www.bilibili.com/video/BV1Lf8b6nEjf/) · [对话式接入模型](docs/guide/conversational-model-integration.md) · [用户指南](docs/user-guide.md) · [供应商](docs/provider-integration.md) · [CLI + MCP](docs/guide/capability-core-cli-mcp.md)
 
-## 让你自己的 Agent 来用 Nomi
+## 赞助商
 
-Nomi 自带 MCP 服务（24 个 MCP 工具）：Claude Code、Codex、Cursor 都能直接驱动它生成、编排、剪辑，顺便用上你会员套餐里送的额度。见《[让你的 AI 帮你接入 Nomi](docs/integrate-with-your-agent.md)》。
+赞助商帮 Nomi 保持免费和开源。赞助不会换来默认推荐或强制线路：接哪家由你自己选，用你自己的 Key，钱直接付给它。[想出现在这里？](#社区)
+
+<table>
+<tr>
+<td width="128" align="center"><a href="https://www.runninghub.ai/call-api?source=github"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/sponsors/runninghub-logo-dark.png" /><img src="docs/media/sponsors/runninghub-logo-light.png" alt="RunningHub API" width="96" /></picture></a></td>
+<td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> —— 单一接口接入 400+ 主流大模型（Seedance、可灵、MiniMax、Nano Banana、Veo 等，8000+ 版本），高并发、按需弹性计费、支持免费 API 测试。Nomi 已内置 RunningHub 接入选项，填入你自己的企业级-共享 API Key 即可选用。<b><a href="https://www.runninghub.ai/call-api?source=github">免费测试 API →</a></b>（折扣与测试联系：<a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>）。感谢 RunningHub 赞助 Nomi！</td>
+</tr>
+<tr>
+<td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="docs/media/sponsors/gway-logo.png" alt="极途 Gway" width="96" /></a></td>
+<td><b><a href="https://gway.dev/sign-up?aff=8j8f">极途 Gway</a></b> —— 专注 AI 视频与多图参考生成的 API 平台：Seedance 2.0 / 2.5、Wan 3、MiniMax 等主流模型，OpenAI 兼容，按量计费。Nomi 里暂时还没有它的内置预设，点<b>用 AI 帮我接入</b>，Claude Code 或 Codex 会用你的 Key 把它接好。感谢极途 Gway 赞助 Nomi！<i>（极途 Gway 的链接带推荐码。）</i></td>
+</tr>
+</table>
+
+## 你能用它做什么
+
+### 把故事拆成镜头，一镜一行
+
+<img src="docs/assets/readme/zh/storyboard.webp" alt="分镜表：一镜一行，顶部是跨镜头要一致的参考条" width="100%" />
+
+分镜表一镜一行：画面描述、模型、时长画幅，再批量出图出视频。顶部「跨镜头要一致的」放角色、场景、道具的参考卡，锁定一张，用到它的每个镜头都引用它。
+
+### 画布和列表：同一份镜头，两种看法
+
+<img src="docs/assets/readme/zh/canvas.webp" alt="生成画布上的六个镜头节点" width="100%" />
+
+画布上自由连线、派生、编组。同一个节点重做之后保留所有历史版本，随时翻回去、换主图。
+
+<img src="docs/assets/readme/zh/list.webp" alt="列表视图：同一份镜头排成卡片，带「生成全部」" width="100%" />
+
+顶栏「生成」旁的图标一点就切到列表：同一份镜头换成总览，点开看大图，直接生成。
+
+### 说一句，Agent 替你干活，花钱由你定
+
+<img src="docs/assets/readme/zh/agent.webp" alt="Agent 权限菜单：请求批准和直接生成" width="100%" />
+
+Agent 读你的文稿和画布，拆镜头、排生成、排时间轴。两档权限：
+
+- **请求批准**（默认）。改文案、摆节点这类能撤销的直接做；要生成，或做撤销不了的事，先停下来等你确认。
+- **直接生成**。要生成就直接开跑，不用一次次确认；同一个镜头连续失败、或要做计划外的生成时会停下来问你，随时可以点停止。按文稿里的分镜方案出图，仍会每批问一次。撤销不了的操作仍然每次问。
+
+Agent 拿不准时会问你，或先摆出计划等你确认再动手。
+
+### 点之前，先看大概花多少
+
+<img src="docs/assets/readme/zh/price.webp" alt="发送键旁的预估胶囊和说明" width="100%" />
+
+发送键旁会显示这一镜的预估花费。金额是预估，按 APIMart 公开价估算，出完按 APIMart 实际扣费记。
+
+### 接你已经在用的
+
+<img src="docs/assets/readme/zh/comfyui.webp" alt="设置：本地 ComfyUI 与导入自定义工作流" width="100%" />
+
+- **APIMart**，内置：一把 Key 接通主流视频、图片和音乐模型。
+- **任意 OpenAI 兼容接口 / 中转站。** 新模型一出，点「**用 AI 帮我接入**」，让 Claude Code 或 Codex 去查地址、参数、模型 ID；Key 你在 Nomi 自己的页面里贴（助手看不到）；它真跑一次验证，通过了模型就出现在列表里。
+- **ComfyUI**，本机、局域网或云端，不需要 Key。粘贴 `workflow.json`（也支持导出的 `workflow_api.json`），Nomi 会和那台 ComfyUI 的 `/object_info` 对账，缺节点、缺模型当场报；需要你没装的自定义节点的工作流跑不起来。
+
+### 还有
+
+- **样片模式：** 先出便宜的样片看效果，满意了再出高清版。
+- **@ 引用素材：** 在提示词里 @ 一张素材，这次生成就参照它。
+- **时间轴：** 生成好的图和视频一键排进时间轴，再剪、再导出 MP4。
+- **用你自己的 Agent：** 自带 MCP 服务，Claude Code、Codex、Cursor 都能直接驱动 Nomi，顺便用上你会员套餐里送的额度。见《[让你的 AI 帮你接入 Nomi](docs/integrate-with-your-agent.md)》。
+- **东西都是你的：** 一个项目就是你硬盘上的一个文件夹：画布、分镜、时间轴、每一个生成的文件、导出的成片都在里面。不用注册。默认不上报任何数据；想帮忙改进的话，可以在设置里自愿开启匿名统计，随时能关。
+
+## APIMart 上的价格
+
+下表金额是预估，取自 [APIMart 价格页](https://apimart.ai/zh/pricing)（2026-12-07），「官方价」是该页自己列在旁边的对照价。价格会变，以你账户和软件里的预估为准。
+
+| 模型 · 规格 | APIMart 价 | 官方价（APIMart 价格页标注） |
+|---|---|---|
+| 可灵 3.0 · 720p 无声 | $0.0672 / 秒 | $0.084 / 秒 |
+| 可灵 3.0 · 1080p 无声 | $0.0896 / 秒 | $0.112 / 秒 |
+| Nano Banana Pro · 1K / 2K | $0.1072 / 张 | $0.134 / 张 |
+| Nano Banana Pro · 4K | $0.192 / 张 | $0.24 / 张 |
+| GPT Image 2（官方渠道）· 图片输出 | $24 / 百万 token | $30 / 百万 token |
 
 ## 社区
 
