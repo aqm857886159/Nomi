@@ -19,6 +19,12 @@ import { findCanvasBlankPoint, revealArrivals } from '../../ux/_canvasHit.mjs'
 import { addCanvasNode, canvasAddBar, canvasFitViewButton, ensureAgentPanelOpen, openModelSettings, revealCanvasDock } from '../../ux/_shell.mjs'
 import { uiText } from '../../ux/full-walk/invariants.mjs'
 
+// 两档共用相同的按键序列和量具。正文长度按文本节点计，不计段落分隔符。
+export const DOCUMENT_TYPING_SIZES = Object.freeze({
+  'document-typing': { paragraphs: 400 },
+  'document-100k-typing': { paragraphs: 2000, charsPerParagraph: 50 },
+})
+
 /** 本模块提供的场景名（canvas-scale-bench 的 --scenarios 可选值的一部分）。 */
 export const WORKBENCH_SCENARIOS = Object.freeze([
   'select-composer',
@@ -28,7 +34,7 @@ export const WORKBENCH_SCENARIOS = Object.freeze([
   'switch-stages',
   'switch-canvas-list',
   'list-queue-settle',
-  'document-typing',
+  ...Object.keys(DOCUMENT_TYPING_SIZES),
   'creation-toolbar-resize',
   'text-node-typing',
   'creation-ai-rewrite-result',
@@ -64,7 +70,7 @@ const quantile = (values, q) => {
   return round(sorted[Math.min(sorted.length - 1, Math.max(0, Math.ceil(q * sorted.length) - 1))])
 }
 const GENERATING_NODES = 6
-const LONG_DOCUMENT_PARAGRAPHS = 400
+const TYPING_TEXT = 'the rain keeps falling on the night street'
 // 画布文本节点打字：一张写了 60 段（约 3000 字）的文本节点，和规模夹具里的媒体节点同画布。
 const TEXT_NODE_ID = 'perf-text-node'
 const TEXT_NODE_PARAGRAPHS = 60
@@ -100,8 +106,9 @@ const CHAT_SCROLL_MS = 5000
  */
 export async function prepareWorkbenchLaunch(scenario, { fixture, root, repoRoot }) {
   if (scenario === 'generation-idle') return prepareGenerationIdle({ fixture, root, repoRoot })
-  if (scenario === 'document-typing') {
-    seedLongDocument(fixture)
+  if (DOCUMENT_TYPING_SIZES[scenario]) {
+    const { paragraphs, charsPerParagraph } = DOCUMENT_TYPING_SIZES[scenario]
+    seedLongDocument(fixture, paragraphs, charsPerParagraph)
     return { launch: {}, close: async () => {} }
   }
   if (scenario === 'text-node-typing') {
@@ -261,11 +268,15 @@ async function prepareSpendCardLaunch({ root, repoRoot }) {
   }
 }
 
-/** 给夹具项目塞一份长文稿（约 2 万字）并设为当前文稿：「文稿里长文打字」量的就是它。 */
-function seedLongDocument(fixture, paragraphCount = LONG_DOCUMENT_PARAGRAPHS) {
+/** 给打字和 AI 编辑场景设定当前文稿。 */
+function seedLongDocument(fixture, paragraphCount, charsPerParagraph) {
   const manifest = path.join(fixture.projectRoot, '.nomi', 'project.json')
   const record = JSON.parse(fs.readFileSync(manifest, 'utf8'))
-  const paragraph = (index) => ({ type: 'paragraph', content: [{ type: 'text', text: `第 ${index + 1} 段：夜里的街道，雨一直在下，霓虹灯在积水里碎成一片一片，她没有回头，伞沿压得很低。` }] })
+  const paragraph = (index) => {
+    const sentence = `第 ${index + 1} 段：夜里的街道，雨一直在下，霓虹灯在积水里碎成一片一片，她没有回头，伞沿压得很低。`
+    const text = charsPerParagraph ? (sentence + '她继续向前走。').slice(0, charsPerParagraph) : sentence
+    return { type: 'paragraph', content: [{ type: 'text', text }] }
+  }
   const document = {
     id: 'perf-long-document', version: 1, title: 'Long document', updatedAt: Date.now(),
     contentJson: { type: 'doc', content: Array.from({ length: paragraphCount }, (_, index) => paragraph(index)) },
@@ -328,7 +339,7 @@ export async function runWorkbenchScenario(page, scenario, ctx) {
   if (scenario === 'switch-stages') return switchStages(page, ctx)
   if (scenario === 'switch-canvas-list') return switchCanvasList(page, ctx)
   if (scenario === 'list-queue-settle') return listQueueSettle(page, ctx)
-  if (scenario === 'document-typing') return documentTyping(page, ctx)
+  if (DOCUMENT_TYPING_SIZES[scenario]) return documentTyping(page, ctx, DOCUMENT_TYPING_SIZES[scenario])
   if (scenario === 'creation-toolbar-resize') return creationToolbarResize(page, ctx)
   if (scenario === 'text-node-typing') return textNodeTyping(page, ctx)
   if (scenario === 'creation-ai-rewrite-result') return creationAiRewriteResult(page, ctx)
@@ -560,27 +571,38 @@ async function switchCanvasList(page, ctx) {
 }
 
 /**
- * ⑦ 文稿长文打字：在约 2 万字的文稿末尾连打 40 个字符（每 60ms 一个，像正常打字）。
+ * ⑦ 文稿长文打字：在文稿末尾连打 42 个字符（每 60ms 一个，像正常打字）。
  * 每一键：keydown 的时间戳 → 编辑器 DOM 改了之后再过两帧 = 这一键的「按到看见」。主数取 p95。
  */
-async function documentTyping(page, ctx) {
+async function documentTyping(page, ctx, size) {
   if (!ctx.state.onCreation) {
     await switchTo(page, 'creation')
     ctx.state.onCreation = true
   }
   const editor = page.locator('.workbench-creation .ProseMirror').first()
   // 前提要成立：编辑器里真是那份长文稿（不是空白新文稿），否则量的是另一件事。
-  const paragraphs = await editor.evaluate((element) => element.querySelectorAll(':scope > p').length)
-  if (paragraphs < LONG_DOCUMENT_PARAGRAPHS) return { skipped: `创作页编辑器里只有 ${paragraphs} 段，长文稿没有载入（要 ${LONG_DOCUMENT_PARAGRAPHS} 段）` }
-  await editor.click()
-  await page.keyboard.press('Control+End')
+  const { paragraphs, chars } = await editor.evaluate((root) => ({
+    paragraphs: root.querySelectorAll(':scope > p').length,
+    chars: root.textContent.length,
+  }))
+  if (paragraphs !== size.paragraphs || (size.charsPerParagraph && chars !== paragraphs * size.charsPerParagraph)) {
+    throw new Error(`文稿规模不符：实际 ${paragraphs} 段 / ${chars} 字`)
+  }
+  const tail = editor.locator(':scope > p').last()
+  await editor.focus()
+  await tail.evaluate((p) => getSelection().collapse(p.lastChild, p.lastChild.length))
+  await tail.scrollIntoViewIfNeeded()
+  const previousTail = await tail.textContent()
   await sleep(page, 300)
   await page.evaluate(() => {
     const root = document.querySelector('.workbench-creation .ProseMirror')
+    if (!PerformanceObserver.supportedEntryTypes.includes('longtask')) throw new Error('无法采集打字期间的长任务')
     const rec = { keys: [], pending: null }
+    let tailLength = root.lastElementChild.textContent.length
     rec.onKey = (event) => { if (event.key.length === 1) rec.pending = event.timeStamp }
     rec.mo = new MutationObserver(() => {
-      if (rec.pending === null) return
+      if (rec.pending === null || root.lastElementChild.textContent.length !== tailLength + 1) return
+      tailLength += 1
       const t0 = rec.pending
       rec.pending = null
       // 和 responseTimer 同一个口径：改完之后再过两帧（第二帧开始时，上一帧的样式 / 布局 / 绘制已经做完）。
@@ -591,7 +613,7 @@ async function documentTyping(page, ctx) {
     window.__nomiTypingProbe = rec
   })
   await ctx.startWindow(page)
-  await page.keyboard.type('the rain keeps falling on the night street', { delay: 60 })
+  await page.keyboard.type(TYPING_TEXT, { delay: 60 })
   await sleep(page, 200)
   const raw = await ctx.stopWindow(page)
   const keys = await page.evaluate(() => {
@@ -600,9 +622,16 @@ async function documentTyping(page, ctx) {
     document.removeEventListener('keydown', rec.onKey, true)
     return rec.keys
   })
-  // 40 个字符里至少 30 个要量到「改了 DOM 再上屏」：少于这个数说明键没打进这份文稿（焦点跑了），数字不作数。
-  if (keys.length < 30) return { skipped: `40 个字符只量到 ${keys.length} 次编辑器改动，键没打进文稿` }
-  return { raw, responseMs: quantile(keys, 0.95), keyMaxMs: round(Math.max(...keys)), keys: keys.length, paragraphs, path: `creation document（${paragraphs} 段）` }
+  if (keys.length !== TYPING_TEXT.length || await tail.textContent() !== previousTail + TYPING_TEXT) {
+    throw new Error(`文末输入未完整采样：量到 ${keys.length} / ${TYPING_TEXT.length} 键`)
+  }
+  // 计时窗外撤销本轮输入，让预热和每个计数样本都从同一份文稿开始。
+  await page.keyboard.press('ControlOrMeta+z')
+  await page.waitForFunction((text) => document.querySelector('.workbench-creation .ProseMirror > p:last-child')?.textContent === text, previousTail)
+  return {
+    raw, responseMs: quantile(keys, 0.95), keyP50Ms: quantile(keys, 0.5), keyMaxMs: round(Math.max(...keys)),
+    keys: keys.length, paragraphs, path: `creation document（${paragraphs} 段 / ${chars} 字）`,
+  }
 }
 
 /**

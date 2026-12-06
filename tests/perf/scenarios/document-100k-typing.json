@@ -1,0 +1,18 @@
+{
+  "id": "document-100k-typing",
+  "feature": "在 10 万字文稿末尾逐键输入 42 个字符，每键间隔 60ms，量 keydown 到正文改动后第二帧的延迟",
+  "script": "tests/perf/canvas-scale-bench.mjs",
+  "args": ["--scales", "M", "--scenarios", "document-100k-typing", "--warmup", "1"],
+  "scale": "2000 段 × 50 个正文字符，段间分隔符不计，项目同时含 96 个画布节点",
+  "metrics": ["response", "keyP50Ms", "keyMaxMs", "longTasks"],
+  "budget": 50,
+  "budgetStatistic": "median",
+  "p95Budget": 75,
+  "group": "⑦ 文稿长文打字",
+  "budgetStatus": "proposed",
+  "budgetBasis": "逐键输入沿用 document-long-typing 的 50ms 跟手预算（原基线 11.7/12.6ms）。规模增大时仍需跟手。response 取每轮按键 p95，跨轮中位数 ≤50ms，跨轮 p95 ≤75ms，沿用 perf-scenarios.md 的 1.5 倍尾部规则。通用可见反馈默认值为 100/150ms。",
+  "measurement": {
+    "state": "pending",
+    "reason": "当前环境的 Electron 在启动时收到 SIGABRT，需在能启动桌面应用的安静机器上采满 5 轮。"
+  }
+}
