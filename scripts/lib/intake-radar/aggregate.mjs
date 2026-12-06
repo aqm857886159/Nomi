@@ -1,6 +1,11 @@
+import { addResult, compareVersions, emptyCounts, patchVersionOf, ratio, summarizeSettlements, withRates } from './settlements.mjs'
+import { trajectoryTurns, summarizeTrajectories, sampleTurns } from './trajectorySample.mjs'
 import { buildVersionHealth } from './health.mjs'
 import { untriagedItems } from './inbox.mjs'
 import pkg from '../../../package.json' with { type: 'json' }
+
+export { patchVersionOf } from './settlements.mjs'
+const UNREPORTED_FAILURE_REASON = '（旧版本未上报）'
 
 // Intake Radar —— 汇总算法层。纯函数，不摸网络、不摸文件系统、不调 LLM。
 //
@@ -98,13 +103,6 @@ export function buildFeedbackItems(feedbackRecords) {
     .sort((a, b) => (a.date === b.date ? a.key.localeCompare(b.key) : b.date.localeCompare(a.date))))
 }
 
-/** 版本号比大小。认不出的（`unknown`）排最小。 */
-function compareVersions(a, b) {
-  const parts = (version) => (/^\d+\.\d+\.\d+/.test(version) ? version.match(/^(\d+)\.(\d+)\.(\d+)/).slice(1).map(Number) : [-1, -1, -1])
-  const [left, right] = [parts(a), parts(b)]
-  return left[0] - right[0] || left[1] - right[1] || left[2] - right[2]
-}
-
 function rowsByVersion(items, emptyRow, addItem) {
   const rows = new Map()
   for (const item of items) {
@@ -179,7 +177,7 @@ export function flattenEvents(eventRecords) {
     if (!Array.isArray(events)) continue
     for (const evt of events) {
       if (!evt || typeof evt !== 'object' || typeof evt.eventName !== 'string') continue
-      out.push({ sourceKey: key, ...evt, date: dayOf(evt.timestamp) })
+      out.push({ ...evt, sourceKey: key, date: dayOf(evt.timestamp) })
     }
   }
   return out
@@ -212,47 +210,9 @@ export function splitAutomatedEvents(events) {
 }
 
 // ---------------------------------------------------------------------------
-// 生成失败原因排行（props.errorType 是类别码；老版本的失败事件没有这一格，单独记一类）
-// ---------------------------------------------------------------------------
-
-export const UNREPORTED_FAILURE_REASON = '（旧版本未上报）'
-
-export function rankFailureReasons(events) {
-  const counts = new Map()
-  let total = 0
-  for (const evt of events) {
-    if (evt.eventName !== 'generation.completed' || evt.props?.result !== 'failure') continue
-    const reason = typeof evt.props?.errorType === 'string' && evt.props.errorType ? evt.props.errorType : UNREPORTED_FAILURE_REASON
-    counts.set(reason, (counts.get(reason) ?? 0) + 1)
-    total += 1
-  }
-  return {
-    total,
-    ranking: [...counts.entries()]
-      .map(([reason, count]) => ({ reason, count, share: total > 0 ? Math.round((count / total) * 1000) / 10 : 0 }))
-      .sort((a, b) => b.count - a.count || (a.reason === UNREPORTED_FAILURE_REASON) - (b.reason === UNREPORTED_FAILURE_REASON) || a.reason.localeCompare(b.reason)),
-  }
-}
-
 // ---------------------------------------------------------------------------
 // 生成结果：按能力 / 版本 / 系统 / 日期
 // ---------------------------------------------------------------------------
-
-const RESULT_KEYS = ['success', 'failure', 'cancel']
-
-function emptyCounts() {
-  return { success: 0, failure: 0, cancel: 0, total: 0 }
-}
-
-function addResult(counts, result) {
-  if (RESULT_KEYS.includes(result)) counts[result] += 1
-  counts.total += 1
-}
-
-function withRates(counts) {
-  const rate = (n) => (counts.total > 0 ? Math.round((n / counts.total) * 1000) / 10 : 0) // 一位小数的百分比
-  return { ...counts, successRate: rate(counts.success), failureRate: rate(counts.failure), cancelRate: rate(counts.cancel) }
-}
 
 /**
  * 生成结果按能力 × 版本 × 系统 × 日期分组统计。
@@ -450,15 +410,6 @@ export function summarizePerf(events, feedbackItems = []) {
 // ---------------------------------------------------------------------------
 // 定位读数（2026-11-13）：补丁版失败率 / 说不清占比 / 上次异常退出率 / 主进程停顿
 // ---------------------------------------------------------------------------
-
-const ratio = (n, d) => (d > 0 ? Math.round((n / d) * 1000) / 10 : null)
-
-/** 补丁版号；老事件没有 appPatch → `x.y.?`（不能和补丁版混算，单独一行）。 */
-export function patchVersionOf(evt) {
-  const sp = evt.systemProps ?? {}
-  if (!Number.isInteger(sp.appMajor) || !Number.isInteger(sp.appMinor)) return 'unknown'
-  return `${sp.appMajor}.${sp.appMinor}.${Number.isInteger(sp.appPatch) ? sp.appPatch : '?'}`
-}
 
 function tally(values) {
   const counts = new Map()
@@ -704,6 +655,8 @@ export function summarizeProductFunnel(events) {
 export function buildIntakeReport({
   feedbackRecords,
   eventRecords,
+  trajectoryRecords = [],
+  sampleLimit = 0,
   newFeedbackKeys,
   newEventKeys,
   corruptFiles = [],
@@ -714,6 +667,14 @@ export function buildIntakeReport({
   const allFeedbackItems = buildFeedbackItems(feedbackRecords)
   const feedbackItems = allFeedbackItems.filter((item) => !item.duplicateOf)
   const allEvents = flattenEvents(eventRecords)
+  for (const { key, record } of trajectoryRecords) {
+    const payload = record?.payload
+    if (payload?.events) allEvents.push(...flattenEvents([{ key, record }]))
+    else if (payload && typeof payload === 'object') {
+      allEvents.push({ ...payload, eventName: 'agent.trajectory.submitted', props: payload.props ?? payload,
+        sourceKey: key, date: dayOf(payload.timestamp ?? record.receivedAt) })
+    }
+  }
   // 自动化事件默认排除：下面所有统计只看真实用户事件，被排除的条数单独报。
   const { real: events, excluded: excludedAutomated } = splitAutomatedEvents(allEvents)
   const newKeySet = new Set(newFeedbackKeys)
@@ -741,7 +702,9 @@ export function buildIntakeReport({
     logTail: summarizeLogTail(feedbackItems),
     excludedAutomated,
     generationResults: groupGenerationResults(events),
-    failureReasons: rankFailureReasons(events),
+    settlements: summarizeSettlements(events, newEventKeys),
+    ...(sampleLimit ? { samples: sampleTurns(trajectoryTurns(events, patchVersionOf), sampleLimit) } : {}),
+    trajectories: summarizeTrajectories(trajectoryTurns(events, patchVersionOf), ratio),
     errorCodeRanking: rankErrorCodes(feedbackItems),
     spikes: detectGenerationSpikes(events, { latestDate, previousDate }),
     launches: tallyLaunches(events),

@@ -82,7 +82,7 @@ function walkJsonFiles(dir, baseDir, out) {
     const full = path.join(dir, entry.name)
     if (entry.isDirectory()) {
       walkJsonFiles(full, baseDir, out)
-    } else if (entry.isFile() && entry.name.endsWith('.json')) {
+    } else if (entry.isFile() && /\.jsonl?$/.test(entry.name)) {
       const key = path.relative(baseDir, full).split(path.sep).join('/')
       out.push(key)
     }
@@ -101,14 +101,50 @@ export function listRawRecords(cacheDir, prefix) {
   const records = []
   const corrupt = []
   for (const key of keys) {
-    try {
-      const record = JSON.parse(fs.readFileSync(rawFilePath(cacheDir, key), 'utf8'))
-      records.push({ key, record })
-    } catch (err) {
-      corrupt.push({ key, error: err instanceof Error ? err.message : String(err) })
+    const parse = (data, recordKey) => {
+      try {
+        records.push({ key: recordKey, record: JSON.parse(data) })
+      } catch {
+        corrupt.push({ key: recordKey, error: 'JSON 无法解析' })
+      }
     }
+    let data
+    try {
+      data = fs.readFileSync(rawFilePath(cacheDir, key), 'utf8')
+    } catch {
+      corrupt.push({ key, error: '文件无法读取' })
+      continue
+    }
+    if (key.endsWith('.jsonl')) {
+      data.split(/\r?\n/).forEach((line, index) => { if (line.trim()) parse(line, `${key}#${index + 1}`) })
+    } else parse(data, key)
   }
   return { records, corrupt }
+}
+
+/** A read-only snapshot may contain R2 records and the two desktop outboxes. Sent summaries are never events. */
+export function readLocalSnapshot(dir) {
+  if (!fs.statSync(dir).isDirectory()) throw new Error('本地输入必须是目录')
+  const events = listRawRecords(dir, 'events/')
+  const feedback = listRawRecords(dir, 'feedback/')
+  const trajectories = listRawRecords(dir, 'trajectories/')
+  const corruptFiles = [...events.corrupt, ...feedback.corrupt, ...trajectories.corrupt]
+  for (const key of ['telemetry-outbox.json', 'intake-queue-feedback.json']) {
+    const file = path.join(dir, key)
+    if (!fs.existsSync(file)) continue
+    try {
+      const { pending } = JSON.parse(fs.readFileSync(file, 'utf8'))
+      if (!Array.isArray(pending)) throw new Error()
+      if (key === 'telemetry-outbox.json') events.records.push({ key, record: { payload: { events: pending } } })
+      else for (const item of pending) {
+        if (item?.payload) feedback.records.push({ key: `${key}#${item.id}`, record: { ref: item.id, payload: item.payload } })
+      }
+    } catch {
+      corruptFiles.push({ key, error: '无法读取待发队列' })
+    }
+  }
+  return { eventRecords: events.records, feedbackRecords: feedback.records, trajectoryRecords: trajectories.records,
+    newEventKeys: events.records.map(r => r.key), newFeedbackKeys: feedback.records.map(r => r.key), corruptFiles }
 }
 
 /**
