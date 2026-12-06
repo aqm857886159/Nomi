@@ -12,16 +12,11 @@
  * 域名重试（vendorBaseFallback）照旧在发请求那一层按 origin 改写，和这里无关。
  */
 import type { AssetIngestion } from "./types";
-import { productionFixtureBaseOriginFromEnv } from "../shared/productionRunE2eFixtureGate";
-
-/** 夹具只认一家：`NOMI_E2E_FIXTURE_VENDOR`（缺省 apimart）。与 generationProviderBootstrap 同一口子。 */
-function fixtureVendorKey(): string {
-  return String(process.env.NOMI_E2E_FIXTURE_VENDOR || "apimart").trim() || "apimart";
-}
+import { e2eFixtureVendorKey, productionFixtureBaseOriginFromEnv } from "../shared/productionRunE2eFixtureGate";
 
 /** 用户这条连接的 base（无尾斜杠）；没填 = 空串。 */
 export function userVendorBaseUrl(vendor: { key?: string; baseUrlHint?: string | null } | null | undefined): string {
-  const fixture = vendor?.key && vendor.key === fixtureVendorKey()
+  const fixture = vendor?.key && vendor.key === e2eFixtureVendorKey()
     ? productionFixtureBaseOriginFromEnv(process.env)
     : undefined;
   if (fixture) return fixture;

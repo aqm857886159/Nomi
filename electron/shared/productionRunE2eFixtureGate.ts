@@ -1,7 +1,48 @@
 export type ProductionRunE2eFixtureEnvironment = Partial<Record<
-  'NOMI_E2E' | 'NOMI_E2E_PRODUCTION_FIXTURE' | 'NOMI_E2E_PACKAGED_FIXTURE' | 'NOMI_E2E_FIXTURE_BASE_URL',
+  | 'NOMI_E2E'
+  | 'NOMI_E2E_PRODUCTION_FIXTURE'
+  | 'NOMI_E2E_PACKAGED_FIXTURE'
+  | 'NOMI_E2E_FIXTURE_BASE_URL'
+  | 'NOMI_E2E_FIXTURE_VENDOR'
+  | 'NOMI_E2E_FIXTURE_API_KEY'
+  | 'NOMI_E2E_ALLOW_MULTI_INSTANCE'
+  | 'NOMI_E2E_SYNTHETIC_CREDENTIAL_STORAGE'
+  | 'NOMI_E2E_PRODUCTION_QA_FAIL_ONCE'
+  | 'NOMI_TEST_SYSTEM_LOCALE',
   string | undefined
 >>
+
+export function isE2eModeEnabled(env: ProductionRunE2eFixtureEnvironment = process.env): boolean {
+  return env.NOMI_E2E === '1'
+}
+
+export function isE2eMultiInstanceAllowed(env: ProductionRunE2eFixtureEnvironment = process.env): boolean {
+  return env.NOMI_E2E_ALLOW_MULTI_INSTANCE === '1'
+}
+
+export function shouldProbeSystemLocaleInE2e(env: ProductionRunE2eFixtureEnvironment = process.env): boolean {
+  return !isE2eModeEnabled(env) || env.NOMI_TEST_SYSTEM_LOCALE === '1'
+}
+
+export function isE2eSyntheticCredentialStorage(env: ProductionRunE2eFixtureEnvironment = process.env): boolean {
+  return env.NOMI_E2E_SYNTHETIC_CREDENTIAL_STORAGE === '1'
+}
+
+export function isE2eProductionQaFailOnce(env: ProductionRunE2eFixtureEnvironment = process.env): boolean {
+  return env.NOMI_E2E_PRODUCTION_QA_FAIL_ONCE === '1'
+}
+
+export function e2eFixtureVendorKey(env: ProductionRunE2eFixtureEnvironment = process.env): string {
+  return env.NOMI_E2E_FIXTURE_VENDOR?.trim() || 'apimart'
+}
+
+export function e2eFixtureApiKey(
+  baseUrl: string | undefined,
+  env: ProductionRunE2eFixtureEnvironment = process.env,
+): string | undefined {
+  if (!baseUrl) return undefined
+  return env.NOMI_E2E_FIXTURE_API_KEY?.trim() || undefined
+}
 
 // The main process injects this once during boot. Until then, fail closed as
 // packaged so a renderer or an early worker can never enable a private fixture
@@ -22,7 +63,7 @@ export function isProductionRunE2eFixtureEnabled(
   env: ProductionRunE2eFixtureEnvironment,
 ): boolean {
   if (isPackagedBuild() && env.NOMI_E2E_PACKAGED_FIXTURE !== '1') return false
-  return env.NOMI_E2E === '1' && env.NOMI_E2E_PRODUCTION_FIXTURE === '1'
+  return isE2eModeEnabled(env) && env.NOMI_E2E_PRODUCTION_FIXTURE === '1'
 }
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1'])

@@ -1,3 +1,4 @@
+import { shouldProbeSystemLocaleInE2e } from "./shared/productionRunE2eFixtureGate";
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { createCanvasReadSurfacePreloadBridge } from './surfacePortPreloadBridge';
 import { getSetChannels, invokeSync } from "./preload/ipcCall";
@@ -26,7 +27,7 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
     // 测试铁律：E2E/走查默认关探测（否则跟随 CI 机器系统语言 → 全批中文选择器测试崩），
     // 回落默认中文；仅「首启语言探测」专项走查显式 NOMI_TEST_SYSTEM_LOCALE=1 才真探测。
     getSystemLocale: (): string => {
-      if (process.env.NOMI_E2E === "1" && process.env.NOMI_TEST_SYSTEM_LOCALE !== "1") return "";
+      if (!shouldProbeSystemLocaleInE2e()) return "";
       try {
         return invokeSync<string>("nomi:i18n:get-system-locale");
       } catch {
