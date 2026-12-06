@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { IconChevronDown, IconChevronRight } from '@tabler/icons-react'
 import { cn } from '../../../utils/cn'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
+import { copyFailureDetails } from './copyFailureDetails'
 
 /**
  * 失败详情的三件套——「服务商原话」「复制详情」「技术详情」——**一份实现**，失败卡（NodeErrorReport）
@@ -43,12 +44,9 @@ export function CopyDetailsButton({ raw }: { raw: string }): JSX.Element {
   const handleCopy = React.useCallback(
     async (event: React.MouseEvent) => {
       event.stopPropagation()
-      try {
-        await navigator.clipboard.writeText(raw)
+      if (await copyFailureDetails(raw)) {
         setCopied(true)
         window.setTimeout(() => setCopied(false), 1200)
-      } catch {
-        /* read-only env */
       }
     },
     [raw],

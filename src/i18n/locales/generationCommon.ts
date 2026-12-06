@@ -385,6 +385,8 @@ export const zhGenerationCommon = {
       modelRetired: {
         reason: '这个模型已经下线了',
         hint: '它已经不在模型列表里了，重试也用不了。换个模型就能继续。',
+        // 下架表里登记了后继（失败卡主按钮「换成 X」）时用这句：说清换成谁能接上、点了不会自动生成。
+        hintSuccessor: '它已经不在模型列表里了，重试也用不了。{{model}} 能做它能做的事；换过去不会自动生成。',
       },
       accountGate: {
         reason: '账号权限不足',
@@ -827,6 +829,8 @@ export const zhGenerationCommon = {
     configure: '去配置 →',
     model: '模型',
     selectModel: '选择模型',
+    // 节点记着的模型已下架：模型格上的红色小标 + 下拉里那一行的行尾（下架表 electron/shared/modelRetirement.ts）。
+    retired: '已下线',
     // 模型下拉里病模型的右侧标注（沉底 + 灰化时替掉厂商名那一列）。
     recentlyFailing: '最近多次失败',
     generationParameters: '生成参数',
@@ -1896,6 +1900,7 @@ export const zhGenerationCommon = {
     copyDetails: '复制详情',
     feedback: '反馈问题',
     technicalDetails: '技术详情',
+    moreActions: '更多',
     dismiss: '收起这条报错',
   },
   recoverable: {
@@ -2249,7 +2254,7 @@ export const enGenerationCommon = {
       releaseRegenerate: { main: 'Send again', alt: 'Send again' },
       retry: { main: 'Retry', alt: 'Retry anyway' },
       switchModel: { main: 'Switch model', alt: 'Switch model' },
-      switchSameCapability: { main: 'Switch to {{model}}', alt: 'Switch to {{model}}' },
+      switchSameCapability: { main: 'Use {{model}}', alt: 'Use {{model}}' },
       modelAccess: { main: 'Check models', alt: 'Check models' },
       fixModelKind: { main: 'Set to {{kind}} and retry', alt: 'Set to {{kind}}' },
     },
@@ -2315,6 +2320,7 @@ export const enGenerationCommon = {
       modelRetired: {
         reason: 'This model has been removed',
         hint: "It's no longer in the model list, so retrying won't help. Switch to another model to continue.",
+        hintSuccessor: "It's no longer in the model list, so retrying won't help. {{model}} does everything it did; switching won't start a generation.",
       },
       accountGate: {
         reason: 'Insufficient account access',
@@ -2738,6 +2744,7 @@ export const enGenerationCommon = {
     configure: 'Configure →',
     model: 'Model',
     selectModel: 'Select a model',
+    retired: 'Removed',
     recentlyFailing: 'Failing recently',
     generationParameters: 'Generation parameters',
     parameters: 'Parameters',
@@ -3787,6 +3794,7 @@ export const enGenerationCommon = {
     copyDetails: 'Copy details',
     feedback: 'Report Issue',
     technicalDetails: 'Technical details',
+    moreActions: 'More',
     dismiss: 'Dismiss this error',
   },
   recoverable: {

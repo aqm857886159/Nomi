@@ -41,8 +41,8 @@ describe('C20 library category projection', () => {
     expect(libraryGroup(gpt4o, 'zh-CN')).toEqual({ id: 'source:imgedify-gpt4o', label: 'GPT-4o 图像' })
     expect(libraryGroup(gpt4o, 'en')).toEqual({ id: 'source:imgedify-gpt4o', label: 'GPT-4o Image' })
 
-    const sora = { origin: 'public', sourceId: 'sora-official', source: 'Sora 官方' }
-    expect(libraryGroup(sora, 'zh-CN')).toEqual({ id: 'source:sora-official', label: 'Sora 官方' })
-    expect(libraryGroup(sora, 'en')).toEqual({ id: 'source:sora-official', label: 'Sora Official' })
+    const seedance = { origin: 'public', sourceId: 'seedance-2', source: 'Seedance 2.0' }
+    expect(libraryGroup(seedance, 'zh-CN')).toEqual({ id: 'source:seedance-2', label: 'Seedance 2.0' })
+    expect(libraryGroup(seedance, 'en')).toEqual({ id: 'source:seedance-2', label: 'Seedance 2.0' })
   })
 })

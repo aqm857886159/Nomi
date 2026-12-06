@@ -223,11 +223,17 @@
       ],
       "anchor": "未定",
       "status": "implemented",
-      "assertions": ["board:UnknownResultCard/restart.view-task"]
+      "assertions": ["board:UnknownResultCard/restart.view-task"],
+      "userDecision": {
+        "quote": "下架老模型样张的 a–d 四项； 没问题 可以的",
+        "date": "2026-12-06",
+        "supersededBy": "docs/design/boards/2026-12-05/RetiredModels.board.json#retired.fail-footer-overflow",
+        "supersedes": "画布 / 列表卡上「查看任务」放不下时也收进「⋯」（次动作在页脚里最后收）；分镜格照旧直接可见"
+      }
     },
     {
       "id": "restart.footer",
-      "label": "复制详情 / 反馈问题 / 技术详情（Copy details / Report a problem / Technical details）：画布和列表照旧在，技术详情里可以放原始错误。分镜格太窄不放。",
+      "label": "复制详情 / 反馈问题 / 技术详情（Copy details / Report a problem / Technical details）：画布和列表照旧在，技术详情里可以放原始错误；放得下时直接可见，放不下时从右往左收进「⋯」菜单，底栏一行不出卡（2026-12-06 起，见 userDecision）。分镜格太窄不放。",
       "change": "keep",
       "states": [
         "hover",
@@ -238,7 +244,13 @@
       "anchor": "未定",
       "status": "implemented",
       "assertions": ["board:UnknownResultCard/restart.footer"],
-      "note": "保留原页脚动作；窄英文画布的既有页脚换行压出卡框，样张在框内，本轮按不碰压字问题停在该差异，未改布局。既有英文反馈按钮 Report Issue 与样张 Report a problem 仍不同。"
+      "note": "2026-12-06 起页脚由 NomiOverflowRow 承载：宽卡上三颗与原来一样直接可见；窄英文画布原来换行压出卡框的问题随之消失（收进「⋯」）。既有英文反馈按钮 Report Issue 与样张 Report a problem 仍不同。",
+      "userDecision": {
+        "quote": "下架老模型样张的 a–d 四项； 没问题 可以的",
+        "date": "2026-12-06",
+        "supersededBy": "docs/design/boards/2026-12-05/RetiredModels.board.json#retired.fail-footer-overflow",
+        "supersedes": "原合同「三颗直接可见」改为「直接可见或在 ⋯ 菜单里，底栏一行在卡内」（a 项：所有失败卡收「⋯」）"
+      }
     },
     {
       "id": "restart.dismiss",
