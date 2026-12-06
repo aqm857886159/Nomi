@@ -1517,6 +1517,17 @@
     },
     {
       "members": [
+        "empty",
+        "error",
+        "loading",
+        "long",
+        "normal"
+      ],
+      "reason": "设计实验室设置栏 A/B/C 方案对照的五种预览状态切换器（已配置 / 未配置 / 长文本 / 异常 / 加载），仅用于 [不合入] Lab 样本切换，不是生产状态机词表。",
+      "site": "src/devlab/designLab/settings/options/optionsContext.ts::type:Scenario/type-union"
+    },
+    {
+      "members": [
         "custom",
         "off",
         "on",
