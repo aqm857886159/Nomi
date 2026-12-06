@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseEvoLinkAI, parseImgEdify, parseYouMind, parseSeedance2, parseSora2, parseSoraOfficial, splitBlocks } from "./promptParsers";
+import { parseEvoLinkAI, parseImgEdify, parseYouMind, parseSeedance2, splitBlocks } from "./promptParsers";
 
 describe("splitBlocks", () => {
   it("按行首标题切块,每块含到下一标题前", () => {
@@ -67,38 +67,5 @@ describe("parseSeedance2", () => {
   });
   it("无 Prompt 代码块的标题(目录/介绍)跳过", () => {
     expect(parseSeedance2("### What is Seedance 2.0?\n\nsome intro text\n")).toHaveLength(0);
-  });
-});
-
-describe("parseSora2", () => {
-  it("抓代码块 prompt + twitter mp4", () => {
-    const md = `### 东京漫步\n\n**Prompt:**\n\`\`\`\na walk through tokyo at dusk\n\`\`\`\n\n**Video Links:**\n- Sora 2: [View](https://video.twimg.com/amplify_video/1/x.mp4)\n`;
-    const r = parseSora2(md);
-    expect(r).toHaveLength(1);
-    expect(r[0].title).toBe("东京漫步");
-    expect(r[0].prompt).toBe("a walk through tokyo at dusk");
-    expect(r[0].mediaUrl).toContain("video.twimg.com");
-    expect(r[0].mediaType).toBe("video");
-  });
-  it("缺 mp4 仍保留(mediaUrl 空,UI 占位)", () => {
-    const md = `### 无媒体\n**Prompt:**\n\`\`\`\nsomething\n\`\`\`\n`;
-    const r = parseSora2(md);
-    expect(r).toHaveLength(1);
-    expect(r[0].mediaUrl).toBe("");
-  });
-});
-
-describe("parseSoraOfficial", () => {
-  it("媒体锚定:> 引用 prompt + Generated Videos 链接,标题取 mp4 文件名", () => {
-    const md = `> A stylish woman walks down a Tokyo street filled with neon.\n\nGenerated Videos: [link](https://cdn.openai.com/sora/videos/tokyo-walk.mp4)\n\n> Several giant wooly mammoths approach treading through a snowy meadow.\n\nGenerated Videos: [link](https://cdn.openai.com/sora/videos/wooly-mammoth.mp4)\n`;
-    const r = parseSoraOfficial(md);
-    expect(r).toHaveLength(2);
-    expect(r[0].title).toBe("Tokyo Walk");
-    expect(r[0].prompt).toContain("Tokyo street");
-    expect(r[0].mediaUrl).toBe("https://cdn.openai.com/sora/videos/tokyo-walk.mp4");
-    expect(r[1].title).toBe("Wooly Mammoth");
-  });
-  it("无 Generated Videos 链接的文本跳过", () => {
-    expect(parseSoraOfficial("> just a quote\n\nsome text\n")).toHaveLength(0);
   });
 });

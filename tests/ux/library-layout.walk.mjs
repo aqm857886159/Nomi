@@ -237,7 +237,7 @@ try {
   await clickOrFail(segment.getByRole('radio', { name: '全部', exact: true }), '回到全部类型')
 
   // 公开库按来源成组；远端示例媒体在网络闸下取不到 → 图片 / 视频占位 +「已失效」，不是白卡。
-  await clickOrFail(nav.locator('[data-library-category="public:source:sora2-viral"]'), '公开库「Sora 2」')
+  await clickOrFail(nav.locator('[data-library-category="public:source:evolink-gpt-image-2"]'), '公开库「GPT Image 2」')
   await expect(page.locator('[data-example-media-expired]').first(), 'board:LibraryStates/states.media-expired').toHaveText('已失效')
   await shot('states-media-expired-zh-light')
 
