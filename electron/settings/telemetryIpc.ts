@@ -4,7 +4,6 @@ import { assertTrustedSender } from '../ipcSenderGuard'
 import { applyTelemetryConsent, deleteTelemetryData, readTelemetrySummary, recordTelemetryEvent } from '../telemetry/telemetryOutbox'
 import { isTelemetryProps, type TelemetryEventName, type TelemetryProps } from '../telemetry/telemetryEvents'
 import { clearTelemetrySession, markTelemetryDisclosed, migrateTelemetryConsent, readTelemetrySettings, writeTelemetrySettings } from '../telemetry/telemetrySettings'
-import { upgradeOnboardingProps } from '../telemetry/legacyTelemetryEnvelope'
 import { failedSettlement, recordTaskSettlement } from '../telemetry/taskSettlement'
 import { isProblemIdentity } from '../shared/observability/errorTaxonomy'
 import { intakeConfigured } from '../telemetry/intakeClient'
@@ -88,7 +87,7 @@ export function withMainProcessFacts(eventName: TelemetryEventName, props: unkno
   if (eventName === 'generation.completed') return { ...props, modelClass: modelClassOfVendor(typeof vendorKey === 'string' ? vendorKey : undefined) }
   if (eventName === 'onboarding.step') {
     const classified = typeof vendorKey === 'string' && vendorKey.trim() ? { ...props, providerClass: modelClassOfVendor(vendorKey) } : props
-    return upgradeOnboardingProps(classified as Record<string, unknown>)
+    return classified
   }
   if (eventName === 'perf.session.summary') {
     const stall = takeMainStallTelemetryWindow()

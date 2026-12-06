@@ -563,7 +563,7 @@ describe('S6 · APIMart verification', () => {
 
       expect(tracked).toEqual([
         { eventName: 'onboarding.step', props: { step: 'key_submitted', providerClass: 'builtin' } },
-        { eventName: 'onboarding.step', props: { step: 'verify_failed', providerClass: 'builtin', failReason: 'zero_quota' } },
+        { eventName: 'onboarding.step', props: { step: 'verify_failed', providerClass: 'builtin', class: 'account', code: 'generation.balance' } },
         { eventName: 'onboarding.step', props: { step: 'verify_succeeded', providerClass: 'builtin' } },
       ])
     } finally {
