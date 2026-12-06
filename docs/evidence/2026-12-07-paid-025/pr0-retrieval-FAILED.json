@@ -1,0 +1,58 @@
+{
+  "run": "pr0-retrieval-FAILED",
+  "date": "2026-12-07",
+  "commit": "870cd1d8a9fd0629b76a3101e148c851050c11ac",
+  "script": "tests/ux/run-retrieval-recovery-real.paid.mjs",
+  "env": "NOMI_SPEND_OK=1",
+  "rehearsalFirst": "NOMI_PAID_REHEARSAL=no-key 同版本先过",
+  "result": "failed",
+  "paidVerdict": {
+    "status": "failed",
+    "passed": false,
+    "verdict": "不过",
+    "reason": "expect(received).toBe(expected) // Object.is equality ⏎ Expected: \"success\" ⏎ Received: \"error\" ⏎ Call Log: ⏎ - Timeout 120000ms exceeded while waiting on the predicate",
+    "upstreamErrorKind": null,
+    "request": {
+      "via": "fetch",
+      "method": "GET",
+      "host": "api.apimart.ai",
+      "path": "/models",
+      "status": 404
+    },
+    "scriptError": "expect(received).toBe(expected) // Object.is equality ⏎ Expected: \"success\" ⏎ Received: \"error\" ⏎ Call Log: ⏎ - Timeout 120000ms exceeded while waiting on the predicate"
+  },
+  "seededModels": [
+    "apimart/gpt-image-2"
+  ],
+  "disabledUnauthorizedModels": 174,
+  "spend": {
+    "media": [
+      {
+        "source": "production-run",
+        "nodeId": null,
+        "kind": "image",
+        "vendor": "apimart",
+        "model": "gpt-image-2",
+        "taskId": "task_01M964C3R6280W58Z086W88N2C",
+        "status": "needs_attention",
+        "providerCost": null,
+        "engine": "canvas",
+        "runId": "canvas-run-gen-v2-image-mxc2y51l-bpe2-1796575973974-7mavv3",
+        "jobId": "generation-canvas-run-gen-v2-image-mxc2y51l-bpe2-1796575973974-7mavv3-2815fe3da9e22ea4"
+      }
+    ],
+    "text": {
+      "replies": 0,
+      "input": 0,
+      "output": 0,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "models": {}
+    }
+  },
+  "checks": [],
+  "finalLine": [
+    "[paid] 不过：expect(received).toBe(expected) // Object.is equality ⏎ Expected: \"success\" ⏎ Received: \"error\" ⏎ Call Log: ⏎ - Timeout 120000ms exceeded while waiting on the predicate"
+  ],
+  "numbers": null
+}
