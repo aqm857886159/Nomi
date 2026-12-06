@@ -117,10 +117,11 @@
     ]
   },
   "regression_tests": [
-    "tests/ux/marketing-home.static.mjs"
+    "tests/ux/marketing-home.static.mjs",
+    "scripts/marketing/page-resources.node-test.mjs"
   ],
   "class_regression_tests": [
-    "tests/ux/marketing-home.static.mjs"
+    "scripts/marketing/page-resources.node-test.mjs"
   ],
   "legacy_paths": {
     "status": "removed",
