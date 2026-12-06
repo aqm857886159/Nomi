@@ -14,7 +14,7 @@ import {
   type ResolveStrategyView,
   type ShotDurationWarning,
 } from '../../generationCanvas/agent/storyboardStrategy'
-import { GenerationResolveErrorCode } from '../../../../electron/shared/videoCapabilities/planResolutionContracts'
+import { GenerationResolveErrorCode } from '../../../../electron/shared/observability/errorTaxonomy'
 import { fetchStoryboardResolve, type StoryboardResolveClient } from './strategyGate'
 
 export type StoryboardStrategyState =

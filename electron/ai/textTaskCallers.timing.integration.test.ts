@@ -22,7 +22,7 @@ vi.mock("../agentLane/laneProviderGuard.mjs", async (importOriginal) => ({
 }));
 
 import { CALLERS, rendererFailureKind, runCaller } from "../../tests/fixtures/textTasks/textTaskCallerHarness";
-import { parseVendorErrorFromMessage } from "../shared/generationFailure";
+import { parseVendorErrorFromMessage } from "../shared/generationFailureWire";
 
 const STALLS = [
   { name: "连响应头都没有（first-response）", script: () => reply.silent(), says: /没有回应|no response/ },

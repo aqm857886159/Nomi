@@ -1,16 +1,18 @@
 // 错误 message → 界面人话 reason+hint+raw 的投影（harness S4-2）。
-// 「这次失败算哪一类、给什么公开码、说什么、能做什么」只在 electron/shared/generationFailure 判一次；
+// 「这次失败算哪一类、给什么公开码、说什么、能做什么」只在 electron/shared/observability/errorTaxonomy 判一次；
 // 这里只做一件事：把那份决定里的词条键翻成界面当前语言。生成域（节点/批跑）与对话域（两个 agent）都从这里取，
 // 出口不得在这之外读 message 再自己匹配类别 / 覆盖动作（concept-owners：diagnostics.generation-failure-decision）。
-import { narrateFailureText, type GenerationErrorAction, type GenerationErrorKind } from './narrate'
-import { decideGenerationFailure, isOpenGenerationRefusal, type FailureLocale, type GenerationFailureDecision } from '../../../electron/shared/generationFailure'
+import { narrateFailureText, type GenerationErrorAction, type GenerationReason } from './narrate'
+import { decideProblem, type NomiProblemDetails } from '../../../electron/shared/observability/errorTaxonomy'
+import { isOpenGenerationRefusal, readGenerationFailureEvidence } from '../../../electron/shared/generationFailureDetect'
+import { type FailureLocale } from '../../../electron/shared/generationFailureCopy'
 import i18n from '../../i18n'
 
 export { isOpenGenerationRefusal }
 
 export type GenerationErrorReport = {
   /** 分类结果本身（错误卡按它取动作/埋点，别再从 reason 文案反猜）。 */
-  kind: GenerationErrorKind
+  kind: GenerationReason
   /**
    * 这一类错误的**下一步动作**（2026-07-30）：确定性失败给「换个模型 / 去模型接入」，
    * 偶发失败才给「重试」——以前一律「重试」，等于让用户对着确定失败的模型死磕。
@@ -28,7 +30,7 @@ export type GenerationErrorReport = {
    * 只在它与 reason 不同、且有信息量时给（unknown 类的 reason 本身就是原话，不重复）。
    */
   providerMessage?: string
-  unknownWithoutDetail?: GenerationFailureDecision['unknownWithoutDetail']
+  unknownWithoutDetail?: NomiProblemDetails['unknownWithoutDetail']
   /**
    * 仅 model-kind-mismatch：一键改对所需的三个事实。让 UI **直接读**，不从文案里反解——
    * 文案是给人看的、还要翻译，用正则从它里面抠 modelKey 是必然会烂的耦合。
@@ -50,7 +52,7 @@ export function uiFailureLocale(): FailureLocale {
 }
 
 /** 决定 → 界面语言的报告。词条键在这里翻译；与翻译后标题相同的上游原话不重复给。 */
-export function projectGenerationFailure(decision: GenerationFailureDecision): GenerationErrorReport {
+export function projectGenerationFailure(decision: NomiProblemDetails): GenerationErrorReport {
   const reason = narrateFailureText(decision.reason)
   const hint = narrateFailureText(decision.hint)
   return {
@@ -69,5 +71,6 @@ export function projectGenerationFailure(decision: GenerationFailureDecision): G
 
 /** 画布 / 分镜 / 任务中心 / 内置助手共用的入口：原文 → 界面语言的报告。`transient` 是 pi 判过的瞬时事实（只有内置助手有）。 */
 export function classifyGenerationError(message: string, facts: { transient?: boolean } = {}): GenerationErrorReport {
-  return projectGenerationFailure(decideGenerationFailure({ message, locale: uiFailureLocale(), ...(facts.transient ? { transient: true } : {}) }))
+  const evidence = readGenerationFailureEvidence({ message, locale: uiFailureLocale(), transient: facts.transient })
+  return projectGenerationFailure(decideProblem(evidence))
 }

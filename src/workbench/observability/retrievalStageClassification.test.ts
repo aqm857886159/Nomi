@@ -4,7 +4,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import i18n from '../../i18n'
 import { isRetrievalStageCode, NOMI_ERROR_ONLY_BEFORE_SUBMIT, tagNomiError, type NomiErrorCode } from '../../../electron/shared/nomiErrorCodes'
 import { classifyGenerationError } from './classifyError'
-import { actionsOfKind, isVendorSideKind } from '../../../electron/shared/generationFailure'
+import { actionsOfKind, isVendorSideKind } from '../../../electron/shared/observability/errorTaxonomy'
 
 const RETRIEVAL_INCOMPLETE = { kind: 'retrieval-incomplete', primary: 'view-task', secondary: null } as const
 /**

@@ -14,10 +14,9 @@ import { sameCommittedProjectSelection } from "../shared/projectBinding";
 import type { WorkspaceProjectIdentity } from "../workspace/workspaceProjectIdentity";
 
 export { SURFACE_PORT_BINDING_VERSION };
-export type SurfacePortErrorCode = SurfacePortWireErrorCode;
 
 export class SurfacePortError extends Error {
-  constructor(readonly code: SurfacePortErrorCode, readonly reason?: SurfacePortFailure['reason']) {
+  constructor(readonly code: SurfacePortWireErrorCode, readonly reason?: SurfacePortFailure['reason']) {
     super(code);
     this.name = "SurfacePortError";
   }

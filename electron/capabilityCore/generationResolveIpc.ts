@@ -3,11 +3,8 @@ import { ipcMain } from "electron";
 
 import { assertTrustedSender } from "../ipcSenderGuard";
 import type { GenerationPlanningHandler } from "./mcpGenerationTools";
-import {
-  GenerationResolveErrorCode,
-  type GenerationResolvePlanEnvelope,
-  type GenerationResolvePlanValue,
-} from "../shared/videoCapabilities/planResolutionContracts";
+import { type GenerationResolvePlanEnvelope, type GenerationResolvePlanValue } from "../shared/videoCapabilities/planResolutionContracts";
+import { GenerationResolveErrorCode } from "../shared/observability/errorTaxonomy";
 
 /** GUI 审阅预览用的窄 IPC resolve 通道（切片 2：主进程接 planning seam，候选集同源）。 */
 export const GENERATION_RESOLVE_PLAN_CHANNEL = "nomi:generation:resolve-plan";

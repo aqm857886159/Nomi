@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
 import * as classifier from './classifyError'
 import { narrateErrorActionLabel, narrateGenerationError } from './narrate'
-import { GENERATION_ERROR_KINDS, actionsOfKind } from '../../../electron/shared/generationFailure'
+import { GENERATION_REASONS, actionsOfKind } from '../../../electron/shared/observability/errorTaxonomy'
 import { generationFailureActions } from './generationFailureActions'
 import { NodeFailureReport } from '../generationCanvas/nodes/NodeErrorReport'
 import { ListCardMedia } from '../generation/list/GenerationListParts'
@@ -33,7 +33,7 @@ beforeEach(async () => { await i18n.changeLanguage('en'); useGenerationQueueStor
 afterEach(() => vi.restoreAllMocks())
 
 describe('published generation error-kind matrix × all five failure surfaces', () => {
-  it.each(GENERATION_ERROR_KINDS)('%s has one reason/retry answer and no dead end', (kind) => {
+  it.each(GENERATION_REASONS)('%s has one reason/retry answer and no dead end', (kind) => {
     const report = { kind, ...narrateGenerationError(kind), ...actionsOfKind(kind), raw: 'Error invoking remote method: fixture', vendorSide: false }
     vi.spyOn(classifier, 'classifyGenerationError').mockReturnValue(report)
     const node = { ...createGenerationNode({ id: 'surface-node', kind: 'image' }), status: 'error' as const, error: report.raw, meta: { storyboardDesignId: 'd', shotId: 's' }, runs: [{ id: 'canvas-record', status: 'error' as const, startedAt: 1, updatedAt: 1 }] }

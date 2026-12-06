@@ -10,7 +10,8 @@ import { VendorRequestError, categorizeVendorFailure, encodeVendorErrorMessage, 
 import type { VendorErrorCategory } from "../shared/vendorFailure";
 import { vendorErrorFromRuntimeFacts } from "../ai/runtimeVendorError";
 import { postWithUploadRetry } from "../assets/localAssetFile";
-import { decideGenerationFailure } from "../shared/generationFailure";
+import { decideProblem } from "../shared/observability/errorTaxonomy";
+import { readGenerationFailureEvidence } from "../shared/generationFailureDetect";
 import { isJsonRecord, pickUpstreamCode, pickUpstreamType } from "../jsonUtils";
 import type { Vendor } from "../catalog/types";
 
@@ -140,14 +141,14 @@ describe("S4 语料表 · 三扇门同一张归类表", () => {
   it("面板 / 画布那一行跟着结构走：余额码的 403 说余额不足，不说 Key 无效；无权访问的 403 仍是 Key / 权限那一类", async () => {
     for (const row of CORPUS.filter((entry) => entry.status === 403)) {
       const failure = vendorErrorFromRuntimeFacts({ kind: "http", status: row.status, body: wire(row.body), url: "", message: "" }, "relay")!;
-      const kind = decideGenerationFailure({ message: encodeVendorErrorMessage(failure), locale: "zh-CN" }).kind;
+      const kind = decideProblem(readGenerationFailureEvidence({ message: encodeVendorErrorMessage(failure), locale: "zh-CN" })).kind;
       if (row.category === "balance") expect(kind, `#${row.id}`).toBe("balance");
       else expect(kind, `#${row.id}`).not.toBe("balance");
     }
   });
 
   it("#15 老项目里存的纯文字「余额不足」（没有结构）仍是余额不足", () => {
-    expect(decideGenerationFailure({ message: "生成失败：余额不足，请充值后重试", locale: "zh-CN" }).kind).toBe("balance");
+    expect(decideProblem(readGenerationFailureEvidence({ message: "生成失败：余额不足，请充值后重试", locale: "zh-CN" })).kind).toBe("balance");
   });
 
   it("单独的取码：error.type 读得到，非标识形状（中文 / null / 数字）不收；Responses response.error 与 SSE 无状态码协议类型同表归类", () => {

@@ -81,15 +81,10 @@ export function narrateProgress(stage: GenerationProgressPhase, ctx: ProgressNar
   return NARRATE_PROGRESS[stage](ctx)
 }
 
-import {
-  failureCopyOf,
-  type FailureText,
-  type GenerationErrorAction,
-  type GenerationErrorKind,
-} from '../../../electron/shared/generationFailure'
+import { failureCopyOf, type FailureText, type GenerationErrorAction, type GenerationReason } from '../../../electron/shared/observability/errorTaxonomy'
 
-// 失败的类别 / 动作 / 判据全在 electron/shared/generationFailure（唯一的家）；这里只管把「类别」翻成界面语言的词条。
-export type { GenerationErrorAction, GenerationErrorKind }
+// 失败的类别 / 动作 / 判据全在 electron/shared/observability/errorTaxonomy（唯一的家）；这里只管把「类别」翻成界面语言的词条。
+export type { GenerationErrorAction, GenerationReason }
 
 
 /**
@@ -98,7 +93,7 @@ export type { GenerationErrorAction, GenerationErrorKind }
  * 不需要插值的类别原样返回，词表仍是唯一文案来源（P1）。
  */
 export function narrateGenerationError(
-  kind: GenerationErrorKind,
+  kind: GenerationReason,
   params?: Record<string, string>,
 ): { reason: string; hint: string } {
   const copy = failureCopyOf(kind, params)

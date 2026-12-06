@@ -7,7 +7,8 @@ import type { TFunction } from 'i18next'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { notify } from '../../ui/notificationPolicy'
 import type { TikhubImportResult, TikhubKeyStatus } from '../../desktop/bridgeConnector'
-import { tikhubErrorKindOf, type TikhubErrorKind } from '../../../electron/shared/contracts/tikhubErrorKinds'
+import { tikhubErrorKindOf } from '../../../electron/shared/contracts/tikhubErrorKinds'
+import type { TikhubErrorKind } from '../../../electron/shared/observability/errorTaxonomy'
 
 /** connector 错误 kind → i18n 键（三段式失败态的「为什么 + 下一步」）。kind 提取器单一 owner 在中立契约层。 */
 const ERROR_KIND_KEY: Partial<Record<TikhubErrorKind, string>> = {

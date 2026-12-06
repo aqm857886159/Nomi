@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { decideGenerationFailure } from "../shared/generationFailure";
+import { decideProblem } from "../shared/observability/errorTaxonomy";
+import { readGenerationFailureEvidence } from "../shared/generationFailureDetect";
 import { canvasOpenRuns as readCoreRuns } from "../capabilityCore/canvasShotRunApi";
 import { LocalTaskJobs, withTaskOwner } from "./localTaskJobs";
 
@@ -237,6 +238,6 @@ it('keeps the unavailable core fact across a message-only canvas-open-runs rejec
   registerTaskIpcHandlers(async () => ({}) as Runtime, async () => ({ canvasOpenRuns: readCoreRuns }) as never)
   await expect(call('canvas-open-runs', sender(54), { projectId: 'p' })).rejects.toSatisfy((error: Error) => {
     const message = `Error invoking remote method 'nomi:tasks:canvas-open-runs': Error: ${error.message}`
-    return decideGenerationFailure({ message, locale: 'en' }).capabilityCoreUnavailable === true
+    return decideProblem(readGenerationFailureEvidence({ message, locale: 'en' })).capabilityCoreUnavailable === true
   })
 })

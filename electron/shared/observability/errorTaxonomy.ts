@@ -1,0 +1,341 @@
+// Stable problem identities and their creator-facing recovery decisions.
+import type { GenerationFailureEvidence } from '../generationFailureDetect'
+import type { ShotClaimReason } from '../decideShotClaim'
+import type { VendorErrorCategory } from '../vendorFailure'
+import {
+  GENERATION,
+  projectDomainProblem,
+  type DomainProblemIdentity,
+  type GenerationErrorActions,
+  type NomiWireCode,
+} from './errorTaxonomyDomains'
+
+export {
+  LANE_ERROR_CODES,
+  LANE_TOOL_OWN_FAILURE_CODE_LIST,
+  GenerationResolveErrorCode,
+  projectDomainProblem,
+  TIKHUB_ERROR_KINDS,
+  PROJECT_TRASH_FAILURE_REASONS,
+  GENERATION_PROBLEM_CODE_LIST,
+  ADMISSION_REJECTION_CODES,
+  isToolHintCode,
+  isDomainWireCode,
+  SAFE_CANVAS_READ_CODES,
+  POLICY_CODES,
+  PUBLIC_ERROR_CODES,
+  CLOSED_TRAJECTORY_TOOL_FAILURE_CODES,
+  EXISTING_CONNECTION_ERROR_CODES,
+} from './errorTaxonomyDomains'
+
+export type {
+  LaneErrorCode,
+  LaneToolOwnFailureCode,
+  DomainProblemIdentity,
+  BrowserCaptureErrorCode,
+  VideoDepthErrorCode,
+  ExistingConnectionErrorCode,
+  ModelListFailureKind,
+  LocalSpeechFailureReason,
+  AdapterCompileFailureReason,
+  TikhubErrorKind,
+  ProjectTrashFailureReason,
+  GenerationProblemCode,
+  AdmissionRejectionCode,
+  ToolHintCode,
+  PublicToolCode,
+} from './errorTaxonomyDomains'
+
+export type NomiErrorCode = NomiWireCode
+
+export type NomiProblemClass = 'ours' | 'vendor' | 'account' | 'network' | 'content' | 'user' | 'unknown'
+
+export type GenerationErrorAction = 'retry' | 'switch-model' | 'switch-same-capability' | 'open-model-access' | 'fix-model-kind' | 'reconcile' | 'view-task' | 'open-recoverable' | 'release-regenerate'
+
+export type GenerationReason = keyof typeof GENERATION
+type GenerationIdentity<K extends GenerationReason = GenerationReason> = {
+  [R in K]: { readonly class: (typeof GENERATION)[R]['class']; readonly code: `generation.${R}` }
+}[K]
+export type NomiProblemIdentity = GenerationIdentity | DomainProblemIdentity
+export type NomiProblemCode = NomiProblemIdentity['code']
+export const GENERATION_REASONS = Object.keys(GENERATION) as readonly GenerationReason[]
+export function isVendorSideKind(kind: GenerationReason): boolean { return GENERATION[kind].vendorSide }
+export function actionsOfKind(kind: GenerationReason): GenerationErrorActions { return GENERATION[kind].actions }
+
+/** 镜头被占用的原因 → 词条键 + 动作（原 shotClaimCopy）。 */
+export type ShotClaimCopy = {
+  key: 'queued' | 'awaitingConfirmation' | 'inFlight' | 'needsReconcile'
+  action: 'view-task' | 'reconcile'
+}
+const SHOT_CLAIM_COPY_BY_REASON: Partial<Record<ShotClaimReason, ShotClaimCopy>> = {
+  queued: { key: 'queued', action: 'view-task' },
+  awaiting_confirmation: { key: 'awaitingConfirmation', action: 'view-task' },
+  in_flight: { key: 'inFlight', action: 'view-task' },
+  needs_reconcile: { key: 'needsReconcile', action: 'reconcile' },
+}
+export function shotClaimCopy(reason: ShotClaimReason | undefined): ShotClaimCopy | undefined {
+  return reason ? SHOT_CLAIM_COPY_BY_REASON[reason] : undefined
+}
+
+/** 词条插值值：普通字符串，或「这是一个模型类别，投影时翻成人话」。 */
+export type FailureCopyParam = string | { readonly modelKind: string }
+/** 一句话：要么是 i18n 词条键 + 插值，要么是从原文里抠出来的文字（认不出的失败标题等）。 */
+export type FailureText = { readonly key: string; readonly params?: Readonly<Record<string, FailureCopyParam>> } | { readonly text: string }
+
+type GenerationPresentation = {
+  kind: GenerationReason
+  primary: GenerationErrorAction
+  secondary: GenerationErrorAction | null
+  vendorSide: boolean
+  /** The local capability core cannot accept a retrieval query yet. */
+  capabilityCoreUnavailable?: true
+  reason: FailureText
+  hint: FailureText
+  /** 清洗过的供应商原话（有来源证据才有）；与 reason 相同的情况由投影按翻译后的 reason 去掉。 */
+  providerMessage?: string
+  /** 只有通用未知原因，无可展示的具体说明。 */
+  unknownWithoutDetail?: true
+  modelKindFix?: { modelKey: string; registered: string; requested: string }
+  /** 去掉 IPC 外壳 / 码标记 / 旧 `→ hint` 尾巴后的原文（空原文时为 ''，投影补占位词条）。 */
+  raw: string
+  /** 确证过的公开错误码（只来自 code 字段或原文里的整词码），没有 = null。 */
+  publicCode: string | null
+}
+
+/** Low-cardinality problem type, localizable title/detail, and actionable recovery.
+ * The attributed quote and raw evidence stay local to the presentation. */
+export type NomiProblemDetails = NomiProblemIdentity & GenerationPresentation & {
+  readonly titleKey: string
+  readonly reasonKey: string
+  readonly hintAction: GenerationErrorAction
+}
+
+function keyOf(kind: GenerationReason, part: string): string {
+  return `generationCommon.observability.error.${GENERATION[kind].copyKey}.${part}`
+}
+
+/** 每一类失败的原因 / 说明词条（只返回键）；投影层（界面 i18n）翻译它。 */
+export function failureCopyOf(kind: GenerationReason, params?: Record<string, FailureCopyParam>): { reason: FailureText; hint: FailureText } {
+  // 本机处理失败：生产者写的那句人话就是标题（带 detail 才用 reasonWithDetail）。
+  const reasonPart = kind === 'local-processing' && params?.detail ? 'reasonWithDetail' : 'reason'
+  // 认不出的失败：服务商给了错误码就把码带进说明（不编原因，码是用户和我们排查的入口）。
+  const hintPart = kind === 'unknown' && params?.code ? 'hintWithCode' : 'hint'
+  return {
+    reason: { key: keyOf(kind, reasonPart), ...(params ? { params } : {}) },
+    hint: kind === 'submission-unknown' ? { text: '' } : { key: keyOf(kind, hintPart), ...(params ? { params } : {}) },
+  }
+}
+
+type Draft = Omit<GenerationPresentation, 'publicCode'>
+
+function reportFor(kind: GenerationReason, raw: string, providerMessage?: string, params?: Record<string, FailureCopyParam>): Draft {
+  return {
+    kind, raw, ...failureCopyOf(kind, params), ...actionsOfKind(kind), vendorSide: isVendorSideKind(kind),
+    ...(providerMessage ? { providerMessage } : {}),
+    ...(kind === 'unknown' && !providerMessage ? { unknownWithoutDetail: true } : {}),
+  }
+}
+
+const TRANSPORT_REASON = {
+  auth: 'auth', balance: 'balance', quota: 'quota', input: 'input', server: 'server',
+  network: 'network', timeout: 'network', unknown: null,
+} as const satisfies Record<VendorErrorCategory, GenerationReason | null>
+
+function localRefusal(reason: FailureText, hint: FailureText, raw: string, actions: GenerationErrorActions): Draft {
+  return { kind: 'local-refusal', reason, hint, vendorSide: false, raw, ...actions }
+}
+
+function choosePresentation(facts: GenerationFailureEvidence): Draft {
+  const { raw, transport, outboundCode, providerMessage } = facts
+  const local = (kind: GenerationReason, params?: Record<string, FailureCopyParam>) => reportFor(kind, facts.displayRaw, undefined, params)
+  const reported = (kind: GenerationReason) => reportFor(kind, facts.displayRaw, providerMessage)
+  if (transport.code === 'core_starting') {
+    return {
+      ...localRefusal({ text: facts.localReason }, { text: '' }, raw, actionsOfKind('local-refusal')),
+      capabilityCoreUnavailable: true,
+    }
+  }
+  const missingImageReference = facts.missingImageReference
+  if (missingImageReference) {
+    return {
+      kind: 'input',
+      reason: { key: missingImageReference === 'image_edit' ? 'generationCommon.composer.imageConnectionRequired' : 'generationCommon.composer.videoFirstFrameRequired' },
+      hint: { text: '' },
+      // 本机在发请求前的护栏：请求没出门，说不上是哪家供应商拒了什么。
+      vendorSide: false,
+      raw,
+      ...actionsOfKind('input'),
+    }
+  }
+  switch (outboundCode) {
+    case 'model-config':
+    case 'reference-not-in-use':
+    case 'aspect-ratio-unsupported':
+    case 'outbound-blocked-credential-origin':
+    case 'credential-redirect':
+    case 'output-unreadable':
+    case 'submission-unknown':
+    case 'output-retrieval-failed':
+      return local(outboundCode)
+  }
+  if (facts.retrievalStage) {
+    return reported('retrieval-incomplete')
+  }
+  if (outboundCode === 'local-processing') {
+    // 第一行 = 生产者写的那句人话（标题）；其余行是技术细节，只进「技术详情」。先切行再剥码——剥码会把换行压成空格。
+    const detail = facts.localDetail
+    return local('local-processing', detail ? { detail } : undefined)
+  }
+  if (facts.modelRetired) return local('model-retired')
+  const kindMismatch = facts.modelKindMismatch
+  if (kindMismatch) {
+    const params = {
+      model: kindMismatch.model,
+      registered: { modelKind: kindMismatch.registered },
+      requested: { modelKind: kindMismatch.requested },
+    }
+    return {
+      ...local('model-kind-mismatch', params),
+      modelKindFix: {
+        modelKey: kindMismatch.model,
+        registered: kindMismatch.registered,
+        requested: kindMismatch.requested,
+      },
+    }
+  }
+  if (transport.code === 'submission_not_sent' && outboundCode !== 'asset-invalid' && outboundCode !== 'asset-upload-failed' && outboundCode !== 'asset-too-large') {
+    return local(transport.reason === 'connect_failed' ? 'network' : 'submission-not-sent')
+  }
+  if (facts.noTextBrain) return local('model-config')
+  if (facts.accountGate) {
+    return reported('account-gate')
+  }
+  if (facts.modelUnavailable) {
+    return reported('model-unavailable-upstream')
+  }
+  if (facts.modelNotOpen) {
+    return reported('model-not-open')
+  }
+  if (facts.imageRouteDisabled) {
+    return reported('image-route-disabled')
+  }
+  if (facts.balance) {
+    return reported('balance')
+  }
+  if (outboundCode === 'asset-invalid') return local('asset-invalid')
+  if (outboundCode !== 'asset-too-large' && facts.contextLengthExceeded) {
+    return {
+      ...reportFor('input', facts.fullDisplayRaw, providerMessage),
+      reason: { key: 'generationCommon.observability.error.contextLengthExceeded.reason' },
+      hint: { key: 'generationCommon.observability.error.contextLengthExceeded.hint' },
+    }
+  }
+  if (facts.assetTooLarge) return assetFailure('asset-too-large', facts)
+  if (facts.assetUploadFailed) return assetFailure('asset-upload-failed', facts)
+  if (facts.referenceUnfetchable) {
+    return reported('reference-unfetchable')
+  }
+  const moderated = facts.moderated
+  if (moderated === 'request') {
+    return { ...reported('content-policy'), reason: { key: keyOf('content-policy', 'requestReason') }, hint: { key: keyOf('content-policy', 'requestHint') } }
+  }
+  if (moderated) {
+    return reported(moderated === 'image' ? 'input-image-blocked' : 'content-policy')
+  }
+  if (facts.openRefusal) {
+    return localRefusal(
+      { key: 'generationCommon.observability.error.nodeInFlight.reason' },
+      { text: '' },
+      raw,
+      { primary: 'release-regenerate', secondary: 'reconcile' },
+    )
+  }
+  if (transport.code === 'canvas_consent_predates_upgrade') {
+    return localRefusal(
+      { key: 'generationCommon.observability.error.consentPredatesUpgrade.reason' },
+      { key: 'generationCommon.observability.error.consentPredatesUpgrade.hint' },
+      raw,
+      { primary: 'retry', secondary: null },
+    )
+  }
+  if (transport.code === 'director_preview_blocked') {
+    return localRefusal(
+      { key: transport.reason === 'failed' ? 'director.agent.spendBlockedFailed' : 'director.agent.spendBlockedRendering' },
+      { key: 'generationCommon.observability.error.previewBlocked.hint' },
+      raw,
+      actionsOfKind('local-refusal'),
+    )
+  }
+  const claimReason = transport.code === 'production_shot_claimed' ? transport.reason : undefined
+  const claim = shotClaimCopy(claimReason as Parameters<typeof shotClaimCopy>[0])
+  if (claim) {
+    return localRefusal(
+      { key: `generationCommon.observability.error.shotClaimed.${claim.key}.reason` },
+      claimReason === 'needs_reconcile' ? { text: '' } : { key: `generationCommon.observability.error.shotClaimed.${claim.key}.hint` },
+      raw,
+      {
+        primary: claimReason === 'needs_reconcile' ? 'release-regenerate' : claim.action,
+        secondary: claimReason === 'needs_reconcile' ? 'reconcile' : null,
+      },
+    )
+  }
+  if (['generation_input_changed', 'storyboard_content_conflict'].includes(transport.code ?? '')
+    || facts.storyboardChanged) {
+    return { ...local('local-refusal'), reason: { key: 'generationCommon.observability.error.storyboardContentChanged' }, primary: 'retry', secondary: null }
+  }
+  const category = transport.category
+  if (category && Object.prototype.hasOwnProperty.call(TRANSPORT_REASON, category)) {
+    const kind = TRANSPORT_REASON[category as VendorErrorCategory]
+    if (kind) return reportFor(kind, facts.fullDisplayRaw, providerMessage)
+  }
+  if (facts.webMediaDownloadFailed) {
+    return {
+      kind: 'unknown',
+      reason: { key: 'generationCommon.observability.error.webMedia.reason' },
+      hint: { key: 'generationCommon.observability.error.webMedia.hint' },
+      vendorSide: false,
+      raw,
+      ...actionsOfKind('unknown'),
+    }
+  }
+  const kind = facts.legacyKind
+  if (kind) return reported(kind)
+  const params = facts.unknownParams
+  const unknown = reportFor('unknown', facts.displayRaw, providerMessage, params)
+  const detail = facts.readableDetail
+  if (!detail) return facts.hasUpstream ? { ...unknown, vendorSide: true } : unknown
+  return {
+    kind: 'unknown', raw, ...actionsOfKind('unknown'), vendorSide: facts.hasUpstream,
+    reason: detail.title ? { text: detail.title } : unknown.reason,
+    hint: { key: keyOf('unknown', params ? 'detailHintWithCode' : 'detailHint'), ...(params && { params }) },
+    ...(!detail.title && { providerMessage: detail.text }),
+  }
+}
+
+function assetFailure(kind: 'asset-too-large' | 'asset-upload-failed', facts: GenerationFailureEvidence): Draft {
+  const draft = reportFor(kind, facts.displayRaw)
+  const hint = facts.assetHint
+  return hint === undefined ? draft : { ...draft, hint: { text: hint } }
+}
+
+/** The class and stable code are derived together from one registered reason. */
+function generationIdentity<K extends GenerationReason>(kind: K): GenerationIdentity<K> {
+  return { class: GENERATION[kind].class, code: `generation.${kind}` } as GenerationIdentity<K>
+}
+
+export function decideProblem(facts: GenerationFailureEvidence): NomiProblemDetails {
+  let draft = choosePresentation(facts)
+  if (draft.kind === 'unknown' && facts.transient) {
+    draft = reportFor('network', draft.raw, draft.providerMessage)
+  }
+  // Preserve the decoded machine identity even when several codes share one UI card.
+  const identity = facts.outboundCode ? projectDomainProblem('nomi', facts.outboundCode)
+    : facts.publicCode ? projectDomainProblem('mcp', facts.publicCode)
+    : generationIdentity(draft.kind)
+  return {
+    ...draft, ...identity, publicCode: facts.publicCode,
+    titleKey: 'key' in draft.reason ? draft.reason.key : keyOf(draft.kind, 'reason'),
+    reasonKey: 'key' in draft.hint ? draft.hint.key : keyOf(draft.kind, 'hint'),
+    hintAction: draft.primary,
+  }
+}

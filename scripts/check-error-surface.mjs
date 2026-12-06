@@ -55,7 +55,7 @@ const failures = []
 const isSource = (name) => /\.(ts|tsx|mts|cts)$/.test(name) && !/\.test\./.test(name)
 
 // ── 规则① 码表 ↔ 文案 ──────────────────────────────────────────────────────────
-const codesFile = path.join(repoRoot, 'electron', 'shared', 'agentLane', 'laneErrorCodes.ts')
+const codesFile = path.join(repoRoot, 'electron', 'shared', 'observability', 'errorTaxonomyDomains.ts')
 const localeFile = path.join(repoRoot, 'src', 'i18n', 'locales', 'agentLaneError.ts')
 const keyMapFile = path.join(repoRoot, 'src', 'workbench', 'ai', 'lane', 'laneCommandFailure.ts')
 const codesSource = fs.readFileSync(codesFile, 'utf8')
@@ -96,7 +96,7 @@ for (const [exportName, label, source, file] of [
 const toolCodeSources = [
   [path.join(repoRoot, 'electron', 'shared', 'surfacePortBinding.ts'), 'SURFACE_PORT_WIRE_ERROR_CODE_LIST'],
   [path.join(repoRoot, 'electron', 'shared', 'surfacePortBinding.ts'), 'CAPABILITY_TRANSPORT_VERIFICATION_ERROR_CODE_LIST'],
-  [path.join(repoRoot, 'electron', 'shared', 'agentLane', 'laneToolFailureEnvelope.ts'), 'LANE_TOOL_OWN_FAILURE_CODE_LIST'],
+  [codesFile, 'LANE_TOOL_OWN_FAILURE_CODE_LIST'],
 ]
 const toolCodes = []
 for (const [file, name] of toolCodeSources) {

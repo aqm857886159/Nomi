@@ -1,5 +1,5 @@
 import { safeTransportFailure } from "./transportFailure";
-import { CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES } from "../shared/surfacePortBinding";
+import { CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODE_SET } from "../shared/surfacePortBinding";
 import type { RuntimeToolCall, RuntimeToolDecision } from "../shared/agentCapabilities/transportContracts";
 import { documentReadScopeForAlias } from "../shared/agentCapabilities/documentRead";
 import type { CapabilityExecutorRegistry } from "./capabilityExecutorRegistry";
@@ -14,7 +14,7 @@ export type PiDocumentReadTransportAdapter = Readonly<{
 // C4：放行清单从 owner 派生，不再手抄。这一份以前少了 `capability_receipt_unresolved`
 // 与 `capability_target_stale`，两者都被静默替换成 `capability_execution_failed`。
 function safeFailure(error: unknown): Extract<RuntimeToolDecision, { ok: false }> {
-  return safeTransportFailure(error, { allowedCodes: CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES, fallbackCode: "capability_execution_failed" });
+  return safeTransportFailure(error, { allowedCodes: CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODE_SET, fallbackCode: "capability_execution_failed" });
 }
 
 export function createPiDocumentReadTransportAdapter(input: Readonly<{

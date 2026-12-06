@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import {
-  decideGenerationFailure,
-  parseVendorErrorFromMessage,
-  stripVendorErrorMarker,
-} from './generationFailure'
+import { decideProblem } from './observability/errorTaxonomy'
+import { parseVendorErrorFromMessage, stripVendorErrorMarker } from './generationFailureWire'
+import { readGenerationFailureEvidence } from './generationFailureDetect'
 
 const SHOT_06_MESSAGE =
   '[vendor-error:{"provider":"apimart","code":"1301","status":400,"message":"内容安全审核拒绝：画面描述含违规敏感元素"}] 内容安全审核拒绝：画面描述含违规敏感元素'
@@ -40,7 +38,7 @@ describe('legacy [vendor-error:{...}] shared wire boundary', () => {
 
   it('classifies Shot 06 moderation refusal coherently without leaking [vendor-error:{...}]', () => {
     for (const input of [SHOT_06_MESSAGE, SHOT_06_MARKER_ONLY]) {
-      const decision = decideGenerationFailure({ message: input, locale: 'zh-CN' })
+      const decision = decideProblem(readGenerationFailureEvidence({ message: input, locale: 'zh-CN' }))
       expect(decision.kind).toBe('content-policy')
       expect(decision.vendorSide).toBe(true)
       expect(decision.providerMessage).toBe('内容安全审核拒绝：画面描述含违规敏感元素')
@@ -56,7 +54,7 @@ describe('legacy [vendor-error:{...}] shared wire boundary', () => {
     expect(parseVendorErrorFromMessage('[info] normal error text')).toBeNull()
 
     const pending = '[vendor-error:{"provider":"apimart","status":400,"message":"请求正在等待内容安全审核"}]'
-    const decision = decideGenerationFailure({ message: pending, locale: 'zh-CN' })
+    const decision = decideProblem(readGenerationFailureEvidence({ message: pending, locale: 'zh-CN' }))
     expect(decision.kind).not.toBe('content-policy')
     expect(decision.raw).not.toContain('[vendor-error:')
   })
