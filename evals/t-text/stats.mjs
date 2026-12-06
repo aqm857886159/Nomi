@@ -60,11 +60,13 @@ export function phaseSize(tasks) {
 }
 
 // Reserve an upper bound BEFORE a charge. Integer micro-USD preserves sub-cent trial prices.
-const stageCaps = new Map([['tier1', 0], ['tier2', 36_000_000], ['phase1', 144_000_000]])
+export const singleCapMicroUsd = 600_000
+export const tier2CapMicroUsd = 36_000_000
+const stageCaps = new Map([['tier1', 0], ['tier2', tier2CapMicroUsd], ['phase1', 144_000_000]])
 export function withinBudget(stage, stageSpent, trialSpent, requested) {
   if (!stageCaps.has(stage) || ![stageSpent, trialSpent, requested].every(v => Number.isSafeInteger(v) && v >= 0) ||
       trialSpent > stageSpent) throw new RangeError('Invalid budget or amount (micro-USD)')
-  return trialSpent + requested <= 600_000 && stageSpent + requested <= stageCaps.get(stage)
+  return trialSpent + requested <= singleCapMicroUsd && stageSpent + requested <= stageCaps.get(stage)
 }
 
 
