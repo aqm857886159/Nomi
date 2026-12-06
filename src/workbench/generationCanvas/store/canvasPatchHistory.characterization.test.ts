@@ -363,7 +363,7 @@ it('ignores Escape during a node drag and commits once on release, undoable', ()
     expect(commitPersistedChange).not.toHaveBeenCalled()
     commitCanvasNodeDragStop({
       event: { clientX: 20, clientY: 20 } as MouseEvent, draggedNode, draggedNodes: [draggedNode],
-      readOnly: false, t: vi.fn() as never, draggingRef, dragDraftNodesRef: { current: [draggedNode] },
+      readOnly: false, t: vi.fn() as never, draggingRef,
       dragStartPositionsRef: { current: new Map([['paid', original]]) },
       moveNode: canvas().moveNode, commitPersistedChange,
     })

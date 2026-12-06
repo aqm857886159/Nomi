@@ -3,6 +3,16 @@
   "note": "根因合同 shared_boundaries 声明过的 owner 的处置台账。由 scripts/check-boundary-owners.mjs 逐条核对。本文件只能手改：没有 --update，红了不许一键洗绿。2026-11-24 U-2：2026-10-02-paid-submit-no-blind-resend 的 submitOnce 仍在原锚。受理后的补记和结果未知时禁止机器重交由同一出口执行，故障证据见 2026-11-24-u2-paid-submission-recovery。",
   "reanchored": [
     {
+      "contract": "docs/fixes/2026-09-02-canvas-drag-kernel-writeback.root-cause.json",
+      "path": "src/workbench/generationCanvas/reactFlow/canvasDragDraft.ts",
+      "symbol": "applyCanvasDragPositionChanges / overlayCanvasDragDraft / restoreCanvasDragKernelOwnership",
+      "anchor": {
+        "path": "src/workbench/generationCanvas/reactFlow/canvasDragDraft.ts",
+        "symbol": "applyCanvasDragKernelPositionChanges / previewCanvasDragCopies / restoreCanvasDragKernelOwnership"
+      },
+      "reason": "S3-2 按 P1 同提交删掉双轨拖动草稿函数 applyCanvasDragPositionChanges 与 overlayCanvasDragDraft，瞬态拖动与 Alt 复制预览统一由 React Flow 内核单轨函数 applyCanvasDragKernelPositionChanges / previewCanvasDragCopies 与配对还原函数 restoreCanvasDragKernelOwnership 承担。"
+    },
+    {
       "contract": "docs/fixes/2026-08-31-canvas-paste-routing.root-cause.json",
       "path": "src/workbench/generationCanvas/components/useCanvasShortcuts.ts",
       "symbol": "handlePaste",

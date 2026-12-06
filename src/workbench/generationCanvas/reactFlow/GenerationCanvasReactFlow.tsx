@@ -69,7 +69,6 @@ import {
 import {
   previewCanvasDragCopies,
   applyCanvasDragKernelPositionChanges,
-  applyCanvasDragPositionChanges,
 } from './canvasDragDraft'
 import { cancelCanvasNodeDrag, commitCanvasKeyboardPositions, endKernelNodeDrag, finishCanvasNodeDrag, isKeyboardMoveBatch, keyboardMoveScope, restoreDisownedKernelPositions } from './canvasDragWriteback'
 import { NodeOutsideRowsViewport } from '../nodes/NodeLabelRow'
@@ -104,7 +103,6 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
   // 在真实按键下早于 React Flow 落位置就被清掉，移动被当成外部改动撤回（2026-09-25）。
   const keyboardMoveScopeRef = React.useRef<ReadonlySet<string> | null>(null)
   const dragLeaseRef = React.useRef<CanvasDragLease | null>(null)
-  const dragDraftNodesRef = React.useRef<GenerationFlowNode[]>([])
   const dragStartPositionsRef = React.useRef<Map<string, { x: number; y: number }>>(new Map())
   const [selectedEdgeId, setSelectedEdgeId] = React.useState<string | null>(null)
   const [focusFlashNodeId, setFocusFlashNodeId] = React.useState<string | null>(null)
@@ -202,7 +200,7 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
     selectedGroupId: readOnly ? null : selectedGroupId,
   }), [collapsedProjection, groupBoxes, readOnly, selectedGroupId])
   const nodeById = React.useMemo(() => new Map(flowProjectionNodes.map((node) => [node.id, node])), [flowProjectionNodes])
-  // 投影的结构输入交给视口层；选区叠加、拖动草稿叠加都在视口层做（它自己订阅选区）。
+  // 投影的结构输入交给视口层；选区叠加在视口层做（它自己订阅选区）。
   const flowProjection = React.useMemo<CanvasFlowProjectionInput>(() => ({
     nodes: flowProjectionNodes,
     edges: projectedEdges,
@@ -215,7 +213,6 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
   }), [aggregateByEdgeId, appearingNodeIds, collapsedProjection.edgeNodeById, flowProjectionNodes, focusFlashNodeId, projectedEdges, readOnly, selectedEdgeId])
   // 视口层每次投影后回写；壳的拖动 / 取消回调在事件里读，不订阅。
   const projectedFlowNodesRef = React.useRef<GenerationFlowNode[]>([])
-  const dragDraft = React.useMemo(() => ({ draggingRef, dragDraftNodesRef }), [])
   const pendingConnectionSourceKind = useGenerationCanvasStore((state) => state.pendingConnectionSourceKind)
   const selectedGroupIds = React.useMemo(() => selectedGroupId ? [selectedGroupId] : [], [selectedGroupId])
   const viewport = React.useMemo(
@@ -433,8 +430,6 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
       ? { ...change, id: duplicateDragIdsRef.current.get(change.id)! } : change)
     const positionChanges = collectFlowPositionChanges(changes)
     if (positionChanges.length && draggingRef.current) {
-      const draftNodes = dragDraftNodesRef.current.length ? dragDraftNodesRef.current : projectedFlowNodesRef.current
-      dragDraftNodesRef.current = applyCanvasDragPositionChanges(draftNodes, changes)
       applyCanvasDragKernelPositionChanges(flowStore, changes)
     } else if (positionChanges.length && !commitCanvasKeyboardPositions(positionChanges, !readOnly && isKeyboardMoveBatch(positionChanges, keyboardMoveScopeRef.current))) {
       restoreDisownedKernelPositions(flowStore, positionChanges)
@@ -486,7 +481,7 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
 
   // 收尾住 canvasDragWriteback（与正常松手同一个家）：这个壳只负责把自己的 ref 递过去。
   const cancelNodeDrag = React.useCallback(() => cancelCanvasNodeDrag({
-    dragLeaseRef, draggingRef, dragStartPositionsRef, dragDraftNodesRef, duplicateDragIdsRef,
+    dragLeaseRef, draggingRef, dragStartPositionsRef, duplicateDragIdsRef,
     setNodeDragActive, cancelFramePreview: frameMembership.cancelPreview, flowStore,
     restoreFlowNodes: () => flowStore.getState().setNodes(projectedFlowNodesRef.current),
   }), [flowStore, frameMembership])
@@ -503,7 +498,6 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
     draggingRef.current = true
     setNodeDragActive(true) // #5：冻结 minimap（纯渲染门，不碰写入路径）
     const flowNodes = projectedFlowNodesRef.current
-    dragDraftNodesRef.current = flowNodes
     flowStore.setState({ hasDefaultNodes: false })
     dragLeaseRef.current?.release()
     // 取消：先还原位置再结束内核拖动（否则回来时节点仍跟着光标）；松手丢了：当作在最后位置松手，走正常收尾。
@@ -517,8 +511,7 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
       ? new Map(originalIds.map(id => [id, crypto.randomUUID()])) : new Map()
     const state = useGenerationCanvasStore.getState()
     if (duplicateDragIdsRef.current.size) {
-      dragDraftNodesRef.current = previewCanvasDragCopies(flowNodes, duplicateDragIdsRef.current)
-      flowStore.getState().setNodes(dragDraftNodesRef.current)
+      flowStore.getState().setNodes(previewCanvasDragCopies(flowNodes, duplicateDragIdsRef.current))
     }
     dragStartPositionsRef.current = new Map(
       originalIds.flatMap((nodeId) => {
@@ -543,7 +536,7 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
     finishCanvasNodeDrag({
       event,
       draggedNode, draggedNodes: draggedNodes.length ? draggedNodes : [draggedNode],
-      readOnly, t, draggingRef, dragStartPositionsRef, dragDraftNodesRef, moveNode, commitPersistedChange,
+      readOnly, t, draggingRef, dragStartPositionsRef, moveNode, commitPersistedChange,
       dragLeaseRef, duplicateDragIdsRef, setNodeDragActive, frameMembership, flowStore, restoreFlowNodes: () => flowStore.getState().setNodes(projectedFlowNodesRef.current),
     })
   }, [cancelNodeDrag, commitPersistedChange, flowStore, frameMembership, moveNode, readOnly, t])
@@ -657,7 +650,6 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
       <GenerationCanvasReactFlowViewport
         projection={flowProjection}
         categoryNodes={nodes}
-        dragDraft={dragDraft}
         projectedFlowNodesRef={projectedFlowNodesRef}
         isNodeDragging={nodeDragActive}
         viewport={liveViewport}
