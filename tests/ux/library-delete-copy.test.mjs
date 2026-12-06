@@ -9,7 +9,8 @@ import i18next from 'i18next'
 import { describe, expect, it } from 'vitest'
 
 import { resources } from '../../src/i18n/resources'
-import { PROJECT_TRASH_FAILURE_REASONS, projectTrashFailedMessage } from '../../electron/shared/projectDeleteIntent'
+import { PROJECT_TRASH_FAILURE_REASONS } from '../../electron/shared/observability/errorTaxonomy'
+import { projectTrashFailedMessage } from '../../electron/shared/projectDeleteIntent'
 import { runProjectDeleteFlow } from '../../src/workbench/library/projectDeleteFlow'
 import { projectOperationFailureText } from '../../src/workbench/project/projectOperationFailureText'
 
