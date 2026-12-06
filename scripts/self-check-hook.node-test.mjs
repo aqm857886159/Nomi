@@ -8,7 +8,6 @@ import { makeTempDir } from './_test-temp.mjs'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, test } from 'node:test'
@@ -17,9 +16,9 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const HOOK = path.join(repo, 'scripts', 'claude-hooks', 'self-check.sh')
 const emptyProject = makeTempDir('nomi-selfcheck-')
 
-const inject = (prompt) => spawnSync('bash', [HOOK], {
+const inject = (prompt, env = {}) => spawnSync('bash', [HOOK], {
   input: Buffer.from(JSON.stringify({ hook_event_name: 'UserPromptSubmit', prompt }), 'utf8'),
-  env: { ...process.env, CLAUDE_PROJECT_DIR: emptyProject, CLAUDE_USER_PROMPT: '' },
+  env: { ...process.env, CLAUDE_PROJECT_DIR: emptyProject, CLAUDE_USER_PROMPT: '', ...env },
   encoding: 'utf8',
 }).stdout
 
@@ -45,6 +44,79 @@ describe('常驻部分', () => {
     assert.ok(third, '常驻段必须有 ③ 那一刻')
     for (const anchor of ['origin/main', '快检', 'CI']) assert.ok(third.includes(anchor), `③ 缺「${anchor}」：${third}`)
     assert.doesNotMatch(third, /pnpm run gates/, `③ 不该再要求推送前跑完整 gates：${third}`)
+  })
+})
+
+describe('最近栽过的坑', () => {
+  const today = '2026-12-06'
+  const june = 'v01 | hits=15 | first=06-17 | last=06-25 | 六月老坑'
+  function fixture(rows, day = today) {
+    const project = makeTempDir('nomi-selfcheck-violations-')
+    const dir = path.join(project, '.claude')
+    fs.mkdirSync(dir)
+    const log = path.join(dir, 'violations.log')
+    fs.writeFileSync(log, rows.join('\n'))
+    const env = { CLAUDE_PROJECT_DIR: project, NOMI_VIOLATIONS_TODAY: day }
+    return {
+      log,
+      output: () => inject(NEUTRAL, env),
+      write(...args) {
+        const result = spawnSync('bash', [path.join(path.dirname(HOOK), 'viol-add.sh'), ...args], {
+          env: { ...process.env, ...env }, encoding: 'utf8',
+        })
+        assert.equal(result.status, 0, result.stderr)
+      },
+    }
+  }
+  const entries = (out) => out.split('\n').filter((line) => line.startsWith('   · '))
+
+  test('今天新增排第一，六月累计 15 次的旧坑不出现', () => {
+    const f = fixture([june])
+    f.write('今天的新坑', '--class', 'example')
+    const out = f.output()
+    assert.deepEqual(entries(out), ['   · 今天的新坑'])
+    assert.doesNotMatch(out, /六月老坑/)
+    assert.ok(fs.readFileSync(f.log, 'utf8').includes(
+      `v02 | hits=1 | first=${today} | last=${today} | 今天的新坑 | class=example | dates=${today}`,
+    ))
+  })
+
+  test('近两次同日连犯排在今天复发一次的历史高频坑之前', () => {
+    const f = fixture([june.replace('last=06-25', `last=${today}`)])
+    f.write('连犯的新坑')
+    f.write('--bump', 'v02')
+    assert.deepEqual(entries(f.output()), ['   · (×2) 连犯的新坑', '   · 六月老坑'])
+    assert.ok(fs.readFileSync(f.log, 'utf8').includes(`dates=${today},${today}`))
+    f.write('--set', 'v02', 'status', 'dead')
+    assert.deepEqual(entries(f.output()), ['   · 六月老坑'])
+  })
+
+  test('空日志、只有旧坑或全是 dead 时，输出与无日志逐字相同', () => {
+    const baseline = inject(NEUTRAL)
+    for (const rows of [[], [june], [`v01 | hits=2 | first=${today} | last=${today} | 已停用 | status=dead`]]) {
+      const out = fixture(rows).output()
+      assert.doesNotMatch(out, /最近栽过的坑|^\s*· /m)
+      assert.equal(out, baseline)
+      assert.ok(Buffer.byteLength(out) <= 1000)
+    }
+  })
+
+  test('跨年时 12-28 计入上年，旧行首次 bump 保留上次命中和尾字段', () => {
+    const f = fixture(['v01 | hits=3 | first=12-25 | last=12-28 | 跨年坑 | class=legacy'], '2027-01-05')
+    assert.deepEqual(entries(f.output()), ['   · (×3) 跨年坑'])
+    f.write('--bump', 'v01')
+    assert.equal(fs.readFileSync(f.log, 'utf8').trim(),
+      'v01 | hits=4 | first=12-25 | last=2027-01-05 | 跨年坑 | class=legacy | dates=2026-12-28,2027-01-05')
+    assert.deepEqual(entries(f.output()), ['   · (×2) 跨年坑'])
+  })
+
+  test('精确日期包含第 14 天，排除第 15 天和未来；同次数按 last 取前两条', () => {
+    const f = fixture([
+      'v01 | hits=9 | first=06-17 | last=12-04 | 第三名',
+      'v02 | hits=4 | first=2026-11-21 | last=2026-12-05 | 窗口边界 | dates=2026-11-21,2026-11-22,2026-12-05,2026-12-07',
+      'v03 | hits=2 | first=12-06 | last=12-06 | 今天连犯',
+    ])
+    assert.deepEqual(entries(f.output()), ['   · (×2) 今天连犯', '   · (×2) 窗口边界'])
   })
 })
 
@@ -121,7 +193,7 @@ describe('方向检查块：只在反复修信号出现时注入，普通 bug �
 
 describe('指针完整：注入里点名的文件都真实存在', () => {
   test('所有关键词块里的 docs/ 与 .agents/ 路径都在仓库里', () => {
-    const out = [NEUTRAL, '设计 新页面 框架 做完 bug 合并 gates'].map(inject).join('\n')
+    const out = [NEUTRAL, '设计 新页面 框架 做完 bug 合并 gates'].map((prompt) => inject(prompt)).join('\n')
     const paths = [...new Set([...out.matchAll(/((?:docs|\.agents)\/[\w./-]+\.(?:md|json))/g)].map((m) => m[1]))]
     assert.ok(paths.length >= 4, `只找到 ${paths.length} 个路径`)
     for (const rel of paths) assert.ok(fs.existsSync(path.join(repo, rel)), `${rel} 不存在`)

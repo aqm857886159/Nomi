@@ -1,3 +1,4 @@
+import { retiredModelFor } from '../../../../electron/shared/modelRetirement'
 import type { ModelOption } from '../../../config/models'
 import { findModelOptionByIdentifier } from '../adapters/modelOptionsAdapter'
 import { findUpscaleModelOption } from '../quickActions/deriveFromNode'
@@ -16,4 +17,18 @@ export function pickSameCapabilityAlternative(
   return options.find((candidate) => candidate !== currentOption
     && !(candidate.modelKey === current.modelKey && candidate.vendor === current.vendorKey)
     && Boolean(findUpscaleModelOption([candidate])) === wantsUpscale) ?? null
+}
+
+/**
+ * 节点记着的模型已下架（下架表 `electron/shared/modelRetirement.ts`）且登记了后继时，失败卡「换成 〈后继〉」换成谁。
+ * 只认下架表写明的那一个后继，且它此刻在这份清单里（同种类、同请求类型、可用）——不在就返回 null，失败卡维持「换个模型」，
+ * 不拿「同能力第一个」去顶（那是上游临时不可用那一类的规矩）。
+ */
+export function pickRetiredSuccessor(
+  options: readonly ModelOption[],
+  current: { modelKey?: string | null; vendorKey?: string | null },
+): ModelOption | null {
+  const successor = retiredModelFor(current.vendorKey, current.modelKey)?.successor
+  if (!successor) return null
+  return options.find((candidate) => candidate.vendor === successor.vendorKey && candidate.modelKey === successor.modelKey) ?? null
 }

@@ -64,12 +64,27 @@ export async function approvedUnknownResultCardJourney(input) {
       // board:UnknownResultCard/restart.title
       await expect(card).toContainText(t('generationCommon.observability.error.submissionUnknown.reason'))
       // board:UnknownResultCard/restart.resend / board:UnknownResultCard/restart.view-task
-      const resend = card.getByRole('button', { name: t('generationCommon.observability.action.releaseRegenerate.main'), exact: true }); await expectToken(resend, 'background-color', 'nomi-ink'); await expect(resend.locator('svg')).toBeVisible(); await expect(card.getByRole('button', { name: t('generationCommon.observability.action.reconcile.main'), exact: true })).toBeVisible()
+      const resend = card.getByRole('button', { name: t('generationCommon.observability.action.releaseRegenerate.main'), exact: true }); await expectToken(resend, 'background-color', 'nomi-ink'); await expect(resend.locator('svg')).toBeVisible(); if (name === 'Storyboard') await expect(card.getByRole('button', { name: t('generationCommon.observability.action.reconcile.main'), exact: true })).toBeVisible()
       if (name !== 'Storyboard') {
-        // board:UnknownResultCard/restart.footer / board:UnknownResultCard/restart.dismiss
-        for (const key of ['generationCommon.error.copyDetails', 'generationCommon.error.feedback', 'generationCommon.error.technicalDetails']) await expect(card.getByRole('button', { name: t(key), exact: true })).toBeVisible()
+        // board:UnknownResultCard/restart.footer / board:UnknownResultCard/restart.view-task / board:UnknownResultCard/restart.dismiss
+        // 2026-12-06 起（RetiredModels 板 supersedes，用户原话「下架老模型样张的 a–d 四项； 没问题 可以的」）：底栏一行、整排在卡内；
+        // 「查看任务」（次动作）与三颗各自要么直接可见（且在卡内），要么在「⋯」菜单里——一颗都不能凭空消失。窄画布卡上四颗都进「⋯」。
+        const cardBox = await card.boundingBox(), footer = card.locator('[data-board="retired.fail-footer-overflow"]'), footerBox = await footer.boundingBox()
+        assert.ok(footerBox.height <= 40, `failure footer stays on one line (height ${footerBox.height})`)
+        assert.ok(footerBox.x >= cardBox.x && footerBox.x + footerBox.width <= cardBox.x + cardBox.width + 0.5 && footerBox.y + footerBox.height <= cardBox.y + cardBox.height + 0.5, 'failure footer stays inside the card')
+        const folded = []
+        for (const key of ['generationCommon.observability.action.reconcile.main', 'generationCommon.error.copyDetails', 'generationCommon.error.feedback', 'generationCommon.error.technicalDetails']) {
+          const button = footer.getByRole('button', { name: t(key), exact: true })
+          if (!(await button.isVisible())) { folded.push(t(key)); continue }
+          const box = await button.boundingBox(); assert.ok(box.x + box.width <= cardBox.x + cardBox.width + 0.5 && Math.abs(box.y + box.height / 2 - (footerBox.y + footerBox.height / 2)) <= 2, `${t(key)} sits on the footer line inside the card`)
+        }
+        if (folded.length) {
+          await footer.locator('[data-overflow-trigger]').click(); const menu = page.getByTestId('nomi-overflow-menu'); await expect(menu).toBeVisible()
+          for (const name of folded) await expect(menu.getByText(name, { exact: true })).toBeVisible()
+          await page.keyboard.press('Escape'); await expect(menu).not.toBeVisible()
+        } else assert.equal(await footer.locator('[data-overflow-trigger]').isVisible(), false, 'no ⋯ when everything fits')
         const dismiss = card.getByRole('button', { name: t('generationCommon.error.dismiss'), exact: true }); await expect(dismiss).toBeVisible()
-        const cardBox = await card.boundingBox(), dismissBox = await dismiss.boundingBox(); assert.ok(cardBox.x + cardBox.width - dismissBox.x - dismissBox.width <= 20, 'dismiss stays at the existing top-right edge')
+        const dismissBox = await dismiss.boundingBox(); assert.ok(cardBox.x + cardBox.width - dismissBox.x - dismissBox.width <= 20, 'dismiss stays at the existing top-right edge')
       }
       // board:UnknownResultCard/pill.no-duplicate
       if (name === 'Canvas') assert.equal((await surface.locator('[data-node-inline-status]').innerText()).trim(), '')

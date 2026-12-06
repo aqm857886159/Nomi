@@ -1104,11 +1104,6 @@
       "count": 1
     }
   },
-  "scripts/self-check-hook.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "scripts/self-written-lib.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -1177,11 +1172,6 @@
   },
   "scripts/tempWorkspace.test.ts": {
     "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "scripts/test-focused.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -2270,11 +2260,6 @@
   },
   "tests/ux/project-switch-background-run.walk.mjs": {
     "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "tests/ux/prompt-library-remote-media.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },

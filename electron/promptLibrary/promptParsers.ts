@@ -96,37 +96,3 @@ export function parseSeedance2(markdown: string): ParsedPrompt[] {
   }
   return out;
 }
-
-/** zhangchenchen/awesome_sora2_prompt —— `### 标题` + `**Prompt:**` 代码块 + twitter mp4(可能缺)。 */
-export function parseSora2(markdown: string): ParsedPrompt[] {
-  const out: ParsedPrompt[] = [];
-  for (const block of splitBlocks(markdown, "^### .+")) {
-    const head = block.match(/^### (.+)/);
-    if (!head) continue;
-    const prompt = extractPrompt(block);
-    if (!prompt) continue;
-    const mediaUrl = first(block, /\((https:\/\/[^)\s]+\.mp4[^)\s]*)\)/) || "";
-    out.push({ title: stripInline(head[1]), prompt, mediaUrl: mediaUrl || "", mediaType: "video" });
-  }
-  return out;
-}
-
-/** mp4 文件名 → 人话标题:`tokyo-walk.mp4` → `Tokyo Walk`。 */
-function titleFromMediaUrl(url: string): string {
-  const file = url.split("/").pop() || "";
-  const stem = file.replace(/\.[a-z0-9]+$/i, "").replace(/[-_]+/g, " ").trim();
-  return stem ? stem.replace(/\b\w/g, (c) => c.toUpperCase()) : "Sora";
-}
-
-/** hr98w/awesome-sora-prompts —— 媒体锚定:`> prompt` 紧跟 `Generated Videos: [link](mp4)`,标题取 mp4 文件名。 */
-export function parseSoraOfficial(markdown: string): ParsedPrompt[] {
-  const out: ParsedPrompt[] = [];
-  const re = />\s*([^\n]+)\n+(?:Generated\s+Videos?|Video|视频)[^\n]*\[[^\]]*\]\((https:\/\/cdn\.openai\.com\/sora\/videos\/[^)\s]+\.mp4)\)/gi;
-  let match: RegExpExecArray | null;
-  while ((match = re.exec(markdown))) {
-    const prompt = clean(match[1]);
-    if (prompt.length < 8) continue;
-    out.push({ title: titleFromMediaUrl(match[2]), prompt, mediaUrl: match[2], mediaType: "video" });
-  }
-  return out;
-}

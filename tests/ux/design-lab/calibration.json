@@ -1,6 +1,7 @@
 {
   "version": 2,
   "pendingApprovalScreens": {
+    "retired-models": "2026-12-05 立屏（旧模型下架拍板稿，docs/design/boards/2026-12-05/RetiredModels.board.json）· 模型格写原名 +「已下线」、失败卡「换成 〈后继〉」、设置默认模型「换成 〈后继〉」。今天那几格是现役节点本体 + 老用户夹具；改后几格是生产组件传新 props（component-only，接线等拍板）。等用户看过截图拍板、接线后跑 pnpm run design-lab:accept -- --screen retired-models 录基线，并**删掉本条登记**。",
     "spend-card": "2026-10-24 立屏（I-d2-wire，D2 第③步）· Agent 面板付费卡（SpendCardQ1 板 ①–⑧ + 去掉 / 全去掉 / 已删除 / 生成剩下 / 结果未知 / 本机预检 / 刹车 / 缺卡）：每一格都是真面板里那张卡，数据走生产钩子 useAgentPanelSpendCard，卡体是 NodePointer 生产件；夹具只有画布节点、制作 Run 与宿主推过来的那一次出价。旧 agent-panel-v4 屏里那批付费卡格子（v4-panel-spend-* / v4-spend-params-*）随旧卡删了；那一屏留下的 v4-intervention-spend（词表 ⑤ 付费那一格）与 v4-flow-generation 两格改画新卡，它们的基线要从 CI 那次运行重新取回。等用户看过截图拍板后跑 pnpm run design-lab:accept -- --screen spend-card 录基线，并**删掉本条登记**。",
     "node-pointer": "2026-10-23 立屏（I-d2 第②步）· 聊天里的指向元素（NodePointer 板 A1–A5，P1 + P2 窄 / 行内密度）：格子挂的全是生产件（NodePointer / NodePointerGroup / 回到对话、生产 BaseGenerationNode 加外壳同一个外部高亮类函数），读现役画布 store、制作投影缓存与分镜方案；对话面板、Agent 那一句话、画布点阵是取景布景。第②步还没有聊天宿主，全部格子是 component-only（第③步新付费卡接线）。等用户看过截图拍板后跑 pnpm run design-lab:accept -- --screen node-pointer 录基线，并**删掉本条登记**。",
     "creation-ai-rewrite": "2026-10-19 立屏（I-rewrite）· 写作区「选中文字 → AI 编辑 → 就地出结果」：格子是生产 WorkbenchEditor 本体（选区浮条、AI 编辑条、文档里的新旧对比与 ✓ ✕ 都是真组件），只有模型一头是假桌面桥。样张 WD1 / WA3，对账见 docs/evidence/2026-10-19-creation-ai-rewrite/。基线要在 darwin 上由 CI 产物取回：等用户看过截图点头后跑 pnpm run design-lab:accept -- --screen creation-ai-rewrite 并**删掉本条登记**。",

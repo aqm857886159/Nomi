@@ -220,8 +220,8 @@
     "date": "2026-11-09"
   },
   "/en/prompts": {
-    "hash": "0492991b327f6471",
-    "date": "2026-11-09"
+    "hash": "f95da87f0c2ccae7",
+    "date": "2026-12-05"
   },
   "/en/prompts/camera": {
     "hash": "a3d3eb13afa91f22",
@@ -237,14 +237,6 @@
   },
   "/en/prompts/collections/imgedify-gpt4o": {
     "hash": "7f965746bc339799",
-    "date": "2026-11-09"
-  },
-  "/en/prompts/collections/sora-official": {
-    "hash": "e38e204b90fc1a79",
-    "date": "2026-11-09"
-  },
-  "/en/prompts/collections/sora2-viral": {
-    "hash": "f1df6af66abcb842",
     "date": "2026-11-09"
   },
   "/en/prompts/collections/youmind-nano-banana-pro": {
@@ -640,8 +632,8 @@
     "date": "2026-11-09"
   },
   "/prompts": {
-    "hash": "a327a06f9fdac061",
-    "date": "2026-11-09"
+    "hash": "199cc1d70ffd8e58",
+    "date": "2026-12-05"
   },
   "/prompts/camera": {
     "hash": "a0cfb199a1d93da5",
@@ -657,14 +649,6 @@
   },
   "/prompts/collections/imgedify-gpt4o": {
     "hash": "bb56f7d8e5e8cbf4",
-    "date": "2026-11-09"
-  },
-  "/prompts/collections/sora-official": {
-    "hash": "0a6a10326677e498",
-    "date": "2026-11-09"
-  },
-  "/prompts/collections/sora2-viral": {
-    "hash": "ad0b11bbcfa8de4b",
     "date": "2026-11-09"
   },
   "/prompts/collections/youmind-nano-banana-pro": {

@@ -1,0 +1,29 @@
+{
+  "name": "公共提示词源准入与缓存投射",
+  "subject": "library.public-prompt-sources",
+  "lifecycle": "catalog",
+  "authority_kind": "decision",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/promptLibrary/promptLibraryStore.ts",
+    "symbol": "activeSourcePrompts"
+  },
+  "write_api": [
+    {
+      "path": "electron/promptLibrary/promptLibraryStore.ts",
+      "symbol": "activeSourcePrompts"
+    },
+    {
+      "path": "electron/promptLibrary/promptSources.ts",
+      "symbol": "PROMPT_SOURCES"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "electron/promptLibrary/promptLibraryIpc.ts"
+  ],
+  "since": "2026-12-06",
+  "notes": "PROMPT_SOURCES 声明启用的提示词源，activeSourcePrompts 统一判定缓存、内置快照和刷新结果中哪些提示词可用。见 docs/fixes/2026-12-06-prompt-library-source-retirement.root-cause.json。"
+}

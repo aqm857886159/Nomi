@@ -1,0 +1,133 @@
+{
+  "version": 1,
+  "change": {
+    "title": "旧模型下架：节点模型格 / 分镜行写原名 +「已下线」，失败卡与设置页「换成 〈后继〉」，所有失败卡底栏放不下收进「⋯」",
+    "headSha": "236f845b5（接线）之后合并 origin/main 6f0690e14",
+    "headNote": "实现线自测与真机走查（生产构建，假 APIMart 钥匙 + 网络拦截，零付费）；独立验收线另派",
+    "userCan": "老用户打开节点用着已下架模型（Nano Banana 第一代、Suno V5.5 等）的老项目时，看得到原来用的是谁和「已下线」，失败卡和设置页点一下「换成 〈后继〉」就能接着用，点了只换不生成",
+    "added": [
+      "节点模型格与分镜行：原名 + 「已下线」小标，下拉首行置灰（src/workbench/generationCanvas/nodes/retiredModelChip.ts）",
+      "失败卡「已下线」一类有可用后继时主按钮「换成 〈后继〉」（英文 Use 〈后继〉）",
+      "设置 › 默认生成模型：已下线时多一颗「换成 〈后继〉」"
+    ],
+    "changed": [
+      "所有失败卡底栏：放不下时从「换到第二行」改为收进「⋯」（NomiOverflowRow），取代 UnknownResultCard「三颗直接可见」"
+    ],
+    "removed": [
+      "节点模型格在行缺失时被「自动 · X」冒充"
+    ]
+  },
+  "scenarioId": "canvas-image-generate",
+  "verifier": {
+    "line": "实现线（下架拍板稿线）自测；独立验收线待派",
+    "kind": "实现线自测"
+  },
+  "date": "2026-12-06",
+  "compiledBy": "协调派出的实现会话，按 retired-models-app 走查、设计实验室走查与 lock-exit 走查日志填写",
+  "machine": {
+    "source": "walk-log",
+    "env": {
+      "device": "Mac（Apple Silicon），生产构建产物，隔离静默窗口",
+      "window": "标准视口；失败卡另测 240 窄卡与 80 高音频条",
+      "language": "zh-CN 与 en，light / dark",
+      "boundary": "隔离临时资料目录 + 由 0.24.1 真 store 写出的老项目夹具 + 假 APIMart 钥匙；网络拦截，零外网、零付费"
+    },
+    "attempts": [
+      {
+        "label": "generation-lock-exit-approved 走查第 1 次",
+        "result": "fail",
+        "note": "画布窄卡上「查看任务」也收进了「⋯」，旧断言要求它直接可见；按用户 12-06 拍板 a（所有失败卡收「⋯」）改断言为「一行在卡内，每颗要么可见要么在 ⋯ 菜单里」，没有放宽",
+        "evidence": "tests/ux/_generationLockExitApprovedCard.mjs"
+      },
+      {
+        "label": "generation-lock-exit-approved 走查第 2 次（中 / 英）",
+        "result": "pass",
+        "note": "底栏一行、在卡内，四颗动作全部可达",
+        "evidence": "tests/ux/_generationLockExitApprovedCard.mjs"
+      },
+      {
+        "label": "retired-models-app 真机走查（中 / 英）",
+        "result": "pass",
+        "note": "节点模型格、下拉、图片与音效失败卡、点换后、设置页与点换后、分镜行 8 组截图逐格对过拍板稿",
+        "evidence": "tests/ux/retired-models-app.walk.mjs"
+      },
+      {
+        "label": "design-lab-retired-models 走查",
+        "result": "pass",
+        "note": "拍板稿 26 格",
+        "evidence": "tests/ux/design-lab-retired-models.walk.mjs"
+      }
+    ],
+    "metrics": [
+      {
+        "name": "老项目里用着下架模型的节点，模型格写出原名的比例",
+        "unit": "%",
+        "baseline": 0,
+        "current": 100,
+        "n": 3,
+        "basis": "script-count",
+        "note": "夹具 3 个节点（Nano Banana 第一代、Suno V5.5、Suno Sounds V5.5）；改前全部显示「自动 · X」"
+      },
+      {
+        "name": "从失败卡接着生成需要的点击数",
+        "unit": "次",
+        "baseline": 3,
+        "current": 2,
+        "n": 1,
+        "basis": "script-count",
+        "note": "改前：换个模型（展开下拉）→ 挑模型 → 生成；改后：换成 〈后继〉 → 生成"
+      }
+    ]
+  },
+  "human": {
+    "seq": null,
+    "events": {
+      "misclicks": null,
+      "backtracks": null,
+      "helpRequests": null,
+      "firstAttemptSuccess": null
+    },
+    "note": "未采集真人试用数据，按规矩填 null"
+  },
+  "guardrails": [
+    {
+      "name": "点「换成 〈后继〉」只换模型、不开始生成",
+      "result": "pass",
+      "evidence": "src/workbench/generationCanvas/nodes/NodeErrorReport.retiredSuccessor.test.tsx"
+    },
+    {
+      "name": "没下架 / 没后继 / 后继不在目录 → 原样（「换个模型」、不加小标）",
+      "result": "pass",
+      "evidence": "src/workbench/generationCanvas/nodes/retiredModelChip.test.tsx、NodeErrorReport.retiredSuccessor.test.tsx、src/workbench/settings/DefaultGenerationModelsSection.test.tsx"
+    },
+    {
+      "name": "失败卡底栏只占一行、不出卡",
+      "result": "pass",
+      "evidence": "tests/ux/_generationLockExitApprovedCard.mjs、tests/ux/retired-models-app.walk.mjs"
+    }
+  ],
+  "friction": {
+    "moment": "点「换成 〈后继〉」后失败卡仍留着，文案退回「换个模型就能继续」（现有「换成同类模型」也如此）",
+    "decision": "本 PR 不改，记为后续：换完即收起失败卡"
+  },
+  "coordinatorDecision": "待协调验收",
+  "unverified": [
+    {
+      "item": "分镜里只存了模型名、没存供应商的老镜头仍显示「默认模型」",
+      "owner": "协调会话",
+      "recheck": "有真实老数据证明这种形状存在时再补"
+    },
+    {
+      "item": "真人首次尝试 SEQ 与人工事件计数",
+      "owner": "协调会话",
+      "recheck": "真人创作者试用后补录"
+    }
+  ],
+  "evidence": [
+    "tests/ux/retired-models-app.walk.mjs",
+    "tests/ux/design-lab-retired-models.walk.mjs",
+    "docs/design/boards/2026-12-05/RetiredModels.board.json",
+    "docs/design/boards/2026-12-05/implemented/",
+    "docs/plan/2026-12-05-retire-old-models.md"
+  ]
+}

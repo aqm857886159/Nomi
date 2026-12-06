@@ -132,6 +132,12 @@ type InlineParameterBarProps = {
   }
   /** 节点当前处于「自动 · 实际模型名」状态：触发器选中首项、底层参数仍读 `selectedModelOption`。 */
   forceLeadingModelSelected?: boolean
+  /**
+   * 节点记着的模型已下架（下架表 `electron/shared/modelRetirement.ts` 登记过、目录里已没有这一行）：
+   * 格子照实印原名 + 「已下线」小标，不让「自动 · X」冒充（空值正好命中自动那一项）。下拉里这一行只在这个节点上出现、
+   * 置灰点不了——新节点选不到它；换成谁由失败卡「换成 X」或用户在下拉里自己挑。不传 = 原样。
+   */
+  retiredModel?: { label: string; icon?: NomiSelectOption['icon'] }
   /** 模型触发胶囊上的拍板图锚点（如 `node.model-chip-auto`）。 */
   modelChipBoardAnchor?: string
   modelGroupLabels?: Record<'image' | 'video', string> | undefined
@@ -147,6 +153,9 @@ type InlineParameterBarProps = {
    */
   footer?: ComposerFooterSlots
 }
+
+/** 下架模型那一行的下拉值：不能是空串（空串 = 「自动」那一项），也不会和任何目录行的值撞上。 */
+const RETIRED_MODEL_VALUE = '__nomi-retired-model__'
 
 export type ComposerFooterSlots = {
   /** 右边那排小图标（提示词预设 / 翻译 / 优化）；高级设置那颗排在它们后面。 */
@@ -202,6 +211,7 @@ export default function InlineParameterBar({
   onModeSelect,
   leadingModelOption,
   forceLeadingModelSelected = false,
+  retiredModel,
   modelChipBoardAnchor,
   modelGroupLabels,
   panelFooter,
@@ -218,12 +228,15 @@ export default function InlineParameterBar({
     variantMenu,
   )
 
-  const modelSelectValue = forceLeadingModelSelected && leadingModelOption ? '' : modelSelect.modelValue
+  const modelSelectValue = retiredModel ? RETIRED_MODEL_VALUE : forceLeadingModelSelected && leadingModelOption ? '' : modelSelect.modelValue
   const neverTruncateModel = Boolean(leadingModelOption?.neverTruncate && modelSelectValue === '')
-  const mergedModelOptions = React.useMemo(
-    () => (leadingModelOption ? [{ value: '', ...leadingModelOption }, ...modelSelect.modelOptions] : modelSelect.modelOptions),
-    [leadingModelOption, modelSelect.modelOptions],
-  )
+  const retiredLabel = t('generationCommon.parameters.retired')
+  const mergedModelOptions = React.useMemo(() => {
+    const base = leadingModelOption ? [{ value: '', ...leadingModelOption }, ...modelSelect.modelOptions] : modelSelect.modelOptions
+    if (!retiredModel) return base
+    const retiredRow: NomiSelectOption = { value: RETIRED_MODEL_VALUE, label: retiredModel.label, icon: retiredModel.icon, trailing: retiredLabel, trailingTone: 'danger', disabled: true, dividerAfter: true, boardAnchor: 'retired.node-model-row' }
+    return [retiredRow, ...base]
+  }, [leadingModelOption, modelSelect.modelOptions, retiredModel, retiredLabel])
   const panelControls = footer ? renderedControls.filter((control) => parameterPlacement(control) === 'panel') : renderedControls
   const advancedControls = footer ? renderedControls.filter((control) => parameterPlacement(control) === 'advanced') : []
   const advancedChanged = advancedControls.some((control) => controlDiffersFromDefault(control, meta))
@@ -540,8 +553,9 @@ export default function InlineParameterBar({
           ariaLabel={t('generationCommon.parameters.model')}
           placeholder={t('generationCommon.parameters.selectModel')}
           triggerMaxWidth={neverTruncateModel ? undefined : wrap ? 260 : 200}
-          boardAnchor={modelChipBoardAnchor}
+          boardAnchor={retiredModel ? 'retired.node-model-chip' : modelChipBoardAnchor}
           className={modelChipClass}
+          triggerBadge={retiredModel ? { text: retiredLabel, tone: 'danger' } : undefined}
           value={modelSelectValue}
           options={mergedModelOptions}
           onChange={(id) => (id || !leadingModelOption ? modelSelect.onModelPick(id) : onModelChange(''))}

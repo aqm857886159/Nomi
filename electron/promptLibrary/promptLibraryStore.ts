@@ -17,9 +17,15 @@ import { testNetworkGuardEnabled } from "../testNetworkGuard";
 // 作用=地板:外部 GitHub raw 全拉不到且无磁盘缓存时,库也不空(只覆盖空态,在线拉成功照常顶掉)。
 const PROMPT_LIBRARY_SEED = seedJson as unknown as LibraryPrompt[];
 
+function activeSourcePrompts(prompts: LibraryPrompt[]): LibraryPrompt[] {
+  const activeIds = new Set(PROMPT_SOURCES.map((source) => source.id));
+  return prompts.filter((prompt) => !prompt.sourceId || activeIds.has(prompt.sourceId));
+}
+
 /** 当前可用的「地板」:有磁盘/内存缓存优先用缓存,否则用打包快照。绝不返回空致空态。 */
 function floor(): LibraryPrompt[] {
-  return cache?.prompts.length ? cache.prompts : PROMPT_LIBRARY_SEED;
+  const cached = activeSourcePrompts(cache?.prompts ?? []);
+  return cached.length ? cached : activeSourcePrompts(PROMPT_LIBRARY_SEED);
 }
 
 const TTL_MS = 60 * 60 * 1000;
@@ -43,7 +49,9 @@ function hydrateFromDisk(): void {
   hydrated = true;
   const raw = readJson<CacheEntry | null>(cacheFilePath(), null);
   if (raw && typeof raw.at === "number" && Array.isArray(raw.prompts)) {
-    cache = { at: raw.at, prompts: raw.prompts };
+    const prompts = activeSourcePrompts(raw.prompts);
+    cache = { at: raw.at, prompts };
+    if (prompts.length !== raw.prompts.length) persistToDisk(cache);
   }
 }
 
@@ -90,13 +98,13 @@ async function loadAll(): Promise<LibraryPrompt[]> {
   const settled = await Promise.all(
     PROMPT_SOURCES.map((source) => loadSource(source).catch(() => [] as LibraryPrompt[])),
   );
-  return settled.flat();
+  return activeSourcePrompts(settled.flat());
 }
 
 /** 外部源提示词;命中缓存即返,否则拉取;全失败回退旧缓存(可能空)。缓存/落盘只含外部源。 */
 async function getExternalPrompts(): Promise<LibraryPrompt[]> {
   hydrateFromDisk();
-  if (cache && Date.now() - cache.at < TTL_MS) return cache.prompts;
+  if (cache && Date.now() - cache.at < TTL_MS) return floor();
   if (inflight) return inflight;
   inflight = loadAll()
     .then((prompts) => {

@@ -52,6 +52,10 @@
       "symbol": "assertState"
     },
     {
+      "path": "tests/ux/design-lab-retired-models.walk.mjs",
+      "symbol": "assertState"
+    },
+    {
       "path": "tests/ux/design-lab-settings-sound.walk.mjs",
       "symbol": "assertState"
     },
