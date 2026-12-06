@@ -60,7 +60,7 @@
    - `tests/perf/canvas-scale-bench.mjs`：画布手势的帧间隔 / 长任务（拖动、框选、缩放、平移），可选规模 `--scales`、场景 `--scenarios`；
      工作台场景（`tests/perf/canvas-scale/workbenchScenarios.mjs`，点名才跑）：点一下到界面到位的 `response`（选中出生成框、连续新建、切阶段、画布 ⇄ 列表、长文打字）、时间轴播放 / 拖动、后台在忙时平移（生成中 / Agent 流式，另记主进程往返 `mainRoundTripMax`）。「操作 → 界面到位」的计时器只有一个：`tests/perf/canvas-scale/responseTimer.mjs`；
    - `tests/ux/project-open-stages.e2e.mjs`：打开项目分阶段计时；`--library-projects N` 另量「回项目库 → N+1 张卡到位」；
-   - 其余量具（`tests/ux/windows-freeze-sweep.walk.mjs`、`tests/ux/canvas-real-suite.mjs`）要用时，先在 `scripts/perf-scenarios-lib.mjs` 的 `DRIVERS` 里补它的参数拼法和读结果（几行），再登记场景。
+   - 其余量具（`tests/ux/windows-freeze-sweep.walk.mjs`、`tests/ux/canvas-real-suite.mjs`）要用时，先在 `scripts/perf-scenarios-drivers.mjs` 的 `DRIVERS` 里补它的参数拼法和读结果（几行），再登记场景。
 2. 新建 `tests/perf/scenarios/<id>.json`（id 小写字母数字加连字符，文件名同 id）：
 
 ```json

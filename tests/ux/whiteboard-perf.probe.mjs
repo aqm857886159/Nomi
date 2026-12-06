@@ -1,5 +1,5 @@
 // Performance probe for the inline whiteboard, registered in tests/perf/scenarios/ (run it through
-// `pnpm run perf:scenarios -- --id <scenario>`; scripts/perf-scenarios-lib.mjs DRIVERS reads the report).
+// `pnpm run perf:scenarios -- --id <scenario>`; scripts/perf-scenarios-drivers.mjs DRIVERS reads the report).
 // Real Electron, one fresh isolated project per repetition, real mouse and keyboard, no generation calls.
 //
 //   --scene idle-panel     editor open, size panel open, nothing moves: layout / style / rect-read rate and main-thread busy share

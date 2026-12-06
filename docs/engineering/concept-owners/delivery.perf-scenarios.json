@@ -16,7 +16,7 @@
       "symbol": "validateScenarios"
     },
     {
-      "path": "scripts/perf-scenarios-lib.mjs",
+      "path": "scripts/perf-scenarios-drivers.mjs",
       "symbol": "readNodeMetricRuns"
     },
     {

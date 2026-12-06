@@ -7,7 +7,7 @@
 //   pnpm run perf:scenarios -- --update-baseline [--noisy]   把这次的数字写回基线（只许协调或验收线用；--noisy = 跑的时候别的线在忙）
 //   pnpm run perf:scenarios -- --measure-only --out <文件>    只量不写（每个 ≥5 次、对照预算；不要求已有基线、也不写基线）：另一台机器（Mac 线）交数字用
 //   --out <文件>                                    另存一份 JSON 报告（夜跑用）
-// 量具全是现有的（Playwright + CDP + PerformanceObserver，见 scripts/perf-scenarios-lib.mjs 的 DRIVERS），这里只负责调、读、比。
+// 量具全是现有的（Playwright + CDP + PerformanceObserver，见 scripts/perf-scenarios-drivers.mjs 的 DRIVERS），这里只负责调、读、比。
 // 窗口默认在屏幕外、只用临时目录，不连真实资料（量具自己保证）；先 pnpm run build。
 // 退出码：有场景超预算 / 退化（基线没标噪声）/ 没采到数据 = 1。夜跑接法见 docs/engineering/perf-scenarios.md。
 import { execFileSync, spawnSync } from 'node:child_process'
