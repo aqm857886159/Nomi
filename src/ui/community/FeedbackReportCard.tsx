@@ -1,4 +1,3 @@
-import type { FeedbackOccurrence } from '../../../electron/feedback/feedbackReport'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconCheck, IconClock } from '@tabler/icons-react'
@@ -10,7 +9,7 @@ import { buildFeedbackDiagnostics } from './feedbackDiagnostics'
 import { feedbackSummaryLine, feedbackSurfaceOf } from './feedbackSummary'
 import type { FeedbackOpenRequest } from './feedbackTypes'
 import type { DiagnosticsBundleManifest } from '../../../electron/shared/contracts/diagnostics'
-import { FEEDBACK_MANIFEST_ITEMS, type FeedbackReportRequest } from '../../../electron/shared/contracts/feedback'
+import { FEEDBACK_MANIFEST_ITEMS, type FeedbackOccurrence, type FeedbackReportRequest } from '../../../electron/shared/contracts/feedback'
 
 // 一键反馈的那张面（样张 B，用户 09-15 已拍板）。**四个失败面共用这一份**：
 // Agent 报错卡 / 生成失败节点 / 导入被拒 / 模型验证失败。

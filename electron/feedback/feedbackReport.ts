@@ -27,6 +27,7 @@ import {
   FEEDBACK_MANIFEST_ITEMS as ITEMS,
   FEEDBACK_SURFACES,
   type FeedbackExclusionReason,
+  type FeedbackOccurrence,
   type FeedbackReportRequest,
   type FeedbackSurface,
 } from '../shared/contracts/feedback'
@@ -46,9 +47,6 @@ export const FEEDBACK_REPORT_MAX_BYTES = 1_200_000
  * 等不到就不带，读取本身停不下来，让它自己跑完。
  */
 const TRAJECTORY_READ_TIMEOUT_MS = 5_000
-
-/** Optional context captured at the failure, never inferred from the most recent lane activity. */
-export type FeedbackOccurrence = { turnId?: string; problem?: NomiProblemIdentity }
 
 export type FeedbackReportDeps = {
   now: Date

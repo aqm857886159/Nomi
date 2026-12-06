@@ -8,6 +8,8 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { vendorErrorFromRuntimeFacts } from '../../../electron/ai/runtimeVendorError'
+import { desktopT } from '../../../electron/desktopStrings'
 import { VendorRequestError, encodeVendorErrorMessage } from '../../../electron/vendor/vendorHttp'
 import { classifyGenerationError } from '../observability/classifyError'
 import { textTaskFailureText } from './taskApi'
@@ -27,6 +29,15 @@ describe('文本任务错误给人看的那一句', () => {
     expect(shown).toBe([report.reason, report.hint].join(' '))
     expect(shown).not.toContain('Too many requests')
     expect(report.raw).toContain('Too many requests, slow down')
+  })
+
+  it('断流错误过桥后保留完整的本地化提示', () => {
+    const message = desktopT('textTask.streamCut')
+    const error = vendorErrorFromRuntimeFacts({ kind: 'timeout', message }, 'provider')
+    expect.assert(error)
+    const shown = textTaskFailureText(new Error(encodeVendorErrorMessage(error)))
+    expect(shown).toBe(message)
+    expect(shown).not.toContain('NOMI_VENDOR_ERR_B64')
   })
 
   it('没有标记的错误也用本地化说明；不是 Error 的给空串（调用方用自己的兜底文案）', () => {

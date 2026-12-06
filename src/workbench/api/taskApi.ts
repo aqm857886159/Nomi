@@ -1,4 +1,5 @@
 import { BoundedCache } from '../../../electron/shared/boundedCache'
+import { parseVendorErrorFromMessage } from '../../../electron/shared/generationFailureWire'
 import { getDesktopBridge, type DesktopBridge } from '../../desktop/bridge'
 import { TELEMETRY_ERROR_TYPE_PATTERN, type CapabilitySlot, type GenerationMode, type TelemetryResult } from '../../../electron/shared/contracts/telemetry'
 import { generationModeOf, generationTrackPayload, type GenerationOutcomeDoor } from './generationTelemetry'
@@ -387,6 +388,10 @@ export async function fetchWorkbenchTaskResultByVendor(
  */
 export function textTaskFailureText(error: unknown): string {
   if (!(error instanceof Error)) return ''
+  const structured = parseVendorErrorFromMessage(error.message)
+  if (structured?.category === 'network' && structured.reasonCode === 'response_timeout' && structured.upstreamMsg?.trim()) {
+    return structured.upstreamMsg.trim()
+  }
   const { reason, hint } = describeSurfaceFailure(error.message)
   return [reason, hint].join(' ')
 }

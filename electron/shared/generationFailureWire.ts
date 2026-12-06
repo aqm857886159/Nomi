@@ -18,6 +18,7 @@ export type VendorErrorStructuredLite = {
   /** 上游自己给的错误码（`model_not_found` 这一类）；只有响应体里真有才会带。 */
   upstreamCode?: string
   category?: string
+  reasonCode?: string
   retryable?: boolean
 }
 
@@ -117,6 +118,7 @@ function parseLegacyVendorErrorJson(jsonText: string): VendorErrorStructuredLite
   return {
     ...(code !== undefined ? { code } : {}),
     ...(reason !== undefined ? { reason } : {}),
+    ...(typeof record.reasonCode === 'string' ? { reasonCode: record.reasonCode } : {}),
     ...(vendorKey !== undefined ? { vendorKey } : {}),
     ...(httpStatus !== undefined ? { httpStatus } : {}),
     ...(logicalCode !== undefined ? { logicalCode } : {}),
