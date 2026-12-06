@@ -59,7 +59,7 @@ const CARD = [
   '- [x] 新界面 / 改交互',
   '- [x] 新增功能 / 性能',
   '## 独立验收',
-  '- 验收线：V-x', '- 报告：D:/Nomi-coord-state/reports/V-x.md', '- 报告首行：V-x：有条件通过', '- 验收 HEAD：abcdef1', '实现线：I-x',
+  '- 验收线：V-x', '- 报告：D:/Nomi-coord-state/reports/V-x.md', '- 报告首行：V-x：通过', '- 验收 HEAD：abcdef1', '实现线：I-x',
 ].join('\n')
 const NOT_APPLICABLE_PERF = '## 验收证据\n- perf-scenario：不适用：只改了一个按钮的事件绑定，不碰规模'
 const ELEMENT = (overrides = {}) => ({ id: 'a', label: '按钮', anchor: `[data-board="${overrides.id ?? 'a'}"]`, states: ['selected'], status: 'missing', owner: '#1', ...overrides })
@@ -168,7 +168,7 @@ test('B2·认领里夹着非法的 id（带引号 / 斜杠）→ 红', () => {
 })
 
 // ── B3 新增生产 tsx 不许用例外（含 src/design/components）；改令牌可以 ───────────────────────────────────────────
-const exceptionBody = (reason = '只调整了一个令牌的颜色值，不增删元素') => `${CARD.split('## 独立验收')[0]}\n## 独立验收\n- 验收线：V-x\n- 报告：D:/Nomi-coord-state/reports/V-x.md\n- 报告首行：V-x：有条件通过\n- 验收 HEAD：abcdef1\n实现线：I-x\n## 拍板图\n- 不适用：single-element-restyle：${reason}\n${NOT_APPLICABLE_PERF}`
+const exceptionBody = (reason = '只调整了一个令牌的颜色值，不增删元素') => `${CARD.split('## 独立验收')[0]}\n## 独立验收\n- 验收线：V-x\n- 报告：D:/Nomi-coord-state/reports/V-x.md\n- 报告首行：V-x：通过\n- 验收 HEAD：abcdef1\n实现线：I-x\n## 拍板图\n- 不适用：single-element-restyle：${reason}\n${NOT_APPLICABLE_PERF}`
 
 test('B3·新增 src/design/components/NewPanel.tsx + 例外 → 红；新增 src/workbench 下同理 → 红', () => {
   for (const file of ['src/design/components/NewPanel.tsx', 'src/workbench/NewPanel.tsx', 'src/design/NewThing.tsx']) {
@@ -302,15 +302,15 @@ test('S1·符号链接（即使后缀是 .md）→ 红；改名把产品文件�
 })
 
 // ── S3 / S5 / S6 / S7 ──────────────────────────────────────────────────────────────────────────────────────
-const accBody = (first = 'V-x：有条件通过', line = 'V-x') => `## 独立验收\n- 验收线：${line}\n- 报告：D:/Nomi-coord-state/reports/V-x.md\n- 报告首行：${first}\n- 验收 HEAD：abcdef1\n实现线：I-x`
+const accBody = (first = 'V-x：通过', line = 'V-x') => `## 独立验收\n- 验收线：${line}\n- 报告：D:/Nomi-coord-state/reports/V-x.md\n- 报告首行：${first}\n- 验收 HEAD：abcdef1\n实现线：I-x`
 const report = (first, line = 'V-x') => `${first}\n\n- 验收线：${line}\n- 验收 HEAD：\`${HEAD}\`\n`
 const strictAcc = (body, readReport) => checkIndependentAcceptance(body, { stage: 'merge', strict: true, headSha: HEAD, readReport })
 
 test('S3·验收线编号精确匹配：报告写 V-x-unrelated 不能冒充正文的 V-x；括注 / 「·」后缀不算', () => {
-  assert.equal(strictAcc(accBody(), () => report('V-x：有条件通过', 'V-x-unrelated')).ok, false)
-  assert.equal(strictAcc(accBody(), () => report('V-x：有条件通过', 'V-x（独立于 I-x）')).ok, true)
-  assert.equal(strictAcc(accBody(), () => report('V-x：有条件通过', 'V-x · Haiku')).ok, true)
-  assert.equal(strictAcc(accBody(), () => report('V-x：有条件通过', 'I-x-more')).ok, false)
+  assert.equal(strictAcc(accBody(), () => report('V-x：通过', 'V-x-unrelated')).ok, false)
+  assert.equal(strictAcc(accBody(), () => report('V-x：通过', 'V-x（独立于 I-x）')).ok, true)
+  assert.equal(strictAcc(accBody(), () => report('V-x：通过', 'V-x · Haiku')).ok, true)
+  assert.equal(strictAcc(accBody(), () => report('V-x：通过', 'I-x-more')).ok, false)
 })
 
 test('S5·创建时间读不懂（非法日期）按已生效处理，不能变成关闭严格口径的开关', () => {

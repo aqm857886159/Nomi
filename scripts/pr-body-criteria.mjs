@@ -99,14 +99,17 @@ export function resolveJudgementStage(env = process.env, argv = []) {
 }
 
 /**
- * 独立验收的结论怎么分（看报告第一行）：不通过 → fail；有条件通过 / 通过 → conditional / pass；认不出 → unknown。
+ * 独立验收的结论怎么分（看报告第一行）：仅明确的「通过」为 pass；否定结论为 fail，其余为 unknown。
  * 通过类的结论里写着仍有未解除的阻断（「仍有阻断」「阻断：B1 …」）算 blocked——写「通过」也不能放行。
  */
 const OPEN_BLOCKER = /(?:仍有|尚有|还有|存在|未解除的?|未关闭的?)\s*阻断|阻断\s*[:：]\s*(?!无|0|没有)\S/
 export function classifyAcceptanceVerdict(text) {
   const t = String(text || '')
   if (/不通过|未通过|不予通过/.test(t)) return { verdict: 'fail', blocked: true }
-  const verdict = /有条件通过/.test(t) ? 'conditional' : /通过/.test(t) ? 'pass' : 'unknown'
+  // 首行可以直接写结论，或在报告标题 / 验收线后的冒号处写。说明里出现的「通过」不能代替结论。
+  const [headline] = t.replace(/[（(][^）)]*(?:[）)]|$)/gu, '（）').split(/[，,。；;·]/u)
+  const field = headline.split(/[:：]/, 2).find((part) => part.includes('通过')) ?? ''
+  const verdict = /^通过(?=$|[\s\p{P}`])/u.test(stripMark(field)) ? 'pass' : 'unknown'
   return { verdict, blocked: verdict !== 'unknown' && OPEN_BLOCKER.test(t) }
 }
 
@@ -126,7 +129,7 @@ const reportVerifier = (text) => /验收线\s*[:：]\s*([^（(，,；;|\r\n]+)/.
 /**
  * 独立验收。旧判据只看「贴了链接 + 验收线 ≠ 实现线」——#1264 的报告结论是「不通过」时也能全绿。
  * strict（2026-10-22 起开的 PR，evidenceJudgementEnforced）再核报告说了什么：
- *   · 正文贴「报告首行：<报告第一行原文>」——结论必须是通过 / 有条件通过，不通过、认不出、仍有阻断都不行；
+ *   · 正文贴「报告首行：<报告第一行原文>」——结论必须是「通过」，不通过、认不出、仍有阻断都不行；
  *   · 正文写「验收 HEAD：<提交号>」——必须等于 PR 当前 head（headSha）；head 变了就要重验；
  *   · 读得到报告本体（readReport(引用) → 文本；null = 读不到 → 红；undefined = 这个环境不读本机报告 → 只核正文并提示本机核）时，
  *     报告第一行要和正文贴的一致、结论过关、报告里的验收 HEAD 等于 PR head、报告里的验收线和正文一致且不等于实现线。
@@ -163,17 +166,19 @@ export function checkIndependentAcceptance(body, { stage = 'merge', strict = fal
       if (stage === 'push') lines.push(`⚠ ${message}（推送档只提醒，「PR Body」检查与合并前扫描要求）`)
       else { ok = false; lines.push(`✖ ${message}`) }
     }
+    const checkVerdict = (first, source) => {
+      const { verdict, blocked } = classifyAcceptanceVerdict(first)
+      const excerpt = `（${first.slice(0, 60)}）`
+      if (verdict === 'fail') flag(`${source}结论是不通过${excerpt}`)
+      else if (verdict !== 'pass') flag(`${source}认不出结论${excerpt}：只有明确写「通过」才能合`)
+      else if (blocked) flag(`${source}结论里仍有未解除的阻断${excerpt}`)
+      else lines.push(`✅ ${source}结论：通过`)
+    }
     const first = /(?:报告首行|报告第一行|结论原文)\s*[:：]\s*(.+)/.exec(section)?.[1]
     const quoted = first ? stripMark(first) : null
     const claimedHead = /验收\s*HEAD\s*[:：]\s*`?([0-9a-fA-F]{7,40})/.exec(section)?.[1] ?? null
     if (!quoted) flag('独立验收没贴报告第一行的结论原文（格式：报告首行：<原文>）——只贴链接不算实证')
-    else {
-      const verdict = classifyAcceptanceVerdict(quoted)
-      if (verdict.verdict === 'fail') flag(`独立验收的报告结论是不通过（${quoted.slice(0, 60)}）：不通过不能合`)
-      else if (verdict.verdict === 'unknown') flag(`认不出独立验收的结论（${quoted.slice(0, 60)}）：报告第一行要写 通过 / 有条件通过 / 不通过`)
-      else if (verdict.blocked) flag(`独立验收的结论里仍有未解除的阻断（${quoted.slice(0, 60)}）：阻断解除、报告更新后再合`)
-      else lines.push(`✅ 报告结论：${verdict.verdict === 'pass' ? '通过' : '有条件通过'}`)
-    }
+    else checkVerdict(quoted, '报告')
     // 验收的版本 vs PR 当前 head：相等；或祖先 + 之后只有干净合 main / docs/evidence 提交（headRelation，见 scripts/lib/prEvidenceInputs.mjs）
     const versionLine = (label, sha) => {
       if (shaMatches(sha, headSha)) return lines.push(`✅ ${label} ${sha.slice(0, 12)} = PR 当前 head`)
@@ -192,10 +197,7 @@ export function checkIndependentAcceptance(body, { stage = 'merge', strict = fal
       else {
         const reportFirst = stripMark(text.split(/\r?\n/).find((row) => row.trim()) ?? '')
         if (quoted && squash(reportFirst) !== squash(quoted)) flag(`正文贴的报告首行和报告本体第一行对不上（报告写的是「${reportFirst.slice(0, 60)}」）`)
-        const real = classifyAcceptanceVerdict(reportFirst)
-        if (real.verdict === 'fail') flag(`报告本体写的结论是不通过（${reportFirst.slice(0, 60)}）`)
-        else if (real.verdict === 'unknown') flag(`报告本体第一行认不出结论（${reportFirst.slice(0, 60)}）`)
-        else if (real.blocked) flag(`报告本体的结论里仍有未解除的阻断（${reportFirst.slice(0, 60)}）`)
+        checkVerdict(reportFirst, '报告本体')
         const inReport = reportHead(text)
         if (!inReport) flag('报告里没写验收 HEAD：要写清验收的是哪个版本')
         else if (headSha) versionLine('报告里的验收 HEAD', inReport)

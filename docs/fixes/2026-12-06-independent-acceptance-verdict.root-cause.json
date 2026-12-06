@@ -1,0 +1,130 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-06-independent-acceptance-verdict",
+  "problem_type": "独立验收报告的结论被误判为可合并",
+  "symptom": "#1807 形状的报告首行写「结论：有条件通过」，PR 正文如实摘录时，CI 和本机合并前扫描均可过绿。",
+  "direct_cause": "classifyAcceptanceVerdict 单列了 conditional 成功状态，还在整行搜索「通过」。测试把带条件的报告当成正例。",
+  "class_root": "两个取证入口共用的报告首行判据未把成功限定为结论字段里的「通过」。",
+  "affected_population": [
+    "需要独立验收的 PR，含 CI 只能读正文摘录和协调本机可读报告原件两种情况。"
+  ],
+  "scope_paths": [
+    "scripts/pr-body-criteria.mjs"
+  ],
+  "entry_points": [
+    "PR Body 合并档读取正文摘录",
+    "merge-preflight 读取正文摘录并核对报告原件"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "报告结论由 #1586 评论 7450474226 第二节规定，仓内门岗负责解释。",
+  "invariants": [
+    "合并档只接受结论为「通过」且无未解除阻断的报告。说明中的测试通过不能代替验收结论。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/pr-body-criteria.mjs",
+    "tests": [
+      "scripts/pr-body-criteria.node-test.mjs",
+      "scripts/gates-evidence-judgement.node-test.mjs",
+      "scripts/merge-preflight.node-test.mjs"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-05",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "scripts/check-pr-judgement.mjs",
+      "symbol": "evaluatePrBody"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/merge-preflight.mjs",
+      "symbol": "evaluatePrBody"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/pr-body-criteria.mjs",
+      "symbol": "classifyAcceptanceVerdict"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/pr-body-criteria.mjs",
+      "symbol": "checkIndependentAcceptance"
+    }
+  ],
+  "door_reduction": {
+    "before": 4,
+    "after": 4,
+    "why_not": "CI 和本机各自提供可读证据，evaluatePrBody 汇总判据，checkIndependentAcceptance 对正文和报告原件调用同一分类器。"
+  },
+  "generality_proof": "所有报告来源都把第一行交给 classifyAcceptanceVerdict；更换报告位置或只读正文摘录均执行同一成功条件。",
+  "shared_boundaries": [
+    {
+      "path": "scripts/pr-body-criteria.mjs",
+      "symbol": "classifyAcceptanceVerdict",
+      "responsibility": "在首行结论位置识别通过，并核未解除的阻断。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/check-pr-judgement.mjs",
+      "entry_point": "evaluatePrBody",
+      "disposition": "enforced",
+      "evidence": "PR Body 合并档经 evaluatePrBody 核正文贴出的报告首行。"
+    },
+    {
+      "path": "scripts/merge-preflight.mjs",
+      "entry_point": "evaluatePrBody",
+      "disposition": "enforced",
+      "evidence": "readReportRef 读评论或文件，同一判据再核原件。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任何采用带条件首行的下一份报告都能在两个入口复现。",
+    "same_class_scan": [
+      "rg 有条件通过 scripts docs/engineering .github 命中共享分类器、文档和三套过绿夹具。",
+      "door-map --roots=scripts 覆盖两个 evaluatePrBody 调用方及 checkIndependentAcceptance 内两次结论分类。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "scripts/pr-body-criteria.mjs",
+    "invariant": "唯一的成功分类是 pass，对应明确的「通过」。",
+    "failure_mode": "其他结论在合并档判红，仍有阻断时也判红。",
+    "exception_policy": "none",
+    "strategy": "从共享分类器中删除 conditional 成功状态，两个入口直接消费同一结果。",
+    "artifacts": [
+      "scripts/pr-body-criteria.mjs"
+    ]
+  },
+  "regression_tests": [
+    "scripts/pr-body-criteria.node-test.mjs",
+    "scripts/gates-evidence-judgement.node-test.mjs",
+    "scripts/merge-preflight.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/pr-body-criteria.node-test.mjs",
+    "scripts/gates-evidence-judgement.node-test.mjs",
+    "scripts/merge-preflight.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "scripts/pr-body-criteria.mjs"
+    ],
+    "rationale": "删除已有分类器与输出中把带条件结论作为成功的分支。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "仓内 JavaScript 分类器直接执行交付政策，无第三方依赖。",
+    "exit_criteria": []
+  },
+  "migration": "当前待合并报告需要明确的验收结论。历史报告保留原文。",
+  "residual_risks": [
+    "验收结论的真实性由独立验收线负责；门岗只核报告声明和证据。"
+  ]
+}

@@ -16,6 +16,23 @@ const STAR = [
 
 const docsChange = [{ path: 'docs/engineering/x.md', status: 'M' }]
 
+test('#1807 · 首行只取结论，说明里另有「通过」不能令报告过关', () => {
+  for (const [first, ok] of [
+    ['结论：通过', true],
+    ['结论：**通过**（8 项核对完成）', true],
+    ['结论：有条件通过', false],
+    ['结论：有条件通过（复查结果：通过）', false],
+    ['结论：待复核（单测：通过）', false],
+    ['待复核（单测：通过）', false],
+    ['待复核；单测：通过', false],
+    ['独立验收报告（V-x）：通过 · 验收记录齐全', true],
+  ]) {
+    const body = `实现线：I-x\n## 独立验收\n验收线：V-x\n报告：docs/evidence/r.md\n报告首行：${first}\n验收 HEAD：abcdef1`
+    const result = checkIndependentAcceptance(body, { strict: true, headSha: 'abcdef1' })
+    assert.equal(result.ok, ok, result.lines.join('\n'))
+  }
+})
+
 test('独立验收报告路径紧跟中文标点也能读取，仍拒绝无效路径', () => {
   const check = (reference) => {
     let read = null
