@@ -1,3 +1,4 @@
+import { isE2eModeEnabled } from '../shared/productionRunE2eFixtureGate'
 import { isPerfSummaryProps, type PerfSummaryProps } from '../shared/contracts/perfTelemetry'
 import {
   AGENT_FAULT_CATEGORIES, AGENT_RETRY_COUNTS, AGENT_TOOL_CALLS_BUCKETS,
@@ -268,7 +269,7 @@ function isAgentTurnCompletedProps(props: Record<string, unknown>): boolean {
  * 启动器，它钉死 NOMI_E2E=1（真实资料副本跑的付费测试也走它）。普通用户的 App 不会有这个变量。
  */
 export function isAutomatedLaunch(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.NOMI_E2E === '1'
+  return isE2eModeEnabled(env)
 }
 
 export function isTelemetryProps(value: unknown, eventName: TelemetryEventName): boolean {

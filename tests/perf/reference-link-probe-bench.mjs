@@ -12,6 +12,7 @@
 //     假服务只许收到 30 次 GET（去重是硬断言，不是指标）；
 //   · probeBytesPerLink：每条链接下载了多少字节（约 1KB）。
 // 接口同 tests/perf/node-json-bench.mjs 的约定：--runs N --out 文件 → { runs, noisy, metrics: { 名字: number[] } }。
+import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
 import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
@@ -114,7 +115,7 @@ try {
 const report = {
   scope: `${LINKS_PER_REQUEST} new links in one request, then ${BATCH_REQUESTS} concurrent requests sharing ${BATCH_DISTINCT_IMAGES} images; real probeProviderLink against a loopback server that answers after ${ROUND_TRIP_MS}ms`,
   date: new Date().toISOString(),
-  machine: `${process.platform} ${process.arch} ${os.cpus()[0]?.model}`,
+  machine: currentPerfMachine(),
   node: process.version,
   roundTripMs: ROUND_TRIP_MS,
   noisy,

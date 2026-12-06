@@ -14,13 +14,14 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 import ffmpeg from '@ffmpeg-installer/ffmpeg'
 import { clickOrFail, expect, expectHidden, expectVisible, screenshotSettled } from './_assert.mjs'
 import { SPEND_DIALOG, assertPaidBuildReady } from './_paidRun.mjs'
 import { createRuntimeWalk, openCanvas } from './agent-runtime-walk-support.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { bringButtonIntoReach } from './_generateReach.mjs'
+import { bringButtonIntoReach, readButtonReach } from './_generateReach.mjs'
+import { sendTooltipLines } from './_sendTooltip.mjs'
 import { backToLibrary, collapseAgentPanel } from './_shell.mjs'
 import { pickModeByName, readModeCell } from './_modeMenu.mjs'
 import { require as tsxRequire } from 'tsx/cjs/api'
@@ -32,7 +33,7 @@ const BUILD_MARKERS = ['mode_input_missing', 'validateModeConstraints']
 // 主进程文案按键取（不抄词典原文）；档案槽名的中文就是 desktopT 里的 slotKind 中文。
 const { desktopT } = tsxRequire('../../electron/desktopStrings.ts', import.meta.url)
 const DESKTOP_LOCALE = { zh: 'zh-CN', en: 'en' }
-const evidenceDir = makeTempDir('nomi-archetype-batch1-evidence-')
+const evidenceDir = walkEvidenceDir({ checkouts: [REPO_ROOT] })
 process.env.NOMI_WALK_OUT = evidenceDir
 process.env.EVIDENCE_DIR = evidenceDir
 const H3MAX = { modelKey: 'MiniMax-H3-Max', modelVendor: 'apimart', vendor: 'apimart', archetype: { id: 'minimax-h3-max', modeId: 'ref' } }
@@ -69,7 +70,7 @@ async function readSendTooltip(button) {
   await button.hover()
   const tooltip = win.locator('[data-send-cost-hover]:visible')
   await expectVisible(tooltip, '发送按钮悬停说明', stationTimeout({ operations: 1 }))
-  return tooltip.innerText()
+  return (await tooltip.evaluate(sendTooltipLines)).join('\n')
 }
 
 /** 开参数面板，截一张、读面板文字，收起。 */
@@ -85,11 +86,15 @@ async function panelText(id, round, name) {
 }
 
 /** 点一次真 ↑（有确认框就点「生成」），等夹具收到那一笔。 */
-async function send(id, label) {
+async function send(id, label, round) {
   const before = walk.fixture.videos.length
   const button = generateOf(id)
   if (await button.isDisabled()) return { sent: false, reason: await readSendTooltip(button) }
-  await bringButtonIntoReach(win, button, `${label} 的 ↑`)
+  const beforeReach = await readButtonReach(button)
+  const beforeFile = await shot(round, '02-kling-before-reach')
+  const reach = await bringButtonIntoReach(win, button, `${label} 的 ↑`)
+  const sendFile = await shot(round, '02-kling-before-send')
+  const evidence = { beforeReach, beforeFile, reach, sendFile }
   await clickOrFail(button, `${label} 的 ↑`, { noWaitAfter: true })
   const dialog = win.locator(SPEND_DIALOG)
   if (await dialog.first().waitFor({ state: 'visible', timeout: stationTimeout({ operations: 1 }) }).then(() => true).catch(() => false)) {
@@ -97,11 +102,11 @@ async function send(id, label) {
   }
   const deadline = Date.now() + stationTimeout({ operations: 3 })
   while (walk.fixture.videos.length === before && Date.now() < deadline) await sleep(300)
-  if (walk.fixture.videos.length === before) return { sent: false, reason: '点了 ↑，夹具没收到提交' }
+  if (walk.fixture.videos.length === before) return { sent: false, reason: '点了 ↑，夹具没收到提交', evidence }
   const body = walk.fixture.videos.at(-1)?.body ?? {}
   const settle = Date.now() + stationTimeout({ operations: 2 })
   while (Date.now() < settle && !(await button.isEnabled().catch(() => false))) await sleep(300)
-  return { sent: true, body }
+  return { sent: true, body, evidence }
 }
 
 function record(round, scene, facts, problems) {
@@ -184,7 +189,10 @@ async function runRound({ locale, lang, scheme }) {
     const file = await shot(round, '01-h3max-audio-only')
     const problems = []
     if (!disabled) problems.push('只连声音时 ↑ 没有置灰')
-    if (!tooltip.includes(disabledReason)) problems.push('置灰的 ↑ 没有说明参考音频需要搭配图或视频')
+    const expectedLines = [disabledReason, uiText(locale, 'generationCommon.composer.sendCost.priceUnknown')]
+    if (tooltip !== expectedLines.join('\n')) {
+      problems.push(`悬停应按顺序各显示一次：${JSON.stringify(expectedLines)}；实际：${JSON.stringify(tooltip)}`)
+    }
     if (walk.fixture.videos.length !== before) problems.push('夹具收到了提交')
     record(round, '01-h3max-audio-only', { disabled, tooltip, file }, problems)
   }
@@ -202,13 +210,20 @@ async function runRound({ locale, lang, scheme }) {
   {
     const stored = await storedMeta(kling, 'audio_setting')
     const { text, file } = await panelText(kling, round, '02-kling-ref-image-no-origin')
-    const result = await send(kling, `${round} 可灵全能参考（一张图）`)
+    const result = await send(kling, `${round} 可灵全能参考（一张图）`, round)
     const problems = []
     if (stored === 'origin') problems.push('节点上存的还是 origin')
     if (text.includes(ORIGIN_LABEL[lang])) problems.push(`面板「声音」里还有「${ORIGIN_LABEL[lang]}」`)
     if (!result.sent) problems.push(`没发出去（${result.reason ?? '—'}）`)
     else if (result.body.audio_setting === 'origin') problems.push('请求体 audio_setting = origin')
-    record(round, '02-kling-ref-image-no-origin', { stored, panelHasOrigin: text.includes(ORIGIN_LABEL[lang]), wire: result.sent ? { audio_setting: result.body.audio_setting ?? '（没有）', nsfw_check: result.body.nsfw_check ?? '（没有）', keys: Object.keys(result.body).sort() } : null, file }, problems)
+    record(round, '02-kling-ref-image-no-origin', {
+      stored, panelHasOrigin: text.includes(ORIGIN_LABEL[lang]), ...result.evidence, file,
+      wire: result.sent ? {
+        audio_setting: result.body.audio_setting ?? '（没有）',
+        nsfw_check: result.body.nsfw_check ?? '（没有）',
+        keys: Object.keys(result.body).sort(),
+      } : null,
+    }, problems)
   }
   await connect(video, kling)
   await select(kling)

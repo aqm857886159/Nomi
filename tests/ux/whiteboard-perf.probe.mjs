@@ -1,5 +1,5 @@
 // Performance probe for the inline whiteboard, registered in tests/perf/scenarios/ (run it through
-// `pnpm run perf:scenarios -- --id <scenario>`; scripts/perf-scenarios-lib.mjs DRIVERS reads the report).
+// `pnpm run perf:scenarios -- --id <scenario>`; scripts/perf-scenarios-drivers.mjs DRIVERS reads the report).
 // Real Electron, one fresh isolated project per repetition, real mouse and keyboard, no generation calls.
 //
 //   --scene idle-panel     editor open, size panel open, nothing moves: layout / style / rect-read rate and main-thread busy share
@@ -13,6 +13,7 @@
 //
 // Measurement tools are the existing ones (Playwright + CDP Performance.getMetrics + PerformanceObserver + the shared
 // response timer); nothing here is a profiler of our own.
+import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { launchNomiApp } from './_launchApp.mjs'
@@ -44,9 +45,10 @@ const LEGACY_BOARDS = 20
 const SPLIT_LAYERS = 100
 const SPLIT_PANEL_ROWS = SPLIT_LAYERS + 1
 
+const machine = currentPerfMachine()
 const samples = []
 for (let iteration = 0; iteration < runs; iteration++) samples.push(await (scene === 'legacy-previews' ? runLegacyPreviewsOnce() : runOnce()))
-fs.writeFileSync(path.join(outputRoot, 'report.json'), JSON.stringify({ scene, locale, samples }, null, 2))
+fs.writeFileSync(path.join(outputRoot, 'report.json'), JSON.stringify({ machine, scene, locale, samples }, null, 2))
 
 // The largest board the size panel allows, filled with placed photographs and brush paths, never finished before (no picture yet).
 function worstCaseBoard(sources, size) {
@@ -177,7 +179,7 @@ async function runLegacyPreviewsOnce() {
   const page = run.win
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
-  const sample = { scene, source: project.source, nodes: project.nodes.length, legacyBoards: LEGACY_BOARDS, board: '1280x720, 2 photographs, 12 brush paths, 1 text' }
+  const sample = { machine, scene, source: project.source, nodes: project.nodes.length, legacyBoards: LEGACY_BOARDS, board: '1280x720, 2 photographs, 12 brush paths, 1 text' }
   try {
     const projectCard = page.locator('[data-project-card]', { hasText: project.record.name })
     await expect(projectCard).toBeVisible()
@@ -246,7 +248,7 @@ async function runOnce() {
   const page = run.win
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
-  const sample = { scene, source: project.source, nodes: project.nodes.length }
+  const sample = { machine, scene, source: project.source, nodes: project.nodes.length }
   try {
     await page.locator('[data-project-card]', { hasText: project.record.name }).dblclick()
     await collapseAgentPanel(page)

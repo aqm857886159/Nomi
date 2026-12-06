@@ -1,5 +1,6 @@
 // Measure the shipped renderer from history dispatch to its next painted frame.
 // Account for retained step bytes separately using the same production store.
+import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -109,7 +110,7 @@ try {
   }
   const metrics = Object.fromEntries(Object.keys(samples[0]).map(key => [key, samples.map(sample => sample[key])]))
   console.log(JSON.stringify({ singleMoveBytes, maxStepBytes, retainedBytes, releasedIndexes: inspectCanvasPatchHistory().indexedNodes }))
-  fs.writeFileSync(values.out, JSON.stringify({ runs, noisy: false, metrics, singleMoveBytes, maxStepBytes, retainedBytes, retainedSteps: 80, paidCalls: 0 }, null, 2) + '\n')
+  fs.writeFileSync(values.out, JSON.stringify({ machine: currentPerfMachine(), runs, noisy: false, metrics, singleMoveBytes, maxStepBytes, retainedBytes, retainedSteps: 80, paidCalls: 0 }, null, 2) + '\n')
 } finally {
   await close()
 }

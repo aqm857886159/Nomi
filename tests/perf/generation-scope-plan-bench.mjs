@@ -10,6 +10,7 @@
 //   · scopeNarrowMs：卡上取消勾选一半再问主人（缩范围重算分波），一轮 200 次的平均单次耗时；
 //   · scopeToolbarMs：浮条判断「这 300 个里还有没有能勾的」（hasSelectableScopeRow），一轮 200 次的平均单次耗时。
 // 接口同 tests/perf/node-json-bench.mjs 的约定：--runs N --out 文件 → { runs, noisy, metrics: { 名字: number[] } }。
+import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { performance } from 'node:perf_hooks'
@@ -64,4 +65,4 @@ for (let run = 0; run < runs; run += 1) {
 if (!sink || !allIds.length) throw new Error('量具自检失败：没有算出规划')
 
 fs.mkdirSync(path.dirname(path.resolve(output)), { recursive: true })
-fs.writeFileSync(output, JSON.stringify({ runs, noisy: false, metrics }, null, 2))
+fs.writeFileSync(output, JSON.stringify({ machine: currentPerfMachine(), runs, noisy: false, metrics }, null, 2))

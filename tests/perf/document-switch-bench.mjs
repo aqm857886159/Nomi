@@ -13,9 +13,9 @@
  *   node tests/perf/document-switch-bench.mjs --scenario document-switch|plan-open|document-switch-unvisited [--runs 5] [--label x] [--docs 160] [--shots 320] [--diag-out <目录>]
  * 产物：--out <文件>，缺省为 tests/perf/results/document-switch-<label>.json
  */
+import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
-import os from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { launchCoreSmoke } from '../ux/core-smoke/fixture.mjs'
 import { armResponse, takeResponse } from './canvas-scale/responseTimer.mjs'
@@ -129,13 +129,14 @@ async function switchTo(win, n) {
 }
 const hiddenRows = (win) => win.evaluate(() => [...document.querySelectorAll('[data-storyboard-row]')].filter((el) => el.getClientRects().length === 0).length)
 
-const result = { scenario, configuredModel, label, docs: docCount, shots: shotCount, machine: `${os.platform()} ${os.cpus()[0]?.model?.trim()} x${os.cpus().length}`, samples: [] }
+const machine = currentPerfMachine()
+const result = { scenario, configuredModel, label, docs: docCount, shots: shotCount, machine, samples: [] }
 if (scenario === 'plan-open') {
   for (let i = 0; i < runs + WARMUP; i += 1) {
     const smoke = await launch(`open-${i}`)
     try {
       const r = await openPlan(smoke.win, diagOut && i === WARMUP ? { app: smoke.app } : null)
-      if (i >= WARMUP) result.samples.push({ responseMs: Math.round(r.ms * 10) / 10, longTasks: r.longTasks })
+      if (i >= WARMUP) result.samples.push({ machine, responseMs: Math.round(r.ms * 10) / 10, longTasks: r.longTasks })
       console.log(`[bench] plan-open #${i}${i < WARMUP ? '（预热）' : ''}: ${Math.round(r.ms)}ms longTasks=${r.longTasks}`)
     } finally { await smoke.close() }
   }
@@ -150,7 +151,7 @@ if (scenario === 'plan-open') {
       const hiddenAfterLast = await hiddenRows(win)
       const first = await switchTo(win, 1)
       const hiddenAfterFirst = await hiddenRows(win)
-      if (i >= WARMUP) result.samples.push({ responseMs: Math.round(first.ms * 10) / 10, longTasks: first.longTasks, responseLastMs: Math.round(last.ms * 10) / 10, longTasksLast: last.longTasks, hiddenRowsAfterFirst: hiddenAfterFirst, hiddenRowsAfterLast: hiddenAfterLast })
+      if (i >= WARMUP) result.samples.push({ machine, responseMs: Math.round(first.ms * 10) / 10, longTasks: first.longTasks, responseLastMs: Math.round(last.ms * 10) / 10, longTasksLast: last.longTasks, hiddenRowsAfterFirst: hiddenAfterFirst, hiddenRowsAfterLast: hiddenAfterLast })
       console.log(`[bench] ${scenario} #${i}${i < WARMUP ? '（预热）' : ''}: first ${Math.round(first.ms)}ms / last ${Math.round(last.ms)}ms hiddenRows ${hiddenAfterFirst}/${hiddenAfterLast}`)
     }
     // 冻结不能冻坏：切完文稿再打开方案，320 行必须到位（openPlan 超时就会抛）。

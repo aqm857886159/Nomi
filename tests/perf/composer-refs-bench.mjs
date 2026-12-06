@@ -11,6 +11,7 @@
 // 实验室只画选中的那一张卡，另外 199 个节点在真 store 里（选择器、订阅按全画布算），不是画出来的画布。
 // 2026-11-12：生成方式从参数面板挪到底栏自己一格、按输入现算；面板里切方式的旧操作（switch-mode）随面板那一段一起删了，
 // 换成「点开方式菜单」和「移走一张参考 → 方式与行尾重算」。
+import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
 import { chromium } from 'playwright'
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -48,6 +49,7 @@ assertLabPortOwnership(ROLE)
 const vite = spawn(process.execPath, [path.join(REPO_ROOT, 'node_modules/vite/bin/vite.js'), '--host', HOST, '--port', String(labPortFor(ROLE)), '--strictPort'], { cwd: REPO_ROOT, stdio: 'ignore' })
 await waitForServer(`${BASE}/design-lab.html`)
 const browser = await chromium.launch({ headless: true })
+const machine = currentPerfMachine()
 const samples = []
 try {
   for (let run = 0; run < RUNS + 1; run += 1) {
@@ -114,7 +116,7 @@ try {
     await context.close()
     if (errors.length) throw new Error(`页面抛错：${errors[0]}`)
     // 第 0 次是热身（拉懒加载块、字体），不进样本。
-    if (run > 0) samples.push(sample)
+    if (run > 0) samples.push({ machine, ...sample })
   }
 } finally {
   await browser.close()
@@ -122,6 +124,6 @@ try {
 }
 const out = path.join(REPO_ROOT, `tests/perf/results/composer-refs-${LABEL}.json`)
 fs.mkdirSync(path.dirname(out), { recursive: true })
-fs.writeFileSync(out, `${JSON.stringify({ op: OP, refs: REF_COUNT, ...(LARGE_CANVAS ? { canvasNodes: 200, rows: LARGE_CANVAS.rows } : {}), ...(MODEL_COUNT ? { catalogModels: MODEL_COUNT } : {}), samples }, null, 2)}\n`)
+fs.writeFileSync(out, `${JSON.stringify({ machine, op: OP, refs: REF_COUNT, ...(LARGE_CANVAS ? { canvasNodes: 200, rows: LARGE_CANVAS.rows } : {}), ...(MODEL_COUNT ? { catalogModels: MODEL_COUNT } : {}), samples }, null, 2)}\n`)
 const sorted = samples.map((s) => s.responseMs).sort((a, b) => a - b)
 console.log(`${OP}（${REF_COUNT} 张参考）：中位 ${sorted[Math.floor(sorted.length / 2)]}ms / 最慢 ${sorted[sorted.length - 1]}ms / 长任务 ${samples.reduce((n, s) => n + s.longTasks, 0)} 个；结果 ${out}`)

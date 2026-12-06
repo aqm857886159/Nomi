@@ -167,6 +167,7 @@ export const SCAN_GUARDS = Object.freeze([
   { file: 'scripts/agent-runtime-wiring.test.mjs', roots: ['tests/agent-runtime'], files: ['electron/tsconfig.json', 'tests/agent-runtime/tsconfig.json'] }, // 11 秒
   { file: 'scripts/marketing/serving-contract.test.mjs', roots: ['marketing'], exts: '*', files: ['wrangler.json', 'worker/mediaAssetSizes.ts'] },
   { file: 'scripts/marketing/docs-site.node-test.mjs', roots: ['marketing', 'marketing-docs'], exts: '*', files: ['scripts/marketing/content.mjs', 'scripts/marketing/metadata.mjs', 'scripts/seo/seo-audit.mjs'] }, // 全站 12 个教程构建页静态 SEO/OG 与本地化社会化标签对账（<1 秒）
+  { file: 'scripts/marketing/home-features-quickstart-resources.node-test.mjs', roots: ['marketing'], exts: '*', files: ['scripts/marketing/content.mjs', 'scripts/marketing/shell.mjs', 'scripts/marketing/styles.mjs', 'scripts/marketing/template.mjs', 'scripts/marketing/features.mjs', 'scripts/marketing/html-scan.mjs'] }, // 中英首页/功能/快速上手 6 页静态字体回退与 WebP 封面/静帧加载门岗（<1 秒）
   { file: 'scripts/vitest-lanes.test.ts', match: TEST_STYLE_FILE }, // 全仓每个测试样式文件都必须被某条车道认领；vitest.config.ts 在闭包里
   { file: 'tests/ux/_launchApp.test.mjs', roots: ['tests/ux', 'scripts'], exts: ['mjs'] }, // 每个字面凭据夹具都显式声明隔离合成存储（3 秒）
   { file: 'tests/ux/_paidRun.test.mjs', roots: ['tests/ux'], exts: ['mjs'] }, // 每个 *.paid.mjs 都走 openPaidWalk 或在例外表里

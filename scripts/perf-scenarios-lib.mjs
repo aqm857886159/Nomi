@@ -5,13 +5,16 @@
 //   · check:pr-judgement 的 `perf-scenario` 证据行（scripts/pr-judgement-lib.mjs）调 parsePerfEvidence + scenarioIds。
 // 不自写剖析器：量具是现有的 Playwright + CDP + PerformanceObserver 脚本（DRIVERS 里列的那几个），本模块只管登记、跑、读、比。
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 
 import { approvalCommand, sha256Of } from './lib/coordApprovals.mjs'
+import { DRIVERS, METRICS } from './perf-scenarios-drivers.mjs'
+
+export { DRIVERS, METRICS }
+export { readNodeMetricRuns } from './perf-scenarios-drivers.mjs'
 
 export const SCENARIO_DIR = 'tests/perf/scenarios'
-/** 可选的指标。登记表的 budget / baseline 对应 metrics[0]（主指标），其余指标只打印、不判。 */
-export const METRICS = Object.freeze(['response', 'keyP50Ms', 'keyMaxMs', 'frameGapP95', 'longTasks', 'openToInteractive', 'mainRoundTripMax', 'idleRectReadsPerSec', 'idleBusyPct', 'idleLayoutsPerSec', 'panelFramesOff', 'mediaRequests', 'rssMiB', 'referenceRssMiB', 'heapUsedMiB', 'externalMiB', 'arrayBuffersMiB', 'transferMs', 'cancelMs', 'memoryGrowthRatio', 'blankCardPct', 'stallMonitorCpuMsPerSec', 'stallMonitorWakeupsPerSec', 'stallMonitorQuietWrites', 'probeOverheadMs', 'batchOverheadMs', 'probeBytesPerLink', 'projectionMs', 'convergeMs', 'turnBoundaryMs', 'projectionRecomputeMs', 'rejectedPerTurn', 'landingSyncWork', 'landingDirManifestReads', 'landingSyncIpcCalls', 'landingReceiptRereads', 'landingMainStallMaxMs', 'scanMs', 'lookupMs', 'listFilterMs', 'referencedFiles', 'scopePlanMs', 'scopeNarrowMs', 'scopeToolbarMs', 'sendDoor200Ms', 'planRead40Ms', 'encodedStrings', 'conflictShotSeconds', 'perGateCatalogReadMs', 'gatePassMs', 'catalogRebuildMs'])
 export const MIN_RUNS = 5
 /** 预算状态：proposed = 实现线提议、等安静窗口量完基线由协调定；approved = 已定。不写 = 已定（老条目）。 */
 export const BUDGET_STATUSES = Object.freeze(['proposed', 'approved'])
@@ -40,163 +43,24 @@ const ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 const isNumber = (value) => typeof value === 'number' && Number.isFinite(value)
 
-// ── 量具适配：登记表的 script 只能是这里列出的现有量具（新量具要先在这里写读结果的适配）──────────────────────
-// buildArgs(args, { runs, label }) → node 的参数；resultFile(label) → 量具写出的结果文件（相对仓库根）；
-// readRuns(payload, scenario) → { <metric>: number[] }（每次采样一个数）。
-function firstRow(payload) {
-  return (payload.results ?? []).find((row) => !row.skipped && Array.isArray(row.samples) && row.samples.length) ?? null
+const normalizeMachine = (value) => typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : ''
+
+export function formatPerfMachine({ platform, arch, cpu, logicalCpus, totalMemoryGB }) {
+  if (!platform || !arch || !normalizeMachine(cpu) || !Number.isInteger(logicalCpus) || logicalCpus < 1 || !isNumber(totalMemoryGB) || totalMemoryGB <= 0) return ''
+  return normalizeMachine(`${platform} ${arch} ${cpu} x${logicalCpus} / ${Math.round(totalMemoryGB)}GB`)
 }
 
-/** Node instruments emit complete numeric arrays, never filtered good subsets. */
-export function readNodeMetricRuns(payload, selection, expectedRuns = null) {
-  if (payload?.noisy !== false) throw new Error('Node instrument is noisy or has no explicit noise result')
-  if (payload.failure !== undefined) throw new Error('Node instrument reported failure')
-  if (!Number.isInteger(payload.runs) || payload.runs < 1 || (expectedRuns !== null && payload.runs !== expectedRuns)) throw new Error('Node instrument runs count does not match the request')
-  if (!payload.metrics || typeof payload.metrics !== 'object' || Array.isArray(payload.metrics) || !Object.keys(payload.metrics).length) throw new Error('Node instrument metrics are missing')
-  for (const [metric, values] of Object.entries(payload.metrics)) {
-    if (!Array.isArray(values) || values.length !== payload.runs) throw new Error(`Node instrument ${metric} sample count differs from runs`)
-    if (values.some((value) => !isNumber(value) || value < 0)) throw new Error(`Node instrument ${metric} requires finite nonnegative numeric samples`)
-  }
-  const names = Array.isArray(selection) ? selection : selection.metrics
-  return Object.fromEntries(names.map((metric) => {
-    if (!Object.hasOwn(payload.metrics, metric)) throw new Error(`Node instrument is missing metric ${metric}`)
-    return [metric, payload.metrics[metric]]
-  }))
+export function currentPerfMachine() {
+  const cpus = os.cpus()
+  return formatPerfMachine({ platform: os.platform(), arch: os.arch(), cpu: cpus[0]?.model, logicalCpus: cpus.length, totalMemoryGB: os.totalmem() / 2 ** 30 })
 }
 
-const perfResultFile = (name) => path.relative(process.cwd(), path.resolve(process.env.NOMI_PERF_OUTPUT_DIR || 'tests/perf/results', name))
-const nodeResultFile = (label) => perfResultFile(`node-json-${label}.json`)
-const documentSwitchResultFile = (label) => perfResultFile(`document-switch-${label}.json`)
+export function samePerfMachine(currentMachine, baselineMachine) {
+  const machine = normalizeMachine(currentMachine)
+  return Boolean(machine && machine === normalizeMachine(baselineMachine))
+}
 
-export const DRIVERS = Object.freeze({
-  // Any non-UI Node instrument: --runs N --out file -> { runs, noisy, metrics: { name: number[] } }.
-  'tests/perf/node-json-bench.mjs': {
-    supports: METRICS,
-    buildArgs: (script, args, { runs, label }) => [script, '--runs', String(runs), '--out', nodeResultFile(label), ...args],
-    resultFile: nodeResultFile,
-    readRuns: readNodeMetricRuns,
-  },
-  // 帧间隔 + 长任务：画布规模基准（tests/perf/canvas-scale-bench.mjs，自带 CDP 指标与 rAF 探针）；
-  // 工作台场景（tests/perf/canvas-scale/workbenchScenarios.mjs）另有 responseMs（操作 → 界面到位）与主进程往返峰值；
-  // 库场景（library-*）另有 mediaRequests：打开那一下浏览器发出的图片 / 视频请求数（设计卡 2026-10-23-skill-prompt-library-layout ★7）。
-  // 远看密集（far-dense-pan）另有 blankCardPct：真实合成帧里已解码却没画出来的卡占比（%，带阳性对照；设计卡 2026-10-31-canvas-detail-admission ★7）。
-  'tests/perf/canvas-scale-bench.mjs': {
-    supports: ['frameGapP95', 'longTasks', 'response', 'keyP50Ms', 'keyMaxMs', 'mainRoundTripMax', 'mediaRequests', 'blankCardPct'],
-    buildArgs: (script, args, { runs, label }) => [script, ...args, '--runs', String(runs), '--label', label],
-    resultFile: (label) => `tests/perf/results/canvas-scale-${label}.json`,
-    readRuns(payload) {
-      const row = firstRow(payload)
-      if (!row) return {}
-      const pick = (key) => row.samples.map((sample) => sample[key]).filter(isNumber)
-      return { frameGapP95: pick('frameP95Ms'), longTasks: pick('longTasks'), response: pick('responseMs'), keyP50Ms: pick('keyP50Ms'), keyMaxMs: pick('keyMaxMs'), mainRoundTripMax: pick('mainRoundTripMaxMs'), mediaRequests: pick('mediaRequests'), blankCardPct: pick('blankCardPct') }
-    },
-  },
-  // 生成框 B3 的最坏规模操作（tests/perf/composer-refs-bench.mjs：实验室里真组件 + 30 张参考，无头 Chromium 真鼠标，
-  // 共用 response 计时器；--op 选操作）。
-  'tests/perf/composer-refs-bench.mjs': {
-    supports: ['response', 'longTasks'],
-    buildArgs: (script, args, { runs, label }) => [script, ...args, '--runs', String(runs), '--label', label],
-    resultFile: (label) => `tests/perf/results/composer-refs-${label}.json`,
-    readRuns(payload) {
-      const samples = payload.samples ?? []
-      return { response: samples.map((sample) => sample.responseMs).filter(isNumber), longTasks: samples.map((sample) => sample.longTasks).filter(isNumber) }
-    },
-  },
-  // Inline board: the existing real-media production journey, one fresh project per repetition.
-  'tests/ux/whiteboard-refactor.walk.mjs': {
-    supports: ['frameGapP95', 'longTasks'],
-    buildArgs: (script, args, { runs, label }) => [script, ...args, '--performance', '--runs', String(runs), '--label', label],
-    resultFile: (label) => `tests/ux/shots/whiteboard-refactor/${label}/report.json`,
-    readRuns(payload) {
-      const complete = (payload.samples ?? []).filter((sample) => !sample.error && Array.isArray(sample.rendererErrors) && sample.rendererErrors.length === 0 && sample.performance?.frames >= 30 && sample.checks?.includes('no renderer exceptions') && Number.isFinite(sample.performance.frameP95Ms) && Array.isArray(sample.performance.longTasks))
-      return { frameGapP95: complete.map((sample) => sample.performance.frameP95Ms), longTasks: complete.map((sample) => sample.performance.longTasks.length) }
-    },
-  },
-  // 内联画板的四个场景（tests/ux/whiteboard-perf.probe.mjs，--scene 选；CDP Performance.getMetrics + 页内 rAF / PerformanceObserver + 共用 response 计时器）：
-  //   idle-panel：面板开着不动时每秒读矩形次数 / 布局+样式重算次数 / 主线程忙碌占比；open-type：点「画板」到能操作 + 打字响应；
-  //   many-images：画布上 24 张可见图片时在画板里拖图的帧间隔与长任务；moving-panel：画布滚轮缩放时面板偏离锚点的帧数；
-  //   done-export：最坏画板（4096² + 12 张图 + 24 笔）点「完成」到节点上看见导出的图（response）；
-  //   split-board-open：图层分离上限的板（底图 + 99 层）点「画板」到能操作（openToInteractive）+ 点「图层」到 100 行列全（response）。
-  'tests/ux/whiteboard-perf.probe.mjs': {
-    supports: ['openToInteractive', 'response', 'frameGapP95', 'longTasks', 'idleRectReadsPerSec', 'idleBusyPct', 'idleLayoutsPerSec', 'panelFramesOff'],
-    buildArgs: (script, args, { runs, label }) => [script, ...args, '--runs', String(runs), '--label', label],
-    resultFile: (label) => `tests/ux/shots/whiteboard-perf/${label}/report.json`,
-    readRuns(payload) {
-      const complete = (payload.samples ?? []).filter((sample) => !sample.error && Array.isArray(sample.rendererErrors) && sample.rendererErrors.length === 0)
-      const pick = (key) => complete.map((sample) => sample[key]).filter(isNumber)
-      return {
-        openToInteractive: pick('openToInteractiveMs'),
-        response: complete.map((sample) => sample.doneToVisibleMs ?? sample.typeResponseP95Ms ?? sample.layersPanelMs).filter(isNumber),
-        frameGapP95: pick('frameP95Ms'),
-        longTasks: complete.map((sample) => sample.longTasks ?? sample.openLongTasks).filter(isNumber),
-        idleRectReadsPerSec: pick('idleRectReadsPerSec'),
-        idleBusyPct: pick('idleBusyPct'),
-        idleLayoutsPerSec: pick('idleLayoutsPerSec'),
-        panelFramesOff: pick('panelFramesOff'),
-      }
-    },
-  },
-  // 打开项目到能操作（分阶段计时，用户每天早上那一下 = cold）；带 --library-projects 时另量「回项目库 → 卡片全到位」（response）。
-  'tests/ux/project-open-stages.e2e.mjs': {
-    supports: ['openToInteractive', 'longTasks', 'response'],
-    buildArgs: (script, args, { runs, label }) => [script, label, ...args, '--runs', String(runs)],
-    resultFile: (label) => `tests/ux/perf-results/project-open-${label}.json`,
-    readRuns(payload) {
-      const cold = (payload.samples ?? []).filter((sample) => sample.kind === 'cold')
-      return {
-        openToInteractive: cold.map((sample) => sample.clickToMediaMs),
-        longTasks: cold.map((sample) => sample.longTaskCount),
-        response: cold.map((sample) => sample.backToLibraryMs).filter(isNumber),
-      }
-    },
-  },
-  // 主进程卡顿监视器的空闲开销（tests/perf/canvas-scale/stallOverheadBench.mjs：真 Electron 里同一进程监视器关 / 开各 60 秒取差；
-  // 末尾注入一次停顿证明写盘计数器活着——计数器没活的那一轮作废）。设计卡 docs/plan/2026-10-31-diagnostics-jank-timeline.md ★7。
-  'tests/perf/canvas-scale/stallOverheadBench.mjs': {
-    supports: ['stallMonitorCpuMsPerSec', 'stallMonitorWakeupsPerSec', 'stallMonitorQuietWrites'],
-    buildArgs: (script, args, { runs, label }) => [script, ...args, '--runs', String(runs), '--label', label],
-    resultFile: (label) => `tests/perf/results/stall-overhead-${label}.json`,
-    readRuns(payload) {
-      const alive = (payload.samples ?? []).filter((sample) => sample.counterAlive === true)
-      const pick = (key) => alive.map((sample) => sample[key]).filter(isNumber)
-      return { stallMonitorCpuMsPerSec: pick('cpuDeltaMsPerSec'), stallMonitorWakeupsPerSec: pick('wakeupsDelta'), stallMonitorQuietWrites: pick('quietWrites') }
-    },
-  },
-  // 大文稿项目切文稿 / 打开分镜方案的响应（tests/perf/document-switch-bench.mjs：点击到目标界面到位再过两帧）
-  'tests/perf/document-switch-bench.mjs': {
-    supports: ['response', 'longTasks'],
-    buildArgs: (script, args, { runs, label }) => [script, ...args, '--runs', String(runs), '--label', label, '--out', documentSwitchResultFile(label)],
-    resultFile: documentSwitchResultFile,
-    readRuns(payload) {
-      const samples = payload.samples ?? []
-      return { response: samples.map((sample) => sample.responseMs), longTasks: samples.map((sample) => sample.longTasks) }
-    },
-  },
-  // 生成结果落地时主进程上的同步活（tests/perf/gen-landing-bench.mjs：真 Electron、回环假上游、8 张 4K 同时落地）。
-  // 三个确定性计数（找目录读项目文件、同步 IPC、回执整读产物）与负载无关，所以不按 noisy 作废；毫秒只作参考。
-  // 设计卡 docs/plan/2026-11-12-gen-landing-stall-cut1.md ★7。
-  'tests/perf/gen-landing-bench.mjs': {
-    supports: ['landingSyncWork', 'landingDirManifestReads', 'landingSyncIpcCalls', 'landingReceiptRereads', 'landingMainStallMaxMs'],
-    buildArgs: (script, args, { runs, label }) => [script, ...args, '--runs', String(runs), '--out', `tests/perf/results/gen-landing-${label}.json`],
-    resultFile: (label) => `tests/perf/results/gen-landing-${label}.json`,
-    readRuns(payload) {
-      const metrics = payload?.metrics ?? {}
-      const pick = (key) => (Array.isArray(metrics[key]) ? metrics[key].filter(isNumber) : [])
-      return Object.fromEntries(['landingSyncWork', 'landingDirManifestReads', 'landingSyncIpcCalls', 'landingReceiptRereads', 'landingMainStallMaxMs'].map((key) => [key, pick(key)]))
-    },
-  },
-  // 文本任务「接到请求 → 第一段字」的主进程时延（tests/perf/text-first-delta-bench.mjs：本机立刻回话的假上游，量编译产物；
-  // --mode cold = 全新进程第一次、warm = 同进程第 2 次起）。设计卡 docs/plan/2026-10-21-text-tasks-to-pi-ai.md ★7。
-  'tests/perf/text-first-delta-bench.mjs': {
-    supports: ['response'],
-    buildArgs: (script, args, { runs, label }) => [script, ...args, '--runs', String(runs), '--label', label],
-    resultFile: (label) => `tests/perf/results/text-first-delta-${label}.json`,
-    readRuns(payload) {
-      const row = firstRow(payload)
-      return row ? { response: row.samples.map((sample) => sample.responseMs).filter(isNumber) } : {}
-    },
-  },
-})
+export const NO_SAME_MACHINE_BASELINE = 'no-same-machine-baseline'
 
 // ── 登记表读取与校验 ───────────────────────────────────────────────────────────────────────────────────────────
 export function loadScenarios(root) {
@@ -341,7 +205,7 @@ export function pinScenarioPolicy(known, approvals) {
  *   budget 是正数；baseline 的 median / p95 / runs 是数字，runs ≥ MIN_RUNS，machine / date / commit 齐全。
  * exists(relPath) → boolean。返回错误行数组，空 = 通过。
  */
-export function validateScenarios(entries, { exists, skipBaseline = false }) {
+export function validateScenarios(entries, { exists, baselineMode = 'required' }) {
   const errors = []
   const seen = new Map()
   for (const { file, data, parseError } of entries) {
@@ -357,7 +221,7 @@ export function validateScenarios(entries, { exists, skipBaseline = false }) {
     if (typeof data.scale !== 'string' || data.scale.trim().length < 2) fail('scale 要写最坏规模（例如「150 个图片节点」）')
     const driver = DRIVERS[data.script]
     if (typeof data.script !== 'string' || !exists(data.script)) fail(`script 不存在：${data.script ?? '(缺)'}`)
-    else if (!driver) fail(`script ${data.script} 还没有适配：先在 scripts/perf-scenarios-lib.mjs 的 DRIVERS 里写它的参数与读结果（现有量具：${Object.keys(DRIVERS).join('、')}）`)
+    else if (!driver) fail(`script ${data.script} 还没有适配：先在 scripts/perf-scenarios-drivers.mjs 的 DRIVERS 里写它的参数与读结果（现有量具：${Object.keys(DRIVERS).join('、')}）`)
     if (!Array.isArray(data.args) || data.args.some((arg) => typeof arg !== 'string')) fail('args 必须是字符串数组')
     else if (data.args.some((arg) => arg === '--runs' || arg === '--label')) fail('args 里不要写 --runs / --label（统一跑法会按次数和标签补）')
     if (!Array.isArray(data.metrics) || data.metrics.length === 0 || data.metrics.some((metric) => !METRICS.includes(metric))) fail(`metrics 必须从 ${METRICS.join(' / ')} 里选（至少一项，第一项是主指标）`)
@@ -391,11 +255,14 @@ export function validateScenarios(entries, { exists, skipBaseline = false }) {
       if (debt !== undefined) fail('待测场景还没有基线，不能登记欠账')
     }
     const baseline = data.baseline
-    if (pending) { /* 待测：不要求基线 */ } else if (skipBaseline) { /* 新场景第一次量基线：--smoke / --update-baseline 时不要求已有基线 */ } else if (!baseline || typeof baseline !== 'object') fail('缺 baseline（先跑 pnpm run perf:scenarios --id <id> --update-baseline）')
+    if (pending || baselineMode === 'skip') continue
+    if (baselineMode === 'if-present' && baseline == null) continue
+    if (!baseline || typeof baseline !== 'object') fail('缺 baseline（先跑 pnpm run perf:scenarios --id <id> --update-baseline）')
     else {
       for (const key of ['median', 'p95']) if (!isNumber(baseline[key])) fail(`baseline.${key} 必须是数字`)
       if (!isNumber(baseline.runs) || baseline.runs < MIN_RUNS) fail(`baseline.runs 必须是数字且 ≥ ${MIN_RUNS}`)
-      for (const key of ['machine', 'date', 'commit']) if (typeof baseline[key] !== 'string' || !baseline[key].trim()) fail(`baseline.${key} 不能空`)
+      const metadata = baselineMode === 'required' ? ['machine', 'date', 'commit'] : ['date', 'commit']
+      for (const key of metadata) if (typeof baseline[key] !== 'string' || !baseline[key].trim()) fail(`baseline.${key} 不能空`)
       // 超预算必须登记欠账（写清谁修），达标了必须把欠账删掉：登记表里的「超没超」和基线永远对得上。
       const statKey = statisticOf(data)
       const statLabel = statKey === 'p95' ? 'p95' : '中位数'
@@ -434,28 +301,31 @@ export function p95LimitOf(scenario) {
 
 /**
  * 对照预算与基线：主预算按场景声明的统计层级比（默认中位数，声明 p95 就比 p95）；超预算 = over-budget；
- * 同一层级比基线差 >20% = regression；response 类另判 p95 尾部预算（p95LimitOf）；否则 ok。基线噪声大时只提示，不当失败。
+ * 只有同机才判欠账和相对变化，缺同机基线只报 no-same-machine-baseline。同机同层级比基线差 >20% = regression；response 类另判 p95 尾部预算（p95LimitOf）；否则 ok。基线噪声大时只提示，不当失败。
  */
-export function judge(scenario, stats) {
+export function judge(scenario, stats, currentMachine) {
   const key = statisticOf(scenario)
   const label = key === 'p95' ? 'p95' : '中位数'
   const value = stats[key]
   if (!isNumber(value)) return { status: 'no-data', note: '没采到数据' }
-  const base = scenario.baseline?.[key]
+  const sameMachine = samePerfMachine(currentMachine, scenario.baseline?.machine)
+  const base = sameMachine ? scenario.baseline[key] : undefined
+  const budgetFailure = (note) => sameMachine ? { status: 'over-budget', note }
+    : { status: 'over-budget', baselineStatus: NO_SAME_MACHINE_BASELINE, note }
   if (value > scenario.budget) {
     // 登记了欠账的：超预算是已知的，不算失败；但比欠账基线又差了超过 REGRESSION_RATIO 照样红（棘轮）。
     if (scenario.budgetDebt && isNumber(base) && base > 0) {
       if (value > base * REGRESSION_RATIO) return { status: 'regression', note: `欠账场景又变差：${label} ${value} 比欠账基线 ${base} 差 ${Math.round((value / base - 1) * 100)}%（负责线 ${scenario.budgetDebt.owner}）` }
       return { status: 'known-debt', note: `已知超预算（预算 ${scenario.budget}，负责线 ${scenario.budgetDebt.owner}），没比欠账基线 ${base} 更差` }
     }
-    return { status: 'over-budget', note: `${label} ${value} > 预算 ${scenario.budget}` }
+    return budgetFailure(`${label} ${value} > 预算 ${scenario.budget}`)
   }
   const tail = scenario.budgetDebt ? null : p95LimitOf(scenario)
-  if (tail !== null && isNumber(stats.p95) && stats.p95 > tail) return { status: 'over-budget', note: `p95 ${stats.p95} > 适用的 p95 预算 ${tail}（${isNumber(scenario.p95Budget) ? '场景登记的 p95Budget' : `预算 ${scenario.budget} × ${P95_BUDGET_RATIO}`}）` }
+  if (tail !== null && isNumber(stats.p95) && stats.p95 > tail) return budgetFailure(`p95 ${stats.p95} > 适用的 p95 预算 ${tail}（${isNumber(scenario.p95Budget) ? '场景登记的 p95Budget' : `预算 ${scenario.budget} × ${P95_BUDGET_RATIO}`}）`)
   if (isNumber(base) && base > 0 && value > base * REGRESSION_RATIO) {
     return { status: scenario.baseline.noisy ? 'regression-noisy' : 'regression', note: `${label} ${value} 比基线 ${base} 差 ${Math.round((value / base - 1) * 100)}%${scenario.baseline.noisy ? '（基线标了有噪声，只提示）' : ''}` }
   }
-  return { status: 'ok', note: '' }
+  return { status: sameMachine ? 'ok' : NO_SAME_MACHINE_BASELINE, note: '' }
 }
 
 // ── PR 正文里的 perf-scenario 证据行 ──────────────────────────────────────────────────────────────────────────
@@ -492,9 +362,16 @@ function verifyAgainstRaw(scenario, id, claimed, text, readRaw) {
   for (const key of ['median', 'p95']) {
     if (Math.abs(claimed[key] - stats[key]) > RAW_MATCH_TOLERANCE) return fail(`正文写的${key === 'median' ? '中位数' : 'p95'} ${claimed[key]} 和原始结果的 ${stats[key]} 对不上：数字以原始结果为准`)
   }
-  const verdict = judge(scenario, { median: stats.median, p95: stats.p95 })
-  if (verdict.status === 'over-budget' || verdict.status === 'no-data' || (verdict.status === 'regression' && scenario.budgetDebt)) return fail(`「${id}」${verdict.note}`)
-  return { ok: true, id }
+  // Reports predating per-result identity recorded a single machine for the entire run.
+  return judgeEvidence(scenario, id, stats, Object.hasOwn(entry, 'machine') ? entry.machine : report.machine)
+}
+
+function judgeEvidence(scenario, id, stats, machine) {
+  const verdict = judge(scenario, stats, machine)
+  if (verdict.status === 'over-budget' || verdict.status === 'no-data' || (verdict.status === 'regression' && scenario.budgetDebt)) {
+    return { ok: false, id, reason: `「${id}」${verdict.note}${verdict.baselineStatus ? `（${verdict.baselineStatus}）` : ''}` }
+  }
+  return verdict.status === NO_SAME_MACHINE_BASELINE ? { ok: true, id, baselineStatus: verdict.status } : { ok: true, id }
 }
 
 /**
@@ -523,9 +400,7 @@ export function parsePerfEvidence(line, knownIds = null, byId = null, { strict =
     const claimedBudget = Number(budgetText)
     if (isNumber(scenario.budget) && claimedBudget !== scenario.budget) return { ok: false, id, reason: `「${id}」登记的预算是 ${scenario.budget}，证据行写的是 ${claimedBudget}：预算以登记表为准，要改先改登记表` }
     if (strict) return verifyAgainstRaw(scenario, id, claimed, text, readRaw)
-    const verdict = judge(scenario, { median: claimed.median })
-    // 预算内的场景只看预算（机器噪声不拦人）；欠账场景再加棘轮（regression 即「比欠账基线又差了」）。
-    if (verdict.status === 'over-budget' || (verdict.status === 'regression' && scenario.budgetDebt)) return { ok: false, id, reason: `「${id}」${verdict.note}` }
+    return judgeEvidence(scenario, id, claimed, undefined)
   }
   return { ok: true, id }
 }

@@ -1,3 +1,4 @@
+import { isE2eProductionQaFailOnce } from '../shared/productionRunE2eFixtureGate'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
@@ -534,7 +535,7 @@ export function createProductionRunE2eRenderer(options: FixtureOptions) {
         ? rawIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
         : []
       const qaKey = `${projectId}:${runId}`
-      if (process.env.NOMI_E2E_PRODUCTION_QA_FAIL_ONCE === '1' && !qaFailOnceRuns.has(qaKey) && shotNodeIds.length > 0) {
+      if (isE2eProductionQaFailOnce() && !qaFailOnceRuns.has(qaKey) && shotNodeIds.length > 0) {
         qaFailOnceRuns.add(qaKey)
         const [first, ...rest] = shotNodeIds
         return {

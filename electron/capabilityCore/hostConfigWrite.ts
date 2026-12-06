@@ -12,6 +12,7 @@
 //
 // 锁用仓库已有的租约设施 productionRun/productionRunLock（排他创建 + 过期回收 + 带 nonce 的所有权核验 + 续租）。
 // 为什么不接 proper-lockfile / 平台文件锁，见 docs/engineering/self-written.json 的 mcp-protocol 条目。
+import { isE2eModeEnabled } from '../shared/productionRunE2eFixtureGate'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -70,7 +71,7 @@ export class HostConfigLockLostError extends Error {
 
 /** 隔离实例的判据（唯一一份；协议登记等也问它）：走查/评测启动器钉死的 NOMI_E2E，或设置根不是本机 Electron 的 userData。 */
 export function isolatedInstanceMarker(): string | null {
-  if (process.env.NOMI_E2E === '1') return 'NOMI_E2E=1'
+  if (isE2eModeEnabled()) return 'NOMI_E2E=1'
   const settingsRoot = String(process.env[SETTINGS_ROOT_ENV] || '').trim()
   if (settingsRoot && path.resolve(settingsRoot) !== path.resolve(app.getPath('userData'))) return `${SETTINGS_ROOT_ENV}=${settingsRoot}`
   return null

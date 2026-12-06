@@ -1,9 +1,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createGenerationProviderBootstrap } from '../capabilityCore/generationProviderBootstrap'
+import { applyBuiltinSeeds } from '../catalog/seedBuiltins'
+import { CURRENT_CATALOG_VERSION } from '../catalog/types'
 import { userVendorBaseUrl } from '../catalog/userVendorBase'
 import {
+  isE2eModeEnabled,
   productionFixtureBaseOriginFromEnv,
   setProductionRunE2eFixturePackagedState,
   type ProductionRunE2eFixtureEnvironment,
@@ -12,6 +16,8 @@ import {
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
 describe('production E2E fixture owner matrix', () => {
+  afterEach(() => setProductionRunE2eFixturePackagedState(undefined))
+
   const values = ['0', '1'] as const
   const bases = [
     ['http://127.0.0.1:5555', true],
@@ -53,6 +59,37 @@ describe('production E2E fixture owner matrix', () => {
     expect(userVendorBaseUrl({ key: 'apimart', baseUrlHint: 'https://api.apimart.ai' }))
       .toBe('http://127.0.0.1:5555')
     vi.unstubAllEnvs()
+  })
+
+  it.each([[undefined, 'apimart'], [' kie ', 'kie']] as const)(
+    'routes generation and catalog to the same fixture vendor (%s)',
+    (configured, expected) => {
+      const base = 'http://127.0.0.1:5555'
+      setProductionRunE2eFixturePackagedState(false)
+      vi.stubEnv('NOMI_E2E', '1')
+      vi.stubEnv('NOMI_E2E_PRODUCTION_FIXTURE', '1')
+      vi.stubEnv('NOMI_E2E_FIXTURE_BASE_URL', base)
+      vi.stubEnv('NOMI_E2E_FIXTURE_API_KEY', 'fixture-key')
+      vi.stubEnv('NOMI_E2E_FIXTURE_VENDOR', configured)
+      const { state } = applyBuiltinSeeds({
+        version: CURRENT_CATALOG_VERSION, vendors: [], models: [], mappings: [], apiKeysByVendor: {},
+      }, '2026-12-06')
+      const bootstrap = createGenerationProviderBootstrap(state, { fixtureBaseUrlOverride: base })
+      const vendors = state.vendors.filter(vendor => vendor.key === 'apimart' || vendor.key === 'kie')
+      const generationVendors = vendors.filter(vendor => bootstrap.readinessByProvider[vendor.key]?.providerReady).map(vendor => vendor.key)
+      const catalogVendors = vendors.filter(vendor => userVendorBaseUrl(vendor) === base).map(vendor => vendor.key)
+      expect(generationVendors).toEqual([expected])
+      expect(catalogVendors).toEqual(generationVendors)
+    },
+  )
+
+  it('reads E2E mode again after each env change', () => {
+    vi.stubEnv('NOMI_E2E', '0')
+    expect(isE2eModeEnabled()).toBe(false)
+    vi.stubEnv('NOMI_E2E', '1')
+    expect(isE2eModeEnabled()).toBe(true)
+    vi.stubEnv('NOMI_E2E', undefined)
+    expect(isE2eModeEnabled()).toBe(false)
   })
 
   it('keeps the fixture switch in one production owner', () => {

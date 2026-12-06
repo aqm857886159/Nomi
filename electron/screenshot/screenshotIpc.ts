@@ -1,4 +1,5 @@
 // 全局截图热键的 IPC 注册（main.ts 已顶到 800 行上限，新增 IPC 一律外挂成 registrar）。
+import { isE2eModeEnabled } from "../shared/productionRunE2eFixtureGate";
 import { ipcMain } from "electron";
 import { assertTrustedSender } from "../ipcSenderGuard";
 
@@ -29,7 +30,7 @@ export function registerScreenshotIpc(): void {
   // 走查要验的是热键**回调之后**那整条链（抓屏 → 落素材 → 弹选区 → 落节点），
   // 所以给它一个只在 NOMI_E2E=1 时存在的入口去调同一个函数——不是另写一条测试专用逻辑。
   // 与仓里既有的 E2E 后门同一套门禁（见 __nomiQueueStore 只在 localStorage.__nomiE2E==='1' 暴露）。
-  if (process.env.NOMI_E2E === "1") {
+  if (isE2eModeEnabled()) {
     ipcMain.handle("nomi:screenshot:e2e-capture", async (event) => {
       assertTrustedSender(event);
       const { captureScreenToCanvas } = await import("./screenshotHotkey");
