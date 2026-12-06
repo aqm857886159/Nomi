@@ -37,8 +37,9 @@ describe('遥测告知口径', () => {
   // ── 设置页「查看完整清单」与事件定义对账（2026-11-13）──
   // 每个事件的每一格都要在中英两版说明里找得到一句人话；事件或格子加了 / 删了，这张表不跟着改就红。
   // 表里的样例是每个事件「格子最全」的合法形状，用真校验器验过，所以表和白名单不会各说各的。
-  const generationFull = { capability: 'video', durationBucket: '>5s', result: 'failure', mode: 'reference', modelClass: 'custom', submitDuration: 'lt-1s', waitDuration: 'none', upstreamStatus: 'not-sent', errorType: 'local-refusal', failureStage: 'submit', localRefusal: 'asset-too-large' }
-  const DISCLOSURE: Record<TelemetryEventName, { samples: Record<string, unknown>[]; fields: Record<string, [zh: string, en: string]> }> = {
+  const generationFull = { capability: 'video', durationBucket: '>5s', result: 'failure', mode: 'reference', modelClass: 'custom', submitDuration: 'lt-1s', waitDuration: 'none', upstreamStatus: 'not-sent', class: 'user', code: 'nomi.asset-too-large', failureStage: 'submit' }
+  type DisclosedName = Exclude<TelemetryEventName, 'task.settled' | 'agent.trajectory.submitted'>
+  const DISCLOSURE: Record<DisclosedName, { samples: Record<string, unknown>[]; fields: Record<string, [zh: string, en: string]> }> = {
     'app.started': {
       samples: [
         { appMajor: 0, appMinor: 25, osFamily: 'macos', locale: 'en', lastExit: 'renderer-crashed', installAgeBucket: 'd1-7' },
@@ -52,21 +53,21 @@ describe('遥测告知口径', () => {
     },
     'onboarding.step': {
       samples: [
-        { step: 'verify_failed', providerClass: 'builtin', failReason: 'zero_quota' },
+        { step: 'verify_failed', providerClass: 'builtin', class: 'account', code: 'generation.balance' },
         { step: 'first_generation_succeeded', providerClass: 'custom' },
       ],
       fields: {
         step: ['模型接入引导到哪一步完成情况', 'which model setup step completed'],
         providerClass: ['内置的还是自己接的', 'built in or one you connected'],
-        failReason: ['验证失败原因类别', 'verification failure reason category'],
+        class: ['验证失败原因类别', 'verification failure reason category'], code: ['验证失败原因类别', 'verification failure reason category'],
       },
     },
     'generation.completed': {
-      samples: [generationFull, { ...generationFull, upstreamStatus: 'server-5xx', failureStage: 'wait', localRefusal: undefined }],
+      samples: [generationFull, { ...generationFull, upstreamStatus: 'server-5xx', failureStage: 'wait', class: 'vendor', code: 'generation.server' }],
       fields: {
         capability: ['哪类能力', 'which capability'], mode: ['哪种方式', 'which mode'], modelClass: ['内置的还是自己接的', 'built in or one you connected'], result: ['成没成功', 'whether it succeeded'],
         durationBucket: ['耗时区间', 'duration range'], submitDuration: ['各阶段耗时区间', 'duration range for each stage'], waitDuration: ['各阶段耗时区间', 'duration range for each stage'],
-        errorType: ['失败类别', 'failure category'], failureStage: ['卡在哪一段', 'which stage it stopped at'], upstreamStatus: ['上游怎么答的', 'how the upstream service answered'], localRefusal: ['本机哪条规则拦下的', 'which local rule stopped it'],
+        class: ['失败类别', 'failure category'], failureStage: ['卡在哪一段', 'which stage it stopped at'], upstreamStatus: ['上游怎么答的', 'how the upstream service answered'], code: ['本机哪条规则拦下的', 'which local rule stopped it'],
       },
     },
     'timeline.adopted': {
@@ -79,16 +80,16 @@ describe('遥测告知口径', () => {
     'export.completed': {
       samples: [
         { format: 'mp4', durationBucket: '1-5s', result: 'success' },
-        { format: 'mp4', durationBucket: '>5s', result: 'failure', failureReason: 'ffmpeg_error' },
+        { format: 'mp4', durationBucket: '>5s', result: 'failure', class: 'ours', code: 'export.encoding' },
       ],
       fields: {
         format: ['导出的格式', 'export, the format'], durationBucket: ['耗时区间', 'duration range'],
-        result: ['成没成功', 'whether it succeeded'], failureReason: ['失败原因类别', 'failure reason category'],
+        result: ['成没成功', 'whether it succeeded'], class: ['失败原因类别', 'failure reason category'], code: ['失败原因类别', 'failure reason category'],
       },
     },
     'update.action': {
-      samples: [{ action: 'download', result: 'failure', reason: 'network' }],
-      fields: { action: ['检查更新、下载、安装', 'update checks, downloads and installs'], result: ['成没成功', 'succeeded'], reason: ['失败原因类别', 'failure reason category'] },
+      samples: [{ action: 'download', result: 'failure', class: 'network', code: 'update.connection' }],
+      fields: { action: ['检查更新、下载、安装', 'update checks, downloads and installs'], result: ['成没成功', 'succeeded'], class: ['失败原因类别', 'failure reason category'], code: ['失败原因类别', 'failure reason category'] },
     },
     'agent.tool.failed': {
       samples: [{ toolName: 'run_generation', failureCode: 'timeout', attempt: 2, breakerTripped: false, modelClass: 'builtin', reason: undefined }],
@@ -97,7 +98,7 @@ describe('遥测告知口径', () => {
     'agent.turn.completed': {
       samples: [
         { result: 'success', durationBucket: '1-5s', modelClass: 'builtin', toolCallsBucket: '1-2', retryCount: 0, breakerTripped: false },
-        { result: 'failure', durationBucket: '>5s', modelClass: 'custom', toolCallsBucket: '3-5', retryCount: 3, breakerTripped: true, faultCategory: 'tool_refused' },
+        { result: 'failure', durationBucket: '>5s', modelClass: 'custom', toolCallsBucket: '3-5', retryCount: 3, breakerTripped: true, class: 'ours', code: 'laneTool.tool_retry_stopped' },
       ],
       fields: {
         result: ['Agent 回合完成情况', 'Agent turn completion outcome'],
@@ -106,7 +107,7 @@ describe('遥测告知口径', () => {
         toolCallsBucket: ['工具调用次数区间', 'tool call count range'],
         retryCount: ['重试次数', 'retry count'],
         breakerTripped: ['连续失败后是否被拦下', 'whether repeated failures got it blocked'],
-        faultCategory: ['失败原因类别', 'failure reason category'],
+        class: ['失败原因类别', 'failure reason category'], code: ['失败原因类别', 'failure reason category'],
       },
     },
     'perf.session.summary': {
@@ -121,8 +122,9 @@ describe('遥测告知口径', () => {
   const clean = (sample: Record<string, unknown>) => Object.fromEntries(Object.entries(sample).filter(([, value]) => value !== undefined))
 
   it('说明清单覆盖每个事件、每一格；样例都过真校验器，格子集合与登记表恰好相等', () => {
-    expect(Object.keys(DISCLOSURE).sort()).toEqual([...TELEMETRY_EVENT_NAMES].sort())
-    for (const name of TELEMETRY_EVENT_NAMES) {
+    const disclosed = TELEMETRY_EVENT_NAMES.filter((name): name is DisclosedName => TELEMETRY_EVENT_MIN_SCOPE[name] <= 2)
+    expect(Object.keys(DISCLOSURE).sort()).toEqual(disclosed.sort())
+    for (const name of disclosed) {
       const entry = DISCLOSURE[name]
       const seen = new Set<string>()
       for (const sample of entry.samples.map(clean)) {
@@ -156,7 +158,7 @@ describe('遥测告知口径', () => {
     for (const phrase of ['Prompts', 'file names', 'file paths', 'original error text']) expect(enSettings.general.telemetry.detail).toContain(phrase)
     const generation = DISCLOSURE['generation.completed'].samples.map(clean)[1]
     for (const leak of ['/Users/me/shot.png', 'a girl in the rain', 'HTTP 502 from https://x.example']) {
-      for (const field of ['mode', 'upstreamStatus', 'failureStage', 'errorType']) expect(isTelemetryProps({ ...generation, [field]: leak }, 'generation.completed'), field).toBe(false)
+      for (const field of ['mode', 'upstreamStatus', 'failureStage', 'class', 'code']) expect(isTelemetryProps({ ...generation, [field]: leak }, 'generation.completed'), field).toBe(false)
     }
   })
 })

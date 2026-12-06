@@ -1,21 +1,22 @@
+import { generationIdentity } from '../shared/observability/errorTaxonomy'
 import { describe, expect, it } from 'vitest'
 import { buildTelemetryEnvelope, durationBucket, isAutomatedLaunch, isTelemetryEnvelope, isTelemetryProps, TELEMETRY_EVENT_MIN_SCOPE, TELEMETRY_EVENT_NAMES, TELEMETRY_SCOPE_VERSION } from './telemetryEvents'
 import {
-  AGENT_FAULT_CATEGORIES, agentToolCallsBucket, clampAgentRetryCount, EXPORT_FAILURE_REASONS,
-  GENERATION_LOCAL_REFUSALS, INSTALL_AGE_BUCKETS, installAgeBucketFromElapsedMs,
-  LAST_EXIT_VALUES, mainStallCountBucket, mainStallMaxBucket, ONBOARDING_FAIL_REASONS, ONBOARDING_STEPS,
+  agentToolCallsBucket, clampAgentRetryCount,
+  INSTALL_AGE_BUCKETS, installAgeBucketFromElapsedMs,
+  LAST_EXIT_VALUES, mainStallCountBucket, mainStallMaxBucket, ONBOARDING_STEPS,
   stageDurationBucket, TIMELINE_ADOPTED_SOURCES,
 } from '../shared/contracts/telemetry'
 
 const genBase = { capability: 'video', durationBucket: '>5s', mode: 'firstLast', modelClass: 'builtin', submitDuration: '1-5s', waitDuration: '30-120s' } as const
 const success = { ...genBase, result: 'success', upstreamStatus: 'ok' } as const
-const failure = { ...genBase, result: 'failure', upstreamStatus: 'server-5xx', errorType: 'upstream-server', failureStage: 'wait' } as const
-const notSent = { ...genBase, result: 'failure', upstreamStatus: 'not-sent', errorType: 'local-refusal', failureStage: 'submit', localRefusal: 'asset-too-large', waitDuration: 'none' } as const
+const failure = { ...genBase, result: 'failure', upstreamStatus: 'server-5xx', class: 'vendor', code: 'generation.server', failureStage: 'wait' } as const
+const notSent = { ...genBase, result: 'failure', upstreamStatus: 'not-sent', class: 'user', code: 'nomi.asset-too-large', failureStage: 'submit', waitDuration: 'none' } as const
 const cancel = { ...genBase, result: 'cancel' } as const
 const perf = { interactionP75: '100-200', interactionP95: '200-500', longFramesPerMin: '1-3', longestFrame: '100-250', observedMinutes: '5-30', page: 'generation', nodes: '21-100', imageNodes: '1-20', generating: true, cpuCores: '9-16', memoryGb: '8plus', mainStallMax: '250-1000', mainStallCount: '1-3' }
 
 describe('事件清单（2026-11-28 全维度匿名漏斗闭环第 1 刀）', () => {
-  it('精确登记 9 个闭合事件；已废弃的 feature.used 与旧版死形状仍被拒', () => {
+  it('精确登记 11 个闭合事件；已废弃的 feature.used 与旧版死形状仍被拒', () => {
     expect([...TELEMETRY_EVENT_NAMES]).toEqual([
       'app.started',
       'onboarding.step',
@@ -26,15 +27,17 @@ describe('事件清单（2026-11-28 全维度匿名漏斗闭环第 1 刀）', ()
       'agent.tool.failed',
       'agent.turn.completed',
       'perf.session.summary',
+      'task.settled',
+      'agent.trajectory.submitted',
     ])
     expect(isTelemetryProps({ featureId: 'generation', result: 'success' }, 'feature.used' as never)).toBe(false)
     expect(isTelemetryProps({ result: 'success', toolCallBucket: '1-3', modelClass: 'builtin' }, 'agent.turn.completed')).toBe(false)
   })
 
-  it('闭合漏斗事件落在告知范围 1：版本仍是 2，只有 perf 汇总要 2', () => {
-    expect(TELEMETRY_SCOPE_VERSION).toBe(2)
+  it('闭合漏斗事件落在告知范围 1：旧范围保持，结算和轨迹需范围 3', () => {
+    expect(TELEMETRY_SCOPE_VERSION).toBe(3)
     expect(TELEMETRY_EVENT_MIN_SCOPE['perf.session.summary']).toBe(2)
-    for (const name of TELEMETRY_EVENT_NAMES) if (name !== 'perf.session.summary') expect(TELEMETRY_EVENT_MIN_SCOPE[name]).toBe(1)
+    for (const name of TELEMETRY_EVENT_NAMES) if (name !== 'perf.session.summary') expect(TELEMETRY_EVENT_MIN_SCOPE[name]).toBe(name === 'task.settled' || name === 'agent.trajectory.submitted' ? 3 : 1)
   })
 })
 
@@ -65,11 +68,11 @@ describe('generation.completed：键集合由结果推出、恰好相等', () =>
     expect(isTelemetryProps({ ...success, failureStage: 'wait' }, 'generation.completed')).toBe(false)
   })
 
-  it('localRefusal 只跟 not-sent 走：not-sent 缺它拒，别的状态带它拒', () => {
-    const { localRefusal: _r, ...notSentNoRule } = notSent
-    expect(isTelemetryProps(notSentNoRule, 'generation.completed')).toBe(false)
-    expect(isTelemetryProps({ ...failure, localRefusal: 'uncoded' }, 'generation.completed')).toBe(false)
-    for (const rule of GENERATION_LOCAL_REFUSALS) expect(isTelemetryProps({ ...notSent, localRefusal: rule }, 'generation.completed')).toBe(true)
+  it('拒绝稀疏、自由串或不匹配的 taxonomy 身份', () => {
+    const { class: _c, ...noClass } = notSent
+    for (const props of [noClass, { ...failure, class: 'user' }, { ...notSent, code: 'nomi.other' }]) {
+      expect(isTelemetryProps(props, 'generation.completed')).toBe(false)
+    }
   })
 
   it('上游答 ok 的失败只可能在取回 / 落地两段', () => {
@@ -173,8 +176,8 @@ describe('信封：补丁位与自动化标记', () => {
 
 describe('更新动作的失败原因（只有枚举）', () => {
   it('失败可带 reason 枚举；成功不许带；旧事件无 reason 仍合法；自由文本被拒', () => {
-    expect(isTelemetryProps({ action: 'check', result: 'failure', reason: 'network' }, 'update.action')).toBe(true)
-    expect(isTelemetryProps({ action: 'check', result: 'failure' }, 'update.action')).toBe(true)
+    expect(isTelemetryProps({ action: 'check', result: 'failure', class: 'network', code: 'update.connection' }, 'update.action')).toBe(true)
+    expect(isTelemetryProps({ action: 'check', result: 'failure' }, 'update.action')).toBe(false)
     expect(isTelemetryProps({ action: 'check', result: 'success', reason: 'network' }, 'update.action')).toBe(false)
     expect(isTelemetryProps({ action: 'check', result: 'failure', reason: 'getaddrinfo ENOTFOUND github.com' }, 'update.action')).toBe(false)
   })
@@ -206,8 +209,8 @@ describe('漏斗闭合事件白名单与反例（onboarding / agent.turn / timel
     for (const step of ONBOARDING_STEPS) {
       if (step === 'verify_failed') {
         expect(isTelemetryProps({ step, providerClass: 'builtin' }, 'onboarding.step')).toBe(false)
-        for (const failReason of ONBOARDING_FAIL_REASONS) {
-          expect(isTelemetryProps({ step, providerClass: 'builtin', failReason }, 'onboarding.step')).toBe(true)
+        for (const problem of [generationIdentity('auth'), generationIdentity('balance'), generationIdentity('network')]) {
+          expect(isTelemetryProps({ step, providerClass: 'builtin', ...problem }, 'onboarding.step')).toBe(true)
         }
       } else {
         expect(isTelemetryProps({ step, providerClass: 'custom' }, 'onboarding.step')).toBe(true)
@@ -226,8 +229,8 @@ describe('漏斗闭合事件白名单与反例（onboarding / agent.turn / timel
     expect(isTelemetryProps({ ...base, result: 'cancel', retryCount: 2 }, 'agent.turn.completed')).toBe(true)
     expect(isTelemetryProps({ ...base, faultCategory: 'timeout' }, 'agent.turn.completed')).toBe(false)
     expect(isTelemetryProps({ ...base, result: 'failure' }, 'agent.turn.completed')).toBe(false)
-    for (const faultCategory of AGENT_FAULT_CATEGORIES) {
-      expect(isTelemetryProps({ ...base, result: 'failure', retryCount: 3, breakerTripped: true, faultCategory }, 'agent.turn.completed')).toBe(true)
+    for (const problem of [generationIdentity('auth'), generationIdentity('network')]) {
+      expect(isTelemetryProps({ ...base, result: 'failure', retryCount: 3, breakerTripped: true, ...problem }, 'agent.turn.completed')).toBe(true)
     }
     expect(isTelemetryProps({ ...base, retryCount: 6 }, 'agent.turn.completed')).toBe(false)
     expect(isTelemetryProps({ ...base, retryCount: -1 }, 'agent.turn.completed')).toBe(false)
@@ -242,10 +245,10 @@ describe('漏斗闭合事件白名单与反例（onboarding / agent.turn / timel
     }
     expect(isTelemetryProps({ capability: 'video', source: '/Users/me/clip.mp4' }, 'timeline.adopted')).toBe(false)
 
-    expect(isTelemetryProps({ format: 'mp4', durationBucket: '1-5s', result: 'failure' }, 'export.completed')).toBe(true)
-    for (const failureReason of EXPORT_FAILURE_REASONS) {
-      expect(isTelemetryProps({ format: 'mp4', durationBucket: '>5s', result: 'failure', failureReason }, 'export.completed')).toBe(true)
-      expect(isTelemetryProps({ format: 'mp4', durationBucket: '1-5s', result: 'success', failureReason }, 'export.completed')).toBe(false)
+    expect(isTelemetryProps({ format: 'mp4', durationBucket: '1-5s', result: 'failure' }, 'export.completed')).toBe(false)
+    for (const problem of [{ class: 'ours', code: 'export.encoding' }, { class: 'user', code: 'export.filesystem' }]) {
+      expect(isTelemetryProps({ format: 'mp4', durationBucket: '>5s', result: 'failure', ...problem }, 'export.completed')).toBe(true)
+      expect(isTelemetryProps({ format: 'mp4', durationBucket: '1-5s', result: 'success', ...problem }, 'export.completed')).toBe(false)
     }
     expect(isTelemetryProps({ format: 'mp4', durationBucket: '>5s', result: 'failure', failureReason: 'ENOENT /Users/me/shot.mp4' }, 'export.completed')).toBe(false)
   })

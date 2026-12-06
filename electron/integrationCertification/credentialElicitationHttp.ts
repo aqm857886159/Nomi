@@ -1,3 +1,4 @@
+import { redactKernel } from '../shared/redaction/redactKernel';
 import type http from "node:http";
 import { desktopT } from "../i18n";
 import {
@@ -28,8 +29,7 @@ export type CredentialElicitationHttpDeps = {
 
 /** Remove any occurrence of the submitted secret from an outbound string. Belt to the braces above. */
 export function scrub(text: string, secret: string): string {
-  if (!secret || secret.length < 4) return text;
-  return text.split(secret).join("[redacted]");
+  return redactKernel(text, { secrets: secret.length >= 4 ? [secret] : [], urls: 'local', mask: '[redacted]' });
 }
 
 function escapeHtml(value: string): string {

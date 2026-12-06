@@ -1,7 +1,8 @@
 // 目录脱敏：留结构、抹凭据。两头都要钉——只钉「抹掉了」会让人把整份文件抹成空的，
 // 那样包是"安全"的，也是没用的。
 import { describe, expect, it } from "vitest";
-import { redactModelCatalog, stripUrlCredentials } from "./catalogRedaction";
+import { redactKernel } from "../shared/redaction/redactKernel";
+import { redactModelCatalog } from "./catalogRedaction";
 
 /**
  * 合成密钥在这里**算出来**而不是写成字面量：写成字面量就得挂一条 `nomi-secret-scan:allow`
@@ -70,7 +71,7 @@ describe("redactModelCatalog", () => {
 
   it("URL 里内嵌的 user:pass@ 被剥掉，主机仍然可读", () => {
     expect(out.vendors[1].baseUrl).toBe("https://relay.example.com/v1");
-    expect(stripUrlCredentials("socks5://u:p@127.0.0.1:7890")).toBe("socks5://127.0.0.1:7890");
+    expect(redactKernel("socks5://u:p@127.0.0.1:7890", { urls: "local" })).toBe("socks5://127.0.0.1:7890");
   });
 
   it("目录格式演进出来的新密钥字段也被兜住（不等泄漏了才补规则）", () => {

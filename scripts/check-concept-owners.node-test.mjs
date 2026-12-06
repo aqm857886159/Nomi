@@ -951,6 +951,7 @@ const transport = 'electron/shared/surfacePortBinding.ts'
 
 test('registry declarations are restricted by symbol and location, including private declarations', () => {
   for (const [path, text] of [
+    ['electron/telemetry/telemetryEvents.ts', "export type UpdateFailureReason = 'network' | 'parse' | 'other'"],
     ['electron/new.ts', "type AnotherFailureReason = 'one' | 'two'"],
     [transport, "export const NEW_PROBLEM_CODES = ['other'] as const"],
     ['src/new.ts', "enum NewProblemCode { Unknown = 'unknown' }"],
@@ -975,7 +976,6 @@ test('protocol definitions, structured projections and consumers stay valid', ()
     [taxonomyOwner, 'const reason = facts.category'],
     [taxonomyDomains, "type BrowserCaptureErrorCode = DomainWireCode<'capture'>"],
     ['electron/shared/vendorFailure.ts', "export type VendorErrorCategory = 'auth' | 'unknown'"],
-    ['electron/telemetry/telemetryEvents.ts', "export type UpdateFailureReason = 'network' | 'parse' | 'other'"],
     ['electron/capabilityCore/verifiedCapabilityInvocationRuntime.ts',
       "type CapabilityInvocationErrorCode = Extract<CapabilityTransportPublicErrorCode, 'capability_input_invalid'>"],
     [transport, 'const CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES = [...wire, ...verification] as const'],

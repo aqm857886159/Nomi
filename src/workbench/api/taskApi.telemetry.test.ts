@@ -1,8 +1,7 @@
 import { encodeStructuredErrorMessage } from '../../../electron/vendor/vendorHttp'
 // 生成结果上报：失败带类别码（不带原文），异步任务在终态才报一次，不再把「还在跑」记成取消。
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { GENERATION_REASONS } from '../../../electron/shared/observability/errorTaxonomy'
-import { TELEMETRY_ERROR_TYPE_PATTERN } from '../../../electron/shared/contracts/telemetry'
+import { generationIdentity, GENERATION_REASONS, isProblemIdentity } from '../../../electron/shared/observability/errorTaxonomy'
 import { isTelemetryProps } from '../../../electron/telemetry/telemetryEvents'
 import { fetchWorkbenchTaskResultByVendor, runWorkbenchTaskByVendor } from './taskApi'
 
@@ -25,7 +24,7 @@ describe('generation.completed 上报', () => {
     await runWorkbenchTaskByVendor('v', { kind: 'text_to_image', prompt: 'my private prompt', extras: {} }, null)
     const [event] = sent()
     expect(event.props.result).toBe('failure')
-    expect(typeof event.props.errorType).toBe('string')
+    expect(isProblemIdentity(event.props)).toBe(true)
     expect(JSON.stringify(event)).not.toMatch(/secret-prompt|private prompt|Users|ECONNRESET/)
     expect(isTelemetryProps({ ...event.props, modelClass: 'builtin' }, 'generation.completed')).toBe(true)
   })
@@ -34,7 +33,8 @@ describe('generation.completed 上报', () => {
     installDesktop()
     run.mockResolvedValue(task('succeeded'))
     await runWorkbenchTaskByVendor('v', { kind: 'text_to_image', prompt: 'p', extras: {} }, null)
-    expect(sent()[0].props).not.toHaveProperty('errorType')
+    expect(sent()[0].props).not.toHaveProperty('code')
+    expect(sent()[0].props).not.toHaveProperty('class')
     expect(sent()[0].props.result).toBe('success')
   })
 
@@ -60,7 +60,7 @@ describe('generation.completed 上报', () => {
     await fetchWorkbenchTaskResultByVendor({ taskId: 't1', vendor: 'v', projectId: null })
     expect(sent()).toHaveLength(1)
     expect(sent()[0].props).toMatchObject({ capability: 'video', result: 'failure' })
-    expect(typeof sent()[0].props.errorType).toBe('string')
+    expect(isProblemIdentity(sent()[0].props)).toBe(true)
   })
 
   it('keeps telemetry for the newest 200 accepted tasks', async () => {
@@ -85,8 +85,8 @@ describe('generation.completed 上报', () => {
     expect(sent()).toHaveLength(0)
   })
 
-  it('分类表里每一个 kind 都装得进 errorType 的形状', () => {
-    for (const kind of GENERATION_REASONS) expect(TELEMETRY_ERROR_TYPE_PATTERN.test(kind), kind).toBe(true)
+  it('分类表里每个 kind 都经同一完整 class/code 校验', () => {
+    for (const kind of GENERATION_REASONS) expect(isProblemIdentity(generationIdentity(kind)), kind).toBe(true)
   })
 })
 
@@ -95,7 +95,7 @@ it.each(['node_generation_in_flight', 'canvas_consent_predates_upgrade', 'direct
   installDesktop()
   run.mockRejectedValue(new Error(encodeStructuredErrorMessage({ code, reason: 'needs_reconcile' }, code)))
   await expect(runWorkbenchTaskByVendor('v', { kind: 'text_to_image', prompt: 'private fixture' }, null)).rejects.toThrow()
-  expect(sent()[0].props.errorType).toBe('local-refusal')
-  expect(sent()[0].props).toMatchObject({ upstreamStatus: 'not-sent', localRefusal: 'uncoded', failureStage: 'submit' })
+  expect(sent()[0].props).toMatchObject({ class: 'user', code: 'generation.local-refusal' })
+  expect(sent()[0].props).toMatchObject({ upstreamStatus: 'not-sent', failureStage: 'submit' })
   expect(JSON.stringify(sent())).not.toContain('private fixture')
 })

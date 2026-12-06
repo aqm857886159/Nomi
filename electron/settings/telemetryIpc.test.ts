@@ -71,4 +71,15 @@ describe('主进程补格', () => {
     const direct = { step: 'prompt_shown', providerClass: 'builtin' }
     expect(withMainProcessFacts('onboarding.step', direct, undefined)).toBe(direct)
   })
+  it('旧版接入入口的失败只以 taxonomy 身份过边界，附加私有字段或表外原因不获准', () => {
+    const base = { step: 'verify_failed', providerClass: 'builtin' }
+    const convert = (props: unknown) => withMainProcessFacts('onboarding.step', props, undefined)
+    const allowed = convert({ ...base, failReason: 'zero_quota' })
+    expect(allowed).toEqual({ ...base, class: 'account', code: 'generation.balance' })
+    expect(isTelemetryProps(allowed, 'onboarding.step')).toBe(true)
+    for (const props of [{ ...base, failReason: 'arbitrary' }, { ...base, failReason: 'network', raw: 'private' }]) {
+      expect(isTelemetryProps(convert(props), 'onboarding.step')).toBe(false)
+    }
+  })
+
 })

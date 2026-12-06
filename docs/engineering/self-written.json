@@ -1314,9 +1314,13 @@
       "status": "justified",
       "paths": [
         "electron/telemetry/",
+        "electron/shared/redaction/",
         "electron/shared/observability/errorTaxonomy.ts",
         "electron/shared/observability/errorTaxonomyDomains.ts",
         "electron/shared/contracts/perfTelemetry.ts",
+        "electron/shared/contracts/taskSettlement.ts",
+        "electron/shared/observability/exportFailure.ts",
+        "electron/tasks/generationSettlement.ts",
         "electron/settings/telemetryIpc.ts",
         "src/workbench/api/generationTelemetry.ts",
         "electron/feedback/",

@@ -4,6 +4,7 @@ import type { ShotClaimReason } from '../decideShotClaim'
 import type { VendorErrorCategory } from '../vendorFailure'
 import {
   GENERATION,
+  domainClassOf,
   projectDomainProblem,
   type DomainProblemIdentity,
   type GenerationErrorActions,
@@ -319,8 +320,17 @@ function assetFailure(kind: 'asset-too-large' | 'asset-upload-failed', facts: Ge
 }
 
 /** The class and stable code are derived together from one registered reason. */
-function generationIdentity<K extends GenerationReason>(kind: K): GenerationIdentity<K> {
+export function generationIdentity<K extends GenerationReason>(kind: K): GenerationIdentity<K> {
   return { class: GENERATION[kind].class, code: `generation.${kind}` } as GenerationIdentity<K>
+}
+
+export function isProblemIdentity(value: unknown): value is NomiProblemIdentity {
+  if (!value || typeof value !== 'object' || !('class' in value) || !('code' in value)) return false
+  const { code } = value
+  if (typeof code !== 'string' || typeof value.class !== 'string') return false
+  if (!code.startsWith('generation.')) return domainClassOf(code) === value.class
+  const reason = code.slice('generation.'.length)
+  return Object.prototype.hasOwnProperty.call(GENERATION, reason) && GENERATION[reason as GenerationReason].class === value.class
 }
 
 export function decideProblem(facts: GenerationFailureEvidence): NomiProblemDetails {

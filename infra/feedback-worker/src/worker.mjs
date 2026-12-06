@@ -1,28 +1,13 @@
-// Nomi 反馈接收端 —— 一个 Cloudflare Worker，两条路由，落 R2，返回编号。
-//
-// 为什么自己写而不是接 Sentry / PostHog / Aptabase（方案 §先查别人 里有完整四列表）：
-// 我们对用户的承诺是「数据只去我们的端点」。第三方 SDK 的代价不是钱，是**这句承诺无法自证**
-// ——只要它在进程里，「不收别的」就只能靠对方的文档。所以传输这一格自建，
-// 而白名单 / 同意合同 / 脱敏 / 发件箱全部沿用仓库里已有的那套（一行没重写）。
-//
-// 这个 Worker 刻意**什么都不判断**：脱敏在客户端做完了（`electron/telemetry/` +
-// `electron/logging/redact.ts`），它到这儿只负责存。服务端再抹一遍会制造一种
-// 「反正服务端会兜」的错觉，而那正是客户端脱敏松掉的起点。
-//
-// 两条路由（都是 POST JSON）：
-//   /v1/feedback      用户主动点的一键反馈 → 返回可引用的编号 NF-MMDD-NNNN
-//   /v1/events        白名单用量事件（开关管） → 返回接收条数
-// （`/v1/trajectories` 2026-11-13 删了：从没有发布版本往它发过东西；轨迹只作为反馈包的附件到达。）
-//
-// 认证：`Authorization: Bearer <INTAKE_TOKEN>`。**这不是密钥，是发布令牌**——它随桌面 App
-// 一起发出去，任何人解包都能拿到。它挡的是「随手扫到这个 URL 的机器人」，不是定向滥用。
-// 所以它可以随时轮换（改一次 secret，下一版 App 带新的），也所以这个端点不许承载任何
-// 需要真正授权才能做的事：只能写，不能读、不能列、不能删。
+// Authenticated write-only intake. Manual feedback gets a receipt. Automatic trajectories
+// are validated with the same closed contract as the desktop queue and expire separately.
+import { trajectoryEnvelopeSchema, cleanTrajectorySubmission } from '../../../electron/shared/contracts/trajectorySubmission.ts'
+
+import { isTelemetryEnvelope } from '../../../electron/telemetry/telemetryEvents.ts'
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024
 const textEncoder = new TextEncoder()
 // 路由名与落盘前缀是同一个词（`/v1/feedback` → `feedback/…`），所以不留一张只是把它抄一遍的表。
-const ROUTES = new Set(['/v1/feedback', '/v1/events'])
+const ROUTES = new Set(['/v1/feedback', '/v1/events', '/v1/trajectories'])
 
 function exceedsMaxBodyBytes(raw) {
   if (raw.length > MAX_BODY_BYTES) return true
@@ -101,6 +86,20 @@ export default {
       return json(400, { ok: false, error: 'invalid_json' })
     }
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return json(400, { ok: false, error: 'invalid_json' })
+
+    if (url.pathname === '/v1/trajectories') {
+      const parsed = trajectoryEnvelopeSchema.safeParse(payload)
+      if (!parsed.success) return json(400, { ok: false, error: 'invalid_trajectory' })
+      payload = { ...parsed.data, props: cleanTrajectorySubmission(parsed.data.props) }
+    } else if (url.pathname === '/v1/events') {
+      const events = Array.isArray(payload.events) ? payload.events : [payload]
+      if (events.some(event => event?.eventName === 'agent.trajectory.submitted')) {
+        return json(400, { ok: false, error: 'trajectory_route_required' })
+      }
+      if (events.some(event => event?.eventName === 'task.settled' && !isTelemetryEnvelope(event))) {
+        return json(400, { ok: false, error: 'invalid_settlement' })
+      }
+    }
 
     const now = new Date()
     const ref = crypto.randomUUID()

@@ -3,24 +3,25 @@ import type { AssistantMessage, JsonValue } from '@earendil-works/pi-ai';
 import type { LaneSession } from './laneSession.mjs';
 import type { NomiPricingBasis } from '../shared/agentLane/laneModelConfig.js';
 import { logError } from '../logging/logger.js';
-import { clampAgentRetryCount, type AgentFaultCategory, type TelemetryResult } from '../shared/contracts/telemetry.js';
+import { clampAgentRetryCount, type TelemetryResult } from '../shared/contracts/telemetry.js';
 import { isClosedTrajectoryToolFailureCode } from '../shared/agentLane/laneToolFailureEnvelope.js';
 import { laneAssistantFaultOf, laneOutputTruncatedOf, laneVendorFailureText } from '../shared/agentLane/laneAssistantFault.js';
 import { parseVendorErrorFromMessage } from '../shared/generationFailureWire.js';
 import { BALANCE_CLASSIFIER_MARKER } from './laneProviderGuard.mjs';
 import type { LaneToolFailureEvent, LaneTurnCompletedEvent, OpenLaneOptions } from './laneRuntimePort.js';
+import { generationIdentity, projectDomainProblem, type NomiProblemIdentity } from '../shared/observability/errorTaxonomy.js';
 import { LANE_RUN_FAILED, LANE_TRACE_NOTE, laneErrorKind, traceSafeValue, writeLaneTrace, type LaneTraceRun } from './laneTrace.mjs';
 
 export type LaneTraceBridge = {
   readonly pricing: NomiPricingBasis;
-  readonly options: Pick<OpenLaneOptions, 'model' | 'onToolFailure' | 'onTurnCompleted'>;
+  readonly options: Pick<OpenLaneOptions, 'model' | 'onToolFailure' | 'onTurnCompleted' | 'onTrajectory'>;
   readonly isTurnOver: (runId?: string) => boolean;
   readonly bindFailure: (handler: (event: LaneToolFailureEvent) => void) => void;
   readonly onFailure: (event: LaneToolFailureEvent) => void;
 };
 
 export function createLaneTraceBridge(
-  options: Pick<OpenLaneOptions, 'model' | 'onToolFailure' | 'onTurnCompleted'>,
+  options: Pick<OpenLaneOptions, 'model' | 'onToolFailure' | 'onTurnCompleted' | 'onTrajectory'>,
   pricing: NomiPricingBasis,
   turn: { isOver: (runId?: string) => boolean },
 ): LaneTraceBridge {
@@ -88,8 +89,8 @@ export function attachLaneTrace(input: {
   const isTurnOver = input.isTurnOver ?? bridge?.isTurnOver;
   const isContextOverflow = input.isContextOverflow;
   const starts = new Map<string, number>();
-  const tools = new Map<string, { started: number; runId: string; durationMs?: number; failureCode?: string }>();
-  const pendingFailuresByTool = new Map<string, string[]>();
+  const tools = new Map<string, { started: number; runId: string; durationMs?: number; failureCode?: string; issues?: readonly string[] }>();
+  const pendingFailuresByTool = new Map<string, { code: string; issues?: readonly string[] }[]>();
   let closed = false;
 
   type TurnTelemetryState = {
@@ -97,7 +98,7 @@ export function attachLaneTrace(input: {
     toolCallCount: number;
     retryCount: number;
     breakerTripped: boolean;
-    lastAssistantFault: AgentFaultCategory | null;
+    lastAssistantFault: NomiProblemIdentity | null;
     hadToolError: boolean;
   };
   const turnTelemetry = new Map<string, TurnTelemetryState>();
@@ -117,7 +118,7 @@ export function attachLaneTrace(input: {
     turnTelemetry.set(runId, created);
     return created;
   };
-  const noteToolFailure = (toolName: string, code: string, toolCallId?: string): void => {
+  const noteToolFailure = (toolName: string, code: string, toolCallId?: string, issues?: readonly string[]): void => {
     // 只有模型无视第 3 次警告继续调用、真正触发 `tool_retry_stopped` 停轮时才记熔断失败；
     // 第 3 次连败本身只是向模型发提示，若模型随后换路或询问用户并正常结束回合，不应误判为熔断失败。
     if (code === 'tool_retry_stopped' && latestRunId) ensureTurnState(latestRunId).breakerTripped = true;
@@ -129,10 +130,10 @@ export function attachLaneTrace(input: {
       return;
     }
     const list = pendingFailuresByTool.get(toolName) ?? [];
-    list.push(closedCode);
+    list.push({ code: closedCode, issues });
     pendingFailuresByTool.set(toolName, list);
   };
-  bridge?.bindFailure((event) => noteToolFailure(event.toolName, event.code));
+  bridge?.bindFailure((event) => noteToolFailure(event.toolName, event.code, undefined, event.issues));
 
   let tail = Promise.resolve();
   const enqueue = (work: () => Promise<void>) => {
@@ -144,13 +145,13 @@ export function attachLaneTrace(input: {
     session.appendDetachedCustomEntry
       ? session.appendDetachedCustomEntry(customType, data)
       : session.appendCustomEntry(customType, data);
-  const publish = async () => {
+  const publish = async (settled?: Parameters<typeof writeLaneTrace>[2]) => {
     const redactions = collectTraceRedactions(session.entries(), secrets);
     if (redactions !== null) await appendDetached(LANE_TRACE_REDACTIONS_NOTE, redactions);
-    return writeLaneTrace(session, secrets);
+    return writeLaneTrace(session, secrets, settled);
   };
   const refresh = () => {
-    const next = tail.then(publish);
+    const next = tail.then(() => publish());
     tail = next.then(() => undefined, () => {
       logError('agent', 'derived-view-write-failed', new Error('Agent trace could not be written'));
     });
@@ -191,14 +192,14 @@ export function attachLaneTrace(input: {
       if (tool) {
         if (!tool.runId) tool.runId = event.runId;
         tool.durationMs = Math.max(0, performance.now() - tool.started);
-        if (queued && !tool.failureCode) tool.failureCode = queued;
+        if (queued) { tool.failureCode ??= queued.code; tool.issues = queued.issues; }
       } else if (event.isError && queued) {
-        tools.set(event.toolCallId, { started: performance.now(), runId: event.runId, failureCode: queued });
+        tools.set(event.toolCallId, { started: performance.now(), runId: event.runId, failureCode: queued.code, issues: queued.issues });
       }
     },
     onAssistantMessageEnd: (runId: string, message: AssistantMessage) => {
       if (closed || !runId) return;
-      ensureTurnState(runId).lastAssistantFault = assistantFaultCategory(
+      ensureTurnState(runId).lastAssistantFault = assistantProblem(
         message,
         Boolean(isContextOverflow?.(message)),
       );
@@ -212,15 +213,15 @@ export function attachLaneTrace(input: {
         const durationMs = Math.max(0, event.endedAt - (turnState?.startedAt ?? event.endedAt));
         const breakerTripped = Boolean(turnState?.breakerTripped || isTurnOver?.(event.runId));
         let result: TelemetryResult = 'success';
-        let faultCategory: AgentFaultCategory | undefined;
+        let problem: NomiProblemIdentity | undefined;
         if (breakerTripped) {
           result = 'failure';
-          faultCategory = 'tool_refused';
+          problem = projectDomainProblem('laneTool', 'tool_retry_stopped');
         } else if (event.status === 'aborted') {
           result = 'cancel';
         } else if (event.status === 'failed' || Boolean(turnState?.lastAssistantFault)) {
           result = 'failure';
-          faultCategory = turnState?.lastAssistantFault ?? (turnState?.hadToolError ? 'tool_refused' : 'other');
+          problem = turnState?.lastAssistantFault ?? (turnState?.hadToolError ? projectDomainProblem('laneTool', 'tool_retry_stopped') : generationIdentity('unknown'));
         }
         onTurnCompleted({
           result,
@@ -228,7 +229,7 @@ export function attachLaneTrace(input: {
           toolCallCount: turnState?.toolCallCount ?? 0,
           retryCount: clampAgentRetryCount(turnState?.retryCount ?? 0),
           breakerTripped,
-          ...(result === 'failure' && faultCategory ? { faultCategory } : {}),
+          ...(result === 'failure' && problem ? { problem } : {}),
         });
       }
       const observations = [...tools].filter(([, tool]) => tool.runId === event.runId);
@@ -240,6 +241,8 @@ export function attachLaneTrace(input: {
         endedAt: event.endedAt,
         status: event.status,
         pricing,
+        retryCount: turnState?.retryCount ?? 0,
+        stopped: Boolean(turnState?.breakerTripped || isTurnOver?.(event.runId)),
         model,
         error: event.status === 'failed' ? LANE_RUN_FAILED : null,
         tools: observations.flatMap(([toolCallId, tool]) => (
@@ -248,6 +251,7 @@ export function attachLaneTrace(input: {
             : [{
                 toolCallId,
                 ...(tool.durationMs === undefined ? {} : { durationMs: tool.durationMs }),
+                ...(tool.issues?.length ? { issues: [...tool.issues] } : {}),
                 ...(tool.failureCode ? { failureCode: tool.failureCode } : {}),
               }]
         )),
@@ -255,9 +259,9 @@ export function attachLaneTrace(input: {
       starts.delete(event.runId);
       for (const [id] of observations) tools.delete(id);
       enqueue(async () => {
-        if (closed) return;
         await appendDetached(LANE_TRACE_NOTE, traceSafeValue(note, secrets) as JsonValue);
-        await publish();
+        const submit = bridge?.options.onTrajectory;
+        await publish(submit ? { id: event.runId, submit } : undefined);
       });
     },
     refresh,
@@ -271,37 +275,43 @@ export function attachLaneTrace(input: {
   };
 }
 
-function assistantFaultCategory(
+function assistantProblem(
   message: { readonly errorMessage?: string; readonly stopReason?: string; readonly diagnostics?: readonly { readonly type?: unknown; readonly details?: unknown }[] },
   contextOverflow: boolean,
-): AgentFaultCategory | null {
-  if (laneOutputTruncatedOf(message)) return 'protocol_or_schema';
-  if (contextOverflow) return 'context_overflow';
+): NomiProblemIdentity | null {
+  if (laneOutputTruncatedOf(message)) return generationIdentity('output-truncated');
+  if (contextOverflow) return generationIdentity('input');
   const fault = laneAssistantFaultOf(message.errorMessage);
   if (fault) {
-    if (fault.kind === 'model-timeout') return 'timeout';
-    if (fault.kind === 'stream-cut') return 'stream_cut';
-    if (fault.kind === 'context-overflow') return 'context_overflow';
-    if (fault.kind === 'output-truncated') return 'protocol_or_schema';
+    if (fault.kind === 'model-timeout') return generationIdentity('poll-timeout');
+    if (fault.kind === 'stream-cut') return generationIdentity('network');
+    if (fault.kind === 'context-overflow') return generationIdentity('input');
+    if (fault.kind === 'output-truncated') return generationIdentity('output-truncated');
   }
   const vendorText = laneVendorFailureText(message);
   if (vendorText) {
     const structured = parseVendorErrorFromMessage(vendorText);
     const status = typeof structured?.httpStatus === 'number' ? structured.httpStatus : 0;
-    if (structured?.category === 'auth' || status === 401 || status === 403) return 'auth';
-    if (structured?.category === 'balance' || structured?.category === 'quota' || status === 402 || status === 429) return 'quota';
-    if (structured?.category === 'timeout' || status === 408 || status === 504) return 'timeout';
-    if (structured?.category === 'input' || (status >= 400 && status < 500)) return 'protocol_or_schema';
-    return 'upstream';
+    if (structured?.category === 'auth' || status === 401 || status === 403) return generationIdentity('auth');
+    if (structured?.category === 'balance' || status === 402) return generationIdentity('balance');
+    if (structured?.category === 'quota' || status === 429) return generationIdentity('quota');
+    if (structured?.category === 'timeout' || status === 408 || status === 504) return generationIdentity('poll-timeout');
+    if (structured?.category === 'network') return generationIdentity('network');
+    if (structured?.category === 'input' || (status >= 400 && status < 500)) return generationIdentity('input');
+    return generationIdentity('server');
   }
   if (message.stopReason !== 'error' && !message.errorMessage) return null;
   const kind = laneErrorKind(message.errorMessage ?? '');
-  if (kind === 'auth') return 'auth';
-  if (kind === 'balance' || kind === 'rate-limit' || kind === BALANCE_CLASSIFIER_MARKER || kind === 'rate limit') return 'quota';
-  if (kind === 'timeout' || kind.startsWith('model-timeout:')) return 'timeout';
-  if (kind === 'stream-cut') return 'stream_cut';
-  if (kind === 'context-overflow') return 'context_overflow';
-  if (kind === 'protocol-error' || kind === 'output-truncated' || kind === 'upstream-4xx') return 'protocol_or_schema';
-  if (kind === 'upstream-5xx' || kind === 'network' || kind === 'server error' || kind === 'network error') return 'upstream';
-  return 'other';
+  if (kind === 'auth') return generationIdentity('auth');
+  if (kind === 'balance' || kind === BALANCE_CLASSIFIER_MARKER) return generationIdentity('balance');
+  if (kind === 'rate-limit' || kind === 'rate limit') return generationIdentity('quota');
+  if (kind === 'timeout' || kind.startsWith('model-timeout:')) return generationIdentity('poll-timeout');
+  if (kind === 'stream-cut') return generationIdentity('network');
+  if (kind === 'context-overflow') return generationIdentity('input');
+  if (kind === 'output-truncated') return generationIdentity('output-truncated');
+  if (kind === 'upstream-4xx') return generationIdentity('input');
+  if (kind === 'protocol-error') return projectDomainProblem('lane', 'agent_lane_provider_error');
+  if (kind === 'network' || kind === 'network error') return generationIdentity('network');
+  if (kind === 'upstream-5xx' || kind === 'server error') return generationIdentity('server');
+  return generationIdentity('unknown');
 }

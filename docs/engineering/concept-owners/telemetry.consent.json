@@ -1,0 +1,35 @@
+{
+  "name": "主进程遥测选择、迁移与告知状态",
+  "subject": "telemetry.consent",
+  "lifecycle": "preference",
+  "authority_kind": "writer",
+  "trust_domain": "main",
+  "fact_kind": "durable",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/telemetry/telemetrySettings.ts",
+    "symbol": "writeTelemetrySettings"
+  },
+  "write_api": [
+    {
+      "path": "electron/telemetry/telemetrySettings.ts",
+      "symbol": "writeTelemetrySettings"
+    },
+    {
+      "path": "electron/telemetry/telemetrySettings.ts",
+      "symbol": "migrateTelemetryConsent"
+    },
+    {
+      "path": "electron/telemetry/telemetrySettings.ts",
+      "symbol": "markTelemetryDisclosed"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/telemetry/telemetryConsent.test.ts",
+  "allowed_consumers": [
+    "electron/settings/telemetryIpc.ts",
+    "electron/telemetry/telemetryOutbox.ts"
+  ],
+  "since": "2026-12-07",
+  "notes": "从 0.24 的 renderer 问过标记迁入后只由 telemetry-settings.json 判定。地区默认、用户明确选择、卡面显示分别记录，单凭文件存在不能放行。"
+}

@@ -1,21 +1,9 @@
-// Agent 轨迹的**字段白名单投影** —— 离开这台机器前的最后一层。
-//
-// 它不是「又一份轨迹格式」：形状是 `electron/shared/agentLane/laneTrajectory.ts`（照 OTel GenAI
-// 命名），入料是 `electron/agentLane/laneTrace.mts` 已经派生好的 `LaneTraceTurn`。
-// 这里**只做减法**（R31：自定义只能放在标准的扩展点，不另起平行文件）。
-//
-// 两道网，顺序有意义：
-//   ① **白名单投影**（结构性）——没被 `LaneTrajectoryTurn` 列出的字段根本不存在，
-//      不是被抹成空。提示词、回复、工具参数值、工具结果、错误原文，连装它们的格子都没有。
-//   ② **第二道网**——剩下那些**看起来无害**的字符串（工具名、模型 id、状态、审批决定）
-//      再过一遍 `redactLogValue`，兜住「工具名里恰好拼进了一个绝对路径」这种事。
-//
-// 为什么不能只做 ②：正则识别不出「这是不是一段提示词」。`electron/logging/redact.ts` 的头注释
-// 自己写了这条——靠内容检测去拦提示词只会给出一种「已经防住了」的错觉。真正防住它的是 ①。
-// 为什么不能只做 ①：白名单管得住**字段**，管不住**字段里的值**；工具名是 Agent 侧拼出来的串。
 import crypto from 'node:crypto'
 import { outboundVendor } from '../catalog/outboundVendor'
-import { redactLogValue } from '../logging/redact'
+import { redactKernel } from '../shared/redaction/redactKernel'
+import { TURN_STEP_LIMIT, turnTextBudget, trajectoryArgumentText, trajectoryResultText, trajectoryIdentifier, trajectoryModel, type TrajectorySubmissionProps } from '../shared/contracts/trajectorySubmission'
+import { stageDurationBucket } from '../shared/contracts/telemetry'
+import { isDomainWireCode, projectDomainProblem } from '../shared/observability/errorTaxonomy'
 import { isLaneApprovalNote } from '../shared/agentLane/laneContracts'
 import { isClosedTrajectoryToolFailureCode } from '../shared/agentLane/laneToolFailureEnvelope'
 import type {
@@ -31,7 +19,7 @@ const MAX_LABEL_CHARS = 120
 /** 一次上报最多带几个回合。反馈只带「这一回合」，但开关开着的定期上报可能攒几个。 */
 export const MAX_TRAJECTORY_TURNS = 20
 /** 一个回合最多带几次工具调用；再多也说明不了别的。 */
-const MAX_TOOL_CALLS = 50
+const MAX_TOOL_CALLS = TURN_STEP_LIMIT
 
 /**
  * 会话 id → 稳定哈希。
@@ -47,7 +35,7 @@ export function trajectoryConversationId(sessionId: string): string {
 /** 一个**本应无害**的短标签出门前的样子：过第二道网 + 截断 + 空值兜底。 */
 function label(value: unknown, fallback = 'unknown'): string {
   if (typeof value !== 'string') return fallback
-  const clean = redactLogValue(value)
+  const clean = redactKernel(value)
   if (!clean) return fallback
   return clean.length > MAX_LABEL_CHARS ? clean.slice(0, MAX_LABEL_CHARS) : clean
 }
@@ -76,7 +64,7 @@ function argumentKeys(args: unknown): string[] {
 
 function closedFailureCode(value: unknown, failed: boolean | null | undefined): string | null {
   if (typeof value !== 'string' || !value) return null
-  const clean = redactLogValue(value)
+  const clean = redactKernel(value)
   if (isClosedTrajectoryToolFailureCode(clean)) return clean
   return failed === false ? null : 'unknown_tool_failure'
 }
@@ -110,32 +98,11 @@ const LEGACY_CLASSIFIER_KIND_MAP: Readonly<Record<string, string>> = {
   'network error': 'network',
 }
 
-/** 出门的错误类别闭合词表（显式 Set 硬锁，物理拒绝裸单词与自由文本）。 */
-const CLOSED_OUTBOUND_ERROR_KINDS: ReadonlySet<string> = new Set([
-  'context-overflow',
-  'stream-cut',
-  'output-truncated',
-  'model-timeout:first-response',
-  'model-timeout:first-token',
-  'model-timeout:idle',
-  'auth',
-  'balance',
-  'rate-limit',
-  'timeout',
-  'network',
-  'protocol-error',
-  'upstream-4xx',
-  'upstream-5xx',
-  'provider-error',
-  'run-failed',
-  'tool-failed',
-])
-
 function outboundErrorKind(raw: string): string | null {
   const mapped = LEGACY_CLASSIFIER_KIND_MAP[raw] ?? raw
-  if (CLOSED_OUTBOUND_ERROR_KINDS.has(mapped)) return redactLogValue(mapped)
+  if (isDomainWireCode('trace', mapped)) return mapped
   if (mapped.startsWith('tool:')) {
-    const clean = redactLogValue(mapped.slice(5))
+    const clean = redactKernel(mapped.slice(5))
     return isClosedTrajectoryToolFailureCode(clean) ? `tool:${clean}` : 'tool:unknown_tool_failure'
   }
   const fault = laneAssistantFaultOf(raw)
@@ -184,8 +151,10 @@ export function projectTrajectoryTurn(turn: TrajectoryTurnInput, includeContent 
   if (includeContent) {
     // 用户勾了才走这一支。仍然过第二道网 + 截断：他同意分享文稿，不等于同意分享
     // 文稿里恰好粘着的一个密钥或一条绝对路径。
-    projected['gen_ai.input.messages'] = redactLogValue(String(turn.prompt ?? '')).slice(0, 4000)
-    projected['gen_ai.output.messages'] = redactLogValue(String(turn.response ?? '')).slice(0, 4000)
+    const budget = turnTextBudget()
+    projected['gen_ai.input.messages'] = budget.take(turn.prompt)
+    projected['gen_ai.output.messages'] = budget.take(turn.response)
+    if (budget.truncated) projected['nomi.turn.truncated'] = true
   }
   return projected
 }
@@ -202,5 +171,45 @@ export function projectLaneTrajectory(
     schemaVersion: 1,
     contentIncluded: includeContent,
     turns: turns.slice(-limit).map((turn) => projectTrajectoryTurn(turn, includeContent)),
+  }
+}
+
+function toolProblem(code: string | null | undefined) {
+  if (code && isDomainWireCode('laneTool', code)) return projectDomainProblem('laneTool', code)
+  if (code && isDomainWireCode('trajectory', code)) return projectDomainProblem('trajectory', code)
+  if (code && isDomainWireCode('mcp', code)) return projectDomainProblem('mcp', code)
+  return projectDomainProblem('trajectory', 'unknown_tool_failure')
+}
+
+export function projectTrajectorySubmission(turn: TrajectoryTurnInput, includeContent: boolean,
+  attachments: NonNullable<TrajectoryTurnInput['attachments']> = turn.attachments ?? []): TrajectorySubmissionProps {
+  const budget = turnTextBudget()
+  const tools = turn.tools.slice(0, TURN_STEP_LIMIT)
+  const model = turn.models.at(-1)
+  const tokens = Object.values(turn.tokens).reduce((sum, n) => sum + count(n), 0)
+  const messages = includeContent ? {
+    input: budget.take(turn.prompt), output: budget.take(turn.response),
+    tools: tools.map(tool => ({ arguments: budget.take(trajectoryArgumentText(tool.arguments)), result: budget.take(trajectoryResultText(tool.resultSummary)) })),
+  } : undefined
+  return {
+    model: model ? (outboundVendor(model.provider).modelsLeave ? trajectoryModel(model.model) : 'custom') : 'unknown',
+    outcome: turn.stopped ? 'stopped' : turn.status === 'aborted' ? 'interrupted'
+      : turn.status === 'completed' ? 'completed' : turn.status === 'failed' ? 'error' : 'stopped',
+    retryCount: count(turn.retryCount), durationBucket: stageDurationBucket(turn.durationMs),
+    tokenBucket: !tokens ? '0' : tokens < 1000 ? '<1k' : tokens < 16000 ? '1k-16k' : tokens < 64000 ? '16k-64k' : '64k+',
+    steps: tools.map(tool => ({
+      tool: trajectoryIdentifier(tool.name), argumentKeys: argumentKeys(tool.arguments).map(trajectoryIdentifier),
+      issues: (tool.issues ?? []).slice(0, 40).map(trajectoryIdentifier), durationBucket: stageDurationBucket(tool.durationMs),
+      result: tool.failed === null ? 'incomplete' : tool.failed ? 'failure' : 'success',
+      problem: tool.failed ? toolProblem(tool.failureCode) : null,
+    })),
+    attachments: attachments.slice(0, 32).map(({ contentType, sizeBytes }) => {
+      const kind = contentType?.split('/')[0]
+      return { type: kind === 'image' || kind === 'video' || kind === 'audio' ? kind : 'file',
+        sizeBucket: sizeBytes === undefined ? 'unknown' : sizeBytes < 1048576 ? '<1MiB' : sizeBytes < 10485760 ? '1-10MiB' : '10MiB+' }
+    }),
+    ...(messages && { messages }),
+    truncated: budget.truncated || turn.tools.length > tools.length || attachments.length > 32 ||
+      tools.some(tool => (tool.issues?.length ?? 0) > 40 || (tool.arguments !== null && typeof tool.arguments === 'object' && Object.keys(tool.arguments).length > 40)),
   }
 }

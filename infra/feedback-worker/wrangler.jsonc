@@ -9,7 +9,7 @@
   "main": "src/worker.mjs",
   "compatibility_date": "2026-09-15",
 
-  // 反馈 / 事件两种对象都落这一个桶，按前缀分目录。
+  // 反馈、事件、轨迹按前缀隔离。部署轨迹路由前按 README 对 trajectories/ 设置 30 天生命周期。
   "r2_buckets": [
     {
       "binding": "INTAKE_BUCKET",
@@ -28,6 +28,6 @@
   // INTAKE_TOKEN 是 secret，不写在这里：`wrangler secret put INTAKE_TOKEN`。
   // 本地 `wrangler dev` 从 .dev.vars 读（那个文件不进 git）。
   "observability": {
-    "enabled": true
+    "enabled": false
   }
 }

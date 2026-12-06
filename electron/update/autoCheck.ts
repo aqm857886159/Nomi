@@ -1,6 +1,6 @@
 // 自动检查更新的纯逻辑：何时查、要不要查、哪次发现该通知、失败怎么归类。
 // 不碰 electron：autoUpdater.ts 负责接线，这里只管可用假时钟测的规则。
-import type { UpdateFailureReason } from '../telemetry/telemetryEvents'
+import { projectDomainProblem, type NomiProblemIdentity } from '../shared/observability/errorTaxonomy'
 
 /** 启动后首查延迟：让出启动期的网络与 CPU（项目、渲染、模型表），又够短，当次会话就能看到。 */
 export const AUTO_CHECK_FIRST_DELAY_MS = 30_000
@@ -10,22 +10,22 @@ export const AUTO_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000
 const NETWORK_CODES = new Set(['ENOTFOUND', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN', 'ENETUNREACH', 'EHOSTUNREACH', 'EPIPE'])
 
 /** 只返回枚举，不带 message / URL：错误文本可能含路径或网址，不进上报。 */
-export function classifyUpdateError(error: unknown): UpdateFailureReason {
-  if (!error || typeof error !== 'object') return 'other'
+export function classifyUpdateError(error: unknown): NomiProblemIdentity {
+  if (!error || typeof error !== 'object') return projectDomainProblem('update', 'unknown')
   const err = error as { code?: unknown; name?: unknown; message?: unknown; statusCode?: unknown }
   const code = typeof err.code === 'string' ? err.code : ''
   const message = typeof err.message === 'string' ? err.message : ''
-  if (err.name === 'YAMLException' || code === 'ERR_UPDATER_INVALID_UPDATE_INFO') return 'parse'
-  if (typeof err.statusCode === 'number') return 'network'
-  if (NETWORK_CODES.has(code) || code.startsWith('ERR_INTERNET') || code.startsWith('ERR_NETWORK') || code.startsWith('ERR_CONNECTION') || code.startsWith('ERR_NAME_NOT_RESOLVED') || /net::ERR_/.test(message)) return 'network'
-  return 'other'
+  if (err.name === 'YAMLException' || code === 'ERR_UPDATER_INVALID_UPDATE_INFO') return projectDomainProblem('update', 'manifest')
+  if (typeof err.statusCode === 'number') return projectDomainProblem('update', 'connection')
+  if (NETWORK_CODES.has(code) || code.startsWith('ERR_INTERNET') || code.startsWith('ERR_NETWORK') || code.startsWith('ERR_CONNECTION') || code.startsWith('ERR_NAME_NOT_RESOLVED') || /net::ERR_/.test(message)) return projectDomainProblem('update', 'connection')
+  return projectDomainProblem('update', 'unknown')
 }
 
 const INTERRUPTED_CODES = new Set(['ECONNRESET', 'EPIPE', 'ERR_CONNECTION_RESET', 'ERR_CONNECTION_CLOSED', 'ERR_CONNECTION_ABORTED', 'ERR_EMPTY_RESPONSE'])
 
 /** 给界面选话术用：没连上网（offline）/ 连接中途断了（interrupted）/ 其他。和上报用的 classifyUpdateError 各管各的。 */
 export function describeUpdateFailure(error: unknown): 'offline' | 'interrupted' | 'other' {
-  if (classifyUpdateError(error) !== 'network') return 'other'
+  if (classifyUpdateError(error).class !== 'network') return 'other'
   const err = (error ?? {}) as { code?: unknown; message?: unknown }
   const code = typeof err.code === 'string' ? err.code : ''
   const message = typeof err.message === 'string' ? err.message : ''

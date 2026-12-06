@@ -50,7 +50,7 @@ export type UpdateReminderStore = {
  * 启动时调用一次：当前版本比上次运行的新 → 生成「已更新」卡（说明取同意更新时记下的那份，
  * 没记（比如 Mac 用户自己在官网下的）就只有版本号）；然后把「上次运行版本」推到当前版本。
  */
-export function openUpdateReminderStore(currentVersion: string, filePath: string = path.join(getSettingsRoot(), FILE_NAME)): UpdateReminderStore {
+export function openUpdateReminderStore(currentVersion: string, filePath: string = path.join(getSettingsRoot(), FILE_NAME), onUpgrade?: () => void): UpdateReminderStore {
   const loaded = readConfigFileOrDefault<Persisted>(filePath, () => EMPTY, isPersisted);
   let data: Persisted = { ...EMPTY, ...loaded, dismissedBanners: [...(loaded.dismissedBanners ?? [])] };
 
@@ -77,6 +77,7 @@ export function openUpdateReminderStore(currentVersion: string, filePath: string
       lastRunVersion: currentVersion,
     };
     save();
+    onUpgrade?.();
   } else if (!data.lastRunVersion) {
     data = { ...data, lastRunVersion: currentVersion };
     save();

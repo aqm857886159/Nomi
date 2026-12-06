@@ -1,5 +1,7 @@
 // 素材域 IPC 注册器（2026-07-22 素材面收敛时从 main.ts 抽出,R9 巨壳门岗）：
 // 文件夹读写 + 本地文件导入 + 素材下载 + 自动另存/设置（集中设置页「文件与保存」）。
+import { projectDomainProblem } from '../shared/observability/errorTaxonomy'
+import { recordTaskSettlement } from '../telemetry/taskSettlement'
 import { app, clipboard, dialog, ipcMain } from "electron";
 import path from "node:path";
 import { assertTrustedSender, assertTrustedUiSender } from "../ipcSenderGuard";
@@ -39,6 +41,22 @@ function runImport<T>(
   return imports.run(sender, "", assertCurrent, async (signal) => ({ result: await work(signal) }));
 }
 
+async function observeAssetImport<T>(work: () => Promise<T>): Promise<T> {
+  const startedAt = Date.now();
+  try {
+    const result = await work();
+    recordTaskSettlement('asset.import', Date.now() - startedAt, { result: 'success' });
+    return result;
+  } catch (error) {
+    recordTaskSettlement('asset.import', Date.now() - startedAt, () => {
+      const { code } = surfacePortFailure(error);
+      if (code === 'capability_cancelled' || (error instanceof Error && error.name === 'AssetImportCancelledError')) return { result: 'cancelled' };
+      return { result: 'failure', ...projectDomainProblem('mcp', code) };
+    });
+    throw error;
+  }
+}
+
 async function importAssetResult(
   payload: unknown,
   capture: () => (() => void) | undefined,
@@ -46,23 +64,20 @@ async function importAssetResult(
   imports: IpcRequestRegistry,
   sender: IpcRequestSender,
 ): Promise<AssetImportResult<unknown>> {
-  let assertCurrent: (() => void) | undefined;
-  try { assertCurrent = capture(); } catch (error) { return importFailure(error); }
   const { importLocalFile, MediaImportRejectedError, AssetImportCancelledError } = await import('./localFileImport');
   try {
-    // 渲染层载荷不过类型系统：importLocalFile 入口在运行时拒生成产物（这扇门只收用户文件）。
-    const done = await runImport(imports, sender, assertCurrent, (signal) => importLocalFile(payload as LocalFileImportPayload, {
-      allowSourcePath,
-      assertCurrent,
-      signal,
-    }));
-    if (!done) {
-      // 停下了：既不是成功也不是普通失败，不发布资产。项目会话失效的话照旧抛 project_binding_stale（下面的 catch
-      // 收成同样的失败回执）；否则（窗口没了 / 退出）就是「已取消」。
+    const asset = await observeAssetImport(async () => {
+      const assertCurrent = capture();
+      const done = await runImport(imports, sender, assertCurrent, (signal) => importLocalFile(payload as LocalFileImportPayload, {
+        allowSourcePath,
+        assertCurrent,
+        signal,
+      }));
+      if (done) return done.result;
       assertCurrent?.();
-      return importFailure(new AssetImportCancelledError());
-    }
-    return { ok: true, asset: done.result };
+      throw new AssetImportCancelledError();
+    });
+    return { ok: true, asset };
   } catch (error) {
     return importFailure(error, error instanceof MediaImportRejectedError ? error.rejection.reason : 'import-failed');
   }
@@ -144,14 +159,16 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
   // 不再另有一份只收图片的窄实现（2026-09-14 删 localFileCopy.ts）。
   ipcMain.handle("nomi:assets:copy-files", async (event, payload) => {
     assertTrustedSender(event);
-    const parsed = parseCopyFilesPayload(payload);
-    if (!parsed) throw new Error("projectId and paths are required");
-    const { importLocalFilePaths } = await import("./localFileCopy");
-    const { AssetImportCancelledError } = await import("./localFileImport");
-    const done = await runImport(imports, event.sender, undefined, (signal) => importLocalFilePaths(parsed.projectId, parsed.paths, "asset-library", { signal }));
-    // 停下 → invoke 被拒（渲染层的约定），不是一份空的成功结果。
-    if (!done) throw new AssetImportCancelledError();
-    return done.result;
+    return observeAssetImport(async () => {
+      const parsed = parseCopyFilesPayload(payload);
+      if (!parsed) throw new Error("projectId and paths are required");
+      const { importLocalFilePaths } = await import("./localFileCopy");
+      const { AssetImportCancelledError } = await import("./localFileImport");
+      const done = await runImport(imports, event.sender, undefined, (signal) => importLocalFilePaths(parsed.projectId, parsed.paths, "asset-library", { signal }));
+      // 停下 → invoke 被拒（渲染层的约定），不是一份空的成功结果。
+      if (!done) throw new AssetImportCancelledError();
+      return done.result;
+    });
   });
   // 本机视频解码能力：渲染层探一次送进来，决定导入要不要转码（原来是 hardcode 白名单在猜）。
   ipcMain.handle("nomi:assets:report-video-codecs", async (event, payload) => {
@@ -197,9 +214,12 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
   ipcMain.handle("nomi:assets:import-remote-url", async (event, payload): Promise<AssetImportResult<unknown>> => {
     assertTrustedSender(event);
     try {
-      const assertCurrent = captureInteraction(event, payload);
-      // 渲染层载荷不可信：expectedKind 由 importRemoteAsset 自己再读一遍，生成产物说不清就拒；来源事实不读渲染层载荷。
-      return { ok: true, asset: await importRemoteAsset(payload, { assertCurrent, untrustedRendererIpc: true }) };
+      const asset = await observeAssetImport(async () => {
+        const assertCurrent = captureInteraction(event, payload);
+        // 渲染层载荷不可信：expectedKind 由 importRemoteAsset 自己再读一遍，生成产物说不清就拒；来源事实不读渲染层载荷。
+        return importRemoteAsset(payload, { assertCurrent, untrustedRendererIpc: true });
+      });
+      return { ok: true, asset };
     } catch (error) { return importFailure(error); }
   });
   // 懒自愈也是导入转码那扇门：跟着发起窗口和应用退出走，同一个排空等它真停。

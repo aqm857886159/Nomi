@@ -1,0 +1,25 @@
+{
+  "name": "诊断、反馈及 Agent 轨迹的凭据与个人信息脱敏",
+  "subject": "privacy.redaction",
+  "lifecycle": "projection",
+  "authority_kind": "projection",
+  "trust_domain": "shared",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": { "path": "electron/shared/redaction/redactKernel.ts", "symbol": "redactKernel" },
+  "write_api": [
+    { "path": "electron/shared/redaction/redactKernel.ts", "symbol": "redactKernel" },
+    { "path": "electron/shared/redaction/redactKernel.ts", "symbol": "redactDeep" },
+    { "path": "electron/shared/redaction/redactKernel.ts", "symbol": "isSecretFieldName" },
+    { "path": "electron/shared/redaction/redactKernel.ts", "symbol": "secretRanges" }
+  ],
+  "forbidden_derivations": [
+    { "symbol": "scrubCredential", "kind": "definition", "why": "连接凭据的已知值由共享核抹除，递归对象共用 redactDeep。" },
+    { "symbol": "redactRequestValue", "kind": "definition", "why": "事件与请求预览共用同一对象遍历。" },
+    { "symbol": "requestSecretVariants", "kind": "definition", "why": "已知凭据的编码形态在 shared/redaction 中生成一次。" }
+  ],
+  "parity_test": "electron/shared/redaction/redactKernel.test.ts",
+  "allowed_consumers": [],
+  "since": "2026-12-07",
+  "notes": "文本的凭据、邮箱、手机号、本机路径与地址形状规则在同一纯函数中执行。调用方按用途选择保留的结构和长度，轨迹在主进程与 Worker 复用相同默认规则。"
+}

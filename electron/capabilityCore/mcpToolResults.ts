@@ -1,3 +1,4 @@
+import { isSecretFieldName, redactKernel } from '../shared/redaction/redactKernel';
 // 工具结果收口（A2 结果重写 + A6 错误契约 · plan 2026-08-11-mcp-conversation-native-p0）。
 //
 // 这里产出的 text 是「模型转述的原材料」= 用户在 CLI 里真正读到的内容（R15 可见文字）：
@@ -291,7 +292,7 @@ function safeArtifactValue(value: unknown, key = ""): unknown {
   if (value && typeof value === "object") {
     const out: Record<string, unknown> = {};
     for (const [childKey, childValue] of Object.entries(value as Record<string, unknown>)) {
-      if (/api.?key|secret|authorization|provider.?url|private.?url|access.?token/i.test(childKey)) continue;
+      if (isSecretFieldName(childKey) || /provider.?url|private.?url/i.test(childKey)) continue;
       out[childKey] = safeArtifactValue(childValue, childKey);
     }
     return out;
@@ -304,7 +305,7 @@ function safeArtifactValue(value: unknown, key = ""): unknown {
     return "[redacted]";
   if (typeof value === "string" && /^https?:\/\//i.test(value) && /provider|vendor|source/i.test(key))
     return "[redacted]";
-  return value;
+  return typeof value === "string" ? redactKernel(value, { urls: 'local', mask: '[redacted]' }) : value;
 }
 
 /** Final redaction seam shared by tool results and the versioned artifact resource reader. */
