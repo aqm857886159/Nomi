@@ -5,6 +5,7 @@
 //   · check:pr-judgement 的 `perf-scenario` 证据行（scripts/pr-judgement-lib.mjs）调 parsePerfEvidence + scenarioIds。
 // 不自写剖析器：量具是现有的 Playwright + CDP + PerformanceObserver 脚本（DRIVERS 里列的那几个），本模块只管登记、跑、读、比。
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 
 import { approvalCommand, sha256Of } from './lib/coordApprovals.mjs'
@@ -39,6 +40,25 @@ export const RAW_MATCH_TOLERANCE = 0.11
 const ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 const isNumber = (value) => typeof value === 'number' && Number.isFinite(value)
+
+const normalizeMachine = (value) => typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : ''
+
+export function formatPerfMachine({ platform, arch, cpu, logicalCpus, totalMemoryGB }) {
+  if (!platform || !arch || !normalizeMachine(cpu) || !Number.isInteger(logicalCpus) || logicalCpus < 1 || !isNumber(totalMemoryGB) || totalMemoryGB <= 0) return ''
+  return normalizeMachine(`${platform} ${arch} ${cpu} x${logicalCpus} / ${Math.round(totalMemoryGB)}GB`)
+}
+
+export function currentPerfMachine() {
+  const cpus = os.cpus()
+  return formatPerfMachine({ platform: os.platform(), arch: os.arch(), cpu: cpus[0]?.model, logicalCpus: cpus.length, totalMemoryGB: os.totalmem() / 2 ** 30 })
+}
+
+export function samePerfMachine(currentMachine, baselineMachine) {
+  const machine = normalizeMachine(currentMachine)
+  return Boolean(machine && machine === normalizeMachine(baselineMachine))
+}
+
+export const NO_SAME_MACHINE_BASELINE = 'no-same-machine-baseline'
 
 // ── 量具适配：登记表的 script 只能是这里列出的现有量具（新量具要先在这里写读结果的适配）──────────────────────
 // buildArgs(args, { runs, label }) → node 的参数；resultFile(label) → 量具写出的结果文件（相对仓库根）；
@@ -341,7 +361,7 @@ export function pinScenarioPolicy(known, approvals) {
  *   budget 是正数；baseline 的 median / p95 / runs 是数字，runs ≥ MIN_RUNS，machine / date / commit 齐全。
  * exists(relPath) → boolean。返回错误行数组，空 = 通过。
  */
-export function validateScenarios(entries, { exists, skipBaseline = false }) {
+export function validateScenarios(entries, { exists, baselineMode = 'required' }) {
   const errors = []
   const seen = new Map()
   for (const { file, data, parseError } of entries) {
@@ -391,11 +411,14 @@ export function validateScenarios(entries, { exists, skipBaseline = false }) {
       if (debt !== undefined) fail('待测场景还没有基线，不能登记欠账')
     }
     const baseline = data.baseline
-    if (pending) { /* 待测：不要求基线 */ } else if (skipBaseline) { /* 新场景第一次量基线：--smoke / --update-baseline 时不要求已有基线 */ } else if (!baseline || typeof baseline !== 'object') fail('缺 baseline（先跑 pnpm run perf:scenarios --id <id> --update-baseline）')
+    if (pending || baselineMode === 'skip') continue
+    if (baselineMode === 'if-present' && baseline == null) continue
+    if (!baseline || typeof baseline !== 'object') fail('缺 baseline（先跑 pnpm run perf:scenarios --id <id> --update-baseline）')
     else {
       for (const key of ['median', 'p95']) if (!isNumber(baseline[key])) fail(`baseline.${key} 必须是数字`)
       if (!isNumber(baseline.runs) || baseline.runs < MIN_RUNS) fail(`baseline.runs 必须是数字且 ≥ ${MIN_RUNS}`)
-      for (const key of ['machine', 'date', 'commit']) if (typeof baseline[key] !== 'string' || !baseline[key].trim()) fail(`baseline.${key} 不能空`)
+      const metadata = baselineMode === 'required' ? ['machine', 'date', 'commit'] : ['date', 'commit']
+      for (const key of metadata) if (typeof baseline[key] !== 'string' || !baseline[key].trim()) fail(`baseline.${key} 不能空`)
       // 超预算必须登记欠账（写清谁修），达标了必须把欠账删掉：登记表里的「超没超」和基线永远对得上。
       const statKey = statisticOf(data)
       const statLabel = statKey === 'p95' ? 'p95' : '中位数'
@@ -434,28 +457,31 @@ export function p95LimitOf(scenario) {
 
 /**
  * 对照预算与基线：主预算按场景声明的统计层级比（默认中位数，声明 p95 就比 p95）；超预算 = over-budget；
- * 同一层级比基线差 >20% = regression；response 类另判 p95 尾部预算（p95LimitOf）；否则 ok。基线噪声大时只提示，不当失败。
+ * 只有同机才判欠账和相对变化，缺同机基线只报 no-same-machine-baseline。同机同层级比基线差 >20% = regression；response 类另判 p95 尾部预算（p95LimitOf）；否则 ok。基线噪声大时只提示，不当失败。
  */
-export function judge(scenario, stats) {
+export function judge(scenario, stats, currentMachine) {
   const key = statisticOf(scenario)
   const label = key === 'p95' ? 'p95' : '中位数'
   const value = stats[key]
   if (!isNumber(value)) return { status: 'no-data', note: '没采到数据' }
-  const base = scenario.baseline?.[key]
+  const sameMachine = samePerfMachine(currentMachine, scenario.baseline?.machine)
+  const base = sameMachine ? scenario.baseline[key] : undefined
+  const budgetFailure = (note) => sameMachine ? { status: 'over-budget', note }
+    : { status: 'over-budget', baselineStatus: NO_SAME_MACHINE_BASELINE, note }
   if (value > scenario.budget) {
     // 登记了欠账的：超预算是已知的，不算失败；但比欠账基线又差了超过 REGRESSION_RATIO 照样红（棘轮）。
     if (scenario.budgetDebt && isNumber(base) && base > 0) {
       if (value > base * REGRESSION_RATIO) return { status: 'regression', note: `欠账场景又变差：${label} ${value} 比欠账基线 ${base} 差 ${Math.round((value / base - 1) * 100)}%（负责线 ${scenario.budgetDebt.owner}）` }
       return { status: 'known-debt', note: `已知超预算（预算 ${scenario.budget}，负责线 ${scenario.budgetDebt.owner}），没比欠账基线 ${base} 更差` }
     }
-    return { status: 'over-budget', note: `${label} ${value} > 预算 ${scenario.budget}` }
+    return budgetFailure(`${label} ${value} > 预算 ${scenario.budget}`)
   }
   const tail = scenario.budgetDebt ? null : p95LimitOf(scenario)
-  if (tail !== null && isNumber(stats.p95) && stats.p95 > tail) return { status: 'over-budget', note: `p95 ${stats.p95} > 适用的 p95 预算 ${tail}（${isNumber(scenario.p95Budget) ? '场景登记的 p95Budget' : `预算 ${scenario.budget} × ${P95_BUDGET_RATIO}`}）` }
+  if (tail !== null && isNumber(stats.p95) && stats.p95 > tail) return budgetFailure(`p95 ${stats.p95} > 适用的 p95 预算 ${tail}（${isNumber(scenario.p95Budget) ? '场景登记的 p95Budget' : `预算 ${scenario.budget} × ${P95_BUDGET_RATIO}`}）`)
   if (isNumber(base) && base > 0 && value > base * REGRESSION_RATIO) {
     return { status: scenario.baseline.noisy ? 'regression-noisy' : 'regression', note: `${label} ${value} 比基线 ${base} 差 ${Math.round((value / base - 1) * 100)}%${scenario.baseline.noisy ? '（基线标了有噪声，只提示）' : ''}` }
   }
-  return { status: 'ok', note: '' }
+  return { status: sameMachine ? 'ok' : NO_SAME_MACHINE_BASELINE, note: '' }
 }
 
 // ── PR 正文里的 perf-scenario 证据行 ──────────────────────────────────────────────────────────────────────────
@@ -492,9 +518,16 @@ function verifyAgainstRaw(scenario, id, claimed, text, readRaw) {
   for (const key of ['median', 'p95']) {
     if (Math.abs(claimed[key] - stats[key]) > RAW_MATCH_TOLERANCE) return fail(`正文写的${key === 'median' ? '中位数' : 'p95'} ${claimed[key]} 和原始结果的 ${stats[key]} 对不上：数字以原始结果为准`)
   }
-  const verdict = judge(scenario, { median: stats.median, p95: stats.p95 })
-  if (verdict.status === 'over-budget' || verdict.status === 'no-data' || (verdict.status === 'regression' && scenario.budgetDebt)) return fail(`「${id}」${verdict.note}`)
-  return { ok: true, id }
+  // Reports predating per-result identity recorded a single machine for the entire run.
+  return judgeEvidence(scenario, id, stats, Object.hasOwn(entry, 'machine') ? entry.machine : report.machine)
+}
+
+function judgeEvidence(scenario, id, stats, machine) {
+  const verdict = judge(scenario, stats, machine)
+  if (verdict.status === 'over-budget' || verdict.status === 'no-data' || (verdict.status === 'regression' && scenario.budgetDebt)) {
+    return { ok: false, id, reason: `「${id}」${verdict.note}${verdict.baselineStatus ? `（${verdict.baselineStatus}）` : ''}` }
+  }
+  return verdict.status === NO_SAME_MACHINE_BASELINE ? { ok: true, id, baselineStatus: verdict.status } : { ok: true, id }
 }
 
 /**
@@ -523,9 +556,7 @@ export function parsePerfEvidence(line, knownIds = null, byId = null, { strict =
     const claimedBudget = Number(budgetText)
     if (isNumber(scenario.budget) && claimedBudget !== scenario.budget) return { ok: false, id, reason: `「${id}」登记的预算是 ${scenario.budget}，证据行写的是 ${claimedBudget}：预算以登记表为准，要改先改登记表` }
     if (strict) return verifyAgainstRaw(scenario, id, claimed, text, readRaw)
-    const verdict = judge(scenario, { median: claimed.median })
-    // 预算内的场景只看预算（机器噪声不拦人）；欠账场景再加棘轮（regression 即「比欠账基线又差了」）。
-    if (verdict.status === 'over-budget' || (verdict.status === 'regression' && scenario.budgetDebt)) return { ok: false, id, reason: `「${id}」${verdict.note}` }
+    return judgeEvidence(scenario, id, claimed, undefined)
   }
   return { ok: true, id }
 }

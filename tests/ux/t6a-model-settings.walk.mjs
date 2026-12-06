@@ -1,4 +1,5 @@
 // ModelSurfaces S1, S1b and D2-2. All provider calls are redirected to a loopback fixture.
+import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -262,7 +263,7 @@ async function scenario(kind, locale = 'zh-CN', theme = 'light', width = 1280) {
         samples.push((await takeResponse(win)).ms)
         await back()
       }
-      fs.writeFileSync(perf.out, JSON.stringify({ runs, noisy: noisy || os.loadavg()[1] >= os.availableParallelism(), metrics: { response: samples } }) + '\n')
+      fs.writeFileSync(perf.out, JSON.stringify({ machine: currentPerfMachine(), runs, noisy: noisy || os.loadavg()[1] >= os.availableParallelism(), metrics: { response: samples } }) + '\n')
       return
     }
     if (kind === 'fresh') {

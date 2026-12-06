@@ -13,6 +13,7 @@
 //   · listFilterMs：素材库 1000 项过滤 = 一次扫描 + 1000 次查表（列表按 store 状态记忆，同一刻只扫一次）；
 //   · referencedFiles：量具自检（被引用的文件里抽 1000 个，必须全判有人用）。
 // 接口同 tests/perf/node-json-bench.mjs 的约定：--runs N --out 文件 → { runs, noisy, metrics: { 名字: number[] } }。
+import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -93,7 +94,7 @@ try {
 const report = {
   scope: `${NODES} nodes x ${VERSIONS} versions, 20x50x3 storyboard bindings, 500 timeline clips, 20 documents, 20 attachments; list of ${LIST}; real scan functions`,
   date: new Date().toISOString(),
-  machine: `${process.platform} ${process.arch} ${os.cpus()[0]?.model}`,
+  machine: currentPerfMachine(),
   node: process.version,
   noisy: loads.some((value) => value >= 10),
   loads,

@@ -12,12 +12,11 @@
 // 退出码：有场景超预算 / 退化（基线没标噪声）/ 没采到数据 = 1。夜跑接法见 docs/engineering/perf-scenarios.md。
 import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { sourceIdentity } from './package-build-stamp.mjs'
-import { DRIVERS, MIN_RUNS, SCENARIO_DIR, judge, loadScenarios, summarizeRuns, validateScenarios } from './perf-scenarios-lib.mjs'
+import { DRIVERS, MIN_RUNS, SCENARIO_DIR, currentPerfMachine, judge, loadScenarios, summarizeRuns, validateScenarios } from './perf-scenarios-lib.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const args = process.argv.slice(2)
@@ -25,8 +24,9 @@ const argValue = (name) => { const index = args.indexOf(name); return index >= 0
 const has = (name) => args.includes(name)
 
 const entries = loadScenarios(repoRoot)
-// 新场景第一次量基线：冒烟和写基线时允许还没有 baseline（门岗 check:perf-scenarios 仍然要求提交的登记表有基线）
-const problems = validateScenarios(entries, { exists: (rel) => fs.existsSync(path.join(repoRoot, rel)), skipBaseline: has('--smoke') || has('--update-baseline') || has('--measure-only') || has('--list') })
+// 结构门岗要求基线齐全。运行时即使缺基线或机器串，仍可实测并判预算。
+const baselineMode = ['--smoke', '--update-baseline', '--measure-only', '--list'].some(has) ? 'skip' : 'if-present'
+const problems = validateScenarios(entries, { exists: (rel) => fs.existsSync(path.join(repoRoot, rel)), baselineMode })
 if (problems.length) {
   console.error(`✖ 登记表不合格，先修（pnpm run check:perf-scenarios）：\n${problems.map((line) => `  · ${line}`).join('\n')}`)
   process.exit(1)
@@ -51,7 +51,7 @@ if (has('--measure-only') && updateBaseline) { console.error('✖ --measure-only
 if (!Number.isInteger(runs) || runs < (smoke ? 1 : MIN_RUNS)) { console.error(`✖ 每个场景至少跑 ${MIN_RUNS} 次取中位数和 p95（要冒烟请用 --smoke）`); process.exit(1) }
 
 const git = (...gitArgs) => { try { return execFileSync('git', gitArgs, { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() } catch { return 'unknown' } }
-const machine = `${os.platform()} ${os.arch()} ${os.cpus()[0]?.model?.trim() ?? 'cpu'} x${os.cpus().length} / ${Math.round(os.totalmem() / 2 ** 30)}GB`
+const machine = currentPerfMachine()
 // 结果要能对回「到底量的是哪棵树」（V-plibrary F5）：完整 HEAD、工作树是否有未提交改动、构建戳用的源码树 id（和 dist 核戳同一口径）。
 const dirtyFiles = git('status', '--porcelain')
 const report = { machine, commit: git('rev-parse', '--short', 'HEAD'), head: git('rev-parse', 'HEAD'), dirty: dirtyFiles === 'unknown' ? 'unknown' : dirtyFiles.length > 0, sourceTree: (() => { try { return sourceIdentity(repoRoot).tree } catch { return 'unknown' } })(), date: new Date().toISOString().slice(0, 10), runs, results: [] }
@@ -60,7 +60,7 @@ for (const scenario of picked) {
   // 待测场景（measurement.state = pending）：整表跑时跳过、说清还差什么；点名 --id 时照跑（量完写基线就转成已测）。
   if (scenario.measurement?.state === 'pending' && !wanted) {
     console.log(`\n⏸ ${scenario.id}：待测，跳过（${scenario.measurement.reason}）`)
-    report.results.push({ id: scenario.id, metrics: { [scenario.metrics[0]]: summarizeRuns([]) }, budget: scenario.budget, verdict: { status: 'pending', note: scenario.measurement.reason } })
+    report.results.push({ id: scenario.id, machine, metrics: { [scenario.metrics[0]]: summarizeRuns([]) }, budget: scenario.budget, verdict: { status: 'pending', note: scenario.measurement.reason } })
     continue
   }
   const driver = DRIVERS[scenario.script]
@@ -76,8 +76,8 @@ for (const scenario of picked) {
   fs.rmSync(resultPath, { force: true })
   const stats = Object.fromEntries(scenario.metrics.map((metric) => [metric, summarizeRuns(values[metric] ?? [])]))
   const primary = stats[scenario.metrics[0]]
-  const verdict = smoke ? { status: primary.runs ? 'smoke-ok' : 'no-data', note: '冒烟：不判预算' } : judge(scenario, primary)
-  report.results.push({ id: scenario.id, metrics: stats, samples: values, budget: scenario.budget, baseline: scenario.baseline, verdict })
+  const verdict = smoke ? { status: primary.runs ? 'smoke-ok' : 'no-data', note: '冒烟：不判预算' } : judge(scenario, primary, machine)
+  report.results.push({ id: scenario.id, machine, metrics: stats, samples: values, budget: scenario.budget, baseline: scenario.baseline, verdict })
 }
 
 console.log(`\n机器：${machine}　提交：${report.commit}`)
@@ -86,7 +86,7 @@ console.log('|---|---|---:|---:|---:|---:|---|---|')
 for (const result of report.results) {
   const [first, ...rest] = Object.entries(result.metrics)
   const baseline = result.baseline ? `${result.baseline.median}/${result.baseline.p95}${result.baseline.noisy ? '（噪声）' : ''}` : '（无）'
-  console.log(`| ${result.id} | ${first[0]} | ${first[1].runs} | ${first[1].median ?? '-'} | ${first[1].p95 ?? '-'} | ${result.budget} | ${baseline} | ${result.verdict.status}${result.verdict.note ? `：${result.verdict.note}` : ''} |`)
+  console.log(`| ${result.id} | ${first[0]} | ${first[1].runs} | ${first[1].median ?? '-'} | ${first[1].p95 ?? '-'} | ${result.budget} | ${baseline} | ${[result.verdict.status, result.verdict.baselineStatus].filter(Boolean).join(' / ')}${result.verdict.note ? `：${result.verdict.note}` : ''} |`)
   for (const [metric, stat] of rest) console.log(`| | ${metric}（只看） | ${stat.runs} | ${stat.median ?? '-'} | ${stat.p95 ?? '-'} | | | |`)
 }
 
@@ -94,10 +94,11 @@ if (updateBaseline) {
   for (const result of report.results) {
     const primary = result.metrics[Object.keys(result.metrics)[0]]
     if (!primary.runs || primary.runs < MIN_RUNS) { console.error(`✖ ${result.id} 采样不足 ${MIN_RUNS} 次，不写基线`); process.exitCode = 1; continue }
+    if (!result.machine) { console.error(`✖ ${result.id} 缺机器信息，不写基线`); process.exitCode = 1; continue }
     const file = path.join(repoRoot, SCENARIO_DIR, `${result.id}.json`)
     const data = JSON.parse(fs.readFileSync(file, 'utf8'))
     delete data.measurement
-    data.baseline = { median: primary.median, p95: primary.p95, runs: primary.runs, machine, date: report.date, commit: report.commit, ...(has('--noisy') ? { noisy: true } : {}) }
+    data.baseline = { median: primary.median, p95: primary.p95, runs: primary.runs, machine: result.machine, date: report.date, commit: report.commit, ...(has('--noisy') ? { noisy: true } : {}) }
     fs.writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`)
     console.log(`已写基线：${path.relative(repoRoot, file)}${has('--noisy') ? '（标了 noisy）' : ''}`)
   }

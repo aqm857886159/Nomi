@@ -9,6 +9,7 @@
 //   · landingReceiptRereads：落地段里回执为算哈希整读产物文件的次数；
 //   · landingSyncWork（主指标）= 上面三个之和，硬预算 0；landingMainStallMaxMs：落地段主进程事件循环延迟最大值（毫秒，只作参考）。
 // 用法：node tests/perf/gen-landing-bench.mjs --runs 3 --out <结果.json> [--conc 8] [--scale I60]
+import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
 import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
@@ -87,6 +88,7 @@ fs.writeFileSync(catalogFile, JSON.stringify(catalog))
 const fixture = createCanvasPerformanceFixture({ projectsDir, scale, withProjectIdentity: true })
 
 const metrics = { landingSyncWork: [], landingDirManifestReads: [], landingSyncIpcCalls: [], landingReceiptRereads: [], landingMainStallMaxMs: [] }
+const machine = currentPerfMachine()
 const samples = []
 let failure
 let app
@@ -162,7 +164,7 @@ try {
     metrics.landingMainStallMaxMs.push(landing.mainStallMaxMs)
     // 项目文件多大（老项目会更大；落地段里每多读它一次就多一份这么大的同步解析）。
     const projectFileBytes = fs.statSync(path.join(fixture.projectRoot, '.nomi', 'project.json')).size
-    samples.push({ run, load1: load(), cards: newNodeIds.length, landedMs, projectFileBytes, submit, landing })
+    samples.push({ machine, run, load1: load(), cards: newNodeIds.length, landedMs, projectFileBytes, submit, landing })
     loads.push(load())
     console.log(`[gen-landing] run ${run} load=${load()} landed=${landedMs}ms dirReads=${landing.dirManifestReads} (manifestReads ${landing.manifestReads}) syncIpc=${syncIpcCalls} ${JSON.stringify({ ...submit.syncIpc, ...landing.syncIpc })} receiptRereads=${landing.receiptRereads} projectFile=${projectFileBytes}B mainStallMax=${landing.mainStallMaxMs}ms submitStallMax=${submit.mainStallMaxMs}ms`)
     await sleep(800)
@@ -178,7 +180,7 @@ try {
 const report = {
   scope: `${scale} canvas, ${conc} image cards generated one by one then released together; ${mediaBytes.length} byte 4096x4096 PNG from a loopback upstream; real Electron main process`,
   date: new Date().toISOString(),
-  machine: `${process.platform} ${process.arch} ${os.cpus()[0]?.model} x${os.cpus().length} / ${Math.round(os.totalmem() / 1024 ** 3)}GB`,
+  machine,
   node: process.version,
   // 三个计数是确定性的，与负载无关；毫秒受负载影响，load1 ≥ 10 记为有噪声。
   noisy: loads.some((value) => value >= 10),

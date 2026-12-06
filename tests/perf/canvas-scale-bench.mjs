@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 /**
  * 画布「东西多了就卡」的规模基准（2026-09-12）。
@@ -781,7 +782,8 @@ async function collectProfile(cdp, fn) {
 
 async function main() {
   fs.mkdirSync(path.dirname(outPath), { recursive: true })
-  const machine = {
+  const machine = currentPerfMachine()
+  const machineDetails = {
     platform: process.platform,
     arch: process.arch,
     cpus: os.cpus().length,
@@ -835,7 +837,7 @@ async function main() {
           name: `canvas-scale-${scale}`,
           projectsDir,
           timeout: 120_000,
-          viewportSize: machine.viewport,
+          viewportSize: machineDetails.viewport,
           settleMs: 1200,
           ...(extra.settingsDir ? { settingsDir: extra.settingsDir } : {}),
           // 夹具要按这一份 userData 加密供应商钥匙（safeStorage）时，App 必须用同一份（付费卡那两条）。
@@ -867,7 +869,7 @@ async function main() {
           // 走查仪表在 waitForFunction 后截一张图，Page.captureScreenshot 收尾时把 Playwright 那路的覆盖（比例 1）又盖回来；
           // 同一路再发一遍同样的参数 Chromium 当没变，所以先清再盖。
           await dprSession.send('Emulation.clearDeviceMetricsOverride')
-          await dprSession.send('Emulation.setDeviceMetricsOverride', { width: machine.viewport.width, height: machine.viewport.height, deviceScaleFactor: Number(forcedDpr), mobile: false })
+          await dprSession.send('Emulation.setDeviceMetricsOverride', { width: machineDetails.viewport.width, height: machineDetails.viewport.height, deviceScaleFactor: Number(forcedDpr), mobile: false })
           await sleep(page, 300)
           const applied = await page.evaluate(() => devicePixelRatio)
           if (Math.abs(applied - Number(forcedDpr)) > 0.01) throw new Error(`--dpr ${forcedDpr} 没进页面：devicePixelRatio=${applied}`)
@@ -919,7 +921,7 @@ async function main() {
           if (!summary) { console.log(`  [${scenario}] run${runIndex} 没有采到帧`); continue }
           if (tileCounter) Object.assign(summary, { tileOomLines: tileCounter.at.length - tileBefore, layers: await countLayers(page).catch(() => null) })
           // profile 腿自己会抬高 script 时间（采样器开销），所以它的 CDP 差值不进中位数样本。
-          Object.assign(summary, { loadAvg1: Math.round(os.loadavg()[0] * 10) / 10 })
+          Object.assign(summary, { machine, loadAvg1: Math.round(os.loadavg()[0] * 10) / 10 })
           if (!wantProfile) Object.assign(summary, { cdpScriptMs: cdpDelta?.scriptMs ?? null, cdpStyleMs: cdpDelta?.styleMs ?? null, cdpLayoutMs: cdpDelta?.layoutMs ?? null, cdpTaskMs: cdpDelta?.taskMs ?? null, cdpLayoutCount: cdpDelta?.layoutCount ?? null, cdpStyleCount: cdpDelta?.styleCount ?? null, jsHeapMb: cdpDelta?.jsHeapMb ?? null })
           // 工作台场景多出来的数：响应（操作 → 界面到位）与主进程往返；只看的诊断数原样带进样本。
           for (const key of SCENARIO_SAMPLE_KEYS) if (scenarioResult[key] !== undefined) summary[key] = scenarioResult[key]
@@ -949,7 +951,7 @@ async function main() {
       if (samples.length) {
         const pick = (key) => median(samples.map((sample) => sample[key]))
         results.push({
-          scale, scenario,
+          machine, scale, scenario,
           nodes: fixture.summary.nodes,
           edges: fixture.summary.edges,
           ...meta,
@@ -983,9 +985,9 @@ async function main() {
           profileTop,
         })
       } else {
-        results.push({ scale, scenario, nodes: fixture.summary.nodes, edges: fixture.summary.edges, runs: 0, skipped: true, error: launchError })
+        results.push({ machine, scale, scenario, nodes: fixture.summary.nodes, edges: fixture.summary.edges, runs: 0, skipped: true, error: launchError })
       }
-      fs.writeFileSync(outPath, JSON.stringify({ label, machine, generatedAt: new Date().toISOString(), scales, scenarios, runs, results }, null, 2))
+      fs.writeFileSync(outPath, JSON.stringify({ label, machine, machineDetails, generatedAt: new Date().toISOString(), scales, scenarios, runs, results }, null, 2))
     }
   }
   console.log(`\n结果写入 ${outPath}`)

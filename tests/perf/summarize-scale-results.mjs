@@ -31,7 +31,7 @@ const profiles = []
 let machine = null
 for (const file of files) {
   const payload = JSON.parse(fs.readFileSync(file, 'utf8'))
-  machine = machine || payload.machine
+  machine = machine || payload.machineDetails || payload.machine
   for (const row of payload.results) {
     if (row.skipped) continue
     if (Array.isArray(row.profileTop) && row.profileTop.length) {

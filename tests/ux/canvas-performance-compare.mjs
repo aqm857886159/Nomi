@@ -2,6 +2,7 @@
 // Usage: node tests/ux/canvas-performance-compare.mjs baseline.json candidate.json
 import fs from 'node:fs'
 import path from 'node:path'
+import { formatPerfMachine, samePerfMachine, NO_SAME_MACHINE_BASELINE } from '../../scripts/perf-scenarios-lib.mjs'
 
 const args = process.argv.slice(2)
 const positional = args.filter((arg) => !arg.startsWith('-'))
@@ -20,6 +21,15 @@ const outputPath = argValue('--output')
 const readResult = (file) => JSON.parse(fs.readFileSync(path.resolve(file), 'utf8'))
 const baseline = readResult(positional[0])
 const candidate = readResult(positional[1])
+
+// Older canvas reports stored CPU/RAM inside machine and OS/arch beside it.
+function recordedMachine(report) {
+  if (typeof report.machine === 'string') return report.machine
+  return formatPerfMachine({ platform: report.platform, arch: report.arch, ...report.machine })
+}
+const baselineMachine = recordedMachine(baseline)
+const candidateMachine = recordedMachine(candidate)
+const comparable = samePerfMachine(candidateMachine, baselineMachine)
 
 const METRICS = {
   coldFirstCanvasMs: { field: 'median', direction: 'lower', absoluteNoise: 50 },
@@ -52,6 +62,7 @@ for (const [scenario, baseSummary] of Object.entries(baseline.summary || {})) {
     missingScenarios.push(scenario)
     continue
   }
+  if (!comparable) continue
   for (const [metric, config] of Object.entries(METRICS)) {
     const before = baseSummary.metrics?.[metric]?.[config.field]
     const after = nextSummary.metrics?.[metric]?.[config.field]
@@ -94,8 +105,9 @@ const regressions = comparisons.filter((item) => item.classification === 'regres
 const advisoryRegressions = comparisons.filter((item) => item.classification === 'advisory-regression')
 const improvements = comparisons.filter((item) => item.classification === 'improvement')
 const report = {
-  baseline: { label: baseline.label, commit: baseline.commit },
-  candidate: { label: candidate.label, commit: candidate.commit },
+  baseline: { label: baseline.label, machine: baselineMachine, commit: baseline.commit },
+  candidate: { label: candidate.label, machine: candidateMachine, commit: candidate.commit },
+  ...(!comparable && { baselineStatus: NO_SAME_MACHINE_BASELINE }),
   thresholds: { maxRegression, noiseFloor },
   pass:
     missingScenarios.length === 0 &&
@@ -112,6 +124,7 @@ const report = {
 }
 
 console.log(`Canvas performance: ${baseline.label} -> ${candidate.label}`)
+if (!comparable) console.log(NO_SAME_MACHINE_BASELINE)
 for (const item of comparisons.filter((entry) => entry.classification !== 'noise')) {
   console.log(`${item.classification.padEnd(11)} ${item.scenario} ${item.metric}.${item.statistic}: ${item.before} -> ${item.after} (${item.changePct}%)`)
 }

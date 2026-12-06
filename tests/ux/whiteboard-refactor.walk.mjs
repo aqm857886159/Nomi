@@ -1,4 +1,5 @@
 // Production Electron journey: original entrances, real photographed image, real gestures and persisted output.
+import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { launchNomiApp } from './_launchApp.mjs'
@@ -23,12 +24,13 @@ const label = argValue('--label')
 if (!Number.isInteger(repetitions) || repetitions < 1 || repetitions > 20) throw new Error('--runs must be an integer from 1 to 20')
 if (label && !/^[a-z0-9-]+$/.test(label)) throw new Error('--label must use lowercase letters, numbers and hyphens')
 const outputRoot = path.resolve('tests/ux/shots/whiteboard-refactor')
+const machine = currentPerfMachine()
 const samples = []
 for (let iteration = 0; iteration < repetitions; iteration++) {
   const output = label ? path.join(outputRoot, label, `run-${iteration + 1}`) : path.join(outputRoot, `${locale}-${dark ? 'dark' : 'light'}${performanceRun ? '-perf' : ''}`)
   samples.push(await runJourney(output))
 }
-if (label) fs.writeFileSync(path.join(outputRoot, label, 'report.json'), JSON.stringify({ samples }, null, 2))
+if (label) fs.writeFileSync(path.join(outputRoot, label, 'report.json'), JSON.stringify({ machine, samples }, null, 2))
 
 async function runJourney(output) {
 fs.mkdirSync(output, { recursive: true })
@@ -45,7 +47,7 @@ const run = await launchNomiApp({ name: `inline-whiteboard-${locale}`, projectsD
 const page = run.win
 const errors = []
 page.on('pageerror', error => errors.push(error.message))
-const evidence = { locale, dark, sampledWorkload: { nodes: nodes.length, offscreenNodes: performanceRun ? 30 : 0, activeEditors: 1, uniqueSourceImages: 1, sourceWidth: source.width, sourceHeight: source.height, sourceMode: source.mode }, workload: `${nodes.length} nodes (${performanceRun ? 30 : 0} offscreen), one active editor; ${source.mode} photograph`, checks: [], performance: null }
+const evidence = { machine, locale, dark, sampledWorkload: { nodes: nodes.length, offscreenNodes: performanceRun ? 30 : 0, activeEditors: 1, uniqueSourceImages: 1, sourceWidth: source.width, sourceHeight: source.height, sourceMode: source.mode }, workload: `${nodes.length} nodes (${performanceRun ? 30 : 0} offscreen), one active editor; ${source.mode} photograph`, checks: [], performance: null }
 const check = (name, value) => { expect(value, name).toBeTruthy(); evidence.checks.push(name); console.log(`✓ ${name}`) }
 const action = name => page.locator(`[data-toolbar-action="whiteboard-${name}"]`)
 const editor = page.locator('[data-nomi-inline-whiteboard="true"]')

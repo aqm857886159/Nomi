@@ -6,8 +6,9 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
+import { createGateMutationHarness } from './gate-mutation-harness.mjs'
 import { makeTempDir } from './_test-temp.mjs'
-import { DRIVERS, judge, knownScenarios, loadScenarios, parsePerfEvidence, quantile, scenarioIds, summarizeRuns, validateScenarios } from './perf-scenarios-lib.mjs'
+import { DRIVERS, currentPerfMachine, judge, knownScenarios, loadScenarios, parsePerfEvidence, quantile, scenarioIds, summarizeRuns, validateScenarios } from './perf-scenarios-lib.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '..')
@@ -124,13 +125,104 @@ test('统计：中位数与 p95 同 project-open-stages 的线性插值口径', 
   assert.equal(quantile([], 0.5), null)
 })
 
+const mac16 = 'darwin arm64 Apple M5 x10 / 16GB'
+const mac24 = 'darwin arm64 Apple M5 x10 / 24GB'
+const measured = goodScenario({ baseline: { ...goodScenario().baseline, machine: mac24 }, p95Budget: 48 })
+const crossMachineCase = '异机较慢只报缺同机基线，主预算和 p95 预算照判'
+
+test('同机较慢仍报 regression（忽略机器串中多余的空白）', () => {
+  assert.equal(judge(measured, { median: 25, p95: 30 }, mac24.replace('Apple M5', ' Apple   M5 ')).status, 'regression')
+})
+
+test(crossMachineCase, () => {
+  for (const median of [25, 10]) {
+    assert.equal(judge(measured, { median, p95: 30 }, mac16).status, 'no-same-machine-baseline')
+  }
+  for (const stats of [{ median: 34, p95: 36 }, { median: 25, p95: 50 }]) {
+    const verdict = judge(measured, stats, mac16)
+    assert.equal(verdict.status, 'over-budget')
+    assert.equal(verdict.baselineStatus, 'no-same-machine-baseline')
+  }
+})
+
+test('缺机器信息或基线时只判预算，包括以 p95 作主预算的场景', () => {
+  for (const [baseline, machine] of [[undefined, mac16], [{ median: 20 }, mac16], [{ machine: ' ' }, ' '], [measured.baseline, undefined]]) {
+    assert.equal(judge({ ...measured, baseline }, { median: 25, p95: 30 }, machine).status, 'no-same-machine-baseline')
+  }
+  for (const baseline of [undefined, { ...measured.baseline, machine: undefined }]) {
+    const entries = [{ file: 'tests/perf/scenarios/sample-drag.json', data: { ...measured, baseline } }]
+    assert.deepEqual(validateScenarios(entries, { exists: () => true, baselineMode: 'if-present' }), [])
+    assert.match(validateScenarios(entries, { exists: () => true }).join(' '), /缺 baseline|baseline\.machine/)
+  }
+  const over = judge({ ...measured, budgetStatistic: 'p95' }, { median: 10, p95: 35 }, mac16)
+  assert.equal(over.status, 'over-budget')
+  assert.equal(over.baselineStatus, 'no-same-machine-baseline')
+})
+
+test('PR 重读采样机：旧报告沿用顶层身份，逐条记录决定能否引用欠账基线', () => {
+  const scenario = overBudget({ budgetDebt: debt })
+  const replay = (median, rowIdentity, reportMachine) => {
+    const record = { id: scenario.id, ...rowIdentity, metrics: { frameGapP95: { runs: 5, median, p95: median } } }
+    const line = `- perf-scenario：${scenario.id} 中位数 ${median} / p95 ${median} / 预算 33 / 原始结果 report.json`
+    return parsePerfEvidence(line, [scenario.id], new Map([[scenario.id, scenario]]), {
+      strict: true, readRaw: () => JSON.stringify({ machine: reportMachine, results: [record] }),
+    })
+  }
+  assert.equal(replay(45, {}, 'test').ok, true)
+  assert.match(replay(50, { machine: 'test' }, mac16).reason, /欠账场景又变差/)
+  for (const result of [replay(45, { machine: mac16 }, 'test'), replay(45, {}, undefined)]) {
+    assert.equal(result.ok, false)
+    assert.match(result.reason, /> 预算 33.*no-same-machine-baseline/)
+  }
+  assert.equal(replay(10, { machine: mac16 }, 'test').baselineStatus, 'no-same-machine-baseline')
+})
+
+test('独立画布比较器：同机旧报告仍可比，异机同时跳过进退判断并保留预算失败', () => {
+  const dir = makeTempDir('perf-machine-compare-')
+  const baseline = path.join(dir, 'before.json'), candidate = path.join(dir, 'after.json'), out = path.join(dir, 'compare.json')
+  const summary = (fps, ms, checks = []) => ({ drag: { metrics: { fps: { median: fps }, scriptDurationMs: { median: ms } }, verdict: { budgetChecks: checks } } })
+  fs.writeFileSync(baseline, JSON.stringify({ platform: 'darwin', arch: 'arm64', machine: { cpu: 'Apple M5', logicalCpus: 10, totalMemoryGB: 24 }, summary: summary(30, 80) }))
+  const compare = (machine, checks) => {
+    fs.writeFileSync(candidate, JSON.stringify({ machine, summary: summary(60, 160, checks) }))
+    const run = spawnSync(process.execPath, [path.join(repoRoot, 'tests/ux/canvas-performance-compare.mjs'), baseline, candidate, '--output', out], { encoding: 'utf8' })
+    return { status: run.status, report: JSON.parse(fs.readFileSync(out, 'utf8')) }
+  }
+  const same = compare(mac24)
+  assert.equal(same.status, 1)
+  assert.deepEqual(same.report.regressions.map(row => row.metric), ['scriptDurationMs'])
+  assert.deepEqual(same.report.improvements.map(row => row.metric), ['fps'])
+  const cross = compare(mac16)
+  assert.equal(cross.status, 0)
+  assert.equal(cross.report.baselineStatus, 'no-same-machine-baseline')
+  assert.deepEqual(cross.report.comparisons, [])
+  const over = compare(mac16, [{ pass: false }])
+  assert.equal(over.status, 1)
+  assert.equal(over.report.budgetFailures.length, 1)
+})
+
+test('移除同机比较会让异机用例在回退断言上变红', () => {
+  const gate = 'scripts/check-perf-scenarios.node-test.mjs'
+  const harness = createGateMutationHarness({ gate, shareDirs: ['tests', 'src', 'electron', 'docs'] })
+  const env = { ...process.env }
+  delete env.NODE_TEST_CONTEXT
+  const run = harness.withMutation([
+    ['scripts/perf-scenarios-lib.mjs', 'machine === normalizeMachine(baselineMachine)', 'true'],
+  ], () => spawnSync(process.execPath, ['--test', '--test-reporter=tap', '--test-name-pattern', crossMachineCase, gate], {
+    cwd: harness.copyRootForTests(), env, encoding: 'utf8',
+  }))
+  assert.equal(run.status, 1, run.stderr)
+  assert.match(run.stdout, new RegExp(`not ok \\d+ - ${crossMachineCase}`))
+  assert.match(run.stdout, /actual: 'regression'/)
+  assert.match(run.stdout, /expected: 'no-same-machine-baseline'/)
+})
+
 test('判定：超预算、退化 >20%、噪声基线只提示', () => {
   const scenario = goodScenario()
-  assert.equal(judge(scenario, { median: 40, p95: 50 }).status, 'over-budget')
-  assert.equal(judge(scenario, { median: 25, p95: 30 }).status, 'regression') // 比基线 20 差 25%
-  assert.equal(judge(scenario, { median: 22, p95: 30 }).status, 'ok')
-  assert.equal(judge(goodScenario({ baseline: { ...scenario.baseline, noisy: true } }), { median: 25, p95: 30 }).status, 'regression-noisy')
-  assert.equal(judge(scenario, { median: null, p95: null }).status, 'no-data')
+  assert.equal(judge(scenario, { median: 40, p95: 50 }, 'test').status, 'over-budget')
+  assert.equal(judge(scenario, { median: 25, p95: 30 }, 'test').status, 'regression') // 比基线 20 差 25%
+  assert.equal(judge(scenario, { median: 22, p95: 30 }, 'test').status, 'ok')
+  assert.equal(judge(goodScenario({ baseline: { ...scenario.baseline, noisy: true } }), { median: 25, p95: 30 }, 'test').status, 'regression-noisy')
+  assert.equal(judge(scenario, { median: null, p95: null }, 'test').status, 'no-data')
 })
 
 test('PR 证据行：格式、未验证不算通过、不适用要有理由、id 必须在登记表里', () => {
@@ -195,22 +287,22 @@ test('门岗：待测场景只许 proposed、不许有基线和欠账；量过�
 
 test('判定：欠账场景超预算是 known-debt（不算失败），比欠账基线又差 >20% 是 regression（棘轮）', () => {
   const scenario = overBudget({ budgetDebt: debt })
-  assert.equal(judge(scenario, { median: 45, p95: 50 }).status, 'known-debt')
-  assert.equal(judge(scenario, { median: 49, p95: 55 }).status, 'regression') // 比欠账基线 40 差 22.5%
-  assert.equal(judge(scenario, { median: 30, p95: 32 }).status, 'ok') // 修到预算内
-  assert.equal(judge(overBudget(), { median: 45, p95: 50 }).status, 'over-budget') // 没登记欠账照旧红
+  assert.equal(judge(scenario, { median: 45, p95: 50 }, 'test').status, 'known-debt')
+  assert.equal(judge(scenario, { median: 49, p95: 55 }, 'test').status, 'regression') // 比欠账基线 40 差 22.5%
+  assert.equal(judge(scenario, { median: 30, p95: 32 }, 'test').status, 'ok') // 修到预算内
+  assert.equal(judge(overBudget(), { median: 45, p95: 50 }, 'test').status, 'over-budget') // 没登记欠账照旧红
 })
 
-test('PR 证据行核数字：预算以登记表为准；超预算红，欠账场景不比欠账基线更差就放行', () => {
+test('PR 证据行核数字：预算以登记表为准；正文没有机器串，超预算的欠账也必须红', () => {
   const byId = new Map([['sample-drag', goodScenario()], ['debt-drag', overBudget({ id: 'debt-drag', budgetDebt: debt })]])
   const known = [...byId.keys()]
-  assert.deepEqual(parsePerfEvidence('- perf-scenario：sample-drag 中位数 20 / p95 24 / 预算 33', known, byId), { ok: true, id: 'sample-drag' })
+  assert.deepEqual(parsePerfEvidence('- perf-scenario：sample-drag 中位数 20 / p95 24 / 预算 33', known, byId), { ok: true, id: 'sample-drag', baselineStatus: 'no-same-machine-baseline' })
   assert.match(parsePerfEvidence('- perf-scenario：sample-drag 中位数 20 / p95 24 / 预算 50', known, byId).reason, /登记的预算是 33/)
   assert.match(parsePerfEvidence('- perf-scenario：sample-drag 中位数 40 / p95 44 / 预算 33', known, byId).reason, /> 预算 33/)
-  assert.deepEqual(parsePerfEvidence('- perf-scenario：debt-drag 中位数 44 / p95 46 / 预算 33', known, byId), { ok: true, id: 'debt-drag' })
-  assert.match(parsePerfEvidence('- perf-scenario：debt-drag 中位数 50 / p95 52 / 预算 33', known, byId).reason, /欠账场景又变差/)
+  assert.match(parsePerfEvidence('- perf-scenario：debt-drag 中位数 44 / p95 46 / 预算 33', known, byId).reason, /> 预算 33.*no-same-machine-baseline/)
+  assert.match(parsePerfEvidence('- perf-scenario：debt-drag 中位数 50 / p95 52 / 预算 33', known, byId).reason, /> 预算 33.*no-same-machine-baseline/)
   // 预算内的场景只看预算：比基线慢一点（机器噪声）不拦人。
-  assert.deepEqual(parsePerfEvidence('- perf-scenario：sample-drag 中位数 30 / p95 31 / 预算 33', known, byId), { ok: true, id: 'sample-drag' })
+  assert.deepEqual(parsePerfEvidence('- perf-scenario：sample-drag 中位数 30 / p95 31 / 预算 33', known, byId), { ok: true, id: 'sample-drag', baselineStatus: 'no-same-machine-baseline' })
 })
 
 test('knownScenarios 带出场景本身（PR 头的覆盖基线的），证据行拿它核数字', () => {
@@ -278,6 +370,7 @@ test('Node JSON wrapper runs a real child and preserves its complete numeric mea
   const run = nodeJsonProbe(`if(get('--size')!=='large')throw new Error('lost instrument args');fs.writeFileSync(out,JSON.stringify({runs,noisy:false,metrics:{rssMiB:Array.from({length:runs},(_,i)=>i+10),response:[1,2,3,4,5]}}))`)
   assert.equal(run.status, 0, run.stderr)
   const payload = JSON.parse(fs.readFileSync(run.out, 'utf8'))
+  assert.equal(payload.machine, currentPerfMachine())
   assert.equal(payload.runs, 5)
   assert.deepEqual(DRIVERS[NODE_JSON_SCRIPT].readRuns(payload, { metrics: ['rssMiB'] }), { rssMiB: [10, 11, 12, 13, 14] })
 })
