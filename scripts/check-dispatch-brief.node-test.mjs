@@ -585,3 +585,63 @@ describe('T-8 自动发现触点 2：派工书范围路径自动输出已有主�
     assert.equal(checker.briefCapabilityHints('## 范围\n只改 `docs/plan/demo.md`。'), '')
   })
 })
+
+describe('派工 CLI 自动影响面', () => {
+  function runBrief(scope) {
+    const brief = writeBrief(`## 范围\n${scope}\n## 不碰清单\n其它文件。\n## 停点\n核对完成就停。`, 'scope.md')
+    const script = fileURLToPath(new URL('./check-dispatch-brief.mjs', import.meta.url))
+    const result = spawnSync(process.execPath, [script, brief], { encoding: 'utf8' })
+    assert.equal(result.error, undefined)
+    assert.equal(result.status, 0, result.stderr)
+    return result.stdout
+  }
+
+  test('canvasNodeProjection 的 9 个直接上游、两跳与符号门', async (t) => {
+    const output = runBrief('只改 `src/workbench/generationCanvas/store/canvasNodeProjection.ts`。')
+    const summary = output.match(/【派工影响面】[\s\S]*?\n(?=派工书检查：)/)?.[0]
+    assert.ok(summary, output)
+    assert.ok(Buffer.byteLength(summary) <= 1500)
+    assert.match(summary, /直接上游 9 个/)
+    const direct = summary.split('\n').filter((line) => line.includes('  直接上游'))
+    assert.equal(direct.length, 9)
+
+    await t.test('1A 两跳内的模块数在截短文本前已受限', () => {
+      const count = Number(/两跳内运行时上游 (\d+) 个/.exec(summary)?.[1])
+      assert.ok(count > direct.length && count < 100, `运行时上游 ${count} 个`)
+      assert.match(summary, /src\/workbench\/assets\/AssetLibraryPanel\.tsx\s+间接上游/)
+    })
+    await t.test('1B 每个直接上游列出 door-map 的符号与读写方向', () => {
+      assert.match(summary, /读门 8 扇 · 写门 1 扇/)
+      const readers = direct.filter((line) => line.endsWith('read selectStableCanvasNodes'))
+      assert.deepEqual(readers.map((line) => path.basename(line.split('  ')[0])).sort(), [
+        'CategoryTree.tsx', 'GenerationTimingHint.tsx', 'TaskCenterButton.tsx', 'TaskCenterPanel.tsx',
+        'TimelinePreview.tsx', 'TimelineTransitionLayer.tsx', 'onboardingProgress.ts', 'useAssetPool.ts',
+      ])
+      assert.match(summary, /useStableCategoryNodes\.ts\s+直接上游 · write filterNodesStable/)
+    })
+  })
+
+  test('文档和纯测试范围跳过影响面，仍以 0 退出', () => {
+    const docs = '只改 `docs/plan/demo.md`。\n范围外：`src/workbench/generationCanvas/store/canvasNodeProjection.ts`'
+    for (const scope of [docs, 'src/workbench/generationCanvas/store/canvasNodeProjection.test.ts']) {
+      assert.doesNotMatch(runBrief(scope), /【派工影响面】/)
+    }
+  })
+
+  test('两跳遍历在 store、barrel 和纯类型边停扩', () => {
+    function mod(source, dependents, imports) {
+      return { source, dependents, dependencies: imports.map(([resolved, ...dependencyTypes]) => ({ resolved, dependencyTypes })) }
+    }
+    const modules = [
+      { ...mod('target.ts', ['value.ts', 'src/fooStore.ts', 'src/index.ts', 'type.ts'], []), matchesReaches: true },
+      ...['value.ts', 'src/fooStore.ts', 'src/index.ts', 'type.ts'].map((source) =>
+        mod(source, [`via-${source}`], [['target.ts', source === 'type.ts' ? 'type-only' : 'import']])),
+      mod('via-value.ts', ['third.ts'], [['value.ts', 'import']]),
+      mod('third.ts', [], [['via-value.ts', 'import']]),
+      ...['src/fooStore.ts', 'src/index.ts', 'type.ts'].map((source) => mod(`via-${source}`, [], [[source, 'import']])),
+    ]
+    const { direct, runtime } = checker.upstreamImpact(modules)
+    assert.ok(direct.has('type.ts'))
+    assert.deepEqual([...runtime].sort(), ['src/fooStore.ts', 'src/index.ts', 'value.ts', 'via-value.ts'])
+  })
+})

@@ -1,5 +1,26 @@
 {
   "$comment": "外部经验结构化候选清单（R5）。调研中学到、对长期体验或架构有价值但本次未接入的做法必须登记在此（只留在报告正文等于没学）。证据等级（evidence_tier）从强到弱固定五档：measured-product（有数据的作品）> open-source-code（开源代码）> official-spec（官方规则/规范）> tutorial（教程）> opinion（观点）。每条含：{ id, practice, evidence_tier, source, how_to_trial, target_area, added_on, status: 'candidate'|'adopted'|'rejected' }。",
   "schema_version": 1,
-  "candidates": []
+  "candidates": [
+    {
+      "id": "openapi-schema-contract-validation",
+      "practice": "对提供官方 OpenAPI / JSON Schema 的模型供应商，使用 Ajv / openapi-typescript 在离线单元测试阶段按官方 schema 自动校验请求体与响应结构",
+      "evidence_tier": "official-spec",
+      "source": "https://swagger.io/specification/",
+      "how_to_trial": "在 electron/catalog/apimartMediaDocsAlign.test.ts 选取 /v1/images/generations 端点，用 ajv 对 buildHttpRequest 输出的请求体对照官方 JSON Schema 跑一次离线断言，记录所捕获字段偏差数与维护行数对比。运行 pnpm exec vitest run electron/catalog/apimartMediaDocsAlign.test.ts，对同一组字段变体分别统计 Ajv 与现有断言检出的偏差数及断言行数。",
+      "target_area": "electron/catalog/",
+      "added_on": "2026-12-06",
+      "status": "candidate"
+    },
+    {
+      "id": "msw-http-record-replay",
+      "practice": "使用 Mock Service Worker (msw) 拦截 appFetch / Node HTTP 进行供应商多步响应录放合同测试，替代逐处 vi.mock('../appFetch')",
+      "evidence_tier": "open-source-code",
+      "source": "https://mswjs.io/docs/getting-started",
+      "how_to_trial": "在 electron/ai/onboarding/vendorAccountBalance.test.ts 试接 msw/node 拦截 /v1/user/balance 与 /v1/balance，对比 Electron appFetch/undici 兼容稳定性与 Vitest 单测执行耗时变化。现有实现和 MSW 实验各运行 5 次 pnpm exec vitest run electron/ai/onboarding/vendorAccountBalance.test.ts，比较两个端点的拦截成功次数、失败次数与运行耗时中位数。",
+      "target_area": "electron/ai/onboarding/",
+      "added_on": "2026-12-06",
+      "status": "candidate"
+    }
+  ]
 }
