@@ -1,20 +1,20 @@
 [
   {
     "source": "skills/brand-promo/assets/cover.png",
-    "sourceHash": "db980b3a0691cd82",
+    "sourceHash": "922e151530ad5568",
     "files": {
       "640": "/assets/library/brand-promo-640.webp",
       "1280": "/assets/library/brand-promo-1280.webp"
     },
     "artworkHash": "580ac6296977da5d",
     "fileHashes": {
-      "640": "94894463c91addff",
-      "1280": "474f1309911a8293"
+      "640": "7991f8aba0bf49c5",
+      "1280": "a3a4520c26c4bd91"
     }
   },
   {
     "source": "skills/creation-edit/assets/cover.png",
-    "sourceHash": "cd14ab8b0f17aa2b",
+    "sourceHash": "b160b5de8d4e7fb7",
     "files": {
       "640": "/assets/library/creation-edit-640.webp",
       "1280": "/assets/library/creation-edit-1280.webp"
@@ -27,345 +27,345 @@
   },
   {
     "source": "skills/curated-candle-mood/assets/cover.png",
-    "sourceHash": "39194505091ccd01",
+    "sourceHash": "a8594968b118bf0e",
     "files": {
       "640": "/assets/library/curated-candle-mood-640.webp",
       "1280": "/assets/library/curated-candle-mood-1280.webp"
     },
     "artworkHash": "c2068b2dfd5cf411",
     "fileHashes": {
-      "640": "742395837f2e24da",
-      "1280": "5cc6124511c8bacc"
+      "640": "bf01830fcc318196",
+      "1280": "e239679b5d2c255f"
     }
   },
   {
     "source": "skills/curated-coffee-pour/assets/cover.png",
-    "sourceHash": "df23bc608e72f9f1",
+    "sourceHash": "9de7cbd5ce1ae86b",
     "files": {
       "640": "/assets/library/curated-coffee-pour-640.webp",
       "1280": "/assets/library/curated-coffee-pour-1280.webp"
     },
     "artworkHash": "a158904ed84d6072",
     "fileHashes": {
-      "640": "6da3669284bd6b5e",
-      "1280": "35a722fcde516f54"
+      "640": "c3b7903f1db9dcae",
+      "1280": "cadd280899750ba7"
     }
   },
   {
     "source": "skills/curated-cross-view/assets/cover.png",
-    "sourceHash": "2a2cda3c2841e2c1",
+    "sourceHash": "a8c821c616248ab1",
     "files": {
       "640": "/assets/library/curated-cross-view-640.webp",
       "1280": "/assets/library/curated-cross-view-1280.webp"
     },
     "artworkHash": "ca85b85bdda7f1f0",
     "fileHashes": {
-      "640": "0ffa97222ee6b918",
-      "1280": "617c7f573ad4f17b"
+      "640": "b8e987a3f8cc41e9",
+      "1280": "3d4a625858b425e6"
     }
   },
   {
     "source": "skills/curated-expression-reference/assets/cover.png",
-    "sourceHash": "ea2f43903b6c0058",
+    "sourceHash": "537e65318859224d",
     "files": {
       "640": "/assets/library/curated-expression-reference-640.webp",
       "1280": "/assets/library/curated-expression-reference-1280.webp"
     },
     "artworkHash": "dcf56254bd13182f",
     "fileHashes": {
-      "640": "09c4e38ba3a1b400",
-      "1280": "09765d6de71cb25f"
+      "640": "8f6ee2b101e790c1",
+      "1280": "49982e3aaafd9430"
     }
   },
   {
     "source": "skills/curated-expression-sheet/assets/cover.png",
-    "sourceHash": "13d5631d7a81b59f",
+    "sourceHash": "618dada301bc90af",
     "files": {
       "640": "/assets/library/curated-expression-sheet-640.webp",
       "1280": "/assets/library/curated-expression-sheet-1280.webp"
     },
     "artworkHash": "ab3cd57e9ff76221",
     "fileHashes": {
-      "640": "b164e2426cdc7249",
-      "1280": "effb84e718feb0b5"
+      "640": "f533ad1b5e8136c6",
+      "1280": "be60ccf53c21e010"
     }
   },
   {
     "source": "skills/curated-eyewear-light/assets/cover.png",
-    "sourceHash": "8f8821e66ada69ca",
+    "sourceHash": "a95b3d3ea6408de6",
     "files": {
       "640": "/assets/library/curated-eyewear-light-640.webp",
       "1280": "/assets/library/curated-eyewear-light-1280.webp"
     },
     "artworkHash": "0462a9cc3254fc8e",
     "fileHashes": {
-      "640": "e6a1fa445560a1a4",
-      "1280": "3c43ca7a60bb33fe"
+      "640": "a89cd4c663d6b072",
+      "1280": "3336fe77b31d5bd2"
     }
   },
   {
     "source": "skills/curated-film-storyboard/assets/cover.png",
-    "sourceHash": "213a89a6474375a5",
+    "sourceHash": "d356562453cf9f5b",
     "files": {
       "640": "/assets/library/curated-film-storyboard-640.webp",
       "1280": "/assets/library/curated-film-storyboard-1280.webp"
     },
     "artworkHash": "31832c160349c164",
     "fileHashes": {
-      "640": "fe45c61a0c531fe0",
-      "1280": "6f148fab5b348ec2"
+      "640": "09846d51438ccf66",
+      "1280": "b74025062600cfdb"
     }
   },
   {
     "source": "skills/curated-multi-view/assets/cover.png",
-    "sourceHash": "886f3dbd2a4dbc51",
+    "sourceHash": "a8724b77a3eac833",
     "files": {
       "640": "/assets/library/curated-multi-view-640.webp",
       "1280": "/assets/library/curated-multi-view-1280.webp"
     },
     "artworkHash": "d3c50d000d94ec43",
     "fileHashes": {
-      "640": "0b39678dc5ea5677",
-      "1280": "7b1311d383da1cc6"
+      "640": "93d97044290c30ac",
+      "1280": "a883bdcc9efef098"
     }
   },
   {
     "source": "skills/curated-outpaint/assets/cover.png",
-    "sourceHash": "5b0605821df5af9e",
+    "sourceHash": "5190906a74d9f187",
     "files": {
       "640": "/assets/library/curated-outpaint-640.webp",
       "1280": "/assets/library/curated-outpaint-1280.webp"
     },
     "artworkHash": "c2d6be83c98f611c",
     "fileHashes": {
-      "640": "6dd13c5f12437b42",
-      "1280": "5a1bef232f98565b"
+      "640": "4f702efade004664",
+      "1280": "4c88379a6cfd5b99"
     }
   },
   {
     "source": "skills/curated-product-before-after/assets/cover.png",
-    "sourceHash": "73a08d499a7d5545",
+    "sourceHash": "fdafdd95649f9b8e",
     "files": {
       "640": "/assets/library/curated-product-before-after-640.webp",
       "1280": "/assets/library/curated-product-before-after-1280.webp"
     },
     "artworkHash": "9336c6da19d9144c",
     "fileHashes": {
-      "640": "eb278b3aa7925f00",
-      "1280": "df71ab71320f8510"
+      "640": "ceb9a287cc2988f2",
+      "1280": "1a666163e453f6be"
     }
   },
   {
     "source": "skills/curated-product-condensation/assets/cover.png",
-    "sourceHash": "1a9e4dcc8708dd9b",
+    "sourceHash": "e9e68a1dc7c61359",
     "files": {
       "640": "/assets/library/curated-product-condensation-640.webp",
       "1280": "/assets/library/curated-product-condensation-1280.webp"
     },
     "artworkHash": "a48d2f0bbb9dcb24",
     "fileHashes": {
-      "640": "b2d0814599c74ddc",
-      "1280": "cf7305d38f875fbf"
+      "640": "d5a04e40380d1c1f",
+      "1280": "846ae0278d522e8d"
     }
   },
   {
     "source": "skills/curated-product-exploded-view/assets/cover.png",
-    "sourceHash": "25844be0c71e3929",
+    "sourceHash": "edae190c8d19cc20",
     "files": {
       "640": "/assets/library/curated-product-exploded-view-640.webp",
       "1280": "/assets/library/curated-product-exploded-view-1280.webp"
     },
     "artworkHash": "5d61386790f95ba9",
     "fileHashes": {
-      "640": "046b88a1915ef55d",
-      "1280": "0d69a4ab58bb934f"
+      "640": "f1199a37d3dd289d",
+      "1280": "2d07f7c196865f33"
     }
   },
   {
     "source": "skills/curated-product-turntable/assets/cover.png",
-    "sourceHash": "f6179b9438c41d84",
+    "sourceHash": "f417386b2dd03fa4",
     "files": {
       "640": "/assets/library/curated-product-turntable-640.webp",
       "1280": "/assets/library/curated-product-turntable-1280.webp"
     },
     "artworkHash": "8b2307003f5020c6",
     "fileHashes": {
-      "640": "60cc8c6eed5e9acc",
-      "1280": "d454589c57f782a0"
+      "640": "ffe90b9123bff25f",
+      "1280": "fa4bd581c019af72"
     }
   },
   {
     "source": "skills/curated-product-unboxing/assets/cover.png",
-    "sourceHash": "5da3d9b6aa073d53",
+    "sourceHash": "857afd5f7ac9abe3",
     "files": {
       "640": "/assets/library/curated-product-unboxing-640.webp",
       "1280": "/assets/library/curated-product-unboxing-1280.webp"
     },
     "artworkHash": "6499561916b36ad3",
     "fileHashes": {
-      "640": "3b47ff10887adae4",
-      "1280": "f1f2514321779dc7"
+      "640": "584d29acd1312cc1",
+      "1280": "af380f7ba212b898"
     }
   },
   {
     "source": "skills/curated-restore-image/assets/cover.png",
-    "sourceHash": "1d9c8ae4554c7291",
+    "sourceHash": "e29d8df895e8eb9b",
     "files": {
       "640": "/assets/library/curated-restore-image-640.webp",
       "1280": "/assets/library/curated-restore-image-1280.webp"
     },
     "artworkHash": "3f7f86b4ee399fc3",
     "fileHashes": {
-      "640": "f32c08aef64fdbc7",
-      "1280": "524f4e6168c67863"
+      "640": "51a03374f70176c7",
+      "1280": "39a2ab201028c9a0"
     }
   },
   {
     "source": "skills/director-action/assets/cover.png",
-    "sourceHash": "273c73618436ebb2",
+    "sourceHash": "1a56cd5dea539e5e",
     "files": {
       "640": "/assets/library/director-action-640.webp",
       "1280": "/assets/library/director-action-1280.webp"
     },
     "artworkHash": "7a73e45790581bae",
     "fileHashes": {
-      "640": "e5786911ec7e0470",
-      "1280": "ea957167966bf1f7"
+      "640": "7727ac773b8be022",
+      "1280": "b11b5e98df0bbf37"
     }
   },
   {
     "source": "skills/director-art-design/assets/cover.png",
-    "sourceHash": "843b6956e918bf0d",
+    "sourceHash": "30d43d6d3b5f7df1",
     "files": {
       "640": "/assets/library/director-art-design-640.webp",
       "1280": "/assets/library/director-art-design-1280.webp"
     },
     "artworkHash": "66b51dd8a046d0bf",
     "fileHashes": {
-      "640": "73e30a41c02ace92",
-      "1280": "080221a4dd59ea0d"
+      "640": "1068051bc55bb677",
+      "1280": "3750abd329947b30"
     }
   },
   {
     "source": "skills/director-cinematography/assets/cover.png",
-    "sourceHash": "6ad63699656156c8",
+    "sourceHash": "f37dad1e61bd5739",
     "files": {
       "640": "/assets/library/director-cinematography-640.webp",
       "1280": "/assets/library/director-cinematography-1280.webp"
     },
     "artworkHash": "b1636fa11a8cba87",
     "fileHashes": {
-      "640": "9ca00b1152abeb86",
-      "1280": "8b9aaafd71f1c71f"
+      "640": "7d81a85d08442ae1",
+      "1280": "2c028b057db24baa"
     }
   },
   {
     "source": "skills/director-consistency/assets/cover.png",
-    "sourceHash": "370c2f70b8fcfb12",
+    "sourceHash": "60f19608732e1c78",
     "files": {
       "640": "/assets/library/director-consistency-640.webp",
       "1280": "/assets/library/director-consistency-1280.webp"
     },
     "artworkHash": "5e87ecbf668f630d",
     "fileHashes": {
-      "640": "1172d3d22d7c5c2a",
-      "1280": "1230344d10da8b33"
+      "640": "98b6ea20bdbac3fa",
+      "1280": "f4f9b123bc004752"
     }
   },
   {
     "source": "skills/director-guzhuang/assets/cover.png",
-    "sourceHash": "54985ce1bff5e398",
+    "sourceHash": "9381489461a80791",
     "files": {
       "640": "/assets/library/director-guzhuang-640.webp",
       "1280": "/assets/library/director-guzhuang-1280.webp"
     },
     "artworkHash": "141abb3ae39c7cae",
     "fileHashes": {
-      "640": "050026bee25116f1",
-      "1280": "03efa06be432e4bc"
+      "640": "f95bdf550d7dcd73",
+      "1280": "62571852094c29c9"
     }
   },
   {
     "source": "skills/director-keyframe-review/assets/cover.png",
-    "sourceHash": "7d9762016aafc991",
+    "sourceHash": "c2c0360404304a38",
     "files": {
       "640": "/assets/library/director-keyframe-review-640.webp",
       "1280": "/assets/library/director-keyframe-review-1280.webp"
     },
     "artworkHash": "8dc176d347b3feb8",
     "fileHashes": {
-      "640": "a56e79c811823e1e",
-      "1280": "1d27039db67e81b6"
+      "640": "183ef30e2ae82f2b",
+      "1280": "bea5a4e255ae8a6a"
     }
   },
   {
     "source": "skills/director-performance/assets/cover.png",
-    "sourceHash": "f56a76d13221f1a7",
+    "sourceHash": "a0290d1b0810dc4d",
     "files": {
       "640": "/assets/library/director-performance-640.webp",
       "1280": "/assets/library/director-performance-1280.webp"
     },
     "artworkHash": "2074ade956bf0459",
     "fileHashes": {
-      "640": "89d4e9a6c6f81020",
-      "1280": "87a61824f3eef67f"
+      "640": "f7dc0ee881e04338",
+      "1280": "08d1c1448f02755b"
     }
   },
   {
     "source": "skills/director-shot-translation/assets/cover.png",
-    "sourceHash": "30c83e0109be1bce",
+    "sourceHash": "052391ce356f9150",
     "files": {
       "640": "/assets/library/director-shot-translation-640.webp",
       "1280": "/assets/library/director-shot-translation-1280.webp"
     },
     "artworkHash": "8e5b7fe16b2c10e0",
     "fileHashes": {
-      "640": "8a983fb07746ce69",
-      "1280": "d6f04c58c33411e9"
+      "640": "6de2c9dfee5fbef0",
+      "1280": "baf580dcb3c94274"
     }
   },
   {
     "source": "skills/director-sound/assets/cover.png",
-    "sourceHash": "84d31b3090b3fc5c",
+    "sourceHash": "a9f4c4a43da22edc",
     "files": {
       "640": "/assets/library/director-sound-640.webp",
       "1280": "/assets/library/director-sound-1280.webp"
     },
     "artworkHash": "500539b0a983ef75",
     "fileHashes": {
-      "640": "f9069d023b193b05",
-      "1280": "afd148aeb6a718b2"
+      "640": "817283905c5b6ee5",
+      "1280": "04448248fc6eb5ba"
     }
   },
   {
     "source": "skills/director-staging/assets/cover.png",
-    "sourceHash": "e05ed3598337e7be",
+    "sourceHash": "3354a9333a7cabee",
     "files": {
       "640": "/assets/library/director-staging-640.webp",
       "1280": "/assets/library/director-staging-1280.webp"
     },
     "artworkHash": "90ffba52f7327183",
     "fileHashes": {
-      "640": "448f9916298274fc",
-      "1280": "bf7645fd7644dd19"
+      "640": "fa05f2fb048d5daf",
+      "1280": "be09c5109e2bf108"
     }
   },
   {
     "source": "skills/director-style-otomo-wright/assets/cover.png",
-    "sourceHash": "0f6b1c9058c5dc9f",
+    "sourceHash": "3a0217bf997a5d6e",
     "files": {
       "640": "/assets/library/director-style-otomo-wright-640.webp",
       "1280": "/assets/library/director-style-otomo-wright-1280.webp"
     },
     "artworkHash": "c6b11deb764a4344",
     "fileHashes": {
-      "640": "496274a047451822",
-      "1280": "4c7b7d8c445218f3"
+      "640": "116cddfea2bba407",
+      "1280": "cd075885e19acdb7"
     }
   },
   {
     "source": "skills/director-transitions/assets/cover.png",
-    "sourceHash": "a7f4e2fdc020ea91",
+    "sourceHash": "88892f8cbcec6ea2",
     "files": {
       "640": "/assets/library/director-transitions-640.webp",
       "1280": "/assets/library/director-transitions-1280.webp"
@@ -373,20 +373,20 @@
     "artworkHash": "3402d4aa2f914f89",
     "fileHashes": {
       "640": "5e5051e9e60ab6ca",
-      "1280": "867ab42aea704f4c"
+      "1280": "e85c91dae35141cb"
     }
   },
   {
     "source": "skills/drama-short/assets/cover.png",
-    "sourceHash": "b027c15688a96d02",
+    "sourceHash": "06a2b9f22905921a",
     "files": {
       "640": "/assets/library/drama-short-640.webp",
       "1280": "/assets/library/drama-short-1280.webp"
     },
     "artworkHash": "13784fca437d87b2",
     "fileHashes": {
-      "640": "9db5b7fbdd5f1da2",
-      "1280": "3ef0b0037339b6ec"
+      "640": "96d8a783eaabc4a6",
+      "1280": "2e84274f55760dd5"
     }
   },
   {
@@ -743,85 +743,85 @@
   },
   {
     "source": "skills/model-integration/assets/cover.png",
-    "sourceHash": "d22f98629fc3fdd9",
+    "sourceHash": "ebb0a80b96301cf2",
     "files": {
       "640": "/assets/library/model-integration-640.webp",
       "1280": "/assets/library/model-integration-1280.webp"
     },
     "artworkHash": "f07036373a3dc502",
     "fileHashes": {
-      "640": "ab68584cf1299fcc",
-      "1280": "b56195067fa492ba"
+      "640": "b2ffeb1983e815a9",
+      "1280": "d0d117f3ab084449"
     }
   },
   {
     "source": "skills/release-media-pack/assets/cover.png",
-    "sourceHash": "c9897c79a6879a4a",
+    "sourceHash": "f9f56e2c7f195863",
     "files": {
       "640": "/assets/library/release-media-pack-640.webp",
       "1280": "/assets/library/release-media-pack-1280.webp"
     },
     "artworkHash": "7ff044bd34a15f2c",
     "fileHashes": {
-      "640": "f79d7f09dde64f07",
-      "1280": "d9220d5b6db33cc8"
+      "640": "95ac8d6c22caa1fd",
+      "1280": "4d041b8f75df1d29"
     }
   },
   {
     "source": "skills/skill-author/assets/cover.png",
-    "sourceHash": "98e964c2613a752f",
+    "sourceHash": "060a9932b31facc2",
     "files": {
       "640": "/assets/library/skill-author-640.webp",
       "1280": "/assets/library/skill-author-1280.webp"
     },
     "artworkHash": "77d030cc4c7a0a91",
     "fileHashes": {
-      "640": "b496cdc7df657197",
-      "1280": "2b3dcaf7cb0019e5"
+      "640": "966e6394192426bc",
+      "1280": "071545d2e228b728"
     }
   },
   {
     "source": "skills/workbench-creation/assets/cover.png",
-    "sourceHash": "0a97e4782fac75c2",
+    "sourceHash": "5adb528ea327e862",
     "files": {
       "640": "/assets/library/workbench-creation-640.webp",
       "1280": "/assets/library/workbench-creation-1280.webp"
     },
     "artworkHash": "8a1b3b1903376011",
     "fileHashes": {
-      "640": "08f17b997f8752cc",
-      "1280": "8b02975c40942fae"
+      "640": "5b0184a3eb2ef3b5",
+      "1280": "d43384cadc02b81d"
     }
   },
   {
     "source": "skills/workbench-fixation-planner/assets/cover.png",
-    "sourceHash": "b8083f6ce93ee588",
+    "sourceHash": "8fe80658c02a86f2",
     "files": {
       "640": "/assets/library/workbench-fixation-planner-640.webp",
       "1280": "/assets/library/workbench-fixation-planner-1280.webp"
     },
     "artworkHash": "70f3d6962ee65f78",
     "fileHashes": {
-      "640": "bd7de82d17620ee2",
-      "1280": "6c7e37fe5dd8b2fc"
+      "640": "b9dacd8e1d13a250",
+      "1280": "4e154df46ddde120"
     }
   },
   {
     "source": "skills/workbench-generation/assets/cover.png",
-    "sourceHash": "0d54d932935cd28d",
+    "sourceHash": "9ff6cd4354715467",
     "files": {
       "640": "/assets/library/workbench-generation-640.webp",
       "1280": "/assets/library/workbench-generation-1280.webp"
     },
     "artworkHash": "513aaf8941bddf21",
     "fileHashes": {
-      "640": "b6a57f9b8d93d69d",
-      "1280": "b7f1e751cd900dd1"
+      "640": "626c40fc0e1d0b44",
+      "1280": "3d435ddb9c2a911a"
     }
   },
   {
     "source": "skills/workbench-storyboard-planner/assets/cover.png",
-    "sourceHash": "9a1f04044b527cb5",
+    "sourceHash": "7e813b193cb3c362",
     "files": {
       "640": "/assets/library/workbench-storyboard-planner-640.webp",
       "1280": "/assets/library/workbench-storyboard-planner-1280.webp"
@@ -834,137 +834,137 @@
   },
   {
     "source": "skills/writer-adaptation/assets/cover.png",
-    "sourceHash": "4f9fcf38233a56b1",
+    "sourceHash": "fb5c40d923c7677c",
     "files": {
       "640": "/assets/library/writer-adaptation-640.webp",
       "1280": "/assets/library/writer-adaptation-1280.webp"
     },
     "artworkHash": "b2916ca1590ac58f",
     "fileHashes": {
-      "640": "398765c8ab5ede9c",
-      "1280": "af5be6d7d45f7af3"
+      "640": "6fcf540ed2a7c080",
+      "1280": "2eb0c4258076477d"
     }
   },
   {
     "source": "skills/writer-behavior-psychology/assets/cover.png",
-    "sourceHash": "f7989e4ed9a48924",
+    "sourceHash": "be56a064ecf69df1",
     "files": {
       "640": "/assets/library/writer-behavior-psychology-640.webp",
       "1280": "/assets/library/writer-behavior-psychology-1280.webp"
     },
     "artworkHash": "21308ac087fc65c0",
     "fileHashes": {
-      "640": "fbc63c40772c86eb",
-      "1280": "67452bb8aaa9dd59"
+      "640": "234f0390ced92fe7",
+      "1280": "5e3cf6fbb9bb4487"
     }
   },
   {
     "source": "skills/writer-dialogue/assets/cover.png",
-    "sourceHash": "3e0d52f827d85293",
+    "sourceHash": "f7ac6812b6878d82",
     "files": {
       "640": "/assets/library/writer-dialogue-640.webp",
       "1280": "/assets/library/writer-dialogue-1280.webp"
     },
     "artworkHash": "27d1c14930e91315",
     "fileHashes": {
-      "640": "da4f5a9dc6472804",
-      "1280": "dd8cd865d5b4e216"
+      "640": "0601b6c246eede04",
+      "1280": "b7daf47ce57b7865"
     }
   },
   {
     "source": "skills/writer-improv/assets/cover.png",
-    "sourceHash": "a4b588144c9ca680",
+    "sourceHash": "14881efc0566d2fe",
     "files": {
       "640": "/assets/library/writer-improv-640.webp",
       "1280": "/assets/library/writer-improv-1280.webp"
     },
     "artworkHash": "2344e1b2f8934772",
     "fileHashes": {
-      "640": "16f2630bcfb5be1c",
-      "1280": "580869c5040a6437"
+      "640": "e73fc0cf3a959440",
+      "1280": "8bbb4a0639f8d167"
     }
   },
   {
     "source": "skills/writer-incubation/assets/cover.png",
-    "sourceHash": "2e3150ffc5872c52",
+    "sourceHash": "5e37dceadceb55ca",
     "files": {
       "640": "/assets/library/writer-incubation-640.webp",
       "1280": "/assets/library/writer-incubation-1280.webp"
     },
     "artworkHash": "f352708c5578b22e",
     "fileHashes": {
-      "640": "02999a5dd2d2a64e",
-      "1280": "21b45e22514754f2"
+      "640": "c3ba41c4064fa932",
+      "1280": "013abb6c648985f4"
     }
   },
   {
     "source": "skills/writer-novel-digester/assets/cover.png",
-    "sourceHash": "31f87fc958bde1a9",
+    "sourceHash": "a6f2012145ee2400",
     "files": {
       "640": "/assets/library/writer-novel-digester-640.webp",
       "1280": "/assets/library/writer-novel-digester-1280.webp"
     },
     "artworkHash": "6a96322047aa90dc",
     "fileHashes": {
-      "640": "b418e3eed0206698",
-      "1280": "5f9c00ea9a1dea4a"
+      "640": "b62b7c142cb68d24",
+      "1280": "284da073d6a55c21"
     }
   },
   {
     "source": "skills/writer-review/assets/cover.png",
-    "sourceHash": "bff368bcfbba4e78",
+    "sourceHash": "8ff0fc54be6961ac",
     "files": {
       "640": "/assets/library/writer-review-640.webp",
       "1280": "/assets/library/writer-review-1280.webp"
     },
     "artworkHash": "25f1a1d62462d3a1",
     "fileHashes": {
-      "640": "dcdd5d2fd2ac9a3c",
-      "1280": "745eef54b3c94eec"
+      "640": "5f87aa1559551fea",
+      "1280": "a3cb7829f4cd3465"
     }
   },
   {
     "source": "skills/writer-screenwriter/assets/cover.png",
-    "sourceHash": "724f1d35d5b2d35d",
+    "sourceHash": "ccbf09baa6fb8dcc",
     "files": {
       "640": "/assets/library/writer-screenwriter-640.webp",
       "1280": "/assets/library/writer-screenwriter-1280.webp"
     },
     "artworkHash": "dbb617e23199a294",
     "fileHashes": {
-      "640": "8c66da2d2dada6fa",
-      "1280": "30e8c6994a4bf955"
+      "640": "e6110eb7b150c4d8",
+      "1280": "e7a926f5bd91bc42"
     }
   },
   {
     "source": "skills/writer-songfangjin/assets/cover.png",
-    "sourceHash": "ad5cbd49cf3b8f7e",
+    "sourceHash": "6b412be79bb888a6",
     "files": {
       "640": "/assets/library/writer-songfangjin-640.webp",
       "1280": "/assets/library/writer-songfangjin-1280.webp"
     },
     "artworkHash": "1bbc0d6e58fa6a91",
     "fileHashes": {
-      "640": "da86f23becf75a66",
-      "1280": "89b236e2fb353b6c"
+      "640": "e9569a9ea7c23142",
+      "1280": "54cccafcec2f25c8"
     }
   },
   {
     "source": "skills/writer-structure/assets/cover.png",
-    "sourceHash": "c0e35e0fa43c35b8",
+    "sourceHash": "20d06fc31ff15664",
     "files": {
       "640": "/assets/library/writer-structure-640.webp",
       "1280": "/assets/library/writer-structure-1280.webp"
     },
     "artworkHash": "b04a19d1443f5192",
     "fileHashes": {
-      "640": "68fc8bfc3cf5118f",
-      "1280": "e891113b10ae715d"
+      "640": "fd8fd5aa03f6920f",
+      "1280": "06df8f0b9126a7fb"
     }
   },
   {
     "source": "skills/writer-style-schrader/assets/cover.png",
-    "sourceHash": "f87072ba3b2e02bd",
+    "sourceHash": "ba4b17c11e3ae8ed",
     "files": {
       "640": "/assets/library/writer-style-schrader-640.webp",
       "1280": "/assets/library/writer-style-schrader-1280.webp"
