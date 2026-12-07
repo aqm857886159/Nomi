@@ -1,21 +1,26 @@
+// @vitest-environment jsdom
+import React, { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { createDirectorStore } from '../../model/directorStore'
+import { DirectorStoreContext } from '../../DirectorEditorContext'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { SparkRenderer } from '@sparkjsdev/spark'
 
-const runtime = vi.hoisted(() => ({ effect: null as null | (() => (() => void)), three: {} as Record<string, unknown> }))
-vi.mock('react', async (original) => {
-  const actual = await original<typeof import('react')>()
-  return { ...actual, default: { ...actual, useEffect: (effect: () => (() => void)) => { runtime.effect = effect } } }
-})
+const runtime = vi.hoisted(() => ({ three: {} as Record<string, unknown> }))
 vi.mock('@react-three/fiber', () => ({ useThree: () => runtime.three }))
 import { SparkHost } from './SparkHost'
+import { retireSparkRenderer } from './retireSparkRenderer'
 
 type InternalSort = { driveSort: () => Promise<void> }
 function deferred() { let resolve!: () => void; const promise = new Promise<void>((done) => { resolve = done }); return { promise, resolve } }
-function mount() {
+function mount(store = createDirectorStore({ defaultSceneName: 'Scene' })) {
   const scene = new THREE.Scene()
   const gl = { getRenderTarget: () => null, setRenderTarget: vi.fn(), xr: { enabled: false }, autoClear: true }
-  runtime.three = { scene, gl }; SparkHost(); const unmount = runtime.effect!()
+  runtime.three = { scene, gl }
+  const root = createRoot(document.createElement('div'))
+  act(() => root.render(React.createElement(DirectorStoreContext.Provider, { value: store }, React.createElement(SparkHost))))
+  const unmount = () => act(() => root.unmount())
   const spark = scene.children[0] as SparkRenderer
   // Real Spark accumulator/readback/sort flow; GPU and sorting worker transport are boundary doubles.
   spark.current.target = new THREE.WebGLArrayRenderTarget(1, 1, 1)
@@ -24,10 +29,36 @@ function mount() {
     dispose: vi.fn(),
   } as unknown as NonNullable<SparkRenderer['sortWorker']>
   const dispose = vi.spyOn(spark, 'dispose')
-  return { scene, spark, unmount, dispose }
+  return { scene, spark, unmount, dispose, store }
 }
-beforeEach(() => vi.useFakeTimers())
-afterEach(() => vi.useRealTimers())
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.useFakeTimers()
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+describe('SparkHost visibility', () => {
+  it.each([false, true])('tracks visible splats on the same renderer (initially visible: %s)', (visible) => {
+    const store = createDirectorStore({ defaultSceneName: 'Scene' })
+    const object = { name: 'Scene object', position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 }, locked: false }
+    store.getState().addObject({ ...object, type: 'group', visible: true })
+    const id = store.getState().addObject({ ...object, type: 'splat', visible })
+    const { scene, spark, unmount } = mount(store)
+    try {
+      expect(spark.visible).toBe(visible)
+      act(() => store.getState().toggleObjectVisible(id))
+      expect(spark.visible).toBe(!visible)
+      act(() => store.getState().deleteObject(id))
+      expect(spark.visible).toBe(false)
+      expect(scene.children).toEqual([spark])
+    } finally {
+      unmount()
+    }
+  })
+})
 
 describe('SparkHost retirement uses actual Spark 2.1 asynchronous sorting', () => {
   it.each([false, true])('drains readPause before freeing targets (intermediate dirty signal: %s)', async (intermediateSignal) => {
@@ -61,7 +92,7 @@ describe('SparkHost retirement uses actual Spark 2.1 asynchronous sorting', () =
   })
   it('coalesces repeated cleanup without touching a replacement host', async () => {
     const first = mount(); const second = mount()
-    first.unmount(); first.unmount(); await vi.advanceTimersByTimeAsync(0)
+    first.unmount(); void retireSparkRenderer(first.spark); await vi.advanceTimersByTimeAsync(0)
     expect(first.dispose).toHaveBeenCalledTimes(1)
     expect(second.dispose).not.toHaveBeenCalled()
     expect(second.scene.children).toEqual([second.spark])

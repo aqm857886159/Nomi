@@ -4,11 +4,11 @@
  *          ./environment/{SkyGround, PanoramaSphere, SparkHost}、./entities/DirectorEntities、./ViewCamera、./TransformGizmo、./SelectionOutline、./LabelProjector、
  *          ./useViewportPicking、./useTimelinePlayback、./creation/CreationGhosts、./creation/usePathDraw 的 PathDrawGhostState、./TrajectoryVisuals、
  *          ./PipRenderer（画中画剪裁渲染）、./HideEditingHelpers（导演视图收编辑辅助物）、./E2EBridge（E2E 取证桥）、./capture/CaptureBinder（出片渲染登记）、../useCameraMotionRecorder 的 RecordingGhostState、./ViewportApiContext
- *          ../DirectorEditorContext 的 recording：录制运镜中消费视图立方点击，防止跳机位
+ *          ../DirectorEditorContext 的 recording（运镜时阻止视图立方跳机位）与 videoRecording（MP4 出片期间挂起交互渲染）
  *          ../../../../generation/pageLayerContext 的 useGenerationPageLayerActive：导演台藏着时停渲染循环
  * [OUTPUT]: 对外提供 DirectorCanvas：主视口的 R3F 画布（frameloop always、阴影、上下文丢失恢复）+ 全部场景子系统 + 视图立方；
- *           presentation='director'（3D-BOX 导演视图）时不挂视图立方、收掉编辑辅助物、画中画跟节目机位
- * [POS]: director/scene 的装配根：DOM 层只把 refs/回调传进来，three 世界的一切从这里长出去。
+ *           presentation='director'（3D-BOX 导演视图）时不挂视图立方、收掉编辑辅助物、画中画跟节目机位；出片时只暂停视口展示，保留时间轴、骨骼求值与离屏采样
+ * [POS]: director/scene 的装配根：DOM 层只把 refs/回调传进来，ViewportPresentation 统一协调主视口、标签、编辑辅助物与画中画。
  *        导演台藏着（切去别的页 / 列表视图）时渲染循环停（FrameloopGate：R3F 的 frameloop 切 never，回来切 always 并 invalidate 重新起循环），
  *        否则一个看不见的 3D 视口会一直占着 GPU / CPU 拖慢别的页；场景树与 store 都留着，回来原样接着画。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -113,6 +113,18 @@ function ViewCube(): JSX.Element {
   )
 }
 
+function ViewportPresentation(props: Pick<DirectorCanvasProps, 'presentation' | 'onLabels' | 'pipRectRef'>): JSX.Element {
+  const videoRecording = useDirectorStore((state) => Boolean(state.videoRecording))
+  return (
+    <>
+      <SelectionOutline suspended={videoRecording} />
+      {!videoRecording ? <LabelProjector onLabels={props.onLabels} /> : null}
+      {props.presentation === 'director' ? <HideEditingHelpers /> : !videoRecording ? <ViewCube /> : null}
+      {!videoRecording ? <PipRenderer rectRef={props.pipRectRef} followProgram={props.presentation === 'director'} /> : null}
+    </>
+  )
+}
+
 export function DirectorCanvas(props: DirectorCanvasProps): JSX.Element {
   const registry = React.useMemo(() => createSceneRefRegistry(), [])
   return (
@@ -141,10 +153,7 @@ export function DirectorCanvas(props: DirectorCanvasProps): JSX.Element {
         <TrajectoryVisuals ghostRef={props.pathGhostRef} recordingGhostRef={props.recordingGhostRef} />
         <PickingBinder enabledRef={props.pickingEnabledRef} onPovRejected={props.onPovRejected} />
         <PlaybackBinder />
-        <LabelProjector onLabels={props.onLabels} />
-        {props.presentation === 'director' ? <HideEditingHelpers /> : <ViewCube />}
-        <SelectionOutline />
-        <PipRenderer rectRef={props.pipRectRef} followProgram={props.presentation === 'director'} />
+        <ViewportPresentation presentation={props.presentation} onLabels={props.onLabels} pipRectRef={props.pipRectRef} />
         <CaptureBinder />
         <E2EBridge />
       </SceneRegistryContext.Provider>

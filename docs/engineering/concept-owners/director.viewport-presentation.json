@@ -1,0 +1,31 @@
+{
+  "name": "导演视口绘制通道",
+  "subject": "director.viewport-presentation",
+  "lifecycle": "projection",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/generationCanvas/nodes/director/scene/DirectorCanvas.tsx",
+    "symbol": "ViewportPresentation"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/director/scene/DirectorCanvas.tsx",
+      "symbol": "ViewportPresentation"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/director/scene/SelectionOutline.tsx",
+      "symbol": "SelectionOutline"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/director/scene/environment/SparkHost.tsx",
+      "symbol": "SparkHost"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [],
+  "since": "2026-12-07",
+  "notes": "ViewportPresentation 按出片状态装配主视口展示通道，SelectionOutline 持有优先级 1 的绘制订阅。SparkHost 按活动场景中的可见泼溅对象控制共享 SparkRenderer，视口和离屏帧均使用该场景。"
+}
