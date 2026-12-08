@@ -48,6 +48,42 @@ describe("digestReleaseNotesHtml · 真实发版说明", () => {
     const html = "<h2>画布</h2><ul><li><strong>节点更清爽（#953）。</strong><ul><li><strong>子项</strong></li></ul></li><li>正文里的<strong>加粗</strong></li></ul>";
     expect(digestReleaseNotesHtml(html, "1.0.0").zh.groups).toEqual([{ heading: "画布", items: ["节点更清爽", "加粗"] }]);
   });
+
+  it("「靠你开着的数据反馈修好的 / Fixed thanks to your usage data」单独摘出且不占 4 组名额", () => {
+    const html = [
+      "<h1>Nomi v0.26.0 — 标题</h1>",
+      "<h2>一</h2><ul><li><strong>A</strong></li></ul>",
+      "<h2>二</h2><ul><li><strong>B</strong></li></ul>",
+      "<h2>三</h2><ul><li><strong>C</strong></li></ul>",
+      "<h2>四</h2><ul><li><strong>D</strong></li></ul>",
+      "<h2>五</h2><ul><li><strong>E</strong></li></ul>",
+      "<h2>靠你开着的数据反馈修好的</h2>",
+      "<ul><li>Agent 传错参数后反复重试 → 现在连错 3 次就停下，并说清是哪个参数不对（#1619）。</li><li>英文界面里花费提示被截断 → 现在完整显示</li></ul>",
+      "<h2>What changed</h2><p>Headline</p>",
+      "<h3>G1</h3><ul><li><strong>One</strong></li></ul>",
+      "<h3>G2</h3><ul><li><strong>Two</strong></li></ul>",
+      "<h3>G3</h3><ul><li><strong>Three</strong></li></ul>",
+      "<h3>G4</h3><ul><li><strong>Four</strong></li></ul>",
+      "<h3>G5</h3><ul><li><strong>Five</strong></li></ul>",
+      "<h3>Fixed thanks to your usage data</h3>",
+      "<ul><li>Agent retried bad args in a loop → Now stops after 3 failures and names the rejected field (#1619).</li></ul>",
+    ].join("");
+    const notes = digestReleaseNotesHtml(html, "0.26.0");
+    expect(notes.zh.groups).toHaveLength(4);
+    expect(notes.zh.hiddenGroups).toBe(1);
+    expect(notes.zh.telemetryFixes).toEqual([
+      "Agent 传错参数后反复重试 → 现在连错 3 次就停下，并说清是哪个参数不对",
+      "英文界面里花费提示被截断 → 现在完整显示",
+    ]);
+    expect(notes.en.groups).toHaveLength(4);
+    expect(notes.en.hiddenGroups).toBe(1);
+    expect(notes.en.telemetryFixes).toEqual([
+      "Agent retried bad args in a loop → Now stops after 3 failures and names the rejected field",
+    ]);
+    const cardView = deriveUpdatedCard({ fromVersion: "0.25.0", toVersion: "0.26.0", notes: [notes] }, "zh");
+    expect(cardView?.telemetryFixes).toEqual(notes.zh.telemetryFixes);
+    expect(deriveUpdatedCard({ fromVersion: "0.25.0", toVersion: "0.26.0", notes: [notes] }, "en")?.telemetryFixes).toEqual(notes.en.telemetryFixes);
+  });
 });
 
 describe("digestReleaseNotesHtml · 结构对不上", () => {

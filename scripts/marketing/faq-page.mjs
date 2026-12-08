@@ -68,7 +68,7 @@ const zhCN = {
       items: [
         { q: '「本地优先」和完全云端工具到底有什么区别？项目文件存在哪？', a: 'Nomi 的项目就是你电脑硬盘上的一个普通文件夹，文稿、分镜、画布、每一张生成图和导出的 MP4（在 exports/ 目录）都在你本地；软件没有账号系统也不会把你的作品同步到 Nomi 云端。需要注意的是生成云端模型时仍需联网把本次请求发给你配置的模型平台，因此并非纯本地无网运行。' },
         { q: '我的 API Key 存在哪？会上传到 Nomi 服务器吗？', a: '所有 API Key 均在 Nomi 设置界面录入，通过操作系统底层钥匙串机制（Electron safeStorage）加密保存在你电脑的用户配置目录，不会上传到任何 Nomi 服务器，外部 MCP 助手也无法读取私钥原文。' },
-        { q: '默认会收集匿名统计或操作日志吗？', a: '默认完全不上报任何数据。如果你愿意协助改进稳定性，可以在设置里手动开启自愿匿名诊断，并可随时关闭。' },
+        { q: '默认会收集匿名统计或操作日志吗？', a: '中国大陆默认开启基础匿名使用数据（仅功能成没成、失败原因类别、耗时与版本），并在首次使用后不打断操作地明确告知；Agent 对话内容需单独勾选才会附上（上传前在本机去掉 Key、邮箱、手机号和带用户名的路径，30 天后删除）。欧盟、英国、瑞士、韩国等需先征询的地区默认关闭并先询问。任何时候都可在「设置 › 通用 › 隐私与诊断」一键关闭并清除本机待发记录，绝不出售、不给第三方、不用于训练 AI 模型。' },
         { q: 'Nomi 目前支持精确对口型（唇形同步）吗？', a: '目前不支持精确对口型或唇形同步。如果你的成片中有强对口型需求，建议在外部专用工具处理完口型后再把视频片段导入 Nomi 时间轴统一编排。' },
         { q: 'Mac 首次打开提示「无法验证开发者」或报错怎么处理？', a: '当前 macOS 安装包尚未进行苹果官方公证签名，请按下载弹窗或快速上手页的步骤进入「系统设置 → 隐私与安全性」点击「仍要打开」（部分新版 macOS 已禁止右键直接打开），版本更新目前需手动下载新包。' },
         { q: '有网页在线剪辑版、iPad 版或手机 App 吗？', a: '目前不支持浏览器在线直接运行完整画布渲染，也没有 iOS / Android 手机端。Nomi 现阶段提供 macOS（Apple Silicon / Intel）与 Windows（64 位）桌面端安装包。' },
@@ -138,7 +138,7 @@ const english = {
       items: [
         { q: 'What does “local-first” mean compared to cloud video tools?', a: 'Every Nomi project is a plain folder on your drive containing scripts, storyboard, canvas state, media, and exports/. There is no Nomi cloud sync or account, though calling cloud models still requires internet access to reach your selected provider.' },
         { q: 'Where are my API keys stored?', a: 'Keys entered in Settings are encrypted at rest inside your local user config directory using your OS keychain (Electron safeStorage) and never sent to Nomi servers.' },
-        { q: 'Does Nomi collect telemetry by default?', a: 'No telemetry is sent by default. Anonymous crash/usage diagnostics are strictly opt-in under Settings and can be disabled anytime.' },
+        { q: 'Does Nomi collect telemetry by default?', a: 'Basic anonymous usage diagnostics (whether features worked, failure categories, durations, and app version) are on by default in Mainland China and the US with an in-app notice, while regions requiring prior consent (such as the EU, UK, Switzerland, and South Korea) stay off and ask first. In Mainland China and ask-first regions, including Agent conversations is a separate unchecked option; when enabled, Keys, emails, phone numbers, and paths with your user name are scrubbed locally before upload and deleted after 30 days. You can turn everything off in one click under Settings › General › Privacy & diagnostics, and data is never sold, shared with third parties, or used to train AI models.' },
         { q: 'Does Nomi support precise lip sync right now?', a: 'Not supported yet. For dialogue shots requiring exact mouth synchronization, render the synced clip in a dedicated lip-sync tool first and import it onto Nomi’s timeline.' },
         { q: 'Why does macOS show an unverified developer warning on first launch?', a: 'The macOS package is not notarized by Apple yet. Follow the in-page System Settings → Privacy & Security → Open Anyway instructions on first launch; updates currently require a fresh download.' },
         { q: 'Is there a browser app or mobile version?', a: 'Not supported yet. Nomi runs locally as a desktop app on macOS (Apple Silicon and Intel) and Windows (x64).' },

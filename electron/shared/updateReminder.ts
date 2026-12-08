@@ -17,6 +17,8 @@ export type LocaleDigest = Readonly<{
   groups: readonly DigestGroup[];
   /** 超出显示上限没列出的分组数。 */
   hiddenGroups: number;
+  /** 发版说明「靠你开着的数据反馈修好的 / Fixed thanks to your usage data」专节条目；无数据时省略。 */
+  telemetryFixes?: readonly string[];
 }>;
 
 /** 一个版本的发版说明摘要：两种语言都带上，界面按当前语言挑，换语言不用回主进程。 */
@@ -154,6 +156,7 @@ export type UpdatedCardView = Readonly<{
   toVersion: string;
   headline: string | null;
   items: readonly string[];
+  telemetryFixes?: readonly string[];
 }>;
 
 const CARD_MAX_ITEMS = 3;
@@ -163,11 +166,13 @@ export function deriveUpdatedCard(card: UpdatedCardData | null, locale: UpdateLo
   if (!card) return null;
   const digests = [...card.notes].sort((a, b) => compareVersions(b.version, a.version)).map((entry) => entry[locale]);
   const skipped = compareVersions(card.toVersion, card.fromVersion) > 0 && minorOrMajorGap(card.fromVersion, card.toVersion);
+  const telemetryFixes = [...new Set(digests.flatMap((digest) => digest.telemetryFixes ?? []))];
   return {
     fromVersion: skipped ? card.fromVersion : null,
     toVersion: card.toVersion,
     headline: digests.find((digest) => digest.title)?.title ?? null,
     items: digests.flatMap((digest) => digest.groups.flatMap((group) => group.items)).slice(0, CARD_MAX_ITEMS),
+    ...(telemetryFixes.length ? { telemetryFixes } : {}),
   };
 }
 

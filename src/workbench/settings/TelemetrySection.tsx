@@ -1,9 +1,13 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconEye, IconTrash } from '@tabler/icons-react'
-import { DecisionBar, DesignButton, DesignSwitch, ICON_TIERS, StatusBadge } from '../../design'
+import { DecisionBar, DesignButton, DesignSwitch, ICON_TIERS } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
-import { markAgentConsentScopeAsked } from '../onboarding/onboardingState'
+import {
+  ensureTelemetryMigrated,
+  markAgentConsentScopeAsked,
+  notifyTelemetrySettingsChanged,
+} from '../onboarding/onboardingState'
 import type { TelemetrySettingsView, TelemetrySummary } from '../../../electron/shared/contracts/telemetry'
 import { SettingsRow } from './SettingsPrimitives'
 
@@ -19,7 +23,8 @@ export function TelemetrySection(): JSX.Element {
   const refresh = React.useCallback(async (): Promise<void> => {
     if (!api) return
     try {
-      const [next, local] = await Promise.all([api.get(), api.summary()])
+      const [migrated, local] = await Promise.all([ensureTelemetryMigrated(), api.summary()])
+      const next = migrated ?? await api.get()
       setSettings(next)
       setSummary(local)
     } catch { /* old preload or unavailable settings: remain quiet */ }
@@ -27,21 +32,34 @@ export function TelemetrySection(): JSX.Element {
 
   React.useEffect(() => { void refresh() }, [refresh])
 
-  const toggle = async (enabled: boolean): Promise<void> => {
+  const applyChoice = async (payload: { enabled: boolean; contentEnabled?: boolean }): Promise<void> => {
     if (!api) return
     setBusy(true)
     try {
-      const next = await api.set({ enabled })
+      let next = await api.set(payload)
+      if (next.enabled && !next.disclosedAt && api.markDisclosed) {
+        next = await api.markDisclosed().catch(() => next)
+      }
       setSettings(next)
       const local = await api.summary()
       setSummary(local)
+      notifyTelemetrySettingsChanged()
     } finally { setBusy(false) }
+  }
+
+  const toggleBasic = async (enabled: boolean): Promise<void> => {
+    await applyChoice(enabled ? { enabled: true } : { enabled: false })
+  }
+
+  const toggleConversation = async (contentEnabled: boolean): Promise<void> => {
+    if (!settings?.enabled) return
+    await applyChoice({ enabled: true, contentEnabled })
   }
 
   // 告知范围升级后的再确认：和 Agent 面板里的再确认卡是同一个写入（enabled:true → 主进程把范围版本升到当前版）。
   const confirmScope = async (): Promise<void> => {
     markAgentConsentScopeAsked()
-    await toggle(true)
+    await applyChoice({ enabled: true, contentEnabled: settings?.contentEnabled === true })
   }
 
   const removeAll = async (): Promise<void> => {
@@ -55,12 +73,18 @@ export function TelemetrySection(): JSX.Element {
 
   if (!api) return <></>
   const statusKey = settings?.status === 'configured' ? 'statusConfigured' : settings?.status === 'unconfigured' ? 'statusUnconfigured' : 'statusDisabled'
+  const basicEnabled = settings?.enabled === true
+  const conversationChecked = Boolean(basicEnabled && settings?.contentEnabled)
   return (
     <section
       className="divide-y divide-nomi-line"
       data-settings-section="telemetry"
       data-telemetry-state={settings?.status || 'loading'}
     >
+      <div className="px-3 py-2 text-caption text-nomi-ink-60" data-telemetry-intro>
+        {t('settings.general.telemetry.description')}
+      </div>
+
       <SettingsRow
         wideHint
         data-telemetry-slot="basic"
@@ -73,29 +97,52 @@ export function TelemetrySection(): JSX.Element {
         subtitle={t('settings.general.telemetry.basicHint')}
         trailing={(
           <DesignSwitch
-            aria-label={t('settings.general.telemetry.toggle')}
-            checked={settings?.enabled === true}
+            aria-label={t('settings.general.telemetry.basicLabel')}
+            checked={basicEnabled}
             disabled={busy || !settings}
-            onChange={(event) => { void toggle(event.currentTarget.checked) }}
+            onChange={(event) => { void toggleBasic(event.currentTarget.checked) }}
           />
         )}
       />
 
       <SettingsRow
         wideHint
-        disabled
+        disabled={!basicEnabled}
         data-telemetry-slot="conversation"
         title={t('settings.general.telemetry.conversationLabel')}
         subtitle={t('settings.general.telemetry.conversationHint')}
         trailing={(
-          <StatusBadge tone="neutral">{t('settings.general.telemetry.slotReserved')}</StatusBadge>
+          <DesignSwitch
+            aria-label={t('settings.general.telemetry.conversationLabel')}
+            checked={conversationChecked}
+            disabled={busy || !settings || !basicEnabled}
+            onChange={(event) => { void toggleConversation(event.currentTarget.checked) }}
+          />
         )}
       />
 
-      {/* O-loop Slice 4 预留槽位：四行固定告知清单将挂入此处 */}
-      <div data-telemetry-disclosures-slot="reserved" className="hidden" />
+      <div
+        data-telemetry-disclosures-slot="ready"
+        className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 px-3 py-3 text-caption leading-relaxed"
+      >
+        <span className="whitespace-nowrap font-medium text-nomi-ink-60">{t('settings.general.telemetry.neverCollectsLabel')}</span>
+        <span className="text-nomi-ink-80">{t('settings.general.telemetry.neverCollectsValue')}</span>
 
-      {settings?.enabled && settings.scopeVersion < 2 ? (
+        <span className="whitespace-nowrap font-medium text-nomi-ink-60">{t('settings.general.telemetry.benefitsLabel')}</span>
+        <div className="flex flex-col gap-0.5 text-nomi-ink-80">
+          <span>{t('settings.general.telemetry.benefitsLine1')}</span>
+          <span>{t('settings.general.telemetry.benefitsLine2')}</span>
+          <span>{t('settings.general.telemetry.benefitsLine3')}</span>
+        </div>
+
+        <span className="whitespace-nowrap font-medium text-nomi-ink-60">{t('settings.general.telemetry.neverDoesLabel')}</span>
+        <span className="text-nomi-ink-80">{t('settings.general.telemetry.neverDoesValue')}</span>
+
+        <span className="whitespace-nowrap font-medium text-nomi-ink-60">{t('settings.general.telemetry.afterOffLabel')}</span>
+        <span className="text-nomi-ink-80">{t('settings.general.telemetry.afterOffValue')}</span>
+      </div>
+
+      {basicEnabled && settings.scopeVersion < 3 && !settings.decidedAt ? (
         <SettingsRow
           data-telemetry-scope-notice
           wideHint

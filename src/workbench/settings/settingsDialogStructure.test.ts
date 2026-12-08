@@ -390,7 +390,8 @@ describe('settings dialog structure', () => {
     expect(sound).toContain('flex min-w-0 flex-wrap items-center gap-x-4')
     expect(telemetry).toContain('data-telemetry-slot="basic"')
     expect(telemetry).toContain('data-telemetry-slot="conversation"')
-    expect(telemetry).toContain('data-telemetry-disclosures-slot="reserved"')
+    expect(telemetry).toContain('data-telemetry-disclosures-slot="ready"')
+    expect(telemetry).not.toContain('data-telemetry-disclosures-slot="reserved"')
     expect(telemetry).not.toContain('<input')
     expect(telemetry).toContain('settings.general.telemetry.listSummary')
     expect(diagnostics).toContain('settings.general.diagnostics.detailSummary')
@@ -475,13 +476,17 @@ describe('settings dialog structure', () => {
     expect(controllerSource).toContain("useState<SettingsTab>('general')")
   })
 
-  it('uses DesignSwitch and reserves O-loop Slice 4 dual-switch and disclosure slots in TelemetrySection', () => {
+  it('uses dual DesignSwitch controls and 4-row disclosures in TelemetrySection', () => {
     const telemetrySource = readCode(path.join(settingsDirectory, 'TelemetrySection.tsx'))
-    expect(telemetrySource).toContain('<DesignSwitch')
+    expect(telemetrySource.match(/<DesignSwitch\b/g)).toHaveLength(2)
     expect(telemetrySource).not.toMatch(/type=['"]checkbox['"]/)
     expect(telemetrySource).toContain('data-telemetry-slot="basic"')
     expect(telemetrySource).toContain('data-telemetry-slot="conversation"')
-    expect(telemetrySource).toContain('data-telemetry-disclosures-slot="reserved"')
+    expect(telemetrySource).toContain('data-telemetry-disclosures-slot="ready"')
+    expect(telemetrySource).toContain('disabled={busy || !settings || !basicEnabled}')
+    for (const key of ['neverCollectsLabel', 'benefitsLabel', 'neverDoesLabel', 'afterOffLabel']) {
+      expect(telemetrySource).toContain(`settings.general.telemetry.${key}`)
+    }
   })
 
   it('avoids raw loading spinners across settings and model onboarding sections', () => {
