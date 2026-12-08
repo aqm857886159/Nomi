@@ -11,6 +11,8 @@ import { expect, expectAbsent, proveProbe, DEFAULT_TIMEOUT_MS, screenshotSettled
 import fs from 'node:fs'
 import path from 'node:path'
 
+import { uiText } from './full-walk/invariants.mjs'
+
 const repoRoot = process.cwd()
 const evidenceDir = process.env.EVIDENCE_DIR || path.join(repoRoot, 'tests/ux/shots/telemetry-consent-copy')
 fs.mkdirSync(evidenceDir, { recursive: true })
@@ -18,8 +20,8 @@ const tempRoot = path.join(repoRoot, '.tmp', 'nomi-telemetry-consent-copy')
 fs.rmSync(tempRoot, { recursive: true, force: true })
 
 const LOCALES = [
-  { locale: 'zh-CN', settings: /设置/, general: '通用', newProject: /新建空白项目/, accept: '愿意', needle: '卡不卡' },
-  { locale: 'en', settings: /Settings/, general: 'General', newProject: /New blank project/, accept: 'I’m in', needle: 'smooth' },
+  { locale: 'zh-CN', settings: /设置/, general: '通用', newProject: /新建空白项目/ },
+  { locale: 'en', settings: /Settings/, general: 'General', newProject: /New blank project/ },
 ]
 const CJK = /[㐀-鿿]/
 
@@ -48,8 +50,10 @@ for (const spec of LOCALES) {
     await win.getByRole('button', { name: spec.general, exact: true }).click()
     const section = win.locator('[data-settings-section="telemetry"]')
     await section.scrollIntoViewIfNeeded()
+    const needle = uiText(spec.locale, 'agentPanelV4.consent.collects')
+    const settingsNeedle = uiText(spec.locale, 'settings.general.telemetry.basicHint')
     const settingsText = await section.innerText()
-    expect(settingsText, `设置页说明缺「${spec.needle}」`).toContain(spec.needle)
+    expect(settingsText, `设置页说明缺「${settingsNeedle}」`).toContain(settingsNeedle)
     if (spec.locale === 'en') expect(CJK.test(settingsText), `英文设置页说明里混了中文：${settingsText}`).toBe(false)
     await snap('settings-telemetry')
     await win.keyboard.press('Escape').catch(() => {})
@@ -67,19 +71,19 @@ for (const spec of LOCALES) {
     await expect(card, '达成首次生成里程碑后新用户该看到同意卡').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     const proof = await proveProbe(win.locator('[data-v4-block="consent"]'), '新用户能看到同意卡')
     const cardText = await card.innerText()
-    expect(cardText, `同意卡缺「${spec.needle}」`).toContain(spec.needle)
+    expect(cardText, `同意卡缺「${needle}」`).toContain(needle)
     if (spec.locale === 'en') expect(CJK.test(cardText), `英文同意卡里混了中文：${cardText}`).toBe(false)
     await card.screenshot({ path: path.join(evidenceDir, `${spec.locale}-agent-consent-card.png`) })
     await snap('agent-consent-card-in-panel')
 
     // 已开启且问过的用户：回到该状态后重载，不再弹卡
-    await card.getByRole('button', { name: spec.accept, exact: true }).click()
+    await card.locator('[data-v4-consent-accept]').click()
     await win.waitForTimeout(800)
     await win.reload()
     await win.waitForTimeout(2000)
     await expectAbsent(win.locator('[data-v4-block="consent"]'), { provenBy: proof, message: '已开启的用户又被弹了同意卡' })
     await snap('after-enabled-no-new-card')
-    console.log(`✅ ${spec.locale}: 两处说明含「${spec.needle}」，已开启用户不再弹卡`)
+    console.log(`✅ ${spec.locale}: 两处说明含「${needle}」，已开启用户不再弹卡`)
   } catch (error) {
     failed = error
   } finally {

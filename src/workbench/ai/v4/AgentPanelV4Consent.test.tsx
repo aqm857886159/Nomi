@@ -1,6 +1,8 @@
-import React from 'react'
+// @vitest-environment jsdom
+import React, { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createReactTestRenderer, type TestHostNode } from './testReactRenderer'
 import { V4ConsentCard } from './AgentPanelV4Consent'
 import { hasSettledAgentConversation } from '../../onboarding/onboardingProgress'
 import {
@@ -11,6 +13,7 @@ import {
   markFirstAgentTurnCompleted,
 } from '../../onboarding/onboardingState'
 import type { LaneWorkspaceProjection } from '../../../../electron/shared/agentLane/laneContracts'
+import type { TelemetryChoice, TelemetrySettingsView } from '../../../../electron/shared/contracts/telemetry'
 
 vi.mock('react-i18next', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-i18next')>()
@@ -20,199 +23,272 @@ vi.mock('react-i18next', async (importOriginal) => {
   }
 })
 
-type RenderedNode = TestHostNode & {
-  type: string
-  props: Record<string, unknown>
+function makeView(overrides: Partial<TelemetrySettingsView> = {}): TelemetrySettingsView {
+  return {
+    schemaVersion: 1,
+    enabled: true,
+    endpointMode: 'nomi',
+    consentedAt: null,
+    installSessionId: null,
+    contentEnabled: false,
+    regionMode: 'cn',
+    decidedAt: null,
+    disclosedAt: null,
+    migrationComplete: true,
+    scopeVersion: 3,
+    endpointConfigured: true,
+    status: 'configured',
+    ...overrides,
+  }
 }
 
-function createWindowStub() {
-  const store = new Map<string, string>()
-  const listeners = new Map<string, Set<EventListener>>()
-  const telemetryGet = vi.fn(async () => ({
-    schemaVersion: 1,
-    enabled: false,
-    endpointMode: 'aptabase',
-    scopeVersion: 2,
-    status: 'disabled',
-  }))
-  const telemetrySet = vi.fn(async (payload: { enabled: boolean }) => ({
-    schemaVersion: 1,
-    enabled: payload.enabled,
-    endpointMode: 'aptabase',
-    scopeVersion: 2,
-    status: payload.enabled ? 'configured' : 'disabled',
-  }))
+function createBridge(initialView = makeView()) {
+  let current = { ...initialView }
+  const telemetryGet = vi.fn(async () => ({ ...current }))
+  const telemetryMigrate = vi.fn(async () => ({ ...current }))
+  const telemetryMarkDisclosed = vi.fn(async () => {
+    current = { ...current, disclosedAt: current.disclosedAt ?? '2026-12-08T00:00:00.000Z' }
+    return { ...current }
+  })
+  const telemetrySet = vi.fn(async (payload: TelemetryChoice) => {
+    if ('enabled' in payload) {
+      current = {
+        ...current,
+        enabled: payload.enabled,
+        contentEnabled: payload.enabled && (payload.contentEnabled ?? current.contentEnabled),
+        decidedAt: '2026-12-08T00:01:00.000Z',
+        consentedAt: payload.enabled ? '2026-12-08T00:01:00.000Z' : null,
+        scopeVersion: payload.enabled ? 3 : 1,
+        status: payload.enabled ? 'configured' : 'disabled',
+      }
+    }
+    return { ...current }
+  })
 
-  const stubWindow = {
-    localStorage: {
-      getItem: (key: string) => (store.has(key) ? store.get(key)! : null),
-      setItem: (key: string, value: string) => void store.set(key, value),
-      removeItem: (key: string) => void store.delete(key),
-      clear: () => void store.clear(),
-    },
-    addEventListener: (type: string, listener: EventListener) => {
-      const set = listeners.get(type) ?? new Set<EventListener>()
-      set.add(listener)
-      listeners.set(type, set)
-    },
-    removeEventListener: (type: string, listener: EventListener) => {
-      listeners.get(type)?.delete(listener)
-    },
-    dispatchEvent: (event: Event) => {
-      for (const listener of [...(listeners.get(event.type) ?? [])]) listener(event)
-      return true
-    },
-    nomiDesktop: {
+  return {
+    telemetryGet,
+    telemetryMigrate,
+    telemetryMarkDisclosed,
+    telemetrySet,
+    bridge: {
       settings: {
         telemetry: {
           get: telemetryGet,
+          migrate: telemetryMigrate,
+          markDisclosed: telemetryMarkDisclosed,
           set: telemetrySet,
         },
       },
     },
   }
-
-  return { store, stubWindow, telemetryGet, telemetrySet }
 }
 
-function mountConsentCard(props: { force?: 'first' | 'scope' } = {}) {
-  const activeNodes = new Set<RenderedNode>()
-  const renderer = createReactTestRenderer<RenderedNode>({
-    createInstance: (type, nodeProps) => {
-      const node: RenderedNode = { type, props: nodeProps }
-      activeNodes.add(node)
-      return node
-    },
-    commitUpdate: (node, nextProps) => {
-      node.props = nextProps
-    },
-  })
-  const render = (nextProps = props) => {
-    activeNodes.clear()
-    renderer.render(<V4ConsentCard {...nextProps} />)
-    renderer.flushPassiveEffects()
-  }
-  const consentNode = () => [...activeNodes].find((node) => node.props['data-v4-block'] === 'consent')
-  const acceptButton = () => [...activeNodes].find((node) => 'data-v4-consent-accept' in node.props)
-  const declineButton = () => [...activeNodes].find((node) => 'data-v4-consent-decline' in node.props)
-  render(props)
-  return {
-    renderer,
-    render,
-    consentNode,
-    acceptButton,
-    declineButton,
-    close: () => renderer.close(),
-  }
+async function flushMicrotasks() {
+  for (let i = 0; i < 6; i += 1) await Promise.resolve()
 }
 
-describe('V4ConsentCard deferred first-ask timing (UX-A4)', () => {
-  let env: ReturnType<typeof createWindowStub>
+describe('V4ConsentCard 地区告知、老用户再告知与 UX-A4 时机', () => {
+  let container: HTMLDivElement
+  let root: ReturnType<typeof createRoot>
+  let env: ReturnType<typeof createBridge>
+
+  const setup = (initialView = makeView()) => {
+    env = createBridge(initialView)
+    ;(window as unknown as { nomiDesktop?: unknown }).nomiDesktop = env.bridge
+  }
+
+  const mount = async (props: { force?: 'cn' | 'opt-in' | 'scope' | 'us' | 'first' } = {}) => {
+    await act(async () => {
+      root.render(
+        <MantineProvider env="test">
+          <V4ConsentCard {...props} />
+        </MantineProvider>,
+      )
+      await flushMicrotasks()
+    })
+  }
+
+  const consentNode = () => container.querySelector<HTMLElement>('[data-v4-block="consent"]')
+  const acceptButton = () => container.querySelector<HTMLButtonElement>('[data-v4-consent-accept]')
+  const declineButton = () => container.querySelector<HTMLButtonElement>('[data-v4-consent-decline]')
+  const settingsButton = () => container.querySelector<HTMLButtonElement>('[data-v4-consent-settings]')
+  const conversationCheckbox = () => container.querySelector<HTMLInputElement>('[data-v4-consent-conversation-checkbox]')
 
   beforeEach(() => {
-    env = createWindowStub()
-    vi.stubGlobal('window', env.stubWindow)
+    window.localStorage.clear()
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+    }))
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    setup()
   })
 
-  afterEach(() => {
+  afterEach(async () => {
+    await act(async () => root.unmount())
+    delete (window as unknown as { nomiDesktop?: unknown }).nomiDesktop
+    container.remove()
+    document.body.innerHTML = ''
+    window.localStorage.clear()
     vi.unstubAllGlobals()
   })
 
-  it('stays hidden on fresh blank entry before first generation or first Agent turn', () => {
-    const mounted = mountConsentCard()
-    try {
-      expect(canAskFirstAgentConsent()).toBe(false)
-      expect(mounted.consentNode()).toBeUndefined()
-    } finally {
-      mounted.close()
-    }
+  it('新装空白项目在首次生成或首轮对话前不出现，也不解锁 markDisclosed', async () => {
+    await mount()
+    expect(canAskFirstAgentConsent()).toBe(false)
+    expect(consentNode()).toBeNull()
+    expect(env.telemetryMarkDisclosed).not.toHaveBeenCalled()
   })
 
-  it('appears live when first generation succeeds while mounted, and asks only once', () => {
-    const mounted = mountConsentCard()
-    try {
-      expect(mounted.consentNode()).toBeUndefined()
+  it('CN 默认开：首次生成后出现告知卡并调用 markDisclosed；对话默认不勾，点「知道了」保持关闭对话内容', async () => {
+    await mount()
+    expect(consentNode()).toBeNull()
 
+    await act(async () => {
       markChecklistStep('generated')
-      mounted.renderer.flushPassiveEffects()
-
-      const card = mounted.consentNode()
-      expect(card?.props['data-v4-consent-mode']).toBe('first')
-
-      const accept = mounted.acceptButton()
-      expect(typeof accept?.props.onClick).toBe('function')
-      ;(accept?.props.onClick as () => void)()
-      mounted.renderer.flushPassiveEffects()
-
-      expect(hasAskedAgentConsent()).toBe(true)
-      expect(env.telemetrySet).toHaveBeenCalledWith({ enabled: true })
-
-      // Re-mount after answering: must never appear again even if another milestone fires.
-      mounted.close()
-      markFirstAgentTurnCompleted()
-      const remounted = mountConsentCard()
-      try {
-        expect(remounted.consentNode()).toBeUndefined()
-      } finally {
-        remounted.close()
-      }
-    } finally {
-      mounted.close()
-    }
-  })
-
-  it('appears after first completed Agent turn and records asked on decline without enabling telemetry', () => {
-    markFirstAgentTurnCompleted()
-    const mounted = mountConsentCard()
-    try {
-      expect(mounted.consentNode()?.props['data-v4-consent-mode']).toBe('first')
-
-      const decline = mounted.declineButton()
-      expect(typeof decline?.props.onClick).toBe('function')
-      ;(decline?.props.onClick as () => void)()
-      mounted.renderer.flushPassiveEffects()
-
-      expect(hasAskedAgentConsent()).toBe(true)
-      expect(env.telemetrySet).not.toHaveBeenCalled()
-    } finally {
-      mounted.close()
-    }
-  })
-
-  it('preserves force="first" and force="scope" for design lab regardless of milestone state', () => {
-    const firstForced = mountConsentCard({ force: 'first' })
-    try {
-      expect(firstForced.consentNode()?.props['data-v4-consent-mode']).toBe('first')
-    } finally {
-      firstForced.close()
-    }
-
-    const scopeForced = mountConsentCard({ force: 'scope' })
-    try {
-      expect(scopeForced.consentNode()?.props['data-v4-consent-mode']).toBe('scope')
-    } finally {
-      scopeForced.close()
-    }
-  })
-
-  it('keeps legacy mode="scope" reconfirmation intact for already-asked opted-in users', async () => {
-    markAgentConsentAsked()
-    env.telemetryGet.mockResolvedValueOnce({
-      schemaVersion: 1,
-      enabled: true,
-      endpointMode: 'aptabase',
-      scopeVersion: 1,
-      status: 'configured',
+      await flushMicrotasks()
     })
 
-    const mounted = mountConsentCard()
+    expect(consentNode()?.getAttribute('data-v4-consent-mode')).toBe('cn')
+    expect(env.telemetryMarkDisclosed).toHaveBeenCalledTimes(1)
+    expect(declineButton()).toBeNull()
+    expect(settingsButton()).not.toBeNull()
+    expect(conversationCheckbox()?.checked).toBe(false)
+
+    await act(async () => {
+      acceptButton()!.click()
+      await flushMicrotasks()
+    })
+
+    expect(hasAskedAgentConsent()).toBe(true)
+    expect(env.telemetrySet).toHaveBeenCalledWith({ enabled: true, contentEnabled: false })
+    expect(consentNode()).toBeNull()
+  })
+
+  it('opt-in 地区（EU/UK/CH/KR/未知）：两个等大按钮「不用了 / 开启」，点「不用了」写入关闭且不启遥测', async () => {
+    setup(makeView({ regionMode: 'opt-in', enabled: false, status: 'disabled' }))
+    markFirstAgentTurnCompleted()
+
+    await mount()
+    expect(consentNode()?.getAttribute('data-v4-consent-mode')).toBe('opt-in')
+    expect(conversationCheckbox()?.checked).toBe(false)
+
+    await act(async () => {
+      declineButton()!.click()
+      await flushMicrotasks()
+    })
+
+    expect(hasAskedAgentConsent()).toBe(true)
+    expect(env.telemetrySet).toHaveBeenCalledWith({ enabled: false })
+    expect(consentNode()).toBeNull()
+  })
+
+  it('opt-in 地区勾选对话内容后点「开启」，同时开启基础与对话内容', async () => {
+    setup(makeView({ regionMode: 'opt-in', enabled: false, status: 'disabled' }))
+    markFirstAgentTurnCompleted()
+
+    await mount()
+    await act(async () => {
+      conversationCheckbox()!.click()
+      await flushMicrotasks()
+    })
+    expect(conversationCheckbox()?.checked).toBe(true)
+
+    await act(async () => {
+      acceptButton()!.click()
+      await flushMicrotasks()
+    })
+
+    expect(env.telemetrySet).toHaveBeenCalledWith({ enabled: true, contentEnabled: true })
+    expect(consentNode()).toBeNull()
+  })
+
+  it('US 地区：默认开启基础与对话内容，卡上不画对话内容勾选框，点「知道了」保持开启', async () => {
+    setup(makeView({ regionMode: 'us', enabled: true, contentEnabled: true }))
+    markChecklistStep('generated')
+
+    await mount()
+    expect(consentNode()?.getAttribute('data-v4-consent-mode')).toBe('us')
+    expect(conversationCheckbox()).toBeNull()
+
+    await act(async () => {
+      acceptButton()!.click()
+      await flushMicrotasks()
+    })
+    expect(env.telemetrySet).toHaveBeenCalledWith({ enabled: true, contentEnabled: true })
+  })
+
+  it('0.24 明确关过数据反馈的老用户：保持关闭，升级后不再弹出告知卡', async () => {
+    setup(makeView({
+      enabled: false,
+      contentEnabled: false,
+      decidedAt: '2026-12-08T00:00:00.000Z',
+      consentedAt: null,
+      status: 'disabled',
+    }))
+    markChecklistStep('generated')
+    markFirstAgentTurnCompleted()
+
+    await mount()
+    expect(consentNode()).toBeNull()
+    expect(env.telemetryMarkDisclosed).not.toHaveBeenCalled()
+  })
+
+  it('0.24 同意过旧范围的老用户：立即显示 scope 再告知卡，不影响未勾时的原有范围', async () => {
+    markAgentConsentAsked()
+    setup(makeView({
+      enabled: true,
+      contentEnabled: false,
+      consentedAt: '2026-09-20T00:00:00.000Z',
+      decidedAt: null,
+      scopeVersion: 1,
+    }))
+
+    await mount()
+    expect(consentNode()?.getAttribute('data-v4-consent-mode')).toBe('scope')
+    expect(conversationCheckbox()?.checked).toBe(false)
+
+    await act(async () => {
+      acceptButton()!.click()
+      await flushMicrotasks()
+    })
+    expect(env.telemetrySet).toHaveBeenCalledWith({ enabled: true, contentEnabled: false })
+  })
+
+  it('点「在设置里关闭」派发打开设置 › 通用 › 隐私与诊断的深链事件', async () => {
+    markChecklistStep('generated')
+    const events: CustomEvent[] = []
+    const handler = (event: Event) => events.push(event as CustomEvent)
+    window.addEventListener('nomi-open-settings', handler)
     try {
-      await Promise.resolve()
-      await Promise.resolve()
-      mounted.renderer.flushPassiveEffects()
-      expect(mounted.consentNode()?.props['data-v4-consent-mode']).toBe('scope')
+      await mount()
+      await act(async () => {
+        settingsButton()!.click()
+        await flushMicrotasks()
+      })
+      expect(events[0]?.detail).toEqual({ tab: 'general', section: 'telemetry' })
     } finally {
-      mounted.close()
+      window.removeEventListener('nomi-open-settings', handler)
+    }
+  })
+
+  it('保留 force="cn" / "us" / "opt-in" / "scope" / "first" 供设计实验室直接取景', async () => {
+    for (const [input, expected] of [
+      ['cn', 'cn'],
+      ['us', 'us'],
+      ['opt-in', 'opt-in'],
+      ['scope', 'scope'],
+      ['first', 'cn'],
+    ] as const) {
+      await mount({ force: input })
+      expect(consentNode()?.getAttribute('data-v4-consent-mode')).toBe(expected)
     }
   })
 })

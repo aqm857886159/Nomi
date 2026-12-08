@@ -62,7 +62,7 @@ import { projectNotice, projectOperationFailureText, type UserText } from './pro
 import { useHasTextModel } from './library/useHasTextModel'
 import { ApimartConnectPage } from '../ui/onboarding/ApimartConnectPage'
 import { NOMI_OPEN_APIMART_CONNECT_EVENT, openApimartConnect } from '../ui/onboarding/apimartConnectRoute'
-import { hasSeenJourneyTour } from './onboarding/onboardingState'
+import { ensureTelemetryMigrated, hasSeenJourneyTour } from './onboarding/onboardingState'
 import { buildStudioUrl } from '../utils/appRoutes'
 import { openWorkspaceFromLibrary } from './library/openWorkspaceFlow'
 import { lazyWithChunkBoundary } from '../ui/chunkBoundary'
@@ -179,9 +179,10 @@ export default function NomiStudioApp(): JSX.Element {
 
   useProjectWindowLifecycle()
 
-  // 素材面收敛一次性迁移（幂等）：旧素材盒 localStorage 提示词卡并入主提示词库。
+  // 素材面收敛一次性迁移（幂等）：旧素材盒 localStorage 提示词卡并入主提示词库；同步迁移 0.24 遥测本地标记。
   React.useEffect(() => {
     runAssetSurfaceMigrations()
+    void ensureTelemetryMigrated()
   }, [])
 
   React.useEffect(() => {

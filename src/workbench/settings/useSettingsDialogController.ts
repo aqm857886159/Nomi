@@ -27,6 +27,7 @@ function normalizeInitialSection(section: string | undefined): SettingsInitialSe
   return section === 'automation'
     || section === 'ai-models'
     || section === 'tikhub-connector'
+    || section === 'telemetry'
     ? section
     : null
 }

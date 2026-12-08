@@ -141,12 +141,18 @@ async function journey(locale) {
     await expectVisible(consent, '完成首次生成里程碑后 Agent 空态应当出现「帮 Nomi 变好」卡')
     await shot(first.win, 'consent-first-ask')
 
-    // 两个钮同等大小（不是「不用了」缩成一行灰字）：量出来比，不靠肉眼。
+    const mode = await consent.getAttribute('data-v4-consent-mode')
     const acceptBox = await consent.locator('[data-v4-consent-accept]').first().boundingBox()
-    const declineBox = await consent.locator('[data-v4-consent-decline]').first().boundingBox()
-    if (!acceptBox || !declineBox) failures.push('两个钮应当都在卡上')
-    else if (Math.abs(acceptBox.height - declineBox.height) > 2) {
-      failures.push(`两个钮高度应当一致（拒绝不许被做小）：愿意 ${acceptBox.height} vs 不用了 ${declineBox.height}`)
+    if (!acceptBox) failures.push('主动作按钮应当在卡上')
+    if (mode === 'opt-in') {
+      // opt-in 地区两个钮同等大小（拒绝不许被做小）：量出来比，不靠肉眼。
+      const declineBox = await consent.locator('[data-v4-consent-decline]').first().boundingBox()
+      if (!declineBox) failures.push('opt-in 地区拒绝按钮应当在卡上')
+      else if (Math.abs(acceptBox.height - declineBox.height) > 2) {
+        failures.push(`两个钮高度应当一致（拒绝不许被做小）：开启 ${acceptBox.height} vs 不开启 ${declineBox.height}`)
+      }
+    } else {
+      await expectVisible(consent.locator('[data-v4-consent-settings]').first(), 'CN/US 告知卡应当提供去设置入口')
     }
 
     await clickOrFail(consent.locator('[data-v4-consent-accept]').first(), '点「愿意」')

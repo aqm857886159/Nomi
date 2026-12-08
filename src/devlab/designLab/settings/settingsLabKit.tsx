@@ -16,7 +16,7 @@ import type { DiagnosticsExportResult } from '../../../../electron/shared/contra
 
 /** 取景宽 = 设置弹窗内容区的实际可用宽（760 外框 − 196 侧栏 − 24×2 内边距）。 */
 export const SETTINGS_CELL_WIDTH = 516
-export const SETTINGS_CELL_HEIGHT = 600
+export const SETTINGS_CELL_HEIGHT = 910
 
 /** 导出行为：结算成什么、还是一直转圈（「正在打包」那一格）。 */
 export type LabExportBehavior = DiagnosticsExportResult | 'never-settles'
@@ -34,10 +34,32 @@ function installLabBridge(behavior: LabExportBehavior, legacyConsent: boolean): 
             endpointMode: 'nomi',
             consentedAt: legacyConsent ? '2026-09-20T00:00:00.000Z' : null,
             installSessionId: null,
-            scopeVersion: legacyConsent ? 1 : 2,
+            contentEnabled: false,
+            regionMode: 'cn',
+            decidedAt: null,
+            disclosedAt: legacyConsent ? null : '2026-12-07T00:00:00.000Z',
+            migrationComplete: true,
+            scopeVersion: legacyConsent ? 1 : 3,
             endpointConfigured: legacyConsent,
             status: legacyConsent ? 'configured' : 'disabled',
           }),
+        migrate: () =>
+          Promise.resolve({
+            schemaVersion: 1,
+            enabled: legacyConsent,
+            endpointMode: 'nomi',
+            consentedAt: legacyConsent ? '2026-09-20T00:00:00.000Z' : null,
+            installSessionId: null,
+            contentEnabled: false,
+            regionMode: 'cn',
+            decidedAt: null,
+            disclosedAt: legacyConsent ? null : '2026-12-07T00:00:00.000Z',
+            migrationComplete: true,
+            scopeVersion: legacyConsent ? 1 : 3,
+            endpointConfigured: legacyConsent,
+            status: legacyConsent ? 'configured' : 'disabled',
+          }),
+        markDisclosed: () => new Promise(() => {}),
         set: () => new Promise(() => {}),
         summary: () =>
           Promise.resolve({ pending: [], sent: [], pendingCount: 0, sentCount: 0, failedCount: 0, endpointConfigured: false }),

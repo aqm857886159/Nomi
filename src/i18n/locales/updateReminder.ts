@@ -55,6 +55,8 @@ export const zhUpdateReminder = {
   updated: {
     title: '已更新到 {{version}}',
     titleRange: '从 {{from}} 更新到 {{to}}',
+    telemetryFixesTitle: '靠你开着的数据反馈修好的',
+    telemetrySettingsHint: '数据反馈可在 设置 › 通用 › 隐私与诊断 关闭',
   },
   about: {
     view: '查看',
@@ -107,6 +109,8 @@ export const enUpdateReminder: typeof zhUpdateReminder = {
   updated: {
     title: 'Updated to {{version}}',
     titleRange: 'Updated from {{from}} to {{to}}',
+    telemetryFixesTitle: 'Fixed thanks to your usage data',
+    telemetrySettingsHint: 'Usage data can be turned off in Settings › General › Privacy & diagnostics',
   },
   about: {
     view: 'View',
