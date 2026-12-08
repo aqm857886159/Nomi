@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { NomiSegmented } from '../../design'
+import { zhCN } from '../../i18n/resources'
 
 // Structural assertions inspect code, not examples of the old implementation in comments.
 function stripComments(source: string): string {
@@ -495,5 +499,27 @@ describe('settings dialog structure', () => {
   it('passes hideHeader from AboutSection when delegating feedback and sharing inline', () => {
     expect(aboutSource).toContain('hideHeader')
     expect(aboutSource).toContain('<FeedbackShareContent')
+  })
+
+  it('forwards per-option ariaLabel in NomiSegmented and keeps theme switch aria-label hints in SettingsDialog', () => {
+    expect(settingsSource).toContain("ariaLabel: colorScheme === 'dark' ? t('theme.switchToLight') : undefined")
+    expect(settingsSource).toContain("ariaLabel: colorScheme === 'light' ? t('theme.switchToDark') : undefined")
+
+    const html = renderToStaticMarkup(
+      React.createElement(NomiSegmented, {
+        ariaLabel: 'Appearance',
+        selectionRole: 'toggle',
+        value: 'light',
+        onChange: () => undefined,
+        options: [
+          { value: 'light', label: zhCN.theme.light },
+          { value: 'dark', label: zhCN.theme.dark, ariaLabel: zhCN.theme.switchToDark, title: zhCN.theme.switchToDark },
+          { value: 'system', label: zhCN.settings.general.appearanceSystem },
+        ],
+      }),
+    )
+    expect(html).toContain(`aria-label="${zhCN.theme.switchToDark}"`)
+    expect(html).not.toContain('aria-label="undefined"')
+    expect(html).toContain(`>${zhCN.theme.light}<`)
   })
 })

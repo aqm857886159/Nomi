@@ -374,12 +374,14 @@ export function SettingsDialog({
                           {
                             value: 'light',
                             label: t('theme.light'),
+                            ariaLabel: colorScheme === 'dark' ? t('theme.switchToLight') : undefined,
                             title: colorScheme === 'dark' ? t('theme.switchToLight') : undefined,
                             dataAttrs: { 'data-settings-theme': 'light' },
                           },
                           {
                             value: 'dark',
                             label: t('theme.dark'),
+                            ariaLabel: colorScheme === 'light' ? t('theme.switchToDark') : undefined,
                             title: colorScheme === 'light' ? t('theme.switchToDark') : undefined,
                             dataAttrs: { 'data-settings-theme': 'dark' },
                           },

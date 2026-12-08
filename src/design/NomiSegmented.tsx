@@ -16,6 +16,8 @@ export type NomiSegmentedOption = {
   label: React.ReactNode
   /** 悬停提示（如价签全文）。 */
   title?: string
+  /** 可访问标签（需要与可见文本不同的明确动作语义时，如「切换到深色模式」）。 */
+  ariaLabel?: string
   disabled?: boolean
   /** 供设置页/测试定位的 data-* 属性。 */
   dataAttrs?: Record<string, string | undefined>
@@ -81,6 +83,7 @@ export function NomiSegmented({
             type="button"
             {...(isToggle ? { 'aria-pressed': on } : { role: 'radio', 'aria-checked': on })}
             {...option.dataAttrs}
+            aria-label={option.ariaLabel}
             title={option.title}
             disabled={option.disabled}
             onClick={() => { if (!on) onChange(option.value) }}
