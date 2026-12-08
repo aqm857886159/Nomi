@@ -29,7 +29,7 @@ const ALIAS = 'planted-alias-model'
 const CONNECTION = 'planted-second-rig'
 const LOCAL_MODEL = 'comfy-planted-portrait-1'
 const LABEL = '私人工作流标签'
-const FORBIDDEN = [PROMPT, FILE_NAME, GATEWAY, MINTED_KEY, ALIAS, CONNECTION, LOCAL_MODEL, LABEL]
+const FORBIDDEN = [PROMPT, 'earlier private turn', FILE_NAME, GATEWAY, MINTED_KEY, ALIAS, CONNECTION, LOCAL_MODEL, LABEL]
 
 const WORKFLOW = { 3: { class_type: 'CLIPTextEncode', inputs: { text: PROMPT } }, 4: { class_type: 'LoadImage', inputs: { image: FILE_NAME } } }
 const catalog = {
@@ -92,7 +92,7 @@ const report = (provider: string | undefined, model: string | undefined, include
   projectId: 'walk-project',
   readLogTail: () => logLines,
   readModelCatalog: () => options.catalog ?? catalog,
-  readTrajectory: async () => [plantedTurn],
+  readTrajectory: async () => [{ ...plantedTurn, prompt: 'earlier private turn' }, plantedTurn],
 })
 
 describe('整个包：用户的东西不出门，云端内置家照常', () => {

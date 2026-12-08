@@ -98,7 +98,9 @@ describe('model discovery picker state', () => {
   })
 
   it('uses one status mapper for both entry points and does not infer categories from English errors', () => {
-    expect(modelDiscoveryMessage({ ok: false, error: 'No message available' }, true).key).toBe('modelSetup.noModelsFetchedWithReason')
+    expect(modelDiscoveryMessage({ ok: false, error: 'No message available' }, true)).toMatchObject({
+      key: 'modelSetup.noModelsFetchedHint', failure: { raw: 'No message available', identity: { code: 'connection.MODEL_LIST_UNAVAILABLE' } },
+    })
     expect(modelDiscoveryMessage({ ok: false, code: 'CREDENTIAL_MISSING', error: 'missing' }, true).key).toBe('modelSetup.existingConnectionError.CREDENTIAL_MISSING')
   })
 })

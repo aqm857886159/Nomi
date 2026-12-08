@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next'
 import type { DesktopExistingConnectionSummary } from '../../desktop/onboardingBridgeTypes'
-import type { ModelListFailureKind } from '../../../electron/shared/observability/errorTaxonomy'
+import { projectDomainProblem, type NomiProblemIdentity, type ModelListFailureKind } from '../../../electron/shared/observability/errorTaxonomy'
 import type { PickerModel } from './ModelPickerScreen'
 
 export type PickerDiscoveryResult = {
@@ -18,7 +18,7 @@ export type GuessModelKinds = (input: { ids: string[] }) => Promise<{ kinds: Rec
 
 export function modelDiscoveryMessage(result: PickerDiscoveryResult, hasExisting: boolean): {
   key: Parameters<TFunction>[0] | null
-  values?: { error: string }
+  failure?: { identity: NomiProblemIdentity; raw: string }
 } {
   if (result.ok) return { key: result.partial ? 'modelSetup.discoveryPartial' : result.models?.length ? null : 'modelSetup.noModelsListedHint' }
   const connectionErrors = {
@@ -26,13 +26,12 @@ export function modelDiscoveryMessage(result: PickerDiscoveryResult, hasExisting
     BASE_URL_MISSING: 'modelSetup.existingConnectionError.BASE_URL_MISSING',
     CREDENTIAL_MISSING: 'modelSetup.existingConnectionError.CREDENTIAL_MISSING',
   } as const
-  if (result.code && result.code in connectionErrors) {
-    return { key: connectionErrors[result.code as keyof typeof connectionErrors] }
-  }
-  if (result.failureKind === 'unsupported') {
-    return { key: hasExisting ? 'modelSetup.discoveryUnsupportedExisting' : 'modelSetup.discoveryUnsupported' }
+  const raw = result.error?.trim() || (result.status ? `HTTP ${result.status}` : '')
+  for (const code of Object.keys(connectionErrors) as (keyof typeof connectionErrors)[]) {
+    if (code === result.code) return { key: connectionErrors[code], failure: { raw, identity: projectDomainProblem('connection', code) } }
   }
   const keys = {
+    unsupported: hasExisting ? 'modelSetup.discoveryUnsupportedExisting' : 'modelSetup.discoveryUnsupported',
     auth: 'modelSetup.discoveryError.auth',
     rate_limit: 'modelSetup.discoveryError.rate_limit',
     network: 'modelSetup.discoveryError.network',
@@ -40,11 +39,9 @@ export function modelDiscoveryMessage(result: PickerDiscoveryResult, hasExisting
     redirect: 'modelSetup.discoveryError.redirect',
     upstream: 'modelSetup.discoveryError.upstream',
   } as const
-  const error = (result.error || '').trim() || (result.status ? `HTTP ${result.status}` : '')
-  return {
-    key: result.failureKind ? keys[result.failureKind] : error ? 'modelSetup.noModelsFetchedWithReason' : 'modelSetup.noModelsFetchedHint',
-    values: { error },
-  }
+  const identity = result.failureKind ? projectDomainProblem('modelList', result.failureKind)
+    : projectDomainProblem('connection', 'MODEL_LIST_UNAVAILABLE')
+  return { key: result.failureKind ? keys[result.failureKind] : 'modelSetup.noModelsFetchedHint', failure: { identity, raw } }
 }
 
 /**

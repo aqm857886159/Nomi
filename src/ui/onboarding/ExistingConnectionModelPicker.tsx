@@ -36,7 +36,7 @@ export function ExistingConnectionModelPicker({
   })
   const connection = result?.connection ?? initialConnection
   const notice = result ? modelDiscoveryMessage(result, connection.existingModels.length > 0) : null
-  const message = notice?.key ? t(notice.key, notice.values) : ''
+  const message = notice?.key ? t(notice.key) : ''
   // Listing is optional; only a missing saved connection/address/credential blocks local registration.
   const blocked = Boolean(result && !result.ok && result.code && result.code !== 'MODEL_LIST_UNAVAILABLE')
 
@@ -65,6 +65,7 @@ export function ExistingConnectionModelPicker({
       onConfirm={onConfirm}
       onResolveKind={resolveKind}
       alreadyAddedIds={connection.existingModels.map(model => model.modelKey)}
+      failure={notice?.failure}
       statusHint={message || undefined}
       blocked={blocked}
     />

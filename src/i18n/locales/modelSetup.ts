@@ -43,20 +43,19 @@ export const zhModelSetup = {
     'Key 已存好。这家没能读出模型清单（没有清单接口，或这次没读通），所以没自动列出模型——在「选择模型」里手动输入模型 ID 即可，或稍后重新拉取。',
   credentialSavedBlocked: 'Key 已存好，但这次接入还卡在「{{reason}}」这一步。',
   noModelsFetchedHint: '没自动拉到模型，可在「选择模型」里手动输入 id，或重新拉取',
-  noModelsFetchedWithReason: '没自动拉到模型：{{error}}。可在「选择模型」里手动输入 id，或重新拉取',
   discoveryUnsupported: '这个地址未提供可识别的模型列表，不代表模型不可用。可手动输入模型 ID，再配置调用方式。',
   discoveryUnsupportedExisting:
     '这个地址未提供可识别的模型列表。已接入模型仍保留，不代表平台的全部模型；更多模型可手动输入 ID 后配置调用方式。',
+  discoveryFailureTitle: '拿不到这家的模型列表',
   discoveryPartial: '已读取部分模型，列表尚未完整。未列出的模型可手动输入 ID。',
   discoveryCannotVerifyConnection: '这个地址没有可用于检查连接的模型列表，暂时无法预检；不代表生成接口不可用。',
   discoveryError: {
-    auth: '模型列表请求未通过鉴权，请检查 Key 或列表访问权限。{{error}}',
-    rate_limit: '模型列表请求被限流，请稍后重试。{{error}}',
-    network: '模型列表请求未完成，请检查网络或代理后重试。{{error}}',
-    invalid_response: '地址返回的内容不是可识别的模型列表，请检查地址或手动输入模型 ID。{{error}}',
-    // 整句由主进程按界面语言给（desktopStrings network.credentialRedirect*），这里原样透出，不再拼前缀。
-    redirect: '{{error}}',
-    upstream: '服务返回了模型列表错误，可稍后重试。{{error}}',
+    auth: '模型列表请求未通过鉴权，请检查 Key 或列表访问权限。',
+    rate_limit: '模型列表请求被限流，请稍后重试。',
+    network: '模型列表请求未完成，请检查网络或代理后重试。',
+    invalid_response: '地址返回的内容不是可识别的模型列表，请检查地址或手动输入模型 ID。',
+    redirect: '列表接口发生了跳转。请核对连接地址后重试。',
+    upstream: '服务返回了模型列表错误，可稍后重试。',
   },
   manualEnter: '手动输入',
   fetchModels: '获取模型',
@@ -165,23 +164,22 @@ export const enModelSetup = {
   credentialSavedBlocked: 'The key is saved, but this integration is still blocked at “{{reason}}”.',
   noModelsFetchedHint:
     'Models could not be fetched automatically. Enter an ID manually in Choose models, or fetch again.',
-  noModelsFetchedWithReason:
-    'Models could not be fetched: {{error}}. Enter an ID manually in Choose models, or fetch again.',
   discoveryUnsupported:
     'This URL does not expose a recognized model list. Models may still work: enter an ID manually, then configure its API.',
   discoveryUnsupportedExisting:
     'This URL does not expose a recognized model list. Your connected models are retained, not the provider’s full catalog. Enter another ID manually, then configure its API.',
+  discoveryFailureTitle: 'Could not get this provider’s model list',
   discoveryPartial: 'Only part of the model list was retrieved. You can enter an unlisted model ID manually.',
   discoveryCannotVerifyConnection:
     'This URL has no model list usable for a connection check. Generation may still work; this check cannot verify it.',
   discoveryError: {
-    auth: 'Model-list access was denied. Check the key or its list permissions. {{error}}',
-    rate_limit: 'Model-list requests were rate-limited. Try again later. {{error}}',
-    network: 'The model-list request did not complete. Check your network or proxy and retry. {{error}}',
+    auth: 'Model-list access was denied. Check the key or its list permissions.',
+    rate_limit: 'Model-list requests were rate-limited. Try again later.',
+    network: 'The model-list request did not complete. Check your network or proxy and retry.',
     invalid_response:
-      'The response is not a recognized model list. Check the URL or enter a model ID manually. {{error}}',
-    upstream: 'The service returned a model-list error. Try again later. {{error}}',
-    redirect: '{{error}}',
+      'The response is not a recognized model list. Check the URL or enter a model ID manually.',
+    upstream: 'The service returned a model-list error. Try again later.',
+    redirect: 'The list endpoint redirected the request. Check the connection URL and try again.',
   },
   manualEnter: 'Enter Manually',
   fetchModels: 'Get Models',

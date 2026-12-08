@@ -19,6 +19,7 @@ import { redactModelCatalog } from '../diagnostics/catalogRedaction'
 import { logWarn } from '../logging/logger'
 import { isPerfSummaryProps } from '../shared/contracts/perfTelemetry'
 import { outboundVendor } from '../catalog/outboundVendor'
+import { GENERATION_REASONS, isDomainWireCode, projectDomainProblem, type NomiProblemIdentity } from '../shared/observability/errorTaxonomy'
 import { projectLaneTrajectory } from '../telemetry/trajectoryProjection'
 import type { TrajectoryTurnInput } from '../shared/agentLane/laneTrajectory'
 import type { DiagnosticsBundleEntry, DiagnosticsBundleExclusion, DiagnosticsBundleManifest } from '../shared/contracts/diagnostics'
@@ -26,6 +27,7 @@ import {
   FEEDBACK_MANIFEST_ITEMS as ITEMS,
   FEEDBACK_SURFACES,
   type FeedbackExclusionReason,
+  type FeedbackOccurrence,
   type FeedbackReportRequest,
   type FeedbackSurface,
 } from '../shared/contracts/feedback'
@@ -69,9 +71,11 @@ export type FeedbackReportPayload = {
     /** 已经派生好的那句人话（仍过一遍第二道网：它可能带着服务商原话里的一段 URL）。 */
     summary: string
     errorCode: string | null
+    problem?: NomiProblemIdentity
     note: string | null
     /** 这份包里**真的**有提示词和回复才是 true。勾了但没有对话、读不到轨迹，都是 false。 */
     contentIncluded: boolean
+    trajectoryScope?: 'failed-turn'
     provider: string | null
     model: string | null
   }
@@ -97,7 +101,22 @@ function identity(value: unknown): string | null {
   return /^[a-z0-9][a-z0-9._-]*$/i.test(clean) ? clean : 'custom'
 }
 
-export function isFeedbackReportRequest(value: unknown): value is FeedbackReportRequest {
+// Only the failure domains used by the reporting surfaces can cross this boundary.
+function reportProblem(value: unknown, code: unknown): NomiProblemIdentity | undefined {
+  if (!isRecord(value) || typeof code !== 'string' || value.code !== code) return
+  if (GENERATION_REASONS.some(reason => code === `generation.${reason}`)
+    && ['ours', 'vendor', 'account', 'network', 'content', 'user', 'unknown'].includes(String(value.class))) {
+    return { class: value.class, code } as NomiProblemIdentity
+  }
+  for (const domain of ['lane', 'connection', 'modelList', 'nomi', 'mcp'] as const) {
+    const wire = code.slice(domain.length + 1)
+    if (!code.startsWith(`${domain}.`) || !isDomainWireCode(domain, wire)) continue
+    const problem = projectDomainProblem(domain, wire) as NomiProblemIdentity
+    if (value.class === problem.class) return problem
+  }
+}
+
+export function isFeedbackReportRequest(value: unknown): value is FeedbackReportRequest & FeedbackOccurrence {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const request = value as Record<string, unknown>
   if (!(FEEDBACK_SURFACES as readonly string[]).includes(String(request.surface))) return false
@@ -106,6 +125,8 @@ export function isFeedbackReportRequest(value: unknown): value is FeedbackReport
   if (request.errorCode !== undefined && typeof request.errorCode !== 'string') return false
   if (request.laneName !== undefined && typeof request.laneName !== 'string') return false
   if (request.includeContent !== undefined && typeof request.includeContent !== 'boolean') return false
+  if (request.turnId !== undefined && (typeof request.turnId !== 'string' || !request.turnId || request.turnId.length > 160)) return false
+  if (request.problem !== undefined && !reportProblem(request.problem, request.errorCode)) return false
   if (request.perf !== undefined && !isPerfSummaryProps(request.perf)) return false
   return true
 }
@@ -143,7 +164,7 @@ async function readTrajectoryWithin(laneName: string, deps: FeedbackReportDeps):
  * 每一项都隔离：哪一项出错只排除那一项，不许连累整份报告。
  */
 export async function buildFeedbackReport(
-  request: FeedbackReportRequest,
+  request: FeedbackReportRequest & FeedbackOccurrence,
   deps: FeedbackReportDeps,
 ): Promise<FeedbackReportPayload> {
   const entries: DiagnosticsBundleEntry[] = []
@@ -185,6 +206,7 @@ export async function buildFeedbackReport(
 
   // ② 这一回合的轨迹。字段白名单在 trajectoryProjection.ts，不在这里——
   //    组包层不该有第二套「什么能出门」的判据。
+  const problem = reportProblem(request.problem, request.errorCode)
   const wantsContent = request.includeContent === true
   if (!request.laneName) {
     exclude(ITEMS.trajectory, 'no-conversation-in-context')
@@ -194,13 +216,15 @@ export async function buildFeedbackReport(
       exclude(ITEMS.trajectory, read.why)
     } else {
       attempt(ITEMS.trajectory, 'trajectory-unavailable', () => {
-        add(
-          ITEMS.trajectory,
-          projectLaneTrajectory(read.turns, { includeContent: wantsContent, maxTurns: 3 }),
-          wantsContent
-            ? '最近 3 个回合：工具名、参数结构、耗时、token —— 外加你勾选带上的提示词和回复（每段只取开头一小段）'
-            : '最近 3 个回合：工具名、参数**结构**（只有键名）、耗时、token。提示词、回复、工具结果都不在里面',
-        )
+        const selectedTurns = request.turnId ? read.turns.filter((turn) => turn.turnId === request.turnId) : read.turns.slice(-1)
+        if (selectedTurns.length !== 1) {
+          exclude(ITEMS.trajectory, 'trajectory-unavailable')
+          return
+        }
+        const envelope = projectLaneTrajectory(selectedTurns, { includeContent: wantsContent, maxTurns: 1 })
+        add(ITEMS.trajectory, envelope, wantsContent
+          ? '出错这一轮的工具结构和耗时，附上勾选的提示词和回复；不含文件、文稿或工具结果'
+          : '出错这一轮的工具结构、耗时与 token 数；不含提示词、回复、文件、文稿或工具结果')
       })
     }
   }
@@ -257,8 +281,10 @@ export async function buildFeedbackReport(
       errorCode: typeof request.errorCode === 'string' && /^[a-z0-9][a-z0-9._-]{0,63}$/i.test(request.errorCode.trim())
         ? request.errorCode.trim()
         : null,
+      ...(problem ? { problem } : {}),
       note: text(request.note, MAX_NOTE_CHARS, false) || null,
       contentIncluded,
+      ...(!trajectoryMissing ? { trajectoryScope: 'failed-turn' as const } : {}),
       provider,
       model: outbound?.modelsLeave ? identity(request.model) : null,
     },
@@ -266,28 +292,35 @@ export async function buildFeedbackReport(
   }
 }
 
-/** 旧版原目录没有两项投影计数；只剥目录，保留反馈原话与其他附件。 */
+/** Recheck queued reports from older builds before sending. Preserve unrelated attachments. */
 export function prepareFeedbackReport(payload: unknown): unknown {
-  if (!isRecord(payload) || !isRecord(payload.attachments) || !(ITEMS.modelCatalog in payload.attachments)) return payload
-  const catalog = payload.attachments[ITEMS.modelCatalog]
-  // shortcut: 手改旧目录加上这两项数字会按原样发送；有正式投影版本字段时改用它。
-  if (isRecord(catalog) && typeof catalog.modelsOmitted === 'number' && typeof catalog.mappingsOmitted === 'number') return payload
+  if (!isRecord(payload) || !isRecord(payload.attachments)) return payload
+  const attachments = payload.attachments
+  const catalog = attachments[ITEMS.modelCatalog]
+  const trace = attachments[ITEMS.trajectory]
+  const drop = new Map<string, FeedbackExclusionReason>()
+  if (ITEMS.modelCatalog in attachments && !(isRecord(catalog) && typeof catalog.modelsOmitted === 'number' && typeof catalog.mappingsOmitted === 'number')) {
+    drop.set(ITEMS.modelCatalog, 'legacy-catalog-dropped')
+    logWarn('diagnostics', 'feedback-legacy-catalog-dropped')
+  }
+  if (ITEMS.trajectory in attachments && !(isRecord(payload.context) && payload.context.trajectoryScope === 'failed-turn'
+    && isRecord(trace) && Array.isArray(trace.turns) && trace.turns.length === 1)) {
+    drop.set(ITEMS.trajectory, 'trajectory-unavailable')
+    drop.set(ITEMS.content, 'trajectory-unavailable')
+  }
+  if (!drop.size) return payload
   if (!isRecord(payload.manifest) || !Array.isArray(payload.manifest.entries) || !Array.isArray(payload.manifest.excluded)) {
     throw new Error('Invalid feedback manifest')
   }
   const report = payload as unknown as FeedbackReportPayload
-  const entries = report.manifest.entries.filter((entry) => entry.path !== ITEMS.modelCatalog)
-  const excluded = report.manifest.excluded.filter((entry) => entry.what !== ITEMS.modelCatalog)
-  logWarn('diagnostics', 'feedback-legacy-catalog-dropped')
+  const entries = report.manifest.entries.filter(entry => !drop.has(entry.path))
+  const excluded = report.manifest.excluded.filter(entry => !drop.has(entry.what))
+  for (const [what, why] of drop) excluded.push({ what, why })
   return {
     ...report,
-    attachments: Object.fromEntries(Object.entries(report.attachments).filter(([key]) => key !== ITEMS.modelCatalog)),
-    manifest: {
-      ...report.manifest,
-      entries,
-      excluded: [...excluded, { what: ITEMS.modelCatalog, why: 'legacy-catalog-dropped' }],
-      totalBytes: entries.reduce((sum, entry) => sum + entry.bytes, 0),
-    },
+    ...(drop.has(ITEMS.trajectory) ? { context: { ...report.context, contentIncluded: false, trajectoryScope: undefined } } : {}),
+    attachments: Object.fromEntries(Object.entries(attachments).filter(([key]) => !drop.has(key))),
+    manifest: { ...report.manifest, entries, excluded, totalBytes: entries.reduce((sum, entry) => sum + entry.bytes, 0) },
   }
 }
 

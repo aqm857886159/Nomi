@@ -22,7 +22,8 @@ import { generationFailureActions } from '../../observability/generationFailureA
 import { narrateErrorActionLabel, narrateModelKind, type GenerationErrorAction } from '../../observability/narrate'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
 import { copyFailureDetails } from './copyFailureDetails'
-import { CopyDetailsButton, ProviderMessageNote, TechnicalDetailsBlock, TechnicalDetailsToggle } from './NodeFailureDetails'
+import { describeSurfaceFailure } from '../../observability/classifyError'
+import { CopyDetailsButton, TechnicalDetailsBlock, TechnicalDetailsToggle } from '../../observability/ErrorDetailsDisclosure'
 import { stageForGenerationError } from '../../../ui/community/feedbackTypes'
 import { builtinVendorKeyOfKey } from '../../../../electron/shared/builtinVendorIdentity'
 import { revealNotificationTarget } from '../../../ui/notificationPolicy'
@@ -87,6 +88,7 @@ export function NodeErrorReport({
 }): JSX.Element {
   const { t } = useTranslation()
   const report = generationFailureActions(message, { ...run, productionRunId: productionMetaOf({ meta })?.runId })
+  const copy = describeSurfaceFailure(message)
   const unknownResult = report.primary === 'release-regenerate'
   const showSummary = summaryVisible
   const taskId = run?.taskId
@@ -95,7 +97,7 @@ export function NodeErrorReport({
   // 由节点自己算（不靠调用方传），画布 / 列表 / 实验室同一条路；没下架 / 没后继 / 后继不在清单 → 原样「换个模型」。
   const retiredSuccessor = useRetiredSuccessor(report.kind === 'model-retired' ? nodeId : undefined)
   const successorTarget = React.useMemo(() => (retiredSuccessor ? { label: retiredSuccessor.option.label, apply: retiredSuccessor.apply } : null), [retiredSuccessor])
-  const hint = successorTarget ? t('generationCommon.observability.error.modelRetired.hintSuccessor', { model: successorTarget.label }) : report.hint
+  const hint = successorTarget ? t('generationCommon.observability.error.modelRetired.hintSuccessor', { model: successorTarget.label }) : report.kind === 'unknown' ? copy.hint : report.hint
   const reportPrimary: GenerationErrorAction = successorTarget ? 'switch-same-capability' : report.primary
   const reportSecondary = report.secondary
   // 自定义调用入口目标：节点当前模型属于「自定义/中转家」才给（内置家各有专属通道，不添噪音）。
@@ -261,15 +263,16 @@ export function NodeErrorReport({
         intent: 'problem',
         surface: 'generation',
         stage: stageForGenerationError(report.kind),
-        errorKind: report.kind,
+        errorKind: copy.identity.code,
+        problem: copy.identity,
         // 那句人话由**生成域自己的 owner** 给（`classifyGenerationError` 已经算好放在 report 里）。
         // 反馈面不做第六张错误码→人话表，理由见 src/ui/community/feedbackSummary.ts 的头注释。
-        summary: report.providerMessage ? `${report.reason}：${report.providerMessage}` : report.reason,
+        summary: copy.reason,
         provider: vendorKey,
         model: modelKey,
       },
     }))
-  }, [meta, report.kind, report.providerMessage, report.reason])
+  }, [meta, report.kind, copy])
 
   const toggleRaw = React.useCallback(() => setShowRaw((value) => !value), [])
   const secondaryLabel = secondaryAction
@@ -317,7 +320,7 @@ export function NodeErrorReport({
       ref={rootRef}
       data-model-access-entry={MODEL_ACCESS_ENTRY.failureRecovery}
       role={unknownResult ? "status" : "alert"}
-      aria-label={unknownResult ? report.reason : t('generationCommon.error.failedAria', { reason: report.reason })}
+      aria-label={unknownResult ? copy.reason : t('generationCommon.error.failedAria', { reason: copy.reason })}
       className={cn(
         'absolute inset-0 z-[5] flex flex-col rounded-nomi p-4',
         // 不透明浅红底：盖住下面的棋盘格占位，缩放时也一眼看出是失败态。
@@ -327,7 +330,7 @@ export function NodeErrorReport({
       // （用户真机反馈）。放行 → 节点可拖可选、参数框正常弹；复制错误详情走卡里的「复制详情」按钮（不靠划选）。
     >
       <div className={cn("flex items-start gap-2", !showSummary && !unknownResult && "justify-end")}>
-        {unknownResult ? <><IconClockSearch size={16} stroke={1.6} className="mt-[1px] shrink-0 text-nomi-warning-ink" /><span className="min-w-0 flex-1 select-text cursor-text text-body font-bold leading-snug text-nomi-ink">{report.reason}</span></> : showSummary ? <GenerationStatusBar feedback={{ phase: 'failed', message: report.reason, active: false, late: false, previewLabel: '' }} /> : null}
+        {unknownResult ? <><IconClockSearch size={16} stroke={1.6} className="mt-[1px] shrink-0 text-nomi-warning-ink" /><span className="min-w-0 flex-1 select-text cursor-text text-body font-bold leading-snug text-nomi-ink">{copy.reason}</span></> : showSummary ? <GenerationStatusBar feedback={{ phase: 'failed', message: copy.reason, active: false, late: false, previewLabel: '' }} /> : null}
         {/* 收起：失败卡是铺满正文的遮罩，节点先前生成的片子就压在它下面——没有这颗钮，用户「一直看不了
             原本的视频」（2026-08-24 用户反馈，并在截图上把 × 画在了这个位置）。§1.5：它是 L2 情境控件，
             只随失败卡存在，且长在卡自己的不透明表面上、不是压在画面内容上（§1.5.3 那条硬规则）。
@@ -371,14 +374,10 @@ export function NodeErrorReport({
             ) : null}
           </p>
         ) : null}
-        {/* 服务商真实原话——提到可见区，别再让用户去折叠的「技术详情」里挖（一脸懵逼的根源）。
-            break-words 不能省：上游原话常是一整串没有空格的 JSON/URL（如方舟的
-            `{"code":"InputImageSensitiveContentDetected.PrivacyInformation",…}`），窄节点上会横向
-            溢出被切掉右半截（同一次走查截图抓到）。 */}
-        {report.providerMessage ? <ProviderMessageNote text={report.providerMessage} /> : null}
+
       </div>
 
-      {showRaw ? <TechnicalDetailsBlock raw={report.raw} /> : null}
+      {showRaw ? <TechnicalDetailsBlock raw={report.raw} quote={report.providerMessage} /> : null}
 
       {/* 主动作按类型走（narrate 的 ACTION_BY_KIND）：确定性失败给「换个模型/去模型接入」，
           偶发失败才给「重试」。以前一律红「重试」，和「重试还会是同样结果」的文案自相矛盾。
