@@ -3,29 +3,24 @@ import policy from './health-policy.json' with { type: 'json' }
 const versionKey = version => /^(\d+)\.(\d+)(?:\.\d+)?$/.exec(version ?? '')?.slice(1, 3).map(Number).join('.') ?? null
 const eventVersion = e => Number.isInteger(e.systemProps?.appMajor) && Number.isInteger(e.systemProps?.appMinor) ? `${e.systemProps.appMajor}.${e.systemProps.appMinor}` : null
 const validDay = day => /^\d{4}-\d{2}-\d{2}$/.test(day ?? '') && Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day
-const LOCAL_CODES = new Set(policy.localRefusalCodes)
-// 失败是不是本机拦下的：带upstreamStatus的新事件直接看它；更老的按errorType码认（定论）；码是unknown且<1s只算疑似。
+// Local delivery is measurable only when the producer recorded an upstream status.
 function localKind(e) {
-  if (typeof e.props?.upstreamStatus === 'string') return e.props.upstreamStatus === 'not-sent' ? 'local' : 'other'
-  const type = e.props?.errorType
-  if (LOCAL_CODES.has(type)) return 'local'
-  const known = typeof type === 'string' && type.length > 0 && ['<1s', '1-5s', '>5s'].includes(e.props?.durationBucket)
-  if (!known) return 'unknown'
-  return type === 'unknown' && e.props.durationBucket === '<1s' ? 'suspected' : 'other'
+  const status = e.props?.upstreamStatus
+  if (!status || status === 'unknown') return 'unknown'
+  return status === 'not-sent' ? 'local' : 'other'
 }
-// 失败的成分：几次本机拦下（按码分）、几次疑似、最集中的会话占几次。不带会话标识出去。
 function composition(events) {
   const failures = events.filter(e => e.props?.result === 'failure' && e.props.errorType !== 'local-refusal')
   const byCode = {}
-  let local = 0, suspected = 0
-  for (const e of failures) {
-    const kind = localKind(e)
-    if (kind === 'local') { local++; const code = typeof e.props.errorType === 'string' && e.props.errorType ? e.props.errorType : 'uncoded'; byCode[code] = (byCode[code] ?? 0) + 1 }
-    else if (kind === 'suspected') suspected++
+  let local = 0
+  for (const e of failures.filter(e => localKind(e) === 'local')) {
+    local++
+    const code = e.props.localRefusal || 'uncoded'
+    byCode[code] = (byCode[code] ?? 0) + 1
   }
-  return { failure: failures.length, local, suspected, byCode, topSessionFailures: counts(failures.map(e => ({ ...e, props: { ...e.props, errorType: 'x' } }))).topSessionFailures }
+  return { failure: failures.length, local, byCode, topSessionFailures: counts(failures).topSessionFailures }
 }
-const describeComposition = (capability, c) => c.failure ? `${capability}失败${c.failure}次：本机拦下${c.local}次${c.local ? `（${Object.entries(c.byCode).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([code, n]) => `${code}×${n}`).join('、')}）` : ''}${c.suspected ? `，另疑似${c.suspected}次` : ''}，最集中的一个会话占${c.topSessionFailures}次` : null
+const describeComposition = (capability, c) => c.failure ? `${capability}失败${c.failure}次：已确认本机拦下${c.local}次，最集中的一个会话占${c.topSessionFailures}次` : null
 const pct = value => value === null ? '无分母' : `${(100 * value).toFixed(1)}%`
 const points = value => `${value >= 0 ? '+' : ''}${(100 * value).toFixed(1)} 点`
 function counts(events) {
@@ -114,7 +109,7 @@ export function buildVersionHealth(events, { generatedAt, newVersion, oldVersion
     const a = gen(fresh), b = gen(old)
     compositionByKey[`generation.${capability}`] = composition(a)
     compare(`generation.${capability}`, `${capability}失败率`, counts(a), counts(b))
-    const local = list => counts(list.filter(e => e.props?.result === 'failure').map(e => ({ ...e, props: { result: { local: 'failure', suspected: 'failure', other: 'success', unknown: 'unknown' }[localKind(e)] } })))
+    const local = list => counts(list.filter(e => e.props?.result === 'failure').map(e => ({ ...e, props: { result: { local: 'failure', other: 'success', unknown: 'unknown' }[localKind(e)] } })))
     compare(`local.${capability}`, `${capability}本机拦下占失败`, local(a), local(b))
   }
 
@@ -135,7 +130,7 @@ export function buildVersionHealth(events, { generatedAt, newVersion, oldVersion
   const conclusion = `${decision}${concentrated.length ? `；集中在一个会话：${concentrated.join('；')}，不判停` : ''}；比的是${current}（新）对${previous ?? '缺失'}（旧），只到 major.minor、分不出补丁版${parts.length ? `；新版${parts.join('；')}` : ''}`
   return { requested: { newVersion, oldVersion: oldVersion ?? null }, current, previous: previous ?? null, window: { start, end }, observedDays, launches, rows, missing, regressions, uncovered, concentrated, conclusion, stop: regressions.length > 0,
     notes: [`版本健康比的是${current}（新）对${previous ?? '缺失'}（旧），只到major.minor，分不出补丁版；补丁版失败率见报告「定位读数」一节（只有带补丁号的新版本事件）；UTC日粒度，同窗不等于同模型/同用户的因果实验。`,
-      '带upstreamStatus的事件按not-sent数本机拦下；更老的事件按errorType码认（码表见health-policy.json，产品表变了会有测试提醒）；没有码时<1s且unknown仅为疑似。本机拦下的失败服务商没收到，仍算创作者的失败、照常计入失败率与停判。取消和未知不计失败率分母；仅新版image未知（含坏缓存缺失量未知）阻止全量。',
+      '带upstreamStatus的事件按not-sent数本机拦下；没有明确上游状态的失败不计入本机拦下率分母。本机拦下的失败服务商没收到，仍算创作者的失败、照常计入失败率与停判。取消和未知不计失败率分母；仅新版image未知（含坏缓存缺失量未知）阻止全量。',
       'update.install success表示安装动作受理，不证明安装完成；下载/安装事件版本是发起动作的当前版。',
       '事件不等于独立用户；单项95%区间不是多项同时检查的总体95%保证。',
       ...(!primary.interval ? ['image缺可比较分母，+100.0点为无信息的保守上界，不能排除任何变差。'] : []),

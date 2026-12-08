@@ -9,6 +9,8 @@
 //          这个分工和 feedback-radar.mjs / model-radar.ts 一致：脚本管抓 + 算，skill 管判断。
 //
 // 用法：
+//   pnpm run intake:radar --local-dir <目录>  只读桌面队列与 R2 快照（events/ 可放逐行 R2 记录）。
+//   加 --sample-turns <N> 在本机终端读前 N 个回合；样本不写报告。
 //   pnpm run intake:radar            增量拉 + 算 + 写报告 + 打摘要
 //   NOMI_CF_ACCOUNT_ID=... pnpm run intake:radar   跳过 `wrangler whoami` 那一步
 //   NOMI_INTAKE_CACHE=<dir> pnpm run intake:radar  换缓存目录（默认见 store.mjs）
@@ -23,8 +25,9 @@
 //          **绝不**把「拉不到」悄悄写成「没有新反馈」——那是最坏的坏法，雷达会永远看起来正常。
 
 import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
 import { INTAKE_PREFIXES, resolveCredentials, listAllKeys, getObjectBuffer } from './lib/intake-radar/cloudflare.mjs'
-import { resolveCacheDir, readState, writeState, rawFileExists, writeRawFile, listRawRecords, writeReport } from './lib/intake-radar/store.mjs'
+import { resolveCacheDir, readState, writeState, rawFileExists, writeRawFile, listRawRecords, readLocalSnapshot, writeReport } from './lib/intake-radar/store.mjs'
 import { buildFeedbackItems, buildIntakeReport } from './lib/intake-radar/aggregate.mjs'
 import { readInbox, reconcileInbox, triageInbox, untriagedItems, writeInbox } from './lib/intake-radar/inbox.mjs'
 import { renderMarkdown, renderTerminalSummary } from './lib/intake-radar/render.mjs'
@@ -41,12 +44,22 @@ export async function run({
   resolveCredentialsImpl = () => resolveCredentials({ env }),
   fetchImpl,
   cacheDirOverride,
+  localDir,
+  sampleLimit = 0,
   log = console.log,
   errorLog = console.error,
   healthOptions = {},
 } = {}) {
   const cacheDir = cacheDirOverride ?? resolveCacheDir(env)
+  if (localDir) {
+    const report = buildIntakeReport({ ...readLocalSnapshot(localDir), sampleLimit, generatedAt: now().toISOString(), healthOptions })
+    log(renderTerminalSummary(report))
+    if (report.samples) log(JSON.stringify(report.samples, null, 2))
+    return report.versionHealth.stop ? 1 : 0
+  }
   const state = readState(cacheDir)
+  const trajectoryRecords = []
+  const corruptTrajectories = []
 
   let credentials
   try {
@@ -62,7 +75,12 @@ export async function run({
       const keys = await listAllKeys({ accountId: credentials.accountId, token: credentials.token, prefix, fetchImpl })
       for (const key of keys) {
         if (!state.seenKeys[key]) newKeysByPrefix[prefix].push(key)
-        if (!rawFileExists(cacheDir, key)) {
+        if (prefix === 'trajectories/') {
+          // Read the live retention window. Dialogue never enters the permanent radar cache.
+          const buffer = await getObjectBuffer({ ...credentials, key, fetchImpl })
+          try { trajectoryRecords.push({ key, record: JSON.parse(buffer.toString('utf8')) }) }
+          catch { corruptTrajectories.push({ key, error: 'JSON 无法解析' }) }
+        } else if (!rawFileExists(cacheDir, key)) {
           const buffer = await getObjectBuffer({ accountId: credentials.accountId, token: credentials.token, key, fetchImpl })
           writeRawFile(cacheDir, key, buffer)
         }
@@ -85,7 +103,7 @@ export async function run({
   const feedback = listRawRecords(cacheDir, 'feedback/')
   const events = listRawRecords(cacheDir, 'events/')
 
-  // 先记账再写 state、再写报告：哪一步之后被杀掉，下一轮都还能从缓存把账补齐，新反馈漏不掉。
+  // 先记账、写报告、最后写 state：哪一步之后被杀掉，下一轮都还能从缓存把账补齐，新反馈漏不掉。
   const inbox = reconcileInbox(readInbox(cacheDir), {
     feedbackItems: buildFeedbackItems(feedback.records),
     corruptKeys: feedback.corrupt.map((file) => file.key),
@@ -93,14 +111,14 @@ export async function run({
     nowIso,
   })
   writeInbox(cacheDir, inbox)
-  writeState(cacheDir, state)
 
-  const report = buildIntakeReport({
+  const { samples, ...report } = buildIntakeReport({
+    trajectoryRecords, sampleLimit,
     feedbackRecords: feedback.records,
     eventRecords: events.records,
     newFeedbackKeys: newKeysByPrefix['feedback/'],
     newEventKeys: newKeysByPrefix['events/'],
-    corruptFiles: [...feedback.corrupt, ...events.corrupt],
+    corruptFiles: [...feedback.corrupt, ...events.corrupt, ...corruptTrajectories],
     generatedAt: nowIso,
     inbox,
     healthOptions: {
@@ -111,6 +129,8 @@ export async function run({
   })
 
   const { mdPath, jsonPath } = writeReport(cacheDir, report.generatedAt, { markdown: renderMarkdown(report), json: report })
+  writeState(cacheDir, state)
+  if (samples) log(JSON.stringify(samples, null, 2))
   log(renderTerminalSummary(report, { mdPath, jsonPath }))
   return report.versionHealth.stop ? 1 : 0
 }
@@ -177,9 +197,16 @@ export function runTriage({ argv, env = process.env, now = () => new Date(), cac
 }
 
 async function main() {
-  const argv = process.argv.slice(2)
-  const code = argv.length ? runTriage({ argv }) : await run()
-  process.exit(code)
+  const args = process.argv.slice(2).filter(arg => arg !== '--')
+  if (args.includes('--local-dir') || args.includes('--sample-turns')) {
+    const { values } = parseArgs({ args, options: { 'local-dir': { type: 'string' }, 'sample-turns': { type: 'string' } } })
+    const sampleLimit = Number(values['sample-turns'] ?? 0)
+    if (!Number.isSafeInteger(sampleLimit) || sampleLimit < 0) throw new Error('取样数必须是非负整数')
+    if (values['local-dir'] === '') throw new Error('本地输入目录不能为空')
+    process.exitCode = await run({ localDir: values['local-dir'], sampleLimit })
+    return
+  }
+  process.exitCode = args.length ? runTriage({ argv: args }) : await run()
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
