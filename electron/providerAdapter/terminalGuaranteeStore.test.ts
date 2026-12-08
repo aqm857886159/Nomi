@@ -22,11 +22,11 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 
-function createStore(): { store: ProviderAdapterStore; filePath: string } {
+function createStore(options?: { lockSpinMs?: number }): { store: ProviderAdapterStore; filePath: string } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-terminal-store-"));
   dirs.push(dir);
   const filePath = path.join(dir, "provider-adapters.json");
-  return { store: new ProviderAdapterStore(filePath), filePath };
+  return { store: new ProviderAdapterStore(filePath, options), filePath };
 }
 
 function certifyingRun(): ProviderAdapterRun {
@@ -107,7 +107,9 @@ describe("failure path against a real store lock", () => {
   });
 
   it("整个预算都拿不到锁 → errors.jsonl 留证，锁释放后补偿扫描收尾", async () => {
-    const { store, filePath } = createStore();
+    // 生产默认自旋 3s × 5 次重试 = 15s；这里把单次同步自旋压到 25ms，测的是「真实文件租约锁
+    // 在整段 TERMINAL_WRITE_BACKOFF_MS 退避链上每次都超时 → 落旁路 → 补偿收尾」这条性质，不是墙钟。
+    const { store, filePath } = createStore({ lockSpinMs: 25 });
     store.upsertRun(certifyingRun());
     plantLease(filePath, 60_000); // 整段退避都被挡住
 

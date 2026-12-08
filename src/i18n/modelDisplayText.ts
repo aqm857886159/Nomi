@@ -2,7 +2,7 @@ import i18n from './index'
 import { enModelDisplayText } from './locales/modelDisplayText'
 
 export function translateModelDisplayText(value: string): string {
-  const language = i18n.resolvedLanguage || i18n.language
+  const language = i18n.language || i18n.resolvedLanguage || ''
   if (!language.startsWith('en')) return value
   return (enModelDisplayText[value] ?? value)
     .replace(/\s显存\b/g, ' VRAM')
