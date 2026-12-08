@@ -21,11 +21,12 @@ try {
     await created.locator(':scope > div.group').getByRole('button', { name: '重命名', exact: true }).click()
     await assets.locator('input').last().fill(name)
     await assets.locator('input').last().press('Enter')
+    await expect(header(name)).toBeVisible()
   }
   await createFolder('Actors')
   await createFolder('Locations')
   await createFolder('Props', 'Actors')
-  await lab.waitScene('p.assets.folders.length === 3', '三个目录已保存')
+  await lab.waitScene("p.assets.folders.length === 3 && ['Actors', 'Locations', 'Props'].every((name) => p.assets.folders.some((item) => item.name === name))", '三个目录已保存')
   const all = (await lab.project()).assets.folders
   const locationId = all.find((item) => item.name === 'Locations').id
   const actorsId = all.find((item) => item.name === 'Actors').id
@@ -72,7 +73,7 @@ try {
   await lab.waitScene("s.objects.some(o => o.name === 'Valley renamed')", '山谷重命名')
   const renamed = await lab.bridge('splatInfo', splat.id)
   lab.check('重命名不重建泼溅或重启黑幕', renamed?.identity === info.identity && renamed.initialized && !renamed.revealing)
-  await lab.snap('uploaded-valley')
+  await lab.snap('uploaded-valley', { quiescenceTimeout: stationTimeout({ operations: 1 }) })
   // 重命名是在「▤ 图层名 ▾」浮层里做的：先像用户一样收起它（开着会盖住资产库抽屉的 ×），再关资产库露出左下预览小窗
   await lab.closeOutliner()
   await closeAssets(lab)
@@ -82,7 +83,7 @@ try {
   const timeout = stationTimeout({ operations: 4 })
   await clickOrFail(enterPov, '观察机位·进入视角', { timeout })
   await expect(page.getByTestId('director-pov-hud')).toBeVisible({ timeout })
-  await lab.snap('valley-observation-camera')
+  await lab.snap('valley-observation-camera', { quiescenceTimeout: stationTimeout({ operations: 1 }) })
   lab.check('资产目录菜单/拖拽/循环拒绝/折叠搜索走通', true)
 } catch (error) {
   lab.check(`资产走查中断：${String(error.stack ?? error)}`, false)

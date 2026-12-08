@@ -17,15 +17,10 @@ const L = zh
   : { addTrack: /Add track/, addClip: 'Add action / bone / look-at clip', character: 'Character', male: 'Man', pose: 'Pose', skeleton: 'Skeleton', fk: '', addAction: 'Built-in action clip', modal: 'Select action clip', walk: 'Walk loop',
       poses: [['Idle_Loop', 'Idle loop'], ['Walk_Loop', 'Walk loop'], ['Sitting_Idle_Loop', 'Sitting idle loop'], ['Idle_Talking_Loop', 'Idle talking loop']] }
 
-const lab = await launchDirectorLab({ name: `ual-mannequin-${zh ? 'zh' : 'en'}`, viewport: { width: 1600, height: 900 } })
+const lab = await launchDirectorLab({ name: `ual-mannequin-${zh ? 'zh' : 'en'}`, viewport: { width: 1600, height: 900 }, locale })
 const { page, check } = lab
 try {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  if (!zh) {
-    await page.evaluate(() => window.localStorage.setItem('nomi:locale:v1', 'en'))
-    // 重开后落在导演视图：lab.reload 按英文词典点「Refine」进精修
-    await lab.reload()
-  }
   await openAddMenu(lab, L.character)
   await clickOrFail(page.getByRole('button', { name: L.male }), `角色下拉·${L.male}`)
   const point = await lab.bridge('projectPoint', 0, 0, 0)
@@ -117,20 +112,21 @@ try {
   check('动作库弹窗列出 44 条（T-Pose + UAL 43 个）', count === 44, String(count))
   const canvas = modal.locator('canvas').first()
   const tiles = []
+  await page.evaluate(() => { window.__ualTileCanvases = [] })
   for (let index = 0; index < count; index += 1) {
     const option = options.nth(index)
     await option.click()
-    await modal.getByRole('option', { selected: true }).and(option).waitFor()
-    const label = (await option.innerText()).split('\n').filter(Boolean)
     // Sample the live WebGL drawing after Three's render callback, before compositing clears it.
-    // Each tile must contain painted detail. A lost context or a blank readback is a failure.
-    const data = await canvas.evaluate(async (source) => {
+    // Keep the downscaled 195px tile canvases in-page so we avoid 44x PNG encodes, Image decodes, and CDP transfers.
+    const info = await canvas.evaluate(async (source, idx) => {
+      const thumbWidth = 195
+      const thumbHeight = Math.max(1, Math.round(thumbWidth * source.height / Math.max(1, source.width)))
       const frame = document.createElement('canvas')
-      frame.width = source.width
-      frame.height = source.height
+      frame.width = thumbWidth
+      frame.height = thumbHeight
       const context = frame.getContext('2d', { willReadFrequently: true })
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => {
-        context.drawImage(source, 0, 0)
+        context.drawImage(source, 0, 0, thumbWidth, thumbHeight)
         resolve()
       })))
       const pixels = context.getImageData(0, 0, frame.width, frame.height).data
@@ -139,32 +135,31 @@ try {
         if (pixels[i + 3]) colors.add((pixels[i] << 16) | (pixels[i + 1] << 8) | pixels[i + 2])
       }
       if (colors.size < 16) throw new Error('Action preview contains no rendered detail')
-      return frame.toDataURL('image/png')
-    })
-    tiles.push({ name: label[0] ?? '', kind: label[1] ?? '', data })
+      const selected = document.querySelectorAll('[role="dialog"] [role="option"]')[idx]
+      if (selected?.getAttribute('aria-selected') !== 'true') throw new Error(`Option ${idx} was not selected after click`)
+      window.__ualTileCanvases.push(frame)
+      return (selected.innerText || '').split('\n').filter(Boolean)
+    }, index)
+    tiles.push({ name: info[0] ?? '', kind: info[1] ?? '' })
   }
   const sheetFile = path.join(lab.shotsDir, 'actions-contact-sheet.png')
-  const sheet = await page.evaluate(async tiles => {
-    const images = await Promise.all(tiles.map(async tile => {
-      const image = new Image()
-      image.src = tile.data
-      await image.decode()
-      return image
-    }))
+  const sheet = await page.evaluate((entries) => {
+    const frames = window.__ualTileCanvases || []
+    delete window.__ualTileCanvases
     const sheet = document.createElement('canvas')
     const columns = 8, width = 195, gap = 4
-    const height = Math.round(width * images[0].height / images[0].width)
+    const height = frames[0].height
     sheet.width = columns * (width + gap) + gap
-    sheet.height = Math.ceil(tiles.length / columns) * (height + 20 + gap) + gap
+    sheet.height = Math.ceil(entries.length / columns) * (height + 20 + gap) + gap
     const ctx = sheet.getContext('2d')
     ctx.fillStyle = '#111'
     ctx.fillRect(0, 0, sheet.width, sheet.height)
     ctx.fillStyle = '#ddd'
     ctx.font = '12px sans-serif'
-    tiles.forEach((tile, i) => {
+    entries.forEach((tile, i) => {
       const x = gap + (i % columns) * (width + gap)
       const y = gap + Math.floor(i / columns) * (height + 20 + gap)
-      ctx.drawImage(images[i], x, y, width, height)
+      ctx.drawImage(frames[i], x, y, width, height)
       ctx.fillText(`${tile.name} · ${tile.kind}`, x, y + height + 14, width)
     })
     return sheet.toDataURL('image/png').split(',')[1]
