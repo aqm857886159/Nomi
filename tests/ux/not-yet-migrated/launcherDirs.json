@@ -196,7 +196,6 @@
     "tests/ux/feedback-batch-hardening.walk.mjs",
     "tests/ux/feedback-delivery.walk.mjs",
     "tests/ux/feedback-loop-consent-and-report.walk.mjs",
-    "tests/ux/feedback-share-center.walk.mjs",
     "tests/ux/first-launch-system-locale.walk.mjs",
     "tests/ux/fixtures/journey-project-fixture.mjs",
     "tests/ux/g1/c0-short-film.walk.mjs",
