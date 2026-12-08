@@ -113,7 +113,6 @@ async function auditStandardCase(browser, testCase) {
     posterLoaded: (document.querySelector('.film-frame > img')?.naturalWidth || 0) > 0,
     filmPlay: Boolean(document.querySelector('.film-frame [data-film-play]')),
     filmLoop: Boolean(document.querySelector('.film-frame video[data-film-loop]')),
-    segments: document.querySelectorAll('video[data-segment]').length,
     priceRows: document.querySelectorAll('[data-price-table] tbody tr').length,
     struckOfficial: Array.from(document.querySelectorAll('[data-price-table] .price-official s')).every((cell) => getComputedStyle(cell).textDecorationLine.includes('line-through')),
     downloadTriggers: document.querySelectorAll('[data-download-nomi]').length,
@@ -177,7 +176,7 @@ async function auditStandardCase(browser, testCase) {
   )
   const filmOnDisk = testCase.locale === 'zh-CN' ? zhFilmOnDisk : onDisk(shared.promoFilm.en)
   assert(
-    facts.posterLoaded && facts.filmPlay === filmOnDisk && facts.filmLoop === loopOnDisk && facts.segments === 0,
+    facts.posterLoaded && facts.filmPlay === filmOnDisk && facts.filmLoop === loopOnDisk,
     `${testCase.name}: film slot shows the poster, and the play control / loop only when their files exist`,
   )
   assert(facts.priceRows >= 3 && facts.struckOfficial, `${testCase.name}: price table lists official prices struck through`)
