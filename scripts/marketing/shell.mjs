@@ -1,8 +1,10 @@
-// 官网所有页面共用的外壳：<head> 里的 SEO 元数据、顶栏、页脚、下载弹窗与页面脚本。
+// 官网所有页面共用的外壳：<head> 里的 SEO 元数据、字体、顶栏、页脚、下载弹窗与页面脚本。
 // 首页、快速上手和三个库、功能介绍都从这里出壳——顶栏只有这一份（2026-09-28 之前首页与快速上手各拼一遍）。
+// 2026-12-07 换成 A 稿「片场暗房」（D-1207-site-style-a）：只有暗色一套，顶栏是衬线字标 + 文字导航 + 白色「免费下载」。
 import { homepageClientJs, localeBootstrapJs } from './client.mjs'
 import { contentByLocale } from './content.mjs'
 import { downloadUrls } from './downloads.mjs'
+import { demoPriceOptions } from './prices.mjs'
 
 export const escapeText = (value) => String(value)
   .replaceAll('&', '&amp;')
@@ -23,7 +25,7 @@ export function localizedPath(locale, pathname) {
   return pathname === '/' ? '/en/' : `/en${pathname}`
 }
 
-/** 顶栏：五个去处 + 社区。`pageKey` 决定哪一项高亮。 */
+/** 顶栏：五个去处 + 社区（教程站顶栏也读这一份）。GitHub 是站外链接，单独排在最后，不进这张表。`pageKey` 决定哪一项高亮。 */
 export const NAV_ITEMS = [
   { key: 'features', path: '/features' },
   { key: 'models', path: '/models' },
@@ -41,7 +43,7 @@ function renderMetadata(metadata) {
   return `<title>${escapeText(metadata.title)}</title>
 <meta name="description" content="${escapeAttr(metadata.description)}" />
 <meta name="robots" content="index,follow,max-image-preview:large" />
-<meta name="theme-color" content="#faf9f6" />
+<meta name="theme-color" content="#0b0b0c" />
 <link rel="canonical" href="${escapeAttr(metadata.canonical)}" />
 ${alternates}
 <meta property="og:type" content="website" />
@@ -60,7 +62,7 @@ ${alternates}
 <script type="application/ld+json">${jsonLd}</script>`
 }
 
-function renderNav(content, locale, pageKey, alternateHref) {
+function renderNav(content, locale, pageKey, alternateHref, runtimeRepositoryUrl) {
   const links = NAV_ITEMS.map(({ key, path, hash }) => {
     const onHome = pageKey === 'home'
     const href = hash ? (onHome ? `#${hash}` : `${localizedPath(locale, path)}#${hash}`) : localizedPath(locale, path)
@@ -69,9 +71,10 @@ function renderNav(content, locale, pageKey, alternateHref) {
   }).join('\n      ')
   return `<header class="site-header">
   <nav class="nav wrap" aria-label="${escapeAttr(content.nav.ariaLabel)}">
-    <a class="brand" href="${escapeAttr(localizedPath(locale, '/'))}" aria-label="Nomi"><img src="/assets/nomi-logo.svg" width="26" height="26" alt="" /><span class="wordmark">No<span>mi</span></span></a>
+    <a class="wordmark" href="${escapeAttr(localizedPath(locale, '/'))}">Nomi</a>
     <div class="nav-links" id="nav-links">
       ${links}
+      <a href="${escapeAttr(runtimeRepositoryUrl)}" ${externalAttrs}>${escapeText(content.nav.github)}</a>
     </div>
     <div class="nav-actions">
       <a class="locale" href="${escapeAttr(alternateHref)}" data-locale-choice="${otherLocale(locale)}" aria-label="${escapeAttr(content.nav.localeLabel)}">${escapeText(content.nav.locale)}</a>
@@ -88,16 +91,16 @@ function renderFooter(content, shared, locale, alternateHref) {
     .join('\n      ')
   return `<footer class="footer">
   <div class="wrap">
-    <span class="wordmark small">No<span>mi</span></span>
+    <span class="wordmark">Nomi</span>
     <nav class="footer-links" aria-label="${escapeAttr(content.footer.sitemapLabel)}">
       ${libraries}
+      <a href="${escapeAttr(localizedPath(locale, '/docs'))}">${escapeText(content.footer.docs)}</a>
     </nav>
     <a href="${escapeAttr(shared.repositoryUrl)}" ${externalAttrs}>${escapeText(content.footer.openSource)}</a>
     <a href="${escapeAttr(shared.licenseUrl)}" ${externalAttrs}>${escapeText(content.footer.license)}</a>
     <a href="${escapeAttr(shared.releaseNotesUrl)}" ${externalAttrs}>${escapeText(content.footer.releases)}</a>
     <a href="${escapeAttr(shared.twitterUrl)}" ${externalAttrs}>X / Twitter</a>
     <a href="${escapeAttr(alternateHref)}" data-locale-choice="${otherLocale(locale)}">${escapeText(content.footer.locale)}</a>
-    <span class="made">${escapeText(content.footer.made)}</span>
   </div>
 </footer>`
 }
@@ -143,16 +146,49 @@ function renderNoScriptDownload(content) {
 // Tripo 联盟计划（走 impact.com）的站点归属验证：它抓首页 <head> 找这一行，原样照抄、不能改写法。
 const IMPACT_SITE_VERIFICATION = `<meta name='impact-site-verification' value='0000cd66-6785-40fa-969f-40fb56143c8d'>`
 
-const fontStylesheet = 'https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;700;900&display=swap'
+// 字体两份请求（Google Fonts css2，都带 display=swap）：
+//   · 衬线标题字（Noto Serif SC 700）只要这一页标题里真出现的字：text= 子集由页面里 h1 / h2 / 字标的文字算出来，
+//     汉字字体几十 KB 而不是几 MB。text= 管整条请求，所以正文字（Inter、JetBrains Mono）另走一条。
+//   · 两条都不挡首屏：media=print 先下、加载完换成 all；不开脚本的人由 <noscript> 里同一个地址照常加载。
+const UI_FONTS = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap'
+const SERIF_SOURCES = /<(h1|h2)\b[^>]*>([\s\S]*?)<\/\1>|<[a-z]+ class="wordmark"[^>]*>([\s\S]*?)<\/[a-z]+>/g
+const decodeEntities = (value) => value
+  .replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&amp;', '&')
+
+/** 页面上用衬线字的全部文字（去重、排序，空白不算）。门岗按同一个规则核对：每个标题字都在子集里。 */
+export function serifSubset(html) {
+  const chars = new Set()
+  for (const match of html.matchAll(SERIF_SOURCES)) {
+    const text = decodeEntities((match[2] ?? match[3]).replace(/<[^>]+>/g, ''))
+    for (const char of text) if (char.trim()) chars.add(char)
+  }
+  return [...chars].sort().join('')
+}
+
+export const serifStylesheet = (text) => `https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&display=swap&text=${encodeURIComponent(text)}`
+
+function fontLinks(serifText) {
+  return [serifStylesheet(serifText), UI_FONTS].map((href) => `<link rel="stylesheet" href="${escapeAttr(href)}" media="print" onload="this.media='all'" />
+<noscript><link rel="stylesheet" href="${escapeAttr(href)}" /></noscript>`).join('\n')
+}
 
 /**
  * 一整页。`pageKey` 管顶栏高亮与 body class；`alternateHref` 是另一种语言的同一页（语言切换与页脚都用它）。
- * 首页复用播放器的 heroPoster 地址预加载封面。
+ * 首页传入首屏海报 heroPoster：<head> 里预加载的就是宣传片位上显示的那一张。
  */
 export function renderDocument({ locale, pageKey, runtimeFacts, metadata, css, main, alternateHref, heroPoster }) {
   const home = pageKey === 'home'
   const content = contentByLocale[locale]
   if (!content) throw new Error(`Unknown marketing locale: ${locale}`)
+  const body = `<a class="skip-link" href="#main">${escapeText(content.a11y.skip)}</a>
+${renderNav(content, locale, pageKey, alternateHref, runtimeFacts.repositoryUrl)}
+<main id="main">
+${main}
+</main>
+${renderFooter(content, runtimeFacts, locale, alternateHref)}
+${renderDialogs(content, runtimeFacts, home)}
+${renderNoScriptDownload(content)}
+<script>${homepageClientJs(downloadUrls, { home, demoPrices: home ? demoPriceOptions(locale) : undefined, locale })}</script>`
   return `<!doctype html>
 <html lang="${escapeAttr(content.htmlLang)}">
 <head>
@@ -162,21 +198,11 @@ ${renderMetadata(metadata)}
 ${home ? `${IMPACT_SITE_VERIFICATION}\n` : ''}${home ? `<script>${localeBootstrapJs()}</script>\n` : ''}<link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-${home ? `<link rel="preload" as="image" href="${escapeAttr(heroPoster)}" fetchpriority="high" />
-<link rel="stylesheet" href="${fontStylesheet}" media="print" onload="this.media='all'" />
-<noscript><link rel="stylesheet" href="${fontStylesheet}" /></noscript>` : `<link rel="stylesheet" href="${fontStylesheet}" />`}
+${home ? `<link rel="preload" as="image" href="${escapeAttr(heroPoster)}" fetchpriority="high" />\n` : ''}${fontLinks(serifSubset(body))}
 <style>${css}</style>
 </head>
 <body class="page-${pageKey}">
-<a class="skip-link" href="#main">${escapeText(content.a11y.skip)}</a>
-${renderNav(content, locale, pageKey, alternateHref)}
-<main id="main">
-${main}
-</main>
-${renderFooter(content, runtimeFacts, locale, alternateHref)}
-${renderDialogs(content, runtimeFacts, home)}
-${renderNoScriptDownload(content)}
-<script>${homepageClientJs(downloadUrls, { segments: home })}</script>
+${body}
 </body>
 </html>
 `

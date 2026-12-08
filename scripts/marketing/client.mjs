@@ -16,43 +16,39 @@ export function localeBootstrapJs() {
 }
 
 /**
- * 页面脚本。home 为真时才带上首页独有的两段：功能段片段播放、「点一下打开弹窗」的触发器
- * （快速上手没有这两样东西，带上就是死代码——评审指出）。
+ * 页面脚本。home 为真时才带上首页独有的两段：宣传片位、「点一下打开弹窗」的触发器
+ * （其它页没有这两样东西，带上就是死代码——评审指出）。
  */
-export function homepageClientJs(downloadUrls, { segments: home = true } = {}) {
-  const homeOnly = home ? `  // 首屏片子是原生播放器（不用脚本也能播）；脚本在时再亮出样张里那颗「播放宣传片（有声音）」，开播后自己消失。
-  const film = document.querySelector('video[data-film]')
-  const filmPlay = document.querySelector('[data-film-play]')
-  if (film && filmPlay) {
-    filmPlay.hidden = false
-    filmPlay.addEventListener('click', () => { film.play().catch(() => {}) })
-    film.addEventListener('play', () => filmPlay.remove(), { once: true })
-  }
-
-  // 功能段：同一个片子文件，只在 [start, end] 这几秒里循环；滚到眼前才静音播放，减少动效偏好时不自动播。
-  const segments = Array.from(document.querySelectorAll('video[data-segment]'))
+export function homepageClientJs(downloadUrls, { home = true, demoPrices = [], locale = 'zh-CN' } = {}) {
+  const homeOnly = home ? `  // 宣传片位：海报一直在（它是首屏最大的那张图）。循环底片等整页加载完才开始下、播起来再淡入；
+  // 减少动效偏好或省流量模式下不播。播放键不开脚本时就是一个指向片子文件的链接，开了脚本就地换成播放器。
+  const filmFrame = document.querySelector('[data-film-frame]')
+  const filmLoop = filmFrame?.querySelector('video[data-film-loop]')
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  segments.forEach((video) => {
-    const start = Number(video.dataset.start)
-    const end = Number(video.dataset.end)
-    video.addEventListener('loadedmetadata', () => { video.currentTime = start })
-    video.addEventListener('timeupdate', () => {
-      if (video.currentTime >= end || video.currentTime < start - 0.5) video.currentTime = start
-    })
-    if (reduceMotion) { video.controls = true; video.preload = 'metadata' }
-  })
-  if (!reduceMotion && 'IntersectionObserver' in window) {
-    const observer = new IntersectionObserver((entries) => entries.forEach((entry) => {
-      const video = entry.target
-      if (entry.isIntersecting) {
-        if (video.preload === 'none') video.preload = 'auto'
-        video.play().catch(() => {})
-      } else {
-        video.pause()
-      }
-    }), { threshold: 0.35 })
-    segments.forEach((video) => observer.observe(video))
+  if (filmLoop && !reduceMotion && !navigator.connection?.saveData) {
+    const startLoop = () => {
+      filmLoop.preload = 'auto'
+      filmLoop.addEventListener('playing', () => filmLoop.classList.add('playing'), { once: true })
+      filmLoop.play().catch(() => {})
+    }
+    if (document.readyState === 'complete') startLoop()
+    else window.addEventListener('load', startLoop, { once: true })
   }
+  filmFrame?.querySelector('[data-film-play]')?.addEventListener('click', (event) => {
+    event.preventDefault()
+    const trigger = event.currentTarget
+    const player = document.createElement('video')
+    player.className = 'film-video'
+    player.src = trigger.getAttribute('href')
+    player.controls = true
+    player.playsInline = true
+    player.setAttribute('aria-label', trigger.getAttribute('aria-label') || '')
+    filmLoop?.remove()
+    trigger.remove()
+    filmFrame.append(player)
+    player.play().catch(() => {})
+    player.focus()
+  })
   document.querySelectorAll('[data-open-dialog]').forEach((trigger) => trigger.addEventListener('click', (event) => {
     const dialog = document.querySelector('#' + trigger.dataset.openDialog)
     if (!dialog || typeof dialog.showModal !== 'function') return
@@ -60,6 +56,110 @@ export function homepageClientJs(downloadUrls, { segments: home = true } = {}) {
     dialog.showModal()
     document.body.classList.add('modal-open')
   }))
+
+  // 首页 03 段可交互画布演示：点选或拖动节点看提示词、切换模型、实时算每镜约价胶囊，点生成引导在 Nomi 中打开。
+  const demoCanvas = document.querySelector('[data-demo-canvas]')
+  if (demoCanvas) {
+    const priceById = new Map(${JSON.stringify(demoPrices)}.map((item) => [item.id, item]))
+    const zh = ${JSON.stringify(locale === 'zh-CN')}
+    const demoNodes = Array.from(demoCanvas.querySelectorAll('[data-demo-node]'))
+    const promptEl = demoCanvas.querySelector('[data-demo-prompt]')
+    const modeEl = demoCanvas.querySelector('[data-demo-mode]')
+    const modelSelect = demoCanvas.querySelector('[data-demo-model]')
+    const capsuleEl = demoCanvas.querySelector('[data-demo-capsule]')
+    const openNomiEl = demoCanvas.querySelector('[data-demo-open-nomi]')
+    const selectedModels = new Map(demoNodes.map((node) => [node.dataset.nodeId, node.dataset.defaultModel]))
+    let activeNode = demoNodes[0] || null
+
+    const formatEstimate = (modelId, durationSeconds) => {
+      const price = priceById.get(modelId)
+      if (!price) return ''
+      const rate = Number(String(price.apimart).replace(/[^0-9.]/g, ''))
+      if (!Number.isFinite(rate)) return price.apimart
+      if (price.unit === 'second') {
+        const secs = Math.max(1, Number(durationSeconds) || 5)
+        const total = (rate * secs).toFixed(4).replace(/0+$/, '').replace(/\\.$/, '')
+        return zh ? ('预估 $' + total + '（' + secs + 's）') : ('Est. $' + total + ' (' + secs + 's)')
+      }
+      if (price.unit === 'image') {
+        return zh ? ('预估 ' + price.apimart + ' / 张') : ('Est. ' + price.apimart + ' / image')
+      }
+      return zh ? ('预估 ' + price.apimart + ' / 百万 token') : ('Est. ' + price.apimart + ' / 1M tokens')
+    }
+
+    const syncDemoInspector = () => {
+      if (!activeNode) return
+      const nodeId = activeNode.dataset.nodeId
+      const modelId = selectedModels.get(nodeId) || activeNode.dataset.defaultModel
+      for (const node of demoNodes) {
+        const selected = node === activeNode
+        node.classList.toggle('active', selected)
+        node.setAttribute('aria-pressed', String(selected))
+      }
+      if (promptEl) promptEl.textContent = activeNode.dataset.prompt || ''
+      if (modeEl) modeEl.textContent = activeNode.dataset.mode || ''
+      if (modelSelect && modelId) modelSelect.value = modelId
+      if (capsuleEl && modelId) capsuleEl.textContent = formatEstimate(modelId, activeNode.dataset.duration)
+    }
+
+    demoNodes.forEach((node) => {
+      let dragState = null
+      const offset = { x: 0, y: 0 }
+      node.dataset.dx = '0'
+      node.dataset.dy = '0'
+      node.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0 && event.pointerType === 'mouse') return
+        const dx = Number(node.dataset.dx) || 0
+        const dy = Number(node.dataset.dy) || 0
+        dragState = { id: event.pointerId, startX: event.clientX, startY: event.clientY, baseX: dx, baseY: dy, moved: false }
+        node.setPointerCapture?.(event.pointerId)
+      })
+      node.addEventListener('pointermove', (event) => {
+        if (!dragState || dragState.id !== event.pointerId) return
+        const deltaX = event.clientX - dragState.startX
+        const deltaY = event.clientY - dragState.startY
+        if (!dragState.moved && Math.hypot(deltaX, deltaY) > 5) dragState.moved = true
+        if (!dragState.moved) return
+        offset.x = Math.max(-48, Math.min(48, dragState.baseX + deltaX))
+        offset.y = Math.max(-24, Math.min(24, dragState.baseY + deltaY))
+        node.dataset.dx = String(offset.x)
+        node.dataset.dy = String(offset.y)
+        node.style.transform = 'translate3d(' + offset.x + 'px,' + offset.y + 'px,0)'
+      })
+      const finishDrag = (event) => {
+        if (!dragState || dragState.id !== event.pointerId) return
+        dragState = null
+        activeNode = node
+        syncDemoInspector()
+      }
+      node.addEventListener('pointerup', finishDrag)
+      node.addEventListener('pointercancel', finishDrag)
+      node.addEventListener('click', () => {
+        activeNode = node
+        syncDemoInspector()
+      })
+    })
+
+    modelSelect?.addEventListener('change', () => {
+      if (!activeNode) return
+      selectedModels.set(activeNode.dataset.nodeId, modelSelect.value)
+      syncDemoInspector()
+    })
+    demoCanvas.querySelector('[data-demo-reset]')?.addEventListener('click', () => {
+      demoNodes.forEach((node) => {
+        node.dataset.dx = '0'
+        node.dataset.dy = '0'
+        node.style.transform = ''
+      })
+      activeNode = demoNodes[0] || null
+      if (openNomiEl) openNomiEl.hidden = true
+      syncDemoInspector()
+    })
+    demoCanvas.querySelector('[data-demo-generate]')?.addEventListener('click', () => {
+      if (openNomiEl) openNomiEl.hidden = !openNomiEl.hidden
+    })
+    syncDemoInspector()
+  }
 ` : ''
   return `(() => {
   const downloadUrls = ${JSON.stringify(downloadUrls)}

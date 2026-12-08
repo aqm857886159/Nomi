@@ -93,9 +93,9 @@ test('red: an English page must not leak Chinese into its title, description or 
 test('red: two English sentences glued together (no space after the full stop) are reported; verbatim blocks are not', () => {
   const english = (body) => goodPages().get('marketing/en/models.html').replace('<body></body>', `<body>${body}</body>`)
   const glued = goodPages()
-  glued.set('marketing/en/models.html', english('<h2>Pro-grade AI video.Models at their real price.</h2>'))
+  glued.set('marketing/en/models.html', english('<h2>Pro-grade AI video canvas.No subscription.</h2>'))
   const problems = run(glued)
-  assert.ok(problems.some((problem) => /marketing\/en\/models\.html: 英文页正文里两句话贴在一起.*video\.Models at/.test(problem)), JSON.stringify(problems))
+  assert.ok(problems.some((problem) => /marketing\/en\/models\.html: 英文页正文里两句话贴在一起.*canvas\.No subscription/.test(problem)), JSON.stringify(problems))
 
   const verbatim = goodPages()
   verbatim.set('marketing/en/models.html', english('<pre class="prompt-text">Wide shot.Camera pushes in.</pre><p>Run <code>a.B</code> twice.</p>'))

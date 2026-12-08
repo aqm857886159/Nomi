@@ -1,8 +1,11 @@
 #!/usr/bin/env node
-// 门岗：官网页面上不出现价格（方案 §5.1「不放价格」、§10 门岗）。
+// 门岗：官网价格只有一个家（方案 §5.1、§10 门岗；D-1206-site-sample-five 第 2 条、D-1207-site-style-a 改成「一处可写」）。
 //
-// 为什么不写：中转价格一直在变，Nomi 又不经手钱，页面上的数字一旦写出来就是过期的错话；
-// 想比价的人去供应商官网看，页面只给链接。
+// 为什么管：中转价格一直在变，Nomi 又不经手钱，散落在页面各处的数字一旦写出来就是过期的错话。
+// 所以价格只能由 scripts/marketing/prices.mjs 的 renderPriceTable 出（首页「01 / 价格」那张对照表），
+// 那张表带核对日期和「金额为预估」，金额只来自 PRICE_ROWS。本门岗：
+//   · 价格块（[data-price-table]）：核对日期等于 PRICE_CHECKED、带那句说明、块里每个金额都在 PRICE_AMOUNTS 里；
+//   · 价格块以外：照旧一个报价写法都不许有。
 //
 // 判据只拦「真的在报价」的写法，不拦只是**谈到价格这个词**的句子：
 //   1. 货币符号紧挨着数字（¥99、$5、100￥）；
@@ -18,6 +21,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { listHtmlFiles, metaContent, readRelative, rootFromArgs, titleOf, visibleText } from './marketing/html-scan.mjs'
+import { PRICE_AMOUNTS, PRICE_CHECKED, PRICE_NOTES } from './marketing/prices.mjs'
 
 export const PRICE_RULES = [
   { id: 'currency-next-to-number', note: '货币符号紧挨着数字', pattern: /[¥￥$€£]\s?\d|\d\s?[¥￥$€£]/ },
@@ -39,25 +43,50 @@ export function findPriceMentions(text) {
 }
 
 const PROMPT_PAYLOAD = /<pre\b[^>]*\bclass="[^"]*\bprompt-text\b[^"]*"[^>]*>[\s\S]*?<\/pre>/gi
+// 价格块是 prices.mjs 的固定结构：外层 div[data-price-table] > div.price-scroll（里面只有 table）+ p.price-note。
+// 结构一改这条就匹配不上，块里的金额会被当成块外报价拦下（宁红不漏）。
+const PRICE_BLOCK = /<div\b[^>]*\bdata-price-table\b[^>]*>(?:(?!<div\b)[\s\S])*?<div\b[\s\S]*?<\/div>[\s\S]*?<\/div>/gi
+const AMOUNT = /[$¥￥€£]\s?\d+(?:\.\d+)?/g
 
-/** 一页上读者看得到的、由我们负责的文字：正文（不含提示词原文块）+ 标题 + meta 描述。 */
+/** 一页上读者看得到的、由我们负责的文字：正文（不含提示词原文块和合格的价格块）+ 标题 + meta 描述。 */
 export function pageText(html) {
-  return [visibleText(html.replace(PROMPT_PAYLOAD, ' ')), titleOf(html) ?? '', metaContent(html, 'name', 'description') ?? ''].join('\n')
+  return [visibleText(html.replace(PROMPT_PAYLOAD, ' ').replace(PRICE_BLOCK, ' ')), titleOf(html) ?? '', metaContent(html, 'name', 'description') ?? ''].join('\n')
+}
+
+/** 页面上每个价格块的问题（空数组 = 合格）：核对日期、说明句、表外金额。 */
+export function priceBlockProblems(html) {
+  const problems = []
+  for (const [block] of html.matchAll(PRICE_BLOCK)) {
+    const checked = block.match(/\bdata-checked="([^"]*)"/)?.[1]
+    if (checked !== PRICE_CHECKED) problems.push(`核对日期是 ${checked ?? '（没写）'}，应为 ${PRICE_CHECKED}`)
+    const text = visibleText(block)
+    if (!Object.values(PRICE_NOTES).some((note) => text.includes(note))) problems.push('缺「核对日期 + 金额为预估」那句说明')
+    for (const [amount] of text.matchAll(AMOUNT)) {
+      if (!PRICE_AMOUNTS.includes(amount.replace(/\s/g, ''))) problems.push(`金额 ${amount} 不在 prices.mjs 的 PRICE_ROWS 里`)
+    }
+  }
+  return problems
 }
 
 export function main({ root = rootFromArgs(), log = console.log, error = console.error } = {}) {
   const pages = listHtmlFiles(root)
   const offenders = []
+  const badBlocks = []
+  let blocks = 0
   for (const file of pages) {
-    for (const mention of findPriceMentions(pageText(readRelative(root, file)))) offenders.push({ file, ...mention })
+    const html = readRelative(root, file)
+    blocks += [...html.matchAll(PRICE_BLOCK)].length
+    for (const problem of priceBlockProblems(html)) badBlocks.push({ file, problem })
+    for (const mention of findPriceMentions(pageText(html))) offenders.push({ file, ...mention })
   }
-  if (offenders.length) {
-    error(`✖ 页面不许写价格门岗未通过：${offenders.length} 处`)
+  if (offenders.length || badBlocks.length) {
+    error(`✖ 官网价格只有一个家门岗未通过：价格块外报价 ${offenders.length} 处，价格块问题 ${badBlocks.length} 处`)
     for (const item of offenders) error(`  - ${item.file}: 「${item.match}」（${item.note}）…${item.context.replace(/\s+/g, ' ')}…`)
-    error('  → 页面不写价格：删掉这句，或改成只说能力；想比价的人去供应商官网看。')
+    for (const item of badBlocks) error(`  - ${item.file}: 价格块 ${item.problem}`)
+    error('  → 价格只由 scripts/marketing/prices.mjs 的 renderPriceTable 出；别处删掉报价，改成只说能力。')
     return 1
   }
-  log(`✅ 页面不许写价格门岗通过：${pages.length} 个页面没有任何报价写法`)
+  log(`✅ 官网价格只有一个家门岗通过：${pages.length} 个页面，${blocks} 个价格块合格，块外没有任何报价写法`)
   return 0
 }
 

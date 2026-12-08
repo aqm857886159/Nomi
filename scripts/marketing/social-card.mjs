@@ -1,46 +1,49 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { contentByLocale, homeShot } from './content.mjs'
 
+// 分享卡（1200×630，og:image / twitter:image 用）：A 稿「片场暗房」（D-1207-site-style-a），跟首页首屏同一句主张、同一张海报。
+// 主句直接读 content.mjs 的 hero.titleLines（唯一来源），首页改主句，重新跑 scripts/render-marketing-social-previews.mjs 即可。
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const dataUri = (relativePath, mediaType) => `data:${mediaType};base64,${fs.readFileSync(path.join(root, relativePath)).toString('base64')}`
-const logo = dataUri('marketing/assets/nomi-logo.svg', 'image/svg+xml')
-const canvas = dataUri('marketing/assets/screen-canvas-2026-08-17.png', 'image/png')
 
-const copy = {
-  'zh-CN': {
-    eyebrow: '开源 · 本地优先 · AI 视频工作台',
-    lead: '把 AI 视频的成本，',
-    emphasis: '打下来。',
-    agentic: '用自己的模型与工作流 · 少付平台溢价、重复订阅与无效试错',
-  },
-  en: {
-    eyebrow: 'LOCAL-FIRST · OPEN SOURCE · AI VIDEO WORKBENCH',
-    lead: 'Bring the cost of',
-    emphasis: 'AI video down.',
-    agentic: 'BRING YOUR OWN MODELS · REDUCE MARKUP, DUPLICATE TOOLS, AND WASTED REROLLS',
-  },
+const points = {
+  'zh-CN': ['同样的模型，价格更低', '用你自己的 Key、中转站或本地 ComfyUI', '剧本到成片，一张画布'],
+  en: ['Same models, lower prices', 'Your own key, relay or local ComfyUI', 'Script to finished film on one canvas'],
 }
 
+const escape = (value) => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+
 export function renderSocialCard(locale) {
-  const content = copy[locale]
-  if (!content) throw new Error(`Unknown social-card locale: ${locale}`)
+  const content = contentByLocale[locale]
+  if (!content || !points[locale]) throw new Error(`Unknown social-card locale: ${locale}`)
+  const title = content.hero.titleLines
+  const poster = dataUri(`marketing${homeShot('poster', locale).src}`, 'image/webp')
+  const serifText = [...new Set([...`Nomi${title.join('')}`].filter((char) => char.trim()))].join('')
+  const fonts = `https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&display=block&text=${encodeURIComponent(serifText)}`
   return `<!doctype html>
-<html lang="${locale === 'en' ? 'en' : 'zh-CN'}">
-<head><meta charset="utf-8" /><style>
-*{box-sizing:border-box}html,body{margin:0;width:1200px;height:630px;overflow:hidden}body{background:#f4f2ec;color:#171715;font-family:Arial,"PingFang SC",sans-serif}.card{position:relative;display:grid;grid-template-columns:58% 42%;width:100%;height:100%;border:18px solid #171715}.copy{position:relative;padding:52px 48px 42px 54px;background:#f4f2ec}.identity{display:flex;align-items:center;gap:13px;font-size:30px;font-weight:800}.identity img{width:42px;height:42px}.eyebrow{margin:66px 0 22px;color:#b83c24;font:800 11px/1.4 Arial,sans-serif;letter-spacing:0;text-transform:uppercase}.claim{margin:0;font-size:70px;line-height:.96;font-weight:800;letter-spacing:0}.claim em{display:block;color:#b83c24;font-style:normal}.agentic{position:absolute;left:54px;right:48px;bottom:48px;margin:0;padding-top:14px;border-top:1px solid #86827a;font:700 10px/1.5 Arial,sans-serif;letter-spacing:0}.monitor{position:relative;display:flex;align-items:center;padding:54px 42px;background:#242c29}.frame{position:relative;width:100%;padding:14px;background:#fff;border:1px solid rgba(255,255,255,.28);box-shadow:18px 18px 0 rgba(0,0,0,.2)}.frame img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;object-position:top;border:1px solid rgba(0,0,0,.18)}.timecode{position:absolute;right:42px;top:30px;color:#ef6a49;font:700 10px Arial,sans-serif;letter-spacing:0}.rail{position:absolute;left:0;right:0;bottom:0;height:18px;background:#ef6a49}
+<html lang="${escape(content.htmlLang)}">
+<head><meta charset="utf-8" />
+<link rel="stylesheet" href="${escape(fonts)}" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@500&display=block" />
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:1200px;height:630px;overflow:hidden}
+body{background:#0b0b0c;color:#f2efe8;font-family:Inter,"PingFang SC",sans-serif}
+.card{position:relative;width:100%;height:100%;padding:56px 64px;background:radial-gradient(900px 520px at 88% 70%,rgb(125 180 255 / .16),transparent 70%)}
+.wordmark{font:700 30px/1 "Noto Serif SC","Songti SC",serif}
+.eyebrow{margin:58px 0 0;font:500 13px/1 "JetBrains Mono",Menlo,monospace;letter-spacing:.14em;color:#8e897f}
+h1{margin:22px 0 0;max-width:600px;font:700 ${locale === 'en' ? '58px/1.08' : '60px/1.14'} "Noto Serif SC","Songti SC",serif;letter-spacing:${locale === 'en' ? '-.01em' : '0'}}
+ul{position:absolute;left:64px;bottom:56px;margin:0;padding:0;list-style:none;display:grid;gap:10px;font-size:19px;color:#b9b4aa}
+li{display:flex;align-items:center;gap:12px}li::before{content:"";width:6px;height:6px;border-radius:50%;background:#7db4ff}
+.frame{position:absolute;left:680px;top:150px;width:640px;aspect-ratio:16/9;border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px #3a3833,0 30px 90px rgb(125 180 255 / .22)}
+.frame img{display:block;width:100%;height:100%;object-fit:cover}
 </style></head>
 <body><main class="card">
-  <section class="copy">
-    <div class="identity"><img src="${logo}" alt="" /><span>Nomi</span></div>
-    <p class="eyebrow">${content.eyebrow}</p>
-    <h1 class="claim">${content.lead}<em>${content.emphasis}</em></h1>
-    <p class="agentic">${content.agentic}</p>
-  </section>
-  <section class="monitor">
-    <span class="timecode">REC · 00:00:14:22</span>
-    <div class="frame"><img src="${canvas}" alt="" /></div>
-  </section>
-  <div class="rail"></div>
+  <div class="wordmark">Nomi</div>
+  <p class="eyebrow">${escape(content.hero.eyebrow)}</p>
+  <h1>${title.map(escape).join('<br />')}</h1>
+  <ul>${points[locale].map((point) => `<li>${escape(point)}</li>`).join('')}</ul>
+  <div class="frame"><img src="${poster}" alt="" /></div>
 </main></body></html>`
 }
