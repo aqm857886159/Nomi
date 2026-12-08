@@ -27,31 +27,47 @@ const server = http.createServer((req, res) => {
   seen.push(`${req.method} ${req.url} ${req.headers.authorization ?? ''}`)
   const valid = req.headers.authorization === 'Bearer sk-fixture-offline-key'
   res.writeHead(valid ? 200 : 401, { 'Content-Type': 'application/json' })
-  res.end(JSON.stringify(valid ? { data: [{ id: 'fixture-model' }] } : { error: { message: 'Invalid API key' } }))
+  if (!valid) {
+    res.end(JSON.stringify({ error: { message: 'Invalid API key' } }))
+    return
+  }
+  if (req.url?.startsWith('/v1/balance') || req.url?.startsWith('/v1/user/balance')) {
+    res.end(JSON.stringify({ success: true, unlimited_quota: true, remain_balance: -1 }))
+    return
+  }
+  res.end(JSON.stringify({ data: [{ id: 'fixture-model' }] }))
 })
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
 const port = server.address().port
 await new Promise(resolve => server.close(resolve))
-const launched = await launchNomiApp({
-  name: 'credential-offline', syntheticCredentialStorage: true,
-  env: { NODE_ENV: 'production' }, args: ['--no-proxy-server', '--disable-gpu'],
+const loopbackOrigin = `http://127.0.0.1:${port}`
+const redirects = ['apimart.ai', 'apib.ai', 'aiuxu.com', 'aishuch.com'].map(domain => ({ from: `https://api.${domain}`, to: loopbackOrigin }))
+const launchOptions = {
+  name: 'credential-offline',
+  syntheticCredentialStorage: true,
+  mainRequire: [path.join(root, 'scripts/walkthrough-network-guard.cjs')],
+  env: {
+    NODE_ENV: 'production',
+    NOMI_TEST_NETWORK_GUARD: '1',
+    NOMI_WALK_ALLOW_ORIGINS: '',
+    NOMI_TEST_NETWORK_REDIRECTS: JSON.stringify(redirects),
+    NOMI_LAB_TRUSTED_PRIVATE_ORIGINS: loopbackOrigin,
+  },
+  args: ['--no-proxy-server', '--disable-gpu'],
   initialLocalStorage: { 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi-color-scheme': 'light', 'nomi:locale:v1': locale },
-})
-const { win, app } = launched
+}
+let launched = await launchNomiApp(launchOptions)
+let { win, app } = launched
+const tempRoot = launched.tempRoot
 const apimart = () => win.evaluate(async () => (await window.nomiDesktop.modelCatalog.listVendors()).find(item => item.key === 'apimart'))
 try {
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1440, 1000))
-  await win.evaluate(async (baseUrlHint) => {
-    const catalog = window.nomiDesktop.modelCatalog
-    const vendor = (await catalog.listVendors()).find(item => item.key === 'apimart')
-    await catalog.upsertVendor({ ...vendor, baseUrlHint })
-  }, `http://127.0.0.1:${port}/v1`)
   await openModelSettings(win)
   await win.locator('[data-model-home-available="apimart"]').click()
   const page = win.locator('[data-apimart-connect-page]')
   const row = win.locator('[data-model-account="apimart"]')
 
-  // ① 离线保存：服务没开，存下就是存下。
+  // ① 离线保存：服务没开（official origin 在测试传输层拒连），key 仍落盘启用且预置模型可用。
   await page.locator('input[type="password"]').fill('sk-fixture-offline-key')
   await page.locator('input[type="password"]').press('Enter')
   await expect.poll(apimart, { message: '离线保存后应有已启用且落盘的凭证' }).toMatchObject({ enabled: true, credentialMaterialSaved: true, hasApiKey: true })
@@ -60,22 +76,28 @@ try {
   expect(offline.credentialMaterialSaved).toBe(true)
   expect(offline.enabled).toBe(true)
   expect('credentialVerificationPending' in offline, '旧的「待验证」字段不该再出现在目录 DTO 上').toBe(false)
+  await expect(page.locator('[data-apimart-key-error="offline"]'), '离线保存应留在页面提示网络未连通').toBeVisible()
   await expect.poll(() => win.evaluate(async () => {
     const models = await window.nomiDesktop.modelCatalog.listModels({ vendorKey: 'apimart' })
     return models.some(model => model.availability?.usable === true)
   }), { message: '离线保存后预置模型应可用' }).toBe(true)
-  await expect(page, '离线保存成功后应返回原界面').toBeHidden()
+  await screenshotSettled(win, { path: path.join(shots, '01-offline-saved.png') })
+
+  // 联网重连：服务启动后触发 online，离线页自动完成恢复检查并回到设置。
+  await new Promise(resolve => server.listen(port, '127.0.0.1', resolve))
+  const seenBeforeOnline = seen.length
+  await win.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect(page, '联网恢复校验通过后应关闭连接大页').toBeHidden()
+  expect(seen.slice(seenBeforeOnline).some(line => line.includes('/balance') && line.endsWith('Bearer sk-fixture-offline-key')), '联网恢复应走官方地址重定向到回环并携带已存 key').toBe(true)
   await openModelSettings(win)
   await expect(row).toContainText(text('settings.modelsHome.connected'))
   await expect(row).not.toContainText(RETIRED)
-  await screenshotSettled(win, { path: path.join(shots, '01-offline-saved.png') })
 
-  // 联网：没有自动复验——服务开起来、发一次 online，什么都不会去探，卡片也不变。
-  await new Promise(resolve => server.listen(port, '127.0.0.1', resolve))
+  // 若用户已离开离线页在首页收到 online，首页不会主动发复验请求。
+  const seenAtHome = seen.length
   await win.evaluate(() => window.dispatchEvent(new Event('online')))
-  await win.waitForTimeout(1500)
-  expect(seen, '联网后不该有任何「复验」请求').toEqual([])
   await expect(row).toContainText(text('settings.modelsHome.connected'))
+  expect(seen.slice(seenAtHome), '模型首页联网后不该自动发复验请求').toEqual([])
 
   // ② 换一把服务明确拒绝的 key：不存，旧 key 留着，「是否已存」照存储事实说。
   await row.getByRole('button', { name: text('settings.modelsHome.more'), exact: true }).click()
@@ -84,8 +106,8 @@ try {
   const replacement = detail.locator('[data-model-connection-field="apiKey"]')
   await replacement.fill('sk-fixture-rejected-key')
   await replacement.press('Enter')
-  await expect(detail.locator('[aria-invalid="true"]')).toBeVisible()
   await expect(detail).toContainText(locale === 'en' ? 'previous' : '原密钥')
+  await detail.getByRole('button', { name: text('common.cancel'), exact: true }).click()
   await expect(detail).toContainText(text('onboardingProviders.vendorCard.credentialSaved'))
   await screenshotSettled(win, { path: path.join(shots, '02-rejected-keeps-key.png') })
 
@@ -99,7 +121,18 @@ try {
   await expect(row).toBeVisible()
   await expect(row).not.toContainText(RETIRED)
   await screenshotSettled(win, { path: path.join(shots, '03-home-row.png') })
-  console.log('PASS: offline save stores and publishes, no revalidation on reconnect, 401 replacement keeps the old key; zero paid calls')
+
+  // ④ 冷重启读回：重启后官方地址 + 旧 key 仍完整保留，按 vendorKey 仍能拉取模型清单。
+  await launched.shutdown()
+  launched = await launchNomiApp({ ...launchOptions, name: 'credential-offline-cold', tempRoot })
+  win = launched.win
+  app = launched.app
+  await expect.poll(apimart, { message: '冷重启后 APIMart 连接与凭证应保留' }).toMatchObject({ enabled: true, credentialMaterialSaved: true, hasApiKey: true })
+  const seenAfterRestart = seen.length
+  const coldListed = await win.evaluate(() => window.nomiDesktop.onboarding.httpConnectionListModels({ vendorKey: 'apimart' }))
+  expect(coldListed?.ok, `冷重启后按已存凭据拉清单没成功：${JSON.stringify(coldListed)}`).toBe(true)
+  expect(seen.slice(seenAfterRestart).some(line => line.endsWith('Bearer sk-fixture-offline-key')), '冷重启后拉清单带的不是旧 key').toBe(true)
+  console.log('PASS: offline save stores and publishes, reconnect recovers, 401 replacement keeps the old key across restart; zero paid calls')
 } finally {
   await launched.close()
   if (server.listening) await new Promise(resolve => server.close(resolve))

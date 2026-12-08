@@ -53,6 +53,7 @@ import {
   switchWorkspace,
 } from './_shell.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { stationTimeout } from './_station-budget.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const boardPreviewDir = path.join(repoRoot, 'docs/design/boards/2026-11-07-onboarding/preview')
@@ -78,7 +79,7 @@ const SAMPLE_DRAFT = ['一只橘猫', '坐在窗台上'].join('')
 function startApimartLoopbackServer() {
   const server = http.createServer((req, res) => {
     const auth = String(req.headers.authorization || '')
-    if (req.url?.startsWith('/v1/balance')) {
+    if (req.url?.startsWith('/v1/balance') || req.url?.startsWith('/v1/user/balance')) {
       if (auth === `Bearer ${VALID_LOOPBACK_KEY}`) {
         res.writeHead(200, { 'content-type': 'application/json' })
         res.end(
@@ -194,10 +195,14 @@ const tempShotsDir = path.join(tempRoot, 'shots')
 fs.mkdirSync(tempShotsDir, { recursive: true })
 
 const loopback = await startApimartLoopbackServer()
+const redirects = ['apimart.ai', 'apib.ai', 'aiuxu.com', 'aishuch.com'].map((domain) => ({
+  from: `https://api.${domain}`,
+  to: loopback.baseURL,
+}))
 let launched = null
 
 try {
-  launched = await launchNomiApp({
+  const launchOpts = {
     name: 't5-onboarding-s7a-fresh',
     width: 1440,
     height: 900,
@@ -205,10 +210,13 @@ try {
     mainRequire: [path.join(repoRoot, 'scripts', 'walkthrough-network-guard.cjs')],
     env: {
       NOMI_TEST_NETWORK_GUARD: '1',
+      NOMI_WALK_ALLOW_ORIGINS: '',
+      NOMI_TEST_NETWORK_REDIRECTS: JSON.stringify(redirects),
       NOMI_LAB_TRUSTED_PRIVATE_ORIGINS: loopback.baseURL,
     },
-  })
-  const { app, win } = launched
+  }
+  launched = await launchNomiApp(launchOpts)
+  let { app, win } = launched
   await resizeWindow(app, win, 1440, 900)
   await applyColorSchemeForShot(win, 'light')
 
@@ -465,16 +473,6 @@ try {
   await expectVisible(bigPage, `${BOARD.copyUnify}：上手清单直达整窗连接 APIMart 大页`)
 
   // ── 4. 保存合法 Key 后项目库提示条消失 + 已存 Key 停用文本模型一键恢复（entry.kept-recovery）──
-  await win.evaluate((origin) => {
-    return window.nomiDesktop.modelCatalog.upsertVendor({
-      key: 'apimart',
-      name: 'APIMart',
-      baseUrlHint: origin,
-      authType: 'bearer',
-      authHeader: 'Authorization',
-      providerKind: 'openai-compatible',
-    })
-  }, loopback.baseURL)
   await win.evaluate((validKey) => {
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -530,9 +528,27 @@ try {
     `${BOARD.keptRecovery}：底栏模型钮退出未连模型空态`,
   ).not.toContainText(uiText('zh-CN', 'onboardingProviders.entries.modelChipEmpty'))
 
-  console.log('[t5-s7a] PASS — all 7 S7a board elements & 3 board-vs-impl comparisons verified.')
+  // ── 5. 冷重启回读：官方源站 Key 与恢复后的启用状态落盘保留 ────────────────────
+  const persistRoot = launched.tempRoot
+  await launched.shutdown()
+  launched = await launchNomiApp({ ...launchOpts, name: 't5-onboarding-s7a-cold', tempRoot: persistRoot })
+  win = launched.win
+  app = launched.app
+  await expect.poll(
+    () => win.evaluate(async () => (await window.nomiDesktop.modelCatalog.listVendors()).find((v) => v.key === 'apimart')),
+    { message: '冷重启后 APIMart 官方配置与 Key 应保留', timeout: stationTimeout({ operations: 2 }) },
+  ).toMatchObject({ enabled: true, credentialMaterialSaved: true, hasApiKey: true })
+  await expect.poll(
+    () => win.evaluate(async () => {
+      const models = await window.nomiDesktop.modelCatalog.listModels({ vendorKey: 'apimart', kind: 'text' })
+      return models.some((m) => m.enabled)
+    }),
+    { message: '冷重启后恢复启用的文本模型应仍保持启用', timeout: stationTimeout({ operations: 2 }) },
+  ).toBe(true)
+
+  console.log('[t5-s7a] PASS — all 7 S7a board elements & 3 board-vs-impl comparisons + cold restart verified.')
 } finally {
-  if (launched?.app) await launched.app.close().catch(() => {})
+  if (launched) await launched.close().catch(() => {})
   await loopback.close().catch(() => {})
   cleanupTestTemp(tempRoot)
 }

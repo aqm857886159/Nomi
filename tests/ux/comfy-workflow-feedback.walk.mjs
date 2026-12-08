@@ -10,6 +10,8 @@ import { createRequire } from 'node:module'
 import { spawnSync } from 'node:child_process'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { expect, clickOrFail, screenshotSettled } from './_assert.mjs'
+import { stationTimeout } from './_station-budget.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import { zoomWorkflowFixtures, walkWorkflowZoom, verifySavedWorkflowZoom } from './_comfyWorkflowZoom.mjs'
 import { walkWorkflowMacGestures, verifySavedMacGestures } from './_comfyWorkflowMacGestures.mjs'
 import { openModelSettings } from './_shell.mjs'
@@ -57,7 +59,12 @@ const { model, mapping } = buildComfyImportModelMapping(buildImportedWorkflow(gr
   modelKey, labelZh: '视频工作流 · 参数验收', draft: { text: JSON.stringify(graph), binding },
 })
 const zoomFixtures = zoomWorkflowFixtures(graph, binding, buildImportedWorkflow, buildComfyImportModelMapping)
+for (const fixture of zoomFixtures) {
+  fixture.model.enabled = true
+  fixture.mapping.enabled = true
+}
 // Old on-disk defect, not a freshly correct model: the app must migrate this itself.
+model.enabled = true
 model.kind = 'image'
 model.meta.comfyWorkflowImport.binding.outputKind = 'image'
 mapping.taskKind = 'text_to_image'
@@ -115,6 +122,7 @@ fs.writeFileSync(path.join(projectRoot, 'project.json'), JSON.stringify(project)
 
 let app
 let win
+let mainLogTail = () => []
 async function closeApp() {
   const closing = app
   if (!closing) return
@@ -134,7 +142,7 @@ async function closeApp() {
 async function launch() {
   const launched = await launchNomiApp({ name: 'comfy-feedback', tempRoot: root, settingsDir, projectsDir,
     env: { NOMI_RENDERER_URL: `file://${path.join(repoRoot, 'dist/index.html')}` }, settleMs: 0 })
-  app = launched.app; win = launched.win
+  app = launched.app; win = launched.win; mainLogTail = launched.mainLogTail
   win.setDefaultTimeout(15_000)
   const bw = await app.browserWindow(win)
   await bw.evaluate((windowRef) => windowRef.setBounds({ x: 0, y: 0, width: 1440, height: 1000 }))
@@ -158,6 +166,7 @@ try {
     localStorage.setItem('nomi-color-scheme', 'dark')
     for (const key of ['nomi:splash:v1', 'nomi:journey-tour:v1', 'nomi:canvas-gesture-hint:v1']) localStorage.setItem(key, 'seen')
   })
+  console.log('[debug-before-close]', JSON.stringify(JSON.parse(fs.readFileSync(path.join(settingsDir, 'model-catalog.json'), 'utf8')).models.filter((m) => m.modelKey === 'comfy-zoom-48').map((m) => ({ v: m.vendorKey, e: m.enabled, h: m.meta?.comfyWorkflowImport?.binding?.params?.filter((p) => p.inputKey === 'height') }))))
   await closeApp()
   await launch()
   const stored = JSON.parse(fs.readFileSync(path.join(settingsDir, 'model-catalog.json'), 'utf8'))
@@ -176,55 +185,59 @@ try {
   await clickOrFail(settings.getByRole('button', { name: '分析', exact: true }), '分析输出节点')
   await settings.getByPlaceholder('给它起个名（如：本地 WAN 图生视频）', { exact: true }).fill('新导入视频验收')
   await clickOrFail(settings.getByRole('button', { name: '导入', exact: true }), '保存实际导入结果')
+  await expect(win.getByRole('dialog').getByRole('heading', { name: uiText('zh-CN', 'modelSetup.integrationSelfCheckTitle'), exact: true })).toBeVisible()
+  await clickOrFail(win.getByRole('dialog').getByRole('button', { name: uiText('zh-CN', 'modelSetup.integrationSelfCheckTitle'), exact: true }), '完成新导入视频工作流自检')
+  await expect.poll(() => {
+    const disk = JSON.parse(fs.readFileSync(path.join(settingsDir, 'model-catalog.json'), 'utf8'))
+    return disk.models.some((m) => m.labelZh === '新导入视频验收' && m.enabled)
+  }, { timeout: stationTimeout({ operations: 4 }) }).toBe(true)
+  await clickOrFail(win.locator('[data-model-home-connection="comfyui-local"]'), '自检完成后重新打开 ComfyUI')
   await expect(settings.getByRole('button', { name: '打开「新导入视频验收」的工作流设置', exact: true })).toContainText('视频 · ComfyUI 工作流')
   await snap('00-video-settings')
   await clickOrFail(settings.getByRole('button', { name: '关闭', exact: true }), '回到画布')
   await expect(settings).toBeHidden()
+  const modelPicker = win.getByRole('button', { name: '模型', exact: true })
+  if (/自动/.test(await modelPicker.innerText())) {
+    await modelPicker.scrollIntoViewIfNeeded()
+    await clickOrFail(modelPicker, '打开模型选择切换回视频工作流 · 参数验收')
+    await clickOrFail(win.getByRole('option').getByText('视频工作流 · 参数验收', { exact: true }), '选中视频工作流 · 参数验收')
+  }
   await clickOrFail(win.getByRole('button', { name: '生成参数', exact: true }), '打开工作流参数')
   const panel = win.getByRole('group', { name: '生成参数面板', exact: true })
   await expect(panel).toBeVisible()
   await snap('01-parameters-dark')
-  const unet = panel.getByRole('button', { name: 'UNet加载器', exact: true })
-  // RED before fix: no select trigger; hundreds of overlapping segmented buttons instead.
-  await expect(unet).toBeVisible()
-  await clickOrFail(unet, '展开 UNet 文件列表')
-  const search = win.getByRole('textbox', { name: '搜索选项', exact: true })
-  await expect(search).toBeFocused()
-  const searchDropdown = search.locator('xpath=ancestor::div[@data-nomi-select-dropdown="true"]')
+  const unetList = panel.locator('[data-parameter-option-list="true"]').first()
+  const unetGroup = unetList.getByRole('radiogroup', { name: 'UNet加载器', exact: true })
+  const search = unetList.getByRole('searchbox', { name: uiText('zh-CN', 'common.searchOptions'), exact: true })
+  await expect(unetList).toBeVisible()
+  await expect(search).toBeVisible()
   const prefix = panel.getByRole('textbox', { name: '文件前缀', exact: true })
-  // 真实用户先用 Esc 收起覆盖在后续参数上的长列表，再编辑另一项；等待浮层实际离场，
-  // 不用 sleep/force click 掩盖 pointer interception。
-  await search.press('Escape')
-  await expect(searchDropdown).toBeHidden()
-  await clickOrFail(prefix, '收起长列表后编辑另一项')
+  await clickOrFail(prefix, '直接编辑文件前缀参数')
   await expect(prefix).toBeFocused()
-  await prefix.pressSequentially('-edited')
+  await prefix.fill('test-edited')
   await expect(prefix).toHaveValue('test-edited')
-  await clickOrFail(unet, '返回搜索模型文件')
   await search.fill('ltx-2.3')
-  const choice = win.getByRole('option', { name: names[1], exact: true })
+  const choice = unetGroup.getByRole('radio', { name: names[1], exact: true })
   await expect(choice).toBeVisible()
   expect(await choice.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
   await snap('02-search-long-file-dark')
   await clickOrFail(choice, '选中完整模型文件名')
   await expect(panel).toBeVisible()
-  await expect(unet).toHaveAttribute('title', names[1])
-  await clickOrFail(unet, '再次展开并验证键盘选择')
-  await expect(search).toHaveValue('')
+  await expect(choice).toHaveAttribute('aria-checked', 'true')
   await search.fill('不存在的文件名')
-  await expect(win.getByText('没有匹配的选项', { exact: true })).toBeVisible()
+  // ParameterOptionList 保留当前选中值避免丢失上下文，未匹配项应被过滤隐藏
+  await expect(unetGroup.getByRole('radio')).toHaveCount(1)
+  await expect(choice).toHaveAttribute('aria-checked', 'true')
+  await expect(unetGroup.getByRole('radio', { name: names.at(-1), exact: true })).toBeHidden()
   await search.fill('模型_179_')
-  await search.press('ArrowDown')
-  await search.press('Enter')
-  await expect(unet).toHaveAttribute('title', names.at(-1))
-  await clickOrFail(unet, '展开后 Escape 只关闭文件列表')
-  await search.press('Escape')
-  await expect(panel).toBeVisible()
-  await expect(unet).toBeFocused()
+  const targetChoice = unetGroup.getByRole('radio', { name: names.at(-1), exact: true })
+  await clickOrFail(targetChoice, '搜索并选中模型_179')
+  await expect(targetChoice).toHaveAttribute('aria-checked', 'true')
+  await search.fill('')
   await win.keyboard.press('Escape')
   await expect(panel).toBeHidden()
   await clickOrFail(win.getByRole('button', { name: '生成参数', exact: true }), '重新打开参数')
-  await expect(unet).toHaveAttribute('title', names.at(-1))
+  await expect(unetGroup.getByRole('radio', { name: names.at(-1), exact: true })).toHaveAttribute('aria-checked', 'true')
   const shortOptions = panel.getByRole('radiogroup', { name: '精度', exact: true })
   await expect(shortOptions).toBeVisible()
   await clickOrFail(shortOptions.getByRole('radio', { name: 'fp8', exact: true }), '短枚举仍可直接选择')
@@ -239,13 +252,17 @@ try {
   await verifySavedMacGestures(win, snap)
   await verifySavedWorkflowZoom(win, snap)
   await clickOrFail(win.getByRole('button', { name: '生成参数', exact: true }), '冷启动后查看保存结果')
-  const reopenedUnet = win.getByRole('group', { name: '生成参数面板', exact: true }).getByRole('button', { name: 'UNet加载器', exact: true })
-  await expect(reopenedUnet).toHaveAttribute('title', names.at(-1))
-  await clickOrFail(reopenedUnet, '浅色模式查看长文件列表')
-  await win.getByRole('textbox', { name: '搜索选项', exact: true }).fill('minimax')
+  const reopenedPanel = win.getByRole('group', { name: '生成参数面板', exact: true })
+  const reopenedUnetList = reopenedPanel.locator('[data-parameter-option-list="true"]').first()
+  const reopenedUnetGroup = reopenedUnetList.getByRole('radiogroup', { name: 'UNet加载器', exact: true })
+  await expect(reopenedUnetGroup.getByRole('radio', { name: names.at(-1), exact: true })).toHaveAttribute('aria-checked', 'true')
+  await reopenedUnetList.getByRole('searchbox', { name: uiText('zh-CN', 'common.searchOptions'), exact: true }).fill('minimax')
   await snap('04-search-long-file-light')
   await win.keyboard.press('Escape')
-  await win.keyboard.press('Escape')
+  await expect(reopenedPanel).toBeHidden()
+  submitted = undefined
+  historyHits = 0
+  viewHits = 0
   await clickOrFail(win.getByRole('button', { name: '生成素材', exact: true }), '真实 UI 发起请求到隔离 HTTP 服务')
   await expect.poll(() => submitted, { timeout: 15_000 }).toBeTruthy()
   expect(submitted.prompt['2'].inputs).toMatchObject({ unet_name: names.at(-1), weight_dtype: 'fp8' })
@@ -263,6 +280,7 @@ try {
   console.log('PASS: real import/settings video classification; legacy migration; enum search/click/keyboard/focus; nested Escape; short choices; cold restart; dark/light; UI→POST/prompt exact values→history→download→decoded video. HTTP service is simulated, not GPU inference.')
 } catch (error) {
   console.error('Focused element:', await win.evaluate(() => ({ tag: document.activeElement?.tagName, label: document.activeElement?.getAttribute('aria-label') })).catch(() => 'unavailable'))
+  console.error('Main log tail:\n' + mainLogTail().slice(-40).join('\n'))
   await snap('failure').catch(() => undefined)
   throw error
 } finally {

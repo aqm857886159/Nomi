@@ -42,7 +42,7 @@ type ComfyuiLocalCardProps = {
   /** vendor.baseUrlHint（缺省回落默认端口）。 */
   baseUrl: string
   /** 该 vendor 的模型（内置一个「本地·文生图」）。 */
-  models: Array<{ modelKey: string; labelZh: string; kind?: string; enabled: boolean; meta?: unknown }>
+  models: Array<{ vendorKey?: string; modelKey: string; labelZh: string; kind?: string; enabled: boolean; meta?: unknown }>
   /** ComfyUI workflow mapping；旧导入没有 meta 草稿时，用 mapping 里的模板图回填编辑入口。 */
   mappings?: Array<{ vendorKey?: string; modelKey?: string; create?: unknown }>
   /** 启用/停用/改地址后冒泡，父组件重查 + 重新分桶。 */
@@ -173,7 +173,7 @@ export function ComfyuiLocalCard({ vendorKey, instanceName, enabled, baseUrl, mo
     setFeedback(null)
     setBusy(true)
     try {
-      if (models.length > 0) catalog.deleteModels(models.map((m) => ({ vendorKey: key, modelKey: m.modelKey })))
+      if (models.length > 0) catalog.deleteModels(models.map((m) => ({ vendorKey: m.vendorKey ?? key, modelKey: m.modelKey })))
       catalog.deleteVendor?.(key)
       onChanged()
     } catch (e) {
@@ -183,7 +183,7 @@ export function ComfyuiLocalCard({ vendorKey, instanceName, enabled, baseUrl, mo
     }
   }
 
-  const handleDeleteModel = async (model: { modelKey: string; labelZh: string }) => {
+  const handleDeleteModel = async (model: { vendorKey?: string; modelKey: string; labelZh: string }) => {
     const ok = await confirmDialog({
       title: t('onboardingProviders.comfyLocal.deleteWorkflowTitle'),
       message: t('onboardingProviders.comfyLocal.deleteWorkflowMessage', { name: model.labelZh }),
@@ -193,7 +193,7 @@ export function ComfyuiLocalCard({ vendorKey, instanceName, enabled, baseUrl, mo
     if (!ok) return
     setFeedback(null)
     try {
-      catalog.deleteModels([{ vendorKey: key, modelKey: model.modelKey }])
+      catalog.deleteModels([{ vendorKey: model.vendorKey ?? key, modelKey: model.modelKey }])
       onChanged()
     } catch (e) {
       report('delete-failed', e instanceof Error ? e.message : String(e))
@@ -258,6 +258,7 @@ export function ComfyuiLocalCard({ vendorKey, instanceName, enabled, baseUrl, mo
       {...(workflowPageKey ? { initialModelKey: workflowPageKey } : {})}
       onClose={() => setWorkflowPageKey(null)}
       onChanged={onChanged}
+      onVerificationRequested={onVerificationRequested}
     />
   ) : null
 
@@ -345,7 +346,7 @@ export function ComfyuiLocalCard({ vendorKey, instanceName, enabled, baseUrl, mo
             const isVideo = m.kind === 'video'
             const Icon = isVideo ? IconMovie : IconPhoto
             const canDelete = m.modelKey !== BUILTIN_COMFYUI_TXT2IMG_MODEL_KEY
-            const canConfigure = canDelete && hasWorkflowGraph(m.meta, mappings, m.modelKey, key)
+            const canConfigure = canDelete && hasWorkflowGraph(m.meta, mappings, m.modelKey, m.vendorKey ?? key)
             const actionsVisible = activeWorkflowActionKey === m.modelKey
             const rowBody = (
               <>

@@ -8,6 +8,7 @@
  */
 import React from 'react'
 import { getDesktopBridge } from '../../../desktop/bridge'
+import { isCandidateVendor, resolvedVendorLineageRoot } from '../../../../electron/shared/vendorLineage'
 import { isComfyuiVendorKey } from '../../../workbench/generationCanvas/model/comfyuiVendor'
 import { COMFYUI_VENDOR_KEY } from '../ComfyuiLocalCard'
 import { workflowMediaBindings, type WorkflowBinding } from '../comfyuiWorkflowBinding'
@@ -25,7 +26,7 @@ export type WorkflowReconcile = {
   enumOptions?: EnumOption[]
 }
 
-type RawModel = { modelKey: string; labelZh: string; kind?: string; enabled: boolean; meta?: unknown }
+type RawModel = { vendorKey: string; modelKey: string; labelZh: string; kind?: string; enabled: boolean; meta?: unknown }
 
 /** meta 里的导入草稿（新导入都有）。 */
 function readWorkflowDraft(meta: unknown): WorkflowDraft | null {
@@ -72,6 +73,7 @@ export type WorkflowCatalog = {
   /** 选中这台的工作流原始 JSON + 已存绑定。 */
   draftOf: (modelKey: string) => WorkflowDraft | null
   labelOf: (modelKey: string) => string
+  vendorOf: (modelKey: string) => string
   /** 选中这台的缺件对账（含 enumOptions，保存时要烤回参数控件）。 */
   reconcileOf: (modelKey: string) => WorkflowReconcile | null
   reachable: boolean | null
@@ -99,9 +101,24 @@ export function useWorkflowCatalog(vendorKey: string, refreshToken: number): Wor
       try {
         const allVendors = (await catalog.listVendors()) as Array<Record<string, unknown>>
         if (!alive) return
+        const lineageEntries = allVendors.map((v) => ({ key: String(v.key), meta: v.meta }))
+        const activeCandidateKeys = new Set(
+          allVendors
+            .filter((v) => {
+              const key = String(v.key)
+              return isComfyuiVendorKey(key) && isCandidateVendor({ meta: v.meta }) && v.enabled !== false
+                && resolvedVendorLineageRoot(lineageEntries, key) === vendorKey
+            })
+            .map((v) => String(v.key)),
+        )
+        const activeRoots = new Set(
+          allVendors
+            .filter((v) => isComfyuiVendorKey(String(v.key)) && isCandidateVendor({ meta: v.meta }) && v.enabled !== false)
+            .map((v) => resolvedVendorLineageRoot(lineageEntries, String(v.key))),
+        )
         setVendors(
           allVendors
-            .filter((v) => isComfyuiVendorKey(String(v.key)))
+            .filter((v) => isComfyuiVendorKey(String(v.key)) && !isCandidateVendor({ meta: v.meta }))
             // 第一台恒排最前，其余按 key 稳定排序（避免顺序抖动导致列表跳位）。
             .sort((a, b) => {
               const [ka, kb] = [String(a.key), String(b.key)]
@@ -111,25 +128,40 @@ export function useWorkflowCatalog(vendorKey: string, refreshToken: number): Wor
               key: String(v.key),
               name: String(v.name || v.key),
               baseUrl: String(v.baseUrlHint || 'http://127.0.0.1:8188'),
-              enabled: v.enabled !== false,
+              enabled: v.enabled !== false || activeRoots.has(String(v.key)),
             })),
         )
         const allModels = (await catalog.listModels()) as Array<Record<string, unknown>>
         if (!alive) return
-        setModels(
-          allModels
-            .filter((m) => String(m.vendorKey) === vendorKey)
-            .map((m) => ({
-              modelKey: String(m.modelKey),
-              labelZh: String(m.labelZh || m.modelKey),
-              kind: typeof m.kind === 'string' ? m.kind : undefined,
-              enabled: m.enabled !== false,
-              meta: m.meta,
-            })),
-        )
-        const vendorMappings = await catalog.listMappings({ vendorKey })
+        const modelsByKey = new Map<string, RawModel>()
+        for (const m of allModels) {
+          if (String(m.vendorKey) !== vendorKey) continue
+          modelsByKey.set(String(m.modelKey), {
+            vendorKey: String(m.vendorKey),
+            modelKey: String(m.modelKey),
+            labelZh: String(m.labelZh || m.modelKey),
+            kind: typeof m.kind === 'string' ? m.kind : undefined,
+            enabled: m.enabled !== false,
+            meta: m.meta,
+          })
+        }
+        for (const m of allModels) {
+          const modelVendorKey = String(m.vendorKey)
+          if (!activeCandidateKeys.has(modelVendorKey) || m.enabled === false) continue
+          modelsByKey.set(String(m.modelKey), {
+            vendorKey: modelVendorKey,
+            modelKey: String(m.modelKey),
+            labelZh: String(m.labelZh || m.modelKey),
+            kind: typeof m.kind === 'string' ? m.kind : undefined,
+            enabled: true,
+            meta: m.meta,
+          })
+        }
+        setModels([...modelsByKey.values()])
+        const lineageVendorKeys = new Set([vendorKey, ...activeCandidateKeys])
+        const allMappings = await catalog.listMappings()
         if (!alive) return
-        setMappings(vendorMappings as Array<Record<string, unknown>>)
+        setMappings((allMappings as Array<Record<string, unknown>>).filter((item) => lineageVendorKeys.has(String(item.vendorKey || ''))))
         setLoadError(null)
       } catch (error) {
         // 读失败**不清空**：清空等于替用户断言「你没有这些」，而真相只是「这一次没读到」。
@@ -146,14 +178,19 @@ export function useWorkflowCatalog(vendorKey: string, refreshToken: number): Wor
     (modelKey: string): WorkflowDraft | null => {
       const model = models.find((m) => m.modelKey === modelKey)
       if (!model) return null
-      return readWorkflowDraft(model.meta) ?? readDraftFromMapping(mappings, modelKey, vendorKey)
+      return readWorkflowDraft(model.meta) ?? readDraftFromMapping(mappings, modelKey, model.vendorKey)
     },
-    [models, mappings, vendorKey],
+    [models, mappings],
   )
 
   const labelOf = React.useCallback(
     (modelKey: string): string => models.find((m) => m.modelKey === modelKey)?.labelZh ?? modelKey,
     [models],
+  )
+
+  const vendorOf = React.useCallback(
+    (modelKey: string): string => models.find((m) => m.modelKey === modelKey)?.vendorKey ?? vendorKey,
+    [models, vendorKey],
   )
 
   // 连通探测：每台一次。地址变了要重探（否则改完地址状态点还停在旧结论上）。
@@ -250,6 +287,7 @@ export function useWorkflowCatalog(vendorKey: string, refreshToken: number): Wor
     workflows,
     draftOf,
     labelOf,
+    vendorOf,
     reconcileOf: React.useCallback((modelKey: string) => reconciles.get(modelKey) ?? null, [reconciles]),
     reachable: probes.has(vendorKey) ? (probes.get(vendorKey) as boolean) : null,
     refresh,
