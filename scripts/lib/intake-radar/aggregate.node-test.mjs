@@ -14,7 +14,6 @@ import {
   buildIntakeReport,
   isAutomatedEvent,
   splitAutomatedEvents,
-  rankFailureReasons,
   summarizePerf,
   summarizeDiagnosis,
   summarizeProductFunnel,
@@ -302,20 +301,6 @@ test('splitAutomatedEvents 把自动化事件拆出去并单独计数', () => {
   assert.deepEqual(split.excluded.byEvent, [{ eventName: 'generation.completed', count: 4 }])
 })
 
-test('rankFailureReasons 按原因排行；老版本没带原因的单独成一类', () => {
-  const t = '2026-10-01T00:00:00.000Z'
-  const ranking = rankFailureReasons([
-    withReason(genEvent({ timestamp: t, capability: 'video', result: 'failure' }), 'balance'),
-    withReason(genEvent({ timestamp: t, capability: 'video', result: 'failure' }), 'balance'),
-    withReason(genEvent({ timestamp: t, capability: 'video', result: 'failure' }), 'network'),
-    genEvent({ timestamp: t, capability: 'video', result: 'failure' }),
-    genEvent({ timestamp: t, capability: 'video', result: 'success' }),
-  ])
-  assert.equal(ranking.total, 4)
-  assert.deepEqual(ranking.ranking.map((r) => [r.reason, r.count]), [['balance', 2], ['network', 1], ['（旧版本未上报）', 1]])
-  assert.equal(ranking.ranking[0].share, 50)
-})
-
 test('buildIntakeReport 默认排除自动化：成功率与失败排行只算真实用户，被排除的条数单独列出', () => {
   const { records } = mixedFixture()
   const report = buildIntakeReport({ feedbackRecords: [], eventRecords: records, newFeedbackKeys: [], newEventKeys: [], generatedAt: '2026-10-01T12:00:00.000Z' })
@@ -323,12 +308,12 @@ test('buildIntakeReport 默认排除自动化：成功率与失败排行只算�
   assert.equal(report.totals.excludedAutomatedCount, 4)
   assert.equal(report.generationResults.overall.total, 3)
   assert.equal(report.generationResults.overall.failure, 2)
-  assert.deepEqual(report.failureReasons.ranking.map((r) => r.reason), ['asset-upload-failed'])
+  assert.deepEqual(report.settlements.ranking.map((r) => [r.class, r.count]), [['unknown', 2]])
   // 自动化的 3 次 model-unavailable-upstream 不许进排行，也不许造出假突增
   assert.equal(report.spikes.length, 0)
   const md = renderMarkdown(report)
   assert.match(md, /已排除 4 条/)
-  assert.match(md, /1\. `asset-upload-failed` × 2/)
+  assert.match(md, /unknown \| — \| 2/)
   assert.doesNotMatch(md, /model-unavailable-upstream/)
   assert.match(renderTerminalSummary(report), /已排除自动化事件 4 条/)
 })
@@ -559,7 +544,7 @@ test('主进程停顿：分布与 ≥1 秒占比；unknown 不进分母；老 pe
   assert.equal(d.mainStall.overOneSecondShare, 50)
 })
 
-test('定位读数进报告 Markdown 与终端摘要；报告里不再有轨迹条数', () => {
+test('定位读数进报告 Markdown 与终端摘要；空轨迹无样本', () => {
   const events = [gen(25, 0, { result: 'failure', upstreamStatus: 'unknown', failureStage: 'submit' }), started(25, 0, 'renderer-oom'), perfWith('1000-5000', '4-10')]
   const report = buildIntakeReport({ feedbackRecords: [], eventRecords: [{ key: 'events/x.json', record: { payload: { events } } }], newFeedbackKeys: [], newEventKeys: [], generatedAt: '2026-11-13T00:00:00.000Z' })
   const md = renderMarkdown(report)
@@ -570,8 +555,7 @@ test('定位读数进报告 Markdown 与终端摘要；报告里不再有轨迹�
   assert.match(terminal, /失败说不清：上游 unknown 1\/1（100%）/)
   assert.match(terminal, /上次没正常结束：1\/1（100%）/)
   assert.match(terminal, /主进程停顿 ≥1 秒：1\/1 份会话/)
-  assert.doesNotMatch(md + terminal, /轨迹/)
-  assert.equal('trajectoriesCount' in report.totals, false)
+  assert.deepEqual(report.trajectories, [])
 })
 
 test('产品全链路漏斗：新手接入转化率、Agent 一次做对率与零工具失败率、上轴采纳比例、导出失败分布与账龄分档', () => {
@@ -674,7 +658,7 @@ test('产品全链路漏斗：新手接入转化率、Agent 一次做对率与�
   assert.match(terminal, /Agent 回合：总计 5，成功率 80% · 一次做对率 40% · 零工具失败率 60%/)
   assert.match(terminal, /上轴采纳：生成采纳 2\/4（50%，总上轴 3）/)
   assert.match(terminal, /导出结果：总计 3，成功 33\.3% · 失败原因 ffmpeg_error×1 · （旧版本未上报）×1/)
-  assert.doesNotMatch(md + terminal, /轨迹/)
+  assert.deepEqual(report.trajectories, [])
   const tailLines = terminal.split('\n').slice(-5).join('\n')
   assert.match(tailLines, /新增反馈 0 条/)
   assert.match(tailLines, /待分诊 0 条/)

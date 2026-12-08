@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "pending": [
+    {
+      "id": "d282f5a2-d632-4556-94c6-f144ed4286a2",
+      "queuedAt": "2026-12-06T18:01:04.720Z",
+      "payload": {
+        "schemaVersion": 1,
+        "manifest": {
+          "schemaVersion": 1,
+          "createdAt": "2026-12-07T00:00:00.000Z",
+          "app": {
+            "version": "0.24.1",
+            "electron": "",
+            "node": "",
+            "chrome": ""
+          },
+          "system": {
+            "platform": "darwin",
+            "arch": "arm64",
+            "osRelease": "",
+            "locale": "zh-CN",
+            "timeZone": "UTC"
+          },
+          "projectId": null,
+          "entries": [],
+          "excluded": [
+            {
+              "what": "perf/summary.json",
+              "why": "perf-unavailable"
+            },
+            {
+              "what": "trajectory/turns.json",
+              "why": "no-conversation-in-context"
+            },
+            {
+              "what": "logs/tail.txt",
+              "why": "logs-empty"
+            },
+            {
+              "what": "model-catalog.json",
+              "why": "catalog-unavailable"
+            },
+            {
+              "what": "API keys / tokens / proxy credentials",
+              "why": "never-collected-by-design"
+            },
+            {
+              "what": "file paths / project paths / asset paths",
+              "why": "never-collected-by-design"
+            },
+            {
+              "what": "prompts / manuscripts / tool results",
+              "why": "no-conversation-in-context"
+            },
+            {
+              "what": "full logs / Agent command ledger / project artifacts",
+              "why": "available-only-via-settings-diagnostics-export"
+            }
+          ],
+          "totalBytes": 0
+        },
+        "context": {
+          "surface": "generation",
+          "summary": "Fixture generation failed",
+          "errorCode": "unknown",
+          "note": null,
+          "contentIncluded": false,
+          "provider": null,
+          "model": null
+        },
+        "attachments": {}
+      }
+    }
+  ]
+}
