@@ -12,7 +12,6 @@ import { useTranslation } from 'react-i18next'
 import type { TelemetrySettingsView } from '../../../../electron/shared/contracts/telemetry'
 import { DesignButton, DesignCheckbox } from '../../../design'
 import { getDesktopBridge } from '../../../desktop/bridge'
-import { resolveConsentCardMode, type ConsentMode, type ForceConsentMode } from './agentPanelV4ConsentModel'
 import {
   ensureTelemetryMigrated,
   hasAskedAgentConsent,
@@ -21,7 +20,10 @@ import {
   markAgentConsentScopeAsked,
   notifyTelemetrySettingsChanged,
   ONBOARDING_STATE_SYNC_EVENT,
+  resolveConsentCardMode,
   TELEMETRY_SETTINGS_SYNC_EVENT,
+  type ConsentMode,
+  type ForceConsentMode,
 } from '../../onboarding/onboardingState'
 
 function openTelemetrySettings(): void {
