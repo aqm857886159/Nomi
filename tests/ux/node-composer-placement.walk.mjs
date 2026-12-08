@@ -186,9 +186,20 @@ async function measure() {
  * 所以量之前先等它真的挂好：条件是「底栏里有可见控件」，不是等一个墙钟（R18）。
  */
 async function settleComposer(label) {
-  await expect.poll(async () => (await measure())?.controlCount ?? 0, {
-    message: `${label}浮框底栏必须完成定位（底栏里量得到可见控件）`,
-  }).toBeGreaterThan(0)
+  let prev = null
+  await expect.poll(async () => {
+    const m = await measure()
+    if (!m || m.dragging || m.controlCount <= 0) {
+      prev = null
+      return false
+    }
+    const sig = `${Math.round(m.node.bottom)}:${Math.round(m.card.top)}:${Math.round(m.card.left)}:${Math.round(m.card.width)}`
+    const ok = prev === sig
+    prev = sig
+    return ok
+  }, {
+    message: `${label}浮框底栏必须完成定位且几何落定（连续两次采样一致）`,
+  }).toBe(true)
 }
 
 /**
