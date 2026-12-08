@@ -1,3 +1,4 @@
+import { secretRanges } from '../shared/redaction/redactKernel.js';
 import type { JsonValue } from '@earendil-works/pi-ai';
 import type { LaneEntry } from '../shared/agentLane/laneSnapshotTypes.js';
 
@@ -70,14 +71,7 @@ export function collectTraceRedactions(entries: readonly LaneEntry[], secrets: r
     const visit = (value: unknown, path: JsonPath): void => {
       if (prior.some(location => location.omit && coversPath(location.path, path))) return;
       if (typeof value === 'string') {
-        const found: Range[] = [];
-        for (const secret of needles) {
-          let offset = value.indexOf(secret);
-          while (offset !== -1) {
-            found.push([offset, offset + secret.length]);
-            offset = value.indexOf(secret, offset + 1);
-          }
-        }
+        const found = secretRanges(value, needles);
         if (!found.length) return;
         const existing = mergeRanges(prior.filter(location => samePath(location.path, path)).flatMap(location => location.ranges ?? []));
         const ranges = mergeRanges([...existing, ...found]);
@@ -85,7 +79,7 @@ export function collectTraceRedactions(entries: readonly LaneEntry[], secrets: r
       } else if (Array.isArray(value)) {
         value.forEach((item, index) => visit(item, [...path, index]));
       } else if (isRecord(value)) {
-        if (Object.keys(value).some(key => needles.some(secret => key.includes(secret)))) {
+        if (Object.keys(value).some(key => secretRanges(key, needles).length > 0)) {
           additions.push({ entryId: entry.id, path, omit: true });
           return;
         }

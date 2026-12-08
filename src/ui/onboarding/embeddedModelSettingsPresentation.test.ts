@@ -14,15 +14,15 @@ describe('embedded model settings presentation', () => {
     expect(surface).toContain('data-model-settings-page-content')
     expect(surface).toContain('onClick={onBack}')
     expect(surface).toContain("page === 'script' ? 'max-w-[1120px]' : 'max-w-[760px]'")
-    expect(surface).toContain("'min-h-0 w-full flex-1 overflow-y-auto px-3 py-4 sm:px-5 sm:py-5'")
+    expect(surface).toContain("'min-h-0 w-full flex-1 overflow-y-auto p-4'")
     expect(surface).toContain('data-model-settings-page-footer')
   })
 
   it('does not expose the fixed detail summary as a dead keyboard button', () => {
     const card = source('FoldableModelCard.tsx')
 
-    expect(card).toContain('disabled={detailMode}')
-    expect(card).toContain('tabIndex={detailMode ? -1 : undefined}')
+    expect(card).toContain('{detailMode ? (')
+    expect(card).not.toContain('tabIndex={detailMode')
   })
 
   it('keeps onboarding modal-compatible while exposing one shared page surface', () => {

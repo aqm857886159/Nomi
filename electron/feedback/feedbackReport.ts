@@ -14,7 +14,7 @@
 // 清单机制**直接复用** `DiagnosticsBundleEntry{path,bytes,what}` /
 // `DiagnosticsBundleExclusion{what,why}`（`electron/shared/contracts/diagnostics.ts`）——
 // 「每项写清是什么、没带的写清为什么」这件事已经有 owner，不另造一份。
-import { redactLogValue } from '../logging/redact'
+import { redactKernel } from '../shared/redaction/redactKernel'
 import { redactModelCatalog } from '../diagnostics/catalogRedaction'
 import { logWarn } from '../logging/logger'
 import { isPerfSummaryProps } from '../shared/contracts/perfTelemetry'
@@ -86,7 +86,7 @@ export type FeedbackReportPayload = {
 function text(value: unknown, max: number, maskAddress: boolean): string {
   if (typeof value !== 'string') return ''
   // 第二道网：摘要与留言都可能带着一段服务商原话里的签名 URL，或用户顺手粘的路径。
-  const clean = redactLogValue(value)
+  const clean = redactKernel(value, { urls: 'origin' })
   return (maskAddress ? maskForeignUrls(clean) : clean).trim().slice(0, max)
 }
 

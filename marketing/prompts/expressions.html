@@ -155,34 +155,35 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 .dialog-body { padding: 16px 18px 20px; overflow-y: auto; }
 .dialog-body > p { margin: 0; color: var(--ink-2); font-size: 14px; }
 
-.lib-hero { padding-block: 40px 8px; }
-.crumbs ol { list-style: none; margin: 0 0 18px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; font-family: var(--font-ui); font-size: 13px; color: var(--ink-4); }
+.lib-hero { padding-block: 44px 12px; }
+.crumbs ol { list-style: none; margin: 0 0 18px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; letter-spacing: 0.03em; color: var(--ink-4); }
 .crumbs li + li::before { content: "/"; margin-right: 6px; color: var(--ink-4); }
 .crumbs a { text-decoration: none; color: var(--ink-3); }
 .crumbs a:hover { color: var(--ink); }
 .lib-title { font-size: clamp(34px, 4.4vw, 56px); }
 .group-anchors { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 8px; }
-.group-anchors a { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); font-family: var(--font-ui); font-size: 14px; text-decoration: none; color: var(--ink-2); }
-.group-anchors a span { font-size: 12px; color: var(--ink-4); font-variant-numeric: tabular-nums; }
-.group-anchors a:hover { border-color: var(--ink-4); color: var(--ink); }
+.group-anchors a { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); font-family: var(--font-ui); font-size: 14px; text-decoration: none; color: var(--ink-2); transition: border-color .16s ease, color .16s ease, background .16s ease; }
+.group-anchors a span { font-family: var(--font-mono, var(--font-ui)); font-size: 11px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.group-anchors a:hover { border-color: var(--accent); color: var(--ink); background: var(--bg-soft, #1A1A1D); }
 
-.lib-section { padding-block: 36px; scroll-margin-top: 64px; }
+.lib-section { padding-block: 40px; scroll-margin-top: 64px; }
 .section-head { display: flex; align-items: baseline; gap: 12px; }
 .section-head h2 { margin: 0; font-size: clamp(24px, 2.6vw, 32px); }
-.section-head .count { font-family: var(--font-ui); font-size: 14px; color: var(--ink-4); font-variant-numeric: tabular-nums; }
+.section-head .count { font-family: var(--font-mono, var(--font-ui)); font-size: 13px; color: var(--accent); font-variant-numeric: tabular-nums; }
 .section-note { margin: 10px 0 0; color: var(--ink-3); max-width: 44em; font-size: 15px; }
 .card-grid { margin-top: 26px; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 28px 22px; }
 .card-grid.compact { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 22px 16px; }
 .measure { max-width: 760px; }
 
-/* 节点卡：标题在框外左上，框左右各一个连接点（和首页功能段、App 画布上的节点同一个样子）。 */
+/* 节点卡：标题在框外左上，框左右各一个连接点（暗房工作台节点质感）。 */
 .lib-card { display: flex; flex-direction: column; min-width: 0; }
-.lib-card .node-title { margin: 0 0 6px 2px; min-height: 18px; font-family: var(--font-ui); font-size: 12px; color: var(--ink-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card-frame { position: relative; flex: 1; display: flex; flex-direction: column; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-node); text-decoration: none; color: inherit; }
-.card-frame::before, .card-frame::after { content: ""; position: absolute; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: var(--paper); border: 1px solid var(--ink-4); }
+.lib-card .node-title { margin: 0 0 6px 2px; min-height: 18px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; letter-spacing: 0.04em; color: var(--ink-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-frame { position: relative; flex: 1; display: flex; flex-direction: column; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-node); text-decoration: none; color: inherit; transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
+.card-frame::before, .card-frame::after { content: ""; position: absolute; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: var(--paper); border: 1px solid var(--ink-4); transition: border-color .18s ease, background .18s ease; }
 .card-frame::before { left: -5px; }
 .card-frame::after { right: -5px; }
-a.card-frame:hover { border-color: var(--ink-4); }
+a.card-frame:hover { border-color: var(--accent); box-shadow: var(--shadow-node), 0 0 36px rgba(125, 180, 255, 0.12); transform: translateY(-1px); }
+a.card-frame:hover::before, a.card-frame:hover::after { border-color: var(--accent); background: var(--accent); }
 a.card-frame:hover h3 { color: var(--accent); }
 .card-media { aspect-ratio: 16 / 9; max-width: 100%; overflow: hidden; border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0; background: var(--line-soft); }
 .card-media img { width: 100%; height: 100%; object-fit: cover; }
@@ -192,18 +193,18 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .card-subtitle { margin: 0; font-size: 13px; color: var(--ink-4); }
 .card-text { margin: 0; font-size: 14px; color: var(--ink-3); line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .chips { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
-.chips li { font-family: var(--font-ui); font-size: 12px; line-height: 1.5; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
-.card-meta { margin: auto 0 0; padding-top: 8px; font-family: var(--font-ui); font-size: 12px; color: var(--ink-4); }
+.chips li { font-family: var(--font-mono, var(--font-ui)); font-size: 11px; line-height: 1.5; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.card-meta { margin: auto 0 0; padding-top: 8px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; color: var(--ink-4); }
 
 /* 模型页：左边讲，右边一张档案卡（像 App 里的模型档案）。 */
-.model-hero { padding-block: 40px 24px; }
+.model-hero { padding-block: 44px 24px; }
 .model-hero-grid { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 48px; align-items: start; }
 @media (max-width: 900px) { .model-hero-grid { grid-template-columns: 1fr; gap: 28px; } }
 .model-title { font-size: clamp(40px, 5vw, 64px); }
-.model-dates { margin: 14px 0 0; font-family: var(--font-ui); font-size: 13px; color: var(--ink-4); }
+.model-dates { margin: 14px 0 0; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; color: var(--ink-4); }
 .hero-actions { margin-top: 26px; display: flex; flex-wrap: wrap; gap: 12px; }
-.spec-card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-node); padding: 18px 20px 16px; }
-.spec-head { margin: 0 0 6px; font-family: var(--font-ui); font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
+.spec-card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: 0 24px 56px rgba(0, 0, 0, 0.45), 0 0 60px rgba(125, 180, 255, 0.07); padding: 20px 22px 18px; }
+.spec-head { margin: 0 0 8px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
 .spec-rows { margin: 0; }
 .spec-rows div { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 12px; padding: 10px 0; border-top: 1px solid var(--line-soft); }
 .spec-rows div:first-child { border-top: 0; }
@@ -247,8 +248,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .use-box h2 { margin: 0; font-family: var(--font-ui); font-size: 15px; font-weight: 600; letter-spacing: 0; }
 .use-box p { margin: 6px 0 0; font-size: 15px; color: var(--ink-2); }
 .skill-preview { margin: 24px 0 0; }
-.skill-preview img { width: 100%; height: auto; border-radius: var(--radius); border: 1px solid var(--line); }
-.skill-preview figcaption { margin-top: 8px; font-size: 13px; color: var(--ink-4); }
+.skill-preview img { width: 100%; height: auto; border-radius: var(--radius); border: 1px solid var(--line); box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45), 0 0 60px rgba(125, 180, 255, 0.07); }
+.skill-preview.compact-preview { max-width: 680px; }
+.skill-preview figcaption { margin-top: 8px; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; color: var(--ink-4); }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
@@ -276,11 +278,13 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .prompt-block { position: relative; margin-top: auto; }
 .prompt-text { margin: 0; padding: 12px 14px 40px; background: var(--ground); border: 1px solid var(--line-soft); border-radius: 8px; font-family: var(--font-mono); font-size: 13px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-2); max-height: 280px; overflow: auto; }
 .slot { background: var(--accent-soft); color: var(--accent); border-radius: 4px; padding: 0 3px; }
-.copy-button { position: absolute; right: 8px; bottom: 8px; font-family: var(--font-ui); font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--ink-2); cursor: pointer; }
-.copy-button:hover { border-color: var(--ink-4); color: var(--ink); }
+.copy-button { position: absolute; right: 8px; bottom: 8px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; font-weight: 600; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--ink-2); cursor: pointer; }
+.copy-button:hover { border-color: var(--accent); color: var(--ink); }
 .copy-done { display: none; }
 .copy-button[data-copied] .copy-idle { display: none; }
 .copy-button[data-copied] .copy-done { display: inline; color: var(--accent); }
+.effect-open { align-self: flex-start; margin-top: 4px; font-family: var(--font-ui); font-size: 13px; font-weight: 500; color: var(--accent); text-decoration: none; }
+.effect-open:hover { text-decoration: underline; }
 .collection-list { display: grid; gap: 18px; margin-top: 24px; }
 .collection-entry { scroll-margin-top: 80px; }
 .collection-entry h3 { margin: 0 0 8px; font-size: 16px; line-height: 1.4; }
@@ -297,6 +301,28 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .license-text { margin-top: 10px; }
 .license-text summary { cursor: pointer; font-family: var(--font-ui); font-size: 13px; color: var(--ink-3); }
 .license-text pre { margin: 8px 0 0; max-height: 240px; overflow: auto; font-size: 12px; white-space: pre-wrap; background: var(--ground); padding: 10px 12px; border-radius: 8px; }
+
+/* 旗舰模型页：APIMart 价格卡、三步实操截图与规格对照表 */
+.spotlight-price { margin-top: 28px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 20px 22px; }
+.spotlight-price .price-table { margin-top: 12px; }
+.spotlight-price .price-scroll { overflow-x: auto; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--ground); }
+.spotlight-price table { width: 100%; border-collapse: collapse; text-align: left; }
+.spotlight-price th, .spotlight-price td { padding: 14px 16px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; font-size: 15px; }
+.spotlight-price tbody tr:last-child th, .spotlight-price tbody tr:last-child td { border-bottom: 0; }
+.spotlight-price thead th { font-family: var(--font-mono, var(--font-ui)); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+.spotlight-price .price-official { color: var(--ink-3); white-space: nowrap; }
+.spotlight-price .price-apimart { color: var(--accent); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.spotlight-price .price-unit { display: block; margin-top: 3px; font-size: 12px; color: var(--ink-3); font-weight: 400; }
+.spotlight-price .price-note { margin: 12px 0 0; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; color: var(--ink-3); }
+.spotlight-price-link { margin: 10px 0 0; font-size: 14px; }
+.spotlight-price-link a { color: var(--accent); text-decoration: none; font-weight: 500; }
+.spotlight-price-link a:hover { text-decoration: underline; }
+.spotlight-steps { margin: 14px 0 0; padding-left: 1.3em; display: grid; gap: 8px; }
+.spotlight-shot { margin: 22px 0 0; border-radius: var(--radius-lg); overflow: hidden; border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), 0 0 80px rgba(125, 180, 255, 0.08); background: var(--paper); }
+.spotlight-shot img { width: 100%; height: auto; display: block; }
+.spotlight-compare { margin-top: 14px; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+.spotlight-compare table { margin-top: 0; display: table; width: 100%; }
+.spotlight-compare tr.is-current { background: var(--accent-soft); }
 </style>
 </head>
 <body class="page-prompts">
@@ -327,6 +353,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <p class="eyebrow">表情预设</p>
     <h1 class="display lib-title"><span>同一个人，换 25 种表情。</span></h1>
     <p class="lede">五种情绪各五档，由轻到重。每条都先锁住人物、服装、构图和光线，只动表情——拿一张角色图就能出一整套表情参考。</p>
+    <div class="hero-actions"><a class="button primary" data-download-nomi href="#download-options">在 Nomi 中打开</a><a class="button quiet" href="/quickstart">看快速上手</a></div>
     
   </div>
 </section>
@@ -335,6 +362,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="effect-body">
     <h3>喜悦 1/5 · 一丝笑意</h3>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-builtin-expr-joy-1">保持画面中人物的身份、五官、发型、服装、姿态、构图与光线完全不变，仅将面部表情改为：嘴角极轻微地上扬，带出一丝若有若无的笑意；眉眼放松，目光柔和，面部其余部分保持平静，克制而含蓄的愉悦。表情强度：喜悦五档中的第 1 档（最轻）。</pre><button class="copy-button" type="button" data-copy="prompt-builtin-expr-joy-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="builtin-expr-joy-2">
@@ -342,6 +370,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="effect-body">
     <h3>喜悦 2/5 · 浅笑</h3>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-builtin-expr-joy-2">保持画面中人物的身份、五官、发型、服装、姿态、构图与光线完全不变，仅将面部表情改为：双唇轻抿、嘴角明确上扬成浅浅的微笑，不露牙齿；眼尾微微弯起，面颊轻轻提起，神情温和亲切。表情强度：喜悦五档中的第 2 档。</pre><button class="copy-button" type="button" data-copy="prompt-builtin-expr-joy-2"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="builtin-expr-joy-3">
@@ -349,6 +378,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="effect-body">
     <h3>喜悦 3/5 · 明朗微笑</h3>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-builtin-expr-joy-3">保持画面中人物的身份、五官、发型、服装、姿态、构图与光线完全不变，仅将面部表情改为：开口露出上排牙齿的明朗笑容，眼睛弯成月牙、眼角出现细小笑纹，苹果肌隆起，眉毛舒展上扬，真诚开朗的快乐。表情强度：喜悦五档中的第 3 档。</pre><button class="copy-button" type="button" data-copy="prompt-builtin-expr-joy-3"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="builtin-expr-joy-4">
@@ -356,6 +386,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="effect-body">
     <h3>喜悦 4/5 · 开怀大笑</h3>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-builtin-expr-joy-4">保持画面中人物的身份、五官、发型、服装、姿态、构图与光线完全不变，仅将面部表情改为：嘴巴张开纵情大笑，上下牙齿可见，双眼笑得眯起近乎闭合，眼角挤出明显笑纹，面颊高高隆起，头部微微后仰，毫无保留的欢畅。表情强度：喜悦五档中的第 4 档。</pre><button class="copy-button" type="button" data-copy="prompt-builtin-expr-joy-4"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="builtin-expr-joy-5">
@@ -363,6 +394,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="effect-body">
     <h3>喜悦 5/5 · 欣喜若狂</h3>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-builtin-expr-joy-5">保持画面中人物的身份、五官、发型、服装、姿态、构图与光线完全不变，仅将面部表情改为：狂喜到顶点，嘴张到最大放声大笑，眉毛高高扬起，双眼激动得发亮，整张脸的肌肉都兴奋地绷起，像刚听到天大的好消息，抑制不住的狂喜。表情强度：喜悦五档中的第 5 档（最强）。</pre><button class="copy-button" type="button" data-copy="prompt-builtin-expr-joy-5"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="builtin-expr-anger-1">
@@ -370,6 +402,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="effect-body">
     <h3>愤怒 1/5 · 眉头微蹙</h3>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-builtin-expr-anger-1">保持画面中人物的身份、五官、发型、服装、姿态、构图与光线完全不变，仅将面部表情改为：眉心轻轻皱起，目光略微下沉变冷，嘴角平直并微微下压，面部其余部分保持平静，不易察觉的不快。表情强度：愤怒五档中的第 1 档（最轻）。</pre><button class="copy-button" type="button" data-copy="prompt-builtin-expr-anger-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="builtin-expr-anger-2">
@@ -377,6 +410,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="effect-body">
     <h3>愤怒 2/5 · 面露不悦</h3>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-builtin-expr-anger-2">保持画面中人物的身份、五官、发型、服装、姿态、构图与光线完全不变，仅将面部表情改为：双眉压低皱紧，眼神冷硬直视前方，嘴唇抿成一条紧绷的直线，下颌微微收紧，明显写在脸上的不满。表情强度：愤怒五档中的第 2 档。</pre><button class="copy-button" type="button" data-copy="prompt-builtin-expr-anger-2"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="builtin-expr-anger-3">
@@ -384,6 +418,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="effect-body">
     <h3>愤怒 3/5 · 愠怒压火</h3>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-builtin-expr-anger-3">保持画面中人物的身份、五官、发型、服装、姿态、构图与光线完全不变，仅将面部表情改为：眉头深锁、眉心挤出竖纹，上眼睑压低让目光变得锐利，鼻翼微张，嘴角紧绷下拉，咬肌隐隐鼓起，压着火气随时要发作。表情强度：愤怒五档中的第 3 档。</pre><button class="copy-button" type="button" data-copy="prompt-builtin-expr-anger-3"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="builtin-expr-anger-4">
@@ -391,6 +426,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="effect-body">
     <h3>愤怒 4/5 · 怒目而视</h3>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-builtin-expr-anger-4">保持画面中人物的身份、五官、发型、服装、姿态、构图与光线完全不变，仅将面部表情改为：双眉猛压成倒八字，双眼圆瞪、目光如刀，鼻翼张开呼吸加重，牙关紧咬、咬肌明显鼓起，嘴唇紧抿甚至微微掀起，强烈的怒意直逼镜头。表情强度：愤怒五档中的第 4 档。</pre><button class="copy-button" type="button" data-copy="prompt-builtin-expr-anger-4"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="builtin-expr-anger-5">
@@ -398,6 +434,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="effect-body">
     <h3>愤怒 5/5 · 暴怒嘶吼</h3>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-builtin-expr-anger-5">保持画面中人物的身份、五官、发型、服装、姿态、构图与光线完全不变，仅将面部表情改为：暴怒到失控，眉毛拧成一团、眉心刻出深沟，双眼圆瞪充血，鼻梁皱起，嘴巴大张嘶吼、上下牙齿全露，面部与颈部肌肉青筋紧绷，狂怒爆发的瞬间。表情强度：愤怒五档中的第 5 档（最强）。</pre><button class="copy-button" type="button" data-copy="prompt-builtin-expr-anger-5"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="builtin-expr-sad-1">
@@ -405,6 +442,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="effect-body">
     <h3>悲伤 1/5 · 黯然失神</h3>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-builtin-expr-sad-1">保持画面中人物的身份、五官、发型、服装、姿态、构图与光线完全不变，仅将面部表情改为：目光低垂、失去神采，眉梢微微下垂，嘴角自然下落，整张脸安静而失落，克制的低落情绪。表情强度：悲伤五档中的第 1 档（最轻）。</pre><button class="copy-button" type="button" data-copy="prompt-builtin-expr-sad-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="builtin-expr-sad-2">
@@ -412,6 +450,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="effect-body">
     <h3>悲伤 2/5 · 失落低落</h3>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-builtin-expr-sad-2">保持画面中人物的身份、五官、发型、服装、姿态、构图与光线完全不变，仅将面部表情改为：眉头轻蹙、眉梢下垂成淡淡的八字，眼睑沉重半垂、视线飘向斜下方，嘴角明显下拉、双唇松弛，掩不住的失望。表情强度：悲伤五档中的第 2 档。</pre><button class="copy-button" type="button" data-copy="prompt-builtin-expr-sad-2"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="builtin-expr-sad-3">
@@ -419,6 +458,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="effect-body">
     <h3>悲伤 3/5 · 哽咽欲哭</h3>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-builtin-expr-sad-3">保持画面中人物的身份、五官、发型、服装、姿态、构图与光线完全不变，仅将面部表情改为：眉毛拧成八字、眉心皱起，眼眶泛红湿润、蓄着将落未落的泪光，鼻头微红，下唇轻颤、微微内抿，喉头哽咽、将哭未哭的临界状态。表情强度：悲伤五档中的第 3 档。</pre><button class="copy-button" type="button" data-copy="prompt-builtin-expr-sad-3"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="builtin-expr-sad-4">
@@ -426,6 +466,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="effect-body">
     <h3>悲伤 4/5 · 无声落泪</h3>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-builtin-expr-sad-4">保持画面中人物的身份、五官、发型、服装、姿态、构图与光线完全不变，仅将面部表情改为：泪水已从眼眶滑落、在脸颊留下泪痕，双眼红肿含泪，八字眉深锁，嘴角向下撇、下巴微微皱起，无声哭泣的深切悲伤。表情强度：悲伤五档中的第 4 档。</pre><button class="copy-button" type="button" data-copy="prompt-builtin-expr-sad-4"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="builtin-expr-sad-5">
@@ -433,6 +474,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="effect-body">
     <h3>悲伤 5/5 · 痛哭崩溃</h3>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-builtin-expr-sad-5">保持画面中人物的身份、五官、发型、服装、姿态、构图与光线完全不变，仅将面部表情改为：崩溃大哭，眼泪纵横、双眼哭得红肿眯起，眉毛极度拧起，嘴巴张开向下撇出哭喊的形状，面部肌肉因抽泣而扭曲，彻底失控的悲恸。表情强度：悲伤五档中的第 5 档（最强）。</pre><button class="copy-button" type="button" data-copy="prompt-builtin-expr-sad-5"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="builtin-expr-surprise-1">
@@ -440,6 +482,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="effect-body">
     <h3>惊讶 1/5 · 微微一怔</h3>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-builtin-expr-surprise-1">保持画面中人物的身份、五官、发型、服装、姿态、构图与光线完全不变，仅将面部表情改为：眼睛轻微睁大，眉毛小幅抬起，嘴唇微微张开，神情像瞬间停住，一闪而过的轻微意外。表情强度：惊讶五档中的第 1 档（最轻）。</pre><button class="copy-button" type="button" data-copy="prompt-builtin-expr-surprise-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="builtin-expr-surprise-2">
@@ -447,6 +490,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="effect-body">
     <h3>惊讶 2/5 · 疑惑挑眉</h3>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-builtin-expr-surprise-2">保持画面中人物的身份、五官、发型、服装、姿态、构图与光线完全不变，仅将面部表情改为：一侧眉毛明显挑起、另一侧微皱，额头浮现浅浅的抬头纹，眼睛睁大注视前方，嘴微张欲言又止，带着疑问的惊讶。表情强度：惊讶五档中的第 2 档。</pre><button class="copy-button" type="button" data-copy="prompt-builtin-expr-surprise-2"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="builtin-expr-surprise-3">
@@ -454,6 +498,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="effect-body">
     <h3>惊讶 3/5 · 睁大双眼</h3>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-builtin-expr-surprise-3">保持画面中人物的身份、五官、发型、服装、姿态、构图与光线完全不变，仅将面部表情改为：双眼明显睁大、露出更多眼白，双眉高高抬起、抬头纹清晰，嘴巴自然张开成小口，呼吸一滞，真切的吃惊。表情强度：惊讶五档中的第 3 档。</pre><button class="copy-button" type="button" data-copy="prompt-builtin-expr-surprise-3"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="builtin-expr-surprise-4">
@@ -461,6 +506,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="effect-body">
     <h3>惊讶 4/5 · 目瞪口呆</h3>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-builtin-expr-surprise-4">保持画面中人物的身份、五官、发型、服装、姿态、构图与光线完全不变，仅将面部表情改为：双眼瞪到极大，眉毛抬至最高、额纹深刻，嘴巴大张合不拢、下巴像要掉下来，整张脸定格在难以置信的瞬间，被彻底震住。表情强度：惊讶五档中的第 4 档。</pre><button class="copy-button" type="button" data-copy="prompt-builtin-expr-surprise-4"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="builtin-expr-surprise-5">
@@ -468,6 +514,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="effect-body">
     <h3>惊讶 5/5 · 惊骇失色</h3>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-builtin-expr-surprise-5">保持画面中人物的身份、五官、发型、服装、姿态、构图与光线完全不变，仅将面部表情改为：极度震惊近乎失态，双眼圆瞪欲裂、露出大片眼白，眉毛高吊，嘴巴张到最大像失声惊呼，面色发白，头部微微后仰，遭受巨大冲击的一刻。表情强度：惊讶五档中的第 5 档（最强）。</pre><button class="copy-button" type="button" data-copy="prompt-builtin-expr-surprise-5"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="builtin-expr-fear-1">
@@ -475,6 +522,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="effect-body">
     <h3>恐惧 1/5 · 隐隐不安</h3>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-builtin-expr-fear-1">保持画面中人物的身份、五官、发型、服装、姿态、构图与光线完全不变，仅将面部表情改为：目光游移不定、不敢聚焦，眉头轻皱，嘴唇轻抿，面部微微紧绷，说不清缘由的不安。表情强度：恐惧五档中的第 1 档（最轻）。</pre><button class="copy-button" type="button" data-copy="prompt-builtin-expr-fear-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="builtin-expr-fear-2">
@@ -482,6 +530,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="effect-body">
     <h3>恐惧 2/5 · 警觉戒备</h3>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-builtin-expr-fear-2">保持画面中人物的身份、五官、发型、服装、姿态、构图与光线完全不变，仅将面部表情改为：眼睛睁大、目光警觉地扫向一侧，眉毛抬起并向中间轻拢，嘴唇抿紧，脖颈与下颌绷紧，呼吸变浅的紧张戒备。表情强度：恐惧五档中的第 2 档。</pre><button class="copy-button" type="button" data-copy="prompt-builtin-expr-fear-2"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="builtin-expr-fear-3">
@@ -489,6 +538,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="effect-body">
     <h3>恐惧 3/5 · 心生惶恐</h3>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-builtin-expr-fear-3">保持画面中人物的身份、五官、发型、服装、姿态、构图与光线完全不变，仅将面部表情改为：双眉上抬、眉心拧起呈八字，眼睛睁大露出眼白、眼神发慌，嘴角向两侧水平拉开并微微下撇，面部发僵，明显的害怕。表情强度：恐惧五档中的第 3 档。</pre><button class="copy-button" type="button" data-copy="prompt-builtin-expr-fear-3"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="builtin-expr-fear-4">
@@ -496,6 +546,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="effect-body">
     <h3>恐惧 4/5 · 惊恐后缩</h3>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-builtin-expr-fear-4">保持画面中人物的身份、五官、发型、服装、姿态、构图与光线完全不变，仅将面部表情改为：强烈恐惧，双眼圆睁、瞳孔紧缩，眉毛高抬扭曲，嘴巴张开像倒吸一口凉气，头部本能地向后缩，脸色刷白的惊恐。表情强度：恐惧五档中的第 4 档。</pre><button class="copy-button" type="button" data-copy="prompt-builtin-expr-fear-4"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
   </div>
 </article>
 <article class="effect-entry" id="builtin-expr-fear-5">
@@ -503,6 +554,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="effect-body">
     <h3>恐惧 5/5 · 魂飞魄散</h3>
     <div class="prompt-block"><pre class="prompt-text" id="prompt-builtin-expr-fear-5">保持画面中人物的身份、五官、发型、服装、姿态、构图与光线完全不变，仅将面部表情改为：恐惧到极点，双眼瞪到极限、满是眼白，眉毛吊起、眉心深拧，嘴巴大张发出无声的尖叫，面部肌肉剧烈扭曲、僵直颤抖，濒临崩溃的极致恐惧。表情强度：恐惧五档中的第 5 档（最强）。</pre><button class="copy-button" type="button" data-copy="prompt-builtin-expr-fear-5"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">在 Nomi 中打开 →</a>
   </div>
 </article></div></div></section>
 <section class="download-band">
@@ -524,6 +576,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       <a href="/prompts">提示词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
+      <a href="/pricing">价格透明</a>
+      <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
     </nav>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">GitHub 源码</a>

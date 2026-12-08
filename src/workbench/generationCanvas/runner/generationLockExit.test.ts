@@ -111,7 +111,7 @@ it('C2: a refused second click is withdrawn without hiding the original Run whil
   await confirmAndRunNode(node.id, { initiator: 'user' })
   const history = structuredClone(useGenerationCanvasStore.getState().nodes.find(n => n.id === node.id)!.runs!)
   expect(history[0].id).toBe(original)
-  calls.unknown.mockResolvedValue([{ runId: 'canvas-' + original, jobId: 'original-job', nodeId: node.id, reason: 'needs_reconcile', hasTaskId: false }])
+  calls.unknown.mockResolvedValue([{ runId: 'canvas-' + original, runRecordId: original, startedAt: history[0].startedAt ?? 0, jobId: 'original-job', nodeId: node.id, reason: 'needs_reconcile', hasTaskId: false }])
   const command = vi.fn(async () => ({ run: { runId: 'canvas-' + original, projectId: 'project-a', revision: 2, jobs: [] }, events: [] }))
   // 放哪一笔由主进程的判定列出（号里只有这一笔），渲染层照号放。
   const decision = await canvasResendDecide({ projectId: 'project-a', nodeId: node.id, resend: true, initiator: 'user' })

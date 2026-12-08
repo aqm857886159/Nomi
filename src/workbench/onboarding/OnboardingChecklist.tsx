@@ -16,7 +16,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconCheck, IconChevronRight, IconMap } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
-import { DesignProgress } from '../../design'
+import { DesignButton, DesignProgress, ICON_TIERS } from '../../design'
 import { openApimartConnect } from '../../ui/onboarding/apimartConnectRoute'
 import type { ChecklistStep } from './onboardingState'
 import { useOnboardingProgress } from './onboardingProgress'
@@ -36,36 +36,36 @@ export function OnboardingChecklistSection({ forceVisible = false }: { forceVisi
     <section
       data-onboarding-checklist="settings"
       aria-label={t('onboarding.panelLabel')}
-      className="mb-5 overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper"
+      className="space-y-4 overflow-hidden border-y border-nomi-line bg-nomi-paper"
     >
-      <header className="flex items-center gap-2 px-4 pb-2 pt-3">
+      <header className="flex items-center gap-2 px-3 pt-3">
         <span className="text-body-sm font-semibold text-nomi-ink">{t('onboarding.panelLabel')}</span>
         <span className="text-caption font-medium tabular-nums text-nomi-ink-40">{progress.doneCount} / {progress.total}</span>
       </header>
-      <DesignProgress value={(progress.doneCount / progress.total) * 100} size="xs" className="mx-4 mb-2" />
-      <ul className="m-0 grid list-none gap-0.5 px-1.5 pb-2 sm:grid-cols-2">
+      <DesignProgress value={(progress.doneCount / progress.total) * 100} size="xs" className="mx-3" />
+      <ul className="m-0 grid list-none gap-1 px-2 sm:grid-cols-2">
         {steps.map((step) => {
           const done = progress.effective[step.key]
           const isNext = !done && step.key === progress.nextKey
           const canConnect = step.key === 'model' && !done
           const body = (
-            <>
+            <span className="flex w-full min-w-0 items-start gap-2 text-left">
               <span
                 className={cn(
                   'mt-px grid size-5 shrink-0 place-items-center rounded-full',
                   done ? 'bg-nomi-accent text-nomi-paper' : isNext ? 'border-2 border-nomi-accent' : 'border-2 border-nomi-ink-20',
                 )}
               >
-                {done ? <IconCheck size={12} stroke={1.8} aria-hidden="true" /> : null}
+                {done ? <IconCheck size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" /> : null}
               </span>
-              <span className="min-w-0 flex-1">
-                <span className={cn('block text-body-sm font-medium leading-snug', done ? 'text-nomi-ink-40' : isNext ? 'text-nomi-accent' : 'text-nomi-ink')}>
+              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                <span className={cn('block text-body-sm font-medium leading-5', done ? 'text-nomi-ink-40' : isNext ? 'text-nomi-accent' : 'text-nomi-ink')}>
                   {step.label}
                 </span>
-                {!done ? <span className="mt-px block text-caption leading-snug text-nomi-ink-40">{step.hint}</span> : null}
+                {!done ? <span className="mt-px block text-caption font-normal leading-4 text-nomi-ink-60">{step.hint}</span> : null}
               </span>
-              {canConnect ? <IconChevronRight size={14} stroke={1.8} className="mt-1 shrink-0 text-nomi-ink-40" aria-hidden="true" /> : null}
-            </>
+              {canConnect ? <IconChevronRight size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="mt-1 shrink-0 text-nomi-ink-60" aria-hidden="true" /> : null}
+            </span>
           )
           return (
             <li
@@ -75,39 +75,45 @@ export function OnboardingChecklistSection({ forceVisible = false }: { forceVisi
               className={cn('rounded-nomi-sm', isNext && 'bg-nomi-accent-soft')}
             >
               {canConnect ? (
-                <button
+                <DesignButton
                   type="button"
+                  size="xs"
+                  variant="subtle"
                   onClick={openApimartConnect}
                   data-onboarding-step-connect="true"
-                  className="flex w-full cursor-pointer items-start gap-2.5 rounded-nomi-sm border-0 bg-transparent p-2 text-left transition-colors hover:bg-nomi-ink-05"
+                  className="!block !h-auto w-full !rounded-nomi-sm !border-0 !p-2 text-left hover:bg-nomi-ink-05 [&_.mantine-Button-inner]:!block [&_.mantine-Button-inner]:!h-auto [&_.mantine-Button-inner]:!w-full [&_.mantine-Button-label]:!block [&_.mantine-Button-label]:!h-auto [&_.mantine-Button-label]:!w-full [&_.mantine-Button-label]:!overflow-visible [&_.mantine-Button-label]:!whitespace-normal"
                 >
                   {body}
-                </button>
+                </DesignButton>
               ) : (
-                <div className="flex items-start gap-2.5 p-2">{body}</div>
+                <div className="p-2">{body}</div>
               )}
             </li>
           )
         })}
       </ul>
-      <div className="flex items-center justify-between border-t border-nomi-line-soft px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-nomi-line px-3 py-2">
         {/* 手册入口：开同一个 nomi-open-handbook 事件。 */}
-        <button
+        <DesignButton
           type="button"
+          size="xs"
+          variant="subtle"
+          leftSection={<IconMap size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />}
           onClick={() => window.dispatchEvent(new CustomEvent('nomi-open-handbook'))}
-          className="inline-flex cursor-pointer items-center gap-1 rounded-nomi-sm border-0 bg-transparent px-1.5 py-0.5 text-caption text-nomi-accent transition-colors hover:text-nomi-ink"
+          className="text-nomi-accent hover:text-nomi-ink"
         >
-          <IconMap size={13} stroke={1.8} aria-hidden="true" />
           {t('onboarding.fullHandbook')}
-        </button>
-        <button
+        </DesignButton>
+        <DesignButton
           type="button"
+          size="xs"
+          variant="subtle"
           onClick={progress.dismiss}
-          className="cursor-pointer rounded-nomi-sm border-0 bg-transparent px-1.5 py-0.5 text-caption text-nomi-ink-40 transition-colors hover:text-nomi-ink"
+          className="text-nomi-ink-60 hover:text-nomi-ink"
           data-onboarding-dismiss
         >
           {t('onboarding.dismiss')}
-        </button>
+        </DesignButton>
       </div>
     </section>
   )

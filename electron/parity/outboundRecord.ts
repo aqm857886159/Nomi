@@ -1,3 +1,4 @@
+import { redactKernel, REDACTED } from '../shared/redaction/redactKernel';
 /**
  * 对等测试矩阵 · 出站报文的记录、归一化与逐字段差异。
  *
@@ -44,7 +45,7 @@ export function redactAuthorization(headers: Record<string, string>): string {
   if (!entry) return "(none)";
   const [name, value] = entry;
   const scheme = /^([A-Za-z][A-Za-z0-9._-]*)\s+\S/.exec(value.trim());
-  return `${name.toLowerCase()}: ${scheme ? `${scheme[1]} ` : ""}<redacted>`;
+  return `${name.toLowerCase()}: ${scheme ? `${redactKernel(scheme[1])} ` : ""}${REDACTED}`;
 }
 
 function stripVolatile(value: unknown): unknown {

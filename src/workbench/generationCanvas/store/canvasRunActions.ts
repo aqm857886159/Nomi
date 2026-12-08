@@ -32,17 +32,6 @@ export const createCanvasRunActions: CanvasSliceCreator<CanvasRunActions> = (set
     if (changed && outcome.kind !== 'progress' && !outcome.transient) emitRunUpdated(nodeId)
   }
   return {
-  setNodeRecoveryPresentation: (nodeId, resultUnknown, error) => {
-    set((state) => {
-      const node = state.nodes.find((candidate) => candidate.id === nodeId)
-      if (!node) return
-      node.status = resultUnknown ? 'error' : 'recoverable'
-      node.error = error
-      node.progress = undefined
-      bumpPersistRevision(state)
-    })
-    emitRunUpdated(nodeId)
-  },
   setNodeStatus: (nodeId, status, error) => {
     applyRunOutcome(nodeId, { kind: 'status', status, error })
   },

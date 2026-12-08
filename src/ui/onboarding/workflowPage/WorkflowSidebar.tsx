@@ -151,7 +151,7 @@ function BackendItem({
           spellCheck={false}
           autoFocus
           aria-label={t('comfyuiWorkflowPage.backends.addressAria', { name: backend.name })}
-          className="h-7 min-w-0 basis-full rounded-nomi-sm border border-nomi-line bg-nomi-bg px-1.5 font-nomi-mono text-micro text-nomi-ink outline-none focus:border-nomi-ink-40"
+          className="h-7 min-w-0 basis-full rounded-nomi-sm border border-nomi-line bg-nomi-bg px-1.5 font-nomi-mono text-micro text-nomi-ink"
         />
         <DecisionBar
           inline

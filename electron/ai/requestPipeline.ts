@@ -1,3 +1,4 @@
+import { isSecretFieldName, redactDeep, redactKernel } from '../shared/redaction/redactKernel';
 /**
  * Shared request-building pipeline — the SINGLE source of truth for turning a
  * (vendor, model, mapping-operation) into a concrete HTTP request.
@@ -292,13 +293,8 @@ function stringifyHeaders(headers: unknown): Record<string, string> {
 
 /** Redact secret-bearing header values for logging/preview. */
 const REQUEST_REDACTED = "«redacted»";
-const SENSITIVE_REQUEST_FIELD = /(?:^|[-_])(?:authorization|auth|api[-_]?key|access[-_]?token|token|secret|password|credential|signature|sig)(?:$|[-_])/i;
 const PUBLIC_REQUEST_HEADERS = new Set(["accept", "content-type", "user-agent"]);
 const publicSystemHeadersByRequest = new WeakMap<Record<string, string>, ReadonlySet<string>>();
-
-function isSensitiveRequestField(name: string): boolean {
-  return SENSITIVE_REQUEST_FIELD.test(name);
-}
 
 /**
  * Header names are not a credential contract: gateways accept secrets under
@@ -345,60 +341,14 @@ export function collectRequestSecretValues(input: {
   }
   for (const [name, value] of Object.entries(input.query || {})) {
     for (const item of stringValues(value)) {
-      if (item && (isSensitiveRequestField(name) || (apiKey && item.includes(apiKey)))) values.add(item);
+      if (item && (isSecretFieldName(name) || (apiKey && item.includes(apiKey)))) values.add(item);
     }
   }
   return [...values].filter(Boolean).sort((left, right) => right.length - left.length);
 }
 
-/** Raw and wire-encoded forms an upstream can echo after URL serialization. */
-function requestSecretVariants(secrets: readonly string[]): string[] {
-  const variants = new Set<string>();
-  for (const secret of secrets) {
-    if (!secret) continue;
-    let pending = new Set([secret]);
-    for (let depth = 0; depth < 3; depth += 1) {
-      const next = new Set<string>();
-      for (const value of pending) {
-        variants.add(value);
-        const component = encodeURIComponent(value);
-        const form = new URLSearchParams({ value }).toString().slice("value=".length);
-        variants.add(component);
-        variants.add(form);
-        next.add(component);
-        next.add(form);
-      }
-      pending = next;
-    }
-  }
-  return [...variants].filter(Boolean).sort((left, right) => right.length - left.length);
-}
-
 export function redactRequestSecrets(value: string, secrets: readonly string[], maximumLength = Number.POSITIVE_INFINITY): string {
-  let redacted = value;
-  for (const variant of requestSecretVariants(secrets)) {
-    if (variant.length < 4) {
-      const escaped = variant.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      redacted = redacted.replace(new RegExp(`(^|[^A-Za-z0-9])${escaped}(?=$|[^A-Za-z0-9])`, "g"), `$1${REQUEST_REDACTED}`);
-    } else {
-      redacted = redacted.split(variant).join(REQUEST_REDACTED);
-    }
-  }
-  return redacted.slice(0, maximumLength);
-}
-
-function redactRequestValue<T>(value: T, secrets: readonly string[]): T {
-  if (typeof value === "string") return redactRequestSecrets(value, secrets) as T;
-  if (Array.isArray(value)) return value.map((item) => redactRequestValue(item, secrets)) as T;
-  if (value && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, item]) => [
-      key,
-      isSensitiveRequestField(key) && typeof item === "string" && item
-        ? REQUEST_REDACTED
-        : redactRequestValue(item, secrets),
-    ])) as T;
-  }
-  return value;
+  return redactKernel(value, { secrets, urls: 'local', mask: REQUEST_REDACTED }).slice(0, maximumLength);
 }
 
 export function redactHeaders(headers: Record<string, string>, secrets: readonly string[] = []): Record<string, string> {
@@ -497,7 +447,7 @@ export function buildHttpRequest(input: {
       method,
       url: redactRequestSecrets(appendQueryParams(url, outboundQuery), requestSecrets),
       headers: redactHeaders(headers, requestSecrets),
-      body: redactRequestValue(body, requestSecrets),
+      body: redactDeep(body, requestSecrets, REQUEST_REDACTED, true),
     },
   };
 }

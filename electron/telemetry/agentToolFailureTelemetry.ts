@@ -6,13 +6,14 @@
 import { builtinVendorKeyOfKey } from '../shared/builtinVendorIdentity'
 import { builtinVendorSeed, isLocalSeed } from '../catalog/builtinVendorSeeds'
 import {
-  AGENT_FAULT_CATEGORIES, agentToolCallsBucket, clampAgentRetryCount,
-  type AgentFaultCategory, type TelemetryResult,
+  agentToolCallsBucket, clampAgentRetryCount,
+  type TelemetryResult,
 } from '../shared/contracts/telemetry'
 import {
   durationBucket, TELEMETRY_IDENTIFIER_PATTERN,
   type AgentToolFailedProps, type AgentTurnCompletedProps, type ModelClass,
 } from './telemetryEvents'
+import { generationIdentity, type NomiProblemIdentity } from '../shared/observability/errorTaxonomy'
 import { isGenerationProblemCode } from '../shared/generationProblem'
 
 /** `reason` = 起草期被拒的闭合原因码（`generationProblem.ts`），只有 `generation_input_invalid` 那一档才有。 */
@@ -24,7 +25,7 @@ export type AgentTurnCompletedFact = Readonly<{
   toolCallCount: number
   retryCount: number
   breakerTripped: boolean
-  faultCategory?: AgentFaultCategory
+  problem?: NomiProblemIdentity
 }>
 
 /**
@@ -55,16 +56,13 @@ export function agentToolFailedProps(fact: AgentToolFailureFact, input: Readonly
   }
 }
 
-const FAULT_CATEGORY_SET = new Set<string>(AGENT_FAULT_CATEGORIES)
+
 
 /** Agent 一回合结算 → 匿名遥测属性（含总分母与 retryCount===0 一次做对率）。 */
 export function agentTurnCompletedProps(
   fact: AgentTurnCompletedFact,
   input: Readonly<{ vendorKey?: string }>,
 ): AgentTurnCompletedProps {
-  const faultCategory: AgentFaultCategory = fact.faultCategory && FAULT_CATEGORY_SET.has(fact.faultCategory)
-    ? fact.faultCategory
-    : 'other'
   return {
     result: fact.result,
     durationBucket: durationBucket(fact.durationMs),
@@ -72,6 +70,6 @@ export function agentTurnCompletedProps(
     toolCallsBucket: agentToolCallsBucket(fact.toolCallCount),
     retryCount: clampAgentRetryCount(fact.retryCount),
     breakerTripped: Boolean(fact.breakerTripped),
-    ...(fact.result === 'failure' ? { faultCategory } : {}),
+    ...(fact.result === 'failure' ? fact.problem ?? generationIdentity('unknown') : {}),
   }
 }

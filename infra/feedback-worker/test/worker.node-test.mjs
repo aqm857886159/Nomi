@@ -3,7 +3,8 @@
 // 这里刻意不测「wrangler dev 能不能起来」——那是部署步骤，不是代码判据。
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import worker from '../src/worker.mjs'
+import 'tsx'
+const { default: worker } = await import('../src/worker.mjs')
 
 function fakeEnv({ token = 'dev-token', kv = true, bucket = true } = {}) {
   const puts = []
@@ -163,7 +164,7 @@ test('事件不发编号，报接收条数', async () => {
   assert.deepEqual(puts.map((put) => put.key.split('/')[0]), ['events'])
 })
 
-test('删掉的轨迹路由不再收（从没有发布版本发过）', async () => {
+test('轨迹字段不符合合同则拒收', async () => {
   const { env, puts } = fakeEnv()
   const response = await worker.fetch(post('/v1/trajectories', { turn: {} }), env)
   assert.notEqual(response.status, 200)
@@ -185,4 +186,40 @@ test('存下来的记录把客户端原文与到达元数据分开放，且不�
   assert.ok(!serialized.includes('203.0.113.7'), 'IP 不许落盘')
   assert.ok(!serialized.includes('Nomi/0.22.0'), 'User-Agent 不许落盘')
   assert.equal(puts[0].options.httpMetadata.contentType, 'application/json; charset=utf-8')
+})
+
+
+test('automatic turn is scrubbed, isolated by UTC date and never stores request metadata', async () => {
+  const { env, puts } = fakeEnv()
+  const props = { model: 'gpt-5', steps: [], outcome: 'completed', retryCount: 0,
+    durationBucket: '1-5s', tokenBucket: '<1k', truncated: false, attachments: [{ type: 'image', sizeBucket: '<1MiB' }],
+    messages: { input: 'Contact author@example.org for a storyboard', output: 'Draft ready', tools: [] } }
+  const event = { schemaVersion: 1, eventName: 'agent.trajectory.submitted', timestamp: new Date().toISOString(),
+    sessionId: 'Abc12345_D67890xy', props, systemProps: { appMajor: 0, appMinor: 25, appPatch: 1, locale: 'en', osFamily: 'linux' } }
+  const request = post('/v1/trajectories', event, { headers: { 'User-Agent': 'test-browser', 'CF-Connecting-IP': '192.0.2.48' } })
+  request.cf = { country: 'TEST_REGION' }
+  assert.equal((await worker.fetch(request, env)).status, 200)
+  assert.match(puts[0].key, /^trajectories\/\d{4}-\d{2}-\d{2}\/[0-9a-f-]{36}\.json$/)
+  const body = puts[0].body
+  assert.match(body, /storyboard/)
+  for (const secret of ['author@example.org', 'test-browser', '192.0.2.48', 'TEST_REGION']) assert.ok(!body.includes(secret))
+  for (const invalid of [{ ...event, ip: 'example' }, { ...event, props: { ...props, attachments: [{ data: 'file' }] } }]) {
+    assert.equal((await worker.fetch(post('/v1/trajectories', invalid), env)).status, 400)
+  }
+  assert.equal((await worker.fetch(post('/v1/events', { events: [event] }), env)).status, 400)
+  assert.equal(puts.length, 1)
+})
+
+test('task settlement accepts the registered identity and rejects success carrying an error', async () => {
+  const { env, puts } = fakeEnv()
+  const event = { schemaVersion: 1, eventName: 'task.settled', timestamp: new Date().toISOString(),
+    sessionId: 'Abc12345_D67890xy', props: { task: 'video.generate', result: 'failure',
+      class: 'account', code: 'generation.auth', durationBucket: '>5s' },
+    systemProps: { appMajor: 0, appMinor: 25, appPatch: 1, locale: 'en', osFamily: 'linux' } }
+  assert.equal((await worker.fetch(post('/v1/events', { events: [event] }), env)).status, 200)
+  for (const patch of [{ result: 'success' }, { class: 'ours' }, { code: 'arbitrary.text' }]) {
+    const invalid = { ...event, props: { ...event.props, ...patch } }
+    assert.equal((await worker.fetch(post('/v1/events', { events: [invalid] }), env)).status, 400)
+  }
+  assert.equal(puts.length, 1)
 })

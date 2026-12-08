@@ -1,16 +1,8 @@
+import { redactKernel } from '../../../../electron/shared/redaction/redactKernel'
+
 // Display-only redaction. No transcript cache or browser storage.
-const MAX_TEXT_LENGTH = 2_000
-
-function trimDisplayText(value: unknown): string {
-  return typeof value === 'string' ? value.trim().slice(0, MAX_TEXT_LENGTH) : ''
-}
-
-/** Remove common credential forms before any display text crosses storage. */
 export function redactResidentSensitiveText(value: string): string {
-  return trimDisplayText(value)
-    .replace(/\b(?:sk|rk|pk|key|token)-[A-Za-z0-9_-]{12,}\b/gi, '[redacted]')
-    .replace(/\b(?:bearer)\s+[A-Za-z0-9._~+/=-]{12,}\b/gi, 'Bearer [redacted]')
-    .replace(/((?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|secret|password|authorization|lease(?:handle)?|credential)\s*[:=]\s*)[^\s,;]+/gi, '$1[redacted]')
+  return redactKernel(value, { urls: 'local', mask: '[redacted]' }).trim().slice(0, 2_000)
 }
 
 /**

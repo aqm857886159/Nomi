@@ -127,6 +127,15 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/docs/start/what-is-nomi" />
   </url>
   <url>
+    <loc>https://nomiaqm.com/en/faq</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/faq" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/faq" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/faq" />
+  </url>
+  <url>
     <loc>https://nomiaqm.com/en/features</loc>
     <lastmod>2026-12-08</lastmod>
     <changefreq>weekly</changefreq>
@@ -406,6 +415,15 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/models/runway-gen-4-turbo" />
   </url>
   <url>
+    <loc>https://nomiaqm.com/en/models/seedance-2-0</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/models/seedance-2-0" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/models/seedance-2-0" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/models/seedance-2-0" />
+  </url>
+  <url>
     <loc>https://nomiaqm.com/en/models/seedance-2-5</loc>
     <lastmod>2026-12-08</lastmod>
     <changefreq>monthly</changefreq>
@@ -451,6 +469,15 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/models/soul-cinema" />
   </url>
   <url>
+    <loc>https://nomiaqm.com/en/models/suno-v6</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/models/suno-v6" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/models/suno-v6" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/models/suno-v6" />
+  </url>
+  <url>
     <loc>https://nomiaqm.com/en/models/veo-3-1</loc>
     <lastmod>2026-12-08</lastmod>
     <changefreq>monthly</changefreq>
@@ -458,6 +485,15 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/models/veo-3-1" />
     <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/models/veo-3-1" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/models/veo-3-1" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/en/models/veo3-1-fast-official</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/models/veo3-1-fast-official" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/models/veo3-1-fast-official" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/models/veo3-1-fast-official" />
   </url>
   <url>
     <loc>https://nomiaqm.com/en/models/vidu-q3</loc>
@@ -494,6 +530,15 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/models/z-image-turbo" />
     <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/models/z-image-turbo" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/models/z-image-turbo" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/en/pricing</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/pricing" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/pricing" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/pricing" />
   </url>
   <url>
     <loc>https://nomiaqm.com/en/prompts</loc>
@@ -1063,6 +1108,15 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/writer-style-schrader" />
   </url>
   <url>
+    <loc>https://nomiaqm.com/faq</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/faq" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/faq" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/faq" />
+  </url>
+  <url>
     <loc>https://nomiaqm.com/features</loc>
     <lastmod>2026-12-08</lastmod>
     <changefreq>weekly</changefreq>
@@ -1342,6 +1396,15 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/models/runway-gen-4-turbo" />
   </url>
   <url>
+    <loc>https://nomiaqm.com/models/seedance-2-0</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/models/seedance-2-0" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/models/seedance-2-0" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/models/seedance-2-0" />
+  </url>
+  <url>
     <loc>https://nomiaqm.com/models/seedance-2-5</loc>
     <lastmod>2026-12-08</lastmod>
     <changefreq>monthly</changefreq>
@@ -1387,6 +1450,15 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/models/soul-cinema" />
   </url>
   <url>
+    <loc>https://nomiaqm.com/models/suno-v6</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/models/suno-v6" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/models/suno-v6" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/models/suno-v6" />
+  </url>
+  <url>
     <loc>https://nomiaqm.com/models/veo-3-1</loc>
     <lastmod>2026-12-08</lastmod>
     <changefreq>monthly</changefreq>
@@ -1394,6 +1466,15 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/models/veo-3-1" />
     <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/models/veo-3-1" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/models/veo-3-1" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/models/veo3-1-fast-official</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/models/veo3-1-fast-official" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/models/veo3-1-fast-official" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/models/veo3-1-fast-official" />
   </url>
   <url>
     <loc>https://nomiaqm.com/models/vidu-q3</loc>
@@ -1430,6 +1511,15 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/models/z-image-turbo" />
     <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/models/z-image-turbo" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/models/z-image-turbo" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/pricing</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/pricing" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/pricing" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/pricing" />
   </url>
   <url>
     <loc>https://nomiaqm.com/prompts</loc>

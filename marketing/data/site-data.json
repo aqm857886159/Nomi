@@ -1606,6 +1606,437 @@
       }
     },
     {
+      "slug": "suno-v6",
+      "canonicalId": "suno v6",
+      "label": "Suno V6",
+      "kind": "audio",
+      "lifecycle": "flagship",
+      "recognized": true,
+      "archetypeIds": [
+        "suno-v6"
+      ],
+      "family": "suno",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text"
+        ],
+        "modeTerms": [
+          "音乐生成"
+        ],
+        "references": {},
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
+      "slug": "suno-sounds-v6",
+      "canonicalId": "suno sounds v6",
+      "label": "Suno Sounds V6",
+      "kind": "audio",
+      "lifecycle": "flagship",
+      "recognized": true,
+      "archetypeIds": [
+        "suno-sfx-v6"
+      ],
+      "family": "suno-sfx",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text"
+        ],
+        "modeTerms": [
+          "音效生成"
+        ],
+        "references": {},
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
+      "slug": "suno-v6-wild",
+      "canonicalId": "suno v6 wild",
+      "label": "Suno V6 WILD",
+      "kind": "audio",
+      "lifecycle": "flagship",
+      "recognized": true,
+      "archetypeIds": [
+        "suno-v6-wild"
+      ],
+      "family": "suno",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text"
+        ],
+        "modeTerms": [
+          "音乐生成"
+        ],
+        "references": {},
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
+      "slug": "suno-sounds-v6-wild",
+      "canonicalId": "suno sounds v6 wild",
+      "label": "Suno Sounds V6 WILD",
+      "kind": "audio",
+      "lifecycle": "flagship",
+      "recognized": true,
+      "archetypeIds": [
+        "suno-sfx-v6-wild"
+      ],
+      "family": "suno-sfx",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text"
+        ],
+        "modeTerms": [
+          "音效生成"
+        ],
+        "references": {},
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
+      "slug": "suno-v6-mini",
+      "canonicalId": "suno v6 mini",
+      "label": "Suno V6 MINI",
+      "kind": "audio",
+      "lifecycle": "flagship",
+      "recognized": true,
+      "archetypeIds": [
+        "suno-v6-mini"
+      ],
+      "family": "suno",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text"
+        ],
+        "modeTerms": [
+          "音乐生成"
+        ],
+        "references": {},
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
+      "slug": "suno-sounds-v6-mini",
+      "canonicalId": "suno sounds v6 mini",
+      "label": "Suno Sounds V6 MINI",
+      "kind": "audio",
+      "lifecycle": "flagship",
+      "recognized": true,
+      "archetypeIds": [
+        "suno-sfx-v6-mini"
+      ],
+      "family": "suno-sfx",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text"
+        ],
+        "modeTerms": [
+          "音效生成"
+        ],
+        "references": {},
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
+      "slug": "lyria-3-5",
+      "canonicalId": "lyria 3.5",
+      "label": "Lyria 3.5",
+      "kind": "audio",
+      "lifecycle": "flagship",
+      "recognized": true,
+      "archetypeIds": [
+        "lyria-3.5"
+      ],
+      "family": "lyria",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text"
+        ],
+        "modeTerms": [
+          "音乐生成"
+        ],
+        "references": {},
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
+      "slug": "minimax-speech-2-8-hd",
+      "canonicalId": "minimax speech 2.8 hd",
+      "label": "MiniMax Speech 2.8 HD",
+      "kind": "audio",
+      "lifecycle": "flagship",
+      "recognized": true,
+      "archetypeIds": [
+        "minimax-speech-2.8"
+      ],
+      "family": "minimax-speech",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "minimax",
+          "name": "MiniMax",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text"
+        ],
+        "modeTerms": [
+          "配音生成"
+        ],
+        "references": {},
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
+      "slug": "eleven-v3",
+      "canonicalId": "eleven v3",
+      "label": "Eleven v3",
+      "kind": "audio",
+      "lifecycle": "flagship",
+      "recognized": true,
+      "archetypeIds": [
+        "eleven-v3"
+      ],
+      "family": "elevenlabs-speech",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "elevenlabs",
+          "name": "ElevenLabs",
+          "authType": "x-api-key"
+        },
+        {
+          "key": "runway",
+          "name": "Runway Dev",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text"
+        ],
+        "modeTerms": [
+          "配音生成"
+        ],
+        "references": {},
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
+      "slug": "eleven-music-v2",
+      "canonicalId": "eleven music v2",
+      "label": "Eleven Music v2",
+      "kind": "audio",
+      "lifecycle": "flagship",
+      "recognized": true,
+      "archetypeIds": [
+        "eleven-music-v2"
+      ],
+      "family": "elevenlabs-music",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "elevenlabs",
+          "name": "ElevenLabs",
+          "authType": "x-api-key"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text"
+        ],
+        "modeTerms": [
+          "音乐生成"
+        ],
+        "references": {},
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": {
+          "min": 3,
+          "max": 600
+        },
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
+      "slug": "eleven-sound-effects-v2",
+      "canonicalId": "eleven sound effects v2",
+      "label": "Eleven Sound Effects v2",
+      "kind": "audio",
+      "lifecycle": "flagship",
+      "recognized": true,
+      "archetypeIds": [
+        "eleven-sfx-v2"
+      ],
+      "family": "elevenlabs-sfx",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "elevenlabs",
+          "name": "ElevenLabs",
+          "authType": "x-api-key"
+        },
+        {
+          "key": "fal",
+          "name": "fal.ai",
+          "authType": "bearer"
+        },
+        {
+          "key": "runway",
+          "name": "Runway Dev",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text"
+        ],
+        "modeTerms": [
+          "音效生成"
+        ],
+        "references": {},
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": {
+          "min": 0.5,
+          "max": 30
+        },
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
+      "slug": "scribe-v2",
+      "canonicalId": "scribe v2",
+      "label": "Scribe v2",
+      "kind": "audio",
+      "lifecycle": "flagship",
+      "recognized": true,
+      "archetypeIds": [
+        "eleven-scribe-v2"
+      ],
+      "family": "elevenlabs-scribe",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "elevenlabs",
+          "name": "ElevenLabs",
+          "authType": "x-api-key"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "single"
+        ],
+        "modeTerms": [
+          "音频转写"
+        ],
+        "references": {
+          "audio_ref": 1
+        },
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
       "slug": "gpt-image-2-fal",
       "canonicalId": "gpt image 2 · fal",
       "label": "GPT Image 2 · fal",
@@ -1709,6 +2140,43 @@
           ]
         },
         "audio": true,
+        "variants": []
+      }
+    },
+    {
+      "slug": "minimax-music-3",
+      "canonicalId": "minimax music 3",
+      "label": "MiniMax Music 3 · fal",
+      "kind": "audio",
+      "lifecycle": "flagship",
+      "recognized": true,
+      "archetypeIds": [
+        "minimax-music-3"
+      ],
+      "family": "minimax-music",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "fal",
+          "name": "fal.ai",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text"
+        ],
+        "modeTerms": [
+          "音乐生成"
+        ],
+        "references": {},
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": {
+          "min": 1,
+          "max": 300
+        },
+        "audio": false,
         "variants": []
       }
     },
@@ -2524,6 +2992,40 @@
       }
     },
     {
+      "slug": "minimax-speech-2-8-turbo",
+      "canonicalId": "minimax speech 2.8 turbo",
+      "label": "MiniMax Speech 2.8 Turbo",
+      "kind": "audio",
+      "lifecycle": "value",
+      "recognized": true,
+      "archetypeIds": [
+        "minimax-speech-2.8"
+      ],
+      "family": "minimax-speech",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "minimax",
+          "name": "MiniMax",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text"
+        ],
+        "modeTerms": [
+          "配音生成"
+        ],
+        "references": {},
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
       "slug": "seedance-2-0",
       "canonicalId": "seedance 2.0",
       "label": "Seedance 2.0",
@@ -2908,6 +3410,82 @@
         "references": {
           "image_ref": 1
         },
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
+      "slug": "suno-v5-5",
+      "canonicalId": "suno v5.5",
+      "label": "Suno V5.5",
+      "kind": "audio",
+      "lifecycle": "companion",
+      "recognized": true,
+      "archetypeIds": [
+        "suno-v5.5"
+      ],
+      "family": "suno",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "kie",
+          "name": "Kie.ai",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text",
+          "edit"
+        ],
+        "modeTerms": [
+          "音乐生成",
+          "上传续写",
+          "上传翻唱"
+        ],
+        "references": {
+          "audio_ref": 1
+        },
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": {
+          "min": 10,
+          "max": 360
+        },
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
+      "slug": "suno-sounds-v5-5",
+      "canonicalId": "suno sounds v5.5",
+      "label": "Suno Sounds V5.5",
+      "kind": "audio",
+      "lifecycle": "companion",
+      "recognized": true,
+      "archetypeIds": [
+        "suno-sfx-v5.5"
+      ],
+      "family": "suno-sfx",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "kie",
+          "name": "Kie.ai",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text"
+        ],
+        "modeTerms": [
+          "音效生成"
+        ],
+        "references": {},
         "resolutions": [],
         "aspectRatios": [],
         "durationSeconds": null,
@@ -5044,6 +5622,40 @@
       }
     },
     {
+      "slug": "volcengine-doubao-tts",
+      "canonicalId": "豆包语音 2.0",
+      "label": "豆包语音 2.0",
+      "kind": "audio",
+      "lifecycle": "companion",
+      "recognized": true,
+      "archetypeIds": [
+        "volcengine-doubao-tts"
+      ],
+      "family": "doubao-tts",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "volcengine-speech",
+          "name": "火山豆包语音",
+          "authType": "none"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text"
+        ],
+        "modeTerms": [
+          "豆包配音"
+        ],
+        "references": {},
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
       "slug": "dreamina-seedance-2",
       "canonicalId": "即梦 seedance（会员）",
       "label": "即梦 Seedance（会员）",
@@ -5312,6 +5924,113 @@
       }
     },
     {
+      "slug": "runway-seed-audio",
+      "canonicalId": "runway seed audio",
+      "label": "Runway Seed Audio",
+      "kind": "audio",
+      "lifecycle": "companion",
+      "recognized": true,
+      "archetypeIds": [
+        "runway-seed-audio"
+      ],
+      "family": "runway-seed-audio",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "runway",
+          "name": "Runway Dev",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text"
+        ],
+        "modeTerms": [
+          "音效生成",
+          "配音生成"
+        ],
+        "references": {
+          "audio_ref": 3
+        },
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
+      "slug": "eleven-multilingual-v2",
+      "canonicalId": "eleven multilingual v2",
+      "label": "Runway Eleven Multilingual v2",
+      "kind": "audio",
+      "lifecycle": "companion",
+      "recognized": true,
+      "archetypeIds": [
+        "eleven-multilingual-v2"
+      ],
+      "family": "elevenlabs-speech",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "runway",
+          "name": "Runway Dev",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text"
+        ],
+        "modeTerms": [
+          "配音生成"
+        ],
+        "references": {},
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
+      "slug": "nomi-local-speech",
+      "canonicalId": "本地转写（离线）",
+      "label": "本地转写（离线）",
+      "kind": "audio",
+      "lifecycle": "companion",
+      "recognized": true,
+      "archetypeIds": [
+        "nomi-local-speech"
+      ],
+      "family": "nomi-local-speech",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "local-speech",
+          "name": "本地转写（离线）",
+          "authType": "none"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "single"
+        ],
+        "modeTerms": [
+          "本地转写"
+        ],
+        "references": {
+          "audio_ref": 1
+        },
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
       "slug": "soul-2",
       "canonicalId": "soul 2",
       "label": "Soul 2",
@@ -5547,6 +6266,44 @@
           "896:1152",
           "1152:896"
         ],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
+      "slug": "nomi-audio",
+      "canonicalId": "声音",
+      "label": "声音",
+      "kind": "audio",
+      "lifecycle": "legacy",
+      "recognized": true,
+      "archetypeIds": [
+        "nomi-audio"
+      ],
+      "family": "nomi-audio",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text",
+          "single"
+        ],
+        "modeTerms": [
+          "配音生成",
+          "转写音频"
+        ],
+        "references": {
+          "audio_ref": 1
+        },
+        "resolutions": [],
+        "aspectRatios": [],
         "durationSeconds": null,
         "audio": false,
         "variants": []

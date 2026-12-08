@@ -85,6 +85,7 @@ const zhCN = {
     label: '01 / 价格',
     titleLines: ['同样的模型，', '价格更低。'],
     body: '内置 APIMart，一把 Key 接通主流视频、图片和音乐模型。每一镜点之前，就知道大概花多少。',
+    more: '查看完整价格透明页与出处',
     shotAlt: '真实界面：发送键旁的约价与说明',
   },
   yours: {
@@ -172,6 +173,8 @@ const zhCN = {
   },
   footer: {
     sitemapLabel: '站内导航',
+    pricing: '价格透明',
+    faq: '常见问题',
     docs: '教程',
     openSource: 'GitHub 源码',
     license: 'AGPL-3.0 开源',
@@ -206,7 +209,7 @@ const zhCN = {
     routesTitle: '我想做 X，走哪条路',
     routes: [
       { id: 'same-face', title: '让同一个人在每个镜头里长一样', body: '给角色锁一张参考卡。分镜表里用到它的镜头都会带上这张参考，模型就知道是同一个人。', link: '/skills#character-and-scene', linkLabel: '角色与场景配方' },
-      { id: 'blocking', title: '控制谁站在哪、朝哪看', body: '打开 3D 导演台，摆好人物姿势和机位，用手机取景；拍到的画面回到画布，当这个镜头的首帧。', link: '/features#director', linkLabel: '3D 导演台' },
+      { id: 'blocking', title: '比较同一个镜头的多个版本', body: '在生成画布里对同一节点重做多次，历次版本并排保留；选定满意的那一版再往后接视频或进时间轴。', link: '/features#canvas-versions', linkLabel: '画布多版本' },
       { id: 'camera', title: '让镜头动起来', body: '在提示词库的「运镜」里挑一种写法（推、拉、摇、跟、环绕……），套到镜头上，或者抄进提示词里。', link: '/prompts/camera', linkLabel: '运镜提示词' },
       { id: 'pick-model', title: '不知道用哪个模型', body: '先看模型库：每个模型能做哪几种生成、能放几份参考、最长多久、哪几家能接，都列在一页上。', link: '/models', linkLabel: '模型库' },
       { id: 'sound', title: '加字幕、配乐', body: '切到「预览」，在时间轴下方点「+ 字幕」「+ 配乐」，排好后导出 MP4。', link: null, linkLabel: null },
@@ -295,6 +298,7 @@ const english = {
     label: '01 / PRICE',
     titleLines: ['Same models,', 'lower prices.'],
     body: 'APIMart is built in: one key connects mainstream video, image and music models. Before every shot, you see roughly what it will cost.',
+    more: 'See full transparent pricing & sources',
     shotAlt: 'Real UI: the cost estimate next to the send button',
   },
   yours: {
@@ -382,6 +386,8 @@ const english = {
   },
   footer: {
     sitemapLabel: 'Site navigation',
+    pricing: 'Pricing',
+    faq: 'FAQ',
     docs: 'Docs',
     openSource: 'Source on GitHub',
     license: 'Open source · AGPL-3.0',
@@ -416,7 +422,7 @@ const english = {
     routesTitle: 'I want to do X — which way?',
     routes: [
       { id: 'same-face', title: 'Keep the same person in every shot', body: 'Lock a reference card for the character. Every storyboard shot that uses it carries the reference, so the model knows it is the same person.', link: '/skills#character-and-scene', linkLabel: 'Character and scene recipes' },
-      { id: 'blocking', title: 'Control who stands where and which way they face', body: 'Open the 3D director’s stage, pose the characters, place the camera and frame it with your phone; the frame returns to the canvas as the shot’s first frame.', link: '/features#director', linkLabel: '3D director’s stage' },
+      { id: 'blocking', title: 'Compare multiple takes of the same shot', body: 'Rerun any shot node on the canvas to keep every version side by side; pick your favorite take before generating video or sending to the timeline.', link: '/features#canvas-versions', linkLabel: 'Multi-version canvas' },
       { id: 'camera', title: 'Make the camera move', body: 'Pick a move under Camera in the prompt library (dolly in, pull back, pan, follow, orbit…) and apply it to the shot or copy it into your prompt.', link: '/prompts/camera', linkLabel: 'Camera prompts' },
       { id: 'pick-model', title: 'Not sure which model to use', body: 'Start with the model library: modes, reference limits, durations and where to connect each model, all on one page.', link: '/models', linkLabel: 'Models' },
       { id: 'sound', title: 'Add captions and music', body: 'Switch to Preview and use “+ Captions” and “+ Music” under the timeline, then export MP4.', link: null, linkLabel: null },

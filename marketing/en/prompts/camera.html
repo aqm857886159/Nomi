@@ -155,34 +155,35 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 .dialog-body { padding: 16px 18px 20px; overflow-y: auto; }
 .dialog-body > p { margin: 0; color: var(--ink-2); font-size: 14px; }
 
-.lib-hero { padding-block: 40px 8px; }
-.crumbs ol { list-style: none; margin: 0 0 18px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; font-family: var(--font-ui); font-size: 13px; color: var(--ink-4); }
+.lib-hero { padding-block: 44px 12px; }
+.crumbs ol { list-style: none; margin: 0 0 18px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; letter-spacing: 0.03em; color: var(--ink-4); }
 .crumbs li + li::before { content: "/"; margin-right: 6px; color: var(--ink-4); }
 .crumbs a { text-decoration: none; color: var(--ink-3); }
 .crumbs a:hover { color: var(--ink); }
 .lib-title { font-size: clamp(34px, 4.4vw, 56px); }
 .group-anchors { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 8px; }
-.group-anchors a { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); font-family: var(--font-ui); font-size: 14px; text-decoration: none; color: var(--ink-2); }
-.group-anchors a span { font-size: 12px; color: var(--ink-4); font-variant-numeric: tabular-nums; }
-.group-anchors a:hover { border-color: var(--ink-4); color: var(--ink); }
+.group-anchors a { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); font-family: var(--font-ui); font-size: 14px; text-decoration: none; color: var(--ink-2); transition: border-color .16s ease, color .16s ease, background .16s ease; }
+.group-anchors a span { font-family: var(--font-mono, var(--font-ui)); font-size: 11px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.group-anchors a:hover { border-color: var(--accent); color: var(--ink); background: var(--bg-soft, #1A1A1D); }
 
-.lib-section { padding-block: 36px; scroll-margin-top: 64px; }
+.lib-section { padding-block: 40px; scroll-margin-top: 64px; }
 .section-head { display: flex; align-items: baseline; gap: 12px; }
 .section-head h2 { margin: 0; font-size: clamp(24px, 2.6vw, 32px); }
-.section-head .count { font-family: var(--font-ui); font-size: 14px; color: var(--ink-4); font-variant-numeric: tabular-nums; }
+.section-head .count { font-family: var(--font-mono, var(--font-ui)); font-size: 13px; color: var(--accent); font-variant-numeric: tabular-nums; }
 .section-note { margin: 10px 0 0; color: var(--ink-3); max-width: 44em; font-size: 15px; }
 .card-grid { margin-top: 26px; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 28px 22px; }
 .card-grid.compact { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 22px 16px; }
 .measure { max-width: 760px; }
 
-/* 节点卡：标题在框外左上，框左右各一个连接点（和首页功能段、App 画布上的节点同一个样子）。 */
+/* 节点卡：标题在框外左上，框左右各一个连接点（暗房工作台节点质感）。 */
 .lib-card { display: flex; flex-direction: column; min-width: 0; }
-.lib-card .node-title { margin: 0 0 6px 2px; min-height: 18px; font-family: var(--font-ui); font-size: 12px; color: var(--ink-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card-frame { position: relative; flex: 1; display: flex; flex-direction: column; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-node); text-decoration: none; color: inherit; }
-.card-frame::before, .card-frame::after { content: ""; position: absolute; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: var(--paper); border: 1px solid var(--ink-4); }
+.lib-card .node-title { margin: 0 0 6px 2px; min-height: 18px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; letter-spacing: 0.04em; color: var(--ink-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-frame { position: relative; flex: 1; display: flex; flex-direction: column; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-node); text-decoration: none; color: inherit; transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
+.card-frame::before, .card-frame::after { content: ""; position: absolute; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: var(--paper); border: 1px solid var(--ink-4); transition: border-color .18s ease, background .18s ease; }
 .card-frame::before { left: -5px; }
 .card-frame::after { right: -5px; }
-a.card-frame:hover { border-color: var(--ink-4); }
+a.card-frame:hover { border-color: var(--accent); box-shadow: var(--shadow-node), 0 0 36px rgba(125, 180, 255, 0.12); transform: translateY(-1px); }
+a.card-frame:hover::before, a.card-frame:hover::after { border-color: var(--accent); background: var(--accent); }
 a.card-frame:hover h3 { color: var(--accent); }
 .card-media { aspect-ratio: 16 / 9; max-width: 100%; overflow: hidden; border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0; background: var(--line-soft); }
 .card-media img { width: 100%; height: 100%; object-fit: cover; }
@@ -192,18 +193,18 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .card-subtitle { margin: 0; font-size: 13px; color: var(--ink-4); }
 .card-text { margin: 0; font-size: 14px; color: var(--ink-3); line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .chips { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
-.chips li { font-family: var(--font-ui); font-size: 12px; line-height: 1.5; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
-.card-meta { margin: auto 0 0; padding-top: 8px; font-family: var(--font-ui); font-size: 12px; color: var(--ink-4); }
+.chips li { font-family: var(--font-mono, var(--font-ui)); font-size: 11px; line-height: 1.5; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.card-meta { margin: auto 0 0; padding-top: 8px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; color: var(--ink-4); }
 
 /* 模型页：左边讲，右边一张档案卡（像 App 里的模型档案）。 */
-.model-hero { padding-block: 40px 24px; }
+.model-hero { padding-block: 44px 24px; }
 .model-hero-grid { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 48px; align-items: start; }
 @media (max-width: 900px) { .model-hero-grid { grid-template-columns: 1fr; gap: 28px; } }
 .model-title { font-size: clamp(40px, 5vw, 64px); }
-.model-dates { margin: 14px 0 0; font-family: var(--font-ui); font-size: 13px; color: var(--ink-4); }
+.model-dates { margin: 14px 0 0; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; color: var(--ink-4); }
 .hero-actions { margin-top: 26px; display: flex; flex-wrap: wrap; gap: 12px; }
-.spec-card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-node); padding: 18px 20px 16px; }
-.spec-head { margin: 0 0 6px; font-family: var(--font-ui); font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
+.spec-card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: 0 24px 56px rgba(0, 0, 0, 0.45), 0 0 60px rgba(125, 180, 255, 0.07); padding: 20px 22px 18px; }
+.spec-head { margin: 0 0 8px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
 .spec-rows { margin: 0; }
 .spec-rows div { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 12px; padding: 10px 0; border-top: 1px solid var(--line-soft); }
 .spec-rows div:first-child { border-top: 0; }
@@ -247,8 +248,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .use-box h2 { margin: 0; font-family: var(--font-ui); font-size: 15px; font-weight: 600; letter-spacing: 0; }
 .use-box p { margin: 6px 0 0; font-size: 15px; color: var(--ink-2); }
 .skill-preview { margin: 24px 0 0; }
-.skill-preview img { width: 100%; height: auto; border-radius: var(--radius); border: 1px solid var(--line); }
-.skill-preview figcaption { margin-top: 8px; font-size: 13px; color: var(--ink-4); }
+.skill-preview img { width: 100%; height: auto; border-radius: var(--radius); border: 1px solid var(--line); box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45), 0 0 60px rgba(125, 180, 255, 0.07); }
+.skill-preview.compact-preview { max-width: 680px; }
+.skill-preview figcaption { margin-top: 8px; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; color: var(--ink-4); }
 .skill-body { padding-block: 32px; }
 .skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
 .skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
@@ -276,11 +278,13 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .prompt-block { position: relative; margin-top: auto; }
 .prompt-text { margin: 0; padding: 12px 14px 40px; background: var(--ground); border: 1px solid var(--line-soft); border-radius: 8px; font-family: var(--font-mono); font-size: 13px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-2); max-height: 280px; overflow: auto; }
 .slot { background: var(--accent-soft); color: var(--accent); border-radius: 4px; padding: 0 3px; }
-.copy-button { position: absolute; right: 8px; bottom: 8px; font-family: var(--font-ui); font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--ink-2); cursor: pointer; }
-.copy-button:hover { border-color: var(--ink-4); color: var(--ink); }
+.copy-button { position: absolute; right: 8px; bottom: 8px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; font-weight: 600; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--ink-2); cursor: pointer; }
+.copy-button:hover { border-color: var(--accent); color: var(--ink); }
 .copy-done { display: none; }
 .copy-button[data-copied] .copy-idle { display: none; }
 .copy-button[data-copied] .copy-done { display: inline; color: var(--accent); }
+.effect-open { align-self: flex-start; margin-top: 4px; font-family: var(--font-ui); font-size: 13px; font-weight: 500; color: var(--accent); text-decoration: none; }
+.effect-open:hover { text-decoration: underline; }
 .collection-list { display: grid; gap: 18px; margin-top: 24px; }
 .collection-entry { scroll-margin-top: 80px; }
 .collection-entry h3 { margin: 0 0 8px; font-size: 16px; line-height: 1.4; }
@@ -297,6 +301,28 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .license-text { margin-top: 10px; }
 .license-text summary { cursor: pointer; font-family: var(--font-ui); font-size: 13px; color: var(--ink-3); }
 .license-text pre { margin: 8px 0 0; max-height: 240px; overflow: auto; font-size: 12px; white-space: pre-wrap; background: var(--ground); padding: 10px 12px; border-radius: 8px; }
+
+/* 旗舰模型页：APIMart 价格卡、三步实操截图与规格对照表 */
+.spotlight-price { margin-top: 28px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 20px 22px; }
+.spotlight-price .price-table { margin-top: 12px; }
+.spotlight-price .price-scroll { overflow-x: auto; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--ground); }
+.spotlight-price table { width: 100%; border-collapse: collapse; text-align: left; }
+.spotlight-price th, .spotlight-price td { padding: 14px 16px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; font-size: 15px; }
+.spotlight-price tbody tr:last-child th, .spotlight-price tbody tr:last-child td { border-bottom: 0; }
+.spotlight-price thead th { font-family: var(--font-mono, var(--font-ui)); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+.spotlight-price .price-official { color: var(--ink-3); white-space: nowrap; }
+.spotlight-price .price-apimart { color: var(--accent); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.spotlight-price .price-unit { display: block; margin-top: 3px; font-size: 12px; color: var(--ink-3); font-weight: 400; }
+.spotlight-price .price-note { margin: 12px 0 0; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; color: var(--ink-3); }
+.spotlight-price-link { margin: 10px 0 0; font-size: 14px; }
+.spotlight-price-link a { color: var(--accent); text-decoration: none; font-weight: 500; }
+.spotlight-price-link a:hover { text-decoration: underline; }
+.spotlight-steps { margin: 14px 0 0; padding-left: 1.3em; display: grid; gap: 8px; }
+.spotlight-shot { margin: 22px 0 0; border-radius: var(--radius-lg); overflow: hidden; border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), 0 0 80px rgba(125, 180, 255, 0.08); background: var(--paper); }
+.spotlight-shot img { width: 100%; height: auto; display: block; }
+.spotlight-compare { margin-top: 14px; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+.spotlight-compare table { margin-top: 0; display: table; width: 100%; }
+.spotlight-compare tr.is-current { background: var(--accent-soft); }
 </style>
 </head>
 <body class="page-prompts">
@@ -327,6 +353,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <p class="eyebrow">Effects</p>
     <h1 class="display lib-title"><span>23</span> <em>camera prompts</em></h1>
     <p class="lede">How the camera moves: push, pull, pan, truck, follow, orbit, crane. Name the position and the move, and AI video stops drifting aimlessly.</p>
+    <div class="hero-actions"><a class="button primary" data-download-nomi href="#download-options">Open in Nomi</a><a class="button quiet" href="/en/quickstart">Read quickstart</a></div>
     
   </div>
 </section>
@@ -341,6 +368,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-01">Slow drift across an empty <mark class="slot">{场景}</mark>, no subject in frame; hold, then the next shot opens on a matching color/tone
 
 Keep the frame empty and preserve the scene identity, color/tone, and continuity; do not add a person or subject. Change only the drift, hold, and matching transition described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-01"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-02">
@@ -351,6 +379,7 @@ Keep the frame empty and preserve the scene identity, color/tone, and continuity
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-02">Long-lens over-the-shoulder, foreground shoulder soft, focus on the far face, shallow depth of field
 
 Keep every person’s identity, appearance, clothing, setting, lighting, color, and continuity unchanged. Change only the over-the-shoulder framing, lens, and focus described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-02"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-03">
@@ -361,6 +390,7 @@ Keep every person’s identity, appearance, clothing, setting, lighting, color, 
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-03">Extreme close-up on <mark class="slot">{hands/eyes}</mark>, micro-movement only, a tremor / a tightening grip
 
 Keep the referenced hands or eyes, their identity and appearance, the setting, lighting, color, and continuity unchanged. Change only the extreme close-up and the tiny tremor or grip movement described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-03"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-04">
@@ -371,6 +401,7 @@ Keep the referenced hands or eyes, their identity and appearance, the setting, l
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-04">Smooth dolly tracking behind the walking <mark class="slot">{主体}</mark>, steady, matching pace
 
 Keep the walking subject’s identity, appearance, clothing, setting, lighting, color, and continuity unchanged. Change only the tracking path and matching pace described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-04"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-05">
@@ -381,6 +412,7 @@ Keep the walking subject’s identity, appearance, clothing, setting, lighting, 
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-05">Low angle looking up at the standing <mark class="slot">{主体}</mark> against the sky, slow tilt up
 
 Keep the standing subject’s identity, appearance, clothing, sky setting, lighting, color, and continuity unchanged. Change only the low-angle view and slow tilt described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-05"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-06">
@@ -391,6 +423,7 @@ Keep the standing subject’s identity, appearance, clothing, sky setting, light
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-06">High overhead looking straight down, <mark class="slot">{主体}</mark> small within a larger pattern
 
 Keep the subject’s identity, appearance, clothing, the larger pattern, lighting, color, and continuity unchanged. Change only the overhead viewpoint and scale described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-06"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-07">
@@ -401,6 +434,7 @@ Keep the subject’s identity, appearance, clothing, the larger pattern, lightin
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-07">Slow horizontal pan across a wide <mark class="slot">{场景}</mark>, revealing its full scale
 
 Keep the scene identity, spatial layout, lighting, color, and continuity unchanged. Change only the horizontal pan and the portion of the scene revealed described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-07"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-08">
@@ -411,6 +445,7 @@ Keep the scene identity, spatial layout, lighting, color, and continuity unchang
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-08">Tilt-shift, a shallow band of focus across a wide scene, top and bottom blurred
 
 Keep every subject’s identity, appearance, clothing, setting, composition, lighting, color, and continuity unchanged. Change only the tilt-shift focus band and blur described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-08"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-09">
@@ -421,6 +456,7 @@ Keep every subject’s identity, appearance, clothing, setting, composition, lig
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-09">Hard backlight, <mark class="slot">{主体}</mark> rendered as a near-black silhouette, bright rim only
 
 Keep the subject’s identity, clothing, pose, setting, composition, and color palette unchanged. Deliberately change the lighting into the hard backlight and near-black silhouette described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-09"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-10">
@@ -431,6 +467,7 @@ Keep the subject’s identity, clothing, pose, setting, composition, and color p
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-10">Tight handheld POV behind the running <mark class="slot">{主体}</mark>, frame jolting, lagging half a step
 
 Keep the running subject’s identity, appearance, clothing, setting, lighting, color, and continuity unchanged. Change only the handheld POV, jolts, and half-step lag described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-10"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-11">
@@ -441,6 +478,7 @@ Keep the running subject’s identity, appearance, clothing, setting, lighting, 
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-11">Extreme slow motion on the instant of <mark class="slot">{impact/shatter}</mark>, debris suspended mid-air
 
 Keep the subjects, impact or shatter event, setting, lighting, color, and continuity unchanged. Change only the playback speed and suspended-debris timing described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-11"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-12">
@@ -451,6 +489,7 @@ Keep the subjects, impact or shatter event, setting, lighting, color, and contin
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-12">Fast time-lapse, clouds and shadows racing, light shifting over a near-static frame
 
 Keep the scene identity, composition, subject placement, color palette, and continuity unchanged. Allow the clouds, shadows, and light to shift only as the time-lapse described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-12"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-13">
@@ -461,6 +500,7 @@ Keep the scene identity, composition, subject placement, color palette, and cont
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-13">Rack focus from the foreground <mark class="slot">{object}</mark> to the figure behind it
 
 Keep the foreground object and background figure, their identity and appearance, setting, lighting, color, and continuity unchanged. Change only which depth plane is in focus as described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-13"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-21">
@@ -471,6 +511,7 @@ Keep the foreground object and background figure, their identity and appearance,
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-21">One continuous take, no cut, camera follows <mark class="slot">{主体}</mark> through the space
 
 Keep every subject’s identity, appearance, clothing, setting, lighting, color, and continuity unchanged. Change only the continuous camera path; do not add a cut.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-21"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-22">
@@ -481,6 +522,7 @@ Keep every subject’s identity, appearance, clothing, setting, lighting, color,
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-22">Rapid 0.5s intercut of charged details — sparks, eyes, blade, a held breath
 
 Keep the identities, props, setting, lighting, color, and continuity consistent across the details. Change only the 0.5s intercut rhythm and the charged detail order described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-22"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-23">
@@ -491,6 +533,7 @@ Keep the identities, props, setting, lighting, color, and continuity consistent 
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-23">Slow cross-dissolve, two faces/scenes overlapping before one resolves
 
 Keep each shot’s subjects and internal composition consistent, and preserve the identity and clothing of any recurring person. Allow the setting or time to change between shots as described by the dissolve; change only the dissolve transition.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-23"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-24">
@@ -501,6 +544,7 @@ Keep each shot’s subjects and internal composition consistent, and preserve th
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-24">Hard flash to white, then resolve on a new time/place
 
 Keep any recurring subject’s identity, appearance, and clothing consistent across the transition. Allow the setting, time, and lighting to change in the new shot as described; change only the flash-to-white transition.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-24"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-25">
@@ -511,6 +555,7 @@ Keep any recurring subject’s identity, appearance, and clothing consistent acr
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-25">Hard cut to black, hold one beat, resolve on the next scene
 
 Keep any recurring subject’s identity, appearance, and clothing consistent across the transition. Allow the setting, time, and lighting to change in the next scene as described; change only the cut-to-black transition.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-25"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-26">
@@ -521,6 +566,7 @@ Keep any recurring subject’s identity, appearance, and clothing consistent acr
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-26">Match cut on a shape/color/motion — a tossed <mark class="slot">{object}</mark> becomes another object/place
 
 Keep the shape, color, and motion bridge legible, and preserve any recurring subject’s identity and clothing. Allow the object or place to change as described; change only the match-cut transition.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-26"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-27">
@@ -531,6 +577,7 @@ Keep the shape, color, and motion bridge legible, and preserve any recurring sub
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-27">Carry the next scene's sound in before the picture cuts
 
 Keep the picture’s subjects, composition, lighting, color, and continuity consistent within each shot, and preserve any recurring subject’s identity and clothing. Allow the next scene’s setting, time, and sound to change as described; change only the sound bridge.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-27"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-28">
@@ -541,6 +588,7 @@ Keep the picture’s subjects, composition, lighting, color, and continuity cons
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-28">First-person POV, the camera is <mark class="slot">{主体}</mark>'s eyes, frame sways with gait and breath
 
 Keep the first-person subject’s identity, viewpoint, setting, lighting, color, and continuity unchanged. Change only the eye-level sway with gait and breath described here; do not add an external observer.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-28"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-29">
@@ -551,6 +599,7 @@ Keep the first-person subject’s identity, viewpoint, setting, lighting, color,
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-29">Detached locked-off observer, no involvement, <mark class="slot">{主体}</mark> framed coldly
 
 Keep the framed subject’s identity, appearance, clothing, setting, lighting, color, and continuity unchanged. Change only the locked-off observer framing described here; do not add camera involvement.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-29"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
   </div>
 </article>
 <article class="effect-entry" id="effect-camera-30">
@@ -561,6 +610,7 @@ Keep the framed subject’s identity, appearance, clothing, setting, lighting, c
     <div class="prompt-block"><pre class="prompt-text" id="prompt-effect-camera-30">Top-down overhead on a pattern/maze, <mark class="slot">{主体}</mark> tiny within it
 
 Keep the pattern or maze geometry, the subject’s identity and placement, lighting, color, and continuity unchanged. Change only the top-down overhead viewpoint and scale described here.</pre><button class="copy-button" type="button" data-copy="prompt-effect-camera-30"><span class="copy-idle">Copy</span><span class="copy-done">Copied</span></button></div>
+    <a class="effect-open" data-download-nomi href="#download-options">Open in Nomi →</a>
   </div>
 </article></div>
   </div>
@@ -703,6 +753,8 @@ SOFTWARE.</pre></details>
       <a href="/en/prompts">Prompts</a>
       <a href="/en/skills">Skills</a>
       <a href="/en/quickstart">Get started</a>
+      <a href="/en/pricing">Pricing</a>
+      <a href="/en/faq">FAQ</a>
       <a href="/en/docs">Docs</a>
     </nav>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">Source on GitHub</a>

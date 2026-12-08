@@ -1,4 +1,9 @@
 export const zhSettings = {
+  navGroups: {
+    preferences: '偏好设置',
+    connections: '连接与权限',
+    application: '应用',
+  },
   modelsHome: {
     platform: 'APIMart',
     connected: '已连接',
@@ -81,6 +86,11 @@ export const zhSettings = {
     fixed: '固定 · {{model}}',
     perKind: '跟上次一样 · {{model}}',
     advanced: '高级：自定义上传中转',
+    refreshed: '已刷新',
+    disconnectConfirmTitle: '断开 APIMart？',
+    disconnectConfirmHint: '移除这条连接使用的密钥。',
+    disconnectCancel: '取消',
+    disconnectConfirm: '确定断开',
   },
   sound: {
     title: '提醒与声音', brand: 'Nomi 提醒音', description: '需要你决定的时候，轻轻响一声',
@@ -181,6 +191,7 @@ export const zhSettings = {
       },
       customRelay: {
         title: '自定义 Relay（高级）',
+        summary: '设置自定义 Relay 地址与 Token',
         hint: '如果你有自己的 Worker、R2 或其他兼容上传服务，可以填在这里。它只排在已配置供应商之后；Token 会保存到本机系统安全存储。留空 Token 可连接公开 Relay。',
         endpoint: '上传地址',
         endpointPlaceholder: 'https://example.com/v1/assets',
@@ -259,6 +270,10 @@ export const zhSettings = {
       clients: 'Claude Code、Claude Desktop、Codex、Cursor 与 WorkBuddy',
       hint: '让外部 AI 助手通过 MCP 协议调用 Nomi 的工具与工作流',
       manage: '管理连接',
+      manageAll: '管理全部连接',
+      clientsGroupTitle: '本机 AI 助手',
+      statusConnected: '已接入',
+      statusDisconnected: '未接入',
       genericRowTitle: '通用 MCP 客户端配置',
       genericRowHint: '复制 stdio 启动命令与 JSON 配置给任意支持 MCP 的助手',
       connectedBadge: '已接入',
@@ -294,6 +309,8 @@ export const zhSettings = {
       failed: '无法打开日志目录，请重试。',
     },
     screenshot: '全局截图热键',
+    screenshotHintShort: 'Nomi 在后台时也能截图到画布。',
+    screenshotPermissionTitle: '屏幕录制权限',
     screenshotHint:
       '默认关。开启后按一下热键就能把屏幕抓进画布——Nomi 没在前台也管用（找参考时很顺手）。macOS 需要「屏幕录制」权限。',
     screenshotKey: '热键',
@@ -309,7 +326,13 @@ export const zhSettings = {
     telemetry: {
       title: '隐私与诊断',
       description: '可选的匿名统计，只发成败、耗时、出错类别和界面卡不卡的分档数字，不含任何内容；默认关闭，随时可关。',
+      basicLabel: '基础使用数据',
+      basicHint: '功能成没成、失败原因类别、耗时、版本。不含任何内容。',
+      conversationLabel: 'Agent 对话内容',
+      conversationHint: '仅在开启基础使用数据后可选；详细范围将在下一版提供单独开关与说明。',
+      slotReserved: '下版开放',
       detailSummary: '查看完整清单',
+      listSummary: '基础数据完整清单',
       detail: '可选的匿名数据，只发分档数字和固定分类，不含任何内容：每次启动的版本号、操作系统、语言、安装至今的天数区间，以及上一次是正常退出还是崩溃、卡死被关；模型接入引导到哪一步完成情况、模型是内置的还是自己接的，以及验证失败原因类别；每次生成用的哪类能力、哪种方式（文生、图生、首尾帧、参考）、模型是内置的还是自己接的、成没成功、各阶段耗时区间，失败时的失败类别、卡在哪一段、上游怎么答的（比如鉴权、限流、服务端出错、超时）、没发出去时是本机哪条规则拦下的；生成结果或素材采纳进时间轴的来源分类与哪类能力；每次导出的格式、成没成功、耗时区间和失败原因类别；检查更新、下载、安装各成没成功和失败原因类别；Agent 回合完成情况、耗时区间、工具调用次数区间、重试次数、连续失败后是否被拦下、失败原因类别、模型是内置的还是自己接的，以及调用工具失败时是哪个工具、失败类别和原因分类、第几次重试；界面流畅度的分档数字（点击后多久有反应、掉帧次数、后台主进程卡住多久的区间）和粗略的场景与设备档位（画布规模区间、是否正在生成、当前所在页面、CPU 核数与内存的区间）。不发送提示词、文稿、素材、项目名、文件名、文件路径、错误原文、显卡型号或用户标识，也不经过任何第三方——只发到 Nomi 自己的接收端。默认关闭，随时可以关闭并删除本机记录。',
       toggle: '帮助改进 Nomi',
       statusDisabled: '已关闭；不会发送网络请求',
@@ -326,6 +349,7 @@ export const zhSettings = {
     },
     diagnostics: {
       title: '导出诊断包',
+      detailSummary: '诊断包内容与隐私说明',
       description: '把本机日志、模型目录（密钥已抹）、当前项目的 Agent 记录与制作收据打成一个 zip，保存到你选的位置。不会自动上传任何东西。',
       contentNotice: '⚠️ 包里的 Agent 记录含你的创作内容；日志不记密钥和文件路径，但工具出错时可能留下一小段原话。发给我们之前可以先打开看看。',
       export: '导出诊断',
@@ -338,6 +362,8 @@ export const zhSettings = {
   file: {
     title: '文件与保存',
     subtitle: '本地项目默认存储目录与读写状态',
+    groupStorage: '存储位置',
+    groupSync: '跨设备同步',
     projectLocation: '新项目默认位置',
     projectLocationHint: '新项目会放在这里；已有项目位置不变。',
     projectLocationLoading: '正在读取…',
@@ -377,6 +403,11 @@ export const zhSettings = {
 }
 
 export const enSettings = {
+  navGroups: {
+    preferences: 'Preferences',
+    connections: 'Connections & access',
+    application: 'Application',
+  },
   modelsHome: {
     platform: 'APIMart',
     connected: 'Connected',
@@ -459,6 +490,11 @@ export const enSettings = {
     fixed: 'Fixed · {{model}}',
     perKind: 'Same as last time · {{model}}',
     advanced: 'Advanced · custom upload relay',
+    refreshed: 'Refreshed',
+    disconnectConfirmTitle: 'Disconnect APIMart?',
+    disconnectConfirmHint: 'Remove the key used by this connection.',
+    disconnectCancel: 'Cancel',
+    disconnectConfirm: 'Disconnect',
   },
   sound: {
     title: 'Alerts & sound', brand: 'Nomi attention sound', description: 'A gentle note when a decision needs you',
@@ -558,6 +594,7 @@ export const enSettings = {
       },
       customRelay: {
         title: 'Custom Relay (advanced)',
+        summary: 'Configure custom Relay endpoint & token',
         hint: 'If you run your own Worker, R2, or compatible upload service, enter it here. It stays after configured provider uploads; the Token is stored in this device’s secure storage. Leave Token empty for a public Relay.',
         endpoint: 'Upload URL',
         endpointPlaceholder: 'https://example.com/v1/assets',
@@ -635,6 +672,10 @@ export const enSettings = {
       clients: 'Claude Code, Claude Desktop, Codex, Cursor, and WorkBuddy',
       hint: 'Let external AI agents use Nomi tools and workflows via MCP',
       manage: 'Manage connections',
+      manageAll: 'Manage all connections',
+      clientsGroupTitle: 'Local AI assistants',
+      statusConnected: 'Connected',
+      statusDisconnected: 'Not connected',
       genericRowTitle: 'Generic MCP client setup',
       genericRowHint: 'Copy stdio command & JSON config for any MCP-compatible assistant',
       connectedBadge: 'Connected',
@@ -670,6 +711,8 @@ export const enSettings = {
       failed: 'Could not open the log folder. Try again.',
     },
     screenshot: 'Global screenshot hotkey',
+    screenshotHintShort: 'Capture to the canvas even while Nomi is in the background.',
+    screenshotPermissionTitle: 'Screen recording permission',
     screenshotHint:
       'Off by default. When on, one keypress grabs the screen into the canvas — even when Nomi is not in front (handy while hunting references). macOS needs Screen Recording permission.',
     screenshotKey: 'Hotkey',
@@ -685,7 +728,13 @@ export const enSettings = {
     telemetry: {
       title: 'Privacy & diagnostics',
       description: 'Optional anonymous statistics: outcomes, durations, error categories and bucketed smoothness figures only, never any content. Off by default; turn it off anytime.',
+      basicLabel: 'Basic usage data',
+      basicHint: 'Whether a feature succeeded, failure categories, elapsed time, and version. No content is included.',
+      conversationLabel: 'Agent conversations',
+      conversationHint: 'Optional add-on once basic usage data is enabled; full controls and disclosures arrive in the next update.',
+      slotReserved: 'Next update',
       detailSummary: 'See the full list',
+      listSummary: 'Basic data full list',
       detail: 'Optional anonymous data, only ranges and fixed categories, never any content: for each launch, the version number, operating system, language, days-since-install range, and whether the previous session quit normally or crashed or was force-closed while frozen; which model setup step completed, whether the model is built in or one you connected, and on verification failure the verification failure reason category; for each generation, which capability and which mode (text, image, first/last frame, reference), whether the model is built in or one you connected, whether it succeeded, a duration range for each stage, and on failure the failure category, which stage it stopped at, how the upstream service answered (such as auth, rate limit, server error, timeout) and, if nothing was sent, which local rule stopped it; which capability and source category when adopted into the timeline; for each export, the format, whether it succeeded, a duration range, and on failure the failure reason category; whether update checks, downloads and installs succeeded, with a failure reason category; Agent turn completion outcome, duration range, tool call count range, retry count, whether repeated failures got it blocked, failure reason category, whether the model is built in or one you connected, and when an Agent tool call fails, which tool, the failure category and reason category, and which retry it was; plus bucketed smoothness figures (how long a click takes to respond, dropped frames, how long the background main process froze) and rough scene and device tiers (canvas size range, whether a generation is running, the current page, CPU core and memory ranges). Prompts, manuscripts, assets, project names, file names, file paths, original error text, GPU model names, and user identifiers are never sent, and nothing passes through a third party \u2014 it goes only to Nomi\u2019s own endpoint. Off by default; you can turn it off and delete local records anytime.',
       toggle: 'Help improve Nomi',
       statusDisabled: 'Off; no network requests are made',
@@ -702,6 +751,7 @@ export const enSettings = {
     },
     diagnostics: {
       title: 'Export a diagnostics bundle',
+      detailSummary: 'Bundle contents & privacy notes',
       description: 'Packs local logs, your model catalog (keys removed), the current project\u2019s Agent record and production receipts into a zip saved wherever you choose. Nothing is uploaded automatically.',
       contentNotice: '\u26a0\ufe0f The Agent record inside contains your creative content. The logs never record keys or file paths, but a tool failure can leave a short snippet of its original text. Feel free to open the zip before sending it to us.',
       export: 'Export bundle',
@@ -714,6 +764,8 @@ export const enSettings = {
   file: {
     title: 'File & saving',
     subtitle: 'Default local storage folder & status',
+    groupStorage: 'Storage location',
+    groupSync: 'Cross-device sync',
     projectLocation: 'Default location for new projects',
     projectLocationHint: 'New projects use this location; existing projects stay where they are.',
     projectLocationLoading: 'Loading…',

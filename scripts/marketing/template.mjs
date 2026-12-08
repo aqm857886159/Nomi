@@ -63,7 +63,7 @@ function renderPrice(content, locale) {
       <p class="body">${escapeText(price.body)}</p>
       <figure class="shot">${shotImg(homeShot('price', locale), price.shotAlt)}</figure>
     </div>
-    <div>${renderPriceTable(locale)}</div>
+    <div>${renderPriceTable(locale)}<a class="more-link" href="${escapeAttr(localizedPath(locale, '/pricing'))}">${escapeText(price.more)} →</a></div>
   </div>
 </section>`
 }

@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { NomiSegmented } from '../../design'
+import { zhCN } from '../../i18n/resources'
 
 // Structural assertions inspect code, not examples of the old implementation in comments.
 function stripComments(source: string): string {
@@ -62,16 +66,12 @@ const APPROVED_NON_MODEL_SECTION_SHA256 = {
   // 2026-11-01（「项目在哪」收敛单第二轮，协调会话批准）：底部那行反馈在出错时改用危险色（被拒的位置原来和"检查通过"
   //             同一档灰字，读起来像没事）；其余状态仍是原来的灰。只改这一行的类名并引入 `cn`，布局与文案一个字没动。
   //             正向断言见下方 paints a rejected location line in the danger colour。
-  // 2026-11-29（SettingsRedesign Option S-A v2）：统一 SettingsGroup 卡片语法，保留全部目录操作、跨设备指引与错误反馈语义。
-  'ProjectLocationSection.tsx': 'e268d8088ce5840d67dcb21954a108632e04a0ac65c891119901d07e8a449ddb',
-  // 2026-11-29（SettingsRedesign Option S-A v2）：接入 SettingsPageHeader / SettingsGroup / SettingsRow 与独立 ModelBoxOrderSubpage。
-  'AiModelsSection.tsx': '77c525a7356812e181e2dcbd8b4246fa745043c02fb80823c950a712b3030a48',
-  // 2026-11-29（SettingsRedesign Option S-A v2）：显式标注 MCP 协议并用真实 Lobehub 官方 Logo（AssistantBrandLogo）替换 IconRobot。
-  'AutomationPermissionsSection.tsx': '4878f5a4ae842b261f294898281c56764928e88934793bb9b236caeb17289195',
-  // 2026-12-02（UxU3CrossPage Batch U-3）：收紧通用页签行高至 py-2，消除 2.11× 滚动膨胀；保留 split motion tokens 与全部手势语义。
-  'CanvasGestureSection.tsx': '2ed5f52e59c9625126643381823b4d26b3b18312353e8dea093e37d3f208728c',
-  // 2026-11-29（SettingsRedesign Option S-A v2）：品牌版本卡 + 帮助与引导（含迁入的上手 4 步指引，继续保持删除开屏重看）。
-  'AboutSection.tsx': '27d35cc5f43c0c3caffb8891321e4ced256d9a67f5b342527f7be45fb395a0e7',
+  // 2026-12-08（Settings Bar Option C）：分区导航与紧凑账户卡 + 27 条普查硬伤收敛 + Slice 4 双开关预留槽 + Bug 2 客户端预选 + 统一 4px/DesignButton/SettingsRow。
+  'ProjectLocationSection.tsx': '89ce6c35ca4cbdf223544a1059648bfeef844be0bfe80b881a7194454f777e0f',
+  'AiModelsSection.tsx': '532ccbd416e35f0ea2df0b36dc1b9abdba5692d1e17379ea36ba4fbcfb3d8ea0',
+  'AutomationPermissionsSection.tsx': '858e1b9687dc08f83347d1af71dfa1a6aad8f559d8d23859d095087f6320d0fd',
+  'CanvasGestureSection.tsx': '96b34892d4f6c8f5a305037eff6507cbd6a7281f97e44164493cd1413e607a4b',
+  'AboutSection.tsx': '3ba22de364192a84932b784a657fd483c99bdfefba5241e1939df65b3d4bedca',
 } as const
 
 describe('settings dialog structure', () => {
@@ -141,10 +141,10 @@ describe('settings dialog structure', () => {
 
   // 2026-11-01：被拒的位置那一行要读起来是"出事了"——危险色只给 tone === 'error'，其余（空闲 / 检查中 / 通过）仍是原来的灰。
   // 退回成一种固定的灰不会让任何快照变红，所以锁住这条表达式本身。
-  it('paints a rejected location line in the danger colour', () => {
+  it('paints a rejected location line in the danger ink colour', () => {
     expect(projectLocationSource).toContain("import { cn } from '../../utils/cn'")
     expect(projectLocationSource).toContain(
-      "className={cn('mt-2 text-caption', checkFeedback?.tone === 'error' ? 'text-workbench-danger' : 'text-nomi-ink-60')}",
+      "className={cn('mt-2 text-caption', checkFeedback?.tone === 'error' ? 'text-workbench-danger-ink' : 'text-nomi-ink-60')}",
     )
   })
 
@@ -189,17 +189,19 @@ describe('settings dialog structure', () => {
   // （获批样张 docs/design/mockups/2026-09-01-feedback-share-center*.png 画的就是它长在设置右栏里）。
   // 旧形态为什么是 bug：用户反馈「点开变成独立框，不在设置页面里」——那正是 dispatch+onClose 的产物。
   // 现在 About 区块在 about↔feedback 之间切视图、直接渲染 FeedbackShareContent，不再关设置、不再 dispatch。
-  it('embeds feedback and sharing inside the About section instead of a detached dialog', () => {
+  it('embeds feedback and sharing inside the About section with a single shared header', () => {
     expect(aboutSource).toContain("t('about.feedbackShare')")
-    // 入口切内嵌视图，不再 dispatch 全局事件、不再关掉设置弹窗。
+    // 入口切内嵌视图，不再 dispatch 全局事件、不再关掉设置弹窗，且只渲染一个 SettingsPageHeader 返回钮（无双返回头）。
     expect(aboutSource).toContain("setView('feedback')")
-    expect(aboutSource).toContain('<FeedbackShareContent onBackToAbout=')
+    expect(aboutSource).toContain('<FeedbackShareContent')
+    expect(aboutSource).toContain('onBackToAbout={() => setView(\'about\')}')
+    expect(aboutSource).toContain('hideHeader')
     expect(aboutSource).not.toContain("window.dispatchEvent(new CustomEvent('nomi-open-feedback-share'))")
   })
 
-  it('keeps the sidebar inside the shared fixed 800x600 height owner for every settings tab (Option S-A v2)', () => {
+  it('keeps the sidebar inside the shared fixed 800x600 height owner for every settings tab (Option C)', () => {
     expect(settingsSource).toContain('data-settings-dialog')
-    expect(settingsSource).toContain("aria-current={tab === id ? 'page' : undefined}")
+    expect(settingsSource).toContain("aria-current={active ? 'page' : undefined}")
     expect(settingsSource).toContain('<DesignModal')
     expect(settingsSource).not.toContain('<Portal>')
     expect(settingsSource).toContain('size={800}')
@@ -213,13 +215,17 @@ describe('settings dialog structure', () => {
     expect(settingsSource).not.toContain('yOffset')
   })
 
-  it('orders the 6 tabs in Option S-A sequence: general, models, ai, automation, file, about', () => {
-    const order = ["'general'", "'models'", "'ai'", "'automation'", "'file'", "'about'"]
+  it('groups the 6 tabs in Option C partitioned order: preferences (general, ai, file), connections (models, automation), application (about)', () => {
+    const order = ["'general'", "'ai'", "'file'", "'models'", "'automation'", "'about'"]
     const positions = order.map((id) => settingsSource.indexOf(`id: ${id}`))
     for (let i = 0; i < positions.length; i += 1) {
       expect(positions[i], order[i]).toBeGreaterThan(-1)
       if (i > 0) expect(positions[i], `${order[i]} after ${order[i - 1]}`).toBeGreaterThan(positions[i - 1])
     }
+    expect(settingsSource).toContain('NAV_GROUPS')
+    expect(settingsSource).toContain("settings.navGroups.preferences")
+    expect(settingsSource).toContain("settings.navGroups.connections")
+    expect(settingsSource).toContain("settings.navGroups.application")
   })
 
   it('restores text category in ModelBoxOrderSection, keeps default models to two rows, and Tier A official brand logos', () => {
@@ -317,9 +323,11 @@ describe('settings dialog structure', () => {
   // 旧的打包写法（把 140ms 与缓动塞进 `--nomi-transition-fast` 一个值再喂给 duration）
   // 计算值是 0s（非法声明被丢弃），
   // 退回它不会让任何快照变红，但按钮会重新变成硬切。
-  it('uses the split motion tokens on the gesture options', () => {
+  it('uses the split motion tokens on the gesture options via NomiSegmented', () => {
     const gestureSource = fs.readFileSync(path.join(settingsDirectory, 'CanvasGestureSection.tsx'), 'utf8')
-    expect(gestureSource).toContain('duration-nomi-fast ease-nomi-fast')
+    const segmentedSource = fs.readFileSync(path.join(process.cwd(), 'src/design/NomiSegmented.tsx'), 'utf8')
+    expect(gestureSource).toContain('<NomiSegmented')
+    expect(segmentedSource).toContain('duration-nomi-fast ease-nomi-fast')
     expect(gestureSource, '打包成一个值的旧 token 会让 transition-duration 非法、计算值 0s').not.toContain('--nomi-transition-fast')
   })
 
@@ -370,14 +378,30 @@ describe('settings dialog structure', () => {
     }
   })
 
-  it('keeps the general tab compact with horizontal rows and folded disabled hotkey pills (Batch U-3)', () => {
+  it('keeps the general tab compact with Option C unified rows and folded disabled hotkey pills', () => {
     const gesture = readCode(path.join(settingsDirectory, 'CanvasGestureSection.tsx'))
     const hotkey = readCode(path.join(settingsDirectory, 'ScreenshotHotkeySection.tsx'))
     const sound = readCode(path.join(settingsDirectory, 'AttentionSoundSection.tsx'))
+    const telemetry = readCode(path.join(settingsDirectory, 'TelemetrySection.tsx'))
+    const diagnostics = readCode(path.join(settingsDirectory, 'DiagnosticsBundleSection.tsx'))
     expect(settingsSource).toContain('data-board="u3.settings.general-compact"')
-    expect(gesture).toContain('px-3.5 py-2')
+    expect(gesture).toContain('<SettingsRow')
     expect(hotkey).toContain('{enabled ? (')
     expect(sound).toContain('flex min-w-0 flex-wrap items-center gap-x-4')
+    expect(telemetry).toContain('data-telemetry-slot="basic"')
+    expect(telemetry).toContain('data-telemetry-slot="conversation"')
+    expect(telemetry).toContain('data-telemetry-disclosures-slot="reserved"')
+    expect(telemetry).not.toContain('<input')
+    expect(telemetry).toContain('settings.general.telemetry.listSummary')
+    expect(diagnostics).toContain('settings.general.diagnostics.detailSummary')
+  })
+
+  it('fixes Bug 2 (MCP client pre-selection), UX-A9 (Bearer strip), and UX-A10 (onboarding label unification)', () => {
+    const automation = readCode(path.join(settingsDirectory, 'AutomationPermissionsSection.tsx'))
+    const apimartVerify = readCode(path.join(process.cwd(), 'src/ui/onboarding/useApimartVerification.ts'))
+    expect(automation).toContain('openMcpManage(key)')
+    expect(automation).toContain('initialClient={selectedClient}')
+    expect(apimartVerify).toContain('.replace(/^Bearer\\s+/i')
   })
 
   it('shares one gesture preference between settings and both canvases', () => {
@@ -437,5 +461,65 @@ describe('settings dialog structure', () => {
     expect(aiModelsSource).toMatch(
       /<DefaultGenerationModelsSection[\s\S]*?orderedVendorKeys=\{orderedVendorKeys\}/,
     )
+  })
+
+  it('organizes navigation into the Option C three-group layout and preserves all deep-link destinations', () => {
+    expect(settingsSource).toContain("id: 'preferences'")
+    expect(settingsSource).toContain("id: 'connections'")
+    expect(settingsSource).toContain("id: 'application'")
+    expect(controllerSource).toContain("window.addEventListener('nomi-open-settings', handleOpenSettings)")
+    expect(controllerSource).toContain("window.addEventListener('nomi-open-model-catalog', handleOpenModelCatalog)")
+    for (const section of ["'automation'", "'ai-models'", "'tikhub-connector'"]) {
+      expect(controllerSource).toContain(`section === ${section}`)
+    }
+    expect(controllerSource).toContain("useState<SettingsTab>('general')")
+  })
+
+  it('uses DesignSwitch and reserves O-loop Slice 4 dual-switch and disclosure slots in TelemetrySection', () => {
+    const telemetrySource = readCode(path.join(settingsDirectory, 'TelemetrySection.tsx'))
+    expect(telemetrySource).toContain('<DesignSwitch')
+    expect(telemetrySource).not.toMatch(/type=['"]checkbox['"]/)
+    expect(telemetrySource).toContain('data-telemetry-slot="basic"')
+    expect(telemetrySource).toContain('data-telemetry-slot="conversation"')
+    expect(telemetrySource).toContain('data-telemetry-disclosures-slot="reserved"')
+  })
+
+  it('avoids raw loading spinners across settings and model onboarding sections', () => {
+    const onboardingDirectory = path.join(process.cwd(), 'src/ui/onboarding')
+    for (const dir of [settingsDirectory, onboardingDirectory]) {
+      for (const file of fs.readdirSync(dir)) {
+        if (!file.endsWith('.tsx')) continue
+        const source = readCode(path.join(dir, file))
+        expect(source, file).not.toContain('animate-spin')
+        expect(source, file).not.toContain('IconLoader')
+      }
+    }
+  })
+
+  it('passes hideHeader from AboutSection when delegating feedback and sharing inline', () => {
+    expect(aboutSource).toContain('hideHeader')
+    expect(aboutSource).toContain('<FeedbackShareContent')
+  })
+
+  it('forwards per-option ariaLabel in NomiSegmented and keeps theme switch aria-label hints in SettingsDialog', () => {
+    expect(settingsSource).toContain("ariaLabel: colorScheme === 'dark' ? t('theme.switchToLight') : undefined")
+    expect(settingsSource).toContain("ariaLabel: colorScheme === 'light' ? t('theme.switchToDark') : undefined")
+
+    const html = renderToStaticMarkup(
+      React.createElement(NomiSegmented, {
+        ariaLabel: 'Appearance',
+        selectionRole: 'toggle',
+        value: 'light',
+        onChange: () => undefined,
+        options: [
+          { value: 'light', label: zhCN.theme.light },
+          { value: 'dark', label: zhCN.theme.dark, ariaLabel: zhCN.theme.switchToDark, title: zhCN.theme.switchToDark },
+          { value: 'system', label: zhCN.settings.general.appearanceSystem },
+        ],
+      }),
+    )
+    expect(html).toContain(`aria-label="${zhCN.theme.switchToDark}"`)
+    expect(html).not.toContain('aria-label="undefined"')
+    expect(html).toContain(`>${zhCN.theme.light}<`)
   })
 })

@@ -35,7 +35,7 @@ export const CANVAS_ACTION_LAYERS = {
   setGroupColor: 'edit', arrangeGroup: 'edit', setGroupCollapsed: 'edit',
   ungroup: 'edit', ungroupGroups: 'edit', deleteGroup: 'edit', moveNodeToGroup: 'edit',
   removeNodeFromGroup: 'edit', reorderGroup: 'edit',
-  setNodeRecoveryPresentation: 'fact:run', applyRunOutcome: 'fact:run', setNodeStatus: 'fact:run', dismissNodeError: 'fact:run', setNodeProgress: 'fact:run', appendNodeRun: 'fact:run',
+  applyRunOutcome: 'fact:run', setNodeStatus: 'fact:run', dismissNodeError: 'fact:run', setNodeProgress: 'fact:run', appendNodeRun: 'fact:run',
   trackNodeRun: 'fact:run', holdRunOutcome: 'fact:run', addNodeResult: 'fact:landing', landNodeContent: 'fact:landing',
   restoreSnapshot: 'document', applyEventTail: 'document', undo: 'document', redo: 'document',
   applyExternalGraph: 'document', restoreGraph: 'document', restoreNodeFields: 'document',
@@ -49,6 +49,16 @@ const documentLayerIsTheCommitPort: SameKeys<ActionsOfLayer<'document'>, keyof C
 const factLayerIsTheRunSlice: SameKeys<ActionsOfLayer<'fact:landing' | 'fact:run'>, keyof CanvasRunActions> = true
 void documentLayerIsTheCommitPort
 void factLayerIsTheRunSlice
+
+/**
+ * 运行态（状态 / 错误 / 进度 / 运行记录）就这几个写口，显示从记录算（store/nodeRunOutcome.ts）。
+ * 新加一个运行态动作编译不过——先说清它为什么不能是 applyRunOutcome 的一种结局。
+ * 2026-12-07 付费找回 PR0 删掉的 setNodeRecoveryPresentation 就是一个只改显示、不写记录的口：显示说可找回、
+ * 记录说别的，重开后续查一按号写，卡片就翻回记录那一份。
+ */
+type RunStateWriters = 'applyRunOutcome' | 'setNodeStatus' | 'dismissNodeError' | 'setNodeProgress' | 'appendNodeRun' | 'trackNodeRun' | 'holdRunOutcome'
+const runStateWritersAreClosed: SameKeys<ActionsOfLayer<'fact:run'>, RunStateWriters> = true
+void runStateWritersAreClosed
 
 /** 写项目文档的动作（session / fact:run 之外）进门前先接管进行中的提议批次。 */
 const interruptsPendingWrite = (layer: CanvasActionLayer) => layer !== 'session' && layer !== 'fact:run'

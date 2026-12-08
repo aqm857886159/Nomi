@@ -32,6 +32,11 @@ export function canvasRunIdFor(runRecordId: string): string {
   return runId;
 }
 
+/** 反查：单镜 Run 号 → 渲染层那一次的运行记录号（主进程报「这一镜还有一笔没收尾」时带上它，渲染层按号写自己那条记录）。 */
+export function canvasRunRecordIdOf(runId: string): string {
+  return canvasRunIdGuard(runId).slice(CANVAS_RUN_PREFIX.length);
+}
+
 /** The renderer polls by its own click id even after attaching to another Run. */
 function canvasAttachmentPath(projectRoot: string, runId: string): string {
   return path.join(projectRoot, ".nomi", "canvas-runs", "attachments", canvasRunIdGuard(runId) + ".json");

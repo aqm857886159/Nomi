@@ -13,8 +13,12 @@ export type CanvasResendDecidePayload = {
   production?: { runId: string; jobId?: string };
 };
 
-/** 主进程这一刻读到的这个节点没收尾的那几笔（和 canvas-open-runs 同一形状）：渲染层只拿来同步节点显示，不当许可。 */
-export type CanvasOpenRunEntry = { runId: string; jobId?: string; reason: "in_flight" | "needs_reconcile"; hasTaskId: boolean; nodeId: string };
+/**
+ * 主进程这一刻读到的这个节点没收尾的那几笔（和 canvas-open-runs 同一形状）：渲染层只拿来写这一笔自己的运行记录，不当许可。
+ * `runRecordId` = 渲染层那一次的运行记录号（`runId` 由它派生，canvasRunIdFor）；`startedAt` = 这一笔建起来的时刻（毫秒）。
+ * 身份跟着走：渲染层按这个号写记录（没有就补一条），显示从记录算；不拿节点上最新那条去猜是哪一笔。
+ */
+export type CanvasOpenRunEntry = { runId: string; runRecordId: string; startedAt: number; jobId?: string; reason: "in_flight" | "needs_reconcile"; hasTaskId: boolean; nodeId: string };
 
 export type CanvasResendDecision =
   | { action: "send" }

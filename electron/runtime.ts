@@ -106,6 +106,7 @@ export {
 } from "./catalog/catalogCommit";
 // 请求与工作缓存两份形状住在 ./taskTypes（R9：runtime.ts 是编排层）；re-export 保住既有 import 面。
 export type { CachedTask, GrantedTaskRequest, RunTaskPayload, TaskRequest } from "./taskTypes";
+import { observeGenerationSubmit } from "./tasks/generationSettlement";
 import type { CachedTask, RunTaskPayload, TaskRequest, TaskResultAsset } from "./taskTypes";
 export type TaskResult = import("./tasks/taskResultReading").TaskTelemetryFields & {
   id: string;
@@ -280,6 +281,10 @@ export async function runTask<T, A extends TaskAdmission = typeof TOKEN_ADMISSIO
   options?: { beforeSend?: () => void | Promise<void> },
 ): Promise<TaskResult> {
   const raw = payload as { vendor?: string; request?: TaskRequest };
+  return observeGenerationSubmit(raw.request, () => dispatchTask(raw, admission));
+}
+
+async function dispatchTask(raw: { vendor?: string; request?: TaskRequest }, admission: TaskAdmission): Promise<TaskResult> {
   const vendorKey = trim(raw.vendor);
   const request = raw.request;
   if (!vendorKey || !request) throw new Error("vendor and request are required");

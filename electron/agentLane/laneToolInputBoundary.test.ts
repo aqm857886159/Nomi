@@ -233,7 +233,9 @@ describe('25 种 draft_shots 错写过真 lane：被拒的都点名字段、说�
       expect(failure?.code).toBe(expected.code)
       // 起草准入的拒收带闭合原因：信封里有，遥测事件里也有（同一个码）；别的失败两处都没有。
       const reason = 'problem' in expected ? expected.problem : expected.reason
-      expect(events).toEqual([{ toolName: 'draft_shots', code: expected.code, attempt: 1, breakerTripped: false, ...(reason ? { reason } : {}) }])
+      const rejectedFields = failure?.issues?.map(issue => issue.path)
+      expect(events).toEqual([{ toolName: 'draft_shots', code: expected.code, attempt: 1, breakerTripped: false,
+        ...(reason ? { reason } : {}), ...(rejectedFields?.length ? { issues: rejectedFields } : {}) }])
       expect(failure?.problem?.code).toBe(reason)
       expect(result.text).toMatch(expected.says)
       if ('problem' in expected) {

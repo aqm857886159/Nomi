@@ -1,7 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconAlertTriangle, IconLock } from '../../vendor/tablerIcons'
-import { DesignButton } from '../../design'
+import { IconAlertTriangle } from '../../vendor/tablerIcons'
+import { DesignButton, ICON_TIERS } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { integrationSelfCheckOutcome } from './integrationSelfCheckOutcome'
 
@@ -85,21 +85,15 @@ export function IntegrationSelfCheckPanel({ handoff, onDone }: Props): JSX.Eleme
   const displayName = String(config.name || handoff.display?.name || '')
   const origin = String(config.baseUrl || handoff.display?.origin || '')
   return (
-    <div
+    <section
       className="flex flex-col gap-4 rounded-nomi-sm border border-nomi-line bg-nomi-paper p-4"
-      role="dialog"
-      aria-modal="true"
+      aria-label={t('modelSetup.integrationSelfCheckTitle')}
     >
-      <div className="flex items-start gap-3">
-        <span className="grid size-8 shrink-0 place-items-center rounded-nomi-sm bg-nomi-accent-soft text-nomi-accent">
-          <IconLock size={17} stroke={1.8} aria-hidden="true" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 className="text-body font-semibold text-nomi-ink">{t('modelSetup.integrationSelfCheckTitle')}</h2>
-          <p className="mt-1 text-caption leading-relaxed text-nomi-ink-60">{t('modelSetup.integrationSelfCheckHint')}</p>
-        </div>
+      <div className="min-w-0">
+        <h2 className="m-0 text-body font-semibold text-nomi-ink">{t('modelSetup.integrationSelfCheckTitle')}</h2>
+        <p className="mt-1 text-caption leading-4 text-nomi-ink-60">{t('modelSetup.integrationSelfCheckHint')}</p>
       </div>
-      <div className="flex flex-col gap-2 border-y border-nomi-line-soft py-3 text-caption text-nomi-ink-60">
+      <div className="flex flex-col gap-2 border-y border-nomi-line py-3 text-caption text-nomi-ink-60">
         {displayName ? (
           <div>
             <span className="font-medium text-nomi-ink">{t('modelSetup.vendorName')}：</span>
@@ -120,20 +114,20 @@ export function IntegrationSelfCheckPanel({ handoff, onDone }: Props): JSX.Eleme
             .join('、') || t('modelSetup.integrationPending')}
         </div>
       </div>
-      <div className="flex items-start gap-2 rounded-nomi-sm bg-nomi-ink-05 px-3 py-2 text-caption leading-relaxed text-nomi-ink-60">
-        <IconAlertTriangle size={15} className="mt-0.5 shrink-0 text-nomi-warning" aria-hidden="true" />
-        <p className="text-caption leading-relaxed text-nomi-ink-60">{t('modelSetup.integrationSelfCheckScope')}</p>
+      <div className="flex items-start gap-2 rounded-nomi-sm bg-nomi-ink-05 px-3 py-2 text-caption leading-4 text-nomi-ink-60">
+        <IconAlertTriangle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="mt-0.5 shrink-0 text-nomi-warning-ink" aria-hidden="true" />
+        <p className="m-0 text-caption leading-4 text-nomi-ink-60">{t('modelSetup.integrationSelfCheckScope')}</p>
       </div>
       {error ? (
-        <div className="text-caption leading-relaxed text-workbench-danger" role="alert">
+        <div className="text-caption leading-4 text-workbench-danger-ink" role="alert">
           {error}
         </div>
       ) : null}
       <div className="flex justify-end gap-2">
-        <DesignButton variant="filled" onClick={() => void startSelfCheck()} loading={busy} disabled={!session || busy}>
+        <DesignButton size="xs" variant="filled" onClick={() => void startSelfCheck()} loading={busy} disabled={!session || busy}>
           {t('modelSetup.integrationSelfCheckAction')}
         </DesignButton>
       </div>
-    </div>
+    </section>
   )
 }

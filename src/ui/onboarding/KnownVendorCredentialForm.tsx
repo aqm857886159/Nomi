@@ -2,7 +2,7 @@ import React from 'react'
 import { IconEye, IconEyeOff } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import type { CredentialField, KnownVendor } from '../../config/knownVendors'
-import { WorkbenchButton, WorkbenchIconButton } from '../../design'
+import { DesignButton, ICON_TIERS, IconActionButton } from '../../design'
 import { cn } from '../../utils/cn'
 
 type Props = {
@@ -85,19 +85,22 @@ export function KnownVendorCredentialForm({
                   onEdit?.()
                 }}
                 className={cn(
-                  'w-full rounded-nomi-sm border bg-nomi-paper text-body-sm text-nomi-ink outline-none',
-                  'placeholder:text-nomi-ink-40 focus:border-nomi-ink-40 disabled:text-nomi-ink-40 disabled:opacity-100',
+                  'w-full rounded-nomi-sm border bg-nomi-paper text-body-sm text-nomi-ink',
+                  'placeholder:text-nomi-ink-40 disabled:text-nomi-ink-40 disabled:opacity-100',
                   page ? 'h-10 px-3' : 'h-8 px-2.5', toggle && 'pr-10',
                   invalid ? 'border-workbench-danger' : 'border-nomi-line',
                 )}
               />
               {toggle ? (
-                <WorkbenchIconButton
-                  size="sm" iconTier="tool" disabled={busy} aria-controls={inputId}
-                  label={t(visible ? 'onboardingProviders.vendorCard.hideField' : 'onboardingProviders.vendorCard.showField', { name: field.label })}
+                <IconActionButton
+                  size={28}
+                  disabled={busy}
+                  aria-controls={inputId}
+                  aria-label={t(visible ? 'onboardingProviders.vendorCard.hideField' : 'onboardingProviders.vendorCard.showField', { name: field.label })}
+                  title={t(visible ? 'onboardingProviders.vendorCard.hideField' : 'onboardingProviders.vendorCard.showField', { name: field.label })}
                   onClick={() => setRevealed(visible ? undefined : field.key)}
-                  className="absolute right-1 top-1/2 -translate-y-1/2 text-nomi-ink-60"
-                  icon={visible ? <IconEyeOff /> : <IconEye />}
+                  className="absolute right-1 top-1/2 -translate-y-1/2 !size-7 text-nomi-ink-60"
+                  icon={visible ? <IconEyeOff size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} /> : <IconEye size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} />}
                 />
               ) : null}
             </div>
@@ -106,13 +109,24 @@ export function KnownVendorCredentialForm({
         )
       })}
       {(missing.length > 0 || saveError) && (
-        <p id={errorId} role="alert" className="text-caption text-workbench-danger">
+        <p id={errorId} role="alert" className="text-caption text-workbench-danger-ink">
           {saveError || t(declared ? 'onboardingProviders.vendorCard.fillAllCredentials' : page
             ? 'onboardingProviders.keyOnly.keyRequired' : 'onboardingProviders.vendorCard.pasteApiKeyFirst')}
         </p>
       )}
       {/* The card's DecisionBar sits alongside this form. Supply its native Enter submitter. */}
-      {!page && <WorkbenchButton type="submit" hidden className="hidden" disabled={busy} />}
+      {!page && (
+        <DesignButton
+          type="submit"
+          size="xs"
+          hidden
+          aria-hidden="true"
+          tabIndex={-1}
+          aria-label={t('onboardingProviders.vendorCard.save')}
+          className="hidden"
+          disabled={busy}
+        />
+      )}
     </form>
   )
 }

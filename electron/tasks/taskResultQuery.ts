@@ -1,6 +1,7 @@
 // 异步任务「续查」收口（从 runtime.ts 拆出，巨壳门岗·只减不增 R12）。
 // 单一真相：缓存命中与无状态重建共用同一段 query。与 runtime 是调用时（函数体内）的循环依赖——
 // ESM/CJS 都按 live binding 在调用时取值，加载期不触碰，安全。
+import { settleGenerationPoll } from "./generationSettlement";
 import { taskCache } from "./taskCache";
 import { trim, type JsonRecord } from "../jsonUtils";
 import type { Model, ProfileKind } from "../catalog/types";
@@ -367,6 +368,12 @@ function assertPollProjectMatchesTask(cached: CachedTask, pollProjectId: string)
 }
 
 export async function fetchTaskResult(payload: unknown, signal?: AbortSignal): Promise<{ vendor: string; result: TaskResult }> {
+  const observation = await queryTaskResult(payload, signal);
+  settleGenerationPoll(observation.result);
+  return observation;
+}
+
+async function queryTaskResult(payload: unknown, signal?: AbortSignal): Promise<{ vendor: string; result: TaskResult }> {
   const raw = payload as JsonRecord;
   const taskId = trim(raw.taskId);
   // 唯一出口：从这里抛出去的错误一律带「提交之后」那一族的码（retrievalStageError 按阶段表放行 / 改挂），

@@ -104,6 +104,7 @@ export function createLaneToolInputBoundary(options: Readonly<{
     options.onFailure?.({
       toolName,
       code: failure?.code ?? 'unknown',
+      ...(failure?.issues?.length ? { issues: failure.issues.map(issue => issue.path) } : {}),
       attempt: consecutive,
       breakerTripped: wall !== null,
       ...(failure?.problem?.code ? { reason: failure.problem.code } : {}),

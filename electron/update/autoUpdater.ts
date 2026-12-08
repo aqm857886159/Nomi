@@ -5,7 +5,9 @@ import { buildDownloadPageUrl } from "./downloadPage";
 
 import { assertTrustedSender } from "../ipcSenderGuard";
 import { recordTelemetryEvent } from "../telemetry/telemetryOutbox";
-import { isAutomatedLaunch, type UpdateFailureReason } from "../telemetry/telemetryEvents";
+import { isAutomatedLaunch } from "../telemetry/telemetryEvents";
+import { projectDomainProblem, type NomiProblemIdentity } from "../shared/observability/errorTaxonomy";
+import { recordTaskSettlement } from "../telemetry/taskSettlement";
 import type { TelemetryResult } from "../shared/contracts/telemetry";
 import { AUTO_CHECK_FIRST_DELAY_MS, classifyUpdateError, createAutoCheckScheduler, createVersionNotifyGate, describeUpdateFailure } from "./autoCheck";
 import { hasInFlightProductionWork } from "../backgroundLaunch";
@@ -40,8 +42,11 @@ type AppInfo = {
 const CAN_AUTO_INSTALL = process.platform !== "darwin";
 const CAN_CHECK_UPDATES = app.getName().trim().toLowerCase() === "nomi";
 
-function trackUpdate(action: "check" | "download" | "install", result: TelemetryResult, reason?: UpdateFailureReason): void {
-  const props = reason && result === "failure" ? { action, result, reason } : { action, result };
+function trackUpdate(action: "check" | "download" | "install", result: Exclude<TelemetryResult, "cancel">, startedAt: number, problem = projectDomainProblem("update", "unknown") as NomiProblemIdentity): void {
+  const outcome = result === "failure" ? { result, ...problem } : { result };
+  // Installer handoff is synchronous. The next launch supplies the actual installation outcome.
+  if (action !== "install" || result === "failure") recordTaskSettlement(`app.update.${action}`, Date.now() - startedAt, outcome);
+  const props = { action, ...outcome };
   recordTelemetryEvent({ eventName: "update.action", props }, app.getVersion());
 }
 
@@ -110,7 +115,7 @@ const installGate = createInstallGate({
   // 调安装之前进入「退出中」：安装器先关窗、后发 before-quit，这期间来的叫回不建窗、不重开。
   markStarted: () => { markMainWindowQuitting("update-install"); installOnQuit.markInstallStarted(); },
   markFailed: () => installOnQuit.markInstallFailed(),
-  onAttempt: (_mode, outcome) => { if (outcome !== "busy") trackUpdate("install", outcome === "started" ? "success" : "failure"); },
+  onAttempt: (_mode, outcome) => { if (outcome !== "busy") trackUpdate("install", outcome === "started" ? "success" : "failure", Date.now()); },
 });
 
 let eventsWired = false;
@@ -251,7 +256,7 @@ function pendingFromState(): { fromVersion: string; toVersion: string; notes: re
 }
 
 export function registerUpdaterIpc(): void {
-  reminderStore = openUpdateReminderStore(app.getVersion());
+  reminderStore = openUpdateReminderStore(app.getVersion(), undefined, () => recordTaskSettlement("app.update.install", null, { result: "success" }));
   registerQuitStartProbe(UPDATE_BUSY_PROBE, () => busyGate.isBusyAtQuit());
 
   ipcMain.handle("nomi:app:version", (): AppInfo => ({
@@ -315,14 +320,15 @@ export function registerUpdaterIpc(): void {
     if (!CAN_CHECK_UPDATES) return { ok: false, reason: "non-stable-build" };
     manualCheckInFlight = true;
     stage = "check";
+    const startedAt = Date.now();
     try {
       const autoUpdater = await loadAutoUpdater();
       await autoUpdater.checkForUpdates();
-      trackUpdate("check", "success");
+      trackUpdate("check", "success", startedAt);
       return { ok: true };
     } catch (error) {
       publishError(error, "check");
-      trackUpdate("check", "failure", classifyUpdateError(error));
+      trackUpdate("check", "failure", startedAt, classifyUpdateError(error));
       return { ok: false };
     } finally {
       manualCheckInFlight = false;
@@ -340,17 +346,18 @@ export function registerUpdaterIpc(): void {
     installOnQuit.consent();
     const pending = pendingFromState();
     if (pending) reminderStore?.rememberPending(pending);
+    const startedAt = Date.now();
     publishUpdateEvent({ type: "progress", percent: 0 });
     try {
       const autoUpdater = await loadAutoUpdater();
       await autoUpdater.downloadUpdate();
-      trackUpdate("download", "success");
+      trackUpdate("download", "success", startedAt);
       return { ok: true };
     } catch (error) {
       downloadStarted = false;
       installOnQuit.revoke();
       publishError(error, "download");
-      trackUpdate("download", "failure", classifyUpdateError(error));
+      trackUpdate("download", "failure", startedAt, classifyUpdateError(error));
       return { ok: false };
     } finally {
       downloadInFlight = false;

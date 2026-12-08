@@ -16,7 +16,11 @@ export type NomiSegmentedOption = {
   label: React.ReactNode
   /** 悬停提示（如价签全文）。 */
   title?: string
+  /** 可访问标签（需要与可见文本不同的明确动作语义时，如「切换到深色模式」）。 */
+  ariaLabel?: string
   disabled?: boolean
+  /** 供设置页/测试定位的 data-* 属性。 */
+  dataAttrs?: Record<string, string | undefined>
 }
 
 export type NomiSegmentedProps = {
@@ -39,13 +43,26 @@ export type NomiSegmentedProps = {
    * 浏览器按 min-content 只排出一列 → 四个工具竖着叠成一根柱子（2026-09-02 导演台顶栏栽过）。
    */
   fit?: 'fill' | 'content' | 'column'
+  /** 设置页切换控件沿用 aria-pressed；默认 radio 使用 aria-checked。 */
+  selectionRole?: 'radio' | 'toggle'
 }
 
 const FILL_STYLE: React.CSSProperties = { gridTemplateColumns: 'repeat(auto-fit, minmax(56px, 1fr))' }
 const CONTENT_STYLE: React.CSSProperties = { gridAutoFlow: 'column', gridAutoColumns: '1fr', width: 'max-content' }
 const COLUMN_STYLE: React.CSSProperties = { gridTemplateColumns: 'minmax(0, 1fr)' }
 
-export function NomiSegmented({ value, options, onChange, ariaLabel, className, itemClassName, density = 'default', fit = 'fill' }: NomiSegmentedProps): JSX.Element {
+export function NomiSegmented({
+  value,
+  options,
+  onChange,
+  ariaLabel,
+  className,
+  itemClassName,
+  density = 'default',
+  fit = 'fill',
+  selectionRole = 'radio',
+}: NomiSegmentedProps): JSX.Element {
+  const isToggle = selectionRole === 'toggle'
   return (
     // grid 等宽列（2026-07-17 用户反馈：flex-1 下换行的孤项被拉伸，「多出来的选项要和其他一样大」）：
     // fill: auto-fit+minmax——所有项严格等宽；选项少于一行时空轨道塌陷、项拉伸**填满父容器**（1K/2K 两项
@@ -55,7 +72,7 @@ export function NomiSegmented({ value, options, onChange, ariaLabel, className, 
     <div
       className={cn('grid rounded-nomi bg-nomi-ink-05 p-1 gap-1', className)}
       style={fit === 'content' ? CONTENT_STYLE : fit === 'column' ? COLUMN_STYLE : FILL_STYLE}
-      role="radiogroup"
+      role={isToggle ? 'group' : 'radiogroup'}
       aria-label={ariaLabel}
     >
       {options.map((option) => {
@@ -64,8 +81,9 @@ export function NomiSegmented({ value, options, onChange, ariaLabel, className, 
           <button
             key={option.value}
             type="button"
-            role="radio"
-            aria-checked={on}
+            {...(isToggle ? { 'aria-pressed': on } : { role: 'radio', 'aria-checked': on })}
+            {...option.dataAttrs}
+            aria-label={option.ariaLabel}
             title={option.title}
             disabled={option.disabled}
             onClick={() => { if (!on) onChange(option.value) }}

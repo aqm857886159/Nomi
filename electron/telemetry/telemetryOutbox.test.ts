@@ -63,18 +63,22 @@ describe('telemetry outbox', () => {
     const outbox = await import('./telemetryOutbox')
     // 旧版本写下的文件：没有 scopeVersion 这一格。
     fs.writeFileSync(settings.telemetrySettingsPath(), JSON.stringify({ schemaVersion: 1, enabled: true, endpointMode: 'aptabase', consentedAt: '2026-09-20T00:00:00.000Z', installSessionId: 'abcdefghijklmnop' }))
-    expect(settings.readTelemetrySettings().scopeVersion).toBe(1)
+    expect(settings.migrateTelemetryConsent({ asked: true, scopeAsked: true })).toMatchObject({ enabled: true, contentEnabled: false, scopeVersion: 1 })
+    settings.markTelemetryDisclosed()
+    expect(settings.writeTelemetrySettings({ keepScope: true })).toMatchObject({
+      enabled: true, contentEnabled: false, scopeVersion: 1, decidedAt: expect.any(String),
+    })
     expect(outbox.recordTelemetryEvent({ eventName: 'generation.completed', props: success }, '1.0.0')).toBe(true)
     expect(outbox.recordTelemetryEvent({ eventName: 'perf.session.summary', props: perfProps }, '1.0.0')).toBe(false)
     expect(outbox.readTelemetrySummary().pending.map((item) => item.eventName)).toEqual(['generation.completed'])
     // 点「同意新增」= 再写一次 enabled:true，主进程把范围升到当前版。
-    expect(settings.writeTelemetrySettings({ enabled: true }).scopeVersion).toBe(2)
+    expect(settings.writeTelemetrySettings({ enabled: true }).scopeVersion).toBe(3)
     expect(outbox.recordTelemetryEvent({ eventName: 'perf.session.summary', props: perfProps }, '1.0.0')).toBe(true)
-    // 关掉再打开：范围回到 1 又升回 2（每次打开都是看着当前文案打开的）。
+    // 关掉再打开：范围回到 1 又升回 3（每次打开都是看着当前文案打开的）。
     expect(settings.writeTelemetrySettings({ enabled: false }).scopeVersion).toBe(1)
     vi.stubEnv("NOMI_SETTINGS_DIR", undefined)
   })
-  it('升级：旧版本排队的事件（没有补丁位 / 删掉的事件 / 写死的尝试次数）读出来就丢，新事件照常入队', async () => {
+  it('升级：旧生成结算保留，已删事件和未定义的旧形状丢弃', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-telemetry-'))
     roots.push(root)
     vi.stubEnv("NOMI_SETTINGS_DIR", root)
@@ -89,9 +93,9 @@ describe('telemetry outbox', () => {
       { schemaVersion: 1, timestamp: day, sessionId: 's', eventName: 'agent.turn.completed', props: { result: 'success', toolCallBucket: '1-3', modelClass: 'builtin' }, systemProps: oldSystem },
     ]
     fs.writeFileSync(path.join(root, 'telemetry-outbox.json'), JSON.stringify({ schemaVersion: 1, pending: old, sent: [], failedCount: 0 }))
-    expect(outbox.readTelemetrySummary().pendingCount).toBe(0)
-    expect(outbox.recordTelemetryEvent({ eventName: 'generation.completed', props: success }, '0.25.0')).toBe(true)
     expect(outbox.readTelemetrySummary().pending.map((item) => item.eventName)).toEqual(['generation.completed'])
+    expect(outbox.recordTelemetryEvent({ eventName: 'generation.completed', props: success }, '0.25.0')).toBe(true)
+    expect(outbox.readTelemetrySummary().pending.map((item) => item.eventName)).toEqual(['generation.completed', 'generation.completed'])
     vi.stubEnv("NOMI_SETTINGS_DIR", undefined)
   })
 
@@ -111,7 +115,7 @@ describe('telemetry outbox', () => {
 
   // 真实旧数据：0.24.1 自己的同意写入 + 入队函数落的设置目录（tests/fixtures/old-user-data/telemetry/v0.24.1-outbox，
   // 生成器 generators/zzTelemetryOutboxGen.ts.txt），不是手写形状。
-  it('0.24.1 开着统计、队列里有 6 条待发：升级后不重新确认、旧形状待发读出即丢不抛、新事件照常入队', async () => {
+  it('0.24.1 排队的六个真实信封可继续读发，旧 scope 在迁移前保持', async () => {
     const fixture = path.resolve(__dirname, '../../tests/fixtures/old-user-data/telemetry/v0.24.1-outbox')
     const manifest = JSON.parse(fs.readFileSync(path.join(fixture, 'manifest.json'), 'utf8')) as { release: string; pendingCount: number }
     const oldOutbox = JSON.parse(fs.readFileSync(path.join(fixture, 'telemetry-outbox.json'), 'utf8')) as { pending: Array<{ timestamp: string }> }
@@ -126,13 +130,12 @@ describe('telemetry outbox', () => {
       vi.stubEnv("NOMI_SETTINGS_DIR", root)
       const settings = await import('../telemetry/telemetrySettings')
       const outbox = await import('./telemetryOutbox')
-      const telemetry = await import('./telemetryEvents')
-      expect(oldOutbox.pending.every((item) => !telemetry.isTelemetryEnvelope(item))).toBe(true)
-      expect(settings.readTelemetrySettings()).toMatchObject({ enabled: true, scopeVersion: telemetry.TELEMETRY_SCOPE_VERSION })
-      expect(outbox.readTelemetrySummary().pendingCount).toBe(0)
+      expect(oldOutbox.pending.every((item) => item.timestamp === oldOutbox.pending[0].timestamp)).toBe(true)
+      expect(settings.readTelemetrySettings()).toMatchObject({ enabled: true, scopeVersion: 2 })
+      expect(outbox.readTelemetrySummary().pendingCount).toBe(manifest.pendingCount)
       expect(outbox.recordTelemetryEvent({ eventName: 'generation.completed', props: success }, '0.25.0')).toBe(true)
       expect(outbox.recordTelemetryEvent({ eventName: 'perf.session.summary', props: perfProps }, '0.25.0')).toBe(true)
-      expect(outbox.readTelemetrySummary().pending.map((item) => item.eventName)).toEqual(['generation.completed', 'perf.session.summary'])
+      expect(outbox.readTelemetrySummary().pending.slice(-2).map((item) => item.eventName)).toEqual(['generation.completed', 'perf.session.summary'])
       // 仓库里的夹具一个字节没动（测试只用拷贝）。
       expect(JSON.parse(fs.readFileSync(path.join(fixture, 'telemetry-outbox.json'), 'utf8')).pending).toHaveLength(6)
     } finally {

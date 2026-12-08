@@ -8,6 +8,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconChevronDown, IconChevronRight } from '@tabler/icons-react'
+import { DesignButton, ICON_TIERS } from '../../design'
 import { cn } from '../../utils/cn'
 import type { MODEL_ACCESS_ENTRY } from '../../../electron/shared/contracts/modelAccessCapabilities'
 import type { ConnectionStatusPresentation } from '../../../electron/shared/modelStatusPresentation'
@@ -71,69 +72,103 @@ export function FoldableModelCard({
     <div data-model-access-entry={dataAccessEntry} className="border border-nomi-line rounded-nomi bg-nomi-paper overflow-hidden">
       {/* header 行：展开 toggle（flex-1 button）+ 可选动作槽（兄弟节点，非嵌套）。 */}
       <div className={cn('flex items-center', visible && 'bg-nomi-ink-05')}>
-      <button
-        type="button"
-        disabled={detailMode}
-        tabIndex={detailMode ? -1 : undefined}
-        aria-expanded={onOpenDetails || detailMode ? undefined : visible}
-        aria-controls={onOpenDetails || detailMode ? undefined : bodyId}
-        onClick={() => {
-          if (onOpenDetails) onOpenDetails()
-          else setExpanded((v) => !v)
-        }}
-        className={cn(
-          'flex items-center gap-3 p-3 flex-1 min-w-0 text-left',
-          !detailMode && 'hover:bg-nomi-ink-05',
-          detailMode && 'cursor-default',
-        )}
-      >
-        <span
-          className={cn(
-            'w-7 h-7 rounded-nomi-sm grid place-items-center shrink-0 overflow-hidden text-body-sm font-semibold',
-            glyphTone === 'logo' && 'bg-nomi-paper border border-nomi-line p-0.5',
-            glyphTone === 'soft' && 'bg-nomi-ink-05 text-nomi-ink-60',
-            glyphTone === 'ink' && 'bg-nomi-ink text-nomi-paper',
-          )}
-          aria-hidden
-        >
-          {glyph}
-        </span>
-        <span className="flex-1 min-w-0">
-          <span className="block text-body-sm font-semibold text-nomi-ink truncate">{name}</span>
-          {/* 副标题常常是一串枚举（「让 Claude Code / Claude Desktop / Codex / Cursor /
-              WorkBuddy 帮…」），一行永远放不下。截成省略号等于把信息丢了而用户还不知道丢了什么
-              （2026-09-17，W-16）——折两行、并把整句挂 title。 */}
-          <span className="block text-caption text-nomi-ink-40 line-clamp-2" title={subtitle}>{subtitle}</span>
-        </span>
-        {badge ? <span className="shrink-0">{badge}</span> : null}
-        {modelStatus ? <ModelStatusMark status={modelStatus} variant="pill" /> : (
-        <span
-          className={cn(
-            'inline-flex items-center gap-1.5 px-2 py-[3px] rounded-full text-micro font-semibold shrink-0',
-            status === 'error'
-              ? 'bg-[var(--workbench-danger-soft)] text-workbench-danger'
-              : 'bg-nomi-ink-10 text-nomi-ink-60',
-          )}
-        >
+      {detailMode ? (
+        <div className="flex flex-1 min-w-0 items-center gap-3 p-3 text-left">
           <span
             className={cn(
-              'w-1.5 h-1.5 rounded-full',
-              status === 'ok' ? 'bg-workbench-success' : status === 'error' ? 'bg-workbench-danger' : 'bg-nomi-ink-30',
+              'size-7 rounded-nomi-sm grid place-items-center shrink-0 overflow-hidden text-body-sm font-semibold',
+              glyphTone === 'logo' && 'bg-nomi-paper border border-nomi-line p-0.5',
+              glyphTone === 'soft' && 'bg-nomi-ink-05 text-nomi-ink-60',
+              glyphTone === 'ink' && 'bg-nomi-ink text-nomi-paper',
             )}
-          />
-          {statusLabel ?? (status === 'ok' ? t('onboardingProviders.modelControls.connected') : t('onboardingProviders.modelControls.pending'))}
-        </span>
-        )}
-        {onOpenDetails ? (
-          <IconChevronRight size={16} stroke={1.8} className="shrink-0 text-nomi-ink-40" />
-        ) : detailMode ? null : (
-          <IconChevronDown
-            size={16}
-            stroke={1.8}
-            className={cn('shrink-0 text-nomi-ink-40 transition-transform duration-150', visible && 'rotate-180')}
-          />
-        )}
-      </button>
+            aria-hidden
+          >
+            {glyph}
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-body-sm font-semibold text-nomi-ink truncate">{name}</span>
+            <span className="block text-caption text-nomi-ink-60 line-clamp-2" title={subtitle}>{subtitle}</span>
+          </span>
+          {badge ? <span className="shrink-0">{badge}</span> : null}
+          {modelStatus ? <ModelStatusMark status={modelStatus} variant="pill" /> : (
+            <span
+              className={cn(
+                'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-micro font-semibold shrink-0',
+                status === 'error'
+                  ? 'bg-workbench-danger-soft text-workbench-danger-ink'
+                  : 'bg-nomi-ink-10 text-nomi-ink-60',
+              )}
+            >
+              <span
+                className={cn(
+                  'w-1.5 h-1.5 rounded-full',
+                  status === 'ok' ? 'bg-workbench-success' : status === 'error' ? 'bg-workbench-danger' : 'bg-nomi-ink-30',
+                )}
+              />
+              {statusLabel ?? (status === 'ok' ? t('onboardingProviders.modelControls.connected') : t('onboardingProviders.modelControls.pending'))}
+            </span>
+          )}
+        </div>
+      ) : (
+        <DesignButton
+          type="button"
+          size="xs"
+          variant="subtle"
+          aria-expanded={onOpenDetails ? undefined : visible}
+          aria-controls={onOpenDetails ? undefined : bodyId}
+          onClick={() => {
+            if (onOpenDetails) onOpenDetails()
+            else setExpanded((v) => !v)
+          }}
+          className="!block !h-auto flex-1 min-w-0 !rounded-none !border-0 !p-3 text-left text-nomi-ink hover:bg-nomi-ink-05 [&_.mantine-Button-inner]:!block [&_.mantine-Button-inner]:!h-auto [&_.mantine-Button-inner]:!w-full [&_.mantine-Button-label]:!block [&_.mantine-Button-label]:!h-auto [&_.mantine-Button-label]:!w-full [&_.mantine-Button-label]:!overflow-visible [&_.mantine-Button-label]:!whitespace-normal"
+        >
+          <span className="flex w-full min-w-0 items-center gap-3 text-left">
+            <span
+              className={cn(
+                'size-7 rounded-nomi-sm grid place-items-center shrink-0 overflow-hidden text-body-sm font-semibold',
+                glyphTone === 'logo' && 'bg-nomi-paper border border-nomi-line p-0.5',
+                glyphTone === 'soft' && 'bg-nomi-ink-05 text-nomi-ink-60',
+                glyphTone === 'ink' && 'bg-nomi-ink text-nomi-paper',
+              )}
+              aria-hidden
+            >
+              {glyph}
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-body-sm font-semibold text-nomi-ink truncate">{name}</span>
+              <span className="block text-caption font-normal text-nomi-ink-60 line-clamp-2" title={subtitle}>{subtitle}</span>
+            </span>
+            {badge ? <span className="shrink-0">{badge}</span> : null}
+            {modelStatus ? <ModelStatusMark status={modelStatus} variant="pill" /> : (
+              <span
+                className={cn(
+                  'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-micro font-semibold shrink-0',
+                  status === 'error'
+                    ? 'bg-workbench-danger-soft text-workbench-danger-ink'
+                    : 'bg-nomi-ink-10 text-nomi-ink-60',
+                )}
+              >
+                <span
+                  className={cn(
+                    'w-1.5 h-1.5 rounded-full',
+                    status === 'ok' ? 'bg-workbench-success' : status === 'error' ? 'bg-workbench-danger' : 'bg-nomi-ink-30',
+                  )}
+                />
+                {statusLabel ?? (status === 'ok' ? t('onboardingProviders.modelControls.connected') : t('onboardingProviders.modelControls.pending'))}
+              </span>
+            )}
+            {onOpenDetails ? (
+              <IconChevronRight size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="shrink-0 text-nomi-ink-60" />
+            ) : (
+              <IconChevronDown
+                size={ICON_TIERS.tool.size}
+                stroke={ICON_TIERS.tool.stroke}
+                className={cn('shrink-0 text-nomi-ink-60 transition-transform duration-nomi-fast ease-nomi-fast', visible && 'rotate-180')}
+              />
+            )}
+          </span>
+        </DesignButton>
+      )}
       {headerAction ? <div className="flex items-center shrink-0 pl-0.5 pr-2">{headerAction}</div> : null}
       </div>
       {visible ? (

@@ -20,6 +20,7 @@ export const ALLOWED_CRAWLER_AGENTS = Object.freeze([
   'ChatGPT-User',
   'PerplexityBot',
   'ClaudeBot',
+  'Claude-SearchBot',
   'Google-Extended',
 ])
 

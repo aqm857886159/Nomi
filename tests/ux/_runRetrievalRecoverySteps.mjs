@@ -180,12 +180,27 @@ export async function recoveryJourney(ctx) {
   page = (await faultOff()) ?? page
   if (ctx.faultOffRestarts) {
     report.landedWithoutClick = true
+    // 重开后记录还是可找回：卡片显示「正在拉取」并自动续查（或已经落地），不是旧红卡。
+    // 截图在断言之前：修前修后各留一张（修前这里是红卡）。
+    const reopened = await expect.poll(async () => (await nodeFact(page, id)).status, { timeout: stationTimeout({ operations: 4 }) }).toMatch(/^(running|success)$/)
+      .then(() => null, (error) => error)
+    await settledShot(`${scenario}-reopened`)
+    if (reopened) throw reopened
+    // 演练里上游这时才出完；真付费的上游自己出。
+    await ctx.upstreamDone?.()
   } else {
     await expect(retrieve()).toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
     getsAtLastClick = gets?.()
     await retrieve().click()
   }
-  await expect.poll(async () => (await nodeFact(page, id)).status, { timeout: stationTimeout({ operations: 8 }) }).toBe('success')
+  // 真付费等上游真出图，和其他付费走查同一档（ctx.landTimeout）；没落地时说清卡停在哪：
+  // running = 还在拉、上游没出完；recoverable = 查询报错停了；error = 显示又和记录分家了。
+  await expect.poll(async () => (await nodeFact(page, id)).status, { timeout: ctx.landTimeout ?? stationTimeout({ operations: 8 }) }).toBe('success')
+    .catch(async (error) => {
+      const fact = await nodeFact(page, id)
+      const why = { running: '还在拉取：上游没出完', recoverable: '查询报错后停了', error: '卡片是红卡：显示和记录又分家了' }[fact.status] ?? '未知'
+      throw new Error(`没落地，卡片停在 ${fact.status}（${why}）：${String(fact.error ?? '').slice(0, 200)}\n${error.message}`)
+    })
   if (gets) expect(gets()).toBeGreaterThan(getsAtLastClick)
   expect(posts()).toBe(postsBefore + 1)
   await expect.poll(() => runOf(projectRoot, runRecordId)?.jobs.at(-1)?.status, { timeout: stationTimeout({ operations: 2 }) }).toBe('ready')

@@ -1,3 +1,4 @@
+import { knownSecretVariants, redactKernel, replaceKnownSecrets } from '../../shared/redaction/redactKernel';
 import { sensitiveRequestHeaderValues } from "../requestPipeline";
 
 /** Public model-discovery diagnostics never contain a credential-bearing URL. */
@@ -51,29 +52,9 @@ export function modelListErrorRedactor(
     const url = new URL(baseUrl);
     secrets.push(...url.searchParams.values(), url.username, url.password);
   } catch { /* The caller reports invalid addresses without echoing them. */ }
-  const variants = new Set<string>();
-  for (const secret of secrets.filter(Boolean)) {
-    let decoded = secret;
-    try { decoded = decodeURIComponent(secret); } catch { /* Already plain text. */ }
-    for (const value of [secret, decoded]) {
-      const encoded = encodeURIComponent(value);
-      variants.add(value);
-      variants.add(encoded);
-      variants.add(encoded.replace(/%[\dA-F]{2}/g, (part) => part.toLowerCase()));
-      variants.add(new URLSearchParams({ value }).toString().slice(6));
-      variants.add(encodeURIComponent(encoded));
-    }
-  }
-  const ordered = [...variants].sort((a, b) => b.length - a.length);
+  const variants = knownSecretVariants(secrets);
   return (message) => {
-    let safe = message;
-    // Remove complete secrets before punctuation/quotes or the length limit can split them.
-    for (const value of ordered) safe = safe.split(value).join("[REDACTED]");
-    // Known values can destroy a URL scheme (e.g. X-Forwarded-Proto:https) or private-part
-    // delimiter. Fail closed so unknown credentials cannot turn into a public URL/path.
-    const urlStructure = /https?:\/\/|[?@#]/gi;
-    if ((safe.match(urlStructure)?.length ?? 0) < (message.match(urlStructure)?.length ?? 0)) return "[REDACTED]";
-    safe = safe.replace(/https?:\/\/[^\s<>"']+/gi, redactDiagnosticUrl);
-    return safe.slice(0, 500);
+    const safe = replaceKnownSecrets(message, variants, "[REDACTED]");
+    return redactKernel(safe, { urls: redactDiagnosticUrl, mask: "[REDACTED]" }).slice(0, 500);
   };
 }
