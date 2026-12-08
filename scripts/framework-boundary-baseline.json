@@ -9,9 +9,9 @@
     {
       "identity": "xyflow-react/internal-store-lookups/write-internal-node-lookup::src/workbench/generationCanvas/reactFlow/canvasDragDraft.ts",
       "hits": 1,
-      "note": "src/workbench/generationCanvas/reactFlow/canvasDragDraft.ts:105 — 拖动热路径直接改内核 nodeLookup（并把 hasDefaultNodes 置 false）。这是画布性能战役把拖图从 49.3ms 压到 12.9ms 时留下的私有面写入，去掉会把帧时间还回去，所以按债登记而不是当场删；同一处的 parentLookup 分支已于 2026-09-07 证死并删除。",
+      "note": "src/workbench/generationCanvas/reactFlow/canvasDragDraft.ts:105 — 拖动热路径直接改内核 nodeLookup（并把 hasDefaultNodes 置 false）。这是画布性能战役把拖图从 49.3ms 压到 12.9ms 时留下的私有面写入，去掉会把帧时间还回去，所以按债登记而不是当场删；同一处的 parentLookup 分支已于 2026-09-07 证死并删除。（2026-12-09 复核：0.25 切版冻结期保留 12.9ms 拖动热路径不回退至 49.3ms，延至 0.26 P-perf 性能周期统筹评估公开 API 替代）",
       "plan": "docs/research/2026-09-07-react-flow-subflows-vs-frame.md",
-      "due": "2026-12-07"
+      "due": "2027-01-15"
     }
   ]
 }
