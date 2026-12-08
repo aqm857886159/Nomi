@@ -5,17 +5,17 @@ import { stationTimeout } from './_station-budget.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
+import { clickOrFail, expect } from './_assert.mjs'
 import { FIXTURE_IMAGE_HANDLE, FIXTURE_IMAGE_MODEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  APPROVAL_CARD, CANVAS_PANEL, COMPOSER_SEND, CREATION_PANEL, DOCUMENT, INTERVENTION_CONFIRM, TOOL_RECEIPT,
+  APPROVAL_CARD, COMPOSER_SEND, CREATION_PANEL, DOCUMENT, TOOL_RECEIPT,
   createRuntimeWalk, hasToolResult,
   openCanvas, readProject, recorded, sendCreation, waitForV4TurnIdle,
   toolNames,
 } from './agent-runtime-walk-support.mjs'
 import { laneDiskSnapshot, laneMessages, laneMessageText, readLaneTranscripts } from './agent-lane-observer.mjs'
 import { residentToolNames } from './agent-runtime-walk-support.mjs'
-import { openStoryboardEditor } from './_creationResourceTree.mjs'
+import { ensureCreationResourceTree, openStoryboardEditor } from './_creationResourceTree.mjs'
 
 const STORY = 'F_INLINE_STORY：清晨，一位创作者来到咖啡馆。她将红色杯子放到白桌正中央，然后坐在窗边整理相机。镜头保持正面中景，自然光照亮杯沿，背景不要多余物件。画面只需要表现拍摄开始前安静的准备时刻。'
 const PLAN_CALL = 'f-inline-plan-1'
@@ -83,29 +83,27 @@ try {
   expect(plannerWire.body.messages.some((message) => message.role === 'user'
     && flattenRequestText({ messages: [message] }).includes(PARENT)),
   'Planning must retain the parent lane context in the provider request').toBe(true)
-  // v4：待批准的提议住在介入槽，确认钮是 [data-v4-control="confirm"]（文案「确认」）。
-  const storyboardApproval = win.locator(`${CREATION_PANEL} ${APPROVAL_CARD}`)
-  const storyboardApprovalProof = await proveProbe(storyboardApproval,
-    'Inline storyboard planning reaches the real Resident approval boundary')
-  await clickOrFail(storyboardApproval.locator(INTERVENTION_CONFIRM),
-    '批准内联分镜规划', { noWaitAfter: true })
-  await expectAbsent(storyboardApproval.locator(INTERVENTION_CONFIRM), {
-    provenBy: storyboardApprovalProof,
-    message: 'The applied storyboard approval is no longer actionable',
-  })
+  // AgentPermissionTiers 拍板：可撤销的本地分镜写入直接执行、不弹审批卡，并保留撤销入口；真正不可逆/付费才停。
+  await expect(win.locator(`${CREATION_PANEL} ${APPROVAL_CARD}`), '可撤销的本地分镜草稿不弹审批卡').toHaveCount(0)
   await recorded(plannerDone.received, 'inline planner result')
   // 方案落成后，用户看得见的那条「有一个分镜方案在这」= 左侧栏的分镜条目。
   // 2026-09-06 v4 接线删掉了 Agent 面板里的分镜收据行（data-agent-storyboard-receipt），
   // 侧栏条目现在是它唯一的可见落点，也是进分镜页那条路的入口。
+  await ensureCreationResourceTree(win, '展开左栏文稿树查看新建的分镜方案')
   await expect(win.locator('[data-storyboard-id]').first()).toBeVisible()
   await expect(win.locator('[data-workspace-mode="creation"]')).toBeVisible()
+  let fDesignId
   await expect.poll(async () => {
     const payload = (await readProject(win, projectId)).payload
-    return payload.storyboardDesignsByDocumentId?.[payload.activeDocumentId]?.[0]?.plan?.title
+    const designs = payload.storyboardDesignsByDocumentId?.[payload.activeDocumentId] ?? []
+    const found = designs.find((d) => (d?.title || d?.plan?.title || '').trim() === 'F镜头')
+    fDesignId = found?.id
+    return (found?.title || found?.plan?.title || '').trim()
   },
-    { timeout: 30_000 }).toBe('F镜头')
+    { timeout: stationTimeout() }).toBe('F镜头')
   const draft = (await readProject(win, projectId)).payload
-  expect(draft.storyboardDesignsByDocumentId?.[draft.activeDocumentId]?.[0]?.committed).toBe(false)
+  const fDesign = (draft.storyboardDesignsByDocumentId?.[draft.activeDocumentId] ?? []).find((d) => d.id === fDesignId)
+  expect(fDesign?.committed).toBe(false)
   expect(draft.generationCanvas.nodes).toHaveLength(0)
   expect(walk.fixture.images).toHaveLength(0)
   await expect.poll(() => readLaneTranscripts(projectRoot).some((session) => laneMessages(session)
@@ -120,26 +118,24 @@ try {
     settledBy: win.locator(CREATION_PANEL).getByText('F_PLAN_DONE：请先审阅，再落到画布。', { exact: true }) })
   const planReceipt = win.locator(`${CREATION_PANEL} ${TOOL_RECEIPT}`).last()
   await expect(planReceipt, 'Saving an uncommitted storyboard must not claim canvas cards were created')
-    .toContainText('保存分镜方案')
-  await expect(planReceipt).toContainText('更新分镜方案中的镜头安排')
+    .toContainText('起草镜头卡')
+  await expect(planReceipt).toContainText('起草或修改镜头卡，本身不生成')
   await expect(planReceipt).not.toContainText('把镜头卡写入当前画布')
   await walk.snap('inline-plan-awaits-human')
 
   // v5 执行面：没有「确认落画布」——进分镜页，footer「生成未生成的 N 镜」按需 materialize + 批量。
   // 入口是侧栏那条分镜条目（onClick 直接 setWorkspaceMode('storyboard')，DocumentListSidebar.tsx:110-114）。
-  await openStoryboardEditor(win, { pick: 'first' }, '从侧栏分镜条目进入分镜页')
+  await openStoryboardEditor(win, fDesignId ?? { pick: 'last' }, '从侧栏分镜条目进入分镜页')
   await expect(win.getByRole('textbox', { name: '方案标题', exact: true })).toHaveValue('F镜头')
-  const beforeJudge = laneDiskSnapshot(projectRoot)
-  const judge = walk.fixture.expectText({
-    label: 'batch completion invokes the actual image judge',
-    match: (body) => flattenRequestText(body).includes('资深影视分镜审片'),
-    reply: { type: 'text', text: JSON.stringify({
-      reason: 'F_VERIFY_LOW：杯子偏到画面边缘。', scores: { identity: 5, composition: 1 },
-    }) },
-  })
+  const beforeBatch = laneDiskSnapshot(projectRoot)
   // 点之前零生图：规划/保存分镜方案都不许偷偷调生图供应商。
   expect(walk.fixture.images).toHaveLength(0)
   await clickOrFail(win.locator('[data-storyboard-batch="true"]'), '生成未生成的镜头')
+  // confirmStoryboardPlanBatch（spendConfirm.ts:270）每一批都先出勾选清单卡，确认前零节点、零生图。
+  const batchDialog = win.locator('[data-spend-confirm-dialog]').first()
+  await expect(batchDialog).toBeVisible({ timeout: stationTimeout({ operations: 1 }) })
+  expect(walk.fixture.images).toHaveLength(0)
+  await clickOrFail(batchDialog.locator('[data-spend-confirm-action="confirm"]'), '确认生成这 1 项', { noWaitAfter: true })
   // materialize 是免费副作用：节点先建，再派发这一镜。
   await expect.poll(async () => (await readProject(win, projectId)).payload.generationCanvas.nodes.length,
     { timeout: 30_000 }).toBe(1)
@@ -152,22 +148,14 @@ try {
   // 若中间弹卡而不点，请求永远发不出去——下面生图供应商收到恰好 1 单就是证据。
   await expect.poll(() => walk.fixture.images.length, { timeout: stationTimeout({ operations: 2 }) }).toBe(1)
   await walk.snap('batch-generation-started')
-  const judgeWire = await recorded(judge.received, 'real renderer image-judge request')
+  // 2026-09-26 拍板（batchPlanPreview.ts:317）：手动批量完成只花生成的钱，不再自动调文本模型审片。
   await openCanvas(win)
-  expect(toolNames(judgeWire.body)).toEqual([])
-  const imageParts = judgeWire.body.messages.flatMap((message) => Array.isArray(message.content) ? message.content : [])
-    .filter((part) => part.type === 'image_url')
-  expect(imageParts).toHaveLength(1)
-  expect(imageParts[0].image_url.url).toMatch(/^data:image\//)
   await expect(win.locator(`[data-node-id="${shot.id}"][data-status="success"]`)).toBeVisible({ timeout: 30_000 })
-  const deviation = win.locator(`${CANVAS_PANEL} [data-reconcile-deviation-card="true"]`)
-  await expect(deviation).toContainText('F_VERIFY_LOW')
-  await expect(deviation.locator('[data-reconcile-ai-fix="true"]')).toBeVisible()
   await expect.poll(async () => (await readProject(win, projectId)).payload.generationCanvas.nodes[0].result?.url,
     { timeout: 30_000 }).toBeTruthy()
   expect(walk.fixture.images).toHaveLength(1)
-  expect(laneDiskSnapshot(projectRoot), 'Ephemeral image judging must not touch project or local working contexts').toEqual(beforeJudge)
-  await walk.snap('real-judge-reports-shot-deviation')
+  expect(laneDiskSnapshot(projectRoot), 'Manual storyboard batch must not alter lane transcripts').toEqual(beforeBatch)
+  await walk.snap('batch-generation-succeeded')
 
   const beforeProduction = laneDiskSnapshot(projectRoot)
   let runDir
@@ -238,12 +226,12 @@ try {
   expect(laneDiskSnapshot(projectRoot), 'Direction and script tasks must not touch project or local working contexts').toEqual(beforeProduction)
   expect(flattenRequestText(directionWire.body)).not.toContain('F_PLAN_DONE')
   expect(flattenRequestText(scriptWire.body)).not.toContain('F_VERIFY_LOW')
-  expect(walk.fixture.requests).toHaveLength(6)
+  expect(walk.fixture.requests).toHaveLength(5)
   walk.fixture.assertClean()
   await walk.snap('script-artifact-awaits-human-review')
   walk.report.runId = run.runId
   walk.report.verified = ['inline-planner-parent-thread', 'plan-review-before-canvas-write',
-    'real-image-batch-and-ephemeral-judge', 'public-production-directions', 'human-direction-choice-and-script-artifact']
+    'real-image-batch-confirmation', 'public-production-directions', 'human-direction-choice-and-script-artifact']
 } catch (error) {
   failure = error
   process.exitCode = 1

@@ -16,7 +16,7 @@ const EMITTED_CODES = [
   'project_not_open', 'canvas_node_missing', 'node_generation_in_flight', 'node_needs_reconcile', 'asset_hosting_denied',
   'asset_hosting_consent_required', 'canvas_consent_failed', 'model_not_selected', 'local_model_on_card', 'director_preview_blocked',
   'reference_required', 'reference_combination_invalid', 'prompt_required', 'anchor_not_frozen', 'upstream_not_ready', 'reference_cycle',
-  'provider_rejected', 'provider_not_reached', 'canvas_consent_withdrawn', 'renderer_unavailable', 'canvas_landing_failed',
+  'provider_rejected', 'provider_not_reached', 'generation_reference_scope_changed', 'canvas_consent_withdrawn', 'renderer_unavailable', 'canvas_landing_failed',
   'canvas_not_consented', 'canvas_hand_over_failed',
 ] as const
 

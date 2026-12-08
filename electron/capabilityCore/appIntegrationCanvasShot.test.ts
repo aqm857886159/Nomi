@@ -660,3 +660,46 @@ it('in-flight refusal then restart: the accepted original task is handed to obse
   expect(runOf(restarted.repository, 'original-before-restart')?.status).toBe('completed')
   expect(h.vendor.executes.length + restarted.vendor.executes.length).toBe(1)
 })
+
+it('reference-upload window: user editing node prompt beforeSend aborts before vendor POST, while Nomi-owned status/revision writes pass', async () => {
+  let revision = 3
+  let prompt = 'sea boat'
+  let status = 'idle'
+  const readProject = () => ({
+    id: PROJECT,
+    immutableProjectUuid: 'uuid-1',
+    projectGeneration: 1,
+    revision,
+    payload: {
+      generationCanvas: {
+        nodes: [{ id: 'node-scope', kind: 'image', prompt, status, meta: { modelKey: 'img-model', modelVendor: 'acme' } }],
+        edges: [],
+      },
+    },
+  }) as never
+
+  let mutateBeforeSend: () => void = () => undefined
+  const h = setup({
+    readProject,
+    transport: {
+      networkTransport: 'app-fetch',
+      execute: async (payload, execOptions) => {
+        mutateBeforeSend()
+        await execOptions?.beforeSend?.()
+        h.vendor.executes.push(structuredClone(payload) as never)
+        return h.vendor.answer(h.vendor.executes.length)
+      },
+      fetchResult: async (payload) => ({ result: h.vendor.poll(String(payload.taskId), 1) }),
+    },
+  })
+
+  // Case 1: Nomi-owned revision and status changes pass beforeSend
+  mutateBeforeSend = () => { revision = 9; status = 'running' }
+  await expect(h.submit('node-scope', 'run-nomi-write')).resolves.toMatchObject({ status: 'succeeded' })
+  expect(h.vendor.executes).toHaveLength(1)
+
+  // Case 2: user prompt edit during upload window aborts with generation_reference_scope_changed
+  mutateBeforeSend = () => { prompt = 'sea boat edited during upload' }
+  await expect(h.submit('node-scope', 'run-user-edit')).rejects.toMatchObject({ code: 'generation_reference_scope_changed' })
+  expect(h.vendor.executes).toHaveLength(1)
+})

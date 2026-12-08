@@ -14,6 +14,7 @@ import { ASK_USER_VERB_NAME } from '../shared/agentCapabilities/askUser.js';
 import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts.js';
 import { isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
 import { LANE_APPROVAL_NOTE_TYPE, type LaneApprovalNote, type LaneThinkingLevel } from '../shared/agentLane/laneContracts.js';
+import { laneToolFailureOf } from '../shared/agentLane/laneToolFailureEnvelope.js';
 import type { createLaneApprovalGate } from './laneApprovalGate.js';
 import { appendLaneContinuation, laneContinuationText } from './laneContinuation.mjs';
 import {
@@ -55,6 +56,21 @@ const PART_TYPE_BY_EVENT: Readonly<Record<string, string>> = {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function toolResultText(content: ReadonlyArray<{ type: string; text?: string }>): string {
+  return content.map((part) => (part.type === 'text' ? (part.text ?? '') : '')).join('');
+}
+
+function toolCallArgsInTranscript(entries: ReturnType<LaneSession['activeTranscript']>, toolCallId: string): unknown {
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const entry = entries[index];
+    if (!entry || entry.type !== 'message' || entry.message.role !== 'assistant') continue;
+    for (const block of entry.message.content) {
+      if (block.type === 'toolCall' && block.id === toolCallId) return block.arguments;
+    }
+  }
+  return undefined;
 }
 
 export function createLaneHostDrive(deps: {
@@ -175,6 +191,7 @@ export function createLaneHostDrive(deps: {
       toolName,
       args,
       () => options.toolLifecycle?.prepare({ toolCallId, toolName, args }, preflightSignal),
+      toolCallId,
     );
     if (rejected !== undefined) return { block: true, reason: rejected };
 
@@ -391,7 +408,22 @@ export function createLaneHostDrive(deps: {
       if (event.message.role === 'assistant') {
         trace.onAssistantMessageEnd(runId, event.message);
       }
-      const entryId = await session.appendMessage(event.message);
+      let persistedMessage: AgentMessage = event.message;
+      if (event.message.role === 'toolResult' && event.message.isError && !laneToolFailureOf(event.message.details)) {
+        const failure = toolInput.failureOf({
+          toolName: event.message.toolName,
+          toolCallId: event.message.toolCallId,
+          args: toolCallArgsInTranscript(session.activeTranscript(), event.message.toolCallId),
+          text: toolResultText(event.message.content),
+        });
+        if (failure) {
+          persistedMessage = {
+            ...event.message,
+            details: { ...(isRecord(event.message.details) ? event.message.details : {}), failure } as unknown as JsonValue,
+          };
+        }
+      }
+      const entryId = await session.appendMessage(persistedMessage);
       entryIdByMessage.set(event.message as object, entryId);
       const persisted = session.getEntry(entryId);
       if (persisted) history.append(persisted);

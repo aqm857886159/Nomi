@@ -47,6 +47,7 @@ export function setupCanvasShots(options: {
   submitIdempotency?: boolean;
   /** 摇渲染层（交给观察者的那一笔收尾了）。缺省 = 接住；抛错 = 没有窗口 / 渲染层没接住。 */
   notifySettled?: (notice: CanvasShotSettledNotice) => Promise<unknown>;
+  readProject?: () => WorkspaceProjectRecordV2 | null;
 } = {}) {
   const root = options.root ?? fs.mkdtempSync(path.join(os.tmpdir(), "nomi-canvas-shot-"));
   const imagePath = path.join(root, "assets", "out.png");
@@ -59,7 +60,11 @@ export function setupCanvasShots(options: {
     poll: (taskId) => ({ id: taskId, kind: "text_to_image", status: "succeeded", assets: [asset], raw: {} }),
   };
   const transport: CanvasTransport = {
-    execute: async (payload) => { vendor.executes.push(structuredClone(payload) as CanvasTestVendor["executes"][number]); return vendor.answer(vendor.executes.length); },
+    execute: async (payload, execOptions) => {
+      await execOptions?.beforeSend?.();
+      vendor.executes.push(structuredClone(payload) as CanvasTestVendor["executes"][number]);
+      return vendor.answer(vendor.executes.length);
+    },
     fetchResult: async (payload) => { vendor.fetches.push(String(payload.taskId)); return { result: vendor.poll(String(payload.taskId), vendor.fetches.length) }; },
   };
   const repository = options.repository ?? createProductionRunRepository({ projectDirResolver: (id) => (id === CANVAS_TEST_PROJECT ? root : null), ...(options.now ? { now: options.now } : {}) });
@@ -79,7 +84,7 @@ export function setupCanvasShots(options: {
   const settled: CanvasShotSettledNotice[] = [];
   const runs = createCanvasShotRuns({
     service,
-    readProject: () => ({ id: CANVAS_TEST_PROJECT, immutableProjectUuid: "uuid-1", projectGeneration: 1, revision: 3 }) as unknown as WorkspaceProjectRecordV2,
+    readProject: options.readProject ?? (() => ({ id: CANVAS_TEST_PROJECT, immutableProjectUuid: "uuid-1", projectGeneration: 1, revision: 3 }) as unknown as WorkspaceProjectRecordV2),
     resolveProjectRoot: () => root,
     receipts,
     providers: () => providers,
