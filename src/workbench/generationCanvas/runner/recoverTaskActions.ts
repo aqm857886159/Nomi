@@ -342,14 +342,15 @@ export async function landObservedCanvasRun(notice: CanvasShotSettledNotice): Pr
 /**
  * 回到可找回面板：画布任务（不是制作 Run）在错误卡上显示「已提交、没取回」那一类时，主按钮「去重新取回」走这里。
  * 只有节点记着这次运行的 taskId 才回得去（免费续查靠它无状态重建查询）；没有就返回 false，调用方退回原动作。
+ * 翻的是这次运行的记录（失败 → 可找回），显示从记录算：重启后的自动续查按号写「正在拉取」时，卡片不会翻回旧红卡。
  * 错误原话留着：可找回面板照样给出服务商原话 / 技术详情。
  */
 export function reopenRecoverableNode(nodeId: string): boolean {
   const id = String(nodeId || '').trim()
   const store = useGenerationCanvasStore.getState()
-  const node = store.nodes.find((item) => item.id === id)
-  if (!node || !String(node.runs?.[0]?.taskId || '').trim()) return false
-  store.setNodeStatus(id, 'recoverable', node.error)
+  const run = store.nodes.find((item) => item.id === id)?.runs?.[0]
+  if (!run || !String(run.taskId || '').trim()) return false
+  store.applyRunOutcome(id, { kind: 'retrieval-reopened', runId: run.id })
   return true
 }
 

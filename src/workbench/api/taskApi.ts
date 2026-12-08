@@ -8,7 +8,7 @@ import { describeOpaqueFailure } from '../observability/opaqueFailure'
 import { trackNodeSubmit } from '../generationCanvas/runner/nodeSubmitInFlight'
 import { tryConsumeFirstGenerationTelemetry } from '../onboarding/onboardingState'
 import { stripVendorErrorMarker } from '../../../electron/shared/generationFailureWire'
-import type { CanvasResendDecidePayload, CanvasResendDecision } from '../../../electron/shared/canvas/canvasResendDecide'
+import type { CanvasOpenRunEntry, CanvasResendDecidePayload, CanvasResendDecision } from '../../../electron/shared/canvas/canvasResendDecide'
 import type { TaskResultLayer } from '../../../electron/shared/contracts/taskResultLayer'
 
 export type TaskKind =
@@ -441,7 +441,7 @@ export async function runWorkbenchTextTaskStream(
 }
 
 /** Occupancy belongs to the host, including after a new renderer record was refused. */
-export async function canvasOpenRuns(input: { projectId: string; nodeId?: string }): Promise<Array<{ runId: string; jobId?: string; reason: 'in_flight' | 'needs_reconcile'; hasTaskId: boolean; nodeId: string }>> {
+export async function canvasOpenRuns(input: { projectId: string; nodeId?: string }): Promise<CanvasOpenRunEntry[]> {
   const query = requireDesktopRuntime('canvas reconciliation').tasks.canvasOpenRuns
   if (!query) throw new Error('Canvas reconciliation is unavailable')
   return query(input)

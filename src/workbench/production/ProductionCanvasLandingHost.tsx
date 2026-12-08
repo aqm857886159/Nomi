@@ -65,7 +65,7 @@ export function ProductionCanvasLandingHost({ projectId }: { projectId: string |
     const unsubscribe = subscribeProjectOpened(project => {
       void canvasOpenRuns({ projectId: project.binding.projectId }).then(open => {
         if (disposed || !isProjectExecutionContextCurrent(project)) return
-        synchronizeCanvasOpenRuns(open)
+        synchronizeCanvasOpenRuns(project.binding.projectId, open)
         void resumeRecoverableProjectTasks(project, { openRuns: open })
       }).catch(error => {
         logRendererWarn('canvas-open-runs-recovery-failed', { projectId: project.binding.projectId }, error)
