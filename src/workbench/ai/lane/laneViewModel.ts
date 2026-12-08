@@ -351,6 +351,7 @@ export function laneViewModel(projection: LaneProjection, labels: LaneViewModelL
   }
   /** 这一回合挂着的技能（来自开启这一回合的那条用户消息）。缺席 = 这一轮没挂技能。 */
   const skillOfTurn = new Map<number, string>()
+  let turnId: string | undefined
   let turn = 0
   let identity: string | undefined
   const push = (item: V4FlowItem): void => { turnOf.push(turn); items.push({ ...item, ...(identity ? { identity } : {}) }) }
@@ -370,16 +371,17 @@ export function laneViewModel(projection: LaneProjection, labels: LaneViewModelL
     if (part.kind === 'error') {
       push(part.recovered
         ? { kind: 'error', reason: labels.assistantRecovered, recovered: true, raw: part.text }
-        : { kind: 'error', reason: labels.assistantFailure(part.text, { transient: part.transient, fault: part.fault }), raw: part.text,
+        : { kind: 'error', ...(turnId ? { turnId } : {}), reason: labels.assistantFailure(part.text, { transient: part.transient, fault: part.fault }), raw: part.text,
           ...(part.transient ? { transient: true } : {}), ...(part.fault ? { fault: part.fault } : {}) })
       continue
     }
     if (part.kind === 'task') {
-      push({ kind: 'task', task: taskCardFor(part, labels) })
+      push({ kind: 'task', task: taskCardFor(part, labels), ...(part.facts?.status === 'failed' ? { productionRunId: part.productionRunId, turnId } : {}) })
       continue
     }
     if (part.kind === 'user') {
       // 用户说话 = 新回合开始。这是转录里唯一硬的回合分界（模型一轮回复内部没有分界可言）。
+      turnId = part.entryId
       turn += 1
       // 名字只从 `labels.skillLabel`（技能库的 `skillDisplayTitle`）来。快照的 `name` 是主进程按 SKILL.md
       // 记下的**标识**、与 key 同值——把它当名字印，composer 上挂的「分镜规划」发出去就成了

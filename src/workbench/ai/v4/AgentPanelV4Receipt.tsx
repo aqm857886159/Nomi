@@ -1,3 +1,9 @@
+import { describeSurfaceFailure } from '../../observability/classifyError'
+import { ErrorDetailsDisclosure } from '../../observability/ErrorDetailsDisclosure'
+import { WorkbenchButton } from '../../../design/actions'
+import { openModelSettingsHome } from '../../../ui/onboarding/apimartConnectRoute'
+import { openFeedbackFor } from '../../../ui/community/FeedbackButton'
+import type { NomiProblemIdentity } from '../../../../electron/shared/observability/errorTaxonomy'
 // Agent 面板 v4 · 积木 ③ 一行收据（AI Elements Tool）
 //
 // 定稿 Vocabulary 板 ③：一行 28px = 对象 icon + 动作名 + 摘要 + 右侧状态。
@@ -11,8 +17,8 @@ import { AgentPanelV4Markdown } from './AgentPanelV4Markdown'
 import { V4Row, V4Shimmer } from './AgentPanelV4Row'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
-import { ActionIcon, IconAlertTriangle, IconCheck, IconChevronRight, ToolStatusIcon } from './AgentPanelV4Icons'
-import type { ToolReceipt, V4FlowItem } from './agentPanelV4Types'
+import { ActionIcon, IconCheck, IconChevronRight, ToolStatusIcon } from './AgentPanelV4Icons'
+import { TaskFailureContext, type ToolReceipt, type V4FlowItem } from './agentPanelV4Types'
 
 // The base :root :focus-visible selector is more specific than a utility class.
 // Only these summaries use the requested full accent; keyboard focus stays native.
@@ -245,39 +251,58 @@ export function V4Process({ label, segments, running, elapsed, failed, retryNote
 }
 
 /**
- * 失败行下方的一句话原因 + 一个动作（`.errbar`）。付费任务必须标「未扣费」。
+ * 失败行下方的一句话原因 + 一个动作（`.errbar`）。
  * 它跟着收据或任务卡走，不是独立积木。
  */
-export function V4ErrorBar({ reason, action, onAction, feedbackLabel, onFeedback }: {
+export function V4ErrorBar({ reason, raw = reason, transient, localizedReason, identity, action, onAction, onFeedback }: {
   reason: string
+  raw?: string
+  transient?: boolean
+  localizedReason?: string
+  identity?: NomiProblemIdentity
   action?: string
   onAction?: () => void
-  /**
-   * 「反馈」那一颗（2026-09-15）。**刻意做成第二个可选 prop，而不是把 `action` 改成数组**：
-   * 这一行同时被 #789（停止/复制/重试回执）和 tool-face v2 改着，把 `{kind:'error'}` 的形状
-   * 从 `action?: string` 拓成动作数组会让三条 lane 在同几行上撞车，而收益只是少一个 prop。
-   * 两颗都没接时这一行和以前逐字一样（画出来的钮必须接得上宿主 —— #789 立的那条规矩）。
-   */
-  feedbackLabel?: string
-  onFeedback?: () => void
+  onFeedback?: (problem: NomiProblemIdentity, summary: string) => void
 }): JSX.Element {
+  const { t } = useTranslation()
+  const task = React.useContext(TaskFailureContext)
+  const report = describeSurfaceFailure(task?.missingReason ? '' : raw, transient)
+  const problem = identity ?? report.identity
+  const summary = task?.missingReason ? t('agentPanelV4.errorTaskFailed') : localizedReason || t('agentPanelV4.errorTurnFailed', { reason: report.reason })
+  const settings = ['switch-model', 'switch-same-capability', 'open-model-access', 'fix-model-kind'].includes(report.primary)
+  let recover = onAction
+  let actionLabel = action || t('agentPanelV4.retry')
+  if (task?.missingReason) {
+    recover = () => { window.dispatchEvent(new CustomEvent('nomi-open-task-center')) }
+    actionLabel = t('generationCommon.observability.action.viewTask.main')
+  } else if (settings) {
+    recover = openModelSettingsHome
+    actionLabel = t('agentPanelV4.errorOpenSettings')
+  }
+  const feedback = () => {
+    const sendFeedback = onFeedback ?? task?.onFeedback
+    if (sendFeedback) sendFeedback(problem, summary)
+    else {
+      const request = { surface: 'agent' as const, stage: 'generation' as const, summary, errorKind: problem.code, problem }
+      openFeedbackFor(request)
+    }
+  }
   return (
-    <div
-      className="flex flex-wrap items-center gap-2 rounded-nomi-sm bg-nomi-danger-soft px-2.5 py-1.5 text-caption text-nomi-danger"
-      data-v4-block="errorbar"
-    >
-      <IconAlertTriangle size={13} aria-hidden="true" />
-      <AgentPanelV4Markdown text={reason} />
-      {action ? (
-        <button type="button" className="font-medium text-nomi-ink-80" onClick={onAction}>
-          {action}
-        </button>
-      ) : null}
-      {feedbackLabel && onFeedback ? (
-        <button type="button" data-v4-feedback className="font-medium text-nomi-ink-80" onClick={onFeedback}>
-          {feedbackLabel}
-        </button>
-      ) : null}
+    <div className="min-w-0 space-y-2 rounded-nomi-sm border border-nomi-danger-edge bg-nomi-danger-soft px-3 py-2 text-caption [overflow-wrap:anywhere]" data-v4-block="errorbar">
+      <p className="m-0 font-medium text-nomi-danger-ink">{summary}</p>
+      <p className="m-0 text-nomi-ink-80">{task?.missingReason ? t('agentPanelV4.errorTaskHint') : report.hint}</p>
+      <ErrorDetailsDisclosure
+        raw={task?.missingReason ? raw : report.raw}
+        primary={
+          <WorkbenchButton size="sm" variant="primary" className="border-0 bg-workbench-danger text-nomi-paper hover:bg-workbench-danger-soft" onClick={recover ?? feedback}>
+            {recover ? actionLabel : t('generationCommon.error.feedback')}
+          </WorkbenchButton>
+        }
+      >
+        {recover && <WorkbenchButton size="sm" className="h-auto border-0 bg-transparent p-0 text-caption text-nomi-ink-60" data-v4-feedback onClick={feedback}>
+          {t('generationCommon.error.feedback')}
+        </WorkbenchButton>}
+      </ErrorDetailsDisclosure>
     </div>
   )
 }

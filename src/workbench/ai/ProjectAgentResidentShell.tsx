@@ -31,6 +31,8 @@ import { focusEditorAtEnd, requestResidentComposerFocus, useResidentComposerFocu
 import { TimelineAgentReceiptEffect } from './resident/TimelineAgentReceiptEffect'
 import { useTimelinePlanPreview } from './resident/timelineAgentSurface'
 import type { ResidentSurface } from './resident/residentShellDisplay'
+import { projectDomainProblem } from '../../../electron/shared/observability/errorTaxonomy'
+import { V4ErrorBar } from './v4/AgentPanelV4Receipt'
 import { AgentPanelV4Panel, type V4InterventionHandlers } from './v4/AgentPanelV4Panel'
 import { planConfirmDecision } from './v4/agentPanelV4Intervention'
 import { laneClient } from './lane/laneClient'
@@ -427,11 +429,11 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
    * 填进 composer 而不是直接重发：重试要花钱，该由用户按下发送。
    */
   const recoverFromFailure = React.useCallback((index: number) => {
-    const item = data.flow[index]
-    const hint = item?.kind === 'error' ? item.action : undefined
+    const previousUser = flow.slice(0, index).reverse().find(row => row.kind === 'user')
     actions.clearError()
-    setDraft(hint || t('agentResident.editPlanPrompt'))
-  }, [actions, data.flow, setDraft, t])
+    setDraft(previousUser?.kind === 'user' ? previousUser.text : t('agentResident.editPlanPrompt'))
+    requestResidentComposerFocus()
+  }, [actions, flow, setDraft, t])
 
   const submit = React.useCallback((choice: 'primary' | 'secondary' = 'primary') => {
     const text = draft.trim()
@@ -535,8 +537,11 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       {referenceError ? <div role="alert" className="px-3 py-1 text-caption text-workbench-danger">{referenceError}</div> : null}
       {panelError ? (
         <div className="shrink-0 px-3 pt-1 text-micro text-workbench-danger" role="alert" data-agent-error="true">
-          <span>{panelError}</span>
-          {connectionFailure && !connectionFailure.ok ? <button type="button" className="ml-2 underline" onClick={() => { void actions.reconnect() }}>{t('agentPanelV4.reconnect')}</button> : null}
+          <V4ErrorBar reason={panelError} localizedReason={connectionError || undefined}
+            raw={connectionFailure && !connectionFailure.ok ? connectionFailure.code : panelError}
+            identity={connectionFailure && !connectionFailure.ok ? projectDomainProblem('lane', connectionFailure.code) : undefined}
+            action={connectionError ? t('agentPanelV4.reconnect') : t('agentPanelV4.retry')}
+            onAction={connectionError ? () => { void actions.reconnect() } : () => { actions.clearError(); requestResidentComposerFocus() }} />
         </div>
       ) : null}
       <AgentPanelV4Panel
@@ -591,12 +596,15 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           // 反馈这一侧不再翻一次码，也不做第六张码表（src/ui/community/feedbackSummary.ts）。
           // 项目身份在**点下去那一刻**由唯一签发口给出（withProjectAction），不是去读「当前项目」——
           // 主进程侧那种读法 2026-09-17 起已清零。没有打开项目时就不带（清单里写明轨迹缺席的 why）。
-          onFeedback: (_index, reason) => {
+          onFeedback: (_index, reason, problem, turnId) => {
             const request = {
               intent: 'problem' as const,
               surface: 'agent' as const,
               stage: 'generation' as const,
               summary: reason,
+              errorKind: problem.code,
+              problem,
+              turnId,
               laneName: data.snapshot.active.lane,
             }
             withProjectAction(

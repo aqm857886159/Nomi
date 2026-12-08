@@ -39,8 +39,9 @@ import { IconArrowDown, IconDots } from '@tabler/icons-react'
 import type { V4QuestionReply } from './agentPanelV4Question'
 import { useV4Labels } from './agentPanelV4Labels'
 import type { ResidentSurface } from '../resident/residentShellDisplay'
-import type {
-  ContextUsage,
+import {
+  TaskFailureContext,
+  type ContextUsage,
   InterventionData,
   PermissionTier,
   QueueRowData,
@@ -61,7 +62,7 @@ export type V4FlowHandlers = Readonly<{
   onUndoTask?: (index: number) => void
   onErrorAction?: (index: number) => void
   /** 失败行上的「反馈」。宿主接了才画那颗钮（#789 的规矩：画出来的必须接得上）。 */
-  onFeedback?: (index: number, reason: string) => void
+  onFeedback?: (index: number, reason: string, problem: import('../../../../electron/shared/observability/errorTaxonomy').NomiProblemIdentity, turnId?: string) => void
 }>
 
 export type V4InterventionHandlers = Readonly<{
@@ -201,14 +202,21 @@ function V4FlowRowImpl({
     <V4FlowRow key={position} item={detail.item} index={detail.index} darkMode={darkMode} handlers={handlers} />
   ))}</V4Process>
   if (item.kind === 'task') {
+    const missingReason = item.task.status === 'failed' && !item.task.error && Boolean(item.productionRunId)
+    const task = missingReason ? { ...item.task, error: item.productionRunId } : item.task
     return (
-      <V4TaskCard
-        task={item.task}
-        labels={labels.task}
-        onAdopt={handlers?.onAdoptCandidate ? (tag, candidateIndex) => handlers.onAdoptCandidate?.(at, tag, candidateIndex) : undefined}
-        onUndo={() => handlers?.onUndoTask?.(at)}
-        onErrorAction={() => handlers?.onErrorAction?.(at)}
-      />
+      <TaskFailureContext.Provider value={{
+        missingReason,
+        onFeedback: handlers?.onFeedback ? (problem, summary) => handlers.onFeedback?.(at, summary, problem, item.turnId) : undefined,
+      }}>
+        <V4TaskCard
+          task={task}
+          labels={labels.task}
+          onAdopt={handlers?.onAdoptCandidate ? (tag, candidateIndex) => handlers.onAdoptCandidate?.(at, tag, candidateIndex) : undefined}
+          onUndo={handlers?.onUndoTask ? () => handlers.onUndoTask?.(at) : undefined}
+          onErrorAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at) : undefined}
+        />
+      </TaskFailureContext.Provider>
     )
   }
   if (item.recovered) {
@@ -217,10 +225,12 @@ function V4FlowRowImpl({
   return (
     <V4ErrorBar
       reason={item.reason}
+      raw={item.raw}
+      transient={item.transient}
+      localizedReason={item.fault ? item.reason : undefined}
       action={item.action}
-      onAction={() => handlers?.onErrorAction?.(at)}
-      feedbackLabel={labels.assistant.feedback}
-      onFeedback={handlers?.onFeedback ? () => handlers.onFeedback?.(at, item.reason) : undefined}
+      onAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at) : undefined}
+      onFeedback={handlers?.onFeedback ? (problem, summary) => handlers.onFeedback?.(at, summary, problem, item.turnId) : undefined}
     />
   )
 }

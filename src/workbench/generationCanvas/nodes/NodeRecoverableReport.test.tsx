@@ -15,10 +15,10 @@ const RETRIEVAL_FAILURE =
   `:: Provider request failed (HTTP 503) at relay GET https://relay.example/api/v3/contents/generations/tasks/cgt-1: ${UPSTREAM}`
 
 describe('NodeRecoverableReport', () => {
-  it('shows the last retrieval failure as the provider message, with copy + technical details', () => {
+  it('keeps retrieval evidence in the collapsed disclosure, with a copy action', () => {
     const markup = renderToStaticMarkup(<NodeRecoverableReport node={{ runs: [], error: RETRIEVAL_FAILURE }} onRecover={() => {}} onDismiss={() => {}} />)
-    expect(markup).toContain(i18n.t('generationCommon.error.providerMessage'))
-    expect(markup).toContain('无可用渠道')
+    expect(markup).toContain('aria-expanded="false"')
+    expect(markup).not.toContain(UPSTREAM)
     expect(markup).toContain(i18n.t('generationCommon.error.copyDetails'))
     expect(markup).toContain(i18n.t('generationCommon.error.technicalDetails'))
   })

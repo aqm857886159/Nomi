@@ -68,14 +68,14 @@ function createHost(initial: ProseMirrorNode): TestHost {
 // —— 假模型：替换的是桌面桥（模型那一头），渲染层的 getTextBrain / 流式任务 / 项目签发全是真代码 ————
 type FakeRequest = { prompt: string; signalAborted: () => boolean; reply(text: string): void; fail(message: string): void }
 
-function installFakeDesktop(options: { brain?: { vendor: string; modelKey: string } | null } = {}) {
+function installFakeDesktop(options: { preferredUnavailable?: boolean; brain?: { vendor: string; modelKey: string } | null } = {}) {
   const requests: FakeRequest[] = []
   const cancelled: string[] = []
   const listeners = new Map<string, (event: unknown) => void>()
   let waiting: { count: number; resolve: () => void } | null = null
   const desktop = {
     promptLibrary: {
-      textBrain: async () => ({ ok: true, brain: options.brain === undefined ? { vendor: 'fake-vendor', modelKey: 'fake-model' } : options.brain }),
+      textBrain: async () => ({ ok: true, preferredUnavailable: options.preferredUnavailable, brain: options.brain === undefined ? { vendor: 'fake-vendor', modelKey: 'fake-model' } : options.brain }),
     },
     tasks: {
       runTextStream: async (payload: { streamId: string; request: { prompt: string } }) => {
@@ -344,7 +344,8 @@ describe('选中文字 → AI 编辑：就地出结果', () => {
     request.fail('Test network blocked: models.example.com')
     await host.until(() => getRewriteSession(host.state)?.status === 'failed')
     const session = getRewriteSession(host.state)!
-    expect(session.failure).toContain('Test network blocked')
+    expect(session.failureRaw).toBe('Test network blocked: models.example.com')
+    expect(session.failure).not.toContain('Test network blocked')
     expect(session.result).toBeNull()
     expect(host.state.doc.toJSON()).toEqual(before)
     // 界面上这句话：中文「没改成：原因」，英文 Could not edit: reason
@@ -354,6 +355,7 @@ describe('选中文字 → AI 编辑：就地出结果', () => {
     expect(translate('en')('creationAi.rewrite.failed', { reason: 'x' })).toBe('Could not edit: x')
     // ↻ 之后仍从同一段原文出发
     controller.retry()
+    expect(controller.session()?.failureRaw).toBeNull()
     const retry = await fake.request(2)
     expect(retry.prompt).toContain(P2)
   })
@@ -371,15 +373,18 @@ describe('选中文字 → AI 编辑：就地出结果', () => {
     await host.until(() => getRewriteSession(host.state)?.status === 'failed')
     const failure = getRewriteSession(host.state)!.failure!
     expect(failure).not.toContain('NOMI_VENDOR_ERR_B64')
-    expect(failure).toBe('（HTTP 429）Too many requests, slow down')
+    expect(failure).not.toContain('Too many requests')
+    expect(getRewriteSession(host.state)?.failureRaw).toBe(marked)
   })
 
-  it('没有可用文本模型：不发请求，写清原因，原文不变', async () => {
-    fake = installFakeDesktop({ brain: null })
+  it.each([false, true])('本地文本模型不可用（严格选择失效：%s）：保留原文与原因，不制造上游详情', async preferredUnavailable => {
+    fake = installFakeDesktop({ brain: null, preferredUnavailable })
     openOnSecondParagraph()
     controller.submit(REQUIREMENT)
     await host.until(() => getRewriteSession(host.state)?.status === 'failed')
-    expect(getRewriteSession(host.state)?.failure).toBe(i18n.t('creationAi.rewrite.noTextModel'))
+    expect(getRewriteSession(host.state)?.failureRaw).toBeNull()
+    if (preferredUnavailable) expect(getRewriteSession(host.state)?.failure).toBeTruthy()
+    else expect(getRewriteSession(host.state)?.failure).toBe(i18n.t('creationAi.rewrite.noTextModel'))
     expect(fake.requests).toHaveLength(0)
     expect(host.text()).toBe([P1, P2, P3].join('\n'))
   })
@@ -389,6 +394,7 @@ describe('选中文字 → AI 编辑：就地出结果', () => {
     openOnSecondParagraph()
     controller.submit(REQUIREMENT)
     await host.until(() => getRewriteSession(host.state)?.status === 'failed')
+    expect(getRewriteSession(host.state)?.failureRaw).toBeNull()
     expect(getRewriteSession(host.state)?.failure).toBe(i18n.t('creationAi.rewrite.noProject'))
     expect(fake.requests).toHaveLength(0)
   })
@@ -399,6 +405,7 @@ describe('选中文字 → AI 编辑：就地出结果', () => {
     const request = await fake.request(1)
     request.reply(`“${P2}”`)
     await host.until(() => getRewriteSession(host.state)?.status === 'failed')
+    expect(getRewriteSession(host.state)?.failureRaw).toBeNull()
     expect(getRewriteSession(host.state)?.failure).toBe(i18n.t('creationAi.rewrite.unchanged'))
   })
 

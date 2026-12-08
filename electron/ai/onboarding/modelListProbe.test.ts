@@ -72,10 +72,10 @@ describe("model discovery failures are actionable across candidate routes", () =
     const result = await probe();
     expect(result).toMatchObject({ ok: false, failureKind: "unsupported", statuses: [404, 404] });
     expect(result).toMatchObject({ error: expect.stringContaining("HTTP 404") });
-    expect(result).toMatchObject({ error: expect.stringContaining("Next:") });
+    expect(result).not.toMatchObject({ error: expect.stringContaining("Next:") });
   });
 
-  it("explains an HTTP-200 business failure with its body and repair action", async () => {
+  it("explains an HTTP-200 business failure with its status and technical evidence", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response(200, {
       success: false,
       error: { code: "invalid_api_key", message: "key rejected" },
@@ -83,7 +83,7 @@ describe("model discovery failures are actionable across candidate routes", () =
     const result = await probe("https://gateway.test/v1");
     expect(result).toMatchObject({ ok: false, status: 200, failureKind: "auth" });
     expect(result).toMatchObject({ error: expect.stringContaining("key rejected") });
-    expect(result).toMatchObject({ error: expect.stringContaining("Next:") });
+    expect(result).not.toMatchObject({ error: expect.stringContaining("Next:") });
   });
 
   it("recognizes HTML as invalid_response but keeps trying the compatible route", async () => {

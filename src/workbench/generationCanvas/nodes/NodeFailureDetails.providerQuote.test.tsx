@@ -1,6 +1,12 @@
 // 「服务商原话」那一行（ProviderMessageNote）的两个读者——失败卡 NodeErrorReport、可找回面板 NodeRecoverableReport——
 // 只看分类器给没给 providerMessage，不自己判来源。本机网络失败（服务商没回话）两处都不许出现那一行；服务商真回了话照旧出现。
 // 2026-10-27 用户拍板：docs/engineering/direction-checks/2026-10-27-vendor-quote-provenance.md
+import { createReactTestRenderer } from '../../ai/v4/testReactRenderer'
+import { V4FlowRow } from '../../ai/v4/AgentPanelV4Panel'
+import { TechnicalDetailsBlock } from '../../observability/ErrorDetailsDisclosure'
+import { decideProblem } from '../../../../electron/shared/observability/errorTaxonomy'
+import { readGenerationFailureEvidence } from '../../../../electron/shared/generationFailureDetect'
+import { narrateFailureText } from '../../observability/narrate'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 
@@ -64,9 +70,76 @@ describe('「服务商原话」只在服务商真回了话时出现（两个读�
       it(`${lang} · ${reader}：服务商回了话（HTTP 503）照旧出现原话`, async () => {
         await i18n.changeLanguage(lang)
         const markup = render(vendorFailure)
-        expect(markup).toContain(i18n.t('generationCommon.error.providerMessage'))
-        expect(markup).toContain('无可用渠道')
+        expect(markup).not.toContain(SAID)
+        const expanded = renderToStaticMarkup(<TechnicalDetailsBlock raw={vendorFailure} quote={SAID} />)
+        expect(expanded).toContain(i18n.t('generationCommon.error.providerMessage'))
+        expect(expanded).toContain(SAID)
       })
     }
   }
+})
+
+describe('T2 · error copy and disclosure', () => {
+  it('keeps a failed production run actionable when only its ID survived', () => {
+    const markup = renderToStaticMarkup(<V4FlowRow darkMode={false} item={{
+      kind: 'task', productionRunId: 'run-without-provider-error',
+      task: { title: 'Task', action: 'video', status: 'failed' },
+    }} />)
+    expect(markup).toContain(i18n.t('agentPanelV4.errorTaskHint'))
+    expect(markup).toContain(i18n.t('generationCommon.observability.action.viewTask.main'))
+    expect(markup).toContain('aria-expanded="false"')
+    expect(markup).not.toContain('run-without-provider-error')
+  })
+
+  it('routes the retry and reports the classified identity for the failed row', () => {
+    const retry = vi.fn()
+    const feedback = vi.fn()
+    const buttons: Array<Record<string, unknown>> = []
+    const renderer = createReactTestRenderer({ createInstance(type, props) {
+      if (type === 'button') buttons.push(props)
+      return { props }
+    } })
+    try {
+      renderer.render(<V4FlowRow index={4} item={{ kind: 'error', reason: '', raw: 'ECONNRESET', transient: true, turnId: 'failed-input' }}
+        handlers={{ onErrorAction: retry, onFeedback: feedback }} darkMode={false} />)
+      const press = (button: Record<string, unknown> | undefined) => {
+        expect(typeof button?.onClick).toBe('function')
+        if (typeof button?.onClick === 'function') button.onClick({ stopPropagation() {} })
+      }
+      press(buttons.find(button => renderToStaticMarkup(<>{button.children as React.ReactNode}</>) === i18n.t('agentPanelV4.retry')))
+      expect(retry).toHaveBeenCalledWith(4)
+      press(buttons.find(button => button['data-v4-feedback']))
+      expect(feedback).toHaveBeenCalledWith(4, expect.any(String), { class: 'network', code: 'generation.network' }, 'failed-input')
+    } finally {
+      renderer.close()
+    }
+  })
+
+  it.each(['zh-CN', 'en'])('%s keeps the reason, recovery hint and original evidence', async (lang) => {
+    await i18n.changeLanguage(lang)
+    const problem = decideProblem(readGenerationFailureEvidence({ message: vendorFailure, locale: lang === 'en' ? 'en' : 'zh-CN' }))
+    const markup = renderToStaticMarkup(<V4FlowRow item={{ kind: 'error', reason: 'untrusted message', raw: vendorFailure }} darkMode={false} />)
+    expect(markup).toContain(narrateFailureText(problem.reason))
+    expect(markup).toContain(narrateFailureText(problem.hint))
+    expect(markup).toContain('aria-expanded="false"')
+    expect(markup).not.toContain('untrusted message')
+    const host: Array<{ type: string; props: Record<string, unknown> }> = []
+    const renderer = createReactTestRenderer({ createInstance(type, props) {
+      const node = { type, props }
+      host.push(node)
+      return node
+    } })
+    try {
+      renderer.render(<V4FlowRow item={{ kind: 'error', reason: '', raw: vendorFailure }} darkMode={false} />)
+      expect(host.some(node => node.type === 'pre')).toBe(false)
+      const toggle = host.find(node => node.type === 'button' && node.props['aria-expanded'] === false)
+      const click = toggle?.props.onClick
+      expect(typeof click).toBe('function')
+      if (typeof click === 'function') click({ stopPropagation() {} })
+      renderer.render(<V4FlowRow item={{ kind: 'error', reason: '', raw: vendorFailure }} darkMode={false} />)
+      await vi.waitFor(() => expect(renderToStaticMarkup(<>{host.find(node => node.type === 'pre')?.props.children as React.ReactNode}</>)).toContain(SAID))
+    } finally {
+      renderer.close()
+    }
+  })
 })

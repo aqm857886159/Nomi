@@ -10,7 +10,8 @@ import { TEXT_BUTTON_PRESS } from '../../../../design/motion'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../../design/tooltip'
 import { cn } from '../../../../utils/cn'
 import { sampleFinalResolution } from '../../../../../electron/shared/videoCapabilities/sampleMode'
-import { classifyGenerationError } from '../../../observability/classifyError'
+import { describeSurfaceFailure } from '../../../observability/classifyError'
+import { SurfaceFailure } from '../../../observability/ErrorDetailsDisclosure'
 import { useGenerationFeedbackClockValue } from '../../../observability/useGenerationFeedback'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { sampleExpiry, sampleRowOf, type SampleExpiry, type SampleFacts, type SampleRowFacts } from '../../model/sampleFacts'
@@ -42,11 +43,19 @@ function SampleRowBody({ node, facts, onFeedback, flowWidth, readOnly, onSpace }
   const inFlow = flowWidth !== undefined
   const { t } = useTranslation()
   const { sample, run } = facts
+  const [actionError, setActionError] = React.useState('')
+  const reportActionError = (message: string) => {
+    setActionError(message)
+    const report = describeSurfaceFailure(message)
+    onFeedback(`${report.reason} ${report.hint}`)
+  }
+  const failure = run?.phase === 'failed' && !actionError ? run.error : actionError
   const spec = sample.archetype.sampleOf.spec
   const resolution = sampleFinalResolution(spec)
   // 每秒按同一格时钟算一次，只在小标要换字 / 换色时重渲。
   const expiryKey = useGenerationFeedbackClockValue((now) => JSON.stringify(sampleExpiry(sample.createdAt, spec.ttlHours, now, sample.remoteExpiresAt)))
   const expiry = React.useMemo(() => JSON.parse(expiryKey) as SampleExpiry | null, [expiryKey])
+  React.useEffect(() => { setActionError('') }, [node.id, node.status, sample.draftTaskId, run?.phase])
   const expired = expiry?.kind === 'expired'
   const hidden = useNodeOutsideRowsHidden() && !inFlow
   const busy = node.status === 'queued' || node.status === 'running'
@@ -82,26 +91,23 @@ function SampleRowBody({ node, facts, onFeedback, flowWidth, readOnly, onSpace }
             {t('generationCommon.sample.finalInFlight')}
           </span>
         ) : readOnly ? null : expired ? (
-          onSampleRow ? <RedraftButton node={node} onFeedback={onFeedback} /> : null
+          onSampleRow ? <RedraftButton node={node} onFeedback={reportActionError} /> : null
         ) : (
-          <MakeFinalButton node={node} sample={sample} resolution={resolution} disabled={busy} onFeedback={onFeedback}
+          <MakeFinalButton node={node} sample={sample} resolution={resolution} disabled={busy} onFeedback={reportActionError}
             onDeclined={() => rowRef.current?.querySelector<HTMLButtonElement>('[data-sample-make-final]')?.focus({ preventScroll: true })} />
         )}
       </div>
-      {run?.phase === 'failed' && !expired ? (
-        <p data-sample-final-failure="" role="status" className="m-0 flex gap-1.5 text-caption leading-[18px] text-nomi-danger-ink">
+      {failure && (!expired || actionError) ? (
+        <div data-sample-final-failure="" role="status" className="m-0 flex gap-1.5 text-caption leading-[18px] text-nomi-danger-ink">
           <IconAlertCircle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="mt-0.5 shrink-0" aria-hidden />
-          <span className="min-w-0 [overflow-wrap:anywhere]">{t('generationCommon.sample.failed', { reason: failureReason(run.error) })}</span>
-        </p>
+          <SurfaceFailure raw={failure} title={reason => t('generationCommon.sample.failed', { reason })} />
+        </div>
       ) : null}
     </div>
   )
 }
 
-/** 失败目录按种类给的那句原因（和失败卡、任务中心同一个入口），去掉句末标点再嵌进「出高清没成：…。」。 */
-function failureReason(error: string): string {
-  return classifyGenerationError(error).reason.replace(/[。.!！]+$/u, '')
-}
+
 
 /** 剩多久三档各自的整键（不拼键：死键门岗按 satisfies 验每一格，复数后缀交给 i18next）。 */
 const EXPIRY_LABEL_KEY = {
