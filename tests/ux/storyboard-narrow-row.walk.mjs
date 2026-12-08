@@ -11,15 +11,16 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //   ② 左栏收起 → 行回宽档、零越界；
 //   ③ 占位文字必须待在它自己的盒子里（样张成因②：零高度浮动伪元素）；
 //   ④ 窄档省下的宽度真的回到了内容列。
-import { stationTimeout } from './_station-budget.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { buildWalkCatalog } from './_world.mjs'
-import { clickOrFail, expectVisible, screenshotSettled } from './_assert.mjs'
+import { clickOrFail, expect, expectVisible, screenshotSettled } from './_assert.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
+import { collapseAgentPanel, ensureAgentPanelOpen } from './_shell.mjs'
+import { uiTextWith } from './full-walk/invariants.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const outDir = process.env.NARROW_ROW_WALK_OUT || path.join(repoRoot, '.tmp', 'storyboard-narrow-row')
@@ -158,17 +159,17 @@ async function measureRow(label) {
 }
 
 /**
- * 把「文稿」抽屉切到指定状态（10-08 外壳重设计：原「创作内容」列开关删了，文稿树进左栏「文稿」抽屉；按下态 = 开着）。
- * 所以「找不到 expand」= 已经展开了，不是出错。等它先出现，别在渲染完成前就问它在不在。
+ * 窄/宽档切换（10-08 外壳重设计后，左栏「文稿」抽屉是浮层，不压窄编辑器）：
+ * 在 1100x720 最小窗下，右侧停靠 Agent 面板展开时行宽 < 740（进窄档），收起后行宽 >= 740（回宽档）。
  */
-async function setSidebar(state) {
-  await win.locator('[data-shell-rail-item="docs"]').first()
-    .waitFor({ state: 'visible', timeout: stationTimeout() })
-  const toggle = win.locator(`[data-shell-rail-item="docs"][aria-pressed="${state === 'expand' ? 'false' : 'true'}"]`)
-  if (await toggle.isVisible().catch(() => false)) await toggle.click()
-  await win.waitForTimeout(500)
-  const wrong = win.locator(`[data-shell-rail-item="docs"][aria-pressed="${state === 'expand' ? 'false' : 'true'}"]`)
-  if (await wrong.isVisible().catch(() => false)) failures.push(`「文稿」抽屉没有切到 ${state}（左栏「文稿」钮的按下态没变）`)
+async function setAgentPanelDockState(state) {
+  if (state === 'expand') {
+    await ensureAgentPanelOpen(win, '展开 Agent 面板进入窄档', { form: 'dock' })
+    await expect(row()).toHaveAttribute('data-storyboard-row-density', 'narrow')
+  } else {
+    await collapseAgentPanel(win, '收起 Agent 面板回到宽档')
+    await expect(row()).toHaveAttribute('data-storyboard-row-density', 'wide')
+  }
 }
 
 async function openEditor(locale) {
@@ -181,6 +182,12 @@ async function openEditor(locale) {
     },
   })
   win = appInstance.win
+  const browserWindow = await appInstance.app.browserWindow(win)
+  await browserWindow.evaluate((windowRef) => {
+    windowRef.setContentSize(1100, 720)
+    windowRef.center()
+  })
+  await win.setViewportSize({ width: 1100, height: 720 })
   const card = win.locator('[data-project-card]', { hasText: '窄档走查' }).first()
   if (await card.isVisible().catch(() => false)) {
     await card.hover()
@@ -189,20 +196,12 @@ async function openEditor(locale) {
     else await card.dblclick()
   }
   await clickOrFail(win.getByRole('button', { name: /^(创作|Create)$/ }), '切到创作页')
-  await setSidebar('expand')
   await openStoryboardEditor(win, designId, '选中走查分镜')
-  // 侧栏点一行方案通常直接就进编辑器；某些态下还要再点一次「打开分镜 / 再次编辑」。
-  // 两条路都要能走通：先给编辑器一段真实的渲染时间（问得太早会把「还没画出来」当成「这条路不通」），
-  // 真等不到才去找那颗按钮——**两条都不通就报红**，不静默跳过。
-  const appeared = await editor().waitFor({ state: 'visible', timeout: stationTimeout() }).then(() => true).catch(() => false)
-  if (!appeared) {
-    await clickOrFail(win.getByRole('button', { name: /打开分镜|再次编辑|Open storyboard|Edit again/ }).first(), '打开分镜页')
-  }
   await expectVisible(editor(), '分镜编辑器未渲染')
   await expectVisible(row(), '第一镜未渲染')
-  // 证明真的在这一语言的现场：这两句是同一块（批量条提示行）里只有那一种语言才有的说法。
+  // 证明真的在这一语言的现场：校验第 1 镜生成钮的无障碍名（两种语言各一句，随现役 i18n 词典走）。
   await expectVisible(
-    editor().getByText(locale === 'en' ? 'Generate reference cards to lock looks first' : '先生成参考卡锁住长相', { exact: false }).first(),
+    row().getByRole('button', { name: uiTextWith(locale, 'storyboardEditor.frame.generateAria', { index: 1 }), exact: true }),
     `界面没有切到 ${locale}——这一轮拍出来的不是这门语言的证据`,
   )
 }
@@ -220,17 +219,17 @@ try {
     await openEditor(locale)
     const tag = locale === 'zh-CN' ? 'zh' : 'en'
 
-    // ── 左栏展开：窄档 ──
-    await setSidebar('expand')
-    const narrow = await measureRow(`${tag}-左栏展开`)
+    // ── 停靠面板展开：窄档 ──
+    await setAgentPanelDockState('expand')
+    const narrow = await measureRow(`${tag}-停靠面板展开`)
     await snap(`${tag}-sidebar-open-narrow.png`)
-    if (narrow.density !== 'narrow') failures.push(`${tag}：左栏展开时行没有进窄档（density=${narrow.density}，行宽 ${narrow.rowWidth}）`)
+    if (narrow.density !== 'narrow') failures.push(`${tag}：停靠面板展开时行没有进窄档（density=${narrow.density}，行宽 ${narrow.rowWidth}）`)
 
-    // ── 左栏收起：宽档 ──
-    await setSidebar('collapse')
-    const wide = await measureRow(`${tag}-左栏收起`)
+    // ── 停靠面板收起：宽档 ──
+    await setAgentPanelDockState('collapse')
+    const wide = await measureRow(`${tag}-停靠面板收起`)
     await snap(`${tag}-sidebar-collapsed-wide.png`)
-    if (wide.density !== 'wide') failures.push(`${tag}：左栏收起时行没有回宽档（density=${wide.density}，行宽 ${wide.rowWidth}）`)
+    if (wide.density !== 'wide') failures.push(`${tag}：停靠面板收起时行没有回宽档（density=${wide.density}，行宽 ${wide.rowWidth}）`)
     /** 窄档的视觉列整只按 176/240 缩：省下的宽度要真的回到内容列（同一行宽下比反事实）。 */
     const saved = (wide.visualColumnWidth ?? 0) - (narrow.visualColumnWidth ?? 0)
     if (saved < 30) failures.push(`${tag}：窄档视觉列只省下 ${saved}px（宽 ${wide.visualColumnWidth} / 窄 ${narrow.visualColumnWidth}）`)

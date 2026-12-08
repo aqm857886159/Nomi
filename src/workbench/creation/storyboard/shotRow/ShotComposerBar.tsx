@@ -38,12 +38,15 @@ type Props = {
    * 这一镜正在跑。忙态同时是**闸**：`disabled` 让第二下点不进去（2026-09-11 用户实测连点三下 = 排队三次）。
    */
   generating?: boolean
+  /** 必填槽缺失等前置阻断：生成钮置灰并带说明，不放任退化出站。 */
+  generateDisabled?: boolean
+  generateDisabledReason?: string | undefined
   /** 已生成/已锁定时替代主按钮的那枚状态标签文案。 */
   statusTag?: string | null
 }
 
 export default function ShotComposerBar({
-  shot, modelOptions, aspect, onChangeAspect, onUpdate, onGenerate, generating = false, statusTag,
+  shot, modelOptions, aspect, onChangeAspect, onUpdate, onGenerate, generating = false, generateDisabled = false, generateDisabledReason, statusTag,
 }: Props): JSX.Element {
   const { t } = useTranslation()
   const isImageShot = shotTypeOf(shot) === 'image'
@@ -110,6 +113,8 @@ export default function ShotComposerBar({
           send: !statusTag && onGenerate ? {
             label: t('storyboardEditor.frame.generate'),
             busy: generating,
+            disabled: generateDisabled,
+            ...(generateDisabled && generateDisabledReason ? { title: generateDisabledReason } : {}),
             onClick: onGenerate,
             ariaLabel: t('storyboardEditor.frame.generateAria', { index: shot.index }),
             attrs: { 'data-storyboard-generate-state': generating ? 'busy' : 'idle' },
