@@ -13,11 +13,12 @@ import React, { type JSX } from 'react'
 import { MODEL_ACCESS_ENTRY } from '../../../electron/shared/contracts/modelAccessCapabilities'
 import { useTranslation } from 'react-i18next'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
-import { IconServerBolt, IconPlugConnected, IconCircleCheck, IconAlertTriangle, IconPhoto, IconMovie, IconRefresh, IconExternalLink, IconTrash, IconChevronRight } from '@tabler/icons-react'
+import { IconPlugConnected, IconCircleCheck, IconAlertTriangle, IconPhoto, IconMovie, IconRefresh, IconExternalLink, IconTrash, IconChevronRight } from '@tabler/icons-react'
+import { VENDOR_LOGOS } from '../../assets/vendor-logos'
 import { cn } from '../../utils/cn'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { notify } from '../notificationPolicy'
-import { confirmDialog, DecisionBar } from '../../design'
+import { confirmDialog, DecisionBar, DesignButton, DesignTextInput, ICON_TIERS, VendorLogoImage } from '../../design'
 import { FoldableModelCard } from './FoldableModelCard'
 import { ComfyuiWorkflowImportPanel } from './ComfyuiWorkflowImportPanel'
 import { ComfyuiPresetSection } from './ComfyuiPresetSection'
@@ -222,11 +223,14 @@ export function ComfyuiLocalCard({ vendorKey, instanceName, enabled, baseUrl, mo
             cancelAddressEditing()
           }}
         >
-          <input
-            value={addrDraft} onChange={(e) => setAddrDraft(e.target.value)} spellCheck={false}
+          <DesignTextInput
+            size="xs"
+            value={addrDraft}
+            onChange={(e) => setAddrDraft(e.target.value)}
+            spellCheck={false}
             aria-label={t('onboardingProviders.comfyLocal.addressLabelCloud')}
             autoFocus
-            className="min-w-[10rem] flex-[1_1_10rem] h-8 px-2 rounded-nomi-sm border border-nomi-line bg-nomi-paper text-caption font-mono text-nomi-ink focus:border-nomi-ink-40 outline-none"
+            className="min-w-[10rem] flex-[1_1_10rem] [&_input]:font-mono"
           />
           <DecisionBar
             inline
@@ -239,7 +243,9 @@ export function ComfyuiLocalCard({ vendorKey, instanceName, enabled, baseUrl, mo
       ) : (
         <>
           <code className="flex-1 text-caption font-mono text-nomi-ink bg-nomi-ink-05 rounded-nomi-sm px-2 py-1.5 truncate">{shownAddr}</code>
-          <button type="button" onClick={() => { setAddrDraft(shownAddr); setEditing(true) }} className="h-8 px-2 text-caption text-nomi-ink-60 hover:text-nomi-accent">{t('onboardingProviders.comfyLocal.editAddressShort')}</button>
+          <DesignButton type="button" size="xs" variant="subtle" onClick={() => { setAddrDraft(shownAddr); setEditing(true) }}>
+            {t('onboardingProviders.comfyLocal.editAddressShort')}
+          </DesignButton>
         </>
       )}
     </div>
@@ -260,8 +266,8 @@ export function ComfyuiLocalCard({ vendorKey, instanceName, enabled, baseUrl, mo
     {workflowPage}
     <FoldableModelCard
       dataAccessEntry={`${MODEL_ACCESS_ENTRY.comfyuiPreset} ${MODEL_ACCESS_ENTRY.comfyuiWorkflowImport} ${MODEL_ACCESS_ENTRY.comfyuiMultiInstance}`}
-      glyph={<IconServerBolt size={16} stroke={1.6} />}
-      glyphTone="ink"
+      glyph={<VendorLogoImage src={VENDOR_LOGOS.comfyui} className="size-full" />}
+      glyphTone="logo"
       name={translateModelDisplayText(instanceName || t('onboardingProviders.comfyLocal.cardName'))}
       subtitle={t('onboardingProviders.comfyLocal.cloudSubtitle')}
       status={cardStatus}
@@ -270,7 +276,7 @@ export function ComfyuiLocalCard({ vendorKey, instanceName, enabled, baseUrl, mo
       onOpenDetails={onOpenDetails}
       detailMode={detailMode}
     >
-      {feedback?.owner === key ? <p role={feedback.error ? 'alert' : 'status'} className={cn('text-caption leading-relaxed', feedback.error ? 'text-workbench-danger' : 'text-nomi-ink-60')}>{feedback.message}</p> : null}
+      {feedback?.owner === key ? <p role={feedback.error ? 'alert' : 'status'} className={cn('text-caption leading-4', feedback.error ? 'text-workbench-danger-ink' : 'text-nomi-ink-60')}>{feedback.message}</p> : null}
       {!enabled ? (
         <>
           {addrRow}
@@ -279,19 +285,31 @@ export function ComfyuiLocalCard({ vendorKey, instanceName, enabled, baseUrl, mo
             onImported={onChanged}
             onVerificationRequested={onVerificationRequested}
           />
-          <div className="text-micro text-nomi-ink-30 leading-relaxed">
+          <div className="text-micro text-nomi-ink-40 leading-4">
             {t('onboardingProviders.comfyLocal.defaultLocalPrefix')} <code className="font-mono">127.0.0.1:8188</code>{t('onboardingProviders.comfyLocal.cloudAddressHint')}
           </div>
-          <button
-            type="button" onClick={handleEnable} disabled={busy || checking}
-            className={cn('w-full h-9 rounded-nomi-sm bg-nomi-ink text-nomi-paper text-body-sm font-semibold',
-              'inline-flex items-center justify-center gap-1.5 hover:bg-nomi-accent disabled:opacity-50')}
+          <DesignButton
+            type="button"
+            size="sm"
+            variant="filled"
+            onClick={handleEnable}
+            loading={checking}
+            disabled={busy || checking}
+            className="w-full"
+            leftSection={<IconPlugConnected size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />}
           >
-            <IconPlugConnected size={15} stroke={1.8} />{checking ? t('onboardingProviders.comfyLocal.checkingButton') : t('onboardingProviders.comfyLocal.enableButton')}
-          </button>
-          <button type="button" onClick={() => window.open('https://github.com/comfyanonymous/ComfyUI', '_blank', 'noopener')} className="self-start inline-flex items-center gap-1 text-micro text-nomi-ink-30 hover:text-nomi-accent">
-            {t('onboardingProviders.comfyLocal.installHintCloud')}<IconExternalLink size={12} stroke={1.6} />
-          </button>
+            {checking ? t('onboardingProviders.comfyLocal.checkingButton') : t('onboardingProviders.comfyLocal.enableButton')}
+          </DesignButton>
+          <DesignButton
+            type="button"
+            size="xs"
+            variant="subtle"
+            onClick={() => window.open('https://github.com/comfyanonymous/ComfyUI', '_blank', 'noopener')}
+            className="self-start text-micro text-nomi-ink-60 hover:text-nomi-accent"
+            rightSection={<IconExternalLink size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />}
+          >
+            {t('onboardingProviders.comfyLocal.installHintCloud')}
+          </DesignButton>
         </>
       ) : (
         <>
@@ -393,28 +411,54 @@ export function ComfyuiLocalCard({ vendorKey, instanceName, enabled, baseUrl, mo
           />
 
           {/* 整页的常规入口：没有工作流可点的那一行时（比如只剩内置文生图），这里也进得去改地址/加机器。 */}
-          <button
+          <DesignButton
             type="button"
+            size="xs"
+            variant="default"
             onClick={() => setWorkflowPageKey('')}
-            className={cn('self-start inline-flex items-center gap-1.5 h-8 px-3 rounded-nomi-sm border border-nomi-line',
-              'text-caption text-nomi-ink-60 hover:text-nomi-accent hover:border-nomi-ink-30')}
+            className="self-start"
+            rightSection={<IconChevronRight size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />}
           >
-            {t('comfyuiWorkflowPage.open')}<IconChevronRight size={13} stroke={1.8} />
-          </button>
+            {t('comfyuiWorkflowPage.open')}
+          </DesignButton>
 
           {addrRow}
 
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={() => void probe()} disabled={checking} className="inline-flex items-center gap-1 h-8 px-2.5 text-caption text-nomi-ink-60 rounded-nomi-sm border border-nomi-line hover:border-nomi-ink-30 hover:text-nomi-accent disabled:opacity-50">
-              <IconRefresh size={13} stroke={1.7} className={checking ? 'animate-spin' : undefined} />{checking ? t('onboardingProviders.comfyLocal.checkingInline') : t('onboardingProviders.comfyLocal.recheck')}
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <DesignButton
+              type="button"
+              size="xs"
+              variant="default"
+              onClick={() => void probe()}
+              loading={checking}
+              disabled={checking}
+              leftSection={<IconRefresh size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />}
+            >
+              {checking ? t('onboardingProviders.comfyLocal.checkingInline') : t('onboardingProviders.comfyLocal.recheck')}
+            </DesignButton>
             <span className="flex-1" />
-            <button type="button" onClick={handleDisable} disabled={busy} className="text-caption text-nomi-ink-40 hover:text-workbench-danger disabled:opacity-50">{t('onboardingProviders.comfyLocal.disable')}</button>
+            <DesignButton
+              type="button"
+              size="xs"
+              variant="subtle"
+              onClick={handleDisable}
+              disabled={busy}
+              className="text-nomi-ink-60 hover:text-workbench-danger-ink"
+            >
+              {t('onboardingProviders.comfyLocal.disable')}
+            </DesignButton>
             {/* 多实例：自己加的那几台可以整台移除；第一台是种子（只能停用，不给删——删了种子会被重种回来） */}
             {!isFirstInstance ? (
-              <button type="button" onClick={handleRemoveInstance} disabled={busy} className="text-caption text-nomi-ink-40 hover:text-workbench-danger disabled:opacity-50">
+              <DesignButton
+                type="button"
+                size="xs"
+                variant="subtle"
+                onClick={handleRemoveInstance}
+                disabled={busy}
+                className="text-nomi-ink-60 hover:text-workbench-danger-ink"
+              >
                 {t('onboardingProviders.comfyInstance.remove')}
-              </button>
+              </DesignButton>
             ) : null}
           </div>
         </>

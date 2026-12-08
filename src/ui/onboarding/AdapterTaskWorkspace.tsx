@@ -2,7 +2,7 @@ import React, { type JSX } from 'react'
 import { IconAlertTriangle, IconCheck, IconChevronRight, IconPlayerStop } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import type { DesktopHttpCertificationRun } from '../../desktop/onboardingBridgeTypes'
-import { IconActionButton, NomiLoadingMark } from '../../design'
+import { DesignButton, ICON_TIERS, IconActionButton, NomiLoadingMark } from '../../design'
 import { cn } from '../../utils/cn'
 import { AdapterVerificationScreen } from './AdapterVerificationScreen'
 import { adapterRunProgress, isAdapterRunTerminal } from './adapterVerificationViewModel'
@@ -10,8 +10,8 @@ import { ModelSettingsPageHeader } from './ModelSettingsWorkspacePages'
 
 function taskIcon(run: DesktopHttpCertificationRun): JSX.Element {
   if (!isAdapterRunTerminal(run.stage)) return <NomiLoadingMark size={16} />
-  if (run.stage === 'completed') return <IconCheck size={16} stroke={1.8} aria-hidden="true" />
-  return <IconAlertTriangle size={16} stroke={1.8} aria-hidden="true" />
+  if (run.stage === 'completed') return <IconCheck size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden="true" />
+  return <IconAlertTriangle size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden="true" />
 }
 
 export function AdapterTaskList({
@@ -28,7 +28,7 @@ export function AdapterTaskList({
 
   return (
     <section className="border-y border-nomi-line bg-nomi-ink-05 px-3 py-2" data-adapter-task-list>
-      <div className="mb-1 px-1 text-micro font-semibold text-nomi-ink-40">
+      <div className="mb-1 px-1 text-micro font-semibold text-nomi-ink-60">
         {t('onboardingProviders.workspace.tasks')}
       </div>
       <div className="divide-y divide-nomi-line">
@@ -37,43 +37,48 @@ export function AdapterTaskList({
           const terminal = isAdapterRunTerminal(run.stage)
           return (
             <div key={run.id} className="flex min-h-11 items-center gap-1">
-              <button
+              <DesignButton
                 type="button"
+                size="xs"
+                variant="subtle"
                 onClick={() => onOpen(run)}
-                className="group flex min-w-0 flex-1 items-center gap-2 rounded-nomi-sm px-1 py-1.5 text-left hover:bg-nomi-paper"
+                className="group !block !h-auto min-w-0 flex-1 !rounded-nomi-sm !border-0 !px-1 !py-1.5 text-left hover:bg-nomi-paper [&_.mantine-Button-inner]:!block [&_.mantine-Button-inner]:!h-auto [&_.mantine-Button-inner]:!w-full [&_.mantine-Button-label]:!block [&_.mantine-Button-label]:!h-auto [&_.mantine-Button-label]:!w-full [&_.mantine-Button-label]:!overflow-visible [&_.mantine-Button-label]:!whitespace-normal"
                 aria-label={t('onboardingProviders.workspace.openTask', { name: run.vendorName })}
               >
-                <span
-                  className={cn(
-                    'grid size-7 shrink-0 place-items-center rounded-full',
-                    terminal
-                      ? run.stage === 'completed'
-                        ? 'bg-workbench-success-soft text-workbench-success'
-                        : run.stage === 'partial'
-                          ? 'bg-[color-mix(in_oklch,var(--nomi-warning)_12%,var(--nomi-paper))] text-[color:var(--nomi-warning)]'
-                          : 'bg-[var(--workbench-danger-soft)] text-workbench-danger'
-                      : 'bg-nomi-accent-soft text-nomi-accent',
-                  )}
-                >
-                  {taskIcon(run)}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-caption font-semibold text-nomi-ink">{run.vendorName}</span>
-                  <span className="block truncate text-micro text-nomi-ink-60">
-                    {t(`onboardingProviders.adapterVerification.stage.${run.stage}`, { model: run.currentModelKey || '' })}
-                    {' / '}
-                    {t('onboardingProviders.adapterVerification.progress', { completed: progress.completed, total: progress.total })}
+                <span className="flex w-full min-w-0 items-center gap-2 text-left">
+                  <span
+                    className={cn(
+                      'grid size-7 shrink-0 place-items-center rounded-full',
+                      terminal
+                        ? run.stage === 'completed'
+                          ? 'bg-workbench-success-soft text-workbench-success-ink'
+                          : run.stage === 'partial'
+                            ? 'bg-nomi-warning-soft text-nomi-warning-ink'
+                            : 'bg-workbench-danger-soft text-workbench-danger-ink'
+                        : 'bg-nomi-accent-soft text-nomi-accent',
+                    )}
+                  >
+                    {taskIcon(run)}
                   </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-caption font-semibold text-nomi-ink">{run.vendorName}</span>
+                    <span className="block truncate text-micro font-normal text-nomi-ink-60">
+                      {t(`onboardingProviders.adapterVerification.stage.${run.stage}`, { model: run.currentModelKey || '' })}
+                      {' / '}
+                      {t('onboardingProviders.adapterVerification.progress', { completed: progress.completed, total: progress.total })}
+                    </span>
+                  </span>
+                  <IconChevronRight size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="shrink-0 text-nomi-ink-60 group-hover:text-nomi-accent" aria-hidden="true" />
                 </span>
-                <IconChevronRight size={16} stroke={1.6} className="shrink-0 text-nomi-ink-30 group-hover:text-nomi-accent" aria-hidden="true" />
-              </button>
+              </DesignButton>
               {!terminal ? (
                 <IconActionButton
+                  size={28}
                   onClick={() => onCancel(run)}
-                  className="size-11 shrink-0 text-nomi-ink-40 hover:bg-nomi-paper hover:text-workbench-danger sm:size-8"
+                  className="!size-7 shrink-0 text-nomi-ink-60 hover:bg-nomi-paper hover:text-workbench-danger-ink"
                   aria-label={t('onboardingProviders.workspace.cancelTask', { name: run.vendorName })}
                   title={t('onboardingProviders.workspace.cancelTask', { name: run.vendorName })}
-                  icon={<IconPlayerStop size={16} stroke={1.8} aria-hidden="true" />}
+                  icon={<IconPlayerStop size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden="true" />}
                 />
               ) : null}
             </div>

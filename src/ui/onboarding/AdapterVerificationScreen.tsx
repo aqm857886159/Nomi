@@ -1,10 +1,10 @@
 import React, { type JSX } from 'react'
 import { MODEL_ACCESS_ENTRY } from '../../../electron/shared/contracts/modelAccessCapabilities'
-import { Group, Stack, Text } from '@mantine/core'
+import { Group, Stack } from '@mantine/core'
 import { IconAlertTriangle, IconCheck, IconRefresh } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import type { DesktopAdapterModeResult, DesktopProviderAdapterRun } from '../../desktop/bridge'
-import { DesignButton, DesignProgress, NomiLoadingMark } from '../../design'
+import { DesignButton, DesignProgress, ICON_TIERS, NomiLoadingMark } from '../../design'
 import { cn } from '../../utils/cn'
 import {
   adapterModelProgressState,
@@ -32,8 +32,8 @@ const MODE_LABEL_KEYS: Record<string, string> = {
   image_to_3d: 'image_to_3d',
 }
 function modeTone(mode: DesktopAdapterModeResult): string {
-  if (mode.state === 'verified') return 'bg-workbench-success-soft text-workbench-success'
-  if (mode.state === 'failed') return 'bg-[var(--workbench-danger-soft)] text-workbench-danger'
+  if (mode.state === 'verified') return 'bg-workbench-success-soft text-workbench-success-ink'
+  if (mode.state === 'failed') return 'bg-workbench-danger-soft text-workbench-danger-ink'
   return 'bg-nomi-ink-05 text-nomi-ink-60'
 }
 
@@ -90,62 +90,62 @@ export function AdapterVerificationScreen({
           className={cn(
             'size-9 rounded-full grid place-items-center shrink-0',
             allPassed
-              ? 'bg-workbench-success-soft text-workbench-success'
+              ? 'bg-workbench-success-soft text-workbench-success-ink'
               : terminal
-                ? 'bg-[color-mix(in_oklch,var(--nomi-warning)_12%,var(--nomi-paper))] text-[color:var(--nomi-warning)]'
+                ? 'bg-nomi-warning-soft text-nomi-warning-ink'
                 : 'bg-nomi-accent-soft text-nomi-accent',
           )}
         >
-          {allPassed ? <IconCheck size={19} stroke={2} /> : terminal ? <IconAlertTriangle size={18} stroke={1.8} /> : <NomiLoadingMark size={18} />}
+          {allPassed ? <IconCheck size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} /> : terminal ? <IconAlertTriangle size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} /> : <NomiLoadingMark size={18} />}
         </span>
         <div className="min-w-0 flex-1">
-          <Text size="md" fw={600} c="var(--nomi-ink)">
+          <div className="text-body font-semibold text-nomi-ink">
             {terminal
               ? t(`onboardingProviders.adapterVerification.stage.${run.stage}`, { model: run.currentModelKey || '' })
               : t('onboardingProviders.adapterVerification.title.running')}
-          </Text>
-          <Text size="xs" c="var(--nomi-ink-60)">
+          </div>
+          <div className="text-caption text-nomi-ink-60">
             {terminal
               ? allPassed
                 ? t('onboardingProviders.adapterVerification.addedAllPassed')
                 : t('onboardingProviders.adapterVerification.addedSomeFailed', { failed: needsAttentionCount })
               : t(`onboardingProviders.adapterVerification.stage.${run.stage}`, { model: run.currentModelKey || '' })}
-          </Text>
+          </div>
         </div>
       </Group>
 
       {terminal && needsAttentionCount > 0 ? (
-        <div className="rounded-nomi bg-nomi-accent-soft px-3 py-2 text-caption leading-relaxed text-nomi-ink-80">
+        <div className="rounded-nomi bg-nomi-accent-soft px-3 py-2 text-caption leading-4 text-nomi-ink-80">
           {t('onboardingProviders.adapterVerification.selfCheckMeaning')}
         </div>
       ) : null}
 
       <div>
         <Group justify="space-between" align="center" mb={5}>
-          <Text size="xs" c="var(--nomi-ink-60)">
+          <span className="text-caption text-nomi-ink-60">
             {t('onboardingProviders.adapterVerification.progress', { completed: progress.completed, total: progress.total })}
-          </Text>
+          </span>
           <Group gap={7} wrap="nowrap">
             {!terminal && run.repairAttempt > 0 ? (
               <Group gap={4} wrap="nowrap">
-                <IconRefresh size={12} stroke={1.8} className="text-nomi-accent" />
-                <Text size="xs" c="var(--nomi-accent)">
+                <IconRefresh size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="text-nomi-accent" />
+                <span className="text-caption text-nomi-accent">
                   {t('onboardingProviders.adapterVerification.repairing', { attempt: run.repairAttempt })}
-                </Text>
+                </span>
               </Group>
             ) : null}
-            <Text size="xs" c="var(--nomi-ink-40)">
+            <span className="text-caption text-nomi-ink-60">
               {t('onboardingProviders.adapterVerification.elapsed', { seconds: elapsedSeconds })}
-            </Text>
+            </span>
           </Group>
         </Group>
         <DesignProgress value={progressValue} size="xs" color="var(--nomi-accent)" />
-        <Text size="xs" c="var(--nomi-ink-40)" mt={5}>
+        <p className="m-0 mt-1 text-caption text-nomi-ink-60">
           {t('onboardingProviders.adapterVerification.availabilitySummary', {
             verified: progress.verified,
             pending: pendingCount,
           })}
-        </Text>
+        </p>
       </div>
 
       <Stack gap={6} mah={300} style={{ overflowY: 'auto' }}>
@@ -156,17 +156,17 @@ export function AdapterVerificationScreen({
             <div key={model.modelKey} className="rounded-nomi border border-nomi-line bg-nomi-paper px-3 py-2.5">
               <Group justify="space-between" wrap="nowrap" align="center" gap={8}>
                 <div className="min-w-0 flex-1">
-                  <Text size="sm" fw={600} c="var(--nomi-ink)" truncate>{translateModelDisplayText(model.labelZh)}</Text>
-                  <Text size="xs" c="var(--nomi-ink-40)" truncate>{model.modelKey}</Text>
+                  <div className="truncate text-body-sm font-semibold text-nomi-ink">{translateModelDisplayText(model.labelZh)}</div>
+                  <div className="truncate text-caption text-nomi-ink-60">{model.modelKey}</div>
                 </div>
                 <span
                   className={cn(
                     'inline-flex items-center gap-1.5 px-2 py-1 rounded-full text-micro font-semibold shrink-0',
                     state === 'verified'
-                      ? 'bg-workbench-success-soft text-workbench-success'
+                      ? 'bg-workbench-success-soft text-workbench-success-ink'
                       : state === 'failed' || state === 'needs_attention'
                         // 琥珀不用血红：放行之后「没通过」不等于「不能用」，红色会骗人（2026-08-12）。
-                        ? 'bg-[color-mix(in_srgb,var(--nomi-warning)_14%,var(--nomi-paper))] text-[color:var(--nomi-warning)]'
+                        ? 'bg-nomi-warning-soft text-nomi-warning-ink'
                         : state === 'partial'
                           ? 'bg-nomi-accent-soft text-nomi-accent'
                           : 'bg-nomi-ink-05 text-nomi-ink-60',
@@ -197,11 +197,11 @@ export function AdapterVerificationScreen({
                 if (!failure) {
                   return (
                     <div className="mt-2.5 flex flex-col gap-2">
-                      <Text size="xs" c="var(--nomi-ink-80)" className="leading-relaxed">
+                      <p className="m-0 text-caption leading-4 text-nomi-ink-80">
                         {t(state === 'needs_attention'
                           ? 'onboardingProviders.adapterVerification.unfinishedModel'
                           : 'onboardingProviders.adapterVerification.noContract')}
-                      </Text>
+                      </p>
                       {onSelfConnect ? (
                         <Group gap={8} wrap="wrap">
                           <DesignButton
@@ -228,9 +228,9 @@ export function AdapterVerificationScreen({
                   : t('onboardingProviders.adapterVerification.whyStatusUnknown')
                 return (
                   <div className="mt-2.5 flex flex-col gap-2">
-                    <Text size="xs" c="var(--nomi-ink-80)" className="leading-relaxed">
+                    <p className="m-0 text-caption leading-4 text-nomi-ink-80">
                       {t(`onboardingProviders.adapterVerification.why.${advice.reasonKey}` as 'onboardingProviders.adapterVerification.why.unknown', { status })}
-                    </Text>
+                    </p>
                     <Group gap={8} wrap="wrap">
                       {advice.action === 'retry' && onRetry ? (
                         <DesignButton size="xs" variant="light" onClick={() => onRetry(model.modelKey)}>
@@ -288,35 +288,35 @@ export function AdapterVerificationScreen({
       </Stack>
 
       {terminalReasonKey ? (
-        <Text size="xs" c="var(--nomi-ink-60)" className="rounded-nomi bg-nomi-ink-05 px-3 py-2">
+        <p className="m-0 rounded-nomi bg-nomi-ink-05 px-3 py-2 text-caption text-nomi-ink-60">
           {t(terminalReasonKey)}
-        </Text>
+        </p>
       ) : run.error ? (
-        <Text size="xs" c="var(--workbench-danger)" className="rounded-nomi bg-[var(--workbench-danger-soft)] px-3 py-2">
+        <p className="m-0 rounded-nomi bg-workbench-danger-soft px-3 py-2 text-caption text-workbench-danger-ink">
           {run.error}
-        </Text>
+        </p>
       ) : !terminal ? (
-        <Text size="xs" c="var(--nomi-ink-40)">
+        <p className="m-0 text-caption text-nomi-ink-60">
           {t('onboardingProviders.adapterVerification.backgroundHint')}
-        </Text>
+        </p>
       ) : run.stage === 'partial' ? (
-        <Text size="xs" c="var(--nomi-ink-60)">
+        <p className="m-0 text-caption text-nomi-ink-60">
           {t('onboardingProviders.adapterVerification.partialHint')}
-        </Text>
+        </p>
       ) : null}
 
       <Group justify="flex-end" gap={8}>
         {!terminal && onCancel ? (
-          <DesignButton variant="subtle" className="text-workbench-danger" onClick={onCancel}>
+          <DesignButton size="xs" variant="subtle" className="text-workbench-danger-ink" onClick={onCancel}>
             {t('onboardingProviders.adapterVerification.cancelRun')}
           </DesignButton>
         ) : null}
         {terminal && needsAttentionCount > 0 && onRetry ? (
-          <DesignButton variant="subtle" onClick={() => onRetry()}>
+          <DesignButton size="xs" variant="subtle" onClick={() => onRetry()}>
             {t('onboardingProviders.adapterVerification.retryAll')}
           </DesignButton>
         ) : null}
-        <DesignButton variant={terminal ? 'filled' : 'subtle'} onClick={onClose}>
+        <DesignButton size="xs" variant={terminal ? 'filled' : 'subtle'} onClick={onClose}>
           {terminal ? t('modelSetup.done') : t('onboardingProviders.adapterVerification.runInBackground')}
         </DesignButton>
       </Group>

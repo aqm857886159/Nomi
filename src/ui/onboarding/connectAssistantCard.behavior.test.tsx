@@ -19,7 +19,19 @@ vi.mock('../../desktop/bridge', () => ({
   getDesktopBridge: () => ({ capability: { mcpInfo: () => null, verifyMcp: seen.verify, installMcp: seen.install } }),
 }))
 vi.mock('./FoldableModelCard', () => ({ FoldableModelCard: ({ children }: { children?: React.ReactNode }) => <>{children}</> }))
-vi.mock('../../design', () => ({ DesignSegmentedControl: () => null, DesignSwitch: () => null }))
+vi.mock('../../design', () => ({
+  DesignButton: ({ children, onClick, disabled }: { children?: React.ReactNode; onClick?: () => void; disabled?: boolean }) => (
+    <button type="button" onClick={onClick} disabled={disabled}>{children}</button>
+  ),
+  DesignSegmentedControl: () => null,
+  DesignSwitch: () => null,
+  ICON_TIERS: {
+    corner: { size: 13, stroke: 1.8 },
+    tool: { size: 16, stroke: 2 },
+    feature: { size: 18, stroke: 1.8 },
+    hero: { size: 24, stroke: 1.5 },
+  },
+}))
 vi.mock('./AssistantStatusBox', () => ({ AssistantStatusBox: (props: NonNullable<typeof seen.box>) => { seen.box = props; return null } }))
 
 import { ConnectAssistantCard } from './ConnectAssistantCard'
@@ -126,5 +138,29 @@ describe('ConnectAssistantCard: which button writes the config, and how often', 
       expect(text(seen.box!.detail), `reason ${reason}`).toContain(`onboardingProviders.assistant.reason.${bodyKey[reason]}`)
       remount()
     }
+  })
+
+  it('pre-selects the client requested via initialClient (Settings Automation client row deep-link)', async () => {
+    const multiInfo = {
+      tokenReady: true,
+      rpcRunning: true,
+      server: { command: 'node', args: [] },
+      trustedHosts: [],
+      clients: {
+        claude: { installed: true, appInstalled: true, configPath: '', snippet: '', configState: 'current', configuredCommand: null, configuredSettingsDir: null, launcherKind: 'http' },
+        codex: { installed: false, appInstalled: true, configPath: '', snippet: '', configState: 'missing', configuredCommand: null, configuredSettingsDir: null, launcherKind: 'http' },
+      },
+    } as never
+    seen.verify.mockResolvedValue({ ok: true, reason: 'ok', latencyMs: 1, toolCount: 2, stale: false, detail: '' })
+    renderer.render(
+      <ConnectAssistantCard
+        info={multiInfo}
+        initialClient="codex"
+        onChanged={() => undefined}
+        onTrustChange={() => undefined}
+      />,
+    )
+    await settle()
+    expect(seen.box).toMatchObject({ client: 'Codex', box: 'none', primaryLabel: 'onboardingProviders.assistant.connect' })
   })
 })

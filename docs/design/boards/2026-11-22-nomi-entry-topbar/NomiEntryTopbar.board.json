@@ -276,6 +276,10 @@
   ],
   "appearsInExcluded": [
     {
+      "file": "src/ui/onboarding/AssistedIntegrationProgress.tsx",
+      "reason": "只取品牌加载标 NomiLoadingMark 做进度指示，不是顶栏入口，不算入口真身出现的一处"
+    },
+    {
       "file": "src/workbench/generation/list/GenerationListParts.tsx",
       "reason": "只取品牌加载标 NomiLoadingMark 做转圈，不是顶栏入口，不算入口真身出现的一处"
     },

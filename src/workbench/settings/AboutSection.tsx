@@ -1,7 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconAlertTriangle, IconCircleCheck } from '@tabler/icons-react'
-import { ICON_TIERS, NomiLoadingMark, NomiLogoMark, NomiWordmark, StatusBadge, WorkbenchButton } from '../../design'
+import { DesignButton, ICON_TIERS, NomiLoadingMark, NomiLogoMark, NomiWordmark, StatusBadge } from '../../design'
 import { useUpdater } from '../../ui/app-shell/useUpdater'
 import { FeedbackShareContent } from '../../ui/community/FeedbackShareContent'
 import { OnboardingChecklistSection } from '../onboarding/OnboardingChecklist'
@@ -28,17 +28,31 @@ export function AboutSection({ onClose }: AboutSectionProps): JSX.Element {
   const updater = useUpdater()
   const progress = useOnboardingProgress()
   const [view, setView] = React.useState<'about' | 'feedback' | 'onboarding'>('about')
+  const [feedbackPage, setFeedbackPage] = React.useState<'home' | 'feedback' | 'share'>('home')
 
   if (view === 'feedback') {
+    const feedbackTitle = feedbackPage === 'feedback'
+      ? t('feedbackReport.title')
+      : feedbackPage === 'share'
+        ? t('community.shareTitle')
+        : t('about.feedbackShare')
     return (
       <div className="flex h-full min-h-0 flex-col overflow-hidden">
         <SettingsPageHeader
-          title={t('about.feedbackShare')}
-          onBack={() => setView('about')}
+          title={feedbackTitle}
+          onBack={() => {
+            if (feedbackPage === 'home') setView('about')
+            else setFeedbackPage('home')
+          }}
           backLabel={t('common.back')}
         />
-        <div className="min-h-0 flex-1 overflow-y-auto p-5">
-          <FeedbackShareContent onBackToAbout={() => setView('about')} />
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          <FeedbackShareContent
+            onBackToAbout={() => setView('about')}
+            page={feedbackPage}
+            onPageChange={setFeedbackPage}
+            hideHeader
+          />
         </div>
       </div>
     )
@@ -53,7 +67,7 @@ export function AboutSection({ onClose }: AboutSectionProps): JSX.Element {
           onBack={() => setView('about')}
           backLabel={t('common.back')}
         />
-        <div className="min-h-0 flex-1 overflow-y-auto p-5">
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">
           <OnboardingChecklistSection forceVisible />
         </div>
       </div>
@@ -63,14 +77,14 @@ export function AboutSection({ onClose }: AboutSectionProps): JSX.Element {
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       <SettingsPageHeader title={t('settings.tab.about')} />
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         <SettingsGroup>
           <div className="flex flex-wrap items-center justify-between gap-3 p-4">
             <div className="flex min-w-0 items-center gap-3">
               <NomiLogoMark size={40} />
               <div className="min-w-0">
                 <NomiWordmark fontSize={17} className="text-nomi-ink" />
-                <p className="mt-0.5 text-caption text-nomi-ink-60">
+                <p className="m-0 mt-0.5 text-caption text-nomi-ink-60">
                   {t('about.currentVersion', { version: updater.appInfo?.version ?? '…' })}
                   {updater.appInfo ? ` · ${platformLabel(updater.appInfo)}` : ''}
                 </p>
@@ -112,7 +126,10 @@ export function AboutSection({ onClose }: AboutSectionProps): JSX.Element {
             title={t('about.feedbackShare')}
             subtitle={t('about.feedbackShareDescription')}
             chevron
-            onClick={() => setView('feedback')}
+            onClick={() => {
+              setFeedbackPage('home')
+              setView('feedback')
+            }}
           />
         </SettingsGroup>
       </div>
@@ -140,7 +157,7 @@ function UpdateBody({ updater, onClose }: { updater: ReturnType<typeof useUpdate
   if (phase === 'up-to-date') {
     return (
       <div className="flex min-h-8 items-center gap-1.5 text-body-sm text-nomi-ink">
-        <IconCircleCheck size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="text-workbench-success" aria-hidden="true" />
+        <IconCircleCheck size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="text-nomi-success-ink" aria-hidden="true" />
         {t('about.upToDate')}
       </div>
     )
@@ -150,11 +167,11 @@ function UpdateBody({ updater, onClose }: { updater: ReturnType<typeof useUpdate
   if (phase === 'error' && updater.errorStage === 'check') {
     return (
       <div className="flex flex-col items-end gap-2">
-        <div className="flex items-start gap-1.5 text-caption text-workbench-danger">
+        <div className="flex items-start gap-1.5 text-caption text-nomi-danger-ink">
           <IconAlertTriangle size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="mt-0.5 shrink-0" aria-hidden="true" />
           <span className="min-w-0 break-words">{updater.errorReason === 'offline' ? t('updateReminder.dialog.failedOffline') : t('about.updateError')}</span>
         </div>
-        <WorkbenchButton variant="default" onClick={updater.retry}>{t('common.retry')}</WorkbenchButton>
+        <DesignButton type="button" size="xs" variant="default" onClick={updater.retry}>{t('common.retry')}</DesignButton>
       </div>
     )
   }
@@ -171,21 +188,23 @@ function UpdateBody({ updater, onClose }: { updater: ReturnType<typeof useUpdate
     return (
       <div className="flex min-h-8 items-center gap-3">
         <span className="text-caption text-nomi-ink">{status}</span>
-        <WorkbenchButton
-          variant="primary"
+        <DesignButton
+          type="button"
+          size="xs"
+          variant="filled"
           onClick={() => {
             onClose()
             updater.openDialog()
           }}
         >
           {t('updateReminder.about.view')}
-        </WorkbenchButton>
+        </DesignButton>
       </div>
     )
   }
 
   // idle
   return (
-    <WorkbenchButton variant="primary" onClick={updater.check}>{t('about.checkUpdate')}</WorkbenchButton>
+    <DesignButton type="button" size="xs" variant="filled" onClick={updater.check}>{t('about.checkUpdate')}</DesignButton>
   )
 }

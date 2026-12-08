@@ -1,9 +1,11 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconExternalLink, IconSparkles } from '@tabler/icons-react'
+import { IconExternalLink } from '@tabler/icons-react'
 import { ANTIGRAVITY_VENDOR_KEY, ANTIGRAVITY_IMAGE_MODEL_KEY } from '../../../electron/shared/antigravity'
 import { antigravityErrorKey } from '../../../electron/shared/antigravityErrors'
-import { DesignButton } from '../../design'
+import { getAssistantBrandIcon } from '../../config/assistantIcons'
+import { DesignButton, ICON_TIERS } from '../../design'
+import { AssistantBrandLogo } from '../../workbench/settings/SettingsPrimitives'
 import { getDesktopBridge } from '../../desktop/bridge'
 import type { TranslationKey } from '../../i18n/translationKey'
 import { FoldableModelCard } from './FoldableModelCard'
@@ -55,17 +57,23 @@ export function AntigravityConnectionCard({ enabled, models, selectedVariants, s
     catch { setFeedback('saveFailed') }
   }
   return (
-    <FoldableModelCard glyph={<IconSparkles size={16} stroke={1.5} />} name={t('antigravity.name')}
-      subtitle={t('antigravity.subtitle')} status={state === 'error' || state === 'limited' ? 'error' : enabled ? 'ok' : 'todo'}
-      statusLabel={unsupported ? t('antigravity.windowsUnsupportedLabel') : enabled ? t('antigravity.enabled') : stateLabel} detailMode>
+    <FoldableModelCard
+      glyph={<AssistantBrandLogo icon={getAssistantBrandIcon('antigravity')} size={18} framed={false} />}
+      glyphTone="logo"
+      name={t('antigravity.name')}
+      subtitle={t('antigravity.subtitle')}
+      status={state === 'error' || state === 'limited' ? 'error' : enabled ? 'ok' : 'todo'}
+      statusLabel={unsupported ? t('antigravity.windowsUnsupportedLabel') : enabled ? t('antigravity.enabled') : stateLabel}
+      detailMode
+    >
       <div className="flex items-center justify-between gap-3 border-b border-nomi-line pb-3">
         <div className="min-w-0">
           <div className="text-caption font-semibold text-nomi-ink">{t('antigravity.nativeAccount')}</div>
           <div role="status" className="mt-1 text-micro text-nomi-ink-60">{view.busy === 'checking' ? t('antigravity.checking') : stateLabel}</div>
         </div>
         {state === 'missing' ? <a href={installUrl} target="_blank" rel="noopener noreferrer" className="text-caption text-nomi-accent">{t('antigravity.install')}</a>
-          : state === 'login-required' ? <DesignButton variant="light" onClick={() => void copyLogin()} disabled={busy}>{t('antigravity.copyLogin')}</DesignButton>
-            : <DesignButton variant="light" onClick={() => void perform('check')} disabled={busy}>{t('antigravity.recheck')}</DesignButton>}
+          : state === 'login-required' ? <DesignButton size="xs" variant="light" onClick={() => void copyLogin()} disabled={busy}>{t('antigravity.copyLogin')}</DesignButton>
+            : <DesignButton size="xs" variant="light" loading={view.busy === 'checking'} onClick={() => void perform('check')} disabled={busy}>{t('antigravity.recheck')}</DesignButton>}
       </div>
       <div data-agy-models className="flex flex-col gap-4">
         <ModelChipGroups models={groups.map((group) => group.model)} connected={enabled} onOpenModel={onOpenModel} />
@@ -76,13 +84,13 @@ export function AntigravityConnectionCard({ enabled, models, selectedVariants, s
       {view.issue || feedback ? <p role="status" className="text-caption text-nomi-ink-60">{view.issue ? t(`antigravity.issues.${view.issue}`) : t(FEEDBACK_KEY[feedback!])}</p> : null}
       <details className="border-t border-nomi-line pt-3 text-caption text-nomi-ink-60">
         <summary className="cursor-pointer font-semibold">{t('antigravity.details')}</summary>
-        <div className="mt-2 flex flex-col gap-2 text-micro leading-relaxed">
+        <div className="mt-2 flex flex-col gap-2 text-micro leading-4">
           {!unsupported ? <div>{t('antigravity.version')}: {status?.version ?? t('antigravity.unknown')}</div> : null}
           {status?.code ? <div>{t('antigravity.errorCode')}: {t(antigravityErrorKey(status.code))} <code>{status.code}</code></div> : null}
-          <p>{t('antigravity.automaticHint')}</p><p>{t('antigravity.toolHint')}</p>
-          <p>{t('antigravity.network')}</p><p>{t('antigravity.noAudioVideo')}</p><p>{t('antigravity.limits')}</p>
-          <a href={installUrl} target="_blank" rel="noopener noreferrer" className="inline-flex self-start items-center gap-1 text-nomi-accent">{t('antigravity.docs')}<IconExternalLink size={14} stroke={1.5} /></a>
-          {enabled ? <button type="button" disabled={busy} onClick={disableConnection} className="self-start text-nomi-ink-40 hover:text-workbench-danger disabled:opacity-50">{t('antigravity.turnOff')}</button> : null}
+          <p className="m-0">{t('antigravity.automaticHint')}</p><p className="m-0">{t('antigravity.toolHint')}</p>
+          <p className="m-0">{t('antigravity.network')}</p><p className="m-0">{t('antigravity.noAudioVideo')}</p><p className="m-0">{t('antigravity.limits')}</p>
+          <a href={installUrl} target="_blank" rel="noopener noreferrer" className="inline-flex self-start items-center gap-1 text-nomi-accent">{t('antigravity.docs')}<IconExternalLink size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} /></a>
+          {enabled ? <DesignButton type="button" size="xs" variant="subtle" disabled={busy} onClick={disableConnection} className="self-start text-nomi-ink-60 hover:text-workbench-danger-ink">{t('antigravity.turnOff')}</DesignButton> : null}
         </div>
       </details>
     </FoldableModelCard>
