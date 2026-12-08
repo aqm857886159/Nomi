@@ -72,15 +72,14 @@ try {
   await alertBox.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
   const alertText = await alertBox.innerText()
   const hasRawByteString = /Cannot convert argument to a ByteString/i.test(alertText)
-  const detailsToggle = alertBox.getByRole('button', { name: uiText('zh-CN', 'generationCommon.error.technicalDetails'), exact: true })
-  let detailText = alertText
-  if (await detailsToggle.count()) {
-    await detailsToggle.click()
-    detailText = await alertBox.innerText()
-  }
-  const hasHumanMsg = detailText.includes(uiText('zh-CN', 'modelSetup.saveFailed')) && !hasRawByteString && detailText.trim().length > 0
-  check('不再露原始 ByteString 报错', !hasRawByteString, alertText.slice(0, 120))
-  check('非法密钥显示可理解错误提示', hasHumanMsg, detailText.slice(0, 120))
+  const hasGenericIpcFailure = /Connection configuration failed/.test(alertText)
+  const hasHumanMsg =
+    /(?:API\s*(?:Key|密钥)\s*)?含非法字符/.test(alertText) &&
+    /请重新粘贴/.test(alertText) &&
+    /「衣」|码点\s*34915/.test(alertText) &&
+    !hasGenericIpcFailure
+  check('不再露原始 ByteString 或笼统 IPC 报错', !hasRawByteString && !hasGenericIpcFailure, alertText.slice(0, 120))
+  check('直接展示非法字符位置与码点人话', hasHumanMsg, alertText.slice(0, 120))
   await snap(win, 'bytestring-human-message')
 
   // 填合法 Key，验证失焦不提前入库、点击「保存连接」后进入「拉取/手填」两出口。

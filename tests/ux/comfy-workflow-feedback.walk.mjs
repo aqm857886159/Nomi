@@ -166,7 +166,6 @@ try {
     localStorage.setItem('nomi-color-scheme', 'dark')
     for (const key of ['nomi:splash:v1', 'nomi:journey-tour:v1', 'nomi:canvas-gesture-hint:v1']) localStorage.setItem(key, 'seen')
   })
-  console.log('[debug-before-close]', JSON.stringify(JSON.parse(fs.readFileSync(path.join(settingsDir, 'model-catalog.json'), 'utf8')).models.filter((m) => m.modelKey === 'comfy-zoom-48').map((m) => ({ v: m.vendorKey, e: m.enabled, h: m.meta?.comfyWorkflowImport?.binding?.params?.filter((p) => p.inputKey === 'height') }))))
   await closeApp()
   await launch()
   const stored = JSON.parse(fs.readFileSync(path.join(settingsDir, 'model-catalog.json'), 'utf8'))

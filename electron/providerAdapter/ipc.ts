@@ -11,6 +11,7 @@ import { modelConnectionAttempt } from "../telemetry/modelConnectionTelemetry";
 import type { ModelClass } from "../shared/contracts/telemetry";
 
 import { assertTrustedSender } from "../ipcSenderGuard";
+import { safeCertificationIpcError } from "./ipcValidationError";
 
 function providerClassOfConnection(baseUrl: string): ModelClass {
   try {
@@ -71,9 +72,14 @@ export function registerProviderAdapterIpc(service: ConnectionCertificationServi
       step("verify_succeeded");
       return { ok: true, registration };
     } catch (error) {
-      void error;
-      step("verify_failed", !/^https?:\/\//i.test(input.baseUrl) ? generationIdentity("input") : projectDomainProblem("connection", "START_FAILED"));
-      return { ok: false, code: "START_FAILED", error: "Connection configuration failed" };
+      const message = safeCertificationIpcError(error, "Connection configuration failed");
+      step(
+        "verify_failed",
+        !/^https?:\/\//i.test(input.baseUrl) || message !== "Connection configuration failed"
+          ? generationIdentity("input")
+          : projectDomainProblem("connection", "START_FAILED"),
+      );
+      return { ok: false, code: "START_FAILED", error: message };
     }
   });
   ipcMain.handle("nomi:integration-certification:http:start", async (event, payload: unknown) => {
@@ -89,8 +95,7 @@ export function registerProviderAdapterIpc(service: ConnectionCertificationServi
         }),
       };
     } catch (error) {
-      void error;
-      return { ok: false, code: "START_FAILED", error: "Certification start failed" };
+      return { ok: false, code: "START_FAILED", error: safeCertificationIpcError(error, "Certification start failed") };
     }
   });
   ipcMain.handle("nomi:integration-certification:get", async (event, payload: unknown) => {

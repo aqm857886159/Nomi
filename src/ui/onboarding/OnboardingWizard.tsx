@@ -1,4 +1,3 @@
-import { SurfaceFailure } from '../../workbench/observability/ErrorDetailsDisclosure'
 import React, { type JSX } from 'react'
 import { MODEL_ACCESS_ENTRY_ONBOARDING } from '../../../electron/shared/contracts/modelAccessCapabilities'
 import { useTranslation } from 'react-i18next'
@@ -352,7 +351,11 @@ export function OnboardingWizard({
         models: [],
       })
       if (!res.ok || !res.registration) {
-        setConnectionSaveError(res.error || t('modelSetup.saveFailedHint'))
+        setConnectionSaveError(
+          res.error && res.error !== 'Connection configuration failed'
+            ? res.error
+            : t('modelSetup.saveFailedHint'),
+        )
         return
       }
       setSavedConnection(res.registration)
@@ -576,8 +579,9 @@ export function OnboardingWizard({
                   )}
 
                   {connectionSaveError ? (
-                    <div className="text-caption leading-relaxed text-workbench-danger" role="alert">
-                      <SurfaceFailure raw={connectionSaveError} title={() => t('modelSetup.saveFailed')} />
+                    <div className="space-y-1 text-caption leading-relaxed text-workbench-danger [overflow-wrap:anywhere]" role="alert">
+                      <p className="m-0 font-medium">{t('modelSetup.saveFailed')}</p>
+                      <p className="m-0 text-nomi-ink-60">{connectionSaveError}</p>
                     </div>
                   ) : null}
                   {connectionSaveNotice ? (
