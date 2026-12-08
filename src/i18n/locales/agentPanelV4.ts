@@ -552,6 +552,7 @@ export const zhAgentPanelV4 = {
     /** 为什么没发出去 / 为什么发不出去（Nomi 自己的语义码；没登记的码按种类说）。 */
     failure: {
       provider_not_reached: '服务暂时不可用。',
+      generation_reference_scope_changed: '这一镜在上传参考图期间被改过，没有发出去。',
       project_not_open: '这个项目已经不在前台了。',
       canvas_node_missing: '画布上已经没有这个节点了。',
       node_generation_in_flight: '这个节点上还有一次生成在路上，这一段没有再发。等它出结果再决定要不要重发。',
@@ -1104,6 +1105,7 @@ export const enAgentPanelV4 = {
     blockedNotice: '{{shot}} can\'t be sent yet: {{reason}}',
     failure: {
       provider_not_reached: 'The service is unavailable right now.',
+      generation_reference_scope_changed: 'This shot changed while its reference was uploading, so nothing was sent.',
       project_not_open: 'This project is no longer open.',
       canvas_node_missing: 'This node is no longer on the canvas.',
       node_generation_in_flight: 'This node already has a generation on its way, so it wasn\'t sent again — you won\'t pay twice.',

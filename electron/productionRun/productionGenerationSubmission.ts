@@ -380,7 +380,13 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
           }
           const { error } = observed;
           if (observed.notDispatched) {
-            throw new SubmissionNotDispatchedError(error instanceof Error ? error.message : String(error), observed.notDispatched);
+            const rawCode = error && typeof error === "object" && typeof (error as { code?: unknown }).code === "string"
+              ? (error as { code: string }).code
+              : undefined;
+            throw Object.assign(
+              new SubmissionNotDispatchedError(error instanceof Error ? error.message : String(error), observed.notDispatched),
+              rawCode === "generation_reference_scope_changed" ? { code: rawCode } : {},
+            );
           }
           // 只有「结果未知」才记进信封。确定的答复——供应商当场明确拒绝（收到了 4xx / 失败信封、没有任务号），或答了、结果在
           // 回答里但本机落地失败（落地门的正证据）——信封留在封好的状态（它没有「答了但没有任务号」这一态，耐久的结局记在

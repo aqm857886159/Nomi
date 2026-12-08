@@ -50,6 +50,7 @@ export type CustomCallDispatchInput = {
   taskId: string;
   /** 发出去之前的付费闸（令牌路核销令牌；Run 路批准已在 Run 的门上）。由 runtime 注入，这里不自己选。 */
   spendGate: typeof consumeTaskSpend;
+  beforeSend?: () => void | Promise<void>;
   /** runtime 内部的资产落地（注入避免循环依赖）。 */
   localizeTaskAsset: (
     projectId: string,
@@ -116,6 +117,7 @@ export async function runCustomCallTask(input: CustomCallDispatchInput): Promise
     localizationOptions,
     putBinaryForAssetUpload,
   );
+  await input.beforeSend?.();
   const effectiveRequest =
     localized.uploaded > 0 ? { ...request, extras: localized.value as TaskRequest["extras"] } : request;
   const type: "image" | "video" | "audio" | "model3d" =

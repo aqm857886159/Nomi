@@ -1,5 +1,5 @@
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { isNodeSubmitInFlight } from '../generationCanvas/runner/nodeSubmitInFlight'
+import { isCanvasRunActiveInSession, isNodeSubmitInFlight } from '../generationCanvas/runner/nodeSubmitInFlight'
 import type { CanvasOpenRunEntry } from '../../../electron/shared/canvas/canvasResendDecide'
 import type { DesktopProductionRunBridge } from '../../desktop/productionRunBridgeTypes'
 import { executeProductionRunCommand } from './productionRunCommands'
@@ -58,7 +58,19 @@ export function nodeIdOfJob(
 export function synchronizeCanvasOpenRuns(projectId: string, entries: ReadonlyArray<Readonly<CanvasOpenRunEntry>>) {
   const store = useGenerationCanvasStore.getState()
   for (const entry of entries) {
-    if (isNodeSubmitInFlight(entry.nodeId) || !store.nodes.some(value => value.id === entry.nodeId)) continue
+    if (isNodeSubmitInFlight(entry.nodeId)) continue
+    const node = store.nodes.find(value => value.id === entry.nodeId)
+    if (!node) continue
+    // 当前渲染进程正活着执行或轮询这一笔时，主进程报的 `in_flight` 就是本进程自己：
+    // 保留运行态与进度提示，不覆写成 `recoverable`；重载/冷重启后活跃集合为空，仍正常收口。
+    const existingRun = node.runs?.find(run => run.id === entry.runRecordId)
+    if (
+      entry.reason === 'in_flight' &&
+      isCanvasRunActiveInSession(entry.runRecordId) &&
+      (existingRun?.status === 'running' || existingRun?.status === 'queued')
+    ) {
+      continue
+    }
     store.applyRunOutcome(entry.nodeId, { kind: 'host-open-run', runId: entry.runRecordId, projectId, reason: entry.reason, startedAt: entry.startedAt })
   }
 }

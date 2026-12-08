@@ -34,6 +34,7 @@ import {
   createWorkspaceProjectAsync,
   deleteWorkspaceProject,
   diagnoseWorkspaceProject,
+  drainWorkspacePersistenceWrites,
   listWorkspaceProjects,
   readWorkspaceProject,
   readWorkspaceProjectAsync,
@@ -274,6 +275,8 @@ export function diagnoseProject(projectId: string) {
 export function recoverProject(projectId: string): ProjectRecord {
   return recoverWorkspaceProject(String(projectId || "").trim(), getWorkspaceRepositoryDeps());
 }
+
+export { drainWorkspacePersistenceWrites };
 
 export async function saveProject(projectId: string, input: unknown): Promise<ProjectRecord> {
   const id = String(projectId || "").trim();

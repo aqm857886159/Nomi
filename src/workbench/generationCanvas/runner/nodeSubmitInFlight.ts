@@ -14,6 +14,7 @@
  * 那份 Run 才是真相；这里只管窗口里的节点别把一笔还在路上的生成显示成空闲。
  */
 const inFlight = new Map<string, number>()
+const activeRuns = new Map<string, number>()
 
 /** 登记一笔在途请求；返回注销函数（只生效一次）。没有节点 id 的请求不登记。 */
 export function trackNodeSubmit(nodeId: string | undefined): () => void {
@@ -34,4 +35,25 @@ export function trackNodeSubmit(nodeId: string | undefined): () => void {
 export function isNodeSubmitInFlight(nodeId: string | undefined): boolean {
   const id = String(nodeId || '').trim()
   return Boolean(id) && inFlight.has(id)
+}
+
+/** 登记这一笔在当前渲染进程中仍在活跃执行或轮询的运行号（返回注销函数）。 */
+export function trackActiveCanvasRun(runId: string | undefined): () => void {
+  const id = String(runId || '').trim()
+  if (!id) return () => undefined
+  activeRuns.set(id, (activeRuns.get(id) ?? 0) + 1)
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    const left = (activeRuns.get(id) ?? 1) - 1
+    if (left > 0) activeRuns.set(id, left)
+    else activeRuns.delete(id)
+  }
+}
+
+/** 这一次运行此刻是否仍由当前渲染进程活着执行或轮询（区别于重载/冷重启后磁盘上的陈旧 running 状态）。 */
+export function isCanvasRunActiveInSession(runId: string | undefined): boolean {
+  const id = String(runId || '').trim()
+  return Boolean(id) && activeRuns.has(id)
 }
