@@ -158,8 +158,6 @@
     "9a23163bd93295c23fadfa4397b1d80264e58b209749a4fc20b8cc4a2353da06": 1
   },
   "tests/ux/asset-library-native-import.walk.mjs": {
-    "870249d2fcd6993a2a3091169b997cb55c0909db38f0ea5dc39bd0696d1d37e6": 1,
-    "c3db161e808ca84e5a8f9bf85d2c04add66b9db832316c194e3407d2e327679f": 1,
     "42ff3b08a1ec6757d1272960a6cd384c898b2daf28f374161cd39b40b4f6d03b": 1
   },
   "tests/ux/asset-surface-convergence.walk.mjs": {
