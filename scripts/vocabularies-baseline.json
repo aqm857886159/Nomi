@@ -80,6 +80,19 @@
   "registered": [
     {
       "members": [
+        "appendNodeRun",
+        "applyRunOutcome",
+        "dismissNodeError",
+        "holdRunOutcome",
+        "setNodeProgress",
+        "setNodeStatus",
+        "trackNodeRun"
+      ],
+      "reason": "RunStateWriters 是画布 writeBoundary 编译期闭集锁，确保 fact:run 运行态写口集合固定、禁止新增脱离 nodeRunOutcome 运行记录投影的展示旁路（如已删除的 setNodeRecoveryPresentation）。",
+      "site": "src/workbench/generationCanvas/events/canvasWriteBoundary.ts::type:RunStateWriters/type-union"
+    },
+    {
+      "members": [
         "canvas",
         "list-detail"
       ],

@@ -40,7 +40,7 @@ afterEach(() => { session.dispose(); vi.restoreAllMocks() })
 it('F3/F12: opening confirmation changes neither the original runs nor the free recovery state', async () => {
  vi.mocked(useSpendConfirmStore.getState().requestConfirm).mockResolvedValue(false)
  const id = add(); const before = structuredClone(store().nodes.find(node => node.id === id)!)
- calls.open.mockResolvedValue([{ nodeId: id, runId: 'canvas-original', reason: 'in_flight', hasTaskId: false }])
+ calls.open.mockResolvedValue([{ nodeId: id, runId: 'canvas-original', runRecordId: 'original', startedAt: 1, reason: 'in_flight', hasTaskId: false }])
  await confirmAndRunNode(id, { initiator: 'user' })
  expect(calls.execute).not.toHaveBeenCalled()
  expect(store().nodes.find(node => node.id === id)).toEqual(before)
@@ -54,14 +54,14 @@ it('F4: continuation still sends when the host reports that the old Run has alre
 })
 it('F9: Agent acknowledgements do not bypass an open request', async () => {
  const id = add();const runs = structuredClone(store().nodes.find(node => node.id === id)?.runs)
- calls.open.mockResolvedValue([{ nodeId: id, runId: 'canvas-original', reason: 'in_flight', hasTaskId: true }])
+ calls.open.mockResolvedValue([{ nodeId: id, runId: 'canvas-original', runRecordId: 'original', startedAt: 1, reason: 'in_flight', hasTaskId: true }])
  await expect(confirmAndRunNode(id, { initiator: 'agent' })).rejects.toMatchObject({ code: 'node_generation_in_flight' })
  expect(calls.execute).not.toHaveBeenCalled();expect(store().nodes.find(node => node.id === id)?.runs).toEqual(runs)
 })
 it('F6: batch confirmation excludes every open target, including cost rows and consent', async () => {
  // 本地还当它空闲（可找回的本地态生成范围早就不给勾）、主进程那边它的出价还开着：这道兜底认主进程。
  const id = store().addNode({ kind: 'image', prompt: 'same shot' }).id;const other = store().addNode({ kind: 'image', prompt: 'other' }).id
- calls.open.mockImplementation(async ({ nodeId }) => nodeId === other ? [] : [{ nodeId: id, runId: 'canvas-original', reason: 'in_flight', hasTaskId: false }])
+ calls.open.mockImplementation(async ({ nodeId }) => nodeId === other ? [] : [{ nodeId: id, runId: 'canvas-original', runRecordId: 'original', startedAt: 1, reason: 'in_flight', hasTaskId: false }])
  await confirmAndRunPlan(planOfWaves([[id, other]]), { initiator: 'user' })
  expect(calls.consent.mock.calls[0][0].shots.map((shot: { nodeId: string }) => shot.nodeId)).toEqual([other])
  expect(calls.execute.mock.calls.map(([node]) => node.id)).toEqual([other])
@@ -78,7 +78,7 @@ it('F8: two clicks while preflight is still pending produce one new intent', asy
 it('F12: a host admission race withdraws the refused record and restores recovery before asking', async () => {
  vi.mocked(useSpendConfirmStore.getState().requestConfirm).mockResolvedValue(false)
  const id = add();const runs = structuredClone(store().nodes.find(node => node.id === id)?.runs)
- calls.open.mockResolvedValueOnce([]).mockResolvedValue([{ nodeId: id, runId: 'canvas-original', reason: 'in_flight', hasTaskId: true }])
+ calls.open.mockResolvedValueOnce([]).mockResolvedValue([{ nodeId: id, runId: 'canvas-original', runRecordId: 'original', startedAt: 1, reason: 'in_flight', hasTaskId: true }])
  calls.execute.mockRejectedValueOnce(new Error(encodeStructuredErrorMessage({ code: 'node_generation_in_flight', reason: 'in_flight' }, 'node_generation_in_flight')))
  await confirmAndRunNode(id, { initiator: 'user' })
  const node = store().nodes.find(value => value.id === id)!
@@ -87,14 +87,18 @@ it('F12: a host admission race withdraws the refused record and restores recover
  expect(useSpendConfirmStore.getState().requestConfirm).toHaveBeenCalledOnce()
 })
 
-it.each(['in_flight', 'needs_reconcile'] as const)('F12: repairing a stale running card for %s does not rewrite the original record', async reason => {
+// 2026-12-07 付费找回 PR0：主进程的判定按那一笔自己的记录号写进那一条记录（不新增、不丢记录），卡片从记录算；不再只改显示。
+it.each(['in_flight', 'needs_reconcile'] as const)('F12: repairing a stale running card for %s writes the host verdict into that same record', async reason => {
  vi.mocked(useSpendConfirmStore.getState().requestConfirm).mockResolvedValue(false)
  const id = add();store().setNodeStatus(id, 'running')
- const runs = structuredClone(store().nodes.find(node => node.id === id)?.runs)
- calls.open.mockResolvedValue([{ nodeId: id, runId: 'canvas-original', reason, hasTaskId: false }])
+ const [before] = structuredClone(store().nodes.find(node => node.id === id)!.runs!)
+ calls.open.mockResolvedValue([{ nodeId: id, runId: 'canvas-original', runRecordId: 'original', startedAt: 1, reason, hasTaskId: false }])
  await confirmAndRunNode(id, { initiator: 'user' })
- expect(store().nodes.find(node => node.id === id)?.runs).toEqual(runs)
- expect(store().nodes.find(node => node.id === id)?.status).toBe(reason === 'in_flight' ? 'recoverable' : 'error')
+ const node = store().nodes.find(value => value.id === id)!
+ expect(node.runs).toHaveLength(1)
+ expect(node.runs![0]).toMatchObject({ id: before!.id, projectId: before!.projectId, startedAt: before!.startedAt, status: reason === 'in_flight' ? 'recoverable' : 'error' })
+ if (reason === 'needs_reconcile') expect(node.runs![0]!.error).toContain('submission-unknown')
+ expect(node.status).toBe(reason === 'in_flight' ? 'recoverable' : 'error')
  expect(calls.execute).not.toHaveBeenCalled()
  expect(useSpendConfirmStore.getState().requestConfirm).toHaveBeenCalledOnce()
 })
@@ -106,7 +110,8 @@ it('F4: late result after acknowledged resend changes neither the current card n
  calls.execute.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
  const old = confirmAndRunNode(id, { initiator: 'user' })
  await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledOnce())
- calls.open.mockResolvedValue([{ nodeId: id, runId: 'old-host-run', reason: 'in_flight', hasTaskId: true }])
+ const outstanding = store().nodes.find(node => node.id === id)!.runs![0]!.id
+ calls.open.mockResolvedValue([{ nodeId: id, runId: `canvas-${outstanding}`, runRecordId: outstanding, startedAt: 1, reason: 'in_flight', hasTaskId: true }])
  await confirmAndRunNode(id, { initiator: 'user', resend: true })
  const current = store().nodes.find(node => node.id === id)!.result!
  finish([{ id: 'late-old-result', type: 'image', url: 'https://fixture.invalid/old.png', createdAt: 1 }])
@@ -121,7 +126,7 @@ it.each(['success', 'failed', 'query-error', 'running'] as const)('F4: outstandi
  calls.poll.mockImplementationOnce(() => new Promise((resolve, reject) => { finish = outcome === 'query-error' ? reject : resolve })).mockResolvedValueOnce(null)
  const retrieval = recoverNodeResult(id, withProjectAction(project => project)!)
  await vi.waitFor(() => expect(calls.poll).toHaveBeenCalledOnce())
- calls.open.mockResolvedValue([{ nodeId: id, runId: 'old-host-run', reason: 'in_flight', hasTaskId: true }])
+ calls.open.mockResolvedValue([{ nodeId: id, runId: 'canvas-original', runRecordId: 'original', startedAt: 1, reason: 'in_flight', hasTaskId: true }])
  await confirmAndRunNode(id, { initiator: 'user', resend: true })
  const current = store().nodes.find(node => node.id === id)!.result!
  finish(outcome === 'query-error' ? new Error('old query failed') : { id: 'old-task', kind: 'text_to_image', status: outcome === 'success' ? 'succeeded' : outcome, assets: [{ type: 'image', url: 'nomi-local://asset/project-a/assets/old.png' }], raw: {} })
@@ -140,7 +145,7 @@ it('G1/G5/G10: explicit resend asks with an empty host and cancellation writes n
 it('G1/G8: the existing spend card owns the entire pending click and one confirmation sends once', async () => {
  const id = add(); let decide!: (ok: boolean) => void
  const request = vi.mocked(useSpendConfirmStore.getState().requestConfirm).mockImplementation(() => new Promise(resolve => { decide = resolve }))
- calls.open.mockResolvedValue([{ nodeId:id, runId:'old', reason:'in_flight', hasTaskId:false }])
+ calls.open.mockResolvedValue([{ nodeId:id, runId:'canvas-original',runRecordId:'original',startedAt:1, reason:'in_flight', hasTaskId:false }])
  const first = confirmAndRunNode(id, { initiator:'user' })
  await vi.waitFor(() => expect(request).toHaveBeenCalledOnce())
  await confirmAndRunNode(id, { initiator:'user', resend:true });expect(request).toHaveBeenCalledOnce();expect(calls.execute).not.toHaveBeenCalled()
@@ -148,11 +153,13 @@ it('G1/G8: the existing spend card owns the entire pending click and one confirm
 })
 it('G7: release failure is visible and preserves the card for a later retry', async () => {
  const id=add();const before=structuredClone(store().nodes.find(node=>node.id===id))
- calls.open.mockResolvedValue([{nodeId:id,runId:'old',jobId:'old-job',reason:'needs_reconcile',hasTaskId:false}])
+ calls.open.mockResolvedValue([{nodeId:id,runId:'canvas-original',runRecordId:'original',startedAt:1,jobId:'old-job',reason:'needs_reconcile',hasTaskId:false}])
  const read = vi.spyOn(productionRunApi, 'read').mockResolvedValue({ runId: 'old', revision: 3 } as never)
  const command = vi.spyOn(productionRunApi, 'command').mockRejectedValueOnce(new Error('cannot release')).mockResolvedValue({ run: { runId: 'old', revision: 4 }, events: [] } as never)
  await confirmAndRunNode(id,{initiator:'user',resend:true})
- expect(calls.execute).not.toHaveBeenCalled();expect(store().nodes.find(node=>node.id===id)?.runs).toEqual(before?.runs)
+ // 卡片还在：同一条记录，带着主进程「结果不明」的判定，等下一次放行重发。
+ expect(calls.execute).not.toHaveBeenCalled();expect(store().nodes.find(node=>node.id===id)?.runs?.map(run=>run.id)).toEqual(before?.runs?.map(run=>run.id))
+ expect(store().nodes.find(node=>node.id===id)?.runs?.[0]?.error).toContain('submission-unknown')
  expect(calls.notify).toHaveBeenCalledWith(expect.objectContaining({message:i18n.t('generationCommon.observability.releaseConfirm.failed')}))
  // 只放行主进程判定里列出的那一笔，带着它的号。
  expect(command.mock.calls[0]?.[2]).toMatchObject({ type: 'job.reconcile', payload: { jobId: 'old-job', outcome: 'user_checked_abandon', resendDecisionId: expect.stringMatching(/^test-decision-/) } })
@@ -161,14 +168,14 @@ it('G7: release failure is visible and preserves the card for a later retry', as
  expect(read).toHaveBeenCalled()
 })
 it('G9: admission races may ask once more but never loop or turn a machine refusal into a card', async () => {
- const id=add();calls.open.mockResolvedValue([{nodeId:id,runId:'old',reason:'in_flight',hasTaskId:false}])
+ const id=add();calls.open.mockResolvedValue([{nodeId:id,runId:'canvas-original',runRecordId:'original',startedAt:1,reason:'in_flight',hasTaskId:false}])
  calls.execute.mockRejectedValue(new Error(encodeStructuredErrorMessage({code:'node_generation_in_flight',reason:'in_flight'},'node_generation_in_flight')))
  await confirmAndRunNode(id,{initiator:'user'})
  expect(calls.execute).toHaveBeenCalledTimes(2);expect(useSpendConfirmStore.getState().requestConfirm).toHaveBeenCalledTimes(2)
 })
 
  it('G6: resend card has no per-run hosting disclosure', async () => {
-  const id=add();calls.open.mockResolvedValue([{nodeId:id,runId:'old',reason:'in_flight',hasTaskId:false}])
+  const id=add();calls.open.mockResolvedValue([{nodeId:id,runId:'canvas-original',runRecordId:'original',startedAt:1,reason:'in_flight',hasTaskId:false}])
    await confirmAndRunNode(id,{initiator:'user'})
   expect(useSpendConfirmStore.getState().requestConfirm).toHaveBeenCalledOnce()
   expect(vi.mocked(useSpendConfirmStore.getState().requestConfirm).mock.calls[0]?.[0]).not.toHaveProperty('hostingDisclosure')
@@ -191,7 +198,7 @@ it.each(['completed', 'provider_task_failed', 'polling'] as const)('样片原单
   store().updateNode(node.id, { result: draft, history: original === 'completed' ? [hd, draft] : [draft], status: 'success' })
   calls.execute.mockResolvedValue([hd])
   if (original === 'polling') {
-    calls.open.mockResolvedValue([{ nodeId: node.id, runId: 'canvas-original', reason: 'in_flight', hasTaskId: true }])
+    calls.open.mockResolvedValue([{ nodeId: node.id, runId: 'canvas-original', runRecordId: 'original', startedAt: 1, reason: 'in_flight', hasTaskId: true }])
   } else {
     calls.execute.mockRejectedValueOnce(new Error('node_generation_in_flight: resend_confirmation_required'))
   }

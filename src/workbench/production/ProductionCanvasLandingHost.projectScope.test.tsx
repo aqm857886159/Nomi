@@ -100,7 +100,7 @@ describe('ProductionCanvasLandingHost project-scoped signal routing', () => {
       await act(async () => { root!.render(React.createElement(ProductionCanvasLandingHost, { projectId: null })) })
       expect(api.open).not.toHaveBeenCalled()
       useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [{ ...node('orphan'), status: 'running' }], edges: [], groups: [] }, 'project-a')
-      api.open.mockResolvedValueOnce([{ nodeId: 'orphan', runId: 'old', jobId: 'job', reason: 'needs_reconcile', hasTaskId: false }] as never)
+      api.open.mockResolvedValueOnce([{ nodeId: 'orphan', runId: 'canvas-old', runRecordId: 'old', startedAt: 1, jobId: 'job', reason: 'needs_reconcile', hasTaskId: false }] as never)
       await act(async () => { await session.open('project-a') })
       expect(api.open).toHaveBeenCalledExactlyOnceWith({ projectId: 'project-a' })
       expect(useGenerationCanvasStore.getState().nodes[0]).toMatchObject({ status: 'error', error: expect.stringContaining('submission-unknown') })

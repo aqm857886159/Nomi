@@ -283,7 +283,7 @@ export async function runGenerationNode(
       useGenerationQueueStore.getState().markSettled(batchId, id, 'cancelled', { countsTowardBrake: false })
       if (options.initiator === 'user') {
         const open = await canvasOpenRuns({ projectId: target.projectId, nodeId: id })
-        whenRunTargetLoaded(target, () => { synchronizeCanvasOpenRuns(open) })
+        whenRunTargetLoaded(target, () => { synchronizeCanvasOpenRuns(target.projectId, open) })
       }
       throw error
     }
@@ -467,7 +467,7 @@ async function confirmAndRunSingleNode(nodeId: string, opts: SingleNodeRunOption
   let resendDecisionId: string | undefined
   const askToResend = async (decision: Extract<CanvasResendDecision, { action: 'ask' }>): Promise<GenerationRunOutcome | null> => {
     if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
-    synchronizeCanvasOpenRuns(decision.open)
+    synchronizeCanvasOpenRuns(projectId, decision.open)
     const current = useGenerationCanvasStore.getState().nodes.find(value => value.id === nodeId) ?? node
     const final = opts.sampleFinal
     let secondSampleFinal: Parameters<typeof confirmGenerationResend>[0]['secondSampleFinal']
