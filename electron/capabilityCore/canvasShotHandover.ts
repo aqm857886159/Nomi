@@ -23,6 +23,7 @@ import { decideShotClaim } from "../shared/decideShotClaim";
 import { stableAuthorizationJson } from "../productionRun/productionGenerationAuthorization";
 import type { WorkspaceProjectRecordV2 } from "../workspace/workspaceTypes";
 import type { CanvasConsentShot } from "./appIntegrationCanvasShot";
+import { withCanvasBeforeSend } from "./canvasTransportProvider";
 
 export type CanvasHandOverLink = { runId: string; shotId: string };
 
@@ -306,4 +307,12 @@ export function createCanvasScopeGuard(input: {
       }
     }
   };
+}
+
+/** Run `work` with the canvas/Run reference-scope guard bound to `beforeSend`. */
+export function withCanvasScopeGuard<T>(
+  input: Parameters<typeof createCanvasScopeGuard>[0],
+  work: () => Promise<T>,
+): Promise<T> {
+  return withCanvasBeforeSend(createCanvasScopeGuard(input), work);
 }

@@ -30,7 +30,6 @@ import type { ApprovalReceiptAuthority } from "./approvalReceipt";
 import {
   canvasProviderId,
   canvasResult,
-  withCanvasBeforeSend,
   type CanvasTaskResult,
 } from "./canvasTransportProvider";
 import { blockingReason, failedResult, latestJob, readyArtifacts, readSettledCanvasResult } from "./canvasShotResult";
@@ -90,12 +89,12 @@ export type CanvasShotSubmitInput = {
 import {
   boundShotOf,
   claimBoundProductionShot,
-  createCanvasScopeGuard,
   decisionFor,
   handOverFailureOf,
   handOverLinkOf,
   recordHandOverBindings,
   settleFromRun,
+  withCanvasScopeGuard,
   writeBackHandOver,
   type CanvasHandOverLink,
   type ConsentEnd,
@@ -428,17 +427,12 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
         return await attached;
       }
       const submission = submissionFor(projectId);
-      const assertScopeUnchanged = createCanvasScopeGuard({
-        projectId,
-        nodeId,
-        initialRecord: record,
-        link,
-        readProject: deps.readProject,
-        readRun: repository().read,
-      });
       let started;
       try {
-        started = await withCanvasBeforeSend(assertScopeUnchanged, () => submission.start({ projectId, operationId: runId, admission }));
+        started = await withCanvasScopeGuard(
+          { projectId, nodeId, initialRecord: record, link, readProject: deps.readProject, readRun: repository().read },
+          () => submission.start({ projectId, operationId: runId, admission }),
+        );
       } catch (error) {
         const after = repository().read(projectId, runId);
         const job = after ? latestJob(after) : undefined;

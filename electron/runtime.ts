@@ -281,10 +281,14 @@ export async function runTask<T, A extends TaskAdmission = typeof TOKEN_ADMISSIO
   options?: { beforeSend?: () => void | Promise<void> },
 ): Promise<TaskResult> {
   const raw = payload as { vendor?: string; request?: TaskRequest };
-  return observeGenerationSubmit(raw.request, () => dispatchTask(raw, admission));
+  return observeGenerationSubmit(raw.request, () => dispatchTask(raw, admission, options));
 }
 
-async function dispatchTask(raw: { vendor?: string; request?: TaskRequest }, admission: TaskAdmission): Promise<TaskResult> {
+async function dispatchTask(
+  raw: { vendor?: string; request?: TaskRequest },
+  admission: TaskAdmission,
+  options?: { beforeSend?: () => void | Promise<void> },
+): Promise<TaskResult> {
   const vendorKey = trim(raw.vendor);
   const request = raw.request;
   if (!vendorKey || !request) throw new Error("vendor and request are required");
