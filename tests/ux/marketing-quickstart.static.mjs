@@ -69,7 +69,8 @@ async function auditViewport(browser, target, name, viewport) {
     }))
     const blankImages = images.filter((img) => img.width < 10 || img.height < 10)
     const missingAlt = images.filter((img) => img.alt.trim().length === 0 && !/nomi-logo/.test(img.src || ''))
-    return { title: document.title, overflow, headings, links, images, blankImages, missingAlt }
+    const wordmark = document.querySelector('.site-header .wordmark')?.textContent?.trim() || ''
+    return { title: document.title, overflow, headings, links, images, blankImages, missingAlt, wordmark }
   })
 
   const label = `${target.name}/${name}`
@@ -79,7 +80,8 @@ async function auditViewport(browser, target, name, viewport) {
   assert(result.headings.length >= 5, `${label}: 四步 + 常见问题都有标题`)
   assert(result.links.includes('https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg'), `${label}: Mac arm64 下载链接在位`)
   assert(result.links.includes('https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe'), `${label}: Windows 下载链接在位`)
-  assert(result.images.length >= 4, `${label}: 三张步骤截图 + 标识都在`)
+  // 2026-12-07 A 稿（D-1207-site-style-a）顶栏换成衬线字标「Nomi」，不再放标识图片。
+  assert(result.images.length >= 3 && result.wordmark === 'Nomi', `${label}: 三张步骤截图和顶栏字标都在`)
   assert(result.blankImages.length === 0, `${label}: 图片非空渲染`)
   assert(result.missingAlt.length === 0, `${label}: 图片 alt 完整`)
   await page.close()

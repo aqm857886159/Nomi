@@ -1,4 +1,4 @@
-// 三个库页面的样式：只用官网已有的 token（纸色底、墨色、Nomi 蓝），卡片画成 Nomi 画布上的节点。
+// 三个库页面的样式：只用官网共用的 token（styles.mjs 的 baseCss），卡片画成 Nomi 画布上的节点。页底下载条在 baseCss。
 import { baseCss } from '../styles.mjs'
 
 const libraryOnlyCss = `
@@ -144,14 +144,6 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .license-text { margin-top: 10px; }
 .license-text summary { cursor: pointer; font-family: var(--font-ui); font-size: 13px; color: var(--ink-3); }
 .license-text pre { margin: 8px 0 0; max-height: 240px; overflow: auto; font-size: 12px; white-space: pre-wrap; background: var(--ground); padding: 10px 12px; border-radius: 8px; }
-
-/* 页底下载条。 */
-.download-band { padding-block: 48px 24px; }
-.download-band-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px 40px; padding: 28px clamp(20px, 4vw, 40px); background: var(--ink); color: var(--ground); border-radius: var(--radius-lg); }
-.download-band h2 { margin: 0; font-size: clamp(22px, 2.4vw, 30px); color: var(--ground); }
-.download-band p { margin: 6px 0 0; font-size: 14px; color: color-mix(in srgb, var(--ground) 70%, transparent); }
-.download-band .button.primary { background: var(--ground); color: var(--ink); }
-.download-band .button.primary:hover { background: color-mix(in srgb, var(--ground) 86%, transparent); }
 `
 
 export function libraryCss() {

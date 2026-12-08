@@ -104,14 +104,14 @@ export function renderAttribution({ source, authors = [source.author], license, 
 </aside>`
 }
 
-/** 页底的下载条：每个库页都以它收尾，把读完的人带到下载。 */
-export function renderDownloadBand(locale, { title, body } = {}) {
+/** 页底的下载条：首页和每个库页都以它收尾，把读完的人带到下载（默认标题就是首页主句）。 */
+export function renderDownloadBand(locale, { title, body, id } = {}) {
   const content = contentByLocale[locale]
-  return `<section class="download-band">
+  return `<section class="download-band"${id ? ` id="${escapeAttr(id)}"` : ''}>
   <div class="wrap download-band-inner">
     <div>
-      <h2>${escapeText(title ?? `${content.hero.titleLead}${titleJoiner(locale)}${content.hero.titleEmphasis}`)}</h2>
-      <p>${escapeText(body ?? content.hero.meta)}</p>
+      <h2>${escapeText(title ?? content.hero.titleLines.join(titleJoiner(locale)))}</h2>
+      <p>${escapeText(body ?? content.download.meta)}</p>
     </div>
     <a class="button primary" data-download-nomi href="#download-options">${escapeText(content.hero.download)}</a>
   </div>

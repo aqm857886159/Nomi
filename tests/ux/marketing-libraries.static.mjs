@@ -44,13 +44,16 @@ for (const locale of ['zh-CN', 'en']) {
   const copy = libraryCopyByLocale[locale]
   const prefix = prefixOf(locale)
 
-  // ---- 顶栏六项：所有库页共用一份顶栏，顺序固定，当前页高亮 ----
+  // ---- 顶栏六项 + 最后一个站外 GitHub（A 稿，D-1207-site-style-a）：所有库页共用一份顶栏，顺序固定，当前页高亮 ----
   for (const [name, sample] of Object.entries(SAMPLE)) {
     const html = pageOf(locale, sample)
     const nav = /<div class="nav-links" id="nav-links">([\s\S]*?)<\/div>/.exec(html)?.[1]
     expect(nav, `${tag} ${name}: top bar exists`)
-    const links = anchorsIn(nav)
-    expect(links.length === 6, `${tag} ${name}: top bar has exactly six items (found ${links.length})`)
+    const allLinks = anchorsIn(nav)
+    const github = allLinks.at(-1)
+    expect(github?.href === 'https://github.com/aqm857886159/Nomi' && github.text === content.nav.github, `${tag} ${name}: the last top-bar item is the GitHub repo`)
+    const links = allLinks.slice(0, -1)
+    expect(links.length === 6, `${tag} ${name}: top bar has exactly six on-site items (found ${links.length})`)
     const expectedHrefs = ['/features', '/models', '/prompts', '/skills', '/quickstart', `${homeOf(locale)}#community`].map((href, index) => (index < 5 ? routeOf(locale, href) : href))
     const expectedLabels = ['features', 'models', 'prompts', 'skills', 'quickstart', 'community'].map((key) => content.nav[key])
     expect(JSON.stringify(links.map((link) => link.href)) === JSON.stringify(expectedHrefs), `${tag} ${name}: top bar links are ${expectedHrefs.join(' ')} (found ${links.map((link) => link.href).join(' ')})`)
