@@ -36,7 +36,7 @@ import {
   type WorkspaceProjectRecordV2,
 } from "./workspaceTypes";
 import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
-import { writeWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
+import { drainWorkspaceSyncBaselines, writeWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
 import { WorkspaceManifestLockBusyError, releaseWorkspaceManifestLock, tryAcquireWorkspaceManifestLock } from "./workspaceManifestLock";
 import { logWarn } from "../logging/logger";
 
@@ -309,23 +309,25 @@ export async function createWorkspaceProjectAsync(
   input: { rootPath: string; record: unknown; origin?: WorkspaceOrigin },
   deps: WorkspaceRepositoryDeps,
 ): Promise<WorkspaceProjectRecordV2> {
-  const rootPath = path.resolve(input.rootPath);
-  const existingId = readWorkspaceFolderProjectId(rootPath);
-  if (existingId) assertWorkspaceFolderBindable(deps.settingsRoot, { id: existingId, name: "", rootPath });
-  const initialized = await initializeWorkspaceAsync(rootPath, workspaceCreateInitInput(input.record));
-  const record = normalizeWorkspaceProjectRecord(initialized);
-  const fallbackOrigin = resolveFallbackOrigin(rootPath, deps.defaultProjectsRoot);
-  await bindWorkspaceLocationAsync(deps.settingsRoot, { id: record.id, name: record.name, rootPath, origin: input.origin ?? fallbackOrigin });
-  const manifestPath = workspaceProjectFile(rootPath);
-  try {
-    const contentHash = crypto.createHash("sha256").update(await fs.promises.readFile(manifestPath)).digest("hex");
-    const createdStamp = manifestStamp(rootPath);
-    rememberResolvedProjectDir(resolvedProjectDirKey(record.id, deps), rootPath, createdStamp);
-    await writeWorkspaceSyncBaselineAsync(deps.settingsRoot, record.id, { rootPath, revision: record.revision, contentHash });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
-  }
-  return normalizeWorkspaceProjectRecord({ ...record, lastKnownRootPath: rootPath });
+  return trackWorkspaceWrite((async () => {
+    const rootPath = path.resolve(input.rootPath);
+    const existingId = readWorkspaceFolderProjectId(rootPath);
+    if (existingId) assertWorkspaceFolderBindable(deps.settingsRoot, { id: existingId, name: "", rootPath });
+    const initialized = await initializeWorkspaceAsync(rootPath, workspaceCreateInitInput(input.record));
+    const record = normalizeWorkspaceProjectRecord(initialized);
+    const fallbackOrigin = resolveFallbackOrigin(rootPath, deps.defaultProjectsRoot);
+    await bindWorkspaceLocationAsync(deps.settingsRoot, { id: record.id, name: record.name, rootPath, origin: input.origin ?? fallbackOrigin });
+    const manifestPath = workspaceProjectFile(rootPath);
+    try {
+      const contentHash = crypto.createHash("sha256").update(await fs.promises.readFile(manifestPath)).digest("hex");
+      const createdStamp = manifestStamp(rootPath);
+      rememberResolvedProjectDir(resolvedProjectDirKey(record.id, deps), rootPath, createdStamp);
+      await writeWorkspaceSyncBaselineAsync(deps.settingsRoot, record.id, { rootPath, revision: record.revision, contentHash });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
+    }
+    return normalizeWorkspaceProjectRecord({ ...record, lastKnownRootPath: rootPath });
+  })());
 }
 
 /** 项目库一次列举里，同时在飞的盘读个数上限（线程池默认 4 个线程，再多只是排队、还会和别的读盘抢）。 */
@@ -423,59 +425,96 @@ export async function readWorkspaceProjectAsync(
   return normalizeWorkspaceProjectRecord({ ...manifest, lastKnownRootPath: entry.rootPath });
 }
 
+const projectSaveLimits = new Map<string, ReturnType<typeof pLimit>>();
+const pendingWorkspaceWrites = new Set<Promise<void>>();
+
+function trackWorkspaceWrite<T>(promise: Promise<T>): Promise<T> {
+  const settled = promise.then(() => undefined, () => undefined);
+  pendingWorkspaceWrites.add(settled);
+  void settled.finally(() => {
+    pendingWorkspaceWrites.delete(settled);
+  });
+  return promise;
+}
+
+function serializeProjectWrite<T>(key: string, operation: () => Promise<T>): Promise<T> {
+  const limit = projectSaveLimits.get(key) ?? pLimit(1);
+  projectSaveLimits.set(key, limit);
+  return limit(operation).finally(() => {
+    if (projectSaveLimits.get(key) === limit && limit.activeCount === 0 && limit.pendingCount === 0) {
+      projectSaveLimits.delete(key);
+    }
+  });
+}
+
+/**
+ * Waits for every in-flight workspace project save/create and sync-baseline update
+ * to settle on disk before process teardown exits, preventing a committed manifest
+ * revision from outrunning its baseline record across cold restarts.
+ */
+export async function drainWorkspacePersistenceWrites(): Promise<void> {
+  while (pendingWorkspaceWrites.size > 0) {
+    await Promise.allSettled([...pendingWorkspaceWrites]);
+  }
+  await drainWorkspaceSyncBaselines();
+}
+
 export async function saveWorkspaceProject(
   projectId: string,
   record: unknown,
   deps: WorkspaceRepositoryDeps,
 ): Promise<WorkspaceProjectRecordV2> {
-  const entry = findRecentEntry(projectId, deps);
-  if (!entry || entry.missing) {
-    throw new Error(`Workspace project not found: ${projectId}`);
-  }
-  const written = await withWorkspaceManifestStagedMutation(entry.rootPath, (context) => {
-    const existing = context.current;
-    if (!existing || existing.id !== projectId) {
+  const saveKey = `${path.resolve(deps.settingsRoot)}\0${projectId}`;
+  return trackWorkspaceWrite(serializeProjectWrite(saveKey, async () => {
+    const entry = findRecentEntry(projectId, deps);
+    if (!entry || entry.missing) {
       throw new Error(`Workspace project not found: ${projectId}`);
     }
-    const expectedBinding = record && typeof record === "object" ? (record as { expectedBinding?: ProjectBinding }).expectedBinding : undefined;
-    if (expectedBinding !== undefined) {
-      assertProjectAgentBinding(expectedBinding);
-      if (!sameProjectAgentBinding(expectedBinding, { projectId: existing.id,
-        immutableProjectUuid: existing.immutableProjectUuid ?? "", projectGeneration: existing.projectGeneration ?? 0 })) throw new Error("project_binding_stale");
-    }
-    const now = Date.now();
-    const next = normalizeWorkspaceProjectRecord({
-      ...existing,
-      // 首次真实保存 = 从草稿态 promote 为持久态：清掉 draft 标记，此后它永远显示在项目库里。
-      draft: undefined,
-      name: inputName(record, existing.name),
-      updatedAt: now,
-      savedAt: now,
-      revision: existing.revision + 1,
-      payload: inputPayload(record),
-      lastKnownRootPath: entry.rootPath,
+    const written = await withWorkspaceManifestStagedMutation(entry.rootPath, (context) => {
+      const existing = context.current;
+      if (!existing || existing.id !== projectId) {
+        throw new Error(`Workspace project not found: ${projectId}`);
+      }
+      const expectedBinding = record && typeof record === "object" ? (record as { expectedBinding?: ProjectBinding }).expectedBinding : undefined;
+      if (expectedBinding !== undefined) {
+        assertProjectAgentBinding(expectedBinding);
+        if (!sameProjectAgentBinding(expectedBinding, { projectId: existing.id,
+          immutableProjectUuid: existing.immutableProjectUuid ?? "", projectGeneration: existing.projectGeneration ?? 0 })) throw new Error("project_binding_stale");
+      }
+      const now = Date.now();
+      const next = normalizeWorkspaceProjectRecord({
+        ...existing,
+        // 首次真实保存 = 从草稿态 promote 为持久态：清掉 draft 标记，此后它永远显示在项目库里。
+        draft: undefined,
+        name: inputName(record, existing.name),
+        updatedAt: now,
+        savedAt: now,
+        revision: existing.revision + 1,
+        payload: inputPayload(record),
+        lastKnownRootPath: entry.rootPath,
+      });
+      const backupCandidate =
+        !existing.immutableProjectUuid &&
+        context.currentBackup?.immutableProjectUuid &&
+        context.currentBackup.projectGeneration
+          ? {
+              ...(context.currentRaw ?? existing),
+              immutableProjectUuid: context.currentBackup.immutableProjectUuid,
+              projectGeneration: context.currentBackup.projectGeneration,
+            }
+          : (context.currentRaw ?? existing);
+      context.replaceBackup(backupCandidate);
+      return context.replace(next);
     });
-    const backupCandidate =
-      !existing.immutableProjectUuid &&
-      context.currentBackup?.immutableProjectUuid &&
-      context.currentBackup.projectGeneration
-        ? {
-            ...(context.currentRaw ?? existing),
-            immutableProjectUuid: context.currentBackup.immutableProjectUuid,
-            projectGeneration: context.currentBackup.projectGeneration,
-          }
-        : (context.currentRaw ?? existing);
-    context.replaceBackup(backupCandidate);
-    return context.replace(next);
-  });
-  await bindWorkspaceLocationAsync(deps.settingsRoot, { id: written.id, name: written.name, rootPath: entry.rootPath });
-  const manifestPath = workspaceProjectFile(entry.rootPath);
-  // 刚在锁里核过编号写下的这一份：就地换目录解析的凭据，保存不让下一次「找目录」重读整份项目文件。
-  const savedStamp = manifestStamp(entry.rootPath);
-  const contentHash = crypto.createHash("sha256").update(await fs.promises.readFile(manifestPath)).digest("hex");
-  rememberResolvedProjectDir(resolvedProjectDirKey(projectId, deps), entry.rootPath, savedStamp);
-  await writeWorkspaceSyncBaselineAsync(deps.settingsRoot, written.id, { rootPath: entry.rootPath, revision: written.revision, contentHash });
-  return written;
+    await bindWorkspaceLocationAsync(deps.settingsRoot, { id: written.id, name: written.name, rootPath: entry.rootPath });
+    const manifestPath = workspaceProjectFile(entry.rootPath);
+    // 刚在锁里核过编号写下的这一份：就地换目录解析的凭据，保存不让下一次「找目录」重读整份项目文件。
+    const savedStamp = manifestStamp(entry.rootPath);
+    const contentHash = crypto.createHash("sha256").update(await fs.promises.readFile(manifestPath)).digest("hex");
+    rememberResolvedProjectDir(resolvedProjectDirKey(projectId, deps), entry.rootPath, savedStamp);
+    await writeWorkspaceSyncBaselineAsync(deps.settingsRoot, written.id, { rootPath: entry.rootPath, revision: written.revision, contentHash });
+    return written;
+  }));
 }
 
 export function removeWorkspaceProjectReference(

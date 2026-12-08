@@ -18,6 +18,7 @@ import { canvasOpenRuns, canvasResendDecide, releaseCanvasShotRun, withdrawCanva
 import type { CanvasResendDecision } from '../../../../electron/shared/canvas/canvasResendDecide'
 import { confirmGenerationResend, confirmGenerationSpend, generationNodeLedger, spendCostKind, describeGenerationCost, generationCostContextForNode, withGenerationEtaStats, type SpendInitiator } from '../spend/spendConfirm'
 import { generationNodeExecutor, type GenerationNodeExecutor } from './generationNodeExecutor'
+import { trackActiveCanvasRun } from './nodeSubmitInFlight'
 import { classifyGenerationError, isOpenGenerationRefusal } from '../../observability/classifyError'
 import { LocalTaskCancelledError, clearTaskCancel, isTaskCancelRequested, isLocalTaskCancelledError } from './localTaskControl'
 import { useNodeLivePreviewStore } from '../store/nodeLivePreviewStore'
@@ -176,6 +177,7 @@ export async function runGenerationNode(
   // 这次自己的结局（准入前只占显示、准入后按号收账）都经它投：runOwnOutcomes.ts。
   const own = createRunOwnOutcomes(target, id, run, options.ledger === 'run')
   const { reportProgress, deliverOwn: deliverOwnOutcome } = own
+  const releaseActiveRun = trackActiveCanvasRun(run.id)
   try {
     await own.start()
     const executor = options.executor ?? generationNodeExecutor
@@ -298,6 +300,7 @@ export async function runGenerationNode(
     useGenerationQueueStore.getState().markSettled(batchId, id, 'error', { error: rawMessage, countsTowardBrake: countsTowardGenerationBrake(kind) })
     throw error
   } finally {
+    releaseActiveRun()
     // A rejected disk write/read must not strand the original queue entry as running.
     const entry = useGenerationQueueStore.getState().entries.find(item => item.batchId === batchId && item.nodeId === id)
     if (entry?.state === 'running' || entry?.state === 'queued') {

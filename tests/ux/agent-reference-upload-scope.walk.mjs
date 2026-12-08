@@ -8,6 +8,7 @@ import {
   APPROVAL_CARD, CANVAS_PANEL, COMPOSER, INTERVENTION_CONFIRM,
   openCanvas, readProject, recorded, sendCanvas, createRuntimeWalk,
 } from './agent-runtime-walk-support.mjs'
+import { NODE_COMPOSER, pointerFace } from './_spendCardWalk.mjs'
 import { openRailDrawer, openSettings } from './_shell.mjs'
 import { repoRoot } from './_launchApp.mjs'
 import { stationTimeout } from './_station-budget.mjs'
@@ -64,28 +65,43 @@ async function runRefusedLeg({ win, projectId, reference, locale, planId, genera
     match: (body) => (body.messages ?? []).some((message) => message.role === 'tool' && (message.tool_call_id === generateId || /generation_not_started|approval_stale|generation_reference_scope_changed/.test(String(message.content)))),
     reply: { type: 'text', text: locale === 'zh' ? '这张参考图的确认需要你处理。' : 'Please review the reference scope before confirming.' },
   })
+  const nodesBefore = (await readProject(win, projectId)).payload.generationCanvas.nodes.map((node) => node.id)
   await sendCanvas(win, ask)
   await recorded(planner.received, `${locale} planner request`)
   await recorded(draftResult.received, `${locale} draft result`)
   draftResult.release({ type: 'tool', id: generateId, name: 'generate', args: { operationId } })
 
-  await expect.poll(async () => (await readProject(win, projectId)).payload.generationCanvas.nodes.length,
-    { message: `${locale} 草稿先落画布` }).toBeGreaterThan(0)
+  await expect.poll(async () => (await readProject(win, projectId)).payload.generationCanvas.nodes
+    .some((node) => !nodesBefore.includes(node.id) && node.meta?.productionRunId === operationId),
+  { message: `${locale} 草稿先落画布` }).toBe(true)
+  const draftedNode = (await readProject(win, projectId)).payload.generationCanvas.nodes
+    .find((node) => !nodesBefore.includes(node.id) && node.meta?.productionRunId === operationId)
+  expect(draftedNode?.id, `${locale} 能定位新起草的画布节点`).toBeTruthy()
   const card = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="spend"]`)
   const cardProbe = await proveProbe(card, `${locale} 参考图付费卡出现`)
   await expect(card.locator(INTERVENTION_CONFIRM)).toBeVisible()
-  await clickOrFail(card.locator(INTERVENTION_CONFIRM), `${locale} 点「生成这张」`, { noWaitAfter: true })
-  await expect.poll(() => fixture.uploads.length, { message: `${locale} 真实 multipart 上传已到达并被夹具扣住` }).toBeGreaterThan(0)
+  const imagesBefore = fixture.images.length
+  const uploadsBefore = fixture.uploads.length
+  await clickOrFail(card.locator(INTERVENTION_CONFIRM), `${locale} 点「生成」`, { noWaitAfter: true })
+  await expect.poll(() => fixture.uploads.length, { message: `${locale} 真实 multipart 上传已到达并被夹具扣住` }).toBeGreaterThan(uploadsBefore)
 
-  // 上传窗口里改这一镜的提示词，是真用户在卡上改候选的动作。
-  const prompt = card.locator('[contenteditable="true"]').first()
-  await expect(prompt, `${locale} 卡上提示词仍可编辑`).toBeVisible()
+  // 上传窗口里经对话指向去画布节点改这一镜的提示词（SpendAskSplit 后编辑住在画布节点上）。
+  await clickOrFail(pointerFace(win, draftedNode.id), `${locale} 点对话里那一镜指去节点`)
+  const prompt = win.locator(`${NODE_COMPOSER} [data-node-composer-prompt] [contenteditable="true"]`).first()
+  await expect(prompt, `${locale} 节点上提示词仍可编辑`).toBeVisible()
   await prompt.click()
   await win.keyboard.press('End')
-  await win.keyboard.type(locale === 'zh' ? ' 用户改了这一镜' : ' user changed this shot')
+  const tail = locale === 'zh' ? ' 用户改了这一镜' : ' user changed this shot'
+  await win.keyboard.type(tail)
   await win.keyboard.press('Tab')
+  await expect.poll(
+    async () => (await readProject(win, projectId)).payload.generationCanvas.nodes.find((node) => node.id === draftedNode.id)?.prompt ?? '',
+    { message: `${locale} 节点提示词改动已落盘` },
+  ).toContain(tail.trim())
   await walk.fixture.holdReferenceUploads(false)
   await expect(card, `${locale} 拒绝后卡仍留在介入槽`).toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
+  await expect(card.locator(INTERVENTION_CONFIRM), `${locale} 拒绝后卡留在失败等待状态`).toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
+  expect(fixture.images.length - imagesBefore, `${locale} 上传期间修改范围后不发出付费生成请求`).toBe(0)
   await walk.snap(screenshotName)
   await card.locator('[data-v4-control="slot-dismiss"]').click()
   await recorded(turnDone.received, `${locale} generate refusal result`)
