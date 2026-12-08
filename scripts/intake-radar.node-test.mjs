@@ -367,3 +367,107 @@ test('parseTriageArgs：pnpm 传下来的 -- 不算参数', () => {
   assert.deepEqual(parseTriageArgs(['--triaged-through', '2026-10-30', '--todo', 'x y']), { ids: [], through: '2026-10-30', todo: 'x y', unknown: [] })
   assert.deepEqual(parseTriageArgs(['--oops']), { ids: [], through: null, todo: null, unknown: ['--oops'] })
 })
+
+const upgradeFixture = new URL('../tests/fixtures/old-user-data/telemetry/v0.24.1-outbox/', import.meta.url)
+const taskRows = report => report.settlements.tasks.map(r => [r.task, r.version, r.success, r.failure, r.cancel, r.successRate])
+function assertUpgrade(report) {
+  assert.equal(report.newFeedback.length, 1)
+  assert.equal(report.newFeedback[0].version, '0.24.1')
+  assert.equal(report.newFeedback[0].summary, 'Fixture generation failed')
+  assert.equal(report.newFeedback[0].receivedAt, null)
+  assert.deepEqual(report.dataQuality.corruptFiles, [{ key: 'events/upgrade.jsonl#2', error: 'JSON 无法解析' }])
+  assert.equal(report.excludedAutomated.count, 2)
+  assert.deepEqual(taskRows(report), [
+    ['agent.turn', '0.25.0', 1, 0, 0, 100],
+    ['export', '0.24.?', 1, 0, 0, 100],
+    ['generation.image', '0.24.?', 1, 0, 0, 100],
+    ['generation.image', '0.25.0', 1, 9, 1, 9.1],
+    ['generation.image', '0.25.1', 1, 0, 0, 100],
+    ['generation.video', '0.24.?', 0, 1, 0, 0],
+    ['update.download', '0.24.?', 0, 1, 0, 0],
+  ])
+  assert.deepEqual(report.trajectories.map(r => [r.model, r.version, r.rejectionRate, r.repeatedFailures, r.maxConsecutiveFailures, r.successRate, r.firstTryRate]), [
+    ['model-a', '0.25.0', 50, 1, 2, 100, 50], ['model-a', '0.25.1', null, 0, 0, 0, 0], ['model-b', '0.25.0', 0, 0, 0, 100, 100],
+  ])
+}
+
+function assertAttribution({ settlements: s }) {
+  assert.deepEqual([s.attributed, s.failures, s.attributionRate], [8, 11, 72.7])
+  assert.deepEqual(s.ranking.map(r => [r.class, r.code, r.count, r.sessions]), [
+    ['account', 'generation.auth', 3, 2], ['unknown', null, 2, 1], ['unknown', 'future.capacity', 1, 1],
+    ['content', 'generation.content-policy', 1, 1], ['network', 'generation.network', 1, 1],
+    ['vendor', 'generation.server', 1, 1], ['user', 'laneTool.tool_arguments_invalid', 1, 1], ['ours', 'nomi.output-unreadable', 1, 1],
+  ])
+}
+
+test('T5 用同一个判据验收生产读取路径，并拒绝漏读老队列、漏算 S9 与全归 unknown', async () => {
+  const { fileURLToPath } = await import('node:url')
+  const { readLocalSnapshot } = await import('./lib/intake-radar/store.mjs')
+  const { buildIntakeReport } = await import('./lib/intake-radar/aggregate.mjs')
+  const input = readLocalSnapshot(fileURLToPath(upgradeFixture))
+  const report = buildIntakeReport(input)
+  assertUpgrade(report)
+  assertAttribution(report)
+
+  // A: emulate readers that omit the old producer or never implement S9.
+  assert.throws(() => assertUpgrade(buildIntakeReport({ ...input, eventRecords: input.eventRecords.filter(r => r.key !== 'telemetry-outbox.json') })), assert.AssertionError)
+  assert.throws(() => assertUpgrade({ ...report, trajectories: [] }), assert.AssertionError)
+
+  // B: the very same 11 failure events still arrive, but the producer attributes every one to unknown.
+  const unclassified = structuredClone(input)
+  for (const { record } of unclassified.eventRecords) {
+    for (const event of record.payload.events) {
+      if (event.props.class) Object.assign(event.props, { class: 'unknown', code: 'generation.unknown' })
+    }
+  }
+  const mutant = buildIntakeReport(unclassified)
+  assert.equal(mutant.settlements.failures, report.settlements.failures)
+  assert.throws(() => assertAttribution(mutant), assert.AssertionError)
+
+  const logs = []
+  const code = await run({ localDir: fileURLToPath(upgradeFixture), log: line => logs.push(line),
+    resolveCredentialsImpl: () => assert.fail('离线回放不需要凭据') })
+  assert.equal(code, 0)
+  assert.match(logs.join('\n'), /generation\.image \| 0\.25\.0 \| 1 \| 9 \| 1 \| 9\.1%/)
+  assert.match(logs.join('\n'), /future\.capacity · 首次读到、未登记 · 1 个会话/)
+  assert.match(logs.join('\n'), /model-a \| 0\.25\.0 \| 2\/4（50%） \| 1\/2 \| 2\/2（100%） \| 1\/2（50%）/)
+})
+
+test('R2 正常入口读取轨迹前缀，重复运行已登记码只在第一次报警，正文只在显式取样时出现', async () => {
+  const cacheDir = tmpCacheDir()
+  const version = '0.25.0'
+  const payload = { model: 'model-b', version, outcome: 'success', steps: [], retryCount: 0,
+    prompt: 'Look at the shot', response: 'Bearer sensitive-token-for-test' }
+  const input = {
+    'trajectories/turn.json': { payload },
+    'events/settled.json': { payload: { events: ['generation.auth', 'future.new-code'].map(code => ({
+      eventName: 'task.settled', version, sessionId: 'one', props: { task: 'export', result: 'failure', class: 'account', code },
+    })) } },
+  }
+  const fetchImpl = async url => {
+    const pathname = new URL(url).pathname
+    if (pathname.endsWith('/objects')) {
+      const prefix = new URL(url).searchParams.get('prefix')
+      return { ok: true, json: async () => ({ success: true, result: Object.keys(input).filter(k => k.startsWith(prefix)).map(key => ({ key })) }) }
+    }
+    return { ok: true, arrayBuffer: async () => Buffer.from(JSON.stringify(input[pathname.split('/objects/')[1]])) }
+  }
+  const invoke = async sampleLimit => {
+    const logs = []
+    assert.equal(await run({ fetchImpl, sampleLimit, cacheDirOverride: cacheDir, resolveCredentialsImpl: OK_CREDENTIALS,
+      log: line => logs.push(line) }), 0)
+    return logs.join('\n')
+  }
+  const first = await invoke(0)
+  assert.match(first, /generation.auth · 首次读到、已登记/)
+  assert.match(first, /model-b \| 0\.25\.0/)
+  assert.doesNotMatch(first, /Look at the shot/)
+  const second = await invoke(1)
+  assert.doesNotMatch(second, /generation.auth · 首次读到|sensitive-token-for-test/)
+  assert.match(second, /future.new-code · 未登记/)
+  assert.match(second, /Look at the shot/)
+  assert.equal(fs.existsSync(path.join(cacheDir, 'trajectories/turn.json')), false)
+  for (const name of fs.readdirSync(path.join(cacheDir, 'reports'))) {
+    assert.doesNotMatch(fs.readFileSync(path.join(cacheDir, 'reports', name), 'utf8'), /Look at the shot|sensitive-token-for-test/)
+  }
+})
