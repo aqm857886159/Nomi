@@ -113,6 +113,8 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
     telemetry: {
       get: () => ipcRenderer.invoke("nomi:settings:telemetry-get"),
       set: (payload: unknown) => ipcRenderer.invoke("nomi:settings:telemetry-set", payload),
+      migrate: (legacy: import("./shared/contracts/telemetry").LegacyTelemetryConsent) => ipcRenderer.invoke("nomi:settings:telemetry-migrate", legacy),
+      markDisclosed: () => ipcRenderer.invoke("nomi:settings:telemetry-disclosed"),
       summary: () => ipcRenderer.invoke("nomi:settings:telemetry-summary"),
       deleteAll: () => ipcRenderer.invoke("nomi:settings:telemetry-delete"),
     },

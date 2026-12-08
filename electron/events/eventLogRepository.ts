@@ -13,7 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { getWorkspaceRepositoryDeps } from "../runtimePaths";
 import { resolveWorkspaceProjectDir } from "../workspace/workspaceRepository";
-import { redactDeep } from "./redact";
+import { redactDeep } from "../shared/redaction/redactKernel";
 import { diskSafePayload } from "../logging/diskSafeFailure";
 import { logError, logInfo, type LogFields } from "../logging/logger";
 import type { NewNomiEvent, NomiEvent, TruncatedPayloadField } from "./types";

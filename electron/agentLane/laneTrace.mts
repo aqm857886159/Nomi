@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import type { LaneEntry } from '../shared/agentLane/laneSnapshotTypes.js';
 import type { LaneSession, LaneSessionMetadata } from './laneSession.mjs';
 import { renameWithRetry } from '../jsonFile.js';
-import { redactDeep } from '../events/redact.js';
+import { redactDeep } from '../shared/redaction/redactKernel.js';
 import { draftInputFromMessage, isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
 import { isLaneApprovalNote, LANE_APPROVAL_NOTE_TYPE, type LaneApprovalDecision } from '../shared/agentLane/laneContracts.js';
 import { isClosedTrajectoryToolFailureCode, laneToolFailureOf } from '../shared/agentLane/laneToolFailureEnvelope.js';
@@ -15,13 +15,18 @@ import { parseVendorErrorFromMessage } from '../shared/generationFailureWire.js'
 import type { NomiPricingBasis } from '../shared/agentLane/laneModelConfig.js';
 import { LANE_DIR_MODE, LANE_FILE_MODE } from './laneFileSystem.mjs';
 
+import type { OpenLaneOptions } from './laneRuntimePort.js';
+
+type SettledRun = { id: string; submit: NonNullable<OpenLaneOptions['onTrajectory']> };
+
 export const LANE_TRACE_NOTE = 'nomi.ui.trace';
 export interface LaneTraceRun {
   runId: string; fromTipId: string | null; tipId: string | null;
   startedAt: number | null; endedAt: number; status: string;
   pricing: NomiPricingBasis; error: string | null;
   model: { provider: string; model: string };
-  tools: { toolCallId: string; durationMs?: number; failureCode?: string }[];
+  retryCount?: number; stopped?: boolean;
+  tools: { toolCallId: string; durationMs?: number; failureCode?: string; issues?: readonly string[] }[];
 }
 export interface LaneTraceTurn {
   schemaVersion: 1; sessionId: string; turnId: string; timestamp: number;
@@ -101,7 +106,7 @@ function immediateToolFailureCode(text: string): string | null {
 
 /** Strip binary parts before serialization; keep ordinary local manuscript text intact. */
 export function traceSafeValue(value: unknown, secrets: readonly string[] = []): unknown {
-  if (typeof value === 'string') return redactDeep(value, secrets).replace(/data:[^\s;,]+;base64,[A-Za-z0-9+/=]+/gi, '[binary omitted]');
+  if (typeof value === 'string') return redactDeep(value, secrets);
   if (Array.isArray(value)) return value.map((item) => traceSafeValue(item, secrets));
   if (value && typeof value === 'object') {
     const record = value as Record<string, unknown>;
@@ -111,7 +116,7 @@ export function traceSafeValue(value: unknown, secrets: readonly string[] = []):
   return value;
 }
 
-export function deriveLaneTrace(entries: readonly LaneEntry[], sessionId: string): LaneTraceTurn[] {
+export function deriveLaneTrace(entries: readonly LaneEntry[], sessionId: string, settled?: SettledRun): LaneTraceTurn[] {
   const byId = new Map(entries.map((entry) => [entry.id, entry]));
   const approvalByCallId = new Map<string, LaneApprovalDecision>();
   const recordedFailureByCallId = new Map<string, string>();
@@ -128,6 +133,7 @@ export function deriveLaneTrace(entries: readonly LaneEntry[], sessionId: string
     }
   }
   const turns = new Map<string, LaneTraceTurn>();
+  const resultByCall = new Map<string, Extract<import('@earendil-works/pi-agent-core').AgentMessage, { role: 'toolResult' }>>();
   const rawCosts = new Map<string, number>();
   const owner = (id: string | null): LaneTraceTurn | undefined => {
     const seen = new Set<string>();
@@ -178,6 +184,7 @@ export function deriveLaneTrace(entries: readonly LaneEntry[], sessionId: string
     }
     if (entry.type === 'message' && entry.message.role === 'toolResult') {
       const message = entry.message;
+      if (settled) resultByCall.set(message.toolCallId, message);
       const tool = turn.tools.find((item) => item.toolCallId === message.toolCallId);
       const text = message.content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n');
       const coded = message.isError
@@ -219,6 +226,21 @@ export function deriveLaneTrace(entries: readonly LaneEntry[], sessionId: string
       for (const tool of turn.tools) {
         const recorded = run.tools.find((item) => item.toolCallId === tool.toolCallId);
         tool.durationMs = recorded?.durationMs ?? null;
+      }
+      if (settled && run.runId === settled.id) {
+        const input = byId.get(turn.turnId);
+        const attachments = input?.type === 'message' && isLaneInputMessage(input.message) ? input.message.context.attachments : [];
+        const userContent = input?.type === 'message' && input.message.role === 'user' ? input.message.content : undefined;
+        const inline = Array.isArray(userContent) ? userContent.flatMap(part =>
+          part.type === 'image' ? [{ contentType: part.mimeType, sizeBytes: Buffer.byteLength(part.data, 'base64') }] : []) : [];
+        settled.submit({ ...turn, attachments: inline, retryCount: run.retryCount, stopped: run.stopped, tools: turn.tools.map(tool => {
+          const result = resultByCall.get(tool.toolCallId);
+          return { ...tool,
+            resultSummary: result?.content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n'),
+            issues: laneToolFailureOf(result?.details)?.issues?.map(issue => issue.path)
+              ?? run.tools.find(item => item.toolCallId === tool.toolCallId)?.issues,
+          };
+        }) }, attachments ?? []);
       }
     }
   }
@@ -264,9 +286,9 @@ export async function writeTraceFile(directory: string, name: string, content: s
   }
 }
 
-export async function writeLaneTrace(session: LaneSession, secrets: readonly string[] = []): Promise<string> {
+export async function writeLaneTrace(session: LaneSession, secrets: readonly string[] = [], settled?: SettledRun): Promise<string> {
   const entries = session.entries();
-  const turns = traceSafeValue(deriveLaneTrace(applyTraceRedactions(entries), session.metadata.id), secrets) as LaneTraceTurn[];
+  const turns = traceSafeValue(deriveLaneTrace(applyTraceRedactions(entries), session.metadata.id, settled), secrets) as LaneTraceTurn[];
   const directory = laneTraceDirectory(session.metadata);
   await writeTraceFile(directory, 'trace.jsonl', turns.map((turn) => JSON.stringify(turn)).join('\n') + (turns.length ? '\n' : ''));
   await writeTraceFile(directory, 'trace.md', laneTraceMarkdown(turns, session.metadata.id));

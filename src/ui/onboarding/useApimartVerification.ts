@@ -3,6 +3,7 @@ import { isApimartKeyCandidate, type VendorBalanceCheck, type VendorBalanceFailu
 import { getDesktopBridge } from '../../desktop/bridge'
 import { APIMART_CONNECTED_EVENT, persistApimartOpenedAt } from './apimartConnectRoute'
 import { trackOnboardingStep } from '../../workbench/onboarding/onboardingState'
+import { generationIdentity } from '../../../electron/shared/observability/errorTaxonomy'
 
 type LocalStage = 'idle' | 'checking' | 'format' | 'keychain' | 'topup' | 'keyQuota' | 'passed'
 type Stage = LocalStage | VendorBalanceFailure
@@ -41,7 +42,7 @@ export function useApimartVerification(onSaved: () => void) {
       setSuffix('')
       setStage('format')
       trackOnboardingStep({ step: 'key_submitted', providerClass: 'builtin' })
-      trackOnboardingStep({ step: 'verify_failed', providerClass: 'builtin', failReason: 'invalid_format' })
+      trackOnboardingStep({ step: 'verify_failed', providerClass: 'builtin', problem: generationIdentity('input') })
       return
     }
     const catalog = getDesktopBridge()?.modelCatalog
@@ -76,26 +77,26 @@ export function useApimartVerification(onSaved: () => void) {
             trackOnboardingStep({ step: 'verify_succeeded', providerClass: 'builtin' })
           }
         } else if (key) {
-          trackOnboardingStep({ step: 'verify_failed', providerClass: 'builtin', failReason: 'zero_quota' })
+          trackOnboardingStep({ step: 'verify_failed', providerClass: 'builtin', problem: generationIdentity('balance') })
         }
       } else {
         const failedStage = result?.status ?? 'unavailable'
         setStage(failedStage)
         if (key) {
-          const failReason = failedStage === 'invalid' ? 'auth_failed' : failedStage === 'offline' ? 'network' : 'other'
-          trackOnboardingStep({ step: 'verify_failed', providerClass: 'builtin', failReason })
+          const problem = failedStage === 'invalid' ? generationIdentity('auth') : failedStage === 'offline' ? generationIdentity('network') : generationIdentity('unknown')
+          trackOnboardingStep({ step: 'verify_failed', providerClass: 'builtin', problem })
         }
       }
     } catch (error) {
       if (!mounted.current) return
       if (/system (keychain|secure storage)|could not be encrypted/i.test(String(error))) {
         setStage('keychain')
-        if (key) trackOnboardingStep({ step: 'verify_failed', providerClass: 'builtin', failReason: 'other' })
+        if (key) trackOnboardingStep({ step: 'verify_failed', providerClass: 'builtin', problem: generationIdentity('unknown') })
       } else {
         candidate.current = ''
         const isInvalid = String(error).includes('apimart-key-invalid')
         setStage(isInvalid ? 'invalid' : 'unavailable')
-        if (key) trackOnboardingStep({ step: 'verify_failed', providerClass: 'builtin', failReason: isInvalid ? 'auth_failed' : 'other' })
+        if (key) trackOnboardingStep({ step: 'verify_failed', providerClass: 'builtin', problem: generationIdentity(isInvalid ? 'auth' : 'unknown') })
       }
     } finally {
       inFlight.current = false

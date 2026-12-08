@@ -1,4 +1,4 @@
-import { app, ipcMain } from "electron";
+import { ipcMain } from "electron";
 import { upsertRendererCatalogVendorApiKey } from "../../catalog/rendererCatalogMutation";
 import type { AiSdkProviderKind } from "../../catalog/types";
 import { describeIllegalHeader, findIllegalHeader } from "../../jsonUtils";
@@ -14,10 +14,11 @@ import type { VendorAuthSpec } from "../requestPipeline";
 import { priceQueryFromRequest } from "./vendorPriceRequest";
 import { readPublicPriceListing, readVendorPricePreview } from "./vendorPricePreview";
 import { checkVendorAccountBalance, readModelSettingsAccount, readVendorAccountBalance } from "./vendorAccountBalance";
-import { getDesktopLocale } from "../../desktopLocale";
 import { modelClassOfVendor } from "../../telemetry/agentToolFailureTelemetry";
-import { recordTelemetryEvent } from "../../telemetry/telemetryOutbox";
-import type { ModelClass, OnboardingFailReason, OnboardingStep } from "../../shared/contracts/telemetry";
+import { modelConnectionAttempt } from "../../telemetry/modelConnectionTelemetry";
+import { settlementIdentity } from "../../telemetry/taskSettlement";
+import { generationIdentity, projectDomainProblem } from "../../shared/observability/errorTaxonomy";
+import type { ModelClass } from "../../shared/contracts/telemetry";
 
 import { readModelSettingsUsage, readModelUnitPrices } from "./modelSettingsUsage";
 import { assertTrustedSender } from "../../ipcSenderGuard";
@@ -44,19 +45,6 @@ function providerClassFromEndpoint(baseUrl: string): ModelClass {
   }
 }
 
-function recordOnboardingStepSafe(step: OnboardingStep, providerClass: ModelClass, failReason?: OnboardingFailReason): void {
-  try {
-    const version = typeof app?.getVersion === "function" ? app.getVersion() : "0.0.0";
-    const locale = getDesktopLocale();
-    recordTelemetryEvent({
-      eventName: "onboarding.step",
-      props: { step, providerClass, ...(step === "verify_failed" ? { failReason: failReason ?? "other" } : {}) },
-    }, version, locale);
-  } catch {
-    /* ignore in unit-test mocks without full app paths */
-  }
-}
-
 export function registerOnboardingIpc(): void {
   registerAntigravityIpc();
   ipcMain.handle("nomi:model-catalog:vendor-api-key:upsert", async (event, vendorKey: string, payload: unknown) => {
@@ -65,22 +53,14 @@ export function registerOnboardingIpc(): void {
     const fromApimartConnect = raw.source === "apimart-connect";
     const hasSubmittedKey = typeof raw.apiKey === "string" && raw.apiKey.trim().length > 0;
     const providerClass = modelClassOfVendor(vendorKey);
-    if (!fromApimartConnect && hasSubmittedKey) recordOnboardingStepSafe("key_submitted", providerClass);
+    const step = !fromApimartConnect && hasSubmittedKey ? modelConnectionAttempt(providerClass) : undefined;
     try {
       const value = await upsertRendererCatalogVendorApiKey(vendorKey, payload);
-      if (!fromApimartConnect && hasSubmittedKey) recordOnboardingStepSafe("verify_succeeded", providerClass);
+      step?.("verify_succeeded");
       return { ok: true, value };
     } catch (error) {
-      if (!fromApimartConnect && hasSubmittedKey) {
-        const msg = error instanceof Error ? error.message : String(error);
-        const failReason: OnboardingFailReason = /invalid|unauthorized|401|403/i.test(msg)
-          ? "auth_failed"
-          : /quota|balance|402/i.test(msg)
-            ? "zero_quota"
-            : /network|fetch|timeout|econn/i.test(msg)
-              ? "network"
-              : "other";
-        recordOnboardingStepSafe("verify_failed", providerClass, failReason);
+      if (step) {
+        step("verify_failed", settlementIdentity(error));
       }
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
@@ -141,9 +121,9 @@ export function registerOnboardingIpc(): void {
       providerKind === "anthropic" && !rawBaseUrl ? "https://api.anthropic.com" : rawBaseUrl;
     const apiKey = String(payload?.apiKey || "").trim();
     const providerClass = /^https?:\/\//i.test(baseUrl) ? providerClassFromEndpoint(baseUrl) : "custom";
-    recordOnboardingStepSafe("key_submitted", providerClass);
+    const step = modelConnectionAttempt(providerClass);
     if (!/^https?:\/\//i.test(baseUrl)) {
-      recordOnboardingStepSafe("verify_failed", providerClass, "invalid_format");
+      step("verify_failed", generationIdentity("input"));
       return { ok: false, failureKind: "invalid_response", error: "接入地址需以 http:// 或 https:// 开头" };
     }
     const extraHeaders = readExtraHeaders(payload?.headers);
@@ -152,7 +132,7 @@ export function registerOnboardingIpc(): void {
     // 发送前请求头守卫：自带裸 fetch 绕过发送闸，脏 key 先拦+说人话，不发 fetch。
     const headerProblem = findIllegalHeader(headers);
     if (headerProblem) {
-      recordOnboardingStepSafe("verify_failed", providerClass, "invalid_format");
+      step("verify_failed", generationIdentity("input"));
       return { ok: false, failureKind: "auth", error: describeIllegalHeader(headerProblem).message };
     }
     const controller = new AbortController();
@@ -160,16 +140,14 @@ export function registerOnboardingIpc(): void {
     try {
       const outcome = await fetchModelList(providerKind, baseUrl, headers, controller.signal, { proxyUrl });
       if (!outcome.ok) {
-        const failReason: OnboardingFailReason = outcome.failureKind === "auth" || outcome.status === 401 || outcome.status === 403
-          ? "auth_failed"
-          : outcome.status === 402
-            ? "zero_quota"
-            : outcome.failureKind === "network"
-              ? "network"
-              : "other";
-        recordOnboardingStepSafe("verify_failed", providerClass, failReason);
+        step("verify_failed", outcome.status === 402 ? generationIdentity("balance") : outcome.failureKind ? projectDomainProblem("modelList", outcome.failureKind) : generationIdentity("unknown"));
+      } else {
+        step("verify_succeeded");
       }
       return outcome;
+    } catch (error) {
+      step("verify_failed", settlementIdentity(error));
+      throw error;
     } finally {
       clearTimeout(timeout);
     }

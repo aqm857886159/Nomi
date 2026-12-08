@@ -33,12 +33,6 @@ const protocols = {
   'electron/logging/diskSafeFailure.ts': ['VendorFailureCategory', 'VENDOR_FAILURE_CATEGORIES'],
   'electron/configFileStore.ts': ['ConfigReadFailureReason'],
 
-  // Rows 21–22, plus the private outbound whitelist, remain on the Slice 2 wire.
-  'electron/telemetry/telemetryEvents.ts': ['UpdateFailureReason'],
-  'electron/shared/contracts/telemetry.ts': ['OnboardingFailReason', 'ONBOARDING_FAIL_REASONS', 'AgentFaultCategory',
-    'AGENT_FAULT_CATEGORIES', 'ExportFailureReason', 'EXPORT_FAILURE_REASONS', 'GenerationLocalRefusal', 'GENERATION_LOCAL_REFUSALS'],
-  'electron/telemetry/trajectoryProjection.ts': ['CLOSED_OUTBOUND_ERROR_KINDS'],
-
   // Private transport/admission protocols and rendering subsets beyond the map's exported-symbol scan.
   'electron/downloads/verifiedAssetCache.ts': ['VerifiedDownloadErrorCode'],
   'electron/capabilityCore/mcpHttpBridge.ts': ['FailureKind'],

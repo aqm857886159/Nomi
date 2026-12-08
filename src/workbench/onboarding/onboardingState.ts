@@ -7,7 +7,8 @@
  */
 
 import { getDesktopBridge } from '../../desktop/bridge'
-import type { ModelClass, OnboardingFailReason, OnboardingStep } from '../../../electron/shared/contracts/telemetry'
+import type { ModelClass, OnboardingStep } from '../../../electron/shared/contracts/telemetry'
+import { generationIdentity, type NomiProblemIdentity } from '../../../electron/shared/observability/errorTaxonomy'
 
 const CHECKLIST_KEY = 'nomi:checklist:v1'
 const CHECKLIST_FIRST_SHOWN_KEY = 'nomi:checklist-first-shown:v1'
@@ -205,7 +206,7 @@ export function trackOnboardingStep(input: {
   step: OnboardingStep
   providerClass?: ModelClass
   vendorKey?: string
-  failReason?: OnboardingFailReason
+  problem?: NomiProblemIdentity
 }): void {
   try {
     const telemetry = getDesktopBridge()?.telemetry
@@ -215,7 +216,7 @@ export function trackOnboardingStep(input: {
       props: {
         step: input.step,
         providerClass: input.providerClass ?? 'builtin',
-        ...(input.step === 'verify_failed' ? { failReason: input.failReason ?? 'other' } : {}),
+        ...(input.step === 'verify_failed' ? (input.problem ?? generationIdentity('unknown')) : {}),
       },
       ...(input.vendorKey ? { vendorKey: input.vendorKey } : {}),
     })

@@ -38,6 +38,8 @@ import { readLaneDeclaredDefaults } from './laneDesktopModelDefaults'
 import { bindLaneProjectSession } from './laneProjectSession'
 import { measureProjectOpenMainStage } from '../projects/projectOpenTimeline'
 import { app } from 'electron'
+import { recordLaneTrajectory } from '../telemetry/recordLaneTrajectory'
+import { failedSettlement, recordTaskSettlement } from '../telemetry/taskSettlement'
 import { recordTelemetryEvent } from '../telemetry/telemetryOutbox'
 import { agentToolFailedProps, agentTurnCompletedProps } from '../telemetry/agentToolFailureTelemetry'
 
@@ -211,9 +213,12 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
               app.getVersion(), getDesktopLocale())
           },
           onTurnCompleted: (turn) => {
+            recordTaskSettlement('agent.turn', turn.durationMs, turn.result === 'failure' ? failedSettlement(turn.problem)
+              : { result: turn.result === 'cancel' ? 'cancelled' : 'success' })
             recordTelemetryEvent({ eventName: 'agent.turn.completed', props: agentTurnCompletedProps(turn, { vendorKey: selected?.model.vendorKey }) },
               app.getVersion(), getDesktopLocale())
           },
+          onTrajectory: recordLaneTrajectory(binding.projectId),
           tasks: tasks.resolve,
           spend: spend.resolve,
           attachments: createDesktopLaneAttachments(binding.projectId),

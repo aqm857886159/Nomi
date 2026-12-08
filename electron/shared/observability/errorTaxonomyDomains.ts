@@ -203,6 +203,9 @@ const MCP_HINT_CLASSES = {
 } as const
 
 const DOMAIN_PROBLEM_CLASSES = {
+  update: { connection: 'network', manifest: 'vendor', unknown: 'unknown' },
+  export: { media: 'user', filesystem: 'user', encoding: 'ours', unknown: 'unknown' },
+  host: { crashed: 'ours', unresponsive: 'ours' },
   lane: {
     ...classifyCodes(LANE_ERROR_CODES, 'ours'),
     agent_lane_provider_error: 'vendor',
@@ -339,6 +342,14 @@ const DOMAIN_PROBLEM_CLASSES = {
     parameter_not_allowed: 'user',
   },
   admission: ADMISSION_CLASSES,
+  // Historical feedback trace reasons remain readable in their original wire format.
+  trace: {
+    'context-overflow': 'vendor', 'stream-cut': 'network', 'output-truncated': 'vendor',
+    'model-timeout:first-response': 'network', 'model-timeout:first-token': 'network', 'model-timeout:idle': 'network',
+    auth: 'account', balance: 'account', 'rate-limit': 'vendor', timeout: 'network', network: 'network',
+    'protocol-error': 'vendor', 'upstream-4xx': 'vendor', 'upstream-5xx': 'vendor',
+    'provider-error': 'vendor', 'run-failed': 'unknown', 'tool-failed': 'unknown',
+  },
   trajectory: {
     approval_denied_by_policy: 'account',
     approval_denied_by_user: 'user',
@@ -384,6 +395,16 @@ export function projectDomainProblem<D extends ProblemDomain, C extends DomainWi
   // The class and code come from this exact table cell, including when the caller has a union of wire codes.
   return { class: DOMAIN_PROBLEM_CLASSES[domain][wireCode], code: `${domain}.${wireCode}` } as
     DomainProjection<D, C>
+}
+
+/** Look up a serialized identity using the same table that assigned its class. */
+export function domainClassOf(code: string): NomiProblemClass | undefined {
+  const index = code.indexOf('.')
+  const domain = code.slice(0, index)
+  const wire = code.slice(index + 1)
+  if (index < 1 || !Object.prototype.hasOwnProperty.call(DOMAIN_PROBLEM_CLASSES, domain)) return undefined
+  const table: Readonly<Record<string, NomiProblemClass>> = DOMAIN_PROBLEM_CLASSES[domain as ProblemDomain]
+  return Object.prototype.hasOwnProperty.call(table, wire) ? table[wire] : undefined
 }
 
 export type NomiWireCode = DomainWireCode<'nomi'>

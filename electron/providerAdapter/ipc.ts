@@ -1,4 +1,4 @@
-import { app, ipcMain } from "electron";
+import { ipcMain } from "electron";
 import type { AdapterAuthType } from "./types";
 import type { ProviderAdapterRegisterInput } from "./service";
 import {
@@ -6,9 +6,9 @@ import {
   type ConnectionCertificationService,
 } from "../integrationCertification/service";
 import { runLiveProviderAdapterHarnessFromEnv } from "./liveHarness";
-import { getDesktopLocale } from "../desktopLocale";
-import { recordTelemetryEvent } from "../telemetry/telemetryOutbox";
-import type { ModelClass, OnboardingFailReason, OnboardingStep } from "../shared/contracts/telemetry";
+import { generationIdentity, projectDomainProblem } from "../shared/observability/errorTaxonomy";
+import { modelConnectionAttempt } from "../telemetry/modelConnectionTelemetry";
+import type { ModelClass } from "../shared/contracts/telemetry";
 
 import { assertTrustedSender } from "../ipcSenderGuard";
 
@@ -18,18 +18,6 @@ function providerClassOfConnection(baseUrl: string): ModelClass {
     return host === "localhost" || host === "127.0.0.1" || host === "::1" ? "local" : "custom";
   } catch {
     return "custom";
-  }
-}
-
-function recordAdapterOnboardingSafe(step: OnboardingStep, providerClass: ModelClass, failReason?: OnboardingFailReason): void {
-  try {
-    const version = typeof app?.getVersion === "function" ? app.getVersion() : "0.0.0";
-    recordTelemetryEvent({
-      eventName: "onboarding.step",
-      props: { step, providerClass, ...(step === "verify_failed" ? { failReason: failReason ?? "other" } : {}) },
-    }, version, getDesktopLocale());
-  } catch {
-    /* ignore in isolated unit-test harnesses */
   }
 }
 
@@ -77,14 +65,14 @@ export function registerProviderAdapterIpc(service: ConnectionCertificationServi
     assertTrustedSender(event);
     const input = adapterConnectionInput(payload);
     const providerClass = providerClassOfConnection(input.baseUrl);
-    recordAdapterOnboardingSafe("key_submitted", providerClass);
+    const step = modelConnectionAttempt(providerClass);
     try {
       const registration = service.configureHttpConnection(input);
-      recordAdapterOnboardingSafe("verify_succeeded", providerClass);
+      step("verify_succeeded");
       return { ok: true, registration };
     } catch (error) {
       void error;
-      recordAdapterOnboardingSafe("verify_failed", providerClass, !/^https?:\/\//i.test(input.baseUrl) ? "invalid_format" : "other");
+      step("verify_failed", !/^https?:\/\//i.test(input.baseUrl) ? generationIdentity("input") : projectDomainProblem("connection", "START_FAILED"));
       return { ok: false, code: "START_FAILED", error: "Connection configuration failed" };
     }
   });

@@ -1,0 +1,30 @@
+{
+  "name": "系统地区对应的遥测默认值",
+  "subject": "telemetry.region-policy",
+  "lifecycle": "preference",
+  "authority_kind": "decision",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/telemetry/regionPolicy.ts",
+    "symbol": "telemetryRegionPolicy"
+  },
+  "write_api": [
+    {
+      "path": "electron/telemetry/regionPolicy.ts",
+      "symbol": "telemetryRegionPolicy"
+    },
+    {
+      "path": "electron/telemetry/regionPolicy.ts",
+      "symbol": "localTelemetryPolicy"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/telemetry/telemetryConsent.test.ts",
+  "allowed_consumers": [
+    "electron/telemetry/telemetrySettings.ts"
+  ],
+  "since": "2026-12-07",
+  "notes": "系统地区码只在本机使用。CN 与 US 走各自的结构和正文默认，其他地区和不可读值均需先征得同意。"
+}

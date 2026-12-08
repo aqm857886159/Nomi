@@ -1,3 +1,5 @@
+import { classifyExportFailure } from '../shared/observability/exportFailure'
+import { recordTaskSettlement } from '../telemetry/taskSettlement'
 import { sameCommittedProjectSelection } from "../shared/projectBinding";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -454,6 +456,13 @@ export class ExportJobManager {
 
   private saveAndEmit(snapshot: ExportJobSnapshot, eventTypes: ExportJobEventType[]): ExportJobSnapshot {
     const saved = this.store.save(snapshot);
+    const previous = this.jobs.get(saved.id);
+    if (!isActive(saved.status) && (!previous || isActive(previous.status))) {
+      const duration = Date.parse(saved.updatedAt) - Date.parse(saved.createdAt);
+      recordTaskSettlement('video.export', duration, () => saved.status === 'failed'
+        ? { result: 'failure', ...classifyExportFailure(saved.error) }
+        : { result: saved.status === 'cancelled' ? 'cancelled' : 'success' });
+    }
     this.projectDirs.add(path.resolve(saved.projectDir));
     this.jobs.set(saved.id, saved);
     for (const type of eventTypes) {

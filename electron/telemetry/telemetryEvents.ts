@@ -1,21 +1,25 @@
 import { isE2eModeEnabled } from '../shared/productionRunE2eFixtureGate'
 import { isPerfSummaryProps, type PerfSummaryProps } from '../shared/contracts/perfTelemetry'
 import {
-  AGENT_FAULT_CATEGORIES, AGENT_RETRY_COUNTS, AGENT_TOOL_CALLS_BUCKETS,
-  EXPORT_FAILURE_REASONS, GENERATION_FAILURE_STAGES, GENERATION_LOCAL_REFUSALS, GENERATION_MODES, GENERATION_STAGE_DURATIONS, GENERATION_UPSTREAM_STATUSES,
+  AGENT_RETRY_COUNTS, AGENT_TOOL_CALLS_BUCKETS,
+  GENERATION_FAILURE_STAGES, GENERATION_MODES, GENERATION_STAGE_DURATIONS, GENERATION_UPSTREAM_STATUSES,
   INSTALL_AGE_BUCKETS, LAST_EXIT_VALUES, MAIN_STALL_COUNT_VALUES, MAIN_STALL_MAX_VALUES, MODEL_CLASS_VALUES,
-  ONBOARDING_FAIL_REASONS, ONBOARDING_STEPS, TELEMETRY_ERROR_TYPE_PATTERN, TELEMETRY_IDENTIFIER_PATTERN, TELEMETRY_RESULT_VALUES, TIMELINE_ADOPTED_SOURCES,
-  type AgentFaultCategory, type AgentRetryCount, type AgentToolCallsBucket, type CapabilitySlot, type DurationBucket, type ExportFailureReason,
-  type GenerationFailureStage, type GenerationLocalRefusal, type GenerationMode, type GenerationStageDuration,
+  ONBOARDING_STEPS, TELEMETRY_IDENTIFIER_PATTERN, TELEMETRY_RESULT_VALUES, TIMELINE_ADOPTED_SOURCES,
+  type AgentRetryCount, type AgentToolCallsBucket, type CapabilitySlot, type DurationBucket,
+  type GenerationFailureStage, type GenerationMode, type GenerationStageDuration,
   type GenerationUpstreamStatus, type InstallAgeBucket, type LastExit, type MainStallCount, type MainStallMax, type ModelClass,
-  type OnboardingFailReason, type OnboardingStep, type TelemetryResult, type TimelineAdoptedSource,
+  type OnboardingStep, type TelemetrySettingsView, type TelemetryResult, type TimelineAdoptedSource,
 } from '../shared/contracts/telemetry'
 import { isGenerationProblemCode, type GenerationProblemCode } from '../shared/generationProblem'
 
+import { isProblemIdentity, type NomiProblemIdentity } from '../shared/observability/errorTaxonomy'
+import { isTaskSettledProps, type TaskSettledProps } from '../shared/contracts/taskSettlement'
+import { isTrajectorySubmissionProps, type TrajectorySubmissionProps } from '../shared/contracts/trajectorySubmission'
+
 export { TELEMETRY_IDENTIFIER_PATTERN }
 export type {
-  AgentFaultCategory, AgentRetryCount, AgentToolCallsBucket, CapabilitySlot, DurationBucket, ExportFailureReason,
-  InstallAgeBucket, ModelClass, OnboardingFailReason, OnboardingStep, TimelineAdoptedSource,
+  AgentRetryCount, AgentToolCallsBucket, CapabilitySlot, DurationBucket,
+  InstallAgeBucket, ModelClass, OnboardingStep, TimelineAdoptedSource,
 }
 const TELEMETRY_SCHEMA_VERSION = 1 as const
 export const TELEMETRY_EVENT_NAMES = [
@@ -28,19 +32,22 @@ export const TELEMETRY_EVENT_NAMES = [
   'agent.tool.failed',
   'agent.turn.completed',
   'perf.session.summary',
+  'task.settled',
+  'agent.trajectory.submitted',
 ] as const
 export type TelemetryEventName = typeof TELEMETRY_EVENT_NAMES[number]
 /**
  * 告知范围的版本号。用户在设置页 / 同意卡上看到并同意的是哪一版文字，就记哪一版。
  *   1 = 完成情况、耗时区间、失败原因类别、Agent 工具失败
+ *   3 = 任务结算与按回合上传的 Agent 轨迹（正文另有开关）
  *   2 = 在 1 之上加「界面流畅度分档数字 + 粗略场景与设备档位」（perf.session.summary）
  * 加新**一类**数据 = 改告知文字 + 这里 +1 + 在下面的表里给新事件标上它需要的版本。
  * 给已有事件补一格、且这一格落在它已有的类里，不升档、不对已开启的人重新确认（用户 2026-11-13「已经开了 说明他愿意做数据反馈」）。
  * 2026-11-28 全维度闭环第 1 刀补的漏斗事件全部落在范围 1 的「完成情况、耗时区间、失败原因类别」内，物理闭合枚举，零内容字段。
  * 告知文字照样要改成属实：设置页说明与事件表的对账在 telemetryClaims.test.ts。
  */
-export const TELEMETRY_SCOPE_VERSION = 2 as const
-export type TelemetryScopeVersion = 1 | 2
+export const TELEMETRY_SCOPE_VERSION = 3 as const
+export type TelemetryScopeVersion = TelemetrySettingsView['scopeVersion']
 /** 每个事件至少要用户同意过哪一版告知范围才能入队。Record 是穷举的：新增事件名不标版本就编译不过。 */
 export const TELEMETRY_EVENT_MIN_SCOPE: Record<TelemetryEventName, TelemetryScopeVersion> = {
   'app.started': 1,
@@ -53,11 +60,11 @@ export const TELEMETRY_EVENT_MIN_SCOPE: Record<TelemetryEventName, TelemetryScop
   'agent.tool.failed': 1,
   'agent.turn.completed': 1,
   'perf.session.summary': 2,
+  'task.settled': 3,
+  'agent.trajectory.submitted': 3,
 }
 type ExportFormat = 'mp4' | 'webm' | 'gif' | 'unknown'
 type UpdateAction = 'check' | 'download' | 'install'
-/** 更新失败的原因类别（只有枚举，没有 message / URL）。开发版与非正式版不算失败，不上报。 */
-export type UpdateFailureReason = 'network' | 'parse' | 'other'
 /**
  * 一次 Agent 工具调用失败（2026-11-07）。回答的是「哪个工具、哪种失败、第几次、熔断拦没拦」——
  * 用户反馈「经常参数不合法 然后重试」，线上要能数出来这件事是不是变少了。
@@ -69,20 +76,21 @@ export type UpdateFailureReason = 'network' | 'parse' | 'other'
  */
 export type AgentToolFailedProps = { toolName: string; failureCode: string; attempt: 1 | 2 | 3 | 4 | 5; breakerTripped: boolean; modelClass: ModelClass; reason?: GenerationProblemCode }
 
-export type OnboardingStepProps = {
+type OptionalIdentity = Partial<NomiProblemIdentity>
+export type OnboardingStepProps = OptionalIdentity & {
   step: OnboardingStep
   providerClass: ModelClass
-  failReason?: OnboardingFailReason
+
 }
 
-export type AgentTurnCompletedProps = {
+export type AgentTurnCompletedProps = OptionalIdentity & {
   result: TelemetryResult
   durationBucket: DurationBucket
   modelClass: ModelClass
   toolCallsBucket: AgentToolCallsBucket
   retryCount: AgentRetryCount
   breakerTripped: boolean
-  faultCategory?: AgentFaultCategory
+
 }
 
 export type TimelineAdoptedProps = {
@@ -94,10 +102,9 @@ export type TimelineAdoptedProps = {
  * 一次画布生成的结局（2026-11-13 补细）。每一格回答一个问题，取值全是闭合集合（`shared/contracts/telemetry.ts`）：
  *   mode / modelClass —— 哪种方式、哪一类模型；submitDuration / waitDuration —— 提交、等待（含取回落地）各多久；
  *   upstreamStatus —— 上游怎么答的（成功、鉴权、限流、其它 4xx、5xx、网络、超时、没发出去、受理后报失败、说不清）；
- *   失败才有：failureStage —— 卡在提交 / 等待 / 取回 / 落地哪一段；localRefusal —— 没发出去时是本机哪条规则（只认已闭合的码）；
- *   errorType —— 原有的失败类别码。
+ *   failureStage 记失败阶段，class/code 来自共享的错误分类。
  */
-type GenerationCompletedProps = {
+type GenerationCompletedProps = OptionalIdentity & {
   capability: CapabilitySlot
   durationBucket: DurationBucket
   result: TelemetryResult
@@ -107,11 +114,7 @@ type GenerationCompletedProps = {
   waitDuration: GenerationStageDuration
   /** 取消时不带。 */
   upstreamStatus?: GenerationUpstreamStatus
-  /** 只在 result='failure' 时带：失败类别码，永远不是原文。 */
-  errorType?: string
   failureStage?: GenerationFailureStage
-  /** 只在 upstreamStatus='not-sent' 时带。 */
-  localRefusal?: GenerationLocalRefusal
 }
 /** 主进程补的两格：渲染层只交界面那一份（`PerfSummaryProps`），主进程停顿由主进程自己的监视器给。 */
 type PerfSessionSummaryProps = PerfSummaryProps & { mainStallMax: MainStallMax; mainStallCount: MainStallCount }
@@ -121,19 +124,20 @@ export type TelemetryProps =
   | { eventName: 'onboarding.step'; props: OnboardingStepProps }
   | { eventName: 'generation.completed'; props: GenerationCompletedProps }
   | { eventName: 'timeline.adopted'; props: TimelineAdoptedProps }
-  | { eventName: 'export.completed'; props: { format: ExportFormat; durationBucket: DurationBucket; result: TelemetryResult; failureReason?: ExportFailureReason } }
-  | { eventName: 'update.action'; props: { action: UpdateAction; result: TelemetryResult; reason?: UpdateFailureReason } }
+  | { eventName: 'export.completed'; props: OptionalIdentity & { format: ExportFormat; durationBucket: DurationBucket; result: TelemetryResult } }
+  | { eventName: 'update.action'; props: OptionalIdentity & { action: UpdateAction; result: TelemetryResult } }
   | { eventName: 'agent.tool.failed'; props: AgentToolFailedProps }
   | { eventName: 'agent.turn.completed'; props: AgentTurnCompletedProps }
+  | { eventName: 'task.settled'; props: TaskSettledProps }
+  | { eventName: 'agent.trajectory.submitted'; props: TrajectorySubmissionProps }
   | { eventName: 'perf.session.summary'; props: PerfSessionSummaryProps }
 
-export type TelemetryEnvelope = {
+type HistoricalGeneration = { eventName: 'generation.completed'; props: OptionalIdentity & { capability: CapabilitySlot; durationBucket: DurationBucket; result: TelemetryResult } }
+export type TelemetryEnvelope = (TelemetryProps | HistoricalGeneration) & {
   schemaVersion: typeof TELEMETRY_SCHEMA_VERSION
   timestamp: string
   sessionId: string
-  eventName: TelemetryEventName
-  props: TelemetryProps['props']
-  systemProps: { locale: 'zh-CN' | 'en'; osFamily: 'macos' | 'windows' | 'linux' | 'other'; appMajor: number; appMinor: number; /** 补丁位（2026-11-13）：「这版修好了吗」要分得开 0.24.0 和 0.24.1。 */ appPatch: number; /** 只在「这个进程是被测试 / 走查启动的」时出现，值恒为 true；真实用户的事件里根本没有这一格。 */ automated?: true }
+  systemProps: { locale: 'zh-CN' | 'en'; osFamily: 'macos' | 'windows' | 'linux' | 'other'; appMajor: number; appMinor: number; /** 补丁位（2026-11-13）：「这版修好了吗」要分得开 0.24.0 和 0.24.1。 */ appPatch?: number; /** 只在「这个进程是被测试 / 走查启动的」时出现，值恒为 true；真实用户的事件里根本没有这一格。 */ automated?: true }
 }
 
 const EVENT_SET = new Set<string>(TELEMETRY_EVENT_NAMES)
@@ -141,22 +145,17 @@ const RESULT_SET = new Set<TelemetryResult>(TELEMETRY_RESULT_VALUES)
 const DURATION_SET = new Set<DurationBucket>(['<1s', '1-5s', '>5s'])
 const CAPABILITY_SET = new Set<CapabilitySlot>(['text', 'image', 'image-edit', 'video', 'audio', '3d'])
 const EXPORT_SET = new Set<ExportFormat>(['mp4', 'webm', 'gif', 'unknown'])
-const EXPORT_FAILURE_REASON_SET = new Set<string>(EXPORT_FAILURE_REASONS)
 const UPDATE_SET = new Set<UpdateAction>(['check', 'download', 'install'])
-const UPDATE_REASON_SET = new Set<UpdateFailureReason>(['network', 'parse', 'other'])
 const MODEL_CLASS_SET = new Set<string>(MODEL_CLASS_VALUES)
 const MODE_SET = new Set<string>(GENERATION_MODES)
 const STAGE_DURATION_SET = new Set<string>(GENERATION_STAGE_DURATIONS)
 const UPSTREAM_SET = new Set<string>(GENERATION_UPSTREAM_STATUSES)
 const FAILURE_STAGE_SET = new Set<string>(GENERATION_FAILURE_STAGES)
-const LOCAL_REFUSAL_SET = new Set<string>(GENERATION_LOCAL_REFUSALS)
 const LAST_EXIT_SET = new Set<string>(LAST_EXIT_VALUES)
 const INSTALL_AGE_SET = new Set<string>(INSTALL_AGE_BUCKETS)
 const ONBOARDING_STEP_SET = new Set<string>(ONBOARDING_STEPS)
-const ONBOARDING_FAIL_REASON_SET = new Set<string>(ONBOARDING_FAIL_REASONS)
 const AGENT_TOOL_CALLS_SET = new Set<string>(AGENT_TOOL_CALLS_BUCKETS)
 const AGENT_RETRY_COUNT_SET = new Set<number>(AGENT_RETRY_COUNTS)
-const AGENT_FAULT_CATEGORY_SET = new Set<string>(AGENT_FAULT_CATEGORIES)
 const TIMELINE_ADOPTED_SOURCE_SET = new Set<string>(TIMELINE_ADOPTED_SOURCES)
 const MAIN_STALL_MAX_SET = new Set<string>(MAIN_STALL_MAX_VALUES)
 const MAIN_STALL_COUNT_SET = new Set<string>(MAIN_STALL_COUNT_VALUES)
@@ -186,7 +185,7 @@ function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): 
 /**
  * 生成完成：键集合由结果推出来、必须恰好相等（多一格少一格都拒）——
  *   成功 = 基础 7 格 + upstreamStatus（只能是 ok）；取消 = 基础 7 格；
- *   失败 = 基础 7 格 + upstreamStatus（ok 只许配取回 / 落地两段）+ errorType + failureStage，没发出去时再 + localRefusal。
+ *   失败 = 基础 7 格 + upstreamStatus（ok 只许配取回 / 落地两段）+ class/code + failureStage。
  */
 const GENERATION_BASE_KEYS = ['capability', 'durationBucket', 'result', 'mode', 'modelClass', 'submitDuration', 'waitDuration'] as const
 function isGenerationProps(props: Record<string, unknown>): boolean {
@@ -195,14 +194,11 @@ function isGenerationProps(props: Record<string, unknown>): boolean {
     && STAGE_DURATION_SET.has(String(props.submitDuration)) && STAGE_DURATION_SET.has(String(props.waitDuration)))) return false
   if (props.result === 'cancel') return hasExactKeys(props, GENERATION_BASE_KEYS)
   if (props.result === 'success') return hasExactKeys(props, [...GENERATION_BASE_KEYS, 'upstreamStatus']) && props.upstreamStatus === 'ok'
-  const notSent = props.upstreamStatus === 'not-sent'
-  return hasExactKeys(props, [...GENERATION_BASE_KEYS, 'upstreamStatus', 'errorType', 'failureStage', ...(notSent ? ['localRefusal'] : [])])
+  return hasExactKeys(props, [...GENERATION_BASE_KEYS, 'upstreamStatus', 'class', 'code', 'failureStage'])
     && UPSTREAM_SET.has(String(props.upstreamStatus))
     // 上游答「成了」的失败只可能在取回 / 落地两段（钱花了、失败在我们这一侧）。
     && (props.upstreamStatus !== 'ok' || props.failureStage === 'fetch' || props.failureStage === 'land')
-    && typeof props.errorType === 'string' && TELEMETRY_ERROR_TYPE_PATTERN.test(props.errorType)
-    && FAILURE_STAGE_SET.has(String(props.failureStage))
-    && (!notSent || LOCAL_REFUSAL_SET.has(String(props.localRefusal)))
+    && FAILURE_STAGE_SET.has(String(props.failureStage)) && isProblemIdentity(props)
 }
 
 /** perf 汇总 = 渲染层那一份（`isPerfSummaryProps` 的白名单）+ 主进程补的两格。 */
@@ -211,10 +207,9 @@ function isPerfSessionSummaryProps(props: Record<string, unknown>): boolean {
   return MAIN_STALL_MAX_SET.has(String(mainStallMax)) && MAIN_STALL_COUNT_SET.has(String(mainStallCount)) && isPerfSummaryProps(renderer)
 }
 
-/** reason 是可选的第 3 格：只许出现在失败事件上，且必须在白名单里（旧队列里没有 reason 的事件照旧合法）。 */
-function hasUpdateKeys(props: Record<string, unknown>): boolean {
-  if (!('reason' in props)) return hasExactKeys(props, ['action', 'result'])
-  return hasExactKeys(props, ['action', 'result', 'reason']) && props.result === 'failure' && UPDATE_REASON_SET.has(props.reason as UpdateFailureReason)
+/** 成功和取消只有基础字段，失败必须携带匹配的一对分类与码。 */
+function acceptsOutcome(props: Record<string, unknown>, base: string[], failed: boolean): boolean {
+  return failed ? hasExactKeys(props, [...base, 'class', 'code']) && isProblemIdentity(props) : hasExactKeys(props, base)
 }
 
 /** reason 是可选的第 6 格：只许是闭合原因码表里的值（旧队列里没有 reason 的事件照旧合法）。 */
@@ -232,21 +227,14 @@ function hasAppStartedKeys(props: Record<string, unknown>): boolean {
 
 function isOnboardingStepProps(props: Record<string, unknown>): boolean {
   if (!ONBOARDING_STEP_SET.has(String(props.step)) || !MODEL_CLASS_SET.has(String(props.providerClass))) return false
-  if (props.step === 'verify_failed') {
-    return hasExactKeys(props, ['step', 'providerClass', 'failReason']) && ONBOARDING_FAIL_REASON_SET.has(String(props.failReason))
-  }
-  return hasExactKeys(props, ['step', 'providerClass'])
+  return acceptsOutcome(props, ['step', 'providerClass'], props.step === 'verify_failed')
 }
 
 function isExportCompletedProps(props: Record<string, unknown>): boolean {
   const baseValid = EXPORT_SET.has(props.format as ExportFormat)
     && DURATION_SET.has(props.durationBucket as DurationBucket)
     && RESULT_SET.has(props.result as TelemetryResult)
-  if (!baseValid) return false
-  if (!('failureReason' in props)) return hasExactKeys(props, ['format', 'durationBucket', 'result'])
-  return hasExactKeys(props, ['format', 'durationBucket', 'result', 'failureReason'])
-    && props.result === 'failure'
-    && EXPORT_FAILURE_REASON_SET.has(String(props.failureReason))
+  return baseValid && acceptsOutcome(props, ['format', 'durationBucket', 'result'], props.result === 'failure')
 }
 
 function isAgentTurnCompletedProps(props: Record<string, unknown>): boolean {
@@ -257,11 +245,7 @@ function isAgentTurnCompletedProps(props: Record<string, unknown>): boolean {
     && AGENT_TOOL_CALLS_SET.has(String(props.toolCallsBucket))
     && typeof props.retryCount === 'number' && AGENT_RETRY_COUNT_SET.has(props.retryCount)
     && typeof props.breakerTripped === 'boolean'
-  if (!baseValid) return false
-  if (props.result === 'failure') {
-    return hasExactKeys(props, [...base, 'faultCategory']) && AGENT_FAULT_CATEGORY_SET.has(String(props.faultCategory))
-  }
-  return hasExactKeys(props, base)
+  return baseValid && acceptsOutcome(props, base, props.result === 'failure')
 }
 
 /**
@@ -275,13 +259,15 @@ export function isAutomatedLaunch(env: NodeJS.ProcessEnv = process.env): boolean
 export function isTelemetryProps(value: unknown, eventName: TelemetryEventName): boolean {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const props = value as Record<string, unknown>
+  if (eventName === 'agent.trajectory.submitted') return isTrajectorySubmissionProps(props)
+  if (eventName === 'task.settled') return isTaskSettledProps(props)
   if (Object.values(props).some((item) => !isPrimitive(item))) return false
   if (eventName === 'app.started') return hasAppStartedKeys(props) && Number.isInteger(props.appMajor) && Number.isInteger(props.appMinor) && ['macos', 'windows', 'linux', 'other'].includes(String(props.osFamily)) && ['zh-CN', 'en'].includes(String(props.locale)) && LAST_EXIT_SET.has(String(props.lastExit))
   if (eventName === 'onboarding.step') return isOnboardingStepProps(props)
   if (eventName === 'generation.completed') return isGenerationProps(props)
   if (eventName === 'timeline.adopted') return hasExactKeys(props, ['capability', 'source']) && CAPABILITY_SET.has(props.capability as CapabilitySlot) && TIMELINE_ADOPTED_SOURCE_SET.has(String(props.source))
   if (eventName === 'export.completed') return isExportCompletedProps(props)
-  if (eventName === 'update.action') return hasUpdateKeys(props) && UPDATE_SET.has(props.action as UpdateAction) && RESULT_SET.has(props.result as TelemetryResult)
+  if (eventName === 'update.action') return acceptsOutcome(props, ['action', 'result'], props.result === 'failure') && UPDATE_SET.has(props.action as UpdateAction) && RESULT_SET.has(props.result as TelemetryResult)
   if (eventName === 'agent.tool.failed') return hasAgentToolFailedKeys(props)
     && typeof props.toolName === 'string' && TELEMETRY_IDENTIFIER_PATTERN.test(props.toolName)
     && typeof props.failureCode === 'string' && TELEMETRY_IDENTIFIER_PATTERN.test(props.failureCode)
@@ -306,8 +292,20 @@ export function buildTelemetryEnvelope(input: TelemetryProps, sessionId: string,
 export function isTelemetryEnvelope(value: unknown): value is TelemetryEnvelope {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const envelope = value as Record<string, unknown>
-  const system = envelope.systemProps as Record<string, unknown> | null
-  const systemKeys = ['locale', 'osFamily', 'appMajor', 'appMinor', 'appPatch', ...(system && 'automated' in system ? ['automated'] : [])]
-  const validSystem = Boolean(system && !Array.isArray(system) && hasExactKeys(system, systemKeys) && (!('automated' in system) || system.automated === true) && ['zh-CN', 'en'].includes(String(system.locale)) && ['macos', 'windows', 'linux', 'other'].includes(String(system.osFamily)) && Number.isInteger(system.appMajor) && Number.isInteger(system.appMinor) && Number.isInteger(system.appPatch))
-  return envelope.schemaVersion === TELEMETRY_SCHEMA_VERSION && typeof envelope.timestamp === 'string' && typeof envelope.sessionId === 'string' && EVENT_SET.has(String(envelope.eventName)) && validSystem && isTelemetryProps(envelope.props, envelope.eventName as TelemetryEventName)
+  if (!envelope.systemProps || typeof envelope.systemProps !== 'object' || Array.isArray(envelope.systemProps)) return false
+  const system = envelope.systemProps as Record<string, unknown>
+  const historical = system.appMajor === 0 && typeof system.appMinor === 'number' && system.appMinor <= 24 && !('appPatch' in system)
+  const systemKeys = ['locale', 'osFamily', 'appMajor', 'appMinor', ...(historical ? [] : ['appPatch']), ...('automated' in system ? ['automated'] : [])]
+  const validSystem = Boolean(hasExactKeys(system, systemKeys) && (!('automated' in system) || system.automated === true) && ['zh-CN', 'en'].includes(String(system.locale)) && ['macos', 'windows', 'linux', 'other'].includes(String(system.osFamily)) && Number.isInteger(system.appMajor) && Number.isInteger(system.appMinor) && (historical || Number.isInteger(system.appPatch)))
+  return hasExactKeys(envelope, ['schemaVersion', 'timestamp', 'sessionId', 'eventName', 'props', 'systemProps']) && envelope.schemaVersion === TELEMETRY_SCHEMA_VERSION && typeof envelope.timestamp === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(envelope.timestamp)
+    && typeof envelope.sessionId === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(envelope.sessionId) && EVENT_SET.has(String(envelope.eventName)) && validSystem && (isTelemetryProps(envelope.props, envelope.eventName as TelemetryEventName)
+      || (historical && envelope.eventName === 'generation.completed' && isHistoricalGeneration(envelope.props)))
+}
+
+function isHistoricalGeneration(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false
+  const props = value as Record<string, unknown>
+  return CAPABILITY_SET.has(props.capability as CapabilitySlot) && RESULT_SET.has(props.result as TelemetryResult)
+    && DURATION_SET.has(props.durationBucket as DurationBucket)
+    && acceptsOutcome(props, ['capability', 'result', 'durationBucket'], props.result === 'failure')
 }
