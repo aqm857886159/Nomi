@@ -81,6 +81,10 @@ export function renderPromptIndex(locale, runtimeFacts, data) {
         { id: 'expressions', label: copy.prompts.sections.expressions, count: data.expressions.length },
         { id: 'collections', label: copy.prompts.sections.collections, count: data.collections.length },
       ],
+      actions: [
+        { label: copy.openInNomi, href: '#download-options', download: true, primary: true },
+        { label: copy.readGuide, href: '/quickstart' },
+      ],
       crumbs,
       locale,
     }),
@@ -105,6 +109,7 @@ export function renderPromptIndex(locale, runtimeFacts, data) {
  * `showSummary` 为假时不出一句话说明——同一分类每条说明都一样时（运镜那 23 条都是同一句），重复 23 遍是噪音。
  */
 function effectEntry(item, locale, showSummary) {
+  const copy = copyFor(locale)
   const textId = `prompt-${item.name}`
   const other = otherLocale(locale)
   return `<article class="effect-entry" id="${escapeAttr(item.name)}">
@@ -113,6 +118,7 @@ function effectEntry(item, locale, showSummary) {
     <h3>${escapeText(localized(locale, item.title))} <span class="alt-name" lang="${other === 'en' ? 'en' : 'zh-CN'}">${escapeText(localized(other, item.title))}</span></h3>
     ${showSummary ? `<p class="effect-summary">${escapeText(localized(locale, item.summary))}</p>` : ''}
     <div class="prompt-block">${renderPromptText(item.body, textId)}${renderCopyButton(textId, locale)}</div>
+    <a class="effect-open" data-download-nomi href="#download-options">${escapeText(copy.openInNomi)} →</a>
   </div>
 </article>`
 }
@@ -137,6 +143,10 @@ export function renderEffectGroup(locale, runtimeFacts, data, group) {
     titleLead: `${group.items.length} ${locale === 'zh-CN' ? '条' : ''}`.trim(),
     titleEmphasis: locale === 'zh-CN' ? `${label}提示词` : `${label.toLowerCase()} ${group.items.length === 1 ? 'prompt' : 'prompts'}`,
     lede: copy.groupIntro[group.id],
+    actions: [
+      { label: copy.openInNomi, href: '#download-options', download: true, primary: true },
+      { label: copy.readGuide, href: '/quickstart' },
+    ],
     crumbs,
     locale,
   })}
@@ -192,10 +202,22 @@ export function renderExpressions(locale, runtimeFacts, data) {
   <div class="effect-body">
     <h3>${escapeText(item.title)}</h3>
     <div class="prompt-block">${renderPromptText(item.prompt, textId)}${renderCopyButton(textId, locale)}</div>
+    <a class="effect-open" data-download-nomi href="#download-options">${escapeText(copy.openInNomi)} →</a>
   </div>
 </article>`
   }).join('\n')
-  const main = `${renderLibraryHero({ eyebrow: copy.expressions.eyebrow, titleLead: copy.expressions.title, titleEmphasis: '', lede: copy.expressions.lede, crumbs, locale })}
+  const main = `${renderLibraryHero({
+    eyebrow: copy.expressions.eyebrow,
+    titleLead: copy.expressions.title,
+    titleEmphasis: '',
+    lede: copy.expressions.lede,
+    actions: [
+      { label: copy.openInNomi, href: '#download-options', download: true, primary: true },
+      { label: copy.readGuide, href: '/quickstart' },
+    ],
+    crumbs,
+    locale,
+  })}
 <section class="block effect-list"><div class="wrap"><div class="effect-grid expressions">${entries}</div></div></section>
 ${renderDownloadBand(locale)}`
   const metadata = metadataFor(locale, runtimeFacts, { path: libraryPaths.expressions, title: copy.expressions.metaTitle, description: copy.expressions.metaDescription, imageAlt: copy.expressions.name, crumbs, pageType: 'CollectionPage' })
@@ -214,7 +236,18 @@ export function renderCollection(locale, runtimeFacts, collection) {
   <div class="prompt-block">${renderPromptText(prompt.prompt, textId)}${renderCopyButton(textId, locale)}</div>
 </article>`
   }).join('\n')
-  const main = `${renderLibraryHero({ eyebrow: copy.collection.eyebrow, titleLead: label, titleEmphasis: copy.prompts.count(collection.prompts.length), lede: copy.collection.lede(label), crumbs, locale })}
+  const main = `${renderLibraryHero({
+    eyebrow: copy.collection.eyebrow,
+    titleLead: label,
+    titleEmphasis: copy.prompts.count(collection.prompts.length),
+    lede: copy.collection.lede(label),
+    actions: [
+      { label: copy.openInNomi, href: '#download-options', download: true, primary: true },
+      { label: copy.readGuide, href: '/quickstart' },
+    ],
+    crumbs,
+    locale,
+  })}
 <section class="block effect-list">
   <div class="wrap"><div class="measure">
     <aside class="attribution"><dl>

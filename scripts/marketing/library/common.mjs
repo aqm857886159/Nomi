@@ -20,9 +20,12 @@ export function renderBreadcrumbs(crumbs, locale) {
 const titleJoiner = (locale) => (locale === 'zh-CN' ? '' : ' ')
 
 /** 库页页头：比首页首屏矮一截。`anchors` 是分组锚点条 [{ id, label, count }]。 */
-export function renderLibraryHero({ eyebrow, titleLead, titleEmphasis, lede, anchors = [], crumbs, locale }) {
+export function renderLibraryHero({ eyebrow, titleLead, titleEmphasis, lede, anchors = [], actions = [], crumbs, locale }) {
   const chips = anchors.length
     ? `<nav class="group-anchors" aria-label="${escapeAttr(eyebrow)}">${anchors.map((anchor) => `<a href="#${escapeAttr(anchor.id)}">${escapeText(anchor.label)}${anchor.count != null ? `<span>${anchor.count}</span>` : ''}</a>`).join('')}</nav>`
+    : ''
+  const actionRow = actions.length
+    ? `<div class="hero-actions">${actions.map((action) => `<a class="button ${action.primary ? 'primary' : 'quiet'}"${action.download ? ' data-download-nomi' : ''} href="${escapeAttr(action.download ? action.href : localizedPath(locale, action.href))}">${escapeText(action.label)}</a>`).join('')}</div>`
     : ''
   const emphasis = titleEmphasis ? `${titleJoiner(locale)}<em>${escapeText(titleEmphasis)}</em>` : ''
   return `<section class="lib-hero">
@@ -31,6 +34,7 @@ export function renderLibraryHero({ eyebrow, titleLead, titleEmphasis, lede, anc
     <p class="eyebrow">${escapeText(eyebrow)}</p>
     <h1 class="display lib-title"><span>${escapeText(titleLead)}</span>${emphasis}</h1>
     ${lede ? `<p class="lede">${escapeText(lede)}</p>` : ''}
+    ${actionRow}
     ${chips}
   </div>
 </section>`

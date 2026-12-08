@@ -73,6 +73,10 @@ export function renderSkillIndex(locale, runtimeFacts, data) {
       titleEmphasis: copy.skills.titleEmphasis,
       lede: copy.skills.lede,
       anchors: groups.map((group) => ({ id: group.id, label: localized(locale, group.label), count: group.items.length })),
+      actions: [
+        { label: copy.openInNomi, href: '#download-options', download: true, primary: true },
+        { label: copy.readGuide, href: '/quickstart' },
+      ],
       crumbs,
       locale,
     }),
@@ -118,9 +122,8 @@ export function renderSkillDetail(locale, runtimeFacts, data, group, item) {
   const tocHtml = toc.length >= 3
     ? `<nav class="toc" aria-label="${escapeAttr(copy.skill.toc)}"><p>${escapeText(copy.skill.toc)}</p><ol>${toc.map((entry) => `<li><a href="#${escapeAttr(entry.id)}">${escapeText(entry.text)}</a></li>`).join('')}</ol></nav>`
     : ''
-  // 大图只放真实效果（原仓库成片或 Nomi 生成）；示意插画只当库卡片的封面，不在详情页占一屏。
-  const preview = item.preview && item.preview.provenance !== 'illustration'
-    ? `<figure class="skill-preview"><img src="${escapeAttr(item.preview[1280])}" alt="${escapeAttr(title)}" width="1280" height="720" decoding="async" /><figcaption>${escapeText(copy.skill.previewProvenance[item.preview.provenance] ?? '')}</figcaption></figure>`
+  const preview = item.preview
+    ? `<figure class="skill-preview${item.preview.provenance === 'illustration' ? ' compact-preview' : ''}"><img src="${escapeAttr(item.preview[item.preview.provenance === 'illustration' ? 640 : 1280])}" alt="${escapeAttr(title)}" width="${item.preview.provenance === 'illustration' ? 640 : 1280}" height="${item.preview.provenance === 'illustration' ? 360 : 720}" decoding="async" /><figcaption>${escapeText(copy.skill.previewProvenance[item.preview.provenance] ?? '')}</figcaption></figure>`
     : ''
   const related = group.items.filter((other) => other.name !== item.name).slice(0, 6)
   const main = `<section class="lib-hero skill-hero">
@@ -130,6 +133,10 @@ export function renderSkillDetail(locale, runtimeFacts, data, group, item) {
     <h1 class="display lib-title"><span>${escapeText(title)}</span></h1>
     <p class="lede">${escapeText(localized(locale, item.summary))}</p>
     <ul class="chips hero-chips"><li>${escapeText(copy.skill.appliesTo)}${colon(locale)}${escapeText(appliesToLabel(item, locale))}</li><li>${escapeText(copy.license)}${colon(locale)}${escapeText(item.license)}</li></ul>
+    <div class="hero-actions">
+      <a class="button primary" data-download-nomi href="#download-options">${escapeText(copy.openInNomi)}</a>
+      <a class="button quiet" href="${escapeAttr(localizedPath(locale, '/quickstart'))}">${escapeText(copy.readGuide)}</a>
+    </div>
   </div>
 </section>
 <section class="block skill-use">

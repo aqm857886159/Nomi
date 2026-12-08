@@ -155,32 +155,33 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 .dialog-body { padding: 16px 18px 20px; overflow-y: auto; }
 .dialog-body > p { margin: 0; color: var(--ink-2); font-size: 14px; }
 
-.qs-hero { padding-block: 64px 8px; }
+.qs-hero { padding-block: 64px 12px; }
 .steps { list-style: none; margin: 0; padding: 0; counter-reset: step; }
-.step { counter-increment: step; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; padding-block: 40px; border-top: 1px solid var(--line); align-items: start; }
+.step { counter-increment: step; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; padding-block: 44px; border-top: 1px solid var(--line); align-items: start; }
 @media (max-width: 900px) { .step { grid-template-columns: 1fr; gap: 20px; } }
-.step-label { margin: 0; font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.08em; color: var(--accent); }
+.step-label { margin: 0; font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
 .step-label::before { content: counter(step, decimal-leading-zero) " / "; }
-.step h2 { margin-top: 6px; font-size: 26px; line-height: 1.3; }
+.step h2 { margin-top: 8px; font-size: 26px; line-height: 1.3; }
 .step p { margin: 10px 0 0; color: var(--ink-2); }
-.qs-steps .shot { border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow-node); background: var(--paper); }
-.qs-steps .shot img { width: 100%; height: auto; }
-.latest { margin: 0; font-family: var(--font-mono); font-size: 13px; color: var(--ink-3); }
-.tip { margin: 14px 0 0; font-size: 14px; color: var(--ink-2); background: var(--accent-soft); border-radius: var(--radius); padding: 12px 14px; }
+.qs-steps .shot { border-radius: var(--radius-lg); overflow: hidden; border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), 0 0 80px rgba(125, 180, 255, 0.08); background: var(--paper); }
+.qs-steps .shot img { width: 100%; height: auto; display: block; }
+.latest { margin: 0; font-family: var(--font-mono); font-size: 12px; color: var(--accent); }
+.tip { margin: 14px 0 0; font-size: 14px; color: var(--ink-2); background: var(--accent-soft); border: 1px solid rgb(125 180 255 / 0.24); border-radius: var(--radius); padding: 12px 14px; }
 .faq-head { margin-top: 48px; }
 .faq { margin-top: 12px; }
 .faq details { border-top: 1px solid var(--line); padding-block: 18px; }
 .faq details:last-child { border-bottom: 1px solid var(--line); }
 .faq summary { cursor: pointer; font-weight: 600; font-size: 17px; list-style: none; display: flex; justify-content: space-between; gap: 16px; }
 .faq summary::-webkit-details-marker { display: none; }
-.faq summary::after { content: "+"; font-weight: 400; color: var(--ink-3); }
+.faq summary::after { content: "+"; font-family: var(--font-mono); font-weight: 500; color: var(--accent); }
 .faq details[open] summary::after { content: "–"; }
 .faq p { margin: 10px 0 0; color: var(--ink-2); max-width: 44em; }
 .routes { margin-top: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
-.route { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; scroll-margin-top: 80px; }
+.route { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; scroll-margin-top: 80px; transition: border-color .16s ease; }
+.route:hover { border-color: var(--accent); }
 .route h3 { margin: 0; font-size: 17px; line-height: 1.4; }
 .route p { margin: 6px 0 0; font-size: 15px; color: var(--ink-2); }
-.route a { display: inline-block; margin-top: 8px; font-size: 14px; font-weight: 600; color: var(--accent); text-decoration: none; }
+.route a { display: inline-block; margin-top: 10px; font-size: 14px; font-weight: 500; color: var(--accent); text-decoration: none; }
 .next-links { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 10px; }
 .next-links .button { font-size: 15px; padding: 11px 20px; }
 </style>
@@ -255,9 +256,9 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
       <a href="/en/skills#character-and-scene">Character and scene recipes →</a>
     </article>
 <article class="route" id="route-blocking">
-      <h3>Control who stands where and which way they face</h3>
-      <p>Open the 3D director’s stage, pose the characters, place the camera and frame it with your phone; the frame returns to the canvas as the shot’s first frame.</p>
-      <a href="/en/features#director">3D director’s stage →</a>
+      <h3>Compare multiple takes of the same shot</h3>
+      <p>Rerun any shot node on the canvas to keep every version side by side; pick your favorite take before generating video or sending to the timeline.</p>
+      <a href="/en/features#canvas-versions">Multi-version canvas →</a>
     </article>
 <article class="route" id="route-camera">
       <h3>Make the camera move</h3>
