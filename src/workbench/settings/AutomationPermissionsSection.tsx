@@ -1,14 +1,14 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { DesignSwitch, StatusBadge } from '../../design'
+import { DesignButton, DesignSwitch, StatusBadge } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import type { McpInfo } from '../../desktop/mcpBridgeTypes'
 import { lazyWithChunkBoundary } from '../../ui/chunkBoundary'
 import type { AutomationPolicySettings } from '../../../electron/shared/contracts/automationPolicyContract'
 import { BUILTIN_MCP_CLIENTS } from '../../../electron/shared/mcpClientRegistry'
 import { getAssistantBrandIcon } from '../../config/assistantIcons'
-import { ASSISTANT_CLIENT_LABEL } from '../../ui/onboarding/assistantActivationState'
+import { ASSISTANT_CLIENT_LABEL, type AssistantClientKey } from '../../ui/onboarding/assistantActivationState'
 import { AssistantBrandLogo, SettingsGroup, SettingsPageHeader, SettingsRow } from './SettingsPrimitives'
 
 const ConnectAssistantCard = lazyWithChunkBoundary('MCP', () =>
@@ -38,6 +38,7 @@ export function AutomationPermissionsSection({ settings, onChange }: Props): JSX
   const rootRef = React.useRef<HTMLDivElement>(null)
   const mcpBackButtonRef = React.useRef<HTMLButtonElement>(null)
   const [page, setPage] = React.useState<'main' | 'mcp'>('main')
+  const [selectedClient, setSelectedClient] = React.useState<AssistantClientKey | 'generic' | undefined>(undefined)
   const [mcpSnapshot, setMcpSnapshot] = React.useState<McpConnectionSnapshot>(readMcpConnectionSnapshot)
   const refreshMcpInfo = React.useCallback(() => {
     setMcpSnapshot(readMcpConnectionSnapshot())
@@ -57,7 +58,8 @@ export function AutomationPermissionsSection({ settings, onChange }: Props): JSX
     return () => window.cancelAnimationFrame(frame)
   }, [page])
 
-  const openMcpManage = React.useCallback(() => {
+  const openMcpManage = React.useCallback((client?: AssistantClientKey | 'generic') => {
+    setSelectedClient(client)
     refreshMcpInfo()
     setPage('mcp')
   }, [refreshMcpInfo])
@@ -82,7 +84,7 @@ export function AutomationPermissionsSection({ settings, onChange }: Props): JSX
           backButtonRef={mcpBackButtonRef}
         />
 
-        <div className="min-h-0 flex-1 overflow-y-auto p-5">
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">
           {mcpSnapshot.phase === 'ready' ? (
             <React.Suspense
               fallback={(
@@ -95,6 +97,7 @@ export function AutomationPermissionsSection({ settings, onChange }: Props): JSX
                 info={{ ...mcpSnapshot.info, trustedHosts: settings.trustedHosts }}
                 onChanged={refreshMcpInfo}
                 onTrustChange={toggleHost}
+                initialClient={selectedClient}
                 detailMode
               />
             </React.Suspense>
@@ -126,46 +129,57 @@ export function AutomationPermissionsSection({ settings, onChange }: Props): JSX
         subtitle={t('settings.automation.subtitle')}
       />
 
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         {/* 2026-09-14 删掉了「默认制作模式」三段与「支出与风险边界」整栏（§1.7.1 不放非交互伪设置行）。 */}
         <div>
           <SettingsGroup
-            title={t('settings.automation.mcp.title')}
+            title={t('settings.automation.mcp.clientsGroupTitle')}
             titleId="settings-mcp-title"
+            headerRight={(
+              <DesignButton
+                type="button"
+                size="xs"
+                variant="default"
+                data-settings-action="manage-mcp-connections"
+                onClick={() => openMcpManage()}
+              >
+                {t('settings.automation.mcp.manage')}
+              </DesignButton>
+            )}
           >
-            {clientsToShow.map((key, index) => {
+            {clientsToShow.map((key) => {
               const entry = info?.clients[key]
               const connected = entry?.installed === true
               const label = `${ASSISTANT_CLIENT_LABEL[key]} (MCP)`
               return (
                 <SettingsRow
                   key={key}
+                  wideHint
                   title={label}
                   subtitle={t('settings.automation.mcp.hint')}
                   leadingLogo={<AssistantBrandLogo icon={getAssistantBrandIcon(key)} size={18} />}
                   trailing={connected ? (
-                    <StatusBadge tone="success">{t('settings.automation.mcp.connectedBadge')}</StatusBadge>
+                    <StatusBadge tone="success">{t('settings.automation.mcp.statusConnected')}</StatusBadge>
                   ) : (
-                    <span className="text-caption text-nomi-ink-60">{t('settings.automation.mcp.manage')}</span>
+                    <span className="text-caption text-nomi-ink-60">{t('settings.automation.mcp.statusDisconnected')}</span>
                   )}
                   chevron
-                  onClick={openMcpManage}
-                  data-settings-action={index === 0 ? 'manage-mcp-connections' : undefined}
+                  onClick={() => openMcpManage(key)}
                   data-mcp-client-row={key}
                 />
               )
             })}
             <SettingsRow
-              data-settings-action="manage-mcp-connections"
+              wideHint
               title={t('settings.automation.mcp.genericRowTitle')}
               subtitle={t('settings.automation.mcp.genericRowHint')}
               leadingLogo={<AssistantBrandLogo icon={getAssistantBrandIcon('mcp')} size={18} />}
               chevron
-              onClick={openMcpManage}
+              onClick={() => openMcpManage('generic')}
               data-mcp-client-row="generic"
             />
           </SettingsGroup>
-          <p className="mt-2 px-0.5 text-caption leading-relaxed text-nomi-ink-40">
+          <p className="mt-2 px-1 text-caption leading-4 text-nomi-ink-60">
             {t('settings.automation.mcp.separationHint')}
           </p>
         </div>
@@ -175,6 +189,7 @@ export function AutomationPermissionsSection({ settings, onChange }: Props): JSX
           titleId="settings-notifications-title"
         >
           <SettingsRow
+            wideHint
             title={t('settings.automation.notifications.system')}
             subtitle={t('settings.automation.notifications.systemHint')}
             trailing={(

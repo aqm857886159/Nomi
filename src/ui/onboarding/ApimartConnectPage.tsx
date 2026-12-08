@@ -9,13 +9,14 @@ import { useApimartVerification } from './useApimartVerification'
 import { ApimartTopUpNotice } from './ApimartTopUpNotice'
 import { ApimartCheckCard } from './ApimartCheckCard'
 import {
+  DesignButton,
+  ICON_TIERS,
   ICON_TIER_CLASSES,
+  IconActionButton,
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
-  WorkbenchButton,
-  WorkbenchIconButton,
 } from '../../design'
 import { modalInputLayerCovers } from '../../design/modalInputLayer'
 import { isMacPlatform, platformModifier } from '../../design/platformShortcut'
@@ -315,18 +316,18 @@ export function ApimartConnectPage({
 
       {(departing || (cantOpenExpanded && !checking)) && <div className={cn('flex flex-col', isNarrow ? 'mt-4' : 'mt-5')}>
         {departing && <div className="flex flex-wrap items-center gap-3" data-apimart-cta-row>
-          <WorkbenchButton
-            variant="primary"
-            iconTier="corner"
+          <DesignButton
+            size="sm"
+            variant="filled"
             className="rounded-pill px-4 font-semibold"
             onClick={() => {
               openSite(APIMART_REGISTER_URL)
             }}
             data-apimart-open-site
+            rightSection={<IconExternalLink size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />}
           >
             {t('onboardingProviders.apimartConnect.openSite')}
-            <IconExternalLink aria-hidden="true" />
-          </WorkbenchButton>
+          </DesignButton>
           <span className="inline-flex items-center whitespace-nowrap text-caption font-normal text-nomi-ink-60">
             <button
               type="button"
@@ -436,7 +437,7 @@ export function ApimartConnectPage({
               }
             }}
             className={cn(
-              'h-9 min-w-0 flex-1 rounded-field border bg-nomi-paper px-3 font-nomi-sans text-body-sm font-normal text-nomi-ink outline-none focus:border-nomi-ink-40 disabled:cursor-wait',
+              'h-9 min-w-0 flex-1 rounded-field border bg-nomi-paper px-3 font-nomi-sans text-body-sm font-normal text-nomi-ink disabled:cursor-wait',
               checking ? 'placeholder:text-nomi-ink' : 'placeholder:text-nomi-ink-40',
               error || (notice && notice !== 'offline') ? 'border-workbench-danger' : 'border-nomi-line',
             )}
@@ -444,15 +445,16 @@ export function ApimartConnectPage({
           <TooltipProvider delayDuration={200} disableHoverableContent>
             <Tooltip>
               <TooltipTrigger asChild>
-                <WorkbenchIconButton
-                  icon={<IconClipboard aria-hidden="true" />}
-                  label={pasteTooltip}
+                <IconActionButton
+                  size={36}
+                  icon={<IconClipboard size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden="true" />}
+                  aria-label={pasteTooltip}
                   disabled={lockingInput}
                   onClick={() => {
                     void handlePasteButtonClick()
                   }}
                   data-apimart-paste-button
-                  className="size-9 shrink-0 rounded-field bg-nomi-ink-05 text-nomi-ink hover:bg-nomi-ink-10"
+                  className="!size-9 shrink-0 rounded-field bg-nomi-ink-05 text-nomi-ink hover:bg-nomi-ink-10"
                 />
               </TooltipTrigger>
               <TooltipContent side="top">{pasteTooltip}</TooltipContent>
@@ -460,14 +462,14 @@ export function ApimartConnectPage({
           </TooltipProvider>
         </div>
         {showChecks && <ApimartCheckCard complete={stage !== 'checking'} account={verification.received?.accountBalance} token={verification.received?.keyQuota ?? null} counts={apimartCounts} />}
-        {stage === 'unavailable' && <p role="alert" className="text-caption text-workbench-danger">{t('onboardingProviders.apimartConnect.keyInput.unavailable')}</p>}
+        {stage === 'unavailable' && <p role="alert" className="text-caption text-workbench-danger-ink">{t('onboardingProviders.apimartConnect.keyInput.unavailable')}</p>}
         {stage === 'topup' && <ApimartTopUpNotice recheck={() => void verification.retry()} />}
         {notice && <ApimartStatusNotice id={errorId} kind={notice} onAction={() => {
           if (notice === 'format' || notice === 'invalid') window.open('https://apimart.ai/keys', '_blank', 'noopener')
           else void verification.retry()
         }} />}
         {error ? (
-          <p id={errorId} role="alert" className="m-0 text-caption font-normal text-workbench-danger" data-apimart-key-error>
+          <p id={errorId} role="alert" className="m-0 text-caption font-normal text-workbench-danger-ink" data-apimart-key-error>
             {error}
           </p>
         ) : null}

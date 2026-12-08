@@ -10,8 +10,9 @@
 import React, { type JSX } from 'react'
 import { MODEL_ACCESS_ENTRY } from '../../../electron/shared/contracts/modelAccessCapabilities'
 import { useTranslation } from 'react-i18next'
-import { IconMovie, IconExternalLink, IconCircleCheck, IconQrcode, IconDownload, IconCopy, IconCheck } from '@tabler/icons-react'
-import { cn } from '../../utils/cn'
+import { IconExternalLink, IconCircleCheck, IconQrcode, IconDownload, IconCopy, IconCheck } from '@tabler/icons-react'
+import { VENDOR_LOGOS } from '../../assets/vendor-logos'
+import { DesignButton, ICON_TIERS, VendorLogoImage } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { FoldableModelCard } from './FoldableModelCard'
 
@@ -121,8 +122,8 @@ export function DreaminaMemberCard({ status, onChanged, onOpenDetails, detailMod
   return (
     <FoldableModelCard
       dataAccessEntry={MODEL_ACCESS_ENTRY.dreaminaOauth}
-      glyph={<IconMovie size={16} stroke={1.6} />}
-      glyphTone="ink"
+      glyph={<VendorLogoImage src={VENDOR_LOGOS.dreamina} className="size-full" />}
+      glyphTone="logo"
       name={t('onboardingProviders.dreamina.name')}
       subtitle={t('onboardingProviders.dreamina.subtitle')}
       status={cardStatus}
@@ -134,23 +135,28 @@ export function DreaminaMemberCard({ status, onChanged, onOpenDetails, detailMod
       {/* 未安装 CLI */}
       {!status.installed ? (
         <>
-          <div className="text-caption text-nomi-ink-60 leading-relaxed">
+          <div className="text-caption text-nomi-ink-60 leading-4">
             {t('onboardingProviders.dreamina.installDescription')}
           </div>
-          <button
-            type="button" onClick={handleInstall} disabled={busy}
-            className={cn('w-full h-9 rounded-nomi-sm bg-nomi-ink text-nomi-paper text-body-sm font-semibold',
-              'inline-flex items-center justify-center gap-1.5 hover:bg-nomi-accent disabled:opacity-50')}
+          <DesignButton
+            type="button"
+            size="sm"
+            variant="filled"
+            onClick={handleInstall}
+            loading={busy}
+            disabled={busy}
+            className="w-full"
+            leftSection={<IconDownload size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />}
           >
-            <IconDownload size={15} stroke={1.8} />{busy ? t('onboardingProviders.dreamina.installing') : t('onboardingProviders.dreamina.install')}
-          </button>
+            {busy ? t('onboardingProviders.dreamina.installing') : t('onboardingProviders.dreamina.install')}
+          </DesignButton>
           <div className="text-micro text-nomi-ink-30">{t('onboardingProviders.dreamina.officialSource')}</div>
         </>
       ) : flow ? (
         /* 设备码登录中：显链接 + 验证码 */
         <>
           <div className="flex items-start gap-2 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-3 py-2.5">
-            <IconQrcode size={17} className="shrink-0 mt-0.5 text-nomi-accent" />
+            <IconQrcode size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="shrink-0 mt-0.5 text-nomi-accent" />
             <div className="min-w-0">
               <div className="text-body-sm font-semibold text-nomi-ink">{t('onboardingProviders.dreamina.authorizeTitle')}</div>
               <div className="text-caption text-nomi-ink-60 mt-0.5">
@@ -160,27 +166,45 @@ export function DreaminaMemberCard({ status, onChanged, onOpenDetails, detailMod
               </div>
             </div>
           </div>
-          <button
-            type="button" onClick={() => window.open(flow.verificationUri, '_blank', 'noopener')}
-            className="w-full h-9 rounded-nomi-sm border border-nomi-line text-body-sm text-nomi-ink inline-flex items-center justify-center gap-1.5 hover:border-nomi-ink-30 hover:text-nomi-accent"
+          <DesignButton
+            type="button"
+            size="sm"
+            variant="default"
+            onClick={() => window.open(flow.verificationUri, '_blank', 'noopener')}
+            className="w-full"
+            rightSection={<IconExternalLink size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />}
           >
-            {t('onboardingProviders.dreamina.openAuthorizePage')}<IconExternalLink size={14} stroke={1.6} />
-          </button>
+            {t('onboardingProviders.dreamina.openAuthorizePage')}
+          </DesignButton>
           <div className="flex items-center gap-2">
             <div className="flex-1 text-caption text-nomi-ink-60">{t('onboardingProviders.dreamina.verificationCode')} <code className="text-nomi-ink font-mono">{flow.userCode.slice(0, 12)}…</code></div>
-            <button type="button" onClick={handleCopyLink} className="h-8 px-2 text-caption text-nomi-ink-60 inline-flex items-center gap-1 hover:text-nomi-accent">
-              {copied ? <IconCheck size={13} stroke={1.8} /> : <IconCopy size={13} stroke={1.6} />}{copied ? t('onboardingProviders.dreamina.copied') : t('onboardingProviders.dreamina.copyLink')}
-            </button>
+            <DesignButton
+              type="button"
+              size="xs"
+              variant="subtle"
+              onClick={handleCopyLink}
+              leftSection={copied ? <IconCheck size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} /> : <IconCopy size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />}
+            >
+              {copied ? t('onboardingProviders.dreamina.copied') : t('onboardingProviders.dreamina.copyLink')}
+            </DesignButton>
           </div>
           <div className="text-caption text-nomi-ink-40">{polling ? t('onboardingProviders.dreamina.waitingAuthorize') : t('onboardingProviders.dreamina.authorizePending')}</div>
-          <button type="button" onClick={() => { cancelPoll.current = true; setFlow(null) }} className="self-start text-caption text-nomi-ink-40 hover:text-workbench-danger">{t('onboardingProviders.dreamina.cancel')}</button>
+          <DesignButton
+            type="button"
+            size="xs"
+            variant="subtle"
+            onClick={() => { cancelPoll.current = true; setFlow(null) }}
+            className="self-start text-nomi-ink-60 hover:text-workbench-danger-ink"
+          >
+            {t('onboardingProviders.dreamina.cancel')}
+          </DesignButton>
         </>
       ) : status.loggedIn ? (
         /* 已登录。注意：user_credit 成功 ≠ 能生成（「not maestro vip」只在生成时才报），故这里**不承诺**
            能出片，始终诚实标门槛——避免给非会员账号误报「可以出片」（D4）。 */
         <>
           <div className="flex items-start gap-2 rounded-nomi-sm bg-nomi-ink-05 px-3 py-2.5">
-            <IconCircleCheck size={17} className="shrink-0 mt-0.5 text-workbench-success" />
+            <IconCircleCheck size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="shrink-0 mt-0.5 text-workbench-success-ink" />
             <div className="min-w-0">
               <div className="text-body-sm font-semibold text-nomi-ink">
                 {t('onboardingProviders.dreamina.loggedInTitle')}
@@ -193,27 +217,41 @@ export function DreaminaMemberCard({ status, onChanged, onOpenDetails, detailMod
               </div>
             </div>
           </div>
-          <button type="button" onClick={handleLogout} disabled={busy} className="self-start text-caption text-nomi-ink-40 hover:text-workbench-danger disabled:opacity-50">{t('onboardingProviders.dreamina.logout')}</button>
+          <DesignButton
+            type="button"
+            size="xs"
+            variant="subtle"
+            onClick={handleLogout}
+            disabled={busy}
+            className="self-start text-nomi-ink-60 hover:text-workbench-danger-ink"
+          >
+            {t('onboardingProviders.dreamina.logout')}
+          </DesignButton>
         </>
       ) : (
         /* 已装未登录 */
         <>
-          <div className="text-caption text-nomi-ink-60 leading-relaxed">
+          <div className="text-caption text-nomi-ink-60 leading-4">
             {t('onboardingProviders.dreamina.loginBeforeRequirement')}
             <strong>{t('onboardingProviders.dreamina.premiumRequirement')}</strong>
             {t('onboardingProviders.dreamina.loginAfterRequirement')}
           </div>
-          <button
-            type="button" onClick={handleLogin} disabled={busy}
-            className={cn('w-full h-9 rounded-nomi-sm bg-nomi-ink text-nomi-paper text-body-sm font-semibold',
-              'inline-flex items-center justify-center gap-1.5 hover:bg-nomi-accent disabled:opacity-50')}
+          <DesignButton
+            type="button"
+            size="sm"
+            variant="filled"
+            onClick={handleLogin}
+            loading={busy}
+            disabled={busy}
+            className="w-full"
+            leftSection={<IconQrcode size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />}
           >
-            <IconQrcode size={15} stroke={1.8} />{busy ? t('onboardingProviders.dreamina.starting') : t('onboardingProviders.dreamina.login')}
-          </button>
+            {busy ? t('onboardingProviders.dreamina.starting') : t('onboardingProviders.dreamina.login')}
+          </DesignButton>
         </>
       )}
 
-      {error ? <div className="text-caption text-workbench-danger">{error}</div> : null}
+      {error ? <div className="text-caption text-workbench-danger-ink">{error}</div> : null}
     </FoldableModelCard>
   )
 }

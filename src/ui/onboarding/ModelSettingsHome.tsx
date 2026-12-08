@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next'
 import type { DesktopHttpCertificationRun } from '../../desktop/onboardingBridgeTypes'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { builtinVendorKeyOfKey } from '../../../electron/shared/builtinVendorIdentity'
-import { confirmDialog, DesignButton, DesignSearchInput, NomiLoadingMark, StatusBadge, VendorLogoImage, WORKBENCH_BUTTON_PRIMARY_CLASS } from '../../design'
+import { confirmDialog, DesignButton, DesignEmptyState, DesignSearchInput, NomiLoadingMark, StatusBadge, VendorLogoImage } from '../../design'
+import { VENDOR_LOGOS } from '../../assets/vendor-logos'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 import type { ModelCatalogReadOnlyDto } from '../../workbench/api/modelCatalogApi'
 import { SettingsGroup, SettingsLogoFrame, SettingsPageHeader, SettingsRow } from '../../workbench/settings/SettingsPrimitives'
@@ -147,7 +148,7 @@ export function ModelSettingsHome({
         subtitle={loaded && !loadError ? subtitle : undefined}
         boardAnchor="settings.header"
       />
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         <CatalogStatusNotices readOnly={readOnly} loadError={loadError} onRetry={onReload} />
         {bridgeMissing ? (
           <div role="alert" className="flex items-center gap-2 text-caption text-nomi-ink-60">
@@ -173,22 +174,27 @@ export function ModelSettingsHome({
               />
             ))}
             {!accounts.length && !loadError && !readOnly && (
-              <button
-                type="button"
-                data-model-home-available="apimart"
-                onClick={openApimartConnect}
-                className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-nomi border border-nomi-line bg-nomi-paper p-3.5 text-left transition-colors duration-nomi-fast ease-nomi-fast hover:bg-nomi-ink-05"
-              >
-                <span className="min-w-0 flex-1">
-                  <strong className="block text-body-sm font-semibold text-nomi-ink">{t('settings.modelsHome.platform')}</strong>
-                  <span className="mt-0.5 block text-caption text-nomi-ink-60">{t('settings.modelsHome.intro')}</span>
-                </span>
-                <span className={WORKBENCH_BUTTON_PRIMARY_CLASS + ' shrink-0 rounded-pill px-3 py-1 text-caption font-semibold'}>
-                  {t('settings.modelsHome.connect')}
-                </span>
-              </button>
+              <SettingsGroup>
+                <SettingsRow
+                  wideHint
+                  dataAttrs={{ 'data-model-home-available': 'apimart' }}
+                  title={t('settings.modelsHome.platform')}
+                  subtitle={t('settings.modelsHome.intro')}
+                  leadingLogo={(
+                    <SettingsLogoFrame className="size-8">
+                      <VendorLogoImage src={VENDOR_LOGOS.apimart} className="size-full" />
+                    </SettingsLogoFrame>
+                  )}
+                  trailing={(
+                    <span className="inline-flex h-7 items-center rounded-nomi-sm bg-nomi-ink px-3 text-caption font-medium text-nomi-paper">
+                      {t('settings.modelsHome.connect')}
+                    </span>
+                  )}
+                  onClick={openApimartConnect}
+                />
+              </SettingsGroup>
             )}
-            {error && <p role="alert" className="text-caption text-workbench-danger">{error}</p>}
+            {error && <p role="alert" className="text-caption text-workbench-danger-ink">{error}</p>}
 
             {showSearch ? (
               <div data-board="settings.search">
@@ -217,7 +223,7 @@ export function ModelSettingsHome({
             ) : null}
 
             {query && filteredAccounts.length === 0 && filteredPrevious.length === 0 && matchingModels.length === 0 ? (
-              <p className="px-1 text-caption text-nomi-ink-60">{t('onboardingProviders.drawer.home.noResults')}</p>
+              <DesignEmptyState title={t('onboardingProviders.drawer.home.noResults')} className="py-4" />
             ) : null}
 
             {taskCount > 0 && <section data-model-home-task-strip>{taskContent}</section>}
@@ -235,13 +241,13 @@ export function ModelSettingsHome({
             </SettingsGroup>
 
             {previous.length > 0 && (
-              <div className="space-y-2.5" data-model-home-connected>
+              <div className="space-y-3" data-model-home-connected>
                 {!seen && (
                   <div data-legacy-notice className="rounded-nomi-sm bg-nomi-info-soft p-3 text-caption text-nomi-info-ink">
-                    <p>{t('settings.modelsHome.banner')}</p>
-                    <button type="button" className="mt-1 cursor-pointer border-0 bg-transparent p-0 font-semibold text-nomi-info-ink hover:underline" onClick={dismiss}>
+                    <p className="m-0">{t('settings.modelsHome.banner')}</p>
+                    <DesignButton type="button" size="xs" variant="subtle" className="mt-1 text-nomi-info-ink" onClick={dismiss}>
                       {t('settings.modelsHome.dismiss')}
-                    </button>
+                    </DesignButton>
                   </div>
                 )}
                 <SettingsGroup

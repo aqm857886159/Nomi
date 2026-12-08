@@ -98,22 +98,23 @@ export function ProjectLocationSection(): JSX.Element {
   }
 
   return (
-    <div className="space-y-5" data-settings-project-location aria-busy={loading || busy}>
+    <div className="space-y-4" data-settings-project-location aria-busy={loading || busy}>
       <SettingsGroup
         title={t('settings.file.projectLocation')}
         titleId="settings-project-location-title"
       >
-        <div className="p-3.5">
+        <div className="space-y-3 p-3">
           <div
-            className="truncate rounded-nomi-sm border border-nomi-line-soft bg-nomi-ink-05 px-3 py-2 font-mono text-caption text-nomi-ink-80"
+            className="break-all rounded-nomi-sm border border-nomi-line bg-nomi-ink-05 px-3 py-2 font-mono text-caption text-nomi-ink-80"
             data-project-location-path
             title={location?.path || undefined}
           >
             {location?.path || (loading ? t('settings.file.projectLocationLoading') : t('settings.file.projectLocationUnavailable'))}
           </div>
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2">
             <DesignButton
               type="button"
+              size="xs"
               variant="filled"
               disabled={unavailable || managed}
               leftSection={<IconSettings size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />}
@@ -123,6 +124,7 @@ export function ProjectLocationSection(): JSX.Element {
             </DesignButton>
             <DesignButton
               type="button"
+              size="xs"
               variant="default"
               disabled={unavailable || !location}
               leftSection={<IconFolderOpen size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />}
@@ -133,6 +135,7 @@ export function ProjectLocationSection(): JSX.Element {
             {location?.source === 'custom' ? (
               <DesignButton
                 type="button"
+                size="xs"
                 variant="subtle"
                 disabled={unavailable}
                 leftSection={<IconRefresh size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />}
@@ -142,30 +145,41 @@ export function ProjectLocationSection(): JSX.Element {
               </DesignButton>
             ) : null}
           </div>
-          <div className="mt-2.5 text-caption leading-relaxed text-nomi-ink-60">
+          <div className="text-caption leading-4 text-nomi-ink-60">
             {managed ? t('settings.file.projectLocationManaged') : t('settings.file.projectLocationHint')}
           </div>
         </div>
+      </SettingsGroup>
 
-        <div className="p-3.5" data-settings-project-sync aria-labelledby="settings-project-sync-title">
-          <div className="flex items-center justify-between gap-3">
-            <div id="settings-project-sync-title" className="text-body-sm font-medium text-nomi-ink">
+      <SettingsGroup title={t('settings.file.groupSync')}>
+        <div className="space-y-3 p-3" data-settings-project-sync aria-labelledby="settings-project-sync-title">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div id="settings-project-sync-title" className="min-w-0 flex-1 text-body-sm font-medium text-nomi-ink">
               {t('settings.file.projectLocationSyncTitle')}
             </div>
-            <button
+            <DesignButton
               type="button"
-              className="inline-flex shrink-0 items-center gap-1 border-0 bg-transparent p-0 text-caption text-nomi-ink-60 cursor-pointer hover:text-nomi-ink disabled:cursor-not-allowed disabled:opacity-50"
+              size="xs"
+              variant="subtle"
+              className="shrink-0 text-nomi-ink-60 hover:text-nomi-ink"
+              rightSection={(
+                <IconChevronDown
+                  size={ICON_TIERS.corner.size}
+                  stroke={ICON_TIERS.corner.stroke}
+                  className={showSyncSteps ? 'rotate-180' : undefined}
+                  aria-hidden="true"
+                />
+              )}
               aria-expanded={showSyncSteps}
               aria-controls="settings-project-sync-steps"
               onClick={() => setShowSyncSteps((current) => !current)}
             >
               {showSyncSteps ? t('settings.file.projectLocationSyncStepsClose') : t('settings.file.projectLocationSyncSteps')}
-              <IconChevronDown size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className={showSyncSteps ? 'rotate-180' : undefined} aria-hidden="true" />
-            </button>
+            </DesignButton>
           </div>
-          <div className="mt-1 text-caption leading-relaxed text-nomi-ink-60">{t('settings.file.projectLocationSyncShortHint')}</div>
+          <div className="text-caption leading-4 text-nomi-ink-60">{t('settings.file.projectLocationSyncShortHint')}</div>
           {showSyncSteps ? (
-            <ol id="settings-project-sync-steps" className="mt-3 grid gap-2.5 text-body-sm leading-relaxed text-nomi-ink-60">
+            <ol id="settings-project-sync-steps" className="grid gap-2 text-body-sm leading-5 text-nomi-ink-60">
               <li className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-2">
                 <span className="text-nomi-ink-40">1</span>
                 <span>
@@ -186,22 +200,24 @@ export function ProjectLocationSection(): JSX.Element {
               </li>
             </ol>
           ) : null}
-          <div className="mt-3 flex items-center justify-between gap-3 rounded-nomi-sm bg-workbench-success-soft px-3 py-2" aria-live="polite">
-            <div className="flex min-w-0 items-center gap-1.5 text-caption text-workbench-success">
-              <IconCircleCheck size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />
-              <span className="truncate">{t('settings.file.projectLocationConfigured')}</span>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-nomi-sm bg-workbench-success-soft px-3 py-2" aria-live="polite">
+            <div className="flex min-w-0 flex-1 items-center gap-2 text-caption text-workbench-success-ink">
+              <IconCircleCheck size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="shrink-0" aria-hidden="true" />
+              <span className="[overflow-wrap:anywhere]">{t('settings.file.projectLocationConfigured')}</span>
             </div>
-            <button
+            <DesignButton
               type="button"
-              className="shrink-0 border-0 bg-transparent p-0 text-caption font-medium text-workbench-success cursor-pointer hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+              size="xs"
+              variant="subtle"
+              className="shrink-0 text-workbench-success-ink"
               disabled={unavailable || checking}
               onClick={() => { void checkDirectory() }}
             >
               {checking ? t('settings.file.projectLocationChecking') : t('settings.file.projectLocationCheck')}
-            </button>
+            </DesignButton>
           </div>
           <div
-            className={cn('mt-2 text-caption', checkFeedback?.tone === 'error' ? 'text-workbench-danger' : 'text-nomi-ink-60')}
+            className={cn('mt-2 text-caption', checkFeedback?.tone === 'error' ? 'text-workbench-danger-ink' : 'text-nomi-ink-60')}
             data-project-location-check-feedback
             data-feedback-state={checking ? 'checking' : checkFeedback?.tone || 'idle'}
             data-feedback-tone={checkFeedback?.tone || 'idle'}

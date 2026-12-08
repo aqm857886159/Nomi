@@ -8,6 +8,10 @@ import { generationIdentity } from '../../../electron/shared/observability/error
 type LocalStage = 'idle' | 'checking' | 'format' | 'keychain' | 'topup' | 'keyQuota' | 'passed'
 type Stage = LocalStage | VendorBalanceFailure
 
+export function normalizeApimartKeyInput(raw?: string): string | undefined {
+  return raw?.trim().replace(/^Bearer\s+/i, '').trim()
+}
+
 export function isExhaustedBalance(snapshot?: VendorReportedBalance | null): boolean {
   return snapshot?.remainCredits === 0 && !snapshot.unlimited
 }
@@ -34,7 +38,7 @@ export function useApimartVerification(onSaved: () => void) {
 
   const check = React.useCallback(async (raw?: string) => {
     if (inFlight.current) return
-    const key = raw?.trim()
+    const key = normalizeApimartKeyInput(raw)
     const isDirectSubmission = raw !== undefined
     if (isDirectSubmission && (!key || !isApimartKeyCandidate(key))) {
       candidate.current = ''

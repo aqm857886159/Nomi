@@ -16,9 +16,8 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconTrash } from '@tabler/icons-react'
-import { cn } from '../../utils/cn'
 import { getDesktopBridge } from '../../desktop/bridge'
-import { confirmDialog, DecisionBar } from '../../design'
+import { confirmDialog, DecisionBar, DesignButton, ICON_TIERS } from '../../design'
 import { confirmAndDeleteVendor } from './vendorDeleteAction'
 import { VendorBaseUrlField } from './VendorBaseUrlField'
 import { VendorFieldLossNotice } from './VendorFieldLossNotice'
@@ -174,10 +173,7 @@ export function CustomVendorManage({
                 if (e.key === 'Enter') handleSaveKey()
               }}
               disabled={busy}
-              className={cn(
-                'min-w-[10rem] flex-[1_1_10rem] h-8 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2.5',
-                'text-body-sm text-nomi-ink placeholder:text-nomi-ink-40 outline-none focus:border-nomi-ink-40',
-              )}
+              className="min-w-[10rem] flex-[1_1_10rem] h-8 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2.5 text-body-sm text-nomi-ink placeholder:text-nomi-ink-40"
             />
             <DecisionBar
               inline
@@ -194,28 +190,31 @@ export function CustomVendorManage({
         <div className="flex items-center justify-between gap-2">
           <span className="text-caption text-nomi-ink-60">{t('onboardingProviders.vendorCard.credentialSaved')}</span>
           <div className="flex items-center gap-2 shrink-0">
-            <button
+            <DesignButton
               type="button"
+              size="xs"
+              variant="default"
               onClick={() => setKeyEditing(true)}
               data-model-connection-edit="apiKey"
               disabled={busy}
-              className="text-caption text-nomi-ink-60 border border-nomi-line rounded-full px-2.5 py-[3px] hover:border-nomi-ink-20"
             >
               {t('onboardingProviders.vendorCard.replace')}
-            </button>
-            <button
+            </DesignButton>
+            <DesignButton
               type="button"
+              size="xs"
+              variant="subtle"
               onClick={handleDisconnect}
               disabled={busy}
-              className="text-caption text-nomi-ink-40 px-1 hover:text-workbench-danger"
+              className="text-nomi-ink-60 hover:text-workbench-danger-ink"
             >
               {t('onboardingProviders.vendorCard.disconnect')}
-            </button>
+            </DesignButton>
           </div>
         </div>
       )}
 
-      {error ? <div className="text-caption text-workbench-danger">{error}</div> : null}
+      {error ? <div className="text-caption text-workbench-danger-ink">{error}</div> : null}
       </div>
 
       {/* 接入地址（可就地改——StepFun 那类填错地址的根因入口）。与内置家卡共用同一份实现。 */}
@@ -232,23 +231,21 @@ export function CustomVendorManage({
 
       {/* 删除整个供应商（用户主诉：没用的 API 一键删掉）。这是**唯一**入口——卡头不再放垃圾桶图标。
           后果写在按钮旁边：一次点掉 N 个模型，用户有权在点之前就知道。 */}
-      <div className="flex items-center gap-2 p-2.5">
-        <span className="flex-1 min-w-0 text-caption text-nomi-ink-40">
+      <div className="flex flex-wrap items-center gap-2 p-3">
+        <span className="flex-1 min-w-0 text-caption text-nomi-ink-60">
           {t('onboardingProviders.customVendor.deleteEntireHint', { count: modelCount })}
         </span>
-        <button
+        <DesignButton
           type="button"
+          size="xs"
+          variant="subtle"
           onClick={handleDeleteVendor}
           disabled={busy}
-          className={cn(
-            'shrink-0 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full',
-            'text-caption text-workbench-danger border border-[var(--workbench-danger-soft)]',
-            'hover:bg-[var(--workbench-danger-soft)] disabled:opacity-50 disabled:cursor-not-allowed',
-          )}
+          className="shrink-0 border border-workbench-danger-soft text-workbench-danger-ink hover:bg-workbench-danger-soft"
+          leftSection={<IconTrash size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />}
         >
-          <IconTrash size={14} stroke={1.7} />
           {t('onboardingProviders.customVendor.deleteEntire')}
-        </button>
+        </DesignButton>
       </div>
       </div>
     </section>

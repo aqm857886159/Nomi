@@ -41,15 +41,15 @@ function useModelBoxGroups() {
 function RowChips({ chips, muted = false }: { chips: ModelBoxRow['chips']; muted?: boolean }): JSX.Element | null {
   if (chips.length === 0) return null
   return (
-    <span className="flex shrink-0 items-center gap-1">
+    <span className="flex shrink-0 flex-wrap items-center gap-1">
       {chips.map((chip) => (
         <span
           key={chip.vendorKey}
           data-model-box-chip={chip.vendorKey}
           data-model-box-chip-active={chip.active && !muted ? 'true' : undefined}
           className={chip.active && !muted
-            ? 'max-w-[76px] truncate rounded-pill border border-transparent bg-nomi-accent-soft px-1.5 py-[1px] text-micro leading-none text-nomi-ink'
-            : 'max-w-[76px] truncate rounded-pill border border-nomi-line px-1.5 py-[1px] text-micro leading-none text-nomi-ink-40'}
+            ? 'max-w-20 truncate rounded-pill border border-transparent bg-nomi-accent-soft px-2 py-0.5 text-micro leading-none text-nomi-ink'
+            : 'max-w-20 truncate rounded-pill border border-nomi-line px-2 py-0.5 text-micro leading-none text-nomi-ink-60'}
         >
           {chip.label}
         </span>
@@ -72,8 +72,9 @@ export function ModelBoxOrderSection({
 
   return (
     <div data-settings-section="model-box-order" data-model-box-order>
-      <SettingsGroup title={t('settings.ai.modelBox.title')} titleId="settings-model-box-order-title">
+      <SettingsGroup>
         <SettingsRow
+          wideHint
           title={t('settings.ai.modelBox.title')}
           subtitle={summary}
           trailing={<span className="text-caption font-medium text-nomi-accent">{t('settings.modelsHome.organize')}</span>}
@@ -153,7 +154,7 @@ export function ModelBoxOrderSubpage({ onBack }: { onBack: () => void }): JSX.El
         backLabel={t('settings.ai.modelBox.back')}
         backButtonRef={backButtonRef}
       />
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         <div className="flex flex-wrap items-center gap-3">
           <NomiSegmented
             ariaLabel={t('settings.ai.modelBox.kindSwitch')}
@@ -163,11 +164,11 @@ export function ModelBoxOrderSubpage({ onBack }: { onBack: () => void }): JSX.El
             options={KINDS.map((k) => ({ value: k.value, label: `${t(k.labelKey)} (${groups[k.value].length})` }))}
             onChange={(value) => setKind(value as typeof kind)}
           />
-          <span className="min-w-0 flex-1 text-right text-micro text-nomi-ink-40">{t('settings.ai.modelBox.hint')}</span>
+          <span className="min-w-0 flex-1 text-right text-micro text-nomi-ink-60">{t('settings.ai.modelBox.hint')}</span>
         </div>
 
         {saveError ? (
-          <div role="alert" data-model-box-error className="text-micro leading-relaxed text-workbench-danger">
+          <div role="alert" data-model-box-error className="text-micro leading-4 text-workbench-danger-ink">
             {t('settings.ai.modelBox.saveFailed')}
           </div>
         ) : null}
@@ -179,35 +180,38 @@ export function ModelBoxOrderSubpage({ onBack }: { onBack: () => void }): JSX.El
               <div
                 key={row.canonicalId}
                 data-model-box-row={row.canonicalId}
-                className="flex min-h-11 min-w-0 items-center gap-3 px-3.5 py-2"
+                className="flex min-h-11 min-w-0 items-center gap-3 px-3 py-2"
               >
                 {model ? (
                   <NomiIdentityIcon icon={modelBrandIcon(model)} size="md" />
                 ) : null}
-                <span className="min-w-0 flex-1 truncate text-body-sm text-nomi-ink">{row.label}</span>
+                <span className="min-w-0 flex-1 text-body-sm text-nomi-ink [overflow-wrap:anywhere]">{row.label}</span>
                 <RowChips chips={row.chips} />
                 <span className="flex shrink-0 gap-1">
                   <IconActionButton
+                    size={28}
                     aria-label={t('settings.ai.modelBox.moveUp')}
                     title={t('settings.ai.modelBox.moveUp')}
                     disabled={index === 0}
                     onClick={() => { void move(index, -1) }}
-                    className="size-7 text-nomi-ink-40 hover:text-nomi-accent disabled:bg-transparent"
+                    className="!size-7 text-nomi-ink-60 hover:text-nomi-accent disabled:bg-transparent"
                     icon={<IconChevronUp size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />}
                   />
                   <IconActionButton
+                    size={28}
                     aria-label={t('settings.ai.modelBox.moveDown')}
                     title={t('settings.ai.modelBox.moveDown')}
                     disabled={index === rows.visible.length - 1}
                     onClick={() => { void move(index, 1) }}
-                    className="size-7 text-nomi-ink-40 hover:text-nomi-accent disabled:bg-transparent"
+                    className="!size-7 text-nomi-ink-60 hover:text-nomi-accent disabled:bg-transparent"
                     icon={<IconChevronDown size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />}
                   />
                   <IconActionButton
+                    size={28}
                     aria-label={t('settings.ai.modelBox.hide')}
                     title={t('settings.ai.modelBox.hide')}
                     onClick={() => { void toggleHidden(row.canonicalId, true) }}
-                    className="size-7 text-nomi-ink-40 hover:text-nomi-accent"
+                    className="!size-7 text-nomi-ink-60 hover:text-nomi-accent"
                     icon={<IconEye size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />}
                   />
                 </span>
@@ -215,7 +219,7 @@ export function ModelBoxOrderSubpage({ onBack }: { onBack: () => void }): JSX.El
             )
           })}
           {rows.visible.length === 0 ? (
-            <p className="p-3.5 text-caption text-nomi-ink-60">{t('onboardingProviders.drawer.home.noResults')}</p>
+            <p className="m-0 p-3 text-caption text-nomi-ink-60">{t('onboardingProviders.drawer.home.noResults')}</p>
           ) : null}
         </SettingsGroup>
 
@@ -228,19 +232,20 @@ export function ModelBoxOrderSubpage({ onBack }: { onBack: () => void }): JSX.El
                   <div
                     key={row.canonicalId}
                     data-model-box-hidden-row={row.canonicalId}
-                    className="flex min-h-11 min-w-0 items-center gap-3 px-3.5 py-2 opacity-65"
+                    className="flex min-h-11 min-w-0 items-center gap-3 px-3 py-2 opacity-65"
                   >
                     {model ? (
                       <NomiIdentityIcon icon={modelBrandIcon(model)} size="md" />
                     ) : null}
-                    <span className="min-w-0 flex-1 truncate text-body-sm text-nomi-ink-60">{row.label}</span>
+                    <span className="min-w-0 flex-1 text-body-sm text-nomi-ink-60 [overflow-wrap:anywhere]">{row.label}</span>
                     <RowChips chips={row.chips} muted />
                     <span className="flex shrink-0 gap-1">
                       <IconActionButton
+                        size={28}
                         aria-label={t('settings.ai.modelBox.show')}
                         title={t('settings.ai.modelBox.show')}
                         onClick={() => { void toggleHidden(row.canonicalId, false) }}
-                        className="size-7 text-nomi-ink-40 hover:text-nomi-accent"
+                        className="!size-7 text-nomi-ink-60 hover:text-nomi-accent"
                         icon={<IconEyeOff size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />}
                       />
                     </span>

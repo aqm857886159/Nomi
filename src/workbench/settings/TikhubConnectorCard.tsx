@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { IconExternalLink, IconChevronDown } from '@tabler/icons-react'
 
 import { cn } from '../../utils/cn'
-import { DecisionBar } from '../../design'
+import { DecisionBar, DesignButton, DesignTextInput, ICON_TIERS, NomiSegmented } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import type { TikhubKeyStatus, TikhubRouteMode, TikhubRouteStatus } from '../../desktop/bridgeConnector'
 import { tikhubErrorKindOf } from '../../../electron/shared/contracts/tikhubErrorKinds'
@@ -80,51 +80,48 @@ function TikhubRouteRow(): JSX.Element | null {
 
   return (
     <div className="flex flex-col border-t border-nomi-line-soft pt-2 mt-1">
-      <button
+      <DesignButton
         type="button"
+        size="xs"
+        variant="subtle"
         aria-expanded={expanded}
         aria-controls={bodyId}
         onClick={() => setExpanded((v) => !v)}
-        className="flex items-center gap-2 w-full text-left px-0.5 py-1.5 group"
+        className="!block !h-auto w-full !rounded-none !border-0 !px-1 !py-1.5 text-left"
       >
-        <span className="text-micro font-semibold text-nomi-ink-40">{t('settings.ai.tikhub.route.label')}</span>
-        <span className="inline-flex items-center gap-1.5 px-2 py-[3px] rounded-full text-micro font-semibold bg-nomi-ink-10 text-nomi-ink-60">
-          <span className={cn('w-1.5 h-1.5 rounded-full', routeSettled ? 'bg-workbench-success' : 'bg-nomi-ink-30')} />
-          {t(`settings.ai.tikhub.route.${pillKey}`, { host: route.activeHost })}
+        <span className="flex w-full items-center gap-2">
+          <span className="text-micro font-semibold text-nomi-ink-60">{t('settings.ai.tikhub.route.label')}</span>
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-micro font-semibold bg-nomi-ink-10 text-nomi-ink-60">
+            <span className={cn('w-1.5 h-1.5 rounded-full', routeSettled ? 'bg-workbench-success' : 'bg-nomi-ink-30')} />
+            {t(`settings.ai.tikhub.route.${pillKey}`, { host: route.activeHost })}
+          </span>
+          <span className="flex-1" />
+          <IconChevronDown
+            size={ICON_TIERS.corner.size}
+            stroke={ICON_TIERS.corner.stroke}
+            className={cn(
+              'shrink-0 text-nomi-ink-40 transition-transform duration-nomi-fast ease-nomi-fast',
+              expanded && 'rotate-180',
+            )}
+            aria-hidden="true"
+          />
         </span>
-        <span className="flex-1" />
-        <IconChevronDown
-          size={15}
-          stroke={1.8}
-          className={cn(
-            'shrink-0 text-nomi-ink-30 transition-transform duration-150 group-hover:text-nomi-ink-40',
-            expanded && 'rotate-180',
-          )}
-          aria-hidden="true"
-        />
-      </button>
+      </DesignButton>
 
       {expanded ? (
-        <div id={bodyId} className="flex flex-col gap-2 pt-0.5 pb-1">
-          <div className="flex gap-0.5 p-0.5 bg-nomi-ink-05 rounded-nomi-sm" role="group" aria-label={t('settings.ai.tikhub.route.label')}>
-            {ROUTE_MODES.map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                aria-pressed={route.mode === mode}
-                onClick={() => selectMode(mode)}
-                className={cn(
-                  'flex-1 py-1 rounded-nomi-sm text-caption transition-colors',
-                  route.mode === mode
-                    ? 'bg-nomi-paper text-nomi-ink font-semibold shadow-[0_0_0_1px_var(--nomi-line)]'
-                    : 'text-nomi-ink-60 hover:text-nomi-ink',
-                )}
-              >
-                {t(`settings.ai.tikhub.route.mode${mode === 'auto' ? 'Auto' : mode === 'io' ? 'Io' : 'Dev'}`)}
-              </button>
-            ))}
-          </div>
-          <p className="text-micro text-nomi-ink-40 leading-relaxed">{hint}</p>
+        <div id={bodyId} className="flex flex-col gap-2 pt-1 pb-1">
+          <NomiSegmented
+            ariaLabel={t('settings.ai.tikhub.route.label')}
+            selectionRole="toggle"
+            density="compact"
+            value={route.mode}
+            onChange={(next) => selectMode(next as TikhubRouteMode)}
+            options={ROUTE_MODES.map((mode) => ({
+              value: mode,
+              label: t(`settings.ai.tikhub.route.mode${mode === 'auto' ? 'Auto' : mode === 'io' ? 'Io' : 'Dev'}`),
+            }))}
+          />
+          <p className="m-0 text-micro text-nomi-ink-60 leading-4">{hint}</p>
         </div>
       ) : null}
     </div>
@@ -242,7 +239,8 @@ export function TikhubConnectorCard(): JSX.Element {
           {keyEditing ? (
             <div className="flex flex-col gap-2">
               <div className="flex flex-wrap gap-2">
-                <input
+                <DesignTextInput
+                  size="xs"
                   type="password"
                   // 深链（没配 key → 去设置）进来时光标放这儿：来这一节就是为了填它（settingsSectionFocus）。
                   data-settings-section-focus=""
@@ -254,10 +252,7 @@ export function TikhubConnectorCard(): JSX.Element {
                     if (e.key === 'Enter') handleSaveKey()
                   }}
                   disabled={busy}
-                  className={cn(
-                    'min-w-[10rem] flex-[1_1_10rem] h-8 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2.5',
-                    'text-body-sm text-nomi-ink placeholder:text-nomi-ink-40 outline-none focus:border-nomi-ink-40',
-                  )}
+                  className="min-w-[10rem] flex-[1_1_10rem]"
                 />
                 <DecisionBar
                   inline
@@ -274,27 +269,30 @@ export function TikhubConnectorCard(): JSX.Element {
             <div className="flex items-center justify-between gap-2">
               <span className="text-caption text-nomi-ink-60">{t('settings.ai.tikhub.connected')}</span>
               <div className="flex items-center gap-2 shrink-0">
-                <button
+                <DesignButton
                   type="button"
+                  size="xs"
+                  variant="default"
                   onClick={() => setKeyEditing(true)}
                   disabled={busy}
-                  className="text-caption text-nomi-ink-60 border border-nomi-line rounded-full px-2.5 py-[3px] hover:border-nomi-ink-20"
                 >
                   {t('settings.ai.tikhub.replace')}
-                </button>
-                <button
+                </DesignButton>
+                <DesignButton
                   type="button"
+                  size="xs"
+                  variant="subtle"
                   onClick={handleDisconnect}
                   disabled={busy}
-                  className="text-caption text-nomi-ink-40 px-1 hover:text-workbench-danger"
+                  className="text-nomi-ink-60 hover:text-workbench-danger-ink"
                 >
                   {t('settings.ai.tikhub.disconnect')}
-                </button>
+                </DesignButton>
               </div>
             </div>
           )}
 
-          {error ? <div className="text-caption text-workbench-danger">{error}</div> : null}
+          {error ? <div className="text-caption text-workbench-danger-ink">{error}</div> : null}
 
           {/* 线路（双域名全球化）：仅在已连接后出现——线路只有真用它时才有意义。 */}
           {hasKey ? <TikhubRouteRow /> : null}

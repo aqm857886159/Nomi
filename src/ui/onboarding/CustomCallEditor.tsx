@@ -45,7 +45,7 @@ export type CustomCallTarget = {
 }
 
 const inputCls =
-  'w-full rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2.5 py-2 text-body-sm text-nomi-ink placeholder:text-nomi-ink-40 outline-none focus:border-nomi-ink-40'
+  'w-full rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2.5 py-2 text-body-sm text-nomi-ink placeholder:text-nomi-ink-40'
 
 export function CustomCallEditor({
   target,
@@ -516,14 +516,14 @@ export function CustomCallEditor({
                 className={cn(
                   'flex flex-col gap-2 rounded-nomi-sm border p-2.5',
                   test.ok
-                    ? 'border-[var(--workbench-success-soft)] bg-workbench-success-soft'
-                    : 'border-[var(--workbench-danger-soft)] bg-[color-mix(in_srgb,var(--workbench-danger)_6%,var(--nomi-paper))]',
+                    ? 'border-workbench-success-soft bg-workbench-success-soft'
+                    : 'border-workbench-danger-soft bg-workbench-danger-soft',
                 )}
               >
                 <div
                   className={cn(
                     'flex items-center gap-1.5 text-body-sm font-semibold',
-                    test.ok ? 'text-workbench-success' : 'text-workbench-danger',
+                    test.ok ? 'text-workbench-success-ink' : 'text-workbench-danger-ink',
                   )}
                 >
                   {test.ok ? <IconCheck size={16} stroke={2} /> : <IconAlertTriangle size={16} stroke={1.8} />}

@@ -107,19 +107,20 @@ describe('ModelSurfaces connection ownership', () => {
       expect(badge.textContent).toBe('Connected')
       expect(badge.classList).toContain('h-5')
       expect(element('header').classList).toContain('min-h-14')
-      expect(element(account + ' header button').classList).toContain('rounded-nomi-sm')
-      for (const selector of [assisted, ways]) {
-        expect(element(selector).classList).toContain('py-2.5')
-      }
-      const stats = element(account + ' dl')
-      expect(Array.from(stats.classList)).toEqual(expect.arrayContaining(['border-t', 'divide-x', '[&>div]:px-3.5', '[&>div]:py-2.5']))
-      expect(stats.querySelectorAll('strong')).toHaveLength(3)
-      for (const value of stats.querySelectorAll('strong')) expect(value.classList).toContain('tabular-nums')
-      for (const selector of ['dl a', 'dl button']) {
-        expect(element(selector).classList).toContain('font-medium')
-        expect(element(selector + ' svg').getAttribute('width')).toBe('12')
-      }
-      const usage = element('dl button').parentElement!
+      expect(element(account + ' header button').classList).toContain('!size-7')
+      expect(element(assisted).classList).toContain('py-2.5')
+      expect(element(ways).classList).toContain('!py-3')
+      const balanceRow = element(account + ' [data-model-account-balance-row]')
+      expect(Array.from(balanceRow.classList)).toEqual(expect.arrayContaining(['grid', 'px-3', 'py-3']))
+      const summaryGrid = element(account + ' [data-model-account-summary-grid]')
+      expect(Array.from(summaryGrid.classList)).toEqual(expect.arrayContaining(['border-t', 'px-3', 'py-3']))
+      expect(element(account).querySelectorAll('strong')).toHaveLength(4)
+      for (const value of summaryGrid.querySelectorAll('strong')) expect(value.classList).toContain('tabular-nums')
+      expect(element(account + ' a').classList).toContain('font-medium')
+      expect(element(account + ' a svg').getAttribute('width')).toBe('13')
+      expect(element(account + ' [data-model-account-summary-grid] button').classList).toContain('font-medium')
+      expect(element(account + ' [data-model-account-summary-grid] button svg').getAttribute('width')).toBe('13')
+      const usage = element(account + ' [data-model-account-summary-grid] button').closest('div')!
       expect(usage.textContent?.trim()).toBe('41 runsUsage & prices')
       expect(usage.classList).toContain('gap-2')
       expect(container.querySelector('[data-first-seen]')).toBeNull()
