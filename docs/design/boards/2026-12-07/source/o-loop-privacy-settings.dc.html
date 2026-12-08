@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>隐私与诊断</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Noto+Sans+SC:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:oklch(0.45 0.13 250)}a:hover{color:oklch(0.38 0.13 250)}
+</style>
+</helmet>
+<div style="width: 1360px; height: 900px; box-sizing: border-box; padding: 40px; background: oklch(0.985 0.003 90); font-family: Inter, 'Noto Sans SC', sans-serif; color: oklch(0.22 0.01 80); display: grid; grid-template-columns: 520px minmax(0, 1fr); column-gap: 48px;">
+
+  <section style="display: flex; flex-direction: column; gap: 12px; min-width: 0;">
+    <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.04em; color: oklch(0.50 0.01 80);">改前 · 现在的样子（一个勾选框，默认关）</div>
+    <img src="/_blob/4142bf2f9745e83c3a24b5d6eb5fd8d8" alt="现在的隐私与诊断设置" style="width: 100%; border-radius: 12px; border: 1px solid oklch(0.91 0.004 80); display: block;">
+  </section>
+
+  <section style="display: flex; flex-direction: column; gap: 12px; min-width: 0;">
+    <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.04em; color: oklch(0.50 0.01 80);">改后 · 大陆新用户看到的初始状态</div>
+    <div style="background: oklch(1 0 0); border: 1px solid oklch(0.91 0.004 80); border-radius: 12px; padding: 32px 40px; display: flex; flex-direction: column; gap: 20px;">
+
+      <div style="display: flex; flex-direction: column; gap: 4px;">
+        <h2 style="margin: 0; font-size: 14px; font-weight: 600;">隐私与诊断</h2>
+        <p style="margin: 0; font-size: 12px; line-height: 1.6; color: oklch(0.50 0.01 80);">数据反馈只用来改进 Nomi。</p>
+      </div>
+
+      <div style="display: flex; flex-direction: column; border: 1px solid oklch(0.91 0.004 80); border-radius: 10px;">
+        <div style="display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 24px; align-items: center; padding: 14px 16px; border-bottom: 1px solid oklch(0.95 0.003 80);">
+          <div style="display: flex; flex-direction: column; gap: 3px; min-width: 0;">
+            <span style="font-size: 13px; font-weight: 500;">基础使用数据</span>
+            <span style="font-size: 12px; line-height: 1.55; color: oklch(0.50 0.01 80);">功能成没成、失败原因类别、耗时、版本。</span>
+          </div>
+          <span role="img" aria-label="已开" style="width: 32px; height: 18px; border-radius: 999px; background: oklch(0.22 0.01 80); display: flex; align-items: center; justify-content: flex-end; padding: 2px; box-sizing: border-box;"><span style="width: 14px; height: 14px; border-radius: 999px; background: oklch(1 0 0);"></span></span>
+        </div>
+        <div style="display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 24px; align-items: center; padding: 14px 16px;">
+          <div style="display: flex; flex-direction: column; gap: 3px; min-width: 0;">
+            <span style="font-size: 13px; font-weight: 500;">Agent 对话内容</span>
+            <span style="font-size: 12px; line-height: 1.55; color: oklch(0.50 0.01 80);">你和 Agent 说的话、模型回复、工具参数。上传前在本机去掉 Key、邮箱、手机号和带用户名的路径；30 天后自动删除。</span>
+          </div>
+          <span role="img" aria-label="已关" style="width: 32px; height: 18px; border-radius: 999px; background: oklch(0.88 0.005 80); display: flex; align-items: center; justify-content: flex-start; padding: 2px; box-sizing: border-box;"><span style="width: 14px; height: 14px; border-radius: 999px; background: oklch(1 0 0);"></span></span>
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 64px minmax(0, 1fr); row-gap: 10px; column-gap: 12px; font-size: 12px; line-height: 1.6;">
+        <span style="color: oklch(0.50 0.01 80); font-weight: 500;">不收</span>
+        <span style="color: oklch(0.32 0.01 80);">Key、文件本体、图片和视频、带用户名的路径、邮箱、手机号。</span>
+        <span style="color: oklch(0.50 0.01 80); font-weight: 500;">开着有用</span>
+        <span style="color: oklch(0.32 0.01 80); display: flex; flex-direction: column; gap: 2px;">
+          <span>你遇到的报错，会进我们每天看的问题表</span>
+          <span>Agent 传错参数、反复重试，我们能看出是哪一步</span>
+          <span>下一版先修影响人最多的问题</span>
+        </span>
+        <span style="color: oklch(0.50 0.01 80); font-weight: 500;">绝不做</span>
+        <span style="color: oklch(0.32 0.01 80);">不卖、不给第三方、不做广告、不用来训练任何 AI 模型、不做用户画像。</span>
+        <span style="color: oklch(0.50 0.01 80); font-weight: 500;">关掉以后</span>
+        <span style="color: oklch(0.32 0.01 80);">不发任何请求，本机也不再排队；不影响任何功能，也不会再问你。</span>
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+        <button type="button" style="height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid oklch(0.91 0.004 80); background: oklch(1 0 0); color: oklch(0.22 0.01 80); font: 500 12px Inter, 'Noto Sans SC', sans-serif; display: flex; align-items: center; gap: 6px;"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>查看待发 / 已发摘要</button>
+        <button type="button" style="height: 30px; padding: 0 12px; border-radius: 8px; border: 0; background: transparent; color: oklch(0.32 0.01 80); font: 500 12px Inter, 'Noto Sans SC', sans-serif; display: flex; align-items: center; gap: 6px;"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>删除全部</button>
+        <span style="font-size: 11px; color: oklch(0.50 0.01 80);">待发 3 条 · 已发 128 条</span>
+      </div>
+
+      <div style="height: 1px; background: oklch(0.91 0.004 80);"></div>
+
+      <div style="display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 24px; align-items: start;">
+        <div style="display: flex; flex-direction: column; gap: 4px;">
+          <span style="font-size: 13px; font-weight: 500;">导出诊断包</span>
+          <span style="font-size: 12px; line-height: 1.55; color: oklch(0.50 0.01 80);">把本机日志、模型目录（密钥已抹）、当前项目的 Agent 记录与制作收据打成一个 zip，保存到你选的位置。不会自动上传任何东西。</span>
+        </div>
+        <button type="button" style="height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid oklch(0.91 0.004 80); background: oklch(1 0 0); color: oklch(0.22 0.01 80); font: 500 12px Inter, 'Noto Sans SC', sans-serif;">导出诊断</button>
+      </div>
+    </div>
+    <p style="margin: 0; font-size: 12px; line-height: 1.6; color: oklch(0.50 0.01 80);">「基础使用数据」关掉时，「Agent 对话内容」跟着关并置灰。需要先问的地区两个开关初始都关；美国两个都开。整个设置栏的行距、对齐、按钮档位以伙伴在做的设置栏方案为准，这里只定这一块装什么。</p>
+  </section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1360,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+{
+  "run": "sol-high",
+  "date": "2026-12-07",
+  "commit": "870cd1d8a9fd0629b76a3101e148c851050c11ac",
+  "script": "tests/ux/agent-gpt6-responses-real.paid.mjs",
+  "env": "NOMI_GPT6_WALK_THINKING=high NOMI_SPEND_OK=1",
+  "rehearsalFirst": "NOMI_PAID_REHEARSAL=no-key 同版本先过",
+  "result": "passed",
+  "paidVerdict": {
+    "status": "passed",
+    "passed": true,
+    "verdict": "通过",
+    "reason": "通过",
+    "upstreamErrorKind": null,
+    "request": null,
+    "scriptError": null
+  },
+  "seededModels": [
+    "apimart/gpt-6.1-sol"
+  ],
+  "disabledUnauthorizedModels": 176,
+  "spend": {
+    "media": [],
+    "text": {
+      "replies": 3,
+      "input": 9,
+      "output": 154,
+      "cacheRead": 50360,
+      "cacheWrite": 25697,
+      "models": {
+        "apimart/gpt-6.1-sol": 3
+      }
+    }
+  },
+  "checks": [
+    "第 1 次：发 {\"model\":\"gpt-6.1-sol\",\"reasoning\":{\"effort\":\"high\",\"summary\":\"auto\"},\"include\":[\"reasoning.encrypted_content\"]} →200 {\"model\":\"gpt-6.1-sol\",\"reasoning\":{\"effort\":\"high\",\"summary\":\"detailed\",\"context\":\"all_turns\",\"mode\":\"standard\"},\"usage\":{\"input_tokens\":25183,\"input_tokens_details\":{\"cached_tokens\":0,\"cache_write_tokens\":25180},\"output_tokens\":123,\"output_tokens_details\":{\"reasoning_tokens\":103},\"total_tokens\":25306},\"output\":[\"reasoning\",\"function_call\"]}",
+    "第 2 次：发 {\"model\":\"gpt-6.1-sol\",\"reasoning\":{\"effort\":\"high\",\"summary\":\"auto\"},\"include\":[\"reasoning.encrypted_content\"]} →200 {\"model\":\"gpt-6.1-sol\",\"reasoning\":{\"effort\":\"high\",\"summary\":\"detailed\",\"context\":\"all_turns\",\"mode\":\"standard\"},\"usage\":{\"input_tokens\":25382,\"input_tokens_details\":{\"cached_tokens\":25180,\"cache_write_tokens\":199},\"output_tokens\":18,\"output_tokens_details\":{\"reasoning_tokens\":0},\"total_tokens\":25400},\"output\":[\"function_call\"]}",
+    "第 3 次：发 {\"model\":\"gpt-6.1-sol\",\"reasoning\":{\"effort\":\"high\",\"summary\":\"auto\"},\"include\":[\"reasoning.encrypted_content\"]} →200 {\"model\":\"gpt-6.1-sol\",\"reasoning\":{\"effort\":\"high\",\"summary\":\"detailed\",\"context\":\"all_turns\",\"mode\":\"standard\"},\"usage\":{\"input_tokens\":25501,\"input_tokens_details\":{\"cached_tokens\":25180,\"cache_write_tokens\":318},\"output_tokens\":13,\"output_tokens_details\":{\"reasoning_tokens\":0},\"total_tokens\":25514},\"output\":[\"message\"]}",
+    "R1 每次大脑请求都去 /v1/responses：通过 — /v1/responses · /v1/responses · /v1/responses",
+    "R2 请求恰好 3 次：通过 — 实际 3 次",
+    "R3 第 1 次响应返回了推理条目：通过 — rs_03ece090a8ba8a73016b1594b7673087d1a35b86b6cba6db1a（encrypted_content 3404 字符）",
+    "R4 第 2 次响应返回了推理条目：未验证 — 上游报这一步推理 token 为 0（模型自适应没推理），没有条目可返回",
+    "R5 第 2 次请求原样带回推理条目：通过 — 顺序 reasoning→function_call→function_call_output，内容逐字一致",
+    "R6 第 3 次请求原样带回推理条目：通过 — 顺序 reasoning→function_call→function_call_output→function_call→function_call_output，内容逐字一致",
+    "R7 选档时带 include：通过 — 转发点收到的全文：reasoning.encrypted_content · reasoning.encrypted_content · reasoning.encrypted_content",
+    "R8 中转站收了回放：通过 — 第 2、3 次请求之后回合都往下走了（共 3 条回复）",
+    "R9 两个工具结果都不是错误：通过 — 2 个工具结果，0 个是错误",
+    "R10 最后一句话到了：通过 — 「读完了，答案是6633。」",
+    "R11 每次请求都带 reasoning.effort=high：通过 — 3 次请求都是 high（转发点收到的全文）",
+    "R12 上游真按档位推理了：通过 — 上游报的模型 gpt-6.1-sol；档位回显 high · high · high；推理 token 103 · 0 · 0",
+    "总览：部分：R4 未验证（不算过）；大脑请求 3 次"
+  ],
+  "finalLine": [
+    "[paid] 通过"
+  ],
+  "numbers": null
+}

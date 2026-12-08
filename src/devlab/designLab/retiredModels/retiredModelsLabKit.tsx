@@ -155,7 +155,7 @@ function useHoldUntil(done: boolean, reason: string): void {
 const MODEL_TRIGGER = '[data-bar-segment="model-params"] button'
 
 /**
- * 「今天」的模型格：生成框已接上下架表（NodeParameterControls 传 retiredModel），真下架 key 只会画出改后的样子。
+ * 「今天」的模型格：生成框已接上下架表（NodeParameterControls 传 unavailableModel），真下架 key 只会画出改后的样子。
  * 今天的样子 = 这一行「目录里找不到、下架表里也没登记」时走的那条路（老代码对下架行就是这样）：给 key 加一段
  * 不会撞上任何目录行或下架行的尾巴，走的是同一段生产代码，只是没命中下架表（失败卡今天那几格同理：没命中 → 「换个模型」）。
  */
@@ -198,7 +198,7 @@ export function RetiredNodeTodayStage({ caseId, open = false, error = false, loc
 
 /**
  * 改后 · 模型格：同一个现役节点本体、同一个生产生成框（选中态），只是 key 命中了下架表——生成框经
- * NodeParameterControls 把 retiredModel 传给 InlineParameterBar。和「今天」那格除了模型格，其余同一份代码。
+ * NodeParameterControls 把 unavailableModel 传给 InlineParameterBar。和「今天」那格除了模型格，其余同一份代码。
  */
 export function RetiredComposerAfterStage({ caseId, open = false, locale = 'zh-CN' }: {
   caseId: RetiredNodeCase

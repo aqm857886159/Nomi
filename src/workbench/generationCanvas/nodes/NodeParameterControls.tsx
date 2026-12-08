@@ -1,5 +1,5 @@
 import NodeInputReferenceEntry from './NodeInputReferenceEntry'
-import { useRetiredModelChip } from './retiredModelChip'
+import { resolveUnavailableModelChip } from './retiredModelChip'
 import { notify } from '../../../ui/notificationPolicy'
 import { normalizeConditionalParameters } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 import { nodeReferenceCapacity, nodeReferenceCounts } from './controls/nodeCrossFieldConstraints'
@@ -38,6 +38,7 @@ import {
   isImportedComfyWorkflowModel,
   isParameterControl,
   nodeSelectedModelAddress,
+  readMeta,
   parameterControlRole,
   resultPreviewUrl,
   shouldUseVideoFrameSlotFallback,
@@ -151,8 +152,6 @@ export default function NodeParameterControls({
 
   const { modelKey: selectedModelValue, vendorKey: selectedModelVendor } = nodeSelectedModelAddress(meta)
   const selectedModelOption = findModelOptionByIdentifier(modelOptions, selectedModelValue, selectedModelVendor) || null
-  // 记着的模型已下架（下架表登记过、目录里已没有这一行）：模型格照实印原名 +「已下线」，不让「自动 · X」冒充。
-  const retiredModel = useRetiredModelChip(selectedModelOption, selectedModelVendor, selectedModelValue)
   // 按节点记着的那一档收窄好的档案（方式、参考槽各档相同；参数按档）。
   const archetype = resolveArchetypeForOption(selectedModelOption, variantRecordedInMeta(meta, meta.modelKey))
   const activeVariantId = archetype ? currentArchetypeVariant(archetype, meta)?.id || '' : ''
@@ -512,12 +511,21 @@ export default function NodeParameterControls({
       mode: archMode,
       sendCost: footer?.send?.cost,
     })
+    const unavailableModel = resolveUnavailableModelChip({
+      selectedOption: selectedModelOption,
+      vendorKey: selectedModelVendor,
+      modelKey: selectedModelValue,
+      explicitLabel: readMeta(meta, 'modelLabel').trim(),
+      modelAuto: meta.modelAuto === true,
+      candidateCount: modelOptions.length,
+    })
     return (
       <InlineParameterBar
         modelOptions={modelOptions}
         modelCatalogStatus={modelCatalogStatus}
         renderedControls={panelRenderedControls}
         selectedModelOption={selectedModelOption}
+        unavailableModel={unavailableModel}
         archetype={archetype}
         meta={meta}
         onModelChange={handleModelChange}
@@ -526,7 +534,6 @@ export default function NodeParameterControls({
         variantMenu={variantMenu}
         {...(leadingAutoOption ? { leadingModelOption: leadingAutoOption } : {})}
         forceLeadingModelSelected={isAutoModel}
-        {...(retiredModel ? { retiredModel } : {})}
         {...(isAutoModel ? { modelChipBoardAnchor: 'node.model-chip-auto' } : {})}
         {...(footer ? { footer } : {})}
         {...summary}

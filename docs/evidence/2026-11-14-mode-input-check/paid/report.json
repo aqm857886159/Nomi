@@ -1,45 +1,50 @@
 {
   "script": "archetype-batch1-samples.paid.mjs",
-  "startedAt": "2026-11-14T16:59:34.851Z",
+  "startedAt": "2026-12-06T16:36:19.956Z",
   "samples": [
     {
-      "id": "A1",
-      "label": "可灵 4.0 Flash · 视频编辑 · 比例不动",
-      "model": "apimart/kling-v4-flash",
+      "id": "B",
+      "label": "Seedance 2.5 · 全能参考 · 1080p · mov",
+      "model": "apimart/doubao-seedance-2.5",
       "request": {
         "problems": [],
         "createRequests": 1,
         "keys": [
-          "aspect_ratio",
+          "duration",
+          "generate_audio",
+          "image_urls",
           "model",
           "nsfw_check",
-          "omni_reference_task_type",
+          "output_format",
           "prompt",
-          "video_urls"
+          "resolution",
+          "return_last_frame",
+          "size",
+          "watermark"
         ],
-        "model": "kling-v4-flash",
-        "aspect_ratio": "16:9"
+        "model": "seedance-2.5",
+        "aspect_ratio": null
       },
       "providerTaskIds": [
-        "task_01M7DG0WD0NCH49SW4PPNW4F67"
+        "task_01M963E4C4RKR33MMVF1KWBBYV"
       ],
       "landed": {
-        "durationSeconds": 4.041667,
-        "width": 1280,
-        "height": 720,
-        "bytes": 1758910,
-        "keptAt": ".tmp/pi-archetype-batch1-samples-development-1794675574214/A1-result.mp4"
+        "durationSeconds": 5.05,
+        "width": 1920,
+        "height": 1080,
+        "bytes": 9045756,
+        "keptAt": "B-result.mov"
       },
       "result": "passed"
     }
   ],
-  "finishedAt": "2026-11-14T17:00:56.945Z",
+  "finishedAt": "2026-12-06T16:39:54.770Z",
   "paidCalls": 1,
   "spend": [
     {
-      "taskId": "task_01M7DG0WD0NCH49SW4PPNW4F67",
+      "taskId": "task_01M963E4C4RKR33MMVF1KWBBYV",
       "status": "ready",
-      "model": "kling-v4-flash",
+      "model": "doubao-seedance-2.5",
       "vendor": "apimart"
     }
   ],
