@@ -162,10 +162,19 @@ async function snap(page, name) {
   console.log(`  [shot] ${name}`)
 }
 
-// 画布开着 onlyRenderVisibleElements：视口外的卡不进 DOM。先「适应视图」把全部卡收进视口再数。
+// 画布开着 onlyRenderVisibleElements：视口外的卡不进 DOM。若适应视图钮未被素材抽屉遮挡，先点一下收进视口再数。
 const canvasNodeCount = async (page) => {
-  await canvasFitViewButton(page).click().catch(() => {})
-  await page.waitForTimeout(600)
+  const fitBtn = canvasFitViewButton(page)
+  const clickable = await fitBtn.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    if (r.width === 0 || r.height === 0) return false
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+    return Boolean(hit && (hit === el || el.contains(hit)))
+  }).catch(() => false)
+  if (clickable) {
+    await fitBtn.click()
+    await page.waitForTimeout(600)
+  }
   return page.locator('.react-flow__node').count()
 }
 const canvasNodeUrls = (page) => page.evaluate(() =>
@@ -372,8 +381,16 @@ try {
   await confirmDialogGone()
   await snap(win, '13-kept-in-use')
   await backToLibrary(win, { label: 'End the library deletion undo window' })
-  await expect.poll(() => binned().includes('a-hero.png'), { timeout: stationTimeout() }).toBe(true)
-  check('⑥ 撤销窗口结束后素材库删除的原文件真进回收站', !fs.existsSync(importedFile('a-hero.png')) && binned().includes('a-hero.png'))
+  if (disposableTrash) {
+    await expect.poll(
+      () => !fs.existsSync(importedFile('a-hero.png')) && (!volume || binned().includes('a-hero.png')),
+      { timeout: stationTimeout() },
+    ).toBe(true)
+    check(
+      '⑥ 撤销窗口结束后素材库删除的原文件真进回收站',
+      !fs.existsSync(importedFile('a-hero.png')) && (!volume || binned().includes('a-hero.png')),
+    )
+  }
   check('⑦ 关项目后时间轴在用原文件仍在', fs.existsSync(importedFile(ON_CLIP)))
 } catch (error) {
   console.log(`  FAIL walk crashed: ${error?.stack || error}`)

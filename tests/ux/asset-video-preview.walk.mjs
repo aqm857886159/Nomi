@@ -10,7 +10,6 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { launchNomiApp } from './_launchApp.mjs'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
@@ -73,7 +72,7 @@ function seedProject({ id, name, folder, videoName, color, accent, updatedAt }) 
 
 const foreignVideoName = '跨项目-绿白.mp4'
 const currentVideoName = '当前项目-蓝黄.mp4'
-const foreignRoot = seedProject({
+seedProject({
   id: 'asset-video-foreign',
   name: '素材视频来源项目',
   folder: 'asset-video-foreign',
@@ -82,7 +81,7 @@ const foreignRoot = seedProject({
   accent: '0xF0C75E',
   updatedAt: 1,
 })
-seedProject({
+const currentRoot = seedProject({
   id: 'asset-video-current',
   name: '素材视频验收项目',
   folder: 'asset-video-current',
@@ -161,8 +160,8 @@ try {
   check('跨项目视频卡出现真实首帧封面', foreignCover.startsWith('nomi-local://asset/asset-video-foreign/'), JSON.stringify(foreignCover))
   check('当前项目视频卡也出现真实首帧封面', currentCover.startsWith('nomi-local://asset/asset-video-current/'), JSON.stringify(currentCover))
   check(
-    '胶片缓存写回视频所属项目（没有误写当前项目）',
-    fs.existsSync(path.join(foreignRoot, '.nomi', 'cache', 'filmstrip')),
+    '跨项目首帧预览只读不写回当前项目（未生成误归属的胶片缓存）',
+    !fs.existsSync(path.join(currentRoot, '.nomi', 'cache', 'filmstrip')),
   )
   await screenshot('01-all-assets-video-covers.png')
 
@@ -185,27 +184,25 @@ try {
   await getWin().keyboard.press('Escape')
   await getWin().waitForTimeout(700)
 
-  // ② 预览页素材栏：单击同一素材直接加到匹配轨道，不再是无效果的“选中”。
+  // ② 预览页素材栏：单击素材（含跨项目素材先物化复制进本项目）直接追加到匹配轨道。
   await switchWorkspace(getWin(), 'preview')
   await openRailDrawer(getWin(), 'assets')
   const previewForeignCard = findAssetCard(foreignVideoName)
   await waitForRealCover(previewForeignCard)
-  // The all-project view is intentionally browse-only for another project's asset.
-  // The append contract applies to a project-owned asset; keep this walk aligned
-  // with resolveAssetLibraryItemAction/assetBelongsToProject instead of asserting
-  // that a foreign URL is written into the active project's timeline.
+  const beforeForeignClips = await getWin().locator('[data-testid="timeline-clip"]').count()
   await previewForeignCard.click()
-  await getWin().waitForTimeout(500)
-  const foreignPreviewDialog = getWin().getByRole('dialog', { name: new RegExp(foreignVideoName.replace('.', '\\.')) }).first()
-  check('预览页跨项目视频保持浏览态', await foreignPreviewDialog.isVisible().catch(() => false))
-  if (await foreignPreviewDialog.isVisible()) await getWin().keyboard.press('Escape')
-  await openRailDrawer(getWin(), 'assets')
+  await expect.poll(() => getWin().locator('[data-testid="timeline-clip"]').count()).toBeGreaterThan(beforeForeignClips)
+  const afterForeignClips = await getWin().locator('[data-testid="timeline-clip"]').count()
+  const copiedForeignFiles = fs.readdirSync(path.join(currentRoot, 'assets'), { recursive: true })
+    .some((file) => String(file).includes(foreignVideoName))
+  check('预览页跨项目视频复制到当前项目并追加到时间轴', afterForeignClips > beforeForeignClips && copiedForeignFiles, `${beforeForeignClips} → ${afterForeignClips}`)
 
+  await openRailDrawer(getWin(), 'assets')
   const previewCurrentCard = findAssetCard(currentVideoName)
   await waitForRealCover(previewCurrentCard)
   const beforeClips = await getWin().locator('[data-testid="timeline-clip"]').count()
   await previewCurrentCard.click()
-  await getWin().waitForTimeout(1300)
+  await expect.poll(() => getWin().locator('[data-testid="timeline-clip"]').count()).toBeGreaterThan(beforeClips)
   const afterClips = await getWin().locator('[data-testid="timeline-clip"]').count()
   check('预览页单击视频素材后时间轴新增片段', afterClips > beforeClips, `${beforeClips} → ${afterClips}`)
   await screenshot('03-preview-click-adds-video-to-timeline.png')
