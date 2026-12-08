@@ -301,6 +301,28 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .license-text { margin-top: 10px; }
 .license-text summary { cursor: pointer; font-family: var(--font-ui); font-size: 13px; color: var(--ink-3); }
 .license-text pre { margin: 8px 0 0; max-height: 240px; overflow: auto; font-size: 12px; white-space: pre-wrap; background: var(--ground); padding: 10px 12px; border-radius: 8px; }
+
+/* 旗舰模型页：APIMart 价格卡、三步实操截图与规格对照表 */
+.spotlight-price { margin-top: 28px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 20px 22px; }
+.spotlight-price .price-table { margin-top: 12px; }
+.spotlight-price .price-scroll { overflow-x: auto; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--ground); }
+.spotlight-price table { width: 100%; border-collapse: collapse; text-align: left; }
+.spotlight-price th, .spotlight-price td { padding: 14px 16px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; font-size: 15px; }
+.spotlight-price tbody tr:last-child th, .spotlight-price tbody tr:last-child td { border-bottom: 0; }
+.spotlight-price thead th { font-family: var(--font-mono, var(--font-ui)); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+.spotlight-price .price-official { color: var(--ink-3); white-space: nowrap; }
+.spotlight-price .price-apimart { color: var(--accent); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.spotlight-price .price-unit { display: block; margin-top: 3px; font-size: 12px; color: var(--ink-3); font-weight: 400; }
+.spotlight-price .price-note { margin: 12px 0 0; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; color: var(--ink-3); }
+.spotlight-price-link { margin: 10px 0 0; font-size: 14px; }
+.spotlight-price-link a { color: var(--accent); text-decoration: none; font-weight: 500; }
+.spotlight-price-link a:hover { text-decoration: underline; }
+.spotlight-steps { margin: 14px 0 0; padding-left: 1.3em; display: grid; gap: 8px; }
+.spotlight-shot { margin: 22px 0 0; border-radius: var(--radius-lg); overflow: hidden; border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), 0 0 80px rgba(125, 180, 255, 0.08); background: var(--paper); }
+.spotlight-shot img { width: 100%; height: auto; display: block; }
+.spotlight-compare { margin-top: 14px; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+.spotlight-compare table { margin-top: 0; display: table; width: 100%; }
+.spotlight-compare tr.is-current { background: var(--accent-soft); }
 </style>
 </head>
 <body class="page-models">
@@ -345,6 +367,10 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
         <p class="spec-note">按 Nomi 已接入的几家取并集；各家支持的清晰度和参数不完全一样，以软件里模型框显示的为准。</p>
       </aside>
     </div>
+    <div class="spotlight-price"><p class="spec-head">APIMart 参考价与核对出处</p><div class="price-table" data-price-table data-checked="2026-12-07">
+  <div class="price-scroll"><table><caption class="visually-hidden">同样的模型，官方价与 APIMart 价对照</caption><thead><tr><th scope="col">模型</th><th scope="col">官方价</th><th scope="col">APIMart 价</th></tr></thead><tbody><tr><th scope="row">GPT Image 2 · 图片输出<span class="price-unit">每百万 token</span></th><td class="price-official"><s>$30</s></td><td class="price-apimart">$24</td></tr></tbody></table></div>
+  <p class="price-note">APIMart 价格页 · 2026-12-07 · 官方价已对照厂商公开价；金额为预估。</p>
+</div><p class="spotlight-price-link"><a href="/pricing">查看全站完整价格透明页 →</a></p></div>
   </div>
 </section>
 <section class="block model-body">
@@ -384,6 +410,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 
       <h2 id="in-nomi">在 Nomi 里怎么用</h2>
       <p>在生成画布里新建一张图片卡，模型框里选「GPT Image 2」，再选生成方式（文生图、改图），放好参考素材、写提示词，点生成。分镜表里也能给每个镜头单独选它。第一次用，先在「设置 → 模型」里接上面列出的任意一家。</p>
+      <h3>在 Nomi 中三步上手</h3>
+<ol class="spotlight-steps"><li>在「设置 → 模型」填入你自己的 APIMart、Kie.ai、火山方舟或中转站 API Key（本机钥匙串加密保存）。</li><li>在分镜表或生成画布选中该模型，按需调画幅、时长与参考素材；点击前可在计费胶囊查看预估用量。</li><li>保留多版本比选，确认效果后送入多轨时间轴配上声音或字幕，导出本地 MP4。</li></ol>
+<figure class="spotlight-shot"><img src="/assets/features-2026-12-07/canvas-sample-mode-zh.webp" alt="Nomi 画布模型选择与 APIMart 公开价预估界面" width="1200" height="496" loading="lazy" decoding="async" /></figure>
+<h3>同代旗舰模型规格对照（读取自 Nomi 模型档案）</h3>
+<div class="spotlight-compare"><table><thead><tr><th scope="col">模型</th><th scope="col">类型</th><th scope="col">最高清晰度</th><th scope="col">时长上限</th><th scope="col">参考上限</th><th scope="col">自带声音</th></tr></thead><tbody><tr><th scope="row"><a href="/models/kling-3-0">可灵 3.0</a></th><td>视频</td><td>4K</td><td>3–15 秒</td><td>参考图 2 · 首帧 1</td><td>支持</td></tr><tr><th scope="row"><a href="/models/seedance-2-5">Seedance 2.5</a></th><td>视频</td><td>4K</td><td>4–30 秒</td><td>首帧 1 · 尾帧 1</td><td>支持</td></tr><tr><th scope="row"><a href="/models/seedance-2-0">Seedance 2.0</a></th><td>视频</td><td>4K</td><td>4–15 秒</td><td>首帧 1 · 尾帧 1</td><td>支持</td></tr><tr><th scope="row"><a href="/models/veo3-1-fast-official">Veo 3.1 Fast</a></th><td>视频</td><td>4K</td><td>8 秒</td><td>首帧 1 · 尾帧 1</td><td>支持</td></tr><tr><th scope="row"><a href="/models/gemini-image-3-pro">Gemini 3 Pro 图像</a></th><td>图片</td><td>4K</td><td>—</td><td>参考图 14</td><td>—</td></tr><tr class="is-current"><th scope="row"><strong>GPT Image 2</strong></th><td>图片</td><td>4K</td><td>—</td><td>参考图 16</td><td>—</td></tr><tr><th scope="row"><a href="/models/suno-v6">Suno V6</a></th><td>音频</td><td>—</td><td>—</td><td>—</td><td>—</td></tr></tbody></table></div>
       <h2 id="sources">出处</h2>
       <ul class="source-list"><li><a href="https://developers.openai.com/api/docs/models/gpt-image-2" target="_blank" rel="noreferrer">GPT-Image-2 模型文档（OpenAI 官方 API 文档）</a></li><li><a href="https://developers.openai.com/api/docs/guides/image-prompting" target="_blank" rel="noreferrer">图像提示词指南（OpenAI 官方 API 文档）</a></li><li><a href="https://docs.kie.ai/market/gpt/gpt-image-2-text-to-image.md" target="_blank" rel="noreferrer">GPT Image 2 文生图接口文档（Kie.ai）</a></li><li><a href="https://docs.kie.ai/market/gpt/gpt-image-2-image-to-image.md" target="_blank" rel="noreferrer">GPT Image 2 图生图接口文档（Kie.ai）</a></li></ul>
     </article>
@@ -491,6 +522,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       <a href="/prompts">提示词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
+      <a href="/pricing">价格透明</a>
+      <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
     </nav>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">GitHub 源码</a>

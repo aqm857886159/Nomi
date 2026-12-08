@@ -94,6 +94,8 @@ function renderFooter(content, shared, locale, alternateHref) {
     <span class="wordmark">Nomi</span>
     <nav class="footer-links" aria-label="${escapeAttr(content.footer.sitemapLabel)}">
       ${libraries}
+      <a href="${escapeAttr(localizedPath(locale, '/pricing'))}">${escapeText(content.footer.pricing)}</a>
+      <a href="${escapeAttr(localizedPath(locale, '/faq'))}">${escapeText(content.footer.faq)}</a>
       <a href="${escapeAttr(localizedPath(locale, '/docs'))}">${escapeText(content.footer.docs)}</a>
     </nav>
     <a href="${escapeAttr(shared.repositoryUrl)}" ${externalAttrs}>${escapeText(content.footer.openSource)}</a>

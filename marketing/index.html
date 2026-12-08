@@ -299,7 +299,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 </section>
 <section class="film-slot" id="film" aria-label="宣传片">
   <div class="wrap">
-    <div class="film-frame" data-film-frame><img src="/assets/home-2026-12-07/poster-zh.webp" alt="Nomi 宣传片结尾画面：平台级的做片流程，APIMart 已连接，发送前显示这一镜的约价" width="1600" height="900" fetchpriority="high" decoding="async" /></div>
+    <div class="film-frame" data-film-frame><img src="/assets/home-2026-12-07/poster-zh.webp" alt="Nomi 宣传片结尾画面：平台级的做片流程，APIMart 已连接，发送前显示这一镜的约价" width="1600" height="900" fetchpriority="high" decoding="async" /><video class="film-loop" data-film-loop src="/assets/video/nomi-promo-loop.mp4" muted loop playsinline preload="none" width="1600" height="900" aria-hidden="true"></video><a class="film-play" data-film-play href="/assets/video/nomi-promo-zh.mp4" aria-label="播放宣传片（有声音）"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg></a></div>
   </div>
 </section>
 <section class="block" id="price" aria-labelledby="price-title">
@@ -311,9 +311,9 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
       <figure class="shot"><img src="/assets/home-2026-12-07/price-zh.webp" alt="真实界面：发送键旁的约价与说明" width="1240" height="1000" loading="lazy" decoding="async" /></figure>
     </div>
     <div><div class="price-table" data-price-table data-checked="2026-12-07">
-  <div class="price-scroll"><table><caption class="visually-hidden">同样的模型，官方价与 APIMart 价对照</caption><thead><tr><th scope="col">模型</th><th scope="col">官方价</th><th scope="col">APIMart 价</th></tr></thead><tbody><tr><th scope="row">可灵 3.0 · 720p<span class="price-unit">每秒</span></th><td class="price-official"><s>$0.084</s></td><td class="price-apimart">$0.0672</td></tr><tr><th scope="row">可灵 3.0 · 1080p<span class="price-unit">每秒</span></th><td class="price-official"><s>$0.112</s></td><td class="price-apimart">$0.0896</td></tr><tr><th scope="row">Nano Banana Pro · 1K / 2K<span class="price-unit">每张</span></th><td class="price-official"><s>$0.134</s></td><td class="price-apimart">$0.1072</td></tr><tr><th scope="row">Nano Banana Pro · 4K<span class="price-unit">每张</span></th><td class="price-official"><s>$0.24</s></td><td class="price-apimart">$0.192</td></tr><tr><th scope="row">GPT Image 2 · 图片输出<span class="price-unit">每百万 token</span></th><td class="price-official"><s>$30</s></td><td class="price-apimart">$24</td></tr></tbody></table></div>
+  <div class="price-scroll"><table><caption class="visually-hidden">同样的模型，官方价与 APIMart 价对照</caption><thead><tr><th scope="col">模型</th><th scope="col">官方价</th><th scope="col">APIMart 价</th></tr></thead><tbody><tr><th scope="row">可灵 3.0 · 720p 无声<span class="price-unit">每秒</span></th><td class="price-official"><s>$0.084</s></td><td class="price-apimart">$0.0672</td></tr><tr><th scope="row">可灵 3.0 · 1080p 无声<span class="price-unit">每秒</span></th><td class="price-official"><s>$0.112</s></td><td class="price-apimart">$0.0896</td></tr><tr><th scope="row">Nano Banana Pro · 1K / 2K<span class="price-unit">每张</span></th><td class="price-official"><s>$0.134</s></td><td class="price-apimart">$0.1072</td></tr><tr><th scope="row">Nano Banana Pro · 4K<span class="price-unit">每张</span></th><td class="price-official"><s>$0.24</s></td><td class="price-apimart">$0.192</td></tr><tr><th scope="row">GPT Image 2 · 图片输出<span class="price-unit">每百万 token</span></th><td class="price-official"><s>$30</s></td><td class="price-apimart">$24</td></tr></tbody></table></div>
   <p class="price-note">APIMart 价格页 · 2026-12-07 · 官方价已对照厂商公开价；金额为预估。</p>
-</div></div>
+</div><a class="more-link" href="/pricing">查看完整价格透明页与出处 →</a></div>
   </div>
 </section>
 <section class="block" id="open" aria-labelledby="open-title">
@@ -370,7 +370,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
       <div class="demo-bar">
         <label class="demo-field">
           <span class="visually-hidden">模型选择</span>
-          <select class="demo-select" data-demo-model aria-label="模型选择"><option value="kling-3-720p" selected>可灵 3.0 · 720p</option><option value="kling-3-1080p">可灵 3.0 · 1080p</option><option value="nano-banana-pro-2k">Nano Banana Pro · 1K / 2K</option><option value="nano-banana-pro-4k">Nano Banana Pro · 4K</option><option value="gpt-image-2-output">GPT Image 2 · 图片输出</option></select>
+          <select class="demo-select" data-demo-model aria-label="模型选择"><option value="kling-3-720p" selected>可灵 3.0 · 720p 无声</option><option value="kling-3-1080p">可灵 3.0 · 1080p 无声</option><option value="nano-banana-pro-2k">Nano Banana Pro · 1K / 2K</option><option value="nano-banana-pro-4k">Nano Banana Pro · 4K</option><option value="gpt-image-2-output">GPT Image 2 · 图片输出</option></select>
         </label>
         <span class="demo-chip" data-demo-mode>图生视频 · 5s</span>
         <span class="demo-capsule" data-demo-capsule title="按 APIMart 公开价估（2026-12-07），不代表最终扣费">点前显示预估（见 01 / 价格）</span>
@@ -440,6 +440,8 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
       <a href="/prompts">提示词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
+      <a href="/pricing">价格透明</a>
+      <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
     </nav>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">GitHub 源码</a>
@@ -586,7 +588,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
   // 首页 03 段可交互画布演示：点选或拖动节点看提示词、切换模型、实时算每镜约价胶囊，点生成引导在 Nomi 中打开。
   const demoCanvas = document.querySelector('[data-demo-canvas]')
   if (demoCanvas) {
-    const priceById = new Map([{"id":"kling-3-720p","label":"可灵 3.0 · 720p","apimart":"$0.0672","unit":"second"},{"id":"kling-3-1080p","label":"可灵 3.0 · 1080p","apimart":"$0.0896","unit":"second"},{"id":"nano-banana-pro-2k","label":"Nano Banana Pro · 1K / 2K","apimart":"$0.1072","unit":"image"},{"id":"nano-banana-pro-4k","label":"Nano Banana Pro · 4K","apimart":"$0.192","unit":"image"},{"id":"gpt-image-2-output","label":"GPT Image 2 · 图片输出","apimart":"$24","unit":"megatoken"}].map((item) => [item.id, item]))
+    const priceById = new Map([{"id":"kling-3-720p","label":"可灵 3.0 · 720p 无声","apimart":"$0.0672","unit":"second"},{"id":"kling-3-1080p","label":"可灵 3.0 · 1080p 无声","apimart":"$0.0896","unit":"second"},{"id":"nano-banana-pro-2k","label":"Nano Banana Pro · 1K / 2K","apimart":"$0.1072","unit":"image"},{"id":"nano-banana-pro-4k","label":"Nano Banana Pro · 4K","apimart":"$0.192","unit":"image"},{"id":"gpt-image-2-output","label":"GPT Image 2 · 图片输出","apimart":"$24","unit":"megatoken"}].map((item) => [item.id, item]))
     const zh = true
     const demoNodes = Array.from(demoCanvas.querySelectorAll('[data-demo-node]'))
     const promptEl = demoCanvas.querySelector('[data-demo-prompt]')
