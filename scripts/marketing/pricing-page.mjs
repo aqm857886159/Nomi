@@ -79,13 +79,13 @@ const english = {
   path: '/en/pricing',
   meta: {
     title: 'Transparent Pricing & Public Reference Rates | Nomi',
-    description: 'Nomi charges zero subscription and zero markup. Verified APIMart rates vs official vendor pricing (2026-12-07), pre-run estimates, and free local routes.',
+    description: 'Nomi charges zero subscription and zero platform fee. Verified APIMart rates vs official vendor pricing (2026-12-07), pre-run estimates, and free local routes.',
     imageAlt: 'Nomi transparent pricing reference',
   },
   eyebrow: 'Transparent Pricing · Checked 2026-12-07',
   titleLead: 'No subscription.',
   titleEmphasis: 'Pay the provider you choose directly.',
-  lede: 'Nomi is open-source desktop software under AGPL-3.0. Connect your own APIMart, Kie.ai, Volcano Engine, ModelScope, OpenAI-compatible relay keys, or local ComfyUI with zero Nomi markup.',
+  lede: 'Nomi is open-source desktop software under AGPL-3.0. Connect your own APIMart, Kie.ai, Volcano Engine, ModelScope, OpenAI-compatible relay keys, or local ComfyUI with zero Nomi surcharge.',
   faqCta: 'Read 24 Q&As',
   s1Kicker: '01 / Official Vendor Baseline Checked',
   s1Title: 'Kling 3.0 · Nano Banana Pro · GPT Image 2',
@@ -108,7 +108,7 @@ const english = {
   cards: [
     {
       tag: 'Nomi Software',
-      title: 'Zero subscription · Zero markup · Direct billing',
+      title: 'Zero subscription · Zero platform fee · Direct billing',
       body: 'No Nomi account required and no platform surcharge. API keys stay encrypted in your local OS keychain and requests go straight to your configured provider.',
     },
     {

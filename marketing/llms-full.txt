@@ -28,7 +28,7 @@
 - [GitHub Repository (AGPL-3.0-only)](https://github.com/aqm857886159/Nomi)
 
 ## Pricing & Cost Transparency (Checked 2026-12-07)
-Nomi itself is free and open source (AGPL-3.0-only) with zero subscription and zero markup.
+Nomi itself is free and open source (AGPL-3.0-only) with zero subscription and zero platform surcharge.
 
 ### Official-Matched Rates (APIMart vs Vendor Public Pricing)
 - Kling 3.0 · 720p silent (可灵 3.0 · 720p 无声): Official $0.084 -> APIMart $0.0672 (second) [checked 2026-12-07]

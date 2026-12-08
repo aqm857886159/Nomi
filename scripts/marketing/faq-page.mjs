@@ -32,7 +32,7 @@ const zhCN = {
         { q: '可灵 3.0、Seedance 2.0、Veo 3.1 Fast、Suno V6 这些模型怎么看各自参考价？', a: '可灵 3.0、Nano Banana Pro、GPT Image 2 等已对照厂商官网公开价的行展示在上方参考价速览表与「价格透明」页；Seedance 2.0、Seedance 2.5、Veo 3.1 Fast 与 Suno V6 均在「价格透明」页单列 2026-12-07 核对的 APIMart 公开参考价，并在画布发送键旁实时预估。' },
         { q: '点击生成前能知道这一镜大概花多少吗？', a: '可以。Nomi 在画布发送按钮旁提供悬浮计费胶囊，根据你当前选定的模型、清晰度和时长提前估出参考用量；生成完成后按服务商实际返回记账。' },
         { q: '有没有不花钱也能跑通测试的方法？', a: '有两条路：一是在设置接入魔搭社区等提供免费额度的渠道，二是把计算路由切到你自己的本地 ComfyUI；另外在做高清成片前也可以先用画布的样片模式低成本验证构图。' },
-        { q: '为什么不同页面上不直接写死「一定更便宜」？', a: '各模型渠道与官方定价随时间动态调整，Nomi 不经手交易也不保证任意渠道在任意时段一定最低；我们只展示标注了核对日期（2026-12-07）和公开出处的参考价对照表。' },
+        { q: '为什么不同页面上不直接写死绝对低价？', a: '各模型渠道与官方定价随时间动态调整，Nomi 不经手交易也不保证任意渠道在任意时段一定最低；我们只展示标注了核对日期（2026-12-07）和公开出处的参考价对照表。' },
       ],
     },
     {
@@ -45,7 +45,7 @@ const zhCN = {
         { q: '同一部片子里，不同镜头可以混用不同厂商的模型吗？', a: '可以。在分镜表里每一行都能单独挑选模型与渠道，画布节点也可以按镜头随时切可灵、Seedance、Veo、Nano Banana Pro 或 Suno V6。' },
         { q: '新出的热门模型如果还没出现在默认列表里怎么办？', a: '可以通过「自定义 API」或 ComfyUI 工作流立刻接入，也可以利用仓库内置的模型接入 Skill 让 Claude Code 或 Codex 在本地为你补全通道定义。' },
         { q: '怎么让 Claude Code、Codex 或 Cursor 直接驱动 Nomi？', a: '在软件内开启 MCP 服务并在教程页（/docs/mcp/connect-clients）复制客户端配置即可。外部助手通过 MCP 工具读画布、写分镜和发起任务，但看不到你本机保存的 API Key 原文。' },
-        { q: '如果生成到一半断线或者超时了，会丢结果吗？', a: '遇到网络中断或超时时，Nomi 提供上游任务重查与重新取回卡片，允许重新拉取上游已经跑完的成片结果。具体扣费是否退还由上游服务商规则决定，Nomi 不做「失败不扣」承诺。' },
+        { q: '如果生成到一半断线或者超时了，会丢结果吗？', a: '遇到网络中断或超时时，Nomi 提供上游任务重查与重新取回卡片，允许重新拉取上游已经跑完的成片结果。具体扣费是否退还由上游服务商规则决定，Nomi 不承诺上游调用失败一律免扣。' },
       ],
     },
     {
@@ -55,7 +55,7 @@ const zhCN = {
       items: [
         { q: '从一句话写脚本到导出 MP4，Nomi 里的完整步骤是什么？', a: '先在左侧文稿区起草剧本或让 Nomi 拆分成结构化分镜表；在表头锁定角色、道具和场景定妆卡；再到生成画布（或列表视图）生成多版本画面与视频并挑选最佳版；最后一键送入多轨时间轴补齐配乐和字幕，导出 MP4 到项目 exports/ 文件夹。' },
         { q: '分镜表、空间画布、列表视图有什么区别？', a: '三者共用同一份底层项目数据：分镜表一镜一行，适合改提示词、切模型与调时长；画布适合多版本派生、截帧剪辑与看连线关系；列表视图适合镜头较多时按序号总览和批量发起。' },
-        { q: '怎么让同一个角色在多个镜头里保持外观一致？', a: '开拍前在分镜表「跨镜头要一致的」区域生成并锁定角色、场景、道具定妆参考卡，并在后续提示词里用 @ 引用该素材。实际一致性受所选模型自身能力限制，Nomi 不做「保证脸绝对不变」的夸大承诺。' },
+        { q: '怎么让同一个角色在多个镜头里保持外观一致？', a: '开拍前在分镜表「跨镜头要一致的」区域生成并锁定角色、场景、道具定妆参考卡，并在后续提示词里用 @ 引用该素材。实际一致性受所选模型自身能力限制，Nomi 不做零漂移的绝对人脸一致性承诺。' },
         { q: '画布上的「样片模式」适合什么时候用？', a: '需要快速试镜头的景别、机位和大致运镜节奏时，先选支持样片模式的规格（例如 Seedance 2.5 样片模式）出低成本草稿；确认构图后再切到 720p、1080p 或 4K 出正片。' },
         { q: 'Agent 会不会在我没确认的情况下直接大量花钱？', a: '默认处于「请求批准」档：改文案、摆节点这些可撤销操作会直接完成；凡是要发起生成或不可撤销的动作，都会先停下来展示确认卡等你批准。只有你自己手动切到「直接生成」后才会连续执行。' },
         { q: '导出 MP4 前能加音乐和字幕吗？', a: '可以。在底部时间轴的预览模式中提供了图片轨、视频轨、配乐与文字字幕轨；也可以直接在工作台内用 Suno V6 生成纯音乐配乐拖入时间轴后一键导出 1080p MP4。' },
@@ -66,7 +66,7 @@ const zhCN = {
       kicker: '04 / 本地存储、开源与当前限制',
       title: '隐私安全、系统支持与做不到的事',
       items: [
-        { q: '「本地优先」和完全云端工具到底有什么区别？项目文件存在哪？', a: 'Nomi 的项目就是你电脑硬盘上的一个普通文件夹，文稿、分镜、画布、每一张生成图和导出的 MP4（在 exports/ 目录）都在你本地；软件没有账号系统也不会把你的作品同步到 Nomi 云端。需要注意的是生成云端模型时仍需联网把本次请求发给你配置的模型平台，因此不是「完全离线」。' },
+        { q: '「本地优先」和完全云端工具到底有什么区别？项目文件存在哪？', a: 'Nomi 的项目就是你电脑硬盘上的一个普通文件夹，文稿、分镜、画布、每一张生成图和导出的 MP4（在 exports/ 目录）都在你本地；软件没有账号系统也不会把你的作品同步到 Nomi 云端。需要注意的是生成云端模型时仍需联网把本次请求发给你配置的模型平台，因此并非纯本地无网运行。' },
         { q: '我的 API Key 存在哪？会上传到 Nomi 服务器吗？', a: '所有 API Key 均在 Nomi 设置界面录入，通过操作系统底层钥匙串机制（Electron safeStorage）加密保存在你电脑的用户配置目录，不会上传到任何 Nomi 服务器，外部 MCP 助手也无法读取私钥原文。' },
         { q: '默认会收集匿名统计或操作日志吗？', a: '默认完全不上报任何数据。如果你愿意协助改进稳定性，可以在设置里手动开启自愿匿名诊断，并可随时关闭。' },
         { q: 'Nomi 目前支持精确对口型（唇形同步）吗？', a: '目前不支持精确对口型或唇形同步。如果你的成片中有强对口型需求，建议在外部专用工具处理完口型后再把视频片段导入 Nomi 时间轴统一编排。' },
@@ -98,11 +98,11 @@ const english = {
       title: 'Pricing logic, estimates & free routes',
       items: [
         { q: 'How does Nomi work without a monthly subscription?', a: 'Nomi is open-source desktop software under AGPL-3.0 with no Nomi account and no subscription fee. You plug in your own keys from APIMart, Kie.ai, Volcano Engine, ModelScope, or any compatible relay — or connect local ComfyUI — and settle usage directly with your provider.' },
-        { q: 'Does Nomi add a markup or surcharge on model calls?', a: 'No markup and no Nomi billing layer. Before generating on the canvas, a hover capsule previews an estimate from public APIMart rates, while final settlement happens directly with your chosen provider.' },
+        { q: 'Does Nomi add any platform fee or surcharge on model calls?', a: 'No Nomi surcharge and no Nomi billing layer. Before generating on the canvas, a hover capsule previews an estimate from public APIMart rates, while final settlement happens directly with your chosen provider.' },
         { q: 'Where can I check reference rates for Kling 3.0, Seedance 2.0, Veo 3.1 Fast, and Suno V6?', a: 'Rates verified against vendor public pricing (Kling 3.0, Nano Banana Pro, GPT Image 2) appear in the table above and on the Pricing page. Seedance 2.0, Seedance 2.5, Veo 3.1 Fast, and Suno V6 APIMart rates as of 2026-12-07 are listed separately on the Pricing page and estimated live in the canvas composer.' },
         { q: 'Can I preview estimated cost before clicking Generate?', a: 'Yes. Selecting a model, resolution, and duration on the canvas updates the pre-run estimate capsule beside the send button before your task launches.' },
         { q: 'Can I test workflows without paying first?', a: 'Yes — connect free model tiers such as ModelScope or route image/video generation through your own local ComfyUI setup, and use lower-cost draft/sample modes to validate framing before final renders.' },
-        { q: 'Why does Nomi avoid claiming “always cheaper”?', a: 'Provider pricing moves dynamically and Nomi does not control upstream billing. We publish checked reference sheets stamped with an exact date (2026-12-07) and public source links.' },
+        { q: 'Why does Nomi avoid blanket lowest-price claims?', a: 'Provider pricing moves dynamically and Nomi does not control upstream billing. We publish checked reference sheets stamped with an exact date (2026-12-07) and public source links.' },
       ],
     },
     {

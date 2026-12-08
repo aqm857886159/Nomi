@@ -41,7 +41,7 @@ export function renderLlmsFullTxt(siteData, runtimeFacts) {
   const refLines = REFERENCE_ONLY_ROWS.map((row) => `- ${row.label.en} (${row.label['zh-CN']}): APIMart ${row.apimart} (${row.unit}) [checked ${PRICE_CHECKED}; no matched vendor rate]`).join('\n')
   return `${renderLlmsTxt(siteData, runtimeFacts)}
 ## Pricing & Cost Transparency (Checked ${PRICE_CHECKED})
-Nomi itself is free and open source (AGPL-3.0-only) with zero subscription and zero markup.
+Nomi itself is free and open source (AGPL-3.0-only) with zero subscription and zero platform surcharge.
 
 ### Official-Matched Rates (APIMart vs Vendor Public Pricing)
 ${verifiedLines}
