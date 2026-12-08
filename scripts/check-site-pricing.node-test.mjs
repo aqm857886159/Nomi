@@ -88,8 +88,8 @@ test('red: a price table with a stale date, no note or an amount not in PRICE_RO
   assert.ok(priceBlockProblems(page(stale)).some((problem) => problem.includes('2026-01-01')))
   const noNote = table.replace(/amounts are estimates\./, '')
   assert.ok(priceBlockProblems(page(noNote)).some((problem) => problem.includes('说明')))
-  const madeUp = table.replace('$0.0672', '$0.05')
-  assert.ok(priceBlockProblems(page(madeUp)).some((problem) => problem.includes('$0.05')))
+  const madeUp = table.replace('$0.0672', '$9.99')
+  assert.ok(priceBlockProblems(page(madeUp)).some((problem) => problem.includes('$9.99')))
 })
 
 test('red: a hand-written block that only borrows the data attribute but changes the structure is not stripped', () => {

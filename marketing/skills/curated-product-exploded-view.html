@@ -301,6 +301,28 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .license-text { margin-top: 10px; }
 .license-text summary { cursor: pointer; font-family: var(--font-ui); font-size: 13px; color: var(--ink-3); }
 .license-text pre { margin: 8px 0 0; max-height: 240px; overflow: auto; font-size: 12px; white-space: pre-wrap; background: var(--ground); padding: 10px 12px; border-radius: 8px; }
+
+/* 旗舰模型页：APIMart 价格卡、三步实操截图与规格对照表 */
+.spotlight-price { margin-top: 28px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 20px 22px; }
+.spotlight-price .price-table { margin-top: 12px; }
+.spotlight-price .price-scroll { overflow-x: auto; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--ground); }
+.spotlight-price table { width: 100%; border-collapse: collapse; text-align: left; }
+.spotlight-price th, .spotlight-price td { padding: 14px 16px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; font-size: 15px; }
+.spotlight-price tbody tr:last-child th, .spotlight-price tbody tr:last-child td { border-bottom: 0; }
+.spotlight-price thead th { font-family: var(--font-mono, var(--font-ui)); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+.spotlight-price .price-official { color: var(--ink-3); white-space: nowrap; }
+.spotlight-price .price-apimart { color: var(--accent); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.spotlight-price .price-unit { display: block; margin-top: 3px; font-size: 12px; color: var(--ink-3); font-weight: 400; }
+.spotlight-price .price-note { margin: 12px 0 0; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; color: var(--ink-3); }
+.spotlight-price-link { margin: 10px 0 0; font-size: 14px; }
+.spotlight-price-link a { color: var(--accent); text-decoration: none; font-weight: 500; }
+.spotlight-price-link a:hover { text-decoration: underline; }
+.spotlight-steps { margin: 14px 0 0; padding-left: 1.3em; display: grid; gap: 8px; }
+.spotlight-shot { margin: 22px 0 0; border-radius: var(--radius-lg); overflow: hidden; border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), 0 0 80px rgba(125, 180, 255, 0.08); background: var(--paper); }
+.spotlight-shot img { width: 100%; height: auto; display: block; }
+.spotlight-compare { margin-top: 14px; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+.spotlight-compare table { margin-top: 0; display: table; width: 100%; }
+.spotlight-compare tr.is-current { background: var(--accent-soft); }
 </style>
 </head>
 <body class="page-skills">
@@ -485,6 +507,8 @@ All prompts in this repository are original works contributed for community use.
       <a href="/prompts">提示词</a>
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
+      <a href="/pricing">价格透明</a>
+      <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
     </nav>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">GitHub 源码</a>

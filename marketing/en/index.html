@@ -299,7 +299,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 </section>
 <section class="film-slot" id="film" aria-label="Film">
   <div class="wrap">
-    <div class="film-frame" data-film-frame><img src="/assets/home-2026-12-07/poster-en.webp" alt="The Nomi generation view: a shot on the canvas, with the cost estimate shown before sending" width="1600" height="900" fetchpriority="high" decoding="async" /></div>
+    <div class="film-frame" data-film-frame><img src="/assets/home-2026-12-07/poster-en.webp" alt="The Nomi generation view: a shot on the canvas, with the cost estimate shown before sending" width="1600" height="900" fetchpriority="high" decoding="async" /><video class="film-loop" data-film-loop src="/assets/video/nomi-promo-loop.mp4" muted loop playsinline preload="none" width="1600" height="900" aria-hidden="true"></video></div>
   </div>
 </section>
 <section class="block" id="price" aria-labelledby="price-title">
@@ -311,9 +311,9 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
       <figure class="shot"><img src="/assets/home-2026-12-07/price-en.webp" alt="Real UI: the cost estimate next to the send button" width="1240" height="1000" loading="lazy" decoding="async" /></figure>
     </div>
     <div><div class="price-table" data-price-table data-checked="2026-12-07">
-  <div class="price-scroll"><table><caption class="visually-hidden">The same models: official price vs APIMart price</caption><thead><tr><th scope="col">Model</th><th scope="col">Official</th><th scope="col">APIMart price</th></tr></thead><tbody><tr><th scope="row">Kling 3.0 · 720p<span class="price-unit">per second</span></th><td class="price-official"><s>$0.084</s></td><td class="price-apimart">$0.0672</td></tr><tr><th scope="row">Kling 3.0 · 1080p<span class="price-unit">per second</span></th><td class="price-official"><s>$0.112</s></td><td class="price-apimart">$0.0896</td></tr><tr><th scope="row">Nano Banana Pro · 1K / 2K<span class="price-unit">per image</span></th><td class="price-official"><s>$0.134</s></td><td class="price-apimart">$0.1072</td></tr><tr><th scope="row">Nano Banana Pro · 4K<span class="price-unit">per image</span></th><td class="price-official"><s>$0.24</s></td><td class="price-apimart">$0.192</td></tr><tr><th scope="row">GPT Image 2 · image output<span class="price-unit">per 1M tokens</span></th><td class="price-official"><s>$30</s></td><td class="price-apimart">$24</td></tr></tbody></table></div>
+  <div class="price-scroll"><table><caption class="visually-hidden">The same models: official price vs APIMart price</caption><thead><tr><th scope="col">Model</th><th scope="col">Official</th><th scope="col">APIMart price</th></tr></thead><tbody><tr><th scope="row">Kling 3.0 · 720p silent<span class="price-unit">per second</span></th><td class="price-official"><s>$0.084</s></td><td class="price-apimart">$0.0672</td></tr><tr><th scope="row">Kling 3.0 · 1080p silent<span class="price-unit">per second</span></th><td class="price-official"><s>$0.112</s></td><td class="price-apimart">$0.0896</td></tr><tr><th scope="row">Nano Banana Pro · 1K / 2K<span class="price-unit">per image</span></th><td class="price-official"><s>$0.134</s></td><td class="price-apimart">$0.1072</td></tr><tr><th scope="row">Nano Banana Pro · 4K<span class="price-unit">per image</span></th><td class="price-official"><s>$0.24</s></td><td class="price-apimart">$0.192</td></tr><tr><th scope="row">GPT Image 2 · image output<span class="price-unit">per 1M tokens</span></th><td class="price-official"><s>$30</s></td><td class="price-apimart">$24</td></tr></tbody></table></div>
   <p class="price-note">APIMart pricing page · 2026-12-07 · official prices checked against vendors’ public pricing; amounts are estimates.</p>
-</div></div>
+</div><a class="more-link" href="/en/pricing">See full transparent pricing &amp; sources →</a></div>
   </div>
 </section>
 <section class="block" id="open" aria-labelledby="open-title">
@@ -370,7 +370,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
       <div class="demo-bar">
         <label class="demo-field">
           <span class="visually-hidden">Model</span>
-          <select class="demo-select" data-demo-model aria-label="Model"><option value="kling-3-720p" selected>Kling 3.0 · 720p</option><option value="kling-3-1080p">Kling 3.0 · 1080p</option><option value="nano-banana-pro-2k">Nano Banana Pro · 1K / 2K</option><option value="nano-banana-pro-4k">Nano Banana Pro · 4K</option><option value="gpt-image-2-output">GPT Image 2 · image output</option></select>
+          <select class="demo-select" data-demo-model aria-label="Model"><option value="kling-3-720p" selected>Kling 3.0 · 720p silent</option><option value="kling-3-1080p">Kling 3.0 · 1080p silent</option><option value="nano-banana-pro-2k">Nano Banana Pro · 1K / 2K</option><option value="nano-banana-pro-4k">Nano Banana Pro · 4K</option><option value="gpt-image-2-output">GPT Image 2 · image output</option></select>
         </label>
         <span class="demo-chip" data-demo-mode>Image to video · 5s</span>
         <span class="demo-capsule" data-demo-capsule title="Estimated at APIMart public rate (2026-12-07); actual provider billing applies">Est. shown before run (see 01 / Price)</span>
@@ -440,6 +440,8 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
       <a href="/en/prompts">Prompts</a>
       <a href="/en/skills">Skills</a>
       <a href="/en/quickstart">Get started</a>
+      <a href="/en/pricing">Pricing</a>
+      <a href="/en/faq">FAQ</a>
       <a href="/en/docs">Docs</a>
     </nav>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">Source on GitHub</a>
@@ -586,7 +588,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
   // 首页 03 段可交互画布演示：点选或拖动节点看提示词、切换模型、实时算每镜约价胶囊，点生成引导在 Nomi 中打开。
   const demoCanvas = document.querySelector('[data-demo-canvas]')
   if (demoCanvas) {
-    const priceById = new Map([{"id":"kling-3-720p","label":"Kling 3.0 · 720p","apimart":"$0.0672","unit":"second"},{"id":"kling-3-1080p","label":"Kling 3.0 · 1080p","apimart":"$0.0896","unit":"second"},{"id":"nano-banana-pro-2k","label":"Nano Banana Pro · 1K / 2K","apimart":"$0.1072","unit":"image"},{"id":"nano-banana-pro-4k","label":"Nano Banana Pro · 4K","apimart":"$0.192","unit":"image"},{"id":"gpt-image-2-output","label":"GPT Image 2 · image output","apimart":"$24","unit":"megatoken"}].map((item) => [item.id, item]))
+    const priceById = new Map([{"id":"kling-3-720p","label":"Kling 3.0 · 720p silent","apimart":"$0.0672","unit":"second"},{"id":"kling-3-1080p","label":"Kling 3.0 · 1080p silent","apimart":"$0.0896","unit":"second"},{"id":"nano-banana-pro-2k","label":"Nano Banana Pro · 1K / 2K","apimart":"$0.1072","unit":"image"},{"id":"nano-banana-pro-4k","label":"Nano Banana Pro · 4K","apimart":"$0.192","unit":"image"},{"id":"gpt-image-2-output","label":"GPT Image 2 · image output","apimart":"$24","unit":"megatoken"}].map((item) => [item.id, item]))
     const zh = false
     const demoNodes = Array.from(demoCanvas.querySelectorAll('[data-demo-node]'))
     const promptEl = demoCanvas.querySelector('[data-demo-prompt]')

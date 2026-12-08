@@ -301,6 +301,28 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .license-text { margin-top: 10px; }
 .license-text summary { cursor: pointer; font-family: var(--font-ui); font-size: 13px; color: var(--ink-3); }
 .license-text pre { margin: 8px 0 0; max-height: 240px; overflow: auto; font-size: 12px; white-space: pre-wrap; background: var(--ground); padding: 10px 12px; border-radius: 8px; }
+
+/* 旗舰模型页：APIMart 价格卡、三步实操截图与规格对照表 */
+.spotlight-price { margin-top: 28px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 20px 22px; }
+.spotlight-price .price-table { margin-top: 12px; }
+.spotlight-price .price-scroll { overflow-x: auto; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--ground); }
+.spotlight-price table { width: 100%; border-collapse: collapse; text-align: left; }
+.spotlight-price th, .spotlight-price td { padding: 14px 16px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; font-size: 15px; }
+.spotlight-price tbody tr:last-child th, .spotlight-price tbody tr:last-child td { border-bottom: 0; }
+.spotlight-price thead th { font-family: var(--font-mono, var(--font-ui)); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+.spotlight-price .price-official { color: var(--ink-3); white-space: nowrap; }
+.spotlight-price .price-apimart { color: var(--accent); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.spotlight-price .price-unit { display: block; margin-top: 3px; font-size: 12px; color: var(--ink-3); font-weight: 400; }
+.spotlight-price .price-note { margin: 12px 0 0; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; color: var(--ink-3); }
+.spotlight-price-link { margin: 10px 0 0; font-size: 14px; }
+.spotlight-price-link a { color: var(--accent); text-decoration: none; font-weight: 500; }
+.spotlight-price-link a:hover { text-decoration: underline; }
+.spotlight-steps { margin: 14px 0 0; padding-left: 1.3em; display: grid; gap: 8px; }
+.spotlight-shot { margin: 22px 0 0; border-radius: var(--radius-lg); overflow: hidden; border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), 0 0 80px rgba(125, 180, 255, 0.08); background: var(--paper); }
+.spotlight-shot img { width: 100%; height: auto; display: block; }
+.spotlight-compare { margin-top: 14px; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+.spotlight-compare table { margin-top: 0; display: table; width: 100%; }
+.spotlight-compare tr.is-current { background: var(--accent-soft); }
 </style>
 </head>
 <body class="page-models">
@@ -345,6 +367,10 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
         <p class="spec-note">Combined across the providers Nomi supports. Resolutions and parameters differ by provider; the model picker in the app shows what yours offers.</p>
       </aside>
     </div>
+    <div class="spotlight-price"><p class="spec-head">APIMart rate &amp; verification</p><div class="price-table" data-price-table data-checked="2026-12-07">
+  <div class="price-scroll"><table><caption class="visually-hidden">The same models: official price vs APIMart price</caption><thead><tr><th scope="col">Model</th><th scope="col">Official</th><th scope="col">APIMart price</th></tr></thead><tbody><tr><th scope="row">Kling 3.0 · 720p silent<span class="price-unit">per second</span></th><td class="price-official"><s>$0.084</s></td><td class="price-apimart">$0.0672</td></tr><tr><th scope="row">Kling 3.0 · 1080p silent<span class="price-unit">per second</span></th><td class="price-official"><s>$0.112</s></td><td class="price-apimart">$0.0896</td></tr><tr><th scope="row">Kling 3.0 · 720p with audio<span class="price-unit">per second</span></th><td class="price-official"><s>$0.126</s></td><td class="price-apimart">$0.1008</td></tr><tr><th scope="row">Kling 3.0 · 1080p with audio<span class="price-unit">per second</span></th><td class="price-official"><s>$0.168</s></td><td class="price-apimart">$0.1344</td></tr></tbody></table></div>
+  <p class="price-note">APIMart pricing page · 2026-12-07 · official prices checked against vendors’ public pricing; amounts are estimates.</p>
+</div><p class="spotlight-price-link"><a href="/en/pricing">View full pricing transparency sheet →</a></p></div>
   </div>
 </section>
 <section class="block model-body">
@@ -388,6 +414,11 @@ Sound: street ambience, wind, distant traffic. No extra people in frame.
 
       <h2 id="in-nomi">Using it in Nomi</h2>
       <p>On the generation canvas, add a video card, pick “Kling 3.0” in the model picker and choose a mode (Text to video, First frame to video, First and last frame). Add your references, write the prompt and generate. In the storyboard you can pick it per shot. The first time, connect any one of the providers above under Settings → Models.</p>
+      <h3>3 steps inside Nomi</h3>
+<ol class="spotlight-steps"><li>Open Settings → Models and paste your own API key (APIMart, Kie.ai, Volcano Engine, or custom relay — stored encrypted in OS keychain).</li><li>Pick this model on the storyboard or canvas node, set ratio, duration, and references, and preview the pre-run estimate capsule.</li><li>Keep multiple takes on the node, promote your favorite cut, and send it to the timeline for local MP4 export.</li></ol>
+<figure class="spotlight-shot"><img src="/assets/features-2026-12-07/canvas-sample-mode-en.webp" alt="Nomi canvas model picker and APIMart public-rate pre-run estimate" width="1200" height="496" loading="lazy" decoding="async" /></figure>
+<h3>Flagship spec comparison (from Nomi catalog)</h3>
+<div class="spotlight-compare"><table><thead><tr><th scope="col">Model</th><th scope="col">Kind</th><th scope="col">Max res</th><th scope="col">Duration</th><th scope="col">References</th><th scope="col">Audio</th></tr></thead><tbody><tr class="is-current"><th scope="row"><strong>Kling 3.0</strong></th><td>video</td><td>4K</td><td>3–15 s</td><td>Reference images 2 · First frame 1</td><td>Yes</td></tr><tr><th scope="row"><a href="/en/models/seedance-2-5">Seedance 2.5</a></th><td>video</td><td>4K</td><td>4–30 s</td><td>First frame 1 · Last frame 1</td><td>Yes</td></tr><tr><th scope="row"><a href="/en/models/seedance-2-0">Seedance 2.0</a></th><td>video</td><td>4K</td><td>4–15 s</td><td>First frame 1 · Last frame 1</td><td>Yes</td></tr><tr><th scope="row"><a href="/en/models/veo3-1-fast-official">Veo 3.1 Fast (Official)</a></th><td>video</td><td>4K</td><td>8 s</td><td>First frame 1 · Last frame 1</td><td>Yes</td></tr><tr><th scope="row"><a href="/en/models/gemini-image-3-pro">Gemini 3 Pro Image</a></th><td>image</td><td>4K</td><td>—</td><td>Reference images 14</td><td>—</td></tr><tr><th scope="row"><a href="/en/models/gpt-image-2">GPT Image 2</a></th><td>image</td><td>4K</td><td>—</td><td>Reference images 16</td><td>—</td></tr><tr><th scope="row"><a href="/en/models/suno-v6">Suno V6</a></th><td>audio</td><td>—</td><td>—</td><td>—</td><td>—</td></tr></tbody></table></div>
       <h2 id="sources">Sources</h2>
       <ul class="source-list"><li><a href="https://kling.ai/release-note/release-history" target="_blank" rel="noreferrer">Kling AI official release notes (Kling 3.0 full rollout, 2026-01-31)</a></li><li><a href="https://kling.ai/document-api/guides/get-started/overview" target="_blank" rel="noreferrer">Kling AI Open Platform API docs — Getting Started overview</a></li><li><a href="https://docs.kie.ai/market/kling/kling-3-0" target="_blank" rel="noreferrer">Kling 3.0 API reference (Kie.ai)</a></li></ul>
     </article>
@@ -495,6 +526,8 @@ Sound: street ambience, wind, distant traffic. No extra people in frame.
       <a href="/en/prompts">Prompts</a>
       <a href="/en/skills">Skills</a>
       <a href="/en/quickstart">Get started</a>
+      <a href="/en/pricing">Pricing</a>
+      <a href="/en/faq">FAQ</a>
       <a href="/en/docs">Docs</a>
     </nav>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">Source on GitHub</a>

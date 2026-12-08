@@ -1,6 +1,7 @@
 // 模型库首页与单个模型页。能力表全部来自导出数据（模型档案取并集），文字介绍来自 marketing/content/models。
 import { contentByLocale } from '../content.mjs'
 import { buildMetadata } from '../metadata.mjs'
+import { renderModelPriceCard } from '../prices.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
 import { DESCRIPTION_LENGTH, descriptionLength } from '../seo-limits.mjs'
 import { copyFor, localized, renderBreadcrumbs, renderDownloadBand, renderLibraryHero, renderNodeCard } from './common.mjs'
@@ -9,7 +10,9 @@ import { TIPS_SECTION_INDEX } from './editorial.mjs'
 import { renderMarkdown } from './markdown.mjs'
 import { libraryCss } from './styles.mjs'
 
-const KIND_ORDER = ['video', 'image']
+const KIND_ORDER = ['video', 'image', 'audio']
+const FLAGSHIP_SPOTLIGHTS = new Set(['kling-3-0', 'gemini-image-3-pro', 'gpt-image-2', 'seedance-2-0', 'seedance-2-5', 'veo3-1-fast-official', 'suno-v6'])
+const SPOTLIGHT_ORDER = ['kling-3-0', 'seedance-2-5', 'seedance-2-0', 'veo3-1-fast-official', 'gemini-image-3-pro', 'gpt-image-2', 'suno-v6']
 
 /** 模型在某种语言下的显示名：介绍里写了 name 就用它（英文页的「可灵」要叫 Kling），否则用目录名。 */
 export function modelName(model, locale) {
@@ -204,6 +207,29 @@ function relatedCards(model, data, locale) {
   return cards.slice(0, 6)
 }
 
+function renderSpotlightComparison(data, currentSlug, locale) {
+  const copy = copyFor(locale)
+  const spotlight = copy.model.spotlight
+  const bySlug = new Map(publicModels(data).map((item) => [item.slug, item]))
+  const rows = SPOTLIGHT_ORDER.map((slug) => bySlug.get(slug)).filter(Boolean)
+  if (!rows.length) return ''
+  const headers = spotlight.compareCols.map((col) => `<th scope="col">${escapeText(col)}</th>`).join('')
+  const bodyRows = rows.map((entry) => {
+    const label = modelName(entry, locale)
+    const kind = copy.kindWord[entry.kind] ?? entry.kind
+    const res = resolutionsOf(entry).at(-1) ?? spotlight.no
+    const dur = durationValues(entry.facts.durationSeconds, copy).at(-1) ?? spotlight.no
+    const refs = Object.entries(entry.facts.references ?? {}).map(([k, v]) => `${copy.slots[k] ?? k}${v == null ? '' : ` ${v}`}`).slice(0, 2).join(' · ') || spotlight.no
+    const audio = entry.facts.audio ? spotlight.yes : spotlight.no
+    const nameCell = entry.slug === currentSlug
+      ? `<strong>${escapeText(label)}</strong>`
+      : `<a href="${escapeAttr(localizedPath(locale, libraryPaths.model(entry.slug)))}">${escapeText(label)}</a>`
+    return `<tr${entry.slug === currentSlug ? ' class="is-current"' : ''}><th scope="row">${nameCell}</th><td>${escapeText(kind)}</td><td>${escapeText(res)}</td><td>${escapeText(dur)}</td><td>${escapeText(refs)}</td><td>${escapeText(audio)}</td></tr>`
+  }).join('')
+  return `<h3>${escapeText(spotlight.compareTitle)}</h3>
+<div class="spotlight-compare"><table><thead><tr>${headers}</tr></thead><tbody>${bodyRows}</tbody></table></div>`
+}
+
 export function renderModelDetail(locale, runtimeFacts, data, model) {
   const content = contentByLocale[locale]
   const copy = copyFor(locale)
@@ -228,6 +254,18 @@ export function renderModelDetail(locale, runtimeFacts, data, model) {
     .map((source) => `<li><a href="${escapeAttr(source.url)}" ${externalAttrs}>${escapeText(source.title)}</a></li>`)
     .join('')
   const related = relatedCards(model, data, locale)
+  const isSpotlight = FLAGSHIP_SPOTLIGHTS.has(model.slug)
+  const priceCardHtml = isSpotlight ? renderModelPriceCard(model.slug, locale) : ''
+  const priceSection = priceCardHtml
+    ? `<div class="spotlight-price"><p class="spec-head">${escapeText(copy.model.spotlight.priceTitle)}</p>${priceCardHtml}<p class="spotlight-price-link"><a href="${escapeAttr(localizedPath(locale, '/pricing'))}">${escapeText(copy.model.spotlight.pricingLink)} →</a></p></div>`
+    : ''
+  const shotSuffix = locale === 'zh-CN' ? 'zh' : 'en'
+  const spotlightHowtoExtras = isSpotlight
+    ? `<h3>${escapeText(copy.model.spotlight.stepsTitle)}</h3>
+<ol class="spotlight-steps">${copy.model.spotlight.steps.map((step) => `<li>${escapeText(step)}</li>`).join('')}</ol>
+<figure class="spotlight-shot"><img src="${escapeAttr(`/assets/features-2026-12-07/canvas-sample-mode-${shotSuffix}.webp`)}" alt="${escapeAttr(copy.model.spotlight.shotAlt)}" width="1200" height="496" loading="lazy" decoding="async" /></figure>
+${renderSpotlightComparison(data, model.slug, locale)}`
+    : ''
   const main = `<section class="model-hero">
   <div class="wrap">
     ${renderBreadcrumbs(crumbs, locale)}
@@ -248,6 +286,7 @@ export function renderModelDetail(locale, runtimeFacts, data, model) {
         <p class="spec-note">${escapeText(copy.model.specNote)}</p>
       </aside>
     </div>
+    ${priceSection}
   </div>
 </section>
 <section class="block model-body">
@@ -256,6 +295,7 @@ export function renderModelDetail(locale, runtimeFacts, data, model) {
       ${articleHtml}
       <h2 id="in-nomi">${escapeText(copy.model.howtoTitle)}</h2>
       <p>${escapeText(howto)}</p>
+      ${spotlightHowtoExtras}
       <h2 id="sources">${escapeText(copy.model.sourcesTitle)}</h2>
       <ul class="source-list">${sources}</ul>
     </article>

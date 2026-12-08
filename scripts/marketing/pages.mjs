@@ -4,12 +4,14 @@
 // 模型库、提示词库、技能库这些后来加的页面从没进过它——这道口子现在补上（方案 §6）。
 import { locales } from './content.mjs'
 import { docsPages } from './docs-site.mjs'
+import { faqPages } from './faq-page.mjs'
 import { featurePages } from './features.mjs'
 import { modelPages } from './library/models-pages.mjs'
 import { promptPages } from './library/prompts-pages.mjs'
 import { skillPages } from './library/skills-pages.mjs'
 import { alternateLinks } from './metadata.mjs'
 import { contentHash, nextPageDates } from './page-dates.mjs'
+import { pricingPages } from './pricing-page.mjs'
 import { routeFromOutputPath } from './routes.mjs'
 import { renderHomepage, renderQuickstart } from './template.mjs'
 
@@ -23,6 +25,8 @@ export function sitePages(siteData) {
   return [
     { render: renderHomepage, output: { 'zh-CN': 'marketing/index.html', en: 'marketing/en/index.html' } },
     { render: renderQuickstart, output: { 'zh-CN': 'marketing/quickstart.html', en: 'marketing/en/quickstart.html' } },
+    ...pricingPages(),
+    ...faqPages(),
     ...featurePages(),
     ...modelPages(siteData),
     ...promptPages(siteData),
@@ -48,7 +52,7 @@ export function renderSiteOutputs(siteData, runtimeFacts, localeList = locales) 
 }
 
 const HOME_ROUTES = new Set(['/', '/en/'])
-const SECOND_TIER_ROUTES = new Set(['/quickstart', '/en/quickstart'])
+const SECOND_TIER_ROUTES = new Set(['/quickstart', '/en/quickstart', '/pricing', '/en/pricing', '/faq', '/en/faq'])
 const LIBRARY_INDEX_ROUTES = new Set(['/docs', '/en/docs', '/features', '/en/features', '/models', '/en/models', '/prompts', '/en/prompts', '/skills', '/en/skills'])
 
 /** sitemap 的 changefreq/priority：首页最高，库首页/上手次之，其余详情页最低——按路由形状分档，不逐页手写。 */

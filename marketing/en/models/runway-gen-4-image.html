@@ -301,6 +301,28 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .license-text { margin-top: 10px; }
 .license-text summary { cursor: pointer; font-family: var(--font-ui); font-size: 13px; color: var(--ink-3); }
 .license-text pre { margin: 8px 0 0; max-height: 240px; overflow: auto; font-size: 12px; white-space: pre-wrap; background: var(--ground); padding: 10px 12px; border-radius: 8px; }
+
+/* 旗舰模型页：APIMart 价格卡、三步实操截图与规格对照表 */
+.spotlight-price { margin-top: 28px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 20px 22px; }
+.spotlight-price .price-table { margin-top: 12px; }
+.spotlight-price .price-scroll { overflow-x: auto; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--ground); }
+.spotlight-price table { width: 100%; border-collapse: collapse; text-align: left; }
+.spotlight-price th, .spotlight-price td { padding: 14px 16px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; font-size: 15px; }
+.spotlight-price tbody tr:last-child th, .spotlight-price tbody tr:last-child td { border-bottom: 0; }
+.spotlight-price thead th { font-family: var(--font-mono, var(--font-ui)); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+.spotlight-price .price-official { color: var(--ink-3); white-space: nowrap; }
+.spotlight-price .price-apimart { color: var(--accent); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.spotlight-price .price-unit { display: block; margin-top: 3px; font-size: 12px; color: var(--ink-3); font-weight: 400; }
+.spotlight-price .price-note { margin: 12px 0 0; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; color: var(--ink-3); }
+.spotlight-price-link { margin: 10px 0 0; font-size: 14px; }
+.spotlight-price-link a { color: var(--accent); text-decoration: none; font-weight: 500; }
+.spotlight-price-link a:hover { text-decoration: underline; }
+.spotlight-steps { margin: 14px 0 0; padding-left: 1.3em; display: grid; gap: 8px; }
+.spotlight-shot { margin: 22px 0 0; border-radius: var(--radius-lg); overflow: hidden; border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), 0 0 80px rgba(125, 180, 255, 0.08); background: var(--paper); }
+.spotlight-shot img { width: 100%; height: auto; display: block; }
+.spotlight-compare { margin-top: 14px; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+.spotlight-compare table { margin-top: 0; display: table; width: 100%; }
+.spotlight-compare tr.is-current { background: var(--accent-soft); }
 </style>
 </head>
 <body class="page-models">
@@ -345,6 +367,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
         <p class="spec-note">Combined across the providers Nomi supports. Resolutions and parameters differ by provider; the model picker in the app shows what yours offers.</p>
       </aside>
     </div>
+    
   </div>
 </section>
 <section class="block model-body">
@@ -383,6 +406,7 @@ walking through a rain-soaked city street at dusk, neon reflections on the wet p
 
       <h2 id="in-nomi">Using it in Nomi</h2>
       <p>On the generation canvas, add a image card, pick “Runway Gen-4 Image” in the model picker and choose a mode (Text to image, Image to image). Add your references, write the prompt and generate. In the storyboard you can pick it per shot. The first time, connect any one of the providers above under Settings → Models.</p>
+      
       <h2 id="sources">Sources</h2>
       <ul class="source-list"><li><a href="https://x.com/runwayml/status/1917628723903463526" target="_blank" rel="noreferrer">Runway official X/Twitter announcement, Gen-4 References rolled out to all paid plans (2025-04-30)</a></li><li><a href="https://runway.com/news/introducing-runway-api-for-gen-4-images" target="_blank" rel="noreferrer">Introducing the Gen-4 Image API (Runway news, 2025-05-16)</a></li><li><a href="https://help.runwayml.com/hc/en-us/articles/35694045317139-Gen-4-Image-Prompting-Guide" target="_blank" rel="noreferrer">Gen-4 Image Prompting Guide (Runway Help Center)</a></li><li><a href="https://help.runwayml.com/hc/en-us/articles/40042718905875-Creating-with-Gen-4-Image-References" target="_blank" rel="noreferrer">Creating with Gen-4 Image References (Runway Help Center)</a></li></ul>
     </article>
@@ -490,6 +514,8 @@ walking through a rain-soaked city street at dusk, neon reflections on the wet p
       <a href="/en/prompts">Prompts</a>
       <a href="/en/skills">Skills</a>
       <a href="/en/quickstart">Get started</a>
+      <a href="/en/pricing">Pricing</a>
+      <a href="/en/faq">FAQ</a>
       <a href="/en/docs">Docs</a>
     </nav>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">Source on GitHub</a>

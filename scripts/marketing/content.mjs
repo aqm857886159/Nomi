@@ -85,6 +85,7 @@ const zhCN = {
     label: '01 / 价格',
     titleLines: ['同样的模型，', '价格更低。'],
     body: '内置 APIMart，一把 Key 接通主流视频、图片和音乐模型。每一镜点之前，就知道大概花多少。',
+    more: '查看完整价格透明页与出处',
     shotAlt: '真实界面：发送键旁的约价与说明',
   },
   yours: {
@@ -172,6 +173,8 @@ const zhCN = {
   },
   footer: {
     sitemapLabel: '站内导航',
+    pricing: '价格透明',
+    faq: '常见问题',
     docs: '教程',
     openSource: 'GitHub 源码',
     license: 'AGPL-3.0 开源',
@@ -295,6 +298,7 @@ const english = {
     label: '01 / PRICE',
     titleLines: ['Same models,', 'lower prices.'],
     body: 'APIMart is built in: one key connects mainstream video, image and music models. Before every shot, you see roughly what it will cost.',
+    more: 'See full transparent pricing & sources',
     shotAlt: 'Real UI: the cost estimate next to the send button',
   },
   yours: {
@@ -382,6 +386,8 @@ const english = {
   },
   footer: {
     sitemapLabel: 'Site navigation',
+    pricing: 'Pricing',
+    faq: 'FAQ',
     docs: 'Docs',
     openSource: 'Source on GitHub',
     license: 'Open source · AGPL-3.0',
