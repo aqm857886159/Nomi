@@ -46,6 +46,14 @@ function openExternal(url: string): void {
   window.open(url, '_blank', 'noopener,noreferrer')
 }
 
+function hasRequestContext(request: FeedbackOpenRequest | null): boolean {
+  return Boolean(request?.intent || request?.stage || request?.surface)
+}
+
+function initialPageForRequest(request: FeedbackOpenRequest | null): Page {
+  return hasRequestContext(request) ? 'feedback' : 'home'
+}
+
 export function FeedbackShareContent({
   request = null,
   onBackToAbout,
@@ -61,17 +69,28 @@ export function FeedbackShareContent({
   hideHeader?: boolean
 }): JSX.Element {
   const { t } = useTranslation()
-  const [uncontrolledPage, setUncontrolledPage] = React.useState<Page>('home')
+  const [uncontrolledPage, setUncontrolledPage] = React.useState<Page>(() => initialPageForRequest(request))
   const [shareCopied, setShareCopied] = React.useState(false)
+  const isControlled = controlledPage !== undefined
+  const isControlledRef = React.useRef(isControlled)
+  isControlledRef.current = isControlled
+  const onPageChangeRef = React.useRef(onPageChange)
+  onPageChangeRef.current = onPageChange
+
   const page = controlledPage ?? uncontrolledPage
   const setPage = React.useCallback((next: Page) => {
-    if (controlledPage === undefined) setUncontrolledPage(next)
-    onPageChange?.(next)
-  }, [controlledPage, onPageChange])
+    if (!isControlledRef.current) setUncontrolledPage(next)
+    onPageChangeRef.current?.(next)
+  }, [])
 
   // 请求变化时重置到对应起点（失败面带上下文 → 直达反馈卡；否则落 home）。
+  // 不依赖 controlledPage / onPageChange 的引用，避免受控切换 page 后 effect 重跑把页面弹回 home。
+  const prevRequestRef = React.useRef(request)
   React.useEffect(() => {
-    setPage(request?.intent || request?.stage || request?.surface ? 'feedback' : 'home')
+    const requestChanged = prevRequestRef.current !== request
+    prevRequestRef.current = request
+    if (!requestChanged && isControlledRef.current && !hasRequestContext(request)) return
+    setPage(initialPageForRequest(request))
     setShareCopied(false)
   }, [request, setPage])
 
