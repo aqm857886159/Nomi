@@ -22,7 +22,9 @@
 // 全程 UI 驱动（建节点、选节点、拖画布都是真实鼠标动作），不灌 store、不注入夹具。
 // 用法: node tests/ux/node-composer-placement.walk.mjs（需先 pnpm run build）
 import { launchNomiApp } from './_launchApp.mjs'
+import { buildWalkCatalog } from './_world.mjs'
 import { NODE_COMPOSER_WIDTH } from './_composerWidth.mjs'
+import { findNodeHitPoint } from './_canvasHit.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, screenshotSettled } from './_assert.mjs'
@@ -35,6 +37,18 @@ fs.mkdirSync(shotsDir, { recursive: true })
 const userData = path.join(repoRoot, '.tmp', 'nomi-composer-placement')
 const projectsDir = path.join(repoRoot, '.tmp', 'nomi-composer-placement-projects')
 for (const dir of [userData, projectsDir]) { fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true }) }
+const STAMP = '2026-09-10T00:00:00.000Z'
+const adapter = (modes) => ({ state: 'verified', activeRevision: 'placement', publicationModes: modes, modes: modes.map((taskKind) => ({ taskKind, state: 'verified' })) })
+buildWalkCatalog(userData, {
+  version: 12,
+  vendors: [{ key: 'ux-local', name: 'UX Local', enabled: true, authType: 'none', providerKind: 'openai-compatible', createdAt: STAMP, updatedAt: STAMP }],
+  models: [
+    { vendorKey: 'ux-local', modelKey: 'seedance-2-5', labelZh: 'Seedance 2.5', kind: 'video', enabled: true, createdAt: STAMP, updatedAt: STAMP, meta: { archetypeId: 'seedance-2.5', adapter: adapter(['text_to_video', 'image_to_video']) } },
+    { vendorKey: 'ux-local', modelKey: 'gpt-image-2', labelZh: 'GPT Image 2', kind: 'image', enabled: true, createdAt: STAMP, updatedAt: STAMP, meta: { archetypeId: 'gpt-image-2', adapter: adapter(['text_to_image', 'image_edit']) } },
+    { vendorKey: 'ux-local', modelKey: 'eleven-v3', labelZh: 'Eleven v3', kind: 'audio', enabled: true, createdAt: STAMP, updatedAt: STAMP, meta: { archetypeId: 'eleven-v3', adapter: adapter(['text_to_speech']) } },
+  ],
+  mappings: [], apiKeysByVendor: {},
+})
 
 const results = []
 function check(name, ok, detail) {
@@ -182,9 +196,9 @@ async function settleComposer(label) {
  * 在整个提示词区没渲染时也照样绿，那种绿和真绿在观测上一模一样。
  */
 function checkComposerBarV1(label, m) {
-  const wantedSegments = ['model-params', 'prompt-tools', 'variants', 'generate']
+  const wantedSegments = ['model-params', 'prompt-tools', 'generate']
   check(
-    `${label} 底栏段序 = 模型/参数 → B 簇 → ×N → 生成`,
+    `${label} 底栏段序 = 模型/参数 → B 簇 → 生成`,
     m.barSegments.join(' → ') === wantedSegments.join(' → '),
     `实际「${m.barSegments.join(' → ')}」`,
   )
@@ -313,11 +327,13 @@ try {
   check('底栏控件全部可命中（没有被别的东西盖住）', first.controlsHittable)
   // ④ 底栏仍是单行：用户拍板「单行没有问题」，这条守住它不被后续改动挤成两行。
   check('底栏仍是单行（控件竖直中心只有一条）', first.footerRows === 1, `${first.footerRows} 行 / ${first.controlCount} 个控件`)
-  // ⑤ 「一次生成几个」在视频节点上可见。
-  check('视频节点有「每次生成几个」控件', first.variantControl)
+  // ⑤ 「一次生成几个」已于 2026-10-06 拍板删除（按一次出一版）。
+  check('视频节点「每次生成几个」控件已按拍板删除', !first.variantControl)
   // ⑤.5 v1.1 底栏形态（段序 / B 簇缩小一号 / 提示词区清空 / 锁归位）。
   checkComposerBarV1('视频节点', first)
-  check('视频节点 B 簇两颗：效果 → 优化', first.clusterTools.join(' → ') === 'effects → optimize',
+  check('视频节点 B 簇：效果 → 翻译 → 优化（有高级设置时含高级）',
+    first.clusterTools.slice(0, 3).join(' → ') === 'effects → translate → optimize'
+      && (first.clusterTools.length === 3 || (first.clusterTools.length === 4 && first.clusterTools[3] === 'advanced')),
     `实际「${first.clusterTools.join(' → ')}」`)
 
   // ⑤.6 摘要 pill 的那两句主张：**读得出** + **点得开真能改**（v1.1 形态；同日 02:10 的逐参数
@@ -432,7 +448,7 @@ try {
   await settleComposer('声音节点')
   const audio = await measure()
   if (!audio) throw new Error('量不到声音节点浮框几何')
-  check('声音节点也有「每次生成几个」（×N 已按执行类派生，不再只给图片/视频）', audio.variantControl)
+  check('声音节点「每次生成几个」同样已删除（与图片/视频一致）', !audio.variantControl)
   assertPinned('声音节点', audio)
   check('声音节点底栏控件全部在卡内且可命中', audio.controlsInsideCard && audio.controlsHittable, `控件 ${audio.controlCount} 个，${audio.footerRows} 行`)
   check('声音节点底栏同样是单行', audio.footerRows === 1, `${audio.footerRows} 行`)
@@ -452,7 +468,7 @@ try {
   if (!image) throw new Error('量不到图片节点浮框几何')
   check('图片节点底栏同样是单行', image.footerRows === 1, `${image.footerRows} 行 / ${image.controlCount} 个控件`)
   checkComposerBarV1('图片节点', image)
-  check('图片节点 B 簇只剩两颗：效果 → 优化（没有运镜）', image.clusterTools.join(' → ') === 'effects → optimize',
+  check('图片节点 B 簇三颗：效果 → 翻译 → 优化', image.clusterTools.join(' → ') === 'effects → translate → optimize',
     `实际「${image.clusterTools.join(' → ')}」`)
   // 图与视频的摘要**不是同一句**（图没有时长，报的是比例 + 清晰度）——证明这两个值是按各自档案
   // derive 的，不是一张写死的清单在到处渲染。
@@ -494,6 +510,13 @@ try {
   // 不用碰原生窗口。2026-09-25 起这里断的是反面：画布变窄了，浮框**照旧** NODE_COMPOSER_WIDTH 宽、照旧钉在节点下，
   // 伸出画布的那截就被挡住（用户拍板「遮挡就遮挡了」）——不收窄、不推回视口。
   // 生成页的 Agent 默认是小球：拉宽要先叫出来并停靠（分隔条只有停靠形态才有）。
+  // 选中左侧的视频节点，确保收窄画布时节点本体仍在视口内、不被 onlyRenderVisibleElements 卸载，
+  // 从而实测浮框照旧 600px 宽且右端伸出窄画布被遮挡（不收窄、不推回）。
+  const videoHit = await findNodeHitPoint(getWin(), { nodeSelector: '.react-flow__node[data-id]' })
+  if (videoHit) {
+    await getWin().mouse.click(videoHit.x, videoHit.y)
+    await settleComposer('窄画布视频节点')
+  }
   await ensureAgentPanelOpen(getWin(), '叫出 Agent 并停靠', { form: 'dock' })
   const assistantResizer = getWin().getByRole('separator', { name: '拖动调整助手宽度' }).first()
   await assistantResizer.waitFor({ state: 'visible' })

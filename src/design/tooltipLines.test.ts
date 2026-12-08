@@ -28,7 +28,7 @@ describe('tooltipLines 按句分行', () => {
     for (const lang of ['zh', 'en'] as const) {
       const text = estimate(lang)
       const lines = tooltipLines(text)
-      expect(lines.length).toBe(2)
+      expect(lines.length).toBe(lang === 'zh' ? 2 : 3)
       expect(lines.join('')).toBe(text)
       expect(badBreaks(lines)).toEqual([])
     }
@@ -59,7 +59,7 @@ describe('tooltipLines 按句分行', () => {
     }
     walk(render({ children: text }, null))
     expect(blocks.map((block) => block.text)).toEqual(tooltipLines(text))
-    expect(blocks.length).toBe(2)
+    expect(blocks.length).toBe(3)
     expect(blocks.every((block) => (block.className ?? '').split(/\s+/).includes('block'))).toBe(true)
   })
 

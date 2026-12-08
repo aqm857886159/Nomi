@@ -34,11 +34,11 @@ const TRACKS = [
 ]
 const KINDS = ['image', 'video', 'text']
 
-// 1440×960 空画布新建节点在主干（556bc3388）上量到的节点左上角（屏幕像素，视口 0,0 缩放 1）。改前改后都必须是这组数。
+// 1440×960 空画布新建节点在 44px 顶栏（#1773，stage y=44 h=872）下量到的节点左上角（屏幕像素，视口 0,0 缩放 1）。
 const BASELINE_1440 = {
-  image: { x: 581.36, y: 285.28 },
-  video: { x: 581.36, y: 285.28 },
-  text: { x: 581.36, y: 285.28 },
+  image: { x: 581.36, y: 288.16 },
+  video: { x: 581.36, y: 288.16 },
+  text: { x: 581.36, y: 288.16 },
 }
 
 const STAGE = '.generation-canvas-v2__stage'
@@ -50,7 +50,7 @@ const DOCKS = '[data-canvas-bottom-dock]'
 // 落点给底栏留的「刚建出来的高度」：数只在 composerCanvasPlacement.ts 里写一处，走查读源码里的常量。
 const placementSource = fs.readFileSync(path.join(repoRoot, 'src/workbench/generationCanvas/nodes/composerCanvasPlacement.ts'), 'utf8')
 const readConst = (name) => Number(new RegExp(`const ${name} = (\\d+)`).exec(placementSource)?.[1])
-const INITIAL_HEIGHT = { image: readConst('COMPOSER_INITIAL_HEIGHT'), video: readConst('COMPOSER_INITIAL_HEIGHT'), text: readConst('TEXT_COMPOSER_INITIAL_HEIGHT') }
+const INITIAL_HEIGHT = { image: readConst('COMPOSER_INITIAL_HEIGHT'), video: readConst('VIDEO_COMPOSER_INITIAL_HEIGHT'), text: readConst('TEXT_COMPOSER_INITIAL_HEIGHT') }
 const INITIAL_SLACK = 24
 if (!Object.values(INITIAL_HEIGHT).every((n) => n > 0)) throw new Error('读不到 composerCanvasPlacement.ts 里的刚建出来的底栏高度常量，走查跟着改')
 
@@ -149,11 +149,10 @@ async function runCombo(size, track) {
           if (INITIAL_HEIGHT[kind] - real > INITIAL_SLACK) fail(`${label}：落点留的刚建出来高度 ${INITIAL_HEIGHT[kind]} 比真实底栏高 ${real.toFixed(1)} 多留了 ${(INITIAL_HEIGHT[kind] - real).toFixed(1)}，超过 ${INITIAL_SLACK}（数漂了）`)
         }
         if (size.name === '1280x800') {
-          // 标题小标签没被舞台上沿切；小工具条不压在节点上（选中时才出现，新建即选中）。视频与图片同标准，不放豁免。
+          // 标题小标签没被舞台上沿切；空节点按 Batch U-2（EmptyNodeVariantToolbar 已删）不再挂小工具条，若存在则不可压在节点上。
           if (!m.label) fail(`${label}：没找到标题小标签`)
           else if (m.label.y < m.stage.y - 0.5) fail(`${label}：标题小标签上沿 ${m.label.y.toFixed(1)} 高过舞台上沿 ${m.stage.y.toFixed(1)}，被切`)
-          if (!m.toolbar) fail(`${label}：没找到节点小工具条`)
-          else if (m.toolbar.bottom > m.node.y + 0.5) fail(`${label}：小工具条下沿 ${m.toolbar.bottom.toFixed(1)} 压在节点上沿 ${m.node.y.toFixed(1)} 之下`)
+          if (m.toolbar && m.toolbar.bottom > m.node.y + 0.5) fail(`${label}：小工具条下沿 ${m.toolbar.bottom.toFixed(1)} 压在节点上沿 ${m.node.y.toFixed(1)} 之下`)
         }
         if (size.short) {
           // 判据是「点得到」，不是边线：1100×720 下底栏卡自己的下内边距可以伸进停靠条上沿几像素，里面的按钮仍点得到。

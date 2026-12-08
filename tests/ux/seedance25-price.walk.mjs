@@ -77,7 +77,7 @@ try {
   await switchWorkspace(win, 'generation')
   await addCanvasNode(win, 'video')
   const composer = win.locator('[data-composer-host="canvas"]:visible').last()
-  const send = composer.locator('[data-bar-segment="generate"]')
+  const send = composer.locator('[data-send-cost-group], [data-bar-segment="generate"]').first()
   const pill = send.locator('[data-send-cost="credits"]')
   const picker = composer.getByRole('button', { name: uiText(locale, 'generationCommon.parameters.model'), exact: true })
   const menu = win.locator('[data-nomi-select-dropdown]:visible').first()
