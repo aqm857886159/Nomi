@@ -12,6 +12,8 @@ const zhCN = {
   changes: 'Nomi 做的改动',
   viewOnGithub: '在 GitHub 看原文件',
   download: '下载 Nomi',
+  openInNomi: '在 Nomi 中打开',
+  readGuide: '看快速上手',
   kindWord: { video: '视频', image: '图片', text: '文字' },
   intents: {
     video: { text: '文生视频', single: '首帧生视频', firstlast: '首尾帧', character: '多参考', edit: '视频编辑' },
@@ -147,6 +149,8 @@ const english = {
   changes: 'Changes made by Nomi',
   viewOnGithub: 'View the file on GitHub',
   download: 'Download Nomi',
+  openInNomi: 'Open in Nomi',
+  readGuide: 'Read quickstart',
   kindWord: { video: 'video', image: 'image', text: 'text' },
   intents: {
     video: { text: 'Text to video', single: 'First frame to video', firstlast: 'First and last frame', character: 'Multi-reference', edit: 'Video editing' },
