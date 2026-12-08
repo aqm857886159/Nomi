@@ -218,3 +218,31 @@ it.each(['completed', 'provider_task_failed', 'polling'] as const)('样片原单
   }
   expect(store().nodes.find(candidate => candidate.id === node.id)?.result?.id).toBe(hd.id)
 })
+
+it('active in-session polling run stays running with progress when resend confirmation is asked and declined', async () => {
+  const node = store().addNode({ kind: 'image', prompt: 'live shot' })
+  let finish!: (value: unknown) => void
+  calls.execute.mockImplementationOnce(async (execNode, execOpts) => {
+    execOpts?.onProgress?.({ phase: 'generating', message: 'Generating', taskId: 'task-live', percent: 40 })
+    return await new Promise((resolve) => { finish = resolve })
+  })
+
+  const liveRun = confirmAndRunNode(node.id, { initiator: 'user' })
+  await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledOnce())
+  await vi.waitFor(() => expect(store().nodes.find((candidate) => candidate.id === node.id)?.status).toBe('running'))
+
+  const activeRunId = store().nodes.find((candidate) => candidate.id === node.id)!.runs![0]!.id
+  calls.open.mockResolvedValue([{ nodeId: node.id, runId: `canvas-${activeRunId}`, runRecordId: activeRunId, startedAt: 1, reason: 'in_flight', hasTaskId: true }])
+  vi.mocked(useSpendConfirmStore.getState().requestConfirm).mockResolvedValueOnce(false)
+
+  expect(await confirmAndRunNode(node.id, { initiator: 'user' })).toBe('declined')
+
+  const afterDecline = store().nodes.find((candidate) => candidate.id === node.id)!
+  expect(afterDecline.status).toBe('running')
+  expect(afterDecline.runs?.[0]?.status).toBe('running')
+  expect(afterDecline.progress).toMatchObject({ phase: 'generating', taskId: 'task-live', percent: 40 })
+
+  finish([{ id: 'live-done', type: 'image', url: 'https://fixture.invalid/live.png', createdAt: 2 }])
+  await liveRun
+  expect(store().nodes.find((candidate) => candidate.id === node.id)?.status).toBe('success')
+})

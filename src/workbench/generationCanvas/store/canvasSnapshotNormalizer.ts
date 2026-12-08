@@ -1,5 +1,5 @@
 import { backfillShotIndexes } from '../model/shotNumbering'
-import { isNodeSubmitInFlight } from '../runner/nodeSubmitInFlight'
+import { isCanvasRunActiveInSession, isNodeSubmitInFlight } from '../runner/nodeSubmitInFlight'
 import { hasLocalRedoFacts } from '../model/localProcessingPhase'
 import { localProcessingError } from '../../observability/localProcessingError'
 import i18n from '../../../i18n'
@@ -61,6 +61,7 @@ export function convergeStuckMidFlightNode<T extends Omit<GenerationCanvasNode, 
   // 只收在跑的那条记录（D8）：最新那条要是已经结束（成功 / 失败），一个字不改。
   const liveIndex = runs.findIndex((run) => run.status === 'running' || run.status === 'queued')
   if (isProductionRunRecord(liveIndex >= 0 ? runs[liveIndex] : runs[0])) return node
+  if (liveIndex >= 0 && isCanvasRunActiveInSession(runs[liveIndex]?.id)) return node
   if (liveIndex < 0 && runs.length) {
     // 没有在跑的记录 = 这次点下去还没拿到主进程的准入回执就关了：显示按记录重算，记录不动。
     // （主进程那边要是已经收下，开着的运行清单会让节点显示「可找回 / 结果不明」。）
