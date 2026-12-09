@@ -310,7 +310,7 @@ async function buildMainWindow(
 
   if (options.maximize) mainWindow.maximize();
 
-  if (isDev) {
+  if (isDev && !isE2eModeEnabled()) {
     mainWindow.webContents.openDevTools({ mode: "detach" });
   }
   return mainWindow;

@@ -84,9 +84,18 @@ export function nextFloatingToolbarPlacement(input: {
     ? 2 * Math.min(naturalCenter - stage.left, stage.right - naturalCenter)
     : stage.width
   const limit = Math.max(FLOATING_TOOLBAR_MIN_WIDTH, Math.floor(availableWidth - 2 * FLOATING_TOOLBAR_EDGE)) / scale
-  if (applied.maxWidth === undefined || Math.abs(limit - applied.maxWidth) * scale > SETTLE_PX) return { ...applied, maxWidth: limit }
-  const shiftX = input.centerOnNode && availableWidth - 2 * FLOATING_TOOLBAR_EDGE >= FLOATING_TOOLBAR_MIN_WIDTH ? 0 : floatingToolbarShift({ rectLeft: rect.left, rectRight: rect.right, appliedShift: applied.shiftX, scale, min: stage.left + FLOATING_TOOLBAR_EDGE, max: stage.right - FLOATING_TOOLBAR_EDGE })
-  const shiftY = floatingToolbarShift({ rectLeft: rect.top, rectRight: rect.bottom, appliedShift: applied.shiftY, scale, min: stage.top + FLOATING_TOOLBAR_EDGE, max: stage.bottom - FLOATING_TOOLBAR_EDGE })
-  if (Math.abs(shiftX - applied.shiftX) * scale <= SETTLE_PX && Math.abs(shiftY - applied.shiftY) * scale <= SETTLE_PX) return null
-  return { ...applied, shiftX, shiftY }
+  const maxWidthChanged = applied.maxWidth === undefined || Math.abs(limit - applied.maxWidth) * scale > SETTLE_PX
+  const nextMaxWidth = maxWidthChanged ? limit : applied.maxWidth
+  const rawShiftX = input.centerOnNode && availableWidth - 2 * FLOATING_TOOLBAR_EDGE >= FLOATING_TOOLBAR_MIN_WIDTH
+    ? 0
+    : floatingToolbarShift({ rectLeft: rect.left, rectRight: rect.right, appliedShift: applied.shiftX, scale, min: stage.left + FLOATING_TOOLBAR_EDGE, max: stage.right - FLOATING_TOOLBAR_EDGE })
+  const rawShiftY = floatingToolbarShift({ rectLeft: rect.top, rectRight: rect.bottom, appliedShift: applied.shiftY, scale, min: stage.top + FLOATING_TOOLBAR_EDGE, max: stage.bottom - FLOATING_TOOLBAR_EDGE })
+  const shiftXChanged = Math.abs(rawShiftX - applied.shiftX) * scale > SETTLE_PX
+  const shiftYChanged = Math.abs(rawShiftY - applied.shiftY) * scale > SETTLE_PX
+  if (!maxWidthChanged && !shiftXChanged && !shiftYChanged) return null
+  return {
+    maxWidth: nextMaxWidth,
+    shiftX: shiftXChanged ? rawShiftX : applied.shiftX,
+    shiftY: shiftYChanged ? rawShiftY : applied.shiftY,
+  }
 }
