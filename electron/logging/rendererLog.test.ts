@@ -14,6 +14,9 @@ import {
   parseRendererLogEntry,
   registerRendererLogIpc,
 } from "./rendererLog";
+import { IpcResultError } from "../shared/contracts/ipcResult";
+import { projectSaveFailure } from "../shared/contracts/projectSaveFailure";
+import { WORKSPACE_MANIFEST_BUSY_ERROR_NAME } from "../shared/contracts/workspaceBusy";
 import { UntrustedIpcSenderError } from "../ipcSenderGuard";
 import { WorkspaceManifestLockBusyError } from "../workspace/workspaceManifestLock";
 import { diskSafeMessage } from "./diskSafeFailure";
@@ -113,6 +116,24 @@ describe("渲染层失败 → 主进程日志（端到端）", () => {
     for (const leaked of ["alice", "猫咪短片", "Nomi Projects", "owned on another host", "invoking remote method"]) {
       expect(line).not.toContain(leaked);
     }
+  });
+
+  it("经 IpcResult 信封回来的锁忙保存失败（nomi:projects:save-async）：盘上那一行仍带着 WorkspaceManifestLockBusyError 与 code=workspace-busy", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    wireRendererToMain();
+    const thrownInMain = new WorkspaceManifestLockBusyError(
+      String.raw`Workspace manifest is owned on another host: 'C:\Users\alice\Documents\Nomi Projects\猫咪短片\.nomi'`,
+    );
+    const received = new IpcResultError("project-save-failed", projectSaveFailure(thrownInMain, "save-project"));
+    const lines = linesWrittenBy("project-save-failed-ipc-result-probe", () =>
+      logRendererError("project-save-failed-ipc-result-probe", received, { trigger: "autosave" }),
+    );
+    expect(lines).toHaveLength(1);
+    const [line] = lines;
+    expect(line).toContain(WORKSPACE_MANIFEST_BUSY_ERROR_NAME);
+    expect(line).toContain("code=workspace-busy");
+    expect(line).toContain("trigger=autosave");
+    expect(line).not.toMatch(/ Error msg#/);
   });
 
   it("主进程那句消息跨行、某一行长得像栈帧：它不许冒充帧混进日志（摊平后栈首部跟着换，主进程照首部切）", () => {

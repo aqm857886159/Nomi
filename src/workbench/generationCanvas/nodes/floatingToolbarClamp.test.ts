@@ -172,3 +172,17 @@ it('centred minimum-width bars remain reachable and converge at both extreme edg
     expect(settled, `scale ${scale}, center ${center}`).toBe(true)
   }
 })
+
+it('clears stale vertical/horizontal shift in the same pass when zoom/width limit changes', () => {
+  const stage = { left: 60, right: 1260, width: 1200, top: 48, bottom: 900 }
+  // Toolbar was previously shifted down (+320) when the node sat above the top edge;
+  // after zooming/panning back inside the viewport, natural top is 120 (screen top = 120 + 320 = 440),
+  // and maxWidth also changes. Must reset shiftY to 0 immediately instead of keeping +320 until width settles.
+  expect(nextFloatingToolbarPlacement({
+    rect: { left: 300, right: 1020, top: 440, bottom: 480, width: 720 },
+    layoutWidth: 720,
+    stage,
+    applied: { shiftX: 0, shiftY: 320, maxWidth: 600 },
+    centerOnNode: true,
+  })).toEqual({ shiftX: 0, shiftY: 0, maxWidth: 1184 })
+})
