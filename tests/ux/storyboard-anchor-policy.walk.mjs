@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { buildWalkCatalog } from './_world.mjs'
 import { switchWorkspace, collapseAgentPanel } from './_shell.mjs'
-import { clickOrFail, expect, expectCount, expectText, expectVisible, screenshotSettled } from './_assert.mjs'
+import { clickOrFail, expect, expectAbsent, expectCount, expectText, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -63,14 +63,23 @@ try {
   await collapseAgentPanel(win, '收起助手面板')
   await win.evaluate(() => { for (const el of document.querySelectorAll('*')) if (el.scrollLeft) el.scrollLeft = 0 })
   await win.getByRole('button', { name: '全部展开', exact: true }).click()
-  await expectVisible(win.locator('[data-anchor-consumption-warning="hero"]'), '锚卡消费橙字')
+  const row1 = win.locator('[data-storyboard-editor="true"] [data-storyboard-row="1"]')
+  const rowProof = await proveProbe(row1, '分镜第 1 镜行已渲染')
+  await expectAbsent(win.locator('[data-anchor-consumption-warning="hero"]'), { provenBy: rowProof, message: '09-30 SB-OUT：退役锚卡消费橙字，旧 anchorIds 不触发警告' })
+  await expectAbsent(row1.locator('[data-storyboard-anchor-ignored]'), { provenBy: rowProof, message: '09-30 SB-OUT：行上未摆参考图，不出现参考未使用提示' })
   await screenshotSettled(win, { path: path.join(outDir, '00-anchor-warning.png') })
   const row = win.locator('[data-storyboard-editor="true"] [data-storyboard-row="3"]')
-  await expectVisible(row.locator('[data-storyboard-overrides]'), '第 3 镜覆写角标')
+  const overrideProof = await proveProbe(row.locator('[data-storyboard-overrides="node-3"]'), '第 3 镜覆写角标')
+  await expectVisible(row.locator('[data-storyboard-overrides="node-3"]'), '第 3 镜覆写角标')
   await row.scrollIntoViewIfNeeded()
   await screenshotSettled(win, { path: path.join(outDir, '01-inline-night.png') })
   await switchWorkspace(win, 'generation', '画布')
-  await expectVisible(win.locator('.generation-canvas-v2-node [data-storyboard-overrides="node-3"]'), '节点卡覆写角标')
+  const node3 = win.locator('.generation-canvas-v2-node[data-node-id="node-3"]')
+  await expectVisible(node3, '第 3 镜画布节点可见')
+  await expectAbsent(win.locator('.generation-canvas-v2-node [data-storyboard-overrides="node-3"]'), {
+    provenBy: overrideProof,
+    message: '0.22.3：节点卡不再重复印覆写角标（保留在分镜行）',
+  })
   await screenshotSettled(win, { path: path.join(outDir, '03-canvas-badge.png') })
   await switchWorkspace(win, 'creation', '回分镜')
   await openStoryboardEditor(win, designId, '返回原方案')
@@ -79,4 +88,7 @@ try {
   await expectCount(row.locator('[data-storyboard-overrides]'), 0, '丢弃后清除角标')
   await screenshotSettled(win, { path: path.join(outDir, '02-discard-dusk.png') })
   console.log(JSON.stringify({ status: 'passed', checks: ['inline badge', 'discard without modal', 'original row stays in place'], screenshots: outDir }))
-} finally { await app.close() }
+} finally {
+  await app.close()
+  fs.rmSync(tempRoot, { recursive: true, force: true })
+}

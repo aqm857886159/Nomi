@@ -1461,11 +1461,6 @@
       "count": 1
     }
   },
-  "tests/ux/anchor-real.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/antigravity-cli.live.walk.mjs": {
     "no-redeclare": {
       "count": 3

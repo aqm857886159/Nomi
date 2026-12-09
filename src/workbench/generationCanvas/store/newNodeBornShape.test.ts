@@ -38,11 +38,11 @@ describe('new node born-in-shape contract (H-born)', () => {
 
       expect(node.size).toEqual({ width: 420, height: 236 })
       expect(resolveNodeVisualSize(node)).toEqual({ width: 420, height: 236 })
-      // free.bottom(660) - pad(16) - (nodeHeight 236 + gap 14 + initialComposer 220) = 174
-      expect(node.position.y).toBe(174)
+      // free.bottom(660) - pad(16) - (nodeHeight 236 + gap 14 + initialComposer 240) = 154
+      expect(node.position.y).toBe(154)
       // 标题小标签 + 节点顶距空地上沿留够空间（≥ 52px），底栏下沿不越空地底减 16px 留边（644）
       expect(node.position.y).toBeGreaterThanOrEqual(52)
-      expect(node.position.y + 236 + 14 + 220).toBeLessThanOrEqual(644)
+      expect(node.position.y + 236 + 14 + 240).toBeLessThanOrEqual(644)
       expect(useWorkbenchStore.getState().categoryViewports).toEqual(viewportBefore)
     })
 

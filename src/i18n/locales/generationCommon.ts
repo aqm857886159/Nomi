@@ -2974,7 +2974,7 @@ export const enGenerationCommon = {
     uploadingEllipsis: 'Uploading…',
     dropToAddReference: 'Drop to add as a reference',
     sendCost: {
-      estimate: 'About {{value}} credits ({{usd}}) this time. Estimated at the APIMart public rate; recorded at the actual APIMart charge once done.',
+      estimate: 'About {{value}} credits ({{usd}}) this time. Estimated at the APIMart public rate. Recorded at the actual APIMart charge once done.',
       estimateCny: 'About {{cny}} ({{value}} credits). Converted at PBOC midpoint ({{date}}, {{pair}}) from the APIMart public rate. Recorded at the actual APIMart charge once done.',
       estimateUsd: 'About {{usd}} ({{value}} credits). Estimated at the APIMart public rate. Recorded at the actual APIMart charge once done.',
       outputEstimate: 'Output estimate {{value}} credits ({{usd}}) · billed by actual tokens',

@@ -17,7 +17,7 @@ import { ACCEPTANCE_VIEWPORT } from './_launchApp.mjs'
 import { mkdirSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { expect, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
+import { expect, expectAbsent, proveProbe, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
 import {
   CANVAS_PANE_SELECTOR, expectArrivalsReachable, findCanvasBlankPoint, findEdgeHitPoint, findNodeHitPoint, waitForCanvasViewportSettled,
 } from './_canvasHit.mjs'
@@ -597,6 +597,22 @@ try {
   assert(nodeIdentity >= 2 && sameInstances.same, '平移前后节点是同一批 DOM 实例（没有整层重建）', JSON.stringify(sameInstances))
 
   // ── ① 点一下空白 = 取消选中；Shift + 左键拖 = 框选并追加 ─────────────────
+  // 先点空白清掉建完 OWN.video 留下的选中态与展开的 600px 生成框：小窗缩放下该浮框挂在 OWN.video 下方会遮住下卡。
+  // 这样紧接着的断言才真正验证「0 → 1 点第 1 张卡选中」与「1 → 0 点空白取消选中」。
+  const selectedProof = await proveProbe(getWin().locator('.react-flow__node.selected').first(), '点空白前第 2 张卡处于选中态')
+  const composerProof = await proveProbe(getWin().locator('.generation-canvas-v2-node__composer-card').first(), '点空白前第 2 张卡生成框已展开')
+  const clearBeforeSelect = await findBlankPoint()
+  await getWin().mouse.click(clearBeforeSelect.x, clearBeforeSelect.y)
+  await expectAbsent(getWin().locator('.react-flow__node.selected'), {
+    provenBy: selectedProof,
+    message: '点空白先清掉第 2 张卡的选中态',
+  })
+  await expectAbsent(getWin().locator('.generation-canvas-v2-node__composer-card'), {
+    provenBy: composerProof,
+    message: '取消选中后第 2 张卡生成框收起',
+  })
+  assert((await selectedNodeIds()).length < 1, '点空白清选后选区为空')
+
   // 点卡片本体的那一点由 `_canvasHit.mjs` 定（单一 owner）：外接盒角上的固定偏移在窄舞台下
   // 会滑到左侧工具条底下，Playwright 只报 "html intercepts pointer events"。
   const firstNodeHit = await findNodeHitPoint(getWin(), { nodeSelector: OWN.image })
@@ -845,9 +861,27 @@ try {
   const deselectPoint = await findBlankPoint()
   await getWin().mouse.click(deselectPoint.x, deselectPoint.y)
   await getWin().waitForTimeout(200)
-  const imageBeforeLayout = await imageNode.boundingBox()
-  const videoStart = await videoNode.boundingBox()
   const stageForLayout = await getWin().locator('.generation-canvas-v2__stage').boundingBox()
+  let imageBeforeLayout = await imageNode.boundingBox()
+  let videoStart = await videoNode.boundingBox()
+  // 小窗舞台宽仅 ~814px，若图片卡靠右，视频卡摆到它右侧时会被 Math.min 夹回压住右侧握把；先左移留出右侧空位。
+  if (imageBeforeLayout.x + imageBeforeLayout.width + 80 + videoStart.width > stageForLayout.x + stageForLayout.width - 24) {
+    const roomDx = Math.round(stageForLayout.x + 100 - imageBeforeLayout.x)
+    const roomFrom = await findCanvasBlankPoint(getWin(), { inset: 48 })
+    if (roomFrom && Math.abs(roomDx) > 8) {
+      await getWin().mouse.move(roomFrom.x, roomFrom.y)
+      await getWin().mouse.down()
+      await getWin().mouse.move(
+        Math.max(stageForLayout.x + 48, Math.min(stageForLayout.x + stageForLayout.width - 48, roomFrom.x + roomDx)),
+        roomFrom.y,
+        { steps: 10 },
+      )
+      await getWin().mouse.up()
+      await waitForCanvasViewportSettled(getWin())
+      imageBeforeLayout = await imageNode.boundingBox()
+      videoStart = await videoNode.boundingBox()
+    }
+  }
   const videoTarget = {
     x: Math.min(imageBeforeLayout.x + imageBeforeLayout.width + 80 + videoStart.width / 2, stageForLayout.x + stageForLayout.width - videoStart.width / 2 - 24),
     y: imageBeforeLayout.y + 12,
@@ -861,11 +895,11 @@ try {
   await getWin().mouse.click(collapseAfterDrag.x, collapseAfterDrag.y)
   await getWin().waitForTimeout(250)
   const imageBeforePan = await imageNode.boundingBox()
-  const panFrom = await findBlankPoint()
   const panBy = {
     x: Math.round(stageForLayout.x + 150 - imageBeforePan.x),
     y: Math.round(stageForLayout.y + 72 - imageBeforePan.y),
   }
+  const panFrom = (await findCanvasBlankPoint(getWin(), { preference: panBy.y < 0 ? 'bottom' : 'default', inset: 48 })) ?? (await findBlankPoint(panBy.y < 0))
   await getWin().mouse.move(panFrom.x, panFrom.y)
   await getWin().mouse.down()
   await getWin().mouse.move(panFrom.x + panBy.x, panFrom.y + panBy.y, { steps: 12 })
