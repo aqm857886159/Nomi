@@ -110,18 +110,22 @@ const CATALOG_VENDORS = [
 export function installCatalogBridge(): void {
   // 现役取数链只认缓存：只装桥，目录会在缓存没命中的那一帧退回「没有可用模型」（实验室的老基线就是这样烂的）。
   // 种缓存只替掉最外面那一次取数，认档案 / 算参数 / 渲染仍是现役代码。
-  const rows = CATALOG_MODELS as unknown as ModelCatalogModelDto[]
-  const videoOptions = toCatalogModelOptions(rows.filter((model) => model.kind === 'video'))
-  const imageOptions = toCatalogModelOptions(rows.filter((model) => model.kind === 'image'))
-  seedModelCatalogForTests(
-    { ok: true, counts: { vendors: 1, enabledVendors: 1, models: rows.length, enabledModels: rows.length, mappings: 0, enabledMappings: 0, enabledApiKeys: 1 }, byKind: [], issues: [] },
-    [
-      { kind: 'video', requiredMode: 'text_to_video', options: videoOptions },
-      { kind: 'video', requiredMode: 'image_to_video', options: videoOptions },
-      { kind: 'image', requiredMode: 'text_to_image', options: imageOptions },
-      { kind: 'image', requiredMode: 'image_edit', options: imageOptions },
-    ],
-  )
+  // 冷启动读失败隔离测试（window.__catalogFail === true）必须跳过预热缓存，让首屏挂载真实打到抛错的目录桥。
+  const skipWarmSeed = (window as unknown as { __catalogFail?: boolean }).__catalogFail === true
+  if (!skipWarmSeed) {
+    const rows = CATALOG_MODELS as unknown as ModelCatalogModelDto[]
+    const videoOptions = toCatalogModelOptions(rows.filter((model) => model.kind === 'video'))
+    const imageOptions = toCatalogModelOptions(rows.filter((model) => model.kind === 'image'))
+    seedModelCatalogForTests(
+      { ok: true, counts: { vendors: 1, enabledVendors: 1, models: rows.length, enabledModels: rows.length, mappings: 0, enabledMappings: 0, enabledApiKeys: 1 }, byKind: [], issues: [] },
+      [
+        { kind: 'video', requiredMode: 'text_to_video', options: videoOptions },
+        { kind: 'video', requiredMode: 'image_to_video', options: videoOptions },
+        { kind: 'image', requiredMode: 'text_to_image', options: imageOptions },
+        { kind: 'image', requiredMode: 'image_edit', options: imageOptions },
+      ],
+    )
+  }
   ;(window as unknown as { nomiDesktop: unknown }).nomiDesktop = {
     modelCatalog: {
       listVendors: () => CATALOG_VENDORS,
