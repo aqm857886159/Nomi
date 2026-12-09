@@ -215,5 +215,30 @@ describe('resolveInsertionPosition × 渲染占位（2026-10-18：避让不能�
       expect(placed.position.x).toBeLessThan(stageArea.width)
       expect(placed.position.y + imageSize.height).toBeGreaterThan(0)
     }
+    // 5th node overlaps the React Flow rendered stage rect so [data-node-id] stays >= 5.
+    const fifth = existing[4]!
+    expect(fifth.position.x + imageSize.width).toBeGreaterThan(stageArea.x)
+    expect(fifth.position.x).toBeLessThan(stageArea.x + stageArea.width)
+    expect(fifth.position.y + imageSize.height).toBeGreaterThan(stageArea.y)
+    expect(fifth.position.y).toBeLessThan(stageArea.y + stageArea.height)
+  })
+
+  it('group-baseline 前 4 次点击后，所有中心在屏内的卡片底栏不压入底部 zoom-bar / dock 区', () => {
+    const rawArea = { x: 0, y: 0, width: 1212, height: 789 }
+    const stageArea = { x: 0, y: 0, width: 1212, height: 845 }
+    const paddedArea = { x: 130, y: 0, width: 1212 - 260, height: 789 }
+    const imageSize = DEFAULT_NODE_SIZE.image
+    const areaSize = { width: imageSize.width, height: imageSize.height + 8 + 216 + 16 }
+    const existing: ReturnType<typeof box>[] = []
+    for (let i = 0; i < 4; i += 1) {
+      const pos = resolveInsertionPosition('image', { x: 460.56, y: 140 }, existing, 6, paddedArea, imageSize, areaSize, stageArea, rawArea)
+      existing.push(box('image', pos.x, pos.y, imageSize))
+      const cx = pos.x + imageSize.width / 2
+      const cy = pos.y + imageSize.height / 2
+      const seen = cx >= stageArea.x && cx <= stageArea.x + stageArea.width && cy >= stageArea.y && cy <= stageArea.y + stageArea.height
+      if (seen) {
+        expect(pos.y + areaSize.height).toBeLessThanOrEqual(rawArea.y + rawArea.height)
+      }
+    }
   })
 })
