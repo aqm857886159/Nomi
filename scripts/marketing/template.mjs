@@ -42,15 +42,37 @@ function renderHero(content, shared) {
  */
 function renderFilm(content, shared, locale, poster, fileExists) {
   const film = shared.promoFilm[locale]
-  const loop = fileExists(shared.promoLoop) ? `<video class="film-loop" data-film-loop src="${escapeAttr(shared.promoLoop)}" muted loop playsinline preload="none" width="${poster.width}" height="${poster.height}" aria-hidden="true"></video>` : ''
-  const play = film && fileExists(film)
-    ? `<a class="film-play" data-film-play href="${escapeAttr(film)}" aria-label="${escapeAttr(content.hero.play)}"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg></a>`
+  const loopSrc = typeof shared.promoLoop === 'string' ? shared.promoLoop : shared.promoLoop?.[locale]
+  const loop = loopSrc && fileExists(loopSrc)
+    ? `<video class="film-loop" data-film-loop src="${escapeAttr(loopSrc)}" muted loop playsinline preload="none" width="${poster.width}" height="${poster.height}" aria-hidden="true"></video>`
+    : ''
+  const hasFilm = Boolean(film && fileExists(film))
+  const play = hasFilm
+    ? `<a class="film-play" data-film-play href="${escapeAttr(film)}" aria-label="${escapeAttr(content.hero.play)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg><span class="film-play-text">${escapeText(content.hero.play)}</span></a>`
+    : ''
+  const bar = hasFilm
+    ? `<div class="film-bar" data-film-bar><span class="film-bar-meta">${escapeText(content.hero.filmMetaBadge)}</span><a class="film-direct" href="${escapeAttr(film)}">${escapeText(content.hero.filmDirect)}</a></div>`
     : ''
   return `<section class="film-slot" id="film" aria-label="${escapeAttr(content.hero.filmLabel)}">
   <div class="wrap">
-    <div class="film-frame" data-film-frame>${shotImg(poster, content.hero.posterAlt, { eager: true })}${loop}${play}</div>
+    <div class="film-frame" data-film-frame>${shotImg(poster, content.hero.posterAlt, { eager: true })}${loop}${play}</div>${bar}
   </div>
 </section>`
+}
+
+function videoGraph(content, shared, locale, poster, pageUrl) {
+  return {
+    '@type': 'VideoObject',
+    '@id': `${pageUrl}#film-video`,
+    name: content.hero.filmMetaTitle,
+    description: content.hero.filmMetaDesc,
+    thumbnailUrl: `${shared.siteUrl}${poster.src}`,
+    contentUrl: `${shared.siteUrl}${shared.promoFilm[locale]}`,
+    embedUrl: `${pageUrl}#film`,
+    uploadDate: '2026-12-09T00:00:00Z',
+    duration: 'PT1M30S',
+    inLanguage: locale,
+  }
 }
 
 function renderPrice(content, locale) {
@@ -249,18 +271,22 @@ const faqGraph = (faq, canonical) => ({
 function renderPage(locale, runtimeFacts, pageKey) {
   const content = contentByLocale[locale]
   if (!content) throw new Error(`Unknown marketing locale: ${locale}`)
+  const heroPoster = homeShot('poster', locale)
+  // 测试可以传 runtimeFacts.siteFileExists 换掉「看仓库里有没有这个文件」，验证片子到了以后的样子。
+  const fileExists = runtimeFacts.siteFileExists ?? siteFileExists
+  const pageUrl = `${runtimeFacts.siteUrl}${pagePath(pageKey, locale)}`
+  const filmFile = runtimeFacts.promoFilm[locale]
   const page = {
     path: pagePath(pageKey, locale),
     htmlLang: content.htmlLang,
     ogLocale: content.ogLocale,
     meta: pageKey === 'home' ? content.meta : content.quickstart.meta,
     alternates: { 'zh-CN': pagePath(pageKey, 'zh-CN'), en: pagePath(pageKey, 'en') },
-    // 快速上手页上看得见的「常见问题」，原样标成 FAQPage，方便搜索和 AI 按一问一答引用。
-    graph: pageKey === 'quickstart' ? [faqGraph(content.quickstart.faq, `${runtimeFacts.siteUrl}${pagePath(pageKey, locale)}`)] : [],
+    // 快速上手页上看得见的「常见问题」，原样标成 FAQPage；首页宣传片存在时附带 VideoObject 供搜索索引。
+    graph: pageKey === 'quickstart'
+      ? [faqGraph(content.quickstart.faq, pageUrl)]
+      : (filmFile && fileExists(filmFile) ? [videoGraph(content, runtimeFacts, locale, heroPoster, pageUrl)] : []),
   }
-  const heroPoster = homeShot('poster', locale)
-  // 测试可以传 runtimeFacts.siteFileExists 换掉「看仓库里有没有这个文件」，验证片子到了以后的样子。
-  const fileExists = runtimeFacts.siteFileExists ?? siteFileExists
   const main = pageKey === 'home'
     ? [
         renderHero(content, runtimeFacts),

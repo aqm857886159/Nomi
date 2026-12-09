@@ -14,7 +14,7 @@ fs.mkdirSync(shotsDir, { recursive: true })
 // 宣传片位（D-1207-site-style-a）：片子文件进了仓库才有播放键 / 循环底片，没进就只有海报。
 const onDisk = (publicPath) => Boolean(publicPath) && fs.existsSync(path.join(marketingRoot, publicPath))
 const zhFilmOnDisk = onDisk(shared.promoFilm['zh-CN'])
-const loopOnDisk = onDisk(shared.promoLoop)
+const zhLoopOnDisk = onDisk(shared.promoLoop['zh-CN'])
 
 const contentTypes = new Map([
   ['.html', 'text/html; charset=utf-8'],
@@ -175,6 +175,7 @@ async function auditStandardCase(browser, testCase) {
     `${testCase.name}: community and project fallbacks remain usable`,
   )
   const filmOnDisk = testCase.locale === 'zh-CN' ? zhFilmOnDisk : onDisk(shared.promoFilm.en)
+  const loopOnDisk = testCase.locale === 'zh-CN' ? zhLoopOnDisk : onDisk(shared.promoLoop.en)
   assert(
     facts.posterLoaded && facts.filmPlay === filmOnDisk && facts.filmLoop === loopOnDisk,
     `${testCase.name}: film slot shows the poster, and the play control / loop only when their files exist`,
