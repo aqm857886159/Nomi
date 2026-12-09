@@ -382,8 +382,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
         'workbench-timeline__controls',
         'flex min-w-0 flex-1 items-center gap-2 pt-2 pb-2',
         'overflow-x-auto overflow-y-hidden',
-        'scrollbar-thin scrollbar-color-transparent',
-        'hover:scrollbar-color-[color-mix(in_srgb,var(--nomi-ink)_22%,transparent)]',
+        '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
       )} role="toolbar" aria-label={t('timelineEditor.toolbarLabel')} data-timeline-toolbar-row="true">
         <div className="workbench-timeline__clip-tools flex-none">
         <ControlGroup label={t('timelineEditor.toolbar.thisSegment')} tone="clip" disabled={!hasSelection} disabledReason={t('timelineEditor.clipToolsHint')}>

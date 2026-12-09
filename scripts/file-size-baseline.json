@@ -224,8 +224,8 @@
     },
     "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx": {
       "kind": "frozen",
-      "max": 846,
-      "reason": "新口径落地时已超线，冻结，按职责逐步拆 → 856（2026-11-24 Q-smell 味道④：锁紧空闲已瘦身基线） → 846（2026-11-28 SM-3：零松弛按实测收紧）",
+      "max": 842,
+      "reason": "新口径落地时已超线，冻结，按职责逐步拆 → 856（2026-11-24 Q-smell 味道④：锁紧空闲已瘦身基线） → 846（2026-11-28 SM-3：零松弛按实测收紧） → 842（2026-12-09 合并 onRegenerateAnchor 的回退生成分支，零松弛收紧）",
       "topDeclarations": [
         {
           "name": "StoryboardPlanEditor",
