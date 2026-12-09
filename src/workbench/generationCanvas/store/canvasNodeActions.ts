@@ -117,7 +117,7 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
         ? visibleInsertionBounds(categoryId, nextNode, size, area)
         : { area, areaSize: undefined }
       const stageArea = !input.position && input.select !== false ? stageCanvasRect(categoryId) : null
-      nextNode.position = resolveInsertionPosition(input.kind, requested, siblings, 6, bounds.area, size, bounds.areaSize, stageArea)
+      nextNode.position = resolveInsertionPosition(input.kind, requested, siblings, 6, bounds.area, size, bounds.areaSize, stageArea, area)
     }
     if (input.typeId) nextNode.typeId = input.typeId
     if (input.pluginState) nextNode.pluginState = input.pluginState

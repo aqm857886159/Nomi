@@ -198,4 +198,22 @@ describe('resolveInsertionPosition × 渲染占位（2026-10-18：避让不能�
     const seen = cx >= area.x && cx <= area.x + area.width && cy >= area.y && cy <= area.y + area.height
     expect(seen && placed.y + areaSize.height > area.y + area.height).toBe(false)
   })
+
+  it('连点 5 次添加图片节点时，传入未扣外伸的 spiralArea 不会把第 5 张推到屏幕右侧外', () => {
+    const rawArea = { x: 0, y: 0, width: 1228, height: 760 }
+    const stageArea = { x: 0, y: 0, width: 1228, height: 877 }
+    const paddedArea = { x: 78, y: 0, width: 1228 - 156, height: 760 }
+    const imageSize = DEFAULT_NODE_SIZE.image
+    const areaSize = { width: imageSize.width, height: imageSize.height + 14 + 220 + 16 }
+    const existing: ReturnType<typeof box>[] = []
+    for (let i = 0; i < 5; i += 1) {
+      const pos = resolveInsertionPosition('image', { x: 466.64, y: 170 }, existing, 6, paddedArea, imageSize, areaSize, stageArea, rawArea)
+      existing.push(box('image', pos.x, pos.y, imageSize))
+    }
+    for (const placed of existing) {
+      expect(placed.position.x).toBeGreaterThanOrEqual(0)
+      expect(placed.position.x).toBeLessThan(stageArea.width)
+      expect(placed.position.y + imageSize.height).toBeGreaterThan(0)
+    }
+  })
 })

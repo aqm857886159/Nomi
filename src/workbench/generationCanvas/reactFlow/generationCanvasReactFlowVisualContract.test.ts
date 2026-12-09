@@ -113,13 +113,18 @@ describe('resolveMagneticHandleHitWidth · 磁吸命中带不跨卡抢邻卡悬�
   })
 })
 
-describe('resize handle stays above primary-selected card face', () => {
-  it('keeps .react-flow__resize-control above magnetic .generation-canvas-v2-node', () => {
+describe('resize handle stays above primary-selected card face without swallowing inner corner badges', () => {
+  it('keeps .react-flow__resize-control.handle above magnetic .generation-canvas-v2-node while .line stays below', () => {
     const css = readFileSync(fileURLToPath(new URL('./generationCanvasReactFlow.css', import.meta.url)), 'utf8')
-    const resizeMatch = /\.react-flow__resize-control\s*\{[^}]*z-index:\s*(\d+)/.exec(css)
+    const baseMatch = /\.react-flow__resize-control\s*\{[^}]*z-index:\s*(\d+)/.exec(css)
+    const handleMatch = /\.react-flow__resize-control\.handle\s*\{[^}]*z-index:\s*(\d+)/.exec(css)
     const magneticMatch = /\[data-connection-affordance='magnetic'\]\s+\.generation-canvas-v2-node\s*\{[^}]*z-index:\s*(\d+)/.exec(css)
-    expect(resizeMatch, 'resize-control z-index exists').not.toBeNull()
+    expect(baseMatch, 'resize-control base/line z-index exists').not.toBeNull()
+    expect(handleMatch, 'resize-control.handle z-index exists').not.toBeNull()
     expect(magneticMatch, 'magnetic card face z-index exists').not.toBeNull()
-    expect(Number(resizeMatch![1])).toBeGreaterThan(Number(magneticMatch![1]))
+    expect(Number(baseMatch![1])).toBeLessThan(Number(magneticMatch![1]))
+    expect(Number(handleMatch![1])).toBeGreaterThan(Number(magneticMatch![1]))
+    expect(css).toMatch(/\.react-flow__resize-control\.handle\.top\.right\s*\{[^}]*translate:\s*-6%\s+-94%[^}]*transform-origin:\s*6%\s+94%/)
+    expect(css).toMatch(/\.react-flow__resize-control\.handle\.bottom\.right\s*\{[^}]*translate:\s*-6%\s+-6%[^}]*transform-origin:\s*6%\s+6%/)
   })
 })
