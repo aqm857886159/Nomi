@@ -35,9 +35,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
-import { launchNomiApp, repoRoot } from './_launchApp.mjs'
+import { launchNomiApp, repoRoot, seedSavedFixtureCredentials } from './_launchApp.mjs'
 import { addCanvasNodeFromRail } from './_canvasRail.mjs'
-import { findConnectionStartPoint } from './_canvasHit.mjs'
+import { findCanvasBlankPoint, findConnectionStartPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { clickOrFail, expect, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { canvasAddBar, canvasFitViewButton, switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
@@ -174,16 +174,22 @@ const readCanvas = () =>
     return value?.payload?.generationCanvas ?? null
   }, projectId)
 
-const { app, win } = await launchNomiApp({
+const launchOptions = {
   name: 'video-depth-real-task',
   userDataDir,
   settingsDir,
   projectsDir,
   capabilityDir,
+  syntheticCredentialStorage: true,
   timeout: 300_000,
   settleMs: 1200,
   args: ['--no-proxy-server'],
   env: { NOMI_DISABLE_AUTO_UPDATE: '1' },
+}
+await seedSavedFixtureCredentials(launchOptions, ['apimart'])
+const { app, win } = await launchNomiApp({
+  ...launchOptions,
+  env: { ...launchOptions.env, NOMI_WALK_ALLOW_ORIGINS: '*.huggingface.co,*.hf.co' },
 })
 win.setDefaultTimeout(30_000)
 win.on('pageerror', (error) => console.log(`[renderer:pageerror] ${error.message}`))
@@ -398,11 +404,18 @@ try {
   )
   check(Boolean(videoNodeId), '下游视频模型节点建出来了', String(videoNodeId))
 
-  // 新建那张卡会把视口推走：2026-09-07 实测这一步的固定坐标点击落到了视口外，
-  // Playwright 报「<html> intercepts pointer events」——那是「这个点上什么都没有」，
-  // 不是「有东西挡住了」。所以先「适应视图」把三张卡都收回可视区，再量坐标。
+  // 新建那张卡会把视口推走并保持选中、展开底部 composer，可能挡住左下角「适应视图」按钮；
+  // 先点画布空白处取消选中以收起 composer，再「适应视图」把三张卡都收回可视区。
+  const blank = await findCanvasBlankPoint(win, { inset: 60 })
+  if (blank) {
+    await win.mouse.click(blank.x, blank.y)
+    await win.locator('[data-reference-scroll="true"]').waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {})
+  }
   const fitView = canvasFitViewButton(win)
-  if (await fitView.count()) await fitView.click()
+  if (await fitView.count()) {
+    await fitView.click()
+    await waitForCanvasViewportSettled(win)
+  }
   await win.waitForTimeout(900)
   await derivedCard.click({ position: { x: 36, y: 16 } })
   await win.waitForTimeout(500)
