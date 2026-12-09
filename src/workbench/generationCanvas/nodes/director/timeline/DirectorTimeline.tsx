@@ -293,7 +293,10 @@ export function DirectorTimeline({
               // 轨道名一列自己不滚（overflow-hidden，由片段区带着走）：在这一列上滚滚轮，交给片段区滚；⌘ / Ctrl + 滚轮是片段区的缩放，这里不接
               if (event.ctrlKey || event.metaKey) return
               const lanes = viewport.containerRef.current
-              if (lanes) lanes.scrollTop += event.deltaY
+              if (!lanes) return
+              lanes.scrollTop += event.deltaY
+              // Sync immediately in addition to lanes' onScroll so both columns move in the same turn without waiting a frame.
+              if (trackListRef.current) trackListRef.current.scrollTop = lanes.scrollTop
             }}
           >
             <TrackListHeader trackCount={tracks.length} />
