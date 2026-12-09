@@ -31,7 +31,7 @@ import { catalogAvailabilityFor } from '../capabilityCore/modelSpecRead'
 import type { ProjectSurfaceSession } from '../capabilityCore/canvasReadSurfaceRegistry'
 import { parseLaneCommand } from './laneCommandCodec'
 import { readSkillRecords, isSkillSelectableInWorkbench } from '../skills/skillStore'
-import { createDesktopLaneTasks } from './laneDesktopTasks'
+import { createDesktopLaneTasks, extractCreatedTaskRunId } from './laneDesktopTasks'
 import { createDesktopLaneSpend } from './laneDesktopSpend'
 import { createDesktopLaneAttachments } from './laneDesktopAttachments'
 import { readLaneDeclaredDefaults } from './laneDesktopModelDefaults'
@@ -180,9 +180,8 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
         // 选的那一档」，切完下一次调用就该照它走，而不是等下一条消息把快照带进来。
         approvalPolicy: () => composer.approvalPolicy,
         onTaskCreated: async (call, result) => {
-          if (!workspace || !result || typeof result !== 'object') return
-          const value = result as Record<string, unknown>
-          const runId = typeof value.runId === 'string' ? value.runId : typeof value.operationId === 'string' ? value.operationId : undefined
+          if (!workspace) return
+          const runId = extractCreatedTaskRunId(result)
           if (!runId || !tasks.resolve(runId)) return
           await workspace.appendTaskNote({ productionRunId: runId, operationId: call.toolCallId })
         },

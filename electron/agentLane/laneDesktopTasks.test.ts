@@ -11,7 +11,7 @@ vi.mock('../productionRun/productionRunRuntime', () => ({
   getProductionRunService: () => ({ readFull: domain.readFull, readArtifactProjection: domain.readArtifactProjection }),
   subscribeProductionRunChanges: (listener: (run: ProductionRun) => void) => { domain.listener = listener; return domain.unsubscribe },
 }))
-import { createDesktopLaneTasks } from './laneDesktopTasks'
+import { createDesktopLaneTasks, extractCreatedTaskRunId } from './laneDesktopTasks'
 
 const run = (changes: Partial<ProductionRun> = {}): ProductionRun => ({
   projectId: 'project-a', runId: 'run-a', status: 'running',
@@ -132,5 +132,12 @@ describe('lane task cards follow the ProductionRun owner', () => {
     expect(refresh).not.toHaveBeenCalled()
     expect(tasks.resolve('run-a')).toBeUndefined()
     tasks.dispose()
+  })
+
+  it('extracts runId from direct and nested operation.operationId results', () => {
+    expect(extractCreatedTaskRunId({ runId: 'run-direct' })).toBe('run-direct')
+    expect(extractCreatedTaskRunId({ operationId: 'op-direct' })).toBe('op-direct')
+    expect(extractCreatedTaskRunId({ operation: { operationId: 'op-nested' } })).toBe('op-nested')
+    expect(extractCreatedTaskRunId(null)).toBeUndefined()
   })
 })

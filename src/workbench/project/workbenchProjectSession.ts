@@ -68,9 +68,14 @@ export async function replayCanvasEventTailAndSealGenesis(
   sealGenesis(lastSeq, { nodes: post.nodes, edges: post.edges, groups: post.groups })
 }
 
+export type WorkbenchProjectSaveOptions = {
+  previousRecord?: WorkbenchProjectRecordV1 | null
+}
+
 export type WorkbenchProjectSaveFn = (
   projectId: string,
   payload: WorkbenchProjectPayload,
+  options?: WorkbenchProjectSaveOptions,
 ) => Promise<WorkbenchProjectRecordV1>
 
 type ActiveWorkbenchProjectSaveTarget = {
@@ -177,6 +182,7 @@ type QueuedWorkbenchProjectSave = {
   cursor: ReturnType<typeof captureCanvasEventCursor>
   projectId: string
   payload: WorkbenchProjectPayload
+  previousRecord?: WorkbenchProjectRecordV1 | null
 }
 
 const PROJECT_SAVE_DEBOUNCE_MS = 700
@@ -210,8 +216,14 @@ function createProjectSaveQueue(input: {
         pending = null
         try {
           const cursor = next.cursor()
-          next.payload.generationCanvasLastSeq = typeof cursor === 'number' ? cursor : await cursor
-          const saved = await input.saveProject(next.projectId, next.payload)
+          if (typeof cursor === 'number') {
+            next.payload.generationCanvasLastSeq = cursor
+          } else if (next.previousRecord === undefined) {
+            next.payload.generationCanvasLastSeq = await cursor
+          }
+          const saved = next.previousRecord !== undefined
+            ? await input.saveProject(next.projectId, next.payload, { previousRecord: next.previousRecord })
+            : await input.saveProject(next.projectId, next.payload)
           input.receipt.savedRecord = saved
           failed = false
           if (input.isActive()) input.onSaved(saved)
@@ -257,8 +269,9 @@ export function subscribeWorkbenchProjectPersistence(options: WorkbenchProjectPe
   let ownedSave: QueuedWorkbenchProjectSave | null = null
   const ownsRuntime = () => !options.isHydrating() && options.canPersist()
   const { baseline } = options
+  const receipt = baseline ?? { savedRecord: null }
   const saveQueue = createProjectSaveQueue({
-    receipt: baseline ?? { savedRecord: null },
+    receipt,
     saveProject: options.saveProject,
     onSaved: options.onSaved,
     onSaveError: options.onSaveError,
@@ -289,8 +302,21 @@ export function subscribeWorkbenchProjectPersistence(options: WorkbenchProjectPe
     saveQueue.enqueue(ownedSave)
   }
   const flushPendingSave = () => {
-    if (!saveScheduled || disposed) return
-    void flushSave()
+    if (!saveScheduled || disposed || !ownedSave) return
+    if (saveTimer) {
+      clearTimeout(saveTimer)
+      saveTimer = null
+    }
+    saveScheduled = false
+    const previousRecord = receipt.savedRecord ?? null
+    // 页面卸载/重载（pagehide/beforeunload）不会等 microtask 回来再发 IPC：
+    // 已知上一版记录时跳过异步读盘预检，在事件同步栈内直接发出 save IPC。
+    if (saveQueue.hasPending()) {
+      const cursor = ownedSave.cursor()
+      if (typeof cursor === 'number') ownedSave.payload.generationCanvasLastSeq = cursor
+      void options.saveProject(ownedSave.projectId, ownedSave.payload, { previousRecord }).catch(() => {})
+    }
+    saveQueue.enqueue({ ...ownedSave, previousRecord })
   }
   const saveIfReady = () => {
     // The restored stores can receive edits while React is still opening the Agent lane.

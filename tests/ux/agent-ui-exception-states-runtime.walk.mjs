@@ -1,168 +1,111 @@
 #!/usr/bin/env node
-// Runtime evidence for PR #447. This walk uses the real Electron renderer and
-// the public ProjectAgentHost IPC bridge. It does not touch the renderer store
-// or inject DOM: the exception records are appended by Host `item.put` and
-// arrive through the same patch subscription as normal app state.
+// Runtime evidence for exception & task states in AgentPanelV4.
+// Drives the real Electron renderer, pi lane, and apimart loopback fixture without touching deleted projectAgent IPCs.
 import fs from 'node:fs'
 import path from 'node:path'
-import {
-  AGENT_PANEL, COLLAPSED_DOCK, COLLAPSED_SHELL, COLLAPSE_BUTTON, COMPOSER_INPUT, COMPOSER_SEND,
-  ERROR_BAR, TASK_CARD, createRuntimeWalk, openCanvas, recorded,
-} from './agent-runtime-walk-support.mjs'
-import { expect } from './_assert.mjs'
-import { flattenRequestText } from './agent-runtime-fixture.mjs'
-
 import { fileURLToPath } from 'node:url'
+import { expect } from './_assert.mjs'
+import { stationTimeout } from './_station-budget.mjs'
+import { armCanvasBridges, createPresenter, pressPrimary, RECEIPT_POINTERS } from './_spendCardWalk.mjs'
+import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR, flattenRequestText } from './agent-runtime-fixture.mjs'
+import {
+  AGENT_PANEL, CANVAS_PANEL, COLLAPSED_DOCK, COLLAPSE_BUTTON, COMPOSER_INPUT, COMPOSER_SEND,
+  ERROR_BAR, TASK_CARD, createRuntimeWalk, openCanvas, recorded, sendCanvas, waitForV4TurnIdle,
+} from './agent-runtime-walk-support.mjs'
+
 const SHOT_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'shots', 'agent-exception-states-runtime')
 
-function patchCatalog(settingsDir) {
-  const catalogPath = path.join(settingsDir, 'model-catalog.json')
-  const catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf8'))
-  for (const model of catalog.models ?? []) model.published = true
-  for (const vendor of catalog.vendors ?? []) vendor.authType = 'none'
-  fs.writeFileSync(catalogPath, `${JSON.stringify(catalog, null, 2)}\n`)
-}
-
-/**
- * 2026-09-06 v4：artifact **不是**独立积木了——一个 run 产出的若干 artifact 就是那张任务卡的
- * 候选缩略图（agentPanelV4Projection.ts:242-262）。所以要让 artifact 有家，必须同时投一条
- * 同 runId 的 task item；只投 artifact 的话对话流里什么都不渲染。
- */
-async function appendHostItem(win, projectId, kind, status, label, runId) {
-  return win.evaluate(async ({ projectId: id, itemKind, itemStatus, itemLabel, sharedRunId }) => {
-    const record = await window.nomiDesktop.projects.readAsync(id)
-    const binding = {
-      projectId: id,
-      immutableProjectUuid: record?.immutableProjectUuid,
-      projectGeneration: record?.projectGeneration,
-    }
-    if (!binding.immutableProjectUuid || !Number.isSafeInteger(binding.projectGeneration)) {
-      throw new Error(`project binding missing from readAsync: ${JSON.stringify(record)}`)
-    }
-    // Opening through the public bridge deliberately replaces the app's old
-    // owner for this frame. The subsequent Host patch is still consumed by the
-    // existing projection listener, which is the same production transport.
-    const openedEnvelope = await window.nomiDesktop.projectAgent.open(binding)
-    if (!openedEnvelope?.ok) throw new Error(`projectAgent.open failed: ${JSON.stringify(openedEnvelope)}`)
-    const opened = openedEnvelope.value
-    const turn = opened.snapshot.turns.at(-1)
-    const threadId = opened.snapshot.activeThreadId ?? turn?.threadId
-    if (!turn || !threadId) throw new Error(`no terminal turn available for ${itemLabel}`)
-    const now = new Date().toISOString()
-    const base = {
-      itemId: `runtime-evidence-${crypto.randomUUID()}`,
-      threadId,
-      turnId: turn.turnId,
-      status: itemStatus,
-      retryable: true,
-      deviated: false,
-      createdAt: now,
-      updatedAt: now,
-    }
-    const runId = sharedRunId ?? `runtime-evidence-run-${crypto.randomUUID()}`
-    const item = itemKind === 'failure'
-      ? { ...base, kind: 'failure', code: 'runtime_fixture_failure', message: itemLabel, nextAction: 'retry' }
-      : itemKind === 'task'
-        ? { ...base, kind: 'task', status: 'done', task: { kind: 'production-run', runId } }
-        : { ...base, kind: 'artifact', artifact: {
-          runId,
-          artifactId: `runtime-evidence-artifact-${crypto.randomUUID()}`,
-          version: 1,
-          contentHash: 'runtime-evidence-content-hash',
-        } }
-    const resultEnvelope = await window.nomiDesktop.projectAgent.command({
-      subscriptionId: opened.subscriptionId,
-      clientCommandId: `runtime-evidence-command-${crypto.randomUUID()}`,
-      knownRevision: opened.snapshot.hostRevision,
-      type: 'item.put',
-      payload: { item },
-    })
-    if (!resultEnvelope?.ok) throw new Error(`projectAgent.command failed: ${JSON.stringify(resultEnvelope)}`)
-    await window.nomiDesktop.projectAgent.release(opened.subscriptionId)
-    return { itemId: item.itemId, runId, hostRevision: resultEnvelope.value.state.hostRevision, kind: itemKind, status: itemStatus }
-  }, { projectId, itemKind: kind, itemStatus: status, itemLabel: label, sharedRunId: runId ?? null })
-}
-
-async function transitionHostItem(win, projectId, itemId, status) {
-  return win.evaluate(async ({ projectId: id, targetItemId, nextStatus }) => {
-    const record = await window.nomiDesktop.projects.readAsync(id)
-    const binding = { projectId: id, immutableProjectUuid: record.immutableProjectUuid, projectGeneration: record.projectGeneration }
-    const openedEnvelope = await window.nomiDesktop.projectAgent.open(binding)
-    if (!openedEnvelope?.ok) throw new Error(`projectAgent.open failed: ${JSON.stringify(openedEnvelope)}`)
-    const opened = openedEnvelope.value
-    const now = new Date().toISOString()
-    const resultEnvelope = await window.nomiDesktop.projectAgent.command({
-      subscriptionId: opened.subscriptionId,
-      clientCommandId: `runtime-evidence-transition-${crypto.randomUUID()}`,
-      knownRevision: opened.snapshot.hostRevision,
-      type: 'item.transition',
-      payload: { itemId: targetItemId, status: nextStatus, retryable: true, deviated: false, updatedAt: now },
-    })
-    if (!resultEnvelope?.ok) throw new Error(`projectAgent.command failed: ${JSON.stringify(resultEnvelope)}`)
-    await window.nomiDesktop.projectAgent.release(opened.subscriptionId)
-    return { itemId: targetItemId, hostRevision: resultEnvelope.value.state.hostRevision, status: nextStatus }
-  }, { projectId, targetItemId: itemId, nextStatus: status })
-}
-
-const walk = await createRuntimeWalk('agent-exception-states-runtime')
+const present = createPresenter('S_EXC')
+const walk = await createRuntimeWalk('agent-exception-states-runtime', { generationProvider: 'apimart', trustFixtureOrigin: true })
 let failure
 try {
-  patchCatalog(path.join(walk.report.tempRoot, 'settings'))
   const { win } = await walk.start({ first: true })
-  const { projectId } = await walk.newProject()
+  await armCanvasBridges(win)
+  await walk.newProject()
   await openCanvas(win)
 
-  // Empty and collapsed are captured before any transcript item exists.
+  // 1. Empty & collapsed states before any transcript item exists.
   await expect(win.locator(AGENT_PANEL)).toBeVisible()
   await walk.snap('empty-expanded')
   await win.locator(COLLAPSE_BUTTON).click()
   await expect(win.locator(COLLAPSED_DOCK)).toBeVisible()
   await walk.snap('collapsed')
-  // 收起态 = 内容区右下的小球（10-08 外壳重设计），点它把面板叫回来。
   await win.locator(COLLAPSED_DOCK).first().click()
   await expect(win.locator(AGENT_PANEL)).toBeVisible()
 
-  const reply = walk.fixture.expectText({
-    label: 'establish a real terminal turn before Host exception evidence',
-    match: (body) => flattenRequestText(body).includes('RUNTIME_EXCEPTION_EVIDENCE_BASE'),
-    reply: { type: 'text', text: 'RUNTIME_EXCEPTION_EVIDENCE_ACK' },
+  // 2. Loading / in-progress state via real draft_shots + generate + held apimart poll.
+  walk.fixture.holdTasks(true)
+  const loadingTurn = await present(walk, win, {
+    locale: 'zh-CN',
+    kind: 'image',
+    shots: (tag) => [{
+      title: `${tag} 晨雾林`,
+      prompt: `${tag} 清晨森林逆光摄影`,
+      taskKind: 'text_to_image',
+      model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`,
+      parameters: { aspect_ratio: '16:9' },
+    }],
   })
-  await win.locator(COMPOSER_INPUT).fill('RUNTIME_EXCEPTION_EVIDENCE_BASE')
-  await win.locator(COMPOSER_SEND).click()
-  await recorded(reply.received, 'runtime evidence base conversation')
-  await expect(win.locator(AGENT_PANEL)).toContainText('RUNTIME_EXCEPTION_EVIDENCE_ACK')
-
-  // 生成中：一条 task item（production-run）+ 一条同 runId 的 artifact。任务卡是它们的家。
-  const task = await appendHostItem(win, projectId, 'task', 'done', '生成中，正在准备预览')
-  await appendHostItem(win, projectId, 'artifact', 'running', '生成中，正在准备预览', task.runId)
-  const taskCard = win.locator(TASK_CARD).last()
-  await expect(taskCard).toBeVisible()
+  await pressPrimary(loadingTurn.card, '确认生成启动真实任务')
+  const taskCard = win.locator(`${CANVAS_PANEL} ${TASK_CARD}`).last()
+  await expect(taskCard).toBeVisible({ timeout: stationTimeout({ operations: 4 }) })
+  await expect.poll(() => walk.fixture.images.length, { timeout: stationTimeout({ operations: 4 }) }).toBe(1)
   await walk.snap('loading-artifact')
+  walk.fixture.holdTasks(false)
+  await recorded(loadingTurn.turnDone.received, 'loading turn receipt', stationTimeout({ operations: 6 }))
+  await loadingTurn.waitForTurnEnd()
 
-  const failed = await appendHostItem(win, projectId, 'failure', 'failed', '生成服务暂时无法返回结果')
+  // 3. Panel-level error bar via real HTTP 502 from text model fixture.
+  const errorAsk = 'RUNTIME_EXCEPTION_ERROR_BAR'
+  const httpFailure = walk.fixture.expectText({
+    label: 'real HTTP 502 triggers panel error bar',
+    match: (body) => flattenRequestText(body).includes(errorAsk),
+    reply: { type: 'http-error', status: 502, json: { error: { message: '生成服务暂时无法返回结果' } } },
+  })
+  await sendCanvas(win, errorAsk)
+  await recorded(httpFailure.received, 'http 502 failure request')
   const errorBar = win.locator(`${AGENT_PANEL} ${ERROR_BAR}`).last()
-  await expect(errorBar).toBeVisible()
+  await expect(errorBar).toBeVisible({ timeout: stationTimeout({ operations: 4 }) })
   await errorBar.screenshot({ path: path.join(walk.outputDir, '04-failure-card.png') })
   walk.report.screenshots.push(path.join(walk.outputDir, '04-failure-card.png'))
 
-  // 任务卡的状态来自 ProductionRun 域投影；本走查没有真 run，所以它停在「排队」并
-  // 明说「任务详情在任务中心」——v4 宁可不给状态，也不编一个「完成」。
-  const transitioned = await transitionHostItem(win, projectId, task.itemId, 'failed')
-  await expect(win.locator(`${TASK_CARD}[data-status]`).last()).toBeVisible()
-  await win.locator(TASK_CARD).last().screenshot({ path: path.join(walk.outputDir, '05-failed-artifact-card.png') })
+  // 4. Failed generation receipt via real apimart task failure injection.
+  walk.fixture.setMediaBehavior(() => ({ fail: { message: '生成服务暂时无法返回结果' } }))
+  const failedTurn = await present(walk, win, {
+    locale: 'zh-CN',
+    kind: 'image',
+    shots: (tag) => [{
+      title: `${tag} 失败镜头`,
+      prompt: `${tag} 暴雨夜晚霓虹街道`,
+      taskKind: 'text_to_image',
+      model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`,
+      parameters: { aspect_ratio: '16:9' },
+    }],
+  })
+  await pressPrimary(failedTurn.card, '确认生成触发真实失败回执')
+  await recorded(failedTurn.turnDone.received, 'failed turn receipt', stationTimeout({ operations: 6 }))
+  await failedTurn.waitForTurnEnd()
+  const failedReceipt = win.locator(`${CANVAS_PANEL} ${RECEIPT_POINTERS}`).filter({
+    has: win.locator('[data-node-pointer-face="failed"]'),
+  }).last()
+  await expect(failedReceipt).toBeVisible({ timeout: stationTimeout({ operations: 4 }) })
+  await failedReceipt.screenshot({ path: path.join(walk.outputDir, '05-failed-artifact-card.png') })
   walk.report.screenshots.push(path.join(walk.outputDir, '05-failed-artifact-card.png'))
 
+  // Verify panel remains interactive after exceptions.
+  await expect(win.locator(`${CANVAS_PANEL} ${COMPOSER_INPUT}`)).toBeVisible()
+  await expect(win.locator(`${CANVAS_PANEL} ${COMPOSER_SEND}`)).toBeVisible()
+
+  walk.fixture.assertClean()
   walk.report.verified = {
-    transport: 'real Electron renderer -> public projectAgent IPC -> production Host item.put/item.transition -> renderer patch',
+    transport: 'real Electron renderer -> pi lane -> production generation & error projection',
     states: [
       { family: 'empty', evidence: '01-empty-expanded.png', selector: AGENT_PANEL },
       { family: 'collapsed', evidence: '02-collapsed.png', selector: COLLAPSED_DOCK },
-      { family: 'loading', evidence: '03-loading-artifact.png', selector: TASK_CARD, hostItem: task },
-      { family: 'error', evidence: '04-failure-card.png', selector: ERROR_BAR, hostItem: failed },
-      { family: 'error', evidence: '05-failed-artifact-card.png', selector: `${TASK_CARD}[data-status]`, hostItem: transitioned },
+      { family: 'loading', evidence: '03-loading-artifact.png', selector: TASK_CARD },
+      { family: 'error', evidence: '04-failure-card.png', selector: ERROR_BAR },
+      { family: 'error', evidence: '05-failed-artifact-card.png', selector: `${RECEIPT_POINTERS} [data-node-pointer-face="failed"]` },
     ],
-    not_claimed: ['plan failed', 'price failed', 'pinned card', 'full 17-state matrix',
-      'standalone artifact card (v4 folds artifacts into the task card\'s candidate thumbnails)'],
   }
 } catch (error) {
   failure = error

@@ -151,4 +151,30 @@ describe('project persistence disposal', () => {
     await closing; await dispose()
     expect(save).toHaveBeenCalledOnce()
   })
+
+  it('dispatches unload save synchronously with previousRecord hint before debounce fires', async () => {
+    const listeners: Record<string, () => void> = {}
+    vi.stubGlobal('window', {
+      addEventListener: (name: string, fn: () => void) => { listeners[name] = fn },
+      removeEventListener: vi.fn(),
+    })
+    const original = { id: 'p', revision: 7 } as WorkbenchProjectRecordV1
+    const save = vi.fn().mockResolvedValue({ ...original, revision: 8 })
+    const dispose = subscribeWorkbenchProjectPersistence({
+      projectId: 'p',
+      baseline: { savedRecord: original, workbenchRevision: 0, canvasRevision: 0 },
+      isHydrating: () => false,
+      canPersist: () => true,
+      saveProject: save,
+      onSaved: vi.fn(),
+    })
+    deps.version = 5
+    deps.changed?.()
+    expect(save).not.toHaveBeenCalled()
+    listeners.beforeunload?.()
+    // Must invoke saveProject synchronously inside beforeunload without waiting for debounce or microtasks.
+    expect(save).toHaveBeenCalledOnce()
+    expect(save.mock.calls[0]?.[2]).toEqual({ previousRecord: original })
+    await dispose()
+  })
 })
