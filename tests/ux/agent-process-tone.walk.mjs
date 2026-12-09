@@ -90,7 +90,7 @@ try {
   // Independent entry: ungrouped expandable failure receipt body ([data-v4-markdown]).
   await win.locator(DOCUMENT).fill('# 核对标题\n\n**重点**\n\n```js\nconst scene = "山"\n```')
   const formatAsk = '请再核对文稿并记录一次未命中修改'
-  const formatRead = walk.fixture.expectText({ label: 'formatted ungrouped failure receipt', match: body => flattenRequestText(body).includes(formatAsk) && !hasToolResult(body, 'tone-format'), reply: { type: 'tool', id: 'tone-format', name: 'write_script', args: { where: 'replace', target: '未命中段落', content: 'y' } } })
+  const formatRead = walk.fixture.expectText({ label: 'formatted ungrouped failure receipt', match: body => flattenRequestText(body).includes(formatAsk) && !hasToolResult(body, 'tone-format'), reply: { type: 'tool', id: 'tone-format', name: 'write_script', args: { where: 'replace', content: 'y' } } })
   const formatDone = walk.fixture.expectText({ label: 'format answer', match: body => hasToolResult(body, 'tone-format'), reply: { type: 'text', text: '格式核对完成。' } })
   await sendCreation(win, formatAsk)
   await recorded(formatRead.received, 'formatted document read')
