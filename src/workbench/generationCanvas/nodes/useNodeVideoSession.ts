@@ -9,6 +9,8 @@ export type Session = {
   setEditing: (editing: boolean) => void
   selection: React.MutableRefObject<VideoSelection | null>
   positioned: React.MutableRefObject<boolean>
+  userTouched: React.MutableRefObject<boolean>
+  parkedTime: React.MutableRefObject<number | null>
   seek: (seconds: number) => void
   writable: boolean
   busy: boolean

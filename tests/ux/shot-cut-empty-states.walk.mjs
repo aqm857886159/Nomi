@@ -17,6 +17,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { launchNomiApp, closeNomiApp } from './_launchApp.mjs'
 import { clickOrFail, expectAbsent, expectCount, expectText, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
+import { waitForCanvasViewportSettled } from './_canvasHit.mjs'
+import { canvasFitView } from './_shell.mjs'
 
 const require = createRequire(import.meta.url)
 const ffmpegPath = require('@ffmpeg-installer/ffmpeg').path
@@ -106,9 +108,11 @@ async function openCanvas() {
 
 /** 打开某个视频节点的「按镜头拆」，等到检测结束（面板不再显示「正在找画面切点」）。 */
 async function openShotCutPanel(nodeId) {
-  // 先取消上一个节点的选中：选中态会展开出模式条，盖住别的节点的点击点。
+  // 先取消上一个节点的选中：选中态会展开出模式条，盖住别的节点的点击点；并适应视图确保上方的节点不被选区平移推出视口。
   await win.keyboard.press('Escape').catch(() => {})
   await win.locator('.workbench-generation__canvas').click({ position: { x: 12, y: 12 } }).catch(() => {})
+  await canvasFitView(win, `适应视图以选中 ${nodeId}`)
+  await waitForCanvasViewportSettled(win)
   const node = win.locator(`[data-node-id="${nodeId}"]`)
   await node.scrollIntoViewIfNeeded().catch(() => {})
   await node.click({ position: { x: 30, y: 30 } })
