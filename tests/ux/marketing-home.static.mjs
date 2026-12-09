@@ -308,13 +308,18 @@ for (const entry of readmeLocales) {
   const { file, label, downloadHeading, communityHeading, content } = entry
   expect(content.includes('xattr -dr com.apple.quarantine "/Applications/Nomi.app"'), `${label} damaged-app recovery uses the scoped quarantine command`)
   expect(!content.includes('spctl --master-disable'), `${label} never disables Gatekeeper globally`)
-  // README 链仓库里同一个片子文件：合并即可看，不依赖官网部署。
-  expect(content.includes('https://github.com/aqm857886159/Nomi/blob/main/marketing/assets/video/nomi-0.22-film.mp4'), `${label} links the 0.22 film hosted in this repository`)
+  const isZhReadme = file === 'README.zh-CN.md'
+  const expectedPlayerUrl = isZhReadme ? 'https://nomiaqm.com/?film=1#film' : 'https://nomiaqm.com/en/?film=1#film'
+  const expectedMp4Url = isZhReadme ? 'https://nomiaqm.com/assets/video/nomi-promo-zh.mp4' : 'https://nomiaqm.com/assets/video/nomi-promo-en.mp4'
+  expect(content.includes(expectedPlayerUrl), `${label} links the 90s film player at ${expectedPlayerUrl}`)
+  expect(content.includes(expectedMp4Url), `${label} links the 90s promo MP4 at ${expectedMp4Url}`)
+  expect(!content.includes('nomi-0.22-film') && !content.includes('promo-0.22'), `${label} drops retired 0.22 promo assets and links`)
+  for (const slogan of retiredSlogans) expect(!content.includes(slogan), `${label} avoids retired slogan: ${slogan}`)
   for (const installer of ['Nomi-windows-setup.exe', 'Nomi-mac-arm64.dmg', 'Nomi-mac-intel.dmg']) {
     expect(content.includes(`/releases/latest/download/${installer}`), `${label} keeps direct link for ${installer}`)
   }
   expect(content.includes('business_inquiry.yml'), `${label} keeps business inquiry link`)
-  for (const image of content.matchAll(/(?:src|srcset)="(marketing\/assets\/[^"]+)"|\]\((marketing\/assets\/[^)]+)\)/g)) {
+  for (const image of content.matchAll(/(?:src|srcset)="((?:marketing\/assets|docs\/assets\/readme|docs\/media)\/[^"]+)"|\]\(((?:marketing\/assets|docs\/assets\/readme|docs\/media)\/[^)]+)\)/g)) {
     const relative = image[1] ?? image[2]
     expect(fs.existsSync(path.join(root, relative)), `${label} image ${relative} exists`)
   }

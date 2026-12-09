@@ -14,10 +14,14 @@
 <p align="center">
   <a href="#download"><b>Download</b></a> ·
   <a href="https://nomiaqm.com/en/">Website</a> ·
+  <a href="https://nomiaqm.com/en/features">Features</a> ·
+  <a href="https://nomiaqm.com/en/models">Models</a> ·
+  <a href="https://nomiaqm.com/en/pricing">Pricing</a> ·
+  <a href="https://nomiaqm.com/en/faq">FAQ</a> ·
   <a href="https://nomiaqm.com/en/quickstart">Quick start</a> ·
-  <a href="https://github.com/aqm857886159/Nomi/releases/latest">Releases</a> ·
+  <a href="https://nomiaqm.com/en/docs">Docs</a> ·
+  <a href="https://github.com/aqm857886159/Nomi/releases">Release Notes</a> ·
   <a href="https://atomgit.com/aqm857886159/Nomi">AtomGit mirror</a> ·
-  <a href="docs/integrate-with-your-agent-en.md">Let your AI connect it</a> ·
   <a href="#community">Community</a>
   <br />
   <a href="README.zh-CN.md">简体中文</a> ·
@@ -37,20 +41,22 @@
 </p>
 
 <p align="center">
-  <a href="https://nomiaqm.com/en/"><b>▶ Watch the 90-second film</b></a> ·
-  <a href="https://github.com/aqm857886159/Nomi/blob/main/marketing/assets/video/nomi-0.22-film.mp4">0.22 film (MP4)</a>
+  <a href="https://nomiaqm.com/en/?film=1#film"><b>▶ Watch 90s full film (01:30 · with sound)</b></a> ·
+  <a href="https://nomiaqm.com/assets/video/nomi-promo-en.mp4">Direct MP4</a> ·
+  <a href="https://nomiaqm.com/?film=1#film">中文版宣传片</a> (<a href="https://nomiaqm.com/assets/video/nomi-promo-zh.mp4">MP4</a>)
 </p>
 
 ## At a glance
 
-- **What it is:** a desktop AI video canvas. Split a story into shots, generate keyframes and video per shot, then lay them on a real timeline and export MP4.
-- **Price:** Nomi itself is free: no Nomi account and no subscription fee. Money goes only to the model channel you connect.
-- **Connect:** built-in APIMart, any OpenAI-compatible endpoint or relay, and local or cloud ComfyUI.
-- **Agents:** a built-in MCP server lets Claude Code, Codex or Cursor drive Nomi.
+- **What it is:** a pro-grade desktop AI video canvas. Split a story into shots, generate keyframes and video per shot, arrange them on a real timeline, and export MP4.
+- **Price:** Nomi itself is free: no Nomi account and no subscription fee. Connect your own API key (BYOK) or pay-as-you-go account (such as built-in APIMart), preview an estimated cost before clicking Generate, and pay only the model channel you choose.
+- **Connect:** built-in APIMart, Kie.ai, Volcano Engine, ModelScope, RunningHub, any OpenAI-compatible endpoint or relay, and one-click local or cloud ComfyUI workflow import.
+- **Agents:** built-in Agent orchestration in the canvas plus an MCP server that lets Claude Code, Codex, or Cursor drive Nomi.
 - **Local-first:** a project is a plain folder on your disk; keys are stored encrypted on your machine.
 - **Platforms:** macOS (Apple Silicon and Intel) and Windows.
 - **License:** AGPL-3.0-only since 2026-08-01. Releases up to v0.18.1 were published under Apache-2.0 and keep that license.
 - **Name:** this Nomi is an AI video app. It is unrelated to the Nomi AI companion chatbot at nomi.ai.
+- **Explore nomiaqm.com:** [Features](https://nomiaqm.com/en/features) · [Models](https://nomiaqm.com/en/models) · [Prompts](https://nomiaqm.com/en/prompts) · [Skills](https://nomiaqm.com/en/skills) · [Pricing](https://nomiaqm.com/en/pricing) · [FAQ](https://nomiaqm.com/en/faq) · [Quick start](https://nomiaqm.com/en/quickstart) · [Docs](https://nomiaqm.com/en/docs) · [Release Notes](https://github.com/aqm857886159/Nomi/releases) ([v0.25.0](docs/release-notes/v0.25.0.md) · [Changelog](CHANGELOG.md))
 
 ## Download
 
@@ -93,7 +99,7 @@ The installer has no Authenticode signature. In the SmartScreen prompt, choose *
 
 > **Disclosure:** the APIMart link carries a referral code. You always pay providers directly with your own key. Nomi never proxies or resells inference, and every provider can be swapped for your own endpoint.
 
-More: [quick start](https://nomiaqm.com/en/quickstart) · [connect your first model (English)](docs/guide/model-connection-en.md) · [user guide](docs/user-guide.md) · [providers](docs/provider-integration.md) · [CLI + MCP](docs/guide/capability-core-cli-mcp.md)
+More: [quick start](https://nomiaqm.com/en/quickstart) · [features](https://nomiaqm.com/en/features) · [models](https://nomiaqm.com/en/models) · [prompts](https://nomiaqm.com/en/prompts) · [skills](https://nomiaqm.com/en/skills) · [pricing](https://nomiaqm.com/en/pricing) · [FAQ](https://nomiaqm.com/en/faq) · [connect your first model (English)](docs/guide/model-connection-en.md) · [user guide](docs/user-guide.md) · [providers](docs/provider-integration.md) · [CLI + MCP](docs/guide/capability-core-cli-mcp.md)
 
 ## Sponsors
 
@@ -143,7 +149,7 @@ When the agent is unsure it asks you, or shows a plan to confirm before it acts.
 
 <img src="docs/assets/readme/en/price.webp" alt="The estimate chip and tooltip next to the send button" width="100%" />
 
-The send button shows an estimated cost for the shot you are about to generate. Amounts are estimates, calculated at the APIMart public rate; they are recorded at the actual APIMart charge once the job is done.
+The send button shows an estimated cost for the shot you are about to generate (with a unit toggle for credits, CNY, or USD where available). Amounts are estimates, calculated at the APIMart public rate; they are recorded at the actual APIMart charge once the job is done.
 
 ### Connect what you already use
 
@@ -155,15 +161,16 @@ The send button shows an estimated cost for the shot you are about to generate. 
 
 ### And more
 
-- **Draft mode:** render a cheaper draft first, and make the full-quality version once you like it.
-- **@ a reference:** mention an asset in the prompt and that generation refers to it.
-- **Timeline:** send generated images and clips to the timeline in one click, edit, export MP4.
+- **Sample mode:** render a lower-cost 480p sample first (such as Seedance 2.5 Sample mode), and upgrade to 1080p HD in one click once you like the motion and framing.
+- **Layer split:** split a generated image into a base image and transparent layers to move, scale, delete, or paint on the whiteboard.
+- **@ a reference & `/` presets:** mention an asset with `@` in a prompt (or type `/` in the Agent input for skills and prompt presets) so the generation refers to it directly.
+- **Timeline:** send generated images, clips, audio, and captions to the timeline in one click, edit, and export MP4.
 - **Bring your own agent:** an MCP server lets Claude Code, Codex or Cursor drive Nomi, reusing the credits that come with your agent subscription. See [Let your AI connect Nomi](docs/integrate-with-your-agent-en.md).
 - **Yours:** a project is a plain folder on your disk: canvas, storyboard, timeline, every generated file, and the exported film. No account. Data feedback is announced in the app before anything is sent. Depending on your region it starts on or off, and you can turn it off any time in Settings → Privacy & diagnostics. API keys, your files, images and videos are never collected.
 
 ## Prices on APIMart
 
-Amounts below are estimates, read from [APIMart's pricing page](https://apimart.ai/pricing) on 2026-12-07 together with the "official price" that page lists next to them. Rates change; your own account and the in-app estimate decide.
+Amounts below are estimates, read from [APIMart's pricing page](https://apimart.ai/pricing) on 2026-12-07 together with the "official price" that page lists next to them. Rates change; your own account and the in-app estimate decide. See the full [Transparent Pricing](https://nomiaqm.com/en/pricing) sheet for more flagship models and sources.
 
 | Model · spec | APIMart price | Official price (as listed on APIMart's pricing page) |
 |---|---|---|
@@ -177,7 +184,7 @@ Amounts below are estimates, read from [APIMart's pricing page](https://apimart.
 
 - Questions, workflows, what's next: [GitHub Discussions](https://github.com/aqm857886159/Nomi/discussions)
 - Bugs and feature requests: [GitHub Issues](https://github.com/aqm857886159/Nomi/issues)
-- Release notes and short demos: [X / Twitter](https://x.com/sdf297417627618) · [Bilibili](https://www.bilibili.com/video/BV1Lf8b6nEjf/)
+- Release notes and short demos: [Release Notes](https://github.com/aqm857886159/Nomi/releases) · [X / Twitter](https://x.com/sdf297417627618) · [Bilibili](https://www.bilibili.com/video/BV1Lf8b6nEjf/)
 
 WeChat users can scan to join the user group (left). If the group code has expired, add the maintainer (right) at **TZ857886159**.
 
@@ -195,7 +202,7 @@ Hit a bug? The code is open — send the error and the [issue-fix prompt](docs/g
 
 ## Developers
 
-Requires Node.js 20+ and pnpm.
+Requires Node.js 22+ and pnpm.
 
 ```bash
 git clone https://github.com/aqm857886159/Nomi.git

@@ -14,11 +14,15 @@
 <p align="center">
   <a href="#下载"><b>下载</b></a> ·
   <a href="https://nomiaqm.com/">官网</a> ·
+  <a href="https://nomiaqm.com/features">全部功能</a> ·
+  <a href="https://nomiaqm.com/models">模型库</a> ·
+  <a href="https://nomiaqm.com/pricing">价格透明</a> ·
+  <a href="https://nomiaqm.com/faq">常见问题</a> ·
   <a href="https://nomiaqm.com/quickstart">快速上手</a> ·
-  <a href="https://github.com/aqm857886159/Nomi/releases/latest">Releases</a> ·
+  <a href="https://nomiaqm.com/docs">教程文档</a> ·
+  <a href="https://github.com/aqm857886159/Nomi/releases">更新日志</a> ·
   <a href="https://atomgit.com/aqm857886159/Nomi">AtomGit 国内托管</a> ·
   <a href="https://pan.quark.cn/s/d3322c17e7b6">夸克网盘镜像</a> ·
-  <a href="docs/integrate-with-your-agent.md">让你的 AI 帮你接入</a> ·
   <a href="#社区">加入用户群</a> ·
   <a href="#团队合作">团队合作</a>
   <br />
@@ -39,20 +43,22 @@
 </p>
 
 <p align="center">
-  <a href="https://nomiaqm.com/"><b>▶ 观看 90 秒宣传片</b></a> ·
-  <a href="https://github.com/aqm857886159/Nomi/blob/main/marketing/assets/video/nomi-0.22-film.mp4">0.22 宣传片（MP4）</a>
+  <a href="https://nomiaqm.com/?film=1#film"><b>▶ 观看 90 秒完整宣传片（01:30 · 有声完整版）</b></a> ·
+  <a href="https://nomiaqm.com/assets/video/nomi-promo-zh.mp4">直接播放 MP4</a> ·
+  <a href="https://nomiaqm.com/en/?film=1#film">English 90s film</a> (<a href="https://nomiaqm.com/assets/video/nomi-promo-en.mp4">MP4</a>)
 </p>
 
 ## 一览
 
-- **是什么：** 一个桌面端 AI 视频画布。把故事拆成镜头，一镜一镜出关键帧和视频，排进可以继续剪的时间轴，导出 MP4。
-- **费用：** Nomi 本身免费：不用注册 Nomi 账号，不收订阅费。钱只付给你接入的模型渠道。
-- **接入：** 内置 APIMart，也可以接任意 OpenAI 兼容接口 / 中转站，以及本地或云端 ComfyUI。
-- **Agent：** 自带 MCP 服务，Claude Code、Codex、Cursor 可以直接操作 Nomi。
+- **是什么：** 商业级桌面端 AI 视频画布。把故事拆成镜头，一镜一镜出关键帧和视频，排进可以继续剪的时间轴，导出 MP4。
+- **费用：** Nomi 本身免费：不用注册 Nomi 账号，不收订阅费。接你自己的 API Key（BYOK）或按量充值渠道（如内置 APIMart），发送前直接看这一镜的预估花费，钱只付给你接入的模型渠道。
+- **接入：** 内置 APIMart、Kie.ai、火山方舟、魔搭社区、RunningHub，也可以接任意 OpenAI 兼容接口 / 中转站，以及一键导入本机或云端 ComfyUI 工作流。
+- **Agent：** 画布内 Agent 对话编排 + 自带 MCP 服务，Claude Code、Codex、Cursor 可以直接驱动 Nomi。
 - **本地优先：** 一个项目就是你硬盘上的一个文件夹；Key 加密存放在你自己的电脑上。
 - **平台：** macOS（Apple 芯片和 Intel）和 Windows。
 - **许可证：** 自 2026-08-01 起为 AGPL-3.0-only。v0.18.1 及以前的版本按 Apache-2.0 发布，继续适用 Apache-2.0。
 - **重名说明：** 这里的 Nomi 是 AI 视频软件，和 nomi.ai 的 AI 陪伴聊天产品没有关系。
+- **官网全站导航：** [全部功能](https://nomiaqm.com/features) · [模型库](https://nomiaqm.com/models) · [提示词库](https://nomiaqm.com/prompts) · [技能库](https://nomiaqm.com/skills) · [价格透明](https://nomiaqm.com/pricing) · [常见问题](https://nomiaqm.com/faq) · [快速上手](https://nomiaqm.com/quickstart) · [教程文档](https://nomiaqm.com/docs) · [Release Notes](https://github.com/aqm857886159/Nomi/releases)（[v0.25.0 更新说明](docs/release-notes/v0.25.0.md) · [更新日志](CHANGELOG.md)）
 
 ## 下载
 
@@ -91,13 +97,13 @@ xattr -dr com.apple.quarantine "/Applications/Nomi.app"
 
 ## 快速上手
 
-1. **接一个模型。** 选内置的 APIMart，贴一个 Key 就能用；也可以接你自己的中转站、OpenAI 兼容接口，或本地 / 云端 ComfyUI。懒得自己弄？把《[让你的 AI 帮你接入 Nomi](docs/integrate-with-your-agent.md)》丢给 Claude Code 或 Codex。
+1. **接一个模型。** 选内置的 APIMart，贴一个 Key 就能用；也可以接你自己的中转站、OpenAI 兼容接口，或本机 / 云端 ComfyUI。懒得自己弄？把《[让你的 AI 帮你接入 Nomi](docs/integrate-with-your-agent.md)》丢给 Claude Code 或 Codex。
 2. **说你想拍什么。** 直接在 Agent 面板里说，或者从分镜表里的一段故事开始。
 3. **挑片、排片、导出。** 留下满意的版本，排好时间轴，导出 MP4。
 
 > **说明：** APIMart 的链接带推荐码。你永远用自己的 Key、直接付钱给模型渠道；Nomi 不代理、不转售任何模型调用，每一家都能换成你自己的接口。
 
-更多：[快速上手](https://nomiaqm.com/quickstart) · [B 站视频教程](https://www.bilibili.com/video/BV1Lf8b6nEjf/) · [对话式接入模型](docs/guide/conversational-model-integration.md) · [用户指南](docs/user-guide.md) · [供应商](docs/provider-integration.md) · [CLI + MCP](docs/guide/capability-core-cli-mcp.md)
+更多：[快速上手](https://nomiaqm.com/quickstart) · [全部功能](https://nomiaqm.com/features) · [模型库](https://nomiaqm.com/models) · [提示词库](https://nomiaqm.com/prompts) · [技能库](https://nomiaqm.com/skills) · [价格透明](https://nomiaqm.com/pricing) · [常见问题](https://nomiaqm.com/faq) · [B 站视频教程](https://www.bilibili.com/video/BV1Lf8b6nEjf/) · [对话式接入模型](docs/guide/conversational-model-integration.md) · [用户指南](docs/user-guide.md) · [供应商](docs/provider-integration.md) · [CLI + MCP](docs/guide/capability-core-cli-mcp.md)
 
 ## 赞助商
 
@@ -147,7 +153,7 @@ Agent 拿不准时会问你，或先摆出计划等你确认再动手。
 
 <img src="docs/assets/readme/zh/price.webp" alt="发送键旁的预估胶囊和说明" width="100%" />
 
-发送键旁会显示这一镜的预估花费。金额是预估，按 APIMart 公开价估算，出完按 APIMart 实际扣费记。
+发送键旁会显示这一镜的预估花费（可切换积分、人民币、美元显示）。金额是预估，按 APIMart 公开价估算，出完按 APIMart 实际扣费记。
 
 ### 接你已经在用的
 
@@ -159,15 +165,16 @@ Agent 拿不准时会问你，或先摆出计划等你确认再动手。
 
 ### 还有
 
-- **样片模式：** 先出便宜的样片看效果，满意了再出高清版。
-- **@ 引用素材：** 在提示词里 @ 一张素材，这次生成就参照它。
-- **时间轴：** 生成好的图和视频一键排进时间轴，再剪、再导出 MP4。
+- **样片模式：** 先花少量费用出 480p 样片看动作和构图（如 Seedance 2.5 样片模式），满意了一键出 1080p 高清版。
+- **图层分离：** 把生成好的图片拆成底图和独立透明图层，在画板里按层缩放、删改或继续手绘。
+- **@ 引用素材与 `/` 技能芯片：** 在提示词里 `@` 一张素材直接参照它生成；在 Agent 输入框行首敲 `/` 挂载技能与提示词预设。
+- **时间轴：** 生成好的图、视频、配乐和字幕一键排进时间轴，自动匹配画幅，导出 MP4。
 - **用你自己的 Agent：** 自带 MCP 服务，Claude Code、Codex、Cursor 都能直接驱动 Nomi，顺便用上你会员套餐里送的额度。见《[让你的 AI 帮你接入 Nomi](docs/integrate-with-your-agent.md)》。
 - **东西都是你的：** 一个项目就是你硬盘上的一个文件夹：画布、分镜、时间轴、每一个生成的文件、导出的成片都在里面。不用注册。数据反馈在应用里先告知，再发送任何东西。按所在地区默认开或默认关，随时能在「设置 → 隐私与诊断」关掉。不收 Key、你的文件、图片和视频。
 
 ## APIMart 上的价格
 
-下表金额是预估，取自 [APIMart 价格页](https://apimart.ai/zh/pricing)（2026-12-07），「官方价」是该页自己列在旁边的对照价。价格会变，以你账户和软件里的预估为准。
+下表金额是预估，取自 [APIMart 价格页](https://apimart.ai/zh/pricing)（2026-12-07），「官方价」是该页自己列在旁边的对照价。价格会变，以你账户和软件里的预估为准；更多旗舰模型参考价与核对出处见官网[价格透明页](https://nomiaqm.com/pricing)。
 
 | 模型 · 规格 | APIMart 价 | 官方价（APIMart 价格页标注） |
 |---|---|---|
@@ -189,7 +196,7 @@ Agent 拿不准时会问你，或先摆出计划等你确认再动手。
 
 - 提问、分享工作流、看接下来做什么：[GitHub Discussions](https://github.com/aqm857886159/Nomi/discussions)
 - 报 bug、提需求：[GitHub Issues](https://github.com/aqm857886159/Nomi/issues)
-- 更新和短演示：[B 站](https://www.bilibili.com/video/BV1Lf8b6nEjf/) · [X / Twitter](https://x.com/sdf297417627618)
+- 更新和短演示：[Release Notes](https://github.com/aqm857886159/Nomi/releases) · [B 站](https://www.bilibili.com/video/BV1Lf8b6nEjf/) · [X / Twitter](https://x.com/sdf297417627618)
 
 遇到 bug？代码是开源的——把报错和[这段修 bug 提示词](docs/guide/codex-issue-fix-prompt-en.md)发给 Claude Code 或 Codex，很多问题它能直接帮你改好。大家都会碰到的问题，告诉我们，会并进主线。
 
@@ -199,7 +206,7 @@ Agent 拿不准时会问你，或先摆出计划等你确认再动手。
 
 ## 开发者
 
-需要 Node.js 20+ 和 pnpm，不需要 Docker 或数据库。
+需要 Node.js 22+ 和 pnpm，不需要 Docker 或数据库。
 
 ```bash
 git clone https://github.com/aqm857886159/Nomi.git
