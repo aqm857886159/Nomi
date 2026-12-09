@@ -4,10 +4,12 @@
 // 请求 extras 里本来就带着的档案与方式，提交时记下的时间戳。不读盘、不多发 IPC（设计卡 ★7）。
 // 认不出的一律落闭合集合里的兜底值（unknown / uncoded / none）——原文一个字都不出这个文件。
 import {
-  GENERATION_LOCAL_REFUSALS, stageDurationBucket,
-  type CapabilitySlot, type DurationBucket, type GenerationFailureStage, type GenerationLocalRefusal, type GenerationMode,
+  stageDurationBucket,
+  type CapabilitySlot, type DurationBucket, type GenerationFailureStage, type GenerationMode,
   type GenerationStageDuration, type GenerationUpstreamStatus, type TelemetryResult,
 } from '../../../electron/shared/contracts/telemetry'
+import { decideProblem, type NomiProblemIdentity } from '../../../electron/shared/observability/errorTaxonomy'
+import { readGenerationFailureEvidence } from '../../../electron/shared/generationFailureDetect'
 import { matchNomiErrorCode, NOMI_ERROR_ONLY_BEFORE_SUBMIT, type NomiErrorCode } from '../../../electron/shared/nomiErrorCodes'
 import { resolveModelArchetype, variantRecordedInMeta } from '../../../electron/shared/modelArchetypes'
 import { parseVendorErrorFromMessage, type VendorErrorStructuredLite } from '../../../electron/shared/generationFailureWire'
@@ -20,7 +22,6 @@ export type GenerationOutcomeDoor = 'submit-threw' | 'submit-terminal' | 'poll-t
 export type GenerationFailureFacts = {
   upstreamStatus: GenerationUpstreamStatus
   failureStage: GenerationFailureStage
-  localRefusal?: GenerationLocalRefusal
 }
 
 /** 渲染层交给主进程的那一份：`modelClass` 由主进程按 vendorKey 算（vendorKey 只过 IPC，不进事件）。 */
@@ -35,13 +36,12 @@ export type GenerationTrackPayload = {
     submitDuration: GenerationStageDuration
     waitDuration: GenerationStageDuration
     upstreamStatus?: GenerationUpstreamStatus
-    errorType?: string
+    class?: NomiProblemIdentity['class']
+    code?: NomiProblemIdentity['code']
     failureStage?: GenerationFailureStage
-    localRefusal?: GenerationLocalRefusal
   }
 }
 
-const LOCAL_REFUSAL_SET: ReadonlySet<string> = new Set(GENERATION_LOCAL_REFUSALS)
 /** 分类器（`observability/classifyError`）判「本机拒发、没发出去」的那个类别码。 */
 const LOCAL_REFUSAL_KIND = 'local-refusal'
 /** 分类器判「连不上 / 超时」的类别码（原文里的 timeout、ECONNRESET 等都归这一类）。 */
@@ -90,10 +90,10 @@ function statusFromStructured(structured: VendorErrorStructuredLite): Generation
 }
 
 /**
- * 失败的三格：上游怎么答的、卡在哪一段、（没发出去时）本机哪条规则。
- *   ① 带 Nomi 码且码的话「只在提交之前成立」→ 没发出去，阶段 = 提交，规则 = 码（不在闭合表里 = uncoded）；
+ * 从提交或取回的真实状态，判断上游响应和失败阶段。
+ *   ① 带 Nomi 码且码的话「只在提交之前成立」→ 没发出去，阶段 = 提交；
  *   ①' 没有这种码、但分类器已经判成 `local-refusal`（主进程拒发的那几种结构化码：同节点在途、预演没好、镜头被占……）
- *      → 同样没发出去，规则 = uncoded（这些码还不是闭合表，不往外报具体是哪条）；
+ *      → 同样没发出去；
  *   ② 带供应商结构化失败 → 按状态码 / 类别；
  *   ③ 都没有：分类器从原文认出连不上 / 超时 → network；再认不出：在终态门上 = 上游受理后自己报失败（task-failed）；在抛错门上 = 说不清（unknown）。
  * 取回 / 落地两段的失败上游其实答过「成了」：没有结构化失败时记 ok（钱花了、失败在我们这一侧）。
@@ -106,9 +106,9 @@ export function generationFailureFacts(message: string | undefined, door: Genera
 
   if (code === 'submission-unknown') return { upstreamStatus: structured ? statusFromStructured(structured) : 'network', failureStage: 'submit' }
   if (code && NOMI_ERROR_ONLY_BEFORE_SUBMIT[code]) {
-    return { upstreamStatus: 'not-sent', failureStage: 'submit', localRefusal: LOCAL_REFUSAL_SET.has(code) ? code as GenerationLocalRefusal : 'uncoded' }
+    return { upstreamStatus: 'not-sent', failureStage: 'submit' }
   }
-  if (!code && errorType === LOCAL_REFUSAL_KIND) return { upstreamStatus: 'not-sent', failureStage: 'submit', localRefusal: 'uncoded' }
+  if (!code && errorType === LOCAL_REFUSAL_KIND) return { upstreamStatus: 'not-sent', failureStage: 'submit' }
   const failureStage = (code && STAGE_OF_CODE[code]) || doorStage
   if (structured) return { upstreamStatus: statusFromStructured(structured), failureStage }
   if (code === 'retrieval-timeout') return { upstreamStatus: 'timeout', failureStage }
@@ -147,7 +147,7 @@ function totalDurationBucket(ms: number): DurationBucket {
   return ms < 1000 ? '<1s' : ms <= 5000 ? '1-5s' : '>5s'
 }
 
-/** 组一份 `generation.completed`。成功带 upstreamStatus=ok；失败再带失败三格与原有的类别码。 */
+/** 组一份 `generation.completed`。成功带 upstreamStatus=ok；失败带上游响应、失败阶段与分类核给出的身份。 */
 export function generationTrackPayload(input: {
   capability: CapabilitySlot
   vendorKey: string
@@ -170,9 +170,10 @@ export function generationTrackPayload(input: {
   }
   if (input.result === 'success') return { eventName: 'generation.completed', vendorKey: input.vendorKey, props: { ...base, upstreamStatus: 'ok' } }
   const facts = generationFailureFacts(input.failureMessage, input.door, input.errorType)
+  const { class: problemClass, code } = decideProblem(readGenerationFailureEvidence({ message: input.failureMessage ?? '', locale: 'en' }))
   return {
     eventName: 'generation.completed',
     vendorKey: input.vendorKey,
-    props: { ...base, upstreamStatus: facts.upstreamStatus, errorType: input.errorType ?? 'unknown', failureStage: facts.failureStage, ...(facts.upstreamStatus === 'not-sent' ? { localRefusal: facts.localRefusal ?? 'uncoded' } : {}) },
+    props: { ...base, upstreamStatus: facts.upstreamStatus, class: problemClass, code, failureStage: facts.failureStage },
   }
 }

@@ -7,6 +7,7 @@ import { withMainProcessFacts } from './telemetryIpc'
 import { createStallMonitor, installStallMonitor, resetStallMonitorForTests, STALL_SAMPLE_INTERVAL_MS, STALL_STARTUP_GRACE_MS } from '../diagnostics/stallMonitor'
 import { createStallTimeline } from '../diagnostics/stallTimeline'
 import { isTelemetryProps } from '../telemetry/telemetryEvents'
+import { generationIdentity } from '../shared/observability/errorTaxonomy'
 
 afterEach(() => resetStallMonitorForTests())
 
@@ -71,4 +72,19 @@ describe('主进程补格', () => {
     const direct = { step: 'prompt_shown', providerClass: 'builtin' }
     expect(withMainProcessFacts('onboarding.step', direct, undefined)).toBe(direct)
   })
+  it('onboarding.step：verify_failed 只认闭合 taxonomy 身份，拒收旧 failReason 或附加私有字段', () => {
+    const base = { step: 'verify_failed', providerClass: 'builtin' }
+    const convert = (props: unknown) => withMainProcessFacts('onboarding.step', props, undefined)
+    const allowed = convert({ ...base, ...generationIdentity('balance') })
+    expect(allowed).toEqual({ ...base, class: 'account', code: 'generation.balance' })
+    expect(isTelemetryProps(allowed, 'onboarding.step')).toBe(true)
+    for (const props of [
+      { ...base, failReason: 'zero_quota' },
+      { ...base, failReason: 'arbitrary' },
+      { ...base, ...generationIdentity('network'), raw: 'private' },
+    ]) {
+      expect(isTelemetryProps(convert(props), 'onboarding.step')).toBe(false)
+    }
+  })
+
 })

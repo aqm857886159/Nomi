@@ -1,3 +1,4 @@
+import { redactDeep } from '../shared/redaction/redactKernel';
 import type { ExistingConnectionErrorCode, ModelListFailureKind } from "../shared/observability/errorTaxonomy";
 import type { ApiKeyRecord } from "../catalog/secrets";
 import type {
@@ -132,25 +133,10 @@ function extraHeaders(vendor: Vendor): Record<string, string> | undefined {
   return Object.keys(clean).length ? clean : undefined;
 }
 
-function scrubCredential<T>(value: T, credential: string): T {
-  if (!credential) return value;
-  if (typeof value === "string") {
-    const encoded = encodeURIComponent(credential);
-    return value.replaceAll(credential, "[REDACTED]").replaceAll(encoded, "[REDACTED]") as T;
-  }
-  if (Array.isArray(value)) return value.map((item) => scrubCredential(item, credential)) as T;
-  if (value && typeof value === "object") {
-    return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [key, scrubCredential(item, credential)]),
-    ) as T;
-  }
-  return value;
-}
-
 function publicRun(run: ProviderAdapterRun, credential: string): PublicProviderAdapterRun {
   const projected = structuredClone(run) as Partial<ProviderAdapterRun>;
   delete projected.connectionFingerprint;
-  return scrubCredential(projected as PublicProviderAdapterRun, credential);
+  return redactDeep(projected as PublicProviderAdapterRun, [credential], "[REDACTED]");
 }
 
 function resolveConnection(
@@ -280,7 +266,7 @@ async function startResolvedConnection(
     return {
       ok: false,
       code: "START_FAILED",
-      error: scrubCredential(error instanceof Error ? error.message : String(error), connection.apiKey),
+      error: redactDeep(error instanceof Error ? error.message : String(error), [connection.apiKey], "[REDACTED]"),
       connection: connection.summary,
     };
   }
@@ -310,7 +296,7 @@ export function createExistingConnectionActions(
           return {
             ok: false,
             code: "MODEL_LIST_UNAVAILABLE",
-            error: redact(scrubCredential(listed.error, connection.apiKey)),
+            error: redact(listed.error),
             ...(listed.status !== undefined ? { status: listed.status } : {}),
             ...(listed.failureKind ? { failureKind: listed.failureKind } : {}),
             connection: connection.summary,

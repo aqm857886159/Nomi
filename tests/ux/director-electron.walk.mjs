@@ -211,6 +211,9 @@ await expectVisible(screenshotToast, '按 Ctrl+Shift+P 后没有「已截图」�
 check('② 截图经桌面桥落盘', true)
 await clickOrFail(win.getByRole('button', { name: /^产出 1$/ }), '时间轴·产出 1')
 await snap('outputs-open')
+// Wait for the earlier screenshot toast to dismiss before triggering the next toast so staggered
+// fixed-position toast reflows do not keep shifting layout across the 5s visual-quiescence window.
+await expectHidden(screenshotToast, '截图提示未自动收起', stationTimeout({ operations: 2 }))
 await clickOrFail(win.locator('[aria-label="发送到画布"]').first(), '产出弹层·发送到画布')
 await expectVisible(win.locator('[role="alert"], [role="status"]', { hasText: '已发送到画布' }).first(), '没有「已发送到画布」提示')
 await snap('outputs-sent')

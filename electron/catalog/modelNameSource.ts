@@ -35,7 +35,7 @@ export function deriveModelNameSource(model: { vendorKey: string; modelKey: stri
 
 /** 表的键：一行的（供应商, 目录 key）。 */
 export function modelNameSourceKey(vendorKey: string, modelKey: string): string {
-  return JSON.stringify([vendorKey, modelKey]);
+  return `${vendorKey}\u0000${modelKey}`;
 }
 
 type CatalogShape = { models: readonly { vendorKey: string; modelKey: string; modelAlias?: string | null }[]; mappings: readonly Mapping[] };

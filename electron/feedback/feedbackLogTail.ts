@@ -12,7 +12,7 @@ import { outboundVendor } from '../catalog/outboundVendor'
 import { diskSafeMessage } from '../logging/diskSafeFailure'
 import { CRASH_LOG_FILE_NAME, listLogFilesForBundle } from '../logging/logFiles'
 import { logWarn } from '../logging/logger'
-import { redactLogValue } from '../logging/redact'
+import { redactKernel } from '../shared/redaction/redactKernel'
 import { isCodeClassName } from '../shared/contracts/ipcInvokeFailure'
 
 /**
@@ -160,7 +160,7 @@ export function projectLogLine(line: string): string | null {
     kept = [level, scope, event, ...projectBody(body)]
   }
   // 第二道网：上面的形状判据之外再认一遍密钥形串，认出来的整个词不要。
-  const clean = kept.map((token) => (token === DROPPED || redactLogValue(token) === token ? token : DROPPED)).join(' ')
+  const clean = kept.map((token) => (token === DROPPED || redactKernel(token) === token ? token : DROPPED)).join(' ')
   return `[${head[1]}] ${clean.length > MAX_LINE_CHARS ? `${clean.slice(0, MAX_LINE_CHARS)}${DROPPED}` : clean}`
 }
 

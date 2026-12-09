@@ -2,8 +2,8 @@
 // 「这次失败算哪一类、给什么公开码、说什么、能做什么」只在 electron/shared/observability/errorTaxonomy 判一次；
 // 这里只做一件事：把那份决定里的词条键翻成界面当前语言。生成域（节点/批跑）与对话域（两个 agent）都从这里取，
 // 出口不得在这之外读 message 再自己匹配类别 / 覆盖动作（concept-owners：diagnostics.generation-failure-decision）。
-import { narrateFailureText, type GenerationErrorAction, type GenerationReason } from './narrate'
-import { decideProblem, type NomiProblemDetails } from '../../../electron/shared/observability/errorTaxonomy'
+import { narrateFailureText, narrateGenerationError, type GenerationErrorAction, type GenerationReason } from './narrate'
+import { decideProblem, type NomiProblemDetails, type NomiProblemIdentity } from '../../../electron/shared/observability/errorTaxonomy'
 import { isOpenGenerationRefusal, readGenerationFailureEvidence } from '../../../electron/shared/generationFailureDetect'
 import { type FailureLocale } from '../../../electron/shared/generationFailureCopy'
 import i18n from '../../i18n'
@@ -73,4 +73,20 @@ export function projectGenerationFailure(decision: NomiProblemDetails): Generati
 export function classifyGenerationError(message: string, facts: { transient?: boolean } = {}): GenerationErrorReport {
   const evidence = readGenerationFailureEvidence({ message, locale: uiFailureLocale(), transient: facts.transient })
   return projectGenerationFailure(decideProblem(evidence))
+}
+
+/** Keep decoded evidence local. Only the taxonomy's localized copy goes above the disclosure. */
+export function describeSurfaceFailure(message: string, transient?: boolean) {
+  const problem = decideProblem(readGenerationFailureEvidence({ message, locale: uiFailureLocale(), transient }))
+  const defaults = narrateGenerationError(problem.kind)
+  const reason = 'key' in problem.reason && !problem.reason.params?.detail ? narrateFailureText(problem.reason) : defaults.reason
+  const hint = 'key' in problem.hint ? narrateFailureText(problem.hint) : defaults.hint
+  return {
+    identity: { class: problem.class, code: problem.code } as NomiProblemIdentity,
+    kind: problem.kind,
+    reason,
+    hint: hint || i18n.t('agentPanelV4.errorCheckStatus'),
+    primary: problem.primary,
+    raw: problem.raw || message,
+  }
 }

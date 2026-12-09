@@ -15,6 +15,7 @@ import { describeOpaqueFailure } from '../../observability/opaqueFailure'
 import { appendNodeResultVersion, resultIdentity } from '../model/nodeResultLifecycle'
 import { isProductionRunRecord } from '../../../../electron/shared/productionShotPhase'
 import { failedSampleFinalOf } from '../model/sampleFacts'
+import { tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
 
 export type NodeRunOutcome = (
   | Readonly<{ kind: 'result'; result: GenerationNodeResult; mediaDimensions?: MediaDimensions }>
@@ -30,6 +31,12 @@ export type NodeRunOutcome = (
   | Readonly<{ kind: 'progress'; progress: NodeProgressInput | undefined }>
   /** 文本生成定稿后的文档（续写/重写落地）。 */
   | Readonly<{ kind: 'content'; contentJson: TiptapDocJson; runId?: string }>
+  /** 创作者点「去重新取回」：这次运行停在失败、任务号还在（钱已花）→ 这条记录翻回可找回，显示从记录算。
+   *  唯一能把一条已结束的记录重新打开的口；状态结局（含迟到的查询回话）一律不动已结束的记录。 */
+  | Readonly<{ kind: 'retrieval-reopened'; runId: string }>
+  /** 主进程说这一镜还有一笔没收尾（开项目、被拒、问要不要再发时同步）：按那一笔自己的记录号写记录，显示从记录算。
+   *  渲染端没有这一笔（点下去、还没拿到准入回执就关了）→ 按它建起来的时刻补一条；已经出片的那条不动。 */
+  | Readonly<{ kind: 'host-open-run'; runId: string; projectId: string; reason: 'in_flight' | 'needs_reconcile'; startedAt: number }>
 
 ) & Readonly<{ runId?: string; transient?: boolean }>
 
@@ -209,12 +216,19 @@ function outcomeError(node: GenerationCanvasNode, outcome: StatusOutcome, target
   return undefined
 }
 
-/** 带号：只改这次自己那条（已结束的不改），显示按记录算。不带号：改最新那条没结束的，显示照给的（D6）。 */
+/**
+ * 带号：只改这次自己那条（已结束的不改），显示按记录算。不带号：改最新那条没结束的，显示照给的（D6）。
+ * 「可找回」只从记录来（D5）：节点有运行记录、却没有一条没结束的，不带号的「可找回」写不出来，显示照记录重算——
+ * 否则显示说可找回、记录说失败，下一次按号的写（重开后的续查）一重算，卡片就翻回红卡（2026-12-07 付费找回 PR0）。
+ * 要把一条已结束的记录翻回可找回，只有 retrieval-reopened 这一个口。
+ * 别的不带号显示（批量里上游失败的红、等待中的空闲）照旧照给的写；没有运行记录的节点，显示就是它唯一的账。
+ */
 function statusPatch(node: GenerationCanvasNode, outcome: StatusOutcome): NodeRunOutcomePatch {
   const { status, runId, settledCredits, settledUsd, durationSeconds } = outcome
   const runs = node.runs || []
   const index = runId ? runs.findIndex((run) => run.id === runId) : runs.findIndex((run) => !isEndedRun(run))
   const target = index >= 0 ? runs[index] : undefined
+  if (!runId && !target && runs.length && status === 'recoverable') return projectNodeDisplay(node, runs)
   const nextError = outcomeError(node, outcome, target)
   const nextRuns = target && !isEndedRun(target)
     ? replaceRun(runs, index, mergeRunRecord(target, {
@@ -229,6 +243,43 @@ function statusPatch(node: GenerationCanvasNode, outcome: StatusOutcome): NodeRu
   if (target) return { ...projectNodeDisplay(node, nextRuns || []), runs: nextRuns }
   // 记录里没有这个号：只有点下去还没准入、正占着显示的那一下能动显示。
   return optimisticAttempt(node, runs) === runId ? { status, error: nextError, progress: undefined } : {}
+}
+
+/**
+ * 「去重新取回」落到节点上（store 与装载时收口老存盘共用这一份）：
+ * 只翻「失败、但任务号还在」的那一条；成功、取消、在跑、已经可找回的一个字不改（重复点是空操作）。
+ */
+export function retrievalReopenedPatch(node: Pick<GenerationCanvasNode, 'status' | 'error' | 'progress' | 'result' | 'runs'>, runId: string): NodeRunOutcomePatch {
+  const runs = node.runs || []
+  const index = runs.findIndex((run) => run.id === runId)
+  const target = index >= 0 ? runs[index] : undefined
+  if (!target || target.status !== 'error' || !String(target.taskId || '').trim()) return {}
+  const nextRuns = replaceRun(runs, index, mergeRunRecord(target, { status: 'recoverable', error: target.error || node.error }))
+  return { ...projectNodeDisplay(node, nextRuns), runs: nextRuns }
+}
+
+const SUBMISSION_UNKNOWN_TAG = 'NOMI_ERR::submission-unknown::'
+/** 主进程说「交出去了、结果不明」时记录上的原话：出口据此分类成「先去核对再重发」。 */
+const HOST_SUBMISSION_UNKNOWN = tagNomiError('submission-unknown', 'Previous submission result was not received')
+
+/**
+ * 主进程开着的那一笔落到节点上：身份是它自己的记录号，不是节点上最新那条。
+ * 还在路上 → 这条记录可找回（重开后按这个号续查）；结果不明 → 这条记录失败、带「先去核对」的码。
+ * 主进程是占用的正本：渲染端自己猜的取消 / 失败 / 在跑都让位；出过片的那条不动。
+ */
+function hostOpenRunPatch(node: GenerationCanvasNode, outcome: Extract<NodeRunOutcome, { kind: 'host-open-run' }>): NodeRunOutcomePatch {
+  const runs = node.runs || []
+  const index = runs.findIndex((run) => run.id === outcome.runId)
+  const target = index >= 0 ? runs[index] : undefined
+  if (target?.status === 'success') return {}
+  const next = outcome.reason === 'in_flight'
+    ? { status: 'recoverable' as const, error: target?.error }
+    : { status: 'error' as const, error: target?.error?.includes(SUBMISSION_UNKNOWN_TAG) ? target.error : HOST_SUBMISSION_UNKNOWN }
+  if (target && target.status === next.status && target.error === next.error) return {}
+  const nextRuns = target
+    ? replaceRun(runs, index, mergeRunRecord(target, next))
+    : insertRun(runs, { id: outcome.runId, projectId: outcome.projectId, startedAt: outcome.startedAt, updatedAt: outcome.startedAt, ...next })
+  return { ...projectNodeDisplay({ ...node, progress: undefined }, nextRuns), runs: nextRuns }
 }
 
 function runStartedPatch(node: GenerationCanvasNode, run: GenerationNodeRunRecord): NodeRunOutcomePatch {
@@ -284,6 +335,8 @@ export function nodeRunOutcomePatch(node: GenerationCanvasNode, outcome: NodeRun
     case 'attempt-started': return attemptStartedPatch(node, outcome.progress)
     case 'attempt-refused': return attemptRefusedPatch(node, outcome.runId)
     case 'progress': return progressPatch(node, outcome)
+    case 'retrieval-reopened': return retrievalReopenedPatch(node, outcome.runId)
+    case 'host-open-run': return hostOpenRunPatch(node, outcome)
     case 'content': {
       const run = node.runs?.[0]
       if (outcome.runId && run?.id !== outcome.runId) throw new Error('generation_run_changed')
@@ -312,6 +365,8 @@ export type HeldNodeOutcome =
   | Extract<NodeRunOutcome, { kind: 'status' }>
   | Extract<NodeRunOutcome, { kind: 'run-started' }>
   | Extract<NodeRunOutcome, { kind: 'attempt-refused' }>
+  | Extract<NodeRunOutcome, { kind: 'retrieval-reopened' }>
+  | Extract<NodeRunOutcome, { kind: 'host-open-run' }>
 
 /** Reapply every system-owned outcome in arrival order when a node returns to the document. */
 export function reapplyLandedOutcomes(

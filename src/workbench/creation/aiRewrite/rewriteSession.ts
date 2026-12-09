@@ -33,11 +33,12 @@ export type RewriteSession = Readonly<{
   requirement: RewriteRequirement | null
   result: string | null
   failure: string | null
+  failureRaw: string | null
 }>
 
 type RewriteMeta =
   | { type: 'open'; session: RewriteSession }
-  | { type: 'patch'; id: number; patch: Partial<Pick<RewriteSession, 'status' | 'requirement' | 'result' | 'failure'>> }
+  | { type: 'patch'; id: number; patch: Partial<Pick<RewriteSession, 'status' | 'requirement' | 'result' | 'failure' | 'failureRaw'>> }
   | { type: 'close' }
   | { type: 'document'; id: string | null }
 

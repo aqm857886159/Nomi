@@ -2,9 +2,15 @@
   "origin": "https://nomiaqm.com",
   "publicPaths": [
     "/", "/en/",
+    "/pricing", "/en/pricing",
+    "/faq", "/en/faq",
     "/quickstart", "/en/quickstart",
     "/features", "/en/features",
     "/models", "/en/models",
+    "/models/kling-3-0", "/en/models/kling-3-0",
+    "/models/seedance-2-0", "/en/models/seedance-2-0",
+    "/models/veo3-1-fast-official", "/en/models/veo3-1-fast-official",
+    "/models/suno-v6", "/en/models/suno-v6",
     "/skills", "/en/skills",
     "/prompts", "/en/prompts",
     "/docs", "/en/docs"

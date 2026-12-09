@@ -217,11 +217,13 @@ describe('审查回归：业务动作、技术详情和 Agent 未分类日志', 
       return [text, text]
     }),
     [JSON.stringify({ error: { message: ratio } }), ratio],
-  ])('HTTP 400 在画布和 Agent 保留具体改法 %s', (body, said) => {
+  ])('HTTP 400 的具体改法保留在供应商证据，Agent 主区显示分类原因 %s', (body, said) => {
     const message = describeAgentError(modelCallFailure({ vendorKey: 'relay',
       attempt: { kind: 'http', status: 400, body, url: SUBMIT_URL } }))
     expect(classifyGenerationError(message)).toMatchObject({ kind: 'input', providerMessage: said })
-    expect(providerFailureText(message, (key, params) => i18n.t(key, params))).toContain(said)
+    const shown = providerFailureText(message, (key, params) => i18n.t(key, params))
+    expect(shown).toBe(i18n.t('generationCommon.observability.error.input.reason'))
+    expect(shown).not.toContain(said)
   })
 
   it('旧节点保留服务地区限制和下一步', () => {

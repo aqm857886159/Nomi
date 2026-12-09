@@ -40,6 +40,7 @@ import type { GenerationProvider } from "./generationRuntimeAdapter";
 import { mainProcessGateApproval } from "./runOwnedGenerationGateAuthority";
 import {
   canvasRunIdFor,
+  canvasRunRecordIdOf,
   attachedCanvasRunId,
   markCanvasRunOpen,
   markCanvasRunSettled,
@@ -93,6 +94,7 @@ import {
   handOverLinkOf,
   recordHandOverBindings,
   settleFromRun,
+  withCanvasScopeGuard,
   writeBackHandOver,
   type CanvasHandOverLink,
   type ConsentEnd,
@@ -190,7 +192,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
       const reason = consentedDraft(run) ? null : blockingReason(run);
       if (!reason) { if (!consentedDraft(run)) bell.settledOutside(projectRoot, open.runId, run); continue; }
       const job = latestJob(run!);
-      entries.set(open.runId, { runId: open.runId, ...(job ? { jobId: job.jobId } : {}), reason, hasTaskId: Boolean(job?.providerTaskId), nodeId: run?.origin.nodeId ?? input.nodeId ?? '' });
+      entries.set(open.runId, { runId: open.runId, runRecordId: canvasRunRecordIdOf(open.runId), startedAt: Date.parse(run!.createdAt), ...(job ? { jobId: job.jobId } : {}), reason, hasTaskId: Boolean(job?.providerTaskId), nodeId: run?.origin.nodeId ?? input.nodeId ?? '' });
     }
     for (const [key, runIds] of nodesInFlight) {
       const [projectId, nodeId] = key.split("\u0000");
@@ -198,7 +200,8 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
       for (const runId of runIds) {
         const run = repository().read(projectId, runId);
         const job = run ? latestJob(run) : undefined;
-        entries.set(runId, { runId, ...(job ? { jobId: job.jobId } : {}), reason: "in_flight", hasTaskId: Boolean(job?.providerTaskId), nodeId });
+        // 进程内正在交、Run 还没写下的那一笔：它就是此刻开始的。
+        entries.set(runId, { runId, runRecordId: canvasRunRecordIdOf(runId), startedAt: run ? Date.parse(run.createdAt) : Date.now(), ...(job ? { jobId: job.jobId } : {}), reason: "in_flight", hasTaskId: Boolean(job?.providerTaskId), nodeId });
       }
     }
     return [...entries.values()];
@@ -426,7 +429,10 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
       const submission = submissionFor(projectId);
       let started;
       try {
-        started = await submission.start({ projectId, operationId: runId, admission });
+        started = await withCanvasScopeGuard(
+          { projectId, nodeId, initialRecord: record, link, readProject: deps.readProject, readRun: repository().read },
+          () => submission.start({ projectId, operationId: runId, admission }),
+        );
       } catch (error) {
         const after = repository().read(projectId, runId);
         const job = after ? latestJob(after) : undefined;

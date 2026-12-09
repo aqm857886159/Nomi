@@ -1,0 +1,138 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-07-oloop-slice3-error-surfaces",
+  "problem_type": "反馈范围与错误详情在投影时丢失",
+  "symptom": "对话内反馈缺少轨迹或不能发送，改写失败条无法展开上游原话。",
+  "direct_cause": "反馈界面、组包分别依赖 turnId 和额外的动态模块，改写控制器只保存展示句。",
+  "class_root": "失败现场在投影成用户说明时没有独立保存身份和本机证据。",
+  "affected_population": [
+    "从对话反馈的创作者，包括缺少回合标识的旧入口",
+    "在文稿内运行 AI 改写的创作者"
+  ],
+  "scope_paths": [
+    "electron/feedback/feedbackReport.ts",
+    "src/workbench/creation/aiRewrite/rewriteController.ts",
+    "src/workbench/creation/aiRewrite/rewriteModel.ts",
+    "src/workbench/creation/aiRewrite/rewriteSession.ts",
+    "src/workbench/creation/aiRewrite/AiRewriteBar.tsx",
+    "src/ui/community/FeedbackReportCard.tsx",
+    "src/i18n/locales/feedbackReport.ts",
+    "src/i18n/locales/generationCommon.ts"
+  ],
+  "entry_points": [
+    "反馈卡预览、发送与诊断组包",
+    "文稿 AI 改写与重试"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "本机报告的选取、会话状态和 UI 展示均由仓库内协议决定。",
+  "invariants": [
+    "预览与发送共用组包器，只附一轮；指定标识不唯一时仍能交付诊断。",
+    "改写上游错误保留可展开的原话，本地校验与新请求不继承旧错误。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/feedback/feedbackReport.ts",
+    "tests": [
+      "electron/feedback/feedbackReport.test.ts",
+      "src/workbench/creation/aiRewrite/aiRewrite.test.ts",
+      "src/ui/community/FeedbackReportCard.test.tsx"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2026-12-14",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/feedback/feedbackIpc.ts",
+      "symbol": "buildFeedbackReport"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/aiRewrite/rewriteController.ts",
+      "symbol": "patchRewriteTransaction"
+    }
+  ],
+  "door_reduction": {
+    "before": 2,
+    "after": 2,
+    "why_not": "主进程负责反馈出站，编辑器控制器负责本机状态，两者作用域不同。"
+  },
+  "generality_proof": "预览与发送均通过 buildFeedbackReport，所有改写失败经过同一模型出口与会话控制器。",
+  "shared_boundaries": [
+    {
+      "path": "electron/feedback/feedbackReport.ts",
+      "symbol": "buildFeedbackReport",
+      "responsibility": "选取唯一回合，按实际附件生成清单与排除原因。"
+    },
+    {
+      "path": "src/workbench/creation/aiRewrite/rewriteController.ts",
+      "symbol": "createRewriteController",
+      "responsibility": "跟随会话更新或清空原始错误。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/feedback/feedbackIpc.ts",
+      "entry_point": "buildFeedbackReport",
+      "disposition": "enforced",
+      "evidence": "preview 和 send 两处调用同一构包函数。"
+    },
+    {
+      "path": "src/workbench/creation/aiRewrite/AiRewriteBar.tsx",
+      "entry_point": "AiRewriteBar",
+      "disposition": "enforced",
+      "evidence": "从同一会话读取本地原因和可展开错误。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每次从没有回合标识的入口发报告、或在文稿内重试，均会重复触发。",
+    "same_class_scan": [
+      "door-map buildFeedbackReport 查出 feedbackIpc 预览和发送",
+      "door-map patchRewriteTransaction 与 failure 字段检索查出改写的 running/result/failed 入口"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/feedback/feedbackReport.ts",
+    "invariant": "预览与发送共用组包器，只附一轮；指定标识不唯一时仍能交付诊断。",
+    "failure_mode": "缺失或重复的指定回合只排除该附件，诊断照常组包。",
+    "exception_policy": "none",
+    "strategy": "移除组包器的第二套内容投影，预览与发送复用同一回合选择与投影。",
+    "artifacts": [
+      "electron/feedback/feedbackReport.ts",
+      "src/workbench/creation/aiRewrite/rewriteController.ts",
+      "src/workbench/creation/aiRewrite/rewriteModel.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/feedback/feedbackReport.test.ts",
+    "src/workbench/creation/aiRewrite/aiRewrite.test.ts",
+    "src/ui/community/FeedbackReportCard.test.tsx"
+  ],
+  "class_regression_tests": [
+    "electron/feedback/feedbackReport.test.ts",
+    "src/workbench/creation/aiRewrite/aiRewrite.test.ts",
+    "src/ui/community/FeedbackReportCard.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/feedback/feedbackReport.ts",
+      "src/i18n/locales/generationCommon.ts"
+    ],
+    "rationale": "删除动态载入的第二条内容投影路径与反馈文案的重复宿主。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "本次使用仓库已有投影、状态和披露组件，无外部依赖变更。",
+    "exit_criteria": []
+  },
+  "migration": "无回合标识的旧请求读取最近一轮，改写会话只存内存。",
+  "residual_risks": [
+    "Slice 3 基线的 projectLaneTrajectory 不过滤邮箱、手机号。此项文案须与 Slice 2 内核一同交付；同一份合成反馈在两个投影上的出站差异已经验证。",
+    "未向外部反馈服务实际发件。"
+  ]
+}

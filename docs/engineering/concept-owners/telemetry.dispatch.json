@@ -1,0 +1,42 @@
+{
+  "name": "自动遥测队列和最终发送门控",
+  "subject": "telemetry.dispatch",
+  "lifecycle": "host",
+  "authority_kind": "gateway",
+  "trust_domain": "main",
+  "fact_kind": "state-machine",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/telemetry/telemetryOutbox.ts",
+    "symbol": "flushTelemetry"
+  },
+  "write_api": [
+    {
+      "path": "electron/telemetry/telemetryOutbox.ts",
+      "symbol": "enqueueTelemetryEvent"
+    },
+    {
+      "path": "electron/telemetry/telemetryOutbox.ts",
+      "symbol": "recordTelemetryEvent"
+    },
+    {
+      "path": "electron/telemetry/telemetryOutbox.ts",
+      "symbol": "flushTelemetry"
+    },
+    {
+      "path": "electron/telemetry/telemetryOutbox.ts",
+      "symbol": "applyTelemetryConsent"
+    },
+    {
+      "path": "electron/telemetry/telemetryOutbox.ts",
+      "symbol": "deleteTelemetryData"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/telemetry/telemetryConsent.test.ts",
+  "allowed_consumers": [
+    "electron/settings/telemetryIpc.ts"
+  ],
+  "since": "2026-12-07",
+  "notes": "匿名事件及每回合轨迹共用 100 条、7 天队列。发送时复核同意、迁移、披露、范围和正文授权。主动一键反馈在另一条独立的用户提交链路上。"
+}

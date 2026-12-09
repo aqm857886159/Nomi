@@ -7,7 +7,7 @@ import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { recoverableCopyKeys } from '../model/recoverableCopy'
 import { classifyGenerationError } from '../runner/generationRunController'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
-import { CopyDetailsButton, ProviderMessageNote, TechnicalDetailsBlock, TechnicalDetailsToggle } from './NodeFailureDetails'
+import { CopyDetailsButton, TechnicalDetailsBlock, TechnicalDetailsToggle } from '../../observability/ErrorDetailsDisclosure'
 
 /**
  * 可找回态（recoverable）—— 节点正文内联面板。
@@ -19,7 +19,7 @@ import { CopyDetailsButton, ProviderMessageNote, TechnicalDetailsBlock, Technica
  *
  * 最后一次取回失败的原话（node.error）照失败卡的样子给出来：服务商原话 + 复制详情 + 技术详情（#1213）。
  * 以前这里只有固定文案，HTTP 503「无可用渠道」/ 404 / 出站被拦这些各有下一步的原因全被吞掉，
- * 用户点「重新拉取」撞同一堵墙也不知道为什么。三件套与失败卡共用一份实现（NodeFailureDetails）。
+ * 用户点「重新拉取」撞同一堵墙也不知道为什么。三件套与失败卡共用一份实现。
  */
 export function NodeRecoverableReport({
   node,
@@ -78,10 +78,10 @@ export function NodeRecoverableReport({
         {t(copy.description)}
       </p>
 
-        {report?.providerMessage ? <ProviderMessageNote text={report.providerMessage} /> : null}
+
       </div>
 
-      {report && showRaw ? <TechnicalDetailsBlock raw={report.raw} /> : null}
+      {report && showRaw ? <TechnicalDetailsBlock raw={report.raw} quote={report.providerMessage} /> : null}
 
       <div className="flex flex-wrap items-center gap-2">
         {onRecover ? (

@@ -25,7 +25,8 @@ import type { ModelAvailabilityFacts } from '../shared/agentCapabilities/modelSp
 import type { SkillRecord } from '../skills/skillStore'
 import type { LaneDeclaredDefaults } from './laneModelContext'
 import type { PendingSpendRead } from '../shared/contracts/pendingSpendConfirm'
-import type { AgentFaultCategory, TelemetryResult } from '../shared/contracts/telemetry'
+import type { NomiProblemIdentity } from '../shared/observability/errorTaxonomy'
+import type { TelemetryResult } from '../shared/contracts/telemetry'
 
 export type { LaneHandle, LaneProjection }
 export type { LaneToolEffect, LaneToolFailureShape, LaneToolNextAction, LaneToolSpec }
@@ -261,6 +262,7 @@ export interface OpenLaneOptions {
    * 每一个回合结算时报给宿主一次——桌面装配层拿它发匿名 `agent.turn.completed` 漏斗分母。
    * 只带闭合枚举与粗分档输入，不带提示词、回复或错误原文。
    */
+  onTrajectory?: (turn: import('../shared/agentLane/laneTrajectory').TrajectoryTurnInput, attachments: readonly import('../shared/workbenchInput').ProjectAgentAttachmentClaim[]) => void
   onTurnCompleted?: (event: LaneTurnCompletedEvent) => void
 }
 
@@ -275,6 +277,7 @@ export type LaneToolFailureEvent = Readonly<{
   breakerTripped: boolean
   /** 起草期被拒的闭合原因码（`generationProblem.ts`）；只有带原因的失败才有。 */
   reason?: string
+  issues?: readonly string[]
 }>
 
 /** 一次 Agent 回合结算交给宿主的闭合事实。见 `OpenLaneOptions.onTurnCompleted`。 */
@@ -284,7 +287,7 @@ export type LaneTurnCompletedEvent = Readonly<{
   toolCallCount: number
   retryCount: number
   breakerTripped: boolean
-  faultCategory?: AgentFaultCategory
+  problem?: NomiProblemIdentity
 }>
 
 /** `productionRunId` → 领域投影出的那一份事实。解不出来返回 `undefined`，**不返回空对象**。 */

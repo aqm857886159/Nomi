@@ -4,8 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
-import * as classifier from './classifyError'
-import { narrateErrorActionLabel, narrateGenerationError } from './narrate'
+import * as taxonomy from '../../../electron/shared/observability/errorTaxonomy'
+import { narrateErrorActionLabel } from './narrate'
 import { GENERATION_REASONS, actionsOfKind } from '../../../electron/shared/observability/errorTaxonomy'
 import { generationFailureActions } from './generationFailureActions'
 import { NodeFailureReport } from '../generationCanvas/nodes/NodeErrorReport'
@@ -34,9 +34,12 @@ afterEach(() => vi.restoreAllMocks())
 
 describe('published generation error-kind matrix × all five failure surfaces', () => {
   it.each(GENERATION_REASONS)('%s has one reason/retry answer and no dead end', (kind) => {
-    const report = { kind, ...narrateGenerationError(kind), ...actionsOfKind(kind), raw: 'Error invoking remote method: fixture', vendorSide: false }
-    vi.spyOn(classifier, 'classifyGenerationError').mockReturnValue(report)
-    const node = { ...createGenerationNode({ id: 'surface-node', kind: 'image' }), status: 'error' as const, error: report.raw, meta: { storyboardDesignId: 'd', shotId: 's' }, runs: [{ id: 'canvas-record', status: 'error' as const, startedAt: 1, updatedAt: 1 }] }
+    const raw = 'Error invoking remote method: fixture'
+    const decide = taxonomy.decideProblem
+    vi.spyOn(taxonomy, 'decideProblem').mockImplementation(facts => ({
+      ...decide(facts), kind, raw, ...taxonomy.failureCopyOf(kind), ...actionsOfKind(kind),
+    }))
+    const node = { ...createGenerationNode({ id: 'surface-node', kind: 'image' }), status: 'error' as const, error: raw, meta: { storyboardDesignId: 'd', shotId: 's' }, runs: [{ id: 'canvas-record', status: 'error' as const, startedAt: 1, updatedAt: 1 }] }
     const anchor = { ...node, id: 'anchor-node', meta: { storyboardDesignId: 'd', anchorId: 'a' } }
     const exec = deriveShotRowExec({ plan, shot: plan.shots[0], designId: 'd', nodes: [node], mode: null })
     const runtime = deriveAnchorCardRuntimes({ plan, designId: 'd', nodes: [anchor] })[0]
@@ -54,7 +57,8 @@ describe('published generation error-kind matrix × all five failure surfaces', 
         render(<><StoryboardShotFrame shot={plan.shots[0]} exec={exec} aspect="16:9" box={{ width: 136, height: 77 }} /><StoryboardFrameActions exec={exec} variants={[]} onGenerate={noop} /></>),
         render(<StoryboardAnchorRow runtime={runtime} aspect="16:9" onUpdate={noop} onChangeKind={noop} onRemove={noop} onGenerate={noop} onRegenerate={noop} onToggleFrozen={noop} />),
       ]
-      const decision = generationFailureActions(report.raw, node.runs[0])
+      const decision = generationFailureActions(raw, node.runs[0])
+      expect(decision.kind).toBe(kind)
       const escapedReason = renderToStaticMarkup(<span>{decision.reason}</span>).slice(6, -7)
       for (const [index, html] of surfaces.entries()) {
         expect(html, `surface ${index} reason`).toContain(escapedReason)
@@ -189,5 +193,6 @@ it('Shot 06 legacy [vendor-error:{...}] never leaks into GenerationStatusBar, Ta
     expect(markup, `${surface} must not leak raw JSON provider`).not.toContain('"provider":"apimart"')
     expect(markup, `${surface} shows human-readable moderation reason`).toContain(i18n.t('generationCommon.observability.error.contentPolicy.requestReason'))
   }
-  expect(nodeErrorCardHtml).toContain('内容安全审核拒绝：画面描述含违规敏感元素')
+  expect(nodeErrorCardHtml).not.toContain('内容安全审核拒绝：画面描述含违规敏感元素')
+  expect(nodeErrorCardHtml).toContain('aria-expanded="false"')
 })

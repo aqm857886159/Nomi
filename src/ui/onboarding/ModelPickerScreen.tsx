@@ -1,3 +1,6 @@
+import { ErrorDetailsDisclosure } from '../../workbench/observability/ErrorDetailsDisclosure'
+import { FeedbackButton } from '../community/FeedbackButton'
+import type { modelDiscoveryMessage } from './modelDiscovery'
 /**
  * 模型勾选第二屏（OnboardingWizard 的换屏，非新弹窗）。
  *
@@ -64,6 +67,7 @@ export function ModelPickerScreen({
   alreadyAddedIds = [],
   emptyHint,
   statusHint,
+  failure,
   blocked = false,
 }: {
   candidates: PickerModel[]
@@ -89,6 +93,7 @@ export function ModelPickerScreen({
   emptyHint?: string
   /** 本次拉取的独立状态；列表里已有模型时也必须显示，不能退化成空态文案。 */
   statusHint?: string
+  failure?: ReturnType<typeof modelDiscoveryMessage>['failure']
   /** 地址或凭据缺失时禁止继续，用户返回连接页修复。 */
   blocked?: boolean
 }): JSX.Element {
@@ -195,6 +200,34 @@ export function ModelPickerScreen({
 
   const count = [...selected.keys()].filter((id) => !alreadyAdded.has(id)).length
 
+  const feedback = failure ? { stage: 'model' as const, surface: 'model-validation' as const, summary: statusHint, errorKind: failure.identity.code, problem: failure.identity } : undefined
+  const manualRow = (
+      <Group gap={6} wrap="nowrap" align="center">
+        <DesignTextInput
+          value={manualInput}
+          onChange={(e) => setManualInput(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              void addManual()
+            }
+          }}
+          placeholder={t('onboardingProviders.modelControls.manualPlaceholder')}
+          style={{ flex: 1 }}
+          disabled={controlsBlocked}
+        />
+        <DesignButton
+          variant="subtle"
+          leftSection={<IconPlus size={14} />}
+          onClick={() => void addManual()}
+          disabled={controlsBlocked || !manualInput.trim() || alreadyAdded.has(manualInput.trim())}
+          className="min-h-11 shrink-0 sm:min-h-8"
+        >
+          {t('onboardingProviders.modelControls.add')}
+        </DesignButton>
+      </Group>
+  )
+
   return (
     <Stack gap={10}>
       {/* 头：返回 + 标题 + 重新拉取 */}
@@ -211,7 +244,7 @@ export function ModelPickerScreen({
             {t('onboardingProviders.modelControls.pickerTitle')}
           </Text>
         </Group>
-        <DesignButton
+        {!failure && <DesignButton
           variant="subtle"
           leftSection={
             hasFetched ? (
@@ -226,7 +259,7 @@ export function ModelPickerScreen({
           className="min-h-11 shrink-0 sm:min-h-8"
         >
           {t(hasFetched ? 'onboardingProviders.modelControls.refetch' : 'onboardingProviders.modelControls.fetch')}
-        </DesignButton>
+        </DesignButton>}
       </Group>
 
       {/* 来源行：来源名 · host · 拉到 N 个 */}
@@ -240,7 +273,19 @@ export function ModelPickerScreen({
         {total > 0 ? ` · ${t('onboardingProviders.modelControls.fetchedCount', { count: total })}` : ''}
       </Text>
 
-      {statusHint ? (
+      {failure ? (
+        <div data-model-picker-status role="status" className="min-w-0 space-y-2 rounded-nomi border border-nomi-line bg-nomi-paper p-3">
+          <p className="m-0 text-body-sm font-medium">{t('modelSetup.discoveryFailureTitle')}</p>
+          <p className="m-0 text-caption text-nomi-ink-60">{statusHint}</p>
+          {manualRow}
+          <ErrorDetailsDisclosure raw={failure.raw || failure.identity.code} primary={
+            <DesignButton variant="subtle" loading={fetching} onClick={blocked ? onBack : onRefetch}>
+              {t(blocked ? 'common.back' : 'onboardingProviders.modelControls.refetch')}
+            </DesignButton>}>
+            {feedback && <FeedbackButton request={feedback} />}
+          </ErrorDetailsDisclosure>
+        </div>
+      ) : statusHint ? (
         <Text
           data-model-picker-status
           role="status"
@@ -252,6 +297,7 @@ export function ModelPickerScreen({
         </Text>
       ) : null}
 
+      {(!failure || pool.length > 0) && <>
       <DesignSearchInput
         value={query}
         onChange={setQuery}
@@ -389,31 +435,10 @@ export function ModelPickerScreen({
         )}
       </Stack>
 
+      </>}
+
       {/* 手填未列出的 id（逃生口） */}
-      <Group gap={6} wrap="nowrap" align="center">
-        <DesignTextInput
-          value={manualInput}
-          onChange={(e) => setManualInput(e.currentTarget.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              void addManual()
-            }
-          }}
-          placeholder={t('onboardingProviders.modelControls.manualPlaceholder')}
-          style={{ flex: 1 }}
-          disabled={controlsBlocked}
-        />
-        <DesignButton
-          variant="subtle"
-          leftSection={<IconPlus size={14} />}
-          onClick={() => void addManual()}
-          disabled={controlsBlocked || !manualInput.trim() || alreadyAdded.has(manualInput.trim())}
-          className="min-h-11 shrink-0 sm:min-h-8"
-        >
-          {t('onboardingProviders.modelControls.add')}
-        </DesignButton>
-      </Group>
+      {!failure && manualRow}
 
       <Text data-model-picker-save-disclosure size="xs" c="var(--nomi-ink-40)" className="leading-relaxed">
         {t('onboardingProviders.modelControls.saveModelsDisclosure')}

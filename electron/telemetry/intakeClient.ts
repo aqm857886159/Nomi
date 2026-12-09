@@ -1,6 +1,4 @@
-// 反馈回路的**唯一**出站口。两种货物（用量事件 / 一键反馈）都从这里走。
-// （独立上报的 Agent 轨迹 2026-11-13 删了：从没有发布版本发过；轨迹只作为一键反馈包里的附件出门。）
-//
+// 反馈回路的唯一出站口。自动事件和轨迹受 telemetryOutbox 同意门控，主动反馈独立。
 // 2026-09-15：这份文件替掉了 `aptabaseAdapter.ts`（P1 加新必删旧）。
 // 为什么不继续用 Aptabase（它的隐私姿态恰恰是同类里最干脆的，理由不是它不好）：
 //
@@ -62,7 +60,7 @@ export function resetIntakeConfigCache(): void {
 }
 
 /** 接收端的三条路由。写成联合类型而不是 string：新增一条货物必须来这里登记一次。 */
-type IntakeRoute = '/v1/events' | '/v1/feedback'
+type IntakeRoute = '/v1/events' | '/v1/feedback' | '/v1/trajectories'
 
 export type IntakeResult = {
   /** 只有 /v1/feedback 会给：用户能口述的编号 NF-MMDD-NNNN。 */
@@ -147,7 +145,7 @@ export function intakeConfigured(): boolean {
 export async function postIntake(
   route: IntakeRoute,
   payload: unknown,
-  deps: { fetch?: IntakeFetch; endpoint?: string | null; token?: string; timeoutMs?: number } = {},
+  deps: { fetch?: IntakeFetch; endpoint?: string | null; token?: string; timeoutMs?: number; signal?: AbortSignal } = {},
 ): Promise<IntakeResult> {
   const endpoint = deps.endpoint === undefined ? intakeEndpoint() : deps.endpoint
   const token = deps.token ?? intakeToken()
@@ -157,6 +155,7 @@ export async function postIntake(
   // `AbortSignal.timeout` 替掉手写的 AbortController + setTimeout + finally clearTimeout：
   // 同一件事，少三处可以忘的清理。超时/网络错都直接往上抛（fetch 与 AbortSignal 抛的本来就是
   // Error 子类），调用方只需要知道「没发出去，入队重试」。
+  const timeout = AbortSignal.timeout(deps.timeoutMs ?? intakeTimeoutMs(Buffer.byteLength(body, 'utf8')))
   const response = await (deps.fetch ?? appFetch)(`${endpoint}${route}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
@@ -164,7 +163,7 @@ export async function postIntake(
     // 而我们对用户说的是「匿名」。
     credentials: 'omit',
     body,
-    signal: AbortSignal.timeout(deps.timeoutMs ?? intakeTimeoutMs(Buffer.byteLength(body, 'utf8'))),
+    signal: deps.signal ? AbortSignal.any([deps.signal, timeout]) : timeout,
   })
   if (!response.ok) throw new IntakeHttpError(response.status)
   // 接收端回的是 JSON，但网关/代理可能插一页 HTML。解不出来不算失败——

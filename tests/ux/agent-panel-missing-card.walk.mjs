@@ -31,6 +31,7 @@ import {
   APPROVAL_CARD, CANVAS_PANEL, COMPOSER_PERMISSION, INTERVENTION_CONFIRM, INTERVENTION_REJECT,
   PANEL_ERROR, PERMISSION_POPOVER, createRuntimeWalk, openCanvas, permissionTier, readProject, recorded, sendCanvas,
 } from './agent-runtime-walk-support.mjs'
+import { NODE_COMPOSER, pointerFace } from './_spendCardWalk.mjs'
 
 const ASK = 'S_CARD_ASK：帮我生成一张六棱柱的图。'
 const PLAN_CALL = 's-card-plan-1'
@@ -78,14 +79,20 @@ try {
   plannerDraft.release({ type: 'tool', id: GENERATE_CALL, name: 'generate', args: { operationId } })
   // 2026-09-22 裁决 A：`generate` **等**用户答完那张卡才返回——结果要到卡被答掉之后才有（见下）。
 
-  // ① announce 了，槽里就必须有卡。
+  // ① announce 了，槽里就必须有卡；按 SpendAskSplit 拍板，对话同镜指向指回画布节点，确认条只放共同参数与主按钮。
   const card = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="spend"]`)
   const cardProof = await proveProbe(card, 'An announced confirmation always renders a card in the intervention slot')
-  // 而且是**这一笔**的卡，不是一张空壳：用户要靠卡上的内容判断该不该点头。
-  await expect(card, '卡上必须是这一笔的内容——空壳等于换一种形式的沉默').toContainText('六棱柱')
   // 草稿也确实落到了画布上：announce 的那件事是真的存在的。
   await expect.poll(async () => (await readProject(win, projectId)).payload.generationCanvas.nodes.length,
     { timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
+  const draftedNodeId = (await readProject(win, projectId)).payload.generationCanvas.nodes[0].id
+  await expect(card, '确认条上显示本批共同参数').toContainText('1024:1024')
+  await expect(card.locator(INTERVENTION_CONFIRM), '确认条上显示主按钮').toBeVisible()
+  const rowPointer = pointerFace(win, draftedNodeId)
+  await expect(rowPointer, '对话同镜指向指到这个节点').toBeVisible()
+  await clickOrFail(rowPointer, '点对话同镜指向到画布节点')
+  await expect(win.locator(NODE_COMPOSER), '点指向后打开该节点的生成框').toContainText('六棱柱')
+  expect(walk.fixture.images, '批准前供应商一次请求都没收到').toHaveLength(0)
   await walk.snap('missing-card-01-announced-and-rendered')
 
   // ② 面板没有整块变错误态 —— 那条硬断言没被触发。

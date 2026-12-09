@@ -35,6 +35,7 @@ import { resolveExecutableNodeFromCatalog } from "../../src/workbench/generation
 import type { GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
 import { ConnectionCertificationService } from "../integrationCertification/service";
 import { HttpProviderConnector } from "../integrationCertification/httpConnector";
+import { safeCertificationIpcError } from "./ipcValidationError";
 
 const now = "2026-08-28T00:00:00.000Z";
 const rootVendorKey = "active-provider";
@@ -618,5 +619,33 @@ describe("ProviderAdapterService real catalog candidate lifecycle", () => {
       listCatalogModels: async () => listModelCatalogModels({ kind: "image", enabled: true }),
     });
     expect(resolved.meta).toMatchObject({ modelVendor: rootVendorKey, modelKey: targetModelKey });
+  });
+
+  it("preserves ByteString invalid-character message across ConnectionCertificationService.configureHttpConnection + safeCertificationIpcError", () => {
+    const adapter = new ProviderAdapterService(
+      new ProviderAdapterStore(path.join(userDataRoot, "provider-adapters.json")),
+      serviceDependencies(),
+    );
+    const certification = new ConnectionCertificationService({ http: new HttpProviderConnector(adapter) });
+    let thrown: unknown;
+    try {
+      certification.configureHttpConnection({
+        vendorName: "NewAPI Mock",
+        baseUrl: "http://localhost:8798",
+        apiKey: "衣sk-badkey",
+        authType: "bearer",
+        providerKind: "openai-compatible",
+        models: [],
+      });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(Error);
+    const ipcError = safeCertificationIpcError(thrown, "Connection configuration failed");
+    expect(ipcError).toContain("含非法字符");
+    expect(ipcError).toContain("「衣」");
+    expect(ipcError).toContain("34915");
+    expect(ipcError).not.toBe("Connection configuration failed");
+    expect(ipcError).not.toContain("衣sk-badkey");
   });
 });

@@ -7,7 +7,7 @@ import { deliverRunOutcome, isRunTargetLoaded as isTargetLoaded, readRunGraph, t
 import type { CanvasShotSettledNotice } from '../../../../electron/shared/canvas/canvasShotSettled'
 import { landTaskResults } from './landTaskResults'
 import { readTaskSettlementErrorMeta } from './catalogTaskResultParse'
-import { isNodeSubmitInFlight } from './nodeSubmitInFlight'
+import { isNodeSubmitInFlight, trackActiveCanvasRun } from './nodeSubmitInFlight'
 import { narrateProgress } from '../../observability/narrate'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import { asTrimmedString, resolveTaskKind, selectedModelKey, selectedVendor } from './catalogTaskResolve'
@@ -135,97 +135,102 @@ async function performRecoverNodeResult(
   if (!node) return
   // 翻到 running：复用现有 run 记录，仅作为内存瞬态显示「正在拉取结果」（品牌 logo 转圈），未达真实终态前绝不标脏或写事件（#1713）。
   const runId = node.runs?.[0]?.id
-  store.applyRunOutcome(id, { kind: 'status', runId, status: 'running', transient: true })
-  store.applyRunOutcome(id, {
-    kind: 'progress',
-    runId,
-    transient: true,
-    progress: {
-      runId,
-      phase: 'still-generating',
-      message: i18n.t('generationCommon.recoverable.retrievingResult'),
-      ...(payload.taskId ? { taskId: payload.taskId } : {}),
-    },
-  })
-
-  const startedAt = Date.now()
-  const pollIntervalMs = options?.pollIntervalMs ?? RECOVER_POLL_INTERVAL_MS
-  let current: TaskResultDto
+  const releaseActiveRun = runId ? trackActiveCanvasRun(runId) : undefined
   try {
-    while (true) {
-      // 找回的这次查询里可能就包着整段下载（主进程查到成片就地落盘，且不为找回广播「开始落地」），
-      // 所以按一次媒体传输那一档给时限；到点抛错，由下面的 catch 落回「可找回」，按钮重现。
-      // 单镜 Run 路交出去的这一次：经它的 Run 查（主进程记下这一次查询，出片就记进 Run）；旧运行记录没有 Run，照旧路查。
-      const query = async () => {
-        const viaRun = runId
-          ? await pollCanvasShotRun({
-              projectId: target.projectId,
-              runRecordId: runId,
-              ...(options?.transient ? { transient: true } : {}),
-            })
-          : null
-        if (!viaRun && !payload.taskId) throw new Error(i18n.t('generationCommon.recoverable.missingTask'))
-        return viaRun ? { vendor: payload.vendor, result: viaRun } : fetchWorkbenchTaskResultByVendor({
-          taskId: payload.taskId,
-          vendor: payload.vendor,
-          taskKind: payload.taskKind,
-          prompt: payload.prompt || null,
-          modelKey: payload.modelKey || null,
-          projectId: target.projectId,
-          ...(payload.archetype ? { archetype: payload.archetype } : {}),
-        })
-      }
-      const response = await awaitMediaTransfer(query(), (waitedMs) => new Error(describePhaseSilence('still-generating', waitedMs)))
-      current = response.result
-      if (isTerminalTaskStatus(current.status)) break
-      if (options?.transient && !isProjectExecutionContextCurrent(project)) {
-        return
-      }
-      if (Date.now() - startedAt > RECOVER_POLL_TIMEOUT_MS) {
-        // 仍没出来 → 退回可找回态，按钮重现，稍后可再拉。
-        await deliverRunOutcome(target, id, {
-          kind: 'status',
-          runId,
-          status: 'recoverable',
-          error: tagNomiError('retrieval-timeout', i18n.t('generationCommon.recoverable.stillUpstream')),
-          ...(options?.transient ? { transient: true } : {}),
-        })
-        return
-      }
-      // 进度只给前台看：原项目不在画布上时不写（那是别的项目的 store），也不为一句进度去写盘。
-      if (isTargetLoaded(target)) {
-        const percent = typeof current.progressPercent === 'number' && Number.isFinite(current.progressPercent)
-          ? current.progressPercent
-          : undefined
-        const phase = percent !== undefined ? 'generating' : 'still-generating'
-        await deliverRunOutcome(target, id, { kind: 'progress', runId, transient: true, progress: {
-          runId,
-          phase,
-          message: narrateProgress(phase, { elapsedMs: Date.now() - startedAt }),
-          taskId: payload.taskId || current.id,
-          ...(percent !== undefined ? { percent } : {}),
-        } })
-      }
-      await delay(pollIntervalMs)
-      if (options?.transient && !isProjectExecutionContextCurrent(project)) {
-        return
-      }
-    }
-  } catch (error) {
-    // 网络/查询本身报错 → 退回可找回态（不是真失败），让用户能再点。
-    // 走 describeOpaqueFailure 而不是自己写一句「拉取结果失败」：这条路径正是出站被拦最常落地的地方，
-    // 而那条错误的价值全在它的机器码和「钱没丢、去确认代理」那句人话上——一句同义反复会把它盖掉。
-    await deliverRunOutcome(target, id, {
-      kind: 'status',
+    store.applyRunOutcome(id, { kind: 'status', runId, status: 'running', transient: true })
+    store.applyRunOutcome(id, {
+      kind: 'progress',
       runId,
-      status: 'recoverable',
-      error: describeOpaqueFailure(error),
-      ...(options?.transient ? { transient: true } : {}),
+      transient: true,
+      progress: {
+        runId,
+        phase: 'still-generating',
+        message: i18n.t('generationCommon.recoverable.retrievingResult'),
+        ...(payload.taskId ? { taskId: payload.taskId } : {}),
+      },
     })
-    return
-  }
 
-  if (current) await landRetrievedResult(target, node, runId, current, Boolean(options?.transient))
+    const startedAt = Date.now()
+    const pollIntervalMs = options?.pollIntervalMs ?? RECOVER_POLL_INTERVAL_MS
+    let current: TaskResultDto
+    try {
+      while (true) {
+        // 找回的这次查询里可能就包着整段下载（主进程查到成片就地落盘，且不为找回广播「开始落地」），
+        // 所以按一次媒体传输那一档给时限；到点抛错，由下面的 catch 落回「可找回」，按钮重现。
+        // 单镜 Run 路交出去的这一次：经它的 Run 查（主进程记下这一次查询，出片就记进 Run）；旧运行记录没有 Run，照旧路查。
+        const query = async () => {
+          const viaRun = runId
+            ? await pollCanvasShotRun({
+                projectId: target.projectId,
+                runRecordId: runId,
+                ...(options?.transient ? { transient: true } : {}),
+              })
+            : null
+          if (!viaRun && !payload.taskId) throw new Error(i18n.t('generationCommon.recoverable.missingTask'))
+          return viaRun ? { vendor: payload.vendor, result: viaRun } : fetchWorkbenchTaskResultByVendor({
+            taskId: payload.taskId,
+            vendor: payload.vendor,
+            taskKind: payload.taskKind,
+            prompt: payload.prompt || null,
+            modelKey: payload.modelKey || null,
+            projectId: target.projectId,
+            ...(payload.archetype ? { archetype: payload.archetype } : {}),
+          })
+        }
+        const response = await awaitMediaTransfer(query(), (waitedMs) => new Error(describePhaseSilence('still-generating', waitedMs)))
+        current = response.result
+        if (isTerminalTaskStatus(current.status)) break
+        if (options?.transient && !isProjectExecutionContextCurrent(project)) {
+          return
+        }
+        if (Date.now() - startedAt > RECOVER_POLL_TIMEOUT_MS) {
+          // 仍没出来 → 退回可找回态，按钮重现，稍后可再拉。
+          await deliverRunOutcome(target, id, {
+            kind: 'status',
+            runId,
+            status: 'recoverable',
+            error: tagNomiError('retrieval-timeout', i18n.t('generationCommon.recoverable.stillUpstream')),
+            ...(options?.transient ? { transient: true } : {}),
+          })
+          return
+        }
+        // 进度只给前台看：原项目不在画布上时不写（那是别的项目的 store），也不为一句进度去写盘。
+        if (isTargetLoaded(target)) {
+          const percent = typeof current.progressPercent === 'number' && Number.isFinite(current.progressPercent)
+            ? current.progressPercent
+            : undefined
+          const phase = percent !== undefined ? 'generating' : 'still-generating'
+          await deliverRunOutcome(target, id, { kind: 'progress', runId, transient: true, progress: {
+            runId,
+            phase,
+            message: narrateProgress(phase, { elapsedMs: Date.now() - startedAt }),
+            taskId: payload.taskId || current.id,
+            ...(percent !== undefined ? { percent } : {}),
+          } })
+        }
+        await delay(pollIntervalMs)
+        if (options?.transient && !isProjectExecutionContextCurrent(project)) {
+          return
+        }
+      }
+    } catch (error) {
+      // 网络/查询本身报错 → 退回可找回态（不是真失败），让用户能再点。
+      // 走 describeOpaqueFailure 而不是自己写一句「拉取结果失败」：这条路径正是出站被拦最常落地的地方，
+      // 而那条错误的价值全在它的机器码和「钱没丢、去确认代理」那句人话上——一句同义反复会把它盖掉。
+      await deliverRunOutcome(target, id, {
+        kind: 'status',
+        runId,
+        status: 'recoverable',
+        error: describeOpaqueFailure(error),
+        ...(options?.transient ? { transient: true } : {}),
+      })
+      return
+    }
+
+    if (current) await landRetrievedResult(target, node, runId, current, Boolean(options?.transient))
+  } finally {
+    releaseActiveRun?.()
+  }
 }
 
 const MAX_AUTO_RESUME_CONCURRENCY = 4
@@ -342,14 +347,15 @@ export async function landObservedCanvasRun(notice: CanvasShotSettledNotice): Pr
 /**
  * 回到可找回面板：画布任务（不是制作 Run）在错误卡上显示「已提交、没取回」那一类时，主按钮「去重新取回」走这里。
  * 只有节点记着这次运行的 taskId 才回得去（免费续查靠它无状态重建查询）；没有就返回 false，调用方退回原动作。
+ * 翻的是这次运行的记录（失败 → 可找回），显示从记录算：重启后的自动续查按号写「正在拉取」时，卡片不会翻回旧红卡。
  * 错误原话留着：可找回面板照样给出服务商原话 / 技术详情。
  */
 export function reopenRecoverableNode(nodeId: string): boolean {
   const id = String(nodeId || '').trim()
   const store = useGenerationCanvasStore.getState()
-  const node = store.nodes.find((item) => item.id === id)
-  if (!node || !String(node.runs?.[0]?.taskId || '').trim()) return false
-  store.setNodeStatus(id, 'recoverable', node.error)
+  const run = store.nodes.find((item) => item.id === id)?.runs?.[0]
+  if (!run || !String(run.taskId || '').trim()) return false
+  store.applyRunOutcome(id, { kind: 'retrieval-reopened', runId: run.id })
   return true
 }
 

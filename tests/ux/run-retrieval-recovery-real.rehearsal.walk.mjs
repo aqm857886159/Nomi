@@ -122,9 +122,13 @@ try {
   page = restarted.page
   // 真付费用的那个断网：查询到不了供应商（夹具数不到 GET），先在这里证明它停成待取回，真付费才不白花。
   const blocked = await recoveryJourney({
-    ...common, page: await cleared(page), scenario: 'restart-blocked', position: { x: 40, y: 400 }, gets: undefined, shot: async () => {},
+    ...common, page: await cleared(page), scenario: 'restart-blocked', position: { x: 40, y: 400 }, gets: undefined,
+    // 这一段只留「重开后」那一张：红卡还是正在拉取，一眼分清。
+    shot: async (name, locator) => { if (name.endsWith('-reopened')) await common.shot(name, locator) },
     interrupt: () => restartApp(() => blockVendorOrigins([provider.origin])),
-    faultOff: () => restartApp(() => { unblockVendorOrigins(); finishJobs() }),
+    // 解封重开时上游还没出完（和真付费一样）：卡片先显示正在拉取，上游这时才出完，不点也落地。
+    faultOff: () => restartApp(unblockVendorOrigins),
+    upstreamDone: finishJobs,
     faultOffRestarts: true,
   })
   page = blocked.page

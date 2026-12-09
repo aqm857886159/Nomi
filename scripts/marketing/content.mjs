@@ -24,33 +24,36 @@ export const shared = Object.freeze({
   authorQr: '/assets/qingyang-wechat.jpg',
   quickstartUrl: '/quickstart',
   mcpGuideUrl: 'https://github.com/aqm857886159/Nomi/blob/main/docs/guide/capability-core-cli-mcp.md',
-  // 0.22 宣传片：一个文件。首屏整片播放；功能段只循环播放它里面对应的那几秒（不另剪短版）。
-  film: '/assets/video/nomi-0.22-film.mp4',
-  filmPoster: '/assets/promo-0.22/cover-zh-light.webp',
-  filmPosterEn: '/assets/promo-0.22/cover-en-light.webp',
+  // 首屏宣传片位（D-1207-site-style-a）：文件到了才出播放键 / 循环底片，没到只放海报，页面不缺东西、不报 404。
+  // 整片只有中文版；循环底片无声，两种语言共用。
+  promoFilm: { 'zh-CN': '/assets/video/nomi-promo-zh.mp4' },
+  promoLoop: '/assets/video/nomi-promo-loop.mp4',
 })
 
 export const promoStill = (id) => `/assets/promo-0.22/still-${id}.webp`
 
-/** 功能段：每段对应宣传片里的一段秒数（与片场 plan.ts 的镜头表一致）。id 与顺序两种语言必须相同。 */
-const FEATURE_SEGMENTS = [
-  { id: 'agent', start: 13, end: 22, still: promoStill('agent') },
-  { id: 'charge', start: 29, end: 35, still: promoStill('charge') },
-  { id: 'storyboard', start: 35, end: 44, still: promoStill('storyboard') },
-  { id: 'director', start: 44, end: 58, still: promoStill('director') },
-  { id: 'model', start: 58, end: 66, still: promoStill('model') },
-  { id: 'newmodel', start: 66, end: 75, still: promoStill('newmodel') },
-]
-const segment = (id) => FEATURE_SEGMENTS.find((item) => item.id === id)
+/** 首页用到的真实界面截图（out-ui2 裁出的 WebP，见 docs/plan/2026-12-07-site-style-a.md）。中英各一张，尺寸写死防跳版。 */
+const HOME_SHOT_SIZES = Object.freeze({
+  poster: { width: 1600, height: 900 },
+  price: { width: 1240, height: 1000 },
+  apimart: { width: 1145, height: 125 },
+  custom: { width: 1165, height: 545 },
+  canvas: { width: 2400, height: 1008 },
+})
+export const homeShot = (name, locale) => {
+  const size = HOME_SHOT_SIZES[name]
+  if (!size) throw new Error(`Unknown homepage shot: ${name}`)
+  return { src: `/assets/home-2026-12-07/${name}-${locale === 'en' ? 'en' : 'zh'}.webp`, ...size }
+}
 
 const zhCN = {
   path: '/',
   htmlLang: 'zh-CN',
   ogLocale: 'zh_CN',
   meta: {
-    title: 'Nomi — 商业级体验，模型按原价',
-    description: '开源、本地优先的 AI 视频工作台。Agent 替你拆镜头、出关键帧、做视频、排进时间轴；用的是你自己接的模型，按供应商原价付钱，连 Agent 也不订阅、不加价。',
-    imageAlt: 'Nomi：对话出片，模型按原价',
+    title: 'Nomi — 不收订阅费的商业级 AI 视频画布',
+    description: '开源 AI 视频画布，不收订阅费：同样的模型价格更低，每一镜点之前就知道大概花多少；接你自己的 Key、中转站或本地 ComfyUI，从剧本到成片在一张画布上做完。',
+    imageAlt: 'Nomi：不收订阅费的商业级 AI 视频画布',
   },
   nav: {
     ariaLabel: '主导航',
@@ -60,73 +63,102 @@ const zhCN = {
     skills: '技能',
     quickstart: '上手',
     community: '社区',
-    download: '下载',
+    github: 'GitHub',
+    download: '免费下载',
     menu: '菜单',
     locale: 'EN',
     localeLabel: '切换到英文',
   },
   hero: {
-    eyebrow: '开源 · 本地优先 · AI 视频工作台',
-    titleLead: '商业级体验，',
-    titleEmphasis: '模型按原价。',
-    lede: 'Nomi 给你商业产品级别的 AI 视频工作流，底下跑的是你自己接的模型。钱直接付给供应商，上游什么价你就付什么价——连 Agent 用的也是你挑的模型。',
-    download: '下载 Nomi',
-    github: '在 GitHub 上看源码 ↗',
-    meta: 'macOS · Windows · AGPL-3.0 · 不用注册',
+    eyebrow: 'OPEN SOURCE · AGPL-3.0 · MAC / WINDOWS',
+    titleLines: ['不收订阅费的', '商业级 AI 视频画布'],
+    lede: '接你自己的中转站、API Key 或本地 ComfyUI，从剧本到成片一站做完，钱只付给你选的模型渠道。',
+    download: '免费下载',
+    github: '在 GitHub 看源码',
     macNotice: 'macOS 安装包暂未签名或公证，首次打开可能被系统拦截。',
     macInstallHelp: '查看安全打开方法',
-    windowTitle: 'Nomi 0.22 · 90 秒看懂',
+    filmLabel: '宣传片',
+    posterAlt: 'Nomi 宣传片结尾画面：平台级的做片流程，APIMart 已连接，发送前显示这一镜的约价',
     play: '播放宣传片（有声音）',
-    posterAlt: 'Nomi 0.22 宣传片封面：对话出片，模型按原价',
   },
   price: {
-    eyebrow: '为什么是 Nomi',
-    title: '同一个模型，别多付几倍。',
-    description: '中转站、官方 API、ComfyUI、本地模型，本身都很便宜。商业 AI 视频产品用的往往是同一批模型，价钱却常常翻几倍。',
-    barCommercial: '商业产品',
-    barYours: '中转站 · 官方 API · ComfyUI · 本地模型',
-    barsLabel: '示意图：商业产品的价格条远长于直接用模型的价格条',
-    note: '示意，不是具体报价：各家价格一直在变，Nomi 不替你算价，也不经手你的钱。',
-    facts: [
-      { title: '接哪家都行', description: 'APIMart、Kie.ai、火山方舟、魔搭社区、即梦会员、任意 OpenAI 兼容的中转站，或者你本地的 ComfyUI。' },
-      { title: '钱不经过 Nomi', description: '用你自己的 Key，直接按供应商的价付。Nomi 不代理、不转售任何模型调用。' },
-      { title: 'Agent 也按原价', description: '帮你干活的 Agent，用的也是你接的模型——包括免费的。不订阅，不加价。' },
-    ],
+    label: '01 / 价格',
+    titleLines: ['同样的模型，', '价格更低。'],
+    body: '内置 APIMart，一把 Key 接通主流视频、图片和音乐模型。每一镜点之前，就知道大概花多少。',
+    more: '查看完整价格透明页与出处',
+    shotAlt: '真实界面：发送键旁的约价与说明',
   },
-  features: {
-    eyebrow: '0.22 能做什么',
-    title: '从一句话，到排好的时间轴。',
-    items: [
-      { ...segment('agent'), kicker: 'Agent', title: '说一句，它就开始干活', description: '说说你想拍什么。Agent 会看你的画布、把故事拆成镜头、出关键帧、做成视频、排进时间轴。它做的每样东西都落在画布上，看得见，也随时能改。', nodeTitle: 'Agent · 一句话出四个镜头', stillAlt: 'Nomi 的 Agent 把一句需求变成画布上的四张关键帧' },
-      { ...segment('charge'), kicker: '你说了算', title: '每一步问不问你，你来定', description: zhPermissionSummary, nodeTitle: 'Agent · 自主程度', stillAlt: `Agent 面板里切换到「${zhPermissions.direct}」的确认卡` },
-      { ...segment('storyboard'), kicker: '分镜表', title: '一镜一镜，由你导演', description: '一镜一行：提示词、首帧、模型、时长，一眼看全。给角色或场景锁一张参考卡，用到它的镜头都还是同一张脸。', nodeTitle: '分镜表 · 黄雨衣女孩的海边一天', stillAlt: '分镜表里四个镜头都已出片，角色参考卡已锁定' },
-      { ...segment('director'), kicker: '3D 导演台', title: '拿起手机，就是取景器', description: '摆好人物姿势、定好机位，用手机取景。拍到的画面直接回到画布上，接着拿去做视频。', nodeTitle: '导演台 · 街角咖啡馆', stillAlt: '3D 导演台和手机取景页' },
-      { ...segment('model'), kicker: '换模型', title: '哪家模型都能用，一镜一换', description: '同一个镜头，Seedance、可灵、Wan、海螺随手换一版。模型下拉里直接看得到每个模型在哪几家能用。', nodeTitle: '空镜 · 清晨渔港', stillAlt: '同一张视频卡换成可灵 3.0 再拍一版' },
-      { ...segment('newmodel'), kicker: '新模型', title: '新模型，当天就能用', description: '点「用 AI 帮我接入」，让 Claude Code 或 Codex 替你接：地址、参数、模型 ID 它去查；Key 你在 Nomi 自己的页面里贴，助手看不到；真跑一次验证，通过了才上列表。', nodeTitle: '设置 · 模型', stillAlt: '「用 AI 帮我接入」卡片，五步都已完成' },
+  yours: {
+    label: '02 / 是你的',
+    titleLines: ['不收订阅费。', '钱，直接付给模型。'],
+    body: '用你自己的 Key、中转站，或本地 ComfyUI。开源，想接什么接什么；项目和成片都在你自己的硬盘上。',
+    ways: [
+      { id: 'apimart', title: '内置 APIMart', body: '一把 Key，Key 加密存在你的电脑上。', shotAlt: '真实界面：APIMart 已连接' },
+      { id: 'custom', title: '中转站与自定义 API', body: '任意 OpenAI 兼容地址，填上地址和 Key 就能接。', shotAlt: '真实界面：本机与自定义接入方式' },
+      { id: 'comfyui', title: '本地或云端 ComfyUI', body: '导入你自己的工作流，无需 key。', shotAlt: '' },
     ],
+    repoLabel: 'Nomi 的 GitHub 仓库',
   },
-  open: {
-    eyebrow: '东西都是你的',
-    title: '一个项目，就是你硬盘上的一个文件夹。',
-    treeLabel: '一个 Nomi 项目的文件夹结构',
-    tree: [
-      { path: '海边小镇/', note: '' },
-      { path: '├─ .nomi/project.json', note: '画布、分镜、时间轴' },
-      { path: '├─ assets/generated/', note: '每一张图、每一段视频' },
-      { path: '└─ exports/海边小镇.mp4', note: '成片' },
-    ],
-    points: [
-      '不用注册账号。默认不上报任何数据；想帮忙改进的话，可以在设置里自愿开启匿名统计，随时能关。',
-      '调用外部模型时，只把完成这一次生成必需的内容发给你配置的那家。',
-      '代码全部开源（AGPL-3.0），想改成什么样都行，也可以让你的 AI 编程助手来改。',
-    ],
-    github: '查看 GitHub',
-    license: '查看许可证',
+  flow: {
+    label: '03 / 好用',
+    titleLines: ['一个故事，', '拆成一镜一镜。'],
+    body: '文稿、分镜、画布、时间轴，一个窗口里做完，导出 MP4。',
+    shotAlt: '真实界面：生成画布与六个镜头',
+    more: '看全部功能',
+    demo: {
+      eyebrow: '交互画布演示 · 零花费预览',
+      title: '点选或拖动镜头节点，看提示词、选模型、点前先看预估花费',
+      reset: '重置位置',
+      promptLabel: '镜头提示词',
+      modelLabel: '模型选择',
+      capsuleFallback: '点前显示预估（见 01 / 价格）',
+      capsuleNote: '按 APIMart 公开价估（{date}），不代表最终扣费',
+      generateLabel: '生成这一镜',
+      openTitle: '在 Nomi 中打开这个项目',
+      openBody: '官网仅做零花费结构演示，不代扣费、不存账号。安装桌面端后，用你自己的 Key、中转站或本地 ComfyUI 一键生成，成片留在你自己的硬盘。',
+      openCta: '在 Nomi 中打开',
+      openGuide: '4 步快速上手',
+      nodes: [
+        {
+          id: 'shot-1',
+          tag: '镜 01',
+          title: '废墟里的小机器人',
+          mode: '图生视频 · 5s',
+          durationSeconds: 5,
+          defaultModel: 'kling-3-720p',
+          prompt: '黄昏老街砖墙边，被遗弃的小机器人坐在地上，胸口指示灯微微闪烁，暖色逆光',
+          shot: '/assets/home-2026-12-07/shot-1.webp',
+          alt: '镜头 1：废墟里的小机器人',
+        },
+        {
+          id: 'shot-2',
+          tag: '镜 02',
+          title: '男孩发现机器人',
+          mode: '关键帧 · 1K/2K',
+          durationSeconds: 1,
+          defaultModel: 'nano-banana-pro-2k',
+          prompt: '背着双肩包的小男孩蹲下来，惊喜地看着地面上的小机器人，电影级柔光',
+          shot: '/assets/home-2026-12-07/shot-2.webp',
+          alt: '镜头 2：男孩发现机器人',
+        },
+        {
+          id: 'shot-3',
+          tag: '镜 03',
+          title: '带它回家',
+          mode: '文生视频 · 5s',
+          durationSeconds: 5,
+          defaultModel: 'kling-3-1080p',
+          prompt: '男孩抱着小机器人走过落叶铺满的石板路，背影，路灯亮起',
+          shot: '/assets/home-2026-12-07/shot-3.webp',
+          alt: '镜头 3：带它回家',
+        },
+      ],
+    },
   },
   community: {
-    eyebrow: '下一步',
-    title: 'AI 剪辑。然后是一站式的内容创作 AI 工作台。',
-    description: 'Nomi 是一个人起头的开源项目，更新很快。遇到问题直接说，大家都会碰到的会并进主线；想一起做，欢迎来。',
+    label: '社区',
+    title: '不收订阅费、开源本地优先的 AI 视频画布。',
+    description: 'Nomi 是一个人起头的开源项目，更新很快。遇到问题直接说，大家都会碰到的会并进主线；想一起做或接新模型，欢迎来。',
     discussion: '讨论区',
     issues: '报问题',
     bilibili: 'B 站',
@@ -141,10 +173,12 @@ const zhCN = {
   },
   footer: {
     sitemapLabel: '站内导航',
+    pricing: '价格透明',
+    faq: '常见问题',
+    docs: '教程',
     openSource: 'GitHub 源码',
     license: 'AGPL-3.0 开源',
     releases: '更新说明',
-    made: '宣传片里的界面都是 Nomi 的真实组件，画面素材都由 Nomi 生成。',
     locale: 'English',
   },
   quickstart: {
@@ -175,7 +209,7 @@ const zhCN = {
     routesTitle: '我想做 X，走哪条路',
     routes: [
       { id: 'same-face', title: '让同一个人在每个镜头里长一样', body: '给角色锁一张参考卡。分镜表里用到它的镜头都会带上这张参考，模型就知道是同一个人。', link: '/skills#character-and-scene', linkLabel: '角色与场景配方' },
-      { id: 'blocking', title: '控制谁站在哪、朝哪看', body: '打开 3D 导演台，摆好人物姿势和机位，用手机取景；拍到的画面回到画布，当这个镜头的首帧。', link: '/features#director', linkLabel: '3D 导演台' },
+      { id: 'blocking', title: '比较同一个镜头的多个版本', body: '在生成画布里对同一节点重做多次，历次版本并排保留；选定满意的那一版再往后接视频或进时间轴。', link: '/features#canvas-versions', linkLabel: '画布多版本' },
       { id: 'camera', title: '让镜头动起来', body: '在提示词库的「运镜」里挑一种写法（推、拉、摇、跟、环绕……），套到镜头上，或者抄进提示词里。', link: '/prompts/camera', linkLabel: '运镜提示词' },
       { id: 'pick-model', title: '不知道用哪个模型', body: '先看模型库：每个模型能做哪几种生成、能放几份参考、最长多久、哪几家能接，都列在一页上。', link: '/models', linkLabel: '模型库' },
       { id: 'sound', title: '加字幕、配乐', body: '切到「预览」，在时间轴下方点「+ 字幕」「+ 配乐」，排好后导出 MP4。', link: null, linkLabel: null },
@@ -197,6 +231,7 @@ const zhCN = {
     mcpGuide: 'MCP 指南',
   },
   download: {
+    meta: 'macOS · Windows · AGPL-3.0 · 不用注册',
     title: '选择适合这台电脑的版本',
     description: '能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。',
     windows: 'Windows x64',
@@ -229,9 +264,9 @@ const english = {
   htmlLang: 'en',
   ogLocale: 'en_US',
   meta: {
-    title: 'Nomi — Pro-grade AI video. Models at their real price.',
-    description: 'Open-source, local-first AI video studio: an agent turns your story into shots, keyframes and video on models you connect, at provider price. No subscription.',
-    imageAlt: 'Nomi: pro-grade AI video, models at their real price',
+    title: 'Nomi — Pro-grade AI video canvas. No subscription.',
+    description: 'Open-source AI video canvas, no subscription: the same models at lower prices, a rough cost before every shot, your own key, relay or local ComfyUI, one canvas.',
+    imageAlt: 'Nomi: pro-grade AI video canvas, no subscription',
   },
   nav: {
     ariaLabel: 'Primary navigation',
@@ -241,73 +276,102 @@ const english = {
     skills: 'Skills',
     quickstart: 'Get started',
     community: 'Community',
-    download: 'Download',
+    github: 'GitHub',
+    download: 'Free download',
     menu: 'Menu',
     locale: '中文',
     localeLabel: 'Switch to Chinese',
   },
   hero: {
-    eyebrow: 'Open source · Local-first · AI video studio',
-    titleLead: 'Pro-grade AI video.',
-    titleEmphasis: 'Models at their real price.',
-    lede: 'Nomi gives you a pro-grade AI video workflow on top of the models you connect. You pay your provider directly, at their price — even the agent runs on the model you pick.',
-    download: 'Download Nomi',
-    github: 'Read the source on GitHub ↗',
-    meta: 'macOS · Windows · AGPL-3.0 · No account',
+    eyebrow: 'OPEN SOURCE · AGPL-3.0 · MAC / WINDOWS',
+    titleLines: ['Pro-grade AI video canvas.', 'No subscription.'],
+    lede: 'Connect your own relay, API key or local ComfyUI, go from script to finished film in one place, and pay only the model provider you choose.',
+    download: 'Free download',
+    github: 'View source on GitHub',
     macNotice: 'The macOS build is not yet signed or notarized, so macOS may block the first launch.',
     macInstallHelp: 'View safe opening steps',
-    windowTitle: 'Nomi 0.22 · in 90 seconds',
+    filmLabel: 'Film',
+    posterAlt: 'The Nomi generation view: a shot on the canvas, with the cost estimate shown before sending',
     play: 'Play the film (with sound)',
-    posterAlt: 'Nomi 0.22 film poster: pro-grade AI video, models at their real price',
   },
   price: {
-    eyebrow: 'Why Nomi',
-    title: 'Same model. Stop paying several times over.',
-    description: 'Relays, official APIs, ComfyUI, and local models are cheap. Commercial AI video products often run the very same models and charge several times more.',
-    barCommercial: 'Commercial products',
-    barYours: 'Relays · Official APIs · ComfyUI · Local models',
-    barsLabel: 'Illustration: the commercial-product price bar is far longer than the direct-model price bar',
-    note: 'Illustrative, not a quote: prices keep changing, and Nomi neither prices nor handles your money.',
-    facts: [
-      { title: 'Connect anyone', description: 'APIMart, Kie.ai, Volcengine, ModelScope, a Dreamina membership, any OpenAI-compatible relay, or your local ComfyUI.' },
-      { title: 'Your money skips Nomi', description: 'Use your own keys and pay providers at their price. Nomi never proxies or resells inference.' },
-      { title: 'The agent, at cost too', description: 'The agent that does the work runs on the model you connect — free ones included. No subscription, no markup.' },
-    ],
+    label: '01 / PRICE',
+    titleLines: ['Same models,', 'lower prices.'],
+    body: 'APIMart is built in: one key connects mainstream video, image and music models. Before every shot, you see roughly what it will cost.',
+    more: 'See full transparent pricing & sources',
+    shotAlt: 'Real UI: the cost estimate next to the send button',
   },
-  features: {
-    eyebrow: 'What 0.22 does',
-    title: 'From one sentence to a finished timeline.',
-    items: [
-      { ...segment('agent'), kicker: 'Agent', title: 'Just ask — it gets to work', description: 'Describe the film you want. The agent reads your canvas, splits the story into shots, generates keyframes, turns them into video, and arranges the timeline. Everything lands on the canvas, where you can see it and change it.', nodeTitle: 'Agent · four shots from one request', stillAlt: 'The Nomi agent turning one request into four keyframes on the canvas' },
-      { ...segment('charge'), kicker: 'You stay in charge', title: 'You decide how much it asks', description: enPermissionSummary, nodeTitle: 'Agent · autonomy', stillAlt: `The confirmation card for switching to ${enPermissions.direct}` },
-      { ...segment('storyboard'), kicker: 'Storyboard', title: 'Direct every shot', description: 'One row per shot — prompt, first frame, model, duration. Lock a reference card for a character or place, and every shot that uses it keeps the same face.', nodeTitle: 'Storyboard · a day by the sea', stillAlt: 'The storyboard with all four shots generated and the character reference locked' },
-      { ...segment('director'), kicker: '3D director', title: 'Your phone is the viewfinder', description: 'Pose characters, place cameras, and frame the shot with your phone. The captures go straight back onto the canvas, ready to become video.', nodeTitle: 'Director · corner café', stillAlt: 'The 3D director with the phone viewfinder page' },
-      { ...segment('model'), kicker: 'Any model', title: 'Any model, swapped per shot', description: 'Take the same shot again with Seedance, Kling, Wan, or Hailuo. The model picker shows which providers offer each model.', nodeTitle: 'Establishing shot · harbor at dawn', stillAlt: 'The same video card generated again with Kling 3.0' },
-      { ...segment('newmodel'), kicker: 'New models', title: 'New model today, in Nomi today', description: 'Click “Let AI connect it for me” and let Claude Code or Codex wire it in: it looks up the endpoint, parameters and model IDs, you paste your key on Nomi’s own page (the assistant never sees it), and it runs one real test before the model is listed.', nodeTitle: 'Settings · Models', stillAlt: 'The “Let AI connect it for me” card with all five steps done' },
+  yours: {
+    label: '02 / YOURS',
+    titleLines: ['No subscription.', 'Pay the models directly.'],
+    body: 'Use your own key, a relay, or local ComfyUI. It is open source, so connect whatever you want; projects and finished films stay on your own disk.',
+    ways: [
+      { id: 'apimart', title: 'Built-in APIMart', body: 'One key, stored encrypted on your computer.', shotAlt: 'Real UI: APIMart connected' },
+      { id: 'custom', title: 'Relays and custom APIs', body: 'Any OpenAI-compatible endpoint: add its URL and key to connect.', shotAlt: 'Real UI: local and custom connection options' },
+      { id: 'comfyui', title: 'Local or cloud ComfyUI', body: 'Import your own workflows, no key needed.', shotAlt: '' },
     ],
+    repoLabel: 'Nomi on GitHub',
   },
-  open: {
-    eyebrow: 'Yours',
-    title: 'A project is a plain folder on your disk.',
-    treeLabel: 'Folder structure of a Nomi project',
-    tree: [
-      { path: 'seaside-town/', note: '' },
-      { path: '├─ .nomi/project.json', note: 'canvas, storyboard, timeline' },
-      { path: '├─ assets/generated/', note: 'every image and clip' },
-      { path: '└─ exports/seaside-town.mp4', note: 'the film' },
-    ],
-    points: [
-      'No account. Nothing is sent by default; anonymous usage statistics are opt-in and can be turned off any time.',
-      'When you call an external model, only what that generation needs goes to the provider you configured.',
-      'Fully open source (AGPL-3.0). Change anything — or have your AI coding assistant do it.',
-    ],
-    github: 'View on GitHub',
-    license: 'Read the license',
+  flow: {
+    label: '03 / WORKFLOW',
+    titleLines: ['One story,', 'shot by shot.'],
+    body: 'Script, storyboard, canvas and timeline in one window, exported as MP4.',
+    shotAlt: 'Real UI: the generation canvas with six shots',
+    more: 'See all features',
+    demo: {
+      eyebrow: 'INTERACTIVE CANVAS DEMO · ZERO COST',
+      title: 'Select or drag a shot node to inspect its prompt, switch models, and preview the estimate before running',
+      reset: 'Reset layout',
+      promptLabel: 'Shot prompt',
+      modelLabel: 'Model',
+      capsuleFallback: 'Est. shown before run (see 01 / Price)',
+      capsuleNote: 'Estimated at APIMart public rate ({date}); actual provider billing applies',
+      generateLabel: 'Generate shot',
+      openTitle: 'Open this project in Nomi',
+      openBody: 'This web preview never calls paid APIs or asks for an account. Open Nomi on desktop to generate with your own key, relay or local ComfyUI — files stay on your disk.',
+      openCta: 'Open in Nomi',
+      openGuide: 'Quick start guide',
+      nodes: [
+        {
+          id: 'shot-1',
+          tag: 'Shot 01',
+          title: 'Robot in the alley',
+          mode: 'Image to video · 5s',
+          durationSeconds: 5,
+          defaultModel: 'kling-3-720p',
+          prompt: 'Dusk brick alley, an abandoned little robot leaning by the wall, warm chest light pulsing gently',
+          shot: '/assets/home-2026-12-07/shot-1.webp',
+          alt: 'Shot 1: Robot in the alley',
+        },
+        {
+          id: 'shot-2',
+          tag: 'Shot 02',
+          title: 'Boy finds the robot',
+          mode: 'Keyframe · 1K/2K',
+          durationSeconds: 1,
+          defaultModel: 'nano-banana-pro-2k',
+          prompt: 'A boy with a backpack crouching down, smiling at the small robot on the ground, soft cinematic backlight',
+          shot: '/assets/home-2026-12-07/shot-2.webp',
+          alt: 'Shot 2: Boy finds the robot',
+        },
+        {
+          id: 'shot-3',
+          tag: 'Shot 03',
+          title: 'Carrying it home',
+          mode: 'Text to video · 5s',
+          durationSeconds: 5,
+          defaultModel: 'kling-3-1080p',
+          prompt: 'Boy carrying the small robot down a leaf-covered cobblestone street at sunset, back view, streetlamps lighting up',
+          shot: '/assets/home-2026-12-07/shot-3.webp',
+          alt: 'Shot 3: Carrying it home',
+        },
+      ],
+    },
   },
   community: {
-    eyebrow: 'Next',
-    title: 'AI editing. Then one studio for everything you make with AI.',
-    description: 'Nomi is an open-source project started by one person, and it moves fast. Tell us what breaks — anything everyone runs into goes into the mainline. Want to build it with us? Come on in.',
+    label: 'COMMUNITY',
+    title: 'An open-source, local-first AI video canvas.',
+    description: 'Nomi is an open-source project started by one person, and it moves fast. Tell us what breaks — anything everyone runs into goes into the mainline. Want to build or connect new models with us? Come on in.',
     discussion: 'Discussions',
     issues: 'Issues',
     bilibili: 'Bilibili',
@@ -322,10 +386,12 @@ const english = {
   },
   footer: {
     sitemapLabel: 'Site navigation',
+    pricing: 'Pricing',
+    faq: 'FAQ',
+    docs: 'Docs',
     openSource: 'Source on GitHub',
     license: 'Open source · AGPL-3.0',
     releases: 'Release notes',
-    made: 'Every screen in the film is Nomi’s real UI; every image and clip was generated with Nomi.',
     locale: '简体中文',
   },
   quickstart: {
@@ -356,7 +422,7 @@ const english = {
     routesTitle: 'I want to do X — which way?',
     routes: [
       { id: 'same-face', title: 'Keep the same person in every shot', body: 'Lock a reference card for the character. Every storyboard shot that uses it carries the reference, so the model knows it is the same person.', link: '/skills#character-and-scene', linkLabel: 'Character and scene recipes' },
-      { id: 'blocking', title: 'Control who stands where and which way they face', body: 'Open the 3D director’s stage, pose the characters, place the camera and frame it with your phone; the frame returns to the canvas as the shot’s first frame.', link: '/features#director', linkLabel: '3D director’s stage' },
+      { id: 'blocking', title: 'Compare multiple takes of the same shot', body: 'Rerun any shot node on the canvas to keep every version side by side; pick your favorite take before generating video or sending to the timeline.', link: '/features#canvas-versions', linkLabel: 'Multi-version canvas' },
       { id: 'camera', title: 'Make the camera move', body: 'Pick a move under Camera in the prompt library (dolly in, pull back, pan, follow, orbit…) and apply it to the shot or copy it into your prompt.', link: '/prompts/camera', linkLabel: 'Camera prompts' },
       { id: 'pick-model', title: 'Not sure which model to use', body: 'Start with the model library: modes, reference limits, durations and where to connect each model, all on one page.', link: '/models', linkLabel: 'Models' },
       { id: 'sound', title: 'Add captions and music', body: 'Switch to Preview and use “+ Captions” and “+ Music” under the timeline, then export MP4.', link: null, linkLabel: null },
@@ -378,6 +444,7 @@ const english = {
     mcpGuide: 'MCP guide',
   },
   download: {
+    meta: 'macOS · Windows · AGPL-3.0 · No account',
     title: 'Choose the version for this computer',
     description: 'Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.',
     windows: 'Windows x64',
@@ -439,10 +506,8 @@ function compareParity(left, right, path = '') {
 
 export function assertLocaleParity() {
   compareParity(zhCN, english)
-  const featureIds = zhCN.features.items.map(({ id }) => id)
-  if (featureIds.join('\0') !== FEATURE_SEGMENTS.map(({ id }) => id).join('\0')) {
-    throw new Error('Locale parity error at features.items')
-  }
+  const wayIds = (content) => content.yours.ways.map(({ id }) => id).join('\0')
+  if (wayIds(zhCN) !== wayIds(english)) throw new Error('Locale parity error at yours.ways')
   const stepIds = zhCN.quickstart.steps.map(({ id }) => id)
   if (stepIds.join('\0') !== ['install', 'connect', 'ask', 'export'].join('\0')) {
     throw new Error('Locale parity error at quickstart.steps')

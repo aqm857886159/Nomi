@@ -132,6 +132,7 @@ export const SCAN_GUARDS = Object.freeze([
   { file: 'src/workbench/common/modelSelectStructure.test.ts', roots: SRC }, // 7 秒
   { file: 'src/workbench/common/richTextActions.structure.test.ts', roots: SRC }, // 格式钮只有一份定义：遍历 src 找 owner 之外的 isActive / 格式命令（<1 秒）
   { file: 'src/workbench/generation/dockCollapsePrefs.test.ts', roots: SRC }, // 4 秒
+  { file: 'src/workbench/settings/settingsDialogStructure.test.ts', roots: ['src/workbench/settings', 'src/ui/onboarding'] }, // 设置栏与模型接入结构守卫：遍历两目录检查无原始 animate-spin / IconLoader（<1 秒）
   { file: 'src/workbench/generationCanvas/model/derivedOutput.test.ts', roots: SRC }, // 12 秒
   { file: 'src/workbench/generationCanvas/nodes/ToolbarActionMenu.structure.test.ts', roots: SRC },
   { file: 'src/workbench/generationCanvas/nodes/mediaPlaceholderShimmer.test.ts', roots: SRC },

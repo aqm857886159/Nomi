@@ -619,10 +619,11 @@ it('C2: the host identifies the original unknown Run after another click is refu
   await expect(h.submit('node-a', 'original')).rejects.toBeInstanceOf(SubmissionReceiptUnknownError)
   await expect(h.submit('node-a', 'refused')).rejects.toMatchObject({ code: 'production_shot_claimed' })
   const original = runOf(h.repository, 'original')!
-  expect(h.runs.canvasOpenRuns({ projectId: PROJECT, nodeId: 'node-a' })).toEqual([{ runId: original.runId, jobId: original.jobs[0].jobId, reason: 'needs_reconcile', hasTaskId: false, nodeId: 'node-a' }])
+  const expected = { runId: original.runId, runRecordId: 'original', startedAt: Date.parse(original.createdAt), jobId: original.jobs[0].jobId, reason: 'needs_reconcile', hasTaskId: false, nodeId: 'node-a' }
+  expect(h.runs.canvasOpenRuns({ projectId: PROJECT, nodeId: 'node-a' })).toEqual([expected])
   expect(h.runs.canvasOpenRuns({ projectId: PROJECT, nodeId: 'other' })).toEqual([])
   const restarted = setup({ root: h.root })
-  expect(restarted.runs.canvasOpenRuns({ projectId: PROJECT, nodeId: 'node-a' })).toEqual([{ runId: original.runId, jobId: original.jobs[0].jobId, reason: 'needs_reconcile', hasTaskId: false, nodeId: 'node-a' }])
+  expect(restarted.runs.canvasOpenRuns({ projectId: PROJECT, nodeId: 'node-a' })).toEqual([expected])
   expect(h.vendor.executes).toHaveLength(1)
 })
 
@@ -635,10 +636,11 @@ it('C7: v0.24.0 persisted unknown Run is found, survives a refused click, releas
   const query = () => fx.runs.canvasOpenRuns({ projectId: PROJECT, nodeId: manifest.nodeId })
   const before = fx.repository.read(PROJECT, manifest.runId)!
   expect(before.jobs[0].status).toBe('submission_unknown')
-  expect(query()).toEqual([{ runId: manifest.runId, jobId: before.jobs[0].jobId, reason: 'needs_reconcile', hasTaskId: false, nodeId: manifest.nodeId }])
+  const expected = { runId: manifest.runId, runRecordId: 'old-click', startedAt: Date.parse(before.createdAt), jobId: before.jobs[0].jobId, reason: 'needs_reconcile', hasTaskId: false, nodeId: manifest.nodeId }
+  expect(query()).toEqual([expected])
   await expect(fx.submit(manifest.nodeId, 'upgrade-refused')).rejects.toMatchObject({ reason: 'needs_reconcile' })
   expect(fx.vendor.executes).toHaveLength(0)
-  expect(query()).toEqual([{ runId: manifest.runId, jobId: before.jobs[0].jobId, reason: 'needs_reconcile', hasTaskId: false, nodeId: manifest.nodeId }])
+  expect(query()).toEqual([expected])
   const service = createProductionRunService({ repository: fx.repository, projectRootResolver: () => fx.root })
   await service.command(PROJECT, manifest.runId, { commandId: 'upgrade-release', expectedRevision: before.revision,
     type: 'job.reconcile', payload: { jobId: before.jobs[0].jobId, outcome: 'user_checked_abandon' }, humanGesture: true, issuedAt: '2026-11-02T00:00:00.000Z' })
@@ -659,4 +661,47 @@ it('in-flight refusal then restart: the accepted original task is handed to obse
   await expect(restarted.runs.poll({ projectId: PROJECT, runRecordId: 'original-before-restart', senderId: 7 })).resolves.toMatchObject({ status: 'succeeded' })
   expect(runOf(restarted.repository, 'original-before-restart')?.status).toBe('completed')
   expect(h.vendor.executes.length + restarted.vendor.executes.length).toBe(1)
+})
+
+it('reference-upload window: user editing node prompt beforeSend aborts before vendor POST, while Nomi-owned status/revision writes pass', async () => {
+  let revision = 3
+  let prompt = 'sea boat'
+  let status = 'idle'
+  const readProject = () => ({
+    id: PROJECT,
+    immutableProjectUuid: 'uuid-1',
+    projectGeneration: 1,
+    revision,
+    payload: {
+      generationCanvas: {
+        nodes: [{ id: 'node-scope', kind: 'image', prompt, status, meta: { modelKey: 'img-model', modelVendor: 'acme' } }],
+        edges: [],
+      },
+    },
+  }) as never
+
+  let mutateBeforeSend: () => void = () => undefined
+  const h = setup({
+    readProject,
+    transport: {
+      networkTransport: 'app-fetch',
+      execute: async (payload, execOptions) => {
+        mutateBeforeSend()
+        await execOptions?.beforeSend?.()
+        h.vendor.executes.push(structuredClone(payload) as never)
+        return h.vendor.answer(h.vendor.executes.length)
+      },
+      fetchResult: async (payload) => ({ result: h.vendor.poll(String(payload.taskId), 1) }),
+    },
+  })
+
+  // Case 1: Nomi-owned revision and status changes pass beforeSend
+  mutateBeforeSend = () => { revision = 9; status = 'running' }
+  await expect(h.submit('node-scope', 'run-nomi-write')).resolves.toMatchObject({ status: 'succeeded' })
+  expect(h.vendor.executes).toHaveLength(1)
+
+  // Case 2: user prompt edit during upload window aborts with generation_reference_scope_changed
+  mutateBeforeSend = () => { prompt = 'sea boat edited during upload' }
+  await expect(h.submit('node-scope', 'run-user-edit')).rejects.toMatchObject({ code: 'generation_reference_scope_changed' })
+  expect(h.vendor.executes).toHaveLength(1)
 })

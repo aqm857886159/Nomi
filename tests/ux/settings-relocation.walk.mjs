@@ -14,6 +14,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { screenshotSettled } from './_assert.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import { newProjectEntry, openSettings } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 
@@ -68,6 +69,11 @@ try {
   await win.waitForLoadState('domcontentloaded')
   await win.waitForTimeout(1800)
   await resize()
+  const firstLaunchLibraryOk = await getWin().locator('[data-library-hero-card]').isVisible().catch(() => false)
+  const heroConnectVisible = await getWin().locator('[data-library-hero-connect]').isVisible().catch(() => false)
+  const watchHowVisible = await getWin().getByText(uiText('zh-CN', 'library.watchHow'), { exact: false }).isVisible().catch(() => false)
+  const replayGuideVisible = await getWin().getByText(uiText('zh-CN', 'library.replayGuide'), { exact: false }).isVisible().catch(() => false)
+  check('首次启动直接进入项目库并展示主动引导', firstLaunchLibraryOk && heroConnectVisible && (watchHowVisible || replayGuideVisible), `hero=${firstLaunchLibraryOk} connect=${heroConnectVisible} guide=${watchHowVisible || replayGuideVisible}`)
   for (let i = 0; i < 5; i++) {
     const skip = getWin().locator('button:has-text("跳过")').first()
     if (await skip.isVisible().catch(() => false)) await skip.click({ timeout: 800 }).catch(() => {})
@@ -157,10 +163,20 @@ try {
       sample: text.slice(0, 400),
     }
   })
-  console.log('  · 关于页签:', JSON.stringify({ ...about, sample: undefined }))
+  const onboardingEntry = dialog().locator('[data-about-onboarding-entry="true"]')
+  const onboardingEntryVisible = await onboardingEntry.isVisible().catch(() => false)
+  const onboardingEntryText = await onboardingEntry.innerText().catch(() => '')
+  let checklistSteps = 0
+  if (onboardingEntryVisible) {
+    await onboardingEntry.click()
+    const checklist = dialog().locator('[data-onboarding-checklist="settings"]')
+    await checklist.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) }).catch(() => {})
+    checklistSteps = await checklist.locator('[data-step]').count().catch(() => 0)
+  }
+  console.log('  · 关于页签:', JSON.stringify({ ...about, onboardingEntryVisible, checklistSteps, sample: undefined }))
   check('设置「关于」里有版本号', about.version, '')
   check('设置「关于」里有上手手册', about.handbook, '')
-  check('设置「关于」里有重看开屏', about.replay, '')
+  check('设置「关于」已移除开屏回放并提供 4 步指引', !about.replay && onboardingEntryVisible && onboardingEntryText.includes(uiText('zh-CN', 'settings.about.onboardingRowTitle')) && checklistSteps === 4, `steps=${checklistSteps}`)
   check('设置「关于」里有检查更新', about.update, '')
   await snap('03-settings-about.png')
 

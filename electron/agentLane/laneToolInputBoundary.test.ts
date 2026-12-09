@@ -233,7 +233,9 @@ describe('25 种 draft_shots 错写过真 lane：被拒的都点名字段、说�
       expect(failure?.code).toBe(expected.code)
       // 起草准入的拒收带闭合原因：信封里有，遥测事件里也有（同一个码）；别的失败两处都没有。
       const reason = 'problem' in expected ? expected.problem : expected.reason
-      expect(events).toEqual([{ toolName: 'draft_shots', code: expected.code, attempt: 1, breakerTripped: false, ...(reason ? { reason } : {}) }])
+      const rejectedFields = failure?.issues?.map(issue => issue.path)
+      expect(events).toEqual([{ toolName: 'draft_shots', code: expected.code, attempt: 1, breakerTripped: false,
+        ...(reason ? { reason } : {}), ...(rejectedFields?.length ? { issues: rejectedFields } : {}) }])
       expect(failure?.problem?.code).toBe(reason)
       expect(result.text).toMatch(expected.says)
       if ('problem' in expected) {
@@ -521,5 +523,27 @@ describe('正对照：做成的工作不被停', () => {
     expect(readCount, '前面连错 3 次后换工具，后面 7 次好调用必须全部执行').toBe(7)
     expect(requests, '3 次错 + 7 次对 + 最后一句 done = 11 次请求，一次都没被提前掐掉').toBe(11)
     expect(projection.running).toBe(false)
+  }, 60_000)
+
+  it('before_tool 的 toolLifecycle.prepare 拒收（unknown_model）必须把 problem 落进结果信封', async () => {
+    const toolLifecycle: OpenLaneOptions['toolLifecycle'] = {
+      prepare: async () => {
+        throw new LaneDomainFailure({
+          code: 'generation_input_invalid',
+          message: 'draft_shots could not complete the requested action (generation_input_invalid): model ghost@apimart is not in the model list.',
+          nextAction: 'Copy a full name from list_models.',
+          problem: { code: 'unknown_model', field: 'shots.0.model', nearest: 'doubao-seedance-2.0@apimart', next: 'use_nearest_model', retryable: true, charged: false },
+        })
+      },
+      approved: async () => undefined,
+      settled: () => undefined,
+    }
+    const { results, events } = await runLane([[VALID]], { toolLifecycle })
+    expect(results).toHaveLength(1)
+    expect(failureOf(results[0]!)).toMatchObject({
+      code: 'generation_input_invalid',
+      problem: { code: 'unknown_model', field: 'shots.0.model', nearest: 'doubao-seedance-2.0@apimart' },
+    })
+    expect(events).toMatchObject([{ toolName: 'draft_shots', code: 'generation_input_invalid', reason: 'unknown_model' }])
   }, 60_000)
 })

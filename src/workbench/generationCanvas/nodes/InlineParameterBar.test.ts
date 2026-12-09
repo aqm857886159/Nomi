@@ -22,6 +22,8 @@ vi.mock('../../../design', async () => ({
     captured.iconButtons.push(props)
     return React.createElement('button', { type: 'button' }, props.label)
   },
+  WorkbenchButton: ({ children, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: string; size?: string }) =>
+    React.createElement('button', { type: 'button', ...props }, children),
   NomiSegmented: () => null,
   DesignSwitch: () => null,
   DesignSearchInput: () => null,
@@ -220,12 +222,17 @@ describe('InlineParameterBar semantic option presentation wiring', () => {
 // 2026-10-11 走查 §4：清单「加载中」不许被画成「没有模型」——那是点节点先闪空态的根因。
 // 特征钉子（方向检查 docs/engineering/direction-check-2026-10-11-model-catalog-lifecycle.md §4）。
 describe('InlineParameterBar 清单空态（走查 §4）', () => {
-  function renderEmpty(status: 'loading' | 'ready') {
+  function renderEmpty(
+    status: 'loading' | 'ready' | 'api_unreachable',
+    message = 'loading',
+    extra: Partial<React.ComponentProps<typeof InlineParameterBar>> = {},
+  ) {
     return renderToStaticMarkup(React.createElement(InlineParameterBar, {
       modelOptions: [], selectedModelOption: null,
-      modelCatalogStatus: { status, message: '加载模型清单' },
+      modelCatalogStatus: { status, message },
       renderedControls: [], archetype: null, meta: {},
       onModelChange: vi.fn(), onCatalogControlChange: vi.fn(), onParameterControlChange: vi.fn(),
+      ...extra,
     }))
   }
 
@@ -236,6 +243,51 @@ describe('InlineParameterBar 清单空态（走查 §4）', () => {
 
   it('确认没有清单（非加载）时不画骨架', () => {
     expect(renderEmpty('ready')).not.toContain('data-model-chip-loading')
+    expect(renderEmpty('ready')).not.toContain('data-model-catalog-error')
+  })
+
+  it('冷启动加载失败（空目录）时展示连接入口与失败原因，不假装旧清单', () => {
+    const html = renderEmpty('api_unreachable', 'catalog-ipc-failed: models:list exploded', {
+      footer: { send: { ariaLabel: 'gen', onClick: vi.fn() } },
+    })
+    expect(html).toContain('data-composer-connect="true"')
+    expect(html).toContain('data-model-catalog-error="true"')
+    expect(html).toContain('catalog-ipc-failed: models:list exploded')
+    expect(html).not.toContain('data-model-catalog-stale="true"')
+  })
+
+  it('冷启动加载失败但节点持有已存模型时保留芯片与发送钮并透出失败原因', () => {
+    const html = renderEmpty('api_unreachable', 'catalog-ipc-failed: models:list exploded', {
+      unavailableModel: { label: 'seedance-2', retired: false },
+      footer: { send: { ariaLabel: 'gen', onClick: vi.fn(), attrs: { 'data-test-send': 'true' } } },
+    })
+    expect(html).toContain('seedance-2')
+    expect(html).toContain('data-test-send="true"')
+    expect(html).toContain('data-model-catalog-error="true"')
+    expect(html).toContain('catalog-ipc-failed: models:list exploded')
+    expect(html).not.toContain('data-composer-connect="true"')
+    expect(html).not.toContain('data-model-catalog-stale="true"')
+  })
+
+  it('热刷新失败保留旧清单时仍走 stale_kept 警告，不渲染冷态错误标', () => {
+    const options = toCatalogModelOptions([{
+      modelKey: 'seedance-2', vendorKey: 'apimart', labelZh: 'Seedance 2',
+      kind: 'video', enabled: true, published: true, availability: { usable: true } as const, publishedModes: ['text_to_video' as const], createdAt: '', updatedAt: '',
+    }])
+    const html = renderToStaticMarkup(React.createElement(InlineParameterBar, {
+      modelOptions: options,
+      selectedModelOption: options[0],
+      modelCatalogStatus: { status: 'stale_kept', message: 'refresh-failed: models:list exploded' },
+      renderedControls: [],
+      archetype: null,
+      meta: {},
+      onModelChange: vi.fn(),
+      onCatalogControlChange: vi.fn(),
+      onParameterControlChange: vi.fn(),
+    }))
+    expect(html).toContain('data-model-catalog-stale="true"')
+    expect(html).toContain('refresh-failed: models:list exploded')
+    expect(html).not.toContain('data-model-catalog-error="true"')
   })
 })
 

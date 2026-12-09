@@ -56,7 +56,7 @@ export function VendorPreferenceOrderSection({ entries }: { entries: readonly Ve
         titleId="settings-vendor-preference-title"
       >
         {saveError ? (
-          <div role="alert" data-vendor-preference-error className="px-3.5 py-2 text-micro leading-relaxed text-workbench-danger">
+          <div role="alert" data-vendor-preference-error className="px-3 py-2 text-micro leading-4 text-workbench-danger-ink">
             {t('settings.ai.vendorPreference.saveFailed')}
           </div>
         ) : null}
@@ -64,7 +64,7 @@ export function VendorPreferenceOrderSection({ entries }: { entries: readonly Ve
           <div
             key={entry.vendorKey}
             data-vendor-preference-row={entry.vendorKey}
-            className="flex min-h-11 min-w-0 items-center gap-3 px-3.5 py-2"
+            className="flex min-h-11 min-w-0 items-center gap-3 px-3 py-2"
           >
             <div className="flex min-w-0 flex-1 items-center gap-3">
               <span
@@ -73,30 +73,32 @@ export function VendorPreferenceOrderSection({ entries }: { entries: readonly Ve
               >
                 {index + 1}
               </span>
-              <span className="min-w-0 flex-1 truncate text-body-sm text-nomi-ink">{entry.name}</span>
+              <span className="min-w-0 flex-1 text-body-sm text-nomi-ink [overflow-wrap:anywhere]">{entry.name}</span>
             </div>
             <span className="flex shrink-0 gap-1">
               <IconActionButton
+                size={28}
                 aria-label={t('settings.ai.vendorPreference.moveUp')}
                 title={t('settings.ai.vendorPreference.moveUp')}
                 disabled={index === 0}
                 onClick={() => { void move(index, -1) }}
-                className="size-7 text-nomi-ink-40 hover:text-nomi-accent disabled:bg-transparent"
+                className="!size-7 text-nomi-ink-60 hover:text-nomi-accent disabled:bg-transparent"
                 icon={<IconChevronUp size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />}
               />
               <IconActionButton
+                size={28}
                 aria-label={t('settings.ai.vendorPreference.moveDown')}
                 title={t('settings.ai.vendorPreference.moveDown')}
                 disabled={index === ordered.length - 1}
                 onClick={() => { void move(index, 1) }}
-                className="size-7 text-nomi-ink-40 hover:text-nomi-accent disabled:bg-transparent"
+                className="!size-7 text-nomi-ink-60 hover:text-nomi-accent disabled:bg-transparent"
                 icon={<IconChevronDown size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />}
               />
             </span>
           </div>
         ))}
       </SettingsGroup>
-      <p className="mt-1.5 px-0.5 text-micro leading-relaxed text-nomi-ink-40">
+      <p className="mt-2 px-1 text-micro leading-4 text-nomi-ink-60">
         {t('settings.ai.vendorPreference.hint')}
       </p>
     </div>

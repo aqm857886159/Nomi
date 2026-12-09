@@ -15,6 +15,7 @@ import {
   consumeNodeVideoHoverPreviewPlay,
   isNodeVideoVolumeTakeover,
   markNodeVideoUserPlayback,
+  markNodeVideoUserTouched,
   releaseNodeVideoPlayback,
   startNodeVideoHoverPreview,
   stopNodeVideoHoverPreview,
@@ -77,7 +78,7 @@ export function NodeVideoPlaybackGuard({
   ...rest
 }: Props): JSX.Element {
   const session = useNodeVideoSession()
-  const { editing, positioned, setPlayer } = session
+  const { editing, positioned, userTouched, parkedTime, setPlayer } = session
   const [pointerInside, setPointerInside] = React.useState(false)
   const [focusInside, setFocusInside] = React.useState(false)
   const [userPlaying, setUserPlaying] = React.useState(false)
@@ -115,24 +116,32 @@ export function NodeVideoPlaybackGuard({
   }, [previewRequested, editing, positioned])
   React.useEffect(() => { if (!engaged && !editing && !userPlaying) positioned.current = false }, [engaged, editing, userPlaying, positioned])
 
-  // 卸载（或换了元素）时让出「唯一在播者」。
+  // 卸载（或换了元素）时让出「唯一在播者」，并把用户摆过的播放头存进会话，下次挂回播放器时原地续上。
   React.useEffect(() => {
     if (wantsPlayer) return undefined
     const video = videoRef.current
+    if (video && userTouched.current) parkedTime.current = video.currentTime
     videoRef.current = null
     setPlayer(null)
     if (video) releaseNodeVideoPlayback(video)
     return undefined
-  }, [wantsPlayer, setPlayer])
+  }, [wantsPlayer, setPlayer, userTouched, parkedTime])
   React.useEffect(() => () => {
-    if (videoRef.current) releaseNodeVideoPlayback(videoRef.current)
-  }, [])
+    const video = videoRef.current
+    if (video) {
+      if (userTouched.current) parkedTime.current = video.currentTime
+      releaseNodeVideoPlayback(video)
+    }
+  }, [userTouched, parkedTime])
 
   const markUserPlayback = (video: HTMLVideoElement) => {
+    userTouched.current = true
+    parkedTime.current = video.currentTime
     markNodeVideoUserPlayback(video)
     setUserPlaying(true)
   }
   const endPlayback = (video: HTMLVideoElement) => {
+    if (userTouched.current) parkedTime.current = video.currentTime
     clearNodeVideoUserPlayback(video)
     releaseNodeVideoPlayback(video)
     setUserPlaying(false)
@@ -174,8 +183,19 @@ export function NodeVideoPlaybackGuard({
               heal.onError(event)
             }}
             onLoadedMetadata={(event) => {
-              videoRef.current = event.currentTarget
-              setPlayer(event.currentTarget)
+              const video = event.currentTarget
+              videoRef.current = video
+              if (userTouched.current) {
+                markNodeVideoUserTouched(video)
+                positioned.current = true
+                if (parkedTime.current !== null && Number.isFinite(video.duration)) {
+                  const target = Math.max(0, Math.min(video.duration, parkedTime.current))
+                  if (Math.abs(video.currentTime - target) > 0.01) {
+                    try { video.currentTime = target } catch { /* Some test DOMs reject seeking. */ }
+                  }
+                }
+              }
+              setPlayer(video)
               heal.onLoadedMetadata(event)
               onLoadedMetadata?.(event)
             }}

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VersionNotes } from "../shared/updateReminder";
 import { openUpdateReminderStore } from "./updateReminderStore";
 
@@ -21,6 +21,17 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
 describe("更新提醒的跨重启记忆", () => {
+  it("安装请求、首次运行和重复启动均不计成功，仅在运行版本真正升高时结算一次", () => {
+    const installed = vi.fn();
+    const before = openUpdateReminderStore("0.24.1", file, installed);
+    before.rememberDownloaded({ version: "0.25.0", file: "cache/setup" });
+    openUpdateReminderStore("0.24.1", file, installed);
+    expect(installed).not.toHaveBeenCalled();
+    openUpdateReminderStore("0.25.0", file, installed);
+    openUpdateReminderStore("0.25.0", file, installed);
+    expect(installed).toHaveBeenCalledTimes(1);
+  });
+
   it("第一次运行：不出「已更新」卡，只记下当前版本", () => {
     const store = openUpdateReminderStore("0.23.0", file);
     expect(store.memory().updatedCard).toBeNull();

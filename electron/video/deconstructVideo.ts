@@ -1,3 +1,4 @@
+import { failedSettlement, recordTaskSettlement } from "../telemetry/taskSettlement";
 import pLimit from "p-limit";
 // 视频拆解编排：一条本地视频 → 一张结构化分镜表。
 //
@@ -407,13 +408,18 @@ export function resolveTranscribeLeg(requested?: DeconstructVideoPayload["transc
  * 于是 09-09 的付费闸把每一镜都在发请求之前挡掉，再被 catch 吞成每格「没读出」。
  */
 export async function deconstructVideo(payload: DeconstructVideoPayload, options: DeconstructVideoOptions): Promise<DeconstructVideoResult> {
+  const startedAt = Date.now();
   const receipt: CancelReceipt = { quotedCalls: 0, sentOrUnknown: 0, transcribe: "none" };
   try {
     const result = await runDeconstruction(payload, options, receipt);
     // 两条腿都回来了才发现已取消：结果作废，不交出去（IPC 侧回「已停」）。
     stopIfCancelled(options.signal);
+    recordTaskSettlement('video.deconstruct', Date.now() - startedAt, () =>
+      result.failureReason || result.failedShotIndexes.length ? failedSettlement(result.failureReason) : { result: 'success' });
     return result;
   } catch (error) {
+    recordTaskSettlement('video.deconstruct', Date.now() - startedAt, () =>
+      options.signal.aborted || error instanceof DeconstructCancelledError ? { result: 'cancelled' } : failedSettlement(error));
     if (!options.signal.aborted) throw error;
     logInfo("tasks", "deconstruct.cancelled", {
       projectId: trim(payload.projectId),

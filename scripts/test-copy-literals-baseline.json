@@ -220,7 +220,6 @@
   "tests/ux/f3-f16b.walk.mjs": 1,
   "tests/ux/feedback-batch-hardening.walk.mjs": 6,
   "tests/ux/feedback-loop-consent-and-report.walk.mjs": 1,
-  "tests/ux/feedback-share-center.walk.mjs": 11,
   "tests/ux/feel-exemptions.json": 1,
   "tests/ux/first-launch-system-locale.walk.mjs": 3,
   "tests/ux/fixtures/agent-panel-mechanics/main.tsx": 2,

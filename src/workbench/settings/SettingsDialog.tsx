@@ -1,9 +1,8 @@
 import React, { type JSX } from 'react'
-import { UnstyledButton } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
-import { IconAdjustmentsHorizontal, IconBrain, IconFolder, IconInfoCircle, IconLock, IconPlugConnected } from '@tabler/icons-react'
+import { IconAdjustmentsHorizontal, IconBrain, IconFolder, IconInfoCircle, IconPlugConnected, IconShieldCheck, IconX } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
-import { confirmDialog, DesignModal, ICON_TIERS, NOMI_OVERLAY_Z_INDEX } from '../../design'
+import { confirmDialog, DesignButton, DesignModal, ICON_TIERS, NOMI_OVERLAY_Z_INDEX, NomiSegmented } from '../../design'
 import {
   getSettingsEscapeOwnership,
   settingsEscapeTargetWasRemoved,
@@ -46,19 +45,42 @@ const LOCALE_LABEL_KEY: Record<AppLocale, string> = { 'zh-CN': 'common.chinese',
 // 保留 6 个页签 ID 与全部深链兼容，理顺左栏顺序为：通用 / 模型 / AI 策略 / 自动化与权限 / 文件 / 关于；
 // 窗口尺寸永久锁定 800×600px（data-settings-frame="fixed"，Δheight === 0px），删除动态撑缩与 yOffset。
 export type SettingsTab = 'file' | 'models' | 'ai' | 'automation' | 'general' | 'about'
-export type SettingsInitialSection = 'automation' | 'ai-models' | 'tikhub-connector' | null
+export type SettingsInitialSection = 'automation' | 'ai-models' | 'tikhub-connector' | 'telemetry' | null
 
-const TABS: { id: SettingsTab; icon: typeof IconFolder; labelKey: string }[] = [
+type TabEntry = { id: SettingsTab; icon: typeof IconFolder; labelKey: string }
+type TabGroup = { id: 'preferences' | 'connections' | 'application'; labelKey: string; tabs: TabEntry[] }
+
+const TABS: TabEntry[] = [
   { id: 'general', icon: IconAdjustmentsHorizontal, labelKey: 'settings.tab.general' },
-  { id: 'models', icon: IconPlugConnected, labelKey: 'settings.tab.models' },
   { id: 'ai', icon: IconBrain, labelKey: 'settings.tab.ai' },
-  { id: 'automation', icon: IconLock, labelKey: 'settings.tab.automation' },
   { id: 'file', icon: IconFolder, labelKey: 'settings.tab.file' },
+  { id: 'models', icon: IconPlugConnected, labelKey: 'settings.tab.models' },
+  { id: 'automation', icon: IconShieldCheck, labelKey: 'settings.tab.automation' },
   { id: 'about', icon: IconInfoCircle, labelKey: 'settings.tab.about' },
 ]
 
+const TAB_BY_ID = Object.fromEntries(TABS.map((entry) => [entry.id, entry])) as Record<SettingsTab, TabEntry>
+
+const NAV_GROUPS: TabGroup[] = [
+  {
+    id: 'preferences',
+    labelKey: 'settings.navGroups.preferences',
+    tabs: [TAB_BY_ID.general, TAB_BY_ID.ai, TAB_BY_ID.file],
+  },
+  {
+    id: 'connections',
+    labelKey: 'settings.navGroups.connections',
+    tabs: [TAB_BY_ID.models, TAB_BY_ID.automation],
+  },
+  {
+    id: 'application',
+    labelKey: 'settings.navGroups.application',
+    tabs: [TAB_BY_ID.about],
+  },
+]
+
 export function SettingsDialog({
-  initialTab = 'file',
+  initialTab = 'general',
   initialSection = null,
   initialModelPageRequest = null,
   onClose,
@@ -243,11 +265,17 @@ export function SettingsDialog({
       zIndex={NOMI_OVERLAY_Z_INDEX.applicationModal}
       // 存量锚点（冻结名单 dialogAnchorFreeze.test.ts）：几十个走查按它认设置框。当前页签看页签按钮上的 aria-current。
       frozenAnchors={{ 'data-settings-overlay': 'true', 'data-settings-dialog': 'true' }}
-      closeButtonProps={{ 'aria-label': t('settings.close'), ...{ 'data-settings-close': 'true' } }}
+      closeButtonProps={{
+        'aria-label': t('settings.close'),
+        ...{ 'data-settings-close': 'true' },
+        size: 28,
+        className: '!size-7 text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink',
+        icon: <IconX size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden="true" />,
+      }}
       classNames={{
         content: 'rounded-nomi-lg bg-nomi-paper shadow-nomi-lg',
-        header: 'absolute inset-x-0 top-0 z-20 !min-h-0 !bg-transparent px-4 py-3 pointer-events-none [&_button]:pointer-events-auto',
-        title: 'hidden sm:block',
+        header: 'absolute inset-x-0 top-0 z-20 flex h-14 !min-h-0 items-center justify-end !bg-transparent px-4 py-0 pointer-events-none [&_button]:pointer-events-auto',
+        title: 'sr-only',
         body: 'p-0',
       }}
     >
@@ -260,23 +288,42 @@ export function SettingsDialog({
         <aside
           ref={navRef}
           data-settings-nav
-          className="flex w-full flex-none flex-row gap-0.5 overflow-x-auto border-b border-nomi-line bg-nomi-ink-05 p-2 sm:w-[188px] sm:flex-col sm:overflow-x-visible sm:border-b-0 sm:border-r sm:p-3 sm:pt-12"
+          aria-label={t('settings.title')}
+          className="flex w-full flex-none flex-row gap-2 overflow-x-auto border-b border-nomi-line bg-nomi-ink-05 p-2 sm:w-[188px] sm:flex-col sm:gap-4 sm:overflow-y-auto sm:overflow-x-visible sm:border-b-0 sm:border-r sm:p-3"
         >
-          {TABS.map(({ id, icon: Icon, labelKey }) => (
-            <button
-              key={id}
-              type="button"
-              data-settings-tab-id={id}
-              aria-current={tab === id ? 'page' : undefined}
-              className={cn(
-                'flex w-auto shrink-0 items-center gap-2.5 rounded-nomi-sm border-0 px-3 py-2 text-left text-body-sm cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast sm:w-full',
-                tab === id ? 'bg-nomi-ink text-nomi-paper' : 'bg-transparent text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink',
-              )}
-              onClick={() => selectTab(id)}
-            >
-              <Icon size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden="true" /> {t(labelKey)}
-            </button>
-          ))}
+          <div className="hidden px-2 py-1 text-body-sm font-semibold text-nomi-ink sm:block">{t('settings.title')}</div>
+          <div className="flex flex-row gap-1 sm:flex-col sm:gap-4">
+            {NAV_GROUPS.map((group) => (
+              <div key={group.id} data-settings-nav-group={group.id} className="flex flex-row gap-1 sm:flex-col sm:gap-1">
+                <div className="hidden px-2 pb-1 text-caption font-medium text-nomi-ink-60 sm:block">
+                  {t(group.labelKey)}
+                </div>
+                {group.tabs.map(({ id, icon: Icon, labelKey }) => {
+                  const active = tab === id
+                  return (
+                    <DesignButton
+                      key={id}
+                      type="button"
+                      size="xs"
+                      variant={active ? 'filled' : 'subtle'}
+                      data-settings-tab-id={id}
+                      aria-current={active ? 'page' : undefined}
+                      className={cn(
+                        '!h-auto min-h-9 w-auto shrink-0 !justify-start !px-2 !py-2 text-left sm:w-full',
+                        '[&_.mantine-Button-inner]:justify-start [&_.mantine-Button-label]:!h-auto [&_.mantine-Button-label]:!overflow-visible [&_.mantine-Button-label]:!whitespace-normal',
+                      )}
+                      onClick={() => selectTab(id)}
+                    >
+                      <span className="flex items-center gap-2 text-left text-body-sm leading-4">
+                        <Icon size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="shrink-0" aria-hidden="true" />
+                        <span>{t(labelKey)}</span>
+                      </span>
+                    </DesignButton>
+                  )
+                })}
+              </div>
+            ))}
+          </div>
         </aside>
 
         <section
@@ -309,79 +356,61 @@ export function SettingsDialog({
               />
               <div
                 data-board="u3.settings.general-compact"
-                className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-3.5"
+                className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4"
               >
                 <SettingsGroup title={t('settings.general.groupAppearance')}>
                   <SettingsRow
                     title={t('theme.appearance')}
                     subtitle={t('settings.general.appearanceHint')}
                     trailing={(
-                      <div
-                        role="group"
-                        aria-label={t('theme.appearance')}
-                        className="inline-flex items-center gap-0.5 rounded-nomi-sm bg-nomi-ink-05 p-0.5"
-                      >
-                        {([
-                          { value: 'light', label: t('theme.light') },
-                          { value: 'dark', label: t('theme.dark') },
-                          { value: 'system', label: t('settings.general.appearanceSystem') },
-                        ] as const).map((option) => {
-                          const active = preference === option.value
-                          const switchAriaLabel =
-                            option.value === 'dark' && colorScheme === 'light'
-                              ? t('theme.switchToDark')
-                              : option.value === 'light' && colorScheme === 'dark'
-                                ? t('theme.switchToLight')
-                                : undefined
-                          return (
-                            <UnstyledButton
-                              key={option.value}
-                              type="button"
-                              data-settings-theme={option.value}
-                              aria-pressed={active}
-                              aria-label={switchAriaLabel}
-                              onClick={() => setColorSchemePreference(option.value)}
-                              className={cn(
-                                'rounded-nomi-sm border-0 px-2.5 py-1 text-caption cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast',
-                                active
-                                  ? 'bg-nomi-paper font-medium text-nomi-ink shadow-nomi-sm'
-                                  : 'bg-transparent text-nomi-ink-60 hover:text-nomi-ink',
-                              )}
-                            >
-                              {option.label}
-                            </UnstyledButton>
-                          )
-                        })}
-                      </div>
+                      <NomiSegmented
+                        ariaLabel={t('theme.appearance')}
+                        selectionRole="toggle"
+                        density="compact"
+                        fit="content"
+                        value={preference}
+                        onChange={(next) => setColorSchemePreference(next as typeof preference)}
+                        options={[
+                          {
+                            value: 'light',
+                            label: t('theme.light'),
+                            ariaLabel: colorScheme === 'dark' ? t('theme.switchToLight') : undefined,
+                            title: colorScheme === 'dark' ? t('theme.switchToLight') : undefined,
+                            dataAttrs: { 'data-settings-theme': 'light' },
+                          },
+                          {
+                            value: 'dark',
+                            label: t('theme.dark'),
+                            ariaLabel: colorScheme === 'light' ? t('theme.switchToDark') : undefined,
+                            title: colorScheme === 'light' ? t('theme.switchToDark') : undefined,
+                            dataAttrs: { 'data-settings-theme': 'dark' },
+                          },
+                          {
+                            value: 'system',
+                            label: t('settings.general.appearanceSystem'),
+                            dataAttrs: { 'data-settings-theme': 'system' },
+                          },
+                        ]}
+                      />
                     )}
                   />
                   <SettingsRow
                     title={t('common.language')}
                     subtitle={t('settings.general.languageHint')}
                     trailing={(
-                      <div
-                        role="group"
-                        aria-label={t('common.language')}
-                        className="inline-flex items-center gap-0.5 rounded-nomi-sm bg-nomi-ink-05 p-0.5"
-                      >
-                        {SUPPORTED_LOCALES.map((option) => (
-                          <button
-                            key={option}
-                            type="button"
-                            data-settings-locale={option}
-                            aria-pressed={option === locale}
-                            onClick={() => setAppLocale(option)}
-                            className={cn(
-                              'rounded-nomi-sm border-0 px-2.5 py-1 text-caption cursor-pointer transition-colors duration-nomi-fast ease-nomi-fast',
-                              option === locale
-                                ? 'bg-nomi-paper font-medium text-nomi-ink shadow-nomi-sm'
-                                : 'bg-transparent text-nomi-ink-60 hover:text-nomi-ink',
-                            )}
-                          >
-                            {t(LOCALE_LABEL_KEY[option])}
-                          </button>
-                        ))}
-                      </div>
+                      <NomiSegmented
+                        ariaLabel={t('common.language')}
+                        selectionRole="toggle"
+                        density="compact"
+                        fit="content"
+                        value={locale}
+                        onChange={(next) => setAppLocale(next as AppLocale)}
+                        options={SUPPORTED_LOCALES.map((option) => ({
+                          value: option,
+                          label: t(LOCALE_LABEL_KEY[option]),
+                          dataAttrs: { 'data-settings-locale': option },
+                        }))}
+                      />
                     )}
                   />
                 </SettingsGroup>
@@ -405,7 +434,7 @@ export function SettingsDialog({
                 title={t('settings.file.title')}
                 subtitle={t('settings.file.subtitle')}
               />
-              <div className="min-h-0 flex-1 overflow-y-auto p-5">
+              <div className="min-h-0 flex-1 overflow-y-auto p-4">
                 <ProjectLocationSection />
               </div>
             </div>

@@ -46,6 +46,7 @@ for (const locale of LOCALES) {
       initialLocalStorage: {
         'nomi:locale:v1': locale,
         'nomi:agent-consent-asked:v1': 'asked',
+        'nomi:agent-consent-scope-asked:v2': 'asked',
         'nomi:splash:v1': 'seen',
         'nomi:journey-tour:v1': 'seen',
         'nomi:canvas-gesture-hint:v1': 'seen',
@@ -70,10 +71,10 @@ for (const locale of LOCALES) {
     expect(queuedBefore.queued, '确认之前新范围的事件不许入队').toBe(false)
 
     // 按钮按词典里的名字认，不抄文案。
-    await card.getByRole('button', { name: uiText(locale, 'agentPanelV4.consent.scopeAccept'), exact: true }).click()
-    await expect.poll(async () => (await win.evaluate(() => window.nomiDesktop.settings.telemetry.get())).scopeVersion, { timeout: DEFAULT_TIMEOUT_MS }).toBe(2)
+    await card.getByRole('button', { name: uiText(locale, 'agentPanelV4.consent.gotIt'), exact: true }).click()
+    await expect.poll(async () => (await win.evaluate(() => window.nomiDesktop.settings.telemetry.get())).scopeVersion, { timeout: DEFAULT_TIMEOUT_MS }).toBe(3)
     const after = await win.evaluate(() => window.nomiDesktop.settings.telemetry.get())
-    expect(after.scopeVersion, '点同意后范围版本应升到 2').toBe(2)
+    expect(after.scopeVersion, '点知道了后范围版本应升到 3').toBe(3)
     const queuedAfter = await win.evaluate((props) => window.nomiDesktop.telemetry.track({ eventName: 'perf.session.summary', props }), PERF_PROPS)
     expect(queuedAfter.queued, '确认之后新范围的事件应当入队').toBe(true)
     const summary = await win.evaluate(() => window.nomiDesktop.settings.telemetry.summary())

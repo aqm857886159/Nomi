@@ -194,7 +194,7 @@ function PreviewControl({
         aria-label={label}
         className={cn(
           'h-7 w-full rounded-nomi-sm border border-nomi-line bg-nomi-bg px-2',
-          'font-nomi-mono text-caption text-nomi-ink outline-none focus:border-nomi-ink-40',
+          'font-nomi-mono text-caption text-nomi-ink',
         )}
       />
     </div>

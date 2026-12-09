@@ -111,7 +111,7 @@ function exportModels() {
   const empty: CatalogState = { version: 4, vendors: [], models: [], mappings: [], apiKeysByVendor: {} };
   const state = applyBuiltinSeeds(empty, "2026-01-01T00:00:00.000Z").state;
   const vendorByKey = new Map(state.vendors.map((vendor) => [vendor.key, vendor]));
-  const rows = state.models.filter((model) => model.kind === "video" || model.kind === "image");
+  const rows = state.models.filter((model) => model.kind === "video" || model.kind === "image" || model.kind === "audio");
   // App 模型下拉的同一条路：目录行 → 选项 → 按 canonical 身份合并。
   const deduped = dedupeModelOptions(toCatalogModelOptions(rows as never));
   const slugs = new Map<string, string>();

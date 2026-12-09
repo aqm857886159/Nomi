@@ -100,7 +100,7 @@ async function runZoom(zoomPercent) {
     const zoom = viewport.zoom
     if (Math.abs(zoom - z / 100) > 0.02) throw new Error(`缩放没到 ${z}%：${JSON.stringify(viewport)}`)
     // 先把下方的素材节点（选中它时参数浮板在它下面，不会盖住剪辑节点）、再把剪辑节点拖进舞台（两个都要能被真鼠标点到）。
-    for (const target of [win.locator('[data-node-id="source-a"]'), node]) {
+    for (const target of [win.locator('.generation-canvas-v2-node[data-node-id="source-a"]'), node]) {
       const pan = await panCanvasUntilInside(win, target, { margin: { left: 40, right: 16, top: 16, bottom: 90 } })
       if (!pan.ok) throw new Error(`节点拖不进舞台：${JSON.stringify(pan)}`)
       await waitForCanvasViewportSettled(win)
@@ -331,14 +331,18 @@ async function runZoom(zoomPercent) {
       const nodeAfterHeader = await nodeRect()
       owners.header = { nodeMoved: Math.abs(nodeAfterHeader.x - nodeBeforeHeader.x) > 5, panned: Math.abs((await viewportNow()).x - viewportBefore.x) > 0.5 }
       // 别的节点正选着时，在剪辑节点里按住片段：选中权交给剪辑节点（原来那个被取消），别的节点纹丝不动。
-      const source = win.locator('[data-node-id="source-a"]')
+      // 先复位轨道（blankLane 拖完可能把播放头留在 clip('c') 上面，按合同 4 播放头压哪哪归播放头），再点素材节点。
+      await deselectAll()
+      const source = win.locator('.generation-canvas-v2-node[data-node-id="source-a"]')
       const sourceBox = await box(source)
       if (sourceBox) {
-        // 拖播放头会按设计展开预览浮层，盖在素材节点上；先像用户一样 Esc 收起，再去点素材节点。
-        await win.keyboard.press('Escape')
-        await win.waitForTimeout(250)
         await win.mouse.click(sourceBox.x + sourceBox.width / 2, sourceBox.y + sourceBox.height / 2)
         for (let attempt = 0; attempt < 20 && (await source.getAttribute('data-selected')) !== 'true'; attempt += 1) await win.waitForTimeout(100)
+        // 选中素材节点会顺带把下方生成框拖进视口（useSelectionComposerPan），等视口动画落稳再把剪辑节点拖回舞台内（中键平移不改选中态）。
+        await waitForCanvasViewportSettled(win)
+        const pan = await panCanvasUntilInside(win, node, { margin: { left: 40, right: 16, top: 64, bottom: 90 } })
+        if (!pan.ok) throw new Error(`选中素材节点后剪辑节点拖不回舞台：${JSON.stringify(pan)}`)
+        await waitForCanvasViewportSettled(win)
         const sourceSelectedBefore = await source.getAttribute('data-selected')
         const sourceBeforeDrag = await box(source)
         const cBox2 = await box(clip('c'))

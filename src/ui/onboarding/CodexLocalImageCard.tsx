@@ -14,9 +14,11 @@
 import React, { type JSX } from 'react'
 import { MODEL_ACCESS_ENTRY } from '../../../electron/shared/contracts/modelAccessCapabilities'
 import { useTranslation } from 'react-i18next'
-import { IconSparkles, IconCircleCheck } from '@tabler/icons-react'
-import { cn } from '../../utils/cn'
+import { IconCircleCheck } from '@tabler/icons-react'
+import { getAssistantBrandIcon } from '../../config/assistantIcons'
+import { DesignButton, ICON_TIERS } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
+import { AssistantBrandLogo } from '../../workbench/settings/SettingsPrimitives'
 import { notify } from '../notificationPolicy'
 import { FoldableModelCard } from './FoldableModelCard'
 import { CODEX_LOCAL_VENDOR_KEY } from './codexLocalProvider'
@@ -62,8 +64,8 @@ export function CodexLocalImageCard({ enabled, onChanged, onOpenDetails, detailM
   return (
     <FoldableModelCard
       dataAccessEntry={MODEL_ACCESS_ENTRY.codexLocal}
-      glyph={<IconSparkles size={16} stroke={1.6} />}
-      glyphTone="ink"
+      glyph={<AssistantBrandLogo icon={getAssistantBrandIcon('codex')} size={18} framed={false} />}
+      glyphTone="logo"
       name={t('onboardingProviders.codexImage.name')}
       subtitle={t('onboardingProviders.codexImage.subtitle')}
       status={enabled ? 'ok' : 'todo'}
@@ -74,7 +76,7 @@ export function CodexLocalImageCard({ enabled, onChanged, onOpenDetails, detailM
     >
       {enabled ? (
         <div className="flex items-start gap-2 rounded-nomi-sm bg-nomi-accent-soft px-3 py-2.5">
-          <IconCircleCheck size={17} className="shrink-0 mt-0.5 text-nomi-accent" />
+          <IconCircleCheck size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="shrink-0 mt-0.5 text-nomi-accent" />
           <div className="min-w-0">
             <div className="text-body-sm font-semibold text-nomi-ink">{t('onboardingProviders.codexImage.readyTitle')}</div>
             <div className="text-caption text-nomi-ink-60 mt-0.5">{t('onboardingProviders.codexImage.readyBody')}</div>
@@ -82,35 +84,34 @@ export function CodexLocalImageCard({ enabled, onChanged, onOpenDetails, detailM
         </div>
       ) : null}
 
-      <div className="text-caption text-nomi-ink-60 leading-relaxed">{t('onboardingProviders.codexImage.requirement')}</div>
+      <div className="text-caption text-nomi-ink-60 leading-4">{t('onboardingProviders.codexImage.requirement')}</div>
       {/* 明说和「接入 AI 编程助手」是两回事——那张卡是「助手来用 Nomi」，这张是「Nomi 用 Codex 出图」。 */}
-      <div className="text-caption text-nomi-ink-40 leading-relaxed">{t('onboardingProviders.codexImage.notTheSame')}</div>
+      <div className="text-caption text-nomi-ink-40 leading-4">{t('onboardingProviders.codexImage.notTheSame')}</div>
 
       {enabled ? (
-        <button
+        <DesignButton
           type="button"
+          size="xs"
+          variant="subtle"
           onClick={() => toggle(false)}
           disabled={busy}
-          className="self-start text-caption text-nomi-ink-40 hover:text-workbench-danger disabled:opacity-50"
+          className="self-start text-nomi-ink-60 hover:text-workbench-danger-ink"
         >
           {t('onboardingProviders.codexImage.turnOff')}
-        </button>
+        </DesignButton>
       ) : (
-        <button
+        <DesignButton
           type="button"
+          size="sm"
+          variant="filled"
           onClick={() => toggle(true)}
           disabled={busy}
-          className={cn(
-            'w-full h-9 rounded-nomi-sm bg-nomi-ink text-nomi-paper',
-            'text-body-sm font-semibold inline-flex items-center justify-center gap-1.5',
-            'hover:bg-nomi-accent disabled:opacity-50 disabled:cursor-not-allowed',
-          )}
+          className="w-full"
         >
-          <IconSparkles size={15} stroke={1.8} />
           {t('onboardingProviders.codexImage.turnOn')}
-        </button>
+        </DesignButton>
       )}
-      {error ? <div role="status" className="text-caption text-workbench-danger">{error}</div> : null}
+      {error ? <div role="status" className="text-caption text-workbench-danger-ink">{error}</div> : null}
     </FoldableModelCard>
   )
 }

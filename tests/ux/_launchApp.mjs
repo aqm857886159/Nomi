@@ -853,16 +853,17 @@ export async function launchNomiApp(rawOptions = {}) {
   app.close = () => closeElectronWithin(app, rawClose, GRACEFUL_CLOSE_BOUND_MS)
   const instanceRegistration = registerWalkProcess(app.process(), { worktree: repoRoot, name, allowUntrackedProcessForTest })
   const foregroundGuard = startMacForegroundGuard({ appPid: app.process()?.pid, foreground: Boolean(foreground) })
-  const close = async () => {
+  const close = async ({ preserveProfile = false } = {}) => {
     try {
       foregroundGuard.sample('before-close')
       await closeNomiApp(app)
     } finally {
       foregroundGuard.stop('after-close')
       instanceRegistration.cleanup()
-      cleanupTempRoot(tempRoot)
+      if (!preserveProfile) cleanupTempRoot(tempRoot)
     }
   }
+  const shutdown = () => close({ preserveProfile: true })
 
   if (preMainInjection) {
     try {
@@ -941,6 +942,7 @@ export async function launchNomiApp(rawOptions = {}) {
     hostConfigDir,
     /** 主进程 stdout+stderr 的尾巴（最多 400 行）。断言红时给调用方看，不必只在启动失败时才有。 */
     mainLogTail: () => logTail.slice(),
+    shutdown,
     close,
   }
 }

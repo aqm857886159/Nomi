@@ -79,15 +79,16 @@ function PlaybackBinder(): null {
  */
 function FrameloopGate(): null {
   const active = useGenerationPageLayerActive()
+  const modalPaused = useDirectorStore((state) => state.previewModalPauseCount > 0)
   const setFrameloop = useThree((state) => state.setFrameloop)
   const invalidate = useThree((state) => state.invalidate)
   const get = useThree((state) => state.get)
   React.useEffect(() => {
-    const wanted = active ? 'always' : 'never'
+    const wanted = active && !modalPaused ? 'always' : 'never'
     if (get().frameloop === wanted) return
     setFrameloop(wanted)
-    if (active) invalidate()
-  }, [active, get, invalidate, setFrameloop])
+    if (wanted === 'always') invalidate()
+  }, [active, modalPaused, get, invalidate, setFrameloop])
   return null
 }
 

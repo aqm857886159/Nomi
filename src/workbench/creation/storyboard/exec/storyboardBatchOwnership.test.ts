@@ -313,10 +313,12 @@ it.each(['running', 'queued', 'recoverable', 'locked'] as const)('B6: %s without
   await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
   if (state === 'locked') toggleNodeFrozen(n.id)
   else if (state === 'queued') useGenerationQueueStore.getState().enqueueBatch([[n.id]], 'project-a')
+  // 可找回只从记录来（2026-12-07 付费找回 PR0）：生产上的来路是主进程开着的那一笔，按它自己的记录号写进来。
+  else if (state === 'recoverable') useGenerationCanvasStore.getState().applyRunOutcome(n.id, { kind: 'host-open-run', runId: 'open-run', projectId: 'project-a', reason: 'in_flight', startedAt: Date.now() + 1 })
   else useGenerationCanvasStore.getState().setNodeStatus(n.id, state)
   const owned = structuredClone(nodeOfShot('shot-2'))
   release(); await batch
   expect(sends('shot-1')).toBe(1); expect(sends('shot-2')).toBe(0)
   expect(nodeOfShot('shot-2').result).toEqual(owned.result)
-  expect(nodeOfShot('shot-2').runs?.[0].id).toBe('prior-result')
+  expect(nodeOfShot('shot-2').runs?.map(r => r.id)).toEqual(owned.runs?.map(r => r.id))
 })

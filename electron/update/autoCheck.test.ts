@@ -43,13 +43,13 @@ describe('自动检查调度（假时钟）', () => {
 
 describe('失败原因只落枚举', () => {
   it('网络 / 解析 / 其他', () => {
-    expect(classifyUpdateError(Object.assign(new Error('getaddrinfo ENOTFOUND github.com'), { code: 'ENOTFOUND' }))).toBe('network')
-    expect(classifyUpdateError(new Error('net::ERR_INTERNET_DISCONNECTED'))).toBe('network')
-    expect(classifyUpdateError(Object.assign(new Error('HttpError: 503'), { statusCode: 503 }))).toBe('network')
-    expect(classifyUpdateError(Object.assign(new Error('bad yaml'), { name: 'YAMLException' }))).toBe('parse')
-    expect(classifyUpdateError(Object.assign(new Error('x'), { code: 'ERR_UPDATER_INVALID_UPDATE_INFO' }))).toBe('parse')
-    expect(classifyUpdateError(new Error('something odd'))).toBe('other')
-    expect(classifyUpdateError(null)).toBe('other')
+    expect(classifyUpdateError(Object.assign(new Error('getaddrinfo ENOTFOUND github.com'), { code: 'ENOTFOUND' }))).toEqual({ class: 'network', code: 'update.connection' })
+    expect(classifyUpdateError(new Error('net::ERR_INTERNET_DISCONNECTED'))).toEqual({ class: 'network', code: 'update.connection' })
+    expect(classifyUpdateError(Object.assign(new Error('HttpError: 503'), { statusCode: 503 }))).toEqual({ class: 'network', code: 'update.connection' })
+    expect(classifyUpdateError(Object.assign(new Error('bad yaml'), { name: 'YAMLException' }))).toEqual({ class: 'vendor', code: 'update.manifest' })
+    expect(classifyUpdateError(Object.assign(new Error('x'), { code: 'ERR_UPDATER_INVALID_UPDATE_INFO' }))).toEqual({ class: 'vendor', code: 'update.manifest' })
+    expect(classifyUpdateError(new Error('something odd'))).toEqual({ class: 'unknown', code: 'update.unknown' })
+    expect(classifyUpdateError(null)).toEqual({ class: 'unknown', code: 'update.unknown' })
   })
 })
 

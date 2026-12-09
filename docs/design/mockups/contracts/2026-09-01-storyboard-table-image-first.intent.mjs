@@ -30,7 +30,7 @@ export default {
   mechanizes: {
     doc: 'docs/design/2026-09-05-storyboard-table-v6-design-contract.md',
     sections: ['§2.3 行骨架（含 2026-10-06 修订）', '§2.4 画面格比例规则（含 2026-10-06 修订）', '§4.1（2026-10-06 修订：参考列换成参考条）'],
-    migratedAt: '2026-10-06',
+    migratedAt: '2026-12-09',
   },
   surface: '分镜表 v6 · 分镜行',
   layer: 'intent',
@@ -47,9 +47,14 @@ export default {
       after: '[data-storyboard-refs]',
     },
     {
-      name: '参考条排在提示词块之前（参考住在视觉列里，不在提示词上方）',
+      name: '参考条住在提示词块内部（B3/E1a：移入提示词列上方）',
+      ancestor: '[data-storyboard-prompt-block="true"]',
+      descendant: '[data-storyboard-refs]',
+    },
+    {
+      name: '参考条排在提示词输入框之前',
       before: '[data-storyboard-refs]',
-      after: '[data-storyboard-prompt-block]',
+      after: '[data-prompt-box]',
     },
     {
       name: '视觉列排在内容列之前（行骨架：行首 │ 视觉列 │ 内容列）',
@@ -65,12 +70,11 @@ export default {
       before: '[data-storyboard-anchors]',
       after: '[data-storyboard-rows]',
     },
-    // 「全部镜头」批量条（样张 A 拍板 2026-08-17）改的是整片，必须排在逐行表格之前——
-    // §1.6 C3：不同作用域的控件必须视觉可分，位置是最强的那道分隔。
-    // 注意别错认底栏的 [data-storyboard-batch]（那是「生成未生成的 N 镜」按钮，本就在表之后）。
+    // 「全部镜头」整片配置条（[data-storyboard-bulkbar]）已按 2026-11-02 StoryboardOnlyWhatWorks 拍板删除；
+    // 保留的整片画幅（[data-storyboard-aspect-default]）仍在逐行表格之前，与底栏「生成剩余」区分作用域。
     {
-      name: '整片作用域的批量条排在逐行表格之前',
-      before: '[data-storyboard-bulkbar]',
+      name: '整片画幅控件排在逐行表格之前',
+      before: '[data-storyboard-aspect-default]',
       after: '[data-storyboard-rows]',
     },
 
@@ -131,9 +135,9 @@ export default {
     // ── 提示词块是主输入面，不是行里的一个格子。用户原话：
     // 「提示词就那一窄条，他怎么输入呢？」——这条防止它再被压回条状。
     {
-      name: '提示词块必须比参考条宽（它是主输入面，不是一个格子）',
-      selector: '[data-storyboard-prompt-block]',
-      largerThan: '[data-storyboard-refs]',
+      name: '提示词块必须比画面格宽（它是主输入面，不是一个格子）',
+      selector: '[data-storyboard-prompt-block="true"]',
+      largerThan: '[data-storyboard-frame]',
       dimension: 'width',
     },
   ],

@@ -201,7 +201,7 @@ export function OnboardingWizard({
     cancelPending,
   } = useModelDiscovery({ scope: discoveryScope, opened, load: loadModels, guessKinds: bridge?.onboarding?.guessKinds })
   const discoveryNotice = discoveryResult ? modelDiscoveryMessage(discoveryResult, false) : null
-  const fetchModelsMsg = discoveryNotice?.key ? t(discoveryNotice.key, discoveryNotice.values) : ''
+  const fetchModelsMsg = discoveryNotice?.key ? t(discoveryNotice.key) : ''
 
   const handlePickPreset = React.useCallback((id: string) => {
     const preset = PROVIDER_PRESETS.find((p) => p.id === id)
@@ -351,7 +351,11 @@ export function OnboardingWizard({
         models: [],
       })
       if (!res.ok || !res.registration) {
-        setConnectionSaveError(res.error || t('modelSetup.saveFailedHint'))
+        setConnectionSaveError(
+          res.error && res.error !== 'Connection configuration failed'
+            ? res.error
+            : t('modelSetup.saveFailedHint'),
+        )
         return
       }
       setSavedConnection(res.registration)
@@ -387,7 +391,7 @@ export function OnboardingWizard({
   // Discovery is explicit; the loader preserves candidates on failure.
   const handleFetchModels = React.useCallback(async () => {
     const result = await fetchModels()
-    if (result?.ok && result.models?.length) setScreen('select')
+    if (result && (!result.ok || result.models?.length)) setScreen('select')
   }, [fetchModels])
 
   // 撞域名时**原位替换**下面那句静态 hint —— 同一行、同一档灰字，不新增元素也不新增样式。
@@ -575,8 +579,9 @@ export function OnboardingWizard({
                   )}
 
                   {connectionSaveError ? (
-                    <div className="text-caption leading-relaxed text-workbench-danger" role="alert">
-                      {connectionSaveError}
+                    <div className="space-y-1 text-caption leading-relaxed text-workbench-danger [overflow-wrap:anywhere]" role="alert">
+                      <p className="m-0 font-medium">{t('modelSetup.saveFailed')}</p>
+                      <p className="m-0 text-nomi-ink-60">{connectionSaveError}</p>
                     </div>
                   ) : null}
                   {connectionSaveNotice ? (
@@ -639,6 +644,7 @@ export function OnboardingWizard({
             total={candidateModels.length}
             fetching={fetchingModels}
             hasFetched={fetchAttempted}
+            failure={discoveryNotice?.failure}
             statusHint={fetchModelsMsg || undefined}
             onRefetch={handleFetchModels}
             onBack={() => {

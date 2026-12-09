@@ -72,7 +72,7 @@ describe('canvasVisibleArea', () => {
     const bornNode = (kind: GenerationNodeKind) => ({ kind, size: getGenerationNodeDefaultSize(kind), meta: {} })
     const literalBlock: Record<'image' | 'video' | 'text', number> = {
       image: 340 + 14 + 220,
-      video: 236 + 14 + 220,
+      video: 236 + 14 + 240,
       text: 200 + 8 + 176,
     }
     beforeEach(() => {

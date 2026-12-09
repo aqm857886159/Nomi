@@ -47,8 +47,8 @@ const GO = 'S_DRAFT_GO：好，现在生成吧。'
 const PLAN_CALL = 's-draft-hold-1'
 const GENERATE_CALL = 's-draft-go-1'
 const TASK_TRIGGER = '[data-task-center-trigger="true"]'
-/** 任务按钮上那颗数字（只在有东西在跑/排队时出现）。 */
-const TASK_COUNT = `${TASK_TRIGGER} > span.rounded-pill`
+/** UxU1AgentTopbar 拍板：任务中心进度环（只在有任务进行中时渲染）。 */
+const TASK_RING = `${TASK_TRIGGER} [data-task-center-ring="true"]`
 const TASK_PANEL = '[data-nomi-right-panel="tasks"]'
 
 function readRun(projectRoot, runId) {
@@ -110,8 +110,9 @@ async function expectDraftFace(win, walk, nodeId, { runId, locale }) {
   await walk.snap(`draft-task-panel-${locale}`)
   await win.keyboard.press('Escape')
   await expect.poll(async () => saysOnly(await nodeFace(win, nodeId), 'not_generated', locale), { message: `${locale}：草稿节点只挂「还没生成」（不说排队）`, timeout: DEFAULT_TIMEOUT_MS }).toBe(true)
-  await expect(win.locator(TASK_TRIGGER).first(), `${locale}：任务按钮不变蓝`).not.toHaveClass(/bg-nomi-accent/)
-  await expect(win.locator(TASK_COUNT), `${locale}：任务按钮不显示数字`).toHaveCount(0)
+  await expect(win.locator(TASK_TRIGGER).first(), `${locale}：任务按钮不是忙碌态`).not.toHaveAttribute('data-task-center-tone', 'busy')
+  await expect(win.locator(TASK_TRIGGER).first(), `${locale}：任务按钮待处理数为 0`).toHaveAttribute('data-task-center-pending', '0')
+  await expect(win.locator(TASK_RING), `${locale}：任务按钮不显示进度环`).toHaveCount(0)
   await walk.snap(`draft-${locale}`)
 }
 
@@ -216,7 +217,8 @@ try {
   expect(inFlight.waiting, `生成中 = 普通节点那一面像素等待面（实得 ${JSON.stringify(inFlight)}）`).toBe(true)
   expect(inFlight.oldOverlay, '旧的模糊遮罩 + 大 N 不在').toBe(false)
   expect(inFlight.placeholder, '旧的批次占位不在').toBeNull()
-  await expect(win.locator(TASK_COUNT), '真的在跑：任务按钮亮 1').toHaveText('1')
+  await expect(win.locator(TASK_TRIGGER).first(), '真的在跑：任务按钮待处理数为 1').toHaveAttribute('data-task-center-pending', '1')
+  await expect(win.locator(TASK_RING).first(), '真的在跑：任务按钮显示进度环').toBeVisible()
   // D2 一台发动机：卡上点「生成」= 把这一镜交给画布那一台。制作 Run 自己不派作业、计划一直是草稿，
   // 出价按「已交给画布」关，作业住在画布那一镜的单镜 Run 里（按镜的盘上证据）。
   await expect.poll(async () => (await offerFacts(win, projectId, operationId)).handOvers.map((entry) => `${entry.by}:${entry.outcome}`),

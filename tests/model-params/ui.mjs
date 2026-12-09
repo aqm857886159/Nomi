@@ -1,5 +1,5 @@
 import React from 'react'
-import { MantineProvider } from '@mantine/core'
+import { HeadlessMantineProvider } from '@mantine/core'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { vi } from 'vitest'
 import ShotComposerBar from '../../src/workbench/creation/storyboard/shotRow/ShotComposerBar.tsx'
@@ -33,12 +33,12 @@ export function referenceModeWrite(shot, option, modeId) {
   return patch
 }
 export function renderRow(shot, option, extra = {}) {
-  return renderToStaticMarkup(React.createElement(MantineProvider, null, React.createElement(StoryboardShotRow, {
+  return renderToStaticMarkup(React.createElement(HeadlessMantineProvider, null, React.createElement(StoryboardShotRow, {
     shot, anchors: [], modelOptions: [option], aspect: '', frameBox: { width: 240, height: 135 }, onChangeAspect: () => {}, onUpdate: () => {}, onRemove: () => {}, ...extra,
   })))
 }
 export function renderParameters(target, meta, renderedControls) {
-  return renderToStaticMarkup(React.createElement(MantineProvider, null, React.createElement(InlineParameterBar, {
+  return renderToStaticMarkup(React.createElement(HeadlessMantineProvider, null, React.createElement(InlineParameterBar, {
     modelOptions: [target.row.option], selectedModelOption: target.row.option, modelCatalogStatus: { message: '' },
     renderedControls, archetype: target.row.archetype, meta, onModelChange: () => {}, onCatalogControlChange: () => {}, onParameterControlChange: () => {},
   })))

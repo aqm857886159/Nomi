@@ -14,6 +14,7 @@ import path from 'node:path'
 
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, proveProbe, waitForVisualQuiescence } from './_assert.mjs'
 import { findCanvasBlankPoint, findNodeHitPoint } from './_canvasHit.mjs'
+import { expectGeneratingUpAsksBeforeResend } from './_generatingResendGate.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_APIMART_VENDOR, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
@@ -48,15 +49,17 @@ function nodeFace(win, nodeId) {
   }, nodeId)
 }
 
-/** 选中这一镜，读它自己浮框里的 ↑：必须渲染出来（渲染不出来 = 选择器坏了或浮框没出，直接红），返回 enabled / disabled。 */
-async function generateEntry(win, nodeId) {
+/** 选中这一镜，读它自己浮框里的 ↑：必须渲染出来；排队中置灰，已在跑的按下去先问「再发一次」且不发请求（3797fde0c）。 */
+async function generateEntry(win, nodeId, { label, locale, countRequests, renderedBusy }) {
   const point = await findNodeHitPoint(win, { nodeSelector: `[data-node-id="${nodeId}"]` })
   expect(point, `${nodeId}：选得中这一镜（有真实命中点）`).not.toBeNull()
   await win.mouse.click(point.x, point.y)
   await waitForVisualQuiescence(win)
   const button = win.locator(`[data-node-id="${nodeId}"] [data-bar-segment="generate"]`).first()
   await button.waitFor({ state: 'attached', timeout: DEFAULT_TIMEOUT_MS })
-  return (await button.isDisabled()) ? 'disabled' : 'enabled'
+  if (await button.isDisabled()) return 'disabled'
+  await expectGeneratingUpAsksBeforeResend(win, button, { label, countRequests, locale, kind: 'video', renderedBusy })
+  return 'asks-before-resend'
 }
 
 async function zoomOnto(win, nodeId) {
@@ -127,12 +130,12 @@ function expectBothInFlight(observed, label) {
     expect(face.status, `${label}：${shot} 节点状态仍是「生成中」`).toBe('running')
     expect(face.phase, `${label}：${shot} 状态行说「生成中」`).toBe('generating')
     expect(face.waiting, `${label}：${shot} 是普通生成那张等待画面`).toBe(true)
-    expect(observed.entries[shot], `${label}：${shot} 的 ↑ 渲染出来且置灰`).toBe('disabled')
+    expect(['disabled', 'asks-before-resend'], `${label}：${shot} 的 ↑ 置灰或按下去先问再发`).toContain(observed.entries[shot])
   }
 }
 
 /** 一个时刻的全部观察：两镜的样子、各自 ↑。先拍再点（点会改选中态）。 */
-async function observe(win, walk, label, { shot1, shot2, projectId }) {
+async function observe(win, walk, label, { shot1, shot2, projectId, locale = 'zh-CN', renderedBusy = true }) {
   const persisted = await persistedNodes(win, projectId, [shot1, shot2])
   const blank = await findCanvasBlankPoint(win)
   if (blank) await win.mouse.click(blank.x, blank.y)
@@ -144,9 +147,10 @@ async function observe(win, walk, label, { shot1, shot2, projectId }) {
   const blank2 = await findCanvasBlankPoint(win)
   if (blank2) await win.mouse.click(blank2.x, blank2.y)
   await waitForVisualQuiescence(win)
-  const entries = { shot1: await generateEntry(win, shot1) }
+  const countRequests = () => walk.fixture.videos.length
+  const entries = { shot1: await generateEntry(win, shot1, { label: `${label} shot1`, locale, countRequests, renderedBusy }) }
   await walk.snap(`${label}-shot1-selected`)
-  entries.shot2 = await generateEntry(win, shot2)
+  entries.shot2 = await generateEntry(win, shot2, { label: `${label} shot2`, locale, countRequests, renderedBusy })
   await walk.snap(`${label}-shot2-selected`)
   if (blank2) await win.mouse.click(blank2.x, blank2.y)
   return { persisted, faces, entries, persistedAfterSelect: await persistedNodes(win, projectId, [shot1, shot2]) }
@@ -217,7 +221,6 @@ try {
   await recorded(goTurn.received, 'generate request')
   const card = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="spend"]`)
   await proveProbe(card, '报价卡摆在面板里等人')
-  await clickOrFail(card.getByText('全部', { exact: true }), '卡上的范围切到「全部」')
   await clickOrFail(card.locator(INTERVENTION_CONFIRM), '卡上的主按钮', { noWaitAfter: true })
   await expect.poll(() => walk.fixture.videos.length, { message: '两镜的视频请求都到了供应商', timeout: stationTimeout({ operations: 8 }) }).toBe(2)
   await recorded(goDone.received, 'generate returns after approval')
@@ -232,13 +235,13 @@ try {
   await expect(win.locator(`[data-node-id="${shot1}"]`)).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await expect.poll(async () => (await nodeFace(win, shot2)).present, { timeout: DEFAULT_TIMEOUT_MS }).toBe(true)
   await waitForVisualQuiescence(win)
-  observations.afterReloadZh = await observe(win, walk, 'zh-after-reload', { shot1, shot2, projectId })
+  observations.afterReloadZh = await observe(win, walk, 'zh-after-reload', { shot1, shot2, projectId, locale: 'zh-CN', renderedBusy: false })
   expectBothInFlight(observations.afterReloadZh, 'zh · 重开之后')
   await win.evaluate(() => localStorage.setItem('nomi:locale:v1', 'en'))
   observations.timelineEn = await reloadTimeline(win, { runId: operationId, shot1 })
   await expect(win.locator(`[data-node-id="${shot1}"]`)).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await waitForVisualQuiescence(win)
-  observations.afterReloadEn = await observe(win, walk, 'en-after-reload', { shot1, shot2, projectId })
+  observations.afterReloadEn = await observe(win, walk, 'en-after-reload', { shot1, shot2, projectId, locale: 'en', renderedBusy: false })
   expectBothInFlight(observations.afterReloadEn, 'en · 重开之后')
   observations.jobs = (readRun(projectRoot, operationId)?.jobs ?? []).map((job) => ({ shotId: job.metadata?.shotId, status: job.status, providerTaskId: Boolean(job.providerTaskId) }))
   observations.videoRequests = walk.fixture.videos.length

@@ -1888,6 +1888,11 @@ export const zhGenerationCommon = {
     save: '保存',
   },
   error: {
+    surface: {
+      playback: { reason: '这段素材播放不了。', hint: '请确认原素材还能打开，再回到时间轴播放。' },
+      shotTable: { reason: '镜头表没有生成。', hint: '请检查源素材，再重新拆解。' },
+      rewrite: { reason: '这次没有得到可用的改写结果。', hint: '可以修改要求后再试一次。' },
+    },
     /** 任务报成功但产物是空的：按类型说清缺的是哪一样，别让用户对着「失败」猜。 */
     noText: '模型任务完成但没有返回文本内容',
     noVideoUrl: '模型任务完成但没有返回视频地址',
@@ -2969,7 +2974,7 @@ export const enGenerationCommon = {
     uploadingEllipsis: 'Uploading…',
     dropToAddReference: 'Drop to add as a reference',
     sendCost: {
-      estimate: 'About {{value}} credits ({{usd}}) this time. Estimated at the APIMart public rate; recorded at the actual APIMart charge once done.',
+      estimate: 'About {{value}} credits ({{usd}}) this time. Estimated at the APIMart public rate. Recorded at the actual APIMart charge once done.',
       estimateCny: 'About {{cny}} ({{value}} credits). Converted at PBOC midpoint ({{date}}, {{pair}}) from the APIMart public rate. Recorded at the actual APIMart charge once done.',
       estimateUsd: 'About {{usd}} ({{value}} credits). Estimated at the APIMart public rate. Recorded at the actual APIMart charge once done.',
       outputEstimate: 'Output estimate {{value}} credits ({{usd}}) · billed by actual tokens',
@@ -3783,6 +3788,11 @@ export const enGenerationCommon = {
     save: 'Save',
   },
   error: {
+    surface: {
+      playback: { reason: 'This clip could not be played.', hint: 'Check that the source file opens, then play it again in the timeline.' },
+      shotTable: { reason: 'The shot table could not be created.', hint: 'Check the source clip, then run the breakdown again.' },
+      rewrite: { reason: 'The rewrite did not produce a usable result.', hint: 'Try changing the instructions and running the edit again.' },
+    },
     noText: 'The model task finished but returned no text content',
     noVideoUrl: 'The model task finished but returned no video URL',
     noAudio: 'Voiceover generation finished but returned no audio',

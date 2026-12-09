@@ -7,7 +7,8 @@
  */
 
 import { getDesktopBridge } from '../../desktop/bridge'
-import type { ModelClass, OnboardingFailReason, OnboardingStep } from '../../../electron/shared/contracts/telemetry'
+import type { ModelClass, OnboardingStep, TelemetrySettingsView } from '../../../electron/shared/contracts/telemetry'
+import { generationIdentity, type NomiProblemIdentity } from '../../../electron/shared/observability/errorTaxonomy'
 
 const CHECKLIST_KEY = 'nomi:checklist:v1'
 const CHECKLIST_FIRST_SHOWN_KEY = 'nomi:checklist-first-shown:v1'
@@ -151,6 +152,45 @@ export function markFirstAgentTurnCompleted(): void {
   }
 }
 
+/** 同窗口内跨组件同步遥测设置变更的事件名（例如设置页开关切换后通知 Agent 面板告知卡）。 */
+export const TELEMETRY_SETTINGS_SYNC_EVENT = 'nomi-telemetry-settings-sync'
+
+export function notifyTelemetrySettingsChanged(): void {
+  try {
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      window.dispatchEvent(new Event(TELEMETRY_SETTINGS_SYNC_EVENT))
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+const telemetryMigrationsByApi = new WeakMap<object, Promise<TelemetrySettingsView | null>>()
+
+/** 将 0.24 渲染层本地标记一次性迁入主进程单一真源；同一 bridge 实例幂等。 */
+export async function ensureTelemetryMigrated(): Promise<TelemetrySettingsView | null> {
+  const api = getDesktopBridge()?.settings?.telemetry
+  if (!api) return null
+  let pending = telemetryMigrationsByApi.get(api)
+  if (!pending) {
+    pending = (
+      typeof api.migrate === 'function'
+        ? api.migrate({ asked: hasAskedAgentConsent(), scopeAsked: hasAskedAgentConsentScope() })
+        : api.get()
+    ).catch(() => {
+      telemetryMigrationsByApi.delete(api)
+      return null
+    })
+    telemetryMigrationsByApi.set(api, pending)
+  }
+  return pending
+}
+
+/** 是否已跨过首次遥测告知门槛（首次生成、首轮 Agent 对话或已有历史线程）。 */
+export function hasReachedFirstConsentMilestone(options?: { hasHistoricalAgentThread?: boolean }): boolean {
+  return readChecklist().generated || hasCompletedFirstAgentTurn() || options?.hasHistoricalAgentThread === true
+}
+
 /**
  * 首次遥测询问卡的唯一准入谓词（UX-A4）：
  * 仅在未问过且已完成首次生成、首轮 Agent 对话或已有历史线程时返回 true。
@@ -158,7 +198,7 @@ export function markFirstAgentTurnCompleted(): void {
  */
 export function canAskFirstAgentConsent(options?: { hasHistoricalAgentThread?: boolean }): boolean {
   if (hasAskedAgentConsent()) return false
-  return readChecklist().generated || hasCompletedFirstAgentTurn() || options?.hasHistoricalAgentThread === true
+  return hasReachedFirstConsentMilestone(options)
 }
 
 /** 上手清单是否已永久关闭（用户点「不再提示」或满 2 天自动过期）。关了不再回来。 */
@@ -205,7 +245,7 @@ export function trackOnboardingStep(input: {
   step: OnboardingStep
   providerClass?: ModelClass
   vendorKey?: string
-  failReason?: OnboardingFailReason
+  problem?: NomiProblemIdentity
 }): void {
   try {
     const telemetry = getDesktopBridge()?.telemetry
@@ -215,7 +255,7 @@ export function trackOnboardingStep(input: {
       props: {
         step: input.step,
         providerClass: input.providerClass ?? 'builtin',
-        ...(input.step === 'verify_failed' ? { failReason: input.failReason ?? 'other' } : {}),
+        ...(input.step === 'verify_failed' ? (input.problem ?? generationIdentity('unknown')) : {}),
       },
       ...(input.vendorKey ? { vendorKey: input.vendorKey } : {}),
     })
@@ -251,4 +291,22 @@ export function tryConsumeFirstGenerationTelemetry(): boolean {
 
 export function resetOnboardingTelemetrySessionForTests(): void {
   promptShownReportedThisSession = false
+}
+
+export type ConsentMode = 'cn' | 'opt-in' | 'scope' | 'us'
+export type ForceConsentMode = ConsentMode | 'first'
+
+export function resolveConsentCardMode(
+  settings: TelemetrySettingsView | null,
+  milestoneReached: boolean,
+): ConsentMode | null {
+  if (!settings) return null
+  if (settings.decidedAt !== null) return null
+  // 0.24 已同意过旧范围（consentedAt 有值且仍开着）→ 范围扩到 0.25，升级后立即告知一次新选项。
+  if (settings.enabled && settings.consentedAt !== null) return 'scope'
+  // 0.24 已同意过但现居需要先问的地区（enabled=false，consentedAt 有值）→ 视为老用户需再问；全新用户则等首次里程碑。
+  if (settings.consentedAt === null && !milestoneReached) return null
+  if (settings.regionMode === 'cn') return 'cn'
+  if (settings.regionMode === 'us') return 'us'
+  return 'opt-in'
 }

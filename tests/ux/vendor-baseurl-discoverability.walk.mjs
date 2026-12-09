@@ -25,7 +25,7 @@ import http from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
-import { uiTextWith } from './full-walk/invariants.mjs'
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { clickOrFail, expectVisible, expect, screenshotSettled } from './_assert.mjs'
 import { newProjectEntry } from './_shell.mjs'
 
@@ -195,8 +195,8 @@ await step('点进那家中转站', async () => {
   await snap(win, 'connection-page-top')
 })
 
-// board:ModelConnectionStatus/detail.badge — 详情卡头（详情模式下那颗不可点的头部按钮）的徽标和首页行同一个词。
-const detailMark = win.locator('[data-model-access-entry] > div > button[disabled] [data-model-status]')
+// board:ModelConnectionStatus/detail.badge — 详情卡头的徽标和首页行同一个词。
+const detailMark = win.locator('[data-model-access-entry] > div [data-model-status]').first()
 await expect(detailMark, '① 详情卡头徽标和首页行同一个状态').toHaveAttribute('data-model-status', 'ready')
 await expect(detailMark, '① 详情卡头徽标和首页行说同一个词').toHaveText(readyWord)
 await expect(win.locator('[data-settings-model-workspace]'), '① 详情页不许出现退役说法').not.toContainText(RETIRED)
@@ -266,11 +266,25 @@ expect(seen, 'R16：存地址不探连接').toEqual([])
 await snap(win, 'address-saved')
 console.log('  ✓ 改对的地址已写进目录，状态照旧是「可使用」')
 
-// ── 内置家（Higgsfield）走同一份地址字段：共用组件不能只在自定义家那面成立 ────────
-await step('回到模型首页，进内置家 Higgsfield', async () => {
-  await clickOrFail(win.locator('[data-model-settings-page] button[aria-label*="返回"], [data-model-settings-page] header button').first(), '返回')
+// ── 内置家（Kie.ai）走同一份地址字段：经设置新版入口接入并验证就地修改地址 ────────
+await step('回到模型首页，经新版入口接入内置家 Kie.ai 并编辑其接入地址', async () => {
+  await clickOrFail(win.locator('[data-model-settings-back]').first(), '返回模型设置首页')
   await expectVisible(win.locator('[data-model-settings-page="home"]'), '模型设置首页')
-  await clickOrFail(win.locator('[data-model-home-connection="higgsfield"]'), '已连接行「Higgsfield」')
+  await clickOrFail(win.locator('[data-model-home-action="other-ways"]'), '进入其他接入方式')
+  await expectVisible(win.locator('[data-model-settings-page="otherWays"]'), '其他接入方式页')
+  await clickOrFail(win.locator('[data-model-home-action="more-builtin"]'), '进入更多内置平台')
+  await expectVisible(win.locator('[data-builtin-platform="kie"]'), '内置平台 Kie.ai 行')
+  await clickOrFail(win.locator('[data-builtin-platform="kie"]'), '打开内置平台 Kie.ai 接入页')
+  const keyOnlyPage = win.locator('[data-model-settings-page="platformConnect"]')
+  await expectVisible(keyOnlyPage, '内置平台 Key 接入页')
+  await keyOnlyPage.locator('input[type="password"]').fill('sk-walkthrough-kie')
+  await clickOrFail(keyOnlyPage.getByRole('button', { name: uiText('zh-CN', 'onboardingProviders.keyOnly.save'), exact: true }), '保存 Kie.ai Key')
+  await expectVisible(keyOnlyPage.locator('[data-key-only-success]'), 'Kie.ai Key 保存成功')
+  await clickOrFail(win.locator('[data-model-settings-back]').first(), '返回更多内置平台')
+  await clickOrFail(win.locator('[data-model-settings-back]').first(), '返回其他接入方式')
+  await clickOrFail(win.locator('[data-model-settings-back]').first(), '返回模型设置首页')
+  await expectVisible(win.locator('[data-model-settings-page="home"]'), '回到模型设置首页')
+  await clickOrFail(win.locator('[data-model-home-connection="kie"]'), '已连接内置家 Kie.ai')
   await expectVisible(win.locator('[data-model-connection-field="baseUrl"], [aria-label*="接入地址"]').first(), '内置家的地址字段')
   await snap(win, 'known-vendor-connection')
 })
@@ -294,6 +308,24 @@ expect(knownReach.found, '内置家也要有「修改」地址入口').toBe(true
 expect(knownReach.clippedByDialog, '内置家的地址入口不许被裁在窗外').toBe(false)
 expect(knownReach.hitTargetIsButton, '内置家的地址入口要真的点得着').toBe(true)
 expect(knownReach.minSide, '内置家的命中区也要 ≥24px').toBeGreaterThanOrEqual(24)
+
+const KIE_NEW_URL = `${mockBase}/kie-v1`
+await step('就地编辑内置家 Kie.ai 的接入地址并验证落盘', async () => {
+  const seenBeforeKnownEdit = seen.length
+  const knownEditBtn = win.locator('[aria-label*="接入地址"]').first()
+  await clickOrFail(knownEditBtn, '内置家「修改」接入地址')
+  const knownInput = win.locator('[data-model-connection-field="baseUrl"]')
+  await expectVisible(knownInput, '内置家地址输入框')
+  await knownInput.fill(KIE_NEW_URL)
+  await clickOrFail(win.locator('[data-model-connection-save="baseUrl"]'), '内置家地址行的「保存」')
+  await expectVisible(knownEditBtn, '内置家存完地址后回到只读态的「修改」按钮')
+  await expect.poll(
+    () => win.evaluate(async () => (await window.nomiDesktop.modelCatalog.listVendors()).find((v) => v.key === 'kie')?.baseUrlHint ?? null),
+    { message: '内置家改对的地址要真的写进目录', timeout: stationTimeout({ operations: 2 }) },
+  ).toBe(KIE_NEW_URL)
+  expect(seen.slice(seenBeforeKnownEdit), '内置家存地址也不探连接').toEqual([])
+  await snap(win, 'known-vendor-address-saved')
+})
 
 console.log(`\n旅程步数：${steps.length} 步 —— ${steps.join(' → ')}`)
 console.log(`截图目录：${shotsDir}`)

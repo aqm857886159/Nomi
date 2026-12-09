@@ -1,6 +1,6 @@
 # Nomi 反馈接收端
 
-一个 Cloudflare Worker，两条 POST 路由，把 Nomi 桌面端发来的**已经脱敏过的** JSON 落进 R2，
+一个 Cloudflare Worker，三条 POST 路由，把 Nomi 桌面端发来的**已经脱敏过的** JSON 落进 R2，
 反馈那一条再返回一个用户能引用的编号。
 
 为什么自建而不是接 Sentry / PostHog / Aptabase：见
@@ -38,6 +38,8 @@ npx wrangler secret put INTAKE_TOKEN      # 粘一串长随机，比如 openssl 
 **第 3 步 · 上线**
 
 ```bash
+./configure-retention.sh
+npx wrangler r2 bucket lifecycle list nomi-feedback-intake
 npx wrangler deploy
 curl https://<你的 worker 域名>/           # 应当回 nomi-feedback-intake
 ```
@@ -76,16 +78,14 @@ node 测试（`test/worker.node-test.mjs`，`node --test` 直接跑）和一个�
 
 ---
 
-## 两条路由
+## 接收路由
 
 | 路由 | 谁发 | 受「帮 Nomi 变好」开关管吗 | 返回 |
 |---|---|---|---|
 | `POST /v1/feedback` | 用户在失败面上点的一键反馈 | **不管**（他自己点的） | `{ok, id: "NF-MMDD-NNNN", ref}` |
 | `POST /v1/events` | 白名单用量事件，攒批发 | 管 | `{ok, ref, accepted}` |
+| `POST /v1/trajectories` | Agent 结算后的一回合 | 迁移、地区、告知、范围、正文开关 | `{ok, ref, accepted: 1}` |
 | `GET /` | 存活探针 | — | `nomi-feedback-intake` |
-
-`POST /v1/trajectories`（独立上报的 Agent 轨迹）2026-11-13 删了：从没有发布版本往它发过东西，
-轨迹只作为一键反馈包里的附件到达。桶里 `trajectories/` 前缀一直是空的。
 
 全部要 `Authorization: Bearer <INTAKE_TOKEN>`。body 上限 2 MB。
 
@@ -94,6 +94,7 @@ node 测试（`test/worker.node-test.mjs`，`node --test` 直接跑）和一个�
 ```
 feedback/2026-09-15/<uuid>.json
 events/2026-09-15/<uuid>.json
+trajectories/2026-12-07/<uuid>.json
 ```
 
 每个对象里是 `{schemaVersion, receivedAt, route, receipt, ref, payload}` ——
@@ -117,11 +118,8 @@ events/2026-09-15/<uuid>.json
 **永不冲突、永不覆盖**，撞号的后果只是两份报告共用一个好记的名字。
 换成原子计数器（Durable Object）要多一个部署概念 + 一条 migration，对「三步部署」不值得。
 
-**3. 服务端刻意什么都不抹。**
-密钥、路径、内容三类在**客户端**离开机器前就抹掉了
-（`electron/telemetry/trajectoryProjection.mts` 的字段白名单 + `electron/logging/redact.ts` 的第二道网）。
-服务端再抹一遍会制造一种「反正服务端会兜」的错觉，而那正是客户端脱敏松掉的起点。
-接收端同样**不存** IP、User-Agent、Cloudflare geo —— 那是用户身份，而我们说了不收。
+**3. 自动轨迹在两端均校验。**
+桌面端提交前脱敏。Worker 使用同一份闭合字段合同及脱敏核，拒绝多余字段，R2 对象仅附接收时间、路由与编号。Worker 请求日志已关闭，IP、User-Agent、Cloudflare geo 不写入对象。
 
 **4. 同一份反馈可能收到不止一次。**
 客户端先把报告存在本机再发，发出去没等到回答（弱网、超时）就留着重发，而第一次可能已经落进 R2。
@@ -132,12 +130,7 @@ events/2026-09-15/<uuid>.json
 
 ## 保留与删除
 
-R2 没有内置的按前缀过期。想加保留期就在桶上配生命周期规则：
-
-```bash
-npx wrangler r2 bucket lifecycle add nomi-feedback-intake \
-  --prefix events/ --expire-days 180
-```
+上线前核对 `trajectory-retention` 的前缀是 `trajectories/`、有效期为 30 天。这条桶级规则由上面的 Wrangler 命令单独添加，保留已有规则。Cloudflare 在对象到期后执行删除。详见 [R2 Object lifecycles](https://developers.cloudflare.com/r2/buckets/object-lifecycles/)。
 
 用户在 App 里点「删除全部」删的是**本机待发/已发摘要**，删不到这里。
 这一点在设置页文案里没有承诺相反的话，别去加。

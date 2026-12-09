@@ -80,6 +80,19 @@
   "registered": [
     {
       "members": [
+        "appendNodeRun",
+        "applyRunOutcome",
+        "dismissNodeError",
+        "holdRunOutcome",
+        "setNodeProgress",
+        "setNodeStatus",
+        "trackNodeRun"
+      ],
+      "reason": "RunStateWriters 是画布 writeBoundary 编译期闭集锁，确保 fact:run 运行态写口集合固定、禁止新增脱离 nodeRunOutcome 运行记录投影的展示旁路（如已删除的 setNodeRecoveryPresentation）。",
+      "site": "src/workbench/generationCanvas/events/canvasWriteBoundary.ts::type:RunStateWriters/type-union"
+    },
+    {
+      "members": [
         "canvas",
         "list-detail"
       ],
@@ -1108,6 +1121,15 @@
     },
     {
       "members": [
+        "cancelled",
+        "failure",
+        "success"
+      ],
+      "reason": "O-loop S3 任务结算契约（docs/plan/2026-12-05-o-loop-observability-standard.md）在主进程 task.settled 出站边界固定使用 cancelled 记取消态，对应 intake-radar 聚合口径，不能复用历史遥测的 cancel（TELEMETRY_RESULT_VALUES）或渲染层 TaskCenterOutcome 的 error。",
+      "site": "electron/shared/contracts/taskSettlement.ts::variable:TASK_SETTLED_RESULTS/as-const"
+    },
+    {
+      "members": [
         "failed",
         "queued",
         "running",
@@ -1172,6 +1194,25 @@
       ],
       "reason": "TelemetryResult 是遥测出站协议唯一允许的结果维度，跨主进程更新、生成与导出入口共用同一中立合同；它描述一次遥测事件结算，不等同于供应商任务、导出作业或 UI 状态。",
       "site": "electron/shared/contracts/telemetry.ts::variable:TELEMETRY_RESULT_VALUES/as-const"
+    },
+    {
+      "members": [
+        "failure",
+        "incomplete",
+        "success"
+      ],
+      "reason": "O-loop Agent 轨迹单步工具执行结果（docs/plan/2026-12-05-o-loop-observability-standard.md）：回合在工具执行途中被打断时记录为 incomplete（且 problem 为 null），与 TELEMETRY_RESULT_VALUES 的 cancel 语义不同，故在 trajectorySubmission.ts 独立声明。",
+      "site": "electron/shared/contracts/trajectorySubmission.ts::variable:step/property:result/z.enum"
+    },
+    {
+      "members": [
+        "completed",
+        "error",
+        "interrupted",
+        "stopped"
+      ],
+      "reason": "O-loop S9 Agent 回合轨迹终局词表（docs/plan/2026-12-05-o-loop-observability-standard.md）：区分用户主动停止（stopped）、会话异常中断（interrupted）、失败（error）与正常完成（completed），供 trajectoryProjection 与 telemetry.trajectory 对账使用。",
+      "site": "electron/shared/contracts/trajectorySubmission.ts::variable:trajectoryPropsSchema/property:outcome/z.enum"
     },
     {
       "members": [

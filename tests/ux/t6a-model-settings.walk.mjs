@@ -421,16 +421,14 @@ async function scenario(kind, locale = 'zh-CN', theme = 'light', width = 1280) {
       await expect(menu).not.toBeFocused()
       await win.mouse.move(0, 0)
       await expect(account).toContainText(labelFor('runs', { count: 41 }))
-      assert.equal(await account.locator('dl').evaluate(dl => {
-        const columns = [...dl.children]
-        return columns.every((column, i) => {
-          const dd = column.querySelector('dd')
-          const button = dd.querySelector('button')
-          return dd.scrollWidth <= dd.clientWidth && getComputedStyle(dd).whiteSpace === 'nowrap'
-            && (i === 0 || parseFloat(getComputedStyle(column).borderLeftWidth) > 0)
+      assert.equal(await account.locator('[data-model-account-summary-grid]').evaluate(grid => {
+        const columns = [...grid.children]
+        return columns.every((column) => {
+          const button = column.querySelector('button')
+          return column.scrollWidth <= column.clientWidth + 1
             && (!button || button.getBoundingClientRect().right <= column.getBoundingClientRect().right + 1)
-        }) && dl.scrollWidth <= dl.clientWidth
-      }), true, 'divided balance columns fit the secondary row in full')
+        }) && grid.scrollWidth <= grid.clientWidth + 1
+      }), true, 'Option C compact summary grid fits without overflow')
       if (theme !== 'dark') await shot(win, !zh ? 'M1-en' : width === 700 ? 'M1-narrow' : 'Main')
       await checkNames(win)
       await account.getByRole('button', { name: labelFor('usageTitle') }).click()

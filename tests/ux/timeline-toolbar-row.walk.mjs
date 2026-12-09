@@ -17,7 +17,7 @@ fs.mkdirSync(shotsDir)
 process.env.EVIDENCE_DIR ??= path.join(root, 'feel')
 
 /** 生产侧的下限真相源是 workbenchStore.TIMELINE_PANEL_MIN；这里写死同一个数当**独立**对账。 */
-const EXPECTED_MIN_HEIGHT = 86
+const EXPECTED_MIN_HEIGHT = 95
 
 const userDataDir = path.join(root, 'user-data')
 const settingsDir = path.join(root, 'settings')
@@ -304,7 +304,7 @@ try {
   const safetyNet = await win.evaluate((selector) => {
     const row = document.querySelector(`${selector} [data-timeline-toolbar-row]`)
     const style = getComputedStyle(row)
-    const before = { height: row.getBoundingClientRect().height, overflowX: style.overflowX, flexWrap: style.flexWrap }
+    const before = { height: row.getBoundingClientRect().height, overflowX: style.overflowX, flexWrap: style.flexWrap, scrollbarWidth: style.scrollbarWidth }
     const shrinkResistant = Array.from(row.querySelectorAll('[data-control-scope]'))
       .every((group) => getComputedStyle(group).flexShrink === '0')
     // 工具条是 flex-1，width 不会压缩它的实际分配宽度。
@@ -324,6 +324,7 @@ try {
   }, PREVIEW_TIMELINE)
   expect(safetyNet.before.overflowX, '工具条行没开横向滚动').toBe('auto')
   expect(safetyNet.before.flexWrap, '工具条行允许换行了（簇会被拆到第二行）').toBe('nowrap')
+  expect(safetyNet.before.scrollbarWidth, '工具条行须隐藏滚动条占位，避免非叠加滚动条体系下把行高撑破 59px').toBe('none')
   expect(safetyNet.shrinkResistant, '有簇会被压扁（flex-shrink 不是 0）').toBe(true)
   expect(safetyNet.groupCount, '三簇 legend 分组必须原样保留').toBe(3)
   expect(safetyNet.squeezedWidth, '工具条实际没有被量具压到 320px').toBe(320)

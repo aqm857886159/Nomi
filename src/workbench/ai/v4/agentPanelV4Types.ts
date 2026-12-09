@@ -8,6 +8,8 @@
 // `ProjectAgentApprovalPolicy.mode` 的三个值，spend 由 mode derive（定稿表 §2）。
 // 早先那版把三档做成中文字面量 union（'每步问' | '自动改' | '全自动'），
 // 既违反 R15（可见文字必须走 i18n），又凭空多了一份要和合同对齐的词表。
+import { createContext } from 'react'
+import type { NomiProblemIdentity } from '../../../../electron/shared/observability/errorTaxonomy'
 import type { ProjectAgentApprovalPolicy } from '../../../../electron/shared/agentCapabilities/capabilityApprovalPolicy';
 import type { LaneTaskCandidate, LaneTaskStatus } from '../../../../electron/shared/agentLane/laneContracts'
 import type { PlanRow } from '../../shared/PlanRows'
@@ -299,9 +301,9 @@ export type V4FlowItem = { readonly identity?: string } & (
       retryNote?: string
       details?: readonly { item: V4FlowItem; index: number }[]
     }
-  | { kind: 'task'; task: TaskCardData }
+  | { kind: 'task'; task: TaskCardData; productionRunId?: string; turnId?: string }
   | {
-      kind: 'error'; reason: string; action?: string
+      kind: 'error'; reason: string; action?: string; turnId?: string
       /** 错误已被自动重试化解：画成一行灰字，不是红卡。 */
       recovered?: true
       /** 服务商原始报文（只给 effect 记日志用，不进界面）与 pi 的「瞬时」判断。 */
@@ -359,3 +361,9 @@ export const PERMISSION_TIERS: readonly PermissionTier[] = ['request', 'direct']
 
 /** 默认「请求批准」。 */
 export const DEFAULT_PERMISSION_TIER: PermissionTier = 'request'
+
+// Task cards in older projects may carry a failed run ID without a diagnostic.
+export const TaskFailureContext = createContext<{
+  missingReason: boolean
+  onFeedback?: (problem: NomiProblemIdentity, summary: string) => void
+} | null>(null)

@@ -1,0 +1,59 @@
+# Nomi
+
+> Pro-grade AI video canvas. No subscription. Open source (AGPL-3.0-only), local-first desktop app for macOS and Windows that connects your own API keys (APIMart, Kie.ai, Volcano Engine Ark, ModelScope, OpenAI-compatible relays) or local ComfyUI.
+
+## Core Pages
+- [Homepage (zh-CN)](https://nomiaqm.com/): No-subscription commercial AI video canvas, pricing table, interactive canvas demo, and direct desktop downloads.
+- [Homepage (en)](https://nomiaqm.com/en/): English overview of Nomi, pricing comparison, interactive shot canvas demo, and downloads.
+- [10 Core Capabilities](https://nomiaqm.com/features): Storyboard table, character/scene anchors, multi-version canvas, list view, sample mode & cost estimation, agent ask cards, two-tier permissions, external MCP & ComfyUI, @ asset mentions, and timeline MP4 export ([en](https://nomiaqm.com/en/features)).
+- [Transparent Pricing](https://nomiaqm.com/pricing): Verified APIMart vs vendor pricing sheet (checked 2026-12-07), zero-subscription breakdown, and per-shot estimation rules ([en](https://nomiaqm.com/en/pricing)).
+- [FAQ (24 Q&As)](https://nomiaqm.com/faq): High-intent answers on zero-subscription billing, ComfyUI workflows, MCP clients, local key storage, and explicit unsupported boundaries ([en](https://nomiaqm.com/en/faq)).
+- [Quickstart](https://nomiaqm.com/quickstart): 4-step walkthrough from installation to your first exported MP4 ([en](https://nomiaqm.com/en/quickstart)).
+- [Documentation](https://nomiaqm.com/docs): Full user guide including MCP integration for Claude Code, Codex, and Cursor ([en](https://nomiaqm.com/en/docs)).
+
+## Flagship Model Guides
+- [Kling 3.0](https://nomiaqm.com/models/kling-3-0): Native 4K, synced audio-video, multi-shot storyboard, element references ([en](https://nomiaqm.com/en/models/kling-3-0)).
+- [Seedance 2.5](https://nomiaqm.com/models/seedance-2-5): Up to 30s multi-shot generation with 30 image + 10 video + 10 audio references ([en](https://nomiaqm.com/en/models/seedance-2-5)).
+- [Seedance 2.0](https://nomiaqm.com/models/seedance-2-0): Multi-reference video model with 480p sample drafting and 4–15s clips ([en](https://nomiaqm.com/en/models/seedance-2-0)).
+- [Veo 3.1 Fast](https://nomiaqm.com/models/veo3-1-fast-official): Google DeepMind 4/6/8s fast channel in 16:9 and 9:16 with toggleable sound ([en](https://nomiaqm.com/en/models/veo3-1-fast-official)).
+- [Nano Banana Pro (Gemini 3 Pro Image)](https://nomiaqm.com/models/gemini-image-3-pro): Studio lighting, typography rendering, up to 4K multi-turn image editing ([en](https://nomiaqm.com/en/models/gemini-image-3-pro)).
+- [GPT Image 2](https://nomiaqm.com/models/gpt-image-2): OpenAI image generation & editing up to 4K with transparent background output ([en](https://nomiaqm.com/en/models/gpt-image-2)).
+- [Suno V6](https://nomiaqm.com/models/suno-v6): Vocal songs and instrumental underscoring dropped straight onto Nomi's timeline ([en](https://nomiaqm.com/en/models/suno-v6)).
+
+## Libraries & Source
+- [Model Catalog (120 models indexed)](https://nomiaqm.com/models)
+- [Prompt Library](https://nomiaqm.com/prompts)
+- [Agent Skills (SKILL.md)](https://nomiaqm.com/skills)
+- [Full Markdown Reference (llms-full.txt)](https://nomiaqm.com/llms-full.txt)
+- [GitHub Repository (AGPL-3.0-only)](https://github.com/aqm857886159/Nomi)
+
+## Pricing & Cost Transparency (Checked 2026-12-07)
+Nomi itself is free and open source (AGPL-3.0-only) with zero subscription and zero platform surcharge.
+
+### Official-Matched Rates (APIMart vs Vendor Public Pricing)
+- Kling 3.0 · 720p silent (可灵 3.0 · 720p 无声): Official $0.084 -> APIMart $0.0672 (second) [checked 2026-12-07]
+- Kling 3.0 · 1080p silent (可灵 3.0 · 1080p 无声): Official $0.112 -> APIMart $0.0896 (second) [checked 2026-12-07]
+- Kling 3.0 · 720p with audio (可灵 3.0 · 720p 带声): Official $0.126 -> APIMart $0.1008 (second) [checked 2026-12-07]
+- Kling 3.0 · 1080p with audio (可灵 3.0 · 1080p 带声): Official $0.168 -> APIMart $0.1344 (second) [checked 2026-12-07]
+- Nano Banana Pro · 1K / 2K (Nano Banana Pro · 1K / 2K): Official $0.134 -> APIMart $0.1072 (image) [checked 2026-12-07]
+- Nano Banana Pro · 4K (Nano Banana Pro · 4K): Official $0.24 -> APIMart $0.192 (image) [checked 2026-12-07]
+- GPT Image 2 · image output (GPT Image 2 · 图片输出): Official $30 -> APIMart $24 (megatoken) [checked 2026-12-07]
+
+### APIMart-Only Reference Rates
+- Seedance 2.0 · 720p (Seedance 2.0 · 720p): APIMart $0.142 (second) [checked 2026-12-07; no matched vendor rate]
+- Seedance 2.5 · 720p (Seedance 2.5 · 720p): APIMart $0.216 (second) [checked 2026-12-07; no matched vendor rate]
+- Veo 3.1 Fast · 720p silent (Veo 3.1 Fast · 720p 无声): APIMart $0.064 (second) [checked 2026-12-07; no matched vendor rate]
+- Veo 3.1 Fast · 720p with audio (Veo 3.1 Fast · 720p 带声): APIMart $0.08 (second) [checked 2026-12-07; no matched vendor rate]
+- Seedream 5.0 lite · 2K–4K (Seedream 5.0 lite · 2K–4K): APIMart $0.028 (image) [checked 2026-12-07; no matched vendor rate]
+- Suno V6 · music generation (Suno V6 · 音乐生成): APIMart $0.05 (generation) [checked 2026-12-07; no matched vendor rate]
+
+## Explicit Product Boundaries
+- Precise lip sync / mouth synchronization: not supported yet.
+- macOS package signing: not Apple notarized yet; users follow System Settings -> Privacy & Security -> Open Anyway on first launch.
+- Connectivity: projects and encrypted API keys stay on local disk, but calling cloud AI models requires internet access (not an offline-only tool unless paired with local ComfyUI).
+- Usage diagnostics: basic anonymous diagnostics are on by default in Mainland China and the US with an in-app notice and one-click off in Settings, ask-first in consent-required regions, and Agent conversations stay separate and opt-in outside the US (scrubbed locally before upload and deleted after 30 days).
+- Platforms: macOS (Apple Silicon arm64 & Intel x64) and Windows (x64) desktop builds; no web canvas editor or mobile app.
+
+## Key Technical Links
+- Canonical Sitemap: https://nomiaqm.com/sitemap.xml
+- Robots Policy: https://nomiaqm.com/robots.txt

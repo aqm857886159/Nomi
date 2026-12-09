@@ -11,12 +11,35 @@ export const models = state.models.filter(model => ['image', 'video'].includes(m
   const option = { value: model.modelKey, modelKey: model.modelKey, vendor: model.vendorKey, kind: model.kind, label: model.labelZh, meta: model.meta }
   return [{ model, archetype, option }]
 })
-export function surface(row, modeId = row.archetype.defaultModeId, variantId = resolveArchetypeVariant(row.archetype, { modelId: row.model.modelKey })?.id) {
+const defaultVariantCache = new WeakMap()
+function defaultVariantId(row) {
+  if (defaultVariantCache.has(row)) return defaultVariantCache.get(row)
+  const id = resolveArchetypeVariant(row.archetype, { modelId: row.model.modelKey })?.id
+  defaultVariantCache.set(row, id)
+  return id
+}
+const surfaceCache = new WeakMap()
+export function surface(row, modeId = row.archetype.defaultModeId, variantId = defaultVariantId(row)) {
+  let byKey = surfaceCache.get(row)
+  if (!byKey) surfaceCache.set(row, (byKey = new Map()))
+  const key = `${modeId}\0${variantId ?? '\u0001'}`
+  const cached = byKey.get(key)
+  if (cached) return cached
   const specialized = rescopeArchetypeVariant(row.archetype, { variantId: variantId, modelId: undefined })
   const mode = specialized.modes.find(mode => mode.id === modeId) ?? specialized.modes[0]
-  return { row, mode, variantId }
+  const value = { row, mode, variantId }
+  byKey.set(key, value)
+  return value
 }
-export const defaults = mode => Object.fromEntries(mode.params.filter(control => control.defaultValue !== undefined).map(control => [control.key, control.defaultValue]))
+const defaultsCache = new WeakMap()
+export const defaults = mode => {
+  let cached = defaultsCache.get(mode)
+  if (!cached) {
+    cached = Object.fromEntries(mode.params.filter(control => control.defaultValue !== undefined).map(control => [control.key, control.defaultValue]))
+    defaultsCache.set(mode, cached)
+  }
+  return cached
+}
 
 // One field changes at a time; every declared option/boundary is visited, without an unrelated Cartesian product of fields.
 const seedCache = new Map()
@@ -65,9 +88,11 @@ export function* cases(axis) {
   }
 }
 export function illegal(target, params) {
-  return target.mode.params.flatMap(control => {
+  const problems = []
+  for (const control of target.mode.params) {
     const value = params[control.key]
-    return value !== undefined && !isParamValueAllowed(control, value) ? [{ key: control.key, value }] : []
-  })
+    if (value !== undefined && !isParamValueAllowed(control, value)) problems.push({ key: control.key, value })
+  }
+  return problems
 }
 export const identity = target => `${target.row.model.vendorKey}/${target.row.model.modelKey}/${target.mode.id}/${target.variantId ?? '-'}`

@@ -1,4 +1,5 @@
 import { BoundedCache } from '../../../electron/shared/boundedCache'
+import { parseVendorErrorFromMessage } from '../../../electron/shared/generationFailureWire'
 import { getDesktopBridge, type DesktopBridge } from '../../desktop/bridge'
 import { TELEMETRY_ERROR_TYPE_PATTERN, type CapabilitySlot, type GenerationMode, type TelemetryResult } from '../../../electron/shared/contracts/telemetry'
 import { generationModeOf, generationTrackPayload, type GenerationOutcomeDoor } from './generationTelemetry'
@@ -7,8 +8,8 @@ import { classifyGenerationError } from '../observability/classifyError'
 import { describeOpaqueFailure } from '../observability/opaqueFailure'
 import { trackNodeSubmit } from '../generationCanvas/runner/nodeSubmitInFlight'
 import { tryConsumeFirstGenerationTelemetry } from '../onboarding/onboardingState'
-import { stripVendorErrorMarker } from '../../../electron/shared/generationFailureWire'
-import type { CanvasResendDecidePayload, CanvasResendDecision } from '../../../electron/shared/canvas/canvasResendDecide'
+import { describeSurfaceFailure } from '../observability/classifyError'
+import type { CanvasOpenRunEntry, CanvasResendDecidePayload, CanvasResendDecision } from '../../../electron/shared/canvas/canvasResendDecide'
 import type { TaskResultLayer } from '../../../electron/shared/contracts/taskResultLayer'
 
 export type TaskKind =
@@ -386,7 +387,13 @@ export async function fetchWorkbenchTaskResultByVendor(
  * 提示词优化、翻译、AI 起草脚本都经这里（textTaskErrorDisplay.test.ts 钉住三处都用它）。
  */
 export function textTaskFailureText(error: unknown): string {
-  return error instanceof Error ? stripVendorErrorMarker(error.message) : ''
+  if (!(error instanceof Error)) return ''
+  const structured = parseVendorErrorFromMessage(error.message)
+  if (structured?.category === 'network' && structured.reasonCode === 'response_timeout' && structured.upstreamMsg?.trim()) {
+    return structured.upstreamMsg.trim()
+  }
+  const { reason, hint } = describeSurfaceFailure(error.message)
+  return [reason, hint].join(' ')
 }
 
 /**
@@ -441,7 +448,7 @@ export async function runWorkbenchTextTaskStream(
 }
 
 /** Occupancy belongs to the host, including after a new renderer record was refused. */
-export async function canvasOpenRuns(input: { projectId: string; nodeId?: string }): Promise<Array<{ runId: string; jobId?: string; reason: 'in_flight' | 'needs_reconcile'; hasTaskId: boolean; nodeId: string }>> {
+export async function canvasOpenRuns(input: { projectId: string; nodeId?: string }): Promise<CanvasOpenRunEntry[]> {
   const query = requireDesktopRuntime('canvas reconciliation').tasks.canvasOpenRuns
   if (!query) throw new Error('Canvas reconciliation is unavailable')
   return query(input)

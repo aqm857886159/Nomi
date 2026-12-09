@@ -151,4 +151,35 @@ describe("registerProviderAdapterIpc", () => {
     expect(missing).toEqual({ ok: false, code: "RUN_NOT_FOUND", error: "Certification run not found" });
     expect(JSON.stringify([configured, started, missing])).not.toMatch(/sk-secret|provider English/);
   });
+
+  it("propagates safe ByteString / local validation messages from http:configure without exposing secrets", async () => {
+    const byteStringMessage =
+      "API Key 含非法字符（第 1 位「衣」，码点 34915）——密钥应为纯英文/数字，常见原因是误把中文或全角字符粘了进来，请重新粘贴。";
+    const service = {
+      configureHttpConnection: vi.fn()
+        .mockImplementationOnce(() => { throw new Error(byteStringMessage); })
+        .mockImplementationOnce(() => { throw new Error("Provider base URL must begin with http:// or https://"); }),
+      startHttp: vi.fn(),
+      get: vi.fn(), cancel: vi.fn(), list: vi.fn(() => []), resumeInterrupted: vi.fn(),
+    };
+    registerProviderAdapterIpc(service as never);
+    const badKey = await handlers.get("nomi:integration-certification:http:configure")?.(trustedEvent(), {
+      vendorName: "NewAPI Mock",
+      baseUrl: "http://localhost:8798",
+      apiKey: "衣sk-badkey",
+    });
+    const badUrl = await handlers.get("nomi:integration-certification:http:configure")?.(trustedEvent(), {
+      vendorName: "NewAPI Mock",
+      baseUrl: "bad-url",
+      apiKey: "sk-valid",
+    });
+
+    expect(badKey).toEqual({ ok: false, code: "START_FAILED", error: byteStringMessage });
+    expect(JSON.stringify(badKey)).not.toContain("衣sk-badkey");
+    expect(badUrl).toEqual({
+      ok: false,
+      code: "START_FAILED",
+      error: "Provider base URL must begin with http:// or https://",
+    });
+  });
 });

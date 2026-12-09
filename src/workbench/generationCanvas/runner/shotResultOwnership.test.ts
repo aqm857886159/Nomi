@@ -136,7 +136,7 @@ describe('two entries click the same shot almost together; the later click is re
       if (answer === 'confirm') { C = await nextAttempt(3); C.resolve(image('paid-c')) }
       await storyboard
     } else {
-      calls.open.mockResolvedValue([{ nodeId: id, runId: `canvas-${A.runId}`, reason: 'in_flight', hasTaskId: false }])
+      calls.open.mockResolvedValue([{ nodeId: id, runId: `canvas-${A.runId}`, runRecordId: A.runId, startedAt: 1, reason: 'in_flight', hasTaskId: false }])
       B.reject(refused())
       if (answer === 'confirm') C = await nextAttempt(3)
       else await storyboard
@@ -169,7 +169,7 @@ describe('the user confirmed "send again"; the earlier run arrives late', () => 
     const old = confirmAndRunNode(id, { initiator: 'user' })
     const A = await nextAttempt(1)
     A.ctx.onProgress?.({ phase: 'generating', message: 'old', taskId: 'task-a' })
-    calls.open.mockResolvedValue([{ nodeId: id, runId: `canvas-${A.runId}`, reason: 'in_flight', hasTaskId: true }])
+    calls.open.mockResolvedValue([{ nodeId: id, runId: `canvas-${A.runId}`, runRecordId: A.runId, startedAt: 1, reason: 'in_flight', hasTaskId: true }])
     const resend = confirmAndRunNode(id, { initiator: 'user', resend: true })
     const C = await nextAttempt(2)
     C.ctx.onProgress?.({ phase: 'generating', message: 'new', taskId: 'task-c' })
@@ -233,7 +233,7 @@ describe('the user confirmed "send again"; the earlier run arrives late', () => 
     const batch = runGenerationNodesBatch([id], { target, canvasRunRecordIds: new Map([[id, 'batch-a']]) })
     const A = await nextAttempt(1)
     A.ctx.onProgress?.({ phase: 'generating', message: 'old', taskId: 'task-a' })
-    calls.open.mockResolvedValue([{ nodeId: id, runId: 'canvas-batch-a', reason: 'in_flight', hasTaskId: true }])
+    calls.open.mockResolvedValue([{ nodeId: id, runId: 'canvas-batch-a', runRecordId: 'batch-a', startedAt: 1, reason: 'in_flight', hasTaskId: true }])
     const resend = confirmAndRunNode(id, { initiator: 'user', resend: true })
     const C = await nextAttempt(2)
     C.resolve(image('paid-c')); await resend
@@ -262,7 +262,7 @@ describe('the earlier run was handed to the main-process observer; the observer 
     A.ctx.onProgress?.({ phase: 'generating', message: 'old', taskId: 'task-a' })
     A.reject(new RecoverableTimeoutError({ taskId: 'task-a', vendor: 'v' } as never)); await old.catch(() => undefined)
     expect(record(live(id), A.runId)?.status).toBe('recoverable')
-    calls.open.mockResolvedValue([{ nodeId: id, runId: `canvas-${A.runId}`, reason: 'in_flight', hasTaskId: true }])
+    calls.open.mockResolvedValue([{ nodeId: id, runId: `canvas-${A.runId}`, runRecordId: A.runId, startedAt: 1, reason: 'in_flight', hasTaskId: true }])
     const resend = confirmAndRunNode(id, { initiator: 'user', resend: true })
     const C = await nextAttempt(2)
     C.resolve(image('paid-c')); await resend

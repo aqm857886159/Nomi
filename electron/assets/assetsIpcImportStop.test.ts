@@ -9,11 +9,13 @@ import type { IpcMainInvokeEvent } from 'electron'
 type Handler = (event: IpcMainInvokeEvent, payload: unknown) => Promise<unknown>
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, Handler>(),
+  record: vi.fn(),
   importFile: vi.fn(),
   ensurePlayable: vi.fn(),
 }))
+vi.mock('../telemetry/telemetryOutbox', () => ({ recordTelemetryEvent: mocks.record }))
 vi.mock('electron', () => ({
-  app: { getAppPath: () => process.cwd() },
+  app: { getAppPath: () => process.cwd(), getVersion: () => '0.25.0' },
   clipboard: {},
   dialog: {},
   ipcMain: { handle: (name: string, handler: Handler) => mocks.handlers.set(name, handler) },
@@ -50,6 +52,7 @@ function blockUntilAborted() {
 }
 
 beforeEach(() => {
+  mocks.record.mockClear()
   mocks.importFile.mockReset()
   mocks.ensurePlayable.mockReset()
   mocks.handlers.clear()
@@ -65,6 +68,7 @@ describe('导入类 IPC 被停下时的回执', () => {
     await started
     window.close()
     await expect(pending).resolves.toEqual({ ok: false, failure: { code: 'capability_execution_failed', reason: 'import-failed' } })
+    await vi.waitFor(() => expect(mocks.record.mock.calls.map(([event]) => event.props.result)).toEqual(['cancelled']))
     expect(mocks.importFile).toHaveBeenCalledOnce()
     expect((mocks.importFile.mock.calls[0]![1] as { signal: AbortSignal }).signal.aborted).toBe(true)
   })

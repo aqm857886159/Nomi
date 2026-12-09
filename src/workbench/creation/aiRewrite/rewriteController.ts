@@ -78,7 +78,7 @@ export function createRewriteController(host: RewriteHost, options: RewriteContr
     const id = current.id
     const abort = new AbortController()
     inflight = { id, abort }
-    host.dispatch(patchRewriteTransaction(host.state, id, { status: 'running', requirement, result: null, failure: null }))
+    host.dispatch(patchRewriteTransaction(host.state, id, { status: 'running', requirement, result: null, failure: null, failureRaw: null }))
     // 注意：永远用会话里记着的 original（打开那一刻的原文），不用上一版结果。
     void runRewriteModel({ original: current.original, requirement, signal: abort.signal }).then((outcome) => {
       if (inflight?.id === id && inflight.abort === abort) inflight = null
@@ -89,8 +89,8 @@ export function createRewriteController(host: RewriteHost, options: RewriteContr
       if (rangeText(host.state.doc, live.from, live.to) !== live.original) return
       host.dispatch(
         outcome.ok
-          ? patchRewriteTransaction(host.state, id, { status: 'result', result: outcome.text, failure: null })
-          : patchRewriteTransaction(host.state, id, { status: 'failed', result: null, failure: outcome.aborted ? null : outcome.reason }),
+          ? patchRewriteTransaction(host.state, id, { status: 'result', result: outcome.text, failure: null, failureRaw: null })
+          : patchRewriteTransaction(host.state, id, { status: 'failed', result: null, failure: outcome.reason, failureRaw: outcome.raw ?? null }),
       )
     })
   }
@@ -111,6 +111,7 @@ export function createRewriteController(host: RewriteHost, options: RewriteContr
         requirement: null,
         result: null,
         failure: null,
+        failureRaw: null,
       }))
       return true
     },

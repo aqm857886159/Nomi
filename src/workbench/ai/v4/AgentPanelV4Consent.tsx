@@ -1,117 +1,225 @@
-// 「帮 Nomi 变好」首次询问卡（样张 A，用户 09-15 已拍板；UX-A4 延后至首次生成或首轮对话后出现）。
+// O-loop 告知卡（S4 / S9 / S10，样张 o-loop-consent-zh / o-loop-consent-en，o-loop-copy.md ①）。
 //
-// 只在**创作者完成首次生成或首轮 Agent 对话后的空态**里出现一次（`canAskFirstAgentConsent()`）。
-// 新建第一个空白项目一字未写时不弹，避免首屏注意力被二选一打断；完成首个创作里程碑后再问，
-// 用户已理解 Nomi 在做什么，回答更有意义且只问一次。
+// 四种形态由主进程单一真源（TelemetrySettingsView）+ UX-A4 首次里程碑共同决定：
+//   · cn（中国大陆）：默认开基础数据 + 首次生成或首轮对话后不挡操作告知 + 对话内容单独勾选（默认不勾）
+//   · us（美国）：默认开基础数据与对话内容（已在本机脱敏、30 天删除），不挡操作告知
+//   · opt-in（EU / UK / CH / KR / 未知地区）：默认关 + 两个等大按钮「不用了 / 开启」（不引导）
+//   · scope（0.24 已同意过旧版范围的老用户）：范围扩大再告知一次；明确关过数据反馈的老用户保持关闭，本卡不出现
 //
-// 卡面形状的三条硬约束（用户原话：「整个设计要考虑体验、简化流程、让用户理解我们不是
-// 做坏事只是为了真实优化产品」）：
-//   ① **两个钮同等大小**。把「不用了」做成一行灰色小字是暗模式（dark pattern）——
-//      那不是在问他，是在让他难以拒绝。
-//   ② **不做「稍后再说」**。它等于没问，还保证会再弹一次。
-//   ③ **不放隐私政策长文链接**。用户要的是「你到底收什么」，一句一行的「收 ✓ / 不收 ✗」
-//      比一份他不会读的条款有用得多。长文放设置页。
-//
-// 「让他理解我们不是做坏事」这件事不是靠一句承诺做到的，是靠那两行清单**看得见**。
-// 所以这张卡上没有「我们非常重视您的隐私」这类句子，只有事实。
-//
-// 2026-10-16：告知范围升到 v2（多了「界面流畅度分档数字」）。已同意旧范围的用户在**同一个位置、同一个组件**
-// 里再被问一次（`scope` 形态，只讲多了什么）；答之前扩展字段不发（主进程按范围版本拦，见
-// electron/telemetry/telemetryEvents.ts 的 TELEMETRY_EVENT_MIN_SCOPE）。「保持原样」不写任何东西：
-// 原范围的统计照旧，扩展字段继续不发。
+// 卡出现之前不调用 `markDisclosed()`，所有事件只存本机、零出站网络请求。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DecisionBar } from '../../../design'
+import type { TelemetrySettingsView } from '../../../../electron/shared/contracts/telemetry'
+import { DesignButton, DesignCheckbox } from '../../../design'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import {
-  canAskFirstAgentConsent,
+  ensureTelemetryMigrated,
   hasAskedAgentConsent,
-  hasAskedAgentConsentScope,
+  hasReachedFirstConsentMilestone,
   markAgentConsentAsked,
   markAgentConsentScopeAsked,
+  notifyTelemetrySettingsChanged,
   ONBOARDING_STATE_SYNC_EVENT,
+  resolveConsentCardMode,
+  TELEMETRY_SETTINGS_SYNC_EVENT,
+  type ConsentMode,
+  type ForceConsentMode,
 } from '../../onboarding/onboardingState'
 
-type ConsentMode = 'first' | 'scope'
+function openTelemetrySettings(): void {
+  window.dispatchEvent(new CustomEvent('nomi-open-settings', { detail: { tab: 'general', section: 'telemetry' } }))
+}
 
 export function V4ConsentCard({
-  /** 实验室用：跳过 localStorage / 主进程判断，强制渲染指定形态。生产路径不传。 */
+  /** 实验室用：跳过主进程判断，强制渲染指定形态。生产路径不传。 */
   force,
 }: {
-  force?: ConsentMode
+  force?: ForceConsentMode
 }): JSX.Element {
   const { t } = useTranslation()
-  // 初始值就读一次准入谓词：渲染过一帧再消失会闪一下，那比不出现更糟。
-  const [mode, setMode] = React.useState<ConsentMode | null>(() => force ?? (canAskFirstAgentConsent() ? 'first' : null))
+  const [settings, setSettings] = React.useState<TelemetrySettingsView | null>(null)
+  const [milestoneReached, setMilestoneReached] = React.useState<boolean>(() => hasReachedFirstConsentMilestone())
+  const [includeConversations, setIncludeConversations] = React.useState(false)
+  const [dismissed, setDismissed] = React.useState(false)
+  const disclosedRef = React.useRef(false)
 
-  // 未问过且尚未达成里程碑时监听状态变更：画布完成首图生成或首轮对话完成后，空态里立即现身且只问一次。
   React.useEffect(() => {
-    if (force || mode !== null || hasAskedAgentConsent()) return
-    const sync = (): void => {
-      if (canAskFirstAgentConsent()) setMode('first')
-    }
-    sync()
-    window.addEventListener(ONBOARDING_STATE_SYNC_EVENT, sync)
-    window.addEventListener('storage', sync)
-    return () => {
-      window.removeEventListener(ONBOARDING_STATE_SYNC_EVENT, sync)
-      window.removeEventListener('storage', sync)
-    }
-  }, [force, mode])
-
-  // 首次问过之后，才轮到「范围升级再确认」：开着遥测、但同意的还是旧范围、且这台机器没问过。
-  React.useEffect(() => {
-    if (force || mode !== null || !hasAskedAgentConsent() || hasAskedAgentConsentScope()) return
+    if (force) return undefined
     let active = true
-    void getDesktopBridge()?.settings?.telemetry?.get().then((view) => {
-      if (active && view.enabled && view.scopeVersion < 2) setMode('scope')
-    }).catch(() => undefined)
-    return () => { active = false }
-  }, [force, mode])
+    const syncMilestone = (): void => {
+      setMilestoneReached(hasReachedFirstConsentMilestone())
+    }
+    const syncSettings = async (): Promise<void> => {
+      const api = getDesktopBridge()?.settings?.telemetry
+      if (!api) return
+      const next = await (disclosedRef.current ? api.get() : ensureTelemetryMigrated()).catch(() => null)
+      if (active && next) setSettings(next)
+    }
+    syncMilestone()
+    void syncSettings()
+    const onTelemetrySync = (): void => { void syncSettings() }
+    window.addEventListener(ONBOARDING_STATE_SYNC_EVENT, syncMilestone)
+    window.addEventListener('storage', syncMilestone)
+    window.addEventListener(TELEMETRY_SETTINGS_SYNC_EVENT, onTelemetrySync)
+    return () => {
+      active = false
+      window.removeEventListener(ONBOARDING_STATE_SYNC_EVENT, syncMilestone)
+      window.removeEventListener('storage', syncMilestone)
+      window.removeEventListener(TELEMETRY_SETTINGS_SYNC_EVENT, onTelemetrySync)
+    }
+  }, [force])
 
-  // 普通函数就够：它的结果每次渲染都被 `onClick={() => answer(true)}` 包一层新箭头，
-  // useCallback 的 memo 从来不生效，只是多一层噪音。
-  const answer = (accepted: boolean): void => {
-    // 两个钮**都**记「问过了」。记的是问过，不是同意——他点了「不用了」之后自己去设置里
-    // 打开，也不该让这张卡再冒出来（判据住在 onboardingState.ts，那儿写了理由）。
-    if (mode === 'scope') markAgentConsentScopeAsked()
-    else markAgentConsentAsked()
-    setMode(null)
-    if (!accepted) return
-    // 同意与否的真相源是主进程的同意合同，不是这张卡。这里只是它的第二个写入口；
-    // 写入 enabled:true 即把主进程记下的告知范围版本升到当前版。
-    void getDesktopBridge()?.settings?.telemetry?.set({ enabled: true }).catch(() => undefined)
+  const resolvedForce: ConsentMode | null = force ? (force === 'first' ? 'cn' : force) : null
+  const mode: ConsentMode | null = resolvedForce ?? (dismissed ? null : resolveConsentCardMode(settings, milestoneReached))
+
+  // 告知卡真正渲出来给用户看之后，才解锁本机排队的上报门（仅对默认开启地区会放行；opt-in 仍保持 enabled=false）。
+  React.useEffect(() => {
+    if (force || !mode || !settings || settings.disclosedAt || disclosedRef.current) return undefined
+    const api = getDesktopBridge()?.settings?.telemetry
+    if (!api?.markDisclosed) return undefined
+    disclosedRef.current = true
+    let active = true
+    void api.markDisclosed().then((next) => {
+      if (active && next) setSettings(next)
+    }).catch(() => {
+      disclosedRef.current = false
+    })
+    return () => { active = false }
+  }, [force, mode, settings])
+
+  const answer = async (accepted: boolean): Promise<void> => {
+    const activeMode = mode
+    if (!activeMode) return
+    setDismissed(true)
+    if (activeMode === 'scope') markAgentConsentScopeAsked()
+    if (!hasAskedAgentConsent()) markAgentConsentAsked()
+
+    if (force) return
+    const api = getDesktopBridge()?.settings?.telemetry
+    if (!api) return
+    try {
+      if (!settings?.disclosedAt && !disclosedRef.current && api.markDisclosed) {
+        disclosedRef.current = true
+        await api.markDisclosed().catch(() => undefined)
+      }
+      const next = accepted
+        ? await api.set({ enabled: true, contentEnabled: activeMode === 'us' ? true : includeConversations })
+        : await api.set({ enabled: false })
+      setSettings(next)
+      notifyTelemetrySettingsChanged()
+    } catch {
+      /* ignore */
+    }
   }
 
   if (!mode) return <></>
-  // 键名写成字面量（不拼接）：check:i18n 要静态认得出每个键。
-  const text = mode === 'scope'
-    ? { title: t('agentPanelV4.consent.scopeTitle'), collects: t('agentPanelV4.consent.scopeCollects'), excludes: t('agentPanelV4.consent.scopeExcludes'), accept: t('agentPanelV4.consent.scopeAccept'), decline: t('agentPanelV4.consent.scopeDecline') }
-    : { title: t('agentPanelV4.consent.title'), collects: t('agentPanelV4.consent.collects'), excludes: t('agentPanelV4.consent.excludes'), accept: t('agentPanelV4.consent.accept'), decline: t('agentPanelV4.consent.decline') }
+
+  const title = mode === 'cn' || mode === 'us'
+    ? t('agentPanelV4.consent.titleCn')
+    : mode === 'opt-in'
+      ? t('agentPanelV4.consent.titleAsk')
+      : t('agentPanelV4.consent.scopeTitle')
+
+  const collectsText = mode === 'us'
+    ? t('agentPanelV4.consent.collectsWithConversations')
+    : t('agentPanelV4.consent.collects')
+
+  const showFactsGrid = mode !== 'scope'
+  const showConversationCheckbox = mode !== 'us'
+  const showFooter = mode !== 'scope'
 
   return (
     <div
       data-v4-block="consent"
       data-v4-consent-mode={mode}
-      className="mt-3 rounded-nomi border border-nomi-line bg-nomi-paper p-3.5 text-left"
+      className="mt-3 flex flex-col gap-2.5 rounded-nomi border border-nomi-line bg-nomi-paper p-3.5 text-left"
     >
-      <p className="text-body-sm font-medium text-nomi-ink">{text.title}</p>
-      <p className="mt-1.5 text-caption leading-relaxed text-nomi-ink-60">{text.collects}</p>
-      <p className="mt-0.5 text-caption leading-relaxed text-nomi-ink-60">{text.excludes}</p>
-      {/* 决定栏：拒绝在左、同意在最右（UI-R01）；两颗同尺寸，只有 variant 不同。
-          12px 而不是 micro(11px)：体感门岗 `check:feel` 的可读下限就是 12px，
-          而这行是首次询问卡上唯一解释「以后去哪儿关」的话——它比按钮更需要被读到。 */}
-      <DecisionBar
-        className="mt-3"
-        size="md"
-        leading={<span className="text-caption text-nomi-ink-40">{t('agentPanelV4.consent.settingsHint')}</span>}
-        cancelLabel={text.decline}
-        onCancel={() => answer(false)}
-        cancelProps={{ 'data-v4-consent-decline': '' }}
-        primaryLabel={text.accept}
-        onPrimary={() => answer(true)}
-        primaryProps={{ 'data-v4-consent-accept': '' }}
-      />
+      <p className="text-body-sm font-semibold text-nomi-ink">{title}</p>
+
+      {mode === 'scope' ? (
+        <p className="text-caption leading-relaxed text-nomi-ink-80">{t('agentPanelV4.consent.scopeBody')}</p>
+      ) : null}
+
+      {showFactsGrid ? (
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2.5 gap-y-1.5 text-caption leading-relaxed">
+          <span className="font-medium text-nomi-success-ink">{t('agentPanelV4.consent.collectsLabel')}</span>
+          <span className="text-nomi-ink-80">{collectsText}</span>
+          <span className="font-medium text-nomi-ink-60">{t('agentPanelV4.consent.excludesLabel')}</span>
+          <span className="text-nomi-ink-80">{t('agentPanelV4.consent.excludes')}</span>
+        </div>
+      ) : null}
+
+      {showConversationCheckbox ? (
+        <div className="rounded-nomi-sm bg-nomi-ink-05 px-2.5 py-2">
+          <DesignCheckbox
+            size="xs"
+            checked={includeConversations}
+            onChange={(event) => setIncludeConversations(event.currentTarget.checked)}
+            data-v4-consent-conversation-checkbox=""
+            label={(
+              <span className="flex flex-col gap-0.5 text-caption leading-snug">
+                <span className="text-nomi-ink">{t('agentPanelV4.consent.includeConversations')}</span>
+                <span className="text-nomi-ink-60">{t('agentPanelV4.consent.includeConversationsHint')}</span>
+              </span>
+            )}
+          />
+        </div>
+      ) : null}
+
+      {showFooter ? (
+        <p className="text-caption leading-relaxed text-nomi-ink-60">{t('agentPanelV4.consent.footer')}</p>
+      ) : null}
+
+      {mode === 'opt-in' ? (
+        <div className="grid grid-cols-2 gap-2 pt-0.5">
+          <DesignButton
+            type="button"
+            size="xs"
+            variant="default"
+            className="w-full"
+            data-v4-consent-decline=""
+            onClick={() => { void answer(false) }}
+          >
+            {t('agentPanelV4.consent.decline')}
+          </DesignButton>
+          <DesignButton
+            type="button"
+            size="xs"
+            variant="default"
+            className="w-full"
+            data-v4-consent-accept=""
+            onClick={() => { void answer(true) }}
+          >
+            {t('agentPanelV4.consent.accept')}
+          </DesignButton>
+        </div>
+      ) : (
+        <div className="flex items-center gap-2 pt-0.5">
+          <div className="min-w-0 flex-1">
+            <DesignButton
+              type="button"
+              size="xs"
+              variant="subtle"
+              data-v4-consent-settings=""
+              aria-label={t('agentPanelV4.consent.settingsLinkHint')}
+              title={t('agentPanelV4.consent.settingsLinkHint')}
+              onClick={openTelemetrySettings}
+              className="px-1.5 text-caption text-nomi-accent hover:underline"
+            >
+              {t('agentPanelV4.consent.settingsLink')}
+            </DesignButton>
+          </div>
+          <DesignButton
+            type="button"
+            size="xs"
+            variant="filled"
+            data-v4-consent-accept=""
+            onClick={() => { void answer(true) }}
+          >
+            {t('agentPanelV4.consent.gotIt')}
+          </DesignButton>
+        </div>
+      )}
     </div>
   )
 }

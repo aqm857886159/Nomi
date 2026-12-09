@@ -17,7 +17,9 @@ test('three real pi runs derive three complete rows, remain native-readable and 
     { type: 'text', text: 'Second.' },
     { type: 'text', text: 'Third.' },
   ], { hasUserInterface: true });
-  const lane = await fixture.openLane({ ...fixture.options, model: { ...fixture.options.model,
+  const submitted: string[] = [];
+  const lane = await fixture.openLane({ ...fixture.options,
+    onTrajectory: (turn) => { submitted.push(turn.prompt); }, model: { ...fixture.options.model,
     tokenPricing: { inputPerMTokUsd: 1, outputPerMTokUsd: 2 } } });
   for (const text of ['Read the story.', 'Continue.', 'Finish.']) await lane.execute({ kind: 'prompt', text });
   const directory = await openLaneTraceDirectory(fixture.projectDir, 'main');
@@ -47,6 +49,7 @@ test('three real pi runs derive three complete rows, remain native-readable and 
   assert.match(await readFile(join(root, 'index.md'), 'utf8'), /3 turns/);
   assert.equal((await readdir(laneSessionsRoot(fixture.projectDir))).filter(name => name.endsWith('.jsonl')).length, 0);
   await lane.close();
+  assert.deepEqual(submitted, ['Read the story.', 'Continue.', 'Finish.']);
   const original = await readFile(join(directory, 'trace.jsonl'), 'utf8');
   await rm(directory, { recursive: true });
   assert.equal(await openLaneTraceDirectory(fixture.projectDir, 'main'), directory);
@@ -179,6 +182,7 @@ test('immediate shape rejection, retry wall, and structured upstream vendor diag
 
 test('onTurnCompleted reports retryCount=0 on first-try success, recovers after transient/3-strike warning, and sets breakerTripped=true only on actual retry-wall stop', async t => {
   const completed: Array<Record<string, unknown>> = [];
+  const trajectories: import('../../electron/shared/agentLane/laneTrajectory.js').TrajectoryTurnInput[] = [];
   const fixture = await createLaneFixture(t, [
     // Turn 1: 1 clean tool call -> retryCount: 0, result: 'success'
     { type: 'tool', calls: [{ id: 'clean-read', name: 'read_script', arguments: {} }] },
@@ -200,6 +204,7 @@ test('onTurnCompleted reports retryCount=0 on first-try success, recovers after 
   ]);
   const lane = await fixture.openLane({
     ...fixture.options,
+    onTrajectory: (turn) => { trajectories.push(turn); },
     onTurnCompleted: (turn) => { completed.push({ ...turn }); },
   });
   await lane.execute({ kind: 'prompt', text: 'Read cleanly.' });
@@ -212,21 +217,26 @@ test('onTurnCompleted reports retryCount=0 on first-try success, recovers after 
   assert.equal(completed[0].retryCount, 0);
   assert.equal(completed[0].toolCallCount, 1);
   assert.equal(completed[0].breakerTripped, false);
-  assert.equal('faultCategory' in completed[0], false);
+  assert.equal('problem' in completed[0], false);
 
   assert.equal(completed[1].result, 'success');
   assert.equal(completed[1].breakerTripped, false);
   assert.equal(completed[1].retryCount, 3);
-  assert.equal('faultCategory' in completed[1], false);
+  assert.equal('problem' in completed[1], false);
 
   assert.equal(completed[2].result, 'success');
   assert.equal(completed[2].breakerTripped, false);
   assert.ok((completed[2].retryCount as number) >= 1);
-  assert.equal('faultCategory' in completed[2], false);
+  assert.equal('problem' in completed[2], false);
 
   assert.equal(completed[3].result, 'failure');
   assert.equal(completed[3].breakerTripped, true);
-  assert.equal(completed[3].faultCategory, 'tool_refused');
+  assert.deepEqual(completed[3].problem, { class: 'ours', code: 'laneTool.tool_retry_stopped' });
+  await openLaneTraceDirectory(fixture.projectDir, 'main');
+  assert.equal(trajectories.length, 4);
+  assert.equal(trajectories[1].retryCount, 3);
+  assert.ok(trajectories[1].tools.some(tool => tool.issues?.some(path => path.includes('bad'))));
+  assert.equal(trajectories[3].stopped, true);
   assert.ok((completed[3].retryCount as number) >= 3);
 });
 

@@ -17,14 +17,26 @@ import { plannedFirstFrameSlot } from '../../src/workbench/creation/storyboard/s
 import { composerWrite, referenceModeWrite } from './ui.mjs'
 import { defaults, models, surface } from './corpus.mjs'
 
-const options = models.map(row => row.option)
+const options = Object.freeze(models.map(row => row.option))
 const entries = buildModelEntryIndex(buildAgentModelEntries(options))
 export const planOf = shot => ({ title: 'parameter ruler', anchors: [], shots: [shot] })
 export const shotOf = (target, params) => ({ index: 1, shotKind: target.row.model.kind, durationSec: params.duration ?? 5, anchorIds: [], prompt: '纸船慢慢漂过窗前', modelKey: target.row.model.modelKey, modelVendor: target.row.model.vendorKey, modeId: target.mode.id, params: { ...params } })
 const metaOf = (target, params) => ({ ...params, modelKey: target.row.model.modelKey, modelVendor: target.row.model.vendorKey, archetype: { id: target.row.archetype.id, modeId: target.mode.id, ...(target.variantId ? { variantId: target.variantId } : {}) } })
+const rescopedCache = new WeakMap()
+function cachedRescope(archetype, variantId) {
+  let byVariant = rescopedCache.get(archetype)
+  if (!byVariant) rescopedCache.set(archetype, (byVariant = new Map()))
+  const key = variantId ?? '\u0001'
+  let cached = byVariant.get(key)
+  if (!cached) {
+    cached = rescopeArchetypeVariant(archetype, { variantId, modelId: undefined })
+    byVariant.set(key, cached)
+  }
+  return cached
+}
 function selectedSurface(row, meta) {
   const variant = currentArchetypeVariant(row.archetype, meta)?.id
-  const specialized = rescopeArchetypeVariant(row.archetype, { variantId: variant, modelId: undefined })
+  const specialized = cachedRescope(row.archetype, variant)
   return surface(row, modeWrittenInMeta(meta, specialized).id, variant)
 }
 function savedShot(shot, target) {

@@ -1,19 +1,6 @@
-// Agent 轨迹**出门后的形状** —— 中立契约层（两个编译岛都要引：ESM 岛供料、CommonJS 岛投影）。
-//
-// 为什么只放类型、不放逻辑：投影要用 `electron/logging/redact.ts` 当第二道网，而那份住在
-// CommonJS 那半；`electron/shared/` 是电中立契约层，让它反向依赖 logging/ 会把分层拧反。
-// 所以**形状住这里，逻辑住 `electron/telemetry/trajectoryProjection.ts`**。
-//
-// 键名全部照 OpenTelemetry GenAI 语义约定写（R31：外部也读写的东西先对齐标准，不自造）。
-// 对齐依据与偏差登记在 `docs/engineering/standard-formats.json` 的 `nomi-agent-trace-view`，
-// 属性注册表见 https://raw.githubusercontent.com/open-telemetry/semantic-conventions/main/docs/registry/attributes/gen-ai.md
-//
-// **这份类型本身就是脱敏判据**：OTel 自己把六格标了「含消息内容」——
-//   gen_ai.input.messages / output.messages / system_instructions /
-//   tool.call.arguments / tool.call.result / retrieval.query.text
-// 它们正好就是我们承诺「默认不出门」的那一类。所以除了用户**亲手勾选**才带的
-// input/output 两格（可选属性），这里**根本没有**装它们的字段位——
-// 不是抹成空串，是结构上不存在（R28：能让编译器拦的别留给门岗）。
+// Shared input from the native pi session and wire types for manually attached feedback.
+// The automatic route uses the per-turn contract in ../contracts/trajectorySubmission.ts.
+// Both routes project local facts in electron/telemetry/trajectoryProjection.ts.
 
 /**
  * 投影的**入料形状**。它结构性地对应 `electron/agentLane/laneTrace.mts` 的 `LaneTraceTurn`，
@@ -34,6 +21,9 @@ export interface TrajectoryTurnInput {
   /** 这一回合每一次模型请求各自的输入 token（input + cacheRead）。`tokens.input` 是它们的和，看不出哪一次撑爆。 */
   readonly requestInputs?: readonly number[]
   readonly durationMs: number | null
+  readonly attachments?: readonly { contentType?: string; sizeBytes?: number }[]
+  readonly retryCount?: number
+  readonly stopped?: boolean
   readonly status: string
   readonly tools: readonly {
     readonly toolCallId: string
@@ -43,6 +33,8 @@ export interface TrajectoryTurnInput {
     readonly failed: boolean | null
     /** 失败信封里的码（闭合词表，不含内容）。 */
     readonly failureCode?: string | null
+    readonly resultSummary?: string | null
+    readonly issues?: readonly string[]
   }[]
   readonly approvals: readonly unknown[]
   readonly errors: readonly string[]
@@ -96,6 +88,7 @@ export interface LaneTrajectoryTurn {
   /** 用户勾了「也附带提示词和文稿」才有。没勾时**这两个键不存在**。 */
   'gen_ai.input.messages'?: string
   'gen_ai.output.messages'?: string
+  'nomi.turn.truncated'?: true
 }
 
 export interface LaneTrajectoryEnvelope {

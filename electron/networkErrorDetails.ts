@@ -1,4 +1,4 @@
-import { redactDeep } from './events/redact.js';
+import { redactKernel } from './shared/redaction/redactKernel.js';
 
 const NETWORK_CODES = new Set([
   'ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ETIMEDOUT', 'ECONNRESET', 'EHOSTUNREACH', 'ENETUNREACH', 'EPIPE',
@@ -62,6 +62,5 @@ export function safeNetworkUrl(value: string): string {
 
 /** Strip URL credentials and known secrets BEFORE truncation, shared by Agent and vendor HTTP. */
 export function redactNetworkMessage(message: string, secrets: readonly string[] = [], maximumLength = 8192): string {
-  const endpointsOnly = message.replace(/\b(?:https?|socks5h?):\/\/[^\s"'<>]+/gi, safeNetworkUrl);
-  return redactDeep(endpointsOnly, [...secrets].sort((left, right) => right.length - left.length)).slice(0, maximumLength);
+  return redactKernel(message, { secrets, urls: safeNetworkUrl, mask: '«redacted»' }).slice(0, maximumLength);
 }
