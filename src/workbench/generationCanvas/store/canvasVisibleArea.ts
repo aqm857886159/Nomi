@@ -125,23 +125,24 @@ export function visibleInsertionPoint(
  */
 export function visibleInsertionBounds(
   categoryId: string,
-  node: Pick<InsertionSizedNode, 'kind'>,
+  node: InsertionSizedNode,
   baseSize: { width: number; height: number },
   area: CanvasRect | null = visibleCanvasRect(categoryId),
 ): { area: CanvasRect | null; areaSize: { width: number; height: number } } {
   const composer = composerInitialFootprint(node.kind)
   if (!composer) return { area, areaSize: baseSize }
+  const visual = resolveNodeVisualSize(node)
   const { zoom } = viewportFor(categoryId)
   const pad = CANVAS_FOCUS_PADDING / zoom
-  const overhangX = composerHorizontalOverhang(node.kind, baseSize.width, zoom)
+  const overhangX = composerHorizontalOverhang(node.kind, visual.width, zoom)
   const paddedArea = area && overhangX > 0 && area.width > overhangX * 2
     ? { x: area.x + overhangX, y: area.y, width: area.width - overhangX * 2, height: area.height }
     : area
   return {
     area: paddedArea,
     areaSize: {
-      width: baseSize.width,
-      height: Math.ceil(baseSize.height + composer.gap + composer.height / zoom + pad),
+      width: Math.ceil(visual.width),
+      height: Math.ceil(visual.height + composer.gap + composer.height / zoom + pad),
     },
   }
 }
@@ -149,7 +150,7 @@ export function visibleInsertionBounds(
 /** @deprecated Kept for direct callers wanting only height expansion; prefer `visibleInsertionBounds`. */
 export function visibleInsertionAreaSize(
   categoryId: string,
-  node: Pick<InsertionSizedNode, 'kind'>,
+  node: InsertionSizedNode,
   baseSize: { width: number; height: number },
 ): { width: number; height: number } {
   return visibleInsertionBounds(categoryId, node, baseSize, null).areaSize
