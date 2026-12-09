@@ -52,8 +52,10 @@
     0 14px 34px color-mix(in oklab, var(--nomi-ink) 10%, transparent);
 }
 
+/* 主选中节点卡面在磁吸档为 z-index: 9（见下文），缩放把手只在主选中时出现且压在卡角上，必须高于卡面（10 > 9），
+ * 否则卡面会整个吞掉右下角缩放把手的 pointer 事件（canvas-three-gestures）。 */
 .generation-canvas-react-flow .react-flow__resize-control {
-  z-index: 7;
+  z-index: 10;
 }
 
 .generation-canvas-react-flow .react-flow__resize-control.handle {

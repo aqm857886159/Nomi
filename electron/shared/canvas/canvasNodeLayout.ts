@@ -58,17 +58,24 @@ export function resolveInsertionPositionInAreaWith(
   existing: readonly NodeBox[],
   area: { x: number; y: number; width: number; height: number },
   newSize: Size,
+  /**
+   * 判「整块能不能放进可见区」时使用的总边界（默认 = `newSize`）。
+   * 新建且自带生成框的节点在可见区避让时需额外带上刚建出的生成框高度与留边，
+   * 否则第 2 / 3 张卡会落到可见区下沿、把生成框吊进底部工具条 / 时间轴后面；
+   * 邻接避让间距仍只用节点自身的 `spacing = footprint(newKind, newSize)`。
+   */
+  areaSize: Size = newSize,
 ): Point | null {
   const spacing = footprint(newKind, newSize)
-  if (newSize.width > area.width || newSize.height > area.height) return null
-  const inArea = (pos: Point) => pos.x >= area.x && pos.y >= area.y && pos.x + newSize.width <= area.x + area.width && pos.y + newSize.height <= area.y + area.height
+  if (areaSize.width > area.width || areaSize.height > area.height) return null
+  const inArea = (pos: Point) => pos.x >= area.x && pos.y >= area.y && pos.x + areaSize.width <= area.x + area.width && pos.y + areaSize.height <= area.y + area.height
   if (inArea(base) && !collidesAny(base, spacing, existing, footprint)) return base
   // 步距取足迹的 1/4：够细能钻进卡与卡之间的空当，又不至于在大可见区里算上万个点。
   const step = Math.max(16, Math.round(Math.min(spacing.width, spacing.height) / 4))
   let best: Point | null = null
   let bestDistance = Infinity
-  for (let y = area.y; y + newSize.height <= area.y + area.height; y += step) {
-    for (let x = area.x; x + newSize.width <= area.x + area.width; x += step) {
+  for (let y = area.y; y + areaSize.height <= area.y + area.height; y += step) {
+    for (let x = area.x; x + areaSize.width <= area.x + area.width; x += step) {
       const distance = (x - base.x) ** 2 + (y - base.y) ** 2
       if (distance >= bestDistance) continue
       const candidate = { x: Math.round(x), y: Math.round(y) }
@@ -115,9 +122,10 @@ export function resolveInsertionPositionWith(
   existing: readonly NodeBox[],
   maxRings = 6,
   newSize?: Size,
+  reject?: (pos: Point) => boolean,
 ): Point {
   const size = footprint(newKind, newSize)
-  if (!collidesAny(base, size, existing, footprint)) return base
+  if (!collidesAny(base, size, existing, footprint) && !reject?.(base)) return base
 
   const stepX = Math.round(size.width + GAP)
   const stepY = Math.round(size.height + GAP)
@@ -127,7 +135,7 @@ export function resolveInsertionPositionWith(
         x: Math.round(base.x + dir.x * stepX * ring),
         y: Math.round(base.y + dir.y * stepY * ring),
       }
-      if (!collidesAny(candidate, size, existing, footprint)) return candidate
+      if (!collidesAny(candidate, size, existing, footprint) && !reject?.(candidate)) return candidate
     }
   }
   return belowEverything(footprint, base, existing)

@@ -6,6 +6,7 @@ import {
   getCanvasGroupBoxes,
 } from './generationCanvasGeometry'
 import { getGenerationNodeDefaultSize } from '../model/generationNodeKinds'
+import { FRAME_CONTENT_PADDING, FRAME_HEADER_RESERVE } from '../model/canvasFrameBounds'
 import type { GenerationCanvasNode, NodeGroup } from '../model/generationCanvasTypes'
 
 function makeNode(partial: Partial<GenerationCanvasNode> & Pick<GenerationCanvasNode, 'id' | 'kind'>): GenerationCanvasNode {
@@ -75,9 +76,9 @@ describe('几何调用点使用真实渲染尺寸', () => {
       updatedAt: 0,
     }
     const [box] = getCanvasGroupBoxes([group], [node])
-    // 包围盒 = 成员视觉尺寸 + 左右 padding(24*2)，高度再加顶部框头预留(FRAME_HEADER_RESERVE，10-10 起框头进框内)。
-    expect(box.width).toBe(visualSize.width + 48)
-    expect(box.height).toBe(visualSize.height + 48 + 44)
+    // 包围盒 = 成员视觉尺寸 + 左右 padding(FRAME_CONTENT_PADDING*2)，高度再加顶部框头预留(FRAME_HEADER_RESERVE，10-10 起框头进框内)。
+    expect(box.width).toBe(visualSize.width + FRAME_CONTENT_PADDING * 2)
+    expect(box.height).toBe(visualSize.height + FRAME_CONTENT_PADDING * 2 + FRAME_HEADER_RESERVE)
   })
 })
 

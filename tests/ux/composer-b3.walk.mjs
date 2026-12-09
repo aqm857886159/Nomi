@@ -134,8 +134,9 @@ try {
     const fullParts = summary.full.split(' · ')
     const shownParts = summary.shown.split(' · ')
     check('board:ComposerB3/bar.params', /^16:9 · \d{3,4}p · 5s$/.test(summary.full) && shownParts.length >= 1 && shownParts.join(' · ') === fullParts.slice(fullParts.length - shownParts.length).join(' · ') && shownParts.at(-1) === '5s' && !/参考|首尾帧|首帧|全能|文生/.test(summary.full), JSON.stringify(summary))
+    // D5 / MB-08：变体合并进模型菜单，底栏模型格直接显示已选变体（如「Seedance 2.0 快速」），不再占一颗单独的「变体」钮。
     const variant = await page.evaluate((sel) => [...document.querySelectorAll(`${sel} [data-bar-segment="model-params"] button`)].map((b) => b.textContent?.trim()), FOOTER)
-    check('board:ComposerB3/params.group.variant', variant.some((label) => /变体/.test(label ?? '')), JSON.stringify(variant))
+    check('board:ComposerB3/params.group.variant', variant.length === 3 && /快速/.test(variant[0] ?? '') && !variant.some((label) => label === '变体'), JSON.stringify(variant))
     const tools = await page.evaluate(() => [...document.querySelectorAll('[data-prompt-tool]')].map((el) => el.getAttribute('data-prompt-tool')))
     check('board:ComposerB3/bar.tool.presets', tools.length === 3 && tools.includes('effects'), JSON.stringify(tools))
     check('board:ComposerB3/bar.tool.translate', tools.includes('translate'), JSON.stringify(tools))
@@ -286,9 +287,21 @@ try {
   // ── B3j 模型菜单 / 换模型之后 ───────────────────────────────────
   {
     const { page, context } = await open(B3, 'b3j-model-menu')
-    const rows = await page.evaluate(() => [...document.querySelectorAll('[role="option"]')].map((el) => ({ text: el.textContent?.trim() ?? '', h: Math.round(el.getBoundingClientRect().height) })))
-    check('board:ComposerB3/modelmenu.row', rows.length >= 3 && rows.every((r) => r.h <= 34 && r.text.length < 24), JSON.stringify(rows))
-    check('board:ComposerB3/modelmenu.footer-hide', /隐藏模型/.test(await page.evaluate(() => document.querySelector('[role="listbox"]')?.textContent ?? '')))
+    // 只量可见下拉里的行（keepMounted 的方式菜单未打开时高度为 0），且行型按 K6 对账：品牌图 + 名字 + 一句能力说明，单行 46px 左右；尾行「隐藏模型」钉在滚动区外（dropdown 内、listbox 外）。
+    const menuCheck = await page.evaluate(() => {
+      const dropdown = [...document.querySelectorAll('[data-nomi-select-dropdown]')].find((el) => el.getBoundingClientRect().height > 0)
+      if (!dropdown) return null
+      const rows = [...dropdown.querySelectorAll('[role="option"]')].map((el) => ({
+        label: el.querySelector('[data-nomi-select-option-label]')?.textContent?.trim() ?? '',
+        text: el.textContent?.trim() ?? '',
+        h: Math.round(el.getBoundingClientRect().height),
+      }))
+      const listboxText = dropdown.querySelector('[role="listbox"]')?.textContent ?? ''
+      const footerButton = [...dropdown.querySelectorAll(':scope > button')].map((b) => b.textContent?.trim() ?? '').join(' ')
+      return { rows, footerInDropdown: footerButton, footerInListbox: /隐藏模型/.test(listboxText) }
+    })
+    check('board:ComposerB3/modelmenu.row', Boolean(menuCheck) && menuCheck.rows.length >= 3 && menuCheck.rows.every((r) => r.h >= 40 && r.h <= 56 && r.label.length > 0 && r.label.length < 24), JSON.stringify(menuCheck?.rows))
+    check('board:ComposerB3/modelmenu.footer-hide', Boolean(menuCheck) && /隐藏模型/.test(menuCheck.footerInDropdown) && !menuCheck.footerInListbox, JSON.stringify(menuCheck))
     check('board:ComposerB3/swap.before', (await count(page, '[data-asset-slot-label]')) === 2)
     await shot(page, B3, 'b3j-model-menu', 'B3j-menu-zh-light')
     await context.close()

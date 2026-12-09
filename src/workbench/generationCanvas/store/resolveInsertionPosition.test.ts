@@ -173,4 +173,29 @@ describe('resolveInsertionPosition × 渲染占位（2026-10-18：避让不能�
     expect(100 + delta.y).toBeGreaterThanOrEqual(-50_000 + 100_000)
     expect(delta.x).toBe(0)
   })
+
+  it('可见区避让带上 areaSize（含生成框高）：第 3 张卡不会落到下沿把生成框吊出可见区（mode-bar-add-reference）', () => {
+    const area = { x: 0, y: 0, width: 1540, height: 900 }
+    const videoSize = DEFAULT_NODE_SIZE.video
+    const areaSize = { width: videoSize.width, height: videoSize.height + 14 + 240 + 16 }
+    // 中间、右侧各占一张视频卡；正下方只剩 ~350px 够卡高但装不下生成框，左侧宽敞整块放得下。
+    const first = box('video', 585, 250, videoSize)
+    const second = box('video', 1070, 250, videoSize)
+    const placed = resolveInsertionPosition('video', { x: 585, y: 250 }, [first, second], 6, area, videoSize, areaSize)
+    expect(placed.y + areaSize.height).toBeLessThanOrEqual(area.y + area.height)
+    expect(placed.x).toBeLessThan(first.position.x)
+  })
+
+  it('可见区放不下时螺旋回退也不许骑在底边线上（否则节点中心在屏内掩盖到达提示、生成框却压进底部停靠条）', () => {
+    const area = { x: 0, y: 0, width: 1228, height: 785 }
+    const videoSize = DEFAULT_NODE_SIZE.video
+    const areaSize = { width: videoSize.width, height: videoSize.height + 14 + 240 + 16 }
+    const first = box('video', 466, 238, videoSize)
+    const second = box('video', 950, 238, videoSize)
+    const placed = resolveInsertionPosition('video', { x: 466, y: 238 }, [first, second], 6, area, videoSize, areaSize)
+    const cx = placed.x + videoSize.width / 2
+    const cy = placed.y + videoSize.height / 2
+    const seen = cx >= area.x && cx <= area.x + area.width && cy >= area.y && cy <= area.y + area.height
+    expect(seen && placed.y + areaSize.height > area.y + area.height).toBe(false)
+  })
 })
