@@ -24,10 +24,10 @@ export const shared = Object.freeze({
   authorQr: '/assets/qingyang-wechat.jpg',
   quickstartUrl: '/quickstart',
   mcpGuideUrl: 'https://github.com/aqm857886159/Nomi/blob/main/docs/guide/capability-core-cli-mcp.md',
-  // 首屏宣传片位（D-1207-site-style-a）：文件到了才出播放键 / 循环底片，没到只放海报，页面不缺东西、不报 404。
-  // 整片只有中文版；循环底片无声，两种语言共用。
-  promoFilm: { 'zh-CN': '/assets/video/nomi-promo-zh.mp4' },
-  promoLoop: '/assets/video/nomi-promo-loop.mp4',
+  // 首屏宣传片位：文件到了才出播放键 / 循环底片，没到只放海报，页面不缺东西、不报 404。
+  // 中英文站分别对应各自语言 90 秒完整宣传片与 15 秒无声循环底片。
+  promoFilm: { 'zh-CN': '/assets/video/nomi-promo-zh.mp4', en: '/assets/video/nomi-promo-en.mp4' },
+  promoLoop: { 'zh-CN': '/assets/video/nomi-promo-loop.mp4', en: '/assets/video/nomi-promo-loop-en.mp4' },
 })
 
 export const promoStill = (id) => `/assets/promo-0.22/still-${id}.webp`
@@ -79,7 +79,11 @@ const zhCN = {
     macInstallHelp: '查看安全打开方法',
     filmLabel: '宣传片',
     posterAlt: 'Nomi 宣传片结尾画面：平台级的做片流程，APIMart 已连接，发送前显示这一镜的约价',
-    play: '播放宣传片（有声音）',
+    play: '观看 90 秒完整宣传片（有声）',
+    filmMetaBadge: '01:30 · 有声完整版',
+    filmDirect: '直接播放 MP4 ↗',
+    filmMetaTitle: 'Nomi 90 秒宣传片 — 不收订阅费的商业级 AI 视频画布',
+    filmMetaDesc: '从分镜脚本、多角色参考到画布双视图与成片导出的商业级 AI 视频画布。直连自有 API Key、中转站或本地 ComfyUI，每镜发送前明示预估费用，全程无需订阅。',
   },
   price: {
     label: '01 / 价格',
@@ -292,7 +296,11 @@ const english = {
     macInstallHelp: 'View safe opening steps',
     filmLabel: 'Film',
     posterAlt: 'The Nomi generation view: a shot on the canvas, with the cost estimate shown before sending',
-    play: 'Play the film (with sound)',
+    play: 'Watch 90s full film (with sound)',
+    filmMetaBadge: '01:30 · Full sound',
+    filmDirect: 'Open MP4 directly ↗',
+    filmMetaTitle: 'Nomi 90s Film — Pro-grade AI video canvas. No subscription.',
+    filmMetaDesc: 'Pro-grade AI video canvas from script and storyboard to timeline export. Connect your own API key, relay, or local ComfyUI with per-shot cost estimates before sending.',
   },
   price: {
     label: '01 / PRICE',

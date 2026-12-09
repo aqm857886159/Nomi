@@ -24,8 +24,32 @@ export function homepageClientJs(downloadUrls, { home = true, demoPrices = [], l
   // 减少动效偏好或省流量模式下不播。播放键不开脚本时就是一个指向片子文件的链接，开了脚本就地换成播放器。
   const filmFrame = document.querySelector('[data-film-frame]')
   const filmLoop = filmFrame?.querySelector('video[data-film-loop]')
+  const filmPlay = filmFrame?.querySelector('[data-film-play]')
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  if (filmLoop && !reduceMotion && !navigator.connection?.saveData) {
+  const openFilm = (focusPlayer) => {
+    if (!filmFrame || !filmPlay || filmFrame.querySelector('video.film-video')) return
+    const player = document.createElement('video')
+    player.className = 'film-video'
+    player.src = filmPlay.getAttribute('href')
+    player.controls = true
+    player.playsInline = true
+    player.preload = 'auto'
+    const posterSrc = filmFrame.querySelector('img')?.getAttribute('src')
+    if (posterSrc) player.poster = posterSrc
+    player.setAttribute('aria-label', filmPlay.getAttribute('aria-label') || '')
+    filmLoop?.remove()
+    filmPlay.remove()
+    filmFrame.append(player)
+    player.play().catch(() => {})
+    if (focusPlayer) player.focus()
+  }
+  const params = new URLSearchParams(window.location.search)
+  const wantFilm = params.get('film') === '1' || window.location.hash === '#film'
+  if (filmFrame && filmPlay && wantFilm) {
+    const scrollTarget = document.getElementById('film') || filmFrame
+    requestAnimationFrame(() => scrollTarget.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' }))
+    openFilm(false)
+  } else if (filmLoop && !reduceMotion && !navigator.connection?.saveData) {
     const startLoop = () => {
       filmLoop.preload = 'auto'
       filmLoop.addEventListener('playing', () => filmLoop.classList.add('playing'), { once: true })
@@ -34,20 +58,9 @@ export function homepageClientJs(downloadUrls, { home = true, demoPrices = [], l
     if (document.readyState === 'complete') startLoop()
     else window.addEventListener('load', startLoop, { once: true })
   }
-  filmFrame?.querySelector('[data-film-play]')?.addEventListener('click', (event) => {
+  filmPlay?.addEventListener('click', (event) => {
     event.preventDefault()
-    const trigger = event.currentTarget
-    const player = document.createElement('video')
-    player.className = 'film-video'
-    player.src = trigger.getAttribute('href')
-    player.controls = true
-    player.playsInline = true
-    player.setAttribute('aria-label', trigger.getAttribute('aria-label') || '')
-    filmLoop?.remove()
-    trigger.remove()
-    filmFrame.append(player)
-    player.play().catch(() => {})
-    player.focus()
+    openFilm(true)
   })
   document.querySelectorAll('[data-open-dialog]').forEach((trigger) => trigger.addEventListener('click', (event) => {
     const dialog = document.querySelector('#' + trigger.dataset.openDialog)
