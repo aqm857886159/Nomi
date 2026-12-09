@@ -90,7 +90,7 @@ try {
   const { win } = launched
   await win.setViewportSize({ width: 1180, height: 820 })
   await clickOrFail(newProjectEntry(win), 'Open a blank project')
-  await expect(win.getByText(/创作助手|Creative assistant/).first()).toBeVisible({ timeout: stationTimeout({ operations: 1 }) })
+  await expect(win.getByRole('textbox', { name: /给 Nomi 的消息|Message Nomi/ }).first()).toBeVisible({ timeout: stationTimeout({ operations: 1 }) })
   const endpoint = await waitForFile(path.join(capabilityDir, 'mcp-http.json'), 60_000)
 
   // ① 接入：写了配置，助手还没来过。

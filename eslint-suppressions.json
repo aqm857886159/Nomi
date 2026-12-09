@@ -1809,11 +1809,6 @@
       "count": 2
     }
   },
-  "tests/ux/deconstruction-panel.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/deep-link-navigate.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
