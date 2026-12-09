@@ -10,7 +10,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { buildWalkCatalog } from './_world.mjs'
-import { clickOrFail, expectCount, expectText, expectVisible, screenshotSettled } from './_assert.mjs'
+import { clickOrFail, expect, expectCount, expectText, expectVisible, screenshotSettled } from './_assert.mjs'
+import { stationTimeout } from './_station-budget.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -91,6 +92,9 @@ const snap = async (name) => {
   await screenshotSettled(win, { path: target })
   screenshots.push(target)
 }
+const readSavedPlan = () => JSON.parse(fs.readFileSync(path.join(projectRoot, '.nomi', 'project.json'), 'utf8'))
+  .payload.storyboardDesignsByDocumentId['doc-1'][0].plan
+
 const rowAt = (index) => win.locator(`[data-storyboard-editor="true"] [data-storyboard-row="${index}"]`).first()
 
 try {
@@ -106,89 +110,87 @@ try {
   }
   await clickOrFail(win.getByRole('button', { name: '创作', exact: true }), '切到创作页')
   await openStoryboardEditor(win, designId, '选中走查分镜')
-  await clickOrFail(win.getByRole('button', { name: /打开分镜|再次编辑/ }).first(), '打开分镜页')
+  // 侧栏点中方案直接进编辑器（摘要卡已随 805096d41 退役）。
   await expectVisible(win.locator('[data-storyboard-editor="true"]'), '分镜编辑器未渲染')
 
-  // ── ① 首尾帧行：两个具名槽各自成格，首帧红 → 上传后转绿 ──
+  // ── 0. 参考卡区可展开并呈出已生成参考卡「主角」 ──
+  const anchorsToggle = win.locator('[data-storyboard-anchors-toggle="true"]')
+  if (await anchorsToggle.getAttribute('aria-expanded') === 'false') await anchorsToggle.click()
+  await expect(anchorsToggle).toHaveAttribute('aria-expanded', 'true')
+  await expectVisible(win.locator('[data-anchor-card="hero"] [data-anchor-face="locked"]'), '参考卡「主角」未呈出')
+  await snap('00-anchor-card-expanded.png')
+  await anchorsToggle.click()
+  await expect(anchorsToggle).toHaveAttribute('aria-expanded', 'false')
+
+  // ── ① 首尾帧行：行上「+」按槽顺序先落首帧、再落尾帧，上传/库选后红态消失 ──
   const firstLastRow = rowAt(1)
   await expectVisible(firstLastRow, '首尾帧镜未渲染')
-  const firstFrameSlot = firstLastRow.locator('[data-asset-slot="first_frame"]')
-  const lastFrameSlot = firstLastRow.locator('[data-asset-slot="last_frame"]')
-  await expectVisible(firstFrameSlot, '首帧没有自己的具名槽')
-  await expectVisible(lastFrameSlot, '尾帧没有自己的具名槽')
-  await expectCount(firstLastRow.locator('[data-storyboard-refzone="true"] [data-asset-add-tile="true"]'), 2, '首尾帧没有出两个独立的空槽入口')
+  const firstLastAdd = firstLastRow.locator('[data-storyboard-ref-add="own"] [data-asset-add-tile="true"]')
+  await expectVisible(firstLastAdd, '首尾帧行缺参考添加入口')
   await expectText(firstLastRow, /缺.*参考|首帧/, '首尾帧行没有报出缺必填')
-  await snap('01-firstlast-two-named-slots.png')
+  await snap('01-firstlast-missing-required.png')
 
-  // 打开首帧槽的选择器 → 走它自己的上传入口（AssetPicker，与画布节点同一实现）。
-  await clickOrFail(firstFrameSlot.locator('[data-asset-add-tile="true"]'), '打开首帧槽选择器')
+  await clickOrFail(firstLastAdd, '打开首帧选择器')
   const picker = win.locator('[data-testid="asset-picker"]').first()
-  await expectVisible(picker, '首帧槽没有弹出统一选择器')
+  await expectVisible(picker, '首尾帧行没有弹出统一选择器')
   await snap('02-first-frame-picker.png')
-  // 图片槽拒视频：先喂一段 mp4。等的是**拒绝提示这个阳性信号**（不是干等一会儿再看空不空——
-  // 本来就空，那种断言在拒绝根本没发生时也照样绿）。
+  // 图片槽拒视频：先喂一段 mp4。等拒绝提示这个阳性信号，不猜空。
   await picker.locator('input[type="file"]').setInputFiles(path.join(projectRoot, 'assets', 'clip.mp4'))
-  await expectVisible(win.getByText('「首帧」只收图片'), '视频喂给图片槽没有给出拒绝提示', 15_000)
-  await expectCount(firstFrameSlot.locator('[data-asset-add-tile="true"]'), 1, '首帧槽收下了视频 —— 类型闸没生效')
+  await expectVisible(win.getByText('「首帧」只收图片'), '视频喂给图片槽没有给出拒绝提示', stationTimeout())
   await expectCount(firstLastRow.locator('[data-asset-tile]'), 0, '被拒的视频还是落进了这一行')
   await snap('02b-first-frame-rejects-video.png')
   await picker.locator('input[type="file"]').setInputFiles(path.join(projectRoot, 'assets', 'firstframe.png'))
-  await expectVisible(firstFrameSlot.locator('[data-asset-tile="image"]'), '首帧上传后没有出现绑定 tile', 20_000)
-  await win.keyboard.press('Escape')
+  await expectVisible(firstLastRow.locator('[data-storyboard-ref-thumb="1"] [data-asset-tile="image"]'), '首帧上传后没有出现第 1 枚绑定 tile', stationTimeout())
   await snap('03-first-frame-uploaded.png')
 
-  // 尾帧走「引用已有素材」：选择器里的画布结果（= 那张参考卡）。
-  await expectCount(firstFrameSlot.locator('[data-asset-add-tile="true"]'), 0, '首帧上传后它自己还是空槽 —— 绑定没落到首帧')
-  await expectCount(lastFrameSlot.locator('[data-asset-add-tile="true"]'), 1, '尾帧不该被首帧的上传填掉')
-  await clickOrFail(lastFrameSlot.locator('[data-asset-add-tile="true"]'), '打开尾帧槽选择器')
+  // 尾帧走「引用已有素材」：选择器里的画布参考卡「主角」。
+  await clickOrFail(firstLastAdd, '打开尾帧选择器')
   const lastPicker = win.locator('[data-testid="asset-picker"]').first()
-  await expectVisible(lastPicker, '尾帧槽没有弹出统一选择器')
+  await expectVisible(lastPicker, '尾帧没有弹出统一选择器')
   const anchorChoice = lastPicker.getByRole('button', { name: /主角|hero/ }).first()
-  if (await anchorChoice.isVisible().catch(() => false)) {
-    await anchorChoice.click()
-  } else {
-    await lastPicker.locator('input[type="file"]').setInputFiles(path.join(projectRoot, 'assets', 'hero.png'))
-  }
-  await expectVisible(lastFrameSlot.locator('[data-asset-tile="image"]'), '尾帧绑定后没有出现绑定 tile', 20_000)
-  await win.keyboard.press('Escape')
-  await expectCount(firstLastRow.locator('[data-storyboard-refzone="true"] [data-asset-add-tile="true"]'), 0, '尾帧绑定后仍留着空槽')
+  await expectVisible(anchorChoice, '选择器里找不到参考卡「主角」')
+  await anchorChoice.click()
+  await expectVisible(firstLastRow.locator('[data-storyboard-ref-thumb="2"] [data-asset-tile="image"]'), '尾帧库选后没有出现第 2 枚绑定 tile', stationTimeout())
+  await expectCount(firstLastRow.locator('[data-storyboard-ref-thumb]'), 2, '首尾帧绑定后应有 2 枚参考缩略图')
   await snap('04-firstlast-both-bound.png')
 
   const stillMissing = await firstLastRow.locator('[data-storyboard-frame="missing-required"]').count()
   if (stillMissing > 0) failures.push('首尾帧都绑上了，画面格仍是缺必填红态')
 
-  // ── ② 全能参考行：三种槽分开，视频槽收视频、拒图片 ──
+  // ── ② 全能参考行：视频按 kind 落 video_ref，图片桶不被污染 ──
   const omniRow = rowAt(2)
   await expectVisible(omniRow, '全能参考镜未渲染')
-  await expectCount(omniRow.locator('[data-asset-slot]'), 0, '全能参考不该出具名单槽')
-  await expectVisible(omniRow.locator('[data-asset-slot-group="array"]'), '全能参考的数组槽区没有渲染')
-  await clickOrFail(omniRow.locator('[data-asset-slot-group="array"] [data-asset-add-tile="true"]').first(), '打开全能参考选择器')
+  await clickOrFail(omniRow.locator('[data-storyboard-ref-add="own"] [data-asset-add-tile="true"]'), '打开全能参考选择器')
   const omniPicker = win.locator('[data-testid="asset-picker"]').first()
   await expectVisible(omniPicker, '全能参考没有弹出统一选择器')
   await snap('05-omni-picker.png')
   await omniPicker.locator('input[type="file"]').setInputFiles(path.join(projectRoot, 'assets', 'clip.mp4'))
-  await expectVisible(omniRow.locator('[data-asset-tile="video"]'), '上传的视频没有落进视频参考槽', 20_000)
-  await win.keyboard.press('Escape')
+  await expectVisible(omniRow.locator('[data-asset-tile="video"]'), '上传的视频没有落进视频参考槽', stationTimeout())
   await snap('06-omni-video-bound.png')
 
-  // 绑定按 kind 落桶：视频进 video_ref，图片桶不该被污染（tile 数 = 视频那一条）。
   await expectCount(omniRow.locator('[data-asset-tile="video"]'), 1, '上传的视频没有落进视频参考槽')
   await expectCount(omniRow.locator('[data-asset-tile="image"]'), 0, '视频上传污染了图片参考桶')
 
-  // ── ③ 展开箭头 ──
-  // 按 aria-expanded 定位而不是按文案：展开后 aria-label 会从「展开台词…」变成「收起」，
-  // 按文案定位第二次点击必然超时（那是选择器坏了，不是产品坏了）。
-  const chevronRow = rowAt(3)
-  const chevron = chevronRow.locator('[data-storyboard-subline="true"] button[aria-expanded]').first()
-  await expectVisible(chevron, '展开箭头未渲染')
-  await chevron.click()
-  await win.waitForTimeout(300)
-  await expectCount(chevronRow.locator('[data-storyboard-expand="true"]'), 1, '点展开箭头没有展开（onClickCapture 回归？）')
-  await snap('07-chevron-expands.png')
-  await chevron.click()
-  await win.waitForTimeout(300)
-  await expectCount(chevronRow.locator('[data-storyboard-expand="true"]'), 0, '再点箭头没有收起')
-  await snap('08-chevron-collapses.png')
+  // ── ③ 现役结构合同（0fc4768fb）：旧镜行折叠已退役，文生视频行提供切模式「+」 ──
+  const t2vRow = rowAt(3)
+  await expectVisible(t2vRow, '文生视频镜未渲染')
+  await expectCount(t2vRow.locator('[data-storyboard-subline], [data-storyboard-expand]'), 0, '旧镜行折叠控件不应再存在')
+  await expectVisible(t2vRow.locator('[data-storyboard-ref-add="switch-mode"] [data-asset-add-tile="true"]'), '文生视频行缺少切模式参考入口')
+
+  // ── ④ 具名槽绑定落盘与重开持久化 ──
+  await expect.poll(() => {
+    const shots = readSavedPlan().shots
+    return {
+      first: shots[0]?.referenceBindings?.first_frame?.length ?? 0,
+      last: shots[0]?.referenceBindings?.last_frame?.length ?? 0,
+      video: shots[1]?.referenceBindings?.video_ref?.length ?? 0,
+    }
+  }, { timeout: stationTimeout(), message: '参考绑定未持久化到磁盘 project.json' }).toEqual({ first: 1, last: 1, video: 1 })
+  await win.reload()
+  await openStoryboardEditor(win, designId, '重开校验参考槽持久化')
+  await expectCount(rowAt(1).locator('[data-storyboard-ref-thumb]'), 2, '重载后首尾帧两枚参考图未保留')
+  await expectCount(rowAt(2).locator('[data-asset-tile="video"]'), 1, '重载后全能参考视频绑定未保留')
+  await snap('07-reopened-persisted.png')
 } catch (error) {
   failures.push(`走查中断：${error?.message || error}`)
   await snap('99-failure.png').catch(() => {})

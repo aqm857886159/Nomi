@@ -24,6 +24,7 @@ import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import type { PromptSegmentRange, StoryboardProfile } from '../../../generationCanvas/agent/storyboardPlan'
 import type { ModelOption } from '../../../../config/models'
 import { resolveShotArchetypeMode } from './shotRowModel'
+import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import { isPortraitBox, visualColumnWidth, type FrameMediaBox } from './shotFrameGeometry'
 import type { ShotRowExec } from '../exec/storyboardRowStatus'
 import type { Editor } from '@tiptap/react'
@@ -234,6 +235,12 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
       : exec?.status === 'recoverable'
         ? t('storyboardEditor.frame.recoverable')
         : null
+  const missingRequired = exec?.status === 'missing-required'
+  const missingRequiredTitle = missingRequired
+    ? exec.missingSlots[0]?.label
+      ? t('storyboardEditor.row.missingRequired', { slot: translateModelDisplayText(exec.missingSlots[0].label) })
+      : t('storyboardEditor.row.missingRequiredHint')
+    : undefined
 
   const grip = (
     <div className="flex flex-col items-center gap-1">
@@ -463,6 +470,8 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
           onUpdate={onUpdate}
           onGenerate={statusTag ? undefined : onGenerate}
           generating={props.actionBusy || exec?.status === 'generating'}
+          generateDisabled={missingRequired}
+          generateDisabledReason={missingRequiredTitle}
           statusTag={statusTag}
         />
       </div>
@@ -520,7 +529,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
           props.onKeyboardMove?.(event.key === 'ArrowUp' ? -1 : 1)
         } else if (event.metaKey && event.key === 'Enter') {
           event.preventDefault()
-          onGenerate?.()
+          if (!missingRequired) onGenerate?.()
         } else if (event.key === 'Enter' && !(event.target instanceof HTMLElement && event.target.closest(ENTER_BELONGS_TO_CONTROL))) {
           event.preventDefault()
           const box = event.currentTarget.querySelector<HTMLElement>('[data-prompt-box="true"] [contenteditable="true"]')

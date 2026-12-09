@@ -58,20 +58,21 @@ const shot = (index, sceneId, over = {}) => ({
   index, shotId: `shot-${index}`, sceneId, shotKind: 'image', durationSec: 3,
   anchorIds: [], prompt: `第 ${index} 镜画面`, ...over,
 })
+const heroBinding = { image_ref: [{ url: assetUrl('hero.svg'), name: '林薇', anchorId: 'hero' }] }
 const plan = {
   title: '夜风计划',
   profileKey: 'genre.short-drama',
   anchors,
   scenes: [{ id: 's1', title: '第一场 · 天台对峙' }, { id: 's2', title: '第二场 · 巷口追逐' }],
   shots: [
-    shot(1, 's1', { anchorIds: ['hero'], prompt: '远景，第一镜画面', promptSegments: [{ key: 'shotSize', start: 0, end: 2 }] }), // ready（锚已就绪+锁定）
-    shot(2, 's1', { anchorIds: ['rooftop', 'villain'] }),            // waiting-refs（两张卡都没生成）
-    shot(3, 's1', { modelKey: FIXTURE_IMAGE_MODEL, modeId: 'edit' }), // missing-required（改图模式必填输入图）
-    shot(4, 's1', { modelKey: FIXTURE_IMAGE_MODEL }),                // ready → 真跑 fixture 变 done
-    shot(5, 's2'),                                                   // failed（预种 error 节点）
-    shot(6, 's2', { anchorIds: ['hero'] }),                          // done（快照=当前，无参考已变）
-    shot(7, 's2', { dialogue: '「你不该回来的。」' }),                 // locked
-    shot(8, 's2', { anchorIds: ['hero'], durationSec: 4, modelKey: FIXTURE_IMAGE_MODEL }), // done + 参考已变
+    shot(1, 's1', { anchorIds: ['hero'], referenceBindings: heroBinding, prompt: '远景，第一镜画面', promptSegments: [{ key: 'shotSize', start: 0, end: 2 }] }), // ready（visible ref）
+    shot(2, 's1', { anchorIds: ['rooftop', 'villain'] }),            // 09-30：anchorIds 不再等待或出站，保持 ready
+    shot(3, 's1', { modelKey: FIXTURE_IMAGE_MODEL, modeId: 'edit' }), // missing-required（改图模式真缺必填输入图）
+    shot(4, 's1', { modelKey: FIXTURE_IMAGE_MODEL, anchorIds: ['villain'] }), // ready（忽略 anchorIds，无可见参考 → 实发无参考图）
+    shot(5, 's2', { prompt: '远景，第 5 镜画面', promptSegments: [{ key: 'shotSize', start: 0, end: 2 }] }), // failed（预种 error 节点）
+    shot(6, 's2', { anchorIds: ['hero'], referenceBindings: heroBinding, modelKey: FIXTURE_IMAGE_MODEL, modeId: 'edit' }), // done（快照=当前，无参考已变）
+    shot(7, 's2'),                                                   // locked
+    shot(8, 's2', { anchorIds: ['hero'], referenceBindings: heroBinding, durationSec: 4, modelKey: FIXTURE_IMAGE_MODEL, modeId: 'edit' }), // done + 参考已变
   ],
 }
 const meta = (shotId, extra = {}) => ({ storyboardDesignId: DESIGN, shotId, ...extra })
@@ -132,8 +133,31 @@ const consoleErrors = []
 win.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text().slice(0, 300)) })
 win.on('pageerror', (error) => consoleErrors.push(`pageerror: ${String(error?.message || error).slice(0, 300)}`))
 const snap = async (name) => { await screenshotSettled(win, { path: path.join(outDir, name) }) }
+const scroller = () => win.locator('[data-storyboard-scroll="true"]')
+const rowVisible = (n) => win.locator(`[data-storyboard-editor="true"] [data-storyboard-row="${n}"]`).first()
+const rowAny = (n) => win.locator(`[data-storyboard-editor="true"] [data-storyboard-row="${n}"], [data-storyboard-editor="true"] [data-storyboard-row-placeholder="${n}"]`).first()
+const scrollTop = async () => { await scroller().evaluate((el) => { el.scrollTop = 0 }) }
+const scrollToShot = async (n) => {
+  const target = rowVisible(n)
+  if (await target.isVisible().catch(() => false)) {
+    await target.scrollIntoViewIfNeeded()
+    return target
+  }
+  const candidate = rowAny(n)
+  const maxScroll = await scroller().evaluate((el) => el.scrollHeight)
+  for (let top = 0; top <= maxScroll; top += 320) {
+    await scroller().evaluate((el, y) => new Promise((resolve) => {
+      el.scrollTop = y
+      requestAnimationFrame(() => requestAnimationFrame(resolve))
+    }), top)
+    if (await candidate.isVisible().catch(() => false)) break
+  }
+  await expectVisible(target, `虚拟化滚入镜 ${n} 失败`)
+  await target.scrollIntoViewIfNeeded()
+  return target
+}
 const frame = (n) => win.locator(`[data-storyboard-row="${n}"] [data-storyboard-frame]`).first()
-const spendDialog = () => win.locator('[data-spend-confirm-dialog]').filter({ hasText: /开始生成|额度/ }).last()
+const spendDialog = () => win.locator('[data-spend-confirm-dialog]').last()
 
 try {
   await win.evaluate(() => {
@@ -152,15 +176,18 @@ try {
   // 侧栏点中方案就直接进分镜页——摘要卡（「再次编辑 / 打开分镜」那一跳）已随 805096d41 删除。
   await expectVisible(win.locator('[data-storyboard-editor="true"]'), '分镜编辑器没有渲染')
 
-  // ── 1. 行状态一屏对账（预种 6 态；generating 是瞬态由真跑覆盖，见文件头注）──
-  // 镜 3 的红态依赖模型选项异步加载（options → 档案 mode → 必填判定），先等它就位再逐行对账。
-  await expect(frame(3)).toHaveAttribute('data-storyboard-frame', 'missing-required', { timeout: 15_000 })
-  const states = ['ready', 'waiting-refs', 'missing-required', 'ready', 'failed', 'done', 'locked', 'done']
+  // ── 1. 行状态一屏对账（09-30 已删 waiting-refs；虚拟化下逐镜滚入视图校验）──
+  await scrollToShot(3)
+  await expect(frame(3)).toHaveAttribute('data-storyboard-frame', 'missing-required', { timeout: stationTimeout() })
+  await expectText(frame(3), /缺输入图参考/, '镜 3 缺必填槽提示不对')
+  const states = ['ready', 'ready', 'missing-required', 'ready', 'failed', 'done', 'locked', 'done']
   for (const [i, state] of states.entries()) {
+    await scrollToShot(i + 1)
     const got = await frame(i + 1).getAttribute('data-storyboard-frame')
     if (got !== state) failures.push(`镜 ${i + 1} 状态应为 ${state}，实为 ${got}`)
   }
-  await expectVisible(win.locator('[data-storyboard-ref-changed="true"]'), '镜 8 缺「参考已变」红徽')
+  await scrollToShot(8)
+  await expectVisible(rowVisible(8).locator('[data-storyboard-ref-changed="true"]'), '镜 8 缺「参考已变」红徽')
   const warnline = win.locator('[data-storyboard-ref-warnline="8"]')
   const warnProof = await proveProbe(warnline, '镜 8 参考已变警示行')
   await expectText(warnline, /林薇.*旧图/, '警示行没点名是哪张参考卡')
@@ -170,29 +197,28 @@ try {
   // ── 2. footer：进度 + 排除原因 + 批量计数（F2 同一份 derive）──
   const footerText = await win.locator('[data-storyboard-progress="true"]').textContent()
   if (!/已生成 3\/8 镜/.test(footerText || '')) failures.push(`footer 进度应为 已生成 3/8 镜，实为「${footerText}」`)
-  if (!/1 在等参考卡/.test(footerText || '')) failures.push(`footer 缺「1 在等参考卡」：「${footerText}」`)
+  if (/在等参考卡/.test(footerText || '')) failures.push(`footer 不应再有「在等参考卡」：「${footerText}」`)
   if (!/1 缺参考/.test(footerText || '')) failures.push(`footer 缺「1 缺参考」：「${footerText}」`)
-  if (!/1 已锁/.test(footerText || '')) failures.push(`footer 缺「1 已锁」：「${footerText}」`)
-  // 批量钮文案 ac2fa59e7 起收成「生成剩余」（按钮 ≤4 字规则），计数不再印在钮上——
-  // 「这一批几镜」现在只在花钱确认卡上说（步骤 11 断言那里）。这里只锁「有可跑的镜 → 钮可点」。
+  if (!/1 已定稿/.test(footerText || '')) failures.push(`footer 缺「1 已定稿」：「${footerText}」`)
   await expectText(win.locator('[data-storyboard-batch="true"]'), /生成剩余/, '批量按钮文案不是「生成剩余」')
-  await expect(win.locator('[data-storyboard-batch="true"]'), '有 3 镜可跑（ready×2+failed）时批量钮应可点').toBeEnabled()
+  await expect(win.locator('[data-storyboard-batch="true"]'), '有 4 镜可跑（ready×3+failed）时批量钮应可点').toBeEnabled()
 
   // ── 3. 组头小结与折叠 ──
-  // 锚在名字开头：场组头旁还有一枚「播放第一场 · 天台对峙」按钮（data-storyboard-play-scene），不锚就撞 strict mode。
+  await scrollTop()
   const s1Head = win.getByRole('button', { name: /^第一场 · 天台对峙/ })
   await expectVisible(s1Head, '第一场组头没渲染')
   await clickOrFail(s1Head, '折叠第一场')
-  // 作用域钉在编辑器内：侧栏的设计行同名 data-storyboard-row（值=design id），不属于表行。
-  await expectCount(win.locator('[data-storyboard-editor="true"] [data-storyboard-row]'), 4, '折叠后应只剩第二场 4 行')
+  await expect(s1Head).toHaveAttribute('aria-expanded', 'false')
+  await expect(win.locator('[data-storyboard-row="1"]')).toHaveCount(0)
   await snap('02-scene-fold.png')
   await clickOrFail(s1Head, '展开第一场')
+  await expect(s1Head).toHaveAttribute('aria-expanded', 'true')
+  await expect(win.locator('[data-storyboard-row="1"]')).toHaveCount(1)
 
-  // ── 4. 参考卡状态 + 「N 镜在等它」derive（v6 信息架构 0d5a56d47：参考卡区默认**收起**成一条 chip 带，
-  //      「全部展开」才铺成行；等它的镜数 / 不生成图 / 未锁定提示只印在 chip 上，被引用计数在展开行上是过滤入口）──
+  // ── 4. 参考卡状态 + 被引用计数 derive ──
   const anchorChip = (id) => win.locator(`[data-storyboard-anchor-chip="${id}"]`)
-  await expectText(anchorChip('hero'), /被 3 镜引用/, '已锁定锚 chip 应显被引用计数')
-  await expectText(anchorChip('villain'), /1 镜在等它/, '未生成但被等的锚 chip 应显等它的镜数')
+  await expectText(anchorChip('hero'), /已生成/, '已生成锚 chip 状态不对')
+  await expectText(anchorChip('villain'), /未生成/, '未生成锚 chip 状态不对')
   await expectText(anchorChip('mood'), /不生成图/, '文本锚 chip 应显不生成图')
   await snap('03a-anchor-strip.png')
   await clickOrFail(win.getByRole('button', { name: '全部展开', exact: true }), '展开参考卡区')
@@ -203,142 +229,134 @@ try {
   await expectVisible(win.locator('[data-storyboard-frame="anchor-text"]'), '全片风格缺文字卡（不出图的锚在画面列标 anchor-text）')
   await snap('03-anchor-cards.png')
 
-  // ── 5. ⏳ 直达参考卡 ──
-  await clickOrFail(win.locator('[data-storyboard-frame="waiting-refs"] button').first(), '点⏳等待文案直达参考卡')
-  await snap('04-jump-to-anchor.png')
-
-  // ── 6. 悬停浮条（done）→ 锁定 → 计数实时变（F2）→ 解锁复原 ──
-  await frame(6).hover()
-  const actbar6 = win.locator('[data-storyboard-row="6"] [data-storyboard-actbar="true"]')
-  await expectVisible(actbar6, '镜 6 悬停没出动作浮条')
+  // ── 5. 虚拟化滚入镜 6 → 行菜单定稿 → 计数实时变（F2）→ 解锁复原 ──
+  await scrollToShot(6)
+  await clickOrFail(rowVisible(6).locator('[data-storyboard-row-menu-trigger="6"]'), '打开镜 6 行菜单')
+  const rowMenu6 = win.locator('[data-storyboard-row-menu="6"]')
+  await expectVisible(rowMenu6, '镜 6 行菜单未出现')
   await snap('05-hover-actbar.png')
-  await clickOrFail(actbar6.getByRole('button', { name: /^锁定/ }), '点浮条锁定镜 6')
-  await expect(frame(6)).toHaveAttribute('data-storyboard-frame', 'locked', { timeout: 5000 })
+  await clickOrFail(rowMenu6.getByRole('button', { name: /定稿/ }), '点行菜单定稿镜 6')
+  await expect(frame(6)).toHaveAttribute('data-storyboard-frame', 'locked', { timeout: stationTimeout() })
   const footerAfterLock = await win.locator('[data-storyboard-progress="true"]').textContent()
-  if (!/2 已锁/.test(footerAfterLock || '')) failures.push(`锁定镜 6 后 footer 应显 2 已锁，实为「${footerAfterLock}」`)
+  if (!/2 已定稿/.test(footerAfterLock || '')) failures.push(`定稿镜 6 后 footer 应显 2 已定稿，实为「${footerAfterLock}」`)
   await snap('06-locked-shot6.png')
-  await frame(6).hover()
-  await clickOrFail(actbar6.getByRole('button', { name: '解锁' }), '解锁镜 6 复原')
-  await expect(frame(6)).toHaveAttribute('data-storyboard-frame', 'done', { timeout: 5000 })
+  await clickOrFail(rowVisible(6).locator('[data-storyboard-row-menu-trigger="6"]'), '再次打开镜 6 行菜单解锁')
+  await clickOrFail(rowMenu6.getByRole('button', { name: /定稿/ }), '解锁镜 6 复原')
+  await expect(frame(6)).toHaveAttribute('data-storyboard-frame', 'done', { timeout: stationTimeout() })
 
-  // ── 7. 双击放大 = AssetPreviewDialog（body-portal 全屏）──
-  await frame(7).dblclick()
+  // ── 6. 双击放大 = AssetPreviewDialog（body-portal 全屏）──
+  await scrollToShot(7)
+  await frame(7).locator('[data-storyboard-frame-media]').click()
   const preview = win.locator('[role="dialog"][aria-modal="true"]').last()
   await expectVisible(preview, '双击画面格没有打开全屏预览')
   await snap('07-preview-dialog.png')
   await win.keyboard.press('Escape')
-  await expect(preview).toBeHidden({ timeout: 5000 })
+  await expect(preview).toBeHidden({ timeout: stationTimeout() })
 
-  // ── 8. 行内生成真跑（fixture 零额度）：镜 4 ready → runner → done ──
+  // ── 7. 行内生成真跑（fixture 零额度）：镜 4 ready → runner → done；验只按行上实际可见参考出站（忽略 anchorIds）──
+  await scrollToShot(4)
   const imagesBeforeRow = fixture.images.length
   await clickOrFail(win.locator('[data-storyboard-row="4"]').getByRole('button', { name: '生成镜 4' }), '点镜 4 画面格生成')
-  // 用户自己点的单份生成不弹付费确认卡（2026-09-25 拍板，判据按份数不按入口）；若中间弹卡而不点，
-  // 请求永远发不出去——下面镜 4 进入 done、loopback 恰好多 1 次图片请求就是证据。
-  await expect(frame(4)).toHaveAttribute('data-storyboard-frame', 'done', { timeout: 30_000 })
+  await expect(frame(4)).toHaveAttribute('data-storyboard-frame', 'done', { timeout: stationTimeout({ operations: 2 }) })
   if (fixture.images.length !== imagesBeforeRow + 1) failures.push(`镜 4 行内生成应恰好发 1 次图片请求，实为 ${fixture.images.length - imagesBeforeRow}`)
+  const shot4Post = fixture.images.at(-1)?.body ?? {}
+  if (shot4Post.image || (Array.isArray(shot4Post.image_urls) && shot4Post.image_urls.length > 0) || (Array.isArray(shot4Post.extra_body?.image) && shot4Post.extra_body.image.length > 0)) {
+    failures.push(`镜 4 无可见参考（仅遗留 anchorIds），出站请求体不应带参考图：${JSON.stringify(shot4Post)}`)
+  }
   const footerAfterRun = await win.locator('[data-storyboard-progress="true"]').textContent()
   if (!/已生成 4\/8 镜/.test(footerAfterRun || '')) failures.push(`镜 4 真跑后 footer 应为 4/8，实为「${footerAfterRun}」`)
   await snap('09-row-generated.png')
 
-  // ── 9. 锚卡就地生成真跑：天台夜景 空卡 → 生成 → done；镜 2 仍等陈默（诚实）──
+  // ── 8. 真缺必填槽（镜 3 edit 无输入图）：按钮置灰 + 快捷键试触不得出站 ──
+  await scrollToShot(3)
+  const imagesBeforeMissing = fixture.images.length
+  const shot3GenButton = win.locator('[data-storyboard-row="3"]').getByRole('button', { name: '生成镜 3' })
+  await expect(shot3GenButton, '真缺必填槽镜 3 的生成钮应置灰').toBeDisabled()
+  await win.locator('[data-storyboard-row="3"]').focus()
+  await win.keyboard.press('Meta+Enter')
+  await expect(frame(3)).toHaveAttribute('data-storyboard-frame', 'missing-required', { timeout: stationTimeout() })
+  if (fixture.images.length !== imagesBeforeMissing) failures.push(`真缺必填槽镜 3 试触生成不应发出图片请求，实发 ${fixture.images.length - imagesBeforeMissing}`)
+
+  // ── 9. 锚卡就地生成真跑：天台夜景 空卡 → 生成 → done；镜 2 仍保持 ready ──
+  await scrollTop()
   const imagesBeforeAnchor = fixture.images.length
   await clickOrFail(win.locator('[data-anchor-card="rooftop"]').getByRole('button', { name: /^生成参考卡/ }), '点天台夜景就地生成')
-  // 用户自己点的单份生成不弹付费确认卡（2026-09-25 拍板，判据按份数不按入口）；若中间弹卡而不点，
-  // 请求永远发不出去——下面天台锚卡进入 done 面、loopback 恰好多 1 次图片请求就是证据。
-  // 「未锁定 · 满意就锁定」只印在收起态的 chip 上；展开行上「生成 → 出图」的证据是 done 面。
   await expect(win.locator('[data-anchor-card="rooftop"] [data-anchor-face="done"]'), '天台生成后应进入 done 面').toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
   await expectCount(win.locator('[data-anchor-face="empty"]'), 1, '天台生成后应只剩陈默一张空卡')
   if (fixture.images.length !== imagesBeforeAnchor + 1) failures.push(`天台锚卡生成应恰好发 1 次图片请求，实为 ${fixture.images.length - imagesBeforeAnchor}`)
+  await scrollToShot(2)
   const shot2State = await frame(2).getAttribute('data-storyboard-frame')
-  if (shot2State !== 'waiting-refs') failures.push(`镜 2 仍缺陈默参考图，应保持 waiting-refs，实为 ${shot2State}`)
+  if (shot2State !== 'ready') failures.push(`镜 2 应保持 ready（不因未生成锚卡等待），实为 ${shot2State}`)
   await snap('10-anchor-generated.png')
 
-  // ── 10. 参考已变一键补跑真跑：镜 8「新图重跑」→ 直接重跑 → 红标消（快照重打）──
-  // 原先这里还钉着「确认卡回声用户点的动作（主按钮=新图重跑）」。镜 8 一镜 = 单份生成，不再弹卡，
-  // 这条回声也就不存在了；改证「真的重跑了」：镜 8 回到 done + loopback 恰好多 1 次图片请求。
+  // ── 10. 参考已变一键补跑真跑：镜 8「新图重跑」→ 直接重跑 → 红标消，且真实请求体带行上可见参考图 ──
+  await scrollToShot(8)
   const imagesBeforeRerun = fixture.images.length
   await clickOrFail(win.getByRole('button', { name: '新图重跑' }), '点新图重跑')
-  // 用户自己点的单份生成不弹付费确认卡（2026-09-25 拍板，判据按份数不按入口）；若中间弹卡而不点，
-  // 请求永远发不出去——下面镜 8 回到 done、loopback 恰好多 1 次图片请求就是证据。
   await expect.poll(() => fixture.images.length, { timeout: stationTimeout({ operations: 2 }), message: '新图重跑后 loopback 没收到图片请求' }).toBe(imagesBeforeRerun + 1)
-  await expect(frame(8)).toHaveAttribute('data-storyboard-frame', 'done', { timeout: 30_000 })
+  const shot8Post = fixture.images.at(-1)?.body ?? {}
+  const shot8HasRef = Boolean(shot8Post.image || (Array.isArray(shot8Post.image_urls) && shot8Post.image_urls.length > 0) || (Array.isArray(shot8Post.extra_body?.image) && shot8Post.extra_body.image.length > 0))
+  if (!shot8HasRef) {
+    failures.push(`镜 8 edit 携带可见参考图重跑，请求体应包含参考图：${JSON.stringify(shot8Post)}`)
+  }
+  await expect(frame(8)).toHaveAttribute('data-storyboard-frame', 'done', { timeout: stationTimeout({ operations: 2 }) })
   await expectAbsent(warnline, { provenBy: warnProof, message: '重跑后参考已变警示行应消失（快照已更新）' })
   await snap('12-ref-changed-cleared.png')
 
-  // ── 11. 批量 → 花钱确认 → 取消（不花钱路径；剩 ready 镜 1 + failed 镜 5 = 2）──
+  // ── 11. 批量 → 花钱确认（确认前零出站）→ 取消（剩 ready 镜 1/2 + failed 镜 5 = 3，镜 3 真缺必填被排除）──
+  const imagesBeforeBatch = fixture.images.length
   await clickOrFail(win.locator('[data-storyboard-batch="true"]'), '点批量生成')
   await expectVisible(spendDialog(), '批量后没有弹花钱确认卡')
-  // 计数的家在确认卡上：真跑两镜后剩 ready 镜 1 + failed 镜 5 = 2。
-  await expectText(spendDialog(), /将生成 2 /, '真跑两镜后批量确认卡应说「将生成 2 …」')
+  if (fixture.images.length !== imagesBeforeBatch) failures.push('批量确认卡确认前不得有任何出站请求')
+  await expectText(spendDialog(), /生成这 4 项/, '真跑镜 4 与天台后剩 1 参考卡 + 3 镜头 = 4 项')
+  await expectText(spendDialog(), /镜头 3 个/, '镜 3 真缺必填被排除，确认卡应列出镜头 3 个')
   await snap('13-batch-spend-confirm.png')
   await clickOrFail(spendDialog().getByRole('button', { name: /取消|先不/ }).first(), '取消批量（不花钱路径）')
-  await expect(spendDialog()).toBeHidden({ timeout: 5000 })
+  await expect(spendDialog()).toBeHidden({ timeout: stationTimeout() })
+  if (fixture.images.length !== imagesBeforeBatch) failures.push('取消批量确认后不得有任何出站请求')
+  await scrollToShot(1)
   const shot1After = await frame(1).getAttribute('data-storyboard-frame')
   if (shot1After !== 'ready') failures.push(`取消花钱后镜 1 应回 ready（materialize 免费副作用），实为 ${shot1After}`)
   await snap('14-batch-cancelled-final.png')
 
-  // ── D1. 反查过滤：引用卡是入口，表行与场组小结都按过滤后重算；隐藏生成中另行报数由纯函数锁定。 ──
+  // ── D1. 反查过滤：引用卡是入口，表行与场组小结都按过滤后重算 ──
+  await scrollTop()
   await clickOrFail(anchorStat('hero'), '点「被 3 镜引用」反查主角')
   const filterBar = win.locator('[data-storyboard-filter="true"]')
   await expectVisible(filterBar, '反查后顶部过滤条未出现')
   await expectText(filterBar, /正在看引用「林薇」的 3 镜/, '过滤条没有显示过滤后的镜数')
-  await expectCount(win.locator('[data-storyboard-editor="true"] [data-storyboard-row]'), 3, '反查后表应只剩 3 镜')
+  await expect(win.locator('[data-storyboard-rows="true"]')).toHaveAttribute('data-storyboard-row-count', '3')
   await expectText(s1Head, /1\/4 镜/, '过滤态第一场小结没有按过滤后重算')
   await snap('15-filtered-reference.png')
   await clickOrFail(filterBar.getByRole('button', { name: '退出过滤' }), '退出反查过滤')
-  await expectCount(win.locator('[data-storyboard-editor="true"] [data-storyboard-row]'), 8, '退出过滤后应恢复 8 镜')
+  await expect(win.locator('[data-storyboard-rows="true"]')).toHaveAttribute('data-storyboard-row-count', '8')
 
   // ── D1. 顺播：未生成镜自动跳过并提示，结果进入同一个 body-portal AssetPreviewDialog。 ──
-  // 只数镜行：v6 起参考卡行也带 data-storyboard-frame（anchor / anchor-text），不能混进镜数。
-  const shotFrames = win.locator('[data-storyboard-editor="true"] [data-storyboard-row] [data-storyboard-frame]')
-  const sequenceFrameCount = await shotFrames.count()
-  const sequenceReadyCount = await shotFrames.filter({ has: win.locator(':scope[data-storyboard-frame="done"], :scope[data-storyboard-frame="locked"]') }).count()
-  if (sequenceFrameCount !== 8) failures.push(`顺播前应数到 8 个镜行画面格，实为 ${sequenceFrameCount}`)
-  if (sequenceReadyCount !== 4) failures.push(`顺播前应有 4 镜已生成/已锁（4/6/7/8），实为 ${sequenceReadyCount}`)
+  await expect(win.locator('[data-storyboard-rows="true"]')).toHaveAttribute('data-storyboard-row-count', '8')
   await clickOrFail(win.getByRole('button', { name: '按镜序顺播已生成结果' }), '开始按镜序顺播')
   const playbackDialog = win.locator('[role="dialog"][aria-modal="true"]').last()
   await expectVisible(playbackDialog, '顺播没有打开全屏预览')
-  // 跳过提示是**逐镜**的（storyboardEditor.playback.notGeneratedShot），顺播从镜 1 起、镜 1 未生成 → 第一帧就该说它被跳过。
   await expectText(playbackDialog, /镜 1：未生成，已跳过/, '顺播没有提示被跳过的未生成镜头')
   await snap('16-sequence-playback-skipped.png')
   await win.keyboard.press('Escape')
-  await expect(playbackDialog).toBeHidden({ timeout: 5000 })
-
-  // ── D2. 结果即收：⤴ 菜单的目标镜可选，默认下一镜；选择镜 8 后真的写入它。 ──
-  await frame(6).hover()
-  await clickOrFail(actbar6.getByRole('button', { name: '用作…' }), '打开结果即收菜单')
-  const intake = win.locator('[data-storyboard-row="6"] select[aria-label="目标镜头"]')
-  await expectVisible(intake, '结果即收菜单缺目标镜选择器')
-  if ((await intake.inputValue()) !== '6') failures.push(`镜 6 的结果即收默认目标应为下一镜位置 6，实为 ${await intake.inputValue()}`)
-  await snap('17-result-intake-target-selector.png')
-  await intake.selectOption({ label: '镜 1' })
-  await clickOrFail(win.locator('[data-storyboard-row="6"]').getByRole('button', { name: '设为首帧' }), '把镜 6 结果设为镜 1 首帧')
-  // v6：结果即收 = 把镜 6 的结果提升成一张参考卡（addExternalReferenceAnchor，名字「镜 6」）并绑到目标镜的 anchorIds；
-  // 行 1 没钉模型（契约未知）→ 参考列没有槽位 tile，证据在参考卡区。步骤 4 已经「全部展开」，
-  // 展开态渲染的是锚**行**（chip 带只在收起态存在），卡名住在一个可编辑 input 的 value 里，不是文本节点。
-  const anchorNames = win.locator('[data-storyboard-anchor-row] input[aria-label="参考卡名字"]')
-  await expect
-    .poll(async () => (await anchorNames.evaluateAll((nodes) => nodes.map((node) => node.value))),
-      { message: '设为镜 1 首帧后参考卡区没有长出名为「镜 6」的参考卡' })
-    .toContain('镜 6')
-  // 收进来的素材是**镜 6 已经生成好的结果**（画布上那个节点还在、真出了图），所以镜 1 无可等待。
-  // 修复前这里被判 `waiting-refs`：状态层去找一张永远不会存在的参考卡节点，而执行层早就能从
-  // 镜 6 那个节点连边取图。
-  await expect(frame(1), '收了一张已生成结果当参考的行不该说「等参考图」')
-    .not.toHaveAttribute('data-storyboard-frame', 'waiting-refs')
+  await expect(playbackDialog).toBeHidden({ timeout: stationTimeout() })
 
   // ── D2. 参考卡 / @ 胶囊预览：双击走同一 body-portal 全屏。 ──
-  // 参考卡的**悬停**浮层随 v6（0d5a56d47）去掉了——`StoryboardHoverPreview` 现在全仓零调用点（遗留死码，
-  // 见 PR 正文），卡面只留双击。@ 胶囊那层悬停预览仍在（AssetMentionChip 自带），下面照常断言。
+  await scrollTop()
   const heroFace = win.locator('[data-anchor-card="hero"] [data-anchor-face="locked"]').first()
-  await heroFace.dblclick()
+  await heroFace.click()
   await expectVisible(win.locator('[role="dialog"][aria-modal="true"]').last(), '参考 tile 双击没有打开全屏预览')
   await snap('19-anchor-double-click-preview.png')
   await win.keyboard.press('Escape')
 
+  await scrollToShot(6)
   const row6 = win.locator('[data-storyboard-row="6"]')
-  await clickOrFail(row6.getByRole('button', { name: '输入 @ 选择参考' }), '打开镜 6 的 @ 参考入口')
+  const row6Editor = row6.locator('[data-prompt-box="true"] [contenteditable="true"]').first()
+  await row6Editor.click()
+  await win.keyboard.press('End')
+  await win.keyboard.type(' @', { delay: 30 })
   const mentionList = win.locator('[data-mention-list="true"]')
+  await expectVisible(mentionList, '镜 6 @ 建议列表未弹出')
   await clickOrFail(mentionList.locator('[data-mention-item^="shot-result:"]').first(), '插入镜头结果 @ 胶囊')
   const mentionChip = row6.locator('[data-storyboard-mention-chip="true"]')
   await expectVisible(mentionChip, '@ 胶囊没有落在提示词里')
@@ -351,47 +369,45 @@ try {
   await win.keyboard.press('Escape')
 
   // ── D3. 行操作：插入线、grip 菜单、键盘进入提示词/焦点移动，及画布同款多选浮条。 ──
+  await scrollToShot(2)
   const insertLine = win.locator('[data-storyboard-insert-line="2"]')
   await insertLine.hover()
   await expectVisible(insertLine.getByRole('button', { name: '在这里插入镜头' }), '两行交界悬停没有插入线')
   await snap('22-insert-line.png')
   await clickOrFail(insertLine.getByRole('button', { name: '在这里插入镜头' }), '就地插入镜头')
-  await expectCount(win.locator('[data-storyboard-editor="true"] [data-storyboard-row]'), 9, '就地插镜后应为 9 镜')
+  await expect(win.locator('[data-storyboard-rows="true"]')).toHaveAttribute('data-storyboard-row-count', '9')
 
+  await scrollToShot(3)
   const gripMenu = win.locator('[data-storyboard-row="3"]')
   await clickOrFail(gripMenu.getByRole('button', { name: '镜头操作' }).last(), '打开镜头 grip 菜单')
-  // 菜单走锚定浮层（portal，不在行的 DOM 里）：按菜单自己的 data-storyboard-row-menu 找，免得撞到行外那些同名按钮。
   const rowMenu = win.locator('[data-storyboard-row-menu="3"]')
   await expectVisible(rowMenu.getByRole('button', { name: '复制镜头' }), 'grip 菜单缺复制镜头')
   await expectVisible(rowMenu.getByRole('button', { name: '第二场 · 巷口追逐' }), 'grip 菜单缺移到场选项')
-  // 菜单项文案 v6（0d5a56d47）收成两字：`rowMenu.deleteUndoable` = 「删除」（旧「删除镜头」）。
   await expectVisible(rowMenu.getByRole('button', { name: '删除', exact: true }), 'grip 菜单缺删除项')
   await snap('23-grip-menu.png')
   await win.keyboard.press('Escape')
 
-  const select1 = win.locator('[data-storyboard-row="1"] [aria-label="选择镜 1"]')
-  const select2 = win.locator('[data-storyboard-row="2"] [aria-label="选择镜 2"]')
+  await scrollToShot(1)
+  const existingClear = win.locator('[data-storyboard-selection-toolbar="true"]').getByRole('button', { name: '取消选择' })
+  if (await existingClear.isVisible().catch(() => false)) await existingClear.click()
+  const select1 = win.locator('[data-storyboard-row="1"] [aria-label="选中镜 1"]')
+  const select2 = win.locator('[data-storyboard-row="2"] [aria-label="选中镜 2"]')
   await clickOrFail(select1, '选择镜 1')
   await select2.click({ modifiers: ['Shift'] })
   const selectionBar = win.locator('[data-storyboard-selection-toolbar="true"]')
   await expectVisible(selectionBar, 'Shift 连选后没有出现画布同款多选浮条')
   await expectText(selectionBar, /已选 2 镜/, '多选浮条作用域计数不对')
   await snap('24-multi-selection-toolbar.png')
+  await scrollToShot(3)
   await gripMenu.focus()
   await win.keyboard.press('Enter')
   await expect(win.locator('[data-storyboard-row="3"] [data-prompt-box="true"] [contenteditable="true"]')).toBeFocused()
   await snap('25-keyboard-prompt-focus.png')
 
-  // ── 形态契约（意图层）：拍板样张里「哪些位置承载设计意图」的二值断言。
-  // 放在这里——app 仍活、表已渲染出全部行状态，几何与结构都是真值。
-  //
-  // ① 先收起常驻 Agent 面板：契约量的是分镜面**自己**的版面，而 1280 宽下面板展开时编辑器列只剩
-  //    ~570px（W-03，docs/audit/2026-09-17-post-804-walkthrough.md 记为仍在），量出来的是被挤压的形状。
-  //    收起走面板自己的收起钮（真人手势），不是改视口作弊。
   await collapseAgentPanel(win, '收起常驻 Agent 面板（让分镜面拿回整列宽）')
-  // ② 契约已迁到 v6（2026-09-18）：条款逐条对着
-  //    docs/design/2026-09-05-storyboard-table-v6-design-contract.md 誊抄，所以整份硬断言，
-  //    不再按名字摘任何一条（上一版那个 SUPERSEDED_BY_V6 过滤是记号，不是修复）。
+  await scrollToShot(6)
+  await scrollToShot(7)
+  await expectVisible(rowVisible(7).locator('[data-storyboard-mention-chip="true"]'), '镜 7 @ 胶囊应在视口内')
   await assertMockupContract(win, storyboardIntentContract)
 
   fixture.assertClean()

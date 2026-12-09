@@ -191,6 +191,7 @@ export function NomiSelect({
       combobox.resetSelectedOption()
       setSearch('')
       setMore(false)
+      if (optionsRef.current) optionsRef.current.scrollTop = 0
     },
   })
   const wasOpen = React.useRef(false)
@@ -216,18 +217,19 @@ export function NomiSelect({
   )
   const hasChips = React.useMemo(() => options.some((option) => (option.chips?.length ?? 0) > 0), [options])
   const optionsRef = React.useRef<HTMLDivElement | null>(null)
-  // 行数不超过 NOMI_SELECT_WHOLE_ROWS 才挂 size 中间件、去掉固定最高；超过的菜单中间件和类名都和今天一样。
+  // 行数不超过 NOMI_SELECT_WHOLE_ROWS 才整露（不设固定最高）；超过的菜单按 380 / 240 上限滚动，
+  // 且无论行数多少都用 size 中间件夹在可视区内，避免 720px 窄窗下下拉顶出视口。
   const showWhole = visibleOptions.length <= NOMI_SELECT_WHOLE_ROWS
-  const rowFit = showWhole ? {
+  const maxDropdownOptionsHeight = showWhole ? undefined : hasRichRows ? 380 : 240
+  const rowFit = {
+    padding: 8,
     apply: ({ availableHeight }: { availableHeight: number }) => {
       const list = optionsRef.current
-      if (list) list.style.maxHeight = `${fittedOptionsHeight(list, availableHeight)}px`
+      if (!list) return
+      const fitted = fittedOptionsHeight(list, availableHeight)
+      list.style.maxHeight = `${maxDropdownOptionsHeight === undefined ? fitted : Math.min(maxDropdownOptionsHeight, fitted)}px`
     },
-  } : undefined
-  // 搜索把行数从 ≤8 筛回 >8 时，把整露时写上的高度摘掉，交回固定最高。
-  React.useLayoutEffect(() => {
-    if (!showWhole && optionsRef.current) optionsRef.current.style.maxHeight = ''
-  }, [showWhole])
+  }
 
   // keepMounted 模式下点开菜单只改 dropdownOpened，选项数据未变时不重跑 200+ 行 JSX 构造与对比。
   const renderedOptionElements = React.useMemo(
@@ -372,7 +374,7 @@ export function NomiSelect({
       position={dropdownAlign === 'end' ? 'bottom-end' : 'bottom-start'}
       offset={6}
       zIndex={NOMI_OVERLAY_Z_INDEX.popover}
-      middlewares={rowFit ? { flip: true, shift: true, size: rowFit } : { flip: true, shift: true }}
+      middlewares={{ flip: true, shift: true, size: rowFit }}
       onOptionSubmit={(val) => {
         onChange(val)
         combobox.closeDropdown()

@@ -3,9 +3,10 @@
 // Isolated profile, strict loopback, fake credential; no model brain or paid generation.
 import fs from 'node:fs'
 import path from 'node:path'
-import { createRuntimeWalk, readProject } from './agent-runtime-walk-support.mjs'
+import { createRuntimeWalk } from './agent-runtime-walk-support.mjs'
 import { openCustomApiWizard, openModelSettings } from './_shell.mjs'
 import { expect, expectAbsent, proveProbe } from './_assert.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { startRelayVideoFixture, relayDeclaration, FAKE_RELAY_KEY } from './_relayVideoFixture.mjs'
 import { relayModelClient, captureRelayScreen, prepareRelayVideo, generateRelayVideo, createRelayProject, relayModelOption } from './_relayVideoWalk.mjs'
@@ -78,14 +79,15 @@ try {
   expect(textBody.resolution).toBe('360p')
   // The picker follows current inputs. Add a real reference through its existing input owner.
   await win.keyboard.press('Escape')
-  await node.locator('[data-asset-add-tile]').first().click()
+  await node.locator('[data-reference-add-entry], [data-asset-add-tile]').first().click()
   await win.locator('[data-testid="asset-picker"]').first().locator('input[type="file"]').setInputFiles(path.resolve('resources/onboarding-demo/shot-5.jpg'))
-  await expect.poll(async () => (await readProject(win, prepared.projectId)).payload.generationCanvas.nodes.find((n) => n.id === prepared.nodeId)?.meta?.archetype?.modeId, { timeout: stationTimeout() }).toBe('i2v')
+  await expect(node.locator('[data-asset-slot] img').first()).toBeVisible({ timeout: stationTimeout() })
+  await expect(node.getByRole('button', { name: uiText(locale, 'generationCommon.modeMenu.heading'), exact: true })).toContainText(uiText(locale, 'generationCommon.modeMenu.name.image'))
   await win.keyboard.press('Escape')
   await node.click({ position: { x: 8, y: 8 } })
   await node.locator('[data-bar-segment="model-params"] button').first().click()
   await relayModelOption(win, models[1].id).click()
-  await expect.poll(async () => (await readProject(win, prepared.projectId)).payload.generationCanvas.nodes.find((n) => n.id === prepared.nodeId)?.meta?.archetype?.modeId, { timeout: stationTimeout() }).toBe('i2v')
+  await expect(node.locator('[data-asset-slot] img').first()).toBeVisible({ timeout: stationTimeout() })
   await node.locator('[contenteditable="true"]').last().fill('A glass marble rolls slowly')
   const runButton = node.locator('[data-bar-segment="generate"]')
   await expect(node.locator('[data-asset-slot] img').first()).toBeVisible()
@@ -118,7 +120,7 @@ try {
   await win.keyboard.press('Escape')
   await node.locator('[data-bar-segment="model-params"] button').first().click()
   await relayModelOption(win, models[0].id).click()
-  await expect.poll(async () => (await readProject(win, prepared.projectId)).payload.generationCanvas.nodes.find((n) => n.id === prepared.nodeId)?.meta?.archetype?.modeId, { timeout: stationTimeout() }).toBe('i2v')
+  await expect(node.getByRole('button', { name: uiText(locale, 'generationCommon.modeMenu.heading'), exact: true })).toContainText(uiText(locale, 'generationCommon.modeMenu.name.image'), { timeout: stationTimeout() })
   await node.locator('[data-parameter-summary]').click()
   const dualDuration = panel.locator('[data-agent-parameter-control="duration"]')
   const slider = dualDuration.getByRole('slider')

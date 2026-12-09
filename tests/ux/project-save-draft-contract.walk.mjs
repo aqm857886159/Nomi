@@ -32,14 +32,34 @@ for (const locale of ['zh-CN', 'en']) {
   fs.mkdirSync(root, { recursive: true })
   const busyMarker = path.join(root, 'busy-arm')
   const hook = path.join(root, 'busy-fixture.cjs')
-  fs.writeFileSync(hook, `const fs = require('node:fs'); const original = fs.renameSync; const marker = ${JSON.stringify(busyMarker)};
+  fs.writeFileSync(hook, `const fs = require('node:fs'); const mod = require('node:module'); const marker = ${JSON.stringify(busyMarker)};
+function maybeBusyError(to) {
+  if (!String(to).replaceAll('\\\\', '/').endsWith('/.nomi/project.json') || !fs.existsSync(marker)) return null;
+  const left = Number(fs.readFileSync(marker, 'utf8'));
+  if (!(left > 0)) return null;
+  fs.writeFileSync(marker, String(left - 1));
+  return Object.assign(new Error('isolated busy fixture'), { code: 'EBUSY', errno: -16, syscall: 'rename' });
+}
+const origRenameSync = fs.renameSync;
 fs.renameSync = function(from, to) {
-  if (String(to).endsWith('/.nomi/project.json') && fs.existsSync(marker)) {
-    const left = Number(fs.readFileSync(marker, 'utf8'));
-    if (left > 0) { fs.writeFileSync(marker, String(left - 1)); throw Object.assign(new Error('isolated busy fixture'), { code: 'EBUSY', errno: -16, syscall: 'rename' }); }
-  }
-  return original.apply(this, arguments);
+  const err = maybeBusyError(to);
+  if (err) throw err;
+  return origRenameSync.apply(this, arguments);
 };
+const origRename = fs.rename;
+fs.rename = function(from, to, ...rest) {
+  const err = maybeBusyError(to);
+  const cb = typeof rest[rest.length - 1] === 'function' ? rest[rest.length - 1] : null;
+  if (err) { if (cb) { process.nextTick(() => cb(err)); return; } throw err; }
+  return origRename.apply(this, arguments);
+};
+const origPromisesRename = fs.promises.rename;
+fs.promises.rename = async function(from, to) {
+  const err = maybeBusyError(to);
+  if (err) throw err;
+  return origPromisesRename.apply(this, arguments);
+};
+mod.syncBuiltinESMExports?.();
 // mainWindowInteractions skips this production owner in E2E mode. Restore the real owner for this close/save journey.
 if (process.env.NOMI_E2E !== '1') throw new Error('isolated E2E close fixture required');
 const { app } = require('electron');
@@ -102,7 +122,7 @@ app.once('browser-window-created', (_event, window) => installWindowCloseConfirm
     await win.reload()
     await open()
     await snapshot('00-existing-editor')
-    await win.getByRole('button', { name: text('storyboardEditor.addAnchor'), exact: true }).click()
+    await win.locator('[data-storyboard-anchors]').getByRole('button', { name: text('storyboardEditor.addAnchor'), exact: true }).click()
     await expect.poll(() => savedPlan().anchors.length, { timeout: stationTimeout() }).toBe(1)
     const name = win.getByRole('textbox', { name: text('storyboardEditor.anchor.nameAria'), exact: true })
     await expect(name).toHaveValue('')
@@ -124,19 +144,28 @@ app.once('browser-window-created', (_event, window) => installWindowCloseConfirm
     const batch = win.locator('[data-storyboard-batch]')
     observations.push({ locale, batchDisabled: await batch.isDisabled(), singleAnchorPolicy: 'unchanged; outside this repair' })
     await expect(name).toHaveClass(/border-workbench-danger/)
-    await win.locator('[data-storyboard-anchor-row]').first().locator('[data-storyboard-generate-state]').first().click()
-    // Single-card admission is outside this repair: cancel an existing spend confirmation, never approve it.
-    const confirmation = win.locator('[data-spend-confirm-dialog]')
-    await expect(win.locator('[data-spend-confirm-dialog], [data-anchor-face="failed"], [data-storyboard-action-feedback]').first()).toBeVisible({ timeout: stationTimeout() })
-    const confirmationOpened = await confirmation.isVisible()
-    if (confirmationOpened) {
-      const proof = await proveProbe(confirmation, 'single-card confirmation opened after the real click')
-      await confirmation.locator('[data-spend-confirm-action="cancel"]').click()
-      await expectAbsent(confirmation, { provenBy: proof, message: 'single-card confirmation was cancelled without generation' })
+    const anchorRow = win.locator('[data-storyboard-anchor-row]').first()
+    const anchorGenerate = anchorRow.locator('[data-storyboard-generate-state]').first()
+    const anchorConnect = anchorRow.locator('[data-composer-connect="true"]').first()
+    let confirmationOpened = false
+    if (await anchorGenerate.count() > 0) {
+      await anchorGenerate.click()
+      // Single-card admission is outside this repair: cancel an existing spend confirmation, never approve it.
+      const confirmation = win.locator('[data-spend-confirm-dialog]')
+      await expect(win.locator('[data-spend-confirm-dialog], [data-anchor-face="failed"], [data-storyboard-action-feedback]').first()).toBeVisible({ timeout: stationTimeout() })
+      confirmationOpened = await confirmation.isVisible()
+      if (confirmationOpened) {
+        const proof = await proveProbe(confirmation, 'single-card confirmation opened after the real click')
+        await confirmation.locator('[data-spend-confirm-action="cancel"]').click()
+        await expectAbsent(confirmation, { provenBy: proof, message: 'single-card confirmation was cancelled without generation' })
+      }
+    } else {
+      await expect(anchorConnect).toBeVisible({ timeout: stationTimeout() })
+      await expect(anchorConnect).toHaveAttribute('data-bar-segment', 'generate')
     }
     await expect(name).toHaveClass(/border-workbench-danger/)
     await expect(win.locator('[data-storyboard-editor] footer')).toContainText(text('storyboardEditor.issue.anchorNoName'))
-    observations.push({ locale, emptyNameGenerationClick: true, nameHintVisible: true, confirmationOpened, generationAdmission: 'unverified: no configured model; unchanged policy' })
+    observations.push({ locale, emptyNameGenerationClick: await anchorGenerate.count() > 0, admissionMissing: await anchorConnect.isVisible().catch(() => false), nameHintVisible: true, confirmationOpened, generationAdmission: 'unverified: no configured model; unchanged policy' })
     await snapshot('03-generation-name-required')
     // Graceful full application close and reopening the same isolated profile.
     await closeNormally()
@@ -156,7 +185,7 @@ app.once('browser-window-created', (_event, window) => installWindowCloseConfirm
     win = await start(); await open()
     await expect(win.getByRole('textbox', { name: text('storyboardEditor.anchor.descriptionAria'), exact: true })).toHaveValue('Draft survives restart')
     await snapshot('05-forced-restart')
-    fs.writeFileSync(busyMarker, '6')
+    fs.writeFileSync(busyMarker, '100')
     await win.getByRole('textbox', { name: text('storyboardEditor.anchor.descriptionAria'), exact: true }).fill('Busy save remains in window')
     await expect(win.getByRole('alert')).toHaveText(text('studio.projectSaveInUse'), { timeout: stationTimeout() })
     await snapshot('06-ebusy-reason')

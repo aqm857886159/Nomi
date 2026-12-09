@@ -41,6 +41,7 @@ import { toggleNodeBatchFrozen } from '../../../generationCanvas/fixation/freeze
 import { findAnchorNode, findShotKeyframeNode, findShotNode } from './storyboardNodeBinding'
 import { deriveAnchorCardRuntimes, deriveStoryboardRowRuntimes, type StoryboardRowRuntime } from './storyboardRowStatus'
 import { storyboardComposerMeta } from '../shotRow/storyboardComposerModel'
+import { missingRequiredSlots } from '../shotRow/shotRowModel'
 import { confirmStoryboardPlanBatch } from '../../../generationCanvas/spend/spendConfirm'
 import type { PlanRow } from '../../../shared/PlanRows'
 
@@ -237,6 +238,7 @@ export async function generateShotRow(
   shot: PlanShot,
   mode: ArchetypeMode | null,
 ): Promise<void> {
+  if (missingRequiredSlots(mode, shot, ctx.plan.anchors).length > 0) return
   const prepared = await prepareShotRow(ctx, shot, mode)
   if (prepared.existing.shotNode && !prepared.keyframeEnabled) {
     await ctx.assertCurrent?.()

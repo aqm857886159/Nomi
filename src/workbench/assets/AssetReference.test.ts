@@ -98,4 +98,13 @@ describe('「+」由宿主的判据给类（addEntry）', () => {
   it('文生视频（一格都没有）也有「+」：放什么由判据定', () => {
     expect(addEntryEnabled(render(['image', 'video', 'audio'], []))).toBe(true)
   })
+  it('点开空单帧格时即使同时存在 addEntry，也必须打开该格的选择器', () => {
+    const first: AssetSlot = { key: 'first', label: 'First frame', accept: 'image', form: 'single', persistAsEdge: true, numbered: false }
+    const html = renderToStaticMarkup(React.createElement(AssetReference, {
+      slots: [first], valuesByKey: {}, projectId: null, openSlotKey: 'first', uploadingSlotKey: '',
+      onTogglePicker: vi.fn(), onPick: vi.fn(), onUpload: vi.fn(), onRemove: vi.fn(), onPickOnCanvas: vi.fn(),
+      addEntry: { accept: ['image'], onAsset: vi.fn(), onUpload: vi.fn() },
+    }))
+    expect(html).toContain('data-testid="asset-picker"')
+  })
 })

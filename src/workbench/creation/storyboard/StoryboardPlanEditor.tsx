@@ -403,7 +403,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
     if (nodeId) window.dispatchEvent(new CustomEvent(FOCUS_GENERATION_NODE_EVENT, { detail: { nodeId, select: false } }))
   }
   const onGenerateRow = (runtime: StoryboardRowRuntime): void => {
-    void guardMaterialize([runtime], context => generateShotRow(context, runtime.shot, runtime.mode), `shot:${stableShotId(runtime.shot)}`)
+    if (runtime.exec.status !== 'missing-required') void guardMaterialize([runtime], context => generateShotRow(context, runtime.shot, runtime.mode), `shot:${stableShotId(runtime.shot)}`)
   }
   const onRunBatch = (): void => {
     const running = batch.runnable
@@ -453,8 +453,8 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   }
   const onRegenerateAnchor = (runtime: AnchorCardRuntime): void => {
     const node = runtime.node
-    if (node) void runAction(context => regenerateAnchorCard(context, runtime.anchor, node), [], `anchor:${runtime.anchor.id}`)
-    else void runAction(context => generateAnchorCard(context, runtime.anchor), [], `anchor:${runtime.anchor.id}`)
+    if (!node) return onGenerateAnchor(runtime)
+    void runAction(context => regenerateAnchorCard(context, runtime.anchor, node), [], `anchor:${runtime.anchor.id}`)
   }
   const onRecoverAnchor = (runtime: AnchorCardRuntime): void => {
     const node = runtime.node
