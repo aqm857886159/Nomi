@@ -23,7 +23,7 @@ import {
 } from './agent-runtime-walk-support.mjs'
 import { lastUserText, operationIdOf, scriptTurn } from './full-walk/brain.mjs'
 import { startPlaybook } from './full-walk/launch.mjs'
-import { openStoryboardEditor } from './_creationResourceTree.mjs'
+import { ensureCreationResourceTree, openStoryboardEditor } from './_creationResourceTree.mjs'
 import { backToLibrary } from './_shell.mjs'
 
 process.env.NOMI_WALK_UNPRICED_MODEL = '1'
@@ -67,6 +67,10 @@ async function row(id, title, expected, body) {
     record.detail = String(error?.message ?? error).split('\n').slice(0, 6).join(' ')
     record.screenshots.push(await shot(`${id}-FAIL`).catch(() => ''))
     console.error(`[domain-walk] ${id} 不通过：${record.detail}`)
+    const lingering = spendCard(CANVAS_PANEL)
+    if (await lingering.isVisible().catch(() => false)) {
+      await closeSpendCard(lingering, `${id} fail cleanup`).catch(() => {})
+    }
   }
   rows.push(record)
   fs.writeFileSync(path.join(outputDir, 'rows.json'), JSON.stringify(rows, null, 2))
@@ -137,8 +141,8 @@ try {
   })
 
   // ═══ ② 默认模型（行 5/6/7/8）══════════════════════════════════════════════════════════
-  // 守规矩的模型读索引里「图片默认（文生图）：显示名（modelId: X，vendor: 家——仅供工具参数）」那一行；读到就不点名、让宿主补。
-  const toldDefault = (body, kind) => new RegExp(`${kind}[^\\n]*modelId: ([^，\\s)]+)，vendor: ${FIXTURE_APIMART_VENDOR}`).exec(flattenRequestText(body))?.[1] ?? null
+  // 守规矩的模型读索引里「图片默认（文生图）：显示名（modelId@vendor——仅供工具参数）」那一行；读到就不点名、让宿主补。
+  const toldDefault = (body, kind) => new RegExp(`${kind}[^\\n]*?([^\\s（(]+)@${FIXTURE_APIMART_VENDOR}`).exec(flattenRequestText(body))?.[1] ?? null
   const cardText = async (panel = CANVAS_PANEL) => (await spendCard(panel).innerText()).replace(/\s+/g, ' ').trim()
 
   let imageLabel = ''
@@ -147,7 +151,7 @@ try {
       imageLabel = await pickDefault(EN ? 'Image default' : '图片默认', IMAGE_DEFAULT)
       // 守规矩的模型：宿主告诉了它「图片默认（文生图）：家/模型」就不点名、让宿主补；没告诉就按自己的偏好点名。
       const turn = scriptTurn(fixture, { label: 'dom-image-default', marker: 'DOM-IMG', steps: [
-        { name: 'draft_shots', args: ({ body }) => ({ shots: [{ prompt: EN ? 'a red paper boat in a puddle' : '雨后水洼里的红色纸船', taskKind: 'text_to_image', parameters: { aspect_ratio: '1:1' },
+        { name: 'draft_shots', args: ({ body }) => ({ shots: [{ prompt: EN ? 'a red paper boat in a puddle' : '雨后水洼里的红色纸船', taskKind: 'text_to_image', aspectRatio: '1:1',
           ...(toldDefault(body, '图片默认（文生图）') ? {} : { model: `${IMAGE_NAMED.modelKey}@${FIXTURE_APIMART_VENDOR}` }) }] }) },
         { name: 'generate', args: ({ previous }) => ({ operationId: operationIdOf(previous) }) },
         { text: EN ? 'The card is ready.' : '付费卡摆好了。' },
@@ -182,7 +186,7 @@ try {
 
   await row('default-named', EN ? 'Tell the Agent "draw this one with Z"' : '跟 Agent 说「这张用 Z 画」', EN ? 'The card shows Z' : '卡上是 Z', async (record) => {
     const turn = scriptTurn(fixture, { label: 'dom-image-named', marker: 'DOM-NAME', steps: [
-      { name: 'draft_shots', args: { shots: [{ prompt: EN ? 'a lighthouse at dusk' : '黄昏的灯塔', taskKind: 'text_to_image', parameters: { aspect_ratio: '1:1' },
+      { name: 'draft_shots', args: { shots: [{ prompt: EN ? 'a lighthouse at dusk' : '黄昏的灯塔', taskKind: 'text_to_image', aspectRatio: '1:1',
         model: `${IMAGE_NAMED.modelKey}@${FIXTURE_APIMART_VENDOR}` }] } },
       { name: 'generate', args: ({ previous }) => ({ operationId: operationIdOf(previous) }) },
       { text: EN ? 'The card is ready.' : '付费卡摆好了。' },
@@ -202,7 +206,7 @@ try {
       const seen = {}
       const turn = scriptTurn(fixture, { label: 'dom-image-switch', marker: 'DOM-SWITCH', steps: [
         // 默认（Nano Banana 2）做不了「多图参考」这件事，模型改用另一个：这一步宿主会把「和用户默认不一致」作为事实递回来。
-        { name: 'draft_shots', args: { shots: [{ prompt: EN ? 'merge these two harbour photos' : '把这两张海港照片合成一张', taskKind: 'text_to_image', parameters: { aspect_ratio: '1:1' },
+        { name: 'draft_shots', args: { shots: [{ prompt: EN ? 'merge these two harbour photos' : '把这两张海港照片合成一张', taskKind: 'text_to_image', aspectRatio: '1:1',
           model: `${IMAGE_NAMED.modelKey}@${FIXTURE_APIMART_VENDOR}` }] } },
         // 先说为什么换、换成谁——话里的模型名读宿主递回来的偏离事实，不是脚本写死的。
         { name: 'generate', text: ({ previous }) => {
@@ -240,9 +244,10 @@ try {
     await expect(win().locator(`${CREATION_PANEL} ${COMPOSER}`)).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   }, { surfaces: ['workspaceMode', 'agentPanel', 'rightPanel', 'canvasViewport', 'creationSelection'] })
   const SHOTS = EN ? ['Morning harbour in the mist', 'A cat on the pier', 'Seagulls past the masts'] : ['清晨的渔港，雾里的小船', '码头上晒太阳的猫', '海鸥掠过桅杆']
+  await pb.monitor.step('展开左栏「文稿」树', () => ensureCreationResourceTree(win(), '展开左栏「文稿」树'), { surfaces: ['modal', 'creationSelection'] })
+  const listStoryboards = () => win().evaluate(() => ({ ids: [...document.querySelectorAll('[data-storyboard-id]')].map((element) => element.getAttribute('data-storyboard-id')), active: [...document.querySelectorAll('[data-storyboard-id][data-active="true"]')].map((element) => element.getAttribute('data-storyboard-id')) }))
   await row('storyboard-button', EN ? 'Select text in the document, click "To shots"' : '在文稿里选中文字，点「拆成镜头」', EN ? 'The new plan opens by itself (the user did it); a plan the Agent decides to create does not (next row)' : '新方案自动打开（是用户亲手点的）；Agent 自己决定建的方案不打开（见下一行）', async (record) => {
-    const listState = () => win().evaluate(() => ({ ids: [...document.querySelectorAll('[data-storyboard-id]')].map((element) => element.getAttribute('data-storyboard-id')), active: [...document.querySelectorAll('[data-storyboard-id][data-active="true"]')].map((element) => element.getAttribute('data-storyboard-id')) }))
-    const before = await listState()
+    const before = await listStoryboards()
     const turn = scriptTurn(fixture, { label: 'dom-storyboard-button', marker: 'DOM-BTN', steps: [
       { name: 'draft_shots', args: { shots: SHOTS.map((prompt, index) => ({ title: `${EN ? 'Shot' : '镜头'} ${index + 1}`, prompt, taskKind: 'text_to_video',
         model: `kling-v3@${FIXTURE_APIMART_VENDOR}` })) } },
@@ -251,16 +256,16 @@ try {
     await pb.monitor.step('用户：选中文稿文字，点「拆成镜头」', async () => {
       const editor = win().locator('[aria-label="创作文档编辑区"] .tiptap[contenteditable="true"], .tiptap[contenteditable="true"]').first()
       await clickOrFail(editor, '文稿编辑区')
-      // 文稿开头写一句带暗号的话（空资料里文稿本来是空的，选区要有字；暗号让「大脑」认得这一轮）。
-      await win().keyboard.press('Control+Home')
-      await win().keyboard.type(EN ? 'DOM-BTN: the harbour at dawn. ' : 'DOM-BTN：清晨的渔港。')
-      await win().keyboard.press('Control+a')
+      // 用 selectText() 跨平台全选文稿，触发选区浮条上的「拆成镜头」。
+      await editor.fill(EN ? 'DOM-BTN: the harbour at dawn.' : 'DOM-BTN：清晨的渔港。')
+      await editor.selectText()
       await clickOrFail(win().locator('[data-selection-action="storyboard"]'), '选区浮条上的「拆成镜头」')
       // 方案落地、被打开发生在这一下点击的结果里：等它落完才算这一步结束，界面的变化才算在用户这一步声明里。
       await turn.done
-      await expect.poll(async () => (await listState()).ids.length, { message: '新方案进了左栏', timeout: DEFAULT_TIMEOUT_MS }).toBe(before.ids.length + 1)
-    }, { surfaces: ['workspaceMode', 'agentPanel', 'rightPanel', 'canvasViewport', 'creationSelection', 'storyboardTable'] })
-    const after = await listState()
+      await ensureCreationResourceTree(win(), '展开左栏「文稿」树核对新方案')
+      await expect.poll(async () => (await listStoryboards()).ids.length, { message: '新方案进了左栏', timeout: DEFAULT_TIMEOUT_MS }).toBe(before.ids.length + 1)
+    }, { surfaces: ['workspaceMode', 'agentPanel', 'rightPanel', 'canvasViewport', 'creationSelection', 'storyboardTable', 'modal'] })
+    const after = await listStoryboards()
     const created = after.ids.find((id) => !before.ids.includes(id))
     record.screenshots.push(await shot('storyboard-button-opened'))
     expect(after.active, '用户亲手点的：新方案被打开').toEqual([created])
@@ -268,8 +273,7 @@ try {
   })
 
   await row('storyboard-not-opened', EN ? 'Ask the Agent to draft a multi-shot storyboard' : '让 Agent 起草多镜头分镜', EN ? 'The storyboard table does not open by itself; the Agent says it is written and where to open it' : '分镜表不会自己打开；Agent 说分镜写好了、在哪打开', async (record) => {
-    const listState = () => win().evaluate(() => ({ ids: [...document.querySelectorAll('[data-storyboard-id]')].map((element) => element.getAttribute('data-storyboard-id')), active: [...document.querySelectorAll('[data-storyboard-id][data-active="true"]')].map((element) => element.getAttribute('data-storyboard-id')) }))
-    const before = await listState()
+    const before = await listStoryboards()
     const turn = scriptTurn(fixture, { label: 'dom-storyboard', marker: 'DOM-SB', steps: [
       { name: 'draft_shots', args: { shots: SHOTS.map((prompt, index) => ({ title: `${EN ? 'Shot' : '镜头'} ${index + 1}`, prompt, taskKind: 'text_to_video',
         model: `kling-v3@${FIXTURE_APIMART_VENDOR}` })) } },
@@ -281,9 +285,9 @@ try {
     ] })
     await sendCreation(win(), EN ? 'DOM-SB: draft a three-shot storyboard: harbour, cat, gulls.' : 'DOM-SB：起草一份三镜头分镜：渔港、猫、海鸥。')
     await turn.done
-    await expect(win().locator(`${CREATION_PANEL} ${COMPOSER}[data-mode="running"]`)).toHaveCount(0, { timeout: DEFAULT_TIMEOUT_MS })
-    await expect.poll(async () => (await listState()).ids.length, { message: '分镜方案已写进左栏列表（多出一份）', timeout: DEFAULT_TIMEOUT_MS }).toBe(before.ids.length + 1)
-    const after = await listState()
+    await pb.monitor.step('展开左栏「文稿」树核对新方案', () => ensureCreationResourceTree(win(), '展开左栏「文稿」树核对新方案'), { surfaces: ['modal', 'creationSelection'] })
+    await expect.poll(async () => (await listStoryboards()).ids.length, { message: '分镜方案已写进左栏列表（多出一份）', timeout: DEFAULT_TIMEOUT_MS }).toBe(before.ids.length + 1)
+    const after = await listStoryboards()
     const created = after.ids.find((id) => !before.ids.includes(id))
     const view = await win().evaluate(() => ({
       storyboardVisible: [...document.querySelectorAll('.workbench-storyboard')].some((element) => element.getBoundingClientRect().width > 0 && getComputedStyle(element).visibility !== 'hidden' && getComputedStyle(element).display !== 'none'),
@@ -303,7 +307,7 @@ try {
     await pb.monitor.step('用户：点开左栏里 Agent 写好的分镜方案', async () => {
       await openStoryboardEditor(win(), target ?? { pick: 'last' }, '左栏里的分镜方案')
       await expect(win().locator('.workbench-storyboard').first(), '分镜表打开了').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-    }, { surfaces: ['workspaceMode', 'storyboardTable', 'creationSelection'] })
+    }, { surfaces: ['workspaceMode', 'storyboardTable', 'creationSelection', 'modal'] })
     record.screenshots.push(await shot('storyboard-user-open'))
     return '用户点开后分镜表正常出现'
   })

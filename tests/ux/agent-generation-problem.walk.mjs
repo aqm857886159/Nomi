@@ -61,7 +61,7 @@ const CASES = [
     key: 'unknown_model',
     // 面板只说「没有这个模型」，不给最接近的 id（那是 Agent 写错了，它自己换）；模型正文说「不在目录里 + 最接近的那个」。
     panelKey: 'agentToolFailure.problemUnknownModel',
-    modelReads: /volcengine\/doubao-seedream-5-0-pro is not in the model catalog; the closest one is ([^\s/]+)\/([^\s]+?)\. Name/,
+    modelReads: /doubao-seedream-5-0-pro@volcengine is not in the model list[\s\S]*Use one of: ([^\s@]+)@([^\s.]+)\./,
     ask: 'GENPROB_UNKNOWN：用 Seedream 5.0 Pro 起草一镜「窗台橘猫」海报，先不生成。',
     done: 'GENPROB_UNKNOWN_DONE：这一镜没起草成。',
     shot: {
@@ -142,7 +142,7 @@ try {
           finishAutopick(true)
           return { type: 'text', text: AUTOPICK_DONE }
         }
-        expect(flattenRequestText(body), '实时提示已要求 Agent 点名并报显示名').toContain('必须在 modelId 里点名一个具体模型')
+        expect(flattenRequestText(body), '实时提示已要求 Agent 点名并报显示名').toContain('无默认从可用目录里挑并在回话里用显示名告诉用户挑了谁')
         return { type: 'tool', id, name: 'draft_shots', args: { shots: [{
           title: '雪夜木屋', taskKind: 'text_to_image', prompt: '夜晚细雪，木屋窗户透出暖黄色灯光，四周是松树林。',
           model: 'z-image-turbo@apimart',
@@ -208,7 +208,7 @@ try {
       expect(seen[item.key], `${item.key}：模型读到的是真原因`).toMatch(item.modelReads)
       // 2026-11-08 的真实故障：点名的模型不存在时，模型读到「没有配置可用的图片模型」，转头去劝用户配默认模型。
       if (item.key === 'unknown_model') {
-        const [, vendorKey, modelKey] = seen[item.key].match(item.modelReads)
+        const [, modelKey, vendorKey] = seen[item.key].match(item.modelReads)
         const catalog = await win.evaluate(() => window.nomiDesktop.modelCatalog.listModels({ kind: 'image' }))
         expect(catalog.some(row => row.vendorKey === vendorKey && row.modelKey === modelKey),
           '推荐给 Agent 的型号确实在这个窗口的目录中').toBe(true)

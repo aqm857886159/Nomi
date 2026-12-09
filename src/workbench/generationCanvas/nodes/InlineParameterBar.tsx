@@ -36,6 +36,33 @@ import {
   EmptyModelCatalogControl,
 } from './InlineParameterBarParts'
 
+function withCatalogStatusNote(
+  content: JSX.Element,
+  modelCatalogStatus: { status?: ModelCatalogStatus; message: string },
+): JSX.Element {
+  if (modelCatalogStatus.status === 'stale_kept') {
+    return (
+      <div className="flex min-w-0 flex-col gap-1">
+        {content}
+        <span role="status" data-model-catalog-stale="true" title={modelCatalogStatus.message} className="min-w-0 break-words text-micro text-nomi-warning">
+          {modelCatalogStatus.message}
+        </span>
+      </div>
+    )
+  }
+  if (modelCatalogStatus.status === 'api_unreachable' && modelCatalogStatus.message) {
+    return (
+      <div className="flex min-w-0 flex-col gap-1">
+        {content}
+        <span role="status" data-model-catalog-error="true" title={modelCatalogStatus.message} className="min-w-0 break-words text-micro text-nomi-danger-ink">
+          {modelCatalogStatus.message}
+        </span>
+      </div>
+    )
+  }
+  return content
+}
+
 const PANEL_W = 320
 const PANEL_GAP = 6
 
@@ -479,13 +506,16 @@ export default function InlineParameterBar({
 
   if (emptyCatalog) {
     return wrapFooter(
-      <EmptyModelCatalogControl
-        status={modelCatalogStatus.status}
-        hideModel={hideModel}
-        wrap={wrap}
-        options={modelSelect.modelOptions}
-        onModelPick={modelSelect.onModelPick}
-      />,
+      withCatalogStatusNote(
+        <EmptyModelCatalogControl
+          status={modelCatalogStatus.status}
+          hideModel={hideModel}
+          wrap={wrap}
+          options={modelSelect.modelOptions}
+          onModelPick={modelSelect.onModelPick}
+        />,
+        modelCatalogStatus,
+      ),
     )
   }
 
@@ -668,14 +698,6 @@ export default function InlineParameterBar({
       ) : null}
     </div>
   )
-  // 这一次读目录失败、但上一份清单还在屏上：说清楚「仍是旧的」和原因（只在这个状态多一行，平时 DOM 不变）。
-  if (modelCatalogStatus.status !== 'stale_kept') return wrapFooter(bar)
-  return wrapFooter(
-    <div className="flex min-w-0 flex-col gap-1">
-      {bar}
-      <span role="status" data-model-catalog-stale="true" title={modelCatalogStatus.message} className="min-w-0 break-words text-micro text-nomi-warning">
-        {modelCatalogStatus.message}
-      </span>
-    </div>,
-  )
+  // 这一次读目录失败、但上一份清单还在屏上（stale_kept）或冷启动加载失败（api_unreachable）：说清楚状态与原因，平时 DOM 不变。
+  return wrapFooter(withCatalogStatusNote(bar, modelCatalogStatus))
 }

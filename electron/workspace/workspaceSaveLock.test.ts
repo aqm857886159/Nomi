@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createWorkspaceProject,
   createWorkspaceProjectAsync,
+  drainWorkspacePersistenceWrites,
   listWorkspaceProjects,
   readWorkspaceProject,
   readWorkspaceProjectAsync,
@@ -15,6 +16,7 @@ import { releaseWorkspaceManifestLock, tryAcquireWorkspaceManifestLock } from ".
 import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import { recentWorkspacesPath } from "./workspaceRegistry";
 import { readWorkspaceSyncBaseline } from "./workspaceSyncBaseline";
+import { inspectWorkspaceSync } from "./workspaceSync";
 import { withWorkspaceManifestStagedTransaction } from "./workspaceManifestTransaction";
 
 const realSetTimeout = globalThis.setTimeout;
@@ -266,5 +268,47 @@ describe("project save ownership", () => {
     expect(readWorkspaceSyncBaseline(f.deps.settingsRoot, f.created.id, f.projectRoot)?.revision).toBe(saved.revision);
     expect(readWorkspaceSyncBaseline(f.deps.settingsRoot, syncCreated.id, syncRoot)?.revision).toBe(0);
     expect(readWorkspaceSyncBaseline(f.deps.settingsRoot, asyncCreated.id, asyncRoot)?.revision).toBe(0);
+  });
+
+  it("keeps sync baseline consistent across concurrent saves and drainWorkspacePersistenceWrites on shutdown", async () => {
+    vi.useRealTimers();
+    const f = fixture();
+    const baselineFile = path.join(f.deps.settingsRoot, "workspace-sync-baseline.json");
+    const realRename = fs.rename.bind(fs);
+    let releaseBaselineRename: (() => void) | undefined;
+    const baselinePaused = new Promise<void>((resolve) => {
+      vi.spyOn(fs, "rename").mockImplementation(((from: fs.PathLike, to: fs.PathLike, cb: fs.NoParamCallback) => {
+        if (String(to) === baselineFile && !releaseBaselineRename) {
+          releaseBaselineRename = () => realRename(from, to, cb);
+          resolve();
+          return;
+        }
+        realRename(from, to, cb);
+      }) as typeof fs.rename);
+    });
+
+    const first = saveWorkspaceProject(f.created.id, { payload: { version: 1 } }, f.deps);
+    const second = saveWorkspaceProject(f.created.id, { payload: { version: 2 } }, f.deps);
+
+    await baselinePaused;
+
+    let drained = false;
+    const draining = drainWorkspacePersistenceWrites().then(() => {
+      drained = true;
+    });
+    await new Promise<void>((resolve) => realSetTimeout(resolve, 20));
+    expect(drained).toBe(false);
+
+    releaseBaselineRename?.();
+    const [saved1, saved2] = await Promise.all([first, second]);
+    await draining;
+    expect(drained).toBe(true);
+    expect([saved1.revision, saved2.revision]).toEqual([f.created.revision + 1, f.created.revision + 2]);
+
+    const baseline = readWorkspaceSyncBaseline(f.deps.settingsRoot, f.created.id, f.projectRoot);
+    expect(baseline?.revision).toBe(saved2.revision);
+    const inspection = await inspectWorkspaceSync(f.projectRoot, f.created.id, baseline ?? undefined);
+    expect(inspection.status).toBe("ready");
+    expect(inspection.observedRevision).toBe(saved2.revision);
   });
 });

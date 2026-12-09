@@ -45,7 +45,7 @@ const LOCALE_LABEL_KEY: Record<AppLocale, string> = { 'zh-CN': 'common.chinese',
 // 保留 6 个页签 ID 与全部深链兼容，理顺左栏顺序为：通用 / 模型 / AI 策略 / 自动化与权限 / 文件 / 关于；
 // 窗口尺寸永久锁定 800×600px（data-settings-frame="fixed"，Δheight === 0px），删除动态撑缩与 yOffset。
 export type SettingsTab = 'file' | 'models' | 'ai' | 'automation' | 'general' | 'about'
-export type SettingsInitialSection = 'automation' | 'ai-models' | 'tikhub-connector' | null
+export type SettingsInitialSection = 'automation' | 'ai-models' | 'tikhub-connector' | 'telemetry' | null
 
 type TabEntry = { id: SettingsTab; icon: typeof IconFolder; labelKey: string }
 type TabGroup = { id: 'preferences' | 'connections' | 'application'; labelKey: string; tabs: TabEntry[] }

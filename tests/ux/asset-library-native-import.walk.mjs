@@ -79,16 +79,10 @@ try {
   await win.reload()
   await win.waitForTimeout(900)
 
-  const projectCard = win.getByText('原生素材导入验收', { exact: false }).first()
-  await projectCard.waitFor({ timeout: 8000 })
+  const projectCard = win.locator('[data-project-card]', { hasText: '原生素材导入验收' }).first()
+  await projectCard.waitFor({ state: 'visible', timeout: stationTimeout() })
   await projectCard.click()
-  const continueButton = win.getByText('继续创作', { exact: false }).first()
-  const projectOpened = win.locator('[data-shell-project-menu]').first()
-  const nextStep = await Promise.any([
-    continueButton.waitFor({ state: 'visible', timeout: 8000 }).then(() => 'continue'),
-    projectOpened.waitFor({ state: 'visible', timeout: stationTimeout() }).then(() => 'opened'),
-  ])
-  if (nextStep === 'continue') await continueButton.click()
+  await win.locator('[data-shell-project-menu]').first().waitFor({ state: 'visible', timeout: stationTimeout() })
   // 素材库住在左栏「素材」抽屉里（不会自己弹出）：经 _shell.mjs 打开，面板就是抽屉里的内容区。
   const assetSection = await openRailDrawer(win, 'assets', '打开素材库抽屉')
   const panel = assetSection.locator(':scope > div[tabindex="0"]')

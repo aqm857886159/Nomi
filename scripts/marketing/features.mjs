@@ -132,7 +132,7 @@ const zhCN = {
     'Mac 安装包尚未苹果公证签名：首次打开请右键「打开」，版本更新需重新下载安装。',
   ],
   localTitle: '项目、文件与 Key 都留在你这里',
-  localBody: '不用注册 Nomi 账号。默认不发送任何遥测数据；如需帮助改进产品，可在设置中自愿开启匿名诊断并随时关闭。每个项目就是你硬盘上的一个文件夹，代码遵循 AGPL-3.0 协议全部开源。',
+  localBody: '不用注册 Nomi 账号。项目、素材与加密密钥只留在你电脑上；基础匿名诊断在中国大陆默认开启并告知（Agent 对话内容需单独勾选并先在本机脱敏、30 天后删除），需先征询的地区默认询问，随时可在设置里一键关闭。每个项目就是你硬盘上的一个文件夹，代码遵循 AGPL-3.0 协议全部开源。',
 }
 
 const english = {
@@ -236,7 +236,7 @@ const english = {
     'macOS build is not notarized by Apple yet: use right-click → Open on first launch, and install updates manually.',
   ],
   localTitle: 'Files, projects, and keys stay on your disk',
-  localBody: 'No Nomi account required. Telemetry is off by default; anonymous diagnostics are strictly opt-in and toggleable any time. Every project is a plain folder on your drive, and the full codebase is open source under AGPL-3.0.',
+  localBody: 'No Nomi account required. Projects, media, and encrypted keys stay on your disk; basic anonymous diagnostics are on by default in Mainland China and the US with clear notice (Agent conversations stay separate and opt-in outside the US, scrubbed locally before upload and deleted after 30 days), ask-first in consent-required regions, and toggleable in one click under Settings. Every project is a plain folder on your drive, and the full codebase is open source under AGPL-3.0.',
 }
 
 const featuresByLocale = { 'zh-CN': zhCN, en: english }

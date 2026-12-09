@@ -1511,11 +1511,6 @@
       "count": 1
     }
   },
-  "tests/ux/asset-video-preview.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/assisted-onboarding-entry.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -2260,11 +2255,6 @@
   },
   "tests/ux/project-switch-background-run.walk.mjs": {
     "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "tests/ux/prompt-picker.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },

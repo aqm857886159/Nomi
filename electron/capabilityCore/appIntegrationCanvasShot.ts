@@ -94,6 +94,7 @@ import {
   handOverLinkOf,
   recordHandOverBindings,
   settleFromRun,
+  withCanvasScopeGuard,
   writeBackHandOver,
   type CanvasHandOverLink,
   type ConsentEnd,
@@ -428,7 +429,10 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
       const submission = submissionFor(projectId);
       let started;
       try {
-        started = await submission.start({ projectId, operationId: runId, admission });
+        started = await withCanvasScopeGuard(
+          { projectId, nodeId, initialRecord: record, link, readProject: deps.readProject, readRun: repository().read },
+          () => submission.start({ projectId, operationId: runId, admission }),
+        );
       } catch (error) {
         const after = repository().read(projectId, runId);
         const job = after ? latestJob(after) : undefined;

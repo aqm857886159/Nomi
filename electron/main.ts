@@ -7,7 +7,7 @@ import { startCatalogReconciliation } from "./ai/onboarding/catalogReconciliatio
 import type { Rectangle, WebContents } from "electron";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { createProject, createProjectAsync, deleteProject, diagnoseProject, listProjects, readProject, readProjectAsync, recoverProject, saveProject } from "./projects/repository";
+import { createProject, createProjectAsync, deleteProject, diagnoseProject, drainWorkspacePersistenceWrites, listProjects, readProject, readProjectAsync, recoverProject, saveProject } from "./projects/repository";
 import { registerProjectsIpc } from "./projects/projectsIpc";
 import { registerAssetsIpc } from "./assets/assetsIpc";
 import {
@@ -624,6 +624,8 @@ if (hasSingleInstanceLock)
         },
         lowMemoryMode ? 15000 : 3000,
       );
+      registerQuitDrain("workspace-persistence", drainWorkspacePersistenceWrites, { required: true, timeoutMs: 2_500 });
+      registerQuitDrain("workspace-persistence-critical", drainWorkspacePersistenceWrites, { required: true, critical: true, timeoutMs: 400 });
       registerQuitDrain("catalog-reconciliation", startCatalogReconciliation(), { required: false, timeoutMs: 100 });
       app.on("activate", () => revealMainWindow("activate")); // 点 Dock / Finder 再打开：藏着、最小化、没有窗口都叫回
     })

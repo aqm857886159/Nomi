@@ -82,6 +82,7 @@ const readMenu = (page) => page.evaluate(() => {
     return {
       label: label?.textContent?.trim() ?? '',
       description: description?.textContent?.trim() ?? '',
+      boardAnchor: el.getAttribute('data-board') ?? '',
       iconFace: icon?.getAttribute('data-identity-icon-face') ?? null,
       iconW: icon ? Math.round(icon.getBoundingClientRect().width) : 0,
       checked: Boolean(check) && !check.classList.contains('invisible'),
@@ -145,14 +146,18 @@ try {
         const trigger = await readTrigger(page, locale)
         check(`模型菜单打开了 · ${state} · ${tag}`, Boolean(menu) && menu.rows.length > 0, JSON.stringify(menu?.buttons))
         if (!menu) { await context.close(); continue }
-        const described = menu.rows.filter((row) => row.description)
-        const everyIcon = menu.rows.every((row) => row.iconW === 28 && row.iconFace)
+        const isAutoPolicyRow = (row) => row.boardAnchor === 'node.picker-auto-option'
+        const autoRows = menu.rows.filter(isAutoPolicyRow)
+        const brandRows = menu.rows.filter((row) => !isAutoPolicyRow(row))
+        const described = brandRows.filter((row) => row.description)
+        const everyIcon = brandRows.length > 0 && brandRows.every((row) => row.iconW === 28 && row.iconFace)
+        const autoPolicyValid = autoRows.length === 1 && autoRows[0].iconW === 0 && autoRows[0].iconFace === null && Boolean(autoRows[0].description) && autoRows[0].descLines <= 1
         const maxItems = Math.max(...described.map((row) => row.description.split(' · ').length))
 
         if (state === 'mm-a-variants-menu') {
-          const labels = menu.rows.map((row) => row.label)
-          const checked = menu.rows.filter((row) => row.checked)
-          check(`board:ModeBar/model.menu · 每行 28 方块图标 + 名字 + 一句说明（至多 3 项、单行）· ${tag}`, everyIcon && described.length >= menu.rows.length - 2 && maxItems <= 3 && menu.rows.every((row) => row.descLines <= 1), JSON.stringify({ rows: menu.rows.length, described: described.length, maxItems }))
+          const labels = brandRows.map((row) => row.label)
+          const checked = brandRows.filter((row) => row.checked)
+          check(`board:ModeBar/model.menu · 每行 28 方块图标 + 名字 + 一句说明（至多 3 项、单行）· ${tag}`, everyIcon && autoPolicyValid && described.length >= brandRows.length - 2 && maxItems <= 3 && menu.rows.every((row) => row.descLines <= 1), JSON.stringify({ rows: menu.rows.length, brandRows: brandRows.length, autoRows: autoRows.length, described: described.length, maxItems }))
           check(`board:ModeBar/model.menu · 变体各占一行（Seedance 2.0 标准 / Fast / Mini），选中的是节点存着的 Fast · ${tag}`, labels.some((l) => /Seedance 2\.0$/.test(l)) && labels.some((l) => /Fast/.test(l) && /Seedance 2\.0/.test(l)) && labels.some((l) => /Mini/.test(l) && /Seedance 2\.0/.test(l)) && checked.length === 1 && /Fast/.test(checked[0].label), JSON.stringify({ labels, checked: checked.map((row) => row.label) }))
           check(`board:ModeBar/model.menu · 只有一家供应商：没有一行带供应商名 · ${tag}`, menu.rows.every((row) => !/APIMart|Kie/.test(row.trailing)), JSON.stringify(menu.rows.map((row) => row.trailing)))
           check(`board:ModeBar/model.menu · 最后一行「隐藏模型」去设置页 · ${tag}`, menu.buttons.some((b) => b.startsWith(uiText(locale, 'onboardingProviders.modelControls.manageVisibility')) || /^(隐藏模型|Hide models|Hidden models)/.test(b)), JSON.stringify(menu.buttons))
@@ -160,7 +165,7 @@ try {
           const sameFace = checked[0] && trigger && checked[0].iconFace === trigger.iconFace
           check(`board:ModeBar/bar.model.brand-icon · 菜单选中行和底栏用同一张脸（同一张家族表）· ${tag}`, Boolean(sameFace), JSON.stringify({ row: checked[0]?.iconFace, bar: trigger?.iconFace }))
           check(`边界 · 菜单在视口内、行高统一、名字被省略时整行 title 写全 · ${tag}`, menu.inViewport && menu.rows.every((row) => !row.labelClipped || row.title.includes(row.label)) && menu.rows.every((row) => !row.descClipped || row.title.includes(row.description)), JSON.stringify({ inViewport: menu.inViewport }))
-          const longestName = [...menu.rows].sort((a, b) => b.label.length - a.label.length)[0]
+          const longestName = [...brandRows].sort((a, b) => b.label.length - a.label.length)[0]
           const longestDesc = [...described].sort((a, b) => b.description.length - a.description.length)[0]
           await shot(page, `mm-a-variants-menu-${tag}`)
           // 点开「更多」：默认收起的行才露出来；选中行即使在收起名单里也一直显示。
@@ -180,9 +185,9 @@ try {
             await shot(page, `mm-a-variants-menu-expanded-${tag}`)
           }
         } else {
-          const noteRows = menu.rows.filter((row) => row.trailing)
-          const plainRows = menu.rows.filter((row) => !row.trailing)
-          check(`board:ModeBar/model.menu · 两家供应商并存：非默认那家的行带供应商名，默认那家的行不带（一条通用规则）· ${tag}`, noteRows.length > 0 && plainRows.length > 0 && noteRows.every((row) => /Kie/.test(row.trailing)) && plainRows.every((row) => !/APIMart|Kie/.test(row.trailing)), JSON.stringify({ noted: noteRows.map((row) => [row.label, row.trailing]), plain: plainRows.length }))
+          const noteRows = brandRows.filter((row) => row.trailing)
+          const plainRows = brandRows.filter((row) => !row.trailing)
+          check(`board:ModeBar/model.menu · 两家供应商并存：非默认那家的行带供应商名，默认那家的行不带（一条通用规则）· ${tag}`, autoPolicyValid && !autoRows[0]?.trailing && noteRows.length > 0 && plainRows.length > 0 && noteRows.every((row) => /Kie/.test(row.trailing)) && plainRows.every((row) => !/APIMart|Kie/.test(row.trailing)), JSON.stringify({ noted: noteRows.map((row) => [row.label, row.trailing]), plain: plainRows.length }))
           check(`边界 · 带供应商名的行名字仍可读（名字 ≥ 60px、不被附注挤没）· ${tag}`, menu.rows.every((row) => row.labelW >= 60), JSON.stringify(menu.rows.filter((row) => row.labelW < 60).map((row) => [row.label, row.labelW])))
           facts.push({ surface: 'canvas-node-two-vendors', tag, rows: menu.rows.length, noted: noteRows.length })
           await shot(page, `mm-b-two-vendors-${tag}`)
@@ -205,11 +210,13 @@ try {
           const menu = await readMenu(page)
           const ok = Boolean(menu) && menu.rows.length > 0
           const defaultLabel = uiText(locale, 'storyboardEditor.defaultModel')
+          const autoRow = surface.id !== 'storyboard-row' ? menu?.rows.find((row) => row.boardAnchor === 'node.picker-auto-option') : undefined
           const defaultRow = surface.id === 'storyboard-row' ? menu?.rows.find((row) => row.label === defaultLabel) : undefined
-          const modelRows = menu?.rows.filter((row) => row !== defaultRow) ?? []
+          const modelRows = menu?.rows.filter((row) => row !== defaultRow && row !== autoRow) ?? []
           const described = modelRows.filter((row) => row.description)
           const modelIcons = described.length > 0 && described.every((row) => row.iconW === 28 && row.iconFace && row.descLines === 1)
-          check(`同一套 · ${surface.id} 点开模型格：模型说明行有品牌方块图标 · ${tag}`, modelIcons, JSON.stringify(modelRows))
+          const autoRowValid = surface.id === 'storyboard-row' || (Boolean(autoRow) && autoRow.iconW === 0 && autoRow.iconFace === null && Boolean(autoRow.description) && autoRow.descLines <= 1)
+          check(`同一套 · ${surface.id} 点开模型格：模型说明行有品牌方块图标 · ${tag}`, modelIcons && autoRowValid, JSON.stringify({ autoRow, modelRows }))
           if (surface.id === 'storyboard-row') {
             const noDefault = uiText(locale, 'storyboardEditor.defaultModelNone')
             const defaultIconMatches = defaultRow?.description === noDefault
