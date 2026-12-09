@@ -59,7 +59,7 @@ import { hardenedFetch } from "../hardenedFetch";
 import { discoverAndPersistHttpCandidates } from "./httpModelDiscovery";
 import { comfyuiHistoryTransform } from "../catalog/comfyuiLocal";
 import { candidateRevisionId } from "../catalog/stagedVendorIdentity";
-import { ensureComfySourceVendorKey } from "./comfySourceVendor";
+import { planComfySourceVendorKey } from "./comfySourceVendor";
 import { promoteCertifiedComfyCandidate, resolveComfyStagedCandidate } from "../catalog/comfyuiCandidateLifecycle";
 import { buildComfyCertificationFixtureParams } from "../shared/comfyCertificationFixtures";
 import { safeHandoffOrigin } from "./integrationHandoffOrigin";
@@ -343,7 +343,12 @@ export function createRuntimeIntegrationSessionService(
   const certifyComfy = async (session: IntegrationSession, idempotencyKey: string) => {
     const workflow = session.config.workflow;
     if (!workflow) throw new Error("comfy_workflow_missing");
-    const sourceVendorKey = ensureComfySourceVendorKey({ baseUrl: session.config.baseUrl, name: session.config.name });
+    const { sourceVendorKey, baseUrl, needsCreate } = planComfySourceVendorKey(session.config.baseUrl);
+    if (needsCreate) {
+      mutateCatalog((tx) => {
+        tx.upsertVendor({ key: sourceVendorKey, name: session.config.name || "本地 ComfyUI", enabled: false, baseUrlHint: baseUrl, authType: "none" });
+      });
+    }
     const analyzed = await (input.certification || getConnectionCertificationService()).analyzeComfyWorkflow(
       workflow,
       sourceVendorKey,
