@@ -13,6 +13,7 @@ import { DesignModal, WorkbenchButton } from '../../../../../../design'
 import { IconLoader2, IconMoodConfuzed, IconRefresh, IconRun, IconSearch, IconUser, IconX } from '../../../../../../vendor/tablerIcons'
 import { cn } from '../../../../../../utils/cn'
 import { ACTION_LIBRARY, resolveActionAlias, type ActionKind, type ActionLibraryEntry } from '../../model/actionLibrary'
+import { DirectorStoreContext } from '../../DirectorEditorContext'
 import { ActionPreview } from './ActionPreview'
 
 const INITIAL_ACTION = resolveActionAlias('walking')?.id ?? ACTION_LIBRARY[1]?.id ?? ACTION_LIBRARY[0].id
@@ -26,6 +27,12 @@ export function ActionSelectModal({ open, onClose, onPick, title, confirmLabel, 
   const [ready, setReady] = React.useState(false)
   const [resetSignal, setResetSignal] = React.useState(0)
   const onReady = React.useCallback(() => setReady(true), [])
+  const store = React.useContext(DirectorStoreContext)
+  React.useEffect(() => {
+    if (!open || !store) return
+    store.getState().beginPreviewModalPause()
+    return () => store.getState().endPreviewModalPause()
+  }, [open, store])
 
   const entries = React.useMemo(() => {
     const needle = query.trim().toLowerCase()

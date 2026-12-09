@@ -288,10 +288,10 @@ export async function launchDirectorLab({ name, viewport = { width: 1440, height
     page,
     pageErrors,
     shotsDir,
-    async snap(label) {
+    async snap(label, options) {
       shotIndex += 1
       const file = path.join(shotsDir, `${String(shotIndex).padStart(2, '0')}-${label}.png`)
-      await screenshotSettled(page, { path: file })
+      await screenshotSettled(page, { path: file, ...options })
       console.log(`  · shot ${path.relative(repoRoot, file)}`)
     },
     check(label, ok, detail = '') {
@@ -431,10 +431,11 @@ export async function openAssets(lab) {
 }
 
 /** 关资产库抽屉（点卡头 ×）。抽屉从顶栏下拉到视口底、按设计压在左下预览小窗上面（AssetsDrawer 头注释），要点小窗先关它，和用户一样。 */
-export async function closeAssets(lab) {
+export async function closeAssets(lab, options) {
   const { page } = lab
-  await clickOrFail(page.getByTestId('director-assets-close'), '资产库抽屉·×')
-  await expectVisible(page.getByTestId('director-pip'), '关了资产库抽屉，左下预览小窗没回来')
+  const timeout = options?.timeout ?? stationTimeout({ operations: 4 })
+  await clickOrFail(page.getByTestId('director-assets-close'), '资产库抽屉·×', { ...options, timeout })
+  await expectVisible(page.getByTestId('director-pip'), '关了资产库抽屉，左下预览小窗没回来', timeout)
 }
 
 /** 轨道列头「+ 添加轨道 ▾」→ 实体名（加进来自动带一段 4s 空路径片段）。 */

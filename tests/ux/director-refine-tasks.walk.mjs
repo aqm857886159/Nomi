@@ -102,16 +102,34 @@ try {
   console.log(`  · 滚动前左右第一行行顶差 ${scrollBefore ? (scrollBefore.leftRowTop - scrollBefore.rightRowTop).toFixed(1) : '?'} px`)
   await lab.snap('timeline-scrolled')
   await page.mouse.wheel(0, -400)
-  await page.waitForTimeout(200)
+  await page.waitForFunction(() => {
+    const lanes = document.querySelector('[data-testid="director-timeline-lanes"]')
+    for (let node = lanes?.parentElement; node; node = node.parentElement) if (/(auto|scroll)/.test(getComputedStyle(node).overflowY)) return node.scrollTop === 0
+    return false
+  }, null, { timeout: stationTimeout() }).catch(() => {})
   // 在轨道名一列上滚：这一列自己不滚（由片段区带着走），滚轮要交给片段区，两列一起走
   const listBox = await page.getByTestId('director-timeline-tracks').boundingBox()
   await page.mouse.move(listBox.x + 60, listBox.y + 20)
   await page.mouse.wheel(0, 80)
-  await page.waitForTimeout(300)
+  await page.waitForFunction(() => {
+    const lanes = document.querySelector('[data-testid="director-timeline-lanes"]')
+    const list = document.querySelector('[data-testid="director-timeline-tracks"]')
+    const ancestor = (element, test) => {
+      for (let node = element?.parentElement; node; node = node.parentElement) if (test(node)) return node
+      return null
+    }
+    const lanesScroller = ancestor(lanes, (node) => /(auto|scroll)/.test(getComputedStyle(node).overflowY))
+    const listScroller = ancestor(list, (node) => node.scrollHeight > node.clientHeight + 1)
+    return Boolean(lanesScroller && listScroller && lanesScroller.scrollTop > 0 && listScroller.scrollTop === lanesScroller.scrollTop)
+  }, null, { timeout: stationTimeout() }).catch(() => {})
   const listWheel = await timelineGeometry()
   check('③ 在轨道名一列上滚滚轮，两列一起走', Boolean(listWheel) && listWheel.lanesScrollTop > 0 && listWheel.listScrollTop === listWheel.lanesScrollTop, JSON.stringify(listWheel))
   await page.mouse.wheel(0, -400)
-  await page.waitForTimeout(200)
+  await page.waitForFunction(() => {
+    const lanes = document.querySelector('[data-testid="director-timeline-lanes"]')
+    for (let node = lanes?.parentElement; node; node = node.parentElement) if (/(auto|scroll)/.test(getComputedStyle(node).overflowY)) return node.scrollTop === 0
+    return false
+  }, null, { timeout: stationTimeout() }).catch(() => {})
 
   // ── T1：侍卫朝女子挪近 1 米，转身面对她 ──
   await pickRow('T1', '黑衣侍卫')
