@@ -853,14 +853,14 @@ export async function launchNomiApp(rawOptions = {}) {
   app.close = () => closeElectronWithin(app, rawClose, GRACEFUL_CLOSE_BOUND_MS)
   const instanceRegistration = registerWalkProcess(app.process(), { worktree: repoRoot, name, allowUntrackedProcessForTest })
   const foregroundGuard = startMacForegroundGuard({ appPid: app.process()?.pid, foreground: Boolean(foreground) })
-  const close = async () => {
+  const close = async ({ preserveProfile = false } = {}) => {
     try {
       foregroundGuard.sample('before-close')
       await closeNomiApp(app)
     } finally {
       foregroundGuard.stop('after-close')
       instanceRegistration.cleanup()
-      cleanupTempRoot(tempRoot)
+      if (!preserveProfile) cleanupTempRoot(tempRoot)
     }
   }
 
