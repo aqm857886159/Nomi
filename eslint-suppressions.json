@@ -1323,7 +1323,7 @@
   },
   "tests/ux/agent-artifact.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 8
+      "count": 7
     }
   },
   "tests/ux/agent-askback-real-model.walk.mjs": {
@@ -1508,11 +1508,6 @@
   },
   "tests/ux/assisted-onboarding-entry.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/at-mention-edge.walk.mjs": {
-    "no-useless-assignment": {
       "count": 1
     }
   },

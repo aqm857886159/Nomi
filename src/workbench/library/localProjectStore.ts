@@ -10,6 +10,7 @@ import {
   readLocalProjectAsync,
   renameLocalProject as renameProjectRecord,
   saveProjectRecord,
+  type SaveProjectRecordOptions,
 } from '../project/projectRepository'
 import type {
   WorkbenchProjectPayload,
@@ -134,8 +135,9 @@ export async function saveLocalProject(
   projectId: string,
   state: WorkbenchProjectPayload,
   expectedBinding?: ProjectBinding,
+  options?: SaveProjectRecordOptions,
 ): Promise<LocalProjectRecord> {
-  const record = await saveProjectRecord(projectId, state, expectedBinding)
+  const record = await saveProjectRecord(projectId, state, expectedBinding, options)
   publishLocalProjectRecord(record)
   return record
 }

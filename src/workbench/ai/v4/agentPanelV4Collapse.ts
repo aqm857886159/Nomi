@@ -79,8 +79,13 @@ export function collapseV4Flow(
   flow: readonly V4FlowItem[],
   t: Translate,
   timing?: { turns: readonly { turnId: string; createdAt: string; updatedAt: string }[]; liveTurnId?: string; elapsedSeconds: number },
+  live = false,
 ): readonly V4FlowItem[] {
   const out: V4FlowItem[] = []
+  let lastUserIndex = -1
+  for (let i = flow.length - 1; i >= 0; i -= 1) {
+    if (flow[i]!.kind === 'user') { lastUserIndex = i; break }
+  }
   let index = 0
   while (index < flow.length) {
     if (!isWorkItem(flow[index]!)) { out.push(flow[index]!); index += 1; continue }
@@ -91,9 +96,12 @@ export function collapseV4Flow(
     if (!receipts.length) { out.push(...stretch); index = end; continue }
     const last = receipts[receipts.length - 1]!
     const turn = timing?.turns.find(entry => entry.turnId === last.turnId)
+    const inLiveTail = live && index > lastUserIndex
+      && !flow.slice(end).some(item => item.kind === 'assistant' && item.status !== 'streaming')
     const running = turn
       ? timing?.liveTurnId === turn.turnId
-      : receipts.some(receipt => receipt.status === 'input-streaming' || receipt.status === 'input-available')
+      : inLiveTail
+        || receipts.some(receipt => receipt.status === 'input-streaming' || receipt.status === 'input-available')
         || stretch.some(item => item.kind === 'thinking' ? item.streaming === true
           : item.kind === 'assistant' && item.status === 'streaming')
     const work = stretch.filter(item => item.kind !== 'assistant')

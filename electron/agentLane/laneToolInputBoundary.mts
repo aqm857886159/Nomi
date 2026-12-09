@@ -28,6 +28,7 @@ import {
 import type { LaneToolPublicFailure } from '../shared/agentLane/laneToolFailureEnvelope.js';
 import type { LaneToolOwnFailureCode } from '../shared/observability/errorTaxonomy.js';
 import { LANE_REPEATED_FAILURE_BLOCK, type LaneFailureIdentity, type LaneRepeatedFailureTracker } from './laneRepeatedFailure.mjs';
+import { MalformedJsonArgumentError } from '../shared/agentCapabilities/modelArgumentTolerance.js';
 import type { LaneToolFailureEvent } from './laneRuntimePort.js';
 
 /** 被熔断拦下的那一次调用的码（立即结果没有 `details`，码写在正文首行）。 */
@@ -129,6 +130,14 @@ export function createLaneToolInputBoundary(options: Readonly<{
       return { ok: true, args: tool.prepareArguments ? tool.prepareArguments(args) : args };
     } catch (error) {
       if (error instanceof LaneDomainFailure) return { ok: false, failure: error.failure };
+      if (error instanceof MalformedJsonArgumentError) {
+        const base = toolArgumentsRejected(
+          tool.name,
+          [{ path: error.field || '(root)', kind: 'invalid', expected: 'valid JSON' }],
+          exampleOf(tool.name),
+        );
+        return { ok: false, failure: { ...base, message: `${base.message} ${error.detail}` } };
+      }
       throw error;
     }
   }

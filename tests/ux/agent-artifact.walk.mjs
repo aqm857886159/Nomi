@@ -18,14 +18,18 @@
 import { assertMockupContract, clickOrFail, expect, expectAbsent, expectVisible, proveProbe } from './_assert.mjs'
 import artifactIntentContract from '../../docs/design/mockups/contracts/2026-09-06-agent-artifact-node.intent.mjs'
 import { findCanvasBlankPoint } from './_canvasHit.mjs'
+import { canvasAddBar, canvasFitViewButton } from './_shell.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import { laneMessages, readLaneTranscripts } from './agent-lane-observer.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
+  ASSISTANT_MESSAGE,
   CANVAS_PANEL,
   COMPOSER_INPUT,
   COMPOSER_SEND,
   CREATION_PANEL,
   DOCUMENT,
+  PROCESS,
   TOOL_RECEIPT,
   USER_BUBBLE,
   approvePendingIntervention,
@@ -34,6 +38,7 @@ import {
   expandResidentPanel,
   hasToolResult,
   openCanvas,
+  openProcess,
   recorded,
   sendCanvas,
   waitForV4TurnIdle,
@@ -111,7 +116,11 @@ try {
   await sendCanvas(win, ASK)
   await recorded(deliverRequest.received, 'deliver request')
   await recorded(deliverFollowup.received, 'deliver receipt')
-  await waitForV4TurnIdle(win, { panel: CANVAS_PANEL, settledBy: canvas.locator(TOOL_RECEIPT).last() })
+  await waitForV4TurnIdle(win, { panel: CANVAS_PANEL, settledBy: canvas.locator(ASSISTANT_MESSAGE).filter({ hasText: '构图线稿已放到画布上。' }).last() })
+  const svgProcess = canvas.locator(PROCESS).last()
+  await openProcess(svgProcess)
+  await expectVisible(svgProcess.locator(`${TOOL_RECEIPT}[data-status="output-available"]`).last(), 'deliver_artifact 收据可见')
+  await svgProcess.locator('> summary').click()
 
   // ── 断言 · agent-artifact 节点真的上画布（宿主真实落盘建节点）────────────
   // id 由宿主分配，seed 无从预知，只能按 kind 断言。
@@ -144,7 +153,8 @@ try {
   // ── 断言 · 点选 → 浮条（下载 / 固化为参考图，SVG 专属）──────────────────
   await artifactNode.click({ timeout: 10_000 })
   await expectVisible(win.locator('[data-node-floating-toolbar="true"] button', { hasText: '下载' }).first(), '浮条「下载」')
-  await expectVisible(win.locator('[data-node-floating-toolbar="true"] button', { hasText: '固化为参考图' }).first(), '浮条「固化为参考图」（SVG 下游消费入口）')
+  const saveRefLabel = uiText('zh-CN', 'runtime.nodeRegistry.agent-artifact.referenceAction')
+  await expectVisible(win.locator('[data-node-floating-toolbar="true"] button', { hasText: saveRefLabel }).first(), '浮条「存为参考」（SVG 下游消费入口）')
   await walk.snap('02-selected-toolbar-actions')
 
   // ── 幕二 · Agent 对话交付 HTML 讲解卡（会动会交互的产物）────────────────
@@ -184,7 +194,7 @@ try {
   await sendCanvas(win, HTML_ASK)
   await recorded(htmlRequest.received, 'html deliver request')
   await recorded(htmlFollowup.received, 'html deliver receipt')
-  await waitForV4TurnIdle(win, { panel: CANVAS_PANEL, settledBy: canvas.locator(TOOL_RECEIPT).last() })
+  await waitForV4TurnIdle(win, { panel: CANVAS_PANEL, settledBy: canvas.locator(ASSISTANT_MESSAGE).filter({ hasText: '开场节奏讲解卡已放到画布上。' }).last() })
 
   // ⚠️ 这里原先断的是 sandbox 属性字符串 + contentWindow.origin === 'null'。
   // 那两条**对一个被 CSP 拦成空框的 iframe 一样成立**（属性是我们自己写的、opaque origin 是
@@ -272,7 +282,8 @@ const DOC_CALL_2 = `${DOC_CALL}-2`
   await recorded(docsRequest.received, 'docs deliver request')
   await recorded(docsSecond.received, 'table deliver request')
   await recorded(docsFollowup.received, 'docs deliver receipt')
-  await waitForV4TurnIdle(win, { panel: CANVAS_PANEL, settledBy: canvas.locator(TOOL_RECEIPT).last() })
+  await waitForV4TurnIdle(win, { panel: CANVAS_PANEL, settledBy: canvas.locator(ASSISTANT_MESSAGE).filter({ hasText: '备注和草表都放上去了。' }).last() })
+  await clickOrFail(canvasFitViewButton(win), '自适应画布看全所有产物节点')
 
   // Markdown 产物：正文真的读到了文件内容（不是空壳）。
   const mdNode = win.locator('.generation-canvas-v2-node[data-kind="agent-artifact"]:has([data-artifact-file-type="markdown"])').first()
@@ -298,15 +309,16 @@ const DOC_CALL_2 = `${DOC_CALL}-2`
     has: win.locator('img[src*=".svg"]'),
   }).first()
   await svgRefNode.click({ timeout: 10_000 })
-  await expectVisible(win.locator('[data-node-floating-toolbar="true"] button', { hasText: '固化为参考图' }).first(), 'SVG 节点浮条「固化为参考图」')
+  await expectVisible(win.locator('[data-node-floating-toolbar="true"] button', { hasText: saveRefLabel }).first(), 'SVG 节点浮条「存为参考」')
   // 浮条固定定位在节点上沿，若 SVG 节点落在画布视口上缘之外，按钮 y 坐标为负——
   // Playwright 视口判定（含 force）一律拒点。按钮已 expectVisible 证明在 DOM/可交互；
   // dispatchEvent 走 React 合成事件（onClick 真实触发 rasterize 管线），是此刻语义最准的驱动。
-  const rasterizeButton = win.locator('[data-node-floating-toolbar="true"] button', { hasText: '固化为参考图' }).first()
+  const rasterizeButton = win.locator('[data-node-floating-toolbar="true"] button', { hasText: saveRefLabel }).first()
   await rasterizeButton.dispatchEvent('click')
   // rasterizeArtifactToReferenceAsset 真实执行：读 SVG → canvas 栅格化 PNG → importFile 落盘 → asset 节点。
   // asset 节点有 result.type=image（referenceUrl 可读、可被连线）——等它在画布出现。
   const assetRefNode = win.locator('.generation-canvas-v2-node[data-kind="asset"]').first()
+  await clickOrFail(canvasFitViewButton(win), '自适应画布看全固化参考图节点')
   await assetRefNode.waitFor({ timeout: 20_000 })
   const assetImg = assetRefNode.locator('img').first()
   await assetImg.waitFor({ timeout: 15_000 })
@@ -331,35 +343,36 @@ const DOC_CALL_2 = `${DOC_CALL}-2`
     assetBox.x > svgBox.x,
     `参考图生在源产物卡右边（源 x=${Math.round(svgBox.x)}，参考图 x=${Math.round(assetBox.x)}）`,
   ).toBe(true)
-  // 并且没被左侧工具簇吃掉——工具簇是画布左沿的常驻层，落到它下面就等于看不见。
-  // 量法：拿工具簇里的「更多」钮（`data-canvas-add-more`，簇内现成的稳定锚点）的右沿当簇右沿。
-  // 它是簇内最宽的元素之一，误差是几 px 的内边距——而上一版的偏差是**整整一个画布宽**，
-  // 这点误差不影响判定。
-  const railRight = await win.evaluate(() => {
-    const anchor = document.querySelector('[data-canvas-add-more]')
-    return anchor ? anchor.getBoundingClientRect().right : 0
-  })
-  expect(railRight > 0, '量到了左侧工具簇的位置（探针没写死）').toBe(true)
-  expect(assetBox.x >= railRight, `参考图没有落在左侧工具簇底下（簇右沿=${Math.round(railRight)}，参考图 x=${Math.round(assetBox.x)}）`).toBe(true)
+  // 并且没被画布底部工具栏挡住——量真实屏幕矩形，参考图与工具栏零重叠。
+  const toolbarBox = await canvasAddBar(win).first().boundingBox()
+  expect(Boolean(toolbarBox && toolbarBox.width > 0), '量到了画布工具栏的位置（探针没写死）').toBe(true)
+  const overlapsToolbar = Boolean(toolbarBox)
+    && assetBox.x < toolbarBox.x + toolbarBox.width
+    && assetBox.x + assetBox.width > toolbarBox.x
+    && assetBox.y < toolbarBox.y + toolbarBox.height
+    && assetBox.y + assetBox.height > toolbarBox.y
+  expect(overlapsToolbar, `参考图没有被画布工具栏挡住（toolbar=${JSON.stringify(toolbarBox)}，asset=${JSON.stringify(assetBox)}）`).toBe(false)
   await walk.snap('06-rasterized-reference-asset')
   // 磁盘证据：栅格化出的 PNG 文件真实落在项目 assets/imported 下（存在 = canvas 真的画了并落盘）。
   const fs = await import('node:fs')
   const pathMod = await import('node:path')
-  const diskPngs = fs.readdirSync(pathMod.join(projectRoot, 'assets', 'imported')).flatMap((day) =>
-    fs.readdirSync(pathMod.join(projectRoot, 'assets', 'imported', day)).filter((name) => name.endsWith('.png')))
+  const importedRoot = pathMod.join(projectRoot, 'assets', 'imported')
+  const diskPngs = fs.existsSync(importedRoot)
+    ? fs.readdirSync(importedRoot, { recursive: true }).filter((name) => String(name).endsWith('.png'))
+    : []
   expect(diskPngs.length >= 1, '栅格化 PNG 真实落盘到项目 assets/imported').toBe(true)
 
-  // The actual SDK transcript must contain the same three writes that created these assets.
+  // The actual SDK transcript must contain the same four make_artifact writes that created these assets.
   const sessions = readLaneTranscripts(projectRoot)
   expect(sessions, '三次交付属于同一条 lane').toHaveLength(1)
   const messages = laneMessages(sessions[0])
-  const delivered = messages.filter(message => message.role === 'toolResult'
-    && [DELIVER_CALL, HTML_CALL, DOC_CALL].includes(message.toolCallId))
+  const deliveredIds = [DELIVER_CALL, HTML_CALL, DOC_CALL, DOC_CALL_2]
+  const delivered = messages.filter(message => message.role === 'toolResult' && deliveredIds.includes(message.toolCallId))
   expect(delivered.map(message => [message.toolCallId, message.toolName, message.isError]))
-    .toEqual([DELIVER_CALL, HTML_CALL, DOC_CALL].map(id => [id, 'nomi_canvas_write', false]))
+    .toEqual(deliveredIds.map(id => [id, 'make_artifact', false]))
   const calls = messages.filter(message => message.role === 'assistant').flatMap(message => message.content)
-    .filter(part => part.type === 'toolCall' && [DELIVER_CALL, HTML_CALL, DOC_CALL].includes(part.id))
-  expect(calls.flatMap(call => call.arguments.nodes.map(node => node.artifact.content)))
+    .filter(part => part.type === 'toolCall' && deliveredIds.includes(part.id))
+  expect(calls.map(call => call.arguments.content))
     .toEqual([SVG_BODY, HTML_BODY, MD_BODY, TABLE_BODY])
 
   // 面板有对话流痕迹（用户真的在对话里交付，不是旁路注入）。

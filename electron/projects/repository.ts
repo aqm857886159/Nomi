@@ -254,6 +254,7 @@ export function readProject(projectId: string): ProjectRecord | null {
 }
 
 export async function readProjectAsync(projectId: string): Promise<ProjectRecord | null> {
+  await drainWorkspacePersistenceWrites();
   const id = String(projectId || "").trim();
   const workspaceRecord = await readWorkspaceProjectAsync(id, getWorkspaceRepositoryDeps());
   if (workspaceRecord) return workspaceRecord;
