@@ -1,5 +1,6 @@
 import { ANTIGRAVITY_IMAGE_MODEL_KEY, ANTIGRAVITY_VENDOR_KEY } from '../../../electron/shared/antigravity'
 import { builtinVendorKeyOfKey } from '../../../electron/shared/builtinVendorIdentity'
+import { isCandidateVendor, resolvedVendorLineageRoot } from '../../../electron/shared/vendorLineage'
 import { groupAntigravityCatalogModels } from './antigravityCardModel'
 import { getLocalizedKnownVendors, isKnownVendor } from '../../config/knownVendors'
 import { VENDOR_LOGOS } from '../../assets/vendor-logos'
@@ -42,7 +43,7 @@ export function projectOnboardingConnections({ models, vendorMeta, dreaminaStatu
   const otherModels = models.filter((m) =>
     !isKnownVendor(m.vendorKey) &&
     m.vendorKey !== 'dreamina' &&
-    m.vendorKey !== COMFYUI_VENDOR_KEY &&
+    !isComfyuiVendorKey(m.vendorKey) &&
     m.vendorKey !== CODEX_LOCAL_VENDOR_KEY &&
     m.vendorKey !== LOCAL_TEXT_VENDOR_KEY &&
     m.vendorKey !== ANTIGRAVITY_VENDOR_KEY,
@@ -57,10 +58,35 @@ export function projectOnboardingConnections({ models, vendorMeta, dreaminaStatu
     vendorKey !== ANTIGRAVITY_VENDOR_KEY
   ))
 
-  const comfyuiInstances = [...vendorMeta.entries()]
-    .filter(([key]) => isComfyuiVendorKey(key))
-    .sort(([a], [b]) => (a === COMFYUI_VENDOR_KEY ? -1 : b === COMFYUI_VENDOR_KEY ? 1 : a.localeCompare(b)))
-    .map(([key, meta]) => ({ key, meta, models: models.filter((m) => m.vendorKey === key) }))
+  const lineageEntries = [...vendorMeta.entries()].map(([key, meta]) => ({ key, meta: meta.raw }))
+  const comfyuiByRoot = new Map<string, { rootKey: string; rootMeta: OnboardingVendorMeta; modelsByKey: Map<string, ChipModel>; anyEnabled: boolean }>()
+  for (const [key, meta] of vendorMeta.entries()) {
+    if (!isComfyuiVendorKey(key) || isCandidateVendor({ meta: meta.raw })) continue
+    comfyuiByRoot.set(key, {
+      rootKey: key,
+      rootMeta: meta,
+      modelsByKey: new Map(models.filter((m) => m.vendorKey === key).map((m) => [m.modelKey, m])),
+      anyEnabled: meta.enabled,
+    })
+  }
+  for (const [key, meta] of vendorMeta.entries()) {
+    if (!isComfyuiVendorKey(key) || !isCandidateVendor({ meta: meta.raw }) || !meta.enabled) continue
+    const rootKey = resolvedVendorLineageRoot(lineageEntries, key)
+    const entry = comfyuiByRoot.get(rootKey)
+    if (!entry) continue
+    entry.anyEnabled = true
+    for (const model of models) {
+      if (model.vendorKey !== key || !model.enabled) continue
+      entry.modelsByKey.set(model.modelKey, model)
+    }
+  }
+  const comfyuiInstances = [...comfyuiByRoot.values()]
+    .sort((a, b) => (a.rootKey === COMFYUI_VENDOR_KEY ? -1 : b.rootKey === COMFYUI_VENDOR_KEY ? 1 : a.rootKey.localeCompare(b.rootKey)))
+    .map((entry) => ({
+      key: entry.rootKey,
+      meta: { ...entry.rootMeta, enabled: entry.anyEnabled },
+      models: [...entry.modelsByKey.values()],
+    }))
   const comfyuiConnected = comfyuiInstances.filter((i) => i.meta.enabled)
   const comfyuiAvailableList = comfyuiInstances.filter((i) => !i.meta.enabled)
 

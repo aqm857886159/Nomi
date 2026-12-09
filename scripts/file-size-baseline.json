@@ -8,8 +8,8 @@
   "entries": {
     "electron/integrationCertification/integrationSession.ts": {
       "kind": "legacy",
-      "max": 1399,
-      "reason": "Conversational model integration boundary: the session service keeps the state machine, receipt contract, canonical certification and recovery transitions together. It is reviewed as one security boundary and must be split only along a stable ownership seam, not by moving methods into a second writer. (2026-08-29)；1695→1652（2026-09-10 把 workflow 绑定净化与「谁来编译说明卡」的裁决各抽成独立模块）→ 1338（2026-09-15 棘轮锁定：门岗自己报「已瘦身」要求下调，来自 main 的既有瘦身，不是本 PR 改的）→ 1394（2026-09-21 会话容量合同：读盘那一段整体搬进 integrationSessionRecord，服务层只剩一行委托） → 1406（2026-11-24 Q-smell 味道④：锁紧空闲已瘦身基线） → 1399（2026-11-28 SM-3：零松弛按实测收紧）",
+      "max": 1380,
+      "reason": "Conversational model integration boundary: the session service keeps the state machine, receipt contract, canonical certification and recovery transitions together. It is reviewed as one security boundary and must be split only along a stable ownership seam, not by moving methods into a second writer. (2026-08-29)；1695→1652（2026-09-10 把 workflow 绑定净化与「谁来编译说明卡」的裁决各抽成独立模块）→ 1338（2026-09-15 棘轮锁定：门岗自己报「已瘦身」要求下调，来自 main 的既有瘦身，不是本 PR 改的）→ 1394（2026-09-21 会话容量合同：读盘那一段整体搬进 integrationSessionRecord，服务层只剩一行委托） → 1406（2026-11-24 Q-smell 味道④：锁紧空闲已瘦身基线） → 1399（2026-11-28 SM-3：零松弛按实测收紧） → 1380（抽只读 planComfySourceVendorKey，写入留给登记的 owner）",
       "topDeclarations": [
         {
           "name": "IntegrationSessionService",

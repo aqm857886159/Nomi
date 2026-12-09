@@ -863,6 +863,7 @@ export async function launchNomiApp(rawOptions = {}) {
       if (!preserveProfile) cleanupTempRoot(tempRoot)
     }
   }
+  const shutdown = () => close({ preserveProfile: true })
 
   if (preMainInjection) {
     try {
@@ -941,6 +942,7 @@ export async function launchNomiApp(rawOptions = {}) {
     hostConfigDir,
     /** 主进程 stdout+stderr 的尾巴（最多 400 行）。断言红时给调用方看，不必只在启动失败时才有。 */
     mainLogTail: () => logTail.slice(),
+    shutdown,
     close,
   }
 }

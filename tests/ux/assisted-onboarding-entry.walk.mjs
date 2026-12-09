@@ -137,10 +137,11 @@ expect(clip, '② 剪贴板里缺任务提示词').toContain('接进 Nomi')
 expect(clip, '② 剪贴板里缺技能文件的路径').toContain('nomi-add-model/SKILL.md')
 const skillBody = fs.readFileSync(path.join(repoRoot, 'agent-skills/nomi-add-model/SKILL.md'), 'utf8').trim()
 expect(clip, '② 剪贴板里的 SKILL.md 必须是仓库里那一份的**原文**，不是摘要').toContain(skillBody)
-// 正文得真的把工具契约讲清楚，否则助手拿到也不知道怎么调。
-for (const needle of ['nomi_integration', 'begin', 'open_credentials', 'propose', 'confirm', 'start', 'cancel']) {
+// 正文得真的把当前 3 步工具契约讲清楚，否则助手拿到也不知道怎么调。
+for (const needle of ['nomi_read', 'onboarding_kit', 'nomi_model_setup', 'submit_declaration', 'connect_provider', 'set_key', 'nomi_try_model']) {
   expect(clip, `② 技能正文里缺 ${needle}`).toContain(needle)
 }
+expect(clip, '② 技能正文不应残留已退役工具 nomi_integration').not.toContain('nomi_integration')
 
 // ③ 一个 key 形状的东西都不许有。
 expect(clip, '③ 剪贴板里出现了 sk- 开头的串').not.toMatch(/\bsk-[A-Za-z0-9]{6,}/)
@@ -155,7 +156,10 @@ await clickOrFail(card.locator('[data-assisted-onboarding-preview]'), '「看看
 const preview = card.locator('[data-assisted-onboarding-skill-preview]')
 await expectVisible(preview, '展开后要看得到 SKILL.md 原文')
 const previewText = await preview.innerText()
-expect(previewText, '预览里的正文要和复制出去的是同一份').toContain('nomi_integration')
+for (const needle of ['nomi_read', 'nomi_model_setup', 'nomi_try_model']) {
+  expect(previewText, `预览里的正文要和复制出去的是同一份 (${needle})`).toContain(needle)
+}
+expect(previewText, '预览不应残留已退役工具 nomi_integration').not.toContain('nomi_integration')
 await snap(win, 'card-preview-open')
 
 // ── 「其它」宿主：这时才该带上 MCP 配置片段，且里面的 command 是本机现算的 ────────

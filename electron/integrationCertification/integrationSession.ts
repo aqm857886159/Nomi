@@ -59,6 +59,7 @@ import { hardenedFetch } from "../hardenedFetch";
 import { discoverAndPersistHttpCandidates } from "./httpModelDiscovery";
 import { comfyuiHistoryTransform } from "../catalog/comfyuiLocal";
 import { candidateRevisionId } from "../catalog/stagedVendorIdentity";
+import { planComfySourceVendorKey } from "./comfySourceVendor";
 import { promoteCertifiedComfyCandidate, resolveComfyStagedCandidate } from "../catalog/comfyuiCandidateLifecycle";
 import { buildComfyCertificationFixtureParams } from "../shared/comfyCertificationFixtures";
 import { safeHandoffOrigin } from "./integrationHandoffOrigin";
@@ -342,36 +343,10 @@ export function createRuntimeIntegrationSessionService(
   const certifyComfy = async (session: IntegrationSession, idempotencyKey: string) => {
     const workflow = session.config.workflow;
     if (!workflow) throw new Error("comfy_workflow_missing");
-    // The source vendor is selected from the frozen endpoint, never from an
-    // agent-provided arbitrary catalog key. Existing ComfyUI instances are
-    // reused; a new local instance gets a stable prefixed key and disabled
-    // configuration before its candidate is staged.
-    const baseUrl =
-      String(session.config.baseUrl || "")
-        .trim()
-        .replace(/\/+$/, "") || "http://127.0.0.1:8188";
-    const catalog = readCatalog();
-    const existing = catalog.vendors.find(
-      (vendor) => isComfyuiVendor(vendor) && String(vendor.baseUrlHint || "").replace(/\/+$/, "") === baseUrl,
-    );
-    let sourceVendorKey = existing?.key || COMFYUI_VENDOR_KEY;
-    if (
-      !existing &&
-      catalog.vendors.some(
-        (vendor) => vendor.key === sourceVendorKey && String(vendor.baseUrlHint || "").replace(/\/+$/, "") !== baseUrl,
-      )
-    ) {
-      sourceVendorKey = `comfyui-local-${crypto.createHash("sha256").update(baseUrl).digest("hex").slice(0, 10)}`;
-    }
-    if (!existing) {
+    const { sourceVendorKey, baseUrl, needsCreate } = planComfySourceVendorKey(session.config.baseUrl);
+    if (needsCreate) {
       mutateCatalog((tx) => {
-        tx.upsertVendor({
-          key: sourceVendorKey,
-          name: session.config.name || "本地 ComfyUI",
-          enabled: false,
-          baseUrlHint: baseUrl,
-          authType: "none",
-        });
+        tx.upsertVendor({ key: sourceVendorKey, name: session.config.name || "本地 ComfyUI", enabled: false, baseUrlHint: baseUrl, authType: "none" });
       });
     }
     const analyzed = await (input.certification || getConnectionCertificationService()).analyzeComfyWorkflow(

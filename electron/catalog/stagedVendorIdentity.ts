@@ -14,6 +14,7 @@ import {
   type CandidateModelPredecessors,
 } from "../shared/vendorLineage";
 import type { CatalogState, Vendor } from "./types";
+import { vendorLineageClosure } from "./vendorLineageLifecycle";
 
 export {
   ADAPTER_CANDIDATE_MODEL_PREDECESSORS,
@@ -209,7 +210,12 @@ export function planStagedVendorIdentity(input: {
     suffix += 1;
   }
   const supersededVendorKeys = lineage
-    .filter((vendor) => isCandidateVendor(vendor) && vendor.key !== vendorKey && !vendorPublished(input.state, vendor.key))
+    .filter((vendor) =>
+      isCandidateVendor(vendor) &&
+      vendor.key !== vendorKey &&
+      !vendorPublished(input.state, vendor.key) &&
+      ![...vendorLineageClosure(input.state, vendor.key)].some((memberKey) => vendorPublished(input.state, memberKey)),
+    )
     .map((vendor) => vendor.key);
   return {
     vendorKey,

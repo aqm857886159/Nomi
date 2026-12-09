@@ -1,5 +1,7 @@
 // Shared settings → workflow canvas. Input is automated, not physical trackpad hardware.
 import { expect, clickOrFail } from './_assert.mjs'
+import { stationTimeout } from './_station-budget.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import { openModelSettings } from './_shell.mjs'
 
 export async function selectCanvasGesture(win, scheme, snap) {
@@ -9,7 +11,7 @@ export async function selectCanvasGesture(win, scheme, snap) {
   await clickOrFail(option, '选择共享画布手势')
   await expect(option).toHaveAttribute('aria-checked', 'true')
   expect(await win.evaluate(() => localStorage.getItem('nomi.canvasGesture.scheme'))).toBe(scheme)
-  await expect(settings.getByText('生成画布和 ComfyUI 工作流设置共用此滚轮/双指手势。', { exact: false })).toBeVisible()
+  await expect(settings.getByText(uiText('zh-CN', scheme === 'modifier-zoom' ? 'settings.general.canvasGesturePanHint' : 'settings.general.canvasGestureZoomHint'), { exact: false })).toBeVisible()
   if (snap) await snap(`mac-setting-${scheme}`)
   await clickOrFail(settings.locator('[data-settings-tab-id="models"]'), '回到模型设置')
 }
@@ -23,10 +25,16 @@ export async function wheelAt(win, viewport, deltaX, deltaY, point) {
   const frame = await viewport.boundingBox()
   await win.mouse.move(point?.x ?? frame.x + frame.width * 0.65, point?.y ?? frame.y + 60)
   const consumed = win.evaluate(() => new Promise((resolve) => {
-    document.addEventListener('wheel', () => requestAnimationFrame(() => requestAnimationFrame(resolve)), { once: true, capture: true })
+    document.addEventListener('wheel', (event) => {
+      const sample = { dx: event.deltaX, dy: event.deltaY }
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve(sample)))
+    }, { once: true, capture: true })
   }))
   await win.mouse.wheel(deltaX, deltaY)
-  await consumed
+  const sample = await consumed
+  expect(Math.sign(sample.dx)).toBe(Math.sign(deltaX))
+  expect(Math.sign(sample.dy)).toBe(Math.sign(deltaY))
+  return sample
 }
 
 async function openWorkflow(win, name = '视频工作流 · 参数验收') {
@@ -77,8 +85,8 @@ async function checkMainCanvas(win, scheme) {
     throw new Error('主画布没有找到可操作空白区域')
   })
   const initial = await state()
-  await wheelAt(win, stage, 32, -48, point)
-  if (scheme === 'modifier-zoom') expectPan(initial, await state(), 32, -48)
+  const delivered = await wheelAt(win, stage, 32, -48, point)
+  if (scheme === 'modifier-zoom') expectPan(initial, await state(), delivered.dx, delivered.dy)
   else expect((await state()).zoom).toBeGreaterThan(initial.zoom)
   await openModelSettings(win, { label: '回到共享设置' })
 }
@@ -90,14 +98,14 @@ export async function walkWorkflowMacGestures(win, snap, readCatalog) {
   const viewport = page.getByRole('application')
   await clickOrFail(page.getByRole('button', { name: '适应', exact: true }), '定位完整工作流')
   const initial = await viewportState(viewport)
-  await wheelAt(win, viewport, 32, 48)
+  const delivered = await wheelAt(win, viewport, 32, 48)
   const panned = await viewportState(viewport)
   // RED: the previous workflow handler ignores the shared modifier-zoom preference.
-  expectPan(initial, panned, 32, 48)
+  expectPan(initial, panned, delivered.dx, delivered.dy)
   for (const [dx, dy] of [[-12, 0], [0, -20]]) {
     const before = await viewportState(viewport)
-    await wheelAt(win, viewport, dx, dy)
-    expectPan(before, await viewportState(viewport), dx, dy)
+    const stepPan = await wheelAt(win, viewport, dx, dy)
+    expectPan(before, await viewportState(viewport), stepPan.dx, stepPan.dy)
   }
   const fine = await viewportState(viewport)
   await viewport.dispatchEvent('wheel', { deltaX: 0.25, deltaY: -0.75, deltaMode: 0, bubbles: true, cancelable: true })
@@ -105,10 +113,12 @@ export async function walkWorkflowMacGestures(win, snap, readCatalog) {
   expectPan(fine, await viewportState(viewport), 0.25, -0.75)
   const shifted = await viewportState(viewport)
   await win.keyboard.down('Shift')
-  try { await wheelAt(win, viewport, 0, 30) } finally { await win.keyboard.up('Shift') }
-  expectPan(shifted, await viewportState(viewport), 30, 0)
+  let shiftPan
+  try { shiftPan = await wheelAt(win, viewport, 0, 30) } finally { await win.keyboard.up('Shift') }
+  expectPan(shifted, await viewportState(viewport), shiftPan.dy, 0)
   for (const modifier of ['Meta', 'Control']) await expectAnchoredZoom(win, viewport, modifier)
   await snap('mac-01-two-axis-pan')
+  await clickOrFail(page.getByRole('button', { name: '适应', exact: true }), '居中后再点击节点')
   const graph = page.locator('[data-workflow-graph]')
   await clickOrFail(viewport.locator('[data-node-id="3"]'), '平移缩放后节点仍能打开菜单')
   const menu = graph.getByRole('menu')
@@ -127,18 +137,21 @@ export async function walkWorkflowMacGestures(win, snap, readCatalog) {
   await clickOrFail(page.locator('aside button').filter({ hasText: '缩放验收 48 节点' }), '触控板定位多节点工作流')
   await clickOrFail(graph.getByRole('button', { name: '适应', exact: true }), '适应多节点图')
   const beforeLarge = await viewportState(viewport)
-  await wheelAt(win, viewport, -24, 18)
-  expectPan(beforeLarge, await viewportState(viewport), -24, 18)
+  const largePan = await wheelAt(win, viewport, -24, 18)
+  expectPan(beforeLarge, await viewportState(viewport), largePan.dx, largePan.dy)
   const target = viewport.locator('[data-node-id="101"]')
   const targetBox = await target.boundingBox()
   await expectAnchoredZoom(win, viewport, 'Meta', { x: Math.round(targetBox.x + targetBox.width / 2), y: Math.round(targetBox.y + targetBox.height / 2) })
   await clickOrFail(target, '找到第二个尺寸节点')
   await clickOrFail(menu.getByRole('menuitemcheckbox').filter({ hasText: 'height' }), '暴露要调整的高度字段')
   await clickOrFail(page.locator('[data-workflow-save]'), '保存触控板定位后的修改')
-  await expect.poll(() => readCatalog().models.find((model) => model.modelKey === 'comfy-zoom-48')?.meta?.comfyWorkflowImport?.binding?.params?.some((param) => param.nodeId === '101' && param.inputKey === 'height')).toBe(true)
+  await expect(win.getByRole('dialog').getByRole('heading', { name: uiText('zh-CN', 'modelSetup.integrationSelfCheckTitle'), exact: true })).toBeVisible()
+  await clickOrFail(win.getByRole('dialog').getByRole('button', { name: uiText('zh-CN', 'modelSetup.integrationSelfCheckTitle'), exact: true }), '完成触控板修改后的真实验证')
+  await expect.poll(() => readCatalog().models.some((model) => model.modelKey === 'comfy-zoom-48' && model.enabled && model.meta?.comfyWorkflowImport?.binding?.params?.some((param) => param.nodeId === '101' && param.inputKey === 'height')), { timeout: stationTimeout({ operations: 4 }) }).toBe(true)
   await snap('mac-02-saved-field-dark')
 
-  await clickOrFail(page.locator('aside button').filter({ hasText: '缩放验收 80 节点' }), '触控板用户在大图列表找节点')
+  await clickOrFail(win.locator('[data-model-home-connection="comfyui-local"]'), '自检后重新打开 ComfyUI')
+  await clickOrFail(win.getByRole('button', { name: '打开「缩放验收 80 节点」的工作流设置', exact: true }), '触控板用户在大图列表找节点')
   await expect(graph).toHaveAttribute('data-workflow-graph', 'list')
   const list = graph.locator(':scope > div').first()
   await wheelAt(win, list, 0, 320)
@@ -147,8 +160,8 @@ export async function walkWorkflowMacGestures(win, snap, readCatalog) {
     await clickOrFail(graph.getByRole('button', { name: '节点图', exact: true }), '触控板切回图')
     await clickOrFail(graph.getByRole('button', { name: '适应', exact: true }), '适应大图')
     const remounted = await viewportState(viewport)
-    await wheelAt(win, viewport, 18, 24)
-    expectPan(remounted, await viewportState(viewport), 18, 24)
+    const remountPan = await wheelAt(win, viewport, 18, 24)
+    expectPan(remounted, await viewportState(viewport), remountPan.dx, remountPan.dy)
     await clickOrFail(graph.getByRole('button', { name: '节点列表', exact: true }), '回到节点列表')
   }
   await clickOrFail(page.getByRole('button', { name: '返回设置', exact: true }), '检查主画布共用偏好')
@@ -164,8 +177,8 @@ export async function walkWorkflowMacGestures(win, snap, readCatalog) {
   await selectCanvasGesture(win, 'modifier-zoom')
   await openWorkflow(win)
   const switched = await viewportState(viewport)
-  await wheelAt(win, viewport, 10, 15)
-  expectPan(switched, await viewportState(viewport), 10, 15)
+  const switchPan = await wheelAt(win, viewport, 10, 15)
+  expectPan(switched, await viewportState(viewport), switchPan.dx, switchPan.dy)
   await clickOrFail(page.getByRole('button', { name: '返回设置', exact: true }), '回到设置继续反馈验收')
   console.log('PASS: Mac gesture event matrix: shared real settings, two-axis/horizontal/vertical/fractional/Shift pan, Meta/Ctrl anchored zoom, page/menu isolation, saved field, 48/80 nodes, remount, live mode changes on BOTH canvases. Automated events, not physical trackpad validation.')
 }
@@ -181,8 +194,8 @@ export async function verifySavedMacGestures(win, snap) {
   const viewport = page.getByRole('application')
   await clickOrFail(page.getByRole('button', { name: '适应', exact: true }), '浅色模式定位节点')
   const before = await viewportState(viewport)
-  await wheelAt(win, viewport, 16, -20)
-  expectPan(before, await viewportState(viewport), 16, -20)
+  const coldPan = await wheelAt(win, viewport, 16, -20)
+  expectPan(before, await viewportState(viewport), coldPan.dx, coldPan.dy)
   const target = viewport.locator('[data-node-id="101"]')
   const box = await target.boundingBox()
   await expectAnchoredZoom(win, viewport, 'Meta', { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) })

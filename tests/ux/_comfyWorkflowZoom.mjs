@@ -1,5 +1,7 @@
 // Called by the real production Electron feedback walk; no React/store test bridge.
 import { expect, clickOrFail } from './_assert.mjs'
+import { stationTimeout } from './_station-budget.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import { openModelSettings } from './_shell.mjs'
 
 export function zoomWorkflowFixtures(graph, binding, buildImportedWorkflow, buildMapping) {
@@ -155,11 +157,14 @@ export async function walkWorkflowZoom(win, snap, readCatalog) {
   await clickOrFail(viewport.locator('[data-node-id="100"]'), '找到需要暴露的尺寸节点')
   await clickOrFail(menu.getByRole('menuitemcheckbox').filter({ hasText: 'height' }), '暴露高度字段')
   await clickOrFail(page.locator('[data-workflow-save]'), '保存工作流配置')
-  await expect.poll(() => readCatalog().models.find((model) => model.modelKey === 'comfy-zoom-48')?.meta?.comfyWorkflowImport?.binding?.params?.some((param) => param.nodeId === '100' && param.inputKey === 'height')).toBe(true)
+  await expect(win.getByRole('dialog').getByRole('heading', { name: uiText('zh-CN', 'modelSetup.integrationSelfCheckTitle'), exact: true })).toBeVisible()
+  await clickOrFail(win.getByRole('dialog').getByRole('button', { name: uiText('zh-CN', 'modelSetup.integrationSelfCheckTitle'), exact: true }), '完成工作流修改后的真实验证')
+  await expect.poll(() => readCatalog().models.some((model) => model.modelKey === 'comfy-zoom-48' && model.enabled && model.meta?.comfyWorkflowImport?.binding?.params?.some((param) => param.nodeId === '100' && param.inputKey === 'height')), { timeout: stationTimeout({ operations: 4 }) }).toBe(true)
   await snap('zoom-02-many-nodes-dark')
 
   // >60 nodes starts in list view; scrolling must remain native and listener must attach on return.
-  await clickOrFail(aside.getByRole('button').filter({ hasText: '缩放验收 80 节点' }), '大图先看完整列表')
+  await clickOrFail(win.locator('[data-model-home-connection="comfyui-local"]'), '自检完成后重新打开 ComfyUI')
+  await clickOrFail(win.getByRole('button', { name: '打开「缩放验收 80 节点」的工作流设置', exact: true }), '大图先看完整列表')
   await expect(graph).toHaveAttribute('data-workflow-graph', 'list')
   const list = graph.locator(':scope > div').first()
   const listBox = await list.boundingBox()
