@@ -305,10 +305,16 @@ export async function readLocalProjectAsync(projectId: string): Promise<Workbenc
  * （renameLocalProject），自动保存等内容写口拿「打开那一刻的旧名」写回去会把别的路径改的名字盖掉。
  * 名字沿用盘上现有的；桌面端连 name 字段都不发，让主进程在清单锁内取盘上现值。
  */
+export type SaveProjectRecordOptions = {
+  /** Pre-known previous record (e.g. unload flush): skips async pre-read so IPC save dispatches synchronously. */
+  previousRecord?: WorkbenchProjectRecordV1 | null
+}
+
 export async function saveProjectRecord(
   projectId: string,
   state: WorkbenchProjectPayload,
   expectedBinding?: ProjectBinding,
+  options?: SaveProjectRecordOptions,
 ): Promise<WorkbenchProjectRecordV1> {
   const id = String(projectId || '').trim()
   if (!id) throw new Error('projectId is required')
@@ -317,8 +323,11 @@ export async function saveProjectRecord(
   // 自动保存每 700ms 走一次：只要旧记录的摘要字段（名称 / 创建时间 / 版本号 / 封面风格）。2026-09-25 画布跟手实测：
   // 原来同步 IPC 读回整份项目、再用完整 schema 校验一遍只为取 revision，每次在界面线程上卡 41–154ms。
   // 改为异步读（界面不等主进程读盘），版本号由 normalizeSummary 直接取。
-  const existingRecord = desktop ? null : readJson(projectRecordKey(id))
-  const existingRaw = desktop ? await (desktop.projects.readAsync ? desktop.projects.readAsync(id) : desktop.projects.read(id)) : existingRecord
+  const hasPreviousHint = options?.previousRecord !== undefined
+  const existingRecord = hasPreviousHint ? options.previousRecord : (desktop ? null : readJson(projectRecordKey(id)))
+  const existingRaw = hasPreviousHint
+    ? options.previousRecord
+    : (desktop ? await (desktop.projects.readAsync ? desktop.projects.readAsync(id) : desktop.projects.read(id)) : existingRecord)
   const existing = desktop
     ? normalizeSummary(existingRaw)
     : readMergedProjectSummaries().find((item) => item.id === id)
@@ -346,10 +355,11 @@ export async function saveProjectRecord(
     payload,
   }
   assertWorkbenchProjectMediaUrlsPersistable(record)
+  const needsQuarantineStash = Boolean(unstashedByProject.get(id)?.length || normalized.quarantined.length)
   if (desktop) {
     const { name: _ownedByRename, ...contentRecord } = record
     // 顺序：先把被隔离的项另存好，再覆盖项目文件。另存不成就抛（保存失败、盘上不动），那一项不会三处同时消失。
-    await stashQuarantineBeforeWrite(id, normalized.quarantined)
+    if (needsQuarantineStash) await stashQuarantineBeforeWrite(id, normalized.quarantined)
     const saved = unwrapIpcResult(await desktop.projects.save(id, { ...contentRecord, ...(expectedBinding ? { expectedBinding } : {}) }), 'nomi:projects:save-async') as WorkbenchProjectRecordV1
     rememberQuarantine(saved, normalized.quarantined)
     return saved

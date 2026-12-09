@@ -113,9 +113,9 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
       baseline: opened,
       isHydrating: input.isHydrating,
       canPersist: () => (!opened || baseline === opened) && input.canPersist(),
-      saveProject: async (_projectId, payload) => {
+      saveProject: async (_projectId, payload, saveOptions) => {
         // 只写内容。名字不是自动保存的字段：input.project 是「打开那一刻」的快照，名字可能早被别的路径改过。
-        const localSaved = await saveLocalProject(input.project.id, payload)
+        const localSaved = await saveLocalProject(input.project.id, payload, undefined, saveOptions)
         if (input.canPersist()) writeLastActiveProjectId(localSaved.id)
         return localSaved
       },

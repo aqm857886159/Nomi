@@ -186,4 +186,63 @@ describe('TaskCenterPanel Option 2A redesign', () => {
       await cleanup()
     }
   })
+
+  it('orders attention tasks before running production runs (D1-A)', async () => {
+    const now = Date.now()
+    const deer = { ...createGenerationNode({ id: 'deer', kind: 'image', title: '小鹿' }), status: 'recoverable' as const }
+    const doneShot = {
+      ...createGenerationNode({ id: 'shop', kind: 'image', title: '相机店内景' }),
+      status: 'success' as const,
+      result: { id: 'res-shop', type: 'image' as const, url: 'https://fixture.invalid/shop.png', createdAt: now },
+    }
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [deer, doneShot], edges: [], groups: [], selectedNodeIds: [] })
+    useGenerationQueueStore.setState({
+      batches: {
+        b1: { id: 'b1', projectId: 'proj-1', createdAt: now, total: 1, cancelRequested: false, paused: false, consecutiveFailures: 1 },
+        b2: { id: 'b2', projectId: 'proj-1', createdAt: now, total: 1, cancelRequested: false, paused: false, consecutiveFailures: 0 },
+      },
+      entries: [
+        { id: 'b1:deer', batchId: 'b1', nodeId: 'deer', waveIndex: 0, state: 'error', enqueuedAt: now, startedAt: now, endedAt: now },
+        { id: 'b2:shop', batchId: 'b2', nodeId: 'shop', waveIndex: 0, state: 'success', enqueuedAt: now, startedAt: now, endedAt: now },
+      ],
+    })
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    await act(async () => {
+      root.render(
+        <MantineProvider env="test">
+          <TaskCenterPanel
+            projectId="proj-1"
+            opened
+            onClose={vi.fn()}
+            productionRuns={[{
+              runId: 'run-stale',
+              projectId: 'proj-1',
+              status: 'running',
+              activeStage: 'generate',
+              stageOrder: ['generate'],
+              stages: [],
+              jobs: [],
+              playbook: { id: 'pb-1', name: 'Story' },
+              authoring: { title: '制作任务' },
+              executionMode: 'committed',
+              budget: { authorized: 3, reserved: 2, actual: 1, currency: 'credits' },
+              createdAt: new Date(now).toISOString(),
+              updatedAt: new Date(now).toISOString(),
+            } as never]}
+            exportJobs={[]}
+          />
+        </MantineProvider>,
+      )
+    })
+    try {
+      const panel = document.querySelector<HTMLElement>('[data-nomi-right-panel="tasks"]')!
+      const sections = [...panel.querySelectorAll('[data-task-section]')].map((el) => el.getAttribute('data-task-section'))
+      expect(sections).toEqual(['attention', 'running', 'done'])
+    } finally {
+      await act(async () => { root.unmount() })
+      host.remove()
+    }
+  })
 })

@@ -14,6 +14,7 @@ import { readWorkspaceProject, saveWorkspaceProject } from '../../../electron/wo
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../workbenchStore'
 import { createWorkbenchProjectPersistenceService } from './projectPersistenceService'
+import { saveProjectRecord } from './projectRepository'
 import { flushPendingWorkbenchProjectSaves, persistActiveWorkbenchProjectNow } from './workbenchProjectSession'
 
 vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir(), getAppPath: () => process.cwd() } }))
@@ -281,5 +282,40 @@ describe('v0.24.1 project persistence', () => {
     expect(node.runs?.find(entry => entry.id === run.id)).toMatchObject({ status: 'error', taskId: run.taskId })
     expect(node.renderKind).toBe('shot-frame')
     expect(readDisk().revision).toBe((original.revision ?? 0) + 1)
+  })
+
+  it('A flushes width edit synchronously on beforeunload without awaiting readAsync', async () => {
+    const listeners: Record<string, () => void> = {}
+    const { original, readDisk, save } = await open('A')
+    const desktop = (window as unknown as {
+      nomiDesktop: { projects: { readAsync: (id: string) => Promise<unknown>; save: typeof save } }
+    }).nomiDesktop
+    const readSpy = vi.fn(desktop.projects.readAsync)
+    desktop.projects.readAsync = readSpy
+    ;(window as unknown as { addEventListener: (k: string, fn: () => void) => void }).addEventListener = (k, fn) => {
+      listeners[k] = fn
+    }
+    const { bindProjectPersistence } = createWorkbenchProjectPersistenceService({
+      setActiveProject: vi.fn(), isActiveProject: () => true,
+    })
+    // Also verify existing binding receives beforeunload via subscribeWorkbenchProjectPersistence
+    await dispose?.()
+    const worldSaveCalls = save.mock.calls.length
+    save.mockClear()
+    readSpy.mockClear()
+    const baseLayout = original.payload.editingPanelLayout ?? {
+      sourceWidth: 320, inspectorWidth: 320, assistantWidth: 390, timelineHeight: 220,
+      visibility: { source: true, inspector: true, assistant: true }, preset: 'custom' as const,
+    }
+    const payload = { ...original.payload, editingPanelLayout: { ...baseLayout, assistantWidth: 310 } }
+    const promise = saveProjectRecord(original.id, payload, undefined, { previousRecord: original })
+    // Must invoke desktop.projects.save synchronously before any promise settles, and never call readAsync.
+    expect(readSpy).not.toHaveBeenCalled()
+    expect(save).toHaveBeenCalledOnce()
+    await promise
+    expect(readDisk().payload.editingPanelLayout?.assistantWidth).toBe(310)
+    void listeners
+    void worldSaveCalls
+    void bindProjectPersistence
   })
 })

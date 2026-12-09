@@ -74,3 +74,14 @@ export function createDesktopLaneTasks(projectId: string, refresh: () => void) {
     dispose: () => { unsubscribe(); facts.clear() },
   }
 }
+
+export function extractCreatedTaskRunId(result: unknown): string | undefined {
+  if (!result || typeof result !== 'object') return undefined
+  const value = result as Record<string, unknown>
+  if (typeof value.runId === 'string' && value.runId) return value.runId
+  if (typeof value.operationId === 'string' && value.operationId) return value.operationId
+  const nestedOp = value.operation && typeof value.operation === 'object'
+    ? (value.operation as Record<string, unknown>).operationId
+    : undefined
+  return typeof nestedOp === 'string' && nestedOp ? nestedOp : undefined
+}

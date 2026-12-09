@@ -87,16 +87,19 @@ test('zh-CN and en home, features and quickstart pages load their intended fonts
 test('the film slot only offers the promo film and loop once those files exist', () => {
   for (const locale of ['zh-CN', 'en']) {
     const missing = renderHomepage(locale, { ...runtimeFacts, siteFileExists: () => false })
-    assert.ok(!missing.includes('<a class="film-play"') && !missing.includes('<video class="film-loop"'), `${locale}: nothing but the poster while the films are missing`)
+    assert.ok(!missing.includes('<a class="film-play"') && !missing.includes('<video class="film-loop"') && !missing.includes('VideoObject'), `${locale}: nothing but the poster while the films are missing`)
     assert.ok(missing.includes(`<div class="film-frame" data-film-frame><img src="${homeShot('poster', locale).src}"`), `${locale}: the poster is always there`)
 
     const present = renderHomepage(locale, { ...runtimeFacts, siteFileExists: () => true })
     const loop = tagAttributes(present, 'video').find((video) => video.class === 'film-loop')
-    assert.equal(loop?.src, shared.promoLoop, `${locale}: the shared muted loop appears once it exists`)
+    assert.equal(loop?.src, shared.promoLoop[locale], `${locale}: the localized muted loop appears once it exists`)
     assert.equal(loop?.preload, 'none', `${locale}: the loop waits for the page to finish loading`)
     assert.match(present.match(/<video class="film-loop"[^>]*>/)[0], /\smuted\s+loop\s+playsinline\s/, `${locale}: the loop is muted, loops and plays inline`)
     const film = shared.promoFilm[locale]
     const play = tagAttributes(present, 'a').find((link) => link.class === 'film-play')
     assert.equal(play?.href, film, `${locale}: the play control links this locale’s film (without JS it is a plain link)`)
+    const direct = tagAttributes(present, 'a').find((link) => link.class === 'film-direct')
+    assert.equal(direct?.href, film, `${locale}: the direct film link points to this locale’s 90s MP4`)
+    assert.ok(present.includes('"@type":"VideoObject"') && present.includes('"duration":"PT1M30S"'), `${locale}: homepage structured data includes VideoObject with PT1M30S duration`)
   }
 })
