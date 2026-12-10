@@ -14,7 +14,7 @@ bestFor:
 notFor:
   - No confirmed Artificial Analysis AA-Video v2.1 or VBench entry as of 2026-12-10—do not mix Higgsfield Arena Elo across separate leaderboards
   - Long 30–45 s prompts without explicit 0-8s time ranges or "One continuous shot, no cuts" can trigger surprise cuts or burned-in subtitles
-  - Nomi’s built-in channel wires Text, First Frame, First/Last Frame, and Omni-Reference (video edit/extend is not wired yet; frame mode excludes Omni-Ref)
+  - Nomi wires all six modes (Text, First Frame, First/Last Frame, Omni-Reference, Video Edit, Video Extend) plus return_last_frame; edit and extend lock aspect_ratio to adaptive, extend omits reference audio, and fixed integer seed is unsupported upstream
 evaluation:
   - source: Higgsfield Video Arena (Stealth "Black Falcon")
     url: https://higgsfield.ai
@@ -90,5 +90,5 @@ sources:
 ## Known limits
 
 - Close-up finger and hand object interactions can occasionally deform transiently.
-- Nomi’s built-in node does not wire video extension/region editing (`duration: -1`) yet, and First/Last Frame mode cannot be mixed with Omni-Reference pools.
+- Nomi wires Text, First Frame, First/Last Frame, Omni-Reference, Video Edit (`edit`, locked to `adaptive` without fixed duration), and Video Extend (`extend`, locked to `adaptive` with no reference audio) plus `return_last_frame`; frame modes cannot be mixed with Omni-Reference, and fixed integer `seed` values are unsupported upstream.
 - Output tops out at `1080P` (use Kling 3.0 or Seedance 2.5 when native 4K is required).

@@ -13,7 +13,7 @@ bestFor:
   - Rapid 1K draft exploration followed by 4K or 8K final renders inside Nomi
 notFor:
   - Reference images larger than 10MB in edit mode (use the standard nano-banana-3 route for up to 20MB per file)
-  - Nomi’s built-in picker does not expose standalone API task, mask_url, or SVG layering switches
+  - Nomi wires Ext’s aspect_ratio, 1K–8K tiers, 14 refs, dedicated batch upscale mode (2K/4K/8K), background/output_format, thinking_level, edit-mode media_resolution, and web/image search; svg_layering is not wired yet, and Ext docs do not support n (>1) or mask_url
   - Not suitable for video or looping GIF generation
 evaluation:
   - source: Artificial Analysis AA-Image-T2I v2.1 (Nano Banana 3 base model)
@@ -35,8 +35,8 @@ cases:
 faqs:
   - q: Does Nano Banana 3 Ext produce different image quality than Nano Banana 3?
     a: Output quality comes from the same Nano Banana 3 generation architecture with identical 1K–8K resolutions and 14 reference slots. They differ in API payload field (aspect_ratio vs size), provider settlement mode, and Ext’s 10MB per-image edit cap.
-  - q: Can I pass 8K upscaling or SVG flags directly in Nomi for Ext?
-    a: Simply choose 8K in Nomi’s resolution selector. Separate API task flags such as svg_layering and mask_url are not exposed as standalone controls in Nomi’s built-in image card.
+  - q: Does Nano Banana 3 Ext support batch upscaling or masks in Nomi?
+    a: Yes for batch upscaling—Nomi exposes the dedicated promptless upscale mode (2K, 4K, or 8K across 1–14 input images). Ext’s upstream endpoint does not support mask_url or batch count n (>1), and svg_layering is not wired in Nomi yet.
 relatedModels:
   - nano-banana-3
   - gpt-image-2-6-flare
@@ -75,5 +75,5 @@ Keep the product proportions, camera angle, and soft side-lighting identical to 
 ## Known limits
 
 - Edit reference files are capped at 10MB each on Ext (use `nano-banana-3` if you need up to 20MB per image).
-- Standalone API task parameters (`mask_url`, `layer_decomposition`, `svg_layering`) are not wired as separate UI toggles inside Nomi.
+- Nomi exposes `aspect_ratio`, `1K–8K`, dedicated promptless `upscale` mode (`2K`/`4K`/`8K`), `background`/`output_format`, `thinking_level`, edit-mode `media_resolution`, and search flags; `svg_layering` is not wired yet, and Ext’s API spec does not support `mask_url` or batch `n` (>1).
 - Outputs still raster images only (no video or GIF animation).

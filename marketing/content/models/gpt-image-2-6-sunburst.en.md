@@ -13,7 +13,7 @@ bestFor:
   - Final production deliverables where lighting physics, shadows, and label legibility cannot slip
 notFor:
   - High-volume rough brainstorming where Flare or Nano Banana 3 delivers faster and cheaper exploration
-  - Nomi’s built-in picker exposes 1K–4K raster generation, quality tiers, and alpha background (native GIF, SVG, and markup_url toggles are not exposed yet)
+  - Nomi exposes 1K–4K raster output, quality tiers, complexity (low/medium/high), batch n (1–4), output_format (png/jpeg/webp), background, moderation, nsfw_check, and headless mask_url/markup_url (mutually exclusive); GIF, SVG, output_compression, and safety_identifier are not wired yet
   - Not for 8K upscaling (pick Nano Banana 3 for 8K)
 evaluation:
   - source: Artificial Analysis AA-Image-T2I v2.1
@@ -85,5 +85,5 @@ Luxury minimalist studio hero shot of an amber glass perfume flacon on fluted da
 ## Known limits
 
 - `xhigh` and `max` tiers render slower and cost noticeably more per image than Flare or Nano Banana 3.
-- Nomi’s built-in picker does not wire raw API `complexity`, `markup_url`, GIF, or SVG flags yet.
+- Nomi exposes `complexity` (`low`/`medium`/`high`), `n` (`1–4`), `output_format` (`png`/`jpeg`/`webp`, restricted to `png`/`webp` when `background` is `transparent`), `moderation`, `nsfw_check`, and mutually exclusive headless `mask_url`/`markup_url`; `gif`/`svg`, `output_compression`, and `safety_identifier` are not wired yet.
 - Caps at `4K` output (use Nano Banana 3 for `8K` upscaling).

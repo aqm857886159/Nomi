@@ -13,7 +13,7 @@ bestFor:
   - 通过提示词要求孤立透明底的电商产品抠图、贴纸与 UI 图标
 notFor:
   - 不用于视频或循环 GIF 动图生成（视频请选 Veo 3.1 / Seedance 2.5）
-  - Nomi 内置通道当前只开放比例与 1K–8K 清晰度选项，独立 API 的多图层拆解与矢量 SVG 导出尚未做成单独参数开关
+  - Nomi 内置通道已开放独立放大模式（upscale，2K/4K/8K）、1–4 张出图、思考深度、背景/PNG/JPEG、联网/图像检索与无头 mask_url；图层拆解（layer_decomposition）与矢量 SVG 输出暂未接入面板
   - 提示词里不要写 checkerboard 或“灰白格子”等字样，否则模型会画出真实棋盘格而非透明效果
 evaluation:
   - source: Artificial Analysis AA-Image-T2I v2.1
@@ -50,7 +50,7 @@ faqs:
   - q: 可以直接锁死品牌标准色吗？
     a: "可以。直接在提示词中写出精确的 #RRGGBB 十六进制色号和字体名称，模型会严格对齐品牌色板与排版结构。"
   - q: 在 Nomi 里能用 Nano Banana 3 的 8K 和图层拆分吗？
-    a: Nomi 的内置节点已直接开放 1K / 2K / 4K / 8K 四档清晰度、14 档比例和 14 张参考图；独立开发者接口里的 SVG 矢量分层与图层拆分参数目前尚未单独做成内置 UI 控件。
+    a: Nomi 的内置节点已开放 1K / 2K / 4K / 8K 清晰度、14 档比例、14 张参考图、独立放大模式（upscale）、1–4 张出图（8K 或开启搜索时限制为 1 张）、思考深度、背景（transparent/opaque/auto）、PNG/JPEG 格式、联网/图像检索与无头 mask_url 遮罩；官方接口里的图层拆解（layer_decomposition）与矢量 SVG 输出暂未在面板中开放。
 relatedModels:
   - nano-banana-3-ext
   - gpt-image-2-6-sunburst
@@ -92,5 +92,5 @@ Decompose this product studio scene visually and keep the product geometry, cera
 ## 已知限制
 
 - 不生成视频或循环 GIF 动图。
-- Nomi 内置通道当前仅暴露比例与 1K–8K 清晰度及 14 张参考图，官方 API 中的独立图层拆解（3–6 层）与 SVG 矢量输出开关暂未单独接入内置节点面板。
-- 官方文档限制 8K 输出仅支持单张生成（Nomi 每次出图固定一张），官方通道输入参考图单张不超过 20MB、总计不超过 64MB。
+- Nomi 内置节点已覆盖比例、1K–8K、独立 `upscale` 放大模式（`2K`/`4K`/`8K`）、1–4 张出图、思考深度、参考图精度（改图）、背景/格式（`png`/`jpeg`）、联网/图像检索与无头 `mask_url`；官方 API 中的 `layer_decomposition` 图层拆解与 `svg` 矢量输出暂未接入内置面板。
+- 官方文档限制 8K 输出或开启联网/图像搜索时单次仅支持生成 1 张（非 8K 且未开搜索时支持 `1–4` 张），官方通道输入参考图单张不超过 20MB、总计不超过 64MB。

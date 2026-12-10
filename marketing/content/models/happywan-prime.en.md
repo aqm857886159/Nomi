@@ -54,7 +54,7 @@ sources:
 ## What’s new
 
 - **Accelerated HappyWan tier**: Retains the full 45-second single-pass duration, 30+ language audio sync, and 70 multimodal reference limits while reducing queue turnaround.
-- **Full mode coverage in Nomi**: Supports Text-to-Video, First Frame, First/Last Frame, and Omni-Reference (`50 images + 10 videos + 10 audio`).
+- **Full six-mode coverage in Nomi**: Supports Text-to-Video, First Frame, First/Last Frame, Omni-Reference (`50 images + 10 videos + 10 audio`), Video Edit (`edit`), and Video Extend (`extend`), plus `return_last_frame` and `nsfw_check`.
 - **480P to 1080P flexibility**: Ideal for rapid low-resolution pre-vis before scaling winning prompts up to 1080P.
 
 ## What it’s good for
@@ -76,5 +76,5 @@ sources:
 ## Known limits
 
 - Caps at `1080P` (no native 4K).
-- Frame-anchored modes (`first_frame` / `last_frame`) are mutually exclusive with Omni-Reference mode, and video extension/region editing is not wired in Nomi yet.
+- Frame-anchored modes (`first_frame` / `last_frame`) are mutually exclusive with Omni-Reference; `edit` and `extend` force `aspect_ratio: adaptive` (`extend` forbids `audio_urls`), and fixed integer `seed` values are unsupported upstream.
 - Accelerated inference carries Prime tier provider rates compared with the standard queue.

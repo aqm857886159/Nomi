@@ -13,7 +13,7 @@ bestFor:
   - 对阴影、透明通道边界与材质光学质感要求极高的最终商用出图
 notFor:
   - 预算或延迟敏感的大量早期草稿（建议先用 Flare 或 Nano Banana 3 试构图，定稿再切 Sunburst）
-  - Nomi 内置面板仅开放位图 1K–4K、质量档与透明背景控制，暂未接独立 GIF/SVG 输出或遮罩 URL 控件
+  - Nomi 已开放 1K–4K 位图、quality、complexity 规划复杂度、n (1–4)、output_format (png/jpeg/webp)、background、moderation、nsfw_check 与无头 mask_url/markup_url（互斥）；暂未开放 GIF 动图、SVG 矢量、output_compression 与 safety_identifier
   - 不支持 8K 分辨率放大（8K 请选 Nano Banana 3）
 evaluation:
   - source: Artificial Analysis AA-Image-T2I v2.1
@@ -85,5 +85,5 @@ Luxury minimalist studio hero shot of an amber glass perfume flacon on fluted da
 ## 已知限制
 
 - 最高档位（`xhigh` / `max`）生成耗时明显长于 Flare 与 Nano Banana 3，大规模草稿探索阶段不建议直接全开最高档。
-- Nomi 内置面板暂未接入 OpenAI 原生接口的 `complexity`、`markup_url`、动态 GIF 或 SVG 矢量输出参数。
+- Nomi 内置面板已开放 `complexity`（`low`/`medium`/`high`）、`n`（`1–4`）、`output_format`（`png`/`jpeg`/`webp`，`transparent` 下仅允许 `png`/`webp`）、`moderation`、`nsfw_check` 与无头 `mask_url`/`markup_url`（互斥）；暂未接入 `gif`/`svg`、`output_compression` 与 `safety_identifier`。
 - 最高输出清晰度为 `4K`（如需 `8K` 请选 Nano Banana 3）。

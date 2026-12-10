@@ -6,13 +6,13 @@ released: "2026-11-24"
 checkedAt: "2026-12-10"
 headline: Sand AI’s unified 480B MoE audio-video model generating 4–30 s continuous 1080p clips with synchronized foley, ambience, and first/last frame control.
 description: "MAGI-2 guide for Nomi: 4–30 s 1080p audio-video specs, AA-Video v2.1 benchmarks (~1,162 I2V Elo), T2V vs I2V aspect limits, and timecoded prompts."
-verdict: Built for 15–30 second continuous 1080p takes with joint foley and dialogue audio, MAGI-2 reaches ~1,162 Elo on AA-Video-I2V v2.1 and runs in Nomi across T2V and First/Last Frame modes.
+verdict: Built for 15–30 second continuous 1080p takes with joint foley and dialogue audio, MAGI-2 reaches ~1,162 Elo on AA-Video-I2V v2.1 and runs in Nomi across T2V, First/Last Frame, and Omni-Reference (10 images + 5 videos + 5 audio).
 bestFor:
   - Continuous 15–30 second single-take scenes with synchronized foley, room tone, and atmospheric pacing
   - Keyframe-anchored Image-to-Video transitions using explicit first and optional last frames
   - Physics-grounded macro commercials and lighting progressions at crisp 1080p / 25 FPS
 notFor:
-  - Nomi’s built-in magi-2 node currently exposes Text-to-Video and First/Last Frame modes only (no multi-video or multi-audio reference slots wired yet)
+  - MAGI-2 upstream API does not support video editing (edit) or video extension (extend), and supports 1080p resolution only
   - Image-to-Video does not accept 21:9 (21:9 works in Text-to-Video only; I2V accepts auto, 16:9, 9:16, 1:1, 4:3, and 3:4)
   - Unstructured 30 s prompts drift after ~15 s without explicit timestamps and a single camera move, and audio needs "no background music" if you want pure foley
 evaluation:
@@ -50,7 +50,7 @@ faqs:
   - q: How do I prevent geometry or character drift in 20–30 second MAGI-2 takes?
     a: Write explicit 00:00 timestamp beats, limit each clip to one camera movement, and test the action logic at 4–6 seconds before running a full 30-second pass.
   - q: Does Nomi’s MAGI-2 integration include Omni-Reference video/audio slots or 21:9 I2V?
-    a: Nomi currently exposes Text-to-Video (including 21:9) and First/Last Frame Image-to-Video (auto, 16:9, 9:16, 1:1, 4:3, 3:4 — no 21:9 in I2V). Multi-asset Omni-Reference pools are not exposed in the built-in node yet.
+    a: Nomi exposes Text-to-Video (including 21:9), First/Last Frame Image-to-Video (auto, 16:9, 9:16, 1:1, 4:3, 3:4 — no 21:9 in I2V), and Omni-Reference mode (up to 10 images, 5 videos, and 5 audio clips, supporting 21:9), plus enhance_prompt, seed, and nsfw_check. Video edit and extend modes are unsupported by MAGI-2.
 relatedModels:
   - happywan
   - seedance-2-5
@@ -91,6 +91,6 @@ Cinematic product commercial, macro close-up on wet dark slate. Action timeline:
 
 ## Known limits
 
-- Nomi’s built-in `magi-2` node exposes Text-to-Video and First/Last Frame Image-to-Video only (multi-video and multi-audio reference slots are not wired yet).
+- Nomi’s `magi-2` node wires Text-to-Video, First/Last Frame I2V, and Omni-Reference (up to 10 images + 5 videos + 5 audio clips) alongside `enhance_prompt` (default omits field to keep default routing unless explicitly toggled), `seed`, and `nsfw_check`; MAGI-2’s API does not support `edit` or `extend`.
 - Image-to-Video does not accept `21:9` aspect ratio; output is fixed at 1080p (no 4K tier).
 - Extreme acceleration or unguided 30 s prompts can still drift without explicit timestamp cues.

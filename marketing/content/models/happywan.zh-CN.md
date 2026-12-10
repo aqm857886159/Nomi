@@ -14,7 +14,7 @@ bestFor:
 notFor:
   - 截至 2026-12-10 暂无 Artificial Analysis（AA-Video v2.1）或 VBench 官方分数，请勿把 Higgsfield 榜单得分直接跨榜类比
   - 长达 30–45 秒不写时间分段（0–8s / 8–20s）或「one continuous shot, no cuts」时，模型容易自发插入跳切或字幕
-  - Nomi 当前内置通道已接文生、首帧、首尾帧和 70 素材全能参考，暂未接视频续写与区域局部编辑；首尾帧与全能参考不可混用
+  - Nomi 已接全六种模式（文生、首帧、首尾帧、全能参考、视频编辑、视频续写）与返回尾帧开关；编辑和续写仅支持 adaptive 比例，续写模式不可传参考音频，官方不支持自定义整数 seed
 evaluation:
   - source: Higgsfield Video Arena（隐身代号 Black Falcon）
     url: https://higgsfield.ai
@@ -90,5 +90,5 @@ sources:
 ## 已知限制
 
 - 手指与小物件近距离复杂交互偶发轻微形变，建议近景避开高频手指特写。
-- Nomi 内置通道暂不接入视频续写与区域重绘编辑（`duration: -1`），且首帧/首尾帧模式与全能参考模式互斥。
+- Nomi 内置通道已支持文生、首帧、首尾帧、全能参考、视频编辑（`edit`，固定 `adaptive` 并省略固定时长）与视频续写（`extend`，固定 `adaptive` 且不传参考音频）以及 `return_last_frame`；首帧/首尾帧与全能参考不可混用，且官方不支持自定义整数 `seed`。
 - 最高输出清晰度为 `1080P`（无原生 4K），4K 交付需配合 Kling 3.0 或 Seedance 2.5。

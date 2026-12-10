@@ -13,7 +13,7 @@ bestFor:
   - 在 Nomi 画布中快速批量出多版本对比构图后挑一张放大到 4K 或 8K
 notFor:
   - 单个参考图文件超过 10MB 时会触发改图体积限制（超过 10MB 建议换官方通道 nano-banana-3）
-  - Nomi 内置面板暂未开放独立 SVG 矢量输出或遮罩 URL 参数开关
+  - Nomi 已开放 Ext 的比例、1K–8K、14 张参考图、独立批量放大（upscale，2K/4K/8K）、背景/PNG/JPEG 格式、思考深度、改图参考精度与联网/图像检索；暂未接入 svg_layering 矢量分层，且官方 Ext 不支持批次 n (>1) 与 mask_url
   - 不适用于视频或动态 GIF 生成
 evaluation:
   - source: Artificial Analysis AA-Image-T2I v2.1（同代基座 Nano Banana 3）
@@ -35,8 +35,8 @@ cases:
 faqs:
   - q: Nano Banana 3 Ext 与标准版 Nano Banana 3 画质有区别吗？
     a: 出图基座处于同一代、同样支持 1K–8K 和 14 张参考图。主要区别在接口字段（Ext 用 aspect_ratio）和渠道结算方式不同，且 Ext 改图要求单张参考图不超过 10MB。
-  - q: Ext 通道在 Nomi 里支持超分 task 或遮罩吗？
-    a: Nomi 当前只接出比例、1K–8K 清晰度与最多 14 张参考图；需要更高清晰度直接在清晰度下拉框选 4K 或 8K 即可，暂未在面板单独拆出超分 task 开关。
+  - q: Ext 通道在 Nomi 里支持批量超分或遮罩吗？
+    a: 支持独立「放大（upscale）」模式，可对 1–14 张参考图按 2K / 4K / 8K 进行无提示词批量放大；Ext 官方接口不支持 mask_url 遮罩与多张批次 n (>1)，矢量分层 SVG（svg_layering）暂未在 Nomi 接线。
 relatedModels:
   - nano-banana-3
   - gpt-image-2-6-flare
@@ -75,5 +75,5 @@ Keep the product proportions, camera angle, and soft side-lighting identical to 
 ## 已知限制
 
 - Ext 通道改图对单张输入图限制为 10MB 以内；超大图请优先改用 `nano-banana-3` 官方通道（单张 20MB）。
-- Nomi 内置节点暂未暴露底层 API 的 `task`、`mask_url` 与 `layer_decomposition` 单独参数。
+- Nomi 内置节点已暴露比例、1K–8K 清晰度、独立 `upscale` 批量放大模式（`2K`/`4K`/`8K`）、背景/格式（`png`/`jpeg`）、思考深度、改图精度（`media_resolution`）与联网/图像检索；分层 SVG 输出（`svg_layering`）暂未接线，且 Ext 官方文档不支持 `mask_url` 与多张批次 `n`（>1）。
 - 不支持视频或 GIF 动图输出。
