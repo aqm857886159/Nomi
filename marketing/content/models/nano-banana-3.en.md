@@ -13,7 +13,7 @@ bestFor:
   - E-commerce cutouts and UI icons requesting clean alpha isolation via prompt instructions
 notFor:
   - Not a video or animated GIF generator (use Veo 3.1 / Seedance 2.5 for video)
-  - Nomi’s built-in picker exposes aspect ratio, 1K–8K resolution, and 14 image refs; standalone API flags for 3–6 layer splitting or SVG export are not separate UI toggles yet
+  - Nomi exposes generation/editing, dedicated upscale mode (2K/4K/8K), batch count n (1–4), thinking_level, media_resolution (edit mode), background/output_format, Google Search/image search, and headless mask_url; layer_decomposition and SVG vector output are not wired yet
   - Avoid words like "checkerboard" or "gray and white grid" in transparency prompts or the model may draw a literal grid
 evaluation:
   - source: Artificial Analysis AA-Image-T2I v2.1
@@ -49,8 +49,8 @@ faqs:
     a: Write "isolated on a transparent background" with "clean edges, no drop shadow" and avoid words like "checkerboard" or "gray and white grid".
   - q: Does Nano Banana 3 follow exact brand colors and fonts?
     a: "Yes. Specify exact #RRGGBB HEX codes and named font styles in your prompt alongside explicit preservation clauses for unchanged layout elements."
-  - q: Are layer decomposition and SVG export available inside Nomi’s built-in node?
-    a: Nomi’s built-in channel exposes 1K–8K resolution, 14 aspect ratios, and 14 reference slots. Dedicated API task flags such as raster layer decomposition and SVG layering are not yet wired as standalone UI controls.
+  - q: Are upscale, search, layer decomposition, and SVG export available inside Nomi’s built-in node?
+    a: Nomi’s built-in node exposes 1K–8K resolution, 14 aspect ratios, 14 reference slots, dedicated upscale mode (2K–8K), batch count n (1–4, locked to 1 at 8K or when search is enabled), thinking_level, media_resolution in edit mode, background/output_format (PNG/JPEG), Google Search/image search, and headless mask_url. Layer decomposition (layer_decomposition) and SVG export are not wired as UI controls yet.
 relatedModels:
   - nano-banana-3-ext
   - gpt-image-2-6-sunburst
@@ -92,5 +92,5 @@ Decompose this product studio scene visually and keep the product geometry, cera
 ## Known limits
 
 - Outputs still images only (no video or looping GIF export).
-- Nomi’s built-in node exposes aspect ratio, 1K–8K resolution, and 14 reference images; standalone API flags for 3–6 layer splitting and live-text SVG export are not separate UI toggles yet.
+- Nomi’s built-in node exposes aspect ratio, 1K–8K resolution, dedicated `upscale` mode (`2K`/`4K`/`8K`), batch `n` (`1–4`, constrained to `1` at `8K` or with search enabled), `thinking_level`, edit-mode `media_resolution`, `background`/`output_format` (`png`/`jpeg`), Google Search/image search, and headless `mask_url`; `layer_decomposition` and `svg` vector output are not wired as UI toggles yet.
 - The official route caps reference images at 20MB each (64MB total per request).

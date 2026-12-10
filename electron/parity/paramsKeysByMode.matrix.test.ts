@@ -43,6 +43,7 @@ vi.mock("../capabilityCore/rendererBridge", () => ({
 }));
 
 import { builtInHeadlessDefaults, EVERY_VARIANT, resolveModelArchetype } from "../shared/modelArchetypes";
+import { modeIsTaskChoice } from "../shared/modelArchetypes/modeForInputs";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { spendReferenceKey } from "../shared/contracts/pendingSpendConfirm";
 import { createGenerationNode } from "../../src/workbench/generationCanvas/model/graphOps";
@@ -181,8 +182,8 @@ async function sendRun(ctx: SampleContext, params: Record<string, unknown>): Pro
       vendorKey: row.vendorKey,
       modelId: row.modelKey,
       mode: modeTransportFor(mode, archetype, row.vendorKey) ?? "",
-      // 图层分离是人选的任务（按输入挑方式绝不落到它），Run 路要点名方式才发它——与画布路同一个口径量。
-      ...(archetype.kind === "video" || mode.layerSplit ? { modeId: mode.id } : {}),
+      // 图层分离或通用图模型上另带的放大方式是人选的任务（按输入挑方式绝不落到它），Run 路要点名方式才发它——与画布路同一个口径量。
+      ...(archetype.kind === "video" || modeIsTaskChoice(mode, archetype) ? { modeId: mode.id } : {}),
       prompt: "一个镜头",
       parameters: params,
       references: refs as never,

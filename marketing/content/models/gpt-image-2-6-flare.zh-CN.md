@@ -13,7 +13,7 @@ bestFor:
   - 在 Nomi 画布先用 Flare + medium 快速出几版构图，再把定稿交给 Sunburst high/max 精修
 notFor:
   - "极密集多行包装小字与极限空间精度场景仍建议交给排行 #1 的 GPT Image 2.6 Sunburst"
-  - Nomi 内置面板仅开放 1K–4K 清晰度、quality 质量档与 background 背景控制，暂未单独开放 OpenAI 原生 GIF 动图或 SVG 矢量开关
+  - Nomi 已开放 1K–4K 位图、quality、complexity 规划复杂度、n (1–4)、output_format (png/jpeg/webp)、background、moderation、nsfw_check 与无头 mask_url/markup_url（互斥）；暂未开放 GIF 动图、SVG 矢量、output_compression 与 safety_identifier
   - 需要 8K 超大分辨率放大时请改用 Nano Banana 3
 evaluation:
   - source: Artificial Analysis AA-Image-T2I v2.1
@@ -43,7 +43,7 @@ faqs:
   - q: 为什么 Nomi 把 GPT Image 2.6 的默认质量设为 medium 而不是 auto？
     a: 官方文档注明将 quality 设为 auto 时上游会直接按最贵的 max 档预扣额度，因此 Nomi 默认设在 medium 档位，把是否切到 high / xhigh / max 的决定权留给你。
   - q: Nomi 的 GPT Image 2.6 支持原生 GIF 或 SVG 输出吗？
-    a: OpenAI 原生接口新增了 GIF 动图和仅限文生图的 SVG 输出参数；Nomi 当前内置节点专注于稳定可控的 1K–4K 位图生成、透明背景控制与最多 16 张参考图改图，暂未接入 GIF/SVG 开关。
+    a: Nomi 当前已为 GPT Image 2.6 接入复杂度 complexity（low/medium/high）、1–4 张出图 n、png/jpeg/webp 格式（transparent 下限定 png/webp）、内容审核与无头 mask_url/markup_url；GIF 动图、SVG 矢量与压缩比参数暂未接入内置面板。
 relatedModels:
   - gpt-image-2-6-sunburst
   - nano-banana-3
@@ -85,5 +85,5 @@ Studio overhead shot of a brushed silver mechanical watch resting on dark charco
 ## 已知限制
 
 - 复杂多段小字与高密度场景精修仍略逊于同代兄妹模型 Sunburst。
-- Nomi 内置节点暂未开放 OpenAI 原生接口的 `output_format`（GIF/SVG）、`complexity` 及 `mask_url` 遮罩参数。
+- Nomi 内置节点已开放 `complexity`（`low`/`medium`/`high`）、`n`（`1–4`）、`output_format`（`png`/`jpeg`/`webp`，`transparent` 下仅允许 `png`/`webp`）、`moderation`、`nsfw_check` 与无头 `mask_url`/`markup_url`（互斥）；暂未开放 `gif`/`svg`、`output_compression` 与 `safety_identifier`。
 - 最高输出清晰度为 `4K`（如需 `8K` 请选 Nano Banana 3）。

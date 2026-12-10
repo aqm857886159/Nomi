@@ -13,7 +13,7 @@ bestFor:
   - Drafting compositions quickly at medium quality before switching to Sunburst max for final typography
 notFor:
   - "Ultra-dense multi-line packaging copy where #1-ranked GPT Image 2.6 Sunburst is stronger"
-  - Nomi’s built-in picker exposes 1K–4K raster generation, quality tiers, and alpha background (native GIF, SVG, and markup_url toggles are not wired yet)
+  - Nomi exposes 1K–4K raster output, quality tiers, complexity (low/medium/high), batch n (1–4), output_format (png/jpeg/webp), background, moderation, nsfw_check, and headless mask_url/markup_url (mutually exclusive); GIF, SVG, output_compression, and safety_identifier are not wired yet
   - Not suitable for 8K upscaling (pick Nano Banana 3 for 8K output)
 evaluation:
   - source: Artificial Analysis AA-Image-T2I v2.1
@@ -42,8 +42,8 @@ faqs:
     a: "Pick Flare (#2 AA-Image-T2I v2.1) for faster turnaround during brainstorming, high-volume testing, and everyday visual edits; switch to Sunburst (#1) when dense typography or complex spatial precision is paramount."
   - q: Why does Nomi default quality to medium instead of auto on GPT Image 2.6?
     a: Upstream documentation notes that auto quality reserves at the highest max tier upfront; Nomi defaults to medium so you explicitly choose when to step up to high, xhigh, or max.
-  - q: Does Nomi’s GPT Image 2.6 channel expose native GIF or SVG export?
-    a: OpenAI’s raw API adds GIF and generation-only SVG flags; Nomi’s built-in node focuses on 1K–4K raster generation, transparent backgrounds, and 16-reference editing without GIF/SVG switches yet.
+  - q: Does Nomi’s GPT Image 2.6 channel expose native GIF, SVG, or complexity controls?
+    a: Nomi exposes complexity (low/medium/high), batch count n (1–4), png/jpeg/webp output_format (png/webp under transparent background), moderation, nsfw_check, and mutually exclusive headless mask_url/markup_url; animated GIF, SVG output, output_compression, and safety_identifier are not wired yet.
 relatedModels:
   - gpt-image-2-6-sunburst
   - nano-banana-3
@@ -85,5 +85,5 @@ Studio overhead shot of a brushed silver mechanical watch resting on dark charco
 ## Known limits
 
 - For ultra-dense small text and final packaging comps, Sunburst holds a clearer precision edge.
-- Nomi’s built-in picker does not expose OpenAI’s raw `output_format` (GIF/SVG), `complexity`, or `mask_url` fields yet.
+- Nomi exposes `complexity` (`low`/`medium`/`high`), `n` (`1–4`), `output_format` (`png`/`jpeg`/`webp`, restricted to `png`/`webp` when `background` is `transparent`), `moderation`, `nsfw_check`, and mutually exclusive headless `mask_url`/`markup_url`; `gif`/`svg`, `output_compression`, and `safety_identifier` are not wired yet.
 - Caps at `4K` resolution (pick Nano Banana 3 when 8K upscaling is needed).

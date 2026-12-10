@@ -212,10 +212,7 @@ const APIMART_CURATED_MAPPINGS: CuratedMapping[] = [
     create: mp.create, query: mp.query, statusMapping: mp.statusMapping,
   })),
   ...APIMART_IMAGE_MODELS.flatMap((m) =>
-    m.mappings.map((mp) => ({
-      id: mp.id, taskKind: mp.taskKind, modelKey: m.modelKey, name: mp.name,
-      create: mp.create, query: APIMART_IMAGE_QUERY, statusMapping: APIMART_IMAGE_STATUS,
-    })),
+    m.mappings.map((mp) => ({ ...mp, modelKey: m.modelKey, query: APIMART_IMAGE_QUERY, statusMapping: APIMART_IMAGE_STATUS })),
   ),
   // 视频映射原样带上（含只服务某一方式的 modeId，如样片行的出高清），补上模型与查询口。
   ...APIMART_VIDEO_MODELS.flatMap((m) =>

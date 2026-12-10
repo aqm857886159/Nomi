@@ -6,6 +6,7 @@ import { APIMART_VIDEO_MODELS } from "./apimartVideos";
 import { applyParamMap } from "./paramTranslate";
 import { applyHeadlessParamDefaults, taskTemplateParams } from "./taskParams";
 import { modelReferenceSelection } from "./modelCatalogListing";
+import { applyRequestTransformSync } from "../tasks/requestTransforms";
 
 // 本批新增的 APIMart 图片 / 视频型号：每个模式按「默认参数 + 参考图」真实造一遍请求，
 // 请求体的字段集合必须等于独立抄自官方页的允许集合（多发一个官方不认的字段、少发一个必填字段都红）。
@@ -36,17 +37,31 @@ const IMAGE_CASES: Record<string, { t2i: Expected; i2i: Expected }> = {
     t2i: { model: "qwen-image-2.0", fields: ["model", "prompt", "size", "resolution"] },
     i2i: { model: "qwen-image-2.0", fields: ["model", "prompt", "size", "resolution", "image_urls"] },
   },
-  // GPT Image 2.6 两档（分支 2 的新型号）：默认参数五字段齐发，改图参考图落在官方的 image_urls 数组上。
-  // 质量默认 medium 而不是官方默认的 auto（auto 按最高档预扣款）；清晰度发小写 1k。
+  // GPT Image 2.6 两档（2026-12-10 R5.1 对齐）：补齐 complexity / n / output_format(png) / moderation(low) / nsfw_check(false)。
+  // 质量默认 medium 而不是官方默认的 auto（auto 按最高档预扣款）；清晰度发小写 1k；改图参考图落在官方的 image_urls。
   "gpt-image-2.6-flare": {
-    t2i: { model: "gpt-image-2.6-flare", fields: ["model", "prompt", "size", "resolution", "quality", "background"], values: { resolution: "1k", quality: "medium" } },
+    t2i: {
+      model: "gpt-image-2.6-flare",
+      fields: ["model", "prompt", "size", "resolution", "quality", "background", "complexity", "n", "output_format", "moderation", "nsfw_check"],
+      values: { resolution: "1k", quality: "medium", complexity: "high", n: 1, output_format: "png", moderation: "low", nsfw_check: false },
+    },
     // 改图比例默认「自动」= 不带 size（官方：「omitting this field for still-image editing selects dimensions from the first input image's aspect ratio」）。
-    i2i: { model: "gpt-image-2.6-flare", fields: ["model", "prompt", "resolution", "quality", "background", "image_urls"] },
+    i2i: {
+      model: "gpt-image-2.6-flare",
+      fields: ["model", "prompt", "resolution", "quality", "background", "complexity", "n", "output_format", "moderation", "nsfw_check", "image_urls"],
+    },
   },
   "gpt-image-2.6-sunburst": {
-    t2i: { model: "gpt-image-2.6-sunburst", fields: ["model", "prompt", "size", "resolution", "quality", "background"], values: { resolution: "1k", quality: "medium" } },
+    t2i: {
+      model: "gpt-image-2.6-sunburst",
+      fields: ["model", "prompt", "size", "resolution", "quality", "background", "complexity", "n", "output_format", "moderation", "nsfw_check"],
+      values: { resolution: "1k", quality: "medium", complexity: "high", n: 1, output_format: "png", moderation: "low", nsfw_check: false },
+    },
     // 改图比例默认「自动」= 不带 size（官方：「omitting this field for still-image editing selects dimensions from the first input image's aspect ratio」）。
-    i2i: { model: "gpt-image-2.6-sunburst", fields: ["model", "prompt", "resolution", "quality", "background", "image_urls"] },
+    i2i: {
+      model: "gpt-image-2.6-sunburst",
+      fields: ["model", "prompt", "resolution", "quality", "background", "complexity", "n", "output_format", "moderation", "nsfw_check", "image_urls"],
+    },
   },
   "gemini-nano-banana-2.1": {
     t2i: { model: "gemini-nano-banana-2.1", fields: ["model", "prompt", "size", "resolution"], values: { resolution: "1K" } },
@@ -56,14 +71,30 @@ const IMAGE_CASES: Record<string, { t2i: Expected; i2i: Expected }> = {
     t2i: { model: "gemini-nano-banana-2.1-ext", fields: ["model", "prompt", "size", "resolution"], values: { resolution: "1K" } },
     i2i: { model: "gemini-nano-banana-2.1-ext", fields: ["model", "prompt", "size", "resolution", "image_urls"] },
   },
-  // Nano Banana 3 官方通道：size + resolution（默认 1K）。Ext 的比例字段是 aspect_ratio。参考图上限 14。
+  // Nano Banana 3 官方通道：size + resolution + n + background + output_format + thinking_level + 搜索 + nsfw_check（改图加 media_resolution）。Ext 用 aspect_ratio 与 image_search（无 n）。
   "gemini-nano-banana-3": {
-    t2i: { model: "gemini-nano-banana-3", fields: ["model", "prompt", "size", "resolution"], values: { resolution: "1K" } },
-    i2i: { model: "gemini-nano-banana-3", fields: ["model", "prompt", "size", "resolution", "image_urls"] },
+    t2i: {
+      model: "gemini-nano-banana-3",
+      fields: ["model", "prompt", "size", "resolution", "n", "background", "output_format", "thinking_level", "google_search", "google_image_search", "nsfw_check"],
+      values: { resolution: "1K", n: 1, background: "auto", output_format: "png", thinking_level: "medium", google_search: false, google_image_search: false, nsfw_check: false },
+    },
+    i2i: {
+      model: "gemini-nano-banana-3",
+      fields: ["model", "prompt", "size", "resolution", "n", "background", "output_format", "thinking_level", "media_resolution", "google_search", "google_image_search", "nsfw_check", "image_urls"],
+      values: { media_resolution: "high" },
+    },
   },
   "gemini-nano-banana-3-ext": {
-    t2i: { model: "gemini-nano-banana-3-ext", fields: ["model", "prompt", "aspect_ratio", "resolution"], values: { resolution: "1K", aspect_ratio: "auto" } },
-    i2i: { model: "gemini-nano-banana-3-ext", fields: ["model", "prompt", "aspect_ratio", "resolution", "image_urls"] },
+    t2i: {
+      model: "gemini-nano-banana-3-ext",
+      fields: ["model", "prompt", "aspect_ratio", "resolution", "background", "output_format", "thinking_level", "google_search", "image_search", "nsfw_check"],
+      values: { resolution: "1K", aspect_ratio: "auto", background: "auto", output_format: "png", thinking_level: "medium", google_search: false, image_search: false, nsfw_check: false },
+    },
+    i2i: {
+      model: "gemini-nano-banana-3-ext",
+      fields: ["model", "prompt", "aspect_ratio", "resolution", "background", "output_format", "thinking_level", "media_resolution", "google_search", "image_search", "nsfw_check", "image_urls"],
+      values: { media_resolution: "high" },
+    },
   },
   "gemini-3.1-flash-lite-image": {
     t2i: { model: "gemini-3.1-flash-lite-image", fields: ["model", "prompt", "size"] },
@@ -124,10 +155,10 @@ const VIDEO_CASES: Record<string, { t2v?: Expected; i2v: Expected }> = {
     t2v: { model: "kling-v4", fields: ["model", "prompt", "aspect_ratio", "resolution", "duration"], values: { duration: 5 } },
     i2v: { model: "kling-v4", fields: ["model", "prompt", "resolution", "duration", "first_frame_image"] },
   },
-  // MAGI-2：不发 resolution（只有 1080p）；文生默认 16:9；图生默认 auto；声音默认开。尾帧空则不发。
+  // MAGI-2：不发 resolution（只有 1080p）；enhance_prompt 默认省略（auto）以防强制路由 SandBase；nsfw_check 默认 false；文生默认 16:9；图生默认 auto；声音默认开。
   "magi-2": {
-    t2v: { model: "magi-2", fields: ["model", "prompt", "aspect_ratio", "duration", "generate_audio"], values: { duration: 5, aspect_ratio: "16:9", generate_audio: true } },
-    i2v: { model: "magi-2", fields: ["model", "prompt", "aspect_ratio", "duration", "generate_audio", "first_frame_image"], values: { duration: 5, aspect_ratio: "auto", generate_audio: true } },
+    t2v: { model: "magi-2", fields: ["model", "prompt", "aspect_ratio", "duration", "generate_audio", "nsfw_check"], values: { duration: 5, aspect_ratio: "16:9", generate_audio: true, nsfw_check: false } },
+    i2v: { model: "magi-2", fields: ["model", "prompt", "aspect_ratio", "duration", "generate_audio", "nsfw_check", "first_frame_image"], values: { duration: 5, aspect_ratio: "auto", generate_audio: true, nsfw_check: false } },
   },
   "grok-imagine-video-1.5": {
     // 比例不设默认，不发。
@@ -156,14 +187,14 @@ const VIDEO_CASES: Record<string, { t2v?: Expected; i2v: Expected }> = {
     t2v: { model: "wan3.0-video-prime", fields: ["model", "prompt", "size", "resolution", "duration", "audio", "watermark"] },
     i2v: { model: "wan3.0-video-prime", fields: ["model", "prompt", "resolution", "duration", "audio", "watermark", "generation_type", "image_urls"] },
   },
-  // HappyWan：文生发 aspect_ratio=adaptive、清晰度 1080P。无方式的图生喂一张 image_urls 时走首帧（generation_type=frame），不发比例。
+  // HappyWan：文生发 aspect_ratio=adaptive、清晰度 1080P、return_last_frame=false、nsfw_check=false。无方式的图生喂一张 image_urls 时走首帧（generation_type=frame），不发比例；不发 seed。
   "happywan": {
-    t2v: { model: "happywan", fields: ["model", "prompt", "aspect_ratio", "resolution", "duration", "audio", "watermark"], values: { aspect_ratio: "adaptive", resolution: "1080P", duration: 5, audio: true, watermark: false } },
-    i2v: { model: "happywan", fields: ["model", "prompt", "resolution", "duration", "audio", "watermark", "generation_type", "image_urls"], values: { generation_type: "frame", resolution: "1080P" } },
+    t2v: { model: "happywan", fields: ["model", "prompt", "aspect_ratio", "resolution", "duration", "audio", "watermark", "return_last_frame", "nsfw_check"], values: { aspect_ratio: "adaptive", resolution: "1080P", duration: 5, audio: true, watermark: false, return_last_frame: false, nsfw_check: false } },
+    i2v: { model: "happywan", fields: ["model", "prompt", "resolution", "duration", "audio", "watermark", "return_last_frame", "nsfw_check", "generation_type", "image_urls"], values: { generation_type: "frame", resolution: "1080P", return_last_frame: false, nsfw_check: false } },
   },
   "happywan-prime": {
-    t2v: { model: "happywan-prime", fields: ["model", "prompt", "aspect_ratio", "resolution", "duration", "audio", "watermark"], values: { aspect_ratio: "adaptive", resolution: "1080P", duration: 5, audio: true, watermark: false } },
-    i2v: { model: "happywan-prime", fields: ["model", "prompt", "resolution", "duration", "audio", "watermark", "generation_type", "image_urls"], values: { generation_type: "frame", resolution: "1080P" } },
+    t2v: { model: "happywan-prime", fields: ["model", "prompt", "aspect_ratio", "resolution", "duration", "audio", "watermark", "return_last_frame", "nsfw_check"], values: { aspect_ratio: "adaptive", resolution: "1080P", duration: 5, audio: true, watermark: false, return_last_frame: false, nsfw_check: false } },
+    i2v: { model: "happywan-prime", fields: ["model", "prompt", "resolution", "duration", "audio", "watermark", "return_last_frame", "nsfw_check", "generation_type", "image_urls"], values: { generation_type: "frame", resolution: "1080P", return_last_frame: false, nsfw_check: false } },
   },
   "veo3.1-fast-official": {
     t2v: { model: "veo3.1-fast-official", fields: ["model", "prompt", "aspect_ratio", "resolution", "duration", "generate_audio"], values: { duration: 8, generate_audio: false, resolution: "720p" } },
@@ -198,19 +229,18 @@ const VIDEO_CASES: Record<string, { t2v?: Expected; i2v: Expected }> = {
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- create 是目录 mapping 的原样 JSON，字段形状由生产函数消费
-function buildBody(model: { modelKey: string; archetypeId?: string; mappings: Array<{ taskKind: string; create: any }> }, taskKind: string, referenceExtras: Record<string, unknown>) {
-  const mapping = model.mappings.find((item) => item.taskKind === taskKind);
-  if (!mapping) throw new Error(`${model.modelKey}: no ${taskKind} mapping`);
-  const extras = {
-    ...applyHeadlessParamDefaults(
-      // 参考随请求一起交给发送前的主人（两个发送口都是这样）：方式缺必需输入在这里拒，数的是这一次真带的参考。
-      { modelKey: model.modelKey, ...referenceExtras },
-      modelReferenceSelection("apimart", { modelKey: model.modelKey, meta: { archetypeId: model.archetypeId } }, taskKind as never),
-      mapping.create.defaultParams,
-      mapping.create.body,
-    ),
-    ...referenceExtras,
-  };
+function buildBody(model: { modelKey: string; archetypeId?: string; mappings: Array<{ taskKind: string; modeId?: string; create: any }> }, taskKind: string, referenceExtras: Record<string, unknown>, modeId?: string, applyTransform = false) {
+  const mapping = (modeId ? model.mappings.find((item) => item.taskKind === taskKind && item.modeId === modeId) : undefined)
+    ?? model.mappings.find((item) => item.taskKind === taskKind && !item.modeId);
+  if (!mapping) throw new Error(`${model.modelKey}: no ${taskKind}${modeId ? `/${modeId}` : ""} mapping`);
+  const selection = modelReferenceSelection("apimart", { modelKey: model.modelKey, meta: { archetypeId: model.archetypeId } }, taskKind as never, modeId);
+  const extras = applyHeadlessParamDefaults(
+    // 参考随请求一起交给发送前的主人（两个发送口都是这样）：方式缺必需输入在这里拒，数的是这一次真带的参考。
+    { modelKey: model.modelKey, ...referenceExtras },
+    selection,
+    mapping.create.defaultParams,
+    mapping.create.body,
+  ) ?? {};
   const request = { kind: taskKind, prompt: "a quiet sunrise", extras };
   const context = buildTemplateContext({
     request: request as never,
@@ -220,7 +250,13 @@ function buildBody(model: { modelKey: string; archetypeId?: string; mappings: Ar
     apiKey: "TEST_SECRET",
   });
   const built = buildHttpRequest({ baseUrl: "https://api.apimart.ai", authType: "bearer", apiKey: "TEST_SECRET", context, operation: mapping.create });
-  return { body: built.body as Record<string, unknown>, url: built.url };
+  const body = applyTransform && mapping.create.request_transform
+    ? applyRequestTransformSync(mapping.create.request_transform, built.body, {
+        baseUrl: "https://api.apimart.ai",
+        request,
+      })
+    : built.body;
+  return { body: body as Record<string, unknown>, url: built.url };
 }
 
 function check(label: string, actual: { body: Record<string, unknown>; url: string }, expected: Expected) {
@@ -295,5 +331,105 @@ describe("Gemini Omni 1.2：多图参考和首尾帧的边界", () => {
     const firstlast = flash.modes.find((mode) => mode.id === "firstlast")!;
     expect(firstlast.params.find((param) => param.key === "duration")?.max).toBe(10);
     expect(flash.modes.find((mode) => mode.id === "i2v")!.params.find((param) => param.key === "duration")?.max).toBe(15);
+  });
+});
+
+describe("R5.1 2026-12-10 APIMart 新型号全能力与跨字段护栏", () => {
+  const imageModel = (modelKey: string) => APIMART_IMAGE_MODELS.find((item) => item.modelKey === modelKey)!;
+  const videoModel = (modelKey: string) => APIMART_VIDEO_MODELS.find((item) => item.modelKey === modelKey)!;
+
+  it("Nano Banana 3：upscale 模式不带 size/background/搜索/media_resolution/n；mask_url 触发清理互斥字段；google_image_search 自动点亮 google_search；8K/搜索限 n=1", () => {
+    const nb3 = imageModel("gemini-nano-banana-3");
+    const upscale = buildBody(nb3, "image_edit", { image_urls: [REF, REF2], resolution: "4K" }, "upscale").body;
+    expect(upscale).toEqual({ model: "gemini-nano-banana-3", task: "upscale", resolution: "4K", output_format: "png", nsfw_check: false, image_urls: [REF, REF2] });
+    expect(upscale).not.toHaveProperty("prompt");
+
+    const imageSearch = buildBody(nb3, "text_to_image", { google_search: false, google_image_search: true }).body;
+    expect(imageSearch.google_search).toBe(true);
+    expect(imageSearch.google_image_search).toBe(true);
+
+    expect(buildBody(nb3, "text_to_image", { resolution: "2K", n: 2 }).body.n).toBe(2);
+    expect(() => buildBody(nb3, "text_to_image", { resolution: "8K", n: 2 })).toThrow();
+    expect(() => buildBody(nb3, "text_to_image", { google_search: true, n: 2 })).toThrow();
+
+    const masked = buildBody(nb3, "image_edit", { image_urls: [REF], mask_url: REF2 }, undefined, true).body;
+    expect(masked.mask_url).toBe(REF2);
+    for (const omitted of ["task", "size", "resolution", "background", "google_search", "google_image_search"]) {
+      expect(masked).not.toHaveProperty(omitted);
+    }
+  });
+
+  it("Nano Banana 3 Ext：upscale 走 generation_type=upscale 且彻底省略 prompt；media_resolution 只在改图发送", () => {
+    const ext = imageModel("gemini-nano-banana-3-ext");
+    const upscale = buildBody(ext, "image_edit", { image_urls: [REF], resolution: "8K" }, "upscale").body;
+    expect(upscale).toEqual({ model: "gemini-nano-banana-3-ext", generation_type: "upscale", resolution: "8K", output_format: "png", nsfw_check: false, image_urls: [REF] });
+    expect(upscale).not.toHaveProperty("prompt");
+    expect(buildBody(ext, "text_to_image", {}).body).not.toHaveProperty("media_resolution");
+    expect(buildBody(ext, "image_edit", { image_urls: [REF], media_resolution: "ultra_high" }).body.media_resolution).toBe("ultra_high");
+  });
+
+  it("MAGI-2：全能参考发 omni_reference_task_type=reference 与三槽；enhance_prompt 默认省略不强切 SandBase、显式设 true/false 发真布尔；带 seed", () => {
+    const magi = videoModel("magi-2");
+    expect(buildBody(magi, "text_to_video", {}).body).not.toHaveProperty("enhance_prompt");
+    expect(buildBody(magi, "text_to_video", { enhance_prompt: "true", seed: 42 }).body).toMatchObject({ enhance_prompt: true, seed: 42 });
+    const refBody = buildBody(magi, "image_to_video", {
+      archetype: { id: "magi-2", modeId: "ref" },
+      image_urls: [REF],
+      video_urls: ["https://example.invalid/clip.mp4"],
+      audio_urls: ["https://example.invalid/aud.mp3"],
+      aspect_ratio: "21:9",
+    }, "ref").body;
+    expect(refBody).toMatchObject({
+      omni_reference_task_type: "reference",
+      image_urls: [REF],
+      video_urls: ["https://example.invalid/clip.mp4"],
+      audio_urls: ["https://example.invalid/aud.mp3"],
+      aspect_ratio: "21:9",
+    });
+  });
+
+  it("HappyWan / Prime：视频编辑固定 adaptive 且剥离 duration；视频续写固定 adaptive 且不传 audio_urls；不发被禁的 seed", () => {
+    for (const modelKey of ["happywan", "happywan-prime"] as const) {
+      const hw = videoModel(modelKey);
+      const editBody = buildBody(hw, "image_to_video", {
+        archetype: { id: modelKey, modeId: "edit" },
+        video_urls: ["https://example.invalid/src.mp4"],
+        duration: 12,
+        return_last_frame: true,
+        nsfw_check: true,
+      }, "edit").body;
+      expect(editBody).toMatchObject({
+        omni_reference_task_type: "edit",
+        aspect_ratio: "adaptive",
+        video_urls: ["https://example.invalid/src.mp4"],
+        return_last_frame: true,
+        nsfw_check: true,
+      });
+      expect(editBody).not.toHaveProperty("duration");
+      expect(editBody).not.toHaveProperty("seed");
+
+      const extendBody = buildBody(hw, "image_to_video", {
+        archetype: { id: modelKey, modeId: "extend" },
+        video_urls: ["https://example.invalid/src.mp4"],
+        duration: 10,
+      }, "extend").body;
+      expect(extendBody).toMatchObject({
+        omni_reference_task_type: "extend",
+        aspect_ratio: "adaptive",
+        video_urls: ["https://example.invalid/src.mp4"],
+        duration: 10,
+      });
+      expect(extendBody).not.toHaveProperty("audio_urls");
+    }
+  });
+
+  it("GPT Image 2.6：transparent 下禁发 jpeg；mask_url 与 markup_url 同时传入在发送前拦截", () => {
+    for (const modelKey of ["gpt-image-2.6-flare", "gpt-image-2.6-sunburst"] as const) {
+      const m = imageModel(modelKey);
+      expect(buildBody(m, "text_to_image", { n: 3, complexity: "low", output_format: "webp", background: "transparent", moderation: "auto" }).body)
+        .toMatchObject({ n: 3, complexity: "low", output_format: "webp", background: "transparent", moderation: "auto" });
+      expect(() => buildBody(m, "text_to_image", { background: "transparent", output_format: "jpeg" })).toThrow();
+      expect(() => buildBody(m, "image_edit", { input_urls: [REF], mask_url: REF, markup_url: REF2 }, undefined, true)).toThrow();
+    }
   });
 });

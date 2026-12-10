@@ -6,7 +6,7 @@
 // 反例：③ 循环不跳过任务方式 → 「绝不自动落到任务方式」红；选定后仍按输入换走 → 「选定的任务方式照它发」红。
 import { describe, expect, it } from 'vitest'
 import { MODEL_ARCHETYPES } from './builtInCatalog'
-import { modeForInputs, modeTakenCount, modeTakesAllInputs, type ModeInput, type ModePreference } from './modeForInputs'
+import { modeForInputs, modeIsTaskChoice, modeTakenCount, modeTakesAllInputs, type ModeInput, type ModePreference } from './modeForInputs'
 
 const REFERENCE: ModeInput['slots'] = ['image_ref', 'video_ref', 'source_video', 'first_frame', 'last_frame', 'audio_ref']
 const image = (): ModeInput => ({ slots: REFERENCE, asset: 'image' })
@@ -31,9 +31,11 @@ const cells = visual.flatMap((archetype) =>
       Object.entries(INPUTS).map(([inputName, inputs]) => ({
         archetype, preference: modeId === null ? null : ({ modeId, chosenBy } as ModePreference), inputName, inputs,
       })))))
-/** 偏好是一个任务方式（图层分离）：这几格走「选定就照它发」那条规则，不进按输入挑的几组。 */
-const prefersTaskChoice = (cell: (typeof cells)[number]) =>
-  Boolean(cell.preference && cell.archetype.modes.find((mode) => mode.id === cell.preference!.modeId)?.layerSplit)
+/** 偏好是一个任务方式（图层分离，或通用图模型上另带的放大档）：这几格走「选定就照它发」那条规则，不进按输入挑的几组。 */
+const prefersTaskChoice = (cell: (typeof cells)[number]) => {
+  const mode = cell.preference && cell.archetype.modes.find((candidate) => candidate.id === cell.preference!.modeId)
+  return Boolean(mode && modeIsTaskChoice(mode, cell.archetype))
+}
 const label = (cell: (typeof cells)[number]) => `${cell.archetype.id}:${cell.preference?.modeId ?? '-'}/${cell.preference?.chosenBy ?? '-'}/${cell.inputName}`
 const requiredOk = (mode: (typeof visual)[number]['modes'][number], inputs: readonly ModeInput[]) =>
   modeTakenCount(mode, inputs) > 0 && modeForInputs({ ...visual[0]!, modes: [mode], defaultModeId: mode.id }, inputs, null).status === 'ok'
@@ -101,9 +103,9 @@ describe('modeForInputs 穷举（档案 × 存着的方式 × 输入）', () => 
     expect(wrong.map(label)).toEqual([])
   })
 
-  it('绝不自动落到任务方式：偏好不是任务方式（或没偏好），现算的就不是图层分离', () => {
+  it('绝不自动落到任务方式：偏好不是任务方式（或没偏好），现算的就不是任务方式', () => {
     const wrong = cells.filter((cell) => !prefersTaskChoice(cell))
-      .filter((cell) => Boolean(modeForInputs(cell.archetype, cell.inputs, cell.preference).mode.layerSplit))
+      .filter((cell) => modeIsTaskChoice(modeForInputs(cell.archetype, cell.inputs, cell.preference).mode, cell.archetype))
     expect(wrong.map(label)).toEqual([])
   })
 

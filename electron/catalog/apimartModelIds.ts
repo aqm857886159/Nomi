@@ -60,5 +60,37 @@ export function normalizeOmniFlashExtBody(body: unknown, context: RequestTransfo
   return normalizeApimartCanonicalModelId(body);
 }
 
+/**
+ * Nano Banana 3 masked editing contract (docs.apimart.ai/en/api-reference/images/gemini-nano-banana-3/generation.md):
+ * when mask_url is provided, omit task, size, resolution, background, and both search fields.
+ */
+export function normalizeNanoBanana3EditBody(body: unknown): unknown {
+  if (!isRecord(body) || typeof body.mask_url !== "string" || !body.mask_url.trim()) return body;
+  const next = { ...body };
+  delete next.task;
+  delete next.size;
+  delete next.resolution;
+  delete next.background;
+  delete next.google_search;
+  delete next.google_image_search;
+  return next;
+}
+
+export function validateGptImage26EditBody(body: unknown, _context?: RequestTransformContext): void {
+  if (!isRecord(body)) return;
+  const hasMask = typeof body.mask_url === "string" && body.mask_url.trim().length > 0;
+  const hasMarkup = typeof body.markup_url === "string" && body.markup_url.trim().length > 0;
+  if (hasMask && hasMarkup) {
+    throw new Error(desktopT("vendor.apimartGpt26.maskMarkupConflict"));
+  }
+}
+
+export function normalizeGptImage26EditBody(body: unknown, context: RequestTransformContext): unknown {
+  validateGptImage26EditBody(body, context);
+  return body;
+}
+
 registerRequestTransform("apimart-canonical-model-id", normalizeApimartCanonicalModelId);
 registerRequestTransform("apimart-omni-flash-ext-contract", normalizeOmniFlashExtBody, validateOmniFlashExtBody);
+registerRequestTransform("apimart-nano-banana-3-edit", normalizeNanoBanana3EditBody);
+registerRequestTransform("apimart-gpt-image-26-edit", normalizeGptImage26EditBody, validateGptImage26EditBody);

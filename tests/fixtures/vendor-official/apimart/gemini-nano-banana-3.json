@@ -21,6 +21,34 @@
           "source": "https://docs.apimart.ai/en/api-reference/images/gemini-nano-banana-3/generation.md",
           "fetchedAt": "2026-12-10",
           "quote": "Provide up to 14 input images, each up to 20 MB and up to 64 MB in total."
+        },
+        "mask_url": {
+          "shape": "string",
+          "max": 1,
+          "source": "https://docs.apimart.ai/en/api-reference/images/gemini-nano-banana-3/generation.md",
+          "fetchedAt": "2026-12-10",
+          "quote": "URL of the PNG mask for local editing. Provide the base image as image_urls[0]. The mask must have the same dimensions as the base image.",
+          "countsAsInput": false
+        }
+      },
+      "requires": [
+        {
+          "when": ["mask_url"],
+          "anyOf": ["image_urls"],
+          "source": "https://docs.apimart.ai/en/api-reference/images/gemini-nano-banana-3/generation.md",
+          "fetchedAt": "2026-12-10",
+          "quote": "Provide the base image as image_urls[0]."
+        }
+      ]
+    },
+    "upscale": {
+      "referenceKeys": {
+        "image_urls": {
+          "shape": "string[]",
+          "max": 14,
+          "source": "https://docs.apimart.ai/en/api-reference/images/gemini-nano-banana-3/generation.md",
+          "fetchedAt": "2026-12-10",
+          "quote": "For upscaling, provide 1–14 images."
         }
       }
     }

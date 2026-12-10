@@ -465,7 +465,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <section class="block model-body">
   <div class="wrap prose-wrap">
     <article class="prose">
-      <div class="tradeoff-grid" id="tradeoffs"><div class="tradeoff-card is-best"><h3>什么时候优先选它</h3><ul><li>对拼写与空间布局要求极严的杂志排版、护肤品包装盒、品牌海报终稿</li><li>带最多 16 张参考图的精密局部修图，需要跨轮保持几何结构与光照不变</li><li>对阴影、透明通道边界与材质光学质感要求极高的最终商用出图</li></ul></div><div class="tradeoff-card"><h3>局限与避坑边界</h3><ul><li>预算或延迟敏感的大量早期草稿（建议先用 Flare 或 Nano Banana 3 试构图，定稿再切 Sunburst）</li><li>Nomi 内置面板仅开放位图 1K–4K、质量档与透明背景控制，暂未接独立 GIF/SVG 输出或遮罩 URL 控件</li><li>不支持 8K 分辨率放大（8K 请选 Nano Banana 3）</li></ul></div></div>
+      <div class="tradeoff-grid" id="tradeoffs"><div class="tradeoff-card is-best"><h3>什么时候优先选它</h3><ul><li>对拼写与空间布局要求极严的杂志排版、护肤品包装盒、品牌海报终稿</li><li>带最多 16 张参考图的精密局部修图，需要跨轮保持几何结构与光照不变</li><li>对阴影、透明通道边界与材质光学质感要求极高的最终商用出图</li></ul></div><div class="tradeoff-card"><h3>局限与避坑边界</h3><ul><li>预算或延迟敏感的大量早期草稿（建议先用 Flare 或 Nano Banana 3 试构图，定稿再切 Sunburst）</li><li>Nomi 已开放 1K–4K 位图、quality、complexity 规划复杂度、n (1–4)、output_format (png/jpeg/webp)、background、moderation、nsfw_check 与无头 mask_url/markup_url（互斥）；暂未开放 GIF 动图、SVG 矢量、output_compression 与 safety_identifier</li><li>不支持 8K 分辨率放大（8K 请选 Nano Banana 3）</li></ul></div></div>
       <h2 id="evaluation">公开评测与 Nomi 通道实测能力</h2>
 <div class="cap-strip"><div class="cap-pill"><span>单次时长</span><strong>不限时长</strong></div><div class="cap-pill"><span>参考素材上限</span><strong>参考图 16</strong></div><div class="cap-pill"><span>原生声音</span><strong>无原生音频</strong></div><div class="cap-pill"><span>最高清晰度</span><strong>4K</strong></div><div class="cap-pill"><span>接入方式</span><strong>自带 API Key 直连渠道（Nomi 零抽成）</strong></div></div>
 <div class="eval-scroll"><table><thead><tr><th scope="col">评测来源</th><th scope="col">快照日期</th><th scope="col">公开指标</th><th scope="col">解读</th></tr></thead><tbody><tr><th scope="row"><a href="https://artificialanalysis.ai/image/leaderboard/text-to-image" target="_blank" rel="noreferrer">Artificial Analysis AA-Image-T2I v2.1</a></th><td>2026-12-10</td><td>#1 overall · 1,266 Elo（max 质量档）</td><td>在 2026 年 12 月 AA 文生图总榜排名第一，在复杂提示词遵循与密集排版上保持领先。</td></tr><tr><th scope="row"><a href="https://artificialanalysis.ai/image/leaderboard/editing" target="_blank" rel="noreferrer">Artificial Analysis Image Editing v2.1</a></th><td>2026-12-10</td><td>#2 overall · 1,211 Elo（max 质量档）</td><td>在编辑榜名列第二，多图参考与精确文字替换稳定性突出。</td></tr></tbody></table></div>
@@ -493,7 +493,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <h2 id="已知限制">已知限制</h2>
 <ul>
 <li>最高档位（<code>xhigh</code> / <code>max</code>）生成耗时明显长于 Flare 与 Nano Banana 3，大规模草稿探索阶段不建议直接全开最高档。</li>
-<li>Nomi 内置面板暂未接入 OpenAI 原生接口的 <code>complexity</code>、<code>markup_url</code>、动态 GIF 或 SVG 矢量输出参数。</li>
+<li>Nomi 内置面板已开放 <code>complexity</code>（<code>low</code>/<code>medium</code>/<code>high</code>）、<code>n</code>（<code>1–4</code>）、<code>output_format</code>（<code>png</code>/<code>jpeg</code>/<code>webp</code>，<code>transparent</code> 下仅允许 <code>png</code>/<code>webp</code>）、<code>moderation</code>、<code>nsfw_check</code> 与无头 <code>mask_url</code>/<code>markup_url</code>（互斥）；暂未接入 <code>gif</code>/<code>svg</code>、<code>output_compression</code> 与 <code>safety_identifier</code>。</li>
 <li>最高输出清晰度为 <code>4K</code>（如需 <code>8K</code> 请选 Nano Banana 3）。</li>
 </ul>
 

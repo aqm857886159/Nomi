@@ -164,34 +164,6 @@
       }
     },
     {
-      "modelMode": "gpt-image-2.6-flare|i2i",
-      "reason": {
-        "key": "fixture",
-        "kind": "无官方夹具"
-      }
-    },
-    {
-      "modelMode": "gpt-image-2.6-flare|t2i",
-      "reason": {
-        "key": "fixture",
-        "kind": "无官方夹具"
-      }
-    },
-    {
-      "modelMode": "gpt-image-2.6-sunburst|i2i",
-      "reason": {
-        "key": "fixture",
-        "kind": "无官方夹具"
-      }
-    },
-    {
-      "modelMode": "gpt-image-2.6-sunburst|t2i",
-      "reason": {
-        "key": "fixture",
-        "kind": "无官方夹具"
-      }
-    },
-    {
       "modelMode": "grok-imagine-image-2.0|i2i",
       "reason": {
         "key": "fixture",

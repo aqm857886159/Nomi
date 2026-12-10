@@ -129,11 +129,12 @@ function modesAreTaskChoices(archetype: ModelArchetype): boolean {
 }
 
 /**
- * 单个方式本身是人选的任务（图层分离：输入和改图一样是一张图，要的结果完全不同）：按输入挑方式时绝不自动落到它；
+ * 单个方式本身是人选的任务（图层分离，或多模式图片档案里另带的放大模式）：按输入挑方式时绝不自动落到它；
  * 人手选了它，多放一张图也不换走——照它发，放不下的那张淡显「不会发」（taken 少于输入数）。
+ * 纯放大模型（modes 里只有 upscale 一种）不走这里，没给偏好时仍落到它唯一的放大方式。
  */
-function modeIsTaskChoice(mode: ArchetypeMode): boolean {
-  return isLayerSplitMode(mode)
+export function modeIsTaskChoice(mode: ArchetypeMode, archetype?: Pick<ModelArchetype, 'modes'>): boolean {
+  return isLayerSplitMode(mode) || (mode.id === 'upscale' && (archetype?.modes.length ?? 0) > 1)
 }
 
 /**
@@ -211,7 +212,7 @@ export function modeForInputs(
 
   // 选定的任务方式（图层分离；只有人手选 / 入口派生会存它，来历同一个规则）：有输入就照它发，放不下的淡显「不会发」；
   // 一件都没放就要先放输入（不退成文生——人要的是拆图，不是生一张新图）。
-  if (preferred && modeIsTaskChoice(preferred)) {
+  if (preferred && modeIsTaskChoice(preferred, archetype)) {
     const fit = fitInputs(preferred, inputs, options)
     return { mode: preferred, status: fit.required ? 'ok' : 'needsInput', taken: fit.taken }
   }
@@ -220,7 +221,7 @@ export function modeForInputs(
   if (inputs.length === 0) {
     const textMode = textModeOf(archetype, preferred)
     if (textMode) return { mode: textMode, status: 'ok', taken: 0 }
-    const runnable = (mode: ArchetypeMode) => !modeIsTaskChoice(mode) && mode.slots.every((slot) => slot.min === 0)
+    const runnable = (mode: ArchetypeMode) => !modeIsTaskChoice(mode, archetype) && mode.slots.every((slot) => slot.min === 0)
     const empty = preferred && runnable(preferred) ? preferred : archetype.modes.find(runnable)
     if (empty) return { mode: empty, status: 'ok', taken: 0 }
     return { mode: preferred ?? fallback, status: 'needsInput', taken: 0 }
@@ -241,7 +242,7 @@ export function modeForInputs(
   let best: { mode: ArchetypeMode; fit: Fit } | null = null
   for (const mode of archetype.modes) {
     const fit = fits.get(mode.id)!
-    if (fit.taken === 0 || !fit.required || modeIsTaskChoice(mode)) continue
+    if (fit.taken === 0 || !fit.required || modeIsTaskChoice(mode, archetype)) continue
     if (!best) { best = { mode, fit }; continue }
     const order = [
       Number(takesAll(fit)) - Number(takesAll(best.fit)),

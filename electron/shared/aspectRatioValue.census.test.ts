@@ -62,14 +62,16 @@ describe("全目录普查（档案 × 变体 × 供应商分层 × 模式）", (
   // （发了回 400），拆出的层跟随输入图（设计卡 docs/plan/2026-11-26-layer-split.md ★6）。
   // 2026-12-10 +14 个组合：Nano Banana 3 / Ext 各文生+改图（4，都有比例），MAGI-2 文生+图生（2，都有比例），
   // HappyWan / Prime 各四个方式（8）：文生与全能参考有比例，首帧与首尾帧跟随画面、没有比例控件。
-  it("总数与「有比例控件」的数和验收线对得上：444 个组合，按共享判据 300 个有比例控件", () => {
-    expect(combos).toHaveLength(444);
-    expect(combos.filter((combo) => combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(300);
+  // 2026-12-10 R5.1 +7 个组合：Nano Banana 3 / Ext 各增 upscale（2，均无比例控件）；MAGI-2 增 ref（1，有 6 档比例控件）；
+  // HappyWan / Prime 各增 edit + extend（4，比例固定 adaptive、不声明比例控件）。总计 444+7=451，有比例 300+1=301，无比例 131+6=137。
+  it("总数与「有比例控件」的数和验收线对得上：451 个组合，按共享判据 301 个有比例控件", () => {
+    expect(combos).toHaveLength(451);
+    expect(combos.filter((combo) => combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(301);
   });
 
-  it("宿主翻译多认 13 个（Runway 上带「自动 + 分辨率档」的 Wan 3.0 / Seedream 5 Pro / Grok Imagine 图像），131 个没有比例选择，没有一个组合有两个比例控件", () => {
+  it("宿主翻译多认 13 个（Runway 上带「自动 + 分辨率档」的 Wan 3.0 / Seedream 5 Pro / Grok Imagine 图像），137 个没有比例选择，没有一个组合有两个比例控件", () => {
     const outcomes = combos.map((combo) => resolveAspectRatioChoice("16:9", combo.controls));
-    expect(outcomes.filter((outcome) => !outcome.ok && outcome.reason === "no_ratio_control")).toHaveLength(131);
+    expect(outcomes.filter((outcome) => !outcome.ok && outcome.reason === "no_ratio_control")).toHaveLength(137);
     // 多出来的 4 个就是图层分离那几格（别的方式没变）。
     expect(combos.filter((combo) => combo.id.includes("layers") && !combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(4);
     expect(outcomes.filter((outcome) => !outcome.ok && outcome.reason === "ambiguous")).toHaveLength(0);

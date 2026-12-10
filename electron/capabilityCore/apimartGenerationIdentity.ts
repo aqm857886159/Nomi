@@ -66,6 +66,7 @@ export type PreparedRequest = Readonly<{
   modelKey: string;
   mappingId: string;
   taskKind: ProfileKind;
+  modeId?: string;
   endpoint: BillingModelKind;
   fingerprint: string;
 }>;
@@ -75,6 +76,7 @@ export function preparedForSelection(selection: CatalogSelection): PreparedReque
     modelKey: selection.model.modelKey,
     mappingId: selection.mapping.id,
     taskKind: selection.mapping.taskKind,
+    ...(selection.mapping.modeId ? { modeId: selection.mapping.modeId } : {}),
     endpoint: selection.endpoint,
     fingerprint: selection.fingerprint,
   };
@@ -87,6 +89,7 @@ export function findPrepared(
   return entries?.find((entry) => entry.modelKey === selection.model.modelKey
     && entry.mappingId === selection.mapping.id
     && entry.taskKind === selection.mapping.taskKind
+    && (entry.modeId ?? undefined) === (selection.mapping.modeId ?? undefined)
     && entry.endpoint === selection.endpoint
     && entry.fingerprint === selection.fingerprint);
 }
