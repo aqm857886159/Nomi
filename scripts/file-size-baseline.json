@@ -450,25 +450,6 @@
         }
       ]
     },
-    "scripts/pr-judgement-lib.mjs": {
-      "kind": "frozen",
-      "max": 896,
-      "reason": "2026-12-06 scripts/ 首次纳入文件体积门岗（推送前门岗修复，方向检查 docs/engineering/direction-checks/2026-12-05-pre-push-timeout-soft-pass.md 第 4 条）：纳入时已超红线，按实测冻结，只减不增，按职责拆到 800 内即退表。",
-      "topDeclarations": [
-        {
-          "name": "checkRoutingEvidence",
-          "lines": 97
-        },
-        {
-          "name": "evaluateProcessTier",
-          "lines": 67
-        },
-        {
-          "name": "inferRoutes",
-          "lines": 51
-        }
-      ]
-    },
     "scripts/root-cause-contracts.mjs": {
       "kind": "frozen",
       "max": 974,

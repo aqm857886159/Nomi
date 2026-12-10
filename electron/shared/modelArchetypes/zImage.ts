@@ -2,7 +2,7 @@ import type { ModelParameterControl } from "../videoCapabilities/types";
 import type { ModelArchetype } from "./types";
 
 // Z-Image Turbo（apimart 独占）图像档案。仅文生图（无 image_urls / 无 n）。
-// params 键 = apimart 字段名（size/resolution）。prompt_extend 暂不暴露（默认 false，避免额外计费）。
+// params 键 = apimart 字段名（size/resolution）。prompt_extend 官方能力当前未暴露开关（默认 false），作为 R5.1 待补缺口记录。
 
 const opt = (values: string[]): ModelParameterControl["options"] => values.map((value) => ({ value, label: value }));
 

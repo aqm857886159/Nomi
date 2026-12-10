@@ -20,17 +20,22 @@ import { CONNECT_VENDOR_OPTION_VALUE, openModelCatalog } from '../../../common/u
 export function DeconstructModelPicker({ leg, nodeId, table, disabled }: { leg: DeconstructLeg; nodeId: string; table: DeconstructionShotTableDocument; disabled: boolean }): JSX.Element {
   const { t } = useTranslation()
   const chosen = leg === 'vision' ? table.source.visionModel : table.source.transcribeModel
-  const { options, stale, noModel } = useDeconstructLegChoice(leg, table)
+  const { options, stale, noModel, loading, catalogError } = useDeconstructLegChoice(leg, table)
   return (
     <NomiSelect
       size="xs"
       ariaLabel={t(leg === 'vision' ? 'shotTable.visionModel' : 'shotTable.node.transcribe')}
       leadingLabel={t(leg === 'vision' ? 'shotTable.node.vision' : 'shotTable.node.transcribe')}
-      title={stale ? t('shotTable.node.modelUnavailableHint') : t(leg === 'vision' ? 'shotTable.visionHint' : 'shotTable.node.transcribeHint', { calls: DECONSTRUCT_ASK_ABOVE_CALLS })}
-      disabled={disabled}
+      placeholder={loading ? t('runtime.modelCatalog.loading') : catalogError ? t('runtime.modelCatalog.loadFailed') : undefined}
+      title={catalogError ?? (stale ? t('shotTable.node.modelUnavailableHint') : t(leg === 'vision' ? 'shotTable.visionHint' : 'shotTable.node.transcribeHint', { calls: DECONSTRUCT_ASK_ABOVE_CALLS }))}
+      disabled={disabled || loading}
       triggerMaxWidth={220}
-      triggerBadge={stale ? { text: t('shotTable.node.modelUnavailable'), tone: 'danger' } : undefined}
-      value={chosen ? identityOf({ vendor: chosen.vendorKey, modelKey: chosen.modelKey }) : noModel ? CONNECT_VENDOR_OPTION_VALUE : ''}
+      triggerBadge={stale
+        ? { text: t('shotTable.node.modelUnavailable'), tone: 'danger' }
+        : catalogError && chosen
+          ? { text: t('runtime.modelCatalog.loadFailed'), tone: 'danger' }
+          : undefined}
+      value={chosen ? identityOf({ vendor: chosen.vendorKey, modelKey: chosen.modelKey }) : loading || catalogError ? '' : noModel ? CONNECT_VENDOR_OPTION_VALUE : ''}
       options={options}
       onChange={(value) => {
         if (value === CONNECT_VENDOR_OPTION_VALUE) { openModelCatalog(); return }

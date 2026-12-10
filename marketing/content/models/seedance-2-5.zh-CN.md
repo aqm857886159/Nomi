@@ -1,9 +1,66 @@
 ---
 model: seedance 2.5
+name: Seedance 2.5
 maker: 字节跳动 Seed
-released: 2026-07-31
-checkedAt: 2026-09-28
+released: "2026-07-31"
+checkedAt: "2026-12-10"
 headline: 字节跳动的视频模型，一次生成最长 30 秒、带声音的多镜头片段，一次最多参考 30 张图、10 段视频、10 段音频。
+description: Seedance 2.5 在 Nomi 中的能力与实战指南：30 秒多镜头、50 份全能参考、AA-Video v2.1 评测数据、括号音画语法与 480p 样片试拍工作流。
+verdict: 兼顾 50 份全能参考上限（30 图 + 10 视频 + 10 音频）与原生 4K 多镜头叙事的商用主力，在 AA-Video-I2V v2.1 拿下 1,160 Elo，Nomi 已打通 5 家渠道及 480p 样片模式。
+bestFor:
+  - 需要把角色三视图（@Image）、运镜参考视频（@Video）与配乐音轨（@Audio）同时绑定的重参考商业短片
+  - 单次 30 秒内按 [0-3s] / [3-8s] 分段推进、并用括号语法分离对白/拟音/音乐的多镜头故事
+  - 先跑 Seedance 2.5（样片模式）480p 低成本校验构图，锁定提示词后再切 1080p / 4K 出正片
+notFor:
+  - 首尾帧（first_frame / last_frame）不能与 @Image / @Video 全能参考在同一次请求里混用
+  - 超过 15–20 秒若不按时间码切分镜头，长镜头容易出现服装细节或背景物体漂移
+  - 同一镜内同时塞入重叠对白和大量爆炸音效容易串音，需用 < > / { } / ( ) 分轨标注
+evaluation:
+  - source: Artificial Analysis AA-Video-I2V v2.1
+    url: https://artificialanalysis.ai/video/leaderboard/image-to-video
+    date: "2026-12-10"
+    metric: "1,160 Elo（95% CI ~1,147–1,173）"
+    summary: 在图生视频榜保持第一梯队表现，配合多图参考与关键帧起始表现尤为稳健。
+  - source: Artificial Analysis AA-Video-T2V v2.1
+    url: https://artificialanalysis.ai/video/leaderboard/text-to-video
+    date: "2026-12-10"
+    metric: "1,151 Elo（95% CI ~1,140–1,162）"
+    summary: 相比 2.0 在提示词遵循度与长片段衔接上提升明显，音画同步稳定。
+  - source: Higgsfield Video Arena
+    url: https://higgsfield.ai
+    date: "2026-12-10"
+    metric: "#2 overall · ~1,142–1,143 Elo"
+    summary: 在 2026 年 12 月盲测榜排名第二，仅次于隐身测试的 HappyWan（Black Falcon）。
+cases:
+  - title: 50 素材全能参考动作迁移
+    scenario: 用 @Image 锁角色与新场景、用 @Video 提取武打运镜、用 @Audio 绑定配乐，忽略原视频背景
+    settings: 全能参考 · 16:9 · 10 秒 · 1080p
+    prompt: |
+      @Image1 defines the warrior's facial features and bronze armor. @Video1 dictates the exact martial arts choreography and sweeping 180-degree camera arc, ignoring its original studio background. The scene takes place inside @Image2 (a misty bamboo courtyard at dawn). Audio: @Audio1 provides the orchestral percussion cue, paired with <bamboo leaves rustling> and <metal blade slicing air>.
+  - title: 括号分轨语法多镜头雨夜戏
+    scenario: 用 < > 写拟音、{ } 写台词、( ) 写配乐，让音画联合解码器清晰分轨
+    settings: 文生视频 · 16:9 · 8 秒 · 1080p · 开启声音
+    prompt: |
+      Shot 1 [0-3s]: Static wide shot, a traveler in a matte yellow rain jacket stands on a neon-lit Tokyo street corner in pouring rain, reflective wet asphalt. Audio: <heavy rhythmic rain on fabric>, (low melancholic synth drone). Shot 2 [3-8s]: Low-angle tracking shot moving backward ahead of him as he turns into a narrow lantern alley and says calmly: {We are out of time.} Audio: <footsteps splashing in puddles>, <distant muffled sirens>.
+  - title: 480p 样片预演到 4K 商业成片
+    scenario: 先用 APIMart 样片模式验证推轨速度与蒸汽动态，再原词升到 4K 出正片
+    settings: 文生视频 · 16:9 · 10 秒 · 480p 样片 → 4K 成片
+    prompt: |
+      A vintage brushed-aluminum espresso machine on a warm walnut counter in morning sunbeams. Slow orbital push-in, shallow depth of field. From 0-5s, dark crema-rich espresso pours smoothly into a pre-warmed glass; from 5-10s, steam curls upward through golden light dust motes. Audio: <high-pressure espresso extraction hiss>, <soft ceramic clink>, (warm acoustic guitar chord).
+faqs:
+  - q: 为什么 Seedance 2.5 里首尾帧和 @Image 参考不能一起用？
+    a: 上游接口把「首尾帧插值模式」与「全能参考模式（@Image / @Video / @Audio）」设计为互斥路径；在 Nomi 里选了首尾帧后就不能再挂载多参考素材池。
+  - q: Seedance 2.5 的括号音频语法怎么写？
+    a: 社区和官方提示指南常使用 < > 标具体拟音 SFX、{ } 标人声台词、( ) 标背景音乐或环境底噪，帮助模型把人声和声效干净分开。
+  - q: Nomi 里的 Seedance 2.5（样片模式）是干什么用的？
+    a: 它是 APIMart 提供的 480p 低规格预演通道，适合在 4–30 秒长镜头出 1080p / 4K 成片之前低成本验证运镜与节奏。
+  - q: Seedance 2.5 和 Wan 3.0、HappyWan 比有什么差异？
+    a: Seedance 2.5 同时支持 4K 输出、5 家主流供应商切换和 50 份全能参考；Wan 3.0 最高 1080p（20 份参考）在 AA-Video-T2V v2.1 榜单略高一点；HappyWan 时长上限可达 45 秒与 70 份参考（最高 1080p）。
+relatedModels:
+  - happywan
+  - kling-3-0
+  - wan-3-0
+  - magi-2
 sources:
   - title: Introducing Seedance 2.5（字节跳动 Seed 官方博客，2026-07-31）
     url: https://seed.bytedance.com/en/blog/one-take-creation-flexible-referencing-introducing-seedance-2-5
@@ -13,6 +70,8 @@ sources:
     url: https://dreamina.capcut.com/seedance/seedance-2-5-prompt
   - title: Seedance 2.5 接口文档（Kie.ai）
     url: https://docs.kie.ai/market/bytedance/seedance-2-5
+  - title: Artificial Analysis Video Text-to-Video 排行榜
+    url: https://artificialanalysis.ai/video/leaderboard/text-to-video
 ---
 
 ## 新在哪

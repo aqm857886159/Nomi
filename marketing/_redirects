@@ -2,3 +2,7 @@
 # Cloudflare Pages 在静态文件之前读这份文件；两条都写，覆盖旧的干净地址与旧的 .html 直链。
 /handbook.html  /quickstart  301
 /handbook       /quickstart  301
+/models/gemini-nano-banana-3      /models/nano-banana-3      301
+/en/models/gemini-nano-banana-3   /en/models/nano-banana-3   301
+/models/gemini-nano-banana-3-ext  /models/nano-banana-3-ext  301
+/en/models/gemini-nano-banana-3-ext /en/models/nano-banana-3-ext 301

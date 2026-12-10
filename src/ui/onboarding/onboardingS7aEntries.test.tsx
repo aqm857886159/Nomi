@@ -142,7 +142,7 @@ describe('T-5 S7a 全部剩余入口指路收口与 F-D 契约核对', () => {
     const emptyHtml = renderWithTheme(
       <InlineParameterBar
         modelOptions={[]}
-        modelCatalogStatus={{ status: 'empty', message: '' }}
+        modelCatalogStatus={{ status: 'kind_empty', message: '' }}
         renderedControls={[]}
         selectedModelOption={null}
         archetype={null}

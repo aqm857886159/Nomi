@@ -1,9 +1,56 @@
 ---
 model: veo 3.1
+name: Veo 3.1
 maker: Google DeepMind
-released: 2025-10-15
-checkedAt: 2026-09-28
+released: "2025-10-15"
+checkedAt: "2026-12-10"
 headline: Google DeepMind’s video model with native synchronized sound and dialogue, able to chain reference-image-driven clips into scenes over a minute long.
+description: "Veo 3.1 in Nomi: Ingredients to Video (3 refs), native 9:16 vertical, 48kHz audio, AA-Video v2.1 benchmark (964 Elo), and Google’s 5-part formula."
+verdict: Prized for natural skin lighting, 48kHz stereo soundscapes, and native 9:16 Ingredients to Video (up to 3 reference stills), Veo 3.1 pairs cleanly downstream of Nano Banana stills inside Nomi.
+bestFor:
+  - Vertical 9:16 mobile ads combining character, product, and scene via 3-image Ingredients to Video
+  - Photorealistic daylight skin textures and grounded 48kHz stereo ambience
+  - Nano Banana 3 / Nano Banana Pro to Veo 3.1 storyboard pipelines inside Nomi
+notFor:
+  - Single-pass clips max out at 8 seconds (and on Nomi’s veo-3-1 APIMart route duration is fixed at 8 s with audio only on RunningHub; pick veo3-1-fast-official for 4/6/8 s with direct audio toggle)
+  - Capped at 3 reference images without video_ref or audio_ref slots
+  - Packing multiple conflicting actions or camera moves into one 8-second prompt causes visual glitches
+evaluation:
+  - source: Artificial Analysis AA-Video-T2V v2.1
+    url: https://artificialanalysis.ai/video/leaderboard/text-to-video
+    date: "2026-12-10"
+    metric: "964 Elo (95% CI ~952–976)"
+    summary: Trails newer 30 s models in aggregate leaderboard Elo while remaining strong on 4–8 s photoreal lighting, vertical 9:16 framing, and 48kHz audio.
+cases:
+  - title: 5-Part Modular Cyberpunk Alley Tracking Shot
+    scenario: Apply Google’s [Cinematography] + [Subject] + [Action] + [Context] + [Style/Audio] formula for clean reflections
+    settings: Text-to-Video · 16:9 · 8 s · 1080p
+    prompt: |
+      Medium tracking shot, a woman in a silver raincoat moving through a neon market alley, glancing back over her shoulder as paper lanterns sway above her. Wet pavement, crowded night market, reflective surfaces, cool magenta-blue lighting, atmospheric cyberpunk realism. Audio: distant chatter, rain, scooter hum.
+  - title: Vertical 9:16 Ingredients Beauty Commercial
+    scenario: Blend character, glass serum bottle, and sunlit slate backdrop into an 8-second vertical ad
+    settings: Ingredients to Video (3 Refs) · 9:16 · 8 s · 1080p
+    prompt: |
+      Close-up macro shot transitioning to medium portrait, the minimalist glass skincare bottle resting on wet slate with water droplets sliding down as soft morning sunlight breaks through. Clean editorial commercial feel, high-end beauty aesthetic. Audio: subtle water drip, soft atmospheric room tone.
+  - title: First-to-Last Frame Afternoon-to-Twilight Morph
+    scenario: Lock table geometry between daylight and blue-hour keyframes with realistic steam motion
+    settings: First/Last Frame · 16:9 · 8 s · 1080p
+    prompt: |
+      Slow locked-off overhead shot as warm golden afternoon sunlight sweeps across the wooden table into cool twilight blue hour, the ceramic mug steaming gently throughout. Shallow depth of field, natural physics. Audio: quiet evening breeze, subtle porcelain clink.
+faqs:
+  - q: What is Ingredients to Video in Veo 3.1?
+    a: It accepts up to 3 reference images (such as a character, a product, and a setting) to preserve subject identity across 4–8 second landscape or native 9:16 vertical shots.
+  - q: Should I write "4k, 16:9, 8 seconds" inside my Veo 3.1 text prompt?
+    a: No. Google recommends setting resolution, aspect ratio, and duration via UI parameters while keeping the prompt focused on cinematography, subject action, lighting, and sound.
+  - q: How do veo-3-1 and veo3-1-fast-official differ inside Nomi?
+    a: veo-3-1 routes across APIMart (fixed 8 s) and RunningHub (with audio support and 3 refs); veo3-1-fast-official and veo3-1-quality-official use APIMart’s official endpoint with selectable 4/6/8 s durations and native audio toggles.
+  - q: How do I avoid motion glitches in 8-second Veo 3.1 shots?
+    a: Stick to one primary subject action and one clear camera movement per clip, chaining longer stories via separate shots on Nomi’s timeline.
+relatedModels:
+  - veo3-1-fast-official
+  - kling-3-0
+  - seedance-2-5
+  - nano-banana-3
 sources:
   - title: Introducing Veo 3.1 and new creative capabilities in the Gemini API (Google Developers Blog, 2025-10-15)
     url: https://developers.googleblog.com/introducing-veo-3-1-and-new-creative-capabilities-in-the-gemini-api/
@@ -17,6 +64,8 @@ sources:
     url: https://cloud.google.com/blog/products/ai-machine-learning/ultimate-prompting-guide-for-veo-3-1
   - title: Veo 3.1 video generation API reference (Kie.ai)
     url: https://docs.kie.ai/veo3-api/generate-veo-3-video
+  - title: Artificial Analysis Video Text-to-Video Leaderboard
+    url: https://artificialanalysis.ai/video/leaderboard/text-to-video
 ---
 
 ## What’s new

@@ -498,10 +498,18 @@ test('选择规则：改动的测试自己、同名测试、按引号提到它�
   assert.ok(MAX_RELATED_FILES >= 10)
 })
 
-test('慢测试不进相关单测：pre-push-contracts.node-test.mjs 被命中时进 skipped 并写明原因，快用例在 test:pre-push-structure', () => {
+test('慢测试不进相关单测：pre-push-contracts 与重 parity 矩阵被命中时进 skipped 并写明原因，快对拍单测仍在 vitest 选测中', () => {
   const selection = relatedTests(['scripts/pre-push-contracts.mjs'], { root: repoRoot })
   assert.ok(!selection.node.includes('scripts/pre-push-contracts.node-test.mjs'))
   assert.ok(selection.skipped.some((item) => item.file === 'scripts/pre-push-contracts.node-test.mjs' && /pre-push-structure/.test(item.reason)))
+
+  const paritySelection = relatedTests(['electron/shared/modelArchetypes/index.ts'], { root: repoRoot })
+  for (const matrixFile of ['electron/parity/paramsKeysByMode.matrix.test.ts', 'electron/parity/officialWire.matrix.test.ts']) {
+    assert.ok(!paritySelection.vitest.includes(matrixFile), `${matrixFile} 不应拖垮 test:related 预算`)
+    assert.ok(paritySelection.skipped.some((item) => item.file === matrixFile && /test:parity-matrix/.test(item.reason)), `应注明 ${matrixFile} 在 CI 与 test:parity-matrix 跑`)
+  }
+  assert.ok(paritySelection.vitest.some((file) => file.startsWith('electron/parity/') && !file.endsWith('.matrix.test.ts')), '快 parity 单测必须留在 test:related')
+
   for (const file of Object.keys(SLOW_TEST_FILES)) assert.ok(fs.existsSync(path.join(repoRoot, file)), `SLOW_TEST_FILES 里的 ${file} 已不存在`)
 })
 

@@ -59,8 +59,8 @@ const T2V_CREATE = seedanceCreateOp([TEXT_CONTENT]);
 const I2V_CREATE = seedanceCreateOp(I2V_CONTENT);
 
 // 2.5 独有 output_format（mp4 | mov）。其余顶层字段与 2.0 同形。
-// 本轮不发 omni_reference_task_type —— 缺省 auto 即覆盖 reference 语义；edit/extend 两类任务
-// 是下一轮的事（带 ratio 必 adaptive、duration 必 -1 的硬约束，需先出样张）。
+// 当前未发 omni_reference_task_type —— 缺省 auto 覆盖 reference 语义；edit/extend 两类任务为 R5.1 待补能力
+// （含 ratio 必 adaptive、duration 必 -1 的约束，需补齐档案模式与样张后接入）。
 const SEEDANCE_25_EXTRA = { output_format: "{{request.params.output_format}}" };
 const T2V_25_CREATE = seedanceCreateOp([TEXT_CONTENT], SEEDANCE_25_EXTRA);
 const I2V_25_CREATE = seedanceCreateOp(I2V_CONTENT, SEEDANCE_25_EXTRA);

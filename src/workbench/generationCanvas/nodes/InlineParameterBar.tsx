@@ -13,7 +13,7 @@ import {
 } from '../../../design'
 import type { ModelParameterControl } from '../../../config/modelCatalogMeta'
 import type { ModelOption } from '../../../config/models'
-import type { ModelCatalogStatus } from '../../../config/modelCatalogStatus'
+import { isConfirmedEmptyCatalogStatus, type ModelCatalogStatus } from '../../../config/modelCatalogStatus'
 import {
   type DynamicCatalogControl,
   type DynamicModelControl,
@@ -469,7 +469,7 @@ export default function InlineParameterBar({
   }, [panelOpen, closePanel])
 
   const controlWiring = { meta, onCatalogControlChange, onParameterControlChange }
-  const showFooterConnect = emptyCatalog && modelCatalogStatus.status !== 'loading' && Boolean(footer?.send)
+  const showFooterConnect = emptyCatalog && isConfirmedEmptyCatalogStatus(modelCatalogStatus.status) && Boolean(footer?.send)
 
   /** 有底栏就把参数格放进整条底栏（四处同一份排法）；没有就只交参数格。 */
   const wrapFooter = (params: JSX.Element): JSX.Element => {

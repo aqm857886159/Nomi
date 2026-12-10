@@ -35,7 +35,7 @@ jobs:
         continue-on-error: true
         env:
           PAGESPEED_API_KEY: ${{ secrets.PAGESPEED_API_KEY }}
-        run: pnpm seo:audit -- --base-url https://nomiaqm.com --out-dir docs/seo/data --reports-dir docs/seo/reports
+        run: pnpm seo:audit -- --base-url https://nomiaqm.com --fallback-dir marketing --out-dir docs/seo/data --reports-dir docs/seo/reports
 
       - name: Open report-only pull request if changed
         if: always()

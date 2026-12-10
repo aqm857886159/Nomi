@@ -51,8 +51,14 @@ const TABLE_COLUMNS = [/调用方/, /靠它|依赖|靠什么/, /改后|后果|�
 const WHOLE_REPO_DELETE = /(grep|全仓|整个仓库|搜到|所有出现)[^\n。]{0,40}(逐处|每一?处|全部|都|就)\s*(删|改或删)/i
 
 
-// 豁免必须独占声明行，正文举例或「纯文档 + 代码」不算。
+// 豁免必须独占声明行，正文举例或「纯文档 + 代码」不算；范围含产品代码或生产脚本（排除测试后缀）同样不能豁免。
 const CHECK_ONLY = /^\s*(?:#{1,6}\s*)?(?:[-*]\s*)?(?:(?:任务类型|类别|声明|范围)\s*[：:]\s*)?(?:纯|只改)(?:测试|文档|配置)(?:\s*[/、+与和]\s*(?:纯)?(?:测试|文档|配置))*[。；\s]*$/m
+const NON_TEST_PROD_PATH = /\.(?:test|spec|node-test|e2e)\.[^.]+$/i
+function scopedProdOrScriptFiles(text) {
+  const scope = briefSection(text, '范围|scope|只许改').split(/^\s*(?:不在范围|范围外)[：:]/m, 1)[0]
+  const matches = scope.match(/(?:src|electron|scripts)\/[\w./-]+\.(?:[cm]?[jt]sx?|css|scss)\b/g) ?? []
+  return matches.filter((file) => !NON_TEST_PROD_PATH.test(file))
+}
 // ⑩ 目标合同。没做成的版本和「红」要在同一句里（句号或换行断句）。
 const GOAL_LINE = /^[ \t]*[-*]?[ \t]*\**目标\**[ \t]*[：:][ \t]*\S/m
 const DO_NOTHING = /什么(?:都|也)不做|不做任何(?:改动|事)/
@@ -175,7 +181,8 @@ export function goalContractProblems(text, { implementation = false } = {}) {
   if (!GOAL_LINE.test(body)) missing.push('以「目标：」开头的一行（依赖结果的一方要做成什么、做成时看见什么）')
   if (!saysRed(DO_NOTHING)) missing.push('「什么都不做」时目标测试必须红（这半句不能豁免）')
   if (!saysRed(BLOCK_ALL) && !(blockAllNa && !PLACEHOLDER.test(blockAllNa))) missing.push('「全部拦下」时目标测试必须红（确实没有意义就写一行「全部拦下不适用：<理由>」）')
-  if (implementation && !CHECK_ONLY.test(text) && !COUNTEREXAMPLE.every((re) => re.test(briefSection(text, '自验')))) {
+  const realCheckOnly = CHECK_ONLY.test(text) && scopedProdOrScriptFiles(text).length === 0
+  if (implementation && !realCheckOnly && !COUNTEREXAMPLE.every((re) => re.test(briefSection(text, '自验')))) {
     missing.push('自验里「设计卡 ★9 每条反例改坏 → 红、还原 → 绿，日志进报告」（只有明确声明纯测试 / 纯文档 / 纯配置的任务免这一项）')
   }
   return missing.length ? [`缺目标合同（做完只按目标判，判据要能失败）：${missing.join('；')}`] : []
@@ -209,7 +216,12 @@ export function orchestrationProblems(text, { name = '', hotspot = false } = {})
   const isAcceptance = /^V-/.test(baseName)
   const touchesProduct = /(^|[\s`（(])(src|electron)\//m.test(text)
   const touchesCode = /(^|[\s`（(])(src|electron|tests|scripts)\//m.test(text)
-  const configOnly = /^声明：纯(配置|文档|测试)/m.test(text)
+  const scopedFiles = scopedProdOrScriptFiles(text)
+  const rawConfigOnly = /^声明：纯(配置|文档|测试)/m.test(text)
+  const configOnly = rawConfigOnly && scopedFiles.length === 0
+  if (rawConfigOnly && scopedFiles.length > 0) {
+    problems.push(`范围含产品 / 生产脚本文件（${scopedFiles.slice(0, 3).join('、')}），禁止写「声明：纯配置/文档/测试」绕过走查与快检`)
+  }
 
   // 不许叫子线本机跑全量
   if (!LOCAL_FULL_LINE.test(text)) {

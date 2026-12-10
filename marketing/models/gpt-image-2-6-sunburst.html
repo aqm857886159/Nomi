@@ -1,0 +1,811 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>GPT Image 2.6 Sunburst 能做什么、怎么写提示词｜Nomi 模型库</title>
+<meta name="description" content="GPT Image 2.6 Sunburst 在 Nomi 中的能力与评测：AA-Image-T2I v2.1 榜首 1,266 Elo、改图 #2、包装文字提示词与避坑指南。" />
+<meta name="robots" content="index,follow,max-image-preview:large" />
+<meta name="theme-color" content="#0b0b0c" />
+<link rel="canonical" href="https://nomiaqm.com/models/gpt-image-2-6-sunburst" />
+<link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/models/gpt-image-2-6-sunburst" />
+<link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/models/gpt-image-2-6-sunburst" />
+<link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/models/gpt-image-2-6-sunburst" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Nomi" />
+<meta property="og:locale" content="zh_CN" />
+<meta property="og:title" content="GPT Image 2.6 Sunburst 能做什么、怎么写提示词｜Nomi 模型库" />
+<meta property="og:description" content="GPT Image 2.6 Sunburst 在 Nomi 中的能力与评测：AA-Image-T2I v2.1 榜首 1,266 Elo、改图 #2、包装文字提示词与避坑指南。" />
+<meta property="og:url" content="https://nomiaqm.com/models/gpt-image-2-6-sunburst" />
+<meta property="og:image" content="https://nomiaqm.com/assets/social-preview-zh.jpg" />
+<meta property="og:image:alt" content="GPT Image 2.6 Sunburst" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="GPT Image 2.6 Sunburst 能做什么、怎么写提示词｜Nomi 模型库" />
+<meta name="twitter:description" content="GPT Image 2.6 Sunburst 在 Nomi 中的能力与评测：AA-Image-T2I v2.1 榜首 1,266 Elo、改图 #2、包装文字提示词与避坑指南。" />
+<meta name="twitter:image" content="https://nomiaqm.com/assets/social-preview-zh.jpg" />
+<meta name="twitter:image:alt" content="GPT Image 2.6 Sunburst" />
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://nomiaqm.com/#website","name":"Nomi","url":"https://nomiaqm.com/","inLanguage":["zh-CN","en"],"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"Organization","@id":"https://nomiaqm.com/#organization","name":"Nomi","url":"https://nomiaqm.com/","logo":"https://nomiaqm.com/assets/nomi-logo.svg","sameAs":["https://github.com/aqm857886159/Nomi","https://atomgit.com/aqm857886159/Nomi","https://x.com/sdf297417627618"]},{"@type":"WebPage","@id":"https://nomiaqm.com/models/gpt-image-2-6-sunburst","url":"https://nomiaqm.com/models/gpt-image-2-6-sunburst","name":"GPT Image 2.6 Sunburst 能做什么、怎么写提示词｜Nomi 模型库","description":"GPT Image 2.6 Sunburst 在 Nomi 中的能力与评测：AA-Image-T2I v2.1 榜首 1,266 Elo、改图 #2、包装文字提示词与避坑指南。","inLanguage":"zh-CN","isPartOf":{"@id":"https://nomiaqm.com/#website"},"about":{"@id":"https://nomiaqm.com/#application"},"primaryImageOfPage":{"@type":"ImageObject","contentUrl":"https://nomiaqm.com/assets/social-preview-zh.jpg"},"breadcrumb":{"@id":"https://nomiaqm.com/models/gpt-image-2-6-sunburst#breadcrumbs"}},{"@type":"SoftwareApplication","@id":"https://nomiaqm.com/#application","name":"Nomi","applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Windows","codeRepository":"https://github.com/aqm857886159/Nomi","license":"https://www.gnu.org/licenses/agpl-3.0.html","url":"https://nomiaqm.com/","softwareVersion":"0.24.1","downloadUrl":"https://github.com/aqm857886159/Nomi/releases/latest","description":"开源 AI 视频画布，不收订阅费：同样的模型价格更低，每一镜点之前就知道大概花多少；接你自己的 Key、中转站或本地 ComfyUI，从剧本到成片在一张画布上做完。","screenshot":"https://nomiaqm.com/assets/promo-0.22/still-agent.jpg","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@id":"https://nomiaqm.com/#organization"},"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"BreadcrumbList","@id":"https://nomiaqm.com/models/gpt-image-2-6-sunburst#breadcrumbs","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://nomiaqm.com/"},{"@type":"ListItem","position":2,"name":"模型库","item":"https://nomiaqm.com/models"},{"@type":"ListItem","position":3,"name":"图片模型","item":"https://nomiaqm.com/models#image"},{"@type":"ListItem","position":4,"name":"GPT Image 2.6 Sunburst","item":"https://nomiaqm.com/models/gpt-image-2-6-sunburst"}]},{"@type":"TechArticle","@id":"https://nomiaqm.com/models/gpt-image-2-6-sunburst#article","headline":"GPT Image 2.6 Sunburst 能做什么、怎么写提示词｜Nomi 模型库","description":"OpenAI GPT Image 2.6 旗舰精修档，2026 年 12 月 AA-Image-T2I v2.1 榜首（1,266 Elo），主打复杂排版与 16 图精密编辑。","inLanguage":"zh-CN","dateModified":"2026-12-10","mainEntityOfPage":{"@id":"https://nomiaqm.com/models/gpt-image-2-6-sunburst"},"about":{"@type":"Thing","name":"GPT Image 2.6 Sunburst"},"author":{"@id":"https://nomiaqm.com/#organization"},"citation":["https://openai.com/index/chatgpt-images-2-6-system-card/","https://platform.openai.com/docs/guides/image-prompting","https://docs.apimart.ai/en/api-reference/images/gpt-image-2.6/generation.md","https://artificialanalysis.ai/image/leaderboard/text-to-image"]},{"@type":"HowTo","@id":"https://nomiaqm.com/models/gpt-image-2-6-sunburst#howto","name":"在 Nomi 里怎么用: GPT Image 2.6 Sunburst","description":"在生成画布里新建一张图片卡，模型框里选「GPT Image 2.6 Sunburst」，再选生成方式（文生图、改图），放好参考素材、写提示词，点生成。分镜表里也能给每个镜头单独选它。第一次用，先在「设置 → 模型」里接上面列出的任意一家。","step":[{"@type":"HowToStep","position":1,"text":"在「设置 → 模型」填入你自己的 APIMart、Kie.ai、火山方舟或兼容中转 Key（本机钥匙串加密保存）。"},{"@type":"HowToStep","position":2,"text":"在生成画布或分镜表选定该模型，按需调画幅、清晰度、时长并绑定角色或场景参考。"},{"@type":"HowToStep","position":3,"text":"保留多版本同屏对比，挑中满意的一镜送入时间轴补齐配乐或字幕，导出本地 MP4。"}]},{"@type":"FAQPage","@id":"https://nomiaqm.com/models/gpt-image-2-6-sunburst#faq","mainEntity":[{"@type":"Question","name":"GPT Image 2.6 Sunburst 和 Flare 的主要差异是什么？","acceptedAnswer":{"@type":"Answer","text":"Sunburst 是精修旗舰线，在 AA-Image-T2I v2.1 拿下了榜首 1,266 Elo（编辑榜 #2），擅长密集文字排版与多物体空间推理；Flare 则主打快速交互试稿（#2 T2I，1,227 Elo）。"}},{"@type":"Question","name":"为什么 Nomi 默认把 quality 设成 medium？","acceptedAnswer":{"@type":"Answer","text":"OpenAI / APIMart 文档提示 auto 会直接按最高的 max 档预扣，因此 Nomi 默认设在 medium 以防意外高消耗，需要精修终稿时手动切到 high / xhigh / max 即可。"}},{"@type":"Question","name":"在 Nomi 里能控制透明背景和参考图数量吗？","acceptedAnswer":{"@type":"Answer","text":"可以。Nomi 为 Sunburst 提供了 background（auto / transparent / opaque）选择器、1K/2K/4K 清晰度以及最多 16 张参考图输入槽位。"}}]}]}</script>
+<link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=.26AGINPSTabegimnorstu%E4%B8%8D%E4%B8%8E%E4%B8%9A%E4%B9%88%E4%BB%80%E4%BB%A3%E5%81%9A%E5%85%AC%E5%87%BA%E5%88%B6%E5%8A%9B%E5%8F%AF%E5%8F%B0%E5%90%88%E5%90%8C%E5%92%8C%E5%93%AA%E5%95%86%E5%9C%A8%E5%9C%BA%E5%9E%8B%E5%A4%84%E5%A4%8D%E5%AE%83%E5%AE%9E%E5%B7%B2%E5%B8%83%E5%B8%B8%E5%BC%80%E6%80%8E%E6%88%98%E6%8B%A9%E6%8F%90%E6%94%B6%E6%96%B0%E6%96%B9%E6%99%AF%E6%9B%BF%E6%9C%AC%E6%A8%A1%E6%B5%8B%E7%82%B9%E7%89%88%E7%94%A8%E7%94%B5%E7%94%BB%E7%9A%84%E7%9F%A5%E7%A4%BA%E7%AD%94%E7%BA%A7%E8%83%BD%E8%84%91%E8%A6%81%E8%A7%81%E8%A7%86%E8%A7%A3%E8%AE%A2%E8%AF%84%E8%AF%8D%E8%B4%B9%E8%BF%99%E9%80%82%E9%80%89%E9%80%9A%E9%81%93%E9%85%8D%E9%87%8C%E9%97%AE%E9%98%85%E9%99%90%E9%A2%91%E9%A2%98" media="print" onload="this.media='all'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=.26AGINPSTabegimnorstu%E4%B8%8D%E4%B8%8E%E4%B8%9A%E4%B9%88%E4%BB%80%E4%BB%A3%E5%81%9A%E5%85%AC%E5%87%BA%E5%88%B6%E5%8A%9B%E5%8F%AF%E5%8F%B0%E5%90%88%E5%90%8C%E5%92%8C%E5%93%AA%E5%95%86%E5%9C%A8%E5%9C%BA%E5%9E%8B%E5%A4%84%E5%A4%8D%E5%AE%83%E5%AE%9E%E5%B7%B2%E5%B8%83%E5%B8%B8%E5%BC%80%E6%80%8E%E6%88%98%E6%8B%A9%E6%8F%90%E6%94%B6%E6%96%B0%E6%96%B9%E6%99%AF%E6%9B%BF%E6%9C%AC%E6%A8%A1%E6%B5%8B%E7%82%B9%E7%89%88%E7%94%A8%E7%94%B5%E7%94%BB%E7%9A%84%E7%9F%A5%E7%A4%BA%E7%AD%94%E7%BA%A7%E8%83%BD%E8%84%91%E8%A6%81%E8%A7%81%E8%A7%86%E8%A7%A3%E8%AE%A2%E8%AF%84%E8%AF%8D%E8%B4%B9%E8%BF%99%E9%80%82%E9%80%89%E9%80%9A%E9%81%93%E9%85%8D%E9%87%8C%E9%97%AE%E9%98%85%E9%99%90%E9%A2%91%E9%A2%98" /></noscript>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" media="print" onload="this.media='all'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" /></noscript>
+<style>
+:root {
+  --ground: #0b0b0c;
+  --paper: #141416;
+  --ink: #f2efe8;
+  --ink-2: #b9b4aa;
+  --ink-3: #8e897f;
+  --ink-4: #858076;
+  --line: #24231f;
+  --line-soft: #1e1d1a;
+  --line-strong: #3a3833;
+  --accent: #7db4ff;
+  --accent-soft: rgb(125 180 255 / 0.12);
+  --shadow-node: 0 0 0 1px var(--line);
+  --shadow-window: 0 0 0 1px var(--line), 0 30px 90px rgb(0 0 0 / 0.6);
+  --font-serif: "Noto Serif SC", "Noto Serif SC Fallback", "Songti SC", "STSong", "SimSun", serif;
+  --font-ui: "Inter", "Inter Fallback", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --radius: 10px;
+  --radius-lg: 16px;
+  color-scheme: dark;
+}
+/* 字体换上之前先用本机字顶着：宋体汉字都是一个全角宽；标题里的拉丁字母走 Georgia，按 Noto Serif SC 的字宽与上下沿缩放（本机量过）；Arial 按 Inter 的字宽缩放。换字时不跳行。 */
+@font-face { font-family: "Noto Serif SC Fallback"; src: local("Songti SC Bold"), local("STSongti-SC-Bold"), local("SimSun"), local("Noto Serif CJK SC Bold"); font-weight: 700; size-adjust: 100%; }
+@font-face { font-family: "Noto Serif SC Fallback"; src: local("Georgia Bold"), local("Georgia-Bold"); font-weight: 700; size-adjust: 98.6%; ascent-override: 92%; descent-override: 25.4%; line-gap-override: 0%; unicode-range: U+0000-00FF, U+2010-2027; }
+@font-face { font-family: "Inter Fallback"; src: local("Arial"), local("Liberation Sans"); size-adjust: 105.9%; ascent-override: 91.5%; descent-override: 22.8%; line-gap-override: 0%; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body.modal-open { overflow: hidden; }
+a { color: inherit; }
+a:hover { color: var(--accent); }
+img, video { max-width: 100%; display: block; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.skip-link { position: absolute; left: 16px; top: -48px; z-index: 50; background: var(--ink); color: var(--ground); padding: 8px 14px; border-radius: 8px; }
+.skip-link:focus { top: 12px; }
+.wrap { width: 100%; max-width: 1280px; margin: 0 auto; padding-inline: 32px; }
+@media (max-width: 560px) { .wrap { padding-inline: 20px; } }
+
+h1, h2, .wordmark { font-family: var(--font-serif); font-weight: 700; }
+.eyebrow { margin: 0; font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.14em; color: var(--ink-3); text-transform: uppercase; }
+.display { margin: 14px 0 0; letter-spacing: -0.01em; text-wrap: balance; font-size: clamp(40px, 5.4vw, 72px); line-height: 1.12; }
+.display em { font-style: normal; color: var(--accent); }
+.lede { margin: 22px 0 0; font-size: 19px; line-height: 1.7; color: var(--ink-2); max-width: 40em; }
+h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; text-wrap: balance; }
+.body { margin: 16px 0 0; color: var(--ink-2); font-size: 17px; line-height: 1.75; max-width: 34em; }
+
+.button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  font-family: var(--font-ui); font-weight: 600; font-size: 16px; line-height: 1;
+  padding: 15px 28px; border-radius: 999px; text-decoration: none; cursor: pointer; border: 1px solid transparent;
+  background: none; color: var(--ink);
+  transition: transform 140ms cubic-bezier(.2,.7,.3,1), background-color 140ms, border-color 140ms;
+}
+.button:active { transform: translateY(1px); }
+.button.primary { background: var(--ink); color: var(--ground); }
+.button.primary:hover { background: #ffffff; color: var(--ground); }
+.button.quiet { border-color: var(--line-strong); font-weight: 500; }
+.button.quiet:hover { border-color: var(--ink-3); color: var(--ink); }
+.button.small { padding: 10px 18px; font-size: 15px; }
+
+.site-header .nav { display: flex; align-items: center; gap: 28px; padding-block: 24px; }
+.wordmark { font-size: 22px; line-height: 1; text-decoration: none; color: var(--ink); flex-shrink: 0; }
+.nav-links { display: flex; gap: 28px; font-size: 15px; color: var(--ink-2); margin-left: auto; }
+.nav-links a { text-decoration: none; white-space: nowrap; }
+.nav-links a[aria-current="page"] { color: var(--ink); }
+.nav-actions { display: flex; align-items: center; gap: 16px; flex-shrink: 0; }
+.locale { font-size: 14px; color: var(--ink-3); text-decoration: none; white-space: nowrap; }
+.menu-toggle { display: none; font-family: var(--font-ui); font-size: 14px; background: none; border: 1px solid var(--line-strong); border-radius: 999px; padding: 8px 14px; color: var(--ink); cursor: pointer; }
+/* 英文导航最宽（七项），要 1060px 才放得下；以下收成「菜单」按钮，中英文用同一个断点。 */
+@media (max-width: 1060px) {
+  .menu-toggle { display: inline-flex; }
+  .site-header .nav { position: relative; gap: 12px; padding-block: 16px; }
+  .nav-actions { margin-left: auto; gap: 10px; }
+  .nav-links { display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 20; flex-direction: column; gap: 0; background: var(--ground); border-bottom: 1px solid var(--line); padding: 8px 20px 16px; }
+  .nav-links.open { display: flex; }
+  .nav-links a { padding: 10px 0; font-size: 16px; }
+}
+@media (max-width: 380px) {
+  .site-header .nav, .nav-actions { gap: 8px; }
+  .wordmark { font-size: 20px; }
+  .locale { font-size: 13px; }
+  .nav-actions .button.small { padding: 8px 10px; font-size: 13px; }
+  .menu-toggle { padding: 6px 10px; font-size: 13px; }
+}
+
+.block { padding-block: 120px; border-top: 1px solid var(--line-soft); }
+@media (max-width: 760px) { .block { padding-block: 72px; } }
+.block-head { max-width: 44rem; }
+
+.download-band { padding-block: 120px; border-top: 1px solid var(--line-soft); }
+@media (max-width: 760px) { .download-band { padding-block: 72px; } }
+.download-band-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px 40px; }
+.download-band h2 { margin: 0; font-size: clamp(28px, 3.2vw, 44px); }
+.download-band p { margin: 10px 0 0; font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.06em; color: var(--ink-3); }
+
+.footer { border-top: 1px solid var(--line-soft); padding-block: 40px 56px; font-size: 14px; color: var(--ink-3); }
+.footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; }
+.footer a { text-decoration: none; }
+.footer-links { display: flex; flex-wrap: wrap; gap: 12px 22px; }
+
+.download-options { display: grid; gap: 8px; margin-top: 14px; }
+.download-option { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); text-decoration: none; }
+.download-option:hover { border-color: var(--line-strong); color: var(--ink); }
+.download-option strong { display: block; font-size: 15px; }
+.download-option small { display: block; color: var(--ink-3); font-size: 12px; }
+.download-option > span:last-child { color: var(--accent); font-family: var(--font-mono); font-size: 12px; white-space: nowrap; }
+.mac-install-guide { margin-top: 18px; padding: 14px 16px; border-radius: var(--radius); background: var(--paper); border: 1px solid var(--line); font-size: 14px; color: var(--ink-2); }
+.mac-install-guide p, .mac-install-guide ol { margin: 8px 0 0; }
+.mac-install-guide ol { padding-left: 20px; }
+.mac-install-command { display: block; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--ground); border: 1px solid var(--line); font-family: var(--font-mono); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.download-fallback { padding-block: 40px; }
+
+dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 0; background: var(--ground); color: var(--ink); box-shadow: var(--shadow-window); }
+dialog::backdrop { background: rgb(0 0 0 / 0.6); }
+.dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+.dialog-close { background: none; border: 0; font-size: 22px; line-height: 1; cursor: pointer; color: var(--ink-3); padding: 4px 8px; }
+.dialog-body { padding: 16px 18px 20px; overflow-y: auto; }
+.dialog-body > p { margin: 0; color: var(--ink-2); font-size: 14px; }
+
+.lib-hero { padding-block: 44px 12px; }
+.crumbs ol { list-style: none; margin: 0 0 18px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; letter-spacing: 0.03em; color: var(--ink-4); }
+.crumbs li + li::before { content: "/"; margin-right: 6px; color: var(--ink-4); }
+.crumbs a { text-decoration: none; color: var(--ink-3); }
+.crumbs a:hover { color: var(--ink); }
+.lib-title { font-size: clamp(34px, 4.4vw, 56px); }
+.group-anchors { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 8px; }
+.group-anchors a { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); font-family: var(--font-ui); font-size: 14px; text-decoration: none; color: var(--ink-2); transition: border-color .16s ease, color .16s ease, background .16s ease; }
+.group-anchors a span { font-family: var(--font-mono, var(--font-ui)); font-size: 11px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.group-anchors a:hover { border-color: var(--accent); color: var(--ink); background: var(--bg-soft, #1A1A1D); }
+
+.lib-section { padding-block: 40px; scroll-margin-top: 64px; }
+.section-head { display: flex; align-items: baseline; gap: 12px; }
+.section-head h2 { margin: 0; font-size: clamp(24px, 2.6vw, 32px); }
+.section-head .count { font-family: var(--font-mono, var(--font-ui)); font-size: 13px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.section-note { margin: 10px 0 0; color: var(--ink-3); max-width: 44em; font-size: 15px; }
+.card-grid { margin-top: 26px; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 28px 22px; }
+.card-grid.compact { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 22px 16px; }
+.measure { max-width: 760px; }
+
+/* 节点卡：标题在框外左上，框左右各一个连接点（暗房工作台节点质感）。 */
+.lib-card { display: flex; flex-direction: column; min-width: 0; }
+.lib-card .node-title { margin: 0 0 6px 2px; min-height: 18px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; letter-spacing: 0.04em; color: var(--ink-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-frame { position: relative; flex: 1; display: flex; flex-direction: column; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-node); text-decoration: none; color: inherit; transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
+.card-frame::before, .card-frame::after { content: ""; position: absolute; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: var(--paper); border: 1px solid var(--ink-4); transition: border-color .18s ease, background .18s ease; }
+.card-frame::before { left: -5px; }
+.card-frame::after { right: -5px; }
+a.card-frame:hover { border-color: var(--accent); box-shadow: var(--shadow-node), 0 0 36px rgba(125, 180, 255, 0.12); transform: translateY(-1px); }
+a.card-frame:hover::before, a.card-frame:hover::after { border-color: var(--accent); background: var(--accent); }
+a.card-frame:hover h3 { color: var(--accent); }
+.card-media { aspect-ratio: 16 / 9; max-width: 100%; overflow: hidden; border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0; background: var(--line-soft); }
+.card-media img { width: 100%; height: 100%; object-fit: cover; }
+.card-body { flex: 1; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 6px; }
+.card-body h3 { margin: 0; font-size: 18px; font-weight: 700; line-height: 1.35; }
+html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
+.card-subtitle { margin: 0; font-size: 13px; color: var(--ink-4); }
+.card-text { margin: 0; font-size: 14px; color: var(--ink-3); line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.chips { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.chips li { font-family: var(--font-mono, var(--font-ui)); font-size: 11px; line-height: 1.5; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.card-meta { margin: auto 0 0; padding-top: 8px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; color: var(--ink-4); }
+
+/* 模型页：左边讲，右边一张档案卡（像 App 里的模型档案）。 */
+.model-hero { padding-block: 44px 24px; }
+.model-hero-grid { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 48px; align-items: start; }
+@media (max-width: 900px) { .model-hero-grid { grid-template-columns: 1fr; gap: 28px; } }
+.model-title { font-size: clamp(40px, 5vw, 64px); }
+.model-dates { margin: 14px 0 0; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; color: var(--ink-4); }
+.hero-actions { margin-top: 26px; display: flex; flex-wrap: wrap; gap: 12px; }
+.spec-card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: 0 24px 56px rgba(0, 0, 0, 0.45), 0 0 60px rgba(125, 180, 255, 0.07); padding: 20px 22px 18px; }
+.spec-head { margin: 0 0 8px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.spec-rows { margin: 0; }
+.spec-rows div { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 12px; padding: 10px 0; border-top: 1px solid var(--line-soft); }
+.spec-rows div:first-child { border-top: 0; }
+.spec-rows dt { font-size: 14px; color: var(--ink-3); }
+.spec-rows dd { margin: 0; display: flex; flex-wrap: wrap; row-gap: 2px; font-size: 14px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.spec-rows dd span { max-width: 100%; }
+.spec-rows dd span:not(:last-child)::after { content: "·"; margin: 0 7px; color: var(--ink-4); }
+.spec-note { margin: 10px 0 0; font-size: 12px; color: var(--ink-4); line-height: 1.6; }
+
+/* 正文排版：模型介绍与技能正文共用。 */
+.prose-wrap { max-width: 760px; }
+.prose { font-size: 17px; line-height: 1.8; color: var(--ink-2); min-width: 0; }
+.prose h2 { margin: 40px 0 12px; font-size: 26px; line-height: 1.3; color: var(--ink); scroll-margin-top: 80px; }
+.prose h2:first-child { margin-top: 0; }
+.prose h3 { margin: 28px 0 8px; font-size: 19px; color: var(--ink); scroll-margin-top: 80px; }
+.prose h4 { margin: 20px 0 6px; font-size: 17px; color: var(--ink); }
+.prose p, .prose ul, .prose ol { margin: 12px 0 0; }
+.prose ul, .prose ol { padding-left: 1.3em; }
+.prose li + li { margin-top: 6px; }
+.prose strong { color: var(--ink); }
+.prose a { color: var(--accent); }
+.prose code { font-family: var(--font-mono); font-size: 0.88em; background: var(--line-soft); padding: 1px 5px; border-radius: 5px; }
+.prose pre { margin: 16px 0 0; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; overflow-x: auto; font-size: 14px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.prose pre code { background: none; padding: 0; font-size: inherit; }
+.prose table { display: block; width: 100%; overflow-x: auto; border-collapse: collapse; margin-top: 16px; font-size: 15px; }
+.prose th, .prose td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+.prose th { color: var(--ink); font-weight: 700; }
+.prose blockquote { margin: 16px 0 0; padding: 2px 0 2px 16px; border-left: 3px solid var(--accent); color: var(--ink-3); }
+.prose hr { border: 0; border-top: 1px solid var(--line); margin: 28px 0; }
+.source-list { font-size: 15px; }
+.prose .prompt-block { margin-top: 12px; }
+.prose pre.prompt-text { margin: 0; padding: 14px 16px 44px; background: var(--ground); border-color: var(--line); max-height: none; font-size: 14px; }
+
+/* 技能页：左侧目录吸顶，右侧正文。 */
+.skill-hero { padding-bottom: 0; }
+.hero-chips { margin-top: 18px; }
+.skill-use { padding-block: 28px 8px; }
+.use-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 760px) { .use-grid { grid-template-columns: 1fr; } }
+.use-box { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+.use-box h2 { margin: 0; font-family: var(--font-ui); font-size: 15px; font-weight: 600; letter-spacing: 0; }
+.use-box p { margin: 6px 0 0; font-size: 15px; color: var(--ink-2); }
+.skill-preview { margin: 24px 0 0; }
+.skill-preview img { width: 100%; height: auto; border-radius: var(--radius); border: 1px solid var(--line); box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45), 0 0 60px rgba(125, 180, 255, 0.07); }
+.skill-preview.compact-preview { max-width: 680px; }
+.skill-preview figcaption { margin-top: 8px; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; color: var(--ink-4); }
+.skill-body { padding-block: 32px; }
+.skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
+.skill-layout.no-toc { grid-template-columns: minmax(0, 760px); }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } .toc { position: static; } }
+.skill-main { min-width: 0; }
+.skill-main .attribution { margin-top: 36px; }
+.toc { position: sticky; top: 84px; align-self: start; font-family: var(--font-ui); font-size: 13px; }
+.toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
+.toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
+.toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
+.toc li a:hover { color: var(--ink); }
+
+/* 效果、表情预设、合集：一条一块，可复制。 */
+.effect-list { padding-block: 28px; }
+.effect-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; margin-top: 18px; }
+.effect-entry { display: flex; flex-direction: column; min-width: 0; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; scroll-margin-top: 80px; }
+.effect-entry:target { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.effect-media { aspect-ratio: 16 / 9; max-width: 100%; background: var(--line-soft); }
+.effect-media.square { aspect-ratio: 1 / 1; }
+.effect-media img { width: 100%; height: 100%; object-fit: cover; }
+.effect-body { flex: 1; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 8px; }
+.effect-body h3 { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.4; }
+.alt-name { margin-left: 6px; font-family: var(--font-ui); font-size: 13px; font-weight: 400; color: var(--ink-4); }
+.effect-summary { margin: 0; font-size: 14px; color: var(--ink-3); }
+.prompt-block { position: relative; margin-top: auto; }
+.prompt-text { margin: 0; padding: 12px 14px 40px; background: var(--ground); border: 1px solid var(--line-soft); border-radius: 8px; font-family: var(--font-mono); font-size: 13px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-2); max-height: 280px; overflow: auto; }
+.slot { background: var(--accent-soft); color: var(--accent); border-radius: 4px; padding: 0 3px; }
+.copy-button { position: absolute; right: 8px; bottom: 8px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; font-weight: 600; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--ink-2); cursor: pointer; }
+.copy-button:hover { border-color: var(--accent); color: var(--ink); }
+.copy-done { display: none; }
+.copy-button[data-copied] .copy-idle { display: none; }
+.copy-button[data-copied] .copy-done { display: inline; color: var(--accent); }
+.effect-open { align-self: flex-start; margin-top: 4px; font-family: var(--font-ui); font-size: 13px; font-weight: 500; color: var(--accent); text-decoration: none; }
+.effect-open:hover { text-decoration: underline; }
+.collection-list { display: grid; gap: 18px; margin-top: 24px; }
+.collection-entry { scroll-margin-top: 80px; }
+.collection-entry h3 { margin: 0 0 8px; font-size: 16px; line-height: 1.4; }
+
+/* 出处与许可证。 */
+.attribution { margin-top: 20px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px; font-size: 14px; }
+.attribution dl { margin: 0; display: grid; gap: 6px; }
+.attribution dl div { display: grid; grid-template-columns: 8em minmax(0, 1fr); gap: 12px; }
+@media (max-width: 560px) { .attribution dl div { grid-template-columns: 1fr; gap: 0; } }
+.attribution dt { color: var(--ink-4); }
+.attribution dd { margin: 0; color: var(--ink-2); overflow-wrap: anywhere; }
+.attribution a { color: var(--accent); }
+.attribution > a { display: inline-block; margin-top: 10px; font-family: var(--font-ui); font-size: 13px; }
+.license-text { margin-top: 10px; }
+.license-text summary { cursor: pointer; font-family: var(--font-ui); font-size: 13px; color: var(--ink-3); }
+.license-text pre { margin: 8px 0 0; max-height: 240px; overflow: auto; font-size: 12px; white-space: pre-wrap; background: var(--ground); padding: 10px 12px; border-radius: 8px; }
+
+/* 旗舰模型页：APIMart 价格卡、三步实操截图与规格对照表 */
+.spotlight-price { margin-top: 28px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 20px 22px; }
+.spotlight-price .price-table { margin-top: 12px; }
+.spotlight-price .price-scroll { overflow-x: auto; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--ground); }
+.spotlight-price table { width: 100%; border-collapse: collapse; text-align: left; }
+.spotlight-price th, .spotlight-price td { padding: 14px 16px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; font-size: 15px; }
+.spotlight-price tbody tr:last-child th, .spotlight-price tbody tr:last-child td { border-bottom: 0; }
+.spotlight-price thead th { font-family: var(--font-mono, var(--font-ui)); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); }
+.spotlight-price .price-official { color: var(--ink-3); white-space: nowrap; }
+.spotlight-price .price-apimart { color: var(--accent); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.spotlight-price .price-unit { display: block; margin-top: 3px; font-size: 12px; color: var(--ink-3); font-weight: 400; }
+.spotlight-price .price-note { margin: 12px 0 0; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; color: var(--ink-3); }
+.spotlight-price-link { margin: 10px 0 0; font-size: 14px; }
+.spotlight-price-link a { color: var(--accent); text-decoration: none; font-weight: 500; }
+.spotlight-price-link a:hover { text-decoration: underline; }
+.spotlight-steps { margin: 14px 0 0; padding-left: 1.3em; display: grid; gap: 8px; }
+.spotlight-shot { margin: 22px 0 0; border-radius: var(--radius-lg); overflow: hidden; border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), 0 0 80px rgba(125, 180, 255, 0.08); background: var(--paper); }
+.spotlight-shot img { width: 100%; height: auto; display: block; }
+.spotlight-compare { margin-top: 14px; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+.spotlight-compare table { margin-top: 0; display: table; width: 100%; }
+.spotlight-compare tr.is-current { background: var(--accent-soft); }
+
+/* 模型页 SEO 结构块：直接结论、适用/避坑、评测与实测能力、可复制案例、FAQ、同代对比与横幅 */
+.model-verdict { margin-top: 22px; padding: 14px 18px; border-left: 3px solid var(--accent); background: var(--paper); border-radius: 0 var(--radius) var(--radius) 0; border-top: 1px solid var(--line); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.model-verdict-label { margin: 0; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.model-verdict p:last-child { margin: 6px 0 0; font-size: 15px; line-height: 1.65; color: var(--ink); }
+.model-cta-note { margin: 14px 0 0; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; line-height: 1.6; color: var(--ink-3); }
+
+.tradeoff-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
+@media (max-width: 760px) { .tradeoff-grid { grid-template-columns: 1fr; } }
+.tradeoff-card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+.tradeoff-card.is-best { border-color: rgb(125 180 255 / 0.38); }
+.tradeoff-card h3 { margin: 0; font-family: var(--font-ui); font-size: 15px; font-weight: 600; color: var(--ink); }
+.tradeoff-card.is-best h3 { color: var(--accent); }
+.tradeoff-card ul { margin: 10px 0 0; padding-left: 1.25em; font-size: 15px; line-height: 1.65; color: var(--ink-2); }
+
+.cap-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+@media (max-width: 760px) { .cap-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.cap-pill { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; min-width: 0; }
+.cap-pill span { display: block; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; color: var(--ink-4); letter-spacing: 0.04em; text-transform: uppercase; }
+.cap-pill strong { display: block; margin-top: 4px; font-size: 14px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+
+.eval-scroll { margin-top: 14px; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); }
+.eval-scroll table { margin-top: 0; display: table; width: 100%; border-collapse: collapse; font-size: 14px; }
+.eval-scroll th, .eval-scroll td { padding: 12px 14px; border-bottom: 1px solid var(--line-soft); text-align: left; vertical-align: top; }
+.eval-scroll th:nth-child(2), .eval-scroll td:nth-child(2) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.eval-scroll th:nth-child(3), .eval-scroll td:nth-child(3) { min-width: 155px; }
+.eval-scroll tbody tr:last-child th, .eval-scroll tbody tr:last-child td { border-bottom: 0; }
+.eval-scroll thead th { font-family: var(--font-mono, var(--font-ui)); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
+.eval-note { margin: 10px 0 0; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; color: var(--ink-4); line-height: 1.6; }
+
+.case-grid { display: grid; gap: 16px; margin-top: 16px; }
+.case-card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; min-width: 0; }
+.case-card h3 { margin: 0; font-size: 18px; line-height: 1.4; color: var(--ink); }
+.case-meta { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; color: var(--ink-3); }
+.case-chip { font-family: var(--font-mono, var(--font-ui)); font-size: 11px; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+
+.model-faq { margin-top: 16px; }
+.model-faq .faq-item { border-top: 1px solid var(--line); padding-block: 14px; }
+.model-faq .faq-item:last-child { border-bottom: 1px solid var(--line); }
+.model-faq .faq-item summary { cursor: pointer; font-weight: 600; font-size: 16px; line-height: 1.5; list-style: none; display: flex; justify-content: space-between; align-items: baseline; gap: 16px; color: var(--ink); }
+.model-faq .faq-item summary::-webkit-details-marker { display: none; }
+.model-faq .faq-item summary::after { content: "+"; font-family: var(--font-mono, var(--font-ui)); font-weight: 500; color: var(--accent); flex-shrink: 0; }
+.model-faq .faq-item[open] summary::after { content: "–"; }
+.model-faq .faq-item p { margin: 8px 0 0; font-size: 15px; line-height: 1.7; color: var(--ink-2); }
+
+.peer-grid { margin-top: 14px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 640px) { .peer-grid { grid-template-columns: 1fr; } }
+.peer-card { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); text-decoration: none; color: inherit; transition: border-color .16s ease, transform .16s ease; }
+.peer-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+.peer-card strong { font-size: 15px; color: var(--ink); }
+.peer-card span { font-size: 13px; color: var(--ink-3); line-height: 1.5; }
+.peer-compare-link { display: inline-flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 14px; font-weight: 500; color: var(--accent); text-decoration: none; }
+.peer-compare-link:hover { text-decoration: underline; }
+
+.compare-banner { margin-top: 24px; padding: 18px 22px; border: 1px solid rgb(125 180 255 / 0.35); border-radius: var(--radius-lg); background: var(--paper); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; }
+.compare-banner strong { display: block; font-size: 17px; color: var(--ink); }
+.compare-banner p { margin: 4px 0 0; font-size: 14px; color: var(--ink-2); max-width: 52em; }
+
+.compare-picks { margin-top: 24px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 960px) { .compare-picks { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .compare-picks { grid-template-columns: 1fr; } }
+.compare-pick { display: flex; flex-direction: column; gap: 8px; padding: 18px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); text-decoration: none; color: inherit; transition: border-color .16s ease, transform .16s ease; }
+.compare-pick:hover { border-color: var(--accent); transform: translateY(-1px); }
+.compare-pick-tag { margin: 0; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.compare-pick h3 { margin: 0; font-size: 18px; line-height: 1.35; color: var(--ink); }
+.compare-pick p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--ink-2); }
+.compare-pick-open { margin-top: auto; padding-top: 6px; font-size: 13px; font-weight: 500; color: var(--accent); }
+
+.compare-table-wrap { margin-top: 20px; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--paper); }
+.compare-matrix { width: 100%; min-width: 820px; border-collapse: collapse; text-align: left; font-size: 14px; }
+.compare-matrix th, .compare-matrix td { padding: 14px 16px; border-bottom: 1px solid var(--line-soft); vertical-align: top; line-height: 1.55; }
+.compare-matrix tbody tr:last-child th, .compare-matrix tbody tr:last-child td { border-bottom: 0; }
+.compare-matrix thead th { font-family: var(--font-mono, var(--font-ui)); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); background: var(--ground); }
+.compare-matrix tbody th { font-weight: 600; color: var(--ink); min-width: 150px; }
+.compare-matrix tbody th a { color: var(--accent); text-decoration: none; }
+.compare-matrix tbody th a:hover { text-decoration: underline; }
+.compare-tier { display: block; margin-top: 3px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; font-weight: 400; color: var(--ink-4); }
+.compare-note { margin: 12px 0 0; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; color: var(--ink-3); line-height: 1.6; }
+.compare-faq-list { margin-top: 22px; }
+.compare-faq-list .faq-item { border-top: 1px solid var(--line); padding-block: 16px; }
+.compare-faq-list .faq-item:last-child { border-bottom: 1px solid var(--line); }
+.compare-faq-list .faq-item summary { cursor: pointer; font-weight: 600; font-size: 17px; line-height: 1.5; list-style: none; display: flex; justify-content: space-between; align-items: baseline; gap: 16px; color: var(--ink); }
+.compare-faq-list .faq-item summary::-webkit-details-marker { display: none; }
+.compare-faq-list .faq-item summary::after { content: "+"; font-family: var(--font-mono, var(--font-ui)); font-weight: 500; color: var(--accent); flex-shrink: 0; }
+.compare-faq-list .faq-item[open] summary::after { content: "–"; }
+.compare-faq-list .faq-item p { margin: 10px 0 0; color: var(--ink-2); font-size: 15px; line-height: 1.75; max-width: 56em; }
+</style>
+</head>
+<body class="page-models">
+<a class="skip-link" href="#main">跳到主要内容</a>
+<header class="site-header">
+  <nav class="nav wrap" aria-label="主导航">
+    <a class="wordmark" href="/">Nomi</a>
+    <div class="nav-links" id="nav-links">
+      <a href="/features">功能</a>
+      <a href="/models" aria-current="page">模型</a>
+      <a href="/prompts">提示词</a>
+      <a href="/skills">技能</a>
+      <a href="/quickstart">上手</a>
+      <a href="/#community">社区</a>
+      <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">GitHub</a>
+    </div>
+    <div class="nav-actions">
+      <a class="locale" href="/en/models/gpt-image-2-6-sunburst" data-locale-choice="en" aria-label="切换到英文">EN</a>
+      <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
+    </div>
+  </nav>
+</header>
+<main id="main">
+<section class="model-hero">
+  <div class="wrap">
+    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/models">模型库</a></li><li><a href="/models#image">图片模型</a></li><li><span aria-current="page">GPT Image 2.6 Sunburst</span></li></ol></nav>
+    <div class="model-hero-grid">
+      <div>
+        <p class="eyebrow">OpenAI · 图片模型</p>
+        <h1 class="display model-title">GPT Image 2.6 Sunburst</h1>
+        <p class="lede">OpenAI GPT Image 2.6 旗舰精修档，2026 年 12 月 AA-Image-T2I v2.1 榜首（1,266 Elo），主打复杂排版与 16 图精密编辑。</p>
+        <div class="model-verdict">
+  <p class="model-verdict-label">一句话选型结论</p>
+  <p>2026 年 12 月 AA-Image-T2I v2.1 排名 #1（1,266 Elo）与图像编辑 #2（1,211 Elo），是密集商业排版、商品包装文字与高一致性多轮精修的首选终稿模型。</p>
+</div>
+        <p class="model-dates">发布 2026-11-04 · 最后核对 2026-12-10</p>
+        <div class="hero-actions">
+          <a class="button primary" data-download-nomi href="#download-options">免费下载</a>
+          <a class="button quiet" href="#提示词要点">看提示词写法</a>
+          <a class="button quiet" href="/models/compare">横向对比同代模型</a>
+        </div>
+        <p class="model-cta-note">用你自己的 API Key 在 Nomi 直连运行（零订阅抽成）· 画布同屏比选多版本 · 时间轴导出 MP4</p>
+      </div>
+      <aside class="spec-card" aria-labelledby="spec-title">
+        <p class="spec-head" id="spec-title">在 Nomi 里能用的能力</p>
+        <dl class="spec-rows"><div><dt>能做</dt><dd><span>文生图</span><span>改图</span></dd></div><div><dt>参考素材</dt><dd><span>参考图 16</span></dd></div><div><dt>清晰度</dt><dd><span>1K</span><span>2K</span><span>4K</span></dd></div><div><dt>画幅</dt><dd><span>自适应</span><span>1:1</span><span>3:2</span><span>2:3</span><span>4:3</span><span>3:4</span><span>5:4</span><span>4:5</span><span>16:9</span><span>9:16</span><span>2:1</span><span>1:2</span><span>21:9</span><span>9:21</span><span>3:1</span><span>1:3</span></dd></div><div><dt>哪几家能接</dt><dd><span>APIMart</span></dd></div></dl>
+        <p class="spec-note">按 Nomi 已接入的几家取并集；各家支持的清晰度和参数不完全一样，以软件里模型框显示的为准。</p>
+      </aside>
+    </div>
+    
+  </div>
+</section>
+<section class="block model-body">
+  <div class="wrap prose-wrap">
+    <article class="prose">
+      <div class="tradeoff-grid" id="tradeoffs"><div class="tradeoff-card is-best"><h3>什么时候优先选它</h3><ul><li>对拼写与空间布局要求极严的杂志排版、护肤品包装盒、品牌海报终稿</li><li>带最多 16 张参考图的精密局部修图，需要跨轮保持几何结构与光照不变</li><li>对阴影、透明通道边界与材质光学质感要求极高的最终商用出图</li></ul></div><div class="tradeoff-card"><h3>局限与避坑边界</h3><ul><li>预算或延迟敏感的大量早期草稿（建议先用 Flare 或 Nano Banana 3 试构图，定稿再切 Sunburst）</li><li>Nomi 内置面板仅开放位图 1K–4K、质量档与透明背景控制，暂未接独立 GIF/SVG 输出或遮罩 URL 控件</li><li>不支持 8K 分辨率放大（8K 请选 Nano Banana 3）</li></ul></div></div>
+      <h2 id="evaluation">公开评测与 Nomi 通道实测能力</h2>
+<div class="cap-strip"><div class="cap-pill"><span>单次时长</span><strong>不限时长</strong></div><div class="cap-pill"><span>参考素材上限</span><strong>参考图 16</strong></div><div class="cap-pill"><span>原生声音</span><strong>无原生音频</strong></div><div class="cap-pill"><span>最高清晰度</span><strong>4K</strong></div><div class="cap-pill"><span>接入方式</span><strong>自带 API Key 直连渠道（Nomi 零抽成）</strong></div></div>
+<div class="eval-scroll"><table><thead><tr><th scope="col">评测来源</th><th scope="col">快照日期</th><th scope="col">公开指标</th><th scope="col">解读</th></tr></thead><tbody><tr><th scope="row"><a href="https://artificialanalysis.ai/image/leaderboard/text-to-image" target="_blank" rel="noreferrer">Artificial Analysis AA-Image-T2I v2.1</a></th><td>2026-12-10</td><td>#1 overall · 1,266 Elo（max 质量档）</td><td>在 2026 年 12 月 AA 文生图总榜排名第一，在复杂提示词遵循与密集排版上保持领先。</td></tr><tr><th scope="row"><a href="https://artificialanalysis.ai/image/leaderboard/editing" target="_blank" rel="noreferrer">Artificial Analysis Image Editing v2.1</a></th><td>2026-12-10</td><td>#2 overall · 1,211 Elo（max 质量档）</td><td>在编辑榜名列第二，多图参考与精确文字替换稳定性突出。</td></tr></tbody></table></div>
+<p class="eval-note">仅收录标注出处、排行榜版本与核对日期的公开评测；未入榜或未查证的项目直接标明，不编造分数。</p>
+      <h2 id="新在哪">新在哪</h2>
+<ul>
+<li><strong>AA-Image-T2I v2.1 榜首精度</strong>：2026 年 11 月 4 日上线，2.6 Sunburst 主打空间布局推理、多行小字排版与细粒度质感控制，在 12 月总榜排名第一。</li>
+<li><strong>五档清晰质量分级 + 透明底</strong>：Nomi 内置 <code>low / medium / high / xhigh / max</code> 与 <code>transparent</code> 背景开关，覆盖从快速核对到终稿成片的不同精度需求。</li>
+<li><strong>最多 16 张参考图稳定合成</strong>：在多物体电商静物与跨轮微调中保持几何、标签文字和光照稳定。</li>
+</ul>
+<h2 id="适合做什么">适合做什么</h2>
+<ul>
+<li>需要极高拼写准确度的商品包装、KV 主海报和信息排版图。</li>
+<li>用多张参考图做商业级光影合成与局部细节打磨。</li>
+<li>作为分镜表里的核心定妆关键帧模型，再衔接下游高清视频模型生成动态镜头。</li>
+</ul>
+<h2 id="提示词要点">提示词要点</h2>
+<ul>
+<li><strong>多段排版文字全部加引号并分主次</strong>：写清 <code>&quot;MAIN HEADLINE&quot;</code> 与 <code>&quot;SUBTEXT&quot;</code> 的位置与字体风格，并附带 <code>zero extra text</code>。</li>
+<li><strong>改图遵循先锁不变项再提修改项</strong>：尤其对标签文字、光影方向、拍摄角度做明确约束。</li>
+<li><strong>按阶段选质量档位</strong>：试排版先跑 <code>medium</code>，出商用终稿再切 <code>high</code> 或 <code>max</code>。</li>
+</ul>
+<pre><code class="language-text">Luxury minimalist studio hero shot of an amber glass perfume flacon on fluted dark limestone. Printed serif label reads &quot;SOLSTICE NO. 04&quot; centered cleanly in warm gold foil. Crisp window blind shadows, zero extra text, photorealistic editorial photography.
+</code></pre>
+<h2 id="已知限制">已知限制</h2>
+<ul>
+<li>最高档位（<code>xhigh</code> / <code>max</code>）生成耗时明显长于 Flare 与 Nano Banana 3，大规模草稿探索阶段不建议直接全开最高档。</li>
+<li>Nomi 内置面板暂未接入 OpenAI 原生接口的 <code>complexity</code>、<code>markup_url</code>、动态 GIF 或 SVG 矢量输出参数。</li>
+<li>最高输出清晰度为 <code>4K</code>（如需 <code>8K</code> 请选 Nano Banana 3）。</li>
+</ul>
+
+      <h2 id="cases">实战场景与可复制提示词</h2>
+<div class="case-grid"><article class="case-card">
+  <h3>多行衬线体包装平铺海报</h3>
+  <p class="case-meta"><span class="case-chip">场景</span><span>在同一画面中准确渲染品牌大标题与小号成分规格副标题，零乱码</span></p>
+  <p class="case-meta"><span class="case-chip">建议规格</span><span>文生图 · 4:5 · 4K · quality high</span></p>
+  <div class="prompt-block"><pre class="prompt-text" id="case-gpt-image-2-6-sunburst-1">Editorial studio overhead flat-lay of a matte cobalt-blue botanical serum box and frosted dropper bottle on travertine stone. Crisp serif headline printed on the box reads "NOCTURNE BOTANICALS" with subtext "CELLULAR NIGHT ELIXIR - 30ML". Sharp directional morning window shadows, zero extra text, ultra-clean commercial photography.
+</pre><button class="copy-button" type="button" data-copy="case-gpt-image-2-6-sunburst-1"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+</article>
+<article class="case-card">
+  <h3>16 图参考多物体商业静物精修</h3>
+  <p class="case-meta"><span class="case-chip">场景</span><span>将主产品与配角材质合成到指定场景并锁死边缘光影</span></p>
+  <p class="case-meta"><span class="case-chip">建议规格</span><span>改图 · 16:9 · 4K · quality high · 多参考图</span></p>
+  <div class="prompt-block"><pre class="prompt-text" id="case-gpt-image-2-6-sunburst-2">Place the matte ceramic skincare jar from Image 1 beside the brushed brass tray from Image 2 on wet dark basalt stone. Keep the jar label typography "VELVET NIGHT" sharp and legible. Soft diffused skylight from upper left, natural wet reflections, photorealistic editorial photography.
+</pre><button class="copy-button" type="button" data-copy="case-gpt-image-2-6-sunburst-2"><span class="copy-idle">复制</span><span class="copy-done">已复制</span></button></div>
+</article></div>
+      <h2 id="in-nomi">在 Nomi 里怎么用</h2>
+      <p>在生成画布里新建一张图片卡，模型框里选「GPT Image 2.6 Sunburst」，再选生成方式（文生图、改图），放好参考素材、写提示词，点生成。分镜表里也能给每个镜头单独选它。第一次用，先在「设置 → 模型」里接上面列出的任意一家。</p>
+      <h3>三步接入与出片</h3>
+<ol class="spotlight-steps"><li>在「设置 → 模型」填入你自己的 APIMart、Kie.ai、火山方舟或兼容中转 Key（本机钥匙串加密保存）。</li><li>在生成画布或分镜表选定该模型，按需调画幅、清晰度、时长并绑定角色或场景参考。</li><li>保留多版本同屏对比，挑中满意的一镜送入时间轴补齐配乐或字幕，导出本地 MP4。</li></ol>
+      <h2 id="faq">常见问题解答</h2>
+<div class="model-faq"><details class="faq-item">
+  <summary>GPT Image 2.6 Sunburst 和 Flare 的主要差异是什么？</summary>
+  <p>Sunburst 是精修旗舰线，在 AA-Image-T2I v2.1 拿下了榜首 1,266 Elo（编辑榜 #2），擅长密集文字排版与多物体空间推理；Flare 则主打快速交互试稿（#2 T2I，1,227 Elo）。</p>
+</details>
+<details class="faq-item">
+  <summary>为什么 Nomi 默认把 quality 设成 medium？</summary>
+  <p>OpenAI / APIMart 文档提示 auto 会直接按最高的 max 档预扣，因此 Nomi 默认设在 medium 以防意外高消耗，需要精修终稿时手动切到 high / xhigh / max 即可。</p>
+</details>
+<details class="faq-item">
+  <summary>在 Nomi 里能控制透明背景和参考图数量吗？</summary>
+  <p>可以。Nomi 为 Sunburst 提供了 background（auto / transparent / opaque）选择器、1K/2K/4K 清晰度以及最多 16 张参考图输入槽位。</p>
+</details></div>
+      <h2 id="alternatives">同代替代与配合模型</h2>
+<div class="peer-grid"><a class="peer-card" href="/models/gpt-image-2-6-flare">
+  <strong>GPT Image 2.6 Flare</strong>
+  <span>OpenAI GPT Image 2.6 速度优先档，在 AA-Image-T2I v2.1 排名 #2（1,227 Elo），支持 1K–4K、16 张参考图与透明背景输出。</span>
+</a>
+<a class="peer-card" href="/models/nano-banana-3">
+  <strong>Nano Banana 3</strong>
+  <span>谷歌 DeepMind 图像生成与编辑模型，支持 1K–8K 分辨率、14 张参考图与品牌级精准色值排版控制。</span>
+</a>
+<a class="peer-card" href="/models/gpt-image-2">
+  <strong>GPT Image 2</strong>
+  <span>OpenAI 新一代图像模型，生成和改图合一，支持透明底、最高 4K 出图。</span>
+</a>
+<a class="peer-card" href="/models/seedream-5-0-pro">
+  <strong>Seedream 5.0 Pro</strong>
+  <span>字节跳动图片模型的主力版，擅长密集版式和像素级精修，点选/套索/换色/换材质都能做，原生支持十多种语言文字。</span>
+</a></div>
+<a class="peer-compare-link" href="/models/compare">查看全量视频 / 图片模型对比矩阵 →</a>
+      <h2 id="sources">出处</h2>
+      <ul class="source-list"><li><a href="https://openai.com/index/chatgpt-images-2-6-system-card/" target="_blank" rel="noreferrer">ChatGPT Images 2.6 System Card（OpenAI，2026-11-04）</a></li><li><a href="https://platform.openai.com/docs/guides/image-prompting" target="_blank" rel="noreferrer">OpenAI 图像提示词官方指南</a></li><li><a href="https://docs.apimart.ai/en/api-reference/images/gpt-image-2.6/generation.md" target="_blank" rel="noreferrer">GPT Image 2.6 接口文档（APIMart）</a></li><li><a href="https://artificialanalysis.ai/image/leaderboard/text-to-image" target="_blank" rel="noreferrer">Artificial Analysis Text-to-Image 排行榜</a></li></ul>
+    </article>
+  </div>
+</section>
+<section class="block lib-section related" aria-labelledby="related-title">
+  <div class="wrap">
+    <div class="section-head"><h2 id="related-title">配合它用的提示词和配方</h2></div>
+    <div class="card-grid"><article class="lib-card linked">
+  <p class="node-title">提示词库</p>
+  <a class="card-frame" href="/prompts/composition">
+    <div class="card-media"><img src="/assets/library/effect-camera-14-640.webp" alt="构图" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>构图</h3>
+      
+      <p class="card-text">画面怎么摆：俯拍、仰拍、三分法、对称、留白。给图片模型一个明确的构图指令，比形容词管用。</p>
+      
+      <p class="card-meta">8 条</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">提示词库</p>
+  <a class="card-frame" href="/prompts/character">
+    <div class="card-media"><img src="/assets/library/effect-character-three-view-640.webp" alt="角色设定" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>角色设定</h3>
+      
+      <p class="card-text">一个角色的多视角、表情表和设定图：先把人「定下来」，后面每个镜头才长得一样。</p>
+      
+      <p class="card-meta">4 条</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">提示词库</p>
+  <a class="card-frame" href="/prompts/scene">
+    <div class="card-media"><img src="/assets/library/effect-scene-three-view-640.webp" alt="场景" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>场景</h3>
+      
+      <p class="card-text">场景的多视角设定：同一个地方从几个角度看，后面的镜头才对得上。</p>
+      
+      <p class="card-meta">1 条</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">提示词库</p>
+  <a class="card-frame" href="/prompts/storyboard">
+    <div class="card-media"><img src="/assets/library/effect-multi-angle-grid-640.webp" alt="分镜" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>分镜</h3>
+      
+      <p class="card-text">把一段剧情排成分镜格，一张图看完起承转合。</p>
+      
+      <p class="card-meta">5 条</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">提示词库</p>
+  <a class="card-frame" href="/prompts/editing">
+    <div class="card-media"><img src="/assets/library/effect-fill-outpaint-640.webp" alt="修图" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>修图</h3>
+      
+      <p class="card-text">补全画面、修复旧图：在不改动主体的前提下，把画面扩出去或修干净。</p>
+      
+      <p class="card-meta">2 条</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">提示词库</p>
+  <a class="card-frame" href="/prompts/natural-texture">
+    <div class="card-media"><img src="/assets/library/effect-natural-texture-640.webp" alt="去 AI 感" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>去 AI 感</h3>
+      
+      <p class="card-text">去掉「AI 感」：让皮肤、材质和光线更像真实拍摄。</p>
+      
+      <p class="card-meta">1 条</p>
+    </div>
+  </a>
+</article></div>
+  </div>
+</section>
+<section class="download-band">
+  <div class="wrap download-band-inner">
+    <div>
+      <h2>不收订阅费的商业级 AI 视频画布</h2>
+      <p>macOS · Windows · AGPL-3.0 · 不用注册</p>
+    </div>
+    <a class="button primary" data-download-nomi href="#download-options">免费下载</a>
+  </div>
+</section>
+</main>
+<footer class="footer">
+  <div class="wrap">
+    <span class="wordmark">Nomi</span>
+    <nav class="footer-links" aria-label="站内导航">
+      <a href="/features">功能</a>
+      <a href="/models">模型</a>
+      <a href="/prompts">提示词</a>
+      <a href="/skills">技能</a>
+      <a href="/quickstart">上手</a>
+      <a href="/pricing">价格透明</a>
+      <a href="/faq">常见问题</a>
+      <a href="/docs">教程</a>
+    </nav>
+    <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">GitHub 源码</a>
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">AGPL-3.0 开源</a>
+    <a href="https://github.com/aqm857886159/Nomi/releases" target="_blank" rel="noreferrer">更新说明</a>
+    <a href="https://x.com/sdf297417627618" target="_blank" rel="noreferrer">X / Twitter</a>
+    <a href="/en/models/gpt-image-2-6-sunburst" data-locale-choice="en">English</a>
+  </div>
+</footer>
+<dialog id="download-dialog" aria-labelledby="download-title">
+  <div class="dialog-head"><strong id="download-title">选择适合这台电脑的版本</strong><button class="dialog-close" type="button" aria-label="关闭">×</button></div>
+  <div class="dialog-body download-dialog-body"><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
+  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
+  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
+  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
+  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+</section></div>
+</dialog>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>选择适合这台电脑的版本</h2><p>能识别系统时会直接下载；无法可靠判断 Mac 芯片时，请选择对应安装包。</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe 安装包</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac Apple 芯片</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg 安装包</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac Intel 芯片</strong><small>macOS 12+ · Intel 处理器 · .dmg 安装包</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <strong class="mac-install-guide-title">macOS 第一次打开</strong>
+  <p>当前 macOS 安装包未使用 Apple Developer ID 签名，也未经过 Apple 公证。请只使用本页或 Nomi GitHub 官方仓库的下载链接。</p>
+  <ol><li>下载对应的 DMG，双击打开，把 Nomi 拖到“应用程序”上。</li><li>从“应用程序”打开 Nomi。第一次会被系统拦下：关掉提示，不要点“移到废纸篓”。</li><li>打开“系统设置” → “隐私与安全性”，往下找到“安全性”，在 Nomi 那条提示旁点“仍要打开”并确认（macOS 12 在“系统偏好设置” → “安全性与隐私” → “通用”里）。</li></ol>
+  <p>仅当 macOS 提示 Nomi“已损坏”时：先确认安装包来自上述官方链接，再打开“终端”运行：</p>
+  <code class="mac-install-command">xattr -dr com.apple.quarantine "/Applications/Nomi.app"</code>
+  <p class="mac-install-safety">不需要、也不要全局关闭 Gatekeeper。</p>
+</section></div></section></noscript>
+<script>(() => {
+  const downloadUrls = {"windowsX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe","macArm64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg","macX64":"https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"}
+  const selectDownload = function selectDownload({ platform = '', userAgent = '', architecture = '' } = {}) {
+  const platformText = `${platform} ${userAgent}`.toLowerCase()
+  const architectureText = String(architecture).toLowerCase()
+
+  if (/\b(?:win32|win64|windows)\b/.test(platformText) && !/arm/.test(architectureText)) return downloadUrls.windowsX64
+  if (!/mac|darwin|iphone|ipad/.test(platformText)) return null
+  if (/arm|aarch64/.test(architectureText) || /arm64/.test(platformText)) return downloadUrls.macArm64
+  if (/x86|x64|intel/.test(architectureText)) return downloadUrls.macX64
+  return null
+}
+  const resolveDownloadRequest = function resolveDownloadRequest({ search = '', platform = '', userAgent = '', architecture = '' } = {}) {
+  const params = new URLSearchParams(search)
+  const requestedPlatform = params.get('platform') || ''
+  const requestedArchitecture = params.get('arch') || ''
+  const hasExplicitTarget = params.has('platform') || params.has('arch')
+  const url = hasExplicitTarget
+    ? selectDownload({ platform: requestedPlatform, architecture: requestedArchitecture })
+    : selectDownload({ platform, userAgent, architecture })
+
+  return {
+    autoDownload: params.get('download') === '1',
+    hasExplicitTarget,
+    url,
+  }
+}
+  const localeKey = 'nomi_locale'
+  document.querySelectorAll('[data-locale-choice]').forEach((link) => {
+    if (location.hash) {
+      const destination = new URL(link.href, location.href)
+      destination.hash = location.hash
+      link.href = destination.pathname + destination.search + destination.hash
+    }
+    link.addEventListener('click', () => {
+      try { localStorage.setItem(localeKey, link.dataset.localeChoice) } catch {}
+    })
+  })
+
+  const menuToggle = document.querySelector('.menu-toggle')
+  const navLinks = document.querySelector('#nav-links')
+  const closeMenu = () => {
+    navLinks?.classList.remove('open')
+    menuToggle?.setAttribute('aria-expanded', 'false')
+  }
+  menuToggle?.addEventListener('click', () => {
+    const open = navLinks?.classList.toggle('open') || false
+    menuToggle.setAttribute('aria-expanded', String(open))
+  })
+  navLinks?.querySelectorAll('a').forEach((link) => link.addEventListener('click', closeMenu))
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && navLinks?.classList.contains('open')) {
+      closeMenu()
+      menuToggle?.focus()
+    }
+  })
+
+  // 库页面的「复制」：复制按钮指向的那块提示词原文；剪贴板被拒时退回「选中它」，让人自己按复制。
+  document.querySelectorAll('[data-copy]').forEach((button) => button.addEventListener('click', async () => {
+    const source = document.getElementById(button.dataset.copy)
+    if (!source) return
+    try {
+      await navigator.clipboard.writeText(source.innerText.trim())
+      button.dataset.copied = 'true'
+      setTimeout(() => { delete button.dataset.copied }, 1600)
+    } catch {
+      const range = document.createRange()
+      range.selectNodeContents(source)
+      const selection = window.getSelection()
+      selection?.removeAllRanges()
+      selection?.addRange(range)
+    }
+  }))
+
+  document.querySelectorAll('dialog').forEach((dialog) => {
+    dialog.querySelector('.dialog-close')?.addEventListener('click', () => dialog.close())
+    dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close() })
+    dialog.addEventListener('close', () => {
+      if (!document.querySelector('dialog[open]')) document.body.classList.remove('modal-open')
+    })
+  })
+
+  const downloadDialog = document.querySelector('#download-dialog')
+  const showDownloadOptions = () => {
+    if (!downloadDialog || typeof downloadDialog.showModal !== 'function') return
+    downloadDialog.showModal()
+    document.body.classList.add('modal-open')
+  }
+  downloadDialog?.querySelectorAll('[data-direct-download]').forEach((link) => link.addEventListener('click', () => {
+    downloadDialog.close()
+  }))
+
+  const resolvePlatformDownload = async () => {
+    const platform = navigator.platform || ''
+    const userAgent = navigator.userAgent || ''
+    let architecture = ''
+    if (navigator.userAgentData?.getHighEntropyValues) {
+      try { architecture = (await navigator.userAgentData.getHighEntropyValues(['architecture'])).architecture || '' } catch {}
+    }
+    return resolveDownloadRequest({ search: location.search, platform, userAgent, architecture })
+  }
+  const applyPlatformDownload = (url) => {
+    if (!url) return
+    document.querySelectorAll('[data-download-nomi]').forEach((link) => {
+      link.href = url
+    })
+  }
+  document.querySelectorAll('[data-download-nomi]').forEach((link) => link.addEventListener('click', async (event) => {
+    event.preventDefault()
+    const request = await resolvePlatformDownload()
+    if (request.url) location.href = request.url
+    else showDownloadOptions()
+  }))
+  void resolvePlatformDownload().then((request) => {
+    applyPlatformDownload(request.url)
+    if (!request.autoDownload) return
+    const cleanUrl = new URL(location.href)
+    for (const key of ['download', 'source', 'platform', 'arch']) cleanUrl.searchParams.delete(key)
+    history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash)
+    if (request.url) location.href = request.url
+    else showDownloadOptions()
+  })
+})()</script>
+</body>
+</html>

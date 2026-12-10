@@ -4,7 +4,7 @@ import type { ModelArchetype } from "./types";
 // 混元图像 3.5 预览版（APIMart 官方页 docs.apimart.ai/en/api-reference/images/hy-image-v3.5-preview/generation.md，2026-11-07 核）。
 // 文生图与改图同一个 model id，给 image_urls（最多 5 张）即改图。
 // 不声明：width / height / 精确像素 size（三者互相覆盖，档案只暴露比例 + 清晰度档，避免两套尺寸同时生效）；
-// n 只能 1；negative_prompt、seed 官方有但这里不暴露（创作者不摸；需要时由 Agent 描述里写）。
+// n 只能 1（官方限制）；negative_prompt、seed 官方文档已支持但当前未暴露控件，作为 R5.1 待补缺口记录。
 
 const opt = (values: string[]): ModelParameterControl["options"] => values.map((value) => ({ value, label: value }));
 

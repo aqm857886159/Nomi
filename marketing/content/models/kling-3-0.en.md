@@ -2,16 +2,65 @@
 model: 可灵 3.0
 name: Kling 3.0
 maker: Kuaishou (Kling AI)
-released: 2026-01-31
-checkedAt: 2026-09-28
+released: "2026-01-31"
+checkedAt: "2026-12-10"
 headline: Kuaishou's flagship Kling video model, with multi-shot storyboarding, synchronized audio-video generation, element references, and native 4K output.
+description: "Kling 3.0 in Nomi: native 4K / 60fps video, 3–15 s multi-shot cuts, multilingual lip-sync, AA-Video v2.1 anchor baseline, and shot-reverse-shot prompts."
+verdict: Built around native 4K diffusion and up to 6 multi-shot cuts inside a 3–15 s pass with multilingual dialogue sync, Kling 3.0 1080p also serves as the 1,000 Elo anchor baseline on Artificial Analysis AA-Video v2.1.
+bestFor:
+  - Multi-shot 3–15 second commercial or dialogue scenes using shot-reverse-shot continuity
+  - High-speed action and automotive tracking requiring native 4K detail and smooth motion
+  - Multilingual spoken lines across English, Chinese, Japanese, Korean, and Spanish with matching foley
+notFor:
+  - Single-take durations beyond 15 seconds (use Seedance 2.5, Wan 3.0, MAGI-2, or HappyWan for 30–45 s clips)
+  - Heavy multi-video/multi-audio reference pools (Nomi’s kling-3-0 exposes 2 image_ref slots plus first/last frames; kling-3-0-turbo has no audio)
+  - Exact frame-by-frame editorial cut timing, which is still best assembled across separate shots on Nomi’s timeline
+evaluation:
+  - source: Artificial Analysis AA-Video v2.1
+    url: https://artificialanalysis.ai/video/leaderboard/text-to-video
+    date: "2026-12-10"
+    metric: "1,000 Elo (fixed 1080p Pro anchor baseline)"
+    summary: Official AA-Video v2.1 reference anchor against which later 2026 releases (Wan 3.0, MiniMax H3, Seedance 2.5, MAGI-2) are scaled.
+cases:
+  - title: Shot-Reverse-Shot Cafe Dialogue (3 Cuts)
+    scenario: Direct a two-character exchange across three automatic cuts while preserving lighting and wardrobe
+    settings: Text-to-Video · 16:9 · 10–15 s · 1080p / 4K · Audio On
+    prompt: |
+      Master Prompt: Warm sunlit Parisian cafe interior, shallow depth of field, 35mm film grain. Character A is a man in a navy wool sweater; Character B is a woman in an olive trench coat across the table.
+      Shot 1 (4s): Medium over-the-shoulder shot on Character A; he leans forward and says calmly in English: "Did you bring the key?"
+      Shot 2 (4s): Cut to reverse close-up on Character B; she smiles faintly, slides a brass key across the marble table, and replies: "Right where we left it."
+      Shot 3 (4s): High-angle close-up on their hands and the brass key catching morning sunlight. Ambient espresso machine hum, clinking porcelain cups.
+  - title: High-Speed Twilight Mountain Coupe Ad
+    scenario: Chain low-angle tracking, wheel macro spray, and driver cockpit POV at native 4K clarity
+    settings: Text-to-Video · 16:9 · 10 s · 4K · Audio On
+    prompt: |
+      Master Prompt: Matte obsidian electric coupe speeding along a rain-slicked mountain switchback at twilight, cool overcast reflections.
+      Shot 1 (4s): Low-angle front tracking shot as headlights cut through mist. Sound: quiet electric motor whine, wet tires slicing pavement.
+      Shot 2 (3s): Tight wheel-level macro tracking shot watching water spray off the spinning alloy rim.
+      Shot 3 (3s): Interior dashboard POV through the windshield as the road curves open toward city lights below.
+faqs:
+  - q: Does Kling 3.0 output native 4K or post-hoc upscaled 4K?
+    a: Kling 3.0’s MVL framework generates native 4K directly within diffusion (alongside 720p and 1080p) and supports fluid motion up to 60 FPS.
+  - q: What is the difference between kling-3-0 and kling-3-0-turbo in Nomi?
+    a: kling-3-0 supports 720p, 1080p, and 4K, 2 reference images, first/last frames, and synchronized audio; kling-3-0-turbo prioritizes speed at 720p/1080p with first-frame only and no generated audio.
+  - q: How do I script multi-shot cuts reliably in Kling 3.0?
+    a: Start with a Master Prompt establishing global lighting and character wardrobe, then split actions cleanly into Shot 1 (4s), Shot 2 (4s), Shot 3 (4s) lines with quoted spoken dialogue.
+relatedModels:
+  - seedance-2-5
+  - wan-3-0
+  - magi-2
+  - veo-3-1
 sources:
   - title: Kling AI official release notes (Kling 3.0 full rollout, 2026-01-31)
     url: https://kling.ai/release-note/release-history
+  - title: Kuaishou IR Kling 3.0 Global Launch (2026-02-05)
+    url: https://ir.kuaishou.com/node/46754/html
   - title: Kling AI Open Platform API docs — Getting Started overview
     url: https://kling.ai/document-api/guides/get-started/overview
   - title: Kling 3.0 API reference (Kie.ai)
     url: https://docs.kie.ai/market/kling/kling-3-0
+  - title: Artificial Analysis Video Text-to-Video Leaderboard
+    url: https://artificialanalysis.ai/video/leaderboard/text-to-video
 ---
 
 ## What’s new

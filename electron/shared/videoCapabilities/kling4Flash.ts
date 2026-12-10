@@ -20,7 +20,7 @@ const AUDIO_SETTING: ModelParameterControl = {
   optionConstraints: [{ when: { slotEmpty: "video_ref" }, values: ["auto"] }],
 };
 const NSFW_CHECK: ModelParameterControl = { key: "nsfw_check", label: "提交前内容审核", type: "boolean", options: [], defaultValue: false };
-// 编辑：官方「不给时长 = 跟随源视频（向上取整）」，没有默认值；数字控件没有「跟随源视频」这一档，这个方式先不声明时长（能力表记待定），请求里不带时长 = 跟随源视频。
+// 编辑：官方「不给时长 = 跟随源视频（向上取整）」，请求里不带时长即跟随源视频；R5.1 缺口（待补）：数字控件暂缺「跟随源视频」档位（能力表记待定），补齐可选枚举后接入。
 
 export const KLING_4_FLASH_ARCHETYPE: ModelArchetype = {
   id: "kling-v4-flash",

@@ -1,0 +1,89 @@
+---
+model: gpt image 2.6 flare
+name: GPT Image 2.6 Flare
+maker: OpenAI
+released: "2026-11-04"
+checkedAt: "2026-12-10"
+headline: "OpenAI GPT Image 2.6 速度优先档，在 AA-Image-T2I v2.1 排名 #2（1,227 Elo），支持 1K–4K、16 张参考图与透明背景输出。"
+description: "GPT Image 2.6 Flare 在 Nomi 中的能力与实测：AA-Image-T2I v2.1 排名 #2（1,227 Elo）、16 张参考图改图、速度与质量档位搭配指南。"
+verdict: OpenAI 2.6 代高速主力档，AA-Image-T2I v2.1 榜眼（1,227 Elo）且比 Sunburst 响应更快，适合高速探索构图、批量电商图与日常改图；Nomi 默认质量设为 medium 防止自动按最高档预扣。
+bestFor:
+  - 快速头脑风暴、电商多角度配图与高吞吐商业物料探索
+  - 配合 16 张参考图与显式 transparent 背景生成可直接叠层的电商主图
+  - 在 Nomi 画布先用 Flare + medium 快速出几版构图，再把定稿交给 Sunburst high/max 精修
+notFor:
+  - "极密集多行包装小字与极限空间精度场景仍建议交给排行 #1 的 GPT Image 2.6 Sunburst"
+  - Nomi 内置面板仅开放 1K–4K 清晰度、quality 质量档与 background 背景控制，暂未单独开放 OpenAI 原生 GIF 动图或 SVG 矢量开关
+  - 需要 8K 超大分辨率放大时请改用 Nano Banana 3
+evaluation:
+  - source: Artificial Analysis AA-Image-T2I v2.1
+    url: https://artificialanalysis.ai/image/leaderboard/text-to-image
+    date: "2026-12-10"
+    metric: "#2 overall · 1,227 Elo（max 质量档）"
+    summary: "在 2026 年 12 月文生图榜单仅次于同代 Sunburst（#1），兼具高画质与更快出图速度。"
+  - source: Artificial Analysis Image Editing v2.1
+    url: https://artificialanalysis.ai/image/leaderboard/editing
+    date: "2026-12-10"
+    metric: "#3 overall · 1,207 Elo（max 质量档）"
+    summary: 在图像编辑榜位居前三，多图参考与局部替换响应稳定。
+cases:
+  - title: 多轮产品材质与配色快速换款（Change / Keep 模板）
+    scenario: 保持模特姿态、大衣与街景光线完全一致，只更换配饰材质与款式
+    settings: 改图 · 3:4 · 2K · quality medium · 参考图 1 张
+    prompt: |
+      Change: Replace the canvas tote bag on the model's shoulder with a structured cognac-leather crossbody bag with brushed brass hardware. Keep: The model's pose, facial expression, linen trench coat, overcast street lighting, shadows, and cobblestone background completely identical.
+  - title: 透明背景极简电商商品渲染
+    scenario: 开启 Nomi 的 transparent 背景选项，生成干净隔离主体图用于画布合成
+    settings: 文生图 · 1:1 · 2K · background transparent · quality medium
+    prompt: |
+      Minimalist matte olive aluminum travel tumbler centered in studio softbox lighting, subtle specular highlights, clean crisp silhouette, isolated on transparent background with no cast shadow on a ground plane.
+faqs:
+  - q: GPT Image 2.6 Flare 和 Sunburst 该怎么选？
+    a: "追求快速出稿、批量探索构图或日常广告图选 Flare（AA-Image-T2I v2.1 #2，速度更快）；追求极致多行文字排版精度与终稿细节则切到 Sunburst（#1）。"
+  - q: 为什么 Nomi 把 GPT Image 2.6 的默认质量设为 medium 而不是 auto？
+    a: 官方文档注明将 quality 设为 auto 时上游会直接按最贵的 max 档预扣额度，因此 Nomi 默认设在 medium 档位，把是否切到 high / xhigh / max 的决定权留给你。
+  - q: Nomi 的 GPT Image 2.6 支持原生 GIF 或 SVG 输出吗？
+    a: OpenAI 原生接口新增了 GIF 动图和仅限文生图的 SVG 输出参数；Nomi 当前内置节点专注于稳定可控的 1K–4K 位图生成、透明背景控制与最多 16 张参考图改图，暂未接入 GIF/SVG 开关。
+relatedModels:
+  - gpt-image-2-6-sunburst
+  - nano-banana-3
+  - nano-banana-2
+  - gpt-image-2
+sources:
+  - title: ChatGPT Images 2.6 System Card（OpenAI，2026-11-04）
+    url: https://openai.com/index/chatgpt-images-2-6-system-card/
+  - title: GPT Image 2.6 Flare 模型文档（OpenAI Platform）
+    url: https://platform.openai.com/docs/models/gpt-image-2-6-flare
+  - title: GPT Image 2.6 接口文档（APIMart）
+    url: https://docs.apimart.ai/en/api-reference/images/gpt-image-2.6/generation.md
+  - title: Artificial Analysis Text-to-Image 排行榜
+    url: https://artificialanalysis.ai/image/leaderboard/text-to-image
+---
+
+## 新在哪
+
+- **兼顾榜眼画质与高响应速度**：OpenAI 于 2026 年 11 月 4 日推出 2.6 代，其中 Flare 面向快速迭代场景优化延迟，同时在 `AA-Image-T2I v2.1` 拿下第二名（1,227 Elo）。
+- **延续 16 张参考图与透明底控制**：Nomi 内置 `low / medium / high / xhigh / max` 五档质量与 `auto / transparent / opaque` 三档背景，直接满足电商透明主图需求。
+- **15 档比例覆盖超宽与长条物料**：支持 `3:1`、`1:3`、`21:9`、`9:21` 与常规竖横比。
+
+## 适合做什么
+
+- 在画布中快速探索多种构图、灯光和商品配色方案。
+- 用 `Change: / Keep:` 结构化模板做高频电商商品替换或局部风格调整。
+- 开启 `transparent` 背景直接生成免抠图、阴影可控的产品静物。
+
+## 提示词要点
+
+- **改图使用 Change / Keep 双段句式**：前面只写要改的目标，后面逐项列出必须保留不变的元素。
+- **把要写进图里的字放进引号**：明确字体风格（serif / sans-serif）和排版区域。
+- **草稿先用 medium 质量**：构图和光影敲定后再按需拉高到 `high` 或 `max`。
+
+```text
+Studio overhead shot of a brushed silver mechanical watch resting on dark charcoal linen. Sharp directional key light, subtle metallic reflections, ultra-clean commercial catalog photography.
+```
+
+## 已知限制
+
+- 复杂多段小字与高密度场景精修仍略逊于同代兄妹模型 Sunburst。
+- Nomi 内置节点暂未开放 OpenAI 原生接口的 `output_format`（GIF/SVG）、`complexity` 及 `mask_url` 遮罩参数。
+- 最高输出清晰度为 `4K`（如需 `8K` 请选 Nano Banana 3）。

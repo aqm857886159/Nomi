@@ -1,9 +1,56 @@
 ---
 model: nano banana 2
+name: Nano Banana 2
 maker: Google DeepMind
-released: 2026-02-26
-checkedAt: 2026-09-28
+released: "2026-02-26"
+checkedAt: "2026-12-10"
 headline: Google's image model with Pro-level generation and editing at Flash speed, taking up to 14 reference images.
+description: "Nano Banana 2 in Nomi: 4 supported providers, 71 aspect ratios and pixel sizes, 14 reference images, AA-Image v2.1 benchmarks, and Nano Banana 3 comparison."
+verdict: Battle-tested across 4 Nomi providers (Kie.ai, APIMart, fal.ai, Runway Dev) with 71 aspect ratios and 14 references, Nano Banana 2 remains a dependable high-speed workhorse for 1K–4K production; step up to Nano Banana 3 for 8K upscales.
+bestFor:
+  - High-availability 1K–4K production across 4 Nomi API providers without single-vendor bottlenecks
+  - Ultra-wide website headers and skyscraper banners using 71 supported aspect ratios and pixel presets (4:1, 8:1, 1:8, 21:9)
+  - Search-grounded infographics, localized marketing posters, and 14-reference product consistency edits
+notFor:
+  - No 8K upscaling or layer decomposition (choose Nano Banana 3 when 8K or stricter HEX lock is needed)
+  - Infographic numbers and chart labels still require human factual verification
+  - Very small background faces and rare calligraphic scripts can soften or misspell
+evaluation:
+  - source: Artificial Analysis AA-Image-T2I v2.1
+    url: https://artificialanalysis.ai/image-generation/models/nano-banana-2
+    date: "2026-12-10"
+    metric: "~1,145 Elo (v2.1 scale); Nano Banana 2.1 reaches ~1,212 Elo"
+    summary: Solid standing on the re-anchored v2.1 scale (launch-era snapshots reported ~1,280 T2I Elo prior to re-anchoring; never mix scores across versions).
+cases:
+  - title: 21:9 Hero Banner with Negative Space
+    scenario: Keep warm-beige copy safe space on the left while lighting a commercial kettle on the right
+    settings: Text-to-Image · 21:9 · 2K · Multi-Vendor
+    prompt: |
+      A minimalist 21:9 e-commerce hero banner with clean matte warm-beige negative space on the left half and a crisp studio shot of an anodized aluminum pour-over kettle on the right half. Soft directional morning window light, subtle shadows, photorealistic commercial photography.
+  - title: 9:16 Vertical Social Ad with Bold Headline
+    scenario: Render legible display typography above a condensation-beaded insulated bottle
+    settings: Text-to-Image · 9:16 · 2K
+    prompt: |
+      A vibrant 9:16 vertical social media ad. Centered on a wet dark slate rock stands a matte cobalt insulated water bottle beaded with fresh condensation. Bold, clean sans-serif headline typography near the top reads "STAY HYDRATED". Crisp studio rim light, photorealistic.
+  - title: Multi-Turn Product Location & Label Swap
+    scenario: Move a studio bottle onto a sunlit oak counter while updating the printed label copy
+    settings: Edit · 4:5 · 2K · 1 Reference Image
+    prompt: |
+      Keep the bottle shape, cap, and camera angle from the reference image identical. Move the scene from the studio backdrop onto a sunlit Scandinavian oak kitchen counter with soft plants out of focus behind it, and update the front label text to read "EDITION 2.0".
+faqs:
+  - q: Why still use Nano Banana 2 now that Nano Banana 3 is available?
+    a: Nano Banana 2 runs across 4 Nomi providers (Kie.ai, APIMart, fal.ai, and Runway Dev) and supports 71 aspect ratios and pixel presets, making it fast and resilient for everyday 1K–4K production.
+  - q: What is the difference between nano-banana-2, nano-banana-2-lite, and nano-banana-2-1 in Nomi?
+    a: nano-banana-2 is the multi-vendor flagship (14 refs, 1K/2K/4K); nano-banana-2-lite is Kie.ai’s value tier (10 refs); nano-banana-2-1 (APIMart) runs the updated 2.1 checkpoint (~1,212 Elo on AA v2.1).
+  - q: How many reference images can Nano Banana 2 take in Nomi?
+    a: Up to 14 image_ref inputs on nano-banana-2 and nano-banana-2-1 (10 on nano-banana-2-lite).
+  - q: When should I upgrade to Nano Banana 3 instead?
+    a: Switch to Nano Banana 3 when you need 8K upscaling, stricter brand HEX enforcement, or Gemini 3.6 Flash image reasoning.
+relatedModels:
+  - nano-banana-3
+  - gpt-image-2-6-flare
+  - gpt-image-2-6-sunburst
+  - seedream-5-0-pro
 sources:
   - title: Nano Banana 2 model page (Google DeepMind official)
     url: https://deepmind.google/models/gemini-image/flash/
@@ -13,6 +60,8 @@ sources:
     url: https://workspaceupdates.googleblog.com/2026/02/introducing-nano-banana-2-in-gemini-app.html
   - title: Nano Banana 2 API reference (Kie.ai)
     url: https://docs.kie.ai/market/google/nanobanana2.md
+  - title: Artificial Analysis Nano Banana 2 Page
+    url: https://artificialanalysis.ai/image-generation/models/nano-banana-2
 ---
 
 ## What’s new

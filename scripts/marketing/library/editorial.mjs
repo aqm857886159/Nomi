@@ -10,9 +10,22 @@ export const EDITORIAL_LOCALES = ['zh-CN', 'en']
 export const REQUIRED_FIELDS = ['model', 'maker', 'checkedAt', 'headline', 'sources']
 /**
  * 可选字段：released 发布日期；name 页面上的模型名（英文页的「可灵」要叫 Kling）；
- * description 页面的 meta 描述（一句话定位超出 50–160 字时用它，见 models-pages.mjs 的 modelMetaDescription）。
+ * description 页面的 meta 描述（一句话定位超出 50–160 字时用它，见 models-pages.mjs 的 modelMetaDescription）；
+ * verdict 一两句话直接结论；bestFor / notFor 适用与避坑对比；evaluation 公开评测与出处；
+ * cases 可复制实战案例；faqs 常见问答（同时生成 FAQPage JSON-LD）；relatedModels 同类对照模型 slug。
  */
-export const OPTIONAL_FIELDS = ['released', 'name', 'description']
+export const OPTIONAL_FIELDS = [
+  'released',
+  'name',
+  'description',
+  'verdict',
+  'bestFor',
+  'notFor',
+  'evaluation',
+  'cases',
+  'faqs',
+  'relatedModels',
+]
 
 /** 正文只有这四节，顺序固定：模型页「看提示词写法」按钮跳到第三节（TIPS_SECTION_INDEX）。 */
 export const SECTION_HEADINGS = Object.freeze({
@@ -75,8 +88,31 @@ export function frontProblems(front, { today = new Date() } = {}) {
   for (const key of REQUIRED_FIELDS) if (!front[key]) problems.push(`缺字段 ${key}`)
   const known = new Set([...REQUIRED_FIELDS, ...OPTIONAL_FIELDS])
   for (const key of Object.keys(front)) if (!known.has(key)) problems.push(`多余或拼错的字段 ${key}`)
-  for (const key of ['model', 'maker', 'headline', 'name', 'description']) {
+  for (const key of ['model', 'maker', 'headline', 'name', 'description', 'verdict']) {
     if (front[key] !== undefined && (typeof front[key] !== 'string' || !front[key].trim())) problems.push(`${key} 必须是非空文字`)
+  }
+  for (const key of ['bestFor', 'notFor']) {
+    if (front[key] !== undefined) {
+      if (!Array.isArray(front[key]) || front[key].length === 0 || front[key].some((item) => typeof item !== 'string' || !item.trim())) {
+        problems.push(`${key} 必须是非空文字列表`)
+      }
+    }
+  }
+  if (front.relatedModels !== undefined) {
+    if (!Array.isArray(front.relatedModels) || front.relatedModels.length === 0) {
+      problems.push('relatedModels 必须是非空模型 slug 列表')
+    } else {
+      const seenSlugs = new Set()
+      front.relatedModels.forEach((entry, index) => {
+        if (typeof entry !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(entry)) {
+          problems.push(`relatedModels[${index}] 不是合法 slug：${JSON.stringify(entry)}`)
+        } else if (seenSlugs.has(entry)) {
+          problems.push(`relatedModels[${index}] 重复：${entry}`)
+        } else {
+          seenSlugs.add(entry)
+        }
+      })
+    }
   }
 
   const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
@@ -103,6 +139,52 @@ export function frontProblems(front, { today = new Date() } = {}) {
         if (isNonOfficialHost(host)) problems.push(`${where} 的 ${host} 不是厂商或供应商自己的站点；出处只放官方原文`)
         if (seen.has(source.url)) problems.push(`${where} 的 url 重复`)
         seen.add(source.url)
+      })
+    }
+  }
+  if (front.evaluation !== undefined) {
+    if (!Array.isArray(front.evaluation) || front.evaluation.length === 0) {
+      problems.push('evaluation 必须是非空评测条目列表')
+    } else {
+      front.evaluation.forEach((item, index) => {
+        const where = `evaluation[${index}]`
+        if (!item || typeof item !== 'object' || Array.isArray(item)) return problems.push(`${where} 不是对象`)
+        for (const field of ['source', 'metric', 'summary']) {
+          if (typeof item[field] !== 'string' || !item[field].trim()) problems.push(`${where} 缺非空文字 ${field}`)
+        }
+        if (!isReleaseDate(item.date)) problems.push(`${where}.date 必须是 YYYY-MM-DD、YYYY-MM 或 YYYY`)
+        else if (isDate(front.checkedAt) && item.date > front.checkedAt) problems.push(`${where}.date ${item.date} 晚于核对日期 ${front.checkedAt}`)
+        if (item.url !== undefined) {
+          const host = typeof item.url === 'string' ? hostOf(item.url) : null
+          if (!host) problems.push(`${where}.url 不是 http(s) 链接：${JSON.stringify(item.url)}`)
+          else if (isNonOfficialHost(host)) problems.push(`${where}.url 的 ${host} 不是官方/公开评测站点`)
+        }
+      })
+    }
+  }
+  if (front.cases !== undefined) {
+    if (!Array.isArray(front.cases) || front.cases.length === 0) {
+      problems.push('cases 必须是非空案例列表')
+    } else {
+      front.cases.forEach((item, index) => {
+        const where = `cases[${index}]`
+        if (!item || typeof item !== 'object' || Array.isArray(item)) return problems.push(`${where} 不是对象`)
+        for (const field of ['title', 'scenario', 'settings', 'prompt']) {
+          if (typeof item[field] !== 'string' || !item[field].trim()) problems.push(`${where} 缺非空文字 ${field}`)
+        }
+      })
+    }
+  }
+  if (front.faqs !== undefined) {
+    if (!Array.isArray(front.faqs) || front.faqs.length === 0) {
+      problems.push('faqs 必须是非空问答列表')
+    } else {
+      front.faqs.forEach((item, index) => {
+        const where = `faqs[${index}]`
+        if (!item || typeof item !== 'object' || Array.isArray(item)) return problems.push(`${where} 不是对象`)
+        for (const field of ['q', 'a']) {
+          if (typeof item[field] !== 'string' || !item[field].trim()) problems.push(`${where} 缺非空文字 ${field}`)
+        }
       })
     }
   }

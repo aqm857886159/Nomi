@@ -48,11 +48,14 @@ export const RELATED_BUDGET_MS = 75_000
 export const MAX_RELATED_FILES = 40
 
 /**
- * 整份跑不进 60–90 秒、所以不进「相关单测」的测试文件：文件 → 原因。它们仍在 CI 里跑（pre-push-contracts.node-test.mjs 由 check:claude-hooks-real-entry 跑）；
+ * 整份跑不进 60–90 秒、所以不进「相关单测」的测试文件：文件 → 原因。它们仍在 CI 里跑（pre-push-contracts.node-test.mjs 由 check:claude-hooks-real-entry 跑；
+ * parity 矩阵整份由 Vitest CI 分片和 `pnpm run test:parity-matrix` 跑，快对拍单测照进推送前 test:related）；
  * 它们里的快用例已拆到别的文件（见原因），在推送前由自己的门岗跑。
  */
 export const SLOW_TEST_FILES = Object.freeze({
   'scripts/pre-push-contracts.node-test.mjs': '真入口 / tsc 探针 / 超时用例整份 > 90 秒；其中的契约 / 结构用例已拆到 scripts/pre-push-structure.node-test.mjs（推送前门岗 test:pre-push-structure）',
+  'electron/parity/paramsKeysByMode.matrix.test.ts': '全档案×全模式矩阵整份 62–90+ 秒，超过 RELATED_BUDGET_MS（75s）；快对拍单测照进相关单测，完整矩阵在 CI 与 test:parity-matrix 跑',
+  'electron/parity/officialWire.matrix.test.ts': '官方字段矩阵 326 格单跑 46s+，合并相关单测易超 RELATED_BUDGET_MS（75s）；快对拍单测照进相关单测，完整矩阵在 CI 与 test:parity-matrix 跑',
 })
 
 /**

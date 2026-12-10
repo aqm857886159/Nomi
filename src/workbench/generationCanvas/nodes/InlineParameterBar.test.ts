@@ -382,4 +382,20 @@ describe('InlineParameterBar 底栏的高级设置', () => {
     render([ratio, seed], { aspect_ratio: '1:1' }, false)
     expect(advancedToggles()).toHaveLength(0)
   })
+
+  it('ready 状态但选项为空时不把发送按钮替换成连接模型；只有明确为空/不可达/不完整才切', () => {
+    const withEmptyCatalog = (status?: 'loading' | 'ready' | 'kind_empty' | 'catalog_empty' | 'api_unreachable' | 'incomplete') => renderToStaticMarkup(React.createElement(InlineParameterBar, {
+      modelOptions: [], selectedModelOption: null, modelCatalogStatus: { status, message: '' },
+      renderedControls: [], archetype: null, meta: {},
+      onModelChange: vi.fn(), onCatalogControlChange: vi.fn(), onParameterControlChange: vi.fn(),
+      footer: { send: { ariaLabel: '生成', onClick: vi.fn(), attrs: { 'data-test-send': 'true' } } },
+    }))
+    expect(withEmptyCatalog('ready')).not.toContain('data-composer-connect="true"')
+    expect(withEmptyCatalog(undefined)).not.toContain('data-composer-connect="true"')
+    expect(withEmptyCatalog('loading')).not.toContain('data-composer-connect="true"')
+    expect(withEmptyCatalog('kind_empty')).toContain('data-composer-connect="true"')
+    expect(withEmptyCatalog('catalog_empty')).toContain('data-composer-connect="true"')
+    expect(withEmptyCatalog('incomplete')).toContain('data-composer-connect="true"')
+    expect(withEmptyCatalog('api_unreachable')).toContain('data-composer-connect="true"')
+  })
 })

@@ -13,10 +13,9 @@ try:
 except Exception:
     sys.exit(0)  # 解析失败 → 放行
 fp = ((d.get("tool_input", {}) or {}).get("file_path", "") or "").replace("\\", "/")
-# 覆盖三片 wire 契约区（2026-09-01 补洞：旧版只认 *Vendor/*Images/…后缀+kie* 前缀，
-# falOfficial/runwayOfficial/paramTranslate 全溜过——恰是当天三处无出处修复；命中的 kieKling 恰有出处。
-# 教训=白名单反向命中：catalog/connectors/videoCapabilities 下默认全命中，仅豁免基础设施与测试）。
-WIRE_DIRS = ("electron/catalog/", "electron/connectors/", "electron/shared/videoCapabilities/")
+# 覆盖四片 wire 契约 / 模型档案区（2026-09-01 补洞 + 2026-12 补 modelArchetypes）：
+# 教训=白名单反向命中：catalog/connectors/videoCapabilities/modelArchetypes 下默认全命中，仅豁免基础设施与测试。
+WIRE_DIRS = ("electron/catalog/", "electron/connectors/", "electron/shared/videoCapabilities/", "electron/shared/modelArchetypes/")
 if not fp.endswith(".ts") or not any(w in fp for w in WIRE_DIRS):
     sys.exit(0)
 name = fp.rsplit("/", 1)[-1]

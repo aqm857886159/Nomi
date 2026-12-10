@@ -1,0 +1,96 @@
+---
+model: nano banana 3
+name: Nano Banana 3
+maker: 谷歌 DeepMind
+released: "2026-12-08"
+checkedAt: "2026-12-10"
+headline: 谷歌 DeepMind 图像生成与编辑模型，支持 1K–8K 分辨率、14 张参考图与品牌级精准色值排版控制。
+description: "谷歌 DeepMind Nano Banana 3 在 Nomi 中的能力与提示词指南：1K–8K 分辨率、14 张参考图、AA-Image-T2I v2.1 #4 评测与实战案例。"
+verdict: "兼顾高精度排版、品牌精确色号控制与直出 8K 放大的主力图像模型；在 AA-Image-T2I v2.1 榜单排名 #4（1,212 Elo），通过自有 API Key 在 Nomi 中无订阅直连。"
+bestFor:
+  - 需要 8K 高清放大或 1:4、4:1、1:8、8:1 超宽横幅/竖屏海报的商业视觉资产
+  - 要求严格锁定品牌十六进制色值（HEX）、指定字体与商品一致性的 14 图多轮改图
+  - 通过提示词要求孤立透明底的电商产品抠图、贴纸与 UI 图标
+notFor:
+  - 不用于视频或循环 GIF 动图生成（视频请选 Veo 3.1 / Seedance 2.5）
+  - Nomi 内置通道当前只开放比例与 1K–8K 清晰度选项，独立 API 的多图层拆解与矢量 SVG 导出尚未做成单独参数开关
+  - 提示词里不要写 checkerboard 或“灰白格子”等字样，否则模型会画出真实棋盘格而非透明效果
+evaluation:
+  - source: Artificial Analysis AA-Image-T2I v2.1
+    url: https://artificialanalysis.ai/image/leaderboard/text-to-image
+    date: "2026-12-10"
+    metric: "#4 overall · 1,212 ± 14 Elo（95% CI 1,198–1,226）"
+    summary: 在 2026 年 12 月 AA 文生图榜单稳居前四，推理效率与文字/色号控制兼备。
+  - source: Artificial Analysis Image Editing v2.1
+    url: https://artificialanalysis.ai/image/leaderboard/editing
+    date: "2026-12-10"
+    metric: Top contender（AA Editing 榜单前列）
+    summary: 支持局部精准修改与多图主体保持，适合品牌物料迭代。
+cases:
+  - title: 电商产品透明底主图
+    scenario: 生成干净、无重投影、可直接置入商店详情页或画布合成的商品图
+    settings: 1:1 · 2K · 改图或文生图
+    prompt: |
+      A minimalist ceramic coffee mug in matte sage green (#7D9B76), isolated on a transparent background. Clean edges, no drop shadow, studio softbox lighting, three-quarter angle.
+  - title: 品牌海报本地化改字与换色
+    scenario: 保持商品和背景纹理完全不动，只改主标题文字与 CTA 徽章 HEX 色号
+    settings: 3:4 · 4K · 参考图 1 张
+    prompt: |
+      Swap the headline text to "SUMMIT 2026" in bold uppercase Futura font and recolor the primary CTA badge to exact hex code #1626C7, keeping the background texture, product lighting, and overall layout grid completely identical.
+  - title: 8K 超宽官网头图生成
+    scenario: 左侧保留干净负空间用于叠加网页标题，右侧呈现摄影棚光影产品
+    settings: 21:9 · 8K · 文生图
+    prompt: |
+      A minimalist 21:9 studio banner with clean matte charcoal (#141416) negative space on the left half and a precision anodized titanium camera lens on the right half. Soft directional rim light, photorealistic commercial photography.
+faqs:
+  - q: Nano Banana 3 和 Nano Banana 3 Ext 在 Nomi 里有什么区别？
+    a: 两者底层能力与画质处于同一代，均支持 1K–8K 与最多 14 张参考图；官方通道（nano-banana-3）按实际 Token 结算，Ext 通道（nano-banana-3-ext）按分辨率档逐张结算且单张改图素材上限为 10MB。
+  - q: 怎么让 Nano Banana 3 生成干净的透明背景而不是棋盘格？
+    a: 在提示词里直接写「isolated on a transparent background」并要求无投影，同时避免出现 checkerboard、gray and white grid 等描述棋盘格的词汇。
+  - q: 可以直接锁死品牌标准色吗？
+    a: "可以。直接在提示词中写出精确的 #RRGGBB 十六进制色号和字体名称，模型会严格对齐品牌色板与排版结构。"
+  - q: 在 Nomi 里能用 Nano Banana 3 的 8K 和图层拆分吗？
+    a: Nomi 的内置节点已直接开放 1K / 2K / 4K / 8K 四档清晰度、14 档比例和 14 张参考图；独立开发者接口里的 SVG 矢量分层与图层拆分参数目前尚未单独做成内置 UI 控件。
+relatedModels:
+  - nano-banana-3-ext
+  - gpt-image-2-6-sunburst
+  - gpt-image-2-6-flare
+  - nano-banana-2
+sources:
+  - title: Nano Banana 3 官方发布博客（Google，2026-12-08）
+    url: https://blog.google/technology/ai/nano-banana-3-precise-creative-control-images/
+  - title: Gemini API 图像生成文档（Google AI for Developers）
+    url: https://ai.google.dev/gemini-api/docs/image-generation
+  - title: Nano Banana 3 接口文档（APIMart，2026-12-10 核）
+    url: https://docs.apimart.ai/en/api-reference/images/gemini-nano-banana-3/generation.md
+  - title: Artificial Analysis Text-to-Image 排行榜
+    url: https://artificialanalysis.ai/image/leaderboard/text-to-image
+---
+
+## 新在哪
+
+- **直出 8K 清晰度与极端横幅画幅**：基于 Gemini 3.6 Flash 图像架构，除 1K、2K、4K 外支持 8K 高清放大，并覆盖 `1:4`、`4:1`、`1:8`、`8:1` 与 `21:9` 等宽幅比例。
+- **精准色号与字体排版**：官方强调其能稳定遵循明确的 `#RRGGBB` 十六进制色号与指定字体风格，在商品包装与活动海报本地化时减少色偏。
+- **14 张参考图的多轮一致性**：在改图模式下一次最多放入 14 张参考图，适合同时锁住人物脸部、服装面料与背景布光。
+
+## 适合做什么
+
+- 需要 8K 印刷级清晰度或超宽广告横幅的电商与品牌物料。
+- 在保留原有构图、光影与背景的前提下，批量更换海报文字或按钮配色的本地化改图。
+- 为后续 Veo 3.1、Seedance 2.5 等视频模型准备高一致性角色定妆卡与场景关键帧。
+
+## 提示词要点
+
+- **改图必须明确写出「保留什么」**：官方指南提醒只写「改什么」容易引起整图重打光；改图时把「Keep ... completely identical」写全。
+- **品牌色直接给 HEX 码**：写 `#1626C7` 比写「深蓝色」可控得多。
+- **需要透明底时避开棋盘格词汇**：直接要求 `isolated on a transparent background, clean edges, no drop shadow`，勿提 `checkerboard`。
+
+```text
+Decompose this product studio scene visually and keep the product geometry, ceramic glaze texture, and studio rim lighting completely identical. Recolor the backdrop badge to exact hex #7DB4FF and update the center label text to "NOMI EDITION" in clean uppercase sans-serif.
+```
+
+## 已知限制
+
+- 不生成视频或循环 GIF 动图。
+- Nomi 内置通道当前仅暴露比例与 1K–8K 清晰度及 14 张参考图，官方 API 中的独立图层拆解（3–6 层）与 SVG 矢量输出开关暂未单独接入内置节点面板。
+- 官方文档限制 8K 输出仅支持单张生成（Nomi 每次出图固定一张），官方通道输入参考图单张不超过 20MB、总计不超过 64MB。

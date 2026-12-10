@@ -4,11 +4,11 @@ import type { ModelArchetype } from "./types";
 // FLUX 3 图像（APIMart 官方页 docs.apimart.ai/en/api-reference/images/flux-3-image/generation.md 与
 // flux-3-image-klein/generation.md，2026-11-07 核）。两个并列产品：标准版（支持 grounding 联网检索）/ Klein（快、便宜，
 // 可调 steps / seed / 输出格式，不支持 grounding）。
-// 只接位图文生图 / 改图基础模式；prompt 里写 bbox / tag 的选区编辑是另一类操作，不在这里。
+// 覆盖文生图 / 改图基础模式；选区编辑（prompt 写 bbox / tag 的区域修改能力）当前作为 R5.1 未接入缺口记录，待补齐。
 // 官方明写会 400 的字段一律不声明：width / height / 像素 size / negative_prompt / prompt_upsampling / mask_url（两版），
 // 标准版另有 seed / steps / guidance / output_format，Klein 另有 grounding / guidance。n 只能 1，不声明。
 // 官方的 size 是 aspect_ratio 的兼容别名，二选一，这里只发 aspect_ratio。
-// safety_tolerance（0–4，默认 2）不暴露：默认即可用，调高放宽审核不是创作者要摸的开关。
+// safety_tolerance（0–4，官方默认 2）当前未暴露给创作者，作为 R5.1 待补控件记录。
 
 const opt = (values: string[]): ModelParameterControl["options"] => values.map((value) => ({ value, label: value }));
 
