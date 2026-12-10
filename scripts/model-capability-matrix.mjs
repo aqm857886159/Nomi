@@ -163,7 +163,7 @@ export function checkModelCapabilityMatrix(body, { files = [], addedByFile = nul
       const tail = [cell(row, table.reason), cell(row, table.follow), row.slice(Math.max(table.status, table.surface) + 1).join(' ')].filter(Boolean).join(' ')
       if (!SOURCE.test(source)) problems.push(`✖ 「${capability.slice(0, 24)}」缺出处：写文档 URL，或写「文档未写明」`)
       if (status === 'unknown') problems.push(`✖ 「${capability.slice(0, 24)}」的状态认不出（只认：本 PR、未交付、文档不支持）`)
-      if (status === 'shipped' && surface.replace(/[—\-]/g, '').trim().length < 2) problems.push(`✖ 「${capability.slice(0, 24)}」标了本 PR，但没写 Nomi 落点`)
+      if (status === 'shipped' && surface.replace(/[—-]/g, '').trim().length < 2) problems.push(`✖ 「${capability.slice(0, 24)}」标了本 PR，但没写 Nomi 落点`)
       if (status === 'deferred') {
         if (tail.replace(/\s/g, '').length < 8) problems.push(`✖ 「${capability.slice(0, 24)}」未交付，但没写具体原因`)
         else if (excuse(tail)) problems.push(`✖ 「${capability.slice(0, 24)}」的未交付原因是在砍能力。对齐已有型号、不新增参数、付费验证太贵都不算`)
