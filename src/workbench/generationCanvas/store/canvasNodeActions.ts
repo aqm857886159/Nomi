@@ -2,7 +2,7 @@ import { markStoryboardOverrides, overriddenShotFields } from '../model/storyboa
 import { createEdgeId, createGenerationNode, removeNodes, upsertNode } from '../model/graphOps'
 import { normalizeParameterEdges } from '../model/parameterReferenceSlots'
 import { occupiedSize, resolveInsertionPosition } from './resolveInsertionPosition'
-import { visibleCanvasRect, visibleInsertionPoint } from './canvasVisibleArea'
+import { stageCanvasRect, visibleCanvasRect, visibleInsertionBounds, visibleInsertionPoint } from './canvasVisibleArea'
 import { tidyCanvasLayout } from './tidyCanvasLayout'
 import { getDefaultCategoryForNodeKind, type GenerationCanvasNode, type NodeGroup, type TiptapDocJson } from '../model/generationCanvasTypes'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
@@ -111,7 +111,13 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
     // 程序不再为了「露出」去挪画布）。画布从没挂载过（没有可见区）才退回固定原点。
     // exactPosition：调用方已算好成组紧凑布局（切图瓦片），信任原值、不避让——否则会被逐张推散。
     if (!(input.exactPosition && input.position)) {
-      nextNode.position = resolveInsertionPosition(input.kind, requested, siblings, 6, visibleCanvasRect(categoryId), occupiedSize(nextNode))
+      const size = occupiedSize(nextNode)
+      const area = visibleCanvasRect(categoryId)
+      const bounds = !input.position && input.select !== false
+        ? visibleInsertionBounds(categoryId, nextNode, size, area)
+        : { area, areaSize: undefined }
+      const stageArea = !input.position && input.select !== false ? stageCanvasRect(categoryId) : null
+      nextNode.position = resolveInsertionPosition(input.kind, requested, siblings, 6, bounds.area, size, bounds.areaSize, stageArea, area)
     }
     if (input.typeId) nextNode.typeId = input.typeId
     if (input.pluginState) nextNode.pluginState = input.pluginState

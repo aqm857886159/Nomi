@@ -23,10 +23,10 @@ export type CanvasMemberRect = { x: number; y: number; width: number; height: nu
 /** 成员与框边之间的留白。 */
 export const FRAME_CONTENT_PADDING = 24
 /**
- * 框顶部留给框头（框内一行，top 10 高 26）与成员节点名字标签（卡上方约 24）的高度（10-10 拍板：框头进框内）。
- * 成员卡顶 = 框顶 + FRAME_CONTENT_PADDING + FRAME_HEADER_RESERVE = 框顶 + 68，框头与节点标签都落在这一条之上的空白里。
+ * 框顶部留给框头（框内一行，top 10 高 26 = 36）与成员节点名字标签（NodeLabelRow: h-7 + 6px 间距 = 34）的高度（10-10 拍板：框头进框内）。
+ * 成员卡顶 = 框顶 + FRAME_CONTENT_PADDING + FRAME_HEADER_RESERVE = 框顶 + 72 > 36 + 34，确保节点名字标签绝不压到框头底边。
  */
-export const FRAME_HEADER_RESERVE = 44
+export const FRAME_HEADER_RESERVE = 48
 
 /** 画得太小 = 手抖，不建框（画布坐标系）。 */
 export const FRAME_DRAW_NOISE_THRESHOLD = 24

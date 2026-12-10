@@ -343,6 +343,9 @@ try {
   const nodeByKind = {}
   for (const item of plan) {
     await addCanvasNodeFromRail(win, item.kind)
+    // 第 3 张卡若因可见区满而落在舞台外，点一次「新节点在…」到达胶囊把镜头带过去让其挂载。
+    const arrival = win.locator('button[data-canvas-arrival-hint]').first()
+    if (await arrival.waitFor({ state: 'visible', timeout: 800 }).then(() => true, () => false)) await arrival.click()
     await win.waitForTimeout(900)
     const ids = await win.evaluate(() =>
       Array.from(document.querySelectorAll('.react-flow__node[data-id]')).map((node) => node.getAttribute('data-id')))
@@ -479,8 +482,13 @@ try {
   // 和成员各自的位置；渲染出来的框是两者的并集，而且**只长不缩**。
   // 只搬其中一份，框就会被拉长——左上角钉在原地、右下角被跑掉的成员拽走。
   // 这在真机上看起来不像 bug，像「框怎么越拖越大」，用户会以为自己拖错了。
-  await win.mouse.click(blankPoint.x, blankPoint.y)
-  await win.waitForTimeout(400)
+  // 拖出参考图后它仍保持选中并把视口向上拉过，先把选择收起再重新框全（给右下角留出搬框空间；不再额外缩小，否则节点标签会贴近框头）。
+  await win.keyboard.press('Escape')
+  await win.waitForTimeout(200)
+  await fitView(win)
+  const freshBlank = await findCanvasBlankPoint(win, { preference: 'bottom', inset: 48 })
+  if (freshBlank) await win.mouse.click(freshBlank.x, freshBlank.y)
+  await win.waitForTimeout(300)
   const memberIds = nodeIds.filter((id) => id !== nodeByKind.image).concat(extraNodeId)
   const beforeMove = await readFrameState(win)
   const positionsBeforeMove = await readNodePositions(win, memberIds)

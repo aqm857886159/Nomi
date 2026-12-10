@@ -62,18 +62,40 @@ export function resolveInsertionPosition(
   visibleArea?: { x: number; y: number; width: number; height: number } | null,
   /** 新节点的真实占位（`occupiedSize(新节点)`）；不给 = 名义尺寸。 */
   newSize?: Size,
+  /** 判可见区内能不能装下时用的整体大小（节点占位 + 刚建出生成框，默认同 `newSize`）。 */
+  areaSize?: Size,
+  /** 舞台总可见区（与 `useCanvasArrivalHint` 同一把尺）：螺旋回退时若节点中心落在其中（会掩盖到达提示），仍须避免底栏压停靠条及节点左右裁出自由舞台。 */
+  stageArea?: { x: number; y: number; width: number; height: number } | null,
+  /** 未扣生成框左右外伸的原始空地矩形：螺旋回退时按节点本体左右对齐它，避免 78px 外伸留边把第 3/5 张卡直接推到舞台外被视口裁剪。 */
+  spiralArea?: { x: number; y: number; width: number; height: number } | null,
 ): Point {
   // 已有节点一律按真实占位比：每次调用只算一遍，后面的螺旋 / 可见区扫描反复比的是现成的盒子。
   const occupied = existing.map(withOccupiedSize) as readonly SharedNodeBox[]
   const baseInView = visibleArea
     && base.x >= visibleArea.x && base.x <= visibleArea.x + visibleArea.width
     && base.y >= visibleArea.y && base.y <= visibleArea.y + visibleArea.height
+  const size = newSize ?? occupiedSize({ kind: newKind })
   if (visibleArea && baseInView) {
     // 判「整张卡在可见区里」要新节点自己的大小：调用方没给就按这一种的名义大小量（不拿带间距的足迹顶替）。
-    const inView = resolveInsertionPositionInAreaWith(footprint, newKind, base, occupied, visibleArea, newSize ?? occupiedSize({ kind: newKind }))
+    const inView = resolveInsertionPositionInAreaWith(footprint, newKind, base, occupied, visibleArea, size, areaSize ?? size)
     if (inView) return inView
   }
-  return resolveInsertionPositionWith(footprint, newKind, base, occupied, maxRings, newSize)
+  const fallbackArea = spiralArea ?? visibleArea
+  const straddlesEdge = fallbackArea && areaSize
+    ? (pos: Point) => {
+      const seenArea = stageArea ?? fallbackArea
+      const cx = pos.x + size.width / 2
+      const cy = pos.y + size.height / 2
+      const seen = cx >= seenArea.x && cx <= seenArea.x + seenArea.width
+        && cy >= seenArea.y && cy <= seenArea.y + seenArea.height
+      return seen && (
+        pos.y + areaSize.height > fallbackArea.y + fallbackArea.height
+        || pos.x < fallbackArea.x
+        || pos.x + size.width > fallbackArea.x + fallbackArea.width
+      )
+    }
+    : undefined
+  return resolveInsertionPositionWith(footprint, newKind, base, occupied, maxRings, newSize, straddlesEdge)
 }
 
 /**

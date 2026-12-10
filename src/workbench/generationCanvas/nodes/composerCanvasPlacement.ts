@@ -90,3 +90,13 @@ export function composerInitialFootprint(kind: string): { gap: number; height: n
     height: kind === 'video' ? VIDEO_COMPOSER_INITIAL_HEIGHT : COMPOSER_INITIAL_HEIGHT,
   }
 }
+
+/**
+ * 居中生成框在画布坐标里向节点左右两侧各伸出的宽度（屏幕宽 560 反向缩放后减去节点宽的一半）。
+ * 文本加工框与节点同宽、无外伸；无生成框返回 0。用于可见区落点留边，避免贴左缘时生成框被左侧栏盖住。
+ */
+export function composerHorizontalOverhang(kind: string, nodeWidth: number, zoom: number): number {
+  if (!nodeHasGenerationComposer(kind) || kind === 'text') return 0
+  const safeZoom = Number.isFinite(zoom) && zoom > 0 ? zoom : 1
+  return Math.max(0, Math.ceil((NODE_COMPOSER_WIDTH / safeZoom - nodeWidth) / 2))
+}

@@ -1,5 +1,5 @@
 import { useWorkbenchStore } from '../../workbenchStore'
-import { composerInitialFootprint } from '../nodes/composerCanvasPlacement'
+import { composerHorizontalOverhang, composerInitialFootprint } from '../nodes/composerCanvasPlacement'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { CANVAS_FOCUS_PADDING } from '../reactFlow/focusViewportRecovery'
 
@@ -49,6 +49,12 @@ function toCanvas(categoryId: string, screen: StageRect): CanvasRect {
 export function visibleCanvasRect(categoryId: string, view: PublishedView = published): CanvasRect | null {
   if (!(view.stage.width > 0 && view.stage.height > 0 && view.free.width > 0 && view.free.height > 0)) return null
   return toCanvas(categoryId, view.free)
+}
+
+/** 整个画布舞台在画布坐标系下的矩形（与 `useCanvasArrivalHint` 判「看得见」同一把尺）。 */
+export function stageCanvasRect(categoryId: string, view: PublishedView = published): CanvasRect | null {
+  if (!(view.stage.width > 0 && view.stage.height > 0)) return null
+  return toCanvas(categoryId, { left: 0, top: 0, width: view.stage.width, height: view.stage.height })
 }
 
 const intersects = (a: CanvasRect, b: CanvasRect, gap: number): boolean =>
@@ -109,4 +115,43 @@ export function visibleInsertionPoint(
   const pad = CANVAS_FOCUS_PADDING / zoom
   const y = Math.max(area.y + pad, Math.min(proportional.y, area.y + area.height - pad - blockHeight))
   return { x: proportional.x, y }
+}
+
+/**
+ * 新建且选中节点在可见区内的占位与安全边界：
+ * - `areaSize`：节点占位加上正下方刚建出的生成框与底边留边；
+ * - `visibleArea`：在原可见区基础上左右各缩进居中生成框的外伸（防止紧贴左缘时生成框底栏被左侧导航栏盖住）。
+ * 没有生成框的种类直接返回原尺寸与原可见区。
+ */
+export function visibleInsertionBounds(
+  categoryId: string,
+  node: InsertionSizedNode,
+  baseSize: { width: number; height: number },
+  area: CanvasRect | null = visibleCanvasRect(categoryId),
+): { area: CanvasRect | null; areaSize: { width: number; height: number } } {
+  const composer = composerInitialFootprint(node.kind)
+  if (!composer) return { area, areaSize: baseSize }
+  const visual = resolveNodeVisualSize(node)
+  const { zoom } = viewportFor(categoryId)
+  const pad = CANVAS_FOCUS_PADDING / zoom
+  const overhangX = composerHorizontalOverhang(node.kind, visual.width, zoom)
+  const paddedArea = area && overhangX > 0 && area.width > overhangX * 2
+    ? { x: area.x + overhangX, y: area.y, width: area.width - overhangX * 2, height: area.height }
+    : area
+  return {
+    area: paddedArea,
+    areaSize: {
+      width: Math.ceil(visual.width),
+      height: Math.ceil(visual.height + composer.gap + composer.height / zoom + pad),
+    },
+  }
+}
+
+/** @deprecated Kept for direct callers wanting only height expansion; prefer `visibleInsertionBounds`. */
+export function visibleInsertionAreaSize(
+  categoryId: string,
+  node: InsertionSizedNode,
+  baseSize: { width: number; height: number },
+): { width: number; height: number } {
+  return visibleInsertionBounds(categoryId, node, baseSize, null).areaSize
 }
