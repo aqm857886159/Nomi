@@ -351,9 +351,18 @@ export async function withGenerationEtaStats(context: GenerationCostContext): Pr
   if (cached && Date.now() - cached.readAt < 10_000) return { ...context, etaStats: cached.stats }
   let stats: readonly GenerationEtaBucket[]
   try {
-    const reply = await getDesktopBridge()?.events?.generationEtaStats?.(projectId)
-    stats = Array.isArray(reply?.stats) ? reply.stats as GenerationEtaBucket[] : []
-    etaStatsCache.set(projectId, { readAt: Date.now(), stats })
+    const readEtaStats = getDesktopBridge()?.events?.generationEtaStats
+    if (readEtaStats) {
+      const reply = await readEtaStats(projectId)
+      if (Array.isArray(reply?.stats)) {
+        stats = reply.stats as GenerationEtaBucket[]
+        etaStatsCache.set(projectId, { readAt: Date.now(), stats })
+      } else {
+        stats = []
+      }
+    } else {
+      stats = []
+    }
   } catch {
     stats = []
   }

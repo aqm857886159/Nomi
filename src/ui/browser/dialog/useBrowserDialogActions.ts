@@ -1,12 +1,14 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/exhaustive-deps */
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { withProjectAction } from '../../../workbench/project/projectCanvasReadSurface'
 import {
+  type DesktopBrowserAssetOverlayCaptureRequest,
+  type DesktopBrowserAssetOverlayDockMode,
   type DesktopBrowserChromeMenuItem,
   type DesktopBrowserPromptCaptureEvent,
   type DesktopBrowserTextPromptSaveEvent,
 } from '../../../desktop/bridge'
+import type { DesktopBrowserSurface } from '../../../desktop/bridgeBrowserTypes'
 import { notify } from '../../notificationPolicy'
 import { browserUrlDisplayTitle, normalizeBrowserInput } from '../browserUrl'
 import {
@@ -34,7 +36,10 @@ import {
   sameBoundsRect,
   writeBookmarks,
   type BrowserBookmark,
+  type BrowserBookmarkContextMenu,
+  type BrowserPromptModePickerState,
   type BrowserTab,
+  type BrowserTabContextMenu,
 } from './NomiBrowserDialogModel'
 
 type UseBrowserDialogActionsArgs = {
@@ -43,22 +48,47 @@ type UseBrowserDialogActionsArgs = {
   addressEditingRef: React.MutableRefObject<boolean>
   addressValue: string
   bookmarks: BrowserBookmark[]
-  browserBridge: any
-  openNativeAssetPopover: (captureRequest?: any) => boolean
+  browserBridge: DesktopBrowserSurface | undefined
+  openNativeAssetPopover: (captureRequest?: DesktopBrowserAssetOverlayCaptureRequest) => boolean
   setActiveTabId: React.Dispatch<React.SetStateAction<string>>
   setAddressValue: React.Dispatch<React.SetStateAction<string>>
-  setBookmarkContextMenu: (value: any) => void
+  setBookmarkContextMenu: React.Dispatch<React.SetStateAction<BrowserBookmarkContextMenu | null>>
   setBookmarks: React.Dispatch<React.SetStateAction<BrowserBookmark[]>>
-  setBrowserAssetPopoverDockMode: (value: any) => void
+  setBrowserAssetPopoverDockMode: React.Dispatch<React.SetStateAction<DesktopBrowserAssetOverlayDockMode>>
   setBrowserAssetPopoverOpen: (value: boolean) => void
   setBrowserAssetPopoverRect: React.Dispatch<React.SetStateAction<FloatingWindowBoundsRect | null>>
   setBrowserResourceCaptureEnabled: React.Dispatch<React.SetStateAction<boolean>>
   setLastError: (value: string | null) => void
   setMaterialSitesOpen: (value: boolean) => void
-  setPromptModePicker: (value: any) => void
-  setTabContextMenu: (value: any) => void
+  setPromptModePicker: React.Dispatch<React.SetStateAction<BrowserPromptModePickerState | null>>
+  setTabContextMenu: React.Dispatch<React.SetStateAction<BrowserTabContextMenu | null>>
   setTabs: React.Dispatch<React.SetStateAction<BrowserTab[]>>
   tabsRef: React.MutableRefObject<BrowserTab[]>
+}
+
+export type UseBrowserDialogActionsReturn = {
+  closeAllTabs: () => void
+  closeTab: (tabId: string) => void
+  createTab: (input?: string) => Promise<void>
+  handleAddressBlur: () => void
+  handleAddressChange: (event: React.ChangeEvent<HTMLInputElement>) => void
+  handleAddressFocus: () => void
+  handleBrowserAssetPopoverOpenChange: (nextOpen: boolean) => void
+  handleBrowserAssetPopoverRectChange: (nextRect: FloatingWindowBoundsRect | null) => void
+  importBrowserAssetToAssetPopover: (input: BrowserAssetRemoteImportInput) => Promise<NomiBrowserAsset>
+  navigateActiveTab: () => void
+  openBookmarkContextMenu: (bookmark: BrowserBookmark, event: React.MouseEvent<HTMLButtonElement>) => void
+  openBrowserScreenshotPromptModePicker: (event: React.MouseEvent<HTMLButtonElement>) => void
+  openTabContextMenu: (tab: BrowserTab, event: React.MouseEvent<HTMLDivElement>) => void
+  removeBookmark: (bookmarkId: string) => void
+  renameBookmark: (bookmark: BrowserBookmark) => void
+  editingBookmark: { id: string; title: string } | null
+  setEditingBookmark: React.Dispatch<React.SetStateAction<{ id: string; title: string } | null>>
+  commitBookmarkRename: () => void
+  browserFeedback: string
+  runBrowserScreenshotPrompt: (mode: BrowserPromptExtractionMode, tabSnapshot: BrowserTab) => void
+  saveBookmark: (tab: BrowserTab | null) => void
+  toggleBrowserResourceCapture: () => void
 }
 
 export function useBrowserDialogActions({
@@ -83,7 +113,7 @@ export function useBrowserDialogActions({
   setTabContextMenu,
   setTabs,
   tabsRef,
-}: UseBrowserDialogActionsArgs): Record<string, any> {
+}: UseBrowserDialogActionsArgs): UseBrowserDialogActionsReturn {
   const { t } = useTranslation()
   const [editingBookmark, setEditingBookmark] = React.useState<{ id: string; title: string } | null>(null)
   const [feedbackByTab, setFeedbackByTab] = React.useState<Record<string, string>>({})
@@ -92,6 +122,8 @@ export function useBrowserDialogActions({
       present: (value) => setFeedbackByTab((current) => ({ ...current, [tabId]: value })),
     })
   }, [])
+  const listenerDepsRef = React.useRef({ t, setLastError, presentTabFeedback })
+  listenerDepsRef.current = { t, setLastError, presentTabFeedback }
   const createTab = React.useCallback(
     async (input?: string): Promise<void> => {
       if (tabsRef.current.length >= TAB_LIMIT) {
@@ -128,7 +160,7 @@ export function useBrowserDialogActions({
       setActiveTabId(tab.id)
       setAddressValue(url)
     },
-    [browserBridge],
+    [browserBridge, setActiveTabId, setAddressValue, setLastError, setTabs, t, tabsRef],
   )
 
   const navigateTab = React.useCallback(
@@ -171,7 +203,7 @@ export function useBrowserDialogActions({
       setActiveTabId(tabId)
       setAddressValue(url)
     },
-    [browserBridge],
+    [browserBridge, setActiveTabId, setAddressValue, setLastError, setTabs, tabsRef],
   )
 
   const navigateActiveTab = React.useCallback((): void => {
@@ -182,20 +214,20 @@ export function useBrowserDialogActions({
       return
     }
     void navigateTab(tab.id, addressValue)
-  }, [addressValue, createTab, navigateTab])
+  }, [activeTabIdRef, addressEditingRef, addressValue, createTab, navigateTab, tabsRef])
 
   const handleAddressFocus = React.useCallback((): void => {
     addressEditingRef.current = true
-  }, [])
+  }, [addressEditingRef])
 
   const handleAddressBlur = React.useCallback((): void => {
     addressEditingRef.current = false
-  }, [])
+  }, [addressEditingRef])
 
   const handleAddressChange = React.useCallback((event: React.ChangeEvent<HTMLInputElement>): void => {
     addressEditingRef.current = true
     setAddressValue(event.currentTarget.value)
-  }, [])
+  }, [addressEditingRef, setAddressValue])
 
   const closeTab = React.useCallback(
     (tabId: string): void => {
@@ -213,7 +245,7 @@ export function useBrowserDialogActions({
         setAddressValue(replacement.url)
       }
     },
-    [browserBridge],
+    [activeTabIdRef, browserBridge, setActiveTabId, setAddressValue, setTabs, tabsRef],
   )
 
   const closeAllTabs = React.useCallback((): void => {
@@ -225,7 +257,7 @@ export function useBrowserDialogActions({
     setActiveTabId(blankTab.id)
     setAddressValue('')
     setTabContextMenu(null)
-  }, [browserBridge])
+  }, [browserBridge, setActiveTabId, setAddressValue, setTabContextMenu, setTabs, tabsRef])
 
   const saveBookmark = React.useCallback((tab: BrowserTab | null): void => {
     if (!tab) return
@@ -244,7 +276,7 @@ export function useBrowserDialogActions({
       writeBookmarks(next)
       return next
     })
-  }, [])
+  }, [setBookmarks])
 
   const removeBookmark = React.useCallback((bookmarkId: string): void => {
     setBookmarks((current) => {
@@ -252,7 +284,7 @@ export function useBrowserDialogActions({
       writeBookmarks(next)
       return next
     })
-  }, [])
+  }, [setBookmarks])
 
   const renameBookmark = React.useCallback((bookmark: BrowserBookmark): void => {
     setEditingBookmark({ id: bookmark.id, title: bookmark.title })
@@ -282,7 +314,7 @@ export function useBrowserDialogActions({
         y: position.y,
       })
     },
-    [],
+    [setBookmarkContextMenu, setMaterialSitesOpen, setPromptModePicker, setTabContextMenu],
   )
 
   const openTabContextMenu = React.useCallback((tab: BrowserTab, event: React.MouseEvent<HTMLDivElement>): void => {
@@ -328,38 +360,40 @@ export function useBrowserDialogActions({
       x: position.x,
       y: position.y,
     })
-  }, [bookmarks, browserBridge, closeAllTabs, closeTab, saveBookmark])
+  }, [bookmarks, browserBridge, closeAllTabs, closeTab, saveBookmark, setBookmarkContextMenu, setMaterialSitesOpen, setPromptModePicker, setTabContextMenu, t, tabsRef])
 
   // 素材面收敛 2026-07-22：提取不再进素材盒弹层跑，浏览器侧直接驱动，产物只此一家=主提示词库。
   const startBrowserPromptExtraction = React.useCallback(
     (request: BrowserAssetPromptCaptureRequest): void => {
-      setLastError(null)
+      listenerDepsRef.current.setLastError(null)
       const tabId = activeTabIdRef.current
       // 发起提取的这一刻签发项目；没打开项目时提取照样能进主提示词库（null = 不属于任何项目）。
       const project = withProjectAction((issued) => issued) ?? null
-      void runBrowserPromptExtractionToLibrary(request, (message) => presentTabFeedback(tabId, message), project)
+      void runBrowserPromptExtractionToLibrary(request, (message) => listenerDepsRef.current.presentTabFeedback(tabId, message), project)
     },
-    [],
+    [activeTabIdRef],
   )
 
   React.useEffect(() => {
     if (!browserBridge?.onPromptCapture) return undefined
     return browserBridge.onPromptCapture((event: DesktopBrowserPromptCaptureEvent) => {
       if (event.tabId !== activeTabIdRef.current) return
+      const { t: translate, setLastError: updateError } = listenerDepsRef.current
       if (!event.ok) {
-        setLastError(event.reason === 'empty' ? t('browserAssets.promptImageMissing') : event.message || t('browserAssets.promptEntryFailed'))
+        updateError(event.reason === 'empty' ? translate('browserAssets.promptImageMissing') : event.message || translate('browserAssets.promptEntryFailed'))
         return
       }
       startBrowserPromptExtraction(promptCaptureRequestFromBrowserEvent(event))
     })
-  }, [browserBridge, startBrowserPromptExtraction])
+  }, [activeTabIdRef, browserBridge, startBrowserPromptExtraction])
 
   React.useEffect(() => {
     if (!browserBridge?.onTextPromptSave) return undefined
     return browserBridge.onTextPromptSave((event: DesktopBrowserTextPromptSaveEvent) => {
       if (event.tabId !== activeTabIdRef.current) return
+      const { t: translate, setLastError: updateError, presentTabFeedback: showFeedback } = listenerDepsRef.current
       if (!event.ok) {
-        setLastError(event.message || t('browserAssets.saveSelectionFailed'))
+        updateError(event.message || translate('browserAssets.saveSelectionFailed'))
         return
       }
       void addUserPrompt({
@@ -368,10 +402,10 @@ export function useBrowserDialogActions({
         promptType: event.promptType === 'video' ? 'video' : 'image',
         tags: ['网页选中文字'],
       })
-        .then(() => presentTabFeedback(event.tabId, t('browserAssets.savedToPromptLibraryToast')))
-        .catch((error) => presentTabFeedback(event.tabId, t('browserAssets.saveToPromptLibraryFailed', { error: error instanceof Error ? error.message : String(error) })))
+        .then(() => showFeedback(event.tabId, translate('browserAssets.savedToPromptLibraryToast')))
+        .catch((error) => showFeedback(event.tabId, translate('browserAssets.saveToPromptLibraryFailed', { error: error instanceof Error ? error.message : String(error) })))
     })
-  }, [browserBridge])
+  }, [activeTabIdRef, browserBridge])
 
   const runBrowserScreenshotPrompt = React.useCallback(
     (mode: BrowserPromptExtractionMode, tabSnapshot: BrowserTab): void => {
@@ -411,7 +445,7 @@ export function useBrowserDialogActions({
         })
       })()
     },
-    [browserBridge, startBrowserPromptExtraction],
+    [browserBridge, setBrowserAssetPopoverDockMode, setBrowserAssetPopoverOpen, setBrowserAssetPopoverRect, setBrowserResourceCaptureEnabled, setLastError, setPromptModePicker, startBrowserPromptExtraction, t],
   )
 
   const openBrowserScreenshotPromptModePicker = React.useCallback(
@@ -469,7 +503,7 @@ export function useBrowserDialogActions({
         tab: activeTab,
       })
     },
-    [activeTab, browserBridge, runBrowserScreenshotPrompt],
+    [activeTab, browserBridge, runBrowserScreenshotPrompt, setLastError, setPromptModePicker, setTabContextMenu, t],
   )
 
   // 开合的唯一门：native overlay 模式下必须真的叫 openNativeAssetPopover/close，
@@ -483,11 +517,11 @@ export function useBrowserDialogActions({
       setBrowserAssetPopoverDockMode(null)
       setBrowserResourceCaptureEnabled(false)
     }
-  }, [browserBridge, openNativeAssetPopover])
+  }, [browserBridge, openNativeAssetPopover, setBrowserAssetPopoverDockMode, setBrowserAssetPopoverOpen, setBrowserAssetPopoverRect, setBrowserResourceCaptureEnabled])
 
   const handleBrowserAssetPopoverRectChange = React.useCallback((nextRect: FloatingWindowBoundsRect | null): void => {
     setBrowserAssetPopoverRect((current) => (sameBoundsRect(current, nextRect) ? current : nextRect))
-  }, [])
+  }, [setBrowserAssetPopoverRect])
 
   const toggleBrowserResourceCapture = React.useCallback((): void => {
     if (!activeTab?.viewId || !browserBridge?.setResourceCapture) {
@@ -498,7 +532,7 @@ export function useBrowserDialogActions({
     if (openNativeAssetPopover()) return
     setBrowserAssetPopoverOpen(true)
     setBrowserResourceCaptureEnabled((enabled) => !enabled)
-  }, [activeTab?.viewId, browserBridge, openNativeAssetPopover])
+  }, [activeTab?.viewId, browserBridge, openNativeAssetPopover, setBrowserAssetPopoverOpen, setBrowserResourceCaptureEnabled, setLastError, t])
 
   const importBrowserAssetToAssetPopover = React.useCallback(
     async (input: BrowserAssetRemoteImportInput): Promise<NomiBrowserAsset> => {
@@ -519,7 +553,7 @@ export function useBrowserDialogActions({
       if (!mapped) throw new Error('导入的素材无法识别为图片或视频')
       return mapped
     },
-    [browserBridge],
+    [activeTabIdRef, browserBridge, t, tabsRef],
   )
 
 

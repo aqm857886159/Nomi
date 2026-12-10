@@ -27,7 +27,8 @@ vi.mock('../workbench/api/modelCatalogApi', () => ({
 
 import { deriveModelCatalogHealth } from '../../electron/catalog/catalogHealth'
 import { CURRENT_CATALOG_VERSION, type CatalogState } from '../../electron/catalog/types'
-import { notifyModelOptionsRefresh } from './modelCatalogCache'
+import { notifyModelOptionsRefresh, preloadModelOptions } from './modelCatalogCache'
+import { isConfirmedEmptyCatalogStatus } from './modelCatalogStatus'
 import { useModelOptionsState, type ModelOptionsState } from './useModelOptions'
 
 const row = (modelKey: string, publishedModes: string[] = ['text_to_image']) => ({
@@ -265,5 +266,59 @@ describe('useModelOptionsState catalog lifecycle', () => {
     expect(imageState.status).toBe('stale_kept')
     expect(imageState.options.map((option) => option.value)).toEqual(['keeper'])
     expect(imageState.statusMessage).toContain('refresh failed')
+  })
+
+  it('bypasses stale catalogHealthCache on retry attempts (attempt > 0) so health changes settle retry', async () => {
+    mocks.listModels.mockResolvedValue([])
+    mocks.getHealth
+      .mockResolvedValueOnce(runnableHealth())
+      .mockResolvedValueOnce({
+        ok: false,
+        counts: { vendors: 0, enabledVendors: 0, models: 0, enabledModels: 0, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 },
+        byKind: [],
+        issues: [{ code: 'catalog_empty', severity: 'error', message: 'empty' }],
+      })
+
+    let latest!: ModelOptionsState
+    await act(async () => {
+      root.render(<Probe kind="image" onState={(s) => { latest = s }} />)
+    })
+    await flushMicrotasks()
+    expect(latest.status).toBe('loading')
+    expect(mocks.getHealth).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500)
+    })
+    await flushMicrotasks()
+
+    expect(mocks.getHealth).toHaveBeenCalledTimes(2)
+    expect(latest.loading).toBe(false)
+    expect(latest.status).toBe('catalog_empty')
+  })
+
+  it('does not lock an empty vendor names Map in cache when vendors:list transiently returns []', async () => {
+    mocks.listModels.mockResolvedValue([row('flux-pro')])
+    mocks.listVendors
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ key: 'relay', name: 'Relay Studio', enabled: true, authType: 'none' }])
+
+    const first = await preloadModelOptions('image')
+    expect(first[0]?.vendorName).toBeUndefined()
+
+    const second = await preloadModelOptions('image')
+    expect(second[0]?.vendorName).toBe('Relay Studio')
+    expect(mocks.listVendors).toHaveBeenCalledTimes(2)
+  })
+
+  it('treats only confirmed empty/unreachable/incomplete statuses as confirmed empty', () => {
+    expect(isConfirmedEmptyCatalogStatus('catalog_empty')).toBe(true)
+    expect(isConfirmedEmptyCatalogStatus('kind_empty')).toBe(true)
+    expect(isConfirmedEmptyCatalogStatus('api_unreachable')).toBe(true)
+    expect(isConfirmedEmptyCatalogStatus('incomplete')).toBe(true)
+    expect(isConfirmedEmptyCatalogStatus('loading')).toBe(false)
+    expect(isConfirmedEmptyCatalogStatus('stale_kept')).toBe(false)
+    expect(isConfirmedEmptyCatalogStatus('ready')).toBe(false)
+    expect(isConfirmedEmptyCatalogStatus(undefined)).toBe(false)
   })
 })

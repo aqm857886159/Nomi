@@ -69,7 +69,7 @@ export const SEEDREAM_VOLCENGINE_5_PRO_ARCHETYPE: ModelArchetype = {
       url: "https://docs.volcengine.com/docs/82379/2582774",
       checkedAt: "2026-08-26",
       vendorKey: "volcengine",
-      covers: "Seedream 5.0 pro 教程：模型 id doubao-seedream-5-0-pro-260628；size 档位 1K/1.5K/2K 默认 2K；交互编辑与图层拆分为 pro 独有（本轮未接）",
+      covers: "Seedream 5.0 pro 教程：模型 id doubao-seedream-5-0-pro-260628；size 档位 1K/1.5K/2K 默认 2K；交互编辑与图层拆分为 pro 官方能力（R5.1 缺口，待接）",
     },
   ],
   modes: [

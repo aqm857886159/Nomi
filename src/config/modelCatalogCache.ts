@@ -76,11 +76,12 @@ function invalidateAvailableCache() {
   vendorNamesPromise = null
 }
 
-export async function getCatalogHealth(): Promise<ModelCatalogHealthDto> {
-  if (catalogHealthCache) return catalogHealthCache
-  if (!catalogHealthPromise) {
+export async function getCatalogHealth({ force = false }: { force?: boolean } = {}): Promise<ModelCatalogHealthDto> {
+  if (!force && catalogHealthCache) return catalogHealthCache
+  if (force || !catalogHealthPromise) {
     const revision = catalogRevision
-    catalogHealthPromise = (async () => {
+    let currentPromise: Promise<ModelCatalogHealthDto> | null = null
+    const promise = (async () => {
       try {
         const health = await getWorkbenchModelCatalogHealth()
         if (revision !== catalogRevision) return health
@@ -88,9 +89,13 @@ export async function getCatalogHealth(): Promise<ModelCatalogHealthDto> {
         notifyCatalogCacheChanged()
         return health
       } finally {
-        if (revision === catalogRevision) catalogHealthPromise = null
+        if (revision === catalogRevision && currentPromise && catalogHealthPromise === currentPromise) {
+          catalogHealthPromise = null
+        }
       }
     })()
+    currentPromise = promise
+    catalogHealthPromise = promise
   }
   return catalogHealthPromise
 }
@@ -117,7 +122,7 @@ export function notifyModelOptionsRefresh(detail?: RefreshDetail) {
  * 随每一行模型以 `availability` 下发。
  */
 async function getVendorNames(): Promise<Map<string, string>> {
-  if (vendorNamesCache) return vendorNamesCache
+  if (vendorNamesCache && vendorNamesCache.size > 0) return vendorNamesCache
   if (!vendorNamesPromise) {
     const revision = catalogRevision
     vendorNamesPromise = (async () => {
@@ -129,7 +134,8 @@ async function getVendorNames(): Promise<Map<string, string>> {
           const name = String(vendor?.name || '').trim()
           if (key && name) names.set(key, name)
         }
-        if (revision === catalogRevision) vendorNamesCache = names
+        // 空列表（启动竞态 / 临时读空）不锁死缓存，让后续目录请求仍有机会拿回供应商名。
+        if (revision === catalogRevision && names.size > 0) vendorNamesCache = names
         return names
       } finally {
         if (revision === catalogRevision) vendorNamesPromise = null
@@ -231,9 +237,9 @@ async function getCatalogModelOptions(
       const names = await getVendorNames()
       const annotated = optionsFromRows(rows, names, requiredMode)
       if (revision !== catalogRevision) return annotated
-      // 空清单不写入「上一份读成功」：否则生成框会把还没到的目录画成「连接模型」。
+      // 空清单与缺供应商名的暂态结果不写入已稳定缓存，避免把缺 vendorName 的条目锁死。
       if (annotated.length > 0) {
-        catalogOptionsCache.set(cacheKey, annotated)
+        if (names.size > 0) catalogOptionsCache.set(cacheKey, annotated)
         lastGoodOptions.set(cacheKey, annotated)
       }
       return annotated
@@ -261,14 +267,19 @@ export function peekChannelMappings(): ChannelMappingsSnapshot {
 export function loadChannelMappings(): Promise<readonly unknown[] | undefined> {
   if (channelMappingsLoaded) return Promise.resolve(channelMappingsCache)
   if (channelMappingsPromise) return channelMappingsPromise
+  let threw = false
   const promise: Promise<readonly unknown[] | undefined> = listWorkbenchModelCatalogMappings()
-    .catch(() => undefined)
+    .catch(() => {
+      threw = true
+      return undefined
+    })
     .then((list) => {
       if (channelMappingsPromise !== promise) return list // 路上被作废了：这份结果不落缓存
+      channelMappingsPromise = null
+      if (threw) return undefined // IPC 失败时不把状态焊死为已加载，后续调用可重试
       channelMappingsCache = list
       channelMappingsLoaded = true
       channelMappingsSnapshot = Object.freeze({ loaded: true, list })
-      channelMappingsPromise = null
       notifyCatalogCacheChanged()
       return list
     })
@@ -334,7 +345,7 @@ export function peekCatalogModelOptions(kind?: NodeKind, requiredMode?: ModelQue
   // 这个模式还没人问过、但它那个桶的非空原始行和供应商名已经在内存里：当场在内存里筛出来（不打 IPC）。
   // 筛出来是空的说明主进程已经给过这个桶的行、只是当前模式（或可用性）下没有可选项，直接返回 []（不写进缓存）。
   const rows = catalogRowsCache.get(catalogKind)
-  if (rows && rows.length > 0 && vendorNamesCache) {
+  if (rows && rows.length > 0 && vendorNamesCache && vendorNamesCache.size > 0) {
     const computed = optionsFromRows(rows, vendorNamesCache, mode)
     if (computed.length === 0) return []
     catalogOptionsCache.set(cacheKey, computed)

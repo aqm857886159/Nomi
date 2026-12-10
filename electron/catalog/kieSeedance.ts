@@ -11,8 +11,7 @@
 // ".../api/v1/api/v1/..."。Kling 试装 fixture 里 baseUrl 写成 ".../api/v1" + path 也带
 // "/api/v1" 是会出双前缀的反例，**不要照抄**。
 //
-// 本轮（C1）只覆盖 Seedance「首帧」(image_to_video) 这一条，验证传输打通；
-// 首尾帧 / 全能参考 / HappyHorse 在后续 chunk 增量加。
+// 已覆盖 Seedance 2.0 的文生（text_to_video）、首帧 / 首尾帧 / 全能参考（image_to_video）映射。
 
 import type { HttpOperation, ProfileKind } from "./types";
 import { ARCHETYPE_WIRE_MODEL } from "../shared/modelArchetypes/wireModelIdentity";
@@ -42,7 +41,7 @@ export const SEEDANCE_2_MAPPING_IDS = {
 } as const;
 
 /**
- * createTask 操作（首帧 / image_to_video）。
+ * createTask 操作（文生 / 首帧 / 首尾帧 / 全能参考共享创建端点，由请求参数与槽绑定区分）。
  * body 是 kie 的 `{ model, input: {...} }` 嵌套形状；模板引擎对「整串就是一个 {{}}」
  * 的值做原样透传（数组/对象不被 stringify），见 requestPipeline.renderTemplateValue。
  */

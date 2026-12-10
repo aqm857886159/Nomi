@@ -17,9 +17,9 @@ import type { ModelArchetype } from "./types";
 // 2.5 与 2.0 系列都不支持。（seedanceVolcengine.ts 里曾有一条注释断言「官方字段表有 seed，唯独火山
 // 这份漏了」——2026-08-26 逐项对账后确认是**反的**，已连同 2.0 的 seed 控件一并删除。）
 //
-// 本轮**不做**的：omni_reference_task_type 的 edit（编辑视频）/ extend（延长视频）两类任务。
-// 它们是全新交互形态且带硬约束（ratio 必须 adaptive、duration 必须 -1），需先出样张走 R8。
-// 故这里只覆盖 auto/reference 语义下的文生/首帧/首尾帧/全模态参考四模式。
+// R5.1 官方能力缺口（待补齐）：omni_reference_task_type 的 edit（编辑视频）/ extend（延长视频）两类任务
+// 带硬约束（ratio 必须 adaptive、duration 必须 -1），需对应样张与模式后接入。
+// 当前档案已覆盖 auto/reference 语义下的文生/首帧/首尾帧/全模态参考四模式。
 // ---------------------------------------------------------------------------
 
 const opt = (values: Array<string | number>): ModelParameterControl["options"] =>
@@ -80,7 +80,7 @@ export const SEEDANCE_VOLCENGINE_2_5_ARCHETYPE: ModelArchetype = {
       checkedAt: "2026-08-26",
       vendorKey: "volcengine",
       covers:
-        "Seedance 2.5 教程：模型 id doubao-seedance-2-5-260628；参考素材上限 30 图 / 10 视频 / 10 音频（2.0 系列为 9/3/3）；2.5 可仅传音频；首帧/首尾帧/编辑/延长任务 ratio 强制 adaptive，违反报 InvalidParameter.TaskTypeConstraint；omni_reference_task_type auto|reference|edit|extend（本轮只用缺省 auto）",
+        "Seedance 2.5 教程：模型 id doubao-seedance-2-5-260628；参考素材上限 30 图 / 10 视频 / 10 音频（2.0 系列为 9/3/3）；2.5 可仅传音频；首帧/首尾帧/编辑/延长任务 ratio 强制 adaptive，违反报 InvalidParameter.TaskTypeConstraint；omni_reference_task_type auto|reference|edit|extend（当前只覆缺省 auto，edit/extend 为 R5.1 待补）",
     },
     {
       url: "https://docs.volcengine.com/docs/82379/1521309",

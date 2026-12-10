@@ -34,6 +34,18 @@ export function normalizeCatalogLoadError(caught: unknown): Error {
 export type ModelCatalogStatus = 'loading' | 'api_unreachable' | 'stale_kept' | 'catalog_empty' | 'kind_empty' | 'incomplete' | 'ready'
 
 /**
+ * 渲染层是否已被目录状态明确告知「当前没有可执行模型」（区别于仍在加载、或目录就绪但其他条件过滤为空）。
+ */
+export function isConfirmedEmptyCatalogStatus(status: ModelCatalogStatus | undefined): boolean {
+  return (
+    status === 'catalog_empty'
+    || status === 'kind_empty'
+    || status === 'api_unreachable'
+    || status === 'incomplete'
+  )
+}
+
+/**
  * 健康度是否已明确确认这个种类当前没有可执行的模型（区别于冷启动还没读到目录）。
  */
 export function isCatalogKindConfirmedEmpty(

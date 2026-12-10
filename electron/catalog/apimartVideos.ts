@@ -384,7 +384,7 @@ export const APIMART_VIDEO_MODELS: ApimartVideoModel[] = [
     i2vBody: { aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION, audio: AUDIO, first_frame_image: FIRST_FRAME_IMAGE, image_urls: IMAGE_URLS, image_with_roles: IMAGE_WITH_ROLES },
   }),
   // Gemini Omni 1.2：两条通道都有首帧 / 首尾帧 / 多图参考；多图参考发 omni_reference_task_type=reference（mode.fixedParams 注入）。
-  // 比例只有 16:9 / 9:16（官方没有 auto），每种模式照发。视频编辑 / 续写（video_urls）不声明。Omni 1.1（Omni-Flash-Ext）是上一代，保留可选。
+  // 比例只有 16:9 / 9:16（官方没有 auto），每种模式照发。R5.1 缺口（待补）：视频编辑 / 续写（video_urls）暂未接。Omni 1.1（Omni-Flash-Ext）是上一代，保留可选。
   videoModel({
     modelKey: "gemini-omni-1.2-flash", labelZh: "Gemini Omni 1.2 Flash", archetypeId: "gemini-omni-1.2-flash",
     t2vBody: { aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION },

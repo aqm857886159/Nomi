@@ -1,6 +1,6 @@
 import { NOMI_DURATION_MS, NOMI_EASE } from '../../../design/motion'
 import type { JSX } from 'react'
-/* eslint-disable @typescript-eslint/no-explicit-any */
+import type React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ScrollArea } from '@mantine/core'
 import { motion } from 'framer-motion'
@@ -19,7 +19,7 @@ import {
 } from '../../../vendor/tablerIcons'
 import { DesignButton, DesignEmptyState, DesignSearchInput } from '../../../design'
 import { cn } from '../../../utils/cn'
-import { NOMI_BROWSER_ASSET_TABS } from '../assets/browserAssetData'
+import { NOMI_BROWSER_ASSET_TABS, type NomiBrowserAsset, type NomiBrowserAssetTab } from '../assets/browserAssetData'
 import { BrowserAssetFilterPopover, BrowserAssetTile } from './BrowserAssetPopoverParts'
 import { BrowserPromptExtractionSettingsModal } from '../prompt/BrowserPromptExtractionSettingsModal'
 import {
@@ -28,9 +28,92 @@ import {
   TOOL_BUTTON_CLASS,
 } from './browserAssetPopoverConstants'
 import { browserAssetDisplaySubtitle, normalizeMarqueeRect } from './browserAssetPopoverUtils'
-import type { FloatingWindowResizeEdge } from '../window/useResizableFloatingWindow'
+import type {
+  AssetContextMenuState,
+  AssetPopoverViewMode,
+  BrowserAssetPopoverDockMode,
+  BrowserPromptExtractionTemplateSettings,
+  MarqueeState,
+} from './browserAssetPopoverTypes'
+import type { FloatingWindowBoundsRect, FloatingWindowRect, FloatingWindowResizeEdge } from '../window/useResizableFloatingWindow'
 
-type BrowserAssetPopoverViewProps = Record<string, any>
+type BrowserAssetPopoverViewProps = {
+  rootRef: React.RefObject<HTMLDivElement | null>
+  className?: string
+  contained: boolean
+  placement: 'absolute' | 'fixed'
+  surface: 'floating' | 'contained'
+  popoverOpen: boolean
+  setPopoverOpen: (nextOpen: boolean) => void
+  windowRect: FloatingWindowRect
+  hostOrigin: FloatingWindowRect | null
+  isWindowInteracting: boolean
+  dockMode: BrowserAssetPopoverDockMode
+  handleWindowDragEnter: React.DragEventHandler<HTMLDivElement>
+  handleWindowDragOver: React.DragEventHandler<HTMLDivElement>
+  handleWindowDragLeave: React.DragEventHandler<HTMLDivElement>
+  handleWindowDrop: React.DragEventHandler<HTMLDivElement>
+  splitDocked: boolean
+  edgeDocked: boolean
+  dropActive: boolean
+  handleHeaderPointerDown: React.PointerEventHandler<HTMLDivElement>
+  compactToolbar: boolean
+  onBrowserCaptureToggle?: () => void
+  browserCaptureEnabled?: boolean
+  browserCaptureDisabled?: boolean
+  promptExtractionSettingsOpen: boolean
+  setPromptExtractionSettingsOpen: React.Dispatch<React.SetStateAction<boolean>>
+  canDock: boolean
+  activeBounds: FloatingWindowBoundsRect | null
+  toggleDockMode: () => void
+  query: string
+  setQuery: React.Dispatch<React.SetStateAction<string>>
+  listMode: boolean
+  setViewMode: React.Dispatch<React.SetStateAction<AssetPopoverViewMode>>
+  sortAscending: boolean
+  setSortAscending: React.Dispatch<React.SetStateAction<boolean>>
+  filterButtonRef: React.RefObject<HTMLButtonElement | null>
+  filtersOpen: boolean
+  filterActive: boolean
+  setFiltersOpen: React.Dispatch<React.SetStateAction<boolean>>
+  activeTab: NomiBrowserAssetTab
+  filterCounts: Map<NomiBrowserAssetTab, number>
+  filterPopoverRef: React.MutableRefObject<HTMLDivElement | null>
+  selectFilterTab: (tab: NomiBrowserAssetTab) => void
+  showAllFilters: () => void
+  gridRef: React.RefObject<HTMLDivElement | null>
+  handleGridPointerDown: React.PointerEventHandler<HTMLDivElement>
+  handleGridPointerMove: React.PointerEventHandler<HTMLDivElement>
+  handleGridPointerUp: React.PointerEventHandler<HTMLDivElement>
+  filteredAssets: readonly NomiBrowserAsset[]
+  emptyStateCopy: { title: string; description: string }
+  selectedIds: ReadonlySet<string>
+  setAssetNode: (assetId: string, node: HTMLDivElement | null) => void
+  selectAsset: (asset: NomiBrowserAsset, event: React.MouseEvent<HTMLDivElement>) => void
+  openAssetContextMenu: (asset: NomiBrowserAsset, event: React.MouseEvent<HTMLDivElement>) => void
+  handleTileDragStart: (asset: NomiBrowserAsset, event: React.DragEvent<HTMLDivElement>) => void
+  gridCompact: boolean
+  viewMode: AssetPopoverViewMode
+  assetGridStyle?: React.CSSProperties
+  marquee: MarqueeState | null
+  promptExtractionSettings: BrowserPromptExtractionTemplateSettings
+  promptExtractionSettingsProjectAvailable: boolean
+  savePromptExtractionSettings: (settings: BrowserPromptExtractionTemplateSettings) => void
+  activeResizeEdges: readonly FloatingWindowResizeEdge[]
+  startResize: (edge: FloatingWindowResizeEdge, event: React.PointerEvent<HTMLDivElement>) => void
+  assetContextMenu: AssetContextMenuState | null
+  assetContextMenuRef: React.RefObject<HTMLDivElement | null>
+  canImportSelectedAssetsToCanvas: boolean
+  importSelectedAssetsToCanvas: () => void
+  deleteSelectedAssets: () => void
+  showCanvasImportAction: boolean
+  canvasImportedFeedback: boolean
+  canvasImportSelectedCount: number
+  actionFeedback: string
+  captureTransients?: readonly NomiBrowserAsset[]
+  retryCaptureImport?: (assetId: string) => void
+  dismissCaptureTransient?: (assetId: string) => void
+}
 
 function resizeHandleClass(edge: FloatingWindowResizeEdge, edgeDocked: boolean): string {
   if (!edgeDocked) return RESIZE_HANDLE_CLASS[edge]
@@ -163,7 +246,7 @@ export function BrowserAssetPopoverView(props: BrowserAssetPopoverViewProps): JS
             <div className={cn('relative grid shrink-0 items-center gap-2.5 border-b border-nomi-line-soft/60 bg-nomi-bg/45 px-4 py-3', compactToolbar ? 'grid-cols-1 px-3.5' : 'grid-cols-[minmax(0,1fr)_auto]')}>
               <DesignSearchInput value={query} onChange={setQuery} placeholder={t('browserAssets.searchAssets')} ariaLabel={t('browserAssets.searchAssets')} size="sm" className="min-w-0 w-full bg-nomi-paper" />
               <div className={cn('flex shrink-0 items-center gap-1 rounded-nomi bg-nomi-ink-05/70 p-0.5', compactToolbar && 'justify-self-end')}>
-                <button type="button" className={cn(TOOL_BUTTON_CLASS, listMode && 'bg-nomi-ink-05 text-nomi-ink')} aria-label={t('browserAssets.switchLayout')} aria-pressed={listMode} onClick={() => setViewMode((value: string) => (value === 'grid' ? 'list' : 'grid'))}>
+                <button type="button" className={cn(TOOL_BUTTON_CLASS, listMode && 'bg-nomi-ink-05 text-nomi-ink')} aria-label={t('browserAssets.switchLayout')} aria-pressed={listMode} onClick={() => setViewMode((value) => (value === 'grid' ? 'list' : 'grid'))}>
                   {listMode ? <IconLayoutGrid size={17} stroke={1.8} aria-hidden="true" /> : <IconList size={17} stroke={1.8} aria-hidden="true" />}
                 </button>
                 <button type="button" className={cn(TOOL_BUTTON_CLASS, !sortAscending && 'bg-nomi-ink-05 text-nomi-ink')} aria-label={sortAscending ? t('browserAssets.oldestFirst') : t('browserAssets.newestFirst')} title={sortAscending ? t('browserAssets.oldestFirst') : t('browserAssets.newestFirst')} aria-pressed={!sortAscending} onClick={() => setSortAscending((value: boolean) => !value)}>
@@ -183,7 +266,7 @@ export function BrowserAssetPopoverView(props: BrowserAssetPopoverViewProps): JS
             {/* 捕捞临时条：下载中/失败卡不混进 ready 素材网格（审计 P1）——失败给唯一下一步 [重试]/[移除] */}
             {(captureTransients?.length ?? 0) > 0 ? (
               <div className="mx-3 mt-2 grid gap-1.5" aria-label={t('browserAssets.captureBusyOrFailed')}>
-                {captureTransients.map((asset: any) => (
+                {captureTransients?.map((asset) => (
                   <div
                     key={asset.id}
                     className={cn(
@@ -214,7 +297,7 @@ export function BrowserAssetPopoverView(props: BrowserAssetPopoverViewProps): JS
                   <DesignEmptyState density="inline" icon={<IconCards size={32} stroke={1.45} className="text-nomi-ink-30" aria-hidden="true" />} title={emptyStateCopy.title} description={emptyStateCopy.description} className="min-h-[220px] rounded-nomi bg-nomi-ink-05/40" />
                 ) : (
                   <div className={cn('w-full select-none', listMode ? 'grid gap-1.5' : 'grid auto-rows-max content-start gap-x-3 gap-y-4')} style={assetGridStyle} aria-label={listMode ? t('browserAssets.assetList') : t('browserAssets.assetGrid')}>
-                    {filteredAssets.map((asset: any) => (
+                    {filteredAssets.map((asset) => (
                       <BrowserAssetTile key={asset.id} asset={asset} selected={selectedIds.has(asset.id)} compact={gridCompact} viewMode={viewMode} setNodeRef={(node) => setAssetNode(asset.id, node)} onClick={(event) => selectAsset(asset, event)} onContextMenu={(event) => openAssetContextMenu(asset, event)} onDragStart={(event) => handleTileDragStart(asset, event)} />
                     ))}
                   </div>
@@ -249,7 +332,7 @@ export function BrowserAssetPopoverView(props: BrowserAssetPopoverViewProps): JS
             {dropActive ? <div className="pointer-events-none absolute inset-2 z-[8] grid place-items-center rounded-nomi border border-dashed border-nomi-ink-40 bg-nomi-accent-soft/75 text-caption font-semibold text-nomi-accent">{t('browserAssets.dropToSave')}</div> : null}
             {promptExtractionSettingsOpen ? <BrowserPromptExtractionSettingsModal settings={promptExtractionSettings} projectAvailable={promptExtractionSettingsProjectAvailable} onSave={savePromptExtractionSettings} onClose={() => setPromptExtractionSettingsOpen(false)} /> : null}
           </div>
-          {(activeResizeEdges as readonly FloatingWindowResizeEdge[]).map((edge) => (
+          {activeResizeEdges.map((edge) => (
             <div key={edge} data-nomi-window-resize-handle="true" className={cn('absolute z-[7] touch-none', resizeHandleClass(edge, Boolean(edgeDocked)))} onPointerDown={(event) => startResize(edge, event)} aria-hidden="true" />
           ))}
           {assetContextMenu && selectedIds.size > 0 ? (

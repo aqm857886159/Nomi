@@ -418,13 +418,8 @@ async function manualKindRepair(journey, ui, fixture, recorder) {
     await ui.win.locator('[data-model-connection-field="apiKey"]').first().fill('sk-fixture-runninghub')
     await ui.win.getByRole('button', { name: '解锁', exact: true }).first().click()
     await waitForCatalogState(ui, (snapshot) => snapshot.apiKeyVendors?.includes('runninghub'), 10_000, 'runninghub-key-not-persisted', 'RunningHub key 未落盘')
-    // 【产品缺口①，探针 2026-09-02】UI 存 key 后 vendor 被降级待验证（rendererCatalogMutation.ts:140），
-    // 但只有 apimart/kie 被路由到带「选择模型并验证」的晋级页（onboardingDrawerConnections.ts:172-174）；
-    // RunningHub 连接页无任何验证入口，模型详情「后台自动适配」实测 90s 内只发 GET /models、vendor
-    // 始终 enabled:false —— 用户死路。此处用 sanitizer 明确允许的合法迁移（seeded models 有 published
-    // execution → 允许 enable，rendererCatalogMutation.ts:53-57）作脚手架绕过，缺口另行立项上报
-    // （docs/qa/2026-09-02-journey-debt-product-gaps.md）。
-    await ui.win.evaluate(() => { window.nomiDesktop.modelCatalog.upsertVendor({ key: 'runninghub', enabled: true }) })
+    // D-1117-delete-verification 起保存 key 直接启用供应商并发布可用模型（rendererCatalogMutation.ts:141,157-158），
+    // 这里直接等真实启用状态落盘，不再用 upsertVendor 脚手架绕过。
     await waitForCatalogState(ui, (snapshot) => snapshot.vendors?.find((v) => v.key === 'runninghub' && v.enabled), 8000, 'runninghub-not-enabled', 'RunningHub vendor 未启用')
     // 「选择器有模型时填充态」视觉证明（裁决要求的截图）：3D 节点模型选择器不再是
     // 「模型目录配置不完整」空态，而是列出直连 3D 模型。
@@ -445,28 +440,23 @@ async function manualKindRepair(journey, ui, fixture, recorder) {
     await recorder.screenshot(ui.win, 'j11-3d-model-selected')
     return { options, selected: 'Meshy 6' }
   })
-  await recorder.step('rendered', '画布 3D 生成派发（当前产品明示不支持 → 环境性 BLOCKED）', async () => {
-    // 【产品缺口②，探针 2026-09-02】模型/提示词/参数齐全后生成按钮仍禁用：
-    // canRunGenerationNode 没有 model3d 分支（executionKind !== 'video' → false），
-    // 运行时同一谓词直接抛「暂不支持 model3d 类型节点的生成」
-    // （src/workbench/generationCanvas/runner/generationRunController.ts:251-257,694-736）。
-    // 即 3D 直连模型今天能被选中、但画布派发被产品明示挡住。先量状态再下结论：
+  await recorder.step('rendered', '画布 3D 生成派发（文生 3D 端到端闭环）', async () => {
     const composer = ui.win.locator('.generation-canvas-v2-node__composer-card').last()
     const generate = composer.getByRole('button', { name: /生成素材|生成/ }).last()
     const disabled = await generate.isDisabled().catch(() => null)
-    if (disabled === false) {
-      // 按钮亮了 = 产品已补上 model3d 派发 → 走完整闭环，不许再 BLOCKED。
-      await generate.click()
-      await confirmSpendGate(ui.win)
-      const nodeId = await composer.evaluate((element) => element.closest('.generation-canvas-v2-node')?.getAttribute('data-node-id') || '')
-      const node = ui.win.locator(`.generation-canvas-v2-node[data-node-id="${nodeId}"]`)
-      const proof = await assertRenderedNode(ui, recorder, { kind: 'model3d', node, deadlineMs: 45_000 })
-      if (!fixture.requests.some((request) => request.path === '/meshy6/text-to-3d')) throw new JourneyFailure('direct-3d-wire-not-observed', '3D 渲染了，但 fixture 没收到直连提交')
-      return proof
+    if (disabled !== false) {
+      await recorder.screenshot(ui.win, 'j11-3d-dispatch-disabled')
+      throw new JourneyFailure('canvas-3d-dispatch-disabled',
+        '3D 文生模式已填入提示词但生成按钮仍禁用（canRunGenerationNode 已接通 model3d，属于真实回归）',
+        { disabled })
     }
-    await recorder.screenshot(ui.win, 'j11-3d-dispatch-blocked')
-    throw new JourneyBlocked('canvas-3d-dispatch-unsupported',
-      '直连 3D 模型已可选（填充态截图已存证），但画布 3D 生成派发被产品明示挡住（canRunGenerationNode 无 model3d 分支，runner 抛「暂不支持」）；产品缺口已上报，修复归产品立项，不在本旅程预算内')
+    await generate.click()
+    await confirmSpendGate(ui.win)
+    const nodeId = await composer.evaluate((element) => element.closest('.generation-canvas-v2-node')?.getAttribute('data-node-id') || '')
+    const node = ui.win.locator(`.generation-canvas-v2-node[data-node-id="${nodeId}"]`)
+    const proof = await assertRenderedNode(ui, recorder, { kind: 'model3d', node, deadlineMs: 45_000 })
+    if (!fixture.requests.some((request) => request.path === '/meshy6/text-to-3d')) throw new JourneyFailure('direct-3d-wire-not-observed', '3D 渲染了，但 fixture 没收到直连提交')
+    return proof
   })
 }
 

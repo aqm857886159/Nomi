@@ -124,7 +124,7 @@ export function useModelOptionsState(kind?: NodeKind, requiredMode?: ModelQueryM
       }
       let healthNow: ModelCatalogHealthDto | null = null
       try {
-        healthNow = await getCatalogHealth()
+        healthNow = await getCatalogHealth({ force: attempt > 0 })
         if (canceled) return
         setHealth(healthNow)
         setHealthError(null)

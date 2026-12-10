@@ -12,6 +12,7 @@
  *   · 模型默认「跟随 Agent 的模型」（节点上没选文本模型 = 运行时用 Agent 的文本大脑，见 textActions），也可以手动换。
  */
 import { TEXT_ACTION_INTENT_PROPS } from '../../api/textActionIntent'
+import { isConfirmedEmptyCatalogStatus } from '../../../config/modelCatalogStatus'
 import NodeInputReferenceEntry from './NodeInputReferenceEntry'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -190,12 +191,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
   const modelOptionsState = useGenerationModelOptionsState('text')
   const modelOptions = modelOptionsState.options
   const catalogLoading = modelOptions.length === 0 && modelOptionsState.status === 'loading'
-  const noTextModelConnected = modelOptions.length === 0 && (
-    modelOptionsState.status === 'kind_empty'
-    || modelOptionsState.status === 'catalog_empty'
-    || modelOptionsState.status === 'incomplete'
-    || modelOptionsState.status === 'api_unreachable'
-  )
+  const noTextModelConnected = modelOptions.length === 0 && isConfirmedEmptyCatalogStatus(modelOptionsState.status)
   const canSend = !readOnly && !running && !catalogLoading && (explicitMode !== null || instruction.trim().length > 0)
   const address = nodeSelectedModelAddress(meta)
   const selected = address.modelKey ? findModelOptionByIdentifier(modelOptions, address.modelKey, address.vendorKey) : null
