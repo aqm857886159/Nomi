@@ -1,9 +1,56 @@
 ---
 model: veo 3.1
+name: Veo 3.1
 maker: 谷歌 DeepMind
-released: 2025-10-15
-checkedAt: 2026-09-28
+released: "2025-10-15"
+checkedAt: "2026-12-10"
 headline: 谷歌 DeepMind 的视频模型，生成时自带同步音效和对白，能用参考图和场景续接把片段接到一分钟以上。
+description: Veo 3.1 在 Nomi 中的能力与实战指南：Ingredients 3 图参考、原生 9:16 竖屏、48kHz 立体声、AA-Video v2.1 评测与谷歌五段提示词公式。
+verdict: 主打写实皮肤质感、自然日光物理与原生 9:16 竖屏 Ingredients to Video（3 图参考），适合与 Nano Banana 系列出图衔接制作 4–8 秒高拟真广告与短片镜头。
+bestFor:
+  - 9:16 原生竖屏短视频广告，用 Ingredients to Video 绑定角色、商品和环境三张参考图
+  - 写实人物肤色、户外黄金时段自然光影与 48kHz 立体声环境音景
+  - 先在 Nano Banana 3 / Nano Banana Pro 出定妆图，再交给 Veo 3.1 做动态演绎的 Nomi 标准链路
+notFor:
+  - 单遍生成最长仅 8 秒（Nomi 里 `veo-3-1` 的 APIMart 路由固定为 8 秒且声音只在 RunningHub 通道开放；如需原生 4/6/8 秒开关声音请切换 `veo3-1-fast-official`）
+  - 最多 3 张参考图，不支持参考视频或参考音频文件
+  - 单条 8 秒提示词只能安排一个主体动作和一种运镜，动作堆叠容易引发画面融合错乱
+evaluation:
+  - source: Artificial Analysis AA-Video-T2V v2.1
+    url: https://artificialanalysis.ai/video/leaderboard/text-to-video
+    date: "2026-12-10"
+    metric: "964 Elo（95% CI ~952–976）"
+    summary: 在 30 秒新生代长视频榜上分数低于 Wan 3.0 与 Seedance 2.5，但在 4–8 秒写实光影、原生 9:16 与 48kHz 音频上依然表现突出。
+cases:
+  - title: 五段公式赛博夜景跟拍
+    scenario: 遵循谷歌「运镜 + 主体 + 动作 + 场景 + 风格音景」五段结构，保证霓虹湿滑地面反射真实
+    settings: 文生视频 · 16:9 · 8 秒 · 1080p
+    prompt: |
+      Medium tracking shot, a woman in a silver raincoat moving through a neon market alley, glancing back over her shoulder as paper lanterns sway above her. Wet pavement, crowded night market, reflective surfaces, cool magenta-blue lighting, atmospheric cyberpunk realism. Audio: distant chatter, rain, scooter hum.
+  - title: Ingredients 3 图竖屏护肤品广告
+    scenario: 将模特（图 1）、玻璃瓶（图 2）与清晨石板浴室（图 3）融合成 9:16 竖屏广告
+    settings: 参考图 · 9:16 · 8 秒 · 1080p
+    prompt: |
+      Close-up macro shot transitioning to medium portrait, the minimalist glass skincare bottle resting on wet slate with water droplets sliding down as soft morning sunlight breaks through. Clean editorial commercial feel, high-end beauty aesthetic. Audio: subtle water drip, soft atmospheric room tone.
+  - title: 首尾帧晨光到暮色平滑过渡
+    scenario: 用首帧正午木桌与尾帧暮色蓝调锁定商品杯子位置，让光线自然流转
+    settings: 首尾帧 · 16:9 · 8 秒 · 1080p
+    prompt: |
+      Slow locked-off overhead shot as warm golden afternoon sunlight sweeps across the wooden table into cool twilight blue hour, the ceramic mug steaming gently throughout. Shallow depth of field, natural physics. Audio: quiet evening breeze, subtle porcelain clink.
+faqs:
+  - q: Veo 3.1 里的 Ingredients to Video 是什么？
+    a: 允许一次上传最多 3 张参考图（例如人物、商品、环境背景），在 4–8 秒横屏或原生 9:16 竖屏片段里保持角色和物体外观一致。
+  - q: 需要把 "4k, 16:9, 8 seconds" 写进 Veo 3.1 提示词里吗？
+    a: 谷歌官方建议把清晰度、画幅与时长留给 Nomi 界面参数控制，提示词正文专注描述运镜、主体、动作与光线。
+  - q: Nomi 里 veo-3-1 和 veo3-1-fast-official 有什么区别？
+    a: "veo-3-1 聚合 APIMart（固定 8 秒）与 RunningHub（支持参考图与音频）；veo3-1-fast-official 与 veo3-1-quality-official 走 APIMart 官方通道，均支持 4/6/8 秒选择与独立音频开关。"
+  - q: 怎么避免 Veo 3.1 在 8 秒内出现画面扭曲或重影？
+    a: 严格遵循「单镜单动作 + 单运镜」原则，不要把互相冲突的摄影机轨迹或过多人物动作塞进同一条 8 秒提示词。
+relatedModels:
+  - veo3-1-fast-official
+  - kling-3-0
+  - seedance-2-5
+  - nano-banana-3
 sources:
   - title: Introducing Veo 3.1 and new creative capabilities in the Gemini API（Google Developers Blog，2025-10-15）
     url: https://developers.googleblog.com/introducing-veo-3-1-and-new-creative-capabilities-in-the-gemini-api/
@@ -17,6 +64,8 @@ sources:
     url: https://cloud.google.com/blog/products/ai-machine-learning/ultimate-prompting-guide-for-veo-3-1
   - title: Veo3.1 视频生成接口文档（Kie.ai）
     url: https://docs.kie.ai/veo3-api/generate-veo-3-video
+  - title: Artificial Analysis Video Text-to-Video 排行榜
+    url: https://artificialanalysis.ai/video/leaderboard/text-to-video
 ---
 
 ## 新在哪

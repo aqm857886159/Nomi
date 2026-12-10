@@ -17,12 +17,19 @@ export function renderLlmsTxt(siteData, runtimeFacts) {
 - [Quickstart](${base}/quickstart): 4-step walkthrough from installation to your first exported MP4 ([en](${base}/en/quickstart)).
 - [Documentation](${base}/docs): Full user guide including MCP integration for Claude Code, Codex, and Cursor ([en](${base}/en/docs)).
 
-## Flagship Model Guides
+## Flagship Model Guides & Comparison Hub
+- [Model Comparison Hub](${base}/models/compare): Side-by-side matrix comparing 7 video models and 6 image models across duration, resolution, references, audio, and verified public benchmarks ([en](${base}/en/models/compare)).
+- [HappyWan](${base}/models/happywan): Up to 45 s single-pass video with 70 multimodal refs (50 images + 10 videos + 10 audio) and native audio ([en](${base}/en/models/happywan)).
+- [MAGI-2](${base}/models/magi-2): Sand AI 4–30 s 1080p audio-video generation with T2V and first/last frame support ([en](${base}/en/models/magi-2)).
+- [Seedance 2.5](${base}/models/seedance-2-5): Up to 30 s multi-shot generation with 30 image + 10 video + 10 audio references and 4K output ([en](${base}/en/models/seedance-2-5)).
+- [Wan 3.0](${base}/models/wan-3-0): Alibaba 2–30 s synchronized audio-video with 20 omni-references ([en](${base}/en/models/wan-3-0)).
 - [Kling 3.0](${base}/models/kling-3-0): Native 4K, synced audio-video, multi-shot storyboard, element references ([en](${base}/en/models/kling-3-0)).
-- [Seedance 2.5](${base}/models/seedance-2-5): Up to 30s multi-shot generation with 30 image + 10 video + 10 audio references ([en](${base}/en/models/seedance-2-5)).
-- [Seedance 2.0](${base}/models/seedance-2-0): Multi-reference video model with 480p sample drafting and 4–15s clips ([en](${base}/en/models/seedance-2-0)).
-- [Veo 3.1 Fast](${base}/models/veo3-1-fast-official): Google DeepMind 4/6/8s fast channel in 16:9 and 9:16 with toggleable sound ([en](${base}/en/models/veo3-1-fast-official)).
-- [Nano Banana Pro (Gemini 3 Pro Image)](${base}/models/gemini-image-3-pro): Studio lighting, typography rendering, up to 4K multi-turn image editing ([en](${base}/en/models/gemini-image-3-pro)).
+- [MiniMax H3](${base}/models/minimax-h3): 2K In-Context Regeneration, legible signage, and 12-asset omni-reference ([en](${base}/en/models/minimax-h3)).
+- [Veo 3.1](${base}/models/veo-3-1): Google DeepMind 4/6/8 s Ingredients to Video in native 16:9 and 9:16 with 48kHz audio ([en](${base}/en/models/veo-3-1)).
+- [Nano Banana 3](${base}/models/nano-banana-3): Google DeepMind 1K–8K image generation & editing with 14 reference images ([en](${base}/en/models/nano-banana-3)).
+- [GPT Image 2.6 Sunburst](${base}/models/gpt-image-2-6-sunburst): OpenAI flagship precision image & typography model with 16 references ([en](${base}/en/models/gpt-image-2-6-sunburst)).
+- [GPT Image 2.6 Flare](${base}/models/gpt-image-2-6-flare): OpenAI fast-iteration 1K–4K image generation & editing with 16 references ([en](${base}/en/models/gpt-image-2-6-flare)).
+- [Nano Banana 2](${base}/models/nano-banana-2): Fast multi-vendor 1K–4K image generation across 71 aspect ratios and 14 references ([en](${base}/en/models/nano-banana-2)).
 - [GPT Image 2](${base}/models/gpt-image-2): OpenAI image generation & editing up to 4K with transparent background output ([en](${base}/en/models/gpt-image-2)).
 - [Suno V6](${base}/models/suno-v6): Vocal songs and instrumental underscoring dropped straight onto Nomi's timeline ([en](${base}/en/models/suno-v6)).
 

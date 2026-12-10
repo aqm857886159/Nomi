@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
-import { modelMetaDescription, specRows } from './models-pages.mjs'
+import { modelMetaDescription, modelPages, renderModelDetail, specRows } from './models-pages.mjs'
+import { shared } from '../content.mjs'
+import { loadSiteData } from './data.mjs'
 
 const model = (facts = {}) => ({
   slug: 'alpha',
@@ -76,5 +78,27 @@ test('the public video specifications preserve the documented APIMart channel sc
   for (const slug of ['veo3-1-fast-official', 'veo3-1-quality-official']) {
     assert.deepEqual(get(slug).facts.durationSeconds.options, ['4', '6', '8'])
     assert.equal(get(slug).facts.audio, true)
+  }
+})
+
+test('modelPages includes bilingual /models/compare and model detail renders HowTo JSON-LD cleanly for legacy pages', () => {
+  const data = loadSiteData()
+  const runtimeFacts = { ...shared, version: '0.24.1' }
+  const pages = modelPages(data)
+  assert.ok(pages.some((entry) => entry.output['zh-CN'] === 'marketing/models/compare.html' && entry.output.en === 'marketing/en/models/compare.html'))
+  const comparePage = pages.find((entry) => entry.output.en === 'marketing/en/models/compare.html')
+  const compareHtml = comparePage.render('en', runtimeFacts)
+  assert.match(compareHtml, /id="video-matrix"/)
+  assert.match(compareHtml, /id="image-matrix"/)
+  assert.match(compareHtml, /"@type":"FAQPage"/)
+  assert.match(compareHtml, /"@type":"ItemList"/)
+
+  const legacyModel = data.models.find((entry) => entry.slug === 'flux-1-krea')
+  if (legacyModel) {
+    const html = renderModelDetail('en', runtimeFacts, data, legacyModel)
+    assert.match(html, /"@type":"TechArticle"/)
+    assert.match(html, /"@type":"HowTo"/)
+    assert.ok(!html.includes('id="evaluation"'))
+    assert.ok(!html.includes('"@type":"FAQPage"'))
   }
 })

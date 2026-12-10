@@ -20,7 +20,7 @@ const expect = (value, message) => {
   if (!value) throw new Error(`MARKETING LIBRARIES FAIL: ${message}`)
 }
 const count = (html, pattern) => (html.match(pattern) || []).length
-const countFiles = (directory) => fs.readdirSync(path.join(root, directory)).filter((name) => name.endsWith('.html')).length
+const countFiles = (directory, exclude = new Set()) => fs.readdirSync(path.join(root, directory)).filter((name) => name.endsWith('.html') && !exclude.has(name)).length
 const prefixOf = (locale) => (locale === 'zh-CN' ? 'marketing' : 'marketing/en')
 const homeOf = (locale) => (locale === 'zh-CN' ? '/' : '/en/')
 const routeOf = (locale, route) => (locale === 'zh-CN' ? route : `/en${route}`)
@@ -76,15 +76,19 @@ for (const locale of ['zh-CN', 'en']) {
     expect(listed && count(listed[1], /"@type":"ListItem"/g) === depth, `${tag} ${name}: the structured data breadcrumb has the same ${depth} levels`)
   }
 
-  // ---- 模型库首页：有卡片，数量跟模型页一一对应，卡片都带可点的链接 ----
+  // ---- 模型库首页与模型对比页：有卡片，数量跟模型页一一对应，卡片都带可点的链接 ----
   const modelIndex = pageOf(locale, SAMPLE.modelIndex)
   const cards = count(modelIndex, /<article class="lib-card linked">/g)
-  const modelPages = countFiles(`${prefix}/models`)
+  const modelPages = countFiles(`${prefix}/models`, new Set(['compare.html']))
   expect(cards > 0, `${tag} model library has cards`)
   expect(cards === modelPages, `${tag} model library lists exactly the models that have a page (${cards} cards, ${modelPages} pages)`)
   expect(count(modelIndex, /<article class="lib-card">/g) === 0, `${tag} model library has no empty, unlinked cards (only models with an intro are listed)`)
   expect(count(modelIndex, /<section class="block lib-section" id="(?:video|image)"/g) === 2, `${tag} model library has the video and image sections`)
   expect(count(modelIndex, /<nav class="group-anchors"/g) === 1, `${tag} model library has the group anchor strip`)
+  expect(modelIndex.includes(`href="${routeOf(locale, '/models/compare')}"`), `${tag} model library links to the comparison hub`)
+  const comparePage = read(`${prefix}/models/compare.html`)
+  expect(comparePage.includes('id="video-matrix"') && comparePage.includes('id="image-matrix"'), `${tag} comparison hub renders video and image matrices`)
+  expect(comparePage.includes('"@type":"FAQPage"'), `${tag} comparison hub emits FAQPage JSON-LD`)
 
   // ---- 单个模型页：档案卡有行（能做、参考素材……哪几家能接），出处是外链，写了核对日期 ----
   const model = pageOf(locale, SAMPLE.model)

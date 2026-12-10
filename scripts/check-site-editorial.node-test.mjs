@@ -129,7 +129,7 @@ test('a "## " line inside a code block is not a section', () => {
 })
 
 test('pages and intros must match both ways when page paths are given', () => {
-  const pagePaths = ['marketing/models/alpha.html', 'marketing/en/models/alpha.html', 'marketing/models.html']
+  const pagePaths = ['marketing/models/alpha.html', 'marketing/en/models/alpha.html', 'marketing/models.html', 'marketing/models/compare.html', 'marketing/en/models/compare.html']
   assert.deepEqual(problemsOf(goodFiles(), { pagePaths }), [])
 
   const withStrayPage = [...pagePaths, 'marketing/models/ghost.html', 'marketing/en/models/ghost.html']
@@ -139,4 +139,44 @@ test('pages and intros must match both ways when page paths are given', () => {
 
   const missingPage = problemsOf(goodFiles(), { pagePaths: ['marketing/models/alpha.html'] })
   assert.ok(missingPage.some((problem) => /alpha: 介绍写好了，但官网没有 en 的页面/.test(problem)), JSON.stringify(missingPage))
+})
+
+test('optional structured SEO fields validate verdict, bestFor, notFor, evaluation, cases, faqs, and relatedModels', () => {
+  const validFiles = new Map([
+    ['alpha.zh-CN.md', intro('zh-CN', {
+      front: {
+        verdict: '直接结论：适合需要原生音画同步的短片。',
+        bestFor: ['多镜头叙事'],
+        notFor: ['超长口播'],
+        evaluation: [{ source: 'Artificial Analysis AA-Video v2.1', url: 'https://artificialanalysis.ai/video/leaderboard/text-to-video', date: '2026-09-28', metric: '1,151 Elo', summary: '公开评测表现稳定。' }],
+        cases: [{ title: '案例 1', scenario: '产品展示', settings: '16:9 · 1080p', prompt: 'Clean studio shot of a watch.' }],
+        faqs: [{ q: '最长多久？', a: '30 秒。' }],
+        relatedModels: ['retired'],
+      },
+    })],
+    ['alpha.en.md', intro('en', {
+      front: {
+        verdict: 'Direct takeaway for native audio-video short scenes.',
+        bestFor: ['Multi-shot cuts'],
+        notFor: ['Long talking heads'],
+        evaluation: [{ source: 'Artificial Analysis AA-Video v2.1', url: 'https://artificialanalysis.ai/video/leaderboard/text-to-video', date: '2026-09-28', metric: '1,151 Elo', summary: 'Strong public leaderboard score.' }],
+        cases: [{ title: 'Case 1', scenario: 'Product reveal', settings: '16:9 · 1080p', prompt: 'Clean studio shot of a watch.' }],
+        faqs: [{ q: 'How long?', a: 'Up to 30 seconds.' }],
+        relatedModels: ['retired'],
+      },
+    })],
+  ])
+  assert.deepEqual(problemsOf(validFiles), [])
+
+  const badRel = goodFiles()
+  badRel.set('alpha.en.md', intro('en', { front: { relatedModels: ['alpha'] } }))
+  only(badRel, /relatedModels 不能包含自己/)
+
+  const unknownRel = goodFiles()
+  unknownRel.set('alpha.en.md', intro('en', { front: { relatedModels: ['does-not-exist'] } }))
+  only(unknownRel, /不在模型目录里/)
+
+  const badEval = goodFiles()
+  badEval.set('alpha.en.md', intro('en', { front: { evaluation: [{ source: 'Reddit', url: 'https://reddit.com/r/ai', date: '2026-09-28', metric: '#1', summary: 'nope' }] } }))
+  only(badEval, /不是官方\/公开评测站点/)
 })

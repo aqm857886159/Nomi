@@ -1,16 +1,66 @@
 ---
 model: 可灵 3.0
+name: 可灵 3.0
 maker: 快手（可灵 AI）
-released: 2026-01-31
-checkedAt: 2026-09-28
+released: "2026-01-31"
+checkedAt: "2026-12-10"
 headline: 快手可灵的旗舰视频模型，支持文生/图生视频、多镜头故事板、音画同步生成，画质可选到原生 4K。
+description: 可灵 3.0 在 Nomi 中的能力与实战指南：原生 4K / 60fps、3–15 秒多镜头故事板、多语种对白音画同步与 AA-Video v2.1 基准锚点解读。
+verdict: 具备原生 4K 输出与单次最多 6 个自动切换镜头的多镜头主力，支持中英日韩西五语种同步人声，也是 Artificial Analysis AA-Video v2.1 的 1,000 Elo 官方基准锚点模型。
+bestFor:
+  - 3–15 秒内需要正反打、特写切远景等多镜头故事板自动衔接的商业短片与对话戏
+  - 原生 4K 皮肤/文字纹理细节与最高 60fps 高速车拍、运动追焦镜头
+  - 需要中/英/日/韩/西多语种角色开口说话并带同步拟音的场景
+notFor:
+  - 单次生成上限为 15 秒（需要 30–45 秒单镜长拍请换 Seedance 2.5、Wan 3.0 或 HappyWan）
+  - Nomi 中 `kling-3-0` 仅开放最多 2 张参考图与首尾帧（`kling-3-0-turbo` 无声音且仅支持首帧）
+  - 多镜头自动切镜由模型调度内部节奏，毫秒级逐帧剪辑控制仍需分条出片进时间轴精剪
+evaluation:
+  - source: Artificial Analysis AA-Video v2.1
+    url: https://artificialanalysis.ai/video/leaderboard/text-to-video
+    date: "2026-12-10"
+    metric: "1,000 Elo（1080p Pro 为官方基准锚点）"
+    summary: 在 AA-Video v2.1 榜单作为 1,000 Elo 基准参考线，2026 下半年新模型（Wan 3.0、Seedance 2.5、MAGI-2 等）均以此基线相对计分。
+cases:
+  - title: 12 秒咖啡馆双人正反打对白（三镜连切）
+    scenario: 在单次 12 秒生成内完成过肩正反打与桌面对手特写，保持人物服装与午后光线统一
+    settings: 文生视频 · 16:9 · 10 秒或 15 秒 · 1080p / 4K · 开启声音
+    prompt: |
+      Master Prompt: Warm sunlit Parisian cafe interior, shallow depth of field, 35mm film grain. Character A is a man in a navy wool sweater; Character B is a woman in an olive trench coat across the table.
+      Shot 1 (4s): Medium over-the-shoulder shot on Character A; he leans forward and says calmly in English: "Did you bring the key?"
+      Shot 2 (4s): Cut to reverse close-up on Character B; she smiles faintly, slides a brass key across the marble table, and replies: "Right where we left it."
+      Shot 3 (4s): High-angle close-up on their hands and the brass key catching morning sunlight. Ambient espresso machine hum, clinking porcelain cups.
+  - title: 原生 4K / 60fps 雨夜跑车高速追拍
+    scenario: 展示高速车轮溅水、低机位追拍与车内第一视角三段快速切镜
+    settings: 文生视频 · 16:9 · 10 秒 · 4K · 开启声音
+    prompt: |
+      Master Prompt: Matte obsidian electric coupe speeding along a rain-slicked mountain switchback at twilight, cool overcast reflections.
+      Shot 1 (4s): Low-angle front tracking shot as headlights cut through mist. Sound: quiet electric motor whine, wet tires slicing pavement.
+      Shot 2 (3s): Tight wheel-level macro tracking shot watching water spray off the spinning alloy rim.
+      Shot 3 (3s): Interior dashboard POV through the windshield as the road curves open toward city lights below.
+faqs:
+  - q: 可灵 3.0 输出的 4K 是原生 4K 还是后期放大？
+    a: 快手可灵 3.0 基于多模态视觉语言（MVL）统一架构直接在扩散阶段输出原生 4K，并支持高达 60fps 的流畅高速运动。
+  - q: 可灵 3.0 和可灵 3.0 Turbo 在 Nomi 里有什么区别？
+    a: 标准版 `kling-3-0` 支持 720p / 1080p / 4K、2 张参考图、首尾帧和原生音画同步；`kling-3-0-turbo` 为提速档位，仅提供 720p / 1080p 与首帧图生，不输出声音。
+  - q: 怎么在可灵 3.0 里写多镜头正反打对白？
+    a: 先用 Master Prompt 交代统一环境与角色外观，再按 Shot 1 (4s) / Shot 2 (4s) / Shot 3 (4s) 逐镜描述景别、动作与引号台词，避免单句塞入过多场景切换。
+relatedModels:
+  - seedance-2-5
+  - wan-3-0
+  - magi-2
+  - veo-3-1
 sources:
   - title: Kling AI 官方 Release Notes（可灵 3.0 全量上线，2026-01-31）
     url: https://kling.ai/release-note/release-history
+  - title: 快手 IR · 可灵 3.0 全球发布公告（2026-02-05）
+    url: https://ir.kuaishou.com/node/46754/html
   - title: Kling AI 开放平台 API 文档 · Getting Started Overview
     url: https://kling.ai/document-api/guides/get-started/overview
   - title: 可灵 3.0 接口文档（Kie.ai）
     url: https://docs.kie.ai/market/kling/kling-3-0
+  - title: Artificial Analysis Video Text-to-Video 排行榜
+    url: https://artificialanalysis.ai/video/leaderboard/text-to-video
 ---
 
 ## 新在哪

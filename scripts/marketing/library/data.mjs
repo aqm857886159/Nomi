@@ -70,6 +70,7 @@ export function collectionsWithPages(data) {
 
 export const libraryPaths = {
   models: '/models',
+  compare: '/models/compare',
   model: (slug) => `/models/${slug}`,
   prompts: '/prompts',
   effectGroup: (groupId) => `/prompts/${groupId}`,

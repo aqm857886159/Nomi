@@ -53,7 +53,7 @@ export function renderSiteOutputs(siteData, runtimeFacts, localeList = locales) 
 
 const HOME_ROUTES = new Set(['/', '/en/'])
 const SECOND_TIER_ROUTES = new Set(['/quickstart', '/en/quickstart', '/pricing', '/en/pricing', '/faq', '/en/faq'])
-const LIBRARY_INDEX_ROUTES = new Set(['/docs', '/en/docs', '/features', '/en/features', '/models', '/en/models', '/prompts', '/en/prompts', '/skills', '/en/skills'])
+const LIBRARY_INDEX_ROUTES = new Set(['/docs', '/en/docs', '/features', '/en/features', '/models', '/en/models', '/models/compare', '/en/models/compare', '/prompts', '/en/prompts', '/skills', '/en/skills'])
 
 /** sitemap 的 changefreq/priority：首页最高，库首页/上手次之，其余详情页最低——按路由形状分档，不逐页手写。 */
 export function classifyRoute(route) {
