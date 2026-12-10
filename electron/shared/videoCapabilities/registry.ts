@@ -16,6 +16,7 @@ import { HAPPYHORSE_1_1_ARCHETYPE } from "./happyhorse11";
 import { KLING_3_ARCHETYPE } from "./kling";
 import { KLING_3_TURBO_ARCHETYPE } from "./kling30Turbo";
 import { KLING_4_ARCHETYPE } from "./kling4";
+import { MAGI_2_ARCHETYPE } from "./magi2";
 import { KLING_4_FLASH_ARCHETYPE } from "./kling4Flash";
 import { GROK_IMAGINE_VIDEO_15_OFFICIAL_ARCHETYPE } from "./grokImagineVideoOfficial";
 import { PIXVERSE_V6_ARCHETYPE, PIXVERSE_V6_MAX_ARCHETYPE } from "./pixverse6";
@@ -120,6 +121,7 @@ const SOURCE_BACKED_PROFILES: readonly ModelArchetype[] = [
   VIDU_Q4_PREVIEW_ARCHETYPE,
   GEMINI_OMNI_12_FLASH_ARCHETYPE,
   GEMINI_OMNI_12_FLASH_EXT_ARCHETYPE,
+  MAGI_2_ARCHETYPE,
 ];
 
 function controlsFor(model: VideoCatalogModel): ModelParameterControl[] {

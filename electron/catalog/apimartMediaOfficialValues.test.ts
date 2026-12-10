@@ -30,6 +30,10 @@ const NB21: Official = {
   size: ["auto", "1:4", "4:1", "1:8", "8:1", "1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"],
   resolution: ["1k", "2k", "4k"],
 };
+// Nano Banana 3（官方页 gemini-nano-banana-3/generation，2026-12-10）：14 档比例 + auto；清晰度多一档 8K。
+// 官方通道控件键是 size；Ext 控件键是 aspect_ratio（同一组取值）。
+const NB3_RATIOS = ["auto", "1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"];
+const NB3_RES = ["1k", "2k", "4k", "8k"];
 // Nano Banana Lite：10 档比例；只出 1K，传别的档会被静默降到 1K——所以档案有意不声明清晰度控件
 // （官方页 gemini-3.1-flash/generation-lite）。期望表里不写 resolution：档案一旦长出这个控件，下面的检查就会红。
 const NBL: Official = {
@@ -61,6 +65,8 @@ export const OFFICIAL_VALUES: Record<string, Official> = {
   "gpt-image-2.6-sunburst": GPT26,
   "gemini-nano-banana-2.1": NB21,
   "gemini-nano-banana-2.1-ext": NB21,
+  "gemini-nano-banana-3": { size: NB3_RATIOS, resolution: NB3_RES },
+  "gemini-nano-banana-3-ext": { aspect_ratio: NB3_RATIOS, resolution: NB3_RES },
   "gemini-3.1-flash-lite-image": NBL,
   "gemini-3.1-flash-lite-image-ext": NBL,
   "flux-3-image": { aspect_ratio: FLUX3_RATIOS, resolution: FLUX3_RES },
@@ -100,6 +106,8 @@ export const OFFICIAL_VALUES: Record<string, Official> = {
   },
   // ── 视频 ──
   "kling-v4": { aspect_ratio: ["16:9", "9:16", "1:1", "21:9", "auto"], resolution: ["720p", "1080p"], duration: { min: 3, max: 30 } },
+  // MAGI-2（videos/magi-2/generation，2026-12-10）：文生六档、图生五档加 auto（不收 21:9）；时长 4–30。只有 1080p，档案不声明清晰度。
+  "magi-2": { aspect_ratio: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "auto"], duration: { min: 4, max: 30 } },
   // 可灵 4.0 Flash（videos/kling-v4-flash/generation）：时长 3–20；只有 720p 所以不声明清晰度；auto 比例仅参考 / 编辑方式有（经 omitAuto 不发）。
   "kling-v4-flash": { aspect_ratio: ["16:9", "9:16", "1:1", "21:9", "auto"], duration: { min: 3, max: 20 }, audio_setting: ["auto", "origin"] },
   // MiniMax H3-Max（videos/minimax-h3/max）：480P / 768P / 1080P、5–15 秒；文生六档比例，参考方式多一个 adaptive。

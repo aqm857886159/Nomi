@@ -274,6 +274,13 @@ export const APIMART_VIDEO_MODELS: ApimartVideoModel[] = [
     t2vBody: { aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION },
     i2vBody: { resolution: RESOLUTION, duration: DURATION, first_frame_image: FIRST_FRAME_IMAGE, last_frame_image: LAST_FRAME_IMAGE },
   }),
+  // MAGI-2（2026-12-10 照 docs.apimart.ai videos/magi-2/generation.md）：文生 + 首尾帧。清晰度只有 1080p，省略即 1080p，不发。
+  // 图生比例默认 auto（跟随首帧）照发；声音默认开。参考生（视频/音频参考）不在这条基础映射里。
+  videoModel({
+    modelKey: "magi-2", labelZh: "MAGI-2", archetypeId: "magi-2",
+    t2vBody: { aspect_ratio: ASPECT, duration: DURATION, generate_audio: GEN_AUDIO },
+    i2vBody: { aspect_ratio: ASPECT, duration: DURATION, generate_audio: GEN_AUDIO, first_frame_image: FIRST_FRAME_IMAGE, last_frame_image: LAST_FRAME_IMAGE },
+  }),
   // 可灵 4.0 Flash（2026-11-12 整页对齐官方页，能力表 docs/models/capabilities/kling-v4-flash.md）：五种方式（文生 / 图生 / 全能参考 / 编辑 / 续写）。
   // 只有 720p（默认，不发清晰度）；比例选「auto」= 不发（omitAuto；图生与续写发比例会 400，由方式的声明保证不带）；
   // 参考 / 编辑 / 续写由 mode.fixedParams 注入 omni_reference_task_type，让约束在提交时就校验。

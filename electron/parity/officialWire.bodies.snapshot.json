@@ -1290,6 +1290,54 @@
   "z-image-turbo|t2i|n=0": {
    "canvas": "daae085f06b29f38",
    "run": "daae085f06b29f38"
+  },
+  "gemini-nano-banana-3-ext|i2i|n=0": {
+   "canvas": "b39d5855a1b9ac86",
+   "run": "dc61f0367d7f91c0"
+  },
+  "gemini-nano-banana-3-ext|i2i|n=1": {
+   "canvas": "37b03257f03fd030",
+   "run": "37b03257f03fd030"
+  },
+  "gemini-nano-banana-3-ext|i2i|n=14": {
+   "canvas": "c9edaef40e23e9f1",
+   "run": "c9edaef40e23e9f1"
+  },
+  "gemini-nano-banana-3-ext|t2i|n=0": {
+   "canvas": "ffd5fc778783d9b9",
+   "run": "ffd5fc778783d9b9"
+  },
+  "gemini-nano-banana-3|i2i|n=0": {
+   "canvas": "b39d5855a1b9ac86",
+   "run": "dc61f0367d7f91c0"
+  },
+  "gemini-nano-banana-3|i2i|n=1": {
+   "canvas": "76d27f4ebe754583",
+   "run": "76d27f4ebe754583"
+  },
+  "gemini-nano-banana-3|i2i|n=14": {
+   "canvas": "55349bcf189f733b",
+   "run": "55349bcf189f733b"
+  },
+  "gemini-nano-banana-3|t2i|n=0": {
+   "canvas": "f54720d3720e3bce",
+   "run": "f54720d3720e3bce"
+  },
+  "magi-2|i2v|n=0": {
+   "canvas": "b39d5855a1b9ac86",
+   "run": "54a9ac8df34a5e4d"
+  },
+  "magi-2|i2v|n=1": {
+   "canvas": "2d501a526a8d6d7a",
+   "run": "2d501a526a8d6d7a"
+  },
+  "magi-2|i2v|n=2": {
+   "canvas": "367ea8154a63d6f6",
+   "run": "367ea8154a63d6f6"
+  },
+  "magi-2|t2v|n=0": {
+   "canvas": "515fa3a29e8b4627",
+   "run": "515fa3a29e8b4627"
   }
  }
 }

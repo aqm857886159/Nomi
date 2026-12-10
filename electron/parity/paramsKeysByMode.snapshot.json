@@ -1,7 +1,7 @@
 {
  "summary": {
-  "samples": 622,
-  "archetypes": 96,
+  "samples": 628,
+  "archetypes": 99,
   "samplesWithLeaks": {
    "canvas": 0,
    "run": 0,
@@ -1034,6 +1034,10 @@
   "gemini-nano-banana-2.1-ext|apimart|gemini-nano-banana-2.1-ext|t2i->i2i",
   "gemini-nano-banana-2.1|apimart|gemini-nano-banana-2.1|i2i->t2i",
   "gemini-nano-banana-2.1|apimart|gemini-nano-banana-2.1|t2i->i2i",
+  "gemini-nano-banana-3-ext|apimart|gemini-nano-banana-3-ext|i2i->t2i",
+  "gemini-nano-banana-3-ext|apimart|gemini-nano-banana-3-ext|t2i->i2i",
+  "gemini-nano-banana-3|apimart|gemini-nano-banana-3|i2i->t2i",
+  "gemini-nano-banana-3|apimart|gemini-nano-banana-3|t2i->i2i",
   "gemini-omni-1.1|fal|google/gemini-omni-flash/v1.1|firstlast->reference",
   "gemini-omni-1.1|fal|google/gemini-omni-flash/v1.1|firstlast->t2v",
   "gemini-omni-1.1|fal|google/gemini-omni-flash/v1.1|reference->firstlast",
@@ -1186,6 +1190,8 @@
   "kling-v4-flash|apimart|kling-v4-flash|t2v->ref",
   "kling-v4|apimart|kling-v4|i2v->t2v",
   "kling-v4|apimart|kling-v4|t2v->i2v",
+  "magi-2|apimart|magi-2|i2v->t2v",
+  "magi-2|apimart|magi-2|t2v->i2v",
   "meshy6|runninghub|meshy6|image->text",
   "meshy6|runninghub|meshy6|text->image",
   "minimax-h3-apimart|apimart|MiniMax-H3|first->firstlast",

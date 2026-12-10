@@ -21,6 +21,9 @@ const REF_LIMITS: Record<string, number> = {
   // GPT Image 2.6：image_urls 最多 16 张（官方页 gpt-image-2.6/generation，llms-full.txt 6338 行附近）。
   "gpt-image-2.6-flare": 16,
   "gpt-image-2.6-sunburst": 16,
+  // Nano Banana 3 / Ext：image_urls 最多 14 张（官方页 gemini-nano-banana-3/generation）。
+  "gemini-nano-banana-3": 14,
+  "gemini-nano-banana-3-ext": 14,
 };
 
 const IMAGE_CASES: Record<string, { t2i: Expected; i2i: Expected }> = {
@@ -52,6 +55,15 @@ const IMAGE_CASES: Record<string, { t2i: Expected; i2i: Expected }> = {
   "gemini-nano-banana-2.1-ext": {
     t2i: { model: "gemini-nano-banana-2.1-ext", fields: ["model", "prompt", "size", "resolution"], values: { resolution: "1K" } },
     i2i: { model: "gemini-nano-banana-2.1-ext", fields: ["model", "prompt", "size", "resolution", "image_urls"] },
+  },
+  // Nano Banana 3 官方通道：size + resolution（默认 1K）。Ext 的比例字段是 aspect_ratio。参考图上限 14。
+  "gemini-nano-banana-3": {
+    t2i: { model: "gemini-nano-banana-3", fields: ["model", "prompt", "size", "resolution"], values: { resolution: "1K" } },
+    i2i: { model: "gemini-nano-banana-3", fields: ["model", "prompt", "size", "resolution", "image_urls"] },
+  },
+  "gemini-nano-banana-3-ext": {
+    t2i: { model: "gemini-nano-banana-3-ext", fields: ["model", "prompt", "aspect_ratio", "resolution"], values: { resolution: "1K", aspect_ratio: "auto" } },
+    i2i: { model: "gemini-nano-banana-3-ext", fields: ["model", "prompt", "aspect_ratio", "resolution", "image_urls"] },
   },
   "gemini-3.1-flash-lite-image": {
     t2i: { model: "gemini-3.1-flash-lite-image", fields: ["model", "prompt", "size"] },
@@ -111,6 +123,11 @@ const VIDEO_CASES: Record<string, { t2v?: Expected; i2v: Expected }> = {
   "kling-v4": {
     t2v: { model: "kling-v4", fields: ["model", "prompt", "aspect_ratio", "resolution", "duration"], values: { duration: 5 } },
     i2v: { model: "kling-v4", fields: ["model", "prompt", "resolution", "duration", "first_frame_image"] },
+  },
+  // MAGI-2：不发 resolution（只有 1080p）；文生默认 16:9；图生默认 auto；声音默认开。尾帧空则不发。
+  "magi-2": {
+    t2v: { model: "magi-2", fields: ["model", "prompt", "aspect_ratio", "duration", "generate_audio"], values: { duration: 5, aspect_ratio: "16:9", generate_audio: true } },
+    i2v: { model: "magi-2", fields: ["model", "prompt", "aspect_ratio", "duration", "generate_audio", "first_frame_image"], values: { duration: 5, aspect_ratio: "auto", generate_audio: true } },
   },
   "grok-imagine-video-1.5": {
     // 比例不设默认，不发。

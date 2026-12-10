@@ -1,0 +1,35 @@
+{
+  "modelKey": "magi-2",
+  "fetchedAt": "2026-12-10",
+  "modes": {
+    "t2v": {
+      "why": "文生视频不带参考",
+      "referenceKeys": {},
+      "noReference": {
+        "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+        "fetchedAt": "2026-12-10",
+        "quote": "Text-to-video | Provide prompt without image, video or audio inputs.",
+        "evidenceLevel": "mode-definition",
+        "interpretation": "Pure text intent only; image inputs select image-to-video on the same endpoint."
+      }
+    },
+    "i2v": {
+      "referenceKeys": {
+        "first_frame_image": {
+          "shape": "string",
+          "max": 1,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+          "fetchedAt": "2026-12-10",
+          "quote": "Public HTTP(S) URL of the first frame. Choose either the dedicated frame fields or image_urls."
+        },
+        "last_frame_image": {
+          "shape": "string",
+          "max": 1,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+          "fetchedAt": "2026-12-10",
+          "quote": "Optional public HTTP(S) URL of the last frame, used together with a first frame."
+        }
+      }
+    }
+  }
+}

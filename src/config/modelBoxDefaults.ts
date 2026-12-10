@@ -25,6 +25,7 @@ const DEFAULT_ORDER: readonly string[] = [
   'doubao-seedance-2.0#standard',
   'wan3.0-video',
   'kling-v4',
+  'magi-2',
   'MiniMax-H3',
   'doubao-seedance-2.0#fast',
   'wan3.0-video-prime',
@@ -42,6 +43,7 @@ const DEFAULT_ORDER: readonly string[] = [
   // 图片
   'gpt-image-2.6-flare',
   'gpt-image-2.6-sunburst',
+  'gemini-nano-banana-3',
   'gemini-nano-banana-2.1',
   'gemini-3-pro-image-preview',
   'doubao-seedream-5-0-pro',
@@ -77,6 +79,7 @@ const DEFAULT_COLLAPSED: readonly string[] = [
   'gpt-image-2',
   'gemini-3.1-flash-image-preview',
   'gemini-nano-banana-2.1-ext',
+  'gemini-nano-banana-3-ext',
   'gemini-3.1-flash-lite-image',
   'gemini-3.1-flash-lite-image-ext',
   'flux-3-image-klein',
