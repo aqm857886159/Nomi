@@ -198,6 +198,7 @@
 - [拒绝话术只对人说，不对 Agent 说](refusal-text-must-also-tell-the-agent-a-path.md) — 工具错误写「请到设置里…」等于让程序去点按钮；人类面与模型面必须是两份文案
 - [盘上状态有第二个读者时，写方不派失效信号 =「导进来了却用不上」](imported-thing-invisible-to-the-second-reader.md) — 用户说「我加进去了但用不了」；或要给某份进程外列表加第二个读者
 - [中转平台的上限 ≠ 模型的上限](model-limits-first-party-over-reseller.md) — 参数上限要查一手厂商文档
+- [对齐最近的已接入型号，不是模型接入的完成标准](sibling-layer-is-not-a-model-capability-ceiling.md) — 接新型号、准备按兄弟型号砍参数或写成「节点一次一张」时；绑定条文是 R5.1
 - [KIE 文件上传的实测契约](kie-file-upload-real-contract.md) — 官方文档三处与实测不符（响应字段 / 回链域名 / 有效期）
 - [讲方向必须说人话：自造名词和标准术语都要解释](d6-proposal-jargon-must-be-explained.md) — 附「从用户看得见的东西起头」五步结构
 - [对外公开发言带 Nomi 品牌](public-upstream-reports-carry-nomi-brand.md) — 上游 issue / 社区默认具名，具名反而更有证据力

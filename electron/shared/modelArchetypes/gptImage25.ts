@@ -28,10 +28,10 @@ import type { ModelArchetype } from "./types";
 //   - `quality`（low/medium/high/xhigh/max/auto）**只有 apimart 有**，kie 那 4 个端点根本没有这个字段
 //     → 只能进 vendorParams.apimart，绝不能进基础 params，否则 kie 用户调了质量而 body 里没这个键
 //       （「按了没反应的控件」，比报错更坏，见 nanoBanana2.ts 的同款教训）。
-//   - `n`（apimart 1–4）不声明：一个生成节点产出一张图是全站语义，多图由节点复制表达。
-//   - `output_format` / `output_compression` / `moderation` 不声明（apimart 独有且默认即可用：
-//     默认 png 正好满足 `background:"transparent"` 需要 png/webp 的约束，暴露出来只会让用户
-//     有机会选出 jpeg + 透明底这种非法组合）。
+//   - `n`（apimart 1–4）当前档案还没暴露。旧注释写「一个生成节点产出一张图是全站语义」，这句作废（R5.1）：
+//     多图是官方能力，要补进节点结果，不能再用「一次一张」当完成标准。
+//   - `output_format` / `output_compression` / `moderation` 当前档案还没暴露。透明底和 jpeg 的非法组合
+//     要靠控件连动消掉，不是整项不暴露的理由（R5.1）。默认 png 只是现在的缺口，不是规则。
 //
 // ⚠️ 跨字段约束（文档有、我们发得出去但会被 vendor 拒）：kie 的 27:16 / 16:27 / 9:8 / 8:9
 //    **只支持 1K**，选 2K/4K 会被拒。今天靠 vendor 报错透传，未在档案层拦——同 gpt-image-2
