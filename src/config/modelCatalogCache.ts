@@ -80,6 +80,7 @@ export async function getCatalogHealth({ force = false }: { force?: boolean } = 
   if (!force && catalogHealthCache) return catalogHealthCache
   if (force || !catalogHealthPromise) {
     const revision = catalogRevision
+    let currentPromise: Promise<ModelCatalogHealthDto> | null = null
     const promise = (async () => {
       try {
         const health = await getWorkbenchModelCatalogHealth()
@@ -88,9 +89,12 @@ export async function getCatalogHealth({ force = false }: { force?: boolean } = 
         notifyCatalogCacheChanged()
         return health
       } finally {
-        if (revision === catalogRevision && catalogHealthPromise === promise) catalogHealthPromise = null
+        if (revision === catalogRevision && currentPromise && catalogHealthPromise === currentPromise) {
+          catalogHealthPromise = null
+        }
       }
     })()
+    currentPromise = promise
     catalogHealthPromise = promise
   }
   return catalogHealthPromise
