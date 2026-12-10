@@ -241,6 +241,16 @@ describe('InlineParameterBar 清单空态（走查 §4）', () => {
     expect(html).toContain('data-model-chip-loading')
   })
 
+  it('加载中即使有发送槽也不把「连接模型」放进生成位，发送钮保持不可点', () => {
+    const html = renderEmpty('loading', 'loading', {
+      footer: { send: { ariaLabel: 'gen', onClick: vi.fn() } },
+    })
+    expect(html).toContain('data-model-chip-loading')
+    expect(html).not.toContain('data-composer-connect')
+    expect(html).toContain('data-bar-segment="generate"')
+    expect(html).toMatch(/<button[^>]*disabled/)
+  })
+
   it('确认没有清单（非加载）时不画骨架', () => {
     expect(renderEmpty('ready')).not.toContain('data-model-chip-loading')
     expect(renderEmpty('ready')).not.toContain('data-model-catalog-error')

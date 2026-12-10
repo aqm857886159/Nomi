@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { ModelOption } from '../../../../config/models'
 import type { ModelParameterControl } from '../../../../config/modelCatalogMeta'
 import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
+import { useModelOptionsState } from '../../../../config/useModelOptions'
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import InlineParameterBar, { type ComposerFooterSlots } from '../../../generationCanvas/nodes/InlineParameterBar'
 import { resolveUnavailableModelChip } from '../../../generationCanvas/nodes/retiredModelChip'
@@ -144,6 +145,8 @@ export default function StoryboardComposerParams({
 
   // 最窄一档（行宽 < 520，E1a 的 320）：模型钮和摘要钮整颗换行、不截字。
   const compact = useStoryboardRowDensity() === 'compact'
+  // 目录还没到时跟画布同一份状态：生成位留发送钮（置灰），不要先摆「连接模型」。
+  const catalogState = useModelOptionsState(kind, 'any-published')
   // 「默认模型」那一行：和别的行同一个排法（品牌图 + 名字 + 一句说明）。点它 = 这一镜不存模型、跟随默认
   // （落画布时按设置里的默认模型解析，见 resolveStoryboard*Default）。说明里写现在解析到的是哪个。
   const defaultModel = useStoryboardDefaultModel(kind, modelOptions, orderedVendorKeys)
@@ -157,7 +160,12 @@ export default function StoryboardComposerParams({
       <InlineParameterBar
         modelOptions={modelOptions}
         modelGroupLabels={modelGroupLabels}
-        modelCatalogStatus={{ message: kind === 'image' ? t('storyboardEditor.anchor.noImageModel') : t('storyboardEditor.strategy.noVideoModelTitle') }}
+        modelCatalogStatus={{
+          status: catalogState.status,
+          message: catalogState.status === 'loading'
+            ? catalogState.statusMessage
+            : (kind === 'image' ? t('storyboardEditor.anchor.noImageModel') : t('storyboardEditor.strategy.noVideoModelTitle')),
+        }}
         renderedControls={controls}
         selectedModelOption={option}
         archetype={archetype}

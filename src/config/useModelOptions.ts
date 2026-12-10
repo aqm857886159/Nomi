@@ -4,6 +4,7 @@ import type { ModelOption, NodeKind } from './models'
 import {
   deriveModelCatalogStatus,
   normalizeCatalogLoadError,
+  resolveCatalogKind,
   type ModelCatalogStatus,
 } from './modelCatalogStatus'
 import {
@@ -13,6 +14,7 @@ import {
   peekCatalogModelOptions,
   optionsAfterReadFailure,
   preloadModelOptions,
+  subscribeCatalogCache,
   type ModelQueryMode,
 } from './modelCatalogCache'
 
@@ -86,42 +88,70 @@ export function useModelOptionsState(kind?: NodeKind, requiredMode?: ModelQueryM
 
   useEffect(() => {
     let canceled = false
+    let attempt = 0
+    let timer: ReturnType<typeof setTimeout> | undefined
     // 已有缓存值时**不要**翻回 loading：那会把真实芯片换成骨架（同一类闪烁的另一面）。
-    if (!peekCatalogModelOptions(kind, requiredMode)) setLoading(true)
-    ;(async () => {
+    const applyPeek = (): boolean => {
+      const next = peekCatalogModelOptions(kind, requiredMode)
+      if (!next || next.length === 0) return false
+      setOptions(next)
+      setError(null)
+      const healthNow = peekCatalogHealth()
+      if (healthNow) setHealth(healthNow)
+      setLoading(false)
+      return true
+    }
+    if (!peekCatalogModelOptions(kind, requiredMode)?.length) setLoading(true)
+
+    const run = async (): Promise<void> => {
+      if (applyPeek()) return
+      let catalogOptions: ModelOption[] = []
+      let failed = false
       try {
-        const catalogOptions = await preloadModelOptions(kind, requiredMode)
-        if (!canceled) {
-          setError(null)
-          setOptions(catalogOptions)
-        }
+        catalogOptions = await preloadModelOptions(kind, requiredMode)
+        if (canceled) return
+        setError(null)
+        setOptions(catalogOptions)
       } catch (caught: unknown) {
-        if (!canceled) {
-          // 读失败不许把选项清空：留住上一份读成功的清单，把原因交给 error（界面说得出为什么）。
-          // 从没读成功过才是空态——那时空态也带着原因，不假装有选项。
-          setError(normalizeCatalogLoadError(caught))
-          setOptions((current) => optionsAfterReadFailure(current, kind, requiredMode) as ModelOption[])
-        }
+        if (canceled) return
+        failed = true
+        // 读失败不许把选项清空：留住上一份读成功的清单，把原因交给 error（界面说得出为什么）。
+        // 从没读成功过才是空态——那时空态也带着原因，不假装有选项。
+        setError(normalizeCatalogLoadError(caught))
+        setOptions((current) => optionsAfterReadFailure(current, kind, requiredMode) as ModelOption[])
       }
+      let healthNow: ModelCatalogHealthDto | null = null
       try {
-        const catalogHealth = await getCatalogHealth()
-        if (!canceled) {
-          setHealth(catalogHealth)
-          setHealthError(null)
-        }
+        healthNow = await getCatalogHealth()
+        if (canceled) return
+        setHealth(healthNow)
+        setHealthError(null)
       } catch (caught: unknown) {
-        if (!canceled) {
-          setHealth(null)
-          setHealthError(normalizeCatalogLoadError(caught))
-        }
+        if (canceled) return
+        failed = true
+        setHealth(null)
+        setHealthError(normalizeCatalogLoadError(caught))
       }
-      if (!canceled) {
-        setLoading(false)
+      if (canceled) return
+      const accountModels = healthNow?.counts.enabledModels ?? 0
+      const kindEnabled = healthNow?.byKind.find((item) => item.kind === resolveCatalogKind(kind))?.enabledModels
+      const confirmedEmpty = Boolean(healthNow) && (accountModels === 0 || kindEnabled === 0)
+      // 空清单且健康度还说「有模型」或健康度本身还没到：继续等，不要落成「连接模型」。
+      if (!failed && catalogOptions.length === 0 && !confirmedEmpty && attempt < 30) {
+        attempt += 1
+        setLoading(true)
+        timer = setTimeout(() => { void run() }, 500)
+        return
       }
-    })()
+      setLoading(false)
+    }
+    void run()
+    const unsubscribe = subscribeCatalogCache(() => { applyPeek() })
 
     return () => {
       canceled = true
+      if (timer) clearTimeout(timer)
+      unsubscribe()
     }
   }, [kind, requiredMode, refreshSeq])
 
