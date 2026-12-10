@@ -145,3 +145,18 @@ it('reserves composer bounds only during opening fit and keeps manual fitView on
   const opening = flowMock.setViewport.mock.calls[1]![0] as { x: number; y: number; zoom: number }
   expect(manual.y).toBeGreaterThan(opening.y)
 })
+
+it('suppresses auto-pan while a marquee selection box is mounted or pane pointer is held down', () => {
+  const { tick, host, animate, source, dispose } = setupSelection()
+  const mutableHost = host as unknown as { querySelector?: (selector: string) => Element | null }
+  mutableHost.querySelector = (selector: string) => (selector === '.react-flow__selection' ? ({} as Element) : null)
+  try {
+    useGenerationCanvasStore.setState({ selectedNodeIds: [source.id] })
+    tick()
+    tick()
+    expect(animate).not.toHaveBeenCalled()
+  } finally {
+    delete mutableHost.querySelector
+    dispose()
+  }
+})

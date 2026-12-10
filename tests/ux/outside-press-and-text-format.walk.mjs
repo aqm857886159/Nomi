@@ -12,7 +12,7 @@ import path from 'node:path'
 import { launchNomiApp } from './_launchApp.mjs'
 import { clickOrFail, expect, expectAbsent, proveProbe, readComputedColorChannels } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { CANVAS_ZOOM_BAR, canvasViewOptionsButton, openCanvasViewOptions, openRailDrawer, railDrawer, switchWorkspace } from './_shell.mjs'
+import { CANVAS_ZOOM_BAR, canvasViewOptionsButton, canvasZoomStep, openCanvasViewOptions, openRailDrawer, railDrawer, switchWorkspace } from './_shell.mjs'
 import { findCanvasBlankPoint } from './_canvasHit.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
@@ -97,6 +97,12 @@ try {
   })
 
   // ── ② 画布文本节点的格式条 ─────────────────────────────────────────────────────
+  // 打开时适应视图将缩放封顶在 100%，用画布缩放钮放大到 >= 200% 再测「格式条恒定屏幕尺寸、不随画布放大」。
+  for (let i = 0; i < 8; i += 1) {
+    const z = await win.locator('.react-flow__viewport').first().evaluate((element) => new DOMMatrix(getComputedStyle(element).transform).a)
+    if (z >= 2) break
+    await canvasZoomStep(win, 'in', `放大画布以测 200%+ 格式条（${i + 1}）`)
+  }
   const noteEditor = note.locator('.ProseMirror').first()
   const noteToolbar = note.getByRole('toolbar').first()
   const noteButton = (key) => noteToolbar.getByRole('button', { name: label(key), exact: true })
