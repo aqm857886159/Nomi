@@ -8,16 +8,17 @@
 
 <p align="center">
   接你自己的中转站、API Key 或本地 ComfyUI，从剧本到成片一站做完，钱只付给你选的模型渠道。<br />
-  开源（AGPL-3.0）、本地优先，支持 macOS 和 Windows。
+  开源（AGPL-3.0-only）、本地优先，支持 macOS 和 Windows。
 </p>
 
 <p align="center">
   <a href="#下载"><b>下载</b></a> ·
+  <a href="#你能用它做什么">v0.25.0 核心能力</a> ·
+  <a href="#mcp-与开发者快速上手">MCP 与 CLI</a> ·
   <a href="https://nomiaqm.com/">官网</a> ·
   <a href="https://nomiaqm.com/features">全部功能</a> ·
   <a href="https://nomiaqm.com/models">模型库</a> ·
   <a href="https://nomiaqm.com/pricing">价格透明</a> ·
-  <a href="https://nomiaqm.com/faq">常见问题</a> ·
   <a href="https://nomiaqm.com/quickstart">快速上手</a> ·
   <a href="https://nomiaqm.com/docs">教程文档</a> ·
   <a href="https://github.com/aqm857886159/Nomi/releases">更新日志</a> ·
@@ -38,6 +39,7 @@
 
 <p align="center">
   <a href="https://github.com/aqm857886159/Nomi/releases/latest"><img src="https://img.shields.io/github/v/release/aqm857886159/Nomi?label=release&color=1a1816" alt="最新版本" /></a>
+  <a href="docs/release-notes/v0.25.0.md"><img src="https://img.shields.io/badge/v0.25.0-更新亮点-1a1816" alt="v0.25.0 更新亮点" /></a>
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-1a1816" alt="平台" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--only-1a1816" alt="许可证" /></a>
 </p>
@@ -48,27 +50,36 @@
   <a href="https://nomiaqm.com/en/?film=1#film">English 90s film</a> (<a href="https://nomiaqm.com/assets/video/nomi-promo-en.mp4">MP4</a>)
 </p>
 
+<p align="center">
+  <a href="https://nomiaqm.com/?film=1#film">
+    <img src="docs/assets/nomi-overview-zh.gif" alt="Nomi v0.25.0 动态总览：同模型公开价对照、发送键旁单镜预估花费、画布工作流与时间轴" width="100%" />
+  </a>
+  <br />
+  <sub><b>v0.25.0 一眼看懂</b> —— 点击观看 <a href="https://nomiaqm.com/?film=1#film">90 秒有声完整宣传片</a>，或 <a href="https://nomiaqm.com/assets/video/nomi-promo-zh.mp4">直接播放 MP4</a>。</sub>
+</p>
+
 ## 一览
 
-- **是什么：** 商业级桌面端 AI 视频画布。把故事拆成镜头，一镜一镜出关键帧和视频，排进可以继续剪的时间轴，导出 MP4。
-- **费用：** Nomi 本身免费：不用注册 Nomi 账号，不收订阅费。接你自己的 API Key（BYOK）或按量充值渠道（如内置 APIMart），发送前直接看这一镜的预估花费，钱只付给你接入的模型渠道。
-- **接入：** 内置 APIMart、Kie.ai、火山方舟、魔搭社区、RunningHub，也可以接任意 OpenAI 兼容接口 / 中转站，以及一键导入本机或云端 ComfyUI 工作流。
-- **Agent：** 画布内 Agent 对话编排 + 自带 MCP 服务，Claude Code、Codex、Cursor 可以直接驱动 Nomi。
-- **本地优先：** 一个项目就是你硬盘上的一个文件夹；Key 加密存放在你自己的电脑上。
-- **平台：** macOS（Apple 芯片和 Intel）和 Windows。
-- **许可证：** 自 2026-08-01 起为 AGPL-3.0-only。v0.18.1 及以前的版本按 Apache-2.0 发布，继续适用 Apache-2.0。
+- **是什么：** 商业级桌面端 AI 视频画布。把故事拆成镜头，在 3D 导演台摆好站位和运镜，一镜一镜出关键帧和视频，排进多轨时间轴导出 MP4。
+- **费用：** Nomi 本身免费 —— 不用注册 Nomi 账号，不收订阅费。接你自己的 API Key（BYOK）或按量充值渠道（如内置 APIMart），发送前直接看这一镜的预估花费，逐批确认后扣费（`spendConfirmGrant`），钱只付给你选的模型渠道。
+- **120+ 模型与自由路由：** 内置 125 个视频、图片和音频模型，覆盖 Seedance 2.5、可灵 3.0 / 4.0、Veo 3.1、Wan 3.0、MiniMax H3 / H3 Max、MAGI-2、HappyWan、Nano Banana 3 & 2、GPT Image 2.6、Seedream 5.0 / 5.5、Suno V6；支持 APIMart、Kie.ai、火山方舟、魔搭社区、RunningHub，任意 OpenAI 兼容接口 / 中转站，以及一键导入本机或云端 ComfyUI 工作流。
+- **Agent 与 MCP：** 画布内置 Agent 对话编排 + 本地 MCP 服务，让 Claude Code、Codex、Cursor、Claude Desktop、WorkBuddy 安全拆镜头、查项目与驱动生成，花钱与导出审批留在 Nomi 内确认。
+- **本地优先与隐私透明：** 不用注册 Nomi 账号；项目文件夹、提示词和加密存储的 API Key 均保存在本地磁盘。基础匿名故障与健康诊断会在应用内先告知再发送（按所在地区默认开启或默认关闭），可随时在 **设置 → 通用 → 隐私与诊断** 一键关闭 —— API Key、你的文件、图片和视频绝不采集。
+- **平台与许可证：** 支持 macOS（Apple 芯片和 Intel）和 Windows；自 2026-08-01 起采用 `AGPL-3.0-only`（v0.18.1 及以前版本继续适用 `Apache-2.0`）。
 - **重名说明：** 这里的 Nomi 是 AI 视频软件，和 nomi.ai 的 AI 陪伴聊天产品没有关系。
 - **官网全站导航：** [全部功能](https://nomiaqm.com/features) · [模型库](https://nomiaqm.com/models) · [提示词库](https://nomiaqm.com/prompts) · [技能库](https://nomiaqm.com/skills) · [价格透明](https://nomiaqm.com/pricing) · [常见问题](https://nomiaqm.com/faq) · [快速上手](https://nomiaqm.com/quickstart) · [教程文档](https://nomiaqm.com/docs) · [Release Notes](https://github.com/aqm857886159/Nomi/releases)（[v0.25.0 更新说明](docs/release-notes/v0.25.0.md) · [更新日志](CHANGELOG.md)）
 
 ## 下载
 
+最新桌面安装包发布在 [GitHub Releases](https://github.com/aqm857886159/Nomi/releases/latest) —— 查看 [v0.25.0 完整更新说明](docs/release-notes/v0.25.0.md)。
+
 | 系统 | 版本 | 下载 |
 |---|---|---|
-| macOS | Apple 芯片 | [Nomi-mac-arm64.dmg](https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg) |
-| macOS | Intel | [Nomi-mac-intel.dmg](https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg) |
+| macOS | Apple 芯片（`arm64`） | [Nomi-mac-arm64.dmg](https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg) |
+| macOS | Intel（`x64`） | [Nomi-mac-intel.dmg](https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg) |
 | Windows | Windows 10 / 11 x64 | [Nomi-windows-setup.exe](https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe) |
 
-🇨🇳 GitHub 打不开或下载慢：[夸克网盘镜像](https://pan.quark.cn/s/d3322c17e7b6)。最新版本以 [GitHub Releases](https://github.com/aqm857886159/Nomi/releases/latest) 和 [官网](https://nomiaqm.com/) 为准。
+> 🇨🇳 **国内下载与源码镜像：** [AtomGit 国内托管](https://atomgit.com/aqm857886159/Nomi) · [夸克网盘镜像](https://pan.quark.cn/s/d3322c17e7b6)。GitHub 打不开或下载慢时可优先使用上述国内通道；最新版本以 [GitHub Releases](https://github.com/aqm857886159/Nomi/releases/latest) 和 [官网](https://nomiaqm.com/) 为准。
 
 暂时没有 Linux、Windows arm64 和 macOS 通用版安装包。
 
@@ -103,7 +114,7 @@ xattr -dr com.apple.quarantine "/Applications/Nomi.app"
 
 > **说明：** APIMart 的链接带推荐码。你永远用自己的 Key、直接付钱给模型渠道；Nomi 不代理、不转售任何模型调用，每一家都能换成你自己的接口。
 
-更多：[快速上手](https://nomiaqm.com/quickstart) · [全部功能](https://nomiaqm.com/features) · [模型库](https://nomiaqm.com/models) · [提示词库](https://nomiaqm.com/prompts) · [技能库](https://nomiaqm.com/skills) · [价格透明](https://nomiaqm.com/pricing) · [常见问题](https://nomiaqm.com/faq) · [B 站视频教程](https://www.bilibili.com/video/BV1Lf8b6nEjf/) · [对话式接入模型](docs/guide/conversational-model-integration.md) · [用户指南](docs/user-guide.md) · [供应商](docs/provider-integration.md) · [CLI + MCP](docs/guide/capability-core-cli-mcp.md)
+更多：[快速上手](https://nomiaqm.com/quickstart) · [全部功能](https://nomiaqm.com/features) · [模型库](https://nomiaqm.com/models) · [提示词库](https://nomiaqm.com/prompts) · [技能库](https://nomiaqm.com/skills) · [价格透明](https://nomiaqm.com/pricing) · [常见问题](https://nomiaqm.com/faq) · [B 站视频教程](https://www.bilibili.com/video/BV1Lf8b6nEjf/) · [对话式接入模型](docs/guide/conversational-model-integration.md) · [用户指南](docs/user-guide.md) · [供应商](docs/provider-integration.md)
 
 ## 赞助商
 
@@ -122,55 +133,105 @@ xattr -dr com.apple.quarantine "/Applications/Nomi.app"
 
 ## 你能用它做什么
 
-### 把故事拆成镜头，一镜一行
+### 1. 无限生成画布与分镜表
 
 <img src="docs/assets/readme/zh/storyboard.webp" alt="分镜表：一镜一行，顶部是跨镜头要一致的参考条" width="100%" />
 
-分镜表一镜一行：画面描述、模型、时长画幅，再批量出图出视频。顶部「跨镜头要一致的」放角色、场景、道具的参考卡，锁定一张，用到它的每个镜头都引用它。
-
-### 画布和列表：同一份镜头，两种看法
+- **结构化分镜表：** 一镜一行写清画面描述、模型、时长和画幅，顶部「跨镜头要一致的」参考条锁定角色、场景和道具卡，用到它的每个镜头自动引用。
 
 <img src="docs/assets/readme/zh/canvas.webp" alt="生成画布上的六个镜头节点" width="100%" />
 
-画布上自由连线、派生、编组。同一个节点重做之后保留所有历史版本，随时翻回去、换主图。
+- **节点编组与多参考连线：** 在无限画布上自由连线、派生和编组，提示词里直接用 `@` 引用素材，同一节点重做保留全部历史版本，随时切回主图。
 
 <img src="docs/assets/readme/zh/list.webp" alt="列表视图：同一份镜头排成卡片，带「生成全部」" width="100%" />
 
-顶栏「生成」旁的图标一点就切到列表：同一份镜头换成总览，点开看大图，直接生成。
-
-### 说一句，Agent 替你干活，花钱由你定
-
-<img src="docs/assets/readme/zh/agent.webp" alt="Agent 权限菜单：请求批准和直接生成" width="100%" />
-
-Agent 读你的文稿和画布，拆镜头、排生成、排时间轴。两档权限：
-
-- **请求批准**（默认）。改文案、摆节点这类能撤销的直接做；要生成，或做撤销不了的事，先停下来等你确认。
-- **直接生成**。要生成就直接开跑，不用一次次确认；同一个镜头连续失败、或要做计划外的生成时会停下来问你，随时可以点停止。按文稿里的分镜方案出图，仍会每批问一次。撤销不了的操作仍然每次问。
-
-Agent 拿不准时会问你，或先摆出计划等你确认再动手。
-
-### 点之前，先看大概花多少
+- **画布与列表同源切换：** 顶栏「生成」旁的图标一键切到总览列表，点开看大图并直接在原地调参重出。
 
 <img src="docs/assets/readme/zh/price.webp" alt="发送键旁的预估胶囊和说明" width="100%" />
 
-发送键旁会显示这一镜的预估花费（可切换积分、人民币、美元显示）。金额是预估，按 APIMart 公开价估算，出完按 APIMart 实际扣费记。
+- **点之前看预估，先出样片再出高清：** 发送键旁实时显示支持 APIMart 模型的预估花费（可切积分、人民币、美元，经逐批 `spendConfirmGrant` 确认后才扣费）；视频菜单提供 **样片模式**（如 `Seedance 2.5` 样片模式），先花少量积分出 480p 样片看动作构图，满意后一键出 1080p 高清成片。
 
-### 接你已经在用的
+<img src="docs/assets/readme/zh/agent.webp" alt="Agent 权限菜单：请求批准和直接生成" width="100%" />
+
+- **花钱权限由你掌控：** Agent 读你的文稿和画布，拆镜头、排生成、排时间轴，提供两档权限：
+  - **请求批准**（默认）。改文案、摆节点这类能撤销的直接做；要生成，或做撤销不了的事，先停下来等你确认。
+  - **直接生成**。要生成就直接开跑，不用一次次确认；同一个镜头连续失败、或要做计划外的生成时会停下来问你，随时可以点停止。按文稿里的分镜方案出图，仍会每批问一次。撤销不了的操作仍然每次问。
+
+### 2. 120+ 视频、图片与音频模型（BYOK / 按量直付）
 
 <img src="docs/assets/readme/zh/comfyui.webp" alt="设置：本地 ComfyUI 与导入自定义工作流" width="100%" />
 
-- **APIMart**，内置：一把 Key 接通主流视频、图片和音乐模型。
-- **任意 OpenAI 兼容接口 / 中转站。** 新模型一出，点「**用 AI 帮我接入**」，让 Claude Code 或 Codex 去查地址、参数、模型 ID；Key 你在 Nomi 自己的页面里贴（助手看不到）；它真跑一次验证，通过了模型就出现在列表里。
-- **ComfyUI**，本机、局域网或云端，不需要 Key。粘贴 `workflow.json`（也支持导出的 `workflow_api.json`），Nomi 会和那台 ComfyUI 的 `/object_info` 对账，缺节点、缺模型当场报；需要你没装的自定义节点的工作流跑不起来。
+- **内置 125 个视频、图片与音频模型：** 覆盖 **Seedance 2.5**、**可灵 3.0 / 4.0**、**Veo 3.1**、**Wan 3.0**、**MiniMax H3 / H3 Max**、**MAGI-2**、**HappyWan**、**Nano Banana 3 & 2**、**GPT Image 2.6**、**Seedream 5.0 / 5.5**、**Suno V6**。
+- **任意渠道与自定义接口：** 内置 APIMart、Kie.ai、火山方舟、魔搭社区、RunningHub，以及任意 OpenAI 兼容接口 / 中转站；点「**用 AI 帮我接入**」，Claude Code 或 Codex 替你查文档和字段，你在 Nomi 页面贴 Key（助手看不到原文）。
+- **本机 / 云端 ComfyUI 工作流导入：** 无需 Key，直接粘贴 `workflow.json` 或 `workflow_api.json`，Nomi 会与那台 ComfyUI 的 `/object_info` 对账并当场报出缺失的节点或模型。
+- 逛逛官网 [模型库](https://nomiaqm.com/models) · [价格透明](https://nomiaqm.com/pricing) · [提示词库](https://nomiaqm.com/prompts)。
 
-### 还有
+### 3. 3D-BOX 导演台与图层分离
 
-- **样片模式：** 先花少量费用出 480p 样片看动作和构图（如 Seedance 2.5 样片模式），满意了一键出 1080p 高清版。
-- **图层分离：** 把生成好的图片拆成底图和独立透明图层，在画板里按层缩放、删改或继续手绘。
-- **@ 引用素材与 `/` 技能芯片：** 在提示词里 `@` 一张素材直接参照它生成；在 Agent 输入框行首敲 `/` 挂载技能与提示词预设。
-- **时间轴：** 生成好的图、视频、配乐和字幕一键排进时间轴，自动匹配画幅，导出 MP4。
-- **用你自己的 Agent：** 自带 MCP 服务，Claude Code、Codex、Cursor 都能直接驱动 Nomi，顺便用上你会员套餐里送的额度。见《[让你的 AI 帮你接入 Nomi](docs/integrate-with-your-agent.md)》。
-- **东西都是你的：** 一个项目就是你硬盘上的一个文件夹：画布、分镜、时间轴、每一个生成的文件、导出的成片都在里面。不用注册。数据反馈在应用里先告知，再发送任何东西。按所在地区默认开或默认关，随时能在「设置 → 隐私与诊断」关掉。不收 Key、你的文件、图片和视频。
+- **3D-BOX 导演台（`director` 节点）：** 在 3D 视口中摆好角色、道具、灯光与机位，用关键帧 / 逐点路径编排运镜轨迹并查看实测景别与运镜结果，一键生成 3D-BOX 预演图/预演视频挂给镜头节点作构图或运镜参考（`create_staging_reference` / `create_camera_move`）。
+- **图层分离：** 在已出图节点选择「改图 ▾ → 图层分离」（支持 `Seedream 5.5` 图层分离），把画面拆成底图与独立透明图层，打开画板即可按层缩放、删改或手绘，完成后存成新一版。
+
+### 4. 真实多轨时间轴与 MP4 导出
+
+- **多轨编排：** 生成好的图片、视频、配乐和字幕一键排入时间轴（图片轨、视频轨、音频轨、文字轨），保留历史版本不裂链。
+- **音频波形与自动画幅：** 支持 ±10 秒峰值波形快进退与点按字幕句跳播；向空时间轴拖入首个竖屏视频或方图时自动匹配 `9:16` / `1:1` 画幅，并在预览后直接导出本地 MP4 至项目 `exports/` 目录。
+
+### 5. MCP 与 Agent 编排
+
+- **内置 Agent 与 `/` 技能芯片：** 在 Agent 输入框行首敲 `/` 挂载技能与提示词预设；自动审片遇到模型不支持看图或抽帧失败时如实标出「未校验」和原因，不假冒「全部通过」。
+- **外部 MCP 服务：** 支持 **Claude Code**、**Codex**、**Cursor**、**Claude Desktop**、**WorkBuddy** 经本地 MCP 建项目、改剧本/分镜/画布、查媒体与发起草稿；预算合同、逐镜付费提交与最终导出始终回到 Nomi 由你确认。
+
+## Nomi 与云端订阅制平台对比
+
+*结构化特性对照（更新于 `2026-12-10`）。*
+
+| 对比维度 | Nomi（本地桌面端） | 云端订阅制 AI 视频平台 |
+|---|---|---|
+| **计费方式** | 桌面软件本身免费（`$0` 订阅费），接自己 Key（BYOK）或渠道按量直付；发送前可看约价 | 月度订阅套餐，并常叠加平台点数加价 |
+| **项目与文件归属** | 本机硬盘上的普通文件夹（文稿、分镜、画布、素材、导出成片全在本地） | 绑定云端账号与平台在线工作区 |
+| **模型与管线自由度** | 125+ 内置模型 + 任意 OpenAI 兼容中转 + 本机/云端 ComfyUI 工作流导入 | 仅限平台内置选定的模型 |
+| **外部 AI 助手控制（MCP）** | 原生本地 MCP 服务，支持 Claude Code / Codex / Cursor / Claude Desktop / WorkBuddy | 封闭网页界面 |
+| **时间轴与 MP4 导出** | 内置多轨时间轴（视频、图片、音频峰值波形、字幕）与本地 MP4 导出 | 视会员档位存在时长、水印或清晰度限制 |
+| **开源协议** | 全部源代码开源（`AGPL-3.0-only`） | 闭源商业 SaaS |
+
+*调用外部云端模型 API 仍需遵循你所接服务商的按量计费；Nomi 软件自身不收订阅费、不抽成。*
+
+## MCP 与开发者快速上手
+
+在 Nomi 内一键接入常用 AI 编程助手：**设置 → 自动化与权限 → 外部 AI 助手（MCP 协议）→ 管理连接**，支持 **Claude Code**、**Codex**、**Cursor**、**Claude Desktop**、**WorkBuddy**（仅合并 `nomi` 条目、保留已有服务并自动备份为 `.nomi-backup`）。
+
+```bash
+# 1. 在 Nomi「设置 → 自动化与权限 → 外部 AI 助手（MCP 协议）」一键接入对应客户端，
+#    重启 Claude Code 后验证真实握手：
+claude mcp list
+
+# 2. 源码运行下也可用内置 CLI 快速读取或单次生成：
+node scripts/nomi.mjs status
+node scripts/nomi.mjs models
+node scripts/nomi.mjs projects
+node scripts/nomi.mjs canvas read <projectId>
+```
+
+其他 MCP 客户端（如 Cline、Windsurf）可在同一页面底部的「**通用 MCP 客户端配置**」拿到本机可运行的配置结构：
+
+```json
+{
+  "mcpServers": {
+    "nomi": {
+      "command": "<Nomi Helper 路径>",
+      "args": ["<mcpNodeLauncher.js 路径>"],
+      "env": {
+        "ELECTRON_RUN_AS_NODE": "1",
+        "NOMI_MCP_STDIO": "1"
+      }
+    }
+  }
+}
+```
+
+> **请从 Nomi 内直接一键接入或复制配置，不要照例手抄：** Nomi 会为支持的宿主生成绑定本机与客户端身份的 `NOMI_MCP_CLIENT` / `NOMI_MCP_CLIENT_PROOF` 签名凭据，助手无法触碰你的 API Key。
+
+更多参考：[快速上手](https://nomiaqm.com/quickstart) · [技能库](https://nomiaqm.com/skills) · [教程文档](https://nomiaqm.com/docs) · [接入外部助手文档](https://nomiaqm.com/docs/mcp/connect-clients) · [模型库](https://nomiaqm.com/models) · [CLI + MCP 完整参考](docs/guide/capability-core-cli-mcp.md) · [让你的 AI 帮你接入 Nomi](docs/integrate-with-your-agent.md)。
 
 ## APIMart 上的价格
 

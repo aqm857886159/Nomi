@@ -7,17 +7,18 @@
 <h1 align="center">Nomi — Pro-grade AI video canvas. No subscription.</h1>
 
 <p align="center">
-  Connect your own relay, API key or local ComfyUI. Script to final cut in one place; you pay only the model channel you choose.<br />
-  Open source (AGPL-3.0), local-first, for macOS and Windows.
+  Connect your own relay, API key, or local ComfyUI. Go from script to final cut in one place and pay only the model channel you choose.<br />
+  Open source (AGPL-3.0-only), local-first, for macOS and Windows.
 </p>
 
 <p align="center">
   <a href="#download"><b>Download</b></a> ·
+  <a href="#what-you-can-do">What's in v0.25.0</a> ·
+  <a href="#mcp-and-developer-quickstart">MCP &amp; CLI</a> ·
   <a href="https://nomiaqm.com/en/">Website</a> ·
   <a href="https://nomiaqm.com/en/features">Features</a> ·
   <a href="https://nomiaqm.com/en/models">Models</a> ·
   <a href="https://nomiaqm.com/en/pricing">Pricing</a> ·
-  <a href="https://nomiaqm.com/en/faq">FAQ</a> ·
   <a href="https://nomiaqm.com/en/quickstart">Quick start</a> ·
   <a href="https://nomiaqm.com/en/docs">Docs</a> ·
   <a href="https://github.com/aqm857886159/Nomi/releases">Release Notes</a> ·
@@ -36,6 +37,7 @@
 
 <p align="center">
   <a href="https://github.com/aqm857886159/Nomi/releases/latest"><img src="https://img.shields.io/github/v/release/aqm857886159/Nomi?label=release&color=1a1816" alt="Latest release" /></a>
+  <a href="docs/release-notes/v0.25.0.md"><img src="https://img.shields.io/badge/highlight-v0.25.0-1a1816" alt="v0.25.0 highlights" /></a>
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-1a1816" alt="Platform" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--only-1a1816" alt="License" /></a>
 </p>
@@ -46,24 +48,33 @@
   <a href="https://nomiaqm.com/?film=1#film">中文版宣传片</a> (<a href="https://nomiaqm.com/assets/video/nomi-promo-zh.mp4">MP4</a>)
 </p>
 
+<p align="center">
+  <a href="https://nomiaqm.com/en/?film=1#film">
+    <img src="docs/assets/nomi-overview-en.gif" alt="Nomi v0.25.0 animated overview: model pricing comparison, per-shot cost preview beside Send, canvas workflow, and timeline" width="100%" />
+  </a>
+  <br />
+  <sub><b>v0.25.0 at a glance</b> — Click to watch the <a href="https://nomiaqm.com/en/?film=1#film">90s full film with sound</a> or stream the <a href="https://nomiaqm.com/assets/video/nomi-promo-en.mp4">direct MP4</a>.</sub>
+</p>
+
 ## At a glance
 
-- **What it is:** a pro-grade desktop AI video canvas. Split a story into shots, generate keyframes and video per shot, arrange them on a real timeline, and export MP4.
-- **Price:** Nomi itself is free: no Nomi account and no subscription fee. Connect your own API key (BYOK) or pay-as-you-go account (such as built-in APIMart), preview an estimated cost before clicking Generate, and pay only the model channel you choose.
-- **Connect:** built-in APIMart, Kie.ai, Volcano Engine, ModelScope, RunningHub, any OpenAI-compatible endpoint or relay, and one-click local or cloud ComfyUI workflow import.
-- **Agents:** built-in Agent orchestration in the canvas plus an MCP server that lets Claude Code, Codex, or Cursor drive Nomi.
-- **Local-first:** a project is a plain folder on your disk; keys are stored encrypted on your machine.
-- **Platforms:** macOS (Apple Silicon and Intel) and Windows.
-- **License:** AGPL-3.0-only since 2026-08-01. Releases up to v0.18.1 were published under Apache-2.0 and keep that license.
+- **What it is:** a pro-grade desktop AI video canvas. Split a story into shots, stage 3D camera moves, generate keyframes and video per shot, arrange clips on a multi-track timeline, and export MP4.
+- **Price:** Nomi itself is free — no Nomi account and no subscription fee. Connect your own API key (BYOK) or pay-as-you-go account (such as built-in APIMart), preview an estimated cost *before* spending (`spendConfirmGrant`), and pay only the model channel you choose.
+- **120+ models & custom routing:** 125 built-in models including Seedance 2.5, Kling 3.0 / 4.0, Veo 3.1, Wan 3.0, MiniMax H3 / H3 Max, MAGI-2, HappyWan, Nano Banana 3 & 2, GPT Image 2.6, Seedream 5.0 / 5.5, and Suno V6 — via built-in APIMart, Kie.ai, Volcano Engine, ModelScope, RunningHub, any OpenAI-compatible relay, and local or cloud ComfyUI workflow import.
+- **Agents & MCP:** built-in canvas Agent orchestration plus a local MCP server so Claude Code, Codex, Cursor, Claude Desktop, and WorkBuddy can script shots, inspect projects, and drive workflows safely with per-batch approval.
+- **Local-first & transparent diagnostics:** No Nomi account required; projects, prompts, and encrypted API keys stay local on disk. Basic anonymous crash and health diagnostics are announced in the app before anything is sent (depending on your region they start on or opt-in) and can be turned off any time in **Settings → General → Privacy & diagnostics**. API keys, your files, images, and videos are never collected.
+- **Platforms & license:** macOS (Apple Silicon and Intel) and Windows; `AGPL-3.0-only` since 2026-08-01 (releases up to v0.18.1 keep `Apache-2.0`).
 - **Name:** this Nomi is an AI video app. It is unrelated to the Nomi AI companion chatbot at nomi.ai.
 - **Explore nomiaqm.com:** [Features](https://nomiaqm.com/en/features) · [Models](https://nomiaqm.com/en/models) · [Prompts](https://nomiaqm.com/en/prompts) · [Skills](https://nomiaqm.com/en/skills) · [Pricing](https://nomiaqm.com/en/pricing) · [FAQ](https://nomiaqm.com/en/faq) · [Quick start](https://nomiaqm.com/en/quickstart) · [Docs](https://nomiaqm.com/en/docs) · [Release Notes](https://github.com/aqm857886159/Nomi/releases) ([v0.25.0](docs/release-notes/v0.25.0.md) · [Changelog](CHANGELOG.md))
 
 ## Download
 
+Latest builds are published on [GitHub Releases](https://github.com/aqm857886159/Nomi/releases/latest) — see the [v0.25.0 release notes](docs/release-notes/v0.25.0.md) for everything shipped in this milestone.
+
 | System | Build | Download |
 |---|---|---|
-| macOS | Apple Silicon | [Nomi-mac-arm64.dmg](https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg) |
-| macOS | Intel | [Nomi-mac-intel.dmg](https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg) |
+| macOS | Apple Silicon (`arm64`) | [Nomi-mac-arm64.dmg](https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg) |
+| macOS | Intel (`x64`) | [Nomi-mac-intel.dmg](https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg) |
 | Windows | Windows 10 / 11 x64 | [Nomi-windows-setup.exe](https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe) |
 
 Supported release targets are macOS arm64/x64 and Windows x64. Linux, Windows arm64, and macOS universal installers are not currently published.
@@ -93,13 +104,13 @@ The installer has no Authenticode signature. In the SmartScreen prompt, choose *
 
 ## Quick start
 
-1. **Connect a model.** Pick the built-in APIMart and paste one key, or add your own relay, OpenAI-compatible endpoint, or local or cloud ComfyUI. Rather not do it yourself? Hand [Let your AI connect Nomi](docs/integrate-with-your-agent-en.md) to Claude Code or Codex.
-2. **Say what you want to make.** Type it into the agent panel, or start from a story in the storyboard.
-3. **Direct and export.** Keep the takes you like, arrange the timeline, export MP4.
+1. **Connect a model.** Pick built-in APIMart and paste one key, or add your own relay, OpenAI-compatible endpoint, or local or cloud ComfyUI. Rather not wire it yourself? Hand [Let your AI connect Nomi](docs/integrate-with-your-agent-en.md) to Claude Code or Codex.
+2. **Say what you want to make.** Type it into the Agent panel, or start from a story in the storyboard table.
+3. **Direct, arrange, and export.** Keep the takes you like, sequence them on the timeline, and export MP4.
 
 > **Disclosure:** the APIMart link carries a referral code. You always pay providers directly with your own key. Nomi never proxies or resells inference, and every provider can be swapped for your own endpoint.
 
-More: [quick start](https://nomiaqm.com/en/quickstart) · [features](https://nomiaqm.com/en/features) · [models](https://nomiaqm.com/en/models) · [prompts](https://nomiaqm.com/en/prompts) · [skills](https://nomiaqm.com/en/skills) · [pricing](https://nomiaqm.com/en/pricing) · [FAQ](https://nomiaqm.com/en/faq) · [connect your first model (English)](docs/guide/model-connection-en.md) · [user guide](docs/user-guide.md) · [providers](docs/provider-integration.md) · [CLI + MCP](docs/guide/capability-core-cli-mcp.md)
+More: [Quick start](https://nomiaqm.com/en/quickstart) · [Features](https://nomiaqm.com/en/features) · [Models](https://nomiaqm.com/en/models) · [Prompts](https://nomiaqm.com/en/prompts) · [Skills](https://nomiaqm.com/en/skills) · [Pricing](https://nomiaqm.com/en/pricing) · [FAQ](https://nomiaqm.com/en/faq) · [Connect your first model](docs/guide/model-connection-en.md) · [User guide](docs/user-guide.md) · [Providers](docs/provider-integration.md)
 
 ## Sponsors
 
@@ -118,55 +129,105 @@ Sponsors help keep Nomi free and open source. Sponsorship never buys default pla
 
 ## What you can do
 
-### Split the story into shots, one row per shot
+### 1. Infinite Storyboard & Generation Canvas
 
 <img src="docs/assets/readme/en/storyboard.webp" alt="The storyboard table: one row per shot with prompt, model, duration and a reference strip on top" width="100%" />
 
-The storyboard table puts each shot on one row: description, model, duration and aspect, then generate them in a batch. The strip on top, "Keep consistent across shots", holds character, scene and prop reference cards; lock one and every shot that uses it refers to it.
-
-### Canvas and list: one set of shots, two ways to look
+- **Structured storyboard table:** one row per shot with prompt, model, duration, aspect ratio, and a top consistency strip ("Keep consistent across shots") for locking character, scene, and prop reference cards across every shot.
 
 <img src="docs/assets/readme/en/canvas.webp" alt="The generation canvas with six shot nodes" width="100%" />
 
-Wire, branch and group nodes freely on the canvas. A node keeps every earlier version when you regenerate it, so you can flip back and swap the main one.
+- **Frame grouping & multi-reference linking:** wire, branch, and group shot nodes freely on the infinite canvas, mention project assets inline with `@`, and keep every generated take in a node's version history.
 
 <img src="docs/assets/readme/en/list.webp" alt="The list view: the same shots as cards, with Generate all" width="100%" />
 
-The icon beside "Generate" in the top bar switches to a list: the same shots as an overview, open one for the large image and generate right there.
-
-### Ask the agent, and decide when money is spent
-
-<img src="docs/assets/readme/en/agent.webp" alt="The agent permission menu: Ask first and Auto-run" width="100%" />
-
-The agent reads your script and canvas, splits shots, arranges generations and the timeline. Two modes:
-
-- **Ask first** (default). Undoable edits like rewriting text or placing nodes happen directly. Anything that generates, or cannot be undone, waits for your confirmation first.
-- **Auto-run**. Generation starts right away, with no confirmation each time. If one shot keeps failing, or a generation falls outside the plan, it stops and asks you. You can press Stop at any time. Generating from a storyboard plan in your document still asks once per batch. In this mode, irreversible actions are still confirmed every time.
-
-When the agent is unsure it asks you, or shows a plan to confirm before it acts.
-
-### See the estimate before you generate
+- **Canvas and list views stay in sync:** toggle between spatial wiring on the canvas and a card overview with one click beside **Generate**.
 
 <img src="docs/assets/readme/en/price.webp" alt="The estimate chip and tooltip next to the send button" width="100%" />
 
-The send button shows an estimated cost for the shot you are about to generate (with a unit toggle for credits, CNY, or USD where available). Amounts are estimates, calculated at the APIMart public rate; they are recorded at the actual APIMart charge once the job is done.
+- **Cost preview *before* spending & Sample Mode:** the send button displays a pre-run estimate for supported APIMart models (toggle credits, CNY, or USD; backed by per-batch `spendConfirmGrant` confirmation so nothing spends silently), and **Sample Mode** (such as `Seedance 2.5` Sample mode) lets you test a low-cost 480p draft before upgrading to 1080p HD in one click.
 
-### Connect what you already use
+<img src="docs/assets/readme/en/agent.webp" alt="The agent permission menu: Ask first and Auto-run" width="100%" />
+
+- **Explicit spending permissions:** choose how the built-in Agent spends money:
+  - **Ask first** (default). Undoable edits like rewriting text or placing nodes happen directly. Anything that generates, or cannot be undone, waits for your confirmation first.
+  - **Auto-run**. Generation starts right away, with no confirmation each time. If one shot keeps failing, or a generation falls outside the plan, it stops and asks you. You can press Stop at any time. Generating from a storyboard plan in your document still asks once per batch. In this mode, irreversible actions are still confirmed every time.
+
+### 2. 120+ Video, Image & Audio Models via BYOK / Pay-As-You-Go
 
 <img src="docs/assets/readme/en/comfyui.webp" alt="Settings: local or cloud ComfyUI with Import custom workflow" width="100%" />
 
-- **APIMart**, built in: one key for mainstream video, image and audio models.
-- **Any OpenAI-compatible endpoint or relay.** New model today? Click **Let AI connect it for me** and Claude Code or Codex looks up the endpoint, parameters and model IDs; you paste the key on Nomi's own page (the assistant never sees it); one real test runs, and the model is listed once it works.
-- **ComfyUI**, local, LAN or cloud, no key. Paste a `workflow.json` (or an exported `workflow_api.json`); Nomi checks it against that machine's `/object_info` and reports missing nodes or models on the spot. Workflows that need custom nodes you have not installed will not run.
+- **125 built-in models across video, image & audio:** including **Seedance 2.5**, **Kling 3.0 / 4.0**, **Veo 3.1**, **Wan 3.0**, **MiniMax H3 / H3 Max**, **MAGI-2**, **HappyWan**, **Nano Banana 3 & 2**, **GPT Image 2.6**, **Seedream 5.0 / 5.5**, and **Suno V6**.
+- **Any channel or custom endpoint:** built-in APIMart, Kie.ai, Volcano Engine, ModelScope, and RunningHub, plus any OpenAI-compatible relay — click **Let AI connect it for me** and Claude Code or Codex looks up the endpoint and parameter contract while you paste your key inside Nomi's own window.
+- **Local or cloud ComfyUI workflow import:** paste a standard `workflow.json` or exported `workflow_api.json` with zero key; Nomi reconciles nodes and checkpoints against that host's `/object_info` before running.
+- Explore the full [Models catalog](https://nomiaqm.com/en/models), [Transparent pricing](https://nomiaqm.com/en/pricing), and [Prompts library](https://nomiaqm.com/en/prompts).
 
-### And more
+### 3. 3D-BOX Director & Layer Split
 
-- **Sample mode:** render a lower-cost 480p sample first (such as Seedance 2.5 Sample mode), and upgrade to 1080p HD in one click once you like the motion and framing.
-- **Layer split:** split a generated image into a base image and transparent layers to move, scale, delete, or paint on the whiteboard.
-- **@ a reference & `/` presets:** mention an asset with `@` in a prompt (or type `/` in the Agent input for skills and prompt presets) so the generation refers to it directly.
-- **Timeline:** send generated images, clips, audio, and captions to the timeline in one click, edit, and export MP4.
-- **Bring your own agent:** an MCP server lets Claude Code, Codex or Cursor drive Nomi, reusing the credits that come with your agent subscription. See [Let your AI connect Nomi](docs/integrate-with-your-agent-en.md).
-- **Yours:** a project is a plain folder on your disk: canvas, storyboard, timeline, every generated file, and the exported film. No account. Data feedback is announced in the app before anything is sent. Depending on your region it starts on or off, and you can turn it off any time in Settings → Privacy & diagnostics. API keys, your files, images and videos are never collected.
+- **3D-BOX Director (`director` node):** stage characters, props, lights, and cameras inside a 3D viewport with keyframe/waypoint camera motion paths, measured shot sizes and moves, and 3D-BOX previz outputs attached directly as staging or motion references (`create_staging_reference` / `create_camera_move`).
+- **Layer Split:** decompose a finished image (`Seedream 5.5` layer split) into a base layer and separate transparent layers, then move, corner-scale, delete, or paint individual layers on the built-in whiteboard.
+
+### 4. Real Multi-Track Timeline & MP4 Export
+
+- **Multi-track editing:** push approved frames, video clips, audio, and captions to the timeline in one click (`image`, `video`, `audio`, and caption tracks).
+- **Audio waveform & auto-aspect:** scrub with ±10s skips, click subtitle lines to seek on the peak waveform, let the first added vertical or square clip auto-match `9:16` / `1:1` framing, and export local MP4 straight into your project's `exports/` directory.
+
+### 5. MCP & Agent Orchestration
+
+- **Built-in Agent + slash chips:** type `/` in the Agent input to attach skills and prompt presets, and get honest `Not checked` shot verification notices whenever frame checks cannot run instead of silent false passes.
+- **External MCP server:** let **Claude Code**, **Codex**, **Cursor**, **Claude Desktop**, or **WorkBuddy** create projects, edit scripts/storyboards/canvases, inspect media, and run workflows while budget approval, per-shot spend confirmation, and final export remain gated inside Nomi.
+
+## Nomi vs. Cloud Subscription Platforms
+
+*Structural comparison snapshot as of `2026-12-10`.*
+
+| Dimension | Nomi (Local Desktop) | Cloud Subscription AI Video Platforms |
+|---|---|---|
+| **Pricing Model** | Free desktop app (`$0` subscription) + BYOK or direct channel pay-as-you-go; pre-run cost preview before sending | Monthly platform subscription and/or platform credit markup |
+| **Project Storage** | Plain local folder on your disk (scripts, storyboard, canvas, media, exports) | Cloud account & platform workspace lock-in |
+| **Model & Pipeline Choice** | 125+ built-in models + OpenAI-compatible relays + local/cloud ComfyUI workflow import | Platform-selected models only |
+| **External Agent Control (MCP)** | Native MCP server for Claude Code, Codex, Cursor, Claude Desktop & WorkBuddy | Closed web UI |
+| **Timeline & MP4 Export** | Built-in multi-track timeline (video, image, audio waveform, captions) & local MP4 export | Varies by plan (duration caps, watermarks, or resolution gates) |
+| **Source & License** | Open source (`AGPL-3.0-only`) | Proprietary closed-source SaaS |
+
+*Cloud inference called through your API key still bills through the provider you configure; Nomi itself charges no subscription or per-generation fee.*
+
+## MCP and Developer Quickstart
+
+Connect external AI coding assistants in one click inside Nomi: **Settings → Automation & permissions → External AI assistants (MCP protocol) → Manage connections** (supports **Claude Code**, **Codex**, **Cursor**, **Claude Desktop**, and **WorkBuddy**, automatically backing up existing configs to `.nomi-backup` and preserving other MCP servers).
+
+```bash
+# 1. Connect in Nomi Settings → Automation & permissions → External AI assistants (MCP protocol),
+#    restart Claude Code, then verify the live MCP handshake:
+claude mcp list
+
+# 2. Optional bare-Node CLI from a source checkout (read + generate):
+node scripts/nomi.mjs status
+node scripts/nomi.mjs models
+node scripts/nomi.mjs projects
+node scripts/nomi.mjs canvas read <projectId>
+```
+
+For other MCP hosts (such as Cline or Windsurf), open **Generic MCP client setup** on the same screen to copy your machine's exact configuration shape:
+
+```json
+{
+  "mcpServers": {
+    "nomi": {
+      "command": "<Nomi Helper path>",
+      "args": ["<mcpNodeLauncher.js path>"],
+      "env": {
+        "ELECTRON_RUN_AS_NODE": "1",
+        "NOMI_MCP_STDIO": "1"
+      }
+    }
+  }
+}
+```
+
+> **Always copy from Nomi rather than typing this snippet manually:** Nomi generates machine-signed `NOMI_MCP_CLIENT` / `NOMI_MCP_CLIENT_PROOF` entries per supported host so trusted assistants can run safely without exposing your API keys.
+
+See [Quick start](https://nomiaqm.com/en/quickstart) · [Skills](https://nomiaqm.com/en/skills) · [Docs](https://nomiaqm.com/en/docs) · [Connect MCP clients](https://nomiaqm.com/en/docs/mcp/connect-clients) · [Models](https://nomiaqm.com/en/models) · [CLI + MCP guide](docs/guide/capability-core-cli-mcp.md) · [Let your AI connect Nomi](docs/integrate-with-your-agent-en.md).
 
 ## Prices on APIMart
 
