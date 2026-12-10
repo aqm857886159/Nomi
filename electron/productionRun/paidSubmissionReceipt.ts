@@ -1,3 +1,4 @@
+import { GeneratedMediaValidationError } from "../assets/generatedMediaDecode";
 import { profileAcceptanceIdentity } from "../tasks/responseParsing";
 import { expectedMediaKind, readTaskResponse } from "../tasks/taskResultReading";
 import { RETRIEVAL_UNAVAILABLE_MESSAGE } from "../shared/nomiErrorCodes";
@@ -89,6 +90,11 @@ export function vendorForReceipt(receipt: PaidSubmissionReceipt, live?: Vendor):
   };
 }
 
+/**
+ * 在 `localizeTaskAsset` 落地前提前持久化首次受理回执（防崩溃 / 暂时性下载中断后重启重复下单）。
+ * 同步响应没有远端任务号时 `remoteTaskId` 记为 `null`；若随后的本机媒体校验确定性失败（`GeneratedMediaValidationError`），
+ * `submissionOutbox` 与 `recoverAcceptedTask` 仍会据此立即结案为 `result_landing_failed`，不吞错也不死循环轮询。
+ */
 export function checkpointProfileCreate(input: {
   captureCreate?: { modeId?: string };
   response: unknown;
@@ -133,4 +139,16 @@ export function checkpointAudioResponse(input: {
   if (!receiptWriter.getStore()) return;
   const { bytes, ...identity } = input;
   checkpointPaidResponse({ ...identity, source: "audio", remoteTaskId: null, rawAcceptance: bytes.toString("base64") });
+}
+
+/**
+ * 这次落地失败是不是**确定性媒体校验失败**（字节损坏读不出 `output-unreadable` 或产出类型不符 `task_kind_mismatch`）：
+ * 同一份已收到的响应再重放或轮询一万次都会在同一个校验关口失败，不能因为已有受理收据就当成可恢复的「排队中」继续轮询。
+ * 区分于暂时的下载中断 / 网络抖动：后者返回 null，仍保留已保存的受理收据供恢复取回、绝不重下付费单。
+ */
+export function deterministicMediaLandingFailure(error: unknown): GeneratedMediaValidationError | null {
+  if (error instanceof GeneratedMediaValidationError) return error;
+  const cause = error && typeof error === "object" ? (error as { cause?: unknown }).cause : undefined;
+  if (cause instanceof GeneratedMediaValidationError) return cause;
+  return null;
 }

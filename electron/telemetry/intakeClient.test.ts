@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { handOffToNetwork, observeSubmissionHandoffs } from '../outboundDispatchEvidence'
 import { intakeConfigPath, intakeConfigured, intakeEndpoint, IntakeHttpError, intakeTimeoutMs, intakeToken, postIntake, resetIntakeConfigCache } from './intakeClient'
 
 const ORIGINAL = { endpoint: process.env.NOMI_INTAKE_ENDPOINT, token: process.env.NOMI_INTAKE_TOKEN }
@@ -113,6 +114,47 @@ describe('postIntake', () => {
     }))
     await expect(postIntake('/v1/events', {}, { fetch: fetch as never, endpoint: 'https://intake.example', token: 'tok', timeoutMs: 1 }))
       .rejects.toThrow(/abort/i)
+  })
+
+  it('在 observeSubmissionHandoffs 内触发上报时，不污染付费派发账本（connect_failed 仍判为 notDispatched）', async () => {
+    const connectRefused = () =>
+      Object.assign(new TypeError('fetch failed'), {
+        cause: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:9'), { code: 'ECONNREFUSED', syscall: 'connect' }),
+      })
+    const ledgerBackedFetch = (input: Parameters<typeof fetch>[0], init?: RequestInit) =>
+      handOffToNetwork(input, init, async () => new Response(JSON.stringify({ ok: true, accepted: 1 }), { status: 200 }))
+
+    const observed = await observeSubmissionHandoffs('app-fetch', async () => {
+      await postIntake('/v1/events', { events: [{ eventName: 'task.settled' }] }, {
+        fetch: ledgerBackedFetch as never,
+        endpoint: 'https://intake.example',
+        token: 'tok',
+      })
+      await postIntake('/v1/feedback', { summary: 'test' }, {
+        fetch: ledgerBackedFetch as never,
+        endpoint: 'https://intake.example',
+        token: 'tok',
+      })
+      await handOffToNetwork('https://provider.example/v1/images/generations', { method: 'POST', body: '{}' }, async () => {
+        throw connectRefused()
+      })
+    })
+    expect(observed).toMatchObject({ ok: false, notDispatched: 'connect_failed' })
+
+    // 护栏：真正写出去后才断的付费请求仍判为 unknown（notDispatched: null），不能被 outsidePaidDispatch 削弱防重扣。
+    const afterWriteReset = await observeSubmissionHandoffs('app-fetch', async () => {
+      await postIntake('/v1/events', { events: [] }, {
+        fetch: ledgerBackedFetch as never,
+        endpoint: 'https://intake.example',
+        token: 'tok',
+      })
+      await handOffToNetwork('https://provider.example/v1/images/generations', { method: 'POST', body: '{}' }, async () => {
+        throw Object.assign(new TypeError('fetch failed'), {
+          cause: Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET', syscall: 'read' }),
+        })
+      })
+    })
+    expect(afterWriteReset).toMatchObject({ ok: false, notDispatched: null })
   })
 })
 
