@@ -35,7 +35,7 @@
     "start:low-memory": "node ./scripts/start-low-memory.mjs",
     "preview": "vite preview",
     "test": "python3 scripts/with-gates-lock.py --command \"node ./scripts/vitest-fair-share.mjs && pnpm run test:node-suites && pnpm run test:parity-matrix\"",
-    "test:parity-matrix": "vitest run electron/parity/paramsKeysByMode.matrix.test.ts electron/parity/officialWire.matrix.test.ts",
+    "test:parity-matrix": "vitest run electron/parity/paramsKeysByMode.matrix.test.ts electron/parity/officialWire.matrix.test.ts electron/capabilityCore/modelOnboarding/tryModelIntent.matrix.test.ts",
     "test:unit:shard": "python3 scripts/with-gates-lock.py -- node ./scripts/vitest-fair-share.mjs",
     "test:node-suites": "pnpm run test:agent-worktree-janitor && pnpm run test:agent-runtime && pnpm run test:stats && pnpm run test:mcp-legacy-entry && pnpm run test:eng-system && pnpm run test:intake-radar",
     "check:vitest-fair-share": "node --test ./scripts/vitest-fair-share.node-test.mjs",
