@@ -21,7 +21,7 @@
 - [Suno V6](https://nomiaqm.com/models/suno-v6): Vocal songs and instrumental underscoring dropped straight onto Nomi's timeline ([en](https://nomiaqm.com/en/models/suno-v6)).
 
 ## Libraries & Source
-- [Model Catalog (120 models indexed)](https://nomiaqm.com/models)
+- [Model Catalog (125 models indexed)](https://nomiaqm.com/models)
 - [Prompt Library](https://nomiaqm.com/prompts)
 - [Agent Skills (SKILL.md)](https://nomiaqm.com/skills)
 - [Full Markdown Reference (llms-full.txt)](https://nomiaqm.com/llms-full.txt)
