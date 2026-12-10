@@ -1,0 +1,56 @@
+{
+  "run": "PR0 付费结果终态快照找回（#1712）· #1844 修复后重跑",
+  "date": "2026-12-11",
+  "commit": "1572c0102",
+  "script": "tests/ux/run-retrieval-recovery-real.paid.mjs",
+  "env": "NOMI_SPEND_OK=1（Mac 协调，专用工作树 worktrees/pr0-paid-rerun）",
+  "rehearsalFirst": "run-retrieval-recovery-real.rehearsal.walk.mjs 中文、英文两轨均 exit 0（同一提交、同一构建）",
+  "result": "passed",
+  "paidVerdict": {
+    "status": "passed",
+    "passed": true,
+    "verdict": "通过",
+    "reason": "通过",
+    "upstreamErrorKind": null,
+    "request": null,
+    "scriptError": null
+  },
+  "seededModels": [
+    "apimart/gpt-image-2"
+  ],
+  "disabledUnauthorizedModels": 179,
+  "spend": {
+    "media": [
+      {
+        "source": "production-run",
+        "nodeId": null,
+        "kind": "image",
+        "vendor": "apimart",
+        "model": "gpt-image-2",
+        "taskId": "task_01M9GAX8TF3BFTMJ6PKVVJEYE4",
+        "status": "ready",
+        "providerCost": null,
+        "engine": "canvas",
+        "runId": "canvas-run-gen-v2-image-mxhqswrd-6fhm-1796918371606-8d1lgy",
+        "jobId": "generation-canvas-run-gen-v2-image-mxhqswrd-6fhm-1796918371606-8d1lgy-fcc0697cf40377fd"
+      }
+    ],
+    "text": {
+      "replies": 0,
+      "input": 0,
+      "output": 0,
+      "cacheRead": 0,
+      "cacheWrite": 0,
+      "models": {}
+    }
+  },
+  "numbers": {
+    "scenario": "restart",
+    "landedWithoutClick": true,
+    "posts": 1
+  },
+  "networkBlocked": [],
+  "credentialCopyRemoved": true,
+  "finalLine": "[paid] 通过：断网重启两次按设计停成可找回，解除断网再重启后节点不点也落地（landedWithoutClick=true），只下过 1 单（posts=1）。",
+  "supersedes": "docs/evidence/2026-12-07-paid-025/pr0-retrieval-FAILED.json"
+}
