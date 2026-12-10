@@ -3,13 +3,14 @@ import type { ModelCatalogHealthDto } from '../workbench/api/modelCatalogApi'
 import type { ModelOption, NodeKind } from './models'
 import {
   deriveModelCatalogStatus,
+  isCatalogKindConfirmedEmpty,
   normalizeCatalogLoadError,
-  resolveCatalogKind,
   type ModelCatalogStatus,
 } from './modelCatalogStatus'
 import {
   MODEL_REFRESH_EVENT,
   getCatalogHealth,
+  hasCatalogRows,
   peekCatalogHealth,
   peekCatalogModelOptions,
   optionsAfterReadFailure,
@@ -67,16 +68,16 @@ export function useModelOptionsState(kind?: NodeKind, requiredMode?: ModelQueryM
   useEffect(() => {
     const cached = peekCatalogModelOptions(kind, requiredMode)
     if (cached && cached.length > 0) {
-      // 有缓存就别归零：归零会让界面退回到「无模型」那一帧。空数组是「问过了、现在没有」，还要再问。
+      // 有缓存就别归零：归零会让界面退回到「无模型」那一帧。空数组是「问过且已确认没有」，还要再问。
       setOptions(cached)
       setLoading(false)
       return
     }
-    setOptions([])
+    setOptions((current) => (current.length === 0 ? current : []))
     setError(null)
     setHealthError(null)
-    setHealth(null)
-    // null = 还没问过，才用骨架。[] = 问过且是空，模型钮留着。
+    setHealth(peekCatalogHealth())
+    // null = 还没问过（或空结果尚未被健康度确认），才用骨架。[] = 问过且已确认没有，模型钮留着。
     setLoading(cached === null)
   }, [kind, requiredMode])
 
@@ -134,17 +135,15 @@ export function useModelOptionsState(kind?: NodeKind, requiredMode?: ModelQueryM
         setHealthError(normalizeCatalogLoadError(caught))
       }
       if (canceled) return
-      const accountModels = healthNow?.counts.enabledModels ?? 0
-      const kindEnabled = healthNow?.byKind.find((item) => item.kind === resolveCatalogKind(kind))?.enabledModels
-      const confirmedEmpty = Boolean(healthNow) && (accountModels === 0 || kindEnabled === 0)
-      // 空清单且健康度还说「有模型」或健康度本身还没到：继续等，不要落成「连接模型」。
-      // 这一轮已经问完：模型钮留着。再问发生在后台，不要把选择器换成骨架。
-      setLoading(false)
+      const confirmedEmpty = isCatalogKindConfirmedEmpty(healthNow, kind) || hasCatalogRows(kind)
+      // 空清单且健康度还说「有模型」或健康度本身还没到：继续等并保持 loading = true，不要落成「连接模型」。
       if (!failed && catalogOptions.length === 0 && !confirmedEmpty && attempt < 30) {
         attempt += 1
+        setLoading(true)
         timer = setTimeout(() => { void run() }, 500)
         return
       }
+      setLoading(false)
     }
     void run()
     const unsubscribe = subscribeCatalogCache(() => { applyPeek() })

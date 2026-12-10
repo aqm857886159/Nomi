@@ -156,6 +156,14 @@ export default function StoryboardComposerParams({
     description: defaultIdentity ? t('storyboardEditor.defaultModelNow', { name: defaultIdentity.label }) : t('storyboardEditor.defaultModelNone'),
     ...(defaultIdentity ? { icon: defaultIdentity.icon } : {}),
   }
+  const fallbackCatalogMessage = kind === 'image'
+    ? t('storyboardEditor.anchor.noImageModel')
+    : t('storyboardEditor.strategy.noVideoModelTitle')
+  const shouldForwardCatalogMessage = modelOptions.length === 0 && (
+    catalogState.status === 'loading'
+    || catalogState.status === 'api_unreachable'
+    || catalogState.status === 'incomplete'
+  )
   return (
       <InlineParameterBar
         modelOptions={modelOptions}
@@ -163,9 +171,9 @@ export default function StoryboardComposerParams({
         modelCatalogStatus={{
           // 这一行已经有模型时，目录钩子自己的加载或失败不另画一条状态。没模型时才用它，避免生成位先换成「连接模型」。
           status: modelOptions.length === 0 ? catalogState.status : 'ready',
-          message: modelOptions.length === 0 && catalogState.status === 'loading'
-            ? catalogState.statusMessage
-            : (kind === 'image' ? t('storyboardEditor.anchor.noImageModel') : t('storyboardEditor.strategy.noVideoModelTitle')),
+          message: shouldForwardCatalogMessage
+            ? (catalogState.statusMessage || fallbackCatalogMessage)
+            : fallbackCatalogMessage,
         }}
         renderedControls={controls}
         selectedModelOption={option}

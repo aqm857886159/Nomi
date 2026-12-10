@@ -78,7 +78,9 @@ describe("model catalog health credential readiness", () => {
     };
 
     expect(health.counts.enabledApiKeys).toBe(1);
+    expect(health.byKind.map((entry) => entry.kind)).toEqual(["text", "image", "video", "audio", "model3d"]);
     expect(health.byKind.find((entry) => entry.kind === "image")?.executableModels).toBe(1);
+    expect(health.byKind.find((entry) => entry.kind === "model3d")?.executableModels).toBe(0);
     expect(health.ok).toBe(false);
     expect(health.issues).toEqual(expect.arrayContaining([
       expect.objectContaining({ code: "vendor_api_key_needs_resave", vendorKey: "legacy" }),

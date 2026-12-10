@@ -13,7 +13,7 @@ import {
   type ResolvedExecutableImageModel,
 } from './modelOptionResolvers'
 import { toCatalogModelOptions } from './modelOptionMappers'
-import { resolveCatalogKind } from './modelCatalogStatus'
+import { isCatalogKindConfirmedEmpty, resolveCatalogKind } from './modelCatalogStatus'
 import { rowServesMode } from '../../electron/shared/modelPublication'
 
 export const MODEL_REFRESH_EVENT = 'nomi-models-refresh'
@@ -331,8 +331,8 @@ export function peekCatalogModelOptions(kind?: NodeKind, requiredMode?: ModelQue
   const { catalogKind, cacheKey } = catalogOptionsKey(kind, mode)
   const cached = catalogOptionsCache.get(cacheKey)
   if (cached && cached.length > 0) return cached
-  // 这个模式还没人问过、但它那个桶的行和供应商名已经在内存里：当场在内存里筛出来记下（不打 IPC）。
-  // 筛出来是空的就当还没到（返回 null），不要记成「确认没有模型」。
+  // 这个模式还没人问过、但它那个桶的非空原始行和供应商名已经在内存里：当场在内存里筛出来（不打 IPC）。
+  // 筛出来是空的说明主进程已经给过这个桶的行、只是当前模式（或可用性）下没有可选项，直接返回 []（不写进缓存）。
   const rows = catalogRowsCache.get(catalogKind)
   if (rows && rows.length > 0 && vendorNamesCache) {
     const computed = optionsFromRows(rows, vendorNamesCache, mode)
@@ -341,10 +341,16 @@ export function peekCatalogModelOptions(kind?: NodeKind, requiredMode?: ModelQue
     lastGoodOptions.set(cacheKey, computed)
     return computed
   }
-  // 问过且是空：给 []，让后挂上的生成框直接画模型钮，而不是再闪一段骨架。
-  // 不把 [] 写进缓存，下一次 preload 仍会再问。
-  if (catalogRowsSeen.has(catalogKind)) return []
+  // 问过且返回空：只有当健康度也确认这个桶确实没有可执行模型时才给 []（不再把未确认的冷启动空读当成「确认没有模型」），
+  // 让后挂上的生成框不再把已确认空的模型钮换成骨架；仍不把 [] 写进缓存，下一次 preload 还会再问。
+  if (catalogRowsSeen.has(catalogKind) && isCatalogKindConfirmedEmpty(catalogHealthCache, kind)) return []
   return null
+}
+
+/** 这个桶的非空原始行已经在内存里（主进程已答过，只是当前模式或可用性可能筛不出可选项）。 */
+export function hasCatalogRows(kind?: NodeKind): boolean {
+  const rows = catalogRowsCache.get(resolveCatalogKind(kind))
+  return Boolean(rows && rows.length > 0)
 }
 
 /**
