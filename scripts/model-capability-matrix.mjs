@@ -13,15 +13,17 @@ const isAdded = (status) => status === 'added' || status === 'A'
 
 const ARCHETYPE = /^electron\/shared\/modelArchetypes\/.+\.ts$/
 const WIRE = /^electron\/(?:catalog|connectors|shared\/videoCapabilities)\/.+\.ts$/
+const REGISTRY_ENTRYPOINT = /(?:^|\/)(?:registry|builtInCatalog|index)\.ts$/
+const SIBLING_IMPORT = /\bfrom\s+["']\.\/[^"']+["']/
 
 /** 这些写法出现在新增行里，就是在登记模型或能力，不是顺手改一句。 */
-const INTEGRATE_LINE = /identifierPatterns\s*:|generation\.md|from\s+["']\.\/[^"']+["']|key\s*:\s*["'](?:n|seed|mask_url|nsfw_check|enhance_prompt|return_last_frame|google_search|thinking_level|output_format|background|layer_decomposition)["']|task\s*:\s*["'](?:upscale|svg)["']|omni_reference_task_type|generation_type/
+const INTEGRATE_LINE = /identifierPatterns\s*:|generation\.md|key\s*:\s*["'](?:n|seed|mask_url|nsfw_check|enhance_prompt|return_last_frame|google_search|thinking_level|output_format|background|layer_decomposition)["']|task\s*:\s*["'](?:upscale|svg)["']|omni_reference_task_type|generation_type/
 
 /**
  * 砍范围的借口。对齐兄弟型号、少做界面、以及「付费验证太贵」都不算原因。
  * 「不新增第二套实现」不在这里——那是共用内核，不是砍能力。
  */
-export const SCOPE_CUT = /对齐(?:最近|已有|兄弟|同层)|同一层|兄弟模型|不新开|sibling|同层能力|最小表面|不新增(?:界面|参数|控件)|不改报价|节点一次|全站语义|默认值即可|停在(?:全能参考|文生|首尾)|付费(?:验证|封印)|花钱验证|验证(?:太贵|成本)|额度不够|没预算|封印还没/
+export const SCOPE_CUT = /对齐(?:最近|已有|兄弟|同层)|同一层|兄弟模型|不新开|sibling|同层能力|最小表面|不新增(?:界面|参数|控件|字段)|不改报价|节点一次|全站语义|默认值(?:即可|够用)|停在(?:全能参考|文生|首尾)|付费(?:验证|封印)|花钱验证|验证(?:太贵|成本)|额度不够|没预算|封印还没/
 
 const FOLLOW_UP = /#\d+|https?:\/\/\S+|docs\/\S+/
 const SOURCE = /https?:\/\/\S+|文档未写明/
@@ -29,6 +31,34 @@ const SOURCE = /https?:\/\/\S+|文档未写明/
 function addedText(file, addedByFile) {
   const raw = addedByFile?.get?.(file.path) ?? addedByFile?.get?.(norm(file.path)) ?? ''
   return String(raw).split('\n').map((line) => line.replace(/^\+/, '')).join('\n')
+}
+
+function stripCommentLines(text) {
+  let inBlock = false
+  const out = []
+  for (const raw of String(text || '').split('\n')) {
+    let rest = raw.trim()
+    while (rest) {
+      if (inBlock) {
+        const end = rest.indexOf('*/')
+        if (end < 0) { rest = ''; break }
+        inBlock = false
+        rest = rest.slice(end + 2).trim()
+        continue
+      }
+      if (rest.startsWith('//')) { rest = ''; break }
+      if (rest.startsWith('/*')) {
+        const end = rest.indexOf('*/', 2)
+        if (end < 0) { inBlock = true; rest = ''; break }
+        rest = rest.slice(end + 2).trim()
+        continue
+      }
+      break
+    }
+    if (!rest || rest.startsWith('*')) continue
+    out.push(rest)
+  }
+  return out.join('\n')
 }
 
 /** @returns {'none' | 'touch' | 'integrate'} */
@@ -42,11 +72,18 @@ export function classifyModelIntegration(files = [], addedByFile = null) {
     const wire = WIRE.test(path)
     if (!archetype && !wire) continue
     touch = true
-    const added = addedText(file, addedByFile)
-    const registry = path.endsWith('/registry.ts')
-    const types = /\/(?:types|index)\.ts$/.test(path)
-    if (archetype && isAdded(file.status) && !registry && !types) integrate = true
-    if (INTEGRATE_LINE.test(added)) integrate = true
+    const rawAdded = addedText(file, addedByFile)
+    const codeAdded = stripCommentLines(rawAdded)
+    const hasAddedDiff = rawAdded.trim().length > 0
+    const isRegistryEntry = REGISTRY_ENTRYPOINT.test(path)
+    const isTypes = /\/types\.ts$/.test(path)
+    const isArchetypeBody = /\bidentifierPatterns\s*:|\bsources\s*:\s*\[/.test(codeAdded)
+    const hasSiblingWiring = isRegistryEntry
+      && codeAdded.split('\n').some((line) => SIBLING_IMPORT.test(line) && !/^\s*(?:import|export)\s+type\b/.test(line))
+    if (archetype && isAdded(file.status) && !isRegistryEntry && !isTypes) {
+      if (!hasAddedDiff || isArchetypeBody) integrate = true
+    }
+    if (INTEGRATE_LINE.test(codeAdded) || hasSiblingWiring) integrate = true
   }
   if (integrate) return 'integrate'
   if (touch) return 'touch'
@@ -160,17 +197,24 @@ export function checkModelCapabilityMatrix(body, { files = [], addedByFile = nul
       const source = cell(row, table.source)
       const surface = cell(row, table.surface)
       const status = statusOf(cell(row, table.status))
-      const tail = [cell(row, table.reason), cell(row, table.follow), row.slice(Math.max(table.status, table.surface) + 1).join(' ')].filter(Boolean).join(' ')
+      const reasonCell = cell(row, table.reason)
+      const followCell = cell(row, table.follow)
+      const extraCells = row.slice(Math.max(table.status, table.surface) + 1).join(' ')
+      const tail = [reasonCell, followCell, extraCells].filter(Boolean).join(' ')
+      const reasonText = table.reason >= 0
+        ? reasonCell
+        : extraCells.replace(new RegExp(FOLLOW_UP.source, 'g'), '')
+      const followText = table.follow >= 0 ? followCell : tail
       if (!SOURCE.test(source)) problems.push(`✖ 「${capability.slice(0, 24)}」缺出处：写文档 URL，或写「文档未写明」`)
       if (status === 'unknown') problems.push(`✖ 「${capability.slice(0, 24)}」的状态认不出（只认：本 PR、未交付、文档不支持）`)
       if (status === 'shipped' && surface.replace(/[—-]/g, '').trim().length < 2) problems.push(`✖ 「${capability.slice(0, 24)}」标了本 PR，但没写 Nomi 落点`)
       if (status === 'deferred') {
-        if (tail.replace(/\s/g, '').length < 8) problems.push(`✖ 「${capability.slice(0, 24)}」未交付，但没写具体原因`)
+        if (reasonText.replace(/[\s\-—–_/]+/g, '').length < 4) problems.push(`✖ 「${capability.slice(0, 24)}」未交付，但没写具体原因`)
         else if (excuse(tail)) problems.push(`✖ 「${capability.slice(0, 24)}」的未交付原因是在砍能力。对齐已有型号、不新增参数、付费验证太贵都不算`)
-        if (!FOLLOW_UP.test(tail)) problems.push(`✖ 「${capability.slice(0, 24)}」未交付，要带后续（#issue、链接或 docs/ 计划）`)
+        if (!FOLLOW_UP.test(followText)) problems.push(`✖ 「${capability.slice(0, 24)}」未交付，要带后续（#issue、链接或 docs/ 计划）`)
       }
       if (status === 'unsupported') {
-        if (!/文档/.test(tail) || !/未写明|不支持|拒绝|400|省略|不能发/.test(tail)) {
+        if (!/文档/.test(reasonText) || !/未写明|不支持|拒绝|400|省略|不能发/.test(reasonText)) {
           problems.push(`✖ 「${capability.slice(0, 24)}」标了文档不支持，原因里要写明文档哪一句（未写明 / 不支持 / 400 / 只能省略）`)
         } else if (excuse(tail)) problems.push(`✖ 「${capability.slice(0, 24)}」把砍能力的借口写成了文档不支持`)
       }

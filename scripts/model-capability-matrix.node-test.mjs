@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { evaluatePrBody } from './pr-body-criteria.mjs'
-import { checkModelCapabilityMatrix, classifyModelIntegration, MODEL_MATRIX_EFFECTIVE_AT } from './model-capability-matrix.mjs'
+import { checkModelCapabilityMatrix, classifyModelIntegration, MODEL_MATRIX_EFFECTIVE_AT, SCOPE_CUT } from './model-capability-matrix.mjs'
 
 const STAR = [
   '## 设计卡',
@@ -103,4 +103,68 @@ test('总入口把矩阵算进判红，不碰模型的 PR 不问', () => {
   const blocked = evaluatePrBody({ body: STAR, files: newModel, createdAt: AFTER })
   assert.equal(blocked.blocked, true)
   assert.match(blocked.lines.join('\n'), /模型接入/)
+})
+
+test('纯修复加同目录 helper import 不误判为接入，允许不适用；真正的目录入口 import 仍算接入', () => {
+  const bugfixFiles = [{ path: 'electron/catalog/stagedVendorIdentity.ts', status: 'M' }]
+  const bugfixAdded = new Map([['electron/catalog/stagedVendorIdentity.ts', '+import { vendorLineageClosure } from "./helper"\n']])
+  assert.equal(classifyModelIntegration(bugfixFiles, bugfixAdded), 'touch')
+  const bugfixNa = checkModelCapabilityMatrix(`${STAR}\n## 模型接入\n不适用：补齐候选供应商血缘闭包的纯修复，未新增模型能力。`, {
+    files: bugfixFiles,
+    addedByFile: bugfixAdded,
+    createdAt: AFTER,
+  })
+  assert.equal(bugfixNa.ok, true, bugfixNa.lines.join('\n'))
+
+  const catalogFiles = [{ path: 'electron/shared/modelArchetypes/builtInCatalog.ts', status: 'M' }]
+  const catalogAdded = new Map([['electron/shared/modelArchetypes/builtInCatalog.ts', '+import { NANO_BANANA_3_ARCHETYPE } from "./nanoBanana3"\n']])
+  assert.equal(classifyModelIntegration(catalogFiles, catalogAdded), 'integrate')
+
+  const registryTypeFiles = [{ path: 'electron/shared/videoCapabilities/registry.ts', status: 'M' }]
+  const registryTypeAdded = new Map([['electron/shared/videoCapabilities/registry.ts', '+import type { ModelNameSource } from "./types"\n']])
+  assert.equal(classifyModelIntegration(registryTypeFiles, registryTypeAdded), 'touch')
+})
+
+test('注释行提到 generation.md 或 seed 不触发接入；无能力定义的内部 helper 新增不算接入', () => {
+  const commentOnly = new Map([[
+    'electron/shared/videoCapabilities/magi2.ts',
+    [
+      '+// 详见 generation.md 说明',
+      '+/* key: "seed" 暂不发送 */',
+      '+/**',
+      '+ * generation.md 里说明 seed 默认省略',
+      '+ */',
+    ].join('\n'),
+  ]])
+  assert.equal(classifyModelIntegration([{ path: 'electron/shared/videoCapabilities/magi2.ts', status: 'M' }], commentOnly), 'touch')
+
+  const helperFiles = [
+    { path: 'electron/shared/modelArchetypes/slotHelper.ts', status: 'A' },
+    { path: 'electron/shared/videoCapabilities/paramHelper.ts', status: 'A' },
+  ]
+  const helperAdded = new Map([
+    ['electron/shared/modelArchetypes/slotHelper.ts', '+export function pickSlot() { return [] }\n'],
+    ['electron/shared/videoCapabilities/paramHelper.ts', '+import { x } from "./types"\n+export const clampParam = (n: number) => n\n'],
+  ])
+  assert.equal(classifyModelIntegration(helperFiles, helperAdded), 'touch')
+})
+
+test('未交付原因必须独立填写，不能靠后续列占位绕过', () => {
+  const emptyReason = checkModelCapabilityMatrix(matrix([
+    '| magi-2 | 参考视频 | https://docs.apimart.ai/x | 视频节点 | 未交付 | — | docs/plan/a.md |',
+  ]), { files: newModel, createdAt: AFTER })
+  assert.equal(emptyReason.ok, false)
+  assert.match(emptyReason.lines.join('\n'), /没写具体原因/)
+})
+
+test('SCOPE_CUT 拦截「默认值够用」和「不新增字段」', () => {
+  assert.equal(SCOPE_CUT.test('默认值够用'), true)
+  assert.equal(SCOPE_CUT.test('不新增字段'), true)
+  assert.equal(SCOPE_CUT.test('不新增第二套实现'), false)
+  const cutByDefault = checkModelCapabilityMatrix(`${STAR}\n## 模型接入\n不适用：当前默认值够用，不新增字段。`, {
+    files: wireFix,
+    createdAt: AFTER,
+  })
+  assert.equal(cutByDefault.ok, false)
+  assert.match(cutByDefault.lines.join('\n'), /砍能力/)
 })
