@@ -173,7 +173,7 @@ Nomi は 24 個の MCP ツールを備えた MCP サーバーを同梱してお�
 WeChat をお使いの方は、スキャンしてユーザーグループに参加できます（左）。グループの QR コードの期限が切れている場合は、メンテナー（右）を **TZ857886159** で追加してください。
 
 <p align="center">
-  <a href="docs/media/nomi-canvas-group-wechat-2026-12-03.jpg"><img src="docs/media/nomi-canvas-group-wechat-2026-12-03.jpg" alt="Nomi ユーザーグループの WeChat QR コード" width="220" /></a>
+  <a href="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg"><img src="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg" alt="Nomi ユーザーグループの WeChat QR コード" width="220" /></a>
   &nbsp;&nbsp;
   <a href="docs/media/qingyang-wechat.jpg"><img src="docs/media/qingyang-wechat.jpg" alt="Nomi メンテナーの WeChat QR コード" width="180" /></a>
 </p>
