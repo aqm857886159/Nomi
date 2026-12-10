@@ -8,16 +8,17 @@
 
 <p align="center">
   自分のリレー、API キー、またはローカル ComfyUI を接続。脚本から完成映像まで一箇所で完結し、支払うのは選んだモデルチャネルに対してのみ。<br />
-  オープンソース（AGPL-3.0）、ローカルファースト、macOS と Windows に対応。
+  オープンソース（AGPL-3.0-only）、ローカルファースト、macOS と Windows に対応。
 </p>
 
 <p align="center">
   <a href="#ダウンロード"><b>ダウンロード</b></a> ·
+  <a href="#できること">v0.25.0 の機能</a> ·
+  <a href="#mcp-と開発者クイックスタート">MCP &amp; CLI</a> ·
   <a href="https://nomiaqm.com/en/">公式サイト</a> ·
   <a href="https://nomiaqm.com/en/features">機能一覧</a> ·
   <a href="https://nomiaqm.com/en/models">モデル一覧</a> ·
   <a href="https://nomiaqm.com/en/pricing">料金の透明性</a> ·
-  <a href="https://nomiaqm.com/en/faq">FAQ</a> ·
   <a href="https://nomiaqm.com/en/quickstart">クイックスタート</a> ·
   <a href="https://nomiaqm.com/en/docs">ドキュメント</a> ·
   <a href="https://github.com/aqm857886159/Nomi/releases">リリースノート</a> ·
@@ -36,6 +37,7 @@
 
 <p align="center">
   <a href="https://github.com/aqm857886159/Nomi/releases/latest"><img src="https://img.shields.io/github/v/release/aqm857886159/Nomi?label=release&color=1a1816" alt="最新リリース" /></a>
+  <a href="docs/release-notes/v0.25.0.md"><img src="https://img.shields.io/badge/highlight-v0.25.0-1a1816" alt="v0.25.0 ハイライト" /></a>
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-1a1816" alt="プラットフォーム" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--only-1a1816" alt="ライセンス" /></a>
 </p>
@@ -46,24 +48,33 @@
   <a href="https://nomiaqm.com/?film=1#film">中国語版（中文版）</a>（<a href="https://nomiaqm.com/assets/video/nomi-promo-zh.mp4">MP4</a>）
 </p>
 
+<p align="center">
+  <a href="https://nomiaqm.com/en/?film=1#film">
+    <img src="docs/assets/nomi-overview-en.gif" alt="Nomi v0.25.0 アニメーション概要：モデル料金比較、送信ボタン横のカット単位コスト予測、キャンバスワークフロー、タイムライン" width="100%" />
+  </a>
+  <br />
+  <sub><b>v0.25.0 をひと目で</b> — クリックして <a href="https://nomiaqm.com/en/?film=1#film">音声付き 90 秒フル紹介映像</a>を見るか、<a href="https://nomiaqm.com/assets/video/nomi-promo-en.mp4">MP4 を直接再生</a>してください。</sub>
+</p>
+
 ## 概要
 
-- **何であるか：** デスクトップ版のプロ品質 AI 動画キャンバスです。ストーリーをカットに分け、カットごとにキーフレームと動画を生成し、タイムラインに並べて MP4 として書き出せます。
-- **料金：** Nomi 自体は無料です。Nomi のアカウントもサブスクリプション料金もありません。自分の API キー（BYOK）や従量課金チャネル（内蔵の APIMart など）を接続し、生成ボタンを押す前に予想コストを確認でき、選んだモデルチャネルにのみ支払います。
-- **接続先：** 内蔵 APIMart、Kie.ai、Volcengine、ModelScope、RunningHub、任意の OpenAI 互換エンドポイント・リレー、さらにローカルまたはクラウドの ComfyUI ワークフローのワンクリック読み込みに対応。
-- **エージェント：** キャンバス内のエージェント編成と内蔵 MCP サーバーにより、Claude Code、Codex、Cursor から Nomi を直接操作できます。
-- **ローカルファースト：** プロジェクトはディスク上の通常のフォルダとして保存され、API キーはあなたのマシン上に暗号化して保管されます。
-- **対応プラットフォーム：** macOS（Apple Silicon と Intel）および Windows。
-- **ライセンス：** 2026-08-01 から AGPL-3.0-only です。v0.18.1 までのリリースは Apache-2.0 で公開されており、そのライセンスのままです。
+- **何であるか：** デスクトップ版のプロ品質 AI 動画キャンバスです。ストーリーをカットに分け、3D カメラワークを組み、カットごとにキーフレームと動画を生成し、マルチトラックのタイムラインに並べて MP4 として書き出せます。
+- **料金：** Nomi 自体は無料です。Nomi のアカウントもサブスクリプション料金も不要です。自分の API キー（BYOK）や従量課金アカウント（内蔵の APIMart など）を接続し、生成を実行する*前*に予想コストを確認でき（`spendConfirmGrant`）、支払うのは選んだモデルチャネルに対してのみです。
+- **120 以上のモデルと自由なルーティング：** Seedance 2.5、Kling 3.0 / 4.0、Veo 3.1、Wan 3.0、MiniMax H3 / H3 Max、MAGI-2、HappyWan、Nano Banana 3 & 2、GPT Image 2.6、Seedream 5.0 / 5.5、Suno V6 を含む 125 の内蔵モデルに対応。内蔵 APIMart、Kie.ai、Volcano Engine、ModelScope、RunningHub、任意の OpenAI 互換リレー、さらにローカルまたはクラウドの ComfyUI ワークフローの読み込みをサポートしています。
+- **エージェントと MCP：** キャンバス内のエージェント編成とローカル MCP サーバーにより、Claude Code、Codex、Cursor、Claude Desktop、WorkBuddy からカット構成の作成、プロジェクトの参照、ワークフローの実行をバッチごとの承認付きで安全に行えます。
+- **ローカルファーストと透明な診断：** Nomi アカウントは不要で、プロジェクト、プロンプト、暗号化された API キーはローカルディスク上に保存されます。基本的な匿名のクラッシュ・ヘルス診断は送信前にアプリ内で通知され（お住まいの地域に応じて初期状態がオンまたはオプトインになります）、**Settings → General → Privacy & diagnostics** からいつでもオフにできます。API キー、あなたのファイル、画像、動画が収集されることはありません。
+- **対応プラットフォームとライセンス：** macOS（Apple Silicon と Intel）および Windows。2026-08-01 から `AGPL-3.0-only`（v0.18.1 までのリリースは `Apache-2.0` を維持）。
 - **名前について：** この Nomi は AI 動画制作アプリです。nomi.ai の AI コンパニオンチャットボット Nomi とは無関係です。
 - **公式サイト（nomiaqm.com）：** [機能一覧](https://nomiaqm.com/en/features) · [モデル一覧](https://nomiaqm.com/en/models) · [プロンプト集](https://nomiaqm.com/en/prompts) · [スキル集](https://nomiaqm.com/en/skills) · [料金の透明性](https://nomiaqm.com/en/pricing) · [FAQ](https://nomiaqm.com/en/faq) · [クイックスタート](https://nomiaqm.com/en/quickstart) · [ドキュメント](https://nomiaqm.com/en/docs) · [リリースノート](https://github.com/aqm857886159/Nomi/releases)（[v0.25.0](docs/release-notes/v0.25.0.md) · [Changelog](CHANGELOG.md)）
 
 ## ダウンロード
 
+最新ビルドは [GitHub Releases](https://github.com/aqm857886159/Nomi/releases/latest) で公開されています — このマイルストーンの変更点は [v0.25.0 リリースノート](docs/release-notes/v0.25.0.md) をご覧ください。
+
 | システム | ビルド | ダウンロード |
 |---|---|---|
-| macOS | Apple Silicon | [Nomi-mac-arm64.dmg](https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg) |
-| macOS | Intel | [Nomi-mac-intel.dmg](https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg) |
+| macOS | Apple Silicon (`arm64`) | [Nomi-mac-arm64.dmg](https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg) |
+| macOS | Intel (`x64`) | [Nomi-mac-intel.dmg](https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg) |
 | Windows | Windows 10 / 11 x64 | [Nomi-windows-setup.exe](https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe) |
 
 対応しているリリース対象は macOS arm64/x64 と Windows x64 です。Linux、Windows arm64、macOS ユニバーサル版のインストーラーは現在公開していません。
@@ -99,7 +110,7 @@ Gatekeeper をシステム全体で無効にしないでください。更新す
 
 > **開示：** APIMart のリンクには紹介コードが含まれています。常に自分のキーで、プロバイダーに直接支払います。Nomi が推論をプロキシしたり再販したりすることはなく、どのプロバイダーも自分のエンドポイントに置き換えられます。
 
-詳細：[クイックスタート](https://nomiaqm.com/en/quickstart) · [機能一覧](https://nomiaqm.com/en/features) · [モデル一覧](https://nomiaqm.com/en/models) · [プロンプト集](https://nomiaqm.com/en/prompts) · [スキル集](https://nomiaqm.com/en/skills) · [料金の透明性](https://nomiaqm.com/en/pricing) · [FAQ](https://nomiaqm.com/en/faq) · [最初のモデルを接続する（英語）](docs/guide/model-connection-en.md) · [ユーザーガイド](docs/user-guide.md) · [プロバイダー](docs/provider-integration.md) · [CLI + MCP](docs/guide/capability-core-cli-mcp.md)
+詳細：[クイックスタート](https://nomiaqm.com/en/quickstart) · [機能一覧](https://nomiaqm.com/en/features) · [モデル一覧](https://nomiaqm.com/en/models) · [プロンプト集](https://nomiaqm.com/en/prompts) · [スキル集](https://nomiaqm.com/en/skills) · [料金の透明性](https://nomiaqm.com/en/pricing) · [FAQ](https://nomiaqm.com/en/faq) · [最初のモデルを接続する（英語）](docs/guide/model-connection-en.md) · [ユーザーガイド](docs/user-guide.md) · [プロバイダー](docs/provider-integration.md)
 
 ## スポンサー
 
@@ -118,55 +129,105 @@ Gatekeeper をシステム全体で無効にしないでください。更新す
 
 ## できること
 
-### ストーリーをカットに分け、1カット1行で管理
+### 1. 無限ストーリーボード＆生成キャンバス
 
 <img src="docs/assets/readme/en/storyboard.webp" alt="ストーリーボード表：1カット1行でプロンプト、モデル、長さを管理し、上部にリファレンス帯を配置" width="100%" />
 
-ストーリーボード表は各カットを 1 行にまとめます（説明、モデル、長さ、アスペクト比を設定して一括生成）。上部の「Keep consistent across shots」帯にキャラクター・背景・小道具のリファレンスカードを固定すると、それを使うすべてのカットで参照されます。
-
-### キャンバスとリスト：同じカットを 2 通りの見え方で
+- **構造化ストーリーボード表：** 1 カット 1 行でプロンプト、モデル、長さ、アスペクト比を管理し、上部のリファレンス帯（"Keep consistent across shots"）にキャラクター・背景・小道具のリファレンスカードを固定して、すべてのカットで一貫して参照できます。
 
 <img src="docs/assets/readme/en/canvas.webp" alt="6つのカットノードが並ぶ生成キャンバス" width="100%" />
 
-キャンバス上で自由にノードをつなぎ、分岐し、グループ化できます。ノードを再生成しても過去のバージョンがすべて残るため、見比べてメイン画像を入れ替えられます。
+- **フレームグループ化と複数リファレンス連結：** 無限キャンバス上でカットノードを自由に配線・分岐・グループ化でき、プロンプト内で `@` によりプロジェクトアセットをインライン参照し、ノードの再生成ごとに過去のテイクをすべてバージョン履歴に保持できます。
 
 <img src="docs/assets/readme/en/list.webp" alt="リスト表示：同じカットをカードで一覧表示し、Generate all を備える" width="100%" />
 
-トップバーの「Generate」横のアイコンでリスト表示に切り替えられます。同じカットを一覧で俯瞰し、1 つ開いて拡大表示しながらその場で生成できます。
-
-### エージェントに頼み、お金を使うタイミングは自分で決める
-
-<img src="docs/assets/readme/en/agent.webp" alt="エージェント権限メニュー：Ask first と Auto-run" width="100%" />
-
-エージェントは脚本とキャンバスを読み取り、カット割り、生成、タイムライン配置を行います。2 つのモードがあります。
-
-- **Ask first**（既定）。文章の書き換えやノードの配置など、取り消せる編集はそのまま行います。生成を伴う操作や取り消せない操作の前には確認を待ちます。
-- **Auto-run**。確認を挟まずすぐに生成を始めます。同じカットが連続して失敗したり、計画外の生成が必要になったりすると止まって確認を求めます。いつでも「停止」を押せます。文書内のストーリーボード計画から生成する場合は、バッチごとに 1 度確認します。このモードでも、取り消せない操作は毎回確認します。
-
-判断に迷ったときは質問するか、実行前に計画を提示して確認を求めます。
-
-### 生成する前に予想コストを確認
+- **キャンバス表示とリスト表示を同期：** **Generate** 横のアイコンをワンクリックするだけで、空間的な配線キャンバスとカード一覧のリスト表示をシームレスに切り替えられます。
 
 <img src="docs/assets/readme/en/price.webp" alt="送信ボタン横の予想コスト表示とツールチップ" width="100%" />
 
-送信ボタンの横に、これから生成するカットの予想コストが表示されます（対応モデルではクレジット・人民元・米ドルを切り替え可能）。金額は APIMart の公開料金をもとにした試算であり、ジョブ完了後は APIMart の実際の請求額で記録されます。
+- **支払う*前*のコスト予測とサンプルモード：** 送信ボタン横に対応 APIMart モデルの実行前見積もりを表示します（クレジット・人民元・米ドルを切り替え可能。バッチごとの `spendConfirmGrant` 承認により、知らないうちに課金されることはありません）。さらに **サンプルモード（Sample Mode）**（`Seedance 2.5` サンプルモードなど）を使えば、低コストな 480p ドラフトで試してからワンクリックで 1080p HD にアップグレードできます。
 
-### すでに使っている環境をそのまま接続
+<img src="docs/assets/readme/en/agent.webp" alt="エージェント権限メニュー：Ask first と Auto-run" width="100%" />
+
+- **明示的な支出権限：** 内蔵エージェントのお金の使い方を 2 つのモードから選べます。
+  - **Ask first**（既定）。文章の書き換えやノードの配置など、取り消せる編集はそのまま行います。生成を伴う操作や取り消せない操作の前には確認を待ちます。
+  - **Auto-run**。確認を挟まずすぐに生成を始めます。同じカットが連続して失敗したり、計画外の生成が必要になったりすると止まって確認を求めます。いつでも「停止」を押せます。文書内のストーリーボード計画から生成する場合は、バッチごとに 1 度確認します。このモードでも、取り消せない操作は毎回確認します。
+
+### 2. BYOK / 従量課金による 120 以上の動画・画像・音声モデル
 
 <img src="docs/assets/readme/en/comfyui.webp" alt="設定画面：ローカル / クラウド ComfyUI とカスタムワークフローの読み込み" width="100%" />
 
-- **APIMart**（内蔵）：1 本のキーで主要な動画・画像・音楽モデルを利用できます。
-- **任意の OpenAI 互換エンドポイント / リレー。** 新しいモデルが出たら **Let AI connect it for me** をクリックするだけで、Claude Code または Codex がエンドポイント・パラメータ・モデル ID を調べます。キーは Nomi 自身のページに貼り付け（アシスタントがキーを見ることはありません）、実テストを 1 回通して動作すればリストに追加されます。
-- **ComfyUI**（ローカル、LAN、クラウド対応、キー不要）。`workflow.json`（または書き出した `workflow_api.json`）を貼り付けると、Nomi がそのマシンの `/object_info` と照合し、不足しているノードやモデルをその場で報告します。未インストールのカスタムノードが必要なワークフローは実行されません。
+- **動画・画像・音声の 125 モデルを内蔵：** **Seedance 2.5**、**Kling 3.0 / 4.0**、**Veo 3.1**、**Wan 3.0**、**MiniMax H3 / H3 Max**、**MAGI-2**、**HappyWan**、**Nano Banana 3 & 2**、**GPT Image 2.6**、**Seedream 5.0 / 5.5**、**Suno V6** を含む主要モデルを網羅。
+- **任意のチャネルとカスタムエンドポイント：** 内蔵の APIMart、Kie.ai、Volcano Engine、ModelScope、RunningHub に加え、任意の OpenAI 互換リレーに対応。**Let AI connect it for me** をクリックすれば、Claude Code または Codex がエンドポイントとパラメータ仕様を調べ、あなた自身は Nomi のウィンドウ内にキーを貼り付けるだけで接続できます。
+- **ローカル / クラウド ComfyUI ワークフロー読み込み：** キー不要で標準の `workflow.json` または書き出した `workflow_api.json` を貼り付けられます。Nomi は実行前に接続先ホストの `/object_info` と照合してノードやチェックポイントを検証します。
+- すべての詳細は [モデル一覧](https://nomiaqm.com/en/models)、[料金の透明性](https://nomiaqm.com/en/pricing)、[プロンプト集](https://nomiaqm.com/en/prompts)をご覧ください。
 
-### さらにできること
+### 3. 3D-BOX ディレクター＆レイヤー分離
 
-- **サンプルモード（Sample mode）：** 先に低コストな 480p サンプル（Seedance 2.5 サンプルモードなど）で動きや構図を確認し、気に入ったらワンクリックで 1080p HD 版を生成できます。
-- **レイヤー分離（Layer split）：** 生成した画像をベース画像と透過レイヤーに分解し、ホワイトボード上で個別に移動・拡大縮小・削除・加筆できます。
-- **@ 参照と `/` プリセット：** プロンプト内で `@` を打つと素材を参照でき、エージェント入力欄では `/` でスキルやプロンプトプリセットを呼び出せます。
-- **タイムライン：** 生成した画像・動画・音声・字幕をワンクリックでタイムラインへ送り、編集して MP4 に書き出せます。
-- **自分のエージェントを持ち込む：** 内蔵 MCP サーバーにより、Claude Code、Codex、Cursor から Nomi を操作し、お持ちのエージェント契約に含まれるクレジットをそのまま活用できます。[AI に Nomi を接続してもらう](docs/integrate-with-your-agent-en.md)を参照してください。
-- **すべてあなたのもの：** プロジェクトはディスク上の普通のフォルダ（キャンバス、ストーリーボード、タイムライン、生成された全ファイル、書き出し済み映像）です。アカウント不要。データフィードバックは何かを送信する前にアプリ内で通知されます。お住まいの地域によって初期状態がオンまたはオフになり、Settings → Privacy & diagnostics からいつでもオフにできます。API キー、あなたのファイル、画像、動画が収集されることはありません。
+- **3D-BOX ディレクター（`director` ノード）：** 3D ビューポート内でキャラクター、小道具、ライト、カメラを配置し、キーフレーム / ウェイポイントによるカメラ移動パスや実測されたショットサイズ・カメラワークを設定できます。生成した 3D-BOX プレビズ出力は、構図や動きのリファレンスとして直接アタッチできます（`create_staging_reference` / `create_camera_move`）。
+- **レイヤー分離（Layer Split）：** 生成済み画像（`Seedream 5.5` レイヤー分離）をベースレイヤーと独立した透過レイヤーに分解し、内蔵ホワイトボード上でレイヤーごとの移動、角からの拡大縮小、削除、加筆を行えます。
+
+### 4. 本格的なマルチトラックタイムライン＆ MP4 書き出し
+
+- **マルチトラック編集：** 承認したフレーム、動画クリップ、音声、字幕をワンクリックでタイムライン（`image`、`video`、`audio`、字幕トラック）へ送れます。
+- **音声波形と自動アスペクト比：** ±10 秒スキップでスクラブし、字幕行をクリックしてピーク波形上の該当位置へシークできます。最初に追加した縦長または正方形クリップに合わせて `9:16` / `1:1` フレームへ自動調整し、プロジェクトの `exports/` ディレクトリへローカル MP4 を直接書き出します。
+
+### 5. MCP とエージェント編成
+
+- **内蔵エージェント＋スラッシュチップ：** エージェント入力欄で `/` を入力してスキルやプロンプトプリセットを添付できます。フレーム検査を実行できない場合は、無言で合格扱いするのではなく、正直に `Not checked`（未検査）の検証通知を表示します。
+- **外部 MCP サーバー：** **Claude Code**、**Codex**、**Cursor**、**Claude Desktop**、**WorkBuddy** からプロジェクトの作成、脚本 / ストーリーボード / キャンバスの編集、メディアの確認、ワークフローの実行が可能で、予算承認、カット単位の課金確認、最終書き出しは Nomi 側のゲートで安全に保護されます。
+
+## Nomi とクラウドサブスクリプション型プラットフォームの比較
+
+*`2026-12-10` 時点の構造比較スナップショットです。*
+
+| 比較項目 | Nomi（ローカルデスクトップ） | クラウドサブスク型 AI 動画プラットフォーム |
+|---|---|---|
+| **料金モデル** | デスクトップアプリ無料（サブスク `$0`）＋ BYOK またはチャネル直接の従量課金。送信前に事前コスト予測を表示 | 月額プラットフォームサブスクおよび/またはプラットフォームのポイント上乗せ |
+| **プロジェクト保存先** | ディスク上の通常のローカルフォルダ（脚本、ストーリーボード、キャンバス、素材、書き出しファイル） | クラウドアカウントとプラットフォームのワークスペースにロックイン |
+| **モデルとパイプラインの自由度** | 125 以上の内蔵モデル＋ OpenAI 互換リレー＋ローカル / クラウド ComfyUI ワークフロー読み込み | プラットフォームが選定したモデルのみ |
+| **外部エージェント操作（MCP）** | Claude Code、Codex、Cursor、Claude Desktop、WorkBuddy 向けのネイティブ MCP サーバー | 閉じた Web UI |
+| **タイムライン＆ MP4 書き出し** | 内蔵マルチトラックタイムライン（動画、画像、音声波形、字幕）＆ローカル MP4 書き出し | プランにより制限あり（尺の上限、透かし、解像度制限など） |
+| **ソースとライセンス** | オープンソース（`AGPL-3.0-only`） | クローズドソースの商用 SaaS |
+
+*自分の API キー経由で呼び出すクラウド推論の料金は設定したプロバイダーから請求されます。Nomi 自体がサブスク料金や生成ごとの手数料を課すことはありません。*
+
+## MCP と開発者クイックスタート
+
+Nomi 内からワンクリックで外部 AI コーディングアシスタントを接続できます：**Settings → Automation & permissions → External AI assistants (MCP protocol) → Manage connections**（**Claude Code**、**Codex**、**Cursor**、**Claude Desktop**、**WorkBuddy** に対応し、既存設定を `.nomi-backup` に自動バックアップしたうえで他の MCP サーバーも保持します）。
+
+```bash
+# 1. Nomi の「Settings → Automation & permissions → External AI assistants (MCP protocol)」から接続し、
+#    Claude Code を再起動してからライブ MCP ハンドシェイクを確認します：
+claude mcp list
+
+# 2. ソースチェックアウトから使える任意の素の Node CLI（読み取り＋生成）：
+node scripts/nomi.mjs status
+node scripts/nomi.mjs models
+node scripts/nomi.mjs projects
+node scripts/nomi.mjs canvas read <projectId>
+```
+
+その他の MCP ホスト（Cline や Windsurf など）では、同じ画面の **Generic MCP client setup** を開いてお使いの環境向けの正確な設定形式をコピーしてください：
+
+```json
+{
+  "mcpServers": {
+    "nomi": {
+      "command": "<Nomi Helper path>",
+      "args": ["<mcpNodeLauncher.js path>"],
+      "env": {
+        "ELECTRON_RUN_AS_NODE": "1",
+        "NOMI_MCP_STDIO": "1"
+      }
+    }
+  }
+}
+```
+
+> **このスニペットを手入力せず、必ず Nomi からコピーしてください：** Nomi は対応ホストごとにマシン署名済みの `NOMI_MCP_CLIENT` / `NOMI_MCP_CLIENT_PROOF` エントリを生成するため、API キーを露出させることなく信頼できるアシスタントを安全に実行できます。
+
+関連リンク：[クイックスタート](https://nomiaqm.com/en/quickstart) · [スキル集](https://nomiaqm.com/en/skills) · [ドキュメント](https://nomiaqm.com/en/docs) · [MCP クライアント接続ガイド](https://nomiaqm.com/en/docs/mcp/connect-clients) · [モデル一覧](https://nomiaqm.com/en/models) · [CLI + MCP ガイド](docs/guide/capability-core-cli-mcp.md) · [AI に Nomi を接続してもらう](docs/integrate-with-your-agent-en.md)。
 
 ## APIMart の参考料金
 
