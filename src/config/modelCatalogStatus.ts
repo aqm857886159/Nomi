@@ -33,6 +33,24 @@ export function normalizeCatalogLoadError(caught: unknown): Error {
 
 export type ModelCatalogStatus = 'loading' | 'api_unreachable' | 'stale_kept' | 'catalog_empty' | 'kind_empty' | 'incomplete' | 'ready'
 
+/**
+ * 健康度是否已明确确认这个种类当前没有可执行的模型（区别于冷启动还没读到目录）。
+ */
+export function isCatalogKindConfirmedEmpty(
+  health: ModelCatalogHealthDto | null,
+  kind?: NodeKind,
+): boolean {
+  if (!health) return false
+  if (health.counts.enabledModels === 0) return true
+  if (health.issues.some((issue) => issue.code === 'catalog_empty' && issue.severity === 'error')) return true
+  const catalogKind = resolveCatalogKind(kind)
+  const kindSummary = health.byKind.find((item) => item.kind === catalogKind)
+  if (kindSummary) {
+    return kindSummary.enabledModels === 0 || kindSummary.executableModels === 0
+  }
+  return false
+}
+
 export function deriveModelCatalogStatus(input: {
   kind?: NodeKind
   options: readonly ModelOption[]

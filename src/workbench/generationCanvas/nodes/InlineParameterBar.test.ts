@@ -223,7 +223,7 @@ describe('InlineParameterBar semantic option presentation wiring', () => {
 // 特征钉子（方向检查 docs/engineering/direction-check-2026-10-11-model-catalog-lifecycle.md §4）。
 describe('InlineParameterBar 清单空态（走查 §4）', () => {
   function renderEmpty(
-    status: 'loading' | 'ready' | 'api_unreachable',
+    status: 'loading' | 'ready' | 'api_unreachable' | 'incomplete',
     message = 'loading',
     extra: Partial<React.ComponentProps<typeof InlineParameterBar>> = {},
   ) {
@@ -239,6 +239,24 @@ describe('InlineParameterBar 清单空态（走查 §4）', () => {
   it('加载中画骨架，不画配置入口', () => {
     const html = renderEmpty('loading')
     expect(html).toContain('data-model-chip-loading')
+  })
+
+  it('加载中即使有发送槽也不把「连接模型」放进生成位，发送钮保持不可点', () => {
+    const html = renderEmpty('loading', 'loading', {
+      footer: { send: { ariaLabel: 'gen', onClick: vi.fn() } },
+    })
+    expect(html).toContain('data-model-chip-loading')
+    expect(html).not.toContain('data-composer-connect')
+    expect(html).toContain('data-bar-segment="generate"')
+    expect(html).toMatch(/<button[^>]*disabled/)
+  })
+
+  it('incomplete 状态（已启用但缺 key）展示连接模型，不画加载骨架', () => {
+    const html = renderEmpty('incomplete', 'incomplete', {
+      footer: { send: { ariaLabel: 'gen', onClick: vi.fn() } },
+    })
+    expect(html).toContain('data-composer-connect="true"')
+    expect(html).not.toContain('data-model-chip-loading')
   })
 
   it('确认没有清单（非加载）时不画骨架', () => {
