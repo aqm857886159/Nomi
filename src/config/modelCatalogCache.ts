@@ -13,7 +13,7 @@ import {
   type ResolvedExecutableImageModel,
 } from './modelOptionResolvers'
 import { toCatalogModelOptions } from './modelOptionMappers'
-import { resolveCatalogKind } from './modelCatalogStatus'
+import { isCatalogKindConfirmedEmpty, resolveCatalogKind } from './modelCatalogStatus'
 import { rowServesMode } from '../../electron/shared/modelPublication'
 
 export const MODEL_REFRESH_EVENT = 'nomi-models-refresh'
@@ -29,6 +29,8 @@ const catalogPromiseCache = new Map<string, Promise<ModelOption[]>>()
  */
 const catalogRowsCache = new Map<string, readonly ModelCatalogModelDto[]>()
 const catalogRowsPromise = new Map<string, Promise<readonly ModelCatalogModelDto[]>>()
+/** 这个桶已经问完一次（哪怕答的是空）。空数组不进缓存，但「还没问」和「问过、现在是空」必须分开。 */
+const catalogRowsSeen = new Set<string>()
 /**
  * 渠道 mapping 全表：`undefined` = 问过了但桥答不出来（无桥 / 老 preload / 读失败 → 调用方一律 fail-open 不收窄）；
  * 还没载过时 `channelMappingsLoaded === false`。
@@ -64,6 +66,7 @@ function invalidateAvailableCache() {
   catalogPromiseCache.clear()
   catalogRowsCache.clear()
   catalogRowsPromise.clear()
+  catalogRowsSeen.clear()
   channelMappingsCache = undefined
   channelMappingsLoaded = false
   channelMappingsPromise = null
@@ -169,7 +172,8 @@ function defaultPublishedMode(kind?: NodeKind): ProfileKind {
 
 async function getCatalogRows(catalogKind: ModelCatalogModelDto['kind']): Promise<readonly ModelCatalogModelDto[]> {
   const cached = catalogRowsCache.get(catalogKind)
-  if (cached) return cached
+  // 空数组不算出手：冷启动第一次 IPC 经常先拿到 []，存下来之后目录到了也不会再问。
+  if (cached && cached.length > 0) return cached
   const inflight = catalogRowsPromise.get(catalogKind)
   if (inflight) return inflight
   const revision = catalogRevision
@@ -177,7 +181,10 @@ async function getCatalogRows(catalogKind: ModelCatalogModelDto['kind']): Promis
     try {
       const rows = await listWorkbenchModelCatalogModels({ kind: catalogKind, enabled: true })
       const list = Array.isArray(rows) ? rows : []
-      if (revision === catalogRevision) catalogRowsCache.set(catalogKind, list)
+      if (revision === catalogRevision) {
+        catalogRowsSeen.add(catalogKind)
+        if (list.length > 0) catalogRowsCache.set(catalogKind, list)
+      }
       return list
     } finally {
       if (revision === catalogRevision) catalogRowsPromise.delete(catalogKind)
@@ -214,7 +221,7 @@ async function getCatalogModelOptions(
 ): Promise<ModelOption[]> {
   const { catalogKind, cacheKey } = catalogOptionsKey(kind, requiredMode)
   const cached = catalogOptionsCache.get(cacheKey)
-  if (cached) return cached
+  if (cached && cached.length > 0) return cached
   const inflight = catalogPromiseCache.get(cacheKey)
   if (inflight) return inflight
   const revision = catalogRevision
@@ -224,8 +231,11 @@ async function getCatalogModelOptions(
       const names = await getVendorNames()
       const annotated = optionsFromRows(rows, names, requiredMode)
       if (revision !== catalogRevision) return annotated
-      catalogOptionsCache.set(cacheKey, annotated)
-      lastGoodOptions.set(cacheKey, annotated)
+      // 空清单不写入「上一份读成功」：否则生成框会把还没到的目录画成「连接模型」。
+      if (annotated.length > 0) {
+        catalogOptionsCache.set(cacheKey, annotated)
+        lastGoodOptions.set(cacheKey, annotated)
+      }
       return annotated
     } finally {
       if (revision === catalogRevision) catalogPromiseCache.delete(cacheKey)
@@ -319,16 +329,28 @@ export function seedModelCatalogForTests(
 export function peekCatalogModelOptions(kind?: NodeKind, requiredMode?: ModelQueryMode): ModelOption[] | null {
   const mode = requiredMode ?? defaultPublishedMode(kind)
   const { catalogKind, cacheKey } = catalogOptionsKey(kind, mode)
-  let cached = catalogOptionsCache.get(cacheKey)
-  // 这个模式还没人问过、但它那个桶的行和供应商名已经在内存里：当场在内存里筛出来记下（不打 IPC）。
-  if (!cached) {
-    const rows = catalogRowsCache.get(catalogKind)
-    if (!rows || !vendorNamesCache) return null
-    cached = optionsFromRows(rows, vendorNamesCache, mode)
-    catalogOptionsCache.set(cacheKey, cached)
-    lastGoodOptions.set(cacheKey, cached) // 行是读成功得来的：这份同样算「上一份读成功」
+  const cached = catalogOptionsCache.get(cacheKey)
+  if (cached && cached.length > 0) return cached
+  // 这个模式还没人问过、但它那个桶的非空原始行和供应商名已经在内存里：当场在内存里筛出来（不打 IPC）。
+  // 筛出来是空的说明主进程已经给过这个桶的行、只是当前模式（或可用性）下没有可选项，直接返回 []（不写进缓存）。
+  const rows = catalogRowsCache.get(catalogKind)
+  if (rows && rows.length > 0 && vendorNamesCache) {
+    const computed = optionsFromRows(rows, vendorNamesCache, mode)
+    if (computed.length === 0) return []
+    catalogOptionsCache.set(cacheKey, computed)
+    lastGoodOptions.set(cacheKey, computed)
+    return computed
   }
-  return cached
+  // 问过且返回空：只有当健康度也确认这个桶确实没有可执行模型时才给 []（不再把未确认的冷启动空读当成「确认没有模型」），
+  // 让后挂上的生成框不再把已确认空的模型钮换成骨架；仍不把 [] 写进缓存，下一次 preload 还会再问。
+  if (catalogRowsSeen.has(catalogKind) && isCatalogKindConfirmedEmpty(catalogHealthCache, kind)) return []
+  return null
+}
+
+/** 这个桶的非空原始行已经在内存里（主进程已答过，只是当前模式或可用性可能筛不出可选项）。 */
+export function hasCatalogRows(kind?: NodeKind): boolean {
+  const rows = catalogRowsCache.get(resolveCatalogKind(kind))
+  return Boolean(rows && rows.length > 0)
 }
 
 /**

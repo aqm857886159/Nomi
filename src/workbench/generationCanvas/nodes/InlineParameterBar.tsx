@@ -493,7 +493,12 @@ export default function InlineParameterBar({
               <ComposerFooterConnectButton connectTooltip={footer.connectTooltip} />
             ) : (
               <ComposerBarYieldContext.Provider value={yieldContext}>
-                {footer.send ? <ComposerSendButton {...footer.send} /> : null}
+                {footer.send ? (
+                  <ComposerSendButton
+                    {...footer.send}
+                    disabled={footer.send.disabled || (emptyCatalog && modelCatalogStatus.status === 'loading')}
+                  />
+                ) : null}
               </ComposerBarYieldContext.Provider>
             )}
           </span>
