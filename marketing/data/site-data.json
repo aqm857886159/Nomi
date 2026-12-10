@@ -3664,6 +3664,124 @@
       }
     },
     {
+      "slug": "nano-banana-3",
+      "canonicalId": "nano banana 3",
+      "label": "Nano Banana 3",
+      "kind": "image",
+      "lifecycle": "companion",
+      "recognized": true,
+      "archetypeIds": [
+        "gemini-nano-banana-3"
+      ],
+      "family": "nano-banana",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text",
+          "edit"
+        ],
+        "modeTerms": [
+          "文生图",
+          "改图"
+        ],
+        "references": {
+          "image_ref": 14
+        },
+        "resolutions": [
+          "1K",
+          "2K",
+          "4K",
+          "8K"
+        ],
+        "aspectRatios": [
+          "auto",
+          "1:1",
+          "2:3",
+          "3:2",
+          "3:4",
+          "4:3",
+          "4:5",
+          "5:4",
+          "9:16",
+          "16:9",
+          "21:9",
+          "1:4",
+          "4:1",
+          "1:8",
+          "8:1"
+        ],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
+      "slug": "nano-banana-3-ext",
+      "canonicalId": "nano banana 3 ext",
+      "label": "Nano Banana 3 Ext",
+      "kind": "image",
+      "lifecycle": "companion",
+      "recognized": true,
+      "archetypeIds": [
+        "gemini-nano-banana-3-ext"
+      ],
+      "family": "nano-banana",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text",
+          "edit"
+        ],
+        "modeTerms": [
+          "文生图",
+          "改图"
+        ],
+        "references": {
+          "image_ref": 14
+        },
+        "resolutions": [
+          "1K",
+          "2K",
+          "4K",
+          "8K"
+        ],
+        "aspectRatios": [
+          "auto",
+          "1:1",
+          "2:3",
+          "3:2",
+          "3:4",
+          "4:3",
+          "4:5",
+          "5:4",
+          "9:16",
+          "16:9",
+          "21:9",
+          "1:4",
+          "4:1",
+          "1:8",
+          "8:1"
+        ],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
       "slug": "nano-banana-lite",
       "canonicalId": "nano banana lite",
       "label": "Nano Banana Lite",
@@ -4507,6 +4625,56 @@
       }
     },
     {
+      "slug": "magi-2",
+      "canonicalId": "magi-2",
+      "label": "MAGI-2",
+      "kind": "video",
+      "lifecycle": "companion",
+      "recognized": true,
+      "archetypeIds": [
+        "magi-2"
+      ],
+      "family": "magi",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text",
+          "firstlast"
+        ],
+        "modeTerms": [
+          "文生视频",
+          "图生视频"
+        ],
+        "references": {
+          "first_frame": 1,
+          "last_frame": 1
+        },
+        "resolutions": [],
+        "aspectRatios": [
+          "16:9",
+          "9:16",
+          "1:1",
+          "4:3",
+          "3:4",
+          "21:9",
+          "auto"
+        ],
+        "durationSeconds": {
+          "min": 4,
+          "max": 30
+        },
+        "audio": true,
+        "variants": []
+      }
+    },
+    {
       "slug": "kling-v4-flash",
       "canonicalId": "可灵 4.0 flash",
       "label": "可灵 4.0 Flash",
@@ -4887,6 +5055,128 @@
         "durationSeconds": {
           "min": 2,
           "max": 30
+        },
+        "audio": true,
+        "variants": []
+      }
+    },
+    {
+      "slug": "happywan",
+      "canonicalId": "happywan",
+      "label": "HappyWan",
+      "kind": "video",
+      "lifecycle": "companion",
+      "recognized": true,
+      "archetypeIds": [
+        "happywan"
+      ],
+      "family": "happywan",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text",
+          "single",
+          "firstlast",
+          "character"
+        ],
+        "modeTerms": [
+          "文生视频",
+          "首帧",
+          "首尾帧",
+          "全能参考"
+        ],
+        "references": {
+          "first_frame": 1,
+          "last_frame": 1,
+          "image_ref": 50,
+          "video_ref": 10,
+          "audio_ref": 10
+        },
+        "resolutions": [
+          "480P",
+          "720P",
+          "1080P"
+        ],
+        "aspectRatios": [
+          "adaptive",
+          "21:9",
+          "16:9",
+          "4:3",
+          "1:1",
+          "3:4",
+          "9:16"
+        ],
+        "durationSeconds": {
+          "min": 2,
+          "max": 45
+        },
+        "audio": true,
+        "variants": []
+      }
+    },
+    {
+      "slug": "happywan-prime",
+      "canonicalId": "happywan prime",
+      "label": "HappyWan Prime",
+      "kind": "video",
+      "lifecycle": "companion",
+      "recognized": true,
+      "archetypeIds": [
+        "happywan-prime"
+      ],
+      "family": "happywan",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text",
+          "single",
+          "firstlast",
+          "character"
+        ],
+        "modeTerms": [
+          "文生视频",
+          "首帧",
+          "首尾帧",
+          "全能参考"
+        ],
+        "references": {
+          "first_frame": 1,
+          "last_frame": 1,
+          "image_ref": 50,
+          "video_ref": 10,
+          "audio_ref": 10
+        },
+        "resolutions": [
+          "480P",
+          "720P",
+          "1080P"
+        ],
+        "aspectRatios": [
+          "adaptive",
+          "21:9",
+          "16:9",
+          "4:3",
+          "1:1",
+          "3:4",
+          "9:16"
+        ],
+        "durationSeconds": {
+          "min": 2,
+          "max": 45
         },
         "audio": true,
         "variants": []

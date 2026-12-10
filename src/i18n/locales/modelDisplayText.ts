@@ -467,4 +467,10 @@ export const enModelDisplayText: Readonly<Record<string, string>> = {
   '首帧和尾帧都要给；时长只能 5 或 8 秒': 'Both first and last frames are required; duration is 5 or 8 seconds only',
   首帧图生视频: 'First-frame image to video',
   '首帧必填，尾帧可选；比例跟随首帧': 'First frame required, last frame optional; aspect ratio follows the first frame',
+  '纯文字生成 4–30 秒、1080p 视频': 'Generate a 1080p video from text (4–30s)',
+  '纯文字生成视频，最长 45 秒': 'Generate a video from text (up to 45s)',
+  '单张首帧；比例跟随画面，不另选': 'One first frame; aspect ratio follows the picture, with no separate choice',
+  '首帧必填，尾帧可选；比例默认跟随首帧': 'First frame required, last frame optional; aspect ratio follows the first frame by default',
+  '首帧必填，尾帧可选；比例跟随画面': 'First frame required, last frame optional; aspect ratio follows the picture',
+  '图 / 视频 / 音频参考；最多 50 张图、10 段视频、10 段音频': 'Image, video, and audio references: up to 50 images, 10 videos, and 10 audio clips',
 }
