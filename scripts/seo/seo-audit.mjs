@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
+import { createServer } from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
@@ -281,29 +282,141 @@ async function measureLighthouse(urls, runner) {
   return { status, measured, pages, averageScores }
 }
 
-export async function runAudit({
+const CONTENT_TYPES = new Map([
+  ['.html', 'text/html; charset=utf-8'],
+  ['.xml', 'application/xml; charset=utf-8'],
+  ['.txt', 'text/plain; charset=utf-8'],
+  ['.json', 'application/json; charset=utf-8'],
+  ['.svg', 'image/svg+xml'],
+  ['.png', 'image/png'],
+  ['.jpg', 'image/jpeg'],
+  ['.jpeg', 'image/jpeg'],
+  ['.webp', 'image/webp'],
+  ['.css', 'text/css; charset=utf-8'],
+  ['.js', 'application/javascript; charset=utf-8'],
+])
+
+export function parseRedirects(text) {
+  const rules = []
+  for (const rawLine of String(text ?? '').split(/\r?\n/)) {
+    const line = rawLine.replace(/#.*$/, '').trim()
+    if (!line) continue
+    const [from, to, rawStatus] = line.split(/\s+/)
+    if (!from || !to) continue
+    const status = Number(rawStatus) || 301
+    rules.push({ from, to, status })
+  }
+  return rules
+}
+
+function resolveStaticFile(dirPath, pathname) {
+  const decoded = decodeURIComponent(pathname)
+  const trimmed = decoded.replace(/^\/+/, '')
+  const candidates = decoded === '/' || decoded.endsWith('/')
+    ? [`${trimmed}index.html`]
+    : [trimmed, `${trimmed}.html`, `${trimmed}/index.html`]
+  for (const candidate of candidates) {
+    const full = path.resolve(dirPath, candidate)
+    if (full !== dirPath && !full.startsWith(`${dirPath}${path.sep}`)) continue
+    if (fs.existsSync(full) && fs.statSync(full).isFile()) return full
+  }
+  return null
+}
+
+export async function startStaticSiteServer(dirPath) {
+  const redirectsPath = path.join(dirPath, '_redirects')
+  const redirects = fs.existsSync(redirectsPath) ? parseRedirects(fs.readFileSync(redirectsPath, 'utf8')) : []
+  const redirectByPath = new Map(redirects.map((rule) => [rule.from, rule]))
+  const server = createServer((request, response) => {
+    const url = new URL(request.url || '/', 'http://127.0.0.1')
+    const redirect = redirectByPath.get(url.pathname)
+    if (redirect) {
+      response.writeHead(redirect.status, { location: redirect.to })
+      response.end()
+      return
+    }
+    const filePath = resolveStaticFile(dirPath, url.pathname)
+    if (!filePath) {
+      response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' })
+      response.end('Not Found')
+      return
+    }
+    const contentType = CONTENT_TYPES.get(path.extname(filePath).toLowerCase()) || 'application/octet-stream'
+    response.writeHead(200, { 'content-type': contentType })
+    fs.createReadStream(filePath).pipe(response)
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const address = server.address()
+  return {
+    origin: `http://127.0.0.1:${address.port}`,
+    redirects,
+    close: () => new Promise((resolve, reject) => server.close((err) => (err ? reject(err) : resolve()))),
+  }
+}
+
+export async function auditRedirects(fetchImpl, fetchOrigin, redirects = [], checkPaths = []) {
+  const failures = []
+  let checked = 0
+  for (const rule of redirects) {
+    checked++
+    try {
+      const response = await fetchImpl(`${fetchOrigin}${rule.from}`, { redirect: 'manual' })
+      const location = header(response, 'location')
+      if (response.status !== rule.status || location !== rule.to) {
+        failures.push(failure('REDIRECT-RULE', `Unexpected redirect for ${rule.from}`, `expected ${rule.status} -> ${rule.to}, got ${response.status} -> ${location || '(none)'}`, 'Fix marketing/_redirects so retired paths redirect cleanly.'))
+        continue
+      }
+      const target = await fetchImpl(`${fetchOrigin}${rule.to}`)
+      if (!target.ok) {
+        failures.push(failure('REDIRECT-TARGET', `Redirect target failed for ${rule.from}`, `${rule.to} returned HTTP ${target.status}`, 'Ensure every redirect destination in marketing/_redirects resolves cleanly.'))
+      }
+    } catch (error) {
+      failures.push(failure('REDIRECT-RULE', `Failed to verify redirect ${rule.from}`, error.message, 'Check static redirect handling.'))
+    }
+  }
+  for (const route of checkPaths) {
+    checked++
+    try {
+      const response = await fetchImpl(`${fetchOrigin}${route}`)
+      if (!response.ok) {
+        failures.push(failure('DEAD-PATH', `Configured publicPath returned HTTP ${response.status}`, route, 'Fix the missing page or add a 301 redirect in marketing/_redirects.'))
+      }
+    } catch (error) {
+      failures.push(failure('DEAD-PATH', `Failed to fetch configured publicPath ${route}`, error.message, 'Ensure all docs/seo/config.json publicPaths resolve cleanly.'))
+    }
+  }
+  return { checked, failures }
+}
+
+async function runAuditOnce({
   baseUrl = DEFAULT_BASE_URL,
+  fetchBaseUrl = null,
   paths = marketingPages.map((page) => page.path),
   manifest = marketingPages,
+  redirects = [],
+  checkPublicPaths = [],
   fetchImpl = globalThis.fetch,
   now = new Date().toISOString(),
   pageSpeedApiKey = process.env.PAGESPEED_API_KEY,
   lighthouse = process.env.SEO_LIGHTHOUSE === '1',
   lighthouseRunner = runLighthouse,
+  auditSource = 'live',
 } = {}) {
   if (typeof fetchImpl !== 'function') throw new Error('A fetch implementation is required')
   const origin = baseUrl.replace(/\/$/, '')
+  const fetchOrigin = (fetchBaseUrl || origin).replace(/\/$/, '')
   const routes = new Set([...publicPaths, ...paths, ...manifest.map((page) => page.path)])
   const localizedPages = []
   const defaultAlternates = new Set(manifest.filter((page) => page.defaultAlternate).map((page) => page.path))
   const pages = []
   const networkFailures = []
   for (const pagePath of paths) {
-    const url = `${origin}${pagePath}`
+    const canonicalUrl = `${origin}${pagePath}`
+    const fetchUrl = `${fetchOrigin}${pagePath}`
     try {
-      const { body } = await fetchText(fetchImpl, url)
+      const { body } = await fetchText(fetchImpl, fetchUrl)
       const counterpart = pagePath.startsWith('/en/') ? pagePath.slice(3) : '/en' + pagePath
-      const page = auditHtml(body, url)
+      const page = auditHtml(body, canonicalUrl)
       pages.push(page)
       if (routes.has(counterpart)) {
         const links = alternateLinks(body)
@@ -311,7 +424,7 @@ export async function runAudit({
         localizedPages.push({ page, links, pagePath, counterpart })
       }
     } catch (error) {
-      networkFailures.push(failure('NETWORK-PAGE', `Could not fetch ${url}`, error.message, 'Retry the scheduled audit and investigate origin availability.', 'error'))
+      networkFailures.push(failure('NETWORK-PAGE', `Could not fetch ${canonicalUrl}`, error.message, 'Retry the scheduled audit and investigate origin availability.', 'error'))
     }
   }
 
@@ -321,7 +434,7 @@ export async function runAudit({
 
   let sitemap = { checked: manifest.length, entries: [], failures: [] }
   try {
-    const { body } = await fetchText(fetchImpl, `${origin}/sitemap.xml`)
+    const { body } = await fetchText(fetchImpl, `${fetchOrigin}/sitemap.xml`)
     sitemap = auditSitemap(body, manifest, origin)
   } catch (error) {
     networkFailures.push(failure('NETWORK-SITEMAP', 'Could not fetch sitemap.xml', error.message, 'Keep robots.txt and sitemap.xml publicly reachable.', 'error'))
@@ -329,11 +442,15 @@ export async function runAudit({
 
   let robots = { checked: 2, failures: [] }
   try {
-    const { body } = await fetchText(fetchImpl, `${origin}/robots.txt`)
+    const { body } = await fetchText(fetchImpl, `${fetchOrigin}/robots.txt`)
     robots = auditRobots(body, origin)
   } catch (error) {
     networkFailures.push(failure('NETWORK-ROBOTS', 'Could not fetch robots.txt', error.message, 'Keep robots.txt publicly reachable.', 'error'))
   }
+
+  const redirectAudit = redirects.length || checkPublicPaths.length
+    ? await auditRedirects(fetchImpl, fetchOrigin, redirects, checkPublicPaths)
+    : { checked: 0, failures: [] }
 
   let performance
   try {
@@ -346,23 +463,25 @@ export async function runAudit({
     ? [failure('PERF-API', 'PageSpeed measurement failed', performance.error, 'Retry the next scheduled run or verify the PageSpeed API key and quota.', 'warning')]
     : []
   const measurement = lighthouse
-    ? await measureLighthouse(pages.map((page) => page.url).filter((url) => publicPaths.includes(new URL(url).pathname)), lighthouseRunner)
+    ? await measureLighthouse(pages.map((page) => `${fetchOrigin}${new URL(page.url).pathname}`).filter((url) => publicPaths.includes(new URL(url).pathname)), lighthouseRunner)
     : { status: 'disabled' }
   const lighthouseFailures = (measurement.pages ?? []).filter((page) => page.status === 'error')
     .map((page) => failure('LIGHTHOUSE', 'Lighthouse measurement failed', `${page.url} · ${page.error}`, 'Verify the local Lighthouse CLI and Chrome installation.', 'warning'))
-  const failures = [...networkFailures, ...pages.flatMap((page) => page.failures), ...sitemap.failures, ...robots.failures, ...performanceFailures, ...lighthouseFailures]
+  const failures = [...networkFailures, ...pages.flatMap((page) => page.failures), ...sitemap.failures, ...robots.failures, ...redirectAudit.failures, ...performanceFailures, ...lighthouseFailures]
   return {
     schemaVersion: 1,
     observedAt: now,
     baseUrl: origin,
+    auditSource,
     pages,
     sitemap,
     robots,
+    redirects: redirectAudit,
     performance,
     lighthouse: measurement,
     summary: {
       pages: pages.length,
-      checks: pages.reduce((sum, page) => sum + page.checked, 0) + sitemap.checked + robots.checked,
+      checks: pages.reduce((sum, page) => sum + page.checked, 0) + sitemap.checked + robots.checked + redirectAudit.checked,
       failures: failures.length,
       networkFailures: networkFailures.length,
       errors: failures.filter((item) => item.severity === 'error').length,
@@ -371,11 +490,53 @@ export async function runAudit({
   }
 }
 
+export async function runAudit({
+  dir = null,
+  fallbackDir = null,
+  ...options
+} = {}) {
+  const runFromDir = async (targetDir, auditSource) => {
+    const dirPath = path.resolve(root, targetDir)
+    const dirSitemap = path.join(dirPath, 'sitemap.xml')
+    const dirManifest = options.manifest ?? (fs.existsSync(dirSitemap) ? loadMarketingPages(dirSitemap) : marketingPages)
+    const dirPaths = options.paths ?? dirManifest.map((page) => page.path)
+    const server = await startStaticSiteServer(dirPath)
+    try {
+      return await runAuditOnce({
+        ...options,
+        fetchImpl: auditSource === 'local-fallback'
+          ? (options.localFetchImpl ?? globalThis.fetch)
+          : (options.fetchImpl ?? globalThis.fetch),
+        fetchBaseUrl: server.origin,
+        manifest: dirManifest,
+        paths: dirPaths,
+        redirects: server.redirects,
+        checkPublicPaths: options.paths ? [] : publicPaths,
+        auditSource,
+      })
+    } finally {
+      await server.close()
+    }
+  }
+
+  if (dir) return runFromDir(dir, 'local-dir')
+  const live = await runAuditOnce({ ...options, auditSource: 'live' })
+  if (fallbackDir && live.summary.networkFailures > 0) {
+    const fallbackReport = await runFromDir(fallbackDir, 'local-fallback')
+    return {
+      ...fallbackReport,
+      liveFallbackReason: live.failures.find((item) => item.rule.startsWith('NETWORK-'))?.evidence ?? 'Live origin unreachable',
+    }
+  }
+  return live
+}
+
 export function renderMarkdown(report) {
   const lines = [
     `# Nomi SEO Observatory — ${report.observedAt.slice(0, 10)}`,
     '',
     `- Origin: ${report.baseUrl}`,
+    ...(report.auditSource && report.auditSource !== 'live' ? [`- Audit source: ${report.auditSource}${report.liveFallbackReason ? ` (${report.liveFallbackReason})` : ''}`] : []),
     `- Pages checked: ${report.summary.pages}`,
     `- Checks: ${report.summary.checks}`,
     `- Findings: ${report.summary.failures}`,
@@ -404,10 +565,12 @@ function parseArg(name, fallback) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   const baseUrl = parseArg('--base-url', DEFAULT_BASE_URL)
+  const dir = parseArg('--dir', null)
+  const fallbackDir = parseArg('--fallback-dir', null)
   const outDir = path.resolve(root, parseArg('--out-dir', 'docs/seo/data'))
   const reportsDir = path.resolve(root, parseArg('--reports-dir', 'docs/seo/reports'))
   const now = parseArg('--now', new Date().toISOString())
-  const report = await runAudit({ baseUrl, now, lighthouse: process.argv.includes('--lighthouse') || process.env.SEO_LIGHTHOUSE === '1' })
+  const report = await runAudit({ baseUrl, dir, fallbackDir, now, lighthouse: process.argv.includes('--lighthouse') || process.env.SEO_LIGHTHOUSE === '1' })
   fs.mkdirSync(outDir, { recursive: true })
   fs.mkdirSync(reportsDir, { recursive: true })
   const stamp = now.slice(0, 10)
@@ -415,5 +578,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   fs.writeFileSync(path.join(reportsDir, `${stamp}.md`), renderMarkdown(report))
   console.log(`SEO audit saved ${path.relative(root, path.join(outDir, `${stamp}.json`))}`)
   console.log(`SEO findings: ${report.summary.failures}`)
-  if (report.summary.networkFailures) process.exitCode = 1
+  if (report.summary.networkFailures || (report.auditSource !== 'live' && report.summary.errors)) process.exitCode = 1
 }

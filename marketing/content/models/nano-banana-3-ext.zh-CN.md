@@ -1,0 +1,79 @@
+---
+model: nano banana 3 ext
+name: Nano Banana 3 Ext
+maker: 谷歌 DeepMind（APIMart Ext 通道）
+released: "2026-12-08"
+checkedAt: "2026-12-10"
+headline: Nano Banana 3 的 APIMart Ext 扩展通道，支持 1K–8K 四档清晰度、14 张参考图与按分辨率档结算。
+description: Nomi 中 Nano Banana 3 Ext 通道详解：与官方通道的参数差异、1K–8K 出图能力、14 张参考图实测与可直接复制的品牌改图提示词。
+verdict: 与 Nano Banana 3 同源画质，改走 APIMart Ext 扩展通道（aspect_ratio 参数、按分辨率档结算），适合偏好清晰度分档预估的 1K–8K 生图与改图任务。
+bestFor:
+  - 希望按 1K / 2K / 4K / 8K 清晰度档位明确预期每次生成消耗的团队流程
+  - 需要 1:4、4:1、1:8、8:1、21:9 超宽幅物料与 14 张参考图保持商品一致性的改图
+  - 在 Nomi 画布中快速批量出多版本对比构图后挑一张放大到 4K 或 8K
+notFor:
+  - 单个参考图文件超过 10MB 时会触发改图体积限制（超过 10MB 建议换官方通道 nano-banana-3）
+  - Nomi 内置面板暂未开放独立 SVG 矢量输出或遮罩 URL 参数开关
+  - 不适用于视频或动态 GIF 生成
+evaluation:
+  - source: Artificial Analysis AA-Image-T2I v2.1（同代基座 Nano Banana 3）
+    url: https://artificialanalysis.ai/image/leaderboard/text-to-image
+    date: "2026-12-10"
+    metric: "#4 overall · 1,212 ± 14 Elo"
+    summary: 基座模型在 2026 年 12 月榜单排名第 4；APIMart Ext 通道暂无单独拆榜，画质与官方同代。
+cases:
+  - title: 14 图多角度商品一致性改图
+    scenario: 基于产品三视图参考生成统一的电商白底与生活方式场景图
+    settings: 4:5 · 2K · 改图（输入参考图 ≤10MB/张）
+    prompt: |
+      Keep the exact matte black espresso grinder silhouette, brushed steel dial, and "BREW LAB" wordmark from the reference images. Place it on a warm oak countertop in soft morning window light, photorealistic editorial photography.
+  - title: 品牌徽章扁平色板生成
+    scenario: 严格锁定三种企业 HEX 色值输出极简图形徽章
+    settings: 1:1 · 2K · 文生图
+    prompt: |
+      A flat-fill vector-style circular emblem of a mountain ridge using exactly three flat colors (#0F172A, #38BDF8, #F8FAFC), sharp geometric edges, centered on a solid #0F172A background with crisp sans-serif text reading "ALPINE LABS".
+faqs:
+  - q: Nano Banana 3 Ext 与标准版 Nano Banana 3 画质有区别吗？
+    a: 出图基座处于同一代、同样支持 1K–8K 和 14 张参考图。主要区别在接口字段（Ext 用 aspect_ratio）和渠道结算方式不同，且 Ext 改图要求单张参考图不超过 10MB。
+  - q: Ext 通道在 Nomi 里支持超分 task 或遮罩吗？
+    a: Nomi 当前只接出比例、1K–8K 清晰度与最多 14 张参考图；需要更高清晰度直接在清晰度下拉框选 4K 或 8K 即可，暂未在面板单独拆出超分 task 开关。
+relatedModels:
+  - nano-banana-3
+  - gpt-image-2-6-flare
+  - nano-banana-2
+sources:
+  - title: Nano Banana 3 接口文档（APIMart，同时说明官方通道与 Ext 通道）
+    url: https://docs.apimart.ai/en/api-reference/images/gemini-nano-banana-3/generation.md
+  - title: Nano Banana 3 官方发布博客（Google，2026-12-08）
+    url: https://blog.google/technology/ai/nano-banana-3-precise-creative-control-images/
+  - title: Artificial Analysis Text-to-Image 排行榜
+    url: https://artificialanalysis.ai/image/leaderboard/text-to-image
+---
+
+## 新在哪
+
+- **与标准版同代的 APIMart Ext 路由**：采用 `aspect_ratio` 传参，支持相同的 14 档比例 + 自适应，以及 `1K / 2K / 4K / 8K` 四档清晰度。
+- **按分辨率档结算的计费结构**：官方通道按实际 token 浮动预扣，Ext 通道按所选分辨率档位结算，并在文档中要求精简请求参数。
+- **14 张参考图改图**：支持最多 14 张输入图共同约束画面主体、材质与构图。
+
+## 适合做什么
+
+- 需要按清晰度档位稳定控制批量出图节奏的日常运营与设计任务。
+- 超宽屏（`4:1`、`8:1`、`21:9`）活动页横幅与多参考图商品延展。
+- 先出 1K 草图筛选构图，定稿后再直接选 `4K` 或 `8K` 重跑终稿。
+
+## 提示词要点
+
+- **先确认单张输入图体积**：Ext 通道改图要求单张参考图 ≤10MB，大尺寸原图先压缩后再拖入画布。
+- **写清精确色号与字体描述**：借助 `#RRGGBB` 十六进制色号与明确的文字引号锁定画面排版。
+- **显式写出保留项**：局部改图时说明主体角度、布光和背景保持不变。
+
+```text
+Keep the product proportions, camera angle, and soft side-lighting identical to the reference image. Change the outer packaging sleeve color to #1E293B and print crisp silver typography reading "SERIES III" along the front edge.
+```
+
+## 已知限制
+
+- Ext 通道改图对单张输入图限制为 10MB 以内；超大图请优先改用 `nano-banana-3` 官方通道（单张 20MB）。
+- Nomi 内置节点暂未暴露底层 API 的 `task`、`mask_url` 与 `layer_decomposition` 单独参数。
+- 不支持视频或 GIF 动图输出。

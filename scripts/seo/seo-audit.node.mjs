@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import test from 'node:test'
-import { auditHtml, auditRobots, auditSitemap, renderMarkdown, runAudit } from './seo-audit.mjs'
+import { auditHtml, auditRobots, auditSitemap, parseRedirects, renderMarkdown, runAudit } from './seo-audit.mjs'
 
 const origin = 'https://nomiaqm.com'
 const alternate = (lang, route) => `<link rel="alternate" hreflang="${lang}" href="${origin}${route}">`
@@ -223,4 +226,92 @@ test('403 keeps the status and diagnostic headers and never retries with Lightho
   assert.match(result.failures[0].evidence, /HTTP 403.*server: cloudflare.*cf-mitigated: challenge/)
   assert.equal(result.lighthouse.status, 'no_pages')
   assert.doesNotMatch(JSON.stringify(result), /private/)
+})
+
+function buildStaticAuditFixture(extraRedirect = '') {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-seo-audit-'))
+  fs.mkdirSync(path.join(dir, 'en'), { recursive: true })
+  fs.writeFileSync(path.join(dir, 'features.html'), pageHtml(`${origin}/features`, alternate('zh-CN', '/features') + alternate('en', '/en/features')))
+  fs.writeFileSync(path.join(dir, 'en', 'features.html'), pageHtml(`${origin}/en/features`, alternate('zh-CN', '/features') + alternate('en', '/en/features')))
+  fs.writeFileSync(path.join(dir, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${origin}/features</loc><lastmod>2026-12-10</lastmod></url><url><loc>${origin}/en/features</loc><lastmod>2026-12-10</lastmod></url></urlset>`)
+  fs.writeFileSync(path.join(dir, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`)
+  fs.writeFileSync(path.join(dir, '_redirects'), `# redirect test\n/old-features /features 301\n${extraRedirect}`)
+  return dir
+}
+
+test('parseRedirects ignores comments and blanks and defaults status to 301', () => {
+  assert.deepEqual(
+    parseRedirects('# comment\n\n/old /new\n/legacy /features 302 # inline\n'),
+    [
+      { from: '/old', to: '/new', status: 301 },
+      { from: '/legacy', to: '/features', status: 302 },
+    ],
+  )
+})
+
+test('runAudit audits a built static directory with local server and _redirects rules', async () => {
+  const dir = buildStaticAuditFixture()
+  try {
+    const result = await runAudit({
+      dir,
+      baseUrl: origin,
+      paths: ['/features', '/en/features'],
+      manifest: [
+        { path: '/features', updatedAt: '2026-12-10', defaultAlternate: false },
+        { path: '/en/features', updatedAt: '2026-12-10', defaultAlternate: false },
+      ],
+      pageSpeedApiKey: '',
+      lighthouse: false,
+    })
+    assert.equal(result.auditSource, 'local-dir')
+    assert.equal(result.summary.failures, 0)
+    assert.equal(result.redirects.checked, 1)
+    assert.equal(result.redirects.failures.length, 0)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('runAudit detects broken _redirects target inside local static directory', async () => {
+  const dir = buildStaticAuditFixture('/broken-alias /does-not-exist 301\n')
+  try {
+    const result = await runAudit({
+      dir,
+      baseUrl: origin,
+      paths: ['/features', '/en/features'],
+      manifest: [
+        { path: '/features', updatedAt: '2026-12-10', defaultAlternate: false },
+        { path: '/en/features', updatedAt: '2026-12-10', defaultAlternate: false },
+      ],
+      pageSpeedApiKey: '',
+      lighthouse: false,
+    })
+    assert.ok(result.failures.some((item) => item.rule === 'REDIRECT-TARGET' && item.evidence.includes('/does-not-exist')))
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('runAudit falls back cleanly to local static directory when live origin returns HTTP 403', async () => {
+  const dir = buildStaticAuditFixture()
+  try {
+    const result = await runAudit({
+      baseUrl: origin,
+      fallbackDir: dir,
+      paths: ['/features', '/en/features'],
+      manifest: [
+        { path: '/features', updatedAt: '2026-12-10', defaultAlternate: false },
+        { path: '/en/features', updatedAt: '2026-12-10', defaultAlternate: false },
+      ],
+      pageSpeedApiKey: '',
+      lighthouse: false,
+      fetchImpl: async () => response('challenge', 403, { server: 'cloudflare', 'cf-mitigated': 'challenge', 'content-type': 'text/html' }),
+    })
+    assert.equal(result.auditSource, 'local-fallback')
+    assert.match(result.liveFallbackReason, /HTTP 403/)
+    assert.equal(result.summary.failures, 0)
+    assert.match(renderMarkdown(result), /Audit source: local-fallback/)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })
