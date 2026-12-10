@@ -1,0 +1,214 @@
+// @vitest-environment jsdom
+import React, { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MantineProvider } from '@mantine/core'
+import i18n from '../../../i18n'
+import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+
+const mocks = vi.hoisted(() => ({
+  listModels: vi.fn(),
+  listVendors: vi.fn(),
+  getHealth: vi.fn(),
+}))
+
+vi.mock('../../../workbench/api/modelCatalogApi', () => ({
+  getWorkbenchModelCatalogHealth: mocks.getHealth,
+  listWorkbenchModelCatalogModels: mocks.listModels,
+  listWorkbenchModelCatalogVendors: mocks.listVendors,
+  listWorkbenchModelCatalogMappings: vi.fn().mockResolvedValue([]),
+}))
+
+vi.mock('../../../design/menu', () => ({
+  WorkbenchMenu: () => null,
+}))
+
+vi.mock('./NodeInputReferenceEntry', () => ({
+  default: () => null,
+}))
+
+vi.mock('./textProcessRun', () => ({
+  presetBlockHint: () => '',
+  runTextPreset: vi.fn(),
+  useTextPresetBlocks: () => ({}),
+}))
+
+vi.mock('./composerAnchor', () => ({
+  ComposerAnchor: ({ children, ...props }: React.HTMLAttributes<HTMLDivElement> & { anchorRef?: unknown; visualSize?: unknown; placement?: unknown; inFlow?: unknown }) => {
+    const { anchorRef: _a, visualSize: _v, placement: _p, inFlow: _i, ...rest } = props
+    return React.createElement('div', rest, children)
+  },
+}))
+
+vi.mock('./composerRun', () => ({
+  startGenerationFromComposer: vi.fn(),
+}))
+
+import { notifyModelOptionsRefresh } from '../../../config/modelCatalogCache'
+import TextNodeComposer from './TextNodeComposer'
+
+const textRow = (modelKey: string) => ({
+  modelKey,
+  vendorKey: 'openai',
+  labelZh: modelKey,
+  kind: 'text' as const,
+  enabled: true,
+  published: true,
+  publishedModes: ['chat' as const],
+  availability: { usable: true as const },
+  createdAt: 't',
+  updatedAt: 't',
+})
+
+const runnableTextHealth = () => ({
+  ok: true,
+  counts: { vendors: 1, enabledVendors: 1, models: 1, enabledModels: 1, mappings: 1, enabledMappings: 1, enabledApiKeys: 1 },
+  byKind: [{ kind: 'text' as const, enabledModels: 1, executableModels: 1 }],
+  issues: [],
+})
+
+const textNode: GenerationCanvasNode = {
+  id: 'text-node-1',
+  kind: 'text',
+  title: 'Text',
+  position: { x: 0, y: 0 },
+  prompt: 'Rewrite this cleanly',
+  meta: {},
+}
+
+async function flushMicrotasks() {
+  await act(async () => {
+    await Promise.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+  })
+}
+
+describe('TextNodeComposer catalog status actions', () => {
+  let container: HTMLDivElement
+  let root: ReturnType<typeof createRoot>
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+    vi.clearAllMocks()
+    notifyModelOptionsRefresh()
+    mocks.listVendors.mockResolvedValue([{ key: 'openai', name: 'OpenAI', enabled: true, authType: 'bearer' }])
+    container = document.createElement('div')
+    root = createRoot(container)
+  })
+
+  afterEach(async () => {
+    await act(async () => root.unmount())
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  async function renderTextComposer() {
+    await act(async () => {
+      root.render(
+        <MantineProvider env="test">
+          <TextNodeComposer
+            node={textNode}
+            visualSize={{ width: 360, height: 220 }}
+            readOnly={false}
+            onFeedback={vi.fn()}
+            inFlow
+          />
+        </MantineProvider>,
+      )
+    })
+    await flushMicrotasks()
+  }
+
+  it('renders connect button on api_unreachable, catalog_empty, and kind_empty', async () => {
+    mocks.listModels.mockRejectedValueOnce(new Error('bridge failed'))
+    await renderTextComposer()
+    expect(container.querySelector('[data-composer-connect="true"]')).not.toBeNull()
+
+    notifyModelOptionsRefresh()
+    mocks.listModels.mockResolvedValue([])
+    mocks.getHealth.mockResolvedValue({
+      ok: false,
+      counts: { vendors: 0, enabledVendors: 0, models: 0, enabledModels: 0, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 },
+      byKind: [{ kind: 'text' as const, enabledModels: 0, executableModels: 0 }],
+      issues: [{ code: 'catalog_empty', severity: 'error', message: 'Local model catalog is empty' }],
+    })
+    await renderTextComposer()
+    expect(container.querySelector('[data-composer-connect="true"]')).not.toBeNull()
+
+    notifyModelOptionsRefresh()
+    mocks.listModels.mockResolvedValue([])
+    mocks.getHealth.mockResolvedValue({
+      ok: false,
+      counts: { vendors: 1, enabledVendors: 1, models: 1, enabledModels: 1, mappings: 0, enabledMappings: 0, enabledApiKeys: 1 },
+      byKind: [{ kind: 'text' as const, enabledModels: 0, executableModels: 0 }],
+      issues: [],
+    })
+    await renderTextComposer()
+    expect(container.querySelector('[data-composer-connect="true"]')).not.toBeNull()
+  })
+
+  it('keeps disabled send button (no data-composer-connect) while catalog is loading, then enables send when models arrive', async () => {
+    mocks.listModels.mockResolvedValueOnce([]).mockResolvedValueOnce([textRow('gpt-4.1')])
+    mocks.getHealth.mockResolvedValue(runnableTextHealth())
+
+    await renderTextComposer()
+
+    expect(container.querySelector('[data-composer-connect]')).toBeNull()
+    const loadingSend = container.querySelector<HTMLButtonElement>('button[data-text-composer="send"]')
+    expect(loadingSend).not.toBeNull()
+    expect(loadingSend?.disabled).toBe(true)
+    expect(container.querySelector('[data-text-composer="model-menu"]')?.textContent).toContain(
+      i18n.t('generationCommon.textProcess.followAgent'),
+    )
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500)
+    })
+    await flushMicrotasks()
+
+    expect(container.querySelector('[data-composer-connect]')).toBeNull()
+    const readySend = container.querySelector<HTMLButtonElement>('button[data-text-composer="send"]')
+    expect(readySend).not.toBeNull()
+    expect(readySend?.disabled).toBe(false)
+  })
+
+  it('renders connect button when text catalog status is incomplete (enabled models but missing key)', async () => {
+    mocks.listModels.mockResolvedValue([])
+    mocks.getHealth.mockResolvedValue({
+      ok: false,
+      counts: { vendors: 1, enabledVendors: 1, models: 1, enabledModels: 1, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 },
+      byKind: [{ kind: 'text' as const, enabledModels: 1, executableModels: 0 }],
+      issues: [{ code: 'vendor_api_key_missing', severity: 'error', message: 'API key missing: openai', kind: 'text' }],
+    })
+
+    await renderTextComposer()
+
+    expect(container.querySelector('[data-composer-connect="true"]')).not.toBeNull()
+    expect(container.querySelector('[data-text-composer="send"]')).toBeNull()
+    expect(container.querySelector('[data-text-composer="model-menu"]')?.textContent).toContain(
+      i18n.t('onboardingProviders.entries.modelChipEmpty'),
+    )
+  })
+
+  it('keeps send button instead of connect button during stale_kept', async () => {
+    mocks.listModels.mockResolvedValueOnce([textRow('gpt-4.1')])
+    mocks.getHealth.mockResolvedValue(runnableTextHealth())
+    await renderTextComposer()
+
+    expect(container.querySelector('[data-text-composer="send"]')).not.toBeNull()
+
+    mocks.listModels.mockRejectedValueOnce(new Error('refresh exploded'))
+    await act(async () => {
+      notifyModelOptionsRefresh()
+    })
+    await flushMicrotasks()
+
+    expect(container.querySelector('[data-composer-connect]')).toBeNull()
+    const send = container.querySelector<HTMLButtonElement>('button[data-text-composer="send"]')
+    expect(send).not.toBeNull()
+    expect(send?.disabled).toBe(false)
+  })
+})

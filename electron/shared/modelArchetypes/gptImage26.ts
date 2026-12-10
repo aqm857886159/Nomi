@@ -3,8 +3,8 @@ import type { ModelArchetype } from "./types";
 
 // GPT Image 2.6（APIMart 官方页 docs.apimart.ai/en/api-reference/images/gpt-image-2.6/generation.md，2026-11-07 核）。
 // 只有 APIMart 提供：Flare（快，官方推荐默认）/ Sunburst（细节与多轮编辑一致性）两个并列产品，参数逐字相同。
-// 只接位图的文生图 / 改图基础模式。mask_url / markup_url / complexity / GIF / SVG / n 都不声明
-// （选区、遮罩、动图、矢量是另一类操作和结果形状，不在这条线里）。
+// 当前只接了位图的文生图 / 改图。mask_url / markup_url / complexity / GIF / SVG / n 还没暴露。
+// 旧注释说「另一类操作不在这条线里」。结果形状不同就要改这条线（R5.1），不是永远不接的理由。
 // 与 2.5 的区别：2.5 仍在售（官方页没有下线说明），是上一代；这里是新增一代，不替换。
 // quality 默认取 medium：官方写明 auto 会按 max 档预扣款，默认值不替用户挑最贵的一档（同 2.5 档案）。
 
@@ -25,7 +25,7 @@ const SOURCE_COVERS =
   "model 二选一 `gpt-image-2.6-flare` / `gpt-image-2.6-sunburst`；size 15 档比例 + auto(默认)；" +
   "resolution 小写 1k(默认)|2k|4k；quality low|medium|high|xhigh|max|auto(默认，按 max 档预扣款)；" +
   "background transparent|opaque|auto；image_urls 最多 16 张；响应 data[0].task_id 异步轮询。" +
-  "不声明：mask_url / markup_url / complexity / output_format(gif|svg) / n。";
+  "当前未暴露：mask_url / markup_url / complexity / output_format(gif|svg) / n（欠账，见 R5.1）。";
 
 function modes(): ModelArchetype["modes"] {
   return [
