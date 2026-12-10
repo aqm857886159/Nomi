@@ -160,6 +160,14 @@
       "note": "Sand AI MAGI-2，APIMart 单 model id magi-2；没有上一代可接"
     },
     {
+      "family": "happywan",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/happywan/generation.md",
+      "latest": ["happywan", "happywan-prime"],
+      "previous": [],
+      "older": [],
+      "note": "HappyWan Standard 与 Prime 是同一代的两档，参数相同；不并进 Wan 3.0 家族"
+    },
+    {
       "family": "z-image",
       "source": "docs/plan/2026-11-07-catalog-media-rest.md",
       "latest": ["z-image-turbo"],

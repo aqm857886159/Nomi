@@ -72,6 +72,8 @@ export const APIMART_VIDEO_LAB_ROWS: readonly Row[] = [
   ["muse-video-ext","Muse Video","muse-video-ext",["text_to_video","image_to_video"]],
   ["flux-3-video","FLUX 3 Video","flux-3-video",["text_to_video","image_to_video"]],
   ["wan3.0-video-prime","Wan 3.0 Prime","wan-3.0-prime-apimart",["text_to_video","image_to_video"]],
+  ["happywan","HappyWan","happywan",["text_to_video","image_to_video"]],
+  ["happywan-prime","HappyWan Prime","happywan-prime",["text_to_video","image_to_video"]],
   ["veo3.1-fast-official","Veo 3.1 Fast 官方","veo3.1-fast-official",["text_to_video","image_to_video"]],
   ["veo3.1-quality-official","Veo 3.1 Quality 官方","veo3.1-quality-official",["text_to_video","image_to_video"]],
   ["viduq3-pro","Vidu Q3 Pro","viduq3-pro",["text_to_video","image_to_video"]],

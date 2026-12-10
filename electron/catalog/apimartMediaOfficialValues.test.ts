@@ -108,6 +108,9 @@ export const OFFICIAL_VALUES: Record<string, Official> = {
   "kling-v4": { aspect_ratio: ["16:9", "9:16", "1:1", "21:9", "auto"], resolution: ["720p", "1080p"], duration: { min: 3, max: 30 } },
   // MAGI-2（videos/magi-2/generation，2026-12-10）：文生六档、图生五档加 auto（不收 21:9）；时长 4–30。只有 1080p，档案不声明清晰度。
   "magi-2": { aspect_ratio: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "auto"], duration: { min: 4, max: 30 } },
+  // HappyWan / Prime（videos/happywan/generation，2026-12-10）：两档同一组取值。比例含 adaptive 与 21:9；清晰度大写 P；时长 2–45。
+  "happywan": { aspect_ratio: ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"], resolution: ["480p", "720p", "1080p"], duration: { min: 2, max: 45 } },
+  "happywan-prime": { aspect_ratio: ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"], resolution: ["480p", "720p", "1080p"], duration: { min: 2, max: 45 } },
   // 可灵 4.0 Flash（videos/kling-v4-flash/generation）：时长 3–20；只有 720p 所以不声明清晰度；auto 比例仅参考 / 编辑方式有（经 omitAuto 不发）。
   "kling-v4-flash": { aspect_ratio: ["16:9", "9:16", "1:1", "21:9", "auto"], duration: { min: 3, max: 20 }, audio_setting: ["auto", "origin"] },
   // MiniMax H3-Max（videos/minimax-h3/max）：480P / 768P / 1080P、5–15 秒；文生六档比例，参考方式多一个 adaptive。

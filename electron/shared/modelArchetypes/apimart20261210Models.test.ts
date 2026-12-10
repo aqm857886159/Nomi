@@ -25,6 +25,27 @@ describe("Nano Banana 3（APIMart）", () => {
   });
 });
 
+describe("HappyWan（APIMart）", () => {
+  it("两档参数相同：比例是 aspect_ratio 且含 21:9，参考图 50 张，纯图参考钉两个标记", () => {
+    for (const id of ["happywan", "happywan-prime"]) {
+      const arch = getArchetypeById(id)!;
+      expect(arch.modes.map((mode) => mode.id)).toEqual(["t2v", "first", "firstlast", "ref"]);
+      expect(optionValues(id, "t2v", "aspect_ratio")).toEqual(["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]);
+      expect(optionValues(id, "t2v", "resolution")).toEqual(["480P", "720P", "1080P"]);
+      expect(arch.modes[0]!.params.find((param) => param.key === "duration")).toMatchObject({ min: 2, max: 45, defaultValue: 5 });
+      expect(arch.modes.find((mode) => mode.id === "first")!.params.some((param) => param.key === "aspect_ratio")).toBe(false);
+      expect(arch.modes.find((mode) => mode.id === "first")!.fixedParams).toEqual({ generation_type: "frame" });
+      expect(arch.modes.find((mode) => mode.id === "ref")!.fixedParams).toEqual({ generation_type: "reference", omni_reference_task_type: "reference" });
+      expect(arch.modes.find((mode) => mode.id === "ref")!.slots.map((slot) => [slot.kind, slot.max])).toEqual([
+        ["image_ref", 50],
+        ["video_ref", 10],
+        ["audio_ref", 10],
+      ]);
+      expect(arch.modes.some((mode) => mode.id === "edit" || mode.id === "extend")).toBe(false);
+    }
+  });
+});
+
 describe("MAGI-2（APIMart）", () => {
   it("文生六档比例，图生不收 21:9 且默认跟随首帧；时长 4–30；不声明清晰度", () => {
     const arch = getArchetypeById("magi-2")!;

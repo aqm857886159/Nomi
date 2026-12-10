@@ -5061,6 +5061,128 @@
       }
     },
     {
+      "slug": "happywan",
+      "canonicalId": "happywan",
+      "label": "HappyWan",
+      "kind": "video",
+      "lifecycle": "companion",
+      "recognized": true,
+      "archetypeIds": [
+        "happywan"
+      ],
+      "family": "happywan",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text",
+          "single",
+          "firstlast",
+          "character"
+        ],
+        "modeTerms": [
+          "文生视频",
+          "首帧",
+          "首尾帧",
+          "全能参考"
+        ],
+        "references": {
+          "first_frame": 1,
+          "last_frame": 1,
+          "image_ref": 50,
+          "video_ref": 10,
+          "audio_ref": 10
+        },
+        "resolutions": [
+          "480P",
+          "720P",
+          "1080P"
+        ],
+        "aspectRatios": [
+          "adaptive",
+          "21:9",
+          "16:9",
+          "4:3",
+          "1:1",
+          "3:4",
+          "9:16"
+        ],
+        "durationSeconds": {
+          "min": 2,
+          "max": 45
+        },
+        "audio": true,
+        "variants": []
+      }
+    },
+    {
+      "slug": "happywan-prime",
+      "canonicalId": "happywan prime",
+      "label": "HappyWan Prime",
+      "kind": "video",
+      "lifecycle": "companion",
+      "recognized": true,
+      "archetypeIds": [
+        "happywan-prime"
+      ],
+      "family": "happywan",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text",
+          "single",
+          "firstlast",
+          "character"
+        ],
+        "modeTerms": [
+          "文生视频",
+          "首帧",
+          "首尾帧",
+          "全能参考"
+        ],
+        "references": {
+          "first_frame": 1,
+          "last_frame": 1,
+          "image_ref": 50,
+          "video_ref": 10,
+          "audio_ref": 10
+        },
+        "resolutions": [
+          "480P",
+          "720P",
+          "1080P"
+        ],
+        "aspectRatios": [
+          "adaptive",
+          "21:9",
+          "16:9",
+          "4:3",
+          "1:1",
+          "3:4",
+          "9:16"
+        ],
+        "durationSeconds": {
+          "min": 2,
+          "max": 45
+        },
+        "audio": true,
+        "variants": []
+      }
+    },
+    {
       "slug": "veo3-1-fast-official",
       "canonicalId": "veo 3.1 fast 官方",
       "label": "Veo 3.1 Fast 官方",

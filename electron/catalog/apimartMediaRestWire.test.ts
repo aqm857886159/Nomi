@@ -156,6 +156,15 @@ const VIDEO_CASES: Record<string, { t2v?: Expected; i2v: Expected }> = {
     t2v: { model: "wan3.0-video-prime", fields: ["model", "prompt", "size", "resolution", "duration", "audio", "watermark"] },
     i2v: { model: "wan3.0-video-prime", fields: ["model", "prompt", "resolution", "duration", "audio", "watermark", "generation_type", "image_urls"] },
   },
+  // HappyWan：文生发 aspect_ratio=adaptive、清晰度 1080P。无方式的图生喂一张 image_urls 时走首帧（generation_type=frame），不发比例。
+  "happywan": {
+    t2v: { model: "happywan", fields: ["model", "prompt", "aspect_ratio", "resolution", "duration", "audio", "watermark"], values: { aspect_ratio: "adaptive", resolution: "1080P", duration: 5, audio: true, watermark: false } },
+    i2v: { model: "happywan", fields: ["model", "prompt", "resolution", "duration", "audio", "watermark", "generation_type", "image_urls"], values: { generation_type: "frame", resolution: "1080P" } },
+  },
+  "happywan-prime": {
+    t2v: { model: "happywan-prime", fields: ["model", "prompt", "aspect_ratio", "resolution", "duration", "audio", "watermark"], values: { aspect_ratio: "adaptive", resolution: "1080P", duration: 5, audio: true, watermark: false } },
+    i2v: { model: "happywan-prime", fields: ["model", "prompt", "resolution", "duration", "audio", "watermark", "generation_type", "image_urls"], values: { generation_type: "frame", resolution: "1080P" } },
+  },
   "veo3.1-fast-official": {
     t2v: { model: "veo3.1-fast-official", fields: ["model", "prompt", "aspect_ratio", "resolution", "duration", "generate_audio"], values: { duration: 8, generate_audio: false, resolution: "720p" } },
     i2v: { model: "veo3.1-fast-official", fields: ["model", "prompt", "aspect_ratio", "resolution", "duration", "generate_audio", "first_frame_image"] },

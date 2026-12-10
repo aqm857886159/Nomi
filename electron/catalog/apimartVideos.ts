@@ -341,6 +341,19 @@ export const APIMART_VIDEO_MODELS: ApimartVideoModel[] = [
     t2vBody: { size: SIZE, resolution: RESOLUTION, duration: DURATION, audio: AUDIO, watermark: WATERMARK, seed: SEED },
     i2vBody: { size: SIZE, resolution: RESOLUTION, duration: DURATION, audio: AUDIO, watermark: WATERMARK, seed: SEED, generation_type: GENERATION_TYPE, image_urls: IMAGE_URLS, image_with_roles: IMAGE_WITH_ROLES, video_urls: VIDEO_URLS, audio_urls: AUDIO_URLS },
   }),
+  // HappyWan / Prime（2026-12-10，docs.apimart.ai videos/happywan/generation.md）：两档参数相同。
+  // 比例发 aspect_ratio（不发 size 别名）。参考模式同时钉 generation_type 与 omni_reference_task_type，否则纯图参考会被拒。
+  // 编辑 / 续写不在这条映射里。
+  videoModel({
+    modelKey: "happywan", labelZh: "HappyWan", archetypeId: "happywan",
+    t2vBody: { aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION, audio: AUDIO, watermark: WATERMARK },
+    i2vBody: { aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION, audio: AUDIO, watermark: WATERMARK, generation_type: GENERATION_TYPE, omni_reference_task_type: "{{request.params.omni_reference_task_type}}", image_urls: IMAGE_URLS, image_with_roles: IMAGE_WITH_ROLES, video_urls: VIDEO_URLS, audio_urls: AUDIO_URLS },
+  }),
+  videoModel({
+    modelKey: "happywan-prime", labelZh: "HappyWan Prime", archetypeId: "happywan-prime",
+    t2vBody: { aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION, audio: AUDIO, watermark: WATERMARK },
+    i2vBody: { aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION, audio: AUDIO, watermark: WATERMARK, generation_type: GENERATION_TYPE, omni_reference_task_type: "{{request.params.omni_reference_task_type}}", image_urls: IMAGE_URLS, image_with_roles: IMAGE_WITH_ROLES, video_urls: VIDEO_URLS, audio_urls: AUDIO_URLS },
+  }),
   // Veo 3.1 官方通道（按秒计费）：首帧 first_frame_image 必填、尾帧可选；generate_audio 默认关。
   videoModel({
     modelKey: "veo3.1-fast-official", labelZh: "Veo 3.1 Fast 官方", archetypeId: "veo3.1-fast-official",
