@@ -7,8 +7,8 @@ import type { ModelArchetype } from "./types";
 // 官方通道：按秒计费，duration 4 / 6 / 8，resolution 720p(默认) / 1080p / 4K，比例 16:9 / 9:16，
 // generate_audio 官方默认 false（开了每秒更贵），本档案声明并默认关。
 // 有图就是图生视频：first_frame_image 必填，last_frame_image 可选。
-// 不声明：negative_prompt / seed / sample_count / person_generation / resize_mode / enhance_prompt（默认值即可用，
-// enhance_prompt 官方只允许 true），也不接 Ext 的 4K 续拍合同。
+// 当前未暴露：negative_prompt / seed / sample_count / person_generation / resize_mode / enhance_prompt，
+// 以及 Ext 的 4K 续拍。旧注释写「默认值即可用」。默认值够用不是不接的理由（R5.1）；enhance_prompt 若官方只允许 true，那一项标文档不支持，其余仍是欠账。
 
 const opt = (values: Array<string | number>): ModelParameterControl["options"] => values.map((value) => ({ value, label: String(value) }));
 
@@ -31,7 +31,7 @@ function veoOfficial(modelId: string, label: string): ModelArchetype {
       covers:
         `POST /v1/videos/generations，model \`${modelId}\`；duration 整数 4|6|8(默认 8，不能加引号)；aspect_ratio 16:9(默认)|9:16；` +
         "resolution 720p(默认)|1080p|4K；generate_audio 布尔(默认 false)；有图即图生：first_frame_image 必填、last_frame_image 可选；" +
-        "不声明 negative_prompt / seed / sample_count / person_generation / resize_mode / enhance_prompt。",
+        "当前未暴露 negative_prompt / seed / sample_count / person_generation / resize_mode / enhance_prompt（欠账，见 R5.1）。",
     }],
     modes: [
       { id: "t2v", intent: "text", vendorTerm: "文生视频", hint: "纯文字生成视频", promptRequired: true, transportTaskKind: "text_to_video", slots: [], params: [ASPECT, RESOLUTION, DURATION, AUDIO] },

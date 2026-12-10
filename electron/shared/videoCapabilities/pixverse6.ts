@@ -5,8 +5,9 @@ import type { ModelArchetype } from "./types";
 // 两个并列 model id：
 //   pixverse-v6      文生 / 单图生 / 首尾帧过渡（时长只收 5 或 8 秒）/ 多图融合 / 续拍；比例字段叫 size
 //   pixverse-v6-max  更高质量档，只有文生 / 单图生；比例字段叫 aspect_ratio；明写不支持首尾帧、多图融合、续拍
-// 只接文生 / 单图生 / V6 的首尾帧。不声明：img_references 多图融合（另一类输入）、extend_from_task_id（续拍，要原任务）、
-// generate_multi_clip_switch / motion_mode / watermark / seed / negative_prompt（默认值即可用）。
+// 当前接了文生 / 单图生 / V6 的首尾帧。还没暴露：img_references 多图融合、extend_from_task_id 续拍、
+// generate_multi_clip_switch / motion_mode / watermark / seed / negative_prompt。
+// 旧注释用「另一类输入」和「默认值即可用」把它们划出范围。这两句作废（R5.1）。V6 Max 官方写明不支持的模式仍标文档不支持。
 // audio 官方默认 false（开了每秒更贵），本档案声明并默认关，不替用户开付费项。
 // 分辨率默认 540p（官方默认），1080p 每秒约 2.7 倍价。
 
@@ -31,7 +32,7 @@ export const PIXVERSE_V6_ARCHETYPE: ModelArchetype = {
       "POST /v1/videos/generations，model `pixverse-v6`；resolution 360p|540p(默认)|720p|1080p；duration 1–15 整数(默认 5)，首尾帧过渡只收 5 或 8；" +
       "size 比例 16:9(默认)|4:3|1:1|3:4|9:16|2:3|3:2|21:9，仅文生有效；audio 布尔(默认 false，开了更贵)；" +
       "单图生 image_urls 只取第一张；首尾帧 first_frame_image + last_frame_image 必须成对；" +
-      "不声明 img_references / extend_from_task_id / generate_multi_clip_switch / motion_mode / watermark / seed / negative_prompt。",
+      "当前未暴露 img_references / extend_from_task_id / generate_multi_clip_switch / motion_mode / watermark / seed / negative_prompt（欠账，见 R5.1）。",
   }],
   modes: [
     {
