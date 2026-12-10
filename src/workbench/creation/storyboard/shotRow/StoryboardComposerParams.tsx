@@ -161,8 +161,9 @@ export default function StoryboardComposerParams({
         modelOptions={modelOptions}
         modelGroupLabels={modelGroupLabels}
         modelCatalogStatus={{
-          status: catalogState.status,
-          message: catalogState.status === 'loading'
+          // 这一行已经有模型时，目录钩子自己的加载或失败不另画一条状态。没模型时才用它，避免生成位先换成「连接模型」。
+          status: modelOptions.length === 0 ? catalogState.status : 'ready',
+          message: modelOptions.length === 0 && catalogState.status === 'loading'
             ? catalogState.statusMessage
             : (kind === 'image' ? t('storyboardEditor.anchor.noImageModel') : t('storyboardEditor.strategy.noVideoModelTitle')),
         }}
