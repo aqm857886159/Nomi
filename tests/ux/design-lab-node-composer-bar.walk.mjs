@@ -192,25 +192,28 @@ await walkDesignLabScreen({
       page.locator('[data-node-composer-prompt] [data-prompt-tool], [data-node-composer-prompt] button'),
       { provenBy: clusterInBarProof, message: `${state.id} 提示词区右端不该有任何控件` },
     )
+    const isAudio = (await page.locator('.generation-canvas-v2-node[data-kind="audio"]').count()) > 0
+    const hasAdvanced = (await page.locator('[data-prompt-tool-cluster="true"] [data-advanced-settings-toggle]').count()) > 0
+    const wantedTools = isAudio
+      ? ['effects', ...(hasAdvanced ? ['advanced'] : [])]
+      : ['effects', 'translate', 'optimize', ...(hasAdvanced ? ['advanced'] : [])]
     const clusterButtons = await page.locator('[data-prompt-tool-cluster="true"] [data-prompt-tool]').count()
-    const expected = 2
-    if (clusterButtons !== expected) record(`${state.id} B 簇应有 ${expected} 颗 icon（视频含运镜、图片没有），实际 ${clusterButtons}`)
-    // 簇内顺序也是拍板那句话的一部分：运镜 → 效果 → 优化。图片节点没有运镜，只掉头一颗。
+    if (clusterButtons !== wantedTools.length) record(`${state.id} B 簇应有 ${wantedTools.length} 颗 icon（${wantedTools.join(' / ')}），实际 ${clusterButtons}`)
+    // 簇内顺序也是拍板那句话的一部分：效果 → 翻译 → 优化（音频无翻译/优化，声明高级设置时尾随高级设置）。
     const clusterOrder = await page.locator('[data-prompt-tool-cluster="true"] [data-prompt-tool]').evaluateAll(
       (nodes) => nodes.map((node) => node.getAttribute('data-prompt-tool')).join(' → '),
     )
-    const wantedOrder = (['effects', 'optimize']).join(' → ')
+    const wantedOrder = wantedTools.join(' → ')
     if (clusterOrder !== wantedOrder) record(`${state.id} B 簇顺序应是「${wantedOrder}」，实际「${clusterOrder}」`)
     const clusterText = (await page.locator('[data-prompt-tool-cluster="true"]').innerText().catch(() => '')).trim()
     if (clusterText) record(`${state.id} B 簇必须是纯 icon，却渲出了文字「${clusterText}」`)
-    // 「哪几格该有激活点」按 id 白名单判，别用 includes 猜——`image-dark` 里也有 dark，
-    // 猜一次就把一格图片态误判成「运镜没生效」（第一版就这么假红过）。
-    const CAMERA_PICKED = new Set()
+    // 「哪几格该有激活点」按 id 白名单判，别用 includes 猜。
+    const ACTIVE_DOT_STATES = new Set(['cp-t3-advanced-changed'])
     const dots = page.locator('[data-prompt-tool-active="true"]')
-    if (CAMERA_PICKED.has(state.id)) {
+    if (ACTIVE_DOT_STATES.has(state.id)) {
       await dots.first().waitFor({ state: 'visible' }).catch(() => {})
       const dot = await dots.count()
-      if (dot !== 1) record(`${state.id} 运镜已选应带 1 个激活点，实际 ${dot}`)
+      if (dot !== 1) record(`${state.id} 已改高级设置应带 1 个激活点，实际 ${dot}`)
     } else {
       // 「没有激活点」的基线 = **B 簇本身在**。簇没渲染出来时「没看到点」是句废话，
       // 和「点没生效」在观测上完全一样，所以这里先证簇里有按钮再断言点不在。
@@ -218,21 +221,22 @@ await walkDesignLabScreen({
         page.locator('[data-prompt-tool-cluster="true"] [data-prompt-tool]'),
         `${state.id} 的 B 簇已经渲染出来了`,
       )
-      await expectAbsent(dots, { provenBy: clusterProof, message: `${state.id} 运镜未选不该有激活点` })
+      await expectAbsent(dots, { provenBy: clusterProof, message: `${state.id} 工具未激活不该有激活点` })
     }
-    // 参数区是**摘要 pill**（v1.1，用户 2026-09-11 04:30 确认节点保持原样）：
-    // 摘要由档案 derive（比例 + 时长 / 比例 + 清晰度），形状必须是 `A · B`。
+    // 参数区是**摘要 pill**（ComposerParams：从模型档案现推非高级摘要值，如 16:9 / 16:9 · 2K / 16:9 · 720p · 5s；音频最多可含 5+ 项）。
     const headline = await page.getAttribute(
       '.generation-canvas-v2-node__composer-card [data-parameter-summary]',
       'data-parameter-summary',
     ).catch(() => null)
-    if (!headline || headline.split(' · ').filter(Boolean).length !== 2) {
-      record(`${state.id} 参数摘要 pill 应恰好两个值，实际「${headline}」`)
+    const summaryParts = headline ? headline.split(' · ').filter(Boolean) : []
+    const maxSummaryParts = isAudio ? 7 : 3
+    if (!headline || summaryParts.length < 1 || summaryParts.length > maxSummaryParts) {
+      record(`${state.id} 参数摘要 pill 应有 1–${maxSummaryParts} 个值，实际「${headline}」`)
     }
-    // 画布节点**不该**长出逐参数 chip：用户 2026-09-11 04:30 明确收回的摆法。
+    // 画布节点**不该**长出逐参数 chip（仅模型显式声明的 quantity 段占独立段位）。
     // 基线 = 上面那句「摘要 pill 读到了」，所以这里不是一句在真身没渲染时也照样绿的废话。
     if (headline) {
-      const strayChips = await page.locator('.generation-canvas-v2-node__composer-card [data-parameter-chip]').count()
+      const strayChips = await page.locator('.generation-canvas-v2-node__composer-card [data-parameter-chip]:not([data-bar-segment="quantity"])').count()
       if (strayChips) record(`${state.id} 画布节点不该有逐参数 chip（数到 ${strayChips} 颗）`)
     }
   },

@@ -172,7 +172,6 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
   }, [explicitMode, readOnly, running, setMeta, start])
 
   const instruction = node.prompt || ''
-  const canSend = !readOnly && !running && (explicitMode !== null || instruction.trim().length > 0)
 
   // ── 下拉：续写 / 改写 / 重写（原有三种写法）与文本模型 ────────────────────────────────────────
   const modeItems: WorkbenchMenuNode[] = [
@@ -190,7 +189,14 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
   ]
   const modelOptionsState = useGenerationModelOptionsState('text')
   const modelOptions = modelOptionsState.options
-  const noTextModelConnected = modelOptions.length === 0 && modelOptionsState.status !== 'loading'
+  const catalogLoading = modelOptions.length === 0 && modelOptionsState.status === 'loading'
+  const noTextModelConnected = modelOptions.length === 0 && (
+    modelOptionsState.status === 'kind_empty'
+    || modelOptionsState.status === 'catalog_empty'
+    || modelOptionsState.status === 'incomplete'
+    || modelOptionsState.status === 'api_unreachable'
+  )
+  const canSend = !readOnly && !running && !catalogLoading && (explicitMode !== null || instruction.trim().length > 0)
   const address = nodeSelectedModelAddress(meta)
   const selected = address.modelKey ? findModelOptionByIdentifier(modelOptions, address.modelKey, address.vendorKey) : null
   const modelLabel = noTextModelConnected

@@ -101,8 +101,8 @@ try {
   await win.mouse.down()
   await win.mouse.move(box.x + box.width / 2 + 170, box.y + 110, { steps: 20 })
   await expect(nodes()).toHaveCount(2)
-  const copy = await nodes().evaluateAll((elements, source) => elements.map((element) => element.dataset.nodeId).find((id) => id !== source), original)
-  const draggedCopyPosition = await position(copy)
+  const previewCopy = await nodes().evaluateAll((elements, source) => elements.map((element) => element.dataset.nodeId).find((id) => id !== source), original)
+  const draggedCopyPosition = await position(previewCopy)
   expect(await position(original)).toEqual(originalPosition)
   expect(draggedCopyPosition).not.toEqual(originalPosition)
   // Page.screenshot can inject an OS cursor move while Electron is dragging.
@@ -110,9 +110,12 @@ try {
   await win.mouse.up()
   await win.keyboard.up('Alt')
   await expect(nodes()).toHaveCount(2)
+  // 松手后临时拖影预览节点换成 duplicateNodesForDrag 落盘的新节点 ID，但位置落点不变。
+  const committedCopy = await nodes().evaluateAll((elements, source) => elements.map((element) => element.dataset.nodeId).find((id) => id !== source), original)
+  expect(committedCopy).toBeTruthy()
   expect(await position(original)).toEqual(originalPosition)
-  expect(await position(copy)).toEqual(draggedCopyPosition)
-  expect(await position(copy)).not.toEqual(originalPosition)
+  expect(await position(committedCopy)).toEqual(draggedCopyPosition)
+  expect(await position(committedCopy)).not.toEqual(originalPosition)
   await screenshotSettled(win, { path: path.join(shots, '02-alt-drag-copy.png') })
   await win.keyboard.press('Meta+z')
   await expect(nodes()).toHaveCount(1)
@@ -157,7 +160,18 @@ try {
   await expect(nodes()).toHaveCount(3)
   console.log('PASS: ×2 connection gesture creates both edges and undoes once')
   // Reverse handle direction: the selected destination body must show ×2 before release too.
-  const inputHandle = win.locator(`.react-flow__node[data-id="${original}"] .react-flow__handle.source[data-side="left"]`)
+  // 若目标卡的左侧把手恰巧落在选区浮条下方（如左右各摆一张文本卡时），取另一侧不被遮挡的真实把手起线。
+  let inputHandle = null
+  for (const side of ['left', 'right']) {
+    const candidate = win.locator(`.react-flow__node[data-id="${original}"] .react-flow__handle.source[data-side="${side}"]`).first()
+    const exposed = await candidate.evaluate(element => {
+      const box = element.getBoundingClientRect()
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+      return Boolean(hit && element.contains(hit))
+    }).catch(() => false)
+    if (exposed) { inputHandle = candidate; break }
+  }
+  expect(inputHandle, 'reverse gesture starts on an actual exposed handle, not an overlaid rail or toolbar').not.toBeNull()
   const inputBox = await inputHandle.boundingBox()
   const selectedBox = await node(textIds[0]).boundingBox()
   await win.mouse.move(inputBox.x + inputBox.width / 2, inputBox.y + inputBox.height / 2)
@@ -192,12 +206,19 @@ try {
       const start = screenPoint(0)
       const end = screenPoint(edge.getTotalLength())
       const sourceId = sourceIds.find(id => {
-        // XYFlow anchors a left edge at the handle's outer left edge. Text
-        // source dots have a 28px hit box; target anchors have a 1px box.
-        const source = document.querySelector(`.react-flow__node[data-id="${id}"] .react-flow__handle.source[data-side="left"]`)?.getBoundingClientRect()
-        return source && Math.hypot(start.x - source.left, start.y - (source.top + source.height / 2)) <= 3
+        // 左右两侧自动选最近把手：节点在目标左侧时用右把手，在右侧时用左把手。
+        for (const side of ['left', 'right']) {
+          const source = document.querySelector(`.react-flow__node[data-id="${id}"] .react-flow__handle.source[data-side="${side}"]`)?.getBoundingClientRect()
+          if (!source) continue
+          const anchorX = side === 'left' ? source.left : source.right
+          if (Math.hypot(start.x - anchorX, start.y - (source.top + source.height / 2)) <= 3) return true
+        }
+        return false
       })
-      const targetError = Math.hypot(end.x - target.right, end.y - (target.top + target.height / 2))
+      const targetError = Math.min(
+        Math.hypot(end.x - target.left, end.y - (target.top + target.height / 2)),
+        Math.hypot(end.x - target.right, end.y - (target.top + target.height / 2)),
+      )
       return sourceId && targetError <= 3 ? sourceId : null
     }).sort()
   }, { targetId: original, sourceIds: textIds })

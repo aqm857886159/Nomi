@@ -98,6 +98,11 @@ if hit_block design-card '付费|扣费|花钱|确认.*生成|批量生成|长�
   echo "【设计卡】碰花钱 / 长跑 / 可打断 / 新界面 → 动手前先写设计卡 docs/engineering/design-card.md（四类 9 格全填，其他改动只填 ★1/2/3/4/9），写进任务书或 docs/plan，PR 正文 ## 设计卡 放链接；四类合并前还要另一条线独立验收（## 独立验收，验收线编号不能与实现线相同）｜新增或改动用户可见界面：拍板样张必须是设计实验室用生产组件 + 真实宿主数据（ShellStage 手法）搭出的屏，拍板后生产代码就是它；手写 HTML / 交互 widget 只准标 exploration 做方向探索，不能作实现合同；新组件先写生产目录本体，实验室只给数据；样张用 data-mockup-region 做整张对账表，契约登记 labScreen 后跑 pnpm run check:mockup-contracts (R8)；先看真实 UI 与 docs/design/nomi-design-system.md；加/挪控件先过 §1.5 控件层级"
   echo ""
 fi
+# 接入模型（R5.1）：官方能力默认全接。词表只留「在接模型」的信号，避免每轮都响。
+if hit_block model-integration '接入模型|接模型|新模型|模型档案|模型能力|archetype|供应商模型'; then
+  echo "【接入模型 · R5.1】先按官方现役文档把能力列全。默认全部暴露并能用：改控件、节点、请求映射、花费预估、预览和测试去适应模型。对齐最近已接入型号、不新开机制、不新增参数、节点一次一张、默认值够用，都不是砍能力的理由。没在本次交付的写进能力矩阵（官方能力、出处、Nomi 落点、状态），未交付要有具体原因和后续；付费封印只排期，不砍范围。正本 docs/engineering/rules.json 的 R5.1，细节 docs/engineering-rules.md。"
+  echo ""
+fi
 # 碰框架 / 三方库 / SDK（R5.1 / R5.4）：词表收窄，只留依赖与供应商接口的信号词
 if hit_block prior-art 'package\.json|SDK|框架|三方库|第三方|依赖升级|MCP|供应商 ?API'; then
   echo "【先查别人 · R5】结论默认是接入（P0），凭记忆判断 = 没查｜碰三方库的 API → Context7 查官方文档(R5.1)｜碰框架/SDK/运行时或它没用过的层 → 四列表「它提供/我们用了/我们另写了/我们拆散了」＋参考实现逐层对照（一致·有意不同[理由须是领域约束]·没想到）(R5.4)｜外部也读写的格式/协议先找规范、写偏差与理由（建议档）"

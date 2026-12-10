@@ -48,6 +48,8 @@ describe('NomiSelect：不超过 8 行整个露出', () => {
     expect(source).toContain('const maxDropdownOptionsHeight = showWhole ? undefined : hasRichRows ? 380 : 240')
     expect(source).toContain('middlewares={{ flip: true, shift: true, size: rowFit }}')
     expect(source).toContain('Math.min(maxDropdownOptionsHeight, fitted)')
+    expect(source).toContain("optionsRef.current.style.maxHeight = ''")
+    expect(source).toContain('if (!list || !isOpenRef.current || list.scrollHeight === 0) return')
   })
 
   it('全目录方式最多几种：不超过 8（方式菜单永远整个露出）', () => {

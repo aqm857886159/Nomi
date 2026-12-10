@@ -85,7 +85,7 @@ const opt = (values: string[]): ModelParameterControl["options"] => values.map((
 /** APIMart 的 Grok Imagine 2.0 Ext：`size` 7 档朝向式。
  *  **不声明 resolution**：文档里该字段唯一合法值是 `"quality"`（且明写「never use public quality field」），
  *  一个只有一个值的下拉是纯噪音（R2）——不发即走平台默认。
- *  **不声明 n**（1–12）：一个生成节点产出一张图是全站语义。 */
+ *  **n（1–12）当前未暴露**。「一个生成节点产出一张图是全站语义」这句作废（R5.1）。 */
 const APIMART_GROK_IMAGINE_2_PARAMS: ModelParameterControl[] = [
   { key: "size", label: "比例", type: "select", options: opt(["1:1", "2:3", "3:2", "3:4", "4:3", "16:9", "9:16"]), defaultValue: "16:9" },
 ];

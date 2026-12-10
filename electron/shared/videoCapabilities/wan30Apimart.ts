@@ -19,8 +19,8 @@ import type { ModelArchetype } from "./types";
 // （first_frame → "first_frame"、last_frame → "last_frame"，见 referenceChannels.ts 的 REFERENCE_ROLE_FOR_KIND），
 // 与官方 role 取值逐字相同，不需要 roleName 覆盖。
 //
-// 本轮**不接** file_url（文档参考）与 link_url（网页参考），理由同 kie 侧，
-// 见 docs/plan/2026-08-27-wan-3-0-integration.md。
+// 2026-08-27 那一轮没接 file_url（文档参考）与 link_url（网页参考），记录见
+// docs/plan/2026-08-27-wan-3-0-integration.md。「本轮不接」只说明当时没做完，不能当作以后接入时砍能力的理由（R5.1）。
 // ---------------------------------------------------------------------------
 
 const opt = (values: Array<string | number>): ModelParameterControl["options"] =>

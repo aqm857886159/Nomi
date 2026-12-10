@@ -1290,6 +1290,126 @@
   "z-image-turbo|t2i|n=0": {
    "canvas": "daae085f06b29f38",
    "run": "daae085f06b29f38"
+  },
+  "gemini-nano-banana-3-ext|i2i|n=0": {
+   "canvas": "b39d5855a1b9ac86",
+   "run": "dc61f0367d7f91c0"
+  },
+  "gemini-nano-banana-3-ext|i2i|n=1": {
+   "canvas": "37b03257f03fd030",
+   "run": "37b03257f03fd030"
+  },
+  "gemini-nano-banana-3-ext|i2i|n=14": {
+   "canvas": "c9edaef40e23e9f1",
+   "run": "c9edaef40e23e9f1"
+  },
+  "gemini-nano-banana-3-ext|t2i|n=0": {
+   "canvas": "ffd5fc778783d9b9",
+   "run": "ffd5fc778783d9b9"
+  },
+  "gemini-nano-banana-3|i2i|n=0": {
+   "canvas": "b39d5855a1b9ac86",
+   "run": "dc61f0367d7f91c0"
+  },
+  "gemini-nano-banana-3|i2i|n=1": {
+   "canvas": "76d27f4ebe754583",
+   "run": "76d27f4ebe754583"
+  },
+  "gemini-nano-banana-3|i2i|n=14": {
+   "canvas": "55349bcf189f733b",
+   "run": "55349bcf189f733b"
+  },
+  "gemini-nano-banana-3|t2i|n=0": {
+   "canvas": "f54720d3720e3bce",
+   "run": "f54720d3720e3bce"
+  },
+  "magi-2|i2v|n=0": {
+   "canvas": "b39d5855a1b9ac86",
+   "run": "54a9ac8df34a5e4d"
+  },
+  "magi-2|i2v|n=1": {
+   "canvas": "2d501a526a8d6d7a",
+   "run": "2d501a526a8d6d7a"
+  },
+  "magi-2|i2v|n=2": {
+   "canvas": "367ea8154a63d6f6",
+   "run": "367ea8154a63d6f6"
+  },
+  "magi-2|t2v|n=0": {
+   "canvas": "515fa3a29e8b4627",
+   "run": "515fa3a29e8b4627"
+  },
+  "happywan-prime|firstlast|n=0": {
+   "canvas": "b39d5855a1b9ac86",
+   "run": "54a9ac8df34a5e4d"
+  },
+  "happywan-prime|firstlast|n=1": {
+   "canvas": "5a8dc40b2163988d",
+   "run": "5a8dc40b2163988d"
+  },
+  "happywan-prime|firstlast|n=2": {
+   "canvas": "3f0ee8e233b362e3",
+   "run": "3f0ee8e233b362e3"
+  },
+  "happywan-prime|first|n=0": {
+   "canvas": "b39d5855a1b9ac86",
+   "run": "54a9ac8df34a5e4d"
+  },
+  "happywan-prime|first|n=1": {
+   "canvas": "5a8dc40b2163988d",
+   "run": "5a8dc40b2163988d"
+  },
+  "happywan-prime|ref|n=0": {
+   "canvas": "b39d5855a1b9ac86",
+   "run": "aaf0bfe49d2cb182"
+  },
+  "happywan-prime|ref|n=1": {
+   "canvas": "2b4f0373aa19eab7",
+   "run": "2b4f0373aa19eab7"
+  },
+  "happywan-prime|ref|n=50": {
+   "canvas": "08600c95ac116ddc",
+   "run": "08600c95ac116ddc"
+  },
+  "happywan-prime|t2v|n=0": {
+   "canvas": "ce32093c7858ca4d",
+   "run": "ce32093c7858ca4d"
+  },
+  "happywan|firstlast|n=0": {
+   "canvas": "b39d5855a1b9ac86",
+   "run": "54a9ac8df34a5e4d"
+  },
+  "happywan|firstlast|n=1": {
+   "canvas": "586b78f68ec017f3",
+   "run": "586b78f68ec017f3"
+  },
+  "happywan|firstlast|n=2": {
+   "canvas": "78f8710f214f918f",
+   "run": "78f8710f214f918f"
+  },
+  "happywan|first|n=0": {
+   "canvas": "b39d5855a1b9ac86",
+   "run": "54a9ac8df34a5e4d"
+  },
+  "happywan|first|n=1": {
+   "canvas": "586b78f68ec017f3",
+   "run": "586b78f68ec017f3"
+  },
+  "happywan|ref|n=0": {
+   "canvas": "b39d5855a1b9ac86",
+   "run": "aaf0bfe49d2cb182"
+  },
+  "happywan|ref|n=1": {
+   "canvas": "2943bdc398897021",
+   "run": "2943bdc398897021"
+  },
+  "happywan|ref|n=50": {
+   "canvas": "a08af7cf9d18681a",
+   "run": "a08af7cf9d18681a"
+  },
+  "happywan|t2v|n=0": {
+   "canvas": "e0e6fa6f0090228e",
+   "run": "e0e6fa6f0090228e"
   }
  }
 }

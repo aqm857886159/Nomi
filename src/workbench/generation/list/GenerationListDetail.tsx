@@ -208,7 +208,7 @@ export function GenerationListDetail({ card, onBack }: { card: GenerationListCar
         </div>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto" data-list-detail-scroll>
-        <div className="mx-auto flex w-full max-w-[648px] flex-col items-center px-6 pb-8 pt-4" data-list-detail-coaxial>
+        <div className="mx-auto flex w-full max-w-[648px] flex-col items-center px-6 pb-24 pt-4" data-list-detail-coaxial>
           <div className="flex w-full max-w-[600px] flex-col items-center" data-list-detail-stage-axis>
             {feedback ? (
               <p role="status" className="mb-2 w-full rounded-nomi-sm bg-nomi-ink-05 px-3 py-1.5 text-center text-caption text-nomi-ink-80">

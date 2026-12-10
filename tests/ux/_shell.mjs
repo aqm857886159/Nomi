@@ -26,7 +26,7 @@
 //     「+」里是空间一组）；左下缩放簇「⛶ | − 100% + | ⋯」（`.generation-canvas-v2__zoom-bar`），重置视图 / 画框 / 整理 / 小地图 / 操作帮助 / 缩放滑块都收在 ⋯ 里。
 //   · 新建项目：空库是三张动作卡里的「新建空白项目」；库里有项目时是右上角的「新建项目」钮。
 import { clickOrFail, DEFAULT_TIMEOUT_MS, expect } from './_assert.mjs'
-import { findCanvasBlankPoint } from './_canvasHit.mjs'
+import { findCanvasBlankPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
 // 文案一律按词典键取（不抄词典原文——check:test-copy-literals），中英两种语言都认。
@@ -163,8 +163,18 @@ export function settingsDialog(win) {
   return win.locator(SETTINGS_DIALOG).first()
 }
 
-/** 关设置弹窗（点它的关闭钮）。没开就什么也不做。 */
+/** 关设置弹窗与阻塞弹层（退出 APIMart 接入页、关掉花钱确认卡、点设置关闭钮）。没开就什么也不做。 */
 export async function closeSettings(win, label = 'close settings') {
+  const spendCancel = win.locator('[data-spend-confirm-action="cancel"]').first()
+  if (await spendCancel.isVisible().catch(() => false)) {
+    await clickOrFail(spendCancel, `${label}（取消花钱确认卡）`)
+    await expect(spendCancel, `${label}：点了取消，花钱确认卡还在`).toBeHidden()
+  }
+  const apimart = win.locator(APIMART_PAGE).first()
+  if (await apimart.isVisible().catch(() => false)) {
+    await clickOrFail(win.locator('[data-apimart-back]'), `${label}（退出 APIMart 接入页）`)
+    await expect(apimart, `${label}：点了返回，APIMart 接入页还在`).toBeHidden()
+  }
   const dialog = win.locator(SETTINGS_DIALOG).first()
   if (!(await dialog.isVisible().catch(() => false))) return
   await clickOrFail(dialog.locator('[data-settings-close]'), label)
@@ -500,15 +510,22 @@ export function selectedNodeComposer(win) {
   return win.locator(NODE_COMPOSER).last()
 }
 
-/** 生成框底栏中心点上最顶层的是不是底栏自己（被时间轴条 / 窗口下沿盖住时不是）。 */
+/** 生成框底栏上下左右都在窗口与非停靠区内且不被别的东西盖住（时间轴 / 侧栏 / 窗口下右沿都算不可达）。 */
 async function composerFooterReachable(win) {
   const footer = selectedNodeComposer(win).locator('[data-node-composer-footer]').first()
   if (!(await footer.isVisible().catch(() => false))) return false
   return footer.evaluate((el) => {
     const r = el.getBoundingClientRect()
-    if (r.bottom > window.innerHeight) return false
-    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
-    return !!hit && el.contains(hit)
+    if (r.left < 0 || r.right > window.innerWidth || r.top < 0 || r.bottom > window.innerHeight) return false
+    const xs = [r.left + Math.min(20, r.width / 4), r.left + r.width / 2, r.right - Math.min(20, r.width / 4)]
+    const ys = [r.top + Math.min(6, r.height / 4), r.bottom - Math.min(6, r.height / 4)]
+    for (const y of ys) {
+      for (const x of xs) {
+        const hit = document.elementFromPoint(x, y)
+        if (!hit || !el.contains(hit)) return false
+      }
+    }
+    return true
   })
 }
 
@@ -523,10 +540,28 @@ export async function selectOrAddCanvasNode(win, kind, label = `select ${kind} n
   const node = win.locator(CANVAS_NODE(kind)).first()
   // 基线：先看到画布的添加条（画布真渲染出来了），再数节点；没有才加。数不到不会被误当成「画布还没出来」。
   await expect(canvasAddBar(win), `${label}：不在画布上（没看到添加条）`).toBeVisible()
-  if (!((await node.count()) > 0)) await addCanvasNode(win, kind)
+  const added = !((await node.count()) > 0)
+  if (added) {
+    await addCanvasNode(win, kind)
+    // 新节点若因可见区满而落在舞台外，点到达提示把镜头带过去，防止节点或底栏半截挂在屏外点不到。
+    const arrival = win.locator('button[data-canvas-arrival-hint]').first()
+    if (await arrival.waitFor({ state: 'visible', timeout: 800 }).then(() => true, () => false)) {
+      await arrival.click()
+      await waitForCanvasViewportSettled(win)
+    }
+  }
   await expect(node, `${label}：画布上没有 ${kind} 节点`).toBeVisible()
   for (let step = 0; ; step += 1) {
-    if (!(await selectedNodeComposer(win).isVisible().catch(() => false))) await node.click({ position: { x: 8, y: 8 } })
+    if (!(await selectedNodeComposer(win).isVisible().catch(() => false))) {
+      // 若画布当前处于编组 / 多选态，React Flow 单击组内已选成员会保留群选；先点画布空白处清选再单选。
+      if (await win.locator('[data-group-toolbar="true"], .generation-canvas-v2__selection-toolbar').first().isVisible().catch(() => false)) {
+        const blank = await findCanvasBlankPoint(win)
+        if (blank) await win.mouse.click(blank.x, blank.y)
+        else await win.keyboard.press('Escape')
+      }
+      if (added) await selectedNodeComposer(win).waitFor({ state: 'visible', timeout: 2500 }).catch(() => {})
+      if (!(await selectedNodeComposer(win).isVisible().catch(() => false))) await node.click({ position: { x: 8, y: 8 } })
+    }
     await expect(selectedNodeComposer(win), `${label}：选中后生成框没出来`).toBeVisible()
     if (await composerFooterReachable(win)) return
     if (step >= 6) throw new Error(`${label}：缩小 6 档后生成框底栏仍被盖住 / 在窗口外`)
@@ -644,6 +679,10 @@ export async function prepareSelectedNodeGeneration(win, { prompt, label = 'prep
   const composer = selectedNodeComposer(win)
   await expect(composer, `${label}：没有选中的节点生成框`).toBeVisible()
   await composer.locator('[data-prompt-box] [contenteditable="true"]').first().fill(prompt)
+  // 写入提示词可能把生成框再撑高一截、压进底部时间轴，必要时按真实缩放钮缩一档再开模型菜单。
+  for (let step = 0; step < 6 && !(await composerFooterReachable(win)); step += 1) {
+    await canvasZoomStep(win, 'out', `${label}（写完提示词后底栏落到遮挡区，缩小画布）`)
+  }
   await openNodeModelMenu(win, `${label}（开模型菜单）`)
   // 只在看得见的那份菜单里挑：分镜表等处常驻着 0×0 的模型下拉（Mantine Combobox 不卸载），`.first()` 会落在那里
   // 等满超时（2026-12-05 第二段：storyboard 屏之后 goto spend-confirm / timeline 都卡在这一步）。
@@ -680,11 +719,23 @@ export async function openGroupSpendConfirm(win, { prompt, label = 'open group s
     await selectOrAddCanvasNode(win, 'image', `${label}（第一个图片节点）`)
     await prepareSelectedNodeGeneration(win, { prompt, label: `${label}（第一个节点）` })
     await win.keyboard.press('Escape')
+    const blankBeforeSecond = await findCanvasBlankPoint(win)
+    if (blankBeforeSecond) await win.mouse.click(blankBeforeSecond.x, blankBeforeSecond.y)
     await addCanvasNode(win, 'image')
+    const arrival = win.locator('button[data-canvas-arrival-hint]').first()
+    if (await arrival.waitFor({ state: 'visible', timeout: 800 }).then(() => true, () => false)) {
+      await arrival.click()
+      await waitForCanvasViewportSettled(win)
+    }
     await expect(selectedNodeComposer(win), `${label}：新加的图片节点没选中`).toBeVisible()
+    for (let step = 0; step < 6 && !(await composerFooterReachable(win)); step += 1) {
+      await canvasZoomStep(win, 'out', `${label}（第二个节点底栏被盖住，缩小画布）`)
+    }
     await prepareSelectedNodeGeneration(win, { prompt, label: `${label}（第二个节点）` })
     await win.keyboard.press('Escape')
-    await win.locator(CANVAS_NODE('image')).first().click({ position: { x: 8, y: 8 } })
+    const blankBeforeGroup = await findCanvasBlankPoint(win)
+    if (blankBeforeGroup) await win.mouse.click(blankBeforeGroup.x, blankBeforeGroup.y)
+    else await win.locator(CANVAS_NODE('image')).first().click({ position: { x: 8, y: 8 } })
     await win.keyboard.press('ControlOrMeta+a')
     const group = win.locator(SELECTION_TOOLBAR).getByRole('button', { name: SELECTION_GROUP }).first()
     await expect(group, `${label}：⌘A 全选后选区浮条上没有「编组」`).toBeVisible()

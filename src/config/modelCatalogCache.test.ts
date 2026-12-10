@@ -240,6 +240,54 @@ describe('a failed catalog read never throws away the last good list', () => {
     expect(optionsAfterReadFailure([], 'image').map((option) => option.value)).toEqual(['keeper-2'])
   })
 
+  it('an empty first read is not sticky once models arrive', async () => {
+    mocks.listModels.mockResolvedValueOnce([])
+    await expect(preloadModelOptions('image')).resolves.toEqual([])
+    expect(peekCatalogModelOptions('image')).toBeNull()
+    mocks.listModels.mockResolvedValueOnce([row('arrived')])
+    await expect(preloadModelOptions('image')).resolves.toMatchObject([{ value: 'arrived' }])
+    expect(peekCatalogModelOptions('image')).toMatchObject([{ value: 'arrived' }])
+  })
+
+  it('keeps peek null when empty read is unconfirmed by health, and returns [] once health confirms empty', async () => {
+    const { getWorkbenchModelCatalogHealth } = await import('../workbench/api/modelCatalogApi')
+    const healthMock = vi.mocked(getWorkbenchModelCatalogHealth)
+    mocks.listModels.mockResolvedValue([])
+    healthMock.mockResolvedValueOnce({
+      ok: true,
+      counts: { vendors: 1, enabledVendors: 1, models: 1, enabledModels: 1, mappings: 0, enabledMappings: 0, enabledApiKeys: 1 },
+      byKind: [{ kind: 'image', enabledModels: 1, executableModels: 1 }],
+      issues: [],
+    })
+    await expect(preloadModelOptions('image')).resolves.toEqual([])
+    const { getCatalogHealth } = await import('./modelCatalogCache')
+    await getCatalogHealth()
+    expect(peekCatalogModelOptions('image')).toBeNull()
+
+    notifyModelOptionsRefresh()
+    healthMock.mockResolvedValueOnce({
+      ok: false,
+      counts: { vendors: 1, enabledVendors: 1, models: 1, enabledModels: 1, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 },
+      byKind: [{ kind: 'image', enabledModels: 1, executableModels: 0 }],
+      issues: [{ code: 'vendor_api_key_missing', severity: 'error', message: 'API key missing: relay', kind: 'image' }],
+    })
+    await expect(preloadModelOptions('image')).resolves.toEqual([])
+    await getCatalogHealth()
+    expect(peekCatalogModelOptions('image')).toEqual([])
+
+    mocks.listModels.mockResolvedValueOnce([row('late-arrival')])
+    await expect(preloadModelOptions('image')).resolves.toMatchObject([{ value: 'late-arrival' }])
+    expect(peekCatalogModelOptions('image')).toMatchObject([{ value: 'late-arrival' }])
+  })
+
+  it('treats non-empty bucket rows with zero matches for requiredMode as settled empty []', async () => {
+    const { hasCatalogRows } = await import('./modelCatalogCache')
+    mocks.listModels.mockResolvedValueOnce([row('t2i-only', ['text_to_image'])])
+    await expect(preloadModelOptions('image', 'text_to_image')).resolves.toMatchObject([{ value: 't2i-only' }])
+    expect(hasCatalogRows('imageEdit')).toBe(true)
+    expect(peekCatalogModelOptions('imageEdit', 'image_edit')).toEqual([])
+  })
+
   it('a later good read replaces the kept list (the kept list is never newer than the last success)', async () => {
     mocks.listModels.mockResolvedValue([row('old')])
     await preloadModelOptions('image')

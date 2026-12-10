@@ -1,5 +1,5 @@
 import { apiKeyDecryptStatus } from "./secrets";
-import type { BillingModelKind, CatalogState } from "./types";
+import { BILLING_MODEL_KINDS, type CatalogState } from "./types";
 import { createCatalogAvailability } from "./catalogModelAvailability";
 
 export function deriveModelCatalogHealth(state: CatalogState): unknown {
@@ -15,7 +15,7 @@ export function deriveModelCatalogHealth(state: CatalogState): unknown {
   // 而凭据停用已在写入边界 depublishVendorForDisabledCredential 翻成 vendor.enabled=false，那一条是重复的）。
   const availability = createCatalogAvailability(state);
   const executableModels = enabledModels.filter((model) => availability.of(model).usable);
-  const byKind = (["text", "image", "video", "audio"] as BillingModelKind[]).map((kind) => ({
+  const byKind = BILLING_MODEL_KINDS.map((kind) => ({
     kind,
     enabledModels: enabledModels.filter((model) => model.kind === kind).length,
     executableModels: executableModels.filter((model) => model.kind === kind).length,

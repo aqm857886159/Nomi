@@ -249,6 +249,8 @@ describe('Three Generation Surfaces Parity — Goal Contract', () => {
     // 低频管理（全屏 / 下载 / 记录 / 复制为变体 / 定稿）收进 ⋯，不在这一行重复
     expect(imageHtml).not.toContain(i18n.t('generationCommon.node.duplicateVariant'))
     expect(imageHtml).toContain('max-w-[600px]')
+    // 最小窗（700×720）右下角常驻 Nomi 胶囊（62px + 20px 底距 = 82px），详情滚动内胆必须留足底部净空（pb-24 = 96px）让生成框底栏滚到胶囊之上。
+    expect(imageHtml).toMatch(/pb-24[^>]*data-list-detail-coaxial/)
   })
 
   it('1b. GenerationListView: grid has ONE quiet +New menu trigger (no strip of create chips); empty state keeps centered start tiles', async () => {
