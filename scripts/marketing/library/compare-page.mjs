@@ -3,8 +3,8 @@
 import { contentByLocale } from '../content.mjs'
 import { buildMetadata } from '../metadata.mjs'
 import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
-import { copyFor, renderBreadcrumbs, renderDownloadBand, renderLibraryHero } from './common.mjs'
-import { libraryPaths, modelEditorial, publicModels } from './data.mjs'
+import { copyFor, renderDownloadBand, renderLibraryHero } from './common.mjs'
+import { libraryPaths, publicModels } from './data.mjs'
 import { libraryCss } from './styles.mjs'
 
 const VIDEO_COMPARE_ROWS = [

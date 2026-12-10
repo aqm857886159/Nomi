@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
+import { cleanupTestTemp, makeTempDir } from '../_test-temp.mjs'
 import { auditHtml, auditRobots, auditSitemap, parseRedirects, renderMarkdown, runAudit } from './seo-audit.mjs'
 
 const origin = 'https://nomiaqm.com'
@@ -229,7 +229,7 @@ test('403 keeps the status and diagnostic headers and never retries with Lightho
 })
 
 function buildStaticAuditFixture(extraRedirect = '') {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-seo-audit-'))
+  const dir = makeTempDir('nomi-seo-audit-')
   fs.mkdirSync(path.join(dir, 'en'), { recursive: true })
   fs.writeFileSync(path.join(dir, 'features.html'), pageHtml(`${origin}/features`, alternate('zh-CN', '/features') + alternate('en', '/en/features')))
   fs.writeFileSync(path.join(dir, 'en', 'features.html'), pageHtml(`${origin}/en/features`, alternate('zh-CN', '/features') + alternate('en', '/en/features')))
@@ -268,7 +268,7 @@ test('runAudit audits a built static directory with local server and _redirects 
     assert.equal(result.redirects.checked, 1)
     assert.equal(result.redirects.failures.length, 0)
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true })
+    cleanupTestTemp(dir)
   }
 })
 
@@ -288,7 +288,7 @@ test('runAudit detects broken _redirects target inside local static directory', 
     })
     assert.ok(result.failures.some((item) => item.rule === 'REDIRECT-TARGET' && item.evidence.includes('/does-not-exist')))
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true })
+    cleanupTestTemp(dir)
   }
 })
 
@@ -312,6 +312,6 @@ test('runAudit falls back cleanly to local static directory when live origin ret
     assert.equal(result.summary.failures, 0)
     assert.match(renderMarkdown(result), /Audit source: local-fallback/)
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true })
+    cleanupTestTemp(dir)
   }
 })

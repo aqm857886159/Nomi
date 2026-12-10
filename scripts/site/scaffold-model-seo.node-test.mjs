@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { cleanupTestTemp, makeTempDir } from '../_test-temp.mjs'
 import { findEditorialProblems } from '../check-site-editorial.mjs'
 import { loadSiteData } from '../marketing/library/data.mjs'
 import { parseEditorial } from '../marketing/library/editorial.mjs'
@@ -25,7 +25,7 @@ test('CLI --help and --list-missing exit 0 cleanly', () => {
 
 test('scaffoldModelFiles generates valid bilingual editorial dossiers passing check-site-editorial', () => {
   const data = loadSiteData()
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-scaffold-'))
+  const tmpDir = makeTempDir('nomi-scaffold-')
   try {
     const res = scaffoldModelFiles(data, 'seedance-2-5', {
       outDir: tmpDir,
@@ -57,13 +57,13 @@ test('scaffoldModelFiles generates valid bilingual editorial dossiers passing ch
     const imgFiles = new Map(imgRes.created.map((item) => [item.fileName, fs.readFileSync(item.filePath, 'utf8')]))
     assert.deepEqual(findEditorialProblems({ files: imgFiles, data, today: new Date('2026-12-10T00:00:00Z') }), [])
   } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true })
+    cleanupTestTemp(tmpDir)
   }
 })
 
 test('scaffoldModelFiles refuses to overwrite existing files unless --force is passed and rejects invalid slugs', () => {
   const data = loadSiteData()
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-scaffold-guard-'))
+  const tmpDir = makeTempDir('nomi-scaffold-guard-')
   try {
     assert.throws(
       () => scaffoldModelFiles(data, 'non-existent-model-slug', { outDir: tmpDir }),
@@ -79,6 +79,6 @@ test('scaffoldModelFiles refuses to overwrite existing files unless --force is p
     const forced = scaffoldModelFiles(data, 'magi-2', { outDir: tmpDir, today: '2026-12-10', force: true })
     assert.equal(forced.created.length, 2)
   } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true })
+    cleanupTestTemp(tmpDir)
   }
 })
