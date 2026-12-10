@@ -234,6 +234,18 @@ export const APIMART_IMAGE_MODELS: ApimartImageModel[] = [
     t2iBody: { size: SIZE, resolution: RESOLUTION },
     editBody: { size: SIZE, resolution: RESOLUTION, image_urls: IMAGE_URLS },
   }),
+  // Nano Banana 3（2026-12-10 照 docs.apimart.ai gemini-nano-banana-3/generation.md）：官方通道比例字段 size；
+  // Ext 的比例字段是 aspect_ratio（不是 size，也不能跟 2.1-ext 共用同一份 body）。2.1 是上一代，保留可选。
+  imageModel({
+    modelKey: "gemini-nano-banana-3", labelZh: "Nano Banana 3", archetypeId: "gemini-nano-banana-3",
+    t2iBody: { size: SIZE, resolution: RESOLUTION },
+    editBody: { size: SIZE, resolution: RESOLUTION, image_urls: IMAGE_URLS },
+  }),
+  imageModel({
+    modelKey: "gemini-nano-banana-3-ext", labelZh: "Nano Banana 3 Ext", archetypeId: "gemini-nano-banana-3-ext",
+    t2iBody: { aspect_ratio: ASPECT_RATIO, resolution: RESOLUTION },
+    editBody: { aspect_ratio: ASPECT_RATIO, resolution: RESOLUTION, image_urls: IMAGE_URLS },
+  }),
   // Nano Banana Lite（Gemini 3.1 最便宜档）：只出 1K，不发 resolution；ratio 字段 size。
   imageModel({
     modelKey: "gemini-3.1-flash-lite-image", labelZh: "Nano Banana Lite", archetypeId: "gemini-3.1-flash-lite-image",

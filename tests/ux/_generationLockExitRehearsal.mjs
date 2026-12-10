@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { startUploadRelay } from './full-walk/uploadRelay.mjs'
 import { LOCK_EXIT_JOURNEY_CONDITIONS, applyLockExitJourneyConditions, assertLockExitHostingReceipt } from './_generationLockExitHosting.mjs'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { stationTimeout } from './_station-budget.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -79,17 +79,26 @@ export async function runLockExitRehearsal(locale = 'zh-CN', journey = generatio
         ['resend', 'generation-lock-exit-late-resend.walk.mjs', [], 'i5bResend'],
       ]
       try {
-        for (const [name, file, args, receiptName] of cases) {
+        const runChild = async ([name, file, args, receiptName]) => {
           const childOut = path.join(out, name)
-          fs.mkdirSync(childOut, { recursive: true })
-          let exit = 0
-          try { execFileSync(process.execPath, [path.join(root, 'tests/ux', file), ...args], { stdio: 'inherit', env: { ...process.env, NOMI_LOCK_EXIT_LOCALE: locale, NOMI_LOCK_EXIT_OUT: childOut } }) }
-          catch (error) { exit = error.status ?? 1 }
+          const childShots = path.join(childOut, 'shots')
+          fs.mkdirSync(childShots, { recursive: true })
+          const exit = await new Promise((resolve) => {
+            const child = spawn(process.execPath, [path.join(root, 'tests/ux', file), ...args], {
+              stdio: 'inherit',
+              env: { ...process.env, NOMI_LOCK_EXIT_LOCALE: locale, NOMI_LOCK_EXIT_OUT: childOut, NOMI_LOCK_EXIT_SHOTS: childShots },
+            })
+            child.on('exit', (code) => resolve(code ?? 1))
+            child.on('error', () => resolve(1))
+          })
           const receipt = path.join(childOut, `${locale}-${receiptName}.json`)
           const result = JSON.parse(fs.readFileSync(receipt, 'utf8'))
-          if (result.status !== 'passed') { failure = new Error(`${name}: ${result.error ?? 'free scenario failed'}`); process.exitCode = 1; break }
-          report.openRunStages.push({ name, status: result.status, commit: result.commit, receipt, exit })
+          if (result.status !== 'passed') throw new Error(`${name}: ${result.error ?? 'free scenario failed'}`)
+          return { name, status: result.status, commit: result.commit, receipt, exit }
         }
+        // 五段恢复子走查各自独享目录与端口，并发跑以保证在单条走查 600s 超时预算内收口。
+        const results = await Promise.all(cases.map(runChild))
+        report.openRunStages.push(...results)
         execFileSync('git', ['diff', '--quiet', commit, '--', 'src', 'electron'])
       } catch (error) { failure = error; process.exitCode = 1; console.error(error) }
     }

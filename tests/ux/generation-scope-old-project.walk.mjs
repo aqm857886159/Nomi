@@ -34,7 +34,7 @@ const result = { phase, locale, repo, canary: true, checks: {}, screenshots: [],
 const run = promisify(execFile)
 const fixture = await createAgentRuntimeFixture({ rootDir: repo, settingsDir: path.join(out, 'fixture-settings'), userDataDir: path.join(out, 'fixture-user-data'), appName: 'nomi', generationProvider: 'apimart', seedApimartKey: false })
 fixture.holdTasks(true)
-const env = { ...process.env, NOMI_TEST_NETWORK_GUARD: '1', NOMI_E2E_PRODUCTION_FIXTURE: '1', NOMI_E2E_FIXTURE_BASE_URL: fixture.baseURL, NOMI_E2E_FIXTURE_API_KEY: 'agent-runtime-apimart-fixture', NOMI_LAB_TRUSTED_PRIVATE_ORIGINS: fixture.baseURL, NOMI_TEST_NETWORK_REDIRECTS: JSON.stringify([{ from: 'https://api.apimart.ai', to: fixture.baseURL }]) }
+const env = { ...process.env, NOMI_TEST_NETWORK_GUARD: '1', NOMI_E2E_PRODUCTION_FIXTURE: '1', NOMI_E2E_FIXTURE_BASE_URL: fixture.baseURL, NOMI_E2E_FIXTURE_API_KEY: 'sk-agent-runtime-apimart-fixture', NOMI_LAB_TRUSTED_PRIVATE_ORIGINS: fixture.baseURL, NOMI_TEST_NETWORK_REDIRECTS: JSON.stringify([{ from: 'https://api.apimart.ai', to: fixture.baseURL }]) }
 if (source) {
   assert(path.isAbsolute(source), '--source must be absolute')
   assert(arg('--project'), '--source needs --project')
@@ -97,10 +97,11 @@ async function reload() {
 const rows = () => read("Array.from(document.querySelectorAll('[data-spend-confirm-dialog] input')).map(e=>({label:e.getAttribute('aria-label'),checked:e.checked,disabled:e.disabled,text:e.parentElement?.innerText}))")
 async function configureProvider() {
   await ui('goto', 'model-settings')
-  await click(locale === 'en' ? 'text:Connect APIMart' : 'text:接入 APIMart')
-  await ui('fill', 'css:[data-settings-dialog] input[placeholder]', 'agent-runtime-apimart-fixture')
-  await click(locale === 'en' ? 'text:Save' : 'text:保存')
-  await click('css:[data-settings-close]')
+  await click('css:[data-model-home-available="apimart"]')
+  await ui('fill', 'css:#apimart-connect-key-input', 'sk-agent-runtime-apimart-fixture')
+  await ui('press', 'Enter')
+  await expect.poll(async () => await read('document.querySelectorAll("[data-apimart-connect-page]").length'), { timeout: stationTimeout() }).toBe(0)
+  if (await read('Boolean(document.querySelector("[data-settings-close]"))')) await click('css:[data-settings-close]')
 }
 async function oldProject() {
   assert(source && arg('--project'), 'old/reopen needs --source and --project')
@@ -179,11 +180,11 @@ async function canvasDispatch() {
   }
   await reload()
   await ui('goto', 'canvas')
-  await click('css:.react-flow__pane')
+  await click(locale === 'en' ? 'aria:Fit view' : 'aria:适应视图')
   await ui('press', `${shortcutModifier}+a`)
   await ui('press', `${shortcutModifier}+g`)
   await shot('01-before-group')
-  const generateGroup = () => click(`css:[data-group-toolbar] button:has-text("${locale === 'en' ? 'Generate group' : '生成整组'}")`)
+  const generateGroup = () => click('css:[data-frame-generate-all]:enabled')
   await generateGroup()
   if (phase === 'single') {
     await expect.poll(() => fixture.images.length, { timeout: stationTimeout() }).toBe(3)

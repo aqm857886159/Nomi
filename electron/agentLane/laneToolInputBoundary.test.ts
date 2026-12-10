@@ -546,4 +546,21 @@ describe('正对照：做成的工作不被停', () => {
     })
     expect(events).toMatchObject([{ toolName: 'draft_shots', code: 'generation_input_invalid', reason: 'unknown_model' }])
   }, 60_000)
+
+  it('malformed JSON string in prepareArguments attaches structured failure envelope and trips repeated-failure breaker', async () => {
+    const { results, events } = await runLane([
+      [
+        { shots: '[{"clientId":"s1","kind":"image"' },
+        { shots: '[{"clientId":"s1","kind":"image"' },
+        { shots: '[{"clientId":"s1","kind":"image"' },
+      ],
+    ])
+    expect(codes(results)).toEqual(['tool_arguments_invalid', 'tool_arguments_invalid', 'tool_arguments_invalid'])
+    expect(results[0]!.text).toContain('not valid JSON')
+    expect(failureOf(results[0]!)).toMatchObject({
+      code: 'tool_arguments_invalid',
+      issues: [{ path: 'shots', kind: 'invalid', expected: 'valid JSON' }],
+    })
+    expect(events.at(-1)).toMatchObject({ toolName: 'draft_shots', code: 'tool_arguments_invalid', attempt: 3, breakerTripped: true })
+  }, 60_000)
 })

@@ -26,7 +26,9 @@ import {
   type RendererLogFieldValue,
   type RendererLogLevel,
 } from '../../electron/shared/contracts/rendererLog'
-import { ipcInvokeFailure } from '../../electron/shared/contracts/ipcInvokeFailure'
+import { readStructuredIpcFailure } from '../../electron/shared/contracts/ipcInvokeFailure'
+import { projectSaveReason } from '../../electron/shared/contracts/projectSaveFailure'
+import { WORKSPACE_MANIFEST_BUSY_ERROR_NAME } from '../../electron/shared/contracts/workspaceBusy'
 import { getDesktopBridge } from './bridge'
 
 export type RendererLogFields = Record<string, RendererLogFieldValue | undefined>
@@ -64,9 +66,17 @@ function asWritten(error: Error): Facts {
 function ownFacts(error: Error): Facts {
   const written = asWritten(error)
   const code = errorCode(error)
-  const failure = ipcInvokeFailure(written.message)
-  const own = failure ? { name: failure.name ?? written.name, message: failure.message, code: code ?? failure.code } : { ...written, code }
-  return own.code === undefined ? { name: own.name, message: own.message } : own
+  const structured = readStructuredIpcFailure(error)
+  if (structured) {
+    const busy = projectSaveReason(error) === 'workspace-busy'
+    const name = busy && (!structured.name || structured.name === 'IpcResultError')
+      ? WORKSPACE_MANIFEST_BUSY_ERROR_NAME
+      : (structured.name ?? written.name)
+    return code === undefined && structured.code === undefined
+      ? { name, message: structured.message }
+      : { name, message: structured.message, code: code ?? structured.code }
+  }
+  return code === undefined ? written : { ...written, code }
 }
 
 const header = ({ name, message }: Facts) => (message ? `${name}: ${message}` : name)

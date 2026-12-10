@@ -129,9 +129,12 @@ for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
   expect(html.includes(`<link rel="preload" as="image" href="${posterSrc}" fetchpriority="high" />`), 'the head preloads the film-slot poster')
   expect(new RegExp(`<div class="film-frame" data-film-frame><img src="${posterSrc}" alt="[^"]+" width="1600" height="900" fetchpriority="high"`).test(html), 'the film slot shows the poster with its intrinsic size')
   const localFilm = shared.promoFilm[locale]
+  const localLoop = shared.promoLoop[locale]
   const filmOnDisk = Boolean(localFilm) && fs.existsSync(path.join(root, 'marketing', localFilm))
+  const loopOnDisk = Boolean(localLoop) && fs.existsSync(path.join(root, 'marketing', localLoop))
   expect(html.includes('<a class="film-play" data-film-play') === filmOnDisk, `the play control appears exactly when ${localFilm ?? 'this locale’s film'} is in the repo`)
-  expect(html.includes('<video class="film-loop" data-film-loop') === fs.existsSync(path.join(root, 'marketing', shared.promoLoop)), `the muted loop appears exactly when ${shared.promoLoop} is in the repo`)
+  expect(html.includes('<video class="film-loop" data-film-loop') === loopOnDisk, `the muted loop appears exactly when ${localLoop ?? 'this locale’s loop'} is in the repo`)
+  expect(html.includes('"@type":"VideoObject"') === filmOnDisk && (!filmOnDisk || html.includes('"duration":"PT1M30S"')), 'VideoObject JSON-LD matches the 90s film presence')
   expect(!html.includes('data-segment') && !html.includes('data-open-dialog="launch-film"'), 'retired feature segments and launch-film dialog are gone')
 
   // 价格：只有 prices.mjs 那张对照表能写价（D-1207-site-style-a），表里带核对日期和「金额为预估」；块外一个报价都没有。

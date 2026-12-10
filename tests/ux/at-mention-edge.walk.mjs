@@ -148,24 +148,20 @@ await snap(win, 'canvas-with-broken-and-good')
 const hasFailedPlaceholder = await win.evaluate(() => document.body.innerText.includes('加载失败'))
 check('坏图显示「加载失败」占位', hasFailedPlaceholder)
 
-// 选中 omni 视频节点（按坐标点几处覆盖标题区），等 composer 出现
-const vp = win.viewportSize() || { width: 1200, height: 800 }
-let composerOpen = false
-for (const [fx, fy, name] of [[0.46, 0.30, 'a'], [0.52, 0.30, 'b'], [0.49, 0.34, 'c'], [0.55, 0.40, 'd']]) {
-  await win.mouse.click(Math.round(vp.width * fx), Math.round(vp.height * fy)).catch(() => {})
-  await win.waitForTimeout(700)
-  // 认生成框本身（2026-11-12 起参数面板里没有「生成方式」字样，方式只在底栏方式格，空节点上写的是「文生视频」）。
-  composerOpen = await win.evaluate(() => Boolean(document.querySelector('.generation-canvas-v2-node__composer [data-node-composer-footer]')))
-  console.log(`  click ${name} → 生成框出现=${composerOpen}`)
-  if (composerOpen) break
-}
+// 选中 omni 视频节点（按节点标题定位，不赌视口比例），等 composer 出现
+const targetNode = win.locator('.generation-canvas-v2-node').filter({ hasText: '镜头（全能参考）' }).first()
+await targetNode.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 1 }) })
+await targetNode.click({ timeout: stationTimeout({ operations: 1 }) })
+const composer = win.locator('.generation-canvas-v2-node__composer').first()
+await composer.locator('[data-node-composer-footer]').waitFor({ state: 'visible', timeout: stationTimeout({ operations: 1 }) })
+console.log('  selected 镜头（全能参考） → 生成框出现=true')
 await snap(win, 'video-node-selected')
 
-// 聚焦 prompt 编辑器，输入视频名片段 @dr 唤起并过滤候选。
-const editor = win.locator('[contenteditable="true"]').first()
+// 聚焦该节点 composer 里的 prompt 编辑器，输入视频名片段 @dr 唤起并过滤候选。
+const editor = composer.locator('[data-prompt-box] [contenteditable="true"]').first()
 console.log('  contenteditable count:', await editor.count())
 if (await editor.count()) {
-  await editor.click({ timeout: 3000 }).catch((e) => console.log('editor click err', e.message))
+  await editor.click({ timeout: 3000 })
   await win.waitForTimeout(400)
   await win.keyboard.type('@dr', { delay: 60 })
   await win.waitForTimeout(900)

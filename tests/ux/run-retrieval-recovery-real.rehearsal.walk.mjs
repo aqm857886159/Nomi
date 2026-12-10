@@ -105,17 +105,19 @@ const cleared = async (page) => {
 let failure
 try {
   let page = await launch()
-  const windowClosed = await recoveryJourney({
+  // macOS 关最后一扇窗保活进程并由后台观察者收尾；Linux/Windows 关最后一扇窗按系统惯例退出（electron/main.ts window-all-closed），由 restart 路径验证。
+  const darwinWindowAlive = process.platform === 'darwin'
+  const windowClosed = darwinWindowAlive ? await recoveryJourney({
     ...common, page, scenario: 'window-closed', position: { x: 40, y: 40 },
     // 关窗：进程还在（macOS），观察者接手，窗口回来之前这一笔就已经停成待取回。
     interrupt: async (current, runRecordId) => {
       provider.setQueryFault(true)
       return closeWindowAndWait(current, runRecordId)
     },
-  })
+  }) : { page, report: { scenario: 'window-closed', skipped: `${process.platform}-quits-on-window-all-closed` } }
   page = windowClosed.page
   const restarted = await recoveryJourney({
-    ...common, page: await cleared(page), scenario: 'restart', position: { x: 620, y: 40 },
+    ...common, page: darwinWindowAlive ? await cleared(page) : page, scenario: 'restart', position: { x: 620, y: 40 },
     // 重启：进程没了，新的 Run 宿主打开项目时接手，第一次查询失败。
     interrupt: () => restartApp(() => provider.setQueryFault(true)),
   })
@@ -136,7 +138,9 @@ try {
     modelOff: current => setVendorEnabled(current, false),
     modelOn: async (current) => { await setVendorEnabled(current, true); finishJobs() },
   }
-  const localClosed = await unavailableJourney({ ...common, ...local, page: await cleared(page), scenario: 'local-window-closed', position: { x: 620, y: 400 }, interrupt: closeWindowAndWait })
+  const localClosed = darwinWindowAlive
+    ? await unavailableJourney({ ...common, ...local, page: await cleared(page), scenario: 'local-window-closed', position: { x: 620, y: 400 }, interrupt: closeWindowAndWait })
+    : { page, report: { scenario: 'local-window-closed', skipped: `${process.platform}-quits-on-window-all-closed` } }
   page = localClosed.page
   const localRestart = await unavailableJourney({ ...common, ...local, page: await cleared(page), scenario: 'local-restart', position: { x: 1200, y: 40 }, interrupt: () => restartApp(() => {}) })
   page = localRestart.page

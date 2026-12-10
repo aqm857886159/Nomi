@@ -189,7 +189,7 @@ Gatekeeper를 전역으로 비활성화하지 마세요. 업데이트할 때는 
 WeChat 사용자는 왼쪽 QR 코드를 스캔해 사용자 그룹에 참여할 수 있습니다. 그룹 코드가 만료된 경우 오른쪽 메인테이너를 **TZ857886159**로 추가하세요.
 
 <p align="center">
-  <a href="docs/media/nomi-canvas-group-wechat-2026-12-03.jpg"><img src="docs/media/nomi-canvas-group-wechat-2026-12-03.jpg" alt="Nomi 사용자 그룹 WeChat QR 코드" width="220" /></a>
+  <a href="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg"><img src="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg" alt="Nomi 사용자 그룹 WeChat QR 코드" width="220" /></a>
   &nbsp;&nbsp;
   <a href="docs/media/qingyang-wechat.jpg"><img src="docs/media/qingyang-wechat.jpg" alt="Nomi 메인테이너 WeChat QR 코드" width="180" /></a>
 </p>

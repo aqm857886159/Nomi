@@ -69,13 +69,18 @@ try {
   const taskIds = await page.evaluate(ids => ids.map(id => window.__nomiCanvasStore.getState().nodes.find(node => node.id === id)?.runs?.[0]?.taskId), ids)
   await closeNomiApp(app)
   app = null
+  // 开项自动续查遇到查询断连会安全退回可找回（零重交），进而覆盖「重新取回」入口。
+  extras.provider.setQueryFault(true)
   await open()
   await expect.poll(() => page.evaluate(ids => ids.map(id => window.__nomiCanvasStore.getState().nodes.find(node => node.id === id)?.runs?.[0]?.taskId), ids)).toEqual(taskIds)
+  expect(extras.provider.jobs.length).toBe(submissions)
+  await expect.poll(() => page.evaluate(ids => ids.filter(id => window.__nomiCanvasStore.getState().nodes.find(node => node.id === id)?.status === 'recoverable').length, ids), { timeout: stationTimeout({ operations: 8 }) }).toBe(12)
   expect(extras.provider.jobs.length).toBe(submissions)
   // Resume through the existing retrieval entry, never the generate button.
   await canvasFitViewButton(page).click()
   await waitForCanvasViewportSettled(page)
   await canvasSetZoomPercent(page, 60)
+  extras.provider.setQueryFault(false)
   for (const job of extras.provider.jobs) job.done = true
   for (const id of ids) {
     const node = page.locator(`.react-flow__node[data-id="${id}"]`)

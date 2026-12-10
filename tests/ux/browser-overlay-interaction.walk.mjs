@@ -202,7 +202,7 @@ try {
 
   // ② 遍历工具条控件都在热区内（默认态可点）
   for (const [key, sel] of [
-    ['source项目素材', 'button[role="tab"]'],
+    ['资源捕捞', 'button[aria-label="开启资源捕捞"],button[aria-label="关闭资源捕捞"]'],
     ['搜索框', 'input[aria-label="搜索素材"]'],
     ['提取设置', 'button[aria-label="提示词提取设置"]'],
   ]) {
@@ -237,18 +237,6 @@ try {
   results.hitRevertedToCard = Boolean(hit2 && !hitFull2)
   await snap('settings-closed')
 
-  // ⑤ 源标签切换（项目素材 ↔ 提示词库）不崩、控件仍在热区
-  const tabs = overlay.locator('button[role="tab"]')
-  const tabCount = await tabs.count()
-  if (tabCount >= 2) {
-    await tabs.nth(1).click({ timeout: 2000 }).catch(() => {})
-    await overlay.waitForTimeout(600)
-    results.tabSwitchOk = (await overlay.locator('button[role="tab"]').count()) >= 2
-    await snap('tab-prompt')
-    await tabs.nth(0).click({ timeout: 2000 }).catch(() => {})
-    await overlay.waitForTimeout(400)
-  }
-
   // ⑥ 资源捕捞开/关：必须由真实按钮切状态，不再直接调 IPC。
   const captureOn = overlay.locator('button[aria-label="开启资源捕捞"]').first()
   if (await captureOn.count()) {
@@ -282,7 +270,7 @@ try {
   results.restoreFloating = await overlay.locator('[role="dialog"][data-dock-mode="floating"]').first().waitFor({ state: 'visible' }).then(() => true, () => false)
   await snap('restored-floating')
 
-  // ⑧ 搜索、上传、新建文件夹、进入/返回文件夹。
+  // ⑧ 搜索与拖拽上传（切片 D 移除了托盘内文件夹管理，保留捕捞收件箱核心交互）。
   const search = overlay.locator('input[aria-label="搜索素材"]').first()
   await search.fill('绝不命中的走查词')
   await overlay.waitForTimeout(250)
@@ -292,25 +280,8 @@ try {
   await overlay.waitForTimeout(1200)
   results.uploadWorks = await overlay.getByText('walk-upload.png', { exact: false }).first().waitFor({ state: 'visible' }).then(() => true, () => false) ||
     await overlay.locator('[data-browser-asset-tile]').first().waitFor({ state: 'visible' }).then(() => true, () => false)
-  await overlay.locator('button[aria-label="新建文件夹"]').first().click({ timeout: 2000 }).catch(() => {})
-  const rename = overlay.locator('input[aria-label="重命名文件夹"]').first()
-  if (await rename.count()) {
-    await rename.fill('走查文件夹')
-    await rename.press('Enter')
-    await overlay.waitForTimeout(350)
-  }
-  results.createFolder = await overlay.getByText('走查文件夹', { exact: true }).first().waitFor({ state: 'visible' }).then(() => true, () => false)
-  const folderTile = overlay.locator('[data-browser-asset-tile]', { hasText: '走查文件夹' }).first()
-  if (await folderTile.count()) {
-    await folderTile.dblclick({ timeout: 2000 }).catch(() => {})
-    await overlay.waitForTimeout(350)
-    results.enterFolder = await overlay.locator('button[aria-label="返回上一级文件夹"]').first().waitFor({ state: 'visible' }).then(() => true, () => false)
-    await overlay.locator('button[aria-label="返回上一级文件夹"]').first().click({ timeout: 2000 }).catch(() => {})
-    await overlay.waitForTimeout(300)
-    results.exitFolder = await overlay.getByText('走查文件夹', { exact: true }).first().waitFor({ state: 'visible' }).then(() => true, () => false)
-  }
 
-  // ⑨ 布局、排序、筛选、素材右键、空白右键；每个 icon 真点一遍。
+  // ⑨ 布局、排序、筛选、素材右键；每个 icon 真点一遍。
   const more = overlay.locator('button[aria-label="更多素材工具"]').first()
   if (await more.count()) await more.click({ timeout: 2000 }).catch(() => {})
   const layout = overlay.locator('button[aria-label="切换素材布局"]').first()
@@ -333,8 +304,7 @@ try {
     const imageOption = overlay.getByRole('option', { name: /图片/ }).first()
     if (await imageOption.count()) await imageOption.click({ timeout: 2000 }).catch(() => {})
     await overlay.waitForTimeout(250)
-    results.filterSelects = (await overlay.getByText('走查文件夹', { exact: true }).count()) === 0 &&
-      await overlay.getByText('walk-upload.png', { exact: false }).first().waitFor({ state: 'visible' }).then(() => true, () => false)
+    results.filterSelects = await overlay.getByText('walk-upload.png', { exact: false }).first().waitFor({ state: 'visible' }).then(() => true, () => false)
     if (await more.count()) await more.click({ timeout: 2000 }).catch(() => {})
     await overlay.locator('button[aria-label="筛选分类"]').first().click({ timeout: 2000 }).catch(() => {})
     const showAll = overlay.getByText('显示全部', { exact: true }).first()
@@ -344,20 +314,6 @@ try {
   if (await firstTile.count()) {
     await firstTile.click({ button: 'right', timeout: 2000 }).catch(() => {})
     results.assetContextMenu = await overlay.locator('[role="menu"][aria-label="素材操作"]').first().waitFor({ state: 'visible' }).then(() => true, () => false)
-    await overlay.keyboard.press('Escape').catch(() => {})
-  }
-  const grid = overlay.locator('[aria-label="素材网格"],[aria-label="素材列表"]').first()
-  if (await grid.count()) {
-    await grid.evaluate((element) => {
-      const rect = element.getBoundingClientRect()
-      element.dispatchEvent(new MouseEvent('contextmenu', {
-        bubbles: true,
-        cancelable: true,
-        clientX: rect.right - 8,
-        clientY: rect.bottom - 8,
-      }))
-    }).catch(() => {})
-    results.blankContextMenu = await overlay.locator('[role="menu"][aria-label="空白区域操作"]').first().waitFor({ state: 'visible' }).then(() => true, () => false)
     await overlay.keyboard.press('Escape').catch(() => {})
   }
   await snap('controls-exercised')
@@ -381,7 +337,7 @@ try {
     ['浏览器打开', results.browserOpen],
     ['素材盒浮层打开', results.overlayOpen],
     ['默认热区=卡片(非整窗)', results.defaultHitIsCard],
-    ['工具条控件在热区(tab)', results.ctl_source项目素材],
+    ['工具条控件在热区(捕捞)', results.ctl_资源捕捞],
     ['工具条控件在热区(搜索)', results.ctl_搜索框],
     ['工具条控件在热区(设置)', results.ctl_提取设置],
     ['设置模态打开', results.settingsModalOpen],
@@ -389,7 +345,6 @@ try {
     ['★设置钮落在热区内=可点', results.modalBtnInHit],
     ['★设置框伸出卡外(证明修复有意义)', results.modalOutsideCard],
     ['关闭后热区缩回卡片', results.hitRevertedToCard],
-    ['源标签切换不崩', results.tabSwitchOk],
     ['资源捕捞按钮开', results.captureToggleOn],
     ['资源捕捞按钮关', results.captureToggleOff],
     ['并排到右侧', results.dockRight],
@@ -398,15 +353,11 @@ try {
     ['恢复浮动', results.restoreFloating],
     ['搜索过滤', results.searchFilters],
     ['上传素材', results.uploadWorks],
-    ['新建文件夹', results.createFolder],
-    ['进入文件夹', results.enterFolder],
-    ['返回文件夹', results.exitFolder],
     ['网格/列表切换', results.layoutToggle],
     ['最新/最早排序', results.sortToggle],
     ['筛选弹出', results.filterOpens],
     ['筛选生效', results.filterSelects],
     ['素材右键菜单', results.assetContextMenu],
-    ['空白右键菜单', results.blankContextMenu],
     ['明确收起', results.collapseWorks],
     ['工具条重开', results.reopenWorks],
     ['重开后素材盒完整可见', results.reopenFullyVisible],

@@ -1,6 +1,6 @@
 import { confirmLockExitSpend } from './_generationLockExitHosting.mjs'
 import { expectCssColor, expectToken } from './_generationLockExitApprovedCard.mjs'
-import { findCanvasBlankPoint } from './_canvasHit.mjs'
+import { findCanvasBlankPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -52,6 +52,7 @@ export async function threePageLockExitJourney(input) {
     if (id) {
       await page.evaluate(id => window.dispatchEvent(new CustomEvent('nomi-focus-generation-node', { detail: { nodeId: id } })), id)
       await expect(page.locator(`[data-node-id="${id}"]`).first()).toBeVisible()
+      await waitForCanvasViewportSettled(page, { holdMs: 400 })
     }
   }
   const list = async (id, detail = true) => {

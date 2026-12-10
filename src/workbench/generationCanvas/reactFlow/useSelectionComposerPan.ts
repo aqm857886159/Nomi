@@ -31,26 +31,38 @@ export function useSelectionComposerPan(
   React.useEffect(() => {
     if (readOnly) return
     let animating = false
+    let pointerDownOnPane = false
+    const hasMarqueeSelection = (el: HTMLDivElement) =>
+      typeof el.querySelector === 'function' && Boolean(el.querySelector('.react-flow__selection'))
     const stop = () => {
       cancelPending()
       if (animating) cancel()
       animating = false
     }
+    const handlePointerDown = (event: Event) => {
+      const target = event.target as Element | null
+      pointerDownOnPane = Boolean(typeof target?.closest === 'function' && target.closest('.react-flow__pane'))
+      stop()
+    }
+    const clearPanePointer = () => { pointerDownOnPane = false }
     const host = hostRef.current
-    host?.addEventListener('pointerdown', stop, true)
+    host?.addEventListener('pointerdown', handlePointerDown, true)
     host?.addEventListener('wheel', stop, { capture: true, passive: true })
+    const win = typeof window === 'undefined' ? null : window
+    win?.addEventListener('pointerup', clearPanePointer, true)
+    win?.addEventListener('pointercancel', clearPanePointer, true)
     const unsubscribe = useGenerationCanvasStore.subscribe((state, previous) => {
       const [id] = state.selectedNodeIds
       if (state.selectedNodeIds === previous.selectedNodeIds ||
         (state.selectedNodeIds.length === 1 && previous.selectedNodeIds.length === 1 && previous.selectedNodeIds[0] === id)) return
       stop()
-      if (!id || state.selectedNodeIds.length !== 1 || dragging.current) return
+      if (!id || state.selectedNodeIds.length !== 1 || dragging.current || pointerDownOnPane || (host && hasMarqueeSelection(host))) return
       const previousNodes = renderedNodesRef.current
       const deadline = performance.now() + 500
       const reveal = (derived: boolean) => {
         const host = hostRef.current
         const latest = useGenerationCanvasStore.getState()
-        if (!host || dragging.current || host.dataset.dragging === 'true' ||
+        if (!host || dragging.current || pointerDownOnPane || hasMarqueeSelection(host) || host.dataset.dragging === 'true' ||
           latest.selectedNodeIds.length !== 1 || latest.selectedNodeIds[0] !== id) return
         const node = latest.nodes.find(candidate => candidate.id === id)
         if (!node || (node.categoryId || 'shots') !== useWorkbenchStore.getState().activeCategoryId) return
@@ -77,8 +89,10 @@ export function useSelectionComposerPan(
       })
     })
     return () => {
-      host?.removeEventListener('pointerdown', stop, true)
+      host?.removeEventListener('pointerdown', handlePointerDown, true)
       host?.removeEventListener('wheel', stop, true)
+      win?.removeEventListener('pointerup', clearPanePointer, true)
+      win?.removeEventListener('pointercancel', clearPanePointer, true)
       unsubscribe()
       stop()
     }

@@ -1,6 +1,9 @@
 // 渲染层日志 owner：错误怎么摊平、字段怎么收、桥坏了怎么办。
 // 端到端（到盘上那一行、脱敏）在 electron/logging/rendererLog.test.ts；这里钉渲染层这一半自己的判据。
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { IpcResultError } from '../../electron/shared/contracts/ipcResult'
+import { projectSaveFailure } from '../../electron/shared/contracts/projectSaveFailure'
+import { WORKSPACE_MANIFEST_BUSY_ERROR_NAME } from '../../electron/shared/contracts/workspaceBusy'
 import { logRendererError, summarizeComponentStack, summarizeRendererError } from './rendererLog'
 
 afterEach(() => {
@@ -68,6 +71,30 @@ describe('经 ipcRenderer.invoke 回来的失败（Electron 只送回一句话�
   it('包一层再抛、cause 是 invoke 回来的：cause 那段同样摊成主进程那个错误', () => {
     const cause = overInvoke('nomi:projects:save-async', 'WorkspaceManifestLockBusyError: busy')
     expect(summarizeRendererError(new Error('save failed', { cause })).message).toBe('save failed | cause: WorkspaceManifestLockBusyError: busy')
+  })
+
+  it('经 IpcResultError 回来的结构化保存失败：保留原因码，workspace-busy 保留锁忙类名', () => {
+    const busyErr = new IpcResultError(
+      'project-save-failed',
+      projectSaveFailure({ name: WORKSPACE_MANIFEST_BUSY_ERROR_NAME }, 'save-project'),
+    )
+    const busySummary = summarizeRendererError(busyErr)
+    expect(busySummary).toMatchObject({
+      name: WORKSPACE_MANIFEST_BUSY_ERROR_NAME,
+      code: 'workspace-busy',
+      message: 'project-save-failed',
+    })
+    expect(String(busySummary.stack).split('\n')[0]).toBe(`${WORKSPACE_MANIFEST_BUSY_ERROR_NAME}: project-save-failed`)
+
+    const ebusyErr = new IpcResultError(
+      'project-save-failed',
+      projectSaveFailure({ code: 'EBUSY', errno: -16, syscall: 'rename' }, 'save-project'),
+    )
+    expect(summarizeRendererError(ebusyErr)).toMatchObject({
+      name: 'IpcResultError',
+      code: 'EBUSY',
+      message: 'project-save-failed',
+    })
   })
 })
 

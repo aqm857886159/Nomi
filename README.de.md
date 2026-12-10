@@ -189,7 +189,7 @@ Die Beträge unten sind Schätzungen, abgelesen am 2026-12-07 von [APIMarts Prei
 WeChat-Nutzer können den Code scannen, um der Nutzergruppe beizutreten (links). Falls der Gruppencode abgelaufen ist, füge den Maintainer (rechts) unter **TZ857886159** hinzu.
 
 <p align="center">
-  <a href="docs/media/nomi-canvas-group-wechat-2026-12-03.jpg"><img src="docs/media/nomi-canvas-group-wechat-2026-12-03.jpg" alt="WeChat-QR-Code der Nomi-Nutzergruppe" width="220" /></a>
+  <a href="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg"><img src="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg" alt="WeChat-QR-Code der Nomi-Nutzergruppe" width="220" /></a>
   &nbsp;&nbsp;
   <a href="docs/media/qingyang-wechat.jpg"><img src="docs/media/qingyang-wechat.jpg" alt="WeChat-QR-Code des Nomi-Maintainers" width="180" /></a>
 </p>

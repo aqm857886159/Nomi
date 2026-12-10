@@ -4,6 +4,8 @@ export const MEDIA_ASSET_SIZES: Readonly<Record<string, number>> = {
   "/assets/video/hero-loop.mp4": 1745995,
   "/assets/video/launch-film-en.mp4": 3467091,
   "/assets/video/nomi-0.22-film.mp4": 7962929,
+  "/assets/video/nomi-promo-en.mp4": 18066239,
+  "/assets/video/nomi-promo-loop-en.mp4": 3083221,
   "/assets/video/nomi-promo-loop.mp4": 3444086,
   "/assets/video/nomi-promo-zh.mp4": 17031746,
   "/docs-media/en/mcp-open-card.webm": 43286,

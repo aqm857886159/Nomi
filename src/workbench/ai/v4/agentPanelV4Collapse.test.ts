@@ -332,3 +332,20 @@ it('R03 gives a process and its retained assistant distinct stable identities', 
   expect(ids.every(Boolean)).toBe(true)
   expect(new Set(ids).size).toBe(ids.length)
 })
+
+it('keeps the trailing process live across an emitted task card while the turn is still running', () => {
+  const flow: V4FlowItem[] = [
+    { kind: 'user', text: '起草 8 个分镜' },
+    tool('draft_shots', 'output-available'),
+    { kind: 'task', task: { title: '制作任务', action: 'video', status: 'queued' } },
+    { kind: 'assistant', text: '已写入 8 个分镜。', status: 'streaming' },
+  ]
+  const liveProcess = collapseV4Flow(flow, t, undefined, true).find(item => item.kind === 'process')
+  expect(liveProcess).toMatchObject({ kind: 'process', running: true })
+
+  const settledProcess = collapseV4Flow([
+    ...flow.slice(0, -1),
+    { kind: 'assistant', text: '已写入 8 个分镜。', status: 'complete' },
+  ], t, undefined, false).find(item => item.kind === 'process')
+  expect(settledProcess).toMatchObject({ kind: 'process', running: false })
+})

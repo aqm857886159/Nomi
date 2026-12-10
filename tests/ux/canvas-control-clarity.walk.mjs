@@ -395,6 +395,7 @@ try {
   const quantityLabel = (count) => uiTextWith('zh-CN', 'generationCommon.composerB3.quantityImage', { count })
   await expectVisible(countSelect, '声明数量的模型应在底栏显示选择器')
   await countSelect.click()
+  await menu.waitFor()
   const labels = (await menu.getByRole('option').allTextContents()).map((text) => text.trim())
   assert(JSON.stringify(labels) === JSON.stringify([1, 2, 3, 4].map(quantityLabel)), '数量菜单明确包含 1、2、3、4 张', JSON.stringify(labels))
   await menu.getByRole('option', { name: quantityLabel(3), exact: true }).click()
