@@ -1,0 +1,225 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-11-oloop-t2-failure-consistency",
+  "problem_type": "Paid dispatch ledger contamination, premature inner task.settled recording before submissionOutbox error rewriting, and deterministic sync media validation failure swallowed as queued via checkpointed durableId",
+  "symptom": "Three correlated failures found by O-loop T2 induced-failure walkthrough (zh/en): (1) network ECONNREFUSED was misclassified as nomi.submission-unknown ('may have been charged') whenever telemetry was enabled; (2) HTTP 5xx split task.settled (vendor/generation.server) from UI, generation.completed, and feedback (unknown/nomi.submission-unknown); (3) synchronous undecodable image bytes (ours/nomi.output-unreadable, regressed in b4b0f33f9) were swallowed into queued and polled forever instead of showing the error card.",
+  "direct_cause": "(1) intakeClient.postIntake called appFetch without outsidePaidDispatch, so AsyncLocalStorage carried observeSubmissionHandoffs into /v1/events flush and recorded a 200 handoff on the paid ledger; (2) observeGenerationSubmit settled inside runtime.runTask before submissionOutbox.submitOnce rewrote 5xx/unknown to SubmissionReceiptUnknownError or completed safe retries; (3) checkpointProfileCreate persisted durableId before localizeTaskAsset, and submissionOutbox.submitOnce catch unconditionally returned queued when durableId existed, bypassing result_landing_failed while recoverAcceptedTask re-threw GeneratedMediaValidationError into an infinite poll loop.",
+  "class_root": "Non-paid side-channel egress (telemetry/feedback), task settlement observation, and deterministic post-answer media validation did not share the single authoritative paid-submission boundary (outsidePaidDispatch, observeGenerationSubmission, and submissionOutbox + recoverAcceptedTask).",
+  "affected_population": [
+    "All desktop users with telemetry enabled (including mainland China default-on) experiencing connect_failed / ECONNREFUSED on generation",
+    "All paid canvas/production generations receiving HTTP 5xx from providers (split telemetry vs UI/feedback taxonomy)",
+    "All synchronous media providers (direct Seedream, OpenAI-compatible relays) returning undecodable or kind-mismatched media bytes"
+  ],
+  "scope_paths": [
+    "electron/telemetry/intakeClient.ts",
+    "electron/outboundDispatchEvidence.ts",
+    "electron/tasks/generationSettlement.ts",
+    "electron/productionRun/submissionOutbox.ts",
+    "electron/productionRun/paidSubmissionReceipt.ts",
+    "electron/tasks/acceptedTaskResult.ts"
+  ],
+  "entry_points": [
+    "electron/telemetry/intakeClient.ts:postIntake (sole outbound exit for /v1/events, /v1/feedback, /v1/trajectories)",
+    "electron/productionRun/submissionOutbox.ts:submitOnce -> electron/tasks/generationSettlement.ts:observeGenerationSubmission (outer settlement boundary after outbox rewriting and retries)",
+    "electron/productionRun/submissionOutbox.ts:submitOnce catch & electron/tasks/acceptedTaskResult.ts:recoverAcceptedTask (sync checkpointed receipt + deterministic GeneratedMediaValidationError)"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Paid dispatch handoff accounting (outsidePaidDispatch), task.settled taxonomy alignment with SubmissionReceiptUnknownError, and synchronous receipt recovery vs deterministic local decode failure are Nomi-internal spend and observability contracts with no external standard.",
+  "invariants": [
+    "Every telemetry and feedback outbound request leaves through intakeClient.postIntake wrapped in outsidePaidDispatch, so it can never enter observeSubmissionHandoffs AsyncLocalStorage ledgers.",
+    "Generation task.settled is recorded exactly once at the single outer boundary observeGenerationSubmission after submissionOutbox finishes safe retries, durable receipt handling, and 5xx->SubmissionReceiptUnknownError rewriting.",
+    "checkpointProfileCreate still persists PaidSubmissionReceipt before localizeTaskAsset to prevent duplicate paid POSTs across crashes and transient download interruptions, while deterministic GeneratedMediaValidationError bypasses the durableId queued shortcut in submissionOutbox (landing as result_landing_failed with synthetic taskId cleared and reservation kept) and returns terminal failed in recoverAcceptedTask."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/productionRun/submissionOutbox.ts",
+    "tests": [
+      "electron/telemetry/intakeClient.test.ts",
+      "electron/telemetry/taskSettlement.test.ts",
+      "electron/productionRun/submissionOutbox.test.ts",
+      "electron/tasks/acceptedTaskResult.test.ts"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-10",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasTransportProvider.ts",
+      "symbol": "recoverAcceptedTask"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/modelOnboarding/tryModel.ts",
+      "symbol": "recoverAcceptedTask"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/assetTransportRuntime.ts",
+      "symbol": "outsidePaidDispatch"
+    },
+    {
+      "kind": "write",
+      "path": "electron/outboundDispatchEvidence.ts",
+      "symbol": "outsidePaidDispatch"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/paidSubmissionReceipt.ts",
+      "symbol": "deterministicMediaLandingFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "observeSubmissionHandoffs"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/submissionIntent.ts",
+      "symbol": "observeSubmissionHandoffs"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "observeGenerationSubmission"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "deterministicMediaLandingFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/runtime.ts",
+      "symbol": "observeGenerationSubmit"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/acceptedTaskResult.ts",
+      "symbol": "deterministicMediaLandingFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/generationSettlement.ts",
+      "symbol": "observeGenerationSubmission"
+    },
+    {
+      "kind": "write",
+      "path": "electron/telemetry/intakeClient.ts",
+      "symbol": "outsidePaidDispatch"
+    }
+  ],
+  "door_reduction": {
+    "before": 13,
+    "after": 13,
+    "why_not": "Each surviving door owns a distinct lifecycle seam: canvasTransportProvider and tryModel are the two receipt-recovery callers of recoverAcceptedTask; outboundDispatchEvidence owns outsidePaidDispatch consumed by assetTransportRuntime and intakeClient (the two non-paid-dispatch egress exits); productionGenerationSubmission and submissionIntent are the two paid dispatch entry points opening observeSubmissionHandoffs; submissionOutbox and generationSettlement (via runtime.ts direct fallback) share the single observeGenerationSubmission boundary; paidSubmissionReceipt owns deterministicMediaLandingFailure consumed by submissionOutbox (submit-time) and acceptedTaskResult (poll-time)."
+  },
+  "generality_proof": "Wrapping postIntake in outsidePaidDispatch isolates all three intake routes (/v1/events, /v1/feedback, /v1/trajectories) from every AsyncLocalStorage paid ledger; hoisting task.settled into the single AsyncLocalStorage-guarded observeGenerationSubmission boundary guarantees every submissionOutbox caller settles once on the final rewritten outcome without inner duplication; checking deterministicMediaLandingFailure in both submissionOutbox and acceptedTaskResult covers both online sync submit failures and post-crash disk receipt recovery across mapping, no-mapping fallback, and customCall paths while preserving zero-duplicate-POST recovery for transient download errors.",
+  "shared_boundaries": [
+    {
+      "path": "electron/outboundDispatchEvidence.ts",
+      "symbol": "outsidePaidDispatch",
+      "responsibility": "Isolates non-paid egress (reference asset localization and telemetry/feedback intake) from the active paid-dispatch handoff ledger."
+    },
+    {
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "submitOnce",
+      "responsibility": "Owns the authoritative paid-submission lifecycle: single outer generation settlement boundary after error rewriting/retries, and distinguishing deterministic media validation failures from transient recoverable download failures when durableId exists."
+    },
+    {
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "markResultLandingFailed",
+      "responsibility": "Transitions submitting/submit_intent_persisted/provider_accepted jobs to needs_attention with output_retrieval_failed (clearing synthetic taskId when no remoteTaskId exists) while keeping the paid budget reservation intact."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/telemetry/telemetryOutbox.ts",
+      "entry_point": "flushTelemetry -> postIntake",
+      "disposition": "enforced",
+      "evidence": "Both /v1/events and /v1/trajectories leave exclusively through intakeClient.postIntake, which wraps the fetch call in outsidePaidDispatch."
+    },
+    {
+      "path": "electron/telemetry/intakeQueue.ts",
+      "entry_point": "drainQueue -> postIntake",
+      "disposition": "enforced",
+      "evidence": "Feedback submissions (/v1/feedback) leave exclusively through intakeClient.postIntake, sharing the same outsidePaidDispatch isolation."
+    },
+    {
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "entry_point": "start -> createSubmissionOutbox.submit",
+      "disposition": "enforced",
+      "evidence": "Canvas single-shot, batch, and Agent handover submissions all pass through submissionOutbox.submitOnce, which owns the outer observeGenerationSubmission boundary and deterministicMediaLandingFailure branch."
+    },
+    {
+      "path": "electron/productionRun/submissionIntent.ts",
+      "entry_point": "submit -> createRunOwnedGenerationSubmission -> createSubmissionOutbox.submit",
+      "disposition": "enforced",
+      "evidence": "Model onboarding test runs pass through the same submissionOutbox.submitOnce boundary."
+    },
+    {
+      "path": "electron/tasks/acceptedTaskResult.ts",
+      "entry_point": "recoverAcceptedTask",
+      "disposition": "enforced",
+      "evidence": "Disk-reopened receipt recovery for canvasTransportProvider and tryModel terminates deterministic GeneratedMediaValidationError as status=failed and calls settleGenerationPoll instead of looping forever."
+    }
+  ],
+  "recurrence_of": "2026-10-28-sync-landing-not-unknown",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Synchronous landing failure regressed in b4b0f33f9 because checkpointProfileCreate wrote durableId before localizeTaskAsset and submissionOutbox unconditionally returned queued whenever durableId was present, while existing unit tests mocked transport.execute without checkpointProfileCreate and pb07-failure-kinds.walk.mjs resided under tests/ux/full-walk/playbooks/ outside nightly-walk-selection.mjs top-level scan.",
+    "same_class_scan": [
+      "git grep -n \"appFetch\\|fetch(\" electron/telemetry/ electron/feedback/ confirmed postIntake is the sole outbound exit for all intake routes.",
+      "node scripts/door-map.mjs observeGenerationSubmit settleGenerationPoll settleGenerationCancellation confirmed runtime.ts is the sole inner observeGenerationSubmit caller.",
+      "git grep -n \"checkpointPaidResponse\\|checkpointProfileCreate\" electron/ confirmed both mapping and no-mapping fallback paths write receipts into submissionOutbox's single withPaidReceiptWriter hook.",
+      "node scripts/nightly-walk-selection.mjs tests/ux confirmed pb07-failure-kinds.walk.mjs was not selected by nightly runs; tests/ux/oloop-t2-induced-failures.walk.mjs lives at top-level tests/ux/ and enters nightly automatically."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/productionRun/submissionOutbox.ts",
+    "invariant": "Non-paid intake always runs inside outsidePaidDispatch at postIntake; generation task.settled only settles once at observeGenerationSubmission after submissionOutbox rewrites errors; deterministic GeneratedMediaValidationError is never swallowed into queued or infinite polling in submissionOutbox or recoverAcceptedTask.",
+    "failure_mode": "Any intake call inside a paid dispatch cannot enter ledger.open; inner runTask cannot emit premature task.settled before submissionOutbox finishes; deterministic media validation errors terminate cleanly as needs_attention / failed with NOMI_ERR::output-unreadable.",
+    "exception_policy": "none",
+    "strategy": "Eliminated all three failure classes at their shared core boundaries (outsidePaidDispatch in sole postIntake exit, single AsyncLocalStorage-guarded observeGenerationSubmission outer boundary in submissionOutbox + generationSettlement, and shared deterministicMediaLandingFailure predicate in paidSubmissionReceipt consumed by both submissionOutbox and recoverAcceptedTask) and added top-level nightly walkthrough tests/ux/oloop-t2-induced-failures.walk.mjs.",
+    "artifacts": [
+      "electron/telemetry/intakeClient.ts",
+      "electron/outboundDispatchEvidence.ts",
+      "electron/tasks/generationSettlement.ts",
+      "electron/productionRun/submissionOutbox.ts",
+      "electron/productionRun/paidSubmissionReceipt.ts",
+      "electron/tasks/acceptedTaskResult.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/telemetry/intakeClient.test.ts",
+    "electron/telemetry/taskSettlement.test.ts",
+    "electron/productionRun/submissionOutbox.test.ts",
+    "electron/tasks/acceptedTaskResult.test.ts",
+    "tests/ux/oloop-t2-induced-failures.walk.mjs"
+  ],
+  "class_regression_tests": [
+    "electron/telemetry/intakeClient.test.ts",
+    "electron/telemetry/taskSettlement.test.ts",
+    "electron/productionRun/submissionOutbox.test.ts",
+    "electron/tasks/acceptedTaskResult.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/tasks/generationSettlement.ts"
+    ],
+    "rationale": "Removed independent inner try/catch premature settlement inside observeGenerationSubmit when running within submissionOutbox; all submit settlement now flows through the single observeGenerationSubmission boundary."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "All three invariants are owned by Nomi's internal AsyncLocalStorage dispatch ledger, settlement boundary, and media validation error contract; no third-party dependency controls them.",
+    "exit_criteria": []
+  },
+  "migration": "No data migration required; existing persisted PaidSubmissionReceipt files on disk remain readable and any previously persisted corrupt sync receipt now terminates cleanly on its first recovery poll instead of looping.",
+  "residual_risks": [
+    "Directory providers (e.g. apimartGenerationProvider) that bypass runtime.runTask do not currently register scope.task in observeGenerationSubmission; out of scope for this targeted fix.",
+    "Existing full-walk playbooks under tests/ux/full-walk/playbooks/ (including pb07-failure-kinds.walk.mjs) remain outside scripts/nightly-walk-selection.mjs top-level directory scan; top-level tests/ux/oloop-t2-induced-failures.walk.mjs now covers the corrupt sync media path in nightly automatically."
+  ]
+}

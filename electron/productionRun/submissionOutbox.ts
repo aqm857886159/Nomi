@@ -1,6 +1,7 @@
-import { withPaidReceiptWriter, type PaidSubmissionReceipt } from "./paidSubmissionReceipt";
+import { deterministicMediaLandingFailure, withPaidReceiptWriter, type PaidSubmissionReceipt } from "./paidSubmissionReceipt";
 import { dedupeSubmission } from "../submissionLedger";
 import { answeredSubmissionFailure, providerExplicitlyRejected, type NotDispatchedReason } from "../outboundDispatchEvidence";
+import { observeGenerationSubmission } from "../tasks/generationSettlement";
 import { matchNomiErrorCode, tagNomiError } from "../shared/nomiErrorCodes";
 import { authorizeSubmission } from "./approvalPolicy";
 import type { ProductionRunRepository } from "./productionRunRepository";
@@ -212,13 +213,18 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
    * （答过了、可能已扣——不释放，也不挂成 `unsettled` 交人核对）。错误原话是落地错误自己的（第一个码就是真原因）。
    * job 上没有任务号：同步结果没有可再查的任务，`jobAwaitsRetrieval` 不成立、不给「重新取回」；这一镜落「失败」，可以再点。
    */
-  function markResultLandingFailed(request: SubmissionOutboxRequest, reason: string): ProductionRun {
+  function markResultLandingFailed(
+    request: SubmissionOutboxRequest,
+    reason: string,
+    options?: { clearSyntheticTaskId?: boolean },
+  ): ProductionRun {
     let run = requiredRun(deps.repository, request.projectId, request.runId);
     const job = requiredJob(run, request.jobId);
-    if (job.status === "submitting" || job.status === "submit_intent_persisted") {
+    if (job.status === "submitting" || job.status === "submit_intent_persisted" || job.status === "provider_accepted") {
       run = jobCommand(request, "result-landing-failed", "needs_attention", {
         errorCode: OUTPUT_RETRIEVAL_FAILED,
         errorMessage: reason.slice(0, 512),
+        ...(options?.clearSyntheticTaskId ? { providerTaskId: "" } : {}),
       });
     }
     return run;
@@ -371,63 +377,73 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
     });
     if (submitIntent) deps.intentLog!.commit(submitIntent.intentId, { fencingEpoch });
 
-    let durableId: string | undefined;
-    const dispatch = () => withPaidReceiptWriter((receipt) => {
-      if (durableId || !deps.persistAcceptance) return;
-      deps.persistAcceptance(receipt, dispatchInput);
-      durableId = receipt.taskId;
-      recordAcceptance(durableId);
-    }, () => deps.dispatch(dispatchInput));
-
-    let response: ProviderDispatchResult;
-    try {
-      try {
-        response = await dispatch();
-      } catch (error) {
-        if (durableId || !(error instanceof SubmissionNotDispatchedError) || error.reason !== "connect_failed" || deps.safeRetryLimit === 0) throw error;
-        response = await dispatch();
-      }
-      if (durableId) response = { ...response, providerTaskId: durableId };
-      if (!response.providerTaskId.trim()) throw new Error("Provider returned an empty task id");
-      await deps.afterDispatch?.(response, dispatchInput);
-      recordAcceptance(response.providerTaskId);
-      return { ...response, run };
-    } catch (error) {
-      if (durableId) {
+    return observeGenerationSubmission(async () => {
+      let durableId: string | undefined;
+      let durableHasRemoteTask = false;
+      const dispatch = () => withPaidReceiptWriter((receipt) => {
+        if (durableId || !deps.persistAcceptance) return;
+        deps.persistAcceptance(receipt, dispatchInput);
+        durableId = receipt.taskId;
+        durableHasRemoteTask = Boolean(receipt.remoteTaskId);
         recordAcceptance(durableId);
-        return { providerTaskId: durableId, run };
-      }
-      const recovered = requiredRun(deps.repository, request.projectId, request.runId);
-      const recoveredJob = requiredJob(recovered, request.jobId);
-      if (recoveredJob.status === "provider_accepted" && recoveredJob.providerTaskId) {
-        return { providerTaskId: recoveredJob.providerTaskId, run: recovered };
-      }
-      // 按封闭的结局逐档落盘（`submissionFailureOutcome`）。确定的三档原样抛回原错误（渲染层读它自己的码）；
-      // 只有拿不出证据的那一档才交人核对。历史：能证明没写出去的失败以前也被 catch-all 记成「可能已受理」，一次根本没发生过的
-      // 提交把这一镜冻在人工对账里（2026-09-18）；供应商答了、本机落地失败也曾掉进同一个兜底（2026-10-28 pb07）。
-      const message = error instanceof Error ? error.message : String(error);
-      const outcome = submissionFailureOutcome(error, false);
-      switch (outcome) {
-        case "not_dispatched":
-          markNotDispatched(request, message);
-          throw error;
-        case "provider_rejected":
-          markProviderRejected(request, message);
-          throw error;
-        case "result_landing_failed":
-          markResultLandingFailed(request, message);
-          throw error;
-        case "unknown":
-          markSubmissionUnknown(request);
-          throw new SubmissionReceiptUnknownError(error instanceof Error ? error.message : undefined);
-        default: {
-          // 编译期穷举：新加一档不在上面处理，typecheck 就红。运行期走不到；万一走到，按最不确定的「结果未知」落（不释放、不放行）。
-          const unhandled: never = outcome;
-          markSubmissionUnknown(request);
-          throw new SubmissionReceiptUnknownError(`${message} (unhandled submission outcome: ${String(unhandled)})`);
+      }, () => deps.dispatch(dispatchInput));
+
+      let response: ProviderDispatchResult;
+      try {
+        try {
+          response = await dispatch();
+        } catch (error) {
+          if (durableId || !(error instanceof SubmissionNotDispatchedError) || error.reason !== "connect_failed" || deps.safeRetryLimit === 0) throw error;
+          response = await dispatch();
+        }
+        if (durableId) response = { ...response, providerTaskId: durableId };
+        if (!response.providerTaskId.trim()) throw new Error("Provider returned an empty task id");
+        await deps.afterDispatch?.(response, dispatchInput);
+        recordAcceptance(response.providerTaskId);
+        return { ...response, run };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const outcome = submissionFailureOutcome(error, false);
+        // 同步供应商先落盘受理收据（防崩溃/网络中断时重复下单）后，若本机解码/类型校验确定性失败，
+        // 同一份响应再轮询一万次仍是同一个错，不能因已有 durableId 吞错并返回 queued；
+        // 暂时性下载中断（非 GeneratedMediaValidationError）仍走下方 durableId 恢复路，保住零重扣。
+        const deterministicLanding = outcome === "result_landing_failed" && deterministicMediaLandingFailure(error) !== null;
+        if (!deterministicLanding) {
+          if (durableId) {
+            recordAcceptance(durableId);
+            return { providerTaskId: durableId, run };
+          }
+          const recovered = requiredRun(deps.repository, request.projectId, request.runId);
+          const recoveredJob = requiredJob(recovered, request.jobId);
+          if (recoveredJob.status === "provider_accepted" && recoveredJob.providerTaskId) {
+            return { providerTaskId: recoveredJob.providerTaskId, run: recovered };
+          }
+        }
+        // 按封闭的结局逐档落盘（`submissionFailureOutcome`）。确定的三档原样抛回原错误（渲染层读它自己的码）；
+        // 只有拿不出证据的那一档才交人核对。历史：能证明没写出去的失败以前也被 catch-all 记成「可能已受理」，一次根本没发生过的
+        // 提交把这一镜冻在人工对账里（2026-09-18）；供应商答了、本机落地失败也曾掉进同一个兜底（2026-10-28 pb07）。
+        switch (outcome) {
+          case "not_dispatched":
+            markNotDispatched(request, message);
+            throw error;
+          case "provider_rejected":
+            markProviderRejected(request, message);
+            throw error;
+          case "result_landing_failed":
+            markResultLandingFailed(request, message, { clearSyntheticTaskId: Boolean(durableId && !durableHasRemoteTask) });
+            throw error;
+          case "unknown":
+            markSubmissionUnknown(request);
+            throw new SubmissionReceiptUnknownError(error instanceof Error ? error.message : undefined);
+          default: {
+            // 编译期穷举：新加一档不在上面处理，typecheck 就红。运行期走不到；万一走到，按最不确定的「结果未知」落（不释放、不放行）。
+            const unhandled: never = outcome;
+            markSubmissionUnknown(request);
+            throw new SubmissionReceiptUnknownError(`${message} (unhandled submission outcome: ${String(unhandled)})`);
+          }
         }
       }
-    }
+    }, { taskIdOf: (result) => result.providerTaskId });
   }
 
   function submit(request: SubmissionOutboxRequest): Promise<SubmissionOutboxResult> {

@@ -15,6 +15,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { appFetch } from '../appFetch'
+import { outsidePaidDispatch } from '../outboundDispatchEvidence'
 
 /**
  * 出厂配置：打包时由 `scripts/write-intake-config.mjs` 烤进 `dist-electron/intake-config.json`。
@@ -155,8 +156,11 @@ export async function postIntake(
   // `AbortSignal.timeout` 替掉手写的 AbortController + setTimeout + finally clearTimeout：
   // 同一件事，少三处可以忘的清理。超时/网络错都直接往上抛（fetch 与 AbortSignal 抛的本来就是
   // Error 子类），调用方只需要知道「没发出去，入队重试」。
+  // 所有上报流量（/v1/events、/v1/feedback、/v1/trajectories）都不是付费供应商派发：在唯一出口
+  // 统一跑在 `outsidePaidDispatch` 内，避免 AsyncLocalStorage 透传把上报请求记进付费派发账本，
+  // 导致同链路里 ECONNREFUSED 的未发出请求被误判为「可能已经扣费」。
   const timeout = AbortSignal.timeout(deps.timeoutMs ?? intakeTimeoutMs(Buffer.byteLength(body, 'utf8')))
-  const response = await (deps.fetch ?? appFetch)(`${endpoint}${route}`, {
+  const response = await outsidePaidDispatch(() => (deps.fetch ?? appFetch)(`${endpoint}${route}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
     // 反馈回路永远不该带 cookie：带了就等于给了一个跨请求可关联的身份，
@@ -164,7 +168,7 @@ export async function postIntake(
     credentials: 'omit',
     body,
     signal: deps.signal ? AbortSignal.any([deps.signal, timeout]) : timeout,
-  })
+  }))
   if (!response.ok) throw new IntakeHttpError(response.status)
   // 接收端回的是 JSON，但网关/代理可能插一页 HTML。解不出来不算失败——
   // 200 已经说明收到了，编号拿不到只是少一个把手。

@@ -2,19 +2,43 @@ import { decryptApiKeyRecord, decryptCustomConfigWithLegacy } from "../catalog/s
 import { readCatalog } from "../catalog/catalogStore";
 import { saveCustomCallMedia } from "../catalog/customCallDispatch";
 import { runCustomCallScript } from "../catalog/customCallRunner";
-import { vendorForReceipt } from "../productionRun/paidSubmissionReceipt";
+import { deterministicMediaLandingFailure, vendorForReceipt } from "../productionRun/paidSubmissionReceipt";
 import { localizeTaskAssets } from "../assets/localizeTaskAsset";
 import { trim } from "../jsonUtils";
 import type { PaidSubmissionReceipt } from "../productionRun/paidSubmissionReceipt";
 import { buildProfileTaskResult, type TaskRequest, type TaskResult } from "../runtime";
 import { recipeFingerprint, rememberTaskResult } from "../vendor/fingerprintCache";
 import { buildNormalizedRecipe } from "../vendor/provenance";
+import { settleGenerationPoll } from "./generationSettlement";
 import { executeTaskQuery } from "./taskResultQuery";
 import { expectedMediaKind, readTaskResponse } from "./taskResultReading";
 import { RETRIEVAL_UNAVAILABLE_MESSAGE } from "../shared/nomiErrorCodes";
 import { profileAcceptanceIdentity } from "./responseParsing";
 
 export async function recoverAcceptedTask(receipt: PaidSubmissionReceipt, request: TaskRequest): Promise<TaskResult> {
+  try {
+    const result = await recoverAcceptedTaskInner(receipt, request);
+    settleGenerationPoll(result);
+    return result;
+  } catch (error) {
+    const validationError = deterministicMediaLandingFailure(error);
+    if (!validationError) throw error;
+    // 同一份已落盘响应的字节校验/类型校验确定性失败：立刻返回终态 failed（带上 NOMI_ERR 码），
+    // 防止轮询器把校验异常当暂时性网络错无限重查。暂时性下载中断仍照常抛出以便重试取回。
+    const failed: TaskResult = {
+      id: receipt.taskId,
+      kind: request.kind,
+      status: "failed",
+      assets: [],
+      raw: receipt.rawAcceptance,
+      error: validationError.message,
+    };
+    settleGenerationPoll(failed);
+    return failed;
+  }
+}
+
+async function recoverAcceptedTaskInner(receipt: PaidSubmissionReceipt, request: TaskRequest): Promise<TaskResult> {
   const { model, mapping, rawAcceptance: response, taskId } = receipt;
   const projectId = trim(request.extras?.projectId),
     nodeId = trim(request.extras?.nodeId);

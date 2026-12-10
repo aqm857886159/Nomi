@@ -300,9 +300,10 @@ export async function handOffToNetwork<T>(input: FetchInput, init: RequestInit |
 }
 
 /**
- * 发送入口把参考素材落地（试探临时链接、上传本机文件）不是付费派发：这些请求不会产生一笔生成，不管成败，都不能让这次派发
- * 被说成「可能已被服务商收下」。放到账本外跑，账上只剩真正交给模型的那些请求；重试最多多传一次文件，不会多一笔生成。
- * 只给发送入口的唯一口用（`catalog/assetTransportRuntime.ts`，door-map 数得出只有这一扇）。
+ * 非付费派发流量放到账本外跑，不管成败都不能让一次付费提交被说成「可能已被服务商收下」：
+ *   · 发送入口的参考素材落地（试探临时链接、上传本机文件：`catalog/assetTransportRuntime.ts`）；
+ *   · 遥测与用户反馈上报（`/v1/events`、`/v1/feedback`、`/v1/trajectories`：`telemetry/intakeClient.ts`）。
+ * 账上只剩真正交给模型的那些请求；重试不会多一笔付费生成。
  */
 export function outsidePaidDispatch<T>(work: () => Promise<T>): Promise<T> {
   return ledgerStorage.run(undefined, work);

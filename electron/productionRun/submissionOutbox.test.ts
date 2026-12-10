@@ -7,6 +7,11 @@ import { createProductionRunRepository } from "./productionRunRepository";
 import { productionRunPaths } from "./productionRunPaths";
 import { createProductionRunIntentLog } from "./productionRunIntentLog";
 import { createProductionRunLock } from "./productionRunLock";
+import { checkpointPaidResponse } from "./paidSubmissionReceipt";
+import { generatedMediaValidationError } from "../assets/generatedMediaDecode";
+import { withResultLandingEvidence } from "../outboundDispatchEvidence";
+import { matchNomiErrorCode, tagNomiError } from "../shared/nomiErrorCodes";
+import { jobAwaitsRetrieval } from "../shared/productionShotPhase";
 import type { RunCommand } from "./productionRunTypes";
 import {
   SubmissionNotDispatchedError,
@@ -308,6 +313,72 @@ describe("SubmissionOutbox", () => {
 
     await expect(first).resolves.toMatchObject({ providerTaskId: "provider-task-1" });
     await expect(second).resolves.toMatchObject({ providerTaskId: "provider-task-1" });
+    expect(dispatch).toHaveBeenCalledTimes(1);
+  });
+
+  it("sync checkpointed receipt followed by deterministic GeneratedMediaValidationError does not swallow into queued — lands as result_landing_failed and throws output-unreadable", async () => {
+    const repository = setup();
+    const persistedReceipts: string[] = [];
+    const dispatch = vi.fn(async () => {
+      checkpointPaidResponse({
+        vendor: { key: "tapcanvas", name: "TapCanvas", enabled: true, createdAt: "", updatedAt: "", baseUrlHint: "https://api.example" },
+        model: { vendorKey: "tapcanvas", modelKey: "seedance-1.0", kind: "image", labelZh: "Test", enabled: true, createdAt: "", updatedAt: "" },
+        modeId: "text_to_image",
+        source: "profile",
+        remoteTaskId: null,
+        taskId: "synthetic-sync-task-1",
+        rawAcceptance: { data: [{ url: "data:image/jpeg;base64,/9j/4A==" }] },
+      });
+      throw withResultLandingEvidence(generatedMediaValidationError("decode_failed"));
+    });
+
+    const thrown = await outbox({
+      repository,
+      dispatch,
+      persistAcceptance: (receipt) => { persistedReceipts.push(receipt.taskId); },
+    }).submit(request).then(() => null, (error: Error) => error);
+
+    expect(persistedReceipts).toEqual(["synthetic-sync-task-1"]);
+    expect(thrown).toBeInstanceOf(Error);
+    expect(thrown).not.toBeInstanceOf(SubmissionReceiptUnknownError);
+    expect(matchNomiErrorCode(thrown?.message ?? "")).toBe("output-unreadable");
+    const run = repository.read("project-1", "run-1")!;
+    expect(run.jobs[0]).toMatchObject({
+      status: "needs_attention",
+      errorCode: "output_retrieval_failed",
+      providerTaskId: "",
+    });
+    expect(jobAwaitsRetrieval(run.jobs[0])).toBe(false);
+    // Provider answered — reservation must remain reserved (never silently released).
+    expect(run.budget).toMatchObject({ reserved: 5, unsettled: 0 });
+  });
+
+  it("sync checkpointed receipt followed by transient download failure preserves provider_accepted and returns durableId without re-submitting", async () => {
+    const repository = setup();
+    const dispatch = vi.fn(async () => {
+      checkpointPaidResponse({
+        vendor: { key: "tapcanvas", name: "TapCanvas", enabled: true, createdAt: "", updatedAt: "", baseUrlHint: "https://api.example" },
+        model: { vendorKey: "tapcanvas", modelKey: "seedance-1.0", kind: "image", labelZh: "Test", enabled: true, createdAt: "", updatedAt: "" },
+        modeId: "text_to_image",
+        source: "profile",
+        remoteTaskId: null,
+        taskId: "synthetic-sync-task-2",
+        rawAcceptance: { data: [{ url: "https://cdn.example/paid.png" }] },
+      });
+      throw withResultLandingEvidence(new Error(tagNomiError("retrieval-download", "download interrupted")));
+    });
+
+    const result = await outbox({
+      repository,
+      dispatch,
+      persistAcceptance: () => undefined,
+    }).submit(request);
+
+    expect(result.providerTaskId).toBe("synthetic-sync-task-2");
+    expect(repository.read("project-1", "run-1")?.jobs[0]).toMatchObject({
+      status: "provider_accepted",
+      providerTaskId: "synthetic-sync-task-2",
+    });
     expect(dispatch).toHaveBeenCalledTimes(1);
   });
 });
