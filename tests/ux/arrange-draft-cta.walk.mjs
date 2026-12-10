@@ -5,6 +5,8 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 不生成、不连模型 → 零额度。每步 screenshot 供人眼复核（眼见链）。
 // 用法：pnpm run build && node tests/ux/arrange-draft-cta.walk.mjs
 import { launchNomiApp } from './_launchApp.mjs'
+import { stationTimeout } from './_station-budget.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -103,43 +105,33 @@ try {
   // 切到预览区（空时间轴 + 工具条 + 左侧素材面板）
   const previewTab = win.locator('button,[role="button"]', { hasText: /^预览$/ }).first()
   if (await previewTab.count()) { await previewTab.click({ timeout: 3000 }).catch(() => {}); await sleep(2500) }
-  await snap(win, 'preview-empty-with-cta')
+  await snap(win, 'preview-empty')
 
-  const readCta = () => win.evaluate(() => {
-    const el = document.querySelector('[data-testid="timeline-arrange-cta"]')
-    if (!el) return { present: false }
-    const btn = el.querySelector('button')
-    return { present: true, text: el.innerText.replace(/\s+/g, ' ').trim(), btnText: (btn?.innerText || '').trim() }
-  })
+  // 空时间轴横幅已退场（PreviewNarrowPanels），现役一键拼片入口固定在时间轴工具条「AI 拼片」。
+  const legacyCtaCount = await win.locator('[data-testid="timeline-arrange-cta"]').count()
+  if (legacyCtaCount !== 0) throw new Error(`已退场的 timeline-arrange-cta 横幅又出现了（count=${legacyCtaCount}）`)
+  const arrangeBtn = win.getByRole('button', { name: uiText('zh-CN', 'timelineEditor.aiArrange'), exact: true }).first()
+  await arrangeBtn.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 1 }) })
 
-  const cta1 = await readCta()
-  console.log('  预览空态 CTA：', JSON.stringify(cta1))
-  if (!cta1.present) throw new Error('空时间轴没出现「拼成初稿」提示行（看 preview-empty-with-cta 截图）')
-  if (!/有\s*3\s*个镜头可拼成初稿/.test(cta1.text)) throw new Error(`CTA 文案/数量不对：${cta1.text}`)
-
-  // 点「一键拼成初稿」→ 镜头排进时间轴、CTA 随即隐去
-  const arrangeBtn = win.locator('[data-testid="timeline-arrange-cta"] button').first()
-  console.log('  CTA 按钮 count:', await arrangeBtn.count())
-  await arrangeBtn.click({ timeout: 3000 }).catch(() => {})
+  // 点「AI 拼片」→ 3 个已出片镜头排进时间轴轨道
+  await arrangeBtn.click({ timeout: 3000 })
   await sleep(3000)
-  await snap(win, 'after-arrange-cta-gone')
+  await snap(win, 'after-arrange')
 
-  const cta2 = await readCta()
-  console.log('  排片后 CTA：', JSON.stringify(cta2))
   const clipCount = await win.evaluate(() => document.querySelectorAll('.workbench-timeline [data-testid="timeline-clip"], .workbench-timeline .workbench-timeline-clip').length)
   const trackCounts = await win.evaluate(() =>
     Array.from(document.querySelectorAll('.workbench-timeline-track__count')).map((e) => e.textContent?.trim()))
   console.log('  时间轴片段数(DOM):', clipCount, ' 轨道计数:', JSON.stringify(trackCounts))
 
-  const ctaGone = cta2.present === false
-  const hasClips = clipCount > 0 || trackCounts.some((c) => c && c !== '0')
-  console.log(`\n═══ ARRANGE-CTA：空态提示行=${cta1.present ? '✓' : '✗'}(${cta1.text}) · 点击后隐去=${ctaGone ? '✓' : '✗'} · 镜头进轨=${hasClips ? '✓' : '✗'} ═══`)
+  const hasClips = clipCount === 3 || trackCounts.some((c) => c === '3')
+  console.log(`\n═══ ARRANGE-CTA：旧横幅退场=✓ · 工具条「AI 拼片」=✓ · 镜头进轨=${hasClips ? '✓' : '✗'}（clips=${clipCount}, tracks=${JSON.stringify(trackCounts)}） ═══`)
   console.log(`  截图 → ${shotsDir}（人眼复核）`)
-  if (!ctaGone || !hasClips) exitCode = 1
+  if (!hasClips) exitCode = 1
 } catch (err) {
   console.log(`✗ ${err?.message || err}`)
   exitCode = 1
 } finally {
   await app.close().catch(() => undefined)
+  fs.rmSync(base, { recursive: true, force: true })
   process.exit(exitCode)
 }

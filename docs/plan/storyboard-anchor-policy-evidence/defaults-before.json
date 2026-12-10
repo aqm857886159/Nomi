@@ -895,6 +895,54 @@
       "modeId": "i2v"
     }
   },
+  "magi-2/kie": {
+    "image": {},
+    "video": {
+      "modelKey": "magi-2",
+      "modelVendor": "kie",
+      "modeId": "i2v"
+    }
+  },
+  "magi-2/apimart": {
+    "image": {},
+    "video": {
+      "modelKey": "magi-2",
+      "modelVendor": "apimart",
+      "modeId": "i2v"
+    }
+  },
+  "happywan/kie": {
+    "image": {},
+    "video": {
+      "modelKey": "happywan",
+      "modelVendor": "kie",
+      "modeId": "first"
+    }
+  },
+  "happywan/apimart": {
+    "image": {},
+    "video": {
+      "modelKey": "happywan",
+      "modelVendor": "apimart",
+      "modeId": "first"
+    }
+  },
+  "happywan-prime/kie": {
+    "image": {},
+    "video": {
+      "modelKey": "happywan-prime",
+      "modelVendor": "kie",
+      "modeId": "first"
+    }
+  },
+  "happywan-prime/apimart": {
+    "image": {},
+    "video": {
+      "modelKey": "happywan-prime",
+      "modelVendor": "apimart",
+      "modeId": "first"
+    }
+  },
   "minimax-music-3/kie": {
     "image": {},
     "video": {}
@@ -1915,6 +1963,42 @@
   "gemini-nano-banana-2.1-ext/apimart": {
     "image": {
       "modelKey": "gemini-nano-banana-2.1-ext",
+      "modelVendor": "apimart",
+      "modeId": "t2i",
+      "refModeId": "i2i"
+    },
+    "video": {}
+  },
+  "gemini-nano-banana-3/kie": {
+    "image": {
+      "modelKey": "gemini-nano-banana-3",
+      "modelVendor": "kie",
+      "modeId": "t2i",
+      "refModeId": "i2i"
+    },
+    "video": {}
+  },
+  "gemini-nano-banana-3/apimart": {
+    "image": {
+      "modelKey": "gemini-nano-banana-3",
+      "modelVendor": "apimart",
+      "modeId": "t2i",
+      "refModeId": "i2i"
+    },
+    "video": {}
+  },
+  "gemini-nano-banana-3-ext/kie": {
+    "image": {
+      "modelKey": "gemini-nano-banana-3-ext",
+      "modelVendor": "kie",
+      "modeId": "t2i",
+      "refModeId": "i2i"
+    },
+    "video": {}
+  },
+  "gemini-nano-banana-3-ext/apimart": {
+    "image": {
+      "modelKey": "gemini-nano-banana-3-ext",
       "modelVendor": "apimart",
       "modeId": "t2i",
       "refModeId": "i2i"

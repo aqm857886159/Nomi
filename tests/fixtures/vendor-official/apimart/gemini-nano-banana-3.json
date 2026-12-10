@@ -1,0 +1,28 @@
+{
+  "modelKey": "gemini-nano-banana-3",
+  "fetchedAt": "2026-12-10",
+  "modes": {
+    "t2i": {
+      "why": "文生图不带参考",
+      "referenceKeys": {},
+      "noReference": {
+        "source": "https://docs.apimart.ai/en/api-reference/images/gemini-nano-banana-3/generation.md",
+        "fetchedAt": "2026-12-10",
+        "quote": "Omit task for standard generation, including text-to-image and reference image editing.",
+        "evidenceLevel": "mode-definition",
+        "interpretation": "Pure text intent only; image inputs select reference editing on the same endpoint."
+      }
+    },
+    "i2i": {
+      "referenceKeys": {
+        "image_urls": {
+          "shape": "string[]",
+          "max": 14,
+          "source": "https://docs.apimart.ai/en/api-reference/images/gemini-nano-banana-3/generation.md",
+          "fetchedAt": "2026-12-10",
+          "quote": "Provide up to 14 input images, each up to 20 MB and up to 64 MB in total."
+        }
+      }
+    }
+  }
+}

@@ -475,8 +475,8 @@ async function runPass({ locale, scheme }) {
           while (node && !(/(auto|scroll)/.test(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight + 1)) node = node.parentElement
           if (!node) return null
           const r = el.getBoundingClientRect(); const c = node.getBoundingClientRect()
-          // 停在可视区下沿往上 56：最小窗右下角有 44px 的 Nomi 小球（主线问题，另排），贴着下沿会点到小球。展开段比 56 高，照样落在可视区外。
-          node.scrollTop += r.bottom - c.bottom + 56
+          // 停在可视区下沿往上 92：最小窗右下角有 Nomi 收起胶囊（62px 高 + 20px 底边距 = 82px），贴着下沿会点到胶囊。展开段比 92 高，照样落在可视区外。
+          node.scrollTop += r.bottom - c.bottom + 92
           const after = el.getBoundingClientRect()
           const hit = document.elementFromPoint(after.left + after.width / 2, after.top + after.height / 2)
           return { scrollerTop: node.scrollTop, toggleBottom: Math.round(after.bottom), viewBottom: Math.round(c.bottom), hitIsToggle: Boolean(hit && el.contains(hit)) }

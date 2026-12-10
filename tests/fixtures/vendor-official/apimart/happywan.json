@@ -1,0 +1,66 @@
+{
+  "modelKey": "happywan",
+  "fetchedAt": "2026-12-10",
+  "modes": {
+    "t2v": {
+      "why": "文生视频不带参考",
+      "referenceKeys": {},
+      "noReference": {
+        "source": "https://docs.apimart.ai/en/api-reference/videos/happywan/generation.md",
+        "fetchedAt": "2026-12-10",
+        "quote": "Text to video | Provide prompt. Omit omni_reference_task_type or set it to auto.",
+        "evidenceLevel": "mode-definition",
+        "interpretation": "Pure text intent only; image inputs select frame or reference mode on the same endpoint."
+      }
+    },
+    "first": {
+      "referenceKeys": {
+        "image_with_roles": {
+          "shape": "role-array",
+          "max": 1,
+          "roles": ["first_frame", "last_frame"],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/happywan/generation.md",
+          "fetchedAt": "2026-12-10",
+          "quote": "Each image has a url and a role of first_frame, last_frame, or reference_image. Send up to one of each frame."
+        }
+      }
+    },
+    "firstlast": {
+      "referenceKeys": {
+        "image_with_roles": {
+          "shape": "role-array",
+          "max": 2,
+          "roles": ["first_frame", "last_frame"],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/happywan/generation.md",
+          "fetchedAt": "2026-12-10",
+          "quote": "Provide the first frame, the last frame, or both."
+        }
+      }
+    },
+    "ref": {
+      "referenceKeys": {
+        "image_urls": {
+          "shape": "string[]",
+          "max": 50,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/happywan/generation.md",
+          "fetchedAt": "2026-12-10",
+          "quote": "Image URLs or Data URIs. Send up to one first frame and one last frame, or up to 50 reference images."
+        },
+        "video_urls": {
+          "shape": "string[]",
+          "max": 10,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/happywan/generation.md",
+          "fetchedAt": "2026-12-10",
+          "quote": "Public HTTP(S) URLs for reference, editing, or extension videos. Up to 10 clips."
+        },
+        "audio_urls": {
+          "shape": "string[]",
+          "max": 10,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/happywan/generation.md",
+          "fetchedAt": "2026-12-10",
+          "quote": "Public HTTP(S) URLs for up to 10 reference audio clips."
+        }
+      }
+    }
+  }
+}
