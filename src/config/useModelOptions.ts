@@ -66,8 +66,8 @@ export function useModelOptionsState(kind?: NodeKind, requiredMode?: ModelQueryM
 
   useEffect(() => {
     const cached = peekCatalogModelOptions(kind, requiredMode)
-    if (cached) {
-      // 有缓存就别归零：归零会让界面退回到「无模型」那一帧。
+    if (cached && cached.length > 0) {
+      // 有缓存就别归零：归零会让界面退回到「无模型」那一帧。空数组是「问过了、现在没有」，还要再问。
       setOptions(cached)
       setLoading(false)
       return
@@ -76,7 +76,8 @@ export function useModelOptionsState(kind?: NodeKind, requiredMode?: ModelQueryM
     setError(null)
     setHealthError(null)
     setHealth(null)
-    setLoading(true)
+    // null = 还没问过，才用骨架。[] = 问过且是空，模型钮留着。
+    setLoading(cached === null)
   }, [kind, requiredMode])
 
   useEffect(() => {
@@ -101,7 +102,7 @@ export function useModelOptionsState(kind?: NodeKind, requiredMode?: ModelQueryM
       setLoading(false)
       return true
     }
-    if (!peekCatalogModelOptions(kind, requiredMode)?.length) setLoading(true)
+    if (peekCatalogModelOptions(kind, requiredMode) === null) setLoading(true)
 
     const run = async (): Promise<void> => {
       if (applyPeek()) return
@@ -137,13 +138,13 @@ export function useModelOptionsState(kind?: NodeKind, requiredMode?: ModelQueryM
       const kindEnabled = healthNow?.byKind.find((item) => item.kind === resolveCatalogKind(kind))?.enabledModels
       const confirmedEmpty = Boolean(healthNow) && (accountModels === 0 || kindEnabled === 0)
       // 空清单且健康度还说「有模型」或健康度本身还没到：继续等，不要落成「连接模型」。
+      // 这一轮已经问完：模型钮留着。再问发生在后台，不要把选择器换成骨架。
+      setLoading(false)
       if (!failed && catalogOptions.length === 0 && !confirmedEmpty && attempt < 30) {
         attempt += 1
-        setLoading(true)
         timer = setTimeout(() => { void run() }, 500)
         return
       }
-      setLoading(false)
     }
     void run()
     const unsubscribe = subscribeCatalogCache(() => { applyPeek() })

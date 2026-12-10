@@ -29,6 +29,8 @@ const catalogPromiseCache = new Map<string, Promise<ModelOption[]>>()
  */
 const catalogRowsCache = new Map<string, readonly ModelCatalogModelDto[]>()
 const catalogRowsPromise = new Map<string, Promise<readonly ModelCatalogModelDto[]>>()
+/** 这个桶已经问完一次（哪怕答的是空）。空数组不进缓存，但「还没问」和「问过、现在是空」必须分开。 */
+const catalogRowsSeen = new Set<string>()
 /**
  * 渠道 mapping 全表：`undefined` = 问过了但桥答不出来（无桥 / 老 preload / 读失败 → 调用方一律 fail-open 不收窄）；
  * 还没载过时 `channelMappingsLoaded === false`。
@@ -64,6 +66,7 @@ function invalidateAvailableCache() {
   catalogPromiseCache.clear()
   catalogRowsCache.clear()
   catalogRowsPromise.clear()
+  catalogRowsSeen.clear()
   channelMappingsCache = undefined
   channelMappingsLoaded = false
   channelMappingsPromise = null
@@ -178,7 +181,10 @@ async function getCatalogRows(catalogKind: ModelCatalogModelDto['kind']): Promis
     try {
       const rows = await listWorkbenchModelCatalogModels({ kind: catalogKind, enabled: true })
       const list = Array.isArray(rows) ? rows : []
-      if (list.length > 0 && revision === catalogRevision) catalogRowsCache.set(catalogKind, list)
+      if (revision === catalogRevision) {
+        catalogRowsSeen.add(catalogKind)
+        if (list.length > 0) catalogRowsCache.set(catalogKind, list)
+      }
       return list
     } finally {
       if (revision === catalogRevision) catalogRowsPromise.delete(catalogKind)
@@ -328,12 +334,17 @@ export function peekCatalogModelOptions(kind?: NodeKind, requiredMode?: ModelQue
   // 这个模式还没人问过、但它那个桶的行和供应商名已经在内存里：当场在内存里筛出来记下（不打 IPC）。
   // 筛出来是空的就当还没到（返回 null），不要记成「确认没有模型」。
   const rows = catalogRowsCache.get(catalogKind)
-  if (!rows || rows.length === 0 || !vendorNamesCache) return null
-  const computed = optionsFromRows(rows, vendorNamesCache, mode)
-  if (computed.length === 0) return null
-  catalogOptionsCache.set(cacheKey, computed)
-  lastGoodOptions.set(cacheKey, computed)
-  return computed
+  if (rows && rows.length > 0 && vendorNamesCache) {
+    const computed = optionsFromRows(rows, vendorNamesCache, mode)
+    if (computed.length === 0) return []
+    catalogOptionsCache.set(cacheKey, computed)
+    lastGoodOptions.set(cacheKey, computed)
+    return computed
+  }
+  // 问过且是空：给 []，让后挂上的生成框直接画模型钮，而不是再闪一段骨架。
+  // 不把 [] 写进缓存，下一次 preload 仍会再问。
+  if (catalogRowsSeen.has(catalogKind)) return []
+  return null
 }
 
 /**

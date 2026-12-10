@@ -243,7 +243,7 @@ describe('a failed catalog read never throws away the last good list', () => {
   it('an empty first read is not sticky once models arrive', async () => {
     mocks.listModels.mockResolvedValueOnce([])
     await expect(preloadModelOptions('image')).resolves.toEqual([])
-    expect(peekCatalogModelOptions('image')).toBeNull()
+    expect(peekCatalogModelOptions('image')).toEqual([])
     mocks.listModels.mockResolvedValueOnce([row('arrived')])
     await expect(preloadModelOptions('image')).resolves.toMatchObject([{ value: 'arrived' }])
     expect(peekCatalogModelOptions('image')).toMatchObject([{ value: 'arrived' }])
