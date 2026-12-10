@@ -3689,7 +3689,8 @@
         ],
         "modeTerms": [
           "文生图",
-          "改图"
+          "改图",
+          "图片放大"
         ],
         "references": {
           "image_ref": 14
@@ -3748,7 +3749,8 @@
         ],
         "modeTerms": [
           "文生图",
-          "改图"
+          "改图",
+          "图片放大"
         ],
         "references": {
           "image_ref": 14
@@ -4646,15 +4648,20 @@
       "facts": {
         "intents": [
           "text",
-          "firstlast"
+          "firstlast",
+          "character"
         ],
         "modeTerms": [
           "文生视频",
-          "图生视频"
+          "图生视频",
+          "全能参考"
         ],
         "references": {
           "first_frame": 1,
-          "last_frame": 1
+          "last_frame": 1,
+          "image_ref": 10,
+          "video_ref": 5,
+          "audio_ref": 5
         },
         "resolutions": [],
         "aspectRatios": [
@@ -5084,13 +5091,16 @@
           "text",
           "single",
           "firstlast",
-          "character"
+          "character",
+          "edit"
         ],
         "modeTerms": [
           "文生视频",
           "首帧",
           "首尾帧",
-          "全能参考"
+          "全能参考",
+          "视频编辑",
+          "视频续写"
         ],
         "references": {
           "first_frame": 1,
@@ -5145,13 +5155,16 @@
           "text",
           "single",
           "firstlast",
-          "character"
+          "character",
+          "edit"
         ],
         "modeTerms": [
           "文生视频",
           "首帧",
           "首尾帧",
-          "全能参考"
+          "全能参考",
+          "视频编辑",
+          "视频续写"
         ],
         "references": {
           "first_frame": 1,

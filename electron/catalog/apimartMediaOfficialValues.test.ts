@@ -24,6 +24,10 @@ const GPT26: Official = {
   resolution: ["1k", "2k", "4k"],
   quality: ["low", "medium", "high", "xhigh", "max", "auto"],
   background: ["transparent", "opaque", "auto"],
+  complexity: ["low", "medium", "high"],
+  n: [1, 2, 3, 4],
+  output_format: ["png", "jpeg", "webp", "gif", "svg"],
+  moderation: ["low", "auto"],
 };
 // Nano Banana 2.1：官方 14 档比例（官方页 gemini-nano-banana-2.1，auto 或不传由模型决定）。
 const NB21: Official = {
@@ -31,9 +35,16 @@ const NB21: Official = {
   resolution: ["1k", "2k", "4k"],
 };
 // Nano Banana 3（官方页 gemini-nano-banana-3/generation，2026-12-10）：14 档比例 + auto；清晰度多一档 8K。
-// 官方通道控件键是 size；Ext 控件键是 aspect_ratio（同一组取值）。
+// 官方通道控件键是 size（含 n 1–4）；Ext 控件键是 aspect_ratio（无 n）。
 const NB3_RATIOS = ["auto", "1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"];
 const NB3_RES = ["1k", "2k", "4k", "8k"];
+const NB3_SHARED: Official = {
+  resolution: NB3_RES,
+  background: ["auto", "transparent", "opaque"],
+  output_format: ["png", "jpeg"],
+  thinking_level: ["minimal", "medium", "high"],
+  media_resolution: ["low", "medium", "high", "ultra_high"],
+};
 // Nano Banana Lite：10 档比例；只出 1K，传别的档会被静默降到 1K——所以档案有意不声明清晰度控件
 // （官方页 gemini-3.1-flash/generation-lite）。期望表里不写 resolution：档案一旦长出这个控件，下面的检查就会红。
 const NBL: Official = {
@@ -65,8 +76,8 @@ export const OFFICIAL_VALUES: Record<string, Official> = {
   "gpt-image-2.6-sunburst": GPT26,
   "gemini-nano-banana-2.1": NB21,
   "gemini-nano-banana-2.1-ext": NB21,
-  "gemini-nano-banana-3": { size: NB3_RATIOS, resolution: NB3_RES },
-  "gemini-nano-banana-3-ext": { aspect_ratio: NB3_RATIOS, resolution: NB3_RES },
+  "gemini-nano-banana-3": { size: NB3_RATIOS, n: [1, 2, 3, 4], ...NB3_SHARED },
+  "gemini-nano-banana-3-ext": { aspect_ratio: NB3_RATIOS, ...NB3_SHARED },
   "gemini-3.1-flash-lite-image": NBL,
   "gemini-3.1-flash-lite-image-ext": NBL,
   "flux-3-image": { aspect_ratio: FLUX3_RATIOS, resolution: FLUX3_RES },
@@ -106,8 +117,8 @@ export const OFFICIAL_VALUES: Record<string, Official> = {
   },
   // ── 视频 ──
   "kling-v4": { aspect_ratio: ["16:9", "9:16", "1:1", "21:9", "auto"], resolution: ["720p", "1080p"], duration: { min: 3, max: 30 } },
-  // MAGI-2（videos/magi-2/generation，2026-12-10）：文生六档、图生五档加 auto（不收 21:9）；时长 4–30。只有 1080p，档案不声明清晰度。
-  "magi-2": { aspect_ratio: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "auto"], duration: { min: 4, max: 30 } },
+  // MAGI-2（videos/magi-2/generation，2026-12-10）：文生/参考六档、图生五档加 auto（不收 21:9）；时长 4–30；enhance_prompt auto(省略)|true|false；seed 0..2147483647。
+  "magi-2": { aspect_ratio: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "auto"], duration: { min: 4, max: 30 }, enhance_prompt: ["auto", "true", "false"], seed: { min: 0, max: 2147483647 } },
   // HappyWan / Prime（videos/happywan/generation，2026-12-10）：两档同一组取值。比例含 adaptive 与 21:9；清晰度大写 P；时长 2–45。
   "happywan": { aspect_ratio: ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"], resolution: ["480p", "720p", "1080p"], duration: { min: 2, max: 45 } },
   "happywan-prime": { aspect_ratio: ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"], resolution: ["480p", "720p", "1080p"], duration: { min: 2, max: 45 } },

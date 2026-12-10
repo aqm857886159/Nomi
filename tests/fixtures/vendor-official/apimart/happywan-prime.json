@@ -18,10 +18,7 @@
         "image_with_roles": {
           "shape": "role-array",
           "max": 1,
-          "roles": [
-            "first_frame",
-            "last_frame"
-          ],
+          "roles": ["first_frame", "last_frame"],
           "source": "https://docs.apimart.ai/en/api-reference/videos/happywan/generation.md",
           "fetchedAt": "2026-12-10",
           "quote": "Each image has a url and a role of first_frame, last_frame, or reference_image. Send up to one of each frame."
@@ -33,10 +30,7 @@
         "image_with_roles": {
           "shape": "role-array",
           "max": 2,
-          "roles": [
-            "first_frame",
-            "last_frame"
-          ],
+          "roles": ["first_frame", "last_frame"],
           "source": "https://docs.apimart.ai/en/api-reference/videos/happywan/generation.md",
           "fetchedAt": "2026-12-10",
           "quote": "Provide the first frame, the last frame, or both."
@@ -65,6 +59,28 @@
           "source": "https://docs.apimart.ai/en/api-reference/videos/happywan/generation.md",
           "fetchedAt": "2026-12-10",
           "quote": "Public HTTP(S) URLs for up to 10 reference audio clips."
+        }
+      }
+    },
+    "edit": {
+      "referenceKeys": {
+        "video_urls": {
+          "shape": "string[]",
+          "max": 10,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/happywan/generation.md",
+          "fetchedAt": "2026-12-10",
+          "quote": "Video editing | Provide the source in video_urls and set the task type to edit. Use adaptive and -1 for aspect ratio and duration, or omit both fields."
+        }
+      }
+    },
+    "extend": {
+      "referenceKeys": {
+        "video_urls": {
+          "shape": "string[]",
+          "max": 10,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/happywan/generation.md",
+          "fetchedAt": "2026-12-10",
+          "quote": "Video extension | Provide the source in video_urls and set the task type to extend. Use adaptive and describe which direction to extend and what should happen. Omit reference audio."
         }
       }
     }

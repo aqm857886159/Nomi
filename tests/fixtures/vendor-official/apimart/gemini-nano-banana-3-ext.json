@@ -8,7 +8,7 @@
       "noReference": {
         "source": "https://docs.apimart.ai/en/api-reference/images/gemini-nano-banana-3/generation.md",
         "fetchedAt": "2026-12-10",
-        "quote": "gemini-nano-banana-3-ext supports text-to-image generation, reference image editing, and batch upscaling.",
+        "quote": "nano-banana-3-ext supports text-to-image generation, reference image editing, batch upscaling, and editable layered SVG.",
         "evidenceLevel": "mode-definition",
         "interpretation": "Pure text intent only; image inputs select reference editing on the same endpoint."
       }
@@ -21,6 +21,17 @@
           "source": "https://docs.apimart.ai/en/api-reference/images/gemini-nano-banana-3/generation.md",
           "fetchedAt": "2026-12-10",
           "quote": "For reference image editing or batch upscaling, pass 1–14 images in order."
+        }
+      }
+    },
+    "upscale": {
+      "referenceKeys": {
+        "image_urls": {
+          "shape": "string[]",
+          "max": 14,
+          "source": "https://docs.apimart.ai/en/api-reference/images/gemini-nano-banana-3/generation.md",
+          "fetchedAt": "2026-12-10",
+          "quote": "Pass 1–14 images in order in image_urls."
         }
       }
     }

@@ -197,6 +197,7 @@ export const ADVANCED_CLASS_BY_KEY: Readonly<Record<string, AdvancedParameterCla
   watermark: 'watermark',
   ...Object.fromEntries(FORMAT_ALIASES.map((key) => [key, 'outputFormat' as const])),
   nsfw_check: 'moderation',
+  moderation: 'moderation',
   return_last_frame: 'returnLastFrame',
 }
 

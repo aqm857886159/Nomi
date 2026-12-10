@@ -102,6 +102,7 @@ export const DERIVED_REFERENCE_CARRIER_KEYS: ReadonlySet<string> = new Set(Objec
 
 const headlessReferenceKeyDeclarations: Readonly<Record<string, ReferenceKeyDeclaration>> = {
   mask_url: { family: "image", multiImage: false },
+  markup_url: { family: "image", multiImage: false },
   audio_ids: { family: "audio", multiImage: false },
   video_list: { family: "video", multiImage: false },
   character_ids: { family: "image", multiImage: true },

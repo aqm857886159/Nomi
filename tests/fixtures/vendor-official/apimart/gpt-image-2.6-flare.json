@@ -1,0 +1,70 @@
+{
+  "modelKey": "gpt-image-2.6-flare",
+  "fetchedAt": "2026-12-10",
+  "modes": {
+    "t2i": {
+      "why": "文生图不带参考",
+      "referenceKeys": {},
+      "noReference": {
+        "source": "https://docs.apimart.ai/en/api-reference/images/gpt-image-2.6/generation.md",
+        "fetchedAt": "2026-12-10",
+        "quote": "Text-to-image, editing, GIF, and SVG requests all use POST /v1/images/generations.",
+        "evidenceLevel": "mode-definition",
+        "interpretation": "Pure text intent only; image_urls selects still-image editing on the same endpoint."
+      }
+    },
+    "i2i": {
+      "referenceKeys": {
+        "image_urls": {
+          "shape": "string[]",
+          "max": 16,
+          "source": "https://docs.apimart.ai/en/api-reference/images/gpt-image-2.6/generation.md",
+          "fetchedAt": "2026-12-10",
+          "quote": "Up to 16 reference images as public HTTP(S) image URLs or image Data URLs, for still-image editing, GIF, or SVG generation."
+        },
+        "mask_url": {
+          "shape": "string",
+          "max": 1,
+          "source": "https://docs.apimart.ai/en/api-reference/images/gpt-image-2.6/generation.md",
+          "fetchedAt": "2026-12-10",
+          "quote": "Inpainting mask, requiring image_urls. Use a PNG with an alpha channel matching the first input image's dimensions; fully transparent regions indicate areas to edit. Cannot be combined with markup.",
+          "countsAsInput": false
+        },
+        "markup_url": {
+          "shape": "string",
+          "max": 1,
+          "source": "https://docs.apimart.ai/en/api-reference/images/gpt-image-2.6/generation.md",
+          "fetchedAt": "2026-12-10",
+          "quote": "Provide markup_url as an HTTPS or Base64 Data URL. Include image_urls; markup applies to the first image, with any others used as references. Do not combine with mask_url.",
+          "countsAsInput": false
+        }
+      },
+      "exclusive": [
+        {
+          "a": ["mask_url"],
+          "b": ["markup_url"],
+          "enforced": true,
+          "source": "https://docs.apimart.ai/en/api-reference/images/gpt-image-2.6/generation.md",
+          "fetchedAt": "2026-12-10",
+          "quote": "markup cannot be combined with mask"
+        }
+      ],
+      "requires": [
+        {
+          "when": ["mask_url"],
+          "anyOf": ["image_urls"],
+          "source": "https://docs.apimart.ai/en/api-reference/images/gpt-image-2.6/generation.md",
+          "fetchedAt": "2026-12-10",
+          "quote": "Inpainting mask, requiring image_urls."
+        },
+        {
+          "when": ["markup_url"],
+          "anyOf": ["image_urls"],
+          "source": "https://docs.apimart.ai/en/api-reference/images/gpt-image-2.6/generation.md",
+          "fetchedAt": "2026-12-10",
+          "quote": "markup requires image_urls"
+        }
+      ]
+    }
+  }
+}

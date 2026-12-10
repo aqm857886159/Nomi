@@ -44,6 +44,7 @@ vi.mock("../capabilityCore/rendererBridge", () => ({
 
 import { specializeArchetypeForVendor } from "../shared/modelArchetypes";
 import { getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
+import { modeIsTaskChoice } from "../shared/modelArchetypes/modeForInputs";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { videoArchetypeIdFromMeta } from "../shared/videoCapabilities";
 import { spendReferenceKey } from "../shared/contracts/pendingSpendConfirm";
@@ -186,8 +187,8 @@ async function runCatalog(entry: ReturnType<typeof buildCells>[number]): Promise
       vendorKey: "apimart",
       modelId: row.modelKey,
       mode: cell.taskKind,
-      // 图层分离是人选的任务（按输入挑方式绝不落到它），Run 路也要点名方式才发得出——与画布路同一个口径量。
-      ...(cell.kind === "video" || mode.layerSplit ? { modeId: mode.id } : {}),
+      // 任务型方式（图层分离、多方式模型里的超分）是人选的任务（按输入挑方式绝不落到它），Run 路也要点名方式才发得出——与画布路同一个口径量。
+      ...(cell.kind === "video" || modeIsTaskChoice(mode, entry.archetype) ? { modeId: mode.id } : {}),
       prompt: "一个镜头",
       parameters: {},
       references: refs as never,

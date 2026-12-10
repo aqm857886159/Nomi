@@ -221,6 +221,22 @@ function toBoolean(values: Array<string | undefined>): boolean | undefined {
   return undefined;
 }
 
+/** Tri-state control (`auto` / `true` / `false`): omit wire field on `auto` or blank, otherwise emit boolean. */
+function toOptionalBoolean(values: Array<string | undefined>): boolean | undefined {
+  const value = (values[0] ?? "").trim().toLowerCase();
+  if (!value || value === "auto") return undefined;
+  if (value === "true") return true;
+  if (value === "false") return false;
+  return undefined;
+}
+
+/** Combine dependent boolean switches (`google_search || google_image_search`) into one boolean wire value. */
+function anyTrue(values: Array<string | undefined>): boolean | undefined {
+  const parsed = values.map((v) => toBoolean([v])).filter((v): v is boolean => v !== undefined);
+  if (parsed.length === 0) return undefined;
+  return parsed.some(Boolean);
+}
+
 /**
  * 图层分离选项 `{ max_images, text_recognition }`（Seedream 5.5，docs.apimart.ai seedream-5-5/generation.md 2026-11-26 核）：
  * 层数 2–100 的整数（含底图，是上限），识别文字布尔。层数读不出 → 整个对象不发（上游按默认 30 拆）。
@@ -248,6 +264,8 @@ export const PARAM_TRANSFORMS: Record<string, (values: Array<string | undefined>
   soundTypeToLoop,
   secondsToMilliseconds,
   toBoolean,
+  toOptionalBoolean,
+  anyTrue,
   layerDecompositionOptions,
 };
 

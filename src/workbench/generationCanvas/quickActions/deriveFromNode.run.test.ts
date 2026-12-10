@@ -319,3 +319,20 @@ describe('图层分离入口 —— 派生一个方式已定好的节点，不�
     expect(nodeOf(derivedId).meta).toMatchObject({ modelKey: 'doubao-seedream-5-0-pro' })
   })
 })
+
+describe('多模式图模型的放大派生（Nano Banana 3）', () => {
+  const NB3: ModelOption = { value: 'gemini-nano-banana-3', label: 'Nano Banana 3', vendor: 'apimart', modelKey: 'gemini-nano-banana-3' }
+
+  it('放大派生显式切进 upscale 模式，且不会把 Nano Banana 3 排除出常规改图一键派生', async () => {
+    const source = addSource()
+    store().updateNode(source, { meta: { ...nodeOf(source).meta, modelKey: NB3.modelKey, modelVendor: 'apimart' } })
+    const host = hostWith({ editModelOptions: [NB3] })
+
+    const upscaleId = derivedIdOf(await derive(source, host, 'upscale'))
+    const nb3Archetype = MODEL_ARCHETYPES.find((candidate) => candidate.id === 'gemini-nano-banana-3')!
+    expect(readModePreference(nb3Archetype, nodeOf(upscaleId).meta)).toEqual({ modeId: 'upscale', chosenBy: 'human' })
+
+    const editId = derivedIdOf(await derive(source, host, 'multi-angle-grid'))
+    expect(nodeOf(editId).meta).toMatchObject({ modelKey: 'gemini-nano-banana-3', modelVendor: 'apimart' })
+  })
+})

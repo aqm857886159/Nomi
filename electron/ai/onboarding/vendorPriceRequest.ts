@@ -27,11 +27,15 @@ export const PRICE_IGNORED_KEYS_BY_WIRE_MODEL: Readonly<Record<string, ReadonlyS
   // docs.apimart.ai/en/api-reference/videos/seedance-2-5/generation.md 的 Billing（2026-11-26）：「seconds × resolution tier」；
   // nsfw_check 原文「The moderation call itself is not billed」；output_format / return_last_frame 不在计费因素里。
   'seedance-2.5': new Set(['output_format', 'return_last_frame', 'nsfw_check']),
+  // docs.apimart.ai/en/api-reference/images/gpt-image-2.6/generation.md（2026-12-10）：complexity 原文「No separate fee」；
+  // output_format (png/jpeg/webp 静态图) 与 moderation (low/auto) 不在 size_quality_token_formula 计费因子里（gif/svg 另算且当前未接）。
+  'gpt-image-2.6-flare': new Set(['complexity', 'output_format', 'moderation']),
+  'gpt-image-2.6-sunburst': new Set(['complexity', 'output_format', 'moderation']),
 }
 /** 已知键里「可能改价或文档没说清、约价还不会处理」的：带它就不报价（保守，宁可不报也不报错价）。每个键写理由和出处。 */
 export const PRICE_UNQUOTABLE_KEYS: Readonly<Record<string, string>> = {
-  output_format: '除 Seedance 2.5 外没核过各模型计费页；Seedream 5.0 Pro 页按实际像素计费、没提格式（docs.apimart.ai/en/api-reference/images/seedream-5-0-pro/generation.md）',
-  nsfw_check: '计费文档说不清：Seedream 5.0 Pro 页只说「adding no moderation cost」，没写开启后的审核费（同上）；Seedance 2.5 页明说不计费，已按模型登记',
+  output_format: '除 Seedance 2.5 / GPT Image 2.6 外没核过各模型计费页；Seedream 5.0 Pro 页按实际像素计费、没提格式（docs.apimart.ai/en/api-reference/images/seedream-5-0-pro/generation.md）',
+  nsfw_check: '计费文档说不清开启后审核费：只有 false 不调用审核接口（priceQueryFromRequest 里单独放行）；Seedance 2.5 页明说不计费已按模型登记',
   return_last_frame: '除 Seedance 2.5 外没核过计费页',
   mode: 'kling-v3 的 std / pro 档位，约价查询不会读它，计费页没核过',
   grounding: 'flux-3-image 的联网检索开关，计费页没核过',
@@ -40,6 +44,16 @@ export const PRICE_UNQUOTABLE_KEYS: Readonly<Record<string, string>> = {
   background: '图片只有 auto 才不改价（priceQueryFromRequest 里单独放行），其余值会改价',
   draft: '样片 / 出高清按父行约价（sampleBillingRequest 先换成父行的 480p / 1080p），直接带这个键的请求体不报价',
   draft_task_id: '样片 / 出高清按父行约价（sampleBillingRequest 先换成父行的 480p / 1080p），直接带这个键的请求体不报价',
+  thinking_level: '推理思考档位影响 reasoning tokens 用量，按实际 token 结算（gemini-nano-banana-3 Billing）',
+  media_resolution: '参考图细节档位决定每张输入图 token 数（70/280/1120/2240，gemini-nano-banana-3 Billing）',
+  google_search: '谷歌联网检索按次单独计费（gemini-nano-banana-3 Billing）',
+  google_image_search: '谷歌搜图按次单独计费（gemini-nano-banana-3 Billing）',
+  image_search: 'Ext 搜图开关同时启用搜图与联网检索，按次单独计费（gemini-nano-banana-3 Billing）',
+  enhance_prompt: '提示词增强路由至 SandBase 通道，当前公开价目未列出单独定价（magi-2/generation）',
+  moderation: '内容审核严格度（除 GPT Image 2.6 外其余模型未核过计费页）',
+  complexity: '规划复杂度（除 GPT Image 2.6 已核无单独费用外其余模型未核过计费页）',
+  mask_url: '局部重绘蒙版输入计入图像输入 token 且按像素面积结算（gemini-nano-banana-3 / gpt-image-2.6）',
+  markup_url: '涂抹标注叠加层可能额外产生文本 token 消耗（gpt-image-2.6/generation）',
 }
 
 /** 约价怎么对待一个请求体的键。unclassified = 没人登记过，目录新加了键会落到这里。 */
@@ -90,6 +104,7 @@ export function priceQueryFromRequest(payload: VendorPriceRequest, catalog: Cata
     // 只有「会进查询」或「核过不改价」的键放行；没登记的键（含 unquotable / unclassified）一律不报价。
     const quotable = (key: string) => ['query', 'ignored'].includes(classifyPriceKey(body.model as string, key))
       || (key === 'background' && kind === 'image' && body.background === 'auto')
+      || (key === 'nsfw_check' && body.nsfw_check === false)
     if (!Object.keys(body).every(quotable)) return null
     const inputs = body.image_urls
     if (inputs !== undefined && !Array.isArray(inputs)) return null

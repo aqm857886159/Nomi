@@ -29,8 +29,8 @@ function seededContext(mapping: ReturnType<typeof seededMapping>) {
 describe("reference-key projection census — declared reference behavior", () => {
   it("has no false positives in real seeded creation bodies", () => {
     const census = buildReferenceKeyCensus();
-    expect(census.summary.seededMappings).toBe(320); // 2026-12-10 +10：Nano Banana 3 / Ext、MAGI-2、HappyWan / Prime；2026-12-05 −4：Nano Banana 第一代 2 条、Suno V5.5 / Sounds V5.5 各 1 条下架；2026-11-26 +3：Seedance 2.5 样片行（文生 + 图生 + 出高清）；2026-11-12 +6：Seedream 5.5、可灵 4.0 Flash、MiniMax H3-Max 各 2 条；之前： Suno V6 音乐/音效 +6（无参考键），媒体 +49：剩余图片 11 个（各文生 + 改图）与视频 14 个（文生 + 图生，Vidu Q4 预览版只有图生）
-    expect(census.summary.rowsWithClassifiedKeys).toBe(159); // 2026-12-10 +5：Nano Banana 3 / Ext 的改图，以及 MAGI-2、HappyWan、Prime 的图生；2026-12-05 −1：Nano Banana 第一代的改图 mapping 下架；2026-11-26 +1：样片行的图生 mapping；之前 +3：三个新模型各一条带参考键的 mapping
+    expect(census.summary.seededMappings).toBe(322); // 2026-12-10 R5.1 +2：Nano Banana 3 / Ext 的 upscale 映射；之前 320
+    expect(census.summary.rowsWithClassifiedKeys).toBe(161); // 2026-12-10 R5.1 +2：Nano Banana 3 / Ext 的 upscale 映射带 image_urls；之前 159
     expect(census.summary.falsePositiveRows).toBe(0);
     expect(census.summary.falsePositiveKeys).toBe(0);
     expect(census.summary.falsePositiveKeyNames).toEqual([]);
