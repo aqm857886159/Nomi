@@ -173,7 +173,7 @@ Nomi 24 MCP aracı içeren bir MCP sunucusu ile gelir; böylece Claude Code, Cod
 WeChat kullanıcıları kullanıcı grubuna katılmak için soldaki kodu tarayabilir. Grup kodunun süresi dolmuşsa sağdaki kodu kullanarak **TZ857886159** üzerinden geliştiriciyi ekleyin.
 
 <p align="center">
-  <a href="docs/media/nomi-canvas-group-wechat-2026-12-03.jpg"><img src="docs/media/nomi-canvas-group-wechat-2026-12-03.jpg" alt="Nomi kullanıcı grubu WeChat QR" width="220" /></a>
+  <a href="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg"><img src="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg" alt="Nomi kullanıcı grubu WeChat QR" width="220" /></a>
   &nbsp;&nbsp;
   <a href="docs/media/qingyang-wechat.jpg"><img src="docs/media/qingyang-wechat.jpg" alt="Nomi geliştiricisi WeChat QR" width="180" /></a>
 </p>

@@ -173,7 +173,7 @@ O Nomi traz um servidor MCP com 24 ferramentas MCP para que Claude Code, Codex o
 Usuários do WeChat podem escanear o código à esquerda para entrar no grupo de usuários. Se o código do grupo tiver expirado, adicione o mantenedor (à direita) em **TZ857886159**.
 
 <p align="center">
-  <a href="docs/media/nomi-canvas-group-wechat-2026-12-03.jpg"><img src="docs/media/nomi-canvas-group-wechat-2026-12-03.jpg" alt="QR code do WeChat do grupo de usuários do Nomi" width="220" /></a>
+  <a href="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg"><img src="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg" alt="QR code do WeChat do grupo de usuários do Nomi" width="220" /></a>
   &nbsp;&nbsp;
   <a href="docs/media/qingyang-wechat.jpg"><img src="docs/media/qingyang-wechat.jpg" alt="QR code do WeChat do mantenedor do Nomi" width="180" /></a>
 </p>
