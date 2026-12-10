@@ -3,9 +3,9 @@ import type { ModelArchetype } from "./types";
 
 // 可灵 4.0（APIMart 官方页 docs.apimart.ai/en/api-reference/videos/kling-v4/generation.md，2026-11-07 核）。
 // 单 model id `kling-v4`；3–30 秒，720p / 1080p，永远带立体声（官方：V4 不支持 mode 画质档，也没有声音开关）。
-// 只接文生视频 / 图生视频（首帧，可选尾帧）基础模式。
-// 不声明：参考生（omni_reference_task_type=reference，参考图 / 视频 / 音频混合）、视频编辑（edit）、视频续写（extend）、
-// image_with_roles 的 keyframe 中间帧、audio_setting —— 要么要源视频，要么是另一类操作。
+// 已接入文生视频 / 图生视频（首帧，可选尾帧）。
+// R5.1 官方能力缺口（待补齐）：参考生（omni_reference_task_type=reference，参考图 / 视频 / 音频混合）、视频编辑（edit）、视频续写（extend）、
+// image_with_roles 的 keyframe 中间帧、audio_setting。
 // 可灵 3.0（kling-3.0 档案）是上一代，两代都可选。官方写明 i2v 比例跟随首帧，所以图生模式不声明比例。
 
 const opt = (values: string[]): ModelParameterControl["options"] => values.map((value) => ({ value, label: value }));
@@ -27,7 +27,7 @@ export const KLING_4_ARCHETYPE: ModelArchetype = {
     covers:
       "POST /v1/videos/generations，model `kling-v4`；duration 3–30 整数(默认 5)；resolution 720p(默认)|1080p（V4 没有 mode）；" +
       "aspect_ratio 16:9(默认)|9:16|1:1|21:9，仅文生；图生首帧 first_frame_image、尾帧 last_frame_image，比例跟随首帧；永远带立体声，无声音开关。" +
-      "不声明：omni_reference_task_type / video_url(s) / audio_urls / image_with_roles keyframe / audio_setting（参考生、编辑、续写）。",
+      "R5.1 缺口（待补）：omni_reference_task_type / video_url(s) / audio_urls / image_with_roles keyframe / audio_setting（参考生、编辑、续写）。",
   }],
   modes: [
     { id: "t2v", intent: "text", vendorTerm: "文生视频", hint: "纯文字生成 3–30 秒视频", promptRequired: true, transportTaskKind: "text_to_video", slots: [], params: [ASPECT, RESOLUTION, DURATION] },

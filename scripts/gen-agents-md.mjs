@@ -12,11 +12,13 @@
 // 替换集是封闭的两条（见 SUBSTITUTIONS）；两文件除此之外必须逐字节相同，check 模式硬零。
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SOURCE = 'CLAUDE.md'
 const TARGET = 'AGENTS.md'
+/** CLAUDE.md UTF-8 字节硬上限（C locale `wc -m` 与 `Buffer.byteLength(s, 'utf8')` 同口径，见 CLAUDE.md:4）。 */
+export const CLAUDE_MAX_UTF8_BYTES = 10273
 
 // 封闭替换集：Codex 侧与 Claude 侧**仅有的**合法差异。
 // 加第三条前先问「这真是两侧的固有差异，还是我在拿它掩盖一次漂移」。
@@ -33,7 +35,7 @@ const BANNER = [
   '',
 ].join('\n')
 
-function generate(source) {
+export function generate(source) {
   let body = source
   for (const rule of SUBSTITUTIONS) body = body.replace(rule.from, rule.to)
   // banner 一律在替换之后拼：它自己写着「从 CLAUDE.md 生成」，将来若有人往 SUBSTITUTIONS
@@ -41,24 +43,10 @@ function generate(source) {
   return BANNER + body
 }
 
-const sourcePath = path.join(repoRoot, SOURCE)
-const targetPath = path.join(repoRoot, TARGET)
-const expected = generate(fs.readFileSync(sourcePath, 'utf8'))
-
-if (!process.argv.includes('--check')) {
-  fs.writeFileSync(targetPath, expected)
-  console.log(`✅ 已从 ${SOURCE} 生成 ${TARGET}（替换集 ${SUBSTITUTIONS.length} 条）`)
-  process.exit(0)
+export function validateClaudeByteBudget(source, maxBytes = CLAUDE_MAX_UTF8_BYTES) {
+  const bytes = Buffer.byteLength(source, 'utf8')
+  return { ok: bytes <= maxBytes, bytes, maxBytes }
 }
-
-const actual = fs.existsSync(targetPath) ? fs.readFileSync(targetPath, 'utf8') : ''
-if (actual === expected) {
-  console.log(`✅ AGENTS.md 同步门岗通过：与 ${SOURCE} 逐字节一致（差异仅封闭替换集 ${SUBSTITUTIONS.length} 条）`)
-  process.exit(0)
-}
-
-const expectedLines = expected.split('\n')
-const actualLines = actual.split('\n')
 
 // 逐行配对会被「开头插一行」整体错位，把全文都报成漂移（没法用）。走 LCS 拿真正的增删行。
 function diffLines(want, got) {
@@ -87,17 +75,48 @@ function diffLines(want, got) {
   return out
 }
 
-const drifted = diffLines(expectedLines, actualLines)
-const missing = drifted.filter((d) => d.kind === 'missing').length
-const extra = drifted.length - missing
+export function runCli(argv = process.argv.slice(2), root = repoRoot) {
+  const sourcePath = path.join(root, SOURCE)
+  const targetPath = path.join(root, TARGET)
+  const sourceText = fs.readFileSync(sourcePath, 'utf8')
+  const budget = validateClaudeByteBudget(sourceText)
+  if (!budget.ok) {
+    console.log(`✖ ${SOURCE} 字节预算门岗未通过：当前 ${budget.bytes} 字节 > 上限 ${budget.maxBytes} 字节（超 ${budget.bytes - budget.maxBytes} 字节）`)
+    console.log(`  → 修法：只策展不追加——合并或删旧冗余，把 ${SOURCE} 压回 ≤ ${budget.maxBytes} 字节（LC_ALL=C wc -m ${SOURCE}）再生成 ${TARGET}`)
+    return 1
+  }
+  const expected = generate(sourceText)
 
-console.log(`✖ AGENTS.md 同步门岗未通过：${TARGET} 少 ${missing} 行、多 ${extra} 行`)
-for (const d of drifted.slice(0, 12)) {
-  const tag = d.kind === 'missing' ? `缺（${SOURCE} 有）` : `多（${SOURCE} 没有）`
-  console.log(`    ${tag} ${TARGET}:${d.lineNo}  ${d.text.trim().slice(0, 100) || '（空行）'}`)
+  if (!argv.includes('--check')) {
+    fs.writeFileSync(targetPath, expected)
+    console.log(`✅ 已从 ${SOURCE} 生成 ${TARGET}（${budget.bytes}/${budget.maxBytes} 字节，替换集 ${SUBSTITUTIONS.length} 条）`)
+    return 0
+  }
+
+  const actual = fs.existsSync(targetPath) ? fs.readFileSync(targetPath, 'utf8') : ''
+  if (actual === expected) {
+    console.log(`✅ AGENTS.md 同步门岗通过：${SOURCE} ${budget.bytes}/${budget.maxBytes} 字节，与 ${TARGET} 逐字节一致（差异仅封闭替换集 ${SUBSTITUTIONS.length} 条）`)
+    return 0
+  }
+
+  const expectedLines = expected.split('\n')
+  const actualLines = actual.split('\n')
+  const drifted = diffLines(expectedLines, actualLines)
+  const missing = drifted.filter((d) => d.kind === 'missing').length
+  const extra = drifted.length - missing
+
+  console.log(`✖ AGENTS.md 同步门岗未通过：${TARGET} 少 ${missing} 行、多 ${extra} 行`)
+  for (const d of drifted.slice(0, 12)) {
+    const tag = d.kind === 'missing' ? `缺（${SOURCE} 有）` : `多（${SOURCE} 没有）`
+    console.log(`    ${tag} ${TARGET}:${d.lineNo}  ${d.text.trim().slice(0, 100) || '（空行）'}`)
+  }
+  if (drifted.length > 12) console.log(`    …另有 ${drifted.length - 12} 行`)
+  console.log(`  → 修法：改 ${SOURCE}，然后 pnpm run gen:agents`)
+  console.log(`  ⚠️ 若你刚在 ${TARGET} 里手写了新纪律：先把它搬进 ${SOURCE} 再生成，直接跑 gen 会把你的改动冲掉`)
+  console.log('    （这门岗就是为了防 08-15/08-20 那次双边各写一半、双双取名 R17 的事故重演）')
+  return 1
 }
-if (drifted.length > 12) console.log(`    …另有 ${drifted.length - 12} 行`)
-console.log(`  → 修法：改 ${SOURCE}，然后 pnpm run gen:agents`)
-console.log(`  ⚠️ 若你刚在 ${TARGET} 里手写了新纪律：先把它搬进 ${SOURCE} 再生成，直接跑 gen 会把你的改动冲掉`)
-console.log('    （这门岗就是为了防 08-15/08-20 那次双边各写一半、双双取名 R17 的事故重演）')
-process.exit(1)
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  process.exit(runCli())
+}

@@ -7,12 +7,21 @@ import { getDesktopBridge } from '../../desktop/bridge'
 const cache = new Map<string, Promise<string>>()
 
 function requestPreview(url: string): Promise<string> {
+  const ensurePreview = getDesktopBridge()?.assets?.ensurePreview
+  if (!ensurePreview) return Promise.resolve('')
   const known = cache.get(url)
   if (known) return known
-  const ensurePreview = getDesktopBridge()?.assets?.ensurePreview
-  const pending = ensurePreview
-    ? ensurePreview({ url }).then((preview) => String(preview?.thumbnailUrl || '').trim(), () => '')
-    : Promise.resolve('')
+  const pending = ensurePreview({ url }).then(
+    (preview) => {
+      const resolved = String(preview?.thumbnailUrl || '').trim()
+      if (!resolved && cache.get(url) === pending) cache.delete(url)
+      return resolved
+    },
+    () => {
+      if (cache.get(url) === pending) cache.delete(url)
+      return ''
+    },
+  )
   cache.set(url, pending)
   return pending
 }

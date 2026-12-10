@@ -10,13 +10,51 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { knownScenarios, loadScenarios, parsePerfEvidence } from './perf-scenarios-lib.mjs'
+import { knownScenarios, loadScenarios } from './perf-scenarios-lib.mjs'
 import { compareBoardManifests } from './check-board-parity.mjs'
 import { referencedPlans } from './prior-art-lib.mjs'
+import {
+  extractSection,
+  evidenceLineVerdict,
+  evidenceMatcherFor,
+  evidenceVerdictFor,
+  isMissingTool,
+  isPaidSampleLine,
+  loadRoutingTable,
+  manualFullEvidence,
+  PAID_SAMPLE_EVIDENCE_ID,
+  paidSampleVerdict,
+  parsePaidSampleLine,
+  PERF_EVIDENCE_ID,
+  REAL_SCENE_SECTION,
+  realSceneVerdict,
+  requiredEvidence,
+  ROUTING_FILE,
+  UPGRADE_PATH_EVIDENCE_ID,
+  upgradePathVerdict,
+} from './pr-judgement-evidence-lib.mjs'
+
+export {
+  extractSection,
+  evidenceLineVerdict,
+  isMissingTool,
+  isPaidSampleLine,
+  loadRoutingTable,
+  manualFullEvidence,
+  PAID_SAMPLE_EVIDENCE_ID,
+  paidSampleVerdict,
+  parsePaidSampleLine,
+  PERF_EVIDENCE_ID,
+  REAL_SCENE_SECTION,
+  realSceneVerdict,
+  requiredEvidence,
+  ROUTING_FILE,
+  UPGRADE_PATH_EVIDENCE_ID,
+  upgradePathVerdict,
+}
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
-export const ROUTING_FILE = 'docs/engineering/test-routing.json'
 export const CARD_SECTION = '功能分类'
 export const EVIDENCE_SECTION = '验收证据'
 export const SCOPE_SECTION = '碰到的规则与门岗'
@@ -173,27 +211,8 @@ export function evaluateProcessTier({ body, files = [], inferred, ledgerTransiti
   return { tier: short ? PROCESS_TIERS.SHORT : PROCESS_TIERS.STANDARD, declaration, autoShort, uiVerification: ui, failures, lines }
 }
 
-export function loadRoutingTable(root = repoRoot) {
-  return JSON.parse(fs.readFileSync(path.join(root, ROUTING_FILE), 'utf8'))
-}
-
 const TEST_FILE = /\.(?:test|spec)\.[^.]+$|\.node-test\.[cm]?js$|(?:^|\/)(?:tests?|__tests__)\//
 const norm = (value) => String(value || '').split('\\').join('/')
-
-/** 取 `## 标题`（或 `### 标题`）到下一个同级或更高级标题之间的正文；没有这一节返回 null。 */
-export function extractSection(body, heading) {
-  const lines = String(body || '').split(/\r?\n/)
-  const start = lines.findIndex((line) => new RegExp(`^#{2,3}\\s+${heading}\\s*$`).test(line.trim()))
-  if (start < 0) return null
-  const level = /^#+/.exec(lines[start].trim())[0].length
-  const out = []
-  for (const line of lines.slice(start + 1)) {
-    const m = /^(#{1,6})\s+/.exec(line)
-    if (m && m[1].length <= level) break
-    out.push(line)
-  }
-  return out.join('\n').replace(/<!--[\s\S]*?-->/g, '').trim()
-}
 
 /** unified diff 文本 → Map(文件路径 → 该文件的新增行文本)。AbortController 这类「看内容」的判据要按文件排除测试，不能整个 diff 一起扫。 */
 export function addedLinesByFile(diffText) {
@@ -289,176 +308,6 @@ export function checkRoutingCard(body, inferred, table = loadRoutingTable()) {
   return { ok, lines, checked, union }
 }
 
-const UNVERIFIED = /未验证\s*[:：]\s*(\S.*)/
-const EVIDENCE_TOKEN = [
-  /https?:\/\/\S+/,
-  /(?:docs|tests|artifacts|evals)\/[\w@./+-]+/,
-  /[\w@./+-]+\.(?:png|jpe?g|webp|gif|mp4)\b/i,
-  /(?:run|运行号?|actions\/runs)\D{0,3}\d{5,}/i,
-  /#\d{2,}/,
-]
-
-/** 性能场景证据的 id（2026-10-11）：不走通用的「有链接就算」，要有数字、id 在登记表里，「未验证」不算通过（docs/engineering/perf-scenarios.md）。 */
-export const PERF_EVIDENCE_ID = 'perf-scenario'
-/** 性能证据行的判据。known = knownScenarios 的结果；problems 非空（取不到 / 坏了 / 结构不合格）时，非「不适用」的性能行一律红（fail-closed）。 */
-const perfVerdictFor = (known, options = {}) => (line) => {
-  const verdict = parsePerfEvidence(line, known.ids, known.byId, options)
-  if (known.problems.length && verdict.ok && !verdict.notApplicable) return { ok: false, reason: `场景登记表核对不了：${known.problems.join('；')}` }
-  return verdict
-}
-
-/** 一行证据条目算不算数：有报告链接 / 路径 / 截图 / 运行号 / PR 号，或明写「未验证：原因」。 */
-export function evidenceLineVerdict(line) {
-  const unverified = UNVERIFIED.exec(line)
-  if (unverified && unverified[1].trim().length >= 2) return { ok: true, unverified: true, reason: unverified[1].trim() }
-  if (EVIDENCE_TOKEN.some((pattern) => pattern.test(line))) return { ok: true, unverified: false }
-  return { ok: false }
-}
-
-/**
- * 真付费抽检证据的唯一解析器（2026-10-16 起，CI 与合并前扫描共用同一份，不再按档位换解析器）。
- *
- * 为什么单拎：通用的 `evidenceLineVerdict` 接受裸 PR 号、别名行，且不认纯文字「协调豁免：<理由>」。
- * #1203（Agent 权限两档 + 两刹车，花钱类）写了一行「未验证」，合并前扫描绿、CI 绿、被合并循环合入，真付费验收被跳过；
- * 后来又因两档走不同解析器，出现纯文字「协调豁免」合并档绿、CI 档红的口径分裂。
- *
- * 统一口径：这一行必须以 `spend-paid-sample：` 开头（别名不算），后面是
- *   · `协调豁免：<理由>`（协调会话明示豁免，理由至少 3 个字；合并前扫描会把它醒目地打在报告里）；或
- *   · 运行号 / 报告链接 / 报告路径（真付费抽检跑过的凭据）；或
- *   · `未验证：<原因>`（至少 2 个字）——仅 CI 档（`allowUnverified: true`）放行，合并档（`allowUnverified: false`）不接受。
- * 裸 PR 号（`#1203`）两档都不接受——PR 号证明不了谁跑过真付费。
- */
-export const PAID_SAMPLE_EVIDENCE_ID = 'spend-paid-sample'
-const PAID_SAMPLE_LINE = /^\s*(?:[-*]\s*)?(?:\*\*)?spend-paid-sample(?:\*\*)?\s*[:：]\s*(.*)$/i
-const PAID_SAMPLE_WAIVER = /^\s*(?:\*\*)?协调豁免(?:\*\*)?\s*[:：]\s*(.+)$/
-const PAID_SAMPLE_PROOF = [
-  /https?:\/\/\S+/,
-  /(?:docs|reports?|artifacts|evals)[\\/][\w@./\\+-]+\.(?:md|json|txt)\b/i,
-  /(?:run|运行号?|actions\/runs)\D{0,3}\d{5,}/i,
-]
-export const isPaidSampleLine = (line) => PAID_SAMPLE_LINE.test(String(line))
-export function parsePaidSampleLine(line) {
-  const head = PAID_SAMPLE_LINE.exec(String(line))
-  if (!head) return { kind: 'not-paid-sample-line', reason: `要以「${PAID_SAMPLE_EVIDENCE_ID}：」开头一行（别名不算）` }
-  const rest = head[1]
-  const waiver = PAID_SAMPLE_WAIVER.exec(rest)
-  if (waiver && waiver[1].trim().length >= 3) return { kind: 'waiver', reason: waiver[1].trim() }
-  const unverified = UNVERIFIED.exec(rest)
-  if (unverified && unverified[1].trim().length >= 2) return { kind: 'unverified', reason: unverified[1].trim() }
-  if (/未验证/.test(rest)) return { kind: 'unverified-incomplete', reason: '「未验证」后要写明原因（至少 2 个字）' }
-  if (PAID_SAMPLE_PROOF.some((pattern) => pattern.test(rest))) return { kind: 'proof' }
-  return { kind: 'invalid', reason: '没有运行号 / 报告链接 / 报告路径（裸 PR 号不算），也不是「协调豁免：<理由>」' }
-}
-const PAID_SAMPLE_UNVERIFIED_REJECT = '花钱类 PR 不接受「未验证」：要真付费抽检的运行号 / 报告链接，或「协调豁免：<理由>」'
-export function paidSampleVerdict(line, { allowUnverified = false } = {}) {
-  const parsed = parsePaidSampleLine(line)
-  if (parsed.kind === 'waiver') return { ok: true, waived: true, reason: parsed.reason }
-  if (parsed.kind === 'proof') return { ok: true }
-  if (parsed.kind === 'unverified') {
-    return allowUnverified
-      ? { ok: true, unverified: true, reason: parsed.reason }
-      : { ok: false, reason: PAID_SAMPLE_UNVERIFIED_REJECT }
-  }
-  if (parsed.kind === 'unverified-incomplete') {
-    return allowUnverified
-      ? { ok: false, reason: parsed.reason }
-      : { ok: false, reason: PAID_SAMPLE_UNVERIFIED_REJECT }
-  }
-  return { ok: false, reason: parsed.reason }
-}
-
-/**
- * 老用户升级路径证据的判据（2026-10-31，用户：「替换的过程中要考虑老用户的迁移」）。
- *
- * 为什么单拎：通用判据接受「未验证：原因」。一次中转能力改动写的就是未验证，矩阵又只测手写形状，
- * 一整类在用的模型升级后从列表消失，到最后一关才发现。
- * 这里只认跑过真实旧数据的凭据（路径 / 链接 / 运行号），或「不适用：理由」（这次改动碰不到老用户手上的东西）。
- * 「未验证」不接受，裸 PR 号不接受：PR 号证明不了谁跑过旧数据。
- */
-export const UPGRADE_PATH_EVIDENCE_ID = 'upgrade-path'
-const UPGRADE_PATH_NOT_APPLICABLE = /不适用\s*[:：]\s*(\S.{3,})/
-const UPGRADE_PATH_PROOF = EVIDENCE_TOKEN.filter((pattern) => pattern.source !== '#\\d{2,}').concat(/(?:electron|src|scripts)\/[\w@./+-]+/)
-export function upgradePathVerdict(line) {
-  if (/未验证/.test(line)) return { ok: false, reason: '老用户升级路径不接受「未验证」：用真实旧版本的数据跑一遍（tests/fixtures/old-user-data/）交凭据，或写「不适用：理由」' }
-  const notApplicable = UPGRADE_PATH_NOT_APPLICABLE.exec(line)
-  if (notApplicable) return { ok: true, notApplicable: true, reason: notApplicable[1].trim() }
-  if (UPGRADE_PATH_PROOF.some((pattern) => pattern.test(line))) return { ok: true }
-  return { ok: false, reason: '没有跑过旧数据的凭据（路径 / 链接 / 运行号，裸 PR 号不算），也不是「不适用：理由」（理由至少 4 个字）' }
-}
-
-/**
- * 真实场景复现这一节的判据（2026-11-02，用户：「这是我们最核心的逻辑」「不能死板」）。
- *
- * 为什么单拎：规则早就有（P3、根因流程的「报的那个场景修前红、修后绿了吗」），但只是文字，
- * 一次批量出图的修复写设计卡时就只写了假服务商走查加一次最小付费。让逃逸账本转 fixed 的 PR 修的都是用户发现的问题，门岗挂在那里（pr-body-criteria.mjs）。
- * 该走哪些地方每个问题自己从用户流程推，这里不列清单。门岗只查五行答没答、修前修后有没有凭据（路径 / 链接 / 运行号，裸 PR 号不算）；
- * 走得全不全、准不准、修前真复现出来没有，由另一条线对照用户原话判（docs/engineering-rules.md R13）。
- * 缺真实资源写「未验证：原因」（P3：没有真实资源记 unverified），放行，但要打出来。
- */
-export const REAL_SCENE_SECTION = '真实场景复现'
-const REAL_SCENE_FIELD = /^\s*(?:[-*]\s*)?(?:\*\*)?(用户的流程|我走的|差别|修前|修后)(?:\*\*)?\s*[:：]\s*(.*)$/
-const REAL_SCENE_RESULTS = ['修前', '修后']
-const REAL_SCENE_FIELDS = ['用户的流程', '我走的', '差别', ...REAL_SCENE_RESULTS]
-const REAL_SCENE_PROOF = EVIDENCE_TOKEN.filter((pattern) => pattern.source !== '#\\d{2,}').concat(/(?:^|[\s/])reports?\/[\w@./+-]+\.md\b/)
-export function realSceneVerdict(section) {
-  const answers = new Map()
-  for (const raw of String(section || '').split(/\r?\n/)) {
-    const field = REAL_SCENE_FIELD.exec(raw)
-    if (field && !answers.has(field[1])) answers.set(field[1], field[2].trim())
-  }
-  const missing = REAL_SCENE_FIELDS.filter((name) => !answers.get(name))
-  if (missing.length) return { ok: false, reason: `缺：${missing.join('、')}` }
-  const unverified = []
-  const unproven = []
-  for (const name of REAL_SCENE_RESULTS) {
-    const text = answers.get(name)
-    const skipped = UNVERIFIED.exec(text)
-    if (skipped && skipped[1].trim().length >= 4) unverified.push(`${name}：${skipped[1].trim()}`)
-    else if (!REAL_SCENE_PROOF.some((pattern) => pattern.test(text))) unproven.push(name)
-  }
-  if (unproven.length) return { ok: false, reason: `${unproven.join('、')}没有凭据（路径 / 链接 / 运行号，裸 PR 号不算），也没写「未验证：原因」（原因至少 4 个字）` }
-  return unverified.length ? { ok: true, unverified } : { ok: true }
-}
-
-/**
- * 必交证据 = 各类别要求的并集，只含 when = "pr" 的（每个 PR 按功能分类跑；paid 的在 PR 上只要求正文交证据、不在 CI 自动跑）。
- * when = "manual-full" 的只在用户手动触发的全量跑里跑，PR 正文不要求（用 manualFullEvidence 列出来）。
- */
-/** 工具还没建：tool 写 missing，或写计划接的工具名加 (planned)（例：stagehand (planned)）。 */
-export const isMissingTool = (tool) => tool === 'missing' || /\(planned\)$/.test(String(tool || ''))
-
-export function requiredEvidence(categoryIds, table = loadRoutingTable(), createdAt = null) {
-  // since：这条证据的生效日（ISO 日期）；更早开的 PR 没机会照新模板写，不要求（创建时间未知 = 要求，fail-closed）
-  return collectEvidence(categoryIds, table).filter((item) => item.when !== 'manual-full' && !(item.since && createdAt && new Date(createdAt) < new Date(`${item.since}T00:00:00Z`)))
-}
-
-export function manualFullEvidence(categoryIds, table = loadRoutingTable()) {
-  return collectEvidence(categoryIds, table).filter((item) => item.when === 'manual-full')
-}
-
-function collectEvidence(categoryIds, table) {
-  const seen = new Map()
-  for (const id of categoryIds) {
-    for (const item of table.categories[id]?.evidence ?? []) if (!seen.has(item.id)) seen.set(item.id, { ...item, category: id })
-  }
-  return [...seen.values()]
-}
-
-/** 按证据 id 单点分派行匹配器：同一 item.id 在 CI 档与合并档永远走同一个匹配器。 */
-function evidenceMatcherFor(item) {
-  if (item.id === PAID_SAMPLE_EVIDENCE_ID) return isPaidSampleLine
-  const tokens = [item.id, ...(item.aliases ?? [])]
-  return (line) => tokens.some((token) => line.toLowerCase().includes(token.toLowerCase()))
-}
-
-/** 按证据 id 单点分派解析器：同一 item.id 在 CI 档与合并档永远走同一份解析器，档位只传开关（paidStrict）。 */
-function evidenceVerdictFor(item, { paidStrict, known, perfOptions }) {
-  if (item.id === PAID_SAMPLE_EVIDENCE_ID) return (line) => paidSampleVerdict(line, { allowUnverified: !paidStrict })
-  if (item.id === PERF_EVIDENCE_ID) return perfVerdictFor(known, perfOptions)
-  if (item.id === UPGRADE_PATH_EVIDENCE_ID) return upgradePathVerdict
-  return evidenceLineVerdict
-}
-
 /** `## 验收证据`：逐项对账。返回 { ok, lines, gaps }；gaps = 被「未验证」带过、且工具还没建的缺口。 */
 export function checkRoutingEvidence(body, categoryIds, table = loadRoutingTable(), createdAt = null, scenarios = null, { paidStrict = false, readRaw = null } = {}) {
   // scenarios：调用方（CI / 合并前扫描）用 knownScenarios 算好的已知场景；不传 = 按当前检出（只给单测直接调用用）
@@ -476,6 +325,7 @@ export function checkRoutingEvidence(body, categoryIds, table = loadRoutingTable
   const perfReasons = []
   const paidReasons = []
   const upgradeReasons = []
+  const otherReasons = []
   const evidenceNotes = []
   let provided = 0
   let unverifiedCount = 0
@@ -495,8 +345,9 @@ export function checkRoutingEvidence(body, categoryIds, table = loadRoutingTable
     if (!good) {
       bad.push(item)
       if (item.id === PERF_EVIDENCE_ID) perfReasons.push(...verdicts.map((verdict) => verdict.reason).filter(Boolean))
-      if (item.id === PAID_SAMPLE_EVIDENCE_ID) paidReasons.push(...verdicts.map((verdict) => verdict.reason).filter(Boolean))
-      if (item.id === UPGRADE_PATH_EVIDENCE_ID) upgradeReasons.push(...verdicts.map((verdict) => verdict.reason).filter(Boolean))
+      else if (item.id === PAID_SAMPLE_EVIDENCE_ID) paidReasons.push(...verdicts.map((verdict) => verdict.reason).filter(Boolean))
+      else if (item.id === UPGRADE_PATH_EVIDENCE_ID) upgradeReasons.push(...verdicts.map((verdict) => verdict.reason).filter(Boolean))
+      else otherReasons.push(...verdicts.map((verdict) => verdict.reason).filter(Boolean))
       continue
     }
     if (item.id === PERF_EVIDENCE_ID && good.baselineStatus) evidenceNotes.push(`ℹ ${PERF_EVIDENCE_ID}：${good.id}（${good.baselineStatus}）`)
@@ -521,6 +372,7 @@ export function checkRoutingEvidence(body, categoryIds, table = loadRoutingTable
     for (const reason of new Set(perfReasons)) lines.push(`  → ${PERF_EVIDENCE_ID}：${reason}`)
     for (const reason of new Set(paidReasons)) lines.push(`  → ${PAID_SAMPLE_EVIDENCE_ID}：${reason}`)
     for (const reason of new Set(upgradeReasons)) lines.push(`  → ${UPGRADE_PATH_EVIDENCE_ID}：${reason}`)
+    for (const reason of new Set(otherReasons)) lines.push(`  → ${reason}`)
     lines.push(`  → 每项一行：\`- <证据 id>：<链接 / 运行号 / 截图路径>\` 或 \`- <证据 id>：未验证：原因\`；工具还没建的证据写「未验证：工具未建」`)
   } else {
     lines.push(`✅ 验收证据：${required.length} 项都有条目（实证 ${provided - unverifiedCount}，未验证 ${unverifiedCount}）`)

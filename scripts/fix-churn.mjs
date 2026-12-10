@@ -332,7 +332,7 @@ export function findHotspots(root, paths, opts = {}) {
 }
 
 export const directionMessage = (hits) => [
-  '【方向检查 · RW】这一刀碰的地方已经被反复修，先别再补：',
+  '【方向检查 · RW】这一刀碰的地方已经被反复修，别沿原方向打小补丁（用户看得到的坏结果照样修进产品根因，禁改测试绕过）：',
   ...hits.flatMap((h) => h.reasons.map((r) => `  · ${h.path}：${r}`)),
   ...(hits.some((h) => h.unit?.kind === 'self-written')
     ? ['自写通用能力连修第 2 次：复盘 §5 / §6 第一个选项是「接入现成方案」（写清哪个库或标准、给出处）；只要成熟方案存在，推荐项默认是接入，除非有领域约束。复盘文档里要写出该登记条目的 id。']

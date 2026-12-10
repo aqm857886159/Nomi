@@ -1,0 +1,182 @@
+// PR 验收证据条目的判据（从 scripts/pr-judgement-lib.mjs 按职责拆出，保持判据库文件体积在冻结上限内）。
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import { parsePerfEvidence } from './perf-scenarios-lib.mjs'
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+
+export const ROUTING_FILE = 'docs/engineering/test-routing.json'
+export const PERF_EVIDENCE_ID = 'perf-scenario'
+export const PAID_SAMPLE_EVIDENCE_ID = 'spend-paid-sample'
+export const UPGRADE_PATH_EVIDENCE_ID = 'upgrade-path'
+export const REAL_SCENE_SECTION = '真实场景复现'
+
+export function loadRoutingTable(root = repoRoot) {
+  return JSON.parse(fs.readFileSync(path.join(root, ROUTING_FILE), 'utf8'))
+}
+
+/** 取 `## 标题`（或 `### 标题`）到下一个同级或更高级标题之间的正文；没有这一节返回 null。 */
+export function extractSection(body, heading) {
+  const lines = String(body || '').split(/\r?\n/)
+  const start = lines.findIndex((line) => new RegExp(`^#{2,3}\\s+${heading}\\s*$`).test(line.trim()))
+  if (start < 0) return null
+  const level = /^#+/.exec(lines[start].trim())[0].length
+  const out = []
+  for (const line of lines.slice(start + 1)) {
+    const m = /^(#{1,6})\s+/.exec(line)
+    if (m && m[1].length <= level) break
+    out.push(line)
+  }
+  return out.join('\n').replace(/<!--[\s\S]*?-->/g, '').trim()
+}
+
+const UNVERIFIED = /未验证\s*[:：]\s*(\S.*)/
+const HOLLOW_UNVERIFIED = /^(?:暂无|暂缓|待补|待办|后续|排后|忽略|跳过|未知|待定|无意义|不适用|边角|罕见边角|极简|不挡合|n\/?a|tbd|todo|none|skip(?:ped)?|later)[。；，,.!\s]*$/i
+export const EVIDENCE_TOKEN = [
+  /https?:\/\/\S+/,
+  /(?:docs|tests|artifacts|evals)\/[\w@./+-]+/,
+  /[\w@./+-]+\.(?:png|jpe?g|webp|gif|mp4)\b/i,
+  /(?:run|运行号?|actions\/runs)\D{0,3}\d{5,}/i,
+  /#\d{2,}/,
+]
+
+/** 性能证据行的判据。known = knownScenarios 的结果；problems 非空（取不到 / 坏了 / 结构不合格）时，非「不适用」的性能行一律红（fail-closed）。 */
+export const perfVerdictFor = (known, options = {}) => (line) => {
+  const verdict = parsePerfEvidence(line, known.ids, known.byId, options)
+  if (known.problems.length && verdict.ok && !verdict.notApplicable) return { ok: false, reason: `场景登记表核对不了：${known.problems.join('；')}` }
+  return verdict
+}
+
+/** 一行证据条目算不算数：有报告链接 / 路径 / 截图 / 运行号 / PR 号，或明写非占位的「未验证：原因」。 */
+export function evidenceLineVerdict(line) {
+  const unverified = UNVERIFIED.exec(line)
+  if (unverified) {
+    const reason = unverified[1].trim()
+    if (reason.length >= 2 && /[\p{L}]/u.test(reason) && !HOLLOW_UNVERIFIED.test(reason)) {
+      return { ok: true, unverified: true, reason }
+    }
+    return { ok: false, reason: '「未验证：」须写明具体客观原因，禁止写暂无 / 待补 / 边角 / TBD / 纯符号等占位借口' }
+  }
+  if (EVIDENCE_TOKEN.some((pattern) => pattern.test(line))) return { ok: true, unverified: false }
+  return { ok: false }
+}
+
+const PAID_SAMPLE_LINE = /^\s*(?:[-*]\s*)?(?:\*\*)?spend-paid-sample(?:\*\*)?\s*[:：]\s*(.*)$/i
+const PAID_SAMPLE_WAIVER = /^\s*(?:\*\*)?协调豁免(?:\*\*)?\s*[:：]\s*(.+)$/
+const PAID_SAMPLE_PROOF = [
+  /https?:\/\/\S+/,
+  /(?:docs|reports?|artifacts|evals)[\\/][\w@./\\+-]+\.(?:md|json|txt)\b/i,
+  /(?:run|运行号?|actions\/runs)\D{0,3}\d{5,}/i,
+]
+export const isPaidSampleLine = (line) => PAID_SAMPLE_LINE.test(String(line))
+
+export function parsePaidSampleLine(line) {
+  const head = PAID_SAMPLE_LINE.exec(String(line))
+  if (!head) return { kind: 'not-paid-sample-line', reason: `要以「${PAID_SAMPLE_EVIDENCE_ID}：」开头一行（别名不算）` }
+  const rest = head[1]
+  const waiver = PAID_SAMPLE_WAIVER.exec(rest)
+  if (waiver && waiver[1].trim().length >= 3) return { kind: 'waiver', reason: waiver[1].trim() }
+  const unverified = UNVERIFIED.exec(rest)
+  if (unverified && unverified[1].trim().length >= 2) return { kind: 'unverified', reason: unverified[1].trim() }
+  if (/未验证/.test(rest)) return { kind: 'unverified-incomplete', reason: '「未验证」后要写明原因（至少 2 个字）' }
+  if (PAID_SAMPLE_PROOF.some((pattern) => pattern.test(rest))) return { kind: 'proof' }
+  return { kind: 'invalid', reason: '没有运行号 / 报告链接 / 报告路径（裸 PR 号不算），也不是「协调豁免：<理由>」' }
+}
+
+const PAID_SAMPLE_UNVERIFIED_REJECT = '花钱类 PR 不接受「未验证」：要真付费抽检的运行号 / 报告链接，或「协调豁免：<理由>」'
+
+export function paidSampleVerdict(line, { allowUnverified = false } = {}) {
+  const parsed = parsePaidSampleLine(line)
+  if (parsed.kind === 'waiver') return { ok: true, waived: true, reason: parsed.reason }
+  if (parsed.kind === 'proof') return { ok: true }
+  if (parsed.kind === 'unverified') {
+    return allowUnverified
+      ? { ok: true, unverified: true, reason: parsed.reason }
+      : { ok: false, reason: PAID_SAMPLE_UNVERIFIED_REJECT }
+  }
+  if (parsed.kind === 'unverified-incomplete') {
+    return allowUnverified
+      ? { ok: false, reason: parsed.reason }
+      : { ok: false, reason: PAID_SAMPLE_UNVERIFIED_REJECT }
+  }
+  return { ok: false, reason: parsed.reason }
+}
+
+const UPGRADE_PATH_NOT_APPLICABLE = /不适用\s*[:：]\s*(\S.{3,})/
+const UPGRADE_PATH_PROOF = EVIDENCE_TOKEN.filter((pattern) => pattern.source !== '#\\d{2,}').concat(/(?:electron|src|scripts)\/[\w@./+-]+/)
+
+export function upgradePathVerdict(line) {
+  if (/未验证/.test(line)) return { ok: false, reason: '老用户升级路径不接受「未验证」：用真实旧版本的数据跑一遍（tests/fixtures/old-user-data/）交凭据，或写「不适用：理由」' }
+  const notApplicable = UPGRADE_PATH_NOT_APPLICABLE.exec(line)
+  if (notApplicable) return { ok: true, notApplicable: true, reason: notApplicable[1].trim() }
+  if (UPGRADE_PATH_PROOF.some((pattern) => pattern.test(line))) return { ok: true }
+  return { ok: false, reason: '没有跑过旧数据的凭据（路径 / 链接 / 运行号，裸 PR 号不算），也不是「不适用：理由」（理由至少 4 个字）' }
+}
+
+const REAL_SCENE_FIELD = /^\s*(?:[-*]\s*)?(?:\*\*)?(用户的流程|我走的|差别|修前|修后)(?:\*\*)?\s*[:：]\s*(.*)$/
+const REAL_SCENE_RESULTS = ['修前', '修后']
+const REAL_SCENE_FIELDS = ['用户的流程', '我走的', '差别', ...REAL_SCENE_RESULTS]
+const REAL_SCENE_PROOF = EVIDENCE_TOKEN.filter((pattern) => pattern.source !== '#\\d{2,}').concat(/(?:^|[\s/])reports?\/[\w@./+-]+\.md\b/)
+
+export function realSceneVerdict(section) {
+  const answers = new Map()
+  for (const raw of String(section || '').split(/\r?\n/)) {
+    const field = REAL_SCENE_FIELD.exec(raw)
+    if (field && !answers.has(field[1])) answers.set(field[1], field[2].trim())
+  }
+  const missing = REAL_SCENE_FIELDS.filter((name) => !answers.get(name))
+  if (missing.length) return { ok: false, reason: `缺：${missing.join('、')}` }
+  const unverified = []
+  const unproven = []
+  for (const name of REAL_SCENE_RESULTS) {
+    const text = answers.get(name)
+    const skipped = UNVERIFIED.exec(text)
+    if (skipped && skipped[1].trim().length >= 4) unverified.push(`${name}：${skipped[1].trim()}`)
+    else if (!REAL_SCENE_PROOF.some((pattern) => pattern.test(text))) unproven.push(name)
+  }
+  if (unproven.length) return { ok: false, reason: `${unproven.join('、')}没有凭据（路径 / 链接 / 运行号，裸 PR 号不算），也没写「未验证：原因」（原因至少 4 个字）` }
+  return unverified.length ? { ok: true, unverified } : { ok: true }
+}
+
+/** 工具还没建：tool 写 missing，或写计划接的工具名加 (planned)（例：stagehand (planned)）。 */
+export const isMissingTool = (tool) => tool === 'missing' || /\(planned\)$/.test(String(tool || ''))
+
+export function requiredEvidence(categoryIds, table = loadRoutingTable(), createdAt = null) {
+  // since：这条证据的生效日（ISO 日期）；更早开的 PR 没机会照新模板写，不要求（创建时间未知 = 要求，fail-closed）
+  return collectEvidence(categoryIds, table).filter((item) => item.when !== 'manual-full' && !(item.since && createdAt && new Date(createdAt) < new Date(`${item.since}T00:00:00Z`)))
+}
+
+export function manualFullEvidence(categoryIds, table = loadRoutingTable()) {
+  return collectEvidence(categoryIds, table).filter((item) => item.when === 'manual-full')
+}
+
+function collectEvidence(categoryIds, table) {
+  const seen = new Map()
+  for (const id of categoryIds) {
+    for (const item of table.categories[id]?.evidence ?? []) if (!seen.has(item.id)) seen.set(item.id, { ...item, category: id })
+  }
+  return [...seen.values()]
+}
+
+/** 按证据 id 单点分派行匹配器：同一 item.id 在 CI 档与合并档永远走同一个匹配器。 */
+export function evidenceMatcherFor(item) {
+  if (item.id === PAID_SAMPLE_EVIDENCE_ID) return isPaidSampleLine
+  const tokens = [item.id, ...(item.aliases ?? [])]
+  return (line) => tokens.some((token) => line.toLowerCase().includes(token.toLowerCase()))
+}
+
+/** 按证据 id 单点分派解析器：同一 item.id 在 CI 档与合并档永远走同一份解析器，档位只传开关（paidStrict）。 */
+export function evidenceVerdictFor(item, { paidStrict, known, perfOptions }) {
+  if (item.id === PAID_SAMPLE_EVIDENCE_ID) return (line) => paidSampleVerdict(line, { allowUnverified: !paidStrict })
+  if (item.id === PERF_EVIDENCE_ID) return perfVerdictFor(known, perfOptions)
+  if (item.id === UPGRADE_PATH_EVIDENCE_ID) return upgradePathVerdict
+  return (line) => {
+    const verdict = evidenceLineVerdict(line)
+    if (verdict.ok && verdict.unverified && !isMissingTool(item.tool) && /^工具未建/i.test(verdict.reason)) {
+      return { ok: false, reason: `${item.id} 的验证工具已存在（${item.tool}），禁止谎报「未验证：工具未建」` }
+    }
+    return verdict
+  }
+}

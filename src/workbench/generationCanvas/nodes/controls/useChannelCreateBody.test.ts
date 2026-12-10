@@ -93,4 +93,18 @@ describe('readModeChannelBody — 什么算「这家发不出这个模式」的�
     await loadChannelMappings()
     expect(listMappings).toHaveBeenCalledTimes(2)
   })
+
+  it('listMappings 读失败时不把 loaded 焊死为 true，后续调用恢复后可重新载入', async () => {
+    const listMappings = vi.fn()
+      .mockRejectedValueOnce(new Error('main busy'))
+      .mockResolvedValueOnce([T2I, EDIT])
+    bridge = { modelCatalog: { listMappings } }
+    expect(await loadChannelMappings()).toBeUndefined()
+    const recovered = await loadChannelMappings()
+    expect(listMappings).toHaveBeenCalledTimes(2)
+    expect(read(recovered, 'v', 'nano-banana', 'image_edit', 'edit')).toEqual({
+      body: EDIT.create.body,
+      wireParamKeys: ['image_urls'],
+    })
+  })
 })

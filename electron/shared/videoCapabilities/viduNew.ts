@@ -5,7 +5,7 @@ import type { ModelArchetype } from "./types";
 // 官方页 docs.apimart.ai/en/api-reference/videos/vidu-q3-pro 与 vidu-q4-preview（2026-11-07 核）。
 // 现有 vidu-q3 档案只有参考生（viduq3 / viduq3-mix，无文生）；Pro / Turbo 是 Q3 的文生专线最新档，Q4 预览版没有文生。
 // Q3 是上一代（Q3 Pro/Turbo 与 viduq3 都可选），Q4 预览版是最新一代。
-// 不声明：Q3 的 seed / style / off_peak 等；Q4 的 audio_urls / audio_url 参考音频、size 别名、seed。
+// R5.1 官方能力缺口（待补齐）：Q3 的 seed / style / off_peak；Q4 的 audio_urls / audio_url 参考音频、seed（size 与 aspect_ratio 等价不重复）。
 
 const opt = (values: Array<string | number>): ModelParameterControl["options"] => values.map((value) => ({ value, label: String(value) }));
 
@@ -71,7 +71,7 @@ export const VIDU_Q4_PREVIEW_ARCHETYPE: ModelArchetype = {
       "参考生 1–15 张参考图且 prompt 必填，走 image_with_roles 每张 role=reference_image" +
       "(官方：只有 1 张、没有参考音频时必须显式写 role reference_image，否则按图生视频；图组限量依据「counts are added together」；示例「Reference-to-video with a single image」)；" +
       "aspect_ratio 1:1|9:16|16:9|3:4|4:3(默认 16:9) 仅参考生有效；duration 3–16 整数(默认 5)；resolution 540p|720p(默认)|1080p|2K|4K；" +
-      "audio 布尔(默认 true，有无声音同价)；不声明 audio_urls / audio_url / size / seed。",
+      "audio 布尔(默认 true，有无声音同价)；R5.1 缺口（待补）：audio_urls / audio_url / seed（size 为比例别名）。",
   }],
   modes: [
     {

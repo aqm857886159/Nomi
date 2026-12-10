@@ -38,9 +38,12 @@ except Exception:
 recent = lines[-250:]
 last_assistant_text = ""
 edited_ui_code = False   # 只认 src/ 与 electron/ 的 Edit/Write —— docs/tests 改动不欠走查
+edited_tsx_view = False  # 改过非测试的 .tsx 界面组件时，「单测覆盖 / 测试覆盖 / E2E 覆盖」不能替真截图眼见链豁免
 image_read = False       # 眼见链证据：本窗口内亲眼 Read 过截图
 IMG_EXT = re.compile(r"\.(png|jpe?g|webp)([?#].*)?$", re.I)
 UI_PATH = re.compile(r"(^|/)(src|electron)/")
+TSX_VIEW_PATH = re.compile(r"(^|/)src/.*\.tsx$", re.I)
+TEST_PATH = re.compile(r"\.(test|spec|node-test)\.[cm]?[jt]sx?$", re.I)
 for ln in recent:
     try:
         obj = json.loads(ln)
@@ -59,6 +62,8 @@ for ln in recent:
                 fp = str(inp.get("file_path", "") or "")
                 if name in ("Edit", "Write", "NotebookEdit") and UI_PATH.search(fp):
                     edited_ui_code = True
+                    if TSX_VIEW_PATH.search(fp) and not TEST_PATH.search(fp):
+                        edited_tsx_view = True
                 if name == "Read" and IMG_EXT.search(fp):
                     image_read = True
             if role == "assistant" and block.get("type") == "text":
@@ -77,17 +82,20 @@ claim = re.search(
     r"|窗口.{0,8}(打?开好?了)|递给你|可以体验|去体验)",
     t,
 )
-# 诚实豁免：明说暂缓/纯内部/由测试覆盖 → 放行（逼的是闭环或坦白，不是逼谎报）
-deferred = re.search(
+# 诚实豁免：纯内部 / 明确暂缓走查可放行；改了 .tsx 界面时，「单测覆盖 / 测试覆盖 / E2E 覆盖」不能豁免眼见截图。
+non_ui_or_explicit_defer = re.search(
     r"(暂缓|欠走查|未走查|还没走查|走查.{0,10}(排后|之后|待办|欠)|纯内部|非用户可见"
-    r"|无 ?UI|不影响界面|不可见改动|单测覆盖|测试覆盖|E2E ?覆盖)",
+    r"|无 ?UI|不影响界面|不可见改动)",
     t, re.I,
 )
+test_coverage_waiver = re.search(r"(单测覆盖|测试覆盖|E2E ?覆盖)", t, re.I)
+deferred = bool(non_ui_or_explicit_defer or (test_coverage_waiver and not edited_tsx_view))
 
 if claim and not image_read and not deferred:
+    extra = "（本轮改了 .tsx 界面文件，只写「单测覆盖 / 测试覆盖 / E2E 覆盖」不能豁免真截图眼见。）" if edited_tsx_view else "确属纯内部/非用户可见/已由测试覆盖，就在回复里明说这一点。"
     print(json.dumps({
         "decision": "block",
-        "reason": "P3/R13 眼见链闸：本轮改了 src/electron 代码，末条消息在宣布完成或把东西交给用户看，但整个近窗口里没有一次对截图(.png/.jpg/.webp)的 Read——截图产出了不等于你看过。补齐眼见链再收尾：①跑走查出截图 ②自己 Read 亲眼看 ③确认截图来自用户将运行的那个构建/平台分支/入口（mac 的 NomiAppBar ≠ win32 windowbar，素材盒修错面栽过）④再交付。确属纯内部/非用户可见/已由测试覆盖，就在回复里明说这一点。"
+        "reason": f"P3/R13 眼见链闸：本轮改了 src/electron 代码，末条消息在宣布完成或把东西交给用户看，但整个近窗口里没有一次对截图(.png/.jpg/.webp)的 Read——截图产出了不等于你看过。补齐眼见链再收尾：①跑走查出截图 ②自己 Read 亲眼看 ③确认截图来自用户将运行的那个构建/平台分支/入口（mac 的 NomiAppBar ≠ win32 windowbar，素材盒修错面栽过）④再交付。{extra}"
     }))
     sys.exit(0)
 

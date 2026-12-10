@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BrowserCaptureFlyouts } from '../BrowserCaptureFlyouts'
@@ -18,10 +17,16 @@ import {
   IconWorld,
   IconX,
 } from '../../../vendor/tablerIcons'
+import type { DesktopBrowserAssetOverlayDockMode } from '../../../desktop/bridge'
+import type { DesktopBrowserSurface } from '../../../desktop/bridgeBrowserTypes'
 import { BodyPortal, NomiLogoMark } from '../../../design'
 import { useModalInputLayer } from '../../../design/modalInputLayer'
 import { cn } from '../../../utils/cn'
-import { NomiBrowserAssetPopover } from '../popover/NomiBrowserAssetPopover'
+import { NomiBrowserAssetPopover, type BrowserAssetCaptureRequest } from '../popover/NomiBrowserAssetPopover'
+import type { BrowserAssetRemoteImportInput } from '../popover/browserAssetPopoverTypes'
+import type { NomiBrowserAsset } from '../assets/browserAssetData'
+import type { BrowserPromptExtractionMode } from '../prompt/browserPromptExtraction'
+import type { FloatingWindowBoundsRect } from '../window/useResizableFloatingWindow'
 import { useOpenProjectId } from '../../../workbench/project/useOpenProjectId'
 import {
   BROWSER_START_SHORTCUTS,
@@ -33,10 +38,78 @@ import {
   TOOL_BUTTON_CLASS,
   TabFavicon,
   type BrowserBookmark,
+  type BrowserBookmarkContextMenu,
+  type BrowserCaptureFlyout,
+  type BrowserPromptModePickerState,
   type BrowserTab,
+  type BrowserTabContextMenu,
 } from './NomiBrowserDialogModel'
 
-type NomiBrowserDialogViewProps = Record<string, any>
+type NomiBrowserDialogViewProps = {
+  activeBookmarked?: boolean
+  activeTab: BrowserTab | null
+  activeTabId: string
+  addressValue: string
+  bookmarkContextMenu?: BrowserBookmarkContextMenu | null
+  bookmarkContextMenuRef: React.RefObject<HTMLDivElement | null>
+  bookmarks: readonly BrowserBookmark[]
+  browserAssetPopoverOpen?: boolean
+  browserBridge?: DesktopBrowserSurface
+  browserCaptureRequest?: BrowserAssetCaptureRequest | null
+  browserResourceCaptureEnabled?: boolean
+  browserViewHostRef: React.RefObject<HTMLDivElement | null>
+  captureFlyouts: readonly BrowserCaptureFlyout[]
+  closeAllTabs: () => void
+  closeTab: (tabId: string) => void
+  contextMenuBookmark?: BrowserBookmark | null
+  contextMenuTab?: BrowserTab | null
+  contextMenuTabBookmarked?: boolean
+  createTab: (input?: string) => void
+  dialogTopOffset: number
+  dockPanelWidth: number
+  handleAddressBlur: () => void
+  handleAddressChange: (event: React.ChangeEvent<HTMLInputElement>) => void
+  handleAddressFocus: () => void
+  handleBrowserAssetPopoverOpenChange?: (nextOpen: boolean) => void
+  handleBrowserAssetPopoverRectChange?: (nextRect: FloatingWindowBoundsRect | null) => void
+  handleDockResizeEnd?: () => void
+  handleDockResizeMove?: React.PointerEventHandler<HTMLDivElement>
+  handleDockResizeStart?: React.PointerEventHandler<HTMLDivElement>
+  importBrowserAssetToAssetPopover?: (input: BrowserAssetRemoteImportInput) => Promise<NomiBrowserAsset>
+  lastError?: string | null
+  localBrowserAssetPopoverSplit: boolean
+  materialSitesOpen?: boolean
+  materialSitesRef: React.RefObject<HTMLDivElement | null>
+  navigateActiveTab: () => void
+  onClose: () => void
+  openBookmarkContextMenu?: (bookmark: BrowserBookmark, event: React.MouseEvent<HTMLButtonElement>) => void
+  openBrowserScreenshotPromptModePicker: (event: React.MouseEvent<HTMLButtonElement>) => void
+  openTabContextMenu?: (tab: BrowserTab, event: React.MouseEvent<HTMLDivElement>) => void
+  promptModePicker?: BrowserPromptModePickerState | null
+  promptModePickerRef: React.RefObject<HTMLDivElement | null>
+  removeBookmark?: (bookmarkId: string) => void
+  removeCaptureFlyout?: (id: string) => void
+  renameBookmark?: (bookmark: BrowserBookmark) => void
+  editingBookmark?: { id: string; title: string } | null
+  setEditingBookmark: React.Dispatch<React.SetStateAction<{ id: string; title: string } | null>>
+  commitBookmarkRename: () => void
+  browserFeedback?: string
+  runBrowserScreenshotPrompt?: (mode: BrowserPromptExtractionMode, tabSnapshot: BrowserTab) => void
+  saveBookmark: (tab: BrowserTab | null) => void
+  setActiveTabId: React.Dispatch<React.SetStateAction<string>>
+  setAddressValue: React.Dispatch<React.SetStateAction<string>>
+  setBookmarkContextMenu: React.Dispatch<React.SetStateAction<BrowserBookmarkContextMenu | null>>
+  setBrowserAssetPopoverDockMode?: React.Dispatch<React.SetStateAction<DesktopBrowserAssetOverlayDockMode>>
+  setMaterialSitesOpen: React.Dispatch<React.SetStateAction<boolean>>
+  setTabContextMenu: React.Dispatch<React.SetStateAction<BrowserTabContextMenu | null>>
+  tabContextMenu?: BrowserTabContextMenu | null
+  tabContextMenuRef: React.RefObject<HTMLDivElement | null>
+  tabs: readonly BrowserTab[]
+  toggleBrowserResourceCapture: () => void
+  useNativeBrowserAssetOverlay?: boolean
+  webContainerRef: React.RefObject<HTMLDivElement | null>
+  webContentBounds: FloatingWindowBoundsRect | null
+}
 
 export function NomiBrowserDialogView({
   activeBookmarked,
@@ -157,7 +230,7 @@ export function NomiBrowserDialogView({
                       setActiveTabId(tab.id)
                       setAddressValue(tab.url)
                     }}
-                    onContextMenu={(event) => openTabContextMenu(tab, event)}
+                    onContextMenu={(event) => openTabContextMenu?.(tab, event)}
                   >
                     <span className="grid size-4 place-items-center text-nomi-ink-40"><TabFavicon tab={tab} /></span>
                     <span className="min-w-0 truncate text-caption font-medium">
@@ -334,7 +407,7 @@ export function NomiBrowserDialogView({
                 aria-label={browserAssetPopoverOpen ? t('browserAssets.collapseAssetBox') : t('browserAssets.openAssetBox')}
                 aria-pressed={browserAssetPopoverOpen}
                 title={t('browserAssets.assetBoxHint')}
-                onClick={() => handleBrowserAssetPopoverOpenChange(!browserAssetPopoverOpen)}
+                onClick={() => handleBrowserAssetPopoverOpenChange?.(!browserAssetPopoverOpen)}
               >
                 <IconBox size={16} stroke={1.8} aria-hidden="true" />
                 <span className="whitespace-nowrap">{t('browserAssets.assetBox')}</span>
@@ -363,7 +436,7 @@ export function NomiBrowserDialogView({
                   setBookmarkContextMenu(null)
                   void createTab(bookmark.url)
                 }}
-                onContextMenu={(event) => openBookmarkContextMenu(bookmark, event)}
+                onContextMenu={(event) => openBookmarkContextMenu?.(bookmark, event)}
               >
                 <IconStar
                   size={13}
@@ -524,15 +597,15 @@ export function NomiBrowserDialogView({
           >
             <PromptModeOption
               mode="replicate"
-              onSelect={(mode) => runBrowserScreenshotPrompt(mode, promptModePicker.tab)}
+              onSelect={(mode) => runBrowserScreenshotPrompt?.(mode, promptModePicker.tab)}
             />
             <PromptModeOption
               mode="style"
-              onSelect={(mode) => runBrowserScreenshotPrompt(mode, promptModePicker.tab)}
+              onSelect={(mode) => runBrowserScreenshotPrompt?.(mode, promptModePicker.tab)}
             />
           </div>
         ) : null}
-        <BrowserCaptureFlyouts captureFlyouts={captureFlyouts} removeCaptureFlyout={removeCaptureFlyout} className="fixed z-[570]" />
+        <BrowserCaptureFlyouts captureFlyouts={captureFlyouts} removeCaptureFlyout={removeCaptureFlyout ?? (() => undefined)} className="fixed z-[570]" />
         {contextMenuTab && tabContextMenu ? (
           <div
             ref={tabContextMenuRef}
@@ -607,7 +680,7 @@ export function NomiBrowserDialogView({
               onClick={() => {
                 const bookmark = contextMenuBookmark
                 setBookmarkContextMenu(null)
-                window.setTimeout(() => renameBookmark(bookmark), 0)
+                window.setTimeout(() => renameBookmark?.(bookmark), 0)
               }}
             >
               <IconPencil size={15} stroke={1.8} aria-hidden="true" className="shrink-0 text-nomi-ink-40" />
@@ -618,7 +691,7 @@ export function NomiBrowserDialogView({
               className={cn(TAB_CONTEXT_MENU_ITEM_CLASS, 'text-workbench-danger hover:bg-workbench-danger-soft')}
               role="menuitem"
               onClick={() => {
-                removeBookmark(contextMenuBookmark.id)
+                removeBookmark?.(contextMenuBookmark.id)
                 setBookmarkContextMenu(null)
               }}
             >

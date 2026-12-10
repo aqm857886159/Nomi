@@ -26,16 +26,26 @@ const KINDS: readonly { value: 'text' | 'image' | 'video' | 'audio'; labelKey: s
 ]
 
 function useModelBoxGroups() {
-  const text = useModelOptionsState('text', 'any-published').options
-  const image = useModelOptionsState('image', 'any-published').options
-  const video = useModelOptionsState('video', 'any-published').options
-  const audio = useModelOptionsState('audio', 'any-published').options
-  return React.useMemo(() => ({
-    text: dedupeModelOptions(text),
-    image: dedupeModelOptions(image),
-    video: dedupeModelOptions(video),
-    audio: dedupeModelOptions(audio),
-  }), [text, image, video, audio])
+  const textState = useModelOptionsState('text', 'any-published')
+  const imageState = useModelOptionsState('image', 'any-published')
+  const videoState = useModelOptionsState('video', 'any-published')
+  const audioState = useModelOptionsState('audio', 'any-published')
+  const groups = React.useMemo(() => ({
+    text: dedupeModelOptions(textState.options),
+    image: dedupeModelOptions(imageState.options),
+    video: dedupeModelOptions(videoState.options),
+    audio: dedupeModelOptions(audioState.options),
+  }), [textState.options, imageState.options, videoState.options, audioState.options])
+  const states = [textState, imageState, videoState, audioState]
+  const loading = states.some((state) => state.loading || state.status === 'loading')
+  const errorState = states.find((state) => (
+    state.status === 'api_unreachable'
+    || (Boolean(state.error || state.healthError) && state.status !== 'stale_kept')
+  ))
+  const errorMessage = errorState
+    ? (errorState.statusMessage || errorState.error?.message || errorState.healthError?.message || null)
+    : null
+  return { groups, loading, errorMessage }
 }
 
 function RowChips({ chips, muted = false }: { chips: ModelBoxRow['chips']; muted?: boolean }): JSX.Element | null {
@@ -64,9 +74,38 @@ export function ModelBoxOrderSection({
   onOpenSubpage?: () => void
 }): JSX.Element | null {
   const { t } = useTranslation()
-  const groups = useModelBoxGroups()
+  const { groups, loading, errorMessage } = useModelBoxGroups()
+  const hasAny = KINDS.some((k) => groups[k.value].length > 0)
 
-  if (!KINDS.some((k) => groups[k.value].length)) return null
+  if (!hasAny && loading) {
+    return (
+      <div data-settings-section="model-box-order" data-model-box-order="loading">
+        <SettingsGroup>
+          <SettingsRow
+            wideHint
+            title={t('settings.ai.modelBox.title')}
+            subtitle={t('runtime.modelCatalog.loading')}
+          />
+        </SettingsGroup>
+      </div>
+    )
+  }
+
+  if (!hasAny && errorMessage) {
+    return (
+      <div data-settings-section="model-box-order" data-model-box-order="error">
+        <SettingsGroup>
+          <SettingsRow
+            wideHint
+            title={t('settings.ai.modelBox.title')}
+            subtitle={<span role="alert" className="text-workbench-danger-ink">{errorMessage}</span>}
+          />
+        </SettingsGroup>
+      </div>
+    )
+  }
+
+  if (!hasAny) return null
 
   const summary = KINDS.map((k) => `${t(k.labelKey)} ${groups[k.value].length}`).join(' · ')
 
@@ -89,7 +128,7 @@ export function ModelBoxOrderSection({
 
 export function ModelBoxOrderSubpage({ onBack }: { onBack: () => void }): JSX.Element {
   const { t, i18n } = useTranslation()
-  const groups = useModelBoxGroups()
+  const { groups, loading, errorMessage } = useModelBoxGroups()
   const firstPopulated = KINDS.find((k) => groups[k.value].length > 0)?.value ?? 'text'
   const [kind, setKind] = React.useState<(typeof KINDS)[number]['value']>(firstPopulated)
   const orderedVendorKeys = useVendorPreferenceOrder()
@@ -167,6 +206,12 @@ export function ModelBoxOrderSubpage({ onBack }: { onBack: () => void }): JSX.El
           <span className="min-w-0 flex-1 text-right text-micro text-nomi-ink-60">{t('settings.ai.modelBox.hint')}</span>
         </div>
 
+        {errorMessage ? (
+          <div role="alert" data-model-box-catalog-error className="text-micro leading-4 text-workbench-danger-ink">
+            {errorMessage}
+          </div>
+        ) : null}
+
         {saveError ? (
           <div role="alert" data-model-box-error className="text-micro leading-4 text-workbench-danger-ink">
             {t('settings.ai.modelBox.saveFailed')}
@@ -219,7 +264,9 @@ export function ModelBoxOrderSubpage({ onBack }: { onBack: () => void }): JSX.El
             )
           })}
           {rows.visible.length === 0 ? (
-            <p className="m-0 p-3 text-caption text-nomi-ink-60">{t('onboardingProviders.drawer.home.noResults')}</p>
+            <p className="m-0 p-3 text-caption text-nomi-ink-60">
+              {loading ? t('runtime.modelCatalog.loading') : t('onboardingProviders.drawer.home.noResults')}
+            </p>
           ) : null}
         </SettingsGroup>
 

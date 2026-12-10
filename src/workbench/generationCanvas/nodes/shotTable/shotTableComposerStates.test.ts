@@ -2,6 +2,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MantineProvider } from '@mantine/core'
 import { describe, expect, it, vi } from 'vitest'
+import { zhRuntime } from '../../../../i18n/locales/runtime'
 import { createDeconstructionShotTable } from './shotTableFacts'
 import { ShotTableComposer } from './ShotTableComposer'
 import { ShotTableFarCard } from './ShotTableFarCard'
@@ -9,9 +10,22 @@ import { ShotTableFarCard } from './ShotTableFarCard'
 // 2026-10-18 拆解前选模型 · 设计卡 ★4：选的模型用不了 → 标红说原因、「拆解」不可点（不悄悄换）；
 // 一个能读图的模型都没有 → 下拉给「去接入」。
 
-const catalog = vi.hoisted(() => ({ text: [] as Array<Record<string, unknown>> }))
+const catalog = vi.hoisted(() => ({
+  text: [] as Array<Record<string, unknown>>,
+  loading: false,
+  status: undefined as string | undefined,
+  error: null as Error | null,
+  statusMessage: '',
+}))
 vi.mock('../../../../config/useModelOptions', () => ({
-  useModelOptionsState: (kind?: string) => ({ options: kind === 'text' ? catalog.text : [], error: null, healthError: null }),
+  useModelOptionsState: (kind?: string) => ({
+    options: kind === 'text' ? catalog.text : [],
+    error: catalog.error,
+    healthError: null,
+    loading: catalog.loading,
+    status: catalog.status,
+    statusMessage: catalog.statusMessage,
+  }),
 }))
 vi.mock('../composerAnchor', () => ({ ComposerAnchor: ({ children, inFlow: _inFlow, anchorRef: _ref, visualSize: _size, ...rest }: Record<string, unknown>) => React.createElement('div', rest, children as React.ReactNode) }))
 
@@ -45,7 +59,37 @@ describe('拆解栏：选的模型用不了时不悄悄换、不让拆', () => {
 
   it('没选过（自动）：不算失效', () => {
     catalog.text = []
+    catalog.loading = false
+    catalog.status = undefined
+    catalog.error = null
+    catalog.statusMessage = ''
     expect(render({})).not.toContain('data-testid="shot-table-model-stale"')
+  })
+
+  it('目录还在加载或读取失败时，不误切到「去接入」，也不把已选模型误报为失效', () => {
+    catalog.text = []
+    catalog.loading = true
+    catalog.status = 'loading'
+    catalog.error = null
+    catalog.statusMessage = ''
+    const loadingEmptyHtml = render({})
+    expect(loadingEmptyHtml).toContain(zhRuntime.modelCatalog.loading)
+    expect(loadingEmptyHtml).not.toContain('未连接平台')
+    const loadingChosenHtml = render({ visionModel: { vendorKey: 'apimart', modelKey: 'gemini-3.5-flash' } })
+    expect(loadingChosenHtml).not.toContain('data-testid="shot-table-model-stale"')
+
+    catalog.loading = false
+    catalog.status = 'api_unreachable'
+    catalog.error = new Error('ipc down')
+    catalog.statusMessage = '模型目录加载失败：ipc down'
+    const errorHtml = render({})
+    expect(errorHtml).toContain(zhRuntime.modelCatalog.loadFailed)
+    expect(errorHtml).not.toContain('未连接平台')
+
+    catalog.loading = false
+    catalog.status = undefined
+    catalog.error = null
+    catalog.statusMessage = ''
   })
 })
 
