@@ -21,7 +21,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { registerInstallerCompileTests } from '../../scripts/packaging/installer-compile.cases.mjs'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { COUNTEREXAMPLES, DEFAULT_PROJECTS_FOLDER, MARKER_VALUE_NAME, REQUIRED_COVERAGE, SCENARIOS } from './scenarios.mjs'
-import { DEFAULT_OLD_VERSION, SCENARIO_RUNNERS, applyMutation, parseOldVersion } from './windows-installer-scenarios.mjs'
+import { DEFAULT_OLD_VERSION, SCENARIO_RUNNERS, applyMutation, expectedTopLevelNames, parseOldVersion } from './windows-installer-scenarios.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const require = createRequire(import.meta.url)
@@ -401,6 +401,44 @@ describe('electron-builder NSIS templates', () => {
     bytes[bytes.length - 2] ^= 0x01
     fs.writeFileSync(target, bytes)
     expect(fingerprintProblems(copy)).toEqual([expect.stringMatching(/^include\/installUtil\.nsh: [0-9a-f]{64}$/)])
+  })
+})
+
+describe('expectedTopLevelNames', () => {
+  const manifest = { topLevelNames: ['Nomi.exe', 'resources', 'locales'], uninstallerFileName: 'Uninstall Nomi.exe' }
+
+  it('expects only userTopLevel (no legacy resources) when app: false and legacy: false (A12 new-to-new-changed-dir)', () => {
+    const expected = expectedTopLevelNames({
+      app: false,
+      legacy: false,
+      manifest,
+      legacyOnly: ['resources\\old.bin'],
+      userTopLevel: ['xiangmu', 'Notes.txt'],
+    })
+    expect([...expected].sort()).toEqual(['notes.txt', 'xiangmu'])
+    expect(expected.has('resources')).toBe(false)
+  })
+
+  it('includes legacyOnly top-level dirs plus userTopLevel when app: false and legacy: true (A1 / A5 old-to-new)', () => {
+    const expected = expectedTopLevelNames({
+      app: false,
+      legacy: true,
+      manifest,
+      legacyOnly: ['resources\\old.bin'],
+      userTopLevel: ['xiangmu', 'Notes.txt'],
+    })
+    expect([...expected].sort()).toEqual(['notes.txt', 'resources', 'xiangmu'])
+  })
+
+  it('includes manifest.topLevelNames, manifest.uninstallerFileName, and userTopLevel when app: true', () => {
+    const expected = expectedTopLevelNames({
+      app: true,
+      manifest,
+      legacyOnly: ['legacy-extra\\file.dat'],
+      userTopLevel: ['xiangmu', 'Notes.txt'],
+    })
+    expect([...expected].sort()).toEqual(['locales', 'nomi.exe', 'notes.txt', 'resources', 'uninstall nomi.exe', 'xiangmu'])
+    expect(expected.has('legacy-extra')).toBe(false)
   })
 })
 

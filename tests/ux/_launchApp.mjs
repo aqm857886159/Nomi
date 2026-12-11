@@ -696,21 +696,54 @@ function resolveWorldOption(options) {
   return options
 }
 
+/**
+ * 解析调用栈里第一个在 `selfFile` 与 `node_modules` 之外、且位于 `root` 内的文件，返回相对 `root` 的 `/` 路径；认不出返回 null。
+ */
+export function parseCallerFromStack(stack, selfFile, { root = repoRoot, platform = process.platform } = {}) {
+  const pathImpl = platform === 'win32' ? path.win32 : path.posix
+  const rootResolved = pathImpl.resolve(root)
+  const selfResolved = pathImpl.resolve(selfFile)
+  const selfComparable = platform === 'win32' ? selfResolved.toLowerCase() : selfResolved
+
+  for (const line of String(stack ?? '').split(/\r?\n/)) {
+    const trimmed = line.trim()
+    if (/^(?:[A-Za-z]*Error)\b:?/.test(trimmed)) continue
+    const match = /(?:^|[\s(])(file:\/\/[^()]+?|(?:[A-Za-z]:[\\/]|\/)[^():]+?)(?::\d+:\d+)\)?$/.exec(
+      trimmed.replace(/^at (?:async )?/, ''),
+    )
+    if (!match) continue
+
+    const raw = match[1]
+    let file
+    if (raw.startsWith('file://')) {
+      try {
+        file = pathImpl.resolve(fileURLToPath(raw, { windows: platform === 'win32' }))
+      } catch {
+        continue
+      }
+    } else {
+      file = pathImpl.resolve(raw)
+    }
+
+    const fileComparable = platform === 'win32' ? file.toLowerCase() : file
+    if (fileComparable === selfComparable || fileComparable.includes('/node_modules/') || fileComparable.includes('\\node_modules\\')) {
+      continue
+    }
+
+    const rel = pathImpl.relative(rootResolved, file)
+    if (!rel || rel === '..' || rel.startsWith(`..${pathImpl.sep}`) || pathImpl.isAbsolute(rel)) continue
+    return rel.split(pathImpl.sep).join('/')
+  }
+  return null
+}
+
 /** 调用栈里第一个不在 selfFile 里的帧，取相对仓库根的路径；认不出返回 null。 */
 function firstCallerOutside(selfFile) {
   const limit = Error.stackTraceLimit
   Error.stackTraceLimit = 40
   const stack = new Error().stack ?? ''
   Error.stackTraceLimit = limit
-  for (const line of stack.split('\n').slice(1)) {
-    const match = /\(?((?:file:\/\/)?\/[^():]+?)(?::\d+:\d+)\)?$/.exec(line.trim().replace(/^at (?:async )?/, ''))
-    if (!match) continue
-    const file = match[1].startsWith('file://') ? fileURLToPath(match[1]) : match[1]
-    if (file === selfFile || file.includes('/node_modules/')) continue
-    const rel = path.relative(repoRoot, file)
-    if (!rel.startsWith('..')) return rel.split(path.sep).join('/')
-  }
-  return null
+  return parseCallerFromStack(stack, selfFile)
 }
 
 export async function launchNomiApp(rawOptions = {}) {
