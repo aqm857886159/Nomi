@@ -61,6 +61,10 @@
 <td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> — 하나의 API로 400개 이상의 주요 AI 모델(Seedance, Kling, MiniMax, Nano Banana, Veo 등 8,000개 이상 버전)을 이용할 수 있으며, 높은 동시 처리, 종량제 결제, 종단 간 암호화, 무료 API 테스트를 지원합니다. Nomi에는 이미 선택형 제공사로 내장되어 있어 본인의 Enterprise-Shared API 키를 붙여 넣으면 바로 사용할 수 있습니다. <b><a href="https://www.runninghub.ai/call-api?source=github">무료 API 테스트 →</a></b> (할인 및 무료 테스트 문의: <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>). Nomi를 후원해 준 RunningHub에 감사드립니다!</td>
 </tr>
 <tr>
+<td width="128" align="center"><a href="https://metaso.cn/minimax-h3/?s=Nomi"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/sponsors/metaso-logo-dark.png" /><img src="docs/media/sponsors/metaso-logo-light.png" alt="Metaso" width="108" /></picture></a></td>
+<td><b><a href="https://metaso.cn/minimax-h3/?s=Nomi">Metaso(秘塔科技) · MiniMax H3 비디오 생성 API</a></b> — 8,000장의 GPU로 지원하는 가성비 높은 MiniMax H3 비디오 생성 서비스입니다. 768p 최저 0.01위안/초, 1080p 최저 0.016위안/초로 최대 30초 영상을 한 번에 생성할 수 있으며 OpenAI 호환 API와 ComfyUI를 지원해 로컬 구축보다 저렴합니다. Nomi에는 아직 기본 프리셋이 없지만 OpenAI 호환 엔드포인트로 연결하거나 <b>Let AI connect it for me</b>를 클릭하면 Claude Code 또는 Codex가 내 키로 바로 연결해 줍니다. <b><a href="https://metaso.cn/minimax-h3/?s=Nomi">Nomi 전용 링크로 가입하고 보너스 크레딧 및 전용 할인 받기 →</a></b> Nomi를 후원해 준 Metaso에 감사드립니다!</td>
+</tr>
+<tr>
 <td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="docs/media/sponsors/gway-logo.png" alt="Gway" width="96" /></a></td>
 <td><b><a href="https://gway.dev/sign-up?aff=8j8f">Gway</a></b> — AI 비디오 및 멀티 이미지 레퍼런스 생성에 특화된 API 플랫폼으로, Seedance 2.0 / 2.5, Wan 3, MiniMax 등 주요 모델을 OpenAI 호환 종량제 방식으로 제공합니다. Nomi에는 아직 기본 프리셋이 없지만, <b>Let AI connect it for me</b>를 클릭하면 Claude Code 또는 Codex가 내 키로 바로 연결해 줍니다. Nomi를 후원해 준 Gway에 감사드립니다! <i>(Gway 링크에는 추천 코드가 포함되어 있습니다.)</i></td>
 </tr>
