@@ -63,6 +63,10 @@
 <td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> —— 单一接口接入 400+ 主流大模型（Seedance、可灵、MiniMax、Nano Banana、Veo 等，8000+ 版本），高并发、按需弹性计费、支持免费 API 测试。Nomi 已内置 RunningHub 接入选项，填入你自己的企业级-共享 API Key 即可选用。<b><a href="https://www.runninghub.ai/call-api?source=github">免费测试 API →</a></b>（折扣与测试联系：<a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>）。感谢 RunningHub 赞助 Nomi！</td>
 </tr>
 <tr>
+<td width="128" align="center"><a href="https://metaso.cn/minimax-h3/?s=Nomi"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/sponsors/metaso-logo-dark.png" /><img src="docs/media/sponsors/metaso-logo-light.png" alt="秘塔科技" width="108" /></picture></a></td>
+<td><b><a href="https://metaso.cn/minimax-h3/?s=Nomi">秘塔科技 · MiniMax H3 视频生成 API</a></b> —— 秘塔科技提供高性价比的 MiniMax H3 视频生成服务，8000 张 GPU 支撑：768P 低至 0.01 元/秒，1080P 低至 0.016 元/秒，支持直出 30 秒视频，兼容 OpenAI 协议与 ComfyUI，比本地部署还便宜。Nomi 里暂时还没有它的内置预设，可按 OpenAI 兼容接口填入，或点<b>用 AI 帮我接入</b>，Claude Code 或 Codex 会用你的 Key 把它接好。<b><a href="https://metaso.cn/minimax-h3/?s=Nomi">通过 Nomi 专属链接注册，领取赠送额度及专属优惠 →</a></b> 感谢秘塔科技赞助 Nomi！</td>
+</tr>
+<tr>
 <td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="docs/media/sponsors/gway-logo.png" alt="极途 Gway" width="96" /></a></td>
 <td><b><a href="https://gway.dev/sign-up?aff=8j8f">极途 Gway</a></b> —— 专注 AI 视频与多图参考生成的 API 平台：Seedance 2.0 / 2.5、Wan 3、MiniMax 等主流模型，OpenAI 兼容，按量计费。Nomi 里暂时还没有它的内置预设，点<b>用 AI 帮我接入</b>，Claude Code 或 Codex 会用你的 Key 把它接好。感谢极途 Gway 赞助 Nomi！<i>（极途 Gway 的链接带推荐码。）</i></td>
 </tr>
