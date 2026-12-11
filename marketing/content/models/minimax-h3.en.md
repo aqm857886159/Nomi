@@ -42,7 +42,7 @@ evaluation:
     ci: 9
     votes: 11495
     variant: 768p
-    summary: "Places #6 on AA-Video-Editing v2.1 (11,495 samples), driven by unified multimodal instruction editing."
+    summary: "Places #6 on AA-Video-Editing v1.2 (11,495 samples), driven by unified multimodal instruction editing."
   - benchmark: higgsfield-video
     date: "2026-12-12"
     rank: 8

@@ -19,8 +19,8 @@ export const BENCHMARKS = Object.freeze([
   }),
   Object.freeze({
     id: 'aa-video-editing',
-    name: 'Artificial Analysis AA-Video-Editing v2.1',
-    shortName: 'AA-Video-Editing v2.1',
+    name: 'Artificial Analysis AA-Video-Editing v1.2',
+    shortName: 'AA-Video-Editing v1.2',
     url: 'https://artificialanalysis.ai/video/leaderboard/video-editing',
     sampleUnit: Object.freeze({ 'zh-CN': '样本', en: 'samples' }),
   }),

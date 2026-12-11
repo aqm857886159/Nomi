@@ -39,7 +39,7 @@ evaluation:
     elo: 1169
     ci: 10
     votes: 9671
-    summary: "Places #3 on AA-Video-Editing v2.1 (9,671 samples) for localized edits and reference-driven camera control."
+    summary: "Places #3 on AA-Video-Editing v1.2 (9,671 samples) for localized edits and reference-driven camera control."
   - benchmark: higgsfield-video
     date: "2026-12-12"
     rank: 2

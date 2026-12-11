@@ -6,7 +6,7 @@ released: "2026-08"
 checkedAt: "2026-12-12"
 headline: Alibaba's Wan 3.0, with native 30-second duration, up to 20 reference assets, document and webpage parsing, and built-in audio.
 description: "Wan 3.0 guide for Nomi: #1 AA-Video-Editing (1,217 Elo), #3 T2V (1,171 Elo), 2–30 s 1080P audio-video, 20 omni-refs, and Prime tier."
-verdict: "Ranked #1 on Artificial Analysis AA-Video-Editing v2.1 (1,217 ± 9 Elo) and #3 on AA-Video-T2V v2.1 (1,171 ± 11 Elo), Wan 3.0 delivers 2–30 s synchronized audio-video and 20 multimodal references across 3 Nomi providers."
+verdict: "Ranked #1 on Artificial Analysis AA-Video-Editing v1.2 (1,217 ± 9 Elo) and #3 on AA-Video-T2V v2.1 (1,171 ± 11 Elo), Wan 3.0 delivers 2–30 s synchronized audio-video and 20 multimodal references across 3 Nomi providers."
 bestFor:
   - Top-ranked 2–30 second Text-to-Video with synchronized dialogue, foley, and ambience
   - Multi-reference narrative takes binding up to 10 images, 5 videos, and 5 audio files
@@ -30,7 +30,7 @@ evaluation:
     elo: 1217
     ci: 9
     votes: 11793
-    summary: "Leads AA-Video-Editing v2.1 at #1 (11,793 samples), 39 Elo ahead of #2, excelling at targeted video edits."
+    summary: "Leads AA-Video-Editing v1.2 at #1 (11,793 samples), 39 Elo ahead of #2, excelling at targeted video edits."
   - benchmark: aa-video-i2v
     date: "2026-12-12"
     rank: 16
@@ -72,7 +72,7 @@ faqs:
   - q: What does wan-3-0-prime offer compared to standard wan-3-0?
     a: It provides the same 2–30 s duration, 1080P resolution, and 10+5+5 reference caps while accelerating render turnaround.
   - q: When should I choose Wan 3.0 vs. HappyWan?
-    a: "Wan 3.0 leads AA-Video-Editing v2.1 (#1) and ranks #3 on AA-Video-T2V v2.1 across 3 Nomi vendors; step up to HappyWan when you need 30–45 s single takes or up to 70 multimodal reference assets."
+    a: "Wan 3.0 leads AA-Video-Editing v1.2 (#1) and ranks #3 on AA-Video-T2V v2.1 across 3 Nomi vendors; step up to HappyWan when you need 30–45 s single takes or up to 70 multimodal reference assets."
 relatedModels:
   - happywan
   - seedance-2-5

@@ -242,3 +242,21 @@ test('optional structured SEO fields validate verdict, bestFor, notFor, evaluati
   unquotedHash.set('alpha.en.md', intro('en', { front: { verdict: 'placeholder' } }).replace(/^verdict: .*$/m, 'verdict: Ranked #1 overall on the leaderboard with strong fidelity.'))
   only(unquotedHash, /未加引号且含 " #"/)
 })
+
+test('red: offline editorial check rejects placeholder hosts (example.com/org/net) in sources and evaluation', () => {
+  for (const url of [
+    'https://example.com/official-model-card',
+    'https://docs.example.org/model',
+    'https://example.net/release',
+  ]) {
+    const badSource = goodFiles()
+    badSource.set('alpha.en.md', intro('en', { front: { sources: [{ title: 'Fake', url }] } }))
+    only(badSource, /alpha\.en\.md: sources\[0\]\.url.*占位地址.*官方出处/)
+
+    const badEval = goodFiles()
+    badEval.set('alpha.en.md', intro('en', {
+      front: { evaluation: [{ source: 'Fake Report', url, date: '2026-09-28', claim: 'Pending', summary: 'x' }] },
+    }))
+    only(badEval, /alpha\.en\.md: evaluation\[0\]\.url.*占位地址.*官方出处/)
+  }
+})

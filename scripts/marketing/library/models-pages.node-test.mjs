@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
-import { formatBenchmarkMetric, formatCompareBenchmarks } from './benchmarks.mjs'
+import { formatBenchmarkMetric, formatCompareBenchmarks, getBenchmark } from './benchmarks.mjs'
 import { modelMetaDescription, modelPages, renderModelDetail, specRows } from './models-pages.mjs'
 import { shared } from '../content.mjs'
 import { loadSiteData } from './data.mjs'
@@ -126,4 +126,12 @@ test('benchmark formatters render exact numeric scores, intervals, sample counts
     { benchmark: 'aa-video-t2v', date: '2026-12-12', rank: 7, rankRange: [5, 12], elo: 1150, ci: 12, votes: 6326, summary: 'x' },
   ], 'zh-CN')
   assert.equal(compareText, 'AA-Video-I2V v2.1 #1（1,158 ± 13 Elo）；AA-Video-T2V v2.1 #7（1,150 ± 12 Elo）（2026-12-12 核）')
+
+  const editingBench = getBenchmark('aa-video-editing')
+  assert.equal(editingBench?.name, 'Artificial Analysis AA-Video-Editing v1.2')
+  assert.equal(editingBench?.shortName, 'AA-Video-Editing v1.2')
+  const editCompare = formatCompareBenchmarks([
+    { benchmark: 'aa-video-editing', date: '2026-12-12', rank: 1, elo: 1217, ci: 9, votes: 11793, summary: 'x' },
+  ], 'zh-CN')
+  assert.equal(editCompare, 'AA-Video-Editing v1.2 #1（1,217 ± 9 Elo）（2026-12-12 核）')
 })

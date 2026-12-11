@@ -7,8 +7,16 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import yaml from 'js-yaml'
 import { repoRoot } from '../marketing/html-scan.mjs'
+import { isBenchmarkLeaderboardUrl } from '../marketing/library/benchmarks.mjs'
 import { catalogEligibleModels } from '../marketing/library/data.mjs'
-import { EDITORIAL_LOCALES, SECTION_HEADINGS, editorialFileName } from '../marketing/library/editorial.mjs'
+import {
+  EDITORIAL_LOCALES,
+  SECTION_HEADINGS,
+  editorialFileName,
+  hostOf,
+  isNonOfficialHost,
+  isPlaceholderHost,
+} from '../marketing/library/editorial.mjs'
 import { fitDescription } from '../marketing/seo-limits.mjs'
 import { modelIntroStatus } from './model-intro-status.mjs'
 
@@ -29,15 +37,39 @@ const FAMILY_DOCS = [
   { match: /^midjourney/i, makerZh: 'Midjourney', makerEn: 'Midjourney', url: 'https://www.midjourney.com/' },
 ]
 
-function inferVendorMeta(model) {
+function validateCustomSourceUrl(rawUrl) {
+  const url = typeof rawUrl === 'string' ? rawUrl.trim() : ''
+  const host = hostOf(url)
+  if (!host) {
+    throw new Error(`--source 必须是有效的 http(s) 官方模型页网址（现在是 ${JSON.stringify(rawUrl)}）。`)
+  }
+  if (isPlaceholderHost(host)) {
+    throw new Error(`--source 不能使用占位地址（${host}），请传入真实官方模型页网址。`)
+  }
+  if (isNonOfficialHost(host)) {
+    throw new Error(`--source 的 ${host} 不是厂商或供应商官方站点，请传入官方模型页网址。`)
+  }
+  if (isBenchmarkLeaderboardUrl(url)) {
+    throw new Error(`--source 应填写厂商官方模型页或发布文档网址，不要填评测榜单页（${url}）。`)
+  }
+  return url
+}
+
+function inferVendorMeta(model, { sourceUrl = null } = {}) {
   const familyKey = `${model.family || ''} ${model.slug || ''}`
   const hit = FAMILY_DOCS.find((entry) => entry.match.test(familyKey))
-  if (hit) return hit
+  const resolvedSource = sourceUrl != null ? validateCustomSourceUrl(sourceUrl) : null
+  if (hit) {
+    return resolvedSource ? { ...hit, url: resolvedSource } : hit
+  }
+  if (!resolvedSource) {
+    throw new Error(`未内置「${model.slug}」所属厂商的官方出处，不生成占位链接；请加上 --source <官方模型页网址> 后重试。`)
+  }
   const firstVendor = model.vendors.find((vendor) => vendor.authType !== 'none')?.name || 'Vendor'
   return {
     makerZh: `${firstVendor}（TODO 补全原厂名称）`,
     makerEn: `${firstVendor} (TODO verify maker)`,
-    url: 'https://example.com/official-model-card',
+    url: resolvedSource,
   }
 }
 
@@ -95,9 +127,9 @@ function pickRelatedModels(model, eligible) {
     .map((peer) => peer.slug)
 }
 
-export function buildModelDraft({ model, locale, peers, today }) {
+export function buildModelDraft({ model, locale, peers, today, sourceUrl = null }) {
   const isZh = locale === 'zh-CN'
-  const vendorMeta = inferVendorMeta(model)
+  const vendorMeta = inferVendorMeta(model, { sourceUrl })
   const facts = summarizeFacts(model, locale)
   const isVideo = model.kind === 'video'
   const kindLabel = isZh ? (isVideo ? 'AI 视频生成模型' : 'AI 图像生成模型') : (isVideo ? 'AI video generation model' : 'AI image generation model')
@@ -240,6 +272,7 @@ export function scaffoldModelFiles(data, slug, {
   outDir = path.join(repoRoot, 'marketing/content/models'),
   today = new Date().toISOString().slice(0, 10),
   force = false,
+  sourceUrl = null,
 } = {}) {
   const model = data.models.find((entry) => entry.slug === slug)
   if (!model) {
@@ -250,9 +283,10 @@ export function scaffoldModelFiles(data, slug, {
     throw new Error(`Model "${slug}" (${model.lifecycle}) is not catalog-eligible (must be recognized, non-legacy, with an API-key vendor).`)
   }
 
-  fs.mkdirSync(outDir, { recursive: true })
+  // 先核验厂商出处，未知家族且未传 --source 时绝不建目录或写文件
+  inferVendorMeta(model, { sourceUrl })
   const peers = pickRelatedModels(model, eligible)
-  const created = []
+  const drafts = []
 
   for (const locale of EDITORIAL_LOCALES) {
     const fileName = editorialFileName(slug, locale)
@@ -260,24 +294,40 @@ export function scaffoldModelFiles(data, slug, {
     if (!force && fs.existsSync(filePath)) {
       throw new Error(`Refusing to overwrite existing editorial file: ${filePath} (pass --force to replace).`)
     }
-    const content = buildModelDraft({ model, locale, peers, today })
-    fs.writeFileSync(filePath, content, 'utf8')
-    created.push({ locale, fileName, filePath })
+    const content = buildModelDraft({ model, locale, peers, today, sourceUrl })
+    drafts.push({ locale, fileName, filePath, content })
+  }
+
+  fs.mkdirSync(outDir, { recursive: true })
+  const created = []
+  for (const draft of drafts) {
+    fs.writeFileSync(draft.filePath, draft.content, 'utf8')
+    created.push({ locale: draft.locale, fileName: draft.fileName, filePath: draft.filePath })
   }
 
   return { slug, canonicalId: model.canonicalId, created }
 }
 
 function parseOption(args, flag, fallback = null) {
-  const idx = args.indexOf(flag)
-  return idx >= 0 ? args[idx + 1] || fallback : fallback
+  const prefix = `${flag}=`
+  for (let i = 0; i < args.length; i += 1) {
+    if (args[i] === flag) {
+      const next = args[i + 1]
+      return next && !next.startsWith('-') ? next : ''
+    }
+    if (args[i].startsWith(prefix)) {
+      return args[i].slice(prefix.length)
+    }
+  }
+  return fallback
 }
 
 function printHelp() {
-  console.log(`Usage: node scripts/site/scaffold-model-seo.mjs <slug> [options]
+  console.log(`Usage: node scripts/site/scaffold-model-seo.mjs <slug> [--source <url>] [options]
        node scripts/site/scaffold-model-seo.mjs --list-missing [--site-data <path>]
 
 Options:
+  --source <url>      Official model/release page URL (required when vendor family is not built in)
   --list-missing      Print eligible models that still lack bilingual intros
   --site-data <path>  Path to site-data.json (default: marketing/data/site-data.json)
   --out-dir <path>    Directory for generated .md files (default: marketing/content/models)
@@ -296,6 +346,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const siteDataPath = path.resolve(repoRoot, parseOption(args, '--site-data', 'marketing/data/site-data.json'))
   const outDir = path.resolve(repoRoot, parseOption(args, '--out-dir', 'marketing/content/models'))
   const today = parseOption(args, '--today', new Date().toISOString().slice(0, 10))
+  const sourceUrl = parseOption(args, '--source', null)
   const force = args.includes('--force')
   const data = JSON.parse(fs.readFileSync(siteDataPath, 'utf8'))
 
@@ -308,11 +359,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.exit(0)
   }
 
-  const valueFlags = new Set(['--site-data', '--out-dir', '--today'])
+  const valueFlags = new Set(['--site-data', '--out-dir', '--today', '--source'])
   const positional = []
   for (let i = 0; i < args.length; i += 1) {
     if (valueFlags.has(args[i])) {
-      i += 1
+      if (args[i + 1] && !args[i + 1].startsWith('-')) i += 1
       continue
     }
     if (!args[i].startsWith('-')) positional.push(args[i])
@@ -323,7 +374,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.exit(1)
   }
 
-  const result = scaffoldModelFiles(data, positional[0], { outDir, today, force })
-  console.log(`Scaffolded ${result.slug} (${result.canonicalId}):`)
-  for (const item of result.created) console.log(`  - ${path.relative(repoRoot, item.filePath)}`)
+  try {
+    const result = scaffoldModelFiles(data, positional[0], { outDir, today, force, sourceUrl })
+    console.log(`Scaffolded ${result.slug} (${result.canonicalId}):`)
+    for (const item of result.created) console.log(`  - ${path.relative(repoRoot, item.filePath)}`)
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error))
+    process.exit(1)
+  }
 }

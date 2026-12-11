@@ -6,7 +6,7 @@ released: "2026-08"
 checkedAt: "2026-12-12"
 headline: 阿里通义万相 3.0，原生 30 秒时长，最多 20 个素材参考生成，支持文档和网页解析，自带音效。
 description: "Wan 3.0 在 Nomi 中的能力与实战指南：AA-Video-Editing #1（1,217 Elo）、T2V #3（1,171 Elo）、2–30 秒音画同步与 20 份全能参考。"
-verdict: "2026 年 12 月 AA-Video-Editing v2.1 榜首（#1 · 1,217 ± 9 Elo）且 AA-Video-T2V v2.1 排名 #3（1,171 ± 11 Elo），提供 2–30 秒原生音画同步与 20 份多模态参考；最高 1080P/30fps，可通过 Wan 3.0 Prime 提速试样。"
+verdict: "2026 年 12 月 AA-Video-Editing v1.2 榜首（#1 · 1,217 ± 9 Elo）且 AA-Video-T2V v2.1 排名 #3（1,171 ± 11 Elo），提供 2–30 秒原生音画同步与 20 份多模态参考；最高 1080P/30fps，可通过 Wan 3.0 Prime 提速试样。"
 bestFor:
   - 需要稳健音画同步、多镜头叙事与高性价比 API 调度的 2–30 秒商业短片
   - 结合最多 10 张图 + 5 段视频 + 5 段音频的全能参考人物与产品一致性短片
@@ -72,7 +72,7 @@ faqs:
   - q: Wan 3.0 高速档（wan-3-0-prime）有什么作用？
     a: 它拥有完全相同的 2–30 秒时长、1080P 清晰度与 10+5+5 参考能力，通过加速队列大幅缩短 1080P 成片的排队耗时。
   - q: Wan 3.0 和新出的 HappyWan 怎么选？
-    a: "Wan 3.0 在 AA-Video-Editing v2.1 位居榜首（#1）且在 AA-Video-T2V v2.1 排名 #3（2–30 秒，3 家渠道可选）；如果单镜需要 30–45 秒或超过 20 份参考（最高 70 份），可以切到同门新旗舰 HappyWan。"
+    a: "Wan 3.0 在 AA-Video-Editing v1.2 位居榜首（#1）且在 AA-Video-T2V v2.1 排名 #3（2–30 秒，3 家渠道可选）；如果单镜需要 30–45 秒或超过 20 份参考（最高 70 份），可以切到同门新旗舰 HappyWan。"
 relatedModels:
   - happywan
   - seedance-2-5

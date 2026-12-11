@@ -45,6 +45,14 @@ export const NON_OFFICIAL_HOSTS = [
   '36kr.com', 'ithome.com', 'huxiu.com', 'wikipedia.org', 'blogspot.com', 'substack.com',
 ]
 
+/**
+ * 占位域名（RFC 2606 example.com/org/net 与本地回环）：只用于示例或本机调试，不许当作官方出处写进模型资料卡。
+ */
+export const PLACEHOLDER_HOSTS = [
+  'example.com', 'example.org', 'example.net',
+  'localhost', '127.0.0.1', '0.0.0.0', '[::1]',
+]
+
 export const editorialFileName = (slug, locale) => `${slug}.${locale}.md`
 
 /** `kling-3-0.zh-CN.md` → `{ slug: 'kling-3-0', locale: 'zh-CN' }`；不合规矩的文件名回 null。 */
@@ -114,7 +122,7 @@ const isDate = (value) => {
 /** 发布日期官方只给到月（或年）时就写到月（或年），不补一个没人说过的「日」：`2026-02-18`、`2026-02`、`2026` 都算。 */
 const isReleaseDate = (value) => isDate(value) || (typeof value === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(value)) || (typeof value === 'string' && /^\d{4}$/.test(value))
 
-const hostOf = (url) => {
+export const hostOf = (url) => {
   try {
     const parsed = new URL(url)
     return ['http:', 'https:'].includes(parsed.protocol) ? parsed.hostname.toLowerCase() : null
@@ -123,7 +131,17 @@ const hostOf = (url) => {
   }
 }
 
-const isNonOfficialHost = (host) => NON_OFFICIAL_HOSTS.some((blocked) => host === blocked || host.endsWith(`.${blocked}`))
+export const isNonOfficialHost = (host) => NON_OFFICIAL_HOSTS.some((blocked) => host === blocked || host.endsWith(`.${blocked}`))
+
+export const isPlaceholderHost = (host) => {
+  if (!host) return false
+  const normalized = host.toLowerCase()
+  return (
+    PLACEHOLDER_HOSTS.some((blocked) => normalized === blocked || normalized.endsWith(`.${blocked}`))
+    || normalized.endsWith('.invalid')
+    || normalized.endsWith('.localhost')
+  )
+}
 
 const BENCHMARK_ENTRY_KEYS = new Set([
   'benchmark', 'date', 'status', 'rank', 'rankRange', 'elo', 'ci', 'ciLow', 'ciHigh', 'anchor', 'winRate', 'votes', 'variant', 'summary',
@@ -244,6 +262,8 @@ function validateEvaluationItem(item, index, checkedAt, seenBenchmarks, problems
   const host = typeof item.url === 'string' ? hostOf(item.url) : null
   if (!host) {
     problems.push(`${where}.url 必须是官方站点 http(s) 链接：${JSON.stringify(item.url)}`)
+  } else if (isPlaceholderHost(host)) {
+    problems.push(`${where}.url 的 ${item.url} 是占位地址（${host}），请换成真实官方出处网址`)
   } else if (isNonOfficialHost(host)) {
     problems.push(`${where}.url 的 ${host} 不是官方/公开评测站点`)
   } else if (isBenchmarkLeaderboardUrl(item.url)) {
@@ -306,6 +326,7 @@ export function frontProblems(front, { today = new Date() } = {}) {
         if (typeof source.title !== 'string' || !source.title.trim()) problems.push(`${where} 缺标题 title`)
         const host = typeof source.url === 'string' ? hostOf(source.url) : null
         if (!host) return problems.push(`${where} 的 url 不是 http(s) 链接：${JSON.stringify(source.url)}`)
+        if (isPlaceholderHost(host)) problems.push(`${where}.url 的 ${source.url} 是占位地址（${host}），请换成真实官方出处网址`)
         if (isNonOfficialHost(host)) problems.push(`${where} 的 ${host} 不是厂商或供应商自己的站点；出处只放官方原文`)
         if (isBenchmarkLeaderboardUrl(source.url) && !isRegisteredBenchmarkUrl(source.url)) {
           problems.push(`${where} 的 ${source.url} 指向榜单站点但不是 benchmarks.mjs 登记的具体榜单页地址（禁止填首页或失效路径）`)
