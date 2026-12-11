@@ -52,7 +52,8 @@ export function V4ConsentCard({
     const syncSettings = async (): Promise<void> => {
       const api = getDesktopBridge()?.settings?.telemetry
       if (!api) return
-      const next = await (disclosedRef.current ? api.get() : ensureTelemetryMigrated()).catch(() => null)
+      await ensureTelemetryMigrated()
+      const next = await api.get().catch(() => null)
       if (active && next) setSettings(next)
     }
     syncMilestone()

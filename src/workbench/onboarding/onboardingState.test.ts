@@ -16,6 +16,7 @@ import {
   trackOnboardingPromptShownOnce,
   tryConsumeFirstGenerationTelemetry,
   resetOnboardingTelemetrySessionForTests,
+  ensureTelemetryMigrated,
 } from './onboardingState'
 
 // 测试环境是 node（无 jsdom），用最小 localStorage 桩模拟 window（照 activeProject.test.ts）。
@@ -157,5 +158,27 @@ describe('onboardingState', () => {
     expect(hasCompletedFirstAgentTurn()).toBe(false)
     expect(canAskFirstAgentConsent()).toBe(false)
     expect(canAskFirstAgentConsent({ hasHistoricalAgentThread: true })).toBe(false)
+  })
+
+  it('ensureTelemetryMigrated 对同一 bridge 实例幂等只调一次 migrate 且返回 void（不缓存状态快照），失败后清除缓存允许重试', async () => {
+    markAgentConsentAsked()
+    const migrate = vi.fn<() => Promise<{ enabled: boolean }>>()
+      .mockRejectedValueOnce(new Error('ipc transient'))
+      .mockResolvedValue({ enabled: true })
+    const telemetryApi = { migrate }
+    vi.stubGlobal('window', {
+      localStorage: localStorageStub,
+      nomiDesktop: { settings: { telemetry: telemetryApi } },
+    })
+
+    // 首次失败：静默吞错且清掉 WeakMap 缓存
+    await expect(ensureTelemetryMigrated()).resolves.toBeUndefined()
+    expect(migrate).toHaveBeenCalledTimes(1)
+    expect(migrate).toHaveBeenCalledWith({ asked: true, scopeAsked: false })
+
+    // 第二次重试成功，第三次命中同一 bridge 幂等不再重复触发 migrate，且始终返回 undefined
+    await expect(ensureTelemetryMigrated()).resolves.toBeUndefined()
+    await expect(ensureTelemetryMigrated()).resolves.toBeUndefined()
+    expect(migrate).toHaveBeenCalledTimes(2)
   })
 })
