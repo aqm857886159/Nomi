@@ -4,6 +4,7 @@ import { buildMetadata } from '../metadata.mjs'
 import { renderModelPriceCard } from '../prices.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
 import { DESCRIPTION_LENGTH, descriptionLength } from '../seo-limits.mjs'
+import { formatBenchmarkMetric, getBenchmark } from './benchmarks.mjs'
 import { copyFor, localized, renderBreadcrumbs, renderCopyButton, renderDownloadBand, renderLibraryHero, renderNodeCard, renderPromptText } from './common.mjs'
 import { renderModelComparePage } from './compare-page.mjs'
 import { libraryGroups, libraryPaths, modelEditorial, publicModels } from './data.mjs'
@@ -288,10 +289,17 @@ function renderEvaluationSection(model, editorial, locale, copy) {
   if (!editorial.evaluation?.length) return ''
   const cols = copy.model.evalCols
   const rows = editorial.evaluation.map((item) => {
-    const sourceCell = item.url
-      ? `<a href="${escapeAttr(item.url)}" ${externalAttrs}>${escapeText(item.source)}</a>`
-      : escapeText(item.source)
-    return `<tr><th scope="row">${sourceCell}</th><td>${escapeText(item.date)}</td><td>${escapeText(item.metric)}</td><td>${escapeText(item.summary)}</td></tr>`
+    if (item.benchmark) {
+      const bench = getBenchmark(item.benchmark)
+      const variantSuffix = item.variant
+        ? (locale === 'zh-CN' ? `（${escapeText(item.variant)}）` : ` (${escapeText(item.variant)})`)
+        : ''
+      const sourceCell = `<a href="${escapeAttr(bench.url)}" ${externalAttrs}>${escapeText(bench.name)}</a>${variantSuffix}`
+      const metricText = formatBenchmarkMetric(item, locale)
+      return `<tr><th scope="row">${sourceCell}</th><td>${escapeText(item.date)}</td><td>${escapeText(metricText)}</td><td>${escapeText(item.summary)}</td></tr>`
+    }
+    const sourceCell = `<a href="${escapeAttr(item.url)}" ${externalAttrs}>${escapeText(item.source)}</a>`
+    return `<tr><th scope="row">${sourceCell}</th><td>${escapeText(item.date)}</td><td>${escapeText(item.claim)}</td><td>${escapeText(item.summary)}</td></tr>`
   }).join('')
   return `<h2 id="evaluation">${escapeText(copy.model.evalTitle)}</h2>
 ${capabilitySummaryStrip(model, locale, copy)}

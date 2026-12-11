@@ -40,6 +40,8 @@ test('scaffoldModelFiles generates valid bilingual editorial dossiers passing ch
       assert.equal(parsed.model, res.canonicalId)
       assert.ok(descriptionInRange(parsed.description), `description length out of range for ${item.fileName}`)
       assert.ok(Array.isArray(parsed.evaluation) && parsed.evaluation.length >= 1)
+      assert.equal(parsed.evaluation[0].metric, undefined)
+      assert.ok(typeof parsed.evaluation[0].claim === 'string' && parsed.evaluation[0].claim.length > 0)
       assert.ok(Array.isArray(parsed.cases) && parsed.cases.length >= 1)
       assert.ok(Array.isArray(parsed.faqs) && parsed.faqs.length >= 2)
       assert.ok(Array.isArray(parsed.relatedModels) && !parsed.relatedModels.includes('seedance-2-5'))

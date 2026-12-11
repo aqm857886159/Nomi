@@ -20,6 +20,7 @@ import {
   EDITORIAL_LOCALES,
   SECTION_HEADINGS,
   frontProblems,
+  frontTextProblems,
   hasLevelOneHeading,
   loadFront,
   parseEditorialFileName,
@@ -56,6 +57,7 @@ export function findEditorialProblems({ files, data, pagePaths = null, today = n
       problems.push(`${name}: 文件开头没有 --- 包起来的前言`)
       continue
     }
+    for (const issue of frontTextProblems(parts.frontText)) problems.push(`${name}: ${issue}`)
     let front
     try {
       front = loadFront(parts.frontText)

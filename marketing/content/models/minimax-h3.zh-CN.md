@@ -3,10 +3,10 @@ model: minimax h3
 name: MiniMax H3
 maker: MiniMax
 released: "2026-07-31"
-checkedAt: "2026-12-10"
+checkedAt: "2026-12-12"
 headline: MiniMax 的多模态视频模型，图文声像都能当参考，原生立体声，最高 2K，也叫 Hailuo 3。
-description: MiniMax H3 在 Nomi 中的能力与实战指南：768P 到 2K 上下文内重生成、AA-Video v2.1 评测（~1,163 Elo）、结构化剧本音画分轨写法与 12 参考上限。
-verdict: 通过「上下文内重生成」实现真正清晰的 2K 招牌与文字纹理（而非传统超分涂抹），AA-Video-T2V v2.1 约 1,163 Elo，支持 9 图 + 3 视频 + 3 音频（共 12 份）多模态参考。
+description: "MiniMax H3 在 Nomi 中的能力与实战指南：768P 到 2K 上下文内重生成、AA-Video-T2V v2.1 #4（1,162 Elo）、结构化剧本音画分轨与 12 参考上限。"
+verdict: "通过「上下文内重生成」实现真正清晰的 2K 招牌与文字纹理（而非传统超分涂抹），AA-Video-T2V v2.1 排名 #4（1,162 ± 11 Elo），支持 9 图 + 3 视频 + 3 音频（共 12 份）多模态参考。"
 bestFor:
   - 画面里需要清晰店招、产品包装文字与片头标题的商业短片与 2K 成片交付
   - 按结构化剧本写法严格区分 <d>[Language] 对白</d>、overall_soundscape 环境音与背景配乐
@@ -16,16 +16,42 @@ notFor:
   - Nomi 中原生音频开关仅在 minimax-h3（APIMart 通道）可用；minimax-h3-max 在 Nomi 目录中默认无原生音频
   - 首尾帧模式与多模态参考不可同次混用；不把对白写进 <d>...</d> 标签容易导致人物把音效词念出口
 evaluation:
-  - source: Artificial Analysis AA-Video-T2V v2.1
-    url: https://artificialanalysis.ai/video/leaderboard/text-to-video
-    date: "2026-12-10"
-    metric: "~1,163 Elo（768p 规格）"
-    summary: 在 2026 年 12 月 AA-Video-T2V v2.1 榜单保持高分表现；早期子榜单快照曾记录带声 T2V 约 1,237 Elo。
-  - source: MiniMax / Hugging Face 官方发布评测
-    url: https://huggingface.co/MiniMaxAI/MiniMax-H3
-    date: "2026-08-03"
-    metric: "发布盲测引述：编辑 #1 / T2V #2 / I2V #3"
-    summary: 官方开源 H3-Base 基础权重并同步公布盲测表现，在视频编辑与文字保留方面尤为突出。
+  - benchmark: aa-video-t2v
+    date: "2026-12-12"
+    rank: 4
+    rankRange: [3, 6]
+    elo: 1162
+    ci: 11
+    votes: 10220
+    variant: 768p
+    summary: 在 2026 年 12 月 AA-Video-T2V v2.1 榜位列第 4（10,220 样本），文生指令遵循与招牌文字清晰度突出。
+  - benchmark: aa-video-i2v
+    date: "2026-12-12"
+    rank: 7
+    rankRange: [4, 9]
+    elo: 1135
+    ci: 12
+    votes: 8332
+    variant: 768p
+    summary: 在 AA 图生视频榜位列第 7，首帧驱动与参考迁移表现稳健。
+  - benchmark: aa-video-editing
+    date: "2026-12-12"
+    rank: 6
+    rankRange: [5, 6]
+    elo: 1149
+    ci: 9
+    votes: 11495
+    variant: 768p
+    summary: 在 AA 视频编辑榜位列第 6（11,495 样本），依托统一多模态理解处理局部修改与重绘。
+  - benchmark: higgsfield-video
+    date: "2026-12-12"
+    rank: 8
+    elo: 810.5
+    ciLow: 804.4
+    ciHigh: 816.7
+    winRate: 31.45
+    votes: 47624
+    summary: 在 Higgsfield 视频盲测榜位列第 8，明显落后于其在 AA 文生/编辑榜的表现，建议结合 2K 重生成实测。
 cases:
   - title: 带清晰店招与日语/英语分轨对白的深夜拉面店
     scenario: 使用 MiniMax 官方结构化格式隔离对白、环境拟音与背景音乐，防止角色误读音效词
@@ -72,6 +98,12 @@ sources:
     url: https://docs.kie.ai/market/minimax-h3/text-to-video
   - title: Artificial Analysis Video Text-to-Video 排行榜
     url: https://artificialanalysis.ai/video/leaderboard/text-to-video
+  - title: Artificial Analysis Video Image-to-Video 排行榜
+    url: https://artificialanalysis.ai/video/leaderboard/image-to-video
+  - title: Artificial Analysis Video Editing 排行榜
+    url: https://artificialanalysis.ai/video/leaderboard/video-editing
+  - title: Higgsfield Video Arena 排行榜
+    url: https://higgsfield.ai/arena/video
 ---
 
 ## 新在哪

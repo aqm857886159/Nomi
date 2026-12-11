@@ -3,10 +3,10 @@ model: wan 3.0
 name: Wan 3.0
 maker: 阿里巴巴通义万相
 released: "2026-08"
-checkedAt: "2026-12-10"
+checkedAt: "2026-12-12"
 headline: 阿里通义万相 3.0，原生 30 秒时长，最多 20 个素材参考生成，支持文档和网页解析，自带音效。
-description: Wan 3.0 在 Nomi 中的能力与实战指南：AA-Video-T2V v2.1 榜首梯队（1,171–1,173 Elo）、2–30 秒音画同步、20 份全能参考与高速档搭配技巧。
-verdict: 2026 年 12 月 AA-Video-T2V v2.1 并列榜首梯队（~1,171–1,173 Elo），提供 2–30 秒原生音画同步与 20 份多模态参考；最高 1080P/30fps，可通过 Wan 3.0 Prime 提速试样。
+description: "Wan 3.0 在 Nomi 中的能力与实战指南：AA-Video-Editing #1（1,217 Elo）、T2V #3（1,171 Elo）、2–30 秒音画同步与 20 份全能参考。"
+verdict: "2026 年 12 月 AA-Video-Editing v2.1 榜首（#1 · 1,217 ± 9 Elo）且 AA-Video-T2V v2.1 排名 #3（1,171 ± 11 Elo），提供 2–30 秒原生音画同步与 20 份多模态参考；最高 1080P/30fps，可通过 Wan 3.0 Prime 提速试样。"
 bestFor:
   - 需要稳健音画同步、多镜头叙事与高性价比 API 调度的 2–30 秒商业短片
   - 结合最多 10 张图 + 5 段视频 + 5 段音频的全能参考人物与产品一致性短片
@@ -16,11 +16,38 @@ notFor:
   - 为闭源商用 API，无 Apache 2.0 开源本地权重；标准 1080P 渲染排队明显慢于 720P
   - 首尾帧（first_frame / last_frame）与全能参考模式（10 图 + 5 视频 + 5 音频）互斥；不要要求模型在画面中直接渲染长段小字
 evaluation:
-  - source: Artificial Analysis AA-Video-T2V v2.1
-    url: https://artificialanalysis.ai/video/leaderboard/text-to-video
-    date: "2026-12-10"
-    metric: "#1 / #2 overall · ~1,171–1,173 Elo"
-    summary: 在 2026 年 12 月 AA 带声文生视频榜稳居前二，兼具高动态遵循度与友好调度效率。
+  - benchmark: aa-video-t2v
+    date: "2026-12-12"
+    rank: 3
+    rankRange: [1, 4]
+    elo: 1171
+    ci: 11
+    votes: 10123
+    summary: 在 2026 年 12 月 AA 文生视频榜位列第 3（区间 1–4，10,123 样本），兼具高动态遵循度与友好调度效率。
+  - benchmark: aa-video-editing
+    date: "2026-12-12"
+    rank: 1
+    elo: 1217
+    ci: 9
+    votes: 11793
+    summary: 在 AA 视频编辑榜位居第一（11,793 样本），领先第二名 39 Elo，局部修改与参考编辑能力突出。
+  - benchmark: aa-video-i2v
+    date: "2026-12-12"
+    rank: 16
+    rankRange: [12, 17]
+    elo: 1110
+    ci: 12
+    votes: 8509
+    summary: 图生视频榜位列第 16（8,509 样本），强项集中在文生视频与视频编辑。
+  - benchmark: higgsfield-video
+    date: "2026-12-12"
+    rank: 5
+    elo: 965.3
+    ciLow: 960.1
+    ciHigh: 969.5
+    winRate: 50.0
+    votes: 47795
+    summary: 在 Higgsfield 视频盲测榜位列第 5（50.00% 胜率，47,795 票）。
 cases:
   - title: 黄金时段码头英文口播一镜到底
     scenario: 精准对齐美式英语人物口播表情与海风环境底噪，保持无多余配乐干扰
@@ -45,7 +72,7 @@ faqs:
   - q: Wan 3.0 高速档（wan-3-0-prime）有什么作用？
     a: 它拥有完全相同的 2–30 秒时长、1080P 清晰度与 10+5+5 参考能力，通过加速队列大幅缩短 1080P 成片的排队耗时。
   - q: Wan 3.0 和新出的 HappyWan 怎么选？
-    a: Wan 3.0 在 AA-Video-T2V v2.1 排名榜首梯队（2–30 秒，3 家渠道可选）；如果单镜需要 30–45 秒或超过 20 份参考（最高 70 份），可以切到同门新旗舰 HappyWan。
+    a: "Wan 3.0 在 AA-Video-Editing v2.1 位居榜首（#1）且在 AA-Video-T2V v2.1 排名 #3（2–30 秒，3 家渠道可选）；如果单镜需要 30–45 秒或超过 20 份参考（最高 70 份），可以切到同门新旗舰 HappyWan。"
 relatedModels:
   - happywan
   - seedance-2-5
@@ -62,6 +89,12 @@ sources:
     url: https://docs.apimart.ai/cn/api-reference/videos/wan3.0-video/generation
   - title: Artificial Analysis Video Text-to-Video 排行榜
     url: https://artificialanalysis.ai/video/leaderboard/text-to-video
+  - title: Artificial Analysis Video Editing 排行榜
+    url: https://artificialanalysis.ai/video/leaderboard/video-editing
+  - title: Artificial Analysis Video Image-to-Video 排行榜
+    url: https://artificialanalysis.ai/video/leaderboard/image-to-video
+  - title: Higgsfield Video Arena 排行榜
+    url: https://higgsfield.ai/arena/video
 ---
 
 ## 新在哪

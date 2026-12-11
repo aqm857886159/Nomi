@@ -3,7 +3,7 @@ model: nano banana 3 ext
 name: Nano Banana 3 Ext
 maker: 谷歌 DeepMind（APIMart Ext 通道）
 released: "2026-12-08"
-checkedAt: "2026-12-10"
+checkedAt: "2026-12-12"
 headline: Nano Banana 3 的 APIMart Ext 扩展通道，支持 1K–8K 四档清晰度、14 张参考图与按分辨率档结算。
 description: Nomi 中 Nano Banana 3 Ext 通道详解：与官方通道的参数差异、1K–8K 出图能力、14 张参考图实测与可直接复制的品牌改图提示词。
 verdict: 与 Nano Banana 3 同源画质，改走 APIMart Ext 扩展通道（aspect_ratio 参数、按分辨率档结算），适合偏好清晰度分档预估的 1K–8K 生图与改图任务。
@@ -16,11 +16,34 @@ notFor:
   - Nomi 已开放 Ext 的比例、1K–8K、14 张参考图、独立批量放大（upscale，2K/4K/8K）、背景/PNG/JPEG 格式、思考深度、改图参考精度与联网/图像检索；暂未接入 svg_layering 矢量分层，且官方 Ext 不支持批次 n (>1) 与 mask_url
   - 不适用于视频或动态 GIF 生成
 evaluation:
-  - source: Artificial Analysis AA-Image-T2I v2.1（同代基座 Nano Banana 3）
-    url: https://artificialanalysis.ai/image/leaderboard/text-to-image
-    date: "2026-12-10"
-    metric: "#4 overall · 1,212 ± 14 Elo"
-    summary: 基座模型在 2026 年 12 月榜单排名第 4；APIMart Ext 通道暂无单独拆榜，画质与官方同代。
+  - benchmark: aa-image-t2i
+    date: "2026-12-12"
+    rank: 5
+    rankRange: [3, 7]
+    elo: 1212
+    ci: 14
+    votes: 5094
+    variant: 同源基座 Nano Banana 3
+    summary: 基座模型在 2026 年 12 月榜单排名第 5；APIMart Ext 通道暂无单独拆榜，画质与官方同代。
+  - benchmark: aa-image-editing
+    date: "2026-12-12"
+    rank: 5
+    rankRange: [5, 8]
+    elo: 1189
+    ci: 14
+    votes: 4955
+    variant: 同源基座 Nano Banana 3
+    summary: 同源基座在 AA 图像编辑榜位列第 5，适合多参考图品牌改图。
+  - benchmark: higgsfield-image
+    date: "2026-12-12"
+    rank: 2
+    elo: 1052.2
+    ciLow: 1034.7
+    ciHigh: 1068.8
+    winRate: 57.37
+    votes: 2333
+    variant: 同源基座 Nano Banana 3
+    summary: 同源基座在 Higgsfield 图片盲测榜位列第 2（胜率 57.37%）。
 cases:
   - title: 14 图多角度商品一致性改图
     scenario: 基于产品三视图参考生成统一的电商白底与生活方式场景图
@@ -45,9 +68,13 @@ sources:
   - title: Nano Banana 3 接口文档（APIMart，同时说明官方通道与 Ext 通道）
     url: https://docs.apimart.ai/en/api-reference/images/gemini-nano-banana-3/generation.md
   - title: Nano Banana 3 官方发布博客（Google，2026-12-08）
-    url: https://blog.google/technology/ai/nano-banana-3-precise-creative-control-images/
+    url: https://blog.google/innovation-and-ai/models-and-research/gemini-models/nano-banana-3/
   - title: Artificial Analysis Text-to-Image 排行榜
     url: https://artificialanalysis.ai/image/leaderboard/text-to-image
+  - title: Artificial Analysis Image Editing 排行榜
+    url: https://artificialanalysis.ai/image/leaderboard/editing
+  - title: Higgsfield Image Arena 排行榜
+    url: https://higgsfield.ai/arena/image
 ---
 
 ## 新在哪

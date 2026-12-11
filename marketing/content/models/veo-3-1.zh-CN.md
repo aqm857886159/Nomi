@@ -3,7 +3,7 @@ model: veo 3.1
 name: Veo 3.1
 maker: 谷歌 DeepMind
 released: "2025-10-15"
-checkedAt: "2026-12-10"
+checkedAt: "2026-12-12"
 headline: 谷歌 DeepMind 的视频模型，生成时自带同步音效和对白，能用参考图和场景续接把片段接到一分钟以上。
 description: Veo 3.1 在 Nomi 中的能力与实战指南：Ingredients 3 图参考、原生 9:16 竖屏、48kHz 立体声、AA-Video v2.1 评测与谷歌五段提示词公式。
 verdict: 主打写实皮肤质感、自然日光物理与原生 9:16 竖屏 Ingredients to Video（3 图参考），适合与 Nano Banana 系列出图衔接制作 4–8 秒高拟真广告与短片镜头。
@@ -16,11 +16,21 @@ notFor:
   - 最多 3 张参考图，不支持参考视频或参考音频文件
   - 单条 8 秒提示词只能安排一个主体动作和一种运镜，动作堆叠容易引发画面融合错乱
 evaluation:
-  - source: Artificial Analysis AA-Video-T2V v2.1
-    url: https://artificialanalysis.ai/video/leaderboard/text-to-video
-    date: "2026-12-10"
-    metric: "964 Elo（95% CI ~952–976）"
+  - benchmark: aa-video-t2v
+    date: "2026-12-12"
+    rank: 31
+    rankRange: [30, 32]
+    elo: 963
+    ci: 12
+    votes: 7322
     summary: 在 30 秒新生代长视频榜上分数低于 Wan 3.0 与 Seedance 2.5，但在 4–8 秒写实光影、原生 9:16 与 48kHz 音频上依然表现突出。
+  - benchmark: aa-video-i2v
+    date: "2026-12-12"
+    rank: 32
+    elo: 950
+    ci: 13
+    votes: 6662
+    summary: 图生视频榜位列第 32（6,662 样本），更适合配合 Ingredients 3 图参考做短镜写实广告。
 cases:
   - title: 五段公式赛博夜景跟拍
     scenario: 遵循谷歌「运镜 + 主体 + 动作 + 场景 + 风格音景」五段结构，保证霓虹湿滑地面反射真实
@@ -66,6 +76,8 @@ sources:
     url: https://docs.kie.ai/veo3-api/generate-veo-3-video
   - title: Artificial Analysis Video Text-to-Video 排行榜
     url: https://artificialanalysis.ai/video/leaderboard/text-to-video
+  - title: Artificial Analysis Video Image-to-Video 排行榜
+    url: https://artificialanalysis.ai/video/leaderboard/image-to-video
 ---
 
 ## 新在哪

@@ -145,12 +145,12 @@ export function buildModelDraft({ model, locale, peers, today }) {
         ],
     evaluation: [
       {
-        source: isZh ? '[TODO：填写官方评测或公开榜单名称]' : '[TODO: verified benchmark or official technical report]',
+        source: isZh ? '[TODO：填写官方技术报告或厂商评测出处]' : '[TODO: verified official technical report]',
         date: today,
-        metric: isZh ? '待补核实指标（切勿编造分数）' : 'Pending verified metric (never invent scores)',
+        claim: isZh ? '待补官方原文指标（榜单评测请改用 benchmark + rank/elo/ci/votes）' : 'Pending verified official claim (use benchmark + rank/elo/ci/votes for leaderboards)',
         summary: isZh
-          ? `当前已从代码档案核对 Nomi 渠道暴露参数：${facts.summary}；公开盲测排名待补原始出处链接与日期。`
-          : `Nomi channel capabilities verified from schema (${facts.summary}); public leaderboard or study citation pending official verification.`,
+          ? `当前已从代码档案核对 Nomi 渠道暴露参数：${facts.summary}；公开榜单请改用 benchmarks.mjs 里的 benchmark id 与精确数字字段。`
+          : `Nomi channel capabilities verified from schema (${facts.summary}); for public leaderboards use a registered benchmark id from benchmarks.mjs with exact numeric fields.`,
         url: vendorMeta.url,
       },
     ],

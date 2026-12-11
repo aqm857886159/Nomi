@@ -3,7 +3,7 @@ model: nano banana 2
 name: Nano Banana 2
 maker: 谷歌 DeepMind
 released: "2026-02-26"
-checkedAt: "2026-12-10"
+checkedAt: "2026-12-12"
 headline: 谷歌图像模型，Pro 级生成改图效果，Flash 级速度，一次最多带 14 张参考图。
 description: Nano Banana 2 在 Nomi 中的能力与实战指南：4 家高可用供应商、71 种极端画幅与像素尺寸、14 张参考图、AA-Image v2.1 评测与升级对比。
 verdict: 经实战检验的高速性价比图像主力，覆盖 4 家 Nomi 供应商（Kie.ai、APIMart、fal.ai、Runway Dev）、71 种画幅尺寸和 14 张参考图；如需 8K 放大请直接升级 Nano Banana 3。
@@ -16,11 +16,24 @@ notFor:
   - 信息图与数据可视化里的数字与标签仍需人工核对事实
   - 画面角落极小人脸或冷僻书法字形偶有模糊或拼写偏差
 evaluation:
-  - source: Artificial Analysis AA-Image-T2I v2.1
-    url: https://artificialanalysis.ai/image-generation/models/nano-banana-2
-    date: "2026-12-10"
-    metric: "~1,145 Elo（v2.1 基准尺度）；Nano Banana 2.1 达 ~1,212 Elo"
-    summary: 在 v2.1 现行基准尺度上表现稳健（2026 年初旧尺度发布快照曾报 ~1,280 T2I Elo，跨版本不可直接混比）；2.1 档进一步拉齐至新一代前排水平。
+  - benchmark: aa-image-t2i
+    date: "2026-12-12"
+    rank: 16
+    rankRange: [15, 17]
+    elo: 1145
+    ci: 10
+    votes: 17309
+    variant: Gemini 3.1 Flash Image
+    summary: "在 AA-Image-T2I v2.1 现行基准尺度上位列第 16（17,309 样本）；同系升级档 Nano Banana 2.1 为 #11（1,171 ± 11 Elo），Nano Banana 3 为 #5（1,212 ± 14 Elo）。"
+  - benchmark: aa-image-editing
+    date: "2026-12-12"
+    rank: 21
+    rankRange: [18, 25]
+    elo: 1127
+    ci: 11
+    votes: 18001
+    variant: Gemini 3.1 Flash Image
+    summary: 在 AA 图像编辑榜位列第 21（18,001 样本），依托 4 家渠道备份仍适合日常高频改图。
 cases:
   - title: 21:9 左侧负空间电商头图
     scenario: 左侧保留干净纯色区域叠加网页标题，右侧放高质感摄影棚商品
@@ -41,7 +54,7 @@ faqs:
   - q: Nano Banana 3 已经发布，什么时候还应该用 Nano Banana 2？
     a: Nano Banana 2 在 Nomi 接入了 Kie.ai、APIMart、fal.ai 和 Runway Dev 四家供应商，提供 71 种画幅与固定像素尺寸，日常 1K–4K 响应快且多渠道备份极其稳健。
   - q: Nomi 里的 nano-banana-2、nano-banana-2-lite 和 nano-banana-2-1 有什么不同？
-    a: nano-banana-2 是四渠道旗舰档（14 张参考、71 种画幅）；nano-banana-2-lite 是 Kie.ai 的性价比档（10 张参考）；nano-banana-2-1 则是 APIMart 的 2.1 升级检查点（AA v2.1 约 1,212 Elo）。
+    a: "nano-banana-2 是四渠道旗舰档（14 张参考、71 种画幅，AA-Image-T2I v2.1 #16 · 1,145 ± 10 Elo）；nano-banana-2-lite 是 Kie.ai 的性价比档（10 张参考）；nano-banana-2-1 则是 APIMart 的 2.1 升级检查点（AA-Image-T2I v2.1 #11 · 1,171 ± 11 Elo）。"
   - q: Nano Banana 2 最多支持几张参考图？
     a: Nomi 中标准版 nano-banana-2 与 nano-banana-2-1 均支持最多 14 张参考图（nano-banana-2-lite 为 10 张）。
   - q: 需要 8K 放大或更严格的品牌色控时该换哪个模型？
@@ -60,8 +73,10 @@ sources:
     url: https://workspaceupdates.googleblog.com/2026/02/introducing-nano-banana-2-in-gemini-app.html
   - title: Nano Banana 2 接口文档（Kie.ai）
     url: https://docs.kie.ai/market/google/nanobanana2.md
-  - title: Artificial Analysis Nano Banana 2 评测页
-    url: https://artificialanalysis.ai/image-generation/models/nano-banana-2
+  - title: Artificial Analysis Text-to-Image 排行榜
+    url: https://artificialanalysis.ai/image/leaderboard/text-to-image
+  - title: Artificial Analysis Image Editing 排行榜
+    url: https://artificialanalysis.ai/image/leaderboard/editing
 ---
 
 ## 新在哪

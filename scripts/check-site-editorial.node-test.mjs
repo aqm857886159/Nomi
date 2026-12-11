@@ -148,7 +148,12 @@ test('optional structured SEO fields validate verdict, bestFor, notFor, evaluati
         verdict: '直接结论：适合需要原生音画同步的短片。',
         bestFor: ['多镜头叙事'],
         notFor: ['超长口播'],
-        evaluation: [{ source: 'Artificial Analysis AA-Video v2.1', url: 'https://artificialanalysis.ai/video/leaderboard/text-to-video', date: '2026-09-28', metric: '1,151 Elo', summary: '公开评测表现稳定。' }],
+        evaluation: [
+          { benchmark: 'aa-video-t2v', date: '2026-09-28', rank: 6, rankRange: [5, 12], elo: 1150, ci: 11, votes: 10101, summary: '公开评测表现稳定。' },
+          { benchmark: 'higgsfield-video', date: '2026-09-28', rank: 1, elo: 1202.6, ciLow: 1196.7, ciHigh: 1208.0, winRate: 67.97, votes: 43858, summary: '盲测排名第一。' },
+          { benchmark: 'aa-video-i2v', date: '2026-09-28', status: 'unlisted', summary: '尚未收录。' },
+          { source: 'Alpha 官方技术报告', url: 'https://alpha.example/report', date: '2026-09-28', claim: '官方测试延迟降低 30%', summary: '厂商自测报告。' },
+        ],
         cases: [{ title: '案例 1', scenario: '产品展示', settings: '16:9 · 1080p', prompt: 'Clean studio shot of a watch.' }],
         faqs: [{ q: '最长多久？', a: '30 秒。' }],
         relatedModels: ['retired'],
@@ -159,7 +164,12 @@ test('optional structured SEO fields validate verdict, bestFor, notFor, evaluati
         verdict: 'Direct takeaway for native audio-video short scenes.',
         bestFor: ['Multi-shot cuts'],
         notFor: ['Long talking heads'],
-        evaluation: [{ source: 'Artificial Analysis AA-Video v2.1', url: 'https://artificialanalysis.ai/video/leaderboard/text-to-video', date: '2026-09-28', metric: '1,151 Elo', summary: 'Strong public leaderboard score.' }],
+        evaluation: [
+          { benchmark: 'aa-video-t2v', date: '2026-09-28', rank: 6, rankRange: [5, 12], elo: 1150, ci: 11, votes: 10101, summary: 'Strong public leaderboard score.' },
+          { benchmark: 'higgsfield-video', date: '2026-09-28', rank: 1, elo: 1202.6, ciLow: 1196.7, ciHigh: 1208.0, winRate: 67.97, votes: 43858, summary: 'Top blind rank.' },
+          { benchmark: 'aa-video-i2v', date: '2026-09-28', status: 'unlisted', summary: 'Not listed yet.' },
+          { source: 'Alpha Technical Report', url: 'https://alpha.example/report', date: '2026-09-28', claim: '30% lower inference latency', summary: 'Vendor report.' },
+        ],
         cases: [{ title: 'Case 1', scenario: 'Product reveal', settings: '16:9 · 1080p', prompt: 'Clean studio shot of a watch.' }],
         faqs: [{ q: 'How long?', a: 'Up to 30 seconds.' }],
         relatedModels: ['retired'],
@@ -176,7 +186,59 @@ test('optional structured SEO fields validate verdict, bestFor, notFor, evaluati
   unknownRel.set('alpha.en.md', intro('en', { front: { relatedModels: ['does-not-exist'] } }))
   only(unknownRel, /不在模型目录里/)
 
-  const badEval = goodFiles()
-  badEval.set('alpha.en.md', intro('en', { front: { evaluation: [{ source: 'Reddit', url: 'https://reddit.com/r/ai', date: '2026-09-28', metric: '#1', summary: 'nope' }] } }))
-  only(badEval, /不是官方\/公开评测站点/)
+  // 旧写法（自由文字 metric + 榜单首页地址 + 波浪号区间）必须在结构上被拦截
+  const legacyMetric = goodFiles()
+  legacyMetric.set('alpha.en.md', intro('en', {
+    front: { evaluation: [{ source: 'Higgsfield Video Arena', url: 'https://higgsfield.ai', date: '2026-09-28', metric: '#1 overall · ~1,173–1,199 Elo', summary: 'old' }] },
+  }))
+  only(legacyMetric, /已废除自由文字 metric/)
+  only(legacyMetric, /指向榜单站点/)
+
+  const badBenchmarkId = goodFiles()
+  badBenchmarkId.set('alpha.en.md', intro('en', {
+    front: { evaluation: [{ benchmark: 'unknown-board', date: '2026-09-28', rank: 1, elo: 1200, ci: 10, votes: 1000, summary: 'x' }] },
+  }))
+  only(badBenchmarkId, /不是已登记的榜单 id/)
+
+  const benchmarkWithManualUrlOrMetric = goodFiles()
+  benchmarkWithManualUrlOrMetric.set('alpha.en.md', intro('en', {
+    front: { evaluation: [{ benchmark: 'higgsfield-video', url: 'https://higgsfield.ai', metric: '~1,173 Elo', date: '2026-09-28', rank: 1, elo: 1202.6, ciLow: 1196.7, ciHigh: 1208.0, votes: 43858, summary: 'x' }] },
+  }))
+  only(benchmarkWithManualUrlOrMetric, /不许手写 url/)
+  only(benchmarkWithManualUrlOrMetric, /不许手写 metric/)
+
+  const missingCiAndVotes = goodFiles()
+  missingCiAndVotes.set('alpha.en.md', intro('en', {
+    front: { evaluation: [{ benchmark: 'aa-video-t2v', date: '2026-09-28', rank: 1, elo: 1171, summary: 'x' }] },
+  }))
+  only(missingCiAndVotes, /votes 必须是正整数/)
+  only(missingCiAndVotes, /必须且只能提供一种置信区间形式/)
+
+  const fuzzyOfficialClaim = goodFiles()
+  fuzzyOfficialClaim.set('alpha.en.md', intro('en', {
+    front: { evaluation: [{ source: 'Alpha Report', url: 'https://alpha.example/report', date: '2026-09-28', claim: '~1,173–1,199 Elo', summary: 'x' }] },
+  }))
+  only(fuzzyOfficialClaim, /不许写波浪号或「约」等模糊分数/)
+
+  const badEvalHost = goodFiles()
+  badEvalHost.set('alpha.en.md', intro('en', {
+    front: { evaluation: [{ source: 'Reddit', url: 'https://reddit.com/r/ai', date: '2026-09-28', claim: '#1', summary: 'nope' }] },
+  }))
+  only(badEvalHost, /不是官方\/公开评测站点/)
+
+  const badBenchmarkSourceHomepage = goodFiles()
+  badBenchmarkSourceHomepage.set('alpha.en.md', intro('en', {
+    front: { sources: [{ title: 'Higgsfield', url: 'https://higgsfield.ai' }] },
+  }))
+  only(badBenchmarkSourceHomepage, /不是 benchmarks\.mjs 登记的具体榜单页地址/)
+
+  const badAaDeadPath = goodFiles()
+  badAaDeadPath.set('alpha.en.md', intro('en', {
+    front: { sources: [{ title: 'AA', url: 'https://artificialanalysis.ai/leaderboards/videos' }] },
+  }))
+  only(badAaDeadPath, /不是 benchmarks\.mjs 登记的具体榜单页地址/)
+
+  const unquotedHash = goodFiles()
+  unquotedHash.set('alpha.en.md', intro('en', { front: { verdict: 'placeholder' } }).replace(/^verdict: .*$/m, 'verdict: Ranked #1 overall on the leaderboard with strong fidelity.'))
+  only(unquotedHash, /未加引号且含 " #"/)
 })

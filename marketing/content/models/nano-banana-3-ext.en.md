@@ -3,7 +3,7 @@ model: nano banana 3 ext
 name: Nano Banana 3 Ext
 maker: Google DeepMind (APIMart Ext)
 released: "2026-12-08"
-checkedAt: "2026-12-10"
+checkedAt: "2026-12-12"
 headline: APIMart’s Ext route for Nano Banana 3, offering 1K–8K resolutions, 14 aspect ratios, and 14 reference images with tier-based settlement.
 description: "Nano Banana 3 Ext in Nomi: differences from the standard Nano Banana 3 channel, 1K–8K specs, 10MB edit image limit, and copyable prompts."
 verdict: Same generation quality as Nano Banana 3 routed via APIMart Ext (aspect_ratio field and per-resolution-tier settlement), ideal when you prefer predictable resolution-tier execution up to 8K.
@@ -16,11 +16,34 @@ notFor:
   - Nomi wires Ext’s aspect_ratio, 1K–8K tiers, 14 refs, dedicated batch upscale mode (2K/4K/8K), background/output_format, thinking_level, edit-mode media_resolution, and web/image search; svg_layering is not wired yet, and Ext docs do not support n (>1) or mask_url
   - Not suitable for video or looping GIF generation
 evaluation:
-  - source: Artificial Analysis AA-Image-T2I v2.1 (Nano Banana 3 base model)
-    url: https://artificialanalysis.ai/image/leaderboard/text-to-image
-    date: "2026-12-10"
-    metric: "#4 overall · 1,212 ± 14 Elo"
-    summary: "Shares the Nano Banana 3 generation architecture ranked #4 overall in Dec 2026; no separate third-party benchmark exists specifically for the Ext wrapper route."
+  - benchmark: aa-image-t2i
+    date: "2026-12-12"
+    rank: 5
+    rankRange: [3, 7]
+    elo: 1212
+    ci: 14
+    votes: 5094
+    variant: "Shared base: Nano Banana 3"
+    summary: "Shares the Nano Banana 3 generation architecture ranked #5 overall in Dec 2026; no separate third-party benchmark exists specifically for the Ext wrapper route."
+  - benchmark: aa-image-editing
+    date: "2026-12-12"
+    rank: 5
+    rankRange: [5, 8]
+    elo: 1189
+    ci: 14
+    votes: 4955
+    variant: "Shared base: Nano Banana 3"
+    summary: "Shared Nano Banana 3 base ranks #5 on AA Image Editing v2.1."
+  - benchmark: higgsfield-image
+    date: "2026-12-12"
+    rank: 2
+    elo: 1052.2
+    ciLow: 1034.7
+    ciHigh: 1068.8
+    winRate: 57.37
+    votes: 2333
+    variant: "Shared base: Nano Banana 3"
+    summary: "Shared Nano Banana 3 base ranks #2 on Higgsfield Image Arena (57.37% win rate)."
 cases:
   - title: 14-Reference Product Consistency Edit
     scenario: Place an existing product consistently on a sunlit countertop across multiple angles
@@ -42,12 +65,16 @@ relatedModels:
   - gpt-image-2-6-flare
   - nano-banana-2
 sources:
-  - title: Nano Banana 3 & Ext API Reference (APIMart, checked 2026-12-10)
+  - title: Nano Banana 3 & Ext API Reference (APIMart, checked 2026-12-12)
     url: https://docs.apimart.ai/en/api-reference/images/gemini-nano-banana-3/generation.md
   - title: Google Official Nano Banana 3 Announcement (2026-12-08)
-    url: https://blog.google/technology/ai/nano-banana-3-precise-creative-control-images/
+    url: https://blog.google/innovation-and-ai/models-and-research/gemini-models/nano-banana-3/
   - title: Artificial Analysis Text-to-Image Leaderboard
     url: https://artificialanalysis.ai/image/leaderboard/text-to-image
+  - title: Artificial Analysis Image Editing Leaderboard
+    url: https://artificialanalysis.ai/image/leaderboard/editing
+  - title: Higgsfield Image Arena Leaderboard
+    url: https://higgsfield.ai/arena/image
 ---
 
 ## What’s new
