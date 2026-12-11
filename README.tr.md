@@ -1,26 +1,28 @@
 <p align="center">
   <a href="https://nomiaqm.com/en/">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="marketing/assets/promo-0.22/cover-en-dark.jpg" />
-      <img src="marketing/assets/promo-0.22/cover-en-light.jpg" alt="Nomi — Profesyonel düzeyde yapay zekâ video stüdyosu. Modeller kendi gerçek fiyatıyla." width="100%" />
-    </picture>
+    <img src="docs/assets/readme/en/hero.webp" alt="Nomi: Aboneliksiz, profesyonel düzeyde yapay zekâ video tuvali. Altı üretilmiş çekimle Nomi tuvali." width="100%" />
   </a>
 </p>
 
-<h1 align="center">Nomi — açık kaynaklı, yerel öncelikli yapay zekâ video stüdyosu</h1>
+<h1 align="center">Nomi — Profesyonel düzeyde yapay zekâ video tuvali. Abonelik yok.</h1>
 
 <p align="center">
-  Ajanına ne üretmek istediğini söyle. Çekimleri planlar, ana kareleri ve videoları oluşturur ve bunları zaman çizelgene yerleştirir —<br />
-  <em>senin</em> bağladığın modellerle, <em>sağlayıcının</em> uyguladığı fiyattan.
+  Kendi aktarıcınızı, API anahtarınızı veya yerel ComfyUI'nızı bağlayın. Senaryodan son kurguya tek yerde ilerleyin ve yalnızca seçtiğiniz model kanalına ödeme yapın.<br />
+  Açık kaynaklı (AGPL-3.0-only), yerel öncelikli, macOS ve Windows için.
 </p>
 
 <p align="center">
   <a href="#i̇ndir"><b>İndir</b></a> ·
+  <a href="#neler-yapabilirsiniz">v0.25.0 Yenilikleri</a> ·
+  <a href="#mcp-ve-geliştirici-hızlı-başlangıcı">MCP &amp; CLI</a> ·
   <a href="https://nomiaqm.com/en/">Web Sitesi</a> ·
-  <a href="https://atomgit.com/aqm857886159/Nomi">AtomGit yansısı</a> ·
-  <a href="#filmi-izle">90 saniyelik filmi izle</a> ·
+  <a href="https://nomiaqm.com/en/features">Özellikler</a> ·
+  <a href="https://nomiaqm.com/en/models">Modeller</a> ·
+  <a href="https://nomiaqm.com/en/pricing">Fiyatlandırma</a> ·
   <a href="https://nomiaqm.com/en/quickstart">Hızlı başlangıç</a> ·
-  <a href="docs/integrate-with-your-agent-en.md">Yapay zekânın bağlamasını sağla</a> ·
+  <a href="https://nomiaqm.com/en/docs">Belgeler</a> ·
+  <a href="https://github.com/aqm857886159/Nomi/releases">Sürüm Notları</a> ·
+  <a href="https://atomgit.com/aqm857886159/Nomi">AtomGit yansısı</a> ·
   <a href="#topluluk">Topluluk</a>
   <br />
   <a href="README.md">English</a> ·
@@ -35,25 +37,84 @@
 
 <p align="center">
   <a href="https://github.com/aqm857886159/Nomi/releases/latest"><img src="https://img.shields.io/github/v/release/aqm857886159/Nomi?label=release&color=1a1816" alt="Son sürüm" /></a>
+  <a href="docs/release-notes/v0.25.0.md"><img src="https://img.shields.io/badge/highlight-v0.25.0-1a1816" alt="v0.25.0 öne çıkanlar" /></a>
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows-1a1816" alt="Platform" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--only-1a1816" alt="Lisans" /></a>
 </p>
 
+<p align="center">
+  <a href="https://nomiaqm.com/en/?film=1#film"><b>▶ 90 saniyelik tam filmi izle (01:30 · sesli)</b></a> ·
+  <a href="https://nomiaqm.com/assets/video/nomi-promo-en.mp4">Doğrudan MP4</a> ·
+  <a href="https://nomiaqm.com/?film=1#film">Çince sürüm (中文版)</a> (<a href="https://nomiaqm.com/assets/video/nomi-promo-zh.mp4">MP4</a>)
+</p>
+
+<p align="center">
+  <a href="https://nomiaqm.com/en/?film=1#film">
+    <img src="docs/assets/nomi-overview-en.gif" alt="Nomi v0.25.0 animasyonlu genel bakış: model fiyat karşılaştırması, Gönder yanında çekim başına maliyet önizlemesi, tuval iş akışı ve zaman çizelgesi" width="100%" />
+  </a>
+  <br />
+  <sub><b>Bir bakışta v0.25.0</b> — <a href="https://nomiaqm.com/en/?film=1#film">Sesli 90 saniyelik tam filmi</a> izlemek veya <a href="https://nomiaqm.com/assets/video/nomi-promo-en.mp4">doğrudan MP4</a>'ü oynatmak için tıklayın.</sub>
+</p>
+
 ## Bir bakışta
 
-- **Nedir:** Masaüstü yapay zekâ video stüdyosu. Ajanı, hikâyenizi çekimlere böler, ana kareler ve videolar üretir ve bunları düzenleyip MP4 olarak dışa aktarabileceğiniz gerçek bir zaman çizelgesine yerleştirir.
-- **Platformlar:** macOS (Apple Silicon ve Intel) ve Windows.
-- **Fiyat:** Nomi'nin kendisi ücretsizdir. Kendi modellerinizi bağlar ve sağlayıcıya doğrudan kendi fiyatından ödeme yaparsınız; Nomi hesabı, abonelik veya komisyon yoktur.
-- **Modeller:** APIMart, Kie.ai, Volcengine, ModelScope, Dreamina üyeliği, OpenAI uyumlu herhangi bir uç nokta veya yerel ComfyUI üzerinden Seedance, Kling, Wan, Hailuo, Nano Banana, GPT Image ve daha fazlası.
-- **Ajanlar:** Yerleşik MCP sunucusu sayesinde Claude Code, Codex veya Cursor, Nomi'yi yönetebilir.
-- **Yerel öncelikli:** Projeler, istemler ve anahtarlar kendi bilgisayarınızda kalır.
-- **Lisans:** 2026-08-01 tarihinden itibaren AGPL-3.0-only. v0.18.1 sürümüne kadar olan sürümler Apache-2.0 altında yayımlanmıştır ve o lisansı korur.
-- **Son sürüm:** Bkz. [Releases](https://github.com/aqm857886159/Nomi/releases/latest).
-- **Adı hakkında:** Bu Nomi bir yapay zekâ video uygulamasıdır. nomi.ai adresindeki Nomi yapay zekâ sohbet robotu ile ilgisi yoktur.
+- **Nedir:** Profesyonel düzeyde masaüstü yapay zekâ video tuvali. Bir hikâyeyi çekimlere bölün, 3D kamera hareketleri kurgulayın, çekim başına ana kareler ve video üretin, klipleri çok kanallı bir zaman çizelgesine yerleştirip MP4 olarak dışa aktarın.
+- **Fiyat:** Nomi'nin kendisi ücretsizdir — Nomi hesabı yok, abonelik ücreti yok. Kendi API anahtarınızı (BYOK) veya kullandıkça öde hesabınızı (yerleşik APIMart gibi) bağlayın, harcamadan *önce* tahmini maliyeti görün (`spendConfirmGrant`) ve yalnızca seçtiğiniz model kanalına ödeme yapın.
+- **120+ model ve özel yönlendirme:** Seedance 2.5, Kling 3.0 / 4.0, Veo 3.1, Wan 3.0, MiniMax H3 / H3 Max, MAGI-2, HappyWan, Nano Banana 3 & 2, GPT Image 2.6, Seedream 5.0 / 5.5 ve Suno V6 dâhil 125 yerleşik model — yerleşik APIMart, Kie.ai, Volcano Engine, ModelScope, RunningHub, OpenAI uyumlu herhangi bir aktarıcı ve yerel veya bulut ComfyUI iş akışı içe aktarımı üzerinden.
+- **Ajanlar ve MCP:** Tuval içinde yerleşik ajan orkestrasyonu artı yerel bir MCP sunucusu sayesinde Claude Code, Codex, Cursor, Claude Desktop ve WorkBuddy toplu onay eşliğinde güvenle çekim senaryosu yazabilir, projeleri inceleyebilir ve iş akışlarını çalıştırabilir.
+- **Yerel öncelikli ve şeffaf tanılama:** Nomi hesabı gerekmez; projeler, istemler ve şifrelenmiş API anahtarları diskte yerel olarak kalır. Temel anonim çökme ve sağlık tanılamaları herhangi bir şey gönderilmeden önce uygulama içinde duyurulur (bölgenize bağlı olarak açık başlar veya tercihe bağlıdır) ve **Settings → General → Privacy & diagnostics** bölümünden istediğiniz zaman kapatılabilir. API anahtarları, dosyalarınız, görselleriniz ve videolarınız asla toplanmaz.
+- **Platformlar ve lisans:** macOS (Apple Silicon ve Intel) ve Windows; 2026-08-01 tarihinden itibaren `AGPL-3.0-only` (v0.18.1 sürümüne kadar olan sürümler `Apache-2.0` lisansını korur).
+- **Adı hakkında:** Bu Nomi bir yapay zekâ video uygulamasıdır. nomi.ai adresindeki Nomi yapay zekâ sohbet robotuyla ilgisi yoktur.
+- **nomiaqm.com'u keşfedin:** [Özellikler](https://nomiaqm.com/en/features) · [Modeller](https://nomiaqm.com/en/models) · [İstemler](https://nomiaqm.com/en/prompts) · [Beceriler](https://nomiaqm.com/en/skills) · [Fiyatlandırma](https://nomiaqm.com/en/pricing) · [SSS](https://nomiaqm.com/en/faq) · [Hızlı başlangıç](https://nomiaqm.com/en/quickstart) · [Belgeler](https://nomiaqm.com/en/docs) · [Sürüm Notları](https://github.com/aqm857886159/Nomi/releases) ([v0.25.0](docs/release-notes/v0.25.0.md) · [Changelog](CHANGELOG.md))
+
+## İndir
+
+En son derlemeler [GitHub Releases](https://github.com/aqm857886159/Nomi/releases/latest) sayfasında yayımlanır — bu sürümdeki tüm yenilikler için [v0.25.0 sürüm notlarına](docs/release-notes/v0.25.0.md) bakın.
+
+| Sistem | Derleme | İndir |
+|---|---|---|
+| macOS | Apple Silicon (`arm64`) | [Nomi-mac-arm64.dmg](https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg) |
+| macOS | Intel (`x64`) | [Nomi-mac-intel.dmg](https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg) |
+| Windows | Windows 10 / 11 x64 | [Nomi-windows-setup.exe](https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe) |
+
+Desteklenen sürüm hedefleri macOS arm64/x64 ve Windows x64'tür. Linux, Windows arm64 ve macOS universal yükleyicileri şu anda yayımlanmamaktadır.
+
+<details>
+<summary><b>macOS'ta ilk açılış</b></summary>
+
+Mevcut macOS derlemesi **Apple Developer ID ile imzalanmamış veya noter tasdiki almamıştır**; bu nedenle macOS ilk açılışta engelleyebilir. Yalnızca yukarıdaki doğrudan indirmeleri veya resmî Nomi web sitesi ile GitHub deposundaki bağlantıları kullanın.
+
+1. Uygun DMG dosyasını indirin, açın ve penceredeki **Nomi** uygulamasını **Applications** klasörüne sürükleyin.
+2. Nomi'yi Applications içinden açın. macOS **“Nomi” Not Opened** derse **Done** düğmesine tıklayın, **System Settings → Privacy & Security** bölümünü açın, **Security** kısmına kaydırın, Nomi mesajının yanındaki **Open Anyway** düğmesine tıklayıp onaylayın. macOS 15'ten itibaren sağ tıklayıp **Open** seçmek bu uyarıyı aşmaz; macOS 14 ve öncesinde hâlâ çalışır.
+
+Yalnızca macOS Nomi'nin “hasarlı” olduğunu söylerse, önce yükleyicinin resmî bir Nomi bağlantısından geldiğini doğrulayın, ardından şu komutu çalıştırın:
+
+```bash
+xattr -dr com.apple.quarantine "/Applications/Nomi.app"
+```
+
+Gatekeeper'ı genel olarak devre dışı bırakmayın. Güncellemek için uygun DMG'yi indirin, Nomi'den çıkın, ardından yeni Nomi'yi Applications'a sürükleyip **Replace** seçeneğini seçin.
+</details>
+
+<details>
+<summary><b>Windows'ta ilk açılış</b></summary>
+
+Yükleyicide Authenticode imzası yoktur. SmartScreen uyarısında **More info** → **Run anyway** seçeneğini seçin.
+</details>
+
+## Hızlı başlangıç
+
+1. **Bir model bağlayın.** Yerleşik APIMart'ı seçip bir anahtar yapıştırın veya kendi aktarıcınızı, OpenAI uyumlu uç noktanızı ya da yerel veya bulut ComfyUI'nızı ekleyin. Kendiniz yapmak istemiyor musunuz? [Yapay zekânızın Nomi'yi bağlamasını sağlayın](docs/integrate-with-your-agent-en.md) kılavuzunu Claude Code veya Codex'e verin.
+2. **Ne üretmek istediğinizi söyleyin.** Ajan paneline yazın veya storyboard'da bir hikâye ile başlayın.
+3. **Yönetin ve dışa aktarın.** Beğendiğiniz çekimleri saklayın, zaman çizelgesini düzenleyin, MP4 olarak dışa aktarın.
+
+> **Bilgilendirme:** APIMart bağlantısı referans kodu içerir. Sağlayıcılara her zaman doğrudan kendi anahtarınızla ödeme yaparsınız. Nomi hiçbir zaman çıkarım aracılığı yapmaz veya yeniden satmaz ve her sağlayıcı kendi uç noktanızla değiştirilebilir.
+
+Daha fazla: [hızlı başlangıç](https://nomiaqm.com/en/quickstart) · [özellikler](https://nomiaqm.com/en/features) · [modeller](https://nomiaqm.com/en/models) · [istemler](https://nomiaqm.com/en/prompts) · [beceriler](https://nomiaqm.com/en/skills) · [fiyatlandırma](https://nomiaqm.com/en/pricing) · [SSS](https://nomiaqm.com/en/faq) · [ilk modelinizi bağlayın (İngilizce)](docs/guide/model-connection-en.md) · [kullanıcı kılavuzu](docs/user-guide.md) · [sağlayıcılar](docs/provider-integration.md)
 
 ## Sponsorlar
 
-Sponsorlar Nomi'nin ücretsiz ve açık kaynaklı kalmasına yardımcı olur. Sponsorluk hiçbir zaman varsayılan öncelik veya zorunlu rota satın almaz: yalnızca seçtiğinizi kendi anahtarınızla bağlar ve doğrudan kendi fiyatlarından ödeme yaparsınız. [Burada yer almak ister misiniz?](#topluluk)
+Sponsorlar Nomi'nin ücretsiz ve açık kaynaklı kalmasına yardımcı olur. Sponsorluk hiçbir zaman varsayılan yerleşim veya zorunlu rota satın almaz: yalnızca seçtiğinizi kendi anahtarınızla bağlar ve doğrudan onlara ödeme yaparsınız. [Burada yer almak ister misiniz?](#topluluk)
 
 <table>
 <tr>
@@ -66,111 +127,127 @@ Sponsorlar Nomi'nin ücretsiz ve açık kaynaklı kalmasına yardımcı olur. Sp
 </tr>
 </table>
 
-## Neden Nomi
-
-Aktarıcılar (relays), resmî API'ler, ComfyUI ve yerel modeller ucuzdur. Ticari yapay zekâ video ürünleri genellikle tamamen aynı modelleri çalıştırıp birkaç kat daha fazla ücret alır.
-
-Nomi, **kendi** modellerinizin üzerinde profesyonel düzeyde bir iş akışı sunar. Sağlayıcınıza doğrudan kendi fiyatından ödeme yaparsınız. Ajan bile seçtiğiniz model üzerinde çalışır — abonelik yok, komisyon yok.
-
-## Filmi izle
-
-[![90 saniyelik Nomi 0.22 filmini izle](marketing/assets/promo-0.22/film-poster-en.jpg)](https://github.com/aqm857886159/Nomi/blob/main/marketing/assets/video/nomi-0.22-film.mp4)
-
-Filmdeki her ekran Nomi'nin gerçek arayüzüdür ve içindeki her görsel ve klip Nomi ile üretilmiştir.
-
 ## Neler yapabilirsiniz
 
-### Sadece isteyin — ajan tuvalinizde çalışır
+### 1. Sonsuz Storyboard ve Üretim Tuvali
 
-<img src="marketing/assets/promo-0.22/still-agent.jpg" alt="Tek bir isteği tuvalde dört ana kareye dönüştüren Nomi ajanı" width="100%" />
+<img src="docs/assets/readme/en/storyboard.webp" alt="Storyboard tablosu: istem, model, süre ve üstte referans şeridiyle her satırda bir çekim" width="100%" />
 
-Yapmak istediğiniz filmi tarif edin. Ajan tuvalinizi okur, hikâyeyi çekimlere böler, ana kareler üretir, bunları videoya dönüştürür ve zaman çizelgesini düzenler. Ürettiği her şey, görüp değiştirebileceğiniz tuvalin üzerine gelir.
+- **Yapılandırılmış storyboard tablosu:** istem, model, süre, en-boy oranı ve karakter, sahne ile nesne referans kartlarını her çekimde kilitleyen üst tutarlılık şeridi («Keep consistent across shots») ile her satırda bir çekim.
 
-- **Ask first** (Varsayılan. Ajan, metni yeniden yazmak veya düğümleri yerleştirmek gibi geri alınabilir düzenlemeleri doğrudan yapar. İçerik üretmeden veya geri alınamaz bir işlem yapmadan önce onayınızı bekler.)
-- **Auto-run** (Üretim hemen başlar. Aynı çekimde üretim art arda başarısız olursa veya plan dışı bir üretim gerekirse ajan durur ve onayınızı ister. Geri alınamaz işlemler için her seferinde onay gerekir. İstediğiniz anda Durdur’a basabilirsiniz. Belgenizdeki görsel senaryoya göre üretim yaparken her grup için bir kez onay ister.)
+<img src="docs/assets/readme/en/canvas.webp" alt="Altı çekim düğümlü üretim tuvali" width="100%" />
 
-### Her çekimi yönetin
+- **Kare gruplama ve çoklu referans bağlama:** sonsuz tuvalde çekim düğümlerini özgürce bağlayın, dallandırın ve gruplayın; satır içi `@` ile proje varlıklarına atıf yapın ve üretilen her çekimi düğümün sürüm geçmişinde saklayın.
 
-<img src="marketing/assets/promo-0.22/still-storyboard.jpg" alt="Dört çekimin tamamı üretilmiş ve karakter referans kartı kilitlenmiş storyboard" width="100%" />
+<img src="docs/assets/readme/en/list.webp" alt="Liste görünümü: Generate all ile kartlar hâlinde aynı çekimler" width="100%" />
 
-Storyboard her çekimi tek bir satıra yerleştirir — istem, ilk kare, model, süre. Bir karakter veya mekân için referans kartını kilitleyin; onu kullanan her çekim aynı yüzü korur.
+- **Tuval ve liste görünümleri senkronize kalır:** **Generate** yanındaki simgeye tek tıkla tuval üzerindeki uzamsal bağlantılar ile kart görünümü arasında geçiş yapın.
 
-### Elinizde tutabileceğiniz bir 3B yönetmen
+<img src="docs/assets/readme/en/price.webp" alt="Gönder düğmesinin yanındaki tahmin etiketi ve açıklaması" width="100%" />
 
-<img src="marketing/assets/promo-0.22/still-director.jpg" alt="Telefon vizörü sayfasıyla birlikte 3B yönetmen" width="100%" />
+- **Harcamadan *önce* maliyet önizlemesi ve Örnek Modu:** Gönder düğmesi desteklenen APIMart modelleri için çalıştırma öncesi tahmini gösterir (kredi, CNY veya USD birimleri arasında geçiş yapın; hiçbir şeyin sessizce harcanmaması için toplu `spendConfirmGrant` onayıyla korunur) ve **Örnek Modu (Sample Mode)** (ör. `Seedance 2.5` Sample mode) tek tıkla 1080p HD'ye yükseltmeden önce düşük maliyetli bir 480p taslağı denemenizi sağlar.
 
-Karakterlere poz verdirin, kameraları yerleştirin ve telefonunuzu vizör olarak kullanın. Yakaladığınız kareler doğrudan tuvale geri döner.
+<img src="docs/assets/readme/en/agent.webp" alt="Ajan izin menüsü: Ask first ve Auto-run" width="100%" />
 
-### Her çekim için istediğiniz model
+- **Açık harcama izinleri:** yerleşik Ajanın nasıl harcama yapacağını seçin:
+  - **Ask first** (varsayılan). Metni yeniden yazmak veya düğüm yerleştirmek gibi geri alınabilir düzenlemeler doğrudan yapılır. Üretim başlatan veya geri alınamayan her işlem önce onayınızı bekler.
+  - **Auto-run**. Üretim her seferinde onay sormadan hemen başlar. Bir çekim art arda başarısız olursa veya plan dışı bir üretim gerekirse durur ve size sorar. İstediğiniz zaman Durdur'a basabilirsiniz. Belgenizdeki storyboard planından üretim yaparken yine grup başına bir kez sorar. Bu modda geri alınamaz işlemler yine her seferinde onaylanır.
 
-<img src="marketing/assets/promo-0.22/still-model.jpg" alt="Farklı bir modelle yeniden üretilmiş aynı video kartı" width="100%" />
+### 2. BYOK / Kullandıkça Öde ile 120+ Video, Görsel ve Ses Modeli
 
-APIMart, Kie.ai, Volcengine, ModelScope, Dreamina üyeliği, OpenAI uyumlu herhangi bir aktarıcı veya yerel ComfyUI üzerinden Seedance, Kling, Wan, Hailuo, Nano Banana, GPT Image ve daha fazlası. Tek bir çekimde modeli değiştirin ve başka bir deneme üretin.
+<img src="docs/assets/readme/en/comfyui.webp" alt="Ayarlar: Import custom workflow ile yerel veya bulut ComfyUI" width="100%" />
 
-### Bugün çıkan yeni model, bugün Nomi'de
+- **Video, görsel ve ses genelinde 125 yerleşik model:** **Seedance 2.5**, **Kling 3.0 / 4.0**, **Veo 3.1**, **Wan 3.0**, **MiniMax H3 / H3 Max**, **MAGI-2**, **HappyWan**, **Nano Banana 3 & 2**, **GPT Image 2.6**, **Seedream 5.0 / 5.5** ve **Suno V6** dâhil.
+- **Herhangi bir kanal veya özel uç nokta:** yerleşik APIMart, Kie.ai, Volcano Engine, ModelScope ve RunningHub ile OpenAI uyumlu her aktarıcı — **Let AI connect it for me** düğmesine tıklayın; siz anahtarınızı doğrudan Nomi'nin kendi penceresine yapıştırırken Claude Code veya Codex uç noktayı ve parametre sözleşmesini araştırıp bağlar.
+- **Yerel veya bulut ComfyUI iş akışı içe aktarımı:** anahtarsız olarak standart bir `workflow.json` veya dışa aktarılan `workflow_api.json` dosyasını yapıştırın; Nomi çalıştırmadan önce düğümleri ve denetim noktalarını o makinenin `/object_info` bilgisiyle doğrular.
+- Tam [Modeller kataloğunu](https://nomiaqm.com/en/models), [Şeffaf fiyatlandırmayı](https://nomiaqm.com/en/pricing) ve [İstem kitaplığını](https://nomiaqm.com/en/prompts) keşfedin.
 
-Yeni bir model çıktığında **Let AI connect it for me** düğmesine tıklayın ve Claude Code veya Codex'in bağlantıyı kurmasına izin verin. Uç noktayı, parametreleri ve model kimliklerini araştırır, anahtarınızı Nomi'nin kendi sayfasına yapıştırmanızı ister (asistan anahtarı asla görmez), gerçek bir test çalıştırır ve çalıştığında modeli listeler.
+### 3. 3D-BOX Yönetmen ve Katman Ayırma
 
-### Tamamen sizin
+- **3D-BOX Yönetmen (`director` düğümü):** 3D görünüm alanı içinde karakterleri, nesneleri, ışıkları ve kameraları anahtar kare/yol noktası kamera hareket yolları, ölçülmüş çekim ölçekleri ve kamera hareketleriyle sahneleyin; 3D-BOX ön görselleştirme çıktılarını doğrudan sahneleme veya hareket referansı olarak bağlayın (`create_staging_reference` / `create_camera_move`).
+- **Katman Ayırma (Layer Split):** tamamlanmış bir görseli (`Seedream 5.5` layer split) bir taban katmanına ve ayrı şeffaf katmanlara ayırın, ardından yerleşik beyaz tahtada her bir katmanı taşıyın, köşelerden ölçekleyin, silin veya boyayın.
 
-Bir proje diskteki düz bir klasördür: tuval, storyboard, zaman çizelgesi, üretilen her dosya ve dışa aktarılan film. Hesap yok. Varsayılan olarak hiçbir şey gönderilmez; anonim kullanım istatistikleri isteğe bağlıdır (Settings → Privacy & diagnostics) ve her zaman kapatılabilir. Kod AGPL-3.0 lisanslıdır.
+### 4. Gerçek Çok Kanallı Zaman Çizelgesi ve MP4 Dışa Aktarımı
 
-**Sırada: Yapay zekâ düzenleme.** Nomi, yapay zekâ ile ürettiğiniz her şey için tek bir stüdyoya dönüşüyor — gelin bizimle birlikte inşa edin.
+- **Çok kanallı kurgu:** onaylanan kareleri, video klipleri, sesleri ve altyazıları tek tıkla zaman çizelgesine gönderin (`image`, `video`, `audio` ve altyazı kanalları).
+- **Ses dalga biçimi ve otomatik en-boy oranı:** ±10 sn atlamalarla tarayın, tepe dalga biçiminde konuma atlamak için altyazı satırlarına tıklayın, eklenen ilk dikey veya kare klibin çerçeveyi otomatik olarak `9:16` / `1:1` ile eşleştirmesini sağlayın ve yerel MP4'ü doğrudan projenizin `exports/` dizinine aktarın.
 
-## İndir
+### 5. MCP ve Ajan Orkestrasyonu
 
-| Sistem | Derleme | İndir |
+- **Yerleşik Ajan + eğik çizgi çipleri:** beceri ve istem ön ayarları eklemek için Ajan girişine `/` yazın; kare denetimleri çalışamadığında sessiz sahte onaylar yerine dürüst `Not checked` çekim doğrulama bildirimleri alın.
+- **Haricî MCP sunucusu:** **Claude Code**, **Codex**, **Cursor**, **Claude Desktop** veya **WorkBuddy**'nin proje oluşturmasına, senaryo/storyboard/tuval düzenlemesine, medyayı incelemesine ve iş akışlarını çalıştırmasına izin verirken bütçe onayı, çekim başına harcama onayı ve son dışa aktarma Nomi içinde denetim altında kalır.
+
+## Nomi vs. Bulut Abonelik Platformları
+
+*`2026-12-10` itibarıyla yapısal karşılaştırma özeti.*
+
+| Boyut | Nomi (Yerel Masaüstü) | Bulut Abonelikli Yapay Zekâ Video Platformları |
 |---|---|---|
-| macOS | Apple Silicon | [Nomi-mac-arm64.dmg](https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg) |
-| macOS | Intel | [Nomi-mac-intel.dmg](https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg) |
-| Windows | Windows 10 / 11 x64 | [Nomi-windows-setup.exe](https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe) |
+| **Fiyatlandırma Modeli** | Ücretsiz masaüstü uygulaması (`$0` abonelik) + BYOK veya kanal üzerinden doğrudan kullandıkça öde; göndermeden önce maliyet önizlemesi | Aylık platform aboneliği ve/veya platform kredi kâr marjı |
+| **Proje Depolama** | Diskinizde sıradan yerel klasör (senaryolar, storyboard, tuval, medya, dışa aktarımlar) | Bulut hesabı ve platform çalışma alanı bağımlılığı |
+| **Model ve Hat Seçimi** | 125+ yerleşik model + OpenAI uyumlu aktarıcılar + yerel/bulut ComfyUI iş akışı içe aktarımı | Yalnızca platformun seçtiği modeller |
+| **Haricî Ajan Kontrolü (MCP)** | Claude Code, Codex, Cursor, Claude Desktop ve WorkBuddy için yerel MCP sunucusu | Kapalı web arayüzü |
+| **Zaman Çizelgesi ve MP4 Dışa Aktarımı** | Yerleşik çok kanallı zaman çizelgesi (video, görsel, ses dalga biçimi, altyazılar) ve yerel MP4 dışa aktarımı | Plana göre değişir (süre sınırları, filigranlar veya çözünürlük kısıtlamaları) |
+| **Kaynak Kod ve Lisans** | Açık kaynak (`AGPL-3.0-only`) | Tescilli kapalı kaynaklı SaaS |
 
-Desteklenen sürüm hedefleri macOS arm64/x64 ve Windows x64'tür. Linux, Windows arm64 ve macOS universal yükleyicileri şu anda yayımlanmamaktadır.
+*API anahtarınızla çağrılan bulut çıkarımı yine yapılandırdığınız sağlayıcı üzerinden faturalandırılır; Nomi'nin kendisi abonelik veya üretim başına ücret almaz.*
 
-<details>
-<summary><b>macOS'ta ilk açılış</b></summary>
+## MCP ve Geliştirici Hızlı Başlangıcı
 
-Mevcut macOS derlemesi **Apple Developer ID ile imzalanmamış veya noter tasdiki almamıştır**; bu nedenle macOS ilk açılışta uygulamayı engelleyebilir. Yalnızca yukarıdaki doğrudan indirmeleri veya resmî Nomi web sitesi ile GitHub deposundaki bağlantıları kullanın.
-
-1. Uygun DMG dosyasını indirin, açın ve **Nomi** uygulamasını penceredeki **Applications** klasörüne sürükleyin.
-2. Nomi'yi Applications içinden açın. macOS **“Nomi” Not Opened** derse **Done** düğmesine tıklayın, ardından **System Settings → Privacy & Security** bölümünü açın, **Security** kısmına kaydırın, Nomi mesajının yanındaki **Open Anyway** düğmesine tıklayın ve onaylayın. macOS 15'ten itibaren uygulamaya sağ tıklayıp **Open** seçmek bu uyarıyı aşmaz; macOS 14 ve öncesinde ise hâlâ çalışır.
-
-Yalnızca macOS Nomi'nin "hasarlı" olduğunu söylerse, önce yükleyicinin resmî bir Nomi bağlantısından geldiğini doğrulayın, ardından şu komutu çalıştırın:
+Nomi içinden haricî yapay zekâ kodlama asistanlarını tek tıkla bağlayın: **Settings → Automation & permissions → External AI assistants (MCP protocol) → Manage connections** (**Claude Code**, **Codex**, **Cursor**, **Claude Desktop** ve **WorkBuddy** desteklenir; mevcut yapılandırmalar otomatik olarak `.nomi-backup` dosyasına yedeklenir ve diğer MCP sunucuları korunur).
 
 ```bash
-xattr -dr com.apple.quarantine "/Applications/Nomi.app"
+# 1. Nomi Settings → Automation & permissions → External AI assistants (MCP protocol) üzerinden bağlanın,
+#    Claude Code'u yeniden başlatın, ardından canlı MCP el sıkışmasını doğrulayın:
+claude mcp list
+
+# 2. Kaynak kod kopyasından isteğe bağlı saf Node CLI (okuma + üretim):
+node scripts/nomi.mjs status
+node scripts/nomi.mjs models
+node scripts/nomi.mjs projects
+node scripts/nomi.mjs canvas read <projectId>
 ```
 
-Gatekeeper'ı genel olarak devre dışı bırakmayın. Güncellemek için uygun DMG'yi indirin, Nomi'den çıkın, ardından yeni Nomi'yi Applications klasörüne sürükleyip **Replace** seçeneğini seçin.
-</details>
+Diğer MCP istemcileri (ör. Cline veya Windsurf) için makinenizin tam yapılandırma biçimini kopyalamak üzere aynı ekranda **Generic MCP client setup** bölümünü açın:
 
-<details>
-<summary><b>Windows'ta ilk açılış</b></summary>
+```json
+{
+  "mcpServers": {
+    "nomi": {
+      "command": "<Nomi Helper path>",
+      "args": ["<mcpNodeLauncher.js path>"],
+      "env": {
+        "ELECTRON_RUN_AS_NODE": "1",
+        "NOMI_MCP_STDIO": "1"
+      }
+    }
+  }
+}
+```
 
-Yükleyicide Authenticode imzası yoktur. SmartScreen uyarısında **More info** → **Run anyway** seçeneğini seçin.
-</details>
+> **Bu parçacığı elle yazmak yerine her zaman Nomi'den kopyalayın:** Nomi, desteklenen her istemci için makine imzalı `NOMI_MCP_CLIENT` / `NOMI_MCP_CLIENT_PROOF` girdileri üretir; böylece güvenilir asistanlar API anahtarlarınızı açığa çıkarmadan güvenle çalışabilir.
 
-## Hızlı başlangıç
+Bkz. [Hızlı başlangıç](https://nomiaqm.com/en/quickstart) · [Beceriler](https://nomiaqm.com/en/skills) · [Belgeler](https://nomiaqm.com/en/docs) · [MCP istemcilerini bağlayın](https://nomiaqm.com/en/docs/mcp/connect-clients) · [Modeller](https://nomiaqm.com/en/models) · [CLI + MCP kılavuzu](docs/guide/capability-core-cli-mcp.md) · [Yapay zekânızın Nomi'yi bağlamasını sağlayın](docs/integrate-with-your-agent-en.md).
 
-1. **Bir model bağlayın.** APIMart veya Kie.ai seçip bir anahtar yapıştırın — ya da kendi aktarıcınızı, OpenAI uyumlu uç noktanızı veya yerel ComfyUI'nızı ekleyin. Kendiniz yapmak istemiyor musunuz? [Let your AI connect Nomi](docs/integrate-with-your-agent-en.md) kılavuzunu Claude Code veya Codex'e verin.
-2. **Ne üretmek istediğinizi söyleyin.** Ajan paneline yazın veya storyboard'da bir hikâye ile başlayın.
-3. **Yönetin ve dışa aktarın.** Beğendiğiniz çekimleri saklayın, zaman çizelgesini düzenleyin, MP4 olarak dışa aktarın.
+## APIMart Fiyatları
 
-> **Bilgilendirme:** APIMart bağlantısı referans kodu içerir. Sağlayıcılara her zaman doğrudan kendi anahtarınızla, kendi fiyatlarından ödeme yaparsınız. Nomi hiçbir zaman çıkarım (inference) aracılığı yapmaz veya yeniden satmaz ve her sağlayıcı kendi uç noktanızla değiştirilebilir.
+Aşağıdaki tutarlar 2026-12-07 tarihinde [APIMart fiyatlandırma sayfasından](https://apimart.ai/pricing) yanında listelenen “resmî fiyat” ile birlikte okunmuş tahminlerdir. Tarifeler değişebilir; kendi hesabınız ve uygulama içi tahmin esas alınır. Daha fazla amiral gemisi model ve kaynak için [Şeffaf Fiyatlandırma](https://nomiaqm.com/en/pricing) sayfasına bakın.
 
-Daha fazlası: [hızlı başlangıç](https://nomiaqm.com/en/quickstart) · [ilk modelinizi bağlayın (İngilizce)](docs/guide/model-connection-en.md) · [kullanıcı kılavuzu](docs/user-guide.md) · [sağlayıcılar](docs/provider-integration.md) · [CLI + MCP](docs/guide/capability-core-cli-mcp.md)
-
-## Nomi'yi kendi ajanınızdan kullanın
-
-Nomi 24 MCP aracı içeren bir MCP sunucusu ile gelir; böylece Claude Code, Codex veya Cursor ajan aboneliğinizle gelen kredileri yeniden kullanırken Nomi'yi yönetebilir — üretebilir, düzenleyebilir ve kurgulayabilir. Bkz. [Let your AI connect Nomi](docs/integrate-with-your-agent-en.md).
+| Model · özellik | APIMart fiyatı | Resmî fiyat (APIMart sayfasında listelenen) |
+|---|---|---|
+| Kling 3.0 · 720p, sessiz | $0.0672 / saniye | $0.084 / saniye |
+| Kling 3.0 · 1080p, sessiz | $0.0896 / saniye | $0.112 / saniye |
+| Nano Banana Pro · 1K / 2K | $0.1072 / görsel | $0.134 / görsel |
+| Nano Banana Pro · 4K | $0.192 / görsel | $0.24 / görsel |
+| GPT Image 2 (resmî kanal) · görsel çıkışı | $24 / milyon token | $30 / milyon token |
 
 ## Topluluk
 
 - Sorular, iş akışları, sıradaki adımlar: [GitHub Discussions](https://github.com/aqm857886159/Nomi/discussions)
 - Hatalar ve özellik istekleri: [GitHub Issues](https://github.com/aqm857886159/Nomi/issues)
-- Sürüm notları ve kısa demolar: [X / Twitter](https://x.com/sdf297417627618) · [Bilibili](https://www.bilibili.com/video/BV1Lf8b6nEjf/)
+- Sürüm notları ve kısa demolar: [Sürüm Notları](https://github.com/aqm857886159/Nomi/releases) · [X / Twitter](https://x.com/sdf297417627618) · [Bilibili](https://www.bilibili.com/video/BV1Lf8b6nEjf/)
 
-WeChat kullanıcıları kullanıcı grubuna katılmak için soldaki kodu tarayabilir. Grup kodunun süresi dolmuşsa sağdaki kodu kullanarak **TZ857886159** üzerinden geliştiriciyi ekleyin.
+WeChat kullanıcıları kullanıcı grubuna katılmak için soldaki kodu tarayabilir. Grup kodunun süresi dolmuşsa sağdaki kodu veya **TZ857886159** kimliğini kullanarak geliştiriciyi ekleyin.
 
 <p align="center">
   <a href="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg"><img src="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg" alt="Nomi kullanıcı grubu WeChat QR" width="220" /></a>
@@ -178,7 +255,7 @@ WeChat kullanıcıları kullanıcı grubuna katılmak için soldaki kodu tarayab
   <a href="docs/media/qingyang-wechat.jpg"><img src="docs/media/qingyang-wechat.jpg" alt="Nomi geliştiricisi WeChat QR" width="180" /></a>
 </p>
 
-Bir hatayla mı karşılaştınız? Kod açıktır — hatayı ve [hata düzeltme istemini](docs/guide/codex-issue-fix-prompt-en.md) Claude Code veya Codex'e gönderin; çoğu zaman sizin için yamayı hazırlayabilir. Herkesin karşılaştığı sorunları bize bildirin, ana dala ekleyelim.
+Bir hatayla mı karşılaştınız? Kod açıktır — hatayı ve [hata düzeltme istemini](docs/guide/codex-issue-fix-prompt-en.md) Claude Code veya Codex'e gönderin; çoğu zaman sizin için yamalayabilir. Herkesin karşılaştığı sorunları bize bildirin, ana dala ekleyelim.
 
 ## Ekipler İçin
 
@@ -186,7 +263,7 @@ Nomi'yi gerçek bir üretim iş akışında kullanmak isteyen ekipler için **ö
 
 ## Geliştiriciler
 
-Node.js 20+ ve pnpm gerektirir.
+Node.js 22+ ve pnpm gerektirir.
 
 ```bash
 git clone https://github.com/aqm857886159/Nomi.git
@@ -197,9 +274,9 @@ pnpm dev
 ```
 
 ```text
-electron/    Electron ana süreci, yerel çalışma zamanı, depolama ve model çağrıları
-src/         React + Vite + Tailwind çalışma tezgâhı
-skills/      Skill Pack v2; bkz. docs/skill-pack-format.md
+electron/    Electron main process, local runtime, storage, and model calls
+src/         React + Vite + Tailwind workbench
+skills/      Skill Pack v2; see docs/skill-pack-format.md
 ```
 
 Yararlı kontroller: `pnpm run test` · `pnpm run typecheck` · `pnpm run gates`

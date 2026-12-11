@@ -284,6 +284,13 @@ expect(readmeEn.includes('not Apple Developer ID signed or notarized'), 'English
 expect(readmeEn.includes('no Authenticode signature'), 'English README discloses Windows signing status')
 expect(readmeEn.includes('System Settings → Privacy & Security'), 'English README prefers the supported macOS opening flow')
 expect(readmeZh.includes('“系统设置”→“隐私与安全性”'), 'Chinese README prefers the supported macOS opening flow')
+expect(readmeEn.includes('docs/assets/nomi-overview-en.gif'), 'English README embeds the animated v0.25.0 overview GIF')
+expect(readmeZh.includes('docs/assets/nomi-overview-zh.gif'), 'Chinese README embeds the animated v0.25.0 overview GIF')
+expectBefore(readmeEn, 'docs/assets/nomi-overview-en.gif', '## Download', 'English README places the animated GIF above the Download section')
+expectBefore(readmeZh, 'docs/assets/nomi-overview-zh.gif', '## 下载', 'Chinese README places the animated GIF above the Download section')
+expect(readmeEn.includes('v0.25.0') && readmeEn.includes('2026-12-10') && readmeEn.includes('3D-BOX'), 'English README covers v0.25.0 highlights, 3D-BOX, and dated comparison')
+expect(readmeZh.includes('v0.25.0') && readmeZh.includes('2026-12-10') && readmeZh.includes('3D-BOX'), 'Chinese README covers v0.25.0 highlights, 3D-BOX, and dated comparison')
+expectBefore(readmeZh.slice(readmeZh.indexOf('## 下载')), 'atomgit.com/aqm857886159/Nomi', '## 快速上手', 'Chinese README Download section links the AtomGit mirror prominently')
 const readmeLocales = [
   { file: 'README.md', label: 'English README', downloadHeading: '## Download', communityHeading: '## Community', content: readmeEn },
   { file: 'README.zh-CN.md', label: 'Chinese README', downloadHeading: '## 下载', communityHeading: '## 社区', content: readmeZh },
@@ -311,13 +318,18 @@ for (const entry of readmeLocales) {
   const { file, label, downloadHeading, communityHeading, content } = entry
   expect(content.includes('xattr -dr com.apple.quarantine "/Applications/Nomi.app"'), `${label} damaged-app recovery uses the scoped quarantine command`)
   expect(!content.includes('spctl --master-disable'), `${label} never disables Gatekeeper globally`)
-  // README 链仓库里同一个片子文件：合并即可看，不依赖官网部署。
-  expect(content.includes('https://github.com/aqm857886159/Nomi/blob/main/marketing/assets/video/nomi-0.22-film.mp4'), `${label} links the 0.22 film hosted in this repository`)
+  const isZhReadme = file === 'README.zh-CN.md'
+  const expectedPlayerUrl = isZhReadme ? 'https://nomiaqm.com/?film=1#film' : 'https://nomiaqm.com/en/?film=1#film'
+  const expectedMp4Url = isZhReadme ? 'https://nomiaqm.com/assets/video/nomi-promo-zh.mp4' : 'https://nomiaqm.com/assets/video/nomi-promo-en.mp4'
+  expect(content.includes(expectedPlayerUrl), `${label} links the 90s film player at ${expectedPlayerUrl}`)
+  expect(content.includes(expectedMp4Url), `${label} links the 90s promo MP4 at ${expectedMp4Url}`)
+  expect(!content.includes('nomi-0.22-film') && !content.includes('promo-0.22'), `${label} drops retired 0.22 promo assets and links`)
+  for (const slogan of retiredSlogans) expect(!content.includes(slogan), `${label} avoids retired slogan: ${slogan}`)
   for (const installer of ['Nomi-windows-setup.exe', 'Nomi-mac-arm64.dmg', 'Nomi-mac-intel.dmg']) {
     expect(content.includes(`/releases/latest/download/${installer}`), `${label} keeps direct link for ${installer}`)
   }
   expect(content.includes('business_inquiry.yml'), `${label} keeps business inquiry link`)
-  for (const image of content.matchAll(/(?:src|srcset)="(marketing\/assets\/[^"]+)"|\]\((marketing\/assets\/[^)]+)\)/g)) {
+  for (const image of content.matchAll(/(?:src|srcset)="((?:marketing\/assets|docs\/assets|docs\/media)\/[^"]+)"|\]\(((?:marketing\/assets|docs\/assets|docs\/media)\/[^)]+)\)/g)) {
     const relative = image[1] ?? image[2]
     expect(fs.existsSync(path.join(root, relative)), `${label} image ${relative} exists`)
   }
