@@ -21,6 +21,7 @@ import { currentShotAttempt, hasUnresolvedShotSubmission, jobEndedAfterProviderA
 import { canvasShotClaimCommandId } from "../shared/productionRunCommandId";
 import { decideShotClaim } from "../shared/decideShotClaim";
 import { stableAuthorizationJson } from "../productionRun/productionGenerationAuthorization";
+import { readCanvasNodeScopeFromRecord } from "../shared/canvas/canvasNodeScopeSnapshot";
 import type { WorkspaceProjectRecordV2 } from "../workspace/workspaceTypes";
 import type { CanvasConsentShot } from "./appIntegrationCanvasShot";
 import { withCanvasBeforeSend } from "./canvasTransportProvider";
@@ -235,69 +236,49 @@ export function decisionFor(input: {
   return { kind: "policy", policyMode: "project", policySurface: IN_APP_AGENT_POLICY_SURFACE };
 }
 
-function semanticCanvasNodeSnapshot(record: WorkspaceProjectRecordV2 | null, nodeId: string): string | null {
-  const canvas = (record?.payload as { generationCanvas?: { nodes?: unknown; edges?: unknown } } | undefined)?.generationCanvas;
-  const nodes = Array.isArray(canvas?.nodes) ? canvas.nodes : null;
-  if (!nodes) return null;
-  const target = nodes.find((node) => node && typeof node === "object" && (node as { id?: unknown }).id === nodeId) as Record<string, unknown> | undefined;
-  if (!target) return "__missing__";
-  const rawMeta = target.meta && typeof target.meta === "object" && !Array.isArray(target.meta)
-    ? { ...(target.meta as Record<string, unknown>) }
-    : {};
-  delete rawMeta.resultStackOpen;
-  delete rawMeta.previewHeight;
-  delete rawMeta.intrinsicWidth;
-  delete rawMeta.intrinsicHeight;
-  delete rawMeta.refSnapshot;
-  const edges = Array.isArray(canvas?.edges)
-    ? canvas.edges
-      .filter((edge) => edge && typeof edge === "object" && (edge as { target?: unknown }).target === nodeId)
-      .map((edge) => {
-        const recordEdge = edge as Record<string, unknown>;
-        return {
-          source: recordEdge.source ?? null,
-          target: recordEdge.target ?? null,
-          sourceHandle: recordEdge.sourceHandle ?? null,
-          targetHandle: recordEdge.targetHandle ?? null,
-        };
-      })
-      .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
-    : [];
-  return stableAuthorizationJson({
-    kind: target.kind ?? null,
-    prompt: target.prompt ?? null,
-    contentJson: target.contentJson ?? null,
-    meta: rawMeta,
-    edges,
-  });
-}
-
 function linkCandidateSnapshot(run: ProductionRun | null | undefined, shotId: string | undefined): string | null {
   if (!run || !shotId) return null;
   const shot = run.generationPlan?.shots?.find((candidate) => candidate.shotId === shotId);
   return shot ? stableAuthorizationJson(shot.candidate) : null;
 }
 
-/** Snapshot semantic node/handover state before upload so beforeSend aborts only on real scope drift. */
+/**
+ * Snapshot semantic node/handover state before upload so beforeSend aborts only on real scope drift.
+ * The dispatched snapshot carried from the renderer store is the primary baseline; lagging disk writes
+ * converging to that dispatched snapshot (or remaining unchanged pre-flush) are never false-refused.
+ */
 export function createCanvasScopeGuard(input: {
   projectId: string;
   nodeId: string;
+  dispatchedNodeSnapshot?: string | null;
   initialRecord: WorkspaceProjectRecordV2 | null;
   link: CanvasHandOverLink | undefined;
   readProject: (projectId: string) => WorkspaceProjectRecordV2 | null;
   readRun: (projectId: string, runId: string) => ProductionRun | null;
 }): () => void {
-  const initialNodeSnapshot = semanticCanvasNodeSnapshot(input.initialRecord, input.nodeId);
+  const diskBaseline = readCanvasNodeScopeFromRecord(input.initialRecord, input.nodeId);
+  const dispatchedSnapshot =
+    typeof input.dispatchedNodeSnapshot === "string" && input.dispatchedNodeSnapshot.length > 0
+      ? input.dispatchedNodeSnapshot
+      : diskBaseline.status === "present"
+        ? diskBaseline.snapshot
+        : null;
   const initialLinkSnapshot = input.link
     ? linkCandidateSnapshot(input.readRun(input.projectId, input.link.runId), input.link.shotId)
     : null;
   return () => {
     const currentRecord = input.readProject(input.projectId);
     if (!currentRecord) throw coded("generation_reference_scope_changed", "generation_reference_scope_changed", "scope_changed");
-    if (initialNodeSnapshot !== null) {
-      const currentNodeSnapshot = semanticCanvasNodeSnapshot(currentRecord, input.nodeId);
-      if (currentNodeSnapshot !== initialNodeSnapshot) {
-        throw coded("generation_reference_scope_changed", "generation_reference_scope_changed", "scope_changed");
+    if (dispatchedSnapshot !== null) {
+      const currentDisk = readCanvasNodeScopeFromRecord(currentRecord, input.nodeId);
+      if (currentDisk.status !== "unavailable") {
+        const matchesDispatched = currentDisk.status === "present" && currentDisk.snapshot === dispatchedSnapshot;
+        const unchangedPreFlushDisk =
+          diskBaseline.status === currentDisk.status
+          && (diskBaseline.status !== "present" || (currentDisk.status === "present" && currentDisk.snapshot === diskBaseline.snapshot));
+        if (!matchesDispatched && !unchangedPreFlushDisk) {
+          throw coded("generation_reference_scope_changed", "generation_reference_scope_changed", "scope_changed");
+        }
       }
     }
     if (input.link && initialLinkSnapshot !== null) {

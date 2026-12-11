@@ -16,6 +16,7 @@ import { directorPreviewSpendBlock, directorPreviewSpendBlockMessageKey } from '
 import { isProjectExecutionContextCurrent, withProjectAction } from '../../project/projectCanvasReadSurface'
 import { canvasOpenRuns, canvasResendDecide, releaseCanvasShotRun, withdrawCanvasShots } from '../../api/taskApi'
 import type { CanvasResendDecision } from '../../../../electron/shared/canvas/canvasResendDecide'
+import { semanticCanvasNodeSnapshotFromGraph } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import { confirmGenerationResend, confirmGenerationSpend, generationNodeLedger, spendCostKind, describeGenerationCost, generationCostContextForNode, withGenerationEtaStats, type SpendInitiator } from '../spend/spendConfirm'
 import { generationNodeExecutor, type GenerationNodeExecutor } from './generationNodeExecutor'
 import { trackActiveCanvasRun } from './nodeSubmitInFlight'
@@ -203,11 +204,18 @@ export async function runGenerationNode(
     const executionNode = sample && options.sampleFinal
       ? sampleFinalExecutionNode(node, sample, options.sampleFinal)
       : node.kind === 'text' ? { ...node, contentJson: initialNode.contentJson } : node
+    const scopeSnapshot = semanticCanvasNodeSnapshotFromGraph(state, id) ?? undefined
     const results = await executor(executionNode, {
       nodes: sample ? [executionNode] : state.nodes,
       edges: sample ? [] : state.edges,
       projectTarget: target,
-      ...(options.ledger === 'run' ? { canvasRun: { runRecordId: run.id, ...(options.initiator === 'user' && options.resendDecisionId ? { resendDecisionId: options.resendDecisionId } : {}) } } : {}),
+      ...(options.ledger === 'run' ? {
+        canvasRun: {
+          runRecordId: run.id,
+          ...(options.initiator === 'user' && options.resendDecisionId ? { resendDecisionId: options.resendDecisionId } : {}),
+          ...(scopeSnapshot ? { scopeSnapshot } : {}),
+        },
+      } : {}),
       ...(promptSuffix ? { promptSuffix } : {}),
       ...(sample && options.sampleFinal ? { sampleFinal: options.sampleFinal } : {}),
       // 主进程账本按本次运行号认领提交。
