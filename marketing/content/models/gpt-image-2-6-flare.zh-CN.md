@@ -3,10 +3,10 @@ model: gpt image 2.6 flare
 name: GPT Image 2.6 Flare
 maker: OpenAI
 released: "2026-11-04"
-checkedAt: "2026-12-10"
-headline: "OpenAI GPT Image 2.6 速度优先档，在 AA-Image-T2I v2.1 排名 #2（1,227 Elo），支持 1K–4K、16 张参考图与透明背景输出。"
-description: "GPT Image 2.6 Flare 在 Nomi 中的能力与实测：AA-Image-T2I v2.1 排名 #2（1,227 Elo）、16 张参考图改图、速度与质量档位搭配指南。"
-verdict: OpenAI 2.6 代高速主力档，AA-Image-T2I v2.1 榜眼（1,227 Elo）且比 Sunburst 响应更快，适合高速探索构图、批量电商图与日常改图；Nomi 默认质量设为 medium 防止自动按最高档预扣。
+checkedAt: "2026-12-12"
+headline: "OpenAI GPT Image 2.6 速度优先档，在 AA-Image-T2I v2.1 排名 #2（1,228 Elo），支持 1K–4K、16 张参考图与透明背景输出。"
+description: "GPT Image 2.6 Flare 在 Nomi 中的能力与实测：AA-Image-T2I v2.1 排名 #2（1,228 Elo）、16 张参考图改图、速度与质量档位搭配指南。"
+verdict: OpenAI 2.6 代高速主力档，AA-Image-T2I v2.1 榜眼（1,228 ± 11 Elo）且比 Sunburst 响应更快，适合高速探索构图、批量电商图与日常改图；Nomi 默认质量设为 medium 防止自动按最高档预扣。
 bestFor:
   - 快速头脑风暴、电商多角度配图与高吞吐商业物料探索
   - 配合 16 张参考图与显式 transparent 背景生成可直接叠层的电商主图
@@ -16,16 +16,33 @@ notFor:
   - Nomi 已开放 1K–4K 位图、quality、complexity 规划复杂度、n (1–4)、output_format (png/jpeg/webp)、background、moderation、nsfw_check 与无头 mask_url/markup_url（互斥）；暂未开放 GIF 动图、SVG 矢量、output_compression 与 safety_identifier
   - 需要 8K 超大分辨率放大时请改用 Nano Banana 3
 evaluation:
-  - source: Artificial Analysis AA-Image-T2I v2.1
-    url: https://artificialanalysis.ai/image/leaderboard/text-to-image
-    date: "2026-12-10"
-    metric: "#2 overall · 1,227 Elo（max 质量档）"
+  - benchmark: aa-image-t2i
+    date: "2026-12-12"
+    rank: 2
+    rankRange: [2, 4]
+    elo: 1228
+    ci: 11
+    votes: 7907
+    variant: max
     summary: "在 2026 年 12 月文生图榜单仅次于同代 Sunburst（#1），兼具高画质与更快出图速度。"
-  - source: Artificial Analysis Image Editing v2.1
-    url: https://artificialanalysis.ai/image/leaderboard/editing
-    date: "2026-12-10"
-    metric: "#3 overall · 1,207 Elo（max 质量档）"
+  - benchmark: aa-image-editing
+    date: "2026-12-12"
+    rank: 3
+    rankRange: [1, 4]
+    elo: 1207
+    ci: 12
+    votes: 7424
+    variant: max
     summary: 在图像编辑榜位居前三，多图参考与局部替换响应稳定。
+  - benchmark: higgsfield-image
+    date: "2026-12-12"
+    rank: 6
+    elo: 974.8
+    ciLow: 956.5
+    ciHigh: 992.0
+    winRate: 47.94
+    votes: 2415
+    summary: 在 Higgsfield 社区盲测图片榜位列第 6，与偏重提示词与排版精度的 AA 榜单维度互补。
 cases:
   - title: 多轮产品材质与配色快速换款（Change / Keep 模板）
     scenario: 保持模特姿态、大衣与街景光线完全一致，只更换配饰材质与款式
@@ -51,18 +68,22 @@ relatedModels:
   - gpt-image-2
 sources:
   - title: ChatGPT Images 2.6 System Card（OpenAI，2026-11-04）
-    url: https://openai.com/index/chatgpt-images-2-6-system-card/
-  - title: GPT Image 2.6 Flare 模型文档（OpenAI Platform）
-    url: https://platform.openai.com/docs/models/gpt-image-2-6-flare
+    url: https://deploymentsafety.openai.com/chatgpt-images-2-6
+  - title: GPT Image 2.6 Flare 模型文档（OpenAI API）
+    url: https://developers.openai.com/api/docs/models/gpt-image-2.6-flare
   - title: GPT Image 2.6 接口文档（APIMart）
     url: https://docs.apimart.ai/en/api-reference/images/gpt-image-2.6/generation.md
   - title: Artificial Analysis Text-to-Image 排行榜
     url: https://artificialanalysis.ai/image/leaderboard/text-to-image
+  - title: Artificial Analysis Image Editing 排行榜
+    url: https://artificialanalysis.ai/image/leaderboard/editing
+  - title: Higgsfield Image Arena 排行榜
+    url: https://higgsfield.ai/arena/image
 ---
 
 ## 新在哪
 
-- **兼顾榜眼画质与高响应速度**：OpenAI 于 2026 年 11 月 4 日推出 2.6 代，其中 Flare 面向快速迭代场景优化延迟，同时在 `AA-Image-T2I v2.1` 拿下第二名（1,227 Elo）。
+- **兼顾榜眼画质与高响应速度**：OpenAI 于 2026 年 11 月 4 日推出 2.6 代，其中 Flare 面向快速迭代场景优化延迟，同时在 `AA-Image-T2I v2.1` 拿下第二名（1,228 ± 11 Elo）。
 - **延续 16 张参考图与透明底控制**：Nomi 内置 `low / medium / high / xhigh / max` 五档质量与 `auto / transparent / opaque` 三档背景，直接满足电商透明主图需求。
 - **15 档比例覆盖超宽与长条物料**：支持 `3:1`、`1:3`、`21:9`、`9:21` 与常规竖横比。
 

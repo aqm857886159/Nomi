@@ -21,6 +21,7 @@ export const SITE_STEPS = [
   node('marketing site', 'scripts/build-marketing-site.mjs', '--check'),
   node('sitemap', 'scripts/build-marketing-sitemap.mjs', '--check'),
   ...pair('check-site-editorial', ['./scripts/marketing/library/models-pages.node-test.mjs']),
+  ...pair('check-site-external-links'),
   ...pair('check-site-pricing'),
   ...pair('check-site-links'),
   ...pair('check-site-locales'),

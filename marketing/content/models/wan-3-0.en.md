@@ -3,10 +3,10 @@ model: wan 3.0
 name: Wan 3.0
 maker: Alibaba Cloud (Tongyi Wan)
 released: "2026-08"
-checkedAt: "2026-12-10"
+checkedAt: "2026-12-12"
 headline: Alibaba's Wan 3.0, with native 30-second duration, up to 20 reference assets, document and webpage parsing, and built-in audio.
-description: "Wan 3.0 guide for Nomi: #1/#2 AA-Video-T2V v2.1 Elo (~1,171–1,173), 2–30 s 1080P audio-video, 20 omni-refs, Prime tier, and 3-shot prompt templates."
-verdict: "Ranked #1/#2 on Artificial Analysis AA-Video-T2V v2.1 (~1,171–1,173 Elo), Wan 3.0 delivers 2–30 s synchronized audio-video and 20 multimodal references across 3 Nomi providers."
+description: "Wan 3.0 guide for Nomi: #1 AA-Video-Editing (1,217 Elo), #3 T2V (1,171 Elo), 2–30 s 1080P audio-video, 20 omni-refs, and Prime tier."
+verdict: "Ranked #1 on Artificial Analysis AA-Video-Editing v1.2 (1,217 ± 9 Elo) and #3 on AA-Video-T2V v2.1 (1,171 ± 11 Elo), Wan 3.0 delivers 2–30 s synchronized audio-video and 20 multimodal references across 3 Nomi providers."
 bestFor:
   - Top-ranked 2–30 second Text-to-Video with synchronized dialogue, foley, and ambience
   - Multi-reference narrative takes binding up to 10 images, 5 videos, and 5 audio files
@@ -16,11 +16,38 @@ notFor:
   - Standard 1080P renders queue significantly slower than 720P or Wan 3.0 Prime
   - First/last frames and Omni-Reference pools are mutually exclusive; avoid dense multi-line in-frame text
 evaluation:
-  - source: Artificial Analysis AA-Video-T2V v2.1
-    url: https://artificialanalysis.ai/video/leaderboard/text-to-video
-    date: "2026-12-10"
-    metric: "#1 / #2 overall · ~1,171–1,173 Elo"
-    summary: Leads Dec 2026 AA-Video-T2V v2.1 standings with strong audio-visual alignment and 30 s temporal stability.
+  - benchmark: aa-video-t2v
+    date: "2026-12-12"
+    rank: 3
+    rankRange: [1, 4]
+    elo: 1171
+    ci: 11
+    votes: 10123
+    summary: "Places #3 on AA-Video-T2V v2.1 (range 1–4 across 10,123 samples) with strong audio-visual alignment and 30 s temporal stability."
+  - benchmark: aa-video-editing
+    date: "2026-12-12"
+    rank: 1
+    elo: 1217
+    ci: 9
+    votes: 11793
+    summary: "Leads AA-Video-Editing v1.2 at #1 (11,793 samples), 39 Elo ahead of #2, excelling at targeted video edits."
+  - benchmark: aa-video-i2v
+    date: "2026-12-12"
+    rank: 16
+    rankRange: [12, 17]
+    elo: 1110
+    ci: 12
+    votes: 8509
+    summary: "Places #16 on AA-Video-I2V v2.1 (8,509 samples); strongest on text-to-video and video editing."
+  - benchmark: higgsfield-video
+    date: "2026-12-12"
+    rank: 5
+    elo: 965.3
+    ciLow: 960.1
+    ciHigh: 969.5
+    winRate: 50.0
+    votes: 47795
+    summary: "Places #5 on Higgsfield Video Arena (50.00% win rate across 47,795 votes)."
 cases:
   - title: Golden-Hour Pier Spoken Dialogue Take
     scenario: Deliver natural American English speech with sea-breeze ambience and zero background music clutter
@@ -45,7 +72,7 @@ faqs:
   - q: What does wan-3-0-prime offer compared to standard wan-3-0?
     a: It provides the same 2–30 s duration, 1080P resolution, and 10+5+5 reference caps while accelerating render turnaround.
   - q: When should I choose Wan 3.0 vs. HappyWan?
-    a: "Wan 3.0 sits at #1/#2 on AA-Video-T2V v2.1 across 3 Nomi vendors; step up to HappyWan when you need 30–45 s single takes or up to 70 multimodal reference assets."
+    a: "Wan 3.0 leads AA-Video-Editing v1.2 (#1) and ranks #3 on AA-Video-T2V v2.1 across 3 Nomi vendors; step up to HappyWan when you need 30–45 s single takes or up to 70 multimodal reference assets."
 relatedModels:
   - happywan
   - seedance-2-5
@@ -62,6 +89,12 @@ sources:
     url: https://docs.apimart.ai/cn/api-reference/videos/wan3.0-video/generation
   - title: Artificial Analysis Video Text-to-Video Leaderboard
     url: https://artificialanalysis.ai/video/leaderboard/text-to-video
+  - title: Artificial Analysis Video Editing Leaderboard
+    url: https://artificialanalysis.ai/video/leaderboard/video-editing
+  - title: Artificial Analysis Video Image-to-Video Leaderboard
+    url: https://artificialanalysis.ai/video/leaderboard/image-to-video
+  - title: Higgsfield Video Arena Leaderboard
+    url: https://higgsfield.ai/arena/video
 ---
 
 ## What’s new

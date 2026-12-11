@@ -3,29 +3,44 @@ model: magi-2
 name: MAGI-2
 maker: Sand AI
 released: "2026-11-24"
-checkedAt: "2026-12-10"
+checkedAt: "2026-12-12"
 headline: Sand AI’s unified 480B MoE audio-video model generating 4–30 s continuous 1080p clips with synchronized foley, ambience, and first/last frame control.
-description: "MAGI-2 guide for Nomi: 4–30 s 1080p audio-video specs, AA-Video v2.1 benchmarks (~1,162 I2V Elo), T2V vs I2V aspect limits, and timecoded prompts."
-verdict: Built for 15–30 second continuous 1080p takes with joint foley and dialogue audio, MAGI-2 reaches ~1,162 Elo on AA-Video-I2V v2.1 and runs in Nomi across T2V, First/Last Frame, and Omni-Reference (10 images + 5 videos + 5 audio).
+description: "MAGI-2 guide for Nomi: 4–30 s 1080p audio-video specs, #1 AA-Video-I2V v2.1 (1,158 Elo), T2V vs I2V aspect limits, and timecoded prompts."
+verdict: "Built for 15–30 second continuous 1080p takes with joint foley and dialogue audio, MAGI-2 ranks #1 on AA-Video-I2V v2.1 (1,158 ± 13 Elo) and runs in Nomi across T2V, First/Last Frame, and Omni-Reference (10 images + 5 videos + 5 audio)."
 bestFor:
   - Continuous 15–30 second single-take scenes with synchronized foley, room tone, and atmospheric pacing
   - Keyframe-anchored Image-to-Video transitions using explicit first and optional last frames
   - Physics-grounded macro commercials and lighting progressions at crisp 1080p / 25 FPS
 notFor:
-  - MAGI-2 upstream API does not support video editing (edit) or video extension (extend), and supports 1080p resolution only
+  - APIMart’s public channel does not currently expose video editing (edit) or video extension (extend), and supports 1080p resolution only
   - Image-to-Video does not accept 21:9 (21:9 works in Text-to-Video only; I2V accepts auto, 16:9, 9:16, 1:1, 4:3, and 3:4)
   - Unstructured 30 s prompts drift after ~15 s without explicit timestamps and a single camera move, and audio needs "no background music" if you want pure foley
 evaluation:
-  - source: Artificial Analysis AA-Video-I2V v2.1
-    url: https://artificialanalysis.ai/video/leaderboard/image-to-video
-    date: "2026-12-10"
-    metric: "~1,162 Elo (relative to Kling 3.0 1080p = 1,000 anchor)"
-    summary: Places near the top of AA-Video-I2V v2.1, excelling when anchored by sharp reference keyframes.
-  - source: Artificial Analysis AA-Video-T2V v2.1
-    url: https://artificialanalysis.ai/video/leaderboard/text-to-video
-    date: "2026-12-10"
-    metric: "~1,149–1,150 Elo"
-    summary: Tracks alongside Seedance 2.5 in aggregate T2V quality while jointly decoding video and sound.
+  - benchmark: aa-video-i2v
+    date: "2026-12-12"
+    rank: 1
+    rankRange: [1, 3]
+    elo: 1158
+    ci: 13
+    votes: 6870
+    summary: "Ranks #1 overall on AA-Video-I2V v2.1, excelling when anchored by sharp reference keyframes."
+  - benchmark: aa-video-t2v
+    date: "2026-12-12"
+    rank: 7
+    rankRange: [5, 12]
+    elo: 1150
+    ci: 12
+    votes: 6326
+    summary: Tracks alongside Seedance 2.5 (1,150 ± 11 Elo) in aggregate T2V quality while jointly decoding video and sound.
+  - benchmark: higgsfield-video
+    date: "2026-12-12"
+    rank: 4
+    elo: 1036.6
+    ciLow: 1032.3
+    ciHigh: 1041.4
+    winRate: 50.12
+    votes: 47797
+    summary: "Places #4 overall on Higgsfield Video Arena (50.12% win rate across 47,797 votes)."
 cases:
   - title: 25-Second Noir Ramen Shop Single Take
     scenario: Anchor a 25 s continuous character scene with explicit timestamp beats and one steady dolly move
@@ -50,28 +65,30 @@ faqs:
   - q: How do I prevent geometry or character drift in 20–30 second MAGI-2 takes?
     a: Write explicit 00:00 timestamp beats, limit each clip to one camera movement, and test the action logic at 4–6 seconds before running a full 30-second pass.
   - q: Does Nomi’s MAGI-2 integration include Omni-Reference video/audio slots or 21:9 I2V?
-    a: Nomi exposes Text-to-Video (including 21:9), First/Last Frame Image-to-Video (auto, 16:9, 9:16, 1:1, 4:3, 3:4 — no 21:9 in I2V), and Omni-Reference mode (up to 10 images, 5 videos, and 5 audio clips, supporting 21:9), plus enhance_prompt, seed, and nsfw_check. Video edit and extend modes are unsupported by MAGI-2.
+    a: Nomi exposes Text-to-Video (including 21:9), First/Last Frame Image-to-Video (auto, 16:9, 9:16, 1:1, 4:3, 3:4 — no 21:9 in I2V), and Omni-Reference mode (up to 10 images, 5 videos, and 5 audio clips, supporting 21:9), plus enhance_prompt, seed, and nsfw_check. Video edit and extend modes are not currently exposed on the APIMart channel.
 relatedModels:
   - happywan
   - seedance-2-5
   - wan-3-0
   - kling-3-0
 sources:
-  - title: Sand AI Official Site (MAGI-2)
-    url: https://sand.ai
-  - title: MAGI-2 API Reference (APIMart, checked 2026-12-10)
+  - title: Sand AI Launch Blog (MAGI-2, 2026-11-24)
+    url: https://sand.ai/blog/magi-2/
+  - title: MAGI-2 API Reference (APIMart, checked 2026-12-12)
     url: https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md
   - title: Artificial Analysis Video Text-to-Video Leaderboard
     url: https://artificialanalysis.ai/video/leaderboard/text-to-video
   - title: Artificial Analysis Video Image-to-Video Leaderboard
     url: https://artificialanalysis.ai/video/leaderboard/image-to-video
+  - title: Higgsfield Video Arena Leaderboard
+    url: https://higgsfield.ai/arena/video
 ---
 
 ## What’s new
 
 - **480B unified audio-video MoE backbone**: Released on November 24, 2026 by Sand AI to jointly generate visuals, synchronized dialogue, room tone, and foley SFX in one pass.
 - **Continuous 4–30 second 1080p / 25 FPS takes**: Sustains cohesive long shots without stitching separate segments while preserving fine skin, grain, and product text.
-- **Strong keyframe anchoring**: Achieves ~1,162 Elo on Artificial Analysis AA-Video-I2V v2.1 when starting from defined keyframes.
+- **Strong keyframe anchoring**: Ranks #1 on Artificial Analysis AA-Video-I2V v2.1 (1,158 ± 13 Elo) when starting from defined keyframes.
 
 ## What it’s good for
 
@@ -91,6 +108,6 @@ Cinematic product commercial, macro close-up on wet dark slate. Action timeline:
 
 ## Known limits
 
-- Nomi’s `magi-2` node wires Text-to-Video, First/Last Frame I2V, and Omni-Reference (up to 10 images + 5 videos + 5 audio clips) alongside `enhance_prompt` (default omits field to keep default routing unless explicitly toggled), `seed`, and `nsfw_check`; MAGI-2’s API does not support `edit` or `extend`.
+- Nomi’s `magi-2` node wires Text-to-Video, First/Last Frame I2V, and Omni-Reference (up to 10 images + 5 videos + 5 audio clips) alongside `enhance_prompt` (default omits field to keep default routing unless explicitly toggled), `seed`, and `nsfw_check`; APIMart’s public channel does not currently expose `edit` or `extend`.
 - Image-to-Video does not accept `21:9` aspect ratio; output is fixed at 1080p (no 4K tier).
 - Extreme acceleration or unguided 30 s prompts can still drift without explicit timestamp cues.

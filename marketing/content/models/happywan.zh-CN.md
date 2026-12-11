@@ -3,7 +3,7 @@ model: happywan
 name: HappyWan
 maker: 阿里巴巴 ATH 实验室
 released: "2026-12-07"
-checkedAt: "2026-12-10"
+checkedAt: "2026-12-12"
 headline: 阿里 ATH 实验室音视频生成模型，支持单次最长 45 秒出片、50 图 + 10 视频 + 10 音频全能参考与多语种原生声音。
 description: "HappyWan 在 Nomi 中的全能能力指南：45 秒单遍生成上限、70 份多模态参考、Higgsfield Arena #1 评测与分段提示词模板。"
 verdict: "具备商用视频模型中罕见的 45 秒单次上限与 70 份多模态参考能力（50 图 + 10 视频 + 10 音频），在 Higgsfield Video Arena 盲测榜登顶 #1，适合多段故事与强 IP 一致性短片。"
@@ -12,20 +12,28 @@ bestFor:
   - 需要同时绑定大量角色设定图、参考视频运镜和参考音频（共 70 份）的重度 IP 工作流
   - 在 Nomi 里先用 HappyWan Prime 480P/720P 快速试样，定稿后切 HappyWan 1080P 出正片
 notFor:
-  - 截至 2026-12-10 暂无 Artificial Analysis（AA-Video v2.1）或 VBench 官方分数，请勿把 Higgsfield 榜单得分直接跨榜类比
+  - 截至 2026-12-12 暂无 Artificial Analysis（AA-Video-T2V / I2V v2.1）官方收录，请勿把 Higgsfield 榜单得分直接跨榜类比
   - 长达 30–45 秒不写时间分段（0–8s / 8–20s）或「one continuous shot, no cuts」时，模型容易自发插入跳切或字幕
   - Nomi 已接全六种模式（文生、首帧、首尾帧、全能参考、视频编辑、视频续写）与返回尾帧开关；编辑和续写仅支持 adaptive 比例，续写模式不可传参考音频，官方不支持自定义整数 seed
 evaluation:
-  - source: Higgsfield Video Arena（隐身代号 Black Falcon）
-    url: https://higgsfield.ai
-    date: "2026-12-10"
-    metric: "#1 overall · ~1,173–1,199 Elo（盲测胜率 61.5%–66.4%）"
-    summary: 2026 年 12 月初在数万次盲测投票中位列第一，对阵同榜第二名 Seedance 2.5 保持明显胜率优势。
-  - source: Artificial Analysis AA-Video v2.1 / VBench
-    url: https://artificialanalysis.ai/leaderboards/videos
-    date: "2026-12-10"
-    metric: 暂无官方收录条目（Checked 2026-12-10）
-    summary: 截至 2026 年 12 月 10 日尚未收录进 AA-Video v2.1 公开榜，建议结合官方模型文档与 Prime 样片实测评估。
+  - benchmark: higgsfield-video
+    date: "2026-12-12"
+    rank: 1
+    elo: 1202.6
+    ciLow: 1196.7
+    ciHigh: 1208.0
+    winRate: 67.97
+    votes: 43858
+    variant: Black Falcon
+    summary: 截至 2026-12-12 在 43,858 次盲测投票中稳居第一，领先第二名 Seedance 2.5（1,143.6 Elo）达 59.0 分。
+  - benchmark: aa-video-t2v
+    date: "2026-12-12"
+    status: unlisted
+    summary: 截至 2026-12-12 尚未收录进 AA-Video-T2V v2.1 公开榜，建议结合官方模型文档与 Prime 样片实测评估。
+  - benchmark: aa-video-i2v
+    date: "2026-12-12"
+    status: unlisted
+    summary: 截至 2026-12-12 尚未收录进 AA-Video-I2V v2.1 公开榜。
 cases:
   - title: 一镜到底餐车人物口播广告（无跳切）
     scenario: 锁定单机位不切镜，用 { } 标环境拟音、引号标清晰人声台词
@@ -59,17 +67,21 @@ relatedModels:
 sources:
   - title: 阿里云 Model Studio 官方产品页（通义万相 / HappyWan）
     url: https://www.alibabacloud.com/en/product/modelstudio
-  - title: HappyWan 接口文档（APIMart，2026-12-10 核）
+  - title: HappyWan 官方仓库与能力说明（AlibabaCloud-Official GitHub）
+    url: https://github.com/AlibabaCloud-Official/HappyWan
+  - title: HappyWan 提示词官方指南（Alibaba Cloud Model Studio）
+    url: https://www.alibabacloud.com/help/en/model-studio/happywan-video-generation-prompt-guide
+  - title: HappyWan 接口文档（APIMart，2026-12-12 核）
     url: https://docs.apimart.ai/en/api-reference/videos/happywan/generation.md
-  - title: Higgsfield Video Arena 排行榜（Black Falcon 盲测）
-    url: https://higgsfield.ai
+  - title: Higgsfield Video Arena 排行榜
+    url: https://higgsfield.ai/arena/video
 ---
 
 ## 新在哪
 
 - **通义万相与 HappyHorse 合流后的新旗舰**：阿里巴巴 ATH 多模态生成实验室于 2026 年 12 月 7–8 日发布（曾以代号 `"Black Falcon"` 参加盲测）。
 - **单次 45 秒行业高上限**：支持 2 到 45 秒连续视频输出（480P / 720P / 1080P @ 24fps），在需要完整叙事起承转合的片子里减少二次剪辑拼接。
-- **70 份全能参考素材**：全能参考模式可一次传入最多 50 张图片、10 段视频和 10 段音频，并内置 30+ 语种同步人声与拟音生成。
+- **70 份全能参考素材**：全能参考模式可一次传入最多 50 张图片、10 段视频和 10 段音频，并内置数十种语言与方言的同步人声、配乐与拟音生成。
 
 ## 适合做什么
 

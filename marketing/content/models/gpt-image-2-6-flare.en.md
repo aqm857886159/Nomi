@@ -3,10 +3,10 @@ model: gpt image 2.6 flare
 name: GPT Image 2.6 Flare
 maker: OpenAI
 released: "2026-11-04"
-checkedAt: "2026-12-10"
-headline: "OpenAI’s speed-optimized GPT Image 2.6 tier ranked #2 on AA-Image-T2I v2.1 (1,227 Elo) with 1K–4K output, alpha background, and 16 refs."
-description: "GPT Image 2.6 Flare in Nomi: #2 AA-Image-T2I v2.1 Elo (1,227), 16 reference images, alpha background control, and Change/Keep edit prompts."
-verdict: "Ranked #2 on AA-Image-T2I v2.1 (1,227 Elo) and built for fast interactive iteration, GPT Image 2.6 Flare lets you draft rapidly at medium quality in Nomi before promoting key frames to Sunburst."
+checkedAt: "2026-12-12"
+headline: "OpenAI’s speed-optimized GPT Image 2.6 tier ranked #2 on AA-Image-T2I v2.1 (1,228 Elo) with 1K–4K output, alpha background, and 16 refs."
+description: "GPT Image 2.6 Flare in Nomi: #2 AA-Image-T2I v2.1 Elo (1,228), 16 reference images, alpha background control, and Change/Keep edit prompts."
+verdict: "Ranked #2 on AA-Image-T2I v2.1 (1,228 ± 11 Elo) and built for fast interactive iteration, GPT Image 2.6 Flare lets you draft rapidly at medium quality in Nomi before promoting key frames to Sunburst."
 bestFor:
   - Rapid interactive concepting, ad variations, and high-throughput commercial asset drafts
   - Clean product cutouts and compositing stills using Nomi’s explicit transparent background option
@@ -16,16 +16,33 @@ notFor:
   - Nomi exposes 1K–4K raster output, quality tiers, complexity (low/medium/high), batch n (1–4), output_format (png/jpeg/webp), background, moderation, nsfw_check, and headless mask_url/markup_url (mutually exclusive); GIF, SVG, output_compression, and safety_identifier are not wired yet
   - Not suitable for 8K upscaling (pick Nano Banana 3 for 8K output)
 evaluation:
-  - source: Artificial Analysis AA-Image-T2I v2.1
-    url: https://artificialanalysis.ai/image/leaderboard/text-to-image
-    date: "2026-12-10"
-    metric: "#2 overall · 1,227 Elo (max quality)"
+  - benchmark: aa-image-t2i
+    date: "2026-12-12"
+    rank: 2
+    rankRange: [2, 4]
+    elo: 1228
+    ci: 11
+    votes: 7907
+    variant: max
     summary: "Places #2 overall right behind GPT Image 2.6 Sunburst in Dec 2026 while optimizing draft generation speed."
-  - source: Artificial Analysis Image Editing v2.1
-    url: https://artificialanalysis.ai/image/leaderboard/editing
-    date: "2026-12-10"
-    metric: "#3 overall · 1,207 Elo (max quality)"
+  - benchmark: aa-image-editing
+    date: "2026-12-12"
+    rank: 3
+    rankRange: [1, 4]
+    elo: 1207
+    ci: 12
+    votes: 7424
+    variant: max
     summary: Top-3 image editing fidelity across multi-reference transformations.
+  - benchmark: higgsfield-image
+    date: "2026-12-12"
+    rank: 6
+    elo: 974.8
+    ciLow: 956.5
+    ciHigh: 992.0
+    winRate: 47.94
+    votes: 2415
+    summary: "Ranks #6 on Higgsfield’s community blind image arena, complementing Artificial Analysis’s prompt- and layout-focused scale."
 cases:
   - title: Change / Keep Street-Style Product Swap
     scenario: Swap a single accessory while locking pose, expression, lighting, and cobblestone background
@@ -51,18 +68,22 @@ relatedModels:
   - gpt-image-2
 sources:
   - title: ChatGPT Images 2.6 System Card (OpenAI, 2026-11-04)
-    url: https://openai.com/index/chatgpt-images-2-6-system-card/
-  - title: GPT Image 2.6 Flare Model Docs (OpenAI Platform)
-    url: https://platform.openai.com/docs/models/gpt-image-2-6-flare
+    url: https://deploymentsafety.openai.com/chatgpt-images-2-6
+  - title: GPT Image 2.6 Flare Model Docs (OpenAI API)
+    url: https://developers.openai.com/api/docs/models/gpt-image-2.6-flare
   - title: GPT Image 2.6 API Reference (APIMart)
     url: https://docs.apimart.ai/en/api-reference/images/gpt-image-2.6/generation.md
   - title: Artificial Analysis Text-to-Image Leaderboard
     url: https://artificialanalysis.ai/image/leaderboard/text-to-image
+  - title: Artificial Analysis Image Editing Leaderboard
+    url: https://artificialanalysis.ai/image/leaderboard/editing
+  - title: Higgsfield Image Arena Leaderboard
+    url: https://higgsfield.ai/arena/image
 ---
 
 ## What’s new
 
-- **Top-2 quality with speed optimization**: Released on November 4, 2026 alongside Sunburst, Flare delivers faster interactive turnaround while placing #2 on `AA-Image-T2I v2.1` (1,227 Elo).
+- **Top-2 quality with speed optimization**: Released on November 4, 2026 alongside Sunburst, Flare delivers faster interactive turnaround while placing #2 on `AA-Image-T2I v2.1` (1,228 ± 11 Elo).
 - **16-reference capacity and explicit background modes**: Supports `low`, `medium`, `high`, `xhigh`, and `max` quality tiers plus `auto`, `transparent`, and `opaque` backgrounds directly in Nomi.
 - **Wide banner ratios included**: Covers 15 ratios (`3:1`, `1:3`, `21:9`, `9:21`, etc.) plus `auto`.
 

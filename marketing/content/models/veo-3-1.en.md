@@ -3,9 +3,9 @@ model: veo 3.1
 name: Veo 3.1
 maker: Google DeepMind
 released: "2025-10-15"
-checkedAt: "2026-12-10"
+checkedAt: "2026-12-12"
 headline: Google DeepMind’s video model with native synchronized sound and dialogue, able to chain reference-image-driven clips into scenes over a minute long.
-description: "Veo 3.1 in Nomi: Ingredients to Video (3 refs), native 9:16 vertical, 48kHz audio, AA-Video v2.1 benchmark (964 Elo), and Google’s 5-part formula."
+description: "Veo 3.1 in Nomi: Ingredients to Video (3 refs), native 9:16 vertical, 48kHz audio, AA-Video-T2V v2.1 (963 Elo), and Google’s 5-part formula."
 verdict: Prized for natural skin lighting, 48kHz stereo soundscapes, and native 9:16 Ingredients to Video (up to 3 reference stills), Veo 3.1 pairs cleanly downstream of Nano Banana stills inside Nomi.
 bestFor:
   - Vertical 9:16 mobile ads combining character, product, and scene via 3-image Ingredients to Video
@@ -16,11 +16,21 @@ notFor:
   - Capped at 3 reference images without video_ref or audio_ref slots
   - Packing multiple conflicting actions or camera moves into one 8-second prompt causes visual glitches
 evaluation:
-  - source: Artificial Analysis AA-Video-T2V v2.1
-    url: https://artificialanalysis.ai/video/leaderboard/text-to-video
-    date: "2026-12-10"
-    metric: "964 Elo (95% CI ~952–976)"
+  - benchmark: aa-video-t2v
+    date: "2026-12-12"
+    rank: 31
+    rankRange: [30, 32]
+    elo: 963
+    ci: 12
+    votes: 7322
     summary: Trails newer 30 s models in aggregate leaderboard Elo while remaining strong on 4–8 s photoreal lighting, vertical 9:16 framing, and 48kHz audio.
+  - benchmark: aa-video-i2v
+    date: "2026-12-12"
+    rank: 32
+    elo: 950
+    ci: 13
+    votes: 6662
+    summary: "Places #32 on AA-Video-I2V v2.1 (6,662 samples); best used for short 4–8 s Ingredients-anchored shots."
 cases:
   - title: 5-Part Modular Cyberpunk Alley Tracking Shot
     scenario: Apply Google’s [Cinematography] + [Subject] + [Action] + [Context] + [Style/Audio] formula for clean reflections
@@ -66,6 +76,8 @@ sources:
     url: https://docs.kie.ai/veo3-api/generate-veo-3-video
   - title: Artificial Analysis Video Text-to-Video Leaderboard
     url: https://artificialanalysis.ai/video/leaderboard/text-to-video
+  - title: Artificial Analysis Video Image-to-Video Leaderboard
+    url: https://artificialanalysis.ai/video/leaderboard/image-to-video
 ---
 
 ## What’s new

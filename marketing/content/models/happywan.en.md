@@ -3,7 +3,7 @@ model: happywan
 name: HappyWan
 maker: Alibaba ATH Lab
 released: "2026-12-07"
-checkedAt: "2026-12-10"
+checkedAt: "2026-12-12"
 headline: Alibaba ATH Lab’s flagship audio-video model generating up to 45 s single-pass clips with 70 multimodal refs (50 images + 10 videos + 10 audio).
 description: "HappyWan guide for Nomi: 45 s continuous output, 70 multimodal refs, Higgsfield Video Arena #1 benchmark, beat-segmented prompting, and limits."
 verdict: "Offering a 45-second single-pass ceiling and up to 70 multimodal reference assets (50 images + 10 videos + 10 audio), HappyWan ranked #1 on Higgsfield Video Arena under stealth codename \"Black Falcon\"."
@@ -12,20 +12,28 @@ bestFor:
   - Heavy IP world-building using up to 50 images, 10 video clips, and 10 audio stems inside Nomi
   - Draft-to-final pipelines pairing HappyWan Prime (480P/720P drafts) with HappyWan (1080P finals)
 notFor:
-  - No confirmed Artificial Analysis AA-Video v2.1 or VBench entry as of 2026-12-10—do not mix Higgsfield Arena Elo across separate leaderboards
+  - No confirmed Artificial Analysis AA-Video-T2V or I2V v2.1 entry as of 2026-12-12—do not mix Higgsfield Arena Elo across separate leaderboards
   - Long 30–45 s prompts without explicit 0-8s time ranges or "One continuous shot, no cuts" can trigger surprise cuts or burned-in subtitles
   - Nomi wires all six modes (Text, First Frame, First/Last Frame, Omni-Reference, Video Edit, Video Extend) plus return_last_frame; edit and extend lock aspect_ratio to adaptive, extend omits reference audio, and fixed integer seed is unsupported upstream
 evaluation:
-  - source: Higgsfield Video Arena (Stealth "Black Falcon")
-    url: https://higgsfield.ai
-    date: "2026-12-10"
-    metric: "#1 overall · ~1,173–1,199 Elo (61.5%–66.4% win rate)"
-    summary: "Led tens of thousands of blind pairwise comparisons in early Dec 2026, maintaining a clear head-to-head edge over #2 Seedance 2.5."
-  - source: Artificial Analysis AA-Video v2.1 / VBench
-    url: https://artificialanalysis.ai/leaderboards/videos
-    date: "2026-12-10"
-    metric: No confirmed leaderboard entry yet
-    summary: Not listed on AA-Video v2.1 or VBench as of 2026-12-10; validate directly via Alibaba Model Studio specs and 480P Prime drafts.
+  - benchmark: higgsfield-video
+    date: "2026-12-12"
+    rank: 1
+    elo: 1202.6
+    ciLow: 1196.7
+    ciHigh: 1208.0
+    winRate: 67.97
+    votes: 43858
+    variant: Black Falcon
+    summary: "Leads 43,858 blind pairwise votes as of 2026-12-12, staying 59.0 Elo ahead of #2 Seedance 2.5 (1,143.6 Elo)."
+  - benchmark: aa-video-t2v
+    date: "2026-12-12"
+    status: unlisted
+    summary: Not listed on AA-Video-T2V v2.1 as of 2026-12-12; validate directly via Alibaba Model Studio specs and 480P Prime drafts.
+  - benchmark: aa-video-i2v
+    date: "2026-12-12"
+    status: unlisted
+    summary: Not listed on AA-Video-I2V v2.1 as of 2026-12-12.
 cases:
   - title: Single-Shot Street Food Truck Presenter (No Cuts)
     scenario: Lock one continuous camera take with clean spoken dialogue and bracketed street ambience
@@ -59,16 +67,20 @@ relatedModels:
 sources:
   - title: Alibaba Cloud Model Studio (Tongyi Wan / HappyWan)
     url: https://www.alibabacloud.com/en/product/modelstudio
-  - title: HappyWan API Reference (APIMart, checked 2026-12-10)
+  - title: HappyWan Official Repository (AlibabaCloud-Official GitHub)
+    url: https://github.com/AlibabaCloud-Official/HappyWan
+  - title: HappyWan Video Generation Prompt Guide (Alibaba Cloud Model Studio)
+    url: https://www.alibabacloud.com/help/en/model-studio/happywan-video-generation-prompt-guide
+  - title: HappyWan API Reference (APIMart, checked 2026-12-12)
     url: https://docs.apimart.ai/en/api-reference/videos/happywan/generation.md
-  - title: Higgsfield Video Arena (Black Falcon evaluation)
-    url: https://higgsfield.ai
+  - title: Higgsfield Video Arena Leaderboard
+    url: https://higgsfield.ai/arena/video
 ---
 
 ## What’s new
 
 - **Unified Alibaba ATH flagship**: Merging Tongyi Wan and HappyHorse research teams, HappyWan launched globally on December 7–8, 2026 after blind testing as `"Black Falcon"`.
-- **45-second continuous generation**: Supports 2 to 45 seconds in a single pass across `480P`, `720P`, and `1080P` at 24 FPS with multilingual audio across 30+ languages.
+- **45-second continuous generation**: Supports 2 to 45 seconds in a single pass across `480P`, `720P`, and `1080P` at 24 FPS with multilingual audio across dozens of languages and dialects.
 - **70 multimodal reference assets**: Omni-Reference mode handles up to 50 images, 10 videos, and 10 audio clips together.
 
 ## What it’s good for

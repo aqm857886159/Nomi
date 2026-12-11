@@ -3,7 +3,7 @@ model: happywan prime
 name: HappyWan Prime
 maker: Alibaba ATH Lab
 released: "2026-12-07"
-checkedAt: "2026-12-10"
+checkedAt: "2026-12-12"
 headline: Speed-accelerated tier of HappyWan keeping the full 2–45 s range, 1080P output, and 70 multimodal reference limits for rapid iteration.
 description: "HappyWan Prime in Nomi: identical 45 s duration and 70-asset reference limits on an accelerated queue for fast 480P/720P pre-vis and 1080P cuts."
 verdict: Shares HappyWan’s exact 45-second cap, 1080P ceiling, and 70-asset Omni-Reference capacity while running on an accelerated queue for rapid pre-vis and creative iteration.
@@ -12,15 +12,24 @@ bestFor:
   - Parallel A/B camera-move testing on Nomi’s spatial canvas with shorter wait times
   - Time-sensitive daily commercial shoots where turnaround latency matters most
 notFor:
-  - No standalone Artificial Analysis AA-Video v2.1 entry as of 2026-12-10
+  - No standalone Artificial Analysis AA-Video v2.1 entry as of 2026-12-12
   - Runs at Prime accelerated rate tiers compared with standard HappyWan when batch-rendering final 1080P sequences
   - Still requires explicit timestamps or "One continuous shot, no cuts" to avoid surprise cuts
 evaluation:
-  - source: Higgsfield Video Arena (HappyWan / Black Falcon baseline)
-    url: https://higgsfield.ai
-    date: "2026-12-10"
-    metric: "#1 overall · ~1,173–1,199 Elo"
-    summary: Built on the same HappyWan backbone leading Higgsfield Arena in Dec 2026; Prime optimizes queue throughput with identical specs.
+  - benchmark: higgsfield-video
+    date: "2026-12-12"
+    rank: 1
+    elo: 1202.6
+    ciLow: 1196.7
+    ciHigh: 1208.0
+    winRate: 67.97
+    votes: 43858
+    variant: "Shared base: HappyWan"
+    summary: Built on the same HappyWan backbone leading Higgsfield Video Arena as of 2026-12-12; Prime optimizes queue throughput with no separate leaderboard entry.
+  - benchmark: aa-video-t2v
+    date: "2026-12-12"
+    status: unlisted
+    summary: Neither HappyWan nor HappyWan Prime is listed on AA-Video-T2V v2.1 as of 2026-12-12.
 cases:
   - title: 480P Multi-Reference Motion Pre-Vis
     scenario: Validate character identity and reference-video pacing quickly before committing to 1080P
@@ -43,17 +52,19 @@ relatedModels:
   - seedance-2-5
   - magi-2
 sources:
-  - title: HappyWan & HappyWan Prime API Reference (APIMart, checked 2026-12-10)
+  - title: HappyWan & HappyWan Prime API Reference (APIMart, checked 2026-12-12)
     url: https://docs.apimart.ai/en/api-reference/videos/happywan/generation.md
   - title: Alibaba Cloud Model Studio
     url: https://www.alibabacloud.com/en/product/modelstudio
-  - title: Higgsfield Video Arena
-    url: https://higgsfield.ai
+  - title: HappyWan Official Repository (AlibabaCloud-Official GitHub)
+    url: https://github.com/AlibabaCloud-Official/HappyWan
+  - title: Higgsfield Video Arena Leaderboard
+    url: https://higgsfield.ai/arena/video
 ---
 
 ## What’s new
 
-- **Accelerated HappyWan tier**: Retains the full 45-second single-pass duration, 30+ language audio sync, and 70 multimodal reference limits while reducing queue turnaround.
+- **Accelerated HappyWan tier**: Retains the full 45-second single-pass duration, audio sync across dozens of languages and dialects, and 70 multimodal reference limits while reducing queue turnaround.
 - **Full six-mode coverage in Nomi**: Supports Text-to-Video, First Frame, First/Last Frame, Omni-Reference (`50 images + 10 videos + 10 audio`), Video Edit (`edit`), and Video Extend (`extend`), plus `return_last_frame` and `nsfw_check`.
 - **480P to 1080P flexibility**: Ideal for rapid low-resolution pre-vis before scaling winning prompts up to 1080P.
 
