@@ -234,14 +234,17 @@ export function parseNumstatZ(raw) {
 }
 
 /**
- * `to-replace` 增厚提醒（非阻断 advisory）：改动已有文件且净增行数 > 0，而该文件被
- * `status: 'to-replace'` 的自写条目认领时，输出含 `plan` 与 `revisitWhen` 的提醒，
- * 避免继续在待替换模块上叠加手写代码。
+ * `to-replace` 增厚阻断：改动已有文件且净增行数 > 0，而该文件被
+ * `status: 'to-replace'` 的自写条目认领时，阻断合并（fail-closed）；
+ * 除非本次变更同时新增/改标该条目为 `to-replace` 或更新了它的 `plan` / `revisitWhen`。
  */
-export function evaluateToReplaceAccretion({ registry, modifiedFiles = [] }) {
+export function evaluateToReplaceAccretion({ registry, baseRegistry = null, modifiedFiles = [] }) {
   const toReplaceEntries = (registry?.entries ?? []).filter((entry) => entry?.status === 'to-replace')
   if (toReplaceEntries.length === 0) return []
-  const advisories = []
+  const baseById = baseRegistry
+    ? new Map((baseRegistry?.entries ?? []).map((entry) => [entry.id, entry]))
+    : null
+  const errors = []
   for (const item of modifiedFiles ?? []) {
     const file = String(item?.path ?? '').replaceAll('\\', '/')
     if (!isGatedCodeFile(file) || isTestFilePath(file) || /\.d\.ts$/.test(file)) continue
@@ -252,14 +255,24 @@ export function evaluateToReplaceAccretion({ registry, modifiedFiles = [] }) {
     if (net <= 0) continue
     for (const entry of toReplaceEntries) {
       if (!(entry.paths ?? []).some((pattern) => pathMatches(pattern, file))) continue
-      advisories.push(
-        `⚠️ [to-replace 增厚提醒] ${file}（净增 +${net} 行，+${additions}/-${deletions}）属于待替换条目「${entry.id}」`
-        + ` —— 先核对能否升级或接入现成方案再改，避免在待替换模块上继续堆自写代码`
+      const baseEntry = baseById?.get(entry.id)
+      const planOrRevisitUpdated = Boolean(
+        baseById && (
+          !baseEntry
+          || baseEntry.status !== 'to-replace'
+          || entry.plan !== baseEntry.plan
+          || entry.revisitWhen !== baseEntry.revisitWhen
+        ),
+      )
+      if (planOrRevisitUpdated) continue
+      errors.push(
+        `[to-replace 增厚阻断] 禁止在待替换文件 ${file} 上继续净增代码（净增 +${net} 行，+${additions}/-${deletions}；所属条目「${entry.id}」）`
+        + ` —— 先核对能否升级或接入现成方案直接删旧；若确需临时改动，须在同一 PR 同步更新该条目的 plan 或 revisitWhen`
         + `（plan: ${entry.plan}；revisitWhen: ${entry.revisitWhen}）`,
       )
     }
   }
-  return advisories
+  return errors
 }
 
 /**
@@ -267,13 +280,17 @@ export function evaluateToReplaceAccretion({ registry, modifiedFiles = [] }) {
  * - 登记表形状错误：永远是 errors；
  * - 未被认领的新增模块：`today < enforceFrom` 出 warnings，之后出 errors；
  * - 陈旧登记（路径不存在）：同上分档；
- * - `modifiedFiles` = 已有文件改动统计 [{ path, additions, deletions }]，对 `to-replace` 净增输出 advisories（不阻断）。
+ * - `modifiedFiles` = 已有文件改动统计 [{ path, additions, deletions }]，对 `to-replace` 净增默认阻断（除非同 PR 更新 `plan` 或 `revisitWhen`）。
  */
 export function evaluateSelfWritten({ registry, added, today, exists = () => true, baseRegistry = null, changedFiles = null, modifiedFiles = [] }) {
   const shape = validateRegistry(registry, { exists, today })
-  const errors = [...shape.errors, ...evaluateReviewDeadlines({ registry, baseRegistry, changedFiles, today })]
+  const errors = [
+    ...shape.errors,
+    ...evaluateReviewDeadlines({ registry, baseRegistry, changedFiles, today }),
+    ...evaluateToReplaceAccretion({ registry, baseRegistry, modifiedFiles }),
+  ]
   const warnings = []
-  const advisories = evaluateToReplaceAccretion({ registry, modifiedFiles })
+  const advisories = []
   const enforcing = typeof registry?.enforceFrom === 'string' && today >= registry.enforceFrom
   const bucket = enforcing ? errors : warnings
   for (const message of shape.stale) bucket.push(message)

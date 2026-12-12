@@ -44,10 +44,10 @@
     },
     {
       "id": "mcp-server-2-5-spec-and-skills",
-      "practice": "升级 @modelcontextprotocol/server 至 2.5.0 并对齐 2026-07-28 规范：采用无状态 Streamable HTTP、Server instructions、SEP-2640 loadSkills 与 Tasks 原语，逐步退役 mcpProtocol.ts / mcpHttpBridge.ts 手写胶水",
+      "practice": "升级 @modelcontextprotocol/server 至 2.5.0 并对齐 2026-07-28 规范：采用无状态 Streamable HTTP、Server instructions 与 SEP-2640 SkillsExtension / loadSkills，逐步退役 mcpProtocol.ts / mcpHttpBridge.ts 手写胶水",
       "evidence_tier": "official-spec",
       "source": "https://modelcontextprotocol.io/specification",
-      "how_to_trial": "对照 @modelcontextprotocol/server@2.5.0 导出检查 x-mcp-header、outputSchema structuredContent 解包与 SEP-2640 loadSkills / Tasks 接口，在试验分支运行 pnpm exec vitest run electron/capabilityCore/mcpWireContract.test.ts electron/capabilityCore/mcpHttpServer.test.ts 与 pnpm run check:framework-boundary 验证兼容性与可删代码量。",
+      "how_to_trial": "对照 @modelcontextprotocol/server@2.5.0 导出检查 x-mcp-header、outputSchema structuredContent 解包与 SEP-2640 loadSkills 接口，在试验分支运行 pnpm exec vitest run electron/capabilityCore/mcpWireContract.test.ts electron/capabilityCore/mcpHttpServer.test.ts 与 pnpm run check:framework-boundary 验证兼容性与可删代码量。",
       "target_area": "electron/capabilityCore/",
       "added_on": "2026-12-12",
       "status": "candidate"

@@ -22,7 +22,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { findDeadImageEmbeds, listTrackedMarkdown, scanDocumentIndex, toRepoRelative } from './docs-index-lib.mjs'
+import { findDeadImageEmbeds, listTrackedMarkdown, scanDocumentIndex, toRepoRelative, validateArchitectureAnchors } from './docs-index-lib.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const baselinePath = path.join(repoRoot, 'scripts', 'docs-index-baseline.json')
@@ -64,6 +64,13 @@ if (deadImages.length > 0) {
   console.error(`✖ ${deadImages.length} 处文档嵌图指向不存在的文件（基线 0）`)
   for (const { doc, target } of deadImages) console.error(`  ${doc} → ${target}`)
   console.error('  → 改成图片真实所在的相对路径；图确实没了就删掉这行嵌图')
+  process.exit(1)
+}
+
+const archAnchors = validateArchitectureAnchors(repoRoot)
+if (archAnchors.errors.length > 0) {
+  console.error(`✖ docs/ARCHITECTURE-NOW.md 锚点检查失败（${archAnchors.errors.length} 处）：`)
+  for (const message of archAnchors.errors) console.error(`  ${message}`)
   process.exit(1)
 }
 

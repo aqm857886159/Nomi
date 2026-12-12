@@ -67,8 +67,9 @@ if (base) {
       { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
     )
     modifiedFiles = parseNumstatZ(rawNumstat)
-  } catch {
-    modifiedFiles = []
+  } catch (error) {
+    console.error(`✖ 无法统计改动行数（git diff --numstat 失败，fail-closed）：${error instanceof Error ? error.message : String(error)}`)
+    process.exit(1)
   }
 } else {
   baseNote = '（拿不到可信 base，本次不判新增文件——不拿算不出来当通过；登记表形状仍然检查）'

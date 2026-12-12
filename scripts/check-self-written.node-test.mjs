@@ -409,10 +409,11 @@ test('端到端：过期的 under-review 条目，改动碰它的文件时 CLI �
   assert.equal(run('2026-11-20').status, 0, '同一次改动把它改离 under-review：评估 / 替换本身，放行')
 })
 
-test('to-replace 增厚提醒（单测）：已有 to-replace 文件净增行数 > 0 出提醒并印 plan 与 revisitWhen；净减/持平、非 to-replace、测试文件不出', () => {
+test('to-replace 增厚阻断（单测）：已有 to-replace 文件净增行数 > 0 默认阻断；同 PR 更新 plan/revisitWhen、净减/持平或测试文件放行', () => {
+  const baseEntry = { ...ENTRY, id: 'mcp-legacy', status: 'to-replace', plan: 'docs/plan/2026-10-05-mcp-official-sdk.md', revisitWhen: '升级 @modelcontextprotocol/server 后删除', paths: ['electron/capabilityCore/mcpHttpBridge.ts', 'electron/capabilityCore/mcpDir/'] }
   const reg = registry({
     entries: [
-      { ...ENTRY, id: 'mcp-legacy', status: 'to-replace', plan: 'docs/plan/2026-10-05-mcp-official-sdk.md', revisitWhen: '升级 @modelcontextprotocol/server 后删除', paths: ['electron/capabilityCore/mcpHttpBridge.ts', 'electron/capabilityCore/mcpDir/'] },
+      baseEntry,
       { ...ENTRY, id: 'justified-only', status: 'justified', paths: ['electron/agentLane/keep.ts'] },
     ],
   })
@@ -422,6 +423,7 @@ test('to-replace 增厚提醒（单测）：已有 to-replace 文件净增行数
   )
   const hit = evaluateToReplaceAccretion({
     registry: reg,
+    baseRegistry: reg,
     modifiedFiles: [
       { path: 'electron/capabilityCore/mcpHttpBridge.ts', additions: 8, deletions: 2 },
       { path: 'electron/capabilityCore/mcpDir/foo.test.ts', additions: 20, deletions: 0 },
@@ -429,14 +431,22 @@ test('to-replace 增厚提醒（单测）：已有 to-replace 文件净增行数
     ],
   })
   assert.equal(hit.length, 1)
-  assert.match(hit[0], /to-replace 增厚提醒/)
+  assert.match(hit[0], /to-replace 增厚阻断/)
   assert.match(hit[0], /mcp-legacy/)
   assert.match(hit[0], /净增 \+6 行/)
   assert.match(hit[0], /docs\/plan\/2026-10-05-mcp-official-sdk\.md/)
   assert.match(hit[0], /升级 @modelcontextprotocol\/server 后删除/)
 
+  const updatedPlan = evaluateToReplaceAccretion({
+    registry: registry({ entries: [{ ...baseEntry, revisitWhen: '等待 2.5.0 发布后整包替换' }] }),
+    baseRegistry: reg,
+    modifiedFiles: [{ path: 'electron/capabilityCore/mcpHttpBridge.ts', additions: 8, deletions: 2 }],
+  })
+  assert.deepEqual(updatedPlan, [])
+
   const nonPositive = evaluateToReplaceAccretion({
     registry: reg,
+    baseRegistry: reg,
     modifiedFiles: [
       { path: 'electron/capabilityCore/mcpHttpBridge.ts', additions: 3, deletions: 3 },
       { path: 'electron/capabilityCore/mcpHttpBridge.ts', additions: 1, deletions: 5 },
@@ -445,7 +455,7 @@ test('to-replace 增厚提醒（单测）：已有 to-replace 文件净增行数
   assert.deepEqual(nonPositive, [])
 })
 
-test('端到端：修改已有 to-replace 文件且净增行数 > 0 时 CLI 退出 0 并输出 plan / revisitWhen 提醒；净减不出提醒', (t) => {
+test('端到端：修改已有 to-replace 文件且净增行数 > 0 默认阻断（退出 1）；同 PR 更新 revisitWhen、净减、以及 numstat 失败（fail-closed）行为', (t) => {
   const root = makeTempDir('self-written-to-replace-')
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const write = (file, content) => {
@@ -472,22 +482,40 @@ test('端到端：修改已有 to-replace 文件且净增行数 > 0 时 CLI 退�
   git(root, 'add', '-A')
   git(root, 'commit', '-q', '-m', 'base')
   const base = git(root, 'rev-parse', 'HEAD').trim()
-  const run = () => spawnSync(process.execPath, [path.join(here, 'check-self-written.mjs')], {
-    encoding: 'utf8', env: { ...process.env, SELF_WRITTEN_REPO_ROOT: root, SELF_WRITTEN_BASE_REF: base, SELF_WRITTEN_TODAY: '2026-12-12' },
+  const run = (extraEnv = {}) => spawnSync(process.execPath, [path.join(here, 'check-self-written.mjs')], {
+    encoding: 'utf8', env: { ...process.env, SELF_WRITTEN_REPO_ROOT: root, SELF_WRITTEN_BASE_REF: base, SELF_WRITTEN_TODAY: '2026-12-12', ...extraEnv },
   })
 
   write('electron/capabilityCore/legacyBridge.ts', 'export const a = 1\nexport const b = 2\nexport const c = 3\nexport const d = 4\nexport const e = 5\n')
   git(root, 'commit', '-q', '-am', 'feat: pile more code on legacyBridge')
-  const advised = run()
-  assert.equal(advised.status, 0, advised.stderr)
-  assert.match(advised.stderr, /to-replace 增厚提醒/)
-  assert.match(advised.stderr, /legacy-bridge/)
-  assert.match(advised.stderr, /docs\/plan\/replace-bridge\.md/)
-  assert.match(advised.stderr, /接官方 SDK 代理后整体删掉/)
+  const blocked = run()
+  assert.equal(blocked.status, 1, blocked.stderr)
+  assert.match(blocked.stderr, /to-replace 增厚阻断/)
+  assert.match(blocked.stderr, /legacy-bridge/)
+  assert.match(blocked.stderr, /docs\/plan\/replace-bridge\.md/)
+  assert.match(blocked.stderr, /接官方 SDK 代理后整体删掉/)
 
+  // fail-closed: git diff --numstat 失败时必须退出 1，不把“算不出来”当通过
+  const shimBin = path.join(root, '.test-bin')
+  fs.mkdirSync(shimBin, { recursive: true })
+  const realGit = spawnSync('which', ['git'], { encoding: 'utf8' }).stdout.trim()
+  const fakeGit = path.join(shimBin, 'git')
+  fs.writeFileSync(fakeGit, `#!/bin/sh\nfor arg in "$@"; do [ "$arg" = "--numstat" ] && exit 128; done\nexec "${realGit}" "$@"\n`, { mode: 0o755 })
+  const failClosed = run({ PATH: `${shimBin}:${process.env.PATH}` })
+  assert.equal(failClosed.status, 1)
+  assert.match(failClosed.stderr, /fail-closed/)
+
+  // 同 PR 更新 revisitWhen 后放行
+  write(SELF_WRITTEN_FILE, JSON.stringify(registry({ entries: [{ ...entry, revisitWhen: '下周按 PR#999 彻底删除' }] })))
+  git(root, 'commit', '-q', '-am', 'docs: update revisitWhen alongside bridge tweak')
+  const allowedWithUpdate = run()
+  assert.equal(allowedWithUpdate.status, 0, allowedWithUpdate.stderr)
+
+  // 恢复原登记并改为净减行数也放行
+  write(SELF_WRITTEN_FILE, JSON.stringify(registry({ entries: [entry] })))
   write('electron/capabilityCore/legacyBridge.ts', 'export const a = 1\n')
   git(root, 'commit', '-q', '-am', 'refactor: shrink legacyBridge')
   const shrunk = run()
   assert.equal(shrunk.status, 0, shrunk.stderr)
-  assert.doesNotMatch(shrunk.stderr, /to-replace 增厚提醒/)
+  assert.doesNotMatch(shrunk.stderr, /to-replace 增厚阻断/)
 })
