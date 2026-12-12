@@ -18,7 +18,6 @@
   "electron/catalog/unreachableReferences.test.ts": 3,
   "electron/comfyuiProbe.test.ts": 1,
   "electron/connectors/tikhubTransport.test.ts": 1,
-  "electron/experience/experienceRepository.test.ts": 1,
   "electron/jsonUtils.test.ts": 2,
   "electron/productionRun/productionNotifications.test.ts": 1,
   "electron/projects/repository.test.ts": 1,
