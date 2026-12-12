@@ -1,4 +1,4 @@
-import type { TimelineState } from '../timeline/timelineTypes'
+import type { TimelineState } from '../../../electron/shared/timeline/timelineTypes'
 
 /**
  * The timeline is the last hand-off before export. This small contract keeps

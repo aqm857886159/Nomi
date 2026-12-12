@@ -88,7 +88,7 @@ const EXCLUDED_FILES = new Set([
   'src/workbench/library/tryNowExamples.ts', // dormant authored examples, not rendered
   'src/workbench/onboarding/demoProject.ts', // explicitly contains parallel zh-CN/en authored demo data
   'src/workbench/onboarding/handbookContent.ts', // handbookContentForLocale selects parallel localized content
-  'src/workbench/timeline/timelineTypes.ts', // persisted stable labels; TimelineTrack displays by type key
+  'electron/shared/timeline/timelineTypes.ts', // persisted stable labels; TimelineTrack displays by type key
   'electron/catalog/comfyuiLocal.ts', // translated by renderer model display-text boundary
   'electron/catalog/newapiTransport.ts', // translated by renderer model display-text boundary
   'electron/harness/tools/generationDescriptors.ts', // agent-facing generation tool schemas/descriptions (LLM protocol text, not UI copy)

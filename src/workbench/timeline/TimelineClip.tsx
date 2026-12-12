@@ -10,10 +10,10 @@ import { useGenerationCanvasStore } from '../generationCanvas/store/generationCa
 import { storyboardLabelSource, timelineClipDisplayName } from '../generation/list/storyboardLabels'
 import { frameToPixel, pixelToFrame, clampGroupDelta, clipVisibleFrames, type ClipOrigin } from './timelineEdit'
 import { buildSnapPoints, resolveSnap, pixelThresholdToFrames, type SnapResult } from './snapping'
-import type { TimelineClip as TimelineClipData } from './timelineTypes'
+import type { TimelineClip as TimelineClipData } from '../../../electron/shared/timeline/timelineTypes'
 import { resolveTimelineClipPreviewMedia } from './timelineClipPreview'
 import { useFilmstrip } from '../../media/useFilmstrip'
-import { resolveTimelineSourceWindow } from './timelineVisualFeedback'
+import { resolveTimelineSourceWindow } from '../../../electron/shared/timeline/timelineVisualFeedback'
 import { revertCapturedTimelineEdit, usePointerSession } from './timelineGesture'
 
 type TimelineClipProps = {

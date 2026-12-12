@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { TimelineClip, TimelineState, TimelineTransition } from './timelineTypes'
-import { createDefaultTimeline } from './timelineMath'
+import type { TimelineClip, TimelineState, TimelineTransition } from '../../../electron/shared/timeline/timelineTypes'
+import { createDefaultTimeline } from '../../../electron/shared/timeline/timelineMath'
 import { duplicateClipById, nudgeClipById, removeClipById, removeClipsByIds, detachClipsBySourceNodeIds } from './timelineEdit'
 
 function clip(id: string, startFrame: number, endFrame: number): TimelineClip {

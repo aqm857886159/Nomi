@@ -1,7 +1,7 @@
-import type { TimelineState, TimelineTextClip, TimelineTextStyle } from './timelineTypes'
+import type { TimelineState, TimelineTextClip, TimelineTextStyle } from '../../../electron/shared/timeline/timelineTypes'
 import { DEFAULT_TEXT_CLIP_SECONDS, defaultTextForStyle } from './textLayout'
 import { clampCenter, clampScale, type Vec2 } from './overlayTransform'
-import { nearestLegalStart } from './timelinePlacement'
+import { nearestLegalStart } from '../../../electron/shared/timeline/timelinePlacement'
 
 function clampInteger(value: number, min: number): number {
   const next = Math.floor(Number(value))

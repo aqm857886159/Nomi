@@ -1,4 +1,4 @@
-import type { TimelineClip, TimelineState, TimelineTrackType } from '../timeline/timelineTypes'
+import type { TimelineClip, TimelineState, TimelineTrackType } from '../../../electron/shared/timeline/timelineTypes'
 import type { TimelineAgentUndoMetadata } from '../history/historyMiddleware'
 
 /**

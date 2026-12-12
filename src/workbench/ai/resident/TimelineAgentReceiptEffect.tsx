@@ -3,7 +3,7 @@ import React, { type JSX } from 'react'
 import i18n from '../../../i18n'
 import { showUndoToast } from '../../../utils/showUndoToast'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { timelineContentOf, timelineRevision } from '../../timeline/kernel/timelineKernel'
+import { timelineContentOf, timelineRevision } from '../../../../electron/shared/timeline/kernel/timelineKernel'
 
 /**
  * Turns an Agent timeline commit into the same reversible toast the adoption

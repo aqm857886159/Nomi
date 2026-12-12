@@ -7,8 +7,8 @@ import { exportTimelineToMp4 } from '../../export/exportApi'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { PreviewAspectRatio } from '../../workbenchTypes'
-import { normalizeKernelTimeline, timelineRevision } from '../kernel/timelineKernel'
-import type { TimelineState } from '../timelineTypes'
+import { normalizeKernelTimeline, timelineRevision } from '../../../../electron/shared/timeline/kernel/timelineKernel'
+import type { TimelineState } from '../../../../electron/shared/timeline/timelineTypes'
 
 export type ExportToolCallName =
   | 'export_timeline'

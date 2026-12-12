@@ -21,7 +21,7 @@
       "path": "src/workbench/timeline/timelineMath.ts",
       "symbol": "resolveTimelineFitScale",
       "anchor": { "path": "electron/shared/timeline/timelineMath.ts", "symbol": "resolveTimelineFitScale" },
-      "reason": "时间轴数学运算随载入逻辑迁入共享模块，编辑器继续从原模块重导出。"
+      "reason": "编辑器与磁盘载入逻辑直接引用共享的时间轴数学运算。"
     },
     {
       "contract": "docs/fixes/2026-10-12-timeline-content-revision.root-cause.json",

@@ -80,3 +80,7 @@ SDK 校验工具入参，Zod 追加语义约束，错误只投影安全字段。
 仅对已核验的本地可逆编辑委托宿主。无法询问时明确告知原因。付费仍逐批校验 spendConfirmGrant 和主进程收据。
 
 特征测试清单见 electron/capabilityCore/ 下 mcpDocumentConfirmation.test.ts、mcpPlanConfirm.test.ts、mcpProtocol.test.ts、mcpToolResults.test.ts、rpcServer.test.ts 及 tests/ux/ 下的 MCP L1 和 L2。
+
+### 终审补验
+
+Codex 首次调用应能凭 tools/list 直接构造请求。上轮只核对描述，不能阻止字段在扁平化时变成无条件可选。保留供应商所需的对象根和公开字段，用 JSON Schema 2020-12 本地引用附加从原 Zod 分支派生的必填规则。SDK 校验实际广播内容，漏 summary、plan、undoToken 均应失败，整理画布和撤销无需其他分支的参数。两种冷启动实测撤去额外字段提示，单独计主动坏输入。协议询问交给仓库锁定的 Server.elicitInput 和 getClientCapabilities，区分拒绝、未勾选、客户端异常与真正超时，保留付费主进程收据。时间轴调用点直接导入共享内核，删除旧路径。

@@ -67,7 +67,7 @@ describe('capabilityCore/mcpTimelineConfirmation', () => {
     expect(String((replies[0] as { content: { text: string }[] }).content[0].text)).toContain('没法向你征求确认')
   })
 
-  it('reports a cancelled elicitation as a timeout rather than a decline', async () => {
+  it('reports a timed-out elicitation as a timeout rather than a decline', async () => {
     const { dependencies, replies } = harness({ supported: true, confirmed: false, action: 'timeout' })
 
     await handleTimelineEditConfirmation(applyRequest, dependencies)

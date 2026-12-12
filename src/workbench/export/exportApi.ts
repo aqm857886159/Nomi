@@ -5,7 +5,7 @@ import type { NomiProblemIdentity } from '../../../electron/shared/observability
 import { classifyExportFailure } from '../../../electron/shared/observability/exportFailure'
 import type { TelemetryResult } from '../../../electron/shared/contracts/telemetry'
 import i18n from '../../i18n'
-import type { TimelineState } from '../timeline/timelineTypes'
+import type { TimelineState } from '../../../electron/shared/timeline/timelineTypes'
 import type { PreviewAspectRatio } from '../workbenchTypes'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { createTimelineExportFilename, downloadTimelineBlob, exportTimelineToWebm } from './timelineWebmExport'

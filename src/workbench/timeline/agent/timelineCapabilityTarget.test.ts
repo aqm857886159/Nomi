@@ -3,9 +3,9 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import { TIMELINE_DIFF_ENTRY_LIMIT } from '../../../../electron/shared/agentCapabilities/timelineRead'
 import { timelineWriteResultSchema } from '../../../../electron/shared/agentCapabilities/timelineWrite'
-import type { TimelineState } from '../timelineTypes'
-import { createDefaultTimeline } from '../timelineMath'
-import { timelineRevision } from '../kernel/timelineKernel'
+import type { TimelineState } from '../../../../electron/shared/timeline/timelineTypes'
+import { createDefaultTimeline } from '../../../../electron/shared/timeline/timelineMath'
+import { timelineRevision } from '../../../../electron/shared/timeline/kernel/timelineKernel'
 import { useWorkbenchStore } from '../../workbenchStore'
 import {
   executeTimelineReadTarget,

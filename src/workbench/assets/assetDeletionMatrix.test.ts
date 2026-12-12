@@ -11,7 +11,7 @@ import type { GenerationCanvasNode, GenerationNodeResult } from '../generationCa
 import type { ProjectExecutionContext } from '../project/projectCanvasReadSurface'
 import type { DesktopAssetDto } from '../../desktop/bridge'
 import type { WorkspaceFileNode } from '../../../electron/workspace/workspaceFileIndex'
-import type { TimelineState } from '../timeline/timelineTypes'
+import type { TimelineState } from '../../../electron/shared/timeline/timelineTypes'
 
 const mocks = vi.hoisted(() => ({
   deleteFiles: vi.fn(),
@@ -47,7 +47,7 @@ import {
 import { clearHistory } from '../generationCanvas/events/canvasPatchHistory'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../workbenchStore'
-import { createDefaultTimeline } from '../timeline/timelineMath'
+import { createDefaultTimeline } from '../../../electron/shared/timeline/timelineMath'
 
 const PROJECT = 'p1'
 const OTHER_PROJECT = 'p2'

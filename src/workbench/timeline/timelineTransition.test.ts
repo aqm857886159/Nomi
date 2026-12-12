@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { TimelineClip, TimelineState, TimelineTransition } from './timelineTypes'
+import type { TimelineClip, TimelineState, TimelineTransition } from '../../../electron/shared/timeline/timelineTypes'
 import { findTimelineTransitionForClipType, resolveTimelineTransitionsAtFrame } from './timelineTransition'
 
 function clip(id: string, startFrame: number, endFrame: number, type: 'image' | 'video' = 'video'): TimelineClip {

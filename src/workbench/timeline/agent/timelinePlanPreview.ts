@@ -1,5 +1,5 @@
-import { applyTimelineOperations, type TimelineOperation } from '../kernel/timelineKernel'
-import type { TimelineState } from '../timelineTypes'
+import { applyTimelineOperations, type TimelineOperation } from '../../../../electron/shared/timeline/kernel/timelineKernel'
+import type { TimelineState } from '../../../../electron/shared/timeline/timelineTypes'
 
 /**
  * The plan preview is derived from the kernel, never from the raw tool

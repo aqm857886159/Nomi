@@ -178,7 +178,8 @@ describe('跨层架构与设计系统', () => {
     for (const [targetRel, subsystem, owner] of [
       ['src/workbench/generationCanvas/nodes/director/DirectorEditor.tsx', '3D 导演台工作区', 'mobileBridgeIpc.ts'],
       ['src/workbench/generationCanvas/new.tsx', '生成画布与项目保存', 'projectsIpc.ts'],
-      ['src\\workbench\\preview\\inspector\\PreviewInspector.tsx', '时间轴', 'timelineKernel.ts'],
+      ['src\\workbench\\preview\\inspector\\PreviewInspector.tsx', '时间轴', 'electron/shared/timeline/kernel/timelineKernel.ts'],
+      ['electron/shared/timeline/timelineMath.ts', '时间轴', 'electron/shared/timeline/kernel/timelineKernel.ts'],
       ['electron/settings/telemetryIpc.ts', 'O-loop', 'trajectorySubmission.ts'],
       ['infra/feedback-worker/src/worker.mjs', 'O-loop', 'telemetryIpc.ts'],
       ['electron/shared/modelArchetypes/entry.ts', '模型档案', 'generationResolveIpc.ts'],

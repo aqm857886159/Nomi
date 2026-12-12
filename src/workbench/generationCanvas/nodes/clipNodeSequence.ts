@@ -1,4 +1,4 @@
-import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
+import type { TimelineClip, TimelineState } from '../../../../electron/shared/timeline/timelineTypes'
 import {
   duplicateClipById,
   moveClipToLegalFrame,

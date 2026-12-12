@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AssetLibraryDragPayload } from '../assets/assetLibraryDrag'
-import type { TimelineState } from './timelineTypes'
+import type { TimelineState } from '../../../electron/shared/timeline/timelineTypes'
 import {
   assetRefFromDragPayload,
   buildAssetTimelineClip,

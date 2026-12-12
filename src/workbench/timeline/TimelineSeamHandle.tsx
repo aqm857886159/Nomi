@@ -5,8 +5,8 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { cn } from '../../utils/cn'
 import { frameToPixel } from './timelineEdit'
 import { DEFAULT_TRANSITION_FRAMES } from './timelineTransition'
-import { resolveTimelineTransitionFeedback } from './timelineVisualFeedback'
-import type { TimelineClip, TimelineTrack } from './timelineTypes'
+import { resolveTimelineTransitionFeedback } from '../../../electron/shared/timeline/timelineVisualFeedback'
+import type { TimelineClip, TimelineTrack } from '../../../electron/shared/timeline/timelineTypes'
 
 function reasonLabel(t: (key: string) => string, reason: NonNullable<ReturnType<typeof resolveTimelineTransitionFeedback>[number]['reason']>): string {
   switch (reason) {

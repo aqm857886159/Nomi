@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
+import type { TimelineClip, TimelineState } from '../../../../electron/shared/timeline/timelineTypes'
 import {
   clipNodeClientDeltaToFrames,
   resolveClipNodeDragTarget,

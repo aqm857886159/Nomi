@@ -1,4 +1,4 @@
-import type { TimelineClip } from '../timeline/timelineTypes'
+import type { TimelineClip } from '../../../electron/shared/timeline/timelineTypes'
 
 export function findClipByType(activeClips: TimelineClip[], type: TimelineClip['type']): TimelineClip | null {
   return activeClips.find((clip) => clip.type === type) || null

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isLikelyStillImageUrl, resolveTimelineClipPreviewMedia } from './timelineClipPreview'
-import type { TimelineClip } from './timelineTypes'
+import type { TimelineClip } from '../../../electron/shared/timeline/timelineTypes'
 
 // 视频 clip 的主渲染已是胶片条（useTimelineFilmstrip）；本文件锁静态回退链：
 // 图片 clip 用自身图，视频 clip 无胶片时回退 thumbnail 图 → 占位色块，绝不冒充。

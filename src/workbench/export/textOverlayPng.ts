@@ -1,4 +1,4 @@
-import type { TimelineState } from '../timeline/timelineTypes'
+import type { TimelineState } from '../../../electron/shared/timeline/timelineTypes'
 import { drawTextBox } from '../timeline/textOverlayCanvas'
 
 type RenderedTextOverlay = {

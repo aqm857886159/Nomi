@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { updateClipsBySourceNodeId } from './timelineEdit'
-import type { TimelineClip, TimelineState } from './timelineTypes'
+import type { TimelineClip, TimelineState } from '../../../electron/shared/timeline/timelineTypes'
 
 function clip(over: Partial<TimelineClip>): TimelineClip {
   return {

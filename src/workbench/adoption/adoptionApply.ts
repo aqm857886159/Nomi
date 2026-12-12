@@ -1,5 +1,5 @@
-import type { TimelineState, TimelineTextClip, TimelineTransition } from '../timeline/timelineTypes'
-import { normalizeTimeline } from '../timeline/timelineMath'
+import type { TimelineState, TimelineTextClip, TimelineTransition } from '../../../electron/shared/timeline/timelineTypes'
+import { normalizeTimeline } from '../../../electron/shared/timeline/timelineMath'
 import type { AdoptionApplyPorts, AdoptionPlacement } from './adoptionTypes'
 
 /**

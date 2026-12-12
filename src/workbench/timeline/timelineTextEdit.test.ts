@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createDefaultTimeline, normalizeTimeline, resolveActiveTextClipsAtFrame, computeTimelineDuration } from './timelineMath'
+import { createDefaultTimeline, normalizeTimeline, resolveActiveTextClipsAtFrame, computeTimelineDuration } from '../../../electron/shared/timeline/timelineMath'
 import { addTextClip, moveTextClip, removeTextClip, resizeTextClip, updateTextClipText, updateTextClipTransform, updateTextClipFont } from './timelineTextEdit'
 import { resolveTextBox } from './textLayout'
 import { resolveFontStack, normalizeTextFontId } from './textFonts'

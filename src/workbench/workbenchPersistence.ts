@@ -1,7 +1,7 @@
 import { isRetiredShotTableNode, normalizeShotTableMeta } from '../../electron/shared/canvas/shotTable'
 import { normalizeWorkbenchDocument, type WorkbenchDocument } from './workbenchTypes'
-import { createDefaultTimeline, normalizeTimeline } from './timeline/timelineMath'
-import type { TimelineState } from './timeline/timelineTypes'
+import { createDefaultTimeline, normalizeTimeline } from '../../electron/shared/timeline/timelineMath'
+import type { TimelineState } from '../../electron/shared/timeline/timelineTypes'
 import type { GenerationCanvasSnapshot } from './generationCanvas/model/generationCanvasTypes'
 
 export type SerializedWorkbenchState = {

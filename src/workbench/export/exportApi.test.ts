@@ -1,6 +1,6 @@
 import { classifyExportFailure } from '../../../electron/shared/observability/exportFailure'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { TimelineState } from '../timeline/timelineTypes'
+import type { TimelineState } from '../../../electron/shared/timeline/timelineTypes'
 
 const exportTimelineToWebmMock = vi.fn()
 const downloadTimelineBlobMock = vi.fn()

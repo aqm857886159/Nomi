@@ -1,7 +1,7 @@
 import { createTimelineHistory } from '../history/historyMiddleware'
 import { describe, expect, it, beforeEach } from 'vitest'
-import { createDefaultTimeline } from '../timeline/timelineMath'
-import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
+import { createDefaultTimeline } from '../../../electron/shared/timeline/timelineMath'
+import type { TimelineClip, TimelineState } from '../../../electron/shared/timeline/timelineTypes'
 import { applyAdoption, buildAdoptedTimeline } from './adoptionApply'
 import { adoptGenerationNode } from './adoptGenerationNode'
 import { adoptStoryboardBatch } from './adoptStoryboardBatch'
@@ -10,7 +10,7 @@ import { timelineRevisionOf } from './adoptionProposalKey'
 import { createWorkbenchAdoptionPorts } from './adoptionStorePorts'
 import { useWorkbenchStore } from '../workbenchStore'
 import type { AdoptionPlacement, AdoptionProposalKey } from './adoptionTypes'
-import { timelineRevision } from '../timeline/kernel/timelineKernel'
+import { timelineRevision } from '../../../electron/shared/timeline/kernel/timelineKernel'
 
 function clip(id: string, startFrame: number, frameCount = 24): TimelineClip {
   return {

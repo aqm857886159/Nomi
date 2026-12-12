@@ -1,7 +1,7 @@
 import React from 'react'
-import type { TimelineClip } from '../timeline/timelineTypes'
+import type { TimelineClip } from '../../../electron/shared/timeline/timelineTypes'
 import { resolveVideoClipMediaTimeSeconds } from '../player/timelinePlayback'
-import { resolvePreviewMediaVolume } from '../timeline/clipAudio'
+import { resolvePreviewMediaVolume } from '../../../electron/shared/timeline/clipAudio'
 
 type BgmPlaybackState = {
   playing: boolean

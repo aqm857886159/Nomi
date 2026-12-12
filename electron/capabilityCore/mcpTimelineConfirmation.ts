@@ -1,4 +1,4 @@
-import { localDecisionReason } from './mcpElicitation'
+import { localConfirmationRefusal, type ElicitationClient } from './mcpElicitation'
 import type { ResultLocale } from './mcpToolResults'
 
 // `nomi_timeline_edit` apply/undo is a reversible project write that an outside agent asks for, so it
@@ -21,14 +21,8 @@ import type { ResultLocale } from './mcpToolResults'
 // mcpCredentialElicitation.ts): electron/i18n.ts value-imports `electron`, which the bare-Node MCP
 // launcher's import closure forbids.
 
-type TimelineConfirmation = {
-  supported: boolean
-  confirmed?: boolean
-  action?: 'accept' | 'decline' | 'cancel' | 'timeout'
-}
-
 type TimelineConfirmationDependencies = {
-  elicitBooleanConfirm: (input: { message: string; title: string; description: string }, signal?: AbortSignal) => Promise<TimelineConfirmation>
+  elicitBooleanConfirm: ElicitationClient['booleanConfirm']
   invokeForRequest: (method: string, params: Record<string, unknown>, options?: { planConfirmed?: boolean }) => Promise<unknown>
   reply: (id: unknown, result: unknown) => void
   buildToolResultPayload: (toolName: string, args: Record<string, unknown>, result: unknown) => Record<string, unknown>
@@ -81,22 +75,9 @@ export async function handleTimelineEditConfirmation(
 
   const confirm = await dependencies.elicitBooleanConfirm(COPY.ask(operation), input.requestSignal)
   if (!confirm.supported || !confirm.confirmed) {
-    const unsupported = !confirm.supported
-    dependencies.reply(input.id, {
-      content: [{
-        type: 'text',
-        text: unsupported ? COPY.unsupported(dependencies.locale()) : COPY.denied(dependencies.locale()),
-      }],
-      isError: true,
-      structuredContent: {
-        nomiOutcome: {
-          operation: `timeline.${operation}`,
-          applied: false,
-          denied: true,
-          reason: localDecisionReason(confirm),
-        },
-      },
-    })
+    const locale = dependencies.locale()
+    const message = confirm.supported ? COPY.denied(locale) : COPY.unsupported(locale)
+    dependencies.reply(input.id, localConfirmationRefusal(confirm, `timeline.${operation}`, locale, message))
     return true
   }
 

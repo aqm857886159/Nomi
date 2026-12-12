@@ -1,9 +1,9 @@
 import type { ExportPreset, ExportQuality, ExportResolution } from './exportTypes'
 import type { RendererRenderAsset, RendererRenderManifestRequest } from './exportTypes'
-import { computeTimelineDuration } from '../timeline/timelineMath'
-import type { TimelineClip, TimelineState, TimelineTrack } from '../timeline/timelineTypes'
-import { isDefaultFraming, resolveClipFraming } from '../timeline/clipFraming'
-import { isDefaultClipAudio, resolveClipAudio } from '../timeline/clipAudio'
+import { computeTimelineDuration } from '../../../electron/shared/timeline/timelineMath'
+import type { TimelineClip, TimelineState, TimelineTrack } from '../../../electron/shared/timeline/timelineTypes'
+import { isDefaultFraming, resolveClipFraming } from '../../../electron/shared/timeline/clipFraming'
+import { isDefaultClipAudio, resolveClipAudio } from '../../../electron/shared/timeline/clipAudio'
 import type { PreviewAspectRatio } from '../workbenchTypes'
 
 const RESOLUTION_SIZE: Record<Exclude<ExportResolution, 'source'>, { width: number; height: number }> = {

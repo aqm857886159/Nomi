@@ -4,8 +4,8 @@ import { IconPlayerPause, IconPlayerPlay, IconVolume, IconVolumeOff, IconX } fro
 import { WorkbenchIconButton } from '../../../design/actions'
 import { useVideoPlaybackHeal } from '../../../media/useVideoPlaybackHeal'
 import { cn } from '../../../utils/cn'
-import { resolveActiveClipsAtFrame } from '../../timeline/timelineMath'
-import type { TimelineState } from '../../timeline/timelineTypes'
+import { resolveActiveClipsAtFrame } from '../../../../electron/shared/timeline/timelineMath'
+import type { TimelineState } from '../../../../electron/shared/timeline/timelineTypes'
 import { usePreviewVideoPlayheadSync } from '../../preview/usePreviewVideoPlayheadSync'
 import { formatClipNodeDuration } from './clipNodeVisual'
 

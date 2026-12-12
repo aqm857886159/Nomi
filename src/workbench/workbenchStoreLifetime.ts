@@ -8,7 +8,7 @@ import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY } from '../../electron/shared/age
 import { cloneEditingPanelLayout, EDITING_PANEL_DEFAULTS } from './preview/panelLayout'
 import { declareStoreLifetime } from './project/storeLifetime'
 import { cloneBuiltinCategories, DEFAULT_CATEGORY_ID } from './project/projectCategories'
-import { createDefaultTimeline } from './timeline/timelineMath'
+import { createDefaultTimeline } from '../../electron/shared/timeline/timelineMath'
 import { useWorkbenchStore } from './workbenchStore'
 import { createDefaultWorkbenchDocument } from './workbenchTypes'
 

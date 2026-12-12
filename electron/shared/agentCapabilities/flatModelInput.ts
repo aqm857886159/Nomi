@@ -174,15 +174,20 @@ function discriminatorValue(branch: AnyBranch, discriminator: string): string {
   return value;
 }
 
-/** Hosts that turn JSON Schema into signatures may omit property descriptions.
- * Carry the same branch requirements into the tool description as well. */
+/** Conditional required keys disappear from the flat object. Keep the full
+ * partition, including branches with no extra keys, for JSON Schema consumers. */
 export function operationRequirements(contract: z.ZodTypeAny) {
   const { discriminator, branches } = readUnion(contract);
-  return branches.flatMap(branch => {
-    const fields = Object.keys(branch.shape).filter(field => field !== discriminator &&
+  const groups = new Map<string, { operations: string[]; required: string[] }>();
+  for (const branch of branches) {
+    const required = Object.keys(branch.shape).filter(field => field !== discriminator &&
       !branch.shape[field].isOptional() && !branches.every(other => other.shape[field] && !other.shape[field].isOptional()));
-    return fields.length ? [discriminatorValue(branch, discriminator) + " requires " + fields.join(", ")] : [];
-  }).join(". ");
+    const key = JSON.stringify(required);
+    const group = groups.get(key) ?? { operations: [], required };
+    group.operations.push(discriminatorValue(branch, discriminator));
+    groups.set(key, group);
+  }
+  return { discriminator, groups: [...groups.values()] };
 }
 
 export interface FlattenOptions {

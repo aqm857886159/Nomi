@@ -47,6 +47,7 @@ import { handleTrustDowngrade } from './mcpTrustDowngrade'
 import { assembleToolResultContent } from './mcpResultPayload'
 import { buildToolErrorOutcome } from './mcpToolErrorResults'
 import { createDefaultAuthorities } from './appIntegrationAuthorities'
+import { SdkError, SdkErrorCode, type ElicitResult } from '@modelcontextprotocol/server'
 import { createElicitationClient } from './mcpElicitation'
 import { createGenerationGateConfirmation, type GenerationGateChallengeProjection } from './mcpGateConfirmation'
 import { callMcpLoopbackRpc, createLoopbackGenerationConfirmation } from './mcpLoopbackRpcCall'
@@ -131,10 +132,10 @@ async function until(condition: () => boolean, label: string): Promise<void> {
 
 /** 真实的 elicitation 客户端，假的是线另一头：它照 SDK 那样按 timeoutMs 自己计时。 */
 function elicitationHarness() {
-  const asks: Array<{ params: unknown; timeoutMs?: number; answer: (response: unknown) => void; fail: (error: unknown) => void }> = []
+  const asks: Array<{ params: unknown; timeoutMs?: number; answer: (response: ElicitResult) => void; fail: (error: unknown) => void }> = []
   const client = createElicitationClient({
-    sendServerRequest: (_method, _params, timeoutMs, signal) => new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('Request timed out')), timeoutMs ?? 60_000)
+    elicitInput: (_params, { timeout: timeoutMs, signal } = {}) => new Promise<ElicitResult>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new SdkError(SdkErrorCode.RequestTimeout, 'Request timed out')), timeoutMs ?? 60_000)
       signal?.addEventListener('abort', () => { clearTimeout(timer); reject(signal.reason ?? new Error('aborted')) }, { once: true })
       asks.push({
         params: _params, timeoutMs,
@@ -142,9 +143,8 @@ function elicitationHarness() {
         fail: (error) => { clearTimeout(timer); reject(error) },
       })
     }),
-    notify: () => {},
-    supportsElicitation: () => true,
-    supportsUrlElicitation: () => false,
+    getClientCapabilities: () => ({ elicitation: { form: {} } }),
+    createElicitationCompletionNotifier: () => async () => {},
   })
   return { client, asks }
 }
@@ -228,7 +228,7 @@ function nomiOnlyGate(loopback: ReturnType<typeof launcherLoopback>) {
   })
 }
 
-const ACCEPT = { action: 'accept', content: { confirm: true } }
+const ACCEPT: ElicitResult = { action: 'accept', content: { confirm: true } }
 
 /** 走真正的工具结果投影；只归一化随机凭据，保留全部外部原句（中英）。 */
 async function externalReceipt(result: unknown, trust = false): Promise<string[]> {
@@ -887,7 +887,7 @@ function setTrust(receiptToken: string): RunCommand {
 }
 
 describe('U2-2 降档 → 调回 → 几分钟内再降档', () => {
-  async function lowerTwice(secondAnswer: unknown) {
+  async function lowerTwice(secondAnswer: ElicitResult) {
     const authorities = createDefaultAuthorities()
     const elicit = elicitationHarness()
     const gate = clientGate(launcherLoopback(fakeRpcFetch(authorities)), elicit.client)
@@ -1275,14 +1275,14 @@ describe('不变行：界面出口同一输入同一说法、同一动作', () =
   })
 
   it('D5 客户端 cancel 与 decline → 拒绝；D6 accept 但 confirm=false → 拒绝且不落 Nomi', async () => {
-    for (const answer of [{ action: 'cancel' }, { action: 'decline' }, { action: 'accept', content: { confirm: false } }]) {
+    for (const [answer, denial] of [[{ action: 'cancel' }, 'cancelled'], [{ action: 'decline' }, 'declined'], [{ action: 'accept', content: { confirm: false } }, 'unchecked']] as const) {
       const authorities = createDefaultAuthorities()
       const elicit = elicitationHarness()
       const gate = clientGate(launcherLoopback(fakeRpcFetch(authorities)), elicit.client, true)
       const pending = gate.requestGenerationConfirmation(projectionOf(gateChallenge(`k-${answer.action}-${JSON.stringify(answer)}`)))
       await until(() => elicit.asks.length === 1, '客户端确认')
       elicit.asks[0]!.answer(answer)
-      expect(await pending).toMatchObject({ confirmed: false, surface: 'client', denial: 'declined' })
+      expect(await pending).toMatchObject({ confirmed: false, surface: 'client', denial })
     }
     expect(renderer.asks.length).toBe(0)
     expect(receiptCount()).toBe(0)
@@ -1300,14 +1300,15 @@ describe('不变行：界面出口同一输入同一说法、同一动作', () =
     expect(receiptCount()).toBe(0)
   })
 
-  it('D12 elicitation 遇到对端内部错误 → 归「没人及时答复」', async () => {
+  it('D12 elicitation 遇到对端内部错误 → 客户端故障，不签收据', async () => {
     const authorities = createDefaultAuthorities()
     const elicit = elicitationHarness()
     const gate = clientGate(launcherLoopback(fakeRpcFetch(authorities)), elicit.client)
     const pending = gate.requestGenerationConfirmation(projectionOf(gateChallenge()))
     await until(() => elicit.asks.length === 1, '客户端确认')
     elicit.asks[0]!.fail(new Error('Internal error'))
-    expect(await pending).toMatchObject({ confirmed: false, denial: 'timeout' })
+    expect(await pending).toMatchObject({ confirmed: false, denial: 'client_error' })
+    expect(receiptCount()).toBe(0)
   })
 
   it('U2-3 应用内：已批未用再确认 → 照旧再弹卡，交回同一张', async () => {
@@ -1324,11 +1325,11 @@ describe('不变行：界面出口同一输入同一说法、同一动作', () =
     expect(receiptCount()).toBe(1)
   })
 
-  it('文稿 / 时间线 / 方案确认仍是 300 秒', async () => {
+  it('文稿 / 时间线 / 方案确认交由 SDK 使用默认等待时间', async () => {
     const elicit = elicitationHarness()
     const pending = elicit.client.booleanConfirm({ message: 'm', title: 't', description: 'd' })
     await until(() => elicit.asks.length === 1, '确认')
-    expect(elicit.asks[0]!.timeoutMs).toBe(300_000)
+    expect(elicit.asks[0]!.timeoutMs).toBeUndefined()
     elicit.asks[0]!.answer({ action: 'accept', content: { confirm: true } })
     expect(await pending).toMatchObject({ supported: true, confirmed: true, action: 'accept' })
   })
@@ -1488,6 +1489,7 @@ describe('对拍 D1/D2/D4/D9：基线与本提交逐字同回执', () => {
         "message": "允许 Nomi 在当前项目使用模型 m-x，生成这一镜：
       · m-x
       合计最多 CNY3。",
+        "mode": "form",
         "requestedSchema": {
           "properties": {
             "confirm": {
@@ -1533,6 +1535,7 @@ describe('对拍 D1/D2/D4/D9：基线与本提交逐字同回执', () => {
         "message": "允许 Nomi 在当前项目使用模型 m-x，生成这一镜：
       · m-x
       这批镜头目录里都没有标价，花多少事后才知道。要继续就得接受「花多少事后才知道」。",
+        "mode": "form",
         "requestedSchema": {
           "properties": {
             "confirm": {

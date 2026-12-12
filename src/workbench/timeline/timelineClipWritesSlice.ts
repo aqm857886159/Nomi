@@ -1,8 +1,8 @@
 import type { StateCreator } from 'zustand'
 import { setClipFraming, type ClipOrigin } from './timelineEdit'
-import type { ClipFraming } from './clipFraming'
-import { applyTimelineOperation } from './kernel/timelineKernel'
-import type { TimelineClipAudio, TimelineState } from './timelineTypes'
+import type { ClipFraming } from '../../../electron/shared/timeline/clipFraming'
+import { applyTimelineOperation } from '../../../electron/shared/timeline/kernel/timelineKernel'
+import type { TimelineClipAudio, TimelineState } from '../../../electron/shared/timeline/timelineTypes'
 import type { createTimelineHistory } from '../history/historyMiddleware'
 
 /**

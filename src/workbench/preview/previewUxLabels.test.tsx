@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { enPreviewSource, zhPreviewSource } from '../../i18n/locales/previewSource'
 import { enTimelineEditor, zhTimelineEditor } from '../../i18n/locales/timelineEditor'
 import { enTimelinePreview, zhTimelinePreview } from '../../i18n/locales/timelinePreview'
-import type { TimelineState } from '../timeline/timelineTypes'
+import type { TimelineState } from '../../../electron/shared/timeline/timelineTypes'
 import { PanelRail } from './PanelRail'
 import PreviewInspector from './inspector/PreviewInspector'
 

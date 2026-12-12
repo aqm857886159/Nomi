@@ -10,7 +10,7 @@
 // 标题按 App 语言每次现算、参数容忍钩子必须在校验前跑、付费审批只许有 tools/call 这一个入口。理由见设计卡。
 import {
   InMemoryTransport, ProtocolError, ProtocolErrorCode, Server,
-  type CallToolResult, type ElicitRequestParams, type ElicitationCompleteNotificationParams, type JSONRPCMessage,
+  type CallToolResult, type JSONRPCMessage,
   type ListToolsResult, type Prompt, type Resource, type ServerContext, type Transport,
 } from '@modelcontextprotocol/server'
 
@@ -32,13 +32,12 @@ import { handleSemanticGenerationGate } from './mcpSemanticGenerationFlow'
 import { createPlanTrustStore, delegatedLocalApproval, storyboardConfirmElicit } from './mcpPlanTrust'
 import { isAnchorCheckpointGate } from '../productionRun/anchorCheckpoint'
 import type { AuthenticatedMcpClient } from './security'
-import { localDecisionReason } from './mcpElicitation'
 import { subscribeMcpToolCatalogChanges } from './mcpToolCatalogChanges'
 import { handleDocumentEditConfirmation } from './mcpDocumentConfirmation'
 import { handleTimelineEditConfirmation } from './mcpTimelineConfirmation'
 import { createGenerationGateConfirmation } from './mcpGateConfirmation'
 import { handleTrustDowngrade } from './mcpTrustDowngrade'
-import { createElicitationClient, readElicitationCapability } from './mcpElicitation'
+import { createElicitationClient, localConfirmationRefusal } from './mcpElicitation'
 import { runIntegrationCredentialElicitation } from './mcpCredentialElicitation'
 import type { GenerationGateChallengeProjection, GenerationGateVerificationResult } from './mcpGateConfirmation'
 // tools/list 与 tools/call 共用同一份过滤后目录 resolver，避免“看不见但能调”。
@@ -100,9 +99,6 @@ const INSTRUCTIONS =
   '用 nomi_* 工具在本机驱动 Nomi：可安全发起制作草稿、读取 Run/事件/产物并深链回 Nomi；付费生成只走 Run-owned 生成门。' +
   '另经 resources/prompts 暴露 Nomi 的「导演/编剧技能库」（从阿泽导演台整过来的电影方法论：拆镜头/运镜/一致性/摄影/对白/结构等）——' +
   '做视频/剧本前先 resources/list 看有哪些、resources/read 或 prompts/get 载入相关技能，再据其方法论写提示词、组装画布、驱动生成，产出质量更专业。'
-/** 服务端向客户端发的请求（elicitation/create）等多久：等真人点，给足 5 分钟。 */
-const SERVER_REQUEST_TIMEOUT_MS = 300_000
-
 const HOST_NAME_GUESS_ORDER: readonly string[] = [...BUILTIN_MCP_CLIENTS].sort((a, b) => b.length - a.length)
 export const MCP_TOOL_NAMES = MCP_TOOL_RESOLVER.list().map((tool) => tool.name)
 
@@ -239,8 +235,6 @@ export function createNomiMcpServer(host: Required<McpHost>) {
     supportedProtocolVersions: [...SUPPORTED_PROTOCOL_VERSIONS],
   })
   const locale = (): ResultLocale => host.getLocale?.() ?? 'zh-CN'
-  // 客户端能力在 initialize 时由 SDK 记下；elicitation 的两种模式按规范分开判（空对象 = 只支持 form）。
-  const elicitationModes = () => readElicitationCapability(server.getClientCapabilities())
   // actorId 的展示级猜测（真身份来自配置里的签名 proof）；最长 key 先匹配，免得 'claude' 抢在 'claude-desktop' 前面。
   const clientHost = () => {
     const name = String(server.getClientVersion()?.name || '').trim().toLowerCase()
@@ -268,33 +262,12 @@ export function createNomiMcpServer(host: Required<McpHost>) {
   // stdio 下关联与否线上一样。领域确认流本来就把这次调用的信号递下来，所以按信号就能找回请求。
   const requestIdBySignal = new WeakMap<AbortSignal, string | number>()
 
-  // elicitation 线协议（form + url 两模式）的语义住 mcpElicitation.ts；请求关联、超时、取消交给 SDK。
-  const elicitation = createElicitationClient({
-    // 只有 elicitation/create 一种服务端请求：原样转给客户端（不加 SDK elicitInput 会补的 mode 字段，旧宿主线上不变）。
-    sendServerRequest: (method, params, timeoutMs, signal) => {
-      if (method !== 'elicitation/create') return Promise.reject(new Error(`未支持的服务端请求: ${method}`))
-      const relatedRequestId = signal ? requestIdBySignal.get(signal) : undefined
-      return server.request(
-        { method, params: params as ElicitRequestParams },
-        {
-          timeout: timeoutMs ?? SERVER_REQUEST_TIMEOUT_MS,
-          ...(signal ? { signal } : {}),
-          ...(relatedRequestId !== undefined ? { relatedRequestId } : {}),
-        },
-      )
-    },
-    notify: (notification) => {
-      if (notification.method !== 'notifications/elicitation/complete') return
-      void server.notification({ method: notification.method, params: notification.params as ElicitationCompleteNotificationParams }).catch(() => {})
-    },
-    supportsElicitation: () => elicitationModes().form,
-    supportsUrlElicitation: () => elicitationModes().url,
-  })
-  const elicitBooleanConfirm = elicitation.booleanConfirm
+  const elicitation = createElicitationClient(server, requestIdBySignal)
+  const { booleanConfirm: elicitBooleanConfirm, supportsForm } = elicitation
   // 生成门确认（challenge → 恰好一个确认面，同 challengeId 并发去重）：逻辑住 mcpGateConfirmation.ts。
   const { requestGenerationConfirmation } = createGenerationGateConfirmation({
     transport: host,
-    clientSupportsElicitation: () => elicitationModes().form,
+    clientSupportsElicitation: supportsForm,
     elicitBooleanConfirm,
   })
 
@@ -327,18 +300,17 @@ export function createNomiMcpServer(host: Required<McpHost>) {
     return payload
   }
 
-  const refusal = (zh: string, en: string, structuredContent?: Record<string, unknown>) => ({
-    content: [{ type: 'text', text: locale() === 'en' ? en : zh }],
-    isError: true,
-    ...(structuredContent ? { structuredContent } : {}),
-  })
+  function refusal(confirm: Awaited<ReturnType<typeof elicitBooleanConfirm>>, operation: unknown, zh: string, en: string) {
+    const language = locale()
+    return localConfirmationRefusal(confirm, operation, language, language === 'en' ? en : zh)
+  }
 
   async function elicitCreativeGateDecision(
     args: Record<string, unknown>,
     invokeForRequest: (method: string, params: Record<string, unknown>) => Promise<unknown>,
     signal?: AbortSignal,
-  ): Promise<{ supported: boolean; confirmed?: boolean }> {
-    if (!elicitationModes().form) return { supported: false }
+  ): ReturnType<typeof elicitBooleanConfirm> {
+    if (!supportsForm()) return { supported: false }
     if (args.decision !== 'approved' && args.decision !== 'rejected') throw new Error('Invalid production gate decision')
     const projectId = typeof args.projectId === 'string' ? args.projectId : ''
     const runId = typeof args.runId === 'string' ? args.runId : ''
@@ -416,8 +388,8 @@ export function createNomiMcpServer(host: Required<McpHost>) {
     // 可逆创意门表态（nomi_run_gate action=decide）：先在调用方问真人；materialize 走原样派发。
     if (tool.name === 'nomi_run_gate' && args.action === 'decide') {
       const confirm = await elicitCreativeGateDecision(args, (method, params) => invokeForRequest(method, params), requestSignal)
-      if (!confirm.supported) return refusal('未生效：当前客户端无法显示 Nomi 强制的人为确认，请改在 Nomi 中决定这道门。', 'Not applied: this client cannot show Nomi\'s required human confirmation. Decide this gate in Nomi instead.')
-      if (!confirm.confirmed) return refusal('未生效：你没有确认这次创意决定。', 'Not applied: you did not confirm this creative decision.')
+      if (!confirm.supported) return refusal(confirm, routedMethod, '未生效：当前客户端无法显示 Nomi 强制的人为确认，请改在 Nomi 中决定这道门。', 'Not applied: this client cannot show Nomi\'s required human confirmation. Decide this gate in Nomi instead.')
+      if (!confirm.confirmed) return refusal(confirm, routedMethod, '未生效：你没有确认这次创意决定。', 'Not applied: you did not confirm this creative decision.')
       return buildToolResultPayload(tool.name, args, await invokeForRequest(routedMethod, built))
     }
     // 降到 budget_only（以后 ¥X 内不再逐镜问）= 一次付费放行 → 先在调用方客户端问一次真人（mcpTrustDowngrade.ts）。
@@ -429,19 +401,18 @@ export function createNomiMcpServer(host: Required<McpHost>) {
         title: 'Confirm Canvas deletion',
         description: 'Nomi will delete only the listed nodes after the verified project lease is checked.',
       }, requestSignal)
-      if (!confirm.supported || !confirm.confirmed) {
+      if (!confirm.supported) {
         throw Object.assign(new Error('Human confirmation is required before deleting Canvas nodes'), { code: 'human_approval_required' })
       }
+      if (!confirm.confirmed) return refusal(confirm, built.operation, '未批准删除画布节点。', 'Canvas node deletion was not approved.')
       return buildToolResultPayload(tool.name, args, await invokeForRequest(tool.method, { ...built, confirmation: true }))
     }
     // 分镜 / 时间轴写是可逆写，但仍是用户的活（名单 CANVAS_WRITE_ELICIT_FIRST_OPERATIONS）：客户端能问且 App 开着时，在协议边界先问一次再进租约 / 渲染层。
-    if (tool.method === CANVAS_WRITE_CAPABILITY.id && isCanvasWriteElicitFirstOperation(built.operation) && elicitationModes().form && host.isAppOpen()) {
+    if (tool.method === CANVAS_WRITE_CAPABILITY.id && isCanvasWriteElicitFirstOperation(built.operation) && supportsForm() && host.isAppOpen()) {
       const operation = built.operation
       const confirm = await elicitBooleanConfirm(storyboardConfirmElicit(operation), requestSignal)
       if (!confirm.confirmed) {
-        return refusal('未生效：这次分镜修改没有获得批准。', 'Not applied: the storyboard change was not approved.', {
-          nomiOutcome: { operation, applied: false, denied: true, reason: localDecisionReason(confirm) },
-        })
+        return refusal(confirm, operation, '未生效：这次分镜修改没有获得批准。', 'Not applied: the storyboard change was not approved.')
       }
     }
     // The signed writes profile delegates only these reversible operations to the host.
@@ -457,12 +428,18 @@ export function createNomiMcpServer(host: Required<McpHost>) {
     // 把确认递进聊天问一次；批准记会话级信任。这里的 isAppOpen() 问的是「不这么做会不会弹出一张应用内方案卡」，
     // 与付费路无关——App 关着时 confirmPlan 恒 true（无人值守自动放行），去掉这个条件只会凭空多问一次。
     if (
-      tool.method === CANVAS_WRITE_CAPABILITY.id && elicitationModes().form && host.isAppOpen()
+      tool.method === CANVAS_WRITE_CAPABILITY.id && supportsForm() && host.isAppOpen()
       && built.operation === 'create_canvas_nodes' && Array.isArray(built.nodes) && built.nodes.length >= 2
     ) {
-      const result = await planTrust(built, built.nodes.length, elicitBooleanConfirm,
+      const batch = await planTrust(built, built.nodes.length, elicitBooleanConfirm,
         () => invokeForRequest(tool.method, built, { planConfirmed: true }), requestSignal)
-      return buildToolResultPayload(tool.name, args, result)
+      if (batch.denied) {
+        // The canvas result schema reserves cancelled for a declined plan. Other failures
+        // are protocol-level confirmation outcomes, not canvas results.
+        if (batch.denied.action !== 'decline') return refusal(batch.denied, built.operation, '未批准画布修改。', 'Canvas change was not approved.')
+        return buildToolResultPayload(tool.name, args, { operation: built.operation, ids: [], cancelled: true, reason: 'declined' })
+      }
+      return buildToolResultPayload(tool.name, args, batch.result)
     }
     // 单次生成付费门：phase=request 走服务端 challenge → 客户端确认 → decide → start（付费 seam 在领域里不变）。
     if (tool.name === 'nomi_operation_gate' && args.phase === 'request') {

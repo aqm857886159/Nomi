@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { TimelineClip, TimelineTrack, TimelineTransition } from './timelineTypes'
+import type { TimelineClip, TimelineTrack, TimelineTransition } from '../../../electron/shared/timeline/timelineTypes'
 import {
   groupTimelineTransitionFeedbackByTrack,
   resolveTimelineSourceWindow,
   resolveTimelineTransitionFeedback,
-} from './timelineVisualFeedback'
+} from '../../../electron/shared/timeline/timelineVisualFeedback'
 
 function clip(id: string, startFrame: number, endFrame: number, overrides: Partial<TimelineClip> = {}): TimelineClip {
   return {

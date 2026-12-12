@@ -2,7 +2,7 @@ import type { TimelineReadInput } from '../../../../electron/shared/agentCapabil
 import type { TimelineWriteInput, TimelineWriteResult } from '../../../../electron/shared/agentCapabilities/timelineWrite'
 import { parseChangeId } from '../../../../electron/shared/agentCapabilities/changeId'
 import { prepareTimelineWrite, readTimelineCapability } from '../../../../electron/shared/timeline/timelineCapability'
-import { timelineRevision } from '../kernel/timelineKernel'
+import { timelineRevision } from '../../../../electron/shared/timeline/kernel/timelineKernel'
 import { SurfacePortWireError } from '../../../../electron/shared/surfacePortBinding'
 import { requireCapabilityProjectId } from '../../capability/capabilityProjectBinding'
 import { createWorkbenchAdoptionPorts, readWorkbenchTimeline } from '../../adoption/adoptionStorePorts'

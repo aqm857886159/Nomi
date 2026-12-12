@@ -1,4 +1,4 @@
-import type { TimelineClip, TimelineClipType } from '../../timeline/timelineTypes'
+import type { TimelineClip, TimelineClipType } from '../../../../electron/shared/timeline/timelineTypes'
 import type { GenerationCanvasNode, GenerationNodeResult } from './generationCanvasTypes'
 import { getGenerationNodeExecutionKind } from './generationNodeKinds'
 

@@ -202,17 +202,62 @@ describe('nomi-mcp · 画布方案确认 elicitation-first（App 开着）', () 
     expect(harness.addNodeCalls()).toHaveLength(0)
   })
 
-  it('e. elicitation 超时/异常：回 cancelled 形状且不落节点', async () => {
+  it.each([
+    [{ error: { code: -32602, message: 'Invalid params' } }, 'client_error', '客户端'],
+    [{ error: { code: -32601, message: 'Method not found' } }, 'client_error', '客户端'],
+    [{ error: { code: -32000, message: 'timeout' } }, 'client_error', '客户端'],
+    [{ result: { action: 'accept', content: { confirm: 'true' } } }, 'client_error', '客户端'],
+    [{ result: { action: 'accept' } }, 'client_error', '客户端'],
+    [{ result: { action: 'accept', content: { confirm: false } } }, 'unchecked', '未勾选确认'],
+  ] as const)('e. SDK 回复 %j 不落节点、不记信任', async (answer, reason, text) => {
     harness = new PlanHarness(true)
     await harness.initialize(true)
     harness.addNodes(2, 'proj-a', 4)
     const elicit = await harness.next()
-    expect(elicit.method).toBe('elicitation/create')
-    // 客户端回 error（模拟超时/异常）。
-    harness.send({ jsonrpc: '2.0', id: elicit.id, error: { code: -32000, message: 'timeout' } })
+    expect(elicit.params?.mode).toBe('form')
+    harness.send({ jsonrpc: '2.0', id: elicit.id, ...answer })
 
     const toolRes = await harness.next()
-    expect(toolRes.id).toBe(2)
+    expect(toolRes).toMatchObject({ id: 2, result: {
+      isError: true, content: [{ text: expect.stringContaining(text) }],
+      structuredContent: { nomiOutcome: { applied: false, reason } },
+    } })
+    expect(harness.addNodeCalls()).toHaveLength(0)
+    harness.addNodes(3, 'proj-a', 4)
+    const retry = await harness.next()
+    expect(retry.method).toBe('elicitation/create')
+    harness.send({ jsonrpc: '2.0', id: retry.id, result: { action: 'decline' } })
+    expect((await harness.next()).id).toBe(3)
+  })
+
+  it('SDK 等满默认 60 秒才报告超时', async () => {
+    harness = new PlanHarness(true)
+    await harness.initialize(true)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      harness.addNodes(2, 'proj-a', 4)
+      const elicit = await harness.next()
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(await harness.next()).toMatchObject({ method: 'notifications/cancelled', params: { requestId: elicit.id } })
+      expect(await harness.next()).toMatchObject({ id: 2, result: {
+        isError: true, structuredContent: { nomiOutcome: { reason: 'timeout' } },
+      } })
+      expect(harness.addNodeCalls()).toHaveLength(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('调用者取消后 SDK 中止原确认，迟到的同意不能执行写入', async () => {
+    harness = new PlanHarness(true)
+    await harness.initialize(true)
+    harness.addNodes(2, 'proj-a', 4)
+    const elicit = await harness.next()
+    harness.send({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 2 } })
+    expect(await harness.next()).toMatchObject({ method: 'notifications/cancelled', params: { requestId: elicit.id } })
+    harness.send({ jsonrpc: '2.0', id: elicit.id, result: { action: 'accept', content: { confirm: true } } })
+    harness.send({ jsonrpc: '2.0', id: 3, method: 'ping' })
+    expect((await harness.next()).id).toBe(3)
     expect(harness.addNodeCalls()).toHaveLength(0)
   })
 

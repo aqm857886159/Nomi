@@ -1,6 +1,6 @@
 import i18n from '../../i18n'
 
-import type { TimelineTextClip, TimelineTextStyle } from './timelineTypes'
+import type { TimelineTextClip, TimelineTextStyle } from '../../../electron/shared/timeline/timelineTypes'
 import { clampScale, type OverlayTransform, type Vec2 } from './overlayTransform'
 import { resolveFontStack } from './textFonts'
 

@@ -26,6 +26,10 @@
     {
       "path": "electron/shared/agentCapabilities/modelVisibleJsonSchema.ts",
       "symbol": "toRuntimeJsonSchema"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/flatModelInput.ts",
+      "symbol": "operationRequirements"
     }
   ],
   "forbidden_derivations": [],

@@ -4,13 +4,13 @@ import { IconAdjustments, IconChevronDown, IconMovie, IconMusic, IconPhoto, Icon
 import { DesignNumberInput, DesignSwitch, NomiSegmented, NomiSelect, WorkbenchButton, WorkbenchIconButton } from '../../../design'
 import { cn } from '../../../utils/cn'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { resolveClipAudio } from '../../timeline/clipAudio'
-import { resolveClipFraming } from '../../timeline/clipFraming'
-import { computeTimelineDuration } from '../../timeline/timelineMath'
+import { resolveClipAudio } from '../../../../electron/shared/timeline/clipAudio'
+import { resolveClipFraming } from '../../../../electron/shared/timeline/clipFraming'
+import { computeTimelineDuration } from '../../../../electron/shared/timeline/timelineMath'
 // 时码只有一份实现（合同 §2.8：用户读时码和秒）。本文件原来自带第三份手抄的 MM:SS，
 // 于是同一个起点在属性面板和计划摘要里读出两个不一样的数。
 import { timelineTimecodePrecise } from '../../timeline/timelineTimecode'
-import type { TimelineState } from '../../timeline/timelineTypes'
+import type { TimelineState } from '../../../../electron/shared/timeline/timelineTypes'
 import { TextClipFields } from './TextClipFields'
 import { ClipTransitionFields } from './ClipTransitionFields'
 import { PanelRail } from '../PanelRail'

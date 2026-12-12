@@ -1,6 +1,6 @@
 import type { GenerationCanvasNode, GenerationNodeResult } from '../generationCanvas/model/generationCanvasTypes'
 import { resultUrl } from '../generationCanvas/runner/referenceUrl'
-import type { TimelineClip, TimelineState } from './timelineTypes'
+import type { TimelineClip, TimelineState } from '../../../electron/shared/timeline/timelineTypes'
 
 function readString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''

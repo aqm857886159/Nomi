@@ -1,7 +1,7 @@
-import type { TimelineClip, TimelineState, TimelineTrack, TimelineTrackType, TimelineTransition } from './timelineTypes'
-import { getTrackTypeForClipType } from './timelineTypes'
-import { resolveClipFraming, type ClipFraming } from './clipFraming'
-import { nearestLegalStart } from './timelinePlacement'
+import type { TimelineClip, TimelineState, TimelineTrack, TimelineTrackType, TimelineTransition } from '../../../electron/shared/timeline/timelineTypes'
+import { getTrackTypeForClipType } from '../../../electron/shared/timeline/timelineTypes'
+import { resolveClipFraming, type ClipFraming } from '../../../electron/shared/timeline/clipFraming'
+import { nearestLegalStart } from '../../../electron/shared/timeline/timelinePlacement'
 
 export const TIMELINE_MIN_SCALE = 0.35
 export const TIMELINE_MAX_SCALE = 16

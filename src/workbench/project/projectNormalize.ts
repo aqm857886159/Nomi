@@ -1,4 +1,4 @@
-import { normalizeTimeline } from '../timeline/timelineMath'
+import { normalizeTimeline } from '../../../electron/shared/timeline/timelineMath'
 import { normalizeWorkbenchDocument } from '../workbenchPersistence'
 import { createDefaultWorkbenchDocument, type StoryboardDesign, type WorkbenchDocument } from '../workbenchTypes'
 import { logRendererWarn } from '../../desktop/rendererLog'

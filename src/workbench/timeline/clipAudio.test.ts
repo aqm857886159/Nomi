@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import type { TimelineClip } from './timelineTypes'
+import type { TimelineClip } from '../../../electron/shared/timeline/timelineTypes'
 import {
   clipAudioGainAtFrame,
   gainFromDecibels,
   isDefaultClipAudio,
   resolveClipAudio,
   resolvePreviewMediaVolume,
-} from './clipAudio'
+} from '../../../electron/shared/timeline/clipAudio'
 
 function clip(audio?: TimelineClip['audio']): TimelineClip {
   return {

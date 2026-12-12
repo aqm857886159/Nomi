@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { buildClipFromGenerationNode, applyRegeneratedResultToClip } from './buildClipFromGenerationNode'
 import type { GenerationCanvasNode, GenerationNodeResult } from './generationCanvasTypes'
-import type { TimelineClip } from '../../timeline/timelineTypes'
+import type { TimelineClip } from '../../../../electron/shared/timeline/timelineTypes'
 
 function makeNode(result: Partial<GenerationNodeResult> | null): GenerationCanvasNode {
   return {

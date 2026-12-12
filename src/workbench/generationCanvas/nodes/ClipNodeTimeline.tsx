@@ -9,7 +9,7 @@ import { canvasDragExceededThreshold } from '../components/canvasPointerGestureM
 import { usePointerSession } from '../../timeline/timelineGesture'
 import { acceptsClipDropTypes, readClipDropPayload, type ClipDropPayload } from './clipNodeDrop'
 import { startEdgeAutoScroll } from './clipNodeEdgeScroll'
-import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
+import type { TimelineClip, TimelineState } from '../../../../electron/shared/timeline/timelineTypes'
 import type { SnapResult } from '../../timeline/snapping'
 import {
   resolveClipNodeFilmstripStyle,

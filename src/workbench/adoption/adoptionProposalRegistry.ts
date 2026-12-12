@@ -5,7 +5,7 @@ import type {
   AdoptionProposalKey,
   AdoptionProposalStatus,
 } from './adoptionTypes'
-import type { TimelineState } from '../timeline/timelineTypes'
+import type { TimelineState } from '../../../electron/shared/timeline/timelineTypes'
 import { proposalIdentityId, proposalKeyId, proposalSlotId, timelineRevisionOf } from './adoptionProposalKey'
 
 /**

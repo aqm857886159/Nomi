@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
-import type { TimelineClip, TimelineState } from './timelineTypes'
+import type { TimelineClip, TimelineState } from '../../../electron/shared/timeline/timelineTypes'
 import { resolveTimelineClipPlaybackUrl, resolveTimelinePlaybackUrls } from './timelinePlaybackUrl'
 
 function clip(url: string): TimelineClip {

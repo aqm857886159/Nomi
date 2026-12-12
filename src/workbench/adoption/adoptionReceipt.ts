@@ -3,7 +3,7 @@ import i18n from '../../i18n'
 import { notify } from '../../ui/notificationPolicy'
 import { showUndoToast } from '../../utils/showUndoToast'
 import { useWorkbenchStore } from '../workbenchStore'
-import { timelineContentOf } from '../timeline/kernel/timelineKernel'
+import { timelineContentOf } from '../../../electron/shared/timeline/kernel/timelineKernel'
 import { proposalIsLanded } from './adoptionProposalRegistry'
 import type { AdoptProposal, AdoptionOutcome } from './adoptionTypes'
 

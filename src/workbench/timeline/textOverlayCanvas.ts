@@ -1,4 +1,4 @@
-import type { TimelineTextClip } from './timelineTypes'
+import type { TimelineTextClip } from '../../../electron/shared/timeline/timelineTypes'
 import { resolveTextBox, wrapTextToWidth } from './textLayout'
 
 function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {

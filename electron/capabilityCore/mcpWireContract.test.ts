@@ -479,6 +479,22 @@ function defineMcpWireContract(label: string, connector: McpWireConnector, signa
         expect(verify).toHaveBeenCalledTimes(1)
       })
 
+      it.each([
+        [{ action: 'accept', content: { confirm: false } }, 'unchecked', '未勾选确认'],
+        [{ action: 'accept', content: { confirm: 'true' } }, 'client_error', '客户端'],
+      ] as const)('未获授权 %j 时不验收据、不生成、不重问', async (answer, reason, text) => {
+        const verify = vi.fn(async () => ({ confirmed: true, receiptId: 'receipt-1' }))
+        const { host, calls } = fakeHost(gateHandlers, { getAuthenticatedClient: () => 'codex', verifyClientGenerationConfirmation: verify })
+        const client = connect(host)
+        await client.initialize({ elicitation: {} })
+        client.answer = () => answer
+        const frame = await client.call('nomi_operation_gate', gateArgs)
+        expect(outcomeOf(frame)).toMatchObject({ denied: true, reason, nextAction: 'stop' })
+        expect(resultOf(frame).content).toMatchObject([{ text: expect.stringContaining(text) }])
+        expect(verify).not.toHaveBeenCalled()
+        expect(calls.map((call) => call.method)).toEqual(['nomi_request_generation_gate'])
+      })
+
       it('decline：只发了挑战，决不 decide / start', async () => {
         const { host, calls } = fakeHost(gateHandlers, { getAuthenticatedClient: () => 'codex', verifyClientGenerationConfirmation: async () => ({ confirmed: true, receiptId: 'r' }) })
         const client = connect(host)

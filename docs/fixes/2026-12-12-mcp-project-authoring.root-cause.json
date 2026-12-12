@@ -33,7 +33,12 @@
     "electron/capabilityCore/rpcServer.ts",
     "electron/capabilityCore/security.ts",
     "electron/workspace/workspaceRepository.ts",
-    "electron/capabilityCore/mcpPlanTrust.ts"
+    "electron/capabilityCore/mcpPlanTrust.ts",
+    "electron/capabilityCore/mcpElicitation.ts",
+    "electron/shared/agentCapabilities/flatModelInput.ts",
+    "electron/capabilityCore/mcpGateConfirmation.ts",
+    "electron/capabilityCore/mcpCredentialElicitation.ts",
+    "electron/shared/agentCapabilities/canvasWrite.ts"
   ],
   "entry_points": [
     "MCP tools/call via loopback RPC",
@@ -56,7 +61,10 @@
     "layer": "electron/capabilityCore/dispatcher.ts",
     "tests": [
       "electron/capabilityCore/rpcServer.test.ts",
-      "electron/capabilityCore/mcpDocumentConfirmation.test.ts"
+      "electron/capabilityCore/mcpDocumentConfirmation.test.ts",
+      "electron/capabilityCore/mcpProtocol.test.ts",
+      "electron/capabilityCore/mcpPlanConfirm.test.ts",
+      "electron/capabilityCore/mcpWireContract.test.ts"
     ]
   },
   "detected_by": "walkthrough",
@@ -186,11 +194,36 @@
       "kind": "write",
       "path": "electron/capabilityCore/mcpPlanTrust.ts",
       "symbol": "delegatedLocalApproval"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpElicitation.ts",
+      "symbol": "createElicitationClient"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/flatModelInput.ts",
+      "symbol": "operationRequirements"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGateConfirmation.ts",
+      "symbol": "generationDenialOutcome"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpCredentialElicitation.ts",
+      "symbol": "runIntegrationCredentialElicitation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/canvasWrite.ts",
+      "symbol": "canvasWriteSemanticInputSchema"
     }
   ],
   "door_reduction": {
     "before": 2,
-    "after": 25,
+    "after": 30,
     "why_not": "Two transport entry points remain. The count now includes their internal handoffs to project persistence, confirmation, validation and boot, each with one domain owner."
   },
   "generality_proof": "Both transports delegate to the same lease checks and content kernels independent of window visibility. Decline is reported only from an actual answer. No local authorization enters generation.",
@@ -209,6 +242,16 @@
       "path": "electron/capabilityCore/mcpToolErrorResults.ts",
       "symbol": "buildToolErrorOutcome",
       "responsibility": "公开错误同一处按领域投影。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpElicitation.ts",
+      "symbol": "createElicitationClient",
+      "responsibility": "SDK 统一协商和询问，区分拒绝、未勾选、请求失败与超时。"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/flatModelInput.ts",
+      "symbol": "operationRequirements",
+      "responsibility": "从领域分支派生外部编辑操作必填项，供工具说明和机器校验共用。"
     }
   ],
   "same_class_entry_points": [

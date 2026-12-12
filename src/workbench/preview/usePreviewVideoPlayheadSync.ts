@@ -1,5 +1,5 @@
 import React from 'react'
-import type { TimelineClip } from '../timeline/timelineTypes'
+import type { TimelineClip } from '../../../electron/shared/timeline/timelineTypes'
 import { resolveVideoClipMediaTimeSeconds } from '../player/timelinePlayback'
 
 /**

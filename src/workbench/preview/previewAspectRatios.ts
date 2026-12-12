@@ -1,6 +1,6 @@
 import type { PreviewAspectRatio } from '../workbenchTypes'
-import { timelineHasVisualClips } from '../timeline/timelineMath'
-import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
+import { timelineHasVisualClips } from '../../../electron/shared/timeline/timelineMath'
+import type { TimelineClip, TimelineState } from '../../../electron/shared/timeline/timelineTypes'
 
 type PreviewRatioOption = {
   value: PreviewAspectRatio

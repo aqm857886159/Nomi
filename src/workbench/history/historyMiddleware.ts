@@ -3,7 +3,7 @@ import { isTimelineShortcutEditingTarget } from '../timeline/timelineShortcuts'
 import { createStore } from 'zustand/vanilla'
 import { temporal } from 'zundo'
 import type { EditingPanelLayout } from '../preview/panelLayout'
-import type { TimelineState } from '../timeline/timelineTypes'
+import type { TimelineState } from '../../../electron/shared/timeline/timelineTypes'
 import type { TimelineAgentUndoMetadata } from '../../../electron/shared/timeline/timelineCapability'
 export type { TimelineAgentUndoMetadata } from '../../../electron/shared/timeline/timelineCapability'
 

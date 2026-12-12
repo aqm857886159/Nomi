@@ -1,5 +1,5 @@
-import type { TimelineOperation } from '../kernel/timelineKernel'
-import type { TimelineState } from '../timelineTypes'
+import type { TimelineOperation } from '../../../../electron/shared/timeline/kernel/timelineKernel'
+import type { TimelineState } from '../../../../electron/shared/timeline/timelineTypes'
 import { timelineSeconds, timelineTimecodePrecise } from '../timelineTimecode'
 
 /**

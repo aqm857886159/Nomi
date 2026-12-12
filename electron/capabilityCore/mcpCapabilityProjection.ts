@@ -73,7 +73,8 @@ export type McpCapabilityAdapter = {
   readonly outputSchema?: ZodTypeAny;
   /** A capability may have one semantic MCP intent per safe operation. */
   readonly mcpName?: string;
-  readonly operationRequirements?: string;
+  readonly operationGuidance?: string;
+  readonly operationSchema?: SchemaLike;
 };
 
 type McpCapabilityTool = {
@@ -225,6 +226,24 @@ function contractModelSchema(name: string, schema: z.ZodTypeAny | undefined): z.
   return schema;
 }
 
+/** MCP uses JSON Schema 2020-12. Keep a concrete object signature for hosts
+ * that read only properties, and compose it with a local constraint via $ref.
+ * Execution uses the original discriminated parser for branch-specific issues
+ * (an anyOf failure by itself would list missing fields from unrelated actions). */
+function editPublication(contract: z.ZodTypeAny, detail?: string) {
+  const { discriminator, groups } = operationRequirements(contract);
+  const anyOf = groups.map(({ operations, required }) => ({
+    properties: { [discriminator]: { enum: operations } },
+    ...(required.length ? { required } : {}),
+  }));
+  const guidance = groups.flatMap(({ operations, required }) => required.length
+    ? operations.map(operation => operation + " requires " + required.join(", ")) : []);
+  return {
+    operationGuidance: [...guidance, detail].filter(Boolean).join(". "),
+    operationSchema: { $ref: "#/$defs/actions", $defs: { actions: { anyOf } } },
+  };
+}
+
 const timelineEditInput = <T extends z.ZodTypeAny>(plan: T) => z.discriminatedUnion("operation", [
   z.object({ ...leaseField, operation: z.literal("preview"), plan }).strict(),
   z.object({ ...leaseField, operation: z.literal("apply"), plan }).strict(),
@@ -250,7 +269,7 @@ const TIMELINE_EDIT_MCP_ADAPTER: McpCapabilityAdapter = Object.freeze({
   authority: Object.freeze({ kind: "project_session", requiredScope: "timeline:write" }),
   port: Object.freeze({ kind: "timeline", access: "write" }),
   transportInputSchema: timelineEditTransportSchema,
-  operationRequirements: [operationRequirements(timelineEditMcpInput), timelineTextRequirements].join(". "),
+  ...editPublication(timelineEditMcpInput, timelineTextRequirements),
   outputSchema: z.unknown(),
   parseCall(args) {
     const input = timelineEditMcpInput.parse(args);
@@ -297,10 +316,10 @@ export function createMcpCapabilityResolver(registrations: readonly McpCapabilit
       if (!name) throw new Error(`Missing MCP alias for ${adapter.contract.id}`);
       // 描述只有一个 owner（`verbDeclarations.ts`）：传输目录还是手写的那些契约（`mcpHandwrittenTransport`）
       // 也从同一批声明派生描述，不再读契约上的第二份文案。
-      const description = [adapter.operationRequirements, mcpToolDescription(adapter.contract, specsForCapability(adapter.contract.id))]
+      const description = [adapter.operationGuidance, mcpToolDescription(adapter.contract, specsForCapability(adapter.contract.id))]
         .filter(Boolean).join("\n");
       const annotations = readOnlyAnnotations(adapter);
-      const inputSchema = immutableSchemaSnapshot(adapter.transportInputSchema);
+      const inputSchema = immutableSchemaSnapshot({ ...adapter.transportInputSchema, ...adapter.operationSchema });
       const runtimeInputSchema = immutableSchemaSnapshot(adapter.transportInputSchema, false);
       const method = adapter.contract.id;
       const parseCall = adapter.parseCall;
@@ -366,7 +385,7 @@ export const CANVAS_EDIT_MCP_ADAPTER: McpCapabilityAdapter = Object.freeze({
   authority: Object.freeze({ kind: "project_session", requiredScope: CANVAS_WRITE_CAPABILITY.requiredScope }),
   port: Object.freeze({ kind: "canvas", access: "write" }),
   transportInputSchema: canvasEditTransportSchema,
-  operationRequirements: operationRequirements(canvasWriteSemanticInputSchema),
+  ...editPublication(canvasWriteSemanticInputSchema),
   outputSchema: canvasWriteResultSchema,
   parseCall(args) {
     const { leaseHandle, projectId, ...semanticArgs } = canvasEditMcpInput.parse(args);

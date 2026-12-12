@@ -1,7 +1,7 @@
 import { readImageAspectRatio, readVideoMetadata } from '../../media/videoDurationProbe'
 import { buildClipFromGenerationNode } from '../generationCanvas/model/buildClipFromGenerationNode'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
-import type { TimelineClip } from './timelineTypes'
+import type { TimelineClip } from '../../../electron/shared/timeline/timelineTypes'
 
 type BuildOptions = {
   fps?: number

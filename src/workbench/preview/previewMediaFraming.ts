@@ -1,5 +1,5 @@
 import type React from 'react'
-import type { ClipFraming } from '../timeline/clipFraming'
+import type { ClipFraming } from '../../../electron/shared/timeline/clipFraming'
 
 // 预览取景 → DOM 表现的纯函数（从 TimelinePreview 抽出，守 800 行门岗）。
 // 与 WebM canvas computeFramedRect / filtergraph 表达式同一套取景语义。

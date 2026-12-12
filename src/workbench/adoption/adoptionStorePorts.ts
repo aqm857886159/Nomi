@@ -1,6 +1,6 @@
 import { useWorkbenchStore } from '../workbenchStore'
-import { normalizeTimeline } from '../timeline/timelineMath'
-import type { TimelineState } from '../timeline/timelineTypes'
+import { normalizeTimeline } from '../../../electron/shared/timeline/timelineMath'
+import type { TimelineState } from '../../../electron/shared/timeline/timelineTypes'
 import type { AdoptionApplyPorts } from './adoptionTypes'
 import { matchFirstVisualAspect } from '../preview/previewAspectRatios'
 

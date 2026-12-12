@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import type { TimelineClip, TimelineState } from './timelineTypes'
+import type { TimelineClip, TimelineState } from '../../../electron/shared/timeline/timelineTypes'
 import { addClipAtFrame, resolveLegalInsertStart } from './timelineEdit'
-import { findAppendFrame } from './timelineMath'
+import { findAppendFrame } from '../../../electron/shared/timeline/timelineMath'
 
 // L0-b/L3 回归锁：拖放插入与移动共用同一碰撞模型——期望位被占滑入最近空位，
 // 插入永不静默失败（旧行为：canPlaceClip 拒收 + toast 让用户自己找空位）。

@@ -4,7 +4,7 @@
 // 首次某项目问过并批准 → 本会话对该项目记一次信任，后续批量直接放行（不再问、不弹 App 卡）。
 // 信任**纯内存**、挂在协议实例（= 一条 MCP 连接/会话）闭包里，连接断随进程亡，不持久化；
 // 只记成功派发的项目和租约，换项目或重领后再确认。
-import { localDecisionReason, type ElicitationClient } from './mcpElicitation'
+import type { ElicitationClient } from './mcpElicitation'
 import { verifiedCodexWrites, type AuthenticatedMcpClient } from './security'
 
 /** No generation, destructive operation, or other plan can inherit these flags. */
@@ -26,13 +26,11 @@ export function createPlanTrustStore() {
       ? JSON.stringify([args.projectId, args.leaseHandle]) : undefined
     if (!key || !trusted.has(key)) {
       const decision = await confirm(planConfirmElicit(count), signal)
-      if (!decision.confirmed) {
-        return { operation: 'create_canvas_nodes', ids: [], cancelled: true, reason: localDecisionReason(decision) }
-      }
+      if (!decision.confirmed) return { denied: decision }
     }
     const result = await apply()
     if (key && result && typeof result === 'object' && 'applied' in result && result.applied === true) trusted.add(key)
-    return result
+    return { result }
   }
 }
 

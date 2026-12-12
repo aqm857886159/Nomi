@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildTimelineDropPreview, formatTimelineDropTimecode } from './timelineDropFeedback'
-import type { TimelineClip, TimelineTrack } from './timelineTypes'
+import type { TimelineClip, TimelineTrack } from '../../../electron/shared/timeline/timelineTypes'
 
 function makeClip(overrides: Partial<TimelineClip> = {}): TimelineClip {
   return {

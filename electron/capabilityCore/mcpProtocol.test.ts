@@ -190,10 +190,22 @@ describe('MCP tools/call 参数边界（SDK 校验器）', () => {
 
 describe('published MCP edit requirements', () => {
   it.each([
+    ['nomi_canvas_edit', { operation: 'tidy_canvas' }],
+    ['nomi_canvas_edit', { operation: 'create_canvas_nodes', summary: 'Rain', nodes: [{ kind: 'text', clientId: 'n', title: 'Rain', prompt: 'Rain' }] }],
+    ['nomi_timeline_edit', { operation: 'undo', undoToken: 'receipt', expectedRevision: 'revision' }],
+  ] as const)('keeps unrelated requirements off %s %j', (name, args) => {
+    const tool = MCP_TOOL_CATALOG.find(tool => tool.name === name)!
+    const input = { leaseHandle: 'lease', ...args }
+    expect(validateToolArguments(name, tool.inputSchema, input)).toBeNull()
+    expect(() => tool.build(input)).not.toThrow()
+    expect(validateToolArguments(name, tool.inputSchema, args)).not.toBeNull()
+  })
+
+  it.each([
     ['nomi_canvas_edit', { operation: 'create_canvas_nodes', nodes: [{ kind: 'text', clientId: 'n', title: 'Rain', prompt: 'Rain' }] }, 'summary'],
     ['nomi_timeline_edit', { operation: 'preview' }, 'plan'],
     ['nomi_timeline_edit', { operation: 'apply' }, 'plan'],
-    ['nomi_timeline_edit', { operation: 'undo' }, 'undoToken'],
+    ['nomi_timeline_edit', { operation: 'undo', expectedRevision: 'r' }, 'undoToken'],
   ] as const)('publishes and reports the missing %s branch field for %j', async (name, args, field) => {
     const frames: Array<Record<string, unknown>> = []
     const invoke = vi.fn(async () => ({}))
@@ -203,7 +215,9 @@ describe('published MCP edit requirements', () => {
       protocol.handleIncoming({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: { leaseHandle: 'lease', ...args } } })
       await settle()
       const listed = frames.find(frame => frame.id === 1)?.result as { tools: Array<{ name: string; description: string; title: string; inputSchema: { properties: Record<string, { description?: string }> } }> }
-      const detail = listed.tools.find(tool => tool.name === name)?.inputSchema.properties[field]?.description
+      const schema = listed.tools.find(tool => tool.name === name)!.inputSchema
+      expect(validateToolArguments(name, schema, { leaseHandle: 'lease', ...args })).not.toBeNull()
+      const detail = schema.properties[field]?.description
       const operation = listed.tools.find(tool => tool.name === name)?.description
       expect.soft(operation?.split('. ').find(text => text.startsWith(args.operation + ' requires '))).toContain(field)
       expect.soft(detail).toContain(args.operation)

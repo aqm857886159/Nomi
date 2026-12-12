@@ -19,7 +19,7 @@ import React, { type JSX } from 'react'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { EDITING_PANEL_DEFAULTS } from '../../../workbench/preview/panelLayout'
 import { labTimeline } from './editingFixtures'
-import type { TimelineState } from '../../../workbench/timeline/timelineTypes'
+import type { TimelineState } from '../../../../electron/shared/timeline/timelineTypes'
 
 /** 属性面板取景宽 = 现役默认面板宽（panelLayout 的单一真相源），不另抄一个数。 */
 export const INSPECTOR_WIDTH = EDITING_PANEL_DEFAULTS.inspectorWidth

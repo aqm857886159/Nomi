@@ -8,7 +8,7 @@ import { Group, Panel, Separator, useGroupRef, usePanelRef, type GroupImperative
 import { useWorkbenchStore } from '../workbenchStore'
 import { cn } from '../../utils/cn'
 import TimelinePanel from '../timeline/TimelinePanel'
-import { computeTimelineDuration, resolveActiveClipsAtFrame } from '../timeline/timelineMath'
+import { computeTimelineDuration, resolveActiveClipsAtFrame } from '../../../electron/shared/timeline/timelineMath'
 import TimelinePreview from './TimelinePreview'
 import PreviewSourcePanel from './PreviewSourcePanel'
 import PreviewInspector from './inspector/PreviewInspector'

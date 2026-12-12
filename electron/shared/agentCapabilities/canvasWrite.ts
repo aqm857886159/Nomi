@@ -33,8 +33,8 @@ const canvasNodeKindSchema = z.enum([
 
 export const plannedNodeSchema = z
   .object({
-    clientId: z.string().trim().min(1).describe("Stable client id for this planned canvas node."),
-    kind: canvasNodeKindSchema.describe("Canvas node kind from the canonical node vocabulary."),
+    clientId: z.string().trim().min(1).describe("Stable id within this plan."),
+    kind: canvasNodeKindSchema,
     title: z.string().trim().min(1).describe("Short user-visible node title."),
     prompt: z
       .string()
@@ -48,7 +48,7 @@ export const plannedNodeSchema = z
       .trim()
       .min(1)
       .optional()
-      .describe("Catalog vendor key paired with modelKey. Keep it only when it comes from the available-models list."),
+      .describe("Use only the listed vendor for modelKey."),
     // Kept as a wire-compatible alias for older proposals. The renderer and
     // execution path normalize both names to the same canonical node meta;
     // callers must not provide conflicting values.
@@ -57,32 +57,32 @@ export const plannedNodeSchema = z
       .trim()
       .min(1)
       .optional()
-      .describe("Legacy alias of vendor; if both are present they must identify the same catalog vendor."),
+      .describe("Legacy alias. Must match vendor."),
     modeId: z.string().trim().min(1).describe("Optional mode id from list_models.").optional(),
     variantId: z
       .string()
       .trim()
       .min(1)
       .optional()
-      .describe("Optional model-archetype variant (for example standard, fast, or mini), paired with modelKey."),
-    params: z.record(canvasNodeMetaValueSchema).describe("Scalar generation parameters for the selected model.").optional(),
+      .describe("Variant for modelKey, e.g. fast."),
+    params: z.record(canvasNodeMetaValueSchema).describe("Model parameters (scalars).").optional(),
     referenceSheet: z.boolean().describe("Whether this node is a reusable reference sheet.").optional(),
     storyboardKeyframe: z.boolean().describe("Whether this node is a storyboard keyframe.").optional(),
     staticFeatures: z.string().describe("Stable visual features to preserve.").optional(),
-    dynamicFeatures: z.string().describe("Motion or temporal features for the shot.").optional(),
+    dynamicFeatures: z.string().describe("Motion over time.").optional(),
     // 值有类型，键名开放。`z.record(z.unknown())` 发布出去是 `{"additionalProperties":{}}`
     // ——「随便你」，而执行侧只认标量：模型据此塞进来的嵌套对象会一路走到落盘才炸。
-    metadata: z.record(canvasNodeMetaValueSchema).describe("Additional scalar node metadata.").optional(),
+    metadata: z.record(canvasNodeMetaValueSchema).optional(),
     // agent-artifact（AI 手艺产物）专用：Agent 直接把文件内容交给画布，不调模型生成。
     // 渲染层负责把 content 落盘为项目资产并回填 meta.artifact.url。仅 kind=agent-artifact 可用
     //（superRefine 强制）；fileType 限定文本类（glb 二进制不走文本通道）。
     artifact: z
       .object({
-        fileType: z.enum(["svg", "html", "markdown", "table", "text"]).describe("Text asset format."),
+        fileType: z.enum(["svg", "html", "markdown", "table", "text"]),
         content: z.string().max(CANVAS_WRITE_MAX_PROMPT_CHARS).describe("Exact hand-authored file content."),
       })
       .strict()
-      .describe("Hand-authored file payload for an agent-artifact node.")
+      .describe("Required only for agent-artifact.")
       .optional(),
   })
   .strict()
@@ -114,7 +114,7 @@ export const plannedNodeSchema = z
 // 手抄过一次，写成「text 不能当参考源」，而闸门其实放行文字当提示词上下文（2026-10-21 对账）。
 const EDGE_ADMISSION_FACTS = edgeAdmissionFactsForModels();
 const EDGE_ADMISSION_NOTE =
-  `Text node: it is never a media reference; a generic reference edge (mode omitted or reference) only passes its text as prompt context to: ${EDGE_ADMISSION_FACTS.textContextTargets.join(", ")}. Other modes from a text node are skipped. ` +
+  `Text nodes supply only prompt context to: ${EDGE_ADMISSION_FACTS.textContextTargets.join(", ")}. Only the generic reference mode works for text. ` +
   `These kinds produce nothing to reference: ${EDGE_ADMISSION_FACTS.noOutputKinds.join(", ")}.`;
 
 export const plannedEdgeSchema = z
@@ -125,7 +125,7 @@ export const plannedEdgeSchema = z
       .enum(["reference", "first_frame", "last_frame", "style_ref", "character_ref", "composition_ref"])
       .optional()
       .describe(
-        `Slot semantics: character_ref (cast sheet feeds keyframe), style_ref (scene/style feeds keyframe), composition_ref, first_frame (keyframe image feeds the video's first frame; from a VIDEO source it means last-frame relay, which the user must opt into), last_frame, reference (generic, default). Connect only a reference the TARGET model supports (see its per-mode reference slots in the available-models list). ${EDGE_ADMISSION_NOTE} Unsupported edges are skipped and reported in skippedEdges.`,
+        `Default reference. For keyframes use character_ref for cast or style_ref for style. first_frame starts video from an image or, with explicit opt-in, a video's last frame. Check target model slots per mode. ${EDGE_ADMISSION_NOTE} Unsupported edges appear in skippedEdges.`,
       ),
   })
   .strict();
@@ -141,7 +141,7 @@ export const plannedEdgeSchema = z
  */
 const plannedEdgesField = jsonTolerantArray(
   z.array(plannedEdgeSchema).max(48),
-  "Reference edges between this plan's nodes (use their clientId) and/or existing real node ids. Submit together with nodes in this same call.",
+  "Use existing node ids or submit new nodes and their clientIds in the same call.",
 );
 
 const createCanvasNodesInputSchema = z
@@ -216,8 +216,8 @@ const storyboardPatchShotsInputSchema = z
         // （实测 28047 / max 28047，零余量）。散文写在 lane 的工具 description 与示例里
         // ——那两处只进内部模型面，对 MCP 载荷是 0 字节。这不是省略，是把话说在
         // 不会顶穿别人预算的那一层。
-        kind: z.enum(["all", "indexes"]).describe("Select all shots or explicit one-based indexes."),
-        indexes: jsonTolerantArray(z.array(z.number().int().min(1).max(24)).min(1).max(24)).describe("One-based shot indexes when kind is indexes.").optional(),
+        kind: z.enum(["all", "indexes"]),
+        indexes: jsonTolerantArray(z.array(z.number().int().min(1).max(24)).min(1).max(24)).describe("One-based, only for kind=indexes.").optional(),
       })
       .strict()
       .superRefine((value, context) => {
@@ -238,13 +238,13 @@ const storyboardPatchShotsInputSchema = z
       }),
     patch: z
       .object({
-        prompt: nonBlankPromptSchema.describe("Replace the selected shot prompt.").optional(),
-        promptAppend: nonBlankPromptSchema.describe("Append text to the selected shot prompt.").optional(),
-        shotKind: z.enum(["image", "video"]).describe("Selected shot media kind.").optional(),
-        durationSec: z.number().int().min(1).max(60).describe("Selected shot duration in seconds.").optional(),
-        aspectRatio: z.string().trim().min(1).describe("Selected shot aspect ratio.").optional(),
-        modelKey: z.string().trim().min(1).describe("Selected shot model key.").optional(),
-        modelVendor: z.string().trim().min(1).describe("Selected shot model vendor.").optional(),
+        prompt: nonBlankPromptSchema.describe("Replace prompt.").optional(),
+        promptAppend: nonBlankPromptSchema.describe("Append to prompt.").optional(),
+        shotKind: z.enum(["image", "video"]).optional(),
+        durationSec: z.number().int().min(1).max(60).optional(),
+        aspectRatio: z.string().trim().min(1).optional(),
+        modelKey: z.string().trim().min(1).optional(),
+        modelVendor: z.string().trim().min(1).optional(),
       })
       .strict()
       .refine((patch) => Object.keys(patch).length > 0, {
