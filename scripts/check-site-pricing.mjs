@@ -21,7 +21,13 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { listHtmlFiles, metaContent, readRelative, rootFromArgs, titleOf, visibleText } from './marketing/html-scan.mjs'
-import { PRICE_AMOUNTS, PRICE_CHECKED, PRICE_NOTES } from './marketing/prices.mjs'
+import {
+  CALCULATOR_ALLOWED_AMOUNTS,
+  CALCULATOR_ESTIMATE_NOTES,
+  PRICE_AMOUNTS,
+  PRICE_CHECKED,
+  PRICE_NOTES,
+} from './marketing/prices.mjs'
 
 export const PRICE_RULES = [
   { id: 'currency-next-to-number', note: '货币符号紧挨着数字', pattern: /[¥￥$€£]\s?\d|\d\s?[¥￥$€£]/ },
@@ -44,16 +50,22 @@ export function findPriceMentions(text) {
 
 const PROMPT_PAYLOAD = /<pre\b[^>]*\bclass="[^"]*\bprompt-text\b[^"]*"[^>]*>[\s\S]*?<\/pre>/gi
 // 价格块是 prices.mjs 的固定结构：外层 div[data-price-table] > div.price-scroll（里面只有 table）+ p.price-note。
+// 计算器块同样由 prices.mjs 产出：section[data-price-calculator]（不含嵌套 section，且包含 data-calc-total 与 data-calc-lines）。
 // 结构一改这条就匹配不上，块里的金额会被当成块外报价拦下（宁红不漏）。
 const PRICE_BLOCK = /<div\b[^>]*\bdata-price-table\b[^>]*>(?:(?!<div\b)[\s\S])*?<div\b[\s\S]*?<\/div>[\s\S]*?<\/div>/gi
+const CALCULATOR_BLOCK = /<section\b[^>]*\bdata-price-calculator\b[^>]*>(?:(?!<section\b)[\s\S])*?\bdata-calc-total\b(?:(?!<section\b)[\s\S])*?\bdata-calc-lines\b(?:(?!<section\b)[\s\S])*?<\/section>/gi
 const AMOUNT = /[$¥￥€£]\s?\d+(?:\.\d+)?/g
 
-/** 一页上读者看得到的、由我们负责的文字：正文（不含提示词原文块和合格的价格块）+ 标题 + meta 描述。 */
+/** 一页上读者看得到的、由我们负责的文字：正文（不含提示词原文块、合格价格表和合格计算器块）+ 标题 + meta 描述。 */
 export function pageText(html) {
-  return [visibleText(html.replace(PROMPT_PAYLOAD, ' ').replace(PRICE_BLOCK, ' ')), titleOf(html) ?? '', metaContent(html, 'name', 'description') ?? ''].join('\n')
+  return [
+    visibleText(html.replace(PROMPT_PAYLOAD, ' ').replace(PRICE_BLOCK, ' ').replace(CALCULATOR_BLOCK, ' ')),
+    titleOf(html) ?? '',
+    metaContent(html, 'name', 'description') ?? '',
+  ].join('\n')
 }
 
-/** 页面上每个价格块的问题（空数组 = 合格）：核对日期、说明句、表外金额。 */
+/** 页面上每个价格块 / 计算器块的问题（空数组 = 合格）：核对日期、预估说明句、表外金额。 */
 export function priceBlockProblems(html) {
   const problems = []
   for (const [block] of html.matchAll(PRICE_BLOCK)) {
@@ -63,6 +75,15 @@ export function priceBlockProblems(html) {
     if (!Object.values(PRICE_NOTES).some((note) => text.includes(note))) problems.push('缺「核对日期 + 金额为预估」那句说明')
     for (const [amount] of text.matchAll(AMOUNT)) {
       if (!PRICE_AMOUNTS.includes(amount.replace(/\s/g, ''))) problems.push(`金额 ${amount} 不在 prices.mjs 的 PRICE_ROWS 里`)
+    }
+  }
+  for (const [block] of html.matchAll(CALCULATOR_BLOCK)) {
+    const checked = block.match(/\bdata-checked="([^"]*)"/)?.[1]
+    if (checked !== PRICE_CHECKED) problems.push(`计算器核对日期是 ${checked ?? '（没写）'}，应为 ${PRICE_CHECKED}`)
+    const text = visibleText(block)
+    if (!Object.values(CALCULATOR_ESTIMATE_NOTES).some((note) => text.includes(note))) problems.push('计算器缺「核对日期 + 预估」声明')
+    for (const [amount] of text.matchAll(AMOUNT)) {
+      if (!CALCULATOR_ALLOWED_AMOUNTS.includes(amount.replace(/\s/g, ''))) problems.push(`计算器金额 ${amount} 不在 prices.mjs 单价或默认预设现算集合里`)
     }
   }
   return problems
@@ -75,7 +96,7 @@ export function main({ root = rootFromArgs(), log = console.log, error = console
   let blocks = 0
   for (const file of pages) {
     const html = readRelative(root, file)
-    blocks += [...html.matchAll(PRICE_BLOCK)].length
+    blocks += [...html.matchAll(PRICE_BLOCK)].length + [...html.matchAll(CALCULATOR_BLOCK)].length
     for (const problem of priceBlockProblems(html)) badBlocks.push({ file, problem })
     for (const mention of findPriceMentions(pageText(html))) offenders.push({ file, ...mention })
   }

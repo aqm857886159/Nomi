@@ -7,6 +7,8 @@
 - [Homepage (en)](https://nomiaqm.com/en/): English overview of Nomi, pricing comparison, interactive shot canvas demo, and downloads.
 - [10 Core Capabilities](https://nomiaqm.com/features): Storyboard table, character/scene anchors, multi-version canvas, list view, sample mode & cost estimation, agent ask cards, two-tier permissions, external MCP & ComfyUI, @ asset mentions, and timeline MP4 export ([en](https://nomiaqm.com/en/features)).
 - [Transparent Pricing](https://nomiaqm.com/pricing): Verified APIMart vs vendor pricing sheet (checked 2026-12-07), zero-subscription breakdown, and per-shot estimation rules ([en](https://nomiaqm.com/en/pricing)).
+- [AI Video Cost Calculator](https://nomiaqm.com/tools/ai-video-cost-calculator): Interactive project-level cost estimator by format, shots, duration, retakes, video/keyframe/music models using verified APIMart public rates (2026-12-07) ([en](https://nomiaqm.com/en/tools/ai-video-cost-calculator)).
+- [Changelog](https://nomiaqm.com/changelog): Reverse-chronological creator release notes for every Nomi desktop build with upgrade guidance and GitHub release links ([en](https://nomiaqm.com/en/changelog)).
 - [FAQ (24 Q&As)](https://nomiaqm.com/faq): High-intent answers on zero-subscription billing, ComfyUI workflows, MCP clients, local key storage, and explicit unsupported boundaries ([en](https://nomiaqm.com/en/faq)).
 - [Quickstart](https://nomiaqm.com/quickstart): 4-step walkthrough from installation to your first exported MP4 ([en](https://nomiaqm.com/en/quickstart)).
 - [Documentation](https://nomiaqm.com/docs): Full user guide including MCP integration for Claude Code, Codex, and Cursor ([en](https://nomiaqm.com/en/docs)).

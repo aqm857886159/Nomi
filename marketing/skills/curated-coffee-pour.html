@@ -413,19 +413,19 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </head>
 <body class="page-skills">
 <a class="skip-link" href="#main">跳到主要内容</a>
-<header class="site-header">
+<header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="主导航">
-    <a class="wordmark" href="/">Nomi</a>
-    <div class="nav-links" id="nav-links">
+    <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
+    <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/features">功能</a>
       <a href="/models">模型</a>
       <a href="/prompts">提示词</a>
       <a href="/skills" aria-current="page">技能</a>
+      <a href="/pricing">价格</a>
       <a href="/quickstart">上手</a>
-      <a href="/#community">社区</a>
       <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">GitHub</a>
     </div>
-    <div class="nav-actions">
+    <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/en/skills/curated-coffee-pour" data-locale-choice="en" aria-label="切换到英文">EN</a>
       <a class="button primary small" data-download-nomi href="#download-options">免费下载</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
@@ -594,12 +594,14 @@ All prompts in this repository are original works contributed for community use.
       <a href="/skills">技能</a>
       <a href="/quickstart">上手</a>
       <a href="/pricing">价格透明</a>
+      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
+      <a href="/changelog">更新日志</a>
       <a href="/faq">常见问题</a>
       <a href="/docs">教程</a>
+      <a href="/#community" data-board="topbar.community-in-footer">社区</a>
     </nav>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">GitHub 源码</a>
     <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">AGPL-3.0 开源</a>
-    <a href="https://github.com/aqm857886159/Nomi/releases" target="_blank" rel="noreferrer">更新说明</a>
     <a href="https://x.com/sdf297417627618" target="_blank" rel="noreferrer">X / Twitter</a>
     <a href="/en/skills/curated-coffee-pour" data-locale-choice="en">English</a>
   </div>

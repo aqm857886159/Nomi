@@ -36,6 +36,12 @@ const zhCN = {
   titleEmphasis: '生成费用直付你接的渠道。',
   lede: 'Nomi 是开源桌面工作台（AGPL-3.0），软件本身免费。调用云端模型时由你直接和 APIMart、Kie.ai、火山方舟、魔搭社区或任意中转站结算，也可以接本地 ComfyUI。',
   faqCta: '看 24 题常见问题',
+  calcCard: {
+    tag: '工具 · 整片预估',
+    title: 'AI 视频成本计算器',
+    body: '按片型、镜头数、重抽次数和所选模型，用本页同一套 APIMart 公开价估出整条片的预估花费。',
+    cta: '打开成本计算器 →',
+  },
   s1Kicker: '01 / 已对照厂商官方价',
   s1Title: '可灵 3.0 · Nano Banana Pro · GPT Image 2',
   s1Body: '下表仅保留我们于 2026-12-07 核实过、APIMart 页面标价与厂商官网公开页一致的规格，方便直接对照单价与单位。',
@@ -87,6 +93,12 @@ const english = {
   titleEmphasis: 'Pay the provider you choose directly.',
   lede: 'Nomi is open-source desktop software under AGPL-3.0. Connect your own APIMart, Kie.ai, Volcano Engine, ModelScope, OpenAI-compatible relay keys, or local ComfyUI with zero Nomi surcharge.',
   faqCta: 'Read 24 Q&As',
+  calcCard: {
+    tag: 'Tool · Project Estimate',
+    title: 'AI Video Cost Calculator',
+    body: 'Estimate a full project across shots, duration, retakes, video models, keyframes, and music using these same verified APIMart public rates.',
+    cta: 'Open cost calculator →',
+  },
   s1Kicker: '01 / Official Vendor Baseline Checked',
   s1Title: 'Kling 3.0 · Nano Banana Pro · GPT Image 2',
   s1Body: 'Rows below include only specs where APIMart’s listed baseline matched the vendor’s official public pricing page on 2026-12-07.',
@@ -156,6 +168,18 @@ export function renderPricingPage(locale, runtimeFacts) {
     crumbs,
     locale,
   })}
+<section class="pricing-calc-band">
+  <div class="wrap">
+    <div class="pricing-calc-card" data-board="pricing.calculator-link-card">
+      <div>
+        <p class="pricing-card-tag">${escapeText(page.calcCard.tag)}</p>
+        <h2>${escapeText(page.calcCard.title)}</h2>
+        <p>${escapeText(page.calcCard.body)}</p>
+      </div>
+      <a class="button primary small" href="${escapeAttr(localizedPath(locale, '/tools/ai-video-cost-calculator'))}">${escapeText(page.calcCard.cta)}</a>
+    </div>
+  </div>
+</section>
 <section class="block pricing-section">
   <div class="wrap">
     <p class="pricing-kicker">${escapeText(page.s1Kicker)}</p>
@@ -213,6 +237,13 @@ ${renderDownloadBand(locale)}`
 }
 
 const pricingCss = `
+.pricing-calc-band { padding-block: 16px 36px; }
+.pricing-calc-card {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px 28px;
+  padding: 24px 28px; border-radius: 16px; background: var(--paper); border: 1px solid var(--line-strong);
+}
+.pricing-calc-card h2 { margin: 6px 0 0; font-size: clamp(22px, 2.4vw, 28px); line-height: 1.3; }
+.pricing-calc-card p:last-child { margin: 8px 0 0; max-width: 48em; font-size: 15px; line-height: 1.65; color: var(--ink-2); }
 .pricing-section { padding-block: 44px; border-top: 1px solid var(--line-soft); }
 .pricing-kicker { margin: 0; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
 .pricing-section h2 { margin-top: 8px; font-size: clamp(24px, 2.8vw, 34px); }
