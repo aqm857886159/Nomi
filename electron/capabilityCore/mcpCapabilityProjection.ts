@@ -5,7 +5,7 @@ import { toRuntimeJsonSchema, toStandardModelSchema } from "../shared/agentCapab
 import type { CapabilityContract } from "../shared/agentCapabilities/capabilityContract";
 import { CANVAS_READ_CAPABILITY } from "../shared/agentCapabilities/canvasRead";
 import { CANVAS_WRITE_CAPABILITY, canvasWriteResultSchema, canvasWriteSemanticInputSchema } from "../shared/agentCapabilities/canvasWrite";
-import { flattenDiscriminatedUnion } from "../shared/agentCapabilities/flatModelInput";
+import { flattenDiscriminatedUnion, operationRequirements } from "../shared/agentCapabilities/flatModelInput";
 import { CANVAS_DELETE_CAPABILITY, canvasDeletePiInputSchema, canvasDeleteSemanticInputSchema, canvasDeleteResultSchema } from "../shared/agentCapabilities/canvasDelete";
 import { DOCUMENT_READ_CAPABILITY, documentReadResultSchema } from "../shared/agentCapabilities/documentRead";
 import { DOCUMENT_WRITE_CAPABILITY, documentWriteResultSchema } from "../shared/agentCapabilities/documentWrite";
@@ -16,7 +16,7 @@ import {
 } from "../shared/agentCapabilities/modelOnboarding";
 import { ASSET_READ_CAPABILITY } from "../shared/agentCapabilities/assetRead";
 import { EXPORT_READ_CAPABILITY, exportReadPiInputSchemaForAlias } from "../shared/agentCapabilities/exportCapabilities";
-import { TIMELINE_READ_CAPABILITY, timelineEditPlanSchema, timelineEditPlanModelSchema } from "../shared/agentCapabilities/timelineRead";
+import { TIMELINE_READ_CAPABILITY, timelineEditPlanSchema, timelineEditPlanModelSchema, timelineTextRequirements } from "../shared/agentCapabilities/timelineRead";
 import { TIMELINE_WRITE_CAPABILITY, timelineWritePiInputSchemaForAlias } from "../shared/agentCapabilities/timelineWrite";
 import {
   MCP_LEASE_FIELD_NAMES,
@@ -73,6 +73,7 @@ export type McpCapabilityAdapter = {
   readonly outputSchema?: ZodTypeAny;
   /** A capability may have one semantic MCP intent per safe operation. */
   readonly mcpName?: string;
+  readonly operationRequirements?: string;
 };
 
 type McpCapabilityTool = {
@@ -224,21 +225,18 @@ function contractModelSchema(name: string, schema: z.ZodTypeAny | undefined): z.
   return schema;
 }
 
-const timelineEditMcpInput = z.discriminatedUnion("operation", [
-  z.object({ ...leaseField, operation: z.literal("preview"), plan: timelineEditPlanSchema }).strict(),
-  z.object({ ...leaseField, operation: z.literal("apply"), plan: timelineEditPlanSchema }).strict(),
+const timelineEditInput = <T extends z.ZodTypeAny>(plan: T) => z.discriminatedUnion("operation", [
+  z.object({ ...leaseField, operation: z.literal("preview"), plan }).strict(),
+  z.object({ ...leaseField, operation: z.literal("apply"), plan }).strict(),
   contractModelSchema("undo_timeline_edit", timelineWritePiInputSchemaForAlias("undo_timeline_edit")).extend({ ...leaseField, operation: z.literal("undo") }).strict(),
 ]);
 const exportJobMcpInput = contractModelSchema("inspect_export_job", exportReadPiInputSchemaForAlias("inspect_export_job"))
   .extend({ ...leaseField, operation: z.enum(["status", "verify"]) }).strict();
-const timelineEditTransportSchema = transportSchemaFromZod(timelineEditMcpInput, {
-  label: "timelineEdit", modelVisible: false,
-  // Keep JSON Schema numeric exclusive bounds (not OpenAPI boolean bounds).
-  extraProperties: { plan: (() => {
-    const { $schema: _dialect, ...schema } = toRuntimeJsonSchema(contractModelSchema("apply_edit_plan", timelineEditPlanModelSchema));
-    return schema;
-  })() },
-});
+// Retain full paths on nested Zod issues at runtime. Flatten only for publication.
+const timelineEditMcpInput = timelineEditInput(timelineEditPlanSchema);
+const { $schema: _timelineDialect, ...timelineEditTransportSchema } = toRuntimeJsonSchema(
+  flattenDiscriminatedUnion(timelineEditInput(timelineEditPlanModelSchema), { name: "nomi_timeline_edit", discriminatorDescription: "Timeline action." }),
+);
 const exportJobTransportSchema = transportSchemaFromZod(exportJobMcpInput, { label: "exportJob", modelVisible: false });
 
 const TIMELINE_READ_MCP_ADAPTER: McpCapabilityAdapter = derivedAdapter(TIMELINE_READ_CAPABILITY, {
@@ -252,6 +250,7 @@ const TIMELINE_EDIT_MCP_ADAPTER: McpCapabilityAdapter = Object.freeze({
   authority: Object.freeze({ kind: "project_session", requiredScope: "timeline:write" }),
   port: Object.freeze({ kind: "timeline", access: "write" }),
   transportInputSchema: timelineEditTransportSchema,
+  operationRequirements: [operationRequirements(timelineEditMcpInput), timelineTextRequirements].join(". "),
   outputSchema: z.unknown(),
   parseCall(args) {
     const input = timelineEditMcpInput.parse(args);
@@ -291,18 +290,6 @@ const MEDIA_QUERY_MCP_ADAPTER: McpCapabilityAdapter = derivedAdapter(ASSET_READ_
 
 // 布局读写不再对外发布（设计正本 §7：`layout_*` 删——42 句话术里没有一句要它）；契约留给渲染层 RPC。
 
-const MCP_EDITING_METHODS = Object.freeze(new Set([
-  TIMELINE_READ_CAPABILITY.id,
-  TIMELINE_WRITE_CAPABILITY.id,
-  DOCUMENT_WRITE_CAPABILITY.id,
-  EXPORT_READ_CAPABILITY.id,
-  ASSET_READ_CAPABILITY.id,
-]));
-
-export function isMcpEditingMethod(method: string): boolean {
-  return MCP_EDITING_METHODS.has(method as typeof TIMELINE_READ_CAPABILITY.id);
-}
-
 export function createMcpCapabilityResolver(registrations: readonly McpCapabilityAdapter[]): McpCapabilityResolver {
   const tools = Object.freeze(
     registrations.filter(isMcpExposable).map((adapter): McpCapabilityTool => {
@@ -310,7 +297,8 @@ export function createMcpCapabilityResolver(registrations: readonly McpCapabilit
       if (!name) throw new Error(`Missing MCP alias for ${adapter.contract.id}`);
       // 描述只有一个 owner（`verbDeclarations.ts`）：传输目录还是手写的那些契约（`mcpHandwrittenTransport`）
       // 也从同一批声明派生描述，不再读契约上的第二份文案。
-      const description = mcpToolDescription(adapter.contract, specsForCapability(adapter.contract.id));
+      const description = [adapter.operationRequirements, mcpToolDescription(adapter.contract, specsForCapability(adapter.contract.id))]
+        .filter(Boolean).join("\n");
       const annotations = readOnlyAnnotations(adapter);
       const inputSchema = immutableSchemaSnapshot(adapter.transportInputSchema);
       const runtimeInputSchema = immutableSchemaSnapshot(adapter.transportInputSchema, false);
@@ -362,7 +350,7 @@ const canvasEditMcpInput = z.object({ ...leaseField }).passthrough();
 // 发布走与动词声明同一个发布器（`toPublishedJsonSchema`：record 字段带值类型、枚举带说明），只在外面套租约字段。
 const canvasEditTransportSchema = (() => {
   const { $schema: _dialect, ...published } = toRuntimeJsonSchema(
-    flattenDiscriminatedUnion(canvasWriteSemanticInputSchema, { name: "nomi_canvas_edit", mergeEnumFields: ["operation"] }),
+    flattenDiscriminatedUnion(canvasWriteSemanticInputSchema, { name: "nomi_canvas_edit", discriminatorDescription: "Canvas action.", mergeEnumFields: ["operation"] }),
   ) as { $schema?: string; properties?: Record<string, unknown>; required?: string[] } & Record<string, unknown>;
   const schema = {
     ...published,
@@ -378,6 +366,7 @@ export const CANVAS_EDIT_MCP_ADAPTER: McpCapabilityAdapter = Object.freeze({
   authority: Object.freeze({ kind: "project_session", requiredScope: CANVAS_WRITE_CAPABILITY.requiredScope }),
   port: Object.freeze({ kind: "canvas", access: "write" }),
   transportInputSchema: canvasEditTransportSchema,
+  operationRequirements: operationRequirements(canvasWriteSemanticInputSchema),
   outputSchema: canvasWriteResultSchema,
   parseCall(args) {
     const { leaseHandle, projectId, ...semanticArgs } = canvasEditMcpInput.parse(args);

@@ -20,7 +20,7 @@ import { generateText, type JSONContent } from '@tiptap/core'
 import type { DocumentAnchorRef, PreconditionSet, TargetRef } from '../../../electron/shared/capabilityTargeting'
 import { SurfacePortWireError } from '../../../electron/shared/surfacePortBinding'
 import { RICH_TEXT_FEATURE_EXTENSIONS } from '../common/useNomiRichTextEditor'
-import { markdownToTiptapContent } from '../creation/markdownToTiptap'
+import { editScriptDocument } from '../../../electron/shared/scriptDocument'
 import { assertDocumentWritePreconditions, documentContentHash } from '../creation/documentWriteTarget'
 import { normalizeWorkbenchContentJson, type WorkbenchDocument } from '../workbenchTypes'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -84,13 +84,7 @@ export function applyWholeDocumentWrite(
   content: string,
 ): WorkbenchDocument {
   if (operation === 'insert') positionUnavailable()
-  const nodes = markdownToTiptapContent(content)
-  if (!nodes.length) throw new SurfacePortWireError('capability_input_invalid')
-  const current = normalizeWorkbenchContentJson(document.contentJson) as { type: 'doc'; content?: unknown[] }
-  const contentJson = operation === 'append'
-    ? { ...current, content: [...(Array.isArray(current.content) ? current.content : []), ...nodes] }
-    : { ...current, content: nodes }
-  return { ...document, contentJson, updatedAt: Date.now() }
+  return editScriptDocument(document, operation, content)
 }
 
 function assertDocumentTarget(target: TargetRef, documentId: string): Extract<TargetRef, { kind: 'document' }> {

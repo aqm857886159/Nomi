@@ -34,6 +34,7 @@ import { CAPABILITY_DIR_ENV, ensureToken, signMcpClient } from './security'
 import { createMcpConnectionContext } from './mcpConnectionContext'
 import { createProductionProjectSessionRuntime } from './projectSessionRuntime'
 import { createMcpProtocol, type McpTransport } from './mcpProtocol'
+import { createProjectAgentProposalReceiptService } from './projectAgentProposalReceiptStore'
 import { dispatch } from './dispatcher'
 import { createDiskGateway } from './gateway'
 import { MCP_TOOL_RESOLVER } from './mcpToolCatalog'
@@ -169,7 +170,7 @@ async function makeFixture() {
     getOpenProjectSelection: () => committedSelection,
     isServerAllowlisted: () => false,
   })
-  return { connection, runtime }
+  return { connection, runtime, projectRoot }
 }
 
 /**
@@ -213,8 +214,8 @@ function makeClient(context: Parameters<typeof dispatch>[2]) {
   }
   const protocol = createMcpProtocol({
     send,
-    invoke: (async (method: string, params: Record<string, unknown>) =>
-      dispatch(method, params, context)) as McpTransport['invoke'],
+    invoke: (async (method: string, params: Record<string, unknown>, options?: { documentConfirmed?: boolean }) =>
+      dispatch(method, params, { ...context, documentConfirmed: options?.documentConfirmed })) as McpTransport['invoke'],
     isAppOpen: () => false,
   })
   async function call(id: number, name: string, args: unknown): Promise<Frame> {
@@ -249,7 +250,9 @@ async function measure(): Promise<Measurement & { controlFirstCallHits: number }
     makeGateway: (projectId: string) => createDiskGateway(projectId),
     productionRuns: {},
     origin: { host: 'codex' as const },
-    projectSession: { authority: fixture.runtime.authority, connection: fixture.connection },
+    proposalReceiptFor: (binding: import('../shared/projectBinding').ProjectBinding) =>
+        createProjectAgentProposalReceiptService({ projectRoot: fixture.projectRoot, binding }),
+      projectSession: { authority: fixture.runtime.authority, connection: fixture.connection },
   } as never)
   await client.initialize()
 

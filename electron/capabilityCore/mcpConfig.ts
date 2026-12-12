@@ -27,9 +27,8 @@ import {
   type McpWriteRefusal,
 } from './hostConfigWrite'
 import {
-  codexHttpBlock,
   forwarderEntry,
-  httpJsonEntry,
+  needsBootUpgrade,
   isOwnedForwarderEntry,
   looksLikeForwarderEntry,
   namesNomiHttpAddress,
@@ -45,6 +44,8 @@ import {
   isValidMcpClientKey,
   readToken,
   signMcpClient,
+  CODEX_WRITES_PROOF_ENV,
+  signCodexWrites,
   verifyMcpClient,
   type AuthenticatedMcpClient,
 } from './security'
@@ -280,6 +281,8 @@ export function mcpServerEntry(client?: McpClientKey, runtime?: McpLauncherRunti
   if (client && proof) {
     env[MCP_CLIENT_ENV] = client
     env[MCP_CLIENT_PROOF_ENV] = proof
+    const writes = client === 'codex' ? signCodexWrites() : null
+    if (writes) env[CODEX_WRITES_PROOF_ENV] = writes
   }
   return {
     command: launcher.command,
@@ -468,11 +471,17 @@ export function readMcpInfo(rpcPort: number | null): McpInfo {
  * 唯一的「写一条 nomi 条目」入口：installMcp（用户点连接/重连）与 repairStaleMcpConfigs（启动修复）
  * 都走这里；这里再走 atomicWrite（锁里只读一次，rewriteNomiEntry 按所有权决定写什么）。门表见根因合同 doors。
  */
-function writeClientConfig(client: McpClientKey, spec: ClientSpec): { ok: true; backupPath: string | null } | { ok: false; reason: McpWriteRefusal } {
+function writeClientConfig(client: McpClientKey, spec: ClientSpec, bootUpgrade = false): { ok: true; backupPath: string | null } | { ok: false; reason: McpWriteRefusal } {
   if (isBuiltinMcpClient(client) && !isMcpClientAppInstalled(client)) return { ok: false, reason: 'client-not-installed' }
   const target = spec.configPath()
   try {
-    const { backupPath } = atomicWrite(target, (original) => rewriteNomiEntry(client, spec.format, target, original))
+    const { backupPath } = atomicWrite(target, (original) => {
+      if (bootUpgrade) {
+        const raw = parseNomiEntry(spec.format, original)
+        if (raw === 'unreadable' || !needsBootUpgrade(client, raw)) throw new HostConfigWriteRefused('entry-not-owned', target)
+      }
+      return rewriteNomiEntry(client, spec.format, target, original)
+    })
     return { ok: true, backupPath }
   } catch (error) {
     if (error instanceof HostConfigWriteRefused) return { ok: false, reason: error.reason }
@@ -480,32 +489,26 @@ function writeClientConfig(client: McpClientKey, spec: ClientSpec): { ok: true; 
   }
 }
 
-/**
- * 共用写入门上的「写什么」：在锁里、拿着唯一一次读到的那份字节判所有权，**只保持可确认的原传输**。
- * 传输方式只由用户的迁移同意改变（mcpHostMigration）：Nomi 生成的直连 / 转发口条目按同一种传输重签；
- * Nomi 的 stdio 条目、别人的 stdio 条目、没有条目 → 写 stdio（没有传输被改变）；
- * 两种写法混在一起、或长得像直连 / 转发口但地址或身份对不上 → 拒绝（不知道宿主实际走哪条，改了就是替用户换了传输）。
- * 降回旧方式只有显式的恢复函数。
- */
+// Migration, reinstall and boot repair share exactly one host serializer. Only the migration IPC
+// may opt an existing stdio config into HTTP. Previously migrated entries always need a boot command.
+export function bootableMcpConfig(client: McpClientKey, format: 'json' | 'toml', original: Buffer | null, httpPort: number | null): string {
+  const launcher = mcpServerEntry(client)
+  // Codex keeps its signed writes policy on the process-scoped stdio transport.
+  if (format === 'toml') return mergeCodexBlock(original, codexBlock(launcher))
+  return mergeJsonEntry(original, httpPort === null ? launcher : forwarderEntry(httpPort, launcher))
+}
+
 function rewriteNomiEntry(client: McpClientKey, format: 'json' | 'toml', target: string, original: Buffer | null): string {
   const raw = parseNomiEntry(format, original)
   if (raw === 'unreadable') throw new HostConfigWriteRefused('config-unreadable', target)
   // 条目指着 Nomi 的直连地址，而本实例此刻没有稳定地址：既核不了它是不是我们的，也写不出同传输的新条目。
   if (namesNomiHttpAddress(raw) && stableMcpPort() === null) throw new HostConfigWriteRefused('http-unavailable', target)
   const transport = nomiEntryTransport(client, raw)
-  if (transport === 'unowned' || (transport === 'forwarder' && format === 'toml')) {
+  if (transport === 'unowned') {
     throw new HostConfigWriteRefused('entry-not-owned', target)
   }
   const port = transport === 'http' || transport === 'forwarder' ? stableMcpPort() : null
-  const stdio = mcpServerEntry(client)
-  if (format === 'toml') {
-    const block = transport === 'http' ? codexHttpBlock(client, port!, CODEX_TOOL_TIMEOUT_SEC) : codexBlock(stdio)
-    if (!block) throw new HostConfigWriteRefused('http-unavailable', target)
-    return mergeCodexBlock(original, block)
-  }
-  const entry = transport === 'http' ? httpJsonEntry(client, port!) : transport === 'forwarder' ? forwarderEntry(client, port!, stdio) : stdio
-  if (!entry) throw new HostConfigWriteRefused('http-unavailable', target)
-  return mergeJsonEntry(original, entry)
+  return bootableMcpConfig(client, format, original, port)
 }
 
 /**
@@ -517,8 +520,8 @@ function rewriteNomiEntry(client: McpClientKey, format: 'json' | 'toml', target:
  * client simply works (R28: put the guard at the earliest layer that can catch it).
  *
  * Scope stays deliberately narrow: only entries that classify as Nomi-owned historical shapes
- * (`legacy-launcher` / `stale-development` / `auth-stale` / `launcher-broken`) are
- * rewritten, only when a packaged launcher exists to point at, and every rewrite takes a `.nomi-backup`
+ * (`legacy-launcher` / `stale-development` / `auth-stale` / `launcher-broken`)
+ * and signed migrated entries missing a launcher are rewritten only when a packaged launcher exists to point at, and every rewrite takes a `.nomi-backup`
  * first. A `custom` entry — anything Nomi did not write — is never touched. An isolated instance is
  * refused at `atomicWrite`, the one door every write goes through.
  *
@@ -539,9 +542,14 @@ export function repairStaleMcpConfigs(): McpConfigRepairResult {
       if (!spec) continue
       const expected = mcpServerEntry(client)
       if (expected.env?.[MCP_CONFIG_KIND_ENV] === 'development') continue // dev launcher 不是可持久的迁移目标
-      const before = classifyMcpEntry(client, configuredMcpEntry(client), expected)
-      if (!shouldAutoMigrate(before)) continue
-      if (writeClientConfig(client, spec).ok) repaired.push({ client, label: spec.label, from: before })
+      const raw = parseNomiEntry(spec.format, readConfigText(spec.configPath(), spec.format))
+      if (!raw || raw === 'unreadable') continue
+      const transport = nomiEntryTransport(client, raw)
+      const upgrade = isBuiltinMcpClient(client) && needsBootUpgrade(client, raw)
+      if (!upgrade && transport !== 'stdio') continue
+      const before = transport === 'http' ? 'migrated-http' : classifyMcpEntry(client, stdioShape(raw), expected)
+      if (!upgrade && !shouldAutoMigrate(before)) continue
+      if (writeClientConfig(client, spec, upgrade).ok) repaired.push({ client, label: spec.label, from: before })
     } catch { /* an unreadable or non-existent client config is not a Nomi failure */ }
   }
   return { changed: repaired.length > 0, repaired }
@@ -652,8 +660,7 @@ export function classifyMcpEntry(
   const profile = entry.env?.[SETTINGS_ROOT_ENV]
   if (!sameCommand(entry, expected)
       || (profile && !sameProfile(entry, expected))) return 'launcher-elsewhere'
-  if (verifyMcpClient(entry.env?.[MCP_CLIENT_ENV], entry.env?.[MCP_CLIENT_PROOF_ENV]) !== client
-      || entry.env?.[MCP_CONFIG_VERSION_ENV] !== MCP_CONFIG_VERSION) return 'auth-stale'
+  if (!hasCurrentMcpIdentity(client, entry, expected)) return 'auth-stale'
   if (!sameProfile(entry, expected)) return 'launcher-broken'
   return entry.env?.[MCP_CONFIG_KIND_ENV] === 'development' ? 'development' : 'current'
 }
@@ -711,4 +718,10 @@ export function uninstallMcp(client?: string): McpUninstallResult {
     throw error
   }
   return { ok: true, client: key }
+}
+
+export function hasCurrentMcpIdentity(client: McpClientKey, entry: McpServerEntry, expected: McpServerEntry): boolean {
+  return verifyMcpClient(entry.env?.[MCP_CLIENT_ENV], entry.env?.[MCP_CLIENT_PROOF_ENV]) === client
+    && entry.env?.[MCP_CONFIG_VERSION_ENV] === MCP_CONFIG_VERSION
+    && (client !== 'codex' || (!!expected.env?.[CODEX_WRITES_PROOF_ENV] && entry.env?.[CODEX_WRITES_PROOF_ENV] === expected.env[CODEX_WRITES_PROOF_ENV]))
 }

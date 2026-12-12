@@ -75,14 +75,14 @@ class PlanHarness {
   }
 
   /** 发一批 add_nodes 调用（不等结果）。 */
-  addNodes(id: number, projectId: string, count: number): void {
+  addNodes(id: number, projectId: string, count: number, leaseHandle = 'lease-a'): void {
     this.send({
       jsonrpc: '2.0',
       id,
       method: 'tools/call',
       params: {
         name: 'nomi_canvas_edit',
-        arguments: { leaseHandle: 'lease-a', projectId, operation: 'create_canvas_nodes', summary: '创建画布节点', nodes: Array.from({ length: count }, (_, i) => ({ clientId: `client-${i + 1}`, kind: 'image', title: `镜 ${i + 1}`, prompt: `镜头 ${i + 1}` })) },
+        arguments: { leaseHandle, projectId, operation: 'create_canvas_nodes', summary: '创建画布节点', nodes: Array.from({ length: count }, (_, i) => ({ clientId: `client-${i + 1}`, kind: 'image', title: `镜 ${i + 1}`, prompt: `镜头 ${i + 1}` })) },
       },
     })
   }
@@ -148,6 +148,19 @@ describe('nomi-mcp · 画布方案确认 elicitation-first（App 开着）', () 
     expect(calls[1].options?.planConfirmed).toBe(true)
     // 全程只发过一次 elicitation。
     expect(harness.invokeCalls.filter((c) => c.method === 'canvas.write')).toHaveLength(2)
+  })
+
+  it('does not carry approval across a rejected lease or a new lease for the same project', async () => {
+    const client = new PlanHarness(true)
+    await client.initialize(true)
+    client.invoke.mockRejectedValueOnce(new Error('stale lease'))
+    for (const id of [2, 3, 4]) {
+      client.addNodes(id, 'proj-a', 2, id === 4 ? 'lease-b' : 'lease-a')
+      const prompt = await client.next()
+      expect(prompt.method).toBe('elicitation/create')
+      client.send({ jsonrpc: '2.0', id: prompt.id, result: { action: 'accept', content: { confirm: true } } })
+      expect((await client.next()).id).toBe(id)
+    }
   })
 
   it('c. 同会话不同项目：重新弹确认（信任按项目隔离）', async () => {

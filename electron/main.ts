@@ -600,15 +600,14 @@ if (hasSingleInstanceLock)
         logError("catalog", "builtin-model-seeds-failed", error);
       }
       registerIpc(); void import('./telemetry/telemetryLifecycle').then(({ recordAppStarted }) => recordAppStarted());
-      await openMainWindow();
-      installBackgroundLifecycle({ hasInFlightWork: isProductionWorkBusy, quit: () => app.quit() });
-      // 外部 capability RPC 不是首窗依赖，且它一旦 listen 就可能收到会解析凭据的 models/generation 请求。
-      // 必须在窗口完成后才暴露；失败显式消化，不能反向拖垮已经可用的首窗。低内存模式仍默认跳过。
+      // 项目 RPC 只依赖主进程和已注册的 IPC，和首窗并发启动。凭据维护仍延后至窗口就绪。
       if (!capabilityCoreDisabled) {
         void startDesktopCapabilityCore().catch((error) => {
           logError("capability", "start-failed", error);
         });
       }
+      await openMainWindow();
+      installBackgroundLifecycle({ hasInFlightWork: isProductionWorkBusy, quit: () => app.quit() });
       flushPendingProductionDeepLink();
       setTimeout(
         () => {

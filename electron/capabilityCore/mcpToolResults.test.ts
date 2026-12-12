@@ -1,3 +1,4 @@
+import { CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES } from '../shared/surfacePortBinding'
 import { describe, it, expect } from 'vitest'
 import { canvasReadResultSchema, projectCanvasRead } from '../shared/agentCapabilities/canvasRead'
 import { safeRunProjection } from '../productionRun/productionRunProjections'
@@ -470,5 +471,34 @@ describe('nomi_read / nomi_run_control：预算只报知道的数', () => {
     expect(zh.text).not.toMatch(ZH_MONEY)
     expect(en.text).not.toMatch(EN_MONEY)
     expect(zh.outcome).toMatchObject({ kind: 'run_control', budget: { actual: null } })
+  })
+})
+
+describe('MCP domain recovery', () => {
+  it.each(['nomi_read', 'nomi_canvas_edit', 'nomi_timeline_edit', 'nomi_timeline_read', 'nomi_document_edit'])('never suggests a generation tool to %s', (tool) => {
+    const invalid = validateToolArguments(tool, MCP_TOOL_RESOLVER.resolve(tool)!.runtimeInputSchema, { bogus: true })
+    for (const locale of ['zh-CN', 'en'] as const) {
+      const projected = buildToolErrorOutcome(tool, invalid, locale)
+      expect(projected.outcome.errorCode).toBe('capability_input_invalid')
+      expect(JSON.stringify(projected)).not.toMatch(/target=models|providerId\/modelId/)
+    }
+  })
+
+  it('retains model discovery guidance for a generation draft', () => {
+    const tool = MCP_TOOL_RESOLVER.resolve('nomi_operation_plan')!
+    const invalid = validateToolArguments(tool.name, tool.runtimeInputSchema, {})
+    expect(buildToolErrorOutcome(tool.name, invalid, 'en').text).toContain('target=models')
+  })
+
+  it('provides an actionable localized recovery for every public transport code', () => {
+    for (const code of [...CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES, 'mcp_connection_unauthenticated']) {
+      const error = Object.assign(new Error('private cause'), { code })
+      const en = buildToolErrorOutcome('nomi_read', error, 'en')
+      const zh = buildToolErrorOutcome('nomi_read', error, 'zh-CN')
+      expect(en.outcome.nextAction, code).toMatch(/[a-z]/i)
+      expect(zh.outcome.nextAction, code).toMatch(/[\u4e00-\u9fff]/)
+      expect(en.text).not.toContain('private cause')
+      expect(zh.text).not.toContain('private cause')
+    }
   })
 })

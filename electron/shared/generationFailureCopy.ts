@@ -16,7 +16,7 @@ const TOOL_ERROR_HINT: Record<ToolHintCode, { zh: string; en: string; recover: R
   node_not_found: {
     zh: '目标画布节点已不存在或不在当前项目',
     en: 'The target canvas node is missing from the current project',
-    recover: [{ zh: '先调用 canvas_read 刷新节点 id，再重试', en: 'Call canvas_read to refresh node ids, then retry' }],
+    recover: [{ zh: '先用 nomi_read（target=canvas）刷新节点 id，再重试', en: 'Use nomi_read (target=canvas) to refresh node ids, then retry' }],
   },
   unknown_node_kind: {
     zh: '画布快照含有 Nomi 当前不认识的节点类型，未写入',
@@ -55,7 +55,7 @@ const TOOL_ERROR_HINT: Record<ToolHintCode, { zh: string; en: string; recover: R
   document_not_found: {
     zh: '找不到目标剧本文档',
     en: 'The target creation document was not found',
-    recover: [{ zh: '先重新读取项目文档列表后重试', en: 'Refresh the project documents, then retry' }],
+    recover: [{ zh: '用 nomi_document_read 读取当前文稿，省略 documentId 并设 scope=full', en: 'Read the active document with nomi_document_read (scope=full, omit documentId)' }],
   },
   asset_not_localized: {
     zh: '参考素材还没落到本地，生成端拿不到它',
@@ -102,20 +102,87 @@ const TOOL_ERROR_HINT: Record<ToolHintCode, { zh: string; en: string; recover: R
     en: 'This action is missing required fields (all of them are listed in the message)',
     recover: [{ zh: '把消息里列出的字段一次补齐后重试', en: 'Send every field listed in the message, then retry' }],
   },
-  // 2026-09-21：接入路径上最常撞的码，22 条 ERROR_HINT 里**一条都没有**——于是外部 AI
-  // 拿到的只有一行裸码：没有字段名、没有合法值、没有下一步（实测 K6，4 次调用全栽在这里）。
-  // 同一个 MCP 面上因此有两套错误质量：`nomi_model_setup` 那一档信封齐全，掉进本函数这一档
-  // 就只剩一个词。补这条不是补文案，是把那半条路接回来。
-  //
-  // 合并 ① 同时删掉了本处另一条 `feature_disabled` 的人话条目：那个码连同 env flag、三段式
-  // rollout 一起整条删除了（外部宿主发起生成现在默认就是开的），给一个抛不出来的码写人话，
-  // 只会让这张表变成失真的第二份清单——而外部 AI 正是照着它学「Nomi 会怎么拒绝我」。
+  mcp_connection_unauthenticated: {
+    zh: 'Nomi 无法验证这个客户端的连接', en: 'Nomi could not verify this client connection',
+    recover: [{ zh: '在 Nomi 设置里重新连接这个助手，再重启客户端', en: 'Reconnect the assistant in Nomi settings, then restart the client' }],
+  },
+  capability_execution_failed: {
+    zh: '操作未能完成', en: 'The operation could not be completed',
+    recover: [{ zh: '先重新读取目标，核对已生效的部分，再处理剩余改动', en: 'Read the target again and check what changed before completing any remaining edits' }],
+  },
+  capability_cancelled: {
+    zh: '操作已取消', en: 'The operation was cancelled',
+    recover: [{ zh: '等待用户发出新指令', en: 'Wait for a new instruction from the user' }],
+  },
+  capability_receipt_unresolved: {
+    zh: '暂时无法确认这次改动是否生效', en: 'The result of this change is still unknown',
+    recover: [{ zh: '先回读目标核对结果，已生效的改动不要重复提交', en: 'Read the target and verify the result. Do not resubmit a change already in place' }],
+  },
+  capability_target_stale: {
+    zh: '目标内容已更新', en: 'The target has changed',
+    recover: [{ zh: '重新读取目标，用最新版本重新准备改动', en: 'Read the target again and prepare the edit against the latest revision' }],
+  },
+  capability_unsupported: {
+    zh: '当前位置不支持这项操作', en: 'This operation is unavailable here',
+    recover: [{ zh: '查看工具列出的可用操作，选择适用的操作', en: 'Check the operations listed for this tool and choose a supported one' }],
+  },
+  document_position_unavailable: {
+    zh: '当前文稿没有可用的光标或选区', en: 'No cursor or selection is available for this document',
+    recover: [{ zh: '读取全文用 scope=full。需要选区时请用户在创作页选中文字', en: 'Use scope=full to read the document. For a selection, ask the user to select text in the editor' }],
+  },
+  project_identity_unavailable: {
+    zh: '无法核实项目身份', en: 'The project identity could not be verified',
+    recover: [{ zh: '用 nomi_read（target=projects）重新查找项目，再用 nomi_session_open 建立会话', en: 'Find the project with nomi_read (target=projects), then open a session with nomi_session_open' }],
+  },
+  project_binding_stale: {
+    zh: '项目身份已变化', en: 'The project identity changed',
+    recover: [{ zh: '请重新选择当前项目', en: 'Select the project again' }],
+  },
+  surface_port_suspended: {
+    zh: '编辑器暂时停用', en: 'The editor is temporarily suspended',
+    recover: [{ zh: '等待编辑器恢复后重新读取目标', en: 'Wait for the editor to resume, then read the target again' }],
+  },
+  surface_port_unavailable: {
+    zh: '这项操作需要的编辑器尚未就绪', en: 'The editor required for this action is unavailable',
+    recover: [{ zh: '在 Nomi 打开目标项目，等编辑器就绪后重试', en: 'Open the target project in Nomi and retry when the editor is ready' }],
+  },
+  surface_port_stale: {
+    zh: '编辑器连接已过期', en: 'The editor connection has expired',
+    recover: [{ zh: '请重新打开项目，再读取最新内容', en: 'Reopen the project and read its current state' }],
+  },
+  surface_owner_mismatch: {
+    zh: '编辑器所属项目与请求不一致', en: 'The editor belongs to a different project',
+    recover: [{ zh: '请核对目标项目，再用 nomi_session_open 打开对应会话', en: 'Check the intended project and open its session with nomi_session_open' }],
+  },
+  undo_conflict: {
+    zh: '后续改动与撤销操作有冲突', en: 'Later changes conflict with this undo request',
+    recover: [{ zh: '先回读当前内容，和用户确认要保留哪些改动', en: 'Read the current state and ask the user which edits to keep' }],
+  },
+  capability_invocation_unverified: {
+    zh: '请求未通过身份校验', en: 'The request could not be verified',
+    recover: [{ zh: '重新连接助手并打开新的项目会话', en: 'Reconnect the assistant and open a new project session' }],
+  },
+  capability_authority_invalid: {
+    zh: '当前会话没有这项操作的权限', en: 'This session lacks the required permission',
+    recover: [{ zh: '核对项目和所需权限，再向用户申请授权', en: 'Check the project and required permissions before asking the user to authorize the action' }],
+  },
+  capability_policy_stale: {
+    zh: '授权规则已更新', en: 'The authorization policy changed',
+    recover: [{ zh: '请重新打开项目会话，按当前授权规则操作', en: 'Reopen the project session and follow its current authorization requirements' }],
+  },
+  capability_output_invalid: {
+    zh: '操作返回了无法核实的结果', en: 'The returned result could not be verified',
+    recover: [{ zh: '重新读取目标核对实际结果，避免重复执行', en: 'Read the target to verify the result before repeating the action' }],
+  },
+  capability_timeout: {
+    zh: '等待操作结果超时', en: 'Timed out waiting for the operation',
+    recover: [{ zh: '先查询当前状态，确认操作是否完成，避免重复提交', en: 'Check whether the operation finished before submitting it again' }],
+  },
   capability_input_invalid: {
     zh: '参数不合法，请核对被拒字段的命名、必填项与允许取值',
     en: 'The arguments were rejected; check the rejected field names, required fields, and allowed values',
     recover: [
       { zh: '按上面列出的被拒字段与可选值修正后重试，别整包重猜', en: 'Fix the rejected fields and expected values listed above, then retry; do not re-guess the whole payload' },
-      { zh: '若在调用生成，先用 nomi_read（target=models）核对 providerId/modelId（不要直接传读侧的 vendorKey/modelKey）', en: 'For generation calls, check providerId/modelId with nomi_read (target=models) rather than reusing read-side vendorKey/modelKey' },
     ],
   },
   integration_session_limit_reached: {
@@ -151,8 +218,15 @@ const TOOL_USER_ACTION_HINT: Record<string, { action: string; zh: string; en: st
   lease_revoked: { action: 'reselect_project', zh: '项目连接已撤销，请重新选择当前项目。', en: 'The project connection was revoked; select the current project again.' },
 }
 
-export function toolErrorHint(code: string) {
-  return isToolHintCode(code) ? TOOL_ERROR_HINT[code] : undefined
+export function toolErrorHint(code: string, toolName?: string) {
+  if (!isToolHintCode(code)) return undefined
+  const hint = TOOL_ERROR_HINT[code]
+  // Only the generation draft takes a provider/model pair.
+  if (code !== 'capability_input_invalid' || toolName !== 'nomi_operation_plan') return hint
+  return { ...hint, recover: [...hint.recover, {
+    zh: '用 nomi_read（target=models）核对 providerId/modelId',
+    en: 'Check providerId/modelId with nomi_read (target=models)',
+  }] }
 }
 
 export function toolUserActionHint(code: string) {

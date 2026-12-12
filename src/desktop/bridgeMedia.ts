@@ -188,15 +188,7 @@ export type DesktopVideoDepthBridge = {
   }
 }
 
-export type DesktopAssetDto = {
-  id: string
-  name: string
-  userId: string
-  projectId?: string | null
-  createdAt: string
-  updatedAt: string
-  data: Record<string, unknown>
-}
+export type { DesktopAssetDto } from '../../electron/shared/desktopAssetDto'
 
 export type DesktopAssetFolder = {
   id: string

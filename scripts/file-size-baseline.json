@@ -93,25 +93,6 @@
         }
       ]
     },
-    "src/workbench/timeline/kernel/timelineKernel.ts": {
-      "kind": "frozen",
-      "max": 1046,
-      "reason": "新口径落地时已超线，冻结，按职责逐步拆",
-      "topDeclarations": [
-        {
-          "name": "validateClip",
-          "lines": 111
-        },
-        {
-          "name": "validateTimeline",
-          "lines": 82
-        },
-        {
-          "name": "TimelineOperation",
-          "lines": 80
-        }
-      ]
-    },
     "electron/capabilityCore/mcpGenerationTools.ts": {
       "kind": "frozen",
       "max": 834,
@@ -148,8 +129,8 @@
     },
     "electron/capabilityCore/dispatcher.ts": {
       "kind": "frozen",
-      "max": 978,
-      "reason": "新口径落地时已超线，冻结，按职责逐步拆 → 978（2026-11-24 Q-smell 味道④：锁紧空闲已瘦身基线）",
+      "max": 964,
+      "reason": "按租约的项目分派提取到 projectAuthoring 后收紧至 964，原上限 978（2026-11-24 Q-smell 味道④：锁紧空闲已瘦身基线）",
       "topDeclarations": [
         {
           "name": "dispatch",

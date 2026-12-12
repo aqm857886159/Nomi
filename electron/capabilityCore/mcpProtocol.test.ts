@@ -27,7 +27,7 @@ describe('MCP L1 tools/list_changed notification', () => {
       // canvas.write 对外是手写传输（`nomi_canvas_edit`），不在派生 sources 里；描述仍从三个画布写动词派生。
       expect(sources.some(source => source.contractId === 'canvas.write')).toBe(false)
       expect(listed.tools.find(tool => tool.name === CANVAS_WRITE_CAPABILITY.aliases.mcp)?.description)
-        .toBe(mcpToolDescription(CANVAS_WRITE_CAPABILITY, specsForCapability(CANVAS_WRITE_CAPABILITY.id)))
+        .toContain(mcpToolDescription(CANVAS_WRITE_CAPABILITY, specsForCapability(CANVAS_WRITE_CAPABILITY.id)))
       expect(sources.some(source => source.contractId === 'document.write')).toBe(true)
       expect(sources.some(source => source.contractId === 'asset.read')).toBe(true)
       for (const source of sources) {
@@ -53,6 +53,7 @@ describe('MCP L1 tools/list_changed notification', () => {
     await settle()
     const listed = frames.find((frame) => frame.id === 1)?.result as { tools: Array<{ name: string; title?: string }> } | undefined
     expect(listed).toBeDefined()
+    for (const tool of listed!.tools) expect(tool.title, tool.name).toMatch(/^[A-Za-z]/)
     expect(listed?.tools.find((tool) => tool.name === 'nomi_timeline_edit')?.title).toBe('Preview, apply or undo timeline edits')
     protocol.dispose()
   })
@@ -184,5 +185,35 @@ describe('MCP tools/call 参数边界（SDK 校验器）', () => {
     for (const tool of MCP_TOOL_CATALOG) {
       expect(validateToolArguments(tool.name, tool.inputSchema, {})?.message ?? '', tool.name).not.toContain('无效工具 schema')
     }
+  })
+})
+
+describe('published MCP edit requirements', () => {
+  it.each([
+    ['nomi_canvas_edit', { operation: 'create_canvas_nodes', nodes: [{ kind: 'text', clientId: 'n', title: 'Rain', prompt: 'Rain' }] }, 'summary'],
+    ['nomi_timeline_edit', { operation: 'preview' }, 'plan'],
+    ['nomi_timeline_edit', { operation: 'apply' }, 'plan'],
+    ['nomi_timeline_edit', { operation: 'undo' }, 'undoToken'],
+  ] as const)('publishes and reports the missing %s branch field for %j', async (name, args, field) => {
+    const frames: Array<Record<string, unknown>> = []
+    const invoke = vi.fn(async () => ({}))
+    const protocol = createMcpProtocol({ send: frame => frames.push(frame as Record<string, unknown>), invoke, isAppOpen: () => false, getLocale: () => 'en' })
+    try {
+      protocol.handleIncoming({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} })
+      protocol.handleIncoming({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: { leaseHandle: 'lease', ...args } } })
+      await settle()
+      const listed = frames.find(frame => frame.id === 1)?.result as { tools: Array<{ name: string; description: string; title: string; inputSchema: { properties: Record<string, { description?: string }> } }> }
+      const detail = listed.tools.find(tool => tool.name === name)?.inputSchema.properties[field]?.description
+      const operation = listed.tools.find(tool => tool.name === name)?.description
+      expect.soft(operation?.split('. ').find(text => text.startsWith(args.operation + ' requires '))).toContain(field)
+      expect.soft(detail).toContain(args.operation)
+      expect.soft(detail).toMatch(/required/i)
+      const result = frames.find(frame => frame.id === 2)?.result
+      expect(result).toMatchObject({ isError: true, structuredContent: { nomiOutcome: {
+        errorCode: 'capability_input_invalid', details: { fields: expect.arrayContaining([field]) },
+      } } })
+      expect(JSON.stringify(result)).not.toMatch(/invalid_type|target=models/)
+      expect(invoke).not.toHaveBeenCalled()
+    } finally { protocol.dispose() }
   })
 })

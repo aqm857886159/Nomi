@@ -186,6 +186,8 @@ const ADMISSION_CLASSES = {
 } as const
 
 const MCP_HINT_CLASSES = {
+  ...classifyCodes(CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES, 'ours'),
+  mcp_connection_unauthenticated: 'account',
   ...ADMISSION_CLASSES,
   ...classifyCodes(INTEGRATION_ERROR_CODES, 'user'),
   integration_owner_mismatch: 'account',
@@ -364,12 +366,10 @@ const DOMAIN_PROBLEM_CLASSES = {
     unknown_tool_failure: 'unknown',
   },
   mcp: {
-    ...classifyCodes(CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES, 'ours'),
     ...classifyCodes(MCP_NOT_FOUND, 'user'),
     ...classifyCodes(MCP_SESSION, 'user'),
     ...classifyCodes(MCP_APPROVAL, 'user'),
     ...MCP_HINT_CLASSES,
-    mcp_connection_unauthenticated: 'account',
     legacy_path_forbidden: 'user',
     not_ready: 'ours',
     capability_cancelled: 'user',

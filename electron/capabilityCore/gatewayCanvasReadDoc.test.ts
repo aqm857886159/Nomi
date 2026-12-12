@@ -33,6 +33,18 @@ const RAW_DOCUMENT = {
 }
 
 describe('ProjectGateway raw canvas document port', () => {
+  it('propagates the verified generation through both renderer calls', async () => {
+    io.requestRenderer.mockResolvedValue(structuredClone(RAW_DOCUMENT))
+    const projectBinding = { projectId: 'project-a', immutableProjectUuid: '33333333-3333-4333-8333-333333333333', projectGeneration: 3 }
+    const gateway = createRendererGateway(projectBinding.projectId, projectBinding)
+    const document = await gateway.readDoc()
+    await gateway.apply(document, document)
+    for (const op of ['canvas.read-doc', 'canvas.apply']) {
+      expect(io.requestRenderer).toHaveBeenCalledWith(op, expect.objectContaining({ projectBinding }), expect.any(Number))
+    }
+    io.requestRenderer.mockClear()
+  })
+
   it('keeps disk and renderer raw reads for write read-modify-write without becoming canvas.read projection', async () => {
     io.readProject.mockReturnValue({ payload: { generationCanvas: structuredClone(RAW_DOCUMENT) } })
     io.requestRenderer.mockResolvedValue(structuredClone(RAW_DOCUMENT))

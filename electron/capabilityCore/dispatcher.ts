@@ -15,8 +15,7 @@ import {
 import { dispatchAssetImport } from './assetImportRoute'
 import { CANVAS_WRITE_HEADLESS_OPERATIONS, CANVAS_WRITE_LIVE_RENDERER_OPERATIONS, CANVAS_WRITE_OPERATIONS, canvasWriteSemanticInputSchema, type CanvasWriteOperation } from '../shared/agentCapabilities/canvasWrite'
 import { canvasDeleteSemanticInputSchema } from '../shared/agentCapabilities/canvasDelete'
-import { documentWriteSemanticInputSchema } from '../shared/agentCapabilities/documentWrite'
-import { readProjectDocument, writeProjectDocument } from './documentSurface'
+import { authoringScope, executeProjectAuthoring, type AuthoringContext } from './projectAuthoring'
 import { CanvasGraphError, type CanvasSnapshot } from './canvasGraph'
 import { listSkillSummariesForMcp, readSkillContentForMcp, readSkillRecords, type SkillMcpAccess } from '../skills/skillStore'
 import type { ProductionRunService } from '../productionRun/productionRunService'
@@ -33,6 +32,7 @@ import { assertOnlyFields, optionalText, requiredIdentifier } from './dispatcher
 import { issueTrustGrantChallenge } from './productionTrustGrantChallenge'
 export { RpcError } from './rpcError'
 export type { RpcPolicyErrorCode, RpcPolicyErrorDetails } from './rpcError'
+import { sameProjectAgentBinding, type ProjectBinding } from '../shared/projectBinding'
 import type { ProjectLeaseV2 } from './projectLease'
 import type { GenerationInvocationContext } from '../shared/agentCapabilities/generationInvocationContext'
 import type { ApprovalReceiptAuthority, HumanApprovalReceiptV1 } from './approvalReceipt'
@@ -57,10 +57,10 @@ const readIntegrationSession = (sessions: IntegrationSessionService, sessionId: 
  * makeGateway：按 projectId 解析该用哪个网关——A 模式（app 开着且该项目正打开）→ 渲染层网关（实时）；
  * 否则 → 磁盘网关（直写盘）。rpcServer 据 isProjectOpen + 渲染层可达性提供；headless host 恒磁盘网关。
  */
-export type DispatchContext = {
+export type DispatchContext = AuthoringContext & {
   runTask: RunTaskFn
   fetchTaskResult?: FetchTaskResultFn
-  makeGateway: (projectId: string) => ProjectGateway
+  makeGateway: (projectId: string, binding: ProjectBinding) => ProjectGateway
   productionRuns: Pick<ProductionRunService, 'createDraft' | 'readProjection' | 'readEvents' | 'readArtifactProjection' | 'readFull' | 'command'> & Partial<{
     /** Task 4 versioned artifact MCP seam. Optional keeps low-level test doubles/source-compatible. */
     readArtifactContent: (projectId: string, runId: string, artifactId: string) => unknown
@@ -200,7 +200,7 @@ async function leasedProject(
   ctx: DispatchContext,
   params: Record<string, unknown>,
   scope: string,
-): Promise<ProjectLeaseV2> {
+): Promise<ProjectBinding> {
   const session = ctx.projectSession
   const leaseHandle = typeof params.leaseHandle === 'string' ? params.leaseHandle.trim() : ''
   if (!session || !leaseHandle) {
@@ -209,11 +209,12 @@ async function leasedProject(
     })
   }
   try {
-    return await session.authority.verifyLease(leaseHandle, {
+    const { projectId, immutableProjectUuid, projectGeneration } = await session.authority.verifyLease(leaseHandle, {
       connection: session.connection,
       ...(typeof params.projectId === 'string' && params.projectId.trim() ? { projectHint: params.projectId.trim() } : {}),
       scope,
     })
+    return { projectId, immutableProjectUuid, projectGeneration }
   } catch (error) {
     throw leasePublicError(error)
   }
@@ -225,7 +226,7 @@ function canvasRecovery(deviationCount = 0) {
   return { ok: deviationCount === 0, deviationCount }
 }
 
-const canvasDeleteUndoJournal = new Map<string, Readonly<{ projectId: string; snapshot: CanvasSnapshot; deletedNodeIds: readonly string[] }>>()
+const canvasDeleteUndoJournal = new Map<string, Readonly<{ binding: ProjectBinding; snapshot: CanvasSnapshot; deletedNodeIds: readonly string[] }>>()
 
 const PRODUCTION_START_FIELDS = new Set([
   'projectId', 'playbook', 'playbookVersion', 'host', 'actorId', 'brief', 'trustLevel',
@@ -563,7 +564,7 @@ export async function dispatch(method: string, params: Record<string, unknown>, 
         })
       }
       const input = canvasWriteSemanticInputSchema.parse(raw)
-      const base = ctx.makeGateway(lease.projectId)
+      const base = ctx.makeGateway(lease.projectId, lease)
       if (input.operation === 'set_node_prompt') {
         const result = await setProjectNodePrompt(base, input.nodeId, input.prompt)
         if (!result.changed) throw new CanvasGraphError('node_not_found', `Canvas node not found: ${input.nodeId}`)
@@ -605,30 +606,30 @@ export async function dispatch(method: string, params: Record<string, unknown>, 
           ...(edge.mode ? { mode: edge.mode } : {}),
         }))
         const connected = edges.length
-          ? await connectProjectNodes(ctx.makeGateway(lease.projectId), edges)
+          ? await connectProjectNodes(ctx.makeGateway(lease.projectId, lease), edges)
           : { edgeIds: [], skipped: [] }
         const skippedEdges = connected.skipped.map((item) => ({ source: item.connection.source, target: item.connection.target, reason: item.reason }))
         const proposal = proposalId()
         return { applied: true, proposalId: proposal, changeId: makeChangeId('canvas', proposal), operation: input.operation, affectedNodeIds: created.ids, affectedEdgeIds: connected.edgeIds, clientIdToNodeId, connectedCount: connected.edgeIds.length, skippedEdges, reconciliation: canvasRecovery(skippedEdges.length) }
       }
       if (input.operation === 'connect_canvas_edges') {
-        const connected = await connectProjectNodes(ctx.makeGateway(lease.projectId), input.edges.map((edge) => ({
+        const connected = await connectProjectNodes(ctx.makeGateway(lease.projectId, lease), input.edges.map((edge) => ({
           source: edge.sourceClientId, target: edge.targetClientId, ...(edge.mode ? { mode: edge.mode } : {}),
         })))
         const skippedEdges = connected.skipped.map((item) => ({ source: item.connection.source, target: item.connection.target, reason: item.reason }))
         const proposal = proposalId()
         return { applied: true, proposalId: proposal, changeId: makeChangeId('canvas', proposal), operation: input.operation, affectedNodeIds: [], affectedEdgeIds: connected.edgeIds, connectedCount: connected.edgeIds.length, skippedEdges, reconciliation: canvasRecovery(skippedEdges.length) }
       }
-      // ── 剩下的 6 个 operation 是**渲染层拥有**的（分镜/站位/运镜/时间轴落地/整理布局）：
-      // 它们的耐久 owner 是创作区 store，主进程这条路没有实现。
-      //
-      // 曾经这里的兜底是 `ctx.generationPlanning({ capability: input.operation, ... })` —— 把画布动作
-      // 当成一次**生成计划**递进去。generationPlanning 只认 create/preview/gate_request/start… 这套
-      // 生成词表，收到 `tidy_canvas` 会先铸一个 `op-<uuid>` 再去查一个根本不存在的 production run，
-      // 于是宿主看到的是 `Production run not found: op-…` —— 一句像内部崩溃的话，而不是「这条路需要 GUI」。
-      // 更糟的是它**吞掉了未知 operation**：任何将来新增却没接上的动作都会变成同一句假崩溃。
-      //
-      // 现在按 MCP 规范办：结构性不可用 = isError 的工具错误 + **列全部合法 operation**，让模型能自纠。
+      const port = ctx.liveProject?.(lease)
+      if (port) {
+        const prefix = input.operation === 'patch_shots' ? 'mcp-canvas-plan' : 'mcp-canvas'
+        const suffix = input.operation === 'patch_shots' ? '' : `:${input.operation}`
+        return port('canvas.write', {
+          input,
+          receiptProposalId: `${prefix}${suffix}:${crypto.randomUUID()}`,
+          approvalId: `${prefix}-approval${suffix}:${crypto.randomUUID()}`,
+        })
+      }
       throw new RpcError(
         `画布操作 ${input.operation} 需要 Nomi 创作区正在运行（它的耐久 owner 是创作区，不是主进程）`,
         501,
@@ -641,11 +642,11 @@ export async function dispatch(method: string, params: Record<string, unknown>, 
     }
     case 'canvas.delete': {
       const lease = await leasedProject(ctx, params, 'canvas:write')
-      const gateway = ctx.makeGateway(lease.projectId)
+      const gateway = ctx.makeGateway(lease.projectId, lease)
       if (params.operation === 'undo_canvas_delete') {
         const undoToken = typeof params.undoToken === 'string' ? params.undoToken.trim() : ''
         const entry = canvasDeleteUndoJournal.get(undoToken)
-        if (!entry || entry.projectId !== lease.projectId) {
+        if (!entry || !sameProjectAgentBinding(entry.binding, lease)) {
           throw new RpcError('Canvas undo token is invalid or expired', 409, {
             code: 'capability_input_invalid',
             nextAction: 'Use the latest deletion receipt or refresh the Canvas and retry',
@@ -686,7 +687,7 @@ export async function dispatch(method: string, params: Record<string, unknown>, 
       const deleted = await deleteProjectNodes(gateway, input.nodeIds)
       if (!deleted.deleted.length) throw new CanvasGraphError('node_not_found', 'One or more canvas nodes were not found')
       const undoToken = `undo-${crypto.randomUUID()}`
-      canvasDeleteUndoJournal.set(undoToken, { projectId: lease.projectId, snapshot: before, deletedNodeIds: deleted.deleted })
+      canvasDeleteUndoJournal.set(undoToken, { binding: lease, snapshot: before, deletedNodeIds: deleted.deleted })
       return {
         applied: true,
         proposalId: proposalId(),
@@ -697,16 +698,18 @@ export async function dispatch(method: string, params: Record<string, unknown>, 
         reconciliation: canvasRecovery(),
       }
     }
-    case 'document.read': {
-      const lease = await leasedProject(ctx, params, 'document:read')
-      const scope = params.scope === 'selection' ? 'selection' : params.scope === 'full' ? 'full' : null
-      if (!scope) throw new RpcError('Document scope is required', 400, { code: 'capability_input_invalid', nextAction: 'Retry with scope full or selection', capability: 'document.read' as never })
-      return readProjectDocument(lease.projectId, typeof params.documentId === 'string' ? params.documentId : undefined, scope)
+    case 'export.read': {
+      const lease = await leasedProject(ctx, params, 'export:read')
+      if (!ctx.readExport) throw new RpcError('Export job surface is unavailable', 409, { code: 'surface_port_unavailable' })
+      return ctx.readExport({ projectId: lease.projectId, operation: params.operation, jobId: params.jobId })
     }
-    case 'document.write': {
-      const lease = await leasedProject(ctx, params, 'document:write')
-      const input = documentWriteSemanticInputSchema.parse({ operation: params.operation, content: params.content })
-      return writeProjectDocument(lease.projectId, typeof params.documentId === 'string' ? params.documentId : undefined, input.operation, input.content)
+    case 'document.read':
+    case 'document.write':
+    case 'timeline.read':
+    case 'timeline.write':
+    case 'asset.read': {
+      const lease = await leasedProject(ctx, params, authoringScope(method, params.operation))
+      return executeProjectAuthoring(method, lease, params, ctx)
     }
     case 'brief.intake': {
       // W3 幕 0：只组题/给默认，**不落任何状态**——真正的「问」由协议层弹 elicitation（enum 候选），

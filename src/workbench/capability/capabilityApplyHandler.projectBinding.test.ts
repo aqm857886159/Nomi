@@ -85,7 +85,8 @@ describe('MCP lease project binding at the renderer capability boundary', () => 
   it('passes the lease project into the timeline write target once the bound project is the open one', async () => {
     await openProject('project-P')
     await expect(handleCapabilityApply('timeline.write', {
-      projectId: 'project-P', operation: 'apply', plan: { planId: 'plan-1', baseRevision: 'rev-1' },
+      projectId: 'project-P', receiptProposalId: 'edit-1', approvalId: 'approval-1', actionHash: 'action-1',
+      operation: 'apply', plan: { planId: 'plan-1', baseRevision: 'rev-1', summary: 'Remove clip', operations: [{ kind: 'remove', clipId: 'clip-1' }] },
     })).resolves.toEqual({ applied: true })
     expect(executeTimelineWriteTarget).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'project-P' }))
   })

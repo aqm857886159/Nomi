@@ -276,6 +276,19 @@ function defineMcpWireContract(label: string, connector: McpWireConnector, signa
         expect(invoke).not.toHaveBeenCalled()
       })
 
+      it('畸形调用信封保留协议错误码，字段诊断不含 SDK 的原始数组', async () => {
+        const { host, invoke } = fakeHost()
+        const client = connect(host)
+        await client.initialize()
+        client.send({ id: 92, method: 'tools/call', params: { name: 'nomi_read', arguments: null } })
+        const frame = await until(() => client.responseTo(92), 'malformed envelope')
+        expect(frame.error?.code).toBe(-32602)
+        expect(frame.error?.data).toMatchObject({ errorCode: 'capability_input_invalid', details: { fields: ['params.arguments'] } })
+        expect(frame.error?.message).toContain('params.arguments')
+        expect(JSON.stringify(frame)).not.toMatch(/invalid_type|target=models/)
+        expect(invoke).not.toHaveBeenCalled()
+      })
+
       it('多余参数同样被拒在领域之外', async () => {
         const { host, invoke } = fakeHost()
         const client = connect(host)

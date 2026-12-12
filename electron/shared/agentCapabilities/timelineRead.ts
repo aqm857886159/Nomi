@@ -86,17 +86,29 @@ const transitionOperationSchema = z
     path: ["action"],
   });
 
+const textActionFields = {
+  add: ["id", "text", "style", "startFrame", "endFrame"],
+  edit: ["clipId", "text"],
+  style: ["clipId", "style"],
+  time: ["clipId", "startFrame", "endFrame"],
+} as const;
+
+export const timelineTextRequirements = Object.entries(textActionFields)
+  .map(([action, fields]) => "text " + action + " requires " + fields.join(", ")).join(". ");
+
 const textOperationSchema = z.object({
   kind: z.literal("text"), action: z.enum(["add", "edit", "style", "time"]),
   id: canonicalIdSchema.optional(), clipId: canonicalIdSchema.optional(), sourceNodeId: canonicalIdSchema.optional(),
   text: z.string().trim().min(1).optional(), style: z.enum(["caption", "title"]).optional(),
   startFrame: nonNegativeFrameSchema.optional(), endFrame: nonNegativeFrameSchema.optional(),
 }).strict().superRefine((value, context) => {
-  if (value.action === "add" && (!value.id || !value.text || !value.style || value.startFrame === undefined || value.endFrame === undefined)) context.addIssue({ code: z.ZodIssueCode.custom, message: "text add requires id, text, style, startFrame, endFrame" });
-  if (value.action !== "add" && !value.clipId) context.addIssue({ code: z.ZodIssueCode.custom, message: "text edit/style/time requires clipId" });
-  if (value.action === "edit" && !value.text) context.addIssue({ code: z.ZodIssueCode.custom, message: "text edit requires text" });
-  if (value.action === "style" && !value.style) context.addIssue({ code: z.ZodIssueCode.custom, message: "text style requires style" });
-  if (value.action === "time" && (value.startFrame === undefined || value.endFrame === undefined)) context.addIssue({ code: z.ZodIssueCode.custom, message: "text time requires startFrame and endFrame" });
+  const required = textActionFields[value.action];
+  for (const field of required) {
+    if (value[field] === undefined) context.addIssue({
+      code: z.ZodIssueCode.custom, path: [field],
+      message: "text " + value.action + " requires " + required.join(", "),
+    });
+  }
 });
 
 const clipAudioOperationSchema = z
@@ -357,7 +369,7 @@ export const TIMELINE_READ_CAPABILITY = {
   outputSchema: timelineReadResultSchema,
   effect: "read",
   effectClass: "reversible_local",
-  execution: { port: "timeline", availability: "renderer_required" },
+  execution: { port: "timeline", availability: "main_or_renderer" },
   exposure: "mcp_safe",
   requiredScope: "timeline:read",
   targetKind: "timeline",

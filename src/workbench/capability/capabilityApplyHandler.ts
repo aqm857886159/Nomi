@@ -38,13 +38,14 @@ import {
   sealCurrentProjectCanvasReadSnapshot,
   type ProjectExecutionContext,
 } from '../project/projectCanvasReadSurface'
-import { getDocumentSessionPort } from '../project/documentSessionPort'
+import { getDocumentSessionPort, readDocumentThroughSessionPort, writeDocumentThroughSessionPort } from '../project/documentSessionPort'
 import {
   SurfacePortWireError,
   type CapturedCanvasReadSnapshotHandleWire,
 } from '../../../electron/shared/surfacePortBinding'
 import { handleMultiShotCanvasLandingOp } from './multiShotCanvasLanding'
 import { isCanvasDocument } from '../../../electron/shared/canvas/externalCanvasWrite'
+import { parseTimelineRequest } from '../../../electron/shared/timeline/timelineCapability'
 import { executeTimelineReadTarget, executeTimelineWriteTarget } from '../timeline/agent/timelineCapabilityTarget'
 import { executeAssetReadTarget, executeExportReadTarget } from '../timeline/agent/phase4CapabilityTargets'
 import { executeCanonicalCanvasPlanPatch } from './canonicalCanvasPlanPatch'
@@ -259,10 +260,12 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
   // 处理这条能力操作即动作起点：签发此刻打开的项目；实时面的项目闸与之后的写入只认它。
   const loaded = withProjectAction((project) => project) ?? null
   const activeId = loaded ? loaded.binding.projectId : null
+  if (data.projectBinding !== undefined && (!data.projectBinding || !loaded || !sameProjectAgentBinding(data.projectBinding as typeof loaded.binding, loaded.binding))) {
+    throw new SurfacePortWireError('project_binding_stale')
+  }
   // Internal UI command: capture the parent project before the first await, never overlay-local stores.
   if (op === 'assets.delete-files') {
-    if (!loaded || projectId !== loaded.binding.projectId
-      || (data.projectBinding !== undefined && !sameProjectAgentBinding(data.projectBinding as typeof loaded.binding, loaded.binding))) {
+    if (!loaded || projectId !== loaded.binding.projectId) {
       throw new SurfacePortWireError('project_binding_stale')
     }
     const relativePaths = Array.isArray(data.relativePaths) ? data.relativePaths : []
@@ -333,6 +336,11 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
   if (hostSurface !== null) return hostSurface
 
   switch (op) {
+    case 'document.read': {
+      const documentId = typeof data.documentId === 'string' ? data.documentId : useWorkbenchStore.getState().activeDocumentId
+      if (!documentId) throw new SurfacePortWireError('surface_port_unavailable')
+      return readDocumentThroughSessionPort({ documentId, scope: data.scope === 'selection' ? 'selection' : 'full' })
+    }
     case 'document.write': {
       // 文稿端口由项目会话层 owner 提供（基线永远在，编辑器挂载时是增强版），这里不再探「有没有编辑器」。
       const tools = getDocumentSessionPort()
@@ -340,12 +348,13 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
         ? data.operation
         : null
       const content = typeof data.content === 'string' ? data.content : ''
-      const documentId = useWorkbenchStore.getState().activeDocumentId
-      if (!operation || !content || !documentId) {
+      const documentId = typeof data.documentId === 'string' ? data.documentId : useWorkbenchStore.getState().activeDocumentId
+      if (!operation || !content || !documentId || !loaded) {
         throw new SurfacePortWireError('surface_port_unavailable')
       }
       const current = tools.readState()
-      return tools.applyDocumentWrite({
+      return writeDocumentThroughSessionPort({
+        documentId, signal: new AbortController().signal, assertCurrent: loaded.assertCurrent,
         operation,
         content,
         target: { kind: 'document', documentId, anchor: current.anchor },
@@ -376,42 +385,17 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
       return confirmGenerationGateForAgent(data as GenerationGateConfirmPayload)
     case 'plan.confirm':
       return confirmPlanForAgent(data as PlanConfirmPayload)
-    case 'timeline.read': {
-      // 阶段 5a：`operation` **就是**语义动作名（`read_timeline` / `inspect_timeline_range`）。
-      // 这里原本有一条 `'range' → inspect_timeline_range` 的反向映射，它存在的唯一理由是
-      // 对外 MCP 曾经自带一套动作词表（`read` / `range`）。两个 profile 同源之后那套词表
-      // 没有了，反向映射也就没有了——少一处「外部说的名字在 Nomi 日志里搜不到」的地方。
-      return executeTimelineReadTarget(
-        data.operation === 'inspect_timeline_range'
-          ? {
-              operation: 'inspect_timeline_range',
-              startFrame: data.startFrame,
-              endFrame: data.endFrame,
-            } as Parameters<typeof executeTimelineReadTarget>[0]
-          : { operation: 'read_timeline' },
-      )
-    }
+    case 'timeline.read':
     case 'timeline.write': {
-      if (data.operation === 'preview') {
-        const plan = data.plan && typeof data.plan === 'object' && !Array.isArray(data.plan) ? data.plan as Record<string, unknown> : {}
-        return executeTimelineReadTarget({ operation: 'propose_edit_plan', ...plan } as Parameters<typeof executeTimelineReadTarget>[0])
-      }
+      const request = parseTimelineRequest(op, data)
+      if (request.kind === 'read') return executeTimelineReadTarget(request.input)
       const signal = new AbortController().signal
-      const plan = data.plan && typeof data.plan === 'object' && !Array.isArray(data.plan) ? data.plan as Record<string, unknown> : {}
-      const input = data.operation === 'undo'
-        ? { operation: 'undo_timeline_edit', undoToken: data.undoToken, expectedRevision: data.expectedRevision, ...(typeof data.reason === 'string' ? { reason: data.reason } : {}) }
-        : { operation: 'apply_edit_plan', ...plan }
-      const revision = data.operation === 'undo' && typeof data.expectedRevision === 'string'
-        ? data.expectedRevision
-        : typeof plan.baseRevision === 'string' ? plan.baseRevision : ''
       return executeTimelineWriteTarget({
-        projectId: projectId || activeId || '',
-        input: input as Parameters<typeof executeTimelineWriteTarget>[0]['input'],
+        projectId,
+        input: request.input,
         target: { kind: 'timeline', clipIds: [] },
-        preconditions: { timeline: { revision } },
-        receiptProposalId: typeof data.receiptProposalId === 'string' ? data.receiptProposalId : 'mcp-edit:renderer',
-        approvalId: typeof data.approvalId === 'string' ? data.approvalId : 'mcp-host:renderer',
-        actionHash: typeof data.actionHash === 'string' ? data.actionHash : 'mcp-action:renderer',
+        preconditions: { timeline: { revision: request.revision } },
+        ...request.authority,
         signal,
         assertCurrent: () => { if (!loaded || !isProjectExecutionContextCurrent(loaded)) throw new SurfacePortWireError('surface_port_stale') },
       })

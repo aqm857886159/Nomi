@@ -88,7 +88,8 @@ async function main() {
     // 内部面是 `edit_timeline(revision, …)`；对外 `plan` 字段的 owner 是契约上的 `timelineEditPlanModelSchema`（同一份）。
     const { timelineEditPlanModelSchema } = tsxRequire('../../electron/shared/agentCapabilities/timelineRead.ts', import.meta.url)
     const { $schema: _dialect, ...planSchema } = toPublishedJsonSchema(timelineEditPlanModelSchema)
-    assert.deepEqual(tools.find(tool => tool.name === 'nomi_timeline_edit').inputSchema.properties.plan, planSchema,
+    assert.deepEqual(tools.find(tool => tool.name === 'nomi_timeline_edit').inputSchema.properties.plan,
+      { ...planSchema, description: '[for preview, apply] Required.' },
       'C51 external timeline plan is the complete lane schema, including action and bounds')
     check(true, 'C51 timeline write schema is projected from the lane catalog')
     // Run 家族不上模型面（设计正本 §5.3）：对外 brief 字段的 owner 是 productionRunDescriptors 那份 schema。

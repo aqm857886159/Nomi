@@ -1,3 +1,4 @@
+import { localDecisionReason } from './mcpElicitation'
 import type { ResultLocale } from './mcpToolResults'
 
 // `nomi_timeline_edit` apply/undo is a reversible project write that an outside agent asks for, so it
@@ -92,7 +93,7 @@ export async function handleTimelineEditConfirmation(
           operation: `timeline.${operation}`,
           applied: false,
           denied: true,
-          reason: unsupported ? 'client_cannot_confirm' : confirm.action === 'timeout' ? 'timeout' : 'declined',
+          reason: localDecisionReason(confirm),
         },
       },
     })

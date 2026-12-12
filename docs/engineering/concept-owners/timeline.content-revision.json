@@ -3,20 +3,20 @@
   "subject": "timeline.content-revision",
   "lifecycle": "project-data",
   "authority_kind": "decision",
-  "trust_domain": "renderer",
+  "trust_domain": "shared",
   "fact_kind": "rule",
   "migration_status": "converged",
   "owner": {
-    "path": "src/workbench/timeline/kernel/timelineKernel.ts",
+    "path": "electron/shared/timeline/kernel/timelineKernel.ts",
     "symbol": "timelineRevision"
   },
   "write_api": [
     {
-      "path": "src/workbench/timeline/kernel/timelineKernel.ts",
+      "path": "electron/shared/timeline/kernel/timelineKernel.ts",
       "symbol": "timelineRevision"
     },
     {
-      "path": "src/workbench/timeline/kernel/timelineKernel.ts",
+      "path": "electron/shared/timeline/kernel/timelineKernel.ts",
       "symbol": "timelineContentOf"
     }
   ],

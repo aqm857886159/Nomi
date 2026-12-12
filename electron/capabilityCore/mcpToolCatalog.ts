@@ -11,6 +11,7 @@
 // title 字段：MCP tools spec 2025-06-18 支持，宿主 UI 优先显示。readOnlyHint 收进本目录 annotations（真相单一，
 // 不再靠 mcpProtocol.ts 的 name 集合旁挂）。
 //
+import { mcpToolDisplayTitle } from '../shared/mcpToolDisplayTitles'
 import { productionRunToolDescriptors } from '../shared/agentCapabilities/productionRunDescriptors'
 import { toRuntimeJsonSchema, type JsonSchemaObject } from '../shared/agentCapabilities/modelVisibleJsonSchema'
 import { listProductionPlaybookNames } from '../productionRun/productionPlaybooks'
@@ -70,8 +71,6 @@ const SEMANTIC_EDITING_TOOL_TITLES = {
   nomi_timeline_edit: { 'zh-CN': '预览、应用或撤销时间轴修改', en: 'Preview, apply or undo timeline edits' },
   nomi_export_job: { 'zh-CN': '查看与核验导出', en: 'Inspect or verify export' },
   nomi_media_query: { 'zh-CN': '查询媒体与波形', en: 'Query media and waveforms' },
-  nomi_layout_read: { 'zh-CN': '读取工作区布局', en: 'Read workspace layout' },
-  nomi_layout_write: { 'zh-CN': '调整工作区布局', en: 'Change workspace layout' },
   nomi_model_setup: { 'zh-CN': '接入或调整模型', en: 'Set up or adjust a model connection' },
   nomi_try_model: { 'zh-CN': '试跑一次（会花钱）', en: 'Try this model once (spends credit)' },
   nomi_remove_provider: { 'zh-CN': '永久删除连接或模型', en: 'Permanently delete a connection or model' },
@@ -329,7 +328,7 @@ const PROJECT_CREATE_TOOL = {
 
 // 工具定义：name → { title?, description, inputSchema(JSON Schema), method(能力核方法/内部路由键),
 //   resolveMethod?(args→路由键), build(args→params), annotations? }。
-export const MCP_TOOL_CATALOG = [
+const PROJECT_TOOLS = [
   MCP_PROJECT_SESSION_TOOL, // T1
   READ_TOOL, // T2（吸收 10 读）
   CANVAS_EDIT_TOOL, // T3（画布写=M2 语义租约面，吸收 4 画布写；删除/撤销在 nomi_canvas_maintenance）
@@ -340,13 +339,18 @@ export const MCP_TOOL_CATALOG = [
   ARTIFACT_REVIEW_TOOL, // T12（吸收 review + script/storyboard revision）
   RUN_GATE_TOOL, // T13（吸收 decide_gate + materialize）
   PROJECT_CREATE_TOOL, // T15
-  ...SEMANTIC_EDITING_TOOLS_WITH_TITLES, // M2 语义编辑（含中英文人话标题）
+] as const
+
+export const MCP_TOOL_CATALOG = [
+  ...PROJECT_TOOLS.map(tool => ({
+    ...tool,
+    titleByLocale: Object.freeze({ 'zh-CN': tool.title, en: mcpToolDisplayTitle(tool.name, 'en') }),
+  })),
+  ...SEMANTIC_EDITING_TOOLS_WITH_TITLES,
 ] as const
 
 export type McpToolDefinition = (typeof MCP_TOOL_CATALOG)[number] & {
   readonly runtimeInputSchema: JsonSchemaObject;
-  title?: string
-  titleByLocale?: { readonly 'zh-CN': string; readonly en: string }
   resolveMethod?: (args: Record<string, unknown>) => string
   /** 共享描述符声明的容忍钩子（`mcpCapabilityProjection.ts` 派生）。协议层在校验之前调用。 */
   prepareArguments?: (args: unknown) => Record<string, unknown>
@@ -360,7 +364,7 @@ export function assertMcpToolTitles(tools: readonly McpToolDefinition[]): void {
       throw new Error(`Missing MCP tool title for ${tool.name}`)
     }
     const localized = tool.titleByLocale
-    if (localized && (!localized['zh-CN'].trim() || !localized.en.trim())) {
+    if (!localized?.['zh-CN'].trim() || !localized.en.trim() || localized.en === tool.name) {
       throw new Error(`Missing localized MCP tool title for ${tool.name}`)
     }
   }

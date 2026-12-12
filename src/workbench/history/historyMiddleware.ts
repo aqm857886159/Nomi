@@ -4,19 +4,8 @@ import { createStore } from 'zustand/vanilla'
 import { temporal } from 'zundo'
 import type { EditingPanelLayout } from '../preview/panelLayout'
 import type { TimelineState } from '../timeline/timelineTypes'
-
-export type TimelineAgentUndoMetadata = Readonly<{
-  projectId: string
-  planId: string
-  planSignature: string
-  beforeRevision: string
-  afterRevision: string
-  undoToken: string
-  changeId?: string
-  receiptProposalId: string
-  approvalId: string
-  actionHash: string
-}>
+import type { TimelineAgentUndoMetadata } from '../../../electron/shared/timeline/timelineCapability'
+export type { TimelineAgentUndoMetadata } from '../../../electron/shared/timeline/timelineCapability'
 
 type Frame<T> = { value?: T; metadata?: TimelineAgentUndoMetadata }
 export type HistoryDirection = 'undo' | 'redo'

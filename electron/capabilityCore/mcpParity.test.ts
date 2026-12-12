@@ -15,7 +15,7 @@ describe('B6 external MCP parity', () => {
     // 内部面是 `edit_timeline(revision, …)`；对外 `plan` 与它同源于契约上的 `timelineEditPlanModelSchema`。
     expect(lane.find(tool => tool.name === 'edit_timeline')).toBeDefined()
     const { $schema: _dialect, ...expected } = toPublishedJsonSchema(timelineEditPlanModelSchema)
-    expect(actual.properties.plan).toEqual(expected)
+    expect(actual.properties.plan).toEqual({ ...expected, description: '[for preview, apply] Required.' })
   })
 
   it('retains production semantic field types and bounds inside the external envelope', () => {

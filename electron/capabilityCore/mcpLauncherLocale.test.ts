@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createMcpProtocol, type McpTransport } from './mcpProtocol'
-import { resolveLauncherLocale } from './mcpNodeLauncher'
+import { resolveLauncherLocale } from './mcpInstanceBoot'
 import { readPersistedLocale } from '../settings/localePreference'
 
 // Fix B · bare-Node launcher 的 locale 接线：生产 MCP 入口是 mcpNodeLauncher（ELECTRON_RUN_AS_NODE=1，无

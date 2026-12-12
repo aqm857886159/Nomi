@@ -1,0 +1,287 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-12-mcp-project-authoring",
+  "problem_type": "MCP authoring depends on transport and current window instead of verified project identity",
+  "symptom": "Audit #1194 and isolated Codex walkthroughs v2a/v2b found that cold Codex writes reported declines and missing documents. Timeline inspection failed with a window blocker or unknown method. Validation leaked raw arrays.",
+  "direct_cause": "RPC intercepted editing before dispatch while stdio used an incomplete method table. Transport capabilities were mistaken for decisions and flattened schemas lost conditional constraints.",
+  "class_root": "Transport-specific paths owned project semantics, authorization and validation results instead of sharing the lease-scoped boundary.",
+  "affected_population": [
+    "External MCP clients, especially background desktop and direct stdio sessions"
+  ],
+  "scope_paths": [
+    "electron/capabilityCore/dispatcher.ts",
+    "electron/capabilityCore/documentSurface.ts",
+    "electron/capabilityCore/gateway.ts",
+    "electron/capabilityCore/mcpCapabilityProjection.ts",
+    "electron/capabilityCore/mcpConfig.ts",
+    "electron/capabilityCore/mcpDocumentConfirmation.ts",
+    "electron/capabilityCore/mcpHostEntries.ts",
+    "electron/capabilityCore/mcpHostMigration.ts",
+    "electron/capabilityCore/mcpHttpEndpoint.ts",
+    "electron/capabilityCore/mcpHttpForwarder.ts",
+    "electron/capabilityCore/mcpInputValidationDetails.ts",
+    "electron/capabilityCore/mcpInstanceBoot.ts",
+    "electron/capabilityCore/mcpNodeLauncher.ts",
+    "electron/capabilityCore/mcpProtocol.ts",
+    "electron/capabilityCore/mcpStdioServer.ts",
+    "electron/capabilityCore/mcpTimelineConfirmation.ts",
+    "electron/capabilityCore/mcpToolErrorResults.ts",
+    "electron/capabilityCore/projectAuthoring.ts",
+    "electron/capabilityCore/projectMedia.ts",
+    "electron/capabilityCore/projectSnapshot.ts",
+    "electron/capabilityCore/projectTimeline.ts",
+    "electron/capabilityCore/rpcServer.ts",
+    "electron/capabilityCore/security.ts",
+    "electron/workspace/workspaceRepository.ts",
+    "electron/capabilityCore/mcpPlanTrust.ts"
+  ],
+  "entry_points": [
+    "MCP tools/call via loopback RPC",
+    "Direct stdio with no desktop instance"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation",
+      "checked_at": "2026-12-12",
+      "purpose": "An explicit decline is distinct from cancel or absent support."
+    }
+  ],
+  "invariants": [
+    "A verified lease selects exactly one project and scope before any edit or receipt.",
+    "Local edits cannot authorize paid execution.",
+    "MCP reports field errors and actual decisions for the called domain."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/capabilityCore/dispatcher.ts",
+    "tests": [
+      "electron/capabilityCore/rpcServer.test.ts",
+      "electron/capabilityCore/mcpDocumentConfirmation.test.ts"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2026-12-26",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpStdioServer.ts",
+      "symbol": "dispatchAndEnrich"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/rpcServer.ts",
+      "symbol": "dispatchAndEnrich"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/dispatcher.ts",
+      "symbol": "executeProjectAuthoring"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/projectAuthoring.ts",
+      "symbol": "executeProjectAuthoring"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/projectTimeline.ts",
+      "symbol": "prepareTimelineWrite"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/documentSurface.ts",
+      "symbol": "writeProjectDocument"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/gateway.ts",
+      "symbol": "createDiskGateway"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "delegatedLocalApproval"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpDocumentConfirmation.ts",
+      "symbol": "handleDocumentEditConfirmation"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpTimelineConfirmation.ts",
+      "symbol": "handleTimelineEditConfirmation"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpConfig.ts",
+      "symbol": "repairStaleMcpConfigs"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpHostMigration.ts",
+      "symbol": "bootableMcpConfig"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpInstanceBoot.ts",
+      "symbol": "ensureLiveInstance"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpNodeLauncher.ts",
+      "symbol": "ensureLiveInstance"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpHttpForwarder.ts",
+      "symbol": "ensureLiveInstance"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/projectMedia.ts",
+      "symbol": "queryProjectMedia"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/projectSnapshot.ts",
+      "symbol": "readBoundProject"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolErrorResults.ts",
+      "symbol": "buildToolErrorOutcome"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpInputValidationDetails.ts",
+      "symbol": "validateToolArguments"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/security.ts",
+      "symbol": "verifiedCodexWrites"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpCapabilityProjection.ts",
+      "symbol": "timelineEditInput"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpHostEntries.ts",
+      "symbol": "needsBootUpgrade"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpHttpEndpoint.ts",
+      "symbol": "isMcpHttpLiveAt"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceRepository.ts",
+      "symbol": "saveWorkspaceProject"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpPlanTrust.ts",
+      "symbol": "delegatedLocalApproval"
+    }
+  ],
+  "door_reduction": {
+    "before": 2,
+    "after": 25,
+    "why_not": "Two transport entry points remain. The count now includes their internal handoffs to project persistence, confirmation, validation and boot, each with one domain owner."
+  },
+  "generality_proof": "Both transports delegate to the same lease checks and content kernels independent of window visibility. Decline is reported only from an actual answer. No local authorization enters generation.",
+  "shared_boundaries": [
+    {
+      "path": "electron/capabilityCore/projectAuthoring.ts",
+      "symbol": "executeProjectAuthoring",
+      "responsibility": "两条传输统一按租约分派到绑定项目。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpInstanceBoot.ts",
+      "symbol": "ensureLiveInstance",
+      "responsibility": "两个本地启动入口校验实例、限制失败次数。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpToolErrorResults.ts",
+      "symbol": "buildToolErrorOutcome",
+      "responsibility": "公开错误同一处按领域投影。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/mcpStdioServer.ts",
+      "entry_point": "createMcpStdioDirectInvoker",
+      "disposition": "enforced",
+      "evidence": "Routes leased calls through dispatchAndEnrich with verified transport context and a main-owned receipt resolver."
+    },
+    {
+      "path": "electron/capabilityCore/rpcServer.ts",
+      "entry_point": "startRpcServer",
+      "disposition": "enforced",
+      "evidence": "Routes leased calls through dispatchAndEnrich with verified transport context and a main-owned receipt resolver."
+    }
+  ],
+  "recurrence_of": "2026-11-29-mcp-capability-input-invalid-details",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every new project or disconnected renderer can trigger this split in any subsequent session.",
+    "same_class_scan": [
+      "door-map dispatchAndEnrich identified rpcServer and mcpStdioServer.",
+      "rg document.write and timeline.read confirmed distinct checks before dispatch.",
+      "door-map buildToolErrorOutcome found mcpProtocol and mcpRpcError."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/capabilityCore/projectAuthoring.ts",
+    "invariant": "A verified lease selects exactly one project and scope before any edit or receipt.",
+    "failure_mode": "Reject mismatched lease, missing required authority or a stale manifest before mutating project state.",
+    "exception_policy": "none",
+    "strategy": "Delete the renderer-only RPC branch and place both transport adapters above one project-scoped dispatcher.",
+    "artifacts": [
+      "electron/capabilityCore/dispatcher.ts",
+      "electron/capabilityCore/rpcServer.ts",
+      "electron/capabilityCore/mcpStdioServer.ts",
+      "electron/capabilityCore/projectAuthoring.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/capabilityCore/rpcServer.test.ts",
+    "electron/capabilityCore/mcpDocumentConfirmation.test.ts",
+    "electron/capabilityCore/mcpSemanticOperationMatrix.test.ts",
+    "electron/capabilityCore/mcpToolResults.test.ts",
+    "electron/capabilityCore/projectTimeline.test.ts",
+    "electron/capabilityCore/mcpHttpForwarder.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/capabilityCore/rpcServer.test.ts",
+    "electron/capabilityCore/mcpDocumentConfirmation.test.ts",
+    "electron/capabilityCore/mcpSemanticOperationMatrix.test.ts",
+    "electron/capabilityCore/mcpToolResults.test.ts",
+    "electron/capabilityCore/projectTimeline.test.ts",
+    "electron/capabilityCore/mcpHttpForwarder.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/capabilityCore/rpcServer.ts",
+      "electron/capabilityCore/mcpStdioServer.ts"
+    ],
+    "rationale": "Remove transport-specific document receipts and renderer-only timeline routing."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Installed MCP server 2.3.0 supplies transport and JSON Schema validation. Nomi owns dispatch, project persistence and public error policy.",
+    "exit_criteria": []
+  },
+  "migration": "Keep existing manifests. Initialize an absent default script on first write. Repair only owned host configurations with backup.",
+  "residual_risks": [
+    "Concurrent external file replacement and platform-specific startup require ongoing verification."
+  ]
+}

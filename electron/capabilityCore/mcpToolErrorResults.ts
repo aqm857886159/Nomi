@@ -5,6 +5,7 @@ import { toolErrorHint, toolUserActionHint } from '../shared/generationFailureCo
 import {
   formatInvalidInputLines,
   normalizeInvalidInputDetails,
+  mcpValidationErrorCode,
   sanitizeValidationText,
 } from './mcpInputValidationDetails'
 
@@ -20,29 +21,31 @@ export function buildToolErrorOutcome(
   locale: ResultLocale = 'zh-CN',
 ): { text: string; outcome: Record<string, unknown> } {
   const ctx: Ctx = { locale }
-  const rawMessage = error instanceof Error ? error.message : String(error)
+  const validationCode = mcpValidationErrorCode(error)
+  const rawMessage = validationCode ?? (error instanceof Error ? error.message : String(error))
   const errorRecord = error && typeof error === 'object' ? error as Record<string, unknown> : {}
-  const structuredCode = typeof errorRecord.code === 'string'
+  const structuredCode = validationCode ?? (typeof errorRecord.code === 'string'
     ? errorRecord.code
-    : typeof errorRecord.errorCode === 'string' ? errorRecord.errorCode : null
+    : typeof errorRecord.errorCode === 'string' ? errorRecord.errorCode : null)
   // 公开码「确证」只在共享判定处做：字段里的码（登记过的）或原文里的整词码；这里只做外部助手的受众投影。
   const confirmed = confirmPublicError(structuredCode ?? undefined, rawMessage)
   const code = confirmed.code
-  const hintForMessage = code ? toolErrorHint(code) : null
+  const hint = code ? toolErrorHint(code, toolName) : null
+  const userAction = code ? toolUserActionHint(code) : null
+  const recover = hint ? hint.recover.map((r) => L(ctx, r.zh, r.en)) : []
   const message = confirmed.codeOnly && structuredCode
     ? structuredCode
     // 有登记过 zh/en 人话时 `message` 也跟着 locale 走：否则 en 宿主拿到的是中文原句（R15）。
     // 没登记的码仍原样透传 rawMessage（不编内容）。
     // `generation_input_invalid` 的正文是我们写的那句可行动的话，原样保留（只补恢复动作）。
-    : hintForMessage && code !== GENERATION_INPUT_INVALID_CODE ? L(ctx, hintForMessage.zh, hintForMessage.en) : rawMessage
+    : hint && code !== GENERATION_INPUT_INVALID_CODE ? L(ctx, hint.zh, hint.en) : rawMessage
   const nextAction = typeof errorRecord.nextAction === 'string'
-    ? errorRecord.nextAction
-    : structuredCode && toolUserActionHint(structuredCode)?.action === 'reselect_project'
-      ? OPEN_NEW_PROJECT_SESSION
-      : undefined
+    ? sanitizeValidationText(errorRecord.nextAction, 600)
+    : undefined
+  const recovery = nextAction ?? recover[0] ?? (userAction?.action === 'reselect_project' ? OPEN_NEW_PROJECT_SESSION : undefined)
   const policyDetails = confirmed.policy
     ? {
-        ...(nextAction ? { nextAction } : {}),
+        ...(recovery ? { nextAction: recovery } : {}),
         // `phase` 随三段式 rollout 一起删除（2026-09-21）：没有生产者了，再透传就是永远为空的一格。
         ...(typeof errorRecord.capability === 'string' ? { capability: errorRecord.capability } : {}),
       }
@@ -76,9 +79,6 @@ export function buildToolErrorOutcome(
             .join(' '),
         ].filter(Boolean)
       : []
-  const hint = code ? toolErrorHint(code) : null
-  const userAction = code ? toolUserActionHint(code) : null
-  const recover = hint ? hint.recover.map((r) => L(ctx, r.zh, r.en)) : []
   const text = [
     `✗ ${userAction ? L(ctx, userAction.zh, userAction.en) : hint && code !== GENERATION_INPUT_INVALID_CODE ? L(ctx, hint.zh, hint.en) : message}`,
     userAction ? null : code ? `${L(ctx, '诊断', 'diagnostic')} ${code}` : null,

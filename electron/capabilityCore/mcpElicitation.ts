@@ -122,3 +122,10 @@ export function readElicitationCapability(capabilities: unknown): { form: boolea
   // A client declaring only `url` supports url; one declaring nothing (or `form`) supports form.
   return { form: !url || Boolean(modes.form), url }
 }
+
+export function localDecisionReason(confirm: { supported: boolean; action?: ElicitationAction }) {
+  if (!confirm.supported) return 'client_cannot_confirm'
+  if (confirm.action === 'timeout') return 'timeout'
+  if (confirm.action === 'cancel') return 'cancelled'
+  return 'declined'
+}

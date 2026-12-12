@@ -10,6 +10,8 @@
 // `confirmSpend`（问人 + 铸令牌），唯一调用方 core.generateOnProject 没有生产调用者，2026-10-05 一起删掉。
 //
 // 这样外部 agent 读写画布无论 app 开没开都走同一套 core 逻辑，只换网关——不存在并行版。
+import type { ProjectBinding } from '../shared/projectBinding'
+import { readBoundProject } from './projectSnapshot'
 import { readProject, saveProject } from '../projects/repository'
 import { normalizeSnapshot, type CanvasSnapshot } from './canvasGraph'
 import { mergeExternalCanvasWrite } from '../shared/canvas/externalCanvasWrite'
@@ -59,22 +61,22 @@ export function withPreApprovedPlan(gateway: ProjectGateway): ProjectGateway {
   }
 }
 
-function readDiskSnapshot(projectId: string): CanvasSnapshot {
-  const record = readProject(projectId)
+function readDiskSnapshot(projectId: string, binding?: ProjectBinding): CanvasSnapshot {
+  const record = binding ? readBoundProject(binding) : readProject(projectId)
   if (!record) throw new Error(`项目不存在: ${projectId}`)
   const payload = record.payload && typeof record.payload === 'object' ? (record.payload as Record<string, unknown>) : {}
   return normalizeSnapshot(payload.generationCanvas)
 }
 
-async function writeDiskSnapshot(projectId: string, snapshot: CanvasSnapshot, base: CanvasSnapshot, restoredEdgeIds?: readonly string[]): Promise<void> {
+async function writeDiskSnapshot(projectId: string, snapshot: CanvasSnapshot, base: CanvasSnapshot, restoredEdgeIds?: readonly string[], binding?: ProjectBinding): Promise<void> {
   await serializeProjectCanvasWrite(projectId, async () => {
-  const record = readProject(projectId)
+  const record = binding ? readBoundProject(binding) : readProject(projectId)
   if (!record) throw new Error(`项目不存在: ${projectId}`)
   const payload = record.payload && typeof record.payload === 'object' ? { ...(record.payload as Record<string, unknown>) } : {}
   // 盘上此刻的画布可能已经被别的写者改过（后台项目的生成结局投递写的就是这一份）：合并，不整张覆盖。
   const raw = payload.generationCanvas && typeof payload.generationCanvas === 'object' ? payload.generationCanvas as Record<string, unknown> : {}
   payload.generationCanvas = { ...raw, ...mergeExternalCanvasWrite({ base, next: snapshot, current: normalizeSnapshot(raw), ...(restoredEdgeIds ? { restoredEdgeIds } : {}) }) }
-  await saveProject(projectId, { ...record, payload })
+  await saveProject(projectId, { ...record, expectedBinding: binding, expectedRevision: record.revision, payload })
   })
 }
 
@@ -88,13 +90,13 @@ async function writeDiskSnapshot(projectId: string, snapshot: CanvasSnapshot, ba
  * 的判据交给**调用方进程自己**，而调用方的资格只是「能读 ~/.nomi/capability-core/token」。
  * 不变量归收据门那层管——这里不许长第二条发放路径。
  */
-export function createDiskGateway(projectId: string): ProjectGateway {
+export function createDiskGateway(projectId: string, binding?: ProjectBinding): ProjectGateway {
   return {
     async readDoc() {
-      return readDiskSnapshot(projectId)
+      return readDiskSnapshot(projectId, binding)
     },
     async apply(snapshot, base, options) {
-      await writeDiskSnapshot(projectId, snapshot, base, options?.restoredEdgeIds)
+      await writeDiskSnapshot(projectId, snapshot, base, options?.restoredEdgeIds, binding)
     },
     async confirmPlan() {
       // 无窗口可弹方案卡（headless）。方案是免费可撤操作 → 放行（不像付费门要拒发）。
@@ -111,8 +113,8 @@ const RENDERER_APPLY_TIMEOUT_MS = 15_000
  * 读写走盘（绝不动非活动项目的运行中 store，免串台），但**方案门走渲染层弹全局卡**
  * （用户拍板 A：全局确认、不打断）。
  */
-export function createHybridGateway(projectId: string): ProjectGateway {
-  const disk = createDiskGateway(projectId)
+export function createHybridGateway(projectId: string, binding?: ProjectBinding): ProjectGateway {
+  const disk = createDiskGateway(projectId, binding)
   const renderer = createRendererGateway(projectId)
   return {
     readDoc: disk.readDoc,
@@ -122,13 +124,14 @@ export function createHybridGateway(projectId: string): ProjectGateway {
 }
 
 /** 渲染层网关（A 模式）。读/写转发进运行中 store；方案门弹实时卡。 */
-export function createRendererGateway(projectId: string): ProjectGateway {
+export function createRendererGateway(projectId: string, projectBinding?: ProjectBinding): ProjectGateway {
+  const target = projectBinding ? { projectId, projectBinding } : { projectId }
   return {
     async readDoc() {
-      return normalizeSnapshot(await requestRenderer('canvas.read-doc', { projectId }, RENDERER_APPLY_TIMEOUT_MS))
+      return normalizeSnapshot(await requestRenderer('canvas.read-doc', target, RENDERER_APPLY_TIMEOUT_MS))
     },
     async apply(snapshot, base, options) {
-      await requestRenderer('canvas.apply', { projectId, snapshot, base, ...(options?.restoredEdgeIds ? { restoredEdgeIds: options.restoredEdgeIds } : {}) }, RENDERER_APPLY_TIMEOUT_MS)
+      await requestRenderer('canvas.apply', { ...target, snapshot, base, ...(options?.restoredEdgeIds ? { restoredEdgeIds: options.restoredEdgeIds } : {}) }, RENDERER_APPLY_TIMEOUT_MS)
     },
     async confirmPlan(info) {
       try {

@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 
+import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../project/projectSessionTestHarness'
 import { useWorkbenchStore } from "../workbenchStore";
 import { createDefaultWorkbenchDocument } from "../workbenchTypes";
 import {
@@ -13,7 +14,15 @@ const originalDocumentId = useWorkbenchStore.getState().activeDocumentId;
 const originalDocuments = useWorkbenchStore.getState().workbenchDocuments;
 let restoreOverride: (() => void) | null = null;
 
+let session: ProjectSessionTestHarness
+beforeEach(async () => {
+  session = createProjectSessionTestHarness()
+  await session.open('project-1')
+})
+
 afterEach(() => {
+  session.dispose()
+
   restoreOverride?.();
   restoreOverride = null;
   useWorkbenchStore.setState({ activeDocumentId: originalDocumentId, workbenchDocuments: originalDocuments });
@@ -68,6 +77,10 @@ describe("document.write renderer capability boundary", () => {
 
     const written = useWorkbenchStore.getState().workbenchDocuments.find((item) => item.id === document.id)!;
     expect(workbenchDocumentPlainText(written)).toBe("第一句。");
+    await expect(handleCapabilityApply("document.read", { projectId: "project-1", scope: "full" })).resolves.toEqual({ text: "第一句。" })
+    await expect(handleCapabilityApply("document.read", { projectId: "project-1", scope: "full", documentId: "wrong" })).rejects.toThrow()
+    session.close()
+    await expect(handleCapabilityApply("document.write", { projectId: "project-1", operation: "append", content: "must not land" })).rejects.toThrow()
     expect(result).toMatchObject({ applied: true, revision: written.updatedAt });
   });
 

@@ -1,3 +1,4 @@
+import { localDecisionReason } from './mcpElicitation'
 import type { ResultLocale } from './mcpToolResults'
 
 type DocumentConfirmation = {
@@ -27,7 +28,11 @@ export async function handleDocumentEditConfirmation(
     dependencies.reply(input.id, {
       content: [{
         type: 'text',
-        text: dependencies.locale() === 'en'
+        text: !confirm.supported
+          ? dependencies.locale() === 'en'
+            ? 'This client cannot request confirmation. Use a client with MCP form elicitation or reconnect the Codex writes profile in Nomi.'
+            : '当前客户端无法显示确认框。请换用支持 MCP 表单确认的客户端，或在 Nomi 中重新连接 Codex 写入配置。'
+          : dependencies.locale() === 'en'
           ? 'Not applied: the document change was not approved.'
           : '未生效：这次文稿修改没有获得批准。',
       }],
@@ -37,7 +42,7 @@ export async function handleDocumentEditConfirmation(
           operation: 'document.write',
           applied: false,
           denied: true,
-          reason: confirm.action === 'timeout' ? 'timeout' : 'declined',
+          reason: localDecisionReason(confirm),
         },
       },
     })

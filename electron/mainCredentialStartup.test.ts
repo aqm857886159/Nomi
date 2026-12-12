@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 
 describe("desktop credential startup ordering", () => {
-  it("does not expose the external capability listener until the initial window has finished loading", () => {
+  it("starts project RPC after IPC setup without waiting for the renderer", () => {
     const source = fs.readFileSync(new URL("./main.ts", import.meta.url), "utf8");
     const readyBlock = source.slice(source.indexOf("app\n    .whenReady()"));
     const createWindow = readyBlock.indexOf("await openMainWindow();");
@@ -11,7 +11,8 @@ describe("desktop credential startup ordering", () => {
     const capabilityFailure = readyBlock.indexOf('logError("capability", "start-failed"', capabilityStart);
 
     expect(createWindow).toBeGreaterThanOrEqual(0);
-    expect(capabilityStart).toBeGreaterThan(createWindow);
+    expect(capabilityStart).toBeGreaterThan(readyBlock.indexOf("registerIpc();"));
+    expect(capabilityStart).toBeLessThan(createWindow);
     expect(capabilityFailure).toBeGreaterThan(capabilityStart);
   });
 

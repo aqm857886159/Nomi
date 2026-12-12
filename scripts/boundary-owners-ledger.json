@@ -3,6 +3,48 @@
   "note": "根因合同 shared_boundaries 声明过的 owner 的处置台账。由 scripts/check-boundary-owners.mjs 逐条核对。本文件只能手改：没有 --update，红了不许一键洗绿。2026-11-24 U-2：2026-10-02-paid-submit-no-blind-resend 的 submitOnce 仍在原锚。受理后的补记和结果未知时禁止机器重交由同一出口执行，故障证据见 2026-11-24-u2-paid-submission-recovery。",
   "reanchored": [
     {
+      "contract": "docs/fixes/2026-10-04-mcp-launcher-relaunch.root-cause.json",
+      "path": "electron/capabilityCore/mcpNodeLauncher.ts",
+      "symbol": "ensureLiveInstance",
+      "anchor": { "path": "electron/capabilityCore/mcpInstanceBoot.ts", "symbol": "ensureLiveInstance" },
+      "reason": "启动器与 HTTP 转发器共用实例判活、后台拉起和失败限次。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-05-timeline-placement-strategy.root-cause.json",
+      "path": "src/workbench/timeline/timelinePlacement.ts",
+      "symbol": "nearestLegalStart",
+      "anchor": { "path": "electron/shared/timeline/timelinePlacement.ts", "symbol": "nearestLegalStart" },
+      "reason": "磁盘和编辑器载入文字轨都复用相同的合法落点判定。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-05-timeline-placement-strategy.root-cause.json",
+      "path": "src/workbench/timeline/timelineMath.ts",
+      "symbol": "resolveTimelineFitScale",
+      "anchor": { "path": "electron/shared/timeline/timelineMath.ts", "symbol": "resolveTimelineFitScale" },
+      "reason": "时间轴数学运算随载入逻辑迁入共享模块，编辑器继续从原模块重导出。"
+    },
+    {
+      "contract": "docs/fixes/2026-10-12-timeline-content-revision.root-cause.json",
+      "path": "src/workbench/timeline/kernel/timelineKernel.ts",
+      "symbol": "timelineRevision",
+      "anchor": { "path": "electron/shared/timeline/kernel/timelineKernel.ts", "symbol": "timelineRevision" },
+      "reason": "时间轴内核由磁盘和编辑器共同使用，版本号由同一份内容计算。"
+    },
+    {
+      "contract": "docs/fixes/2026-10-12-timeline-content-revision.root-cause.json",
+      "path": "src/workbench/timeline/kernel/timelineKernel.ts",
+      "symbol": "timelineContentOf",
+      "anchor": { "path": "electron/shared/timeline/kernel/timelineKernel.ts", "symbol": "timelineContentOf" },
+      "reason": "内容投影随内核迁入共享模块，缩放和播放头仍不参与版本号。"
+    },
+    {
+      "contract": "docs/fixes/2026-10-04-unified-undo.root-cause.json",
+      "path": "src/workbench/timeline/agent/timelineCapabilityTarget.ts",
+      "symbol": "undoPlan",
+      "anchor": { "path": "electron/shared/timeline/timelineCapability.ts", "symbol": "prepareTimelineWrite" },
+      "reason": "编辑器和磁盘使用同一个时间轴事务判定，撤销都要匹配项目、最后一次修改的凭据和当前版本。"
+    },
+    {
       "contract": "docs/fixes/2026-09-02-canvas-drag-kernel-writeback.root-cause.json",
       "path": "src/workbench/generationCanvas/reactFlow/canvasDragDraft.ts",
       "symbol": "applyCanvasDragPositionChanges / overlayCanvasDragDraft / restoreCanvasDragKernelOwnership",

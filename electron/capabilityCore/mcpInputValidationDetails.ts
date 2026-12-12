@@ -4,8 +4,8 @@ import { redactKernel } from '../shared/redaction/redactKernel'
 // Single source of truth for turning schema validation issues (from `@modelcontextprotocol/server`'s
 // `fromJsonSchema` validator, ZodError, RpcError, or SurfacePortWireError) into bounded, safe,
 // human- and model-readable field diagnostics on the MCP error surface.
-import { fromJsonSchema } from '@modelcontextprotocol/server'
-import { closestKey, zodIssuesOfError } from '../shared/agentLane/toolInputIssues'
+import { fromJsonSchema, specTypeSchemas } from '@modelcontextprotocol/server'
+import { closestKey, issuesFromZod, zodIssuesOfError } from '../shared/agentLane/toolInputIssues'
 
 export type McpInputValidationIssue = Readonly<{
   field: string
@@ -352,25 +352,26 @@ export function normalizeInvalidInputDetails(
     }
   }
 
-  if (collected.length === 0 && rawError !== undefined) {
-    const zodIssues = zodIssuesOfError(rawError)
-    if (zodIssues) {
-      for (const issue of zodIssues) {
-        const field = issue.path && issue.path.length > 0 ? issue.path.map(String).join('.') : '(root)'
-        const expected =
-          Array.isArray(issue.options) && issue.options.length > 0
-            ? formatBoundedList(issue.options.map(String), MAX_ALLOWED_ENUM_VALUES)
-            : undefined
-        collected.push({
-          field,
-          reason: issue.message || issue.code || 'invalid',
-          ...(expected ? { expected } : {}),
-        })
-      }
+  if (collected.length === 0) {
+    for (const issue of issuesFromZod(zodIssuesOfError(rawError) ?? [], undefined)) {
+      const expected = issue.allowed?.length
+        ? formatBoundedList(issue.allowed, MAX_ALLOWED_ENUM_VALUES)
+        : issue.expected ?? (issue.min !== undefined ? `≥ ${issue.min}` : issue.max !== undefined ? `≤ ${issue.max}` : undefined)
+      collected.push({
+        field: issue.path,
+        reason: issue.kind === 'missing' ? 'required' : issue.note || issue.kind || 'invalid',
+        ...(expected ? { expected } : {}),
+      })
     }
   }
 
   return finalizeIssues(collected)
+}
+
+/** Both SDK envelope failures and Zod branch failures have one public identity.
+ * Never stringify ZodError.message: the JSON issue list can include received values. */
+export function mcpValidationErrorCode(error: unknown) {
+  return zodIssuesOfError(error) ? 'capability_input_invalid' : undefined
 }
 
 function localizedReason(reason: string, locale: ResultLocale): string {
@@ -382,6 +383,14 @@ function localizedReason(reason: string, locale: ResultLocale): string {
       return en ? 'value is not allowed' : '取值不合法'
     case 'unknown_field':
       return en ? 'unknown field' : '未识别字段'
+    case 'wrong_type':
+      return en ? 'wrong type' : '类型不符'
+    case 'out_of_range':
+      return en ? 'outside the valid range' : '超出范围'
+    case 'too_few':
+      return en ? 'too few items' : '项目过少'
+    case 'too_many':
+      return en ? 'too many items' : '项目过多'
     case 'invalid':
       return en ? 'invalid value' : '参数无效'
     default:
@@ -401,7 +410,7 @@ export function formatInvalidInputLines(details: McpInputValidationDetails, loca
     const expectedSuffix = issue.expected
       ? en
         ? ` (expected: ${issue.expected})`
-        : `（可选：${issue.expected}）`
+        : issue.reason === 'not_allowed' ? `（可选：${issue.expected}）` : `（应为：${issue.expected}）`
       : ''
     const line = en
       ? `  - ${issue.field}: ${reason}${expectedSuffix}`
@@ -418,6 +427,24 @@ export function formatInvalidInputLines(details: McpInputValidationDetails, loca
   return lines
 }
 
+function invalidInput(toolName: string, detail: string, details?: McpInputValidationDetails | null) {
+  return Object.assign(new Error(`参数不符合 ${toolName} 的契约 —— ${detail}`), {
+    code: 'capability_input_invalid',
+    ...(details ? { details } : {}),
+  })
+}
+
+/** SDK rejects a malformed envelope before the tool handler runs. Use its own
+ * synchronous spec schema to keep -32602 but project safe field diagnostics. */
+export function validateToolEnvelope(message: unknown): Error | null {
+  const { issues } = specTypeSchemas.CallToolRequest['~standard'].validate(message)
+  if (!issues) return null
+  return invalidInput('tools/call', 'invalid envelope', finalizeIssues(issues.map(issue => ({
+    field: joinFieldPath((issue.path ?? []).map(part => String(typeof part === 'object' ? part.key : part))),
+    reason: issue.message,
+  }))))
+}
+
 const argumentSchemas = new WeakMap<object, ReturnType<typeof fromJsonSchema>>()
 
 /**
@@ -426,24 +453,20 @@ const argumentSchemas = new WeakMap<object, ReturnType<typeof fromJsonSchema>>()
  */
 export function validateToolArguments(toolName: string, schema: unknown, args: unknown): Error | null {
   if (!schema || typeof schema !== 'object') return null
-  const invalid = (detail: string, details?: McpInputValidationDetails | null) =>
-    Object.assign(new Error(`参数不符合 ${toolName} 的契约 —— ${detail}`), {
-      code: 'capability_input_invalid',
-      ...(details ? { details } : {}),
-    })
   let compiled = argumentSchemas.get(schema)
   if (!compiled) {
     try {
       compiled = fromJsonSchema(schema as Parameters<typeof fromJsonSchema>[0])
       argumentSchemas.set(schema, compiled)
     } catch (error) {
-      return invalid(`无效工具 schema：${error instanceof Error ? error.message : String(error)}`)
+      return invalidInput(toolName, `无效工具 schema：${error instanceof Error ? error.message : String(error)}`)
     }
   }
   const verdict = compiled['~standard'].validate(args)
-  if (verdict instanceof Promise) return invalid('校验器意外地异步返回')
+  if (verdict instanceof Promise) return invalidInput(toolName, '校验器意外地异步返回')
   if (!verdict.issues) return null
-  return invalid(
+  return invalidInput(
+    toolName,
     verdict.issues.map((issue) => issue.message).join('；'),
     extractSchemaValidationDetails(verdict.issues, schema, args),
   )

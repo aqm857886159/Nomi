@@ -20,7 +20,7 @@ import { McpConnectionAuthenticationError } from './mcpConnectionContext'
 import { randomUUID } from 'node:crypto'
 import { NOMI_LIVE_DRAFT_UI_URI, MCP_APP_MIME_TYPE, NOMI_LIVE_DRAFT_WIDGET_HTML, buildNomiRunFromProjection } from './mcpAppWidget'
 import { buildToolErrorOutcome, buildProgressStartMessage, sanitizeArtifactResource, type ResultLocale } from './mcpToolResults'
-import { validateToolArguments } from './mcpInputValidationDetails'
+import { validateToolArguments, validateToolEnvelope } from './mcpInputValidationDetails'
 export { validateToolArguments } from './mcpInputValidationDetails'
 import { buildCanonicalMcpToolResult } from './mcpCanonicalToolResult'
 import { canvasReadResultSchema } from '../shared/agentCapabilities/canvasRead'
@@ -29,9 +29,10 @@ import { assembleToolResultContent } from './mcpResultPayload'
 import { stripInternalEnrichFields } from './mcpResultEnrich'
 import { createProgressReporter } from './mcpProgress'
 import { handleSemanticGenerationGate } from './mcpSemanticGenerationFlow'
-import { createPlanTrustStore, planConfirmElicit } from './mcpPlanTrust'
+import { createPlanTrustStore, delegatedLocalApproval, storyboardConfirmElicit } from './mcpPlanTrust'
 import { isAnchorCheckpointGate } from '../productionRun/anchorCheckpoint'
 import type { AuthenticatedMcpClient } from './security'
+import { localDecisionReason } from './mcpElicitation'
 import { subscribeMcpToolCatalogChanges } from './mcpToolCatalogChanges'
 import { handleDocumentEditConfirmation } from './mcpDocumentConfirmation'
 import { handleTimelineEditConfirmation } from './mcpTimelineConfirmation'
@@ -120,9 +121,7 @@ type CatalogTool = ReturnType<typeof MCP_TOOL_RESOLVER.list>[number]
 function projectToolsList(locale: ResultLocale) {
   return MCP_TOOL_RESOLVER.list().map((tool) => {
     const { name, description, inputSchema } = tool
-    const localizedTitles = (tool as { titleByLocale?: { 'zh-CN': string; en: string } }).titleByLocale
-    const selectedTitle = localizedTitles?.[locale] ?? ((tool as { title?: unknown }).title as string | undefined)
-    const title = typeof selectedTitle === 'string' && selectedTitle.length > 0 ? { title: selectedTitle } : {}
+    const title = { title: tool.titleByLocale[locale] }
     // 只读标注真相收进 catalog（annotations.readOnlyHint）——always 广告（不支持的按 spec 忽略）。
     const projectedAnnotations = 'annotations' in tool ? tool.annotations : undefined
     const annotations = projectedAnnotations ? { annotations: projectedAnnotations } : {}
@@ -168,8 +167,8 @@ export function mcpUnauthenticatedResponse(id: string | number, error = new McpC
  * tools/call 处理器之前就按规范要求 `arguments` 是对象，而真实模型会把整包参数序列化成一段 JSON 文本再发
  * （#547 实测）。所以钩子挂在入口，帧进 SDK 之前改写 `arguments`；钩子自己抛错就原样放行，交给校验去拒。
  */
-function tolerateToolArguments(message: JSONRPCMessage): JSONRPCMessage {
-  if (!('method' in message) || message.method !== 'tools/call' || !('id' in message)) return message
+type IncomingRequest = Extract<JSONRPCMessage, { id: string | number; method: string }>
+function tolerateToolArguments(message: IncomingRequest): IncomingRequest {
   const params = message.params as { name?: unknown; arguments?: unknown } | undefined
   const tool = typeof params?.name === 'string' ? MCP_TOOL_RESOLVER.resolve(params.name) : undefined
   if (!tool?.prepareArguments) return message
@@ -186,7 +185,7 @@ function tolerateToolArguments(message: JSONRPCMessage): JSONRPCMessage {
  *      发现、参数校验、确认、冷启动都不会发生。通知与客户端回给我们的响应照常放行。
  *   ② 跑工具的参数容忍钩子（见 tolerateToolArguments）。
  */
-export function guardMcpTransport(inner: Transport, host: Pick<McpHost, 'getAuthenticatedClient'>): Transport {
+export function guardMcpTransport(inner: Transport, host: Pick<McpHost, 'getAuthenticatedClient' | 'getLocale'>): Transport {
   const rejection = (message: JSONRPCMessage): JSONRPCMessage | null => {
     if (!host.getAuthenticatedClient || !('method' in message) || !('id' in message) || message.id === undefined || message.id === null) return null
     try {
@@ -202,9 +201,22 @@ export function guardMcpTransport(inner: Transport, host: Pick<McpHost, 'getAuth
       inner.onclose = () => guarded.onclose?.()
       inner.onerror = (error) => guarded.onerror?.(error)
       inner.onmessage = (message, extra) => {
+        const reject = (response: JSONRPCMessage) => {
+          void inner.send(response).catch((error: unknown) => guarded.onerror?.(error instanceof Error ? error : new Error(String(error))))
+        }
         const rejected = rejection(message)
-        if (rejected) void inner.send(rejected).catch((error: unknown) => guarded.onerror?.(error instanceof Error ? error : new Error(String(error))))
-        else guarded.onmessage?.(tolerateToolArguments(message), extra)
+        if (rejected) return reject(rejected)
+        if (!('method' in message) || message.method !== 'tools/call' || !('id' in message)) {
+          return guarded.onmessage?.(message, extra)
+        }
+        const prepared = tolerateToolArguments(message)
+        const invalid = validateToolEnvelope(prepared)
+        if (invalid) {
+          const name = prepared.params?.name
+          const { text, outcome } = buildToolErrorOutcome(typeof name === 'string' ? name : 'tools/call', invalid, host.getLocale?.())
+          return reject({ jsonrpc: '2.0', id: prepared.id, error: { code: ProtocolErrorCode.InvalidParams, message: text, data: outcome } })
+        }
+        guarded.onmessage?.(prepared, extra)
       }
       await inner.start()
     },
@@ -425,19 +437,17 @@ export function createNomiMcpServer(host: Required<McpHost>) {
     // 分镜 / 时间轴写是可逆写，但仍是用户的活（名单 CANVAS_WRITE_ELICIT_FIRST_OPERATIONS）：客户端能问且 App 开着时，在协议边界先问一次再进租约 / 渲染层。
     if (tool.method === CANVAS_WRITE_CAPABILITY.id && isCanvasWriteElicitFirstOperation(built.operation) && elicitationModes().form && host.isAppOpen()) {
       const operation = built.operation
-      const confirm = await elicitBooleanConfirm({
-        message: operation === 'patch_shots'
-          ? 'Apply the selected storyboard shot patch?\nOnly the named rows and fields will change; the operation is reversible.'
-          : `Apply this ${operation === 'arrange_storyboard_to_timeline' ? 'storyboard-to-timeline arrangement' : 'storyboard plan'}?\nIt changes the storyboard / timeline of the open project; the operation is reversible.`,
-        title: operation === 'patch_shots' ? 'Confirm storyboard patch' : 'Confirm storyboard change',
-        description: `Approve to apply the canonical ${operation} task. Decline or timeout leaves the project unchanged.`,
-      }, requestSignal)
+      const confirm = await elicitBooleanConfirm(storyboardConfirmElicit(operation), requestSignal)
       if (!confirm.confirmed) {
         return refusal('未生效：这次分镜修改没有获得批准。', 'Not applied: the storyboard change was not approved.', {
-          nomiOutcome: { operation, applied: false, denied: true, reason: confirm.action === 'timeout' ? 'timeout' : 'declined' },
+          nomiOutcome: { operation, applied: false, denied: true, reason: localDecisionReason(confirm) },
         })
       }
     }
+    // The signed writes profile delegates only these reversible operations to the host.
+    // Explicit interactive decisions on other profiles are final, including a decline.
+    const approval = delegatedLocalApproval(host.getAuthenticatedClient?.(), routedMethod, built.operation)
+    if (approval) return buildToolResultPayload(tool.name, args, await invokeForRequest(routedMethod, built, approval))
     if (tool.name === 'nomi_timeline_edit' && await handleTimelineEditConfirmation({ id, toolName: tool.name, args, routedMethod, built, requestSignal }, { elicitBooleanConfirm, invokeForRequest, reply, buildToolResultPayload, locale })) return answered()
     if (tool.name === 'nomi_document_edit') {
       await handleDocumentEditConfirmation({ id, args, routedMethod, built, requestSignal }, { elicitBooleanConfirm, invokeForRequest, reply, buildToolResultPayload, locale })
@@ -450,17 +460,9 @@ export function createNomiMcpServer(host: Required<McpHost>) {
       tool.method === CANVAS_WRITE_CAPABILITY.id && elicitationModes().form && host.isAppOpen()
       && built.operation === 'create_canvas_nodes' && Array.isArray(built.nodes) && built.nodes.length >= 2
     ) {
-      const projectId = typeof built.projectId === 'string' ? built.projectId : ''
-      if (!planTrust.isTrusted(projectId)) {
-        const confirm = await elicitBooleanConfirm(planConfirmElicit(built.nodes.length), requestSignal)
-        if (!confirm.confirmed) {
-          // decline / 超时 → 不落节点，可机读的原因留在结果里（区分用户拒绝与传输取消，J02）。
-          return buildToolResultPayload(tool.name, args, { operation: 'create_canvas_nodes', ids: [], cancelled: true, reason: 'declined' })
-        }
-        planTrust.trust(projectId)
-      }
-      // 已信任或刚批准 → 带 planConfirmed 放行：下游 confirmPlan 预批准、渲染层弹窗不再出现（免双问）。
-      return buildToolResultPayload(tool.name, args, await invokeForRequest(routedMethod, built, { planConfirmed: true }))
+      const result = await planTrust(built, built.nodes.length, elicitBooleanConfirm,
+        () => invokeForRequest(tool.method, built, { planConfirmed: true }), requestSignal)
+      return buildToolResultPayload(tool.name, args, result)
     }
     // 单次生成付费门：phase=request 走服务端 challenge → 客户端确认 → decide → start（付费 seam 在领域里不变）。
     if (tool.name === 'nomi_operation_gate' && args.phase === 'request') {

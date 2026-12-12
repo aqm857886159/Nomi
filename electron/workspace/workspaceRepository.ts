@@ -475,6 +475,9 @@ export async function saveWorkspaceProject(
       if (!existing || existing.id !== projectId) {
         throw new Error(`Workspace project not found: ${projectId}`);
       }
+      if (record && typeof record === "object" && "expectedRevision" in record && record.expectedRevision !== existing.revision) {
+        throw Object.assign(new Error("Project changed since it was read"), { code: "capability_target_stale" });
+      }
       const expectedBinding = record && typeof record === "object" ? (record as { expectedBinding?: ProjectBinding }).expectedBinding : undefined;
       if (expectedBinding !== undefined) {
         assertProjectAgentBinding(expectedBinding);

@@ -208,6 +208,9 @@ describe('端口与地址', () => {
   })
 
   it('端点文件：写进 capability 目录，转发口据此找地址；只清自己写的', () => {
+    fs.writeFileSync(path.join(capabilityDir, 'instance.json'), JSON.stringify({
+      version: 2, pid: process.pid, port: 12346, token: 'fixture', projectsRoot: capabilityDir, heartbeatAt: Date.now(),
+    }))
     writeMcpHttpEndpoint(12345)
     expect(readMcpHttpEndpoint()).toEqual({ url: 'http://127.0.0.1:12345/mcp', port: 12345, pid: process.pid })
     // 转发口只认「端口 = 稳定端口、端点文件记的正是它、写它的进程还活着」；配置里的地址改成别的端口就不认。

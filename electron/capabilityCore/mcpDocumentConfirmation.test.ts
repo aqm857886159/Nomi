@@ -35,7 +35,7 @@ describe("MCP document confirmation helper", () => {
   it.each([
     [{ supported: true, confirmed: false, action: "decline" as const }, "declined"],
     [{ supported: true, confirmed: false, action: "timeout" as const }, "timeout"],
-    [{ supported: false }, "declined"],
+    [{ supported: false }, "client_cannot_confirm"],
   ])("returns typed fail-closed evidence for %s", async (confirm, reason) => {
     const deps = dependencies(confirm);
 

@@ -20,7 +20,7 @@ import i18n from '../../i18n'
  *   编辑的那份甩开——比报错更糟。所以一律拒（**没打开任何项目也算不匹配**），但错误必须
  *   **点名两个项目 + 给下一步**，不是没有下一步的 `project_scope_required`。
  *
- * `document.write` / `layout.*` 不在这两个名单里：它们不读「当前项目」，读的是 activeDocumentId /
+ * `layout.*` 不在这两个名单里：它们不读「当前项目」，读的是 activeDocumentId /
  * editingPanelLayout，跟本次根因不同族，继续走 capabilityApplyHandler 里那道通用的「目标≠活动 → 拒」。
  */
 export const MCP_PROJECT_ADDRESSABLE_CAPABILITY_OPS: ReadonlySet<string> = new Set([
@@ -29,6 +29,8 @@ export const MCP_PROJECT_ADDRESSABLE_CAPABILITY_OPS: ReadonlySet<string> = new S
 ])
 
 export const MCP_REALTIME_SURFACE_CAPABILITY_OPS: ReadonlySet<string> = new Set([
+  'document.read',
+  'document.write',
   'timeline.read',
   'timeline.write',
 ])
@@ -43,13 +45,4 @@ export function capabilityProjectBindingError(leaseProjectId: string, openProjec
   return error
 }
 
-/**
- * 项目身份的唯一解析处：只认**显式**项目——MCP 路是已校验的 lease，应用内 Surface 端口是
- * coordinator 按已验证 binding 下发的 projectId。没有「回退到 GUI 当前项目」这一支：
- * 需要当前项目的调用者必须在动作起点经 withProjectAction 签发，再把它显式传进来。
- */
-export function requireCapabilityProjectId(explicitProjectId: unknown, missingProjectMessage: string): string {
-  const projectId = typeof explicitProjectId === 'string' ? explicitProjectId.trim() : ''
-  if (!projectId) throw new Error(missingProjectMessage)
-  return projectId
-}
+export { requireCapabilityProjectId } from '../../../electron/shared/requireCapabilityProjectId'

@@ -152,7 +152,8 @@ async function rpcRaw(
  * 画布写要租约（2026-09-21 删掉 legacy `canvas.addNodes/connect/setPrompt/deleteNodes` 之后，
  * 裸 bearer 一条写路都没有）。这个夹具给一份已验证的会话 + 连接证明，让断言落在被测的那件事上。
  */
-async function leasedCanvasWriteFixture(projectId: string, randomSecret: string) {
+async function leasedCanvasWriteFixture(projectId: string, randomSecret: string, stale = false) {
+  const record = readWorkspaceProject(projectId, getWorkspaceRepositoryDeps())!;
   await server!.close();
   server = await startRpcServer({
     runTask: async (req) => {
@@ -163,8 +164,8 @@ async function leasedCanvasWriteFixture(projectId: string, randomSecret: string)
     projectSessionAuthority: {
       verifyLease: vi.fn(async () => ({
         projectId,
-        immutableProjectUuid: "33333333-3333-4333-8333-333333333333",
-        projectGeneration: 1,
+        immutableProjectUuid: record.immutableProjectUuid,
+        projectGeneration: record.projectGeneration! + (stale ? 1 : 0),
         canonicalRootDigest: "root-digest",
       })),
     } as never,
@@ -256,12 +257,14 @@ describe("capabilityCore/rpcServer", () => {
       runTask: async () => ({ id: "t", status: "succeeded", assets: [] }),
       isProjectOpen: (id) => id === binding.projectId,
       projectSessionAuthority: {
-        verifyLease: vi.fn(async () => ({
+        verifyLease: vi.fn(async (_handle, { scope }) => {
+          if (scope === "export:read" || scope === "timeline:write") throw Object.assign(new Error("scope is insufficient"), {code: "project_scope_changed"})
+          return {
           projectId: binding.projectId,
           immutableProjectUuid: binding.immutableProjectUuid,
           projectGeneration: binding.projectGeneration,
           canonicalRootDigest: "root-digest",
-        })),
+        }}),
       } as never,
       proposalReceiptFor: (candidate) => candidate.projectId === binding.projectId ? resolvedReceiptService : undefined,
     });
@@ -324,6 +327,9 @@ describe("capabilityCore/rpcServer", () => {
     );
     expect(nonDocument).toMatchObject({ status: 200, body: { ok: true, result: { timeline: [] } } });
     expect(rendererOps).toContain("timeline.read");
+    const forbidden = await rpcRaw({method: "timeline.write", params: {leaseHandle: "verified-lease", operation: "undo"}, planConfirmed: true}, identity)
+    expect(forbidden).toMatchObject({status: 403, body: {error: {code: "project_scope_changed"}}})
+    expect(rendererOps).not.toContain("timeline.write")
 
     const assetRead = await rpc(
       "asset.read",
@@ -701,6 +707,19 @@ describe("capabilityCore/rpcServer", () => {
     expect(gen.body).toMatchObject({ ok: false, error: "未知方法: generate" });
     expect(lastRunTaskReq).toBeNull();
     expect(rendererOps).toEqual([]);
+  });
+
+  it("does not apply canvas writes across replacement of a project generation", async () => {
+    const created = await rpc("project.create", { name: "replacement" });
+    const projectId = (created.body.result as { id: string }).id;
+    const fixture = await leasedCanvasWriteFixture(projectId, "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG", true);
+    const before = readWorkspaceProject(projectId, getWorkspaceRepositoryDeps());
+    const result = await rpc("canvas.write", fixture.params({
+      operation: "create_canvas_nodes", summary: "Stale edit",
+      nodes: [{ clientId: "old", kind: "text", title: "old", prompt: "old" }],
+    }), token, fixture.connection);
+    expect(result.body).toMatchObject({ ok: false, error: { code: "project_binding_stale" } });
+    expect(readWorkspaceProject(projectId, getWorkspaceRepositoryDeps())).toEqual(before);
   });
 
   it("A 模式无渲染层（测试环境）：改打开中的项目 → 降级磁盘网关，照常落盘（不再硬 409）", async () => {

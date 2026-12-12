@@ -35,6 +35,7 @@ export const PROJECT_CONTENT_MUTATORS: readonly string[] = Object.freeze([
   'connectProjectNodes',
   'setProjectNodePrompt',
   'deleteProjectNodes',
+  'executeProjectAuthoring',
   'writeProjectDocument',
 ])
 
@@ -89,5 +90,5 @@ export const LOCAL_BEARER_ROUTE_REGISTER: Readonly<Record<string, string>> = Obj
  */
 export function assertLocalBearerProjectSessionRoute(method: string): void {
   if (!PROJECT_SESSION_ONLY_METHODS.has(method)) return
-  throw new RpcError('A verified project-session transport is required for this method', 403)
+  throw new RpcError('A verified project-session transport is required for this method', 403, { code: 'mcp_connection_unauthenticated' })
 }
