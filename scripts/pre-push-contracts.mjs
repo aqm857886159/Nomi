@@ -43,6 +43,10 @@ const blockContext = { stage: 'quick', gates: [] }
 
 /** 同时跑几个门岗：mjs-parse 自己就开 8 个子进程，再叠太多反而更慢。 */
 export const CONCURRENCY = Math.min(6, Math.max(3, os.availableParallelism() - 2))
+/** 多进程重门岗（test:related / test:node-scan-guards / test:scan-guards / typecheck）同时最多跑几个：避免 4 个一起起大量子进程把 CPU 打满、饿死 75s 的相关单测。 */
+export const MAX_HEAVY_CONCURRENCY = 2
+/** 按优先顺序排：test:related 排首位最先起，避免在 5 份 tsc + 批量 vitest 夹击下超时。 */
+export const HEAVY_GATES = Object.freeze([RELATED_TESTS_GATE.name, 'test:node-scan-guards', SCAN_GUARDS_GATE, 'typecheck'])
 /** 失败时回放每个门岗输出的最后几行——够定位，不灌屏。 */
 export const FAILURE_TAIL_LINES = 25
 
@@ -368,22 +372,48 @@ export function runNode(argv, env = {}, { timeoutMs = GATE_TIMEOUT_MS, name = ar
   })
 }
 
-/** 简单并发池：按顺序启动，最多 limit 个同时跑。 */
-async function pool(tasks, limit) {
+/** 统一把重门岗标重并按 HEAVY_GATES 顺序排在队首（test:related 首位），其余轻量门岗跟在后面填满并发余量。 */
+export function buildTaskQueue(namedTasks) {
+  const rank = new Map(HEAVY_GATES.map((name, index) => [name, index]))
+  const heavy = namedTasks.filter((entry) => rank.has(entry.name)).sort((a, b) => rank.get(a.name) - rank.get(b.name))
+  const light = namedTasks.filter((entry) => !rank.has(entry.name)).map((entry) => entry.run)
+  return [...heavy.map((entry) => Object.assign(entry.run, { heavy: true })), ...light]
+}
+
+/** 并发池：按序起动最多 limit 个任务，其中重门岗最多占 maxHeavy 个槽位，剩余槽位由轻量门岗补满。 */
+async function pool(tasks, limit, maxHeavy = MAX_HEAVY_CONCURRENCY) {
+  if (tasks.length === 0) return []
+  const maxTotal = Math.max(1, limit)
+  const capHeavy = Math.min(maxTotal, Math.max(1, maxHeavy))
   const results = new Array(tasks.length)
-  let next = 0
-  const worker = async () => {
-    while (next < tasks.length) {
-      const index = next++
-      results[index] = await tasks[index]()
+  const pending = tasks.map((task, index) => ({ index, task }))
+  let total = 0
+  let heavy = 0
+
+  return new Promise((resolve, reject) => {
+    let settled = false
+    const pump = () => {
+      if (settled) return
+      if (pending.length === 0 && total === 0) { settled = true; resolve(results); return }
+      while (total < maxTotal) {
+        const slot = pending.findIndex(({ task }) => !task?.heavy || heavy < capHeavy)
+        if (slot === -1) break
+        const [{ index, task }] = pending.splice(slot, 1)
+        const isHeavy = Boolean(task?.heavy)
+        total += 1
+        if (isHeavy) heavy += 1
+        Promise.resolve().then(() => task()).then(
+          (value) => { results[index] = value; total -= 1; if (isHeavy) heavy -= 1; pump() },
+          (error) => { if (!settled) { settled = true; reject(error) } },
+        )
+      }
     }
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker))
-  return results
+    pump()
+  })
 }
 
 /** 跑完所有任务，但整体最多 deadlineMs：到点就终止仍在跑的子进程并点名。返回 { results, timedOut, stillRunning }。 */
-export async function runWithDeadline(tasks, limit, deadlineMs) {
+export async function runWithDeadline(tasks, limit, deadlineMs, { maxHeavy = MAX_HEAVY_CONCURRENCY } = {}) {
   let timer
   // 期限一到先同步记下来：杀树 + 等树退干净 + 回收要几毫秒，这期间被杀子进程的 close 会让任务池先「跑完」。
   // 所以到期后 ① 池里还没开始的任务不再起（否则期限之后还在起新的门岗子进程）；② 池的结果让位给期限的结果，
@@ -396,8 +426,8 @@ export async function runWithDeadline(tasks, limit, deadlineMs) {
       terminateAndReclaim([...running.keys()]).then((outcome) => resolve({ results: [], timedOut: true, stillRunning, ...outcome }))
     }, deadlineMs)
   })
-  const guarded = tasks.map((task) => () => (expired ? Promise.resolve(null) : task()))
-  const finished = pool(guarded, limit).then((results) => (expired ? deadline : { results, timedOut: false, stillRunning: [] }))
+  const guarded = tasks.map((task) => Object.assign(() => (expired ? Promise.resolve(null) : task()), task?.heavy ? { heavy: true } : {}))
+  const finished = pool(guarded, limit, maxHeavy).then((results) => (expired ? deadline : { results, timedOut: false, stillRunning: [] }))
   const outcome = await Promise.race([finished, deadline])
   clearTimeout(timer)
   return outcome
@@ -509,22 +539,25 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
   const changed = files ?? []
   console.error(`[pre-push] 改动 ${files === null ? '（未知）' : `${files.length} 个文件`}，跑：${[...selected].join('、')}`)
 
-  const tasks = []
+  const entries = []
   for (const gate of PRE_PUSH_GATES) {
     if (!selected.has(gate.name)) continue
     const script = pkg.scripts?.[gate.name]
     if (!script) { console.error(`[pre-push] package.json 里没有 ${gate.name}——门岗清单与 package.json 漂了`); return 2 }
-    tasks.push(async () => {
-      const started = Date.now()
-      let last = { status: 0, output: '' }
-      for (const commandArgv of gateCommands(script, changed)) {
-        const gateEnv = gate.name === 'check:filesize' && files !== null
-          ? { NOMI_FILESIZE_PATHS: JSON.stringify(changed) }
-          : {}
-        last = await runNode(commandArgv, gateEnv, { name: gate.name })
-        if (last.status !== 0) break
-      }
-      return { name: gate.name, status: last.status, output: last.output, ms: Date.now() - started }
+    entries.push({
+      name: gate.name,
+      run: async () => {
+        const started = Date.now()
+        let last = { status: 0, output: '' }
+        for (const commandArgv of gateCommands(script, changed)) {
+          const gateEnv = gate.name === 'check:filesize' && files !== null
+            ? { NOMI_FILESIZE_PATHS: JSON.stringify(changed) }
+            : {}
+          last = await runNode(commandArgv, gateEnv, { name: gate.name })
+          if (last.status !== 0) break
+        }
+        return { name: gate.name, status: last.status, output: last.output, ms: Date.now() - started }
+      },
     })
   }
   for (const scan of SCAN_TESTS) {
@@ -532,21 +565,19 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
     // 批量门岗（scan.argvFor）：按这次改动挑出要跑的守卫测试；files === null（算不出改动）= 全跑
     const argv = scan.argvFor ? scan.argvFor(files) : scan.argv
     const batch = scan.argvFor ? argv.length - 2 : 0
-    const task = async () => {
+    const run = async () => {
       const result = await runScanTest(scan, files, { argv })
       if (batch === 0) return result
       if (result.status === 0) return { ...result, note: `${batch} 个扫描型守卫测试一个进程批量跑` }
       return { ...result, output: [result.output, failedGuardSummary(result.output, argv.slice(2))].join('\n') }
     }
-    if (scan.name === 'typecheck' || scan.argvFor) tasks.unshift(task)
-    else tasks.push(task)
+    entries.push({ name: scan.name, run })
   }
   if (selected.has(RELATED_TESTS_GATE.name)) {
-    // 相关单测：最慢的一路之一，排在队列前面
-    tasks.unshift(() => runRelatedGate(files, selected))
+    entries.push({ name: RELATED_TESTS_GATE.name, run: () => runRelatedGate(files, selected) })
   }
   if (selected.has(LINT_GATE.name)) {
-    tasks.push(async () => ({ name: LINT_GATE.name, ...(await runNode([path.join(repoRoot, LINT_GATE.script)], {}, { name: LINT_GATE.name })) }))
+    entries.push({ name: LINT_GATE.name, run: async () => ({ name: LINT_GATE.name, ...(await runNode([path.join(repoRoot, LINT_GATE.script)], {}, { name: LINT_GATE.name })) }) })
   }
   // 正文类：正文一次取好（本机优先 gh pr view，没有 PR 就读 .tmp-pr-body.md 草稿），两道门岗用同一份
   const bodyGates = BODY_GATES.filter((name) => selected.has(name))
@@ -562,20 +593,21 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
       console.error(`[pre-push] 正文类门岗跳过正文，仍查机器产出重量：${pr.reason}；CI 侧仍会查完整正文`)
       for (const name of bodyGates) {
         const script = 'scripts/check-pr-judgement.mjs'
-        tasks.push(async () => ({ name, ...(await runNode([path.join(repoRoot, script)], { NOMI_PR_JUDGEMENT_STAGE: 'push' }, { name })) }))
+        entries.push({ name, run: async () => ({ name, ...(await runNode([path.join(repoRoot, script)], { NOMI_PR_JUDGEMENT_STAGE: 'push' }, { name })) }) })
       }
     } else {
       console.error(`[pre-push] PR 正文取自 ${pr.source}`)
       for (const name of bodyGates) {
         const script = 'scripts/check-pr-judgement.mjs'
         // 推送这一步：独立验收的报告链接还不可能有，pr-judgement 只提醒；合并档由 GitHub 上的「PR Body」检查判（.github/workflows/pr-body.yml），见 resolveJudgementStage。
-        tasks.push(async () => ({ name, ...(await runNode([path.join(repoRoot, script), '--pr'], { NOMI_PR_BODY: pr.body, NOMI_PR_JUDGEMENT_STAGE: 'push' }, { name })) }))
+        entries.push({ name, run: async () => ({ name, ...(await runNode([path.join(repoRoot, script), '--pr'], { NOMI_PR_BODY: pr.body, NOMI_PR_JUDGEMENT_STAGE: 'push' }, { name })) }) })
       }
     }
   }
 
+  const tasks = buildTaskQueue(entries)
   const started = Date.now()
-  const outcome = await runWithDeadline(tasks, CONCURRENCY, hookTimeoutMs)
+  const outcome = await runWithDeadline(tasks, CONCURRENCY, hookTimeoutMs, { maxHeavy: MAX_HEAVY_CONCURRENCY })
   if (outcome.timedOut) {
     console.error(`[pre-push] BLOCKED：整个钩子超过 ${hookTimeoutMs / 1000} 秒仍未结束，已终止。仍在跑：${outcome.stillRunning.join('、') || '（无）'}${reclaimNote(outcome)}`)
     blockContext.gates = ['pre-push:timeout', ...outcome.stillRunning.map((entry) => entry.replace(/（\d+s）$/, ''))]
