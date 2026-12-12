@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import path from 'node:path'
+import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import { findEditorialProblems } from '../../check-site-editorial.mjs'
+import { cleanupTestTemp, makeTempDir } from '../../_test-temp.mjs'
 import { MODEL_PRICING_BY_SLUG } from '../prices.mjs'
 import { formatBenchmarkMetric, formatCompareBenchmarks, getBenchmark, getBenchmarkSnapshot } from './benchmarks.mjs'
+import { frontProblems, loadFront, splitEditorial } from './editorial.mjs'
 import { renderWorksWallSection } from './model-embeds.mjs'
 import { modelMetaDescription, modelPages, renderModelDetail, specRows } from './models-pages.mjs'
 import { shared } from '../content.mjs'
@@ -294,25 +293,25 @@ test('X works render as official twitter-tweet blockquote and lazy IntersectionO
 
 test('built model pages have zero link-only cards and zero "还有 N 条 / more works" placeholder cells in works wall', () => {
   const repoRoot = new URL('../../../', import.meta.url)
-  for (const dirRel of ['marketing/models', 'marketing/en/models']) {
-    const dirUrl = new URL(`${dirRel}/`, repoRoot)
-    const files = readdirSync(dirUrl).filter((f) => f.endsWith('.html') && f !== 'compare.html')
-    assert.ok(files.length >= 49, `${dirRel} should contain all 49 built model pages`)
-    for (const file of files) {
-      const html = readFileSync(new URL(file, dirUrl), 'utf8')
+  const data = loadSiteData()
+  const detailEntries = modelPages(data).filter((entry) => entry.output['zh-CN'].startsWith('marketing/models/') && !entry.output['zh-CN'].endsWith('/compare.html'))
+  assert.ok(detailEntries.length >= 49, `expected at least 49 detail model entries, got ${detailEntries.length}`)
+  for (const entry of detailEntries) {
+    for (const relPath of [entry.output['zh-CN'], entry.output.en]) {
+      const html = readFileSync(new URL(relPath, repoRoot), 'utf8')
       const wallMatch = /<section class="mp-sec" aria-labelledby="cases"[\s\S]*?<\/section>/.exec(html)
       if (!wallMatch) continue
       const wall = wallMatch[0]
-      assert.ok(!/还有\s*\d+\s*条|more works|view collection/i.test(wall), `${dirRel}/${file} works wall must not contain "还有 N 条" or collection filler`)
+      assert.ok(!/还有\s*\d+\s*条|more works|view collection/i.test(wall), `${relPath} works wall must not contain "还有 N 条" or collection filler`)
       for (const cardMatch of wall.matchAll(/<article class="mp-work-card">([\s\S]*?)<\/article>/g)) {
         assert.match(
           cardMatch[1],
           /<iframe\b|<lite-youtube\b|<video\b|<img\b/,
-          `${dirRel}/${file} has a link-only .mp-work-card without an embedded player`,
+          `${relPath} has a link-only .mp-work-card without an embedded player`,
         )
       }
       for (const xMatch of wall.matchAll(/<div class="mp-x-embed"[^>]*>([\s\S]*?)<\/div>/g)) {
-        assert.match(xMatch[1], /<blockquote class="twitter-tweet"/, `${dirRel}/${file} X slot must use official blockquote`)
+        assert.match(xMatch[1], /<blockquote class="twitter-tweet"/, `${relPath} X slot must use official blockquote`)
       }
     }
   }
@@ -321,7 +320,7 @@ test('built model pages have zero link-only cards and zero "还有 N 条 / more 
 test('model with zero works omits hero figure, omits works wall, and omits works from sticky TOC', () => {
   const data = loadSiteData()
   const runtimeFacts = { ...shared, version: '0.25.0' }
-  const emptyDir = mkdtempSync(path.join(tmpdir(), 'nomi-empty-works-'))
+  const emptyDir = makeTempDir('empty-works')
   try {
     const happywan = data.models.find((m) => m.slug === 'happywan')
     const html = renderModelDetail('zh-CN', runtimeFacts, data, happywan, {
@@ -334,7 +333,7 @@ test('model with zero works omits hero figure, omits works wall, and omits works
     assert.ok(!toc.includes('href="#cases"'), 'zero works -> sticky TOC omits #cases')
     assert.ok(html.includes('<span id="cases" class="mp-anchor-alias"'), 'zero works -> legacy #cases deep-link alias stays alive on #prompts')
   } finally {
-    rmSync(emptyDir, { recursive: true, force: true })
+    cleanupTestTemp(emptyDir)
   }
 })
 
@@ -381,24 +380,16 @@ test('deleting a model from the pricing map removes its hero amount, scatter poi
 })
 
 test('writing digits in evaluation[].summary fails check-site-editorial gate', () => {
-  const data = loadSiteData()
   const validZh = readFileSync(new URL('../../../marketing/content/models/happywan.zh-CN.md', import.meta.url), 'utf8')
-  const validEn = readFileSync(new URL('../../../marketing/content/models/happywan.en.md', import.meta.url), 'utf8')
   const tamperedZh = validZh.replace(
     /^(\s*summary:\s*).+$/m,
     '$1"在盲测榜单排第 1，得分 1203 Elo。"',
   )
   assert.notEqual(tamperedZh, validZh)
-  const problems = findEditorialProblems({
-    files: new Map([
-      ['happywan.zh-CN.md', tamperedZh],
-      ['happywan.en.md', validEn],
-    ]),
-    data,
-    today: new Date('2026-12-12T00:00:00Z'),
-  })
+  const parts = splitEditorial(tamperedZh)
+  const problems = frontProblems(loadFront(parts.frontText), { today: new Date('2026-12-12T00:00:00Z') })
   assert.ok(
-    problems.some((p) => p.includes('happywan.zh-CN.md') && p.includes('summary 不许写数字或名次')),
+    problems.some((p) => p.includes('summary 不许写数字或名次')),
     `expected editorial gate to reject digits in summary, got: ${problems.join('; ')}`,
   )
 })

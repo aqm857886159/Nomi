@@ -3,7 +3,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { rootFromArgs } from './marketing/html-scan.mjs'
 import { catalogEligibleModels } from './marketing/library/data.mjs'
 import {
   ALLOWED_REPO_MEDIA_LICENSES,
@@ -13,6 +12,12 @@ import {
   isExcludedWorkUrl,
   validateRepoMedia,
 } from './marketing/library/works.mjs'
+
+const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+function resolveRootArg(argv = process.argv.slice(2)) {
+  const idx = argv.indexOf('--root')
+  return idx >= 0 && argv[idx + 1] ? path.resolve(argv[idx + 1]) : DEFAULT_ROOT
+}
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const MEDIA_EXT_RE = /\.(?:mp4|gif|webm|mov|m4v|jpg|jpeg|png|webp|avif)(?:[?#"'\s]|$)/i
@@ -215,7 +220,7 @@ export function validateWorksDirectory({ worksDir, eligibleSlugs }) {
   return { errors, fileCount: files.length, workCount }
 }
 
-export function main({ root = rootFromArgs(), log = console.log, error = console.error } = {}) {
+export function main({ root = resolveRootArg(), log = console.log, error = console.error } = {}) {
   const worksDir = path.join(root, 'marketing/content/works')
   const eligibleSlugs = loadEligibleSlugs(root)
   const { errors, fileCount, workCount } = validateWorksDirectory({ worksDir, eligibleSlugs })

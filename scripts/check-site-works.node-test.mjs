@@ -1,19 +1,19 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
+import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 import { validateWorksDirectory } from './check-site-works.mjs'
 
 function withTempWorks(docs, fn) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-site-works-'))
+  const dir = makeTempDir('site-works')
   try {
     for (const [name, content] of Object.entries(docs)) {
       fs.writeFileSync(path.join(dir, name), JSON.stringify(content, null, 2), 'utf8')
     }
     return fn(dir)
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true })
+    cleanupTestTemp(dir)
   }
 }
 
