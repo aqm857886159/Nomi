@@ -1,0 +1,126 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-12-docs-only-focused-test-reach",
+  "problem_type": "focused test selector skips tests that read changed non-source files",
+  "symptom": "After PR #1833 (README refresh) merged, main Unit (2) failed on electron/capabilityCore/nomiMcpProductionRuns.test.ts because README.md removed '24 MCP tools', yet PR #1833 passed focused CI with 0 tests selected for README.md.",
+  "direct_cause": "scripts/test-focused.mjs#selectFocusedTargets only selected direct test files and sibling/vitest-related tests for JS/TS source files, returning empty targets for non-source files such as README.md and docs/**; meanwhile electron/capabilityCore/nomiMcpProductionRuns.test.ts unconditionally required README.md to print '<N> MCP tools' instead of only validating tool counts and nomi_* names when README mentions them.",
+  "class_root": "The focused test selector assumed only JS/TS module import graphs link changed files to unit/node tests, leaving documentation, READMEs, and JSON/config contract inputs outside focused test reach so docs-only or mixed-doc PRs silently skipped every test that reads them.",
+  "affected_population": [
+    "Contributors and CI PR lanes modifying README, docs/**, or JSON/config files guarded by unit or node:test assertions under focused validation."
+  ],
+  "scope_paths": [
+    "scripts/test-focused.mjs",
+    "scripts/validation-policy.mjs"
+  ],
+  "entry_points": [
+    "scripts/test-focused.mjs runFocusedValidation (invoked by pnpm run test:system:focused and CI focused unit lane)"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Focused test selection and repository documentation-to-test contracts are local Nomi CI infrastructure invariants; no third-party specification governs them.",
+  "invariants": [
+    "Every changed non-source file (docs, README, JSON, config) triggers all tracked runnable Vitest and node:test suites that literally reference its repository-relative path.",
+    "Changed non-source files referenced by no test continue to select 0 test targets (no false-positive full-suite fallback).",
+    "README.md MCP doc alignment validates every mentioned nomi_* tool name against the live catalog and validates any explicit '<N> MCP tools' count when present without forcing README.md to state a count; docs/guide/capability-core-cli-mcp.md retains full count and per-tool assertions."
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/test-focused.mjs",
+    "tests": [
+      "scripts/test-focused.node-test.mjs",
+      "electron/capabilityCore/nomiMcpProductionRuns.test.ts"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2027-01-11",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "scripts/test-focused.mjs",
+      "symbol": "runFocusedValidation"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/test-focused.mjs",
+      "symbol": "selectFocusedTargets"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/test-focused.node-test.mjs",
+      "symbol": "selectFocusedTargets"
+    }
+  ],
+  "door_reduction": {
+    "before": 3,
+    "after": 3,
+    "why_not": "runFocusedValidation is the single runtime caller of selectFocusedTargets (used by pnpm run test:system:focused and CI focused unit lane); scripts/test-focused.node-test.mjs directly tests selectFocusedTargets."
+  },
+  "generality_proof": "selectFocusedTargets scans every git-tracked runnable Vitest and node:test file via git ls-files for quoted literal repo-relative path references to any changed non-source file, regardless of directory or extension, covering README, docs/**, JSON registries, and workflow/hook fixtures through the single focused selection boundary.",
+  "shared_boundaries": [
+    {
+      "path": "scripts/test-focused.mjs",
+      "symbol": "selectFocusedTargets",
+      "responsibility": "Single focused test selection boundary mapping changed source, test, and non-source files to runnable Vitest and node:test targets."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/test-focused.mjs",
+      "entry_point": "runFocusedValidation",
+      "disposition": "enforced",
+      "evidence": "Sole production caller of selectFocusedTargets, invoked by pnpm run test:system:focused and the CI focused unit job; automatically runs all non-source-referencing Vitest and node:test suites."
+    },
+    {
+      "path": "scripts/validation-policy.mjs",
+      "entry_point": "classifyValidationPolicy",
+      "disposition": "not-affected",
+      "evidence": "docs_only policy already sets unit: 'focused' rather than skipping unit tests; only its misleading comment claiming README* is never read needed correction to match reality."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any PR editing a documentation, README, JSON registry, or config file read by a unit/node test rides the same focused selection lane and would silently skip the guarding test without literal path-reference selection.",
+    "same_class_scan": [
+      "Replayed classifyValidationPolicy and selectFocusedTargets on PR #1833 merge commit 0ed3ec15b: unit='focused' and README.md produced 0 test targets.",
+      "Audited all 2,840 git-tracked test files for literal, multi-segment path.join/path.resolve, and dynamic doc/non-source file reads.",
+      "Checked all callers via git grep -n selectFocusedTargets and git grep -n test-focused across scripts/, .github/, package.json, and tests/.",
+      "Ran node scripts/door-map.mjs selectFocusedTargets (0 doors under src/ and electron/)."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "post-hoc-gate",
+    "why_not_impossible_by_construction": "Static JS/TS module import graphs cannot represent fs.readFileSync dependencies on Markdown/JSON/config files without an invasive runtime file-access tracer across all 2,840 tests; extending the shared focused test selector to scan git-tracked tests for literal repo-relative paths closes the CI reach gap while keeping unreferenced doc edits at zero cost.",
+    "enforcement_path": "scripts/test-focused.mjs",
+    "invariant": "Any changed non-source file whose repository-relative path appears as a quoted literal (with optional leading ./ or ../) in a tracked runnable Vitest or node:test file causes that test file to be selected in selectFocusedTargets.",
+    "failure_mode": "Selected Vitest or node:test suites execute in the focused lane and fail CI before merge when the modified document violates a test assertion.",
+    "exception_policy": "none",
+    "strategy": "Extend selectFocusedTargets in scripts/test-focused.mjs to query git ls-files for tracked test files and include runnable Vitest/node:test suites referencing any changed non-source path literally; simultaneously convert static multi-segment path.join doc paths found in our repository audit to literal repo-relative paths.",
+    "artifacts": [
+      "scripts/test-focused.mjs"
+    ]
+  },
+  "regression_tests": [
+    "scripts/test-focused.node-test.mjs",
+    "electron/capabilityCore/nomiMcpProductionRuns.test.ts"
+  ],
+  "class_regression_tests": [
+    "scripts/test-focused.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/capabilityCore/nomiMcpProductionRuns.test.ts"
+    ],
+    "rationale": "Removed the unconditional 'N MCP tools' presence assertion on README.md in electron/capabilityCore/nomiMcpProductionRuns.test.ts and replaced it with conditional count validation plus live nomi_* tool name checks matching docs/integrate-with-your-agent.md."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Uses built-in Node fs/child_process and git ls-files without adding or upgrading dependencies.",
+    "exit_criteria": []
+  },
+  "migration": "No product or user data migration required; existing focused validation callers transparently gain non-source test selection.",
+  "residual_risks": [
+    "Tests that compute doc paths dynamically via template literals, directory listings (readdirSync), or imported path constants from another module (e.g. releaseNotesDigest.test.ts, check-board-parity.node-test.mjs, check-guide-mcp-hosts.node-test.mjs, verify-features.node-test.mjs feature loop, scorecard.node-test.mjs, home-features-quickstart-resources.node-test.mjs) are not matched by literal path scanning and remain covered by full Unit CI on main or gates:contracts.",
+    "scripts/self-check-hook.node-test.mjs constructs scripts/claude-hooks/self-check.sh via multi-segment path.join and was not edited in this PR because it belongs to PR #1864's file set."
+  ]
+}

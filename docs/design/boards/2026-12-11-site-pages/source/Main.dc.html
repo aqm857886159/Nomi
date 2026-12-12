@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>AI 视频成本计算器</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;family=Noto+Serif+SC:wght@700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0b0b0c}
+a{color:#f2efe8}a:hover{color:#7db4ff}
+button{font:inherit}
+button:focus-visible,a:focus-visible{outline:2px solid #7db4ff;outline-offset:3px}
+</style>
+</helmet>
+<div style="min-height: 100%; background: #0b0b0c; color: #f2efe8; font-family: Inter, 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif; font-size: 16px; line-height: 1.7">
+  <header style="max-width: 1280px; margin: 0 auto; padding: 24px 32px; display: flex; align-items: center; gap: 24px; flex-wrap: wrap">
+    <a href="#" style="font-family: 'Noto Serif SC', serif; font-weight: 700; font-size: 22px; text-decoration: none">Nomi</a>
+    <nav aria-label="主导航" style="display: flex; gap: 24px; margin-left: auto; font-size: 15px; flex-wrap: wrap">
+      <a href="#" style="color: #b9b4aa; text-decoration: none">功能</a>
+      <a href="#" style="color: #b9b4aa; text-decoration: none">模型</a>
+      <a href="#" style="color: #b9b4aa; text-decoration: none">提示词</a>
+      <a href="#" style="color: #b9b4aa; text-decoration: none">技能</a>
+      <a href="#" style="color: #b9b4aa; text-decoration: none">价格</a>
+      <a href="#" style="color: #b9b4aa; text-decoration: none">上手</a>
+      <a href="#" style="color: #b9b4aa; text-decoration: none">GitHub</a>
+    </nav>
+    <a href="#" style="font-size: 14px; color: #8e897f; text-decoration: none">EN</a>
+    <div style="display: flex; gap: 10px">
+      <a href="#" style="border: 1px solid #3a3833; color: #f2efe8; font-weight: 500; font-size: 15px; padding: 9px 17px; border-radius: 999px; text-decoration: none">在线试玩</a>
+      <a href="#" style="background: #f2efe8; color: #0b0b0c; font-weight: 600; font-size: 15px; padding: 10px 18px; border-radius: 999px; text-decoration: none">免费下载</a>
+    </div>
+  </header>
+
+  <main style="max-width: 1280px; margin: 0 auto; padding: 24px 32px 96px">
+    <p style="margin: 0; font-family: 'JetBrains Mono', monospace; font-size: 13px; letter-spacing: 0.14em; color: #8e897f">首页 / 工具 / AI 视频成本计算器</p>
+    <h1 style="margin: 14px 0 0; font-family: 'Noto Serif SC', serif; font-weight: 700; font-size: 60px; line-height: 1.15; letter-spacing: -0.01em; text-wrap: balance">AI 视频成本计算器</h1>
+    <p style="margin: 18px 0 0; max-width: 40em; font-size: 19px; color: #b9b4aa">选片型和模型，按 APIMart 公开价估一整条片要花多少。到了 Nomi 里，每一镜点生成之前也会显示这个数。</p>
+
+    <section aria-label="计算器" style="margin-top: 48px; display: flex; flex-direction: column; gap: 28px">
+      <div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+        <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 24px; background: #141416; border: 1px solid #24231f; border-radius: 16px; padding: 28px">
+          <fieldset style="border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px">
+            <legend style="padding: 0; margin-bottom: 10px; font-size: 14px; color: #8e897f">片型</legend>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px">
+              <sc-for list="{{presets}}" as="p" hint-placeholder-count="4">
+                <button type="button" onClick="{{p.pick}}" aria-pressed="{{p.pressed}}" style="{{p.style}}">{{p.label}}</button>
+              </sc-for>
+            </div>
+          </fieldset>
+
+          <div style="display: flex; flex-wrap: wrap; gap: 24px">
+            <div style="display: flex; flex-direction: column; gap: 10px">
+              <span id="shots-label" style="font-size: 14px; color: #8e897f">镜头数</span>
+              <div role="group" aria-labelledby="shots-label" style="display: flex; align-items: center; gap: 4px; border: 1px solid #3a3833; border-radius: 999px; padding: 4px">
+                <button type="button" onClick="{{minusShot}}" aria-label="少一镜" style="width: 40px; height: 40px; border-radius: 999px; border: 0; background: transparent; color: #f2efe8; cursor: pointer; font-size: 20px">−</button>
+                <span style="min-width: 48px; text-align: center; font-family: 'JetBrains Mono', monospace; font-size: 18px">{{shots}}</span>
+                <button type="button" onClick="{{plusShot}}" aria-label="多一镜" style="width: 40px; height: 40px; border-radius: 999px; border: 0; background: transparent; color: #f2efe8; cursor: pointer; font-size: 20px">+</button>
+              </div>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 10px">
+              <span style="font-size: 14px; color: #8e897f">每镜时长</span>
+              <div style="display: flex; gap: 8px">
+                <sc-for list="{{secOptions}}" as="o" hint-placeholder-count="2">
+                  <button type="button" onClick="{{o.pick}}" aria-pressed="{{o.pressed}}" style="{{o.style}}">{{o.label}}</button>
+                </sc-for>
+              </div>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 10px">
+              <span style="font-size: 14px; color: #8e897f">每镜平均生成几次才满意</span>
+              <div style="display: flex; gap: 8px">
+                <sc-for list="{{takeOptions}}" as="o" hint-placeholder-count="3">
+                  <button type="button" onClick="{{o.pick}}" aria-pressed="{{o.pressed}}" style="{{o.style}}">{{o.label}}</button>
+                </sc-for>
+              </div>
+            </div>
+          </div>
+
+          <fieldset style="border: 0; margin: 0; padding: 0">
+            <legend style="padding: 0; margin-bottom: 10px; font-size: 14px; color: #8e897f">视频模型</legend>
+            <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+              <sc-for list="{{videos}}" as="v" hint-placeholder-count="6">
+                <button type="button" onClick="{{v.pick}}" aria-pressed="{{v.pressed}}" style="{{v.style}}">
+                  <span style="font-size: 15px">{{v.label}}</span>
+                  <span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #b9b4aa">{{v.price}}</span>
+                </button>
+              </sc-for>
+            </div>
+          </fieldset>
+
+          <fieldset style="border: 0; margin: 0; padding: 0">
+            <legend style="padding: 0; margin-bottom: 10px; font-size: 14px; color: #8e897f">关键帧（每镜先出一张图再转视频）</legend>
+            <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+              <sc-for list="{{images}}" as="v" hint-placeholder-count="4">
+                <button type="button" onClick="{{v.pick}}" aria-pressed="{{v.pressed}}" style="{{v.style}}">
+                  <span style="font-size: 15px">{{v.label}}</span>
+                  <span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; color: #b9b4aa">{{v.price}}</span>
+                </button>
+              </sc-for>
+            </div>
+          </fieldset>
+
+          <label style="display: flex; align-items: center; gap: 12px; font-size: 15px; color: #b9b4aa; cursor: pointer">
+            <input type="checkbox" checked="{{music}}" onChange="{{toggleMusic}}" style="width: 18px; height: 18px; accent-color: #7db4ff">
+            配乐：Suno V6 生成 3 首挑一首（<span style="font-family: 'JetBrains Mono', monospace">$0.05</span> / 首）
+          </label>
+        </div>
+
+        <div aria-live="polite" style="flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 18px; background: #141416; border: 1px solid #3a3833; border-radius: 16px; padding: 28px">
+          <p style="margin: 0; font-size: 14px; color: #8e897f">这条片预估要花</p>
+          <p style="margin: 0; font-family: 'JetBrains Mono', monospace; font-size: 56px; line-height: 1; color: #f2efe8">${{total}}</p>
+          <p style="margin: 0; font-size: 15px; color: #b9b4aa">成片 {{length}} · 每秒约 <span style="font-family: 'JetBrains Mono', monospace">${{perSecond}}</span></p>
+          <div style="border-top: 1px solid #24231f; padding-top: 16px; display: flex; flex-direction: column; gap: 10px">
+            <sc-for list="{{lines}}" as="l" hint-placeholder-count="3">
+              <div style="display: flex; justify-content: space-between; gap: 16px; font-size: 14px">
+                <span style="color: #b9b4aa; min-width: 0">{{l.what}}</span>
+                <span style="font-family: 'JetBrains Mono', monospace; color: #f2efe8; white-space: nowrap">${{l.cost}}</span>
+              </div>
+            </sc-for>
+          </div>
+          <p style="margin: 0; padding: 12px 14px; border-radius: 10px; background: rgba(125,180,255,0.12); color: #f2efe8; font-size: 14px">先开样片模式出低清样，满意再出高清，重抽的那几次就不用按高清付。</p>
+          <p style="margin: 0; font-size: 13px; color: #8e897f">按 APIMart 公开价（2026-12-07）预估，实际扣费以服务商后台为准。</p>
+          <div style="display: flex; flex-wrap: wrap; gap: 12px">
+            <a href="#" style="background: #f2efe8; color: #0b0b0c; font-weight: 600; font-size: 15px; padding: 12px 22px; border-radius: 999px; text-decoration: none">免费下载 Nomi</a>
+            <a href="#prices" style="border: 1px solid #3a3833; font-weight: 500; font-size: 15px; padding: 12px 22px; border-radius: 999px; text-decoration: none">看单价与出处</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="prices" aria-labelledby="how-title" style="margin-top: 88px; border-top: 1px solid #24231f; padding-top: 40px; display: flex; flex-wrap: wrap; gap: 48px">
+      <div style="flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+        <h2 id="how-title" style="margin: 0; font-family: 'Noto Serif SC', serif; font-weight: 700; font-size: 32px; line-height: 1.25">怎么算的</h2>
+        <ul style="margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 16px; color: #b9b4aa">
+          <li><span style="color: #f2efe8">视频</span> = 镜头数 × 每镜秒数 × 平均生成几次 × 每秒单价</li>
+          <li><span style="color: #f2efe8">关键帧</span> = 镜头数 × 平均生成几次 × 每张单价</li>
+          <li><span style="color: #f2efe8">配乐</span> = 首数 × 每首单价</li>
+        </ul>
+        <p style="margin: 0; font-size: 15px; color: #8e897f">一镜往往要抽两三次才满意，所以「平均生成几次」默认按 2 次算。</p>
+      </div>
+      <div style="flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+        <h2 style="margin: 0; font-family: 'Noto Serif SC', serif; font-weight: 700; font-size: 32px; line-height: 1.25">单价从哪来</h2>
+        <p style="margin: 0; font-size: 16px; color: #b9b4aa">只用核对过的 APIMart 公开价（2026-12-07），出处都在价格页。没公开单价的模型不进计算器，也不编数。</p>
+        <a href="#" style="text-decoration: none; font-size: 15px">看价格页与出处 →</a>
+      </div>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1640}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { preset: 'p60', shots: 12, secs: 5, takes: 2, video: 'k720', image: 'nbp2k', music: true };
+  }
+  renderVals() {
+    const s = this.state;
+    const PRESETS = [
+      { id: 'p15', label: '15 秒广告', shots: 3, secs: 5 },
+      { id: 'p60', label: '60 秒产品片', shots: 12, secs: 5 },
+      { id: 'p180', label: '3 分钟漫剧一集', shots: 36, secs: 5 },
+      { id: 'custom', label: '自定义', shots: null, secs: null }
+    ];
+    const VIDEOS = [
+      { id: 'k720', label: '可灵 3.0 · 720p 无声', unit: 0.0672 },
+      { id: 'k1080', label: '可灵 3.0 · 1080p 无声', unit: 0.0896 },
+      { id: 'k720a', label: '可灵 3.0 · 720p 带声', unit: 0.1008 },
+      { id: 's20', label: 'Seedance 2.0 · 720p', unit: 0.142 },
+      { id: 's25', label: 'Seedance 2.5 · 720p', unit: 0.216 },
+      { id: 'veo', label: 'Veo 3.1 Fast · 720p 无声', unit: 0.064 }
+    ];
+    const IMAGES = [
+      { id: 'nbp2k', label: 'Nano Banana Pro · 1K / 2K', unit: 0.1072 },
+      { id: 'nbp4k', label: 'Nano Banana Pro · 4K', unit: 0.192 },
+      { id: 'sd5', label: 'Seedream 5.0 lite', unit: 0.028 },
+      { id: 'none', label: '不出关键帧（文生视频）', unit: 0 }
+    ];
+    const chip = (on) => 'padding: 10px 16px; min-height: 44px; border-radius: 999px; cursor: pointer; font-size: 15px; border: 1px solid ' + (on ? '#7db4ff' : '#3a3833') + '; background: ' + (on ? 'rgba(125,180,255,0.12)' : 'transparent') + '; color: ' + (on ? '#f2efe8' : '#b9b4aa');
+    const row = (on) => 'display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; padding: 12px 14px; min-height: 48px; border-radius: 10px; cursor: pointer; border: 1px solid ' + (on ? '#7db4ff' : '#24231f') + '; background: ' + (on ? 'rgba(125,180,255,0.12)' : '#0b0b0c') + '; color: #f2efe8';
+    const video = VIDEOS.find(v => v.id === s.video);
+    const image = IMAGES.find(v => v.id === s.image);
+    const videoCost = s.shots * s.secs * s.takes * video.unit;
+    const imageCost = s.shots * s.takes * image.unit;
+    const musicCost = s.music ? 3 * 0.05 : 0;
+    const total = videoCost + imageCost + musicCost;
+    const seconds = s.shots * s.secs;
+    const length = seconds >= 60 ? (Math.floor(seconds / 60) + ' 分' + (seconds % 60 ? ' ' + (seconds % 60) + ' 秒' : '')) : seconds + ' 秒';
+    const lines = [
+      { what: '视频 ' + s.shots + ' 镜 × ' + s.secs + ' 秒 × ' + s.takes + ' 次', cost: videoCost.toFixed(2) }
+    ];
+    if (image.unit > 0) lines.push({ what: '关键帧 ' + s.shots + ' 张 × ' + s.takes + ' 次', cost: imageCost.toFixed(2) });
+    if (s.music) lines.push({ what: '配乐 3 首', cost: musicCost.toFixed(2) });
+    return {
+      presets: PRESETS.map(p => ({ label: p.label, pressed: s.preset === p.id ? 'true' : 'false', style: chip(s.preset === p.id), pick: () => this.setState(p.shots ? { preset: p.id, shots: p.shots, secs: p.secs } : { preset: p.id }) })),
+      secOptions: [5, 10].map(n => ({ label: n + ' 秒', pressed: s.secs === n ? 'true' : 'false', style: chip(s.secs === n), pick: () => this.setState({ secs: n, preset: 'custom' }) })),
+      takeOptions: [1, 2, 3].map(n => ({ label: n + ' 次', pressed: s.takes === n ? 'true' : 'false', style: chip(s.takes === n), pick: () => this.setState({ takes: n }) })),
+      videos: VIDEOS.map(v => ({ label: v.label, price: '$' + v.unit + ' / 秒', pressed: s.video === v.id ? 'true' : 'false', style: row(s.video === v.id), pick: () => this.setState({ video: v.id }) })),
+      images: IMAGES.map(v => ({ label: v.label, price: v.unit ? '$' + v.unit + ' / 张' : '—', pressed: s.image === v.id ? 'true' : 'false', style: row(s.image === v.id), pick: () => this.setState({ image: v.id }) })),
+      shots: s.shots,
+      minusShot: () => this.setState({ shots: Math.max(1, s.shots - 1), preset: 'custom' }),
+      plusShot: () => this.setState({ shots: Math.min(120, s.shots + 1), preset: 'custom' }),
+      music: s.music,
+      toggleMusic: () => this.setState({ music: !s.music }),
+      total: total.toFixed(2),
+      perSecond: (total / seconds).toFixed(2),
+      length: length,
+      lines: lines
+    };
+  }
+}
+</script>
+</body>
+</html>

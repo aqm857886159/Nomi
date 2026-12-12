@@ -255,7 +255,10 @@ async function auditStandardCase(browser, testCase) {
       await page.locator('.film-video').evaluate((video) => video.pause())
     }
 
-    await page.locator('#nav-links a[href="#community"]').click()
+    const pricingNavLink = page.locator('#nav-links a[href="/pricing"]')
+    assert((await pricingNavLink.count()) === 1, 'pricing link lives in the desktop top bar')
+    assert((await page.locator('#nav-links a[href="#community"]').count()) === 0, 'community link moved out of the top bar')
+    await page.locator('.footer a[href="#community"]').click()
     // 平滑滚动：等二维码真的进了视口，而不是睡一段固定时间。
     await page.waitForFunction(() => {
       const rect = document.querySelector('#community-qr')?.getBoundingClientRect()
@@ -265,7 +268,7 @@ async function auditStandardCase(browser, testCase) {
       const rect = element.getBoundingClientRect()
       return rect.top < innerHeight && rect.bottom > 0
     })
-    assert(qrInView && new URL(page.url()).hash === '#community', 'community nav link scrolls to the visible group QR')
+    assert(qrInView && new URL(page.url()).hash === '#community', 'footer community link scrolls to the visible group QR')
     await page.screenshot({ path: path.join(shotsDir, 'home-zh-desktop-community.png') })
   }
 
@@ -276,8 +279,9 @@ async function auditStandardCase(browser, testCase) {
       (await menu.getAttribute('aria-expanded')) === 'true' && (await page.locator('#nav-links').isVisible()),
       'mobile menu opens',
     )
-    await page.getByRole('link', { name: '社区', exact: true }).first().click()
-    assert((await menu.getAttribute('aria-expanded')) === 'false', 'mobile menu closes after navigation')
+    assert((await page.locator('#nav-links a[href="/pricing"]').isVisible()), 'mobile menu shows the pricing link')
+    await page.keyboard.press('Escape')
+    assert((await menu.getAttribute('aria-expanded')) === 'false', 'mobile menu closes on Escape')
     await page.locator('#community-qr').scrollIntoViewIfNeeded()
     await page.screenshot({ path: path.join(shotsDir, 'home-zh-mobile-community.png') })
 

@@ -165,22 +165,20 @@ export function notifyTelemetrySettingsChanged(): void {
   }
 }
 
-const telemetryMigrationsByApi = new WeakMap<object, Promise<TelemetrySettingsView | null>>()
+const telemetryMigrationsByApi = new WeakMap<object, Promise<void>>()
 
-/** 将 0.24 渲染层本地标记一次性迁入主进程单一真源；同一 bridge 实例幂等。 */
-export async function ensureTelemetryMigrated(): Promise<TelemetrySettingsView | null> {
+/** 将 0.24 渲染层本地标记一次性迁入主进程单一真源；同一 bridge 实例幂等，仅保证迁移完成，不返回状态快照。 */
+export async function ensureTelemetryMigrated(): Promise<void> {
   const api = getDesktopBridge()?.settings?.telemetry
-  if (!api) return null
+  if (!api || typeof api.migrate !== 'function') return
   let pending = telemetryMigrationsByApi.get(api)
   if (!pending) {
-    pending = (
-      typeof api.migrate === 'function'
-        ? api.migrate({ asked: hasAskedAgentConsent(), scopeAsked: hasAskedAgentConsentScope() })
-        : api.get()
-    ).catch(() => {
-      telemetryMigrationsByApi.delete(api)
-      return null
-    })
+    pending = api
+      .migrate({ asked: hasAskedAgentConsent(), scopeAsked: hasAskedAgentConsentScope() })
+      .then(() => undefined)
+      .catch(() => {
+        telemetryMigrationsByApi.delete(api)
+      })
     telemetryMigrationsByApi.set(api, pending)
   }
   return pending

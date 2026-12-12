@@ -224,3 +224,310 @@ export function renderModelPriceCard(slug, locale) {
   if (refOnly.length) return renderReferenceOnlyTable(refOnly, locale, copy)
   return ''
 }
+
+// ---------------------------------------------------------------------------
+// AI 视频成本计算器（唯一价格与算术真源：所有选项、预设与默认金额全部从此派生）
+// ---------------------------------------------------------------------------
+
+export const ALL_PRICING_ROWS = Object.freeze([
+  ...VERIFIED_PRICING_ROWS,
+  ...REFERENCE_ONLY_ROWS,
+])
+
+export function parseUsdRate(amount) {
+  const match = /^\$\s*(\d+(?:\.\d+)?)$/.exec(String(amount ?? '').trim())
+  if (!match) return Number.NaN
+  return Number(match[1])
+}
+
+export function buildCalculatorCatalog(rows = ALL_PRICING_ROWS) {
+  const toEntry = (row) => {
+    const rate = parseUsdRate(row.apimart)
+    if (!Number.isFinite(rate) || rate <= 0) return null
+    return Object.freeze({
+      id: row.id,
+      slug: row.slug,
+      label: row.label,
+      apimart: row.apimart,
+      rate,
+      unit: row.unit,
+    })
+  }
+  const videos = Object.freeze(rows.filter((row) => row.unit === 'second').map(toEntry).filter(Boolean))
+  const images = Object.freeze(rows.filter((row) => row.unit === 'image').map(toEntry).filter(Boolean))
+  const music = rows.filter((row) => row.unit === 'generation').map(toEntry).find(Boolean) ?? null
+  return Object.freeze({ videos, images, music })
+}
+
+export const CALCULATOR_CATALOG = buildCalculatorCatalog()
+
+export const CALCULATOR_PRESETS = Object.freeze([
+  Object.freeze({ id: 'p15', shots: 3, secs: 5, label: Object.freeze({ 'zh-CN': '15 秒广告', en: '15s ad' }) }),
+  Object.freeze({ id: 'p60', shots: 12, secs: 5, label: Object.freeze({ 'zh-CN': '60 秒产品片', en: '60s product video' }) }),
+  Object.freeze({ id: 'p180', shots: 36, secs: 5, label: Object.freeze({ 'zh-CN': '3 分钟漫剧一集', en: '3-min episode' }) }),
+  Object.freeze({ id: 'custom', shots: null, secs: null, label: Object.freeze({ 'zh-CN': '自定义', en: 'Custom' }) }),
+])
+
+export const CALCULATOR_MUSIC_TRACKS = 3
+
+export const CALCULATOR_DEFAULT_STATE = Object.freeze({
+  preset: 'p60',
+  shots: 12,
+  secs: 5,
+  takes: 2,
+  video: CALCULATOR_CATALOG.videos[0]?.id ?? '',
+  image: CALCULATOR_CATALOG.images[0]?.id ?? 'none',
+  music: Boolean(CALCULATOR_CATALOG.music),
+  musicTracks: CALCULATOR_MUSIC_TRACKS,
+})
+
+export function computeCalculatorEstimate(input, catalog = CALCULATOR_CATALOG) {
+  const shots = Math.max(1, Math.min(120, Math.round(Number(input.shots))))
+  const secs = Math.max(1, Math.round(Number(input.secs)))
+  const takes = Math.max(1, Math.round(Number(input.takes)))
+  if (!Number.isFinite(shots) || !Number.isFinite(secs) || !Number.isFinite(takes)) {
+    throw new Error('Invalid calculator numeric inputs')
+  }
+  const video = catalog.videos.find((item) => item.id === input.video)
+  if (!video) throw new Error(`Unknown calculator video model: ${input.video}`)
+  let image = null
+  if (input.image && input.image !== 'none') {
+    image = catalog.images.find((item) => item.id === input.image)
+    if (!image) throw new Error(`Unknown calculator image model: ${input.image}`)
+  }
+  const useMusic = Boolean(input.music && catalog.music)
+  const musicTracks = useMusic ? Math.max(1, Math.round(Number(input.musicTracks ?? CALCULATOR_MUSIC_TRACKS))) : 0
+  const videoCost = shots * secs * takes * video.rate
+  const imageCost = image ? shots * takes * image.rate : 0
+  const musicCost = useMusic ? musicTracks * catalog.music.rate : 0
+  const total = videoCost + imageCost + musicCost
+  const seconds = shots * secs
+  const perSecond = total / seconds
+  const fmt = (n) => `$${n.toFixed(2)}`
+  return {
+    shots,
+    secs,
+    takes,
+    seconds,
+    video,
+    image,
+    music: useMusic ? catalog.music : null,
+    musicTracks,
+    videoCost,
+    imageCost,
+    musicCost,
+    total,
+    perSecond,
+    formatted: {
+      total: fmt(total),
+      perSecond: fmt(perSecond),
+      videoCost: fmt(videoCost),
+      imageCost: fmt(imageCost),
+      musicCost: fmt(musicCost),
+    },
+  }
+}
+
+export const CALCULATOR_DEFAULT_ESTIMATE = Object.freeze(computeCalculatorEstimate(CALCULATOR_DEFAULT_STATE))
+
+/** 计算器块内允许出现的金额集合：单价表金额 ∪ 默认预设由 prices.mjs 现算出的静态合计数。 */
+export const CALCULATOR_ALLOWED_AMOUNTS = Object.freeze([
+  ...new Set([
+    ...PRICE_AMOUNTS,
+    CALCULATOR_DEFAULT_ESTIMATE.formatted.total,
+    CALCULATOR_DEFAULT_ESTIMATE.formatted.perSecond,
+    CALCULATOR_DEFAULT_ESTIMATE.formatted.videoCost,
+    ...(CALCULATOR_DEFAULT_ESTIMATE.image ? [CALCULATOR_DEFAULT_ESTIMATE.formatted.imageCost] : []),
+    ...(CALCULATOR_DEFAULT_ESTIMATE.music ? [CALCULATOR_DEFAULT_ESTIMATE.formatted.musicCost] : []),
+  ]),
+])
+
+const CALCULATOR_COPY = {
+  'zh-CN': {
+    ariaLabel: '计算器',
+    presetLegend: '片型',
+    shotsLabel: '镜头数',
+    minusShot: '少一镜',
+    plusShot: '多一镜',
+    secsLabel: '每镜时长',
+    secsSuffix: ' 秒',
+    takesLabel: '每镜平均生成几次才满意',
+    takesSuffix: ' 次',
+    videoLegend: '视频模型',
+    videoUnit: ' / 秒',
+    imageLegend: '关键帧（每镜先出一张图再转视频）',
+    imageUnit: ' / 张',
+    imageNone: '不出关键帧（文生视频）',
+    musicPrefix: '配乐：Suno V6 生成 3 首挑一首（',
+    musicSuffix: ' / 首）',
+    resultLabel: '这条片预估要花',
+    runtimePrefix: '成片 ',
+    perSecondPrefix: ' · 每秒约 ',
+    videoLine: (shots, secs, takes) => `视频 ${shots} 镜 × ${secs} 秒 × ${takes} 次`,
+    imageLine: (shots, takes) => `关键帧 ${shots} 张 × ${takes} 次`,
+    musicLine: (tracks) => `配乐 ${tracks} 首`,
+    sampleHint: '先开样片模式出低清样，满意再出高清，重抽的那几次就不用按高清付。',
+    disclaimer: `按 APIMart 公开价（${PRICE_CHECKED}）预估，实际扣费以服务商后台为准。`,
+    downloadCta: '免费下载 Nomi',
+    pricesCta: '看单价与出处',
+  },
+  en: {
+    ariaLabel: 'Cost calculator',
+    presetLegend: 'Video format',
+    shotsLabel: 'Shots',
+    minusShot: 'Decrease shots',
+    plusShot: 'Increase shots',
+    secsLabel: 'Seconds per shot',
+    secsSuffix: 's',
+    takesLabel: 'Average takes per shot',
+    takesSuffix: '×',
+    videoLegend: 'Video model',
+    videoUnit: ' / s',
+    imageLegend: 'Keyframes (generate an image per shot first)',
+    imageUnit: ' / image',
+    imageNone: 'No keyframes (text-to-video)',
+    musicPrefix: 'Music: Suno V6, 3 tracks to pick one (',
+    musicSuffix: ' / track)',
+    resultLabel: 'Estimated total for this video',
+    runtimePrefix: 'Runtime ',
+    perSecondPrefix: ' · ~',
+    perSecondSuffix: ' / s',
+    videoLine: (shots, secs, takes) => `Video ${shots} shots × ${secs}s × ${takes} takes`,
+    imageLine: (shots, takes) => `Keyframes ${shots} images × ${takes} takes`,
+    musicLine: (tracks) => `Music ${tracks} tracks`,
+    sampleHint: 'Start in Sample mode to review 480p motion before rendering HD — retakes do not pay full-resolution rates.',
+    disclaimer: `Estimated at APIMart public rates (${PRICE_CHECKED}); actual billing is determined by your provider.`,
+    downloadCta: 'Free download Nomi',
+    pricesCta: 'See rates & sources',
+  },
+}
+
+export const CALCULATOR_ESTIMATE_NOTES = Object.freeze({
+  'zh-CN': CALCULATOR_COPY['zh-CN'].disclaimer,
+  en: CALCULATOR_COPY.en.disclaimer,
+})
+
+export function formatCalculatorDuration(seconds, locale) {
+  if (locale === 'zh-CN') {
+    return seconds >= 60
+      ? `${Math.floor(seconds / 60)} 分${seconds % 60 ? ` ${seconds % 60} 秒` : ''}`
+      : `${seconds} 秒`
+  }
+  return seconds >= 60
+    ? `${Math.floor(seconds / 60)} min${seconds % 60 ? ` ${seconds % 60}s` : ''}`
+    : `${seconds}s`
+}
+
+export function calculatorClientData(locale, catalog = CALCULATOR_CATALOG) {
+  const copy = CALCULATOR_COPY[locale]
+  if (!copy) throw new Error(`Unknown calculator locale: ${locale}`)
+  return {
+    locale,
+    defaults: CALCULATOR_DEFAULT_STATE,
+    presets: CALCULATOR_PRESETS.map((p) => ({ id: p.id, shots: p.shots, secs: p.secs })),
+    videos: catalog.videos.map((v) => ({ id: v.id, rate: v.rate })),
+    images: [
+      ...catalog.images.map((v) => ({ id: v.id, rate: v.rate })),
+      { id: 'none', rate: 0 },
+    ],
+    musicRate: catalog.music?.rate ?? 0,
+    musicTracks: CALCULATOR_MUSIC_TRACKS,
+  }
+}
+
+export function renderPriceCalculator(locale, { catalog = CALCULATOR_CATALOG, state = CALCULATOR_DEFAULT_STATE } = {}) {
+  const copy = CALCULATOR_COPY[locale]
+  if (!copy) throw new Error(`Unknown calculator locale: ${locale}`)
+  const resolvedState = {
+    ...state,
+    video: catalog.videos.some((v) => v.id === state.video) ? state.video : (catalog.videos[0]?.id ?? ''),
+    image: state.image === 'none' || catalog.images.some((v) => v.id === state.image) ? state.image : 'none',
+    music: Boolean(state.music && catalog.music),
+  }
+  const estimate = computeCalculatorEstimate(resolvedState, catalog)
+  const durationLabel = formatCalculatorDuration(estimate.seconds, locale)
+  const presetButtons = CALCULATOR_PRESETS.map((p) => {
+    const active = resolvedState.preset === p.id
+    return `<button class="calc-chip${active ? ' is-active' : ''}" type="button" data-calc-preset="${escapeHtml(p.id)}"${p.shots ? ` data-shots="${p.shots}" data-secs="${p.secs}"` : ''} aria-pressed="${active ? 'true' : 'false'}">${escapeHtml(p.label[locale])}</button>`
+  }).join('')
+  const secButtons = [5, 10].map((n) => {
+    const active = resolvedState.secs === n
+    return `<button class="calc-chip${active ? ' is-active' : ''}" type="button" data-calc-secs="${n}" aria-pressed="${active ? 'true' : 'false'}">${n}${escapeHtml(copy.secsSuffix)}</button>`
+  }).join('')
+  const takeButtons = [1, 2, 3].map((n) => {
+    const active = resolvedState.takes === n
+    return `<button class="calc-chip${active ? ' is-active' : ''}" type="button" data-calc-takes="${n}" aria-pressed="${active ? 'true' : 'false'}">${n}${escapeHtml(copy.takesSuffix)}</button>`
+  }).join('')
+  const videoButtons = catalog.videos.map((v) => {
+    const active = resolvedState.video === v.id
+    return `<button class="calc-option${active ? ' is-active' : ''}" type="button" data-calc-video="${escapeHtml(v.id)}" aria-pressed="${active ? 'true' : 'false'}"><span class="calc-option-name">${escapeHtml(v.label[locale])}</span><span class="calc-option-rate">${escapeHtml(v.apimart)}${escapeHtml(copy.videoUnit)}</span></button>`
+  }).join('')
+  const imageButtons = [
+    ...catalog.images.map((v) => {
+      const active = resolvedState.image === v.id
+      return `<button class="calc-option${active ? ' is-active' : ''}" type="button" data-calc-image="${escapeHtml(v.id)}" aria-pressed="${active ? 'true' : 'false'}"><span class="calc-option-name">${escapeHtml(v.label[locale])}</span><span class="calc-option-rate">${escapeHtml(v.apimart)}${escapeHtml(copy.imageUnit)}</span></button>`
+    }),
+    `<button class="calc-option${resolvedState.image === 'none' ? ' is-active' : ''}" type="button" data-calc-image="none" aria-pressed="${resolvedState.image === 'none' ? 'true' : 'false'}"><span class="calc-option-name">${escapeHtml(copy.imageNone)}</span><span class="calc-option-rate">—</span></button>`,
+  ].join('')
+  const musicRow = catalog.music
+    ? `<label class="calc-music" data-board="calculator.music"><input type="checkbox" data-calc-music${resolvedState.music ? ' checked' : ''} /><span>${escapeHtml(copy.musicPrefix)}<span class="calc-mono">${escapeHtml(catalog.music.apimart)}</span>${escapeHtml(copy.musicSuffix)}</span></label>`
+    : ''
+  const lines = [
+    { what: copy.videoLine(estimate.shots, estimate.secs, estimate.takes), cost: estimate.formatted.videoCost },
+    ...(estimate.image ? [{ what: copy.imageLine(estimate.shots, estimate.takes), cost: estimate.formatted.imageCost }] : []),
+    ...(estimate.music ? [{ what: copy.musicLine(estimate.musicTracks), cost: estimate.formatted.musicCost }] : []),
+  ]
+  const linesHtml = lines
+    .map((line) => `<div class="calc-line"><span class="calc-line-what">${escapeHtml(line.what)}</span><span class="calc-line-cost">${escapeHtml(line.cost)}</span></div>`)
+    .join('')
+  const perSecondSuffix = copy.perSecondSuffix ? escapeHtml(copy.perSecondSuffix) : ''
+  return `<section class="calc-section" aria-label="${escapeHtml(copy.ariaLabel)}" data-price-calculator data-checked="${PRICE_CHECKED}" data-board="calculator.panel">
+  <div class="calc-grid">
+    <div class="calc-controls">
+      <fieldset class="calc-group" data-board="calculator.presets">
+        <legend class="calc-label">${escapeHtml(copy.presetLegend)}</legend>
+        <div class="calc-chips">${presetButtons}</div>
+      </fieldset>
+      <div class="calc-inline-row" data-board="calculator.params">
+        <div class="calc-param">
+          <span class="calc-label" id="calc-shots-label">${escapeHtml(copy.shotsLabel)}</span>
+          <div class="calc-stepper" role="group" aria-labelledby="calc-shots-label">
+            <button type="button" data-calc-minus aria-label="${escapeHtml(copy.minusShot)}">−</button>
+            <span class="calc-stepper-val" data-calc-shots>${estimate.shots}</span>
+            <button type="button" data-calc-plus aria-label="${escapeHtml(copy.plusShot)}">+</button>
+          </div>
+        </div>
+        <div class="calc-param">
+          <span class="calc-label">${escapeHtml(copy.secsLabel)}</span>
+          <div class="calc-chips">${secButtons}</div>
+        </div>
+        <div class="calc-param">
+          <span class="calc-label">${escapeHtml(copy.takesLabel)}</span>
+          <div class="calc-chips">${takeButtons}</div>
+        </div>
+      </div>
+      <fieldset class="calc-group" data-board="calculator.video-models">
+        <legend class="calc-label">${escapeHtml(copy.videoLegend)}</legend>
+        <div class="calc-options">${videoButtons}</div>
+      </fieldset>
+      <fieldset class="calc-group" data-board="calculator.image-models">
+        <legend class="calc-label">${escapeHtml(copy.imageLegend)}</legend>
+        <div class="calc-options">${imageButtons}</div>
+      </fieldset>
+      ${musicRow}
+    </div>
+    <div class="calc-summary" aria-live="polite" data-board="calculator.summary">
+      <p class="calc-label">${escapeHtml(copy.resultLabel)}</p>
+      <p class="calc-total" data-calc-total>${escapeHtml(estimate.formatted.total)}</p>
+      <p class="calc-sub">${escapeHtml(copy.runtimePrefix)}<span data-calc-length>${escapeHtml(durationLabel)}</span>${escapeHtml(copy.perSecondPrefix)}<span class="calc-mono" data-calc-per-second>${escapeHtml(estimate.formatted.perSecond)}</span>${perSecondSuffix}</p>
+      <div class="calc-lines" data-calc-lines>${linesHtml}</div>
+      <p class="calc-hint" data-board="calculator.sample-hint">${escapeHtml(copy.sampleHint)}</p>
+      <p class="calc-disclaimer" data-board="calculator.disclaimer">${escapeHtml(copy.disclaimer)}</p>
+      <div class="calc-actions">
+        <a class="button primary small" data-download-nomi href="#download-options">${escapeHtml(copy.downloadCta)}</a>
+        <a class="button quiet small" href="#prices">${escapeHtml(copy.pricesCta)}</a>
+      </div>
+    </div>
+  </div>
+</section>`
+}

@@ -2,7 +2,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { splitNulPaths } from './lib/gitPaths.mjs'
+import { gitPaths, splitNulPaths } from './lib/gitPaths.mjs'
+import { isDefaultVitestFile } from './lib/testLanes.mjs'
 import { makeTempDir } from './_test-temp.mjs'
 import { HEADROOM_OUT_ENV, HEADROOM_RATIO, formatHeadroomFailure, headroomViolations } from './vitest-headroom-reporter.mjs'
 
@@ -35,6 +36,33 @@ function isSourceFile(file) {
   return /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test(file)
 }
 
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function trackedTestFiles(projectRoot = root) {
+  // 非 git 临时夹具目录（如单测里的 makeProject）不走 git ls-files，也不退回全盘遍历。
+  if (!fs.existsSync(path.join(projectRoot, '.git'))) return []
+  return gitPaths(['ls-files', '--', '*.test.*', '*.spec.*', '*.node-test.*'], { cwd: projectRoot })
+    .map((file) => file.replaceAll('\\', '/'))
+    .filter((file) => isNodeTestFile(file) || isDefaultVitestFile(file))
+}
+
+function testsReferencingNonSource(nonSourceFiles, projectRoot = root) {
+  if (nonSourceFiles.length === 0) return []
+  const patterns = nonSourceFiles.map(
+    (file) => new RegExp(`['"\`](?:\\.{1,2}\\/)*${escapeRegExp(file)}['"\`]`),
+  )
+  const matched = []
+  for (const testFile of trackedTestFiles(projectRoot)) {
+    const fullPath = path.join(projectRoot, testFile)
+    if (!fs.existsSync(fullPath)) continue
+    const content = fs.readFileSync(fullPath, 'utf8')
+    if (patterns.some((pattern) => pattern.test(content))) matched.push(testFile)
+  }
+  return matched
+}
+
 function siblingTests(file, projectRoot = root) {
   const ext = path.extname(file)
   const stem = file.slice(0, -ext.length)
@@ -50,11 +78,12 @@ function siblingTests(file, projectRoot = root) {
 }
 
 export function selectFocusedTargets(files, projectRoot = root) {
-  const normalized = files.map((file) => file.replaceAll('\\', '/'))
+  const normalized = files.map((file) => file.replaceAll('\\', '/').replace(/^\.\//, ''))
   const directVitest = new Set(normalized.filter(isVitestFile).filter((file) => !isNodeTestFile(file)))
   const directNode = new Set(normalized.filter(isNodeTestFile))
   const related = new Set()
   const sourceFiles = normalized.filter((file) => isSourceFile(file) && !isVitestFile(file) && !isNodeTestFile(file))
+  const nonSourceFiles = normalized.filter((file) => !isSourceFile(file))
 
   for (const file of sourceFiles) {
     const siblings = siblingTests(file, projectRoot)
@@ -63,6 +92,13 @@ export function selectFocusedTargets(files, projectRoot = root) {
       else directVitest.add(sibling)
     }
     if (siblings.length === 0 && fs.existsSync(path.join(projectRoot, file))) related.add(file)
+  }
+
+  // 非源码改动（README、docs/**、JSON 等）不在 JS/TS import 图里，vitest related 抓不到；
+  // 从 git ls-files 取测试清单，按字面仓库相对路径把读它的 vitest / node:test 选进来。
+  for (const testFile of testsReferencingNonSource(nonSourceFiles, projectRoot)) {
+    if (isNodeTestFile(testFile)) directNode.add(testFile)
+    else directVitest.add(testFile)
   }
 
   return {
