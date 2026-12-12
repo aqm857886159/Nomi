@@ -11,7 +11,6 @@ export const shared = Object.freeze({
   repositoryUrl: 'https://github.com/aqm857886159/Nomi',
   atomgitUrl: 'https://atomgit.com/aqm857886159/Nomi',
   releaseUrl: 'https://github.com/aqm857886159/Nomi/releases/latest',
-  releaseNotesUrl: 'https://github.com/aqm857886159/Nomi/releases',
   businessUrl: 'https://github.com/aqm857886159/Nomi/issues/new?template=business_inquiry.yml',
   discussionUrl: 'https://github.com/aqm857886159/Nomi/discussions',
   issuesUrl: 'https://github.com/aqm857886159/Nomi/issues',
@@ -185,7 +184,6 @@ const zhCN = {
     community: '社区',
     openSource: 'GitHub 源码',
     license: 'AGPL-3.0 开源',
-    releases: '更新说明',
     locale: 'English',
   },
   quickstart: {
@@ -405,7 +403,6 @@ const english = {
     community: 'Community',
     openSource: 'Source on GitHub',
     license: 'Open source · AGPL-3.0',
-    releases: 'Release notes',
     locale: '简体中文',
   },
   quickstart: {

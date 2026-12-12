@@ -65,12 +65,12 @@
   "elements": [
     {
       "id": "calculator.hero",
-      "label": "计算器页眉：面包屑、工具眉标、衬线标题「AI 视频成本计算器」与副标题",
+      "label": "计算器页眉：面包屑、衬线标题「AI 视频成本计算器」与副标题（去掉与面包屑重复的 eyebrow 小字）",
       "anchor": "[data-board=\"calculator.hero\"]",
       "component": "scripts/marketing/calculator-page.mjs (renderCalculatorPage)",
       "status": "implemented",
       "states": ["zh-en", "dark", "narrow"],
-      "assertions": ["中英标题、副标题与面包屑正确，390px 无横向溢出"]
+      "assertions": ["中英标题、副标题与面包屑正确，不再重复输出 eyebrow 页名小字，390px 无横向溢出"]
     },
     {
       "id": "calculator.panel",

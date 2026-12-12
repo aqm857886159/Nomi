@@ -10,7 +10,7 @@
     "canvas": "https://claude.ai/artifact/SCyFQstsRFsNStpJvDDdfb（版本 1796997017-cc76）；preview/changelog-1440.jpg 与 preview/changelog-390.jpg 为协调本机近似渲染，非画布原图",
     "source": "docs/design/boards/2026-12-11-site-pages/source/Changelog.dc.html"
   },
-  "designIntent": "从 main 的 docs/release-notes/vX.Y.Z.md（排除 *-rule-health.md）按版本倒序生成更新日志，版本总数与更早版本数全部由脚本算出，最新版本标「最新 / Latest」，/en/changelog 只给含英文段的版本出完整卡，其余进归档列表注明仅中文说明，完整说明与发布页直链 GitHub。",
+  "designIntent": "从 main 的 docs/release-notes/vX.Y.Z.md（排除 *-rule-health.md）按版本倒序生成更新日志，更早版本数由脚本算出，最新版本标「最新 / Latest」，/en/changelog 只给含英文段的版本出完整卡，其余进归档列表注明仅中文说明，完整说明与发布页直链 GitHub。",
   "priorArt": [
     {
       "kind": "same-surface",
@@ -60,12 +60,15 @@
   "elements": [
     {
       "id": "changelog.count",
-      "label": "版本总数眉标（由脚本动态统计正式版本数，当前 37 个版本）",
-      "anchor": "[data-board=\"changelog.count\"]",
-      "component": "scripts/marketing/changelog-page.mjs (renderChangelogPage)",
-      "status": "implemented",
+      "label": "版本总数眉标（原「更新日志 · 共 37 个版本」，与面包屑重复页名且左侧索引已有「更早 N 个版本」）",
+      "anchor": "未定",
+      "status": "dropped",
       "states": ["zh-en", "dark", "narrow"],
-      "assertions": ["自动排除 *-rule-health.md，数量与 docs/release-notes/vX.Y.Z.md 文件数一致"]
+      "userDecision": {
+        "quote": "顶部面包屑与 eyebrow 重复说了页名，且左侧版本索引已有「更早 N 个版本」；协调 12-12 第 2 轮评审裁决保留面包屑、删掉该行小字及版本总数",
+        "date": "2026-12-12"
+      },
+      "assertions": ["页面不再渲染重复的 eyebrow 眉标与「共 N 个版本」小字，保留面包屑与左侧更早版本计数"]
     },
     {
       "id": "changelog.hero",

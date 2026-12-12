@@ -51,6 +51,10 @@ test('calculator arithmetic case 1: default 60s product video matches formula fr
     assert.ok(html.includes(est.formatted.total), `${locale} static HTML renders default total`)
     assert.ok(html.includes(est.formatted.perSecond), `${locale} static HTML renders per-second rate`)
     assert.ok(html.includes(PRICE_CHECKED), `${locale} static HTML includes PRICE_CHECKED`)
+    assert.ok(html.includes('<nav class="crumbs"'), `${locale} calculator keeps breadcrumbs`)
+    assert.ok(!html.includes('class="eyebrow"'), `${locale} calculator omits duplicate eyebrow`)
+    const footerHtml = /<footer class="footer"[\s\S]*?<\/footer>/.exec(html)?.[0] ?? ''
+    assert.ok(!footerHtml.includes('Nomi/releases"'), `${locale} footer omits duplicate GitHub Releases link`)
   }
 })
 
@@ -111,21 +115,31 @@ test('changelog loads official releases only, computes counts dynamically, and s
   assert.ok(entries.every((e) => /^v\d+\.\d+\.\d+$/.test(e.version)))
 
   const zhHtml = renderChangelogPage('zh-CN', runtimeFacts, { entries })
-  assert.ok(zhHtml.includes(`共 ${entries.length} 个版本`))
+  assert.ok(zhHtml.includes('<nav class="crumbs"'), 'zh changelog keeps breadcrumbs')
+  assert.ok(!zhHtml.includes('class="eyebrow"'), 'zh changelog omits duplicate eyebrow')
+  assert.ok(!zhHtml.includes(`共 ${entries.length} 个版本`), 'zh changelog omits redundant total count line')
   assert.ok(zhHtml.includes('最新'))
   assert.ok(zhHtml.includes(`更早 ${entries.length - 8} 个版本`))
   assert.ok(zhHtml.includes('/blob/main/docs/release-notes/v0.25.0.md'))
   assert.ok(zhHtml.includes('/releases/tag/v0.25.0'))
   assert.ok(!zhHtml.includes('按主题看'), 'topic filter is dropped per coordinator decision')
+  const zhFooter = /<footer class="footer"[\s\S]*?<\/footer>/.exec(zhHtml)?.[0] ?? ''
+  assert.ok(zhFooter.includes('href="/changelog"'), 'zh footer links to /changelog')
+  assert.ok(!zhFooter.includes('更新说明') && !zhFooter.includes('Nomi/releases"'), 'zh footer has single home for changelog')
 
   const enEntriesWithEnglish = entries.filter((e) => e.hasEnglish)
   const enHtml = renderChangelogPage('en', runtimeFacts, { entries })
-  assert.ok(enHtml.includes(`${entries.length} releases`))
+  assert.ok(enHtml.includes('<nav class="crumbs"'), 'en changelog keeps breadcrumbs')
+  assert.ok(!enHtml.includes('class="eyebrow"'), 'en changelog omits duplicate eyebrow')
+  assert.ok(!enHtml.includes(`${entries.length} releases`), 'en changelog omits redundant total count line')
   assert.ok(enHtml.includes('Latest'))
   assert.ok(enHtml.includes(`${entries.length - enEntriesWithEnglish.length} earlier releases`))
   assert.ok(enHtml.includes('Chinese notes only'))
   assert.equal((enHtml.match(/class="cl-card"/g) || []).length, enEntriesWithEnglish.length)
   assert.equal((enHtml.match(/class="cl-archive-row"/g) || []).length, entries.length - enEntriesWithEnglish.length)
+  const enFooter = /<footer class="footer"[\s\S]*?<\/footer>/.exec(enHtml)?.[0] ?? ''
+  assert.ok(enFooter.includes('href="/en/changelog"'), 'en footer links to /en/changelog')
+  assert.ok(!enFooter.includes('Release notes') && !enFooter.includes('Nomi/releases"'), 'en footer has single home for changelog')
 })
 
 test('changelog omits date when neither body nor git tag has one (never fabricates)', () => {

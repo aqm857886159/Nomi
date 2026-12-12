@@ -149,12 +149,15 @@ for (const locale of ['zh-CN', 'en']) {
   expect(!/\.spec-rows dd span \{[^}]*white-space:\s*nowrap/.test(css), `${tag} capability card values may wrap, so a long sentence stays inside the card on a phone`)
   expect(/\.card-text \{[^}]*overflow-wrap:\s*anywhere/.test(css), `${tag} card text breaks inside long unbroken names such as a repository path`)
 
-  // ---- 页脚：三个库、功能、价格、上手、计算器、更新日志与社区入口都在 ----
-  const footer = /<nav class="footer-links"[\s\S]*?<\/nav>/.exec(model)?.[0] ?? ''
+  // ---- 页脚：三个库、功能、价格、上手、计算器、更新日志与社区入口都在；更新日志单一真源，不再保留外链「更新说明 / Release notes」 ----
+  const footerFull = /<footer class="footer"[\s\S]*?<\/footer>/.exec(model)?.[0] ?? ''
+  const footer = /<nav class="footer-links"[\s\S]*?<\/nav>/.exec(footerFull)?.[0] ?? ''
   for (const route of ['/features', '/models', '/prompts', '/skills', '/pricing', '/quickstart', '/tools/ai-video-cost-calculator', '/changelog']) {
     expect(footer.includes(`href="${routeOf(locale, route)}"`), `${tag} footer links ${route}`)
   }
   expect(footer.includes(`href="${homeOf(locale)}#community"`), `${tag} footer links community`)
+  expect(!footerFull.includes('https://github.com/aqm857886159/Nomi/releases"'), `${tag} footer omits duplicate GitHub Releases link`)
+  expect(!footerFull.includes('>更新说明<') && !footerFull.includes('>Release notes<'), `${tag} footer omits duplicate release-notes label`)
 }
 
 console.log('MARKETING LIBRARIES STATIC PASS')

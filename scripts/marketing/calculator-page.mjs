@@ -22,7 +22,6 @@ const zhCN = {
   },
   crumbHome: '首页',
   crumbSelf: 'AI 视频成本计算器',
-  eyebrow: '工具 · AI 视频成本计算器',
   title: 'AI 视频成本计算器',
   lede: '选片型和模型，按 APIMart 公开价估一整条片要花多少。到了 Nomi 里，每一镜点生成之前也会显示这个数。',
   howTitle: '怎么算的',
@@ -46,7 +45,6 @@ const english = {
   },
   crumbHome: 'Home',
   crumbSelf: 'AI Video Cost Calculator',
-  eyebrow: 'Tools · AI Video Cost Calculator',
   title: 'AI Video Cost Calculator',
   lede: 'Pick a format and models to estimate a full video project at APIMart public rates. Inside Nomi, the same estimate appears before every shot.',
   howTitle: 'How the estimate works',
@@ -190,7 +188,6 @@ export function renderCalculatorPage(locale, runtimeFacts) {
   const main = `<section class="calc-hero">
   <div class="wrap">
     ${renderBreadcrumbs(crumbs, locale)}
-    <p class="eyebrow">${escapeText(page.eyebrow)}</p>
     <h1 class="display calc-title" data-board="calculator.hero">${escapeText(page.title)}</h1>
     <p class="lede">${escapeText(page.lede)}</p>
     <div class="calc-wrap">

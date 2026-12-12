@@ -104,7 +104,6 @@ function renderFooter(content, shared, locale, alternateHref, pageKey) {
     </nav>
     <a href="${escapeAttr(shared.repositoryUrl)}" ${externalAttrs}>${escapeText(content.footer.openSource)}</a>
     <a href="${escapeAttr(shared.licenseUrl)}" ${externalAttrs}>${escapeText(content.footer.license)}</a>
-    <a href="${escapeAttr(shared.releaseNotesUrl)}" ${externalAttrs}>${escapeText(content.footer.releases)}</a>
     <a href="${escapeAttr(shared.twitterUrl)}" ${externalAttrs}>X / Twitter</a>
     <a href="${escapeAttr(alternateHref)}" data-locale-choice="${otherLocale(locale)}">${escapeText(content.footer.locale)}</a>
   </div>

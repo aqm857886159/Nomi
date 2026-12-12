@@ -274,7 +274,6 @@ const zhCN = {
   },
   crumbHome: '首页',
   crumbSelf: '更新日志',
-  eyebrow: (total) => `更新日志 · 共 ${total} 个版本`,
   title: '每一版改了什么。',
   lede: '写给创作者看的说明：改了哪里、为什么改、老用户升级后哪里不一样。装好 Nomi 后，有新版会在应用里提示。',
   indexAria: '版本导航',
@@ -297,7 +296,6 @@ const english = {
   },
   crumbHome: 'Home',
   crumbSelf: 'Changelog',
-  eyebrow: (total) => `Changelog · ${total} releases`,
   title: 'What changed in every release.',
   lede: 'Release notes written for creators: what changed, why it changed, and what to expect when upgrading. Once installed, Nomi notifies you in-app when a new build arrives.',
   indexAria: 'Release index',
@@ -390,7 +388,6 @@ export function renderChangelogPage(locale, runtimeFacts, { entries = loadReleas
   const main = `<section class="cl-hero">
   <div class="wrap">
     ${renderBreadcrumbs(crumbs, locale)}
-    <p class="eyebrow" data-board="changelog.count">${escapeText(page.eyebrow(entries.length))}</p>
     <h1 class="display cl-title" data-board="changelog.hero">${escapeText(page.title)}</h1>
     <p class="lede">${escapeText(page.lede)}</p>
     <div class="cl-layout">
