@@ -106,4 +106,14 @@ describe('远看的文本卡显示正文', () => {
     expect(withResult).not.toContain('data-node-text-preview')
     expect(withResult).not.toContain('不该出现在别的种类上')
   })
+
+  it('远看视频卡不挂载 <video preload="metadata">，只渲染静态占位（P1 防绕过 NodeVideoPlaybackGuard）', () => {
+    const videoMarkup = render({
+      kind: 'video',
+      result: { id: 'rv', type: 'video', url: 'nomi-local://asset/proj/clip.mp4', createdAt: 1 },
+    })
+    expect(videoMarkup).toContain('data-lightweight-video-placeholder="true"')
+    expect(videoMarkup).not.toContain('<video')
+    expect(videoMarkup).not.toContain('preload="metadata"')
+  })
 })

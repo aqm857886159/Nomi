@@ -6,6 +6,7 @@ import { IconFocusCentered, IconRotate, IconZoomIn, IconZoomOut } from '../../..
 import { AnchoredPopover, Tooltip, TooltipContent, TooltipTrigger } from '../../../design'
 import { cn } from '../../../utils/cn'
 import { CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM } from '../model/canvasFitBounds'
+import { useCanvasChromeOcclusionController } from './useCanvasChromeOcclusion'
 
 const ROW_CLASS = cn(
   'flex h-8 w-full items-center gap-2 rounded-nomi-sm border-0 bg-transparent px-2 text-left font-[inherit] text-body-sm text-nomi-ink-80 cursor-pointer',
@@ -44,7 +45,26 @@ export function CanvasViewOptionsPopover({
   onZoomTo,
 }: Props): JSX.Element {
   const { t } = useTranslation()
+  const occlusion = useCanvasChromeOcclusionController()
+  const sliderDraggingRef = React.useRef(false)
   const roundedZoom = Math.round(zoomPercent)
+
+  const endSliderPause = React.useCallback(() => {
+    if (!sliderDraggingRef.current) return
+    sliderDraggingRef.current = false
+    occlusion?.endPause('zoom-slider')
+  }, [occlusion])
+
+  React.useEffect(() => {
+    const handlePointerEnd = () => endSliderPause()
+    window.addEventListener('pointerup', handlePointerEnd)
+    window.addEventListener('pointercancel', handlePointerEnd)
+    return () => {
+      window.removeEventListener('pointerup', handlePointerEnd)
+      window.removeEventListener('pointercancel', handlePointerEnd)
+      endSliderPause()
+    }
+  }, [endSliderPause])
 
   return (
     <AnchoredPopover anchorRef={anchorRef} align="start" side="top" gap={8} onClose={onClose}>
@@ -127,6 +147,13 @@ export function CanvasViewOptionsPopover({
             max={CANVAS_MAX_ZOOM * 100}
             value={zoomPercent}
             aria-label={t('generationCommon.navigation.zoomRatio')}
+            onPointerDown={() => {
+              sliderDraggingRef.current = true
+              occlusion?.beginPause('zoom-slider')
+            }}
+            onPointerUp={endSliderPause}
+            onPointerCancel={endSliderPause}
+            onBlur={endSliderPause}
             onChange={(event) => onZoomTo(Number(event.target.value) / 100)}
           />
         </label>

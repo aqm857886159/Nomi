@@ -27,7 +27,7 @@ import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { readAudioMeta } from '../../model/nodeMetaFields'
 import { listAudioNodeResultVersions, resultIdentity } from '../../model/nodeResultLifecycle'
 import { useNodeUsageCount } from '../../hooks/useNodeRelationships'
-import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
+import { useCanvasNodeActions } from '../../reactFlow/generationFlowNodeContext'
 import { persistNodeMediaFile } from '../../adapters/persistNodeImage'
 import { isProjectExecutionContextCurrent, isProjectImportCancellation, withProjectAction } from '../../../project/projectCanvasReadSurface'
 import { useNodeStageHost } from '../nodeStageHostContext'
@@ -110,7 +110,7 @@ function AudioStripNodeImpl({ node }: Props): JSX.Element {
   const { t } = useTranslation()
   const meta = readAudioMeta(node)
   const usageCount = useNodeUsageCount(node.id, node.title)
-  const updateNode = useGenerationCanvasStore((state) => state.updateNode)
+  const { updateNode } = useCanvasNodeActions()
   const audioKindLabel = meta.audioKind
     ? meta.audioKind === 'bgm'
       ? 'BGM'
