@@ -59,6 +59,7 @@ jobs:
       desktop: ${{ steps.profile.outputs.desktop }}
       journeys: ${{ steps.profile.outputs.journeys }}
       spend_walks: ${{ steps.profile.outputs.spend_walks }}
+      disclosure_walks: ${{ steps.profile.outputs.disclosure_walks }}
       canvas: ${{ steps.profile.outputs.canvas }}
       performance: ${{ steps.profile.outputs.performance }}
       package: ${{ steps.profile.outputs.package }}
@@ -346,6 +347,18 @@ jobs:
       - name: Golden path (Agent storyboard lands on canvas)
         if: needs.scope.outputs.journeys == 'true' && contains(steps.plan.outputs.units, '|golden|')
         run: xvfb-run -a pnpm run test:golden
+      - name: Telemetry and update reminder walkthroughs
+        if: needs.scope.outputs.disclosure_walks == 'true' && contains(steps.plan.outputs.units, '|smoke|')
+        env:
+          EVIDENCE_DIR: ${{ runner.temp }}/disclosure-walks
+        run: |
+          walks=$(node scripts/validation-policy.mjs --print-disclosure-walks)
+          test -n "$walks"
+          failed=0
+          while IFS= read -r walk; do
+            timeout 600 xvfb-run -a node "$walk" || failed=1
+          done <<< "$walks"
+          exit "$failed"
       # The routing table owns both the walk list and the blocking subset.
       - name: Spending path walkthroughs (blocking subset)
         if: needs.scope.outputs.spend_walks == 'true' && contains(steps.plan.outputs.units, '|spend-walks|')
@@ -401,6 +414,8 @@ jobs:
             outputs/canvas-acceptance/**
             outputs/canvas-smoke/**
             outputs/canvas-card-stack-20260827/**
+            ${{ runner.temp }}/disclosure-walks/**
+            tests/ux/shots/update-reminder-host/**
             tests/system/runs/**/report.md
             tests/system/runs/**/summary.json
             tests/system/runs/**/*-real-user-journeys/**
