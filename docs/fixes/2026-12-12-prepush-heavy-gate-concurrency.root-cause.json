@@ -1,0 +1,136 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-12-prepush-heavy-gate-concurrency",
+  "problem_type": "unbounded multi-process heavy gate concurrency starving time-budgeted pre-push related tests",
+  "symptom": "Under parallel pre-push execution, test:related times out past RELATED_BUDGET_MS (75s, status 124) even when its 18 tests complete in 41.1s standalone, blocking git push.",
+  "direct_cause": "scripts/pre-push-contracts.mjs#main called tasks.unshift(...) on all multi-process heavy gates (test:related, typecheck, test:scan-guards, test:node-scan-guards) and passed them to an unweighted pool of CONCURRENCY=6, launching all 4 multi-process gates at t=0 so 5-6 tsc jobs and 70+ vitest scan guards starved test:related of CPU.",
+  "class_root": "The pre-push task queue and pool treated single-process light checks and multi-process CPU-heavy gates as equal weight, allowing arbitrary fan-out of nested worker pools inside CONCURRENCY without a dedicated heavy-gate concurrency cap or deterministic priority queue.",
+  "affected_population": [
+    "All developers and swarm workers running git push / pre-push-contracts.mjs on branches touching src/, electron/, or scripts/."
+  ],
+  "scope_paths": [
+    "scripts/pre-push-contracts.mjs"
+  ],
+  "entry_points": [
+    "scripts/pre-push-contracts.mjs main -> buildTaskQueue -> runWithDeadline (invoked by git pre-push hook and manual gate runs)"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Pre-push hook task scheduling and heavy-gate concurrency weighting are internal Nomi repository delivery gate invariants with no external specification.",
+  "invariants": [
+    "At most MAX_HEAVY_CONCURRENCY (2) heavy multi-process gates (test:related, test:node-scan-guards, test:scan-guards, typecheck) run concurrently inside runWithDeadline.",
+    "test:related is always ordered first in HEAVY_GATES / buildTaskQueue so it starts at index 0 with minimal CPU contention.",
+    "Light gates continue filling remaining slots up to CONCURRENCY without blocking behind capped heavy gates.",
+    "All fail-closed timeout semantics (TIMED_OUT=124, RELATED_BUDGET_MS=75_000, HOOK_TIMEOUT_MS, terminateAndReclaim) remain intact."
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/pre-push-contracts.mjs",
+    "tests": [
+      "scripts/pre-push-structure.node-test.mjs"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2027-01-11",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "scripts/pre-push-contracts.mjs",
+      "symbol": "buildTaskQueue"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/pre-push-contracts.mjs",
+      "symbol": "runWithDeadline"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/pre-push-contracts.node-test.mjs",
+      "symbol": "runWithDeadline"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/pre-push-structure.node-test.mjs",
+      "symbol": "runWithDeadline"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/pre-push-structure.node-test.mjs",
+      "symbol": "buildTaskQueue"
+    }
+  ],
+  "door_reduction": {
+    "before": 5,
+    "after": 5,
+    "why_not": "scripts/pre-push-contracts.mjs#main is the sole production caller of buildTaskQueue and runWithDeadline; the remaining 3 references are unit/integration test suites calling the exported functions directly."
+  },
+  "generality_proof": "Every gate queued by main passes through buildTaskQueue (which centrally tags HEAVY_GATES with heavy=true and orders test:related first) and executes inside runWithDeadline/pool, which caps concurrent heavy tasks at MAX_HEAVY_CONCURRENCY=2 while allowing light tasks to saturate CONCURRENCY.",
+  "shared_boundaries": [
+    {
+      "path": "scripts/pre-push-contracts.mjs",
+      "symbol": "buildTaskQueue",
+      "responsibility": "Single queue builder that classifies heavy gates via HEAVY_GATES, orders test:related first, and keeps light gates ready to fill remaining slots."
+    },
+    {
+      "path": "scripts/pre-push-contracts.mjs",
+      "symbol": "runWithDeadline",
+      "responsibility": "Weighted concurrency pool and hook deadline boundary enforcing MAX_HEAVY_CONCURRENCY=2 alongside CONCURRENCY and terminateAndReclaim."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/pre-push-contracts.mjs",
+      "entry_point": "main",
+      "disposition": "enforced",
+      "evidence": "All pre-push gates, scan tests, related tests, lint:changed, and body gates are assembled into entries and routed through buildTaskQueue and runWithDeadline."
+    },
+    {
+      "path": "scripts/pre-push-related-tests.mjs",
+      "entry_point": "runRelatedTests",
+      "disposition": "not-affected",
+      "evidence": "Retains RELATED_BUDGET_MS=75_000 and fail-closed status 124 semantics; starvation was caused by outer pre-push-contracts.mjs launching all 4 heavy gates simultaneously."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any code push touching src/, electron/, or scripts/ under parallel machine load selects multiple multi-process heavy gates and hits the same CPU starvation race if concurrency is unweighted.",
+    "same_class_scan": [
+      "Checked all callers of runWithDeadline and CONCURRENCY via grep across scripts/: only scripts/pre-push-contracts.mjs#main schedules pre-push gates.",
+      "Ran node scripts/door-map.mjs runWithDeadline buildTaskQueue --roots=scripts --include-tests (5 doors: 2 in scripts/pre-push-contracts.mjs, 3 in test files)."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "scripts/pre-push-contracts.mjs",
+    "invariant": "buildTaskQueue marks all HEAVY_GATES and places test:related first, and pool/runWithDeadline never starts a heavy task when heavyRunning >= MAX_HEAVY_CONCURRENCY (2).",
+    "failure_mode": "Additional heavy gates remain queued until a heavy slot opens while light gates continue running up to CONCURRENCY; timeouts still fail closed with status 124.",
+    "exception_policy": "none",
+    "strategy": "Replace ad-hoc tasks.unshift ordering and unweighted worker loops with a single buildTaskQueue + weighted pool inside runWithDeadline so more than 2 heavy multi-process gates cannot be launched concurrently.",
+    "artifacts": [
+      "scripts/pre-push-contracts.mjs"
+    ]
+  },
+  "regression_tests": [
+    "scripts/pre-push-structure.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/pre-push-structure.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "scripts/pre-push-contracts.mjs"
+    ],
+    "rationale": "Removed ad-hoc tasks.unshift(...) heavy-gate prepending and unweighted pool() loop in scripts/pre-push-contracts.mjs, replacing them with buildTaskQueue and weighted pool scheduling."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Pure Node.js scheduling logic with zero third-party dependency changes.",
+    "exit_criteria": []
+  },
+  "migration": "No state or config migration required; existing pre-push hook callers and tests transparently use MAX_HEAVY_CONCURRENCY=2.",
+  "residual_risks": [
+    "Full git-clone integration tests in scripts/pre-push-contracts.node-test.mjs (CI check:claude-hooks-real-entry) were not executed locally in this pass; fast structural and concurrency tests in scripts/pre-push-structure.node-test.mjs plus live pre-push-contracts.mjs passed."
+  ]
+}

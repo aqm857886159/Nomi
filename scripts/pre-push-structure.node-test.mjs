@@ -26,10 +26,13 @@ import { DERIVED_INPUT_GATES, GATE_INPUTS, touchesGateInputs } from './pre-push-
 import { CI_ONLY, PARTIAL_LOCAL, PRE_PUSH_ALIASES, TYPECHECK_NOT_COVERED, declarationProblems, parseContractGates } from './pre-push-gate-table.mjs'
 import {
   BODY_GATES,
+  HEAVY_GATES,
   LINT_GATE,
+  MAX_HEAVY_CONCURRENCY,
   PRE_PUSH_GATES,
   SCAN_TESTS,
   TAG_IN_MAIN_NOTICE,
+  buildTaskQueue,
   failedGuardSummary,
   formatSummary,
   runScanTest,
@@ -921,4 +924,137 @@ test('批量守卫红了：失败输出只回放最后 25 行，所以红的守�
   assert.doesNotMatch(summary, /offLedgerEgress/, '绿的不点名')
   assert.match(summary, /vitest\.mjs run electron\/fileIdentity\.test\.ts electron\/shared\/mcpClientRegistry\.test\.ts/)
   assert.match(failedGuardSummary('boom', ran), /没认出是哪几个/)
+})
+
+test('必红：重门岗并发上限为 2，test:related 排在最前，轻门岗继续填满 CONCURRENCY 剩余槽位', async () => {
+  assert.equal(MAX_HEAVY_CONCURRENCY, 2)
+  assert.deepEqual([...HEAVY_GATES].sort(), ['test:node-scan-guards', 'test:related', 'test:scan-guards', 'typecheck'])
+  assert.equal(HEAVY_GATES[0], RELATED_TESTS_GATE.name, 'test:related 必须排在重门岗队列首位')
+
+  const gates = {}
+  const makeGate = (name) => () => new Promise((resolve) => {
+    gates[name] = resolve
+  })
+
+  let activeHeavy = 0
+  let activeTotal = 0
+  let maxHeavy = 0
+  let maxTotal = 0
+  let lightStartedWithTwoHeavy = 0
+  const startOrder = []
+
+  const named = [
+    { name: 'check:filesize', run: makeGate('check:filesize') },
+    { name: 'check:tokens', run: makeGate('check:tokens') },
+    { name: 'typecheck', run: makeGate('typecheck') },
+    { name: 'test:scan-guards', run: makeGate('test:scan-guards') },
+    { name: 'test:node-scan-guards', run: makeGate('test:node-scan-guards') },
+    { name: 'check:vocabularies', run: makeGate('check:vocabularies') },
+    { name: 'check:controls', run: makeGate('check:controls') },
+    { name: 'lint:changed', run: makeGate('lint:changed') },
+    { name: 'check:pr-judgement', run: makeGate('check:pr-judgement') },
+    { name: RELATED_TESTS_GATE.name, run: makeGate(RELATED_TESTS_GATE.name) },
+  ].map(({ name, run }) => ({
+    name,
+    run: async () => {
+      const heavy = HEAVY_GATES.includes(name)
+      startOrder.push(name)
+      activeTotal += 1
+      if (heavy) activeHeavy += 1
+      else if (activeHeavy === MAX_HEAVY_CONCURRENCY) lightStartedWithTwoHeavy += 1
+      maxTotal = Math.max(maxTotal, activeTotal)
+      maxHeavy = Math.max(maxHeavy, activeHeavy)
+      await run()
+      activeTotal -= 1
+      if (heavy) activeHeavy -= 1
+      return { name, status: 0, output: '', ms: 1 }
+    },
+  }))
+
+  const queue = buildTaskQueue(named)
+  const pending = runWithDeadline(queue, 6, 10_000)
+
+  // 等初始槽位全部起动（2 重 + 4 轻 = 6）
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.equal(startOrder[0], RELATED_TESTS_GATE.name, `test:related 必须首个启动，实际启动顺序：${startOrder.join(', ')}`)
+  assert.equal(activeHeavy, 2, '同时跑的重门岗不能超过 2 个')
+  assert.equal(activeTotal, 6, '轻门岗应填满剩余 4 个槽位到并发上限 6')
+  assert.ok(lightStartedWithTwoHeavy >= 4, `重门岗占满 2 槽时轻门岗应继续并发启动，实际：${lightStartedWithTwoHeavy}`)
+  assert.equal(startOrder.filter((name) => HEAVY_GATES.includes(name)).length, 2, '另外 2 个重门岗必须排队等待')
+
+  const release = (name) => {
+    const resolve = gates[name]
+    assert.ok(resolve, `门岗 ${name} 尚未启动`)
+    delete gates[name]
+    resolve()
+  }
+
+  // 放行一个轻门岗，再补进另一个轻门岗，重门岗仍不得超过 2
+  release('check:filesize')
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.equal(activeHeavy, 2)
+  assert.equal(activeTotal, 6)
+
+  // 放行全部在跑的轻门岗与第一个重门岗（test:related），下一个重门岗顶上
+  release(RELATED_TESTS_GATE.name)
+  release('check:tokens')
+  release('check:vocabularies')
+  release('check:controls')
+  release('lint:changed')
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.ok(activeHeavy <= 2, `重门岗并发越界：${activeHeavy}`)
+
+  // 放行其余全部任务（含排队后才启动的 typecheck）
+  while (Object.keys(gates).length > 0) {
+    for (const name of Object.keys(gates)) release(name)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  const outcome = await pending
+  assert.equal(outcome.timedOut, false)
+  assert.equal(maxHeavy, 2, '全程重门岗并发峰值必须是 2')
+  assert.equal(maxTotal, 6, '全程总并发峰值必须是 6')
+  assert.equal(outcome.results.length, named.length)
+  assert.deepEqual(outcome.results.map((item) => item.name).sort(), named.map((item) => item.name).sort())
+})
+
+test('边界与结构：纯重队列不死锁、普通无标任务池按总并发运行、main 统一经 buildTaskQueue 建队', async () => {
+  let activeHeavy = 0
+  let maxHeavy = 0
+  const heavyOnly = buildTaskQueue(
+    ['typecheck', 'test:scan-guards', 'test:node-scan-guards', RELATED_TESTS_GATE.name].map((name) => ({
+      name,
+      run: async () => {
+        activeHeavy += 1
+        maxHeavy = Math.max(maxHeavy, activeHeavy)
+        await new Promise((resolve) => setTimeout(resolve, 15))
+        activeHeavy -= 1
+        return { name, status: 0, output: '', ms: 1 }
+      },
+    })),
+  )
+  const heavyOutcome = await runWithDeadline(heavyOnly, 6, 10_000)
+  assert.equal(heavyOutcome.timedOut, false)
+  assert.equal(maxHeavy, 2)
+  assert.equal(heavyOutcome.results[0].name, RELATED_TESTS_GATE.name)
+
+  let activePlain = 0
+  let maxPlain = 0
+  const plainOutcome = await runWithDeadline(
+    [0, 1, 2, 3].map((index) => async () => {
+      activePlain += 1
+      maxPlain = Math.max(maxPlain, activePlain)
+      await new Promise((resolve) => setTimeout(resolve, 15))
+      activePlain -= 1
+      return index
+    }),
+    4,
+    10_000,
+  )
+  assert.equal(plainOutcome.timedOut, false)
+  assert.equal(maxPlain, 4)
+  assert.deepEqual(plainOutcome.results, [0, 1, 2, 3])
+
+  const entry = read('scripts/pre-push-contracts.mjs')
+  assert.match(entry, /buildTaskQueue\(/, 'main 必须通过 buildTaskQueue 统一标重并排序')
+  assert.doesNotMatch(entry, /tasks\.unshift\(/, '不允许再用散落的 tasks.unshift 把全部重门岗堆在队首一起起')
 })
