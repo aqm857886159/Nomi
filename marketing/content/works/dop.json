@@ -1,0 +1,90 @@
+{
+  "slug": "dop",
+  "sameModelAs": null,
+  "collection": null,
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "Higgsfield DoP",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "Higgsfield 运镜",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Higgsfield DoP\" review OR tutorial",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "Higgsfield camera controls tutorial",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "\"higgsfield-dop\" OR \"Higgsfield DoP\"",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=JqFpYFp1nNY",
+      "author": "Бла Бла Pro Ai",
+      "authorIsMaker": false,
+      "readBack": "Движение камеры и эффекты как в НАСТОЯЩЕМ КИНО. Теперь это возможно с Higgsfield AI.",
+      "usesModelEvidence": "Движение камеры и эффекты как в НАСТОЯЩЕМ КИНО. Теперь это возможно с Higgsfield AI.",
+      "publishedAt": "2025-04-29",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 14721,
+        "likes": 617
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1HPLkzyEth",
+      "author": "FiisheeepAI指北",
+      "authorIsMaker": false,
+      "readBack": "Higgsfield AI生视频运镜的王？？｜AIGC工具主观评测",
+      "usesModelEvidence": "Higgsfield AI生视频运镜的王？？",
+      "publishedAt": "2025-04-28",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 12170,
+        "likes": 98
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1kwLbzBEs9",
+      "author": "言川Artie",
+      "authorIsMaker": false,
+      "readBack": "最懂运镜的AI视频模型：Higgsfield AI，一张图片即可生成好莱坞电影镜头",
+      "usesModelEvidence": "最懂运镜的AI视频模型：Higgsfield AI，一张图片即可生成好莱坞电影镜头",
+      "publishedAt": "2025-04-23",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 5297,
+        "likes": 82
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=UkCZqqbzTqc",
+      "author": "Creative Society",
+      "authorIsMaker": false,
+      "readBack": "How to Add Camera Motion to Any Photo With @HiggsfieldAI",
+      "usesModelEvidence": "How to Add Camera Motion to Any Photo With @HiggsfieldAI",
+      "publishedAt": "2026-02-19",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 4776,
+        "likes": 25
+      }
+    }
+  ]
+}

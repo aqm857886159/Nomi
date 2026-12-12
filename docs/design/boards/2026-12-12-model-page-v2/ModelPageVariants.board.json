@@ -1,0 +1,126 @@
+{
+  "$comment": "官网模型详情页 v2 三种页面形态变体拍板清单（① 英文页 YouTube 优先、② 图片/音频非按秒视频模型页、③ 暂无作品且未上榜模型页）。preview/* 为协调本机近似渲染，非画布原图。",
+  "board": "ModelPageVariants",
+  "approvedOn": "2026-12-12",
+  "stage": "built",
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-12",
+    "quote": "用户 12-12「其他就按照a铺开」",
+    "canvas": "https://claude.ai/artifact/SCyFQstsRFsNStpJvDDdfb（版本 1797086725-ff5b）；preview/variants-1440.jpg 为协调本机近似渲染，非画布原图",
+    "source": "docs/design/boards/2026-12-12-model-page-v2/source/ModelPageVariants.dc.html"
+  },
+  "designIntent": "用同一套单源模板覆盖全部 49 个中英模型的异构数据状态，绝不出空框、「暂无」或假 0：① 英文页自动将作品排序切为 YouTube → B站 → X → GitHub；② 图片模型（如 Nano Banana 3）首屏展示盲测名次/清晰度/参考张数，分数区展示两张图片榜名次图（不画视频 1080P 按秒散点图），价格表按张或按百万 token 展示；③ 暂无作品（如 Agnes Image 2.1）或未上榜（如 Vidu Q3）的模型首屏或对应区块自动干净隐去，吸顶目录同步收缩。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "Higgsfield",
+      "url": "https://higgsfield.ai/seedance/2.0",
+      "screenshotSha256": "508c3ea6e0d91ef205cdf9161245f479af8537fd94bbece794ef232f531fe807",
+      "seenOn": "2026-12-12",
+      "differences": [
+        {
+          "what": "Higgsfield 仅针对部分主打模型定制专题落地页；Nomi 用同一套数据驱动生成器覆盖全部 49 个视频/图片/音频模型的 98 张中英页面，有作品出作品、有榜出榜、有价出价，缺某项时整块干净隐去。",
+          "why": "保证全站 49 个模型视觉与体验完全统一，同时杜绝为凑版面制造空占位框或无出处的数字。"
+        }
+      ]
+    },
+    {
+      "url": "https://openai.com/index/introducing-4o-image-generation/",
+      "takeaway": "OpenAI 图像生成模型页同样把真实图像生成案例和具体提示词前置，按图像任务的清晰度、多图参考和编辑能力组织要点，不套用视频时长指标。",
+      "decisionImpact": "图片模型首屏 3 个数按「盲测最高名次 · 最高清晰度 · 最多参考图（或单张预估价）」挑选，分数区并排展示两张图片盲测榜（如图像生成榜 + 图像编辑榜）。"
+    },
+    {
+      "url": "https://developer.chrome.com/docs/lighthouse/performance/third-party-facades",
+      "takeaway": "英文页首屏与作品墙以 YouTube 视频为主，使用 lite-youtube-embed facade 可将多个 YouTube 嵌入的初始开销压到单个几 KB 的本地脚本与样式。",
+      "decisionImpact": "英文模型页（YouTube 优先）仅在页面实际包含 YouTube 作品时注入本地打包的 lite-yt-embed-0.4.0.{css,js}，无作品页零多余脚本请求。"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "异构模型（视频 / 图片 / 音频；有作品 vs 无作品；有榜 vs 无榜；有价 vs 无价）的吸顶目录与首屏指标",
+      "max": "全满模型 6 项目录 + 3 个首屏指标；极简模型（无作品、无榜、无公开价）最少 3 项目录（提示词 · 常见问题 · 详细介绍）+ 1–2 个能力指标",
+      "source": "scripts/marketing/library/models-pages.mjs（pickHeroStats 与 tocItems 动态组装）",
+      "layout": "无右栏作品时 .mp-hero.is-text-only 左栏限宽 760px 自然排布、右侧不留空白黑框；目录按实际生成区块动态输出，零死锚点。",
+      "board": "ModelPageVariants",
+      "element": "model.hero"
+    }
+  ],
+  "appearsIn": {
+    "none": "官网静态模型详情页变体均由 scripts/marketing/library/models-pages.mjs 同一入口按模型数据条件渲染，不复用 src/ 或 electron/ 组件"
+  },
+  "appearsInExcluded": [],
+  "priorDecisions": [
+    {
+      "what": "中英文页面作品平台优先级按读者常用平台区分，同时保留全部合规作品在页内直接播放",
+      "source": "用户 2026-12-12 拍板选作品规则（中文 B站→YouTube→X→GitHub；英文 YouTube→B站→X→GitHub）",
+      "stillValid": "继续有效：由 scripts/marketing/library/works.mjs 的 PLATFORM_ORDER_BY_LOCALE 唯一驱动并经单测覆盖。"
+    },
+    {
+      "what": "没有的数据直接隐去整块，不放「暂无」空框，同时保留旧外链锚点不落空",
+      "source": "用户 2026-12-12 拍板样张③（Vidu Q3 无作品无榜变体）与老用户兼容约束",
+      "stillValid": "继续有效：无作品页隐藏首屏 figure 与作品墙并在 #prompts 上保留 #cases 锚点别名；无榜页隐藏分数区并在 #details 上保留 #evaluation 锚点别名。"
+    }
+  ],
+  "elements": [
+    {
+      "id": "model.hero",
+      "label": "三种变体首屏自适应（英文页 YouTube 首作 / 图片模型首作与图像指标 / 无作品模型 .is-text-only 纯文字首屏）",
+      "anchor": "[data-board=\"model.hero\"]",
+      "component": "scripts/marketing/library/models-pages.mjs (renderModelDetail & pickHeroStats)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow", "empty", "max-count"],
+      "assertions": ["英文页首作切为热度最高 YouTube 视频；无作品模型不出 .mp-herofig 空框"]
+    },
+    {
+      "id": "model.sticky-toc",
+      "label": "按页面实际存在区块动态收缩的吸顶目录（中英双语标签，分数区无价格时自动改称「分数 / Scores」）",
+      "anchor": "[data-board=\"model.sticky-toc\"]",
+      "component": "scripts/marketing/library/models-pages.mjs (renderModelDetail)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow"],
+      "assertions": ["agnes-image-2-1 无「大家的作品」与「分数」项，vidu-q3 无「分数」项；nano-banana-3 显示「分数 / Scores」而非「分数和价钱」"]
+    },
+    {
+      "id": "model.scores",
+      "label": "图片模型「分数」区（双图片榜名次区间图并排，不出视频 1080P 散点图；无榜模型整块不出）",
+      "anchor": "[data-board=\"model.scores\"]",
+      "component": "scripts/marketing/library/model-charts.mjs (renderScoresSection)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow", "empty"],
+      "assertions": ["图片模型标题右侧链向 /models/compare#image-matrix；无榜模型整块隐藏且 #evaluation 别名落到 #details"]
+    },
+    {
+      "id": "model.price-table",
+      "label": "非按秒计费模型价格表（按张 / 按次生成 / 按百万 token 预估单价表；无价格源模型整表隐去）",
+      "anchor": "[data-board=\"model.price-table\"]",
+      "component": "scripts/marketing/model-pricing.mjs (renderModelDetailPriceTable)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow", "empty"],
+      "assertions": ["nano-banana-3 输出按张与按 1M tokens 规格表，suno-v6 输出 $0.05 / 次表，无公开价模型整表隐去"]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "英文模型页按英文读者习惯优先展示 YouTube 创作者作品",
+      "before": "原无创作者作品区",
+      "after": "model.hero",
+      "placement": "direct",
+      "ifRemoved": "英文访客首屏会先撞上无英文字幕的 B站播放器而非 YouTube 成片"
+    },
+    {
+      "function": "图片与音频模型的评测及单价展示",
+      "before": "原统一用纯文字评价表与散落的介绍段落",
+      "after": "model.scores",
+      "placement": "direct",
+      "ifRemoved": "图片模型访客看不到图像生成与图像编辑双榜的直观区间对比及按张预估价"
+    },
+    {
+      "function": "暂无作品或未上榜长尾模型的干净降级与旧锚点兼容",
+      "before": "原窄条长文无作品区",
+      "after": "model.sticky-toc",
+      "placement": "direct",
+      "ifRemoved": "长尾模型会出现空黑框、「暂无作品」废话或死目录锚点"
+    }
+  ]
+}

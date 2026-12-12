@@ -6,7 +6,6 @@ released: "2026-01-31"
 checkedAt: "2026-12-12"
 headline: Kuaishou's flagship Kling video model, with multi-shot storyboarding, synchronized audio-video generation, element references, and native 4K output.
 description: "Kling 3.0 in Nomi: native 4K / 60fps video, 3–15 s multi-shot cuts, multilingual lip-sync, AA-Video v2.1 anchor baseline, and shot-reverse-shot prompts."
-verdict: Built around native 4K diffusion and up to 6 multi-shot cuts inside a 3–15 s pass with multilingual dialogue sync, Kling 3.0 1080p also serves as the 1,000 Elo anchor baseline on Artificial Analysis AA-Video v2.1.
 bestFor:
   - Multi-shot 3–15 second commercial or dialogue scenes using shot-reverse-shot continuity
   - High-speed action and automotive tracking requiring native 4K detail and smooth motion
@@ -17,23 +16,11 @@ notFor:
   - Exact frame-by-frame editorial cut timing, which is still best assembled across separate shots on Nomi’s timeline
 evaluation:
   - benchmark: aa-video-t2v
-    date: "2026-12-12"
-    rank: 28
-    rankRange: [28, 29]
-    elo: 1000
-    anchor: true
-    votes: 8891
     variant: 1080p (Pro)
-    summary: "Official fixed 1,000 Elo reference anchor for AA-Video-T2V v2.1 (Kling 3.0 Omni 1080p Pro ranks #27 at 1,012 ± 12 Elo)."
+    summary: Serves as the fixed reference anchor baseline on the public text-to-video scale.
   - benchmark: aa-video-i2v
-    date: "2026-12-12"
-    rank: 29
-    rankRange: [27, 30]
-    elo: 1000
-    anchor: true
-    votes: 6647
     variant: 1080p (Pro)
-    summary: Serves as the fixed 1,000 Elo reference anchor on AA-Video-I2V v2.1 across 6,647 samples.
+    summary: Serves as the fixed reference anchor baseline on the public image-to-video scale.
 cases:
   - title: Shot-Reverse-Shot Cafe Dialogue (3 Cuts)
     scenario: Direct a two-character exchange across three automatic cuts while preserving lighting and wardrobe

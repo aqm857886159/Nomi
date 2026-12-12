@@ -1,0 +1,141 @@
+{
+  "slug": "seedream-5-0-lite",
+  "sameModelAs": null,
+  "collection": null,
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "Seedream 5.0 Lite",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "即梦 Seedream 5.0",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Seedream 5.0 Lite\" showcase",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "\"seedream-5.0-lite\" OR \"Seedream 5.0 Lite\"",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=U_k6hj2Fk5g",
+      "author": "Dreamina",
+      "authorIsMaker": true,
+      "readBack": "Finally here! Dreamina Seedance 2.0 and Seedream 5.0 Lite are Now Available on Dreamina AI",
+      "usesModelEvidence": "Dreamina Seedance 2.0 and Seedream 5.0 Lite are Now Available",
+      "publishedAt": "2026-03-23",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 5554865,
+        "likes": 81
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=wp-M8MCGiBA",
+      "author": "AI ARENA",
+      "authorIsMaker": false,
+      "readBack": "Dreamina Seedream 5.0 Lite Fixes What Most AI Image Tools Get Wrong",
+      "usesModelEvidence": "Dreamina Seedream 5.0 Lite Fixes What Most AI Image Tools Get Wrong",
+      "publishedAt": "2026-05-25",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 4650029,
+        "likes": 420
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=Y4VMpEdK29c",
+      "author": "AI ARENA",
+      "authorIsMaker": false,
+      "readBack": "One Prompt, Viral Results. Meet Dreamina Seedance 2.0 and Seedream 5.0 Lite",
+      "usesModelEvidence": "Meet Dreamina Seedance 2.0 and Seedream 5.0",
+      "publishedAt": "2026-04-03",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 4140546,
+        "likes": 630
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=hu4fd77eRo0",
+      "author": "AI BROS",
+      "authorIsMaker": false,
+      "readBack": "Unbelievable AI Image Consistency with Seedream 5.0 Lite",
+      "usesModelEvidence": "Unbelievable AI Image Consistency with Seedream 5.0 Lite",
+      "publishedAt": "2026-05-25",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 3416644,
+        "likes": 505
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1M8c7zSERT",
+      "author": "纸小冰",
+      "authorIsMaker": false,
+      "readBack": "【Seedream 5.0】当你把二维市的银杏树换成樱花树......",
+      "usesModelEvidence": "【Seedream 5.0】当你把二维市的银杏树换成樱花树",
+      "publishedAt": "2026-02-13",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 307626,
+        "likes": 6487
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1YGcezKEuz",
+      "author": "即梦AI",
+      "authorIsMaker": true,
+      "readBack": "即梦首发接入Seedance2.0！",
+      "usesModelEvidence": "即梦首发接入Seedance 2.0、Seedream 5.0 Lite",
+      "publishedAt": "2026-02-12",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 133980,
+        "likes": 5305
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=Hwi0U_p7JnY",
+      "author": "Ai Chemy",
+      "authorIsMaker": false,
+      "readBack": "Seedream 5.0 is WILD: New Features Unlocked",
+      "usesModelEvidence": "Seedream 5.0 is WILD: New Features Unlocked",
+      "publishedAt": "2026-02-28",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 64393,
+        "likes": null
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=Hya5KNw7ESI",
+      "author": "Joseph Martin",
+      "authorIsMaker": false,
+      "readBack": "I Tested SeeDream 5.0 Lite so You Don't Have To...",
+      "usesModelEvidence": "I Tested SeeDream 5.0 Lite so You Don't Have To...",
+      "publishedAt": "2026-02-25",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 13433,
+        "likes": 228
+      }
+    }
+  ]
+}

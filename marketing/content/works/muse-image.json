@@ -1,0 +1,146 @@
+{
+  "slug": "muse-image",
+  "sameModelAs": null,
+  "collection": null,
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "Muse Image Meta",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "Muse Image Runway",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "Runway \"Muse Image\"",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "Meta \"Muse Image\" model",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "muse image runway meta",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=epJiVrv4KVQ",
+      "author": "Theoretically Media",
+      "authorIsMaker": false,
+      "readBack": "Meta's FREE \"Banana Killer\" & My AI Video Tool (Also Free!)",
+      "usesModelEvidence": "Meta just shipped Muse Image — a FREE \"thinking\" AI image model",
+      "publishedAt": "2026-07-08",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 36842,
+        "likes": 1551
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=xjnMZIFh1-o",
+      "author": "ZoCo Marketing",
+      "authorIsMaker": false,
+      "readBack": "Meta's Muse AI Is Free... Is It Actually Good?",
+      "usesModelEvidence": "In this video, I break down what Muse Image can actually do",
+      "publishedAt": "2026-07-14",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 10186,
+        "likes": 40
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1NhkzzCEug",
+      "author": "AI产品狙击手",
+      "authorIsMaker": false,
+      "readBack": "Muse Image 生图模型测评！打得过即梦吗？",
+      "usesModelEvidence": "Muse Image 生图模型测评！打得过即梦吗？",
+      "publishedAt": "2026-12-03",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 1870,
+        "likes": 34
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=B8KIT0wL5k4",
+      "author": "Rahul Pandey",
+      "authorIsMaker": false,
+      "readBack": "Meta Just Released a FREE AI Image Generator... Is It Better Than GPT-Image?",
+      "usesModelEvidence": "Meta has officially released Muse Image, its first AI image generation model",
+      "publishedAt": "2026-07-08",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 872,
+        "likes": 30
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=HYQMSWWzz_A",
+      "author": "TechWealth Hub",
+      "authorIsMaker": false,
+      "readBack": "Meta Muse Image: Agentic Image Generation in Meta AI",
+      "usesModelEvidence": "Meta Muse Image: Agentic Image Generation in Meta AI",
+      "publishedAt": "2026-07-07",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 574,
+        "likes": 8
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=oo-6o2FBaSg",
+      "author": "GadInsider",
+      "authorIsMaker": false,
+      "readBack": "Meta Released Its Muse Image AI Model For Image Generation and Editing",
+      "usesModelEvidence": "Meta Released Its Muse Image AI Model For Image Generation and Editing",
+      "publishedAt": "2026-07-14",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 400,
+        "likes": null
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=veXure-FotA",
+      "author": "Stromatic Labs",
+      "authorIsMaker": false,
+      "readBack": "Muse Image Is 1 Cent. I Tested If It’s Good",
+      "usesModelEvidence": "Muse Image Is 1 Cent. I Tested If It’s Good",
+      "publishedAt": "2026-08-31",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 363,
+        "likes": null
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=N7xsJN7Xpz4",
+      "author": "Review Ai Videos",
+      "authorIsMaker": false,
+      "readBack": "Muse Image by Meta on Runway | AI Video Showcase [85/100]",
+      "usesModelEvidence": "Muse Image by Meta on Runway | AI Video Showcase",
+      "publishedAt": "2026-08-26",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 134,
+        "likes": null
+      }
+    }
+  ]
+}

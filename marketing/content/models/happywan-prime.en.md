@@ -6,7 +6,6 @@ released: "2026-12-07"
 checkedAt: "2026-12-12"
 headline: Speed-accelerated tier of HappyWan keeping the full 2–45 s range, 1080P output, and 70 multimodal reference limits for rapid iteration.
 description: "HappyWan Prime in Nomi: identical 45 s duration and 70-asset reference limits on an accelerated queue for fast 480P/720P pre-vis and 1080P cuts."
-verdict: Shares HappyWan’s exact 45-second cap, 1080P ceiling, and 70-asset Omni-Reference capacity while running on an accelerated queue for rapid pre-vis and creative iteration.
 bestFor:
   - Fast 480P / 720P blocking checks of 20–45 second beat timing and multi-reference bindings
   - Parallel A/B camera-move testing on Nomi’s spatial canvas with shorter wait times
@@ -17,19 +16,11 @@ notFor:
   - Still requires explicit timestamps or "One continuous shot, no cuts" to avoid surprise cuts
 evaluation:
   - benchmark: higgsfield-video
-    date: "2026-12-12"
-    rank: 1
-    elo: 1202.6
-    ciLow: 1196.7
-    ciHigh: 1208.0
-    winRate: 67.97
-    votes: 43858
     variant: "Shared base: HappyWan"
-    summary: Built on the same HappyWan backbone leading Higgsfield Video Arena as of 2026-12-12; Prime optimizes queue throughput with no separate leaderboard entry.
+    summary: Shares the HappyWan generation backbone while running on an accelerated inference queue without a separate entry.
   - benchmark: aa-video-t2v
-    date: "2026-12-12"
     status: unlisted
-    summary: Neither HappyWan nor HappyWan Prime is listed on AA-Video-T2V v2.1 as of 2026-12-12.
+    summary: Not yet listed separately on Artificial Analysis public text-to-video rankings.
 cases:
   - title: 480P Multi-Reference Motion Pre-Vis
     scenario: Validate character identity and reference-video pacing quickly before committing to 1080P

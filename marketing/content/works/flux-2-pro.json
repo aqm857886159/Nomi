@@ -1,0 +1,146 @@
+{
+  "slug": "flux-2-pro",
+  "sameModelAs": null,
+  "collection": null,
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "FLUX.2 Pro",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "Flux 2 Pro 实测",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"FLUX.2 Pro\" Black Forest Labs",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Flux 2 Pro\" showcase OR review",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "awesome flux 2",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=yB7MbbdHRR0",
+      "author": "Dan Kieft",
+      "authorIsMaker": false,
+      "readBack": "Flux 2 Pro vs Nano Banana Pro - Which is the Best AI Image Generator",
+      "usesModelEvidence": "Flux 2 Pro vs Nano Banana Pro - Which is the Best AI Image Generator",
+      "publishedAt": "2025-11-29",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 75332,
+        "likes": null
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV19fBrBqEtE",
+      "author": "dr_fenix",
+      "authorIsMaker": false,
+      "readBack": "卡皇RTX Pro6000硬刚满血Flux2",
+      "usesModelEvidence": "卡皇RTX Pro6000硬刚满血Flux2",
+      "publishedAt": "2025-12-27",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 17539,
+        "likes": 178
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1aZSEBFEHZ",
+      "author": "零度解说",
+      "authorIsMaker": false,
+      "readBack": "Flux 2.0 突然发布！最强开源、叫板谷歌 Nano Banana Pro 模型，在线免费实测及本地部署教程！ | 零度解说",
+      "usesModelEvidence": "Flux 2.0 突然发布！",
+      "publishedAt": "2025-11-28",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 11935,
+        "likes": 376
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=Ugpkn-JBWb4",
+      "author": "Ai Lockup",
+      "authorIsMaker": false,
+      "readBack": "Flux 2 Pro vs Nano Banana Pro: The Best AI Image Generator",
+      "usesModelEvidence": "Flux 2 Pro vs Nano Banana Pro: The Best AI Image Generator",
+      "publishedAt": "2025-11-30",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 11173,
+        "likes": 32
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=Eyt-L9vFqMw",
+      "author": "Bob Doyle Media",
+      "authorIsMaker": false,
+      "readBack": "Flux 2 Released! Is Nano Banana Pro already Obsolete?",
+      "usesModelEvidence": "Flux 2 Released! Is Nano Banana Pro already Obsolete?",
+      "publishedAt": "2025-11-25",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 10399,
+        "likes": 312
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=0Z6Y695wZg4",
+      "author": "Smart Vision",
+      "authorIsMaker": false,
+      "readBack": "Flux 2 Full Guide for Beginners! A Local AI Art Tool That Runs on Low‑VRAM GPUs",
+      "usesModelEvidence": "Flux 2 Full Guide for Beginners!",
+      "publishedAt": "2025-11-30",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 8282,
+        "likes": 95
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=-Zu6lTNU2-M",
+      "author": "MBD Studio Design",
+      "authorIsMaker": false,
+      "readBack": "Is Flux 2 Better Than Nano Pro?",
+      "usesModelEvidence": "Is Flux 2 Better Than Nano Pro?",
+      "publishedAt": "2026-02-14",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 1715,
+        "likes": 20
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=0Z2pPwuJlNM",
+      "author": "Awesome Agents",
+      "authorIsMaker": false,
+      "readBack": "FLUX.2 Models Compared: Which One Should You Use?",
+      "usesModelEvidence": "FLUX.2 Models Compared: Which One Should You Use?",
+      "publishedAt": "2026-03-14",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 755,
+        "likes": 2
+      }
+    }
+  ]
+}
