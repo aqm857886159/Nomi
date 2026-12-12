@@ -6,7 +6,9 @@ import { describe, expect, it } from "vitest";
 
 // 目录来自 pi 的加载器（岛上、async）；这里测的是 skillStore 留下的**策略**层，喂它的是真目录。
 import { createLaneCodingPaths } from "../agentLane/laneCodingPaths.mjs";
+import { prepareLaneSkillContext } from "../agentLane/laneInputPreparation";
 import { createLaneSkillIndexSource, discoverSkillRecords } from "../agentLane/laneSkillCatalog.mjs";
+import { resolveRequestedSkill } from "../harness/context/agentContext";
 import { projectSkillsForRenderer } from "./skillIpc";
 import type { SkillManifest } from "./skillManifestSchema";
 import { SKILL_PACKAGE_VERSION } from "./skillPackage";
@@ -233,6 +235,69 @@ describe("isCreatorVisibleSkill", () => {
     } finally {
       await rm(root, { recursive: true, force: true });
     }
+  });
+
+  it("governs Surface 5 (resolveRequestedSkill + prepareLaneSkillContext): all 17 retired keys and effect-* fail with agent_skill_unavailable on retry/send while creator skills resolve", async () => {
+    const retiredKeys = [
+      // 7 deleted duplicate curated-* packages
+      "curated-cross-view",
+      "curated-expression-reference",
+      "curated-expression-sheet",
+      "curated-film-storyboard",
+      "curated-multi-view",
+      "curated-outpaint",
+      "curated-restore-image",
+      // 8 advertising recipes converted to kind=effect
+      "curated-candle-mood",
+      "curated-coffee-pour",
+      "curated-eyewear-light",
+      "curated-product-before-after",
+      "curated-product-condensation",
+      "curated-product-exploded-view",
+      "curated-product-turntable",
+      "curated-product-unboxing",
+      // 2 developer skills moved to agent-skills/
+      "model-integration",
+      "release-media-pack",
+    ] as const;
+    expect(retiredKeys).toHaveLength(17);
+
+    const skillsPort = {
+      resolve: (key: string) => resolveRequestedSkill({ chatContext: { skill: { key } } }),
+      render: async (skill: SkillRecord) => `<skill name="${skill.name}">${skill.content}</skill>`,
+    };
+
+    for (const retiredKey of [...retiredKeys, "effect-fill-outpaint"]) {
+      expect(await resolveRequestedSkill({ chatContext: { skill: { key: retiredKey } } }), retiredKey).toBeNull();
+      await expect(
+        prepareLaneSkillContext(
+          {
+            skillKey: retiredKey,
+            retryFromEntryId: "entry-legacy-1",
+            skillSnapshot: { name: retiredKey, contentHash: "f".repeat(64) },
+          },
+          skillsPort,
+        ),
+        `${retiredKey} retry must throw agent_skill_unavailable`,
+      ).rejects.toThrow("agent_skill_unavailable");
+    }
+
+    // Normal creator skills resolve and prepare cleanly
+    const creatorRecord = await resolveRequestedSkill({ chatContext: { skill: { key: "brand-promo" } } });
+    expect(creatorRecord?.directoryName).toBe("brand-promo");
+    const prepared = await prepareLaneSkillContext(
+      {
+        skillKey: "brand-promo",
+        retryFromEntryId: "entry-valid-1",
+        skillSnapshot: { name: creatorRecord!.name, contentHash: creatorRecord!.contentHash },
+      },
+      skillsPort,
+    );
+    expect(prepared.skillSnapshot).toEqual({
+      name: creatorRecord!.name,
+      contentHash: creatorRecord!.contentHash,
+    });
+    expect(prepared.skillPrompt).toContain(`<skill name="${creatorRecord!.name}">`);
   });
 });
 

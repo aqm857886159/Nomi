@@ -131,7 +131,7 @@ frontmatter 里的 `stages[].skill-refs` 只作声明，运行时**不会自动�
 - `script` 阶段：`writer-screenwriter`、`writer-structure`、`writer-dialogue`、`writer-review`
 - `storyboard` 阶段：`director-shot-translation`、`director-cinematography`、`director-consistency`、`director-staging`
 
-和用户交互：每阶段开始前用一句中文说要做什么；调用工具后不啰嗦解释。遇到信息不足（如不知道品牌色/受众）先问一句，别瞎编。
+和用户交互：每阶段开始前用用户的语言一句话说明要做什么；调用工具后不啰嗦解释。遇到信息不足（如不知道品牌色/受众）先问一句，别瞎编。
 
 ## 素材分析
 
@@ -158,7 +158,7 @@ anchors（跨镜头一致）：
 - **产品** → `kind: "prop"`、`carrier: "visual"`、`scope: "selective"`：生成一张中性产品图锁住外形，之后每个产品镜都连它当参考。
 - **品牌风格/色** → `kind: "style"`、`carrier: "text"`、`scope: "all"`：把品牌色（如 #C0392B）、质感词（高级哑光/通透/暖光）写进 description，自动拼进每镜。
 
-镜头数 6–10，时长每镜 2–4 秒（广告节奏比叙事快）。所有面向用户的文字（title/name/description/prompt）**必须中文**。
+镜头数 6–10，时长每镜 2–4 秒（广告节奏比叙事快）。所有面向用户的文字（title/name/description/prompt）使用用户的语言。
 
 ## 媒体生成
 
@@ -174,7 +174,7 @@ anchors（跨镜头一致）：
 - **光线质感**：广告靠光卖质感——「柔和顶光勾勒边缘」「逆光通透」「暖色调氛围」。
 - **节奏**：写出时长感与动作演进（「3 秒内：水珠滑落 → 杯身转动 → 定格 logo」）。
 - **钩子镜**：第一镜提示词要最狠——冲突、爽点、反差，3 秒内抓住。
-- 中文提示词，可直接生成。
+- 提示词使用用户的语言，可直接生成。
 
 ## 视频剪辑
 

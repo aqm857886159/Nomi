@@ -113,7 +113,7 @@ export const READ_SCRIPT_SCOPE_DEFAULT: DocumentReadInput["scope"] = "full";
 const searchLibraryHostSchema = librarySearchSemanticInputSchema;
 export const searchLibraryModelSchema = searchLibraryHostSchema.omit({ operation: true }).extend({
   query: searchLibraryHostSchema.shape.query.describe("Keywords describing the subject, camera move, style, recipe or creator skill to find."),
-  kind: searchLibraryHostSchema.shape.kind.describe("Optional filter: image, video, audio or skill."),
+  kind: searchLibraryHostSchema.shape.kind.describe("Optional filter: image, video or skill."),
   language: searchLibraryHostSchema.shape.language.describe("Optional language track (zh-CN or en). Omit to follow the query or active UI language."),
   model: searchLibraryHostSchema.shape.model.describe("Optional model keyword to narrow recipes or skills (for example Seedance or GPT Image 2)."),
 });

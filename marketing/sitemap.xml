@@ -640,6 +640,15 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/prompts" />
   </url>
   <url>
+    <loc>https://nomiaqm.com/en/prompts/advertising</loc>
+    <lastmod>2026-12-12</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/prompts/advertising" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/prompts/advertising" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/prompts/advertising" />
+  </url>
+  <url>
     <loc>https://nomiaqm.com/en/prompts/camera</loc>
     <lastmod>2026-12-12</lastmod>
     <changefreq>monthly</changefreq>
@@ -775,141 +784,6 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/creation-edit" />
   </url>
   <url>
-    <loc>https://nomiaqm.com/en/skills/curated-candle-mood</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-candle-mood" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-candle-mood" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-candle-mood" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/en/skills/curated-coffee-pour</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-coffee-pour" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-coffee-pour" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-coffee-pour" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/en/skills/curated-cross-view</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-cross-view" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-cross-view" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-cross-view" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/en/skills/curated-expression-reference</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-expression-reference" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-expression-reference" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-expression-reference" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/en/skills/curated-expression-sheet</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-expression-sheet" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-expression-sheet" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-expression-sheet" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/en/skills/curated-eyewear-light</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-eyewear-light" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-eyewear-light" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-eyewear-light" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/en/skills/curated-film-storyboard</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-film-storyboard" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-film-storyboard" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-film-storyboard" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/en/skills/curated-multi-view</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-multi-view" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-multi-view" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-multi-view" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/en/skills/curated-outpaint</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-outpaint" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-outpaint" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-outpaint" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/en/skills/curated-product-before-after</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-product-before-after" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-product-before-after" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-product-before-after" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/en/skills/curated-product-condensation</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-product-condensation" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-product-condensation" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-product-condensation" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/en/skills/curated-product-exploded-view</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-product-exploded-view" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-product-exploded-view" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-product-exploded-view" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/en/skills/curated-product-turntable</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-product-turntable" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-product-turntable" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-product-turntable" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/en/skills/curated-product-unboxing</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-product-unboxing" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-product-unboxing" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-product-unboxing" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/en/skills/curated-restore-image</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-restore-image" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-restore-image" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-restore-image" />
-  </url>
-  <url>
     <loc>https://nomiaqm.com/en/skills/director-3dbox</loc>
     <lastmod>2026-12-12</lastmod>
     <changefreq>monthly</changefreq>
@@ -1034,24 +908,6 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/drama-short" />
     <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/drama-short" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/drama-short" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/en/skills/model-integration</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/model-integration" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/model-integration" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/model-integration" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/en/skills/release-media-pack</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/release-media-pack" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/release-media-pack" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/release-media-pack" />
   </url>
   <url>
     <loc>https://nomiaqm.com/en/skills/skill-author</loc>
@@ -1702,6 +1558,15 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/prompts" />
   </url>
   <url>
+    <loc>https://nomiaqm.com/prompts/advertising</loc>
+    <lastmod>2026-12-12</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/prompts/advertising" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/prompts/advertising" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/prompts/advertising" />
+  </url>
+  <url>
     <loc>https://nomiaqm.com/prompts/camera</loc>
     <lastmod>2026-12-12</lastmod>
     <changefreq>monthly</changefreq>
@@ -1837,141 +1702,6 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/creation-edit" />
   </url>
   <url>
-    <loc>https://nomiaqm.com/skills/curated-candle-mood</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-candle-mood" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-candle-mood" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-candle-mood" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/skills/curated-coffee-pour</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-coffee-pour" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-coffee-pour" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-coffee-pour" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/skills/curated-cross-view</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-cross-view" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-cross-view" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-cross-view" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/skills/curated-expression-reference</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-expression-reference" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-expression-reference" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-expression-reference" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/skills/curated-expression-sheet</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-expression-sheet" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-expression-sheet" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-expression-sheet" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/skills/curated-eyewear-light</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-eyewear-light" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-eyewear-light" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-eyewear-light" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/skills/curated-film-storyboard</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-film-storyboard" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-film-storyboard" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-film-storyboard" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/skills/curated-multi-view</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-multi-view" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-multi-view" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-multi-view" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/skills/curated-outpaint</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-outpaint" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-outpaint" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-outpaint" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/skills/curated-product-before-after</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-product-before-after" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-product-before-after" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-product-before-after" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/skills/curated-product-condensation</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-product-condensation" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-product-condensation" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-product-condensation" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/skills/curated-product-exploded-view</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-product-exploded-view" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-product-exploded-view" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-product-exploded-view" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/skills/curated-product-turntable</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-product-turntable" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-product-turntable" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-product-turntable" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/skills/curated-product-unboxing</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-product-unboxing" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-product-unboxing" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-product-unboxing" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/skills/curated-restore-image</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/curated-restore-image" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/curated-restore-image" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/curated-restore-image" />
-  </url>
-  <url>
     <loc>https://nomiaqm.com/skills/director-3dbox</loc>
     <lastmod>2026-12-12</lastmod>
     <changefreq>monthly</changefreq>
@@ -2096,24 +1826,6 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/drama-short" />
     <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/drama-short" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/drama-short" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/skills/model-integration</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/model-integration" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/model-integration" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/model-integration" />
-  </url>
-  <url>
-    <loc>https://nomiaqm.com/skills/release-media-pack</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>monthly</changefreq>
-    <priority>0.6</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/skills/release-media-pack" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/skills/release-media-pack" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/skills/release-media-pack" />
   </url>
   <url>
     <loc>https://nomiaqm.com/skills/skill-author</loc>

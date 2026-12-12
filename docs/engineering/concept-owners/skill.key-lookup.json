@@ -23,7 +23,6 @@
   "forbidden_derivations": [],
   "allowed_consumers": [
     "electron/skills/skillStore.ts",
-    "electron/skills/retiredCuratedSkillMigration.ts",
     "electron/harness/context/agentContext.ts",
     "electron/skills/skillExecutionEvidence.ts",
     "src/workbench/skillLibrary/skillDisplay.ts",

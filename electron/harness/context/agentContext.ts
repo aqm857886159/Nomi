@@ -1,5 +1,5 @@
 import { readNestedRecord, trim, type JsonRecord } from "../../jsonUtils";
-import { findSkillRecord, readSkillRecords, type SkillRecord } from "../../skills/skillStore";
+import { findSkillRecord, isCreatorVisibleSkill, readSkillRecords, type SkillRecord } from "../../skills/skillStore";
 import { getDesktopLocale } from "../../desktopLocale";
 
 export function readRequestedSkill(payload: JsonRecord): { key: string; name: string } {
@@ -124,5 +124,6 @@ export function buildAgentSystemPrompt(): string {
 export async function resolveRequestedSkill(payload: JsonRecord): Promise<SkillRecord | null> {
   const requested = readRequestedSkill(payload);
   if (!requested.key && !requested.name) return null;
-  return findSkillRecord(requested.key, requested.name, await readSkillRecords());
+  const visible = (await readSkillRecords()).filter(isCreatorVisibleSkill);
+  return findSkillRecord(requested.key, requested.name, visible);
 }

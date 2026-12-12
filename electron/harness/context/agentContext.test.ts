@@ -7,7 +7,11 @@ import * as context from "./agentContext";
 const FORBIDDEN_OWNER_IMPORT = /(?:from|import\s*\()\s*["'](?:ai|@ai-sdk\/[^"']*|@mariozechner\/[^"']*|@earendil-works\/pi-[^"']*|[^"']*(?:agentChatV2|agentSession|catalogStore))['"]/;
 
 // 目录是 async 的（pi 的加载器在岛上）：`resolveRequestedSkill` 每次都 `await readSkillRecords()` 再查。
-vi.mock("../../skills/skillStore", () => ({ findSkillRecord: vi.fn(), readSkillRecords: vi.fn(async () => []) }));
+vi.mock("../../skills/skillStore", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../skills/skillStore")>()),
+  findSkillRecord: vi.fn(),
+  readSkillRecords: vi.fn(async () => []),
+}));
 
 const skillFixture = (): SkillRecord => ({
   name: "story-method", directoryName: "story", filePath: "/skills/story/SKILL.md", packageDir: "/skills/story",

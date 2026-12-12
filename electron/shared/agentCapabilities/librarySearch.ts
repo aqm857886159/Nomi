@@ -1,8 +1,20 @@
 import { z } from "zod";
 
+import type { PromptMediaType } from "../contracts/promptLibrary";
 import type { CapabilityContract } from "./capabilityContract";
 
-export const LIBRARY_SEARCH_KINDS = ["image", "video", "audio", "skill"] as const;
+export type LibrarySearchKind = PromptMediaType | "skill";
+
+const LIBRARY_SEARCH_KIND_MAP = {
+  image: true,
+  video: true,
+  skill: true,
+} as const satisfies Record<LibrarySearchKind, true>;
+
+export const LIBRARY_SEARCH_KINDS = Object.keys(LIBRARY_SEARCH_KIND_MAP) as [
+  LibrarySearchKind,
+  ...LibrarySearchKind[],
+];
 export const LIBRARY_SEARCH_LANGUAGES = ["zh-CN", "en"] as const;
 
 export const MAX_SEARCH_LIBRARY_ITEMS = 5;
@@ -42,7 +54,6 @@ export const librarySearchResultSchema = z
   })
   .strict();
 
-export type LibrarySearchKind = (typeof LIBRARY_SEARCH_KINDS)[number];
 export type LibrarySearchLanguage = (typeof LIBRARY_SEARCH_LANGUAGES)[number];
 export type LibrarySearchInput = z.infer<typeof librarySearchSemanticInputSchema>;
 export type LibrarySearchItem = z.infer<typeof librarySearchItemSchema>;

@@ -77,15 +77,14 @@ license: AGPL-3.0-only
 
 ## 提示词模式
 
-用户要求生成图片/视频提示词时，为每个场景输出英文提示词：
+用户要求生成图片/视频提示词时，使用用户的语言（默认跟随当前界面语言，用户明确指定其他语言时按用户要求）为每个场景输出可直接阅读和修改的提示词：
 
-格式：`[subject], [style], [lighting], [composition], [quality tags]`
+结构要素：`[主体与动作] + [环境与光线] + [景别与构图] + [画面风格与质感]`（按用户语言书写）
 
-示例：
+示例（中文界面 / 英文界面各一例，实际输出只用用户当前语言）：
 ```
-Act 1: young woman standing at crossroads, cinematic realism, golden hour backlight, wide shot low angle, 8k detailed, photorealistic
-Act 2: tense confrontation in rain, noir style, dramatic side lighting, medium close-up, high contrast, film grain
-Act 3: peaceful resolution at dawn, soft watercolor style, diffused morning light, symmetrical composition, serene atmosphere
+中文示例（第一幕）：年轻女性站在黄昏十字路口，电影写实质感，逆光暖金夕阳，低机位远景构图，胶片细腻颗粒
+English example (Act 1): young woman standing at a crossroads at dusk, cinematic realism, golden-hour backlight, wide low-angle composition, fine film grain
 ```
 
 适用于 GPT Image 2、Nano Banana Pro、Seedance 2.5、Kling 3.0、Veo 3.1 等生成模型。

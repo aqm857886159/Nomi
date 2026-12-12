@@ -6,7 +6,7 @@ import { getBuiltinPrompts } from "../promptLibrary/builtinPacks";
 import type { LibraryPrompt } from "../shared/contracts/promptLibrary";
 import {
   LIBRARY_SEARCH_CAPABILITY,
-  MAX_SEARCH_LIBRARY_ITEMS,
+  LIBRARY_SEARCH_KINDS,
   MAX_SEARCH_LIBRARY_TOTAL_BYTES,
 } from "../shared/agentCapabilities/librarySearch";
 import { SKILL_PACKAGE_VERSION } from "../skills/skillPackage";
@@ -56,6 +56,26 @@ describe("search_library capability transport adapter", () => {
     expect(zhDecision.result.items.length).toBeGreaterThan(0);
     expect(zhDecision.result.items.every((item) => item.language === "zh-CN")).toBe(true);
     expect(zhDecision.result.items.some((item) => item.id === "effect-character-three-view")).toBe(true);
+    expect(zhDecision.result.items.some((item) => item.id === "en-diorama-1")).toBe(false);
+
+    // 评审 9 真实反例：英文正文但带中文标题/摘要的精选提示词，用中文查标题或关键词必须命中
+    const beforeAfterDecision = await adapter.tryExecute({
+      toolCallId: "search-zh-before-after",
+      toolName: LIBRARY_SEARCH_CAPABILITY.aliases.method,
+      args: { query: "清洁前后对比" },
+    });
+    expect(beforeAfterDecision?.ok).toBe(true);
+    if (!beforeAfterDecision || !beforeAfterDecision.ok) throw new Error("expected before-after search success");
+    expect(beforeAfterDecision.result.items.map((item) => item.id)).toContain("curated-product-before-after");
+
+    const candleDecision = await adapter.tryExecute({
+      toolCallId: "search-zh-candle",
+      toolName: LIBRARY_SEARCH_CAPABILITY.aliases.method,
+      args: { query: "烛光" },
+    });
+    expect(candleDecision?.ok).toBe(true);
+    if (!candleDecision || !candleDecision.ok) throw new Error("expected candle search success");
+    expect(candleDecision.result.items.some((item) => item.id === "curated-candle-mood" && item.title === "烛光氛围短片")).toBe(true);
 
     // 英文查询（即使切到中文 locale）：只回英文轨条目，含转入提示词库的 8 条广告视频配方与英文公开源
     const zhLocaleAdapter = createPiLibrarySearchTransportAdapter({
@@ -121,7 +141,54 @@ describe("search_library capability transport adapter", () => {
     expect(ids.some((id) => id.startsWith("effect-"))).toBe(false);
   });
 
-  it("truncates beyond 5 matches and enforces the UTF-8 total byte ceiling on oversized prompt bodies", async () => {
+  it("derives kind strictly from PromptMediaType | 'skill' without dead 'audio' enum", async () => {
+    expect(LIBRARY_SEARCH_KINDS).toEqual(["image", "video", "skill"]);
+    expect((LIBRARY_SEARCH_KINDS as readonly string[]).includes("audio")).toBe(false);
+
+    const adapter = createPiLibrarySearchTransportAdapter({
+      readPrompts: async () => [],
+      readUserPrompts: () => [],
+      readSkills: async () => [],
+      getLocale: () => "zh-CN",
+    });
+    const invalid = await adapter.tryExecute({
+      toolCallId: "search-audio-dead",
+      toolName: LIBRARY_SEARCH_CAPABILITY.aliases.method,
+      args: { query: "雨声", kind: "audio" },
+    });
+    expect(invalid).toMatchObject({ ok: false, code: "library_search_invalid_input" });
+  });
+
+  it("caps returned items at exactly 5 when more than 5 short entries match", async () => {
+    const shortPrompts: LibraryPrompt[] = Array.from({ length: 8 }, (_, idx) =>
+      makePrompt({
+        id: `short-mug-${idx + 1}`,
+        title: `Ceramic Mug Studio Shot ${idx + 1}`,
+        prompt: `Clean studio product photo of ceramic mug ${idx + 1} with soft rim light.`,
+        promptType: "image",
+      }),
+    );
+
+    const adapter = createPiLibrarySearchTransportAdapter({
+      readPrompts: async () => shortPrompts,
+      readUserPrompts: () => [],
+      readSkills: async () => [],
+      getLocale: () => "en",
+    });
+
+    const decision = await adapter.tryExecute({
+      toolCallId: "search-exact-5",
+      toolName: LIBRARY_SEARCH_CAPABILITY.aliases.method,
+      args: { query: "ceramic mug studio", kind: "image" },
+    });
+    expect(decision?.ok).toBe(true);
+    if (!decision || !decision.ok) throw new Error("expected exact-5 search success");
+    expect(decision.result.totalMatches).toBe(8);
+    expect(decision.result.items).toHaveLength(5);
+    expect(decision.result.truncated).toBe(true);
+  });
+
+  it("enforces the UTF-8 total byte ceiling on oversized prompt bodies", async () => {
     const hugePrompts: LibraryPrompt[] = Array.from({ length: 9 }, (_, idx) =>
       makePrompt({
         id: `huge-en-${idx + 1}`,
@@ -148,7 +215,7 @@ describe("search_library capability transport adapter", () => {
     expect(decision?.ok).toBe(true);
     if (!decision || !decision.ok) throw new Error("expected capped search success");
     expect(decision.result.totalMatches).toBe(9);
-    expect(decision.result.items.length).toBeLessThanOrEqual(MAX_SEARCH_LIBRARY_ITEMS);
+    expect(decision.result.items.length).toBeLessThanOrEqual(5);
     expect(decision.result.truncated).toBe(true);
     const actualBytes = Buffer.byteLength(JSON.stringify(decision.result), "utf8");
     expect(actualBytes).toBeLessThanOrEqual(MAX_SEARCH_LIBRARY_TOTAL_BYTES);

@@ -21,11 +21,12 @@
   "allowed_consumers": [
     "electron/skills/skillStore.ts",
     "electron/skills/skillIpc.ts",
+    "electron/harness/context/agentContext.ts",
     "electron/agentLane/laneDesktopRuntime.ts",
     "electron/capabilityCore/skillSearchTransportAdapters.ts",
     "scripts/check-agent-tool-face-usecases.ts",
     "tests/system/agent-tool-face-real-model.mjs"
   ],
   "since": "2026-12-13",
-  "notes": "合同 docs/fixes/2026-12-13-skill-visibility-and-library-search.root-cause.json：应用技能库列表（projectSkillsForRenderer）、Agent <available_skills> 索引、pi 原生 read 可信技能根、MCP 创作者技能资源与 search_library(kind=skill) 统一由 isCreatorVisibleSkill 判定，排除 effect-* 配方与开发侧包。"
+  "notes": "合同 docs/fixes/2026-12-13-skill-visibility-and-library-search.root-cause.json：应用技能库列表（projectSkillsForRenderer）、历史/显式选中技能解析（resolveRequestedSkill）、Agent <available_skills> 索引、pi 原生 read 可信技能根、MCP 创作者技能资源与 search_library(kind=skill) 统一由 isCreatorVisibleSkill 判定，排除 effect-* 配方与开发侧包。"
 }

@@ -207,7 +207,7 @@ async function exportLibrary(media: MediaEntry[], releasedVersion: string | null
     const curation = record.curation!;
     const licenseFile = ["LICENSE.txt", "LICENSE", "LICENSE.md"].map((name) => path.join(record.packageDir, name)).find((file) => fs.existsSync(file));
     const illustration = curation.kind === "skill" && curation.preview?.provenance === "illustration";
-    if (record.directoryName.startsWith("curated-") && !illustration) {
+    if (curation.kind === "skill" && curation.preview?.provenance !== "local-output" && !illustration) {
       throw new Error(`${record.directoryName}: public curated skills require a hand-drawn illustration`);
     }
     if (illustration) {

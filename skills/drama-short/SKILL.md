@@ -152,7 +152,7 @@ frontmatter 里的 `stages[].skill-refs` 只作声明，运行时**不会自动�
 - `script` 阶段：`writer-screenwriter`、`writer-structure`、`writer-dialogue`、`writer-review`
 - `storyboard` 阶段：`director-shot-translation`、`director-cinematography`、`director-consistency`、`director-staging`
 
-和用户交互：每阶段开始前用一句中文说要做什么；调用工具后不啰嗦解释。信息不足（不知道年代/地点/人物关系）先问一句，别瞎编。
+和用户交互：每阶段开始前用用户的语言一句话说明要做什么；调用工具后不啰嗦解释。信息不足（不知道年代/地点/人物关系）先问一句，别瞎编。
 
 ## 故事结构（拿不准就用这个三段式）
 

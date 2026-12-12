@@ -57,7 +57,7 @@ license: AGPL-3.0-only
 `draft_shots` 的 shots 必填：一次调用给出整组镜头 `{ shots: [ {...}, {...} ] }`，每一镜：
 
 - **`title`**：镜头标题（用户给定标题、角色名保持原文；未给定时按回复语言起简洁标题）。
-- **`prompt`**：可直接生成的画面/动作提示词（简体中文用户 → 中文提示词）。
+- **`prompt`**：可直接生成的画面/动作提示词（使用用户的语言，遵循宿主提示词语言规则）。
 - **`taskKind`**：`text_to_image`（静帧）或 `text_to_video`（有时长与运镜的镜头）；视频镜给 `durationSec`。
 - **`role: "anchor"`**：跨镜头要保持一致的东西（角色/场景/道具/风格）作为**锚镜**先建，分类、载体与作用范围放在 `storyboard`；镜头用 `storyboard.anchorIds` 绑定宿主返回的真实锚 ID。
 - **`modelId` / `modeId` / `parameters`**：用户已指定模型或清晰度时才填（从 `list_models` 取准确值）。

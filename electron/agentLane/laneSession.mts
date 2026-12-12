@@ -30,14 +30,8 @@ import {
   convertV4SessionContentToV3,
   DETACHED_TRACE_CUSTOM_TYPES,
   parseAnyLaneSessionHeader,
-  upgradeRetiredSkillKeysInSessionFileIfNeeded,
   upgradeV4SessionFileIfNeeded,
 } from './laneSessionV4Migration.mjs';
-import {
-  mayContainRetiredCuratedSkillKey,
-  rewriteRetiredSkillKeysInSessionContent,
-} from '../skills/retiredCuratedSkillMigration.js';
-import { readSkillRecords } from './laneSkillCatalog.mjs';
 import { laneTraceDirectory, writeLaneTrace, writeTraceFile, type LaneTraceTurn } from './laneTrace.mjs';
 import { refreshLiveLaneTrace } from './laneTraceRecorder.mjs';
 
@@ -601,37 +595,18 @@ async function openExistingMetadata(
         const rawV4 = await readFile(metadata.path, 'utf8');
         const converted = convertV4SessionContentToV3(rawV4, laneName);
         if (converted.migrated) {
-          const v3Text = mayContainRetiredCuratedSkillKey(converted.v3Content)
-            ? rewriteRetiredSkillKeysInSessionContent(converted.v3Content, await readSkillRecords()).content
-            : converted.v3Content;
           manager = new SessionManager(
             metadata.cwd,
             join(metadata.path, '..'),
             undefined,
             false,
             undefined,
-            parseSessionEntries(v3Text),
+            parseSessionEntries(converted.v3Content),
           );
-        }
-      } else {
-        const rawV3 = await readFile(metadata.path, 'utf8');
-        if (mayContainRetiredCuratedSkillKey(rawV3)) {
-          const rewritten = rewriteRetiredSkillKeysInSessionContent(rawV3, await readSkillRecords());
-          if (rewritten.migrated) {
-            manager = new SessionManager(
-              metadata.cwd,
-              join(metadata.path, '..'),
-              undefined,
-              false,
-              undefined,
-              parseSessionEntries(rewritten.content),
-            );
-          }
         }
       }
     } else {
       await upgradeV4SessionFileIfNeeded(metadata.path, laneName);
-      await upgradeRetiredSkillKeysInSessionFileIfNeeded(metadata.path);
     }
     manager ??= SessionManager.open(metadata.path, join(metadata.path, '..'), metadata.cwd);
     restorePersistedLeaf(manager);

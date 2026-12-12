@@ -51,6 +51,33 @@ export function detectContentLanguage(text: string): LibrarySearchLanguage {
   return cjkCount > 0 && cjkCount >= latinWords * 0.25 ? "zh-CN" : "en";
 }
 
+export interface SearchableLanguageFields {
+  readonly localizedTitle?: string;
+  readonly localizedSummary?: string;
+  readonly title?: string;
+  readonly summary?: string;
+  readonly body: string;
+}
+
+/**
+ * 提示词与技能共用的语言轨可检索判定：该语言轨存在显式双语标题/摘要，或标题、摘要、正文任一属于该语言即算可检索。
+ */
+export function isSearchableOnLanguageTrack(
+  fields: SearchableLanguageFields,
+  track: LibrarySearchLanguage,
+): boolean {
+  if (fields.localizedTitle?.trim() || fields.localizedSummary?.trim()) {
+    return true;
+  }
+  for (const candidate of [fields.title, fields.summary, fields.body]) {
+    const trimmed = candidate?.trim();
+    if (trimmed && detectContentLanguage(trimmed) === track) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function resolveSearchLanguageTrack(
   query: string,
   explicit: LibrarySearchLanguage | undefined,
@@ -137,10 +164,25 @@ function promptSourceOf(prompt: LibraryPrompt, track: LibrarySearchLanguage): st
 function indexPrompt(prompt: LibraryPrompt, track: LibrarySearchLanguage): IndexedCandidate | null {
   const body = prompt.prompt.trim();
   if (!body) return null;
-  const language = detectContentLanguage(body);
-  if (language !== track) return null;
+  const localizedTitle = prompt.curation?.title[track]?.trim() || (track === "en" ? prompt.titleEn?.trim() : undefined);
+  const localizedSummary = prompt.curation?.summary[track]?.trim();
+  if (
+    !isSearchableOnLanguageTrack(
+      {
+        localizedTitle,
+        localizedSummary,
+        title: prompt.title,
+        body,
+      },
+      track,
+    )
+  ) {
+    return null;
+  }
   const title = promptTitleOf(prompt, track);
-  const summary = prompt.curation?.summary[track] ?? "";
+  const summary = localizedSummary ?? "";
+  const bodyLanguage = detectContentLanguage(body);
+  const snippetSource = summary && bodyLanguage !== track ? `${summary}\n${body}` : body;
   const group = prompt.curation ? `${prompt.curation.group["zh-CN"]} ${prompt.curation.group.en}` : "";
   const tags = (prompt.tags ?? []).join(" ");
   const source = promptSourceOf(prompt, track);
@@ -149,8 +191,8 @@ function indexPrompt(prompt: LibraryPrompt, track: LibrarySearchLanguage): Index
     kind: prompt.promptType,
     id: prompt.id,
     title: truncateUtf8(title, 180).text,
-    rawBody: body,
-    language,
+    rawBody: snippetSource,
+    language: track,
     source: truncateUtf8(source, 140).text,
     ...(prompt.sourceUrl?.trim() ? { sourceUrl: prompt.sourceUrl.trim().slice(0, 500) } : {}),
     license: promptLicenseOf(prompt),
@@ -170,13 +212,25 @@ function indexSkill(record: SkillRecord, track: LibrarySearchLanguage): IndexedC
   if (!isCreatorVisibleSkill(record)) return null;
   const body = record.content.trim();
   if (!body) return null;
-  // Creator skills with bilingual curation summaries are searchable on the active track via their localized summary,
-  // while single-language user skills follow their body language.
+  const localizedTitle = record.curation?.title[track]?.trim();
+  const localizedSummary = record.curation?.summary[track]?.trim();
+  if (
+    !isSearchableOnLanguageTrack(
+      {
+        localizedTitle,
+        localizedSummary,
+        title: record.manifest?.label,
+        summary: record.description,
+        body,
+      },
+      track,
+    )
+  ) {
+    return null;
+  }
   const bodyLanguage = detectContentLanguage(body);
-  const hasLocalizedCuration = Boolean(record.curation?.title[track]?.trim() && record.curation?.summary[track]?.trim());
-  if (bodyLanguage !== track && !hasLocalizedCuration) return null;
-  const title = record.curation?.title[track]?.trim() || record.manifest?.label?.trim() || record.name;
-  const summary = record.curation?.summary[track]?.trim() || record.description;
+  const title = localizedTitle || record.manifest?.label?.trim() || record.name;
+  const summary = localizedSummary || record.description;
   const snippetSource = bodyLanguage === track ? `${summary}\n${body}` : summary;
   const source = record.curation?.source.author?.trim()
     || (record.origin === "user" ? (track === "en" ? "User Skill" : "用户技能") : "Nomi");
@@ -230,7 +284,7 @@ export async function executeLibrarySearch(
   const track = resolveSearchLanguageTrack(input.query, input.language, getLocale());
   const candidates: IndexedCandidate[] = [];
 
-  if (!input.kind || input.kind === "image" || input.kind === "video") {
+  if (!input.kind || input.kind !== "skill") {
     const [publicPrompts, userPrompts] = await Promise.all([
       readPrompts(),
       Promise.resolve(readUserPrompts()),

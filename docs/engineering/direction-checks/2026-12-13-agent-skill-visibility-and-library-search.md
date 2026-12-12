@@ -41,18 +41,17 @@
 | 选项 | 做什么 | 代价 | 选了以后同一类还会不会出现、从哪出现 | 风险 | 推荐 |
 |---|---|---|---|---|---|
 | 沿原方向修 | 保留 `read_skill`，在 `read_skill` 和 MCP 里各补一遍 `curation.kind !== 'effect'` 判断 | 改动小，但保留 `read` + `read_skill` 双工具与多处手写过滤 | 会，新出口或新字段仍会漏判，且多占 1 个工具槽位无法加 `search_library` | 中（工具面膨胀 + 双轨漂移） | 否 |
-| 换一种做法 | 删 `read_skill` 统一走 pi `read`，唯一谓词 `isCreatorVisibleSkill` 统管四处出口，迁出 2 开发技能、删 7 重复 `curated-*`（会话打开一次性落盘迁移老草稿 key）、8 广告配方转 `effect`，在能力核同槽位注册分轨限字节的 `search_library` | 需同步更新动词基线与老会话一次性落盘迁移 | 不会：双轨读取物理消失，内部动词总数保持 22 不变，四处同核测试 + 字节预算棘轮自动守门 | 低（纯主进程策略与只读工具，零 UI 改动） | **是** |
+| 换一种做法 | 删 `read_skill` 统一走 pi `read`，唯一谓词 `isCreatorVisibleSkill` 统管五处出口（含 `resolveRequestedSkill`），迁出 2 开发技能、删 7 重复 `curated-*`、8 广告配方转 `effect`（17 个退役 key 重试统一走诚实报错 `agent_skill_unavailable`，不留长期别名表；官网 34 个旧路径加 301 重定向），在能力核同槽位注册 `PromptMediaType | "skill"` 派生、提示词与技能共用语言轨可检索谓词的 `search_library` | 需同步更新动词基线与重新生成官网静态数据 | 不会：双轨读取与别名表物理消失，内部动词总数保持 22 不变，五处同核测试 + 技能正文语言扫描 + 字节预算棘轮 + 301 目标校验自动守门 | 低（纯主进程策略、只读工具与官网静态数据，零 UI 组件改动） | **是** |
 | 删掉 | 不提供 `search_library`，把所有提示词和技能塞进系统提示词 | 零新工具代码 | 会，系统提示词随库扩容线性爆表（>10k tokens）且跨语言串语 | 高（上下文爆炸） | 否 |
 
 ### 7. 用户要权衡的核心
 
-Agent 只看到创作者真正该用的 32 条方法论技能（按界面语言出摘要），读全文统一用 `read`，找提示词配方或技能用只读限流的 `search_library` 按当前语言轨按需检索；老草稿里的已删重复技能 key 在打开项目时自动无感迁到对应 `effect-*`。
+Agent 只看到创作者真正该用的 32 条方法论技能（按界面语言出摘要，正文不再重复硬写提示词语言），读全文统一用 `read`，找提示词配方或技能用只读限流的 `search_library` 按当前语言轨同核检索；历史消息里引用 17 个退役 key 重试时诚实提示 `agent_skill_unavailable` 重选、不丢数据，官网 34 个旧地址全部 301 跳到新家。
 
 ## 特征测试清单（动结构前先锁住）
 
-- `electron/skills/skillStore.test.ts`（四处出口共核一致性：开发技能与 `effect-*` 四处均不可见，创作者技能四处均可见）
-- `electron/skills/builtinSkills.test.ts`（`skills/` 禁混入开发命令与外部宿主开发包，内置技能禁残留废弃 JSON 协议与过时工具断言）
+- `electron/skills/skillStore.test.ts`（五处出口同核一致性 + 17 个退役 key 重试统一走 `agent_skill_unavailable`）
+- `electron/skills/builtinSkills.test.ts`（`skills/` 禁混入开发命令/外部宿主包、禁硬编码提示词语言、禁残留废弃协议，且核对官网 34 条 301 跳转目标存在且孤儿页已删）
 - `electron/agentLane/laneSkillCatalogLocale.test.ts`（中英摘要切换与 `<available_skills>` 只减不增字节上限）
-- `electron/agentLane/laneSessionRetiredSkillsMigration.test.ts`（老会话已删 `curated-*` 草稿一次性落盘改写与重试闭环）
-- `electron/capabilityCore/skillSearchTransportAdapters.test.ts`（`search_library` 中英分轨、5 条/字节上限截断与空结果明示）
+- `electron/capabilityCore/skillSearchTransportAdapters.test.ts`（`search_library` 中英共用可检索谓词、两个真实反例命中、无死值 `audio`、精确 5 条上限与 3200B 字节上限截断）
 - `electron/capabilityCore/nomiMcpSkills.test.ts`（MCP `initialize` 中英双语 `instructions`）

@@ -28,8 +28,8 @@
 <link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=-.ACIMNPWabcdefghimnoprstuv%E4%BE%8B%E5%87%BA%E5%88%86%E5%89%A7%E5%8A%9B%E5%8D%8F%E5%BC%8F%E6%8F%90%E6%9C%AC%E6%A8%A1%E6%AD%A2%E7%A4%BA%E7%A6%81%E8%83%BD%E8%AE%AE%E8%AF%8D%E8%BE%93%E9%95%9C" media="print" onload="this.media='all'" />
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=-.ACIMNPWabcdefghimnoprstuv%E4%BE%8B%E5%87%BA%E5%88%86%E5%89%A7%E5%8A%9B%E5%8D%8F%E5%BC%8F%E6%8F%90%E6%9C%AC%E6%A8%A1%E6%AD%A2%E7%A4%BA%E7%A6%81%E8%83%BD%E8%AE%AE%E8%AF%8D%E8%BE%93%E9%95%9C" /></noscript>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=-.ACIMNPWabcdefghimnoprstuv%E4%BE%8B%E5%85%B7%E5%88%86%E5%89%A7%E5%8A%9B%E5%AE%9A%E5%B7%A5%E5%BC%8F%E6%8F%90%E6%96%87%E6%9C%AC%E6%A8%A1%E6%AD%A2%E7%A4%BA%E7%A6%81%E7%A8%BF%E7%BA%A6%E8%83%BD%E8%AF%8D%E9%95%9C" media="print" onload="this.media='all'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=-.ACIMNPWabcdefghimnoprstuv%E4%BE%8B%E5%85%B7%E5%88%86%E5%89%A7%E5%8A%9B%E5%AE%9A%E5%B7%A5%E5%BC%8F%E6%8F%90%E6%96%87%E6%9C%AC%E6%A8%A1%E6%AD%A2%E7%A4%BA%E7%A6%81%E7%A8%BF%E7%BA%A6%E8%83%BD%E8%AF%8D%E9%95%9C" /></noscript>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" media="print" onload="this.media='all'" />
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" /></noscript>
 <style>
@@ -554,24 +554,13 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </section>
 <section class="block skill-body">
   <div class="wrap skill-layout">
-    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#能力">能力</a></li><li><a href="#输出协议">输出协议</a></li><li><a href="#剧本模式">剧本模式</a></li><li><a href="#提示词模式">提示词模式</a></li><li><a href="#分镜模式">分镜模式</a></li><li><a href="#禁止">禁止</a></li><li><a href="#示例">示例</a></li></ol></nav>
+    <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#能力">能力</a></li><li><a href="#文稿工具约定">文稿工具约定</a></li><li><a href="#剧本模式">剧本模式</a></li><li><a href="#提示词模式">提示词模式</a></li><li><a href="#分镜模式">分镜模式</a></li><li><a href="#禁止">禁止</a></li><li><a href="#示例">示例</a></li></ol></nav>
     <div class="skill-main">
       <article class="prose" lang="zh-CN"><h2 id="能力">能力</h2>
 <p>帮用户处理创作文稿：写作、润色、续写、改写、整理，以及剧本、提示词、分镜创作。</p>
-<h2 id="输出协议">输出协议</h2>
-<p><strong>对话回复</strong>：直接输出文字，不写入文档。</p>
-<p><strong>写入文档</strong>：只输出一个 JSON 对象（不加 markdown 代码块）：</p>
-<pre><code>{&quot;type&quot;:&quot;replace_selection&quot;,&quot;content&quot;:&quot;...&quot;}
-{&quot;type&quot;:&quot;insert_at_cursor&quot;,&quot;content&quot;:&quot;...&quot;}
-{&quot;type&quot;:&quot;append_to_end&quot;,&quot;content&quot;:&quot;...&quot;}
-</code></pre>
-<p>规则：</p>
-<ul>
-<li>有选区且任务是改写/润色 → <code>replace_selection</code></li>
-<li>续写/补充 → <code>insert_at_cursor</code></li>
-<li>整理完整结果 → <code>append_to_end</code></li>
-<li>不确定写入位置时先对话询问，不要猜测</li>
-</ul>
+<h2 id="文稿工具约定">文稿工具约定</h2>
+<p><strong>对话回复</strong>：仅讨论构思、回答问题或给出多套方案时，直接在对话中输出文字。</p>
+<p><strong>读写文稿</strong>：先用 <code>read_script</code> 查看当前文稿或选区，再用 <code>write_script</code> 把目标正文落进选区、光标处或文稿末尾。不确定落稿位置时先询问用户，不要在对话里输出裸 JSON 动作对象。</p>
 <hr>
 <h2 id="剧本模式">剧本模式</h2>
 <p>用户要求写剧本时，输出三幕结构：</p>
@@ -592,14 +581,13 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </code></pre>
 <hr>
 <h2 id="提示词模式">提示词模式</h2>
-<p>用户要求生成图片/视频提示词时，为每个场景输出英文提示词：</p>
-<p>格式：<code>[subject], [style], [lighting], [composition], [quality tags]</code></p>
-<p>示例：</p>
-<pre><code>Act 1: young woman standing at crossroads, cinematic realism, golden hour backlight, wide shot low angle, 8k detailed, photorealistic
-Act 2: tense confrontation in rain, noir style, dramatic side lighting, medium close-up, high contrast, film grain
-Act 3: peaceful resolution at dawn, soft watercolor style, diffused morning light, symmetrical composition, serene atmosphere
+<p>用户要求生成图片/视频提示词时，使用用户的语言（默认跟随当前界面语言，用户明确指定其他语言时按用户要求）为每个场景输出可直接阅读和修改的提示词：</p>
+<p>结构要素：<code>[主体与动作] + [环境与光线] + [景别与构图] + [画面风格与质感]</code>（按用户语言书写）</p>
+<p>示例（中文界面 / 英文界面各一例，实际输出只用用户当前语言）：</p>
+<pre><code>中文示例（第一幕）：年轻女性站在黄昏十字路口，电影写实质感，逆光暖金夕阳，低机位远景构图，胶片细腻颗粒
+English example (Act 1): young woman standing at a crossroads at dusk, cinematic realism, golden-hour backlight, wide low-angle composition, fine film grain
 </code></pre>
-<p>适用于 Stable Diffusion、Midjourney、Veo 等工具。</p>
+<p>适用于 GPT Image 2、Nano Banana Pro、Seedance 2.5、Kling 3.0、Veo 3.1 等生成模型。</p>
 <hr>
 <h2 id="分镜模式">分镜模式</h2>
 <p>用户要求生成分镜时，为每个场景输出镜头描述：</p>
@@ -613,8 +601,8 @@ Act 3: peaceful resolution at dawn, soft watercolor style, diffused morning ligh
 <hr>
 <h2 id="禁止">禁止</h2>
 <ul>
-<li>不要直接写入，必须通过 JSON action 让用户确认</li>
-<li>不要在 content 里加使用说明，只放正文</li>
+<li>不要在对话回复里输出裸 JSON action 对象；文稿修改统一调用 <code>write_script</code></li>
+<li>不要在写入文稿的正文里夹带工具说明，只放作品正文</li>
 </ul>
 <h2 id="示例">示例</h2>
 <ul>
@@ -679,38 +667,38 @@ Act 3: peaceful resolution at dawn, soft watercolor style, diffused morning ligh
 </article>
 <article class="lib-card linked">
   <p class="node-title">text</p>
-  <a class="card-frame" href="/en/skills/model-integration">
-    <div class="card-media"><img src="/assets/library/model-integration-640.webp" alt="Model integration" loading="lazy" decoding="async" width="640" height="360" /></div>
-    <div class="card-body">
-      <h3>Model integration</h3>
-      
-      <p class="card-text">Connect and verify HTTP models or ComfyUI workflows.</p>
-      
-      <p class="card-meta">AGPL-3.0-only</p>
-    </div>
-  </a>
-</article>
-<article class="lib-card linked">
-  <p class="node-title">text</p>
-  <a class="card-frame" href="/en/skills/release-media-pack">
-    <div class="card-media"><img src="/assets/library/release-media-pack-640.webp" alt="Release media pack" loading="lazy" decoding="async" width="640" height="360" /></div>
-    <div class="card-body">
-      <h3>Release media pack</h3>
-      
-      <p class="card-text">Prepare bilingual launch films, graphics and release copy.</p>
-      
-      <p class="card-meta">AGPL-3.0-only</p>
-    </div>
-  </a>
-</article>
-<article class="lib-card linked">
-  <p class="node-title">text</p>
   <a class="card-frame" href="/en/skills/skill-author">
     <div class="card-media"><img src="/assets/library/skill-author-640.webp" alt="Skill author" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
       <h3>Skill author</h3>
       
       <p class="card-text">Turn an existing workflow or request into a usable Nomi skill.</p>
+      
+      <p class="card-meta">AGPL-3.0-only</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">text</p>
+  <a class="card-frame" href="/en/skills/workbench-fixation-planner">
+    <div class="card-media"><img src="/assets/library/workbench-fixation-planner-640.webp" alt="Character and scene planning" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>Character and scene planning</h3>
+      
+      <p class="card-text">Identify story characters and locations and plan consistent reference images.</p>
+      
+      <p class="card-meta">AGPL-3.0-only</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">text</p>
+  <a class="card-frame" href="/en/skills/workbench-generation">
+    <div class="card-media"><img src="/assets/library/workbench-generation-640.webp" alt="Generation planning" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>Generation planning</h3>
+      
+      <p class="card-text">Plan image and video canvas nodes before generating media.</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>

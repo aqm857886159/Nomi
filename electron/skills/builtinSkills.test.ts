@@ -147,6 +147,22 @@ describe("built-in skill packs", () => {
     }
   });
 
+  it("forbids hardcoded prompt or response language directives inside skills/ (owned solely by buildGenerationPromptLanguageRule)", () => {
+    const hardcodedLanguagePattern =
+      /(?:一律用?(?:简体)?(?:中文|英文)|用(?:简体)?(?:中文|英文)写提示词|(?:输出|写|使用|必须用?)(?:简体)?(?:中文|英文)(?:提示词|叙事|正文|章节|小标签)?|(?:中文|英文)(?:生成)?提示词|(?:中文|英文)叙事(?:正文|段落|式)?|（简体中文用户\s*→\s*中文提示词）|\*\*必须(?:中文|英文)\*\*|用一句(?:中文|英文)说|(?:write|output|all)\s+(?:all\s+|every\s+)?(?:generation\s+)?prompts?\s+(?:must\s+be\s+)?(?:written\s+)?in\s+(?:English|(?:Simplified\s+)?Chinese)|prompts?\s+(?:must\s+be\s+|always\s+)?(?:written\s+)?in\s+(?:English|(?:Simplified\s+)?Chinese))/i;
+    const violations: string[] = [];
+    for (const dir of dirs) {
+      const raw = fs.readFileSync(path.join(SKILLS_DIR, dir, "SKILL.md"), "utf8");
+      const body = raw.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "");
+      body.split(/\r?\n/).forEach((line, idx) => {
+        if (hardcodedLanguagePattern.test(line)) {
+          violations.push(`skills/${dir}/SKILL.md#${idx + 1}: ${line.trim()}`);
+        }
+      });
+    }
+    expect(violations).toEqual([]);
+  });
+
   it("every brand-promo stage tool is also declared in the top-level tools whitelist", () => {
     const manifest = manifestOf("brand-promo");
     const top = new Set(manifest.tools);
@@ -204,5 +220,69 @@ describe("built-in skill packs", () => {
     // 断言不许是空的：键名写错（`skillRefs` vs `skill-refs`）会让上面整个循环一次都不进，
     // 而那种失效看起来和真绿一模一样。2026-09-18 已经因此造出过两个空转的判据。
     expect(checked, "一条 skill-ref 都没扫到——多半是键名对不上，不是真的没有引用").toBeGreaterThan(0);
+  });
+
+  it("maps all 34 retired marketing /skills/* and /en/skills/* routes to existing 301 targets, removes orphan HTML pages, and excludes them from sitemap.xml", () => {
+    const marketingDir = path.resolve(process.cwd(), "marketing");
+    const redirectsRaw = fs.readFileSync(path.join(marketingDir, "_redirects"), "utf8");
+    const sitemapRaw = fs.readFileSync(path.join(marketingDir, "sitemap.xml"), "utf8");
+
+    const rules = new Map<string, { to: string; status: string }>();
+    for (const rawLine of redirectsRaw.split(/\r?\n/)) {
+      const cleaned = rawLine.replace(/#.*$/, "").trim();
+      if (!cleaned) continue;
+      const [from, to, status = "301"] = cleaned.split(/\s+/);
+      if (from && to) rules.set(from, { to, status });
+    }
+
+    const resolveStaticHtml = (routePath: string): string | null => {
+      const trimmed = routePath.replace(/^\/+/, "");
+      const candidates =
+        routePath === "/" || routePath.endsWith("/")
+          ? [`${trimmed}index.html`]
+          : [trimmed, `${trimmed}.html`, `${trimmed}/index.html`];
+      for (const candidate of candidates) {
+        const full = path.join(marketingDir, candidate);
+        if (fs.existsSync(full) && fs.statSync(full).isFile()) return full;
+      }
+      return null;
+    };
+
+    const expectedMapping: Readonly<Record<string, string>> = {
+      "curated-cross-view": "/prompts/composition",
+      "curated-expression-reference": "/prompts/character",
+      "curated-expression-sheet": "/prompts/character",
+      "curated-film-storyboard": "/prompts/storyboard",
+      "curated-multi-view": "/prompts/character",
+      "curated-outpaint": "/prompts/editing",
+      "curated-restore-image": "/prompts/editing",
+      "curated-candle-mood": "/prompts/advertising",
+      "curated-coffee-pour": "/prompts/advertising",
+      "curated-eyewear-light": "/prompts/advertising",
+      "curated-product-before-after": "/prompts/advertising",
+      "curated-product-condensation": "/prompts/advertising",
+      "curated-product-exploded-view": "/prompts/advertising",
+      "curated-product-turntable": "/prompts/advertising",
+      "curated-product-unboxing": "/prompts/advertising",
+      "model-integration": "/skills",
+      "release-media-pack": "/skills",
+    };
+
+    const entries = Object.entries(expectedMapping);
+    expect(entries).toHaveLength(17);
+
+    for (const [slug, zhTarget] of entries) {
+      const enTarget = `/en${zhTarget}`;
+      for (const [from, expectedTo] of [
+        [`/skills/${slug}`, zhTarget],
+        [`/en/skills/${slug}`, enTarget],
+      ] as const) {
+        const rule = rules.get(from);
+        expect(rule, `missing 301 rule for ${from}`).toEqual({ to: expectedTo, status: "301" });
+        expect(resolveStaticHtml(from), `orphan static file still exists for ${from}`).toBeNull();
+        expect(resolveStaticHtml(expectedTo), `301 target page missing for ${from} -> ${expectedTo}`).not.toBeNull();
+        expect(sitemapRaw.includes(`${from}<`), `sitemap.xml must not list retired route ${from}`).toBe(false);
+      }
+    }
   });
 });
