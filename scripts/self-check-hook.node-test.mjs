@@ -217,6 +217,7 @@ describe('设计卡块：两块合成一块、词表收窄、命中次数记到�
   test('原来的【设计流程】【画新面】不再单独出现；泛词（界面 / 设计 / 重做）不再触发', () => {
     const out = inject('我要画一个新页面，带付费确认')
     assert.equal((out.match(/【设计卡】/g) ?? []).length, 1)
+    assert.match(out, /Claude Design 画布.*高保真.*拍板.*board\.json.*生产组件/)
     assert.doesNotMatch(out, /【设计流程】|【画新面/)
     for (const prompt of ['帮我改下这个界面的颜色', '这个设计重做一下', '导入导出格式规范怎么写']) {
       const quiet = inject(prompt)

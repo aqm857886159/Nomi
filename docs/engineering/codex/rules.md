@@ -2,11 +2,11 @@
 
 > 正本在本文件，由协调会话维护：每条带「几月几日为什么加」。新规矩的来源是 [交付账本](delivery-ledger.jsonl) 里重复出现的问题类别（见 [工作模式](../execution-modes.md) §5）。
 
-你在 Nomi 仓库（公开仓库）的一个独立 worktree 里干活。协调会话（Claude）是主管：它写任务书、审你的结果、负责推送 / 开 PR / 合并。你只做任务书里的事。
+只在任务指定的独立工作树和分支工作。默认由协调会话推送、开 PR 和合并。
 
 ## 绝对不做
 - **绝不按名字杀进程**：禁止 `taskkill /IM …`、`Stop-Process -Name …`、`Get-Process electron | Stop-Process`、`pkill <名>`、`killall`。这台机器上同时跑着五六条 Codex、协调会话和用户自己的程序——10-07 22:13 有一条线执行 `taskkill /F /IM node.exe /T`，把所有 node 进程连同其它 Codex 会话、合并队列一起杀了两次。只许杀**你自己启动的进程**：启动时记下 PID（PowerShell `Start-Process -PassThru`、bash `$!`、或从你自己的命令输出里拿），按 PID 杀它和它的子进程树（`taskkill /PID <pid> /T /F`）。端口被占、进程卡住而你拿不到自己的 PID → 停下写进报告，别扩大范围去杀。
-- 不 `git push`、不开 PR、不评论 PR、不合并、不 force、不碰 main 分支和 release/*；只在任务书指定的分支本地提交（验收 / 调研类不提交）。（例外：伙伴机按协作看板 #1586 正文派的写代码活，可以推送本任务分支并开 PR，不推 main、不 force、不合并，细则见该正文。）
+- 实现线默认仅本地提交，验收 / 调研只读。仅任务明确授权或伙伴机按看板 #1586 获授权时，才可推送任务分支并开 PR；任务明令禁止时止于本地。不得评论、合并、强推或改 main、release/*。
 - 不用 `--no-verify`，提交钩子拦了就按提示改，改不了就停下写进报告。
 - 不读、不写、不打印任何密钥 / token；不碰 `%APPDATA%\Nomi`、`~/.nomi`、用户真实项目目录；不调任何付费模型或生成接口（任务书明说可以的除外）。
 - 不起可见窗口（Electron / 浏览器一律无界面或屏外、隔离资料目录）——**无界面 / headless 走查是允许的，验收必须真跑，不许只读旧截图代替重跑**；起的 vite / dev server / electron 用完立刻停，不许 `&` 甩后台。不用 Docker / WSL（任务书明说可以的除外）。
@@ -25,15 +25,11 @@
 
 ## 交货
 - 修 bug 的提交：PR 正文草稿（`.tmp-pr-body.md`，不提交）要有「## 系统改进」：这个问题为什么会发生（类根因）、系统哪里没拦住、你补了什么——强弱依次 删掉 > 结构上做不出来 > 门岗 / 测试自动拦 > 写规则文字；或写清为什么不需要。只修这一处不算完成。
-- 改已有的 `.tmp-pr-body.md` 时**只改相关的节、追加新内容**，不许整份重写（10-07 有一次整份覆盖丢了设计卡等七节）；没有这个文件时先 `gh pr view <号> --json body --jq .body > .tmp-pr-body.md` 取现有正文再改。
-- PR 正文草稿必须有 `## 碰到的规则与门岗` 一节，逐个点名本 PR 改到的受保护文件（workflow、`scripts/check-*` 及其测试、CLAUDE.md、rules.json、design-card.md、`docs/engineering/concept-owners/` 目录、逃逸账本目录等——自检报「没点名」就照它列的补）。
-- PR 正文草稿自检：`NOMI_PR_BODY="$(cat .tmp-pr-body.md)" PR_JUDGEMENT_BASE_REF=origin/main node scripts/check-pr-judgement.mjs`。
-- **交货前最后一步（必做，报告里贴输出）**：`test -f .tmp-pr-body.md && file .tmp-pr-body.md`（应显示 UTF-8 文本），再跑上一条自检。主仓 PR 的任务没有这个文件 = 没交货（10-07 有两轮漏写）。私有仓库 Nomi-service 同样要这个文件。
-- `.tmp-pr-body.md` 被 `.gitignore` 忽略是**故意的**（#1088：草稿永远不进仓库），所以 `git status` 里看不到它是正常的；**不许改 .gitignore 让它显示**（10-07 有一条线这么干，等于撤销 #1088）。确认它在用 `test -f .tmp-pr-body.md && file .tmp-pr-body.md`。
-- **文件一律 UTF-8**：Windows PowerShell 5.1 的 `Set-Content` / `>` 默认写成 GBK（10-07 一份 PR 正文整份乱码）。写文件用 apply_patch 或 bash heredoc；必须用 PowerShell 时显式 `-Encoding utf8`。自检：`file .tmp-pr-body.md` 应显示 UTF-8。
-- 收尾前 `git fetch origin && git merge origin/main`（不 rebase）。合并时若在 `tests/ux/full-walk/escapeLedger.json` 或 `docs/engineering/concept-owners.json` 上出「一边删了一边改了」的冲突，跑：`git show d630ca09a:scripts/migrate-ledgers-one-file-per-entry.mjs > .tmp-ledger-catchup.mjs && node .tmp-ledger-catchup.mjs --catchup && rm .tmp-ledger-catchup.mjs`。
-- 合完 main 之后**重跑**你碰到的检查（main 上的判据可能刚变严：10-07 #1079 合入后根因合同要多填三个字段，之前开的 4 个 PR 全红）。最少：分支里有 `docs/fixes/*.root-cause.json` 就跑 `node scripts/check-root-cause-contracts.mjs`；改了 workflow 就跑 `node --test scripts/check-quality-gate-workflow.node-test.mjs`；再加上你改到的测试文件。
-- 改了 `electron/` 或 `src/` 的产品代码：交货前 `pnpm run build` 必须退出码 0（报告里贴最后几行）。「typecheck 只剩既有错误」不能代替它——10-07 一条线这么说，验收线一跑 build 就红在它自己新加的那行。
+- 正文用任务指定的 UTF-8 草稿，默认 `.tmp-pr-body.md`，不提交。已有草稿只改相关节，已有 PR 先取回正文。用 `file <草稿>` 核编码。
+- `## 碰到的规则与门岗` 逐个点名改动的受保护文件，包括脚本、门岗测试及规则登记。
+- 尚无独立验收时先跑 `node scripts/check-pr-judgement.mjs --pr --stage=push --body-file <草稿>`。四类的独立验收与 CI 并行，合并前补真实报告再按 `--stage=merge` 核对。
+- 获准推送时先核正文，再合最新 origin/main（不 rebase），重验受影响项并跑快检。依赖锁没变不重装，完整验证交 CI（编排手册 §22）。
+- 改动产品代码且验收需要本机构建时跑 `pnpm run build`，贴退出码，旧产物不能作证。
 - 最后一条消息就是交货报告：中文、短、大白话；写清做了什么（file:line）、测试结果（原始数字）、提交 SHA、没做完的、unverified 的。「全绿」不等于完成：没真跑过的写 unverified。
 - 卡住 3 次就停下，把卡在哪写进报告。
 
@@ -50,7 +46,7 @@
 ## 交付前跑哪些检查（10-08 加；2026-10-24 用户拍板「改成 CI 把关」后改写）
 
 > 完整门岗只在 CI 跑：推分支前本机只过 git 的 pre-push 快检（`scripts/pre-push-contracts.mjs`），合并照旧只认 CI 全绿和 main 上的收据。本机同时有好几条线，**不要在本机跑 `pnpm run gates`、整段 Contracts、全量 Unit 或 tests/ux 全目录**——它们一次起上百个子进程，几条线同时跑会把整台机器拖死。
-- 只跑与你改动相关的门岗与测试：改了哪个 check-* 就跑哪个及其 node-test；改了哪个目录就跑那个目录的相关 vitest；最后跑一遍推送快检 `NOMI_PR_BODY_FILE=.tmp-pr-body.md node scripts/pre-push-contracts.mjs`（推送时 git 钩子跑的就是这一份）。
+- 只跑与你改动相关的门岗与测试：改了哪个 check-* 就跑哪个及其 node-test；改了哪个目录就跑那个目录的相关 vitest 与改动文件 ESLint；最后跑一遍推送快检 `NOMI_PR_BODY_FILE="<草稿>" node scripts/pre-push-contracts.mjs`（推送时 git 钩子跑的就是这一份）。
 - 报告里贴每条的退出码。某条红了：先在干净的 `origin/main` 上同样跑一次（用已经在 origin/main 上的只读 worktree，或 `git worktree add --detach` 一个临时的、跑完交给协调会话清理；不许用 git stash——stash 栈是所有会话共用的），main 上也红 = 环境既有问题，写明哪条、报错首行；main 上不红 = 你引入的，必须修好再交。
 - 批量替换（codemod / sed / 脚本改很多文件）后，**每个被改文件**都要被执行到：对应测试真跑、或至少 `node --check` + import 解析；只抽查几个不算。
 

@@ -1,5 +1,5 @@
 {
-  "name": "新建文件时给 agent 看的「已有能力清单」（从两张登记表现算，不入库）",
+  "name": "新建文件时给 agent 看的「已有能力清单」（按路径现算，不入库）",
   "subject": "agent-rules.existing-capability-index",
   "lifecycle": "delivery",
   "authority_kind": "decision",
@@ -20,7 +20,8 @@
   ],
   "parity_test": "scripts/build-capability-index.node-test.mjs",
   "allowed_consumers": [
-    "scripts/edit-time-reminder.mjs"
+    "scripts/edit-time-reminder.mjs",
+    "scripts/check-dispatch-brief.mjs"
   ],
-  "notes": "清单只读 concept-owners.json 与 framework-boundaries.json，每次现算，不写文件、不入库，不许另起第三份「已有能力」登记；登记表漏登的能力这里就列不出来（pi 的 context-compaction 就是这样漏过 laneContextFit 的），所以补登记是前置。"
+  "notes": "从概念登记、框架边界、边界台账、package.json 和 docs/ARCHITECTURE-NOW.md 现算。跨层路径只在架构图维护，清单不写文件、不入库。"
 }
