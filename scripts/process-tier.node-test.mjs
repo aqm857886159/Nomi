@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 
 import { localApprovals } from './lib/coordApprovals.mjs'
 import { evaluatePrBody } from './pr-body-criteria.mjs'
-import { deriveUiVerification, evaluateProcessTier, inferRoutes, loadRoutingTable, PROCESS_TIERS } from './pr-judgement-lib.mjs'
+import { deriveUiVerification, detectUiSurfaceDiff, evaluateProcessTier, inferRoutes, loadRoutingTable, PROCESS_TIERS } from './pr-judgement-lib.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const table = loadRoutingTable()
@@ -404,4 +404,20 @@ test('声明纯修复却碰了存量数据路径：落标准档，不进短档�
     assert.equal(result.tier, PROCESS_TIERS.STANDARD, `${file}：${text(result)}`)
     assert.ok(result.failures.some((reason) => reason.includes('存量数据')), text(result))
   }
+})
+
+test('官网页面生成器算界面：改它不进自动短档、声明短档也不成立；官网数据同步、测试、SEO 报表不受影响', () => {
+  // 旧案：9-28 模型页模板（scripts/marketing/library/models-pages.mjs）当年被当成门岗脚本，自动短档上线
+  const generator = [M('scripts/marketing/library/models-pages.mjs')]
+  assert.equal(detectUiSurfaceDiff({ files: generator }).changed, true)
+  assert.equal(tierOf(generator).autoShort, false)
+  assert.notEqual(tierOf(generator).tier, PROCESS_TIERS.SHORT)
+  const declared = evaluateProcessTier({ body: INTENT(), files: generator, inferred: infer(generator), uiVerification: () => deriveUiVerification({ files: generator, baseBoards: [], headBoards: [] }) })
+  assert.notEqual(declared.tier, PROCESS_TIERS.SHORT)
+  // 正例：生成器的测试、每周官网数据同步（只改产物和数据）、SEO 周报，判定不变
+  assert.equal(detectUiSurfaceDiff({ files: [M('scripts/marketing/library/serving-contract.test.mjs')] }).changed, false)
+  assert.equal(detectUiSurfaceDiff({ files: [M('scripts/marketing/models-pages.node-test.mjs')] }).changed, false)
+  assert.equal(detectUiSurfaceDiff({ files: [M('marketing/assets/library/a-640.webp'), M('marketing/data/library.json')] }).changed, false)
+  assert.equal(tierOf([M('docs/seo/reports/2026-12-07.md'), M('docs/seo/data/snapshot.json')]).autoShort, true)
+  assert.equal(tierOf([M('scripts/check-rule-aliases.mjs')]).autoShort, true, '别的门岗脚本照旧是纯工具改动')
 })

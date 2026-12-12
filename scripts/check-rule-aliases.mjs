@@ -5,7 +5,10 @@
 //   ② 每条规则字段齐全；
 //   ③ enforcement 只有 manual 的规则，level 必须是 suggestion（没有执行点的只能算建议）；
 //   ④ 加一删二：比 origin/main 新增的规则必须带 replaces，列出至少 2 个已经删掉（不再是规则 id）的旧号；
-//   ⑤ 视图 rules.md 和正本一致。
+//   ⑤ 视图 rules.md 和正本一致；
+//   ⑥ 规则正文总字数不超过 RULES_TEXT_MAX_CHARS（2026-12-12 起，照 CLAUDE.md 字节上限的做法）：往旧规则里补一句也算字，
+//      要加就在同一个改动里删掉等量的旧话；上限只许往下调。
+// `--health [--since <git ref>]` 打印发版规则体检要的三个数：总字数 / 上限、过了复查日的条数、相对 ref 增删了哪几条。
 // 不扫 docs/plan、docs/research、docs/audit、docs/lessons、docs/fixes 这些带日期的历史记录：它们写的是当时的编号。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -30,6 +33,14 @@ const SCANNED = [
   'scripts/claude-hooks/model-doc-check.sh',
 ]
 
+/** 规则正文（rules.json 每条 rule 字段）加起来的上限，按字符（code point）数。只许往下调。 */
+export const RULES_TEXT_MAX_CHARS = 6533
+
+/** 规则正文总字数，按字符（code point）数，和上限同一把尺子。 */
+export function ruleTextChars(data) {
+  return (data.rules ?? []).reduce((sum, r) => sum + [...String(r.rule ?? '')].length, 0)
+}
+
 const REQUIRED = ['id', 'aliases', 'rule', 'disease', 'enforcement', 'evidence', 'owner', 'review_on', 'delete_when', 'level']
 const LEVELS = new Set(['always', 'l2', 'suggestion'])
 const ENFORCEMENT_PREFIX = /^(hook|gate|template|skill|coordinator-tool):\S|^manual$/
@@ -48,7 +59,7 @@ export function buildIndex(data) {
   return { index, errors }
 }
 
-export function evaluate({ data, baseData = null, viewText = null, references = [], checkExists = null }) {
+export function evaluate({ data, baseData = null, viewText = null, references = [], checkExists = null, maxChars = RULES_TEXT_MAX_CHARS }) {
   const { index, errors } = buildIndex(data)
   const reserved = new Set(Object.keys(data.reserved ?? {}))
   const ids = new Set((data.rules ?? []).map((r) => r.id))
@@ -98,6 +109,12 @@ export function evaluate({ data, baseData = null, viewText = null, references = 
     }
   }
 
+  // ⑥ 正文总字数上限
+  const chars = ruleTextChars(data)
+  if (chars > maxChars) {
+    errors.push(`规则正文共 ${chars} 字，超过上限 ${maxChars}（多 ${chars - maxChars} 字）——要加一句，就在同一个改动里删掉等量的旧话；上限 RULES_TEXT_MAX_CHARS 只许往下调`)
+  }
+
   // ⑤ 视图一致
   if (viewText !== null && viewText !== renderView(data)) {
     errors.push(`${RULES_VIEW} 和 ${RULES_JSON} 不一致——跑 node scripts/gen-rules-view.mjs`)
@@ -145,9 +162,23 @@ export function makeEnforcementChecker({ scripts, exists }) {
   }
 }
 
-/** origin/main 上的 rules.json；读不到（浅克隆、首次引入）就返回 null，④ 跳过。 */
-export function readBaseRules(cwd = repoRoot) {
-  for (const ref of ['origin/main', 'main']) {
+/** 发版规则体检的三个数（只算，不判）：总字数 / 上限、过了复查日的条数、相对 base 增删的规则号。 */
+export function ruleHealth(data, { today, baseData = null, maxChars = RULES_TEXT_MAX_CHARS } = {}) {
+  const overdue = (data.rules ?? []).filter((r) => String(r.review_on ?? '') < today).map((r) => r.id)
+  const ids = new Set((data.rules ?? []).map((r) => r.id))
+  const baseIds = new Set((baseData?.rules ?? []).map((r) => r.id))
+  return {
+    chars: ruleTextChars(data),
+    maxChars,
+    overdue,
+    added: baseData ? [...ids].filter((id) => !baseIds.has(id)) : null,
+    removed: baseData ? [...baseIds].filter((id) => !ids.has(id)) : null,
+  }
+}
+
+/** origin/main（或给定 ref）上的 rules.json；读不到（浅克隆、首次引入）就返回 null，④ 跳过。 */
+export function readBaseRules(cwd = repoRoot, refs = ['origin/main', 'main']) {
+  for (const ref of refs) {
     try {
       const text = execFileSync('git', ['show', `${ref}:${RULES_JSON}`], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
       return JSON.parse(text)
@@ -169,6 +200,14 @@ function main() {
     process.exit(1)
   }
   const data = JSON.parse(raw)
+  if (process.argv.includes('--health')) {
+    const i = process.argv.indexOf('--since')
+    const since = i > 0 ? process.argv[i + 1] : null
+    const h = ruleHealth(data, { today: new Date().toISOString().slice(0, 10), baseData: since ? readBaseRules(repoRoot, [since]) : null })
+    console.log(`规则体检：正文 ${h.chars} / ${h.maxChars} 字；${data.rules.length} 条里过了复查日 ${h.overdue.length} 条${h.overdue.length ? `（${h.overdue.join('、')}）` : ''}`)
+    if (since) console.log(h.added === null ? `读不到 ${since} 上的 ${RULES_JSON}` : `相对 ${since}：新增 ${h.added.join('、') || '无'}；删除 ${h.removed.join('、') || '无'}`)
+    return
+  }
   const references = collectReferences(read)
   const baseData = readBaseRules()
   const pkg = JSON.parse(read('package.json') ?? '{}')
