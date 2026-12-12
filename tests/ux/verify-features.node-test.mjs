@@ -31,7 +31,7 @@ export function exitProblem(exit, modules = EXIT_MODULES) {
   return null
 }
 
-const docs = () => [path.join(SKILL_DIR, 'SKILL.md'), ...fs.readdirSync(FEATURE_DIR).filter((name) => name.endsWith('.md')).map((name) => path.join(FEATURE_DIR, name))]
+const docs = () => [path.join(repoRoot, '.agents/skills/verify-nomi/SKILL.md'), ...fs.readdirSync(FEATURE_DIR).filter((name) => name.endsWith('.md')).map((name) => path.join(FEATURE_DIR, name))]
 
 test('every goto name in the skill and the feature map resolves to a feature', () => {
   const unknown = []
@@ -73,7 +73,7 @@ test('verifyFeatures.mjs writes no selectors of its own', () => {
 })
 
 test('feature files keep the four sections and the README lists them all', () => {
-  const readme = fs.readFileSync(path.join(FEATURE_DIR, 'README.md'), 'utf8')
+  const readme = fs.readFileSync(path.join(repoRoot, '.agents/skills/verify-nomi/features/README.md'), 'utf8')
   const problems = []
   for (const name of fs.readdirSync(FEATURE_DIR).filter((file) => file.endsWith('.md') && file !== 'README.md')) {
     const text = fs.readFileSync(path.join(FEATURE_DIR, name), 'utf8')

@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url'
 import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const planIndexPath = path.join(repoRoot, 'docs', 'plan', 'INDEX.md')
-const planFilePath = path.join(repoRoot, 'docs', 'plan', '2026-09-04-cross-device-min-energy-redesign.md')
+const planIndexPath = path.join(repoRoot, 'docs/plan/INDEX.md')
+const planFilePath = path.join(repoRoot, 'docs/plan/2026-09-04-cross-device-min-energy-redesign.md')
 const planPath = '2026-09-04-cross-device-min-energy-redesign.md'
 
 test('indexes the cross-device minimum-energy redesign plan', () => {

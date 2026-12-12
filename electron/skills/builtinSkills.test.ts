@@ -92,7 +92,7 @@ describe("built-in skill packs", () => {
     expect(manifest.tools).not.toContain("tikhub_search");
     expect(manifest.tools).not.toContain("ffmpeg");
 
-    const body = fs.readFileSync(path.join(SKILLS_DIR, "release-media-pack", "SKILL.md"), "utf8");
+    const body = fs.readFileSync(path.join(process.cwd(), "skills/release-media-pack/SKILL.md"), "utf8");
     expect(body.split(/\r?\n/).length).toBeLessThanOrEqual(260);
 
     const top = new Set(manifest.tools);

@@ -16,7 +16,7 @@ import { countRecentFixes, decideEditTimeReminder, FIX_THRESHOLD, isWatchedSourc
 import { loadRegistries } from './build-capability-index.mjs'
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const HOOK = path.join(repo, 'scripts', 'claude-hooks', 'edit-time-reminder.sh')
+const HOOK = path.join(repo, 'scripts/claude-hooks/edit-time-reminder.sh')
 const registries = loadRegistries(repo)
 
 const env = (over = {}) => ({
