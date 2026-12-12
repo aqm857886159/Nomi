@@ -1,0 +1,160 @@
+{
+  "slug": "suno-v6",
+  "sameModelAs": null,
+  "collection": {
+    "url": "https://github.com/naqashmunir21/awesome-suno-prompts",
+    "count": 1000,
+    "license": "CC0-1.0",
+    "name": "naqashmunir21/awesome-suno-prompts"
+  },
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "Suno V6",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "Suno v6 歌曲",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Suno V6\" song OR music OR demo",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "awesome suno",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=BKDrtzJktO0",
+      "author": "Dan Kieft",
+      "authorIsMaker": false,
+      "readBack": "Suno v6 + Seedance 2.5 is NUTS at Making AI Music Videos",
+      "usesModelEvidence": "Suno v6 + Seedance 2.5 is NUTS at Making AI Music Videos",
+      "publishedAt": "2026-10-05",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 241958,
+        "likes": null
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=_lHvWn2SNC4",
+      "author": "Suno Music",
+      "authorIsMaker": true,
+      "readBack": "Suno v6 Is Here: Everything You Need to Know",
+      "usesModelEvidence": "Suno v6 Is Here: Everything You Need to Know",
+      "publishedAt": "2026-09-09",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 175939,
+        "likes": 3601
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1JFYR6qEPU",
+      "author": "Woopy小朱",
+      "authorIsMaker": false,
+      "readBack": "【SUNO V6】许茹芸《泪海》CIYTPOP蒸汽波COVER迷幻波",
+      "usesModelEvidence": "【SUNO V6】许茹芸《泪海》CIYTPOP蒸汽波COVER迷幻波",
+      "publishedAt": "2026-09-12",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 152466,
+        "likes": 2503
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1m6Yg6hEyp",
+      "author": "Xz乔希",
+      "authorIsMaker": false,
+      "readBack": "飞八分钱（Phonk）-Suno v6",
+      "usesModelEvidence": "飞八分钱（Phonk）-Suno v6",
+      "publishedAt": "2026-09-11",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 145352,
+        "likes": 8136
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1Smpj69EyW",
+      "author": "达不溜歪K",
+      "authorIsMaker": false,
+      "readBack": "【乒乓金曲】我的青春小鸟一去不回来（楚钦舞曲2026）（Cover 罗大佑《青春舞曲2000》，Suno V6编唱）",
+      "usesModelEvidence": "Suno V6编唱",
+      "publishedAt": "2026-10-11",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 89838,
+        "likes": 10296
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=Cj1-tg6BNbE",
+      "author": "Jeremiah The Stranger",
+      "authorIsMaker": false,
+      "readBack": "10 Things You Didn't Know You Could Do With Suno V6",
+      "usesModelEvidence": "10 Things You Didn't Know You Could Do With Suno V6",
+      "publishedAt": "2026-11-08",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 48756,
+        "likes": 751
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1EiYT6qEG4",
+      "author": "Woopy小朱",
+      "authorIsMaker": false,
+      "readBack": "【SUNO V6】周杰伦《轨迹》CITYPOP蒸汽波COVER迷幻波",
+      "usesModelEvidence": "【SUNO V6】周杰伦《轨迹》CITYPOP蒸汽波COVER迷幻波",
+      "publishedAt": "2026-09-10",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 44671,
+        "likes": 648
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=EUW5hReKw6w",
+      "author": "ChillPanic",
+      "authorIsMaker": false,
+      "readBack": "Suno V6 Changed EVERYTHING. Here’s What Works Now.",
+      "usesModelEvidence": "Suno V6 Changed EVERYTHING. Here’s What Works Now.",
+      "publishedAt": "2026-10-09",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 43966,
+        "likes": 677
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=S5UFUfCbJ1g",
+      "author": "NormaProds",
+      "authorIsMaker": false,
+      "readBack": "L'IA et SUNO V6 commencent a faire PEUR (V6, V6-Wild, V6-Mini)",
+      "usesModelEvidence": "SUNO V6",
+      "publishedAt": "2026-09-30",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 41047,
+        "likes": 451
+      }
+    }
+  ]
+}
