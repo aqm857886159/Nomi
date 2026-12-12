@@ -7,7 +7,6 @@ import { catalogEligibleModels } from './marketing/library/data.mjs'
 import {
   ALLOWED_REPO_MEDIA_LICENSES,
   WORK_URL_SHAPES,
-  isExcludedCompetitorPromoTitle,
   isExcludedWorkAuthor,
   isExcludedWorkUrl,
   validateRepoMedia,
@@ -148,9 +147,6 @@ export function validateWorksDirectory({ worksDir, eligibleSlugs }) {
 
       if (!w.author || typeof w.author !== 'string' || isExcludedWorkAuthor(w.author)) {
         errors.push(`${at}: author 缺失或属于排除名单中的别家创作平台：${w.author}`)
-      }
-      if (typeof w.readBack === 'string' && isExcludedCompetitorPromoTitle(w.readBack)) {
-        errors.push(`${at}: readBack 标题含排除名单中的别家创作平台宣传导流：${w.readBack}`)
       }
       if (isExcludedWorkUrl(w.url)) {
         errors.push(`${at}: url 属于排除名单（搬运厂商发布片）：${w.url}`)

@@ -1,6 +1,6 @@
 {
   "/": {
-    "hash": "a6bf2b3ed5fd288f",
+    "hash": "8a6535f0d41d3d44",
     "date": "2026-12-12"
   },
   "/changelog": {
@@ -32,7 +32,7 @@
     "date": "2026-12-12"
   },
   "/en/": {
-    "hash": "207de41b22e42930",
+    "hash": "c574d28f804d178c",
     "date": "2026-12-12"
   },
   "/en/changelog": {
@@ -64,7 +64,7 @@
     "date": "2026-12-12"
   },
   "/en/faq": {
-    "hash": "6590f3d4ecec0653",
+    "hash": "6c5abe991a234905",
     "date": "2026-12-12"
   },
   "/en/features": {
@@ -72,211 +72,211 @@
     "date": "2026-12-12"
   },
   "/en/models": {
-    "hash": "a1aae0e48f61858e",
+    "hash": "3a778021b3cd6269",
     "date": "2026-12-12"
   },
   "/en/models/agnes-image-2-1": {
-    "hash": "55b56fc70046cc1b",
+    "hash": "f50e163f3f65971f",
     "date": "2026-12-12"
   },
   "/en/models/agnes-video-2-5": {
-    "hash": "3de8448873653819",
+    "hash": "134400ce8b8aea4a",
     "date": "2026-12-12"
   },
   "/en/models/compare": {
-    "hash": "9618ac1c1b2faa59",
+    "hash": "f985edbeeb8679d0",
     "date": "2026-12-12"
   },
   "/en/models/dop": {
-    "hash": "3619c205b766cd8d",
+    "hash": "bd1fad8f67e4ea91",
     "date": "2026-12-12"
   },
   "/en/models/flux-1-krea": {
-    "hash": "43e6b9330517b497",
+    "hash": "8c34e217285e350b",
     "date": "2026-12-12"
   },
   "/en/models/flux-2-klein": {
-    "hash": "36be0b0d11d06549",
+    "hash": "4965540e98886150",
     "date": "2026-12-12"
   },
   "/en/models/flux-2-pro": {
-    "hash": "8b6077782ca7e413",
+    "hash": "c0aaa605263a81f5",
     "date": "2026-12-12"
   },
   "/en/models/gemini-image-3-pro": {
-    "hash": "6d9042d3eeb1e311",
+    "hash": "1489156d53b41658",
     "date": "2026-12-12"
   },
   "/en/models/gemini-omni-1-1-flash": {
-    "hash": "ce02b7236bcaad52",
+    "hash": "f67e0e2860576c7a",
     "date": "2026-12-12"
   },
   "/en/models/gpt-image-2": {
-    "hash": "d0a1eb1af372918c",
+    "hash": "21135cea2c04281a",
     "date": "2026-12-12"
   },
   "/en/models/gpt-image-2-5-flare": {
-    "hash": "fed7e2883acd2126",
+    "hash": "79d25016a2e2c7d0",
     "date": "2026-12-12"
   },
   "/en/models/gpt-image-2-5-sunburst": {
-    "hash": "06e62423c5620804",
+    "hash": "b8a15536cf9667ab",
     "date": "2026-12-12"
   },
   "/en/models/gpt-image-2-6-flare": {
-    "hash": "e139f2ef1f4897bb",
+    "hash": "594bc9d4b3d00c66",
     "date": "2026-12-12"
   },
   "/en/models/gpt-image-2-6-sunburst": {
-    "hash": "8ce7b0c307fbcec3",
+    "hash": "083025c6dc22e784",
     "date": "2026-12-12"
   },
   "/en/models/grok-imagine-1-5": {
-    "hash": "51c7e985655651c0",
+    "hash": "061e80a9c199f92b",
     "date": "2026-12-12"
   },
   "/en/models/grok-imagine-image-2": {
-    "hash": "a707067ad9922930",
+    "hash": "02b4aed1fea4b6d2",
     "date": "2026-12-12"
   },
   "/en/models/hailuo-2-3": {
-    "hash": "9f525ce71ff7c869",
+    "hash": "e983ad66e7fc0e88",
     "date": "2026-12-12"
   },
   "/en/models/happyhorse-1-1": {
-    "hash": "095af5aad75c8336",
+    "hash": "840e87b8769081fb",
     "date": "2026-12-12"
   },
   "/en/models/happywan": {
-    "hash": "0ee97c44c96ded3e",
+    "hash": "c3908769eb0448d4",
     "date": "2026-12-12"
   },
   "/en/models/happywan-prime": {
-    "hash": "ce2e7383a1d9b890",
+    "hash": "51f7319b50910888",
     "date": "2026-12-12"
   },
   "/en/models/imagen-4-fast": {
-    "hash": "11db48b002cbd886",
+    "hash": "9680f4028a9d9df8",
     "date": "2026-12-12"
   },
   "/en/models/imagen-4-ultra": {
-    "hash": "2ec1016721766d26",
+    "hash": "00e350d308aeb065",
     "date": "2026-12-12"
   },
   "/en/models/kling-3-0": {
-    "hash": "c72c21a6cea70d87",
+    "hash": "ed24abdaa396b867",
     "date": "2026-12-12"
   },
   "/en/models/kling-3-0-turbo": {
-    "hash": "0887e30ff8e87ac6",
+    "hash": "2eeecc31fc3c7f89",
     "date": "2026-12-12"
   },
   "/en/models/magi-2": {
-    "hash": "3bd70e3ae72c650b",
+    "hash": "116e40b4d69067ad",
     "date": "2026-12-12"
   },
   "/en/models/minimax-h3": {
-    "hash": "89b017308dfd1216",
+    "hash": "2c9fc31997e1a51d",
     "date": "2026-12-12"
   },
   "/en/models/minimax-h3-max": {
-    "hash": "0ab7c3de919af669",
+    "hash": "b3cfa8f64963e400",
     "date": "2026-12-12"
   },
   "/en/models/muse-image": {
-    "hash": "6a64d810e5b10336",
+    "hash": "2a9d0afb4699a780",
     "date": "2026-12-12"
   },
   "/en/models/nano-banana-2": {
-    "hash": "249fe074ea93d8f2",
+    "hash": "3a45d12be48d9ad8",
     "date": "2026-12-12"
   },
   "/en/models/nano-banana-2-lite": {
-    "hash": "21e6a74220f7dbb0",
+    "hash": "884788cb42b8bf47",
     "date": "2026-12-12"
   },
   "/en/models/nano-banana-3": {
-    "hash": "ba04b8c33d882518",
+    "hash": "ca9f54dab4f571b8",
     "date": "2026-12-12"
   },
   "/en/models/nano-banana-3-ext": {
-    "hash": "de7f42578cea0fa6",
+    "hash": "d8ec0bfa71728cd4",
     "date": "2026-12-12"
   },
   "/en/models/qwen-image": {
-    "hash": "17126eba93b651b6",
+    "hash": "42844df76e72dc3e",
     "date": "2026-12-12"
   },
   "/en/models/qwen-image-3-0": {
-    "hash": "7c6a7babe04d38eb",
+    "hash": "2f8f9066759ab029",
     "date": "2026-12-12"
   },
   "/en/models/runway-gen-4-5": {
-    "hash": "6792e01823f9d272",
+    "hash": "973c88ac14797e89",
     "date": "2026-12-12"
   },
   "/en/models/runway-gen-4-image": {
-    "hash": "0984017e5915efb9",
+    "hash": "dba400777b2a3646",
     "date": "2026-12-12"
   },
   "/en/models/runway-gen-4-turbo": {
-    "hash": "26bb1f309f554633",
+    "hash": "5b89e7d4f76a684a",
     "date": "2026-12-12"
   },
   "/en/models/seedance-2-0": {
-    "hash": "f086da35713fd0d2",
+    "hash": "425e5a7a94e7ce45",
     "date": "2026-12-12"
   },
   "/en/models/seedance-2-5": {
-    "hash": "dfdb4106d65b76f6",
+    "hash": "8aa8778f492b9cd6",
     "date": "2026-12-12"
   },
   "/en/models/seedream-5-0-lite": {
-    "hash": "4b33c982de7a06f9",
+    "hash": "4de7f742f6a3cd83",
     "date": "2026-12-12"
   },
   "/en/models/seedream-5-0-pro": {
-    "hash": "036971921f737b19",
+    "hash": "4790c93a9254758b",
     "date": "2026-12-12"
   },
   "/en/models/soul-2": {
-    "hash": "3077f704b60892df",
+    "hash": "38544acb07771b63",
     "date": "2026-12-12"
   },
   "/en/models/soul-cinema": {
-    "hash": "a8ea40c551d40260",
+    "hash": "66c468ba38d340e3",
     "date": "2026-12-12"
   },
   "/en/models/suno-v6": {
-    "hash": "243a0c3cd4f0d797",
+    "hash": "ecf2ee24dafa6346",
     "date": "2026-12-12"
   },
   "/en/models/veo-3-1": {
-    "hash": "ba91928962001cb4",
+    "hash": "9bbcb5f3f82a35af",
     "date": "2026-12-12"
   },
   "/en/models/veo3-1-fast-official": {
-    "hash": "5c97896e380ee002",
+    "hash": "f879548239f13768",
     "date": "2026-12-12"
   },
   "/en/models/vidu-q3": {
-    "hash": "32e55f0c64acc3bc",
+    "hash": "bb526f5edebdf29f",
     "date": "2026-12-12"
   },
   "/en/models/wan-3-0": {
-    "hash": "3186f560bcfea1e3",
+    "hash": "1e0b7bc159db0bb0",
     "date": "2026-12-12"
   },
   "/en/models/z-image": {
-    "hash": "2b272b2fcae4baa3",
+    "hash": "8a00d29c62167889",
     "date": "2026-12-12"
   },
   "/en/models/z-image-turbo": {
-    "hash": "4ca4b3118358bd6f",
+    "hash": "19a7c5e458621e69",
     "date": "2026-12-12"
   },
   "/en/pricing": {
-    "hash": "c466b9d367117088",
+    "hash": "26c143addbcf7524",
     "date": "2026-12-12"
   },
   "/en/prompts": {
@@ -536,7 +536,7 @@
     "date": "2026-12-12"
   },
   "/faq": {
-    "hash": "e1dd7c96a3d03d72",
+    "hash": "5982410b5354d955",
     "date": "2026-12-12"
   },
   "/features": {
@@ -544,211 +544,211 @@
     "date": "2026-12-12"
   },
   "/models": {
-    "hash": "4202e6149d3cd13d",
+    "hash": "a9ddb4cf42c1c7c3",
     "date": "2026-12-12"
   },
   "/models/agnes-image-2-1": {
-    "hash": "0c067d50c3c2d8d5",
+    "hash": "3335de74c5a65fee",
     "date": "2026-12-12"
   },
   "/models/agnes-video-2-5": {
-    "hash": "bbe2967c78020ce8",
+    "hash": "764df6ba1d7cfa16",
     "date": "2026-12-12"
   },
   "/models/compare": {
-    "hash": "a135b93c49344140",
+    "hash": "34e034faefe0757d",
     "date": "2026-12-12"
   },
   "/models/dop": {
-    "hash": "1c2ca230fccb2dea",
+    "hash": "03f9b742a21724dd",
     "date": "2026-12-12"
   },
   "/models/flux-1-krea": {
-    "hash": "9ebd94299b16a18d",
+    "hash": "9c9a02e160d6327f",
     "date": "2026-12-12"
   },
   "/models/flux-2-klein": {
-    "hash": "3e51fd33d7c2b471",
+    "hash": "977197949bb58439",
     "date": "2026-12-12"
   },
   "/models/flux-2-pro": {
-    "hash": "d82f9a9357c7f2a1",
+    "hash": "54fec3bc23cb1c19",
     "date": "2026-12-12"
   },
   "/models/gemini-image-3-pro": {
-    "hash": "d5a2637255265b71",
+    "hash": "57a418268acd0d7b",
     "date": "2026-12-12"
   },
   "/models/gemini-omni-1-1-flash": {
-    "hash": "1762c64659d7632f",
+    "hash": "39f3ef53f530d991",
     "date": "2026-12-12"
   },
   "/models/gpt-image-2": {
-    "hash": "87c8caffb447643d",
+    "hash": "e7f64810ecff4a45",
     "date": "2026-12-12"
   },
   "/models/gpt-image-2-5-flare": {
-    "hash": "971a19fec3ede139",
+    "hash": "39d65003616e6f7e",
     "date": "2026-12-12"
   },
   "/models/gpt-image-2-5-sunburst": {
-    "hash": "fa99772bec2551be",
+    "hash": "7ee075ca2caee1ca",
     "date": "2026-12-12"
   },
   "/models/gpt-image-2-6-flare": {
-    "hash": "9383e79f4a6775b8",
+    "hash": "59d86ca7b6a39877",
     "date": "2026-12-12"
   },
   "/models/gpt-image-2-6-sunburst": {
-    "hash": "35509cb18ba4b255",
+    "hash": "411e4d14bad4d028",
     "date": "2026-12-12"
   },
   "/models/grok-imagine-1-5": {
-    "hash": "1bceda08d5a15573",
+    "hash": "9cc834b8220d3a77",
     "date": "2026-12-12"
   },
   "/models/grok-imagine-image-2": {
-    "hash": "f605ac990df8fce8",
+    "hash": "cbbb513fd83675cf",
     "date": "2026-12-12"
   },
   "/models/hailuo-2-3": {
-    "hash": "12dbb59b0aa0fed9",
+    "hash": "1830911bb71e3952",
     "date": "2026-12-12"
   },
   "/models/happyhorse-1-1": {
-    "hash": "9e901953deb053b7",
+    "hash": "a60d95269139f2d8",
     "date": "2026-12-12"
   },
   "/models/happywan": {
-    "hash": "66fdf35368649475",
+    "hash": "09e6ca71c8de7649",
     "date": "2026-12-12"
   },
   "/models/happywan-prime": {
-    "hash": "3ac31b8981e667f5",
+    "hash": "000491a21b14473d",
     "date": "2026-12-12"
   },
   "/models/imagen-4-fast": {
-    "hash": "036bdf336e18f2a1",
+    "hash": "2f79c91fa14ae82e",
     "date": "2026-12-12"
   },
   "/models/imagen-4-ultra": {
-    "hash": "a21db430a717485c",
+    "hash": "3e20b817e6f04bce",
     "date": "2026-12-12"
   },
   "/models/kling-3-0": {
-    "hash": "68d8b3c6972aab37",
+    "hash": "4802818a1cb0c369",
     "date": "2026-12-12"
   },
   "/models/kling-3-0-turbo": {
-    "hash": "e0ce9e4a206c43ac",
+    "hash": "6dfc93a80f1b6b80",
     "date": "2026-12-12"
   },
   "/models/magi-2": {
-    "hash": "9bec94689bdfec35",
+    "hash": "81647e0f83b500b3",
     "date": "2026-12-12"
   },
   "/models/minimax-h3": {
-    "hash": "688dbaee229ef38f",
+    "hash": "f5ccde1da6d53f8e",
     "date": "2026-12-12"
   },
   "/models/minimax-h3-max": {
-    "hash": "e7a09c393afca837",
+    "hash": "0d7fca1ca21b4ffc",
     "date": "2026-12-12"
   },
   "/models/muse-image": {
-    "hash": "1f1adcd4514748c5",
+    "hash": "41f99ea926fc7b6f",
     "date": "2026-12-12"
   },
   "/models/nano-banana-2": {
-    "hash": "d55a57d5174acb78",
+    "hash": "9ebcb203df0d8342",
     "date": "2026-12-12"
   },
   "/models/nano-banana-2-lite": {
-    "hash": "097d93b086ceabb9",
+    "hash": "f3d300f634efe0c0",
     "date": "2026-12-12"
   },
   "/models/nano-banana-3": {
-    "hash": "357826653291ae86",
+    "hash": "84c3ecfc3630c840",
     "date": "2026-12-12"
   },
   "/models/nano-banana-3-ext": {
-    "hash": "fb6f3bae6f6c1800",
+    "hash": "5da6b4ff1934f662",
     "date": "2026-12-12"
   },
   "/models/qwen-image": {
-    "hash": "e8d523d12348d615",
+    "hash": "b704e0ecd6211d41",
     "date": "2026-12-12"
   },
   "/models/qwen-image-3-0": {
-    "hash": "6d5cb748fe2e4656",
+    "hash": "c3af0c7c00df2d7f",
     "date": "2026-12-12"
   },
   "/models/runway-gen-4-5": {
-    "hash": "1aa9e3c0402539bc",
+    "hash": "918b6624467ae769",
     "date": "2026-12-12"
   },
   "/models/runway-gen-4-image": {
-    "hash": "fd48263f6c8e0b08",
+    "hash": "8bbe88bd24c109f2",
     "date": "2026-12-12"
   },
   "/models/runway-gen-4-turbo": {
-    "hash": "535d0ec339a6db88",
+    "hash": "9caca34c7b68d083",
     "date": "2026-12-12"
   },
   "/models/seedance-2-0": {
-    "hash": "6ffb36ea3e9443da",
+    "hash": "a2bb78dc94917ece",
     "date": "2026-12-12"
   },
   "/models/seedance-2-5": {
-    "hash": "4603767f5b49d1a8",
+    "hash": "dcc030619a6574cc",
     "date": "2026-12-12"
   },
   "/models/seedream-5-0-lite": {
-    "hash": "c1618879c1d88836",
+    "hash": "412882eb635ddc18",
     "date": "2026-12-12"
   },
   "/models/seedream-5-0-pro": {
-    "hash": "233c8d67b7bc3127",
+    "hash": "fd9ba8475f2f2ff7",
     "date": "2026-12-12"
   },
   "/models/soul-2": {
-    "hash": "ae1aaf31d0f95abd",
+    "hash": "43b84690efc581d1",
     "date": "2026-12-12"
   },
   "/models/soul-cinema": {
-    "hash": "529cece443df994f",
+    "hash": "994af72008324717",
     "date": "2026-12-12"
   },
   "/models/suno-v6": {
-    "hash": "4506cd1e9a9f87e5",
+    "hash": "e973163f99c7ee57",
     "date": "2026-12-12"
   },
   "/models/veo-3-1": {
-    "hash": "ed763a848b86094c",
+    "hash": "ac5545ca6718f504",
     "date": "2026-12-12"
   },
   "/models/veo3-1-fast-official": {
-    "hash": "c494b9b7d01e960e",
+    "hash": "0ab21535503f6a66",
     "date": "2026-12-12"
   },
   "/models/vidu-q3": {
-    "hash": "a7394341ea5e653c",
+    "hash": "7f6ee7803deabb74",
     "date": "2026-12-12"
   },
   "/models/wan-3-0": {
-    "hash": "7a394740869a0868",
+    "hash": "2e88d6f2d5a72efd",
     "date": "2026-12-12"
   },
   "/models/z-image": {
-    "hash": "2b20be5c8c0ab236",
+    "hash": "ad0bcfd15e4ee82e",
     "date": "2026-12-12"
   },
   "/models/z-image-turbo": {
-    "hash": "6e764afc77f0cd4d",
+    "hash": "7e81658bc862135e",
     "date": "2026-12-12"
   },
   "/pricing": {
-    "hash": "8c6dc55107b31a2d",
+    "hash": "151b80d733989e74",
     "date": "2026-12-12"
   },
   "/prompts": {

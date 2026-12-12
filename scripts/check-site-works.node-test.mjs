@@ -175,3 +175,37 @@ test('正例：规范原帖 + 合集 via + 白名单许可证固定 40 位提交
     },
   )
 })
+
+test('排除名单只对作者本人生效：独立创作者评测 Higgsfield Soul 2 或 FLUX.1 Krea 的原标题不被误伤', () => {
+  withTempWorks(
+    {
+      'soul-2.json': {
+        slug: 'soul-2',
+        sameModelAs: null,
+        collection: null,
+        searched: BASE_SEARCHED,
+        works: [
+          {
+            platform: 'youtube',
+            url: 'https://www.youtube.com/watch?v=bRGu8dMgAjA',
+            author: 'Mira AI',
+            authorIsMaker: false,
+            readBack: 'Create Ultra Realistic AI Images with Higgsfield Soul 2',
+            usesModelEvidence: 'Create Ultra Realistic AI Images with Higgsfield Soul 2',
+            publishedAt: '2026-11-18',
+            checkedAt: '2026-12-12',
+            metrics: { views: 59194, likes: 1420 },
+          },
+        ],
+      },
+    },
+    (worksDir) => {
+      const { errors, workCount } = validateWorksDirectory({
+        worksDir,
+        eligibleSlugs: new Set(['soul-2']),
+      })
+      assert.deepEqual(errors, [])
+      assert.equal(workCount, 1)
+    },
+  )
+})

@@ -2,10 +2,10 @@
   "slug": "happywan",
   "sameModelAs": null,
   "collection": {
-    "name": "EvoLink HappyWan 案例合集",
     "url": "https://github.com/EvoLinkAI/awesome-happywan-video-use-cases",
-    "count": 101,
-    "license": "NOASSERTION"
+    "count": 15,
+    "license": "NOASSERTION",
+    "name": "EvoLinkAI/awesome-happywan-video-use-cases"
   },
   "searched": [
     {
@@ -15,17 +15,17 @@
     },
     {
       "platform": "youtube",
-      "query": "HappyWan",
+      "query": "\"HappyWan\" AI video showcase OR short film",
       "date": "2026-12-12"
     },
     {
       "platform": "x",
-      "query": "HappyWan",
+      "query": "HappyWan (from cases.json + oEmbed verify)",
       "date": "2026-12-12"
     },
     {
       "platform": "github",
-      "query": "HappyWan",
+      "query": "awesome happywan",
       "date": "2026-12-12"
     }
   ],
@@ -40,8 +40,8 @@
       "publishedAt": "2026-12-08",
       "checkedAt": "2026-12-12",
       "metrics": {
-        "views": 376916,
-        "likes": 14316
+        "views": 378977,
+        "likes": 14390
       }
     },
     {
@@ -54,8 +54,36 @@
       "publishedAt": "2026-12-10",
       "checkedAt": "2026-12-12",
       "metrics": {
-        "views": 340237,
-        "likes": 4176
+        "views": 347107,
+        "likes": 4249
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1yCCbzmETr",
+      "author": "setaer",
+      "authorIsMaker": false,
+      "readBack": "Happywan生成盘丝洞",
+      "usesModelEvidence": "Happywan生成盘丝洞",
+      "publishedAt": "2026-12-09",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 340388,
+        "likes": 827
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=ELwBuZq2dbo",
+      "author": "Theoretically Media",
+      "authorIsMaker": false,
+      "readBack": "The Wildest AI Film Trailer You'll See Today: Terminator Dragon (HappyWan)",
+      "usesModelEvidence": "The Wildest AI Film Trailer You'll See Today: Terminator Dragon (HappyWan)",
+      "publishedAt": "2026-12-07",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 309488,
+        "likes": 8061
       }
     },
     {
@@ -68,22 +96,50 @@
       "publishedAt": "2026-12-09",
       "checkedAt": "2026-12-12",
       "metrics": {
-        "views": 260260,
-        "likes": 20244
+        "views": 261446,
+        "likes": 20334
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1WiCiziEiw",
+      "author": "闪电飞船",
+      "authorIsMaker": false,
+      "readBack": "我用HappyWan打造的Kpop爱豆，直接原地出道！分享Sill，用上你也能创作精彩的Kpop MV！",
+      "usesModelEvidence": "我用HappyWan打造的Kpop爱豆，直接原地出道！",
+      "publishedAt": "2026-12-09",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 180194,
+        "likes": 3026
       }
     },
     {
       "platform": "youtube",
-      "url": "https://www.youtube.com/watch?v=ELwBuZq2dbo",
-      "author": "Theoretically Media",
+      "url": "https://www.youtube.com/watch?v=hDcMWE0FtTU",
+      "author": "Rourke",
       "authorIsMaker": false,
-      "readBack": "The Wildest AI Film Trailer You'll See Today: Terminator Dragon (HappyWan)",
-      "usesModelEvidence": "Every shot was generated with HappyWan",
+      "readBack": "The AI Video Race Has a New Leader (HappyWan)",
+      "usesModelEvidence": "The AI Video Race Has a New Leader (HappyWan)",
       "publishedAt": "2026-12-07",
       "checkedAt": "2026-12-12",
       "metrics": {
-        "views": 309067,
-        "likes": 8055
+        "views": 88845,
+        "likes": 1461
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=bXCyc3V1hOw",
+      "author": "HappyWan AI",
+      "authorIsMaker": true,
+      "readBack": "Introducing HappyWan, Alibaba's next-generation video model.",
+      "usesModelEvidence": "Introducing HappyWan, Alibaba's next-generation video model.",
+      "publishedAt": "2026-12-07",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 84845,
+        "likes": 497
       }
     },
     {
@@ -91,12 +147,13 @@
       "url": "https://x.com/HappyWanAI/status/2129968179116113926",
       "author": "HappyWan AI (@HappyWanAI)",
       "authorIsMaker": true,
-      "readBack": "Introducing HappyWan, Alibaba's new video generation model.",
-      "usesModelEvidence": "Introducing HappyWan, Alibaba's",
+      "readBack": "Introducing HappyWan, Alibaba's next-generation video model.",
+      "usesModelEvidence": "Introducing HappyWan, Alibaba's next-generation video model.",
       "publishedAt": "2026-12-07",
       "checkedAt": "2026-12-12",
       "metrics": {
-        "likes": 2881
+        "views": null,
+        "likes": null
       }
     },
     {
@@ -104,25 +161,30 @@
       "url": "https://x.com/srikanthbellary/status/2130266941784739991",
       "author": "Srikanth Bellary (@srikanthbellary)",
       "authorIsMaker": false,
-      "readBack": "Every frame generated with HappyWan — REVENGE OF THE SENTIENT",
-      "usesModelEvidence": "Every frame generated with HappyWan",
+      "readBack": "We spent years yelling at AI.",
+      "usesModelEvidence": "Every frame generated with HappyWan (Wan 4.0)",
       "publishedAt": "2026-12-08",
       "checkedAt": "2026-12-12",
       "metrics": {
-        "likes": 2753
+        "views": null,
+        "likes": null
       }
     },
     {
       "platform": "x",
-      "url": "https://x.com/adilinthewild/status/2129363479937405438",
-      "author": "Adil Alimzhanov (@adilinthewild)",
+      "url": "https://x.com/liluocheng13/status/2130275709298036959",
+      "author": "Zidan 子丹 (@liluocheng13)",
       "authorIsMaker": false,
-      "readBack": "Black Falcon is insane. 45-second single-pass kaiju vs mech over San Francisco.",
-      "usesModelEvidence": "Black Falcon (HappyWan blind arena codename)",
-      "publishedAt": "2026-12-05",
+      "readBack": "HappyWan来了，我今天实测了一个。我不是CPP，将来也不会。我不会加入任何CPP计划，这一辈子都不会。我将一直以一位独立艺术工作者的身份进行创作活动。只有保持我的独立性，我才能公平公正地说话。不偏袒，不掩饰，也不会故意贬低或拔高。我喜欢传统绘画，也喜欢AIGC。我最喜欢做的事，就是去测试各个…",
+      "publishedAt": "2026-12-08",
       "checkedAt": "2026-12-12",
       "metrics": {
-        "likes": 2030
+        "likes": null
+      },
+      "usesModelEvidence": "Curated in EvoLinkAI/awesome-happywan-video-use-cases (happywan showcase): HappyWan来了，我今天实测了一个。我不是CPP，将来也不会。我不会加入任何CPP计划，这一辈子都不会。我将一直以一位独立艺术工作者的身份进行创作活动。只有保持我的独立性，我才能公平公正地说话。不偏袒，不掩饰，也不会故意贬低或拔高。我喜",
+      "via": {
+        "name": "EvoLinkAI/awesome-happywan-video-use-cases",
+        "url": "https://github.com/EvoLinkAI/awesome-happywan-video-use-cases"
       }
     }
   ]

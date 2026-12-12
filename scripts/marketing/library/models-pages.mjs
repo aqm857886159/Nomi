@@ -18,6 +18,7 @@ import { renderMarkdown } from './markdown.mjs'
 import { renderScoresSection } from './model-charts.mjs'
 import {
   extractMarkdownSections,
+  formatHeroLede,
   pickHeroStats,
   renderBottomBandAndSources,
   renderDetailsDisclosureSection,
@@ -257,6 +258,7 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
     modelNameFn: modelName,
     resolutionsOfFn: resolutionsOf,
     pricingMap,
+    worksDir,
   })
   const promptsHtml = renderPromptsSection({
     model,
@@ -305,6 +307,7 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
 
   const makerParts = [copy.kindWord[model.kind] ?? model.kind, editorial.maker, editorial.released ?? null].filter(Boolean)
   const heroPriceAttrs = hasHeroPrice ? ` data-model-hero-price data-checked="${PRICE_CHECKED}"` : ''
+  const heroLede = formatHeroLede(editorial, resolvedEvaluations, locale)
 
   const heroHtml = `<section class="mp-hero${heroFigureHtml ? '' : ' is-text-only'}"${heroPriceAttrs} data-board="model.hero">
   <div class="mp-hero-left" data-board="model.hero-copy">
@@ -313,7 +316,7 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
       <p class="mp-maker-line">${escapeText(makerParts.join(' · '))}</p>
     </div>
     <h1 class="mp-h1">${escapeText(name)}</h1>
-    <p class="mp-lede">${escapeText(editorial.headline)}</p>
+    <p class="mp-lede">${escapeText(heroLede)}</p>
     ${statsHtml}
     <div class="mp-actions" data-board="model.hero-actions">
       <a class="mp-pill is-primary" data-download-nomi href="#download-options">${isZh ? '免费下载 Nomi' : 'Download Nomi free'}</a>
@@ -345,7 +348,7 @@ ${bottomBandHtml}`
   const hasYoutube = worksSelection.items.some((w) => w.platform === 'youtube')
   const hasX = worksSelection.items.some((w) => w.platform === 'x')
   const extraHead = hasYoutube ? liteYoutubeHeadTags() : ''
-  const extraScript = [phonebarObserverJs(), hasX ? xEmbedObserverJs() : ''].filter(Boolean).join('\n')
+  const extraScripts = [phonebarObserverJs(), ...(hasX ? [xEmbedObserverJs()] : [])]
 
   const canonical = `${runtimeFacts.siteUrl}${path}`
   const article = {
@@ -390,7 +393,7 @@ ${bottomBandHtml}`
     main,
     alternateHref: localizedPath(otherLocale(locale), libraryPaths.model(model.slug)),
     extraHead,
-    extraScript,
+    extraScripts,
   })
 }
 

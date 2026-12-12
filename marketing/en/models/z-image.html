@@ -508,6 +508,8 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   .mp-sources-line { padding-inline: 20px; }
 }
 </style>
+<link rel="stylesheet" href="/assets/vendor/lite-yt-embed-0.4.0.css" />
+<script src="/assets/vendor/lite-yt-embed-0.4.0.js" defer></script>
 </head>
 <body class="page-models">
 <a class="skip-link" href="#main">Skip to main content</a>
@@ -532,7 +534,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </header>
 <main id="main">
 <div class="mp-shell">
-<section class="mp-hero is-text-only" data-board="model.hero">
+<section class="mp-hero" data-board="model.hero">
   <div class="mp-hero-left" data-board="model.hero-copy">
     <div class="mp-hero-topmeta">
       <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/en/">Home</a></li><li><a href="/en/models">Models</a></li><li><a href="/en/models#image">Image models</a></li><li><span aria-current="page">Z-Image</span></li></ol></nav>
@@ -548,11 +550,37 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <p class="mp-hero-note">Bring your own ModelScope Key; Nomi adds no markup</p>
   </div>
-  
+  <figure class="mp-herofig" data-board="model.hero-work">
+  <div class="mp-player-box is-hero" data-official-player="youtube"><lite-youtube videoid="zaVz7p3wBdE" playlabel="Play: 🟠 Z-Image LoRA Training Guide: Perfect Character Consistency in ComfyUI (ComfyUI Deep Dive)" params="rel=0"></lite-youtube><span class="mp-yt-badge is-hero" aria-hidden="true">YouTube · 41K views</span></div>
+  <figcaption class="mp-herocap">
+    <span class="mp-work-title">🟠 Z-Image LoRA Training Guide: Perfect Character Consistency in ComfyUI (ComfyUI Deep Dive)</span>
+    <span class="mp-work-meta">The 3-Minute Node · 41K views · 02-02 · <a href="https://www.youtube.com/watch?v=zaVz7p3wBdE" target="_blank" rel="noreferrer">Open original ↗</a></span>
+  </figcaption>
+</figure>
 </section>
-<nav class="mp-toc" aria-label="On this page" data-board="model.sticky-toc"><a href="#prompts">Prompts</a><a href="#details">Full guide</a></nav>
+<nav class="mp-toc" aria-label="On this page" data-board="model.sticky-toc"><a href="#cases">Community work</a><a href="#prompts">Prompts</a><a href="#details">Full guide</a></nav>
+<section class="mp-sec" aria-labelledby="cases" data-board="model.works-wall">
+  <div class="mp-sec-head"><h2 id="cases">What people made with it</h2></div>
+  <div class="mp-wall-grid" data-works-media-grid><article class="mp-work-card">
+  <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="s7ppsl_LbzI" playlabel="Play: Z-Image Base Released – AI That Nails Hands, Textures &amp; Human Emotions!" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
+  <p class="mp-work-title">Z-Image Base Released – AI That Nails Hands, Textures &amp; Human Emotions!</p>
+  <p class="mp-work-meta">Benji’s AI Playground · 18K views · 01-28 · <a href="https://www.youtube.com/watch?v=s7ppsl_LbzI" target="_blank" rel="noreferrer">Open original ↗</a></p>
+</article>
+<article class="mp-work-card">
+  <div class="mp-player-box" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV1DsoeBpEGw&amp;autoplay=0" title="入门第01集：Z-image 文生图+图生图+控制生图 基础工作流" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+  <p class="mp-work-title">入门第01集：Z-image 文生图+图生图+控制生图 基础工作流</p>
+  <p class="mp-work-meta">机智罗_LX · 35K views · 04-23 · <a href="https://www.bilibili.com/video/BV1DsoeBpEGw" target="_blank" rel="noreferrer">Open original ↗</a></p>
+</article>
+<article class="mp-work-card">
+  <div class="mp-player-box" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV1JscqzRE2T&amp;autoplay=0" title="三代同堂对比，Z-Image base VS Turbo VS beyong reality 3.0" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+  <p class="mp-work-title">三代同堂对比，Z-Image base VS Turbo VS beyong reality 3.0</p>
+  <p class="mp-work-meta">敢抢我神棍名号 · 23K views · 02-12 · <a href="https://www.bilibili.com/video/BV1JscqzRE2T" target="_blank" rel="noreferrer">Open original ↗</a></p>
+</article></div>
+  
+  <p class="mp-sec-foot">Works belong to their creators and play right here in each platform’s official player; Nomi stores no copies. Counts read 2026-12-12. When a platform is unreachable on your network, that slot falls back to the original post text and link.</p>
+</section>
 <section class="mp-sec" aria-labelledby="prompts" data-board="model.prompts">
-  <span id="cases" class="mp-anchor-alias" aria-hidden="true"></span>
+  
   <div class="mp-two-col">
     <div class="mp-col-stack">
       <div class="mp-sec-head"><h2 id="prompts">How to prompt it</h2></div>
@@ -641,7 +669,7 @@ Negative prompt: cartoonish, over-sharpened, malformed hands, blurry.
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
     </div>
   </div>
-  <p class="mp-sources-line" id="sources" data-board="model.sources">Sources (checked 2026-09-28): <a href="https://github.com/Tongyi-MAI/Z-Image" target="_blank" rel="noreferrer">Tongyi-MAI/Z-Image official repository (GitHub README, with version history)</a> · <a href="https://huggingface.co/Tongyi-MAI/Z-Image" target="_blank" rel="noreferrer">Tongyi-MAI/Z-Image model card (Hugging Face)</a>。</p>
+  <p class="mp-sources-line" id="sources" data-board="model.sources">Sources (checked 2026-12-12): <a href="https://github.com/Tongyi-MAI/Z-Image" target="_blank" rel="noreferrer">Tongyi-MAI/Z-Image official repository (GitHub README, with version history)</a> · <a href="https://huggingface.co/Tongyi-MAI/Z-Image" target="_blank" rel="noreferrer">Tongyi-MAI/Z-Image model card (Hugging Face)</a> · <a href="https://github.com/weshopai/awesome-Z-Image-prompts" target="_blank" rel="noreferrer">weshopai/awesome-Z-Image-prompts</a> · original creator posts。</p>
 </section>
 <div class="mp-phonebar" data-board="model.phonebar">
   <a class="mp-phone-dl" data-download-nomi href="#download-options">Free download</a>

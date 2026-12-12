@@ -2,30 +2,35 @@
   "slug": "magi-2",
   "sameModelAs": null,
   "collection": {
-    "name": "RaphaelAI MAGI-2 提示词合集",
     "url": "https://github.com/RaphaelAI-OpenLab/awesome-magi-2-prompts",
     "count": 190,
-    "license": "MIT"
+    "license": "MIT",
+    "name": "RaphaelAI-OpenLab/awesome-magi-2-prompts"
   },
   "searched": [
     {
       "platform": "bilibili",
-      "query": "MAGI-2",
+      "query": "MAGI-2 AI视频",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "Sand AI MAGI-2",
       "date": "2026-12-12"
     },
     {
       "platform": "youtube",
-      "query": "MAGI-2",
+      "query": "\"MAGI-2\" Sand AI video",
       "date": "2026-12-12"
     },
     {
       "platform": "x",
-      "query": "MAGI-2",
+      "query": "MAGI-2 (from cases.json + oEmbed verify)",
       "date": "2026-12-12"
     },
     {
       "platform": "github",
-      "query": "MAGI-2",
+      "query": "awesome magi 2",
       "date": "2026-12-12"
     }
   ],
@@ -36,7 +41,7 @@
       "author": "Rourke",
       "authorIsMaker": false,
       "readBack": "AI Video Is Basically Free Now (MAGI-2 vs Seedance 2.5)",
-      "usesModelEvidence": "MAGI-2 vs Seedance 2.5 side-by-side comparison and cost breakdown",
+      "usesModelEvidence": "AI Video Is Basically Free Now (MAGI-2 vs Seedance 2.5)",
       "publishedAt": "2026-11-25",
       "checkedAt": "2026-12-12",
       "metrics": {
@@ -64,7 +69,7 @@
       "author": "Dani Builds",
       "authorIsMaker": false,
       "readBack": "MAGI-2 vs Seedance 2.5: Is AI Video Actually Cheap Now? (13 tests)",
-      "usesModelEvidence": "MAGI-2 costs 2.5 credits per second",
+      "usesModelEvidence": "MAGI-2 vs Seedance 2.5: Is AI Video Actually Cheap Now? (13 tests)",
       "publishedAt": "2026-11-26",
       "checkedAt": "2026-12-12",
       "metrics": {
@@ -73,16 +78,73 @@
       }
     },
     {
-      "platform": "x",
-      "url": "https://x.com/8co28/status/2129577501425127586",
-      "author": "852話(hakoniwa) (@8co28)",
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=lOeeEeTlGQE",
+      "author": "Joseph Martin",
       "authorIsMaker": false,
-      "readBack": "APEXやる兄の妹 AIシチュボ MAGI-2",
-      "usesModelEvidence": "APEXやる兄の妹 AIシチュボ MAGI-2",
-      "publishedAt": "2026-12-06",
+      "readBack": "I Tested MAGI-2 so You Don't Have to...",
+      "usesModelEvidence": "I Tested MAGI-2 so You Don't Have to...",
+      "publishedAt": "2026-11-25",
       "checkedAt": "2026-12-12",
       "metrics": {
-        "likes": 3473
+        "views": 43185,
+        "likes": null
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=WNUfCMaKJuc",
+      "author": "Youri van Hofwegen",
+      "authorIsMaker": false,
+      "readBack": "MAGI-2 Just Became the NEW Best AI Video Generator!",
+      "usesModelEvidence": "MAGI-2 Just Became the NEW Best AI Video Generator!",
+      "publishedAt": "2026-11-29",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 40611,
+        "likes": null
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV13Q1yzLEQ5",
+      "author": "AI小王子Jay",
+      "authorIsMaker": false,
+      "readBack": "MAGI2实测：1080P每秒5毛钱成本· 这次能否撼动 Seedance2.5 的 T0 地位？",
+      "usesModelEvidence": "MAGI2实测：1080P每秒5毛钱成本· 这次能否撼动 Seedance2.5 的 T0 地位？",
+      "publishedAt": "2026-11-29",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 10148,
+        "likes": 758
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1fgyyzJE49",
+      "author": "李一帆AIGC",
+      "authorIsMaker": false,
+      "readBack": "AI视频模型黑马Magi2深度实测",
+      "usesModelEvidence": "AI视频模型黑马Magi2深度实测",
+      "publishedAt": "2026-11-25",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 6660,
+        "likes": 151
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=in5bRvId5BM",
+      "author": "MAGI",
+      "authorIsMaker": true,
+      "readBack": "MAGI-2: A 480B Frontier Video Generation Model | Official Trailer | Sand.ai",
+      "usesModelEvidence": "MAGI-2: A 480B Frontier Video Generation Model | Official Trailer",
+      "publishedAt": "2026-11-24",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 4470,
+        "likes": 62
       }
     },
     {
@@ -90,25 +152,30 @@
       "url": "https://x.com/magiai_hq/status/2125290721003680155",
       "author": "MAGI (@magiai_hq)",
       "authorIsMaker": true,
-      "readBack": "Introducing MAGI-2 by sand.ai",
-      "usesModelEvidence": "Introducing MAGI-2 by sand.ai",
+      "readBack": "Introducing MAGI-2 by , exclusively on Turn text, images, video and audio into up to 30 seconds of 1080p video with sound.",
+      "usesModelEvidence": "Introducing MAGI-2",
       "publishedAt": "2026-11-24",
       "checkedAt": "2026-12-12",
       "metrics": {
-        "likes": 2475
+        "views": null,
+        "likes": null
       }
     },
     {
       "platform": "x",
-      "url": "https://x.com/oggii_0/status/2125849409078645150",
-      "author": "Oogie (@oggii_0)",
+      "url": "https://x.com/anditiarizki/status/2130973300994211891",
+      "author": "Anditiariz (@anditiarizki)",
       "authorIsMaker": false,
-      "readBack": "The last train home just became a nightmare — 30s single-pass MAGI-2 short",
-      "usesModelEvidence": "The last train home — generated with MAGI-2",
-      "publishedAt": "2026-11-26",
+      "readBack": "Missed the bus. Didn't miss class. ☁️ Made with Magi-2 Prompt : 9:16 VERTICAL. 20 SECONDS. ONE CONTINUOUS TAKE — NO CUTS AT ALL. No speech. NO MUSIC ANYWHERE IN THIS FILM — real recorded sound only. READ THIS FIRST — THIS IS ONE SINGLE UNBROKEN SHOT FROM 0.0 TO 20.0s: the…",
+      "publishedAt": "2026-12-10",
       "checkedAt": "2026-12-12",
       "metrics": {
-        "likes": 325
+        "likes": null
+      },
+      "usesModelEvidence": "Curated in RaphaelAI-OpenLab/awesome-magi-2-prompts (magi-2 showcase): Missed the bus. Didn't miss class. ☁️ Made with Magi-2 Prompt : 9:16 VERTICAL. 20 SECONDS. ONE CONTINUOUS TAKE — NO CUTS",
+      "via": {
+        "name": "RaphaelAI-OpenLab/awesome-magi-2-prompts",
+        "url": "https://github.com/RaphaelAI-OpenLab/awesome-magi-2-prompts"
       }
     }
   ]

@@ -36,13 +36,31 @@ const MAX_DURATION_BY_SLUG = new Map(
   (rawSiteData.models || []).map((m) => [m.slug, m.facts?.durationSeconds?.max ?? null]),
 )
 
+export function formatModelUsd(amount) {
+  const trimmed = String(amount ?? '').trim()
+  const match = /^\$\s*(\d+)(?:\.(\d+))?$/.exec(trimmed)
+  if (!match) throw new Error(`无效的美元金额格式：${amount}`)
+  const intPart = match[1]
+  const fracPart = (match[2] ?? '').replace(/0+$/, '')
+  const paddedFrac = fracPart.length >= 2 ? fracPart : fracPart.padEnd(2, '0')
+  return `$${intPart}.${paddedFrac}`
+}
+
 export const MODEL_PRICING_BY_SLUG = Object.freeze(
   Object.fromEntries(
     Object.entries(rawCatalog.models || {}).map(([slug, entry]) => [
       slug,
       Object.freeze({
         page: entry.page ?? null,
-        rows: Object.freeze((entry.rows || []).map((r) => Object.freeze({ ...r }))),
+        rows: Object.freeze(
+          (entry.rows || []).map((r) =>
+            Object.freeze({
+              ...r,
+              ...(r.apimart ? { apimart: formatModelUsd(r.apimart) } : {}),
+              ...(r.official ? { official: formatModelUsd(r.official) } : {}),
+            }),
+          ),
+        ),
       }),
     ]),
   ),
@@ -137,7 +155,7 @@ export function primaryNonVideoPriceStat(slug, locale, pricingMap = MODEL_PRICIN
   else if (chosen.unit === 'generation') sub = isZh ? '每次生成预估' : 'per generation, estimated'
   else if (chosen.unit === 'megatoken') sub = isZh ? '每百万 token 预估' : 'per 1M tokens, estimated'
   return {
-    value: chosen.apimart,
+    value: formatModelUsd(chosen.apimart),
     label: sub,
     row: chosen,
   }
@@ -188,9 +206,10 @@ export function renderModelDetailPriceTable(
         const rate = parseModelUsdRate(row.apimart)
         if (!Number.isFinite(rate) || rate <= 0) return ''
         const specText = uniqueRes ? String(row.resolution).toUpperCase() : stripModelPrefix(row.label?.[locale] ?? row.id)
+        const rateFormatted = formatModelUsd(row.apimart)
         const c1 = `$${(rate * d1).toFixed(2)}`
         const c2 = `$${(rate * d2).toFixed(2)}`
-        return `<tr><th scope="row">${escapeHtml(specText)}</th><td>${escapeHtml(row.apimart)}</td><td>${escapeHtml(c1)}</td><td>${escapeHtml(c2)}</td></tr>`
+        return `<tr><th scope="row">${escapeHtml(specText)}</th><td>${escapeHtml(rateFormatted)}</td><td>${escapeHtml(c1)}</td><td>${escapeHtml(c2)}</td></tr>`
       })
       .filter(Boolean)
       .join('')
@@ -207,7 +226,8 @@ export function renderModelDetailPriceTable(
       .map((row) => {
         const specText = stripModelPrefix(row.label?.[locale] ?? row.id)
         const unitLabel = UNIT_SHORT[row.unit]?.[locale] ?? row.unit
-        return `<tr><th scope="row">${escapeHtml(specText)}</th><td>${escapeHtml(row.apimart)} / ${escapeHtml(unitLabel)}</td></tr>`
+        const rateFormatted = formatModelUsd(row.apimart)
+        return `<tr><th scope="row">${escapeHtml(specText)}</th><td>${escapeHtml(rateFormatted)} / ${escapeHtml(unitLabel)}</td></tr>`
       })
       .join('')
     tablesHtml.push(
@@ -232,8 +252,8 @@ export function buildModelPageAllowedAmounts(pricingMap = MODEL_PRICING_BY_SLUG)
     const maxDur = MAX_DURATION_BY_SLUG.get(slug) ?? null
     const [d1, d2] = durationColumnsForMax(maxDur)
     for (const row of entry.rows) {
-      if (row.apimart) allowed.add(String(row.apimart).replace(/\s/g, ''))
-      if (row.official) allowed.add(String(row.official).replace(/\s/g, ''))
+      if (row.apimart) allowed.add(formatModelUsd(row.apimart))
+      if (row.official) allowed.add(formatModelUsd(row.official))
       if (row.unit === 'second') {
         const rate = parseModelUsdRate(row.apimart)
         if (Number.isFinite(rate) && rate > 0) {

@@ -142,8 +142,25 @@ export function resolveBenchmarkEntry(item, slug) {
 }
 
 export function resolveModelEvaluations(evaluation, slug) {
-  if (!Array.isArray(evaluation)) return []
-  return evaluation.map((item) => resolveBenchmarkEntry(item, slug)).filter(Boolean)
+  const explicit = Array.isArray(evaluation)
+    ? evaluation.map((item) => resolveBenchmarkEntry(item, slug)).filter(Boolean)
+    : []
+  if (!slug) return explicit
+  const seen = new Set(explicit.map((item) => item.benchmark).filter(Boolean))
+  for (const bench of BENCHMARKS) {
+    if (seen.has(bench.id)) continue
+    const row = findBenchmarkRow(bench.id, slug)
+    if (!row) continue
+    const snapshot = getBenchmarkSnapshot(bench.id)
+    explicit.push({
+      ...row,
+      benchmark: bench.id,
+      date: snapshot.checkedAt,
+      bench,
+      snapshot,
+    })
+  }
+  return explicit
 }
 
 export function isRegisteredBenchmarkUrl(url) {
@@ -230,10 +247,11 @@ export function formatBenchmarkMetric(rawItem, locale, slug = null) {
 
 /** 对比页（/models/compare）单格评测摘要：直接从榜单快照派生，杜绝双源漂移。 */
 export function formatCompareBenchmarks(evaluation, locale, slug = null) {
-  if (!Array.isArray(evaluation) || evaluation.length === 0) return null
-  const resolved = evaluation
-    .map((item) => (item?.elo != null || item?.status === 'unlisted' || !item?.benchmark ? item : resolveBenchmarkEntry(item, slug)))
-    .filter(Boolean)
+  const resolved = Array.isArray(evaluation) && evaluation.length > 0
+    ? evaluation
+        .map((item) => (item?.elo != null || item?.status === 'unlisted' || !item?.benchmark ? item : resolveBenchmarkEntry(item, slug)))
+        .filter(Boolean)
+    : (slug ? resolveModelEvaluations([], slug) : [])
   if (resolved.length === 0) return null
 
   const isZh = locale === 'zh-CN'

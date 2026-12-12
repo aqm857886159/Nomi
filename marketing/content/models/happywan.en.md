@@ -4,7 +4,7 @@ name: HappyWan
 maker: Alibaba ATH Lab
 released: "2026-12-07"
 checkedAt: "2026-12-12"
-headline: Alibaba ATH Lab’s flagship audio-video model generating up to 45 s single-pass clips with 70 multimodal refs (50 images + 10 videos + 10 audio).
+headline: Up to 45 seconds of multi-shot video with sound in one pass.
 description: "HappyWan guide for Nomi: 45 s single-pass audio-video output, 70 multimodal refs, public arena benchmarks, beat-segmented prompting, and limits."
 bestFor:
   - 30–45 second multi-beat narratives and mini-commercials generated in one unified audio-video pass

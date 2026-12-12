@@ -46,7 +46,7 @@ Nomi itself is free and open source (AGPL-3.0-only) with zero subscription and z
 - Kling 3.0 · 1080p with audio (可灵 3.0 · 1080p 带声): Official $0.168 -> APIMart $0.1344 (second) [checked 2026-12-12]
 - Nano Banana Pro · 1K / 2K (Nano Banana Pro · 1K / 2K): Official $0.134 -> APIMart $0.1072 (image) [checked 2026-12-12]
 - Nano Banana Pro · 4K (Nano Banana Pro · 4K): Official $0.24 -> APIMart $0.192 (image) [checked 2026-12-12]
-- GPT Image 2 · image output (GPT Image 2 · 图片输出): Official $30 -> APIMart $24 (megatoken) [checked 2026-12-12]
+- GPT Image 2 · image output (GPT Image 2 · 图片输出): Official $30.00 -> APIMart $24.00 (megatoken) [checked 2026-12-12]
 
 ### APIMart-Only Reference Rates
 - Seedance 2.0 · 720p (Seedance 2.0 · 720p): APIMart $0.142 (second) [checked 2026-12-12; no matched vendor rate]

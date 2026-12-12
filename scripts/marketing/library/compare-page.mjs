@@ -108,10 +108,6 @@ const IMAGE_COMPARE_ROWS = [
     slug: 'seedream-5-0-pro',
     tier: { 'zh-CN': '图层分离 / 东方审美', en: 'Layer split / editorial craft' },
     strengths: { 'zh-CN': '支持文生图、改图与图层分离，1K / 1.5K / 2K 多渠道接入', en: 'Text-to-image, editing, and layer separation up to 2K across 5 vendors' },
-    fallbackBenchmark: {
-      'zh-CN': '资料卡未收录榜单评测；以 Nomi 实测 10 图参考与图层分离能力为准',
-      en: 'No benchmark entry recorded in dossier; valued for 10-ref consistency and layer split',
-    },
     tradeoff: {
       'zh-CN': '优势：5 家渠道覆盖广且支持图层分离；注意：最高 2K 分辨率，超高清印刷需配合放大或 Nano Banana 3',
       en: 'Wide 5-vendor support with layer separation; maxes at 2K so print finals need upscaling or Nano Banana 3',
@@ -121,10 +117,6 @@ const IMAGE_COMPARE_ROWS = [
     slug: 'flux-2-pro',
     tier: { 'zh-CN': '电影写实光影', en: 'Photoreal cinema stills' },
     strengths: { 'zh-CN': '1K / 2K 真实摄影质感与 8 张参考图锁定', en: '1K / 2K photographic lighting and 8-image consistency' },
-    fallbackBenchmark: {
-      'zh-CN': '资料卡未收录榜单评测；以 Kie.ai 官方实测档案为准',
-      en: 'No benchmark entry recorded in dossier; see official Kie.ai production specs',
-    },
     tradeoff: {
       'zh-CN': '优势：人物皮肤与自然光学质感稳重，适合电影关键帧；注意：仅 Kie.ai 接入且最高 2K、长段英文外复杂文字较弱',
       en: 'Natural skin and camera realism for storyboard keyframes; Kie.ai only, 2K cap, and weaker on dense typography',
@@ -134,10 +126,9 @@ const IMAGE_COMPARE_ROWS = [
 
 function benchmarkCellText(row, locale) {
   const editorial = modelEditorial(row.slug, locale)
-  const fromEditorial = formatCompareBenchmarks(editorial?.evaluation, locale, row.slug)
-  if (fromEditorial) return fromEditorial
-  if (row.fallbackBenchmark?.[locale]) return row.fallbackBenchmark[locale]
-  throw new Error(`对比页模型 ${row.slug} 缺少 evaluation 评测数据（也没有声明 fallbackBenchmark）`)
+  const fromSnapshot = formatCompareBenchmarks(editorial?.evaluation, locale, row.slug)
+  if (fromSnapshot) return fromSnapshot
+  throw new Error(`对比页模型 ${row.slug} 在榜单快照中缺少评测数据`)
 }
 
 function maxRefText(model, locale, copy) {

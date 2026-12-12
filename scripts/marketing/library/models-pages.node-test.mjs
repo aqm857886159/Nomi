@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import vm from 'node:vm'
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { cleanupTestTemp, makeTempDir } from '../../_test-temp.mjs'
 import { MODEL_PRICING_BY_SLUG } from '../prices.mjs'
+import { renderDocument } from '../shell.mjs'
 import { formatBenchmarkMetric, formatCompareBenchmarks, getBenchmark, getBenchmarkSnapshot } from './benchmarks.mjs'
 import { frontProblems, loadFront, splitEditorial } from './editorial.mjs'
-import { renderWorksWallSection } from './model-embeds.mjs'
+import { phonebarObserverJs, renderWorksWallSection, xEmbedObserverJs } from './model-embeds.mjs'
 import { modelMetaDescription, modelPages, renderModelDetail, specRows } from './models-pages.mjs'
 import { shared } from '../content.mjs'
 import { loadSiteData } from './data.mjs'
@@ -392,4 +394,204 @@ test('writing digits in evaluation[].summary fails check-site-editorial gate', (
     problems.some((p) => p.includes('summary 不许写数字或名次')),
     `expected editorial gate to reject digits in summary, got: ${problems.join('; ')}`,
   )
+})
+
+function createMinimalInlineScriptContext() {
+  const appended = []
+  const makeFakeNode = () => ({
+    href: 'https://nomi.example/en/models/happywan',
+    dataset: {},
+    classList: { add() {}, remove() {}, toggle() { return false }, contains() { return false } },
+    addEventListener() {},
+    setAttribute() {},
+    querySelector() { return null },
+    querySelectorAll() { return [] },
+    getBoundingClientRect() { return { top: 600, bottom: 200 } },
+  })
+  const document = {
+    querySelectorAll() { return [makeFakeNode()] },
+    querySelector() { return null },
+    getElementById() { return null },
+    addEventListener() {},
+    createElement(tag) { return { tagName: String(tag).toUpperCase() } },
+    head: {
+      appendChild(node) {
+        appended.push(node)
+        return node
+      },
+    },
+    body: {
+      classList: { add() {}, remove() {} },
+    },
+  }
+  const location = {
+    href: 'https://nomi.example/models/happywan',
+    pathname: '/models/happywan',
+    search: '',
+    hash: '',
+  }
+  const window = {
+    document,
+    location,
+    innerHeight: 900,
+    addEventListener() {},
+  }
+  const context = vm.createContext({
+    window,
+    document,
+    location,
+    navigator: { platform: 'MacIntel', userAgent: 'Mozilla/5.0' },
+    history: { replaceState() {} },
+    localStorage: { getItem() { return null }, setItem() {} },
+    URL,
+    URLSearchParams,
+    setTimeout,
+    clearTimeout,
+  })
+  return { context, appended }
+}
+
+test('inline <script> elements on X-enabled model page execute cleanly in node:vm and load widgets.js once; legacy newline concatenation throws', () => {
+  const data = loadSiteData()
+  const runtimeFacts = { ...shared, version: '0.25.0' }
+  const happywan = data.models.find((m) => m.slug === 'happywan')
+  const html = renderModelDetail('zh-CN', runtimeFacts, data, happywan)
+
+  const inlineScripts = [...html.matchAll(/<script(?![^>]*\b(?:src|type)=)[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1])
+  assert.ok(inlineScripts.length >= 3, `expected separate inline <script> elements, got ${inlineScripts.length}`)
+
+  const { context, appended } = createMinimalInlineScriptContext()
+  for (const code of inlineScripts) {
+    vm.runInContext(code, context)
+  }
+  const widgetScripts = appended.filter((node) => node.src === 'https://platform.twitter.com/widgets.js')
+  assert.equal(widgetScripts.length, 1, 'must insert exactly one https://platform.twitter.com/widgets.js script')
+
+  // 旧案：两段 IIFE 用 '\n' 拼进同一个 <script>，同一个测试架子里必须抛 TypeError
+  const legacyConcatenated = [phonebarObserverJs(), xEmbedObserverJs()].join('\n')
+  const { context: badContext } = createMinimalInlineScriptContext()
+  assert.throws(
+    () => vm.runInContext(legacyConcatenated, badContext),
+    { name: 'TypeError', message: /is not a function/ },
+  )
+
+  // renderDocument 源头不再接受字符串 extraScript
+  assert.throws(
+    () =>
+      renderDocument({
+        locale: 'zh-CN',
+        pageKey: 'models',
+        runtimeFacts,
+        metadata: {
+          title: 't',
+          description: 'd',
+          canonical: 'https://nomi.example/models',
+          alternates: [],
+          openGraph: { locale: 'zh_CN', title: 't', description: 'd', image: 'https://nomi.example/og.png', imageAlt: 'a' },
+          jsonLd: {},
+        },
+        css: '',
+        main: '<p>ok</p>',
+        alternateHref: '/en/models',
+        extraScript: '(() => {})()',
+      }),
+    /extraScripts/,
+  )
+})
+
+test('hero subtitle strips redundant leading maker-model prefix and appends snapshot top-3 rank sentence', () => {
+  const data = loadSiteData()
+  const runtimeFacts = { ...shared, version: '0.25.0' }
+  const getLede = (slug, locale) => {
+    const m = data.models.find((item) => item.slug === slug)
+    const html = renderModelDetail(locale, runtimeFacts, data, m)
+    return /<p class="mp-lede">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? ''
+  }
+
+  assert.equal(getLede('happywan', 'zh-CN'), '一次出 45 秒、带声音的多镜头视频。Higgsfield 视频盲测总榜第 1。')
+  assert.equal(getLede('happywan', 'en'), 'Up to 45 seconds of multi-shot video with sound in one pass. #1 on Higgsfield Video Arena.')
+
+  const seedanceZh = getLede('seedance-2-5', 'zh-CN')
+  assert.ok(!seedanceZh.startsWith('字节跳动'), `expected maker prefix stripped, got: ${seedanceZh}`)
+  assert.ok(seedanceZh.endsWith('Higgsfield 视频盲测总榜第 2。'), `expected top-3 rank sentence, got: ${seedanceZh}`)
+
+  const viduZh = getLede('vidu-q3', 'zh-CN')
+  assert.ok(!viduZh.startsWith('生数科技'), `expected maker prefix stripped, got: ${viduZh}`)
+  assert.ok(!/第\s*\d/.test(viduZh), `unranked model must not get a rank sentence, got: ${viduZh}`)
+
+  const klingZh = getLede('kling-3-0', 'zh-CN')
+  assert.ok(!klingZh.startsWith('快手'), `expected maker prefix stripped, got: ${klingZh}`)
+  assert.ok(!/第\s*\d/.test(klingZh), `non-top-3 model (#30) must not get a rank sentence, got: ${klingZh}`)
+})
+
+test('comparison table excludes sameModelAs variants and picks the two closest distinct rival makers on the same leaderboard', () => {
+  const data = loadSiteData()
+  const runtimeFacts = { ...shared, version: '0.25.0' }
+  const happywan = data.models.find((m) => m.slug === 'happywan')
+  const html = renderModelDetail('zh-CN', runtimeFacts, data, happywan)
+  const summary = /<details class="mp-details-box" data-board="model\.compare-details">\s*<summary>([\s\S]*?)<\/summary>/.exec(html)?.[1] ?? ''
+  assert.equal(summary, '看对比表：HappyWan · Seedance 2.5 · MAGI-2')
+  assert.ok(!summary.includes('HappyWan Prime'))
+
+  const nb3 = data.models.find((m) => m.slug === 'nano-banana-3')
+  const nb3Html = renderModelDetail('zh-CN', runtimeFacts, data, nb3)
+  const nb3Summary = /<details class="mp-details-box" data-board="model\.compare-details">\s*<summary>([\s\S]*?)<\/summary>/.exec(nb3Html)?.[1] ?? ''
+  assert.ok(!nb3Summary.includes('Nano Banana 3 Ext'), `must exclude sameModelAs variant, got: ${nb3Summary}`)
+})
+
+test('scatter plot SVG labels do not overlap across all rendered model pages', () => {
+  const data = loadSiteData()
+  const runtimeFacts = { ...shared, version: '0.25.0' }
+  const estWidth = (text, fs) => {
+    let w = 0
+    for (const ch of text) {
+      if (/[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/u.test(ch)) w += fs * 1.0
+      else if (ch === ' ' || ch === '.' || ch === '·') w += fs * 0.35
+      else w += fs * 0.58
+    }
+    return w
+  }
+  let checkedSvgs = 0
+  for (const locale of ['zh-CN', 'en']) {
+    for (const model of data.models) {
+      let html
+      try {
+        html = renderModelDetail(locale, runtimeFacts, data, model)
+      } catch (err) {
+        if (String(err?.message).includes('没有介绍的模型不出详情页')) continue
+        throw err
+      }
+      const scatterFig = /<figure class="mp-chart-card" data-price-scatter="[^"]+">([\s\S]*?)<\/figure>/.exec(html)?.[1]
+      if (!scatterFig) continue
+      for (const svgMatch of scatterFig.matchAll(/<svg\b[^>]*>([\s\S]*?)<\/svg>/g)) {
+        checkedSvgs += 1
+        const boxes = []
+        for (const gMatch of svgMatch[1].matchAll(/<g data-scatter-slug="([^"]+)">([\s\S]*?)<\/g>/g)) {
+          const tMatch = /<text x="([^"]+)" y="([^"]+)"[^>]*font-size="(\d+)"[^>]*text-anchor="([^"]+)"[^>]*>([\s\S]*?)<\/text>/.exec(gMatch[2])
+          assert.ok(tMatch, `${model.slug} (${locale}) scatter group missing text`)
+          const lx = Number(tMatch[1])
+          const ly = Number(tMatch[2])
+          const fs = Number(tMatch[3])
+          const anchor = tMatch[4]
+          const rawText = tMatch[5].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+          const w = estWidth(rawText, fs)
+          const left = anchor === 'start' ? lx : anchor === 'end' ? lx - w : lx - w / 2
+          const right = left + w
+          const top = ly - fs + 2
+          const bottom = ly + 2
+          for (const prev of boxes) {
+            const xOverlap = Math.max(0, Math.min(right, prev.right) - Math.max(left, prev.left))
+            const yOverlap = Math.max(0, Math.min(bottom, prev.bottom) - Math.max(top, prev.top))
+            assert.equal(
+              xOverlap * yOverlap,
+              0,
+              `${model.slug} (${locale}) scatter labels overlap: "${rawText}" vs "${prev.text}"`,
+            )
+          }
+          boxes.push({ text: rawText, left, right, top, bottom })
+        }
+      }
+    }
+  }
+  assert.ok(checkedSvgs >= 30, `expected at least 30 scatter SVGs checked across zh-CN/en video models, got ${checkedSvgs}`)
 })

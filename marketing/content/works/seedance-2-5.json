@@ -1,7 +1,12 @@
 {
   "slug": "seedance-2-5",
   "sameModelAs": null,
-  "collection": null,
+  "collection": {
+    "url": "https://github.com/LearnPrompt/awesome-seedance",
+    "count": 1000,
+    "license": "MIT",
+    "name": "LearnPrompt/awesome-seedance"
+  },
   "searched": [
     {
       "platform": "bilibili",
@@ -10,21 +15,49 @@
     },
     {
       "platform": "youtube",
-      "query": "Seedance 2.5",
+      "query": "\"Seedance 2.5\" short film OR showcase",
       "date": "2026-12-12"
     },
     {
       "platform": "x",
-      "query": "Seedance 2.5",
+      "query": "Seedance 2.5 (from cases.json + oEmbed verify)",
       "date": "2026-12-12"
     },
     {
       "platform": "github",
-      "query": "Seedance 2.5",
+      "query": "awesome seedance 2.5",
       "date": "2026-12-12"
     }
   ],
   "works": [
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=fxS4P6IhKxs",
+      "author": "AI動画ラボコイコイ",
+      "authorIsMaker": false,
+      "readBack": "AIが考えるおばあちゃんゲーム【Pollo AI/Seedance 2.5】",
+      "usesModelEvidence": "Pollo AIに新登場したSeedance 2.5で 「ババア・セフト・シニアカー」を作りました。",
+      "publishedAt": "2026-09-09",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 7987024,
+        "likes": 125597
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1ND8x6FEDA",
+      "author": "栀夏漫",
+      "authorIsMaker": false,
+      "readBack": "学姐你怎么又来了「本片由Flova × Seedance 2.5创作」",
+      "usesModelEvidence": "学姐你怎么又来了「本片由Flova × Seedance 2.5创作」",
+      "publishedAt": "2026-08-23",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 3600471,
+        "likes": 48472
+      }
+    },
     {
       "platform": "bilibili",
       "url": "https://www.bilibili.com/video/BV1Mwu86dEfh",
@@ -35,7 +68,7 @@
       "publishedAt": "2026-08-09",
       "checkedAt": "2026-12-12",
       "metrics": {
-        "views": 1731725,
+        "views": 1731749,
         "likes": 88968
       }
     },
@@ -45,12 +78,68 @@
       "author": "Warvox Studio",
       "authorIsMaker": false,
       "readBack": "Dragon Ball – RAI – Part 5: Seeds of Tyranny | Seedance 2.5",
-      "usesModelEvidence": "Video credits state all episodes animated with Seedance 2.5",
+      "usesModelEvidence": "Dragon Ball – RAI – Part 5: Seeds of Tyranny | Seedance 2.5",
       "publishedAt": "2026-10-31",
       "checkedAt": "2026-12-12",
       "metrics": {
-        "views": 1290905,
-        "likes": 4602
+        "views": 1291184,
+        "likes": 4605
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=1yLAbK5F3E8",
+      "author": "Theoretically Media",
+      "authorIsMaker": false,
+      "readBack": "The Most Insane AI Film You'll See Today (Seedance 2.5)",
+      "usesModelEvidence": "The Most Insane AI Film You'll See Today (Seedance 2.5)",
+      "publishedAt": "2026-11-02",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 623940,
+        "likes": null
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=f8FHas1dmt8",
+      "author": "Theoretically Media",
+      "authorIsMaker": false,
+      "readBack": "The Most Epic AI Short Film You'll See Today (Seedance 2.5 & Astra)",
+      "usesModelEvidence": "The Most Epic AI Short Film You'll See Today (Seedance 2.5 & Astra)",
+      "publishedAt": "2026-09-14",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 555126,
+        "likes": 8096
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=nKiaMMDbObI",
+      "author": "JSFILMZ",
+      "authorIsMaker": false,
+      "readBack": "Popeye Horror Short Film Using Seedance 2.5",
+      "usesModelEvidence": "Popeye Horror Short Film Using Seedance 2.5",
+      "publishedAt": "2026-10-18",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 463375,
+        "likes": 4426
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=0PuwVYlOoW4",
+      "author": "Jean Raymond - Filmmaking",
+      "authorIsMaker": false,
+      "readBack": "City of Light - Shortfilm made with Seedance 2.5",
+      "usesModelEvidence": "City of Light - Shortfilm made with Seedance 2.5",
+      "publishedAt": "2026-09-14",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 158422,
+        "likes": 1456
       }
     },
     {
@@ -58,25 +147,30 @@
       "url": "https://x.com/AIwithSynthia/status/2108760866422415701",
       "author": "Synthia (@AIwithSynthia)",
       "authorIsMaker": false,
-      "readBack": "Don't F*** with her — Made using Seedance 2.5",
-      "usesModelEvidence": "Don't F*** with her Made using Seedance",
+      "readBack": "Don't F*** with her Made using Seedance 2.5 on Prompt : Create a live-action cinematic revenge-comedy video set in a Seoul subway station.",
+      "usesModelEvidence": "Made using Seedance 2.5",
       "publishedAt": "2026-10-10",
       "checkedAt": "2026-12-12",
       "metrics": {
-        "likes": 9903
+        "views": null,
+        "likes": null
       }
     },
     {
       "platform": "x",
-      "url": "https://x.com/AIwithkhan/status/2092971211169100048",
-      "author": "Smiling Khan (@AIwithkhan)",
+      "url": "https://x.com/Zarnab_with_Ai/status/2129175607296843964",
+      "author": "Zarnab Ai (@Zarnab_with_Ai)",
       "authorIsMaker": false,
-      "readBack": "Baddie from Korea — Seedance 2.5",
-      "usesModelEvidence": "Baddie from Korea Seedance 2.5",
-      "publishedAt": "2026-08-27",
+      "readBack": "Made with seedance 2.5 Prompt 👇 Create a heartwarming cinematic 3D animated short film about a loving mother and her adorable little daughter. The story begins in a cozy pink bedroom during the early morning. A cute little toddler with curly brown hair is sitting on her pink…",
+      "publishedAt": "2026-12-05",
       "checkedAt": "2026-12-12",
       "metrics": {
-        "likes": 6073
+        "likes": null
+      },
+      "usesModelEvidence": "Curated in LearnPrompt/awesome-seedance (seedance-2-5 showcase): Made with seedance 2.5 Prompt 👇 Create a heartwarming cinematic 3D animated short film about a loving mother and her ad",
+      "via": {
+        "name": "LearnPrompt/awesome-seedance",
+        "url": "https://github.com/LearnPrompt/awesome-seedance"
       }
     }
   ]

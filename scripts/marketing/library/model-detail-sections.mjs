@@ -91,6 +91,79 @@ function parseLimitBullets(sectionTokens) {
     .slice(0, 5)
 }
 
+function stripMakerPrefixZh(text) {
+  let s = String(text ?? '').trim()
+  const clause = /^([^，：；。]+)[，：]\s*(.+)$/.exec(s)
+  if (clause) {
+    const head = clause[1]
+    const rest = clause[2]
+    if (
+      /(?:模型|出品|官方渠道)$/.test(head) ||
+      /^(?:阿里通义万相\s*3\.0|阿里云百炼出品的\s*HappyHorse\s*1\.1|MiniMax\s*海螺（Hailuo）2\.3)$/.test(head)
+    ) {
+      return rest
+    }
+  }
+  s = s.replace(
+    /^(?:OpenAI|字节跳动|阿里通义实验室|阿里通义|谷歌\s*DeepMind|谷歌|快手|Black Forest Labs|Higgsfield|Runway)\s*(?:的)?(?=\S)/,
+    '',
+  )
+  return s
+}
+
+function capFirst(str) {
+  return str ? str[0].toUpperCase() + str.slice(1) : str
+}
+
+function stripMakerPrefixEn(text) {
+  let s = String(text ?? '').trim()
+  const rules = [
+    /^(?:OpenAI|Kuaishou|MiniMax|ByteDance|Alibaba(?:\s+ATH\s+Lab|\s+Tongyi\s+Lab|\s+Qwen|\s+Cloud)?|Google(?:\s+DeepMind)?|Black Forest Labs|Meta|xAI|ShengShu Technology|Suno|Runway|Sand AI|Agnes AI|Higgsfield)[’']s?\s+(?:current\s+)?(?:flagship\s+|newest\s+|own\s+|in-house\s+|open-weight\s+)?(?:[\w.-]+\s+){0,4}?(?:audio-video|multimodal\s+video|image-to-video|music\s+generation|reference-based\s+image|fashion-portrait|image(?:\s+generation\s+and\s+editing)?|video)\s+model(?:\s+that\s+|\s*[,—–-]\s*(?:for\s+|with\s+)?|\s+(?:for\s+|with\s+)|\s+(?=built\b|tuned\b|fusing\b|generating\b|supporting\b|served\b|treating\b))/i,
+    /^A\s+[^,]+?\s+model\s+from\s+Black Forest Labs and Krea\s+that\s+/i,
+    /^HappyHorse 1\.1 from Alibaba Cloud Bailian,\s*/i,
+    /^(?:Alibaba[’']s\s+Wan\s+3\.0|MiniMax[’']s\s+Hailuo\s+2\.3),\s*(?:for\s+|with\s+)?/i,
+    /^(?:OpenAI|ByteDance|Google(?:\s+DeepMind)?|Alibaba(?:\s+Tongyi\s+Lab|\s+Qwen)?|Black Forest Labs|Runway|Higgsfield|MiniMax)[’']s?\s+/i,
+  ]
+  for (const re of rules) {
+    if (re.test(s)) {
+      s = s.replace(re, '')
+      break
+    }
+  }
+  s = s.replace(/^,\s*/, '')
+  return capFirst(s)
+}
+
+export function formatHeroLede(editorial, resolvedEvaluations, locale) {
+  const isZh = locale === 'zh-CN'
+  let base = isZh
+    ? stripMakerPrefixZh(editorial?.headline)
+    : stripMakerPrefixEn(editorial?.headline)
+  base = base.trim()
+  if (base && !/[.!?。！？]$/.test(base)) {
+    base += isZh ? '。' : '.'
+  }
+
+  const top3 = (resolvedEvaluations || [])
+    .filter(
+      (item) =>
+        item.benchmark &&
+        item.status !== 'unlisted' &&
+        Number.isInteger(item.rank) &&
+        item.rank >= 1 &&
+        item.rank <= 3,
+    )
+    .sort((a, b) => a.rank - b.rank)[0]
+
+  if (!top3) return base
+  const bench = getBenchmark(top3.benchmark)
+  const benchTitle = bench?.displayTitle?.[locale] ?? bench?.shortName ?? ''
+  if (!benchTitle) return base
+  return isZh
+    ? `${base}${benchTitle}第 ${top3.rank}。`
+    : `${base} #${top3.rank} on ${benchTitle}.`
+}
+
 export function pickHeroStats(model, resolvedEvaluations, locale, pricingMap, resolutionsOfFn) {
   const isZh = locale === 'zh-CN'
   const stats = []

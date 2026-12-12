@@ -1,7 +1,141 @@
 {
   "slug": "gpt-image-2-6-flare",
-  "sameModelAs": "gpt-image-2-6-sunburst",
-  "collection": null,
-  "searched": [],
-  "works": []
+  "sameModelAs": null,
+  "collection": {
+    "url": "https://github.com/Evolink-AI/awesome-gpt-image-2-6-prompts-and-api",
+    "count": 15,
+    "license": "NOASSERTION",
+    "name": "Evolink-AI/awesome-gpt-image-2-6-prompts-and-api"
+  },
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "GPT Image 2.6 Flare",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "GPT Image 2.6",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"GPT Image 2.6\" Flare",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "\"gpt-image-2.6\" OR \"GPT Image 2.6\"",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=9ZxCOHkfn_8",
+      "author": "OpenAI",
+      "authorIsMaker": true,
+      "readBack": "GPT-Image-2.6: Faster image generation with Flare and Sunburst",
+      "usesModelEvidence": "GPT-Image-2.6: Faster image generation with Flare and Sunburst",
+      "publishedAt": "2026-11-04",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 390084,
+        "likes": 4754
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1Tr4v6jETc",
+      "author": "T8star-Aix",
+      "authorIsMaker": false,
+      "readBack": "支持白嫖，GPT Image 2.6全面测评！Sunburst Vs Flare Vs gpt image 2.5！支持GIF和SVG，附手搓版工作流",
+      "usesModelEvidence": "GPT Image 2.6全面测评！Sunburst Vs Flare Vs gpt image 2.5",
+      "publishedAt": "2026-11-06",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 19041,
+        "likes": 258
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=eSwNQNx6RiA",
+      "author": "AI with Surya",
+      "authorIsMaker": false,
+      "readBack": "ChatGPT Images 2.6 Is Here (GIFs, Flare & Sunburst Tested)",
+      "usesModelEvidence": "ChatGPT Images 2.6 Is Here (GIFs, Flare & Sunburst Tested)",
+      "publishedAt": "2026-11-05",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 7462,
+        "likes": 59
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=PPAyt16tTuU",
+      "author": "All Your Tech AI",
+      "authorIsMaker": false,
+      "readBack": "GPT Image 2.6 vs 2.5: What Changed, Sunburst vs Flare, and How to Prompt It (Tested)",
+      "usesModelEvidence": "GPT Image 2.6 vs 2.5: What Changed, Sunburst vs Flare",
+      "publishedAt": "2026-11-12",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 994,
+        "likes": 4
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/Mayz1169/status/2119108577927548944",
+      "author": "Kiki (@Mayz1169)",
+      "authorIsMaker": false,
+      "readBack": "GPT Image 2.6 works surprisingly well for pixel-art animations! 💚 Just upload one character reference and create a GIF like this. Free skill below 👇",
+      "publishedAt": "2026-11-07",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "Curated in Evolink-AI/awesome-gpt-image-2-6-prompts-and-api (gpt-image-2-6-flare showcase): GPT Image 2.6 works surprisingly well for pixel-art animations! 💚 Just upload one character reference and create a GIF ",
+      "via": {
+        "name": "Evolink-AI/awesome-gpt-image-2-6-prompts-and-api",
+        "url": "https://github.com/Evolink-AI/awesome-gpt-image-2-6-prompts-and-api"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/Leviwoyun/status/2118991862564262140",
+      "author": "Levi 卧云 (@Leviwoyun)",
+      "authorIsMaker": false,
+      "readBack": "GIF 表情包 Skill 现已更新为 GIF 工厂！！！ 我就说 GPT image 2.6 的上限还没被开发到头吧！！ 新玩法：动态 GIF 海报 首批采用 P5 风格，后续会适配更多种风格 欢迎投稿你的想法，欢迎提交 PR！ 仓库👉",
+      "publishedAt": "2026-11-07",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "Curated in Evolink-AI/awesome-gpt-image-2-6-prompts-and-api (gpt-image-2-6-flare showcase): GIF 表情包 Skill 现已更新为 GIF 工厂！！！ 我就说 GPT image 2.6 的上限还没被开发到头吧！！ 新玩法：动态 GIF 海报 首批采用 P5 风格，后续会适配更多种风格 欢迎投稿你的想法，欢迎提交 PR！ 仓库👉",
+      "via": {
+        "name": "Evolink-AI/awesome-gpt-image-2-6-prompts-and-api",
+        "url": "https://github.com/Evolink-AI/awesome-gpt-image-2-6-prompts-and-api"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/ann_nnng/status/2118531463146864703",
+      "author": "Ann Nguyen (@ann_nnng)",
+      "authorIsMaker": false,
+      "readBack": "generated these gifs in TypingMind with GPT Image 2.6 sunburst and omg they're so amazing GPT image might be the best image gen model out rn",
+      "publishedAt": "2026-11-06",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "Curated in Evolink-AI/awesome-gpt-image-2-6-prompts-and-api (gpt-image-2-6-flare showcase): generated these gifs in TypingMind with GPT Image 2.6 sunburst and omg they're so amazing GPT image might be the best im",
+      "via": {
+        "name": "Evolink-AI/awesome-gpt-image-2-6-prompts-and-api",
+        "url": "https://github.com/Evolink-AI/awesome-gpt-image-2-6-prompts-and-api"
+      }
+    }
+  ]
 }

@@ -10,7 +10,7 @@
     "canvas": "https://claude.ai/artifact/SCyFQstsRFsNStpJvDDdfb（版本 1797086725-ff5b）；preview/variants-1440.jpg 为协调本机近似渲染，非画布原图",
     "source": "docs/design/boards/2026-12-12-model-page-v2/source/ModelPageVariants.dc.html"
   },
-  "designIntent": "用同一套单源模板覆盖全部 49 个中英模型的异构数据状态，绝不出空框、「暂无」或假 0：① 英文页自动将作品排序切为 YouTube → B站 → X → GitHub；② 图片模型（如 Nano Banana 3）首屏展示盲测名次/清晰度/参考张数，分数区展示两张图片榜名次图（不画视频 1080P 按秒散点图），价格表按张或按百万 token 展示；③ 暂无作品或未上榜/未核实价格的模型（如 Vidu Q3）首屏自动收为纯文字、整页不出作品墙与无数据区块，吸顶目录同步收缩。",
+  "designIntent": "用同一套单源模板覆盖全部 49 个中英模型的异构数据状态，绝不出空框、「暂无」或假 0：① 英文页自动将作品排序切为 YouTube → B站 → X → GitHub；② 图片模型（如 Nano Banana 3）首屏展示盲测名次/清晰度/参考张数，分数区展示两张图片榜名次图（不画视频 1080P 按秒散点图），价格表按张或按百万 token 展示；③ 暂无作品（如 Agnes Image 2.1）或未上榜（如 Vidu Q3）的模型首屏或对应区块自动干净隐去，吸顶目录同步收缩。",
   "priorArt": [
     {
       "kind": "same-surface",
@@ -79,7 +79,7 @@
       "component": "scripts/marketing/library/models-pages.mjs (renderModelDetail)",
       "status": "implemented",
       "states": ["zh-en", "dark", "narrow"],
-      "assertions": ["vidu-q3 无「大家的作品」与「分数」项；nano-banana-3 显示「分数 / Scores」而非「分数和价钱」"]
+      "assertions": ["agnes-image-2-1 无「大家的作品」与「分数」项，vidu-q3 无「分数」项；nano-banana-3 显示「分数 / Scores」而非「分数和价钱」"]
     },
     {
       "id": "model.scores",

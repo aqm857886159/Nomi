@@ -5,6 +5,7 @@ import { MODEL_SCORES_PRICE_NOTES, PRICE_CHECKED, estimateVideo10s1080p } from '
 import { escapeAttr, escapeText, localizedPath } from '../shell.mjs'
 import { findBenchmarkRow, formatInteger, formatRoundedScore, getBenchmark, getBenchmarkSnapshot } from './benchmarks.mjs'
 import { libraryPaths, modelEditorial, publicModels } from './data.mjs'
+import { canonicalWorkModelSlug } from './works.mjs'
 
 function shortRowLabel(row, currentSlug, includeRankPrefix = false, maxLen = 18) {
   let label = String(row.model ?? '')
@@ -192,6 +193,26 @@ export function renderRankChartFigure(benchmarkId, currentSlug, locale) {
 </figure>`
 }
 
+function estimateSvgTextWidth(text, fontSize) {
+  let width = 4
+  for (const ch of String(text)) {
+    if (/[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/u.test(ch)) {
+      width += fontSize * 1.02
+    } else if (ch === ' ' || ch === '.' || ch === '·' || ch === ':') {
+      width += fontSize * 0.36
+    } else {
+      width += fontSize * 0.6
+    }
+  }
+  return width
+}
+
+function boxOverlapArea(a, b) {
+  const xOverlap = Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left))
+  const yOverlap = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
+  return xOverlap * yOverlap
+}
+
 function renderSingleScatterSvg(points, currentSlug, locale, { width, height, plotLeft, plotRight, plotTop, plotBottom, fontSize, titleId }) {
   const isZh = locale === 'zh-CN'
   const maxCost = Math.max(...points.map((p) => p.cost10s))
@@ -226,30 +247,101 @@ function renderSingleScatterSvg(points, currentSlug, locale, { width, height, pl
   }
 
   const hint = isZh ? '↖ 又好又便宜' : '↖ Better & cheaper'
-  const sorted = [...points].sort((a, b) => Number(a.isCurrent) - Number(b.isCurrent))
-  const placedLabels = []
-
-  const pointEls = sorted.map((p) => {
+  const enriched = points.map((p) => {
     const cx = xOf(p.cost10s)
     const cy = yOf(p.elo)
+    const r = p.isCurrent ? 7 : 6
+    const labelText = `${p.label} · ${p.formattedPrice}`
+    const labelWidth = estimateSvgTextWidth(labelText, fontSize)
+    return { ...p, cx, cy, r, labelText, labelWidth }
+  })
+
+  const obstacles = [
+    {
+      left: plotLeft + 8,
+      right: plotLeft + 10 + estimateSvgTextWidth(hint, fontSize),
+      top: 9,
+      bottom: 26,
+    },
+    ...enriched.map((p) => ({
+      left: p.cx - p.r - 2,
+      right: p.cx + p.r + 2,
+      top: p.cy - p.r - 2,
+      bottom: p.cy + p.r + 2,
+    })),
+  ]
+
+  const placementOrder = [...enriched].sort(
+    (a, b) => Number(b.isCurrent) - Number(a.isCurrent) || b.elo - a.elo,
+  )
+  const placedBySlug = new Map()
+
+  for (const p of placementOrder) {
+    const nearRight = p.cx > plotLeft + (plotRight - plotLeft) * 0.62
+    const sideA = nearRight ? 'end' : 'start'
+    const sideB = nearRight ? 'start' : 'end'
+    const candidateSpecs = [
+      [sideA, 4],
+      [sideB, 4],
+      [sideA, -10],
+      [sideA, 17],
+      ['middle', -11],
+      ['middle', 19],
+      [sideB, -10],
+      [sideB, 17],
+      [sideA, -23],
+      [sideA, 30],
+      ['middle', -24],
+      ['middle', 32],
+      [sideB, -23],
+      [sideB, 30],
+      [sideA, -36],
+      [sideA, 43],
+    ]
+
+    let best = null
+    for (let idx = 0; idx < candidateSpecs.length; idx += 1) {
+      const [anchor, dy] = candidateSpecs[idx]
+      const lx = anchor === 'start' ? p.cx + 11 : anchor === 'end' ? p.cx - 11 : p.cx
+      const ly = p.cy + dy
+      const box = {
+        left: anchor === 'start' ? lx - 1 : anchor === 'end' ? lx - p.labelWidth - 1 : lx - p.labelWidth / 2 - 1,
+        right: anchor === 'start' ? lx + p.labelWidth + 1 : anchor === 'end' ? lx + 1 : lx + p.labelWidth / 2 + 1,
+        top: ly - fontSize + 1,
+        bottom: ly + 3,
+      }
+      const overflow =
+        Math.max(0, plotLeft + 2 - box.left) +
+        Math.max(0, box.right - (width - 6)) +
+        Math.max(0, 8 - box.top) +
+        Math.max(0, box.bottom - (plotBottom - 2))
+      let overlap = 0
+      for (const obs of obstacles) {
+        overlap += boxOverlapArea(box, obs)
+      }
+      const score = overlap * 100 + overflow * 60 + idx * 0.5
+      if (overlap === 0 && overflow === 0) {
+        best = { lx, ly, anchor, box, score: 0 }
+        break
+      }
+      if (!best || score < best.score) {
+        best = { lx, ly, anchor, box, score }
+      }
+    }
+
+    obstacles.push(best.box)
+    placedBySlug.set(p.slug, best)
+  }
+
+  const paintOrder = [...enriched].sort((a, b) => Number(a.isCurrent) - Number(b.isCurrent))
+  const pointEls = paintOrder.map((p) => {
     const fill = p.isCurrent ? '#7db4ff' : '#6b675f'
     const textFill = p.isCurrent ? '#f2efe8' : '#b9b4aa'
     const weight = p.isCurrent ? '600' : '400'
-    const r = p.isCurrent ? 7 : 6
-    const nearRight = cx > plotLeft + (plotRight - plotLeft) * 0.62
-    const anchor = nearRight ? 'end' : 'start'
-    const lx = nearRight ? cx - 11 : cx + 11
-    let ly = cy + 4
-    for (const prev of placedLabels) {
-      if (Math.abs(prev.x - lx) < 110 && Math.abs(prev.y - ly) < 15) {
-        ly = prev.y < cy ? cy + 16 : cy - 10
-      }
-    }
-    placedLabels.push({ x: lx, y: ly })
-    const labelText = `${p.label} · ${p.formattedPrice}`
+    const pos = placedBySlug.get(p.slug)
     return `<g data-scatter-slug="${escapeAttr(p.slug)}">` +
-      `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r}" fill="${fill}" stroke="#0b0b0c" stroke-width="2"><title>${escapeText(`${p.label} ${p.formattedPrice} · ${formatRoundedScore(p.elo)}`)}</title></circle>` +
-      `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" fill="${textFill}" font-size="${fontSize}" font-weight="${weight}" text-anchor="${anchor}" font-family="Inter, sans-serif">${escapeText(labelText)}</text>` +
+      `<circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="${p.r}" fill="${fill}" stroke="#0b0b0c" stroke-width="2"><title>${escapeText(`${p.label} ${p.formattedPrice} · ${formatRoundedScore(p.elo)}`)}</title></circle>` +
+      `<text x="${pos.lx.toFixed(1)}" y="${pos.ly.toFixed(1)}" fill="${textFill}" font-size="${fontSize}" font-weight="${weight}" text-anchor="${pos.anchor}" font-family="Inter, sans-serif">${escapeText(p.labelText)}</text>` +
       `</g>`
   })
 
@@ -351,19 +443,93 @@ function totalRefCount(model) {
   return frames > 0 ? frames : null
 }
 
-function pickComparisonPeers(data, model, editorial) {
-  const published = publicModels(data).filter((m) => m.kind === model.kind && m.slug !== model.slug)
+function normalizeMakerKey(maker) {
+  const raw = String(maker ?? '').toLowerCase()
+  if (/alibaba|阿里|tongyi|通义/.test(raw)) return 'alibaba'
+  if (/bytedance|字节/.test(raw)) return 'bytedance'
+  if (/google|谷歌|deepmind/.test(raw)) return 'google'
+  if (/openai/.test(raw)) return 'openai'
+  if (/kuaishou|快手|kling|可灵/.test(raw)) return 'kuaishou'
+  if (/minimax/.test(raw)) return 'minimax'
+  if (/black forest/.test(raw)) return 'bfl'
+  if (/higgsfield/.test(raw)) return 'higgsfield'
+  if (/runway/.test(raw)) return 'runway'
+  return raw.trim()
+}
+
+function pickComparisonPeers(data, model, editorial, primaryBenchmarkId, worksDir) {
+  const published = publicModels(data).filter(
+    (m) => m.kind === model.kind && m.slug !== model.slug && modelEditorial(m.slug, 'zh-CN') && modelEditorial(m.slug, 'en'),
+  )
   const bySlug = new Map(published.map((m) => [m.slug, m]))
+  const snapshot = primaryBenchmarkId ? getBenchmarkSnapshot(primaryBenchmarkId) : null
+  const currentRow = primaryBenchmarkId ? findBenchmarkRow(primaryBenchmarkId, model.slug) : null
+  const currentRowGroup = new Set(
+    currentRow ? [currentRow.slug, ...(currentRow.aliases || [])].filter(Boolean) : [model.slug],
+  )
+  const currentCanon = canonicalWorkModelSlug(model.slug, worksDir)
+
+  const isSameModel = (slugA, slugB) => {
+    if (slugA === slugB) return true
+    if (canonicalWorkModelSlug(slugA, worksDir) === canonicalWorkModelSlug(slugB, worksDir)) return true
+    if ((slugA === model.slug && currentRowGroup.has(slugB)) || (slugB === model.slug && currentRowGroup.has(slugA))) {
+      return true
+    }
+    return false
+  }
+
   const chosen = []
-  for (const slug of editorial.relatedModels ?? []) {
-    if (bySlug.has(slug) && !chosen.some((m) => m.slug === slug)) {
-      chosen.push(bySlug.get(slug))
+  const currentMakerKey = normalizeMakerKey(editorial?.maker ?? modelEditorial(model.slug, 'en')?.maker)
+
+  if (snapshot && currentRow) {
+    const candidates = []
+    for (const row of snapshot.rows || []) {
+      const candidateSlugs = [row.slug, ...(row.aliases || [])].filter(Boolean)
+      const matchedSlug = candidateSlugs.find((s) => bySlug.has(s) && !isSameModel(s, model.slug))
+      if (!matchedSlug) continue
+      if (candidates.some((c) => isSameModel(c.model.slug, matchedSlug))) continue
+      const candidateModel = bySlug.get(matchedSlug)
+      const makerKey = normalizeMakerKey(
+        modelEditorial(matchedSlug, 'en')?.maker ?? modelEditorial(matchedSlug, 'zh-CN')?.maker,
+      )
+      candidates.push({
+        model: candidateModel,
+        rank: row.rank,
+        dist: Math.abs(row.rank - currentRow.rank),
+        makerKey,
+      })
+    }
+    candidates.sort((a, b) => a.dist - b.dist || a.rank - b.rank)
+
+    // 第一轮：取同一榜单上名次最近的两家（不同厂商，排除同模型变体与自家同系）
+    const seenMakers = new Set([currentMakerKey])
+    for (const cand of candidates) {
       if (chosen.length >= 2) break
+      if (cand.makerKey && seenMakers.has(cand.makerKey)) continue
+      if (cand.makerKey) seenMakers.add(cand.makerKey)
+      chosen.push(cand.model)
+    }
+
+    // 第二轮兜底：榜单上凑不足两家不同厂商时，从同榜非变体候选按名次距离补齐
+    for (const cand of candidates) {
+      if (chosen.length >= 2) break
+      if (!chosen.some((m) => isSameModel(m.slug, cand.model.slug))) {
+        chosen.push(cand.model)
+      }
+    }
+  }
+
+  for (const slug of editorial.relatedModels ?? []) {
+    if (chosen.length >= 2) break
+    if (bySlug.has(slug) && !isSameModel(slug, model.slug) && !chosen.some((m) => isSameModel(m.slug, slug))) {
+      chosen.push(bySlug.get(slug))
     }
   }
   for (const candidate of published) {
     if (chosen.length >= 2) break
-    if (!chosen.some((m) => m.slug === candidate.slug)) chosen.push(candidate)
+    if (!isSameModel(candidate.slug, model.slug) && !chosen.some((m) => isSameModel(m.slug, candidate.slug))) {
+      chosen.push(candidate)
+    }
   }
   return [model, ...chosen]
 }
@@ -377,6 +543,7 @@ export function renderScoresSection({
   modelNameFn,
   resolutionsOfFn,
   pricingMap,
+  worksDir,
 }) {
   const rankedEvals = resolvedEvaluations.filter((item) => item.benchmark && item.status !== 'unlisted')
   if (rankedEvals.length === 0) return ''
@@ -393,8 +560,8 @@ export function renderScoresSection({
   const secondaryEval = !scatterFig && sortedRanked.length > 1 ? sortedRanked[1] : null
   const secondFig = scatterFig ?? (secondaryEval ? renderRankChartFigure(secondaryEval.benchmark, model.slug, locale) : '')
 
-  // 对比表（当前模型 + 2 个同类型对照模型）
-  const comparedModels = pickComparisonPeers(data, model, editorial)
+  // 对比表（当前模型 + 同一榜单上排除变体后名次最近的两家对照模型）
+  const comparedModels = pickComparisonPeers(data, model, editorial, primaryEval.benchmark, worksDir)
   const videoEstimates = model.kind === 'video'
     ? comparedModels.map((m) => estimateVideo10s1080p(m.slug, pricingMap))
     : []

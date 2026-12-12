@@ -181,7 +181,33 @@ function fontLinks(serifText) {
  * 一整页。`pageKey` 管顶栏高亮与 body class；`alternateHref` 是另一种语言的同一页（语言切换与页脚都用它）。
  * 首页传入首屏海报 heroPoster：<head> 里预加载的就是宣传片位上显示的那一张。
  */
-export function renderDocument({ locale, pageKey, runtimeFacts, metadata, css, main, alternateHref, heroPoster, extraHead = '', extraScript = '' }) {
+export function renderDocument({
+  locale,
+  pageKey,
+  runtimeFacts,
+  metadata,
+  css,
+  main,
+  alternateHref,
+  heroPoster,
+  extraHead = '',
+  extraScripts = [],
+  ...rest
+}) {
+  if ('extraScript' in rest) {
+    throw new Error('renderDocument: extraScript (string) has been removed; pass extraScripts (array of scripts)')
+  }
+  if (!Array.isArray(extraScripts)) {
+    throw new Error('renderDocument: extraScripts must be an array')
+  }
+  const extraScriptTags = extraScripts
+    .map((script) => {
+      if (typeof script !== 'string' || !script.trim()) {
+        throw new Error('renderDocument: each entry in extraScripts must be a non-empty string')
+      }
+      return `\n<script>${script}</script>`
+    })
+    .join('')
   const home = pageKey === 'home'
   const content = contentByLocale[locale]
   if (!content) throw new Error(`Unknown marketing locale: ${locale}`)
@@ -193,7 +219,7 @@ ${main}
 ${renderFooter(content, runtimeFacts, locale, alternateHref, pageKey)}
 ${renderDialogs(content, runtimeFacts, home)}
 ${renderNoScriptDownload(content)}
-<script>${homepageClientJs(downloadUrls, { home, demoPrices: home ? demoPriceOptions(locale) : undefined, locale })}</script>${extraScript ? `\n<script>${extraScript}</script>` : ''}`
+<script>${homepageClientJs(downloadUrls, { home, demoPrices: home ? demoPriceOptions(locale) : undefined, locale })}</script>${extraScriptTags}`
   return `<!doctype html>
 <html lang="${escapeAttr(content.htmlLang)}">
 <head>

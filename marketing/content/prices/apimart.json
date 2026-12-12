@@ -225,7 +225,7 @@
             "zh-CN": "Gemini Omni 1.1 Flash · Token 输入",
             "en": "Gemini Omni 1.1 Flash · token input"
           },
-          "apimart": "$1.2",
+          "apimart": "$1.20",
           "unit": "megatoken",
           "resolution": null,
           "audio": true,
@@ -237,7 +237,7 @@
             "zh-CN": "Gemini Omni 1.1 Flash · Token 输出",
             "en": "Gemini Omni 1.1 Flash · token output"
           },
-          "apimart": "$14",
+          "apimart": "$14.00",
           "unit": "megatoken",
           "resolution": null,
           "audio": true,
@@ -254,8 +254,8 @@
             "zh-CN": "GPT Image 2.5 Flare · 图片输出（Token）",
             "en": "GPT Image 2.5 Flare · image output (token)"
           },
-          "apimart": "$24",
-          "official": "$30",
+          "apimart": "$24.00",
+          "official": "$30.00",
           "unit": "megatoken",
           "resolution": null,
           "audio": false,
@@ -284,8 +284,8 @@
             "zh-CN": "GPT Image 2.5 Sunburst · 图片输出（Token）",
             "en": "GPT Image 2.5 Sunburst · image output (token)"
           },
-          "apimart": "$24",
-          "official": "$30",
+          "apimart": "$24.00",
+          "official": "$30.00",
           "unit": "megatoken",
           "resolution": null,
           "audio": false,
@@ -314,7 +314,7 @@
             "zh-CN": "GPT Image 2.6 Flare · 图片输出（Token）",
             "en": "GPT Image 2.6 Flare · image output (token)"
           },
-          "apimart": "$24",
+          "apimart": "$24.00",
           "official": "$30.00",
           "unit": "megatoken",
           "resolution": null,
@@ -344,7 +344,7 @@
             "zh-CN": "GPT Image 2.6 Sunburst · 图片输出（Token）",
             "en": "GPT Image 2.6 Sunburst · image output (token)"
           },
-          "apimart": "$24",
+          "apimart": "$24.00",
           "official": "$30.00",
           "unit": "megatoken",
           "resolution": null,
@@ -374,8 +374,8 @@
             "zh-CN": "GPT Image 2 · 图片输出（Token）",
             "en": "GPT Image 2 · image output (token)"
           },
-          "apimart": "$24",
-          "official": "$30",
+          "apimart": "$24.00",
+          "official": "$30.00",
           "unit": "megatoken",
           "resolution": null,
           "audio": false,
@@ -1521,7 +1521,7 @@
             "zh-CN": "Seedance 2.5 · Token 480P/720P（有参考视频）",
             "en": "Seedance 2.5 · Token 480p/720p (with reference video)"
           },
-          "apimart": "$6",
+          "apimart": "$6.00",
           "unit": "megatoken",
           "resolution": "480P/720P",
           "audio": true,
@@ -1533,7 +1533,7 @@
             "zh-CN": "Seedance 2.5 · Token 480P/720P（无参考视频）",
             "en": "Seedance 2.5 · Token 480p/720p (no reference video)"
           },
-          "apimart": "$10",
+          "apimart": "$10.00",
           "unit": "megatoken",
           "resolution": "480P/720P",
           "audio": true,
@@ -1557,7 +1557,7 @@
             "zh-CN": "Seedance 2.5 · Token 1080P（无参考视频）",
             "en": "Seedance 2.5 · Token 1080p (no reference video)"
           },
-          "apimart": "$11",
+          "apimart": "$11.00",
           "unit": "megatoken",
           "resolution": "1080P",
           "audio": true,
@@ -1712,7 +1712,7 @@
             "zh-CN": "Suno V6 · 音乐生成（v6 · Max）",
             "en": "Suno V6 · music generation (v6 · Max)"
           },
-          "apimart": "$0.1",
+          "apimart": "$0.10",
           "unit": "generation",
           "resolution": null,
           "audio": true,
@@ -1772,7 +1772,7 @@
             "zh-CN": "Suno V6 · 双轨分离（stems）",
             "en": "Suno V6 · stems separation"
           },
-          "apimart": "$0.1",
+          "apimart": "$0.10",
           "unit": "generation",
           "resolution": null,
           "audio": true,
@@ -2056,7 +2056,7 @@
             "zh-CN": "Veo 3.1 Fast · 4K 无声",
             "en": "Veo 3.1 Fast · 4K silent"
           },
-          "apimart": "$0.2",
+          "apimart": "$0.20",
           "official": "$0.25",
           "unit": "second",
           "resolution": "4K",
@@ -2111,7 +2111,7 @@
             "zh-CN": "Vidu Q3 · 1080P",
             "en": "Vidu Q3 · 1080p"
           },
-          "apimart": "$0.1",
+          "apimart": "$0.10",
           "unit": "second",
           "resolution": "1080P",
           "audio": false,

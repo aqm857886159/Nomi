@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 export const WORKS_DIR = new URL('../../../marketing/content/works/', import.meta.url)
 
 // 唯一排除名单常量：作品排序加载器与 check-site-works 门岗共用同一份真源。
-// 只检查作品原帖作者（work.author）及原帖标题中的竞品平台导流署名，不检查整理合集的策展方（work.via）。
+// 只对作品原帖作者本人（work.author）生效，不检查原帖标题或整理合集的策展方（work.via）。
 export const EXCLUDED_WORK_AUTHORS =
   /tapnow|higgsfield|libtv|krea|krene|freepik|openart|leonardo|pollo|invideo|imagine\.art|flora|flova|weavy|artlist|hedra|lovart|scenario|topmediai/i
 
@@ -38,10 +38,6 @@ export const PLATFORM_ORDER_BY_LOCALE = {
 
 export function isExcludedWorkAuthor(author) {
   return EXCLUDED_WORK_AUTHORS.test(String(author ?? ''))
-}
-
-export function isExcludedCompetitorPromoTitle(title) {
-  return EXCLUDED_WORK_AUTHORS.test(String(title ?? ''))
 }
 
 export function isExcludedWorkUrl(url) {
@@ -163,7 +159,6 @@ export function rankWorksForLocale(rawWorks, locale = 'zh-CN') {
     const id = extractWorkPlatformId(work)
     if (!id) continue
     if (!work.author || isExcludedWorkAuthor(work.author)) continue
-    if (isExcludedCompetitorPromoTitle(work.readBack)) continue
     if (isExcludedWorkUrl(work.url)) continue
     if (work.platform === 'github' && !isValidRepoMedia(work)) continue
     if (seenUrls.has(work.url)) continue
@@ -193,6 +188,12 @@ export function readRawWorksDoc(slug, worksDir = WORKS_DIR) {
   return JSON.parse(readFileSync(fileUrl, 'utf8'))
 }
 
+export function canonicalWorkModelSlug(slug, worksDir = WORKS_DIR) {
+  if (!slug) return ''
+  const doc = readRawWorksDoc(slug, worksDir)
+  return typeof doc?.sameModelAs === 'string' && doc.sameModelAs ? doc.sameModelAs : slug
+}
+
 export function selectWorksForLocale(slug, locale = 'zh-CN', worksDir = WORKS_DIR) {
   let doc = readRawWorksDoc(slug, worksDir)
   if (doc?.sameModelAs) {
@@ -217,6 +218,9 @@ export function selectWorksForLocale(slug, locale = 'zh-CN', worksDir = WORKS_DI
   const wallX = rest.filter((w) => w.platform === 'x')
 
   const viaMap = new Map()
+  if (doc.collection?.name && doc.collection?.url) {
+    viaMap.set(doc.collection.url, { name: doc.collection.name, url: doc.collection.url })
+  }
   for (const w of items) {
     if (w.via?.name && w.via?.url && !viaMap.has(w.via.url)) {
       viaMap.set(w.via.url, { name: w.via.name, url: w.via.url })

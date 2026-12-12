@@ -1,0 +1,177 @@
+{
+  "slug": "z-image-turbo",
+  "sameModelAs": null,
+  "collection": {
+    "url": "https://github.com/tiktomato/awesome-z-image-prompts",
+    "count": 166,
+    "license": "MIT",
+    "name": "tiktomato/awesome-z-image-prompts"
+  },
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "Z-Image Turbo",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "Z-Image-Turbo",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Z-Image-Turbo\" OR \"Z-Image Turbo\" ComfyUI",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "awesome z-image",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=Kmve1_jiDpQ",
+      "author": "Ostris AI",
+      "authorIsMaker": false,
+      "readBack": "How to Train a Z-Image-Turbo LoRA with AI Toolkit",
+      "usesModelEvidence": "How to Train a Z-Image-Turbo LoRA with AI Toolkit",
+      "publishedAt": "2025-11-29",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 156567,
+        "likes": 4383
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=4afOL5qtggw",
+      "author": "Prompting Pixels",
+      "authorIsMaker": false,
+      "readBack": "Image-to-Image with Z Image Turbo (Beginner Friendly)",
+      "usesModelEvidence": "Image-to-Image with Z Image Turbo (Beginner Friendly)",
+      "publishedAt": "2025-12-10",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 137938,
+        "likes": 1550
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=DYzHAX15QL4",
+      "author": "pixaroma",
+      "authorIsMaker": false,
+      "readBack": "ComfyUI Tutorial Series Ep 72: Z-Image Turbo Workflows, ControlNet Essentials & LoRA Training",
+      "usesModelEvidence": "Z-Image Turbo Workflows",
+      "publishedAt": "2025-12-10",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 105158,
+        "likes": 2609
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV15Um7B8EXa",
+      "author": "黎黎原上咩",
+      "authorIsMaker": false,
+      "readBack": "Z-Image-Turbo百科全书：二十分钟了解这个最适合新手入门的生图模型",
+      "usesModelEvidence": "Z-Image-Turbo百科全书：二十分钟了解这个最适合新手入门的生图模型",
+      "publishedAt": "2025-12-20",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 81758,
+        "likes": 1563
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV15XSuBkEmb",
+      "author": "刘悦的技术博客",
+      "authorIsMaker": false,
+      "readBack": "Z-Image-Turbo,文生图,图生图,8G显存可用,Qwen3-vl自动提示词,支持50系,批量任务队列,基于Comfyui",
+      "usesModelEvidence": "Z-Image-Turbo,文生图,图生图,8G显存可用",
+      "publishedAt": "2025-11-27",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 63278,
+        "likes": 710
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1gc22BwEqp",
+      "author": "Smile-ii",
+      "authorIsMaker": false,
+      "readBack": "Z-Image Turbo 高清无损放大唯一真神",
+      "usesModelEvidence": "Z-Image Turbo 高清无损放大唯一真神",
+      "publishedAt": "2025-12-09",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 49529,
+        "likes": 553
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=DmkTuA9fNQg",
+      "author": "ComfyUI Workflow Blog",
+      "authorIsMaker": false,
+      "readBack": "Z Image Turbo ComfyUI Workflow: Auto Prompt, Lora, GGUF, Upscale, Color Fix",
+      "usesModelEvidence": "Z Image Turbo ComfyUI Workflow",
+      "publishedAt": "2025-12-01",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 38856,
+        "likes": 1101
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=HvaEsnyOfSw",
+      "author": "ComfyUI",
+      "authorIsMaker": false,
+      "readBack": "Z-Image Turbo in ComfyUI - Local and Cloud",
+      "usesModelEvidence": "Z-Image Turbo in ComfyUI - Local and Cloud",
+      "publishedAt": "2025-11-29",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 36669,
+        "likes": 229
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=0AHIltRW1Ak",
+      "author": "Nerdy Rodent",
+      "authorIsMaker": false,
+      "readBack": "Z-Image-Turbo - Great Image Quality at Amazing Speeds in ComfyUI!",
+      "usesModelEvidence": "Z-Image-Turbo - Great Image Quality at Amazing Speeds in ComfyUI!",
+      "publishedAt": "2025-11-30",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 35959,
+        "likes": 686
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/DanjiTosaka/status/2027109853580419405",
+      "author": "DANJI (@DanjiTosaka)",
+      "authorIsMaker": false,
+      "readBack": "Nano Banana Pro can’t create images like this (part 3). Z-Image-Turbo can. 🚀 Missing summer? 🌅 Prompt 👇",
+      "publishedAt": "2026-02-26",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "Curated in tiktomato/awesome-z-image-prompts (z-image-turbo showcase): Nano Banana Pro can’t create images like this (part 3). Z-Image-Turbo can. 🚀 Missing summer? 🌅 Prompt 👇",
+      "via": {
+        "name": "tiktomato/awesome-z-image-prompts",
+        "url": "https://github.com/tiktomato/awesome-z-image-prompts"
+      }
+    }
+  ]
+}
