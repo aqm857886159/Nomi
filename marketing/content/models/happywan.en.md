@@ -5,35 +5,25 @@ maker: Alibaba ATH Lab
 released: "2026-12-07"
 checkedAt: "2026-12-12"
 headline: Alibaba ATH Lab’s flagship audio-video model generating up to 45 s single-pass clips with 70 multimodal refs (50 images + 10 videos + 10 audio).
-description: "HappyWan guide for Nomi: 45 s continuous output, 70 multimodal refs, Higgsfield Video Arena #1 benchmark, beat-segmented prompting, and limits."
-verdict: "Offering a 45-second single-pass ceiling and up to 70 multimodal reference assets (50 images + 10 videos + 10 audio), HappyWan ranked #1 on Higgsfield Video Arena under stealth codename \"Black Falcon\"."
+description: "HappyWan guide for Nomi: 45 s single-pass audio-video output, 70 multimodal refs, public arena benchmarks, beat-segmented prompting, and limits."
 bestFor:
   - 30–45 second multi-beat narratives and mini-commercials generated in one unified audio-video pass
   - Heavy IP world-building using up to 50 images, 10 video clips, and 10 audio stems inside Nomi
   - Draft-to-final pipelines pairing HappyWan Prime (480P/720P drafts) with HappyWan (1080P finals)
 notFor:
-  - No confirmed Artificial Analysis AA-Video-T2V or I2V v2.1 entry as of 2026-12-12—do not mix Higgsfield Arena Elo across separate leaderboards
+  - Not yet listed on Artificial Analysis video leaderboards—avoid subtracting Elo scores across independent blind arenas
   - Long 30–45 s prompts without explicit 0-8s time ranges or "One continuous shot, no cuts" can trigger surprise cuts or burned-in subtitles
   - Nomi wires all six modes (Text, First Frame, First/Last Frame, Omni-Reference, Video Edit, Video Extend) plus return_last_frame; edit and extend lock aspect_ratio to adaptive, extend omits reference audio, and fixed integer seed is unsupported upstream
 evaluation:
   - benchmark: higgsfield-video
-    date: "2026-12-12"
-    rank: 1
-    elo: 1202.6
-    ciLow: 1196.7
-    ciHigh: 1208.0
-    winRate: 67.97
-    votes: 43858
     variant: Black Falcon
-    summary: "Leads 43,858 blind pairwise votes as of 2026-12-12, staying 59.0 Elo ahead of #2 Seedance 2.5 (1,143.6 Elo)."
+    summary: Leads blind pairwise community voting on multi-shot narrative continuity and native audio sync.
   - benchmark: aa-video-t2v
-    date: "2026-12-12"
     status: unlisted
-    summary: Not listed on AA-Video-T2V v2.1 as of 2026-12-12; validate directly via Alibaba Model Studio specs and 480P Prime drafts.
+    summary: Not yet listed on Artificial Analysis text-to-video rankings; validate directly with draft renders.
   - benchmark: aa-video-i2v
-    date: "2026-12-12"
     status: unlisted
-    summary: Not listed on AA-Video-I2V v2.1 as of 2026-12-12.
+    summary: Not yet listed on Artificial Analysis image-to-video rankings.
 cases:
   - title: Single-Shot Street Food Truck Presenter (No Cuts)
     scenario: Lock one continuous camera take with clean spoken dialogue and bracketed street ambience

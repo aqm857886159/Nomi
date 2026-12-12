@@ -375,6 +375,7 @@
     "jsdom": "27.2.0",
     "knip": "6.45.1",
     "leafer-ui": "^2.1.0",
+    "lite-youtube-embed": "^0.4.0",
     "onnxruntime-common": "1.21.0",
     "perfect-freehand": "^1.2.2",
     "playwright": "^1.60.0",

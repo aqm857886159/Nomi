@@ -1,0 +1,115 @@
+{
+  "slug": "magi-2",
+  "sameModelAs": null,
+  "collection": {
+    "name": "RaphaelAI MAGI-2 提示词合集",
+    "url": "https://github.com/RaphaelAI-OpenLab/awesome-magi-2-prompts",
+    "count": 190,
+    "license": "MIT"
+  },
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "MAGI-2",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "MAGI-2",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "x",
+      "query": "MAGI-2",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "MAGI-2",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=3kuatVUk0tw",
+      "author": "Rourke",
+      "authorIsMaker": false,
+      "readBack": "AI Video Is Basically Free Now (MAGI-2 vs Seedance 2.5)",
+      "usesModelEvidence": "MAGI-2 vs Seedance 2.5 side-by-side comparison and cost breakdown",
+      "publishedAt": "2026-11-25",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 229351,
+        "likes": 3594
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=NSYrO2UG780",
+      "author": "AI 아스트라 AI Astra",
+      "authorIsMaker": false,
+      "readBack": "역대급 AI영상 툴 등장⚡MAGI-2 등장! 시댄스보다 70% 싸다고?",
+      "usesModelEvidence": "역대급 AI영상 툴 등장⚡MAGI-2 등장!",
+      "publishedAt": "2026-11-26",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 77543,
+        "likes": 574
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=8qUUlV53KyQ",
+      "author": "Dani Builds",
+      "authorIsMaker": false,
+      "readBack": "MAGI-2 vs Seedance 2.5: Is AI Video Actually Cheap Now? (13 tests)",
+      "usesModelEvidence": "MAGI-2 costs 2.5 credits per second",
+      "publishedAt": "2026-11-26",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 63860,
+        "likes": 623
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/8co28/status/2129577501425127586",
+      "author": "852話(hakoniwa) (@8co28)",
+      "authorIsMaker": false,
+      "readBack": "APEXやる兄の妹 AIシチュボ MAGI-2",
+      "usesModelEvidence": "APEXやる兄の妹 AIシチュボ MAGI-2",
+      "publishedAt": "2026-12-06",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "likes": 3473
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/magiai_hq/status/2125290721003680155",
+      "author": "MAGI (@magiai_hq)",
+      "authorIsMaker": true,
+      "readBack": "Introducing MAGI-2 by sand.ai",
+      "usesModelEvidence": "Introducing MAGI-2 by sand.ai",
+      "publishedAt": "2026-11-24",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "likes": 2475
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/oggii_0/status/2125849409078645150",
+      "author": "Oogie (@oggii_0)",
+      "authorIsMaker": false,
+      "readBack": "The last train home just became a nightmare — 30s single-pass MAGI-2 short",
+      "usesModelEvidence": "The last train home — generated with MAGI-2",
+      "publishedAt": "2026-11-26",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "likes": 325
+      }
+    }
+  ]
+}

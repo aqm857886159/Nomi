@@ -1,0 +1,177 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+import { validateWorksDirectory } from './check-site-works.mjs'
+
+function withTempWorks(docs, fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-site-works-'))
+  try {
+    for (const [name, content] of Object.entries(docs)) {
+      fs.writeFileSync(path.join(dir, name), JSON.stringify(content, null, 2), 'utf8')
+    }
+    return fn(dir)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+const BASE_SEARCHED = [
+  { platform: 'bilibili', query: 'HappyWan', date: '2026-12-12' },
+  { platform: 'youtube', query: 'HappyWan', date: '2026-12-12' },
+  { platform: 'x', query: 'HappyWan', date: '2026-12-12' },
+]
+
+test('旧案反例 1：别家 AI 创作平台宣传片（TapNow）被门岗拦下', () => {
+  withTempWorks(
+    {
+      'happywan.json': {
+        slug: 'happywan',
+        sameModelAs: null,
+        collection: null,
+        searched: BASE_SEARCHED,
+        works: [
+          {
+            platform: 'youtube',
+            url: 'https://www.youtube.com/watch?v=4LukTgK-Bdo',
+            author: 'TapNow',
+            authorIsMaker: false,
+            readBack: 'HappyWan Prime Launches on TapNow',
+            usesModelEvidence: 'HappyWan Prime Launches on TapNow',
+            publishedAt: '2026-12-07',
+            checkedAt: '2026-12-12',
+            metrics: { views: 539945, likes: 26 },
+          },
+        ],
+      },
+    },
+    (worksDir) => {
+      const { errors } = validateWorksDirectory({
+        worksDir,
+        eligibleSlugs: new Set(['happywan']),
+      })
+      assert.ok(
+        errors.some((e) => e.includes('TapNow') && e.includes('排除名单')),
+        `expected TapNow exclusion error, got: ${errors.join('; ')}`,
+      )
+    },
+  )
+})
+
+test('旧案反例 2：直链策展方 CDN / r2.dev mp4 媒体文件被门岗拦下', () => {
+  withTempWorks(
+    {
+      'happywan.json': {
+        slug: 'happywan',
+        sameModelAs: null,
+        collection: null,
+        searched: BASE_SEARCHED,
+        works: [
+          {
+            platform: 'x',
+            url: 'https://x.com/srikanthbellary/status/2130266941784739991',
+            author: 'Srikanth Bellary (@srikanthbellary)',
+            authorIsMaker: false,
+            readBack: 'Every frame generated with HappyWan',
+            usesModelEvidence: 'Every frame generated with HappyWan',
+            publishedAt: '2026-12-08',
+            checkedAt: '2026-12-12',
+            metrics: { likes: 2753 },
+            coverUrl: 'https://pub-example.r2.dev/cases/happywan-01.mp4',
+          },
+        ],
+      },
+    },
+    (worksDir) => {
+      const { errors } = validateWorksDirectory({
+        worksDir,
+        eligibleSlugs: new Set(['happywan']),
+      })
+      assert.ok(
+        errors.some((e) => e.includes('媒体文件地址')),
+        `expected direct media URL error, got: ${errors.join('; ')}`,
+      )
+    },
+  )
+})
+
+test('正例：规范原帖 + 合集 via + 白名单许可证固定 40 位提交号 jsDelivr 仓库媒体均通过不误伤', () => {
+  withTempWorks(
+    {
+      'happywan.json': {
+        slug: 'happywan',
+        sameModelAs: null,
+        collection: {
+          name: 'EvoLink HappyWan 案例合集',
+          url: 'https://github.com/EvoLinkAI/awesome-happywan-video-use-cases',
+          count: 101,
+          license: 'NOASSERTION',
+        },
+        searched: BASE_SEARCHED,
+        works: [
+          {
+            platform: 'bilibili',
+            url: 'https://www.bilibili.com/video/BV1ErCFz4EEN',
+            author: 'ByeByeBlueBerry',
+            authorIsMaker: false,
+            readBack: '假如印度翻拍《来自星星的你》【AI MV大赛】',
+            usesModelEvidence: '本视频制作使用阿里巴巴新一代视频大模型HappyWan。',
+            publishedAt: '2026-12-08',
+            checkedAt: '2026-12-12',
+            metrics: { views: 376916, likes: 14316 },
+          },
+          {
+            platform: 'x',
+            url: 'https://x.com/srikanthbellary/status/2130266941784739991',
+            author: 'Srikanth Bellary (@srikanthbellary)',
+            authorIsMaker: false,
+            readBack: 'Every frame generated with HappyWan',
+            usesModelEvidence: 'Every frame generated with HappyWan',
+            publishedAt: '2026-12-08',
+            checkedAt: '2026-12-12',
+            metrics: { likes: 2753 },
+            via: {
+              // 排除名单只看原帖作者，不误伤 via 策展方名字
+              name: 'OpenArt Community Curated List',
+              url: 'https://github.com/EvoLinkAI/awesome-happywan-video-use-cases',
+            },
+          },
+          {
+            platform: 'github',
+            url: 'https://github.com/creator-org/happywan-open-demo',
+            author: 'creator-org',
+            authorIsMaker: false,
+            readBack: 'Open-source HappyWan workflow demo clip',
+            usesModelEvidence: 'README: generated with HappyWan',
+            publishedAt: '2026-12-09',
+            checkedAt: '2026-12-12',
+            metrics: { stars: 128 },
+            license: 'MIT',
+            media: {
+              url: 'https://cdn.jsdelivr.net/gh/creator-org/happywan-open-demo@0123456789abcdef0123456789abcdef01234567/demo/clip.mp4',
+              license: 'MIT',
+              type: 'video',
+            },
+          },
+        ],
+      },
+      'happywan-prime.json': {
+        slug: 'happywan-prime',
+        sameModelAs: 'happywan',
+        collection: null,
+        searched: [],
+        works: [],
+      },
+    },
+    (worksDir) => {
+      const { errors, fileCount, workCount } = validateWorksDirectory({
+        worksDir,
+        eligibleSlugs: new Set(['happywan', 'happywan-prime']),
+      })
+      assert.deepEqual(errors, [])
+      assert.equal(fileCount, 2)
+      assert.equal(workCount, 3)
+    },
+  )
+})

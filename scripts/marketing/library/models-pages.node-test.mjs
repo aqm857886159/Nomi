@@ -1,10 +1,17 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readFileSync } from 'node:fs'
-import { formatBenchmarkMetric, formatCompareBenchmarks, getBenchmark } from './benchmarks.mjs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { findEditorialProblems } from '../../check-site-editorial.mjs'
+import { MODEL_PRICING_BY_SLUG } from '../prices.mjs'
+import { formatBenchmarkMetric, formatCompareBenchmarks, getBenchmark, getBenchmarkSnapshot } from './benchmarks.mjs'
+import { renderWorksWallSection } from './model-embeds.mjs'
 import { modelMetaDescription, modelPages, renderModelDetail, specRows } from './models-pages.mjs'
 import { shared } from '../content.mjs'
 import { loadSiteData } from './data.mjs'
+import { rankWorksForLocale } from './works.mjs'
 
 const model = (facts = {}) => ({
   slug: 'alpha',
@@ -98,13 +105,14 @@ test('modelPages includes bilingual /models/compare and model detail renders How
   if (legacyModel) {
     const html = renderModelDetail('en', runtimeFacts, data, legacyModel)
     assert.match(html, /"@type":"TechArticle"/)
-    assert.match(html, /"@type":"HowTo"/)
-    assert.ok(!html.includes('id="evaluation"'))
+    assert.ok(!html.includes('"@type":"HowTo"'), 'v2 retires HowTo JSON-LD block in favor of one-line download band')
+    assert.ok(html.includes('id="evaluation"'), 'v2 preserves #evaluation legacy anchor even when unbenchmarked')
+    assert.ok(html.includes('id="cases"'), 'v2 preserves #cases legacy anchor even when 0 works exist')
     assert.ok(!html.includes('"@type":"FAQPage"'))
   }
 })
 
-test('benchmark formatters render exact numeric scores, intervals, sample counts, anchor, and unlisted states', () => {
+test('benchmark formatters render exact numeric scores, intervals, sample counts, anchor, unlisted states, and snapshot lookups', () => {
   assert.equal(
     formatBenchmarkMetric({ benchmark: 'aa-video-i2v', date: '2026-12-12', rank: 1, rankRange: [1, 3], elo: 1158, ci: 13, votes: 6870, summary: 'x' }, 'zh-CN'),
     '#1（区间 1–3） · 1,158 ± 13 Elo（95% CI 1,145–1,171） · 6,870 样本',
@@ -114,18 +122,22 @@ test('benchmark formatters render exact numeric scores, intervals, sample counts
     '#1 · 1,202.6 Elo (95% CI 1,196.7–1,208.0) · 67.97% win rate · 43,858 votes',
   )
   assert.equal(
+    formatBenchmarkMetric({ benchmark: 'higgsfield-video', summary: 'snapshot lookup' }, 'en', 'happywan'),
+    '#1 · 1,201.7 Elo (95% CI 1,195.7–1,208.8) · 68.04% win rate · 44,499 votes',
+  )
+  assert.equal(
     formatBenchmarkMetric({ benchmark: 'aa-video-t2v', date: '2026-12-12', rank: 28, rankRange: [28, 29], elo: 1000, anchor: true, votes: 8891, summary: 'x' }, 'en'),
     '#28 (range 28–29) · 1,000 Elo (anchor) · 8,891 samples',
   )
   assert.equal(
-    formatBenchmarkMetric({ benchmark: 'aa-video-t2v', date: '2026-12-12', status: 'unlisted', summary: 'x' }, 'zh-CN'),
+    formatBenchmarkMetric({ benchmark: 'aa-video-t2v', status: 'unlisted', summary: 'x' }, 'zh-CN'),
     '截至 2026-12-12 暂无收录',
   )
   const compareText = formatCompareBenchmarks([
-    { benchmark: 'aa-video-i2v', date: '2026-12-12', rank: 1, rankRange: [1, 3], elo: 1158, ci: 13, votes: 6870, summary: 'x' },
-    { benchmark: 'aa-video-t2v', date: '2026-12-12', rank: 7, rankRange: [5, 12], elo: 1150, ci: 12, votes: 6326, summary: 'x' },
-  ], 'zh-CN')
-  assert.equal(compareText, 'AA-Video-I2V v2.1 #1（1,158 ± 13 Elo）；AA-Video-T2V v2.1 #7（1,150 ± 12 Elo）（2026-12-12 核）')
+    { benchmark: 'aa-video-i2v', summary: 'x' },
+    { benchmark: 'aa-video-t2v', summary: 'x' },
+  ], 'zh-CN', 'magi-2')
+  assert.equal(compareText, 'AA-Video-I2V v2.1 #2（1,158 ± 13 Elo）；AA-Video-T2V v2.1 #12（1,147 ± 12 Elo）（2026-12-12 核）')
 
   const editingBench = getBenchmark('aa-video-editing')
   assert.equal(editingBench?.name, 'Artificial Analysis AA-Video-Editing v1.2')
@@ -134,4 +146,259 @@ test('benchmark formatters render exact numeric scores, intervals, sample counts
     { benchmark: 'aa-video-editing', date: '2026-12-12', rank: 1, elo: 1217, ci: 9, votes: 11793, summary: 'x' },
   ], 'zh-CN')
   assert.equal(editCompare, 'AA-Video-Editing v1.2 #1（1,217 ± 9 Elo）（2026-12-12 核）')
+})
+
+test('works ranking: zh-CN orders Bilibili -> YouTube -> X -> GitHub and en orders YouTube -> Bilibili -> X -> GitHub, descending by heat, while excluding TapNow', () => {
+  const sampleWorks = [
+    {
+      platform: 'youtube',
+      url: 'https://www.youtube.com/watch?v=tapnowpromo1',
+      author: 'TapNow Official',
+      publishedAt: '2026-12-10',
+      metrics: { views: 9_999_999 },
+      readBack: 'TapNow competitor promo clip that must be stripped',
+      checkedAt: '2026-12-12',
+    },
+    {
+      platform: 'x',
+      url: 'https://x.com/creator_low/status/1000001',
+      author: 'Creator Low (@creator_low)',
+      publishedAt: '2026-12-10',
+      metrics: { likes: 120 },
+      readBack: 'Low likes X post',
+      checkedAt: '2026-12-12',
+    },
+    {
+      platform: 'x',
+      url: 'https://x.com/creator_high/status/1000002',
+      author: 'Creator High (@creator_high)',
+      publishedAt: '2026-12-11',
+      metrics: { likes: 980 },
+      readBack: 'High likes X post',
+      checkedAt: '2026-12-12',
+      via: { name: 'Awesome Collection', url: 'https://github.com/EvoLinkAI/awesome-happywan-video-use-cases' },
+    },
+    {
+      platform: 'youtube',
+      url: 'https://www.youtube.com/watch?v=ytLow000001',
+      author: 'Studio One',
+      publishedAt: '2026-12-08',
+      metrics: { views: 45_000 },
+      readBack: 'YouTube lower views',
+      checkedAt: '2026-12-12',
+    },
+    {
+      platform: 'youtube',
+      url: 'https://www.youtube.com/watch?v=ytHigh00002',
+      author: 'Studio Two',
+      publishedAt: '2026-12-09',
+      metrics: { views: 309_000 },
+      readBack: 'YouTube higher views',
+      checkedAt: '2026-12-12',
+    },
+    {
+      platform: 'bilibili',
+      url: 'https://www.bilibili.com/video/BV1111111111',
+      author: 'UP主乙',
+      publishedAt: '2026-12-08',
+      metrics: { views: 52_000 },
+      readBack: 'B站低播放',
+      checkedAt: '2026-12-12',
+    },
+    {
+      platform: 'bilibili',
+      url: 'https://www.bilibili.com/video/BV1222222222',
+      author: 'UP主甲',
+      publishedAt: '2026-12-09',
+      metrics: { views: 377_000 },
+      readBack: 'B站高播放',
+      checkedAt: '2026-12-12',
+    },
+    {
+      platform: 'github',
+      url: 'https://github.com/open-creator/demo-project',
+      author: 'open-creator',
+      publishedAt: '2026-12-10',
+      license: 'MIT',
+      metrics: { stars: 420 },
+      media: {
+        url: 'https://cdn.jsdelivr.net/gh/open-creator/demo-project@0123456789abcdef0123456789abcdef01234567/demo.mp4',
+        type: 'video',
+        license: 'MIT',
+      },
+      readBack: 'Pinned MIT repo demo clip',
+      checkedAt: '2026-12-12',
+    },
+  ]
+
+  const zhRanked = rankWorksForLocale(sampleWorks, 'zh-CN')
+  assert.ok(!zhRanked.some((w) => /tapnow/i.test(w.author)), 'TapNow author must be excluded')
+  assert.deepEqual(
+    zhRanked.map((w) => w.url),
+    [
+      'https://www.bilibili.com/video/BV1222222222',
+      'https://www.bilibili.com/video/BV1111111111',
+      'https://www.youtube.com/watch?v=ytHigh00002',
+      'https://www.youtube.com/watch?v=ytLow000001',
+      'https://x.com/creator_high/status/1000002',
+      'https://x.com/creator_low/status/1000001',
+      'https://github.com/open-creator/demo-project',
+    ],
+  )
+
+  const enRanked = rankWorksForLocale(sampleWorks, 'en')
+  assert.ok(!enRanked.some((w) => /tapnow/i.test(w.author)), 'TapNow author must be excluded in en too')
+  assert.deepEqual(
+    enRanked.map((w) => w.url),
+    [
+      'https://www.youtube.com/watch?v=ytHigh00002',
+      'https://www.youtube.com/watch?v=ytLow000001',
+      'https://www.bilibili.com/video/BV1222222222',
+      'https://www.bilibili.com/video/BV1111111111',
+      'https://x.com/creator_high/status/1000002',
+      'https://x.com/creator_low/status/1000001',
+      'https://github.com/open-creator/demo-project',
+    ],
+  )
+})
+
+test('X works render as official twitter-tweet blockquote and lazy IntersectionObserver loader', () => {
+  const data = loadSiteData()
+  const runtimeFacts = { ...shared, version: '0.25.0' }
+  const happywan = data.models.find((m) => m.slug === 'happywan')
+  const html = renderModelDetail('zh-CN', runtimeFacts, data, happywan)
+  assert.match(html, /<blockquote class="twitter-tweet" data-theme="dark" data-dnt="true">/)
+  assert.match(html, /https:\/\/platform\.twitter\.com\/widgets\.js/)
+  assert.match(html, /IntersectionObserver/)
+
+  // Direct unit check on renderWorksWallSection with an X entry
+  const wallHtml = renderWorksWallSection(
+    {
+      wallMedia: [],
+      wallX: [
+        {
+          platform: 'x',
+          url: 'https://x.com/demo_creator/status/1999888777666',
+          author: 'Demo Creator (@demo_creator)',
+          publishedAt: '2026-12-11',
+          readBack: 'Sample X video post',
+        },
+      ],
+      checkedAt: '2026-12-12',
+    },
+    'en',
+  )
+  assert.match(wallHtml, /data-official-embed="x"/)
+  assert.match(wallHtml, /<blockquote class="twitter-tweet"/)
+})
+
+test('built model pages have zero link-only cards and zero "还有 N 条 / more works" placeholder cells in works wall', () => {
+  const repoRoot = new URL('../../../', import.meta.url)
+  for (const dirRel of ['marketing/models', 'marketing/en/models']) {
+    const dirUrl = new URL(`${dirRel}/`, repoRoot)
+    const files = readdirSync(dirUrl).filter((f) => f.endsWith('.html') && f !== 'compare.html')
+    assert.ok(files.length >= 49, `${dirRel} should contain all 49 built model pages`)
+    for (const file of files) {
+      const html = readFileSync(new URL(file, dirUrl), 'utf8')
+      const wallMatch = /<section class="mp-sec" aria-labelledby="cases"[\s\S]*?<\/section>/.exec(html)
+      if (!wallMatch) continue
+      const wall = wallMatch[0]
+      assert.ok(!/还有\s*\d+\s*条|more works|view collection/i.test(wall), `${dirRel}/${file} works wall must not contain "还有 N 条" or collection filler`)
+      for (const cardMatch of wall.matchAll(/<article class="mp-work-card">([\s\S]*?)<\/article>/g)) {
+        assert.match(
+          cardMatch[1],
+          /<iframe\b|<lite-youtube\b|<video\b|<img\b/,
+          `${dirRel}/${file} has a link-only .mp-work-card without an embedded player`,
+        )
+      }
+      for (const xMatch of wall.matchAll(/<div class="mp-x-embed"[^>]*>([\s\S]*?)<\/div>/g)) {
+        assert.match(xMatch[1], /<blockquote class="twitter-tweet"/, `${dirRel}/${file} X slot must use official blockquote`)
+      }
+    }
+  }
+})
+
+test('model with zero works omits hero figure, omits works wall, and omits works from sticky TOC', () => {
+  const data = loadSiteData()
+  const runtimeFacts = { ...shared, version: '0.25.0' }
+  const emptyDir = mkdtempSync(path.join(tmpdir(), 'nomi-empty-works-'))
+  try {
+    const happywan = data.models.find((m) => m.slug === 'happywan')
+    const html = renderModelDetail('zh-CN', runtimeFacts, data, happywan, {
+      worksDir: pathToFileURL(`${emptyDir}/`),
+    })
+    assert.ok(!html.includes('class="mp-herofig"'), 'zero works -> no hero media figure')
+    assert.ok(html.includes('mp-hero is-text-only'), 'zero works -> text-only hero layout')
+    assert.ok(!html.includes('data-board="model.works-wall"'), 'zero works -> no works wall section')
+    const toc = /<nav class="mp-toc"[^>]*>([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? ''
+    assert.ok(!toc.includes('href="#cases"'), 'zero works -> sticky TOC omits #cases')
+    assert.ok(html.includes('<span id="cases" class="mp-anchor-alias"'), 'zero works -> legacy #cases deep-link alias stays alive on #prompts')
+  } finally {
+    rmSync(emptyDir, { recursive: true, force: true })
+  }
+})
+
+test('rank chart SVG numbers match the benchmark snapshot row for row', () => {
+  const data = loadSiteData()
+  const runtimeFacts = { ...shared, version: '0.25.0' }
+  const happywan = data.models.find((m) => m.slug === 'happywan')
+  const html = renderModelDetail('zh-CN', runtimeFacts, data, happywan)
+  const snapshot = getBenchmarkSnapshot('higgsfield-video')
+  const chartBlock = /<figure class="mp-chart-card" data-benchmark-chart="higgsfield-video">([\s\S]*?)<\/figure>/.exec(html)?.[1] ?? ''
+  const wideBlock = /<div class="c-wide">([\s\S]*?)<\/div>/.exec(chartBlock)?.[1] ?? ''
+  const groups = [...wideBlock.matchAll(/<g data-rank="(\d+)" data-elo="([^"]+)"( data-current-model="true")?>/g)]
+  assert.equal(groups.length, snapshot.rows.length, 'chart plots all 8 rows of higgsfield-video snapshot')
+  groups.forEach((m, idx) => {
+    const snapRow = snapshot.rows[idx]
+    assert.equal(Number(m[1]), snapRow.rank)
+    assert.equal(Number(m[2]), snapRow.elo)
+    if (snapRow.slug === 'happywan') {
+      assert.equal(m[3], ' data-current-model="true"')
+    }
+  })
+})
+
+test('deleting a model from the pricing map removes its hero amount, scatter point, and price table without rendering $0', () => {
+  const data = loadSiteData()
+  const runtimeFacts = { ...shared, version: '0.25.0' }
+  const happywan = data.models.find((m) => m.slug === 'happywan')
+
+  const withPriceHtml = renderModelDetail('zh-CN', runtimeFacts, data, happywan)
+  assert.ok(withPriceHtml.includes('$1.71'), 'baseline HappyWan renders $1.71')
+  assert.ok(withPriceHtml.includes('data-scatter-slug="happywan"'), 'baseline scatter plots HappyWan')
+  assert.ok(withPriceHtml.includes('data-model-price-table'), 'baseline renders price table')
+
+  const withoutHappywan = { ...MODEL_PRICING_BY_SLUG }
+  delete withoutHappywan.happywan
+  const noPriceHtml = renderModelDetail('zh-CN', runtimeFacts, data, happywan, { pricingMap: withoutHappywan })
+  assert.ok(!noPriceHtml.includes('$1.71'), 'removed price entry -> $1.71 disappears')
+  assert.ok(!noPriceHtml.includes('data-hero-price-stat'), 'removed price entry -> hero price stat disappears')
+  assert.ok(!noPriceHtml.includes('data-scatter-slug="happywan"'), 'removed price entry -> scatter dot for HappyWan disappears')
+  assert.ok(!noPriceHtml.includes('data-model-price-table'), 'removed price entry -> price table disappears')
+  const toc = /<nav class="mp-toc"[^>]*>([\s\S]*?)<\/nav>/.exec(noPriceHtml)?.[1] ?? ''
+  assert.ok(!toc.includes('href="#price"'), 'removed price entry -> sticky TOC omits #price')
+  assert.ok(!/\$\s*0(?:\.0+)?(?!\.\d|\d)/.test(noPriceHtml.replace(/\$0<\/text>/g, '')), 'never falls back to $0 or $0.00 for missing model price')
+})
+
+test('writing digits in evaluation[].summary fails check-site-editorial gate', () => {
+  const data = loadSiteData()
+  const validZh = readFileSync(new URL('../../../marketing/content/models/happywan.zh-CN.md', import.meta.url), 'utf8')
+  const validEn = readFileSync(new URL('../../../marketing/content/models/happywan.en.md', import.meta.url), 'utf8')
+  const tamperedZh = validZh.replace(
+    /^(\s*summary:\s*).+$/m,
+    '$1"在盲测榜单排第 1，得分 1203 Elo。"',
+  )
+  assert.notEqual(tamperedZh, validZh)
+  const problems = findEditorialProblems({
+    files: new Map([
+      ['happywan.zh-CN.md', tamperedZh],
+      ['happywan.en.md', validEn],
+    ]),
+    data,
+    today: new Date('2026-12-12T00:00:00Z'),
+  })
+  assert.ok(
+    problems.some((p) => p.includes('happywan.zh-CN.md') && p.includes('summary 不许写数字或名次')),
+    `expected editorial gate to reject digits in summary, got: ${problems.join('; ')}`,
+  )
 })

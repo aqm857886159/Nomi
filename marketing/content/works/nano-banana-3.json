@@ -1,0 +1,97 @@
+{
+  "slug": "nano-banana-3",
+  "sameModelAs": null,
+  "collection": null,
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "Nano Banana 3",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "Nano Banana 3",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "x",
+      "query": "Nano Banana 3",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "Nano Banana 3",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV18xCLzXET8",
+      "author": "塞萝娜",
+      "authorIsMaker": false,
+      "readBack": "被谷歌Banana3神力吓哭 可以直接当游戏玩了",
+      "usesModelEvidence": "被谷歌Banana3神力吓哭 可以直接当游戏玩了",
+      "publishedAt": "2026-12-10",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 41213,
+        "likes": 804
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=DJL4sFZQNUg",
+      "author": "Paul J Lipsky",
+      "authorIsMaker": false,
+      "readBack": "Nano Banana 3 Is Here (Fully Tested)",
+      "usesModelEvidence": "Nano Banana 3 Is Here (Fully Tested)",
+      "publishedAt": "2026-12-08",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 323229,
+        "likes": 4043
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=7DuqiSJj5kA",
+      "author": "Nate Herk | AI Automation",
+      "authorIsMaker": false,
+      "readBack": "Nano Banana 3 Just Changed Claude Web Design Forever",
+      "usesModelEvidence": "Nano Banana 3 Just Changed Claude Web",
+      "publishedAt": "2026-12-08",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 286220,
+        "likes": 3996
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/FlowbyGoogle/status/2131146909243031880",
+      "author": "Google Flow (@FlowbyGoogle)",
+      "authorIsMaker": true,
+      "readBack": "We’ve seen some folks looking for the SVG Editor & Image Extract powered by Nano Banana 3.",
+      "usesModelEvidence": "Google Flow official Nano Banana 3 SVG Editor & Image Extract demo",
+      "publishedAt": "2026-12-10",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "likes": null
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/AmirMushich/status/2130392121224081425",
+      "author": "AmirMušić (@AmirMushich)",
+      "authorIsMaker": false,
+      "readBack": "Nano Banana 3 / branding test",
+      "usesModelEvidence": "Nano Banana 3 / branding test",
+      "publishedAt": "2026-12-08",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "likes": null
+      }
+    }
+  ]
+}

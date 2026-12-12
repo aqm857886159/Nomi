@@ -24,6 +24,10 @@ import { listHtmlFiles, metaContent, readRelative, rootFromArgs, titleOf, visibl
 import {
   CALCULATOR_ALLOWED_AMOUNTS,
   CALCULATOR_ESTIMATE_NOTES,
+  MODEL_HERO_PRICE_NOTES,
+  MODEL_PAGE_ALLOWED_AMOUNTS,
+  MODEL_SCORES_PRICE_NOTES,
+  MODEL_TABLE_PRICE_NOTES,
   PRICE_AMOUNTS,
   PRICE_CHECKED,
   PRICE_NOTES,
@@ -54,18 +58,45 @@ const PROMPT_PAYLOAD = /<pre\b[^>]*\bclass="[^"]*\bprompt-text\b[^"]*"[^>]*>[\s\
 // 结构一改这条就匹配不上，块里的金额会被当成块外报价拦下（宁红不漏）。
 const PRICE_BLOCK = /<div\b[^>]*\bdata-price-table\b[^>]*>(?:(?!<div\b)[\s\S])*?<div\b[\s\S]*?<\/div>[\s\S]*?<\/div>/gi
 const CALCULATOR_BLOCK = /<section\b[^>]*\bdata-price-calculator\b[^>]*>(?:(?!<section\b)[\s\S])*?\bdata-calc-total\b(?:(?!<section\b)[\s\S])*?\bdata-calc-lines\b(?:(?!<section\b)[\s\S])*?<\/section>/gi
+const MODEL_HERO_PRICE_BLOCK = /<section\b[^>]*\bdata-model-hero-price\b[^>]*>(?:(?!<section\b)[\s\S])*?\bdata-hero-price-stat\b(?:(?!<section\b)[\s\S])*?\bmp-hero-note\b(?:(?!<section\b)[\s\S])*?<\/section>/gi
+const MODEL_SCORES_PRICE_BLOCK = /<section\b[^>]*\bdata-model-scores-price\b[^>]*>(?:(?!<section\b)[\s\S])*?\bdata-scores-price-note\b(?:(?!<section\b)[\s\S])*?<\/section>/gi
+const MODEL_TABLE_PRICE_BLOCK = /<article\b[^>]*\bdata-model-price-table\b[^>]*>(?:(?!<article\b)[\s\S])*?\bdata-price-grid\b(?:(?!<article\b)[\s\S])*?\bmp-price-note\b(?:(?!<article\b)[\s\S])*?<\/article>/gi
 const AMOUNT = /[$¥￥€£]\s?\d+(?:\.\d+)?/g
 
-/** 一页上读者看得到的、由我们负责的文字：正文（不含提示词原文块、合格价格表和合格计算器块）+ 标题 + meta 描述。 */
+/** 一页上读者看得到的、由我们负责的文字：正文（不含提示词原文块、合格价格表、合格计算器块与合格模型页价格块）+ 标题 + meta 描述。 */
 export function pageText(html) {
   return [
-    visibleText(html.replace(PROMPT_PAYLOAD, ' ').replace(PRICE_BLOCK, ' ').replace(CALCULATOR_BLOCK, ' ')),
+    visibleText(
+      html
+        .replace(PROMPT_PAYLOAD, ' ')
+        .replace(PRICE_BLOCK, ' ')
+        .replace(CALCULATOR_BLOCK, ' ')
+        .replace(MODEL_HERO_PRICE_BLOCK, ' ')
+        .replace(MODEL_SCORES_PRICE_BLOCK, ' ')
+        .replace(MODEL_TABLE_PRICE_BLOCK, ' '),
+    ),
     titleOf(html) ?? '',
     metaContent(html, 'name', 'description') ?? '',
   ].join('\n')
 }
 
-/** 页面上每个价格块 / 计算器块的问题（空数组 = 合格）：核对日期、预估说明句、表外金额。 */
+function checkModelBlocks(html, regex, label, requiredNotes, problems) {
+  for (const [block] of html.matchAll(regex)) {
+    const checked = block.match(/\bdata-checked="([^"]*)"/)?.[1]
+    if (checked !== PRICE_CHECKED) problems.push(`${label}核对日期是 ${checked ?? '（没写）'}，应为 ${PRICE_CHECKED}`)
+    const text = visibleText(block)
+    if (!Object.values(requiredNotes).some((note) => text.includes(note))) {
+      problems.push(`${label}缺「核对日期 + 预估」声明`)
+    }
+    for (const [amount] of text.matchAll(AMOUNT)) {
+      if (!MODEL_PAGE_ALLOWED_AMOUNTS.includes(amount.replace(/\s/g, ''))) {
+        problems.push(`${label}金额 ${amount} 不在 prices.mjs 的模型价格现算集合里`)
+      }
+    }
+  }
+}
+
+/** 页面上每个价格块 / 计算器块 / 模型页价格块的问题（空数组 = 合格）：核对日期、预估说明句、表外金额。 */
 export function priceBlockProblems(html) {
   const problems = []
   for (const [block] of html.matchAll(PRICE_BLOCK)) {
@@ -86,6 +117,9 @@ export function priceBlockProblems(html) {
       if (!CALCULATOR_ALLOWED_AMOUNTS.includes(amount.replace(/\s/g, ''))) problems.push(`计算器金额 ${amount} 不在 prices.mjs 单价或默认预设现算集合里`)
     }
   }
+  checkModelBlocks(html, MODEL_HERO_PRICE_BLOCK, '模型首屏价格块', MODEL_HERO_PRICE_NOTES, problems)
+  checkModelBlocks(html, MODEL_SCORES_PRICE_BLOCK, '模型分数散点/对比价格块', MODEL_SCORES_PRICE_NOTES, problems)
+  checkModelBlocks(html, MODEL_TABLE_PRICE_BLOCK, '模型价格表块', MODEL_TABLE_PRICE_NOTES, problems)
   return problems
 }
 
@@ -96,7 +130,12 @@ export function main({ root = rootFromArgs(), log = console.log, error = console
   let blocks = 0
   for (const file of pages) {
     const html = readRelative(root, file)
-    blocks += [...html.matchAll(PRICE_BLOCK)].length + [...html.matchAll(CALCULATOR_BLOCK)].length
+    blocks +=
+      [...html.matchAll(PRICE_BLOCK)].length +
+      [...html.matchAll(CALCULATOR_BLOCK)].length +
+      [...html.matchAll(MODEL_HERO_PRICE_BLOCK)].length +
+      [...html.matchAll(MODEL_SCORES_PRICE_BLOCK)].length +
+      [...html.matchAll(MODEL_TABLE_PRICE_BLOCK)].length
     for (const problem of priceBlockProblems(html)) badBlocks.push({ file, problem })
     for (const mention of findPriceMentions(pageText(html))) offenders.push({ file, ...mention })
   }

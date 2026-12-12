@@ -134,7 +134,7 @@ const IMAGE_COMPARE_ROWS = [
 
 function benchmarkCellText(row, locale) {
   const editorial = modelEditorial(row.slug, locale)
-  const fromEditorial = formatCompareBenchmarks(editorial?.evaluation, locale)
+  const fromEditorial = formatCompareBenchmarks(editorial?.evaluation, locale, row.slug)
   if (fromEditorial) return fromEditorial
   if (row.fallbackBenchmark?.[locale]) return row.fallbackBenchmark[locale]
   throw new Error(`对比页模型 ${row.slug} 缺少 evaluation 评测数据（也没有声明 fallbackBenchmark）`)

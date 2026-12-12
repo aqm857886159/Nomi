@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { findPriceMentions, pageText, priceBlockProblems } from './check-site-pricing.mjs'
-import { PRICE_CHECKED, renderPriceCalculator, renderPriceTable } from './marketing/prices.mjs'
+import {
+  MODEL_HERO_PRICE_NOTES,
+  PRICE_CHECKED,
+  estimateVideo10s1080p,
+  renderModelDetailPriceTable,
+  renderPriceCalculator,
+  renderPriceTable,
+} from './marketing/prices.mjs'
 
 const rules = (text) => findPriceMentions(text).map((mention) => mention.rule)
 
@@ -124,4 +131,23 @@ test('red: amounts outside the price calculator block still fail', () => {
   const html = page(`${renderPriceCalculator('zh-CN')}<p>默认 60 秒片只要 $10.79</p>`)
   assert.deepEqual(priceBlockProblems(html), [])
   assert.ok(findPriceMentions(pageText(html)).some((mention) => mention.match.includes('$1')))
+})
+
+test('green: model detail price table and hero 10s 1080P estimate block pass when derived from prices.mjs', () => {
+  const est = estimateVideo10s1080p('happywan')
+  assert.equal(est?.formatted, '$1.71')
+  for (const locale of ['zh-CN', 'en']) {
+    const hero = `<section data-model-hero-price data-checked="${PRICE_CHECKED}"><div data-hero-price-stat>${est.formatted}</div><p class="mp-hero-note">${MODEL_HERO_PRICE_NOTES[locale]}</p></section>`
+    const table = renderModelDetailPriceTable('happywan', locale)
+    const html = page(`${hero}${table}`)
+    assert.deepEqual(priceBlockProblems(html), [], locale)
+    assert.deepEqual(findPriceMentions(pageText(html)), [], locale)
+  }
+})
+
+test('red: model detail price block fails on stale date, missing estimate note, or fabricated $99.99', () => {
+  const table = renderModelDetailPriceTable('happywan', 'zh-CN')
+  assert.ok(priceBlockProblems(page(table.replace(`data-checked="${PRICE_CHECKED}"`, 'data-checked="2026-01-01"'))).some((p) => p.includes('2026-01-01')))
+  assert.ok(priceBlockProblems(page(table.replace('预估', '扣费'))).some((p) => p.includes('声明')))
+  assert.ok(priceBlockProblems(page(table.replace('$1.71', '$99.99'))).some((p) => p.includes('$99.99')))
 })

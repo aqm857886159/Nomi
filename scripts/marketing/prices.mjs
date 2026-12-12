@@ -1,10 +1,25 @@
-// 官网唯一能写价格的地方：首页「01 / 价格」、/pricing 定价页与旗舰模型页均从这里取数。
-// 只收事实卡 §9 核对过的行（2026-12-07 公开页）：
+// 官网唯一能写价格的地方：首页「01 / 价格」、/pricing 定价页、计算器与全部模型详情页均从这里取数。
+// 只收 2026-12-12 全量重核过的公开页行：
 //   · VERIFIED_PRICING_ROWS：APIMart 标价与厂商官网公开价逐行核对一致，展示「官方价（划线）→ APIMart 价」；
-//   · REFERENCE_ONLY_ROWS：厂商未公开统一单价或对照不一致，仅展示「APIMart 价（截至 2026-12-07）」，不做官方价对比。
-// 别处写报价仍由 check-site-pricing.mjs 拦下，仅放行本模块渲染的 [data-price-table] 块。
+//   · REFERENCE_ONLY_ROWS：厂商未公开统一单价或对照不一致，仅展示「APIMart 价（截至 2026-12-12）」，不做官方价对比；
+//   · MODEL_PRICING_BY_SLUG：49 个模型详情页单价与 10 秒 1080P 预估真源（model-pricing.mjs）。
+// 别处写报价仍由 check-site-pricing.mjs 拦下，仅放行本模块产出的价格块与计算器块。
+export {
+  MODEL_HERO_PRICE_NOTES,
+  MODEL_PAGE_ALLOWED_AMOUNTS,
+  MODEL_PRICE_CHECKED,
+  MODEL_PRICING_BY_SLUG,
+  MODEL_SCORES_PRICE_NOTES,
+  MODEL_TABLE_PRICE_NOTES,
+  buildModelPageAllowedAmounts,
+  durationColumnsForMax,
+  estimateVideo10s1080p,
+  getModelPricing,
+  primaryNonVideoPriceStat,
+  renderModelDetailPriceTable,
+} from './model-pricing.mjs'
 
-export const PRICE_CHECKED = '2026-12-07'
+export const PRICE_CHECKED = '2026-12-12'
 
 const escapeHtml = (value) => String(value)
   .replaceAll('&', '&amp;')
@@ -141,7 +156,7 @@ export const REFERENCE_ONLY_ROWS = Object.freeze([
     label: { 'zh-CN': 'Suno V6 · 音乐生成', en: 'Suno V6 · music generation' },
     apimart: '$0.05',
     unit: 'generation',
-    sources: ['https://apimart.ai/zh/model/suno'],
+    sources: ['https://apimart.ai/zh/model/music-api'],
   },
 ])
 
@@ -162,7 +177,7 @@ export const demoPriceOptions = (locale) => PRICE_ROWS.map((row) => ({
 const COPY = {
   'zh-CN': {
     caption: '同样的模型，官方价与 APIMart 价对照',
-    refCaption: '更多热门模型 APIMart 参考价（截至 2026-12-07）',
+    refCaption: `更多热门模型 APIMart 参考价（截至 ${PRICE_CHECKED}）`,
     model: '模型',
     official: '官方价',
     apimart: 'APIMart 价',
@@ -171,7 +186,7 @@ const COPY = {
   },
   en: {
     caption: 'The same models: official price vs APIMart price',
-    refCaption: 'More flagship models: APIMart reference rates (as of 2026-12-07)',
+    refCaption: `More flagship models: APIMart reference rates (as of ${PRICE_CHECKED})`,
     model: 'Model',
     official: 'Official',
     apimart: 'APIMart price',

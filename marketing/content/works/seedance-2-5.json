@@ -1,0 +1,83 @@
+{
+  "slug": "seedance-2-5",
+  "sameModelAs": null,
+  "collection": null,
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "Seedance 2.5",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "Seedance 2.5",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "x",
+      "query": "Seedance 2.5",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "Seedance 2.5",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1Mwu86dEfh",
+      "author": "抽象仔XEIIZO",
+      "authorIsMaker": false,
+      "readBack": "我们用Seedance2.5重拍了《皇帝的新衣》",
+      "usesModelEvidence": "我们用Seedance2.5重拍了《皇帝的新衣》",
+      "publishedAt": "2026-08-09",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 1731725,
+        "likes": 88968
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=qVjkDxVuJ6g",
+      "author": "Warvox Studio",
+      "authorIsMaker": false,
+      "readBack": "Dragon Ball – RAI – Part 5: Seeds of Tyranny | Seedance 2.5",
+      "usesModelEvidence": "Video credits state all episodes animated with Seedance 2.5",
+      "publishedAt": "2026-10-31",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 1290905,
+        "likes": 4602
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/AIwithSynthia/status/2108760866422415701",
+      "author": "Synthia (@AIwithSynthia)",
+      "authorIsMaker": false,
+      "readBack": "Don't F*** with her — Made using Seedance 2.5",
+      "usesModelEvidence": "Don't F*** with her Made using Seedance",
+      "publishedAt": "2026-10-10",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "likes": 9903
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/AIwithkhan/status/2092971211169100048",
+      "author": "Smiling Khan (@AIwithkhan)",
+      "authorIsMaker": false,
+      "readBack": "Baddie from Korea — Seedance 2.5",
+      "usesModelEvidence": "Baddie from Korea Seedance 2.5",
+      "publishedAt": "2026-08-27",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "likes": 6073
+      }
+    }
+  ]
+}

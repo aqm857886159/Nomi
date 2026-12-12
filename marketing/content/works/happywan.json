@@ -1,0 +1,129 @@
+{
+  "slug": "happywan",
+  "sameModelAs": null,
+  "collection": {
+    "name": "EvoLink HappyWan 案例合集",
+    "url": "https://github.com/EvoLinkAI/awesome-happywan-video-use-cases",
+    "count": 101,
+    "license": "NOASSERTION"
+  },
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "HappyWan",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "HappyWan",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "x",
+      "query": "HappyWan",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "HappyWan",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1ErCFz4EEN",
+      "author": "ByeByeBlueBerry",
+      "authorIsMaker": false,
+      "readBack": "假如印度翻拍《来自星星的你》【AI MV大赛】",
+      "usesModelEvidence": "本视频制作使用阿里巴巴新一代视频大模型HappyWan。",
+      "publishedAt": "2026-12-08",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 376916,
+        "likes": 14316
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV15rCjzaEj7",
+      "author": "数眼智能AI",
+      "authorIsMaker": false,
+      "readBack": "同一提示词，HappyWan和Seedance 2.5谁更会拍中式恐怖？",
+      "usesModelEvidence": "同一提示词，HappyWan和Seedance 2.5谁更会拍中式恐怖？",
+      "publishedAt": "2026-12-10",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 340237,
+        "likes": 4176
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1jXCizRE8m",
+      "author": "拾柒燧",
+      "authorIsMaker": false,
+      "readBack": "《向南》动画 happywan漫画分镜",
+      "usesModelEvidence": "《向南》动画 happywan漫画分镜",
+      "publishedAt": "2026-12-09",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 260260,
+        "likes": 20244
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=ELwBuZq2dbo",
+      "author": "Theoretically Media",
+      "authorIsMaker": false,
+      "readBack": "The Wildest AI Film Trailer You'll See Today: Terminator Dragon (HappyWan)",
+      "usesModelEvidence": "Every shot was generated with HappyWan",
+      "publishedAt": "2026-12-07",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 309067,
+        "likes": 8055
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/HappyWanAI/status/2129968179116113926",
+      "author": "HappyWan AI (@HappyWanAI)",
+      "authorIsMaker": true,
+      "readBack": "Introducing HappyWan, Alibaba's new video generation model.",
+      "usesModelEvidence": "Introducing HappyWan, Alibaba's",
+      "publishedAt": "2026-12-07",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "likes": 2881
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/srikanthbellary/status/2130266941784739991",
+      "author": "Srikanth Bellary (@srikanthbellary)",
+      "authorIsMaker": false,
+      "readBack": "Every frame generated with HappyWan — REVENGE OF THE SENTIENT",
+      "usesModelEvidence": "Every frame generated with HappyWan",
+      "publishedAt": "2026-12-08",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "likes": 2753
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/adilinthewild/status/2129363479937405438",
+      "author": "Adil Alimzhanov (@adilinthewild)",
+      "authorIsMaker": false,
+      "readBack": "Black Falcon is insane. 45-second single-pass kaiju vs mech over San Francisco.",
+      "usesModelEvidence": "Black Falcon (HappyWan blind arena codename)",
+      "publishedAt": "2026-12-05",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "likes": 2030
+      }
+    }
+  ]
+}

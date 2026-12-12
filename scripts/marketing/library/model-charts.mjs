@@ -1,0 +1,534 @@
+// 模型页「分数和价钱」/「分数」板块：双尺寸 SVG（桌面 600px .c-wide + 手机 360px .c-narrow，字号 >= 13px）+ 收起的对比表 <details>。
+// 所有名次、分数、区间、票数全部读自 marketing/content/benchmarks/<id>.json 快照；
+// 所有价格全部读自 scripts/marketing/prices.mjs（estimateVideo10s1080p），绝不手写或回退 0。
+import { MODEL_SCORES_PRICE_NOTES, PRICE_CHECKED, estimateVideo10s1080p } from '../prices.mjs'
+import { escapeAttr, escapeText, localizedPath } from '../shell.mjs'
+import { findBenchmarkRow, formatInteger, formatRoundedScore, getBenchmark, getBenchmarkSnapshot } from './benchmarks.mjs'
+import { libraryPaths, modelEditorial, publicModels } from './data.mjs'
+
+function shortRowLabel(row, currentSlug, includeRankPrefix = false, maxLen = 18) {
+  let label = String(row.model ?? '')
+    .replace(/^Dreamina\s+/i, '')
+    .replace(/\s*\(Gemini[^)]*\)/i, '')
+    .replace(/\s*1080p\s*\(Pro\)/i, '')
+    .replace(/\s*\(768p\)/i, '')
+    .replace(/\s*\(max\)/i, '')
+    .replace(/\s*\(high\)/i, '')
+    .replace(/^Happy Wan$/i, 'HappyWan')
+    .trim()
+  const prefix = includeRankPrefix ? `#${row.rank} ` : ''
+  const budget = Math.max(8, maxLen - prefix.length)
+  if (label.length > budget) label = `${label.slice(0, budget - 1)}…`
+  return `${prefix}${label}`
+}
+
+function selectChartRows(snapshot, currentSlug) {
+  const rows = snapshot.rows || []
+  if (rows.length <= 10) {
+    return { rows, includeRankPrefix: false, scopeCount: rows.length }
+  }
+  const top = rows.slice(0, 8)
+  const inTop = top.some((r) => r.slug === currentSlug || r.aliases?.includes(currentSlug))
+  if (inTop) {
+    return { rows: top, includeRankPrefix: false, scopeCount: 8 }
+  }
+  const idx = rows.findIndex((r) => r.slug === currentSlug || r.aliases?.includes(currentSlug))
+  if (idx < 0) return { rows: top, includeRankPrefix: false, scopeCount: 8 }
+  const tail = []
+  if (idx - 1 >= 6) tail.push(rows[idx - 1])
+  tail.push(rows[idx])
+  const headCount = 8 - tail.length
+  return {
+    rows: [...rows.slice(0, headCount), ...tail],
+    includeRankPrefix: true,
+    scopeCount: null,
+  }
+}
+
+function niceStep(span) {
+  if (span <= 140) return 50
+  if (span <= 520) return 100
+  return 200
+}
+
+function renderSingleRankSvg(rows, currentSlug, { width, labelX, plotLeft, plotRight, tickFont, rowFont, maxLabelChars = 18, titleId, titleText }) {
+  const lows = rows.map((r) => r.ciLow ?? (r.ci != null ? r.elo - r.ci : r.elo))
+  const highs = rows.map((r) => r.ciHigh ?? (r.ci != null ? r.elo + r.ci : r.elo))
+  const minVal = Math.min(...lows)
+  const maxVal = Math.max(...highs)
+  const step = niceStep(maxVal - minVal)
+  const domainMin = Math.floor((minVal - 12) / step) * step
+  const domainMax = Math.ceil((maxVal + 18) / step) * step
+  const span = Math.max(1, domainMax - domainMin)
+  const xOf = (v) => plotLeft + ((v - domainMin) / span) * (plotRight - plotLeft)
+
+  const rowGap = 31.8
+  const firstY = 28
+  const gridBottom = firstY + (rows.length - 1) * rowGap + 14
+  const height = Math.round(gridBottom + 32)
+
+  const gridLines = []
+  for (let tick = domainMin; tick <= domainMax; tick += step) {
+    const tx = xOf(tick)
+    if (tx < plotLeft - 4 || tx > plotRight + 4) continue
+    gridLines.push(
+      `<line x1="${tx.toFixed(1)}" y1="12" x2="${tx.toFixed(1)}" y2="${gridBottom.toFixed(1)}" stroke="#24231f" stroke-width="1"/>` +
+      `<text x="${tx.toFixed(1)}" y="${(gridBottom + 20).toFixed(1)}" fill="#8e897f" font-size="${tickFont}" text-anchor="middle" font-family="Inter, sans-serif">${tick}</text>`,
+    )
+  }
+
+  const rowEls = rows.map((r, i) => {
+    const isCurrent = r.slug === currentSlug || (Array.isArray(r.aliases) && r.aliases.includes(currentSlug))
+    const cy = firstY + i * rowGap
+    const low = r.ciLow ?? (r.ci != null ? r.elo - r.ci : r.elo)
+    const high = r.ciHigh ?? (r.ci != null ? r.elo + r.ci : r.elo)
+    const cx = xOf(r.elo)
+    const x1 = xOf(low)
+    const x2 = xOf(high)
+    const dotFill = isCurrent ? '#7db4ff' : '#6b675f'
+    const textFill = isCurrent ? '#f2efe8' : '#b9b4aa'
+    const weight = isCurrent ? '600' : '400'
+    const radius = isCurrent ? 6 : 5
+    const scoreStr = formatRoundedScore(r.elo)
+    const lowStr = formatRoundedScore(low)
+    const highStr = formatRoundedScore(high)
+    const label = shortRowLabel(r, currentSlug, r._withRankPrefix, maxLabelChars)
+    const scoreX = Math.min(width - 4, Math.max(x2, cx) + 8)
+    const anchor = scoreX > width - 28 ? 'end' : 'start'
+    const adjustedScoreX = anchor === 'end' ? Math.max(plotLeft, Math.min(x1, cx) - 8) : scoreX
+    return `<g data-rank="${r.rank}" data-elo="${r.elo}"${isCurrent ? ' data-current-model="true"' : ''}>` +
+      `<text x="${labelX}" y="${(cy + 4).toFixed(1)}" fill="${textFill}" font-size="${rowFont}" font-weight="${weight}" text-anchor="end" font-family="Inter, sans-serif">${escapeText(label)}</text>` +
+      `<line x1="${x1.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${cy.toFixed(1)}" stroke="${dotFill}" stroke-width="2" stroke-linecap="round"/>` +
+      `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${radius}" fill="${dotFill}" stroke="#0b0b0c" stroke-width="2"><title>${escapeText(`${r.model} ${scoreStr} (${lowStr}–${highStr})`)}</title></circle>` +
+      `<text x="${adjustedScoreX.toFixed(1)}" y="${(cy + 4).toFixed(1)}" fill="${textFill}" font-size="${rowFont}" font-weight="${weight}" text-anchor="${anchor}" font-family="Inter, sans-serif">${escapeText(scoreStr)}</text>` +
+      `</g>`
+  })
+
+  return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="${escapeAttr(titleId)}" class="mp-svg"><title id="${escapeAttr(titleId)}">${escapeText(titleText)}</title>${gridLines.join('')}${rowEls.join('')}</svg>`
+}
+
+export function renderRankChartFigure(benchmarkId, currentSlug, locale) {
+  const bench = getBenchmark(benchmarkId)
+  const snapshot = getBenchmarkSnapshot(benchmarkId)
+  if (!bench || !snapshot) return ''
+  const isZh = locale === 'zh-CN'
+  const { rows: rawRows, includeRankPrefix, scopeCount } = selectChartRows(snapshot, currentSlug)
+  const rows = rawRows.map((r) => ({ ...r, _withRankPrefix: includeRankPrefix }))
+  const currentRow = findBenchmarkRow(benchmarkId, currentSlug)
+
+  const boardTitle = bench.displayTitle[locale] ?? bench.shortName
+  const headText = scopeCount
+    ? (isZh ? `${boardTitle} · 前 ${scopeCount}` : `${boardTitle} · Top ${scopeCount}`)
+    : boardTitle
+
+  let subText = ''
+  if (currentRow) {
+    if (currentRow.winRate != null) {
+      subText = isZh
+        ? `当前模型第 ${currentRow.rank} · 盲测胜率 ${Math.round(currentRow.winRate)}%`
+        : `#${currentRow.rank} overall · ${Math.round(currentRow.winRate)}% blind win rate`
+    } else if (currentRow.anchor) {
+      subText = isZh
+        ? `第 ${currentRow.rank} · ${formatRoundedScore(currentRow.elo)} Elo 固定基准锚点`
+        : `#${currentRow.rank} · ${formatRoundedScore(currentRow.elo)} Elo fixed anchor baseline`
+    } else {
+      subText = isZh
+        ? `当前模型第 ${currentRow.rank}（共 ${snapshot.totalModels} 款参评模型）`
+        : `#${currentRow.rank} of ${snapshot.totalModels} evaluated models`
+    }
+  }
+
+  const titleText = isZh
+    ? `${boardTitle}分数和 95% 置信区间`
+    : `${boardTitle} Elo scores and 95% confidence intervals`
+
+  const wideSvg = renderSingleRankSvg(rows, currentSlug, {
+    width: 600,
+    labelX: 150,
+    plotLeft: 162,
+    plotRight: 546,
+    tickFont: 13,
+    rowFont: 13,
+    maxLabelChars: 18,
+    titleId: `rk-${benchmarkId}-600`,
+    titleText,
+  })
+  const narrowSvg = renderSingleRankSvg(rows, currentSlug, {
+    width: 360,
+    labelX: 132,
+    plotLeft: 142,
+    plotRight: 312,
+    tickFont: 13,
+    rowFont: 13,
+    maxLabelChars: 15,
+    titleId: `rk-${benchmarkId}-360`,
+    titleText,
+  })
+
+  const metaParts = [isZh ? '点是分数，横线是 95% 区间' : 'Dot is score; bar is 95% CI']
+  if (snapshot.totalPrompts && snapshot.totalVotes) {
+    metaParts.push(
+      isZh
+        ? `${formatInteger(snapshot.totalPrompts)} 题、${formatInteger(snapshot.totalVotes)} 票`
+        : `${formatInteger(snapshot.totalPrompts)} prompts, ${formatInteger(snapshot.totalVotes)} votes`,
+    )
+  } else if (currentRow?.votes) {
+    metaParts.push(
+      isZh
+        ? `${formatInteger(currentRow.votes)} ${bench.sampleUnit['zh-CN']}`
+        : `${formatInteger(currentRow.votes)} ${bench.sampleUnit.en}`,
+    )
+  }
+  metaParts.push(isZh ? `读于 ${snapshot.checkedAt}` : `read ${snapshot.checkedAt}`)
+
+  return `<figure class="mp-chart-card" data-benchmark-chart="${escapeAttr(benchmarkId)}">
+  <figcaption class="mp-chart-cap">
+    <span class="mp-chart-title">${escapeText(headText)}</span>
+    ${subText ? `<span class="mp-chart-sub">${escapeText(subText)}</span>` : ''}
+  </figcaption>
+  <div class="c-wide">${wideSvg}</div>
+  <div class="c-narrow">${narrowSvg}</div>
+  <p class="mp-chart-foot">${escapeText(metaParts.join(' · '))}</p>
+</figure>`
+}
+
+function renderSingleScatterSvg(points, currentSlug, locale, { width, height, plotLeft, plotRight, plotTop, plotBottom, fontSize, titleId }) {
+  const isZh = locale === 'zh-CN'
+  const maxCost = Math.max(...points.map((p) => p.cost10s))
+  const tickCeil = Math.max(2, Math.ceil(maxCost))
+  const elos = points.map((p) => p.elo)
+  const minElo = Math.min(...elos)
+  const maxElo = Math.max(...elos)
+  const step = niceStep(maxElo - minElo)
+  const yMin = Math.floor((minElo - 20) / step) * step
+  const yMax = Math.ceil((maxElo + 20) / step) * step
+  const ySpan = Math.max(1, yMax - yMin)
+
+  const xOf = (cost) => plotLeft + (cost / tickCeil) * (plotRight - plotLeft)
+  const yOf = (elo) => plotBottom - ((elo - yMin) / ySpan) * (plotBottom - plotTop)
+
+  const yGrid = []
+  for (let yTick = yMin; yTick <= yMax; yTick += step) {
+    const py = yOf(yTick)
+    yGrid.push(
+      `<line x1="${plotLeft}" y1="${py.toFixed(1)}" x2="${plotRight}" y2="${py.toFixed(1)}" stroke="#24231f" stroke-width="1"/>` +
+      `<text x="${plotLeft - 8}" y="${(py + 4).toFixed(1)}" fill="#8e897f" font-size="${fontSize}" text-anchor="end" font-family="Inter, sans-serif">${yTick}</text>`,
+    )
+  }
+
+  const xTicks = []
+  const xStep = tickCeil > 6 && width < 400 ? 2 : 1
+  for (let c = 0; c <= tickCeil; c += xStep) {
+    const px = xOf(c)
+    xTicks.push(
+      `<text x="${px.toFixed(1)}" y="${plotBottom + 20}" fill="#8e897f" font-size="${fontSize}" text-anchor="middle" font-family="Inter, sans-serif">$${c}</text>`,
+    )
+  }
+
+  const hint = isZh ? '↖ 又好又便宜' : '↖ Better & cheaper'
+  const sorted = [...points].sort((a, b) => Number(a.isCurrent) - Number(b.isCurrent))
+  const placedLabels = []
+
+  const pointEls = sorted.map((p) => {
+    const cx = xOf(p.cost10s)
+    const cy = yOf(p.elo)
+    const fill = p.isCurrent ? '#7db4ff' : '#6b675f'
+    const textFill = p.isCurrent ? '#f2efe8' : '#b9b4aa'
+    const weight = p.isCurrent ? '600' : '400'
+    const r = p.isCurrent ? 7 : 6
+    const nearRight = cx > plotLeft + (plotRight - plotLeft) * 0.62
+    const anchor = nearRight ? 'end' : 'start'
+    const lx = nearRight ? cx - 11 : cx + 11
+    let ly = cy + 4
+    for (const prev of placedLabels) {
+      if (Math.abs(prev.x - lx) < 110 && Math.abs(prev.y - ly) < 15) {
+        ly = prev.y < cy ? cy + 16 : cy - 10
+      }
+    }
+    placedLabels.push({ x: lx, y: ly })
+    const labelText = `${p.label} · ${p.formattedPrice}`
+    return `<g data-scatter-slug="${escapeAttr(p.slug)}">` +
+      `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r}" fill="${fill}" stroke="#0b0b0c" stroke-width="2"><title>${escapeText(`${p.label} ${p.formattedPrice} · ${formatRoundedScore(p.elo)}`)}</title></circle>` +
+      `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" fill="${textFill}" font-size="${fontSize}" font-weight="${weight}" text-anchor="${anchor}" font-family="Inter, sans-serif">${escapeText(labelText)}</text>` +
+      `</g>`
+  })
+
+  const titleText = isZh
+    ? '10 秒 1080P 预估价钱和盲测分数散点图'
+    : '10 s 1080p estimated price vs blind arena score'
+
+  return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="${escapeAttr(titleId)}" class="mp-svg"><title id="${escapeAttr(titleId)}">${escapeText(titleText)}</title>${yGrid.join('')}${xTicks.join('')}<text x="${plotLeft + 10}" y="23" fill="#8e897f" font-size="${fontSize}" font-family="Inter, sans-serif">${escapeText(hint)}</text>${pointEls.join('')}</svg>`
+}
+
+export function renderPriceScoreScatterFigure(benchmarkId, currentSlug, locale, data, modelNameFn, pricingMap) {
+  const bench = getBenchmark(benchmarkId)
+  const snapshot = getBenchmarkSnapshot(benchmarkId)
+  if (!bench || !snapshot || snapshot.kind !== 'video') return null
+
+  const bySlug = new Map(data.models.map((m) => [m.slug, m]))
+  const seenSlugs = new Set()
+  const points = []
+
+  for (const row of snapshot.rows) {
+    const candidateSlugs = [row.slug, ...(row.aliases || [])].filter(Boolean)
+    // 如果当前模型就是该行的 alias（如 happywan-prime），用当前模型的价格画当前模型
+    const targetSlug = candidateSlugs.includes(currentSlug) ? currentSlug : row.slug
+    if (!targetSlug || seenSlugs.has(targetSlug)) continue
+    const est = estimateVideo10s1080p(targetSlug, pricingMap)
+    if (!est) continue
+    seenSlugs.add(targetSlug)
+    const modelObj = bySlug.get(targetSlug)
+    const label = modelObj ? modelNameFn(modelObj, locale) : shortRowLabel(row, currentSlug, false)
+    points.push({
+      slug: targetSlug,
+      label,
+      elo: row.elo,
+      cost10s: est.cost10s,
+      formattedPrice: est.formatted,
+      isCurrent: targetSlug === currentSlug,
+    })
+  }
+
+  if (points.length < 2) return null
+
+  // 当同一榜单已核实 1080P 价格的模型超过 6 个时，优先保留当前模型 + 分数前 5 个有价模型，防止文字叠成一团
+  let displayPoints = points
+  if (points.length > 6) {
+    const topFive = points.filter((p) => !p.isCurrent).slice(0, 5)
+    const cur = points.find((p) => p.isCurrent)
+    displayPoints = cur ? [cur, ...topFive] : points.slice(0, 6)
+  }
+
+  const isZh = locale === 'zh-CN'
+  const boardShort = bench.displayTitle[locale] ?? bench.shortName
+  const wideSvg = renderSingleScatterSvg(displayPoints, currentSlug, locale, {
+    width: 600,
+    height: 300,
+    plotLeft: 52,
+    plotRight: 576,
+    plotTop: 38,
+    plotBottom: 260,
+    fontSize: 13,
+    titleId: `sc-${benchmarkId}-600`,
+  })
+  const narrowSvg = renderSingleScatterSvg(displayPoints, currentSlug, locale, {
+    width: 360,
+    height: 280,
+    plotLeft: 52,
+    plotRight: 336,
+    plotTop: 38,
+    plotBottom: 240,
+    fontSize: 14,
+    titleId: `sc-${benchmarkId}-360`,
+  })
+
+  const footNote = isZh
+    ? `只画已核实 1080P 价的模型 · ${MODEL_SCORES_PRICE_NOTES['zh-CN']}`
+    : `Plots models with verified 1080p rates only · ${MODEL_SCORES_PRICE_NOTES.en}`
+
+  return `<figure class="mp-chart-card" data-price-scatter="${escapeAttr(benchmarkId)}">
+  <figcaption class="mp-chart-cap">
+    <span class="mp-chart-title">${isZh ? '价钱和分数' : 'Price vs score'}</span>
+    <span class="mp-chart-sub">${escapeText(isZh ? `10 秒 1080P 预估价 · ${boardShort}` : `10 s · 1080p est. · ${boardShort}`)}</span>
+  </figcaption>
+  <div class="c-wide">${wideSvg}</div>
+  <div class="c-narrow">${narrowSvg}</div>
+  <p class="mp-chart-foot" data-scores-price-note>${escapeText(footNote)}</p>
+</figure>`
+}
+
+function totalRefCount(model) {
+  const refs = model?.facts?.references ?? {}
+  let sum = 0
+  for (const key of ['image_ref', 'video_ref', 'audio_ref']) {
+    if (Number.isInteger(refs[key]) && refs[key] > 0) sum += refs[key]
+  }
+  if (sum > 0) return sum
+  let frames = 0
+  for (const key of ['first_frame', 'last_frame']) {
+    if (Number.isInteger(refs[key]) && refs[key] > 0) frames += refs[key]
+  }
+  return frames > 0 ? frames : null
+}
+
+function pickComparisonPeers(data, model, editorial) {
+  const published = publicModels(data).filter((m) => m.kind === model.kind && m.slug !== model.slug)
+  const bySlug = new Map(published.map((m) => [m.slug, m]))
+  const chosen = []
+  for (const slug of editorial.relatedModels ?? []) {
+    if (bySlug.has(slug) && !chosen.some((m) => m.slug === slug)) {
+      chosen.push(bySlug.get(slug))
+      if (chosen.length >= 2) break
+    }
+  }
+  for (const candidate of published) {
+    if (chosen.length >= 2) break
+    if (!chosen.some((m) => m.slug === candidate.slug)) chosen.push(candidate)
+  }
+  return [model, ...chosen]
+}
+
+export function renderScoresSection({
+  model,
+  editorial,
+  resolvedEvaluations,
+  locale,
+  data,
+  modelNameFn,
+  resolutionsOfFn,
+  pricingMap,
+}) {
+  const rankedEvals = resolvedEvaluations.filter((item) => item.benchmark && item.status !== 'unlisted')
+  if (rankedEvals.length === 0) return ''
+
+  const isZh = locale === 'zh-CN'
+  // 首图优先选名次最靠前的那张榜（如 HappyWan 选 higgsfield-video #1，Nano Banana 3 选 higgsfield-image #2 或 aa-image-t2i）
+  const sortedRanked = [...rankedEvals].sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999))
+  const primaryEval = sortedRanked[0]
+
+  const rankFig1 = renderRankChartFigure(primaryEval.benchmark, model.slug, locale)
+  const scatterFig = model.kind === 'video'
+    ? renderPriceScoreScatterFigure(primaryEval.benchmark, model.slug, locale, data, modelNameFn, pricingMap)
+    : null
+  const secondaryEval = !scatterFig && sortedRanked.length > 1 ? sortedRanked[1] : null
+  const secondFig = scatterFig ?? (secondaryEval ? renderRankChartFigure(secondaryEval.benchmark, model.slug, locale) : '')
+
+  // 对比表（当前模型 + 2 个同类型对照模型）
+  const comparedModels = pickComparisonPeers(data, model, editorial)
+  const videoEstimates = model.kind === 'video'
+    ? comparedModels.map((m) => estimateVideo10s1080p(m.slug, pricingMap))
+    : []
+  const hasAnyTablePrice = videoEstimates.some(Boolean)
+  const hasAnyPrice = Boolean(scatterFig || hasAnyTablePrice)
+
+  const tableRows = []
+  if (model.kind === 'video' && hasAnyTablePrice) {
+    const minCost = Math.min(...videoEstimates.filter(Boolean).map((e) => e.cost10s))
+    const cells = comparedModels.map((m, idx) => {
+      const est = videoEstimates[idx]
+      const best = est && Math.abs(est.cost10s - minCost) < 1e-6
+      const cls = [idx === 0 ? 'is-cur' : '', best ? 'is-best' : ''].filter(Boolean).join(' ')
+      const text = est ? est.formatted : (isZh ? '未核实' : 'Unverified')
+      return `<td${cls ? ` class="${cls}"` : ''}>${escapeText(text)}</td>`
+    }).join('')
+    tableRows.push(`<tr><th scope="row">${isZh ? '10 秒 · 1080P 预估' : '10 s · 1080p (est.)'}</th>${cells}</tr>`)
+  }
+
+  // 把本模型涉及到的登记榜单（含 unlisted 提示榜，最多 3 张）放进对比表
+  const benchIds = [...new Set(resolvedEvaluations.filter((e) => e.benchmark).map((e) => e.benchmark))].slice(0, 3)
+  for (const benchId of benchIds) {
+    const bench = getBenchmark(benchId)
+    if (!bench) continue
+    const rowEntries = comparedModels.map((m) => findBenchmarkRow(benchId, m.slug))
+    const validRanks = rowEntries.filter(Boolean).map((r) => r.rank)
+    const bestRank = validRanks.length ? Math.min(...validRanks) : null
+    const cells = rowEntries.map((r, idx) => {
+      const best = r && bestRank != null && r.rank === bestRank
+      const cls = [idx === 0 ? 'is-cur' : '', best ? 'is-best' : ''].filter(Boolean).join(' ')
+      const text = r
+        ? (isZh ? `第 ${r.rank} · ${formatRoundedScore(r.elo)}` : `#${r.rank} · ${formatRoundedScore(r.elo)}`)
+        : (isZh ? '还没上榜' : 'Not listed')
+      return `<td${cls ? ` class="${cls}"` : ''}>${escapeText(text)}</td>`
+    }).join('')
+    tableRows.push(`<tr><th scope="row">${escapeText(bench.displayTitle[locale] ?? bench.shortName)}</th>${cells}</tr>`)
+  }
+
+  if (model.kind === 'video') {
+    const durs = comparedModels.map((m) => m.facts?.durationSeconds?.max ?? null)
+    const maxDur = Math.max(...durs.filter(Number.isFinite))
+    const cells = durs.map((d, idx) => {
+      const best = d != null && d === maxDur
+      const cls = [idx === 0 ? 'is-cur' : '', best ? 'is-best' : ''].filter(Boolean).join(' ')
+      const text = d != null ? (isZh ? `${d} 秒` : `${d} s`) : '—'
+      return `<td${cls ? ` class="${cls}"` : ''}>${escapeText(text)}</td>`
+    }).join('')
+    tableRows.push(`<tr><th scope="row">${isZh ? '最长一条' : 'Longest clip'}</th>${cells}</tr>`)
+  }
+
+  const refCounts = comparedModels.map((m) => totalRefCount(m))
+  if (refCounts.some((n) => n != null)) {
+    const maxRef = Math.max(...refCounts.filter(Number.isFinite))
+    const unit = model.kind === 'image' ? (isZh ? ' 张' : '') : (isZh ? ' 份' : '')
+    const cells = refCounts.map((n, idx) => {
+      const best = n != null && n === maxRef
+      const cls = [idx === 0 ? 'is-cur' : '', best ? 'is-best' : ''].filter(Boolean).join(' ')
+      const text = n != null ? `${n}${unit}` : '—'
+      return `<td${cls ? ` class="${cls}"` : ''}>${escapeText(text)}</td>`
+    }).join('')
+    tableRows.push(`<tr><th scope="row">${isZh ? '最多参考' : 'Max references'}</th>${cells}</tr>`)
+  }
+
+  const resList = comparedModels.map((m) => {
+    const top = resolutionsOfFn(m).at(-1) ?? (m.slug === 'magi-2' ? '1080p' : null)
+    return top ? top.toUpperCase() : null
+  })
+  if (resList.some(Boolean)) {
+    const rankNum = (val) => {
+      if (!val) return 0
+      const k = /^(\d+(?:\.\d+)?)K$/.exec(val)
+      if (k) return Number(k[1]) * 1000
+      const p = /^(\d+)P$/.exec(val)
+      return p ? Number(p[1]) : 0
+    }
+    const maxR = Math.max(...resList.map(rankNum))
+    const cells = resList.map((val, idx) => {
+      const best = val && rankNum(val) === maxR && maxR > 0
+      const cls = [idx === 0 ? 'is-cur' : '', best ? 'is-best' : ''].filter(Boolean).join(' ')
+      return `<td${cls ? ` class="${cls}"` : ''}>${escapeText(val ?? '—')}</td>`
+    }).join('')
+    tableRows.push(`<tr><th scope="row">${isZh ? '最高清晰度' : 'Max resolution'}</th>${cells}</tr>`)
+  }
+
+  const comparedNames = comparedModels.map((m) => modelNameFn(m, locale))
+  const headCells = comparedModels.map((m, idx) => {
+    const label = comparedNames[idx]
+    if (idx === 0) return `<th scope="col" class="is-cur-head">${escapeText(label)}</th>`
+    const hasPage = Boolean(modelEditorial(m.slug, 'zh-CN') && modelEditorial(m.slug, 'en'))
+    const inner = hasPage
+      ? `<a href="${escapeAttr(localizedPath(locale, libraryPaths.model(m.slug)))}">${escapeText(label)}</a>`
+      : escapeText(label)
+    return `<th scope="col">${inner}</th>`
+  }).join('')
+
+  const summaryLabel = isZh
+    ? `看对比表：${comparedNames.join(' · ')}`
+    : `Compare table: ${comparedNames.join(' · ')}`
+  const extraPriceNote = !scatterFig && hasAnyTablePrice
+    ? `<p class="mp-chart-foot" data-scores-price-note>${escapeText(MODEL_SCORES_PRICE_NOTES[locale])}</p>`
+    : ''
+
+  const compareHash = model.kind === 'image' ? '#image-matrix' : '#video-matrix'
+  const compareHref = `${localizedPath(locale, libraryPaths.compare)}${compareHash}`
+  const compareLinkLabel = model.kind === 'image'
+    ? (isZh ? '全部图片模型对比 →' : 'Compare all image models →')
+    : (isZh ? '全部视频模型对比 →' : 'Compare all video models →')
+
+  const sectionTitle = hasAnyPrice
+    ? (isZh ? '分数和价钱' : 'Scores & price')
+    : (isZh ? '分数' : 'Scores')
+  const priceAttrs = hasAnyPrice ? ` data-model-scores-price data-checked="${PRICE_CHECKED}"` : ''
+
+  return `<section class="mp-sec" aria-labelledby="scores"${priceAttrs} data-board="model.scores">
+  <span id="evaluation" class="mp-anchor-alias" aria-hidden="true"></span>
+  <div class="mp-sec-head">
+    <h2 id="scores">${escapeText(sectionTitle)}</h2>
+    <a class="mp-sec-more" href="${escapeAttr(compareHref)}">${escapeText(compareLinkLabel)}</a>
+  </div>
+  <div class="mp-charts-grid">
+    ${rankFig1}
+    ${secondFig}
+  </div>
+  <details class="mp-details-box" data-board="model.compare-details">
+    <summary>${escapeText(summaryLabel)}</summary>
+    <div class="mp-details-body">
+      <div class="mp-table-wrap">
+        <table class="mp-table mp-compare-table">
+          <thead><tr><td></td>${headCells}</tr></thead>
+          <tbody>${tableRows.join('')}</tbody>
+        </table>
+      </div>
+      ${extraPriceNote}
+    </div>
+  </details>
+</section>`
+}

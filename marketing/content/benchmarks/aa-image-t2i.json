@@ -1,0 +1,1320 @@
+{
+  "id": "aa-image-t2i",
+  "kind": "image",
+  "url": "https://artificialanalysis.ai/image/leaderboard/text-to-image",
+  "checkedAt": "2026-12-12",
+  "totalModels": 87,
+  "rows": [
+    {
+      "rank": 1,
+      "rankRange": [
+        1,
+        1
+      ],
+      "model": "GPT Image 2.6 Sunburst (max)",
+      "creator": "OpenAI",
+      "slug": "gpt-image-2-6-sunburst",
+      "elo": 1266,
+      "ci": 13,
+      "ciLow": 1253,
+      "ciHigh": 1279,
+      "votes": 6003
+    },
+    {
+      "rank": 2,
+      "rankRange": [
+        2,
+        4
+      ],
+      "model": "GPT Image 2.6 Flare (max)",
+      "creator": "OpenAI",
+      "slug": "gpt-image-2-6-flare",
+      "elo": 1228,
+      "ci": 11,
+      "ciLow": 1217,
+      "ciHigh": 1239,
+      "votes": 7907
+    },
+    {
+      "rank": 3,
+      "rankRange": [
+        2,
+        3
+      ],
+      "model": "GPT Image 2.5 Sunburst (max)",
+      "creator": "OpenAI",
+      "slug": "gpt-image-2-5-sunburst",
+      "elo": 1227,
+      "ci": 10,
+      "ciLow": 1217,
+      "ciHigh": 1237,
+      "votes": 14358
+    },
+    {
+      "rank": 4,
+      "rankRange": [
+        4,
+        6
+      ],
+      "model": "GPT Image 2.5 Flare (max)",
+      "creator": "OpenAI",
+      "slug": "gpt-image-2-5-flare",
+      "elo": 1213,
+      "ci": 10,
+      "ciLow": 1203,
+      "ciHigh": 1223,
+      "votes": 13726
+    },
+    {
+      "rank": 5,
+      "rankRange": [
+        3,
+        7
+      ],
+      "model": "Nano Banana 3",
+      "creator": "Google",
+      "slug": "nano-banana-3",
+      "aliases": [
+        "nano-banana-3-ext"
+      ],
+      "elo": 1212,
+      "ci": 14,
+      "ciLow": 1198,
+      "ciHigh": 1226,
+      "votes": 5094
+    },
+    {
+      "rank": 6,
+      "rankRange": [
+        4,
+        7
+      ],
+      "model": "MAI-Image-2.7",
+      "creator": "Microsoft AI",
+      "slug": null,
+      "elo": 1206,
+      "ci": 12,
+      "ciLow": 1194,
+      "ciHigh": 1218,
+      "votes": 6133
+    },
+    {
+      "rank": 7,
+      "rankRange": [
+        5,
+        8
+      ],
+      "model": "GPT Image 2 (high)",
+      "creator": "OpenAI",
+      "slug": "gpt-image-2",
+      "elo": 1198,
+      "ci": 11,
+      "ciLow": 1187,
+      "ciHigh": 1209,
+      "votes": 14178
+    },
+    {
+      "rank": 8,
+      "rankRange": [
+        7,
+        10
+      ],
+      "model": "FLUX 3.1 Image (Fast)",
+      "creator": "Black Forest Labs",
+      "slug": null,
+      "elo": 1186,
+      "ci": 12,
+      "ciLow": 1174,
+      "ciHigh": 1198,
+      "votes": 6333
+    },
+    {
+      "rank": 9,
+      "rankRange": [
+        8,
+        11
+      ],
+      "model": "FLUX 3.1 Image (Quality)",
+      "creator": "Black Forest Labs",
+      "slug": null,
+      "elo": 1183,
+      "ci": 12,
+      "ciLow": 1171,
+      "ciHigh": 1195,
+      "votes": 6385
+    },
+    {
+      "rank": 10,
+      "rankRange": [
+        8,
+        13
+      ],
+      "model": "Kling Image 4.0",
+      "creator": "KlingAI",
+      "slug": null,
+      "elo": 1177,
+      "ci": 12,
+      "ciLow": 1165,
+      "ciHigh": 1189,
+      "votes": 6198
+    },
+    {
+      "rank": 11,
+      "rankRange": [
+        9,
+        14
+      ],
+      "model": "Nano Banana 2.1",
+      "creator": "Google",
+      "slug": "nano-banana-2-1",
+      "aliases": [
+        "nano-banana-2-1-ext"
+      ],
+      "elo": 1171,
+      "ci": 11,
+      "ciLow": 1160,
+      "ciHigh": 1182,
+      "votes": 7452
+    },
+    {
+      "rank": 12,
+      "rankRange": [
+        10,
+        14
+      ],
+      "model": "MAI-Image-2.6",
+      "creator": "Microsoft AI",
+      "slug": null,
+      "elo": 1167,
+      "ci": 11,
+      "ciLow": 1156,
+      "ciHigh": 1178,
+      "votes": 9659
+    },
+    {
+      "rank": 13,
+      "rankRange": [
+        10,
+        14
+      ],
+      "model": "Grok Imagine Image 2.0",
+      "creator": "SpaceXAI",
+      "slug": "grok-imagine-image-2",
+      "elo": 1167,
+      "ci": 11,
+      "ciLow": 1156,
+      "ciHigh": 1178,
+      "votes": 8678
+    },
+    {
+      "rank": 14,
+      "rankRange": [
+        11,
+        15
+      ],
+      "model": "MAI-Image-2.7-Flash",
+      "creator": "Microsoft AI",
+      "slug": null,
+      "elo": 1161,
+      "ci": 12,
+      "ciLow": 1149,
+      "ciHigh": 1173,
+      "votes": 6638
+    },
+    {
+      "rank": 15,
+      "rankRange": [
+        13,
+        16
+      ],
+      "model": "Canva Craft",
+      "creator": "Canva",
+      "slug": null,
+      "elo": 1154,
+      "ci": 12,
+      "ciLow": 1142,
+      "ciHigh": 1166,
+      "votes": 6026
+    },
+    {
+      "rank": 16,
+      "rankRange": [
+        15,
+        17
+      ],
+      "model": "Nano Banana 2 (Gemini 3.1 Flash Image)",
+      "creator": "Google",
+      "slug": "nano-banana-2",
+      "elo": 1145,
+      "ci": 10,
+      "ciLow": 1135,
+      "ciHigh": 1155,
+      "votes": 17309
+    },
+    {
+      "rank": 17,
+      "rankRange": [
+        16,
+        19
+      ],
+      "model": "Seedream 5.5",
+      "creator": "ByteDance Seed",
+      "slug": null,
+      "elo": 1133,
+      "ci": 12,
+      "ciLow": 1121,
+      "ciHigh": 1145,
+      "votes": 5980
+    },
+    {
+      "rank": 18,
+      "rankRange": [
+        17,
+        21
+      ],
+      "model": "Muse Image",
+      "creator": "Meta",
+      "slug": "muse-image",
+      "elo": 1126,
+      "ci": 11,
+      "ciLow": 1115,
+      "ciHigh": 1137,
+      "votes": 9721
+    },
+    {
+      "rank": 19,
+      "rankRange": [
+        17,
+        23
+      ],
+      "model": "MAI-Image-2.6-Flash",
+      "creator": "Microsoft AI",
+      "slug": null,
+      "elo": 1122,
+      "ci": 11,
+      "ciLow": 1111,
+      "ciHigh": 1133,
+      "votes": 6731
+    },
+    {
+      "rank": 20,
+      "rankRange": [
+        18,
+        24
+      ],
+      "model": "MAI-Image-2.5",
+      "creator": "Microsoft AI",
+      "slug": null,
+      "elo": 1117,
+      "ci": 10,
+      "ciLow": 1107,
+      "ciHigh": 1127,
+      "votes": 15090
+    },
+    {
+      "rank": 21,
+      "rankRange": [
+        18,
+        24
+      ],
+      "model": "Nano Banana Pro (Gemini 3 Pro Image)",
+      "creator": "Google",
+      "slug": "gemini-image-3-pro",
+      "elo": 1117,
+      "ci": 10,
+      "ciLow": 1107,
+      "ciHigh": 1127,
+      "votes": 16555
+    },
+    {
+      "rank": 22,
+      "rankRange": [
+        18,
+        24
+      ],
+      "model": "FLUX 3 Image",
+      "creator": "Black Forest Labs",
+      "slug": null,
+      "elo": 1116,
+      "ci": 11,
+      "ciLow": 1105,
+      "ciHigh": 1127,
+      "votes": 7404
+    },
+    {
+      "rank": 23,
+      "rankRange": [
+        19,
+        24
+      ],
+      "model": "MAI-Image-2.5-Pro",
+      "creator": "Microsoft AI",
+      "slug": null,
+      "elo": 1114,
+      "ci": 9,
+      "ciLow": 1105,
+      "ciHigh": 1123,
+      "votes": 13505
+    },
+    {
+      "rank": 24,
+      "rankRange": [
+        21,
+        25
+      ],
+      "model": "Nano Banana 2 Lite (Gemini 3.1 Flash Lite Image)",
+      "creator": "Google",
+      "slug": "nano-banana-2-lite",
+      "elo": 1108,
+      "ci": 10,
+      "ciLow": 1098,
+      "ciHigh": 1118,
+      "votes": 16352
+    },
+    {
+      "rank": 25,
+      "rankRange": [
+        23,
+        27
+      ],
+      "model": "Seedream 5.0 Pro",
+      "creator": "ByteDance Seed",
+      "slug": "seedream-5-0-pro",
+      "elo": 1102,
+      "ci": 10,
+      "ciLow": 1092,
+      "ciHigh": 1112,
+      "votes": 12944
+    },
+    {
+      "rank": 26,
+      "rankRange": [
+        25,
+        27
+      ],
+      "model": "Ming-Image-0.2-Design",
+      "creator": "InclusionAI",
+      "slug": null,
+      "elo": 1094,
+      "ci": 12,
+      "ciLow": 1082,
+      "ciHigh": 1106,
+      "votes": 5360
+    },
+    {
+      "rank": 27,
+      "rankRange": [
+        25,
+        27
+      ],
+      "model": "Qwen-Image-3.0-Pro",
+      "creator": "Alibaba",
+      "slug": null,
+      "elo": 1091,
+      "ci": 11,
+      "ciLow": 1080,
+      "ciHigh": 1102,
+      "votes": 7612
+    },
+    {
+      "rank": 28,
+      "rankRange": [
+        28,
+        30
+      ],
+      "model": "Qwen-Image-3.0",
+      "creator": "Alibaba",
+      "slug": "qwen-image-3-0",
+      "elo": 1076,
+      "ci": 11,
+      "ciLow": 1065,
+      "ciHigh": 1087,
+      "votes": 7390
+    },
+    {
+      "rank": 29,
+      "rankRange": [
+        28,
+        31
+      ],
+      "model": "H3-Image Highspeed",
+      "creator": "MiniMax",
+      "slug": null,
+      "elo": 1069,
+      "ci": 13,
+      "ciLow": 1056,
+      "ciHigh": 1082,
+      "votes": 4051
+    },
+    {
+      "rank": 30,
+      "rankRange": [
+        28,
+        32
+      ],
+      "model": "H3-Image",
+      "creator": "MiniMax",
+      "slug": null,
+      "elo": 1065,
+      "ci": 13,
+      "ciLow": 1052,
+      "ciHigh": 1078,
+      "votes": 3964
+    },
+    {
+      "rank": 31,
+      "rankRange": [
+        29,
+        33
+      ],
+      "model": "Qwen-Image-2.1-Pro",
+      "creator": "Alibaba",
+      "slug": null,
+      "elo": 1057,
+      "ci": 11,
+      "ciLow": 1046,
+      "ciHigh": 1068,
+      "votes": 6292
+    },
+    {
+      "rank": 32,
+      "rankRange": [
+        31,
+        33
+      ],
+      "model": "grok-imagine-image-quality",
+      "creator": "SpaceXAI",
+      "slug": null,
+      "elo": 1050,
+      "ci": 9,
+      "ciLow": 1041,
+      "ciHigh": 1059,
+      "votes": 18041
+    },
+    {
+      "rank": 33,
+      "rankRange": [
+        31,
+        35
+      ],
+      "model": "Qwen-Image-2.1",
+      "creator": "Alibaba",
+      "slug": null,
+      "elo": 1046,
+      "ci": 11,
+      "ciLow": 1035,
+      "ciHigh": 1057,
+      "votes": 6984
+    },
+    {
+      "rank": 34,
+      "rankRange": [
+        33,
+        40
+      ],
+      "model": "FLUX 3 Image Klein",
+      "creator": "Black Forest Labs",
+      "slug": null,
+      "elo": 1038,
+      "ci": 11,
+      "ciLow": 1027,
+      "ciHigh": 1049,
+      "votes": 6434
+    },
+    {
+      "rank": 35,
+      "rankRange": [
+        33,
+        41
+      ],
+      "model": "MAI-Image-2.5-Flash",
+      "creator": "Microsoft AI",
+      "slug": null,
+      "elo": 1036,
+      "ci": 11,
+      "ciLow": 1025,
+      "ciHigh": 1047,
+      "votes": 7149
+    },
+    {
+      "rank": 36,
+      "rankRange": [
+        33,
+        42
+      ],
+      "model": "Fibo 2.0",
+      "creator": "Bria",
+      "slug": null,
+      "elo": 1035,
+      "ci": 11,
+      "ciLow": 1024,
+      "ciHigh": 1046,
+      "votes": 6355
+    },
+    {
+      "rank": 37,
+      "rankRange": [
+        34,
+        42
+      ],
+      "model": "Krea 2 Large",
+      "creator": "Krea",
+      "slug": null,
+      "elo": 1034,
+      "ci": 9,
+      "ciLow": 1025,
+      "ciHigh": 1043,
+      "votes": 15847
+    },
+    {
+      "rank": 38,
+      "rankRange": [
+        34,
+        46
+      ],
+      "model": "Qwen Image 2.0 Pro (2026-04-22)",
+      "creator": "Alibaba",
+      "slug": null,
+      "elo": 1031,
+      "ci": 11,
+      "ciLow": 1020,
+      "ciHigh": 1042,
+      "votes": 7309
+    },
+    {
+      "rank": 39,
+      "rankRange": [
+        34,
+        47
+      ],
+      "model": "Seedream 4.5",
+      "creator": "ByteDance Seed",
+      "slug": null,
+      "elo": 1030,
+      "ci": 11,
+      "ciLow": 1019,
+      "ciHigh": 1041,
+      "votes": 7674
+    },
+    {
+      "rank": 40,
+      "rankRange": [
+        36,
+        50
+      ],
+      "model": "Recraft V4.1 Utility",
+      "creator": "Recraft",
+      "slug": null,
+      "elo": 1026,
+      "ci": 10,
+      "ciLow": 1016,
+      "ciHigh": 1036,
+      "votes": 8791
+    },
+    {
+      "rank": 41,
+      "rankRange": [
+        36,
+        51
+      ],
+      "model": "Luma UNI 1 Max",
+      "creator": "Luma Labs",
+      "slug": null,
+      "elo": 1026,
+      "ci": 11,
+      "ciLow": 1015,
+      "ciHigh": 1037,
+      "votes": 6806
+    },
+    {
+      "rank": 42,
+      "rankRange": [
+        36,
+        51
+      ],
+      "model": "Qwen-Image-2.1-Turbo",
+      "creator": "Alibaba",
+      "slug": null,
+      "elo": 1026,
+      "ci": 11,
+      "ciLow": 1015,
+      "ciHigh": 1037,
+      "votes": 5989
+    },
+    {
+      "rank": 43,
+      "rankRange": [
+        37,
+        51
+      ],
+      "model": "Wan 2.6 Image",
+      "creator": "Alibaba",
+      "slug": null,
+      "elo": 1025,
+      "ci": 11,
+      "ciLow": 1014,
+      "ciHigh": 1036,
+      "votes": 6640
+    },
+    {
+      "rank": 44,
+      "rankRange": [
+        37,
+        52
+      ],
+      "model": "FLUX.2 [flex]",
+      "creator": "Black Forest Labs",
+      "slug": null,
+      "elo": 1024,
+      "ci": 11,
+      "ciLow": 1013,
+      "ciHigh": 1035,
+      "votes": 7358
+    },
+    {
+      "rank": 45,
+      "rankRange": [
+        38,
+        51
+      ],
+      "model": "Ideogram 4.0 (Quality)",
+      "creator": "Ideogram",
+      "slug": null,
+      "elo": 1024,
+      "ci": 10,
+      "ciLow": 1014,
+      "ciHigh": 1034,
+      "votes": 11935
+    },
+    {
+      "rank": 46,
+      "rankRange": [
+        39,
+        53
+      ],
+      "model": "grok-imagine-image",
+      "creator": "SpaceXAI",
+      "slug": null,
+      "elo": 1022,
+      "ci": 11,
+      "ciLow": 1011,
+      "ciHigh": 1033,
+      "votes": 7655
+    },
+    {
+      "rank": 47,
+      "rankRange": [
+        40,
+        53
+      ],
+      "model": "HiDream-O1-Image-1.5",
+      "creator": "HiDream",
+      "slug": null,
+      "elo": 1021,
+      "ci": 10,
+      "ciLow": 1011,
+      "ciHigh": 1031,
+      "votes": 13448
+    },
+    {
+      "rank": 48,
+      "rankRange": [
+        42,
+        53
+      ],
+      "model": "Recraft V4.1 Utility Pro",
+      "creator": "Recraft",
+      "slug": null,
+      "elo": 1019,
+      "ci": 9,
+      "ciLow": 1010,
+      "ciHigh": 1028,
+      "votes": 16707
+    },
+    {
+      "rank": 49,
+      "rankRange": [
+        41,
+        54
+      ],
+      "model": "FLUX.2 [max]",
+      "creator": "Black Forest Labs",
+      "slug": null,
+      "elo": 1018,
+      "ci": 10,
+      "ciLow": 1008,
+      "ciHigh": 1028,
+      "votes": 12353
+    },
+    {
+      "rank": 50,
+      "rankRange": [
+        41,
+        54
+      ],
+      "model": "Krea 2 Medium Turbo",
+      "creator": "Krea",
+      "slug": null,
+      "elo": 1018,
+      "ci": 11,
+      "ciLow": 1007,
+      "ciHigh": 1029,
+      "votes": 7332
+    },
+    {
+      "rank": 51,
+      "rankRange": [
+        42,
+        54
+      ],
+      "model": "Seedream 5.0 Lite",
+      "creator": "ByteDance Seed",
+      "slug": "seedream-5-0-lite",
+      "elo": 1017,
+      "ci": 11,
+      "ciLow": 1006,
+      "ciHigh": 1028,
+      "votes": 6877
+    },
+    {
+      "rank": 52,
+      "rankRange": [
+        43,
+        54
+      ],
+      "model": "Wan2.6 Text to Image",
+      "creator": "Alibaba",
+      "slug": null,
+      "elo": 1016,
+      "ci": 11,
+      "ciLow": 1005,
+      "ciHigh": 1027,
+      "votes": 6872
+    },
+    {
+      "rank": 53,
+      "rankRange": [
+        41,
+        56
+      ],
+      "model": "Ideogram 4.5 (High)",
+      "creator": "Ideogram",
+      "slug": null,
+      "elo": 1015,
+      "ci": 13,
+      "ciLow": 1002,
+      "ciHigh": 1028,
+      "votes": 4125
+    },
+    {
+      "rank": 54,
+      "rankRange": [
+        47,
+        55
+      ],
+      "model": "Krea 2 Medium",
+      "creator": "Krea",
+      "slug": null,
+      "elo": 1013,
+      "ci": 9,
+      "ciLow": 1004,
+      "ciHigh": 1022,
+      "votes": 15712
+    },
+    {
+      "rank": 55,
+      "rankRange": [
+        54,
+        62
+      ],
+      "model": "FLUX.2 [pro]",
+      "creator": "Black Forest Labs",
+      "slug": "flux-2-pro",
+      "elo": 1002,
+      "ci": 10,
+      "ciLow": 992,
+      "ciHigh": 1012,
+      "votes": 12105
+    },
+    {
+      "rank": 56,
+      "rankRange": [
+        54,
+        62
+      ],
+      "model": "Ideogram 4.0",
+      "creator": "Ideogram",
+      "slug": null,
+      "elo": 1001,
+      "ci": 10,
+      "ciLow": 991,
+      "ciHigh": 1011,
+      "votes": 11315
+    },
+    {
+      "rank": 57,
+      "rankRange": [
+        55,
+        62
+      ],
+      "model": "FLUX.2 [dev]",
+      "creator": "Black Forest Labs",
+      "slug": null,
+      "elo": 1000,
+      "anchor": true,
+      "ciLow": 1000,
+      "ciHigh": 1000,
+      "votes": 19361
+    },
+    {
+      "rank": 58,
+      "rankRange": [
+        55,
+        63
+      ],
+      "model": "Ming-Image-0.1-Design",
+      "creator": "InclusionAI",
+      "slug": null,
+      "elo": 1000,
+      "ci": 9,
+      "ciLow": 991,
+      "ciHigh": 1009,
+      "votes": 21455
+    },
+    {
+      "rank": 59,
+      "rankRange": [
+        55,
+        66
+      ],
+      "model": "Luma UNI 1",
+      "creator": "Luma Labs",
+      "slug": null,
+      "elo": 997,
+      "ci": 11,
+      "ciLow": 986,
+      "ciHigh": 1008,
+      "votes": 6828
+    },
+    {
+      "rank": 60,
+      "rankRange": [
+        55,
+        66
+      ],
+      "model": "FLUX.2 [dev] Turbo",
+      "creator": "Fal",
+      "slug": null,
+      "elo": 996,
+      "ci": 11,
+      "ciLow": 985,
+      "ciHigh": 1007,
+      "votes": 7591
+    },
+    {
+      "rank": 61,
+      "rankRange": [
+        56,
+        66
+      ],
+      "model": "Cosmos3-Super-Text2Image (agentic)",
+      "creator": "NVIDIA",
+      "slug": null,
+      "elo": 995,
+      "ci": 9,
+      "ciLow": 986,
+      "ciHigh": 1004,
+      "votes": 12808
+    },
+    {
+      "rank": 62,
+      "rankRange": [
+        55,
+        70
+      ],
+      "model": "P-Image-Ideogram (Very High)",
+      "creator": "Pruna AI",
+      "slug": null,
+      "elo": 993,
+      "ci": 13,
+      "ciLow": 980,
+      "ciHigh": 1006,
+      "votes": 4054
+    },
+    {
+      "rank": 63,
+      "rankRange": [
+        55,
+        70
+      ],
+      "model": "P-Image-Ideogram (High)",
+      "creator": "Pruna AI",
+      "slug": null,
+      "elo": 993,
+      "ci": 12,
+      "ciLow": 981,
+      "ciHigh": 1005,
+      "votes": 4890
+    },
+    {
+      "rank": 64,
+      "rankRange": [
+        58,
+        71
+      ],
+      "model": "Wan 2.7",
+      "creator": "Alibaba",
+      "slug": null,
+      "elo": 991,
+      "ci": 11,
+      "ciLow": 980,
+      "ciHigh": 1002,
+      "votes": 6750
+    },
+    {
+      "rank": 65,
+      "rankRange": [
+        58,
+        74
+      ],
+      "model": "Qwen Image 2.0 (2026-03-03)",
+      "creator": "Alibaba",
+      "slug": null,
+      "elo": 988,
+      "ci": 14,
+      "ciLow": 974,
+      "ciHigh": 1002,
+      "votes": 3903
+    },
+    {
+      "rank": 66,
+      "rankRange": [
+        60,
+        73
+      ],
+      "model": "Nano Banana (Gemini 2.5 Flash Image)",
+      "creator": "Google",
+      "slug": null,
+      "elo": 987,
+      "ci": 11,
+      "ciLow": 976,
+      "ciHigh": 998,
+      "votes": 6552
+    },
+    {
+      "rank": 67,
+      "rankRange": [
+        62,
+        73
+      ],
+      "model": "Cosmos3-Super-Text2Image",
+      "creator": "NVIDIA",
+      "slug": null,
+      "elo": 985,
+      "ci": 10,
+      "ciLow": 975,
+      "ciHigh": 995,
+      "votes": 12188
+    },
+    {
+      "rank": 68,
+      "rankRange": [
+        62,
+        74
+      ],
+      "model": "Ideogram 4.0 Fast (Quality)",
+      "creator": "Fal",
+      "slug": null,
+      "elo": 984,
+      "ci": 11,
+      "ciLow": 973,
+      "ciHigh": 995,
+      "votes": 7199
+    },
+    {
+      "rank": 69,
+      "rankRange": [
+        63,
+        74
+      ],
+      "model": "Ideogram 4.0 Instant",
+      "creator": "Fal",
+      "slug": null,
+      "elo": 983,
+      "ci": 11,
+      "ciLow": 972,
+      "ciHigh": 994,
+      "votes": 6794
+    },
+    {
+      "rank": 70,
+      "rankRange": [
+        62,
+        75
+      ],
+      "model": "Ideogram 4.6 (High)",
+      "creator": "Ideogram",
+      "slug": null,
+      "elo": 982,
+      "ci": 12,
+      "ciLow": 970,
+      "ciHigh": 994,
+      "votes": 4686
+    },
+    {
+      "rank": 71,
+      "rankRange": [
+        63,
+        75
+      ],
+      "model": "Wan 2.7 Pro",
+      "creator": "Alibaba",
+      "slug": null,
+      "elo": 982,
+      "ci": 11,
+      "ciLow": 971,
+      "ciHigh": 993,
+      "votes": 6762
+    },
+    {
+      "rank": 72,
+      "rankRange": [
+        63,
+        75
+      ],
+      "model": "FLUX.2 [dev] Flash",
+      "creator": "Fal",
+      "slug": null,
+      "elo": 981,
+      "ci": 11,
+      "ciLow": 970,
+      "ciHigh": 992,
+      "votes": 6667
+    },
+    {
+      "rank": 73,
+      "rankRange": [
+        66,
+        75
+      ],
+      "model": "HiDream-O1-Image",
+      "creator": "HiDream",
+      "slug": null,
+      "elo": 979,
+      "ci": 10,
+      "ciLow": 969,
+      "ciHigh": 989,
+      "votes": 11955
+    },
+    {
+      "rank": 74,
+      "rankRange": [
+        67,
+        77
+      ],
+      "model": "P-Image-Ideogram (Medium)",
+      "creator": "Pruna AI",
+      "slug": null,
+      "elo": 974,
+      "ci": 12,
+      "ciLow": 962,
+      "ciHigh": 986,
+      "votes": 5083
+    },
+    {
+      "rank": 75,
+      "rankRange": [
+        71,
+        78
+      ],
+      "model": "Cosmos3-Super-Text2Image-4Step",
+      "creator": "NVIDIA",
+      "slug": null,
+      "elo": 971,
+      "ci": 10,
+      "ciLow": 961,
+      "ciHigh": 981,
+      "votes": 9040
+    },
+    {
+      "rank": 76,
+      "rankRange": [
+        72,
+        78
+      ],
+      "model": "HunyuanImage 3.5 (Preview)",
+      "creator": "Tencent",
+      "slug": null,
+      "elo": 969,
+      "ci": 11,
+      "ciLow": 958,
+      "ciHigh": 980,
+      "votes": 6926
+    },
+    {
+      "rank": 77,
+      "rankRange": [
+        74,
+        78
+      ],
+      "model": "Ideogram 4.0 Fast",
+      "creator": "Fal",
+      "slug": null,
+      "elo": 964,
+      "ci": 11,
+      "ciLow": 953,
+      "ciHigh": 975,
+      "votes": 6766
+    },
+    {
+      "rank": 78,
+      "rankRange": [
+        74,
+        78
+      ],
+      "model": "P-Image-Ideogram (Low)",
+      "creator": "Pruna AI",
+      "slug": null,
+      "elo": 963,
+      "ci": 12,
+      "ciLow": 951,
+      "ciHigh": 975,
+      "votes": 5099
+    },
+    {
+      "rank": 79,
+      "rankRange": [
+        78,
+        80
+      ],
+      "model": "Recraft V4.1 Flash",
+      "creator": "Recraft",
+      "slug": null,
+      "elo": 947,
+      "ci": 11,
+      "ciLow": 936,
+      "ciHigh": 958,
+      "votes": 7069
+    },
+    {
+      "rank": 80,
+      "rankRange": [
+        79,
+        81
+      ],
+      "model": "Z-Image Turbo",
+      "creator": "Alibaba",
+      "slug": "z-image-turbo",
+      "elo": 935,
+      "ci": 10,
+      "ciLow": 925,
+      "ciHigh": 945,
+      "votes": 9449
+    },
+    {
+      "rank": 81,
+      "rankRange": [
+        80,
+        82
+      ],
+      "model": "FLUX.2 [klein] 9B",
+      "creator": "Black Forest Labs",
+      "slug": null,
+      "elo": 930,
+      "ci": 10,
+      "ciLow": 920,
+      "ciHigh": 940,
+      "votes": 12070
+    },
+    {
+      "rank": 82,
+      "rankRange": [
+        82,
+        84
+      ],
+      "model": "P-Image-Ideogram (Very Low)",
+      "creator": "Pruna AI",
+      "slug": null,
+      "elo": 914,
+      "ci": 13,
+      "ciLow": 901,
+      "ciHigh": 927,
+      "votes": 4563
+    },
+    {
+      "rank": 83,
+      "rankRange": [
+        82,
+        84
+      ],
+      "model": "Qwen Image",
+      "creator": "Alibaba",
+      "slug": "qwen-image",
+      "elo": 911,
+      "ci": 15,
+      "ciLow": 896,
+      "ciHigh": 926,
+      "votes": 3620
+    },
+    {
+      "rank": 84,
+      "rankRange": [
+        82,
+        84
+      ],
+      "model": "ADM 3 Cloud (Image)",
+      "creator": "Apple",
+      "slug": null,
+      "elo": 910,
+      "ci": 14,
+      "ciLow": 896,
+      "ciHigh": 924,
+      "votes": 3815
+    },
+    {
+      "rank": 85,
+      "rankRange": [
+        85,
+        86
+      ],
+      "model": "FLUX.2 [klein] 4B",
+      "creator": "Black Forest Labs",
+      "slug": null,
+      "elo": 836,
+      "ci": 12,
+      "ciLow": 824,
+      "ciHigh": 848,
+      "votes": 7726
+    },
+    {
+      "rank": 86,
+      "rankRange": [
+        85,
+        86
+      ],
+      "model": "FLUX.1 [dev]",
+      "creator": "Black Forest Labs",
+      "slug": null,
+      "elo": 809,
+      "ci": 27,
+      "ciLow": 782,
+      "ciHigh": 836,
+      "votes": 1794
+    },
+    {
+      "rank": 87,
+      "rankRange": [
+        87,
+        87
+      ],
+      "model": "FLUX.1 [schnell]",
+      "creator": "Black Forest Labs",
+      "slug": null,
+      "elo": 743,
+      "ci": 18,
+      "ciLow": 725,
+      "ciHigh": 761,
+      "votes": 4358
+    }
+  ]
+}
