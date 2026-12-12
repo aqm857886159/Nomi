@@ -31,6 +31,7 @@ export type TimelineClipWritesSlice = {
 
 type ClipWritesHostState = {
   timeline: TimelineState
+  timelinePlayheadFrame: number
   timelineHistory: ReturnType<typeof createTimelineHistory>
   selectedTimelineClipIds: string[]
   persistRevision: number
@@ -49,7 +50,7 @@ export const createTimelineClipWritesSlice: StateCreator<ClipWritesHostState, [[
   cancelTimelineGesture: (token) => {
     set((state) => {
       const timeline = state.timelineHistory.cancelGesture(token)
-      return timeline ? { timeline, persistRevision: state.persistRevision + 1 } : state
+      return timeline ? { timeline, timelinePlayheadFrame: timeline.playheadFrame, persistRevision: state.persistRevision + 1 } : state
     })
   },
   setTimelineClipFraming: (clipId, patch, options) => {
@@ -67,9 +68,15 @@ export const createTimelineClipWritesSlice: StateCreator<ClipWritesHostState, [[
       if (!source || source.type === 'image') return state
       const result = applyTimelineOperation(state.timeline, { kind: 'clip-audio', clipId, audio: patch })
       if (!result.ok || !result.diff.changed) return state
-      state.timelineHistory.record(state.timeline, result.timeline)
+      const before = state.timeline.playheadFrame === state.timelinePlayheadFrame
+        ? state.timeline
+        : { ...state.timeline, playheadFrame: state.timelinePlayheadFrame }
+      const next = result.timeline.playheadFrame === state.timelinePlayheadFrame
+        ? result.timeline
+        : { ...result.timeline, playheadFrame: state.timelinePlayheadFrame }
+      state.timelineHistory.record(before, next)
       return {
-        timeline: result.timeline,
+        timeline: next,
         selectedTimelineClipIds: [clipId],
         persistRevision: commit ? state.persistRevision + 1 : state.persistRevision,
       }

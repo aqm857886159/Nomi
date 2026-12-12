@@ -16,6 +16,10 @@
       "symbol": "subscribeWorkbenchProjectPersistence"
     },
     {
+      "path": "src/workbench/project/workbenchProjectSession.ts",
+      "symbol": "flushPendingSave"
+    },
+    {
       "path": "src/workbench/generationCanvas/events/canvasEventEmitter.ts",
       "symbol": "emitCanvasGesture"
     },

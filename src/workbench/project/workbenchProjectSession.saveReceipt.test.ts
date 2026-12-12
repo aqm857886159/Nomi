@@ -177,4 +177,57 @@ describe('project persistence disposal', () => {
     expect(save.mock.calls[0]?.[2]).toEqual({ previousRecord: original })
     await dispose()
   })
+
+  it('queues pagehide/beforeunload saves behind an in-flight save with fresh receipt and surfaces disk errors', async () => {
+    const listeners: Record<string, () => void> = {}
+    vi.stubGlobal('window', {
+      addEventListener: (name: string, fn: () => void) => { listeners[name] = fn },
+      removeEventListener: vi.fn(),
+    })
+    const original = { id: 'p', revision: 7 } as WorkbenchProjectRecordV1
+    const firstSaved = { ...original, revision: 8 }
+    let resolveFirst!: (record: WorkbenchProjectRecordV1) => void
+    let rejectSecond!: (error: Error) => void
+    const onSaveError = vi.fn()
+    const save = vi.fn()
+      .mockImplementationOnce(() => new Promise<WorkbenchProjectRecordV1>((resolve) => { resolveFirst = resolve }))
+      .mockImplementationOnce(() => new Promise<WorkbenchProjectRecordV1>((_resolve, reject) => { rejectSecond = reject }))
+    const dispose = subscribeWorkbenchProjectPersistence({
+      projectId: 'p',
+      baseline: { savedRecord: original, workbenchRevision: 0, canvasRevision: 0 },
+      isHydrating: () => false,
+      canPersist: () => true,
+      saveProject: save,
+      onSaved: vi.fn(),
+      onSaveError,
+    })
+
+    // Start in-flight debounced save #1 (revision 7 -> 8).
+    deps.version = 1
+    deps.changed?.()
+    await vi.advanceTimersByTimeAsync(700)
+    expect(save).toHaveBeenCalledTimes(1)
+
+    // Edit #2 happens while save #1 is still in flight, then pagehide fires.
+    deps.version = 2
+    deps.changed?.()
+    listeners.pagehide?.()
+
+    // Must NOT fire an unqueued parallel saveProject call while save #1 is still running.
+    expect(save).toHaveBeenCalledTimes(1)
+
+    // Once save #1 lands revision 8, the queued unload save runs with fresh previousRecord=revision 8.
+    resolveFirst(firstSaved)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(save.mock.calls[1]?.[2]).toEqual({ previousRecord: firstSaved })
+
+    // A close-time disk error on the queued unload save must NOT be swallowed.
+    const leaving = dispose().catch((error: unknown) => error)
+    const diskError = Object.assign(new Error('ENOSPC: disk full'), { code: 'ENOSPC' })
+    rejectSecond(diskError)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(await leaving).toBe(diskError)
+    expect(onSaveError).toHaveBeenCalledWith(diskError)
+  })
 })
