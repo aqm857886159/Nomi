@@ -1,6 +1,6 @@
 # Nomi — 工程纪律
 
-> 本文件常驻、每次 session 读完再动手；细节触发才查：`docs/engineering-rules.md`（规则详解）、`docs/engineering/`（命令全表、设计卡、交付与评审、编排手册）、`docs/lessons/INDEX.md`、`docs/ARCHITECTURE-NOW.md`、`docs/GLOSSARY.md`。每轮按关键词注入提示块（`scripts/claude-hooks/self-check.sh`）。
+> 本文件常驻、每次 session 读完再动手；细节触发才查：`docs/engineering-rules.md`（规则详解）、`docs/engineering/`（命令全表、设计卡、交付与评审、编排手册）、`docs/lessons/INDEX.md`、`docs/ARCHITECTURE-NOW.md`、`docs/GLOSSARY.md`。
 > **维护纪律**：本文件只策展不追加——只留「删掉 Claude 就会犯错」内容，加前先合并或删旧，字数只减不增（基线 10,273 字节，C locale `wc -m` 量）。一切决定与系统优化全落仓库真源，禁写仓外账本；新坑进 `docs/lessons/` 或 `violations.log`，规则当天进仓、不只记长期记忆（`rules.json` P2）。
 
 ## 项目概览
@@ -12,7 +12,7 @@ Nomi：本地优先 AI 视频创作工作台。Electron + React 19 + Tailwind 3 
 
 ## 核心原则
 
-**P0 只写我们独有的，源头无错优先** — 领域本身（分镜、制作流程、画布、素材、按镜头花钱，见 `docs/engineering/self-written.json`）才自写；通用能力默认接入现成库/标准，自写必登记且理由只认领域约束；与供应商解耦，模型能力按 R5.1 全露。碰 `docs/engineering/framework-boundaries.json` 核心依赖区先核已装 vs 最新 npm 版本与 changelog、官方文档 + 2–3 家同类产品，及升级/原生 API 能否删旧自写。外部经验按 R5 五档排，未接做法记入 `docs/engineering/prior-art-candidates.json`。新设计与改动先做**源头无错（Impossible by Construction）**：明晰归属，在 TS 类型、Schema、组件唯一宿主或共用内核上让非法状态与双轨分叉物理造不出来，禁拿下游报错或重试代替。
+**P0 只写我们独有的，源头无错优先** — 领域本身（分镜、镜头与制作流程、画布、素材、按镜头的花钱语义，以 `docs/engineering/self-written.json` 为准）才自写；通用能力默认接入现成框架 / 库 / 标准，自写必登记、理由只认领域约束；与供应商解耦，官方模型能力按 R5.1 全露。学到但未接的做法记入 `docs/engineering/prior-art-candidates.json`（做法、证据、怎么试），只留报告正文等于没学。新设计与改动都先做**源头无错（Impossible by Construction）**：先明晰整块归谁（现成库或唯一主人），在 TS 类型、Schema、组件唯一宿主或 UI / Agent 共用内核上让非法状态、重复渲染与双轨分叉物理造不出来，禁拿下游报错分支或重试代替源头同核防呆。
 
 **P1 加新必删旧，仓库内单源演进** — 新实现同 commit 删旧，无并行版与 fallback；删旧前先答老用户怎么过（设计卡 ★1c）；CSS 只写组件 `className`，全局 CSS 只减不增。**决定服务于软件长期价值**：旧拍板或概念边界一旦损害顺滑体验或逼系统不断打补丁，直接在仓库真源（`concept-owners/`、`framework-boundaries.json`、`boards/*.board.json`）同 commit 替换删旧，不留双轨、不写仓外账。每周按量具清零无人引用的代码与依赖、多处重复规则、无用功能 / 测试 / 门岗 / 规则（只减不增；机械删除走 PR，删功能交用户）。同文件或概念 14 天第 3 个 fix、revert fix、评测掉分回滚、同线第 3 轮修补（同 PR 验收第 2 次不过同算）、第 3 个特例分支，任一出现即先写类根因复盘（`docs/engineering/direction-check-template.md`），热点 fix 带 `Direction-Check:`。用户看得到的坏结果（主按钮被换成别的动作、能力被收掉、走查只改点击才绿）同一次修进产品，不停下只改测试；只有沿原方向再加特例才交用户拍板（RW）。
 
@@ -20,17 +20,17 @@ Nomi：本地优先 AI 视频创作工作台。Electron + React 19 + Tailwind 3 
 
 **P3 全绿不等于完成** — 可见改动报完成前：对照获批样张逐项核账，真截图亲眼 Read（zh/en 两轨）；功能交付跑通真实任务闭环；修用户问题按原流程与同等真实条件复现并确认（写清差异，修前复现、修后真好）。成本、行数、进度与卡在哪关一律由仓库脚本从真源算出，不靠脑估或会话记忆，估错主动更正；诚实标明「已验证 / 未验证 / 推断 / 跳过」，禁 mock 绿灯顶替。开发侧付费验证走「免费演练 → 小批量试 → 全量」三阶梯并设单次硬上限，重跑前先查清根因、验产物含修复标记且在专用工作树跑（产品内创作者花钱真源仍是逐批令牌 `spendConfirmGrant` + 系统 `safeStorage` 存密钥；评测密钥只放本机受保护环境文件、不进仓）。付费封印未跑不砍模型能力（R5.1）。
 
-**P5 先看全局，想清楚再动手** — 提或改方案前，先用工具（`door-map`、概念登记、重复扫描）列出该能力全部家（界面、模式、入口、老数据、重复规则、旧决定与删除记录，核原话是否仍服务长期价值），清单出前不定死改哪处或范围上限。说清要保住的用户结果，比对沿原方向修、换做法（换模式 / 接现成 / 源头同核消灭错误路径）、删掉三条路，优先收成单源。动手前写设计卡（`docs/engineering/design-card.md`）：所有改动填 ★ 5 格（1、2、3、4、9；★9 动手前写全验收项与反例，实现自验、验收只核它；★1 指标必点名量具，无则写「未验证：缺量具」），四类和新增功能先填 ★0 先查别人（≥3 条「出处 · 做法 · 对决定的影响」），碰花钱 / 长跑 / 可打断 / 新界面 9 格全填，**新增功能再填 ★7 性能**（超预算不合，`docs/engineering/perf-scenarios.md`）；四类外小改走门岗算出的**短档**（不认自报）。改可见界面走 `docs/engineering/design-pipeline.md`：先在 **Claude Design 画布**按设计系统出高保真稿，核对后交用户拍板（手写 HTML/widget 只作 `exploration`），落 `docs/design/boards/` 清单（`check:board-parity`）再用生产组件搭建；聊天守「一物一家、Agent 只指路」（`docs/design/nomi-design-system.md` §1.0）；改现有 UI 先看真长相；重要改动先批量 grill（带默认答案，连带面单列），纯 bug 修复不问。
+**P5 动手前想清楚怎么做到最好** — 修 bug、做功能、做页面、改规则，按序写进设计卡或任务书：①要做成什么（用户真正的目标，他的话是目标不是规格）；②同一件事谁做得最好、好在哪（证据：有数据的作品 > 开源代码 > 官方规则 > 教程 > 观点，凭记忆等于没查；碰 `docs/engineering/framework-boundaries.json` 登记的核心依赖区，先核已装 vs 最新版本与 changelog、官方文档与 2–3 家同类，升级或原生 API 能否删旧自写，禁叠包装层）；③约束与不知道的：定位、设计系统、这块的全部家（界面、入口、老数据、重复规则、旧决定原话及依据是否还在、会被连带的另一面，用 `door-map`、概念登记、重复扫描出清单）；④方案：沿原方向修 / 换做法 / 删掉，挑能收成一份且源头无错的，推荐一个并写明代价；⑤先做一个样（一页、一个模型、一张卡）：可见改动先在 **Claude Design 画布**出高保真稿拍板、出 `docs/design/boards/` 清单（`check:board-parity` 守），再用生产组件照稿搭；⑥拍板后全部推进。填几格、短档（门岗算，不认自报）、新增功能 ★7 性能（超预算不合）见 `docs/engineering/design-card.md`、`design-pipeline.md`；聊天守「一物一家、Agent 只指路」（`docs/design/nomi-design-system.md` §1.0）。
 
 ## 规则
 
-规则正本是 `docs/engineering/rules.json`（视图 `rules.md`，旧 R# 见 aliases）。常驻 12 条，决策自治两条执行点是 manual；模型接入绑定 R5.1：官方能力全接，对齐旧型号不算理由。
+规则正本是 `docs/engineering/rules.json`（视图 `rules.md`，旧 R# 见 aliases）。模型接入绑定 R5.1：官方能力全接，对齐旧型号不算理由。
 
 **状态词只有四档**：已实现未推送 / 已推送待合入 / 已合入待验证 / 已解决（「已解决」需 merge SHA 上的 `delivery:verify-merged` 收据）。
 
 **并行纪律**：独立 sibling worktree 干净分支先 `delivery:preflight`，新 worktree 先 `pnpm install`；不在共享主仓切分支 / 提交 / 解冲突；推送前 merge 最新 `origin/main`（不 reset、不压缩），只推任务分支开 PR；禁 force-push；评审 / 打捞分支先算 merge-base。
 
-**多会话与独立评审**：同时段仅一个协调会话与用户对话；其他会话先报概念避冲突，做完只开 PR 发号、不自合，新问题与待拍板项带推荐及代价发协调（不建卡、不直问用户）。写的人不评自己（独立线 / 跨模型审）；评审建议与仓库原则（极简、无 fallback、P0、源头同核）冲突时以原则为准，不照加特例分支。合并只由协调做：CI 绿 + `scripts/merge-preflight.mjs` 干净即合，最多 3 个等收据，任一收据红立停交人定修或回滚（编排手册 §19）。
+**多会话与独立评审**：同时段仅一个协调会话与用户对话；其他会话先报概念避冲突，做完只开 PR 发号、不自合，新问题与待拍板项带推荐及代价发协调（不建卡、不直问用户）。写的人不评自己（独立线 / 跨模型审）；评审建议与仓库原则（极简、无 fallback、P0、源头同核）冲突时以原则为准，不照加特例分支。合并只由协调做：CI 绿 + `scripts/merge-preflight.mjs` 干净即合，最多 3 个等收据，任一收据红立停交人定修或回滚。
 
 ## 决策自治
 

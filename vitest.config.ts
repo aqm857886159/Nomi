@@ -20,7 +20,9 @@ export const BUILD_ARTIFACTS = ["**/node_modules/**", "**/dist/**", "**/dist-ele
 export type LaneRule = { root?: string; dir?: string; suffix: string };
 
 const TEST_STYLE = /\.(test|spec)\.[cm]?[jt]sx?$/;
-const SKIP_DIRS = new Set(["node_modules", "dist", "dist-electron", "release", "out", "coverage"]);
+// scratchpad：仓库根的临时目录（.gitignore 的 /scratchpad/），评测线会在里面现建夹具；它不是仓库文件，
+// 推送前钩子并行跑评测和这道自检时不能把半途的夹具当成没人跑的测试（2026-12-13 #1887 推送被拦）。
+const SKIP_DIRS = new Set(["node_modules", "dist", "dist-electron", "release", "out", "coverage", "scratchpad"]);
 
 /** 列出仓库里所有测试样式文件（相对路径，/ 分隔）。点目录与产物目录不进。 */
 export function listTestStyleFiles(repoRoot: string): string[] {

@@ -34,7 +34,7 @@ describe('常驻部分', () => {
 
   test('常驻段保留三刻和贯穿原则的锚点', () => {
     const out = inject(NEUTRAL)
-    for (const anchor of ['P0', 'grill', 'P5', 'design-card', 'P3', 'R13', 'R11/R22', 'P2', 'P1', 'RW']) assert.ok(out.includes(anchor), anchor)
+    for (const anchor of ['P0', '谁做得最好', 'P5', 'design-card', 'P3', 'R13', 'R11/R22', 'P2', 'P1', 'RW']) assert.ok(out.includes(anchor), anchor)
   })
 
   // 2026-10-24 用户拍板「改成 CI 把关：推分支前本机只跑快检，完整门岗交给 CI」。③ 每轮都注入，
