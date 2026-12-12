@@ -1,0 +1,189 @@
+{
+  "id": "aa-video-editing",
+  "kind": "video",
+  "url": "https://artificialanalysis.ai/video/leaderboard/video-editing",
+  "checkedAt": "2026-12-12",
+  "totalModels": 12,
+  "rows": [
+    {
+      "rank": 1,
+      "rankRange": [
+        1,
+        1
+      ],
+      "model": "Wan 3.0",
+      "creator": "Alibaba",
+      "slug": "wan-3-0",
+      "elo": 1217,
+      "ci": 9,
+      "ciLow": 1208,
+      "ciHigh": 1226,
+      "votes": 11793
+    },
+    {
+      "rank": 2,
+      "rankRange": [
+        2,
+        3
+      ],
+      "model": "Gemini Omni Flash 1.2",
+      "creator": "Google",
+      "slug": null,
+      "elo": 1178,
+      "ci": 10,
+      "ciLow": 1168,
+      "ciHigh": 1188,
+      "votes": 7648
+    },
+    {
+      "rank": 3,
+      "rankRange": [
+        2,
+        4
+      ],
+      "model": "Dreamina Seedance 2.5",
+      "creator": "ByteDance Seed",
+      "slug": "seedance-2-5",
+      "elo": 1169,
+      "ci": 10,
+      "ciLow": 1159,
+      "ciHigh": 1179,
+      "votes": 9671
+    },
+    {
+      "rank": 4,
+      "rankRange": [
+        3,
+        5
+      ],
+      "model": "Hyperflow H3",
+      "creator": "Video Rebirth",
+      "slug": null,
+      "elo": 1164,
+      "ci": 10,
+      "ciLow": 1154,
+      "ciHigh": 1174,
+      "votes": 8653
+    },
+    {
+      "rank": 5,
+      "rankRange": [
+        4,
+        6
+      ],
+      "model": "Gemini Omni Flash 1.1",
+      "creator": "Google",
+      "slug": "gemini-omni-1-1-flash",
+      "elo": 1155,
+      "ci": 9,
+      "ciLow": 1146,
+      "ciHigh": 1164,
+      "votes": 10698
+    },
+    {
+      "rank": 6,
+      "rankRange": [
+        5,
+        6
+      ],
+      "model": "MiniMax H3 (768p)",
+      "creator": "MiniMax",
+      "slug": "minimax-h3",
+      "elo": 1149,
+      "ci": 9,
+      "ciLow": 1140,
+      "ciHigh": 1158,
+      "votes": 11495
+    },
+    {
+      "rank": 7,
+      "rankRange": [
+        7,
+        7
+      ],
+      "model": "HappyHorse-1.0",
+      "creator": "Alibaba-ATH",
+      "slug": null,
+      "elo": 1098,
+      "ci": 7,
+      "ciLow": 1091,
+      "ciHigh": 1105,
+      "votes": 26266
+    },
+    {
+      "rank": 8,
+      "rankRange": [
+        8,
+        9
+      ],
+      "model": "Wan 2.7",
+      "creator": "Alibaba",
+      "slug": null,
+      "elo": 1082,
+      "ci": 8,
+      "ciLow": 1074,
+      "ciHigh": 1090,
+      "votes": 23021
+    },
+    {
+      "rank": 9,
+      "rankRange": [
+        8,
+        10
+      ],
+      "model": "Pika H3 Flex",
+      "creator": "Pika Art",
+      "slug": null,
+      "elo": 1075,
+      "ci": 11,
+      "ciLow": 1064,
+      "ciHigh": 1086,
+      "votes": 5679
+    },
+    {
+      "rank": 10,
+      "rankRange": [
+        9,
+        10
+      ],
+      "model": "Dreamina Seedance 2.0",
+      "creator": "ByteDance Seed",
+      "slug": "seedance-2-0",
+      "elo": 1066,
+      "ci": 9,
+      "ciLow": 1057,
+      "ciHigh": 1075,
+      "votes": 11438
+    },
+    {
+      "rank": 11,
+      "rankRange": [
+        11,
+        11
+      ],
+      "model": "Aleph 2.0",
+      "creator": "Runway",
+      "slug": null,
+      "elo": 1014,
+      "ci": 8,
+      "ciLow": 1006,
+      "ciHigh": 1022,
+      "votes": 23477
+    },
+    {
+      "rank": 12,
+      "rankRange": [
+        12,
+        12
+      ],
+      "model": "Kling 3.0 Omni 1080p (Pro)",
+      "creator": "KlingAI",
+      "slug": null,
+      "elo": 1000,
+      "anchor": true,
+      "ciLow": 1000,
+      "ciHigh": 1000,
+      "votes": 21340
+    }
+  ]
+}

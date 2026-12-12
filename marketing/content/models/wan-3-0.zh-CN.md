@@ -2,11 +2,10 @@
 model: wan 3.0
 name: Wan 3.0
 maker: 阿里巴巴通义万相
-released: "2026-08"
+released: 2026-08
 checkedAt: "2026-12-12"
 headline: 阿里通义万相 3.0，原生 30 秒时长，最多 20 个素材参考生成，支持文档和网页解析，自带音效。
-description: "Wan 3.0 在 Nomi 中的能力与实战指南：AA-Video-Editing #1（1,217 Elo）、T2V #3（1,171 Elo）、2–30 秒音画同步与 20 份全能参考。"
-verdict: "2026 年 12 月 AA-Video-Editing v1.2 榜首（#1 · 1,217 ± 9 Elo）且 AA-Video-T2V v2.1 排名 #3（1,171 ± 11 Elo），提供 2–30 秒原生音画同步与 20 份多模态参考；最高 1080P/30fps，可通过 Wan 3.0 Prime 提速试样。"
+description: Wan 3.0 在 Nomi 中的能力与实战指南：2–30 秒 1080P 原生音画同步、20 份多模态参考、公开视频编辑与文生评测对比及分段提示词。
 bestFor:
   - 需要稳健音画同步、多镜头叙事与高性价比 API 调度的 2–30 秒商业短片
   - 结合最多 10 张图 + 5 段视频 + 5 段音频的全能参考人物与产品一致性短片
@@ -17,37 +16,13 @@ notFor:
   - 首尾帧（first_frame / last_frame）与全能参考模式（10 图 + 5 视频 + 5 音频）互斥；不要要求模型在画面中直接渲染长段小字
 evaluation:
   - benchmark: aa-video-t2v
-    date: "2026-12-12"
-    rank: 3
-    rankRange: [1, 4]
-    elo: 1171
-    ci: 11
-    votes: 10123
-    summary: 在 2026 年 12 月 AA 文生视频榜位列第 3（区间 1–4，10,123 样本），兼具高动态遵循度与友好调度效率。
+    summary: 文生视频稳居头部梯队，兼顾长镜头动态遵循度与调度效率。
   - benchmark: aa-video-editing
-    date: "2026-12-12"
-    rank: 1
-    elo: 1217
-    ci: 9
-    votes: 11793
-    summary: 在 AA 视频编辑榜位居第一（11,793 样本），领先第二名 39 Elo，局部修改与参考编辑能力突出。
+    summary: 在视频编辑评测中领跑，局部元素修改与参考编辑能力突出。
   - benchmark: aa-video-i2v
-    date: "2026-12-12"
-    rank: 16
-    rankRange: [12, 17]
-    elo: 1110
-    ci: 12
-    votes: 8509
-    summary: 图生视频榜位列第 16（8,509 样本），强项集中在文生视频与视频编辑。
+    summary: 图生视频表现中规中矩，核心优势集中在文生视频与视频编辑。
   - benchmark: higgsfield-video
-    date: "2026-12-12"
-    rank: 5
-    elo: 965.3
-    ciLow: 960.1
-    ciHigh: 969.5
-    winRate: 50.0
-    votes: 47795
-    summary: 在 Higgsfield 视频盲测榜位列第 5（50.00% 胜率，47,795 票）。
+    summary: 社区视频盲测处于中游水准，多语种环境音与长片叙事表现均衡。
 cases:
   - title: 黄金时段码头英文口播一镜到底
     scenario: 精准对齐美式英语人物口播表情与海风环境底噪，保持无多余配乐干扰

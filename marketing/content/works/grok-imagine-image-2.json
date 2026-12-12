@@ -1,0 +1,141 @@
+{
+  "slug": "grok-imagine-image-2",
+  "sameModelAs": null,
+  "collection": null,
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "Grok Imagine 2.0",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "Grok Imagine Image 2",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Grok Imagine Image 2\" OR \"Grok Imagine 2.0\"",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "awesome grok imagine",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=DJtCcrYqjBY",
+      "author": "Julian Goldie SEO",
+      "authorIsMaker": false,
+      "readBack": "Grok Image Imagine 2.0 Is ABSURDLY Good",
+      "usesModelEvidence": "Grok Image Imagine 2.0 Is ABSURDLY Good",
+      "publishedAt": "2026-08-09",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 13916,
+        "likes": 115
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=wJTyFePZ95E",
+      "author": "Yevgeniy Kovalenko",
+      "authorIsMaker": false,
+      "readBack": "Обзор Grok Imagine Image 2 0 - НОВАЯ ЛУЧШАЯ AI-МОДЕЛЬ для изображений? Полный обзор и тест редактора",
+      "usesModelEvidence": "Grok Imagine Image 2 0",
+      "publishedAt": "2026-08-08",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 6794,
+        "likes": 177
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1T48s6oE35",
+      "author": "oil欧呦",
+      "authorIsMaker": false,
+      "readBack": "Grok Image 2 对比 GPT Image 2 效果如何？",
+      "usesModelEvidence": "Grok Image 2 对比 GPT Image 2 效果如何？",
+      "publishedAt": "2026-08-23",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 6022,
+        "likes": 66
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=o6hLqr14wg4",
+      "author": "Creative AI Show",
+      "authorIsMaker": false,
+      "readBack": "Grok Imagine Image 2.0 Stole This Idea and It Works!",
+      "usesModelEvidence": "Grok Imagine Image 2.0 Stole This Idea and It Works!",
+      "publishedAt": "2026-08-11",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 4682,
+        "likes": 54
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=qjhTP7ZMhTo",
+      "author": "Oprelia | Pro Prompts",
+      "authorIsMaker": false,
+      "readBack": "Grok Image 2.0 Review - Did Elon Mess Up?",
+      "usesModelEvidence": "Grok Image 2.0 Review - Did Elon Mess Up?",
+      "publishedAt": "2026-08-08",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 4212,
+        "likes": 45
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1XsuZ6CE76",
+      "author": "王挽Fwrd",
+      "authorIsMaker": false,
+      "readBack": "世界第二！Grok文生图、图生图双榜第二，Grok Imagine Image2.0实测！看看实力到底如何？",
+      "usesModelEvidence": "Grok Imagine Image2.0实测！看看实力到底如何？",
+      "publishedAt": "2026-08-10",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 2604,
+        "likes": 14
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1tuxx6pECZ",
+      "author": "AI产品狙击手",
+      "authorIsMaker": false,
+      "readBack": "Grok Imagine Image 2.0 测评报告！真的能打吗？",
+      "usesModelEvidence": "Grok Imagine Image 2.0 测评报告！真的能打吗？",
+      "publishedAt": "2026-11-01",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 2569,
+        "likes": 36
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=NE2_w4_aDig",
+      "author": "Pouya Eti",
+      "authorIsMaker": false,
+      "readBack": "Grok Imagine 2 is out of control (And It's 15x Cheaper Than Nano Banana Pro)",
+      "usesModelEvidence": "Grok Imagine 2 is out of control",
+      "publishedAt": "2026-08-27",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 1744,
+        "likes": 40
+      }
+    }
+  ]
+}

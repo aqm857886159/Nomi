@@ -4,7 +4,7 @@ name: Grok Imagine Image 2.0
 maker: xAI
 released: 2026-08-07
 checkedAt: 2026-09-28
-headline: xAI's image model that treats editing as a first-class feature — targeted region edits, background removal, up to 5 reference images, and a claimed #2 world ranking.
+headline: "xAI's image model treating editing as a first-class feature — targeted region edits, background removal, up to 5 reference images, and a claimed #2 ranking."
 sources:
   - title: Imagine Image 2.0 (xAI news, 2026-08-07)
     url: https://x.ai/news/grok-imagine-image-2

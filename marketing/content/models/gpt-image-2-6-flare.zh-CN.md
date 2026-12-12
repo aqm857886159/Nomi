@@ -4,45 +4,25 @@ name: GPT Image 2.6 Flare
 maker: OpenAI
 released: "2026-11-04"
 checkedAt: "2026-12-12"
-headline: "OpenAI GPT Image 2.6 速度优先档，在 AA-Image-T2I v2.1 排名 #2（1,228 Elo），支持 1K–4K、16 张参考图与透明背景输出。"
-description: "GPT Image 2.6 Flare 在 Nomi 中的能力与实测：AA-Image-T2I v2.1 排名 #2（1,228 Elo）、16 张参考图改图、速度与质量档位搭配指南。"
-verdict: OpenAI 2.6 代高速主力档，AA-Image-T2I v2.1 榜眼（1,228 ± 11 Elo）且比 Sunburst 响应更快，适合高速探索构图、批量电商图与日常改图；Nomi 默认质量设为 medium 防止自动按最高档预扣。
+headline: OpenAI GPT Image 2.6 速度优先档，支持 1K–4K 输出、16 张参考图与透明背景，适合高速探索构图与日常改图。
+description: GPT Image 2.6 Flare 在 Nomi 中的能力与实战指南：1K–4K 位图、16 张参考图改图、透明背景控制、公开评测对比与速度质量档位搭配。
 bestFor:
   - 快速头脑风暴、电商多角度配图与高吞吐商业物料探索
   - 配合 16 张参考图与显式 transparent 背景生成可直接叠层的电商主图
   - 在 Nomi 画布先用 Flare + medium 快速出几版构图，再把定稿交给 Sunburst high/max 精修
 notFor:
-  - "极密集多行包装小字与极限空间精度场景仍建议交给排行 #1 的 GPT Image 2.6 Sunburst"
+  - 极密集多行包装小字与极限空间精度场景仍建议交给同系旗舰精修档 GPT Image 2.6 Sunburst
   - Nomi 已开放 1K–4K 位图、quality、complexity 规划复杂度、n (1–4)、output_format (png/jpeg/webp)、background、moderation、nsfw_check 与无头 mask_url/markup_url（互斥）；暂未开放 GIF 动图、SVG 矢量、output_compression 与 safety_identifier
   - 需要 8K 超大分辨率放大时请改用 Nano Banana 3
 evaluation:
   - benchmark: aa-image-t2i
-    date: "2026-12-12"
-    rank: 2
-    rankRange: [2, 4]
-    elo: 1228
-    ci: 11
-    votes: 7907
     variant: max
-    summary: "在 2026 年 12 月文生图榜单仅次于同代 Sunburst（#1），兼具高画质与更快出图速度。"
+    summary: 在文生图评测中紧随同代旗舰档之后，兼顾画面细节与更快出图响应。
   - benchmark: aa-image-editing
-    date: "2026-12-12"
-    rank: 3
-    rankRange: [1, 4]
-    elo: 1207
-    ci: 12
-    votes: 7424
     variant: max
-    summary: 在图像编辑榜位居前三，多图参考与局部替换响应稳定。
+    summary: 多图参考与局部替换响应稳定，几何结构保持可靠。
   - benchmark: higgsfield-image
-    date: "2026-12-12"
-    rank: 6
-    elo: 974.8
-    ciLow: 956.5
-    ciHigh: 992.0
-    winRate: 47.94
-    votes: 2415
-    summary: 在 Higgsfield 社区盲测图片榜位列第 6，与偏重提示词与排版精度的 AA 榜单维度互补。
+    summary: 社区盲测偏重第一眼视觉风格，与偏重排版及指令遵循的榜单维度互补。
 cases:
   - title: 多轮产品材质与配色快速换款（Change / Keep 模板）
     scenario: 保持模特姿态、大衣与街景光线完全一致，只更换配饰材质与款式

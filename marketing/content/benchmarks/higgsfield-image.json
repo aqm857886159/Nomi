@@ -1,0 +1,121 @@
+{
+  "id": "higgsfield-image",
+  "kind": "image",
+  "url": "https://higgsfield.ai/arena/image",
+  "checkedAt": "2026-12-12",
+  "totalPrompts": 70,
+  "totalVotes": 13402,
+  "totalModels": 10,
+  "rows": [
+    {
+      "rank": 1,
+      "model": "Seedream 5.5",
+      "creator": "bytedance",
+      "slug": null,
+      "elo": 1052.8,
+      "ciLow": 1035.6,
+      "ciHigh": 1071.8,
+      "winRate": 57.48,
+      "votes": 2498
+    },
+    {
+      "rank": 2,
+      "model": "Nano Banana 3",
+      "creator": "google",
+      "slug": "nano-banana-3",
+      "elo": 1050.6,
+      "ciLow": 1034,
+      "ciHigh": 1068,
+      "winRate": 57.22,
+      "votes": 2465
+    },
+    {
+      "rank": 3,
+      "model": "Seedream 5.0 Pro",
+      "creator": "bytedance",
+      "slug": "seedream-5-0-pro",
+      "elo": 1013,
+      "ciLow": 997.9,
+      "ciHigh": 1029.3,
+      "winRate": 53.36,
+      "votes": 2543
+    },
+    {
+      "rank": 4,
+      "model": "Nano Banana 2.1",
+      "creator": "google",
+      "slug": "nano-banana-2-1",
+      "elo": 1003.6,
+      "ciLow": 984.6,
+      "ciHigh": 1025.6,
+      "winRate": 51.33,
+      "votes": 2519
+    },
+    {
+      "rank": 5,
+      "model": "GPT Image 2.6 Sunburst",
+      "creator": "openai",
+      "slug": "gpt-image-2-6-sunburst",
+      "elo": 980.6,
+      "ciLow": 966.6,
+      "ciHigh": 999.7,
+      "winRate": 49.8,
+      "votes": 2523
+    },
+    {
+      "rank": 6,
+      "model": "GPT Image 2.6 Flare",
+      "creator": "openai",
+      "slug": "gpt-image-2-6-flare",
+      "elo": 974.9,
+      "ciLow": 957.7,
+      "ciHigh": 993.6,
+      "winRate": 47.99,
+      "votes": 2530
+    },
+    {
+      "rank": 7,
+      "model": "FLUX 3.1 Image",
+      "creator": "flux",
+      "slug": null,
+      "elo": 974.6,
+      "ciLow": 956.5,
+      "ciHigh": 995.7,
+      "winRate": 49.5,
+      "votes": 2519
+    },
+    {
+      "rank": 8,
+      "model": "Ideogram 4.6",
+      "creator": "ideogram",
+      "slug": null,
+      "elo": 959.8,
+      "ciLow": 942.9,
+      "ciHigh": 977.1,
+      "winRate": 47.19,
+      "votes": 2578
+    },
+    {
+      "rank": 9,
+      "model": "Nano Banana Pro",
+      "creator": "google",
+      "slug": "gemini-image-3-pro",
+      "elo": 953,
+      "ciLow": 935.8,
+      "ciHigh": 973.3,
+      "winRate": 46.1,
+      "votes": 2565
+    },
+    {
+      "rank": 10,
+      "model": "MiniMax H3 Image",
+      "creator": "minimax",
+      "slug": null,
+      "elo": 910.5,
+      "ciLow": 891.8,
+      "ciHigh": 931.8,
+      "winRate": 39.09,
+      "votes": 2518
+    }
+  ]
+}

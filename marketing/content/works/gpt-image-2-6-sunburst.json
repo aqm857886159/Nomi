@@ -1,0 +1,165 @@
+{
+  "slug": "gpt-image-2-6-sunburst",
+  "sameModelAs": null,
+  "collection": {
+    "url": "https://github.com/VaneAi888/vane-gpt-image-skills",
+    "count": null,
+    "license": "MIT",
+    "name": "VaneAi888/vane-gpt-image-skills"
+  },
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "GPT Image 2.6 Sunburst",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "GPT Image 2.6 实测",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"GPT Image 2.6\" Sunburst",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "x",
+      "query": "GPT Image 2.6 (from cases.json + oEmbed verify)",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "awesome gpt-image-2-6",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=9ZxCOHkfn_8",
+      "author": "OpenAI",
+      "authorIsMaker": true,
+      "readBack": "GPT-Image-2.6: Faster image generation with Flare and Sunburst",
+      "usesModelEvidence": "GPT-Image-2.6: Faster image generation with Flare and Sunburst",
+      "publishedAt": "2026-11-04",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 390084,
+        "likes": 4754
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=bJldMYfRvMQ",
+      "author": "OpenAI",
+      "authorIsMaker": true,
+      "readBack": "Introducing ChatGPT Images 2.6",
+      "usesModelEvidence": "Introducing ChatGPT Images 2.6",
+      "publishedAt": "2026-11-04",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 164679,
+        "likes": 2960
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=VRp2rVC0nEE",
+      "author": "AI Samson",
+      "authorIsMaker": false,
+      "readBack": "ChatGPT’s New Image Model Is Full of Surprises...",
+      "usesModelEvidence": "I tested ChatGPT Images 2.6 against 2.5 on hard prompts, edits, SVGs and GIFs.",
+      "publishedAt": "2026-11-06",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 64567,
+        "likes": 1216
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=Xg5lSJOPdKc",
+      "author": "Code Bear",
+      "authorIsMaker": false,
+      "readBack": "I Tested Nano Banana 3 vs GPT Image 2.6",
+      "usesModelEvidence": "I Tested Nano Banana 3 vs GPT Image 2.6",
+      "publishedAt": "2026-12-08",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 63498,
+        "likes": 506
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV16csz6GEXk",
+      "author": "AI小王子Jay",
+      "authorIsMaker": false,
+      "readBack": "GPT2.6 VS. Seedream5.5 VS. Image H3 一周3家大厂同时发布新的生图模型，到底谁更强？",
+      "usesModelEvidence": "GPT2.6 VS. Seedream5.5 VS. Image H3",
+      "publishedAt": "2026-11-17",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 57649,
+        "likes": 2371
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=e4gNCfPZ7dE",
+      "author": "Evan Burger",
+      "authorIsMaker": false,
+      "readBack": "ChatGPT Images 2.6 Can Do Things We've Never Seen! (Gifs + Sprites)",
+      "usesModelEvidence": "ChatGPT Images 2.6 Can Do Things We've Never Seen!",
+      "publishedAt": "2026-11-04",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 45132,
+        "likes": 494
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1Tr4v6jETc",
+      "author": "T8star-Aix",
+      "authorIsMaker": false,
+      "readBack": "支持白嫖，GPT Image 2.6全面测评！Sunburst Vs Flare Vs gpt image 2.5！支持GIF和SVG，附手搓版工作流",
+      "usesModelEvidence": "GPT Image 2.6全面测评！Sunburst Vs Flare Vs gpt image 2.5",
+      "publishedAt": "2026-11-06",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 19041,
+        "likes": 258
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=LmCLfXTXTto",
+      "author": "Lifey Guy",
+      "authorIsMaker": false,
+      "readBack": "GPT Image 2.6 Sunburst EXPLAINED: Real Examples, New Tools and Price",
+      "usesModelEvidence": "GPT Image 2.6 Sunburst EXPLAINED",
+      "publishedAt": "2026-11-05",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 1946,
+        "likes": 19
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/OpenAI/status/2118124944928432327",
+      "author": "OpenAI (@OpenAI)",
+      "authorIsMaker": true,
+      "readBack": "Images, upgraded—introducing ChatGPT Images 2.6. Now with GIFs and reference images. Plus, two new models are coming to the API with 50% faster image generation.",
+      "usesModelEvidence": "introducing ChatGPT Images 2.6",
+      "publishedAt": "2026-11-04",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": null,
+        "likes": null
+      }
+    }
+  ]
+}
