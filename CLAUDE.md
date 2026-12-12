@@ -12,7 +12,7 @@ Nomi：本地优先 AI 视频创作工作台。Electron + React 19 + Tailwind 3 
 
 ## 核心原则
 
-**P0 只写我们独有的，源头无错优先** — 领域本身（分镜、镜头与制作流程、画布、素材、按镜头的花钱语义，以 `docs/engineering/self-written.json` 为准）才自写；通用能力默认接入现成框架 / 库 / 标准，自写必登记、理由只认领域约束；与供应商解耦，官方模型能力按 R5.1 全露。外部经验按「有数据的作品 > 开源代码 > 官方规则 > 教程 > 观点」排（R5）；学到但未接的做法记入 `docs/engineering/prior-art-candidates.json`（做法、证据、怎么试），只留报告正文等于没学。新设计与改动都先做**源头无错（Impossible by Construction）**：先明晰整块归谁（现成库或唯一主人），在 TS 类型、Schema、组件唯一宿主或 UI / Agent 共用内核上让非法状态、重复渲染与双轨分叉物理造不出来，禁拿下游报错分支或重试代替源头同核防呆。
+**P0 只写我们独有的，源头无错优先** — 领域本身（分镜、制作流程、画布、素材、按镜头花钱，见 `docs/engineering/self-written.json`）才自写；通用能力默认接入现成库/标准，自写必登记且理由只认领域约束；与供应商解耦，模型能力按 R5.1 全露。碰核心依赖区（`electron/agentLane/`、`electron/capabilityCore/mcp*`、`src/workbench/generationCanvas/`、`src/design/`）先核已装 vs 最新 npm 版本与 changelog、官方文档 + 2–3 家一流同类产品，及升级/原生 API 能否删旧自写。外部经验按「有数据作品 > 开源代码 > 官方规则 > 教程 > 观点」排（R5），学到未接的做法记入 `docs/engineering/prior-art-candidates.json`。新设计与改动先做**源头无错（Impossible by Construction）**：明晰归属，在 TS 类型、Schema、组件唯一宿主或共用内核上让非法状态与双轨分叉物理造不出来，禁拿下游报错或重试代替。
 
 **P1 加新必删旧，仓库内单源演进** — 新实现同 commit 删旧，无并行版与 fallback；删旧前先答老用户怎么过（设计卡 ★1c）；CSS 只写组件 `className`，全局 CSS 只减不增。**决定服务于软件长期价值**：旧拍板或概念边界一旦损害顺滑体验或逼系统不断打补丁，直接在仓库真源（`concept-owners/`、`framework-boundaries.json`、`boards/*.board.json`）同 commit 替换删旧，不留双轨、不写仓外账。每周按量具清零无人引用的代码与依赖、多处重复规则、无用功能 / 测试 / 门岗 / 规则（只减不增；机械删除走 PR，删功能交用户）。同文件或概念 14 天第 3 个 fix、revert fix、评测掉分回滚、同线第 3 轮修补（同 PR 验收第 2 次不过同算）、第 3 个特例分支，任一出现即先写类根因复盘（`docs/engineering/direction-check-template.md`），热点 fix 带 `Direction-Check:`。用户看得到的坏结果（主按钮被换成别的动作、能力被收掉、走查只改点击才绿）同一次修进产品，不停下只改测试；只有沿原方向再加特例才交用户拍板（RW）。
 

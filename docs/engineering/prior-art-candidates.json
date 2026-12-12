@@ -21,6 +21,46 @@
       "target_area": "electron/ai/onboarding/",
       "added_on": "2026-12-06",
       "status": "candidate"
+    },
+    {
+      "id": "xyflow-react-v13-fine-grained-stores",
+      "practice": "升级 @xyflow/react 至 13.1.0（需同步评估 zustand 5 兼容）：采用 React Compiler 编译产物与细粒度拆分 hooks（useNodesStore / useViewportStore / useNode / useEdgesData）替代宽泛 useStore 与私有 nodeLookup 写入",
+      "evidence_tier": "open-source-code",
+      "source": "https://github.com/xyflow/xyflow",
+      "how_to_trial": "在独立试验分支对照 docs/engineering/framework-boundaries.json 中 xyflow-react 债项检查 zustand 5 兼容性与 src/workbench/generationCanvas/ 破坏性调用点，将 canvasDragDraft.ts 的私有 nodeLookup 写入改为 v13 细粒度 store hook 后，对比运行 pnpm run test:canvas:performance 与 pnpm exec vitest run src/workbench/generationCanvas/。",
+      "target_area": "src/workbench/generationCanvas/",
+      "added_on": "2026-12-12",
+      "status": "candidate"
+    },
+    {
+      "id": "pi-agent-1-10-upgrade",
+      "practice": "升级 @earendil-works/pi-{coding-agent,agent-core,ai,schema} 至 1.10.0：采用上游 agent loop 改进、超大图 400 错误自动恢复与 session compaction 原生能力，删除 electron/agentLane/ 围绕 1.7.0 限制手写的兜底代码",
+      "evidence_tier": "open-source-code",
+      "source": "https://www.npmjs.com/package/@earendil-works/pi-coding-agent",
+      "how_to_trial": "拉取 @earendil-works/pi-*@1.10.0 类型与变更说明，对照 electron/agentLane/ 核对 AgentTool 与 AgentSession 变更后在试验分支升版，运行 pnpm run check:framework-boundary、pnpm run check:framework-surface 与 pnpm exec vitest run electron/agentLane/ 对比失败用例与可删自写行数。",
+      "target_area": "electron/agentLane/",
+      "added_on": "2026-12-12",
+      "status": "candidate"
+    },
+    {
+      "id": "mcp-server-2-5-spec-and-skills",
+      "practice": "升级 @modelcontextprotocol/server 至 2.5.0 并对齐 2026-07-28 规范：采用无状态 Streamable HTTP、Server instructions、SEP-2640 loadSkills 与 Tasks 原语，逐步退役 mcpProtocol.ts / mcpHttpBridge.ts 手写胶水",
+      "evidence_tier": "official-spec",
+      "source": "https://modelcontextprotocol.io/specification",
+      "how_to_trial": "对照 @modelcontextprotocol/server@2.5.0 导出检查 x-mcp-header、outputSchema structuredContent 解包与 SEP-2640 loadSkills / Tasks 接口，在试验分支运行 pnpm exec vitest run electron/capabilityCore/mcpWireContract.test.ts electron/capabilityCore/mcpHttpServer.test.ts 与 pnpm run check:framework-boundary 验证兼容性与可删代码量。",
+      "target_area": "electron/capabilityCore/",
+      "added_on": "2026-12-12",
+      "status": "candidate"
+    },
+    {
+      "id": "anthropic-mcp-self-healing-errors",
+      "practice": "按 Anthropic《Writing Effective Tools for Agents》规范统一 MCP 与 Agent 工具报错：仅返回领域级可自愈的 nextAction 提示与人类可读原因，零裸输出原始 validator / Zod 堆栈转储",
+      "evidence_tier": "official-spec",
+      "source": "https://www.anthropic.com/engineering/writing-tools-for-agents",
+      "how_to_trial": "抽样审计 electron/capabilityCore/mcpToolResults.ts、mcpInputValidationDetails.ts 与 electron/agentLane/ 工具报错返回，构造缺参/非法枚举/权限受限样本，运行 pnpm exec vitest run electron/capabilityCore/mcpToolAccuracy.test.ts electron/capabilityCore/mcpToolResults.test.ts 统计裸 validator 文案泄露数为 0 且 nextAction 命中率。",
+      "target_area": "electron/capabilityCore/ + electron/agentLane/",
+      "added_on": "2026-12-12",
+      "status": "candidate"
     }
   ]
 }

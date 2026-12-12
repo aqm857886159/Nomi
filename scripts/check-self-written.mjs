@@ -16,7 +16,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { gitPaths } from './lib/gitPaths.mjs'
-import { SELF_WRITTEN_FILE, evaluateSelfWritten, staticPrefixOf } from './self-written-lib.mjs'
+import { SELF_WRITTEN_FILE, evaluateSelfWritten, parseNumstatZ, staticPrefixOf } from './self-written-lib.mjs'
 
 const repoRoot = process.env.SELF_WRITTEN_REPO_ROOT
   || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -48,6 +48,7 @@ let added = []
 let baseNote = ''
 let baseRegistry = null
 let changedFiles = null
+let modifiedFiles = []
 if (base) {
   // 走 gitPaths（加 -z、按 NUL 切）：git 默认会把中文路径转义成八进制串，按行读会漏判（check:git-path-quoting）
   const names = gitPaths(['diff', '--name-only', '--diff-filter=A', '-M', base, 'HEAD', '--', 'src', 'electron'], { cwd: repoRoot })
@@ -59,15 +60,28 @@ if (base) {
   // 评估到期真拦：要 base 登记表（判延期 / 新登记）与这次改动碰过的全部文件（含修改、删除）
   try { baseRegistry = JSON.parse(execFileSync('git', ['show', `${base}:${SELF_WRITTEN_FILE}`], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })) } catch { baseRegistry = null }
   changedFiles = gitPaths(['diff', '--name-only', '--no-renames', base, 'HEAD'], { cwd: repoRoot })
+  try {
+    const rawNumstat = execFileSync(
+      'git',
+      ['diff', '-z', '--no-renames', '--numstat', '--diff-filter=M', base, 'HEAD', '--', 'src', 'electron'],
+      { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+    )
+    modifiedFiles = parseNumstatZ(rawNumstat)
+  } catch {
+    modifiedFiles = []
+  }
 } else {
   baseNote = '（拿不到可信 base，本次不判新增文件——不拿算不出来当通过；登记表形状仍然检查）'
 }
 
 const today = process.env.SELF_WRITTEN_TODAY || new Date().toISOString().slice(0, 10)
 const exists = (file) => fs.existsSync(path.join(repoRoot, staticPrefixOf(file)))
-const { errors, warnings, violations, enforcing } = evaluateSelfWritten({ registry, added, today, exists, baseRegistry, changedFiles })
+const { errors, warnings, advisories, violations, enforcing } = evaluateSelfWritten({
+  registry, added, today, exists, baseRegistry, changedFiles, modifiedFiles,
+})
 
 for (const message of warnings) console.warn(`⚠️ [警告期，${registry.enforceFrom} 起阻断] ${message}`)
+for (const advisory of advisories) console.warn(advisory)
 if (errors.length > 0) {
   console.error('✖ 自写登记门岗失败（P0：Nomi 自己写的只有领域本身）：')
   for (const message of errors) console.error(`  - ${message}`)

@@ -104,8 +104,8 @@ if hit_block model-integration '接入模型|接模型|新模型|模型档案|�
   echo ""
 fi
 # 碰框架 / 三方库 / SDK（R5.1 / R5.4）：词表收窄，只留依赖与供应商接口的信号词
-if hit_block prior-art 'package\.json|SDK|框架|三方库|第三方|依赖升级|MCP|供应商 ?API'; then
-  echo "【先查别人 · R5】结论默认是接入（P0），凭记忆判断 = 没查｜碰三方库的 API → Context7 查官方文档(R5.1)｜碰框架/SDK/运行时或它没用过的层 → 四列表「它提供/我们用了/我们另写了/我们拆散了」＋参考实现逐层对照（一致·有意不同[理由须是领域约束]·没想到）(R5.4)｜外部也读写的格式/协议先找规范、写偏差与理由（建议档）"
+if hit_block prior-art 'package\.json|SDK|框架|三方库|第三方|依赖升级|MCP|供应商 ?API|agentLane|generationCanvas|src/design|@xyflow|pi-coding-agent|pi-agent-core|mcpProtocol|核心依赖'; then
+  echo "【先查别人 · R5】结论默认是接入（P0），凭记忆判断 = 没查｜碰三方库的 API → Context7 查官方文档(R5.1)｜碰已登记核心依赖区（electron/agentLane/、electron/capabilityCore/mcp*、src/workbench/generationCanvas/、src/design/）写包装前必先查三项：(a) 已装 vs 最新上游 npm 版本与 changelog；(b) 官方文档 + 2–3 个同类世界一流产品；(c) 升级或框架原生 API 能否先删掉既有自写代码｜碰框架/SDK/运行时或它没用过的层 → 四列表「它提供/我们用了/我们另写了/我们拆散了」＋参考实现逐层对照（一致·有意不同[理由须是领域约束]·没想到）(R5.4)｜外部也读写的格式/协议先找规范、写偏差与理由（建议档）"
   echo ""
 fi
 # 调研时刻（R5 扩到交互 / 坑 / 指标，2026-10-19）：每个生命周期时刻一行，命中才出；都提醒「查 ≥3 个先例、记对决定的影响」。
