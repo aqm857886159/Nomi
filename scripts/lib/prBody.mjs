@@ -54,20 +54,23 @@ export function resolvePullRequestBody({
   readDraft = readLocalDraft,
   readFile = (file) => fs.readFileSync(file, 'utf8'),
 } = {}) {
-  // 显式喂正文（测试与 --body-file 之类的本地用法）。空字符串是合法输入：
-  // 「正文是空的」本身就是一个应该报红的事实，不是「没拿到」。
+  const inPullRequest = env.GITHUB_EVENT_NAME === 'pull_request'
+  const flag = inPullRequest || env.CI ? -1 : argv.indexOf('--body-file')
+  // 指明本地草稿就必须读这一份，不能误用环境里的旧正文或回落到 gh。
   const injected = env.NOMI_PR_BODY
-  if (typeof injected === 'string') return { available: true, body: injected, source: 'NOMI_PR_BODY' }
+  if (flag < 0 && typeof injected === 'string') return { available: true, body: injected, source: 'NOMI_PR_BODY' }
 
-  // 手动跑也可以把正文放文件里（NOMI_PR_BODY_FILE）。指了文件却读不了 = 明确的红，不回落到 gh / 草稿（指错了文件不能当没指）。
-  const bodyFile = env.NOMI_PR_BODY_FILE
+  const source = flag < 0 ? 'NOMI_PR_BODY_FILE' : '--body-file'
+  const bodyFile = flag < 0 ? env.NOMI_PR_BODY_FILE : argv[flag + 1]
+  if (flag >= 0 && (!bodyFile || bodyFile.startsWith('--'))) {
+    return { available: false, required: true, reason: '--body-file 缺少草稿路径' }
+  }
   if (typeof bodyFile === 'string' && bodyFile !== '') {
-    try { return { available: true, body: readFile(bodyFile), source: 'NOMI_PR_BODY_FILE' } } catch (error) {
-      return { available: false, required: true, reason: `NOMI_PR_BODY_FILE 指向的文件读不了：${String(error instanceof Error ? error.message : error).split('\n')[0]}` }
+    try { return { available: true, body: readFile(bodyFile), source } } catch (error) {
+      return { available: false, required: true, reason: `${source} 指向的文件读不了：${String(error instanceof Error ? error.message : error).split('\n')[0]}` }
     }
   }
 
-  const inPullRequest = env.GITHUB_EVENT_NAME === 'pull_request'
   const asked = argv.includes('--pr')
   if (!inPullRequest && !asked) {
     return { available: false, required: false, reason: '不在 pull_request 事件里，且未加 --pr' }
