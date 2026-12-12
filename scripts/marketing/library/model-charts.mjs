@@ -467,7 +467,6 @@ function pickComparisonPeers(data, model, editorial, primaryBenchmarkId, worksDi
   const currentRowGroup = new Set(
     currentRow ? [currentRow.slug, ...(currentRow.aliases || [])].filter(Boolean) : [model.slug],
   )
-  const currentCanon = canonicalWorkModelSlug(model.slug, worksDir)
 
   const isSameModel = (slugA, slugB) => {
     if (slugA === slugB) return true
