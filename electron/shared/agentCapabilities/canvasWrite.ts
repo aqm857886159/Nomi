@@ -40,8 +40,8 @@ export const plannedNodeSchema = z
       .string()
       .max(CANVAS_WRITE_MAX_PROMPT_CHARS)
       .describe("Generation prompt in the user's language; empty for agent-artifact."),
-    position: z.object({ x: z.number().finite().describe("Canvas x coordinate."), y: z.number().finite().describe("Canvas y coordinate.") }).describe("Optional canvas position.").optional(),
-    categoryId: z.string().trim().min(1).describe("Optional canvas category id.").optional(),
+    position: z.object({ x: z.number().finite().describe("Canvas x coordinate."), y: z.number().finite().describe("Canvas y coordinate.") }).optional(),
+    categoryId: z.string().trim().min(1).optional(),
     modelKey: z.string().trim().min(1).describe("Catalog model key from list_models.").optional(),
     vendor: z
       .string()

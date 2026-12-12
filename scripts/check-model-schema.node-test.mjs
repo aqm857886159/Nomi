@@ -93,11 +93,20 @@ function structural(schema) {
   return out
 }
 
-function standard(schema) {
+function standard(schema, profile) {
   const out = []
-  standardCheck.collectStandardSchemaFailures(schema, '', out)
+  standardCheck.collectStandardSchemaFailures(schema, '', out, profile)
   return out
 }
+
+test('MCP keeps a concrete root and checks conditional subschemas without widening provider schemas', () => {
+  const condition = { if: { properties: { operation: { enum: ['add'] } } }, then: { required: ['item'] } }
+  assert.deepEqual(standard(condition, 'mcp'), [])
+  assert.ok(standard(condition).length)
+  assert.ok(standard({ ...condition, else: { unknown: true } }, 'mcp').length)
+  assert.ok(standard({ ...condition, then: undefined }, 'mcp').length)
+  assert.ok(standard({ type: 'object', $ref: '#/$defs/input', $defs: { input: { type: 'string' } } }, 'mcp').length)
+})
 
 function vendor(schema) {
   const out = []
@@ -160,7 +169,7 @@ test('the complete production schema census accepts all 55 Agent and MCP entries
   assert.equal(new Set(published.map((tool) => tool.name)).size, published.length)
   for (const tool of published) {
     assert.deepEqual(vendor(tool.schema), [], tool.name)
-    assert.deepEqual(standard(tool.schema), [], tool.name)
+    assert.deepEqual(standard(tool.schema, tool.name.split('/')[0]), [], tool.name)
   }
   for (const tool of catalog) assert.doesNotThrow(() => toModelVisibleSchema(tool.schema, { toolName: tool.name }))
 })

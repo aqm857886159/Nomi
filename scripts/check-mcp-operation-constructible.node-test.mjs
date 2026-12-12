@@ -28,8 +28,8 @@ test('这道门岗进了 contracts 档，不是一个没人跑的脚本', () => 
 const MUTATIONS = [
   ['可构造 · 公开分支漏掉运行时必填字段', [
     ['electron/capabilityCore/mcpCapabilityProjection.ts',
-      '...(required.length ? { required } : {}),',
-      '...(required.length ? { required: required.filter(key => key !== "summary") } : {}),'],
+      'then: { required },',
+      'then: { required: required.filter(key => key !== "summary") },'],
   ], /运行时必填字段 summary/],
   ['可填 · 删掉一条来源登记（这个字段外面从哪拿到，没人答得出）', [
     ['scripts/check-mcp-operation-constructible.mjs',

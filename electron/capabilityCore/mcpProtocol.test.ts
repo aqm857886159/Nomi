@@ -189,6 +189,18 @@ describe('MCP tools/call 参数边界（SDK 校验器）', () => {
 })
 
 describe('published MCP edit requirements', () => {
+  it('keeps concrete edit signatures and a directly callable create example for typed clients', () => {
+    const canvas = MCP_TOOL_CATALOG.find(tool => tool.name === 'nomi_canvas_edit')!
+    for (const tool of [canvas, MCP_TOOL_CATALOG.find(tool => tool.name === 'nomi_timeline_edit')!]) {
+      expect(tool.inputSchema).not.toHaveProperty('$ref')
+      expect(tool.inputSchema).toHaveProperty('properties.operation.enum')
+    }
+    const example = JSON.parse(canvas.description.split('. ')[0]!)
+    expect(example).toMatchObject({ operation: 'create_canvas_nodes', summary: expect.any(String) })
+    expect(validateToolArguments(canvas.name, canvas.inputSchema, example)).toBeNull()
+    expect(() => canvas.build(example)).not.toThrow()
+  })
+
   it.each([
     ['nomi_canvas_edit', { operation: 'tidy_canvas' }],
     ['nomi_canvas_edit', { operation: 'create_canvas_nodes', summary: 'Rain', nodes: [{ kind: 'text', clientId: 'n', title: 'Rain', prompt: 'Rain' }] }],

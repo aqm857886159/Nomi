@@ -226,22 +226,22 @@ function contractModelSchema(name: string, schema: z.ZodTypeAny | undefined): z.
   return schema;
 }
 
-/** MCP uses JSON Schema 2020-12. Keep a concrete object signature for hosts
- * that read only properties, and compose it with a local constraint via $ref.
- * Execution uses the original discriminated parser for branch-specific issues
- * (an anyOf failure by itself would list missing fields from unrelated actions). */
-function editPublication(contract: z.ZodTypeAny, detail?: string) {
+/** A root $ref hides the entire parameter list in hosts that resolve it as a
+ * replacement. Compose the flat signature with JSON Schema 2020-12 conditions
+ * on MCP only. The original parser still supplies precise runtime field errors. */
+function editPublication(contract: z.ZodTypeAny, guidanceInput: { detail?: string; example?: Record<string, unknown> }) {
+  const { detail, example } = guidanceInput;
   const { discriminator, groups } = operationRequirements(contract);
-  const anyOf = groups.map(({ operations, required }) => ({
-    properties: { [discriminator]: { enum: operations } },
-    ...(required.length ? { required } : {}),
-  }));
-  const guidance = groups.flatMap(({ operations, required }) => required.length
-    ? operations.map(operation => operation + " requires " + required.join(", ")) : []);
-  return {
-    operationGuidance: [...guidance, detail].filter(Boolean).join(". "),
-    operationSchema: { $ref: "#/$defs/actions", $defs: { actions: { anyOf } } },
-  };
+  const constrained = groups.filter(group => group.required.length);
+  const operationSchema = constrained.reduceRight<SchemaLike | undefined>((otherwise, { operations, required }) => ({
+    if: { properties: { [discriminator]: { enum: operations } } },
+    then: { required },
+    ...(otherwise && { else: otherwise }),
+  }), undefined);
+  const guidance = constrained.flatMap(({ operations, required }) =>
+    operations.map(operation => operation + " requires " + required.join(", ")));
+  const sample = example && JSON.stringify({ leaseHandle: "…", ...contract.parse(example) });
+  return { operationGuidance: [sample, ...guidance, detail].filter(Boolean).join(". "), operationSchema };
 }
 
 const timelineEditInput = <T extends z.ZodTypeAny>(plan: T) => z.discriminatedUnion("operation", [
@@ -269,7 +269,7 @@ const TIMELINE_EDIT_MCP_ADAPTER: McpCapabilityAdapter = Object.freeze({
   authority: Object.freeze({ kind: "project_session", requiredScope: "timeline:write" }),
   port: Object.freeze({ kind: "timeline", access: "write" }),
   transportInputSchema: timelineEditTransportSchema,
-  ...editPublication(timelineEditMcpInput, timelineTextRequirements),
+  ...editPublication(timelineEditMcpInput, { detail: timelineTextRequirements }),
   outputSchema: z.unknown(),
   parseCall(args) {
     const input = timelineEditMcpInput.parse(args);
@@ -385,7 +385,10 @@ export const CANVAS_EDIT_MCP_ADAPTER: McpCapabilityAdapter = Object.freeze({
   authority: Object.freeze({ kind: "project_session", requiredScope: CANVAS_WRITE_CAPABILITY.requiredScope }),
   port: Object.freeze({ kind: "canvas", access: "write" }),
   transportInputSchema: canvasEditTransportSchema,
-  ...editPublication(canvasWriteSemanticInputSchema),
+  ...editPublication(canvasWriteSemanticInputSchema, { example: {
+    operation: "create_canvas_nodes", summary: "Add text",
+    nodes: [{ clientId: "n", kind: "text", title: "Intro", prompt: "Rain" }],
+  } }),
   outputSchema: canvasWriteResultSchema,
   parseCall(args) {
     const { leaseHandle, projectId, ...semanticArgs } = canvasEditMcpInput.parse(args);

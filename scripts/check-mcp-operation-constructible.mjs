@@ -264,12 +264,10 @@ function constructOperation(tool, operationValue, seed) {
   args.operation = operationValue
   // 只读 tools/list 的公开分支。根对象的公共要求和匹配操作的附加要求同时生效。
   const required = new Set(schema.required ?? [])
-  const branchRef = schema.$ref?.match(/^#\/\$defs\/([^/]+)$/)
-  if (branchRef) {
-    const choices = schema.$defs?.[branchRef[1]]?.anyOf
-    const branches = choices?.filter(choice => choice.properties?.operation?.enum?.includes(operationValue))
-    if (branches?.length !== 1) return { ok: false, reason: '公开 schema 中没有唯一匹配的操作分支' }
-    for (const key of branches[0].required ?? []) required.add(key)
+  for (let branch = schema; branch?.if; branch = branch.else) {
+    if (validateToolArguments(tool.name, branch.if, args)) continue
+    for (const key of branch.then.required) required.add(key)
+    break
   }
   for (const key of required) {
     demanded.add(`${tool.name} :: ${key}`)
@@ -288,7 +286,7 @@ function constructOperation(tool, operationValue, seed) {
     let progressed = false
     for (const issue of issues) {
       const [key] = issue.path ?? []
-      if (branchRef && issue.code === 'invalid_type' && issue.received === 'undefined' && issue.path.length === 1 && !required.has(key)) {
+      if (schema.if && issue.code === 'invalid_type' && issue.received === 'undefined' && issue.path.length === 1 && !required.has(key)) {
         return { ok: false, reason: `运行时必填字段 ${key} 未在 tools/list 声明为本操作必填` }
       }
       const repair = repairFromIssue(issue, schema, args, tool.name)
