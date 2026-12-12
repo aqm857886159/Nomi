@@ -58,8 +58,23 @@ test('selects changed tests and sibling tests without scanning the repository', 
   )
 
   assert.deepEqual(targets.vitest, ['src/widget.test.ts'])
-  assert.deepEqual(targets.related, ['src/other.ts'])
+  assert.deepEqual(targets.related, ['src/widget.ts', 'src/other.ts', 'scripts/check-quality.mjs'])
   assert.deepEqual(targets.node, ['scripts/check-quality.node-test.mjs'])
+})
+
+test('a sibling test runs directly without hiding downstream consumers from vitest related', () => {
+  const projectRoot = makeProject()
+  write(projectRoot, 'src/shared.ts')
+  write(projectRoot, 'src/shared.test.ts')
+  write(projectRoot, 'src/consumer.test.ts', "import './shared'\n")
+
+  const targets = selectFocusedTargets(['src/shared.ts', 'src/deleted.ts'], projectRoot)
+  assert.deepEqual(targets.vitest, ['src/shared.test.ts'])
+  assert.deepEqual(targets.related, ['src/shared.ts'])
+  assert.deepEqual(buildFocusedCommands(targets).map(({ args }) => args), [
+    ['exec', 'vitest', 'run', 'src/shared.test.ts'],
+    ['exec', 'vitest', 'related', '--run', '--passWithNoTests', 'src/shared.ts'],
+  ])
 })
 
 test('changed Vitest tests are run directly', () => {
@@ -117,7 +132,7 @@ test('git 仓库夹具：非源码改动按字面相对路径命中 vitest 与 n
   })
   assert.deepEqual(selectFocusedTargets(['src/widget.ts', 'src/other.ts'], projectRoot), {
     vitest: ['src/widget.test.ts'],
-    related: ['src/other.ts'],
+    related: ['src/widget.ts', 'src/other.ts'],
     node: [],
   })
 })
