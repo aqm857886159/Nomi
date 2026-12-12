@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import test, { afterEach } from 'node:test'
 import {
@@ -61,9 +62,58 @@ test('selects changed tests and sibling tests without scanning the repository', 
   assert.deepEqual(targets.node, ['scripts/check-quality.node-test.mjs'])
 })
 
-test('changed Vitest tests are run directly and docs-only changes have no targets', () => {
+test('changed Vitest tests are run directly', () => {
   assert.deepEqual(selectFocusedTargets(['electron/foo.test.mjs']).vitest, ['electron/foo.test.mjs'])
-  assert.deepEqual(selectFocusedTargets(['docs/README.md']), { vitest: [], related: [], node: [] })
+})
+
+// ── 文档/非源码改动触达读它的单测（#1833 漏拦复现）──────────────────────────────
+test('旧案必红：只改 README.md 必须选中读它的 nomiMcpProductionRuns.test.ts', () => {
+  const targets = selectFocusedTargets(['README.md'])
+  assert.ok(
+    targets.vitest.includes('electron/capabilityCore/nomiMcpProductionRuns.test.ts'),
+    `expected nomiMcpProductionRuns.test.ts in focused vitest targets, got: ${JSON.stringify(targets)}`,
+  )
+})
+
+test('正例：只改一份仓库里没有测试读的文档 → 选出 0 个测试', () => {
+  const unreferencedDoc = ['docs', 'user-guide.md'].join('/')
+  assert.equal(fs.existsSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', unreferencedDoc)), true)
+  assert.deepEqual(selectFocusedTargets([unreferencedDoc]), { vitest: [], related: [], node: [] })
+})
+
+test('git 仓库夹具：非源码改动按字面相对路径命中 vitest 与 node:test，未被引用的文档 0 个，源码原有选法不变', () => {
+  const projectRoot = makeProject()
+  execFileSync('git', ['init', '--quiet'], { cwd: projectRoot })
+  write(projectRoot, 'README.md', '# demo\n')
+  write(projectRoot, 'docs/guide/mcp.md', '# guide\n')
+  write(projectRoot, 'docs/unreferenced.md', '# untouched\n')
+  write(projectRoot, 'electron/docContract.test.ts', "const r = fs.readFileSync(path.join(root, 'README.md'), 'utf8')\n")
+  write(projectRoot, 'scripts/guideCheck.node-test.mjs', "const g = fs.readFileSync(new URL('../docs/guide/mcp.md', import.meta.url), 'utf8')\n")
+  write(projectRoot, 'src/widget.ts', 'export const x = 1\n')
+  write(projectRoot, 'src/widget.test.ts', 'export {}\n')
+  write(projectRoot, 'src/other.ts', 'export const y = 2\n')
+  execFileSync('git', ['add', '.'], { cwd: projectRoot })
+
+  assert.deepEqual(selectFocusedTargets(['README.md'], projectRoot), {
+    vitest: ['electron/docContract.test.ts'],
+    related: [],
+    node: [],
+  })
+  assert.deepEqual(selectFocusedTargets(['docs/guide/mcp.md'], projectRoot), {
+    vitest: [],
+    related: [],
+    node: ['scripts/guideCheck.node-test.mjs'],
+  })
+  assert.deepEqual(selectFocusedTargets(['docs/unreferenced.md'], projectRoot), {
+    vitest: [],
+    related: [],
+    node: [],
+  })
+  assert.deepEqual(selectFocusedTargets(['src/widget.ts', 'src/other.ts'], projectRoot), {
+    vitest: ['src/widget.test.ts'],
+    related: ['src/other.ts'],
+    node: [],
+  })
 })
 
 test('keeps direct and related Vitest invocations when a change set needs both', () => {

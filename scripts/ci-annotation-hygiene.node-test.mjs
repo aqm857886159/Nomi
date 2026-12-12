@@ -378,7 +378,7 @@ test('advisory 委派派生自 CORE_SMOKE_ADVISORY_CHECK_NAMES：把 used 挪出
       "export const CORE_SMOKE_BLOCKING_FIXTURES = Object.freeze(['empty', 'used'])",
     )
     assert.notEqual(promoted, policySource, '没能改到 CORE_SMOKE_BLOCKING_FIXTURES：名单写法变了，这条派生证明已失效')
-    const routing = path.join(scriptsDir, '..', 'docs', 'engineering', 'test-routing.json')
+    const routing = path.join(scriptsDir, '..', 'docs/engineering/test-routing.json')
     const layOut = (root, policy) => {
       fs.mkdirSync(path.join(root, 'scripts'), { recursive: true })
       fs.mkdirSync(path.join(root, 'docs', 'engineering'), { recursive: true })
@@ -386,7 +386,7 @@ test('advisory 委派派生自 CORE_SMOKE_ADVISORY_CHECK_NAMES：把 used 挪出
       fs.copyFileSync(path.join(scriptsDir, 'ci-annotation-hygiene.mjs'), path.join(root, 'scripts', 'ci-annotation-hygiene.mjs'))
       fs.mkdirSync(path.join(root, 'scripts', 'lib'), { recursive: true })
       fs.copyFileSync(path.join(scriptsDir, 'lib', 'transientRetry.mjs'), path.join(root, 'scripts', 'lib', 'transientRetry.mjs'))
-      fs.copyFileSync(routing, path.join(root, 'docs', 'engineering', 'test-routing.json'))
+      fs.copyFileSync(routing, path.join(root, 'docs/engineering/test-routing.json'))
     }
     layOut(fixtureDir, promoted)
 
