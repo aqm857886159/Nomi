@@ -45,6 +45,6 @@
 | 文字叠层与音量 | 文字中心按归一化坐标吸附、换算像素，字体 ID 解析为字体栈。片段增益和淡入淡出按帧计算。 | `src/workbench/timeline/overlayTransform.ts:45`、`src/workbench/timeline/overlayTransform.ts:56`、`src/workbench/timeline/textFonts.ts:20`、`src/workbench/timeline/clipAudio.ts:51` | 编辑器屏幕像素不能直接写成导出坐标。 |
 | 导出与媒体工具 | 任务经导出 IPC，FFmpeg 处理构图、音频、转场并在最后合成文字。Agent 的媒体读取与导出命令分开。 | `electron/export/exportJobIpc.ts:34`、`electron/export/ffmpegFiltergraph.ts:91`、`electron/export/ffmpegFiltergraph.ts:242`、`electron/export/ffmpegFiltergraph.ts:644`、`src/workbench/timeline/agent/mediaToolCall.ts:397`、`src/workbench/timeline/agent/exportToolCall.ts:173` | 声明转场不代表 FFmpeg 已实现该类型。任务回执不能证明画面质量。 |
 | 制作流程 | 阶段模板包含 assemble，运行与作业各有状态转移。 | `electron/productionRun/productionPlaybooks.ts:42`、`electron/productionRun/productionRunState.ts:72`、`electron/productionRun/productionRunState.ts:83` | 有阶段定义不代表所有任务都经过该阶段。 |
-| 测试路由 | pathRules 推出 PR 类别下限，正文判据核对证据。定向测试另从变动文件选择测试并构造命令。 | `docs/engineering/test-routing.json:127`、`scripts/pr-judgement-lib.mjs:234`、`scripts/pr-judgement-lib.mjs:312`、`scripts/test-focused.mjs:80`、`scripts/test-focused.mjs:111` | 定向测试通过不能替代分类证据、独立验收或 CI。 |
+| 测试路由 | pathRules 推出 PR 类别下限，正文判据核对证据。定向测试另从变动文件选择测试并构造命令。 | `docs/engineering/test-routing.json:127`、`scripts/pr-judgement-lib.mjs:234`、`scripts/pr-judgement-lib.mjs:312`、`scripts/test-focused.mjs:80`、`scripts/test-focused.mjs:112` | 定向测试通过不能替代分类证据、独立验收或 CI。 |
 
 架构改变时在同一 PR 更新入口、锚点和误解列。只写已运行的路径，计划放在 `docs/plan/`。
