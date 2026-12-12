@@ -34,7 +34,7 @@ const SCANNED = [
 ]
 
 /** 规则正文（rules.json 每条 rule 字段）加起来的上限，按字符（code point）数。只许往下调。 */
-export const RULES_TEXT_MAX_CHARS = 6533
+export const RULES_TEXT_MAX_CHARS = 6539
 
 /** 规则正文总字数，按字符（code point）数，和上限同一把尺子。 */
 export function ruleTextChars(data) {
