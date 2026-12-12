@@ -25,14 +25,14 @@ export function localizedPath(locale, pathname) {
   return pathname === '/' ? '/en/' : `/en${pathname}`
 }
 
-/** 顶栏：五个去处 + 社区（教程站顶栏也读这一份）。GitHub 是站外链接，单独排在最后，不进这张表。`pageKey` 决定哪一项高亮。 */
+/** 顶栏：六个站内去处（教程站顶栏也读这一份）。GitHub 是站外链接，单独排在最后，不进这张表。`pageKey` 决定哪一项高亮。 */
 export const NAV_ITEMS = [
   { key: 'features', path: '/features' },
   { key: 'models', path: '/models' },
   { key: 'prompts', path: '/prompts' },
   { key: 'skills', path: '/skills' },
+  { key: 'pricing', path: '/pricing' },
   { key: 'quickstart', path: '/quickstart' },
-  { key: 'community', path: '/', hash: 'community' },
 ]
 
 function renderMetadata(metadata) {
@@ -69,14 +69,14 @@ function renderNav(content, locale, pageKey, alternateHref, runtimeRepositoryUrl
     const current = key === pageKey ? ' aria-current="page"' : ''
     return `<a href="${escapeAttr(href)}"${current}>${escapeText(content.nav[key])}</a>`
   }).join('\n      ')
-  return `<header class="site-header">
+  return `<header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="${escapeAttr(content.nav.ariaLabel)}">
-    <a class="wordmark" href="${escapeAttr(localizedPath(locale, '/'))}">Nomi</a>
-    <div class="nav-links" id="nav-links">
+    <a class="wordmark" data-board="topbar.wordmark" href="${escapeAttr(localizedPath(locale, '/'))}">Nomi</a>
+    <div class="nav-links" id="nav-links" data-board="topbar.links">
       ${links}
       <a href="${escapeAttr(runtimeRepositoryUrl)}" ${externalAttrs}>${escapeText(content.nav.github)}</a>
     </div>
-    <div class="nav-actions">
+    <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="${escapeAttr(alternateHref)}" data-locale-choice="${otherLocale(locale)}" aria-label="${escapeAttr(content.nav.localeLabel)}">${escapeText(content.nav.locale)}</a>
       <a class="button primary small" data-download-nomi href="#download-options">${escapeText(content.nav.download)}</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">${escapeText(content.nav.menu)}</button>
@@ -85,18 +85,22 @@ function renderNav(content, locale, pageKey, alternateHref, runtimeRepositoryUrl
 </header>`
 }
 
-function renderFooter(content, shared, locale, alternateHref) {
+function renderFooter(content, shared, locale, alternateHref, pageKey) {
   const libraries = ['features', 'models', 'prompts', 'skills', 'quickstart']
     .map((key) => `<a href="${escapeAttr(localizedPath(locale, NAV_ITEMS.find((item) => item.key === key).path))}">${escapeText(content.nav[key])}</a>`)
     .join('\n      ')
+  const communityHref = pageKey === 'home' ? '#community' : `${localizedPath(locale, '/')}#community`
   return `<footer class="footer">
   <div class="wrap">
     <span class="wordmark">Nomi</span>
     <nav class="footer-links" aria-label="${escapeAttr(content.footer.sitemapLabel)}">
       ${libraries}
       <a href="${escapeAttr(localizedPath(locale, '/pricing'))}">${escapeText(content.footer.pricing)}</a>
+      <a href="${escapeAttr(localizedPath(locale, '/tools/ai-video-cost-calculator'))}">${escapeText(content.footer.calculator)}</a>
+      <a href="${escapeAttr(localizedPath(locale, '/changelog'))}">${escapeText(content.footer.changelog)}</a>
       <a href="${escapeAttr(localizedPath(locale, '/faq'))}">${escapeText(content.footer.faq)}</a>
       <a href="${escapeAttr(localizedPath(locale, '/docs'))}">${escapeText(content.footer.docs)}</a>
+      <a href="${escapeAttr(communityHref)}" data-board="topbar.community-in-footer">${escapeText(content.footer.community)}</a>
     </nav>
     <a href="${escapeAttr(shared.repositoryUrl)}" ${externalAttrs}>${escapeText(content.footer.openSource)}</a>
     <a href="${escapeAttr(shared.licenseUrl)}" ${externalAttrs}>${escapeText(content.footer.license)}</a>
@@ -178,7 +182,7 @@ function fontLinks(serifText) {
  * 一整页。`pageKey` 管顶栏高亮与 body class；`alternateHref` 是另一种语言的同一页（语言切换与页脚都用它）。
  * 首页传入首屏海报 heroPoster：<head> 里预加载的就是宣传片位上显示的那一张。
  */
-export function renderDocument({ locale, pageKey, runtimeFacts, metadata, css, main, alternateHref, heroPoster }) {
+export function renderDocument({ locale, pageKey, runtimeFacts, metadata, css, main, alternateHref, heroPoster, extraScript = '' }) {
   const home = pageKey === 'home'
   const content = contentByLocale[locale]
   if (!content) throw new Error(`Unknown marketing locale: ${locale}`)
@@ -187,10 +191,10 @@ ${renderNav(content, locale, pageKey, alternateHref, runtimeFacts.repositoryUrl)
 <main id="main">
 ${main}
 </main>
-${renderFooter(content, runtimeFacts, locale, alternateHref)}
+${renderFooter(content, runtimeFacts, locale, alternateHref, pageKey)}
 ${renderDialogs(content, runtimeFacts, home)}
 ${renderNoScriptDownload(content)}
-<script>${homepageClientJs(downloadUrls, { home, demoPrices: home ? demoPriceOptions(locale) : undefined, locale })}</script>`
+<script>${homepageClientJs(downloadUrls, { home, demoPrices: home ? demoPriceOptions(locale) : undefined, locale })}</script>${extraScript ? `\n<script>${extraScript}</script>` : ''}`
   return `<!doctype html>
 <html lang="${escapeAttr(content.htmlLang)}">
 <head>

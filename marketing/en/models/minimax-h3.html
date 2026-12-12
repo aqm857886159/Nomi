@@ -413,19 +413,19 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </head>
 <body class="page-models">
 <a class="skip-link" href="#main">Skip to main content</a>
-<header class="site-header">
+<header class="site-header" data-board="topbar.shell">
   <nav class="nav wrap" aria-label="Primary navigation">
-    <a class="wordmark" href="/en/">Nomi</a>
-    <div class="nav-links" id="nav-links">
+    <a class="wordmark" data-board="topbar.wordmark" href="/en/">Nomi</a>
+    <div class="nav-links" id="nav-links" data-board="topbar.links">
       <a href="/en/features">Features</a>
       <a href="/en/models" aria-current="page">Models</a>
       <a href="/en/prompts">Prompts</a>
       <a href="/en/skills">Skills</a>
+      <a href="/en/pricing">Pricing</a>
       <a href="/en/quickstart">Get started</a>
-      <a href="/en/#community">Community</a>
       <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">GitHub</a>
     </div>
-    <div class="nav-actions">
+    <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="/models/minimax-h3" data-locale-choice="zh-CN" aria-label="Switch to Chinese">中文</a>
       <a class="button primary small" data-download-nomi href="#download-options">Free download</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">Menu</button>
@@ -677,8 +677,11 @@ non_diegetic_music: Upbeat driving indie-rock synth bassline.
       <a href="/en/skills">Skills</a>
       <a href="/en/quickstart">Get started</a>
       <a href="/en/pricing">Pricing</a>
+      <a href="/en/tools/ai-video-cost-calculator">Cost calculator</a>
+      <a href="/en/changelog">Changelog</a>
       <a href="/en/faq">FAQ</a>
       <a href="/en/docs">Docs</a>
+      <a href="/en/#community" data-board="topbar.community-in-footer">Community</a>
     </nav>
     <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">Source on GitHub</a>
     <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">Open source · AGPL-3.0</a>

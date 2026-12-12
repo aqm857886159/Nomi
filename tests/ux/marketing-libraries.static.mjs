@@ -47,20 +47,20 @@ for (const locale of ['zh-CN', 'en']) {
   // ---- 顶栏六项 + 最后一个站外 GitHub（A 稿，D-1207-site-style-a）：所有库页共用一份顶栏，顺序固定，当前页高亮 ----
   for (const [name, sample] of Object.entries(SAMPLE)) {
     const html = pageOf(locale, sample)
-    const nav = /<div class="nav-links" id="nav-links">([\s\S]*?)<\/div>/.exec(html)?.[1]
+    const nav = /<div class="nav-links" id="nav-links"[^>]*>([\s\S]*?)<\/div>/.exec(html)?.[1]
     expect(nav, `${tag} ${name}: top bar exists`)
     const allLinks = anchorsIn(nav)
     const github = allLinks.at(-1)
     expect(github?.href === 'https://github.com/aqm857886159/Nomi' && github.text === content.nav.github, `${tag} ${name}: the last top-bar item is the GitHub repo`)
     const links = allLinks.slice(0, -1)
     expect(links.length === 6, `${tag} ${name}: top bar has exactly six on-site items (found ${links.length})`)
-    const expectedHrefs = ['/features', '/models', '/prompts', '/skills', '/quickstart', `${homeOf(locale)}#community`].map((href, index) => (index < 5 ? routeOf(locale, href) : href))
-    const expectedLabels = ['features', 'models', 'prompts', 'skills', 'quickstart', 'community'].map((key) => content.nav[key])
+    const expectedHrefs = ['/features', '/models', '/prompts', '/skills', '/pricing', '/quickstart'].map((href) => routeOf(locale, href))
+    const expectedLabels = ['features', 'models', 'prompts', 'skills', 'pricing', 'quickstart'].map((key) => content.nav[key])
     expect(JSON.stringify(links.map((link) => link.href)) === JSON.stringify(expectedHrefs), `${tag} ${name}: top bar links are ${expectedHrefs.join(' ')} (found ${links.map((link) => link.href).join(' ')})`)
     expect(JSON.stringify(links.map((link) => link.text)) === JSON.stringify(expectedLabels), `${tag} ${name}: top bar labels are ${expectedLabels.join(' / ')} (found ${links.map((link) => link.text).join(' / ')})`)
     const current = links.filter((link) => link.current)
     expect(current.length === 1 && current[0].text === content.nav[sample.key], `${tag} ${name}: exactly the ${sample.key} item is highlighted`)
-    expect(!/href="\/open"|开源<\/a>\s*<a href="[^"]*#community/.test(nav), `${tag} ${name}: the open-source link moved out of the top bar`)
+    expect(!/href="\/open"|#community/.test(nav), `${tag} ${name}: the open-source and community links stay out of the top bar`)
   }
 
   // ---- 面包屑：库首页以外的页面都有，最后一项是本页且不带链接，结构化数据里是同一份 ----
@@ -149,9 +149,12 @@ for (const locale of ['zh-CN', 'en']) {
   expect(!/\.spec-rows dd span \{[^}]*white-space:\s*nowrap/.test(css), `${tag} capability card values may wrap, so a long sentence stays inside the card on a phone`)
   expect(/\.card-text \{[^}]*overflow-wrap:\s*anywhere/.test(css), `${tag} card text breaks inside long unbroken names such as a repository path`)
 
-  // ---- 页脚：三个库、功能、上手的入口都在 ----
+  // ---- 页脚：三个库、功能、价格、上手、计算器、更新日志与社区入口都在 ----
   const footer = /<nav class="footer-links"[\s\S]*?<\/nav>/.exec(model)?.[0] ?? ''
-  for (const route of ['/features', '/models', '/prompts', '/skills', '/quickstart']) expect(footer.includes(`href="${routeOf(locale, route)}"`), `${tag} footer links ${route}`)
+  for (const route of ['/features', '/models', '/prompts', '/skills', '/pricing', '/quickstart', '/tools/ai-video-cost-calculator', '/changelog']) {
+    expect(footer.includes(`href="${routeOf(locale, route)}"`), `${tag} footer links ${route}`)
+  }
+  expect(footer.includes(`href="${homeOf(locale)}#community"`), `${tag} footer links community`)
 }
 
 console.log('MARKETING LIBRARIES STATIC PASS')

@@ -1,0 +1,191 @@
+{
+  "$comment": "官网 AI 视频成本计算器独立页（/tools/ai-video-cost-calculator 与 /en/tools/ai-video-cost-calculator）及 /pricing 入口卡拍板清单。preview/* 为协调本机近似渲染，非画布原图。",
+  "board": "SiteCalculator",
+  "approvedOn": "2026-12-11",
+  "stage": "built",
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-11",
+    "quote": "用户 12-11「照这个做」",
+    "canvas": "https://claude.ai/artifact/SCyFQstsRFsNStpJvDDdfb（版本 1796997017-cc76）；preview/calculator-1440.jpg 与 preview/calculator-390.jpg 为协调本机近似渲染，非画布原图",
+    "source": "docs/design/boards/2026-12-11-site-pages/source/Main.dc.html"
+  },
+  "designIntent": "让从搜索进入官网的创作者无需登录即可按片型、镜头数、时长、重抽次数、视频模型、关键帧模型与配乐估出整条 AI 视频的预估花费，所有单价与算术唯一来自 scripts/marketing/prices.mjs（核对日 2026-12-07），无 JS 也能读取默认预设的静态结果，并由 /pricing 链接卡导流。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "TapNow",
+      "absent": "2026-12-12 核对 tapnow.ai 与 docs.tapnow.ai 公开页面：TapNow 仅在登录后工作区按单次节点或 Agent 任务预估 Tapies 积分，官网公开页无免登的按片型/镜头数/重抽次数整片成本计算器；本线未留存站外真截图文件。"
+    },
+    {
+      "url": "https://www.krea.ai/pricing",
+      "takeaway": "Krea 定价页用可调 Compute Units 档位滑块给出各月费套餐的大致生成次数（如约 16 条 Seedance 2.5 视频），帮助创作者把抽象点数换算成产出量，但不提供按整条片镜头数与重抽次数拆分的美元成本估价。",
+      "decisionImpact": "确认了「把抽象单价翻译成具体片型产出」的价值；改了交互方式——Nomi 不卖月租点数，直接用片型预设（15 秒广告 / 60 秒产品片 / 3 分钟漫剧）与真实单价给出美元预估和分项。"
+    },
+    {
+      "url": "https://higgsfield.ai/pricing",
+      "takeaway": "Higgsfield 官网定价页只展示按月积分档位表（Starter / Plus / Ultra），单次生成耗费需登录后在应用内生成按钮上查看，官网无按整片估算工具。",
+      "decisionImpact": "确认了把整片预估独立成公开搜索落地页的差异化定位，同时在右侧卡片内明确标注「按 APIMart 公开价预估，实际扣费以服务商后台为准」并承接 Nomi 应用内每镜发送前约价能力。"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "视频模型选项网格（动态同步 prices.mjs 全部 unit===second 规格）",
+      "max": "当前 8 个视频模型规格（最长标签「Kling 3.0 · 1080p with audio」+「$0.1344 / s」）",
+      "source": "scripts/marketing/prices.mjs 的 ALL_PRICING_ROWS（unit === 'second'）",
+      "layout": "桌面端（>640px）两列网格、价格右对齐不换行；移动端（<=640px，含 390px）自动切为单列全宽，避免参照图 calculator-390.jpg 里两列硬挤导致的数字截断。",
+      "board": "SiteCalculator",
+      "element": "calculator.video-models"
+    },
+    {
+      "where": "镜头数与预估总价数字",
+      "max": "镜头数上限 120 × 10 秒 × 3 次 × 最高单价 $0.216 + 4K 关键帧 + 配乐（总价达 $846.87）",
+      "source": "scripts/marketing/prices.mjs computeCalculatorEstimate（shots 1..120，secs 5/10，takes 1..3）",
+      "layout": "总价采用 clamp(42px, 5vw, 56px) 与 tabular-nums 等宽数字，分项金额 white-space: nowrap，390px 窄屏与最大数值下均零横向溢出。",
+      "board": "SiteCalculator",
+      "element": "calculator.summary"
+    }
+  ],
+  "appearsIn": {
+    "none": "官网静态页由 scripts/marketing/*.mjs 生成，不复用 src/ 或 electron/ 下的桌面端 React 组件"
+  },
+  "appearsInExcluded": [],
+  "priorDecisions": [
+    {
+      "what": "官网 A 稿「片场暗房」设计系统与「价格只有一个家（prices.mjs + check-site-pricing）」规则",
+      "source": "D-1207-site-style-a（scripts/marketing/prices.mjs、scripts/check-site-pricing.mjs）",
+      "stillValid": "继续有效：计算器沿用暗房 token，并将所有单价、预设、算术与 [data-price-calculator] 块收进 prices.mjs 单一真源，由 check-site-pricing.mjs 同等严格核验。"
+    },
+    {
+      "what": "视频模型选项按 prices.mjs 全部 unit===second 行动态生成（当前 8 个，不手抄样张 6 个）",
+      "source": "协调 2026-12-12 复工裁决第 3 条",
+      "stillValid": "已按裁决落地，删掉 prices.mjs 某模型时计算器自动消失且不显示 0。"
+    }
+  ],
+  "elements": [
+    {
+      "id": "calculator.hero",
+      "label": "计算器页眉：面包屑、工具眉标、衬线标题「AI 视频成本计算器」与副标题",
+      "anchor": "[data-board=\"calculator.hero\"]",
+      "component": "scripts/marketing/calculator-page.mjs (renderCalculatorPage)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow"],
+      "assertions": ["中英标题、副标题与面包屑正确，390px 无横向溢出"]
+    },
+    {
+      "id": "calculator.panel",
+      "label": "计算器主容器（[data-price-calculator] 含核对日期 data-checked 与双栏布局）",
+      "anchor": "[data-board=\"calculator.panel\"]",
+      "component": "scripts/marketing/prices.mjs (renderPriceCalculator)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow"],
+      "assertions": ["带 data-price-calculator 与 data-checked=PRICE_CHECKED，通过 check-site-pricing 结构核验"]
+    },
+    {
+      "id": "calculator.presets",
+      "label": "片型预设胶囊（15 秒广告 3 镜 / 60 秒产品片 12 镜 / 3 分钟漫剧一集 36 镜 / 自定义）",
+      "anchor": "[data-board=\"calculator.presets\"]",
+      "component": "scripts/marketing/prices.mjs (renderPriceCalculator)",
+      "status": "implemented",
+      "states": ["selected", "hover", "zh-en", "dark", "narrow"],
+      "assertions": ["默认选中 60 秒产品片，切换预设同步镜头数与时长"]
+    },
+    {
+      "id": "calculator.params",
+      "label": "镜头数加减步进器（1–120）、每镜时长（5 秒 / 10 秒）、平均生成次数（1 / 2 / 3 次，默认 2）",
+      "anchor": "[data-board=\"calculator.params\"]",
+      "component": "scripts/marketing/prices.mjs (renderPriceCalculator)",
+      "status": "implemented",
+      "states": ["selected", "zh-en", "dark", "narrow"],
+      "assertions": ["改镜头数或时长自动切到自定义预设，默认 12 镜 × 5 秒 × 2 次"]
+    },
+    {
+      "id": "calculator.video-models",
+      "label": "视频模型列表（由 prices.mjs 全部 unit===second 规格动态生成，当前 8 个）",
+      "anchor": "[data-board=\"calculator.video-models\"]",
+      "component": "scripts/marketing/prices.mjs (renderPriceCalculator)",
+      "status": "implemented",
+      "states": ["selected", "zh-en", "dark", "narrow", "max-count"],
+      "assertions": ["与 prices.mjs unit===second 行一一对应，删除模型即消失不显 0，390px 切单列不裁切"]
+    },
+    {
+      "id": "calculator.image-models",
+      "label": "关键帧模型列表（由 prices.mjs 全部 unit===image 规格生成 +「不出关键帧（文生视频）」）",
+      "anchor": "[data-board=\"calculator.image-models\"]",
+      "component": "scripts/marketing/prices.mjs (renderPriceCalculator)",
+      "status": "implemented",
+      "states": ["selected", "zh-en", "dark", "narrow"],
+      "assertions": ["选「不出关键帧」时关键帧分项隐藏且费用归零"]
+    },
+    {
+      "id": "calculator.music",
+      "label": "配乐复选框（Suno V6 生成 3 首挑一首，单价取自 prices.mjs）",
+      "anchor": "[data-board=\"calculator.music\"]",
+      "component": "scripts/marketing/prices.mjs (renderPriceCalculator)",
+      "status": "implemented",
+      "states": ["selected", "zh-en", "dark", "narrow"],
+      "assertions": ["取消勾选后配乐分项移除并重算总价"]
+    },
+    {
+      "id": "calculator.summary",
+      "label": "右侧预估汇总卡（总价、成片时长与每秒价、分项清单、免费下载与看单价按钮）",
+      "anchor": "[data-board=\"calculator.summary\"]",
+      "component": "scripts/marketing/prices.mjs (renderPriceCalculator)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow", "max-count"],
+      "assertions": ["无 JS 静态输出默认 $10.79 / $0.18 / $8.06 / $2.57 / $0.15，开 JS 点击即时重算"]
+    },
+    {
+      "id": "calculator.sample-hint",
+      "label": "样片模式提示条（先出低清样再出高清，重抽不按高清付）",
+      "anchor": "[data-board=\"calculator.sample-hint\"]",
+      "component": "scripts/marketing/prices.mjs (renderPriceCalculator)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow"],
+      "assertions": ["位于汇总卡分项与声明之间"]
+    },
+    {
+      "id": "calculator.disclaimer",
+      "label": "预估声明（含 PRICE_CHECKED 核对日期与「实际扣费以服务商后台为准」）",
+      "anchor": "[data-board=\"calculator.disclaimer\"]",
+      "component": "scripts/marketing/prices.mjs (renderPriceCalculator)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow"],
+      "assertions": ["文本来自 CALCULATOR_ESTIMATE_NOTES，删掉或改日期会被 check-site-pricing 拦下"]
+    },
+    {
+      "id": "calculator.explain",
+      "label": "下方「怎么算的」与「单价从哪来」双栏说明及价格页入口链接",
+      "anchor": "[data-board=\"calculator.explain\"]",
+      "component": "scripts/marketing/calculator-page.mjs (renderCalculatorPage)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow"],
+      "assertions": ["写出三项公式与 PRICE_CHECKED 日期，链向 /pricing（/en/pricing），无块外报价"]
+    },
+    {
+      "id": "pricing.calculator-link-card",
+      "label": "/pricing（中英）新增指向成本计算器的链接卡片（原页无旧估算代码）",
+      "anchor": "[data-board=\"pricing.calculator-link-card\"]",
+      "component": "scripts/marketing/pricing-page.mjs (renderPricingPage)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow"],
+      "assertions": ["中英 /pricing 页均在表格上方展示计算器链接卡，直达 /tools/ai-video-cost-calculator"]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "按整条片参数交互预估 AI 视频成本",
+      "before": "原 /pricing 页无整片估算区，仅有单价对照表",
+      "after": "calculator.panel",
+      "placement": "direct",
+      "ifRemoved": "搜索进入的创作者无法直接换算一整条片的镜头、重抽与模型组合花费"
+    },
+    {
+      "function": "从 /pricing 价格页进入成本计算器",
+      "before": "无入口",
+      "after": "pricing.calculator-link-card",
+      "placement": "direct",
+      "ifRemoved": "看单价表的创作者找不到整片计算器入口，只能手算乘法"
+    }
+  ]
+}
