@@ -22,14 +22,14 @@ const CREATE_HEADERS = { Authorization: "Bearer {{user_api_key}}", "Content-Type
 /** 扁平图片 create op 工厂：model+prompt 固定，bodyFields 补 size/resolution/image_urls 等（undefined 键模板引擎丢弃）。
  *  model 缺省取 catalog 行 modelKey；变体合并模型（Qwen：标准/Pro）传 VARIANT_MODEL_REF（取档案当前变体的 modelKey）。
  *  paramMap：把档案的中性 canonical 参数翻译成 apimart 字段（如 gpt-image-2 的 比例→size、清晰度档位小写）。 */
-function imageCreateOp(bodyFields: Record<string, unknown>, modelRef = "{{model.modelKey}}", paramMap?: ParamMap): HttpOperation {
+function imageCreateOp(bodyFields: Record<string, unknown>, modelRef = "{{model.modelKey}}", paramMap?: ParamMap, includePrompt = true): HttpOperation {
   return {
     method: "POST",
     // 只有引用 params.model 的那种才声明收档案所选的变体线上名（wireModelIdentity）。
     ...(modelRef === VARIANT_MODEL_REF ? { wireModel: ARCHETYPE_WIRE_MODEL } : {}),
     path: "/v1/images/generations",
     headers: CREATE_HEADERS,
-    body: { model: modelRef, prompt: "{{request.prompt}}", ...bodyFields },
+    body: { model: modelRef, ...(includePrompt ? { prompt: "{{request.prompt}}" } : {}), ...bodyFields },
     response_mapping: { task_id: APIMART_CREATE_TASK_ID_PATH },
     provider_meta_mapping: { task_id: APIMART_CREATE_TASK_ID_PATH },
     ...(paramMap ? { paramMap } : {}),
@@ -99,15 +99,19 @@ const SEEDREAM_PRO_LAYER_PARAM_MAP: ParamMap = {
   rules: [{ wire: "layer_decomposition", fromMany: ["layer_decomposition"], transform: "toBoolean" }],
 };
 
-/** 一个 apimart 图片模型的 curated 定义：catalog 行（modelKey=apimart enum）+ 档案指针 + 1~2 条 mapping。 */
+const NB3_PARAM_MAP: ParamMap = {
+  rules: [{ wire: "google_search", fromMany: ["google_search", "google_image_search"], transform: "anyTrue" }],
+};
+
+/** 一个 apimart 图片模型的 curated 定义：catalog 行（modelKey=apimart enum）+ 档案指针 + 1~3 条 mapping。 */
 export type ApimartImageModel = {
   modelKey: string;
   labelZh: string;
   archetypeId: string;
-  mappings: { id: string; taskKind: ProfileKind; name: string; create: HttpOperation }[];
+  mappings: { id: string; taskKind: ProfileKind; modeId?: string; name: string; create: HttpOperation }[];
 };
 
-/** t2i + edit 两条 mapping（共享同一 query/status）。modelKey 精确路由（同 vendor 同桶不撞）。 */
+/** t2i + edit (+ 可选 upscale) mapping（共享同一 query/status）。modelKey 精确路由（同 vendor 同桶不撞）。 */
 function imageModel(p: {
   modelKey: string;
   labelZh: string;
@@ -116,11 +120,15 @@ function imageModel(p: {
   modelRef?: string;
   t2iBody: Record<string, unknown>;
   editBody?: Record<string, unknown>; // 省略 = 该模型仅文生图（imagen / z-image）
+  /** 仅服务 `upscale` 模式的独立映射（不传 prompt，避免 Ext 等通道 400）。 */
+  upscaleBody?: Record<string, unknown>;
   /** 中性 canonical → apimart 字段的翻译（如 gpt-image-2）。缺省 = 档案 params 键即 apimart 字段名（透传）。 */
   paramMap?: ParamMap;
   /** 只给改图那条 mapping 的翻译（图层分离只走改图端点）；缺省用 paramMap。 */
   editParamMap?: ParamMap;
+  upscaleParamMap?: ParamMap;
   requestTransform?: string;
+  editRequestTransform?: string;
 }): ApimartImageModel {
   const mappings: ApimartImageModel["mappings"] = [
     {
@@ -138,8 +146,21 @@ function imageModel(p: {
       create: imageCreateOp(p.editBody, p.modelRef, p.editParamMap ?? p.paramMap),
     });
   }
+  if (p.upscaleBody) {
+    mappings.push({
+      id: `seed-apimart-${p.archetypeId}-upscale-image_edit`,
+      taskKind: "image_edit",
+      modeId: "upscale",
+      name: `${p.labelZh} · 放大`,
+      create: imageCreateOp(p.upscaleBody, p.modelRef, p.upscaleParamMap, false),
+    });
+  }
   for (const mapping of mappings) {
     if (p.requestTransform) mapping.create.request_transform = p.requestTransform;
+  }
+  if (p.editRequestTransform) {
+    const editMapping = mappings.find((mapping) => mapping.taskKind === "image_edit" && !mapping.modeId);
+    if (editMapping) editMapping.create.request_transform = p.editRequestTransform;
   }
   return { modelKey: p.modelKey, labelZh: p.labelZh, archetypeId: p.archetypeId, mappings };
 }
@@ -208,19 +229,39 @@ export const APIMART_IMAGE_MODELS: ApimartImageModel[] = [
     editBody: { size: EDIT_SIZE_FOLLOWS_INPUT, resolution: RESOLUTION, quality: QUALITY, background: BACKGROUND, image_urls: "{{request.params.input_urls}}" },
     paramMap: GPT_IMAGE_25_APIMART_PARAM_MAP,
   }),
-  // GPT Image 2.6 Flare（2026-11-07 照 docs.apimart.ai gpt-image-2.6/generation.md）：形状同 2.5，2.5 保留为上一代。
+  // GPT Image 2.6 Flare / Sunburst（2026-12-10 照 docs.apimart.ai gpt-image-2.6/generation.md 对齐 R5.1）：
+  // 补齐 complexity / n / output_format(png|jpeg|webp) / moderation / nsfw_check，以及改图侧 mask_url / markup_url（互斥守卫）。
   imageModel({
     modelKey: "gpt-image-2.6-flare", labelZh: "GPT Image 2.6 Flare", archetypeId: "gpt-image-2.6-flare",
-    t2iBody: { size: SIZE, resolution: RESOLUTION, quality: QUALITY, background: BACKGROUND },
-    editBody: { size: EDIT_SIZE_FOLLOWS_INPUT, resolution: RESOLUTION, quality: QUALITY, background: BACKGROUND, image_urls: "{{request.params.input_urls}}" },
+    t2iBody: {
+      size: SIZE, resolution: RESOLUTION, quality: QUALITY, background: BACKGROUND,
+      complexity: "{{request.params.complexity}}", n: "{{request.params.n}}", output_format: OUTPUT_FORMAT,
+      moderation: "{{request.params.moderation}}", nsfw_check: NSFW_CHECK,
+    },
+    editBody: {
+      size: EDIT_SIZE_FOLLOWS_INPUT, resolution: RESOLUTION, quality: QUALITY, background: BACKGROUND,
+      complexity: "{{request.params.complexity}}", n: "{{request.params.n}}", output_format: OUTPUT_FORMAT,
+      moderation: "{{request.params.moderation}}", nsfw_check: NSFW_CHECK,
+      image_urls: "{{request.params.input_urls}}", mask_url: "{{request.params.mask_url}}", markup_url: "{{request.params.markup_url}}",
+    },
     paramMap: GPT_IMAGE_25_APIMART_PARAM_MAP,
+    editRequestTransform: "apimart-gpt-image-26-edit",
   }),
-  // GPT Image 2.6 Sunburst（2026-11-07 照 docs.apimart.ai gpt-image-2.6/generation.md）：形状同 2.5，2.5 保留为上一代。
   imageModel({
     modelKey: "gpt-image-2.6-sunburst", labelZh: "GPT Image 2.6 Sunburst", archetypeId: "gpt-image-2.6-sunburst",
-    t2iBody: { size: SIZE, resolution: RESOLUTION, quality: QUALITY, background: BACKGROUND },
-    editBody: { size: EDIT_SIZE_FOLLOWS_INPUT, resolution: RESOLUTION, quality: QUALITY, background: BACKGROUND, image_urls: "{{request.params.input_urls}}" },
+    t2iBody: {
+      size: SIZE, resolution: RESOLUTION, quality: QUALITY, background: BACKGROUND,
+      complexity: "{{request.params.complexity}}", n: "{{request.params.n}}", output_format: OUTPUT_FORMAT,
+      moderation: "{{request.params.moderation}}", nsfw_check: NSFW_CHECK,
+    },
+    editBody: {
+      size: EDIT_SIZE_FOLLOWS_INPUT, resolution: RESOLUTION, quality: QUALITY, background: BACKGROUND,
+      complexity: "{{request.params.complexity}}", n: "{{request.params.n}}", output_format: OUTPUT_FORMAT,
+      moderation: "{{request.params.moderation}}", nsfw_check: NSFW_CHECK,
+      image_urls: "{{request.params.input_urls}}", mask_url: "{{request.params.mask_url}}", markup_url: "{{request.params.markup_url}}",
+    },
     paramMap: GPT_IMAGE_25_APIMART_PARAM_MAP,
+    editRequestTransform: "apimart-gpt-image-26-edit",
   }),
   // ── 2026-11-07 最新代补齐（各自照 docs.apimart.ai 当日官方页对账；单 model id 双模式，给 image_urls 即改图）──
   // Nano Banana 2.1：official（token 计费，n 1–4）/ Ext（逐张计费，n 只能 1）；Nano Banana 2 是上一代，保留可选。
@@ -233,6 +274,44 @@ export const APIMART_IMAGE_MODELS: ApimartImageModel[] = [
     modelKey: "gemini-nano-banana-2.1-ext", labelZh: "Nano Banana 2.1 Ext", archetypeId: "gemini-nano-banana-2.1-ext",
     t2iBody: { size: SIZE, resolution: RESOLUTION },
     editBody: { size: SIZE, resolution: RESOLUTION, image_urls: IMAGE_URLS },
+  }),
+  // Nano Banana 3（2026-12-10 照 docs.apimart.ai gemini-nano-banana-3/generation.md 对齐 R5.1）：
+  // 官方通道比例 size、Ext 比例 aspect_ratio；两边都带 放大 modeId="upscale" 映射（禁发 size/aspect_ratio/background/thinking_level/media_resolution/搜索，Ext 不带 prompt）。
+  imageModel({
+    modelKey: "gemini-nano-banana-3", labelZh: "Nano Banana 3", archetypeId: "gemini-nano-banana-3",
+    t2iBody: {
+      size: SIZE, resolution: RESOLUTION, n: "{{request.params.n}}", background: BACKGROUND, output_format: OUTPUT_FORMAT,
+      thinking_level: "{{request.params.thinking_level}}", google_search: "{{request.params.google_search}}",
+      google_image_search: "{{request.params.google_image_search}}", nsfw_check: NSFW_CHECK,
+    },
+    editBody: {
+      size: SIZE, resolution: RESOLUTION, n: "{{request.params.n}}", background: BACKGROUND, output_format: OUTPUT_FORMAT,
+      thinking_level: "{{request.params.thinking_level}}", media_resolution: "{{request.params.media_resolution}}",
+      google_search: "{{request.params.google_search}}", google_image_search: "{{request.params.google_image_search}}",
+      nsfw_check: NSFW_CHECK, image_urls: IMAGE_URLS, mask_url: "{{request.params.mask_url}}",
+    },
+    upscaleBody: {
+      task: "{{request.params.task}}", resolution: RESOLUTION, output_format: OUTPUT_FORMAT, nsfw_check: NSFW_CHECK, image_urls: IMAGE_URLS,
+    },
+    paramMap: NB3_PARAM_MAP,
+    editRequestTransform: "apimart-nano-banana-3-edit",
+  }),
+  imageModel({
+    modelKey: "gemini-nano-banana-3-ext", labelZh: "Nano Banana 3 Ext", archetypeId: "gemini-nano-banana-3-ext",
+    t2iBody: {
+      aspect_ratio: ASPECT_RATIO, resolution: RESOLUTION, background: BACKGROUND, output_format: OUTPUT_FORMAT,
+      thinking_level: "{{request.params.thinking_level}}", google_search: "{{request.params.google_search}}",
+      image_search: "{{request.params.image_search}}", nsfw_check: NSFW_CHECK,
+    },
+    editBody: {
+      aspect_ratio: ASPECT_RATIO, resolution: RESOLUTION, background: BACKGROUND, output_format: OUTPUT_FORMAT,
+      thinking_level: "{{request.params.thinking_level}}", media_resolution: "{{request.params.media_resolution}}",
+      google_search: "{{request.params.google_search}}", image_search: "{{request.params.image_search}}",
+      nsfw_check: NSFW_CHECK, image_urls: IMAGE_URLS,
+    },
+    upscaleBody: {
+      generation_type: "{{request.params.generation_type}}", resolution: RESOLUTION, output_format: OUTPUT_FORMAT, nsfw_check: NSFW_CHECK, image_urls: IMAGE_URLS,
+    },
   }),
   // Nano Banana Lite（Gemini 3.1 最便宜档）：只出 1K，不发 resolution；ratio 字段 size。
   imageModel({

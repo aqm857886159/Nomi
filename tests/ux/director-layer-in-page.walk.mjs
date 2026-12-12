@@ -193,16 +193,30 @@ const measure = () => win.evaluate(`(() => {
 
 /** 布局稳定：页格矩形连续 8 帧不变（Agent 形态切换有弹簧动画、窗口缩放有重排）。 */
 const settleLayout = async () => {
-  await win.evaluate(() => { window.__layoutSettle = undefined })
-  await win.waitForFunction(() => {
-    const cell = document.querySelector('.workbench-generation__canvas')
-    if (!cell || cell.getClientRects().length === 0) return false
-    const rect = cell.getBoundingClientRect()
-    const key = [rect.x, rect.y, rect.width, rect.height].map((value) => Math.round(value * 10)).join(',')
-    const previous = window.__layoutSettle
-    window.__layoutSettle = { key, count: previous && previous.key === key ? previous.count + 1 : 0 }
-    return window.__layoutSettle.count >= 8
-  }, null, { polling: 'raf', timeout })
+  await win.evaluate((timeoutMs) => new Promise((resolve, reject) => {
+    const deadline = performance.now() + timeoutMs
+    let key = ''
+    let count = 0
+    const step = () => {
+      const cell = document.querySelector('.workbench-generation__canvas')
+      if (cell && cell.getClientRects().length > 0) {
+        const rect = cell.getBoundingClientRect()
+        const nextKey = [rect.x, rect.y, rect.width, rect.height].map((value) => Math.round(value * 10)).join(',')
+        count = nextKey === key ? count + 1 : 0
+        key = nextKey
+        if (count >= 8) {
+          resolve()
+          return
+        }
+      }
+      if (performance.now() >= deadline) {
+        reject(new Error(`settleLayout timed out after ${timeoutMs}ms`))
+        return
+      }
+      requestAnimationFrame(step)
+    }
+    requestAnimationFrame(step)
+  }), timeout)
 }
 
 // 截图先等视觉安定（确认框的淡入、Agent 弹簧动画走完）；3D 视口一直在画、等不到安定就退回直接截。
@@ -341,8 +355,10 @@ const closeDirectorIfOpen = async () => {
 }
 
 // 对照：没开导演台时点顶栏 Nomi 入口，输入框拿没拿到焦点（外壳自己的行为；开了导演台以后点入口必须和它一致，不能更差）
+// 注意：默认 placement 是 dock，这里与小节 2 一样先切回 float 再收起，测的是浮窗唤出时的聚焦行为。
 let composerFocusControl = null
 await section('0-control', async () => {
+  await setAgentForm('float')
   await setAgentForm('collapsed')
   await win.locator('[data-shell-topbar] [data-shell-nomi-entry]').first().click({ timeout })
   await win.waitForFunction(() => document.querySelector('[data-shell-agent-layer]')?.getAttribute('data-agent-form') === 'float', null, { timeout })
@@ -398,8 +414,8 @@ await section('2-agent', async () => {
   // 收起再点开回到上次选的摆法（用户 2026-11-14 拍板）：几何矩阵最后选的是停靠，这里先选回浮窗再收起。
   await setAgentForm('float')
   await setAgentForm('collapsed')
-  const entryClicked = await win.locator('[data-shell-topbar] [data-shell-nomi-entry]').first().click({ timeout: 4000 }).then(() => true, () => false)
-  if (entryClicked) await win.waitForFunction(() => document.querySelector('[data-shell-agent-layer]')?.getAttribute('data-agent-form') === 'float', null, { timeout: 4000 }).catch(() => undefined)
+  const entryClicked = await win.locator('[data-shell-topbar] [data-shell-nomi-entry]').first().click({ timeout }).then(() => true, () => false)
+  if (entryClicked) await win.waitForFunction(() => document.querySelector('[data-shell-agent-layer]')?.getAttribute('data-agent-form') === 'float', null, { timeout }).catch(() => undefined)
   const afterEntry = await measure()
   check('2.entry-click', '真点顶栏 Nomi 入口 → 变浮窗，浮窗在导演层之上', entryClicked && afterEntry.floatCenterHit === 'agent-float' && sameRect(afterEntry.editor, afterEntry.cell), entryClicked ? String(afterEntry.floatCenterHit) : '顶栏入口点不到', E.floatAbove)
   if (entryClicked) {
@@ -422,11 +438,12 @@ await section('2-agent', async () => {
     await setAgentForm('float')
   }
   await settleLayout()
-  // 浮窗拖到导演层中央：仍在导演层之上、点得到
+  // 浮窗拖到导演层中央：仍在导演层之上、点得到（避开顶部 5px 的 react-rnd 缩放热区，从头部拖动把手正中起拖）
   const floatBox = (await measure()).float
-  if (floatBox) {
-    const handleX = floatBox.x + floatBox.w / 2
-    const handleY = floatBox.y + 4
+  const dragHandleBox = await win.locator('[data-agent-float] .shell-agent-drag-handle').first().boundingBox()
+  if (floatBox && dragHandleBox) {
+    const handleX = dragHandleBox.x + dragHandleBox.width / 2
+    const handleY = dragHandleBox.y + dragHandleBox.height / 2
     await win.mouse.move(handleX, handleY)
     await win.mouse.down()
     await win.mouse.move(handleX - 380, handleY - 120, { steps: 8 })
@@ -436,7 +453,7 @@ await section('2-agent', async () => {
     check('2.float-drag', '浮窗拖到导演层上面后仍在导演层之上、点得到', Boolean(afterDrag.float) && afterDrag.floatCenterHit === 'agent-float' && afterDrag.float.x < floatBox.x - 100, `float.x ${floatBox.x} → ${afterDrag.float?.x}，命中 ${afterDrag.floatCenterHit}`, E.floatAbove)
     await shot('agent-float-dragged-over-director')
   } else {
-    check('2.float-drag', '浮窗拖到导演层上面后仍在导演层之上、点得到', false, '没有浮窗', E.floatAbove)
+    check('2.float-drag', '浮窗拖到导演层上面后仍在导演层之上、点得到', false, '没有浮窗或拖动把手', E.floatAbove)
   }
   // 停靠栏拖宽 / 变窄：3D 画布跟着页格改尺寸
   await setAgentForm('dock')
@@ -471,7 +488,7 @@ await section('3-view-and-timeline', async () => {
   check('3.list-back', '切回画布：导演层还在，选中的镜头没变', (await editorVisible()) && (await selectedShot()) === 'true' && (await viewTitle()) === titleBefore, `title=${await viewTitle()}`, E.backKeeps)
   // 时间轴窄条展开：页格高度变，导演层跟着，不被盖也不盖它
   const before = await measure()
-  const stripClicked = await win.locator('[data-timeline-strip]').first().click({ timeout: 3000 }).then(() => true, () => false)
+  const stripClicked = await win.locator('[data-timeline-strip]').first().click({ timeout }).then(() => true, () => false)
   if (stripClicked) await settleLayout()
   const expanded = await measure()
   check('3.timeline-expand', '生成页时间轴窄条真点得到，展开后导演层仍 = 页格（页格变矮了）', stripClicked && sameRect(expanded.editor, expanded.cell) && expanded.cell.h < before.cell.h - 40, `${stripClicked ? '' : '窄条点不到（被盖住）；'}页格高 ${before.cell.h} → ${expanded.cell.h}`, E.fillsCell)

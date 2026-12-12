@@ -12,12 +12,13 @@ import { useUpdateLocale } from './useUpdateLocale'
 import { useUpdater } from './useUpdater'
 import { dismissUpdatedCard, useUpdateStore } from './updateStore'
 
-export function UpdatedCardView({ fromVersion, toVersion, headline, items, releaseUrl, onDismiss }: {
+export function UpdatedCardView({ fromVersion, toVersion, headline, items, telemetryFixes, releaseUrl, onDismiss }: {
   /** 跳了几版才给：标题写「从 A 更新到 B」。 */
   fromVersion?: string | null
   toVersion: string
   headline: string | null
   items: readonly string[]
+  telemetryFixes?: readonly string[]
   releaseUrl: string
   onDismiss?: () => void
 }): JSX.Element {
@@ -56,7 +57,29 @@ export function UpdatedCardView({ fromVersion, toVersion, headline, items, relea
             ))}
           </ul>
         ) : null}
-        <div className="mt-2"><FullNotesLink href={releaseUrl} /></div>
+        {telemetryFixes?.length ? (
+          <div
+            data-updated-telemetry-fixes
+            className="mt-2.5 flex flex-col gap-1 border-t border-nomi-line pt-2"
+          >
+            <span className="text-caption font-semibold text-nomi-ink">
+              {t('updateReminder.updated.telemetryFixesTitle')}
+            </span>
+            <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+              {telemetryFixes.map((fix) => (
+                <li key={fix} className="text-caption leading-5 text-nomi-ink-80">
+                  {fix}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+          <FullNotesLink href={releaseUrl} />
+          <span data-updated-telemetry-hint className="text-caption text-nomi-ink-40">
+            {t('updateReminder.updated.telemetrySettingsHint')}
+          </span>
+        </div>
       </div>
       <WorkbenchIconButton
         size="sm"
@@ -82,6 +105,7 @@ export function UpdatedCard(): JSX.Element | null {
       toVersion={view.toVersion}
       headline={view.headline}
       items={view.items}
+      telemetryFixes={view.telemetryFixes}
       releaseUrl={buildReleaseNotesUrl(view.toVersion)}
       onDismiss={dismissUpdatedCard}
     />

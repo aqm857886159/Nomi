@@ -3,6 +3,7 @@
 // 镜像 `src/config/modelFamilyIcons.ts`：直接从 `@lobehub/icons-static-svg` 静态导入真实官方 SVG，
 // 仅打包实际用到的图标。单色图标标 `monochrome: true`，在暗色模式下自动反相保对比度。
 // 禁止用 Tabler 通用符号（如 IconRobot / IconTerminal2 / IconCursorText）顶替外部品牌。
+import antigravityColor from '@lobehub/icons-static-svg/icons/antigravity-color.svg'
 import claudeColor from '@lobehub/icons-static-svg/icons/claude-color.svg'
 import claudecodeColor from '@lobehub/icons-static-svg/icons/claudecode-color.svg'
 import codexColor from '@lobehub/icons-static-svg/icons/codex-color.svg'
@@ -21,6 +22,7 @@ export type AssistantBrandKey =
   | 'mcp'
   | 'ollama'
   | 'lmstudio'
+  | 'antigravity'
 
 export type AssistantBrandIconSpec = {
   readonly src: string
@@ -37,6 +39,7 @@ export const ASSISTANT_BRAND_ICONS: Readonly<Record<AssistantBrandKey, Assistant
   mcp: { src: mcpMono, monochrome: true },
   ollama: { src: ollamaMono, monochrome: true },
   lmstudio: { src: lmstudioMono, monochrome: true },
+  antigravity: { src: antigravityColor, monochrome: false },
 }
 
 export function getAssistantBrandIcon(key: string): AssistantBrandIconSpec {

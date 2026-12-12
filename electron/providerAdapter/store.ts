@@ -139,8 +139,13 @@ export function providerAdapterStorePath(settingsRoot = getSettingsRoot()): stri
 export class ProviderAdapterStore {
   private state: ProviderAdapterStoreState;
   private readonly lock: ProductionRunLock;
+  private readonly lockSpinMs: number;
 
-  constructor(private readonly filePath = providerAdapterStorePath()) {
+  constructor(
+    private readonly filePath = providerAdapterStorePath(),
+    options?: { lockSpinMs?: number },
+  ) {
+    this.lockSpinMs = options?.lockSpinMs ?? PROVIDER_ADAPTER_STORE_LOCK_SPIN_MS;
     this.state = loadState(filePath);
     this.lock = createProductionRunLock({
       filePath: `${filePath}.lock`,
@@ -297,7 +302,7 @@ export class ProviderAdapterStore {
   }
 
   private mutate<T>(update: (fresh: ProviderAdapterStoreState) => { state: ProviderAdapterStoreState; result: T }): T {
-    const deadline = Date.now() + PROVIDER_ADAPTER_STORE_LOCK_SPIN_MS;
+    const deadline = Date.now() + this.lockSpinMs;
     const spin = new Int32Array(new SharedArrayBuffer(4));
     let lease: ReturnType<ProductionRunLock["acquire"]> | undefined;
     while (!lease) {

@@ -1,3 +1,4 @@
+import { redactKernel } from '../shared/redaction/redactKernel'
 // Shared MCP `capability_input_invalid` detail extraction, sanitization, and zh/en formatting.
 //
 // Single source of truth for turning schema validation issues (from `@modelcontextprotocol/server`'s
@@ -39,23 +40,11 @@ const MAX_ALLOWED_ENUM_VALUES = 8
 const MAX_ALLOWED_KEYS = 8
 const MAX_RENDERED_CHARS = 600
 
-const SECRET_PATTERNS: readonly RegExp[] = [
-  /\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi,
-  /\bsk-[A-Za-z0-9_-]{8,}\b/g,
-  /\b(?:api[_-]?key|access[_-]?token|secret|password|authorization)\s*[:=]\s*[^\s,;]+/gi,
-  /(?:^|[\s"'(=])(?:\/(?:Users|home|private|var|tmp|etc)\/[^\s"',;)]+|[A-Za-z]:\\[^\s"',;)]+)/g,
-]
-
 /** Strip stack traces, collapse newlines, redact local paths/secrets, and bound length. */
 export function sanitizeValidationText(raw: string, maxLen = MAX_REASON_LEN): string {
   const withoutStack = String(raw || '').split(/\r?\n\s*at\s+/)[0] ?? ''
-  let clean = withoutStack.replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim()
-  for (const pattern of SECRET_PATTERNS) {
-    clean = clean.replace(pattern, (match) => {
-      const leading = /^\s/.exec(match)?.[0] ?? ''
-      return `${leading}[redacted]`
-    })
-  }
+  const clean = redactKernel(withoutStack, { mask: '[redacted]', pathMask: '[redacted]' })
+    .replace(/\s+/g, ' ').trim()
   if (!clean) return ''
   return clean.length > maxLen ? `${clean.slice(0, maxLen - 1)}…` : clean
 }

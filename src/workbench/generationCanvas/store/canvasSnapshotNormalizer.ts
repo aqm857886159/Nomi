@@ -1,5 +1,5 @@
 import { backfillShotIndexes } from '../model/shotNumbering'
-import { isNodeSubmitInFlight } from '../runner/nodeSubmitInFlight'
+import { isCanvasRunActiveInSession, isNodeSubmitInFlight } from '../runner/nodeSubmitInFlight'
 import { hasLocalRedoFacts } from '../model/localProcessingPhase'
 import { localProcessingError } from '../../observability/localProcessingError'
 import i18n from '../../../i18n'
@@ -31,7 +31,7 @@ import type {
 import { isCanvasWorkflowTemplate } from '../plugins/canvasWorkflowTemplates'
 import { assetUrlForProductionPreview } from '../../../../electron/shared/productionPreviewUrl'
 import { isProductionRunRecord } from '../../../../electron/shared/productionShotPhase'
-import { projectNodeDisplay } from './nodeRunOutcome'
+import { projectNodeDisplay, retrievalReopenedPatch } from './nodeRunOutcome'
 
 /**
  * 重启收敛：磁盘里 status 仍是 running/queued 的节点 = 上次退出时正在生成（没活着的轮询循环了）。
@@ -44,6 +44,10 @@ import { projectNodeDisplay } from './nodeRunOutcome'
  * 窗口重开期间 Run 的每次变化都由跟随者投影过来。
  */
 export function convergeStuckMidFlightNode<T extends Omit<GenerationCanvasNode, 'categoryId'>>(node: T): T {
+  if (node.status === 'recoverable') {
+    const converged = convergeRecoverableDisplay(node)
+    return converged.status === 'recoverable' ? converged : convergeStuckMidFlightNode(converged)
+  }
   if (node.status !== 'running' && node.status !== 'queued') return node
   // 这个窗口的提交口上还挂着这个节点的一笔请求（切项目再切回来，不是重启）：它不是幽灵，照旧在生成。
   if (isNodeSubmitInFlight(node.id)) return node
@@ -57,6 +61,7 @@ export function convergeStuckMidFlightNode<T extends Omit<GenerationCanvasNode, 
   // 只收在跑的那条记录（D8）：最新那条要是已经结束（成功 / 失败），一个字不改。
   const liveIndex = runs.findIndex((run) => run.status === 'running' || run.status === 'queued')
   if (isProductionRunRecord(liveIndex >= 0 ? runs[liveIndex] : runs[0])) return node
+  if (liveIndex >= 0 && isCanvasRunActiveInSession(runs[liveIndex]?.id)) return node
   if (liveIndex < 0 && runs.length) {
     // 没有在跑的记录 = 这次点下去还没拿到主进程的准入回执就关了：显示按记录重算，记录不动。
     // （主进程那边要是已经收下，开着的运行清单会让节点显示「可找回 / 结果不明」。）
@@ -70,6 +75,22 @@ export function convergeStuckMidFlightNode<T extends Omit<GenerationCanvasNode, 
     : runs
   if (!nextRuns.length) return { ...node, status: (taskId ? 'recoverable' : 'idle') as GenerationNodeStatus, progress: undefined, runs: nextRuns }
   return { ...node, ...projectNodeDisplay({ ...node, progress: undefined }, nextRuns), runs: nextRuns }
+}
+
+/**
+ * 「可找回」只从记录来（2026-12-07 付费找回 PR0）。2026-12-07 前有两处只改显示、不写记录，老存盘里留下两种形状：
+ * ① 「去重新取回」：显示可找回，最新那条记录还是失败、带任务号 → 按创作者点的那一下把记录翻回可找回（和今天同一个结局），
+ *    自动续查时卡片显示「正在拉取」，不翻回旧红卡；
+ * ② 主进程运行清单同步：显示可找回，那一笔渲染端没有记录 → 显示照记录重算；主进程那一笔还开着的话，开项目同步时按它的号补回记录。
+ * 没有运行记录的老节点不动（显示就是它唯一的账）；制作记录的显示由制作跟随者投影，这里不动。
+ */
+function convergeRecoverableDisplay<T extends Omit<GenerationCanvasNode, 'categoryId'>>(node: T): T {
+  const runs: GenerationNodeRunRecord[] = Array.isArray(node.runs) ? node.runs : []
+  const latest = runs[0]
+  if (!latest || latest.status === 'recoverable') return node
+  if (latest.status === 'error' && String(latest.taskId || '').trim()) return { ...node, ...retrievalReopenedPatch(node, latest.id) }
+  if (isProductionRunRecord(latest)) return node
+  return { ...node, ...projectNodeDisplay({ ...node, progress: undefined }, runs) }
 }
 
 /** 一整张画布的收口（载入、事件尾巴重放之后各问一次：重放会把存盘时的 running 原样写回来）。 */

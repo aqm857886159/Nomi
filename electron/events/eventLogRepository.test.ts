@@ -15,7 +15,7 @@ import {
   setEventLogSecretsProvider,
 } from "./eventLogRepository";
 import * as logger from "../logging/logger";
-import { redactDeep } from "./redact";
+import { redactDeep } from "../shared/redaction/redactKernel";
 import { stripOversizeStrings } from "./eventLogRepository";
 
 let tmpRoot = "";

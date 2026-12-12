@@ -1,15 +1,20 @@
 // 模型库首页与单个模型页。能力表全部来自导出数据（模型档案取并集），文字介绍来自 marketing/content/models。
 import { contentByLocale } from '../content.mjs'
 import { buildMetadata } from '../metadata.mjs'
+import { renderModelPriceCard } from '../prices.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
 import { DESCRIPTION_LENGTH, descriptionLength } from '../seo-limits.mjs'
-import { copyFor, localized, renderBreadcrumbs, renderDownloadBand, renderLibraryHero, renderNodeCard } from './common.mjs'
+import { formatBenchmarkMetric, getBenchmark } from './benchmarks.mjs'
+import { copyFor, localized, renderBreadcrumbs, renderCopyButton, renderDownloadBand, renderLibraryHero, renderNodeCard, renderPromptText } from './common.mjs'
+import { renderModelComparePage } from './compare-page.mjs'
 import { libraryGroups, libraryPaths, modelEditorial, publicModels } from './data.mjs'
 import { TIPS_SECTION_INDEX } from './editorial.mjs'
 import { renderMarkdown } from './markdown.mjs'
 import { libraryCss } from './styles.mjs'
 
-const KIND_ORDER = ['video', 'image']
+const KIND_ORDER = ['video', 'image', 'audio']
+const FLAGSHIP_SPOTLIGHTS = new Set(['kling-3-0', 'gemini-image-3-pro', 'gpt-image-2', 'seedance-2-0', 'seedance-2-5', 'veo3-1-fast-official', 'suno-v6'])
+const SPOTLIGHT_ORDER = ['kling-3-0', 'seedance-2-5', 'seedance-2-0', 'veo3-1-fast-official', 'gemini-image-3-pro', 'gpt-image-2', 'suno-v6']
 
 /** 模型在某种语言下的显示名：介绍里写了 name 就用它（英文页的「可灵」要叫 Kling），否则用目录名。 */
 export function modelName(model, locale) {
@@ -135,6 +140,17 @@ export function renderModelIndex(locale, runtimeFacts, data) {
     <div class="card-grid">${items.map((model) => modelCard(model, locale)).join('\n')}</div>
   </div>
 </section>`).join('\n')
+  const compareBanner = `<section class="block" style="padding-block: 16px 8px; border-top: 0;">
+  <div class="wrap">
+    <div class="compare-banner">
+      <div>
+        <strong>${escapeText(copy.models.compareBannerTitle)}</strong>
+        <p>${escapeText(copy.models.compareBannerBody)}</p>
+      </div>
+      <a class="button quiet small" href="${escapeAttr(localizedPath(locale, libraryPaths.compare))}">${escapeText(copy.models.compareBannerLink)} →</a>
+    </div>
+  </div>
+</section>`
   const main = [
     renderLibraryHero({
       eyebrow: copy.models.eyebrow,
@@ -142,9 +158,13 @@ export function renderModelIndex(locale, runtimeFacts, data) {
       titleEmphasis: copy.models.titleEmphasis,
       lede: copy.models.lede,
       anchors: byKind.map(({ kind, items }) => ({ id: kind, label: copy.models.sections[kind], count: items.length })),
+      actions: [
+        { label: copy.models.compareCta, href: libraryPaths.compare },
+      ],
       crumbs,
       locale,
     }),
+    compareBanner,
     sections,
     renderDownloadBand(locale),
   ].join('\n')
@@ -204,6 +224,132 @@ function relatedCards(model, data, locale) {
   return cards.slice(0, 6)
 }
 
+function renderSpotlightComparison(data, currentSlug, locale) {
+  const copy = copyFor(locale)
+  const spotlight = copy.model.spotlight
+  const bySlug = new Map(publicModels(data).map((item) => [item.slug, item]))
+  const rows = SPOTLIGHT_ORDER.map((slug) => bySlug.get(slug)).filter(Boolean)
+  if (!rows.length) return ''
+  const headers = spotlight.compareCols.map((col) => `<th scope="col">${escapeText(col)}</th>`).join('')
+  const bodyRows = rows.map((entry) => {
+    const label = modelName(entry, locale)
+    const kind = copy.kindWord[entry.kind] ?? entry.kind
+    const res = resolutionsOf(entry).at(-1) ?? spotlight.no
+    const dur = durationValues(entry.facts.durationSeconds, copy).at(-1) ?? spotlight.no
+    const refs = Object.entries(entry.facts.references ?? {}).map(([k, v]) => `${copy.slots[k] ?? k}${v == null ? '' : ` ${v}`}`).slice(0, 2).join(' · ') || spotlight.no
+    const audio = entry.facts.audio ? spotlight.yes : spotlight.no
+    const nameCell = entry.slug === currentSlug
+      ? `<strong>${escapeText(label)}</strong>`
+      : `<a href="${escapeAttr(localizedPath(locale, libraryPaths.model(entry.slug)))}">${escapeText(label)}</a>`
+    return `<tr${entry.slug === currentSlug ? ' class="is-current"' : ''}><th scope="row">${nameCell}</th><td>${escapeText(kind)}</td><td>${escapeText(res)}</td><td>${escapeText(dur)}</td><td>${escapeText(refs)}</td><td>${escapeText(audio)}</td></tr>`
+  }).join('')
+  return `<h3>${escapeText(spotlight.compareTitle)}</h3>
+<div class="spotlight-compare"><table><thead><tr>${headers}</tr></thead><tbody>${bodyRows}</tbody></table></div>`
+}
+
+function renderVerdictBlock(editorial, copy) {
+  if (!editorial.verdict) return ''
+  return `<div class="model-verdict">
+  <p class="model-verdict-label">${escapeText(copy.model.verdictLabel)}</p>
+  <p>${escapeText(editorial.verdict)}</p>
+</div>`
+}
+
+function renderTradeoffsSection(editorial, copy) {
+  if (!editorial.bestFor?.length && !editorial.notFor?.length) return ''
+  const bestCard = editorial.bestFor?.length
+    ? `<div class="tradeoff-card is-best"><h3>${escapeText(copy.model.bestForTitle)}</h3><ul>${editorial.bestFor.map((item) => `<li>${escapeText(item)}</li>`).join('')}</ul></div>`
+    : ''
+  const notCard = editorial.notFor?.length
+    ? `<div class="tradeoff-card"><h3>${escapeText(copy.model.notForTitle)}</h3><ul>${editorial.notFor.map((item) => `<li>${escapeText(item)}</li>`).join('')}</ul></div>`
+    : ''
+  return `<div class="tradeoff-grid" id="tradeoffs">${bestCard}${notCard}</div>`
+}
+
+function capabilitySummaryStrip(model, locale, copy) {
+  const facts = model.facts ?? {}
+  const maxDur = durationValues(facts.durationSeconds, copy).at(-1) ?? copy.model.capUnlimited
+  const refs = ['image_ref', 'video_ref', 'audio_ref']
+    .filter((key) => key in (facts.references ?? {}) && facts.references[key] != null)
+    .map((key) => `${copy.slots[key]} ${facts.references[key]}`)
+    .join(' · ') || ['first_frame', 'last_frame'].filter((key) => key in (facts.references ?? {})).map((key) => copy.slots[key]).join(' / ') || copy.model.spotlight.no
+  const audio = facts.audio ? copy.model.capAudioYes : copy.model.capAudioNo
+  const maxRes = resolutionsOf(model).at(-1) ?? (model.slug === 'magi-2' ? '1080p' : copy.model.spotlight.no)
+  const items = [
+    [copy.model.capLabels.duration, maxDur],
+    [copy.model.capLabels.refs, refs],
+    [copy.model.capLabels.audio, audio],
+    [copy.model.capLabels.resolution, maxRes],
+    [copy.model.capLabels.billing, copy.model.capBillingNote],
+  ]
+  return `<div class="cap-strip">${items.map(([label, val]) => `<div class="cap-pill"><span>${escapeText(label)}</span><strong>${escapeText(val)}</strong></div>`).join('')}</div>`
+}
+
+function renderEvaluationSection(model, editorial, locale, copy) {
+  if (!editorial.evaluation?.length) return ''
+  const cols = copy.model.evalCols
+  const rows = editorial.evaluation.map((item) => {
+    if (item.benchmark) {
+      const bench = getBenchmark(item.benchmark)
+      const variantSuffix = item.variant
+        ? (locale === 'zh-CN' ? `（${escapeText(item.variant)}）` : ` (${escapeText(item.variant)})`)
+        : ''
+      const sourceCell = `<a href="${escapeAttr(bench.url)}" ${externalAttrs}>${escapeText(bench.name)}</a>${variantSuffix}`
+      const metricText = formatBenchmarkMetric(item, locale)
+      return `<tr><th scope="row">${sourceCell}</th><td>${escapeText(item.date)}</td><td>${escapeText(metricText)}</td><td>${escapeText(item.summary)}</td></tr>`
+    }
+    const sourceCell = `<a href="${escapeAttr(item.url)}" ${externalAttrs}>${escapeText(item.source)}</a>`
+    return `<tr><th scope="row">${sourceCell}</th><td>${escapeText(item.date)}</td><td>${escapeText(item.claim)}</td><td>${escapeText(item.summary)}</td></tr>`
+  }).join('')
+  return `<h2 id="evaluation">${escapeText(copy.model.evalTitle)}</h2>
+${capabilitySummaryStrip(model, locale, copy)}
+<div class="eval-scroll"><table><thead><tr><th scope="col">${escapeText(cols.source)}</th><th scope="col">${escapeText(cols.date)}</th><th scope="col">${escapeText(cols.metric)}</th><th scope="col">${escapeText(cols.summary)}</th></tr></thead><tbody>${rows}</tbody></table></div>
+<p class="eval-note">${escapeText(copy.model.evalNote)}</p>`
+}
+
+function renderCasesSection(editorial, modelSlug, locale, copy) {
+  if (!editorial.cases?.length) return ''
+  const cards = editorial.cases.map((item, index) => {
+    const promptId = `case-${modelSlug}-${index + 1}`
+    return `<article class="case-card">
+  <h3>${escapeText(item.title)}</h3>
+  <p class="case-meta"><span class="case-chip">${escapeText(copy.model.caseScenarioLabel)}</span><span>${escapeText(item.scenario)}</span></p>
+  <p class="case-meta"><span class="case-chip">${escapeText(copy.model.caseSettingsLabel)}</span><span>${escapeText(item.settings)}</span></p>
+  <div class="prompt-block">${renderPromptText(item.prompt, promptId)}${renderCopyButton(promptId, locale)}</div>
+</article>`
+  }).join('\n')
+  return `<h2 id="cases">${escapeText(copy.model.casesTitle)}</h2>
+<div class="case-grid">${cards}</div>`
+}
+
+function renderFaqSection(editorial, copy) {
+  if (!editorial.faqs?.length) return ''
+  const items = editorial.faqs.map((item) => `<details class="faq-item">
+  <summary>${escapeText(item.q)}</summary>
+  <p>${escapeText(item.a)}</p>
+</details>`).join('\n')
+  return `<h2 id="faq">${escapeText(copy.model.faqTitle)}</h2>
+<div class="model-faq">${items}</div>`
+}
+
+function renderPeerModelsSection(data, model, editorial, locale, copy) {
+  const published = publicModels(data)
+  const bySlug = new Map(published.map((entry) => [entry.slug, entry]))
+  const explicit = (editorial.relatedModels ?? []).filter((slug) => slug !== model.slug && bySlug.has(slug))
+  const fallback = explicit.length ? explicit : published.filter((entry) => entry.kind === model.kind && entry.slug !== model.slug).slice(0, 4).map((entry) => entry.slug)
+  const cards = fallback.map((slug) => {
+    const peer = bySlug.get(slug)
+    const peerEditorial = modelEditorial(slug, locale)
+    return `<a class="peer-card" href="${escapeAttr(localizedPath(locale, libraryPaths.model(slug)))}">
+  <strong>${escapeText(modelName(peer, locale))}</strong>
+  <span>${escapeText(peerEditorial?.headline ?? '')}</span>
+</a>`
+  }).join('\n')
+  return `<h2 id="alternatives">${escapeText(copy.model.peersTitle)}</h2>
+${cards ? `<div class="peer-grid">${cards}</div>` : ''}
+<a class="peer-compare-link" href="${escapeAttr(localizedPath(locale, libraryPaths.compare))}">${escapeText(copy.model.peersCompareCta)} →</a>`
+}
+
 export function renderModelDetail(locale, runtimeFacts, data, model) {
   const content = contentByLocale[locale]
   const copy = copyFor(locale)
@@ -228,6 +374,21 @@ export function renderModelDetail(locale, runtimeFacts, data, model) {
     .map((source) => `<li><a href="${escapeAttr(source.url)}" ${externalAttrs}>${escapeText(source.title)}</a></li>`)
     .join('')
   const related = relatedCards(model, data, locale)
+  const isSpotlight = FLAGSHIP_SPOTLIGHTS.has(model.slug)
+  const priceCardHtml = renderModelPriceCard(model.slug, locale)
+  const priceSection = priceCardHtml
+    ? `<div class="spotlight-price"><p class="spec-head">${escapeText(copy.model.spotlight.priceTitle)}</p>${priceCardHtml}<p class="spotlight-price-link"><a href="${escapeAttr(localizedPath(locale, '/pricing'))}">${escapeText(copy.model.spotlight.pricingLink)} →</a></p></div>`
+    : ''
+  const shotSuffix = locale === 'zh-CN' ? 'zh' : 'en'
+  const howtoSteps = isSpotlight ? copy.model.spotlight.steps : copy.model.defaultSteps
+  const stepsTitle = isSpotlight ? copy.model.spotlight.stepsTitle : copy.model.defaultStepsTitle
+  const howtoStepsHtml = `<h3>${escapeText(stepsTitle)}</h3>
+<ol class="spotlight-steps">${howtoSteps.map((step) => `<li>${escapeText(step)}</li>`).join('')}</ol>`
+  const spotlightHowtoExtras = isSpotlight
+    ? `${howtoStepsHtml}
+<figure class="spotlight-shot"><img src="${escapeAttr(`/assets/features-2026-12-07/canvas-sample-mode-${shotSuffix}.webp`)}" alt="${escapeAttr(copy.model.spotlight.shotAlt)}" width="1200" height="496" loading="lazy" decoding="async" /></figure>
+${renderSpotlightComparison(data, model.slug, locale)}`
+    : howtoStepsHtml
   const main = `<section class="model-hero">
   <div class="wrap">
     ${renderBreadcrumbs(crumbs, locale)}
@@ -236,11 +397,14 @@ export function renderModelDetail(locale, runtimeFacts, data, model) {
         <p class="eyebrow">${escapeText(editorial.maker)} · ${escapeText(copy.models.sections[model.kind])}</p>
         <h1 class="display model-title">${escapeText(name)}</h1>
         <p class="lede">${escapeText(editorial.headline)}</p>
+        ${renderVerdictBlock(editorial, copy)}
         <p class="model-dates">${editorial.released ? `${escapeText(copy.model.released)} ${escapeText(editorial.released)} · ` : ''}${escapeText(copy.model.checked)} ${escapeText(editorial.checkedAt)}</p>
         <div class="hero-actions">
           <a class="button primary" data-download-nomi href="#download-options">${escapeText(content.hero.download)}</a>
           ${tipsAnchor ? `<a class="button quiet" href="#${escapeAttr(tipsAnchor)}">${escapeText(copy.model.toTips)}</a>` : ''}
+          <a class="button quiet" href="${escapeAttr(localizedPath(locale, libraryPaths.compare))}">${escapeText(copy.model.compareLink)}</a>
         </div>
+        <p class="model-cta-note">${escapeText(copy.model.ctaStrip)}</p>
       </div>
       <aside class="spec-card" aria-labelledby="spec-title">
         <p class="spec-head" id="spec-title">${escapeText(copy.model.specTitle)}</p>
@@ -248,14 +412,21 @@ export function renderModelDetail(locale, runtimeFacts, data, model) {
         <p class="spec-note">${escapeText(copy.model.specNote)}</p>
       </aside>
     </div>
+    ${priceSection}
   </div>
 </section>
 <section class="block model-body">
   <div class="wrap prose-wrap">
     <article class="prose">
+      ${renderTradeoffsSection(editorial, copy)}
+      ${renderEvaluationSection(model, editorial, locale, copy)}
       ${articleHtml}
+      ${renderCasesSection(editorial, model.slug, locale, copy)}
       <h2 id="in-nomi">${escapeText(copy.model.howtoTitle)}</h2>
       <p>${escapeText(howto)}</p>
+      ${spotlightHowtoExtras}
+      ${renderFaqSection(editorial, copy)}
+      ${renderPeerModelsSection(data, model, editorial, locale, copy)}
       <h2 id="sources">${escapeText(copy.model.sourcesTitle)}</h2>
       <ul class="source-list">${sources}</ul>
     </article>
@@ -281,6 +452,28 @@ ${renderDownloadBand(locale)}`
     author: { '@id': `${runtimeFacts.siteUrl}/#organization` },
     citation: editorial.sources.map((source) => source.url),
   }
+  const howTo = {
+    '@type': 'HowTo',
+    '@id': `${canonical}#howto`,
+    name: `${copy.model.howtoTitle}: ${name}`,
+    description: howto,
+    step: howtoSteps.map((text, index) => ({
+      '@type': 'HowToStep',
+      position: index + 1,
+      text,
+    })),
+  }
+  const faqEntity = editorial.faqs?.length
+    ? [{
+        '@type': 'FAQPage',
+        '@id': `${canonical}#faq`,
+        mainEntity: editorial.faqs.map((item) => ({
+          '@type': 'Question',
+          name: item.q,
+          acceptedAnswer: { '@type': 'Answer', text: item.a },
+        })),
+      }]
+    : []
   const metadata = buildMetadata(locale, {
     path,
     htmlLang: content.htmlLang,
@@ -288,16 +481,20 @@ ${renderDownloadBand(locale)}`
     meta: { title: copy.model.metaTitle(name), description: modelMetaDescription(model, editorial, locale), imageAlt: name },
     alternates: { 'zh-CN': libraryPaths.model(model.slug), en: localizedPath('en', libraryPaths.model(model.slug)) },
     breadcrumbs: crumbs.map((crumb) => ({ name: crumb.name, path: localizedPath(locale, crumb.path) })),
-    graph: [article],
+    graph: [article, howTo, ...faqEntity],
   }, runtimeFacts)
   return renderDocument({ locale, pageKey: 'models', runtimeFacts, metadata, css: libraryCss(), main, alternateHref: localizedPath(otherLocale(locale), libraryPaths.model(model.slug)) })
 }
 
-/** 所有模型页：库首页 + 写了介绍的模型（中英两份介绍都要有，缺一种语言就不出，免得 hreflang 指空）。 */
+/** 所有模型页：库首页 + 对比选型中心 + 写了介绍的模型（中英两份介绍都要有，缺一种语言就不出，免得 hreflang 指空）。 */
 export function modelPages(data) {
   const withEditorial = publicModels(data).filter((model) => modelEditorial(model.slug, 'zh-CN') && modelEditorial(model.slug, 'en'))
   return [
     { render: (locale, facts) => renderModelIndex(locale, facts, data), output: { 'zh-CN': 'marketing/models.html', en: 'marketing/en/models.html' } },
+    {
+      render: (locale, facts) => renderModelComparePage(locale, facts, data, { modelName, apiVendors, resolutionsOf, durationValues }),
+      output: { 'zh-CN': 'marketing/models/compare.html', en: 'marketing/en/models/compare.html' },
+    },
     ...withEditorial.map((model) => ({
       render: (locale, facts) => renderModelDetail(locale, facts, data, model),
       output: { 'zh-CN': `marketing/models/${model.slug}.html`, en: `marketing/en/models/${model.slug}.html` },

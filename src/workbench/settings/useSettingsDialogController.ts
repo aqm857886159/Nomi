@@ -16,23 +16,25 @@ export function normalizeSettingsInitialTab(tab: string | undefined): SettingsTa
   return tab === 'models'
     || tab === 'ai'
     || tab === 'automation'
+    || tab === 'file'
     || tab === 'general'
     || tab === 'about'
     ? tab
-    : 'file'
+    : 'general'
 }
 
 function normalizeInitialSection(section: string | undefined): SettingsInitialSection {
   return section === 'automation'
     || section === 'ai-models'
     || section === 'tikhub-connector'
+    || section === 'telemetry'
     ? section
     : null
 }
 
 export function useSettingsDialogController() {
   const [opened, setOpened] = React.useState(false)
-  const [initialTab, setInitialTab] = React.useState<SettingsTab>('file')
+  const [initialTab, setInitialTab] = React.useState<SettingsTab>('general')
   const [initialSection, setInitialSection] = React.useState<SettingsInitialSection>(null)
   const [modelPageRequest, setModelPageRequest] = React.useState<ModelPageRequest>(null)
   const { hasUsableModelConnection } = useOnboardingModelAvailability()

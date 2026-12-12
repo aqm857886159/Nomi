@@ -14,11 +14,11 @@ import {
   insertShotAt,
   sceneGroupsOf,
   totalDurationSec,
-  updateShotPrompt,
   updateShotAt,
   type SceneGroup,
   type PlanShotPatch,
 } from '../../generationCanvas/agent/storyboardPlanEdits'
+import { applyShotRowPatch } from './shotRow/applyShotRowPatch'
 import type { PlanShot } from '../../generationCanvas/agent/storyboardPlan'
 import type { AnchorCardRuntime, StoryboardRowRuntime } from './exec/storyboardRowStatus'
 import { useShotMentionPool, useShotMentionSource, type ShotMentionPool } from './shotRow/useShotMentionSource'
@@ -508,14 +508,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
         setDragIndex(null); setOverIndex(null)
       },
       onDragEnd: () => { setDragIndex(null); setOverIndex(null) },
-      onUpdate: (patch: PlanShotPatch) => {
-        if (typeof patch.prompt !== 'string') {
-          onChange(updateShotAt(plan, pos, patch))
-          return
-        }
-        const next = updateShotPrompt(plan, pos, patch.prompt)
-        onChange(updateShotAt(next, pos, { promptSegments: patch.promptSegments }))
-      },
+      onUpdate: (patch: PlanShotPatch) => onChange(applyShotRowPatch(plan, pos, patch)),
       onRemove: () => {
         const runtimeForRow = rows[pos]
         if (runtimeForRow?.exec.resultUrl) {

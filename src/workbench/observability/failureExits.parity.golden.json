@@ -136,7 +136,7 @@
       "hint": "服务商回复说这个模型现在用不了（已下线或不存在）。重试没用，换个模型就能继续。\n\n技术详情：Provider request failed (HTTP 400)",
       "canRetry": false
     },
-    "builtinAssistant": "这个模型服务商这边取不到：The model x does not exist",
+    "builtinAssistant": "这个模型服务商这边取不到",
     "externalAssistant": {
       "errorCode": null,
       "message": "NOMI_VENDOR_ERR_B64::eyJ2ZW5kb3JLZXkiOiJyZWxheSIsIm1ldGhvZCI6IlBPU1QiLCJ1cmwiOiJodHRwczovL3JlbGF5LmV4YW1wbGUuY29tL3YxL2ltYWdlcyIsImh0dHBTdGF0dXMiOjQwMCwidXBzdHJlYW1Nc2ciOiJUaGUgbW9kZWwgeCBkb2VzIG5vdCBleGlzdCIsInVwc3RyZWFtQ29kZSI6Im1vZGVsX25vdF9mb3VuZCIsImNhdGVnb3J5IjoiaW5wdXQiLCJyZXRyeWFibGUiOmZhbHNlfQ==:: Provider request failed (HTTP 400)",

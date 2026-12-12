@@ -373,7 +373,23 @@ try {
   const failedAlert = retryNode.and(win.locator('[data-status="error"]'))
   await failedAlert.waitFor({ timeout: 15000 })
   check(await retryNode.getAttribute('data-batch-stable') === 'true', '进度到失败复用同一个节点 DOM')
-  await expect(retryNode).toContainText('mock fail once')
+  await expect(retryNode).not.toContainText('mock fail once')
+  const technicalToggle = retryNode.locator('button[aria-expanded="false"]:not([aria-haspopup])')
+  if (await technicalToggle.isVisible()) {
+    await technicalToggle.click()
+    await expect(retryNode).toContainText('mock fail once')
+    await retryNode.locator('button[aria-expanded="true"]:not([aria-haspopup])').click()
+  } else {
+    const overflowTrigger = retryNode.locator('button[data-overflow-trigger]')
+    const overflowToggle = win.getByTestId('nomi-overflow-menu').locator('[role="menuitemcheckbox"]').first()
+    await overflowTrigger.click()
+    await overflowToggle.click()
+    await expect(retryNode).toContainText('mock fail once')
+    if (!(await overflowToggle.isVisible())) await overflowTrigger.click()
+    await overflowToggle.click()
+    if (await overflowToggle.isVisible()) await win.keyboard.press('Escape')
+  }
+  await expect(retryNode).not.toContainText('mock fail once')
   const batchFailureAlert = notificationRoot.getByRole('alert').filter({ hasText: /已完成 2 个，1 个失败/ }).first()
   const notificationProof = await proveProbe(batchFailureAlert, '同一通知容器确实能测到本批失败反馈')
   await expectAbsent(notificationRoot.getByRole('alert').filter({ hasText: /开始生成/ }), {

@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { GenerationNodeKind } from '../model/generationCanvasTypes'
 import { getGenerationNodeDefaultSize } from '../model/generationNodeKinds'
-import { composerInitialFootprint } from '../nodes/composerCanvasPlacement'
+import { composerHorizontalOverhang, composerInitialFootprint } from '../nodes/composerCanvasPlacement'
 import { CANVAS_FOCUS_PADDING } from '../reactFlow/focusViewportRecovery'
-import { placeBlockInVisibleArea, publishCanvasStageSize, visibleCanvasRect, visibleInsertionPoint } from './canvasVisibleArea'
+import { placeBlockInVisibleArea, publishCanvasStageSize, visibleCanvasRect, visibleInsertionAreaSize, visibleInsertionBounds, visibleInsertionPoint } from './canvasVisibleArea'
 
 const stageSize = { width: 1000, height: 600 }
 const stage = { stage: stageSize, free: { left: 0, top: 0, width: 1000, height: 600 } }
@@ -72,7 +72,7 @@ describe('canvasVisibleArea', () => {
     const bornNode = (kind: GenerationNodeKind) => ({ kind, size: getGenerationNodeDefaultSize(kind), meta: {} })
     const literalBlock: Record<'image' | 'video' | 'text', number> = {
       image: 340 + 14 + 220,
-      video: 236 + 14 + 220,
+      video: 236 + 14 + 240,
       text: 200 + 8 + 176,
     }
     beforeEach(() => {
@@ -142,6 +142,22 @@ describe('canvasVisibleArea', () => {
       const area = visibleCanvasRect('shots', short)!
       expect(placed.y + 112).toBeLessThanOrEqual(area.y + area.height)
       expect(area.height).toBe(660)
+    })
+
+    it('visibleInsertionAreaSize appends initial composer footprint and focus padding', () => {
+      const base = getGenerationNodeDefaultSize('video')
+      const areaSize = visibleInsertionAreaSize('shots', bornNode('video'), base)
+      const composer = composerInitialFootprint('video')!
+      expect(areaSize).toEqual({
+        width: base.width,
+        height: Math.ceil(base.height + composer.gap + composer.height + CANVAS_FOCUS_PADDING),
+      })
+      expect(visibleInsertionAreaSize('shots', bornNode('asset'), getGenerationNodeDefaultSize('asset'))).toEqual(
+        getGenerationNodeDefaultSize('asset'),
+      )
+      const bounds = visibleInsertionBounds('shots', bornNode('video'), base, { x: 0, y: 0, width: 1228, height: 785 })
+      const overhang = composerHorizontalOverhang('video', base.width, 1)
+      expect(bounds.area).toEqual({ x: overhang, y: 0, width: 1228 - overhang * 2, height: 785 })
     })
   })
 })

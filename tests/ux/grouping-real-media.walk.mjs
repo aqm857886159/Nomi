@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 
 import { launchNomiApp } from './_launchApp.mjs'
 import { expect, expectVisible, screenshotSettled } from './_assert.mjs'
+import { waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { canvasFitViewButton } from './_shell.mjs'
 
 const require = createRequire(import.meta.url)
@@ -191,6 +192,7 @@ try {
   await card.dblclick()
   await win.getByRole('button', { name: '生成', exact: true }).click()
   await canvasFitViewButton(win).click()
+  await waitForCanvasViewportSettled(win)
   await expect(win.locator('[data-node-id]')).toHaveCount(4)
   await expect.poll(() => win.locator('[data-node-id] img').count()).toBe(4)
   await expect

@@ -48,11 +48,11 @@
     {
       "family": "nano-banana",
       "source": "docs/plan/2026-11-07-catalog-media.md",
-      "latest": ["gemini-nano-banana-2.1", "gemini-nano-banana-2.1-ext", "gemini-3.1-flash-lite-image", "gemini-3.1-flash-lite-image-ext"],
-      "previous": ["gemini-3.1-flash-image-preview", "nano-banana-2"],
+      "latest": ["gemini-nano-banana-3", "gemini-nano-banana-3-ext"],
+      "previous": ["gemini-nano-banana-2.1", "gemini-nano-banana-2.1-ext", "gemini-3.1-flash-lite-image", "gemini-3.1-flash-lite-image-ext", "gemini-3.1-flash-image-preview", "nano-banana-2"],
       "older": ["nano-banana", "gemini_2.5_flash"],
       "retired": ["gemini-2.5-flash-image-preview"],
-      "note": "2.1 是最新，Nano Banana 2 是上一代，第一代才是旧代"
+      "note": "3 是最新；2.1、Lite 与 Nano Banana 2 仍是上一代，新节点继续可选；第一代才是旧代"
     },
     {
       "family": "flux",
@@ -150,6 +150,22 @@
       "latest": ["gemini-3-pro-image-preview"],
       "previous": [],
       "older": []
+    },
+    {
+      "family": "magi",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+      "latest": ["magi-2"],
+      "previous": [],
+      "older": [],
+      "note": "Sand AI MAGI-2，APIMart 单 model id magi-2；没有上一代可接"
+    },
+    {
+      "family": "happywan",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/happywan/generation.md",
+      "latest": ["happywan", "happywan-prime"],
+      "previous": [],
+      "older": [],
+      "note": "HappyWan Standard 与 Prime 是同一代的两档，参数相同；不并进 Wan 3.0 家族"
     },
     {
       "family": "z-image",

@@ -79,6 +79,31 @@ describe('一键反馈组包', () => {
     expect(serialized).not.toContain('/Users/aoqimin/Documents/Nomi Projects/winter-bus')
   })
 
+  const turns = ['first', 'middle', 'last'].map(id => ({ ...fixtureTurns()[0], turnId: id, prompt: id }))
+  it.each([
+    { turnId: 'middle', expected: 'middle' },
+    { turnId: undefined, expected: 'last' },
+  ])('只附一轮：$turnId → $expected', async ({ turnId, expected }) => {
+    const report = await buildFeedbackReport({ ...request, turnId, includeContent: true }, deps({ readTrajectory: async () => turns }))
+    expect(report.attachments[FEEDBACK_MANIFEST_ITEMS.trajectory]).toMatchObject({
+      turns: [{ 'gen_ai.input.messages': expected }], contentIncluded: true,
+    })
+  })
+
+  it.each([
+    { turnId: 'missing', available: turns },
+    { turnId: 'middle', available: [...turns, turns[1]] },
+    { turnId: undefined, available: [] },
+  ])('无法唯一确定回合时照发诊断：$turnId', async ({ turnId, available }) => {
+    const report = await buildFeedbackReport({ ...request, turnId, includeContent: true }, deps({ readTrajectory: async () => available }))
+    expect(report.context.contentIncluded).toBe(false)
+    expect(report.attachments[FEEDBACK_MANIFEST_ITEMS.logTail]).toBeDefined()
+    for (const what of [FEEDBACK_MANIFEST_ITEMS.content, FEEDBACK_MANIFEST_ITEMS.trajectory]) {
+      expect(report.manifest.excluded).toContainEqual({ what, why: 'trajectory-unavailable' })
+    }
+    expect(report.attachments[FEEDBACK_MANIFEST_ITEMS.trajectory]).toBeUndefined()
+  })
+
   it('摘要与留言也过第二道网：调用处传进来的人话可能带着服务商原话里的一段 URL', async () => {
     const report = await buildFeedbackReport({
       ...request,

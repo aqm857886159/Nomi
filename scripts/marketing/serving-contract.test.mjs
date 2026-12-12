@@ -71,7 +71,7 @@ function customHeaders(rules, pathname) {
 
 const paths = servedPaths()
 const mediaPaths = paths.filter((pathname) => MEDIA_EXTENSIONS.has(path.extname(pathname).toLowerCase())).sort()
-const headerRules = parseHeaderRules(readFileSync(path.join(siteDir, '_headers'), 'utf8'))
+const headerRules = parseHeaderRules(readFileSync(path.join(root, 'marketing/_headers'), 'utf8'))
 
 describe('marketing site serving contract', () => {
   it('routes the site worker through a declared ASSETS binding', () => {

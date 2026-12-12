@@ -1,15 +1,9 @@
-import type { NomiErrorCode } from '../nomiErrorCodes'
-
 export type TelemetryStatus ='disabled' | 'unconfigured' | 'configured'
 export const TELEMETRY_RESULT_VALUES = ['success', 'failure', 'cancel'] as const
 export type TelemetryResult = typeof TELEMETRY_RESULT_VALUES[number]
 export type DurationBucket = '<1s' | '1-5s' | '>5s'
 export type CapabilitySlot = 'text' | 'image' | 'image-edit' | 'video' | 'audio' | '3d'
-/**
- * 生成失败的「类别码」形状（照 OpenTelemetry `error.type`：低基数的错误类别，不是消息）。
- * 取值只来自 `GenerationErrorKind`（src/workbench/observability/narrate.ts）这一张分类表；
- * 主进程在门口只认形状（短的 kebab-case 标识），装不下一句话、一个路径或一个 URL。
- */
+// Rendering callers use the taxonomy's generation reason as an in-process hint.
 export const TELEMETRY_ERROR_TYPE_PATTERN = /^[a-z][a-z0-9-]{0,39}$/
 /** 工具名与失败码的闭合形状：小写字母加数字与下划线，物理装不下自然语言句子、路径或密钥。 */
 export const TELEMETRY_IDENTIFIER_PATTERN = /^[a-z][a-z0-9_]{0,47}$/
@@ -30,10 +24,6 @@ export const ONBOARDING_STEPS = [
 ] as const
 export type OnboardingStep = typeof ONBOARDING_STEPS[number]
 
-/** 模型接入验证失败的闭合原因类别。 */
-export const ONBOARDING_FAIL_REASONS = ['invalid_format', 'auth_failed', 'zero_quota', 'network', 'other'] as const
-export type OnboardingFailReason = typeof ONBOARDING_FAIL_REASONS[number]
-
 /** Agent 单回合工具调用次数分档。 */
 export const AGENT_TOOL_CALLS_BUCKETS = ['0', '1-2', '3-5', '6plus'] as const
 export type AgentToolCallsBucket = typeof AGENT_TOOL_CALLS_BUCKETS[number]
@@ -42,27 +32,9 @@ export type AgentToolCallsBucket = typeof AGENT_TOOL_CALLS_BUCKETS[number]
 export const AGENT_RETRY_COUNTS = [0, 1, 2, 3, 4, 5] as const
 export type AgentRetryCount = typeof AGENT_RETRY_COUNTS[number]
 
-/** Agent 回合失败时的闭合故障大类。 */
-export const AGENT_FAULT_CATEGORIES = [
-  'auth',
-  'quota',
-  'context_overflow',
-  'stream_cut',
-  'timeout',
-  'protocol_or_schema',
-  'tool_refused',
-  'upstream',
-  'other',
-] as const
-export type AgentFaultCategory = typeof AGENT_FAULT_CATEGORIES[number]
-
 /** 时间轴片段真实采纳来源。 */
 export const TIMELINE_ADOPTED_SOURCES = ['canvas', 'storyboard', 'agent', 'import'] as const
 export type TimelineAdoptedSource = typeof TIMELINE_ADOPTED_SOURCES[number]
-
-/** 导出失败的闭合原因类别。 */
-export const EXPORT_FAILURE_REASONS = ['ffmpeg_error', 'missing_media', 'disk_or_permission', 'other'] as const
-export type ExportFailureReason = typeof EXPORT_FAILURE_REASONS[number]
 
 // ── 2026-11-13 补细：每一格的全部合法取值（主进程白名单、渲染层推导、雷达都只认这里）────────────────
 /**
@@ -88,15 +60,6 @@ export type GenerationUpstreamStatus = typeof GENERATION_UPSTREAM_STATUSES[numbe
 /** 失败卡在哪一段：提交（拿到任务号之前）/ 等待（受理后到终态）/ 取回（把结果拿回本机）/ 落地（本机读出、写进项目）。 */
 export const GENERATION_FAILURE_STAGES = ['submit', 'wait', 'fetch', 'land'] as const
 export type GenerationFailureStage = typeof GENERATION_FAILURE_STAGES[number]
-/**
- * 没发出去时是本机哪条规则。只收**已经是闭合码**的本机拒绝（`nomiErrorCodes.ts` 里「只在提交之前成立」的那几个）；
- * 自由文本的拒绝、没有码的拒绝一律 `uncoded`——这一刀不造新码。
- * 出网按地址判断那一层的码不在表里（那一层正在被整段删，不依赖它）。
- */
-export const GENERATION_LOCAL_REFUSALS = [
-  'model-config', 'asset-too-large', 'asset-upload-failed', 'asset-invalid', 'reference-not-in-use', 'aspect-ratio-unsupported', 'outbound-blocked-credential-origin', 'uncoded',
-] as const satisfies readonly (NomiErrorCode | 'uncoded')[]
-export type GenerationLocalRefusal = typeof GENERATION_LOCAL_REFUSALS[number]
 /**
  * 上一次启动是怎么结束的（`electron/telemetry/sessionExit.ts`）。renderer-* = 那次有渲染进程非正常死亡（Electron 的
  * render-process-gone 原因枚举，认不出 = renderer-other）；main-exception = 主进程抛过未捕获异常；
@@ -166,11 +129,22 @@ export type TelemetrySettingsView = {
   endpointMode: 'nomi'
   consentedAt: string | null
   installSessionId: string | null
-  /** 用户同意的告知范围版本；小于当前版本（2）= 需要在界面上重新确认一次。 */
-  scopeVersion: 1 | 2
+  contentEnabled: boolean
+  regionMode: 'cn' | 'us' | 'opt-in'
+  decidedAt: string | null
+  disclosedAt: string | null
+  migrationComplete: boolean
+  scopeVersion: 1 | 2 | 3
   endpointConfigured: boolean
   status: TelemetryStatus
 }
+export type LegacyTelemetryConsent = {
+  /** nomi:agent-consent-asked:v1 */
+  asked: boolean
+  /** nomi:agent-consent-scope-asked:v2 */
+  scopeAsked: boolean
+}
+export type TelemetryChoice = { enabled: boolean; contentEnabled?: boolean } | { keepScope: true }
 export type TelemetrySummaryItem = { eventName: string; timestamp: string }
 export type TelemetrySummary = {
   pending: TelemetrySummaryItem[]

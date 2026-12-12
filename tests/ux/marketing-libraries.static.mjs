@@ -20,7 +20,7 @@ const expect = (value, message) => {
   if (!value) throw new Error(`MARKETING LIBRARIES FAIL: ${message}`)
 }
 const count = (html, pattern) => (html.match(pattern) || []).length
-const countFiles = (directory) => fs.readdirSync(path.join(root, directory)).filter((name) => name.endsWith('.html')).length
+const countFiles = (directory, exclude = new Set()) => fs.readdirSync(path.join(root, directory)).filter((name) => name.endsWith('.html') && !exclude.has(name)).length
 const prefixOf = (locale) => (locale === 'zh-CN' ? 'marketing' : 'marketing/en')
 const homeOf = (locale) => (locale === 'zh-CN' ? '/' : '/en/')
 const routeOf = (locale, route) => (locale === 'zh-CN' ? route : `/en${route}`)
@@ -44,20 +44,23 @@ for (const locale of ['zh-CN', 'en']) {
   const copy = libraryCopyByLocale[locale]
   const prefix = prefixOf(locale)
 
-  // ---- 顶栏六项：所有库页共用一份顶栏，顺序固定，当前页高亮 ----
+  // ---- 顶栏六项 + 最后一个站外 GitHub（A 稿，D-1207-site-style-a）：所有库页共用一份顶栏，顺序固定，当前页高亮 ----
   for (const [name, sample] of Object.entries(SAMPLE)) {
     const html = pageOf(locale, sample)
-    const nav = /<div class="nav-links" id="nav-links">([\s\S]*?)<\/div>/.exec(html)?.[1]
+    const nav = /<div class="nav-links" id="nav-links"[^>]*>([\s\S]*?)<\/div>/.exec(html)?.[1]
     expect(nav, `${tag} ${name}: top bar exists`)
-    const links = anchorsIn(nav)
-    expect(links.length === 6, `${tag} ${name}: top bar has exactly six items (found ${links.length})`)
-    const expectedHrefs = ['/features', '/models', '/prompts', '/skills', '/quickstart', `${homeOf(locale)}#community`].map((href, index) => (index < 5 ? routeOf(locale, href) : href))
-    const expectedLabels = ['features', 'models', 'prompts', 'skills', 'quickstart', 'community'].map((key) => content.nav[key])
+    const allLinks = anchorsIn(nav)
+    const github = allLinks.at(-1)
+    expect(github?.href === 'https://github.com/aqm857886159/Nomi' && github.text === content.nav.github, `${tag} ${name}: the last top-bar item is the GitHub repo`)
+    const links = allLinks.slice(0, -1)
+    expect(links.length === 6, `${tag} ${name}: top bar has exactly six on-site items (found ${links.length})`)
+    const expectedHrefs = ['/features', '/models', '/prompts', '/skills', '/pricing', '/quickstart'].map((href) => routeOf(locale, href))
+    const expectedLabels = ['features', 'models', 'prompts', 'skills', 'pricing', 'quickstart'].map((key) => content.nav[key])
     expect(JSON.stringify(links.map((link) => link.href)) === JSON.stringify(expectedHrefs), `${tag} ${name}: top bar links are ${expectedHrefs.join(' ')} (found ${links.map((link) => link.href).join(' ')})`)
     expect(JSON.stringify(links.map((link) => link.text)) === JSON.stringify(expectedLabels), `${tag} ${name}: top bar labels are ${expectedLabels.join(' / ')} (found ${links.map((link) => link.text).join(' / ')})`)
     const current = links.filter((link) => link.current)
     expect(current.length === 1 && current[0].text === content.nav[sample.key], `${tag} ${name}: exactly the ${sample.key} item is highlighted`)
-    expect(!/href="\/open"|开源<\/a>\s*<a href="[^"]*#community/.test(nav), `${tag} ${name}: the open-source link moved out of the top bar`)
+    expect(!/href="\/open"|#community/.test(nav), `${tag} ${name}: the open-source and community links stay out of the top bar`)
   }
 
   // ---- 面包屑：库首页以外的页面都有，最后一项是本页且不带链接，结构化数据里是同一份 ----
@@ -73,15 +76,19 @@ for (const locale of ['zh-CN', 'en']) {
     expect(listed && count(listed[1], /"@type":"ListItem"/g) === depth, `${tag} ${name}: the structured data breadcrumb has the same ${depth} levels`)
   }
 
-  // ---- 模型库首页：有卡片，数量跟模型页一一对应，卡片都带可点的链接 ----
+  // ---- 模型库首页与模型对比页：有卡片，数量跟模型页一一对应，卡片都带可点的链接 ----
   const modelIndex = pageOf(locale, SAMPLE.modelIndex)
   const cards = count(modelIndex, /<article class="lib-card linked">/g)
-  const modelPages = countFiles(`${prefix}/models`)
+  const modelPages = countFiles(`${prefix}/models`, new Set(['compare.html']))
   expect(cards > 0, `${tag} model library has cards`)
   expect(cards === modelPages, `${tag} model library lists exactly the models that have a page (${cards} cards, ${modelPages} pages)`)
   expect(count(modelIndex, /<article class="lib-card">/g) === 0, `${tag} model library has no empty, unlinked cards (only models with an intro are listed)`)
   expect(count(modelIndex, /<section class="block lib-section" id="(?:video|image)"/g) === 2, `${tag} model library has the video and image sections`)
   expect(count(modelIndex, /<nav class="group-anchors"/g) === 1, `${tag} model library has the group anchor strip`)
+  expect(modelIndex.includes(`href="${routeOf(locale, '/models/compare')}"`), `${tag} model library links to the comparison hub`)
+  const comparePage = read(`${prefix}/models/compare.html`)
+  expect(comparePage.includes('id="video-matrix"') && comparePage.includes('id="image-matrix"'), `${tag} comparison hub renders video and image matrices`)
+  expect(comparePage.includes('"@type":"FAQPage"'), `${tag} comparison hub emits FAQPage JSON-LD`)
 
   // ---- 单个模型页：档案卡有行（能做、参考素材……哪几家能接），出处是外链，写了核对日期 ----
   const model = pageOf(locale, SAMPLE.model)
@@ -142,9 +149,15 @@ for (const locale of ['zh-CN', 'en']) {
   expect(!/\.spec-rows dd span \{[^}]*white-space:\s*nowrap/.test(css), `${tag} capability card values may wrap, so a long sentence stays inside the card on a phone`)
   expect(/\.card-text \{[^}]*overflow-wrap:\s*anywhere/.test(css), `${tag} card text breaks inside long unbroken names such as a repository path`)
 
-  // ---- 页脚：三个库、功能、上手的入口都在 ----
-  const footer = /<nav class="footer-links"[\s\S]*?<\/nav>/.exec(model)?.[0] ?? ''
-  for (const route of ['/features', '/models', '/prompts', '/skills', '/quickstart']) expect(footer.includes(`href="${routeOf(locale, route)}"`), `${tag} footer links ${route}`)
+  // ---- 页脚：三个库、功能、价格、上手、计算器、更新日志与社区入口都在；更新日志单一真源，不再保留外链「更新说明 / Release notes」 ----
+  const footerFull = /<footer class="footer"[\s\S]*?<\/footer>/.exec(model)?.[0] ?? ''
+  const footer = /<nav class="footer-links"[\s\S]*?<\/nav>/.exec(footerFull)?.[0] ?? ''
+  for (const route of ['/features', '/models', '/prompts', '/skills', '/pricing', '/quickstart', '/tools/ai-video-cost-calculator', '/changelog']) {
+    expect(footer.includes(`href="${routeOf(locale, route)}"`), `${tag} footer links ${route}`)
+  }
+  expect(footer.includes(`href="${homeOf(locale)}#community"`), `${tag} footer links community`)
+  expect(!footerFull.includes('https://github.com/aqm857886159/Nomi/releases"'), `${tag} footer omits duplicate GitHub Releases link`)
+  expect(!footerFull.includes('>更新说明<') && !footerFull.includes('>Release notes<'), `${tag} footer omits duplicate release-notes label`)
 }
 
 console.log('MARKETING LIBRARIES STATIC PASS')

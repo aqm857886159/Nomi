@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { settleGenerationCancellation } from "./generationSettlement";
 import { randomUUID } from "node:crypto";
 
 const ownerContext = new AsyncLocalStorage<number>();
@@ -72,6 +73,7 @@ export class LocalTaskJobs<T> {
     if (job.urls) return { ok: false };
     job.controller.abort(); await job.settled;
     job.status = "cancelled"; job.value = undefined;
+    settleGenerationCancellation(id);
     return { ok: true };
   }
   async cancelOwner(owner: number): Promise<void> {

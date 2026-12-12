@@ -287,6 +287,12 @@ describe('目标合同：做完只按目标判，判据要能失败', () => {
     for (const declaration of ['参考纯文档任务的写法', '纯文档 + 代码', '范围：只改 src/a.ts，另补纯测试']) {
       assert.match(contract(`${IMPLEMENTATION_GOOD}${GOAL}\n${declaration}`), /自验里「设计卡 ★9/)
     }
+    const fakeSplit = `${IMPLEMENTATION_GOOD.replace('src/a', 'src/a.tsx')}${GOAL}\n声明：纯测试`
+    assert.match(contract(fakeSplit, { name: 'I-a.md', implementation: true }), /禁止写「声明：纯配置\/文档\/测试」/)
+    assert.match(contract(fakeSplit, { name: 'I-a.md', implementation: true }), /自验里「设计卡 ★9/)
+    assert.match(contract(fakeSplit, { name: 'I-a.md', implementation: true }), /量到它的走查/)
+    const validTestOnly = '# I-test\n范围：只改 `src/a.test.tsx`\n不在范围：`src/a.tsx`\n不碰清单：产品源码\n停点：通过即停\n删掉：不选，纯补单测\n调用方：不改已有函数的行为\n声明：纯测试' + GOAL + '\n临时文件不写草稿目录；在独立工作树里做；npx eslint 改过的文件。'
+    assert.deepEqual(checkDispatchBrief(validTestOnly, { name: 'I-test.md', implementation: true }), [])
   })
 })
 

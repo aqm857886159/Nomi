@@ -79,7 +79,7 @@ async function resendWhileOldRuns(): Promise<{ id: string; A: Attempt; C: Attemp
   const old = confirmAndRunNode(id, { initiator: 'user' })
   const A = await nextAttempt(1)
   A.ctx.onProgress?.({ phase: 'generating', message: 'old', taskId: 'task-a' })
-  calls.open.mockResolvedValue([{ nodeId: id, runId: `canvas-${A.runId}`, reason: 'in_flight', hasTaskId: true }])
+  calls.open.mockResolvedValue([{ nodeId: id, runId: `canvas-${A.runId}`, runRecordId: A.runId, startedAt: 1, reason: 'in_flight', hasTaskId: true }])
   const resend = confirmAndRunNode(id, { initiator: 'user', resend: true })
   const C = await nextAttempt(2)
   C.ctx.onProgress?.({ phase: 'generating', message: 'new', taskId: 'task-c' })
@@ -120,7 +120,7 @@ describe('两次运行各出四份，倒序到达', () => {
     const A = await nextAttempt(1)
     A.ctx.onProgress?.({ phase: 'generating', message: 'old', taskId: 'task-a' })
     A.reject(new RecoverableTimeoutError({ taskId: 'task-a', vendor: 'v' } as never)); await old.catch(() => undefined)
-    calls.open.mockResolvedValue([{ nodeId: id, runId: `canvas-${A.runId}`, reason: 'in_flight', hasTaskId: true }])
+    calls.open.mockResolvedValue([{ nodeId: id, runId: `canvas-${A.runId}`, runRecordId: A.runId, startedAt: 1, reason: 'in_flight', hasTaskId: true }])
     const resend = confirmAndRunNode(id, { initiator: 'user', resend: true })
     const C = await nextAttempt(2)
     C.resolve(four('task-c')); await resend

@@ -40,10 +40,10 @@ export const COMPOSER_B3_STATES: readonly LabState[] = [
     source: SOURCE, mirrors: MIRRORS, coverage: 'shell', scheme: 'light',
     render: stage({ kind: 'video', model: 'seedance', modeId: 'omni', edgeRefs: [{ name: '女主肖像' }], arrayRefs: ['海边小镇', '树林'], textChip: '开场白', prompt: THREE_REFS_PROMPT }),
   },
+  // 用尾帧可以不放的档案（Seedance 2.5 走 APIMart）：只放首帧时首尾帧放得下，按首尾帧发。
+  // 2026-11-12 前这一格用 Seedance 2.0（尾帧必填），只放 1 张却停在首尾帧、生成钮灰着——正是用户报的那个错，现在会按全能参考发。
   {
     id: 'b3d-video-first-last',
-    // 用尾帧可以不放的档案（Seedance 2.5 走 APIMart）：只放首帧时首尾帧放得下，按首尾帧发。
-    // 2026-11-12 前这一格用 Seedance 2.0（尾帧必填），只放 1 张却停在首尾帧、生成钮灰着——正是用户报的那个错，现在会按全能参考发。
     name: 'B3d · 视频 · 首尾帧（只放首帧，尾帧可不放）',
     source: SOURCE, mirrors: MIRRORS, coverage: 'shell', scheme: 'light',
     render: stage({ kind: 'video', model: 'seedance25Apimart', modeId: 'firstlast', frames: { first: '海边小镇' }, prompt: '镜头缓慢推近，薄雾散开，海面泛起金光。' }),

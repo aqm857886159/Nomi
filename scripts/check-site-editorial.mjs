@@ -20,6 +20,7 @@ import {
   EDITORIAL_LOCALES,
   SECTION_HEADINGS,
   frontProblems,
+  frontTextProblems,
   hasLevelOneHeading,
   loadFront,
   parseEditorialFileName,
@@ -29,6 +30,7 @@ import {
 import { modelIntroStatus } from './site/model-intro-status.mjs'
 
 const MODEL_PAGE = /^marketing\/(en\/)?models\/([a-z0-9][a-z0-9-]*)\.html$/
+const NON_MODEL_ROUTES = new Set(['compare'])
 
 /**
  * @param files `Map<文件名, 全文>`
@@ -55,6 +57,7 @@ export function findEditorialProblems({ files, data, pagePaths = null, today = n
       problems.push(`${name}: 文件开头没有 --- 包起来的前言`)
       continue
     }
+    for (const issue of frontTextProblems(parts.frontText)) problems.push(`${name}: ${issue}`)
     let front
     try {
       front = loadFront(parts.frontText)
@@ -71,6 +74,12 @@ export function findEditorialProblems({ files, data, pagePaths = null, today = n
       problems.push(`${name}: 孤儿介绍——${slug} 还在目录里，但已不再上官网（退役，或没有能用 API Key 接的渠道）；把这篇介绍删掉`)
     } else if (front?.model && front.model !== model.canonicalId) {
       problems.push(`${name}: 前言 model 写的是「${front.model}」，目录里这个模型的身份是「${model.canonicalId}」`)
+    }
+    if (Array.isArray(front?.relatedModels)) {
+      for (const peer of front.relatedModels) {
+        if (peer === slug) problems.push(`${name}: relatedModels 不能包含自己（${slug}）`)
+        else if (!catalog.has(peer)) problems.push(`${name}: relatedModels 里的 ${peer} 不在模型目录里`)
+      }
     }
 
     const headings = sectionHeadingsOf(parts.body)
@@ -89,7 +98,7 @@ export function findEditorialProblems({ files, data, pagePaths = null, today = n
     const pages = new Map()
     for (const pagePath of pagePaths) {
       const match = MODEL_PAGE.exec(pagePath)
-      if (match) pages.set(`${match[2]}|${match[1] ? 'en' : 'zh-CN'}`, pagePath)
+      if (match && !NON_MODEL_ROUTES.has(match[2])) pages.set(`${match[2]}|${match[1] ? 'en' : 'zh-CN'}`, pagePath)
     }
     for (const [key, pagePath] of pages) {
       const [slug, locale] = key.split('|')

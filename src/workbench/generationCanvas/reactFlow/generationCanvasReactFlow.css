@@ -52,17 +52,61 @@
     0 14px 34px color-mix(in oklab, var(--nomi-ink) 10%, transparent);
 }
 
+/* 主选中节点卡面在磁吸档为 z-index: 9（见下文）。只有缩放把手（.handle）需要压在卡角外侧高于卡面（10 > 9），
+ * 边线（.line）保持低于卡面（7 < 9），且角/边把手主体向外偏移（只留 1px 压在边线上，不向卡内吞入）：
+ * 否则在远景低倍率（如 20% 缩放）时，autoScale 放大后的顶/右上缩放把手与顶边线会盖住卡内右上角 [data-version-badge]。 */
 .generation-canvas-react-flow .react-flow__resize-control {
   z-index: 7;
 }
 
 .generation-canvas-react-flow .react-flow__resize-control.handle {
+  z-index: 10;
   min-width: 16px;
   min-height: 16px;
   border: 0 !important;
   border-radius: 0 !important;
   background: transparent !important;
   box-shadow: none !important;
+}
+
+.generation-canvas-react-flow .react-flow__resize-control.handle.left {
+  translate: -94% -50%;
+  transform-origin: 94% 50%;
+}
+
+.generation-canvas-react-flow .react-flow__resize-control.handle.right {
+  translate: -6% -50%;
+  transform-origin: 6% 50%;
+}
+
+.generation-canvas-react-flow .react-flow__resize-control.handle.top {
+  translate: -50% -94%;
+  transform-origin: 50% 94%;
+}
+
+.generation-canvas-react-flow .react-flow__resize-control.handle.bottom {
+  translate: -50% -6%;
+  transform-origin: 50% 6%;
+}
+
+.generation-canvas-react-flow .react-flow__resize-control.handle.top.left {
+  translate: -94% -94%;
+  transform-origin: 94% 94%;
+}
+
+.generation-canvas-react-flow .react-flow__resize-control.handle.top.right {
+  translate: -6% -94%;
+  transform-origin: 6% 94%;
+}
+
+.generation-canvas-react-flow .react-flow__resize-control.handle.bottom.left {
+  translate: -94% -6%;
+  transform-origin: 94% 6%;
+}
+
+.generation-canvas-react-flow .react-flow__resize-control.handle.bottom.right {
+  translate: -6% -6%;
+  transform-origin: 6% 6%;
 }
 
 .generation-canvas-react-flow .react-flow__resize-control.line {

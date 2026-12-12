@@ -38,7 +38,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 全程一次生成都不发，填的 key 是假的。
 //
 // 用法：pnpm run build && node tests/ux/model-availability-agreement.walk.mjs
-import { launchNomiApp } from './_launchApp.mjs'
+import { cleanupTempRoot, launchNomiApp } from './_launchApp.mjs'
 import { encryptFixtureKey } from './_mcpL2Fixture.mjs'
 import { clickOrFail, expect, expectVisible, proveProbe, expectAbsent, screenshotSettled } from './_assert.mjs'
 import { mkdirSync } from 'node:fs'
@@ -95,7 +95,7 @@ async function coldStart() {
  * （docs/lessons/walkthrough-no-win-reload.md）。而这条走查要验的恰恰是「重启之后」。
  */
 async function restart() {
-  await closeApp().catch(() => {})
+  await closeApp({ preserveProfile: true }).catch(() => {})
   app = null
   await coldStart()
 }
@@ -282,7 +282,7 @@ try {
   const seededRows = empty.rowCount
 
   // ── 状态二：MCP 又接了一行、但认证没走完，然后冷启动（P0-10 的现场）────────────
-  await closeApp()
+  await closeApp({ preserveProfile: true })
   injectHalfCertifiedModel()
   await coldStart()
   const halfway = await assertAgreement('多了一行没走完认证的模型 · 仍没钥匙', {
@@ -292,7 +292,7 @@ try {
   check(halfway.rowCount === seededRows + 1, 'MCP 补的那一行确实进了目录（没被内置种子刷掉）', `${seededRows} → ${halfway.rowCount}`)
 
   // ── 状态三：恢复已有连接的凭据（ModelSurfaces 的旧用户入口）─────────────────
-  await closeApp()
+  await closeApp({ preserveProfile: true })
   restoreLegacyCredential()
   await coldStart()
   const connected = await assertAgreement('恢复已存钥匙', {
@@ -328,4 +328,5 @@ try {
   console.log(`\n✅ 走查通过：${passed} 条判据`)
 } finally {
   if (app) await closeApp().catch(() => {})
+  else cleanupTempRoot(tempRoot)
 }

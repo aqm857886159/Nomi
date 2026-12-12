@@ -9,6 +9,7 @@ import {
 } from "../integrationCertification/service";
 
 import { assertTrustedSender } from "../ipcSenderGuard";
+import { safeCertificationIpcError } from "./ipcValidationError";
 function modelKind(value: unknown): BillingModelKind {
   return value === "image" || value === "video" || value === "audio" || value === "model3d"
     ? value
@@ -47,8 +48,8 @@ export function registerExistingConnectionIpc(
         vendorKey: String(raw.vendorKey || "").trim(),
         models: selectedModels(payload),
       });
-    } catch {
-      return { ok: false, code: "START_FAILED", error: "Certification start failed" };
+    } catch (error) {
+      return { ok: false, code: "START_FAILED", error: safeCertificationIpcError(error, "Certification start failed") };
     }
   });
   ipcMain.handle("nomi:integration-certification:http:retry", async (event, payload: unknown) => {
@@ -62,8 +63,8 @@ export function registerExistingConnectionIpc(
         ...(modelKey ? { modelKey } : {}),
         idempotencyKey: String(raw.idempotencyKey || "").trim(),
       });
-    } catch {
-      return { ok: false, code: "START_FAILED", error: "Certification retry failed" };
+    } catch (error) {
+      return { ok: false, code: "START_FAILED", error: safeCertificationIpcError(error, "Certification retry failed") };
     }
   });
 }

@@ -224,7 +224,7 @@ export default function AssetReference({
                 : <AssetActionTile data-asset-add-tile="true" aria-label={t('assetLibrary.addNamed', { label: slot.label })} selected={isOpen} disabled={disabled}
                   onClick={() => onTogglePicker(slot.key)}><IconPlus size={ICON_TIERS.bar.size} stroke={ICON_TIERS.bar.stroke} aria-hidden /></AssetActionTile>}
               {labelSingles ? <span data-asset-slot-label="true" className="whitespace-nowrap text-caption leading-4 text-nomi-ink-60">{label}</span> : null}
-              {isOpen && plusKey !== MERGED_ARRAY_KEY ? (
+              {isOpen ? (
                 <AssetPickerPopover onClose={() => onTogglePicker(slot.key)}>
                   <AssetPicker
                     projectId={projectId}

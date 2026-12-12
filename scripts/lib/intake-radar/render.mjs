@@ -38,9 +38,23 @@ function excludedMarkdown(ex) {
   return `自动化（测试 / 走查）事件：已排除 ${ex.count} 条，不计入下面任何统计（${parts}）。`
 }
 
-function failureReasonsMarkdown(fr) {
-  if (fr.total === 0) return '（没有失败的生成事件）'
-  return fr.ranking.map((r, i) => `${i + 1}. \`${r.reason}\` × ${r.count}（${pct(r.share)}）`).join('\n')
+function observabilityMarkdown({ settlements: s, trajectories }) {
+  const lines = [
+    '## 任务 × 版本', '', '| 任务 | 版本 | 成功 | 失败 | 取消 | 成功率 |', '|---|---|---:|---:|---:|---:|',
+    ...s.tasks.map(r => `| ${r.task} | ${r.version} | ${r.success} | ${r.failure} | ${r.cancel} | ${pct(r.successRate)} |`),
+    '', '## class × code', '', '| class | code | 次数 | 影响会话 | 缺会话标识 | 登记状态 |', '|---|---|---:|---:|---:|---|',
+    ...s.ranking.map(r => `| ${r.class} | ${r.code ?? '—'} | ${r.count} | ${r.sessions} | ${r.missingSession} | ${r.status} |`),
+    '', `M1 已归因失败 ${s.attributed}/${s.failures}（${share(s.attributionRate)}）`, '',
+    '### 新 code 报警（首次读到或未登记）',
+  ]
+  const alerts = s.ranking.filter(r => r.firstSeen || r.status === '未登记')
+  for (const r of alerts) lines.push(`- ${r.code} · ${[r.firstSeen && '首次读到', r.status].filter(Boolean).join('、')} · ${r.sessions} 个会话`)
+  if (!alerts.length) lines.push('（无）')
+  lines.push('', '## S9 Agent 轨迹', '',
+    '| 模型 | 版本 | 传参被拒/调用 | 同工具连错（追加次数/最长串） | 成功/回合 | 一次做对/可判回合 |',
+    '|---|---|---:|---:|---:|---:|',
+    ...trajectories.map(r => `| ${r.model} | ${r.version} | ${r.rejected}/${r.calls}（${share(r.rejectionRate)}） | ${r.repeatedFailures}/${r.maxConsecutiveFailures} | ${r.successes}/${r.turns}（${share(r.successRate)}） | ${r.firstTry}/${r.firstTryKnown}（${share(r.firstTryRate)}） |`))
+  return lines.join('\n')
 }
 
 function spikesMarkdown(spikes, window) {
@@ -205,8 +219,7 @@ ${excludedMarkdown(report.excludedAutomated)}
 
 ${generationResultsMarkdown(report.generationResults)}
 
-### 失败原因排行（共 ${report.failureReasons.total} 次失败）
-${failureReasonsMarkdown(report.failureReasons)}
+${observabilityMarkdown(report)}
 
 ## 错误码排行
 
@@ -261,9 +274,7 @@ export function renderTerminalSummary(report, { mdPath, jsonPath } = {}) {
   const gr = report.generationResults.overall
   lines.push(`  生成结果：总计 ${gr.total}，成功 ${gr.success}（${pct(gr.successRate)}）、失败 ${gr.failure}（${pct(gr.failureRate)}）、取消 ${gr.cancel}（${pct(gr.cancelRate)}）`)
   if (report.excludedAutomated.count) lines.push(`  已排除自动化事件 ${report.excludedAutomated.count} 条（测试 / 走查），不计入上面的数`)
-  if (report.failureReasons.total) {
-    lines.push(`  失败原因前三：${report.failureReasons.ranking.slice(0, 3).map((r) => `${r.reason}×${r.count}`).join(' · ')}`)
-  }
+  lines.push(observabilityMarkdown(report))
   if (report.errorCodeRanking.length) {
     lines.push(`  错误码排行前三：${report.errorCodeRanking.slice(0, 3).map((r) => `${r.errorCode}×${r.count}`).join(' · ')}`)
   }

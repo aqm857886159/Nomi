@@ -197,6 +197,7 @@ function selectCatalogSelection(
   extraHeadersOf: (vendor: Vendor) => Record<string, string> | undefined,
   modelKey: string,
   taskKind: ProfileKind,
+  modeId?: string,
 ): CatalogSelection {
   const state = readCatalogSnapshot(reader, vendorKey);
   const vendor = state.vendors.find((candidate) => candidate.key === vendorKey && candidate.enabled);
@@ -210,7 +211,7 @@ function selectCatalogSelection(
   if (!publication.publishedModes.includes(taskKind)) {
     throw new CatalogGenerationProviderError(`${vendorKey} catalog mapping is unavailable: ${modelKey}/${taskKind}`);
   }
-  const mapping = selectTaskMapping(state.mappings, vendorKey, taskKind, model.modelKey);
+  const mapping = selectTaskMapping(state.mappings, vendorKey, taskKind, model.modelKey, modeId);
   if (!mapping) throw new CatalogGenerationProviderError(`${vendorKey} catalog mapping is unavailable: ${modelKey}/${taskKind}`);
   const endpoint = assertCreateOperation(mapping, taskKind, vendorKey);
   strictBaseUrl(vendor.baseUrlHint, vendorKey);
@@ -396,8 +397,8 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
   const sealMissing = (): CatalogGenerationProviderError =>
     new CatalogGenerationProviderError(`${vendorKey} sealed catalog identity is missing; rebuild the request before submission`);
 
-  const select = (modelKey: string, taskKind: ProfileKind): CatalogSelection =>
-    selectCatalogSelection(catalogReader, vendorKey, extractVendorExtraHeaders, modelKey, taskKind);
+  const select = (modelKey: string, taskKind: ProfileKind, modeId?: string): CatalogSelection =>
+    selectCatalogSelection(catalogReader, vendorKey, extractVendorExtraHeaders, modelKey, taskKind, modeId);
 
   /**
    * 发一次请求。**method / url / headers / query 全部来自 `buildProfileHttpRequest`**
@@ -641,8 +642,7 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     ...(fetchImpl === appFetch ? { networkTransport: "app-fetch" as const } : {}),
     buildRequest(input) {
       if (input.providerId !== vendorKey) throw new CatalogGenerationProviderError(`${vendorKey} provider identity does not match the request`);
-      const taskKind = taskKindForMode(input.mode, vendorKey);
-      const selection = select(input.modelId, taskKind);
+      const selection = select(input.modelId, taskKindForMode(input.mode, vendorKey), input.modeId);
       const { key, hash } = inputCacheKey(input);
       const cached = projectionCache.get(key);
       if (cached && cached.inputHash === hash && cached.prepared.fingerprint === selection.fingerprint) {
@@ -665,7 +665,7 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
       const entries = preparedByPayloadHash.get(productionGenerationPayloadHash(body));
       if (!entries || entries.length !== 1) throw sealMissing();
       const prepared = entries[0];
-      const selection = select(prepared.modelKey, prepared.taskKind);
+      const selection = select(prepared.modelKey, prepared.taskKind, prepared.modeId);
       if (!findPrepared(entries, selection)) {
         throw new CatalogGenerationProviderError(`${vendorKey} catalog changed after authorization; rebuild the request`);
       }
@@ -676,8 +676,7 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
       const entries = preparedByPayloadHash.get(productionGenerationPayloadHash(body));
       if (!entries || entries.length === 0) throw sealMissing();
       if (input.providerId !== vendorKey) throw new CatalogGenerationProviderError(`${vendorKey} provider identity does not match the request`);
-      const taskKind = taskKindForMode(input.mode, vendorKey);
-      const selection = select(input.modelId, taskKind);
+      const selection = select(input.modelId, taskKindForMode(input.mode, vendorKey), input.modeId);
       const prepared = findPrepared(entries, selection);
       if (!prepared) {
         throw new CatalogGenerationProviderError(`${vendorKey} catalog changed or request identity does not match authorization`);

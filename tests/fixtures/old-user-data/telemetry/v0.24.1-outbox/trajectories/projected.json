@@ -1,0 +1,27 @@
+{
+  "route": "/v1/trajectories",
+  "receivedAt": "2026-12-07T02:00:00Z",
+  "payload": {
+    "schemaVersion": 1,
+    "version": "0.25.0",
+    "contentIncluded": false,
+    "turns": [
+      {
+        "gen_ai.request.model": [
+          "model-b"
+        ],
+        "gen_ai.response.finish_reasons": [
+          "completed"
+        ],
+        "nomi.turn.retry_count": 0,
+        "nomi.turn.tool_calls": [
+          {
+            "gen_ai.tool.name": "draft",
+            "nomi.tool.failed": false,
+            "nomi.tool.failure_code": null
+          }
+        ]
+      }
+    ]
+  }
+}

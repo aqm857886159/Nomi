@@ -6,6 +6,23 @@ const SCHEMA_VERSION = 1;
 const BASELINE_FILE = "workspace-sync-baseline.json";
 const baselineAsyncQueues = new Map<string, ReturnType<typeof pLimit>>();
 const activeAsyncBaselineWrites = new Map<string, Map<string, WorkspaceSyncBaseline>>();
+const pendingAsyncBaselineWrites = new Set<Promise<void>>();
+
+function trackBaselineWrite<T>(promise: Promise<T>): Promise<T> {
+  const settled = promise.then(() => undefined, () => undefined);
+  pendingAsyncBaselineWrites.add(settled);
+  void settled.finally(() => {
+    pendingAsyncBaselineWrites.delete(settled);
+  });
+  return promise;
+}
+
+/** Waits for every in-flight async sync-baseline write to finish settling on disk. */
+export async function drainWorkspaceSyncBaselines(): Promise<void> {
+  while (pendingAsyncBaselineWrites.size > 0) {
+    await Promise.allSettled([...pendingAsyncBaselineWrites]);
+  }
+}
 
 export type WorkspaceSyncBaseline = {
   rootPath: string;
@@ -111,32 +128,34 @@ export async function writeWorkspaceSyncBaselineAsync(
   const target = baselinePath(settingsRoot);
   const limit = baselineAsyncQueues.get(target) ?? pLimit(1);
   baselineAsyncQueues.set(target, limit);
-  try {
-    await limit(async () => {
-      const concurrentSync = new Map<string, WorkspaceSyncBaseline>();
-      activeAsyncBaselineWrites.set(target, concurrentSync);
-      try {
-        const store = await readStoreAsync(settingsRoot);
-        store.projects[id] = {
-          rootPath: path.resolve(baseline.rootPath),
-          revision: baseline.revision,
-          contentHash: baseline.contentHash,
-        };
-        for (const [syncId, syncBaseline] of concurrentSync) store.projects[syncId] = syncBaseline;
-        concurrentSync.clear();
-        for (;;) {
-          await writeJsonFileAtomicAsync(target, store);
-          if (concurrentSync.size === 0) break;
+  return trackBaselineWrite((async () => {
+    try {
+      await limit(async () => {
+        const concurrentSync = new Map<string, WorkspaceSyncBaseline>();
+        activeAsyncBaselineWrites.set(target, concurrentSync);
+        try {
+          const store = await readStoreAsync(settingsRoot);
+          store.projects[id] = {
+            rootPath: path.resolve(baseline.rootPath),
+            revision: baseline.revision,
+            contentHash: baseline.contentHash,
+          };
           for (const [syncId, syncBaseline] of concurrentSync) store.projects[syncId] = syncBaseline;
           concurrentSync.clear();
+          for (;;) {
+            await writeJsonFileAtomicAsync(target, store);
+            if (concurrentSync.size === 0) break;
+            for (const [syncId, syncBaseline] of concurrentSync) store.projects[syncId] = syncBaseline;
+            concurrentSync.clear();
+          }
+        } finally {
+          activeAsyncBaselineWrites.delete(target);
         }
-      } finally {
-        activeAsyncBaselineWrites.delete(target);
+      });
+    } finally {
+      if (baselineAsyncQueues.get(target) === limit && limit.activeCount === 0 && limit.pendingCount === 0) {
+        baselineAsyncQueues.delete(target);
       }
-    });
-  } finally {
-    if (baselineAsyncQueues.get(target) === limit && limit.activeCount === 0 && limit.pendingCount === 0) {
-      baselineAsyncQueues.delete(target);
     }
-  }
+  })());
 }

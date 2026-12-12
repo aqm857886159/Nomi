@@ -132,6 +132,7 @@ export const SCAN_GUARDS = Object.freeze([
   { file: 'src/workbench/common/modelSelectStructure.test.ts', roots: SRC }, // 7 秒
   { file: 'src/workbench/common/richTextActions.structure.test.ts', roots: SRC }, // 格式钮只有一份定义：遍历 src 找 owner 之外的 isActive / 格式命令（<1 秒）
   { file: 'src/workbench/generation/dockCollapsePrefs.test.ts', roots: SRC }, // 4 秒
+  { file: 'src/workbench/settings/settingsDialogStructure.test.ts', roots: ['src/workbench/settings', 'src/ui/onboarding'] }, // 设置栏与模型接入结构守卫：遍历两目录检查无原始 animate-spin / IconLoader（<1 秒）
   { file: 'src/workbench/generationCanvas/model/derivedOutput.test.ts', roots: SRC }, // 12 秒
   { file: 'src/workbench/generationCanvas/nodes/ToolbarActionMenu.structure.test.ts', roots: SRC },
   { file: 'src/workbench/generationCanvas/nodes/mediaPlaceholderShimmer.test.ts', roots: SRC },
@@ -211,10 +212,12 @@ export const NOT_SOURCE_SCANS = Object.freeze({
   'scripts/check-site-attribution.node-test.mjs': '测站点扫描函数：喂测试自建的夹具目录（运行时实测没有遍历仓库目录）；站点整体检查是 CI_ONLY 的 check:site',
   'scripts/check-site-descriptions.node-test.mjs': '同 check-site-attribution：站点扫描函数的夹具单测',
   'scripts/check-site-editorial.node-test.mjs': '同 check-site-attribution：站点扫描函数的夹具单测',
+  'scripts/check-site-external-links.node-test.mjs': '同 check-site-attribution：资料卡外链死链检查的本地环回服务器单测，不遍历仓库源码',
   'scripts/check-site-links.node-test.mjs': '同 check-site-attribution：站点扫描函数的夹具单测',
   'scripts/check-site-locales.node-test.mjs': '同 check-site-attribution：站点扫描函数的夹具单测',
   'scripts/check-site-pricing.node-test.mjs': '同 check-site-attribution：站点扫描函数的夹具单测',
   'scripts/check-site-schema.node-test.mjs': '同 check-site-attribution：站点扫描函数的夹具单测',
+  'scripts/site/scaffold-model-seo.node-test.mjs': '测新模型 SEO 脚手架与 --list-missing CLI：生成与校验均只在 makeTempDir 临时夹具目录运行，不对仓库源码做全集断言',
   'tests/ux/feel-policy.test.mjs': '测 feel-nightly 的收集函数：喂 makeTempDir 建的夹具目录',
   'tests/ux/uiDriverOptions.test.mjs': '测常驻驱动启动参数：readdirSync 只拷一份点名的旧项目库夹具进 makeTempDir 建的临时根；electron-build-artifacts 是经 _launchApp 间接 import 进来的，测试里不调用',
   'evals/t-text/t-text.node-test.mjs': '测 T-text Tier 1 消融夹具：arms.mjs 的 globSync 只收集沙箱夹具共用的 A0 指令与 hooks 列表，check-board-parity.mjs 经 scorers -> pr-body-criteria 间接引入且 checkDesignCard 不调用其 readdirSync，不对仓库源码做全集断言',

@@ -43,10 +43,13 @@ describe('NomiSelect：不超过 8 行整个露出', () => {
     expect(source).toContain('const showWhole = visibleOptions.length <= NOMI_SELECT_WHOLE_ROWS')
   })
 
-  it('超过 8 行：最高高度和今天一样（带图带说明 380，其余 240），中间件只有 flip / shift', () => {
+  it('超过 8 行：最高高度仍封顶（带图带说明 380，其余 240），并随窗口可用高度收紧', () => {
     expect(source).toContain("showWhole ? undefined : hasRichRows ? 'max-h-[380px]' : 'max-h-[240px]'")
-    expect(source).toContain('rowFit ? { flip: true, shift: true, size: rowFit } : { flip: true, shift: true }')
-    expect(source).toMatch(/const rowFit = showWhole \? \{/)
+    expect(source).toContain('const maxDropdownOptionsHeight = showWhole ? undefined : hasRichRows ? 380 : 240')
+    expect(source).toContain('middlewares={{ flip: true, shift: true, size: rowFit }}')
+    expect(source).toContain('Math.min(maxDropdownOptionsHeight, fitted)')
+    expect(source).toContain("optionsRef.current.style.maxHeight = ''")
+    expect(source).toContain('if (!list || !isOpenRef.current || list.scrollHeight === 0) return')
   })
 
   it('全目录方式最多几种：不超过 8（方式菜单永远整个露出）', () => {

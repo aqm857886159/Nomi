@@ -48,6 +48,9 @@ const ASPECT = "{{request.params.aspect_ratio}}";
 // 「不选就不发」的比例（官方明说不要发 auto：选「自动」经 omitAuto 不产出改名后的键，body 引用它、整键丢弃）。
 const ASPECT_OPTIONAL = "{{request.params.aspect_ratio_wire}}";
 const OPTIONAL_ASPECT_PARAM_MAP: ParamMap = { rules: [{ wire: "aspect_ratio_wire", fromMany: ["aspect_ratio"], transform: "omitAuto" }] };
+const MAGI_2_PARAM_MAP: ParamMap = {
+  rules: [{ wire: "enhance_prompt_wire", fromMany: ["enhance_prompt"], transform: "toOptionalBoolean" }],
+};
 const SIZE = "{{request.params.size}}";
 const RESOLUTION = "{{request.params.resolution}}";
 const QUALITY = "{{request.params.quality}}";
@@ -274,6 +277,23 @@ export const APIMART_VIDEO_MODELS: ApimartVideoModel[] = [
     t2vBody: { aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION },
     i2vBody: { resolution: RESOLUTION, duration: DURATION, first_frame_image: FIRST_FRAME_IMAGE, last_frame_image: LAST_FRAME_IMAGE },
   }),
+  // MAGI-2（2026-12-10 照 docs.apimart.ai videos/magi-2/generation.md 对齐 R5.1）：文生 + 首尾帧 + 全能参考。
+  // 清晰度只有 1080p，不发；enhance_prompt 默认省略（auto）以防意外强切 SandBase；已接 seed / nsfw_check。
+  videoModel({
+    modelKey: "magi-2", labelZh: "MAGI-2", archetypeId: "magi-2",
+    t2vBody: {
+      aspect_ratio: ASPECT, duration: DURATION, generate_audio: GEN_AUDIO,
+      enhance_prompt: "{{request.params.enhance_prompt_wire}}", seed: SEED, nsfw_check: "{{request.params.nsfw_check}}",
+    },
+    i2vBody: {
+      aspect_ratio: ASPECT, duration: DURATION, generate_audio: GEN_AUDIO,
+      enhance_prompt: "{{request.params.enhance_prompt_wire}}", seed: SEED, nsfw_check: "{{request.params.nsfw_check}}",
+      omni_reference_task_type: "{{request.params.omni_reference_task_type}}",
+      first_frame_image: FIRST_FRAME_IMAGE, last_frame_image: LAST_FRAME_IMAGE,
+      image_urls: IMAGE_URLS, video_urls: VIDEO_URLS, audio_urls: AUDIO_URLS,
+    },
+    paramMap: MAGI_2_PARAM_MAP,
+  }),
   // 可灵 4.0 Flash（2026-11-12 整页对齐官方页，能力表 docs/models/capabilities/kling-v4-flash.md）：五种方式（文生 / 图生 / 全能参考 / 编辑 / 续写）。
   // 只有 720p（默认，不发清晰度）；比例选「auto」= 不发（omitAuto；图生与续写发比例会 400，由方式的声明保证不带）；
   // 参考 / 编辑 / 续写由 mode.fixedParams 注入 omni_reference_task_type，让约束在提交时就校验。
@@ -334,6 +354,34 @@ export const APIMART_VIDEO_MODELS: ApimartVideoModel[] = [
     t2vBody: { size: SIZE, resolution: RESOLUTION, duration: DURATION, audio: AUDIO, watermark: WATERMARK, seed: SEED },
     i2vBody: { size: SIZE, resolution: RESOLUTION, duration: DURATION, audio: AUDIO, watermark: WATERMARK, seed: SEED, generation_type: GENERATION_TYPE, image_urls: IMAGE_URLS, image_with_roles: IMAGE_WITH_ROLES, video_urls: VIDEO_URLS, audio_urls: AUDIO_URLS },
   }),
+  // HappyWan / Prime（2026-12-10 照 docs.apimart.ai videos/happywan/generation.md 对齐 R5.1）：两档参数相同。
+  // 补齐 视频编辑 / 视频续写 / return_last_frame / nsfw_check；seed 由官方明确拒绝（仅省略或 -1），绝不发。
+  videoModel({
+    modelKey: "happywan", labelZh: "HappyWan", archetypeId: "happywan",
+    t2vBody: {
+      aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION, audio: AUDIO, watermark: WATERMARK,
+      return_last_frame: RETURN_LAST_FRAME, nsfw_check: "{{request.params.nsfw_check}}",
+    },
+    i2vBody: {
+      aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION, audio: AUDIO, watermark: WATERMARK,
+      return_last_frame: RETURN_LAST_FRAME, nsfw_check: "{{request.params.nsfw_check}}",
+      generation_type: GENERATION_TYPE, omni_reference_task_type: "{{request.params.omni_reference_task_type}}",
+      image_urls: IMAGE_URLS, image_with_roles: IMAGE_WITH_ROLES, video_urls: VIDEO_URLS, audio_urls: AUDIO_URLS,
+    },
+  }),
+  videoModel({
+    modelKey: "happywan-prime", labelZh: "HappyWan Prime", archetypeId: "happywan-prime",
+    t2vBody: {
+      aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION, audio: AUDIO, watermark: WATERMARK,
+      return_last_frame: RETURN_LAST_FRAME, nsfw_check: "{{request.params.nsfw_check}}",
+    },
+    i2vBody: {
+      aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION, audio: AUDIO, watermark: WATERMARK,
+      return_last_frame: RETURN_LAST_FRAME, nsfw_check: "{{request.params.nsfw_check}}",
+      generation_type: GENERATION_TYPE, omni_reference_task_type: "{{request.params.omni_reference_task_type}}",
+      image_urls: IMAGE_URLS, image_with_roles: IMAGE_WITH_ROLES, video_urls: VIDEO_URLS, audio_urls: AUDIO_URLS,
+    },
+  }),
   // Veo 3.1 官方通道（按秒计费）：首帧 first_frame_image 必填、尾帧可选；generate_audio 默认关。
   videoModel({
     modelKey: "veo3.1-fast-official", labelZh: "Veo 3.1 Fast 官方", archetypeId: "veo3.1-fast-official",
@@ -364,7 +412,7 @@ export const APIMART_VIDEO_MODELS: ApimartVideoModel[] = [
     i2vBody: { aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION, audio: AUDIO, first_frame_image: FIRST_FRAME_IMAGE, image_urls: IMAGE_URLS, image_with_roles: IMAGE_WITH_ROLES },
   }),
   // Gemini Omni 1.2：两条通道都有首帧 / 首尾帧 / 多图参考；多图参考发 omni_reference_task_type=reference（mode.fixedParams 注入）。
-  // 比例只有 16:9 / 9:16（官方没有 auto），每种模式照发。视频编辑 / 续写（video_urls）不声明。Omni 1.1（Omni-Flash-Ext）是上一代，保留可选。
+  // 比例只有 16:9 / 9:16（官方没有 auto），每种模式照发。R5.1 缺口（待补）：视频编辑 / 续写（video_urls）暂未接。Omni 1.1（Omni-Flash-Ext）是上一代，保留可选。
   videoModel({
     modelKey: "gemini-omni-1.2-flash", labelZh: "Gemini Omni 1.2 Flash", archetypeId: "gemini-omni-1.2-flash",
     t2vBody: { aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION },

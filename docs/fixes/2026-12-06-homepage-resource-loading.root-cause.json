@@ -39,9 +39,9 @@
     }
   ],
   "invariants": [
-    "With script enabled, the homepage can paint while font CSS loads. Without script, the same stylesheet loads normally.",
+    "With script enabled, every site page (homepage included) can paint while font CSS loads. Without script, the same stylesheets load normally.",
     "All six screenshot posters stay available at native resolution with smaller transfer sizes.",
-    "Each homepage preloads its displayed WebP hero poster. Social metadata keeps the published JPEG URL."
+    "Each homepage preloads its displayed WebP film-slot poster (since 2026-12-07 style A, D-1207-site-style-a). Social metadata keeps the published JPEG URL."
   ],
   "invariant_owner_layer": {
     "layer": "scripts/marketing/shell.mjs",
@@ -70,7 +70,7 @@
     {
       "kind": "read",
       "path": "scripts/marketing/template.mjs",
-      "symbol": "renderFeatures"
+      "symbol": "renderHomepage"
     }
   ],
   "door_reduction": {
@@ -83,7 +83,7 @@
     {
       "path": "scripts/marketing/shell.mjs",
       "symbol": "renderDocument",
-      "responsibility": "Emits the homepage font links and preloads the same localized WebP passed to the hero player."
+      "responsibility": "Emits the font links on every page (a Noto Serif SC text= subset computed from the page headlines plus the UI fonts, both non-blocking with a no-script twin) and preloads the same localized WebP shown in the homepage film slot."
     },
     {
       "path": "scripts/marketing/content.mjs",
@@ -93,7 +93,7 @@
     {
       "path": "scripts/marketing/styles.mjs",
       "symbol": "homeCss",
-      "responsibility": "The homepage applies local metric overrides before the async font swap. Georgia Bold is sized to the mobile English headline in Fraunces 600, Arial to Inter UI labels, and SC fallbacks keep full-em Han glyph widths with Noto Sans SC line metrics."
+      "responsibility": "Local metric overrides apply before the async font swap. Since 2026-12-07 (style A) the base stylesheet maps \"Noto Serif SC Fallback\" to local Songti SC Bold for Han headline glyphs and to Georgia Bold with Noto Serif SC width and ascent/descent overrides for Latin headline glyphs, and \"Inter Fallback\" to Arial with Inter metrics; body Han text uses the system CJK sans, so no Han web font is swapped in."
     }
   ],
   "same_class_entry_points": [
@@ -101,7 +101,7 @@
       "path": "scripts/marketing/template.mjs",
       "entry_point": "renderHomepage",
       "disposition": "enforced",
-      "evidence": "Both locales use the same document shell and segment renderer."
+      "evidence": "Both locales use the same document shell and film-slot renderer."
     },
     {
       "path": "scripts/marketing/features.mjs",

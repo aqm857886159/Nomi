@@ -133,9 +133,17 @@ export type DeriveOutcome =
   | { status: 'blocked'; reason: DeriveBlockReason }
   | { status: 'prepared'; derivedNodeId: string }
 
-/** 放大要的是目录里「放大」档的模型（按能力说，不按供应商说）。 */
+/** Whether a model offers ONLY upscale (Topaz / Recraft / Dreamina Upscale) vs supporting normal generation/editing as well. */
+export function isDedicatedUpscaleModelOption(option: ModelOption): boolean {
+  const modes = resolveArchetypeForOption(option, { variantId: undefined, modelId: option.modelKey })?.modes ?? []
+  return modes.length > 0 && modes.every((mode) => mode.id === 'upscale')
+}
+
+/** 放大要的是目录里「放大」档的模型（专精放大优先，再兜底多模式自带放大的模型，按能力说，不按供应商说）。 */
 export function findUpscaleModelOption(options: readonly ModelOption[]): ModelOption | null {
-  return options.find((option) => resolveArchetypeForOption(option, { variantId: undefined, modelId: option.modelKey })?.modes.some((mode) => mode.id === 'upscale')) ?? null
+  return options.find((option) => isDedicatedUpscaleModelOption(option))
+    ?? options.find((option) => resolveArchetypeForOption(option, { variantId: undefined, modelId: option.modelKey })?.modes.some((mode) => mode.id === 'upscale'))
+    ?? null
 }
 
 /** 模型为「图层分离」挂了自定义调用脚本时，脚本只返回裸地址、带不回图层坐标与顺序，能力准入与发送口一致排除。 */
@@ -210,7 +218,7 @@ export function pickDerivedModel(
     if (preferredOption && canLayerSplit(preferredOption, readMappings)) return preferredOption
     return findLayerSplitModelOption(options, readMappings)
   }
-  const fits = (option: ModelOption) => !findUpscaleModelOption([option])
+  const fits = (option: ModelOption) => !isDedicatedUpscaleModelOption(option)
   const own = nodeSelectedModelAddress((source.meta ?? {}) as Record<string, unknown>)
   const sourceOption = source.kind === 'image' && own.modelKey ? findModelOptionByIdentifier(options, own.modelKey, own.vendorKey) : null
   if (sourceOption && fits(sourceOption)) return sourceOption
@@ -295,10 +303,16 @@ async function derive(request: DeriveRequest, host: DeriveHost): Promise<DeriveO
     })
     // 图层分离：用户在菜单里点的就是「这一种方式」——和底栏方式菜单手点同一扇门（buildModeSwitchMeta 写人手偏好）。
     // 偏好只定方式，参数（层数 30 / 清晰度自动）仍按方式声明的默认读，派生不另写一份。
-    const archetype = action.requires === 'layer-split' ? resolveArchetypeForOption(model, { variantId: undefined, modelId: model.modelKey }) : null
-    const layerMode = layerSplitModeOf(archetype)
-    const nextMeta = archetype && layerMode
-      ? buildModeSwitchMeta({ ...node, meta }, archetype, layerMode.id, { nodes: latest.nodes, edges: latest.edges }, model)
+    const explicitModeArchetype = action.requires === 'layer-split' || action.requires === 'upscale'
+      ? resolveArchetypeForOption(model, { variantId: undefined, modelId: model.modelKey })
+      : null
+    const explicitMode = action.requires === 'layer-split'
+      ? layerSplitModeOf(explicitModeArchetype)
+      : action.requires === 'upscale'
+        ? explicitModeArchetype?.modes.find((candidate) => candidate.id === 'upscale')
+        : undefined
+    const nextMeta = explicitModeArchetype && explicitMode
+      ? buildModeSwitchMeta({ ...node, meta }, explicitModeArchetype, explicitMode.id, { nodes: latest.nodes, edges: latest.edges }, model)
       : meta
     latest.updateNode(created.id, { meta: nextMeta })
   })

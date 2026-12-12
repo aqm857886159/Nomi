@@ -1323,7 +1323,7 @@
   },
   "tests/ux/agent-artifact.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 8
+      "count": 7
     }
   },
   "tests/ux/agent-askback-real-model.walk.mjs": {
@@ -1461,11 +1461,6 @@
       "count": 1
     }
   },
-  "tests/ux/anchor-real.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/antigravity-cli.live.walk.mjs": {
     "no-redeclare": {
       "count": 3
@@ -1511,18 +1506,8 @@
       "count": 1
     }
   },
-  "tests/ux/asset-video-preview.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/assisted-onboarding-entry.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/at-mention-edge.walk.mjs": {
-    "no-useless-assignment": {
       "count": 1
     }
   },
@@ -1817,11 +1802,6 @@
     },
     "no-empty": {
       "count": 2
-    }
-  },
-  "tests/ux/deconstruction-panel.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "tests/ux/deep-link-navigate.walk.mjs": {
@@ -2260,11 +2240,6 @@
   },
   "tests/ux/project-switch-background-run.walk.mjs": {
     "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "tests/ux/prompt-picker.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },

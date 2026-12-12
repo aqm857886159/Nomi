@@ -26,6 +26,7 @@ import { collapseAgentPanel, backToLibrary, canvasZoomPercent, openRailDrawer, c
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { CANVAS_PANEL, COMPOSER, expandResidentPanel } from './agent-runtime-walk-support.mjs'
+import { createAgentRuntimeFixture, FIXTURE_VENDOR } from './agent-runtime-fixture.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
 const NAME = 'asset-liveness-storyboard-ref'
@@ -87,10 +88,42 @@ const sourceNode = {
   result: result(2), history: [result(2), result(1)], status: 'success',
   position: { x: 120, y: 120 }, size: { width: 320, height: 180 }, meta: { imageWidth: 320, imageHeight: 180, imageAspectRatio: 16 / 9 },
 }
-// 镜头用即梦会员的 Seedance「全能参考」：这一家是内置的本地 CLI（不要钥匙），隔离资料里也在模型清单上；这个模式有 image_ref
-// 参考槽 → 镜头行的「+」开的是参考选择器。APIMart 的模型在没连钥匙的隔离资料里不在清单上，镜头会没有可用模式，「+」只剩引用菜单、
-// 也挂不上参考（协调 2026-11-17 第一跑就红在这里）。不生成、不调 CLI、不连供应商。
-const shot = { index: 1, shotId: 'shot-1', shotKind: 'video', durationSec: 5, anchorIds: [], prompt: '雨夜巷口，镜头缓推', modelKey: 'dreamina-seedance-2.0', modelVendor: 'dreamina', modeId: 'multimodal' }
+// 镜头用带有 image_ref 参考槽的 Seedance「全能参考」模式（挂载在零付费本地回环供应商上，
+// 隔离资料里开箱可用；2026-11-06 起即梦 CLI 新装默认未启用）。不生成、不连外网。
+const VIDEO_MODEL = 'doubao-seedance-2.0'
+const settingsDir = path.join(tempRoot, 'settings')
+const fixture = !oldProject ? await createAgentRuntimeFixture({ rootDir: repoRoot, settingsDir }) : null
+if (fixture) {
+  const catalogPath = path.join(settingsDir, 'model-catalog.json')
+  const catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf8'))
+  const template = catalog.models[0]
+  catalog.models.push({
+    vendorKey: FIXTURE_VENDOR,
+    enabled: true,
+    createdAt: template.createdAt,
+    updatedAt: template.updatedAt,
+    modelKey: VIDEO_MODEL,
+    labelZh: 'Seedance 2.0',
+    kind: 'video',
+    published: true,
+    meta: { archetypeId: 'seedance-2-apimart' },
+  })
+  for (const taskKind of ['text_to_video', 'image_to_video']) {
+    catalog.mappings.push({
+      id: `${VIDEO_MODEL}-${taskKind}`,
+      vendorKey: FIXTURE_VENDOR,
+      modelKey: VIDEO_MODEL,
+      taskKind,
+      name: `Fixture ${taskKind}`,
+      enabled: true,
+      create: { method: 'POST', path: '/v1/videos/generations', headers: {}, body: {} },
+      createdAt: template.createdAt,
+      updatedAt: template.updatedAt,
+    })
+  }
+  fs.writeFileSync(catalogPath, `${JSON.stringify(catalog, null, 2)}\n`)
+}
+const shot = { index: 1, shotId: 'shot-1', shotKind: 'video', durationSec: 5, anchorIds: [], prompt: '雨夜巷口，镜头缓推', modelKey: VIDEO_MODEL, modelVendor: FIXTURE_VENDOR, modeId: 'omni' }
 const plan = { title: PROJECT_NAME, anchors: [], shots: [shot] }
 const project = oldProject || {
   id: projectId, name: PROJECT_NAME, version: 2, createdAt: 1, updatedAt: 1, savedAt: 1, revision: 1, lastKnownRootPath: projectRoot,
@@ -98,7 +131,7 @@ const project = oldProject || {
     workbenchDocuments: [{ id: 'doc-1', version: 1, title: PROJECT_NAME, updatedAt: 10, contentJson: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '雨夜巷口' }] }] } }],
     activeDocumentId: 'doc-1',
     timeline: null,
-    generationCanvas: { nodes: [sourceNode, ...(usage === 'node' ? [{ ...sourceNode, id: 'reference-node', kind: 'video', title: 'Reference consumer', result: undefined, history: [], position: { x: 120, y: 700 }, meta: { modelKey: 'dreamina-seedance-2.0', modelVendor: 'dreamina', archetype: { id: 'dreamina-seedance-2', modeId: 'multimodal' } } }] : [])], edges: [], selectedNodeIds: [], groups: [] },
+    generationCanvas: { nodes: [sourceNode, ...(usage === 'node' ? [{ ...sourceNode, id: 'reference-node', kind: 'video', title: 'Reference consumer', result: undefined, history: [], position: { x: 120, y: 700 }, meta: { modelKey: VIDEO_MODEL, modelVendor: FIXTURE_VENDOR, archetype: { id: 'seedance-2-apimart', modeId: 'omni' } } }] : [])], edges: [], selectedNodeIds: [], groups: [] },
     storyboardDesignsByDocumentId: { 'doc-1': [{ id: 'sb-liveness', documentId: 'doc-1', title: PROJECT_NAME, plan, committed: false, status: 'draft', sourceDocumentUpdatedAt: 10, createdAt: 11, updatedAt: 12 }] },
   },
 }
@@ -115,7 +148,7 @@ const shotPng = (label) => screenshotSettled(win, { path: path.join(outDir, `${l
 
 async function startApp(executablePath) {
   launched = await launchNomiApp({
-    name: NAME, tempRoot, projectsDir, ...(executablePath ? { executablePath } : {}), settleMs: 0, viewportSize: { width: 1280, height: 800 },
+    name: NAME, tempRoot, settingsDir, projectsDir, ...(executablePath ? { executablePath } : {}), settleMs: 0, viewportSize: { width: 1280, height: 800 },
     initialLocalStorage: { 'nomi:locale:v1': locale, 'nomi-color-scheme': 'light', 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen', __nomiE2E: '1' },
     mainRequire: [path.join(repoRoot, 'scripts/walkthrough-network-guard.cjs')],
     env: { NOMI_TEST_NETWORK_GUARD: '1', NOMI_WALK_ALLOW_ORIGINS: '', NOMI_WALK_NET_LOG: path.join(outDir, 'network.jsonl') },
@@ -311,6 +344,7 @@ try {
     }
     expect(await decodes(urlOf(2)), 'Attached image decodes').toBe(true)
     await shotPng('01-after-attach')
+    if (usage === 'node') await win.locator('.react-flow__pane').click({ position: { x: 40, y: 40 } })
   }
 
   await collapseAgentPanel(win)
@@ -428,5 +462,6 @@ try {
 } finally {
   fs.writeFileSync(path.join(outDir, 'observations.json'), JSON.stringify(observations, null, 2))
   for (const session of launches.reverse()) await session.close().catch(() => {})
+  await fixture?.close().catch(() => {})
   detachDisposableVolume()
 }

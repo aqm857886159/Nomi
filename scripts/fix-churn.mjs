@@ -332,12 +332,12 @@ export function findHotspots(root, paths, opts = {}) {
 }
 
 export const directionMessage = (hits) => [
-  '【方向检查 · RW】这一刀碰的地方已经被反复修，先别再补：',
+  '【方向检查 · RW】这一刀碰的地方已经被反复修，别沿原方向打小补丁（用户看得到的坏结果照样修进产品根因，禁改测试绕过）：',
   ...hits.flatMap((h) => h.reasons.map((r) => `  · ${h.path}：${r}`)),
   ...(hits.some((h) => h.unit?.kind === 'self-written')
     ? ['自写通用能力连修第 2 次：复盘 §5 / §6 第一个选项是「接入现成方案」（写清哪个库或标准、给出处）；只要成熟方案存在，推荐项默认是接入，除非有领域约束。复盘文档里要写出该登记条目的 id。']
     : []),
-  '动作：停止派 / 打修补，先做「类根因复盘」（模板 docs/engineering/direction-check-template.md，产出一页文档），结论是换或删的协调会话定、事后报用户，沿原方向再补一刀的交用户拍板；复盘前先写特征测试钉住现状。',
+  '动作：先做「类根因复盘」（模板 docs/engineering/direction-check-template.md）。用户看得到的坏结果（主按钮被换成别的动作、能力被收掉、走查只改点击才绿）同一次修进产品，不停下只改测试；只有沿原方向再加特例才交用户拍板。复盘前先写特征测试钉住现状。',
   `提交 fix 时在信息里加一行 \`${TRAILER_KEY}: <复盘文档路径>\`（git commit-msg 会校验）。`,
 ].join('\n')
 

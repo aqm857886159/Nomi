@@ -8,7 +8,8 @@ import type { ModelArchetype } from "./types";
 // 视频参考走 video_urls 裸数组（官方 image_with_roles 的 role 只有 reference_image / first_frame，所以合并只收
 // image_ref：combineSlotsInto.kinds；2026-07-31 角色表补上 reference_video 后画布路曾把参考视频也并进
 // image_with_roles，2026-11-07 改回）；图+视频合计 ≤5（上游校验，
-// 槽系统只能各限 5）；带参考视频时时长上限 10s（上游校验）。reference_voice（按图配音色）本期不接。
+// 图+视频合计 ≤5（上游校验，槽系统只能各限 5）；带参考视频时时长上限 10s（上游校验）。
+// R5.1 官方能力缺口（待补齐）：reference_voice（按图配音色）当前未接。
 // 三模式经 per-mode modelEnum 发不同 model（wan2.7 / wan2.7-r2v），catalog 单行、body 读 request.params.model。
 // i2v 的 size 由参考帧决定（官方忽略该字段）→ i2v 不声明 size（诚实 UI，替代旧「声明了但 drop」）。
 

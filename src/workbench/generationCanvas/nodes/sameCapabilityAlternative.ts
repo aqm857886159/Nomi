@@ -1,7 +1,7 @@
 import { retiredModelFor } from '../../../../electron/shared/modelRetirement'
 import type { ModelOption } from '../../../config/models'
 import { findModelOptionByIdentifier } from '../adapters/modelOptionsAdapter'
-import { findUpscaleModelOption } from '../quickActions/deriveFromNode'
+import { isDedicatedUpscaleModelOption } from '../quickActions/deriveFromNode'
 
 /**
  * 同能力里此刻可用的另一个模型（纯函数；`useSameCapabilityAlternative` 用它）。
@@ -13,10 +13,10 @@ export function pickSameCapabilityAlternative(
   current: { modelKey?: string | null; vendorKey?: string | null },
 ): ModelOption | null {
   const currentOption = current.modelKey ? findModelOptionByIdentifier(options, current.modelKey, current.vendorKey ?? undefined) : null
-  const wantsUpscale = Boolean(currentOption && findUpscaleModelOption([currentOption]))
+  const wantsUpscale = Boolean(currentOption && isDedicatedUpscaleModelOption(currentOption))
   return options.find((candidate) => candidate !== currentOption
     && !(candidate.modelKey === current.modelKey && candidate.vendor === current.vendorKey)
-    && Boolean(findUpscaleModelOption([candidate])) === wantsUpscale) ?? null
+    && isDedicatedUpscaleModelOption(candidate) === wantsUpscale) ?? null
 }
 
 /**

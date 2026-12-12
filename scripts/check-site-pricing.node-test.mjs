@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { findPriceMentions, pageText } from './check-site-pricing.mjs'
+import { findPriceMentions, pageText, priceBlockProblems } from './check-site-pricing.mjs'
+import { PRICE_CHECKED, renderPriceCalculator, renderPriceTable } from './marketing/prices.mjs'
 
 const rules = (text) => findPriceMentions(text).map((mention) => mention.rule)
 
@@ -62,4 +63,65 @@ test('titles and meta descriptions are scanned too, scripts and JSON-LD are not'
   assert.ok(found.includes('$9'), JSON.stringify(found))
   assert.ok(found.includes('99 元'), JSON.stringify(found))
   assert.ok(!found.includes('$5'), 'code and JSON-LD are not page text')
+})
+
+// D-1207-site-style-a：价格只有一个家（prices.mjs 的 renderPriceTable）。块内合格的金额放行，块外照旧拦。
+const page = (main) => `<html><head><title>Nomi</title></head><body><main>${main}</main></body></html>`
+
+test('the one price table renders clean in both locales and its amounts are not page-text offenders', () => {
+  for (const locale of ['zh-CN', 'en']) {
+    const html = page(`<p>官方价与 APIMart 价对照</p>${renderPriceTable(locale)}`)
+    assert.deepEqual(priceBlockProblems(html), [], locale)
+    assert.deepEqual(findPriceMentions(pageText(html)), [], locale)
+  }
+})
+
+test('red: the same amounts written outside the price table are still prices', () => {
+  const html = page(`${renderPriceTable('zh-CN')}<p>可灵 3.0 只要 $0.0672 / 秒</p>`)
+  assert.deepEqual(priceBlockProblems(html), [])
+  assert.ok(findPriceMentions(pageText(html)).some((mention) => mention.match.includes('$0')), 'prose price outside the block stays red')
+})
+
+test('red: a price table with a stale date, no note or an amount not in PRICE_ROWS', () => {
+  const table = renderPriceTable('en')
+  const stale = table.replace(`data-checked="${PRICE_CHECKED}"`, 'data-checked="2026-01-01"')
+  assert.ok(priceBlockProblems(page(stale)).some((problem) => problem.includes('2026-01-01')))
+  const noNote = table.replace(/amounts are estimates\./, '')
+  assert.ok(priceBlockProblems(page(noNote)).some((problem) => problem.includes('说明')))
+  const madeUp = table.replace('$0.0672', '$9.99')
+  assert.ok(priceBlockProblems(page(madeUp)).some((problem) => problem.includes('$9.99')))
+})
+
+test('red: a hand-written block that only borrows the data attribute but changes the structure is not stripped', () => {
+  const fake = `<div data-price-table data-checked="${PRICE_CHECKED}"><p>Kling $0.0672 / sec</p></div>`
+  assert.ok(findPriceMentions(pageText(page(fake))).length >= 1)
+})
+
+test('green: the price calculator block renders clean in both locales and its amounts are not page-text offenders', () => {
+  for (const locale of ['zh-CN', 'en']) {
+    const html = page(renderPriceCalculator(locale))
+    assert.deepEqual(priceBlockProblems(html), [], locale)
+    assert.deepEqual(findPriceMentions(pageText(html)), [], locale)
+  }
+})
+
+test('red: a price calculator block with stale date, missing disclaimer, or fabricated $9.99 fails', () => {
+  const calc = renderPriceCalculator('zh-CN')
+  const stale = calc.replace(`data-checked="${PRICE_CHECKED}"`, 'data-checked="2026-01-01"')
+  assert.ok(priceBlockProblems(page(stale)).some((problem) => problem.includes('2026-01-01')))
+  const noDisclaimer = calc.replace(`按 APIMart 公开价（${PRICE_CHECKED}）预估，实际扣费以服务商后台为准。`, '')
+  assert.ok(priceBlockProblems(page(noDisclaimer)).some((problem) => problem.includes('声明')))
+  const fabricated = calc.replace('$0.0672', '$9.99')
+  assert.ok(priceBlockProblems(page(fabricated)).some((problem) => problem.includes('$9.99')))
+})
+
+test('red: a hand-written section borrowing data-price-calculator without calculator structure is not stripped', () => {
+  const fake = `<section data-price-calculator data-checked="${PRICE_CHECKED}"><p>Estimate $9.99</p></section>`
+  assert.ok(findPriceMentions(pageText(page(fake))).length >= 1)
+})
+
+test('red: amounts outside the price calculator block still fail', () => {
+  const html = page(`${renderPriceCalculator('zh-CN')}<p>默认 60 秒片只要 $10.79</p>`)
+  assert.deepEqual(priceBlockProblems(html), [])
+  assert.ok(findPriceMentions(pageText(html)).some((mention) => mention.match.includes('$1')))
 })

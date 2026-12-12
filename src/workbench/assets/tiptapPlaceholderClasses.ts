@@ -20,9 +20,10 @@
  * `::after` 用同一份 `data-placeholder` 文字、同样的排版，`visibility: hidden` 只负责**占高度**；
  * 可见的那份仍是官方的浮动 `::before`，插入符也就仍在第 0 列。
  *
- * `margin-bottom: -1lh` 减掉的是 ProseMirror 给空段落留的那条 `trailing break` 行盒
- * （插入符落脚的地方）——不减，每个空提示词框都会白多出一行。`1lh` = 正好一个行盒，
- * 跟着 `line-height` 走，不是又一个要人工对齐的数字。
+ * `margin-top: -1lh` 把撑高盒上提一个行盒，盖住 ProseMirror 给空段落留的那条 `trailing break` 行盒
+ * （插入符落脚的地方）——不用 `margin-bottom: -1lh`：后者会把 `<p>` 底边往上拉，但 `::after` 自己仍向下多伸出 `1lh`，
+ * 一旦占位折成两行（如英文），就会撑出 `scrollHeight - clientHeight ≈ 17px` 假溢出。`margin-top: -1lh` 跟着 `line-height` 走，
+ * 既扣掉空行盒又不往下探出 `<p>` 之外。
  *
  * 当前由提示词框（`PromptEditor`）单点消费；创作编辑器（`WorkbenchEditor`）空态已收归居中穿透引导卡
  * `[data-board="u3.creation.empty-starter"]`，不再叠加左上角 `data-placeholder` 伪元素。
@@ -44,6 +45,6 @@ export const TIPTAP_PLACEHOLDER_CLASSES = [
   '[&_.is-editor-empty]:after:invisible',
   '[&_.is-editor-empty]:after:pointer-events-none',
   '[&_.is-editor-empty]:after:select-none',
-  // 减掉插入符那条行盒，否则空框永远比它的占位文字高一行。
-  '[&_.is-editor-empty]:after:[margin-bottom:-1lh]',
+  // 上提一个行盒盖住 trailing break，既不白多出一行，也不往下撑出 scrollHeight。
+  '[&_.is-editor-empty]:after:[margin-top:-1lh]',
 ].join(' ')

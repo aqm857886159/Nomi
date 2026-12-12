@@ -1,3 +1,4 @@
+import { classifyExportFailure } from '../../../electron/shared/observability/exportFailure'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TimelineState } from '../timeline/timelineTypes'
 
@@ -353,13 +354,13 @@ describe('exportTimelineToMp4', () => {
   })
 
   it('classifies export failures into closed failureReason enums and never leaks paths', async () => {
-    const { classifyExportFailureReason, exportTimelineToMp4, isExportCancelledError } = await import('./exportApi')
+    const { exportTimelineToMp4, isExportCancelledError } = await import('./exportApi')
 
-    expect(classifyExportFailureReason(new Error('ENOENT: no such file /Users/me/shot.mp4'))).toBe('missing_media')
-    expect(classifyExportFailureReason(Object.assign(new Error('read failed'), { code: 'asset_unreadable' }))).toBe('missing_media')
-    expect(classifyExportFailureReason(new Error('ENOSPC: no space left on device'))).toBe('disk_or_permission')
-    expect(classifyExportFailureReason(new Error('ffmpeg filtergraph exited with code 1'))).toBe('ffmpeg_error')
-    expect(classifyExportFailureReason(new Error('unexpected internal state'))).toBe('other')
+    expect(classifyExportFailure(new Error('ENOENT: no such file /Users/me/shot.mp4'))).toEqual({ class: 'user', code: 'export.media' })
+    expect(classifyExportFailure(Object.assign(new Error('read failed'), { code: 'asset_unreadable' }))).toEqual({ class: 'user', code: 'export.media' })
+    expect(classifyExportFailure(new Error('ENOSPC: no space left on device'))).toEqual({ class: 'user', code: 'export.filesystem' })
+    expect(classifyExportFailure(new Error('ffmpeg filtergraph exited with code 1'))).toEqual({ class: 'ours', code: 'export.encoding' })
+    expect(classifyExportFailure(new Error('unexpected internal state'))).toEqual({ class: 'unknown', code: 'export.unknown' })
     expect(isExportCancelledError(Object.assign(new Error('aborted'), { name: 'AbortError' }))).toBe(true)
 
     const tracked: unknown[] = []
@@ -384,7 +385,7 @@ describe('exportTimelineToMp4', () => {
     expect(tracked).toHaveLength(1)
     expect(tracked[0]).toMatchObject({
       eventName: 'export.completed',
-      props: { format: 'mp4', result: 'failure', failureReason: 'ffmpeg_error' },
+      props: { format: 'mp4', result: 'failure', class: 'ours', code: 'export.encoding' },
     })
     expect(JSON.stringify(tracked)).not.toContain('/Users/me/secret.mp4')
 
@@ -412,7 +413,7 @@ describe('exportTimelineToMp4', () => {
     expect(startJobTracked).toEqual([
       expect.objectContaining({
         eventName: 'export.completed',
-        props: expect.objectContaining({ format: 'mp4', result: 'failure', failureReason: 'disk_or_permission' }),
+        props: expect.objectContaining({ format: 'mp4', result: 'failure', class: 'user', code: 'export.filesystem' }),
       }),
     ])
   })

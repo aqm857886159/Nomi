@@ -87,8 +87,14 @@ try {
 
   let tableId = ''
   await task('01-build-table-from-video-toolbar', async () => {
-    await clickOrFail(win.locator('article[data-node-id="src-video"], [data-node-id="src-video"] article').first(), 'select the source video', { position: { x: 40, y: 20 } })
-    await clickOrFail(win.locator('button[data-toolbar-action-menu="break-down"]').first(), 'open break-down menu')
+    const videoNode = win.locator('article[data-node-id="src-video"], [data-node-id="src-video"] article').first()
+    await clickOrFail(videoNode, 'select the source video', { position: { x: 40, y: 20 } })
+    await expect(win.locator('article[data-node-id="src-video"]').first()).toHaveAttribute('data-selected', 'true')
+    const breakDownBtn = win.locator('button[data-toolbar-action-menu="break-down"]').first()
+    await breakDownBtn.waitFor({ state: 'visible', timeout: stationTimeout() })
+    await waitForVisualQuiescence(win)
+    await clickOrFail(breakDownBtn, 'open break-down menu')
+    await expect(breakDownBtn).toHaveAttribute('aria-expanded', 'true')
     await clickOrFail(win.locator('[data-menu-item="shot-table"]').first(), 'pick shot table')
     tableId = await win.waitForFunction(() => {
       const state = window.__nomiCanvasStore?.getState()

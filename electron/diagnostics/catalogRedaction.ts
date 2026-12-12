@@ -11,44 +11,18 @@
 //   ② **按字段名/值形态**再深扫一遍——目录格式会演进，新长出来的密钥字段不该等到
 //      泄漏之后才被发现。
 //
-// 与 `electron/events/redact.ts` 的分工：那份是**事件负载**的深度脱敏（拿已知密钥值精确匹配，
-// 服务评测落盘）；这份处理的是**目录文件**的已知结构。两者的输入形状和判据都不同，不是同一件事。
 const REDACTED = "<redacted>";
 
-/**
- * 密钥字段名判据用**词根包含**而不是整名匹配：目录格式会长出 `someNewToken` /
- * `vendorApiKey` 这类拼法，整名白名单式的正则会正好放过它们——而那就是"等泄漏了才补规则"。
- */
-const SECRET_NAME_STEMS = [
-  "apikey", "accesskey", "secretkey", "authorization", "token", "secret",
-  "password", "passphrase", "credential", "cookie", "proxyurl",
-];
-const SECRET_VALUE_SHAPE = /^(?:sk|pk|rk|ghp|gho)[-_][A-Za-z0-9._-]{8,}$|^Bearer\s|^[A-Za-z0-9+/]{40,}={0,2}$/;
-
-function isSecretFieldName(key: string): boolean {
-  const normalized = key.replace(/[^a-z0-9]/gi, "").toLowerCase();
-  return SECRET_NAME_STEMS.some((stem) => normalized.includes(stem));
-}
-
-/** 剥掉 URL 里内嵌的 `user:pass@`——base URL 本身要留（排查必需），凭据不能留。 */
-export function stripUrlCredentials(value: string): string {
-  return value.replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^/\s@]+@/gi, "$1");
-}
-
-function redactValue(value: string): string {
-  if (!value) return value;
-  if (SECRET_VALUE_SHAPE.test(value)) return REDACTED;
-  return stripUrlCredentials(value);
-}
+import { isSecretFieldName, redactKernel } from '../shared/redaction/redactKernel';
 
 /** 深扫兜底：字段名像密钥的整段抹掉，值形态像密钥的整段抹掉，URL 里的内嵌凭据剥掉。 */
 function sweep(node: unknown): unknown {
-  if (typeof node === "string") return redactValue(node);
+  if (typeof node === "string") return redactKernel(node, { urls: 'local' });
   if (Array.isArray(node)) return node.map(sweep);
   if (node && typeof node === "object") {
     const out: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
-      out[key] = isSecretFieldName(key) ? REDACTED : sweep(value);
+      out[key] = key !== "key" && isSecretFieldName(key) ? REDACTED : sweep(value);
     }
     return out;
   }

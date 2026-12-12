@@ -16,8 +16,10 @@ import { directorPreviewSpendBlock, directorPreviewSpendBlockMessageKey } from '
 import { isProjectExecutionContextCurrent, withProjectAction } from '../../project/projectCanvasReadSurface'
 import { canvasOpenRuns, canvasResendDecide, releaseCanvasShotRun, withdrawCanvasShots } from '../../api/taskApi'
 import type { CanvasResendDecision } from '../../../../electron/shared/canvas/canvasResendDecide'
+import { semanticCanvasNodeSnapshotFromGraph } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import { confirmGenerationResend, confirmGenerationSpend, generationNodeLedger, spendCostKind, describeGenerationCost, generationCostContextForNode, withGenerationEtaStats, type SpendInitiator } from '../spend/spendConfirm'
 import { generationNodeExecutor, type GenerationNodeExecutor } from './generationNodeExecutor'
+import { trackActiveCanvasRun } from './nodeSubmitInFlight'
 import { classifyGenerationError, isOpenGenerationRefusal } from '../../observability/classifyError'
 import { LocalTaskCancelledError, clearTaskCancel, isTaskCancelRequested, isLocalTaskCancelledError } from './localTaskControl'
 import { useNodeLivePreviewStore } from '../store/nodeLivePreviewStore'
@@ -176,6 +178,7 @@ export async function runGenerationNode(
   // 这次自己的结局（准入前只占显示、准入后按号收账）都经它投：runOwnOutcomes.ts。
   const own = createRunOwnOutcomes(target, id, run, options.ledger === 'run')
   const { reportProgress, deliverOwn: deliverOwnOutcome } = own
+  const releaseActiveRun = trackActiveCanvasRun(run.id)
   try {
     await own.start()
     const executor = options.executor ?? generationNodeExecutor
@@ -201,11 +204,18 @@ export async function runGenerationNode(
     const executionNode = sample && options.sampleFinal
       ? sampleFinalExecutionNode(node, sample, options.sampleFinal)
       : node.kind === 'text' ? { ...node, contentJson: initialNode.contentJson } : node
+    const scopeSnapshot = semanticCanvasNodeSnapshotFromGraph(state, id) ?? undefined
     const results = await executor(executionNode, {
       nodes: sample ? [executionNode] : state.nodes,
       edges: sample ? [] : state.edges,
       projectTarget: target,
-      ...(options.ledger === 'run' ? { canvasRun: { runRecordId: run.id, ...(options.initiator === 'user' && options.resendDecisionId ? { resendDecisionId: options.resendDecisionId } : {}) } } : {}),
+      ...(options.ledger === 'run' ? {
+        canvasRun: {
+          runRecordId: run.id,
+          ...(options.initiator === 'user' && options.resendDecisionId ? { resendDecisionId: options.resendDecisionId } : {}),
+          ...(scopeSnapshot ? { scopeSnapshot } : {}),
+        },
+      } : {}),
       ...(promptSuffix ? { promptSuffix } : {}),
       ...(sample && options.sampleFinal ? { sampleFinal: options.sampleFinal } : {}),
       // 主进程账本按本次运行号认领提交。
@@ -283,7 +293,7 @@ export async function runGenerationNode(
       useGenerationQueueStore.getState().markSettled(batchId, id, 'cancelled', { countsTowardBrake: false })
       if (options.initiator === 'user') {
         const open = await canvasOpenRuns({ projectId: target.projectId, nodeId: id })
-        whenRunTargetLoaded(target, () => { synchronizeCanvasOpenRuns(open) })
+        whenRunTargetLoaded(target, () => { synchronizeCanvasOpenRuns(target.projectId, open) })
       }
       throw error
     }
@@ -298,6 +308,7 @@ export async function runGenerationNode(
     useGenerationQueueStore.getState().markSettled(batchId, id, 'error', { error: rawMessage, countsTowardBrake: countsTowardGenerationBrake(kind) })
     throw error
   } finally {
+    releaseActiveRun()
     // A rejected disk write/read must not strand the original queue entry as running.
     const entry = useGenerationQueueStore.getState().entries.find(item => item.batchId === batchId && item.nodeId === id)
     if (entry?.state === 'running' || entry?.state === 'queued') {
@@ -467,7 +478,7 @@ async function confirmAndRunSingleNode(nodeId: string, opts: SingleNodeRunOption
   let resendDecisionId: string | undefined
   const askToResend = async (decision: Extract<CanvasResendDecision, { action: 'ask' }>): Promise<GenerationRunOutcome | null> => {
     if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
-    synchronizeCanvasOpenRuns(decision.open)
+    synchronizeCanvasOpenRuns(projectId, decision.open)
     const current = useGenerationCanvasStore.getState().nodes.find(value => value.id === nodeId) ?? node
     const final = opts.sampleFinal
     let secondSampleFinal: Parameters<typeof confirmGenerationResend>[0]['secondSampleFinal']

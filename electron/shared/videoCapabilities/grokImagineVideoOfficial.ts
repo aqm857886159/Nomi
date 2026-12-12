@@ -5,7 +5,7 @@ import type { ModelArchetype } from "./types";
 // model `grok-imagine-video-1.5`，与 `grok-imagine-1.5-video-ext`（grok-imagine-1.5-video 档案）是不同的 model id，两者都可选。
 // 官方通道：duration 1–15 整数(默认 8)，resolution 480p(默认)|720p|1080p，比例 7 档；image_urls 全部必须是公网 HTTPS URL。
 // 官方参考图张数没给上限，按普查记录的「单图」声明；图生模式不发比例（官方只说比例是「generation 字段」，没说跟随图片，保守不发）。
-// 不声明：video（视频编辑，官方只支持基础款 grok-imagine-video，不支持 1.5）/ nsfw_check。
+// video 编辑：官方只支持基础款 grok-imagine-video，1.5 不支持，标文档不支持。nsfw_check 当前未暴露，不是完成标准（R5.1）。
 
 const opt = (values: string[]): ModelParameterControl["options"] => values.map((value) => ({ value, label: value }));
 

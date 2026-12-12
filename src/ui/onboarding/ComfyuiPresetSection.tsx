@@ -13,7 +13,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconMovie, IconCheck, IconX, IconCopy, IconExternalLink, IconRefresh, IconAlertTriangle } from '@tabler/icons-react'
-import { cn } from '../../utils/cn'
+import { DesignButton, ICON_TIERS } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { notify } from '../notificationPolicy'
 import { resolvePrecheckGateAction } from './precheckGate'
@@ -184,16 +184,15 @@ export function ComfyuiPresetSection({ vendorKey, modelLabels, onImported, onVer
                     </div>
                   )
                 })}
-                <div className="flex items-center gap-2 pt-0.5">
-                  <button
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <DesignButton
                     type="button"
+                    size="xs"
+                    variant="filled"
                     disabled={gate === 'disabled'}
                     // arm = 首次点击（缺件/未连接）→ 只把风险摊开，不启用；再点一次才真启用。
                     onClick={() => { if (gate === 'arm') setArmedKey(preset.key); else enable(preset) }}
                     title={gate === 'arm' || gate === 'confirm' ? riskNote : undefined}
-                    // shrink-0 + nowrap：面板只有 ~340px 宽，不钉住会被旁边的说明挤成方块/折成两行（走查截图实见）。
-                    className={cn('inline-flex shrink-0 items-center gap-1.5 h-8 px-3 whitespace-nowrap rounded-nomi-sm bg-nomi-ink text-nomi-paper text-caption font-medium',
-                      'hover:bg-nomi-accent disabled:opacity-45')}
                   >
                     {alreadyEnabled
                       ? t('onboardingProviders.comfyPreset.enabledButton')
@@ -202,24 +201,27 @@ export function ComfyuiPresetSection({ vendorKey, modelLabels, onImported, onVer
                         : gate === 'confirm'
                           ? t('onboardingProviders.comfyPreset.enableConfirm')
                           : t('onboardingProviders.comfyPreset.enableButton')}
-                  </button>
-                  <button
+                  </DesignButton>
+                  <DesignButton
                     type="button"
+                    size="xs"
+                    variant="default"
                     onClick={() => check(preset)}
+                    loading={checking}
                     disabled={checking}
-                    className="inline-flex shrink-0 items-center gap-1 h-8 px-2.5 whitespace-nowrap text-caption text-nomi-ink-60 rounded-nomi-sm border border-nomi-line hover:border-nomi-ink-30 hover:text-nomi-accent disabled:opacity-50"
+                    leftSection={<IconRefresh size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />}
                   >
-                    <IconRefresh size={13} stroke={1.7} className={checking ? 'animate-spin' : undefined} />{t('onboardingProviders.comfyPreset.recheck')}
-                  </button>
+                    {t('onboardingProviders.comfyPreset.recheck')}
+                  </DesignButton>
                   {gate === 'confirm' ? null : (
-                    <span className="min-w-0 text-micro text-nomi-ink-30">{t('onboardingProviders.comfyPreset.gateNote')}</span>
+                    <span className="min-w-0 text-micro text-nomi-ink-60">{t('onboardingProviders.comfyPreset.gateNote')}</span>
                   )}
                 </div>
                 {/* 风险话术放按钮**下方**：放上方会把主按钮往下顶出可视区，用户点完第一下得去找第二下（走查实见）。 */}
                 {gate === 'confirm' ? (
-                  <div className="flex items-start gap-2 rounded-nomi-sm bg-[var(--workbench-danger-soft)] px-2.5 py-2">
-                    <IconAlertTriangle size={14} className="shrink-0 mt-0.5 text-workbench-danger" />
-                    <span className="text-caption text-nomi-ink leading-relaxed">{riskNote}</span>
+                  <div className="flex items-start gap-2 rounded-nomi-sm bg-workbench-danger-soft px-2.5 py-2">
+                    <IconAlertTriangle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="shrink-0 mt-0.5 text-workbench-danger-ink" />
+                    <span className="text-caption text-nomi-ink leading-4">{riskNote}</span>
                   </div>
                 ) : null}
               </div>

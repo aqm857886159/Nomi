@@ -17,7 +17,7 @@ import { expect, clickOrFail, proveProbe, expectAbsent, applyColorSchemeForShot,
 import { stationTimeout } from './_station-budget.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { newProjectEntry, closeRailDrawer, switchWorkspace, setAppLanguage, canvasAddBar, canvasAddMoreMenu } from './_shell.mjs'
-import { COMPOSER_SKILL, SKILL_POPOVER } from './agent-runtime-walk-support.mjs'
+import { COMPOSER_SKILL, SKILL_POPOVER, clearComposerText } from './agent-runtime-walk-support.mjs'
 
 const zh = (key) => uiText('zh-CN', key)
 const en = (key) => uiText('en', key)
@@ -142,15 +142,13 @@ try {
   await expect(skillPopover().locator('[data-v4-skill-empty="true"]')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(skillPopover()).toBeHidden()
-  await page.keyboard.press('Meta+A')
-  await page.keyboard.press('Backspace')
+  await clearComposerText(composerInput())
 
   // 验证与 `@` 引用互不打架
   await page.keyboard.type('@')
   await expect(skillPopover()).toHaveCount(0)
   await page.keyboard.press('Escape')
-  await page.keyboard.press('Meta+A')
-  await page.keyboard.press('Backspace')
+  await clearComposerText(composerInput())
 
   // 点击底栏「Skill」钮切到「提示词」分类，验证效果归提示词并挂上提示词芯片（IconBulb）
   await skillBtn.click()
@@ -183,8 +181,7 @@ try {
   await expect(skillPopover()).toBeVisible()
   await shot('slash-zh-dark')
   await page.keyboard.press('Escape')
-  await page.keyboard.press('Meta+A')
-  await page.keyboard.press('Backspace')
+  await clearComposerText(composerInput())
 
   // ── 4. 英文模式（en · light & dark）：`/` 弹层分类、搜索占位、底部文案无中文串味
   await applyColorSchemeForShot(page, 'light')
@@ -205,8 +202,7 @@ try {
   await applyColorSchemeForShot(page, 'dark')
   await shot('slash-en-dark')
   await page.keyboard.press('Escape')
-  await page.keyboard.press('Meta+A')
-  await page.keyboard.press('Backspace')
+  await clearComposerText(composerInput())
 
   // ── 5. 切回 zh-CN light 核验节点「提示词预设」弹层（4 项分类对齐提示词库）与空节点推荐芯片
   await applyColorSchemeForShot(page, 'light')

@@ -274,7 +274,7 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     if (view.retry || (view.running && !primaryPending && (!last || last.kind === 'user'))) {
       items.push({ kind: 'thinking', label: view.retry ?? t('agentPanelV4.thinkingLabel'), meta: '' })
     }
-    const next = collapseV4Flow(items, t)
+    const next = collapseV4Flow(items, t, undefined, view.running)
     const shared = shareFlowItems(previousFlowRef.current, next)
     previousFlowRef.current = shared
     return shared

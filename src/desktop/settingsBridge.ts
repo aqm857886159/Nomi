@@ -1,3 +1,5 @@
+import type { LegacyTelemetryConsent, TelemetryChoice, TelemetrySettingsView } from '../../electron/shared/contracts/telemetry'
+
 export type DesktopProjectLocation = {
   path: string
   source: 'environment' | 'custom' | 'default'
@@ -54,8 +56,10 @@ export type DesktopSettingsBridge = {
     set: (payload: unknown) => Promise<import('../../electron/shared/contracts/canvasMenuPreference').CanvasMenuPreferenceSettings>
   }
   telemetry?: {
-    get: () => Promise<import('../../electron/shared/contracts/telemetry').TelemetrySettingsView>
-    set: (payload: unknown) => Promise<import('../../electron/shared/contracts/telemetry').TelemetrySettingsView>
+    get: () => Promise<TelemetrySettingsView>
+    set: (payload: TelemetryChoice) => Promise<TelemetrySettingsView>
+    migrate: (legacy: LegacyTelemetryConsent) => Promise<TelemetrySettingsView>
+    markDisclosed: () => Promise<TelemetrySettingsView>
     summary: () => Promise<import('../../electron/shared/contracts/telemetry').TelemetrySummary>
     deleteAll: () => Promise<{ deletedCount: number }>
   }

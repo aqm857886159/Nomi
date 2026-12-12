@@ -1,16 +1,15 @@
-import { uiText } from './full-walk/invariants.mjs'
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
-// R13 走查 —— 接模型「失焦自动拉取」+ ByteString 人话（2026-06-27）。
-// 对着忠实 mock new-api（零额度）驱动真实弹窗：填地址+Key 失焦 → 自动拉取 → 列表出现 → 保存可点；
-// 再粘带全角字符的 key 测连接 → 显示人话而非原始 ByteString。
+// R13 走查 —— 新版保存连接 -> 拉取/手填选模型 -> 入库可用 + ByteString 人话。
+// 对着忠实 mock new-api（零额度）驱动真实弹窗，验证 save-first 向导、模型选择、手填 ID、非法字符与入库可用性。
 // 用法: pnpm run build && node tests/ux/onboarding-auto-fetch.walk.mjs
 // 产出: tests/ux/shots/onboarding-auto-fetch/*.png —— 人眼判断。
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
-import { screenshotSettled } from './_assert.mjs'
+import { expect, expectVisible, screenshotSettled } from './_assert.mjs'
+import { stationTimeout } from './_station-budget.mjs'
 import { openCustomApiWizard, openModelSettings } from './_shell.mjs'
 
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/onboarding-auto-fetch')
@@ -53,50 +52,90 @@ try {
   await snap(win, 'panel-open')
   await openCustomApiWizard(win, { label: '开接入向导' })
   check('找到「自定义 API / 中转站」入口', true)
-  await win.waitForTimeout(700)
   const wizard = win.locator('[data-model-settings-page="add"]')
+  await expectVisible(wizard, '向导页打开')
   const title = wizard.getByRole('heading', { name: uiText('zh-CN', 'modelSetup.customApiTitle'), exact: true })
   check('中转站接入页打开', await title.isVisible())
-  // 当前入口已预选中转站，不再显示预设选择按钮。
-  // 验证：动手前是「重新拉取」（P1 删旧：不再有「拉取可用模型」）。
-  check('按钮已是「重新拉取」', await win.locator('text=重新拉取').first().waitFor({ state: 'visible' }).then(() => true, () => false))
-  check('旧「拉取可用模型」已删', (await win.locator('text=拉取可用模型').count()) === 0)
   await snap(win, 'wizard-newapi-empty')
 
-  // 填地址 + Key，失焦触发自动拉取。
-  await win.locator('input[placeholder="https://api.openai.com/v1"]').first().fill(MOCK_BASE)
-  await win.locator('input[placeholder="sk-..."]').first().fill('sk-mock')
-  // 失焦：点弹窗标题（不点任何按钮），模拟用户填完移走焦点。
-  await title.click()
-  // 等自动拉取出结果（最多 ~8s）。
-  let populated = false
-  for (let i = 0; i < 16; i++) {
-    await win.waitForTimeout(500)
-    if ((await win.locator('text=已添加').count()) > 0 || (await win.locator('text=/拉到 \\d+ 个/').count()) > 0) { populated = true; break }
-  }
-  check('失焦自动拉取已出模型（没点任何按钮）', populated)
-  await snap(win, 'auto-fetch-success')
+  const nameInput = wizard.getByPlaceholder(uiText('zh-CN', 'modelSetup.vendorNamePlaceholder'), { exact: true })
+  const baseInput = wizard.getByPlaceholder(uiText('zh-CN', 'modelSetup.openAiUrlPlaceholder'), { exact: true })
+  const keyInput = wizard.getByPlaceholder(uiText('zh-CN', 'modelSetup.apiKeyPlaceholder'), { exact: true })
+  const saveConnBtn = wizard.getByRole('button', { name: uiText('zh-CN', 'modelSetup.saveConnection'), exact: true })
 
-  // 全部加入（2026-06-27 拍板，反转「只导认得的」）：mock 的 7 个 id 即使 Nomi 不认得也全加入 → 不再有折叠。
-  check('不再有「Nomi 暂不认识的」折叠（全加入）', (await win.locator('text=/Nomi 暂不认识的模型/').count()) === 0)
-  check('拉到的 id 直接成行（gpt-4o 已在列表）', await win.locator('text=gpt-4o').first().waitFor({ state: 'visible' }).then(() => true, () => false))
-  // 拉到即全加入 → 保存直接可点（无需任何手点）。
-  const saveBtn = win.locator('button', { hasText: /^保存$|仍要保存|确认保存/ }).last()
-  const saveDisabled = await saveBtn.isDisabled().catch(() => true)
-  check('自动拉取后保存直接可点（零手点，置灰解除）', !saveDisabled)
-
-  // ByteString：粘带全角字符的 key → 测试连接 → 人话而非原始报错。
-  const keyInput = win.locator('input[placeholder="sk-..."]').first()
-  await keyInput.fill('')
+  // ByteString：粘带全角字符的 key → 保存连接 → 显示人话而非原始 ByteString。
+  await nameInput.fill('NewAPI Mock')
+  await baseInput.fill(MOCK_BASE)
   await keyInput.fill('衣sk-badkey')
-  await win.locator('button', { hasText: '测试连接' }).first().click({ timeout: 3000 })
-  await win.waitForTimeout(2500)
-  const bodyText = await win.locator('body').innerText()
-  const hasRawByteString = /Cannot convert argument to a ByteString/i.test(bodyText)
-  const hasHumanMsg = /密钥含非法字符|重新粘贴密钥/.test(bodyText)
-  check('不再露原始 ByteString 报错', !hasRawByteString)
-  check('显示人话「密钥含非法字符」', hasHumanMsg)
+  await saveConnBtn.click()
+  const alertBox = wizard.locator('[role="alert"]')
+  await alertBox.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
+  const alertText = await alertBox.innerText()
+  const hasRawByteString = /Cannot convert argument to a ByteString/i.test(alertText)
+  const hasGenericIpcFailure = /Connection configuration failed/.test(alertText)
+  const hasHumanMsg =
+    /(?:API\s*(?:Key|密钥)\s*)?含非法字符/.test(alertText) &&
+    /请重新粘贴/.test(alertText) &&
+    /「衣」|码点\s*34915/.test(alertText) &&
+    !hasGenericIpcFailure
+  check('不再露原始 ByteString 或笼统 IPC 报错', !hasRawByteString && !hasGenericIpcFailure, alertText.slice(0, 120))
+  check('直接展示非法字符位置与码点人话', hasHumanMsg, alertText.slice(0, 120))
   await snap(win, 'bytestring-human-message')
+
+  // 填合法 Key，验证失焦不提前入库、点击「保存连接」后进入「拉取/手填」两出口。
+  await keyInput.fill('sk-mock')
+  await title.click()
+  check('失焦不会绕过保存直接进选模型列表', (await wizard.locator('[data-model-connection-saved]').count()) === 0)
+  await saveConnBtn.click()
+  await wizard.locator('[data-model-connection-saved]').waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
+  const manualExitBtn = wizard.getByRole('button', { name: uiText('zh-CN', 'modelSetup.manualEnter'), exact: true })
+  const fetchBtn = wizard.getByRole('button', { name: uiText('zh-CN', 'modelSetup.fetchModels'), exact: true })
+  check('保存连接后出现手填与拉取模型两个出口', (await manualExitBtn.isVisible()) && (await fetchBtn.isVisible()))
+  await snap(win, 'connection-saved')
+
+  // 点击「获取模型列表」进入 ModelPickerScreen 并验证远程拉取 + 手填 ID。
+  await fetchBtn.click()
+  const gpt4oBtn = wizard.getByRole('button', { name: 'gpt-4o', exact: true })
+  await gpt4oBtn.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
+  check('拉取到远端模型列表（gpt-4o 可见）', await gpt4oBtn.isVisible())
+  check('明确展示拉取数量', await wizard.getByText(uiTextWith('zh-CN', 'onboardingProviders.modelControls.fetchedCount', { count: 7 }), { exact: false }).isVisible())
+  await snap(win, 'picker-fetched')
+
+  const manualPlaceholder = uiText('zh-CN', 'onboardingProviders.modelControls.manualPlaceholder')
+  const manualInput = wizard.getByPlaceholder(manualPlaceholder, { exact: true })
+  await manualInput.fill('custom-manual-chat')
+  await wizard.getByRole('button', { name: uiText('zh-CN', 'onboardingProviders.modelControls.add'), exact: true }).click()
+  const manualRowBtn = wizard.getByRole('button', { name: 'custom-manual-chat', exact: true })
+  await manualRowBtn.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 1 }) })
+  check('支持手填模型 ID 并自动勾选', await manualRowBtn.isVisible())
+
+  await gpt4oBtn.click()
+  const confirmBtn = wizard.getByRole('button', { name: uiTextWith('zh-CN', 'onboardingProviders.modelControls.addModels', { count: 2 }), exact: true })
+  const confirmDisabled = await confirmBtn.isDisabled().catch(() => true)
+  check('勾选拉取与手填模型后确认按钮可用', !confirmDisabled)
+  await snap(win, 'picker-selected')
+  await confirmBtn.click()
+
+  // 点击确认后进入格式任务页，完成后落到连接详情页并验证入库模型立即可用。
+  const verifyPage = win.locator('[data-model-settings-page="verification"]')
+  await verifyPage.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
+  const doneBtn = verifyPage.getByRole('button', { name: uiText('zh-CN', 'modelSetup.done'), exact: true })
+  await doneBtn.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 4 }) })
+  await doneBtn.click()
+  const connectionPage = win.locator('[data-model-settings-page="connection"]')
+  await connectionPage.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
+  const vendorKey = await connectionPage.getAttribute('data-model-settings-vendor')
+  const usableCheck = await win.evaluate(async (vKey) => {
+    const models = await window.nomiDesktop.modelCatalog.listModels({ vendorKey: vKey })
+    const byKey = new Map(models.map((m) => [m.modelKey, m]))
+    return {
+      hasGpt4o: Boolean(byKey.get('gpt-4o')?.enabled && byKey.get('gpt-4o')?.availability?.usable === true),
+      hasManual: Boolean(byKey.get('custom-manual-chat')?.enabled && byKey.get('custom-manual-chat')?.availability?.usable === true),
+    }
+  }, vendorKey)
+  check('保存后远端与手填模型均已在目录中可用', usableCheck.hasGpt4o && usableCheck.hasManual, JSON.stringify(usableCheck))
+  check('连接详情页就绪徽标可见', await connectionPage.locator('[data-model-status="ready"]').first().isVisible())
+  await snap(win, 'connection-usable')
 } catch (err) {
   check('走查异常', false, String(err?.message || err))
 } finally {

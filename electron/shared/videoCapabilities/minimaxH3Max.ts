@@ -10,7 +10,7 @@ const DURATION: ModelParameterControl = { key: "duration", label: "时长(秒)",
 // 多模态参考生（ref 方式：image_urls ≤9 / video_urls ≤3 / audio_urls ≤3，音频必须配图或视频；与首尾帧互斥）只在 APIMart 这条通道上有：
 // fal 的 mapping 按方式 id 对应（t2v / i2v），没有 ref 的 mapping 就会在 fal 那一行隐藏这个方式，不会出现发不出去的方式。
 // 比例：ref 方式可选，默认 adaptive（跟随素材），也可指定六个比例；adaptive 经 omitAuto 不发。中间帧官方明说不支持；
-// 水印不声明（1080P 必须不发，替创作者定：不加）；webhook 是管道。能力表：docs/models/capabilities/minimax-h3-max-apimart.md。
+// 水印官方约束仅支持 480P / 768P（1080P 发水印会报错），当前暂未按分辨率联动露出水印控件（待按 optionConstraints/constraints 收窄补齐）；webhook 是管道。能力表：docs/models/capabilities/minimax-h3-max-apimart.md。
 const APIMART_RESOLUTION: ModelParameterControl = { key: "resolution", label: "清晰度", type: "select", options: options(["480P", "768P", "1080P"]), defaultValue: "768P" };
 const APIMART_ASPECT_REF: ModelParameterControl = { key: "aspect_ratio", label: "比例", type: "select", options: options(["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]), defaultValue: "adaptive" };
 const APIMART_ASPECT: ModelParameterControl = { key: "aspect_ratio", label: "比例", type: "select", options: options(["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"]), defaultValue: "16:9" };

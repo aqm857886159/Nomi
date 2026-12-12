@@ -37,11 +37,16 @@ export function startNodeVideoHoverPreview(video: HTMLVideoElement): void {
   }
 }
 
-/** Mark an explicit media interaction so pointer-leave does not stop it. */
-export function markNodeVideoUserPlayback(video: HTMLVideoElement): void {
+/** Record that the user has interacted with this video element without starting active playback. */
+export function markNodeVideoUserTouched(video: HTMLVideoElement): void {
   pendingHoverPreviewPlay.delete(video)
   hoverPreviewStarted.delete(video)
   userTouchedVideos.add(video)
+}
+
+/** Mark an explicit media interaction so pointer-leave does not stop it. */
+export function markNodeVideoUserPlayback(video: HTMLVideoElement): void {
+  markNodeVideoUserTouched(video)
   const previousMuted = mutedBeforeHover.get(video)
   if (previousMuted !== undefined) {
     video.muted = previousMuted

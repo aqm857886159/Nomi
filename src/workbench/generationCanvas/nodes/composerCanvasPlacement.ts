@@ -70,10 +70,11 @@ export function composerFocusFootprint(kind: string): { gap: number; height: num
 }
 
 /**
- * 文本加工框 / 其余底栏「刚新建那一刻」的真实高度上限，屏幕像素（走查 `new-node-composer-in-view` 真量：图片、视频底栏 214，
- * 文本加工框 172；这里各多留不超过 24，两头由走查断言，数悄悄漂了就红）。
+ * 文本加工框 / 其余底栏「刚新建那一刻」的真实高度上限，屏幕像素（走查 `new-node-composer-in-view` 真量：图片底栏 216、
+ * 视频底栏 236、文本加工框 172；这里各多留不超过 24，两头由走查断言，数悄悄漂了就红）。
  */
 const COMPOSER_INITIAL_HEIGHT = 220
+const VIDEO_COMPOSER_INITIAL_HEIGHT = 240
 const TEXT_COMPOSER_INITIAL_HEIGHT = 176
 
 /**
@@ -83,7 +84,19 @@ const TEXT_COMPOSER_INITIAL_HEIGHT = 176
  */
 export function composerInitialFootprint(kind: string): { gap: number; height: number } | null {
   if (!nodeHasGenerationComposer(kind)) return null
-  return kind === 'text'
-    ? { gap: TEXT_COMPOSER_GAP, height: TEXT_COMPOSER_INITIAL_HEIGHT }
-    : { gap: NODE_COMPOSER_GAP, height: COMPOSER_INITIAL_HEIGHT }
+  if (kind === 'text') return { gap: TEXT_COMPOSER_GAP, height: TEXT_COMPOSER_INITIAL_HEIGHT }
+  return {
+    gap: NODE_COMPOSER_GAP,
+    height: kind === 'video' ? VIDEO_COMPOSER_INITIAL_HEIGHT : COMPOSER_INITIAL_HEIGHT,
+  }
+}
+
+/**
+ * 居中生成框在画布坐标里向节点左右两侧各伸出的宽度（屏幕宽 560 反向缩放后减去节点宽的一半）。
+ * 文本加工框与节点同宽、无外伸；无生成框返回 0。用于可见区落点留边，避免贴左缘时生成框被左侧栏盖住。
+ */
+export function composerHorizontalOverhang(kind: string, nodeWidth: number, zoom: number): number {
+  if (!nodeHasGenerationComposer(kind) || kind === 'text') return 0
+  const safeZoom = Number.isFinite(zoom) && zoom > 0 ? zoom : 1
+  return Math.max(0, Math.ceil((NODE_COMPOSER_WIDTH / safeZoom - nodeWidth) / 2))
 }

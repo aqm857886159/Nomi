@@ -169,8 +169,8 @@ try {
     const queue = window.__nomiQueueStore
     queue.setState({ entries: [], batches: {} })
     const order = [ids.lao, ids.shop, ids.deer, ids.v1, ids.v2]
-    const batchId = queue.getState().enqueueBatch([order], pid)
     for (const id of order) {
+      const batchId = queue.getState().enqueueBatch([[id]], pid)
       queue.getState().markRunning(batchId, id)
       queue.getState().markSettled(batchId, id, id === ids.lao || id === ids.deer ? 'error' : 'success')
     }
@@ -193,8 +193,8 @@ try {
     await expectVisible(deerAction, '「小鹿」行上的重新拉取按钮')
     await screenshotSettled(panel, { path: path.join(outDir, `task-center-${label}-${locale}.png`) })
     evidence.observations[locale] = await observe(panel)
-    // 顶栏数字（D2-A）：没了结的都算——2 等你处理 + 1 进行中。
-    evidence.observations[locale].badge = (await win.locator('[data-task-center-trigger="true"]').innerText()).replace(/\s+/g, ' ').trim()
+    // 顶栏数字（D2-A / D2-B）：没了结的都算——2 等你处理 + 1 进行中，2026-11-28 起数字住在 data-task-center-pending 属性上（环内不印字）。
+    evidence.observations[locale].badge = await win.locator('[data-task-center-trigger="true"]').getAttribute('data-task-center-pending')
     if (label === 'after') {
       await assertMockupContract(win, taskCenterIntentContract)
       // 悬停说明（D1-A）：「重新拉取」与付费的「重试」长得一样，悬停必须说清只查不花钱。
@@ -232,7 +232,7 @@ try {
     if (locale === 'zh') expect(seen.details, '[zh] 阶段名应是中文').not.toMatch(/\b(?:Generate|QA|Assemble|Export)\b/)
     // ② 等待超时（可重新拉取）的两行不在「已完成」组；卡上的状态词 = 它所在分组的名字。
     expect(seen.sections[0]?.group, `[${locale}] 「等你处理」排最上面（D1-A）`).toBe('attention')
-    expect(seen.badge, `[${locale}] 顶栏数字 = 2 等你处理 + 1 进行中（D2-A）`).toMatch(/3$/)
+    expect(seen.badge, `[${locale}] 顶栏数字 = 2 等你处理 + 1 进行中（D2-A）`).toBe('3')
     const dictionaryLocale = locale === 'zh' ? 'zh-CN' : 'en'
     expect(seen.recoverHint, `[${locale}] 悬停说明来自词典`).toBe(uiText(dictionaryLocale, 'taskCenter.row.recoverHint'))
     const recoverable = seen.rows.filter((row) => /小鹿|老陈/.test(row.text))

@@ -194,6 +194,12 @@ test('证据行判据：链接 / 路径 / 截图 / 运行号 / PR 号算；「�
   assert.equal(evidenceLineVerdict('- ui-mockup：跑过了').ok, false)
   assert.equal(evidenceLineVerdict('- ui-mockup：未验证：').ok, false)
   assert.equal(evidenceLineVerdict('- x：未验证：无').ok, false, '一个字的理由不算')
+  for (const fake of ['- x：未验证：暂无', '- x：未验证：待补', '- x：未验证：罕见边角', '- x：未验证：TBD', '- x：未验证：--']) {
+    assert.equal(evidenceLineVerdict(fake).ok, false, `空话/占位/边角借口不能放行：${fake}`)
+  }
+  const fakeToolGap = checkRoutingEvidence('## 验收证据\n- ui-mockup：未验证：工具未建\n- ui-click-census：未验证：工具未建\n- ui-capability-unavailable：docs/x.md\n- ui-ai-walk：未验证：工具未建\n- ui-screens：tests/ux/a.png\n- ui-task-scorecard：docs/x.md', ['ui'], table)
+  assert.equal(fakeToolGap.ok, false, '工具已存在的 ui-mockup 谎报「工具未建」必须红')
+  assert.match(fakeToolGap.lines.join('\n'), /工具已存在/)
 })
 
 test('验收证据：必交证据取并集；缺条目红；条目没证据红；未验证:工具未建 接受并列出缺口', () => {

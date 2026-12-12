@@ -6,7 +6,8 @@
  */
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconAlertCircle, IconAlertTriangle, IconCircleCheck, IconCircleDashed, IconLoader2 } from '@tabler/icons-react'
+import { IconAlertCircle, IconAlertTriangle, IconCircleCheck, IconCircleDashed } from '@tabler/icons-react'
+import { ICON_TIERS, NomiLoadingMark } from '../../design'
 
 import { cn } from '../../utils/cn'
 import type {
@@ -38,22 +39,22 @@ export type AssistedIntegrationProgressProps = {
 function StepIcon({ state, outcome }: { state: AssistedProgressRowState; outcome: AssistedProgressOutcome }): JSX.Element {
   const halted = outcome === 'failed' || outcome === 'cancelled'
   if (state === 'done') {
-    return <IconCircleCheck size={16} stroke={1.7} className="mt-0.5 shrink-0 text-workbench-success-ink" aria-hidden="true" />
+    return <IconCircleCheck size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="mt-0.5 shrink-0 text-workbench-success-ink" aria-hidden="true" />
   }
   if (state === 'active') {
     if (halted) {
       return (
         <IconAlertCircle
-          size={16}
-          stroke={1.7}
-          className={cn('mt-0.5 shrink-0', outcome === 'failed' ? 'text-workbench-danger' : 'text-nomi-ink-40')}
+          size={ICON_TIERS.tool.size}
+          stroke={ICON_TIERS.tool.stroke}
+          className={cn('mt-0.5 shrink-0', outcome === 'failed' ? 'text-workbench-danger-ink' : 'text-nomi-ink-60')}
           aria-hidden="true"
         />
       )
     }
-    return <IconLoader2 size={16} stroke={1.7} className="mt-0.5 shrink-0 animate-spin text-nomi-accent" aria-hidden="true" />
+    return <NomiLoadingMark size={16} className="mt-0.5 shrink-0 text-nomi-accent" />
   }
-  return <IconCircleDashed size={16} stroke={1.7} className="mt-0.5 shrink-0 text-nomi-ink-30" aria-hidden="true" />
+  return <IconCircleDashed size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="mt-0.5 shrink-0 text-nomi-ink-30" aria-hidden="true" />
 }
 
 export function AssistedIntegrationProgress({

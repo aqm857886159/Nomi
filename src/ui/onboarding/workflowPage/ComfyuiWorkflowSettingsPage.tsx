@@ -56,6 +56,8 @@ type ComfyuiWorkflowSettingsPageProps = {
   onClose: () => void
   /** 保存/删除后冒泡，让底下的模型面重查。 */
   onChanged: () => void
+  /** Navigate to the trusted verification handoff after save prepares a session. */
+  onVerificationRequested?: () => void
 }
 
 export function ComfyuiWorkflowSettingsPage({
@@ -63,6 +65,7 @@ export function ComfyuiWorkflowSettingsPage({
   initialModelKey,
   onClose,
   onChanged,
+  onVerificationRequested,
 }: ComfyuiWorkflowSettingsPageProps): JSX.Element {
   useModalInputLayer(true)
   const { t } = useTranslation()
@@ -251,8 +254,14 @@ export function ComfyuiWorkflowSettingsPage({
         ...(uiWorkflowText ? { uiWorkflow: uiWorkflowText } : {}),
       })
       setDirty(false)
-      setVerificationPending(true)
       setError('')
+      onChanged()
+      if (onVerificationRequested) {
+        onClose()
+        onVerificationRequested()
+      } else {
+        setVerificationPending(true)
+      }
       return true
     } catch (value) {
       setError(t('comfyuiWorkflowPage.errors.saveFailed', {
@@ -262,7 +271,7 @@ export function ComfyuiWorkflowSettingsPage({
     } finally {
       setBusy(false)
     }
-  }, [selectedModelKey, binding, verificationPending, dirty, name, labelOf, vendorKey, graphText, reconcile?.enumOptions, uiWorkflowText, setError, t])
+  }, [selectedModelKey, binding, verificationPending, dirty, name, labelOf, vendorKey, graphText, reconcile?.enumOptions, uiWorkflowText, setError, onChanged, onClose, onVerificationRequested, t])
 
   const remove = React.useCallback(async () => {
     if (!selectedModelKey) return
@@ -276,13 +285,13 @@ export function ComfyuiWorkflowSettingsPage({
     if (!ok) return
     setError('')
     try {
-      getDesktopBridge()?.modelCatalog?.deleteModels([{ vendorKey, modelKey: selectedModelKey }])
+      getDesktopBridge()?.modelCatalog?.deleteModels([{ vendorKey: catalog.vendorOf(selectedModelKey), modelKey: selectedModelKey }])
       setSelectedModelKey(null)
       bumpAll()
     } catch (e) {
       setError(t('comfyuiWorkflowPage.errors.deleteFailed', { error: e instanceof Error ? e.message : String(e) }))
     }
-  }, [selectedModelKey, vendorKey, labelOf, bumpAll, setError, t])
+  }, [selectedModelKey, catalog, labelOf, bumpAll, setError, t])
 
   const removeBackend = React.useCallback(async (backend: BackendRow) => {
     const ok = await confirmDialog({

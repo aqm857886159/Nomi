@@ -2,12 +2,16 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { findPriceMentions, pageText, priceBlockProblems } from '../../scripts/check-site-pricing.mjs'
 import { tagAttributes } from '../../scripts/marketing/html-scan.mjs'
-import { shared } from '../../scripts/marketing/content.mjs'
+import { contentByLocale, shared } from '../../scripts/marketing/content.mjs'
+import { PRICE_NOTES } from '../../scripts/marketing/prices.mjs'
+import { serifSubset } from '../../scripts/marketing/shell.mjs'
 
 // 官网首页 + 快速上手 + README 的静态合同。
-// 2026-09-27 用户拍板 0.22 改版（docs/plan/2026-09-27-promo-0.22-site-readme.md）：主张换成「商业级体验，模型按原价」，
-// 功能段播放宣传片对应的秒数，README 的微信二维码从头图之前挪到「社区」一节。
+// 2026-12-07 换成 A 稿「片场暗房」（D-1207-site-style-a，设计卡 docs/plan/2026-12-07-site-style-a.md）：
+// 首屏主句「不收订阅费的商业级 AI 视频画布」→ 宣传片位 → 01 价格（官方价 → APIMart 价对照表）→ 02 是你的 → 03 好用 → 下载 → 社区。
+// 旧口号（模型按原价 / Models at their real price / no markup / 0 抽成）删掉，不许回来。
 // 下载直链、macOS 安全放行、无 JS 兜底、语言偏好、SEO、二维码与 README 同图这些功能/安全断言沿用旧版，不许放松。
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -64,6 +68,7 @@ const electronMajor = Number(/^\D*(\d+)/.exec(packageJson.devDependencies?.elect
 expect(electronMajor <= ELECTRON_CHECKED_THROUGH, `Electron ${electronMajor} is past the checked range: re-check its breaking changes for a dropped macOS, then update MAC_FLOOR_BY_ELECTRON and ELECTRON_CHECKED_THROUGH`)
 const macFloor = MAC_FLOOR_BY_ELECTRON.find(([major]) => electronMajor >= major)?.[1]
 expect(macFloor, `Electron ${electronMajor} predates MAC_FLOOR_BY_ELECTRON`)
+// README 仍链 0.22 的片子文件（README 归另一条线管），这个文件留着；官网首页改用宣传片位（片子到了才出播放键）。
 const film = '/assets/video/nomi-0.22-film.mp4'
 const files = [
   `marketing${film}`,
@@ -87,21 +92,31 @@ const files = [
 
 expect(/<html lang="zh-CN">/.test(zh), 'Chinese lang is static')
 expect(/<html lang="en">/.test(en), 'English lang is static')
-expect(zh.includes('商业级体验，') && zh.includes('模型按原价。'), 'Chinese claim exists')
-expect(en.includes('Pro-grade AI video.') && en.includes('Models at their real price.'), 'English claim exists')
-expect(!zh.includes('把 AI 视频的成本') && !en.includes('Bring the cost of AI video'), 'old cost claim is removed')
+expect(/<h1>不收订阅费的<br \/>商业级 AI 视频画布<\/h1>/.test(zh), 'Chinese headline is the approved one')
+expect(/<h1>Pro-grade AI video canvas\.<br \/>No subscription\.<\/h1>/.test(en), 'English headline is the approved one')
+const retiredSlogans = ['模型按原价', '按原价', '供应商原价', 'Models at their real price', 'at their real price', 'no markup', 'No markup', '0 抽成', '把 AI 视频的成本', 'Bring the cost of AI video', "provider’s price"]
+for (const slogan of retiredSlogans) expect(!zh.includes(slogan) && !en.includes(slogan), `retired slogan stays gone: ${slogan}`)
 
-for (const html of [zh, en]) {
+for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
+  // 字体：衬线标题字一条（text= 子集）+ 正文字一条，都不挡首屏，不开脚本的人由 <noscript> 拿到同一个地址。
   const fontStyles = (markup) => tagAttributes(markup, 'link').filter((link) =>
     link.rel === 'stylesheet' && link.href.startsWith('https://fonts.googleapis.com/css2?'))
-  const noScript = html.match(/<noscript>(<link [^>]+>)<\/noscript>/)?.[1] ?? ''
-  const [fallback] = fontStyles(noScript)
-  const styles = fontStyles(html.replace(noScript, ''))
-  expect(styles.length === 1 && styles[0].media === 'print' && styles[0].onload?.includes("this.media='all'"), 'screen rendering can proceed while the font stylesheet loads')
-  expect(fallback?.href === styles[0].href && !fallback.media, 'no-JS visitors receive the same font stylesheet')
-  for (const section of ['price', 'features', 'open', 'community']) {
+  const noScripts = [...html.matchAll(/<noscript>(<link [^>]+>)<\/noscript>/g)].map((match) => match[1])
+  const fallbacks = noScripts.flatMap(fontStyles)
+  const styles = fontStyles(noScripts.reduce((markup, noScript) => markup.replace(noScript, ''), html))
+  expect(styles.length === 2 && styles.every((style) => style.media === 'print' && style.onload?.includes("this.media='all'")), 'screen rendering can proceed while both font stylesheets load')
+  expect(fallbacks.map((style) => style.href).join() === styles.map((style) => style.href).join() && fallbacks.every((style) => !style.media), 'no-JS visitors receive the same font stylesheets')
+  const serif = styles.find((style) => style.href.includes('Noto+Serif+SC'))
+  const subset = new URL(serif?.href ?? 'https://x.invalid/').searchParams.get('text') ?? ''
+  expect([...serifSubset(html)].every((char) => subset.includes(char)), 'the serif subset covers every headline character on the page')
+
+  for (const section of ['film', 'price', 'open', 'features', 'download', 'community']) {
     expect(html.includes(`id="${section}"`), `${section} section exists in both locales`)
   }
+  expectBefore(html, 'id="film"', 'id="price"', 'film slot sits right under the hero')
+  expectBefore(html, 'id="price"', 'id="open"', '01 price comes before 02 yours')
+  expectBefore(html, 'id="open"', 'id="features"', '02 yours comes before 03 flow')
+  expectBefore(html, 'id="features"', 'id="download"', 'the download band follows 03 flow')
   expect((html.match(/<h1[ >]/g) || []).length === 1, 'exactly one H1 per locale')
   expect(!html.includes('role="tab"'), 'retired cost/workflow tabs are gone')
   expect(html.includes('class="hero-actions"'), 'hero actions remain present')
@@ -109,30 +124,40 @@ for (const html of [zh, en]) {
   expect(html.includes('https://github.com/aqm857886159/Nomi'), 'hero GitHub CTA uses the canonical repository')
   expect(html.includes('target="_blank" rel="noreferrer"'), 'external links open safely')
 
-  // 宣传片：首屏整片（点了才加载），功能段六段都指向同一个文件的不同秒数。
-  // 原生播放器：preload=none 点了才加载，controls 自带播放与声音，不用 JS 也能看。
-  expect(new RegExp(`<video class="film-video" data-film src="${film.replaceAll('.', '\\.')}" poster="[^"]+" controls preload="none"`).test(html), 'hero film is a native player that loads only on play')
-  expect(html.includes('data-film-play hidden'), 'the approved play pill ships hidden and only appears when the script can drive it')
-  expect(!html.includes('data-open-dialog="launch-film"'), 'retired launch-film dialog is not wired')
-  const segments = [...html.matchAll(/<video class="segment" data-segment data-start="(\d+)" data-end="(\d+)" src="([^"]+)" poster="([^"]+)" muted playsinline preload="none"/g)]
-  expect(segments.length === 6, 'six feature segments exist')
-  for (const [, start, end, src, poster] of segments) {
-    expect(Number(start) < Number(end) && Number(end) <= 90, `segment ${start}-${end} lies inside the 90-second film`)
-    expect(src === `${film}#t=${start},${end}`, `segment ${start}-${end} plays its own seconds of the one film`)
-    expect(poster.endsWith('.webp'), `segment ${start}-${end} serves a WebP still`)
-    expect(fs.existsSync(path.join(root, 'marketing', poster)), `segment poster ${poster} exists`)
-  }
+  // 宣传片位：海报（结尾画面）一直在，预加载的就是它；片子文件进了仓库才出对应的循环底片 / 播放键，没进就只放海报、不报错。
+  const posterSrc = `/assets/home-2026-12-07/poster-${locale === 'en' ? 'en' : 'zh'}.webp`
+  expect(html.includes(`<link rel="preload" as="image" href="${posterSrc}" fetchpriority="high" />`), 'the head preloads the film-slot poster')
+  expect(new RegExp(`<div class="film-frame" data-film-frame><img src="${posterSrc}" alt="[^"]+" width="1600" height="900" fetchpriority="high"`).test(html), 'the film slot shows the poster with its intrinsic size')
+  const localFilm = shared.promoFilm[locale]
+  const localLoop = shared.promoLoop[locale]
+  const filmOnDisk = Boolean(localFilm) && fs.existsSync(path.join(root, 'marketing', localFilm))
+  const loopOnDisk = Boolean(localLoop) && fs.existsSync(path.join(root, 'marketing', localLoop))
+  expect(html.includes('<a class="film-play" data-film-play') === filmOnDisk, `the play control appears exactly when ${localFilm ?? 'this locale’s film'} is in the repo`)
+  expect(html.includes('<video class="film-loop" data-film-loop') === loopOnDisk, `the muted loop appears exactly when ${localLoop ?? 'this locale’s loop'} is in the repo`)
+  expect(html.includes('"@type":"VideoObject"') === filmOnDisk && (!filmOnDisk || html.includes('"duration":"PT1M30S"')), 'VideoObject JSON-LD matches the 90s film presence')
+  expect(!html.includes('data-segment') && !html.includes('data-open-dialog="launch-film"'), 'retired feature segments and launch-film dialog are gone')
 
-  // 价格只做定性说法：两根条旁边必须说明是示意。
-  expect(/示意，不是具体报价|Illustrative, not a quote/.test(html), 'price bars are labelled as illustrative')
-  expect(!/[¥$]\s?\d/.test(html.replace(/<script[\s\S]*?<\/script>/g, '')), 'no hard price numbers on the page')
+  // 价格：只有 prices.mjs 那张对照表能写价（D-1207-site-style-a），表里带核对日期和「金额为预估」；块外一个报价都没有。
+  expect((html.match(/data-price-table/g) || []).length === 1, 'one price table on the homepage')
+  expect(html.includes(PRICE_NOTES[locale]), 'the price table carries the checked date and the estimate note')
+  expect(priceBlockProblems(html).length === 0, `price table is clean: ${priceBlockProblems(html).join('; ')}`)
+  expect(findPriceMentions(pageText(html)).length === 0, 'no price outside the price table')
+  expect(/<td class="price-official"><s>\$[\d.]+<\/s><\/td>/.test(html), 'the official price is struck through')
+
+  // 02 是你的：三种接法（内置 APIMart、中转站 / 自定义 API、ComfyUI），开源仓库地址直接写出来。
+  for (const way of contentByLocale[locale].yours.ways) expect(html.includes(`id="way-${way.id}"`), `${way.id} way card exists`)
+  expect(html.includes('github.com/aqm857886159/Nomi · AGPL-3.0'), 'the open-source repo box names the license')
+  // 截图只用当前真界面（out-ui2 裁出来的 WebP，见设计卡），每张都在仓库里、写明尺寸。
+  for (const [, src, width, height] of html.matchAll(/<img src="(\/assets\/home-2026-12-07\/[^"]+\.webp)" alt="[^"]*" width="(\d+)" height="(\d+)"/g)) {
+    expect(fs.existsSync(path.join(root, 'marketing', src)) && Number(width) > 0 && Number(height) > 0, `${src} exists with an intrinsic size`)
+  }
 
   expect(html.includes('<dialog id="author-dialog"'), 'maintainer contact dialog exists')
   expect(html.includes('<dialog id="download-dialog"'), 'ambiguous platforms get an in-page download chooser')
   expect((html.match(/data-mac-install-guide/g) || []).length === 2, 'dialog and no-JS fallback explain macOS first launch')
   expect(html.includes('xattr -dr com.apple.quarantine "/Applications/Nomi.app"'), 'macOS damaged-app recovery uses the scoped quarantine command')
   expect(!html.includes('spctl --master-disable'), 'macOS guidance never disables Gatekeeper globally')
-  expect((html.match(/data-download-nomi href="#download-options"/g) || []).length === 2, 'nav and hero download buttons use the in-page fallback')
+  expect((html.match(/data-download-nomi href="#download-options"/g) || []).length === 4, 'nav, hero, demo Open-in-Nomi and download-band buttons use the in-page fallback')
   expect((html.match(/data-direct-download href=/g) || []).length === 6, 'dialog and no-JS fallback both expose three direct installers')
   expect(!/<a[^>]+href="https:\/\/github\.com\/aqm857886159\/Nomi\/releases\/latest"/.test(html), 'no download button links to the Releases listing')
   for (const installer of ['Nomi-windows-setup.exe', 'Nomi-mac-arm64.dmg', 'Nomi-mac-intel.dmg']) {
@@ -145,7 +170,12 @@ for (const html of [zh, en]) {
   expect(!/日前有效|天内.*有效/.test(html), 'homepage text carries no expiry date (the date lives only in the QR image)')
   expect(!html.includes('data-open-dialog="group'), 'community QR does not require a dialog trigger')
   expect(html.includes('/assets/qingyang-wechat.jpg'), 'maintainer QR destination exists')
-  expect(html.includes('/assets/nomi-logo.svg'), 'official Nomi mark is used')
+  expect(html.includes('<link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />'), 'official Nomi mark stays the favicon')
+  // 03 好用：轻量零花费可交互画布演示（三个真实镜头节点、模型选择、预估花费胶囊、引导在 Nomi 中打开）+ 页脚教程链接。
+  expect(html.includes('data-demo-canvas') && (html.match(/<button class="demo-node/g) || []).length === 3, 'interactive canvas demo renders three shot nodes')
+  expect(html.includes('data-demo-model') && html.includes('data-demo-capsule') && html.includes('data-demo-generate') && html.includes('data-demo-open-nomi'), 'interactive canvas demo includes model selector, cost capsule, generate CTA and Open-in-Nomi guidance')
+  expect(html.includes(`href="${locale === 'en' ? '/en/docs' : '/docs'}"`), 'footer links to docs')
+  expect(!html.includes('AI 剪辑') && !html.includes('AI editing.'), 'community copy dropped the retired AI-editing narrative')
   expect(html.includes(`macOS ${macFloor}+`), `macOS minimum version matches what Electron ${electronMajor} requires`)
   expect(html.includes(`"softwareVersion":"${releaseVersion}"`), 'structured data matches the release version')
   expect(html.includes('navigator.languages') && html.includes('find(Boolean)'), 'browser locale priority logic is embedded')
@@ -153,13 +183,11 @@ for (const html of [zh, en]) {
   expect(html.includes('localStorage.setItem(localeKey'), 'explicit locale preference is persisted')
   expect(html.includes("params.get('download') === '1'"), 'one-shot website download intent is embedded')
   expect(html.includes("for (const key of ['download', 'source', 'platform', 'arch'])"), 'one-shot download parameters are cleared')
-  expect(html.includes("matchMedia('(prefers-reduced-motion: reduce)')"), 'feature segments respect reduced motion')
+  expect(html.includes("matchMedia('(prefers-reduced-motion: reduce)')") && html.includes('navigator.connection?.saveData'), 'the film loop respects reduced motion and save-data')
 }
 
-expect(zh.includes('即梦会员') && zh.includes('ComfyUI'), 'Chinese bring-your-own providers are explicit')
-expect(en.includes('Dreamina membership') && en.includes('local ComfyUI'), 'English bring-your-own providers are explicit')
-expect(zh.includes('Claude Code 或 Codex'), 'Chinese assisted model onboarding is explicit')
-expect(en.includes('Claude Code or Codex'), 'English assisted model onboarding is explicit')
+expect(zh.includes('中转站') && zh.includes('ComfyUI') && zh.includes('APIMart'), 'Chinese bring-your-own routes are explicit')
+expect(en.includes('relay') && en.includes('ComfyUI') && en.includes('APIMart'), 'English bring-your-own routes are explicit')
 expect(zh.includes('TZ857886159') && en.includes('TZ857886159'), 'direct WeChat fallback is textual')
 expect(zh.includes('href="/en/"') && en.includes('href="/"'), 'locale switch uses real locale URLs')
 expect(zh.includes('rel="canonical" href="https://nomiaqm.com/"'), 'Chinese canonical')
@@ -174,7 +202,7 @@ for (const html of [zhQuickstart, enQuickstart]) {
   expect(html.includes(`"softwareVersion":"${releaseVersion}"`), 'quickstart structured data matches the release version')
   expect(html.includes(`macOS ${macFloor}+`), `quickstart states the macOS minimum version Electron ${electronMajor} requires`)
   expect(!html.includes("if (location.pathname !== '/') return"), 'quickstart does not redirect by browser language')
-  expect(!html.includes('data-segment') && !html.includes('author-dialog') && !html.includes('.feature {'), 'quickstart carries no homepage-only markup, script, or styles')
+  expect(!html.includes('data-film-frame') && !html.includes('author-dialog') && !html.includes('.film-frame {') && !html.includes('.price-table {'), 'quickstart carries no homepage-only markup, script, or styles')
   expect(!/<a[^>]+href="https:\/\/github\.com\/aqm857886159\/Nomi\/releases\/latest"/.test(html), 'quickstart never links to the Releases listing for downloads')
 }
 
@@ -256,6 +284,13 @@ expect(readmeEn.includes('not Apple Developer ID signed or notarized'), 'English
 expect(readmeEn.includes('no Authenticode signature'), 'English README discloses Windows signing status')
 expect(readmeEn.includes('System Settings → Privacy & Security'), 'English README prefers the supported macOS opening flow')
 expect(readmeZh.includes('“系统设置”→“隐私与安全性”'), 'Chinese README prefers the supported macOS opening flow')
+expect(readmeEn.includes('docs/assets/nomi-overview-en.gif'), 'English README embeds the animated v0.25.0 overview GIF')
+expect(readmeZh.includes('docs/assets/nomi-overview-zh.gif'), 'Chinese README embeds the animated v0.25.0 overview GIF')
+expectBefore(readmeEn, 'docs/assets/nomi-overview-en.gif', '## Download', 'English README places the animated GIF above the Download section')
+expectBefore(readmeZh, 'docs/assets/nomi-overview-zh.gif', '## 下载', 'Chinese README places the animated GIF above the Download section')
+expect(readmeEn.includes('v0.25.0') && readmeEn.includes('2026-12-10') && readmeEn.includes('3D-BOX'), 'English README covers v0.25.0 highlights, 3D-BOX, and dated comparison')
+expect(readmeZh.includes('v0.25.0') && readmeZh.includes('2026-12-10') && readmeZh.includes('3D-BOX'), 'Chinese README covers v0.25.0 highlights, 3D-BOX, and dated comparison')
+expectBefore(readmeZh.slice(readmeZh.indexOf('## 下载')), 'atomgit.com/aqm857886159/Nomi', '## 快速上手', 'Chinese README Download section links the AtomGit mirror prominently')
 const readmeLocales = [
   { file: 'README.md', label: 'English README', downloadHeading: '## Download', communityHeading: '## Community', content: readmeEn },
   { file: 'README.zh-CN.md', label: 'Chinese README', downloadHeading: '## 下载', communityHeading: '## 社区', content: readmeZh },
@@ -283,13 +318,18 @@ for (const entry of readmeLocales) {
   const { file, label, downloadHeading, communityHeading, content } = entry
   expect(content.includes('xattr -dr com.apple.quarantine "/Applications/Nomi.app"'), `${label} damaged-app recovery uses the scoped quarantine command`)
   expect(!content.includes('spctl --master-disable'), `${label} never disables Gatekeeper globally`)
-  // README 链仓库里同一个片子文件：合并即可看，不依赖官网部署。
-  expect(content.includes('https://github.com/aqm857886159/Nomi/blob/main/marketing/assets/video/nomi-0.22-film.mp4'), `${label} links the 0.22 film hosted in this repository`)
+  const isZhReadme = file === 'README.zh-CN.md'
+  const expectedPlayerUrl = isZhReadme ? 'https://nomiaqm.com/?film=1#film' : 'https://nomiaqm.com/en/?film=1#film'
+  const expectedMp4Url = isZhReadme ? 'https://nomiaqm.com/assets/video/nomi-promo-zh.mp4' : 'https://nomiaqm.com/assets/video/nomi-promo-en.mp4'
+  expect(content.includes(expectedPlayerUrl), `${label} links the 90s film player at ${expectedPlayerUrl}`)
+  expect(content.includes(expectedMp4Url), `${label} links the 90s promo MP4 at ${expectedMp4Url}`)
+  expect(!content.includes('nomi-0.22-film') && !content.includes('promo-0.22'), `${label} drops retired 0.22 promo assets and links`)
+  for (const slogan of retiredSlogans) expect(!content.includes(slogan), `${label} avoids retired slogan: ${slogan}`)
   for (const installer of ['Nomi-windows-setup.exe', 'Nomi-mac-arm64.dmg', 'Nomi-mac-intel.dmg']) {
     expect(content.includes(`/releases/latest/download/${installer}`), `${label} keeps direct link for ${installer}`)
   }
   expect(content.includes('business_inquiry.yml'), `${label} keeps business inquiry link`)
-  for (const image of content.matchAll(/(?:src|srcset)="(marketing\/assets\/[^"]+)"|\]\((marketing\/assets\/[^)]+)\)/g)) {
+  for (const image of content.matchAll(/(?:src|srcset)="((?:marketing\/assets|docs\/assets|docs\/media)\/[^"]+)"|\]\(((?:marketing\/assets|docs\/assets|docs\/media)\/[^)]+)\)/g)) {
     const relative = image[1] ?? image[2]
     expect(fs.existsSync(path.join(root, relative)), `${label} image ${relative} exists`)
   }

@@ -113,7 +113,7 @@ function harness(overrides: Partial<ProviderAdapterServiceDependencies> = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-adapter-failure-path-"));
   dirs.push(dir);
   const filePath = path.join(dir, "provider-adapters.json");
-  const store = new ProviderAdapterStore(filePath);
+  const store = new ProviderAdapterStore(filePath, { lockSpinMs: 25 });
   const deps: ProviderAdapterServiceDependencies = {
     catalog: fakeCatalog(),
     schedule: () => {},

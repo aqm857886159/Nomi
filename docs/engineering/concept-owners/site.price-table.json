@@ -1,0 +1,23 @@
+{
+  "name": "官网上的价格",
+  "subject": "site.price-table",
+  "lifecycle": "delivery",
+  "authority_kind": "decision",
+  "trust_domain": "tooling",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": { "path": "scripts/marketing/prices.mjs", "symbol": "PRICE_ROWS" },
+  "write_api": [
+    { "path": "scripts/marketing/prices.mjs", "symbol": "PRICE_ROWS" },
+    { "path": "scripts/marketing/prices.mjs", "symbol": "renderPriceTable" }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "scripts/check-site-pricing.node-test.mjs",
+  "allowed_consumers": [
+    "scripts/marketing/template.mjs",
+    "scripts/check-site-pricing.mjs",
+    "tests/ux/marketing-home.static.mjs"
+  ],
+  "since": "2026-12-07",
+  "notes": "D-1206-site-sample-five 第 2 条、D-1207-site-style-a：官网只有首页「01 / 价格」那张官方价 → APIMart 价对照表能写价，行只收事实卡 §9 标「能写」的，带核对日期和「金额为预估」。check-site-pricing.mjs 放行这张表、核对表里金额都来自 PRICE_ROWS，表外任何报价照旧拦下。替换既有文字规则：官网「页面不写价格」（方案 §5.1）改为「价格只有一个家」。"
+}

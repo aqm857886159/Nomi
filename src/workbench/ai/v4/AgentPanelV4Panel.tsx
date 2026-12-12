@@ -39,8 +39,9 @@ import { IconArrowDown, IconDots } from '@tabler/icons-react'
 import type { V4QuestionReply } from './agentPanelV4Question'
 import { useV4Labels } from './agentPanelV4Labels'
 import type { ResidentSurface } from '../resident/residentShellDisplay'
-import type {
-  ContextUsage,
+import {
+  TaskFailureContext,
+  type ContextUsage,
   InterventionData,
   PermissionTier,
   QueueRowData,
@@ -61,7 +62,7 @@ export type V4FlowHandlers = Readonly<{
   onUndoTask?: (index: number) => void
   onErrorAction?: (index: number) => void
   /** 失败行上的「反馈」。宿主接了才画那颗钮（#789 的规矩：画出来的必须接得上）。 */
-  onFeedback?: (index: number, reason: string) => void
+  onFeedback?: (index: number, reason: string, problem: import('../../../../electron/shared/observability/errorTaxonomy').NomiProblemIdentity, turnId?: string) => void
 }>
 
 export type V4InterventionHandlers = Readonly<{
@@ -201,14 +202,21 @@ function V4FlowRowImpl({
     <V4FlowRow key={position} item={detail.item} index={detail.index} darkMode={darkMode} handlers={handlers} />
   ))}</V4Process>
   if (item.kind === 'task') {
+    const missingReason = item.task.status === 'failed' && !item.task.error && Boolean(item.productionRunId)
+    const task = missingReason ? { ...item.task, error: item.productionRunId } : item.task
     return (
-      <V4TaskCard
-        task={item.task}
-        labels={labels.task}
-        onAdopt={handlers?.onAdoptCandidate ? (tag, candidateIndex) => handlers.onAdoptCandidate?.(at, tag, candidateIndex) : undefined}
-        onUndo={() => handlers?.onUndoTask?.(at)}
-        onErrorAction={() => handlers?.onErrorAction?.(at)}
-      />
+      <TaskFailureContext.Provider value={{
+        missingReason,
+        onFeedback: handlers?.onFeedback ? (problem, summary) => handlers.onFeedback?.(at, summary, problem, item.turnId) : undefined,
+      }}>
+        <V4TaskCard
+          task={task}
+          labels={labels.task}
+          onAdopt={handlers?.onAdoptCandidate ? (tag, candidateIndex) => handlers.onAdoptCandidate?.(at, tag, candidateIndex) : undefined}
+          onUndo={handlers?.onUndoTask ? () => handlers.onUndoTask?.(at) : undefined}
+          onErrorAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at) : undefined}
+        />
+      </TaskFailureContext.Provider>
     )
   }
   if (item.recovered) {
@@ -217,10 +225,12 @@ function V4FlowRowImpl({
   return (
     <V4ErrorBar
       reason={item.reason}
+      raw={item.raw}
+      transient={item.transient}
+      localizedReason={item.fault ? item.reason : undefined}
       action={item.action}
-      onAction={() => handlers?.onErrorAction?.(at)}
-      feedbackLabel={labels.assistant.feedback}
-      onFeedback={handlers?.onFeedback ? () => handlers.onFeedback?.(at, item.reason) : undefined}
+      onAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at) : undefined}
+      onFeedback={handlers?.onFeedback ? (problem, summary) => handlers.onFeedback?.(at, summary, problem, item.turnId) : undefined}
     />
   )
 }
@@ -306,6 +316,22 @@ export function AgentPanelV4Panel({
   // 上一次渲染时「在不在跟着底」。收起那一刻库自己会因为高度归零重新挂上跟随，所以记的是这里，不是那一刻的库状态。
   const followingRef = React.useRef(true)
   followingRef.current = stuck.isAtBottom
+  const lastScrollTopRef = React.useRef(0)
+
+  const syncStickToBottomNow = React.useCallback(() => {
+    const node = scrollRef.current
+    if (!node || node.clientHeight === 0 || !followingRef.current) return
+    if (node.scrollTop < lastScrollTopRef.current - 1) return
+    const gap = stick.state.scrollDifference
+    if (gap > 1) {
+      if (typeof globalThis.getComputedStyle === 'function') {
+        stick.state.scrollTop = stick.state.calculatedTargetScrollTop
+      } else {
+        node.scrollTop = stick.state.calculatedTargetScrollTop
+      }
+      lastScrollTopRef.current = node.scrollTop
+    }
+  }, [scrollRef, stick.state])
   const paging = React.useRef<{ settled: boolean } | null>(null)
   const pageOwner = React.useRef<object>({})
   const pageAnchor = React.useRef<{ owner: object; request: object; height: number; top: number; first?: string; cursor?: string } | null>(null)
@@ -337,6 +363,9 @@ export function AgentPanelV4Panel({
       if (paging.current?.settled) paging.current = null
     }
   }, [flow, historyCursor, scrollRef, stuck])
+  React.useLayoutEffect(() => {
+    syncStickToBottomNow()
+  }, [flow, syncStickToBottomNow])
   // 进了另一条对话（切线程 / 换面 / 换项目）：落到它的最新一条。这是一个明确的动作，不靠记忆、不看条目数。
   React.useLayoutEffect(() => {
     void scrollToBottom('instant')
@@ -350,35 +379,42 @@ export function AgentPanelV4Panel({
   React.useLayoutEffect(() => {
     const node = scrollRef.current
     if (!node) return undefined
-    let lastTop = node.scrollTop
+    const content = contentRef.current
+    lastScrollTopRef.current = node.scrollTop
     let frozen: { top: number; following: boolean } | null = null
     const remember = (): void => {
-      if (!frozen && node.clientHeight > 0) lastTop = node.scrollTop
+      if (!frozen && node.clientHeight > 0) lastScrollTopRef.current = node.scrollTop
     }
-    const observer = new ResizeObserver(([entry]) => {
-      if (!entry) return
-      if (entry.contentRect.height === 0) {
-        frozen ??= { top: lastTop, following: followingRef.current }
+    const observer = new ResizeObserver((entries) => {
+      const containerEntry = entries.find(entry => entry.target === node)
+      if (containerEntry) {
+        if (containerEntry.contentRect.height === 0) {
+          frozen ??= { top: lastScrollTopRef.current, following: followingRef.current }
+          return
+        }
+        const back = frozen
+        frozen = null
+        const following = back ? back.following : followingRef.current
+        const top = back ? back.top : lastScrollTopRef.current
+        if (following) {
+          syncStickToBottomNow()
+          void scrollToBottom('instant')
+        } else if (back || Math.abs(node.scrollTop - top) > 1) {
+          stopScroll()
+          node.scrollTop = top
+        }
         return
       }
-      const back = frozen
-      frozen = null
-      const following = back ? back.following : followingRef.current
-      const top = back ? back.top : lastTop
-      if (following) {
-        void scrollToBottom('instant')
-      } else if (back || Math.abs(node.scrollTop - top) > 1) {
-        stopScroll()
-        node.scrollTop = top
-      }
+      if (!frozen) syncStickToBottomNow()
     })
     node.addEventListener('scroll', remember, { passive: true })
     observer.observe(node)
+    if (content) observer.observe(content)
     return () => {
       observer.disconnect()
       node.removeEventListener('scroll', remember)
     }
-  }, [scrollRef, scrollToBottom, stopScroll])
+  }, [contentRef, scrollRef, scrollToBottom, stopScroll, syncStickToBottomNow])
   React.useEffect(() => {
     const node = scrollRef.current
     if (!node) return

@@ -116,6 +116,7 @@ describe('composerInitialFootprint', () => {
     }
     expect(composerInitialFootprint('image')!.height).toBeLessThan(composerFocusFootprint('image')!.height)
     expect(composerInitialFootprint('video')!.height).toBeLessThan(composerFocusFootprint('video')!.height)
+    expect(composerInitialFootprint('video')!.height).toBeGreaterThanOrEqual(236)
   })
   it('kinds without a generation composer reserve nothing', () => {
     for (const kind of ['panorama', 'director', 'whiteboard', 'asset', 'agent-artifact']) expect(composerInitialFootprint(kind)).toBeNull()

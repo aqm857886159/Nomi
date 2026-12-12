@@ -1,4 +1,4 @@
-import { redactDeep } from "../events/redact";
+import { redactDeep } from "../shared/redaction/redactKernel";
 import { learningEnvelopeSchema, trajectorySchema, type ExperienceCandidateDraft, type ExperienceTrajectory } from "./experienceTypes";
 
 const MAX_TEXT = 2000;

@@ -19,7 +19,7 @@ const TONE_CLASS: Record<ModelStatusTone, string> = {
   neutral: 'border-nomi-line bg-nomi-ink-05',
   active: 'border-transparent bg-nomi-accent-soft',
   success: 'border-workbench-success bg-workbench-success-soft',
-  warning: 'border-nomi-warning bg-[color-mix(in_oklch,var(--nomi-warning)_9%,var(--nomi-paper))]',
+  warning: 'border-nomi-warning-edge bg-nomi-warning-soft',
 }
 
 /** 正文按「接下来做什么」说；没事可做时按五个状态词之一说现状。键写全，不拼字符串。 */

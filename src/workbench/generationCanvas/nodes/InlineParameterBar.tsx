@@ -13,7 +13,7 @@ import {
 } from '../../../design'
 import type { ModelParameterControl } from '../../../config/modelCatalogMeta'
 import type { ModelOption } from '../../../config/models'
-import type { ModelCatalogStatus } from '../../../config/modelCatalogStatus'
+import { isConfirmedEmptyCatalogStatus, type ModelCatalogStatus } from '../../../config/modelCatalogStatus'
 import {
   type DynamicCatalogControl,
   type DynamicModelControl,
@@ -35,6 +35,33 @@ import {
   ComposerFooterConnectButton,
   EmptyModelCatalogControl,
 } from './InlineParameterBarParts'
+
+function withCatalogStatusNote(
+  content: JSX.Element,
+  modelCatalogStatus: { status?: ModelCatalogStatus; message: string },
+): JSX.Element {
+  if (modelCatalogStatus.status === 'stale_kept') {
+    return (
+      <div className="flex min-w-0 flex-col gap-1">
+        {content}
+        <span role="status" data-model-catalog-stale="true" title={modelCatalogStatus.message} className="min-w-0 break-words text-micro text-nomi-warning">
+          {modelCatalogStatus.message}
+        </span>
+      </div>
+    )
+  }
+  if (modelCatalogStatus.status === 'api_unreachable' && modelCatalogStatus.message) {
+    return (
+      <div className="flex min-w-0 flex-col gap-1">
+        {content}
+        <span role="status" data-model-catalog-error="true" title={modelCatalogStatus.message} className="min-w-0 break-words text-micro text-nomi-danger-ink">
+          {modelCatalogStatus.message}
+        </span>
+      </div>
+    )
+  }
+  return content
+}
 
 const PANEL_W = 320
 const PANEL_GAP = 6
@@ -442,7 +469,7 @@ export default function InlineParameterBar({
   }, [panelOpen, closePanel])
 
   const controlWiring = { meta, onCatalogControlChange, onParameterControlChange }
-  const showFooterConnect = emptyCatalog && modelCatalogStatus.status !== 'loading' && Boolean(footer?.send)
+  const showFooterConnect = emptyCatalog && isConfirmedEmptyCatalogStatus(modelCatalogStatus.status) && Boolean(footer?.send)
 
   /** 有底栏就把参数格放进整条底栏（四处同一份排法）；没有就只交参数格。 */
   const wrapFooter = (params: JSX.Element): JSX.Element => {
@@ -466,7 +493,12 @@ export default function InlineParameterBar({
               <ComposerFooterConnectButton connectTooltip={footer.connectTooltip} />
             ) : (
               <ComposerBarYieldContext.Provider value={yieldContext}>
-                {footer.send ? <ComposerSendButton {...footer.send} /> : null}
+                {footer.send ? (
+                  <ComposerSendButton
+                    {...footer.send}
+                    disabled={footer.send.disabled || (emptyCatalog && modelCatalogStatus.status === 'loading')}
+                  />
+                ) : null}
               </ComposerBarYieldContext.Provider>
             )}
           </span>
@@ -479,13 +511,16 @@ export default function InlineParameterBar({
 
   if (emptyCatalog) {
     return wrapFooter(
-      <EmptyModelCatalogControl
-        status={modelCatalogStatus.status}
-        hideModel={hideModel}
-        wrap={wrap}
-        options={modelSelect.modelOptions}
-        onModelPick={modelSelect.onModelPick}
-      />,
+      withCatalogStatusNote(
+        <EmptyModelCatalogControl
+          status={modelCatalogStatus.status}
+          hideModel={hideModel}
+          wrap={wrap}
+          options={modelSelect.modelOptions}
+          onModelPick={modelSelect.onModelPick}
+        />,
+        modelCatalogStatus,
+      ),
     )
   }
 
@@ -668,14 +703,6 @@ export default function InlineParameterBar({
       ) : null}
     </div>
   )
-  // 这一次读目录失败、但上一份清单还在屏上：说清楚「仍是旧的」和原因（只在这个状态多一行，平时 DOM 不变）。
-  if (modelCatalogStatus.status !== 'stale_kept') return wrapFooter(bar)
-  return wrapFooter(
-    <div className="flex min-w-0 flex-col gap-1">
-      {bar}
-      <span role="status" data-model-catalog-stale="true" title={modelCatalogStatus.message} className="min-w-0 break-words text-micro text-nomi-warning">
-        {modelCatalogStatus.message}
-      </span>
-    </div>,
-  )
+  // 这一次读目录失败、但上一份清单还在屏上（stale_kept）或冷启动加载失败（api_unreachable）：说清楚状态与原因，平时 DOM 不变。
+  return wrapFooter(withCatalogStatusNote(bar, modelCatalogStatus))
 }

@@ -1314,9 +1314,14 @@
       "status": "justified",
       "paths": [
         "electron/telemetry/",
+        "electron/shared/redaction/",
         "electron/shared/observability/errorTaxonomy.ts",
         "electron/shared/observability/errorTaxonomyDomains.ts",
         "electron/shared/contracts/perfTelemetry.ts",
+        "electron/shared/contracts/taskSettlement.ts",
+        "electron/shared/contracts/trajectorySubmission.ts",
+        "electron/shared/observability/exportFailure.ts",
+        "electron/tasks/generationSettlement.ts",
         "electron/settings/telemetryIpc.ts",
         "src/workbench/api/generationTelemetry.ts",
         "electron/feedback/",
@@ -1612,8 +1617,7 @@
     {
       "id": "logging-and-crash",
       "capability": "主进程运行日志、脱敏与崩溃日志",
-      "status": "under-review",
-      "reviewBy": "2026-11-30",
+      "status": "justified",
       "paths": [
         "electron/logging/",
         "electron/crashLog.ts"
@@ -1628,8 +1632,8 @@
           "source": "https://www.electronjs.org/docs/latest/api/crash-reporter"
         }
       ],
-      "whyNotIntegrated": "尚未下结论。领域理由成立的部分：日志不记提示词、密钥与文件路径，脱敏规则（redact）是隐私承诺的一部分；日志落盘与轮转本身有现成库。评估：落盘交给 electron-log，只留脱敏规则。",
-      "revisitWhen": "出评估结论"
+      "whyNotIntegrated": "electron/crashLog.ts 已使用 Electron crashReporter，并与通用日志共用 createLogFileSink。原生崩溃前的最后一条面包屑须同步落盘，运行日志按日期清理，两个出口均先执行 Nomi 的字段白名单和共享脱敏核。electron-log 的大小轮转无法直接满足这些约束，逐项评估见 docs/plan/2026-09-06-logging-and-diagnostics-bundle.md。",
+      "revisitWhen": "候选文件传输器能在同一写口实现同步崩溃面包屑和按天清理时，用 logFiles 与崩溃日志用例对照验证。"
     },
     {
       "id": "ipc-invoke-failure-text",

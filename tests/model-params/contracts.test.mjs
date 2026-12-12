@@ -16,7 +16,12 @@ const openedCache = new Map()
 let root
 beforeAll(() => {
   root = makeTempDir('model-params-')
-  setCatalogRowLookup((providerId, modelId) => models.find(row => row.model.vendorKey === providerId && row.model.modelKey === modelId)?.model)
+  const catalogRowByKey = new Map()
+  for (const row of models) {
+    const key = `${row.model.vendorKey}\0${row.model.modelKey}`
+    if (!catalogRowByKey.has(key)) catalogRowByKey.set(key, row.model)
+  }
+  setCatalogRowLookup((providerId, modelId) => typeof providerId === 'string' && typeof modelId === 'string' ? catalogRowByKey.get(`${providerId}\0${modelId}`) : undefined)
 })
 afterAll(() => {
   setCatalogRowLookup(undefined)
@@ -24,40 +29,88 @@ afterAll(() => {
   fs.rmSync(root, { recursive: true, force: true })
 })
 
+const paramKeysCache = new WeakMap()
+function paramKeysOf(mode) {
+  let keys = paramKeysCache.get(mode)
+  if (!keys) {
+    keys = new Set(mode.params.map(control => control.key))
+    paramKeysCache.set(mode, keys)
+  }
+  return keys
+}
 function changes(test, output) {
-  const keys = new Set([...test.source.mode.params, ...output.target.mode.params].map(control => control.key))
+  const sourceKeys = paramKeysOf(test.source.mode)
+  const targetKeys = paramKeysOf(output.target.mode)
   const input = output.input ?? test.params
-  return [...keys].filter(key => input[key] !== undefined && String(input[key]) !== String(output.saved?.[key]))
-    .map(key => ({ key, from: input[key], to: output.saved?.[key] }))
+  const result = []
+  for (const key of sourceKeys) {
+    if (input[key] !== undefined && String(input[key]) !== String(output.saved?.[key])) {
+      result.push({ key, from: input[key], to: output.saved?.[key] })
+    }
+  }
+  for (const key of targetKeys) {
+    if (!sourceKeys.has(key) && input[key] !== undefined && String(input[key]) !== String(output.saved?.[key])) {
+      result.push({ key, from: input[key], to: output.saved?.[key] })
+    }
+  }
+  return result
 }
 function record(id, column, count, failures, example) {
   const row = { id, column, samples: count, failures, example }
   measurements.set(`${id}/${column}`, row)
   return row
 }
-function scan(entrance, column) {
-  let count = 0, failures = 0, example
+const entranceScans = new Map()
+function scanEntrance(entrance) {
+  const cached = entranceScans.get(entrance.id)
+  if (cached) return cached
+  let count = 0, legalFailures = 0, legalExample, explanationFailures = 0, explanationExample
   for (const test of cases(entrance.axis)) {
     if (entrance.only && !entrance.only(test)) continue
     count++
     let output
     try { output = entrance.write(test) }
     catch (error) { infrastructureErrors.push({ id: entrance.id, source: identity(test.source), target: identity(test.target), error: error.stack }); break }
-    let problems = []
-    if (column === 'legal') {
-      if (output.saved) {
-        problems = illegal(output.target, output.saved)
-        const targetKeys = new Set(output.target.mode.params.map(control => control.key))
-        for (const control of test.source.mode.params) if (!targetKeys.has(control.key) && output.saved[control.key] !== undefined) problems.push({ key: control.key, value: output.saved[control.key], reason: 'unsupported retained parameter' })
+    let legalProblems = []
+    if (output.saved) {
+      legalProblems = illegal(output.target, output.saved)
+      const targetKeys = paramKeysOf(output.target.mode)
+      for (const control of test.source.mode.params) {
+        if (!targetKeys.has(control.key) && output.saved[control.key] !== undefined) {
+          legalProblems.push({ key: control.key, value: output.saved[control.key], reason: 'unsupported retained parameter' })
+        }
       }
-      else if (output.refusal && !illegal(test.target, { duration: output.refusedDuration }).length) problems.push({ key: 'feasible-duration-refused', value: output.refusedDuration })
-      if (output.firstFrameSupported === false) problems.push({ key: 'first-frame-mode', value: output.target.mode.id })
-    } else if (output.saved) {
-      problems = changes(test, output).filter(change => !adjustmentEvidence(output).some(item => item.key === change.key && Object.is(item.from, change.from) && Object.is(item.to, change.to) && typeof item.reason === 'string' && item.reason.trim()))
+    } else if (output.refusal && !illegal(test.target, { duration: output.refusedDuration }).length) {
+      legalProblems.push({ key: 'feasible-duration-refused', value: output.refusedDuration })
     }
-    if (problems.length) { failures++; example ??= { source: identity(test.source), target: identity(output.target), params: test.params, problems, saved: output.saved } }
+    if (output.firstFrameSupported === false) legalProblems.push({ key: 'first-frame-mode', value: output.target.mode.id })
+    if (legalProblems.length) {
+      legalFailures++
+      legalExample ??= { source: identity(test.source), target: identity(output.target), params: test.params, problems: legalProblems, saved: output.saved }
+    }
+    if (output.saved) {
+      const diff = changes(test, output)
+      if (diff.length) {
+        const evidence = adjustmentEvidence(output)
+        const explanationProblems = diff.filter(change => !evidence.some(item => item.key === change.key && Object.is(item.from, change.from) && Object.is(item.to, change.to) && typeof item.reason === 'string' && item.reason.trim()))
+        if (explanationProblems.length) {
+          explanationFailures++
+          explanationExample ??= { source: identity(test.source), target: identity(output.target), params: test.params, problems: explanationProblems, saved: output.saved }
+        }
+      }
+    }
   }
-  return record(entrance.id, column, count, failures, example)
+  const result = {
+    legal: { id: entrance.id, column: 'legal', samples: count, failures: legalFailures, example: legalExample },
+    explanation: { id: entrance.id, column: 'explanation', samples: count, failures: explanationFailures, example: explanationExample },
+  }
+  entranceScans.set(entrance.id, result)
+  return result
+}
+function scan(entrance, column) {
+  const row = scanEntrance(entrance)[column]
+  measurements.set(`${entrance.id}/${column}`, row)
+  return row
 }
 async function openScan(entrance) {
   let count = 0, failures = 0, example
@@ -76,7 +129,7 @@ async function openScan(entrance) {
       const raw = projectFixture(test, canvas), before = JSON.stringify(raw)
       const file = path.join(root, 'saved-project.json')
       fs.writeFileSync(file, before)
-      const input = JSON.parse(fs.readFileSync(file, 'utf8')), inputBefore = JSON.stringify(input)
+      const input = JSON.parse(fs.readFileSync(file, 'utf8')), inputBefore = before
       const writes = ['writeFileSync', 'appendFileSync', 'renameSync', 'unlinkSync', 'rmSync', 'mkdirSync'].map(name => vi.spyOn(fs, name))
       let opened, wrote
       try { opened = operation ? await openOperation({ ...test, params: input.payload.storyboardDesignsByDocumentId[input.payload.activeDocumentId][0].plan.shots[0].params }) : openProject(input, test.target, canvas); wrote = writes.reduce((count, spy) => count + spy.mock.calls.length, 0) }

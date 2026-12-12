@@ -20,6 +20,28 @@ const MAX_GROUPS = 4;
 const MAX_ITEMS_PER_GROUP = 3;
 const ENGLISH_SECTION = /^what changed$/i;
 const PLATFORM_LINE = /^(?:适用平台|平台|Platforms?)\s*[:：]\s*(.+)$/i;
+const TELEMETRY_FIXES_HEADINGS = new Set(["靠你开着的数据反馈修好的", "fixed thanks to your usage data"]);
+
+function isTelemetryFixesHeading(heading: string | null): boolean {
+  return heading !== null && TELEMETRY_FIXES_HEADINGS.has(heading.trim().toLowerCase());
+}
+
+function directTextOf(node: Node): string {
+  if (node.nodeName === "#text") return (node as DefaultTreeAdapterMap["textNode"]).value;
+  if (!isElement(node)) return "";
+  if (node.tagName === "ul" || node.tagName === "ol") return "";
+  return node.childNodes.map(directTextOf).join("");
+}
+
+function telemetryListItems(list: Element): string[] {
+  const items: string[] = [];
+  for (const li of list.childNodes) {
+    if (!isElement(li) || li.tagName !== "li") continue;
+    const text = clean(directTextOf(li));
+    if (text) items.push(text);
+  }
+  return items;
+}
 
 function isElement(node: Node): node is Element {
   return "tagName" in node;
@@ -69,14 +91,18 @@ function topLevelBlocks(html: string): Block[] {
   return fragment.childNodes.filter(isElement).map((element) => ({ tag: element.tagName, element }));
 }
 
-function groupsOf(blocks: readonly Block[], headingTag: string): { groups: DigestGroup[]; lead: Block[] } {
+function groupsOf(blocks: readonly Block[], headingTag: string): { groups: DigestGroup[]; lead: Block[]; telemetryFixes: string[] } {
   const groups: DigestGroup[] = [];
   const lead: Block[] = [];
+  const telemetryFixes: string[] = [];
   let heading: string | null = null;
   let items: string[] = [];
   let open = false;
+  let inTelemetryFixes = false;
   const flush = (): void => {
-    if (open && (heading !== null || items.length)) groups.push({ heading, items: items.slice(0, MAX_ITEMS_PER_GROUP) });
+    if (open && !inTelemetryFixes && (heading !== null || items.length)) {
+      groups.push({ heading, items: items.slice(0, MAX_ITEMS_PER_GROUP) });
+    }
   };
   for (const block of blocks) {
     if (block.tag === headingTag) {
@@ -84,15 +110,24 @@ function groupsOf(blocks: readonly Block[], headingTag: string): { groups: Diges
       heading = clean(textOf(block.element));
       items = [];
       open = true;
+      inTelemetryFixes = isTelemetryFixesHeading(heading);
     } else if (block.tag === "ul" || block.tag === "ol") {
-      if (!open) open = true; // 英文段第一个 ### 之前的列表：无名组
-      items = items.concat(listItems(block.element));
+      if (inTelemetryFixes) {
+        telemetryFixes.push(...telemetryListItems(block.element));
+      } else {
+        if (!open) open = true; // 英文段第一个 ### 之前的列表：无名组
+        items = items.concat(listItems(block.element));
+      }
     } else if (!open) {
       lead.push(block);
     }
   }
   flush();
-  return { groups: groups.filter((group) => group.heading !== null || group.items.length > 0), lead };
+  return {
+    groups: groups.filter((group) => group.heading !== null || group.items.length > 0),
+    lead,
+    telemetryFixes,
+  };
 }
 
 function parsePlatforms(lead: readonly Block[]): UpdatePlatform[] | null {
@@ -124,7 +159,7 @@ export function digestReleaseNotesHtml(html: string, version: string): VersionNo
   const zhTitle = dash >= 0 ? clean(h1Text.slice(dash + 3)) || null : null;
   const zh = groupsOf(chineseBlocks, "h2");
 
-  let en: { groups: DigestGroup[]; lead: Block[] } = { groups: [], lead: [] };
+  let en: { groups: DigestGroup[]; lead: Block[]; telemetryFixes: string[] } = { groups: [], lead: [], telemetryFixes: [] };
   let enTitle: string | null = null;
   if (englishAt >= 0) {
     en = groupsOf(blocks.slice(englishAt + 1), "h3");
@@ -132,7 +167,17 @@ export function digestReleaseNotesHtml(html: string, version: string): VersionNo
     enTitle = headline ? clean(textOf(headline.element)) || null : null;
   }
 
-  const zhDigest: LocaleDigest = { title: zhTitle, groups: zh.groups.slice(0, MAX_GROUPS), hiddenGroups: Math.max(0, zh.groups.length - MAX_GROUPS) };
-  const enDigest: LocaleDigest = { title: enTitle, groups: en.groups.slice(0, MAX_GROUPS), hiddenGroups: Math.max(0, en.groups.length - MAX_GROUPS) };
+  const zhDigest: LocaleDigest = {
+    title: zhTitle,
+    groups: zh.groups.slice(0, MAX_GROUPS),
+    hiddenGroups: Math.max(0, zh.groups.length - MAX_GROUPS),
+    ...(zh.telemetryFixes.length ? { telemetryFixes: zh.telemetryFixes } : {}),
+  };
+  const enDigest: LocaleDigest = {
+    title: enTitle,
+    groups: en.groups.slice(0, MAX_GROUPS),
+    hiddenGroups: Math.max(0, en.groups.length - MAX_GROUPS),
+    ...(en.telemetryFixes.length ? { telemetryFixes: en.telemetryFixes } : {}),
+  };
   return { version, zh: zhDigest, en: enDigest, platforms: parsePlatforms(zh.lead) };
 }

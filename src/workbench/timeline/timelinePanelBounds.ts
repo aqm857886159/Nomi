@@ -5,6 +5,10 @@
  * 一直贴着 800 行的巨壳门岗（R9/R12），把可以独立的换算继续堆在里面只会先撞门岗。
  */
 
+/** 宿主格子在时间轴展开时顶部留出的外壳缝（GenerationWorkspace 的 `pt-2`）。 */
+const TIMELINE_HOST_TOP_PADDING = 8
+/** 面板顶边线（TimelinePanel 的 `border-t`）。 */
+const TIMELINE_PANEL_BORDER_TOP = 1
 /** 面板上下内边距（TimelinePanel compact 档的 pt-3 + pb-4）。 */
 const TIMELINE_PANEL_PADDING_Y = 12 + 16
 /** 工具条头部行：上下各 pt-2/pb-2，中间是 ControlGroup（1px 边框 + py-1 + --workbench-control-size 32px）。 */
@@ -13,9 +17,10 @@ const TIMELINE_TOOLBAR_ROW = 8 + (1 + 4 + 32 + 4 + 1) + 8
 /**
  * 下限 = 「只剩头部工具条行」。2026-09-10 真机反馈「时间轴无法向下缩」：旧下限 140 里
  * 硬塞着一条轨道的高度，用户把把手拖到底也退不出画布空间。工具条改成参与布局的头部行后，
- * 这个数就能由「头部行 + 面板内边距」派生，而不是拍一个 140（轨道区拿 0 高、自身可滚）。
+ * 这个数就能由「宿主顶缝 + 顶边线 + 头部行 + 面板内边距」派生，而不是拍一个 140（轨道区拿 0 高、自身可滚）。
  */
-export const TIMELINE_PANEL_MIN = TIMELINE_PANEL_PADDING_Y + TIMELINE_TOOLBAR_ROW
+export const TIMELINE_PANEL_MIN =
+  TIMELINE_HOST_TOP_PADDING + TIMELINE_PANEL_BORDER_TOP + TIMELINE_PANEL_PADDING_Y + TIMELINE_TOOLBAR_ROW
 export const TIMELINE_PANEL_MAX = 300
 
 /** 标尺行：`TimelinePanel.tsx` 的 `.workbench-timeline__ruler` = `h-[22px] mb-1.5`。 */
@@ -46,7 +51,9 @@ const TIMELINE_TRACK_SCROLLBAR_RESERVE = 10
  */
 export function deriveTimelinePanelDefaultHeight(primaryTrackCount = TIMELINE_DEFAULT_PRIMARY_TRACKS): number {
   const tracks = Math.max(0, Math.floor(primaryTrackCount))
-  return TIMELINE_PANEL_PADDING_Y
+  return TIMELINE_HOST_TOP_PADDING
+    + TIMELINE_PANEL_BORDER_TOP
+    + TIMELINE_PANEL_PADDING_Y
     + TIMELINE_TOOLBAR_ROW
     + TIMELINE_RULER_ROW
     + tracks * TIMELINE_PRIMARY_TRACK_ROW

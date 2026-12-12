@@ -1,0 +1,60 @@
+{
+  "modelKey": "magi-2",
+  "fetchedAt": "2026-12-10",
+  "modes": {
+    "t2v": {
+      "why": "文生视频不带参考",
+      "referenceKeys": {},
+      "noReference": {
+        "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+        "fetchedAt": "2026-12-10",
+        "quote": "Text-to-video | Provide prompt without image, video or audio inputs.",
+        "evidenceLevel": "mode-definition",
+        "interpretation": "Pure text intent only; image inputs select image-to-video on the same endpoint."
+      }
+    },
+    "i2v": {
+      "referenceKeys": {
+        "first_frame_image": {
+          "shape": "string",
+          "max": 1,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+          "fetchedAt": "2026-12-10",
+          "quote": "Public HTTP(S) URL of the first frame. Choose either the dedicated frame fields or image_urls."
+        },
+        "last_frame_image": {
+          "shape": "string",
+          "max": 1,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+          "fetchedAt": "2026-12-10",
+          "quote": "Optional public HTTP(S) URL of the last frame, used together with a first frame."
+        }
+      }
+    },
+    "ref": {
+      "referenceKeys": {
+        "image_urls": {
+          "shape": "string[]",
+          "max": 10,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+          "fetchedAt": "2026-12-10",
+          "quote": "In reference mode, this entire array contains references and shares a combined limit of 10 with reference_image entries in image_with_roles, whether the mode is selected automatically or explicitly."
+        },
+        "video_urls": {
+          "shape": "string[]",
+          "max": 5,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+          "fetchedAt": "2026-12-10",
+          "quote": "Up to 5 reference videos, each 2–30 seconds, with a combined duration of at most 30 seconds recommended; the upstream service may truncate excess duration."
+        },
+        "audio_urls": {
+          "shape": "string[]",
+          "max": 5,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+          "fetchedAt": "2026-12-10",
+          "quote": "Up to 5 reference audio clips, each 2–30 seconds, with a combined duration of at most 30 seconds recommended; the upstream service may truncate excess duration."
+        }
+      }
+    }
+  }
+}

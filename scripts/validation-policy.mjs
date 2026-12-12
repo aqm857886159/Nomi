@@ -64,11 +64,15 @@ const VALIDATION_INFRASTRUCTURE_PATTERNS = [
 ]
 
 // 纯文档判据（docs_only）的唯一 owner。docs/ 与 marketing/ 是整棵子树；根目录另有三族
-// 只给人和 Agent 看、不进产物也不被任何运行时读取的文件：README*（含 README.zh-CN.md）、
-// 以及根目录的 AGENTS.md / CLAUDE.md。后两个此前不在名单里，于是「只改一份 Agent 说明」
-// 的 PR 被判成 isolated_change 而不是 docs_only，两格核心冒烟在纯文档 diff 上照跑
-// （2026-09-22 #843 实测）。**只认根目录**：src/**/CLAUDE.md 那二十来份贴着代码住，
-// 继续走 fail-safe 的常规判定，不在本条放宽范围内。
+// 不进桌面端打包产物、也不需要起 Electron 核心冒烟的文件：README*（含 README.zh-CN.md）、
+// 以及根目录的 AGENTS.md / CLAUDE.md。注意：它们仍会被多条单测直接读取以核对公开口径与契约
+//（如 nomiMcpProductionRuns.test.ts 读 README.md / docs/guide/capability-core-cli-mcp.md /
+// docs/integrate-with-your-agent.md、telemetryClaims.test.ts 读 README*.md、
+// gen-agents-md.node-test.mjs 读 CLAUDE.md），因此 docs_only 仍保留 unit: 'focused'，
+// 由 scripts/test-focused.mjs 按字面仓库相对路径选中读这些文档的单测。
+// 后两个此前不在名单里，于是「只改一份 Agent 说明」的 PR 被判成 isolated_change 而不是 docs_only，
+// 两格核心冒烟在纯文档 diff 上照跑（2026-09-22 #843 实测）。**只认根目录**：src/**/CLAUDE.md
+// 那二十来份贴着代码住，继续走 fail-safe 的常规判定，不在本条放宽范围内。
 // 根目录其余 .md（CHANGELOG / CLA / Design / CODEX-REPORT / MARKET-RESEARCH）性质相同但
 // 本次不放宽——漏判只是多跑一遍冒烟（安全方向），加进来才需要逐个论证没有门岗挂着它们。
 const DOCS_ONLY_PATTERN = /^(?:docs\/|marketing\/|README[^/]*$|AGENTS\.md$|CLAUDE\.md$)/

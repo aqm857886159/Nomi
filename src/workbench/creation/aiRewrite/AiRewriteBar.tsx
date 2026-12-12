@@ -1,3 +1,4 @@
+import { SurfaceFailure } from '../../observability/ErrorDetailsDisclosure'
 import React, { type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -201,9 +202,11 @@ export function AiRewriteBar({ editor, rewrite }: { editor: Editor | null; rewri
         )}
       </div>
       {session.status === 'failed' && session.failure ? (
-        <p role="alert" className="m-0 px-2.5 text-caption text-workbench-danger-ink">
-          {t('creationAi.rewrite.failed', { reason: session.failure })}
-        </p>
+        <div role="alert" className="m-0 px-2.5 text-caption text-workbench-danger-ink">
+          {session.failureRaw
+            ? <SurfaceFailure surface="rewrite" raw={session.failureRaw} title={reason => t('creationAi.rewrite.failed', { reason })} />
+            : t('creationAi.rewrite.failed', { reason: session.failure })}
+        </div>
       ) : null}
       {session.status === 'menu' ? (
         <>

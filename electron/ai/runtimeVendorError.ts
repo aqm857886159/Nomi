@@ -66,6 +66,7 @@ export function vendorErrorFromRuntimeFacts(error: RuntimeErrorFacts, vendorKey:
     vendorKey, method: 'POST', url: error.url ?? '',
     ...(error.status !== undefined ? { httpStatus: error.status } : {}),
     ...(sseLogicalCode ? { logicalCode: sseLogicalCode } : {}),
+    ...(error.kind === 'timeout' ? { reasonCode: 'response_timeout' as const } : {}),
     upstreamMsg: upstreamMsg.slice(0, 256), ...(upstreamCode ? { upstreamCode } : {}),
     ...categorizeVendorFailure(error.status, sseLogicalCode, identifiers),
   });

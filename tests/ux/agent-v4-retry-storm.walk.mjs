@@ -19,6 +19,7 @@ import { stationTimeout } from './_station-budget.mjs'
 import { clickOrFail, expect, proveProbe } from './_assert.mjs'
 import { laneMessages, laneMessageText, readLaneTranscripts } from './agent-lane-observer.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import {
   CANVAS_PANEL,
   TOOL_RECEIPT,
@@ -27,6 +28,7 @@ import {
   createRuntimeWalk,
   hasToolResult,
   openCanvas,
+  openProcess,
   readProject,
   recorded,
   sendCanvas,
@@ -120,15 +122,15 @@ try {
   await walk.snap('01-collapsed-retry-row')
 
   // ── C lane 原始消息顺序 → 过程折叠 + 一条最终回答 ──────────────────────
-  // pi 每次 assistant 消息保留正文与调用位置，不再依赖旧 Host 的审批锚点。
+  // pi 同一回合多段 prose 合并进同一条 ASSISTANT_MESSAGE，过程行保留工具折叠与重试计数。
   const answers = panel.locator(ASSISTANT_MESSAGE)
   await expect(answers, '自我纠正折叠之后最终回答仍须展开').toHaveCount(1)
-  await expect(answers.first()).toContainText(GIVE_UP)
+  for (const text of [...SELF_TALK, GIVE_UP]) await expect(answers.first()).toContainText(text)
   const process = panel.locator(PROCESS_ROW)
-  await expect(process, '两段自我纠正必须归在同一条过程行').toHaveCount(1)
-  await expect(process).toHaveAttribute('data-count', '2')
-  await clickOrFail(process.locator('> summary'), '展开真实的工具重试过程')
-  for (const text of SELF_TALK) await expect(process).toContainText(text)
+  await expect(process, '多次重试必须归在同一条过程行').toHaveCount(1)
+  await expect(process.locator('> summary')).toContainText('2 次重试')
+  await openProcess(process)
+  await expect(process).toContainText(uiText('zh-CN', 'agentResident.toolCanvasRead'))
   await clickOrFail(process.locator('> summary'), '收起工具重试过程')
 
   await expect.poll(() => readLaneTranscripts(projectRoot).flatMap(laneMessages)
@@ -147,25 +149,22 @@ try {
     '三次非法工具入参不能创建任何节点').toHaveLength(0)
   await walk.snap('02-answer-still-readable')
 
-  // ── A 展开收据：输入是真入参，输出是真结果 ──────────────────────────────
-  //
-  // 先看那条**跑通的** `读取画布`：两栏都齐，而且不是同一句话。
-  // 「输入 = 输出」正是 2026-09-06 那张截图的病——两栏印的都是工具描述。
+  // ── A 收据展示：成功收据不回显工具描述，失败收据展开见本地失败原因 ──────────
+  // 2026-10+ 成功工具收据只渲染紧凑单行（不印回包给模型的英文原文/JSON），失败工具保留可展开正文。
+  await openProcess(process)
   const readReceipt = panel.locator(TOOL_RECEIPT).filter({ hasText: '读取画布' }).first()
-  await clickOrFail(readReceipt.locator('> summary'), '展开「读取画布」那条收据')
-  const [inputBlock, outputBlock] = await readReceipt.locator('pre').allInnerTexts()
-  if (!inputBlock || !outputBlock) throw new Error(`收据展开体缺了输入或输出那一段：input=${inputBlock} output=${outputBlock}`)
-  if (inputBlock.trim() !== '{}') throw new Error(`输入栏读到的不是这次真的发过去的入参：「${inputBlock}」`)
-  if (inputBlock.trim() === outputBlock.trim()) {
-    throw new Error(`收据的输入与输出仍然是同一句话（这就是那个 bug）：「${inputBlock.trim()}」`)
+  await expect(readReceipt).toHaveAttribute('data-status', 'output-available')
+  const readText = (await readReceipt.innerText()).trim()
+  if (readText.includes('读取当前画布里的')) {
+    throw new Error(`成功收据不应印工具描述：「${readText}」`)
   }
   await walk.snap('03-receipt-expanded')
 
   // 再看失败的那三条：展开后必须读得到**真实的失败原因**，而不是「打算做什么」。
-  await clickOrFail(group.locator('> summary'), '展开折叠的收据行')
+  if (!await group.evaluate(el => el.open)) await clickOrFail(group.locator('> summary'), '展开折叠的收据行')
   const failed = panel.locator(`${TOOL_GROUP} ${TOOL_RECEIPT}`).first()
-  await clickOrFail(failed.locator('> summary'), '展开第一条失败收据')
-  const failureBody = (await failed.locator('pre').allInnerTexts()).join('\n').trim()
+  if (!await failed.evaluate(el => el.open)) await clickOrFail(failed.locator('> summary'), '展开第一条失败收据')
+  const failureBody = (await failed.locator('[data-v4-markdown]').allInnerTexts()).join('\n').trim()
   if (!failureBody) throw new Error('失败收据展开后什么都没有——那正是用户看到的样子')
   if (failureBody.includes('把镜头卡写入当前画布')) {
     throw new Error(`失败收据仍然在印工具描述，而不是这次为什么失败：「${failureBody}」`)

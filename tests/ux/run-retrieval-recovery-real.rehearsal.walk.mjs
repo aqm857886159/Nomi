@@ -105,26 +105,32 @@ const cleared = async (page) => {
 let failure
 try {
   let page = await launch()
-  const windowClosed = await recoveryJourney({
+  // macOS 关最后一扇窗保活进程并由后台观察者收尾；Linux/Windows 关最后一扇窗按系统惯例退出（electron/main.ts window-all-closed），由 restart 路径验证。
+  const darwinWindowAlive = process.platform === 'darwin'
+  const windowClosed = darwinWindowAlive ? await recoveryJourney({
     ...common, page, scenario: 'window-closed', position: { x: 40, y: 40 },
     // 关窗：进程还在（macOS），观察者接手，窗口回来之前这一笔就已经停成待取回。
     interrupt: async (current, runRecordId) => {
       provider.setQueryFault(true)
       return closeWindowAndWait(current, runRecordId)
     },
-  })
+  }) : { page, report: { scenario: 'window-closed', skipped: `${process.platform}-quits-on-window-all-closed` } }
   page = windowClosed.page
   const restarted = await recoveryJourney({
-    ...common, page: await cleared(page), scenario: 'restart', position: { x: 620, y: 40 },
+    ...common, page: darwinWindowAlive ? await cleared(page) : page, scenario: 'restart', position: { x: 620, y: 40 },
     // 重启：进程没了，新的 Run 宿主打开项目时接手，第一次查询失败。
     interrupt: () => restartApp(() => provider.setQueryFault(true)),
   })
   page = restarted.page
   // 真付费用的那个断网：查询到不了供应商（夹具数不到 GET），先在这里证明它停成待取回，真付费才不白花。
   const blocked = await recoveryJourney({
-    ...common, page: await cleared(page), scenario: 'restart-blocked', position: { x: 40, y: 400 }, gets: undefined, shot: async () => {},
+    ...common, page: await cleared(page), scenario: 'restart-blocked', position: { x: 40, y: 400 }, gets: undefined,
+    // 这一段只留「重开后」那一张：红卡还是正在拉取，一眼分清。
+    shot: async (name, locator) => { if (name.endsWith('-reopened')) await common.shot(name, locator) },
     interrupt: () => restartApp(() => blockVendorOrigins([provider.origin])),
-    faultOff: () => restartApp(() => { unblockVendorOrigins(); finishJobs() }),
+    // 解封重开时上游还没出完（和真付费一样）：卡片先显示正在拉取，上游这时才出完，不点也落地。
+    faultOff: () => restartApp(unblockVendorOrigins),
+    upstreamDone: finishJobs,
     faultOffRestarts: true,
   })
   page = blocked.page
@@ -132,7 +138,9 @@ try {
     modelOff: current => setVendorEnabled(current, false),
     modelOn: async (current) => { await setVendorEnabled(current, true); finishJobs() },
   }
-  const localClosed = await unavailableJourney({ ...common, ...local, page: await cleared(page), scenario: 'local-window-closed', position: { x: 620, y: 400 }, interrupt: closeWindowAndWait })
+  const localClosed = darwinWindowAlive
+    ? await unavailableJourney({ ...common, ...local, page: await cleared(page), scenario: 'local-window-closed', position: { x: 620, y: 400 }, interrupt: closeWindowAndWait })
+    : { page, report: { scenario: 'local-window-closed', skipped: `${process.platform}-quits-on-window-all-closed` } }
   page = localClosed.page
   const localRestart = await unavailableJourney({ ...common, ...local, page: await cleared(page), scenario: 'local-restart', position: { x: 1200, y: 40 }, interrupt: () => restartApp(() => {}) })
   page = localRestart.page

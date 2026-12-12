@@ -173,4 +173,72 @@ describe('resolveInsertionPosition × 渲染占位（2026-10-18：避让不能�
     expect(100 + delta.y).toBeGreaterThanOrEqual(-50_000 + 100_000)
     expect(delta.x).toBe(0)
   })
+
+  it('可见区避让带上 areaSize（含生成框高）：第 3 张卡不会落到下沿把生成框吊出可见区（mode-bar-add-reference）', () => {
+    const area = { x: 0, y: 0, width: 1540, height: 900 }
+    const videoSize = DEFAULT_NODE_SIZE.video
+    const areaSize = { width: videoSize.width, height: videoSize.height + 14 + 240 + 16 }
+    // 中间、右侧各占一张视频卡；正下方只剩 ~350px 够卡高但装不下生成框，左侧宽敞整块放得下。
+    const first = box('video', 585, 250, videoSize)
+    const second = box('video', 1070, 250, videoSize)
+    const placed = resolveInsertionPosition('video', { x: 585, y: 250 }, [first, second], 6, area, videoSize, areaSize)
+    expect(placed.y + areaSize.height).toBeLessThanOrEqual(area.y + area.height)
+    expect(placed.x).toBeLessThan(first.position.x)
+  })
+
+  it('可见区放不下时螺旋回退也不许骑在底边线上（否则节点中心在屏内掩盖到达提示、生成框却压进底部停靠条）', () => {
+    const area = { x: 0, y: 0, width: 1228, height: 785 }
+    const videoSize = DEFAULT_NODE_SIZE.video
+    const areaSize = { width: videoSize.width, height: videoSize.height + 14 + 240 + 16 }
+    const first = box('video', 466, 238, videoSize)
+    const second = box('video', 950, 238, videoSize)
+    const placed = resolveInsertionPosition('video', { x: 466, y: 238 }, [first, second], 6, area, videoSize, areaSize)
+    const cx = placed.x + videoSize.width / 2
+    const cy = placed.y + videoSize.height / 2
+    const seen = cx >= area.x && cx <= area.x + area.width && cy >= area.y && cy <= area.y + area.height
+    expect(seen && placed.y + areaSize.height > area.y + area.height).toBe(false)
+  })
+
+  it('连点 5 次添加图片节点时，传入未扣外伸的 spiralArea 不会把第 5 张推到屏幕右侧外', () => {
+    const rawArea = { x: 0, y: 0, width: 1228, height: 760 }
+    const stageArea = { x: 0, y: 0, width: 1228, height: 877 }
+    const paddedArea = { x: 78, y: 0, width: 1228 - 156, height: 760 }
+    const imageSize = DEFAULT_NODE_SIZE.image
+    const areaSize = { width: imageSize.width, height: imageSize.height + 14 + 220 + 16 }
+    const existing: ReturnType<typeof box>[] = []
+    for (let i = 0; i < 5; i += 1) {
+      const pos = resolveInsertionPosition('image', { x: 466.64, y: 170 }, existing, 6, paddedArea, imageSize, areaSize, stageArea, rawArea)
+      existing.push(box('image', pos.x, pos.y, imageSize))
+    }
+    for (const placed of existing) {
+      expect(placed.position.x).toBeGreaterThanOrEqual(0)
+      expect(placed.position.x).toBeLessThan(stageArea.width)
+      expect(placed.position.y + imageSize.height).toBeGreaterThan(0)
+    }
+    // 5th node overlaps the React Flow rendered stage rect so [data-node-id] stays >= 5.
+    const fifth = existing[4]!
+    expect(fifth.position.x + imageSize.width).toBeGreaterThan(stageArea.x)
+    expect(fifth.position.x).toBeLessThan(stageArea.x + stageArea.width)
+    expect(fifth.position.y + imageSize.height).toBeGreaterThan(stageArea.y)
+    expect(fifth.position.y).toBeLessThan(stageArea.y + stageArea.height)
+  })
+
+  it('group-baseline 前 4 次点击后，所有中心在屏内的卡片底栏不压入底部 zoom-bar / dock 区', () => {
+    const rawArea = { x: 0, y: 0, width: 1212, height: 789 }
+    const stageArea = { x: 0, y: 0, width: 1212, height: 845 }
+    const paddedArea = { x: 130, y: 0, width: 1212 - 260, height: 789 }
+    const imageSize = DEFAULT_NODE_SIZE.image
+    const areaSize = { width: imageSize.width, height: imageSize.height + 8 + 216 + 16 }
+    const existing: ReturnType<typeof box>[] = []
+    for (let i = 0; i < 4; i += 1) {
+      const pos = resolveInsertionPosition('image', { x: 460.56, y: 140 }, existing, 6, paddedArea, imageSize, areaSize, stageArea, rawArea)
+      existing.push(box('image', pos.x, pos.y, imageSize))
+      const cx = pos.x + imageSize.width / 2
+      const cy = pos.y + imageSize.height / 2
+      const seen = cx >= stageArea.x && cx <= stageArea.x + stageArea.width && cy >= stageArea.y && cy <= stageArea.y + stageArea.height
+      if (seen) {
+        expect(pos.y + areaSize.height).toBeLessThanOrEqual(rawArea.y + rawArea.height)
+      }
+    }
+  })
 })

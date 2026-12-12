@@ -20,7 +20,11 @@ import type {
 import { currentShotAttempt, hasUnresolvedShotSubmission, jobEndedAfterProviderAnswer, jobEndedBeforeAcceptance, latestJobForShot } from "../shared/productionShotJobs";
 import { canvasShotClaimCommandId } from "../shared/productionRunCommandId";
 import { decideShotClaim } from "../shared/decideShotClaim";
+import { stableAuthorizationJson } from "../productionRun/productionGenerationAuthorization";
+import { readCanvasNodeScopeFromRecord } from "../shared/canvas/canvasNodeScopeSnapshot";
+import type { WorkspaceProjectRecordV2 } from "../workspace/workspaceTypes";
 import type { CanvasConsentShot } from "./appIntegrationCanvasShot";
+import { withCanvasBeforeSend } from "./canvasTransportProvider";
 
 export type CanvasHandOverLink = { runId: string; shotId: string };
 
@@ -66,8 +70,13 @@ export function handOverFailureOf(error: unknown, job?: ProductionJob): Generati
   const raw =
     error && typeof error === "object" && typeof (error as { code?: unknown }).code === "string"
       ? (error as { code: string }).code
-      : job?.errorCode;
+      : (error instanceof Error && error.message === "generation_reference_scope_changed"
+        ? "generation_reference_scope_changed"
+        : job?.errorCode);
   const reason = error && typeof error === "object" ? (error as { reason?: unknown }).reason : undefined;
+  if (raw === "generation_reference_scope_changed") {
+    return { kind: "not_sent", code: "generation_reference_scope_changed" };
+  }
   if (raw === "production_shot_claimed" && reason === "needs_reconcile")
     return { kind: "not_sent", code: "node_needs_reconcile" };
   if (raw === "production_shot_claimed" && reason === "in_flight")
@@ -225,4 +234,66 @@ export function decisionFor(input: {
     throw coded(`generation_policy_not_direct: ${canvasRunId}`, "generation_policy_not_direct", "policy_not_direct");
   }
   return { kind: "policy", policyMode: "project", policySurface: IN_APP_AGENT_POLICY_SURFACE };
+}
+
+function linkCandidateSnapshot(run: ProductionRun | null | undefined, shotId: string | undefined): string | null {
+  if (!run || !shotId) return null;
+  const shot = run.generationPlan?.shots?.find((candidate) => candidate.shotId === shotId);
+  return shot ? stableAuthorizationJson(shot.candidate) : null;
+}
+
+/**
+ * Snapshot semantic node/handover state before upload so beforeSend aborts only on real scope drift.
+ * The dispatched snapshot carried from the renderer store is the primary baseline; lagging disk writes
+ * converging to that dispatched snapshot (or remaining unchanged pre-flush) are never false-refused.
+ */
+export function createCanvasScopeGuard(input: {
+  projectId: string;
+  nodeId: string;
+  dispatchedNodeSnapshot?: string | null;
+  initialRecord: WorkspaceProjectRecordV2 | null;
+  link: CanvasHandOverLink | undefined;
+  readProject: (projectId: string) => WorkspaceProjectRecordV2 | null;
+  readRun: (projectId: string, runId: string) => ProductionRun | null;
+}): () => void {
+  const diskBaseline = readCanvasNodeScopeFromRecord(input.initialRecord, input.nodeId);
+  const dispatchedSnapshot =
+    typeof input.dispatchedNodeSnapshot === "string" && input.dispatchedNodeSnapshot.length > 0
+      ? input.dispatchedNodeSnapshot
+      : diskBaseline.status === "present"
+        ? diskBaseline.snapshot
+        : null;
+  const initialLinkSnapshot = input.link
+    ? linkCandidateSnapshot(input.readRun(input.projectId, input.link.runId), input.link.shotId)
+    : null;
+  return () => {
+    const currentRecord = input.readProject(input.projectId);
+    if (!currentRecord) throw coded("generation_reference_scope_changed", "generation_reference_scope_changed", "scope_changed");
+    if (dispatchedSnapshot !== null) {
+      const currentDisk = readCanvasNodeScopeFromRecord(currentRecord, input.nodeId);
+      if (currentDisk.status !== "unavailable") {
+        const matchesDispatched = currentDisk.status === "present" && currentDisk.snapshot === dispatchedSnapshot;
+        const unchangedPreFlushDisk =
+          diskBaseline.status === currentDisk.status
+          && (diskBaseline.status !== "present" || (currentDisk.status === "present" && currentDisk.snapshot === diskBaseline.snapshot));
+        if (!matchesDispatched && !unchangedPreFlushDisk) {
+          throw coded("generation_reference_scope_changed", "generation_reference_scope_changed", "scope_changed");
+        }
+      }
+    }
+    if (input.link && initialLinkSnapshot !== null) {
+      const currentLinkSnapshot = linkCandidateSnapshot(input.readRun(input.projectId, input.link.runId), input.link.shotId);
+      if (currentLinkSnapshot !== initialLinkSnapshot) {
+        throw coded("generation_reference_scope_changed", "generation_reference_scope_changed", "scope_changed");
+      }
+    }
+  };
+}
+
+/** Run `work` with the canvas/Run reference-scope guard bound to `beforeSend`. */
+export function withCanvasScopeGuard<T>(
+  input: Parameters<typeof createCanvasScopeGuard>[0],
+  work: () => Promise<T>,
+): Promise<T> {
+  return withCanvasBeforeSend(createCanvasScopeGuard(input), work);
 }

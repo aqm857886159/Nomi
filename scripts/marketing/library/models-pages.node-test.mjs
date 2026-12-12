@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
-import { modelMetaDescription, specRows } from './models-pages.mjs'
+import { formatBenchmarkMetric, formatCompareBenchmarks, getBenchmark } from './benchmarks.mjs'
+import { modelMetaDescription, modelPages, renderModelDetail, specRows } from './models-pages.mjs'
+import { shared } from '../content.mjs'
+import { loadSiteData } from './data.mjs'
 
 const model = (facts = {}) => ({
   slug: 'alpha',
@@ -77,4 +80,58 @@ test('the public video specifications preserve the documented APIMart channel sc
     assert.deepEqual(get(slug).facts.durationSeconds.options, ['4', '6', '8'])
     assert.equal(get(slug).facts.audio, true)
   }
+})
+
+test('modelPages includes bilingual /models/compare and model detail renders HowTo JSON-LD cleanly for legacy pages', () => {
+  const data = loadSiteData()
+  const runtimeFacts = { ...shared, version: '0.24.1' }
+  const pages = modelPages(data)
+  assert.ok(pages.some((entry) => entry.output['zh-CN'] === 'marketing/models/compare.html' && entry.output.en === 'marketing/en/models/compare.html'))
+  const comparePage = pages.find((entry) => entry.output.en === 'marketing/en/models/compare.html')
+  const compareHtml = comparePage.render('en', runtimeFacts)
+  assert.match(compareHtml, /id="video-matrix"/)
+  assert.match(compareHtml, /id="image-matrix"/)
+  assert.match(compareHtml, /"@type":"FAQPage"/)
+  assert.match(compareHtml, /"@type":"ItemList"/)
+
+  const legacyModel = data.models.find((entry) => entry.slug === 'flux-1-krea')
+  if (legacyModel) {
+    const html = renderModelDetail('en', runtimeFacts, data, legacyModel)
+    assert.match(html, /"@type":"TechArticle"/)
+    assert.match(html, /"@type":"HowTo"/)
+    assert.ok(!html.includes('id="evaluation"'))
+    assert.ok(!html.includes('"@type":"FAQPage"'))
+  }
+})
+
+test('benchmark formatters render exact numeric scores, intervals, sample counts, anchor, and unlisted states', () => {
+  assert.equal(
+    formatBenchmarkMetric({ benchmark: 'aa-video-i2v', date: '2026-12-12', rank: 1, rankRange: [1, 3], elo: 1158, ci: 13, votes: 6870, summary: 'x' }, 'zh-CN'),
+    '#1（区间 1–3） · 1,158 ± 13 Elo（95% CI 1,145–1,171） · 6,870 样本',
+  )
+  assert.equal(
+    formatBenchmarkMetric({ benchmark: 'higgsfield-video', date: '2026-12-12', rank: 1, elo: 1202.6, ciLow: 1196.7, ciHigh: 1208.0, winRate: 67.97, votes: 43858, summary: 'x' }, 'en'),
+    '#1 · 1,202.6 Elo (95% CI 1,196.7–1,208.0) · 67.97% win rate · 43,858 votes',
+  )
+  assert.equal(
+    formatBenchmarkMetric({ benchmark: 'aa-video-t2v', date: '2026-12-12', rank: 28, rankRange: [28, 29], elo: 1000, anchor: true, votes: 8891, summary: 'x' }, 'en'),
+    '#28 (range 28–29) · 1,000 Elo (anchor) · 8,891 samples',
+  )
+  assert.equal(
+    formatBenchmarkMetric({ benchmark: 'aa-video-t2v', date: '2026-12-12', status: 'unlisted', summary: 'x' }, 'zh-CN'),
+    '截至 2026-12-12 暂无收录',
+  )
+  const compareText = formatCompareBenchmarks([
+    { benchmark: 'aa-video-i2v', date: '2026-12-12', rank: 1, rankRange: [1, 3], elo: 1158, ci: 13, votes: 6870, summary: 'x' },
+    { benchmark: 'aa-video-t2v', date: '2026-12-12', rank: 7, rankRange: [5, 12], elo: 1150, ci: 12, votes: 6326, summary: 'x' },
+  ], 'zh-CN')
+  assert.equal(compareText, 'AA-Video-I2V v2.1 #1（1,158 ± 13 Elo）；AA-Video-T2V v2.1 #7（1,150 ± 12 Elo）（2026-12-12 核）')
+
+  const editingBench = getBenchmark('aa-video-editing')
+  assert.equal(editingBench?.name, 'Artificial Analysis AA-Video-Editing v1.2')
+  assert.equal(editingBench?.shortName, 'AA-Video-Editing v1.2')
+  const editCompare = formatCompareBenchmarks([
+    { benchmark: 'aa-video-editing', date: '2026-12-12', rank: 1, elo: 1217, ci: 9, votes: 11793, summary: 'x' },
+  ], 'zh-CN')
+  assert.equal(editCompare, 'AA-Video-Editing v1.2 #1（1,217 ± 9 Elo）（2026-12-12 核）')
 })

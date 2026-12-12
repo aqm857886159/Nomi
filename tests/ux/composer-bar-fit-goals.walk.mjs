@@ -38,7 +38,7 @@ const read = p => p.evaluate(() => {
   const selects = [...bar.querySelectorAll('button[aria-haspopup="listbox"]')]
   const model = selects[0], mode = selects[1]
   const summary = footer.querySelector('[data-parameter-summary]')
-  const send = footer.querySelector('[data-bar-segment="generate"]')
+  const send = footer.querySelector('[data-send-cost-group]') ?? footer.querySelector('[data-bar-segment="generate"]')
   const clipped = el => Boolean(el) && [el, ...el.querySelectorAll('*')].some(n => n.scrollWidth > n.clientWidth + .5)
   const copy = send?.cloneNode(true)
   copy?.querySelectorAll('[data-send-cost]').forEach(n => n.remove())

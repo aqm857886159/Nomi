@@ -58,9 +58,9 @@ describe("onboarding discovery IPC preserves the shared result contract", () => 
       ok: false,
       status: 200,
       failureKind: "auth",
-      error: expect.stringContaining("HTTP 200: provider returned expired."),
+      error: "HTTP 200: expired",
     });
-    expect((result as { error?: string })?.error).toContain("Next:");
+    expect((result as { error?: string })?.error).not.toContain("Next:");
   });
 
   it("classifies invalid addresses before the network", async () => {

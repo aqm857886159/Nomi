@@ -65,7 +65,7 @@ describe('the run record carries which (vendor, model) the run was dispatched to
     const message = encodeStructuredErrorMessage({ code: 'submission_not_sent', reason: 'never_reached_network' }, 'asset upload timeout')
     const { submitCanvasShotRun } = await vi.importActual<typeof import('../../api/taskApi')>('../../api/taskApi')
     const canvasSubmit = vi.fn(async () => { throw new Error(message) })
-    const track = vi.fn(async (_event: { eventName: string; props: { errorType?: string } }) => ({ queued: true }))
+    const track = vi.fn(async (_event: { eventName: string; props: { class?: string; code?: string; upstreamStatus?: string } }) => ({ queued: true }))
     vi.stubGlobal('window', { nomiDesktop: { tasks: { canvasSubmit }, telemetry: { track } } })
     try {
       for (let intent = 0; intent < 9; intent++) {
@@ -78,8 +78,8 @@ describe('the run record carries which (vendor, model) the run was dispatched to
         }
         await expect(runGenerationNode(node.id, { target, executor })).rejects.toThrow(message)
       }
-      const failures = track.mock.calls.map(([event]) => [event.eventName, event.props.errorType])
-      expect(failures).toEqual(Array.from({ length: 9 }, () => ['generation.completed', 'submission-not-sent']))
+      const failures = track.mock.calls.map(([event]) => [event.eventName, event.props.class, event.props.code, event.props.upstreamStatus])
+      expect(failures).toEqual(Array.from({ length: 9 }, () => ['generation.completed', 'ours', 'generation.submission-not-sent', 'not-sent']))
       expect(canvasSubmit).toHaveBeenCalledTimes(9)
     } finally {
       vi.unstubAllGlobals()

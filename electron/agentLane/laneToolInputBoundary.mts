@@ -28,6 +28,7 @@ import {
 import type { LaneToolPublicFailure } from '../shared/agentLane/laneToolFailureEnvelope.js';
 import type { LaneToolOwnFailureCode } from '../shared/observability/errorTaxonomy.js';
 import { LANE_REPEATED_FAILURE_BLOCK, type LaneFailureIdentity, type LaneRepeatedFailureTracker } from './laneRepeatedFailure.mjs';
+import { MalformedJsonArgumentError } from '../shared/agentCapabilities/modelArgumentTolerance.js';
 import type { LaneToolFailureEvent } from './laneRuntimePort.js';
 
 /** 被熔断拦下的那一次调用的码（立即结果没有 `details`，码写在正文首行）。 */
@@ -53,7 +54,7 @@ type ContractSpec = Readonly<{
 
 export type LaneToolInputBoundary = Readonly<{
   wrap<T extends BoundaryTool>(tools: readonly T[]): T[];
-  prepare(toolName: string, args: unknown, run: () => unknown): Promise<string | undefined>;
+  prepare(toolName: string, args: unknown, run: () => unknown, toolCallId?: string): Promise<string | undefined>;
   settle(toolName: string, isError: boolean, failure: LaneFailureIdentity | undefined): { consecutive: number; stop?: string };
   failureOf(input: Readonly<{ toolName: string; toolCallId?: string; args: unknown; text: string }>): LaneToolPublicFailure | undefined;
 }>;
@@ -104,6 +105,7 @@ export function createLaneToolInputBoundary(options: Readonly<{
     options.onFailure?.({
       toolName,
       code: failure?.code ?? 'unknown',
+      ...(failure?.issues?.length ? { issues: failure.issues.map(issue => issue.path) } : {}),
       attempt: consecutive,
       breakerTripped: wall !== null,
       ...(failure?.problem?.code ? { reason: failure.problem.code } : {}),
@@ -128,16 +130,29 @@ export function createLaneToolInputBoundary(options: Readonly<{
       return { ok: true, args: tool.prepareArguments ? tool.prepareArguments(args) : args };
     } catch (error) {
       if (error instanceof LaneDomainFailure) return { ok: false, failure: error.failure };
+      if (error instanceof MalformedJsonArgumentError) {
+        const base = toolArgumentsRejected(
+          tool.name,
+          [{ path: error.field || '(root)', kind: 'invalid', expected: 'valid JSON' }],
+          exampleOf(tool.name),
+        );
+        return { ok: false, failure: { ...base, message: `${base.message} ${error.detail}` } };
+      }
       throw error;
     }
   }
 
-  function rejectPreparation(toolName: string, args: unknown, error: unknown): string | undefined {
-    if (error instanceof LaneDomainFailure) return reject(toolName, error.failure);
+  function rejectPreparation(toolName: string, args: unknown, error: unknown, toolCallId?: string): string | undefined {
+    if (error instanceof LaneDomainFailure) {
+      if (toolCallId) settledFailures.set(toolCallId, laneToolPublicFailure(error.failure));
+      return reject(toolName, error.failure);
+    }
     const zodIssues = zodIssuesOfError(error);
     if (!zodIssues) return undefined;
-    return reject(toolName, toolArgumentsRejected(toolName,
-      issuesFromZod(zodIssues, args, originals.get(toolName)?.parameters), exampleOf(toolName)));
+    const failure = toolArgumentsRejected(toolName,
+      issuesFromZod(zodIssues, args, originals.get(toolName)?.parameters), exampleOf(toolName));
+    if (toolCallId) settledFailures.set(toolCallId, laneToolPublicFailure(failure));
+    return reject(toolName, failure);
   }
 
   function contractFailure(toolName: string, args: unknown): LaneToolFailureShape | undefined {
@@ -185,12 +200,12 @@ export function createLaneToolInputBoundary(options: Readonly<{
         return Object.assign(Object.create(Object.getPrototypeOf(tool) as object) as T, tool, { prepareArguments });
       });
     },
-    async prepare(toolName, args, run) {
+    async prepare(toolName, args, run, toolCallId) {
       try {
         await run();
         return undefined;
       } catch (error) {
-        const rejected = rejectPreparation(toolName, args, error);
+        const rejected = rejectPreparation(toolName, args, error, toolCallId);
         if (rejected === undefined) throw error;
         return rejected;
       }

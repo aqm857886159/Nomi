@@ -2,16 +2,108 @@
 model: minimax h3
 name: MiniMax H3
 maker: MiniMax
-released: 2026-07-31
-checkedAt: 2026-09-28
+released: "2026-07-31"
+checkedAt: "2026-12-12"
 headline: MiniMax 的多模态视频模型，图文声像都能当参考，原生立体声，最高 2K，也叫 Hailuo 3。
+description: "MiniMax H3 在 Nomi 中的能力与实战指南：768P 到 2K 上下文内重生成、AA-Video-T2V v2.1 #4（1,162 Elo）、结构化剧本音画分轨与 12 参考上限。"
+verdict: "通过「上下文内重生成」实现真正清晰的 2K 招牌与文字纹理（而非传统超分涂抹），AA-Video-T2V v2.1 排名 #4（1,162 ± 11 Elo），支持 9 图 + 3 视频 + 3 音频（共 12 份）多模态参考。"
+bestFor:
+  - 画面里需要清晰店招、产品包装文字与片头标题的商业短片与 2K 成片交付
+  - 按结构化剧本写法严格区分 <d>[Language] 对白</d>、overall_soundscape 环境音与背景配乐
+  - 结合参考视频运镜、角色图像与参考音频的 4–15 秒复杂多模态迁移镜头
+notFor:
+  - 单次生成上限为 15 秒（4–15 秒，超长片段请选 Seedance 2.5、Wan 3.0 或 HappyWan）
+  - Nomi 中原生音频开关仅在 minimax-h3（APIMart 通道）可用；minimax-h3-max 在 Nomi 目录中默认无原生音频
+  - 首尾帧模式与多模态参考不可同次混用；不把对白写进 <d>...</d> 标签容易导致人物把音效词念出口
+evaluation:
+  - benchmark: aa-video-t2v
+    date: "2026-12-12"
+    rank: 4
+    rankRange: [3, 6]
+    elo: 1162
+    ci: 11
+    votes: 10220
+    variant: 768p
+    summary: 在 2026 年 12 月 AA-Video-T2V v2.1 榜位列第 4（10,220 样本），文生指令遵循与招牌文字清晰度突出。
+  - benchmark: aa-video-i2v
+    date: "2026-12-12"
+    rank: 7
+    rankRange: [4, 9]
+    elo: 1135
+    ci: 12
+    votes: 8332
+    variant: 768p
+    summary: 在 AA 图生视频榜位列第 7，首帧驱动与参考迁移表现稳健。
+  - benchmark: aa-video-editing
+    date: "2026-12-12"
+    rank: 6
+    rankRange: [5, 6]
+    elo: 1149
+    ci: 9
+    votes: 11495
+    variant: 768p
+    summary: 在 AA 视频编辑榜位列第 6（11,495 样本），依托统一多模态理解处理局部修改与重绘。
+  - benchmark: higgsfield-video
+    date: "2026-12-12"
+    rank: 8
+    elo: 810.5
+    ciLow: 804.4
+    ciHigh: 816.7
+    winRate: 31.45
+    votes: 47624
+    summary: 在 Higgsfield 视频盲测榜位列第 8，明显落后于其在 AA 文生/编辑榜的表现，建议结合 2K 重生成实测。
+cases:
+  - title: 带清晰店招与日语/英语分轨对白的深夜拉面店
+    scenario: 使用 MiniMax 官方结构化格式隔离对白、环境拟音与背景音乐，防止角色误读音效词
+    settings: 文生视频 · 16:9 · 5 秒 · 2K · APIMart 开启声音
+    prompt: |
+      integrated_multimodal_description:
+      [Shot 1] (00:00.000 - 00:05.000) Live-action, cinematic. A close-up tracking shot inside a bustling Tokyo ramen shop at night. Steam billows from a ceramic bowl. A chef places a soft-boiled egg cut in half onto the noodles. A clean sign on the back wall reads "MIDNIGHT RAMEN" in crisp white English letters. Speaker (S1) leans in and whispers, <d>[English] This is the best spot in the city.</d>
+
+      overall_soundscape: Heavy hiss of boiling broth, bubbling water, faint murmurs of patrons and clinking chopsticks.
+      non_diegetic_music: Low-fi ambient jazz instrumental with warm vinyl crackle.
+  - title: 首帧跑车海岸加速商业镜头（适配 2K 再生成）
+    scenario: 基于 Picture 1 首帧锁定车型与海岸构图，再配合 minimax-h3-regeneration 升至 2K 质感
+    settings: 图生视频（首帧）· 16:9 · 6 秒 · 768P → 2K 再生成
+    prompt: |
+      How the reference pictures align with the target video - Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video.
+
+      integrated_multimodal_description:
+      [Shot 1] Live-action, commercial style. Starting exactly from the framing and subject in Picture 1, a vintage yellow sports car accelerates smoothly down a sun-drenched coastal highway. The camera tracks steadily alongside the passenger window.
+
+      overall_soundscape: Roaring vintage engine, tires humming against asphalt, rushing coastal wind.
+      non_diegetic_music: Upbeat driving indie-rock synth bassline.
+faqs:
+  - q: Nomi 里的 minimax-h3、minimax-h3-max 和 minimax-h3-regeneration 怎么分工？
+    a: minimax-h3 为旗舰全能版（768P/2K，4–15 秒，APIMart 通道支持原生立体声）；minimax-h3-max 主打高吞吐（480P/768P/1080P，5–15 秒，在 Nomi 中不输出音频）；minimax-h3-regeneration 专门用于把已有的 768P 视频上下文内重生成到 2K。
+  - q: 为什么有时候角色会把我的音效描述直接念出来？
+    a: 请把角色口播台词放进 <d>[Language] ...</d> 标签，把拟音写进 overall_soundscape（如果安静可写 N/A），即可把对话和环境声清晰分轨。
+  - q: 什么是 MiniMax H3 的 2K 上下文内重生成（In-Context Regeneration）？
+    a: 它不像传统超分那样只做像素锐化，而是把 768P 视频连同原提示词和音频上下文重新送入多模态 Transformer 重绘人脸、面料和小字招牌，同时锁死音轨不变。
+  - q: MiniMax H3 支持开源本地部署吗？
+    a: MiniMax 已在 Hugging Face 开源 H3-Base 基础权重，但 H3-Context-IR 与 2K 上下文内重生成能力仍依托托管 API 通道提供。
+relatedModels:
+  - kling-3-0
+  - seedance-2-5
+  - wan-3-0
+  - magi-2
 sources:
   - title: MiniMax H3：An Open Model Breaking the Boundaries Between Tasks and Modalities（MiniMax 官方博客，2026-07-31）
     url: https://www.minimax.io/blog/minimax-h3
+  - title: MiniMax H3 开源仓库与技术指标（Hugging Face）
+    url: https://huggingface.co/MiniMaxAI/MiniMax-H3
   - title: Video Generation（MiniMax 官方 API 文档）
     url: https://platform.minimax.io/docs/guides/video-generation
   - title: MiniMax H3 接口文档（Kie.ai）
     url: https://docs.kie.ai/market/minimax-h3/text-to-video
+  - title: Artificial Analysis Video Text-to-Video 排行榜
+    url: https://artificialanalysis.ai/video/leaderboard/text-to-video
+  - title: Artificial Analysis Video Image-to-Video 排行榜
+    url: https://artificialanalysis.ai/video/leaderboard/image-to-video
+  - title: Artificial Analysis Video Editing 排行榜
+    url: https://artificialanalysis.ai/video/leaderboard/video-editing
+  - title: Higgsfield Video Arena 排行榜
+    url: https://higgsfield.ai/arena/video
 ---
 
 ## 新在哪

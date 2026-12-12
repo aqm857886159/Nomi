@@ -20,9 +20,12 @@ export function renderBreadcrumbs(crumbs, locale) {
 const titleJoiner = (locale) => (locale === 'zh-CN' ? '' : ' ')
 
 /** 库页页头：比首页首屏矮一截。`anchors` 是分组锚点条 [{ id, label, count }]。 */
-export function renderLibraryHero({ eyebrow, titleLead, titleEmphasis, lede, anchors = [], crumbs, locale }) {
+export function renderLibraryHero({ eyebrow, titleLead, titleEmphasis, lede, anchors = [], actions = [], crumbs, locale }) {
   const chips = anchors.length
     ? `<nav class="group-anchors" aria-label="${escapeAttr(eyebrow)}">${anchors.map((anchor) => `<a href="#${escapeAttr(anchor.id)}">${escapeText(anchor.label)}${anchor.count != null ? `<span>${anchor.count}</span>` : ''}</a>`).join('')}</nav>`
+    : ''
+  const actionRow = actions.length
+    ? `<div class="hero-actions">${actions.map((action) => `<a class="button ${action.primary ? 'primary' : 'quiet'}"${action.download ? ' data-download-nomi' : ''} href="${escapeAttr(action.download ? action.href : localizedPath(locale, action.href))}">${escapeText(action.label)}</a>`).join('')}</div>`
     : ''
   const emphasis = titleEmphasis ? `${titleJoiner(locale)}<em>${escapeText(titleEmphasis)}</em>` : ''
   return `<section class="lib-hero">
@@ -31,6 +34,7 @@ export function renderLibraryHero({ eyebrow, titleLead, titleEmphasis, lede, anc
     <p class="eyebrow">${escapeText(eyebrow)}</p>
     <h1 class="display lib-title"><span>${escapeText(titleLead)}</span>${emphasis}</h1>
     ${lede ? `<p class="lede">${escapeText(lede)}</p>` : ''}
+    ${actionRow}
     ${chips}
   </div>
 </section>`
@@ -104,14 +108,14 @@ export function renderAttribution({ source, authors = [source.author], license, 
 </aside>`
 }
 
-/** 页底的下载条：每个库页都以它收尾，把读完的人带到下载。 */
-export function renderDownloadBand(locale, { title, body } = {}) {
+/** 页底的下载条：首页和每个库页都以它收尾，把读完的人带到下载（默认标题就是首页主句）。 */
+export function renderDownloadBand(locale, { title, body, id } = {}) {
   const content = contentByLocale[locale]
-  return `<section class="download-band">
+  return `<section class="download-band"${id ? ` id="${escapeAttr(id)}"` : ''}>
   <div class="wrap download-band-inner">
     <div>
-      <h2>${escapeText(title ?? `${content.hero.titleLead}${titleJoiner(locale)}${content.hero.titleEmphasis}`)}</h2>
-      <p>${escapeText(body ?? content.hero.meta)}</p>
+      <h2>${escapeText(title ?? content.hero.titleLines.join(titleJoiner(locale)))}</h2>
+      <p>${escapeText(body ?? content.download.meta)}</p>
     </div>
     <a class="button primary" data-download-nomi href="#download-options">${escapeText(content.hero.download)}</a>
   </div>

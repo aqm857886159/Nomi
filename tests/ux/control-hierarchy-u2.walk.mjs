@@ -12,6 +12,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import { closeSettings, newProjectEntry, openSettings, switchWorkspace } from './_shell.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
@@ -119,6 +120,17 @@ try {
     const d = document.querySelector('[data-board="settings.about.unified"]')
     return d ? (d.textContent || '').replace(/\s+/g, ' ').slice(0, 300) : ''
   })
+  const onboardingEntry = getWin().locator('[data-about-onboarding-entry="true"]')
+  const onboardingEntryTitle = uiText('zh-CN', 'settings.about.onboardingRowTitle')
+  const onboardingEntryOk = await onboardingEntry.isVisible().catch(() => false)
+    && (await onboardingEntry.innerText().catch(() => '')).includes(onboardingEntryTitle)
+  let onboardingChecklistSteps = 0
+  if (onboardingEntryOk) {
+    await onboardingEntry.click()
+    const checklist = getWin().locator('[data-onboarding-checklist="settings"]')
+    await checklist.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) }).catch(() => {})
+    onboardingChecklistSteps = await checklist.locator('[data-step]').count().catch(() => 0)
+  }
   note('设置·关于', aboutTexts.slice(0, 160))
   await snap('03-settings-about.png')
   await closeSettings(getWin())
@@ -172,7 +184,7 @@ try {
   console.log('\n=== 判据 ===')
   const verdicts = [
     ['设置·通用有语言分段 2 段', localeBtns === 2],
-    ['设置·关于含「重看开屏动画」', /重看开屏动画/.test(aboutTexts)],
+    ['设置·关于含「上手 4 步指引」并可打开 4 步清单', onboardingEntryOk && onboardingChecklistSteps === 4],
     ['设置·关于含版本号', /当前版本|Version/.test(aboutTexts)],
     // 任务入口必须常驻：否则重启后内存队列为空，用户连任务面板和通知设置都找不到。
     ['无任务时仍有「任务」入口', (rightCluster?.labels || []).some((l) => /^任务$/.test(l))],

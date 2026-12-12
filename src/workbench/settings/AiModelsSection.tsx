@@ -3,7 +3,7 @@ import React, { type JSX } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 
-import { DesignSwitch, ICON_TIERS, WorkbenchButton } from '../../design'
+import { DesignButton, DesignSwitch, DesignTextInput, ICON_TIERS } from '../../design'
 import { getDesktopBridge, type AssetTransportChannelView } from '../../desktop/bridge'
 import type { AutomationPolicySettings } from '../../../electron/shared/contracts/automationPolicyContract'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
@@ -184,7 +184,7 @@ export function AiModelsSection({
         title={t('settings.ai.title')}
         subtitle={t('settings.modelsHome.policyHint')}
       />
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         <DefaultGenerationModelsSection
           models={models}
           vendorNameOf={vendorNameOf}
@@ -207,7 +207,7 @@ export function AiModelsSection({
             title={t('settings.ai.upload.title')}
             titleId="settings-upload-title"
           >
-            <div className="px-3.5 py-2.5" data-settings-upload-channels>
+            <div className="px-3 py-3" data-settings-upload-channels>
               <strong className="text-body-sm font-medium text-nomi-ink">{t('settings.ai.upload.channel.title')}</strong>
               {Array.from(channelGroups, ([key, group]) => {
                 const [channel] = group
@@ -231,6 +231,7 @@ export function AiModelsSection({
             </div>
 
             <SettingsRow
+              wideHint
               title={t('settings.ai.upload.minimize')}
               trailing={(
                 <DesignSwitch
@@ -242,6 +243,7 @@ export function AiModelsSection({
             />
 
             <SettingsRow
+              wideHint
               title={t('settings.ai.upload.anonymousPrompt')}
               trailing={(
                 <DesignSwitch
@@ -253,49 +255,51 @@ export function AiModelsSection({
             />
           </SettingsGroup>
 
-          <details className="mt-2.5 rounded-nomi border border-nomi-line bg-nomi-paper px-3.5 py-2" data-settings-custom-relay>
-            <summary className="cursor-pointer text-caption font-medium text-nomi-ink-80">
-              {t('settings.modelsHome.advanced')}
-            </summary>
-            <div className="mt-2.5 grid gap-2 pb-1">
-              <div className="text-micro leading-relaxed text-nomi-ink-40">
-                {t('settings.ai.upload.customRelay.hint')}
+          <SettingsGroup title={t('settings.ai.upload.customRelay.title')} className="mt-4">
+            <details className="px-3 py-3" data-settings-custom-relay>
+              <summary className="cursor-pointer text-body-sm font-medium text-nomi-ink">
+                {t('settings.ai.upload.customRelay.summary')}
+              </summary>
+              <div className="mt-3 grid gap-3">
+                <div className="text-caption leading-4 text-nomi-ink-60">
+                  {t('settings.ai.upload.customRelay.hint')}
+                </div>
+                <label className="grid gap-1">
+                  <span className="text-caption text-nomi-ink-60">{t('settings.ai.upload.customRelay.endpoint')}</span>
+                  <DesignTextInput
+                    size="xs"
+                    data-settings-field="asset-relay-endpoint"
+                    type="url"
+                    value={relayEndpoint}
+                    onChange={(event) => setRelayEndpoint(event.currentTarget.value)}
+                    placeholder={t('settings.ai.upload.customRelay.endpointPlaceholder')}
+                    aria-label={t('settings.ai.upload.customRelay.endpoint')}
+                  />
+                </label>
+                <label className="grid gap-1">
+                  <span className="text-caption text-nomi-ink-60">{t('settings.ai.upload.customRelay.token')}</span>
+                  <DesignTextInput
+                    size="xs"
+                    data-settings-field="asset-relay-token"
+                    type="password"
+                    value={relayToken}
+                    onChange={(event) => setRelayToken(event.currentTarget.value)}
+                    placeholder={relayHasToken ? t('settings.ai.upload.customRelay.tokenSaved') : t('settings.ai.upload.customRelay.tokenPlaceholder')}
+                    aria-label={t('settings.ai.upload.customRelay.token')}
+                  />
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <DesignButton size="xs" variant="filled" disabled={relaySaving || !relayEndpoint.trim()} onClick={() => { void saveRelay() }}>
+                    {t('settings.ai.upload.customRelay.save')}
+                  </DesignButton>
+                  <DesignButton size="xs" variant="default" disabled={relaySaving || (!relayEnabled && !relayHasToken)} onClick={() => { void clearRelay() }}>
+                    {t('settings.ai.upload.customRelay.clear')}
+                  </DesignButton>
+                  {relayMessage ? <span className="text-caption text-nomi-ink-60" role="status">{relayMessage}</span> : null}
+                </div>
               </div>
-              <label className="grid gap-1">
-                <span className="text-micro text-nomi-ink-60">{t('settings.ai.upload.customRelay.endpoint')}</span>
-                <input
-                  data-settings-field="asset-relay-endpoint"
-                  type="url"
-                  value={relayEndpoint}
-                  onChange={(event) => setRelayEndpoint(event.target.value)}
-                  placeholder={t('settings.ai.upload.customRelay.endpointPlaceholder')}
-                  aria-label={t('settings.ai.upload.customRelay.endpoint')}
-                  className="h-8 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2.5 text-caption text-nomi-ink outline-none focus:border-nomi-ink-40"
-                />
-              </label>
-              <label className="grid gap-1">
-                <span className="text-micro text-nomi-ink-60">{t('settings.ai.upload.customRelay.token')}</span>
-                <input
-                  data-settings-field="asset-relay-token"
-                  type="password"
-                  value={relayToken}
-                  onChange={(event) => setRelayToken(event.target.value)}
-                  placeholder={relayHasToken ? t('settings.ai.upload.customRelay.tokenSaved') : t('settings.ai.upload.customRelay.tokenPlaceholder')}
-                  aria-label={t('settings.ai.upload.customRelay.token')}
-                  className="h-8 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2.5 text-caption text-nomi-ink outline-none focus:border-nomi-ink-40"
-                />
-              </label>
-              <div className="flex flex-wrap items-center gap-2">
-                <WorkbenchButton size="sm" disabled={relaySaving || !relayEndpoint.trim()} onClick={() => { void saveRelay() }}>
-                  {t('settings.ai.upload.customRelay.save')}
-                </WorkbenchButton>
-                <WorkbenchButton size="sm" disabled={relaySaving || (!relayEnabled && !relayHasToken)} onClick={() => { void clearRelay() }}>
-                  {t('settings.ai.upload.customRelay.clear')}
-                </WorkbenchButton>
-                {relayMessage ? <span className="text-micro text-nomi-ink-60" role="status">{relayMessage}</span> : null}
-              </div>
-            </div>
-          </details>
+            </details>
+          </SettingsGroup>
         </div>
       </div>
     </div>

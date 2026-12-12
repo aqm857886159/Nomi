@@ -79,10 +79,13 @@ export function useGenerationCanvasReactFlowHostEffects({
       setFocusRequest((count) => count + 1)
       setActiveCategoryId(target.categoryId || 'shots')
       if (select) selectNode(nodeId)
+      // 显式对焦接管本次视口过渡：selectNode 会同步触发 useSelectionComposerPan 预约双帧平移（沿用当前缩放），
+      // 必须立即取消它，否则两帧后会把对焦的缩回全貌动画覆盖回旧缩放（canvas-focus-composer-visible）。
+      cancelViewportAnimation()
     }
     window.addEventListener(FOCUS_GENERATION_NODE_EVENT, handleFocusNode)
     return () => window.removeEventListener(FOCUS_GENERATION_NODE_EVENT, handleFocusNode)
-  }, [flow, selectNode, setActiveCategoryId, t])
+  }, [cancelViewportAnimation, flow, selectNode, setActiveCategoryId, t])
 
   React.useEffect(() => {
     const pending = pendingFocusRef.current
@@ -120,6 +123,7 @@ export function useGenerationCanvasReactFlowHostEffects({
         composer: composerFocusFootprint(decision.node.kind),
         view,
       })
+      cancelViewportAnimation()
       animateViewportTo(next.zoom, { x: next.x, y: next.y }, 220)
     }
     return

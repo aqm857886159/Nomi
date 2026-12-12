@@ -5,6 +5,7 @@ import {
   consumeNodeVideoHoverPreviewPlay,
   isNodeVideoVolumeTakeover,
   markNodeVideoUserPlayback,
+  markNodeVideoUserTouched,
   releaseNodeVideoPlayback,
   startNodeVideoHoverPreview,
   stopNodeVideoHoverPreview,
@@ -77,6 +78,18 @@ describe('node video hover preview', () => {
     video.currentTime = 7.2
     stopNodeVideoHoverPreview(video)
     expect(video.currentTime).toBe(7.2)
+  })
+
+  it('a remounted element restored via markNodeVideoUserTouched skips hover preview without mutating mute', () => {
+    const remounted = fakeVideo(false)
+    remounted.currentTime = 4.5
+    markNodeVideoUserTouched(remounted)
+    startNodeVideoHoverPreview(remounted)
+    stopNodeVideoHoverPreview(remounted)
+    expect(remounted.play).not.toHaveBeenCalled()
+    expect(remounted.pause).not.toHaveBeenCalled()
+    expect(remounted.muted).toBe(false)
+    expect(remounted.currentTime).toBe(4.5)
   })
 
   it('the unmute that restores a stopped preview is not a user takeover', () => {

@@ -17,10 +17,12 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   IconServerBolt, IconPlugConnected, IconCircleCheck, IconAlertTriangle, IconRefresh,
-  IconExternalLink, IconRobot, IconMessage, IconHelp, IconCheck,
+  IconExternalLink, IconBolt, IconMessage, IconHelp, IconCheck,
 } from '@tabler/icons-react'
-import { cn } from '../../utils/cn'
+import { getAssistantBrandIcon } from '../../config/assistantIcons'
+import { DesignButton, ICON_TIERS } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
+import { AssistantBrandLogo } from '../../workbench/settings/SettingsPrimitives'
 import { notify } from '../notificationPolicy'
 import { FoldableModelCard } from './FoldableModelCard'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
@@ -151,21 +153,21 @@ export function LocalModelCard({ enabled, models, onChanged, onOpenDetails, deta
   const capabilityBadge = (verdict?: CapabilityVerdict): JSX.Element => {
     if (verdict === 'agent') {
       return (
-        <span className="inline-flex items-center gap-1 text-micro text-workbench-success bg-nomi-accent-soft px-2 py-0.5 rounded-full shrink-0">
-          <IconRobot size={11} stroke={1.8} />{t('onboardingProviders.localModel.capability.agent')}
+        <span className="inline-flex items-center gap-1 text-micro text-workbench-success-ink bg-nomi-accent-soft px-2 py-0.5 rounded-full shrink-0">
+          <IconBolt size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />{t('onboardingProviders.localModel.capability.agent')}
         </span>
       )
     }
     if (verdict === 'chat-only') {
       return (
         <span className="inline-flex items-center gap-1 text-micro text-nomi-ink-60 bg-nomi-ink-05 px-2 py-0.5 rounded-full shrink-0">
-          <IconMessage size={11} stroke={1.8} />{t('onboardingProviders.localModel.capability.chatOnly')}
+          <IconMessage size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />{t('onboardingProviders.localModel.capability.chatOnly')}
         </span>
       )
     }
     return (
-      <span className="inline-flex items-center gap-1 text-micro text-nomi-ink-40 bg-nomi-ink-05 px-2 py-0.5 rounded-full shrink-0">
-        <IconHelp size={11} stroke={1.8} />{t('onboardingProviders.localModel.capability.unknown')}
+      <span className="inline-flex items-center gap-1 text-micro text-nomi-ink-60 bg-nomi-ink-05 px-2 py-0.5 rounded-full shrink-0">
+        <IconHelp size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />{t('onboardingProviders.localModel.capability.unknown')}
       </span>
     )
   }
@@ -173,23 +175,29 @@ export function LocalModelCard({ enabled, models, onChanged, onOpenDetails, deta
   const installHints = (
     <div className="flex flex-col gap-1">
       {RUNTIME_ORDER.map((id) => (
-        <button
+        <DesignButton
           key={id}
           type="button"
+          size="xs"
+          variant="subtle"
           onClick={() => window.open(RUNTIME_META[id].homepage, '_blank', 'noopener')}
-          className="self-start inline-flex items-center gap-1 text-micro text-nomi-ink-30 hover:text-nomi-accent"
+          className="self-start text-micro text-nomi-ink-60 hover:text-nomi-accent"
+          rightSection={<IconExternalLink size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />}
         >
           {RUNTIME_META[id].label}
-          <IconExternalLink size={11} stroke={1.6} />
-        </button>
+        </DesignButton>
       ))}
     </div>
   )
 
+  const detectedBrand = hits?.find((hit) => hit.id === 'ollama' || hit.id === 'lmstudio')?.id
+
   return (
     <FoldableModelCard
-      glyph={<IconServerBolt size={16} stroke={1.6} />}
-      glyphTone="ink"
+      glyph={detectedBrand
+        ? <AssistantBrandLogo icon={getAssistantBrandIcon(detectedBrand)} size={18} framed={false} />
+        : <IconServerBolt size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} />}
+      glyphTone={detectedBrand ? 'logo' : 'ink'}
       name={t('onboardingProviders.localModel.cardName')}
       subtitle={t('onboardingProviders.localModel.subtitle')}
       status={cardStatus}
@@ -203,20 +211,22 @@ export function LocalModelCard({ enabled, models, onChanged, onOpenDetails, deta
         <div className="flex flex-col gap-1.5">
           {models.map((m) => (
             <div key={m.modelKey} className="flex items-center gap-2.5 px-3 py-2 bg-nomi-ink-05 rounded-nomi-sm">
-              <IconCircleCheck size={16} className="shrink-0 text-workbench-success" />
+              <IconCircleCheck size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="shrink-0 text-workbench-success-ink" />
               <div className="flex-1 min-w-0">
                 <div className="text-body-sm text-nomi-ink truncate font-mono">{translateModelDisplayText(m.labelZh)}</div>
-                {errors[m.modelKey] ? <p role="alert" className="mt-1 text-caption text-workbench-danger">{errors[m.modelKey]}</p> : null}
+                {errors[m.modelKey] ? <p role="alert" className="mt-1 text-caption text-workbench-danger-ink">{errors[m.modelKey]}</p> : null}
               </div>
               {capabilityBadge(verdicts[m.modelKey] ?? m.capability)}
-              <button
+              <DesignButton
                 type="button"
+                size="xs"
+                variant="subtle"
                 onClick={() => handleDisconnect(m.modelKey)}
                 disabled={busyModel === m.modelKey}
-                className="text-micro text-nomi-ink-40 hover:text-workbench-danger disabled:opacity-50 shrink-0"
+                className="text-micro text-nomi-ink-60 hover:text-workbench-danger-ink shrink-0"
               >
                 {t('onboardingProviders.localModel.disconnect')}
-              </button>
+              </DesignButton>
             </div>
           ))}
         </div>
@@ -230,7 +240,7 @@ export function LocalModelCard({ enabled, models, onChanged, onOpenDetails, deta
             return (
               <div key={hit.id} className="flex flex-col gap-1.5 rounded-nomi-sm border border-nomi-line px-3 py-2.5">
                 <div className="flex items-center gap-2">
-                  <IconCircleCheck size={15} className="shrink-0 text-workbench-success" />
+                  <IconCircleCheck size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="shrink-0 text-workbench-success-ink" />
                   <span className="text-body-sm font-semibold text-nomi-ink">{hit.label}</span>
                   <code className="text-micro font-mono text-nomi-ink-40">{hit.baseUrl}</code>
                 </div>
@@ -238,25 +248,25 @@ export function LocalModelCard({ enabled, models, onChanged, onOpenDetails, deta
                   connectable.map((modelId) => (
                     <div key={modelId} className="flex items-center gap-2 pl-6">
                       <div className="flex-1 min-w-0"><span className="text-caption font-mono text-nomi-ink-60 truncate">{modelId}</span>
-                        {errors[`${hit.baseUrl}/${modelId}`] ? <p role="alert" className="mt-1 text-caption text-workbench-danger">{errors[`${hit.baseUrl}/${modelId}`]}</p> : null}
+                        {errors[`${hit.baseUrl}/${modelId}`] ? <p role="alert" className="mt-1 text-caption text-workbench-danger-ink">{errors[`${hit.baseUrl}/${modelId}`]}</p> : null}
                       </div>
-                      <button
+                      <DesignButton
                         type="button"
+                        size="xs"
+                        variant="filled"
                         onClick={() => handleConnect(hit, modelId)}
+                        loading={busyModel === modelId}
                         disabled={busyModel === modelId}
-                        className={cn('inline-flex items-center gap-1 h-7 px-2.5 rounded-nomi-sm text-micro font-semibold shrink-0',
-                          'bg-nomi-ink text-nomi-paper hover:bg-nomi-accent disabled:opacity-50')}
+                        className="shrink-0"
+                        leftSection={<IconPlugConnected size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />}
                       >
-                        {busyModel === modelId
-                          ? <IconRefresh size={12} stroke={1.8} className="animate-spin" />
-                          : <IconPlugConnected size={12} stroke={1.8} />}
                         {t('onboardingProviders.localModel.connect')}
-                      </button>
+                      </DesignButton>
                     </div>
                   ))
                 ) : (
-                  <div className="pl-6 text-micro text-nomi-ink-30 inline-flex items-center gap-1">
-                    <IconCheck size={12} stroke={1.8} className="text-workbench-success" />
+                  <div className="pl-6 text-micro text-nomi-ink-60 inline-flex items-center gap-1">
+                    <IconCheck size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="text-workbench-success-ink" />
                     {hit.models.length > 0
                       ? t('onboardingProviders.localModel.allConnected')
                       : t('onboardingProviders.localModel.noModelsLoaded')}
@@ -269,7 +279,7 @@ export function LocalModelCard({ enabled, models, onChanged, onOpenDetails, deta
       ) : models.length === 0 ? (
         // 没探到任何本地服务：安静提示 + 安装引导（不报错——本地服务本就常没开）。
         <div className="flex items-start gap-2 rounded-nomi-sm bg-nomi-ink-05 px-3 py-2.5">
-          <IconAlertTriangle size={17} className="shrink-0 mt-0.5 text-nomi-ink-40" />
+          <IconAlertTriangle size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="shrink-0 mt-0.5 text-nomi-ink-60" />
           <div className="min-w-0">
             <div className="text-body-sm font-semibold text-nomi-ink">
               {probing ? t('onboardingProviders.localModel.detecting') : t('onboardingProviders.localModel.notDetectedTitle')}
@@ -281,15 +291,17 @@ export function LocalModelCard({ enabled, models, onChanged, onOpenDetails, deta
 
       {/* 重新检测 + 安装引导。 */}
       <div className="flex items-start justify-between gap-2">
-        <button
+        <DesignButton
           type="button"
+          size="xs"
+          variant="default"
           onClick={() => void probe()}
+          loading={probing}
           disabled={probing}
-          className="inline-flex items-center gap-1 h-8 px-2.5 text-caption text-nomi-ink-60 rounded-nomi-sm border border-nomi-line hover:border-nomi-ink-30 hover:text-nomi-accent disabled:opacity-50"
+          leftSection={<IconRefresh size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />}
         >
-          <IconRefresh size={13} stroke={1.7} className={probing ? 'animate-spin' : undefined} />
           {probing ? t('onboardingProviders.localModel.detectingInline') : t('onboardingProviders.localModel.redetect')}
-        </button>
+        </DesignButton>
         {installHints}
       </div>
     </FoldableModelCard>

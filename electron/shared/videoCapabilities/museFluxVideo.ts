@@ -2,7 +2,7 @@ import type { ModelParameterControl } from "./types";
 import type { ModelArchetype } from "./types";
 
 // Muse Video Ext 与 FLUX 3 Video（APIMart 官方页 docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md 与
-// flux-3-video/generation.md，2026-11-07 核）。两个模型的声明都只接文生 / 图生基础模式。
+// flux-3-video/generation.md，2026-11-07 核）。两个模型当前已接文生 / 图生；其余官方高级模式按 R5.1 缺口记在下述说明中。
 
 const opt = (values: string[]): ModelParameterControl["options"] => values.map((value) => ({ value, label: value }));
 
@@ -40,7 +40,7 @@ export const MUSE_VIDEO_EXT_ARCHETYPE: ModelArchetype = {
 // duration 5–20 整数（默认 5；官方不支持 "auto"）；resolution hd(默认，也收 720p)|fhd(也收 1080p)；
 // aspect_ratio 21:9|2:1|16:9|4:3|1:1|3:4|9:16|auto(默认)；audio 布尔(默认 true；关掉也不打折)。
 // 图生 image_urls 1–10 张关键帧（顺序有首 / 尾 / 关键帧语义）。
-// 不声明：draft / draft_from_task_id（草稿转正片是两步操作，要原任务）、video_url(s)（续拍要源视频）、mode、safety_tolerance。
+// R5.1 官方能力缺口（待补齐）：draft / draft_from_task_id（草稿转正片）、video_url(s)（视频续拍）、mode、safety_tolerance。
 const FLUX_DURATION: ModelParameterControl = { key: "duration", label: "时长(秒)", type: "number", options: [], min: 5, max: 20, defaultValue: 5 };
 const FLUX_RESOLUTION: ModelParameterControl = { key: "resolution", label: "清晰度", type: "select", options: opt(["hd", "fhd"]), defaultValue: "hd" };
 const FLUX_ASPECT: ModelParameterControl = { key: "aspect_ratio", label: "比例", type: "select", options: opt(["auto", "21:9", "2:1", "16:9", "4:3", "1:1", "3:4", "9:16"]), defaultValue: "auto" };
@@ -59,7 +59,7 @@ export const FLUX_3_VIDEO_ARCHETYPE: ModelArchetype = {
     covers:
       "POST /v1/videos/generations，model `flux-3-video`；duration 5–20 整数(默认 5，不支持 auto)；resolution hd(默认)|fhd；" +
       "aspect_ratio 21:9|2:1|16:9|4:3|1:1|3:4|9:16|auto(默认)；audio 布尔(默认 true)；image_urls 1–10 张关键帧；" +
-      "不声明 draft / draft_from_task_id / video_url(s) / mode / safety_tolerance。",
+      "R5.1 缺口（待补）：draft / draft_from_task_id / video_url(s) / mode / safety_tolerance。",
   }],
   modes: [
     { id: "t2v", intent: "text", vendorTerm: "文生视频", hint: "纯文字生成 5–20 秒视频", promptRequired: true, transportTaskKind: "text_to_video", slots: [], params: [FLUX_ASPECT, FLUX_RESOLUTION, FLUX_DURATION, FLUX_AUDIO] },

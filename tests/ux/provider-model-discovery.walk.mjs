@@ -8,6 +8,7 @@ import path from 'node:path'
 import { launchNomiApp } from './_launchApp.mjs'
 import { clickOrFail, expect, screenshotSettled, expectNoCjkInEnglishDom } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import { modelSettingsEntry, openModelSettings } from './_shell.mjs'
 
 const tempRoot = makeTempDir('nomi-model-discovery-')
@@ -180,6 +181,7 @@ try {
     await expect(row('flux-discovery-image')).toBeEnabled()
     await expect(picker().getByRole('button', { name: '添加 1 个', exact: true })).toBeEnabled()
     if (mode === 'network') {
+      await clickOrFail(status().getByRole('button', { name: uiText('zh-CN', 'generationCommon.error.technicalDetails'), exact: true }), '展开网络技术详情')
       await expect(status()).toContainText('当前未启用代理')
     }
     await snap(`03-relay-${mode}-selection-retained`)
@@ -189,6 +191,7 @@ try {
   const proxy = await win.evaluate(customUrl => window.nomiDesktop.proxy.set({ mode: 'custom', customUrl }), base)
   expect(proxy.status.activeUrl).toContain(base)
   await clickOrFail(refetch(), '核对代理地址错误提示')
+  await clickOrFail(status().getByRole('button', { name: uiText('zh-CN', 'generationCommon.error.technicalDetails'), exact: true }), '展开代理技术详情')
   await expect(status()).toContainText(`（当前代理：${base}（来源：应用内设置））`)
   await expect(picker().getByRole('button', { name: '添加 1 个', exact: true })).toBeEnabled()
   await snap('03b-relay-network-proxy-selection-retained')
@@ -274,7 +277,7 @@ try {
 
   // Cold start proves persistence; final light/en screenshot checks both locale and theme branches.
   await win.evaluate(() => { localStorage.setItem('nomi-color-scheme', 'light'); localStorage.setItem('nomi:locale:v1', 'en') })
-  await instance.close()
+  await instance.shutdown()
   instance = await launchNomiApp({
     name: 'provider-model-discovery-cold',
     tempRoot,

@@ -1,3 +1,5 @@
+import { describeSurfaceFailure } from '../observability/classifyError'
+import { SurfaceFailure } from '../observability/ErrorDetailsDisclosure'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../utils/cn'
@@ -165,7 +167,7 @@ export default function TimelinePreview({ activeClips, aspectRatio, fps, playhea
       setPlaybackError('')
       void video.play().catch((error: unknown) => {
         const message = error instanceof Error && error.message ? error.message : 'video play failed'
-        setPlaybackError(t('timelinePreview.videoPlayFailed', { message }))
+        setPlaybackError(message)
         setTimelinePlaying(false)
       })
       return
@@ -177,17 +179,11 @@ export default function TimelinePreview({ activeClips, aspectRatio, fps, playhea
         // jsdom does not implement media controls; browsers do.
       }
     }
-  }, [playing, setTimelinePlaying, videoClip, videoUrl, t])
+  }, [playing, setTimelinePlaying, videoClip, videoUrl])
 
   React.useEffect(() => {
     setPlaybackError('')
   }, [videoPlaybackUrl])
-
-  // 守卫的结论 → 预览既有的报错条：自愈中说「修复中」，自愈不了才落诚实原因（修好则两者都空，自动清掉）。
-  React.useEffect(() => {
-    if (heal.healingText) setPlaybackError(heal.healingText)
-    else if (heal.failureText) setPlaybackError(t('timelinePreview.videoLoadFailed', { message: heal.failureText }))
-  }, [heal.healingText, heal.failureText, t])
 
   React.useLayoutEffect(() => {
     const target = playerRef.current
@@ -297,7 +293,7 @@ export default function TimelinePreview({ activeClips, aspectRatio, fps, playhea
         return
       }
       const message = error instanceof Error ? error.message : t('timelinePreview.exportFailed')
-      reportPreviewExportFailure({ projectId, message, actionLabel: t('taskCenter.title'), hostConnected: Boolean(playerRef.current?.isConnected), present: setExportError })
+      reportPreviewExportFailure({ projectId, message: describeSurfaceFailure(message).reason, actionLabel: t('taskCenter.title'), hostConnected: Boolean(playerRef.current?.isConnected), present: () => setExportError({ projectId, message }) })
     } finally {
       unregisterCancel()
       if (activeExportAbortRef.current === controller) {
@@ -371,7 +367,7 @@ export default function TimelinePreview({ activeClips, aspectRatio, fps, playhea
       // （合同 §2.2 要求它贴时间轴上沿）。padding 只给舞台区，transport 才能真正压到列底边。
       'relative h-full w-full min-w-0 min-h-0 flex flex-col bg-[var(--nomi-ink-05)]',
     )} aria-label={t('timelinePreview.player')}>
-      {exportError && isProjectOpen(exportError.projectId) ? <p role="status" className="m-0 px-3 py-2 text-caption text-nomi-danger" data-preview-export-error>{exportError.message}</p> : null}
+      {exportError && isProjectOpen(exportError.projectId) ? <div role="status" className="m-0 px-3 py-2 text-caption text-nomi-danger" data-preview-export-error><SurfaceFailure raw={exportError.message} title={() => t('timelinePreview.exportFailed')} /></div> : null}
       {/* 测量区：stage 居中于此（控制条之上的可用高度），控制条作为下方独立一行不再压住画面。 */}
       <div ref={playerRef} className="workbench-preview-player__stage-area min-h-0 min-w-0 flex-1 w-full grid place-items-center p-6">
       <div
@@ -419,14 +415,14 @@ export default function TimelinePreview({ activeClips, aspectRatio, fps, playhea
             </div>
           ) : null}
         </div>
-        {playbackError ? (
+        {heal.healingText || heal.failureText || playbackError ? (
           <div className={cn(
             'workbench-preview-player__media-error',
             'absolute left-3 right-3 bottom-3 z-[4]',
             'py-2 px-2 bg-[color-mix(in_srgb,var(--nomi-paper)_90%,transparent)]',
-            'text-[var(--workbench-danger)] text-caption leading-snug pointer-events-none',
+            'text-[var(--workbench-danger)] text-caption leading-snug',
           )} role="alert">
-            {playbackError}
+            {heal.healingText || <SurfaceFailure surface="playback" raw={heal.failureText || playbackError} />}
           </div>
         ) : null}
         {imageClip?.url && !imageTransition ? (

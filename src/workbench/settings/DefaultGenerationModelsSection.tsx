@@ -24,7 +24,7 @@ import {
   type AutoModelAilingProbe,
 } from '../../config/autoGenerationModel'
 import { retiredModelFor } from '../../../electron/shared/modelRetirement'
-import { ICON_TIERS, NomiSelect, WorkbenchButton, type NomiSelectOption } from '../../design'
+import { DesignButton, ICON_TIERS, NomiSelect, type NomiSelectOption } from '../../design'
 import { openModelSettingsHome } from '../../ui/onboarding/apimartConnectRoute'
 import { QuotedUiNames } from '../../ui/onboarding/QuotedUiNames'
 import { cn } from '../../utils/cn'
@@ -203,7 +203,7 @@ export function DefaultGenerationModelsSection({
               )}
               trailing={(
                 <div
-                  className="flex shrink-0 flex-col items-end gap-1.5"
+                  className="flex min-w-0 max-w-full flex-col items-end gap-2"
                   data-board={!current && autoResolved?.isVendorFallback ? 'edge.vendor-fallback' : undefined}
                 >
                   <NomiSelect
@@ -216,19 +216,22 @@ export function DefaultGenerationModelsSection({
                     searchPlaceholder={t('settings.ai.defaultModels.searchModels')}
                     dropdownAlign="end"
                     boardAnchor={retired ? 'retired.settings-trigger-label' : undefined}
-                    className={cn('shrink-0', isDimmedEmpty && '[&>span]:text-nomi-ink-60')}
+                    className={cn(
+                      'max-w-full [&_.mantine-Input-input]:!h-auto [&_.mantine-Input-input]:min-h-8 [&_.mantine-Input-input]:!whitespace-normal [&_.mantine-Input-input]:!py-1',
+                      isDimmedEmpty && '[&>span]:text-nomi-ink-60',
+                    )}
                   />
                   {/* 「换成 〈后继〉」贴在触发器正下方（同一列右对齐）：放在左侧副标下会和右列触发器叠角（retired-24 实量 6px）。 */}
                   {successorOption && successorValue ? (
-                    <WorkbenchButton
-                      size="sm"
-                      variant="accent"
+                    <DesignButton
+                      size="xs"
+                      variant="filled"
                       data-board="retired.settings-switch"
+                      leftSection={<IconReplace size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />}
                       onClick={() => handlePick(mediaKind, successorValue)}
                     >
-                      <IconReplace />
                       {t('settings.ai.defaultModels.switchTo', { model: successorOption.label })}
-                    </WorkbenchButton>
+                    </DesignButton>
                   ) : null}
                 </div>
               )}
@@ -239,14 +242,16 @@ export function DefaultGenerationModelsSection({
 
       {noneAvailable ? (
         <div className="mt-2 flex items-center gap-2" data-board="edge.none-available">
-          <button
+          <DesignButton
             type="button"
+            size="xs"
+            variant="subtle"
+            leftSection={<IconPlugConnected size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />}
             onClick={() => openModelSettingsHome()}
-            className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-body-sm font-medium text-nomi-accent hover:underline"
+            className="text-nomi-accent hover:text-nomi-ink"
           >
-            <IconPlugConnected size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />
-            <span>{t('settings.ai.defaultModels.connectProvider')}</span>
-          </button>
+            {t('settings.ai.defaultModels.connectProvider')}
+          </DesignButton>
         </div>
       ) : null}
       <p data-board="policy.auto-caption" className="mt-2 px-0.5 text-caption text-nomi-ink-60">

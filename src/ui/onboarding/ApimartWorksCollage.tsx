@@ -1,7 +1,7 @@
 import React, { type JSX } from 'react'
 import { IconPlayerPause, IconPlayerPlay } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, WorkbenchIconButton } from '../../design'
+import { ICON_TIERS, IconActionButton, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../design'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 import { cn } from '../../utils/cn'
 import { ONBOARDING_DEMO_RUNTIME_URLS, ONBOARDING_DEMO_WORKS } from './apimartConnectRoute'
@@ -224,17 +224,20 @@ function SeedanceMotionTile(): JSX.Element {
         <TooltipProvider delayDuration={200} disableHoverableContent>
           <Tooltip>
             <TooltipTrigger asChild>
-              <WorkbenchIconButton
-                size="sm"
-                icon={userPaused ? <IconPlayerPlay aria-hidden="true" /> : <IconPlayerPause aria-hidden="true" />}
-                label={toggleLabel}
+              <IconActionButton
+                size={28}
+                icon={userPaused
+                  ? <IconPlayerPlay size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden="true" />
+                  : <IconPlayerPause size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden="true" />}
+                aria-label={toggleLabel}
+                title={toggleLabel}
                 onClick={(event) => {
                   event.stopPropagation()
                   togglePause()
                 }}
                 data-apimart-video-toggle
                 className={cn(
-                  'absolute right-3 top-3 rounded-pill bg-nomi-overlay-chip text-nomi-media-ink hover:bg-nomi-overlay-chip-strong hover:text-nomi-media-ink',
+                  'absolute right-3 top-3 !size-7 rounded-pill bg-nomi-overlay-chip text-nomi-media-ink hover:bg-nomi-overlay-chip-strong hover:text-nomi-media-ink',
                   userPaused ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100',
                 )}
               />

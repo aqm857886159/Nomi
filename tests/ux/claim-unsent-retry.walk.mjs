@@ -59,7 +59,7 @@ const smoke = await launchCoreSmoke({
   }),
   extras: {
     mainRequire: [...egress.mainRequire, path.join(repoRoot, 'tests', 'ux', '_quietWalk.cjs')],
-    env: { ...egress.env, ...relay.env },
+    env: { ...egress.env, ...relay.env, NOMI_TEST_NETWORK_REDIRECTS: '' },
     needsOptions: { fixture: { usage: 'measured' } },
   },
 })
@@ -98,9 +98,9 @@ const setFixtureVendorHeader = (value) => {
 }
 
 try {
-  // 不打扰用户：窗口从建出来那一刻就在屏幕外、不可聚焦（tests/ux/_quietWalk.cjs）。
-  O.windows = await smoke.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => ({ pos: w.getPosition(), focusable: w.isFocusable(), focused: w.isFocused() })))
-  check('windows-offscreen-and-unfocusable', O.windows.length > 0 && O.windows.every((w) => w.pos[0] <= -10000 && w.pos[1] <= -10000 && !w.focusable && !w.focused), O.windows)
+  // 不打扰用户：窗口从建出来那一刻就在屏幕外（macOS 会把屏幕外坐标夹回屏幕边缘，改用全透明 + 不可聚焦 + 穿透，见 _quietWalk.cjs）。
+  O.windows = await smoke.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => ({ pos: w.getPosition(), focusable: w.isFocusable(), focused: w.isFocused(), opacity: w.getOpacity() })))
+  check('windows-offscreen-and-unfocusable', O.windows.length > 0 && O.windows.every((w) => !w.focusable && !w.focused && (process.platform === 'darwin' ? w.opacity === 0 : (w.pos[0] <= -10000 && w.pos[1] <= -10000))), O.windows)
   await smoke.openProject()
   await win().locator('.nomi-stepper__step[data-mode="creation"]').first().click()
   await settle(700)

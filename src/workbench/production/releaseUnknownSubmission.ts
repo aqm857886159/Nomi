@@ -1,7 +1,6 @@
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { isNodeSubmitInFlight } from '../generationCanvas/runner/nodeSubmitInFlight'
-import { tagNomiError } from '../../../electron/shared/nomiErrorCodes'
-import { canvasOpenRuns } from '../api/taskApi'
+import { isCanvasRunActiveInSession, isNodeSubmitInFlight } from '../generationCanvas/runner/nodeSubmitInFlight'
+import type { CanvasOpenRunEntry } from '../../../electron/shared/canvas/canvasResendDecide'
 import type { DesktopProductionRunBridge } from '../../desktop/productionRunBridgeTypes'
 import { executeProductionRunCommand } from './productionRunCommands'
 import { useProductionCanvasLandingStore } from './productionCanvasLandingStore'
@@ -51,14 +50,27 @@ export function nodeIdOfJob(
   return plan?.nodeId ?? run.origin?.nodeId
 }
 
-/** The host owns occupancy; this projection never rewrites a live renderer submit. */
-export function synchronizeCanvasOpenRuns(entries: ReadonlyArray<Readonly<Awaited<ReturnType<typeof canvasOpenRuns>>[number]>>) {
+/**
+ * 主进程管占用：它开着的每一笔按那一笔自己的记录号写进节点的运行记录（没有就补一条），显示从记录算。
+ * 重开后的续查、再点时的判定都读这条记录——身份跟着走，不拿节点上最新那条去猜（2026-12-07 付费找回 PR0）。
+ * 这个窗口里正在交的那一下不动（它自己的回执会写）。
+ */
+export function synchronizeCanvasOpenRuns(projectId: string, entries: ReadonlyArray<Readonly<CanvasOpenRunEntry>>) {
   const store = useGenerationCanvasStore.getState()
   for (const entry of entries) {
+    if (isNodeSubmitInFlight(entry.nodeId)) continue
     const node = store.nodes.find(value => value.id === entry.nodeId)
-    if (isNodeSubmitInFlight(entry.nodeId) || !node || (entry.reason === 'in_flight' && node.status === 'recoverable')) continue
-    if (entry.reason === 'needs_reconcile' && node.status === 'error' && node.error?.includes('NOMI_ERR::submission-unknown::')) continue
-    store.setNodeRecoveryPresentation(entry.nodeId, entry.reason === 'needs_reconcile',
-      entry.reason === 'needs_reconcile' ? tagNomiError('submission-unknown', 'Previous submission result was not received') : undefined)
+    if (!node) continue
+    // 当前渲染进程正活着执行或轮询这一笔时，主进程报的 `in_flight` 就是本进程自己：
+    // 保留运行态与进度提示，不覆写成 `recoverable`；重载/冷重启后活跃集合为空，仍正常收口。
+    const existingRun = node.runs?.find(run => run.id === entry.runRecordId)
+    if (
+      entry.reason === 'in_flight' &&
+      isCanvasRunActiveInSession(entry.runRecordId) &&
+      (existingRun?.status === 'running' || existingRun?.status === 'queued')
+    ) {
+      continue
+    }
+    store.applyRunOutcome(entry.nodeId, { kind: 'host-open-run', runId: entry.runRecordId, projectId, reason: entry.reason, startedAt: entry.startedAt })
   }
 }

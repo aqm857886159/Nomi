@@ -15,6 +15,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconChevronDown } from '@tabler/icons-react'
+import { DesignButton, DesignTextInput, ICON_TIERS, NomiSegmented } from '../../design'
 import { cn } from '../../utils/cn'
 import { getDesktopBridge, type DesktopProxyMode, type DesktopProxyStatus } from '../../desktop/bridge'
 
@@ -136,59 +137,52 @@ export function NetworkSection(): JSX.Element | null {
 
   return (
     <div className="flex flex-col border-t border-nomi-line-soft pt-2">
-      <button
+      <DesignButton
         type="button"
+        size="xs"
+        variant="subtle"
         aria-expanded={expanded}
         aria-controls={bodyId}
         onClick={() => setExpanded((v) => !v)}
-        className="flex items-center gap-2 w-full text-left px-0.5 py-1.5 group"
+        className="!block !h-auto w-full !rounded-none !border-0 !px-1 !py-1.5 text-left"
       >
-        <span className="text-micro font-semibold text-nomi-ink-40">
-          {t('onboardingProviders.drawer.network.label')}
+        <span className="flex w-full items-center gap-2">
+          <span className="text-micro font-semibold text-nomi-ink-60">
+            {t('onboardingProviders.drawer.network.label')}
+          </span>
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-micro font-semibold bg-nomi-ink-10 text-nomi-ink-60">
+            <span className={cn('w-1.5 h-1.5 rounded-full', pill.ok ? 'bg-workbench-success' : 'bg-nomi-ink-30')} />
+            {t(`onboardingProviders.drawer.network.${pill.key}`)}
+          </span>
+          <span className="flex-1" />
+          <IconChevronDown
+            size={ICON_TIERS.corner.size}
+            stroke={ICON_TIERS.corner.stroke}
+            className={cn(
+              'shrink-0 text-nomi-ink-40 transition-transform duration-nomi-fast ease-nomi-fast',
+              expanded && 'rotate-180',
+            )}
+          />
         </span>
-        <span
-          className={cn(
-            'inline-flex items-center gap-1.5 px-2 py-[3px] rounded-full text-micro font-semibold',
-            'bg-nomi-ink-10 text-nomi-ink-60',
-          )}
-        >
-          <span className={cn('w-1.5 h-1.5 rounded-full', pill.ok ? 'bg-workbench-success' : 'bg-nomi-ink-30')} />
-          {t(`onboardingProviders.drawer.network.${pill.key}`)}
-        </span>
-        <span className="flex-1" />
-        <IconChevronDown
-          size={15}
-          stroke={1.8}
-          className={cn(
-            'shrink-0 text-nomi-ink-30 transition-transform duration-150 group-hover:text-nomi-ink-40',
-            expanded && 'rotate-180',
-          )}
-        />
-      </button>
+      </DesignButton>
 
       {expanded ? (
-        <div id={bodyId} className="flex flex-col gap-2 pt-0.5 pb-1">
-          <div className="flex gap-0.5 p-0.5 bg-nomi-ink-05 rounded-nomi-sm">
-            {MODES.map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                aria-pressed={selectedMode === mode}
-                onClick={() => selectMode(mode)}
-                className={cn(
-                  'flex-1 py-1 rounded-nomi-sm text-caption transition-colors',
-                  selectedMode === mode
-                    ? 'bg-nomi-paper text-nomi-ink font-semibold shadow-[0_0_0_1px_var(--nomi-line)]'
-                    : 'text-nomi-ink-60 hover:text-nomi-ink',
-                )}
-              >
-                {t(`onboardingProviders.drawer.network.mode${mode === 'system' ? 'System' : mode === 'custom' ? 'Custom' : 'Off'}`)}
-              </button>
-            ))}
-          </div>
+        <div id={bodyId} className="flex flex-col gap-2 pt-1 pb-1">
+          <NomiSegmented
+            ariaLabel={t('onboardingProviders.drawer.network.label')}
+            selectionRole="toggle"
+            density="compact"
+            value={selectedMode}
+            onChange={(next) => selectMode(next as DesktopProxyMode)}
+            options={MODES.map((mode) => ({
+              value: mode,
+              label: t(`onboardingProviders.drawer.network.mode${mode === 'system' ? 'System' : mode === 'custom' ? 'Custom' : 'Off'}`),
+            }))}
+          />
 
           {selectedMode === 'custom' ? (
-            <input
+            <DesignTextInput
+              size="xs"
               type="text"
               value={draftUrl}
               onChange={(event) => setDraftUrl(event.target.value)}
@@ -197,34 +191,36 @@ export function NetworkSection(): JSX.Element | null {
                 if (event.key === 'Enter') void apply('custom', draftUrl)
               }}
               placeholder={t('onboardingProviders.drawer.network.placeholder')}
-              className="w-full h-8 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2.5 text-body-sm text-nomi-ink placeholder:text-nomi-ink-40 outline-none focus:border-nomi-ink-40"
+              className="w-full"
             />
           ) : null}
 
-          <p className="text-micro text-nomi-ink-40 leading-relaxed">{hint}</p>
+          <p className="m-0 text-micro text-nomi-ink-60 leading-4">{hint}</p>
 
           {status.localProxyDetected ? (
-            <p data-network-local-proxy="true" className="text-micro text-nomi-ink-60 leading-relaxed">
+            <p data-network-local-proxy="true" className="m-0 text-micro text-nomi-ink-60 leading-4">
               {t('onboardingProviders.drawer.network.localProxyDetected', { address: status.localProxySample || '198.18.x.x' })}
             </p>
           ) : null}
 
-          <div className="flex items-center gap-2.5">
-            <button
+          <div className="flex flex-wrap items-center gap-2">
+            <DesignButton
               type="button"
+              size="xs"
+              variant="default"
               onClick={() => void runTest()}
+              loading={test.phase === 'running'}
               disabled={test.phase === 'running'}
-              className="shrink-0 h-7 px-2.5 rounded-nomi-sm border border-nomi-line text-caption text-nomi-ink hover:bg-nomi-ink-05 disabled:opacity-50"
             >
               {t('onboardingProviders.drawer.network.test')}
-            </button>
+            </DesignButton>
             <span
               className={cn(
                 'text-micro',
-                test.phase === 'ok' && 'text-workbench-success',
-                test.phase === 'fail' && 'text-workbench-danger',
+                test.phase === 'ok' && 'text-workbench-success-ink',
+                test.phase === 'fail' && 'text-workbench-danger-ink',
                 test.phase === 'partial' && 'text-nomi-ink-60',
-                (test.phase === 'idle' || test.phase === 'running') && 'text-nomi-ink-40',
+                (test.phase === 'idle' || test.phase === 'running') && 'text-nomi-ink-60',
               )}
             >
               {test.phase === 'running'

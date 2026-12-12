@@ -7,6 +7,7 @@
  *   ·「创作内容默认不带、勾选才带」→ `includeContent` 没有默认 true 的路径，
  *     且它只控制轨迹投影里那两个可选键（见 `electron/shared/agentLane/laneTrajectory.ts`）。
  */
+import type { NomiProblemIdentity } from '../observability/errorTaxonomy'
 import type { DiagnosticsBundleManifest } from './diagnostics'
 import type { PerfSummaryProps } from './perfTelemetry'
 
@@ -22,6 +23,9 @@ import type { PerfSummaryProps } from './perfTelemetry'
  */
 export const FEEDBACK_SURFACES = ['agent', 'generation', 'import', 'model-validation', 'unspecified'] as const
 export type FeedbackSurface = (typeof FEEDBACK_SURFACES)[number]
+
+/** Optional context captured at the failure, never inferred from the most recent lane activity. */
+export type FeedbackOccurrence = { turnId?: string; problem?: NomiProblemIdentity }
 
 export type FeedbackReportRequest = {
   surface: FeedbackSurface

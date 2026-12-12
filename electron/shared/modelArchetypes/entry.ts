@@ -140,8 +140,18 @@ function admitDeclaredModes(archetype: ModelArchetype): ModelArchetype {
   return changed ? { ...archetype, modes } : archetype;
 }
 
+const baseCarriesModelNames = new WeakMap<ModelArchetype, boolean>();
+function archetypeCarriesModelNames(archetype: ModelArchetype): boolean {
+  let cached = baseCarriesModelNames.get(archetype);
+  if (cached === undefined) {
+    cached = Boolean(archetype.variants?.length || archetype.catalogModelKey || archetype.modes.some((mode) => mode.modelEnum));
+    baseCarriesModelNames.set(archetype, cached);
+  }
+  return cached;
+}
+
 function scopedArchetype(base: ModelArchetype, model: ArchetypeModelLike): ModelArchetype {
-  const source = modelNameSourceFor(model);
+  const source = archetypeCarriesModelNames(base) ? modelNameSourceFor(model) : undefined;
   const key = `${typeof model.vendorKey === "string" ? model.vendorKey.trim() : ""}\u0000${source ?? ""}`;
   let byKey = scopedCache.get(base);
   const hit = byKey?.get(key);
@@ -280,6 +290,16 @@ export function archetypeIdForModel(modelKey?: string | null, modelAlias?: strin
   return null;
 }
 
+const baseArchetypeByIdentifiers = new Map<string, ModelArchetype | null>();
+const legacyArchetypesById = new Map<string, ModelArchetype[]>();
+for (const candidate of MODEL_ARCHETYPES) {
+  for (const legacyId of candidate.legacyIds ?? []) {
+    let list = legacyArchetypesById.get(legacyId);
+    if (!list) legacyArchetypesById.set(legacyId, (list = []));
+    list.push(candidate);
+  }
+}
+
 /** 解析「基础」档案（供应商无关，未特化）：显式 archetypeId 优先，否则按身份匹配 pattern。 */
 function resolveBaseArchetype(model: ArchetypeModelLike): ModelArchetype | null {
   // A valid user-authored capability contract is the most explicit source of truth. It is
@@ -288,26 +308,37 @@ function resolveBaseArchetype(model: ArchetypeModelLike): ModelArchetype | null 
   const custom = customCapabilityArchetypeForModel(model);
   if (custom) return custom;
   const explicit = getArchetypeById(readArchetypeIdFromMeta(model.meta));
-  const identifiers = [model.modelKey, model.modelAlias].filter((v): v is string => typeof v === "string" && v.trim().length > 0);
   if (explicit) {
     // A formerly shared profile may split by model version. Migrate only a declared
     // legacy ID with matching model identity; other explicit/user profiles keep priority.
-    const migrated = MODEL_ARCHETYPES.find((candidate) => candidate.legacyIds?.includes(explicit.id)
-      && identifiers.some((identifier) => candidate.identifierPatterns.some((pattern) => matchesLastSegment(identifier, pattern))));
+    const legacyCandidates = legacyArchetypesById.get(explicit.id);
+    if (!legacyCandidates) return explicit;
+    const identifiers = [model.modelKey, model.modelAlias].filter((v): v is string => typeof v === "string" && v.trim().length > 0);
+    const migrated = legacyCandidates.find((candidate) =>
+      identifiers.some((identifier) => candidate.identifierPatterns.some((pattern) => matchesLastSegment(identifier, pattern))));
     return migrated ?? explicit;
   }
+  const identifiers = [model.modelKey, model.modelAlias].filter((v): v is string => typeof v === "string" && v.trim().length > 0);
+  if (identifiers.length === 0) return null;
+  const cacheKey = `${identifiers.length}\u0000${identifiers[0]}\u0000${identifiers[1] ?? ""}`;
+  if (baseArchetypeByIdentifiers.has(cacheKey)) return baseArchetypeByIdentifiers.get(cacheKey)!;
   // **三趟**：先保留官方 key 的大小写做精确命中，再做大小写不敏感的整串命中，最后才找末段。
   // APIMart 的 `MiniMax-H3` 与 KIE 的 `minimax-h3` 归一后同名，但实际是两条不同线缆；
   // 先看原始 key 才不会让一个供应商的档案抢走另一个供应商的报文契约。单趟会让结果取决于档案声明顺序
   // （实测「Tongyi-MAI/Z-Image-Turbo」被排在前面的 z-image-turbo 档案靠末段抢走 = 认错模型、参数全错）。
-  for (const match of [matchesCaseExact, matchesExact, matchesLastSegment]) {
+  let matched: ModelArchetype | null = null;
+  outer: for (const match of [matchesCaseExact, matchesExact, matchesLastSegment]) {
     for (const archetype of MODEL_ARCHETYPES) {
       for (const identifier of identifiers) {
-        if (archetype.identifierPatterns.some((pattern) => match(identifier, pattern))) return archetype;
+        if (archetype.identifierPatterns.some((pattern) => match(identifier, pattern))) {
+          matched = archetype;
+          break outer;
+        }
       }
     }
   }
-  return null;
+  if (baseArchetypeByIdentifiers.size < 2048) baseArchetypeByIdentifiers.set(cacheKey, matched);
+  return matched;
 }
 
 /**

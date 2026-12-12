@@ -253,13 +253,14 @@ describe('④ 任务卡 · 五态', () => {
     expect(markup).toContain('采用')
   })
 
-  it('失败态带原因和「未扣费」的动作条', () => {
+  it('未确认账本时，供应商自述零扣费只留在折叠详情', () => {
     const markup = html(el(V4TaskCard, {
       task: { title: 'x', action: 'video', status: 'failed', error: '供应商 500 · 未扣费', errorAction: '换模型重试' },
-      labels: taskLabels,
+      labels: taskLabels, onErrorAction: () => {},
     }))
     expect(markup).toContain('data-v4-block="errorbar"')
-    expect(markup).toContain('未扣费')
+    expect(markup).not.toMatch(/未扣费|No charge/i)
+    expect(markup).toContain('aria-expanded="false"')
     expect(markup).toContain('换模型重试')
   })
 

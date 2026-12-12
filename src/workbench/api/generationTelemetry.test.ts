@@ -9,7 +9,6 @@ import { ApimartGenerationProviderError } from '../../../electron/capabilityCore
 import { SubmissionNotDispatchedError } from '../../../electron/productionRun/submissionOutbox'
 import { runTaskIpcGuard } from '../../../electron/tasks/taskIpcGuard'
 import { VendorRequestError, encodeStructuredErrorMessage } from '../../../electron/shared/vendorFailure'
-import { GENERATION_LOCAL_REFUSALS } from '../../../electron/shared/contracts/telemetry'
 import { EVERY_VARIANT, resolveModelArchetype } from '../../../electron/shared/modelArchetypes'
 import { MODEL_ARCHETYPES } from '../../../electron/shared/modelArchetypes/builtInCatalog'
 import { isTelemetryProps } from '../../../electron/telemetry/telemetryEvents'
@@ -47,18 +46,18 @@ describe('失败三格：上游怎么答的 / 卡在哪一段 / 本机哪条规�
       const facts = generationFailureFacts(tagNomiError(code, 'human words'), 'submit-threw')
       expect(facts.upstreamStatus, code).toBe('not-sent')
       expect(facts.failureStage, code).toBe('submit')
-      expect(facts.localRefusal, code).toBe((GENERATION_LOCAL_REFUSALS as readonly string[]).includes(code) ? code : 'uncoded')
+
     }
   })
 
   it('已删掉的出网地址码不在闭合表里', () => {
-    expect(GENERATION_LOCAL_REFUSALS as readonly string[]).not.toContain('outbound-blocked-submit')
-    expect(GENERATION_LOCAL_REFUSALS as readonly string[]).not.toContain('outbound-blocked')
+    expect(Object.keys(NOMI_ERROR_ONLY_BEFORE_SUBMIT)).not.toContain('outbound-blocked-submit')
+    expect(Object.keys(NOMI_ERROR_ONLY_BEFORE_SUBMIT)).not.toContain('outbound-blocked')
   })
 
   it('分类器判成 local-refusal 的主进程结构化拒发（没有 Nomi 码）也是没发出去，规则 uncoded', () => {
     expect(generationFailureFacts(encodeStructuredErrorMessage({ code: 'node_generation_in_flight' }, 'x'), 'submit-threw', 'local-refusal'))
-      .toEqual({ upstreamStatus: 'not-sent', failureStage: 'submit', localRefusal: 'uncoded' })
+      .toEqual({ upstreamStatus: 'not-sent', failureStage: 'submit' })
   })
 
   it('提交结果不明（submission-unknown）= 网络那一下断了，阶段 submit，不算没发出去', () => {
@@ -185,7 +184,7 @@ describe('6 处发送口都带新格', () => {
       await expect(send()).rejects.toThrow()
     }
     expect(sent().map(event => event.props.upstreamStatus)).toEqual(['not-sent', 'network'])
-    expect(sent()[0].props).toMatchObject({ localRefusal: 'uncoded', failureStage: 'submit' })
+    expect(sent()[0].props).toMatchObject({ failureStage: 'submit' })
     expect(sent()[1].props).not.toHaveProperty('localRefusal')
     expect(JSON.stringify(sent())).not.toContain('private diagnostic')
   })
@@ -214,7 +213,7 @@ describe('6 处发送口都带新格', () => {
       result.mockResolvedValueOnce({ vendor: 'v', result: failed })
       await fetchWorkbenchTaskResultByVendor({ taskId: 't1', vendor: 'v', projectId: null })
     }
-    expect(sent().map(event => event.props.errorType)).toEqual(['quota', 'quota', 'quota'])
+    expect(sent().map(event => event.props.code)).toEqual(['generation.quota', 'generation.quota', 'generation.quota'])
     expect(sent().map(event => event.props.upstreamStatus)).toEqual(['rate-limit', 'rate-limit', 'rate-limit'])
     expect(JSON.stringify(sent())).not.toMatch(/opaque diagnostic|outer diagnostic|provider.invalid/)
   })
@@ -233,7 +232,7 @@ describe('6 处发送口都带新格', () => {
     run.mockRejectedValue(new Error(tagNomiError('asset-too-large', 'too big')))
     await expect(runWorkbenchTaskByVendor('v', request, null)).rejects.toThrow()
     expectDetailed(sent()[0])
-    expect(sent()[0].props).toMatchObject({ upstreamStatus: 'not-sent', localRefusal: 'asset-too-large', failureStage: 'submit' })
+    expect(sent()[0].props).toMatchObject({ upstreamStatus: 'not-sent', code: 'nomi.asset-too-large', failureStage: 'submit' })
   })
 
   it('submitCanvasShotRun · 提交终态 + 提交抛错', async () => {

@@ -8,7 +8,7 @@ import {
   type ExperienceRisk,
   type ExperienceStatus,
 } from "./experienceTypes";
-import { redactDeep } from "../events/redact";
+import { redactDeep } from "../shared/redaction/redactKernel";
 import { desktopT } from "../i18n";
 
 type BuildContext = { projectId: string; trajectoryId: string; now?: string };

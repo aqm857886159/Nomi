@@ -12,6 +12,7 @@
  *   · 模型默认「跟随 Agent 的模型」（节点上没选文本模型 = 运行时用 Agent 的文本大脑，见 textActions），也可以手动换。
  */
 import { TEXT_ACTION_INTENT_PROPS } from '../../api/textActionIntent'
+import { isConfirmedEmptyCatalogStatus } from '../../../config/modelCatalogStatus'
 import NodeInputReferenceEntry from './NodeInputReferenceEntry'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -172,7 +173,6 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
   }, [explicitMode, readOnly, running, setMeta, start])
 
   const instruction = node.prompt || ''
-  const canSend = !readOnly && !running && (explicitMode !== null || instruction.trim().length > 0)
 
   // ── 下拉：续写 / 改写 / 重写（原有三种写法）与文本模型 ────────────────────────────────────────
   const modeItems: WorkbenchMenuNode[] = [
@@ -190,7 +190,9 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
   ]
   const modelOptionsState = useGenerationModelOptionsState('text')
   const modelOptions = modelOptionsState.options
-  const noTextModelConnected = modelOptions.length === 0 && modelOptionsState.status !== 'loading'
+  const catalogLoading = modelOptions.length === 0 && modelOptionsState.status === 'loading'
+  const noTextModelConnected = modelOptions.length === 0 && isConfirmedEmptyCatalogStatus(modelOptionsState.status)
+  const canSend = !readOnly && !running && !catalogLoading && (explicitMode !== null || instruction.trim().length > 0)
   const address = nodeSelectedModelAddress(meta)
   const selected = address.modelKey ? findModelOptionByIdentifier(modelOptions, address.modelKey, address.vendorKey) : null
   const modelLabel = noTextModelConnected

@@ -123,24 +123,33 @@ describe('production run MCP tools', () => {
   })
 
   it('keeps the public docs aligned with the exported catalog, including the first doc users read', () => {
-    // 面收敛（surface-16-collapse）：拉分支时 42 个塌成 15 个；并线 main +4 M2 编辑工具、并线 M2 canvas/document
-    // 语义面 +4（canvas_plan/maintenance · document_read/edit）+ integration_manage = 24。README/guide 计数同步，且每个导出
-    // name 在 guide 都有条目——公开契约不许漏面。
+    // 防的是公开文档写错工具数或点名已退役工具，不是逼 README 必须写数字：
+    // - README.md 与 docs/integrate-with-your-agent.md 同规：点名的每个 `nomi_*` 工具都必须还活着；
+    //   README 若写了「N MCP tools」，N 必须等于实时工具数，没写数量不强求。
+    // - docs/guide/capability-core-cli-mcp.md 是完整契约指南，保留实时数量与逐个导出工具名断言。
     const readme = fs.readFileSync(path.join(process.cwd(), 'README.md'), 'utf8')
     const guide = fs.readFileSync(path.join(process.cwd(), 'docs/guide/capability-core-cli-mcp.md'), 'utf8')
-    expect(readme).toContain(`${MCP_TOOL_NAMES.length} MCP tools`)
+    const onboarding = fs.readFileSync(path.join(process.cwd(), 'docs/integrate-with-your-agent.md'), 'utf8')
+    const live = new Set<string>(MCP_TOOL_NAMES)
+
+    for (const [, claimedCount] of readme.matchAll(/\b(\d+)\s+MCP\s+tools?\b/gi)) {
+      expect(
+        Number(claimedCount),
+        `README.md claims ${claimedCount} MCP tools, live catalog has ${MCP_TOOL_NAMES.length}`,
+      ).toBe(MCP_TOOL_NAMES.length)
+    }
+    for (const [docName, content] of [
+      ['README.md', readme],
+      ['docs/integrate-with-your-agent.md', onboarding],
+    ] as const) {
+      const mentioned = [...new Set([...content.matchAll(/`(nomi_[a-z0-9_]+)`/g)].map((match) => match[1]))]
+      expect(mentioned.filter((name) => !live.has(name)), docName).toEqual([])
+    }
+
     expect(guide).toContain(`${MCP_TOOL_NAMES.length} 个工具`)
     // Keep the public guide aligned with the live catalog so a newly reachable
     // semantic surface cannot be omitted from the user-facing MCP contract.
     for (const name of MCP_TOOL_NAMES) expect(guide).toContain(`\`${name}\``)
-    // docs/integrate-with-your-agent.md 是用户**第一眼读**的上手文档，此前没有任何断言盯着它：
-    // 它一直写着「47 个工具」并点名早已退役的 nomi_canvas_read，而 README 与 guide 都是对的
-    //（2026-09-05 外部宿主探针）。这里钉住「它提到的每个工具名都必须还活着」——
-    // 数量本身刻意不写在那份文档里，改为指向 tools/list。
-    const onboarding = fs.readFileSync(path.join(process.cwd(), 'docs/integrate-with-your-agent.md'), 'utf8')
-    const live = new Set<string>(MCP_TOOL_NAMES)
-    const mentioned = [...new Set([...onboarding.matchAll(/`(nomi_[a-z0-9_]+)`/g)].map((match) => match[1]))]
-    expect(mentioned.filter((name) => !live.has(name))).toEqual([])
   })
 
   it('keeps initialize clientInfo as an audit label and starts only a draft', async () => {
