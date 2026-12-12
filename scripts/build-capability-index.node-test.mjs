@@ -5,6 +5,7 @@
 // 裁剪上下文的文件——证明清单里能看到 pi 的 context-compaction；把这条登记拿掉，清单里就没有了。
 // 补登记之前这条断言是红的，这就是它的价值（见 docs/research/2026-10-01-ai-collaboration-rules/report.md §3 缺的那张清单）。
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, test } from 'node:test'
@@ -140,5 +141,67 @@ describe('不入库、不另起真相源', () => {
     // 概念登记一个概念一个文件（文件名 = subject）：登记「已有能力清单」这个概念的那个文件不是清单产物
     const offenders = tracked.filter((file) => /capability-index.*\.(json|md|txt)$/i.test(file) && !file.startsWith(`${CONCEPT_OWNERS_DIR}/`))
     assert.deepEqual(offenders, [])
+  })
+})
+
+describe('跨层架构与设计系统', () => {
+  test('中英文主题和真实前端路径都能找到组件和图标主人', () => {
+    for (const topic of ['ui-components', '按钮', '组件']) {
+      assert.match(buildCapabilityIndex({ topic }).text, /src\/design\//)
+    }
+    for (const topic of ['icons', '图标', 'tabler']) {
+      assert.match(buildCapabilityIndex({ topic }).text, /@tabler\/icons-react.*src\/vendor\/tablerIcons.*ICON_TIERS.*src\/design\/iconTiers.ts/)
+    }
+    const { text } = buildCapabilityIndex({ ...real, targetRel: 'src/design/actions.tsx' })
+    assert.match(text, /ICON_TIERS/)
+    assert.match(text, /组件.*src\/design\//)
+  })
+
+  test('路径表中的入口、合同和验证文件均存在，文档锚点定位到非空行', () => {
+    const paths = new Set()
+    for (const { scope, pointer } of real.architecture) {
+      assert.ok(!paths.has(scope), scope)
+      paths.add(scope)
+      assert.ok(fs.existsSync(path.join(root, scope)), scope)
+      for (const file of pointer.split(' ').filter(word => /^[\w-]+\/[\w./-]+$/.test(word))) {
+        assert.ok(fs.existsSync(path.join(root, file)), file)
+      }
+    }
+    const map = fs.readFileSync(path.join(root, 'docs/ARCHITECTURE-NOW.md'), 'utf8')
+    for (const [, file, line] of map.matchAll(/`([\w./-]+):(\d+)`/g)) {
+      assert.ok(fs.readFileSync(path.join(root, file), 'utf8').split('\n')[line - 1]?.trim(), `${file}:${line}`)
+    }
+  })
+
+  test('从现行地图选最具体的子系统，列出合同和验证入口，锚点与文件都可达', () => {
+    const map = fs.readFileSync(path.join(root, 'docs/ARCHITECTURE-NOW.md'), 'utf8').split('\n')
+    for (const [targetRel, subsystem, owner] of [
+      ['src/workbench/generationCanvas/nodes/director/DirectorEditor.tsx', '3D 导演台工作区', 'mobileBridgeIpc.ts'],
+      ['src/workbench/generationCanvas/new.tsx', '生成画布与项目保存', 'projectsIpc.ts'],
+      ['src\\workbench\\preview\\inspector\\PreviewInspector.tsx', '时间轴', 'timelineKernel.ts'],
+      ['electron/settings/telemetryIpc.ts', 'O-loop', 'trajectorySubmission.ts'],
+      ['infra/feedback-worker/src/worker.mjs', 'O-loop', 'telemetryIpc.ts'],
+      ['electron/shared/modelArchetypes/entry.ts', '模型档案', 'generationResolveIpc.ts'],
+      ['src/vendor/tablerIcons.ts', '设计系统', 'iconTiers.ts'],
+      ['scripts/test-focused.mjs', '测试路由', 'test-routing.json'],
+    ]) {
+      const result = buildCapabilityIndex({ ...real, targetRel })
+      const line = result.text.split('\n').find(s => s.includes('ARCHITECTURE-NOW.md:'))
+      assert.ok(line?.includes(subsystem) && line.includes(owner), targetRel + ' → ' + line)
+      assert.match(line, /IPC.*合同.*验证.*test\./)
+      assert.ok(map[Number(line.match(/\.md:(\d+)/)[1]) - 1].includes(subsystem))
+      assert.ok(result.bytes <= DEFAULT_MAX_BYTES)
+    }
+    const near = buildCapabilityIndex({ ...real, targetRel: 'electron/telemetryFake/x.ts' })
+    assert.doesNotMatch(near.text, /O-loop/)
+  })
+
+  test('长路径与很小的预算也不超限，优先保留跨层入口', () => {
+    const targetRel = 'src/workbench/timeline/' + '长'.repeat(1000) + '.ts'
+    for (const maxBytes of [0, 40, 1800, DEFAULT_MAX_BYTES]) {
+      const { text, bytes } = buildCapabilityIndex({ ...real, targetRel, maxBytes })
+      assert.ok(bytes <= maxBytes)
+      if (maxBytes >= 1800) assert.match(text, /ARCHITECTURE-NOW.md/)
+    }
   })
 })
