@@ -93,7 +93,12 @@ export interface McpHost {
 /** 只协商 2025 家族；2026-07-28 等审批改成 input_required 后再放开（设计卡第 2 段）。 */
 export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'] as const
 const SERVER_INFO = { name: 'nomi-capability-core', version: '0.1.0' }
+// Some MCP clients render a flat TypeScript signature without if/then.
+// Explain how to read it at negotiation, without duplicating any field list.
 const INSTRUCTIONS =
+  'Before calling an edit tool, check its input requirements for the selected operation and nested action. ' +
+  'A field shown as optional (?) in a flat signature may be required for that operation. ' +
+  'Include every required field on the first call, following the tool description and read result.\n' +
   '用 nomi_* 工具在本机驱动 Nomi：可安全发起制作草稿、读取 Run/事件/产物并深链回 Nomi；付费生成只走 Run-owned 生成门。' +
   '另经 resources/prompts 暴露 Nomi 的「导演/编剧技能库」（从阿泽导演台整过来的电影方法论：拆镜头/运镜/一致性/摄影/对白/结构等）——' +
   '做视频/剧本前先 resources/list 看有哪些、resources/read 或 prompts/get 载入相关技能，再据其方法论写提示词、组装画布、驱动生成，产出质量更专业。'

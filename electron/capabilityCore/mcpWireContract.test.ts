@@ -209,6 +209,7 @@ function defineMcpWireContract(label: string, connector: McpWireConnector, signa
         expect(result.capabilities).toEqual({ tools: { listChanged: true }, resources: {}, prompts: {} })
         expect(result.serverInfo).toEqual({ name: 'nomi-capability-core', version: '0.1.0' })
         expect(String(result.instructions)).toContain('nomi_*')
+        expect(String(result.instructions)).toContain('selected operation and nested action')
       })
 
       it.each(['2099-01-01', '2026-07-28'])('不支持（或尚未放开）的 %s 绝不被原样协商成功', async (version) => {
