@@ -209,12 +209,24 @@ export async function renderTimelineFrame(
     const context = canvas.getContext('2d')
     if (!context) throw new Error(i18n.t('runtime.export.canvasUnavailable'))
     drawTimelineFrame({ context, timeline, frame, size, background: DEFAULT_EXPORT_BACKGROUND, assets })
-    const data = canvas.toDataURL('image/jpeg', 0.82).split(',')[1]
+    const data = await encodeCanvasToJpegBase64(canvas, 0.82)
     return { ...size, image: { type: 'image' as const, mimeType: 'image/jpeg' as const, data } }
   } finally {
     lifetime.abort()
     releaseAssets(assets)
   }
+}
+
+async function encodeCanvasToJpegBase64(canvas: HTMLCanvasElement, quality: number): Promise<string> {
+  const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', quality))
+  if (!blob) throw new Error('Failed to encode timeline preview frame')
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => (typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Failed to read encoded timeline preview frame')))
+    reader.onerror = () => reject(reader.error ?? new Error('Failed to read encoded timeline preview frame'))
+    reader.readAsDataURL(blob)
+  })
+  return (dataUrl.split(',')[1] || '').trim()
 }
 
 // 按 clip 取景把媒体画进帧：与预览 CSS / filtergraph 同一套公式（computeFramedRect）。

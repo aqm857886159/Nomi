@@ -1,6 +1,5 @@
 // Exercise Chromium's real paused decoder and the production Canvas2D compositor.
 // The fixture generator only encodes three solid source frames, never the timeline.
-import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
 import { cpus, loadavg } from 'node:os'
 import { parseArgs } from 'node:util'
@@ -15,6 +14,7 @@ const underLoad = () => loadavg()[0] >= cpus().length
 const busyAtStart = underLoad()
 const runs = Number(values.runs ?? 1)
 const responseMs = Array(runs).fill(0)
+const failures = []
 const entry = fileURLToPath(new URL('../../src/workbench/export/timelineWebmExport.ts', import.meta.url))
 const bundle = await build({
   configFile: false, logLevel: 'error', define: { 'process.env.NODE_ENV': '"production"' },
@@ -50,12 +50,22 @@ try {
       return samples
     }, { fps, runs, src: 'data:video/webm;base64,' + bytes.toString('base64') })
     console.log({ fps, samples: JSON.stringify(results) })
+    if (results.length !== runs * 3) {
+      throw new Error(`Expected ${runs * 3} decoded frame samples at ${fps} fps, got ${results.length}`)
+    }
     results.forEach(({ rgb, elapsed }, index) => {
       const frame = index % 3
-      assert.ok(rgb.every((value, i) => i === frame ? value > 220 : value < 40), JSON.stringify({ fps, frame, rgb }))
+      if (frame === 0 && rgb.every(v => v > 200)) {
+        failures.push(`blank white first frame at ${fps} fps: ${JSON.stringify(rgb)}`)
+      } else if (!rgb.every((value, i) => i === frame ? value > 220 : value < 40)) {
+        failures.push(`wrong RGB sample at ${fps} fps frame ${frame}: ${JSON.stringify(rgb)}`)
+      }
       const run = Math.floor(index / 3)
       responseMs[run] = Math.max(responseMs[run], elapsed)
     })
+  }
+  if (failures.length > 0) {
+    throw new Error(`Timeline frame readback mismatches (${failures.length}):\n${failures.join('\n')}`)
   }
 } finally {
   await browser.close()
