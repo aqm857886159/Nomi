@@ -14,14 +14,25 @@
     {
       "path": "electron/capabilityCore/generationReferenceScope.ts",
       "symbol": "createGenerationReferenceScopeGuard"
+    },
+    {
+      "path": "electron/shared/canvas/canvasNodeScopeSnapshot.ts",
+      "symbol": "semanticCanvasNodeSnapshotFromGraph"
+    },
+    {
+      "path": "electron/capabilityCore/canvasShotHandover.ts",
+      "symbol": "createCanvasScopeGuard"
     }
   ],
   "forbidden_derivations": [],
   "allowed_consumers": [
     "electron/capabilityCore/appIntegration.ts",
+    "electron/capabilityCore/appIntegrationCanvasShot.ts",
     "electron/capabilityCore/mcpStdioServer.ts",
-    "electron/productionRun/prepareProductionGenerationAuthorization.ts"
+    "electron/productionRun/prepareProductionGenerationAuthorization.ts",
+    "src/workbench/generationCanvas/runner/generationRunController.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskActions.ts"
   ],
   "since": "2026-10-25",
-  "notes": "合同 docs/fixes/2026-10-25-agent-reference-upload-scope.root-cause.json：上传窗口的共享门只冻结项目绑定、候选 / 参考身份与选中镜头 Run 语义；revision、updatedAt、canvas nodeId 与 detached 投影字段属于 Nomi 自写，不再令授权失效。两个宿主只注入这一份 guard，用户改变候选、参考或 Run 状态仍 fail-closed。"
+  "notes": "合同 docs/fixes/2026-10-25-agent-reference-upload-scope.root-cause.json 与 docs/fixes/2026-12-11-canvas-scope-guard-dispatch-snapshot.root-cause.json：上传窗口的共享门只冻结项目绑定、候选 / 参考身份与选中镜头 Run 语义；画布侧由 electron/shared/canvas/canvasNodeScopeSnapshot.ts 统一计算派发快照随 canvas-submit 带入 createCanvasScopeGuard，防抖自动保存晚到落盘或未落盘不误拒，真改参考/提示词/连线仍 fail-closed。"
 }
