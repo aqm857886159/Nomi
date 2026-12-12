@@ -1619,7 +1619,25 @@
       "contract": "docs/fixes/2026-09-02-experience-learning-loop.root-cause.json",
       "path": "electron/memory/projectMemory.ts",
       "symbol": "distillEvent",
-      "reason": "D-1122-project-memory-delete（用户 2026-11-22「删干净就好」）整份删掉项目记忆模块：看不见、删不掉的状态不再影响 Agent 回答。这份合同里「绿色事实进现有记忆投影」这一条不再适用——经验候选照旧由 experienceRepository 写进事件日志，只是不再有投影把它们拼进系统提示；其余不变量（显式信封、证据完整才可复用、幂等重放）的主人都在 electron/experience/ 下，不受影响。"
+      "reason": "D-1122-project-memory-delete 删除了项目记忆投影，旧经验不再注入系统提示。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-02-experience-learning-loop.root-cause.json",
+      "path": "electron/experience/experienceExtractor.ts",
+      "symbol": "normalizeTrajectory/extractExperienceCandidates",
+      "reason": "旧 Agent 宿主随 #646 退役，生产侧已无候选提取、复用或写入入口，本次删除孤立实现及自测。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-02-experience-learning-loop.root-cause.json",
+      "path": "electron/experience/experiencePolicy.ts",
+      "symbol": "buildExperienceCandidate/recordExperienceReuse",
+      "reason": "旧 Agent 宿主随 #646 退役，生产侧已无候选提取、复用或写入入口，本次删除孤立实现及自测。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-02-experience-learning-loop.root-cause.json",
+      "path": "electron/experience/experienceRepository.ts",
+      "symbol": "createExperienceRepository",
+      "reason": "旧 Agent 宿主随 #646 退役，生产侧已无候选提取、复用或写入入口，本次删除孤立实现及自测。"
     },
     {
       "contract": "docs/fixes/2026-11-01-reference-link-delivery.root-cause.json",
