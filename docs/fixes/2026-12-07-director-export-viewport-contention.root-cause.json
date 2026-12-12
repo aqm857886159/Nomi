@@ -1,0 +1,166 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-07-director-export-viewport-contention",
+  "problem_type": "Interactive director viewport work competes with offscreen frame capture",
+  "symptom": "#1121 item #47 DIR-EXPORT reports five consecutive red runs. The Linux SwiftShader J6 output journey took 424 seconds against a 300-second budget.",
+  "direct_cause": "Each seek waits for animation frames. SelectionOutline, the PiP pass, cube and label projection still run during those frames. Even a scene without splats submits the SparkRenderer to the interactive and capture renders.",
+  "class_root": "DirectorCanvas assembled each presentation pass independently of the export lock. SparkHost gave every scene a visible renderer independently of its contents.",
+  "affected_population": [
+    "Creators recording a 30 fps video in the director viewport, particularly on software WebGL or slow nodes.",
+    "Viewport and capture renders of scenes containing no visible splat objects."
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/nodes/director/scene/DirectorCanvas.tsx",
+    "src/workbench/generationCanvas/nodes/director/scene/SelectionOutline.tsx",
+    "src/workbench/generationCanvas/nodes/director/scene/environment/SparkHost.tsx"
+  ],
+  "entry_points": [
+    "OutputsPopover requests a video. recordVideo owns the progress lock, seeks, captures and releases it on completion or cancellation.",
+    "Edit and director views both mount DirectorCanvas. CaptureBinder renders the same scene into the offscreen target."
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://r3f.docs.pmnd.rs/api/hooks#taking-over-the-render-loop",
+      "checked_at": "2026-12-07",
+      "purpose": "Positive useFrame priority takes over automatic rendering while lower-priority callbacks still run."
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://threejs.org/docs/pages/Object3D.html#visible",
+      "checked_at": "2026-12-07",
+      "purpose": "Renderer membership in the scene and Object3D rendering visibility are independent."
+    }
+  ],
+  "invariants": [
+    "MP4 sampling keeps seek and rig evaluation alive but performs no interactive viewport draws. Releasing the lock restores both idle rendering paths with the existing composer.",
+    "The shared SparkRenderer participates in drawing exactly when an active-scene splat has its visible flag set."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/nodes/director/scene/DirectorCanvas.tsx",
+    "tests": [
+      "src/workbench/generationCanvas/nodes/director/scene/ViewportPresentation.test.tsx",
+      "src/workbench/generationCanvas/nodes/director/scene/environment/SparkHost.test.ts"
+    ],
+    "why": "ViewportPresentation coordinates the display passes for both director presentations. SparkHost applies scene-content visibility to the renderer shared by interactive and offscreen draws."
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2027-01-06",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/director/panels/outputs/OutputsPopover.tsx",
+      "symbol": "videoRecording"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/director/scene/DirectorCanvas.tsx",
+      "symbol": "videoRecording"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/director/useDirectorOutputs.ts",
+      "symbol": "videoRecording"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/director/useDirectorOutputs.ts",
+      "symbol": "setVideoRecording"
+    }
+  ],
+  "door_reduction": {
+    "before": 3,
+    "after": 4,
+    "why_not": "OutputsPopover displays progress. recordVideo reads the lock to reject duplicate jobs and writes it through setVideoRecording. The canvas needs one additional boolean reader to coordinate all presentation work."
+  },
+  "generality_proof": "All recording progress updates project to a single boolean at the host for both presentations. Keeping the priority-one subscriber alive also covers an empty selection. Scene-root Spark visibility applies to every camera that submits this scene.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/director/scene/DirectorCanvas.tsx",
+      "symbol": "ViewportPresentation",
+      "responsibility": "Choose recording or idle behavior once for all interactive viewport passes."
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/director/scene/SelectionOutline.tsx",
+      "symbol": "SelectionOutline",
+      "responsibility": "Retain manual render ownership and the composer while suspending drawing."
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/director/scene/environment/SparkHost.tsx",
+      "symbol": "SparkHost",
+      "responsibility": "Keep the shared renderer attached across visibility changes and sync its visibility before drawing."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/director/scene/PipRenderer.tsx",
+      "entry_point": "PipRenderer",
+      "disposition": "enforced",
+      "evidence": "The edit preview camera and director program camera share one conditional mount in DirectorCanvas."
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/director/scene/LabelProjector.tsx",
+      "entry_point": "LabelProjector",
+      "disposition": "enforced",
+      "evidence": "The viewport label synchronization is mounted by the same presentation host as the PiP and cube."
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/director/scene/capture/CaptureBinder.tsx",
+      "entry_point": "CaptureBinder",
+      "disposition": "not-affected",
+      "evidence": "Its registered capturer and per-camera label projection remain available throughout export."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "#1121 records five consecutive red runs. Any recording of sufficient length can encounter the same per-frame contention.",
+    "same_class_scan": [
+      "door-map videoRecording and setVideoRecording cover progress display, duplicate admission, lifecycle writes and the viewport reader.",
+      "Inspected useTimelinePlayback, useCharacterRig, SelectionOutline and the label/PiP/gizmo paths for evaluation versus presentation. CaptureBinder resolves cameras and projects export labels separately.",
+      "Inspected DirectorEntities, SplatEntity, SparkHost and Three projectObject: a visible Spark mesh can enter onBeforeRender even without visible splats.",
+      "useDirectorOutputs.test.ts exercises the output lock with a capture double. The missing implementation check was advancing a real viewport frame during that lock and observing both render branches and seek evaluation."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/nodes/director/scene/DirectorCanvas.tsx",
+    "invariant": "A recording viewport has a priority-one render owner, a live evaluation loop, and no active interactive draw passes.",
+    "failure_mode": "The suspended owner returns before either WebGL path. Label, cube and PiP subscriptions disappear with their components. A hidden SparkRenderer is skipped by scene rendering.",
+    "exception_policy": "none",
+    "strategy": "Assemble both presentations through one store selector. Keep capture and evaluation outside this subtree and synchronize Spark at the shared scene root.",
+    "artifacts": [
+      "src/workbench/generationCanvas/nodes/director/scene/DirectorCanvas.tsx",
+      "src/workbench/generationCanvas/nodes/director/scene/SelectionOutline.tsx",
+      "src/workbench/generationCanvas/nodes/director/scene/environment/SparkHost.tsx"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/nodes/director/scene/ViewportPresentation.test.tsx",
+    "src/workbench/generationCanvas/nodes/director/scene/environment/SparkHost.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/nodes/director/scene/ViewportPresentation.test.tsx",
+    "src/workbench/generationCanvas/nodes/director/scene/environment/SparkHost.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/nodes/director/scene/DirectorCanvas.tsx",
+      "src/workbench/generationCanvas/nodes/director/scene/environment/SparkHost.tsx"
+    ],
+    "rationale": "Replace unconditional independent presentation mounts and the always-visible Spark scene attachment."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "The installed R3F 9.8.1 priority scheduler, Three visibility and Spark 2.1 renderer already provide the required controls. Nomi owns their use during capture.",
+    "exit_criteria": []
+  },
+  "migration": "The existing transient progress state drives rendering. Project data and exported assets require no migration.",
+  "residual_risks": [
+    "On macOS arm64 headless Chromium, the original J6 walk timed out waiting for sampling (503.85 seconds total). After the fix, the Chinese walk captured 116 frames in a 51.677-second journey and the English walk captured 96 in 40.737 seconds. The motion recording length varies with the run.",
+    "Linux SwiftShader timing still requires its CI runner. The browser walk reaches the no-encoder message after capture; desktop MP4 encoding is outside this measurement."
+  ]
+}
