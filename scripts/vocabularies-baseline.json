@@ -382,18 +382,6 @@
     },
     {
       "members": [
-        "active",
-        "demoted",
-        "expired",
-        "quarantined",
-        "shadow",
-        "superseded"
-      ],
-      "reason": "experienceStatusSchema 是经验候选的唯一生命周期词表：quarantined/shadow/active 表示证据闸门，demoted/expired/superseded 表示不可再用于提示词的终态；策略、投影和回放都必须从此 owner 派生，不能与 Agent turn 或任务状态混用。",
-      "site": "electron/experience/experienceTypes.ts::variable:experienceStatusSchema/z.enum"
-    },
-    {
-      "members": [
         "memory-only",
         "persisted"
       ],
