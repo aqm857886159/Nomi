@@ -3,6 +3,7 @@ import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { gitPaths, splitNulPaths } from './lib/gitPaths.mjs'
+import { isDefaultVitestFile } from './lib/testLanes.mjs'
 import { makeTempDir } from './_test-temp.mjs'
 import { HEADROOM_OUT_ENV, HEADROOM_RATIO, formatHeadroomFailure, headroomViolations } from './vitest-headroom-reporter.mjs'
 
@@ -35,16 +36,6 @@ function isSourceFile(file) {
   return /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test(file)
 }
 
-function isExcludedFromDefaultVitest(file) {
-  // Mirrors OTHER_LANES in vitest.config.ts: these test-style files run in dedicated lanes
-  // (real-media, agent-runtime tsc+node:test, packaging node:test, Playwright/tsx specs)
-  // and cannot be passed directly to `pnpm exec vitest run`.
-  return /\.realMedia\.test\.ts$/.test(file)
-    || /^tests\/agent-runtime\/[^/]+\.test\.mts$/.test(file)
-    || /^scripts\/packaging\/[^/]+\.test\.cjs$/.test(file)
-    || /^tests\/ux\/(?:design-lab\/[^/]+\.spec\.mjs|[^/]+\.spec\.ts)$/.test(file)
-}
-
 function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
@@ -54,7 +45,7 @@ function trackedTestFiles(projectRoot = root) {
   if (!fs.existsSync(path.join(projectRoot, '.git'))) return []
   return gitPaths(['ls-files', '--', '*.test.*', '*.spec.*', '*.node-test.*'], { cwd: projectRoot })
     .map((file) => file.replaceAll('\\', '/'))
-    .filter((file) => isNodeTestFile(file) || (isVitestFile(file) && !isExcludedFromDefaultVitest(file)))
+    .filter((file) => isNodeTestFile(file) || isDefaultVitestFile(file))
 }
 
 function testsReferencingNonSource(nonSourceFiles, projectRoot = root) {

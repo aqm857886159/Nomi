@@ -88,6 +88,12 @@ test('git 仓库夹具：非源码改动按字面相对路径命中 vitest 与 n
   write(projectRoot, 'docs/guide/mcp.md', '# guide\n')
   write(projectRoot, 'docs/unreferenced.md', '# untouched\n')
   write(projectRoot, 'electron/docContract.test.ts', "const r = fs.readFileSync(path.join(root, 'README.md'), 'utf8')\n")
+  // 专用车道（OTHER_LANES）里的测试即使字面引用 README.md，也不应被塞进默认 vitest run
+  write(projectRoot, 'electron/demo.realMedia.test.ts', "const r = 'README.md'\n")
+  write(projectRoot, 'tests/agent-runtime/demo.test.mts', "const r = 'README.md'\n")
+  write(projectRoot, 'scripts/packaging/demo.test.cjs', "const r = 'README.md'\n")
+  write(projectRoot, 'tests/ux/demo.spec.ts', "const r = 'README.md'\n")
+  write(projectRoot, 'tests/ux/design-lab/demo.spec.mjs', "const r = 'README.md'\n")
   write(projectRoot, 'scripts/guideCheck.node-test.mjs', "const g = fs.readFileSync(new URL('../docs/guide/mcp.md', import.meta.url), 'utf8')\n")
   write(projectRoot, 'src/widget.ts', 'export const x = 1\n')
   write(projectRoot, 'src/widget.test.ts', 'export {}\n')
