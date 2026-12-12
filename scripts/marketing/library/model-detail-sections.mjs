@@ -153,12 +153,17 @@ export function formatHeroLede(editorial, resolvedEvaluations, locale) {
         item.rank >= 1 &&
         item.rank <= 3,
     )
-    .sort((a, b) => a.rank - b.rank)[0]
+    .sort((a, b) => Number(Boolean(a.borrowed)) - Number(Boolean(b.borrowed)) || a.rank - b.rank)[0]
 
   if (!top3) return base
   const bench = getBenchmark(top3.benchmark)
   const benchTitle = bench?.displayTitle?.[locale] ?? bench?.shortName ?? ''
   if (!benchTitle) return base
+  if (top3.borrowed && top3.ownerName) {
+    return isZh
+      ? `${base}榜单测的是 ${top3.ownerName}：${benchTitle}第 ${top3.rank}。`
+      : `${base} Ranked as ${top3.ownerName}: #${top3.rank} on ${benchTitle}.`
+  }
   return isZh
     ? `${base}${benchTitle}第 ${top3.rank}。`
     : `${base} #${top3.rank} on ${benchTitle}.`
@@ -170,8 +175,15 @@ export function pickHeroStats(model, resolvedEvaluations, locale, pricingMap, re
   const facts = model.facts ?? {}
   const rankedEvals = resolvedEvaluations
     .filter((item) => item.benchmark && item.status !== 'unlisted' && Number.isInteger(item.rank))
-    .sort((a, b) => a.rank - b.rank)
+    .sort((a, b) => Number(Boolean(a.borrowed)) - Number(Boolean(b.borrowed)) || a.rank - b.rank)
   const bestBench = rankedEvals[0] ?? null
+  const formatBenchStatLabel = (item) => {
+    const b = getBenchmark(item.benchmark)
+    const baseLabel = b?.displayTitle[locale] ?? b?.shortName ?? ''
+    return item.borrowed && item.ownerName
+      ? (isZh ? `${baseLabel}（${item.ownerName}）` : `${baseLabel} (${item.ownerName})`)
+      : baseLabel
+  }
 
   const refs = facts.references ?? {}
   const multiRefSum = ['image_ref', 'video_ref', 'audio_ref']
@@ -205,10 +217,9 @@ export function pickHeroStats(model, resolvedEvaluations, locale, pricingMap, re
       })
     }
     if (bestBench && stats.length < 3) {
-      const b = getBenchmark(bestBench.benchmark)
       stats.push({
         value: isZh ? `第 ${bestBench.rank}` : `#${bestBench.rank}`,
-        label: b?.displayTitle[locale] ?? b?.shortName ?? '',
+        label: formatBenchStatLabel(bestBench),
       })
     }
     if (maxRes && stats.length < 3) {
@@ -221,10 +232,9 @@ export function pickHeroStats(model, resolvedEvaluations, locale, pricingMap, re
   }
 
   if (bestBench) {
-    const b = getBenchmark(bestBench.benchmark)
     stats.push({
       value: isZh ? `第 ${bestBench.rank}` : `#${bestBench.rank}`,
-      label: b?.displayTitle[locale] ?? b?.shortName ?? '',
+      label: formatBenchStatLabel(bestBench),
     })
   }
   if (maxRes && stats.length < 3) {

@@ -88,10 +88,6 @@ export function validateWorksDirectory({ worksDir, eligibleSlugs }) {
     if (doc.slug !== slug) {
       errors.push(`${file}: doc.slug ("${doc.slug}") 必须等于文件名 "${slug}"`)
     }
-    if (!Array.isArray(doc.works)) {
-      errors.push(`${file}: works 必须是数组`)
-      continue
-    }
 
     if (doc.sameModelAs != null) {
       if (typeof doc.sameModelAs !== 'string' || !eligibleSlugs.has(doc.sameModelAs)) {
@@ -100,15 +96,18 @@ export function validateWorksDirectory({ worksDir, eligibleSlugs }) {
         errors.push(`${file}: sameModelAs 不能指向自己`)
       } else {
         const target = docsBySlug.get(doc.sameModelAs)
-        if (!target) {
-          errors.push(`${file}: sameModelAs 指向的 ${doc.sameModelAs}.json 不存在`)
-        } else if (target.doc.sameModelAs) {
+        if (target?.doc.sameModelAs) {
           errors.push(`${file}: sameModelAs 不能链式跳转（${doc.sameModelAs} 也设了 sameModelAs）`)
         }
       }
-      if (doc.works.length > 0) {
-        errors.push(`${file}: 设了 sameModelAs 时 works 必须为空数组`)
+      if (doc.works != null && (!Array.isArray(doc.works) || doc.works.length > 0)) {
+        errors.push(`${file}: 设了 sameModelAs 时 works 必须为空数组或省略`)
       }
+      continue
+    }
+
+    if (!Array.isArray(doc.works)) {
+      errors.push(`${file}: works 必须是数组`)
       continue
     }
 

@@ -5,9 +5,9 @@ import { MODEL_SCORES_PRICE_NOTES, PRICE_CHECKED, estimateVideo10s1080p } from '
 import { escapeAttr, escapeText, localizedPath } from '../shell.mjs'
 import { findBenchmarkRow, formatInteger, formatRoundedScore, getBenchmark, getBenchmarkSnapshot } from './benchmarks.mjs'
 import { libraryPaths, modelEditorial, publicModels } from './data.mjs'
-import { canonicalWorkModelSlug } from './works.mjs'
+import { resolveFactOwner } from './works.mjs'
 
-function shortRowLabel(row, currentSlug, includeRankPrefix = false, maxLen = 18) {
+function shortRowLabel(row, includeRankPrefix = false, maxLen = 18) {
   let label = String(row.model ?? '')
     .replace(/^Dreamina\s+/i, '')
     .replace(/\s*\(Gemini[^)]*\)/i, '')
@@ -23,17 +23,17 @@ function shortRowLabel(row, currentSlug, includeRankPrefix = false, maxLen = 18)
   return `${prefix}${label}`
 }
 
-function selectChartRows(snapshot, currentSlug) {
+function selectChartRows(snapshot, targetRowSlug) {
   const rows = snapshot.rows || []
   if (rows.length <= 10) {
     return { rows, includeRankPrefix: false, scopeCount: rows.length }
   }
   const top = rows.slice(0, 8)
-  const inTop = top.some((r) => r.slug === currentSlug || r.aliases?.includes(currentSlug))
+  const inTop = Boolean(targetRowSlug && top.some((r) => r.slug === targetRowSlug))
   if (inTop) {
     return { rows: top, includeRankPrefix: false, scopeCount: 8 }
   }
-  const idx = rows.findIndex((r) => r.slug === currentSlug || r.aliases?.includes(currentSlug))
+  const idx = targetRowSlug ? rows.findIndex((r) => r.slug === targetRowSlug) : -1
   if (idx < 0) return { rows: top, includeRankPrefix: false, scopeCount: 8 }
   const tail = []
   if (idx - 1 >= 6) tail.push(rows[idx - 1])
@@ -52,7 +52,7 @@ function niceStep(span) {
   return 200
 }
 
-function renderSingleRankSvg(rows, currentSlug, { width, labelX, plotLeft, plotRight, tickFont, rowFont, maxLabelChars = 18, titleId, titleText }) {
+function renderSingleRankSvg(rows, targetRowSlug, { width, labelX, plotLeft, plotRight, tickFont, rowFont, maxLabelChars = 18, titleId, titleText, borrowed = false }) {
   const lows = rows.map((r) => r.ciLow ?? (r.ci != null ? r.elo - r.ci : r.elo))
   const highs = rows.map((r) => r.ciHigh ?? (r.ci != null ? r.elo + r.ci : r.elo))
   const minVal = Math.min(...lows)
@@ -79,25 +79,28 @@ function renderSingleRankSvg(rows, currentSlug, { width, labelX, plotLeft, plotR
   }
 
   const rowEls = rows.map((r, i) => {
-    const isCurrent = r.slug === currentSlug || (Array.isArray(r.aliases) && r.aliases.includes(currentSlug))
+    const isHighlighted = Boolean(targetRowSlug && r.slug === targetRowSlug)
     const cy = firstY + i * rowGap
     const low = r.ciLow ?? (r.ci != null ? r.elo - r.ci : r.elo)
     const high = r.ciHigh ?? (r.ci != null ? r.elo + r.ci : r.elo)
     const cx = xOf(r.elo)
     const x1 = xOf(low)
     const x2 = xOf(high)
-    const dotFill = isCurrent ? '#7db4ff' : '#6b675f'
-    const textFill = isCurrent ? '#f2efe8' : '#b9b4aa'
-    const weight = isCurrent ? '600' : '400'
-    const radius = isCurrent ? 6 : 5
+    const dotFill = isHighlighted ? '#7db4ff' : '#6b675f'
+    const textFill = isHighlighted ? '#f2efe8' : '#b9b4aa'
+    const weight = isHighlighted ? '600' : '400'
+    const radius = isHighlighted ? 6 : 5
     const scoreStr = formatRoundedScore(r.elo)
     const lowStr = formatRoundedScore(low)
     const highStr = formatRoundedScore(high)
-    const label = shortRowLabel(r, currentSlug, r._withRankPrefix, maxLabelChars)
+    const label = shortRowLabel(r, r._withRankPrefix, maxLabelChars)
     const scoreX = Math.min(width - 4, Math.max(x2, cx) + 8)
     const anchor = scoreX > width - 28 ? 'end' : 'start'
     const adjustedScoreX = anchor === 'end' ? Math.max(plotLeft, Math.min(x1, cx) - 8) : scoreX
-    return `<g data-rank="${r.rank}" data-elo="${r.elo}"${isCurrent ? ' data-current-model="true"' : ''}>` +
+    const highlightAttr = isHighlighted
+      ? (borrowed ? ` data-borrowed-model="${escapeAttr(targetRowSlug)}"` : ' data-current-model="true"')
+      : ''
+    return `<g data-rank="${r.rank}" data-elo="${r.elo}"${highlightAttr}>` +
       `<text x="${labelX}" y="${(cy + 4).toFixed(1)}" fill="${textFill}" font-size="${rowFont}" font-weight="${weight}" text-anchor="end" font-family="Inter, sans-serif">${escapeText(label)}</text>` +
       `<line x1="${x1.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${cy.toFixed(1)}" stroke="${dotFill}" stroke-width="2" stroke-linecap="round"/>` +
       `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${radius}" fill="${dotFill}" stroke="#0b0b0c" stroke-width="2"><title>${escapeText(`${r.model} ${scoreStr} (${lowStr}–${highStr})`)}</title></circle>` +
@@ -108,14 +111,20 @@ function renderSingleRankSvg(rows, currentSlug, { width, labelX, plotLeft, plotR
   return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="${escapeAttr(titleId)}" class="mp-svg"><title id="${escapeAttr(titleId)}">${escapeText(titleText)}</title>${gridLines.join('')}${rowEls.join('')}</svg>`
 }
 
-export function renderRankChartFigure(benchmarkId, currentSlug, locale) {
+export function renderRankChartFigure(evalOrBenchmarkId, currentSlug, locale, options = {}) {
+  const isResolvedObj = Boolean(evalOrBenchmarkId && typeof evalOrBenchmarkId === 'object')
+  const benchmarkId = isResolvedObj ? evalOrBenchmarkId.benchmark : evalOrBenchmarkId
   const bench = getBenchmark(benchmarkId)
   const snapshot = getBenchmarkSnapshot(benchmarkId)
   if (!bench || !snapshot) return ''
   const isZh = locale === 'zh-CN'
-  const { rows: rawRows, includeRankPrefix, scopeCount } = selectChartRows(snapshot, currentSlug)
+  const currentRow = isResolvedObj
+    ? evalOrBenchmarkId
+    : findBenchmarkRow(benchmarkId, currentSlug, { locale, worksDir: options.worksDir })
+  const targetRowSlug = currentRow?.ownerSlug ?? currentRow?.slug ?? null
+  const isBorrowed = Boolean(currentRow?.borrowed && currentRow?.ownerName)
+  const { rows: rawRows, includeRankPrefix, scopeCount } = selectChartRows(snapshot, targetRowSlug)
   const rows = rawRows.map((r) => ({ ...r, _withRankPrefix: includeRankPrefix }))
-  const currentRow = findBenchmarkRow(benchmarkId, currentSlug)
 
   const boardTitle = bench.displayTitle[locale] ?? bench.shortName
   const headText = scopeCount
@@ -124,18 +133,23 @@ export function renderRankChartFigure(benchmarkId, currentSlug, locale) {
 
   let subText = ''
   if (currentRow) {
+    const whoZh = isBorrowed ? `${currentRow.ownerName} ` : '当前模型'
     if (currentRow.winRate != null) {
       subText = isZh
-        ? `当前模型第 ${currentRow.rank} · 盲测胜率 ${Math.round(currentRow.winRate)}%`
-        : `#${currentRow.rank} overall · ${Math.round(currentRow.winRate)}% blind win rate`
+        ? `${whoZh}第 ${currentRow.rank} · 盲测胜率 ${Math.round(currentRow.winRate)}%`
+        : isBorrowed
+          ? `${currentRow.ownerName} #${currentRow.rank} · ${Math.round(currentRow.winRate)}% blind win rate`
+          : `#${currentRow.rank} overall · ${Math.round(currentRow.winRate)}% blind win rate`
     } else if (currentRow.anchor) {
       subText = isZh
-        ? `第 ${currentRow.rank} · ${formatRoundedScore(currentRow.elo)} Elo 固定基准锚点`
-        : `#${currentRow.rank} · ${formatRoundedScore(currentRow.elo)} Elo fixed anchor baseline`
+        ? `${isBorrowed ? `${currentRow.ownerName} ` : ''}第 ${currentRow.rank} · ${formatRoundedScore(currentRow.elo)} Elo 固定基准锚点`
+        : `${isBorrowed ? `${currentRow.ownerName} ` : ''}#${currentRow.rank} · ${formatRoundedScore(currentRow.elo)} Elo fixed anchor baseline`
     } else {
       subText = isZh
-        ? `当前模型第 ${currentRow.rank}（共 ${snapshot.totalModels} 款参评模型）`
-        : `#${currentRow.rank} of ${snapshot.totalModels} evaluated models`
+        ? `${whoZh}第 ${currentRow.rank}（共 ${snapshot.totalModels} 款参评模型）`
+        : isBorrowed
+          ? `${currentRow.ownerName} #${currentRow.rank} of ${snapshot.totalModels} evaluated models`
+          : `#${currentRow.rank} of ${snapshot.totalModels} evaluated models`
     }
   }
 
@@ -143,7 +157,7 @@ export function renderRankChartFigure(benchmarkId, currentSlug, locale) {
     ? `${boardTitle}分数和 95% 置信区间`
     : `${boardTitle} Elo scores and 95% confidence intervals`
 
-  const wideSvg = renderSingleRankSvg(rows, currentSlug, {
+  const wideSvg = renderSingleRankSvg(rows, targetRowSlug, {
     width: 600,
     labelX: 150,
     plotLeft: 162,
@@ -153,8 +167,9 @@ export function renderRankChartFigure(benchmarkId, currentSlug, locale) {
     maxLabelChars: 18,
     titleId: `rk-${benchmarkId}-600`,
     titleText,
+    borrowed: isBorrowed,
   })
-  const narrowSvg = renderSingleRankSvg(rows, currentSlug, {
+  const narrowSvg = renderSingleRankSvg(rows, targetRowSlug, {
     width: 360,
     labelX: 132,
     plotLeft: 142,
@@ -164,6 +179,7 @@ export function renderRankChartFigure(benchmarkId, currentSlug, locale) {
     maxLabelChars: 15,
     titleId: `rk-${benchmarkId}-360`,
     titleText,
+    borrowed: isBorrowed,
   })
 
   const metaParts = [isZh ? '点是分数，横线是 95% 区间' : 'Dot is score; bar is 95% CI']
@@ -339,8 +355,11 @@ function renderSingleScatterSvg(points, currentSlug, locale, { width, height, pl
     const textFill = p.isCurrent ? '#f2efe8' : '#b9b4aa'
     const weight = p.isCurrent ? '600' : '400'
     const pos = placedBySlug.get(p.slug)
+    const scorePart = p.borrowedOwnerName
+      ? `${p.borrowedOwnerName} ${formatRoundedScore(p.elo)}`
+      : formatRoundedScore(p.elo)
     return `<g data-scatter-slug="${escapeAttr(p.slug)}">` +
-      `<circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="${p.r}" fill="${fill}" stroke="#0b0b0c" stroke-width="2"><title>${escapeText(`${p.label} ${p.formattedPrice} · ${formatRoundedScore(p.elo)}`)}</title></circle>` +
+      `<circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="${p.r}" fill="${fill}" stroke="#0b0b0c" stroke-width="2"><title>${escapeText(`${p.label} ${p.formattedPrice} · ${scorePart}`)}</title></circle>` +
       `<text x="${pos.lx.toFixed(1)}" y="${pos.ly.toFixed(1)}" fill="${textFill}" font-size="${fontSize}" font-weight="${weight}" text-anchor="${pos.anchor}" font-family="Inter, sans-serif">${escapeText(p.labelText)}</text>` +
       `</g>`
   })
@@ -352,25 +371,33 @@ function renderSingleScatterSvg(points, currentSlug, locale, { width, height, pl
   return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="${escapeAttr(titleId)}" class="mp-svg"><title id="${escapeAttr(titleId)}">${escapeText(titleText)}</title>${yGrid.join('')}${xTicks.join('')}<text x="${plotLeft + 10}" y="23" fill="#8e897f" font-size="${fontSize}" font-family="Inter, sans-serif">${escapeText(hint)}</text>${pointEls.join('')}</svg>`
 }
 
-export function renderPriceScoreScatterFigure(benchmarkId, currentSlug, locale, data, modelNameFn, pricingMap) {
+export function renderPriceScoreScatterFigure(evalOrBenchmarkId, currentSlug, locale, data, modelNameFn, pricingMap, options = {}) {
+  const isResolvedObj = Boolean(evalOrBenchmarkId && typeof evalOrBenchmarkId === 'object')
+  const benchmarkId = isResolvedObj ? evalOrBenchmarkId.benchmark : evalOrBenchmarkId
   const bench = getBenchmark(benchmarkId)
   const snapshot = getBenchmarkSnapshot(benchmarkId)
   if (!bench || !snapshot || snapshot.kind !== 'video') return null
+  const currentEval = isResolvedObj
+    ? evalOrBenchmarkId
+    : findBenchmarkRow(benchmarkId, currentSlug, { locale, worksDir: options.worksDir })
+  const isBorrowed = Boolean(currentEval?.borrowed && currentEval?.ownerName)
 
   const bySlug = new Map(data.models.map((m) => [m.slug, m]))
   const seenSlugs = new Set()
   const points = []
 
   for (const row of snapshot.rows) {
-    const candidateSlugs = [row.slug, ...(row.aliases || [])].filter(Boolean)
-    // 如果当前模型就是该行的 alias（如 happywan-prime），用当前模型的价格画当前模型
-    const targetSlug = candidateSlugs.includes(currentSlug) ? currentSlug : row.slug
+    const isCurrentOwnerRow = Boolean(
+      row.slug && (row.slug === currentSlug || (isBorrowed && row.slug === currentEval.ownerSlug)),
+    )
+    // 如果当前模型借用母模型分数（如 happywan-prime 借用 happywan），用当前模型的价格画点并在副标题点名分数归属
+    const targetSlug = isCurrentOwnerRow ? currentSlug : row.slug
     if (!targetSlug || seenSlugs.has(targetSlug)) continue
     const est = estimateVideo10s1080p(targetSlug, pricingMap)
     if (!est) continue
     seenSlugs.add(targetSlug)
     const modelObj = bySlug.get(targetSlug)
-    const label = modelObj ? modelNameFn(modelObj, locale) : shortRowLabel(row, currentSlug, false)
+    const label = modelObj ? modelNameFn(modelObj, locale) : shortRowLabel(row, false)
     points.push({
       slug: targetSlug,
       label,
@@ -378,6 +405,7 @@ export function renderPriceScoreScatterFigure(benchmarkId, currentSlug, locale, 
       cost10s: est.cost10s,
       formattedPrice: est.formatted,
       isCurrent: targetSlug === currentSlug,
+      borrowedOwnerName: isCurrentOwnerRow && isBorrowed ? currentEval.ownerName : null,
     })
   }
 
@@ -418,10 +446,16 @@ export function renderPriceScoreScatterFigure(benchmarkId, currentSlug, locale, 
     ? `只画已核实 1080P 价的模型 · ${MODEL_SCORES_PRICE_NOTES['zh-CN']}`
     : `Plots models with verified 1080p rates only · ${MODEL_SCORES_PRICE_NOTES.en}`
 
+  const scatterSubText = isBorrowed
+    ? (isZh
+        ? `10 秒 1080P 预估价 · 分数取自 ${currentEval.ownerName}（${boardShort}）`
+        : `10 s · 1080p est. · ${currentEval.ownerName} score (${boardShort})`)
+    : (isZh ? `10 秒 1080P 预估价 · ${boardShort}` : `10 s · 1080p est. · ${boardShort}`)
+
   return `<figure class="mp-chart-card" data-price-scatter="${escapeAttr(benchmarkId)}">
   <figcaption class="mp-chart-cap">
     <span class="mp-chart-title">${isZh ? '价钱和分数' : 'Price vs score'}</span>
-    <span class="mp-chart-sub">${escapeText(isZh ? `10 秒 1080P 预估价 · ${boardShort}` : `10 s · 1080p est. · ${boardShort}`)}</span>
+    <span class="mp-chart-sub">${escapeText(scatterSubText)}</span>
   </figcaption>
   <div class="c-wide">${wideSvg}</div>
   <div class="c-narrow">${narrowSvg}</div>
@@ -457,25 +491,18 @@ function normalizeMakerKey(maker) {
   return raw.trim()
 }
 
-function pickComparisonPeers(data, model, editorial, primaryBenchmarkId, worksDir) {
+function pickComparisonPeers(data, model, editorial, primaryEval, worksDir) {
   const published = publicModels(data).filter(
     (m) => m.kind === model.kind && m.slug !== model.slug && modelEditorial(m.slug, 'zh-CN') && modelEditorial(m.slug, 'en'),
   )
   const bySlug = new Map(published.map((m) => [m.slug, m]))
+  const primaryBenchmarkId = primaryEval?.benchmark ?? null
   const snapshot = primaryBenchmarkId ? getBenchmarkSnapshot(primaryBenchmarkId) : null
-  const currentRow = primaryBenchmarkId ? findBenchmarkRow(primaryBenchmarkId, model.slug) : null
-  const currentRowGroup = new Set(
-    currentRow ? [currentRow.slug, ...(currentRow.aliases || [])].filter(Boolean) : [model.slug],
-  )
+  const currentRow = primaryEval ?? null
 
-  const isSameModel = (slugA, slugB) => {
-    if (slugA === slugB) return true
-    if (canonicalWorkModelSlug(slugA, worksDir) === canonicalWorkModelSlug(slugB, worksDir)) return true
-    if ((slugA === model.slug && currentRowGroup.has(slugB)) || (slugB === model.slug && currentRowGroup.has(slugA))) {
-      return true
-    }
-    return false
-  }
+  const ownerSlugOf = (slug) => resolveFactOwner(slug, { worksDir }).ownerSlug
+  const isSameModel = (slugA, slugB) =>
+    slugA === slugB || ownerSlugOf(slugA) === ownerSlugOf(slugB)
 
   const chosen = []
   const currentMakerKey = normalizeMakerKey(editorial?.maker ?? modelEditorial(model.slug, 'en')?.maker)
@@ -483,8 +510,10 @@ function pickComparisonPeers(data, model, editorial, primaryBenchmarkId, worksDi
   if (snapshot && currentRow) {
     const candidates = []
     for (const row of snapshot.rows || []) {
-      const candidateSlugs = [row.slug, ...(row.aliases || [])].filter(Boolean)
-      const matchedSlug = candidateSlugs.find((s) => bySlug.has(s) && !isSameModel(s, model.slug))
+      if (!row.slug) continue
+      const matchedSlug = bySlug.has(row.slug) && !isSameModel(row.slug, model.slug)
+        ? row.slug
+        : published.find((m) => ownerSlugOf(m.slug) === row.slug && !isSameModel(m.slug, model.slug))?.slug
       if (!matchedSlug) continue
       if (candidates.some((c) => isSameModel(c.model.slug, matchedSlug))) continue
       const candidateModel = bySlug.get(matchedSlug)
@@ -548,19 +577,21 @@ export function renderScoresSection({
   if (rankedEvals.length === 0) return ''
 
   const isZh = locale === 'zh-CN'
-  // 首图优先选名次最靠前的那张榜（如 HappyWan 选 higgsfield-video #1，Nano Banana 3 选 higgsfield-image #2 或 aa-image-t2i）
-  const sortedRanked = [...rankedEvals].sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999))
+  // 首图优先选本模型实测上榜的那张榜，其次选名次最靠前的榜（如 HappyWan 选 higgsfield-video #1，Nano Banana 3 选 higgsfield-image #2）
+  const sortedRanked = [...rankedEvals].sort(
+    (a, b) => Number(Boolean(a.borrowed)) - Number(Boolean(b.borrowed)) || (a.rank ?? 999) - (b.rank ?? 999),
+  )
   const primaryEval = sortedRanked[0]
 
-  const rankFig1 = renderRankChartFigure(primaryEval.benchmark, model.slug, locale)
+  const rankFig1 = renderRankChartFigure(primaryEval, model.slug, locale, { worksDir })
   const scatterFig = model.kind === 'video'
-    ? renderPriceScoreScatterFigure(primaryEval.benchmark, model.slug, locale, data, modelNameFn, pricingMap)
+    ? renderPriceScoreScatterFigure(primaryEval, model.slug, locale, data, modelNameFn, pricingMap, { worksDir })
     : null
   const secondaryEval = !scatterFig && sortedRanked.length > 1 ? sortedRanked[1] : null
-  const secondFig = scatterFig ?? (secondaryEval ? renderRankChartFigure(secondaryEval.benchmark, model.slug, locale) : '')
+  const secondFig = scatterFig ?? (secondaryEval ? renderRankChartFigure(secondaryEval, model.slug, locale, { worksDir }) : '')
 
   // 对比表（当前模型 + 同一榜单上排除变体后名次最近的两家对照模型）
-  const comparedModels = pickComparisonPeers(data, model, editorial, primaryEval.benchmark, worksDir)
+  const comparedModels = pickComparisonPeers(data, model, editorial, primaryEval, worksDir)
   const videoEstimates = model.kind === 'video'
     ? comparedModels.map((m) => estimateVideo10s1080p(m.slug, pricingMap))
     : []
@@ -581,18 +612,26 @@ export function renderScoresSection({
   }
 
   // 把本模型涉及到的登记榜单（含 unlisted 提示榜，最多 3 张）放进对比表
+  const evalByBench = new Map(resolvedEvaluations.filter((e) => e.benchmark).map((e) => [e.benchmark, e]))
   const benchIds = [...new Set(resolvedEvaluations.filter((e) => e.benchmark).map((e) => e.benchmark))].slice(0, 3)
   for (const benchId of benchIds) {
     const bench = getBenchmark(benchId)
     if (!bench) continue
-    const rowEntries = comparedModels.map((m) => findBenchmarkRow(benchId, m.slug))
+    const rowEntries = comparedModels.map((m, idx) => {
+      if (idx === 0) {
+        const selfEval = evalByBench.get(benchId)
+        return selfEval && selfEval.status !== 'unlisted' ? selfEval : null
+      }
+      return findBenchmarkRow(benchId, m.slug, { locale, worksDir })
+    })
     const validRanks = rowEntries.filter(Boolean).map((r) => r.rank)
     const bestRank = validRanks.length ? Math.min(...validRanks) : null
     const cells = rowEntries.map((r, idx) => {
       const best = r && bestRank != null && r.rank === bestRank
       const cls = [idx === 0 ? 'is-cur' : '', best ? 'is-best' : ''].filter(Boolean).join(' ')
+      const ownerPrefix = r?.borrowed && r?.ownerName ? `${r.ownerName} ` : ''
       const text = r
-        ? (isZh ? `第 ${r.rank} · ${formatRoundedScore(r.elo)}` : `#${r.rank} · ${formatRoundedScore(r.elo)}`)
+        ? (isZh ? `${ownerPrefix}第 ${r.rank} · ${formatRoundedScore(r.elo)}` : `${ownerPrefix}#${r.rank} · ${formatRoundedScore(r.elo)}`)
         : (isZh ? '还没上榜' : 'Not listed')
       return `<td${cls ? ` class="${cls}"` : ''}>${escapeText(text)}</td>`
     }).join('')

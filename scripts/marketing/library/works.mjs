@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { loadSiteData, modelEditorial } from './data.mjs'
 
 export const WORKS_DIR = new URL('../../../marketing/content/works/', import.meta.url)
 
@@ -182,23 +183,53 @@ export function rankWorksForLocale(rawWorks, locale = 'zh-CN') {
   }))
 }
 
+let cachedCatalogLabelBySlug = null
+function catalogLabelMap() {
+  if (!cachedCatalogLabelBySlug) {
+    const data = loadSiteData()
+    cachedCatalogLabelBySlug = new Map(data.models.map((m) => [m.slug, m.label]))
+  }
+  return cachedCatalogLabelBySlug
+}
+
+const cachedDisplayName = new Map()
+export function resolveDisplayModelName(slug, locale = 'zh-CN') {
+  if (!slug) return null
+  const key = `${slug}|${locale}`
+  if (cachedDisplayName.has(key)) return cachedDisplayName.get(key)
+  const name = modelEditorial(slug, locale)?.name ?? catalogLabelMap().get(slug) ?? null
+  cachedDisplayName.set(key, name)
+  return name
+}
+
 export function readRawWorksDoc(slug, worksDir = WORKS_DIR) {
   const fileUrl = new URL(`${slug}.json`, worksDir)
   if (!existsSync(fileUrl)) return null
   return JSON.parse(readFileSync(fileUrl, 'utf8'))
 }
 
-export function canonicalWorkModelSlug(slug, worksDir = WORKS_DIR) {
-  if (!slug) return ''
+/**
+ * 官网模型页「借来的事实（名次、作品、对比同族）」唯一归属解析器：
+ * 关系只认 marketing/content/works/<slug>.json 的 sameModelAs。
+ */
+export function resolveFactOwner(slug, options = {}) {
+  const { locale = 'zh-CN', worksDir = WORKS_DIR, fallbackName = null } =
+    typeof options === 'string' ? { locale: options } : options
+  if (!slug) {
+    return { ownerSlug: '', ownerName: fallbackName ?? '', borrowed: false }
+  }
   const doc = readRawWorksDoc(slug, worksDir)
-  return typeof doc?.sameModelAs === 'string' && doc.sameModelAs ? doc.sameModelAs : slug
+  const parentSlug =
+    typeof doc?.sameModelAs === 'string' && doc.sameModelAs.trim() ? doc.sameModelAs.trim() : null
+  const ownerSlug = parentSlug ?? slug
+  const borrowed = Boolean(parentSlug && parentSlug !== slug)
+  const ownerName = resolveDisplayModelName(ownerSlug, locale) ?? fallbackName ?? ownerSlug
+  return { ownerSlug, ownerName, borrowed }
 }
 
 export function selectWorksForLocale(slug, locale = 'zh-CN', worksDir = WORKS_DIR) {
-  let doc = readRawWorksDoc(slug, worksDir)
-  if (doc?.sameModelAs) {
-    doc = readRawWorksDoc(doc.sameModelAs, worksDir)
-  }
+  const { ownerSlug, ownerName, borrowed } = resolveFactOwner(slug, { locale, worksDir })
+  const doc = ownerSlug ? readRawWorksDoc(ownerSlug, worksDir) : null
   if (!doc || !Array.isArray(doc.works)) {
     return {
       items: [],
@@ -208,6 +239,9 @@ export function selectWorksForLocale(slug, locale = 'zh-CN', worksDir = WORKS_DI
       vias: [],
       checkedAt: null,
       collection: null,
+      ownerSlug,
+      ownerName,
+      borrowed,
     }
   }
 
@@ -241,5 +275,8 @@ export function selectWorksForLocale(slug, locale = 'zh-CN', worksDir = WORKS_DI
     vias: [...viaMap.values()],
     checkedAt,
     collection: doc.collection ?? null,
+    ownerSlug,
+    ownerName,
+    borrowed,
   }
 }

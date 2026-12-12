@@ -12,9 +12,6 @@
       "model": "Happy Wan",
       "creator": "happy-wan",
       "slug": "happywan",
-      "aliases": [
-        "happywan-prime"
-      ],
       "elo": 1201.7,
       "ciLow": 1195.7,
       "ciHigh": 1208.8,

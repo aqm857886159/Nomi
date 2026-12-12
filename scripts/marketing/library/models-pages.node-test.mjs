@@ -595,3 +595,172 @@ test('scatter plot SVG labels do not overlap across all rendered model pages', (
   }
   assert.ok(checkedSvgs >= 30, `expected at least 30 scatter SVGs checked across zh-CN/en video models, got ${checkedSvgs}`)
 })
+
+test('non-variant pages (happywan, seedance-2-5, nano-banana-3) keep hero lede, works wall heading, and chart subtitles character-for-character identical', () => {
+  const data = loadSiteData()
+  const runtimeFacts = { ...shared, version: '0.25.0' }
+  const expected = {
+    happywan: {
+      'zh-CN': {
+        lede: '一次出 45 秒、带声音的多镜头视频。Higgsfield 视频盲测总榜第 1。',
+        wall: '大家用它做了什么',
+        subs: ['当前模型第 1 · 盲测胜率 68%', '10 秒 1080P 预估价 · Higgsfield 视频盲测总榜'],
+      },
+      en: {
+        lede: 'Up to 45 seconds of multi-shot video with sound in one pass. #1 on Higgsfield Video Arena.',
+        wall: 'What people made with it',
+        subs: ['#1 overall · 68% blind win rate', '10 s · 1080p est. · Higgsfield Video Arena'],
+      },
+    },
+    'seedance-2-5': {
+      'zh-CN': {
+        lede: '一次生成最长 30 秒、带声音的多镜头片段，一次最多参考 30 张图、10 段视频、10 段音频。Higgsfield 视频盲测总榜第 2。',
+        wall: '大家用它做了什么',
+        subs: ['当前模型第 2 · 盲测胜率 55%', '10 秒 1080P 预估价 · Higgsfield 视频盲测总榜'],
+      },
+      en: {
+        lede: 'Generates multi-shot clips of up to 30 seconds with sound, taking up to 30 reference images, 10 videos and 10 audio clips at once. #2 on Higgsfield Video Arena.',
+        wall: 'What people made with it',
+        subs: ['#2 overall · 55% blind win rate', '10 s · 1080p est. · Higgsfield Video Arena'],
+      },
+    },
+    'nano-banana-3': {
+      'zh-CN': {
+        lede: '支持 1K–8K 分辨率、14 张参考图与品牌级精准色值排版控制。Higgsfield 图片盲测总榜第 2。',
+        wall: '大家用它做了什么',
+        subs: ['当前模型第 2 · 盲测胜率 57%', '当前模型第 5（共 87 款参评模型）'],
+      },
+      en: {
+        lede: '1K–8K output, 14 reference images, and exact HEX color/font control. #2 on Higgsfield Image Arena.',
+        wall: 'What people made with it',
+        subs: ['#2 overall · 57% blind win rate', '#5 of 87 evaluated models'],
+      },
+    },
+  }
+
+  for (const [slug, byLocale] of Object.entries(expected)) {
+    const m = data.models.find((item) => item.slug === slug)
+    for (const [locale, lock] of Object.entries(byLocale)) {
+      const html = renderModelDetail(locale, runtimeFacts, data, m)
+      const lede = /<p class="mp-lede">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? ''
+      const wall = /<h2 id="cases">([\s\S]*?)<\/h2>/.exec(html)?.[1] ?? ''
+      const subs = [...html.matchAll(/<span class="mp-chart-sub">([\s\S]*?)<\/span>/g)].map((x) => x[1])
+      assert.equal(lede, lock.lede, `${slug} (${locale}) lede drifted`)
+      assert.equal(wall, lock.wall, `${slug} (${locale}) works wall title drifted`)
+      assert.deepEqual(subs, lock.subs, `${slug} (${locale}) chart subtitles drifted`)
+    }
+  }
+})
+
+test('borrowed benchmark ranks on variant pages name the true tested model in hero subtitle and chart subtitles (never "当前模型")', () => {
+  const data = loadSiteData()
+  const runtimeFacts = { ...shared, version: '0.25.0' }
+  const inspectPage = (slug, locale) => {
+    const m = data.models.find((item) => item.slug === slug)
+    const html = renderModelDetail(locale, runtimeFacts, data, m)
+    const lede = /<p class="mp-lede">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? ''
+    const rankChartBlocks = [...html.matchAll(/<figure class="mp-chart-card" data-benchmark-chart="[^"]+">([\s\S]*?)<\/figure>/g)].map((x) => x[1])
+    const rankSubs = rankChartBlocks.map((b) => /<span class="mp-chart-sub">([\s\S]*?)<\/span>/.exec(b)?.[1] ?? '')
+    return { html, lede, rankChartBlocks, rankSubs }
+  }
+
+  const hwpZh = inspectPage('happywan-prime', 'zh-CN')
+  assert.ok(
+    hwpZh.lede.endsWith('榜单测的是 HappyWan：Higgsfield 视频盲测总榜第 1。'),
+    `expected happywan-prime zh lede to attribute rank to HappyWan, got: ${hwpZh.lede}`,
+  )
+  assert.deepEqual(hwpZh.rankSubs, ['HappyWan 第 1 · 盲测胜率 68%'])
+  assert.ok(!hwpZh.html.includes('当前模型'), 'happywan-prime zh must never say 当前模型')
+  assert.ok(!hwpZh.rankChartBlocks[0].includes('data-current-model="true"'), 'borrowed rank SVG row must not tag data-current-model="true"')
+  assert.ok(hwpZh.rankChartBlocks[0].includes('data-borrowed-model="happywan"'))
+
+  const hwpEn = inspectPage('happywan-prime', 'en')
+  assert.ok(
+    hwpEn.lede.endsWith('Ranked as HappyWan: #1 on Higgsfield Video Arena.'),
+    `expected happywan-prime en lede to attribute rank to HappyWan, got: ${hwpEn.lede}`,
+  )
+  assert.deepEqual(hwpEn.rankSubs, ['HappyWan #1 · 68% blind win rate'])
+
+  const nb3ExtZh = inspectPage('nano-banana-3-ext', 'zh-CN')
+  assert.ok(
+    nb3ExtZh.lede.endsWith('榜单测的是 Nano Banana 3：Higgsfield 图片盲测总榜第 2。'),
+    `expected nano-banana-3-ext zh lede to attribute rank to Nano Banana 3, got: ${nb3ExtZh.lede}`,
+  )
+  assert.deepEqual(nb3ExtZh.rankSubs, [
+    'Nano Banana 3 第 2 · 盲测胜率 57%',
+    'Nano Banana 3 第 5（共 87 款参评模型）',
+  ])
+  assert.ok(!nb3ExtZh.html.includes('当前模型'), 'nano-banana-3-ext zh must never say 当前模型')
+
+  const nb3ExtEn = inspectPage('nano-banana-3-ext', 'en')
+  assert.ok(
+    nb3ExtEn.lede.endsWith('Ranked as Nano Banana 3: #2 on Higgsfield Image Arena.'),
+    `expected nano-banana-3-ext en lede to attribute rank to Nano Banana 3, got: ${nb3ExtEn.lede}`,
+  )
+  assert.deepEqual(nb3ExtEn.rankSubs, [
+    'Nano Banana 3 #2 · 57% blind win rate',
+    'Nano Banana 3 #5 of 87 evaluated models',
+  ])
+
+  const klingTurboZh = inspectPage('kling-3-0-turbo', 'zh-CN')
+  assert.deepEqual(klingTurboZh.rankSubs, ['可灵 3.0 第 30 · 1,000 Elo 固定基准锚点'])
+  assert.ok(!klingTurboZh.html.includes('当前模型'))
+  const klingTurboEn = inspectPage('kling-3-0-turbo', 'en')
+  assert.deepEqual(klingTurboEn.rankSubs, ['Kling 3.0 #30 · 1,000 Elo fixed anchor baseline'])
+})
+
+test('all 7 sameModelAs variant pages name their parent model in the works wall title across zh-CN and en, and resolveFactOwner covers nano-banana-2-1-ext', async () => {
+  const data = loadSiteData()
+  const runtimeFacts = { ...shared, version: '0.25.0' }
+  const expectedOwners = {
+    'happywan-prime': { 'zh-CN': 'HappyWan', en: 'HappyWan' },
+    'imagen-4-fast': { 'zh-CN': 'Imagen 4 Ultra', en: 'Imagen 4 Ultra' },
+    'kling-3-0-turbo': { 'zh-CN': '可灵 3.0', en: 'Kling 3.0' },
+    'minimax-h3-max': { 'zh-CN': 'MiniMax H3', en: 'MiniMax H3' },
+    'nano-banana-2-lite': { 'zh-CN': 'Nano Banana 2', en: 'Nano Banana 2' },
+    'nano-banana-3-ext': { 'zh-CN': 'Nano Banana 3', en: 'Nano Banana 3' },
+    'veo3-1-fast-official': { 'zh-CN': 'Veo 3.1', en: 'Veo 3.1' },
+  }
+
+  for (const [slug, ownerNames] of Object.entries(expectedOwners)) {
+    const m = data.models.find((item) => item.slug === slug)
+    const zhHtml = renderModelDetail('zh-CN', runtimeFacts, data, m)
+    const enHtml = renderModelDetail('en', runtimeFacts, data, m)
+    const zhWall = /<h2 id="cases">([\s\S]*?)<\/h2>/.exec(zhHtml)?.[1] ?? ''
+    const enWall = /<h2 id="cases">([\s\S]*?)<\/h2>/.exec(enHtml)?.[1] ?? ''
+    assert.equal(zhWall, `大家用 ${ownerNames['zh-CN']} 做了什么`, `${slug} zh works wall title must name parent`)
+    assert.equal(enWall, `What people made with ${ownerNames.en}`, `${slug} en works wall title must name parent`)
+  }
+
+  const worksMod = await import('./works.mjs')
+  const benchMod = await import('./benchmarks.mjs')
+  const chartsMod = await import('./model-charts.mjs')
+  const detailMod = await import('./model-detail-sections.mjs')
+  assert.equal(typeof worksMod.resolveFactOwner, 'function', 'resolveFactOwner must exist')
+  assert.deepEqual(worksMod.resolveFactOwner('nano-banana-2-1-ext', { locale: 'en' }), {
+    ownerSlug: 'nano-banana-2-1',
+    ownerName: 'Nano Banana 2.1',
+    borrowed: true,
+  })
+  assert.deepEqual(worksMod.resolveFactOwner('happywan', { locale: 'zh-CN' }), {
+    ownerSlug: 'happywan',
+    ownerName: 'HappyWan',
+    borrowed: false,
+  })
+  const nb21EvalsZh = benchMod.resolveModelEvaluations([], 'nano-banana-2-1-ext', { locale: 'zh-CN' })
+  assert.equal(nb21EvalsZh.length, 3)
+  assert.ok(nb21EvalsZh.every((e) => e.borrowed === true && e.ownerSlug === 'nano-banana-2-1' && e.ownerName === 'Nano Banana 2.1'))
+  const nb21ChartZh = chartsMod.renderRankChartFigure('higgsfield-image', 'nano-banana-2-1-ext', 'zh-CN')
+  assert.match(nb21ChartZh, /Nano Banana 2\.1 第 4 · 盲测胜率 51%/)
+  assert.ok(!nb21ChartZh.includes('当前模型'))
+  // Top-3 synthetic check when a borrowed rank is <= 3
+  const top3BorrowedLedeEn = detailMod.formatHeroLede(
+    { headline: 'Extended tier for high-volume image generation.' },
+    [{ ...nb21EvalsZh.find((e) => e.benchmark === 'higgsfield-image'), rank: 3 }],
+    'en',
+  )
+  assert.equal(
+    top3BorrowedLedeEn,
+    'Extended tier for high-volume image generation. Ranked as Nano Banana 2.1: #3 on Higgsfield Image Arena.',
+  )
+})

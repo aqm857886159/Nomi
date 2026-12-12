@@ -74,9 +74,6 @@
       "model": "Nano Banana 3",
       "creator": "Google",
       "slug": "nano-banana-3",
-      "aliases": [
-        "nano-banana-3-ext"
-      ],
       "elo": 1212,
       "ci": 14,
       "ciLow": 1198,
@@ -167,9 +164,6 @@
       "model": "Nano Banana 2.1",
       "creator": "Google",
       "slug": "nano-banana-2-1",
-      "aliases": [
-        "nano-banana-2-1-ext"
-      ],
       "elo": 1171,
       "ci": 11,
       "ciLow": 1160,

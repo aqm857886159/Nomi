@@ -2,6 +2,9 @@
 // 模型介绍（marketing/content/models/*.md）里的榜单评测只写 benchmark / status / variant / summary（不写任何数字）；
 // 图、表、首屏名次、对比页文字全部从 marketing/content/benchmarks/<id>.json 快照读取。
 import { existsSync, readFileSync } from 'node:fs'
+import { resolveDisplayModelName, resolveFactOwner } from './works.mjs'
+
+export { resolveFactOwner }
 
 export const BENCHMARKS_DIR = new URL('../../../marketing/content/benchmarks/', import.meta.url)
 
@@ -105,18 +108,33 @@ export function getBenchmarkSnapshot(id) {
   return BENCHMARK_SNAPSHOT_BY_ID.get(id) ?? null
 }
 
-export function findBenchmarkRow(benchmarkId, slug) {
+export function findBenchmarkRow(benchmarkId, slug, options = {}) {
   if (!benchmarkId || !slug) return null
+  const { locale = 'zh-CN', worksDir } = typeof options === 'string' ? { locale: options } : options
   const snap = getBenchmarkSnapshot(benchmarkId)
   if (!snap) return null
-  return (
-    snap.rows.find(
-      (row) => row.slug === slug || (Array.isArray(row.aliases) && row.aliases.includes(slug)),
-    ) ?? null
-  )
+  const direct = snap.rows.find((row) => row.slug === slug)
+  if (direct) {
+    return {
+      ...direct,
+      ownerSlug: slug,
+      ownerName: resolveDisplayModelName(slug, locale) ?? direct.model,
+      borrowed: false,
+    }
+  }
+  const owner = resolveFactOwner(slug, { locale, worksDir })
+  if (!owner.borrowed) return null
+  const borrowedRow = snap.rows.find((row) => row.slug === owner.ownerSlug)
+  if (!borrowedRow) return null
+  return {
+    ...borrowedRow,
+    ownerSlug: borrowedRow.slug,
+    ownerName: resolveDisplayModelName(borrowedRow.slug, locale) ?? borrowedRow.model,
+    borrowed: true,
+  }
 }
 
-export function resolveBenchmarkEntry(item, slug) {
+export function resolveBenchmarkEntry(item, slug, options = {}) {
   if (!item || typeof item !== 'object') return null
   if (!('benchmark' in item)) return item
   const bench = getBenchmark(item.benchmark)
@@ -130,26 +148,29 @@ export function resolveBenchmarkEntry(item, slug) {
       snapshot,
     }
   }
-  const row = slug ? findBenchmarkRow(item.benchmark, slug) : null
+  const row = slug ? findBenchmarkRow(item.benchmark, slug, options) : null
   if (!row) return null
   return {
     ...row,
     ...item,
+    ownerSlug: row.ownerSlug,
+    ownerName: row.ownerName,
+    borrowed: row.borrowed,
     date: snapshot.checkedAt,
     bench,
     snapshot,
   }
 }
 
-export function resolveModelEvaluations(evaluation, slug) {
+export function resolveModelEvaluations(evaluation, slug, options = {}) {
   const explicit = Array.isArray(evaluation)
-    ? evaluation.map((item) => resolveBenchmarkEntry(item, slug)).filter(Boolean)
+    ? evaluation.map((item) => resolveBenchmarkEntry(item, slug, options)).filter(Boolean)
     : []
   if (!slug) return explicit
   const seen = new Set(explicit.map((item) => item.benchmark).filter(Boolean))
   for (const bench of BENCHMARKS) {
     if (seen.has(bench.id)) continue
-    const row = findBenchmarkRow(bench.id, slug)
+    const row = findBenchmarkRow(bench.id, slug, options)
     if (!row) continue
     const snapshot = getBenchmarkSnapshot(bench.id)
     explicit.push({
@@ -203,7 +224,7 @@ export function formatInteger(value) {
 
 /** 由榜单快照拼出公开指标文字，源头杜绝手写数字、波浪号和「约」。 */
 export function formatBenchmarkMetric(rawItem, locale, slug = null) {
-  const item = rawItem?.elo != null || rawItem?.status === 'unlisted' ? rawItem : resolveBenchmarkEntry(rawItem, slug)
+  const item = rawItem?.elo != null || rawItem?.status === 'unlisted' ? rawItem : resolveBenchmarkEntry(rawItem, slug, { locale })
   if (!item) throw new Error(`无法从榜单快照解析评测条目：${rawItem?.benchmark ?? 'unknown'} (${slug ?? ''})`)
   const bench = getBenchmark(item.benchmark)
   if (!bench) throw new Error(`未登记的榜单 id：${item.benchmark}`)
@@ -249,9 +270,9 @@ export function formatBenchmarkMetric(rawItem, locale, slug = null) {
 export function formatCompareBenchmarks(evaluation, locale, slug = null) {
   const resolved = Array.isArray(evaluation) && evaluation.length > 0
     ? evaluation
-        .map((item) => (item?.elo != null || item?.status === 'unlisted' || !item?.benchmark ? item : resolveBenchmarkEntry(item, slug)))
+        .map((item) => (item?.elo != null || item?.status === 'unlisted' || !item?.benchmark ? item : resolveBenchmarkEntry(item, slug, { locale })))
         .filter(Boolean)
-    : (slug ? resolveModelEvaluations([], slug) : [])
+    : (slug ? resolveModelEvaluations([], slug, { locale }) : [])
   if (resolved.length === 0) return null
 
   const isZh = locale === 'zh-CN'
@@ -275,7 +296,8 @@ export function formatCompareBenchmarks(evaluation, locale, slug = null) {
     const extra = item.winRate != null
       ? (isZh ? `，胜率 ${item.winRate.toFixed(2)}%` : `, ${item.winRate.toFixed(2)}% win rate`)
       : ''
-    segments.push(isZh ? `${bench.shortName} #${item.rank}（${scoreText}${extra}）` : `${bench.shortName} #${item.rank} (${scoreText}${extra})`)
+    const rankLabel = item.borrowed && item.ownerName ? `${item.ownerName} #${item.rank}` : `#${item.rank}`
+    segments.push(isZh ? `${bench.shortName} ${rankLabel}（${scoreText}${extra}）` : `${bench.shortName} ${rankLabel} (${scoreText}${extra})`)
   }
 
   if (unlisted.length > 0 && segments.length < 3) {

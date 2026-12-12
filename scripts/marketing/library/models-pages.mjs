@@ -221,7 +221,7 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
   ]
 
   const worksSelection = selectWorksForLocale(model.slug, locale, worksDir)
-  const resolvedEvaluations = resolveModelEvaluations(editorial.evaluation, model.slug)
+  const resolvedEvaluations = resolveModelEvaluations(editorial.evaluation, model.slug, { locale, worksDir })
   const mdSections = extractMarkdownSections(editorial.body)
   const { html: articleHtml } = renderMarkdown(editorial.body)
 

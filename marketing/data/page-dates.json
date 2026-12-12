@@ -152,11 +152,11 @@
     "date": "2026-12-12"
   },
   "/en/models/happywan-prime": {
-    "hash": "51f7319b50910888",
+    "hash": "0c2acbe5a122bf28",
     "date": "2026-12-12"
   },
   "/en/models/imagen-4-fast": {
-    "hash": "9680f4028a9d9df8",
+    "hash": "9c63fba3ce4841f2",
     "date": "2026-12-12"
   },
   "/en/models/imagen-4-ultra": {
@@ -168,7 +168,7 @@
     "date": "2026-12-12"
   },
   "/en/models/kling-3-0-turbo": {
-    "hash": "2eeecc31fc3c7f89",
+    "hash": "e721c4f6a7a27aeb",
     "date": "2026-12-12"
   },
   "/en/models/magi-2": {
@@ -180,7 +180,7 @@
     "date": "2026-12-12"
   },
   "/en/models/minimax-h3-max": {
-    "hash": "b3cfa8f64963e400",
+    "hash": "f9a1ba14a28340d1",
     "date": "2026-12-12"
   },
   "/en/models/muse-image": {
@@ -192,7 +192,7 @@
     "date": "2026-12-12"
   },
   "/en/models/nano-banana-2-lite": {
-    "hash": "884788cb42b8bf47",
+    "hash": "a6d8754f87bc6923",
     "date": "2026-12-12"
   },
   "/en/models/nano-banana-3": {
@@ -200,7 +200,7 @@
     "date": "2026-12-12"
   },
   "/en/models/nano-banana-3-ext": {
-    "hash": "d8ec0bfa71728cd4",
+    "hash": "6269aac7f14cdd2f",
     "date": "2026-12-12"
   },
   "/en/models/qwen-image": {
@@ -256,7 +256,7 @@
     "date": "2026-12-12"
   },
   "/en/models/veo3-1-fast-official": {
-    "hash": "f879548239f13768",
+    "hash": "684bac0e9fc8e99c",
     "date": "2026-12-12"
   },
   "/en/models/vidu-q3": {
@@ -624,11 +624,11 @@
     "date": "2026-12-12"
   },
   "/models/happywan-prime": {
-    "hash": "000491a21b14473d",
+    "hash": "2201331906461ad3",
     "date": "2026-12-12"
   },
   "/models/imagen-4-fast": {
-    "hash": "2f79c91fa14ae82e",
+    "hash": "8d1e397dcea75dcb",
     "date": "2026-12-12"
   },
   "/models/imagen-4-ultra": {
@@ -640,7 +640,7 @@
     "date": "2026-12-12"
   },
   "/models/kling-3-0-turbo": {
-    "hash": "6dfc93a80f1b6b80",
+    "hash": "231d3c9ba7c957c8",
     "date": "2026-12-12"
   },
   "/models/magi-2": {
@@ -652,7 +652,7 @@
     "date": "2026-12-12"
   },
   "/models/minimax-h3-max": {
-    "hash": "0d7fca1ca21b4ffc",
+    "hash": "8d4150617610c3c8",
     "date": "2026-12-12"
   },
   "/models/muse-image": {
@@ -664,7 +664,7 @@
     "date": "2026-12-12"
   },
   "/models/nano-banana-2-lite": {
-    "hash": "f3d300f634efe0c0",
+    "hash": "122eb5842be8e3f2",
     "date": "2026-12-12"
   },
   "/models/nano-banana-3": {
@@ -672,7 +672,7 @@
     "date": "2026-12-12"
   },
   "/models/nano-banana-3-ext": {
-    "hash": "5da6b4ff1934f662",
+    "hash": "3b1206a61bb73aff",
     "date": "2026-12-12"
   },
   "/models/qwen-image": {
@@ -728,7 +728,7 @@
     "date": "2026-12-12"
   },
   "/models/veo3-1-fast-official": {
-    "hash": "0ab21535503f6a66",
+    "hash": "4fa2cce334e9809f",
     "date": "2026-12-12"
   },
   "/models/vidu-q3": {

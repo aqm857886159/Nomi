@@ -209,3 +209,30 @@ test('排除名单只对作者本人生效：独立创作者评测 Higgsfield So
     },
   )
 })
+
+test('sameModelAs 仅归属映射文件（如 nano-banana-2-1-ext -> nano-banana-2-1）通过校验，链式或未知母模型判红', () => {
+  withTempWorks(
+    {
+      'nano-banana-2-1-ext.json': {
+        slug: 'nano-banana-2-1-ext',
+        sameModelAs: 'nano-banana-2-1',
+      },
+    },
+    (worksDir) => {
+      const ok = validateWorksDirectory({
+        worksDir,
+        eligibleSlugs: new Set(['nano-banana-2-1', 'nano-banana-2-1-ext']),
+      })
+      assert.deepEqual(ok.errors, [])
+
+      const badUnknownParent = validateWorksDirectory({
+        worksDir,
+        eligibleSlugs: new Set(['nano-banana-2-1-ext']),
+      })
+      assert.ok(
+        badUnknownParent.errors.some((e) => e.includes('必须是有效模型 slug')),
+        `expected invalid parent slug error, got: ${badUnknownParent.errors.join('; ')}`,
+      )
+    },
+  )
+})

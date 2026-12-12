@@ -124,7 +124,9 @@ export function renderWorksWallSection(selection, locale) {
   const { wallMedia, wallX, checkedAt } = selection
   if (!wallMedia.length && !wallX.length) return ''
   const isZh = locale === 'zh-CN'
-  const heading = isZh ? '大家用它做了什么' : 'What people made with it'
+  const heading = selection.borrowed && selection.ownerName
+    ? (isZh ? `大家用 ${selection.ownerName} 做了什么` : `What people made with ${selection.ownerName}`)
+    : (isZh ? '大家用它做了什么' : 'What people made with it')
   const mediaRow = wallMedia.length
     ? `<div class="mp-wall-grid" data-works-media-grid>${wallMedia.map((w) => renderWallCard(w, locale)).join('\n')}</div>`
     : ''
