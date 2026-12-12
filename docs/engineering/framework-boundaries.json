@@ -119,10 +119,10 @@
         "@earendil-works/pi-ai",
         "@earendil-works/pi-schema"
       ],
-      "version": "1.7.0",
+      "version": "1.10.0",
       "fourColumnTable": "docs/plan/2026-09-07-agent-runtime-rebuild.md",
       "historyContextConformance": "docs/research/2026-09-19-pi-history-read-side/prior-art.md",
-      "referenceConformance": {"doc": "docs/research/2026-10-01-pi-coding-agent-reference-conformance/report.md", "upstreamVersion": "1.7.0", "verifiedAt": "2026-11-28", "note": "参考实现 = pi coding agent 1.7.0（Agent + SessionManager v3 + pi-schema + coding tools 含 Windows PowerShell + @google/genai@3.6.1 自定义 fetch）。九层全在、未裁剪；已同提交删掉 laneSupersededReads、TypeBox 工具校验双轨、BomTolerantExecutionEnv 与 6 参 adaptPiTool 胶水。"},
+      "referenceConformance": {"doc": "docs/research/2026-10-01-pi-coding-agent-reference-conformance/report.md", "upstreamVersion": "1.10.0", "verifiedAt": "2026-11-28", "note": "参考实现 = pi coding agent 1.7.0（Agent + SessionManager v3 + pi-schema + coding tools 含 Windows PowerShell + @google/genai@3.6.1 自定义 fetch）。九层全在、未裁剪；已同提交删掉 laneSupersededReads、TypeBox 工具校验双轨、BomTolerantExecutionEnv 与 6 参 adaptPiTool 胶水。"},
       "why": "2026-09-06 #546 架构评审：接入时只接了最底层的 agent loop，pi 已提供的会话持久化、有序转录、重试、价格与 steer/followUp 各被我们重写了一份，而且更差。这张表把那次评审的结论钉成机器判据。",
       "surface": {
         "why": "2026-09-07 真实事故：electron/agentLane/laneTools.mts 给所有 lane 工具硬写 executionMode:'sequential'，而 pi 的 AgentTool.executionMode 逐工具可选；同一个对象字面量里 replay 已经改成从 mutates 派生。四列表与逐层对照都看的是「层」，看不见「字段」，所以两份都没拦住。",
@@ -382,6 +382,14 @@
                   "promptCache": {
                     "verdict": "unused",
                     "why": "promptCache 仅描述上游模型目录的缓存 TTL 元数据；Nomi 请求级缓存控制由 cacheRetention 与 sessionId 驱动，不在自定义模型描述上虚构 TTL。"
+                  },
+                  "rank": {
+                    "verdict": "unused",
+                    "why": "rank 是 pi-ai 模型目录里给上游模型选择器排序用的元数据；Nomi 的模型排序与选择全在模型档案与设置页，这条通道只接已选定的单个模型，不需要也不应在自定义 Model 上再挂一份排序来源。"
+                  },
+                  "label": {
+                    "verdict": "unused",
+                    "why": "label 是 pi-ai 模型目录给上游选择器显示的展示名；Nomi 的模型显示名来自自己的模型档案，Model.name 已承载必要标识，不再造第二个展示来源。"
                   },
                   "input": {
                     "verdict": "constant",
