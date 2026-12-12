@@ -36,6 +36,21 @@ describe('timeline plan preview', () => {
     expect(timelinePlanOperations([{ kind: 'remove', clipId: 'clip-a' }])).toHaveLength(1)
   })
 
+  it('keeps recognized entries and highlights framing, layout, font and text removal', () => {
+    const frame = { kind: 'clip-framing', clipId: 'clip-b', framing: { fit: 'cover' } }
+    for (const patch of [{ position: { x: 0.3, y: 0.7 } }, { scale: 2 }, { fontFamily: 'songti' }]) {
+      const layout = { kind: 'text', action: 'layout', clipId: 'caption-2', ...patch }
+      const ops = timelinePlanOperations([frame, { kind: 'future' }, { kind: 'text', action: 'layout' }, layout])
+      expect(ops).toEqual([frame, layout])
+      expect(timelinePlanPreviewBands(timeline(), ops)).toEqual([
+        { kind: 'changed', clipId: 'clip-b', startFrame: 60, endFrame: 120 },
+        { kind: 'changed', clipId: 'caption-2', startFrame: 60, endFrame: 90 },
+      ])
+    }
+    expect(timelinePlanPreviewBands(timeline(), [{ kind: 'text', action: 'remove', clipId: 'caption-2' }]))
+      .toEqual([{ kind: 'removed', clipId: 'caption-2', startFrame: 60, endFrame: 90 }])
+  })
+
   it('marks only the frames a trim actually removes, not the whole clip', () => {
     const bands = timelinePlanPreviewBands(timeline(), timelinePlanOperations([{ kind: 'trim', clipId: 'clip-b', edge: 'right', deltaFrame: -15 }]))
     expect(bands).toEqual([{ kind: 'removed', clipId: 'clip-b', startFrame: 105, endFrame: 120 }])
@@ -70,6 +85,21 @@ describe('timeline plan summary', () => {
   // The card must never show raw operation JSON, so the assertion here is that
   // every line resolves a key and carries the user-facing unit, not frames.
   const t = (key: string, values?: Record<string, unknown>): string => `${key}(${JSON.stringify(values ?? {})})`
+
+  it('describes placed time and actual text settings in review order', () => {
+    const lines = timelinePlanLines([
+      { kind: 'text', action: 'add', id: 'intro', text: 'Intro', style: 'title', startFrame: 85, endFrame: 100, scale: 1.2 },
+      { kind: 'text', action: 'layout', clipId: 'intro', fontFamily: 'yuanti' },
+      { kind: 'clip-framing', clipId: 'clip-b', framing: { fit: 'cover', offsetX: -0.2 } },
+      { kind: 'text', action: 'remove', clipId: 'caption-2' },
+    ], timeline(), t)
+    expect(lines[0].text).toContain('0:03.00')
+    expect(lines[0].text).toContain('120%')
+    expect(lines[1].text).toContain('Intro')
+    expect(lines[1].text).toContain('fonts.yuanti')
+    expect(lines[2].text).toContain('-20%')
+    expect(lines[3].text).toContain('textRemove')
+  })
 
   it('names the clip the user sees and states durations in seconds', () => {
     const lines = timelinePlanLines(timelinePlanOperations([

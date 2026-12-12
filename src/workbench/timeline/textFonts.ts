@@ -3,17 +3,21 @@
  * 用系统自带 CJK 字体（不绑字体文件）——预览(Chromium DOM) 与导出(离屏 canvas) 同一套渲染，零漂移。
  * 字体栈都带 macOS / Windows 回退，保证中文可读。
  */
-export type TextFontId = 'default' | 'songti' | 'kaiti' | 'yuanti' | 'serif-en'
+import { TEXT_FONT_IDS } from '../../../electron/shared/agentCapabilities/timelineVisuals'
+
+export type TextFontId = typeof TEXT_FONT_IDS[number]
 
 export type TextFontOption = { id: TextFontId; stack: string }
 
-export const TEXT_FONTS: TextFontOption[] = [
-  { id: 'default', stack: 'Inter, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif' },
-  { id: 'songti', stack: '"Songti SC", "STSong", "SimSun", "Source Han Serif SC", serif' },
-  { id: 'kaiti', stack: '"Kaiti SC", "STKaiti", "KaiTi", serif' },
-  { id: 'yuanti', stack: '"Yuanti SC", "PingFang SC", system-ui, sans-serif' },
-  { id: 'serif-en', stack: 'Georgia, "Times New Roman", "Songti SC", serif' },
-]
+const stacks: Record<TextFontId, string> = {
+  'default': 'Inter, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif',
+  'songti': '"Songti SC", "STSong", "SimSun", "Source Han Serif SC", serif',
+  'kaiti': '"Kaiti SC", "STKaiti", "KaiTi", serif',
+  'yuanti': '"Yuanti SC", "PingFang SC", system-ui, sans-serif',
+  'serif-en': 'Georgia, "Times New Roman", "Songti SC", serif',
+}
+
+export const TEXT_FONTS: TextFontOption[] = TEXT_FONT_IDS.map(id => ({ id, stack: stacks[id] }))
 
 export const DEFAULT_TEXT_FONT_ID: TextFontId = 'default'
 
