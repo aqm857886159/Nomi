@@ -161,6 +161,26 @@ export function vendorUploadPaths() {
   return paths
 }
 const RESULT_HOSTS = parseAllowlist(Object.values(VENDOR_RESULT_DOMAINS).flat().join(','))
+const RESULT_HOSTS_BY_VENDOR = Object.freeze(
+  Object.fromEntries(
+    Object.entries(VENDOR_RESULT_DOMAINS).map(([key, domains]) => [key, parseAllowlist(domains.join(','))]),
+  ),
+)
+
+/**
+ * 纯函数：判断主机是不是已登记的供应商成品下载域名。
+ * 域名表只认 VENDOR_RESULT_DOMAINS，匹配器只用走查闸同一份 listsHost，不手抄第二份、不另写通配匹配。
+ * 传 vendorKey 时只认该供应商自己登记的成品下载域名；不传时认任意已登记供应商。
+ */
+export function isVendorResultHost(host, vendorKey = null) {
+  const value = String(host ?? '').trim()
+  if (!value) return false
+  if (vendorKey !== null && vendorKey !== undefined) {
+    const list = Object.hasOwn(RESULT_HOSTS_BY_VENDOR, vendorKey) ? RESULT_HOSTS_BY_VENDOR[vendorKey] : null
+    return list ? listsHost(list, value) : false
+  }
+  return listsHost(RESULT_HOSTS, value)
+}
 const isStandInRow = (entry) => entry?.via === 'rehearsal-vendor' || entry?.via === 'rehearsal-relay'
 const isVendorRequestRow = (entry, vendorAllow) => entry?.kind === 'blocked' && entry?.role !== 'relay' && listsHost(vendorAllow, String(entry?.host ?? ''))
 function rowPath(entry) {
@@ -180,7 +200,7 @@ export function vendorRowClass(entry) {
   if (vendorUploadPaths().has(pathname)) return { station: 'upload-relay', methodInferred: !method }
   if (BRAIN_PATH.test(pathname)) return { station: 'brain', methodInferred: !method }
   if (!method) {
-    const read = !pathname || pathname === '/' || READ_PATH.test(pathname) || listsHost(RESULT_HOSTS, String(entry?.host ?? ''))
+    const read = !pathname || pathname === '/' || READ_PATH.test(pathname) || isVendorResultHost(entry?.host)
     return { station: read ? 'vendor-read' : 'vendor-create', methodInferred: true }
   }
   return { station: 'vendor-create', methodInferred: false }

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 
-import { PAID_UNVERIFIED_EXIT_CODE, assertExactOrigin, blockedError, blockedRequestOf, classifyAllowedVendorResponse, describeBlocked, hostedUploadRelayOrigin, guardLoadedError, paidRunVerdict, paidWalkAllowlist, rehearsalLedgerRequests, rehearsalShotsReached, rehearsalShouldStop, rehearsalStation, rehearsalVerdict, scriptErrorText, standInLaunchEnv, startRehearsalStandIn, stationReaches, VENDOR_RESULT_DOMAINS, vendorRowClass, vendorUploadPaths } from './_paidNetwork.mjs'
+import { PAID_UNVERIFIED_EXIT_CODE, assertExactOrigin, blockedError, blockedRequestOf, classifyAllowedVendorResponse, describeBlocked, hostedUploadRelayOrigin, guardLoadedError, isVendorResultHost, paidRunVerdict, paidWalkAllowlist, rehearsalLedgerRequests, rehearsalShotsReached, rehearsalShouldStop, rehearsalStation, rehearsalVerdict, scriptErrorText, standInLaunchEnv, startRehearsalStandIn, stationReaches, VENDOR_RESULT_DOMAINS, vendorRowClass, vendorUploadPaths } from './_paidNetwork.mjs'
 
 const catalog = {
   vendors: [
@@ -445,5 +445,88 @@ describe('paidRunVerdict · 真付费总闸判据（按产品 decideProblem 归�
       lockedAtEntry: 1, allow, vendorAllow, scriptError: new Error('托管上传失败'),
     })
     expect(relay429).toMatchObject({ status: 'failed', passed: false, verdict: '不过' })
+  })
+})
+
+describe('isVendorResultHost · 供应商成品下载域名判定（复用 VENDOR_RESULT_DOMAINS + listsHost）', () => {
+  it.each([
+    ['getapib.org', undefined],
+    ['img.getapib.org', undefined],
+    ['getapib.org', 'apimart'],
+    ['img.getapib.org', 'apimart'],
+    ['IMG.GETAPIB.ORG', 'apimart'],
+    ['tempfile.aiquickdraw.com', undefined],
+    ['tempfile.aiquickdraw.com', 'kie'],
+  ])('matches registered vendor result download host: host=%s vendor=%s', (host, vendorKey) => {
+    expect(isVendorResultHost(host, vendorKey)).toBe(true)
+  })
+
+  it.each([
+    ['evilgetapib.org', undefined],
+    ['getapib.org.evil.test', undefined],
+    ['tmpfiles.org', undefined],
+    ['api.apimart.ai', undefined],
+    ['i.imgur.com', undefined],
+    ['evilgetapib.org', 'apimart'],
+    ['getapib.org.evil.test', 'apimart'],
+    ['tmpfiles.org', 'apimart'],
+    ['api.apimart.ai', 'apimart'],
+    ['i.imgur.com', 'apimart'],
+    ['tempfile.aiquickdraw.com', 'apimart'],
+    ['getapib.org', 'unknown-vendor'],
+    ['', 'apimart'],
+    [null, 'apimart'],
+  ])('rejects non-result, look-alike, other-vendor, or empty hosts: host=%s vendor=%s', (host, vendorKey) => {
+    expect(isVendorResultHost(host, vendorKey)).toBe(false)
+  })
+})
+
+describe('gpt-image-2-edit-no-size judgeLedger · 第三方主机判定', () => {
+  const minimalLedger = [
+    { kind: 'allowed-request', via: 'fetch', method: 'POST', host: 'api.apimart.ai', url: 'https://api.apimart.ai/v1/uploads/images', body: { form: [{ field: 'file', fileName: 'ref-9x16.png' }] } },
+    { kind: 'allowed-request', via: 'fetch', method: 'POST', host: 'api.apimart.ai', url: 'https://api.apimart.ai/v1/images/generations', body: { text: JSON.stringify({ model: 'gpt-image-2', prompt: 'edit', image_urls: ['https://cdn.apimart.ai/ref.png'] }) } },
+    { kind: 'allowed-request', via: 'fetch', method: 'GET', host: 'api.apimart.ai', url: 'https://api.apimart.ai/v1/tasks/task_1', body: null },
+    { kind: 'allowed-request', via: 'fetch', method: 'GET', host: 'getapib.org', url: 'https://getapib.org/f/image/x', body: null },
+  ]
+
+  it('allows APIMart API requests and registered result-download domain (getapib.org / img.getapib.org) with 0 third-party requests', async () => {
+    const { judgeLedger } = await import('./gpt-image-2-edit-no-size.paid.mjs')
+    const verdict = judgeLedger(minimalLedger)
+    expect(verdict.problems).toEqual([])
+    expect(verdict.thirdPartyRequests).toBe(0)
+
+    const withSubdomain = judgeLedger([
+      ...minimalLedger,
+      { kind: 'allowed-request', via: 'fetch', method: 'GET', host: 'img.getapib.org', url: 'https://img.getapib.org/f/image/y', body: null },
+    ])
+    expect(withSubdomain.problems).toEqual([])
+    expect(withSubdomain.thirdPartyRequests).toBe(0)
+  })
+
+  it('flags an actual third-party host (tmpfiles.org) as 1 third-party request', async () => {
+    const { judgeLedger } = await import('./gpt-image-2-edit-no-size.paid.mjs')
+    const verdict = judgeLedger([
+      ...minimalLedger,
+      { kind: 'allowed-request', via: 'fetch', method: 'POST', host: 'tmpfiles.org', url: 'https://tmpfiles.org/api/v1/upload', body: null },
+    ])
+    expect(verdict.problems.some((line) => line.includes('tmpfiles.org'))).toBe(true)
+    expect(verdict.thirdPartyRequests).toBe(1)
+  })
+
+  it('still flags look-alike domains and another vendor result host, while excluding the configured relay host', async () => {
+    const { judgeLedger } = await import('./gpt-image-2-edit-no-size.paid.mjs')
+    const evil = judgeLedger([
+      ...minimalLedger,
+      { kind: 'allowed-request', via: 'fetch', method: 'GET', host: 'getapib.org.evil.test', url: 'https://getapib.org.evil.test/f/image/x', body: null },
+      { kind: 'allowed-request', via: 'fetch', method: 'GET', host: 'tempfile.aiquickdraw.com', url: 'https://tempfile.aiquickdraw.com/a.png', body: null },
+    ])
+    expect(evil.thirdPartyRequests).toBe(2)
+
+    const withRelay = judgeLedger([
+      ...minimalLedger,
+      { kind: 'allowed-request', via: 'fetch', method: 'POST', host: 'relay.example.test', url: 'https://relay.example.test/v1/assets', body: null },
+    ], { relayAllowed: 'https://relay.example.test:8443' })
+    expect(withRelay.thirdPartyRequests).toBe(0)
+    expect(withRelay.problems).toEqual([])
   })
 })
