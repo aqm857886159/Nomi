@@ -84,7 +84,11 @@ const STRICT_WORD = /^(?:严|严格|strict|full)$/i
 const UI_SOURCE = /^(?:src\/.*\.(?:tsx|ts|css|scss)|electron\/.*\.(?:tsx|ts|css|scss))$/i
 export const UI_SURFACE_CANDIDATE = /^(?:src\/(?!devlab\/).*\.(?:tsx|css|scss)|src\/i18n\/.+\.(?:ts|tsx|json)|src\/design\/.+\.(?:ts|tsx|css|scss)|electron\/shared\/(?:modelArchetypes|videoCapabilities|imageCapabilities|audioCapabilities)\/.+\.(?:ts|tsx))$/i
 const UI_MANIFEST = /^docs\/design\/boards\//i
+// 官网页面的生成器与样式（2026-12-12 起算界面）：它们住在 scripts/ 下，但改的是创作者看得到的官网页面。
+// 9-28 模型页窄栏模板就是从这里按「门岗脚本」短档上线的，212 页上线后没人回头看（docs/engineering/rules.json P5 旁证）。
+const SITE_PAGE_SOURCE = /^scripts\/marketing\/(?!.*\.(?:node-)?test\.).+\.(?:mjs|css)$/i
 const NON_PRODUCT = /^(?:docs\/.*|tests?\/.*|evals\/.*|\.github\/.*|scripts\/.*|fixtures\/.*|(?:[^/]+\.(?:md|json|ya?ml|toml|lock|txt))|.*\.(?:test|spec|e2e)\.[^.]+)$/i
+const isNonProduct = (filePath) => NON_PRODUCT.test(filePath) && !SITE_PAGE_SOURCE.test(filePath)
 
 /**
  * 从真实改动文件列表直接计算「是否碰了用户可见界面 / 文案 / 设计 token / 模型展示默认参数」。
@@ -97,7 +101,7 @@ export function detectUiSurfaceDiff({ files } = {}) {
   }
   const candidates = files
     .map((file) => norm(typeof file === 'string' ? file : file?.path))
-    .filter((filePath) => filePath && !NON_PRODUCT.test(filePath) && UI_SURFACE_CANDIDATE.test(filePath))
+    .filter((filePath) => filePath && !isNonProduct(filePath) && (UI_SURFACE_CANDIDATE.test(filePath) || SITE_PAGE_SOURCE.test(filePath)))
   if (candidates.length > 0) {
     return {
       known: true,
@@ -156,7 +160,7 @@ export function deriveUiVerification({ files, baseBoards = null, headBoards = nu
   if (surfaceDiff.known !== true || surfaceDiff.changed === true) return surfaceDiff
   const normalized = files.map((file) => norm(typeof file === 'string' ? file : file?.path))
   const uiFiles = normalized.filter((file) => UI_SOURCE.test(file) || UI_MANIFEST.test(file))
-  const productUiFiles = uiFiles.filter((file) => !NON_PRODUCT.test(file))
+  const productUiFiles = uiFiles.filter((file) => !isNonProduct(file))
   if (!productUiFiles.length) return { known: true, changed: false, reason: '改动没有界面候选文件' }
   const base = typeof baseBoards === 'function' ? baseBoards() : baseBoards
   const head = typeof headBoards === 'function' ? headBoards() : headBoards
@@ -183,7 +187,7 @@ export function evaluateProcessTier({ body, files = [], inferred, ledgerTransiti
   }
 
   // 文件清单本身已经能证明纯文档 / 测试 / 配置改动没有产品入口，这类 PR 不必为了新规则补一段意图声明。
-  const nonProductOnly = files.length > 0 && files.every((file) => NON_PRODUCT.test(norm(file.path)))
+  const nonProductOnly = files.length > 0 && files.every((file) => isNonProduct(norm(file.path)))
   const autoShort = !declaration.present && nonProductOnly
   const declaredShort = declaration.candidateTier === PROCESS_TIERS.SHORT
   const failures = []
