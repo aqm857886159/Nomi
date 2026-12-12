@@ -1,5 +1,5 @@
 {
-  "verbCount": 29,
+  "verbCount": 30,
   "tools": [
     {
       "aliasBoundInput": null,
@@ -90,7 +90,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "timeline.read",
-      "description": "Read the project timeline: fps, duration, playhead, every track, clip, text overlay and transition, plus the revision every edit must carry. Before edit_timeline, and when the user talks about a moment (\"the part around 0:30\" — pass startFrame and endFrame to read only that range). Not for canvas shots that are not on the timeline yet (look_at_canvas). Frames, not seconds: convert with the fps this verb returns. startFrame and endFrame are optional integer frames at the project fps; give both to read one range, neither to read the whole timeline (which is the only call that returns the revision). Nothing changes; it only reads.",
+      "description": "Read timeline metadata and revision, optionally by startFrame and endFrame. Before edit_timeline, and when the user talks about a moment (\"the part around 0:30\" — pass startFrame and endFrame to read only that range). Not for canvas shots that are not on the timeline yet (look_at_canvas). Frames, not seconds: convert with the fps this verb returns. startFrame and endFrame are optional integer frames at the project fps; give both to read one range, neither to read the whole timeline (which is the only call that returns the revision). Nothing changes; it only reads.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -118,21 +118,63 @@
       "promptGuidelines": [
         "Read before you write: every id you pass to a write verb comes from a read in this conversation, never from memory or guesswork."
       ],
-      "promptSnippet": "Read the project timeline: fps, duration, playhead, every track, clip, text overlay and transition, plus the revision every edit must carry.",
+      "promptSnippet": "Read timeline metadata and revision, optionally by startFrame and endFrame.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
           "endFrame": {
-            "description": "Last frame of the range (exclusive), greater than startFrame.",
+            "description": "Exclusive.",
             "minimum": 1,
             "type": "integer"
           },
           "startFrame": {
-            "description": "First frame of the range, at the project fps.",
+            "description": "Inclusive.",
             "minimum": 0,
             "type": "integer"
           }
         },
+        "type": "object"
+      }
+    },
+    {
+      "aliasBoundInput": null,
+      "alsoCovers": null,
+      "contractId": "timeline.read",
+      "description": "Supply frame alone to see one composite image. Check framing, text or transitions before and after an edit. Use read_timeline for metadata. frame is zero-based. Nothing changes; it only reads.",
+      "effect": "read",
+      "effectGroups": null,
+      "examples": [
+        {
+          "arguments": {
+            "frame": 0
+          },
+          "when": "See the first frame:"
+        }
+      ],
+      "execution": {
+        "timeoutMs": 30000
+      },
+      "internalGroup": "timeline",
+      "mcpTransportFields": null,
+      "name": "preview_timeline",
+      "nextAction": "none",
+      "profileReason": null,
+      "profiles": null,
+      "promptGuidelines": null,
+      "promptSnippet": "Supply frame alone to see one composite image.",
+      "publishedJsonSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "frame": {
+            "description": "Zero-based.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "frame"
+        ],
         "type": "object"
       }
     },

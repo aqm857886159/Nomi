@@ -86,121 +86,135 @@ function selectClip(clips: TimelineClip[], type: TimelineClip['type']): Timeline
   return clips.find((clip) => clip.type === type) || null
 }
 
-function loadImage(url: string): Promise<HTMLImageElement> {
+// A seeked event means seeking finished; HAVE_CURRENT_DATA and dimensions
+// additionally guarantee drawImage can consume the decoded frame. Paused,
+// detached videos need never receive another compositor presentation callback.
+function waitForMedia(
+  media: HTMLVideoElement | HTMLImageElement, event: 'load' | 'loadedmetadata' | 'seeked',
+  start: () => void, signal?: AbortSignal,
+): Promise<void> {
+  throwIfWebmCancelled(signal)
   return new Promise((resolve, reject) => {
-    const image = new Image()
-    image.crossOrigin = 'anonymous'
-    image.decoding = 'async'
-    image.onload = () => resolve(image)
-    image.onerror = () => reject(new Error(`无法加载导出图片素材：${url}`))
-    image.src = url
-  })
-}
-
-function loadVideo(url: string): Promise<HTMLVideoElement> {
-  return new Promise((resolve, reject) => {
-    const video = document.createElement('video')
-    video.className = 'workbench-export__video-source'
-    video.crossOrigin = 'anonymous'
-    video.muted = true
-    video.playsInline = true
-    video.preload = 'auto'
-    video.onloadedmetadata = () => resolve(video)
-    video.onerror = () => reject(new Error(`无法加载导出视频素材：${url}`))
-    video.src = url
-    video.load()
-  })
-}
-
-function waitForSeeked(video: HTMLVideoElement, signal?: AbortSignal): Promise<void> {
-  if (signal?.aborted) return Promise.reject(createWebmCancelledError())
-  return Promise.race([
-    new Promise<void>((resolve, reject) => {
-      const cleanup = (): void => {
-        video.removeEventListener('seeked', handleSeeked)
-        video.removeEventListener('error', handleError)
-        signal?.removeEventListener('abort', handleAbort)
-      }
-      const handleSeeked = (): void => { cleanup(); resolve() }
-      const handleError = (): void => { cleanup(); reject(new Error('视频素材 seek 失败')) }
-      const handleAbort = (): void => { cleanup(); reject(createWebmCancelledError()) }
-      video.addEventListener('seeked', handleSeeked, { once: true })
-      video.addEventListener('error', handleError, { once: true })
-      signal?.addEventListener('abort', handleAbort, { once: true })
-    }),
-    new Promise<void>((_, reject) => setTimeout(() => reject(new Error('视频定位超时')), 5000)),
-  ])
-}
-
-async function seekVideoToTime(video: HTMLVideoElement, time: number, signal?: AbortSignal): Promise<void> {
-  throwIfWebmCancelled(signal)
-  const nextTime = Math.max(0, time)
-  if (Number.isFinite(video.currentTime) && Math.abs(video.currentTime - nextTime) < 0.04) return
-  const seekPromise = waitForSeeked(video, signal)
-  video.currentTime = nextTime
-  await seekPromise
-  throwIfWebmCancelled(signal)
-  if (typeof video.requestVideoFrameCallback === 'function') {
-    await new Promise<void>((resolve, reject) => {
-      const onAbort = () => reject(createWebmCancelledError())
-      signal?.addEventListener('abort', onAbort, { once: true })
-      video.requestVideoFrameCallback(() => {
-        signal?.removeEventListener('abort', onAbort)
-        resolve()
-      })
-    })
-  }
-}
-
-async function preloadTimelineAssets(timeline: TimelineState, signal?: AbortSignal): Promise<TimelineAssetCache> {
-  throwIfWebmCancelled(signal)
-  const imageUrls = new Set<string>()
-  const videoClips: Array<TimelineClip & { url: string }> = []
-
-  for (const track of timeline.tracks) {
-    for (const clip of track.clips) {
-      if (!hasMediaSource(clip)) continue
-      if (clip.type === 'image') imageUrls.add(clip.url)
-      if (clip.type === 'video') videoClips.push(clip)
+    const finish = (error?: unknown) => {
+      clearTimeout(timer)
+      media.removeEventListener(event, ready)
+      media.removeEventListener('error', failed)
+      signal?.removeEventListener('abort', cancelled)
+      if (error) reject(error)
+      else resolve()
     }
-  }
-
-  const images = new Map<string, HTMLImageElement>()
-  const videos = new Map<string, HTMLVideoElement>()
-
-  const loadPromise = (async () => {
-    await Promise.all(Array.from(imageUrls, async (url) => {
-      images.set(url, await loadImage(url))
-    }))
-    await Promise.all(videoClips.map(async (clip) => {
-      videos.set(clip.id, await loadVideo(clip.url))
-    }))
-  })()
-
-  if (!signal) {
-    await loadPromise
-    return { images, videos }
-  }
-
-  await new Promise<void>((resolve, reject) => {
-    const onAbort = () => reject(createWebmCancelledError())
-    signal.addEventListener('abort', onAbort, { once: true })
-    void loadPromise.then(
-      () => {
-        signal.removeEventListener('abort', onAbort)
-        resolve()
-      },
-      (error: unknown) => {
-        signal.removeEventListener('abort', onAbort)
-        reject(error)
-      },
-    )
-  }).catch((error: unknown) => {
-    for (const video of videos.values()) video.pause()
-    throw error
+    const ready = () => finish()
+    const failed = () => finish(new Error('Timeline media unavailable'))
+    const cancelled = () => finish(createWebmCancelledError())
+    const timer = setTimeout(() => finish(new Error('Timeline media timeout')), 5000)
+    media.addEventListener(event, ready)
+    media.addEventListener('error', failed)
+    signal?.addEventListener('abort', cancelled, { once: true })
+    try { start() } catch (error) { finish(error) }
   })
+}
+
+function releaseAssets(assets: TimelineAssetCache): void {
+  for (const video of assets.videos.values()) {
+    video.pause()
+    video.removeAttribute('src')
+    video.load()
+  }
+  for (const image of assets.images.values()) image.removeAttribute('src')
+}
+
+async function loadAssets(clips: TimelineClip[], signal?: AbortSignal): Promise<TimelineAssetCache> {
+  const assets: TimelineAssetCache = { images: new Map(), videos: new Map() }
+  const lifetime = new AbortController()
+  const loading = signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal
+  try {
+    await Promise.all(clips.map(async clip => {
+      if (!hasMediaSource(clip)) return
+      if (clip.type === 'image' && !assets.images.has(clip.url)) {
+        const image = new Image()
+        assets.images.set(clip.url, image)
+        image.crossOrigin = 'anonymous'
+        image.decoding = 'async'
+        await waitForMedia(image, 'load', () => { image.src = clip.url }, loading)
+        if (!image.naturalWidth || !image.naturalHeight) throw new Error('Invalid image')
+      } else if (clip.type === 'video') {
+        const video = document.createElement('video')
+        assets.videos.set(clip.id, video)
+        video.crossOrigin = 'anonymous'
+        video.muted = true
+        video.playsInline = true
+        video.preload = 'auto'
+        await waitForMedia(video, 'loadedmetadata', () => { video.src = clip.url; video.load() }, loading)
+      }
+    }))
+    throwIfWebmCancelled(signal)
+    return assets
+  } catch (error) {
+    lifetime.abort()
+    releaseAssets(assets)
+    throw error
+  }
+}
+
+function frameLayers(timeline: TimelineState, frame: number) {
+  const active = resolveActiveClipsAtFrame(timeline, frame)
+  const transitions = resolveTimelineTransitionsAtFrame(timeline, frame)
+  return (['image', 'video'] as const).map(type => {
+    const transition = findTimelineTransitionForClipType(transitions, type)
+    const clip = selectClip(active, type)
+    const samples = transition ? [
+      { clip: transition.fromClip, sampleFrame: Math.max(transition.fromClip.startFrame, transition.fromClip.endFrame - 1) },
+      { clip: transition.toClip, sampleFrame: frame },
+    ] : clip ? [{ clip, sampleFrame: frame }] : []
+    return { transition, samples }
+  })
+}
+
+async function seekFrame(timeline: TimelineState, frame: number, assets: TimelineAssetCache, signal?: AbortSignal) {
+  await Promise.all(frameLayers(timeline, frame).flatMap(layer => layer.samples).map(async ({ clip, sampleFrame }) => {
+    const video = assets.videos.get(clip.id)
+    if (!video) return
+    // Container timestamps may round the start up (e.g. 1/60 s -> 17 ms).
+    // Sample just inside the interval, never at a rounded boundary.
+    const start = resolveVideoClipMediaTimeSeconds({ clip, playheadFrame: sampleFrame, fps: timeline.fps })
+    const time = start + Math.min(0.001, 0.25 / timeline.fps)
+    await waitForMedia(video, 'seeked', () => { video.currentTime = time }, signal)
+    if (video.seeking || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA ||
+        !video.videoWidth || !video.videoHeight || Math.abs(video.currentTime - time) >= 0.5 / timeline.fps) {
+      throw new Error('Timeline frame unavailable')
+    }
+  }))
   throwIfWebmCancelled(signal)
-  return { images, videos }
+}
+
+export async function renderTimelineFrame(
+  timeline: TimelineState, frame: number, aspectRatio: PreviewAspectRatio, signal: AbortSignal,
+) {
+  throwIfWebmCancelled(signal)
+  if (!Number.isSafeInteger(frame) || frame < 0 || frame >= computeTimelineDuration(timeline)) {
+    throw new RangeError('Frame outside timeline')
+  }
+  const clips = frameLayers(timeline, frame).flatMap(layer => layer.samples.map(sample => sample.clip))
+  if (clips.some(clip => !hasMediaSource(clip))) throw new Error('Timeline media unavailable')
+  const lifetime = new AbortController()
+  const active = AbortSignal.any([signal, lifetime.signal])
+  const assets = await loadAssets(clips, active)
+  try {
+    await seekFrame(timeline, frame, assets, active)
+    const ratio = RATIO_SIZE[aspectRatio]
+    const size = resolveExportCanvasSize(aspectRatio, 768 * Math.min(1, ratio.width / ratio.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = size.width
+    canvas.height = size.height
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error(i18n.t('runtime.export.canvasUnavailable'))
+    drawTimelineFrame({ context, timeline, frame, size, background: DEFAULT_EXPORT_BACKGROUND, assets })
+    const data = canvas.toDataURL('image/jpeg', 0.82).split(',')[1]
+    return { ...size, image: { type: 'image' as const, mimeType: 'image/jpeg' as const, data } }
+  } finally {
+    lifetime.abort()
+    releaseAssets(assets)
+  }
 }
 
 // 按 clip 取景把媒体画进帧：与预览 CSS / filtergraph 同一套公式（computeFramedRect）。
@@ -234,7 +248,14 @@ function drawClipMedia(
   } else if (clip.type === 'video') {
     const video = assets.videos.get(clip.id)
     if (video && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
-      drawFramedMedia(context, video, video.videoWidth, video.videoHeight, size, clip)
+      // Pin the decoded frame. A detached video element may still present
+      // its poster on its first draw even after the seek has completed.
+      const decoded = new VideoFrame(video)
+      try {
+        drawFramedMedia(context, decoded, decoded.displayWidth, decoded.displayHeight, size, clip)
+      } finally {
+        decoded.close()
+      }
     }
   }
   context.restore()
@@ -247,28 +268,17 @@ function fillFrame(context: CanvasRenderingContext2D, size: ExportCanvasSize, co
 
 export function drawTimelineFrame(input: DrawTimelineFrameInput): void {
   const { context, timeline, frame, size, background, assets } = input
-  const activeClips = resolveActiveClipsAtFrame(timeline, frame)
-  const activeTransitions = resolveTimelineTransitionsAtFrame(timeline, frame)
-  const videoClip = selectClip(activeClips, 'video')
-  const imageClip = selectClip(activeClips, 'image')
-  const imageTransition = findTimelineTransitionForClipType(activeTransitions, 'image')
-  const videoTransition = findTimelineTransitionForClipType(activeTransitions, 'video')
-
   context.clearRect(0, 0, size.width, size.height)
   fillFrame(context, size, background)
 
-  // 图片在下层、视频在上层（与预览 z-order 一致）：各按自己 clip 的取景绘制。
-  if (imageTransition) {
-    fillFrame(context, size, imageTransition.backdrop === 'black' ? '#000000' : background)
-    drawClipMedia(context, imageTransition.fromClip, size, assets, imageTransition.outgoingOpacity)
-    drawClipMedia(context, imageTransition.toClip, size, assets, imageTransition.incomingOpacity)
-  } else if (imageClip) drawClipMedia(context, imageClip, size, assets)
-
-  if (videoTransition) {
-    fillFrame(context, size, videoTransition.backdrop === 'black' ? '#000000' : background)
-    drawClipMedia(context, videoTransition.fromClip, size, assets, videoTransition.outgoingOpacity)
-    drawClipMedia(context, videoTransition.toClip, size, assets, videoTransition.incomingOpacity)
-  } else if (videoClip) drawClipMedia(context, videoClip, size, assets)
+  // Image below video. Preparation and drawing consume the same ordered layers.
+  for (const { transition, samples } of frameLayers(timeline, frame)) {
+    if (transition) {
+      fillFrame(context, size, transition.backdrop === 'black' ? '#000000' : background)
+      drawClipMedia(context, transition.fromClip, size, assets, transition.outgoingOpacity)
+      drawClipMedia(context, transition.toClip, size, assets, transition.incomingOpacity)
+    } else if (samples.length) drawClipMedia(context, samples[0].clip, size, assets)
+  }
 
   // 文字叠加层（字幕/标题卡）：画在媒体之上，与预览 DOM 共用 textLayout 几何。
   for (const textClip of resolveActiveTextClipsAtFrame(timeline, frame)) {
@@ -319,7 +329,7 @@ export async function exportTimelineToWebm(options: TimelineWebmExportOptions): 
   throwIfWebmCancelled(options.signal)
   const size = resolveExportCanvasSize(options.aspectRatio, options.width)
   options.onProgress?.({ status: 'preparing', frame: 0, totalFrames: durationFrame, ratio: 0 })
-  const assets = await preloadTimelineAssets(options.timeline, options.signal)
+  const assets = await loadAssets(options.timeline.tracks.flatMap(track => track.clips), options.signal)
   throwIfWebmCancelled(options.signal)
   const canvas = document.createElement('canvas')
   canvas.className = 'workbench-export__canvas'
@@ -348,9 +358,6 @@ export async function exportTimelineToWebm(options: TimelineWebmExportOptions): 
     }
   })
 
-  for (const video of assets.videos.values()) {
-    video.currentTime = 0
-  }
   recorder.start()
   options.onProgress?.({ status: 'recording', frame: 0, totalFrames: durationFrame, ratio: 0 })
 
@@ -378,28 +385,7 @@ export async function exportTimelineToWebm(options: TimelineWebmExportOptions): 
         if (settled) return
         try {
           throwIfWebmCancelled(options.signal)
-          const transitions = resolveTimelineTransitionsAtFrame(options.timeline, frame)
-          const videoTransition = findTimelineTransitionForClipType(transitions, 'video')
-          const activeClips = resolveActiveClipsAtFrame(options.timeline, frame)
-          const videoSamples = videoTransition
-            ? [
-                { clip: videoTransition.fromClip, sampleFrame: Math.max(videoTransition.fromClip.startFrame, videoTransition.fromClip.endFrame - 1) },
-                { clip: videoTransition.toClip, sampleFrame: frame },
-              ]
-            : [{ clip: selectClip(activeClips, 'video'), sampleFrame: frame }]
-          for (const sample of videoSamples) {
-            if (!sample.clip || !hasMediaSource(sample.clip)) continue
-            const video = assets.videos.get(sample.clip.id)
-            if (video) {
-              const nextTime = resolveVideoClipMediaTimeSeconds({
-                clip: sample.clip,
-                playheadFrame: sample.sampleFrame,
-                fps: options.timeline.fps,
-              })
-              await seekVideoToTime(video, nextTime, options.signal)
-            }
-          }
-          throwIfWebmCancelled(options.signal)
+          await seekFrame(options.timeline, frame, assets, options.signal)
           drawTimelineFrame({
             context,
             timeline: options.timeline,

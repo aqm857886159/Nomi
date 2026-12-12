@@ -291,7 +291,7 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
             ? 'canvas:write'
               : method === 'timeline.write' && (operation === 'apply' || operation === 'undo')
                 ? 'timeline:write'
-            : method === 'timeline.write' ? 'timeline:read'
+            : method === 'timeline.write' || method === 'timeline.read' ? 'timeline:read'
                 : method === 'layout.write' ? 'layout:write'
                 : method === 'layout.read' ? 'layout:read'
                 : method === 'document.write' ? 'document:write'

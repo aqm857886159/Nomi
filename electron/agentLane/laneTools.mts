@@ -227,7 +227,7 @@ export function createLaneTools(
         const text = outcome.nextAction ? `${shown.text}\n${renderLaneToolNextAction(outcome.nextAction)}` : shown.text;
         const details = shown.truncation ? detailsWithTruncation(outcome.details, shown.truncation) : outcome.details ?? {};
         const result: AgentToolResult<unknown> = {
-          content: [{ type: 'text', text }],
+          content: [{ type: 'text', text }, ...(outcome.images ?? [])],
           details: outcome.nextAction && details && typeof details === 'object' && !Array.isArray(details)
             ? { ...(details as Record<string, unknown>), nextAction: outcome.nextAction }
             : details,

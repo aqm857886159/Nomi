@@ -248,7 +248,7 @@ describe('Surface preload bridge', () => {
     await vi.waitFor(() => expect(send).toHaveBeenCalledWith('nomi:surface:timelineRead:reply', {
       requestId: 'read-a', binding, result: { operation: 'read_timeline', revision: 'revision-a' },
     }))
-    expect(read).toHaveBeenCalledWith({ binding, input: { operation: 'read_timeline' }, target, preconditions })
+    expect(read).toHaveBeenCalledWith({ binding, input: { operation: 'read_timeline' }, target, preconditions, onCancel: expect.any(Function) })
 
     const input = {
       operation: 'undo_timeline_edit',
@@ -385,7 +385,10 @@ it.each([
   }))
 })
 
-it('delivers an asset read cancellation only to the matching renderer request', async () => {
+it.each([
+  ['onAssetRead', 'assetRead', { operation: 'get_media', assetId: 'asset-a' }],
+  ['onTimelineRead', 'timelineRead', { operation: 'preview_timeline', frame: 1 }],
+] as const)('%s delivers cancellation only to the matching renderer request', async (subscribe, channel, input) => {
   const receivers = new Map<string, (payload: unknown) => void>()
   const send = vi.fn()
   const bridge = createCanvasReadSurfacePreloadBridge(vi.fn(), {
@@ -402,17 +405,17 @@ it('delivers an asset read cancellation only to the matching renderer request', 
   const readWasCancelled = vi.fn()
   controller.signal.addEventListener('abort', readWasCancelled, { once: true })
   let finish!: () => void
-  bridge.onAssetRead(wireHandler(async (request: { onCancel: (cancel: () => void) => () => void }) => {
+  bridge[subscribe](wireHandler(async (request: { onCancel: (cancel: () => void) => () => void }) => {
     const unsubscribe = request.onCancel(() => controller.abort())
     try {
       await new Promise<void>((resolve) => { finish = resolve })
-      return { operation: 'get_media' }
+      return { operation: input.operation }
     } finally {
       unsubscribe()
     }
   }))
-  receivers.get('nomi:surface:assetRead:request')?.({
-    requestId: 'asset-read-a', binding, input: { operation: 'get_media', assetId: 'asset-a' },
+  receivers.get(`nomi:surface:${channel}:request`)?.({
+    requestId: 'asset-read-a', binding, input,
     target: {}, preconditions: {},
   })
   const cancelChannel = 'nomi:surface:request:cancel'
@@ -424,7 +427,7 @@ it('delivers an asset read cancellation only to the matching renderer request', 
   cancel({ requestId: 'asset-read-a', binding })
   expect(readWasCancelled).toHaveBeenCalledOnce()
   finish()
-  await vi.waitFor(() => expect(send).toHaveBeenCalledWith('nomi:surface:assetRead:reply', {
+  await vi.waitFor(() => expect(send).toHaveBeenCalledWith(`nomi:surface:${channel}:reply`, {
     requestId: 'asset-read-a', binding, error: { code: 'capability_cancelled' },
   }))
   expect(receivers.has(cancelChannel)).toBe(false)

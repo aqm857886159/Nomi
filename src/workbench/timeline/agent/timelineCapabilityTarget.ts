@@ -188,7 +188,7 @@ function previewPlan(plan: TimelineEditPlanInput, base: TimelineState) {
   }
 }
 
-export function executeTimelineReadTarget(input: TimelineReadInput): JsonRecord {
+export function executeTimelineReadTarget(input: Exclude<TimelineReadInput, { operation: 'preview_timeline' }>): JsonRecord {
   const timeline = readWorkbenchTimeline()
   if (input.operation === 'read_timeline') {
     return { operation: input.operation, ...projectTimeline(timeline) }
