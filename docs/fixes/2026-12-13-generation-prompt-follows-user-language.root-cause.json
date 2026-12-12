@@ -1,0 +1,137 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-13-generation-prompt-follows-user-language",
+  "problem_type": "prompt-language-hardcode-divergence",
+  "symptom": "在英文界面（locale === 'en'）下让 Agent 写图像/视频/音频生成提示词时，系统提示词硬性要求一律用简体中文书写，导致海外/英文创作者拿到中文生成提示词；同时创作区技能 workbench-creation 又硬编码要求输出英文提示词，三处语言指示互相冲突。",
+  "direct_cause": "2026-09-10 d2bb622c1 为解决「用户要直接阅读和修改提示词」在 electron/harness/context/agentContext.ts:92 英文分支加入了强制简体中文例外，并在 src/workbench/generationCanvas/agent/canvasSystemPrompt.ts:17 硬编码「生成提示词一律用简体中文书写」，而 skills/workbench-creation/SKILL.md:92 仍保留「输出英文提示词」。",
+  "class_root": "生成提示词语言规则未从界面语言单一真源派生，而是分散在主进程身份提示词、渲染层画布专长提示词与创作技能正文三处各自硬编码具体语种字面量。",
+  "affected_population": [
+    "使用英文界面（en 及非 zh 系统回落英文）并让 Agent 起草或润色生成提示词的创作者",
+    "在中文界面挂载 workbench-creation 技能生成提示词却收到英文提示词的创作者"
+  ],
+  "scope_paths": [
+    "electron/shared/agentCapabilities/promptLanguageRule.ts",
+    "electron/harness/context/agentContext.ts",
+    "src/workbench/generationCanvas/agent/canvasSystemPrompt.ts",
+    "skills/workbench-creation/SKILL.md"
+  ],
+  "entry_points": [
+    "electron/harness/context/agentContext.ts#buildLanguageRule",
+    "src/workbench/generationCanvas/agent/canvasSystemPrompt.ts#buildStaticAgentSystemPrompt",
+    "skills/workbench-creation/SKILL.md"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "生成提示词跟随 Nomi 桌面界面语言与用户显式指令属于应用内部系统提示词契约，不涉及第三方库或供应商协议行为。",
+  "invariants": [
+    "生成提示词默认使用用户的语言（以当前界面语言为准，用户明确要求其他语言时按用户要求），只在 electron/shared/agentCapabilities/promptLanguageRule.ts 计算一份并由主进程与画布专长层共用。",
+    "英文界面（en）语言规则不得包含强制简体中文生成提示词的硬性例外；创作技能不得硬编码单一语种覆盖用户语言规则。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/agentCapabilities/promptLanguageRule.ts",
+    "tests": [
+      "electron/harness/context/agentContext.test.ts",
+      "src/workbench/generationCanvas/agent/canvasSystemPrompt.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-12",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/promptLanguageRule.ts",
+      "symbol": "buildGenerationPromptLanguageRule"
+    },
+    {
+      "kind": "write",
+      "path": "electron/harness/context/agentContext.ts",
+      "symbol": "buildGenerationPromptLanguageRule"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/canvasSystemPrompt.ts",
+      "symbol": "buildGenerationPromptLanguageRule"
+    }
+  ],
+  "door_reduction": {
+    "before": 3,
+    "after": 3,
+    "why_not": "唯一规则计算函数（promptLanguageRule.ts）被主进程常驻语言铁律（agentContext.ts）与渲染层生成画布专长层（canvasSystemPrompt.ts）两处调用；两层提示词装配点职责不同，现已统一引用同一个纯函数，不再各自手写句子。"
+  },
+  "generality_proof": "主进程所有 Agent 回合（桌面工作区、单发调用、导演评测回路）均经 buildLanguageRule 注入首尾语言铁律，生成画布与时间轴专长层均经 buildStaticAgentSystemPrompt 注入，两处统一引用 buildGenerationPromptLanguageRule(locale)，同时修正 workbench-creation 技能正文，覆盖全部创作与画布入口。",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/agentCapabilities/promptLanguageRule.ts",
+      "symbol": "buildGenerationPromptLanguageRule",
+      "responsibility": "按当前界面 locale 唯一计算生成提示词语言规则（跟随用户/界面语言，用户明说其他语言时照办）。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/harness/context/agentContext.ts",
+      "entry_point": "buildLanguageRule",
+      "disposition": "enforced",
+      "evidence": "删除英文分支 d2bb622c1 强制简体中文例外，中英分支统一嵌入 buildGenerationPromptLanguageRule(getDesktopLocale())。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/canvasSystemPrompt.ts",
+      "entry_point": "buildStaticAgentSystemPrompt",
+      "disposition": "enforced",
+      "evidence": "删除「生成提示词一律用简体中文书写」硬编码，统一嵌入 buildGenerationPromptLanguageRule(locale)。"
+    },
+    {
+      "path": "skills/workbench-generation/SKILL.md",
+      "entry_point": "workbench-generation#prompt-rule",
+      "disposition": "not-affected",
+      "evidence": "实查 skills/workbench-generation/SKILL.md:58 已写「语言与用户一致」，未硬编码单一语言。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "系统提示词与技能正文曾三处各自手写生成提示词语言字面量，任何新语言界面或跨面调用都会复现串语。",
+    "same_class_scan": [
+      "git grep '生成提示词.*简体中文|Simplified Chinese' -- electron/ src/ skills/ tests/：命中 agentContext.ts:92 与 canvasSystemPrompt.ts:17 两处生产提示词，均已收口至 buildGenerationPromptLanguageRule。",
+      "git grep '英文提示词' -- electron/ src/ skills/：命中 agentContext.ts:102 与 skills/workbench-creation/SKILL.md:92，均已改为跟随用户/界面语言。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/agentCapabilities/promptLanguageRule.ts",
+    "invariant": "主进程语言铁律与渲染层画布专长提示共用同一个纯函数 buildGenerationPromptLanguageRule(locale) 派生生成提示词语言说明。",
+    "failure_mode": "两处不再各自维护独立语种字面量；放回 d2bb622c1 强制中文句或输出英文提示词字面量时单测立即失败。",
+    "exception_policy": "none",
+    "strategy": "在 electron/shared/agentCapabilities/promptLanguageRule.ts 建立跨主进程与渲染层共用的单一计算函数，删除两处分散手写句并同步修正 workbench-creation 技能规则。",
+    "artifacts": [
+      "electron/shared/agentCapabilities/promptLanguageRule.ts",
+      "electron/harness/context/agentContext.ts",
+      "src/workbench/generationCanvas/agent/canvasSystemPrompt.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/harness/context/agentContext.test.ts",
+    "src/workbench/generationCanvas/agent/canvasSystemPrompt.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/harness/context/agentContext.test.ts",
+    "src/workbench/generationCanvas/agent/canvasSystemPrompt.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/harness/context/agentContext.ts",
+      "src/workbench/generationCanvas/agent/canvasSystemPrompt.ts"
+    ],
+    "rationale": "删除英文界面下强制简体中文生成提示词的硬编码例外及画布专长提示词中重复硬编码的简体中文要求。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "内部提示词语言派生逻辑，不依赖第三方包行为。",
+    "exit_criteria": []
+  },
+  "migration": "无需数据迁移：系统提示词每回合动态求值（laneHost transform_context 每次调用 buildLanguageRule），存量项目与会话下一轮对话立即按当前界面语言生效，已有画布节点中的提示词文本保持不变。",
+  "residual_risks": [
+    "未验证：付费意图评测（agent-intent-eval）与真实文本模型双语走查（tests/ux/pr720-prompt-language.walk.mjs）需真实模型额度，按任务分工由协调跑。"
+  ]
+}
