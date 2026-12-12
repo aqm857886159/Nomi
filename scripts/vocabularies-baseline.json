@@ -1923,19 +1923,6 @@
     },
     {
       "members": [
-        "approval-requested",
-        "approval-responded",
-        "input-available",
-        "input-streaming",
-        "output-available",
-        "output-denied",
-        "output-error"
-      ],
-      "reason": "AI_ELEMENTS_TOOL_STATUSES 是 vendor 解剖报告对应的七态协议常量，作为 V4ToolStatus 的外部契约参照，不能由 Nomi 运行时任务词表替代。",
-      "site": "src/workbench/ai/v4/vendor/aiElementsContract.ts::variable:AI_ELEMENTS_TOOL_STATUSES/as-const"
-    },
-    {
-      "members": [
         "cancelled",
         "done",
         "error",

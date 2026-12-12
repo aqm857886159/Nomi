@@ -443,16 +443,6 @@
       "count": 2
     }
   },
-  "scripts/analyze-state-coverage-gaps.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/apimart-domestic-line-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "scripts/apimart-line-netsim.cjs": {
     "@typescript-eslint/no-require-imports": {
       "count": 4
@@ -473,11 +463,6 @@
       "count": 1
     }
   },
-  "scripts/batch-generate-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "scripts/browser-live-capture-sweep.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -488,16 +473,6 @@
       "count": 1
     }
   },
-  "scripts/canvas-delete-undo-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/canvas-gestures-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "scripts/canvas-image-sharpness-measure.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
@@ -506,11 +481,6 @@
   "scripts/canvas-store-subscriptions.test.mjs": {
     "no-control-regex": {
       "count": 1
-    }
-  },
-  "scripts/census-silent-branches.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
     }
   },
   "scripts/check-app-icons.cjs": {
@@ -683,82 +653,9 @@
       "count": 1
     }
   },
-  "scripts/comfyui-e2e-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
-    "no-empty": {
-      "count": 1
-    }
-  },
-  "scripts/comfyui-inline-prompt-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "scripts/comfyui-multi-instance-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "scripts/comfyui-onboarding-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "scripts/comfyui-preset-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "scripts/comfyui-progress-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "scripts/comfyui-real-user-journey.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
-    }
-  },
-  "scripts/comfyui-reconcile-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "scripts/comfyui-template-library-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "scripts/comfyui-utility-workflow-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "scripts/comfyui-video-input-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/comfyui-workflow-corpus-report.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/comfyui-workflow-page-real-server-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/comfyui-workflow-page-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "scripts/comfyui-workflow-params-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "scripts/concept-owners-scan.mjs": {
@@ -771,18 +668,8 @@
       "count": 1
     }
   },
-  "scripts/custom-call-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "scripts/dev-electron.mjs": {
     "preserve-caught-error": {
-      "count": 1
-    }
-  },
-  "scripts/dreamina-honest-error-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -810,16 +697,6 @@
     }
   },
   "scripts/eval-review-images.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/failure-message-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/feedback-mode-video-walkthrough.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -862,17 +739,7 @@
       "count": 4
     }
   },
-  "scripts/generate-expression-pack-media.cjs": {
-    "@typescript-eslint/no-require-imports": {
-      "count": 4
-    }
-  },
   "scripts/git-delivery.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/inject-mockup-tokens.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -958,24 +825,9 @@
       "count": 1
     }
   },
-  "scripts/model-vendor-dedup-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "scripts/new-root-cause-contract.node-test.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
-    }
-  },
-  "scripts/notification-signing-spike.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/onboarding-demo-asset-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "scripts/package-build-stamp.mjs": {
@@ -1016,17 +868,7 @@
       "count": 1
     }
   },
-  "scripts/poll-cadence-live-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "scripts/pr-judgement-lib.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/pr53-image-video-mode-walkthrough.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -1046,21 +888,6 @@
       "count": 1
     }
   },
-  "scripts/probe-asset-upload-channels.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/project-rename-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/proxy-setting-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "scripts/real-user-test-gates.mjs": {
     "no-redeclare": {
       "count": 2
@@ -1072,16 +899,6 @@
     },
     "no-redeclare": {
       "count": 1
-    }
-  },
-  "scripts/relay-i2v-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "scripts/relay-native-wire-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "scripts/release-contract.mjs": {
@@ -1122,40 +939,7 @@
       "count": 1
     }
   },
-  "scripts/settings-capability-contract-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
-    "no-useless-assignment": {
-      "count": 3
-    }
-  },
-  "scripts/settings-direct-script-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
   "scripts/settings-existing-connection-add-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "scripts/settings-fixed-shell-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "scripts/settings-keyless-gateway-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "scripts/settings-models-tab-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "scripts/settings-nested-overlay-walkthrough.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
     }
@@ -1172,16 +956,6 @@
   },
   "scripts/tempWorkspace.test.ts": {
     "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "scripts/text-error-card-walkthrough.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/token-alpha-walkthrough.mjs": {
-    "no-empty": {
       "count": 1
     }
   },
