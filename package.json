@@ -355,7 +355,7 @@
     "@types/ws": "8.18.1",
     "@vitejs/plugin-react": "^5.2.0",
     "@vitest/coverage-v8": "^4.1.8",
-    "@xyflow/react": "12.11.5",
+    "@xyflow/react": "13.1.0",
     "ajv": "8.20.0",
     "autoprefixer": "^10.5.0",
     "clsx": "^2.1.1",

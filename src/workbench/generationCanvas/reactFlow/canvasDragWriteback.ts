@@ -59,7 +59,10 @@ export function commitCanvasKeyboardPositions(
  * not replace the whole internal node table.
  */
 export function restoreDisownedKernelPositions(
-  flowStore: { getState: () => { nodes: GenerationFlowNode[]; setNodes: (nodes: GenerationFlowNode[]) => void } },
+  flowStore: {
+    nodesStore: { getState: () => { nodes: GenerationFlowNode[] } }
+    optionsStore: { getState: () => { setNodes: (nodes: GenerationFlowNode[]) => void } }
+  },
   positions: readonly { nodeId: string; position: DragPosition }[],
 ): void {
   const authoritative = useGenerationCanvasStore.getState().nodes
@@ -69,7 +72,7 @@ export function restoreDisownedKernelPositions(
   })
   if (!disagreeing) return
   const byId = new Map(authoritative.map(node => [node.id, node.position] as const))
-  flowStore.getState().setNodes(flowStore.getState().nodes.map(node => {
+  flowStore.optionsStore.getState().setNodes(flowStore.nodesStore.getState().nodes.map(node => {
     const position = byId.get(node.id)
     return position && (node.position.x !== position.x || node.position.y !== position.y) ? { ...node, position } : node
   }))

@@ -2,8 +2,9 @@ import { completeNodeConnection } from '../nodes/completeNodeConnection'
 import React, { type JSX } from 'react'
 import {
   ReactFlowProvider,
-  useStoreApi,
+  useReactFlowStoreApi,
   useReactFlow,
+  type NodeChange,
   type OnNodeDrag,
   type OnEdgesDelete,
   type OnNodesChange,
@@ -95,7 +96,7 @@ type GenerationCanvasReactFlowProps = { readOnly?: boolean }
 function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasReactFlowProps): JSX.Element {
   const { t } = useTranslation()
   const flow = useReactFlow<GenerationFlowNode, GenerationFlowEdge>()
-  const flowStore = useStoreApi<GenerationFlowNode, GenerationFlowEdge>()
+  const flowStore = useReactFlowStoreApi<GenerationFlowNode, GenerationFlowEdge>()
   const hostRef = React.useRef<HTMLDivElement>(null)
   const duplicateDragIdsRef = React.useRef(new Map<string, string>())
   const draggingRef = React.useRef(false)
@@ -424,7 +425,9 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
     zoomTo(current * (direction > 0 ? 1.1 : 1 / 1.1))
   }, [flow, zoomTo])
 
-  const handleNodesChange: OnNodesChange<GenerationFlowNode> = React.useCallback((changes) => {
+  const handleNodesChange: OnNodesChange<GenerationFlowNode> = React.useCallback((changeset) => {
+    // v13 的 onNodesChange 收到的是 NodeChangeset（可迭代），不再是数组；这里一次展开成数组，下游按数组读。
+    let changes: NodeChange<GenerationFlowNode>[] = [...changeset]
     if (duplicateDragIdsRef.current.size) changes = changes.map((change) => change.type === 'position' && duplicateDragIdsRef.current.has(change.id)
       ? { ...change, id: duplicateDragIdsRef.current.get(change.id)! } : change)
     const positionChanges = collectFlowPositionChanges(changes)
@@ -482,7 +485,7 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
   const cancelNodeDrag = React.useCallback(() => cancelCanvasNodeDrag({
     dragLeaseRef, draggingRef, dragStartPositionsRef, duplicateDragIdsRef,
     setNodeDragActive, cancelFramePreview: frameMembership.cancelPreview, flowStore,
-    restoreFlowNodes: () => flowStore.getState().setNodes(projectedFlowNodesRef.current),
+    restoreFlowNodes: () => flowStore.optionsStore.getState().setNodes(projectedFlowNodesRef.current),
   }), [flowStore, frameMembership])
   const cancelNodeDragRef = React.useRef(cancelNodeDrag)
   cancelNodeDragRef.current = cancelNodeDrag
@@ -497,7 +500,7 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
     draggingRef.current = true
     setNodeDragActive(true) // #5：冻结 minimap（纯渲染门，不碰写入路径）
     const flowNodes = projectedFlowNodesRef.current
-    flowStore.setState({ hasDefaultNodes: false })
+    flowStore.optionsStore.setState({ hasDefaultNodes: false })
     dragLeaseRef.current?.release()
     // 取消：先还原位置再结束内核拖动（否则回来时节点仍跟着光标）；松手丢了：当作在最后位置松手，走正常收尾。
     dragLeaseRef.current = beginCanvasDragging(hostRef.current, CANVAS_DRAGGING_OWNER.reactFlowNode, { onCancel: (lastPoint) => { cancelNodeDragRef.current(); endKernelNodeDrag(lastPoint) }, onReleaseLost: endKernelNodeDrag, ...('pointerId' in event && typeof event.pointerId === 'number' ? { pointerId: event.pointerId } : {}) })
@@ -510,7 +513,7 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
       ? new Map(originalIds.map(id => [id, crypto.randomUUID()])) : new Map()
     const state = useGenerationCanvasStore.getState()
     if (duplicateDragIdsRef.current.size) {
-      flowStore.getState().setNodes(previewCanvasDragCopies(flowNodes, duplicateDragIdsRef.current))
+      flowStore.optionsStore.getState().setNodes(previewCanvasDragCopies(flowNodes, duplicateDragIdsRef.current))
     }
     dragStartPositionsRef.current = new Map(
       originalIds.flatMap((nodeId) => {
@@ -536,7 +539,7 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
       event,
       draggedNode, draggedNodes: draggedNodes.length ? draggedNodes : [draggedNode],
       readOnly, t, draggingRef, dragStartPositionsRef, moveNode, commitPersistedChange,
-      dragLeaseRef, duplicateDragIdsRef, setNodeDragActive, frameMembership, flowStore, restoreFlowNodes: () => flowStore.getState().setNodes(projectedFlowNodesRef.current),
+      dragLeaseRef, duplicateDragIdsRef, setNodeDragActive, frameMembership, flowStore, restoreFlowNodes: () => flowStore.optionsStore.getState().setNodes(projectedFlowNodesRef.current),
     })
   }, [cancelNodeDrag, commitPersistedChange, flowStore, frameMembership, moveNode, readOnly, t])
 

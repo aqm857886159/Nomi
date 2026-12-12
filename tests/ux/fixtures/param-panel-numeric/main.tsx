@@ -8,7 +8,7 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
-import { ReactFlow, ReactFlowProvider, useStoreApi } from '@xyflow/react'
+import { ReactFlow, ReactFlowProvider, useReactFlowStoreApi } from '@xyflow/react'
 import '@mantine/core/styles.css'
 import '@xyflow/react/dist/style.css'
 import { I18nextProvider } from 'react-i18next'
@@ -114,11 +114,10 @@ const numericNodeTypes = { numeric: NumericControls }
 const numericNodes = [{ id: 'numeric-node', type: 'numeric', position: { x: 80, y: 80 },
   selected: true, data: {}, style: { width: 320 } }]
 function NumericFlowFixture(): JSX.Element {
-  const store = useStoreApi()
+  const store = useReactFlowStoreApi()
   React.useEffect(() => {
     Object.assign(window, { numericFlowSnapshot: () => {
-      const state = store.getState()
-      return { ownsNodes: state.hasDefaultNodes, position: state.nodeLookup.get('numeric-node')?.position }
+      return { ownsNodes: store.optionsStore.getState().hasDefaultNodes, position: store.nodesStore.getState().nodeLookup.get('numeric-node')?.position }
     } })
   }, [store])
   return <div style={{ width: 800, height: 600 }}>
