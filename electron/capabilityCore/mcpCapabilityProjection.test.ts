@@ -355,6 +355,14 @@ describe("canvas.read MCP wire requires a verified project session lease", () =>
     };
     const canonical = projectCanvasRead(CANVAS_SOURCE);
     expect(JSON.parse(payload.content[0]!.text)).toEqual(canonical);
+    const requirements = payload.content[1]?.text;
+    expect(requirements).toContain("create_canvas_nodes requires summary, nodes");
+    expect(requirements).not.toMatch(/nomi_timeline_edit|target=models|lease-a/);
+    const readOnly = createMcpCapabilityResolver([CANVAS_READ_MCP_ADAPTER]);
+    expect(readOnly.list()[0]!.presentResult(canonical).content).toHaveLength(1);
+    const timeline = MCP_CAPABILITY_RESOLVER.resolve("nomi_timeline_read")!.presentResult({});
+    expect(timeline.content[1]?.text).toContain("preview requires plan");
+    expect(timeline.content[1]?.text).not.toContain("nomi_canvas_edit");
     expect(payload.structuredContent).toEqual(canonical);
     expect(canvasReadResultSchema.safeParse(payload.structuredContent).success).toBe(true);
     expect(collectKeys(payload.structuredContent)).not.toEqual(

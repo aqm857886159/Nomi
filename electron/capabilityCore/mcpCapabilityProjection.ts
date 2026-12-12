@@ -310,8 +310,9 @@ const MEDIA_QUERY_MCP_ADAPTER: McpCapabilityAdapter = derivedAdapter(ASSET_READ_
 // 布局读写不再对外发布（设计正本 §7：`layout_*` 删——42 句话术里没有一句要它）；契约留给渲染层 RPC。
 
 export function createMcpCapabilityResolver(registrations: readonly McpCapabilityAdapter[]): McpCapabilityResolver {
+  const exposed = registrations.filter(isMcpExposable);
   const tools = Object.freeze(
-    registrations.filter(isMcpExposable).map((adapter): McpCapabilityTool => {
+    exposed.map((adapter): McpCapabilityTool => {
       const name = adapter.mcpName ?? adapter.contract.aliases.mcp;
       if (!name) throw new Error(`Missing MCP alias for ${adapter.contract.id}`);
       // 描述只有一个 owner（`verbDeclarations.ts`）：传输目录还是手写的那些契约（`mcpHandwrittenTransport`）
@@ -324,6 +325,12 @@ export function createMcpCapabilityResolver(registrations: readonly McpCapabilit
       const method = adapter.contract.id;
       const parseCall = adapter.parseCall;
       const outputSchema = adapter.outputSchema ?? adapter.contract.outputSchema;
+      // Hosts may flatten conditional requirements to optional parameters.
+      // Include the same contract at the read/edit boundary, separately from
+      // the canonical JSON. This conveys input shape, never permission to edit.
+      const editContracts = adapter.port.access === "read" ? exposed.flatMap(edit =>
+        edit.port.kind === adapter.port.kind && edit.port.access === "write" && edit.operationGuidance
+          ? [`${edit.mcpName ?? edit.contract.aliases.mcp} input requirements: ${edit.operationGuidance}`] : []) : [];
       return Object.freeze({
         name,
         description,
@@ -332,7 +339,11 @@ export function createMcpCapabilityResolver(registrations: readonly McpCapabilit
         method,
         build: (args) => parseCall(args).transport,
         ...(adapter.prepareArguments ? { prepareArguments: adapter.prepareArguments } : {}),
-        presentResult: (result) => buildCanonicalMcpToolResult(outputSchema, result),
+        presentResult: (result) => {
+          const payload = buildCanonicalMcpToolResult(outputSchema, result);
+          for (const text of editContracts) payload.content.push({ type: "text", text });
+          return payload;
+        },
         ...(annotations ? { annotations } : {}),
       });
     }),

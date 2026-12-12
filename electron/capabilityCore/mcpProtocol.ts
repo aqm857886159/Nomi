@@ -22,8 +22,6 @@ import { NOMI_LIVE_DRAFT_UI_URI, MCP_APP_MIME_TYPE, NOMI_LIVE_DRAFT_WIDGET_HTML,
 import { buildToolErrorOutcome, buildProgressStartMessage, sanitizeArtifactResource, type ResultLocale } from './mcpToolResults'
 import { validateToolArguments, validateToolEnvelope } from './mcpInputValidationDetails'
 export { validateToolArguments } from './mcpInputValidationDetails'
-import { buildCanonicalMcpToolResult } from './mcpCanonicalToolResult'
-import { canvasReadResultSchema } from '../shared/agentCapabilities/canvasRead'
 import { CANVAS_WRITE_CAPABILITY, isCanvasWriteElicitFirstOperation } from '../shared/agentCapabilities/canvasWrite' // 画布写只此一个 method
 import { assembleToolResultContent } from './mcpResultPayload'
 import { stripInternalEnrichFields } from './mcpResultEnrich'
@@ -41,7 +39,7 @@ import { createElicitationClient, localConfirmationRefusal } from './mcpElicitat
 import { runIntegrationCredentialElicitation } from './mcpCredentialElicitation'
 import type { GenerationGateChallengeProjection, GenerationGateVerificationResult } from './mcpGateConfirmation'
 // tools/list 与 tools/call 共用同一份过滤后目录 resolver，避免“看不见但能调”。
-import { MCP_TOOL_RESOLVER, READ_RUN_DATA_TARGETS } from './mcpToolCatalog'
+import { MCP_TOOL_RESOLVER, READ_RUN_DATA_TARGETS, presentCanvasRead } from './mcpToolCatalog'
 import { BUILTIN_MCP_CLIENTS } from '../shared/mcpClientRegistry'
 export type { GenerationGateChallengeProjection, GenerationGateConfirmation, GenerationGateVerificationResult } from './mcpGateConfirmation'
 
@@ -279,7 +277,7 @@ export function createNomiMcpServer(host: Required<McpHost>) {
     }
     // nomi_read target=canvas 借画布 capability 的 canonical 投影（validated + 结构化透传）。
     if (toolName === 'nomi_read' && args.target === 'canvas') {
-      return buildCanonicalMcpToolResult(canvasReadResultSchema, result) as Record<string, unknown>
+      return presentCanvasRead(result)
     }
     const { content, outcome } = assembleToolResultContent(toolName, args, result, locale())
     const payload: Record<string, unknown> = { content }
