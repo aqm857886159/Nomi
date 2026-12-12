@@ -87,6 +87,18 @@ test('还没有 PR：本地 --pr 取不到时读 .tmp-pr-body.md 草稿，按合
 
 // ── 2026-10-09 手动跑挂死：gh 没有超时、NOMI_PR_BODY_FILE 不被认 ──────────────────────
 
+test('本地 --body-file 只读指定草稿，漏路径或读不到必须失败，CI 仍然现取', () => {
+  const argv = ['node', 'check-pr-judgement.mjs', '--pr', '--stage=push', '--body-file', 'review draft.md']
+  const options = { argv, env: {}, readFile: file => file, fetchBody: () => 'remote' }
+  assert.deepEqual(resolvePullRequestBody(options), { available: true, body: 'review draft.md', source: '--body-file' })
+  for (const input of [{ argv: argv.slice(0, -1) }, { readFile: () => { throw new Error('ENOENT') } }]) {
+    const result = resolvePullRequestBody({ ...options, ...input })
+    assert.equal(result.required, true)
+    assert.match(result.reason, /--body-file/)
+  }
+  assert.equal(resolvePullRequestBody({ ...options, env: { GITHUB_EVENT_NAME: 'pull_request' } }).body, 'remote')
+})
+
 test('NOMI_PR_BODY_FILE：从文件读正文；NOMI_PR_BODY 优先；读不了 = required 的红，不回落到 gh', () => {
   const fromFile = resolvePullRequestBody({ env: { NOMI_PR_BODY_FILE: 'b.md' }, argv: ['node', 'x.mjs'], readFile: () => '## 设计卡\n文件', fetchBody: () => { throw new Error('不该调 gh') } })
   assert.equal(fromFile.available, true)

@@ -177,7 +177,7 @@ test('必红：.git/hooks 被换成指向外部的 junction → 一键换钩子�
     assert.ok(result.skipped.some((item) => item.reason === 'unsafe_hooks_dir'), JSON.stringify(result))
     assert.ok(lines.some((line) => line.includes('跳过') && line.includes('junction')), lines.join('\n'))
   } finally {
-    fs.rmdirSync(hooks) // 只摘链接，不跟进目标
+    fs.unlinkSync(hooks) // 只摘链接，不跟进目标
   }
 })
 
@@ -213,7 +213,7 @@ test('必红：普通安装遇到 .git/hooks 是指向外部的 junction → fai
     assert.ok(result.failed.includes('unsafe_hooks_dir'), JSON.stringify(result))
     assert.deepEqual(fs.readdirSync(outside), [])
   } finally {
-    fs.rmdirSync(hooks)
+    fs.unlinkSync(hooks)
   }
 })
 

@@ -2,7 +2,8 @@
 // 接口级「已有能力与主人速查」引擎（动手前自动发现的唯一实现）：
 // 在新建或首次编辑 src/、electron/ 文件、以及派工检查时，自动展示「这附近谁说了算、仓内已有什么库/主人」。
 //
-// 不另起真相源（R33）：清单每次现算，只读 4 份现有单一真相源——
+// 不另起真相源（R33）：清单每次现算，从现有真源读取——
+//   · docs/ARCHITECTURE-NOW.md                    —— 跨层入口（按目标路径最长匹配）；
 //   · docs/engineering/concept-owners/           —— 概念与唯一 owner + consumers/doors（经 loadConceptRegistry 读）；
 //   · scripts/boundary-owners.mjs                —— 边界主人台账（经唯一读口 readLedger 读，反查目标文件属于哪个边界）；
 //   · docs/engineering/framework-boundaries.json —— 依赖框架已经提供的能力（按 scope 前缀匹配目标路径）；
@@ -49,6 +50,8 @@ export const GENERIC_CAPABILITY_OWNERS = Object.freeze([
   { id: 'debounce', keywords: /防抖|节流|debounce|throttle/i, line: '防抖节流 → 渲染层用已装 @mantine/hooks（useDebouncedCallback / useThrottledCallback）' },
   { id: 'rename', keywords: /改名|原子写|写盘|rename|atomic/i, line: '原子写/改名 → 唯一主人 electron/jsonFile.ts（renameSyncWithRetry / writeJsonAtomic）' },
   { id: 'error-classify', keywords: /错误|报错|余额|配额|限流|429|402|quota|balance|error/i, line: '上游错误归类 → 唯一主人 electron/shared/vendorFailure.ts（categorizeVendorFailure），别写第二层正则' },
+  { id: 'ui-components', keywords: /组件|按钮|控件|设计系统|component|button|design system/i, line: 'UI 组件 → 先复用 src/design/（按钮见 actions.tsx）' },
+  { id: 'icons', keywords: /图标|icon|tabler/i, line: '图标 → @tabler/icons-react 经 src/vendor/tablerIcons，尺寸和描边用 ICON_TIERS（src/design/iconTiers.ts）' },
   { id: 'popover', keywords: /弹层|浮层|定位|tooltip|popover|floating/i, line: '弹层定位 → 用已装 @floating-ui/dom + @radix-ui/react-tooltip / @mantine/core' },
 ])
 
@@ -94,7 +97,24 @@ function boundaryMatchesFile(boundaries, target) {
   return hits
 }
 
+const architectureMap = 'docs/ARCHITECTURE-NOW.md'
+
+function loadArchitecture(root) {
+  const lines = fs.readFileSync(path.join(root, architectureMap), 'utf8').split(/\r?\n/)
+  const routes = []
+  for (const [index, line] of lines.entries()) {
+    // 只有跨层表以仓库路径开头。目录保留末尾斜杠，文件只接受精确匹配。
+    if (!/^\|\s*[\w-]+\//.test(line)) continue
+    const [paths, name, ipc, contract, test] = line.split('|').slice(1).map(cell => cell.trim())
+    if (!name || !ipc || !contract || !test) throw new Error(`${architectureMap}:${index + 1} 跨层索引缺列`)
+    const pointer = `跨层架构 → ${architectureMap}:${index + 1} · ${name} · IPC/边界 ${ipc} · 合同 ${contract} · 验证 ${test}`
+    for (const scope of paths.split(/\s+/)) routes.push({ scope, pointer })
+  }
+  return routes.sort((a, b) => b.scope.length - a.scope.length)
+}
+
 export function buildCapabilityIndex({
+  architecture = [],
   concepts = [],
   frameworks = [],
   dependencies = [],
@@ -105,6 +125,7 @@ export function buildCapabilityIndex({
   maxBytes = DEFAULT_MAX_BYTES,
 } = {}) {
   const target = norm(targetRel)
+  const route = architecture.find(({ scope }) => scope.endsWith('/') ? target.startsWith(scope) : target === scope)
   const topicText = String(topic || '').trim()
   const hood = target ? neighbourhoodOf(target) : ''
   const isProductTarget = /^(?:src|electron)\//.test(target)
@@ -163,7 +184,7 @@ export function buildCapabilityIndex({
     }
   } else if (isProductTarget && (dependencies.length > 0 || frontendDependencies.length > 0)) {
     const relevantIds = target.startsWith('src/')
-      ? ['debounce', 'cache', 'popover', 'error-classify']
+      ? ['ui-components', 'icons', 'debounce', 'cache', 'popover', 'error-classify']
       : ['cache', 'watch', 'retry', 'concurrency', 'rename', 'error-classify']
     for (const id of relevantIds) {
       const entry = GENERIC_CAPABILITY_OWNERS.find((item) => item.id === id)
@@ -185,7 +206,7 @@ export function buildCapabilityIndex({
 
   const render = () => {
     const shown = shownDirect.length + shownConcepts.length + shownFrameworks.length
-    const blocks = []
+    const blocks = route ? [route.pointer] : []
     if (shownDirect.length) blocks.push(`直接关联本文件的唯一主人 / 边界：\n${shownDirect.join('\n')}`)
     if (shownFrameworks.length) blocks.push(`依赖框架已经提供：\n${shownFrameworks.join('\n')}`)
     if (shownConcepts.length) blocks.push(`${hood ? `本仓库同目录（${hood}）已有 owner` : `匹配主题「${topicText}」的已有 owner`}：\n${shownConcepts.join('\n')}`)
@@ -207,6 +228,8 @@ export function buildCapabilityIndex({
     else shownDirect = shownDirect.slice(0, -1)
     text = render()
   }
+  // 极小预算连省略提示都放不下时，保留能完整显示的架构入口。
+  if (Buffer.byteLength(text) > maxBytes) text = route && Buffer.byteLength(route.pointer) <= maxBytes ? route.pointer : ''
   return {
     text,
     bytes: Buffer.byteLength(text, 'utf8'),
@@ -247,6 +270,7 @@ export function loadRegistries(root) {
     ]
   } catch { /* 可选台账 */ }
   return {
+    architecture: loadArchitecture(root),
     concepts: requireConcepts(root),
     frameworks: read('docs/engineering/framework-boundaries.json').frameworks,
     dependencies: deps,

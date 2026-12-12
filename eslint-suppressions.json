@@ -599,17 +599,6 @@
       "count": 2
     }
   },
-  "scripts/check-progress-update.cjs": {
-    "@typescript-eslint/no-require-imports": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "scripts/check-push-bypass.node-test.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 6

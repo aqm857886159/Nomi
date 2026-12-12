@@ -198,6 +198,8 @@ test('判据库被两边共用：推送前入口（check-pr-judgement）与合�
 
 test('钩子入口：pre-push 由分发入口 git-hook.mjs 指向 pre-push-contracts.mjs，钩子文件里不写脚本名，也没有绕过开关', () => {
   const table = JSON.parse(read('scripts/git-hooks.json'))
+  assert.deepEqual(table['commit-msg'], [['scripts/check-direction-trailer.mjs']])
+  assert.deepEqual(table['pre-commit'], [['scripts/check-no-secrets.mjs']])
   assert.deepEqual(table['pre-push'], [['scripts/pre-push-contracts.mjs']])
   assert.doesNotMatch(read('scripts/install-git-hooks.cjs'), /pre-push-contracts/, '安装器不许再写死脚本名')
   const entry = read('scripts/pre-push-contracts.mjs')
