@@ -382,10 +382,6 @@
       "reason": "创作技能库的存取（格式本身用标准 SKILL.md，发现与解析交给 pi）"
     },
     {
-      "path": "electron/experience/",
-      "reason": "创作经验的抽取与沉淀"
-    },
-    {
       "path": "electron/parity/",
       "reason": "生成入口一致性账：每个能发出供应商请求的入口都有裁决"
     },

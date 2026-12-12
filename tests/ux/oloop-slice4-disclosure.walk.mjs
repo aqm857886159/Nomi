@@ -8,29 +8,36 @@ import { fileURLToPath } from 'node:url'
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { launchNomiApp } from './_launchApp.mjs'
-import { createAgentRuntimeFixture } from './agent-runtime-fixture.mjs'
+import { chooseAssistantModel, HISTORY_BUTTON, recorded, sendCreation, THREAD_MENU, waitForV4TurnIdle } from './agent-runtime-walk-support.mjs'
+import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import { clickOrFail, DEFAULT_TIMEOUT_MS, expect, expectAbsent, expectCount, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { assertOutsideRepo } from './uiDriverOptions.mjs'
-import { createBlankProject, ensureAgentPanelOpen, openSettings } from './_shell.mjs'
+import { closeSettings, createBlankProject, ensureAgentPanelOpen } from './_shell.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
 import { marked } from 'marked'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const { digestReleaseNotesHtml } = tsxRequire('../../electron/shared/releaseNotesDigest.ts', import.meta.url)
+const { trajectoryEnvelopeSchema } = tsxRequire('../../electron/shared/contracts/trajectorySubmission.ts', import.meta.url)
 const { buildWorld } = tsxRequire('../../tests/world/index.ts', import.meta.url)
 
-const baseNotes = fs.readFileSync(path.join(repoRoot, 'docs/release-notes/v0.25.0.md'), 'utf8')
-const withTelemetryFixes = baseNotes
-  .replace(
-    '## What changed',
-    `## 靠你开着的数据反馈修好的\n\n- **连接报错定位不准**：自动归类并收起协议原文（#1839）\n- **设置弹窗切页跳高**：锁定固定高度外框（#1846）\n\n## What changed`,
-  )
-  .replace(
-    '### Connecting models and seeing costs',
-    `### Fixed thanks to your usage data\n\n- **Unclear connection errors**: Grouped into plain-language causes with collapsible raw details (#1839)\n- **Settings height jumping across tabs**: Locked dialog height and smooth scrolling (#1846)\n\n### Connecting models and seeing costs`,
-  )
-const parsedV025 = digestReleaseNotesHtml(marked.parse(withTelemetryFixes, { async: false }), '0.25.0')
+const currentVersion = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')).version
+const markdown = `# Nomi v${currentVersion} — 设置更稳定
+
+## 靠你开着的数据反馈修好的
+
+- 切换设置页时保持窗口高度
+
+## What changed
+
+More stable settings
+
+### Fixed thanks to your usage data
+
+- Keep the window height stable across settings tabs
+`
+const deterministicFixtureNote = digestReleaseNotesHtml(marked.parse(markdown, { async: false }), currentVersion)
 
 const shotsRoot = process.env.EVIDENCE_DIR
   ? assertOutsideRepo(process.env.EVIDENCE_DIR)
@@ -63,8 +70,8 @@ async function runLocale(locale) {
       version: 1,
       lastRunVersion: '0.24.1',
       dismissedBanners: [],
-      pending: null,
-      updatedCard: { fromVersion: '0.24.1', toVersion: '0.25.0', notes: [parsedV025] },
+      pending: { fromVersion: '0.24.1', toVersion: currentVersion, notes: [deterministicFixtureNote] },
+      updatedCard: null,
       pendingInstall: null,
     }),
   )
@@ -75,6 +82,7 @@ async function runLocale(locale) {
     instance = await launchNomiApp({
       name: `oloop-slice4-${locale}`,
       world,
+      mainRequire: [path.join(repoRoot, 'tests/ux/oloop-slice4-country.cjs')],
       hostConfigDir: path.join(tempRoot, 'host-config'),
       env: {
         NOMI_INTAKE_ENDPOINT: `http://127.0.0.1:${port}`,
@@ -100,6 +108,8 @@ async function runLocale(locale) {
     await expectVisible(updatedCard, `${locale} 更新完成卡应当出现`)
     const telemetryFixes = updatedCard.locator('[data-updated-telemetry-fixes]').first()
     await expectVisible(telemetryFixes, `${locale} 更新完成卡应展示靠数据反馈修好的专节`)
+    await expect(updatedCard).toHaveAttribute('data-update-updated-card', currentVersion)
+    await expect(telemetryFixes).toContainText(isEn ? 'Keep the window height stable' : '切换设置页时保持窗口高度')
     const fixesTitle = uiText(locale, 'updateReminder.updated.telemetryFixesTitle')
     const telemetryHint = uiText(locale, 'updateReminder.updated.telemetrySettingsHint')
     const cardText = await updatedCard.innerText()
@@ -113,64 +123,66 @@ async function runLocale(locale) {
     await expectAbsent(updatedCard, { provenBy: updatedProof, message: `${locale} 点关闭后更新卡应消失` })
 
     // 2. T7：告知卡出现之前，事件只入本机队列、零出站请求
-    const beforeConsent = await win.evaluate(() => window.nomiDesktop.settings.telemetry.get())
-    expect(beforeConsent.disclosedAt, `${locale} 告知卡出现前 disclosedAt 必须为 null`).toBeNull()
-    await win.evaluate(async () => {
-      await window.nomiDesktop.telemetry.track({
-        eventName: 'app.started',
-        props: { os: 'darwin', arch: 'arm64', installAge: 'd0', appPatch: 0 },
-      })
-      await window.nomiDesktop.telemetry.track({
-        eventName: 'agent.trajectory.submitted',
-        props: {
-          outcome: 'success',
-          turnCount: 1,
-          toolCalls: [{ tool: 'read_doc', args: { docId: 'd1' }, result: 'ok', durationBucket: 'lt-1s', retries: 0 }],
-          messages: [{ role: 'user', text: 'secret prompt should stay local when contentEnabled=false' }],
-        },
-      })
+    const settings = () => win.evaluate(() => window.nomiDesktop.settings.telemetry.get())
+    const summary = () => win.evaluate(() => window.nomiDesktop.settings.telemetry.summary())
+    await expect.poll(settings, { timeout: DEFAULT_TIMEOUT_MS }).toMatchObject({
+      regionMode: 'cn', migrationComplete: true, enabled: true, contentEnabled: false, disclosedAt: null, endpointConfigured: true,
     })
-    expect(received.length, `${locale} 告知卡出现前禁止发出任何出站请求`).toBe(0)
-
-    // 3. Agent 面板：空态先不弹告知卡 → 达成首次生成里程碑后出现 → 触发 markDisclosed 并外发不含对话的轨迹
     await createBlankProject(win)
     await ensureAgentPanelOpen(win)
+    await chooseAssistantModel(win, FIXTURE_TEXT_MODEL_LABEL)
     const consentCard = win.locator('[data-v4-block="consent"]').first()
     await expectCount(consentCard, 0, `${locale} 全新空白首屏不弹告知卡`)
 
-    await win.evaluate(() => {
-      localStorage.setItem('nomi:checklist:v1', JSON.stringify({ model: false, storyboard: false, generated: true, exported: false }))
-      window.dispatchEvent(new StorageEvent('storage', { key: 'nomi:checklist:v1' }))
-    })
-    await expectVisible(consentCard, `${locale} 首次生成后出现告知卡`)
-    const consentMode = await consentCard.getAttribute('data-v4-consent-mode')
+    const runTurn = async (prompt, answer) => {
+      const turn = fixture.expectText({
+        label: prompt,
+        match: (body) => flattenRequestText(body).includes(prompt),
+        reply: { type: 'text', text: answer },
+      })
+      await sendCreation(win, prompt)
+      await recorded(turn.received, prompt)
+      await waitForV4TurnIdle(win, { settledBy: win.getByText(answer, { exact: true }).first(), doneTimeout: DEFAULT_TIMEOUT_MS })
+    }
+
+    // 3. 首轮落定后轨迹已入队。告知卡只在空对话里挂载，点「新对话」才会展示。
+    await runTurn(isEn ? 'Suggest an opening shot' : '建议一个开场镜头', isEn ? 'Start with a wide shot' : '用远景开场')
+    await expect.poll(async () => (await summary()).pending.map((event) => event.eventName), {
+      timeout: DEFAULT_TIMEOUT_MS,
+    }).toContain('agent.trajectory.submitted')
+    expect((await settings()).disclosedAt).toBeNull()
+    expect(received.length, `${locale} 告知前禁止出站`).toBe(0)
+    await clickOrFail(win.locator(HISTORY_BUTTON), `${locale} 打开对话列表`)
+    await clickOrFail(win.locator(THREAD_MENU).getByRole('button', {
+      name: uiText(locale, 'agentResident.newThread'), exact: true,
+    }), `${locale} 新对话`)
+    await expectVisible(consentCard, `${locale} 首轮完成后打开新对话应出现告知卡`)
+    await expect(consentCard).toHaveAttribute('data-v4-consent-mode', 'cn')
     const consentText = await consentCard.innerText()
-    const consentCollects = consentMode === 'us'
-      ? uiText(locale, 'agentPanelV4.consent.collectsWithConversations')
-      : uiText(locale, 'agentPanelV4.consent.collects')
-    expect(consentText).toContain(consentCollects)
+    expect(consentText).toContain(uiText(locale, 'agentPanelV4.consent.collects'))
     expect(consentText).toContain(uiText(locale, 'agentPanelV4.consent.excludes'))
     if (isEn) expect(CJK.test(consentText), `英文告知卡混入中文：${consentText}`).toBe(false)
     await shot('02-consent-card')
 
-    await expect.poll(async () => (await win.evaluate(() => window.nomiDesktop.settings.telemetry.get())).disclosedAt, { timeout: DEFAULT_TIMEOUT_MS }).not.toBeNull()
-    if (consentMode === 'cn' || consentMode === 'us') {
-      await expect.poll(() => received.length, { timeout: DEFAULT_TIMEOUT_MS }).toBeGreaterThan(0)
-      if (consentMode === 'cn') {
-        const trajectoryHits = received.filter((r) => r.url === '/v1/trajectories')
-        for (const hit of trajectoryHits) {
-          const parsed = JSON.parse(hit.body)
-          expect(parsed.props?.messages, `${locale} 对话未勾时出站轨迹绝不许带 messages`).toBeUndefined()
-        }
-      }
+    await expect.poll(async () => (await settings()).disclosedAt, { timeout: DEFAULT_TIMEOUT_MS }).not.toBeNull()
+    expect(await settings()).toMatchObject({ enabled: true, contentEnabled: false })
+    const trajectories = () => received.filter((hit) => hit.url === '/v1/trajectories')
+    await expect.poll(() => trajectories().length, { timeout: DEFAULT_TIMEOUT_MS }).toBeGreaterThan(0)
+    await expect.poll(async () => (await summary()).pendingCount, { timeout: DEFAULT_TIMEOUT_MS }).toBe(0)
+    const trajectoryHits = trajectories().map((hit) => trajectoryEnvelopeSchema.parse(JSON.parse(hit.body)))
+    expect(trajectoryHits.length).toBeGreaterThan(0)
+    for (const parsed of trajectoryHits) {
+      expect(parsed.props.outcome).toBe('completed')
+      expect(parsed.props?.messages, `${locale} 未勾选对话时禁止发送 messages`).toBeUndefined()
     }
+    // 重放刚送达的合法载荷，排除因字段过期或关闭遥测而被拒的假阳性。
+    const replay = await win.evaluate((props) => window.nomiDesktop.telemetry.track({
+      eventName: 'agent.trajectory.submitted', props,
+    }), trajectoryHits[0].props)
+    expect(replay).toEqual({ queued: false })
 
     // 4. 设置 › 通用 › 隐私与诊断：双开关联动 + 4 段真实告知
-    if (consentMode === 'cn' || consentMode === 'us') {
-      await clickOrFail(consentCard.locator('[data-v4-consent-settings]').first(), `${locale} 从告知卡去设置`)
-    } else {
-      await openSettings(win, { tab: 'general', label: `${locale} 打开设置通用` })
-    }
+    await clickOrFail(consentCard.locator('[data-v4-consent-settings]').first(), `${locale} 从告知卡去设置`)
     const telemetrySection = win.locator('[data-settings-section="telemetry"]').first()
     await expectVisible(telemetrySection, `${locale} 设置隐私与诊断可见`)
     await telemetrySection.scrollIntoViewIfNeeded()
@@ -187,30 +199,39 @@ async function runLocale(locale) {
     const conversationSwitch = telemetrySection.getByRole('switch', { name: uiText(locale, 'settings.general.telemetry.conversationLabel'), exact: true })
     const clickBasicSwitch = () => clickOrFail(telemetrySection.locator('[data-telemetry-slot="basic"] .mantine-Switch-track').first(), `${locale} 点击基础使用数据开关`)
     const clickConversationSwitch = () => clickOrFail(telemetrySection.locator('[data-telemetry-slot="conversation"] .mantine-Switch-track').first(), `${locale} 点击 Agent 对话内容开关`)
-    if (!(await basicSwitch.isChecked())) await clickBasicSwitch()
     await expect(basicSwitch).toBeChecked()
     await expect(conversationSwitch).toBeEnabled()
-    if (!(await conversationSwitch.isChecked())) await clickConversationSwitch()
+    await expect(conversationSwitch).not.toBeChecked()
+    await clickConversationSwitch()
     await expect(conversationSwitch).toBeChecked()
-    await expect.poll(async () => await win.evaluate(() => window.nomiDesktop.settings.telemetry.get()), { timeout: DEFAULT_TIMEOUT_MS }).toMatchObject({
+    await expect.poll(settings, { timeout: DEFAULT_TIMEOUT_MS }).toMatchObject({
       enabled: true,
       contentEnabled: true,
     })
     await shot('03-settings-telemetry-both-on')
 
     // 关掉基础开关 → 对话开关一并关闭且置灰
+    const afterOff = received.length
     await clickBasicSwitch()
     await expect(basicSwitch).not.toBeChecked()
     await expect(conversationSwitch).not.toBeChecked()
     await expect(conversationSwitch).toBeDisabled()
-    await expect.poll(async () => await win.evaluate(() => window.nomiDesktop.settings.telemetry.get()), { timeout: DEFAULT_TIMEOUT_MS }).toMatchObject({
+    await expect.poll(settings, { timeout: DEFAULT_TIMEOUT_MS }).toMatchObject({
       enabled: false,
       contentEnabled: false,
     })
     await shot('04-settings-telemetry-off')
 
+    await closeSettings(win)
+    await runTurn(isEn ? 'Suggest a closing shot' : '建议一个收尾镜头', isEn ? 'End with a close-up' : '用特写收尾')
+    expect((await summary()).pendingCount).toBe(0)
+    await instance.close()
+    instance = null
+    expect(received.length - afterOff, `${locale} 关闭后直到退出都不再出站`).toBe(0)
+    console.log(`  · ${locale} before=0 trajectories=${trajectoryHits.length} messages=absent replay.queued=${replay.queued} afterOff=${received.length - afterOff}`)
+
     fixture.assertClean()
-    expect(fixture.requests).toHaveLength(0)
+    expect(fixture.requests).toHaveLength(2)
     expect(fixture.images).toHaveLength(0)
     console.log(`✅ ${locale}: T7 + 告知卡 + 双开关 + 更新卡靠反馈修好专节 全通 → ${shotsRoot}`)
   } catch (error) {

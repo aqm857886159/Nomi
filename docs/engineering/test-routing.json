@@ -33,6 +33,25 @@
         { "id": "ui-task-scorecard", "when": "pr", "since": "2026-10-22", "paid": false, "label": "体验成绩单（一页）：场景 id、完成 n/d（失败保留）、主指标现状→当前（单位 / 样本数 / 设备窗口语言 / 实测还是估算）、护栏、最大摩擦与决定、没验证的、证据路径；机器数与真人数分开记，真人 SEQ 与误点 / 回退 / 求助没有就写 null，不出总分。这一页取代正文里再抄一遍的测试表 / 验收页（原始证据仍在后面）", "aliases": ["成绩单", "体验成绩单", "scorecard"], "tool": "exists", "toolRef": "现在：手工填一份记录 JSON（docs/evidence/<日期>-ux-scorecard/<名>.scorecard.json，字段见 tests/ux/experience/scorecard.mjs），渲染成同名 .scorecard.md，PR 正文引用这页。接上采集器以后：machineFromRun 从 artifacts/experience/runs/<旅程>/steps.json 自动生成机器那一栏，只剩真人栏手填。场景 id 来自 tests/ux/journeys/catalog.json 的 scenarios；用法见 tests/ux/experience/README.md" }
       ]
     },
+    "disclosure": {
+      "label": "隐私告知与更新提醒",
+      "fourClass": false,
+      "evidence": [
+        {
+          "id": "disclosure-walks",
+          "when": "pr",
+          "paid": false,
+          "label": "隐私告知与更新提醒桌面走查",
+          "aliases": ["disclosure-walks", "告知与更新走查"],
+          "tool": "exists",
+          "toolRef": "Linux Electron 走查，使用本机接收端和隔离更新记录",
+          "walks": [
+            { "path": "tests/ux/oloop-slice4-disclosure.walk.mjs", "blocking": true, "reason": "核对更新卡双语反馈专节、告知前后轨迹和关闭后的隐私边界" },
+            { "path": "tests/ux/update-reminder-host.walk.mjs", "blocking": true, "reason": "核对更新卡、平台热修横幅和关闭后重启的记忆" }
+          ]
+        }
+      ]
+    },
     "spend": {
       "label": "花钱",
       "fourClass": true,
@@ -125,6 +144,11 @@
     ]
   },
   "pathRules": [
+    { "category": "disclosure", "pattern": "^electron/(?:telemetry/|settings/telemetryIpc\\.ts$|shared/contracts/(?:telemetry|perfTelemetry|trajectorySubmission)\\.ts$)" },
+    { "category": "disclosure", "pattern": "^electron/(?:agentLane/(?:laneDesktopRuntime\\.ts|laneTrace(?:Recorder)?\\.mts)|shared/agentLane/laneTrajectory\\.ts)$" },
+    { "category": "disclosure", "pattern": "^tests/ux/oloop-slice4-country\\.cjs$" },
+    { "category": "disclosure", "pattern": "^src/workbench/(?:settings/TelemetrySection\\.tsx|ai/v4/AgentPanelV4Consent\\.tsx|onboarding/onboarding(?:Progress|State)\\.ts)$" },
+    { "category": "disclosure", "pattern": "^(?:electron/(?:update/|shared/(?:updateReminder|releaseNotesDigest)\\.ts$)|src/(?:ui/app-shell/(?:update|useUpdate|HotfixBanner)|i18n/locales/updateReminder\\.ts$))" },
     { "category": "perf", "pattern": "^(?:electron/(?:jsonFile\\.ts$|workspace/|assets/|events/|logging/|productionRun/)|src/workbench/project/)" },
     { "category": "spend", "legacy": "花钱", "pattern": "(?:^|/)(?:[^/]*spend[^/]*|[^/]*pricing[^/]*|[^/]*variant[^/]*|[^/]*credits[^/]*|[^/]*charge[^/]*|generationScheduler[^/]*)$", "scope": "^(?:src|electron)/" },
     { "category": ["long-run", "perf"], "legacy": "长跑", "pattern": "(?:^|/)[^/]*(?:task|queue|production|retriev|export|import)[^/]*$", "scope": "^(?:src|electron)/" },
