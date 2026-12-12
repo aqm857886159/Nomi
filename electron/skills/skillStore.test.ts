@@ -272,6 +272,7 @@ describe("isCreatorVisibleSkill", () => {
       await expect(
         prepareLaneSkillContext(
           {
+            approvalPolicy: { mode: "request" },
             skillKey: retiredKey,
             retryFromEntryId: "entry-legacy-1",
             skillSnapshot: { name: retiredKey, contentHash: "f".repeat(64) },
@@ -287,6 +288,7 @@ describe("isCreatorVisibleSkill", () => {
     expect(creatorRecord?.directoryName).toBe("brand-promo");
     const prepared = await prepareLaneSkillContext(
       {
+        approvalPolicy: { mode: "request" },
         skillKey: "brand-promo",
         retryFromEntryId: "entry-valid-1",
         skillSnapshot: { name: creatorRecord!.name, contentHash: creatorRecord!.contentHash },
