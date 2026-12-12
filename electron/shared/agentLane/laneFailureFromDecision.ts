@@ -19,6 +19,12 @@ import type { LaneToolFailureShape } from "./laneToolContract";
 import type { ToolInputIssue } from "./toolInputIssues";
 import { DRAFT_REFUSAL_NEXT_ACTION_EN, GENERATION_INPUT_INVALID_CODE, admissionNextActionEn, isAdmissionRejectionCode } from "../agentCapabilities/admissionRejectionHints";
 import { GENERATION_PROBLEM_NEXT_ACTION_EN, type GenerationProblem } from "../generationProblem";
+import {
+  hasCapabilityErrorProjection,
+  projectForModel,
+  sanitizeCapabilityErrorText,
+  type CapabilityDiagnosticEntry,
+} from "../agentCapabilities/capabilityErrorProjection";
 
 /**
  * 工具名 → 它自己声明的 `effect / nextAction`。**从动词声明现取**，不在这里复述一份工具名单——
@@ -70,6 +76,8 @@ export function laneFailureFromDecision(input: {
   issues?: readonly ToolInputIssue[] | undefined;
   /** 起草期被拒的闭合原因（传输层随失败带来，`RuntimeToolDecision.problem`）。 */
   problem?: GenerationProblem | undefined;
+  /** 领域层结构化诊断（例如时间轴 move_overlap / stale_revision / clip_not_found）。 */
+  diagnostics?: readonly CapabilityDiagnosticEntry[] | undefined;
 }): LaneToolFailureShape {
   // 「提交结果可能未知」只有在真的可能有一笔到过供应商时才说（铁律 4）。账本说一笔都没有：兜底码按事实读成「没开始」，
   // 回给模型和面板的都是「没发出去、没花钱」。缺席（读不到账本）照旧按可能到过说。
@@ -101,20 +109,44 @@ export function laneFailureFromDecision(input: {
   const draftNextAction = problemNextAction ?? (isAdmissionRejectionCode(input.admission)
     ? admissionNextActionEn(input.admission)
     : code === GENERATION_INPUT_INVALID_CODE ? DRAFT_REFUSAL_NEXT_ACTION_EN : undefined);
-  const detail = isBareCodeMessage(input.message, input.code) ? "" : ` ${(input.message ?? "").trim()}`;
+  const projection = projectForModel({
+    code,
+    toolName: input.toolName,
+    message: input.message,
+    issues: input.issues,
+    problem,
+    diagnostics: input.diagnostics,
+    submissionStarted: input.submissionStarted,
+  });
+  const diagnosticIssues: readonly ToolInputIssue[] | undefined = input.diagnostics && input.diagnostics.length > 0
+    ? input.diagnostics.slice(0, 8).map((diag) => ({
+      path: sanitizeCapabilityErrorText(diag.path, 120) || "(root)",
+      kind: "invalid" as const,
+      note: `${sanitizeCapabilityErrorText(diag.code, 64)}: ${sanitizeCapabilityErrorText(diag.message, 200)}`,
+    }))
+    : undefined;
+  const detail = isBareCodeMessage(input.message, input.code) ? "" : ` ${sanitizeCapabilityErrorText(input.message)}`;
   const message = input.advice?.message
-    ?? `${input.toolName} could not complete the requested action (${code}).${detail}`;
+    ?? (hasCapabilityErrorProjection(code) || Boolean(input.diagnostics?.length)
+      ? projection.message
+      : `${input.toolName} could not complete the requested action (${code}).${detail}`);
   // 字段事实进同一份清单：模型在那句话下面读到同一个格式器写的字段行，面板按字段说，熔断按字段认墙。
   // 第一条「不在表里」的合法值挂到顶层 `allowed`（同一个数组，渲染时不印第二遍），撞满转提问时就是现成的选项。
-  const issues = input.issues && input.issues.length > 0 ? input.issues : undefined;
+  const issues = input.issues && input.issues.length > 0 ? input.issues : diagnosticIssues;
   const allowed = issues?.find((issue) => issue.kind === "not_allowed" && issue.allowed && issue.allowed.length > 0)?.allowed;
   return {
     code,
     message,
-    nextAction: input.advice?.nextAction ?? draftNextAction ?? input.nextAction,
+    nextAction: input.advice?.nextAction
+      ?? draftNextAction
+      ?? (input.code && code !== 'capability_execution_failed' && hasCapabilityErrorProjection(code)
+        ? projection.nextAction
+        : (input.nextAction.trim() || projection.nextAction)),
     ...(input.reason ? { reason: input.reason as LaneToolFailureShape["reason"] } : {}),
     ...(issues ? { issues } : {}),
     ...(allowed ? { allowed } : {}),
     ...(problem ? { problem } : {}),
+    ...(projection.recoveryAction ? { recoveryAction: projection.recoveryAction } : {}),
+    ...(projection.targetSurface ? { targetSurface: projection.targetSurface } : {}),
   };
 }

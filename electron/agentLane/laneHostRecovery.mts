@@ -139,7 +139,7 @@ export function settleLaneToolResult(input: {
   const appliedDirectly = directlyApplied.delete(toolCall.id);
   const body = result.content.map((part) => (part.type === 'text' ? (part.text ?? '') : '')).join('');
   const failure = isError ? takeLaneToolFailure(toolCall.id) : undefined;
-  const { consecutive, stop } = toolInput.settle(toolCall.name, isError, failure);
+  const { consecutive, stop } = toolInput.settle(toolCall.name, isError, failure, args);
   if (isError) {
     logWarn('agent', 'lane-tool-failed', {
       tool: toolCall.name,

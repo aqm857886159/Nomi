@@ -241,25 +241,6 @@
         }
       ]
     },
-    "src/workbench/ai/resident/residentToolDisplay.ts": {
-      "kind": "frozen",
-      "max": 828,
-      "reason": "新口径落地时已超线，冻结，按职责逐步拆",
-      "topDeclarations": [
-        {
-          "name": "readableToolDetailRows",
-          "lines": 134
-        },
-        {
-          "name": "readableToolSummary",
-          "lines": 132
-        },
-        {
-          "name": "proposalForTool",
-          "lines": 102
-        }
-      ]
-    },
     "src/workbench/assets/AssetLibraryPanel.tsx": {
       "kind": "frozen",
       "max": 837,

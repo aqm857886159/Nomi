@@ -27,7 +27,18 @@ import {
 } from '../shared/agentLane/laneToolContract.js';
 import type { LaneToolPublicFailure } from '../shared/agentLane/laneToolFailureEnvelope.js';
 import type { LaneToolOwnFailureCode } from '../shared/observability/errorTaxonomy.js';
-import { LANE_REPEATED_FAILURE_BLOCK, type LaneFailureIdentity, type LaneRepeatedFailureTracker } from './laneRepeatedFailure.mjs';
+import {
+  inferTargetSurfaceForTool,
+  normalizeCapabilityTargetSurface,
+  projectForModel,
+  sanitizeCapabilityErrorText,
+} from '../shared/agentCapabilities/capabilityErrorProjection.js';
+import {
+  LANE_IDENTICAL_FAILURE_BLOCK,
+  LANE_REPEATED_FAILURE_BLOCK,
+  type LaneFailureIdentity,
+  type LaneRepeatedFailureTracker,
+} from './laneRepeatedFailure.mjs';
 import { MalformedJsonArgumentError } from '../shared/agentCapabilities/modelArgumentTolerance.js';
 import type { LaneToolFailureEvent } from './laneRuntimePort.js';
 
@@ -38,7 +49,7 @@ export const LANE_TOOL_RETRY_STOPPED_CODE = 'tool_retry_stopped' satisfies LaneT
 const rejectedHead = (toolName: string): string => `Validation failed for tool "${toolName}"`;
 const stoppedHead = (toolName: string): string => `${toolName} was not run (${LANE_TOOL_RETRY_STOPPED_CODE}). `;
 
-const TURN_OVER_REASON = 'This turn\'s retries are used up: a tool that had failed 3 times in a row was called again after being told to stop, '
+const TURN_OVER_REASON = 'This turn\'s retries are used up: a tool that was told to stop after failing repeatedly was called again, '
   + 'so this turn ended here and this call did not run. Tools become available again with the user\'s next message; '
   + 'then tell the user plainly what kept failing and what you need from them.';
 
@@ -55,7 +66,7 @@ type ContractSpec = Readonly<{
 export type LaneToolInputBoundary = Readonly<{
   wrap<T extends BoundaryTool>(tools: readonly T[]): T[];
   prepare(toolName: string, args: unknown, run: () => unknown, toolCallId?: string): Promise<string | undefined>;
-  settle(toolName: string, isError: boolean, failure: LaneFailureIdentity | undefined): { consecutive: number; stop?: string };
+  settle(toolName: string, isError: boolean, failure: LaneFailureIdentity | undefined, args?: unknown): { consecutive: number; stop?: string };
   failureOf(input: Readonly<{ toolName: string; toolCallId?: string; args: unknown; text: string }>): LaneToolPublicFailure | undefined;
 }>;
 
@@ -98,8 +109,9 @@ export function createLaneToolInputBoundary(options: Readonly<{
     }
   }
 
-  function settle(toolName: string, isError: boolean, failure: LaneFailureIdentity | undefined): { consecutive: number; stop?: string } {
-    const consecutive = options.failures.note(toolName, isError, failure);
+  function settle(toolName: string, isError: boolean, failure: LaneFailureIdentity | undefined, args?: unknown): { consecutive: number; stop?: string } {
+    const wasBlocked = options.failures.block(toolName) !== null;
+    const consecutive = options.failures.note(toolName, isError, failure, args);
     if (!isError) return { consecutive };
     const wall = options.failures.block(toolName);
     options.onFailure?.({
@@ -110,18 +122,19 @@ export function createLaneToolInputBoundary(options: Readonly<{
       breakerTripped: wall !== null,
       ...(failure?.problem?.code ? { reason: failure.problem.code } : {}),
     });
-    return wall && consecutive === LANE_REPEATED_FAILURE_BLOCK ? { consecutive, stop: wall.reason } : { consecutive };
+    return !wasBlocked && wall ? { consecutive, stop: wall.reason } : { consecutive };
   }
 
-  function reject(toolName: string, failure: LaneToolFailureShape): string {
-    const { stop } = settle(toolName, true, failure);
+  function reject(toolName: string, failure: LaneToolFailureShape, args?: unknown): string {
+    const { stop } = settle(toolName, true, failure, args);
     const text = renderLaneToolFailure(failure);
     return stop ? `${text}\n${stop}` : text;
   }
 
   function turnOver(toolName: string): never {
     options.turn.end();
-    options.onFailure?.({ toolName, code: LANE_TOOL_RETRY_STOPPED_CODE, attempt: LANE_REPEATED_FAILURE_BLOCK, breakerTripped: true });
+    const attempt = options.failures.exhausted()?.attempts ?? LANE_IDENTICAL_FAILURE_BLOCK;
+    options.onFailure?.({ toolName, code: LANE_TOOL_RETRY_STOPPED_CODE, attempt, breakerTripped: true });
     throw new Error(`${stoppedHead(toolName)}${TURN_OVER_REASON}`);
   }
 
@@ -142,17 +155,47 @@ export function createLaneToolInputBoundary(options: Readonly<{
     }
   }
 
+  function inputInvalidFailure(toolName: string, detail?: string, issues?: readonly ToolInputIssue[]): LaneToolFailureShape {
+    const projected = projectForModel({ code: 'capability_input_invalid', toolName });
+    const cleanDetail = sanitizeCapabilityErrorText(detail, 320);
+    const issueList = issues && issues.length > 0 ? issues : undefined;
+    const base = issueList ? toolArgumentsRejected(toolName, issueList, exampleOf(toolName)) : undefined;
+    const message = cleanDetail
+      ? `Validation failed for tool "${toolName}" (capability_input_invalid): ${cleanDetail}`
+      : `Validation failed for tool "${toolName}" (capability_input_invalid): nothing ran.`;
+    return {
+      code: 'capability_input_invalid',
+      message,
+      nextAction: projected?.nextAction ?? base?.nextAction ?? 'Fix the highlighted fields and retry.',
+      ...(base?.allowed ? { allowed: base.allowed } : {}),
+      ...(issueList ? { issues: issueList } : {}),
+      ...(exampleOf(toolName) !== undefined ? { example: exampleOf(toolName) } : {}),
+      recoveryAction: 'retry-turn',
+    };
+  }
+
   function rejectPreparation(toolName: string, args: unknown, error: unknown, toolCallId?: string): string | undefined {
     if (error instanceof LaneDomainFailure) {
       if (toolCallId) settledFailures.set(toolCallId, laneToolPublicFailure(error.failure));
-      return reject(toolName, error.failure);
+      return reject(toolName, error.failure, args);
+    }
+    if (error && typeof error === 'object' && (error as { code?: unknown }).code === 'capability_input_invalid') {
+      const rawIssues = (error as { issues?: unknown }).issues;
+      const issues = Array.isArray(rawIssues)
+        ? rawIssues.filter((entry): entry is ToolInputIssue =>
+          Boolean(entry && typeof entry === 'object' && typeof (entry as { path?: unknown }).path === 'string' && typeof (entry as { kind?: unknown }).kind === 'string'))
+        : undefined;
+      const detail = typeof (error as { detail?: unknown }).detail === 'string' ? (error as { detail: string }).detail : undefined;
+      const failure = inputInvalidFailure(toolName, detail, issues);
+      if (toolCallId) settledFailures.set(toolCallId, laneToolPublicFailure(failure));
+      return reject(toolName, failure, args);
     }
     const zodIssues = zodIssuesOfError(error);
     if (!zodIssues) return undefined;
     const failure = toolArgumentsRejected(toolName,
       issuesFromZod(zodIssues, args, originals.get(toolName)?.parameters), exampleOf(toolName));
     if (toolCallId) settledFailures.set(toolCallId, laneToolPublicFailure(failure));
-    return reject(toolName, failure);
+    return reject(toolName, failure, args);
   }
 
   function contractFailure(toolName: string, args: unknown): LaneToolFailureShape | undefined {
@@ -165,7 +208,16 @@ export function createLaneToolInputBoundary(options: Readonly<{
   }
 
   function derivedFailure({ toolName, args, text }: Readonly<{ toolName: string; args: unknown; text: string }>): LaneToolPublicFailure | undefined {
-    if (text.startsWith(stoppedHead(toolName))) return { code: LANE_TOOL_RETRY_STOPPED_CODE };
+    if (text.startsWith(stoppedHead(toolName))) return { code: LANE_TOOL_RETRY_STOPPED_CODE, recoveryAction: 'feedback' };
+    if (text.startsWith('surface_authority_denied:')) {
+      const match = /requires the ([a-z_-]+) surface/i.exec(text);
+      const targetSurface = normalizeCapabilityTargetSurface(match?.[1]) ?? inferTargetSurfaceForTool(toolName);
+      return {
+        code: 'surface_authority_denied',
+        recoveryAction: 'feedback',
+        ...(targetSurface ? { targetSurface } : {}),
+      };
+    }
     const tool = args === undefined ? undefined : originals.get(toolName);
     let own: ReturnType<typeof prepared> | undefined;
     try { own = tool ? prepared(tool, args) : undefined; } catch { own = undefined; }
@@ -190,10 +242,10 @@ export function createLaneToolInputBoundary(options: Readonly<{
         const prepareArguments = (args: unknown): never => {
           if (options.turn.isOver() || options.failures.block(tool.name)) turnOver(tool.name);
           const own = prepared(tool, args);
-          if (!own.ok) throw new Error(reject(tool.name, own.failure));
+          if (!own.ok) throw new Error(reject(tool.name, own.failure, args));
           const verdict = piVerdict(tool, own.args);
           if (!verdict.ok) {
-            throw new Error(reject(tool.name, toolArgumentsRejected(tool.name, verdict.issues, exampleOf(tool.name))));
+            throw new Error(reject(tool.name, toolArgumentsRejected(tool.name, verdict.issues, exampleOf(tool.name)), args));
           }
           return own.args as never;
         };

@@ -87,6 +87,8 @@ export function describeSurfaceFailure(message: string, transient?: boolean) {
     reason,
     hint: hint || i18n.t('agentPanelV4.errorCheckStatus'),
     primary: problem.primary,
+    /** 这一类失败的主动作是不是「去模型设置核对 / 换接入」——错误条据此把主按钮接到设置页，不在出口再认一遍 primary。 */
+    opensModelSettings: (['switch-model', 'switch-same-capability', 'open-model-access', 'fix-model-kind'] as const).some(action => action === problem.primary),
     raw: problem.raw || message,
   }
 }

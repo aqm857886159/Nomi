@@ -14,6 +14,7 @@ import type { ProjectAgentApprovalPolicy } from '../../../../electron/shared/age
 import type { LaneTaskCandidate, LaneTaskStatus } from '../../../../electron/shared/agentLane/laneContracts'
 import type { PlanRow } from '../../shared/PlanRows'
 import type { LaneAssistantFault } from '../../../../electron/shared/agentLane/laneAssistantFault'
+import type { LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 import type { V4AskQuestion } from './agentPanelV4AskModel'
 import type { V4QuestionOption } from './agentPanelV4Question'
 
@@ -116,6 +117,8 @@ export type ToolReceipt = Readonly<{
   trailing?: string
   /** 展开体：给人看的回包正文（没有原始入参 / JSON，见 laneViewModel）。只有「还有内容可看」才带 ›。 */
   output?: string
+  /** 结构化工具失败信封（含 code / issues / problem / recoveryAction），透传给折叠误差条。 */
+  failure?: LaneToolPublicFailure
   expanded?: boolean
   /** 可撤销的改动在行尾多一个「撤销」。 */
   undoable?: boolean
@@ -311,6 +314,8 @@ export type V4FlowItem = { readonly identity?: string } & (
       transient?: true
       /** 看门狗 / pi 自己判的那几类（不是服务商原话）；在就不记「认不出」日志。 */
       fault?: LaneAssistantFault
+      /** 工具失败的结构化信封（有它则 V4ErrorBar 不走服务商 describeSurfaceFailure 猜测）。 */
+      failure?: LaneToolPublicFailure
     }
 )
 

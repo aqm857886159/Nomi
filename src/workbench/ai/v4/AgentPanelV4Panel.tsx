@@ -26,7 +26,7 @@ import { AgentPanelV4Composer, type AgentPanelV4ComposerProps } from './AgentPan
 import { V4ContextRing } from './AgentPanelV4Context'
 import { V4Intervention, V4Queue, V4TaskCard } from './AgentPanelV4Cards'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
-import { V4ErrorBar, V4Process, V4ReceiptNotice, V4ToolGroup, V4ToolReceipt } from './AgentPanelV4Receipt'
+import { V4ErrorBar, V4Process, V4ReceiptNotice, V4ToolFailureRow, V4ToolGroup, V4ToolReceipt } from './AgentPanelV4Receipt'
 import { flowItemNotices } from './useDirectorPatchNotices'
 import { GenerationReceiptPointers, SpendOfferRowsWithoutRecord } from '../pointer/GenerationReceiptPointers'
 import { createSpendOfferRowsStore, SpendOfferRowsContext } from './spendCardOfferRows'
@@ -37,6 +37,8 @@ import { AGENT_HEADER_COMPACT_WIDTH, AgentPanelHeaderSlotContext, type AgentPane
 import { WorkbenchIconButton, WorkbenchMenu, type WorkbenchMenuNode } from '../../../design'
 import { IconArrowDown, IconDots } from '@tabler/icons-react'
 import type { V4QuestionReply } from './agentPanelV4Question'
+import type { LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
+import type { NomiProblemIdentity } from '../../../../electron/shared/observability/errorTaxonomy'
 import { useV4Labels } from './agentPanelV4Labels'
 import type { ResidentSurface } from '../resident/residentShellDisplay'
 import {
@@ -60,9 +62,9 @@ export type V4FlowHandlers = Readonly<{
   onUndoTool?: (toolCallId: string) => void
   onAdoptCandidate?: (index: number, tag: string, candidateIndex: number) => void
   onUndoTask?: (index: number) => void
-  onErrorAction?: (index: number) => void
+  onErrorAction?: (index: number, failure?: LaneToolPublicFailure) => void
   /** 失败行上的「反馈」。宿主接了才画那颗钮（#789 的规矩：画出来的必须接得上）。 */
-  onFeedback?: (index: number, reason: string, problem: import('../../../../electron/shared/observability/errorTaxonomy').NomiProblemIdentity, turnId?: string) => void
+  onFeedback?: (index: number, reason: string, problem: NomiProblemIdentity, turnId?: string) => void
 }>
 
 export type V4InterventionHandlers = Readonly<{
@@ -157,11 +159,13 @@ function V4FlowRowImpl({
   item,
   index,
   darkMode,
+  inProcess,
   handlers,
 }: {
   item: V4FlowItem
   index?: number
   darkMode: boolean
+  inProcess?: boolean
   handlers?: V4FlowHandlers
 }): JSX.Element {
   const labels = useV4Labels()
@@ -199,7 +203,7 @@ function V4FlowRowImpl({
     return <V4ToolGroup group={item} statusLabel={labels.toolStatus[item.status]} undoLabel={labels.task.undo} onUndo={handlers?.onUndoTool} />
   }
   if (item.kind === 'process') return <V4Process {...item}>{item.details?.map((detail, position) => (
-    <V4FlowRow key={position} item={detail.item} index={detail.index} darkMode={darkMode} handlers={handlers} />
+    <V4FlowRow key={position} item={detail.item} index={detail.index} darkMode={darkMode} inProcess handlers={handlers} />
   ))}</V4Process>
   if (item.kind === 'task') {
     const missingReason = item.task.status === 'failed' && !item.task.error && Boolean(item.productionRunId)
@@ -222,14 +226,28 @@ function V4FlowRowImpl({
   if (item.recovered) {
     return <div className="px-2.5 text-caption text-nomi-ink-40" data-v4-block="error-recovered">{item.reason}</div>
   }
+  if (inProcess) {
+    return (
+      <V4ToolFailureRow
+        reason={item.reason}
+        raw={item.raw}
+        localizedReason={item.fault || item.failure ? item.reason : undefined}
+        failure={item.failure}
+        action={item.action}
+        onAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at, item.failure) : undefined}
+        onFeedback={handlers?.onFeedback ? (problem, summary) => handlers.onFeedback?.(at, summary, problem, item.turnId) : undefined}
+      />
+    )
+  }
   return (
     <V4ErrorBar
       reason={item.reason}
       raw={item.raw}
       transient={item.transient}
-      localizedReason={item.fault ? item.reason : undefined}
+      localizedReason={item.fault || item.failure ? item.reason : undefined}
+      failure={item.failure}
       action={item.action}
-      onAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at) : undefined}
+      onAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at, item.failure) : undefined}
       onFeedback={handlers?.onFeedback ? (problem, summary) => handlers.onFeedback?.(at, summary, problem, item.turnId) : undefined}
     />
   )
