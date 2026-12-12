@@ -592,12 +592,11 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </code></pre>
 <hr>
 <h2 id="提示词模式">提示词模式</h2>
-<p>用户要求生成图片/视频提示词时，为每个场景输出英文提示词：</p>
-<p>格式：<code>[subject], [style], [lighting], [composition], [quality tags]</code></p>
-<p>示例：</p>
-<pre><code>Act 1: young woman standing at crossroads, cinematic realism, golden hour backlight, wide shot low angle, 8k detailed, photorealistic
-Act 2: tense confrontation in rain, noir style, dramatic side lighting, medium close-up, high contrast, film grain
-Act 3: peaceful resolution at dawn, soft watercolor style, diffused morning light, symmetrical composition, serene atmosphere
+<p>用户要求生成图片/视频提示词时，使用用户的语言（默认跟随当前界面语言，用户明确指定其他语言时按用户要求）为每个场景输出可直接阅读和修改的提示词：</p>
+<p>结构要素：<code>[主体与动作] + [环境与光线] + [景别与构图] + [画面风格与质感]</code>（按用户语言书写）</p>
+<p>示例（中文界面 / 英文界面各一例，实际输出只用用户当前语言）：</p>
+<pre><code>中文示例（第一幕）：年轻女性站在黄昏十字路口，电影写实质感，逆光暖金夕阳，低机位远景构图，胶片细腻颗粒
+English example (Act 1): young woman standing at a crossroads at dusk, cinematic realism, golden-hour backlight, wide low-angle composition, fine film grain
 </code></pre>
 <p>适用于 Stable Diffusion、Midjourney、Veo 等工具。</p>
 <hr>

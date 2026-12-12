@@ -16,7 +16,7 @@ describe('buildStaticAgentSystemPrompt prompt language rule', () => {
       const zhPrompt = buildStaticAgentSystemPrompt('agent', 'generation')
       expect(zhPrompt).toContain(buildGenerationPromptLanguageRule('zh-CN'))
       expect(zhPrompt).toContain('简体中文界面')
-      expect(zhPrompt).not.toContain('生成提示词一律用简体中文书写')
+      expect(zhPrompt).not.toMatch(/一律用?简体中文|与回复语言无关/)
     } finally {
       setAppLocale('zh-CN')
     }

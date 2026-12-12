@@ -10,7 +10,7 @@
 
 | 提交 / bug | 直接原因 | 类 |
 |---|---|---|
-| `d2bb622c1`（2026-09-10） | 为避免中文用户读英文 prompt 查词典，在 `agentContext.ts:92` 英文分支与 `canvasSystemPrompt.ts:17` 硬写「生成提示词一律简体中文」 | 把「跟随用户语言」写死成单一语种字面量 + 两处重复手写 |
+| `d2bb622c1`（2026-09-10，源自 `docs/plan/2026-09-10-ux-feedback-triage.md` §6.3 第 160–163 行） | 当年因担心系统语言误判为 `en` 让中文用户拿到英文提示词，在 `agentContext.ts:92` 英文分支与 `canvasSystemPrompt.ts:17` 硬写「生成提示词一律简体中文」；现主进程语言即用户在界面选择的语言（`src/i18n/index.ts:54-65,80-92` 经 `nomi:i18n:set-locale` 同步，`electron/i18n.ts:26-33` `setDesktopLocale` + `writePersistedLocale` 持久化，`localeNormalize.equivalence.test.ts` 锁死同判据），误判前提已不存在 | 把「跟随用户语言」写死成单一语种字面量 + 两处重复手写 |
 | `skills/workbench-creation/SKILL.md:92` | 创作技能正文保留早期「为每个场景输出英文提示词」，与主进程语言铁律正面冲突 | 技能正文重述并覆盖宿主语言真源 |
 | `2c0ec32ea` / `14e4aa21f`（同目录近 14 天热点） | Agent 面能力/规则与主真源分叉，后在 `electron/shared/agentCapabilities/` 收成单源投影 | 主进程 / 渲染层 / Agent 多处各养一份规则 |
 

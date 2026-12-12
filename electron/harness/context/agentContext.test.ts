@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { buildGenerationPromptLanguageRule } from "../../shared/agentCapabilities/promptLanguageRule";
 import { findSkillRecord, readSkillRecords, type SkillRecord } from "../../skills/skillStore";
 import { SKILL_PACKAGE_VERSION } from "../../skills/skillPackage";
 import * as context from "./agentContext";
@@ -122,15 +123,17 @@ describe("Nomi agent context ownership", () => {
     try {
       setDesktopLocale("en");
       const en = context.buildLanguageRule();
-      expect(en).not.toMatch(/Simplified\s+Chinese/i);
-      expect(en).toMatch(/generation prompt.*user's language/i);
-      expect(en).toMatch(/unless the user explicitly/i);
+      const enRule = buildGenerationPromptLanguageRule("en");
+      expect(en.split("\n")).toContain(enRule);
+      expect(en.split("\n").filter((line) => /generation prompt/i.test(line))).toEqual([enRule]);
+      expect(en).not.toMatch(/Simplified\s+Chinese|一律用?简体中文|与回复语言无关/i);
 
       setDesktopLocale("zh-CN");
       const zh = context.buildLanguageRule();
-      expect(zh).toContain("送进生成模型的提示词");
-      expect(zh).toContain("简体中文界面");
-      expect(zh).toMatch(/用户明确要求其他语言|用户明说/);
+      const zhRule = buildGenerationPromptLanguageRule("zh-CN");
+      expect(zh.split("\n")).toContain(zhRule);
+      expect(zh.split("\n").filter((line) => line.includes("生成模型") || line.includes("生成 prompt"))).toEqual([zhRule]);
+      expect(zh).not.toMatch(/一律用?简体中文|与回复语言无关/);
     } finally {
       setDesktopLocale("zh-CN");
     }
@@ -139,7 +142,11 @@ describe("Nomi agent context ownership", () => {
   it("workbench-creation skill aligns with user-language generation prompts instead of mandating English prompts", () => {
     const skill = readFileSync(new URL("../../../skills/workbench-creation/SKILL.md", import.meta.url), "utf8");
     expect(skill).not.toContain("输出英文提示词");
+    expect(skill).not.toContain("[quality tags]");
+    expect(skill).not.toContain("8k detailed, photorealistic");
     expect(skill).toMatch(/用户的语言|界面语言/);
+    expect(skill).toContain("中文示例");
+    expect(skill).toContain("English example");
   });
 
   // 一条规则只有一个家(P1):身份层不得再自带一份语言规则,否则两份会互相打架且改一处漏一处。
