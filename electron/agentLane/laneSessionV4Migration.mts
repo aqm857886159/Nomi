@@ -16,7 +16,13 @@ import { randomUUID } from 'node:crypto';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { renameWithRetry } from '../jsonFile.js';
 import { hardenLaneSessionFile, LANE_FILE_MODE } from './laneFileSystem.mjs';
+import { readSkillRecords } from './laneSkillCatalog.mjs';
 import { LANE_TRACE_REDACTIONS_NOTE } from './laneTraceRedaction.mjs';
+import {
+  mayContainRetiredCuratedSkillKey,
+  rewriteRetiredSkillKeysInSessionContent,
+} from '../skills/retiredCuratedSkillMigration.js';
+import type { SkillRecord } from '../skills/skillStore.js';
 
 export const DETACHED_TRACE_CUSTOM_TYPES: ReadonlySet<string> = new Set([
   'nomi.ui.trace',
@@ -557,6 +563,25 @@ export async function upgradeV4SessionFileIfNeeded(filePath: string, laneName?: 
   const tempPath = `${filePath}.${randomUUID()}.v3.tmp`;
   try {
     await writeFile(tempPath, converted.v3Content, { mode: LANE_FILE_MODE, flag: 'wx' });
+    await renameWithRetry(tempPath, filePath);
+    await hardenLaneSessionFile(filePath);
+  } finally {
+    await rm(tempPath, { force: true }).catch(() => undefined);
+  }
+  return true;
+}
+
+export async function upgradeRetiredSkillKeysInSessionFileIfNeeded(
+  filePath: string,
+  loadRecords: () => Promise<readonly SkillRecord[]> = readSkillRecords,
+): Promise<boolean> {
+  const content = await readFile(filePath, 'utf8');
+  if (!mayContainRetiredCuratedSkillKey(content)) return false;
+  const rewritten = rewriteRetiredSkillKeysInSessionContent(content, await loadRecords());
+  if (!rewritten.migrated) return false;
+  const tempPath = `${filePath}.${randomUUID()}.skills.tmp`;
+  try {
+    await writeFile(tempPath, rewritten.content, { mode: LANE_FILE_MODE, flag: 'wx' });
     await renameWithRetry(tempPath, filePath);
     await hardenLaneSessionFile(filePath);
   } finally {

@@ -30,7 +30,7 @@ import { canvasReadSurfaceRuntime } from '../capabilityCore/canvasReadSurfaceRun
 import { catalogAvailabilityFor } from '../capabilityCore/modelSpecRead'
 import type { ProjectSurfaceSession } from '../capabilityCore/canvasReadSurfaceRegistry'
 import { parseLaneCommand } from './laneCommandCodec'
-import { readSkillRecords, isSkillSelectableInWorkbench } from '../skills/skillStore'
+import { readSkillRecords, isCreatorVisibleSkill } from '../skills/skillStore'
 import { createDesktopLaneTasks, extractCreatedTaskRunId } from './laneDesktopTasks'
 import { createDesktopLaneSpend } from './laneDesktopSpend'
 import { createDesktopLaneAttachments } from './laneDesktopAttachments'
@@ -197,7 +197,7 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
           modelPreview: peekModelConfig(composer.model),
           // 给函数不给快照（下同）：用户在 Agent 面板旁边导入一个技能包、或者让 Agent 自己写一个落盘，
           // 都发生在这条 lane 活着的时候。传数组时那条技能要关掉项目重开才出现（2026-09-11 走查）。
-          native: { settingsRoot: getSettingsRoot(), skills: async () => (await readSkillRecords()).filter(isSkillSelectableInWorkbench) },
+          native: { settingsRoot: getSettingsRoot(), skills: async () => (await readSkillRecords()).filter(isCreatorVisibleSkill) },
           // 可用性三件由这一层给：它本来就持有目录，而 lane 模块不许 import 目录（分层）。
           modelAvailability: (entry) => catalogAvailabilityFor(entry.vendor, entry.modelId),
           // 给函数不给快照：回复语言铁律跟界面语言走，

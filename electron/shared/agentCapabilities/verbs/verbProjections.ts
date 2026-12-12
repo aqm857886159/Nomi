@@ -58,7 +58,7 @@ import {
 } from "../exportCapabilities";
 import { generationPlanInputSchema } from "../generationPlanSchemas";
 import { modelSetupOpenInputSchema } from "../modelSetup";
-import { SKILL_READ_ALIASES, skillReadSemanticInputSchema } from "../skillRead";
+import { LIBRARY_SEARCH_ALIASES, librarySearchSemanticInputSchema } from "../librarySearch";
 import { SKILL_WRITE_ALIASES, skillWriteSemanticInputSchema } from "../skillWrite";
 import { timelineEditPlanModelSchema } from "../timelineRead";
 import { TIMELINE_WRITE_ALIASES, timelineWriteSemanticInputSchema, undoTimelineEditInputBaseSchema } from "../timelineWrite";
@@ -108,20 +108,18 @@ export const readScriptModelSchema = documentReadSemanticInputSchema.extend({
  */
 export const READ_SCRIPT_SCOPE_DEFAULT: DocumentReadInput["scope"] = "full";
 
-// ── read_skill · skill.read ──────────────────────────────────────────────────
+// ── search_library · skill.read ──────────────────────────────────────────────
 
-/**
- * 藏两个字段：`operation` 是契约的分支判别值（模型不该知道传输层的方法词表）；
- * `expectedContentHash` 是**乐观并发**用的内容哈希，只有宿主自己拿得到（没有任何读动词返回它），
- * 所以它既不该出现在模型面上，也不该由模型填——这正是 B 类缺陷（宿主要一个模型拿不到的字段）的形状。
- */
-const readSkillHostSchema = skillReadSemanticInputSchema;
-export const readSkillModelSchema = readSkillHostSchema.omit({ operation: true, expectedContentHash: true }).extend({
-  name: readSkillHostSchema.shape.name.describe("Skill name exactly as listed in the skills index."),
+const searchLibraryHostSchema = librarySearchSemanticInputSchema;
+export const searchLibraryModelSchema = searchLibraryHostSchema.omit({ operation: true }).extend({
+  query: searchLibraryHostSchema.shape.query.describe("Keywords describing the subject, camera move, style, recipe or creator skill to find."),
+  kind: searchLibraryHostSchema.shape.kind.describe("Optional filter: image, video, audio or skill."),
+  language: searchLibraryHostSchema.shape.language.describe("Optional language track (zh-CN or en). Omit to follow the query or active UI language."),
+  model: searchLibraryHostSchema.shape.model.describe("Optional model keyword to narrow recipes or skills (for example Seedance or GPT Image 2)."),
 });
 
-export const READ_SKILL_HOST_FILL: HostFill<typeof readSkillHostSchema, typeof readSkillModelSchema> = {
-  operation: SKILL_READ_ALIASES.load,
+export const SEARCH_LIBRARY_HOST_FILL: HostFill<typeof searchLibraryHostSchema, typeof searchLibraryModelSchema> = {
+  operation: LIBRARY_SEARCH_ALIASES.search,
 };
 
 // ── cancel_job（导出域那一半）· export.write ──────────────────────────────────

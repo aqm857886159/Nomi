@@ -46,9 +46,11 @@ export type VerbFieldProvenance =
  * 其余动词进表是下一刀的事——写成清单而不是静默空白，见文件末尾的 `NOT_YET_DECLARED`。
  */
 const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldProvenance[]>>>> = Object.freeze({
-  read_skill: {
-    // 技能名不来自任何读动词：可选技能就列在系统提示词里，模型是照着那份名单挑的。
-    name: ["model-authored"],
+  search_library: {
+    query: ["model-authored"],
+    kind: ["model-authored"],
+    language: ["model-authored"],
+    model: ["model-authored"],
   },
   save_skill: { dirName: ["model-authored"], skillMarkdown: ["model-authored"] },
   delete_from_canvas: { nodeIds: ["from-read:look_at_canvas.id"], reason: ["model-authored"] },

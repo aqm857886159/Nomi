@@ -3,7 +3,7 @@ name: release-media-pack
 description: 为 Nomi 桌面端发版制作故事先行的双语宣传片、更新图文与发布文案，并把版本事实、TikHub 样片研究、Nomi 生成和本地后期串成可回溯的素材包。
 metadata:
   nomi:
-    selectable-in-workbench: true
+    selectable-in-workbench: false
     version: 1.0.0
     label: 发版素材包
     author: "@nomi"

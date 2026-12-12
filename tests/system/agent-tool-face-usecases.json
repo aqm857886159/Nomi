@@ -7,7 +7,7 @@
     "look_at_media",
     "list_models",
     "check_job",
-    "read_skill",
+    "search_library",
     "write_script",
     "draft_shots",
     "generate",
@@ -114,14 +114,14 @@
     },
     {
       "id": "U07",
-      "userSays": "读取一下分镜技能",
-      "firstTool": "read_skill",
+      "userSays": "搜一下提示词库里的产品转台视频配方",
+      "firstTool": "search_library",
       "proof": [
         "trajectory",
         "answer"
       ],
       "tools": [
-        "read_skill"
+        "search_library"
       ]
     },
     {
@@ -321,22 +321,22 @@
     {
       "id": "K01",
       "userSays": "这段剧本帮我做成分镜：林夏在码头等人，渔船进港，她看见父亲下船。",
-      "skillKey": "curated-film-storyboard",
-      "firstTool": "read_skill",
+      "skillKey": "workbench-storyboard-planner",
+      "firstTool": "search_library",
       "proof": [
         "trajectory",
         "skill-injected",
         "skill-visible"
       ],
       "tools": [
-        "read_skill",
+        "search_library",
         "draft_shots"
       ]
     },
     {
       "id": "K02",
       "userSays": "把文稿里雨夜那段做成电影分镜",
-      "skillKey": "curated-film-storyboard",
+      "skillKey": "workbench-storyboard-planner",
       "firstTool": "read_script",
       "proof": [
         "trajectory",
@@ -352,14 +352,14 @@
       "id": "K03",
       "userSays": "这个故事做成短剧：便利店店员每晚都遇到同一个客人，第七晚客人没来。",
       "skillKey": "drama-short",
-      "firstTool": "read_skill",
+      "firstTool": "search_library",
       "proof": [
         "trajectory",
         "skill-injected",
         "skill-visible"
       ],
       "tools": [
-        "read_skill",
+        "search_library",
         "draft_shots"
       ]
     },
@@ -367,14 +367,14 @@
       "id": "K04",
       "userSays": "帮我把这条短剧的角色先立起来，别每镜长得都不一样",
       "skillKey": "drama-short",
-      "firstTool": "read_skill",
+      "firstTool": "search_library",
       "proof": [
         "trajectory",
         "skill-injected",
         "skill-visible"
       ],
       "tools": [
-        "read_skill",
+        "search_library",
         "draft_shots"
       ]
     },
@@ -382,14 +382,14 @@
       "id": "K05",
       "userSays": "这是我的保温杯文案：48 小时保温、一只手能开、军规抗摔。做条宣传片。",
       "skillKey": "brand-promo",
-      "firstTool": "read_skill",
+      "firstTool": "search_library",
       "proof": [
         "trajectory",
         "skill-injected",
         "skill-visible"
       ],
       "tools": [
-        "read_skill",
+        "search_library",
         "write_script"
       ]
     },
@@ -397,14 +397,14 @@
       "id": "K06",
       "userSays": "宣传片先给我脚本，画布别动",
       "skillKey": "brand-promo",
-      "firstTool": "read_skill",
+      "firstTool": "search_library",
       "proof": [
         "trajectory",
         "skill-injected",
         "skill-visible"
       ],
       "tools": [
-        "read_skill",
+        "search_library",
         "write_script"
       ]
     },
@@ -412,14 +412,14 @@
       "id": "K07",
       "userSays": "第 3 镜是两个人在车里对话，镜头该怎么给？",
       "skillKey": "director-cinematography",
-      "firstTool": "read_skill",
+      "firstTool": "search_library",
       "proof": [
         "trajectory",
         "skill-injected",
         "skill-visible"
       ],
       "tools": [
-        "read_skill",
+        "search_library",
         "look_at_canvas"
       ]
     },
@@ -441,7 +441,7 @@
     {
       "id": "K09",
       "userSays": "用我上传的那双鞋做个转台展示",
-      "skillKey": "curated-product-turntable",
+      "skillKey": "brand-promo",
       "firstTool": "look_at_media",
       "proof": [
         "trajectory",
@@ -471,7 +471,7 @@
     {
       "id": "K11",
       "userSays": "把这个角色做成多视图设定图",
-      "skillKey": "curated-multi-view",
+      "skillKey": "director-consistency",
       "firstTool": "look_at_canvas",
       "proof": [
         "trajectory",
@@ -486,7 +486,7 @@
     {
       "id": "K12",
       "userSays": "Turn the script in the document into a film storyboard.",
-      "skillKey": "curated-film-storyboard",
+      "skillKey": "workbench-storyboard-planner",
       "firstTool": "read_script",
       "proof": [
         "trajectory",

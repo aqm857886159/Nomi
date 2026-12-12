@@ -13,6 +13,8 @@ metadata:
       - draft_shots
       - arrange_canvas
       - generate
+      - read_timeline
+      - edit_timeline
     required-providers:
       - text
       - image
@@ -72,6 +74,8 @@ metadata:
         goal: 按镜序排到时间轴：开场 3 秒留钩子、结尾留悬念，准备预览导出。
         tools:
           - look_at_canvas
+          - read_timeline
+          - edit_timeline
         depends-on:
           - generate
         pause: true
@@ -140,7 +144,13 @@ license: AGPL-3.0-only
    系统会在每镜生成后自动审片（身份/构图/连贯三轴），不达标的自动定向重滚；救不回的会标红告诉用户。
    **这一步花额度**，确认后才跑。
 
-5. **assemble 排时间轴** —— 用 （排时间轴：无对应动词，交给用户） 按镜序排片，开场 3 秒留钩子、结尾留悬念。
+5. **assemble 排时间轴** —— 先用 `read_timeline` 查看当前时间轴状态，再用 `edit_timeline` 按镜序排片，开场 3 秒留钩子、结尾留悬念。
+
+## 按需查阅方法论技能
+
+frontmatter 里的 `stages[].skill-refs` 只作声明，运行时**不会自动注入**子技能正文。推进到对应阶段时，按需用 `read` 工具读取 `<available_skills>` 中对应技能的 `SKILL.md`：
+- `script` 阶段：`writer-screenwriter`、`writer-structure`、`writer-dialogue`、`writer-review`
+- `storyboard` 阶段：`director-shot-translation`、`director-cinematography`、`director-consistency`、`director-staging`
 
 和用户交互：每阶段开始前用一句中文说要做什么；调用工具后不啰嗦解释。信息不足（不知道年代/地点/人物关系）先问一句，别瞎编。
 

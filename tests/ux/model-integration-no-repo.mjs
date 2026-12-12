@@ -20,11 +20,15 @@ async function inspectPublicSurface(client, label) {
   assert(names.size === tools.length, `${label} tools/list has unique names`)
   const resources = (await client.rpc('resources/list')).result?.resources || []
   // Host cutover content-addresses skill resources (nomi-skill://<dir>/<version>/<hash>): prefix-match + read via uri.
-  const skill = resources.find((resource) => resource.uri.startsWith('nomi-skill://model-integration/'))
-  assert(skill, `${label} exposes model-integration Skill resource when resources are supported`)
+  assert(
+    !resources.some((resource) => resource.uri.startsWith('nomi-skill://model-integration/')),
+    `${label} does not leak developer model-integration Skill on creator MCP surface`,
+  )
+  const skill = resources.find((resource) => resource.uri.startsWith('nomi-skill://director-cinematography/'))
+  assert(skill, `${label} exposes creator Skill resource when resources are supported`)
   const body = (await client.rpc('resources/read', { uri: skill.uri })).result?.contents?.[0]?.text || ''
   assert(
-    body.includes('nomi_model_setup') && body.includes('ComfyUI'),
+    body.includes('景别') || body.includes('镜头'),
     `${label} Skill is progressively readable`,
   )
   return { tools: tools.length, resources: resources.length, skillChars: body.length }

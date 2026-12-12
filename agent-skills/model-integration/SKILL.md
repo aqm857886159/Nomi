@@ -3,7 +3,7 @@ name: model-integration
 description: Connect HTTP models or a native ComfyUI workflow through Nomi's verified certification path.
 metadata:
   nomi:
-    selectable-in-workbench: true
+    selectable-in-workbench: false
     version: 1.0.0
     tools:
       - nomi_model_setup

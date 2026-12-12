@@ -1,0 +1,277 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-13-skill-visibility-and-library-search",
+  "problem_type": "skill-visibility-divergence-and-missing-library-search",
+  "symptom": "Agent 与 MCP 存在三套分叉的技能可见范围（read 仅放行 49 条可信根、read_skill 与本地签名 MCP 暴露全部 93 条含 44 条 effect-* 与 2 条开发技能、未签名 MCP 暴露 0 条）；英文界面下 <available_skills> 与 MCP INSTRUCTIONS 仍输出中文描述；Agent 无只读工具按语言轨检索提示词库与技能库；7 个重复 curated-* 占常驻索引，且几个内置技能含废弃 JSON 协议与过时工具说法。",
+  "direct_cause": "electron/skills/skillStore.ts 中 isSkillSelectableInWorkbench 与 isSkillVisibleToMcp / readSkillContent 各自判定可见性，read_skill 与 pi 原生 read 并行存在；model-integration 与 release-media-pack 放在创作者 skills/ 根目录；laneSkillCatalog.mts 直接取中文 frontmatter description 而未读 curation.summary[locale]；提示词库仅暴露渲染层 IPC 而未向能力核暴露只读检索能力。",
+  "class_root": "创作者技能可见性未由单一策略谓词统管全出口（界面列表、Agent 索引、read 路径白名单、MCP 资源），且库资产缺少按语言分轨的模型侧只读发现入口。",
+  "affected_population": [
+    "在英文或中文界面下让 Agent 自主挑选创作者技能或检索参考提示词配方的全部桌面创作者",
+    "通过本机签名 MCP 连接 Nomi 读取创作者技能资源的外部编码/创作宿主用户",
+    "历史会话或待恢复草稿中曾挂载已退役重复 curated-* 技能 key 的升级老用户"
+  ],
+  "scope_paths": [
+    "electron/skills/skillStore.ts",
+    "electron/skills/skillIpc.ts",
+    "electron/agentLane/laneDesktopRuntime.ts",
+    "electron/agentLane/laneSkillCatalog.mts",
+    "electron/skills/retiredCuratedSkillMigration.ts",
+    "electron/agentLane/laneSession.mts",
+    "electron/agentLane/laneSessionV4Migration.mts",
+    "electron/agentLane/laneDesktopTools.ts",
+    "electron/agentLane/laneExtendedDesktopPorts.ts",
+    "electron/agentLane/laneVerbTransport.ts",
+    "electron/capabilityCore/skillSearchTransportAdapters.ts",
+    "electron/capabilityCore/mcpProtocol.ts",
+    "electron/shared/agentCapabilities/librarySearch.ts",
+    "electron/shared/agentCapabilities/registry.ts",
+    "electron/shared/agentCapabilities/verbs/readVerbs.ts",
+    "electron/shared/agentCapabilities/verbs/writeVerbs.ts",
+    "electron/shared/agentCapabilities/verbs/verbProjections.ts",
+    "electron/shared/agentCapabilities/verbs/verbFieldProvenance.ts",
+    "skills/workbench-creation/SKILL.md",
+    "skills/workbench-generation/SKILL.md",
+    "skills/brand-promo/SKILL.md",
+    "skills/drama-short/SKILL.md",
+    "skills/curated-candle-mood/SKILL.md",
+    "skills/curated-coffee-pour/SKILL.md",
+    "skills/curated-eyewear-light/SKILL.md",
+    "skills/curated-product-before-after/SKILL.md",
+    "skills/curated-product-condensation/SKILL.md",
+    "skills/curated-product-exploded-view/SKILL.md",
+    "skills/curated-product-turntable/SKILL.md",
+    "skills/curated-product-unboxing/SKILL.md",
+    "agent-skills/model-integration/SKILL.md",
+    "agent-skills/release-media-pack/SKILL.md"
+  ],
+  "entry_points": [
+    "electron/skills/skillStore.ts#isCreatorVisibleSkill",
+    "electron/skills/skillIpc.ts#projectSkillsForRenderer",
+    "electron/agentLane/laneDesktopRuntime.ts#createDesktopLaneDependencies",
+    "electron/agentLane/laneSkillCatalog.mts#createLaneSkillIndexSource",
+    "electron/agentLane/laneSession.mts#openLaneSession",
+    "electron/capabilityCore/skillSearchTransportAdapters.ts#executeLibrarySearch",
+    "electron/capabilityCore/mcpProtocol.ts#createNomiMcpServer"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "创作者技能可见性谓词、内嵌 Agent 提示词/技能检索能力核注册及会话落盘迁移均属 Nomi 内部领域与能力契约，不涉及第三方供应商接口变更。",
+  "invariants": [
+    "应用技能库列表（projectSkillsForRenderer）、Agent <available_skills> 索引、pi 原生 read 可信技能根（trustedSkillRoots）、MCP 技能资源（listSkillSummariesForMcp / readSkillContentForMcp）及 search_library（kind=skill）统一由单一谓词 isCreatorVisibleSkill(record) 判定；开发技能与 effect-* 在全部出口均不可见。",
+    "多余的 read_skill 工具与传输适配器彻底删除，Agent 读技能全文只走与 <available_skills> 同源受控的 pi 原生 read；search_library 只读返回最多 5 条、按中英语言分轨且受总 UTF-8 字节上限约束。",
+    "历史会话与草稿中已删的 7 个重复 curated-* key 在 openLaneSession 打开会话时一次性改写为对应 effect-* 的 name 与当前 contentHash 并原子落盘，findSkillRecord 不保留长期别名表或兜底分支。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/skills/skillStore.ts",
+    "tests": [
+      "electron/skills/skillStore.test.ts",
+      "electron/skills/builtinSkills.test.ts",
+      "electron/agentLane/laneSkillCatalogLocale.test.ts",
+      "electron/agentLane/laneSessionRetiredSkillsMigration.test.ts",
+      "electron/capabilityCore/skillSearchTransportAdapters.test.ts",
+      "electron/capabilityCore/nomiMcpSkills.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-12",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/skills/skillStore.ts",
+      "symbol": "isCreatorVisibleSkill"
+    },
+    {
+      "kind": "read",
+      "path": "electron/skills/skillIpc.ts",
+      "symbol": "isCreatorVisibleSkill"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneDesktopRuntime.ts",
+      "symbol": "isCreatorVisibleSkill"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneSkillCatalog.mts",
+      "symbol": "resolveSkillIndexDescription"
+    },
+    {
+      "kind": "write",
+      "path": "electron/skills/retiredCuratedSkillMigration.ts",
+      "symbol": "rewriteRetiredSkillKeysInSessionContent"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneSession.mts",
+      "symbol": "upgradeRetiredSkillKeysInSessionFileIfNeeded"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneSessionV4Migration.mts",
+      "symbol": "upgradeRetiredSkillKeysInSessionFileIfNeeded"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/skillSearchTransportAdapters.ts",
+      "symbol": "isCreatorVisibleSkill"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "buildMcpInstructions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/librarySearch.ts",
+      "symbol": "LIBRARY_SEARCH_CAPABILITY"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/registry.ts",
+      "symbol": "LIBRARY_SEARCH_CAPABILITY"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/verbs/readVerbs.ts",
+      "symbol": "searchLibraryModelSchema"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/verbs/writeVerbs.ts",
+      "symbol": "saveSkillModelSchema"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/verbs/verbProjections.ts",
+      "symbol": "searchLibraryModelSchema"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/verbs/verbFieldProvenance.ts",
+      "symbol": "assertVerbFieldProvenance"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneVerbTransport.ts",
+      "symbol": "searchLibraryModelSchema"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneDesktopTools.ts",
+      "symbol": "createPiLibrarySearchTransportAdapter"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneExtendedDesktopPorts.ts",
+      "symbol": "verbToTransportCall"
+    }
+  ],
+  "door_reduction": {
+    "before": 18,
+    "after": 18,
+    "why_not": "本次已删除独立的 read_skill（skillRead.ts + skillReadTransportAdapters.ts + skillStore.readSkillContent）整条重复读取门；保留的门分别是单一可见性谓词定义（skillStore.ts）及其四个正交消费面（渲染层列表 IPC、桌面 lane 索引与 read 根、MCP、库检索能力），以及标准能力核动词声明→投影→传输三层架构与会话打开期一次性落盘迁移入口，职责正交不可再压扁。"
+  },
+  "generality_proof": "全仓 grep readSkillRecords 与 isSkillSelectableInWorkbench 核实：技能暴露仅剩应用列表（skillIpc.ts）、桌面 lane 索引与 read 根（laneDesktopRuntime.ts）、MCP（skillStore.ts）与库检索（skillSearchTransportAdapters.ts）四处，全部调用同一个 isCreatorVisibleSkill；开发技能物理迁入 agent-skills/ 并由 builtinSkills.test.ts 禁止回流 skills/。",
+  "shared_boundaries": [
+    {
+      "path": "electron/skills/skillStore.ts",
+      "symbol": "isCreatorVisibleSkill",
+      "responsibility": "唯一判定一条技能是否属于创作者可见技能（排除 effect 配方与显式非可选/开发包）。"
+    },
+    {
+      "path": "electron/capabilityCore/skillSearchTransportAdapters.ts",
+      "symbol": "executeLibrarySearch",
+      "responsibility": "按语言轨、媒介/技能类型与模型关键词只读检索提示词库与创作者技能，强制 5 条上限与 3200 字节总上限。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/skills/skillIpc.ts",
+      "entry_point": "projectSkillsForRenderer",
+      "disposition": "enforced",
+      "evidence": "改用 isCreatorVisibleSkill 过滤渲染层技能库与输入框选择器列表。"
+    },
+    {
+      "path": "electron/agentLane/laneDesktopRuntime.ts",
+      "entry_point": "openWorkspace#native.skills",
+      "disposition": "enforced",
+      "evidence": "改用 isCreatorVisibleSkill 同时决定 <available_skills> 与 pi 原生 read 的 trustedSkillRoots。"
+    },
+    {
+      "path": "electron/skills/skillStore.ts",
+      "entry_point": "listSkillSummariesForMcp / readSkillContentForMcp",
+      "disposition": "enforced",
+      "evidence": "isSkillVisibleToMcp 先置校验 isCreatorVisibleSkill，彻底拦截 effect-* 与开发技能经 MCP 暴露，并删除旧 readSkillContent。"
+    },
+    {
+      "path": "electron/capabilityCore/skillSearchTransportAdapters.ts",
+      "entry_point": "executeLibrarySearch#indexSkill",
+      "disposition": "enforced",
+      "evidence": "kind=skill 检索同样先置校验 isCreatorVisibleSkill，与其余四处口径一致。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "技能读取与展示跨越 IPC、Agent 系统提示词、pi 文件读白名单与 MCP 四个出口，若各自写过滤条件或保留并行 read_skill 工具，每次新增效果配方或开发侧技能都会再次泄漏或串语。",
+    "same_class_scan": [
+      "git grep 'isSkillSelectableInWorkbench|isSkillVisibleTo|readSkillContent'：全仓生产与测试调用方已全部迁移至 isCreatorVisibleSkill，旧函数已删。",
+      "git grep 'read_skill|skillRead' -- ':!docs/*' ':!tests/fixtures/*'：旧 read_skill 契约、传输适配器与引用全部清零，能力核同槽位替换为只读 search_library。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "electron/skills/skillStore.ts",
+    "invariant": "删除绕过 trustedSkillRoots 的并行 read_skill 工具并将开发技能物理迁出 skills/ 至 agent-skills/，所有创作者技能出口共用唯一纯函数 isCreatorVisibleSkill。",
+    "failure_mode": "构造开发技能或 effect-* 时四处出口同步隐藏；skills/ 混入 pnpm run 等开发命令或 <available_skills> 超出字节预算时单测立即报红。",
+    "exception_policy": "none",
+    "strategy": "物理删除 read_skill 双轨读取路径与 7 个重复 curated-* 包，将 2 个开发技能迁往 agent-skills/、8 个单条广告配方转为 kind: effect，并在 skillStore.ts 建立唯一可见谓词。",
+    "artifacts": [
+      "electron/skills/skillStore.ts",
+      "electron/skills/retiredCuratedSkillMigration.ts",
+      "electron/agentLane/laneSkillCatalog.mts",
+      "electron/agentLane/laneSessionV4Migration.mts",
+      "electron/shared/agentCapabilities/librarySearch.ts",
+      "electron/capabilityCore/skillSearchTransportAdapters.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/skills/skillStore.test.ts",
+    "electron/skills/builtinSkills.test.ts",
+    "electron/agentLane/laneSkillCatalogLocale.test.ts",
+    "electron/agentLane/laneSessionRetiredSkillsMigration.test.ts",
+    "electron/capabilityCore/skillSearchTransportAdapters.test.ts",
+    "electron/capabilityCore/nomiMcpSkills.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/skills/skillStore.test.ts",
+    "electron/skills/builtinSkills.test.ts",
+    "electron/agentLane/laneSkillCatalogLocale.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/shared/agentCapabilities/skillRead.ts",
+      "electron/capabilityCore/skillReadTransportAdapters.ts",
+      "skills/curated-cross-view/SKILL.md",
+      "skills/curated-expression-reference/SKILL.md",
+      "skills/curated-expression-sheet/SKILL.md",
+      "skills/curated-film-storyboard/SKILL.md",
+      "skills/curated-multi-view/SKILL.md",
+      "skills/curated-outpaint/SKILL.md",
+      "skills/curated-restore-image/SKILL.md"
+    ],
+    "rationale": "删除与 pi 原生 read 重复且绕过可见性过滤的 read_skill 链路，以及 7 个与 effect-* 同源重复的 curated-* 包。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "内部技能目录策略与能力核只读检索工具，不新增或升级外部依赖。",
+    "exit_criteria": []
+  },
+  "migration": "老用户会话 .jsonl（v3 及经 v4 升级后的历史消息与恢复草稿）若挂过已删的 7 个重复 curated-* key，在 openLaneSession（laneSession.mts:openExistingMetadata）打开时由 upgradeRetiredSkillKeysInSessionFileIfNeeded 一次性改写为对应 effect-* 的 name 与当前 contentHash 并原子落盘；findSkillRecord 保持零长期别名表与零兜底分支。",
+  "residual_risks": [
+    "未验证：付费意图评测（agent-intent-eval）需真实文本模型额度，按任务约定由协调统一跑；本线已完成全部单测、编译岛 open-graph 与门岗契约验证。",
+    "未验证：disclosure-walks 按任务约定本线不起桌面窗口，laneDesktopRuntime.ts 仅把技能过滤函数从 isSkillSelectableInWorkbench 替换为 isCreatorVisibleSkill，未改动任何隐私告知或更新提醒逻辑。"
+  ]
+}

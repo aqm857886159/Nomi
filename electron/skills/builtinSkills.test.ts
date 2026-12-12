@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { parseSkillFrontmatter } from "./skillFrontmatter";
 import { parseSkillManifest, readSkillManifest, type SkillManifest } from "./skillManifestSchema";
-import { findSkillRecord } from "./skillStore";
+import { findSkillRecord, isCreatorVisibleSkill } from "./skillStore";
 // 目录来自 pi 的加载器（岛上、async）。
 import { discoverSkillRecords } from "../agentLane/laneSkillCatalog.mjs";
 
@@ -86,19 +86,64 @@ describe("built-in skill packs", () => {
     expect(manifestOf("workbench-storyboard-planner").selectableInWorkbench).toBe(true);
   });
 
-  it("release-media-pack keeps its methodology references available and body bounded", () => {
-    const manifest = manifestOf("release-media-pack");
-    const stages = manifest.stages ?? [];
-    expect(manifest.tools).not.toContain("tikhub_search");
-    expect(manifest.tools).not.toContain("ffmpeg");
-
-    const body = fs.readFileSync(path.join(process.cwd(), "skills/release-media-pack/SKILL.md"), "utf8");
-    expect(body.split(/\r?\n/).length).toBeLessThanOrEqual(260);
-
-    const top = new Set(manifest.tools);
-    for (const stage of stages) {
-      // skill-refs 的存在性由下面那条全量测试覆盖（88 个包全扫），这里只留工具白名单。
+  it("keeps migrated developer skills in agent-skills/ and out of creator-visible skills/", () => {
+    for (const devSkill of ["model-integration", "release-media-pack"]) {
+      expect(fs.existsSync(path.join(SKILLS_DIR, devSkill, "SKILL.md")), `${devSkill} must not live in skills/`).toBe(false);
+      const devFile = path.join(process.cwd(), "agent-skills", devSkill, "SKILL.md");
+      expect(fs.existsSync(devFile), `${devSkill} must live in agent-skills/`).toBe(true);
+      const raw = fs.readFileSync(devFile, "utf8");
+      const { manifest, error } = readSkillManifest(parseSkillFrontmatter(raw));
+      expect(error ?? "").toBe("");
+      expect(manifest?.selectableInWorkbench).toBe(false);
+      expect(isCreatorVisibleSkill({ origin: "builtin", manifest })).toBe(false);
+    }
+    const releaseBody = fs.readFileSync(path.join(process.cwd(), "agent-skills/release-media-pack/SKILL.md"), "utf8");
+    const releaseManifest = readSkillManifest(parseSkillFrontmatter(releaseBody)).manifest!;
+    expect(releaseManifest.tools).not.toContain("tikhub_search");
+    expect(releaseManifest.tools).not.toContain("ffmpeg");
+    expect(releaseBody.split(/\r?\n/).length).toBeLessThanOrEqual(260);
+    const top = new Set(releaseManifest.tools);
+    for (const stage of releaseManifest.stages ?? []) {
       for (const tool of stage.tools) expect(top.has(tool)).toBe(true);
+    }
+  });
+
+  it("forbids developer CLI commands or external-host developer packages inside skills/", () => {
+    const devCommandPattern = /\b(?:pnpm|npm|yarn|bun)\s+run\b/;
+    const violations: string[] = [];
+    for (const dir of dirs) {
+      const body = fs.readFileSync(path.join(SKILLS_DIR, dir, "SKILL.md"), "utf8");
+      const front = parseSkillFrontmatter(body);
+      const metadata = (front.values.metadata ?? {}) as Record<string, unknown>;
+      if (devCommandPattern.test(body)) {
+        violations.push(`${dir}: contains developer CLI run command`);
+      }
+      if (metadata["nomi-audience"] === "external-host") {
+        violations.push(`${dir}: external-host developer package belongs in agent-skills/`);
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("keeps workbench and playbook skill instructions free of retired protocols and stale tool claims", () => {
+    const creation = fs.readFileSync(path.join(SKILLS_DIR, "workbench-creation", "SKILL.md"), "utf8");
+    expect(creation).not.toMatch(/replace_selection|insert_at_cursor|append_to_end/);
+    expect(creation).not.toMatch(/Midjourney|Stable\s+Diffusion/i);
+    expect(creation).toContain("read_script");
+    expect(creation).toContain("write_script");
+
+    const generation = fs.readFileSync(path.join(SKILLS_DIR, "workbench-generation", "SKILL.md"), "utf8");
+    expect(generation).not.toMatch(/排时间轴：无对应动词|没有对应的动词/);
+    expect(generation).toContain("read_timeline");
+    expect(generation).toContain("edit_timeline");
+
+    for (const playbook of ["brand-promo", "drama-short"]) {
+      const text = fs.readFileSync(path.join(SKILLS_DIR, playbook, "SKILL.md"), "utf8");
+      expect(text, playbook).not.toMatch(/排时间轴：无对应动词|没有对应的模型动词/);
+      expect(text, playbook).toContain("skill-refs");
+      expect(text, playbook).toContain("`read`");
+      expect(text, playbook).toContain("writer-screenwriter");
+      expect(text, playbook).toContain("director-consistency");
     }
   });
 
@@ -135,7 +180,6 @@ describe("built-in skill packs", () => {
       ["workbench.fixation.planner", "workbench-fixation-planner"],
       ["brand.promo", "brand-promo"],
       ["drama.short", "drama-short"],
-      ["release.media-pack", "release-media-pack"],
     ] as const) {
       expect(findSkillRecord(legacyKey, legacyKey, records)?.directoryName, legacyKey).toBe(directoryName);
     }

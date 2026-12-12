@@ -360,15 +360,16 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "skill.read",
-      "description": "Read one installed skill's body so you can follow its method. The user names a skill, or the skills index in this prompt matches the task. Loading a skill grants no tool permission and runs nothing; to store a new one use save_skill. name is the skill name from the skills index. Nothing changes; it only reads.",
+      "description": "Search Nomi's prompt library and creator skill catalog by keyword, returning up to five compact entries with title, snippet, source and license. When looking for reference prompt recipes, camera moves, styles or creator skills matching the user's goal before drafting prompts or reading a full skill file. It searches reference prompts and skill summaries, not project media (look_at_media) or model specs (list_models); to store a new skill use save_skill, and load a matched skill's full file with the read tool. query is the search phrase; optional kind (image, video, audio or skill), language (zh-CN or en) and model narrow the matches. Nothing changes; it only reads.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
         {
           "arguments": {
-            "name": "ugc-ad"
+            "kind": "video",
+            "query": "turntable"
           },
-          "when": "Load the UGC ad skill:"
+          "when": "Search video prompt recipes for product turntable:"
         }
       ],
       "execution": {
@@ -376,24 +377,46 @@
       },
       "internalGroup": "skills",
       "mcpTransportFields": null,
-      "name": "read_skill",
+      "name": "search_library",
       "nextAction": "none",
-      "profileReason": "mcpHandwrittenTransport",
+      "profileReason": "headlessHost",
       "profiles": [
         "internal"
       ],
       "promptGuidelines": null,
-      "promptSnippet": "Read one installed skill's body so you can follow its method.",
+      "promptSnippet": "Search Nomi's prompt library and creator skill catalog by keyword, returning up to five compact entries with title, snippet, source and license.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
-          "name": {
-            "description": "Skill name exactly as listed in the skills index.\nminLength=1.\nmaxLength=240.",
+          "kind": {
+            "description": "Optional filter: image, video, audio or skill.",
+            "enum": [
+              "image",
+              "video",
+              "audio",
+              "skill"
+            ],
+            "type": "string"
+          },
+          "language": {
+            "description": "Optional language track (zh-CN or en). Omit to follow the query or active UI language.",
+            "enum": [
+              "zh-CN",
+              "en"
+            ],
+            "type": "string"
+          },
+          "model": {
+            "description": "Optional model keyword to narrow recipes or skills (for example Seedance or GPT Image 2).\nminLength=1.\nmaxLength=120.",
+            "type": "string"
+          },
+          "query": {
+            "description": "Keywords describing the subject, camera move, style, recipe or creator skill to find.\nminLength=1.\nmaxLength=200.",
             "type": "string"
           }
         },
         "required": [
-          "name"
+          "query"
         ],
         "type": "object"
       }
@@ -2609,7 +2632,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "skill.write",
-      "description": "Save a validated skill package to the user's library. The user asks to save this way of working as a skill. Not for one-off instructions; to follow an existing skill use read_skill. dirName is an ASCII slug; skillMarkdown is the whole SKILL.md (frontmatter plus body). The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Save a validated skill package to the user's library. The user asks to save this way of working as a skill. Not for one-off instructions; to find existing skills or prompt recipes use search_library, and read an installed skill file with the read tool. dirName is an ASCII slug; skillMarkdown is the whole SKILL.md (frontmatter plus body). The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [

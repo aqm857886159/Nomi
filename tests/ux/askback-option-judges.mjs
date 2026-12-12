@@ -154,7 +154,7 @@ const CHOICE_ITEM = /(^|\n)\s*(?:[-–—*·•]|[（(]?\d+[.)、）]|[①②③
  */
 const READ_ONLY_TOOLS = new Set([
   'look_at_canvas', 'read_script', 'read_timeline', 'look_at_media',
-  'list_models', 'check_job', 'read_skill', 'ask_user',
+  'list_models', 'check_job', 'search_library', 'read', 'ask_user',
 ])
 
 /**

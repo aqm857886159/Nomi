@@ -1,0 +1,33 @@
+{
+  "name": "Agent 提示词库与创作者技能库分轨只读检索",
+  "subject": "skill.library-search",
+  "lifecycle": "execution",
+  "authority_kind": "gateway",
+  "trust_domain": "main",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/capabilityCore/skillSearchTransportAdapters.ts",
+    "symbol": "executeLibrarySearch"
+  },
+  "write_api": [
+    {
+      "path": "electron/capabilityCore/skillSearchTransportAdapters.ts",
+      "symbol": "executeLibrarySearch"
+    },
+    {
+      "path": "electron/capabilityCore/skillSearchTransportAdapters.ts",
+      "symbol": "createPiLibrarySearchTransportAdapter"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/capabilityCore/skillSearchTransportAdapters.test.ts",
+  "allowed_consumers": [
+    "electron/capabilityCore/skillSearchTransportAdapters.ts",
+    "electron/agentLane/laneDesktopTools.ts",
+    "electron/agentLane/laneExtendedDesktopPorts.ts",
+    "tests/system/agent-tool-face-real-model.mjs"
+  ],
+  "since": "2026-12-13",
+  "notes": "合同 docs/fixes/2026-12-13-skill-visibility-and-library-search.root-cause.json：按中英语言分轨只读检索提示词库与创作者技能摘要，强制 Top-5 条目上限与 3200 字节总载荷上限。"
+}

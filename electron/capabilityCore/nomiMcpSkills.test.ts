@@ -40,7 +40,7 @@ class SkillsHarness {
   private queue: RpcMessage[] = []
   private waiters: Array<(msg: RpcMessage) => void> = []
 
-  constructor(live = true) {
+  constructor(live = true, locale: 'zh-CN' | 'en' = 'zh-CN') {
     const transport: McpTransport = {
       send: (message) => {
         const msg = message as RpcMessage
@@ -51,6 +51,7 @@ class SkillsHarness {
       invoke: this.invoke,
       invokeIfOpen: live ? this.invoke : async () => undefined,
       isAppOpen: () => false,
+      getLocale: () => locale,
     }
     this.protocol = createMcpProtocol(transport)
   }
@@ -85,13 +86,21 @@ afterEach(() => {
 })
 
 describe('nomi-mcp · 技能库经 resources + prompts 暴露（渐进披露）', () => {
-  it('initialize 广告 tools + resources + prompts 能力', async () => {
-    harness = new SkillsHarness()
+  it('initialize 广告 tools + resources + prompts 能力，且 instructions 随界面语言出中/英', async () => {
+    harness = new SkillsHarness(true, 'zh-CN')
     const res = await harness.call(1, 'initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'skills-test', version: '1' } })
-    const caps = (res.result as { capabilities?: Record<string, unknown> }).capabilities || {}
+    const result = res.result as { capabilities?: Record<string, unknown>; instructions?: string }
+    const caps = result.capabilities || {}
     expect(caps).toHaveProperty('tools')
     expect(caps).toHaveProperty('resources')
     expect(caps).toHaveProperty('prompts')
+    expect(result.instructions).toContain('创作者技能库')
+
+    const enHarness = new SkillsHarness(true, 'en')
+    const enRes = await enHarness.call(2, 'initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'skills-test-en', version: '1' } })
+    const enInstructions = (enRes.result as { instructions?: string }).instructions ?? ''
+    expect(enInstructions).toContain('creator skill library')
+    expect(enInstructions).not.toMatch(/[\u4e00-\u9fff]/)
   })
 
   it('resources/list 把技能映射成 nomi-skill:// 资源，只吃元数据不载正文', async () => {
