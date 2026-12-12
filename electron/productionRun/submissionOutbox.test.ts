@@ -3,10 +3,13 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createProductionRunRepository } from "./productionRunRepository";
+import {
+  ProductionRunRevisionConflictError,
+  createProductionRunRepository,
+} from "./productionRunRepository";
 import { productionRunPaths } from "./productionRunPaths";
 import { createProductionRunIntentLog } from "./productionRunIntentLog";
-import { createProductionRunLock } from "./productionRunLock";
+import { ProductionRunLockLostError, createProductionRunLock } from "./productionRunLock";
 import { checkpointPaidResponse } from "./paidSubmissionReceipt";
 import { generatedMediaValidationError } from "../assets/generatedMediaDecode";
 import { withResultLandingEvidence } from "../outboundDispatchEvidence";
@@ -351,6 +354,122 @@ describe("SubmissionOutbox", () => {
     expect(jobAwaitsRetrieval(run.jobs[0])).toBe(false);
     // Provider answered — reservation must remain reserved (never silently released).
     expect(run.budget).toMatchObject({ reserved: 5, unsettled: 0 });
+  });
+
+  it("recovers updated accepted run when persistAcceptance succeeded and recordAcceptance fails once before retrying", async () => {
+    const repository = setup();
+    let failKind: "revision" | "transient" | null = "revision";
+    const retriedRepo = {
+      ...repository,
+      executeBatch: (
+        projectId: string,
+        runId: string,
+        expectedRevision: number,
+        commands: ReadonlyArray<Omit<RunCommand, "expectedRevision">>,
+      ) => {
+        if (failKind && commands.some((cmd) => cmd.type === "job.status" && cmd.payload.status === "provider_accepted")) {
+          const kind = failKind;
+          failKind = kind === "revision" ? "transient" : null;
+          throw kind === "revision"
+            ? new ProductionRunRevisionConflictError(expectedRevision, expectedRevision + 1)
+            : new Error("transient acceptance persistence failure");
+        }
+        return repository.executeBatch(projectId, runId, expectedRevision, commands);
+      },
+    };
+    const dispatch = vi.fn(async () => {
+      checkpointPaidResponse({
+        vendor: { key: "tapcanvas", name: "TapCanvas", enabled: true, createdAt: "", updatedAt: "", baseUrlHint: "https://api.example" },
+        model: { vendorKey: "tapcanvas", modelKey: "seedance-1.0", kind: "image", labelZh: "Test", enabled: true, createdAt: "", updatedAt: "" },
+        modeId: "text_to_image",
+        source: "profile",
+        remoteTaskId: "remote-1",
+        taskId: "provider-task-retry-1",
+        rawAcceptance: { id: "remote-1" },
+      });
+      return { providerTaskId: "provider-task-retry-1" };
+    });
+
+    const result = await outbox({
+      repository: retriedRepo,
+      dispatch,
+      persistAcceptance: () => undefined,
+    }).submit(request);
+
+    expect(result.providerTaskId).toBe("provider-task-retry-1");
+    expect(result.run.jobs[0]).toMatchObject({
+      status: "provider_accepted",
+      providerTaskId: "provider-task-retry-1",
+    });
+    expect(dispatch).toHaveBeenCalledTimes(1);
+  });
+
+  it("reconciles concurrent acceptance when persistAcceptance succeeded and another writer already moved job to provider_accepted", async () => {
+    const repository = setup();
+    const dispatchConcurrent = vi.fn(async () => {
+      checkpointPaidResponse({
+        vendor: { key: "tapcanvas", name: "TapCanvas", enabled: true, createdAt: "", updatedAt: "", baseUrlHint: "https://api.example" },
+        model: { vendorKey: "tapcanvas", modelKey: "seedance-1.0", kind: "image", labelZh: "Test", enabled: true, createdAt: "", updatedAt: "" },
+        modeId: "text_to_image",
+        source: "profile",
+        remoteTaskId: "remote-2",
+        taskId: "provider-task-concurrent-1",
+        rawAcceptance: { id: "remote-2" },
+      });
+      const current = repository.read("project-1", "run-1")!;
+      repository.execute(request.projectId, request.runId, {
+        commandId: "external-recover-accepted",
+        expectedRevision: current.revision,
+        type: "job.status",
+        payload: { jobId: request.jobId, status: "provider_accepted", patch: { providerTaskId: "provider-task-concurrent-1" } },
+        issuedAt: "2026-08-08T08:00:00.000Z",
+      });
+      throw new Error("transient failure after acceptance");
+    });
+
+    const result = await outbox({
+      repository,
+      dispatch: dispatchConcurrent,
+      persistAcceptance: () => undefined,
+    }).submit(request);
+
+    expect(result.providerTaskId).toBe("provider-task-concurrent-1");
+    expect(result.run.jobs[0]).toMatchObject({
+      status: "provider_accepted",
+      providerTaskId: "provider-task-concurrent-1",
+    });
+  });
+
+  it("refuses acceptance recovery under assertOwned if the Run fencing lock was lost before recordAcceptance", async () => {
+    const repository = setup();
+    const paths = productionRunPaths(root, "run-1");
+    const runLock = createProductionRunLock({ filePath: paths.lock, epochPath: paths.lockEpoch, ownerId: "worker-a" });
+    const lease = runLock.acquire();
+    const dispatch = vi.fn(async () => {
+      // Simulate lock loss while dispatch was awaiting network before acceptance could be recorded.
+      fs.rmSync(paths.lock, { force: true });
+      checkpointPaidResponse({
+        vendor: { key: "tapcanvas", name: "TapCanvas", enabled: true, createdAt: "", updatedAt: "", baseUrlHint: "https://api.example" },
+        model: { vendorKey: "tapcanvas", modelKey: "seedance-1.0", kind: "image", labelZh: "Test", enabled: true, createdAt: "", updatedAt: "" },
+        modeId: "text_to_image",
+        source: "profile",
+        remoteTaskId: "remote-lock",
+        taskId: "provider-task-lock-lost",
+        rawAcceptance: { id: "remote-lock" },
+      });
+      return { providerTaskId: "provider-task-lock-lost" };
+    });
+
+    await expect(
+      outbox({
+        repository,
+        lock: runLock,
+        lockLease: lease,
+        dispatch,
+        persistAcceptance: () => undefined,
+      }).submit(request),
+    ).rejects.toBeInstanceOf(ProductionRunLockLostError);
+    expect(repository.read("project-1", "run-1")?.jobs[0].status).toBe("submitting");
   });
 
   it("sync checkpointed receipt followed by transient download failure preserves provider_accepted and returns durableId without re-submitting", async () => {

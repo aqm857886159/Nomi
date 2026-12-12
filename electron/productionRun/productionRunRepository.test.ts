@@ -443,6 +443,197 @@ describe("ProductionRunRepository", () => {
       unknownInFlight: 0,
     });
   });
+
+  it("does not leak orphaned budget reserve entries when a later command in the batch throws, so retry succeeds without Budget authorization exceeded", () => {
+    createRun();
+    repository().execute("project-1", "run-1", {
+      commandId: "cmd-auth",
+      expectedRevision: 0,
+      type: "budget.entry",
+      payload: {
+        entry: {
+          billingEntryId: "billing-auth-1",
+          kind: "authorize",
+          amount: 10,
+          occurredAt: "2026-08-08T08:00:00.000Z",
+        },
+      },
+      issuedAt: "2026-08-08T08:00:00.000Z",
+    });
+
+    const reserveEntry = {
+      billingEntryId: "attempt-1:reserve",
+      kind: "reserve" as const,
+      reservationId: "run-1:job-1:1",
+      jobId: "job-1",
+      amount: 10,
+      occurredAt: "2026-08-08T08:00:00.000Z",
+    };
+    expect(() =>
+      repository().executeBatch("project-1", "run-1", 1, [
+        {
+          commandId: "cmd-reserve-1",
+          type: "budget.entry",
+          payload: { entry: reserveEntry },
+          issuedAt: "2026-08-08T08:00:00.000Z",
+        },
+        {
+          commandId: "cmd-missing-job",
+          type: "job.status",
+          payload: { jobId: "missing-job", status: "submitting", patch: {} },
+          issuedAt: "2026-08-08T08:00:00.000Z",
+        },
+      ]),
+    ).toThrow(/Production entity not found/);
+
+    expect(repository().read("project-1", "run-1")?.revision).toBe(1);
+    expect(repository().readBudgetLedger("project-1", "run-1").entries).toHaveLength(1);
+    expect(repository().readBudgetLedger("project-1", "run-1").reservations).toEqual({});
+
+    const retry = repository().executeBatch("project-1", "run-1", 1, [
+      {
+        commandId: "cmd-reserve-retry",
+        type: "budget.entry",
+        payload: {
+          entry: {
+            ...reserveEntry,
+            billingEntryId: "attempt-2:reserve",
+            reservationId: "run-1:job-1:2",
+          },
+        },
+        issuedAt: "2026-08-08T08:00:00.000Z",
+      },
+      {
+        commandId: "cmd-stage-next",
+        type: "run.stage",
+        payload: { stageId: "plan" },
+        issuedAt: "2026-08-08T08:00:00.000Z",
+      },
+    ]);
+    expect(retry.at(-1)?.run.budget.reserved).toBe(10);
+  });
+
+  it("does not leak orphaned approval or authorize entries when a gate.decide batch fails on a later command or events.ndjson write", () => {
+    repository().create({
+      runId: "run-1",
+      projectId: "project-1",
+      playbook: { name: "brand.promo", version: "1.0.0" },
+      origin: { host: "codex" },
+      brief: { goal: "atomic gate batch fixture" },
+      policy: {
+        trustedHosts: ["codex"],
+        allowedProviders: ["tapcanvas"],
+        allowedModels: ["seedance-1.0"],
+        maxSpend: 60,
+        maxAttemptsPerJob: 2,
+      },
+    });
+    repository().execute("project-1", "run-1", {
+      commandId: "setup-job",
+      expectedRevision: 0,
+      type: "job.add",
+      payload: {
+        job: {
+          jobId: "job-1", stageId: "production", status: "authorization_required", attempt: 1,
+          provider: "tapcanvas", model: "seedance-1.0", idempotencyKey: "job-1:1",
+          createdAt: "2026-08-08T08:00:00.000Z", updatedAt: "2026-08-08T08:00:00.000Z",
+        },
+      },
+      issuedAt: "2026-08-08T08:00:00.000Z",
+    });
+    repository().execute("project-1", "run-1", {
+      commandId: "setup-gate",
+      expectedRevision: 1,
+      type: "gate.add",
+      payload: {
+        gate: {
+          gateId: "gate-contract", scope: "budget_envelope", status: "waiting", planHash: "plan-1", jobIds: ["job-1"],
+          title: "Contract", summary: "Summary", createdAt: "2026-08-08T08:00:00.000Z", expiresAt: "2026-08-08T09:00:00.000Z",
+        },
+      },
+      issuedAt: "2026-08-08T08:00:00.000Z",
+    });
+    for (const [index, status] of ["running", "awaiting_storyboard_review", "awaiting_contract"].entries()) {
+      repository().execute("project-1", "run-1", {
+        commandId: `to-${status}`,
+        expectedRevision: 2 + index,
+        type: "run.status",
+        payload: { status },
+        issuedAt: "2026-08-08T08:00:00.000Z",
+      });
+    }
+
+    expect(() =>
+      repository().executeBatch("project-1", "run-1", 5, [
+        {
+          commandId: "approve-gate",
+          type: "gate.decide",
+          payload: { gateId: "gate-contract", status: "approved" },
+          issuedAt: "2026-08-08T08:00:00.000Z",
+        },
+        {
+          commandId: "bad-second-command",
+          type: "job.status",
+          payload: { jobId: "non-existent", status: "submitting", patch: {} },
+          issuedAt: "2026-08-08T08:00:00.000Z",
+        },
+      ]),
+    ).toThrow(/Production entity not found/);
+
+    expect(repository().readApprovals("project-1", "run-1")).toEqual([]);
+    expect(repository().readBudgetLedger("project-1", "run-1").entries).toEqual([]);
+
+    const paths = productionRunPaths(root, "run-1");
+    const realOpenSync = fs.openSync;
+    const spy = vi.spyOn(fs, "openSync").mockImplementation((filePath, ...rest) => {
+      if (String(filePath) === paths.events) throw Object.assign(new Error("disk write failed"), { code: "EIO" });
+      return realOpenSync(filePath, ...rest);
+    });
+    try {
+      expect(() =>
+        repository().executeBatch("project-1", "run-1", 5, [
+          {
+            commandId: "approve-gate",
+            type: "gate.decide",
+            payload: { gateId: "gate-contract", status: "approved" },
+            issuedAt: "2026-08-08T08:00:00.000Z",
+          },
+        ]),
+      ).toThrow("disk write failed");
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(repository().readApprovals("project-1", "run-1")).toEqual([]);
+    expect(repository().readBudgetLedger("project-1", "run-1").entries).toEqual([]);
+
+    const committed = repository().executeBatch("project-1", "run-1", 5, [
+      {
+        commandId: "approve-gate",
+        type: "gate.decide",
+        payload: { gateId: "gate-contract", status: "approved" },
+        issuedAt: "2026-08-08T08:00:00.000Z",
+      },
+      {
+        commandId: "reserve-after-approve",
+        type: "budget.entry",
+        payload: {
+          entry: {
+            billingEntryId: "run-1:job-1:1:reserve",
+            kind: "reserve",
+            reservationId: "run-1:job-1:1",
+            jobId: "job-1",
+            amount: 25,
+            occurredAt: "2026-08-08T08:00:00.000Z",
+          },
+        },
+        issuedAt: "2026-08-08T08:00:00.000Z",
+      },
+    ]);
+    expect(committed.at(-1)?.run.budget).toMatchObject({ authorized: 60, reserved: 25 });
+    expect(repository().readApprovals("project-1", "run-1")).toHaveLength(1);
+    expect(repository().readBudgetLedger("project-1", "run-1").entries).toHaveLength(2);
+  });
 });
 
 describe('K3 trusted absence boundary', () => {
