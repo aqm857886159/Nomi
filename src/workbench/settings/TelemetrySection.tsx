@@ -23,8 +23,8 @@ export function TelemetrySection(): JSX.Element {
   const refresh = React.useCallback(async (): Promise<void> => {
     if (!api) return
     try {
-      const [migrated, local] = await Promise.all([ensureTelemetryMigrated(), api.summary()])
-      const next = migrated ?? await api.get()
+      await ensureTelemetryMigrated()
+      const [next, local] = await Promise.all([api.get(), api.summary()])
       setSettings(next)
       setSummary(local)
     } catch { /* old preload or unavailable settings: remain quiet */ }

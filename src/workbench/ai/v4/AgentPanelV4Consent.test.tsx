@@ -11,6 +11,7 @@ import {
   markAgentConsentAsked,
   markChecklistStep,
   markFirstAgentTurnCompleted,
+  notifyTelemetrySettingsChanged,
 } from '../../onboarding/onboardingState'
 import type { LaneWorkspaceProjection } from '../../../../electron/shared/agentLane/laneContracts'
 import type { TelemetryChoice, TelemetrySettingsView } from '../../../../electron/shared/contracts/telemetry'
@@ -290,6 +291,28 @@ describe('V4ConsentCard 地区告知、老用户再告知与 UX-A4 时机', () =
       await mount({ force: input })
       expect(consentNode()?.getAttribute('data-v4-consent-mode')).toBe(expected)
     }
+  })
+
+  it('告知卡出现前（disclosedRef=false）用户在设置页关闭遥测，同步后读取 api.get() 最新状态而非旧迁移缓存，后续达成里程碑不再弹卡', async () => {
+    await mount()
+    expect(consentNode()).toBeNull()
+    expect(env.telemetryMarkDisclosed).not.toHaveBeenCalled()
+
+    // 用户在设置页主动关闭遥测并广播同步事件
+    await act(async () => {
+      await env.telemetrySet({ enabled: false })
+      notifyTelemetrySettingsChanged()
+      await flushMicrotasks()
+    })
+
+    // 之后完成首次生成里程碑：因主进程已记录 decidedAt，不应再弹卡或调用 markDisclosed
+    await act(async () => {
+      markChecklistStep('generated')
+      await flushMicrotasks()
+    })
+
+    expect(consentNode()).toBeNull()
+    expect(env.telemetryMarkDisclosed).not.toHaveBeenCalled()
   })
 })
 
