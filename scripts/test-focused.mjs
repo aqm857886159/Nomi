@@ -91,7 +91,8 @@ export function selectFocusedTargets(files, projectRoot = root) {
       if (isNodeTestFile(sibling)) directNode.add(sibling)
       else directVitest.add(sibling)
     }
-    if (siblings.length === 0 && fs.existsSync(path.join(projectRoot, file))) related.add(file)
+    // 同名测试覆盖模块本身，导入它的消费者仍要交给 Vitest 依赖图。
+    if (fs.existsSync(path.join(projectRoot, file))) related.add(file)
   }
 
   // 非源码改动（README、docs/**、JSON 等）不在 JS/TS import 图里，vitest related 抓不到；

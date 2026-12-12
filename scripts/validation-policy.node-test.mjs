@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 
 import { loadConceptRegistry } from './concept-registry-lib.mjs'
 import { writeGithubOutput } from './select-quality-gate-profile.mjs'
+import { inferRoutes, requiredEvidence } from './pr-judgement-lib.mjs'
 import { SPEND_BLOCKING_WALKS, SPEND_WALK_FILES, classifyValidationPolicy, CORE_SMOKE_ADVISORY_CHECK_NAMES, CORE_SMOKE_ADVISORY_FIXTURES, CORE_SMOKE_BLOCKING_CHECK_NAMES, CORE_SMOKE_BLOCKING_FIXTURES, CORE_SMOKE_FIXTURES } from './validation-policy.mjs'
 
 function surfaces(result) {
@@ -431,6 +432,7 @@ test('GitHub output exposes every policy dimension with stable snake-case names'
     desktop: 'true',
     journeys: 'false',
     spend_walks: 'false',
+    disclosure_walks: 'false',
     canvas: 'none',
     performance: 'false',
     package: 'true',
@@ -563,6 +565,28 @@ test('认不出的路径 fail-closed 到全量；认得出的孤立改动仍是 
   assert.equal(classifyValidationPolicy(['docs/x.md']).reason, 'docs_only')
 })
 
+
+test('telemetry and update PRs require the same blocking walks that Linux runs', () => {
+  const walks = ['tests/ux/oloop-slice4-disclosure.walk.mjs', 'tests/ux/update-reminder-host.walk.mjs']
+  for (const file of [
+    'electron/telemetry/telemetryOutbox.ts', 'electron/settings/telemetryIpc.ts', 'electron/shared/contracts/trajectorySubmission.ts',
+    'src/workbench/ai/v4/AgentPanelV4Consent.tsx', 'src/workbench/settings/TelemetrySection.tsx',
+    'electron/update/updateReminderStore.ts', 'electron/shared/releaseNotesDigest.ts', 'src/ui/app-shell/UpdatedCard.tsx',
+  ]) {
+    const { categories } = inferRoutes([{ path: file, status: 'M' }])
+    const evidence = requiredEvidence(categories.map(({ id }) => id)).find(({ id }) => id === 'disclosure-walks')
+    assert.deepEqual(evidence?.walks.filter((walk) => walk.blocking).map((walk) => walk.path), walks, file)
+    assert.equal(classifyValidationPolicy([file]).disclosureWalks, true, file)
+    assert.equal(classifyValidationPolicy([file]).spendWalks, false, file)
+  }
+  for (const file of walks) {
+    const policy = classifyValidationPolicy([file])
+    assert.equal(policy.desktop && policy.disclosureWalks, true, file)
+  }
+  assert.equal(classifyValidationPolicy(['src/utils/unrelated.ts']).disclosureWalks, false)
+  assert.equal(classifyValidationPolicy(['README.md']).disclosureWalks, false)
+  assert.equal(classifyValidationPolicy([], { requestedMode: 'full' }).disclosureWalks, true)
+})
 
 test('spend routing is data-owned and source changes select journeys', () => {
   assert.equal(SPEND_WALK_FILES.length, 17)

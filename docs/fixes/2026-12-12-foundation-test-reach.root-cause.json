@@ -1,0 +1,157 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-12-foundation-test-reach",
+  "problem_type": "PR test selection loses independent consumers",
+  "symptom": "A source with a sibling skipped downstream suites. The disclosure walk lost its update notes and could accept ordinary events without any trajectory. Neither desktop walk was routed for these changes.",
+  "direct_cause": "Sibling selection suppressed related. The walk seeded an overwritten card and used a rejected renderer payload. Only payment walks had a CI consumer.",
+  "class_root": "One observation stood in for all affected behaviors. Direct tests, imported consumers and desktop side effects each require their own evidence.",
+  "affected_population": [
+    "PRs changing shared modules, telemetry or update reminders"
+  ],
+  "scope_paths": [
+    "scripts/test-focused.mjs",
+    "scripts/validation-policy.mjs",
+    "docs/engineering/test-routing.json",
+    ".github/workflows/quality-gate.yml"
+  ],
+  "entry_points": [
+    "runFocusedValidation for changed sources",
+    "classifyValidationPolicy for the Linux desktop job"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Nomi owns its CI lane selection, version memory and renderer-to-main telemetry boundary.",
+  "invariants": [
+    "Direct and related targets are additive for every existing source.",
+    "Telemetry and reminder changes run both registered walks. Delivery must include a main-process trajectory without messages."
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/test-focused.mjs",
+    "tests": [
+      "scripts/test-focused.node-test.mjs",
+      "scripts/validation-policy.node-test.mjs",
+      "scripts/check-quality-gate-workflow.node-test.mjs",
+      "tests/ux/oloop-slice4-disclosure.walk.mjs"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2026-12-26",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "scripts/test-focused.mjs",
+      "symbol": "selectFocusedTargets"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/test-focused.node-test.mjs",
+      "symbol": "selectFocusedTargets"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/git-delivery.mjs",
+      "symbol": "classifyValidationPolicy"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/pre-push-contracts.mjs",
+      "symbol": "classifyValidationPolicy"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/run-gates-tests.mjs",
+      "symbol": "classifyValidationPolicy"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/select-quality-gate-profile.mjs",
+      "symbol": "classifyValidationPolicy"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/validation-policy.node-test.mjs",
+      "symbol": "classifyValidationPolicy"
+    }
+  ],
+  "door_reduction": {
+    "before": 7,
+    "after": 7,
+    "why_not": "Delivery, pre-push, local gates and CI each need the shared classification. The focused runner and regression suites consume the same decisions."
+  },
+  "generality_proof": "Selection never branches on sibling count. The PR evidence and CI walk list share one registry. The isolated walk drives the real lane and reads the HTTP body in both languages.",
+  "shared_boundaries": [
+    {
+      "path": "scripts/test-focused.mjs",
+      "symbol": "selectFocusedTargets",
+      "responsibility": "Union sibling and graph targets"
+    },
+    {
+      "path": "scripts/validation-policy.mjs",
+      "symbol": "classifyValidationPolicy",
+      "responsibility": "Schedule registered desktop evidence on matching changes"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/test-focused.mjs",
+      "entry_point": "runFocusedValidation",
+      "disposition": "enforced",
+      "evidence": "Both Vitest commands run with headroom measurement."
+    },
+    {
+      "path": "scripts/select-quality-gate-profile.mjs",
+      "entry_point": "resolveProfileFromEnvironment",
+      "disposition": "enforced",
+      "evidence": "Exports the shared validation policy to the Linux desktop job."
+    }
+  ],
+  "recurrence_of": "2026-10-07-walkcoverage-routing",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any module gaining a sibling or desktop behavior outside the import graph can lose independent checks.",
+    "same_class_scan": [
+      "door-map on selectFocusedTargets and classifyValidationPolicy with scripts and tests included",
+      "Compared releaseNotesDigest.ts and a Node sibling, and traced spend-walks through validation-policy and quality-gate."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "scripts/test-focused.mjs",
+    "invariant": "Sibling discovery cannot exclude an existing source from related.",
+    "failure_mode": "Direct and graph tests are both scheduled. Missing desktop evidence fails the routed walk.",
+    "exception_policy": "none",
+    "strategy": "Remove the sibling-count guard and consume the registered blocking walks in CI.",
+    "artifacts": [
+      "scripts/test-focused.mjs",
+      "scripts/validation-policy.mjs"
+    ]
+  },
+  "regression_tests": [
+    "scripts/test-focused.node-test.mjs",
+    "scripts/validation-policy.node-test.mjs",
+    "scripts/check-quality-gate-workflow.node-test.mjs",
+    "tests/ux/oloop-slice4-disclosure.walk.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/test-focused.node-test.mjs",
+    "scripts/validation-policy.node-test.mjs",
+    "scripts/check-quality-gate-workflow.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "scripts/test-focused.mjs"
+    ],
+    "rationale": "Deleted the mutually exclusive sibling versus related selection."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Existing Vitest, Node and Electron harnesses only.",
+    "exit_criteria": []
+  },
+  "migration": "No user storage changes. The test stages pending notes for the running version.",
+  "residual_risks": [
+    "Dynamic dependencies outside the Vitest graph still require explicit registration. The walk fixes the region to CN for both UI languages."
+  ]
+}
