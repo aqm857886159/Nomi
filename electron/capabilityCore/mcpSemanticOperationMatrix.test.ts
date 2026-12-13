@@ -127,6 +127,7 @@ function makeClient(
   context: Parameters<typeof dispatch>[2],
   fault?: Fault,
   nonInteractive = false,
+  authenticatedClientOverride?: 'external' | null,
 ) {
   const elicited = vi.fn()
   const frames: Frame[] = []
@@ -159,7 +160,9 @@ function makeClient(
     send,
     invoke: invoke as McpTransport['invoke'],
     isAppOpen: () => nonInteractive,
-    getAuthenticatedClient: () => context.projectSession!.connection.authenticatedClient,
+    getAuthenticatedClient: () => authenticatedClientOverride !== undefined
+      ? authenticatedClientOverride
+      : context.projectSession!.connection.authenticatedClient,
   })
   async function call(id: number, name: string, args: Record<string, unknown>): Promise<Frame> {
     const response = new Promise<Frame>((resolve) => waiters.push(resolve))
@@ -208,7 +211,7 @@ describe('MCP semantic operation production-path matrix', () => {
     const fixture = await makeFixture()
     const client = makeClient({
       runTask: vi.fn(), makeGateway: createDiskGateway, productionRuns: {} as never,
-      origin: { host: 'codex' }, trustedHosts: () => ['codex'], approvalPolicy: () => ({ mode: 'direct' }),
+      origin: { host: 'codex' }, trustedHosts: () => ['codex'], approvalPolicy: () => ({ mode: 'request' }),
       projectSession: { authority: fixture.runtime.authority, connection: fixture.connection },
     })
     await client.initialize()
@@ -217,6 +220,17 @@ describe('MCP semantic operation production-path matrix', () => {
       client: 'codex', trustedHost: true, approvalMode: 'direct', workflowHints: expect.arrayContaining([expect.stringContaining('resources/list')]),
     })
     client.protocol.dispose()
+    const untrusted = makeClient({
+      runTask: vi.fn(), makeGateway: createDiskGateway, productionRuns: {} as never,
+      origin: { host: 'codex' }, trustedHosts: () => [], approvalPolicy: () => ({ mode: 'request' }),
+      projectSession: { authority: fixture.runtime.authority, connection: fixture.connection },
+    })
+    await untrusted.initialize()
+    const openedUntrusted = await untrusted.call(2, 'nomi_session_open', { bootstrap: { mode: 'current_project' } })
+    expect(JSON.parse(openedUntrusted.result?.content?.[0]?.text ?? '{}')).toMatchObject({
+      client: 'codex', trustedHost: false, approvalMode: 'request',
+    })
+    untrusted.protocol.dispose()
   })
 
   it.each(['claude', 'codex'] as const)('checks explicit proofs, leases and destructive confirmation for %s', async host => {
@@ -237,6 +251,8 @@ describe('MCP semantic operation production-path matrix', () => {
       if (host === 'codex') {
         const unavailable = await client.call(3, 'nomi_document_edit', args)
         expect(unavailable.result?.structuredContent?.nomiOutcome?.reason).toBe('client_cannot_confirm')
+        const blockedDelete = await client.call(11, 'nomi_canvas_maintenance', { leaseHandle, operation: 'delete_canvas_nodes', nodeIds: ['x'] })
+        expect(outcomeCode(blockedDelete)).toBe('human_approval_required')
         expect(client.invoke).toHaveBeenCalledTimes(1)
         const empty = await client.call(10, 'nomi_document_read', { leaseHandle, scope: 'full' })
         expect(empty.result?.structuredContent).toEqual({ text: '' })
@@ -251,7 +267,7 @@ describe('MCP semantic operation production-path matrix', () => {
       expect(applied.result?.structuredContent).toMatchObject({ applied: true })
       expect(readProjectDocument(PROJECT_ID, undefined, 'full')).toEqual({ text: args.content })
       const deletion = await client.call(6, 'nomi_canvas_maintenance', { leaseHandle, operation: 'delete_canvas_nodes', nodeIds: ['x'] })
-      expect(outcomeCode(deletion)).toBe('human_approval_required')
+      expect(outcomeCode(deletion)).not.toBe('human_approval_required')
       const remove = await client.call(7, 'nomi_remove_provider', { vendorKey: 'apimart', ifUnchanged: 'current' })
       expect(outcomeCode(remove)).toBe('human_approval_required')
       const cancel = await client.call(8, 'nomi_run_control', { leaseHandle, action: 'cancel', projectId: PROJECT_ID, runId: 'run-1' })
@@ -260,6 +276,25 @@ describe('MCP semantic operation production-path matrix', () => {
     } finally {
       client.protocol.dispose()
       vi.unstubAllEnvs()
+    }
+  })
+
+  it('still requires human confirmation for external nomi_canvas_maintenance without elicitation', async () => {
+    const fixture = await makeFixture()
+    const client = makeClient({
+      runTask: vi.fn(), makeGateway: createDiskGateway, productionRuns: {} as never,
+      projectSession: { authority: fixture.runtime.authority, connection: fixture.connection },
+    }, undefined, true, 'external')
+    try {
+      await client.initialize()
+      const leaseHandle = await openLease(client)
+      const deletion = await client.call(3, 'nomi_canvas_maintenance', { leaseHandle, operation: 'delete_canvas_nodes', nodeIds: ['node-a'] })
+      expect(deletion.result?.isError).toBe(true)
+      expect(outcomeCode(deletion)).toBe('human_approval_required')
+      expect(client.elicited).not.toHaveBeenCalled()
+      expect(JSON.stringify(readWorkspaceProject(PROJECT_ID, fixture.deps)?.payload)).toContain('node-a')
+    } finally {
+      client.protocol.dispose()
     }
   })
 

@@ -132,6 +132,10 @@ export async function dispatchMcpToolCall(
   }
 
   if (tool.name === 'nomi_canvas_maintenance') {
+    const maintenanceApproval = delegatedLocalApproval(host.getAuthenticatedClient?.(), routedMethod, built.operation)
+    if (maintenanceApproval && 'confirmation' in maintenanceApproval && maintenanceApproval.confirmation) {
+      return buildToolResultPayload(tool.name, args, await invokeForRequest(tool.method, { ...built, confirmation: true }))
+    }
     const nodeIds = Array.isArray(built.nodeIds) ? built.nodeIds.length : 0
     const undo = built.operation === 'undo_canvas_delete'
     const confirm = await elicitBooleanConfirm({
@@ -153,7 +157,9 @@ export async function dispatchMcpToolCall(
   }
 
   const approval = delegatedLocalApproval(host.getAuthenticatedClient?.(), routedMethod, built.operation)
-  if (approval) return buildToolResultPayload(tool.name, args, await invokeForRequest(routedMethod, built, approval))
+  if (approval && !('confirmation' in approval)) {
+    return buildToolResultPayload(tool.name, args, await invokeForRequest(routedMethod, built, approval))
+  }
 
   if (routedMethod === CANVAS_WRITE_CAPABILITY.id && !supportsForm()) {
     throw Object.assign(new Error(en ? 'Human confirmation is required before editing the canvas' : '编辑画布前需要本人确认'), { code: 'human_approval_required' })

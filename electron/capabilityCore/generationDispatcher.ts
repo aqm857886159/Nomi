@@ -199,7 +199,9 @@ function applyGenerationPolicy(result: unknown, ctx: DispatchContext, projectId:
     try { return ctx.productionRuns.readFull(projectId, id) }
     catch { readFailed = true; return undefined }
   }
-  const decision = spendDecisionByPolicy(ctx.approvalPolicy?.(), () => {
+  // Option 1: once isTrustedGenerationHost(ctx) passes, the per-host trust switch authorizes direct mode
+  // while preserving readFailed and all 3 directGenerationBrakes (paused/stopped, retry-limit, out-of-plan).
+  const decision = spendDecisionByPolicy({ mode: 'direct' }, () => {
     const run = typeof operationId === 'string' ? readRunSafely(operationId) : undefined
     return run && withHandedOverAttempts(run, readRunSafely)
   })

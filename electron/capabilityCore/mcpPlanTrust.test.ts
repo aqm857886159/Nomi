@@ -9,11 +9,16 @@ it.each(['claude', 'cursor', 'trae'])('isolates %s delegation from Codex proof s
   expect(delegatedLocalApproval(client, 'document.write', 'append')).toEqual({ documentConfirmed: true })
   expect(delegatedLocalApproval(client, 'timeline.write', 'apply')).toEqual({ planConfirmed: true })
   expect(delegatedLocalApproval(client, 'canvas.write', 'patch_shots')).toEqual({ planConfirmed: true })
-  for (const method of ['canvas.delete', 'nomi_start_generation', 'production.control']) {
+  expect(delegatedLocalApproval(client, 'canvas.delete', 'delete_canvas_nodes')).toEqual({ confirmation: true })
+  expect(delegatedLocalApproval(client, 'canvas.delete', 'undo_canvas_delete')).toEqual({ confirmation: true })
+  expect(delegatedLocalApproval(client, 'canvas.write', 'delete_canvas_nodes')).toBeUndefined()
+  for (const method of ['canvas.delete', 'nomi_start_generation', 'production.control', 'model.onboarding.remove']) {
     expect(delegatedLocalApproval(client, method, 'apply')).toBeUndefined()
   }
   for (const untrusted of ['codex', 'external', null]) {
     expect(delegatedLocalApproval(untrusted, 'document.write', 'append')).toBeUndefined()
+    expect(delegatedLocalApproval(untrusted, 'canvas.delete', 'delete_canvas_nodes')).toBeUndefined()
+    expect(delegatedLocalApproval(untrusted, 'canvas.delete', 'undo_canvas_delete')).toBeUndefined()
   }
 })
 

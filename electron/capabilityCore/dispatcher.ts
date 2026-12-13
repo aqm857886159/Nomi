@@ -17,7 +17,7 @@ import { isBuiltinMcpClient } from './security'
 import type { CapabilityOriginHost } from './security'
 import { classifyMcpGenerationRoute } from './mcpGenerationPolicy'
 import { dispatchSemanticGeneration, guardLegacyGenerationRoute, isSemanticGenerationRoute } from './generationDispatcher'
-import { leasedProject, openMcpSession } from './dispatcherProjectSession'
+import { isTrustedGenerationHost, leasedProject, openMcpSession } from './dispatcherProjectSession'
 import { dispatchCanvasDelete, dispatchCanvasWrite } from './dispatcherCanvas'
 import { dispatchProductionMethod } from './dispatcherProduction'
 import { RpcError } from './rpcError'
@@ -236,13 +236,16 @@ export async function dispatch(method: string, params: Record<string, unknown>, 
     case 'model.onboarding.try':
     case 'model.onboarding.remove': {
       if (ctx.origin?.host === 'external' || !ctx.origin?.host) throw new RpcError('Signed client identity is required', 403)
+      const approvalPolicy = method === 'model.onboarding.try' && isTrustedGenerationHost(ctx)
+        ? () => ({ mode: 'direct' as const })
+        : ctx.approvalPolicy
       return dispatchModelOnboarding(method, params, {
         owner: ctx.origin.host,
         ...(ctx.integrationSessions ? { sessions: ctx.integrationSessions } : {}),
         ...(ctx.openCredentialsInNomi ? { openCredentialsInNomi: ctx.openCredentialsInNomi } : {}),
         runTask: ctx.runTask,
         ...(ctx.fetchTaskResult ? { fetchTaskResult: ctx.fetchTaskResult } : {}),
-        ...(ctx.approvalPolicy ? { approvalPolicy: ctx.approvalPolicy } : {}),
+        ...(approvalPolicy ? { approvalPolicy } : {}),
       })
     }
     default:

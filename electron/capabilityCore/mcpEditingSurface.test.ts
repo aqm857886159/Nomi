@@ -12,18 +12,23 @@ describe("M2 semantic editing surface", () => {
     vi.useRealTimers();
   });
 
-  it("covers the canonical canvas set while excluding maintenance, invalid proofs and unsigned callers", () => {
+  it("covers the canonical canvas and undoable maintenance set while excluding invalid pairs, invalid proofs and unsigned callers", () => {
     for (const operation of CANVAS_WRITE_OPERATIONS) {
       expect(delegatedLocalApproval("claude-code", "canvas.write", operation)).toEqual({ planConfirmed: true });
       expect(delegatedLocalApproval(null, "canvas.write", operation)).toBeUndefined();
     }
     expect(delegatedLocalApproval("cursor", "timeline.write", "undo")).toEqual({ planConfirmed: true });
     expect(delegatedLocalApproval("workbuddy", "canvas.write", "delete_canvas_nodes")).toBeUndefined();
-    expect(delegatedLocalApproval("codex", "canvas.delete", "delete_canvas_nodes")).toBeUndefined();
+    expect(delegatedLocalApproval("codex", "canvas.delete", "delete_canvas_nodes")).toEqual({ confirmation: true });
+    expect(delegatedLocalApproval("codex", "canvas.delete", "undo_canvas_delete")).toEqual({ confirmation: true });
+    expect(delegatedLocalApproval("external", "canvas.delete", "delete_canvas_nodes")).toBeUndefined();
+    expect(delegatedLocalApproval(null, "canvas.delete", "delete_canvas_nodes")).toBeUndefined();
     for (const proof of ["", "invalid"]) {
       vi.stubEnv(CODEX_WRITES_PROOF_ENV, proof);
       expect(delegatedLocalApproval("claude", "canvas.write", "patch_shots")).toEqual({ planConfirmed: true });
+      expect(delegatedLocalApproval("claude", "canvas.delete", "delete_canvas_nodes")).toEqual({ confirmation: true });
       expect(delegatedLocalApproval("codex", "canvas.write", "patch_shots")).toBeUndefined();
+      expect(delegatedLocalApproval("codex", "canvas.delete", "delete_canvas_nodes")).toBeUndefined();
     }
   });
 
@@ -53,6 +58,11 @@ describe("M2 semantic editing surface", () => {
     const invoke = vi.fn(async (method: string, { operation }: Record<string, unknown>) => {
       if (method === "document.write") return { applied: true, revision: 2, contentHash: "hash" };
       if (method === "timeline.write") return { operation: "apply_edit_plan", ok: true, applied: true, revision: "rev-2" };
+      if (method === "canvas.delete") {
+        return operation === "delete_canvas_nodes"
+          ? { applied: true, operation, proposalId: "proposal-del", undoToken: "undo-1", deletedNodeIds: ["a"], reconciliation: { ok: true, deviationCount: 0 } }
+          : { applied: true, operation, proposalId: "proposal-undo", restoredNodeIds: ["a"], reconciliation: { ok: true, deviationCount: 0 } };
+      }
       const receipt = { applied: true, operation, proposalId: "proposal", changeId: "canvas:v1:proposal", reconciliation: { ok: true, deviationCount: 0 } };
       if (operation === "patch_shots") return { ...receipt, changedShotIndexes: [2], changedFields: ["prompt"], result: {} };
       if (operation === "arrange_storyboard_to_timeline") return { ...receipt, result: {} };
@@ -68,11 +78,13 @@ describe("M2 semantic editing surface", () => {
       ["nomi_canvas_edit", { operation: "patch_shots", select: { kind: "indexes", indexes: [2] }, patch: { promptAppend: "Rain" } }, "canvas.write"],
       ["nomi_canvas_edit", { operation: "arrange_storyboard_to_timeline", nodeIds: ["node-v1"] }, "canvas.write"],
       ["nomi_canvas_edit", { operation: "create_canvas_nodes", summary: "Rain", nodes: ["a", "b"].map(clientId => ({ clientId, kind: "image", title: "Shot", prompt: "Rain" })) }, "canvas.write"],
+      ["nomi_canvas_maintenance", { operation: "delete_canvas_nodes", nodeIds: ["a"], reason: "tidy" }, "canvas.delete"],
+      ["nomi_canvas_maintenance", { operation: "undo_canvas_delete", undoToken: "undo-1" }, "canvas.delete"],
     ] as const;
     for (const [index, [name, args]] of calls.entries()) {
       protocol.handleIncoming({ jsonrpc: "2.0", id: 2 + index, method: "tools/call", params: { name, arguments: { leaseHandle: "lease-a", ...args } } });
     }
-    await vi.waitFor(() => expect(frames.length).toBeGreaterThanOrEqual(6));
+    await vi.waitFor(() => expect(frames.length).toBeGreaterThanOrEqual(1 + calls.length));
     expect(frames).not.toContainEqual(expect.objectContaining({ method: "elicitation/create" }));
     for (const [index] of calls.entries()) {
       expect(frames).toContainEqual(expect.objectContaining({ id: 2 + index, result: expect.objectContaining({
@@ -80,7 +92,13 @@ describe("M2 semantic editing surface", () => {
       }) }));
     }
     expect(invoke).toHaveBeenCalledTimes(calls.length);
-    for (const [, , method] of calls) expect(invoke).toHaveBeenCalledWith(method, expect.anything(), expect.objectContaining(method === "document.write" ? { documentConfirmed: true } : { planConfirmed: true }));
+    for (const [, , method] of calls) {
+      if (method === "canvas.delete") {
+        expect(invoke).toHaveBeenCalledWith(method, expect.objectContaining({ confirmation: true }), expect.anything());
+      } else {
+        expect(invoke).toHaveBeenCalledWith(method, expect.anything(), expect.objectContaining(method === "document.write" ? { documentConfirmed: true } : { planConfirmed: true }));
+      }
+    }
     protocol.dispose();
   });
 

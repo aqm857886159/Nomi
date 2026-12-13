@@ -9,13 +9,15 @@ import type { ElicitationClient } from './mcpElicitation'
 import { CANVAS_WRITE_OPERATIONS, type CanvasWriteOperation, type CANVAS_WRITE_ELICIT_FIRST_OPERATIONS } from '../shared/agentCapabilities/canvasWrite'
 import { CODEX_WRITES_PROOF_ENV, isValidMcpClientKey, verifiedCodexWrites, type AuthenticatedMcpClient } from './security'
 
-/** No generation, destructive operation, or other plan can inherit these flags. */
+/** No generation, irreversible destructive operation, or other plan can inherit these flags. */
 export function delegatedLocalApproval(client: AuthenticatedMcpClient | null | undefined, method: string, operation: unknown) {
   if (!isValidMcpClientKey(client) || client === 'external') return undefined
   if (client === 'codex' && process.env[CODEX_WRITES_PROOF_ENV] !== undefined && !verifiedCodexWrites(client)) return undefined
   const documentEdit = method === 'document.write'
   const canvas = method === 'canvas.write' && CANVAS_WRITE_OPERATIONS.some(name => name === operation)
   const timeline = method === 'timeline.write' && (operation === 'apply' || operation === 'undo')
+  const canvasMaintenance = method === 'canvas.delete' && (operation === 'delete_canvas_nodes' || operation === 'undo_canvas_delete')
+  if (canvasMaintenance) return { confirmation: true }
   if (!(documentEdit || canvas || timeline)) return undefined
   return documentEdit ? { documentConfirmed: true } : { planConfirmed: true }
 }

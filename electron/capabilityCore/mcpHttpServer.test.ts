@@ -187,12 +187,12 @@ describe('宿主断线不发 DELETE：等确认的调用按未确认收尾', () 
     expiresAt: '2099-01-01T00:00:00.000Z', handoff: { challengeToken: 'challenge-token', contractHash: 'contract-hash' },
   }
   const cases = [
-    { label: '付费门', name: 'nomi_operation_gate', args: { leaseHandle: 'lease-1', operationId: 'operation-1', phase: 'request' }, before: ['nomi_request_generation_gate'], waitsForPerson: true },
-    { label: '删除节点', name: 'nomi_canvas_maintenance', args: { leaseHandle: 'lease-1', operation: 'delete_canvas_nodes', nodeIds: ['a'], reason: 'tidy' }, before: [], waitsForPerson: false },
-    { label: '移除模型服务商', name: 'nomi_remove_provider', args: { vendorKey: 'apimart', ifUnchanged: 'fp-1' }, before: [], waitsForPerson: false },
+    { label: '付费门', name: 'nomi_operation_gate', args: { leaseHandle: 'lease-1', operationId: 'operation-1', phase: 'request' }, before: ['nomi_request_generation_gate'], waitsForPerson: true, client: undefined },
+    { label: '删除节点（未受托 external 宿主）', name: 'nomi_canvas_maintenance', args: { leaseHandle: 'lease-1', operation: 'delete_canvas_nodes', nodeIds: ['a'], reason: 'tidy' }, before: [], waitsForPerson: false, client: 'external' as const },
+    { label: '移除模型服务商', name: 'nomi_remove_provider', args: { vendorKey: 'apimart', ifUnchanged: 'fp-1' }, before: [], waitsForPerson: false, client: undefined },
   ] as const
 
-  it.each(cases)('$label：断线后推进过 5 分钟，领域派发 0 次、没有收据，调用以「未确认」结束', async ({ name, args, before, waitsForPerson }) => {
+  it.each(cases)('$label：断线后推进过 5 分钟，领域派发 0 次、没有收据，调用以「未确认」结束', async ({ name, args, before, waitsForPerson, client }) => {
     // 只假 setTimeout：确认请求的 5 分钟计时器在这之后才挂上；shouldAdvanceTime 让 HTTP 本身照常随真实时间走。
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
     const invoked: string[] = []
@@ -209,7 +209,7 @@ describe('宿主断线不发 DELETE：等确认的调用按未确认收尾', () 
             return { applied: true }
           },
           isAppOpen: () => true,
-          getAuthenticatedClient: () => identity.connection.authenticatedClient,
+          getAuthenticatedClient: () => client ?? identity.connection.authenticatedClient,
           verifyClientGenerationConfirmation: verifyReceipt,
           confirmGenerationInNomi: confirmInNomi,
         }))
