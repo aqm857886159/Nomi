@@ -14,6 +14,8 @@ import {
 import { isPrivateHost } from "./networkHostPolicy";
 import { coarseAddressLabel, lastOutboundEnvironment } from "./networkOutboundPolicy";
 import { createSocksDispatcher, parseSocksProxyUrl } from "./socksDispatcher";
+import { ignoreExpectedError } from "./shared/expectedError";
+import { logWarn } from "./logging/logger";
 import { networkFailureDetails, redactNetworkMessage, safeNetworkUrl } from "./networkErrorDetails";
 // **只引类型**：proxySettings → runtimePaths → electron 有运行时依赖，引进来会让本模块
 // 没法在纯 Node 下单测（既有 systemProxy.test.ts 正是靠"不碰 electron 运行时"跑起来的）。
@@ -429,7 +431,7 @@ export function applySystemProxy(session: Session, prefs: ProxyPrefs = FOLLOW_SY
       candidate = { dispatcher, resolution, chromiumConfig };
       await session.setProxy(chromiumConfig);
       if (generation !== requestedGeneration) {
-        void dispatcher.close().catch(() => {});
+        void dispatcher.close().catch((closeError) => ignoreExpectedError("system-proxy-stale-dispatcher-close", closeError));
         return previousResolution();
       }
       const retired = activeRoute;
@@ -437,12 +439,12 @@ export function applySystemProxy(session: Session, prefs: ProxyPrefs = FOLLOW_SY
       applicationError = undefined;
       // Each route owns its direct agent too. Graceful close lets already
       // dispatched streams finish and never closes the replacement's pool.
-      void retired?.dispatcher.close().catch(() => {});
+      void retired?.dispatcher.close().catch((closeError) => ignoreExpectedError("system-proxy-retired-dispatcher-close", closeError));
       return resolution;
     } catch (error) {
-      void candidate?.dispatcher.close().catch(() => {});
+      void candidate?.dispatcher.close().catch((closeError) => ignoreExpectedError("system-proxy-candidate-dispatcher-close", closeError));
       if (activeRoute) {
-        try { await session.setProxy(activeRoute.chromiumConfig); } catch { /* report the failed application below */ }
+        try { await session.setProxy(activeRoute.chromiumConfig); } catch (rollbackError) { logWarn("proxy", "system-proxy-rollback-failed", undefined, rollbackError); }
       }
       if (generation === requestedGeneration) {
         applicationError = error instanceof Error ? error : new Error(String(error));

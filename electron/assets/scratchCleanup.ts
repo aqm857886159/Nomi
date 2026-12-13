@@ -130,8 +130,9 @@ export async function sweepAbandonedUploadStaging(projectRoot: string, nowMs = D
     try {
       if (!isAbandonedStaging(directory, (await fs.promises.stat(directory)).mtimeMs, nowMs)) continue;
       await removeScratchAfterUse(directory);
-    } catch {
+    } catch (error) {
       // 下一次打开 / 导入再收。
+      logWarn("assets", "abandoned-scratch-cleanup-deferred", { name }, error);
     }
   }
 }

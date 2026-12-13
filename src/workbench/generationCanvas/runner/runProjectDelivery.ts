@@ -21,6 +21,7 @@ import { sameProjectAgentBinding, type ProjectBinding } from '../../../../electr
 import { isProjectBindingOpen } from '../../project/projectCanvasReadSurface'
 import { readLocalProjectAsync } from '../../library/localProjectStore'
 import { getDesktopBridge } from '../../../desktop/bridge'
+import { logRendererWarn } from '../../../desktop/rendererLog'
 import { releaseCanvasShotRun } from '../../api/taskApi'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { nodeProgressChangesRecovery, nodeRunOutcomePatch, type NodeRunOutcome } from '../store/nodeRunOutcome'
@@ -109,8 +110,9 @@ async function handRunToObserver(target: RunProjectTarget, nodeId: string, runId
     // 放手的是这一次自己的号；不带号的旧路（取回、手动标记）才看最新那条记录。
     const runRecordId = runId ?? (await readRunGraph(target))?.nodes.find((node) => node.id === nodeId)?.runs?.[0]?.id
     if (runRecordId) await releaseCanvasShotRun({ projectId: target.projectId, runRecordId })
-  } catch {
+  } catch (error) {
     // 见上：放手失败不影响落可找回，这一笔已经落了。
+    logRendererWarn('canvas-shot-run-release-failed', { nodeId }, error)
   }
 }
 

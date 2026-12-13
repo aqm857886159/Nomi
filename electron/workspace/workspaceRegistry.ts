@@ -4,6 +4,7 @@ import path from "node:path";
 import pLimit from "p-limit";
 import { retryOnSharingViolation, retryOnSharingViolationAsync, writeJsonFileAtomic, writeJsonFileAtomicAsync } from "../jsonFile";
 import { workspaceFolderCopyError } from "../shared/contracts/projectLocation";
+import { logWarn } from "../logging/logger";
 import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import {
   normalizeRecentWorkspaceEntry,
@@ -148,8 +149,9 @@ async function mutateRegistryAsync<T>(
               await fsp.rm(lockDir, { recursive: true, force: true });
               await fsp.mkdir(lockDir);
               locked = true;
-            } catch {
+            } catch (error) {
               /* 夺锁失败也继续（最坏=退化回原行为，不卡死） */
+              logWarn("workspace", "registry-lock-steal-failed", undefined, error);
             }
             break;
           }
@@ -179,8 +181,9 @@ async function mutateRegistryAsync<T>(
           releasingAsyncRegistryLocks.add(lockDir);
           try {
             await retryOnSharingViolationAsync(() => fsp.rmdir(lockDir));
-          } catch {
+          } catch (error) {
             /* 已释放 */
+            logWarn("workspace", "registry-lock-release-failed", undefined, error);
           } finally {
             releasingAsyncRegistryLocks.delete(lockDir);
           }

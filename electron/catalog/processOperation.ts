@@ -11,6 +11,7 @@ import path from "node:path";
 import { billingKindForTaskKind, type HttpOperation, type ProfileKind } from "./types";
 import { localizedAssetTypeOf, type LocalizedAssetType } from "../assets/localizedAsset";
 import { runDreaminaCli, resolveDreaminaBin } from "./dreaminaCli";
+import { logWarn } from "../logging/logger";
 import { normalizeDreaminaOutput, buildMultiframeArgs, splitTransitionLines, describeDreaminaFailure } from "./dreaminaCodec";
 import { renderTemplateValue } from "../ai/requestPipeline";
 import { contentTypeFromPath } from "../assets/assetPaths";
@@ -163,8 +164,9 @@ export async function executeProcessOperation(input: ProcessOperationInput): Pro
         const written = await input.writeAsset(input.projectId, readFileSync(p), path.basename(p), contentTypeFromPath(p), { kind: "generated" }, expectedKind) as { data?: { url?: string } };
         const url = String(written.data?.url || "");
         if (url && !localUrls.includes(url)) localUrls.push(url);
-      } catch {
+      } catch (error) {
         /* 单个文件导入失败不阻断其余结果（下载目录里可能同时有不是该种类的封面图） */
+        logWarn("catalog", "process-operation-asset-import-skipped", undefined, error);
       }
     }
 

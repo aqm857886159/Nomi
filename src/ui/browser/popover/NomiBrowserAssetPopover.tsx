@@ -1,5 +1,6 @@
 import React, { type JSX } from 'react'
 import { getDesktopBridge } from '../../../desktop/bridge'
+import { logRendererWarn } from '../../../desktop/rendererLog'
 import { useFloatingOutsideDismiss } from '../../../design'
 import type { NomiBrowserAsset, NomiBrowserAssetTab } from '../assets/browserAssetData'
 import { dispatchBrowserAssetsImportToCanvas } from '../overlay/globalAssetPopoverEvents'
@@ -255,8 +256,9 @@ export function NomiBrowserAssetPopover({
       const browserBridge = getDesktopBridge()?.browser
       setPromptExtractionSettingsProjectAvailable(Boolean(projectId && browserBridge?.writePromptExtractionSettings))
       if (!projectId || !browserBridge?.writePromptExtractionSettings) return
-      void browserBridge.writePromptExtractionSettings({ settings: normalized }).catch(() => {
+      void browserBridge.writePromptExtractionSettings({ settings: normalized }).catch((error) => {
         // Best effort; in-memory settings remain active for the current session.
+        logRendererWarn('prompt-extraction-settings-write-failed', undefined, error)
       })
     },
     [projectId],

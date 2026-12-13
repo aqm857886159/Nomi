@@ -18,7 +18,7 @@ import { app } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 
-import { logError, logInfo } from "../logging/logger";
+import { logError, logInfo, logWarn } from "../logging/logger";
 import { getSettingsRoot } from "./settingsRoot";
 
 /** 稳定版的 app name（= package.json 的 `name`），它的 userData 是 `<appData>/nomi`。 */
@@ -121,8 +121,9 @@ export function seedFromStableInstall(options: {
     try {
       fs.copyFileSync(from, path.join(settingsRoot, name), fs.constants.COPYFILE_EXCL);
       seeded.push(name);
-    } catch {
+    } catch (error) {
       // 拷不过来的那一份就让 Preview 用默认值，不阻断启动、也绝不回头去改源目录。
+      logWarn("settings", "side-by-side-seed-copy-skipped", { file: name }, error);
     }
   }
   return { seeded, skippedBecauseAlreadyPresent: false, source };

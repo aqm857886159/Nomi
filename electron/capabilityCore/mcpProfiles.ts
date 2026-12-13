@@ -13,6 +13,7 @@ import { ipcMain } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import { assertTrustedSender } from '../ipcSenderGuard'
+import { ignoreExpectedError } from '../shared/expectedError'
 import { listCustomMcpProfiles, registerCustomMcpProfile, removeCustomMcpProfile } from './mcpConfig'
 import { profilesPath } from './mcpDetectedClients'
 import { migrateMcpHostsToHttp, readMcpMigrationState } from './mcpHostMigration'
@@ -52,8 +53,9 @@ export function broadcastMcpProfilesChanged(): void {
         if (!win.isDestroyed()) win.webContents.send('nomi:mcp:profiles-changed')
       }
     })
-    .catch(() => {
+    .catch((error) => {
       /* 测试环境无 electron → no-op */
+      ignoreExpectedError('mcp-profiles-no-electron-runtime', error)
     })
 }
 

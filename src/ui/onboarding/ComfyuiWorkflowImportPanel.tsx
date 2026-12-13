@@ -17,6 +17,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconFileImport, IconWand, IconAlertTriangle, IconMovie, IconPhoto, IconPlus, IconTrash, IconX } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
+import { logRendererWarn } from '../../desktop/rendererLog'
 import { NomiSelect } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { cancelComfyCandidateTestRevision, type TaskKind } from '../../workbench/api/taskApi'
@@ -176,7 +177,7 @@ export function ComfyuiWorkflowImportPanel({ onImported, onVerificationRequested
     if (!call) return
     void call(value, vendorKey)
       .then((r) => { if (reconcileSeq.current === seq && r && r.ok) setReconcile(r) })
-      .catch(() => {})
+      .catch((error) => logRendererWarn('comfyui-workflow-reconcile-failed', { vendorKey }, error))
   }, [vendorKey])
 
   const reset = React.useCallback(() => {
