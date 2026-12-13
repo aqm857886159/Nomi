@@ -8,7 +8,8 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "reviewed",
+  "status": "fixed",
+  "fixedInPr": 1921,
   "manualReview": "reviewed",
   "rootCauseContract": "docs/fixes/2026-12-13-mcp-real-case-opt.root-cause.json",
   "classCheck": {
@@ -28,6 +29,7 @@
     "electron/capabilityCore/mcpNodeLauncherRelaunch.test.ts"
   ],
   "completionCommits": [
-    "b434b142d"
+    "b434b142d",
+    "5c0a71092"
   ]
 }
