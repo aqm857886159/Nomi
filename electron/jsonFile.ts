@@ -92,12 +92,11 @@ function createTempPathTracker(stagedPaths: string[]): (targetPath: string) => s
   };
 }
 
-export async function writeJsonFileAtomicAsync(
+export async function writeJsonBytesAtomicAsync(
   filePath: string,
-  value: unknown,
+  bytes: Buffer,
   options: WriteJsonFileAtomicOptions = {},
 ): Promise<void> {
-  const bytes = serializeJsonBytes(value);
   await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
   const stagedPaths: string[] = [];
   try {
@@ -117,8 +116,19 @@ export async function writeJsonFileAtomicAsync(
   }
 }
 
-export function writeJsonFileAtomic(filePath: string, value: unknown, options: WriteJsonFileAtomicOptions = {}): void {
-  const bytes = serializeJsonBytes(value);
+export async function writeJsonFileAtomicAsync(
+  filePath: string,
+  value: unknown,
+  options: WriteJsonFileAtomicOptions = {},
+): Promise<void> {
+  return writeJsonBytesAtomicAsync(filePath, serializeJsonBytes(value), options);
+}
+
+export function writeJsonBytesAtomic(
+  filePath: string,
+  bytes: Buffer,
+  options: WriteJsonFileAtomicOptions = {},
+): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const stagedPaths: string[] = [];
   try {
@@ -142,6 +152,10 @@ export function writeJsonFileAtomic(filePath: string, value: unknown, options: W
       }
     }
   }
+}
+
+export function writeJsonFileAtomic(filePath: string, value: unknown, options: WriteJsonFileAtomicOptions = {}): void {
+  writeJsonBytesAtomic(filePath, serializeJsonBytes(value), options);
 }
 
 export async function readJsonFileAsync(filePath: string, options: ReadJsonFileAsyncOptions = {}): Promise<unknown> {

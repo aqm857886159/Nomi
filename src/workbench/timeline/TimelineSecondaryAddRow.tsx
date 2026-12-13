@@ -44,7 +44,7 @@ export function TimelineSecondaryAddRow({
   if (!showAudio && !showText) return null
 
   const addText = () => {
-    const playhead = useWorkbenchStore.getState().timeline.playheadFrame
+    const playhead = useWorkbenchStore.getState().timelinePlayheadFrame
     selectTimelineTextClip(addTimelineTextClip('caption', playhead))
   }
   // 收起态音频轨没有 lane → 让虚线 lane 本身收音频拖放(落到播放头)。
@@ -52,7 +52,7 @@ export function TimelineSecondaryAddRow({
     setDropHover(false)
     setFeedback('')
     if (!showAudio) return
-    const playhead = useWorkbenchStore.getState().timeline.playheadFrame
+    const playhead = useWorkbenchStore.getState().timelinePlayheadFrame
     const result = tryAddAssetFromDragData(event.dataTransfer.getData(ASSET_LIBRARY_DRAG_MIME), {
       fps,
       startFrame: playhead,
@@ -66,9 +66,9 @@ export function TimelineSecondaryAddRow({
   const acceptsAudio = (types: readonly string[]) => showAudio && types.includes(ASSET_LIBRARY_DRAG_MIME)
 
   const musicPlacement = () => {
-    const timeline = useWorkbenchStore.getState().timeline
-    const audioTrackEmpty = timeline.tracks.every((track) => track.type !== 'audio' || track.clips.length === 0)
-    return { fps: timeline.fps, startFrame: audioTrackEmpty ? 0 : timeline.playheadFrame }
+    const state = useWorkbenchStore.getState()
+    const audioTrackEmpty = state.timeline.tracks.every((track) => track.type !== 'audio' || track.clips.length === 0)
+    return { fps: state.timeline.fps, startFrame: audioTrackEmpty ? 0 : state.timelinePlayheadFrame }
   }
 
   // 「＋配乐」：与「＋字幕」对称的点击入口。此前配乐只有拖放一条路，而全 App 拖不出音频素材

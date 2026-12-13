@@ -152,4 +152,32 @@ describe("skill.write transport adapter", () => {
     }, signal());
     expect(result).toMatchObject({ ok: false, code: "capability_execution_failed" });
   });
+
+  it("preserves exact frontmatter validation and importer failure diagnostics under skill_invalid", async () => {
+    const importer = vi.fn((_pkg: SkillPackage): ImportSkillResult => ({
+      ok: false,
+      error: "SKILL.md frontmatter requires a non-empty description",
+    }));
+    const adapter = createPiSkillWriteTransportAdapter({ readRecords: () => [], importPackage: importer });
+    const brokenYaml = "---\nname: bad\ndescription: 为 anchor（`carrier: visual`）写提示词\n---\n\nbody";
+    await expect(
+      adapter.prepare(call({ args: { dirName: "bad", skillMarkdown: brokenYaml } }), { target, preconditions }, signal()),
+    ).rejects.toMatchObject({
+      code: "capability_input_invalid",
+      detail: expect.stringMatching(/YAML|frontmatter|SKILL\.md|description/i),
+    });
+
+    const prepared = await adapter.prepare(call(), { target, preconditions }, signal());
+    const failedImport = await adapter.execute(prepared!, {
+      receiptProposalId: "receipt-skill-invalid",
+      approvalId: "approval-skill-invalid",
+      actionHash: prepared!.invocation.actionHash,
+    }, signal());
+    expect(failedImport).toMatchObject({
+      ok: false,
+      code: "skill_invalid",
+      issues: [{ path: "skillMarkdown", kind: "invalid" }],
+    });
+    expect((failedImport as { ok: false; message: string }).message).toContain("non-empty description");
+  });
 });

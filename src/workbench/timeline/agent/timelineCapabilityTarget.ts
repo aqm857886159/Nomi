@@ -10,7 +10,7 @@ import type {
 import { makeChangeId, parseChangeId } from '../../../../electron/shared/agentCapabilities/changeId'
 import { SurfacePortWireError } from '../../../../electron/shared/surfacePortBinding'
 import { requireCapabilityProjectId } from '../../capability/capabilityProjectBinding'
-import { createWorkbenchAdoptionPorts, readWorkbenchTimeline } from '../../adoption/adoptionStorePorts'
+import { createWorkbenchAdoptionPorts, readWorkbenchTimeline, readWorkbenchTimelineSnapshot } from '../../adoption/adoptionStorePorts'
 import { useWorkbenchStore } from '../../workbenchStore'
 import {
   applyTimelineOperations,
@@ -189,7 +189,7 @@ function previewPlan(plan: TimelineEditPlanInput, base: TimelineState) {
 }
 
 export function executeTimelineReadTarget(input: Exclude<TimelineReadInput, { operation: 'preview_timeline' }>): JsonRecord {
-  const timeline = readWorkbenchTimeline()
+  const timeline = input.operation === 'read_timeline' ? readWorkbenchTimelineSnapshot() : readWorkbenchTimeline()
   if (input.operation === 'read_timeline') {
     return { operation: input.operation, ...projectTimeline(timeline) }
   }

@@ -11,6 +11,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { collapseV4Flow } from './agentPanelV4Collapse'
 import { zhAgentResident } from '../../../i18n/locales/agentResident'
 import { zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
+import { zhLibraries } from '../../../i18n/locales/libraries'
 import { V4Intervention, V4Queue, V4TaskCard } from './AgentPanelV4Cards'
 import { V4ContextRing } from './AgentPanelV4Context'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
@@ -806,4 +807,93 @@ it('the host notice on a receipt shows even when its process row is collapsed', 
   expect(markup.match(/data-v4-notice="director-patch"/g)).toHaveLength(1)
   expect(markup).toContain('这次改动覆盖了你在镜头 2 的手调，可撤销')
   expect(markup.indexOf('data-v4-notice')).toBeLessThan(markup.indexOf('第二镜已改成特写'))
+})
+
+describe('V4ErrorBar, V4ToolFailureRow & receipt tooltip projection', () => {
+  it('never overwrites localized tool failures with unknown error and renders clean danger CTA on top-level V4ErrorBar', () => {
+    const markup = html(el(AgentPanelV4Panel, {
+      slotHandlers: NO_HANDLERS,
+      flowHandlers: { onErrorAction: () => undefined },
+      context: usage,
+      flow: [
+        { kind: 'user', text: '把第 1 镜移到 24 帧' },
+        {
+          kind: 'error',
+          reason: zhAgentPanelV4.capErrSurfaceAuthoritySummary,
+          failure: {
+            code: 'surface_authority_denied',
+            recoveryAction: 'feedback',
+            targetSurface: 'preview',
+          },
+        },
+      ],
+    }))
+    expect(markup).toContain('data-v4-block="errorbar"')
+    expect(markup).toContain(zhAgentPanelV4.capErrSurfaceAuthoritySummary)
+    expect(markup).toContain(zhAgentPanelV4.capErrSurfaceAuthorityHint)
+    expect(markup).not.toContain(zhLibraries.skill.unknownError)
+    expect(markup).toContain('bg-nomi-danger')
+    expect(markup).not.toContain('bg-workbench-danger')
+  })
+
+  it('renders tool-level failures inside V4Process as compact V4ToolFailureRow instead of full V4ErrorBar', () => {
+    const markup = html(el(AgentPanelV4Panel, {
+      slotHandlers: NO_HANDLERS,
+      flowHandlers: { onErrorAction: () => undefined },
+      context: usage,
+      flow: [
+        { kind: 'user', text: '把第 1 镜移到 24 帧' },
+        {
+          kind: 'process',
+          running: false,
+          failed: true,
+          toolCount: 1,
+          retries: 0,
+          label: '已调用 edit_timeline',
+          details: [
+            {
+              index: 1,
+              item: {
+                kind: 'tool',
+                receipt: {
+                  label: '调整时间轴',
+                  action: 'timeline',
+                  status: 'output-error',
+                  toolCallId: 'call-err-1',
+                  summary: zhAgentPanelV4.capErrMoveOverlapSummary,
+                  failure: { code: 'move_overlap', recoveryAction: 'refresh-state' },
+                },
+              },
+            },
+            {
+              index: 1,
+              item: {
+                kind: 'error',
+                reason: zhAgentPanelV4.capErrMoveOverlapSummary,
+                failure: { code: 'move_overlap', recoveryAction: 'refresh-state' },
+              },
+            },
+          ],
+          segments: [],
+        },
+      ],
+    }))
+    expect(markup).toContain('data-v4-block="tool-error"')
+    expect(markup).not.toContain('data-v4-block="errorbar"')
+    expect(markup).toContain(zhAgentPanelV4.capErrMoveOverlapSummary)
+    expect(markup).not.toContain(zhLibraries.skill.unknownError)
+  })
+
+  it('adds full-summary title tooltip on truncated tool receipts', () => {
+    const longSummary = '把镜头 1 到镜头 4 写入时间轴并设置 12 帧交叉溶解转场效果的完整摘要'
+    const receipt: ToolReceipt = {
+      label: '调整时间轴',
+      action: 'timeline',
+      status: 'output-available',
+      toolCallId: 'call-tooltip-1',
+      summary: longSummary,
+    }
+    const markup = html(el(V4ToolReceipt, { receipt, statusLabel: '已完成' }))
+    expect(markup).toContain(`title="${longSummary}"`)
+  })
 })

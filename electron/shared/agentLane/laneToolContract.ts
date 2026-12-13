@@ -36,6 +36,7 @@ import type { ModelFacingToolExample as LaneToolExample, ModelFacingToolSpec as 
 import { issuesFromZod, publicToolInputIssues, renderToolInputIssue, zodIssuesOfError, type ToolInputIssue } from "./toolInputIssues";
 import type { LaneToolPublicFailure } from "./laneToolFailureEnvelope";
 import type { GenerationProblem } from "../generationProblem";
+import type { CapabilityRecoveryAction, CapabilityTargetSurface } from "../agentCapabilities/capabilityErrorProjection";
 
 export {
   MODEL_TOOL_READ_TIMEOUT_MS as LANE_READ_TOOL_TIMEOUT_MS,
@@ -75,6 +76,8 @@ export interface LaneToolFailureShape {
   readonly useInstead?: string;
   /** 生成起草期被拒的闭合原因（`generationProblem.ts`）。公开信封里原样带出去：它只有码和目录事实，没有收到的值。 */
   readonly problem?: GenerationProblem;
+  readonly recoveryAction?: CapabilityRecoveryAction;
+  readonly targetSurface?: CapabilityTargetSurface;
 }
 
 /** 一个例子塞进拒收信的上限：再长就不是「照着改」，是又一份要读的说明书。 */
@@ -186,6 +189,8 @@ export function laneToolPublicFailure(failure: LaneToolFailureShape): LaneToolPu
     ...(failure.issues ? { issues: publicToolInputIssues(failure.issues) } : {}),
     ...(failure.useInstead ? { useInstead: failure.useInstead } : {}),
     ...(failure.problem ? { problem: failure.problem } : {}),
+    ...(failure.recoveryAction ? { recoveryAction: failure.recoveryAction } : {}),
+    ...(failure.targetSurface ? { targetSurface: failure.targetSurface } : {}),
   };
 }
 
@@ -206,6 +211,8 @@ export function laneToolFailureToRpc(failure: LaneToolFailureShape): Readonly<Re
     ...(failure.issues ? { issues: publicToolInputIssues(failure.issues) } : {}),
     ...(failure.useInstead ? { useInstead: failure.useInstead } : {}),
     ...(failure.problem ? { problem: failure.problem } : {}),
+    ...(failure.recoveryAction ? { recoveryAction: failure.recoveryAction } : {}),
+    ...(failure.targetSurface ? { targetSurface: failure.targetSurface } : {}),
   };
 }
 

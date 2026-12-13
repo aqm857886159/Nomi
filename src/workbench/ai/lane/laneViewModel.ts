@@ -37,6 +37,7 @@ import type { LaneToolPublicFailure } from '../../../../electron/shared/agentLan
 import type { AssistantFailureFacts } from './laneCommandFailure'
 import type { V4InterventionSource } from '../v4/agentPanelV4Intervention'
 import { resolveModelToolCapabilityId } from '../../../../electron/shared/agentCapabilities/modelFacingToolRegistry'
+import { inferTargetSurfaceForTool } from '../../../../electron/shared/agentCapabilities/capabilityErrorProjection'
 import { actionFamilyForCapability } from '../v4/agentPanelV4ActionFamily'
 import type {
   ContextUsage,
@@ -289,6 +290,9 @@ function mergeAssistantTextPerTurn(
   return merged
 }
 
+/** 原生文件/终端工具名集合（无结构化信封时走清洗兜底摘要）。 */
+const NATIVE_TOOL_NAMES = new Set(['read', 'ls', 'grep', 'find', 'edit', 'write', 'bash'])
+
 /** 收据七态里，「结果回来了」只有三种可能：成了 / 被闸拒了 / 坏了。 */
 function settledStatus(isError: boolean, denied: boolean): V4ToolStatus {
   if (!isError) return 'output-available'
@@ -436,7 +440,24 @@ export function laneViewModel(projection: LaneProjection, labels: LaneViewModelL
     // 没有摘要、没有展开体）。理由住在用户自己填它的那张介入槽里；再把它印到行尾、又塞进
     // 展开体，同一句话就在面板上出现三次——设计实验室 P6 探针把这一格接上真投影时当场红了。
     const { summary: _summary, ...withoutSummary } = existing.receipt
-    const failure = part.isError ? labels.toolFailure(part.text, part.failure) : undefined
+    let failureEnvelope = part.isError ? part.failure : undefined
+    let failure = part.isError ? labels.toolFailure(part.text, part.failure) : undefined
+    if (part.isError && !part.failure && !failure) {
+      if (part.text.startsWith('surface_authority_denied:')) {
+        const target = /requires the ([a-z_-]+) surface/i.exec(part.text)?.[1]
+        const targetSurface = inferTargetSurfaceForTool(slot.toolName, target)
+        failureEnvelope = {
+          code: 'surface_authority_denied',
+          recoveryAction: 'feedback',
+          ...(targetSurface ? { targetSurface } : {}),
+        }
+        failure = labels.toolFailure(part.text, failureEnvelope) ?? (redactResidentSensitiveText(part.text) || undefined)
+      } else if (NATIVE_TOOL_NAMES.has(slot.toolName)) {
+        failureEnvelope = { code: 'tool_execution_failed', recoveryAction: 'feedback' }
+        const firstLine = redactResidentSensitiveText(part.text.split(/\r?\n/, 1)[0]?.replace(/\bNext:.*$/i, '').trim() ?? '')
+        failure = firstLine || labels.toolFailure(part.text, failureEnvelope) || undefined
+      }
+    }
     // 「等用户」不再以失败的形状出现（2026-09-22 裁决 A：`generate` 在预检期等、以成功形状返回），
     // 所以这里不再有「这条 isError 其实不是失败」那条旁路——`isError` 就是失败。
     items[slot.index] = {
@@ -451,6 +472,7 @@ export function laneViewModel(projection: LaneProjection, labels: LaneViewModelL
           : { ...withoutSummary, status: 'output-denied' }
         : { ...(part.isError ? withoutSummary : existing.receipt), status: settledStatus(part.isError, false),
           ...(failure ? { summary: redactResidentSensitiveText(failure) } : {}),
+          ...(failureEnvelope ? { failure: failureEnvelope } : {}),
           ...(!part.isError && part.toolCallId === undoableToolCallId
             && capabilitySupportsUndo(resolveModelToolCapabilityId(slot.toolName, slot.args) ?? slot.toolName, slot.args) ? { undoable: true } : {}),
           // `generate` 交出去的那一次出价：卡关掉以后收据下挂那几镜的组指向（读的是信封里的 operationId，不从正文猜）。
@@ -466,7 +488,7 @@ export function laneViewModel(projection: LaneProjection, labels: LaneViewModelL
           // `The current target could not accept this action (surface_port_stale). Next: …`
           // （审计 §5 / B03 截图）。信封缺席就不印展开体，仍不印原文。
           output: part.isError
-            ? (part.failure ? redactResidentSensitiveText(labels.toolFailureDetail(part.failure)) : undefined)
+            ? (failureEnvelope ? redactResidentSensitiveText(labels.toolFailureDetail(failureEnvelope)) : undefined)
             // 成功的回包是给模型读的（英文、带 `User sees:`、可能带 id / JSON），**不进展开体**：「做了什么」
             // 由这一行的 label + summary 说，撤销钮在行尾；排查去转录 / 轨迹看原文。
             : undefined },
