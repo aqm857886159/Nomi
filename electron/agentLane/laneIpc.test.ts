@@ -177,8 +177,8 @@ describe('desktop lane lifecycle', () => {
     const seen: string[] = []
     let context = ''
     const workspace = { captureInputSignal: () => new AbortController().signal, projection: () => ({ lanes: [{ laneName: 'main', sessionId: 'session-main' }], active: { lane: 'main', parts: [] } }),
-      subscribe: () => () => {}, close: vi.fn(), execute: vi.fn(async (command) => {
-        if (command.kind === 'prompt') { seen.push(`${command.text}:${context}`); await prompt }
+      subscribe: () => () => {}, close: vi.fn(), execute: vi.fn(async (command, options) => {
+        if (command.kind === 'prompt') { seen.push(`${command.text}:${context}`); options.onAccepted(); await prompt }
         else seen.push(command.kind)
         return {}
       }) } as unknown as LaneWorkspaceHandle
@@ -213,16 +213,20 @@ describe('desktop lane lifecycle', () => {
     const make = () => ({ captureInputSignal: () => new AbortController().signal, projection: () => ({ lanes: [{ laneName: 'main', sessionId: 'session-main' }], active: { lane: 'main', parts: [] } }),
       subscribe: () => () => {}, close: vi.fn(), execute: vi.fn(async () => ({})) })
     const first = make(), second = make()
-    const registration = registerAgentLaneIpc({ openWorkspace: vi.fn().mockResolvedValueOnce(first).mockResolvedValueOnce(second),
+    const updateModel = vi.fn()
+    const registration = registerAgentLaneIpc({ updateModel, openWorkspace: vi.fn().mockResolvedValueOnce(first).mockResolvedValueOnce(second),
       validate: vi.fn(), configure: async () => { entered(); await blocked }, receipt: vi.fn(), singleShot: vi.fn(), updatePolicy: vi.fn(), restoreInput: vi.fn() })
     const send = (wire: unknown) => ipc.handlers.get(LANE_IPC_CHANNELS.command)!({ sender }, wire)
     try {
       const opened = await send({ kind: 'workspace-open' }) as { workspaceId: string }
       const pending = send({ kind: 'prompt', text: 'belongs to first', context: {}, expectedLane: 'main', expectedSessionId: 'session-main', workspaceId: opened.workspaceId })
       await configuring
+      const update = send({ kind: 'workspace-model', workspaceId: opened.workspaceId })
       await send({ kind: 'workspace-open' })
       release()
       expect(await pending).toMatchObject({ ok: false })
+      expect(await update).toMatchObject({ ok: false, code: 'agent_lane_workspace_stale' })
+      expect(updateModel).not.toHaveBeenCalled()
       expect(first.execute).not.toHaveBeenCalled()
       expect(second.execute).not.toHaveBeenCalled()
     } finally { release(); await registration.dispose() }
@@ -326,4 +330,46 @@ describe('quit lifecycle', () => {
     expect(result).toMatchObject({ ok: false, code: 'agent_lane_disposed' })
     expect(ipc.handlers.has(LANE_IPC_CHANNELS.command)).toBe(true)
   })
+})
+
+it.each(['steer', 'follow-up', 'workspace-model'])('serializes %s until prompt admission, leaving abort and approvals free', async kind => {
+  const sender = { id: 1, send: vi.fn(), isDestroyed: () => false, once: vi.fn(), removeListener: vi.fn() }
+  let acknowledge!: () => void, finish!: () => void, entered!: () => void
+  const started = new Promise<void>(resolve => { entered = resolve })
+  const pending = new Promise<void>(resolve => { finish = resolve })
+  const order: string[] = []
+  const workspace = {
+    captureInputSignal: () => new AbortController().signal,
+    projection: () => ({ lanes: [{ laneName: 'main', sessionId: 's' }], active: { lane: 'main', parts: [] } }),
+    subscribe: () => () => {}, close: vi.fn(),
+    execute: async (command: { kind: string }, options: { onAccepted: () => void }) => {
+      if (command.kind === 'prompt') {
+        acknowledge = options.onAccepted
+        entered()
+        await pending
+        throw new Error('late provider failure')
+      }
+      order.push(command.kind)
+      return {}
+    },
+  } as unknown as LaneWorkspaceHandle
+  const registration = registerAgentLaneIpc({ openWorkspace: async () => workspace, validate: vi.fn(),
+    configure: async (_event, wire) => { order.push((wire as { text: string }).text) },
+    updateModel: async () => { order.push('model') },
+    receipt: vi.fn(), singleShot: vi.fn(), updatePolicy: vi.fn(), restoreInput: vi.fn() })
+  const send = (wire: unknown) => ipc.handlers.get(LANE_IPC_CHANNELS.command)!({ sender }, wire)
+  try {
+    const opened = await send({ kind: 'workspace-open' }) as { workspaceId: string }
+    const common = { workspaceId: opened.workspaceId, expectedLane: 'main', expectedSessionId: 's' }
+    const first = send({ ...common, kind: 'prompt', text: 'A' })
+    await started
+    const second = send({ ...common, kind, text: 'B' })
+    await send({ ...common, kind: 'approval', toolCallId: 'tool', action: 'allow-once' })
+    await send({ ...common, kind: 'abort' })
+    expect(order).toEqual(['A', 'approval', 'abort'])
+    acknowledge()
+    expect(await first).toMatchObject({ ok: true })
+    expect(await second).toMatchObject({ ok: true })
+    expect(order.slice(3)).toEqual(kind === 'workspace-model' ? ['model'] : ['B', kind])
+  } finally { finish(); await registration.dispose() }
 })

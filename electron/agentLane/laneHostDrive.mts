@@ -36,7 +36,8 @@ import {
   type LiveLaneOperation,
   type QueuedMessageRecord,
 } from './laneHostRecovery.mjs';
-import { createLaneStreamFn } from './laneProviderGuard.mjs';
+import { logWarn } from '../logging/logger.js';
+import { createLaneStreamFn, laneErrorAssistant } from './laneProviderGuard.mjs';
 import { laneInputIntent, type LaneActiveRunMeta } from './laneInputIntent.mjs';
 import { laneOriginalText } from './laneOriginalInput.mjs';
 import type { createLaneRepeatedFailureTracker } from './laneRepeatedFailure.mjs';
@@ -122,6 +123,27 @@ export function createLaneHostDrive(deps: {
   const entryIdByMessage = new WeakMap<object, string>();
 
   const streamFn = createLaneStreamFn(models, options);
+  const compactionStreamFn = createLaneStreamFn(models, options, { rewritePayload: false });
+
+  async function compactSession(signal?: AbortSignal, force = false): Promise<boolean> {
+    const compacted = await maybeCompactLaneSession({
+      session, model, streamFn: compactionStreamFn, settings: compactionSettings, options, retry: retryPolicy, signal, force,
+    }).catch((error: unknown) => {
+      if (signal?.aborted || liveOperation?.abortRequested || isClosed()) throw error;
+      logWarn('agent', 'lane-compaction-failed', { lane: laneName, force }, error);
+      return false;
+    });
+    signal?.throwIfAborted();
+    if (liveOperation?.abortRequested || isClosed()) throw new Error('agent_lane_input_cancelled');
+    return compacted;
+  }
+
+  async function recordFailure(runId: string, message: AssistantMessage): Promise<void> {
+    trace.onAssistantMessageEnd(runId, message);
+    const id = await session.appendMessage(message);
+    const persisted = session.getEntry(id);
+    if (persisted) history.append(persisted);
+  }
 
   const buildRequestContext = async (baseMessages: readonly AgentMessage[]): Promise<{
     messages: AgentMessage[];
@@ -269,6 +291,7 @@ export function createLaneHostDrive(deps: {
     toolExecution: 'sequential',
     identity: { attribution: null },
     convertToLlm: async (messages) => {
+      options.input?.resetPdfStash?.();
       const mapped = await Promise.all(messages.map(async (message, index) => {
         if (!isLaneInputMessage(message)) return message;
         if (!options.input) throw new Error('This lane cannot resolve its recorded input context.');
@@ -318,15 +341,7 @@ export function createLaneHostDrive(deps: {
       };
     },
     prepareNextTurnWithContext: async (turnCtx, signal) => {
-      await maybeCompactLaneSession({
-        session,
-        model,
-        streamFn,
-        settings: compactionSettings,
-        options,
-        retry: retryPolicy,
-        signal,
-      });
+      await compactSession(signal);
       await history.reset(session.getTipId());
       const projectedMessages = session.buildSessionContext().messages;
       const nextContext = await buildRequestContext(projectedMessages);
@@ -473,28 +488,19 @@ export function createLaneHostDrive(deps: {
       lastAssistant: undefined,
     };
     liveOperation = op;
-    turn.onRunStart(runId);
-    trace.onRunStart({ runId, startedAt });
-    publish();
-
     let retryAttempt = 0;
     let status: LaneTraceRun['status'] = 'completed';
     try {
+      turn.onRunStart(runId);
+      trace.onRunStart({ runId, startedAt });
+      publish();
       for (;;) {
         if (op.abortRequested || isClosed()) {
           status = 'aborted';
           break;
         }
         if (retryAttempt === 0 && !op.overflowRecoveryAttempted) {
-          const preCompacted = await maybeCompactLaneSession({
-            session,
-            model,
-            streamFn,
-            settings: compactionSettings,
-            options,
-            retry: retryPolicy,
-            signal: op.abortController.signal,
-          });
+          const preCompacted = await compactSession(op.abortController.signal);
           if (preCompacted) {
             await history.reset(session.getTipId());
           }
@@ -523,16 +529,7 @@ export function createLaneHostDrive(deps: {
         ) {
           op.overflowRecoveryAttempted = true;
           await omitFailedAssistantAttempt(session, entryIdByMessage, last);
-          const compacted = await maybeCompactLaneSession({
-            session,
-            model,
-            streamFn,
-            settings: compactionSettings,
-            options,
-            retry: retryPolicy,
-            signal: op.abortController.signal,
-            force: true,
-          }).catch(() => false);
+          const compacted = await compactSession(op.abortController.signal, true);
           if (compacted) {
             await history.reset(session.getTipId());
             publish();
@@ -545,10 +542,7 @@ export function createLaneHostDrive(deps: {
               stopReason: 'error',
               errorMessage: PI_CONTEXT_OVERFLOW_MESSAGE,
             };
-            trace.onAssistantMessageEnd(runId, overflowFailure);
-            const id = await session.appendMessage(overflowFailure);
-            const persisted = session.getEntry(id);
-            if (persisted) history.append(persisted);
+            await recordFailure(runId, overflowFailure);
             status = 'failed';
             break;
           }
@@ -583,20 +577,19 @@ export function createLaneHostDrive(deps: {
           status = 'failed';
           break;
         }
-        const compacted = await maybeCompactLaneSession({
-          session,
-          model,
-          streamFn,
-          settings: compactionSettings,
-          options,
-          retry: retryPolicy,
-          signal: op.abortController.signal,
-        });
+        const compacted = await compactSession(op.abortController.signal);
         if (compacted) {
           await history.reset(session.getTipId());
         }
         status = 'completed';
         break;
+      }
+    } catch (error) {
+      if (op.abortRequested || isClosed()) {
+        status = 'aborted';
+      } else {
+        status = 'failed';
+        await recordFailure(runId, laneErrorAssistant(model, error));
       }
     } finally {
       const endedAt = Date.now();
@@ -629,13 +622,15 @@ export function createLaneHostDrive(deps: {
   if (interrupted.unpairedCalls.length > 0 && interrupted.assistantMessage) {
     const controller = new AbortController();
     recoveryAbortController = controller;
-    activeDrivePromise = replayInterruptedToolCalls({
+    const recoveryPromise = replayInterruptedToolCalls({
       laneName, session, history, interrupted, executableTools,
       runBeforeToolHook, flushDeferredNotes, publish, driveOperation, signal: controller.signal,
     }).finally(() => {
       if (recoveryAbortController === controller) recoveryAbortController = null;
-      activeDrivePromise = null;
+      if (activeDrivePromise === recoveryPromise) activeDrivePromise = null;
     });
+    void recoveryPromise.catch(() => undefined);
+    activeDrivePromise = recoveryPromise;
   }
 
   return {

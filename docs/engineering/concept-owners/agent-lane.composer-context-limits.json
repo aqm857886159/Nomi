@@ -1,0 +1,27 @@
+{
+  "name": "Agent 对话 IPC 上下文边界上限单一真源（渲染层采样与主进程校验共用）",
+  "subject": "agent-lane.composer-context-limits",
+  "lifecycle": "host",
+  "authority_kind": "schema",
+  "trust_domain": "shared",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/shared/agentLane/laneDesktopContracts.ts",
+    "symbol": "LANE_COMPOSER_CONTEXT_LIMITS"
+  },
+  "write_api": [
+    {
+      "path": "electron/shared/agentLane/laneDesktopContracts.ts",
+      "symbol": "LANE_COMPOSER_CONTEXT_LIMITS"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/agentLane/laneDesktopInput.test.ts",
+  "allowed_consumers": [
+    "electron/agentLane/laneDesktopInput.ts",
+    "src/workbench/ai/v4/useAgentPanelV4Actions.ts"
+  ],
+  "since": "2026-12-13",
+  "notes": "合同 docs/fixes/2026-12-13-agent-ipc-models-and-error-masking.root-cause.json：渲染层采样（useAgentPanelV4Actions / residentContextSnapshot）与主进程校验（laneDesktopInput）共用同一套 IPC 上限常数（256KB / 256 handles / 256 plans / 500 title / 128 shotIds / 64 attachments），并配合 O(N) canvasSelection 定位器消除 120+ 选区二次爆炸与不透明拦截。"
+}

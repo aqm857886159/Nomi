@@ -1,0 +1,272 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-13-preview-igpu-stutter",
+  "problem_type": "Wall-clock drift hard-seek sawtooth loop + per-frame preview re-renders & iGPU compositing overhead",
+  "symptom": "On iGPU (integrated graphics) machines, continuous timeline video preview playback consistently stutters with periodic 20%+ CPU spikes.",
+  "direct_cause": "(1) useTimelinePlaybackClock advanced playheadFrame unconditionally via JS performance.now() rAF while usePreviewVideoPlayheadSync and usePreviewBgmPlayback guessed user scrubs via |media.currentTime - nextTime| >= 0.3s, triggering repeated Chromium hard seeks (decoder pipeline flush -> CPU spike -> further lag -> next hard seek) whenever iGPU startup or decode jitter exceeded 300ms; (2) PreviewStagePlayer subscribed directly to high-frequency timelinePlayheadFrame and passed currentSeconds into TimelinePreview/PreviewControlBar, forcing 30-60fps full-preview re-renders and unconditional video.volume/muted writes; (3) main <video> lacked preload='auto' and unconditionally attached will-change-transform + identity CSS transform, blocking Chromium iGPU hardware overlay promotion.",
+  "class_root": "Playback lacked an explicit distinction between user-initiated seek intent and continuous playback progression, lacked a media-clock master for active single-video playback, and lacked discrete stage snapshot isolation for high-frequency playhead updates.",
+  "affected_population": [
+    "Creators playing back video timelines in PreviewWorkspace on iGPU / integrated-graphics hardware",
+    "Creators playing back video clips inside ClipNodePreview or timelines with BGM audio tracks",
+    "Creators playing timelines with decode jitter, keyframe startup latency, or trimmed clips"
+  ],
+  "scope_paths": [
+    "src/workbench/workbenchStore.ts",
+    "src/workbench/workbenchStoreLifetime.ts",
+    "src/workbench/player/timelinePlayback.ts",
+    "src/workbench/timeline/useTimelinePlaybackClock.ts",
+    "src/workbench/preview/previewMediaSync.ts",
+    "src/workbench/preview/previewStageSnapshot.ts",
+    "src/workbench/preview/usePreviewVideoPlayheadSync.ts",
+    "src/workbench/preview/usePreviewBgmPlayback.ts",
+    "src/workbench/preview/previewMediaFraming.ts",
+    "src/workbench/preview/PreviewControlBar.tsx",
+    "src/workbench/preview/TimelinePreview.tsx",
+    "src/workbench/preview/TimelineTransitionLayer.tsx",
+    "src/workbench/preview/PreviewWorkspace.tsx",
+    "src/workbench/generationCanvas/nodes/ClipNode.tsx",
+    "src/workbench/generationCanvas/nodes/ClipNodePreview.tsx"
+  ],
+  "entry_points": [
+    "src/workbench/workbenchStore.ts:setTimelinePlayhead -> timelinePlayheadSeekEpoch (separates explicit user seeks from steady playback ticks)",
+    "src/workbench/preview/previewMediaSync.ts:syncMediaElementPlayhead, resolvePreviewMediaClockStatus, syncMediaElementAudio (single shared media-clock and explicit-seek enforcement boundary)",
+    "src/workbench/timeline/useTimelinePlaybackClock.ts:useTimelinePlaybackClock (media-clock master during active single-video playback and buffering wall-clock pause)",
+    "src/workbench/preview/previewStageSnapshot.ts:buildPreviewStageRenderKey + PreviewControlBar.tsx:PreviewTimecode (isolates per-frame timecode updates away from PreviewStagePlayer/TimelinePreview)"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://html.spec.whatwg.org/multipage/media.html#seeking",
+      "checked_at": "2026-12-13",
+      "purpose": "Confirm HTMLMediaElement readyState === HAVE_NOTHING ignores synchronous currentTime seeks until loadedmetadata and seeking flushes playback pipelines."
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://chromium.googlesource.com/chromium/src/+/main/components/viz/service/display/README.md",
+      "checked_at": "2026-12-13",
+      "purpose": "Confirm hardware overlay promotion requirements so identity-framed <video> omits redundant transform/will-change-transform hints on iGPU."
+    }
+  ],
+  "invariants": [
+    "During continuous playback (playing === true), neither <video> nor <audio> ever assigns media.currentTime from wall-clock drift; media.currentTime is written only when paused, on explicit timelinePlayheadSeekEpoch change, on clip/URL identity change, on element mount/handoff, or on paused-to-playing start.",
+    "When a single non-transition <video> clip is actively playing (!paused && !seeking && readyState >= 2) with synced clip/seekEpoch, <video>.currentTime drives timelinePlayheadFrame clamped to the clip window via source='playback', and wall-clock progression pauses while <video> is buffering (readyState < 2 / seeking / pending sync).",
+    "PreviewStagePlayer and TimelinePreview subscribe to discrete quantized stage state (active clips, transition bucket, active text clips, quantized audio fade gain, seekEpoch, playing) while PreviewControlBar isolates currentSeconds inside a leaf component, and media volume/muted properties are written only when differing beyond 0.001 or boolean inequality.",
+    "Main preview <video> declares preload='auto' and attaches will-change-transform and inline transform only when clip framing has a non-identity transform (scale !== 1 || offsetX !== 0 || offsetY !== 0)."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/preview/previewMediaSync.ts",
+    "tests": [
+      "src/workbench/preview/previewPlaybackClockSync.test.tsx",
+      "src/workbench/timeline/useTimelinePlaybackClock.test.ts",
+      "src/workbench/timeline/playheadDecoupling.test.tsx"
+    ]
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2027-01-13",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/ClipNodePreview.tsx",
+      "symbol": "usePreviewVideoPlayheadSync"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "usePreviewVideoPlayheadSync"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "symbol": "usePreviewVideoPlayheadSync"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/TimelineMiniPreview.tsx",
+      "symbol": "usePreviewVideoPlayheadSync"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "usePreviewBgmPlayback"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/ClipNode.tsx",
+      "symbol": "useTimelinePlaybackClock"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/PreviewWorkspace.tsx",
+      "symbol": "useTimelinePlaybackClock"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/usePreviewVideoPlayheadSync.ts",
+      "symbol": "syncMediaElementPlayhead"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/usePreviewBgmPlayback.ts",
+      "symbol": "syncMediaElementPlayhead"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/previewMediaSync.ts",
+      "symbol": "syncMediaElementPlayhead"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/previewStageSnapshot.ts",
+      "symbol": "buildPreviewStageRenderKey"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/previewMediaFraming.ts",
+      "symbol": "hasNonIdentityFramingTransform"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/useTimelinePlaybackClock.ts",
+      "symbol": "useTimelinePlaybackClock"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/player/timelinePlayback.ts",
+      "symbol": "resolveTimelineFrameFromMediaTime"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/PreviewControlBar.tsx",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/workbenchStore.ts",
+      "symbol": "timelinePlayheadSeekEpoch"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/workbenchStoreLifetime.ts",
+      "symbol": "timelinePlayheadSeekEpoch"
+    }
+  ],
+  "door_reduction": {
+    "before": 17,
+    "after": 17,
+    "why_not": "All 17 doors are distinct UI preview hosts, shared media-clock/stage-snapshot/framing modules, and store lifetime declarations that now route uniformly through setTimelinePlayhead (with explicit seekEpoch) and previewMediaSync.ts."
+  },
+  "generality_proof": "Replacing wall-clock drift heuristics with an explicit seekEpoch signal from setTimelinePlayhead and routing every <video>, transition <video>, and <audio> player through syncMediaElementPlayhead makes drift-induced hard seeks structurally impossible across all preview hosts; driving useTimelinePlaybackClock from resolvePreviewMediaClockStatus eliminates decode-lag race conditions at the clock boundary.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/workbenchStore.ts",
+      "symbol": "setTimelinePlayhead",
+      "responsibility": "Owns timelinePlayheadFrame and timelinePlayheadSeekEpoch, incrementing seekEpoch on explicit seek calls while keeping playback ticks epoch-neutral."
+    },
+    {
+      "path": "src/workbench/preview/previewMediaSync.ts",
+      "symbol": "syncMediaElementPlayhead",
+      "responsibility": "Single explicit-seek vs steady-playback media.currentTime gate shared by <video>, transition <video>, ClipNodePreview, and BGM <audio>."
+    },
+    {
+      "path": "src/workbench/preview/previewMediaSync.ts",
+      "symbol": "resolvePreviewMediaClockStatus",
+      "responsibility": "Pure media-clock state machine deciding wall-clock, buffering pause, or <video>.currentTime master frame during active playback."
+    },
+    {
+      "path": "src/workbench/preview/previewMediaSync.ts",
+      "symbol": "syncMediaElementAudio",
+      "responsibility": "Idempotent HTMLMediaElement volume (0.001 epsilon) and muted writer preventing per-frame redundant DOM mutations."
+    },
+    {
+      "path": "src/workbench/preview/previewStageSnapshot.ts",
+      "symbol": "buildPreviewStageRenderKey",
+      "responsibility": "Computes discrete quantized stage render keys so PreviewStagePlayer and TimelinePreview skip per-frame re-renders during steady playback."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/preview/usePreviewVideoPlayheadSync.ts",
+      "entry_point": "usePreviewVideoPlayheadSync",
+      "disposition": "enforced",
+      "evidence": "Delegates to previewMediaSync.ts:syncMediaElementPlayhead across TimelinePreview, TimelineTransitionLayer, TimelineMiniPreview, and ClipNodePreview with zero drift-threshold seek branch."
+    },
+    {
+      "path": "src/workbench/preview/usePreviewBgmPlayback.ts",
+      "entry_point": "usePreviewBgmPlayback",
+      "disposition": "enforced",
+      "evidence": "Delegates BGM <audio> seeking and volume updates to previewMediaSync.ts:syncMediaElementPlayhead and syncMediaElementAudio with explicit seekEpoch."
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/ClipNodePreview.tsx",
+      "entry_point": "ClipNodePreview",
+      "disposition": "enforced",
+      "evidence": "Receives explicit seekEpoch from ClipNode.tsx and routes through usePreviewVideoPlayheadSync so canvas clip playback never drift-seeks."
+    },
+    {
+      "path": "src/workbench/export/timelineWebmExport.ts",
+      "entry_point": "exportTimelineToWebm",
+      "disposition": "not-affected",
+      "evidence": "Offline frame-by-frame export explicitly seeks each sampled frame sequentially with await waitForMedia('seeked') rather than running real-time playback."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any real-time media playback surface (main preview <video>, BGM <audio>, transition layer, canvas clip-node preview) that infers user seeks from wall-clock vs media-clock drift will enter a Chromium decoder-flush stutter loop on slower or iGPU decoders.",
+    "same_class_scan": [
+      "git grep -n 'currentTime' src/ inspected every media seek call site across preview, timeline, canvas nodes, and offline export.",
+      "node scripts/door-map.mjs usePreviewVideoPlayheadSync enumerated all 4 video sync callers (TimelinePreview, TimelineTransitionLayer, TimelineMiniPreview, ClipNodePreview).",
+      "node scripts/door-map.mjs usePreviewBgmPlayback and useTimelinePlaybackClock enumerated the BGM audio sync caller and both real-time playback clocks (PreviewWorkspace, ClipNode)."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "src/workbench/preview/previewMediaSync.ts",
+    "invariant": "Steady playback ticks carry source='playback' without incrementing timelinePlayheadSeekEpoch, and syncMediaElementPlayhead has no wall-clock drift threshold path when playing === true.",
+    "failure_mode": "Deleted the 0.3s drift-threshold hard-seek branch from both usePreviewVideoPlayheadSync and usePreviewBgmPlayback; unrequested seeks during continuous playback are unrepresentable without an explicit seekEpoch/clip/element/play-start transition.",
+    "exception_policy": "none",
+    "strategy": "Deleted drift-guessing seek code paths and centralized explicit-seek gating, media-clock master sampling, idempotent audio sync, and discrete stage render keys in previewMediaSync.ts and previewStageSnapshot.ts.",
+    "artifacts": [
+      "src/workbench/workbenchStore.ts",
+      "src/workbench/timeline/useTimelinePlaybackClock.ts",
+      "src/workbench/preview/previewMediaSync.ts",
+      "src/workbench/preview/previewStageSnapshot.ts",
+      "src/workbench/preview/usePreviewVideoPlayheadSync.ts",
+      "src/workbench/preview/usePreviewBgmPlayback.ts",
+      "src/workbench/preview/previewMediaFraming.ts",
+      "src/workbench/preview/PreviewControlBar.tsx",
+      "src/workbench/preview/TimelinePreview.tsx",
+      "src/workbench/preview/PreviewWorkspace.tsx"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/preview/previewPlaybackClockSync.test.tsx",
+    "src/workbench/timeline/useTimelinePlaybackClock.test.ts",
+    "src/workbench/timeline/playheadDecoupling.test.tsx"
+  ],
+  "class_regression_tests": [
+    "src/workbench/preview/previewPlaybackClockSync.test.tsx",
+    "src/workbench/timeline/useTimelinePlaybackClock.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/preview/usePreviewVideoPlayheadSync.ts",
+      "src/workbench/preview/usePreviewBgmPlayback.ts",
+      "src/workbench/preview/TimelinePreview.tsx"
+    ],
+    "rationale": "Removed the playing ? 0.3 : 0.04 drift-threshold hard-seek branch in usePreviewVideoPlayheadSync.ts and usePreviewBgmPlayback.ts, removed unconditional per-frame video.volume/audio.volume writes, removed unconditional will-change-transform on identity-framed <video>, and removed per-frame currentSeconds plumbing through TimelinePreview."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "All invariants are enforced in Nomi React/Zustand/HTMLMediaElement application modules without any third-party package blocker.",
+    "exit_criteria": []
+  },
+  "migration": "No persisted schema or on-disk project migration required; timelinePlayheadSeekEpoch is a transient monotonic window-scoped nonce counter incremented on explicit seeks and project restores.",
+  "residual_risks": [
+    "Physical Windows iGPU (核显) CPU profiler measurement is not runnable on this macOS worker host; deterministic unit tests simulate 400ms decode lag and verify zero hard seeks, media-clock locking, zero redundant volume/render churn, and overlay-ready <video> attributes.",
+    "During active multi-clip visual transitions (~0.5s dissolve/fade), TimelineTransitionLayer still uses wall-clock progression to animate opacity while suppressing drift hard-seeks on the incoming <video>."
+  ]
+}

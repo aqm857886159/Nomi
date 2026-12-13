@@ -1,0 +1,29 @@
+{
+  "name": "单次请求的助手模型偏好",
+  "subject": "agent.single-shot-model-pref",
+  "lifecycle": "execution",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/ai/resolveUsableAssistantModelPref.ts",
+    "symbol": "resolveUsableAssistantModelPref"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/ai/resolveUsableAssistantModelPref.ts",
+      "symbol": "resolveUsableAssistantModelPref"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/ai/agentLoopMode.test.ts",
+  "allowed_consumers": [
+    "src/workbench/ai/agentLoopMode.ts",
+    "src/workbench/api/promptLibraryApi.ts",
+    "src/workbench/generationCanvas/agent/shotVerifyJudge.ts",
+    "src/workbench/generationCanvas/nodes/shotTable/factBridge.ts"
+  ],
+  "since": "2026-12-13",
+  "notes": "A5。单次调用沿用面板的可用文本模型筛选和下架后继规则。未读到目录时保留偏好。表上显式指定的读图模型独立生效。"
+}

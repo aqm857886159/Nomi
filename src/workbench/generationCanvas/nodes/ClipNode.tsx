@@ -49,7 +49,7 @@ import { formatClipNodeDuration, resolveClipNodeVisualMode } from './clipNodeVis
 import { buildClipNodeExportTasks, type ClipNodeExportScope } from './clipNodeExport'
 import { dispatchTimelineShortcut } from '../../timeline/timelineShortcuts'
 import { canvasWindowInput, SHORTCUT_SURFACE_ATTRIBUTE } from '../../shortcutSurface'
-import { useTimelinePlaybackClock } from '../../timeline/useTimelinePlaybackClock'
+import { useExplicitSeekPlayhead, useTimelinePlaybackClock } from '../../timeline/useTimelinePlaybackClock'
 import { readVideoDurationSeconds } from '../../../media/videoDurationProbe'
 
 type Props = { node: unknown; selected: boolean; readOnly?: boolean }
@@ -82,7 +82,6 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
     .map((edge) => state.nodes.find((candidate) => candidate.id === edge.source))
     .filter((candidate): candidate is GenerationCanvasNode => Boolean(candidate?.result?.url && (candidate.result.type === 'image' || candidate.result.type === 'video'))))
   const [pickerOpen, setPickerOpen] = React.useState(false)
-  const [playheadFrame, setPlayheadFrame] = React.useState(0)
   const [playing, setPlaying] = React.useState(false)
   const [exporting, setExporting] = React.useState<ClipNodeExportAction | null>(null)
   const [exportScope, setExportScope] = React.useState<ClipNodeExportScope>('full')
@@ -112,15 +111,16 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
   })
   const meta = React.useMemo(() => readClipNodeMeta(node.meta), [node.meta])
   const timeline = React.useMemo(() => clipNodeTimelineFromMeta(meta), [meta])
-  const timelineForView = React.useMemo(
-    () => ({ ...timeline, playheadFrame: Math.min(playheadFrame, timeline.tracks[0]?.clips.at(-1)?.endFrame ?? 0) }),
-    [playheadFrame, timeline],
-  )
   const timelineClips = React.useMemo(() => timeline.tracks[0]?.clips ?? [], [timeline])
+  const durationFrames = timelineClips.reduce((max, clip) => Math.max(max, clip.endFrame), 0)
+  const { playheadFrame, seekEpoch, setPlaybackFrame, seekPlayheadFrame } = useExplicitSeekPlayhead(durationFrames)
+  const timelineForView = React.useMemo(
+    () => ({ ...timeline, playheadFrame: Math.min(playheadFrame, durationFrames) }),
+    [durationFrames, playheadFrame, timeline],
+  )
   const selectedClipId = meta.selectedClipId ? `clip-${meta.selectedClipId}` : undefined
   const activeClip = timelineClips.find((clip) => clip.id === selectedClipId)
   const visualMode = resolveClipNodeVisualMode({ hasClips: timelineClips.length > 0, editingOpen, selectedClip: Boolean(activeClip) })
-  const durationFrames = timelineClips.reduce((max, clip) => Math.max(max, clip.endFrame), 0)
   const upstreamMediaKey = upstreamMedia.map((source) => source.id).join('|')
   const clipActionDisabledReason = exporting
     ? t('generationCommon.clipNode.exporting')
@@ -145,17 +145,12 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
     setPlaying(false)
   }, [selected])
 
-  React.useEffect(() => {
-    const endFrame = timeline.tracks[0]?.clips.at(-1)?.endFrame ?? 0
-    setPlayheadFrame((current) => Math.min(current, endFrame))
-  }, [timeline])
-
   useTimelinePlaybackClock({
     playing,
     playheadFrame,
     durationFrame: durationFrames,
     fps: timeline.fps,
-    onPlayheadChange: setPlayheadFrame,
+    onPlayheadChange: setPlaybackFrame,
     onPlayingChange: setPlaying,
   })
 
@@ -313,11 +308,11 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
   const selectClip = React.useCallback((clipId: string, frame: number) => {
     if (!selected) selectNode(node.id)
     persist({ ...meta, selectedClipId: clipId.replace(/^clip-/, '') }, { history: false })
-    setPlayheadFrame(frame)
+    seekPlayheadFrame(frame)
     setPlaying(false)
     setEditingOpen(true)
     setExportMenuOpen(false)
-  }, [meta, node.id, persist, selectNode, selected])
+  }, [meta, node.id, persist, seekPlayheadFrame, selectNode, selected])
 
   // 手势按下的那一刻就让节点与片段的选中态跟上：不等松手的 click（拖动会吞掉 click，选中态就一直落后于手势）。
   const admitGesture = React.useCallback((clipId: string | null) => {
@@ -498,7 +493,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
         splitMode: false,
       }, (action) => {
         switch (action.type) {
-          case 'nudge-playhead': setPlayheadFrame((frame) => Math.max(0, Math.min(durationFrames, frame + action.delta))); break
+          case 'nudge-playhead': seekPlayheadFrame((frame) => Math.max(0, Math.min(durationFrames, frame + action.delta))); break
           case 'remove-selection': handleRemoveClip(activeClip.id); break
           case 'split-primary': handleSplitClip(activeClip.id, playheadFrame); break
           case 'duplicate-primary': handleDuplicateClip(activeClip.id); break
@@ -510,7 +505,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
     }
     canvasWindowInput.addEventListener('keydown', onKeyDown, true)
     return () => canvasWindowInput.removeEventListener('keydown', onKeyDown, true)
-  }, [activeClip, closeEditing, durationFrames, editingOpen, handleDuplicateClip, handleNudgeClip, handleRemoveClip, handleSplitClip, playheadFrame, readOnly, selected])
+  }, [activeClip, closeEditing, durationFrames, editingOpen, handleDuplicateClip, handleNudgeClip, handleRemoveClip, handleSplitClip, playheadFrame, readOnly, seekPlayheadFrame, selected])
 
   const floatingLayerStyle = React.useMemo<React.CSSProperties | null>(() => {
     if (!anchorRect || typeof window === 'undefined') return null
@@ -567,8 +562,9 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
             timeline={timelineForView}
             playheadFrame={playheadFrame}
             playing={playing}
+            seekEpoch={seekEpoch}
             onPlayingChange={setPlaying}
-            onPlayheadChange={setPlayheadFrame}
+            onPlayheadChange={seekPlayheadFrame}
             onClose={closeEditing}
           />
         </div>, document.body,

@@ -22,6 +22,8 @@ import {
   type EditingSidePanel,
 } from './panelLayout'
 import { useTimelinePlaybackClock } from '../timeline/useTimelinePlaybackClock'
+import { createPreviewVideoMediaClockBridge, resolvePreviewMediaClockStatus } from './previewMediaSync'
+import { buildPreviewStageRenderKey } from './previewStageSnapshot'
 
 // 剪辑面板系统（合同 §2.1 布局 C′）。
 //
@@ -115,22 +117,56 @@ function useApplyGroupLayout(group: React.RefObject<GroupImperativeHandle | null
   }, [group, signature])
 }
 
-function PreviewStagePlayer({ timeline, aspectRatio }: { timeline: ReturnType<typeof useWorkbenchStore.getState>['timeline']; aspectRatio: ReturnType<typeof selectPreviewAspectRatio> }): JSX.Element {
-  const playheadFrame = useWorkbenchStore((state) => state.timelinePlayheadFrame)
+export function PreviewStagePlayer({ timeline, aspectRatio }: { timeline: ReturnType<typeof useWorkbenchStore.getState>['timeline']; aspectRatio: ReturnType<typeof selectPreviewAspectRatio> }): JSX.Element {
   const playing = useWorkbenchStore((state) => state.timelinePlaying)
   const setTimelinePlaying = useWorkbenchStore((state) => state.setTimelinePlaying)
   const setTimelinePlayhead = useWorkbenchStore((state) => state.setTimelinePlayhead)
+  useWorkbenchStore((state) => buildPreviewStageRenderKey({
+    timeline: state.timeline,
+    playheadFrame: state.timelinePlayheadFrame,
+    seekEpoch: state.timelinePlayheadSeekEpoch,
+    playing: state.timelinePlaying,
+  }))
+  const { timelinePlayheadFrame: stagePlayheadFrame, timelinePlayheadSeekEpoch: seekEpoch } = useWorkbenchStore.getState()
+  const mediaClockRef = React.useRef(createPreviewVideoMediaClockBridge())
   const durationFrame = React.useMemo(() => computeTimelineDuration(timeline), [timeline])
-  const activeClips = React.useMemo(() => resolveActiveClipsAtFrame(timeline, playheadFrame), [timeline, playheadFrame])
+  const activeClips = React.useMemo(
+    () => resolveActiveClipsAtFrame(timeline, stagePlayheadFrame),
+    [timeline, stagePlayheadFrame],
+  )
+  const onPlaybackTick = React.useCallback((frame: number) => {
+    setTimelinePlayhead(frame, 'playback')
+  }, [setTimelinePlayhead])
+  const getPlayheadFrame = React.useCallback(() => useWorkbenchStore.getState().timelinePlayheadFrame, [])
+  const readMediaClock = React.useCallback(() => {
+    const state = useWorkbenchStore.getState()
+    return resolvePreviewMediaClockStatus({
+      bridge: mediaClockRef.current,
+      playheadFrame: state.timelinePlayheadFrame,
+      seekEpoch: state.timelinePlayheadSeekEpoch,
+      fps: timeline.fps,
+    })
+  }, [timeline.fps])
 
-  useTimelinePlaybackClock({ playing, playheadFrame, durationFrame, fps: timeline.fps, onPlayheadChange: setTimelinePlayhead, onPlayingChange: setTimelinePlaying })
+  useTimelinePlaybackClock({
+    playing,
+    playheadFrame: stagePlayheadFrame,
+    durationFrame,
+    fps: timeline.fps,
+    onPlayheadChange: onPlaybackTick,
+    onPlayingChange: setTimelinePlaying,
+    getPlayheadFrame,
+    readMediaClock,
+  })
 
   return (
     <TimelinePreview
       activeClips={activeClips}
       aspectRatio={aspectRatio}
       fps={timeline.fps}
-      playheadFrame={playheadFrame}
+      playheadFrame={stagePlayheadFrame}
+      seekEpoch={seekEpoch}
+      mediaClockRef={mediaClockRef}
       timeline={timeline}
     />
   )

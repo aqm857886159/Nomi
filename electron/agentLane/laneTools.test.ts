@@ -113,3 +113,14 @@ it('derives every published internal tool catalog timeout strictly inside the la
     expect(spec.execution.timeoutMs).toBeLessThan(spec.execution.timeoutMs + 5_000)
   }
 })
+
+it('keeps the timeout result when the underlying tool rejects later', async () => {
+  let rejectLate!: (reason: Error) => void
+  const pending = callTool(() => new Promise((_, reject) => { rejectLate = reject })).catch(error => error)
+  await vi.advanceTimersByTimeAsync(MODEL_TOOL_READ_TIMEOUT_MS_VALUE + 5_000)
+  expect(await pending).toBeInstanceOf(Error)
+  rejectLate(new Error('late failure'))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(takeLaneToolFailure('call')).toEqual({ code: 'tool_timed_out' })
+  await expect(callTool(async () => ({ ok: true, text: 'done' }))).resolves.toMatchObject({ content: [{ text: 'done' }] })
+})
