@@ -180,9 +180,9 @@ test('S55 · 真实 ChatCut 技能的提示词：正文原样、权威节在正�
 // 发现与解析（S2 S3 S4 S10 S11 S12 S37 S38 S39 S42）
 // ─────────────────────────────────────────────────────────────────────────────
 
-test('S3/S6 · 仓内 93 个内置技能经 pi 加载：93 条、零 pi 诊断——判官与被判的是同一把尺子', async () => {
+test('S3/S6 · 仓内 84 个内置技能经 pi 加载：84 条、零 pi 诊断——判官与被判的是同一把尺子', async () => {
   const { records, diagnostics } = await discoverSkillRecords([{ path: REPO_SKILLS, origin: 'builtin' }]);
-  assert.equal(records.length, 93); // 2026-10-04 +director-3dbox；2026-10-05 +4 条效果（多机位九宫格 / 下一刻 / 前一刻 / 剧情四宫格）
+  assert.equal(records.length, 84); // 2026-12-13 迁出 2 条开发技能进 agent-skills/，删 7 条与 effect-* 重复的 curated-*
   assert.deepEqual(diagnostics, []);
   for (const record of records) {
     assert.equal(record.origin, 'builtin');
@@ -302,7 +302,7 @@ test('S42 · 带 scripts/ 的技能 requiresCodingTools=true，是目录层算�
 test('S19 · 用户目录的技能声明 audience: mcp 仍是 internal；内置声明的才生效', async (t) => {
   const user = await tempRoot(t);
   const builtin = await tempRoot(t);
-  const declared = '---\nname: NAME\ndescription: x\nmetadata:\n  nomi:\n    version: "1.0.0"\n    audience: mcp\n    tools: []\n    required-providers: []\n---\n正文';
+  const declared = '---\nname: NAME\ndescription: x\nmetadata:\n  nomi:\n    selectable-in-workbench: true\n    version: "1.0.0"\n    audience: mcp\n    tools: []\n    required-providers: []\n---\n正文';
   await landSkill(user, 'u-mcp', declared.replace('NAME', 'u-mcp'));
   await landSkill(builtin, 'b-mcp', declared.replace('NAME', 'b-mcp'));
   const { records } = await discoverSkillRecords([{ path: builtin, origin: 'builtin' }, { path: user, origin: 'user' }]);
@@ -456,9 +456,9 @@ test('S54 · 三臂都从那一个参数可达；after_body 走的是 pi parseSk
 
 test('S50 · 进提示词的只有方法正文：拿盘上真技能，frontmatter 一个字不进', async () => {
   const { records } = await discoverSkillRecords([{ path: REPO_SKILLS, origin: 'builtin' }]);
-  const record = records.find((item) => item.directoryName === 'curated-film-storyboard')!;
+  const record = records.find((item) => item.directoryName === 'director-consistency')!;
   const prompt = renderSelectedSkillPrompt(record);
-  assert.ok(prompt.includes('宽屏'));
+  assert.ok(prompt.includes('一致性'));
   for (const noise of ['license:', 'provenance:', 'metadata:', 'selectable-in-workbench']) assert.ok(!prompt.includes(noise), `frontmatter 的「${noise}」不该进提示词`);
   assert.ok(prompt.length < record.body.length + SELECTED_SKILL_FRAMING.length + SKILL_TOOL_AUTHORITY_SECTION.length);
 });

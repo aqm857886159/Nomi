@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { modelFacingToolSpecs } from "../electron/shared/agentCapabilities/modelFacingToolRegistry";
-import { getSkillDiscoveryRoots, isSkillSelectableInWorkbench } from "../electron/skills/skillStore";
+import { getSkillDiscoveryRoots, isCreatorVisibleSkill } from "../electron/skills/skillStore";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const manifestPath = path.join(root, "tests/system/agent-tool-face-usecases.json");
@@ -54,7 +54,7 @@ if (manifest.cases.length < 20) errors.push(`at least 20 user cases required, go
 void (async () => {
   // 目录由 pi 的加载器给（岛上、async），这里直接吃岛——不经 `readSkillRecords()` 的 CJS 桥：桥要编译产物，门岗跑在源码上。
   const { discoverSkillRecords } = await import("../electron/agentLane/laneSkillCatalog.mjs");
-  const installed = (await discoverSkillRecords(getSkillDiscoveryRoots())).records.filter(isSkillSelectableInWorkbench);
+  const installed = (await discoverSkillRecords(getSkillDiscoveryRoots())).records.filter(isCreatorVisibleSkill);
   const selectable = new Set(installed.map((record) => record.name));
   const selectableDirs = new Set(installed.map((record) => record.directoryName));
   const checkSkillKey = (where: string, skillKey: string) => {

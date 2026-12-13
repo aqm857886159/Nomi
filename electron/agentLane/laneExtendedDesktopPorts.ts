@@ -8,8 +8,8 @@ import type { PiTimelineReadTransportAdapter, PiTimelineWriteTransportAdapter, P
 import type { PiCanvasWriteTransportAdapter, PreparedCanvasWrite } from '../capabilityCore/canvasWriteTransportAdapters'
 import type { PiPhase4SurfaceTransportAdapter, PreparedExportWrite } from '../capabilityCore/phase4SurfaceTransportAdapters'
 import type { PiGenerationTransportAdapter, ShotCandidateFacts } from '../capabilityCore/generationTransportAdapters'
-import type { PiSkillReadTransportAdapter } from '../capabilityCore/skillReadTransportAdapters'
 import type { PiTranscriptReadTransportAdapter } from '../capabilityCore/transcriptReadTransportAdapters'
+import type { PiLibrarySearchTransportAdapter } from '../capabilityCore/skillSearchTransportAdapters'
 import type { PiSkillWriteTransportAdapter, PreparedSkillWrite } from '../capabilityCore/skillWriteTransportAdapters'
 import type { ProjectAgentProposalReceiptService } from '../capabilityCore/projectAgentProposalReceiptStore'
 import { committedProjectAgentReceiptMatchesApproval } from '../capabilityCore/projectAgentProposalReceiptCorrelation'
@@ -57,7 +57,7 @@ export interface LaneExtendedDesktopPortsInput {
   canvasWrite: PiCanvasWriteTransportAdapter
   phase4: PiPhase4SurfaceTransportAdapter
   transcriptRead: PiTranscriptReadTransportAdapter
-  skillRead: PiSkillReadTransportAdapter
+  librarySearch: PiLibrarySearchTransportAdapter
   skillWrite: PiSkillWriteTransportAdapter
   /** Main generation owner may become ready after the project opens. */
   generation(): PiGenerationTransportAdapter | undefined
@@ -323,8 +323,8 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
 
   async function executeRead(call: RuntimeToolCall, signal: AbortSignal): Promise<RuntimeToolDecision> {
     const { lane, call: transport } = translate(call, currentModels(), currentDefaults())
-    if (lane === 'skillRead') return await input.skillRead.tryExecute(transport, signal) ?? failure('capability_unsupported')
     if (lane === 'transcript') return await input.transcriptRead.tryExecute(transport, signal) ?? failure('capability_unsupported')
+    if (lane === 'librarySearch') return await input.librarySearch.tryExecute(transport) ?? failure('capability_unsupported')
     if (lane === 'media' || lane === 'export') return await input.phase4.tryExecuteRead(transport, signal) ?? failure('capability_unsupported')
     if (lane === 'generation') {
       return await input.generation()?.tryExecute(transport, signal) ?? generationSurfaceUnavailable()

@@ -68,8 +68,8 @@
     "date": "2026-12-12"
   },
   "/en/features": {
-    "hash": "5b0ab27491f0df20",
-    "date": "2026-12-12"
+    "hash": "0886c6a9b456e698",
+    "date": "2026-12-13"
   },
   "/en/models": {
     "hash": "3a778021b3cd6269",
@@ -280,16 +280,20 @@
     "date": "2026-12-12"
   },
   "/en/prompts": {
-    "hash": "dba610e1a0da73f6",
-    "date": "2026-12-12"
+    "hash": "0f339b2abbb71ccc",
+    "date": "2026-12-13"
+  },
+  "/en/prompts/advertising": {
+    "hash": "4a728b47ed1cbfa0",
+    "date": "2026-12-13"
   },
   "/en/prompts/camera": {
-    "hash": "0af1de5b26b763e9",
-    "date": "2026-12-12"
+    "hash": "600e6472f649983c",
+    "date": "2026-12-13"
   },
   "/en/prompts/character": {
-    "hash": "b4ab7cfbd23d3dbb",
-    "date": "2026-12-12"
+    "hash": "df2eb8ba0d347f2e",
+    "date": "2026-12-13"
   },
   "/en/prompts/collections/evolink-gpt-image-2": {
     "hash": "f24251b6c0a04448",
@@ -304,104 +308,44 @@
     "date": "2026-12-12"
   },
   "/en/prompts/composition": {
-    "hash": "be3f8d05ee7b9968",
-    "date": "2026-12-12"
+    "hash": "fd717b62505fd7e7",
+    "date": "2026-12-13"
   },
   "/en/prompts/editing": {
-    "hash": "8db5baf252737189",
-    "date": "2026-12-12"
+    "hash": "709848b0d33211b0",
+    "date": "2026-12-13"
   },
   "/en/prompts/expressions": {
     "hash": "25982e6b3f2b01a9",
     "date": "2026-12-12"
   },
   "/en/prompts/natural-texture": {
-    "hash": "a80586217fe32117",
-    "date": "2026-12-12"
+    "hash": "6c1b1b7fad8c97dd",
+    "date": "2026-12-13"
   },
   "/en/prompts/scene": {
-    "hash": "46b38c9b63b1c3e7",
-    "date": "2026-12-12"
+    "hash": "a3e4b40441fe5647",
+    "date": "2026-12-13"
   },
   "/en/prompts/storyboard": {
-    "hash": "8c2f7b85c244f93c",
-    "date": "2026-12-12"
+    "hash": "e6fb00f61bb1bba6",
+    "date": "2026-12-13"
   },
   "/en/quickstart": {
-    "hash": "c2f607d64f67f2bf",
-    "date": "2026-12-12"
+    "hash": "5c6ed5604111df81",
+    "date": "2026-12-13"
   },
   "/en/skills": {
-    "hash": "204d4014fd47c965",
-    "date": "2026-12-12"
+    "hash": "61f207d1396e53b5",
+    "date": "2026-12-13"
   },
   "/en/skills/brand-promo": {
-    "hash": "842298c3eacaf7a7",
-    "date": "2026-12-12"
+    "hash": "6bf4f364a4c6aa2b",
+    "date": "2026-12-13"
   },
   "/en/skills/creation-edit": {
-    "hash": "129af4f366cebed2",
-    "date": "2026-12-12"
-  },
-  "/en/skills/curated-candle-mood": {
-    "hash": "e0fea9a3c313c0ed",
-    "date": "2026-12-12"
-  },
-  "/en/skills/curated-coffee-pour": {
-    "hash": "0c67825114543120",
-    "date": "2026-12-12"
-  },
-  "/en/skills/curated-cross-view": {
-    "hash": "454ef00e3c1a0e5d",
-    "date": "2026-12-12"
-  },
-  "/en/skills/curated-expression-reference": {
-    "hash": "896642aec265a466",
-    "date": "2026-12-12"
-  },
-  "/en/skills/curated-expression-sheet": {
-    "hash": "3077fe55665d64ce",
-    "date": "2026-12-12"
-  },
-  "/en/skills/curated-eyewear-light": {
-    "hash": "8c2805e3dc789749",
-    "date": "2026-12-12"
-  },
-  "/en/skills/curated-film-storyboard": {
-    "hash": "0a1aefcd3bd64206",
-    "date": "2026-12-12"
-  },
-  "/en/skills/curated-multi-view": {
-    "hash": "ecba6fa009e1e877",
-    "date": "2026-12-12"
-  },
-  "/en/skills/curated-outpaint": {
-    "hash": "62d6e3116bd43606",
-    "date": "2026-12-12"
-  },
-  "/en/skills/curated-product-before-after": {
-    "hash": "5da3a9afb7e1fb27",
-    "date": "2026-12-12"
-  },
-  "/en/skills/curated-product-condensation": {
-    "hash": "24b6afc5e3e0c2f5",
-    "date": "2026-12-12"
-  },
-  "/en/skills/curated-product-exploded-view": {
-    "hash": "cc253b7bb20f91f9",
-    "date": "2026-12-12"
-  },
-  "/en/skills/curated-product-turntable": {
-    "hash": "a50d08962f974105",
-    "date": "2026-12-12"
-  },
-  "/en/skills/curated-product-unboxing": {
-    "hash": "197f4a12e52db79f",
-    "date": "2026-12-12"
-  },
-  "/en/skills/curated-restore-image": {
-    "hash": "0759441b7264a339",
-    "date": "2026-12-12"
+    "hash": "33087857b02c3490",
+    "date": "2026-12-13"
   },
   "/en/skills/director-3dbox": {
     "hash": "e928f009921ded0a",
@@ -412,8 +356,8 @@
     "date": "2026-12-12"
   },
   "/en/skills/director-art-design": {
-    "hash": "dd430f2e510443dd",
-    "date": "2026-12-12"
+    "hash": "e66222a880544a12",
+    "date": "2026-12-13"
   },
   "/en/skills/director-cinematography": {
     "hash": "3b9b25cc19a1f6b5",
@@ -456,36 +400,28 @@
     "date": "2026-12-12"
   },
   "/en/skills/drama-short": {
-    "hash": "94586644eb4447fe",
-    "date": "2026-12-12"
-  },
-  "/en/skills/model-integration": {
-    "hash": "cf5e4a143f1bc293",
-    "date": "2026-12-12"
-  },
-  "/en/skills/release-media-pack": {
-    "hash": "505263ddac62c25a",
-    "date": "2026-12-12"
+    "hash": "0eebf9e74cecfcab",
+    "date": "2026-12-13"
   },
   "/en/skills/skill-author": {
-    "hash": "46f69fef063acaf4",
-    "date": "2026-12-12"
+    "hash": "df6af66603f0a8d5",
+    "date": "2026-12-13"
   },
   "/en/skills/workbench-creation": {
-    "hash": "2eb0b05e00385e47",
-    "date": "2026-12-12"
+    "hash": "6371d79a9cf76a8b",
+    "date": "2026-12-13"
   },
   "/en/skills/workbench-fixation-planner": {
-    "hash": "c3f76cd9dda95cda",
-    "date": "2026-12-12"
+    "hash": "17fa6e48e27590d4",
+    "date": "2026-12-13"
   },
   "/en/skills/workbench-generation": {
-    "hash": "62fd6cee484da88c",
-    "date": "2026-12-12"
+    "hash": "a20bf588f7e8b669",
+    "date": "2026-12-13"
   },
   "/en/skills/workbench-storyboard-planner": {
-    "hash": "ce75707f974e7deb",
-    "date": "2026-12-12"
+    "hash": "a1edba5a713533f5",
+    "date": "2026-12-13"
   },
   "/en/skills/writer-adaptation": {
     "hash": "e45ebba716bb62d5",
@@ -540,8 +476,8 @@
     "date": "2026-12-12"
   },
   "/features": {
-    "hash": "6a19192018a47965",
-    "date": "2026-12-12"
+    "hash": "cb49ac82b80ca7e1",
+    "date": "2026-12-13"
   },
   "/models": {
     "hash": "a9ddb4cf42c1c7c3",
@@ -752,16 +688,20 @@
     "date": "2026-12-12"
   },
   "/prompts": {
-    "hash": "f792e808ab2887c4",
-    "date": "2026-12-12"
+    "hash": "680a33bf1ea32a12",
+    "date": "2026-12-13"
+  },
+  "/prompts/advertising": {
+    "hash": "cb024a7ed921d2ec",
+    "date": "2026-12-13"
   },
   "/prompts/camera": {
-    "hash": "61657f35cae3be49",
-    "date": "2026-12-12"
+    "hash": "c7c62e6a3cb7c484",
+    "date": "2026-12-13"
   },
   "/prompts/character": {
-    "hash": "3899a91fe40d3a63",
-    "date": "2026-12-12"
+    "hash": "68e1f217276fb72f",
+    "date": "2026-12-13"
   },
   "/prompts/collections/evolink-gpt-image-2": {
     "hash": "08fef9c1f20df855",
@@ -776,104 +716,44 @@
     "date": "2026-12-12"
   },
   "/prompts/composition": {
-    "hash": "9d64980f74f5cb42",
-    "date": "2026-12-12"
+    "hash": "1f49f6cfa2e790b0",
+    "date": "2026-12-13"
   },
   "/prompts/editing": {
-    "hash": "79a831bcb08da6a1",
-    "date": "2026-12-12"
+    "hash": "b5a350fe7dace5b4",
+    "date": "2026-12-13"
   },
   "/prompts/expressions": {
     "hash": "00d4ee102e164f20",
     "date": "2026-12-12"
   },
   "/prompts/natural-texture": {
-    "hash": "87efe531f678378f",
-    "date": "2026-12-12"
+    "hash": "d8096201b74c5e8a",
+    "date": "2026-12-13"
   },
   "/prompts/scene": {
-    "hash": "3f964b3fc397be2b",
-    "date": "2026-12-12"
+    "hash": "2d11299e5ad0183d",
+    "date": "2026-12-13"
   },
   "/prompts/storyboard": {
-    "hash": "ebc49e72fa5f957e",
-    "date": "2026-12-12"
+    "hash": "a31482efb72b659b",
+    "date": "2026-12-13"
   },
   "/quickstart": {
-    "hash": "440643bdfc210b59",
-    "date": "2026-12-12"
+    "hash": "364cfddf4d36938c",
+    "date": "2026-12-13"
   },
   "/skills": {
-    "hash": "ffb66752a614a0cd",
-    "date": "2026-12-12"
+    "hash": "7688d51bb60a996c",
+    "date": "2026-12-13"
   },
   "/skills/brand-promo": {
-    "hash": "31028fe81203bd1d",
-    "date": "2026-12-12"
+    "hash": "c9e9e025327155bb",
+    "date": "2026-12-13"
   },
   "/skills/creation-edit": {
-    "hash": "9174296ab5311fa6",
-    "date": "2026-12-12"
-  },
-  "/skills/curated-candle-mood": {
-    "hash": "b39c737fb0e6f4d8",
-    "date": "2026-12-12"
-  },
-  "/skills/curated-coffee-pour": {
-    "hash": "2369a900483435e0",
-    "date": "2026-12-12"
-  },
-  "/skills/curated-cross-view": {
-    "hash": "4b88522799156a89",
-    "date": "2026-12-12"
-  },
-  "/skills/curated-expression-reference": {
-    "hash": "c7559c20ce629266",
-    "date": "2026-12-12"
-  },
-  "/skills/curated-expression-sheet": {
-    "hash": "a43d6d7880bccc59",
-    "date": "2026-12-12"
-  },
-  "/skills/curated-eyewear-light": {
-    "hash": "3f59e30ece020c4d",
-    "date": "2026-12-12"
-  },
-  "/skills/curated-film-storyboard": {
-    "hash": "799cf85e773f5100",
-    "date": "2026-12-12"
-  },
-  "/skills/curated-multi-view": {
-    "hash": "e682c75af8c06967",
-    "date": "2026-12-12"
-  },
-  "/skills/curated-outpaint": {
-    "hash": "c8375d4dd81cab53",
-    "date": "2026-12-12"
-  },
-  "/skills/curated-product-before-after": {
-    "hash": "dbae74396a09a57a",
-    "date": "2026-12-12"
-  },
-  "/skills/curated-product-condensation": {
-    "hash": "4c88a4c6f35f81a2",
-    "date": "2026-12-12"
-  },
-  "/skills/curated-product-exploded-view": {
-    "hash": "0f82b933b8da2a55",
-    "date": "2026-12-12"
-  },
-  "/skills/curated-product-turntable": {
-    "hash": "aa5373ff84474783",
-    "date": "2026-12-12"
-  },
-  "/skills/curated-product-unboxing": {
-    "hash": "fabe6ca3cc698941",
-    "date": "2026-12-12"
-  },
-  "/skills/curated-restore-image": {
-    "hash": "da91cf9b7fcc6225",
-    "date": "2026-12-12"
+    "hash": "f908baaf67096901",
+    "date": "2026-12-13"
   },
   "/skills/director-3dbox": {
     "hash": "278409c243c25931",
@@ -884,8 +764,8 @@
     "date": "2026-12-12"
   },
   "/skills/director-art-design": {
-    "hash": "bc9a345b17a5752b",
-    "date": "2026-12-12"
+    "hash": "ea92a6a40d72e6bb",
+    "date": "2026-12-13"
   },
   "/skills/director-cinematography": {
     "hash": "976e1496935a15cb",
@@ -928,36 +808,28 @@
     "date": "2026-12-12"
   },
   "/skills/drama-short": {
-    "hash": "97395b6f8cbe60a6",
-    "date": "2026-12-12"
-  },
-  "/skills/model-integration": {
-    "hash": "9a79f3e8b4f91755",
-    "date": "2026-12-12"
-  },
-  "/skills/release-media-pack": {
-    "hash": "2ad06da4d8fa4e0f",
-    "date": "2026-12-12"
+    "hash": "a48f983181350184",
+    "date": "2026-12-13"
   },
   "/skills/skill-author": {
-    "hash": "684db6dbe133ed06",
-    "date": "2026-12-12"
+    "hash": "80a7ea7a3eb0c0d3",
+    "date": "2026-12-13"
   },
   "/skills/workbench-creation": {
-    "hash": "4f4b45e9f105dd97",
-    "date": "2026-12-12"
+    "hash": "9f0a8e7d47699963",
+    "date": "2026-12-13"
   },
   "/skills/workbench-fixation-planner": {
-    "hash": "8fef15c2fa9671ce",
-    "date": "2026-12-12"
+    "hash": "0decf3b6af83ad35",
+    "date": "2026-12-13"
   },
   "/skills/workbench-generation": {
-    "hash": "6ea901353945aad1",
-    "date": "2026-12-12"
+    "hash": "a064c5eb089087bf",
+    "date": "2026-12-13"
   },
   "/skills/workbench-storyboard-planner": {
-    "hash": "b34ee6b062b7cb3d",
-    "date": "2026-12-12"
+    "hash": "5dd8d70555b8c164",
+    "date": "2026-12-13"
   },
   "/skills/writer-adaptation": {
     "hash": "3fb74b4b98941f6c",

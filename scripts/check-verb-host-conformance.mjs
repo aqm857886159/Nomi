@@ -77,7 +77,7 @@ const { assetReadInputForAlias } = await load('electron/shared/agentCapabilities
 const { exportReadInputForAlias, exportWriteInputForAlias } = await load('electron/shared/agentCapabilities/exportCapabilities.ts')
 const { timelineWriteInputForAlias } = await load('electron/shared/agentCapabilities/timelineWrite.ts')
 const { canvasDeleteInputForAlias } = await load('electron/shared/agentCapabilities/canvasDelete.ts')
-const { skillReadInputForAlias } = await load('electron/shared/agentCapabilities/skillRead.ts')
+const { librarySearchInputForAlias } = await load('electron/shared/agentCapabilities/librarySearch.ts')
 const { skillWriteInputForAlias } = await load('electron/shared/agentCapabilities/skillWrite.ts')
 const { transcriptReadInputForAlias } = await load('electron/shared/agentCapabilities/transcriptRead.ts')
 
@@ -122,8 +122,8 @@ function hostBridge(lane, toolName, args) {
     case 'canvas':
       if (!canvasDeleteInputForAlias(toolName, args)) throw new Error(`canvas 桥不认 ${toolName}`)
       return
-    case 'skillRead':
-      if (!skillReadInputForAlias(toolName, args)) throw new Error(`skillRead 桥不认 ${toolName}`)
+    case 'librarySearch':
+      if (!librarySearchInputForAlias(toolName, args)) throw new Error(`librarySearch 桥不认 ${toolName}`)
       return
     case 'transcript':
       if (!transcriptReadInputForAlias(toolName, args)) throw new Error(`transcript 桥不认 ${toolName}`)
@@ -501,11 +501,11 @@ function checkVerb(verb) {
 // ── 阳性对照：坏声明必须报红 ─────────────────────────────────────────────────
 
 async function selfCheck() {
-  const donor = VERB_DECLARATIONS.find((verb) => verb.name === 'read_skill')
-  if (!donor) return '阳性对照 ⑤ 失效：拿不到参照声明 read_skill'
+  const donor = VERB_DECLARATIONS.find((verb) => verb.name === 'search_library')
+  if (!donor) return '阳性对照 ⑤ 失效：拿不到参照声明 search_library'
   // ① 宿主收不下：给一个真实动词喂一份宿主一定拒的载荷
   let rejected = false
-  try { hostBridge('skillRead', 'load_skill', { name: 'x', bogusFieldTheHostNeverDeclared: 1 }) } catch { rejected = true }
+  try { hostBridge('librarySearch', 'query_library', { query: 'x', bogusFieldTheHostNeverDeclared: 1 }) } catch { rejected = true }
   if (!rejected) return '阳性对照 ① 失效：宿主桥连一个多余字段都不拒，这把尺子是坏的'
   // ② 没有适配器的 lane 必须红
   let laneRejected = false

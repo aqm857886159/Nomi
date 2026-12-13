@@ -562,7 +562,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <p><strong>本技能只管「生图阶段」。</strong> 视频 shot 的 prompt <strong>不写</strong>风格前缀、<strong>不写</strong> avoid——那些从参考图继承。风格与画面基调只在这里（生图）一次性烧进画面。</p>
 </blockquote>
 <h2 id="铁律-每张参考图顶部都带-风格前缀块">铁律：每张参考图顶部都带「风格前缀块」</h2>
-<p>这是本技能最核心的产出。每张人物 / 场景生图 prompt 的<strong>最顶部</strong>，先放一个英文「风格前缀块」，再接中文叙事正文。风格前缀块 = 两部分（可选第三部分）：</p>
+<p>这是本技能最核心的产出。每张人物 / 场景生图 prompt 的<strong>最顶部</strong>，先放一个英文「风格前缀块」，再接使用用户语言书写的叙事正文。风格前缀块 = 两部分（可选第三部分）：</p>
 <p><strong>① 风格前缀（英文）</strong>——把「用什么摄影机 / 什么胶片 / 什么调色 / 什么画幅」压成一串词，烧进画面。人物版与场景版分开写。选定一套后整片统一，别一张一个样。常用基线（真人写实，按项目替换机型/镜头/调色/色温）：</p>
 <pre><code># 人物版
 photorealistic cinematic portrait, shot on ARRI ALEXA, prime lens, natural motivated lighting,
@@ -576,13 +576,13 @@ atmospheric depth, film grain, restrained color grading, true-to-life material t
 <pre><code>avoid text overlays, avoid HUD elements, avoid watermark, avoid extra fingers, avoid deformed hands, avoid distorted face.
 </code></pre>
 <p>按元素特性追加（如某题材的视觉禁忌）。</p>
-<p><strong>③ 光影效果层（可选）</strong>——某张图需要一个具体光效（如泳池图要「水下丁达尔光柱」）时，把该光效的英文短语追加在风格前缀之后、中文正文之前，且<strong>只叠在用到它的那张图</strong>上，不全局乱叠。</p>
-<p><strong>组装顺序</strong>：<code>[风格前缀] + [可选光效短语] + [中文叙事正文]</code>。示例（人物参考图顶部）：</p>
+<p><strong>③ 光影效果层（可选）</strong>——某张图需要一个具体光效（如泳池图要「水下丁达尔光柱」）时，把该光效的英文短语追加在风格前缀之后、叙事正文之前，且<strong>只叠在用到它的那张图</strong>上，不全局乱叠。</p>
+<p><strong>组装顺序</strong>：<code>[风格前缀] + [可选光效短语] + [用户语言的叙事正文]</code>。示例（人物参考图顶部）：</p>
 <pre><code>photorealistic cinematic portrait, shot on ARRI ALEXA, prime lens, natural motivated lighting,
 true-to-life skin texture with subsurface detail, film grain, shallow depth of field, color-graded cinematic look.
 avoid text overlays, avoid HUD elements, avoid watermark, avoid extra fingers, avoid deformed hands.
 
-&lt;下面接中文叙事式角色设定：整体定位 / 面部 / 体型 / 服装 / 配饰 / 气质……&gt;
+&lt;下面按用户的语言接叙事式角色设定：整体定位 / 面部 / 体型 / 服装 / 配饰 / 气质……&gt;
 </code></pre>
 <h2 id="风格前缀预设库-选一个当基线">风格前缀预设库（选一个当基线）</h2>
 <p>不想从零写风格前缀时，从下面挑一套压缩前缀当项目基线（人物用人物版、场景用场景版）。<strong>预设可跨风格混用</strong>——真人项目拍空镜可叠「3A 游戏 CG」的景观质感，漫剧的环境背景也能借。</p>
@@ -659,7 +659,7 @@ avoid text overlays, avoid HUD elements, avoid watermark, avoid extra fingers, a
 <p><strong>预设没命中</strong>：向用户要「一部代表作 / 导演 / 流派名 + 一张参考图」，按 7 维逐维提炼一套新前缀（① 摄影机/镜头 ② 构图 ③ 光影 ④ 色彩/调色 ⑤ 质感/介质 ⑥ 氛围/母题 ⑦ 运动/节奏），产出人物版 + 场景版压缩前缀，即成新基线。</p>
 <h2 id="人物设定图-结构-identity-dna">人物设定图：结构 + identity DNA</h2>
 <p><strong>出图布局（硬约束）</strong>：一张图，<strong>左半边面部特写，右半边全身正面 / 侧面 / 背面三视图</strong>，白色干净背景，角色设定图风格。正文开头写清这个布局，否则模型不知道要出三视图。</p>
-<p><strong>正文分层写</strong>（中文叙事，不堆关键词）：整体定位 → 面部细节（五官/眼神/疤痕/发型）→ 体型身高 → 服装（面料/剪裁/功能性/使用痕迹）→ 配饰/鞋子 → 整体气质与站姿。</p>
+<p><strong>正文分层写</strong>（用用户的语言写完整叙事，不堆关键词）：整体定位 → 面部细节（五官/眼神/疤痕/发型）→ 体型身高 → 服装（面料/剪裁/功能性/使用痕迹）→ 配饰/鞋子 → 整体气质与站姿。</p>
 <p><strong>identity DNA（跨图一致的根基）</strong>：为每个角色提炼一组<strong>不可变的视觉锚点</strong>——五官结构、发型、体型、标志性服饰/道具。这组特征是后续视频「不换脸」的根，写设定图时必须钉死、且在任何变体里保留不变部分。</p>
 <p><strong>设定图保持中性</strong>：表情近中性、站姿静止对称，<strong>具体表演留给视频镜头</strong>——这张图只定「他长什么样」，不定「他在干什么」。</p>
 <p><strong>变体处理</strong>：同一角色换装 / 老化 / 受伤 → 复用 identity DNA 的不变部分，只写与原版的差异（在 Nomi 里可另建一个 anchor 或在描述里标清关联）。</p>
@@ -722,7 +722,7 @@ avoid text overlays, avoid HUD elements, avoid watermark, avoid extra fingers, a
 </blockquote>
 <h2 id="提示词写法原则">提示词写法原则</h2>
 <ul>
-<li><strong>语言</strong>：正文用<strong>完整中文叙事段落</strong>（画面/人物/场景的正常描述），<strong>只有顶部风格前缀块 + 生图 avoid 用英文</strong>。中英混排：英文风格前缀块在最顶，下面接中文叙事。</li>
+<li><strong>语言</strong>：顶部风格前缀块 + 生图 avoid 可保留英文摄影与负面短语；下面的画面/人物/场景叙事正文统一遵循宿主提示词语言规则（使用用户的语言书写完整叙事段落）。</li>
 <li><strong>叙事优先，不堆关键词</strong>：写「冷蓝的光打在他脸上，勾勒出深刻的阴影」，不写「冷蓝色调, 戏剧性光影」。</li>
 <li><strong>摄影术语融入语境</strong>：写效果不写术语——「85mm 人像镜头，背景柔和虚化，主体跃然而出」，不写「85mm, 浅景深」。</li>
 <li><strong>情绪物理化</strong>：不写「戏剧性/紧张」，写具体视觉表现——「顶光在眼窝下刻出深影，疲惫扑面而来」。</li>

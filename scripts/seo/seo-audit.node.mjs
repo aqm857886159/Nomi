@@ -239,11 +239,11 @@ function buildStaticAuditFixture(extraRedirect = '') {
   return dir
 }
 
-test('parseRedirects ignores comments and blanks and defaults status to 301', () => {
+test('parseRedirects ignores comments and blanks and defaults status to 302 like Cloudflare', () => {
   assert.deepEqual(
     parseRedirects('# comment\n\n/old /new\n/legacy /features 302 # inline\n'),
     [
-      { from: '/old', to: '/new', status: 301 },
+      { from: '/old', to: '/new', status: 302 },
       { from: '/legacy', to: '/features', status: 302 },
     ],
   )
