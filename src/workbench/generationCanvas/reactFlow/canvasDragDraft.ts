@@ -10,9 +10,13 @@ type KernelStore<State> = {
   getState: () => State
   setState: (partial: Partial<State>) => void
 }
-// v13 把内核拆成多块 store：`hasDefaultNodes` 住 options，`nodeLookup` 住 nodes。
-type CanvasDragKernelStore = {
+// v13 把内核拆成多块 store：`hasDefaultNodes` 与 `pubSub` 住 options，`nodeLookup` 住 nodes。
+// 节点外壳不再靠订阅整张 nodeLookup 重渲，而是订阅 pubSub 里按节点 id 的通知——绕过 setNodes 直接改 nodeLookup 时必须自己 publishNodes，否则节点不动。
+type CanvasDragOwnershipStore = {
   optionsStore: KernelStore<Pick<ReactFlowState<GenerationFlowNode, GenerationFlowEdge>, 'hasDefaultNodes'>>
+}
+type CanvasDragKernelStore = {
+  optionsStore: KernelStore<Pick<ReactFlowState<GenerationFlowNode, GenerationFlowEdge>, 'hasDefaultNodes' | 'pubSub'>>
   nodesStore: KernelStore<Pick<NodesStore<GenerationFlowNode>, 'nodeLookup'>>
 }
 
@@ -27,7 +31,7 @@ type CanvasDragKernelStore = {
  * true on drag-stop is what keeps post-drag click/marquee selection — and the
  * primary-selection-gated magnetic handles — working.
  */
-export function restoreCanvasDragKernelOwnership(store: CanvasDragKernelStore): void {
+export function restoreCanvasDragKernelOwnership(store: CanvasDragOwnershipStore): void {
   if (store.optionsStore.getState().hasDefaultNodes) return
   store.optionsStore.setState({ hasDefaultNodes: true })
 }
@@ -43,6 +47,7 @@ export function applyCanvasDragKernelPositionChanges(
 
   const state = store.nodesStore.getState()
   const nodeLookup = new Map(state.nodeLookup)
+  const changedIds = new Set<string>()
   for (const change of positionChanges) {
     const node = nodeLookup.get(change.id) as InternalNode<GenerationFlowNode> | undefined
     if (!node || !change.position) continue
@@ -67,8 +72,10 @@ export function applyCanvasDragKernelPositionChanges(
       },
     }
     nodeLookup.set(change.id, nextNode)
+    changedIds.add(change.id)
   }
   store.nodesStore.setState({ nodeLookup })
+  store.optionsStore.getState().pubSub.publishNodes(changedIds)
 }
 
 /** Option-drag previews have only a kernel identity until release. */

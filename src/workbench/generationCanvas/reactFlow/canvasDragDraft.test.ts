@@ -103,7 +103,8 @@ describe('canvas drag draft', () => {
       nodes: storeNodes,
       nodeLookup: new Map(storeNodes.map((node) => [node.id, internal(node)])),
     } as unknown as Pick<NodesStore<GenerationFlowNode>, 'nodes' | 'nodeLookup'>
-    const optionsState = { hasDefaultNodes: ownsNodes } as Pick<ReactFlowState<GenerationFlowNode>, 'hasDefaultNodes'>
+    const publishNodes = vi.fn()
+    const optionsState = { hasDefaultNodes: ownsNodes, pubSub: { publishNodes } } as unknown as Pick<ReactFlowState<GenerationFlowNode>, 'hasDefaultNodes' | 'pubSub'>
     const setState = vi.fn((partial: Partial<typeof nodesState>) => Object.assign(nodesState, partial))
     const setOptionsState = vi.fn()
 
@@ -123,6 +124,8 @@ describe('canvas drag draft', () => {
     expect(nodesState.nodeLookup.get('b')).toBeDefined()
     expect(optionsState.hasDefaultNodes).toBe(ownsNodes)
     expect(setOptionsState).not.toHaveBeenCalled()
+    // v13 的节点外壳只听 pubSub：直接改 nodeLookup 却不通知，节点就原地不动。
+    expect(publishNodes).toHaveBeenCalledWith(new Set(['a']))
   })
 
   // 回归护栏（S4 尾修 2026-09-02）：拖动内核关掉 hasDefaultNodes 后必须在松手时还原，否则
