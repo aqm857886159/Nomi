@@ -28,8 +28,8 @@
 <link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=-.03INQaegimnow%E4%B8%80%E4%B9%88%E4%BA%86%E4%BB%80%E5%81%9A%E5%86%99%E5%88%86%E5%88%B6%E5%8F%B0%E5%90%88%E5%93%AA%E5%9C%A8%E5%A4%9A%E5%A4%A7%E5%AD%90%E5%AE%83%E5%AE%B6%E5%B0%91%E5%B7%B2%E6%80%8E%E6%8B%A9%E6%8F%90%E6%95%B0%E6%96%B0%E6%9C%AC%E6%9D%A1%E7%82%B9%E7%89%87%E7%89%88%E7%94%A8%E7%94%B5%E7%9A%84%E7%9F%A5%E7%A4%BA%E8%84%91%E8%A6%81%E8%AF%8D%E8%BF%99%E9%80%82%E9%80%89%E9%87%8C%E9%92%B1%E9%99%90" media="print" onload="this.media='all'" />
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=-.03INQaegimnow%E4%B8%80%E4%B9%88%E4%BA%86%E4%BB%80%E5%81%9A%E5%86%99%E5%88%86%E5%88%B6%E5%8F%B0%E5%90%88%E5%93%AA%E5%9C%A8%E5%A4%9A%E5%A4%A7%E5%AD%90%E5%AE%83%E5%AE%B6%E5%B0%91%E5%B7%B2%E6%80%8E%E6%8B%A9%E6%8F%90%E6%95%B0%E6%96%B0%E6%9C%AC%E6%9D%A1%E7%82%B9%E7%89%87%E7%89%88%E7%94%A8%E7%94%B5%E7%9A%84%E7%9F%A5%E7%A4%BA%E8%84%91%E8%A6%81%E8%AF%8D%E8%BF%99%E9%80%82%E9%80%89%E9%87%8C%E9%92%B1%E9%99%90" /></noscript>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=-.03INQaegimnow%E4%B8%80%E4%B9%88%E4%BB%80%E5%81%9A%E5%86%99%E5%88%86%E5%88%B6%E5%8F%B0%E5%90%88%E5%93%AA%E5%9C%A8%E5%A4%9A%E5%AD%90%E5%B0%91%E5%B7%B2%E6%80%8E%E6%8B%A9%E6%8F%90%E6%95%B0%E6%96%B0%E6%9C%AC%E6%9D%A1%E7%82%B9%E7%89%87%E7%89%88%E7%94%A8%E7%94%B5%E7%9A%84%E7%9F%A5%E7%A4%BA%E8%84%91%E8%A6%81%E8%AF%8D%E8%BF%99%E9%80%82%E9%80%89%E9%87%8C%E9%92%B1%E9%99%90" media="print" onload="this.media='all'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=-.03INQaegimnow%E4%B8%80%E4%B9%88%E4%BB%80%E5%81%9A%E5%86%99%E5%88%86%E5%88%B6%E5%8F%B0%E5%90%88%E5%93%AA%E5%9C%A8%E5%A4%9A%E5%AD%90%E5%B0%91%E5%B7%B2%E6%80%8E%E6%8B%A9%E6%8F%90%E6%95%B0%E6%96%B0%E6%9C%AC%E6%9D%A1%E7%82%B9%E7%89%87%E7%89%88%E7%94%A8%E7%94%B5%E7%9A%84%E7%9F%A5%E7%A4%BA%E8%84%91%E8%A6%81%E8%AF%8D%E8%BF%99%E9%80%82%E9%80%89%E9%87%8C%E9%92%B1%E9%99%90" /></noscript>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" media="print" onload="this.media='all'" />
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" /></noscript>
 <style>
@@ -332,9 +332,14 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 /* 模型详情页 v2（方案 A「作品在前」）：与顶栏同宽 1280px，88px 节律 */
 .mp-shell { width: 100%; max-width: 1280px; margin: 0 auto; padding: 8px 32px 0; display: flex; flex-direction: column; gap: 88px; }
 .mp-anchor-alias { position: relative; display: block; height: 0; overflow: hidden; scroll-margin-top: 72px; }
-.mp-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-items: center; }
+.mp-top { display: flex; flex-direction: column; gap: 36px; min-width: 0; }
+.mp-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px 48px; align-items: center; }
+.mp-hero.is-band { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: end; }
 .mp-hero.is-text-only { grid-template-columns: minmax(0, 760px); }
-.mp-hero-left { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.mp-hero.is-single .mp-hero-copy { grid-column: 1; grid-row: 1; align-self: end; }
+.mp-hero.is-single .mp-hero-aside { grid-column: 1; grid-row: 2; align-self: start; }
+.mp-hero.is-single .mp-works { grid-column: 2; grid-row: 1 / span 2; }
+.mp-hero-copy, .mp-hero-aside { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .mp-hero-topmeta { display: flex; flex-direction: column; gap: 6px; }
 .mp-hero-topmeta .crumbs ol { margin: 0; }
 .mp-maker-line { margin: 0; font-size: 14px; color: var(--ink-3); line-height: 1.5; }
@@ -352,9 +357,6 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .mp-pill.is-quiet:hover { border-color: var(--accent); color: var(--ink); }
 .mp-hero-note { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.55; }
 
-.mp-herofig { margin: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.mp-herocap { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-
 .mp-toc { position: sticky; top: 0; z-index: 12; background: rgba(11, 11, 12, 0.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); margin: -48px 0; display: flex; gap: 8px; overflow-x: auto; padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 15px; scrollbar-width: none; }
 .mp-toc::-webkit-scrollbar { display: none; }
 .mp-toc a { flex: 0 0 auto; padding: 6px 14px; border-radius: 999px; text-decoration: none; color: var(--ink-2); background: transparent; line-height: 1.35; transition: background .15s ease, color .15s ease; }
@@ -369,25 +371,37 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .mp-sec-more:hover { color: var(--accent); }
 .mp-sec-foot { margin: 0; font-size: 13px; color: var(--ink-3); line-height: 1.6; }
 
-/* 作品墙：视频 16:9 三列；X 官方嵌入三列顶对齐；凑不满一行留空不补占位 */
-.mp-wall-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 24px; }
-.mp-wall-grid.mp-wall-x { align-items: start; }
-.mp-work-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.mp-player-box { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #1b1b1e; border: 1px solid var(--line); }
-.mp-player-box.is-hero { border-radius: 16px; }
-.mp-player-box iframe, .mp-player-box video, .mp-player-box img { width: 100%; height: 100%; border: 0; display: block; object-fit: cover; }
-.mp-player-box lite-youtube { max-width: none; width: 100%; height: 100%; }
-.mp-yt-badge { position: absolute; left: 12px; top: 12px; z-index: 2; pointer-events: none; font: 500 12px var(--font-ui); color: var(--ink); background: rgba(11, 11, 12, 0.74); border: 1px solid var(--line-strong); border-radius: 999px; padding: 3px 10px; line-height: 1.3; }
-.mp-yt-badge.is-hero { left: 16px; top: 16px; font-size: 13px; padding: 4px 12px; }
-.mp-player-box lite-youtube.lyt-activated ~ .mp-yt-badge { display: none; }
-.mp-work-title { margin: 0; font-weight: 600; font-size: 16px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
-.mp-work-meta { margin: 0; font-size: 14px; color: var(--ink-2); line-height: 1.5; overflow-wrap: anywhere; }
-.mp-work-meta a { color: var(--ink-2); }
-.mp-work-meta a:hover { color: var(--accent); }
-.mp-x-embed { width: 100%; max-width: 550px; min-width: 0; }
-.mp-x-embed blockquote.twitter-tweet { margin: 0; padding: 18px 20px; border-radius: 12px; background: var(--paper); border: 1px solid var(--line); color: #d8d3c9; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
-.mp-x-embed blockquote.twitter-tweet p { margin: 0 0 10px; color: var(--ink); }
-.mp-x-embed blockquote.twitter-tweet a { color: var(--accent); }
+/* 作品墙：转存的静音循环短片，6 列网格，每行条数由条数算（clips.mjs wallRowCounts），不留空格 */
+.mp-works { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.mp-works > h2 { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.mp-wall { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; }
+.mp-clip { position: relative; display: block; min-width: 0; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #1b1b1e; cursor: pointer; aspect-ratio: 16 / 9; grid-column: span 2; color: inherit; }
+.mp-clip.is-span-3 { grid-column: span 3; }
+.mp-clip.is-span-2 { grid-column: span 2; }
+.mp-works.is-single .mp-clip { border-radius: 16px; width: 100%; }
+.mp-clip:hover { border-color: var(--line-strong); }
+.mp-clip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mp-clip video { width: 100%; height: 100%; display: block; object-fit: cover; pointer-events: none; }
+.mp-clip-chip { position: absolute; left: 10px; bottom: 10px; max-width: calc(100% - 20px); box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 12px/1.3 var(--font-ui); color: var(--ink); background: rgba(11, 11, 12, 0.74); border: 1px solid var(--line-strong); border-radius: 999px; padding: 3px 10px; }
+.mp-works-foot { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ink-3); }
+
+/* 点开：页面内原生 dialog；片子宽不超过源宽 1.25 倍（--mp-clip-w 由脚本按源宽算） */
+body.mp-lock { overflow: hidden; }
+.mp-clip-dialog { position: fixed; padding: 0; margin: auto; width: min(calc(var(--mp-clip-w, 960px) + 300px), calc(100vw - 64px)); max-width: none; max-height: calc(100vh - 64px); border: 1px solid var(--line); border-radius: 16px; background: var(--ground); color: var(--ink); overflow: hidden; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6); }
+.mp-clip-dialog[open] { display: grid; grid-template-columns: minmax(0, 1fr) 300px; }
+.mp-clip-dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+.mp-clip-stage { display: flex; align-items: center; justify-content: center; min-width: 0; background: #1b1b1e; }
+.mp-clip-stage video { width: 100%; aspect-ratio: var(--mp-clip-ratio, 16 / 9); object-fit: contain; display: block; }
+.mp-clip-info { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 76px 22px 22px; border-left: 1px solid var(--line); }
+.mp-clip-close { position: absolute; right: 14px; top: 14px; }
+.mp-clip-btn { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border-radius: 999px; border: 1px solid var(--line-strong); background: transparent; color: var(--ink); cursor: pointer; }
+.mp-clip-btn:hover { border-color: var(--accent); }
+.mp-clip-author { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.35; color: var(--ink); text-wrap: balance; overflow-wrap: anywhere; }
+.mp-clip-meta { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+.mp-clip-range { margin: 0; font-family: var(--font-mono); font-size: 13px; line-height: 1.6; color: var(--ink-3); }
+.mp-clip-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+.mp-clip-nav { margin-top: auto; display: flex; align-items: center; gap: 8px; }
+.mp-clip-count { margin-left: 6px; font-family: var(--font-mono); font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
 /* 分数和价钱：双尺寸 SVG + 收起的对比表 */
 .mp-charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 24px; }
@@ -477,19 +491,27 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .mp-phonebar .mp-phone-gh { flex: 0 0 auto; text-align: center; border: 1px solid var(--line-strong); color: var(--ink); font-size: 14px; font-weight: 500; padding: 10px 16px; border-radius: 999px; text-decoration: none; }
 
 @media (max-width: 960px) {
-  .mp-hero { grid-template-columns: 1fr; gap: 32px; }
-  .mp-wall-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mp-hero, .mp-hero.is-band { grid-template-columns: 1fr; gap: 28px; align-items: start; }
+  .mp-hero.is-single .mp-hero-copy, .mp-hero.is-single .mp-hero-aside, .mp-hero.is-single .mp-works { grid-column: 1; grid-row: auto; }
   .mp-caution-col { padding-top: 0; }
 }
 @media (max-width: 640px) {
   .mp-shell { gap: 56px; }
-  .mp-herofig { order: -1; }
+  .mp-hero.is-single .mp-works { order: -1; }
+  .mp-wall { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .mp-clip, .mp-clip.is-span-2, .mp-clip.is-span-3 { grid-column: auto; }
+  .mp-clip:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+  .mp-clip-dialog { width: 100vw; height: 100dvh; max-height: none; border-radius: 0; border: 0; }
+  .mp-clip-dialog[open] { display: flex; flex-direction: column; }
+  .mp-clip-stage { order: 1; }
+  .mp-clip-info { position: static; order: 2; border-left: 0; padding: 18px 20px 20px; flex: 1; }
+  .mp-clip-close { position: absolute; right: 12px; top: 12px; z-index: 2; }
+  .mp-clip-close .mp-clip-btn { background: rgba(11, 11, 12, 0.72); }
   .mp-h1 { font-size: 44px; }
   .mp-lede { font-size: 18px; }
   .mp-stats { gap: 18px 24px; }
   .mp-stat-val { font-size: 22px; }
   .mp-toc { margin: -28px 0; }
-  .mp-wall-grid { grid-template-columns: 1fr; gap: 24px; }
   .mp-sec-head h2 { font-size: 28px; }
   .mp-chart-card { padding: 18px 16px 14px; }
   .c-wide { display: none; }
@@ -508,8 +530,6 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   .mp-sources-line { padding-inline: 20px; }
 }
 </style>
-<link rel="stylesheet" href="/assets/vendor/lite-yt-embed-0.4.0.css" />
-<script src="/assets/vendor/lite-yt-embed-0.4.0.js" defer></script>
 </head>
 <body class="page-models">
 <a class="skip-link" href="#main">跳到主要内容</a>
@@ -534,14 +554,17 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </header>
 <main id="main">
 <div class="mp-shell">
-<section class="mp-hero" data-board="model.hero">
-  <div class="mp-hero-left" data-board="model.hero-copy">
+<div class="mp-top">
+<section class="mp-hero is-text-only" data-board="model.hero">
+  <div class="mp-hero-copy" data-board="model.hero-copy">
     <div class="mp-hero-topmeta">
       <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/models">模型库</a></li><li><a href="/models#image">图片模型</a></li><li><span aria-current="page">Qwen-Image 3.0</span></li></ol></nav>
       <p class="mp-maker-line">图片 · 阿里巴巴通义千问 · 2026-07-22</p>
     </div>
     <h1 class="mp-h1">Qwen-Image 3.0</h1>
     <p class="mp-lede">主打"能用"而不只是"好看"：约 4500 token 的长提示词、10px 小字都能清楚渲染。</p>
+  </div>
+  <div class="mp-hero-aside">
     <div class="mp-stats" data-board="model.hero-stats"><div class="mp-stat"><span class="mp-stat-val">第 28</span><span class="mp-stat-lbl">AA 文生图榜</span></div><div class="mp-stat"><span class="mp-stat-val">2K</span><span class="mp-stat-lbl">最高清晰度</span></div><div class="mp-stat"><span class="mp-stat-val">3 张</span><span class="mp-stat-lbl">最多参考图</span></div></div>
     <div class="mp-actions" data-board="model.hero-actions">
       <a class="mp-pill is-primary" data-download-nomi href="#download-options">免费下载 Nomi</a>
@@ -550,50 +573,10 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
     </div>
     <p class="mp-hero-note">用你自己的 APIMart Key，Nomi 不加价 · 公开预估单价见下方「多少钱」</p>
   </div>
-  <figure class="mp-herofig" data-board="model.hero-work">
-  <div class="mp-player-box is-hero" data-official-player="bilibili"><iframe src="https://player.bilibili.com/player.html?bvid=BV1wSga6xEro&amp;autoplay=0" title="前“源神”真的超越GPT了？Qwen-Image3.0 vs GPT-Image2，附20组实用提示词及小彩蛋！" loading="lazy" scrolling="no" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
-  <figcaption class="mp-herocap">
-    <span class="mp-work-title">前“源神”真的超越GPT了？Qwen-Image3.0 vs GPT-Image2，附20组实用提示词及小彩蛋！</span>
-    <span class="mp-work-meta">像素幻想Lab · 2.0 万播放 · 07-24 · <a href="https://www.bilibili.com/video/BV1wSga6xEro" target="_blank" rel="noreferrer">看原帖 ↗</a></span>
-  </figcaption>
-</figure>
-</section>
-<nav class="mp-toc" aria-label="本页目录" data-board="model.sticky-toc"><a href="#cases">大家的作品</a><a href="#scores">分数</a><a href="#prompts">提示词</a><a href="#price">多少钱</a><a href="#details">详细介绍</a></nav>
-<section class="mp-sec" aria-labelledby="cases" data-board="model.works-wall">
-  <div class="mp-sec-head"><h2 id="cases">大家用它做了什么</h2></div>
-  <div class="mp-wall-grid" data-works-media-grid><article class="mp-work-card">
-  <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="_xhCg-egnQc" playlabel="播放: Qwen-Image 3.0: Is This The New AI King?" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
-  <p class="mp-work-title">Qwen-Image 3.0: Is This The New AI King?</p>
-  <p class="mp-work-meta">DIY Smart Code · 6,455 播放 · 07-22 · <a href="https://www.youtube.com/watch?v=_xhCg-egnQc" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
-</article>
-<article class="mp-work-card">
-  <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="K-Ff1z1-QoE" playlabel="播放: Meet Qwen-Image-3.0" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
-  <p class="mp-work-title">Meet Qwen-Image-3.0</p>
-  <p class="mp-work-meta">Qwen · 5,572 播放 · 07-30 · <a href="https://www.youtube.com/watch?v=K-Ff1z1-QoE" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
-</article>
-<article class="mp-work-card">
-  <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="VO4DQfbhN4I" playlabel="播放: Qwen Image 3.0 : The Ultimate FR*EE AI Image Generation Model" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
-  <p class="mp-work-title">Qwen Image 3.0 : The Ultimate FR*EE AI Image Generation Model</p>
-  <p class="mp-work-meta">Codedigipt · 2,971 播放 · 07-22 · <a href="https://www.youtube.com/watch?v=VO4DQfbhN4I" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
-</article>
-<article class="mp-work-card">
-  <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="9m-brEXr_Zo" playlabel="播放: Qwen-Image 3.0 Just Became SCARY Good" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
-  <p class="mp-work-title">Qwen-Image 3.0 Just Became SCARY Good</p>
-  <p class="mp-work-meta">Julian Goldie SEO · 2,297 播放 · 07-24 · <a href="https://www.youtube.com/watch?v=9m-brEXr_Zo" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
-</article>
-<article class="mp-work-card">
-  <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="AteWNuXVQWc" playlabel="播放: Qwen-Image-3.0, út a valósághű AI képgenerálás felé: az Alibaba megérkezett a topligába?" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
-  <p class="mp-work-title">Qwen-Image-3.0, út a valósághű AI képgenerálás felé: az Alibaba megérkezett a topligába?</p>
-  <p class="mp-work-meta">Pintér Zsolt - AI magyarul · 730 播放 · 08-17 · <a href="https://www.youtube.com/watch?v=AteWNuXVQWc" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
-</article>
-<article class="mp-work-card">
-  <div class="mp-player-box" data-official-player="youtube"><lite-youtube videoid="unOJAFBoseI" playlabel="播放: Qwen-Image 3.0 vs FLUX 2: The RTX 4090 Showdown" params="rel=0"></lite-youtube><span class="mp-yt-badge" aria-hidden="true">YouTube</span></div>
-  <p class="mp-work-title">Qwen-Image 3.0 vs FLUX 2: The RTX 4090 Showdown</p>
-  <p class="mp-work-meta">Weight and See · 283 播放 · 07-21 · <a href="https://www.youtube.com/watch?v=unOJAFBoseI" target="_blank" rel="noreferrer">看原帖 ↗</a></p>
-</article></div>
   
-  <p class="mp-sec-foot">作品归原作者，在页面里用各平台官方播放器直接播，Nomi 不转存；热度读于 2026-12-12。所在网络打不开某个平台时，那一格显示原帖文字和链接。</p>
 </section>
+</div>
+<nav class="mp-toc" aria-label="本页目录" data-board="model.sticky-toc"><a href="#scores">分数</a><a href="#prompts">提示词</a><a href="#price">多少钱</a><a href="#details">详细介绍</a></nav>
 <section class="mp-sec" aria-labelledby="scores" data-board="model.scores">
   <span id="evaluation" class="mp-anchor-alias" aria-hidden="true"></span>
   <div class="mp-sec-head">
@@ -634,7 +617,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   </details>
 </section>
 <section class="mp-sec" aria-labelledby="prompts" data-board="model.prompts">
-  
+  <span id="cases" class="mp-anchor-alias" aria-hidden="true"></span>
   <div class="mp-two-col">
     <div class="mp-col-stack">
       <div class="mp-sec-head"><h2 id="prompts">提示词怎么写</h2></div>
@@ -731,7 +714,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
     </div>
   </div>
-  <p class="mp-sources-line" id="sources" data-board="model.sources">出处（核对于 2026-12-12）：<a href="https://www.alibabacloud.com/blog/qwen-image-3-0-rich-content-authentic-details-deep-knowledge_603385" target="_blank" rel="noreferrer">Qwen-Image-3.0：Rich Content, Authentic Details, Deep Knowledge（阿里云社区博客）</a> · <a href="https://docs.apimart.ai/en/api-reference/images/qwen-image-3.0/generation.md" target="_blank" rel="noreferrer">Qwen-Image-3.0 接口文档（apimart）</a> · <a href="https://apimart.ai/zh/model/qwen-image-3-0" target="_blank" rel="noreferrer">APIMart 模型价格页</a> · <a href="https://artificialanalysis.ai/image/leaderboard/text-to-image" target="_blank" rel="noreferrer">AA-Image-T2I v2.1</a> · <a href="https://artificialanalysis.ai/image/leaderboard/editing" target="_blank" rel="noreferrer">AA-Image-Editing v2.1</a> · 各作品原帖。</p>
+  <p class="mp-sources-line" id="sources" data-board="model.sources">出处（核对于 2026-12-12）：<a href="https://www.alibabacloud.com/blog/qwen-image-3-0-rich-content-authentic-details-deep-knowledge_603385" target="_blank" rel="noreferrer">Qwen-Image-3.0：Rich Content, Authentic Details, Deep Knowledge（阿里云社区博客）</a> · <a href="https://docs.apimart.ai/en/api-reference/images/qwen-image-3.0/generation.md" target="_blank" rel="noreferrer">Qwen-Image-3.0 接口文档（apimart）</a> · <a href="https://apimart.ai/zh/model/qwen-image-3-0" target="_blank" rel="noreferrer">APIMart 模型价格页</a> · <a href="https://artificialanalysis.ai/image/leaderboard/text-to-image" target="_blank" rel="noreferrer">AA-Image-T2I v2.1</a> · <a href="https://artificialanalysis.ai/image/leaderboard/editing" target="_blank" rel="noreferrer">AA-Image-Editing v2.1</a>。</p>
 </section>
 <div class="mp-phonebar" data-board="model.phonebar">
   <a class="mp-phone-dl" data-download-nomi href="#download-options">免费下载</a>

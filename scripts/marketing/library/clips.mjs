@@ -1,0 +1,104 @@
+// 模型页转存短片的唯一 owner：清单形状、R2 键、成片规格、作品墙行规则都只在这里定义。
+// 页面生成器、门岗 check-site-works、流水线脚本 scripts/site/clips.mjs 共用这一份，不各写各的。
+//
+// 清单 marketing/content/clips/<slug>.json 只存「怎么截、截出来是什么」；作者、平台、播放量、发布日
+// 不再抄一份，由 workUrl 回到 marketing/content/works/<slug>.json 里取（一处数据一个家）。
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+export const CLIPS_DIR = new URL('../../../marketing/content/clips/', import.meta.url)
+
+export const CLIP_MIN_WIDTH = 480
+export const CLIP_MIN_SECONDS = 5
+export const CLIP_MAX_SECONDS = 10
+/** 成片一律 16:9（截取时裁好）。 */
+export const CLIP_ASPECT = 16 / 9
+/** 点开后画面最宽不超过成片宽的这个倍数，免得糊。 */
+export const CLIP_MAX_UPSCALE = 1.25
+
+export const CLIP_ID_RE = /^[a-z0-9][a-z0-9_-]{2,80}$/
+export const clipKey = (id) => `clips/${id}.mp4`
+export const clipPosterKey = (id) => `clips/${id}.webp`
+/** 站内地址：由站点 worker 从 R2 按区间回出，见 worker/clipsBucket.ts。 */
+export const clipSrc = (id) => `/${clipKey(id)}`
+export const clipPosterSrc = (id) => `/${clipPosterKey(id)}`
+
+export function readClipsDoc(slug, dir = CLIPS_DIR) {
+  const fileUrl = new URL(`${slug}.json`, dir)
+  if (!existsSync(fileUrl)) return null
+  return JSON.parse(readFileSync(fileUrl, 'utf8'))
+}
+
+/**
+ * 作品墙行规则（方案 A）：行数 = ⌈n÷3⌉，每行条数尽量平均，少的行放上面。
+ * 返回每行条数，如 5 → [2, 3]、11 → [2, 3, 3, 3]。任何条数都排得齐、不留空格。
+ */
+export function wallRowCounts(n) {
+  if (!Number.isInteger(n) || n < 1) return []
+  const rows = Math.ceil(n / 3)
+  const base = Math.floor(n / rows)
+  const extra = n % rows
+  return Array.from({ length: rows }, (_, r) => base + (r >= rows - extra ? 1 : 0))
+}
+
+/** 每格占 6 列网格的几列：一行 2 条各占 3 列，3 条各占 2 列。 */
+export const wallSpan = (perRow) => 6 / perRow
+
+/** m:ss（截取区间的显示）。 */
+export function formatClock(seconds) {
+  const whole = Math.floor(seconds)
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
+}
+
+export function formatClipRange(clip) {
+  return `${formatClock(clip.start)}–${formatClock(clip.end)}`
+}
+
+/** 大格先给源像素多的片；播放量只决定入选，不决定位置（中英同一组，同一顺序）。 */
+export function orderClips(entries) {
+  return [...entries].sort((a, b) => {
+    const area = b.clip.width * b.clip.height - a.clip.width * a.clip.height
+    if (area !== 0) return area
+    return a.clip.id < b.clip.id ? -1 : 1
+  })
+}
+
+/** 清单条目形状检查；页面生成与门岗共用。返回错误文案数组，空数组即通过。 */
+export function validateClipEntry(clip, at) {
+  const errors = []
+  const bad = (msg) => errors.push(`${at}: ${msg}`)
+  if (typeof clip?.id !== 'string' || !CLIP_ID_RE.test(clip.id)) bad(`id 不合规范：${clip?.id}`)
+  if (typeof clip?.workUrl !== 'string' || !clip.workUrl) bad('缺 workUrl（原帖地址，必须同时是该模型作品文件里的一条）')
+  const { start, end } = clip ?? {}
+  if (!(Number.isFinite(start) && Number.isFinite(end) && start >= 0)) bad('start / end 必须是秒数')
+  else {
+    const length = end - start
+    if (length < CLIP_MIN_SECONDS - 0.2 || length > CLIP_MAX_SECONDS + 0.2) {
+      bad(`截取长度 ${length.toFixed(1)} 秒，必须在 ${CLIP_MIN_SECONDS}–${CLIP_MAX_SECONDS} 秒之间`)
+    }
+  }
+  if (!Number.isInteger(clip?.width) || clip.width < CLIP_MIN_WIDTH) bad(`成片宽 ${clip?.width} 小于 ${CLIP_MIN_WIDTH}`)
+  else if (!Number.isInteger(clip.height) || Math.abs(clip.width / clip.height - CLIP_ASPECT) > 0.02) {
+    bad(`成片必须 16:9，实际 ${clip.width}×${clip.height}`)
+  }
+  if (clip?.crop != null) {
+    const c = clip.crop
+    if (!['x', 'y', 'w', 'h'].every((k) => Number.isInteger(c[k]) && c[k] >= 0)) bad('crop 必须是 {x,y,w,h} 整数像素')
+  }
+  if (!/^[0-9a-f]{64}$/.test(clip?.sha256 ?? '')) bad('缺 sha256（跑 pnpm run site:clips build 生成）')
+  if (!/^[0-9a-f]{64}$/.test(clip?.posterSha256 ?? '')) bad('缺 posterSha256')
+  if (!Number.isInteger(clip?.bytes) || clip.bytes <= 0) bad('缺 bytes')
+  return errors
+}
+
+/** 清单里全部片段 id（页面里 /clips/<id>.mp4|webp 的引用靠它认：文件在 R2 里，不在仓库里）。 */
+export function listClipIds(dir = CLIPS_DIR) {
+  const root = fileURLToPath(dir)
+  if (!existsSync(root)) return new Set()
+  return new Set(
+    readdirSync(root)
+      .filter((name) => name.endsWith('.json') && !name.startsWith('_'))
+      .flatMap((name) => (JSON.parse(readFileSync(path.join(root, name), 'utf8')).clips ?? []).map((clip) => clip.id)),
+  )
+}

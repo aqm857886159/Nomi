@@ -10,7 +10,7 @@
     "canvas": "https://claude.ai/artifact/SCyFQstsRFsNStpJvDDdfb（版本 1797086725-ff5b）；preview/happywan-zh-1440.jpg 与 preview/design-card-1440.jpg 为协调本机近似渲染，非画布原图",
     "source": "docs/design/boards/2026-12-12-model-page-v2/source/ModelPageV2.dc.html"
   },
-  "designIntent": "把官网模型详情页从 760px 窄条长文改为与顶栏一致的 1280px 方案 A「作品在前」：创作者点进来 3 秒看到真实创作者用该模型做出的成片（全部用各平台官方播放器在页面内直接播，Nomi 不转存任何第三方媒体），30 秒看懂盲测分数区间图、10 秒 1080P 预估价散点图与可复制提示词，长篇说明与完整参数表收进底部 <details> 保留给搜索引擎。",
+  "designIntent": "把官网模型详情页从 760px 窄条长文改为与顶栏一致的 1280px 方案 A「作品在前」：创作者点进来 3 秒看到真实创作者用该模型做出的成片（作品区自 12-14 起由 v3 取代：转存成站内静音循环短片，署名并给原帖链接），30 秒看懂盲测分数区间图、10 秒 1080P 预估价散点图与可复制提示词，长篇说明与完整参数表收进底部 <details> 保留给搜索引擎。",
   "priorArt": [
     {
       "kind": "same-surface",
@@ -123,11 +123,11 @@
     {
       "id": "model.hero-work",
       "label": "首屏右栏排第 1 的创作者作品播放器与原帖署名行",
-      "anchor": "[data-board=\"model.hero-work\"]",
-      "component": "scripts/marketing/library/model-embeds.mjs (renderHeroWorkFigure)",
-      "status": "implemented",
+      "anchor": "未定",
+      "status": "dropped",
+      "userDecision": { "quote": "用户 12-14 拍板作品区改转存静音循环短片（方案 A），v3 取代 v2 的官方播放器嵌入；见 2026-12-14-model-page-v3", "date": "2026-12-14" },
       "states": ["zh-en", "dark", "narrow"],
-      "assertions": ["中文页按 B站→YouTube→X→GitHub 取热度第 1，使用平台官方播放器直接播放，标题用原帖原文"]
+      "assertions": ["v3 起首屏单条播放器并入作品网格"]
     },
     {
       "id": "model.sticky-toc",
@@ -140,12 +140,12 @@
     },
     {
       "id": "model.works-wall",
-      "label": "「大家用它做了什么」作品墙（第 2–10 条作品，16:9 视频三列 + X 官方 blockquote 三列顶对齐）",
+      "label": "「大家用它做了什么」作品区（v3 取代：转存静音循环短片网格，见 2026-12-14-model-page-v3）",
       "anchor": "[data-board=\"model.works-wall\"]",
-      "component": "scripts/marketing/library/model-embeds.mjs (renderWorksWallSection)",
+      "component": "scripts/marketing/library/model-works-wall.mjs (renderWorksZone)",
       "status": "implemented",
       "states": ["zh-en", "dark", "narrow", "max-count", "long-text"],
-      "assertions": ["全部原位可播，零纯链接卡、零「还有 N 条」补位格、零第三方媒体转存；底部写明版权归属与断网回退说明"]
+      "assertions": ["全部是站内自播的 video，零第三方播放器，零「还有 N 条」补位格；底部写明截自原帖、版权归作者"]
     },
     {
       "id": "model.scores",

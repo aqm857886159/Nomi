@@ -13,13 +13,15 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { elementIds, internalReferences, isFile, listHtmlFiles, readRelative, rootFromArgs, splitReference } from './marketing/html-scan.mjs'
+import { listClipIds } from './marketing/library/clips.mjs'
 import { TRAILING_SLASH_ROUTES, fileCandidatesForPath } from './marketing/routes.mjs'
 
 /**
  * @param pages `Map<相对仓库根的页面路径, HTML 全文>`
  * @param fileExists `(相对仓库根的路径) => boolean`（只认文件，目录不算）
+ * @param clipIds 清单里登记的转存片段 id（`/clips/<id>.mp4|webp` 靠它放行）
  */
-export function findLinkProblems({ pages, fileExists }) {
+export function findLinkProblems({ pages, fileExists, clipIds = new Set() }) {
   const problems = []
   const idCache = new Map()
   const idsOf = (pagePath) => {
@@ -35,6 +37,13 @@ export function findLinkProblems({ pages, fileExists }) {
 
       if (isLink && pathname.endsWith('.html')) problems.push(`${where} 站内链接要用干净地址，不带 .html`)
       if (isLink && pathname.length > 1 && pathname.endsWith('/') && !TRAILING_SLASH_ROUTES.has(pathname)) problems.push(`${where} 站内链接不带结尾斜杠（只有 / 与 /en/ 例外）`)
+
+      // 转存片段不在仓库里（放 R2、由 worker 读），只认清单里登记过的 id
+      const clip = /^\/clips\/([^/]+)\.(?:mp4|webp)$/.exec(pathname)
+      if (clip) {
+        if (!clipIds.has(clip[1])) problems.push(`${where} 清单里没有这条片段（marketing/content/clips）`)
+        continue
+      }
 
       const target = fileCandidatesForPath(pathname).find((candidate) => fileExists(candidate))
       if (!target) {
@@ -53,7 +62,7 @@ export function main({ root = rootFromArgs(), log = console.log, error = console
   const files = listHtmlFiles(root)
   const pages = new Map(files.map((file) => [file, readRelative(root, file)]))
   const referenceCount = [...pages.values()].reduce((sum, html) => sum + internalReferences(html).length, 0)
-  const problems = findLinkProblems({ pages, fileExists: (relativePath) => isFile(root, relativePath) })
+  const problems = findLinkProblems({ pages, fileExists: (relativePath) => isFile(root, relativePath), clipIds: listClipIds(new URL(`file://${path.join(root, 'marketing/content/clips')}/`)) })
   if (problems.length) {
     error(`✖ 站内链接门岗未通过：${problems.length} 处`)
     for (const problem of problems) error(`  - ${problem}`)

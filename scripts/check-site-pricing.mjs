@@ -53,10 +53,6 @@ export function findPriceMentions(text) {
 }
 
 const PROMPT_PAYLOAD = /<pre\b[^>]*\bclass="[^"]*\bprompt-text\b[^"]*"[^>]*>[\s\S]*?<\/pre>/gi
-// 创作者作品原帖标题与 X 官方嵌入引文同样是平台原帖原样转载（规则强制「卡片标题用原帖标题原文」，如 "$400 Short Film"），
-// 由 check-site-works.mjs 校验规范原帖出处，不是 Nomi 的报价；同样的字写进正文照旧红。
-const WORK_TITLE_PAYLOAD = /<(?:p|span)\b[^>]*\bclass="mp-work-title"[^>]*>[\s\S]*?<\/(?:p|span)>/gi
-const X_EMBED_PAYLOAD = /<div\b[^>]*\bclass="mp-x-embed"\s+data-official-embed="x"[^>]*><blockquote\b[^>]*\bclass="twitter-tweet"[^>]*>[\s\S]*?<\/blockquote><\/div>/gi
 // 价格块是 prices.mjs 的固定结构：外层 div[data-price-table] > div.price-scroll（里面只有 table）+ p.price-note。
 // 计算器块同样由 prices.mjs 产出：section[data-price-calculator]（不含嵌套 section，且包含 data-calc-total 与 data-calc-lines）。
 // 结构一改这条就匹配不上，块里的金额会被当成块外报价拦下（宁红不漏）。
@@ -75,8 +71,6 @@ export function pageText(html) {
     visibleText(
       html
         .replace(PROMPT_PAYLOAD, ' ')
-        .replace(WORK_TITLE_PAYLOAD, ' ')
-        .replace(X_EMBED_PAYLOAD, ' ')
         .replace(PRICE_BLOCK, ' ')
         .replace(CALCULATOR_BLOCK, ' ')
         .replace(MODEL_HERO_PRICE_BLOCK, ' ')
