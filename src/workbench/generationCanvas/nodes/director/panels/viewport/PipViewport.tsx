@@ -53,7 +53,7 @@ function writeLayout(layout: PipLayout): void {
   }
 }
 
-export function PipViewport({ rectRef, canvasHostRef, presentation }: { rectRef: React.MutableRefObject<PipRect>; canvasHostRef: React.RefObject<HTMLDivElement | null>; presentation?: DirectorViewportPresentation }): JSX.Element | null {
+export function PipViewport({ rectRef, canvasHostRef, presentation, onRectChange }: { rectRef: React.MutableRefObject<PipRect>; canvasHostRef: React.RefObject<HTMLDivElement | null>; presentation?: DirectorViewportPresentation; onRectChange?: () => void }): JSX.Element | null {
   const { t } = useTranslation()
   const store = useDirectorStoreApi()
   const cameras = useDirectorStore((state) => state.activeScene().cameras)
@@ -81,12 +81,14 @@ export function PipViewport({ rectRef, canvasHostRef, presentation }: { rectRef:
     const host = canvasHostRef.current
     if (!showPreview || !screen || !host || (layout.collapsed && !directorMode) || !shownCameraId) {
       rectRef.current = null
+      onRectChange?.()
       return undefined
     }
     const measure = () => {
       const hostRect = host.getBoundingClientRect()
       const box = screen.getBoundingClientRect()
       rectRef.current = { x: box.left - hostRect.left, y: box.top - hostRect.top, width: box.width, height: box.height }
+      onRectChange?.()
     }
     measure()
     const observer = new ResizeObserver(measure)
@@ -95,8 +97,9 @@ export function PipViewport({ rectRef, canvasHostRef, presentation }: { rectRef:
     return () => {
       observer.disconnect()
       rectRef.current = null
+      onRectChange?.()
     }
-  }, [canvasHostRef, directorMode, layout, rectRef, shownCameraId, showPreview])
+  }, [canvasHostRef, directorMode, layout, onRectChange, rectRef, shownCameraId, showPreview])
 
   const beginDrag = (event: React.PointerEvent<HTMLElement>) => {
     if (event.button !== 0) return

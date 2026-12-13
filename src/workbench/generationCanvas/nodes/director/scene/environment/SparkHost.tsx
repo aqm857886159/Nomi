@@ -12,17 +12,18 @@ import { useDirectorStore } from '../../DirectorEditorContext'
 import { retireSparkRenderer } from './retireSparkRenderer'
 
 export function SparkHost(): null {
-  const { gl, scene } = useThree()
+  const { gl, scene, invalidate } = useThree()
   const hasSplat = useDirectorStore((state) => state.activeScene().objects.some((object) => object.type === 'splat' && object.visible))
   const sparkRef = React.useRef<SparkRenderer | null>(null)
   const syncVisibility = React.useEffectEvent((spark: SparkRenderer) => { spark.visible = hasSplat })
+  const notifyDirty = React.useEffectEvent(() => invalidate())
 
   React.useLayoutEffect(() => {
     if (sparkRef.current) syncVisibility(sparkRef.current)
   }, [hasSplat])
 
   React.useEffect(() => {
-    const spark = new SparkRenderer({ renderer: gl })
+    const spark = new SparkRenderer({ renderer: gl, onDirty: notifyDirty })
     spark.name = 'directorSparkRenderer'
     syncVisibility(spark)
     sparkRef.current = spark

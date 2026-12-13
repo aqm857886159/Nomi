@@ -1,0 +1,189 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-13-director-canvas-frameloop-demand",
+  "problem_type": "Director 3D viewport spins unconditionally at 60fps when visible and stationary, starving UI input and forcing ad-hoc pause workarounds",
+  "symptom": "Nightly #1121 rows #10 (director-assets.walk.mjs) and #11 (director-j5-splat-valley.walk.mjs) timed out clicking topbar menus after loading a 15k Gaussian splat (valley.ply) whose reveal had already completed (revealing: false). On unmodified origin/main under headless Chromium SwiftShader, stationary 15k splat scenes spun continuously at 516ms median / 533ms max frame time (170+ draws/sec, 73 draws/frame), delaying a single openOutliner click to 7.37s locally and >15s on Linux CI.",
+  "direct_cause": "DirectorCanvas mounted FencedCanvas with frameloop=\"always\" and FrameloopGate forced every visible frame to 'always', while SparkHost omitted SparkRenderer's onDirty callback and imperative ref / pose-clip mutations had no unified invalidate() boundary.",
+  "class_root": "Defaulting the 3D viewport render loop to unconditional continuous spinning instead of R3F/drei/Spark native on-demand rendering (frameloop=\"demand\" + invalidate()) caused every heavy scene, modal 3D preview, or software-WebGL CI run to saturate the main thread and spawned repeated ad-hoc pause flags (previewModalPauseCount).",
+  "affected_population": [
+    "Creators editing scenes with 15k+ Gaussian splats, characters, or dense GLB meshes while interacting with topbar menus, outliner, inspector, or dialogs.",
+    "Headless Linux CI SwiftShader walkthroughs (#10 director-assets, #11 director-j5-splat-valley, #13 director-layer-in-page) and laptops running Director idle on battery."
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/nodes/director/scene/DirectorCanvas.tsx",
+    "src/workbench/generationCanvas/nodes/director/scene/environment/SparkHost.tsx",
+    "src/workbench/generationCanvas/nodes/director/scene/entities/SplatEntity.tsx",
+    "src/workbench/generationCanvas/nodes/director/scene/ViewCamera.tsx",
+    "src/workbench/generationCanvas/nodes/director/scene/ViewportApiContext.ts",
+    "src/workbench/generationCanvas/nodes/director/scene/character/useCharacterRig.ts",
+    "src/workbench/generationCanvas/nodes/director/scene/character/SkeletonHandles.tsx",
+    "src/workbench/generationCanvas/nodes/director/scene/E2EBridge.tsx",
+    "src/workbench/generationCanvas/nodes/director/scene/environment/SkyGround.tsx",
+    "src/workbench/generationCanvas/nodes/director/scene/HideEditingHelpers.tsx",
+    "src/workbench/generationCanvas/nodes/director/panels/viewport/DirectorViewport.tsx",
+    "src/workbench/generationCanvas/nodes/director/panels/viewport/PipViewport.tsx",
+    "src/workbench/generationCanvas/nodes/director/panels/dialogs/ActionSelectModal.tsx",
+    "src/workbench/generationCanvas/nodes/director/model/directorStore.ts"
+  ],
+  "entry_points": [
+    "DirectorCanvas mounts the main 3D R3F canvas with frameloop=\"demand\" and delegates all loop mode transitions and store-driven invalidations to FrameloopGate.",
+    "SparkHost, SplatEntity, ViewCamera, DirectorViewport, PipViewport, useCharacterRig, SkeletonHandles, SkyGround, HideEditingHelpers, and E2EBridge invoke R3F invalidate() (or ViewportApi.requestRender()) for non-store imperative mutations."
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://r3f.docs.pmnd.rs/advanced/scaling-performance#on-demand-rendering",
+      "checked_at": "2026-12-13",
+      "purpose": "R3F frameloop=\"demand\" renders only when state or invalidate() requests a frame and stops automatically when idle."
+    },
+    {
+      "kind": "source-code",
+      "url": "https://github.com/pmndrs/drei/blob/master/src/core/OrbitControls.tsx",
+      "checked_at": "2026-12-13",
+      "purpose": "Verified installed @react-three/drei@10.7.9 OrbitControls, TransformControls, and GizmoHelper invoke invalidate() natively during damping, drag, and ViewCube tweening."
+    },
+    {
+      "kind": "source-code",
+      "url": "https://github.com/sparkjsdev/spark",
+      "checked_at": "2026-12-13",
+      "purpose": "Verified installed @sparkjsdev/spark@2.1.0 SparkRendererOptions.onDirty fires when asynchronous splat sort or LoD updates complete and converges to idle when view and splat version are unchanged."
+    }
+  ],
+  "invariants": [
+    "A visible stationary DirectorCanvas runs in frameloop=\"demand\" and performs 0 WebGL draws per second when no clock driver or user interaction is active.",
+    "FrameloopGate switches to 'always' exclusively during active continuous clock drivers (timeline.isPlaying, recording, videoRecording, or revealBackdropCount > 0) and to 'never' when !active (clearing any pending frame tickets in the same layout commit), with edge invalidate() when leaving 'never' or returning from 'always' to 'demand'.",
+    "No ad-hoc modal pause counter (previewModalPauseCount / beginPreviewModalPause / endPreviewModalPause) exists in directorStore or ActionSelectModal; modal 3D preview operates cleanly while the stationary main canvas performs 0 draws in demand mode."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/nodes/director/scene/DirectorCanvas.tsx",
+    "tests": [
+      "src/workbench/generationCanvas/nodes/director/scene/DirectorFrameloopDemand.test.tsx",
+      "src/workbench/generationCanvas/nodes/director/scene/ViewportPresentation.test.tsx",
+      "src/workbench/generationCanvas/nodes/director/scene/environment/SparkHost.test.ts",
+      "src/workbench/generationCanvas/nodes/director/scene/ViewCamera.test.ts",
+      "src/workbench/generationCanvas/nodes/director/scene/entities/SplatEntity.test.ts",
+      "src/workbench/generationCanvas/nodes/director/panels/viewport/PipViewport.test.ts"
+    ],
+    "why": "FrameloopGate in DirectorCanvas.tsx is the single owner of R3F frameloop state and store-level invalidation; SparkHost owns SparkRenderer onDirty integration."
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2027-01-13",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/director/scene/DirectorCanvas.tsx",
+      "symbol": "setFrameloop"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/director/scene/DirectorCanvas.tsx",
+      "symbol": "setFrameloop"
+    }
+  ],
+  "door_reduction": {
+    "before": 5,
+    "after": 2
+  },
+  "generality_proof": "Setting FencedCanvas to frameloop=\"demand\" and routing all three frameloop states plus directorStore subscriptions through FrameloopGate eliminates idle spinning for every scene composition (splats, characters, models, modals, overlays) regardless of geometry count or GPU speed, while explicit invalidate() hooks cover all 8 non-store imperative mutation channels audited across all 15 useFrame callbacks.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/director/scene/DirectorCanvas.tsx",
+      "symbol": "FrameloopGate",
+      "responsibility": "Own the 3-state frameloop machine ('never' | 'always' | 'demand'), edge invalidation, zeroing straggler frame tickets on hide, and single-point directorStore subscription invalidation."
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/director/scene/environment/SparkHost.tsx",
+      "symbol": "SparkHost",
+      "responsibility": "Attach the shared SparkRenderer with onDirty wired to R3F invalidate() so async splat sort and LoD updates render on demand without continuous spinning."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/director/scene/DirectorCanvas.tsx",
+      "entry_point": "DirectorCanvas",
+      "disposition": "enforced",
+      "evidence": "Main interactive Director 3D viewport switched from frameloop=\"always\" to frameloop=\"demand\" governed by FrameloopGate."
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/model3d/Model3DViewer.tsx",
+      "entry_point": "Model3DViewer",
+      "disposition": "not-affected",
+      "evidence": "Already mounts FencedCanvas with frameloop=\"demand\" (line 82)."
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/director/panels/dialogs/ActionPreview.tsx",
+      "entry_point": "ActionPreview",
+      "disposition": "not-affected",
+      "evidence": "Transient modal preview canvas mounted only while ActionSelectModal is open to continuously animate the selected action clip."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Fourth manifestation of the same unconditional frameloop=\"always\" root cause in 14 days (3f78e2e06 background page spin, f035e4b81 export contention, 67abdf37a ActionSelectModal pause counter, and Nightly #1121 #10/#11 15k splat idle menu timeouts).",
+    "same_class_scan": [
+      "Audited all FencedCanvas usages in src/workbench/generationCanvas/nodes/ (DirectorCanvas.tsx, Model3DViewer.tsx, ActionPreview.tsx, DirectorHeadlessCapture.tsx).",
+      "Audited all 15 useFrame callbacks across src/workbench/generationCanvas/nodes/director/scene/ to confirm zero unconditional store writes when idle and enumerate all 8 non-store imperative mutation channels.",
+      "Verified door-map on setFrameloop, previewModalPauseCount, and beginPreviewModalPause; reduced 5 doors across 3 files to 2 doors in DirectorCanvas.tsx."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "src/workbench/generationCanvas/nodes/director/scene/DirectorCanvas.tsx",
+    "invariant": "Idle visible DirectorCanvas runs in R3F frameloop=\"demand\" with 0 draws/s; ad-hoc modal pause counters are physically deleted.",
+    "failure_mode": "Without an active continuous driver or an explicit invalidate() event, R3F does not schedule requestAnimationFrame ticks or invoke WebGL draw calls.",
+    "exception_policy": "none",
+    "strategy": "Deleted frameloop=\"always\" default and the previewModalPauseCount/beginPreviewModalPause/endPreviewModalPause workaround across directorStore, ActionSelectModal, and DirectorCanvas; consolidated all frameloop transitions and store invalidation inside FrameloopGate and wired SparkRenderer.onDirty plus all 8 imperative invalidate() hooks.",
+    "artifacts": [
+      "src/workbench/generationCanvas/nodes/director/scene/DirectorCanvas.tsx",
+      "src/workbench/generationCanvas/nodes/director/scene/environment/SparkHost.tsx",
+      "src/workbench/generationCanvas/nodes/director/scene/entities/SplatEntity.tsx",
+      "src/workbench/generationCanvas/nodes/director/scene/ViewCamera.tsx",
+      "src/workbench/generationCanvas/nodes/director/scene/ViewportApiContext.ts",
+      "src/workbench/generationCanvas/nodes/director/scene/character/useCharacterRig.ts",
+      "src/workbench/generationCanvas/nodes/director/scene/character/SkeletonHandles.tsx",
+      "src/workbench/generationCanvas/nodes/director/scene/E2EBridge.tsx",
+      "src/workbench/generationCanvas/nodes/director/scene/environment/SkyGround.tsx",
+      "src/workbench/generationCanvas/nodes/director/scene/HideEditingHelpers.tsx",
+      "src/workbench/generationCanvas/nodes/director/panels/viewport/DirectorViewport.tsx",
+      "src/workbench/generationCanvas/nodes/director/panels/viewport/PipViewport.tsx",
+      "src/workbench/generationCanvas/nodes/director/panels/dialogs/ActionSelectModal.tsx",
+      "src/workbench/generationCanvas/nodes/director/model/directorStore.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/nodes/director/scene/DirectorFrameloopDemand.test.tsx",
+    "src/workbench/generationCanvas/nodes/director/scene/environment/SparkHost.test.ts",
+    "src/workbench/generationCanvas/nodes/director/scene/ViewCamera.test.ts",
+    "src/workbench/generationCanvas/nodes/director/scene/entities/SplatEntity.test.ts",
+    "src/workbench/generationCanvas/nodes/director/panels/viewport/PipViewport.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/nodes/director/scene/DirectorFrameloopDemand.test.tsx",
+    "src/workbench/generationCanvas/nodes/director/scene/environment/SparkHost.test.ts",
+    "src/workbench/generationCanvas/nodes/director/scene/ViewCamera.test.ts",
+    "src/workbench/generationCanvas/nodes/director/scene/entities/SplatEntity.test.ts",
+    "src/workbench/generationCanvas/nodes/director/panels/viewport/PipViewport.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/nodes/director/model/directorStore.ts",
+      "src/workbench/generationCanvas/nodes/director/panels/dialogs/ActionSelectModal.tsx",
+      "src/workbench/generationCanvas/nodes/director/scene/DirectorCanvas.tsx"
+    ],
+    "rationale": "Deleted the frameloop=\"always\" default and the previewModalPauseCount / beginPreviewModalPause / endPreviewModalPause workaround in the same commit with no dual track."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Installed @react-three/fiber@9.8.1, @react-three/drei@10.7.9, and @sparkjsdev/spark@2.1.0 already ship native frameloop=\"demand\", OrbitControls/TransformControls/GizmoHelper invalidate(), and SparkRenderer.onDirty.",
+    "exit_criteria": []
+  },
+  "migration": "No project schema or user data migration is required; previewModalPauseCount was purely transient runtime state never persisted to disk.",
+  "residual_risks": [
+    "Linux ubuntu-24.04 SwiftShader CI timing is verified by Nightly after merge; macOS headless Chromium SwiftShader benchmarks and all 6 Director walkthroughs are verified locally in this PR.",
+    "video-depth-real-task.walk.mjs (#37) is excluded from headless Linux CI (category B, reviewDate 2027-01-13) and added to docs/release-process.md Mac local GPU release checklist."
+  ]
+}
