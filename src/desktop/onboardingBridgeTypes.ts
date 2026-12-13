@@ -1,5 +1,6 @@
 import type { ExistingConnectionErrorCode, ModelListFailureKind } from '../../electron/shared/observability/errorTaxonomy'
 import type { ProviderKind } from './providerKind'
+import type { VendorAuthType } from '../../electron/shared/catalog/vendorAuth'
 import type { AntigravityConnectionStatus, AntigravityTestRequest } from '../../electron/shared/antigravity'
 import type { AdapterRunStage } from '../../electron/shared/contracts/providerAdapterContract'
 import type { CertificationSubmissionState } from '../../electron/integrationCertification/types'
@@ -156,7 +157,7 @@ export type DesktopOnboardingBridge = {
     vendorName: string
     baseUrl: string
     apiKey: string
-    authType?: 'none' | 'bearer' | 'x-api-key' | 'query'
+    authType?: VendorAuthType
     providerKind?: ProviderKind
     headers?: Record<string, string>
     proxyUrl?: string
@@ -168,7 +169,7 @@ export type DesktopOnboardingBridge = {
     vendorName: string
     baseUrl: string
     apiKey: string
-    authType?: 'none' | 'bearer' | 'x-api-key' | 'query'
+    authType?: VendorAuthType
     providerKind?: ProviderKind
     headers?: Record<string, string>
     proxyUrl?: string

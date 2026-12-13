@@ -1,4 +1,5 @@
 import type { LaneAssistantFault } from './laneAssistantFault.js';
+import { GENERATED_THINKING_LEVELS, type ThinkingLevel } from '../modelFacts.generated.js';
 import type { StoryboardRequestTarget } from '../agentCapabilities/generationInvocationContext'
 import type { CanvasWriteApprovalAuthority } from '../agentCapabilities/transportContracts'
 import type { PendingSpendRead } from '../contracts/pendingSpendConfirm'
@@ -265,9 +266,9 @@ export interface LaneUsage {
   readonly contextWindow?: number
 }
 
-/** pi 的思考档（`ModelThinkingLevel`）。中立层复述一遍，是因为 `src/` 那侧 import 不到 pi。 */
-export const LANE_THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
-export type LaneThinkingLevel = (typeof LANE_THINKING_LEVELS)[number]
+/** pi 的思考档（`ModelThinkingLevel`）。直接从生成真源 `modelFacts.generated.ts` 导出，不再手抄第二份字面量数组。 */
+export const LANE_THINKING_LEVELS = GENERATED_THINKING_LEVELS
+export type LaneThinkingLevel = ThinkingLevel
 
 /**
  * 推理档位。**全部由 `getSupportedThinkingLevels(model)` derive**，不在我们这侧另列一张表：
