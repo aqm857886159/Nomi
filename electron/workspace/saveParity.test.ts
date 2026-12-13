@@ -334,7 +334,7 @@ describe("保存对外行为对照（和 origin/main 录下的指纹逐字相同
           "id": "<id>",
           "name": "Parity",
           "rootPath": "<root>/projects/project",
-          "lastOpenedAt": 1794528000300,
+          "lastOpenedAt": 1794528000000,
           "missing": false,
           "source": "native",
           "nativeRootPath": "<root>/projects"
@@ -557,21 +557,10 @@ describe("保存对外行为对照（和 origin/main 录下的指纹逐字相同
     expect(await runSave({ operation: "read", file: "project.json", afterRenameOf: "project.json", code: "EBUSY", holdMs: Infinity })).toMatchInlineSnapshot(`
       {
         "baseline": {
-          "hashMatchesManifest": false,
-          "revision": 0,
+          "hashMatchesManifest": true,
+          "revision": 1,
         },
-        "error": {
-          "code": "EBUSY",
-          "ipc": {
-            "code": "EBUSY",
-            "errno": null,
-            "kind": "in-use",
-            "stage": "save-project",
-            "syscall": "open",
-          },
-          "message": "injected EBUSY read",
-          "name": "Error",
-        },
+        "error": null,
         "files": {
           "projects/project/.nomi/project.backup.json": "{
         "id": "<id>",
@@ -622,17 +611,15 @@ describe("保存对外行为对照（和 origin/main 录下的指纹逐字相同
         "projects": {
           "<id>": {
             "rootPath": "<root>/projects/project",
-            "revision": 0,
+            "revision": 1,
             "contentHash": "<sha256>"
           }
         }
       }
       ",
         },
-        "injectedAt": [
-          "read project.json",
-        ],
-        "receipt": null,
+        "injectedAt": [],
+        "receipt": "{"id":"<id>","name":"Parity","version":2,"createdAt":1794528000000,"updatedAt":1794528000000,"savedAt":1794528000000,"revision":1,"immutableProjectUuid":"<uuid>","projectGeneration":1,"lastKnownRootPath":"<root>/projects/project","payload":{"text":"after"}}",
         "revision": 1,
         "syncWait": {
           "elapsedMs": 0,
@@ -647,21 +634,10 @@ describe("保存对外行为对照（和 origin/main 录下的指纹逐字相同
     expect(await runSave({ operation: "read", file: "project.json", afterRenameOf: "project.json", skipFirst: 1, code: "EBUSY", holdMs: Infinity })).toMatchInlineSnapshot(`
       {
         "baseline": {
-          "hashMatchesManifest": false,
-          "revision": 0,
+          "hashMatchesManifest": true,
+          "revision": 1,
         },
-        "error": {
-          "code": "EBUSY",
-          "ipc": {
-            "code": "EBUSY",
-            "errno": null,
-            "kind": "in-use",
-            "stage": "save-project",
-            "syscall": "open",
-          },
-          "message": "injected EBUSY read",
-          "name": "Error",
-        },
+        "error": null,
         "files": {
           "projects/project/.nomi/project.backup.json": "{
         "id": "<id>",
@@ -712,17 +688,15 @@ describe("保存对外行为对照（和 origin/main 录下的指纹逐字相同
         "projects": {
           "<id>": {
             "rootPath": "<root>/projects/project",
-            "revision": 0,
+            "revision": 1,
             "contentHash": "<sha256>"
           }
         }
       }
       ",
         },
-        "injectedAt": [
-          "read project.json",
-        ],
-        "receipt": null,
+        "injectedAt": [],
+        "receipt": "{"id":"<id>","name":"Parity","version":2,"createdAt":1794528000000,"updatedAt":1794528000000,"savedAt":1794528000000,"revision":1,"immutableProjectUuid":"<uuid>","projectGeneration":1,"lastKnownRootPath":"<root>/projects/project","payload":{"text":"after"}}",
         "revision": 1,
         "syncWait": {
           "elapsedMs": 0,
@@ -779,7 +753,7 @@ describe("保存对外行为对照（和 origin/main 录下的指纹逐字相同
           "id": "<id>",
           "name": "Parity",
           "rootPath": "<root>/projects/project",
-          "lastOpenedAt": 1794528000300,
+          "lastOpenedAt": 1794528000000,
           "missing": false,
           "source": "native",
           "nativeRootPath": "<root>/projects"
@@ -913,20 +887,9 @@ describe("保存对外行为对照（和 origin/main 录下的指纹逐字相同
       {
         "baseline": {
           "hashMatchesManifest": true,
-          "revision": 0,
+          "revision": 1,
         },
-        "error": {
-          "code": "EBUSY",
-          "ipc": {
-            "code": "EBUSY",
-            "errno": null,
-            "kind": "in-use",
-            "stage": "save-project",
-            "syscall": "open",
-          },
-          "message": "injected EBUSY read",
-          "name": "Error",
-        },
+        "error": null,
         "files": {
           "projects/project/.nomi/project.backup.json": "{
         "id": "<id>",
@@ -951,12 +914,12 @@ describe("保存对外行为对照（和 origin/main 录下的指纹逐字相同
         "createdAt": 1794528000000,
         "updatedAt": 1794528000000,
         "savedAt": 1794528000000,
-        "revision": 0,
+        "revision": 1,
         "immutableProjectUuid": "<uuid>",
         "projectGeneration": 1,
         "lastKnownRootPath": "<root>/projects/project",
         "payload": {
-          "text": "before"
+          "text": "after"
         }
       }
       ",
@@ -977,18 +940,16 @@ describe("保存对外行为对照（和 origin/main 录下的指纹逐字相同
         "projects": {
           "<id>": {
             "rootPath": "<root>/projects/project",
-            "revision": 0,
+            "revision": 1,
             "contentHash": "<sha256>"
           }
         }
       }
       ",
         },
-        "injectedAt": [
-          "read project.backup.json",
-        ],
-        "receipt": null,
-        "revision": 0,
+        "injectedAt": [],
+        "receipt": "{"id":"<id>","name":"Parity","version":2,"createdAt":1794528000000,"updatedAt":1794528000000,"savedAt":1794528000000,"revision":1,"immutableProjectUuid":"<uuid>","projectGeneration":1,"lastKnownRootPath":"<root>/projects/project","payload":{"text":"after"}}",
+        "revision": 1,
         "syncWait": {
           "elapsedMs": 0,
           "sleeps": [],

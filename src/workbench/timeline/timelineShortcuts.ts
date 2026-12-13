@@ -99,3 +99,48 @@ export function registerTimelineHistoryShortcut(surface: () => Element | null, u
     else redo()
   })
 }
+
+export type TimelinePanelShortcutDeps = {
+  primaryClipId: string
+  selectedTextClipId: string
+  scale: number
+  fitScale: number
+  playheadFrame: number
+  tracks: Array<{ clips: Array<{ id: string; startFrame: number; endFrame: number }> }>
+  setTimelineSplitMode: (enabled: boolean) => void
+  setTimelinePlayhead: (frame: number) => void
+  removeTimelineTextClip: (id: string) => void
+  removeSelectedTimelineClips: () => void
+  splitTimelineClip: (clipId: string, frame: number) => void
+  duplicateTimelineClip: (clipId: string) => void
+  nudgeTimelineClip: (clipId: string, delta: -1 | 1) => void
+  toggleSnap: () => void
+  setTimelineZoom: (scale: number) => void
+  removeTimelineClips: (clipIds: string[], ripple?: boolean) => void
+}
+
+export function executeTimelinePanelShortcutAction(action: TimelineShortcutAction, deps: TimelinePanelShortcutDeps): void {
+  const trackClips = () => deps.tracks.find((item) => item.clips.some((clip) => clip.id === deps.primaryClipId))?.clips ?? []
+  switch (action.type) {
+    case 'exit-split-mode': deps.setTimelineSplitMode(false); break
+    case 'nudge-playhead': deps.setTimelinePlayhead(deps.playheadFrame + action.delta); break
+    case 'remove-text-selection': if (deps.selectedTextClipId) deps.removeTimelineTextClip(deps.selectedTextClipId); break
+    case 'remove-selection': deps.removeSelectedTimelineClips(); break
+    case 'split-primary': if (deps.primaryClipId) deps.splitTimelineClip(deps.primaryClipId, deps.playheadFrame); break
+    case 'duplicate-primary': if (deps.primaryClipId) deps.duplicateTimelineClip(deps.primaryClipId); break
+    case 'nudge-primary': if (deps.primaryClipId) deps.nudgeTimelineClip(deps.primaryClipId, action.delta); break
+    case 'toggle-snap': deps.toggleSnap(); break
+    case 'zoom':
+      deps.setTimelineZoom(action.direction === 'fit'
+        ? deps.fitScale
+        : action.direction === 'in' ? deps.scale * 1.25 : deps.scale / 1.25)
+      break
+    case 'ripple-remove': if (deps.primaryClipId) deps.removeTimelineClips([deps.primaryClipId], true); break
+    case 'remove-left':
+      deps.removeTimelineClips(trackClips().filter((clip) => clip.endFrame <= deps.playheadFrame).map((clip) => clip.id), true)
+      break
+    case 'remove-right':
+      deps.removeTimelineClips(trackClips().filter((clip) => clip.startFrame >= deps.playheadFrame).map((clip) => clip.id), true)
+      break
+  }
+}

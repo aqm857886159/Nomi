@@ -1,0 +1,277 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-12-autosave-playhead-perf",
+  "problem_type": "Autosave write/JSON amplification + close-time unqueued save race + 60fps playhead identity churn",
+  "symptom": "Large projects suffer repeated JSON stringify/parse passes, post-rename manifest/backup disk reads, every-save backup/recent-workspaces writes, close-time parallel saveProject races swallowing disk errors, and 30-60fps full-workbench React re-renders during timeline playback/scrubbing.",
+  "direct_cause": "(1) workspaceManifestTransaction/workspaceManifest ran deep clone + double serializableValue passes and re-read renamed files for equality and SHA-256 while workspaceRepository rotated project.backup.json and rewrote recent-workspaces.json unconditionally on every save; (2) workbenchProjectSession.flushPendingSave bypassed saveQueue via direct saveProject().catch(() => {}); (3) setTimelinePlayhead replaced state.timeline object identity on every playback/scrub tick.",
+  "class_root": "Persistence and live playback lacked single-source byte-level serialization/queue ownership and fine-grained live playhead state isolation.",
+  "affected_population": [
+    "All desktop creators editing medium/large projects with frequent 700ms autosaves",
+    "All desktop creators closing/hiding windows during an active save",
+    "All desktop creators playing back or scrubbing timelines in PreviewWorkspace"
+  ],
+  "scope_paths": [
+    "electron/jsonFile.ts",
+    "electron/workspace/workspaceManifest.ts",
+    "electron/workspace/workspaceManifestTransaction.ts",
+    "electron/workspace/workspaceRepository.ts",
+    "src/workbench/project/workbenchProjectSession.ts",
+    "src/workbench/project/workbenchProjectContent.ts",
+    "src/workbench/workbenchStore.ts",
+    "src/workbench/workbenchStoreLifetime.ts",
+    "src/workbench/timeline/timelineClipWritesSlice.ts",
+    "src/workbench/adoption/adoptionStorePorts.ts",
+    "src/workbench/timeline/agent/timelineCapabilityTarget.ts",
+    "src/workbench/generationCanvas/agent/sendGenerationNodeToTimeline.ts",
+    "src/workbench/generationCanvas/agent/sendStoryboardToTimeline.ts",
+    "src/workbench/preview/PreviewWorkspace.tsx",
+    "src/workbench/timeline/TimelinePanel.tsx",
+    "src/workbench/timeline/TimelineMiniPreview.tsx",
+    "src/workbench/timeline/TimelineContextMenu.tsx",
+    "src/workbench/timeline/TimelineSecondaryAddRow.tsx",
+    "src/workbench/timeline/timelineEdit.ts",
+    "src/workbench/timeline/timelineShortcuts.ts"
+  ],
+  "entry_points": [
+    "electron/workspace/workspaceManifestTransaction.ts:serializeTransactionJson & writeJsonBytesAtomicAsync (single UTF-8 serialization + in-memory SHA-256)",
+    "electron/workspace/workspaceRepository.ts:saveWorkspaceProject (gated backup rotation & metadata-diff recent-workspaces update)",
+    "src/workbench/project/workbenchProjectSession.ts:flushPendingSave -> saveQueue (single-queue close-time flush)",
+    "src/workbench/workbenchStore.ts:setTimelinePlayhead -> timelinePlayheadFrame (reference-stable live playhead + isolated PreviewStagePlayer/TimelinePlayheadOverlay)"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Nomi workspace manifest atomic transaction hashing, single-queue project session lifecycle, and Zustand timeline playhead decoupling are internal application architecture contracts with no external standard.",
+  "invariants": [
+    "Transaction JSON serialization produces a single UTF-8 Buffer, validates strict JSON roundtrip, writes atomically once, and records SHA-256 from those exact bytes without post-rename manifest or backup re-reads.",
+    "workspaceRepository rotates project.backup.json only on missing/identity-mismatch/initial-revision/periodic interval thresholds and updates recent-workspaces.json only when entry metadata or resolved path actually changes.",
+    "All workbench project saves, including pagehide/beforeunload flushPendingSave, enqueue exclusively through saveQueue with fresh receipt resolution and error callbacks.",
+    "setTimelinePlayhead updates only timelinePlayheadFrame without mutating state.timeline object identity, while snapshotTimelineWithPlayhead, readCurrentWorkbenchProjectContent, readWorkbenchTimelineSnapshot, and timeline undo paths preserve the live frame."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/workspace/workspaceManifestTransaction.ts",
+    "tests": [
+      "electron/workspace/workspaceRepository.test.ts",
+      "electron/workspace/saveParity.test.ts",
+      "electron/workspace/saveFaultSweep.test.ts",
+      "src/workbench/project/workbenchProjectSession.saveReceipt.test.ts",
+      "src/workbench/timeline/playheadDecoupling.test.tsx"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-12",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/workspace/legacyProjectMigration.ts",
+      "symbol": "withWorkspaceManifestStagedMutation"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceManifest.ts",
+      "symbol": "withWorkspaceManifestStagedMutation"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceRepository.ts",
+      "symbol": "withWorkspaceManifestStagedMutation"
+    },
+    {
+      "kind": "write",
+      "path": "electron/jsonFile.ts",
+      "symbol": "writeJsonBytesAtomicAsync"
+    },
+    {
+      "kind": "write",
+      "path": "electron/workspace/workspaceManifestTransaction.ts",
+      "symbol": "writeJsonBytesAtomicAsync"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/project/workbenchProjectSession.ts",
+      "symbol": "flushPendingSave"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/adoption/adoptionStorePorts.ts",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/sendGenerationNodeToTimeline.ts",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/sendStoryboardToTimeline.ts",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/PreviewWorkspace.tsx",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/project/workbenchProjectContent.ts",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/agent/timelineCapabilityTarget.ts",
+      "symbol": "readWorkbenchTimelineSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/timelineClipWritesSlice.ts",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/TimelineContextMenu.tsx",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/TimelineMiniPreview.tsx",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/TimelinePanel.tsx",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/TimelineSecondaryAddRow.tsx",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/workbenchStore.ts",
+      "symbol": "timelinePlayheadFrame"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/workbenchStore.ts",
+      "symbol": "snapshotTimelineWithPlayhead"
+    }
+  ],
+  "door_reduction": {
+    "before": 19,
+    "after": 19,
+    "why_not": "All 19 doors are legitimate domain entry points routed through shared boundaries: legacyProjectMigration/workspaceManifest/workspaceRepository invoke withWorkspaceManifestStagedMutation; jsonFile owns writeJsonBytesAtomicAsync consumed by workspaceManifestTransaction; workbenchProjectSession owns flushPendingSave; and the 12 UI/timeline/persistence readers read isolated timelinePlayheadFrame or snapshotTimelineWithPlayhead/readWorkbenchTimelineSnapshot."
+  },
+  "generality_proof": "Centralizing single-pass UTF-8 serialization and in-memory SHA-256 inside workspaceManifestTransaction applies uniformly to all manifest/backup/migration mutations; routing flushPendingSave through saveQueue guarantees serialized save ordering under unload/autosave concurrency; isolating timelinePlayheadFrame in workbenchStore eliminates state.timeline reference churn across every playback and scrubbing caller.",
+  "shared_boundaries": [
+    {
+      "path": "electron/workspace/workspaceManifestTransaction.ts",
+      "symbol": "serializeTransactionJson",
+      "responsibility": "Single UTF-8 JSON stringify/parse validation, atomic byte write, and SHA-256 capture from written bytes."
+    },
+    {
+      "path": "electron/workspace/workspaceRepository.ts",
+      "symbol": "saveWorkspaceProject",
+      "responsibility": "Periodic backup rotation gating, metadata-diff recent-workspaces skipping, and zero-reread baseline contentHash recording."
+    },
+    {
+      "path": "src/workbench/project/workbenchProjectSession.ts",
+      "symbol": "flushPendingSave",
+      "responsibility": "Serializes close/hide project flushes through saveQueue with fresh receipt resolution and error forwarding."
+    },
+    {
+      "path": "src/workbench/workbenchStore.ts",
+      "symbol": "setTimelinePlayhead",
+      "responsibility": "Updates isolated timelinePlayheadFrame without replacing state.timeline while keeping snapshot/undo helpers synchronized."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/workspace/workspaceManifest.ts",
+      "entry_point": "withWorkspaceManifestStagedMutation",
+      "disposition": "enforced",
+      "evidence": "Staged manifest and backup writes delegate to serializeTransactionJson and persistJsonBytes/persistJsonBytesAsync and reuse deepFreezeJson in place."
+    },
+    {
+      "path": "electron/workspace/workspaceRepository.ts",
+      "entry_point": "saveWorkspaceProject",
+      "disposition": "enforced",
+      "evidence": "Consumes manifestContentHash() directly instead of re-reading project.json from disk and gates backup/recent-workspaces writes."
+    },
+    {
+      "path": "src/workbench/project/workbenchProjectSession.ts",
+      "entry_point": "flushPendingSave",
+      "disposition": "enforced",
+      "evidence": "Enqueues close/hide flush via saveQueue with useLatestReceipt: true instead of an unqueued parallel saveProject() call."
+    },
+    {
+      "path": "src/workbench/preview/PreviewWorkspace.tsx",
+      "entry_point": "PreviewStagePlayer",
+      "disposition": "enforced",
+      "evidence": "Isolates useTimelinePlaybackClock and timelinePlayheadFrame subscriptions away from PreviewWorkspace/PreviewInspector."
+    },
+    {
+      "path": "src/workbench/timeline/TimelinePanel.tsx",
+      "entry_point": "TimelinePlayheadOverlay",
+      "disposition": "enforced",
+      "evidence": "Isolates playhead DOM transform updates to TimelinePlayheadOverlay while reading live timelinePlayheadFrame inside callbacks."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Write amplification, unqueued close-time saves, and high-frequency store object churn recur whenever new save steps, unload handlers, or store selectors are added without shared byte/queue/playhead boundaries.",
+    "same_class_scan": [
+      "node scripts/door-map.mjs withWorkspaceManifestStagedMutation verified all manifest mutation callers route through workspaceManifestTransaction.",
+      "node scripts/door-map.mjs flushPendingSave verified workbenchProjectSession.ts owns all unload/hide save flush triggers.",
+      "node scripts/door-map.mjs setTimelinePlayhead verified all 10 playhead read/write doors across PreviewWorkspace and Timeline components."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/workspace/workspaceManifestTransaction.ts",
+    "invariant": "All manifest writes serialize once in workspaceManifestTransaction, all session flushes serialize in saveQueue, and all playhead ticks mutate only timelinePlayheadFrame.",
+    "failure_mode": "Eliminated redundant post-rename disk read/clone code paths, deleted the parallel unqueued flush save branch, and removed state.timeline identity replacement in setTimelinePlayhead.",
+    "exception_policy": "none",
+    "strategy": "Deleted cloneJson/post-rename re-reads in favor of single-buffer SHA-256 in workspaceManifestTransaction, replaced unqueued close-time save with saveQueue in workbenchProjectSession, and decoupled timelinePlayheadFrame in workbenchStore.",
+    "artifacts": [
+      "electron/workspace/workspaceManifestTransaction.ts",
+      "electron/workspace/workspaceManifest.ts",
+      "electron/workspace/workspaceRepository.ts",
+      "src/workbench/project/workbenchProjectSession.ts",
+      "src/workbench/workbenchStore.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/workspace/workspaceRepository.test.ts",
+    "electron/workspace/saveParity.test.ts",
+    "electron/workspace/saveFaultSweep.test.ts",
+    "src/workbench/project/workbenchProjectSession.saveReceipt.test.ts",
+    "src/workbench/timeline/playheadDecoupling.test.tsx"
+  ],
+  "class_regression_tests": [
+    "electron/workspace/workspaceRepository.test.ts",
+    "electron/workspace/saveFaultSweep.test.ts",
+    "src/workbench/project/workbenchProjectSession.saveReceipt.test.ts",
+    "src/workbench/timeline/playheadDecoupling.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/workspace/workspaceManifest.ts",
+      "electron/workspace/workspaceManifestTransaction.ts",
+      "src/workbench/project/workbenchProjectSession.ts"
+    ],
+    "rationale": "Removed cloneJson/cloneJsonPreservingUndefined/frozenJsonClone, post-rename readJsonFile verification reads, and unqueued parallel flushPendingSave().catch(() => {})."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "All invariants are enforced directly in Nomi TypeScript modules with node:crypto/atomically/Zustand without dependency upgrade blockers.",
+    "exit_criteria": []
+  },
+  "migration": "No on-disk project schema migration required; project.json, project.backup.json, workspace-sync-baseline.json, and recent-workspaces.json preserve identical JSON formats and recovery guarantees.",
+  "residual_risks": [
+    "Periodic backup rotation assumes 5-minute or 20-revision thresholds between identical-identity backups while still forcing immediate backup writes on initial save, missing backup, or identity mismatch.",
+    "Full Electron packaged UX walkthrough suites remain outside this worker's targeted unit/perf suite unless run explicitly."
+  ]
+}
