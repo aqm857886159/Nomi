@@ -16,14 +16,18 @@ import { settlePresentation } from "./productionGenerationPresentationEdits";
 import { normalizeLegacySpendAuthority } from "../shared/productionSpendAuthority";
 import { draftCardHidden, normalizeLegacyPresentation, projectPolicyDecisionDeadlineFromOwnerClock } from "../shared/productionGenerationPresentation";
 import { normalizeLegacyStopReason } from "../shared/productionRunStop";
-import { assertProductionPolicyReady } from "./productionPolicyReadiness";
 import {
   applyBudgetEntry,
   createBudgetLedger,
-  summarizeBudgetLedger,
   type BudgetLedger,
   type BudgetLedgerEntry,
 } from "./budgetLedger";
+import {
+  bufferApprovalRecordCommand,
+  bufferApprovedGateSideLedgers,
+  bufferBudgetEntryCommand,
+  type BatchSideLedgers,
+} from "./productionRunSideLedgers";
 import {
   PRODUCTION_RUN_SCHEMA_VERSION,
   type Approval,
@@ -139,27 +143,6 @@ function readJsonLines<T>(filePath: string, content = readOptionalRecord(filePat
 function runFromEvent(event: RunEvent | undefined): ProductionRun | null {
   const value = event?.payload?.run;
   return value && typeof value === "object" && !Array.isArray(value) ? value as ProductionRun : null;
-}
-
-function objectValue(value: unknown, label: string): Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`Invalid ${label}`);
-  return value as Record<string, unknown>;
-}
-
-function approvalFromPayload(value: unknown, runId: string): Approval {
-  const record = objectValue(value, "approval");
-  if (record.runId !== runId || typeof record.approvalId !== "string" || !record.approvalId.trim()) {
-    throw new Error("Invalid production approval");
-  }
-  return record as Approval;
-}
-
-function budgetEntryFromPayload(value: unknown): BudgetLedgerEntry {
-  const record = objectValue(value, "budget entry");
-  if (typeof record.billingEntryId !== "string" || !record.billingEntryId.trim() || typeof record.kind !== "string") {
-    throw new Error("Invalid budget entry");
-  }
-  return record as BudgetLedgerEntry;
 }
 
 /**
@@ -503,101 +486,22 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
 
   /**
    * 一条命令在当前快照上的结果，含挂在这个唯一写入口上的两个收尾（生命周期、付费卡这一次出价）。
-   * 审批记录与预算账本两份旁账在这里当场落盘——和以前同一顺序：旁账先于事件。
+   * 审批记录与预算账本两份旁账先在批次内缓存，等整批命令全部校验通过且 `events.ndjson` 落盘后再追加落盘。
    */
-  function applyUnlocked(paths: ReturnType<typeof productionRunPaths>, projectId: string, runId: string, current: ProductionRun, command: RunCommand, timestamp: string): ProductionCommandEffect[] {
+  function applyUnlocked(paths: ReturnType<typeof productionRunPaths>, projectId: string, runId: string, current: ProductionRun, command: RunCommand, timestamp: string, sideLedgers: BatchSideLedgers): ProductionCommandEffect[] {
+    const readers = {
+      readApprovals: () => readJsonLines<Approval>(paths.approvals),
+      replayBudget: (currency: string) => replayBudget(projectId, runId, currency),
+    };
     let effect: ProductionCommandEffect;
     if (command.type === "approval.record") {
-      const approval = approvalFromPayload(command.payload.approval, runId);
-      const approvals = readJsonLines<Approval>(paths.approvals);
-      const existing = approvals.find((item) => item.approvalId === approval.approvalId);
-      if (existing && JSON.stringify(existing) !== JSON.stringify(approval)) throw new Error("Approval id conflict");
-      if (!existing) appendDurableJsonLine(paths.approvals, approval);
-      effect = {
-        run: { ...current, updatedAt: timestamp },
-        eventType: "approval.recorded",
-        message: approval.approvalId,
-      };
+      effect = bufferApprovalRecordCommand(sideLedgers, readers, runId, current, command, timestamp);
     } else if (command.type === "budget.entry") {
-      const entry = budgetEntryFromPayload(command.payload.entry);
-      const ledger = replayBudget(projectId, runId, current.budget.currency);
-      const nextLedger = applyBudgetEntry(ledger, entry);
-      if (nextLedger !== ledger) appendDurableJsonLine(paths.budgetLedger, entry);
-      effect = {
-        run: { ...current, budget: summarizeBudgetLedger(nextLedger), updatedAt: timestamp },
-        eventType: `budget.${entry.kind}`,
-        message: entry.billingEntryId,
-      };
+      effect = bufferBudgetEntryCommand(sideLedgers, readers, current, command, timestamp);
     } else if (command.type === "gate.decide" && command.payload.status === "approved") {
       effect = applyProductionCommand(current, command, timestamp);
-      const gateId = typeof command.payload.gateId === "string" ? command.payload.gateId.trim() : "";
-      const gate = current.gates.find((item) => item.gateId === gateId);
-      if (!gate) throw new Error(`Production gate not found: ${gateId}`);
-      if (Date.parse(timestamp) >= Date.parse(gate.expiresAt)) throw new Error("Production gate has expired");
-      // The budget authorization + policy-readiness check is ONLY for a spend gate (budget_envelope).
-      // P4 S4 adds anchor_checkpoint gates that carry the anchor jobIds for reference but authorize NO
-      // budget — the checkpoint asks "does the face look right?", not "may Nomi spend?" (the receipt
-      // already covered the batch at confirmation). Firing this branch for it would (a) demand
-      // policy.maxSpend be set and (b) re-authorize the ledger — neither is correct for a free checkpoint.
-      if (command.payload.status === "approved" && gate.scope === "budget_envelope" && gate.jobIds.length > 0) {
-        const jobs = gate.jobIds.map((jobId) => {
-          const job = current.jobs.find((item) => item.jobId === jobId);
-          if (!job) throw new Error(`Production job not found: ${jobId}`);
-          return job;
-        });
-        // 决的是这道门**自己**那一份信封（每点一次一份，信封住在门上）。
-        const authorizationEnvelope = gate.authorizationDigest ? gate.authorizationEnvelope : undefined;
-        const receiptId = typeof command.payload.receiptId === "string" ? command.payload.receiptId.trim() : "";
-        if (gate.authorizationDigest) {
-          if (
-            !authorizationEnvelope
-            || !receiptId
-            || gate.planHash !== gate.authorizationDigest
-            || authorizationEnvelope.gateId !== gate.gateId
-            || authorizationEnvelope.costScope !== gate.costScope
-            || authorizationEnvelope.expiresAt !== gate.expiresAt
-            || authorizationEnvelope.jobs.map((job) => job.jobId).join("\n") !== gate.jobIds.join("\n")
-            || jobs.some((job) => job.authorizationDigest !== gate.authorizationDigest)
-          ) {
-            throw new Error("Generation authorization gate is incomplete or inconsistent");
-          }
-        }
-        assertProductionPolicyReady(current.policy, jobs);
-        const maxSpend = authorizationEnvelope?.budget.maximum ?? current.policy.maxSpend!;
-        const ledgerCeiling = authorizationEnvelope?.budget.ledgerCeiling ?? maxSpend;
-        const approval: Approval = {
-          approvalId: `approval:${gate.gateId}`,
-          runId,
-          scope: gate.scope,
-          planHash: gate.planHash,
-          ...(gate.authorizationDigest ? { authorizationDigest: gate.authorizationDigest } : {}),
-          ...(receiptId ? { receiptId } : {}),
-          jobIds: [...gate.jobIds],
-          allowedProviders: [...new Set(jobs.map((job) => job.provider))],
-          allowedModels: [...new Set(jobs.map((job) => job.model))],
-          currency: current.budget.currency,
-          maxSpend,
-          maxAttemptsPerJob: current.policy.maxAttemptsPerJob,
-          decidedAt: timestamp,
-          expiresAt: gate.expiresAt,
-        };
-        const approvals = readJsonLines<Approval>(paths.approvals);
-        const existingApproval = approvals.find((item) => item.approvalId === approval.approvalId);
-        if (existingApproval && JSON.stringify(existingApproval) !== JSON.stringify(approval)) {
-          throw new Error("Approval id conflict");
-        }
-        const ledger = replayBudget(projectId, runId, current.budget.currency);
-        const authorization: BudgetLedgerEntry = {
-          billingEntryId: `${approval.approvalId}:authorize`,
-          kind: "authorize",
-          amount: ledgerCeiling,
-          occurredAt: timestamp,
-        };
-        const nextLedger = applyBudgetEntry(ledger, authorization);
-        if (!existingApproval) appendDurableJsonLine(paths.approvals, approval);
-        if (nextLedger !== ledger) appendDurableJsonLine(paths.budgetLedger, authorization);
-        effect = { ...effect, run: { ...effect.run, budget: summarizeBudgetLedger(nextLedger) } };
-      }
+      const budget = bufferApprovedGateSideLedgers(sideLedgers, readers, runId, current, command, timestamp);
+      if (budget) effect = { ...effect, run: { ...effect.run, budget } };
     } else {
       effect = applyProductionCommand(current, command, timestamp);
     }
@@ -643,13 +547,14 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
     }
     const timestamp = now();
     let cursor = latestEvent?.cursor ?? 0;
+    const sideLedgers: BatchSideLedgers = { newApprovals: [], newBudgetEntries: [] };
     const allEvents: RunEvent[] = [];
     const records: CommandRecord[] = [];
     const results: RunCommandResult[] = [];
     for (const partial of commands) {
       const base: ProductionRun = current;
       const command: RunCommand = { ...partial, expectedRevision: base.revision };
-      const steps = applyUnlocked(paths, projectId, runId, base, command, timestamp);
+      const steps = applyUnlocked(paths, projectId, runId, base, command, timestamp, sideLedgers);
       let next: ProductionRun = base;
       const events: RunEvent[] = steps.map((step, index) => {
         cursor += 1;
@@ -684,6 +589,8 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
       current = next;
     }
     appendDurableJsonLines(paths.events, allEvents);
+    appendDurableJsonLines(paths.approvals, sideLedgers.newApprovals);
+    appendDurableJsonLines(paths.budgetLedger, sideLedgers.newBudgetEntries);
     appendDurableJsonLines(paths.commands, records);
     writeJsonFileAtomic(paths.snapshot, envelopeFor(current));
     return results;
