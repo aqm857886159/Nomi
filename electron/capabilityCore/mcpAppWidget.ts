@@ -86,12 +86,15 @@ export function buildNomiRunFromProjection(args: {
       kind: 'generation', title: view.model || 'Nomi', status, chips,
       projectId: view.projectId, runId: view.operationId, deepLink: view.openInNomi,
       message: typeof value.message === 'string' ? value.message : view.message || undefined,
-      shots: view.media.map((item, i) => ({
-        index: i + 1, kind: item.kind,
-        status: status === 'succeeded' ? 'success' : status === 'running' ? 'running' : 'error',
-        thumbnailUrl: item.kind === 'video' ? item.poster : item.url,
-        ...(item.kind === 'video' && item.poster !== item.url ? { videoUrl: item.url } : {}),
-      })),
+      shots: view.media.map((item, i) => {
+        const previewImage = item.kind === 'video' ? item.poster : (item.poster ?? item.url)
+        return {
+          index: i + 1, kind: item.kind,
+          status: status === 'succeeded' ? 'success' : status === 'running' ? 'running' : 'error',
+          ...(previewImage ? { thumbnailUrl: previewImage } : {}),
+          ...(item.kind === 'video' && item.poster !== item.url ? { videoUrl: item.url } : {}),
+        }
+      }),
     }
   }
   const rawStatus = String(value.status || '')

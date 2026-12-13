@@ -10,6 +10,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { capabilityCoreDir, MCP_CLIENT_PROOF_ENV, CODEX_WRITES_PROOF_ENV, readToken } from './security'
 import { redactKernel } from '../shared/redaction/redactKernel'
+import { ignoreExpectedError } from '../shared/expectedError'
 import { normalizeDesktopLocale, type DesktopLocale } from '../desktopLocale'
 import { readPersistedLocale } from '../settings/localePreference'
 import {
@@ -239,8 +240,9 @@ export function createLauncherLocale<T extends Pick<InstanceAdvertisement, 'pid'
     const pending = query(instance).then(result => {
       if (current?.pending !== pending || !result || typeof result !== 'object') return
       if ('locale' in result && typeof result.locale === 'string') locale = normalizeDesktopLocale(result.locale)
-    }).catch(() => {
+    }).catch((error) => {
       // Older or temporarily unavailable GUI. Keep the last known preference.
+      ignoreExpectedError('mcp-launcher-locale-rpc-unavailable', error)
     }).finally(() => {
       if (current?.pending === pending) current.expiry = now() + 5_000
     })

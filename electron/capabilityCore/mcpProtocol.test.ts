@@ -254,7 +254,7 @@ describe('localized human approval', () => {
       ['nomi_run_control', { projectId: 'project', leaseHandle: 'lease', runId: 'run', action: 'cancel' }, 'Cancel production run', '取消制作任务'],
       ['nomi_remove_provider', { vendorKey: 'vendor', ifUnchanged: 'current' }, 'Permanently remove', '永久删除'],
       ['nomi_canvas_maintenance', { leaseHandle: 'lease', operation: 'delete_canvas_nodes', nodeIds: ['a', 'b'], reason: 'tidy' }, 'Delete 2', '删除这 2'],
-      ['nomi_canvas_edit', { leaseHandle: 'lease', operation: 'create_canvas_nodes', summary: 'Rain', nodes: [{ clientId: 'one', kind: 'text', title: 'Rain', prompt: 'Rain' }] }, 'Add a node', '当前画布'],
+      ['nomi_canvas_edit', { leaseHandle: 'lease', operation: 'create_canvas_nodes', summary: 'Rain', nodes: [{ clientId: 'one', kind: 'text', title: 'Rain', prompt: 'Rain' }] }, 'Add a node', '添加节点吗'],
     ] as const
     try {
       protocol.handleIncoming({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: { elicitation: { form: {} } }, clientInfo: { name: 'approval-test', version: '1' } } })

@@ -50,7 +50,8 @@ function check(condition, label) {
 
 async function verifyClient(client) {
   assertBuilt()
-  const { readSkillDirFiles } = await import('../../dist-electron/skills/skillPackage.js')
+  await import('tsx')
+  const { readSkillDirFiles } = await import('../../electron/skills/skillPackage.ts')
   const dirs = makeIsolatedDirs('nomi-mcp-skills-')
   const fixtureRoot = path.join(dirs.settingsDir, 'skills', 'b6-complete-package')
   fs.mkdirSync(path.join(fixtureRoot, 'references'), { recursive: true })

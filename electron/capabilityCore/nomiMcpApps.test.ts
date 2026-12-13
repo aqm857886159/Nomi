@@ -318,7 +318,18 @@ describe('leased operation results', () => {
       expect(params).toMatchObject({ projectId: 'p', operationId: 'op' })
       return { ...result, _nomiThumbnail: { data: 'YWJj', mimeType: 'image/jpeg' } }
     })
-    const protocol = createMcpProtocol({ send: msg => frames.push(msg as RpcMessage), invoke, isAppOpen: () => true, getLocale: () => 'en' })
+    let markResponse!: () => void
+    const responseArrived = new Promise<void>(resolve => { markResponse = resolve })
+    const protocol = createMcpProtocol({
+      send: msg => {
+        const frame = msg as RpcMessage
+        frames.push(frame)
+        if (frame.id === 2) markResponse()
+      },
+      invoke,
+      isAppOpen: () => true,
+      getLocale: () => 'en',
+    })
     try {
       protocol.handleIncoming({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {} } })
       await vi.waitFor(() => expect(frames).toHaveLength(1))
@@ -326,7 +337,7 @@ describe('leased operation results', () => {
       protocol.handleIncoming({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: {
         name, _meta: { progressToken: 42 }, arguments: { leaseHandle: 'lease', operationId: 'op', waitMs: 500, ...extra },
       } })
-      await vi.waitFor(() => expect(frames.some(frame => frame.id === 2)).toBe(true), { timeout: 3000 })
+      await responseArrived
       const response = frames.find(frame => frame.id === 2)?.result
       expect(response).toMatchObject({
         _meta: { ui: { resourceUri: NOMI_LIVE_DRAFT_UI_URI } },

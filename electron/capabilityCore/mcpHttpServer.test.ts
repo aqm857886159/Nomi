@@ -118,13 +118,18 @@ describe('本机 HTTP 直连 · HTTP 这一层的边界', () => {
 
   it('满载驱逐绝不掐断在途工具调用：全部会话都在忙时回 503，初始化失败也立即清理 nomi', async () => {
     let releaseBusy: (() => void) | undefined
+    let markBusy!: () => void
+    const busyEntered = new Promise<void>((resolve) => { markBusy = resolve })
     let closedFailedInit = 0
     const busyServer = await startMcpHttpServer({
       port: 0,
       maxSessions: 1,
       sessionFor: (id) => {
         const nomi = createNomiMcpServer(createTestMcpHost({
-          invoke: async () => new Promise((resolve) => { releaseBusy = () => resolve({ projects: [] }) }),
+          invoke: async () => new Promise((resolve) => {
+            releaseBusy = () => resolve({ projects: [] })
+            markBusy()
+          }),
           isAppOpen: () => true,
           getAuthenticatedClient: () => id.connection.authenticatedClient,
         }))
@@ -157,7 +162,7 @@ describe('本机 HTTP 直连 · HTTP 这一层的边界', () => {
         method: 'POST', headers: sessionHeaders,
         body: JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'nomi_read', arguments: { target: 'projects' } } }),
       })
-      await vi.waitFor(() => expect(releaseBusy).toBeTypeOf('function'), { timeout: 3000 })
+      await busyEntered
 
       // A second client cannot evict the busy session; server replies 503 cleanly.
       const overflow = await fetch(busyServer.url, { method: 'POST', headers, body: initializeBody(4) })

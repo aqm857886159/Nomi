@@ -13,10 +13,11 @@
   "rootCauseContract": "docs/fixes/2026-12-13-mcp-real-case-opt.root-cause.json",
   "classCheck": {
     "kind": "matrix",
-    "file": "electron/capabilityCore/nomiMcpApps.test.ts"
+    "file": "electron/capabilityCore/mcpProtocol.test.ts"
   },
   "evidence": [
     "docs/plan/2026-12-13-mcp-real-case-opt.md",
+    "electron/capabilityCore/mcpProtocol.test.ts",
     "electron/capabilityCore/nomiMcpApps.test.ts",
     "electron/capabilityCore/mcpToolResults.test.ts",
     "electron/capabilityCore/nomiMcpSkills.test.ts",

@@ -38,6 +38,7 @@ function exit(code: number) {
 }
 
 it.each([[0, 0, 0], [1, 0, 0]])('allows a fresh call after exits %i / %i / %i while bounding each call', async (...codes) => {
+  // eslint-disable-next-line no-restricted-syntax -- fresh module instance after vi.resetModules()
   const { ensureLiveInstance } = await import('./mcpInstanceBoot')
   const stop = new AbortController()
   const first = ensureLiveInstance(stop.signal)
@@ -58,6 +59,7 @@ it.each([[0, 0, 0], [1, 0, 0]])('allows a fresh call after exits %i / %i / %i wh
 })
 
 it('charges each failed child once and permits one fresh launch after 30 seconds', async () => {
+  // eslint-disable-next-line no-restricted-syntax -- fresh module instance after vi.resetModules()
   const { ensureLiveInstance } = await import('./mcpInstanceBoot')
   const failures = Promise.allSettled([ensureLiveInstance(), ensureLiveInstance()])
   for (let attempt = 1; attempt <= 3; attempt++) {
@@ -76,6 +78,7 @@ it('charges each failed child once and permits one fresh launch after 30 seconds
 })
 
 it('does not accumulate clean single-instance exits across separate requests', async () => {
+  // eslint-disable-next-line no-restricted-syntax -- fresh module instance after vi.resetModules()
   const { ensureLiveInstance } = await import('./mcpInstanceBoot')
   for (let i = 1; i <= 3; i++) {
     const stop = new AbortController()
