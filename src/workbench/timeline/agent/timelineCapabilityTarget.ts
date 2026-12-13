@@ -45,7 +45,7 @@ function assertExecutionCurrent(request: TimelineWriteTargetExecution): void {
   request.assertCurrent()
 }
 
-export function executeTimelineReadTarget(input: TimelineReadInput): JsonRecord {
+export function executeTimelineReadTarget(input: Exclude<TimelineReadInput, { operation: 'preview_timeline' }>): JsonRecord {
   return readTimelineCapability(input, readWorkbenchTimeline())
 }
 

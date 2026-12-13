@@ -529,7 +529,7 @@ it('limits boot attempts per launcher and keeps bounded redacted diagnostics in 
   const starts = path.join(root, 'attempts')
   const {rpc} = startLauncherWith({ capabilityDir: root, appArgs: ['-e', `
     require('node:fs').appendFileSync(process.argv[1], 'x')
-    console.error('fault EIO /Users/private/import.raw token=leftover ' + 'noise '.repeat(2400))
+    console.error('fault EIO /home/private/import.raw token=leftover ' + 'noise '.repeat(2400))
     process.exitCode = 1
   `, starts] })
   await rpc('initialize', {protocolVersion: '2025-11-25', capabilities:{}, clientInfo:{name:'t',version:'1'}})

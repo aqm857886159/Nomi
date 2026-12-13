@@ -191,6 +191,30 @@ const timelineRangeSchema = z
     message: "endFrame must be greater than startFrame",
   });
 
+export const previewTimelineArgs = z.object({ frame: nonNegativeFrameSchema.describe("Zero-based.") }).strict();
+export const PREVIEW_MAX_BASE64 = 512 * 1024;
+export const previewMetadataSchema = z.object({
+  operation: z.literal("preview_timeline"),
+  frame: nonNegativeFrameSchema,
+  projectId: canonicalIdSchema.max(256),
+  revision: revisionSchema,
+  aspectRatio: z.enum(["16:9", "9:16", "1:1", "4:5", "3:4", "4:3", "21:9"]),
+  width: positiveFrameSchema.max(768),
+  height: positiveFrameSchema.max(768),
+}).strict();
+export const previewResultSchema = previewMetadataSchema.extend({
+  image: z.object({
+    type: z.literal("image"),
+    mimeType: z.literal("image/jpeg"),
+    data: z.string().max(PREVIEW_MAX_BASE64).startsWith("/9j/").base64(),
+  }).strict(),
+});
+
+export function splitPreview(result: z.infer<typeof previewResultSchema>) {
+  const { image, ...metadata } = result;
+  return { metadata, images: [image] };
+}
+
 const readTimelineInputSchema = z.object({ operation: z.literal("read_timeline") }).strict();
 const inspectTimelineRangeInputSchema = z
   .object({ operation: z.literal("inspect_timeline_range"), ...timelineRangeFields })
@@ -204,6 +228,7 @@ const proposeEditPlanInputSchema = timelineEditPlanSchema.extend({
 
 export const timelineReadSemanticInputSchema = z.union([
   readTimelineInputSchema,
+  previewTimelineArgs.extend({ operation: z.literal("preview_timeline") }),
   inspectTimelineRangeInputSchema,
   proposeEditPlanInputSchema,
 ]);
@@ -308,6 +333,7 @@ const projectedTimelineFields = {
 const projectedTimelineSchema = z.object(projectedTimelineFields).strict();
 
 export const timelineReadResultSchema = z.discriminatedUnion("operation", [
+  previewResultSchema,
   z.object({ operation: z.literal("read_timeline"), ...projectedTimelineFields }).strict(),
   z
     .object({
@@ -349,6 +375,7 @@ export function projectTimelineReadResult(
 
 export const TIMELINE_READ_ALIASES = Object.freeze({
   read: "read_timeline",
+  preview: "preview_timeline",
   inspectRange: "inspect_timeline_range",
   proposePlan: "propose_edit_plan",
 });
@@ -357,6 +384,8 @@ const readTimelinePiInputSchema = z.object({}).strict();
 
 export function timelineReadPiInputSchemaForAlias(alias: string): z.ZodTypeAny | undefined {
   switch (alias) {
+    case TIMELINE_READ_ALIASES.preview:
+      return previewTimelineArgs;
     case TIMELINE_READ_ALIASES.read:
       return readTimelinePiInputSchema;
     case TIMELINE_READ_ALIASES.inspectRange:
@@ -377,9 +406,9 @@ export function timelineReadInputForAlias(alias: string, value: unknown): Timeli
 export const TIMELINE_READ_CAPABILITY = {
   id: "timeline.read",
   version: 1,
-  // 模型可见动词只有 `read_timeline(range?)`；三个 operation 名字是传输层的方法词表（`propose_edit_plan` 已从模型面删除）。
   aliases: { pi: "read_timeline", mcp: "nomi_timeline_read", method: TIMELINE_READ_ALIASES.inspectRange },
   additionalAliases: {
+    pi: Object.freeze([TIMELINE_READ_ALIASES.preview]),
     method: Object.freeze([TIMELINE_READ_ALIASES.proposePlan]),
   },
   inputSchema: timelineReadSemanticInputSchema,

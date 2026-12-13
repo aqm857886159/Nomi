@@ -43,8 +43,8 @@ const MUTATIONS = [
   // 阳性对照（第一版真的漏报过，打印出来的是「0 个工具变了」）。
   ['只换目录顺序，一个字段都不改（KV-cache 前缀变了，逐工具比对看不见）', [
     ['electron/shared/agentCapabilities/verbs/readVerbs.ts',
-      'return [lookAtCanvas, readScript, readTimeline, lookAtMedia, listModels, checkJob, readSkill];',
-      'return [lookAtCanvas, readScript, readTimeline, lookAtMedia, listModels, readSkill, checkJob];'],
+      'return [lookAtCanvas, readScript, readTimeline, previewTimeline, lookAtMedia, listModels, checkJob, readSkill];',
+      'return [lookAtCanvas, readScript, readTimeline, previewTimeline, lookAtMedia, listModels, readSkill, checkJob];'],
   ], /顺序/],
 ]
 

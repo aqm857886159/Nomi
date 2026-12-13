@@ -1,0 +1,36 @@
+{
+  "machine": "darwin arm64 Apple M5 x10 / 16GB",
+  "commit": "823c6a30c",
+  "head": "823c6a30c2a5368453012d3ffe58f5cec32800a3",
+  "dirty": true,
+  "sourceTree": "b586558aee90188687b7d662439a23d5957425c6",
+  "date": "2026-12-12",
+  "runs": 5,
+  "results": [
+    {
+      "id": "timeline-frame-readback",
+      "machine": "darwin arm64 Apple M5 x10 / 16GB",
+      "metrics": {
+        "response": {
+          "runs": 5,
+          "median": 4.2,
+          "p95": 29.2
+        }
+      },
+      "samples": {
+        "response": [
+          35.40000009536743,
+          4.200000047683716,
+          4,
+          4.3999998569488525,
+          4.099999904632568
+        ]
+      },
+      "budget": 100,
+      "verdict": {
+        "status": "no-same-machine-baseline",
+        "note": ""
+      }
+    }
+  ]
+}

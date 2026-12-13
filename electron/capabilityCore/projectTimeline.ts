@@ -1,3 +1,4 @@
+import { RpcError } from './rpcError'
 import { LRUCache } from 'lru-cache'
 import { saveProject } from '../projects/repository'
 import { getWorkspaceRepositoryDeps } from '../runtimePaths'
@@ -27,7 +28,15 @@ export async function executeProjectTimeline(
   const project = requireBoundProject(expectedBinding, await readWorkspaceProjectAsync(projectId, getWorkspaceRepositoryDeps()))
   const payload = project.payload as Record<string, unknown> | undefined
   const timeline = normalizeTimeline(payload?.timeline)
-  if (request.kind === 'read') return readTimelineCapability(request.input, timeline)
+  if (request.kind === 'read') {
+    if (request.input.operation === 'preview_timeline') {
+      throw new RpcError('Composite frame preview requires the project renderer', 409, {
+        code: 'surface_port_unavailable',
+        nextAction: 'Open the leased project in Nomi and retry the frame preview.',
+      })
+    }
+    return readTimelineCapability(request.input, timeline)
+  }
 
   const partition = projectAgentPartitionKey(expectedBinding)
   const frames: TimelineHistoryFrame[] = []

@@ -46,6 +46,7 @@ import {
 import { handleMultiShotCanvasLandingOp } from './multiShotCanvasLanding'
 import { isCanvasDocument } from '../../../electron/shared/canvas/externalCanvasWrite'
 import { parseTimelineRequest } from '../../../electron/shared/timeline/timelineCapability'
+import { readTimelineSurface } from '../timeline/agent/timelineFrameRead'
 import { executeTimelineReadTarget, executeTimelineWriteTarget } from '../timeline/agent/timelineCapabilityTarget'
 import { executeAssetReadTarget, executeExportReadTarget } from '../timeline/agent/phase4CapabilityTargets'
 import { executeCanonicalCanvasPlanPatch } from './canonicalCanvasPlanPatch'
@@ -388,7 +389,13 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
     case 'timeline.read':
     case 'timeline.write': {
       const request = parseTimelineRequest(op, data)
-      if (request.kind === 'read') return executeTimelineReadTarget(request.input)
+      if (request.kind === 'read') {
+        if (request.input.operation !== 'preview_timeline') return executeTimelineReadTarget(request.input)
+        if (!loaded || loaded.binding.projectId !== projectId) throw new SurfacePortWireError('project_binding_stale')
+        const result = await readTimelineSurface({ input: request.input, projectId, signal: loaded.signal })
+        loaded.assertCurrent()
+        return result
+      }
       const signal = new AbortController().signal
       return executeTimelineWriteTarget({
         projectId,

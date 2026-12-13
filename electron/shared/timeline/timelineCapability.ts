@@ -49,7 +49,8 @@ export function parseTimelineRequest(method: 'timeline.read' | 'timeline.write',
   | { kind: 'write'; input: TimelineWriteInput; revision: string; authority: CanvasWriteApprovalAuthority } {
   if (method === 'timeline.read') {
     const { operation = 'read_timeline', startFrame, endFrame } = params
-    const input = operation === 'inspect_timeline_range' ? { operation, startFrame, endFrame } : { operation }
+    const input = operation === 'inspect_timeline_range' ? { operation, startFrame, endFrame }
+      : operation === 'preview_timeline' ? { operation, frame: params.frame } : { operation }
     return { kind: 'read', input: timelineReadSemanticInputSchema.parse(input) }
   }
   if (params.operation === 'preview') {
@@ -189,7 +190,7 @@ function previewPlan(plan: TimelineEditPlanInput, base: TimelineState) {
   }
 }
 
-export function readTimelineCapability(input: TimelineReadInput, timeline: TimelineState): JsonRecord {
+export function readTimelineCapability(input: Exclude<TimelineReadInput, { operation: 'preview_timeline' }>, timeline: TimelineState): JsonRecord {
   if (input.operation === 'read_timeline') {
     return { operation: input.operation, ...projectTimeline(timeline) }
   }

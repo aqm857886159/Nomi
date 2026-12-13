@@ -437,6 +437,8 @@ describe('MCP semantic operation production-path matrix', () => {
     const client = makeClient(context as never)
     await client.initialize()
     const leaseHandle = await openLease(client)
+    const frame = await client.call(25, 'nomi_timeline_read', { leaseHandle, frame: 0 })
+    expect(outcomeCode(frame)).toBe('surface_port_unavailable')
     const timeline = await client.call(21, 'nomi_timeline_read', { leaseHandle })
     const revision = timeline.result?.structuredContent?.revision
     expect(revision).toEqual(expect.any(String))
