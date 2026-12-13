@@ -17,9 +17,10 @@ type CuratedContract = Readonly<{ vendorKey: string; models: readonly { modelKey
  *     早年没带 modelKey 的种子路由由表里的 `legacyMappingIds` 精确点名。用户自建路由 id 不带 seed- 前缀，不碰。
  */
 export function pruneRetiredBuiltins(models: Model[], mappings: Mapping[], retired: readonly RetiredModel[]): boolean {
+  const prunable = retired.filter((row) => row.disposition === "prune");
   const isRetiredModel = (vendorKey: string, modelKey: string | undefined) =>
-    retired.some((row) => row.vendorKey === vendorKey && row.modelKey === modelKey);
-  const legacyIds = new Set(retired.flatMap((row) => row.legacyMappingIds ?? []));
+    prunable.some((row) => row.vendorKey === vendorKey && row.modelKey === modelKey);
+  const legacyIds = new Set(prunable.flatMap((row) => row.legacyMappingIds ?? []));
   let changed = false;
   for (let i = models.length - 1; i >= 0; i -= 1) {
     if (isRetiredModel(models[i].vendorKey, models[i].modelKey)) {

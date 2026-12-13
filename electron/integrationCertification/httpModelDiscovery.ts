@@ -2,6 +2,7 @@ import { authHeaders } from "../ai/requestPipeline";
 import { extractVendorExtraHeaders, readCatalog, normalizeProviderKind } from "../catalog/catalogStore";
 import { resolveConnectionVendorKey } from "../catalog/connectionVendorKey";
 import { connectionAuthSpec } from "../catalog/vendorAuthSpec";
+import { defaultVendorAuthTypeForProviderKind } from "../shared/catalog/vendorAuth";
 import { desktopT } from "../i18n";
 import type { AiSdkProviderKind } from "../catalog/types";
 import type { ConnectionCertificationService } from "./service";
@@ -18,7 +19,7 @@ export async function discoverHttpCandidates(input: {
   const apiKey = input.credentialResolver?.(session) || "";
   if (!apiKey) throw new Error(desktopT("integration.discoveryMissingCredential"));
   const providerKind = normalizeProviderKind(session.config.providerKind) as AiSdkProviderKind;
-  const authType = session.config.authType || (providerKind === "anthropic" ? "x-api-key" : "bearer");
+  const authType = session.config.authType || defaultVendorAuthTypeForProviderKind(providerKind);
   // #831：同域名可以有多条连接，身份 = 域名 + 连接名。反查必须带上连接名，
   // 否则永远落到 host 那条，模型发现会拿错一把 Key。（2026-09-22 总合并：这条调用点取 #831 的；
   // 下面的方案词解析是本分支那一段，两件事不冲突——一件是「哪条连接」，一件是「它怎么签名」。）

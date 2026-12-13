@@ -42,6 +42,7 @@ export const READERS = [
   { file: 'electron/capabilityCore/generationDefaultModelResolver.ts', question: 'Agent 建分镜时的图片/视频默认模型', reads: 'createCatalogAvailability' },
   { file: 'electron/capabilityCore/moduleCatalogBootstrap.ts', question: 'nomi_generation_plan 的语义能力注册表（钥匙那几档按层放行，见文件内注释）', reads: 'createCatalogAvailability' },
   { file: 'electron/capabilityCore/usableVideoModelCandidates.ts', question: '可用视频模型清单（应用内与 MCP 共用同一份，每次问都现算）', reads: 'createCatalogAvailability' },
+  { file: 'electron/capabilityCore/modelOnboarding/tryModel.ts', question: 'MCP 接入试跑（nomi_try_model）前判定模型与凭据是否可用', reads: 'catalogModelAvailability' },
   { file: 'electron/providerAdapter/serviceLanguageModels.ts', question: '适配器可用的语言模型', reads: 'createCatalogAvailability' },
   { file: 'src/config/modelCatalogCache.ts', question: '渲染层第一道闸：画布/分镜所有选择器的选项', reads: 'keepUsableModelRows(availability)' },
   { file: 'src/workbench/ai/assistantModelIdentity.ts', question: '创作助手模型下拉（可用性 + 文本角色）', reads: 'model.availability' },
