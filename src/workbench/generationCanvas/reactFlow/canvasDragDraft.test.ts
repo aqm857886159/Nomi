@@ -137,7 +137,6 @@ describe('canvas drag draft', () => {
 
     restoreCanvasDragKernelOwnership({
       optionsStore: { getState: () => state, setState },
-      nodesStore: {} as never,
     })
 
     expect(state.hasDefaultNodes).toBe(true)
@@ -150,7 +149,6 @@ describe('canvas drag draft', () => {
 
     restoreCanvasDragKernelOwnership({
       optionsStore: { getState: () => state, setState },
-      nodesStore: {} as never,
     })
 
     expect(setState).not.toHaveBeenCalled()
