@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
 import { getViewportForBounds } from '@xyflow/react'
-import { CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM, unionCanvasFitBounds } from '../../src/workbench/generationCanvas/model/canvasFitBounds'
+import { CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM, fitPaddingFromRatio, unionCanvasFitBounds } from '../../src/workbench/generationCanvas/model/canvasFitBounds'
 import { composerCanvasPlacement, composerInitialFootprint } from '../../src/workbench/generationCanvas/nodes/composerCanvasPlacement'
 import { bringButtonIntoReach } from './_generateReach.mjs'
 import { CANVAS_STAGE_SELECTOR, CANVAS_VIEWPORT_SELECTOR } from './_canvasHit.mjs'
@@ -73,7 +73,7 @@ it('pans the selected composer into the stage without using the covered zoom doc
     kling, { ...kling, y: -200 }, { ...kling, x: -560, y: -160, height: 320 },
     { ...kling, x: -560, y: 160 }, { ...kling, x: -560, y: 420, height: 72 },
   ])
-  const fit = getViewportForBounds(bounds, 960, 640, CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM, '12%')
+  const fit = getViewportForBounds(bounds, 960, 640, CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM, fitPaddingFromRatio(0.12))
   const anchor = composerCanvasPlacement(kling, fit.zoom)
   const buttonY = fit.y + (kling.y + anchor.top) * fit.zoom + composerInitialFootprint('video').height - 30
   expect(buttonY).toBeGreaterThan(640)
