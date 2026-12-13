@@ -1,0 +1,74 @@
+{
+  "machine": "darwin arm64 Apple M5 x10 / 24GB",
+  "commit": "79468fdbdb",
+  "head": "79468fdbdb65a23bba54de232cab5ad8d40be0db",
+  "dirty": true,
+  "sourceTree": "4c148a9ec3b5796895ba517ee95a8723376353b9",
+  "date": "2026-12-13",
+  "runs": 5,
+  "results": [
+    {
+      "id": "canvas-text-node-typing",
+      "machine": "darwin arm64 Apple M5 x10 / 24GB",
+      "metrics": {
+        "response": {
+          "runs": 5,
+          "median": 16.4,
+          "p95": 16.8
+        },
+        "longTasks": {
+          "runs": 5,
+          "median": 0,
+          "p95": 0
+        }
+      },
+      "samples": {
+        "frameGapP95": [
+          10.1,
+          10.5,
+          11.2,
+          10.4,
+          11.4
+        ],
+        "longTasks": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "response": [
+          16.1,
+          16.4,
+          16.4,
+          16.4,
+          16.9
+        ],
+        "keyP50Ms": [],
+        "keyMaxMs": [
+          19.9,
+          17.5,
+          18.5,
+          17.1,
+          20.1
+        ],
+        "mainRoundTripMax": [],
+        "mediaRequests": [],
+        "blankCardPct": []
+      },
+      "budget": 50,
+      "baseline": {
+        "median": 16.6,
+        "p95": 16.7,
+        "runs": 5,
+        "machine": "darwin arm64 Apple M5 x10 / 24GB",
+        "date": "2026-10-23",
+        "commit": "cad909708"
+      },
+      "verdict": {
+        "status": "ok",
+        "note": ""
+      }
+    }
+  ]
+}
