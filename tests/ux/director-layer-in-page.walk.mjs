@@ -591,9 +591,22 @@ await section('4-navigation', async () => {
     const returnDraws = (await win.evaluate(() => window.__drawCount)) - drawsBeforeReturn
     const idleDraws = await drawCountOver(1000)
     const drawsBeforeInteract = await win.evaluate(() => window.__drawCount)
-    const vpBox = await win.locator('[data-testid="director-viewport"]').first().boundingBox()
-    if (vpBox) {
-      await win.mouse.move(vpBox.x + vpBox.width / 2, vpBox.y + vpBox.height / 2)
+    const canvasPoint = await win.evaluate(() => {
+      const host = document.querySelector('[data-testid="director-viewport"]')
+      const canvas = host?.querySelector('canvas')
+      if (!canvas) return null
+      const rect = canvas.getBoundingClientRect()
+      for (const fx of [0.22, 0.78, 0.35, 0.65, 0.5]) {
+        for (const fy of [0.3, 0.5, 0.7]) {
+          const x = rect.left + rect.width * fx
+          const y = rect.top + rect.height * fy
+          if (document.elementFromPoint(x, y) === canvas) return { x, y }
+        }
+      }
+      return null
+    })
+    if (canvasPoint) {
+      await win.mouse.move(canvasPoint.x, canvasPoint.y)
       await win.mouse.wheel(0, -180)
     }
     await settleLayout()
