@@ -5,6 +5,7 @@ import { decryptApiKeyRecord } from "../catalog/secrets";
 import { mergeHeadersCaseInsensitive } from "../jsonUtils";
 import { guessModelKind } from "../catalog/modelKindHeuristic";
 import type { AiSdkProviderKind, BillingModelKind } from "../catalog/types";
+import type { VendorAuthType } from "../shared/catalog/vendorAuth";
 import { isPrivateHost } from "../networkHostPolicy";
 import { desktopT } from "../i18n";
 import {
@@ -42,7 +43,7 @@ export type HttpLocalRuntimeProbeInput = Pick<
   "baseUrl" | "apiKey" | "authScope" | "signal"
 > & {
   providerKind: "openai-compatible" | "openai-responses" | "anthropic";
-  authType: "none" | "bearer" | "x-api-key" | "query";
+  authType: VendorAuthType;
   authHeader?: string;
 };
 
@@ -88,7 +89,7 @@ function localAiAuthHeader(input: HttpLocalRuntimeProbeInput): LocalAiExternalPr
 export function buildHttpDiscoveryRequests(input: {
   baseUrl: string;
   providerKind: "openai-compatible" | "openai-responses" | "anthropic";
-  authType: "none" | "bearer" | "x-api-key" | "query";
+  authType: VendorAuthType;
   apiKey: string;
   authHeader?: string;
   authQueryParam?: string;

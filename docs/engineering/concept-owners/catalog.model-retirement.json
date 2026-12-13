@@ -1,0 +1,42 @@
+{
+  "name": "内置模型下架表与编译期现役后继映射",
+  "subject": "catalog.model-retirement",
+  "lifecycle": "catalog",
+  "authority_kind": "schema",
+  "trust_domain": "shared",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/shared/modelRetirement.ts",
+    "symbol": "RETIRED_MODELS"
+  },
+  "write_api": [
+    {
+      "path": "electron/shared/modelRetirement.ts",
+      "symbol": "RETIRED_MODELS"
+    },
+    {
+      "path": "electron/shared/modelRetirement.ts",
+      "symbol": "retiredModelFor"
+    }
+  ],
+  "forbidden_derivations": [
+    {
+      "symbol": "RETIRED_APIMART_TEXT_MODEL_KEYS",
+      "kind": "definition",
+      "why": "Arch Wave W0-B 将 seedBuiltins.ts 的历史 APIMart 文本退役表并入唯一 RETIRED_MODELS（disposition: keep_unlisted），禁止在主进程目录维护第二张退役表。"
+    }
+  ],
+  "parity_test": "electron/catalog/modelRetirement.test.ts",
+  "allowed_consumers": [
+    "electron/catalog/builtinOwnedFields.ts",
+    "electron/catalog/seedBuiltins.ts",
+    "electron/ai/textBrainResolver.ts",
+    "src/workbench/ai/assistantModelIdentity.ts",
+    "src/workbench/generationCanvas/nodes/retiredModelChip.ts",
+    "src/workbench/generationCanvas/nodes/sameCapabilityAlternative.ts",
+    "src/workbench/settings/DefaultGenerationModelsSection.tsx"
+  ],
+  "since": "2026-12-13",
+  "notes": "Arch Wave W0-B：统一收口 prune 与 keep_unlisted 两档内置模型下架处置，并通过 ActiveBuiltinModelRefForKind<K> | null 在 TypeScript 编译期强制每条后继指向现役同类内置模型或显式 null。"
+}

@@ -377,15 +377,9 @@ function certifySiblingCuratedMappings(mappings: Mapping[], now: string): boolea
   return changed;
 }
 
-// 下架的 curated 记录（Seedance 旧变体、Imagen 4、Sora 2、2026-12-05 那一批……）全部登记在
-// `electron/shared/modelRetirement.ts` 一张表里（含换成谁），启动对账据它摘行与路由（pruneRetiredBuiltins）。
+// 所有内置退役记录（含 `disposition: "prune"` 摘行与 `disposition: "keep_unlisted"` 留存旁注）
+// 全部统一登记在 `electron/shared/modelRetirement.ts` 唯一表里；这里不再另维护第二份清单。
 // ⚠️ 表里的行必须同时从 curated 清单里删掉，否则 reconcileModels 每次启动又插回来——门岗 modelRetirement.test.ts 核。
-
-// 「列着但调不通」的 apimart 文本模型：行不删，只落 `unlisted` + legacy 旁注（与 APIMART_TEXT_MODELS 互斥）：
-// `deepseek-v3.1-250821` 早期误种；`deepseek-v3.2-think` 2026-09-06 实测退役（仍列在目录里但调用 400 ——
-// 教训同 imagen-4.0-apimart：目录列表不是可用性证据）；`deepseek-v3.2` 2026-10-27 退役（同样仍列在目录里，
-// 10-18 付费走查实录调用 404 `model_not_found`）。证据与回归见 apimartTextMigration.test.ts。
-const RETIRED_APIMART_TEXT_MODEL_KEYS = Object.freeze(["deepseek-v3.1-250821", "deepseek-v3.2-think", "deepseek-v3.2"]);
 /** 供应商种子（裸 baseUrl + bearer）。存在即跳过（用户配置不覆盖）；仅对账代码声明的旧官方 host。
  *  多数种子默认 enabled:true；无鉴权本地后端（ComfyUI）带 `enabled:false` → 默认关、用户显式启用（污染防护）。 */
 function seedVendor(vendors: Vendor[], seed: VendorSeed, now: string): boolean {
@@ -528,9 +522,10 @@ export function applyBuiltinSeeds(state: CatalogState, now: string): { state: Ca
   // 2026-09-21：这里原来连 `enabled: false` 一起写——和上面那行「种子不碰 enabled（那是用户数据）」
   // 自相矛盾，也和后台对账是同一个毛病：把「供应商不再列出」当成「替用户停用」。现在只落旁注，
   // 停不停用由用户在模型设置里自己决定（`unlisted` 在界面上如实显示）。
+  const keepUnlisted = RETIRED_MODELS.filter((row) => row.disposition === "keep_unlisted");
   for (let index = 0; index < models.length; index += 1) {
     const model = models[index];
-    if (model.vendorKey === APIMART_VENDOR_SEED.key && RETIRED_APIMART_TEXT_MODEL_KEYS.includes(model.modelKey) && model.unlisted === undefined) {
+    if (model.unlisted === undefined && keepUnlisted.some((row) => row.vendorKey === model.vendorKey && row.modelKey === model.modelKey)) {
       models[index] = { ...model, unlisted: true, meta: { ...(model.meta as Record<string, unknown> || {}), catalogLifecycle: "legacy" }, updatedAt: now };
       changed = true;
     }

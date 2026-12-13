@@ -186,8 +186,8 @@
     },
     "electron/catalog/seedBuiltins.ts": {
       "kind": "frozen",
-      "max": 897,
-      "reason": "新口径落地时已超线，冻结，按职责逐步拆；→ 897（2026-12-10 R5.1：零松弛按实测收紧）",
+      "max": 896,
+      "reason": "新口径落地时已超线，冻结，按职责逐步拆；→ 897（2026-12-10 R5.1）→ 896（2026-12-13 Arch Wave W0-B 删除 RETIRED_APIMART_TEXT_MODEL_KEYS，零松弛收紧）",
       "topDeclarations": [
         {
           "name": "KIE_CURATED_MAPPINGS",
