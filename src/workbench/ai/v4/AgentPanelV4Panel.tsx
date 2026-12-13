@@ -37,7 +37,6 @@ import { AGENT_HEADER_COMPACT_WIDTH, AgentPanelHeaderSlotContext, type AgentPane
 import { WorkbenchIconButton, WorkbenchMenu, type WorkbenchMenuNode } from '../../../design'
 import { IconArrowDown, IconDots } from '@tabler/icons-react'
 import type { V4QuestionReply } from './agentPanelV4Question'
-import type { LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 import type { NomiProblemIdentity } from '../../../../electron/shared/observability/errorTaxonomy'
 import { useV4Labels } from './agentPanelV4Labels'
 import type { ResidentSurface } from '../resident/residentShellDisplay'
@@ -62,7 +61,7 @@ export type V4FlowHandlers = Readonly<{
   onUndoTool?: (toolCallId: string) => void
   onAdoptCandidate?: (index: number, tag: string, candidateIndex: number) => void
   onUndoTask?: (index: number) => void
-  onErrorAction?: (index: number, failure?: LaneToolPublicFailure) => void
+  onErrorAction?: (index: number) => void
   /** 失败行上的「反馈」。宿主接了才画那颗钮（#789 的规矩：画出来的必须接得上）。 */
   onFeedback?: (index: number, reason: string, problem: NomiProblemIdentity, turnId?: string) => void
 }>
@@ -234,7 +233,7 @@ function V4FlowRowImpl({
         localizedReason={item.fault || item.failure ? item.reason : undefined}
         failure={item.failure}
         action={item.action}
-        onAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at, item.failure) : undefined}
+        onAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at) : undefined}
         onFeedback={handlers?.onFeedback ? (problem, summary) => handlers.onFeedback?.(at, summary, problem, item.turnId) : undefined}
       />
     )
@@ -247,7 +246,7 @@ function V4FlowRowImpl({
       localizedReason={item.fault || item.failure ? item.reason : undefined}
       failure={item.failure}
       action={item.action}
-      onAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at, item.failure) : undefined}
+      onAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at) : undefined}
       onFeedback={handlers?.onFeedback ? (problem, summary) => handlers.onFeedback?.(at, summary, problem, item.turnId) : undefined}
     />
   )
