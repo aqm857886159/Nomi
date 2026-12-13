@@ -210,7 +210,7 @@ it('keeps a settled absence for 512 call identities without refreshing reads', (
   expect(failureOf(0, stopped)).toBeUndefined()
   failureOf(512)
   expect(failureOf(1, stopped)).toBeUndefined()
-  expect(failureOf(0, stopped)).toEqual({ code: 'tool_retry_stopped' })
+  expect(failureOf(0, stopped)).toEqual({ code: 'tool_retry_stopped', recoveryAction: 'feedback' })
 })
 
 describe('25 种 draft_shots 错写过真 lane：被拒的都点名字段、说该填什么', () => {
@@ -261,130 +261,120 @@ describe('25 种 draft_shots 错写过真 lane：被拒的都点名字段、说�
 const VALID = { shots: [shot()] }
 const WRONG_SHAPE = { shots: [shot({ duration: 4 })] }
 const WRONG_VALUE = { shots: [params({ resolution: '4k' })] }
-/** 第 3 次失败正文末尾的「停」：数的是这个工具自上次成功以来连败几次，并且先把再发一次的后果说清。 */
-const STOP = /draft_shots has failed 3 times in a row since it last succeeded\. Do not send it again in this turn: one more call to it ends this turn at once\..*ask_user/s
+/** 连续同参 2 次或渐进纠错 5 次失败正文末尾的「停」：先把再发一次的后果说清并指引 ask_user。 */
+const STOP_IDENTICAL = /draft_shots has failed 2 times with identical arguments since it last succeeded\. Do not send it again in this turn: one more call to it ends this turn at once\..*ask_user/s
+const STOP_PROGRESSIVE = /draft_shots has failed 5 times in a row since it last succeeded\. Do not send it again in this turn: one more call to it ends this turn at once\..*ask_user/s
+const STOP = /draft_shots has failed (?:2 times with identical arguments|5 times in a row) since it last succeeded\. Do not send it again in this turn: one more call to it ends this turn at once\..*ask_user/s
 const STOPPED_HEAD = 'draft_shots was not run (tool_retry_stopped). '
 /** 停点那一次模型读到的话。这一轮已经没有下一次请求，所以它不许承诺「现在总结一下」这种这一轮兑现不了的事。 */
 const TURN_OVER = /this turn ended here and this call did not run/
 const distinctFields = (count: number) => Array.from({ length: count }, (_unused, index) => ({ shots: [shot({ [`bogus_${index}`]: 1 })] }))
 const codes = (results: readonly ToolResult[]) => results.map((result) => failureOf(result)?.code ?? 'ok')
 
-// ── 2026-11-09 改合同 ──
-// 以前：第 4 次起只回一条「不执行」的立即结果，回合继续；模型不听就一直发，脚本走完（10 个错的调用 = 11 次请求），
-// 宿主设的请求上限也拦不住（上限判在 before_tool，立即结果到不了那里）。这些数字在本文件上一版里当「现状」钉着。
-// 现在：第 3 次失败的正文说清「再发一次这一轮就结束」；模型又发了 → 这一次不执行，宿主在下一次模型请求**之前**
-// 用 pi 的取消原语收掉这一轮。所以下面每条的请求数都是「到停点为止」：3 次失败 + 停点那一次 = 4 次请求。
-// oracle 改的原因：旧数字描述的是 bug（无尽空转），新数字描述的是合同（有限纠正机会之后明确停下）。
-
-describe('同一个工具连败 3 次：第 3 次正文带「停」，再发一次就结束这一轮', () => {
-  it('形状错（pi 的立即结果）：1、2 次说哪错，第 3 次带上「停」，第 4 次不执行、这一轮到此结束', async () => {
+describe('同一个工具连败熔断：同参 2 次即停、渐进换字段纠错允许 5 次', () => {
+  it('形状错同参连撞（pi 的立即结果）：第 1 次说哪错，第 2 次带上「停」，第 3 次不执行、这一轮到此结束', async () => {
     const { results, events, drafted, requests, executed, projection } = await runLane([Array(6).fill(WRONG_SHAPE)])
-    expect(codes(results)).toEqual(['tool_arguments_invalid', 'tool_arguments_invalid', 'tool_arguments_invalid', 'tool_retry_stopped'])
+    expect(codes(results)).toEqual(['tool_arguments_invalid', 'tool_arguments_invalid', 'tool_retry_stopped'])
     expect(results[0]!.text).toMatch(/did you mean "durationSec"/)
-    expect(results[1]!.text).not.toMatch(STOP)
-    expect(results[2]!.text).toMatch(/did you mean "durationSec"/)
-    expect(results[2]!.text).toMatch(STOP)
-    expect(results[3]!.text.startsWith(STOPPED_HEAD)).toBe(true)
-    expect(results[3]!.text).toMatch(TURN_OVER)
-    expect(results[3]!.text, '这一轮没有下一次请求了，不许让模型以为它还能「现在总结」').not.toMatch(/State your conclusion|\bnow\b/i)
-    expect(requests, '第 5 次请求没有发出去：脚本里剩下的两个调用和那句 done 都没被要').toBe(4)
+    expect(results[0]!.text).not.toMatch(STOP)
+    expect(results[1]!.text).toMatch(/did you mean "durationSec"/)
+    expect(results[1]!.text).toMatch(STOP_IDENTICAL)
+    expect(results[2]!.text.startsWith(STOPPED_HEAD)).toBe(true)
+    expect(results[2]!.text).toMatch(TURN_OVER)
+    expect(results[2]!.text, '这一轮没有下一次请求了，不许让模型以为它还能「现在总结」').not.toMatch(/State your conclusion|\bnow\b/i)
+    expect(requests, '第 4 次请求没有发出去：脚本里剩下的调用和那句 done 都没被要').toBe(3)
     expect(drafted).toBe(0)
     expect(executed).toBe(0)
     expect(projection.running).toBe(false)
     expect(events.map(({ attempt, breakerTripped, code }) => [code, attempt, breakerTripped])).toEqual([
-      ['tool_arguments_invalid', 1, false], ['tool_arguments_invalid', 2, false], ['tool_arguments_invalid', 3, true],
-      ['tool_retry_stopped', 3, true]])
+      ['tool_arguments_invalid', 1, false], ['tool_arguments_invalid', 2, true],
+      ['tool_retry_stopped', 2, true]])
   }, 60_000)
 
-  it('准入层拒收（执行里的失败）同一条：第 3 次正文带上同一句「停」，第 4 次在入参边界拦下、这一轮结束', async () => {
+  it('准入层拒收（执行里的失败）同参连撞：第 2 次正文带上同一句「停」，第 3 次在入参边界拦下、这一轮结束', async () => {
     const { results, events, drafted, requests, executed } = await runLane([Array(6).fill(WRONG_VALUE)])
-    expect(codes(results)).toEqual(['generation_input_invalid', 'generation_input_invalid', 'generation_input_invalid', 'tool_retry_stopped'])
-    expect(results[1]!.text).not.toMatch(STOP)
-    expect(results[2]!.text).toMatch(STOP)
+    expect(codes(results)).toEqual(['generation_input_invalid', 'generation_input_invalid', 'tool_retry_stopped'])
+    expect(results[0]!.text).not.toMatch(STOP)
+    expect(results[1]!.text).toMatch(STOP_IDENTICAL)
     // 拦截那句把上次拒收给的合法值当选项交出去。
-    expect(results[2]!.text).toMatch(/offering the values this call would accept: 480p, 720p\./)
-    expect(results[3]!.text.startsWith(STOPPED_HEAD)).toBe(true)
-    expect(requests).toBe(4)
-    expect(executed, '前 3 次进了执行、被准入拒；停点那一次没进执行').toBe(3)
+    expect(results[1]!.text).toMatch(/offering the values this call would accept: 480p, 720p\./)
+    expect(results[2]!.text.startsWith(STOPPED_HEAD)).toBe(true)
+    expect(requests).toBe(3)
+    expect(executed, '前 2 次进了执行、被准入拒；停点那一次没进执行').toBe(2)
     expect(drafted).toBe(0)
     expect(events.map(({ attempt, breakerTripped }) => [attempt, breakerTripped])).toEqual([
-      [1, false], [2, false], [3, true], [3, true]])
+      [1, false], [2, true], [2, true]])
   }, 60_000)
 
-  it('工具自己准备步骤里的拒收同一条', async () => {
+  it('工具自己准备步骤里的同参拒收同一条', async () => {
     const ratioInParameters = { shots: [params({ duration: 4, aspectRatio: '16:9' })] }
     const { results, requests } = await runLane([Array(4).fill(ratioInParameters)])
-    expect(codes(results)).toEqual(['wrong_verb', 'wrong_verb', 'wrong_verb', 'tool_retry_stopped'])
-    expect(results[2]!.text).toMatch(STOP)
-    expect(requests).toBe(4)
+    expect(codes(results)).toEqual(['wrong_verb', 'wrong_verb', 'tool_retry_stopped'])
+    expect(results[1]!.text).toMatch(STOP_IDENTICAL)
+    expect(requests).toBe(3)
   }, 60_000)
 
-  it('before_tool 里准备那一步的领域拒收同一条：第 3 次带「停」，第 4 次在入参边界拦下', async () => {
-    // 桌面端口的 `prepare` 对一条标识符 / 版本对不上的写抛 `LaneDomainFailure`（`rejectPreparation`）。
-    // 它被 pi 变成拦截理由，是一条立即结果、跳过 after_tool——不在边界上记数，连发的模型永远停不下来。
+  it('before_tool 里准备那一步的同参领域拒收同一条：第 2 次带「停」，第 3 次在入参边界拦下', async () => {
     const refusal = () => new LaneDomainFailure({ code: 'capability_authority_invalid',
       message: 'Nomi could not prepare this domain action (capability_authority_invalid).',
       nextAction: 'Read the current project again and request a new action with its current identifiers and revision.' })
     const toolLifecycle: OpenLaneOptions['toolLifecycle'] = {
       prepare: async () => { throw refusal() }, approved: async () => undefined, settled: () => undefined }
     const { results, events, drafted, requests } = await runLane([Array(4).fill(VALID)], { toolLifecycle })
-    for (const result of results.slice(0, 3)) expect(result.text).toMatch(/could not prepare this domain action \(capability_authority_invalid\)/)
-    expect(results[1]!.text).not.toMatch(STOP)
-    expect(results[2]!.text).toMatch(STOP)
-    expect(results[3]!.text.startsWith(STOPPED_HEAD)).toBe(true)
-    expect(requests).toBe(4)
+    for (const result of results.slice(0, 2)) expect(result.text).toMatch(/could not prepare this domain action \(capability_authority_invalid\)/)
+    expect(results[0]!.text).not.toMatch(STOP)
+    expect(results[1]!.text).toMatch(STOP_IDENTICAL)
+    expect(results[2]!.text.startsWith(STOPPED_HEAD)).toBe(true)
+    expect(requests).toBe(3)
     expect(drafted).toBe(0)
     expect(events.map(({ code, attempt, breakerTripped }) => [code, attempt, breakerTripped])).toEqual([
-      ['capability_authority_invalid', 1, false], ['capability_authority_invalid', 2, false], ['capability_authority_invalid', 3, true],
-      ['tool_retry_stopped', 3, true]])
+      ['capability_authority_invalid', 1, false], ['capability_authority_invalid', 2, true],
+      ['tool_retry_stopped', 2, true]])
   }, 60_000)
 
-  // 2026-11-09 之前按「码 + 字段路径」分桶，各算各的：错 A 两次、错 B 一次都还没停；每次换一个错字段就永远不停
-  // （免费复现：10 个不同的错字段 = 11 次请求，熔断一次没跳）。现在字段只留作诊断，计数只认工具。
-  it('换一个错字段、换一种错法都不算进展：错 A 两次、错 B 一次，第 3 次就带「停」', async () => {
+  it('重复同一个错调用两次后即使换一次参数也会被前面同参墙拦住；纯渐进改不同字段允许走到第 5 次', async () => {
     const { results } = await runLane([[WRONG_SHAPE, WRONG_SHAPE, WRONG_VALUE]])
-    expect(codes(results)).toEqual(['tool_arguments_invalid', 'tool_arguments_invalid', 'generation_input_invalid'])
-    expect(results[1]!.text).not.toMatch(STOP)
-    expect(results[2]!.text).toMatch(STOP)
+    expect(codes(results)).toEqual(['tool_arguments_invalid', 'tool_arguments_invalid', 'tool_retry_stopped'])
+    expect(results[0]!.text).not.toMatch(STOP)
+    expect(results[1]!.text).toMatch(STOP_IDENTICAL)
   }, 60_000)
 
-  it('每次换一个错字段 ×10：第 4 次停下，4 次请求（修前 11 次、熔断一次不跳）', async () => {
+  it('每次换一个错字段 ×10（渐进纠错上限 5）：第 5 次带「停」，第 6 次停下、6 次请求', async () => {
     const { results, requests } = await runLane([distinctFields(10)])
-    expect(codes(results)).toEqual(['tool_arguments_invalid', 'tool_arguments_invalid', 'tool_arguments_invalid', 'tool_retry_stopped'])
-    expect(results[2]!.text).toMatch(STOP)
-    expect(requests).toBe(4)
+    expect(codes(results)).toEqual([
+      'tool_arguments_invalid', 'tool_arguments_invalid', 'tool_arguments_invalid',
+      'tool_arguments_invalid', 'tool_arguments_invalid', 'tool_retry_stopped',
+    ])
+    expect(results[3]!.text).not.toMatch(STOP)
+    expect(results[4]!.text).toMatch(STOP_PROGRESSIVE)
+    expect(requests).toBe(6)
   }, 60_000)
 
-  // 已知代价（2026-11-09 定：不改计数规则）：模型每次错一个**不同**字段、正在往对的方向改，第 4 次才写对——
-  // 新规则在第 4 次停下，这一次写对的调用不执行。真模型基线里有这种题（三道，都是第 4 次才对）。
-  // 这笔账不靠放宽止损来还，靠拒收**一次**就把所有错字段列全，让模型 3 次以内写对；那是根因修复的活，不在这里。
-  it('已知代价：每次错一个不同字段、第 4 次才写对 → 第 4 次被停、不执行（靠拒收一次列全字段来消，不靠放宽止损）', async () => {
-    const { results, requests, drafted } = await runLane([[...distinctFields(3), VALID, CLOSED]])
-    expect(codes(results)).toEqual(['tool_arguments_invalid', 'tool_arguments_invalid', 'tool_arguments_invalid', 'tool_retry_stopped'])
-    expect(drafted, '写对的那一次也没执行——这就是代价本身').toBe(0)
-    expect(requests).toBe(4)
+  it('渐进改字段纠错（3 次渐进报错后第 4 次写对）→ 第 4 次照常执行并成功', async () => {
+    const { results, requests, drafted } = await runLane([[...distinctFields(3), VALID]])
+    expect(codes(results)).toEqual(['tool_arguments_invalid', 'tool_arguments_invalid', 'tool_arguments_invalid', 'ok'])
+    expect(drafted).toBe(1)
+    expect(requests).toBe(5)
   }, 60_000)
 
-  // 现状（给根因修复看的）：一次调用里错了三处、分属三层，拒收一次只报最先拦下它的那一层——
-  // 工具自己的准备步骤 → pi 的形状校验 → 准入（模型档案）。模型每次都照着改对了被点名的那处，仍要第 4 次才写对，
-  // 正好撞上上面那条代价。要消掉它，得让第一次拒收就把三处列全；这条测试在那天会变，连同上面的代价一起改。
-  it('现状：三处错分属三层，一次只报一层——照着改也要第 4 次才对', async () => {
+  it('三处错分属三层（每次照报错逐层修复）→ 3 步渐进修复后第 4 次成功执行，不再被误杀', async () => {
     const allThree = { shots: [shot({ duration: 4, parameters: { duration: 4, resolution: '4k', generate_audio: false, aspectRatio: '16:9' } })] }
     const twoLeft = { shots: [shot({ duration: 4, parameters: { duration: 4, resolution: '4k', generate_audio: false } })] }
     const oneLeft = { shots: [params({ duration: 4, resolution: '4k', generate_audio: false })] }
-    const { results } = await runLane([[allThree, twoLeft, oneLeft, VALID, CLOSED]])
-    expect(codes(results)).toEqual(['wrong_verb', 'tool_arguments_invalid', 'generation_input_invalid', 'tool_retry_stopped'])
-    expect(results[0]!.text, '第一次只说比例放错了家').not.toMatch(/durationSec|480p, 720p/)
-    expect(results[1]!.text, '第二次才说 duration 写错了地方').toMatch(/did you mean "durationSec"/)
-    expect(results[1]!.text).not.toMatch(/480p, 720p/)
-    expect(results[2]!.text, '第三次才说分辨率不合法').toMatch(/Use one of: 480p, 720p/)
+    const { results, drafted, requests } = await runLane([[allThree, twoLeft, oneLeft, VALID]])
+    expect(codes(results)).toEqual(['wrong_verb', 'tool_arguments_invalid', 'generation_input_invalid', 'ok'])
+    expect(drafted).toBe(1)
+    expect(requests).toBe(5)
+    expect(results[0]!.text).not.toMatch(/durationSec|480p, 720p/)
+    expect(results[1]!.text).toMatch(/did you mean "durationSec"/)
+    expect(results[2]!.text).toMatch(/Use one of: 480p, 720p/)
   }, 60_000)
 
   it('用户再说一句话，墙倒掉：同一个工具改对了就照常执行', async () => {
-    const { results, drafted, perTurn } = await runLane([[...Array(4).fill(WRONG_SHAPE), CLOSED], [VALID]])
-    expect(codes(results)).toEqual(['tool_arguments_invalid', 'tool_arguments_invalid', 'tool_arguments_invalid', 'tool_retry_stopped', 'ok'])
+    const { results, drafted, perTurn } = await runLane([[...Array(3).fill(WRONG_SHAPE), CLOSED], [VALID]])
+    expect(codes(results)).toEqual(['tool_arguments_invalid', 'tool_arguments_invalid', 'tool_retry_stopped', 'ok'])
     expect(drafted).toBe(1)
-    expect(perTurn, '被收掉的那一轮 4 次；下一句话照常开始，起草 + done 两次').toEqual([4, 2])
+    expect(perTurn, '被收掉的那一轮 3 次；下一句话照常开始，起草 + done 两次').toEqual([3, 2])
   }, 60_000)
 
   it('桌面端的话（nomi.input）同样清零：每句话错一次、错满三句之后，第四句话里的调用照常执行', async () => {
@@ -399,9 +389,9 @@ describe('同一个工具连败 3 次：第 3 次正文带「停」，再发一�
 describe('停点之后：这一轮真的结束了', () => {
   it('不再请求模型、不再执行工具、运行结束；停点之前做成的保留，没有悬着的调用或卡', async () => {
     const { results, requests, executed, drafted, projection } = await runLane([[VALID, ...Array(3).fill(WRONG_VALUE), ...Array(4).fill(VALID)]])
-    expect(codes(results)).toEqual(['ok', 'generation_input_invalid', 'generation_input_invalid', 'generation_input_invalid', 'tool_retry_stopped'])
-    expect(requests, '停点那一次之后一次都没再请求').toBe(5)
-    expect(executed, '第一次成功 + 三次被准入拒；停点那一次和它之后的都没执行').toBe(4)
+    expect(codes(results)).toEqual(['ok', 'generation_input_invalid', 'generation_input_invalid', 'tool_retry_stopped'])
+    expect(requests, '停点那一次之后一次都没再请求').toBe(4)
+    expect(executed, '第一次成功 + 两次同参被准入拒；停点那一次和它之后的都没执行').toBe(3)
     expect(drafted, '停点之前起草成功的那一条还在').toBe(1)
     expect(projection.running).toBe(false)
     expect(projection.pending, '没有一张卡悬着等人').toBeUndefined()
@@ -413,37 +403,37 @@ describe('停点之后：这一轮真的结束了', () => {
 
   it('停点那一刻用户排着的话不丢：这一轮收掉时还回队里（看得见、能撤回），下一句话连同它一起发给模型', async () => {
     const LATER = '另外，第二镜换成黄昏。'
-    const { perTurn, bodies, queuedAfterTurn } = await runLane([[...Array(4).fill(WRONG_SHAPE), CLOSED], [VALID]],
-      { duringRequest: { at: 4, run: (lane) => lane.execute({ kind: 'follow-up', text: LATER }) } })
-    expect(perTurn).toEqual([4, 2])
+    const { perTurn, bodies, queuedAfterTurn } = await runLane([[...Array(3).fill(WRONG_SHAPE), CLOSED], [VALID]],
+      { duringRequest: { at: 3, run: (lane) => lane.execute({ kind: 'follow-up', text: LATER }) } })
+    expect(perTurn).toEqual([3, 2])
     expect(queuedAfterTurn[0], '收掉那一轮时它被 pi 从队里拿走，宿主得把它放回去').toEqual([LATER])
-    expect(bodies.slice(0, 4).some((body) => body.includes(LATER)), '它排在这一轮之后，这一轮的请求里不该有它').toBe(false)
-    expect(bodies[4]).toContain(LATER)
+    expect(bodies.slice(0, 3).some((body) => body.includes(LATER)), '它排在这一轮之后，这一轮的请求里不该有它').toBe(false)
+    expect(bodies[3]).toContain(LATER)
     expect(queuedAfterTurn[1]).toEqual([])
   }, 60_000)
 
   it('同一批里：墙立着时先发被拦的、再发一个对的——两条都不执行，这一轮结束', async () => {
-    const { results, requests, drafted } = await runLane([[...Array(3).fill(WRONG_SHAPE), batch(WRONG_SHAPE, VALID)]])
-    expect(codes(results)).toEqual(['tool_arguments_invalid', 'tool_arguments_invalid', 'tool_arguments_invalid', 'tool_retry_stopped', 'tool_retry_stopped'])
-    expect(results[4]!.text).toMatch(TURN_OVER)
+    const { results, requests, drafted } = await runLane([[...Array(2).fill(WRONG_SHAPE), batch(WRONG_SHAPE, VALID)]])
+    expect(codes(results)).toEqual(['tool_arguments_invalid', 'tool_arguments_invalid', 'tool_retry_stopped', 'tool_retry_stopped'])
+    expect(results[3]!.text).toMatch(TURN_OVER)
     expect(drafted).toBe(0)
-    expect(requests).toBe(4)
+    expect(requests).toBe(3)
   }, 60_000)
 
-  it('未知工具名（模型把名字写错）×10：不经过任何工具的入参边界，同样在第 4 次之后收掉，4 次请求', async () => {
+  it('未知工具名（模型把名字写错）×10：不经过任何工具的入参边界，在未知工具上限后收掉，6 次请求', async () => {
     const { results, requests, executed, projection } = await runLane([Array(10).fill(named('draft_shot', VALID))])
-    expect(results).toHaveLength(4)
+    expect(results).toHaveLength(6)
     expect(results.every((result) => result.isError && result.toolName === 'draft_shot')).toBe(true)
-    expect(requests).toBe(4)
+    expect(requests).toBe(6)
     expect(executed).toBe(0)
     expect(projection.running).toBe(false)
   }, 60_000)
 })
 
 describe('宿主设了请求上限：上限判在请求入口，立即结果也绕不过去', () => {
-  it('同一个形状错 ×10、上限 5：在停点（第 4 次）就停了，到不了上限', async () => {
+  it('同一个形状错 ×10、上限 5：在同参停点（第 3 次）就停了，到不了上限', async () => {
     const { requests } = await runLane([Array(10).fill(WRONG_SHAPE)], { maxModelRequests: 5 })
-    expect(requests).toBe(4)
+    expect(requests).toBe(3)
   }, 60_000)
 
   it('全部执行成功、上限 5：5 次请求，5 次起草都执行（最后一次回复里的调用照常跑完），第 6 次请求不发', async () => {
@@ -482,13 +472,13 @@ describe('正对照：做成的工作不被停', () => {
   }, 60_000)
 
   it('错两次、第 3 次写对：这个工具的连败归零，之后照常', async () => {
-    const { results, requests } = await runLane([[WRONG_SHAPE, WRONG_VALUE, VALID, WRONG_SHAPE, WRONG_SHAPE, VALID]])
-    expect(codes(results)).toEqual(['tool_arguments_invalid', 'generation_input_invalid', 'ok', 'tool_arguments_invalid', 'tool_arguments_invalid', 'ok'])
+    const { results, requests } = await runLane([[WRONG_SHAPE, WRONG_VALUE, VALID, WRONG_SHAPE, WRONG_VALUE, VALID]])
+    expect(codes(results)).toEqual(['tool_arguments_invalid', 'generation_input_invalid', 'ok', 'tool_arguments_invalid', 'generation_input_invalid', 'ok'])
     expect(results.some((result) => STOP.test(result.text))).toBe(false)
     expect(requests).toBe(7)
   }, 60_000)
 
-  it('3 错 + 7 对：同一轮里前面连错 3 次、后面换工具连对 7 次，止损不把后面的好请求掐掉', async () => {
+  it('2 次同参错 + 7 对：同一轮里前面连错触发同参停点、后面换工具连对 7 次，止损不把后面的好请求掐掉', async () => {
     let readCount = 0
     const readScript = bindLaneTool({
       name: 'read_script',
@@ -511,17 +501,17 @@ describe('正对照：做成的工作不被停', () => {
       return { ok: true, text: `section ${(args as { section: number }).section}` }
     })
     const goodCalls = Array.from({ length: 7 }, (_unused, index) => named('read_script', { section: index + 1 }))
-    const { results, requests, projection } = await runLane([[WRONG_SHAPE, WRONG_SHAPE, WRONG_SHAPE, ...goodCalls]], {
+    const { results, requests, projection } = await runLane([[WRONG_SHAPE, WRONG_SHAPE, ...goodCalls]], {
       extraTools: [readScript],
     })
     expect(codes(results)).toEqual([
-      'tool_arguments_invalid', 'tool_arguments_invalid', 'tool_arguments_invalid',
+      'tool_arguments_invalid', 'tool_arguments_invalid',
       'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok',
     ])
-    expect(results[2]!.text).toMatch(STOP)
+    expect(results[1]!.text).toMatch(STOP_IDENTICAL)
     expect(results.some((result) => failureOf(result)?.code === 'tool_retry_stopped')).toBe(false)
-    expect(readCount, '前面连错 3 次后换工具，后面 7 次好调用必须全部执行').toBe(7)
-    expect(requests, '3 次错 + 7 次对 + 最后一句 done = 11 次请求，一次都没被提前掐掉').toBe(11)
+    expect(readCount, '前面连错后换工具，后面 7 次好调用必须全部执行').toBe(7)
+    expect(requests, '2 次错 + 7 次对 + 最后一句 done = 10 次请求，一次都没被提前掐掉').toBe(10)
     expect(projection.running).toBe(false)
   }, 60_000)
 
@@ -552,15 +542,14 @@ describe('正对照：做成的工作不被停', () => {
       [
         { shots: '[{"clientId":"s1","kind":"image"' },
         { shots: '[{"clientId":"s1","kind":"image"' },
-        { shots: '[{"clientId":"s1","kind":"image"' },
       ],
     ])
-    expect(codes(results)).toEqual(['tool_arguments_invalid', 'tool_arguments_invalid', 'tool_arguments_invalid'])
+    expect(codes(results)).toEqual(['tool_arguments_invalid', 'tool_arguments_invalid'])
     expect(results[0]!.text).toContain('not valid JSON')
     expect(failureOf(results[0]!)).toMatchObject({
       code: 'tool_arguments_invalid',
       issues: [{ path: 'shots', kind: 'invalid', expected: 'valid JSON' }],
     })
-    expect(events.at(-1)).toMatchObject({ toolName: 'draft_shots', code: 'tool_arguments_invalid', attempt: 3, breakerTripped: true })
+    expect(events.at(-1)).toMatchObject({ toolName: 'draft_shots', code: 'tool_arguments_invalid', attempt: 2, breakerTripped: true })
   }, 60_000)
 })

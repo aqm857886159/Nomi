@@ -692,7 +692,7 @@ test('the same tool failing three times in a row is told to change route; callin
   }));
   const call = (id: string) => ({ type: 'tool' as const, calls: [{ id, name: 'always_fails', arguments: {} }] });
   const fixture = await createLaneFixture(t, [
-    call('one'), call('two'), call('three'), call('four'),
+    call('one'), call('two'), call('three'),
     { type: 'text', text: 'I stopped repeating myself.' },
   ]);
   const lane = await fixture.openLane({ ...fixture.options, tools: [failing] });
@@ -701,20 +701,20 @@ test('the same tool failing three times in a row is told to change route; callin
 
   const projection = lane.projection();
   const results = toolResults(projection);
-  assert.equal(results.length, 4, 'the fourth call still gets a result — it is blocked, not silently dropped');
+  assert.equal(results.length, 3, 'the third call still gets a result — it is blocked, not silently dropped');
+  const second = results[1];
+  assert.match(second.kind === 'tool-result' ? second.text : '', /failed 2 times with identical arguments since it last succeeded/);
+  assert.match(second.kind === 'tool-result' ? second.text : '', /one more call to it ends this turn/);
+  assert.match(second.kind === 'tool-result' ? second.text : '', /take a different route|ask_user/);
   const third = results[2];
-  assert.match(third.kind === 'tool-result' ? third.text : '', /failed 3 times in a row since it last succeeded/);
-  assert.match(third.kind === 'tool-result' ? third.text : '', /one more call to it ends this turn/);
-  assert.match(third.kind === 'tool-result' ? third.text : '', /take a different route|ask_user/);
-  const fourth = results[3];
-  assert.match(fourth.kind === 'tool-result' ? fourth.text : '', /always_fails was not run \(tool_retry_stopped\)/);
-  assert.match(fourth.kind === 'tool-result' ? fourth.text : '', /this turn ended here/);
-  assert.equal(fixture.http.requests.length, 4, 'the turn ended at the stop point: no fifth request');
+  assert.match(third.kind === 'tool-result' ? third.text : '', /always_fails was not run \(tool_retry_stopped\)/);
+  assert.match(third.kind === 'tool-result' ? third.text : '', /this turn ended here/);
+  assert.equal(fixture.http.requests.length, 3, 'the turn ended at the stop point: no fourth request');
   assert.equal(projection.running, false);
 });
 
 // 2026-09-17 真机复现：熔断此前只认工具结果，用户照 Agent 的建议去点开文稿页也救不回来。
-// 现在下一条用户消息进入 lane 就清零——同一工具在新回合里能再试；再撞三次照样拦（阳性对照在上一条）。
+// 现在下一条用户消息进入 lane 就清零——同一工具在新回合里能再试；再撞满照样拦（阳性对照在上一条）。
 test('the streak is cleared by the next user message, so the tool runs again in the new turn', async (t) => {
   let attempt = 0;
   const failing = bindLaneTool({
@@ -731,39 +731,38 @@ test('the streak is cleared by the next user message, so the tool runs again in 
     return { ok: false, failure: { code: 'always', message: 'The shot id does not exist.', nextAction: 'Read the canvas first.' } };
   });
   const call = (id: string) => ({ type: 'tool' as const, calls: [{ id, name: 'always_fails', arguments: {} }] });
-  // 第一轮在第 4 个调用处被收掉，模型不会再被请求说话——所以脚本里第一轮没有收尾那句。
+  // 第一轮在第 3 个同参调用处被收掉，模型不会再被请求说话——所以脚本里第一轮没有收尾那句。
   const fixture = await createLaneFixture(t, [
-    call('one'), call('two'), call('three'), call('four'),
-    call('five'),
+    call('one'), call('two'), call('three'),
+    call('four'),
     { type: 'text', text: 'Tried once more after the user spoke.' },
   ]);
   const lane = await fixture.openLane({ ...fixture.options, tools: [failing] });
 
   await lane.execute({ kind: 'prompt', text: 'Use the tool.' });
-  assert.equal(attempt, 3, 'the fourth call of the first turn is blocked before it runs');
-  assert.equal(fixture.http.requests.length, 4, 'and the first turn ends there');
+  assert.equal(attempt, 2, 'the third call of the first turn is blocked before it runs');
+  assert.equal(fixture.http.requests.length, 3, 'and the first turn ends there');
   await lane.execute({ kind: 'prompt', text: 'I opened the document page. Try again.' });
 
   const results = toolResults(lane.projection());
-  assert.equal(results.length, 5);
+  assert.equal(results.length, 4);
+  const second = results[1];
+  assert.match(second.kind === 'tool-result' ? second.text : '', /after the user's next message/);
   const third = results[2];
-  assert.match(third.kind === 'tool-result' ? third.text : '', /after the user's next message/);
+  assert.match(third.kind === 'tool-result' ? third.text : '', /tool_retry_stopped/);
+  assert.match(third.kind === 'tool-result' ? third.text : '', /with the user's next message/);
   const fourth = results[3];
-  assert.match(fourth.kind === 'tool-result' ? fourth.text : '', /tool_retry_stopped/);
-  assert.match(fourth.kind === 'tool-result' ? fourth.text : '', /with the user's next message/);
-  const fifth = results[4];
-  assert.equal(attempt, 4, 'the user message lifted the block: the tool actually ran again');
-  assert.doesNotMatch(fifth.kind === 'tool-result' ? fifth.text : '', /tool_retry_stopped|failed 3 times/);
+  assert.equal(attempt, 3, 'the user message lifted the block: the tool actually ran again');
+  assert.doesNotMatch(fourth.kind === 'tool-result' ? fourth.text : '', /tool_retry_stopped|failed 2 times/);
 });
 
-// 2026-11-09 改合同：以前这一条是「换了码就不算同一堵墙」的阳性对照——而那正是模型逃掉熔断的路：每次换一个
-// 错字段 / 错码，10 次失败熔断一次不跳。现在计的是「这个工具自上次成功以来失败几次」，码和字段只留作诊断。
-test('换码不算进展 · four failures with four different codes still end the turn at the fourth call', async (t) => {
+// 2026-11-09 改合同 + 2026-12-12 同参 2 次 / 渐进 5 次：同参连撞 2 次在第 3 次收掉，不看错误码怎么变。
+test('换码不算进展 · identical args with different failure codes still stop after two failures', async (t) => {
   let attempt = 0;
   const varying = bindLaneTool({
     name: 'fails_differently',
     contractId: 'document.read',
-    description: 'Fails with a different reason each time, used to prove the streak does not care about the reason.',
+    description: 'Fails with a different reason each time, used to prove identical-args streak blocks at 2.',
     promptSnippet: 'fail differently each time.', nextAction: 'none', describe: FIXTURE_DESCRIBE,
     effect: 'read',
     execution: { timeoutMs: LANE_READ_TOOL_TIMEOUT_MS },
@@ -776,17 +775,17 @@ test('换码不算进展 · four failures with four different codes still end th
   });
   const call = (id: string) => ({ type: 'tool' as const, calls: [{ id, name: 'fails_differently', arguments: {} }] });
   const fixture = await createLaneFixture(t, [
-    call('one'), call('two'), call('three'), call('four'),
-    { type: 'text', text: 'Four different walls.' },
+    call('one'), call('two'), call('three'),
+    { type: 'text', text: 'Three calls.' },
   ]);
   const lane = await fixture.openLane({ ...fixture.options, tools: [varying] });
 
   await lane.execute({ kind: 'prompt', text: 'Use the tool.' });
 
   const results = toolResults(lane.projection());
-  assert.equal(results.length, 4);
-  assert.match(results[2]?.kind === 'tool-result' ? results[2].text : '', /failed 3 times in a row since it last succeeded/);
-  assert.match(results[3]?.kind === 'tool-result' ? results[3].text : '', /tool_retry_stopped/);
-  assert.equal(attempt, 3, 'the fourth call did not run');
-  assert.equal(fixture.http.requests.length, 4, 'and nothing was asked of the model after it');
+  assert.equal(results.length, 3);
+  assert.match(results[1]?.kind === 'tool-result' ? results[1].text : '', /failed 2 times with identical arguments since it last succeeded/);
+  assert.match(results[2]?.kind === 'tool-result' ? results[2].text : '', /tool_retry_stopped/);
+  assert.equal(attempt, 2, 'the third call did not run');
+  assert.equal(fixture.http.requests.length, 3, 'and nothing was asked of the model after it');
 });

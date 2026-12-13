@@ -32,7 +32,8 @@
 // 判据不是「看起来像不像内部信息」，是**谁写的这句话**——后者有单一答案，前者没有。
 import type { RuntimeToolDecision } from "../shared/agentCapabilities/transportContracts";
 import { GENERATION_INPUT_INVALID_CODE } from "../shared/agentCapabilities/admissionRejectionHints";
-import type { ToolInputIssue } from "../shared/agentLane/toolInputIssues";
+import { sanitizeCapabilityErrorText } from "../shared/agentCapabilities/capabilityErrorProjection";
+import { issuesFromZod, zodIssuesOfError, type ToolInputIssue } from "../shared/agentLane/toolInputIssues";
 import {
   generationProblemFrom,
   generationProblemModelText,
@@ -105,6 +106,55 @@ function rawCodeOf(error: unknown): string | undefined {
     : undefined;
 }
 
+/** Extract field-level Zod diagnostic text without echoing received values. */
+export function zodFieldDetail(error: unknown): string | undefined {
+  const issues = zodIssuesOfError(error);
+  if (!issues || issues.length === 0) return undefined;
+  return issues.slice(0, 6).flatMap((issue) => {
+    const path = issue.path.join(".");
+    const expected = typeof issue.expected === "string" ? issue.expected : issue.code;
+    return [`${path || "(root)"}: ${expected || "invalid"}`];
+  }).join("; ") || undefined;
+}
+
+/** Extract structured ToolInputIssue[] from ZodError or an input-invalid error carrying issues. */
+export function issuesFromTransportError(error: unknown, args?: unknown): readonly ToolInputIssue[] | undefined {
+  const zodIssues = zodIssuesOfError(error);
+  if (zodIssues && zodIssues.length > 0) return issuesFromZod(zodIssues, args);
+  if (error && typeof error === "object" && Array.isArray((error as { issues?: unknown }).issues)) {
+    const existing = (error as { issues: unknown[] }).issues.filter(
+      (item): item is ToolInputIssue => Boolean(item && typeof item === "object" && typeof (item as { path?: unknown }).path === "string"),
+    );
+    return existing.length > 0 ? existing : undefined;
+  }
+  return undefined;
+}
+
+/** Throw a structured capability_input_invalid error preserving Zod/validation field issues. */
+export function throwInputInvalid(
+  error: unknown,
+  options: Readonly<{
+    args?: unknown;
+    detail?: string;
+    issues?: readonly ToolInputIssue[];
+    exactMessage?: boolean;
+  }> = {},
+): never {
+  const issues = options.issues ?? issuesFromTransportError(error, options.args);
+  const rawDetail = options.detail
+    ?? zodFieldDetail(error)
+    ?? (issues && issues.length > 0
+      ? issues.slice(0, 6).map((issue) => `${issue.path}: ${issue.note || issue.kind || "invalid"}`).join("; ")
+      : undefined);
+  const detail = sanitizeCapabilityErrorText(rawDetail, 400) || undefined;
+  const message = options.exactMessage || !detail ? "capability_input_invalid" : `capability_input_invalid: ${detail}`;
+  throw Object.assign(new Error(message), {
+    code: "capability_input_invalid",
+    ...(detail ? { detail } : {}),
+    ...(issues && issues.length > 0 ? { issues } : {}),
+  });
+}
+
 /**
  * 把一个抛出来的异常翻成模型看得见的失败。**8 条传输路唯一的那一个实现。**
  */
@@ -118,13 +168,16 @@ export function safeTransportFailure(error: unknown, options: SafeTransportFailu
     ?? (raw && options.allowedCodes.has(raw) ? raw : options.fallbackCode);
   if (code === options.fallbackCode) options.onFallback?.(raw, error);
   const own = error instanceof GenerationRefusal ? error.message : options.ownMessage?.(error);
-  const detail = options.detail?.(error);
+  const detail = options.detail?.(error) ?? zodFieldDetail(error)
+    ?? (error && typeof error === "object" && typeof (error as { detail?: unknown }).detail === "string"
+      ? sanitizeCapabilityErrorText((error as { detail: string }).detail, 400)
+      : undefined);
   const message = own && own.trim() ? own.trim()
     : detail && detail.trim() ? `${code} — ${detail.trim()}`
       : code;
   const reason = options.reason?.(error);
   const admission = options.admission?.(error);
-  const issues = options.issues?.(error);
+  const issues = options.issues?.(error) ?? issuesFromTransportError(error);
   const problem = error instanceof GenerationRefusal && code === error.code ? error.problem : options.problem?.(error, code);
   return {
     ok: false, code, message,

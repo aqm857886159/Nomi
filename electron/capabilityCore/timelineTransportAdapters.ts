@@ -1,4 +1,4 @@
-import { safeTransportFailure } from "./transportFailure";
+import { safeTransportFailure, throwInputInvalid } from "./transportFailure";
 import { CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES } from "../shared/surfacePortBinding";
 import type { RuntimeToolCall, RuntimeToolDecision } from "../shared/agentCapabilities/transportContracts";
 import {
@@ -27,6 +27,21 @@ const PUBLIC_FAILURE_CODES = new Set([
   "undo_token_invalid",
   "undo_stale_revision",
   "undo_conflict",
+  "timeline_plan_invalid",
+  "move_overlap",
+  "stale_revision",
+  "clip_not_found",
+  "text_clip_not_found",
+  "track_not_found",
+  "ripple_overlap",
+  "ripple_before_zero",
+  "ripple_inside_clip",
+  "source_window_overlap",
+  "source_window_invalid",
+  "source_window_out_of_range",
+  "source_window_unsupported",
+  "transition_type_required",
+  "transition_duration_invalid",
 ]);
 
 function safeFailure(error: unknown): Extract<RuntimeToolDecision, { ok: false }> {
@@ -51,8 +66,8 @@ export function createPiTimelineReadTransportAdapter(input: Readonly<{
       let semanticInput: TimelineReadInput | undefined;
       try {
         semanticInput = timelineReadInputForAlias(call.toolName, call.args);
-      } catch {
-        return { ok: false, code: "capability_input_invalid", message: "capability_input_invalid" };
+      } catch (error) {
+        return safeTransportFailure(error, { allowedCodes: PUBLIC_FAILURE_CODES, fallbackCode: "capability_input_invalid" });
       }
       if (!semanticInput) return null;
       if (disposed) return { ok: false, code: "surface_port_unavailable", message: "surface_port_unavailable" };
@@ -104,8 +119,8 @@ export function createPiTimelineWriteTransportAdapter(input: Readonly<{
       let semanticInput: TimelineWriteInput | undefined;
       try {
         semanticInput = timelineWriteInputForAlias(call.toolName, call.args);
-      } catch {
-        throw Object.assign(new Error("capability_input_invalid"), { code: "capability_input_invalid" });
+      } catch (error) {
+        throwInputInvalid(error, { args: call.args });
       }
       if (!semanticInput) return null;
       if (disposed) throw Object.assign(new Error("surface_port_unavailable"), { code: "surface_port_unavailable" });
@@ -118,10 +133,39 @@ export function createPiTimelineWriteTransportAdapter(input: Readonly<{
       try {
         const result = await input.executor.execute(prepared.invocation, { signal, approval });
         if (!result.ok) {
+          const rawDiagnostics = Array.isArray((result as { diagnostics?: unknown }).diagnostics)
+            ? (result as { diagnostics: Array<{ code?: unknown; path?: unknown; message?: unknown; operationIndex?: unknown }> }).diagnostics
+            : [];
+          const diagnostics = rawDiagnostics
+            .filter((diag) => typeof diag?.code === "string" && typeof diag?.path === "string" && typeof diag?.message === "string")
+            .map((diag) => ({
+              code: diag.code as string,
+              path: diag.path as string,
+              message: diag.message as string,
+              ...(typeof diag.operationIndex === "number" ? { operationIndex: diag.operationIndex } : {}),
+            }));
+          const diagCode = diagnostics[0]?.code && PUBLIC_FAILURE_CODES.has(diagnostics[0].code)
+            ? diagnostics[0].code
+            : undefined;
           const code = typeof result.code === "string" && PUBLIC_FAILURE_CODES.has(result.code)
             ? result.code
-            : "capability_execution_failed";
-          return { ok: false, code, message: code };
+            : diagCode ?? "capability_execution_failed";
+          const issues = diagnostics.slice(0, 8).map((diag) => ({
+            path: diag.path || "(root)",
+            kind: "invalid" as const,
+            note: `${diag.code}: ${diag.message}`,
+          }));
+          const detail = diagnostics
+            .slice(0, 6)
+            .map((diag) => `${diag.path || "(root)"} (${diag.code}): ${diag.message}`)
+            .join("; ");
+          return {
+            ok: false,
+            code,
+            message: detail || code,
+            ...(issues.length > 0 ? { issues } : {}),
+            ...(diagnostics.length > 0 ? { diagnostics } : {}),
+          };
         }
         return { ok: true, result, silent: true };
       } catch (error) {

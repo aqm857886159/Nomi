@@ -31,9 +31,11 @@
 // 累计次数不在这里算——「这个工具总在坏」是审计的活，不是拦截的活。
 // 连败满 3 次之后模型还发这个工具 = 无视了「这一轮别再发」：宿主当场结束这一轮（`laneHost.mts` 的回合预算，
 // 下一次模型请求不再发出）。墙不再无限地产生「不执行」的立即结果。
-export const LANE_REPEATED_FAILURE_BLOCK = 3;
+export const LANE_IDENTICAL_FAILURE_BLOCK = 2;
+export const LANE_PROGRESSIVE_FAILURE_BLOCK = 5;
+export const LANE_REPEATED_FAILURE_BLOCK = LANE_PROGRESSIVE_FAILURE_BLOCK;
 
-/** 一次失败的诊断事实（`LaneToolPublicFailure` 的子集，不 import 它以免把 zod 那条链拖进来）。计数不看它。 */
+/** 一次失败的诊断事实（`LaneToolPublicFailure` 的子集，不 import 它以免把 zod 那条链拖进来）。 */
 export type LaneFailureIdentity = Readonly<{
   code?: string;
   issues?: readonly { readonly path: string }[];
@@ -46,12 +48,10 @@ export type LaneRepeatedFailureTracker = Readonly<{
   /**
    * 记一次结果（入参边界和执行层共用）。失败 → 这个工具的连败数 +1；这个工具成功一次 → 它自己归零
    * （别的工具不受影响）。返回这个工具当前的连败数。
-   * `failure` 是这次失败的结构化信封（码 / 出错字段 / 合法值清单），只留作诊断。
-   * `allowed` 记下来只为一件事：撞到上限转成提问时，那几个值就是现成的选项——
-   * 让模型自己回忆「刚才拒收信里写了哪几个值」是在赌它，而那正是它已经连错三次的那件事。
+   * 传 `args` 时区分「原样重复撞墙（2 次即停）」与「每次换字段渐进纠错（最多 5 次）」。
    */
-  note(toolName: string, isError: boolean, failure?: LaneFailureIdentity | readonly string[]): number;
-  /** 这个工具是否已经连败满 3 次；到了就给出模型看到的那句拦截理由。 */
+  note(toolName: string, isError: boolean, failure?: LaneFailureIdentity | readonly string[], args?: unknown): number;
+  /** 这个工具是否已经触发连续失败拦截（同参 2 次或渐进 5 次）；到了就给出模型看到的那句拦截理由。 */
   block(toolName: string): { reason: string } | null;
   /**
    * 撞满之后那一次**转提问**要带的两个数：这是第几次、上次拒收给的合法值是哪些。
@@ -68,11 +68,43 @@ function identityOf(failure: LaneFailureIdentity | readonly string[] | undefined
   return Array.isArray(failure) ? { allowed: failure as readonly string[] } : failure as LaneFailureIdentity;
 }
 
+function stableArgsValue(value: unknown, seen: WeakSet<object>): unknown {
+  if (value === null || typeof value !== 'object') return value;
+  if (seen.has(value)) return '[Circular]';
+  seen.add(value);
+  if (Array.isArray(value)) return value.map((item) => stableArgsValue(item, seen));
+  const record = value as Record<string, unknown>;
+  const sorted: Record<string, unknown> = {};
+  for (const key of Object.keys(record).sort()) {
+    const entry = record[key];
+    if (entry !== undefined) sorted[key] = stableArgsValue(entry, seen);
+  }
+  return sorted;
+}
+
+function stableArgsKey(args: unknown): string {
+  try {
+    return JSON.stringify(stableArgsValue(args, new WeakSet())) ?? 'undefined';
+  } catch {
+    return String(args);
+  }
+}
+
+type ToolFailureStreak = {
+  count: number;
+  allowed?: readonly string[];
+  argCounts: Map<string, number>;
+  identicalWall: boolean;
+};
+
 export function createLaneRepeatedFailureTracker(): LaneRepeatedFailureTracker {
-  const streaks = new Map<string, { count: number; allowed?: readonly string[] }>();
+  const streaks = new Map<string, ToolFailureStreak>();
   let lastTool = "";
+  const isBlocked = (streak: ToolFailureStreak | undefined): boolean =>
+    Boolean(streak && (streak.identicalWall || streak.count >= LANE_PROGRESSIVE_FAILURE_BLOCK));
+
   return Object.freeze({
-    note(toolName, isError, failure) {
+    note(toolName, isError, failure, args) {
       if (!isError) {
         // 这个工具自己成功了 → 它自己的连败归零。**别的工具一个都不动**：
         // 一次无关的读成功不证明 draft_shots 那条连败结束了（A3 seq 30 就是这么被抹平的）。
@@ -84,21 +116,32 @@ export function createLaneRepeatedFailureTracker(): LaneRepeatedFailureTracker {
       const previous = streaks.get(toolName);
       const allowed = identity?.allowed && identity.allowed.length > 0 ? identity.allowed : previous?.allowed;
       const count = (previous?.count ?? 0) + 1;
-      streaks.set(toolName, { count, ...(allowed ? { allowed } : {}) });
+      const argCounts = previous?.argCounts ?? new Map<string, number>();
+      let identicalWall = previous?.identicalWall ?? false;
+      if (args !== undefined) {
+        const key = stableArgsKey(args);
+        const argCount = (argCounts.get(key) ?? 0) + 1;
+        argCounts.set(key, argCount);
+        if (argCount >= LANE_IDENTICAL_FAILURE_BLOCK) identicalWall = true;
+      }
+      streaks.set(toolName, { count, argCounts, identicalWall, ...(allowed ? { allowed } : {}) });
       lastTool = toolName;
       return count;
     },
     block(toolName) {
       const streak = streaks.get(toolName);
-      if (!streak || streak.count < LANE_REPEATED_FAILURE_BLOCK) return null;
-      const { count, allowed } = streak;
+      if (!streak || !isBlocked(streak)) return null;
+      const { count, allowed, identicalWall } = streak;
+      const head = identicalWall
+        ? `${toolName} has failed ${LANE_IDENTICAL_FAILURE_BLOCK} times with identical arguments since it last succeeded.`
+        : `${toolName} has failed ${count} times in a row since it last succeeded.`;
       return {
         // 2026-09-21：这句话原来的收尾是「换条路，或者跟用户说清是什么挡住了」。
         // 「跟用户说清」在真机上落成的是一段散文，用户读完仍然不知道该回什么——
         // 而此刻缺的恰恰是**一个他答得上来的问题**。所以撞满之后的下一步点名 `ask_user`：
         // 拒收信里那几个合法值直接就是选项，用户点一下这条路就通了。
         // 2026-11-09：再发一次这个工具这一轮就结束（宿主不再发下一次模型请求），这句话要事先说到。
-        reason: `${toolName} has failed ${count} times in a row since it last succeeded. `
+        reason: `${head} `
           + 'Do not send it again in this turn: one more call to it ends this turn at once. '
           + 'It becomes available again after the user\'s next message. '
           + 'Either take a different route — a different tool, a narrower scope, values re-read from the current state — '
@@ -110,7 +153,7 @@ export function createLaneRepeatedFailureTracker(): LaneRepeatedFailureTracker {
     },
     exhausted() {
       const streak = streaks.get(lastTool);
-      if (!streak || streak.count < LANE_REPEATED_FAILURE_BLOCK) return undefined;
+      if (!streak || !isBlocked(streak)) return undefined;
       return { attempts: streak.count, ...(streak.allowed && streak.allowed.length > 0 ? { allowed: streak.allowed } : {}) };
     },
     reset() { streaks.clear(); lastTool = ""; },

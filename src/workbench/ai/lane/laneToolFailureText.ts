@@ -14,6 +14,10 @@ import type { LaneToolPublicFailure, LaneToolPublicIssue } from '../../../../ele
 import { LANE_TOOL_OWN_FAILURE_CODE_LIST } from '../../../../electron/shared/observability/errorTaxonomy'
 import type { GenerationProblem } from '../../../../electron/shared/generationProblem'
 import {
+  hasCapabilityErrorProjection,
+  type CapabilityProjectedCode,
+} from '../../../../electron/shared/agentCapabilities/capabilityErrorProjection'
+import {
   CAPABILITY_TRANSPORT_VERIFICATION_ERROR_CODE_LIST,
   SURFACE_PORT_WIRE_ERROR_CODE_LIST,
 } from '../../../../electron/shared/surfacePortBinding'
@@ -176,6 +180,156 @@ function problemDetailLines(t: Translate, problem: GenerationProblem): string[] 
   return []
 }
 
+const CAPABILITY_FAILURE_COPY = {
+  surface_authority_denied: {
+    summaryKey: 'agentPanelV4.capErrSurfaceAuthoritySummary',
+    hintKey: 'agentPanelV4.capErrSurfaceAuthorityHint',
+  },
+  document_position_unavailable: {
+    summaryKey: 'agentPanelV4.capErrDocumentPositionSummary',
+    hintKey: 'agentPanelV4.capErrDocumentPositionHint',
+  },
+  timeline_plan_invalid: {
+    summaryKey: 'agentPanelV4.capErrTimelinePlanSummary',
+    hintKey: 'agentPanelV4.capErrTimelinePlanHint',
+  },
+  move_overlap: {
+    summaryKey: 'agentPanelV4.capErrMoveOverlapSummary',
+    hintKey: 'agentPanelV4.capErrMoveOverlapHint',
+  },
+  stale_revision: {
+    summaryKey: 'agentPanelV4.capErrStaleRevisionSummary',
+    hintKey: 'agentPanelV4.capErrStaleRevisionHint',
+  },
+  clip_not_found: {
+    summaryKey: 'agentPanelV4.capErrClipNotFoundSummary',
+    hintKey: 'agentPanelV4.capErrClipNotFoundHint',
+  },
+  text_clip_not_found: {
+    summaryKey: 'agentPanelV4.capErrTextClipNotFoundSummary',
+    hintKey: 'agentPanelV4.capErrTextClipNotFoundHint',
+  },
+  undo_stale_revision: {
+    summaryKey: 'agentPanelV4.capErrUndoStaleRevisionSummary',
+    hintKey: 'agentPanelV4.capErrUndoStaleRevisionHint',
+  },
+  undo_token_invalid: {
+    summaryKey: 'agentPanelV4.capErrUndoTokenInvalidSummary',
+    hintKey: 'agentPanelV4.capErrUndoTokenInvalidHint',
+  },
+  undo_conflict: {
+    summaryKey: 'agentPanelV4.capErrUndoConflictSummary',
+    hintKey: 'agentPanelV4.capErrUndoConflictHint',
+  },
+  plan_id_conflict: {
+    summaryKey: 'agentPanelV4.capErrPlanIdConflictSummary',
+    hintKey: 'agentPanelV4.capErrPlanIdConflictHint',
+  },
+  project_scope_required: {
+    summaryKey: 'agentPanelV4.capErrProjectScopeSummary',
+    hintKey: 'agentPanelV4.capErrProjectScopeHint',
+  },
+  skill_invalid: {
+    summaryKey: 'agentPanelV4.capErrSkillInvalidSummary',
+    hintKey: 'agentPanelV4.capErrSkillInvalidHint',
+  },
+  tool_retry_stopped: {
+    summaryKey: 'agentPanelV4.capErrToolRetryStoppedSummary',
+    hintKey: 'agentPanelV4.capErrToolRetryStoppedHint',
+  },
+  surface_port_unavailable: {
+    summaryKey: 'agentPanelV4.capErrSurfacePortUnavailableSummary',
+    hintKey: 'agentPanelV4.capErrSurfacePortUnavailableHint',
+  },
+  surface_port_stale: {
+    summaryKey: 'agentPanelV4.capErrSurfacePortStaleSummary',
+    hintKey: 'agentPanelV4.capErrSurfacePortStaleHint',
+  },
+  surface_port_suspended: {
+    summaryKey: 'agentPanelV4.capErrSurfacePortSuspendedSummary',
+    hintKey: 'agentPanelV4.capErrSurfacePortSuspendedHint',
+  },
+  capability_input_invalid: {
+    summaryKey: 'agentPanelV4.capErrInputInvalidSummary',
+    hintKey: 'agentPanelV4.capErrInputInvalidHint',
+  },
+  tool_arguments_invalid: {
+    summaryKey: 'agentPanelV4.capErrToolArgsInvalidSummary',
+    hintKey: 'agentPanelV4.capErrToolArgsInvalidHint',
+  },
+  generation_input_invalid: {
+    summaryKey: 'agentPanelV4.capErrGenerationInputInvalidSummary',
+    hintKey: 'agentPanelV4.capErrGenerationInputInvalidHint',
+  },
+  capability_target_stale: {
+    summaryKey: 'agentPanelV4.capErrTargetStaleSummary',
+    hintKey: 'agentPanelV4.capErrTargetStaleHint',
+  },
+  capability_unsupported: {
+    summaryKey: 'agentPanelV4.capErrUnsupportedSummary',
+    hintKey: 'agentPanelV4.capErrUnsupportedHint',
+  },
+  capability_surface_unavailable: {
+    summaryKey: 'agentPanelV4.capErrSurfaceUnavailableSummary',
+    hintKey: 'agentPanelV4.capErrSurfaceUnavailableHint',
+  },
+  generation_surface_unavailable: {
+    summaryKey: 'agentPanelV4.capErrGenerationSurfaceSummary',
+    hintKey: 'agentPanelV4.capErrGenerationSurfaceHint',
+  },
+  generation_provider_unavailable: {
+    summaryKey: 'agentPanelV4.capErrGenerationProviderSummary',
+    hintKey: 'agentPanelV4.capErrGenerationProviderHint',
+  },
+  capability_receipt_unresolved: {
+    summaryKey: 'agentPanelV4.capErrReceiptUnresolvedSummary',
+    hintKey: 'agentPanelV4.capErrReceiptUnresolvedHint',
+  },
+  capability_authority_invalid: {
+    summaryKey: 'agentPanelV4.capErrAuthorityInvalidSummary',
+    hintKey: 'agentPanelV4.capErrAuthorityInvalidHint',
+  },
+  capability_cancelled: {
+    summaryKey: 'agentPanelV4.capErrCancelledSummary',
+    hintKey: 'agentPanelV4.capErrCancelledHint',
+  },
+  capability_timeout: {
+    summaryKey: 'agentPanelV4.capErrTimeoutSummary',
+    hintKey: 'agentPanelV4.capErrTimeoutHint',
+  },
+  capability_execution_failed: {
+    summaryKey: 'agentPanelV4.capErrExecutionFailedSummary',
+    hintKey: 'agentPanelV4.capErrExecutionFailedHint',
+  },
+  tool_execution_failed: {
+    summaryKey: 'agentPanelV4.capErrToolFailedSummary',
+    hintKey: 'agentPanelV4.capErrToolFailedHint',
+  },
+  tool_timed_out: {
+    summaryKey: 'agentPanelV4.capErrToolTimedOutSummary',
+    hintKey: 'agentPanelV4.capErrToolTimedOutHint',
+  },
+  wrong_verb: {
+    summaryKey: 'agentPanelV4.capErrWrongVerbSummary',
+    hintKey: 'agentPanelV4.capErrWrongVerbHint',
+  },
+} as const satisfies Record<CapabilityProjectedCode, { readonly summaryKey: string; readonly hintKey: string }>
+
+export function capabilityFailureCopy(
+  t: Translate,
+  code: string | undefined,
+): { readonly summary: string; readonly hint: string } | undefined {
+  if (!hasCapabilityErrorProjection(code)) return undefined
+  const entry = CAPABILITY_FAILURE_COPY[code]
+  return { summary: t(entry.summaryKey), hint: t(entry.hintKey) }
+}
+
+function projectedSummaryFor(t: Translate, failure: LaneToolPublicFailure): string | undefined {
+  if (!hasCapabilityErrorProjection(failure.code)) return undefined
+  const entry = CAPABILITY_FAILURE_COPY[failure.code]
+  return t(entry.summaryKey)
+}
+
 /** 行尾摘要：一句话，不带结构化细节（展开体才摆细节）。 */
 export function laneToolFailureSummary(t: Translate, failure: LaneToolPublicFailure): string {
   // 起草被拒、且抛出时就定了原因：说原因（「没有这个模型」「时长要在 4–15 秒之间」），不说「不接受这组参数」。
@@ -183,14 +337,17 @@ export function laneToolFailureSummary(t: Translate, failure: LaneToolPublicFail
   if (reason) return reason
   // 入参没填对、且信封里有出错字段：行尾直接说第一处「哪个字段 · 该填什么」，不说「参数不合法」。
   const first = failure.issues?.[0]
-  if (first && (failure.code === 'tool_arguments_invalid' || failure.code === 'generation_input_invalid')) {
+  if (first && (failure.code === 'tool_arguments_invalid' || failure.code === 'generation_input_invalid' || failure.code === 'capability_input_invalid')) {
     return t('agentToolFailure.argumentsWithField', { issue: laneToolIssueText(t, first) })
   }
   const key = AGENT_TOOL_FAILURE_TEXT_KEY[failure.code as keyof typeof AGENT_TOOL_FAILURE_TEXT_KEY]
+  if (key) return t(key)
+  const projected = projectedSummaryFor(t, failure)
+  if (projected) return projected
   // 码不在闭合集合里（域里还有大量更专门的码）时**仍然说本地话**，但**不带码**：码是给排查看的
   // （转录、日志、遥测里都有），创作者读到 `(capability_xxx)` 只会多一个看不懂的词。
   // 绝不退回模型正文——那正是这条门要堵的东西。
-  return key ? t(key) : t('agentToolFailure.unknown')
+  return t('agentToolFailure.unknown')
 }
 
 /**
@@ -204,7 +361,8 @@ export function laneToolFailureDetail(t: Translate, failure: LaneToolPublicFailu
   const reason = failure.problem ? problemSentence(t, failure.problem) : undefined
   if (reason && failure.problem) return [reason, ...problemDetailLines(t, failure.problem)].join('\n')
   const key = AGENT_TOOL_FAILURE_TEXT_KEY[failure.code as keyof typeof AGENT_TOOL_FAILURE_TEXT_KEY]
-  const lines = [key ? t(key) : t('agentToolFailure.unknown')]
+  const headline = key ? t(key) : (projectedSummaryFor(t, failure) ?? t('agentToolFailure.unknown'))
+  const lines = [headline]
   for (const issue of (failure.issues ?? []).slice(0, 6)) lines.push(laneToolIssueText(t, issue))
   // 某条字段已经逐个列过同一份合法值，就不再印第二遍。
   const listed = (failure.issues ?? []).some((issue) => issue.allowed && failure.allowed

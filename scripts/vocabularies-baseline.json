@@ -80,6 +80,45 @@
   "registered": [
     {
       "members": [
+        "capability_authority_invalid",
+        "capability_cancelled",
+        "capability_execution_failed",
+        "capability_input_invalid",
+        "capability_receipt_unresolved",
+        "capability_surface_unavailable",
+        "capability_target_stale",
+        "capability_timeout",
+        "capability_unsupported",
+        "clip_not_found",
+        "document_position_unavailable",
+        "generation_input_invalid",
+        "generation_provider_unavailable",
+        "generation_surface_unavailable",
+        "move_overlap",
+        "plan_id_conflict",
+        "project_scope_required",
+        "skill_invalid",
+        "stale_revision",
+        "surface_authority_denied",
+        "surface_port_stale",
+        "surface_port_suspended",
+        "surface_port_unavailable",
+        "text_clip_not_found",
+        "timeline_plan_invalid",
+        "tool_arguments_invalid",
+        "tool_execution_failed",
+        "tool_retry_stopped",
+        "tool_timed_out",
+        "undo_conflict",
+        "undo_stale_revision",
+        "undo_token_invalid",
+        "wrong_verb"
+      ],
+      "reason": "能力失败投影的闭合键集：PROJECTION_SPECS 用 `satisfies Record<CapabilityProjectedCode, …>` 逼每个码都必须有 modelMessage / nextAction / recoveryAction，漏一个码在 TS 编译期就红（源头无错）。它是「哪些码有投影」的唯一声明，渲染层文案表与 MCP 文案表都 `satisfies` 同一个联合；这些码本身分属传输 / 时间轴 / 文稿 / lane 各域的线上码，本联合不新增码，只声明投影覆盖面，所以不能复用任何单一域的 owner。",
+      "site": "electron/shared/agentCapabilities/capabilityErrorProjection.ts::type:CapabilityProjectedCode/type-union"
+    },
+    {
+      "members": [
         "appendNodeRun",
         "applyRunOutcome",
         "dismissNodeError",
@@ -309,7 +348,8 @@
         "capability_cancelled",
         "capability_execution_failed",
         "capability_input_invalid",
-        "capability_surface_unavailable"
+        "capability_surface_unavailable",
+        "skill_invalid"
       ],
       "reason": "技能写通道的公开面是**刻意窄**的白名单：五个码里 capability_surface_unavailable 是它自有的，其余四个是通用失败档；它不经手端口绑定，spread 传输层全集等于声称放行一批它永远收不到的 surface_port_* 码。",
       "site": "electron/capabilityCore/skillWriteTransportAdapters.ts::variable:PUBLIC_FAILURE_CODES/set"
