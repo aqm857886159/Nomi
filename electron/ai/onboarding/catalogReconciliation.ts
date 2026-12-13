@@ -18,6 +18,7 @@ import { isJsonRecord, mergeHeadersCaseInsensitive } from "../../jsonUtils";
 import { authHeaders, authQueryParams } from "../requestPipeline";
 import { userVendorBaseUrl } from "../../catalog/userVendorBase";
 import { vendorAuthSpec } from "../../catalog/vendorAuthSpec";
+import { defaultVendorAuthTypeForProviderKind } from "../../shared/catalog/vendorAuth";
 import { fetchModelList, readExtraHeaders } from "./modelListProbe";
 import { modelListReconciliation } from "../../catalog/modelListReconcile";
 
@@ -58,7 +59,7 @@ function resolveTarget(vendorKey: string): Target | null {
   const apiKey = decryptApiKeyRecord(record) || "";
   if (!apiKey) return null;
   const providerKind = normalizeProviderKind(vendor.providerKind);
-  const authType = vendor.authType || (providerKind === "anthropic" ? "x-api-key" : "bearer");
+  const authType = vendor.authType || defaultVendorAuthTypeForProviderKind(providerKind);
   const headers = mergeHeadersCaseInsensitive(
     providerKind === "anthropic" ? { "anthropic-version": "2023-06-01" } : {},
     authHeaders({ ...vendorAuthSpec(vendor), authType }, apiKey),

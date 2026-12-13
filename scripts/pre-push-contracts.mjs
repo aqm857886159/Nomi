@@ -102,6 +102,7 @@ export const PRE_PUSH_GATES = Object.freeze([
   { name: 'check:canvas-gesture-determinism', when: null },
   { name: 'check:vitest-fair-share', when: null },
   { name: 'check:agents-sync', when: null },
+  { name: 'check:model-facts', when: null },
   { name: 'check:rule-aliases', when: null },
   { name: 'check:push-bypass', when: null },
   { name: 'check:mockup-contracts', when: null },

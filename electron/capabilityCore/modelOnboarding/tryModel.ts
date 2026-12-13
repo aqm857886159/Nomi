@@ -2,7 +2,9 @@ import { matchNomiErrorCode } from "../../shared/nomiErrorCodes";
 import { desktopT } from "../../desktopStrings";
 /** Model trials claim the shared durable Run submission before minting any spend authorization. */
 import { readCatalog } from "../../catalog/catalogStore";
+import { catalogModelAvailability } from "../../catalog/catalogModelAvailability";
 import { selectTaskMapping, type ProfileKind } from "../../catalog/types";
+import type { ModelAvailability } from "../../shared/modelAvailability";
 import type { ProjectAgentApprovalPolicy } from "../../shared/agentCapabilities/capabilityApprovalPolicy";
 import { spendDecisionByPolicy } from "../../shared/agentCapabilities/directGenerationBrakes";
 import { quoteSpendLine } from "../../spendQuote";
@@ -115,6 +117,75 @@ export type TryModelDeps = {
   approvalPolicy?: () => ProjectAgentApprovalPolicy | undefined;
 };
 
+/** 统一消费模型可用性唯一主人（deriveModelAvailability），按穷尽原因给出可执行动作，免鉴权（authType === "none"）不再被误拒。 */
+function unusableTrialFailure(
+  vendorName: string,
+  modelKey: string,
+  availability: Extract<ModelAvailability, { usable: false }>,
+): OnboardingFailure {
+  switch (availability.reason) {
+    case "credential_missing":
+      return {
+        ok: false, code: "needs_input",
+        message: `${vendorName} has no saved key, so nothing can be sent.`,
+        needs: ["an API key on this connection"],
+        nextAction: "Either call connect_provider with this vendorKey so the user pastes it on Nomi's own page, or, if the user handed you the key, call action=set_key.",
+      };
+    case "credential_needs_resave":
+      return {
+        ok: false, code: "needs_input",
+        message: `${vendorName}'s saved key uses a legacy format and must be re-saved in Nomi before anything can be sent.`,
+        needs: ["a re-saved API key on this connection"],
+        nextAction: "Call connect_provider with this vendorKey so the user re-saves the key in Nomi, or call action=set_key if the user handed you the key.",
+      };
+    case "credential_locked":
+      return {
+        ok: false, code: "needs_input",
+        message: `${vendorName}'s saved key could not be decrypted by this host, so nothing can be sent.`,
+        needs: ["a decryptable API key on this connection"],
+        nextAction: "Open Nomi to unlock keychain access or re-save the key via connect_provider before retrying nomi_try_model.",
+      };
+    case "vendor_disabled":
+      return {
+        ok: false, code: "needs_input",
+        message: `${vendorName} is disabled in Nomi, so ${modelKey} cannot be tried.`,
+        needs: ["the connection enabled in Nomi"],
+        nextAction: "Ask the user to enable this connection in Nomi model settings before retrying nomi_try_model.",
+      };
+    case "vendor_missing":
+      return {
+        ok: false, code: "not_found",
+        message: `Nomi has no connection for ${modelKey}.`,
+        nextAction: "Call nomi_read target=models and use the exact vendor and model ids it returns, or submit the declaration first.",
+      };
+    case "model_disabled":
+      return {
+        ok: false, code: "needs_input",
+        message: `${modelKey} on ${vendorName} is disabled in Nomi, so nothing can be sent.`,
+        needs: ["the model enabled in Nomi"],
+        nextAction: "Ask the user to enable this model in Nomi model settings before retrying nomi_try_model.",
+      };
+    case "capability_incomplete":
+      return {
+        ok: false, code: "needs_input",
+        message: `${modelKey} on ${vendorName} has an incomplete declaration${availability.missingFields?.length ? ` (missing: ${availability.missingFields.join(", ")})` : ""}, so nothing can be sent.`,
+        needs: ["a complete model declaration"],
+        nextAction: "Update the declaration card with the missing capability fields and call action=submit_declaration first.",
+      };
+    case "model_unpublished":
+      return {
+        ok: false, code: "needs_input",
+        message: `${modelKey} on ${vendorName} has no published executable mode, so nothing can be sent.`,
+        needs: ["a published declaration for this model"],
+        nextAction: "Send the card with action=submit_declaration first; nomi_read target=onboarding_kit has the schema and examples.",
+      };
+    default: {
+      const exhaustive: never = availability.reason;
+      throw new Error(`Unhandled model availability reason: ${String(exhaustive)}`);
+    }
+  }
+}
+
 export async function tryModel(
   deps: TryModelDeps,
   args: Record<string, unknown>,
@@ -170,13 +241,9 @@ export async function tryModel(
       nextAction: "Do not retry nomi_try_model for this mode. Tell the user that trying this model has to happen inside a project: ask them to open a project in Nomi and generate from a node on that project's canvas.",
     };
   }
-  if (!catalog.apiKeysByVendor[vendorKey]?.apiKey) {
-    return {
-      ok: false, code: "needs_input",
-      message: `${vendor.name} has no saved key, so nothing can be sent.`,
-      needs: ["an API key on this connection"],
-      nextAction: "Either call connect_provider with this vendorKey so the user pastes it on Nomi's own page, or, if the user handed you the key, call action=set_key.",
-    };
+  const availability = catalogModelAvailability(catalog, model);
+  if (!availability.usable) {
+    return unusableTrialFailure(vendor.name, modelKey, availability);
   }
 
   const startedAt = Date.now();
