@@ -26,6 +26,26 @@ export const LAYER_SPLIT_FIXTURE = [
   { width: 240, height: 60, rgba: [250, 250, 250, 220], layer: { z_index: 2, name: '标题文字', bounding_box: { absolute: [340, 40, 580, 100] }, text_recognition: { text: 'NOMI' } } },
 ]
 
+// Match exact proportions, including pixel sizes, without allocating provider-sized buffers.
+const imageDimensions = [[32, 18], [18, 32], [24, 18], [18, 24], [16, 20], [42, 18], [24, 16], [16, 24], [16, 16]]
+function fixtureImagePath(body, sizedImages) {
+  for (const value of [body?.size, body?.aspect_ratio]) {
+    if (typeof value !== 'string') continue
+    const size = /^(\d+)\s*[:x×]\s*(\d+)$/i.exec(value.trim())
+    if (!size) continue
+    const width = Number(size[1])
+    const height = Number(size[2])
+    if (!(width > 0 && height > 0)) continue
+    const dimensions = imageDimensions.find(([w, h]) => w * height === h * width)
+    if (dimensions) {
+      const url = `/fixture/image-${dimensions.join('x')}.png`
+      if (!sizedImages.has(url)) sizedImages.set(url, { dimensions })
+      return url
+    }
+  }
+  return '/fixture/image.png'
+}
+
 function mediaFixture() {
   const root = makeTempDir('nomi-mcp-l2-media-')
   const videoPath = path.join(root, 'fixture.mp4')
@@ -102,6 +122,7 @@ export async function startFakeApimartServer({ pendingPolls = 0, dropSubmits = 0
   let dropsLeft = dropSubmits
   let failsLeft = failTasks
   const media = mediaFixture()
+  const sizedImages = new Map()
   const tasks = new Map()
   const hits = []
   /** 真建成的任务（被 400 拒掉的不算）：任务号 + 请求体，按建的先后。 */
@@ -120,6 +141,12 @@ export async function startFakeApimartServer({ pendingPolls = 0, dropSubmits = 0
       }
       if (req.url === '/fixture/image.png') {
         res.writeHead(200, { 'content-type': 'image/png', 'content-length': media.image.length }); res.end(media.image); return
+      }
+      const sized = sizedImages.get(req.url)
+      if (sized) {
+        sized.bytes ??= buildPng(...sized.dimensions, [32, 160, 160, 255])
+        const bytes = sized.bytes
+        res.writeHead(200, { 'content-type': 'image/png', 'content-length': bytes.length }); res.end(bytes); return
       }
       if (req.url === '/fixture/poster.png') {
         res.writeHead(200, { 'content-type': 'image/png', 'content-length': media.poster.length }); res.end(media.poster); return
@@ -168,8 +195,9 @@ export async function startFakeApimartServer({ pendingPolls = 0, dropSubmits = 0
         const failed = failureMode !== null
         if (failsLeft > 0) failsLeft -= 1
         const layerSplit = create[1] === 'images' && parsedBody?.layer_decomposition === true
+        const imagePath = create[1] === 'images' && !layerSplit && !failed ? fixtureImagePath(parsedBody, sizedImages) : undefined
         const createdAtSec = Math.floor(Date.now() / 1000)
-        tasks.set(taskId, { kind: create[1] === 'videos' ? 'video' : 'image', remaining: pendingPolls, initialRemaining: pendingPolls, body, failed, failureMode, layerSplit, draft: parsedBody?.draft === true, createdAtSec })
+        tasks.set(taskId, { kind: create[1] === 'videos' ? 'video' : 'image', remaining: pendingPolls, initialRemaining: pendingPolls, body, failed, failureMode, layerSplit, imagePath, draft: parsedBody?.draft === true, createdAtSec })
         created.push({ taskId, url: req.url, body: parsedBody })
         json({ code: 200, data: [{ status: 'submitted', task_id: taskId }] }); return
       }
@@ -214,7 +242,7 @@ export async function startFakeApimartServer({ pendingPolls = 0, dropSubmits = 0
           ? { id: query[1], url: [`${origin}/fixture/video.mp4`], thumbnail_url: `${origin}/fixture/poster.png`, filename: 'fixture.mp4', expires_at: expiresAtSec }
           : task.layerSplit
             ? { id: query[1], url: LAYER_SPLIT_FIXTURE.map((_, index) => `${origin}/fixture/layer-${index}.png`), filename: 'layers.png', layers: LAYER_SPLIT_FIXTURE.map((item) => item.layer), expires_at: expiresAtSec }
-            : { id: query[1], url: [`${origin}/fixture/image.png`], filename: 'fixture.png', expires_at: expiresAtSec }
+            : { id: query[1], url: [`${origin}${task.imagePath}`], filename: 'fixture.png', expires_at: expiresAtSec }
         json({ code: 200, data: { id: query[1], status: 'completed', progress: 100, cost: 0.15, credits_cost: 1.5, created: task.createdAtSec, completed: Math.floor(Date.now() / 1000), actual_time: 12, result: task.kind === 'video' ? { videos: [entry] } : { images: [entry] } } }); return
       }
       json({ error: 'not found' }, 404)

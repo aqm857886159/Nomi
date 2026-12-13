@@ -32,6 +32,7 @@ type FrameContextMenuProps = {
   generateDisabledReason?: string
   /** 框里一段可进时间轴的画面都没有 → 同上。 */
   canSendToTimeline: boolean
+  timelineDisabledReason?: string
   onAction: (action: FrameContextMenuAction) => void
   onPointerDown?: (event: React.PointerEvent<HTMLDivElement>) => void
   onContextMenu?: (event: React.MouseEvent<HTMLDivElement>) => void
@@ -44,6 +45,7 @@ export default function FrameContextMenu({
   canGenerate,
   generateDisabledReason,
   canSendToTimeline,
+  timelineDisabledReason,
   onAction,
   onPointerDown,
   onContextMenu,
@@ -70,7 +72,7 @@ export default function FrameContextMenu({
       label: t('generationCommon.canvas.group.menuTimeline'),
       icon: IconTimeline,
       disabled: !canSendToTimeline,
-      disabledReason: t('generationCommon.canvas.group.timelineEmpty'),
+      disabledReason: timelineDisabledReason ?? t('generationCommon.canvas.group.timelineEmpty'),
     },
     { action: 'collapse', label: t('generationCommon.canvas.group.menuCollapse'), icon: IconLayersSubtract },
     {

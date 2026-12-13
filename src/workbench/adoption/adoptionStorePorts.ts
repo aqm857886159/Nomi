@@ -2,7 +2,7 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { normalizeTimeline } from '../timeline/timelineMath'
 import type { TimelineState } from '../timeline/timelineTypes'
 import type { AdoptionApplyPorts } from './adoptionTypes'
-import { matchFirstVisualAspect } from '../preview/previewAspectRatios'
+import { matchFirstVisualAspect, resolveStoryboardPreviewAspect } from '../preview/previewAspectRatios'
 
 export const readWorkbenchTimeline = () => useWorkbenchStore.getState().timeline
 
@@ -24,7 +24,7 @@ export function createWorkbenchAdoptionPorts(): AdoptionApplyPorts {
       const current = useWorkbenchStore.getState()
       if (current.timelineHistory !== history || current.timeline !== base) throw new Error('Timeline session changed')
       const timeline = normalizeTimeline(next)
-      const previewAspect = matchFirstVisualAspect(base, timeline, current.previewAspect)
+      const previewAspect = matchFirstVisualAspect(base, timeline, current.previewAspect, resolveStoryboardPreviewAspect(current))
       const rollback = history.checkpoint(base)
       history.record(base, timeline, { metadata, target: !metadata })
       const head = history.entries.pastStates.at(-1)

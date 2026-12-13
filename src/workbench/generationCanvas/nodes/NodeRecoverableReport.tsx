@@ -74,14 +74,15 @@ export function NodeRecoverableReport({
         </span>
       </div>
       <div className={cn(NODE_SCROLL_REGION_CLASS_NAME, 'min-h-0 flex-1 overflow-y-auto')}>
-      <p className="mt-2 select-text cursor-text text-caption leading-relaxed text-nomi-ink-60">
-        {t(copy.description)}
-      </p>
-
-
+        <p className="mt-2 select-text cursor-text text-caption leading-relaxed text-nomi-ink-60">
+          {t(copy.description)}
+        </p>
+        {report && showRaw ? (
+          <div className="mt-2">
+            <TechnicalDetailsBlock raw={report.raw} quote={report.providerMessage} />
+          </div>
+        ) : null}
       </div>
-
-      {report && showRaw ? <TechnicalDetailsBlock raw={report.raw} quote={report.providerMessage} /> : null}
 
       <div className="flex flex-wrap items-center gap-2">
         {onRecover ? (

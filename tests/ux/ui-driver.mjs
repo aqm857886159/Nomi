@@ -11,6 +11,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { verifyBuild } from '../../scripts/package-build-stamp.mjs'
+import { clickTarget, loadingHit } from './uiDriverLocators.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { UI_DIR } from './uiDir.mjs'
 import { UI_IPC_VERSION, reclaimUiIpcFiles, writeUiIpcFile } from './uiIpcFile.mjs'
@@ -155,13 +156,7 @@ const PROBE_SRC = `(() => {
   const toRGBA = (s) => { _ctx.clearRect(0,0,1,1); _ctx.fillStyle = '#000000'; _ctx.fillStyle = String(s||''); _ctx.fillRect(0,0,1,1); const d = _ctx.getImageData(0,0,1,1).data; return [d[0], d[1], d[2], d[3]]; };
   const overWhite = (c) => { const a = c[3]/255; return [Math.round(c[0]*a + 255*(1-a)), Math.round(c[1]*a + 255*(1-a)), Math.round(c[2]*a + 255*(1-a))]; };
   const relLum = (c) => { const [r,g,b] = c.map((v) => { v/=255; return v<=0.03928 ? v/12.92 : Math.pow((v+0.055)/1.055, 2.4); }); return 0.2126*r + 0.7152*g + 0.0722*b; };
-  const loadingHit = (n, rec) => {
-    if (!(n instanceof Element)) return;
-    const raw = n.className; const cls = String(raw && raw.baseVal !== undefined ? raw.baseVal : (raw || ''));
-    if (/skeleton|shimmer|animate-pulse/i.test(cls)) rec.sawSkeleton = true;
-    if (/spinner|loading|loader|animate-spin/i.test(cls)) rec.sawSpinner = true;
-    if ((n.getAttribute && n.getAttribute('role') === 'progressbar') || /progress/i.test(cls)) rec.sawProgress = true;
-  };
+  const loadingHit = ${loadingHit.toString()};
   window.__nomiProbe = {
     startLatency() {
       const rec = { t0: performance.now(), first: null, last: performance.now(), mutations: 0, sawSkeleton: false, sawSpinner: false, sawProgress: false };
@@ -169,7 +164,7 @@ const PROBE_SRC = `(() => {
         const now = performance.now();
         if (rec.first === null) rec.first = now;
         rec.last = now; rec.mutations += muts.length;
-        for (const m of muts) { loadingHit(m.target, rec); m.addedNodes && m.addedNodes.forEach((x) => loadingHit(x, rec)); }
+        for (const m of muts) { loadingHit(m.target, rec); m.addedNodes && m.addedNodes.forEach((x) => loadingHit(x, rec, true)); }
       });
       mo.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
       rec.mo = mo; this._lat = rec; return 'started';
@@ -263,7 +258,9 @@ async function click(spec) {
     await w.mouse.click(x, y)
     return 'clicked xy ' + x + ',' + y
   }
-  await locate(w, spec).first().click({ timeout: stationTimeout() })
+  const timeout = stationTimeout()
+  const locator = await clickTarget(w, spec, locate(w, spec).first(), timeout)
+  await locator.click({ timeout })
   return 'clicked: ' + spec
 }
 function locate(w, spec) {

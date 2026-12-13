@@ -1,0 +1,626 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-13-w1-creator-friction-e-a-d-wincopy",
+  "problem_type": "Creator decisions lost between planning, placement and feedback in W1 (#1920).",
+  "symptom": "Square media changed a landscape film, expanded reports displaced actions, group placement was disabled without a reason and storage errors named a Mac service on Windows. The walk clicked a hint and missed waiting surfaces.",
+  "direct_cause": "First insertion lacked authored intent. Details were a sibling of the scrolling body. Menu and toolbar read a boolean that discarded skip reasons. Storage copy assumed a platform. The driver used first text and shallow class checks while the fixture always returned square images.",
+  "class_root": "At projection time the owner’s facts were discarded. Consumers inferred decisions from incidental source dimensions, layout siblings, a boolean, platform names or DOM order.",
+  "affected_population": [
+    "Creators placing storyboard and standalone media, recovering generation failures or configuring credentials in Chinese and English",
+    "Windows walkthroughs with compact cards and asynchronous generation"
+  ],
+  "scope_paths": [
+    "src/workbench/preview/previewAspectRatios.ts",
+    "src/workbench/workbenchStore.ts",
+    "src/workbench/adoption/adoptionStorePorts.ts",
+    "src/workbench/creation/storyboard/StoryboardFilmAspect.tsx",
+    "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+    "src/workbench/generationCanvas/nodes/NodeRecoverableReport.tsx",
+    "src/workbench/generationCanvas/model/frameTimelinePlan.ts",
+    "src/workbench/generationCanvas/agent/sendFrameToTimeline.ts",
+    "src/workbench/generationCanvas/components/useCanvasGroupToolbar.ts",
+    "src/workbench/generationCanvas/components/CanvasGroupToolbar.tsx",
+    "src/workbench/generationCanvas/components/FrameContextMenu.tsx",
+    "src/workbench/generationCanvas/components/useCanvasFrameActions.ts",
+    "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowOverlays.tsx",
+    "src/i18n/locales/timelineEditor.ts",
+    "src/i18n/locales/settings.ts",
+    "src/i18n/locales/apimartVerification.ts",
+    "electron/catalog/secrets.ts",
+    "tests/ux/_mcpL2Fixture.mjs",
+    "tests/ux/ui-driver.mjs",
+    "tests/ux/uiDriverLocators.mjs"
+  ],
+  "entry_points": [
+    "Film selector, inspector, direct and adopted inserts, undo and redo, session restore, preview and export readers",
+    "Failure and recovery cards, group toolbar and frame context menu, onboarding, settings and credential writers",
+    "Image generation fixture and driver click and latency probes"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Nomi defines film priority, frame eligibility, localized copy, disclosure hosts and fixture markers. No third-party API or encryption behavior changes.",
+  "invariants": [
+    "An accepted first visual uses the authored film ratio unless manually locked. Blank and model-default plans still match media. Reopen retains a manual choice.",
+    "At 240×180, both disclosures open and close inside the scroll body while actions stay outside. Clicking the control must win over matching prose. Detect waiting surfaces in newly added subtrees.",
+    "Both group entries allow a ready video even with skipped members. When none qualify they explain the planner’s reason in both locales.",
+    "Unavailable storage rejects writes without exposing credentials and remains recognizable to onboarding. No platform-specific keychain terms appear in displayed copy."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/preview/previewAspectRatios.ts",
+    "tests": [
+      "src/workbench/preview/previewAspectStoryboardAuthority.test.ts"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2026-12-28",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/catalog/customConfigStore.ts",
+      "symbol": "isSafeStorageAvailable"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/secrets.ts",
+      "symbol": "isSafeStorageAvailable"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/storyboard/storyboardShotScope.ts",
+      "symbol": "planDefaultAspect"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/canvasFrame/states/01-frame.tsx",
+      "symbol": "FrameContextMenu"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/canvasFrame/states/01-frame.tsx",
+      "symbol": "canSendToTimeline"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/canvasGroupHeader/canvasGroupHeaderLabKit.tsx",
+      "symbol": "CanvasGroupToolbar"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/canvasGroupHeader/canvasGroupHeaderLabKit.tsx",
+      "symbol": "canSendToTimeline"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/canvasGrouping/canvasGroupingLabKit.tsx",
+      "symbol": "CanvasGroupToolbar"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/canvasGrouping/canvasGroupingLabKit.tsx",
+      "symbol": "canSendToTimeline"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/storyboard/states/03-zone.tsx",
+      "symbol": "StoryboardFilmAspect"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/storyboardBatch/storyboardBatchLabKit.tsx",
+      "symbol": "StoryboardFilmAspect"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/storyboardReuse/storyboardLayoutLabKit.tsx",
+      "symbol": "planDefaultAspect"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/storyboardReuse/storyboardReuseLabKit.tsx",
+      "symbol": "planDefaultAspect"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/locales/apimartVerification.ts",
+      "symbol": "zhApimartVerification"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/locales/modelSetup.ts",
+      "symbol": "zhApimartVerification"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/locales/modelSetup.ts",
+      "symbol": "enApimartVerification"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/locales/timelineEditor.ts",
+      "symbol": "zhTimelineEditor"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhSettings"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhTimelineEditor"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "enSettings"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "enTimelineEditor"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/app-shell/shell/ShellTopBar.tsx",
+      "symbol": "selectPreviewAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/adoption/adoptionStorePorts.ts",
+      "symbol": "resolveStoryboardPreviewAspect"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "symbol": "selectPreviewAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/agentStoryboardDesign.ts",
+      "symbol": "selectPreviewAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/StoryboardFilmAspect.tsx",
+      "symbol": "planDefaultAspect"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/StoryboardFilmAspect.tsx",
+      "symbol": "parsePreviewAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx",
+      "symbol": "planDefaultAspect"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx",
+      "symbol": "StoryboardFilmAspect"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/StoryboardShotTable.tsx",
+      "symbol": "planDefaultAspect"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generation/list/GenerationListView.tsx",
+      "symbol": "planDefaultAspect"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+      "symbol": "selectPreviewAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/sendFrameToTimeline.ts",
+      "symbol": "planFrameTimelineUnits"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/sendFrameToTimeline.ts",
+      "symbol": "frameTimelineDisabledKind"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/storyboardPlan.ts",
+      "symbol": "planDefaultAspect"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/CanvasGroupProjectionLayer.tsx",
+      "symbol": "CanvasGroupToolbar"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/CanvasGroupToolbar.tsx",
+      "symbol": "canSendToTimeline"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/CanvasGroupToolbar.tsx",
+      "symbol": "timelineDisabledReason"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/FrameContextMenu.tsx",
+      "symbol": "canSendToTimeline"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/FrameContextMenu.tsx",
+      "symbol": "timelineDisabledReason"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/useCanvasFrameActions.ts",
+      "symbol": "frameTimelineDisabledReason"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/useCanvasFrameActions.ts",
+      "symbol": "timelineDisabledReason"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/useCanvasGroupToolbar.ts",
+      "symbol": "frameTimelineDisabledReason"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/useCanvasGroupToolbar.ts",
+      "symbol": "timelineDisabledReason"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/model/frameTimelinePlan.ts",
+      "symbol": "FrameTimelinePlan"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "symbol": "TechnicalDetailsToggle"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "symbol": "TechnicalDetailsBlock"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeRecoverableReport.tsx",
+      "symbol": "TechnicalDetailsBlock"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeRecoverableReport.tsx",
+      "symbol": "TechnicalDetailsToggle"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowOverlays.tsx",
+      "symbol": "FrameContextMenu"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowOverlays.tsx",
+      "symbol": "canSendToTimeline"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowOverlays.tsx",
+      "symbol": "timelineDisabledReason"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/observability/ErrorDetailsDisclosure.tsx",
+      "symbol": "TechnicalDetailsToggle"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/observability/ErrorDetailsDisclosure.tsx",
+      "symbol": "TechnicalDetailsBlock"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/inspector/PreviewInspector.tsx",
+      "symbol": "selectPreviewAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/previewAspectRatios.ts",
+      "symbol": "parsePreviewAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/previewAspectRatios.ts",
+      "symbol": "planDefaultAspect"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/previewAspectRatios.ts",
+      "symbol": "resolveStoryboardPreviewAspect"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/PreviewWorkspace.tsx",
+      "symbol": "selectPreviewAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/project/projectRepository.ts",
+      "symbol": "selectPreviewAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/agent/exportToolCall.ts",
+      "symbol": "selectPreviewAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/agent/timelineFrameRead.ts",
+      "symbol": "selectPreviewAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/workbenchDocumentSlice.ts",
+      "symbol": "selectPreviewAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/workbenchStore.ts",
+      "symbol": "resolveStoryboardPreviewAspect"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/catalogStore.ts",
+      "symbol": "makeApiKeyRecordFromPlain"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/customConfigStore.ts",
+      "symbol": "encryptCustomSecretValue"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/networkConfigStore.ts",
+      "symbol": "encryptCustomSecretValue"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/adoption/adoptionStorePorts.ts",
+      "symbol": "matchFirstVisualAspect"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/StoryboardFilmAspect.tsx",
+      "symbol": "setPreviewAspectRatio"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/useCanvasFrameActions.ts",
+      "symbol": "sendFrameToTimeline"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/inspector/PreviewInspector.tsx",
+      "symbol": "setPreviewAspectRatio"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/previewAspectRatios.ts",
+      "symbol": "matchFirstVisualAspect"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/workbenchStore.ts",
+      "symbol": "reconcileAutoPreviewAspectOnTravel"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/workbenchStore.ts",
+      "symbol": "matchFirstVisualAspect"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/settings.ts",
+      "symbol": "enSettings"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/settings.ts",
+      "symbol": "zhSettings"
+    },
+    {
+      "kind": "read",
+      "path": "tests/ux/ui-driver.mjs",
+      "symbol": "loadingHit"
+    },
+    {
+      "kind": "read",
+      "path": "tests/ux/ui-driver.mjs",
+      "symbol": "PROBE_SRC"
+    },
+    {
+      "kind": "read",
+      "path": "tests/ux/uiDriverLocators.mjs",
+      "symbol": "controls"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/_mcpL2Fixture.mjs",
+      "symbol": "buildPng"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/_mcpL2Fixture.mjs",
+      "symbol": "fixtureImagePath"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/ui-driver.mjs",
+      "symbol": "clickTarget"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/ui-driver.mjs",
+      "symbol": "locate"
+    }
+  ],
+  "door_reduction": {
+    "before": 66,
+    "after": 83,
+    "why_not": "Direct placement and adoption have different transactions. Preview, export and agents each read the project. Separate card actions, menu and toolbar gestures, locale exports and credential writers require distinct hosts with shared decisions."
+  },
+  "generality_proof": "Plan defaults and starter detection already own shot inheritance. Reuse them at selection and commit, keep the existing manual persistence path and retain automatic matching for unplanned footage. Both report types keep their existing scroll and overflow hosts. Both group surfaces derive availability from actual placement units. Localized storage errors preserve the original recovery stage.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/preview/previewAspectRatios.ts",
+      "symbol": "matchFirstVisualAspect",
+      "responsibility": "Apply film priority only on the first visual transition."
+    },
+    {
+      "path": "src/workbench/preview/previewAspectRatios.ts",
+      "symbol": "resolveStoryboardPreviewAspect",
+      "responsibility": "Resolve authored design identity before reading its film default."
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "symbol": "NodeErrorReport",
+      "responsibility": "Keep the full payload in the existing scroll body."
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeRecoverableReport.tsx",
+      "symbol": "NodeRecoverableReport",
+      "responsibility": "Use the same body and action separation for retrieval failures."
+    },
+    {
+      "path": "src/workbench/generationCanvas/model/frameTimelinePlan.ts",
+      "symbol": "frameTimelineDisabledKind",
+      "responsibility": "Classify units and skips together."
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/sendFrameToTimeline.ts",
+      "symbol": "frameTimelineDisabledReason",
+      "responsibility": "Translate one placement plan for toolbar, menu and action feedback."
+    },
+    {
+      "path": "electron/catalog/secrets.ts",
+      "symbol": "makeApiKeyRecordFromPlain",
+      "responsibility": "Report secure storage failure without OS assumptions or plaintext."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/workbenchStore.ts",
+      "entry_point": "addTimelineClipAtFrame",
+      "disposition": "enforced",
+      "evidence": "Insert and travel pass the storyboard decision to the preview owner."
+    },
+    {
+      "path": "src/workbench/adoption/adoptionStorePorts.ts",
+      "entry_point": "commitTimeline",
+      "disposition": "enforced",
+      "evidence": "Adoption uses the current project after its binding check."
+    },
+    {
+      "path": "src/workbench/creation/storyboard/StoryboardFilmAspect.tsx",
+      "entry_point": "StoryboardFilmAspect",
+      "disposition": "enforced",
+      "evidence": "An explicit supported ratio calls the existing persisted inspector action."
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/useCanvasGroupToolbar.ts",
+      "entry_point": "useCanvasGroupToolbar",
+      "disposition": "enforced",
+      "evidence": "Derive the reason from reactive membership and node results."
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/useCanvasFrameActions.ts",
+      "entry_point": "openFrameMenu",
+      "disposition": "enforced",
+      "evidence": "Carry the same reason through the canvas overlay."
+    },
+    {
+      "path": "electron/catalog/secrets.ts",
+      "entry_point": "encryptCustomSecretValue",
+      "disposition": "enforced",
+      "evidence": "Custom config reports the same storage boundary without a platform name."
+    }
+  ],
+  "recurrence_of": "2026-11-24-preview-ux3",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every new project, narrow card, ineligible group and Windows credential failure can repeat this. Existing insert tests covered raw media and explicit inspector choices, while generation parity tests did not exercise timeline placement.",
+    "same_class_scan": [
+      "door-map on matchFirstVisualAspect, selectPreviewAspectRatio and setPreviewAspectRatio traced adoption, direct insertion, timeline travel, project creation, inspector, agent and export paths.",
+      "Searched TechnicalDetailsBlock, frameHasTimelineUnits and canSendToTimeline through both report hosts, toolbar projection and the explicit React Flow menu prop list.",
+      "Searched keychain and 钥匙串 in settings, verification and credential failures. Checked useApimartVerification retry detection and locale registration.",
+      "Compared preview.aspect-choice, 2026-11-24-preview-ux3, the retired footer board and groupGenerateDoors.parity. Removing automatic matching or disabling all groups would break standalone media and completed-video workflows.",
+      "Door generation: node scripts/door-map.mjs over src and electron. For the UX harness, use its mapDoors API with explicit files. For literal-only settings.ts, mapDoors on TypeScript’s in-memory CommonJS output counts the zhSettings/enSettings export writes that the source scan omits as declarations. Readers are in resources.ts."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/preview/previewAspectRatios.ts",
+    "invariant": "Both insertion paths, history and preview read the same authored priority. Group availability and explanation use the placement plan. Disclosures stay in the scroll body and storage errors retain the shared retry signal.",
+    "failure_mode": "An unsupported or unselected aspect cannot become a manual ratio. An eligible unit cannot yield a disabled reason. An unavailable credential backend still fails closed.",
+    "exception_policy": "none",
+    "strategy": "Use existing domain owners at commit and render. Remove the standalone boolean eligibility route and out-of-body disclosures. Regression suites require actual insertion, opening, enabled placement and successful marker detection. Reopen if any of these or the Windows walk fails on review.",
+    "artifacts": [
+      "src/workbench/preview/previewAspectRatios.ts",
+      "src/workbench/workbenchStore.ts",
+      "src/workbench/adoption/adoptionStorePorts.ts",
+      "src/workbench/creation/storyboard/StoryboardFilmAspect.tsx",
+      "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "src/workbench/generationCanvas/nodes/NodeRecoverableReport.tsx",
+      "src/workbench/generationCanvas/model/frameTimelinePlan.ts",
+      "src/workbench/generationCanvas/agent/sendFrameToTimeline.ts",
+      "src/workbench/generationCanvas/components/useCanvasGroupToolbar.ts",
+      "src/workbench/generationCanvas/components/useCanvasFrameActions.ts",
+      "electron/catalog/secrets.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/preview/previewAspectStoryboardAuthority.test.ts",
+    "src/workbench/generationCanvas/nodes/NodeErrorReport.technicalDetails.test.tsx",
+    "src/workbench/generationCanvas/components/groupTimelineDisabledReason.test.tsx",
+    "src/i18n/locales/secureStorageCopy.test.ts",
+    "electron/catalog/secretsFailClosed.test.ts",
+    "tests/ux/_mcpL2Fixture.test.mjs",
+    "tests/ux/uiDriverLocators.test.mjs"
+  ],
+  "class_regression_tests": [
+    "src/workbench/preview/previewAspectStoryboardAuthority.test.ts",
+    "src/workbench/generationCanvas/nodes/NodeErrorReport.technicalDetails.test.tsx",
+    "src/workbench/generationCanvas/components/groupTimelineDisabledReason.test.tsx",
+    "src/i18n/locales/secureStorageCopy.test.ts",
+    "electron/catalog/secretsFailClosed.test.ts",
+    "tests/ux/_mcpL2Fixture.test.mjs",
+    "tests/ux/uiDriverLocators.test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "src/workbench/generationCanvas/nodes/NodeRecoverableReport.tsx",
+      "src/workbench/generationCanvas/agent/sendFrameToTimeline.ts",
+      "src/workbench/generationCanvas/components/useCanvasGroupToolbar.ts",
+      "src/workbench/generationCanvas/components/useCanvasFrameActions.ts"
+    ],
+    "rationale": "Remove standalone details siblings and boolean-only group eligibility. Existing compact actions and placement behavior remain available."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "These decisions belong to Nomi. The installed UI, encryption, test and timeline libraries retain their existing contracts.",
+    "exit_criteria": []
+  },
+  "migration": "No schema change. Read existing designs and persisted previewAspect, including manual settings. Do not recompute legacy timeline proportions on project hydration. Keep translation identifiers and the onboarding error matcher.",
+  "residual_risks": [
+    "Windows Electron geometry, hover behavior, real OS credential storage and actual export remain for the heavy verification slot. DOM and fake-provider tests do not establish them."
+  ]
+}
