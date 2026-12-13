@@ -24,7 +24,8 @@
       "ai",
       "@mantine/core",
       "@anthropic-ai/sandbox-runtime",
-      "use-stick-to-bottom"
+      "use-stick-to-bottom",
+      "@modelcontextprotocol/server"
     ]
   },
   "advisory": {
@@ -87,6 +88,13 @@
       "due": "2026-12-31",
       "plan": "docs/plan/2026-10-01-tech-stack-line-0.24.md",
       "why": "组件层。排在最后是因为它离「重造框架能力」最远（我们的设计系统是 token-only 自持的，D2 意义上的护城河在别处），但扩展 API 与安全两层仍值得并排看一次，尤其是 Mantine 官方 demo 怎么处理受控/非受控与可访问性。 2026-10-01 顺延：技术栈线推到 0.24，本笔跟 S6（Tailwind 4 与 AI Elements 评估），新到期日 2026-12-31，见 plan 字段。"
+    },
+    {
+      "id": "mcp-server",
+      "doc": "docs/research/2026-12-12-mcp-server-reference-conformance.md",
+      "due": "2026-12-31",
+      "plan": "docs/plan/2026-10-05-mcp-official-sdk.md",
+      "why": "2026-10-05 已按 docs/plan/2026-10-05-mcp-official-sdk.md 接入 @modelcontextprotocol/server@2.3.0（Server / StdioServerTransport / NodeStreamableHTTPServerTransport / Elicitation / Server Instructions），但尚未把 9 层逐层对照表与 2.5.0 新能力（无状态 Streamable HTTP、SEP-2640 Skills）独立落盘对照，记账并在到期前收口。"
     }
   ],
   "frameworks": [
@@ -1564,6 +1572,72 @@
           }
         ]
       }
+    },
+    {
+      "id": "mcp-server",
+      "packages": [
+        "@modelcontextprotocol/server"
+      ],
+      "version": "2.3.0",
+      "fourColumnTable": "docs/plan/2026-10-05-mcp-official-sdk.md",
+      "why": "2026-10-05 MCP 协议重做（docs/plan/2026-10-05-mcp-official-sdk.md）：协议握手、版本协商、JSON-RPC 路由/分帧、StdioServerTransport / StreamableHTTPServerTransport、Server Instructions 与 Elicitation 均归官方 TypeScript SDK（@modelcontextprotocol/server@2.3.0）；Skills (SEP-2640) 等 2.5.0+ 新能力记入升级债与 prior-art-candidates.json。Nomi 只写工具目录投影、审批闸与领域投影，禁止在 mcpProtocol.ts / mcpHttpServer.ts 之外手写原始 JSON-RPC 分帧；除边界正则外，跨文件底层协议导出限制以 TS 边界与 mcpProtocol.ts 唯一宿主为准。",
+      "capabilities": [
+        {
+          "id": "protocol-and-jsonrpc-framing",
+          "provides": "Server / McpServer (@modelcontextprotocol/server) owns JSON-RPC 2.0 handshake, capability/version negotiation, request routing, id correlation, cancellation, and ServerOptions.instructions; raw custom JSON-RPC framing is forbidden outside mcpProtocol.ts / mcpHttpServer.ts.",
+          "evidence": "https://modelcontextprotocol.io/specification; @modelcontextprotocol/server@2.3.0 dist/index.d.cts (Server, McpServer, ServerOptions.instructions); electron/capabilityCore/mcpProtocol.ts#createNomiMcpServer; electron/capabilityCore/mcpHttpServer.ts#startMcpHttpServer",
+          "scope": [
+            "electron/capabilityCore/"
+          ],
+          "forbidden": [
+            {
+              "id": "raw-custom-jsonrpc-framing",
+              "pattern": "(?:Content-Length:|createInterface\\([^)]*stdin|mcpStdioLine|mcpArgValidation|mcpRequestRegistry|JSON\\.stringify\\(\\{\\s*jsonrpc)",
+              "why": "在 mcpProtocol.ts / mcpHttpServer.ts 之外手写原始 JSON-RPC 分帧、Content-Length 解析或自研请求账本，会绕过 SDK Server / Transport 的版本协商、取消传播与读缓冲上限。"
+            },
+            {
+              "id": "hand-rolled-jsonrpc-method-dispatch",
+              "pattern": "case\\s+['\"](?:initialize|tools/list|tools/call|resources/list|resources/read|prompts/list|prompts/get)['\"]\\s*:",
+              "why": "手写 JSON-RPC 方法 switch 路由是在重写 SDK Server.setRequestHandler / McpServer；会丢失规范参数校验、capabilities 协商与请求上下文关联。"
+            }
+          ]
+        },
+        {
+          "id": "stdio-and-streamable-http-transports",
+          "provides": "StdioServerTransport (@modelcontextprotocol/server/stdio), StreamableHTTPServerTransport / NodeStreamableHTTPServerTransport (@modelcontextprotocol/node), and createMcpHandler own transport framing and localhost Host/Origin validation.",
+          "evidence": "https://modelcontextprotocol.io/specification/2025-11-25/basic/transports; @modelcontextprotocol/server@2.3.0 dist/stdio.d.cts (StdioServerTransport); @modelcontextprotocol/server@2.3.0 dist/index.d.cts (ServerOptions, createMcpHandler, validateHostHeader, validateOriginHeader)",
+          "scope": [
+            "electron/capabilityCore/"
+          ],
+          "forbidden": [
+            {
+              "id": "raw-stdio-line-reader",
+              "pattern": "process\\.stdin\\.on\\(\\s*['\"]data['\"]",
+              "why": "直接监听 process.stdin data 事件手拼行缓冲是在重写 StdioServerTransport；会失去 10 MiB 读缓冲保护、非 JSON 行容忍与断连中止。"
+            },
+            {
+              "id": "raw-http-sse-mcp-transport",
+              "pattern": "text/event-stream[\\s\\S]{0,120}?jsonrpc",
+              "why": "手写 HTTP SSE MCP 传输是在重写 StreamableHTTPServerTransport / NodeStreamableHTTPServerTransport；会漏掉 sessionId、协议版本头与 Host/Origin DNS 重绑定校验。"
+            }
+          ]
+        },
+        {
+          "id": "elicitation-and-server-instructions",
+          "provides": "Official MCP Elicitation (elicitation/create form & URL modes) and ServerOptions.instructions standardize HITL prompts and server guidance across clients.",
+          "evidence": "https://modelcontextprotocol.io/specification; @modelcontextprotocol/server@2.3.0 dist/index.d.cts (ElicitRequestParams, ServerOptions.instructions); electron/capabilityCore/mcpElicitation.ts#createElicitationClient",
+          "scope": [
+            "electron/capabilityCore/"
+          ],
+          "forbidden": [
+            {
+              "id": "custom-mcp-elicitation-method",
+              "pattern": "sendServerRequest\\(\\s*['\"](?!elicitation/create)[^'\"]+['\"]",
+              "why": "服务端向客户端发起确认或表单交互必须走官方 elicitation/create（form / url 模式），自造私有服务端请求会导致标准 MCP 客户端静默拒收。"
+            }
+          ]
+        }
+      ]
     }
   ]
 }
