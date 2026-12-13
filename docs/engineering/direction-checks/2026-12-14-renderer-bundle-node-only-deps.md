@@ -59,6 +59,8 @@
 归谁：Vite 7.3.5 的 vite:resolve（`resolve.mainFields` 默认 `['browser', 'module', 'jsnext:main', 'jsnext']`，https://v7.vite.dev/config/shared-options#resolve-mainfields；包内相对导入的映射在 `node_modules/vite/dist/node/chunks/config.js:32944`），加上包自己声明的映射（budoux 0.10.5 的 `node_modules/budoux/package.json` 的 `browser`）
 我们哪里绕开了它：配置上没绕开（`vite.config.ts` 没改 `resolve.mainFields` / `resolve.conditions`，默认就含 browser）。它还是修不好，是因为 Vite 按最近的 package.json 认映射（`config.js:32946` `findNearestPackageData`），而 `node_modules/budoux/module/package.json` 只写了 type，挡在包根前面；Vite 8.4.2 实测相同。我们自己的漏洞在 `vite.config.ts:260`（修前行号；修后是 `vite.config.ts:310`）：只给开发服务器的预打包补了 budoux（esbuild 认法不同，所以开发是对的），生产构建既没核对，也没人量
 
+出处怎么核的：本会话 Context7 没有加载出来，改用网页读了 Vite 7 文档（v7.vite.dev，页面标注 v7.3.8）和 vite 仓库 v7.3.8 与 main 分支的 `packages/vite/src/node/plugins/resolve.ts`（认法相同）；上面的行号取自本机安装的 7.3.5 产物。
+
 ## 6. 三条路对比表 + 推荐
 
 | 选项 | 做什么 | 代价 | 选了以后同一类还会不会出现、从哪出现 | 风险 | 推荐 |
