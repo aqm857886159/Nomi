@@ -499,7 +499,7 @@ export function writeVerbs(): VerbDeclaration[] {
     describe: {
       does: "Save a validated skill package to the user's library.",
       useWhen: "The user asks to save this way of working as a skill.",
-      notWhen: "Not for one-off instructions; to follow an existing skill use read_skill.",
+      notWhen: "Not for one-off instructions; to find existing skills or prompt recipes use search_library, and read an installed skill file with the read tool.",
       params: "dirName is an ASCII slug; skillMarkdown is the whole SKILL.md (frontmatter plus body).",
     },
     // 模型面 = `skill.write` 宿主面减掉 `operation`，只覆写描述（`verbProjections.ts`）。

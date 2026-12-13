@@ -277,12 +277,13 @@ async function measureLighthouse(urls, runner) {
   return { status, measured: ok.length, pages, averageScores }
 }
 
+// 缺省状态码按 Cloudflare Pages _redirects 官方语义是 302（不是 301），所以漏写状态码的下线规则会被 301 校验拦下。
 export function parseRedirects(text) {
   return String(text ?? '')
     .split(/\r?\n/)
     .map((line) => line.replace(/#.*$/, '').trim().split(/\s+/))
     .filter(([from, to]) => Boolean(from && to))
-    .map(([from, to, status]) => ({ from, to, status: Number(status) || 301 }))
+    .map(([from, to, status]) => ({ from, to, status: Number(status) || 302 }))
 }
 
 function resolveStaticFile(dirPath, pathname) {

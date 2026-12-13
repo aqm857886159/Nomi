@@ -26,7 +26,7 @@ import {
   PRODUCTION_RUN_WRITE_CAPABILITY,
 } from "./productionRun";
 import { SKILL_WRITE_CAPABILITY } from "./skillWrite";
-import { SKILL_READ_CAPABILITY } from "./skillRead";
+import { LIBRARY_SEARCH_CAPABILITY } from "./librarySearch";
 import { MCP_READ_TOOL_NAME } from "./mcpTransportNames";
 import type { CapabilityContract, CapabilityEffectClass, CapabilityProjectionSurface } from "./capabilityContract";
 
@@ -56,7 +56,7 @@ const REGISTERED_CONTRACTS = [
   PRODUCTION_RUN_READ_CAPABILITY,
   PRODUCTION_RUN_WRITE_CAPABILITY,
   PRODUCTION_ARTIFACT_WRITE_CAPABILITY,
-  SKILL_READ_CAPABILITY,
+  LIBRARY_SEARCH_CAPABILITY,
   SKILL_WRITE_CAPABILITY,
   GENERATION_CONTEXT_READ_CAPABILITY,
   GENERATION_PLAN_CAPABILITY,
