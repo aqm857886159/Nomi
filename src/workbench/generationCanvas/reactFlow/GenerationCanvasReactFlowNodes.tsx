@@ -262,15 +262,24 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
   React.useEffect(() => () => resizeLease.current?.cancel(), [node.id, data.readOnly])
   const resizeOrigin = React.useRef<{ x: number; y: number; width: number; height: number } | null>(null)
   const pendingConnectionSourceId = useGenerationCanvasStore((state) => state.pendingConnectionSourceId)
-  const multiSelectionActive = useOptionsStore((state) => state.multiSelectionActive && data.primarySelection)
+  // 选中态刚切到另一张未选中卡并直接拖动时，React Flow 的 `selected` 先变真、投影的 `data.primarySelection`
+  // 晚一帧通过 useEffect 回填；用 store 的 selectedNodeIds.length > 1 同步判定多选，避免拖卡首帧误判多选
+  // 而把 composer 延后挂载（Canvas Acceptance / Core Flow Smoke crossDrag）。未选中卡短路返回 false。
+  const storeMultiSelectActive = useGenerationCanvasStore((state) => selected && state.selectedNodeIds.length > 1)
+  const multiSelectionActive = useOptionsStore((state) => state.multiSelectionActive && selected)
+  // BaseGenerationNode 的 isMultiSelectActive 只认「真选中了多张卡」（storeMultiSelectActive），
+  // 绝不能混入 multiSelectionActive（React Flow 13 的 useKeyPress 默认 actInsideInputWithModifier=true，
+  // 在提示词框里按 Shift+方向键或 Shift 打大写也会置真——若当成多选会把 composer 卸掉并把焦点踢回 body）。
+  const isMultiSelectActive = storeMultiSelectActive
   // 细节准入（components/canvasNodeLevelOfDetail.ts）：由外层 NodeOutsideRowsViewport 统一订阅缩放阈值，
   // 画布上一共几个节点不是输入——缩远了 60 张图和 600 张图一样都只画轻量卡。
   const zoomedOut = useNodeOutsideRowsHidden()
-  const primarySelection = data.primarySelection && !multiSelectionActive
+  const singleSelected = selected ? !storeMultiSelectActive : data.primarySelection
+  const primarySelection = singleSelected && !multiSelectionActive
   const fullContent = shouldRenderFullNodeContent({
     zoomedOut,
     ownsZoomTiers: generationNodeKindOwnsZoomTiers(node.kind),
-    primarySelection,
+    primarySelection: singleSelected,
     focusFlash: data.externalHighlight === 'flash',
   })
   const leftAffordance = resolveGenerationFlowConnectionAffordance(node, 'left', primarySelection, pendingConnectionSourceId)
@@ -390,7 +399,7 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
               <NodeComponent
                 node={node}
                 selected={selected}
-                isMultiSelectActive={selected && !primarySelection}
+                isMultiSelectActive={isMultiSelectActive}
                 readOnly={data.readOnly}
                 // 节点只需要知道「定位后在闪」（定预览优先级）；悬停样子画在外壳上，不进卡面。
                 focusFlash={data.externalHighlight === 'flash'}
