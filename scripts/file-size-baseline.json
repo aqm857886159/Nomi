@@ -95,7 +95,7 @@
     },
     "src/workbench/timeline/kernel/timelineKernel.ts": {
       "kind": "frozen",
-      "max": 1046,
+      "max": 1042,
       "reason": "新口径落地时已超线，冻结，按职责逐步拆",
       "topDeclarations": [
         {

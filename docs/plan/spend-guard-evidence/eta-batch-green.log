@@ -1,9 +1,0 @@
-
- RUN  v4.1.8 /Users/aoqimin/Desktop/Nomi-money-guard
-
-
- Test Files  2 passed (2)
-      Tests  10 passed (10)
-   Start at  16:34:31
-   Duration  1.09s (transform 803ms, setup 65ms, import 1.80s, tests 78ms, environment 0ms)
-

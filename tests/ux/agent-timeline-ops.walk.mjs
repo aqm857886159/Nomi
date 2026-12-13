@@ -21,7 +21,13 @@ import {
   COMPOSER_SEND, INTERVENTION_CONFIRM, INTERVENTION_ESCALATE, PREVIEW_PANEL,
   chooseAssistantModel, hasToolResult, recorded,
 } from './agent-runtime-walk-support.mjs'
-const shotsDir = makeTempDir('nomi-agent-timeline-ops-shots-')
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
+
+const locale = process.env.WALK_LOCALE === 'en' ? 'en' : 'zh-CN'
+const copy = key => uiText(locale, key)
+const planLine = (key, values) => uiTextWith(locale, 'timelineEditor.agentPlan.' + key, values)
+const shotsDir = process.env.EVIDENCE_DIR || makeTempDir('nomi-agent-timeline-ops-shots-')
+fs.mkdirSync(shotsDir, { recursive: true })
 process.env.EVIDENCE_DIR ||= shotsDir
 
 const root = makeTempDir('nomi-agent-timeline-ops-')
@@ -113,7 +119,7 @@ async function resize(width, height) {
 }
 
 /** One Agent round: prompt → read_timeline → plan → approval card → applied. */
-async function proposePlan({ prompt, readToolId, planToolId, plan, doneText }) {
+async function proposePlan({ prompt, readToolId, planToolId, plan, doneText, readbackId }) {
   const readCall = fixture.expectText({
     label: `${planToolId}: the Agent reads the live timeline first`,
     match: (body) => flattenRequestText(body).includes(prompt) && !hasToolResult(body, readToolId),
@@ -124,9 +130,14 @@ async function proposePlan({ prompt, readToolId, planToolId, plan, doneText }) {
     match: (body) => hasToolResult(body, readToolId) && !hasToolResult(body, planToolId),
     reply: { type: 'hold' },
   })
+  if (readbackId) fixture.expectText({
+    label: 'Read the approved edit through the model tool',
+    match: body => hasToolResult(body, planToolId) && !hasToolResult(body, readbackId),
+    reply: { type: 'tool', id: readbackId, name: 'read_timeline', args: {} },
+  })
   const settled = fixture.expectText({
     label: `${planToolId}: the applied result returns to the model`,
-    match: (body) => hasToolResult(body, planToolId),
+    match: (body) => hasToolResult(body, readbackId ?? planToolId),
     reply: { type: 'text', text: doneText },
   })
   const input = win.locator(`${PREVIEW_PANEL} ${COMPOSER_INPUT}`)
@@ -148,18 +159,18 @@ async function proposePlan({ prompt, readToolId, planToolId, plan, doneText }) {
 
 let failure
 try {
-  await win.evaluate(() => {
-    localStorage.setItem('nomi:locale:v1', 'zh-CN')
+  await win.evaluate((locale) => {
+    localStorage.setItem('nomi:locale:v1', locale)
     localStorage.setItem('nomi-color-scheme', 'light')
     for (const key of ['nomi:splash:v1', 'nomi:journey-tour:v1', 'nomi:canvas-gesture-hint:v1']) localStorage.setItem(key, 'seen')
-  })
+  }, locale)
   await win.reload({ waitUntil: 'domcontentloaded' })
   await resize(1440, 920)
 
   const projectCard = win.locator('[data-project-card="true"]').filter({ hasText: projectName }).first()
   await expect(projectCard, '固化的验收项目卡未出现').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await projectCard.hover()
-  await clickOrFail(projectCard.getByRole('button', { name: /继续创作/ }).first(), `打开${projectName}`)
+  await clickOrFail(projectCard.getByRole('button', { name: copy('library.continueCreating') }).first(), `打开${projectName}`)
   await expect.poll(() => app.windows().some((candidate) => /[?&]projectId=/.test(candidate.url())),
     { message: '项目窗口未打开', timeout: DEFAULT_TIMEOUT_MS }).toBe(true)
   win = app.windows().find((candidate) => /[?&]projectId=/.test(candidate.url())) ?? win
@@ -199,18 +210,7 @@ try {
   })
   const approval = agent.locator(APPROVAL_CARD).first()
   const approvalProof = await proveProbe(approval, '剪辑计划的介入槽必须可见')
-  // ⚠️ 2026-09-18 实测：这条断言现在真的红，而且**是产品问题，不是锚点过期**。
-  //
-  // 把上面那三个早已退役的传输层方法名（`propose_edit_plan` / `apply_edit_plan` / `undo_timeline_edit`）
-  // 换成模型面真正有的 `edit_timeline` 之后，这条走查第一次走到了这里——卡确实出现了，
-  // 但它是**通用的能力审批卡**（「调整时间线 / 把调整写入当前时间线」），既没有逐条人话摘要、
-  // 时间轴上也没有 `[data-timeline-plan-preview]` 高亮带。也就是说：走 20 动词那条路的时间轴编辑，
-  // 用户看到的卡说不出「它到底要改什么」。
-  //
-  // 这是另一条根因（卡的内容/计划预览没跟着动词面迁移），不属于 T-ED-02（回执派生）那条，
-  // 而且改卡长什么样要先出样张（P5/R8）。它在这里保持**红**，不许靠删断言清账——
-  // 删掉它，这条走查就会退回「什么都没在看」的状态，而这正是它刚从里面爬出来的坑。
-  await expect(approval, '介入槽必须逐条给出人话摘要，而不是一串 operation JSON').toContainText('收紧')
+  await expect(approval, '介入槽必须逐条给出人话摘要，而不是一串 operation JSON').toContainText(planLine('trimShortenEnd', { clip: '推门近景', seconds: '1.00' }))
   // edit_timeline 的逐条复审是 plan 槽。永久授权只出现在普通可逆审批槽里。
   await expect(approval, '剪辑改动必须逐条复审').toHaveAttribute('data-kind', 'plan')
   await expectAbsent(approval.locator(INTERVENTION_ESCALATE), { provenBy: approvalProof, message: '剪辑计划必须逐次确认' })
@@ -226,7 +226,7 @@ try {
   const trimWire = await recorded(trimmed.received, '已应用的剪辑结果回到模型')
   expect(toolResultText(trimWire.body, 'walk-trim-1'), '批准后的 apply_edit_plan 必须真的应用，而不是报错后被模型的措辞盖过去').toContain('"applied":true')
   await expect(win.locator(PREVIEW_PANEL)).toContainText('WALK_TRIM_DONE')
-  const receipt = win.locator('.mantine-Notifications-root').filter({ hasText: '已按计划' }).first()
+  const receipt = win.locator('.mantine-Notifications-root').filter({ hasText: copy('agentResident.timelineAppliedReceipt') }).first()
   await expect(receipt, '应用后必须出现「AI 拼片」同形态的收据 toast').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await expect.poll(async () => (await persistedTimeline()).tracks[1].clips.find((clip) => clip.id === 'clip-b').endFrame,
     { message: '批准后的修剪必须真的落到磁盘', timeout: DEFAULT_TIMEOUT_MS }).toBe(210)
@@ -234,11 +234,68 @@ try {
   await screenshotSettled(win, { path: path.join(shotsDir, '03-receipt-toast.png') })
 
   // ④ 收据上的撤销 = 同一个 ⌘Z 栈
-  await clickOrFail(receipt.getByRole('button', { name: '撤销' }).first(), '收据上的撤销')
+  await clickOrFail(receipt.getByRole('button', { name: copy('common.undo') }).first(), '收据上的撤销')
   await expect.poll(async () => (await persistedTimeline()).tracks[1].clips.find((clip) => clip.id === 'clip-b').endFrame,
     { message: '撤销必须把时间轴还原', timeout: DEFAULT_TIMEOUT_MS }).toBe(240)
   await screenshotSettled(win, { path: path.join(shotsDir, '04-undone.png') })
   await expectAbsent(approval, { provenBy: approvalProof, message: '已处理的审批卡不该还能再点' })
+
+  // Review a collision, patch the new title and remove a different caption in one undoable plan.
+  const beforeVisual = await persistedTimeline()
+  const framing = { fit: 'cover', scale: 1.25, offsetX: -0.1, offsetY: 0.05 }
+  const position = { x: 0.4, y: 0.3 }
+  const visual = await proposePlan({
+    prompt: '把推门近景放大并填满画面，补一个楷体标题「归来」，删除旧字幕',
+    readToolId: 'walk-visual-before', planToolId: 'walk-visual', readbackId: 'walk-visual-after',
+    plan: {
+      summary: '镜头构图与标题',
+      operations: [
+        { kind: 'clip-framing', clipId: 'clip-b', framing },
+        { kind: 'text', action: 'add', id: 'title-new', text: '归来', style: 'title', startFrame: 165, endFrame: 195, position },
+        { kind: 'text', action: 'layout', clipId: 'title-new', scale: 1.5, fontFamily: 'kaiti' },
+        { kind: 'text', action: 'remove', clipId: 'caption-2' },
+      ],
+    },
+    doneText: 'WALK_VISUAL_DONE',
+  })
+  await expect(approval).toHaveAttribute('data-kind', 'plan')
+  for (const part of [
+    planLine('framing', { clip: '推门近景', changes: copy('timelinePreview.cover') }),
+    planLine('textAdd', { text: '归来', time: '0:06.00', style: copy('timelineEditor.agentPlan.textStyle_title') }),
+    planLine('textLayout', { clip: '归来', changes: planLine('scale', { scale: '150%' }) }),
+    copy('timelinePreview.textStyle.fonts.kaiti'),
+    planLine('textRemove', { clip: '旧字幕' }),
+  ]) {
+    await expect(approval).toContainText(part)
+  }
+  for (const [id, kind, start] of [['clip-b', 'changed', 120], ['title-new', 'added', 180], ['caption-2', 'removed', 120]]) {
+    await expect(win.locator(`[data-plan-preview-clip-id="${id}"][data-plan-preview-band="${kind}"]`)).toHaveAttribute('data-plan-preview-start-frame', String(start))
+  }
+  const visualState = state => ({
+    framing: state.tracks[1].clips.find(item => item.id === 'clip-b').framing,
+    textClips: state.textClips,
+  })
+  expect(visualState(await persistedTimeline())).toEqual(visualState(beforeVisual))
+  await screenshotSettled(win, { path: path.join(shotsDir, '04a-visual-approval.png') })
+  await clickOrFail(approval.locator(INTERVENTION_CONFIRM), '应用取景与文字', { noWaitAfter: true })
+  const visualWire = await recorded(visual.received, '批准后从工具读回取景与文字')
+  expect(toolResultText(visualWire.body, 'walk-visual')).toContain('"applied":true')
+  const readback = toolResultText(visualWire.body, 'walk-visual-after')
+  expect(revisionFromToolResult(visualWire.body, 'walk-visual-after')).toBe(revisionFromToolResult(visualWire.body, 'walk-visual'))
+  for (const field of ['"fit":"cover"', '"offsetX":-0.1', '"fontFamily":"kaiti"', '"id":"title-new"', '"scale":1.5']) expect(readback).toContain(field)
+  expect(readback).not.toContain('caption-2')
+  await expect.poll(async () => visualState(await persistedTimeline()), { timeout: DEFAULT_TIMEOUT_MS }).toEqual({
+    framing, textClips: [{ id: 'title-new', text: '归来', style: 'title', startFrame: 180, endFrame: 210, position, scale: 1.5, fontFamily: 'kaiti' }],
+  })
+  // The previous playhead can sit a frame before the newly placed title.
+  await clickOrFail(timelinePanel.locator('[data-text-clip-id="title-new"]'), '定位到新标题')
+  const renderedTitle = win.locator('.workbench-preview-player__text-layer').getByText('归来', { exact: true })
+  await expect(renderedTitle).toBeVisible()
+  await expect(renderedTitle).toHaveCSS('font-family', /Kaiti SC/)
+  await screenshotSettled(win, { path: path.join(shotsDir, '04b-visual-applied.png') })
+  await clickOrFail(receipt.getByRole('button', { name: copy('common.undo') }).first(), '撤销整批取景与文字')
+  await expect.poll(async () => visualState(await persistedTimeline()), { timeout: DEFAULT_TIMEOUT_MS }).toEqual(visualState(beforeVisual))
+  await screenshotSettled(win, { path: path.join(shotsDir, '04c-visual-undone.png') })
 
   // ⑤ 第二轮：三类新 op 同走一条链（转场 / 字幕 / 音频）
   const authored = await proposePlan({
@@ -257,7 +314,11 @@ try {
   })
   const opsApproval = agent.locator(APPROVAL_CARD).first()
   await expect(opsApproval, '三类 op 走同一个介入槽').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-  for (const sentence of ['加叠化', '改成', '音量']) {
+  for (const sentence of [
+    copy('timelineEditor.transition.types.dissolve'),
+    planLine('textEdit', { clip: '旧字幕', text: '他终于推开了门' }),
+    planLine('audioGain', { gain: -6 }),
+  ]) {
     await expect(opsApproval, `介入槽必须逐条列出三类 op：缺了「${sentence}」`).toContainText(sentence)
   }
   await screenshotSettled(win, { path: path.join(shotsDir, '05-three-ops-approval.png') })

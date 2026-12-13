@@ -6,6 +6,8 @@
 //   - WebM canvas：computeFramedRect() 数值计算 + drawImage。
 //   - filtergraph：ffmpeg 运行期表达式 scale=w='F*iw':h='F*ih' + overlay=x='(main_w-overlay_w)/2+ox*main_w'。
 
+import { FRAMING_SCALE_MIN as SCALE_MIN, FRAMING_SCALE_MAX as SCALE_MAX } from '../../../electron/shared/agentCapabilities/timelineVisuals'
+
 export type ClipFit = 'contain' | 'cover'
 
 export type ClipFraming = {
@@ -20,10 +22,6 @@ export type ClipFraming = {
 }
 
 export const DEFAULT_CLIP_FRAMING: ClipFraming = { fit: 'contain', scale: 1, offsetX: 0, offsetY: 0 }
-
-// 与预览 clampPreviewScale 同步：缩放上下限 [0.25, 4]。
-const SCALE_MIN = 0.25
-const SCALE_MAX = 4
 
 export function clampFramingScale(value: number): number {
   if (!Number.isFinite(value)) return 1
