@@ -22,6 +22,9 @@
 2. Chrome 开发者博客 · <https://developer.chrome.com/blog/css-text-wrap-pretty> · `pretty` 自 Chrome 117 起，目标是正文末行别剩一个单词（orphan），按页面描述聚焦英文孤词；`balance` 让标题更均匀 · **确认了**「pretty 对中文末行 2 字无保证」这条实测，是否用 pretty 不靠官方文字、靠量具。
 3. Vercel、Linear 官网（2026-12-13 抓首页 CSS）· vercel.com 首页样式里 `text-wrap:balance` 与 `text-wrap:pretty` 都有，linear.app 同样两者都有，都是按组件选择器逐处写；github.com 首页样式没查到 · **改了**：我们之前也是逐选择器写（styles.mjs 4 处、nomiTheme 1 处、ProjectLibraryPage 1 处），同类做法正是「散」的来源，收成根上一条。这三家的页面只有英文为主，不能替中文做证。
 4. 本仓协调实测（线上 4 页 × 3 宽度，强制套样式后的短末行：不加 70 / 全 pretty 41 / 全 balance 16 / balance+段落 pretty 36） · **改了**：默认 `balance`，不给中文段落 `pretty`。
+5. Google BudouX · <https://github.com/google/budoux> · 简体中文短语切分模型（Apache-2.0，Chrome / Material 在用）· **接入**：作为词边界的一半；实测单用会拆「中断」「节点」「列表」。
+6. MDN `Intl.Segmenter` · <https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/Segmenter> · 平台自带 ICU 词典分词 · **接入**：作为另一半；实测单用会拆碎「重启」「装好」，两家取交集最保守。
+7. Chrome 开发者博客 CSS 国际化新特性 · <https://developer.chrome.com/blog/css-i18n-features> · `word-break: auto-phrase` · **没用**：当前 Chromium 对中文实测不生效（等同没开），等它生效后可以删 `<wbr>` 与 `PhraseText`。
 
 ## ★1 用户怎么用
 创作者看到的是：提示、卡片简介、标题、按钮、表头、段落的最后一行不再孤零零一两个字。用户原话（12-13）：「第三行只有一两个字的时候，整个的排版是非常丑」。真实例子：创作页空白提示「…要拆整篇，点右上「拆成镜头」。」在 13px、宽 300 时末行只剩「头」。」。
@@ -59,6 +62,6 @@
 - 唯一主人：`electron/shared/phraseBoundaries.mjs`（官网生成、App 的 `PhraseText`、换行量具三处同一份，「生成时说能断的」与「量具认的词边界」不会分叉）。
 - 官网：生成阶段给每个块的文字（行内 `<strong>` `<a>` 不切断上下文）在词边界插 `<wbr>`（`scripts/marketing/phrase-breaks.mjs`，运行时零成本，复制不带多余字符），`body` 加 `word-break: keep-all; overflow-wrap: break-word`（不用 `anywhere`：它会把表格最小宽度压成一个字）。不碰 script / style / pre / code / title / textarea / 属性。
 - 「·」分隔的元数据行：每一项内部空格换不换行空格、「·」贴前一项末尾，只剩分隔符后能断（结构上做不出「可｜接」）；标题里的「 · 」不算元数据。
-- App：`PhraseText`（`src/design/phraseText.tsx`）只接在提示类文字：`DesignEmptyState` 说明（全部空态）、更新弹窗的任务提示、导演台资产空提示、节点失败卡提示。可编辑区一律不用（输入的是用户的原字；`<wbr>` 本身不是字符，复制不带东西）。不全局遍历 DOM。
+- App：`PhraseText`（`src/design/phraseText.ts`）只接在提示类文字：`DesignEmptyState` 说明（全部空态）、更新弹窗的任务提示、导演台资产空提示、节点失败卡提示。可编辑区一律不用（输入的是用户的原字；`<wbr>` 本身不是字符，复制不带东西）。不全局遍历 DOM。
 - 量具：`probeOrphanLines('breaks')` 交出每个多行中文块的渲染文字与断点偏移，node 侧 `scripts/lib/phraseBreakJudge.mjs` 判断断点是否落在词边界（空白旁的断点合法；带 `<br>` 的块不判；行内 `<code>` 用占位符，与生成阶段一致）。表格单元格（列宽由表格定）与「·」行里完整的一项另列、不判红。
 - 删旧：官网白名单从 12 条减到 5 条（只剩 Starlight 分页）；不再有按单元格写的白名单。

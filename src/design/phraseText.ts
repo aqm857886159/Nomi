@@ -1,4 +1,4 @@
-import React, { type JSX } from 'react'
+import React, { type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { phraseSplit } from '../../electron/shared/phraseBoundaries.mjs'
 
@@ -14,20 +14,15 @@ const CJK = /[㐀-鿿]/
  * 只收字符串（要切的是字）；英文界面原样输出。**不要**包可编辑区（textarea / contenteditable / pre / code）：
  * 那里要的是用户打的原字，量具也不查它们。运行时只在文字变了才重新切（useMemo）。
  */
-export function PhraseText({ children }: { children: string }): JSX.Element {
+export function PhraseText({ children }: { children: string }): ReactElement {
   const { i18n } = useTranslation()
   const zh = i18n.language.startsWith('zh')
   const parts = React.useMemo(() => (zh && CJK.test(children) ? phraseSplit(children) : null), [zh, children])
-  if (!parts || parts.length < 2) return <>{children}</>
-  return (
-    <span data-phrase-text="" className="break-keep [overflow-wrap:break-word]">
-      {parts.map((part, index) => (
-        // 切分结果顺序固定，没有别的身份，按下标当 key
-        <React.Fragment key={index}>
-          {index > 0 ? <wbr /> : null}
-          {part}
-        </React.Fragment>
-      ))}
-    </span>
+  if (!parts || parts.length < 2) return React.createElement(React.Fragment, null, children)
+  // 没有 JSX：这是纯文字切分件，不是界面；切分结果顺序固定，没有别的身份，按下标当 key。
+  return React.createElement(
+    'span',
+    { 'data-phrase-text': '', className: 'break-keep [overflow-wrap:break-word]' },
+    ...parts.map((part, index) => React.createElement(React.Fragment, { key: index }, index > 0 ? React.createElement('wbr') : null, part)),
   )
 }

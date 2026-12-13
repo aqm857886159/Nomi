@@ -2904,7 +2904,7 @@
       "paths": [
         "electron/shared/phraseBoundaries.mjs",
         "electron/shared/phraseBoundaries.d.mts",
-        "src/design/phraseText.tsx"
+        "src/design/phraseText.ts"
       ],
       "alternativesChecked": [
         {

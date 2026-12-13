@@ -61,7 +61,7 @@ describe('「已提交、没取回」错误卡的主按钮按任务来源分', (
     it(`${lang} · 画布任务没有 taskId：主按钮是重试，说明与按钮都不提重新取回 / 查看任务`, async () => {
       await i18n.changeLanguage(lang)
       const nodeId = canvasNode()
-      const markup = renderToStaticMarkup(<NodeErrorReport message={tagNomiError('retrieval-download', 'Fetch failed: HTTP 403')} nodeId={nodeId} run={{ id: 'run-1' }} meta={{}} onRetry={() => {}} />)
+      const markup = renderToStaticMarkup(<NodeErrorReport message={tagNomiError('retrieval-download', 'Fetch failed: HTTP 403')} nodeId={nodeId} run={{ id: 'run-1' }} meta={{}} onRetry={() => {}} />).replaceAll('<wbr/>', '') // <wbr/> 是提示的词边界断点，不是文字
       expect(markup).toContain(i18n.t('generationCommon.observability.action.retry.main'))
       expect(markup).toContain(i18n.t('generationCommon.observability.error.retrievalIncomplete.hintWithoutTask'))
       expect(markup).not.toContain(i18n.t('generationCommon.production.runAction.retry-retrieval'))
