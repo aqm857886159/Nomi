@@ -2,6 +2,7 @@
 //
 // 住在自己的文件里而不是 core.ts：core 贴着 800 行门岗（R9），而这两支本身是一个完整单元
 // ——它们是「模型说明书」这份知识的唯一出口，两个模型面都从这里取。
+import type { DesktopLocale } from '../desktopLocale'
 import { readCatalog } from '../catalog/catalogStore'
 import type { CatalogState } from '../catalog/types'
 import { setCatalogRowLookup } from './modelAdmissionSchema'
@@ -20,8 +21,8 @@ import {
  * 对外模型面的**薄名单**：每行只留选型需要的最少字段。与应用内 Agent 的薄名单
  * 是同一个 `modelSpecRow` 投影，不是第二份（用户拍板：MCP 不能重造一套，而是复用）。
  */
-export function listModelSpecRows(): ModelSpecRow[] {
-  return agentModelEntriesFromCatalog(readCatalog()).map((row) => modelSpecRow(row.entry, "mcp", row.availability))
+export function listModelSpecRows(locale?: DesktopLocale): ModelSpecRow[] {
+  return agentModelEntriesFromCatalog(readCatalog(), { locale }).map((row) => modelSpecRow(row.entry, "mcp", row.availability))
 }
 
 /**
@@ -38,8 +39,8 @@ export function listModelSpecRows(): ModelSpecRow[] {
  *
  * @param state 缺省读真实目录；测试喂同一份种子状态，接线逐字相同。
  */
-export function requireModelSpecDetail(modelId: string, vendor: unknown, state: CatalogState = readCatalog()): ModelSpecDetail {
-  const rows = agentModelEntriesFromCatalog(state)
+export function requireModelSpecDetail(modelId: string, vendor: unknown, state: CatalogState = readCatalog(), locale?: DesktopLocale): ModelSpecDetail {
+  const rows = agentModelEntriesFromCatalog(state, { locale })
   const named = typeof vendor === 'string' ? vendor : undefined
   const entries = rows.map((row) => row.entry)
   const found = resolveModelIdentity(entries, { modelId, vendor: named ?? null })
@@ -89,6 +90,7 @@ export function catalogAvailabilityFor(vendor: string | null, modelId: string, s
  * 两档分级是同一份知识的两个出口，出口逻辑跟着知识走（dispatcher 也贴着 800 行门岗）。
  */
 export function dispatchModelSpec(method: string, params: Record<string, unknown>): unknown {
+  const locale = params.locale === 'en' ? 'en' : 'zh-CN'
   if (method === 'models.read') {
     const modelId = typeof params.modelId === 'string' ? params.modelId.trim() : ''
     if (!modelId) {
@@ -97,8 +99,8 @@ export function dispatchModelSpec(method: string, params: Record<string, unknown
         details: { at: 'modelId' },
       })
     }
-    return requireModelSpecDetail(modelId, params.vendor)
+    return requireModelSpecDetail(modelId, params.vendor, readCatalog(), locale)
   }
   // `fingerprint` 与 `nomi_remove_provider` 的 `ifUnchanged` 同一个函数算，不许两份。
-  return { models: listModelSpecRows(), fingerprint: currentCatalogFingerprint() }
+  return { models: listModelSpecRows(locale), fingerprint: currentCatalogFingerprint() }
 }

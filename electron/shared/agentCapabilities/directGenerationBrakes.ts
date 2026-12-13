@@ -208,7 +208,8 @@ export function directGenerationBrakeForRun(
     });
     if (!verdict.allow) return { reason: verdict.reason, shotId };
   }
-  return undefined;
+  // A sealed job may already be authorized, or no shots may be included. Neither resumes a stopped Run.
+  return stopped ? { reason: "stopped" } : undefined;
 }
 
 export type SpendDecisionByPolicy = Readonly<{ decided: true } | { decided: false; brake?: DirectGenerationRunBrake }>;

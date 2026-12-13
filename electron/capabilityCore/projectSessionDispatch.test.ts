@@ -117,7 +117,7 @@ describe('generic project-session route', () => {
       properties: {
         projectSelectionHandle: {
           type: 'string',
-          description: 'nomi_read target=projects 每行给的短 id，原样传回；不要自己拼。\nmaxLength=200.',
+          description: 'From nomi_read(projects).\nmaxLength=200.',
         },
         bootstrap: {
           type: 'object',
@@ -200,4 +200,91 @@ describe('generic project-session route', () => {
     })
     expect(JSON.stringify(frame)).not.toContain(sentinel)
   })
+})
+
+describe('production write authority', () => {
+  const runId = 'run-1'
+  const artifact = { runId, artifactId: 'storyboard-1', expectedVersion: 1 }
+  const writes = [
+    ['nomi_run_start', 'production.start', { playbook: 'brand.promo', brief: { goal: 'Draft' } }, 'createDraft'],
+    ['nomi_run_control', 'production.control', { action: 'pause', runId }, 'command'],
+    ['nomi_run_gate', 'production.decide-gate', { action: 'decide', runId, gateId: 'gate-sample-1', decision: 'approved' }, 'command'],
+    ['nomi_run_gate', 'production.storyboard.materialize', { action: 'materialize', ...artifact }, 'materializeStoryboard'],
+    ['nomi_artifact_review', 'production.artifact.revise', { action: 'revise', ...artifact, kind: 'storyboard', instruction: 'Shorten' }, 'requestArtifactRevision'],
+    ['nomi_artifact_review', 'production.artifact.review', { action: 'approve', ...artifact }, 'reviewArtifact'],
+  ] as const
+
+  it.each(writes)('%s → %s requires the matching connected project before any Run access', async (name, method, args, service) => {
+    const projectSession = { ...makeProjectSession(), connection }
+    const { leaseHandle, projectId } = await projectSession.authority.open({ bootstrap: { mode: 'current_project' } }, connection)
+    const productionRuns = {
+      createDraft: vi.fn(), command: vi.fn(), materializeStoryboard: vi.fn(), requestArtifactRevision: vi.fn(), reviewArtifact: vi.fn(),
+      readFull: vi.fn(() => ({ revision: 1, gates: [{ scope: 'stage', gateId: 'gate-sample-1' }] })),
+      readProjection: vi.fn(() => ({ runId })),
+    }
+    const ctx = { projectSession, productionRuns }
+    const tool = MCP_TOOL_RESOLVER.resolve(name)!
+    const built = tool.build({ ...args, projectId, leaseHandle }) as Record<string, unknown>
+    const { leaseHandle: _lease, ...withoutLease } = built
+    await expect(dispatch(method, withoutLease, ctx as never)).rejects.toMatchObject({ code: 'lease_required' })
+    expect(tool.inputSchema).toMatchObject({ required: expect.arrayContaining(['leaseHandle']) })
+    expect(built.leaseHandle).toBe(leaseHandle)
+    await expect(dispatch(method, { ...built, projectId: 'another-project' }, ctx as never)).rejects.toMatchObject({ code: 'project_scope_changed' })
+    await expect(dispatch(method, { ...built, leaseHandle: 'invalid' }, ctx as never)).rejects.toMatchObject({ code: 'lease_invalid' })
+    expect(productionRuns.readFull).not.toHaveBeenCalled()
+    expect(productionRuns[service]).not.toHaveBeenCalled()
+    await dispatch(method, built, ctx as never)
+    expect(productionRuns[service]).toHaveBeenCalledOnce()
+    expect(JSON.stringify(productionRuns[service].mock.calls)).not.toContain(leaseHandle)
+  })
+
+  it('forwards only a scoped trust receipt to production control and still blocks nested generation bindings', async () => {
+    const projectSession = { ...makeProjectSession(), connection }
+    const { leaseHandle, projectId } = await projectSession.authority.open({ bootstrap: { mode: 'current_project' } }, connection)
+    const command = vi.fn()
+    const productionRuns = { command, readFull: () => ({ revision: 1, gates: [] }), readProjection: () => ({ runId }) }
+    const invoke = (args: Record<string, unknown>) => dispatch('production.control', args, { projectSession, productionRuns } as never)
+    const payload = { action: 'set_trust', trustLevel: 'budget_only', receiptId: 'r', receiptToken: 'proof' }
+    const args = { projectId, runId, leaseHandle, ...payload }
+    await expect(invoke({ ...args, extra: { operationId: 'forged' } })).rejects.toMatchObject({ code: 'legacy_path_forbidden' })
+    expect(command).not.toHaveBeenCalled()
+    await invoke(args)
+    expect(command).toHaveBeenCalledWith(projectId, runId, expect.objectContaining({ payload }))
+  })
+
+  it('preserves the legacy binding firewall after removing only the verified transport handle', async () => {
+    const projectSession = { ...makeProjectSession(), connection }
+    const { leaseHandle, projectId } = await projectSession.authority.open({ bootstrap: { mode: 'current_project' } }, connection)
+    const createDraft = vi.fn(() => ({ runId, status: 'draft' }))
+    const invoke = (params: Record<string, unknown>) => dispatch('production.start', params, { projectSession, productionRuns: { createDraft } } as never)
+    const args = { leaseHandle, projectId, playbook: 'brand.promo', brief: { goal: 'Clip' } }
+    await expect(invoke({ ...args, brief: { ...args.brief, operationId: 'forged' } })).rejects.toMatchObject({ code: 'legacy_path_forbidden' })
+    await expect(invoke({ ...args, unexpected: true })).rejects.toMatchObject({ httpStatus: 400 })
+    expect(createDraft).not.toHaveBeenCalled()
+    const result = await callMcpTool((_method, params) => invoke(params), 'nomi_run_start', args)
+    expect(result.result?.isError).not.toBe(true)
+    expect(createDraft).toHaveBeenCalledOnce()
+  })
+})
+
+it('keeps the newest 32 canvas deletion receipts and consumes a restored receipt once', async () => {
+  const projectSession = { ...makeProjectSession(), connection }
+  const { projectId, leaseHandle } = await projectSession.authority.open({ bootstrap: { mode: 'current_project' } }, connection)
+  const ids = Array.from({ length: 33 }, (_, i) => 'node-' + i)
+  let doc = { nodes: ids.map(id => ({ id })), edges: [] }
+  const gateway = { readDoc: async () => doc, apply: async (next: typeof doc) => { doc = next } }
+  const invoke = (args: Record<string, unknown>) => dispatch('canvas.delete',
+    { projectId, leaseHandle, confirmation: true, ...args }, { projectSession, makeGateway: () => gateway } as never)
+  const receipts: string[] = []
+  for (const id of ids) {
+    const result = await invoke({ operation: 'delete_canvas_nodes', nodeIds: [id] }) as { undoToken: string }
+    receipts.push(result.undoToken)
+  }
+  expect(doc.nodes).toEqual([])
+  const undo = (index: number) => invoke({ operation: 'undo_canvas_delete', undoToken: receipts[index] })
+  await expect(undo(0)).rejects.toMatchObject({ code: 'capability_input_invalid' })
+  await expect(undo(1)).resolves.toMatchObject({ restoredNodeIds: [ids[1]] })
+  await expect(undo(1)).rejects.toMatchObject({ code: 'capability_input_invalid' })
+  await expect(undo(32)).resolves.toMatchObject({ restoredNodeIds: [ids[32]] })
+  expect(doc.nodes.map(node => node.id)).toEqual([ids[1], ids[32]])
 })

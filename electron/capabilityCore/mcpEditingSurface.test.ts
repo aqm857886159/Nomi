@@ -5,6 +5,7 @@ import { createMcpProtocol } from "./mcpProtocol";
 
 describe("M2 semantic editing surface", () => {
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.useRealTimers();
   });
 

@@ -67,6 +67,7 @@ export function buildListModelsOutcome(ctx: Ctx, value: Record<string, unknown>)
       `可用模型 ${usable.length} 个（usable=true，选型只挑这些）。要参数/取值/参考槽，用 nomi_read{target:"model", modelId} 查那一个：`,
       `${usable.length} usable model(s) (usable=true — pick from these). For parameters, values and reference slots call nomi_read{target:"model", modelId}:`,
     ),
+    ...(usable.length ? [L(ctx, "按用途比较画幅、时长、速度和画质，以各模式可选值为准。", "Compare speed, quality, aspect ratio and duration using each mode’s actual options.")] : []),
     ...(usable.length
       ? usable.map(line)
       : [
@@ -93,6 +94,7 @@ export function buildListModelsOutcome(ctx: Ctx, value: Record<string, unknown>)
     text,
     outcome: {
       kind: "model_list",
+      ...(typeof value.fingerprint === "string" ? { fingerprint: value.fingerprint } : {}),
       total: models.length,
       usable: usable.length,
       // 结构化原样透传逐模型真话字段（模型精确读，不必从文本抠）。
@@ -102,4 +104,39 @@ export function buildListModelsOutcome(ctx: Ctx, value: Record<string, unknown>)
       nextActions: usable.length ? ["pick_model"] : needsCredentials ? ["configure_api_key"] : ["inspect_model"],
     },
   };
+}
+
+function controlChoices(value: unknown): string {
+  const field = rec(value);
+  const choices = Array.isArray(field.options) ? field.options.map(option => {
+    const row = rec(option);
+    return [row.value ?? option, row.outputResolution, row.priceLabel].filter(part => part != null).join(" ");
+  }) : [];
+  const range = field.min != null && field.max != null ? `${field.min}–${field.max}` : "";
+  const options = choices.join(" / ") || range || str(field.type);
+  return `${field.key} · ${options}${field.defaultValue != null ? " (" + field.defaultValue + " ★)" : ""}`;
+}
+
+export function buildModelDetailOutcome(ctx: Ctx, value: Record<string, unknown>): ToolOutcome {
+  const modes = Array.isArray(value.modes) ? value.modes.map(rec) : [];
+  const variants = Array.isArray(value.variants) ? value.variants.map(rec) : [];
+  const lines = [
+    [value.label || value.modelId, value.vendor, value.statusReason].filter(Boolean).join(" · "),
+    L(ctx, "★ 默认值。变体差异见下方，按所选模式检查参数限制。", "★ default. Check mode constraints and variant changes below."),
+  ];
+  for (const mode of modes) {
+    lines.push([mode.modeId, mode.vendorTerm, mode.hint].filter(Boolean).join(" · "));
+    if (Array.isArray(mode.params)) lines.push(...mode.params.map(controlChoices));
+    if (Array.isArray(mode.slots)) lines.push(...mode.slots.map(rec).map(slot =>
+      [slot.label, slot.kind, slot.max != null ? "× " + slot.max : ""].filter(Boolean).join(" · ")));
+  }
+  for (const variant of variants) {
+    lines.push([variant.id, variant.label, variant.id === value.defaultVariantId ? "★" : ""].filter(Boolean).join(" · "));
+    for (const [mode, changes] of Object.entries(rec(variant.parameterOverridesByMode))) {
+      for (const [key, control] of Object.entries(rec(changes))) {
+        lines.push(mode + " · " + (control ? controlChoices(control) : key + L(ctx, " 不可用", " unavailable")));
+      }
+    }
+  }
+  return { text: lines.filter(Boolean).join("\n"), outcome: { ...value, nextActions: [value.usable === false ? "inspect_model" : "offer_options"] } };
 }

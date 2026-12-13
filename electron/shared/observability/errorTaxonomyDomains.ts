@@ -170,7 +170,7 @@ function codeKeys<const Table extends object>(table: Table): readonly (keyof Tab
   return Object.keys(table) as (keyof Table & string)[]
 }
 
-const MCP_NOT_FOUND = ['node_not_found', 'unknown_node_kind', 'invalid_edge_mode', 'document_not_found', 'project_not_found'] as const
+const MCP_NOT_FOUND = ['node_not_found', 'unknown_node_kind', 'invalid_edge_mode', 'document_not_found', 'export_job_not_found', 'project_not_found'] as const
 const MCP_SESSION = ['project_session_unavailable', 'project_selection_denied', 'lease_required', 'lease_invalid',
   'lease_expired', 'lease_revoked', 'project_scope_changed'] as const
 const MCP_APPROVAL = ['human_approval_required', 'receipt_invalid', 'receipt_expired'] as const
@@ -186,6 +186,8 @@ const ADMISSION_CLASSES = {
 } as const
 
 const MCP_HINT_CLASSES = {
+  ...classifyCodes(CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES, 'ours'),
+  mcp_connection_unauthenticated: 'account',
   ...ADMISSION_CLASSES,
   ...classifyCodes(INTEGRATION_ERROR_CODES, 'user'),
   integration_owner_mismatch: 'account',
@@ -193,6 +195,7 @@ const MCP_HINT_CLASSES = {
   unknown_node_kind: 'ours',
   invalid_edge_mode: 'user',
   document_not_found: 'user',
+  export_job_not_found: 'user',
   contract_invalid: 'user',
   ambiguous_model_vendor: 'user',
   unknown_model_identity: 'user',
@@ -373,12 +376,10 @@ const DOMAIN_PROBLEM_CLASSES = {
     unknown_tool_failure: 'unknown',
   },
   mcp: {
-    ...classifyCodes(CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES, 'ours'),
     ...classifyCodes(MCP_NOT_FOUND, 'user'),
     ...classifyCodes(MCP_SESSION, 'user'),
     ...classifyCodes(MCP_APPROVAL, 'user'),
     ...MCP_HINT_CLASSES,
-    mcp_connection_unauthenticated: 'account',
     legacy_path_forbidden: 'user',
     not_ready: 'ours',
     capability_cancelled: 'user',
