@@ -82,7 +82,6 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
     .map((edge) => state.nodes.find((candidate) => candidate.id === edge.source))
     .filter((candidate): candidate is GenerationCanvasNode => Boolean(candidate?.result?.url && (candidate.result.type === 'image' || candidate.result.type === 'video'))))
   const [pickerOpen, setPickerOpen] = React.useState(false)
-  const { playheadFrame, seekEpoch, setPlaybackFrame, seekPlayheadFrame } = useExplicitSeekPlayhead()
   const [playing, setPlaying] = React.useState(false)
   const [exporting, setExporting] = React.useState<ClipNodeExportAction | null>(null)
   const [exportScope, setExportScope] = React.useState<ClipNodeExportScope>('full')
@@ -112,15 +111,16 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
   })
   const meta = React.useMemo(() => readClipNodeMeta(node.meta), [node.meta])
   const timeline = React.useMemo(() => clipNodeTimelineFromMeta(meta), [meta])
-  const timelineForView = React.useMemo(
-    () => ({ ...timeline, playheadFrame: Math.min(playheadFrame, timeline.tracks[0]?.clips.at(-1)?.endFrame ?? 0) }),
-    [playheadFrame, timeline],
-  )
   const timelineClips = React.useMemo(() => timeline.tracks[0]?.clips ?? [], [timeline])
+  const durationFrames = timelineClips.reduce((max, clip) => Math.max(max, clip.endFrame), 0)
+  const { playheadFrame, seekEpoch, setPlaybackFrame, seekPlayheadFrame } = useExplicitSeekPlayhead(durationFrames)
+  const timelineForView = React.useMemo(
+    () => ({ ...timeline, playheadFrame: Math.min(playheadFrame, durationFrames) }),
+    [durationFrames, playheadFrame, timeline],
+  )
   const selectedClipId = meta.selectedClipId ? `clip-${meta.selectedClipId}` : undefined
   const activeClip = timelineClips.find((clip) => clip.id === selectedClipId)
   const visualMode = resolveClipNodeVisualMode({ hasClips: timelineClips.length > 0, editingOpen, selectedClip: Boolean(activeClip) })
-  const durationFrames = timelineClips.reduce((max, clip) => Math.max(max, clip.endFrame), 0)
   const upstreamMediaKey = upstreamMedia.map((source) => source.id).join('|')
   const clipActionDisabledReason = exporting
     ? t('generationCommon.clipNode.exporting')
@@ -144,10 +144,6 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
     setExportMenuOpen(false)
     setPlaying(false)
   }, [selected])
-
-  React.useEffect(() => {
-    setPlaybackFrame((current) => Math.min(current, durationFrames))
-  }, [durationFrames, setPlaybackFrame])
 
   useTimelinePlaybackClock({
     playing,

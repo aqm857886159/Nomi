@@ -24,14 +24,18 @@ export function advanceTimelinePlayback(input: PlaybackAdvanceInput): PlaybackAd
   return { frame: nextFrame, fractionalFrames: accumulated - wholeFrames, ended: false }
 }
 
-export function useExplicitSeekPlayhead(initialFrame = 0): {
+export function useExplicitSeekPlayhead(durationFrames?: number): {
   playheadFrame: number
   seekEpoch: number
   setPlaybackFrame: React.Dispatch<React.SetStateAction<number>>
   seekPlayheadFrame: (next: number | ((current: number) => number)) => void
 } {
-  const [playheadFrame, setPlaybackFrame] = React.useState(initialFrame)
+  const [playheadFrame, setPlaybackFrame] = React.useState(0)
   const [seekEpoch, setSeekEpoch] = React.useState(0)
+  React.useEffect(() => {
+    if (typeof durationFrames !== 'number') return
+    setPlaybackFrame((current) => Math.min(current, durationFrames))
+  }, [durationFrames])
   const seekPlayheadFrame = React.useCallback((next: number | ((current: number) => number)) => {
     setPlaybackFrame(next)
     setSeekEpoch((epoch) => epoch + 1)
