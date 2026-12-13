@@ -11,12 +11,12 @@ import {
   ASSET_MEDIA_KINDS,
   BILLING_MODEL_KINDS,
   PROFILE_KINDS,
-  VENDOR_AUTH_TYPES,
 } from "../shared/contracts/modelAccessCapabilities";
+import { VENDOR_AUTH_TYPES, type VendorAuthType } from "../shared/catalog/vendorAuth";
 
 // 这些值的单一真相源是 electron/shared/contracts/modelAccessCapabilities（可枚举、可被旅程门岗读取）；
-// 运行时类型从常量反推，避免手写 union 落后于真实能力面。
-export { AI_SDK_PROVIDER_KINDS, ASSET_MEDIA_KINDS, BILLING_MODEL_KINDS, PROFILE_KINDS, VENDOR_AUTH_TYPES };
+// 鉴权类型由 electron/shared/catalog/vendorAuth 跨进程唯一转出，避免手写 union 落后于真实能力面。
+export { AI_SDK_PROVIDER_KINDS, ASSET_MEDIA_KINDS, BILLING_MODEL_KINDS, PROFILE_KINDS, VENDOR_AUTH_TYPES, type VendorAuthType };
 export type BillingModelKind = (typeof BILLING_MODEL_KINDS)[number];
 export type ProfileKind = (typeof PROFILE_KINDS)[number];
 
@@ -40,7 +40,6 @@ export type AiSdkProviderKind = (typeof AI_SDK_PROVIDER_KINDS)[number];
  * (apimart 的 /uploads/images 仅图片)。视频素材必须路由到声明 'video' 的通道(如 KIE 通用文件托管)。
  */
 export type AssetMediaKind = (typeof ASSET_MEDIA_KINDS)[number];
-export type VendorAuthType = (typeof VENDOR_AUTH_TYPES)[number];
 
 /** 见 `catalog/credentialBinding.ts`。类型住这里，判据住那里（types.ts 不长逻辑）。 */
 export type CredentialBinding = {

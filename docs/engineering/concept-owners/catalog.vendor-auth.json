@@ -1,0 +1,40 @@
+{
+  "name": "供应商鉴权方式词表与默认协议推导",
+  "subject": "catalog.vendor-auth",
+  "lifecycle": "catalog",
+  "authority_kind": "schema",
+  "trust_domain": "shared",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/shared/catalog/vendorAuth.ts",
+    "symbol": "normalizeVendorAuthType"
+  },
+  "write_api": [
+    {
+      "path": "electron/shared/catalog/vendorAuth.ts",
+      "symbol": "normalizeVendorAuthType"
+    },
+    {
+      "path": "electron/shared/catalog/vendorAuth.ts",
+      "symbol": "defaultVendorAuthTypeForProviderKind"
+    },
+    {
+      "path": "electron/shared/catalog/vendorAuth.ts",
+      "symbol": "isVendorAuthType"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/shared/catalog/vendorAuth.test.ts",
+  "allowed_consumers": [
+    "electron/catalog/types.ts",
+    "electron/providerAdapter/types.ts",
+    "electron/providerAdapter/validator.ts",
+    "electron/providerAdapter/ipc.ts",
+    "electron/integrationCertification/integrationSession.ts",
+    "src/api/desktopClient.ts",
+    "src/ui/onboarding/onboardingAuth.ts"
+  ],
+  "since": "2026-12-13",
+  "notes": "Arch Wave W0-B：字面量列表 VENDOR_AUTH_TYPES 保留在 electron/shared/contracts/modelAccessCapabilities.ts 供 R5.1 / model-access-journeys 清点；跨 electron/ 与 src/ 的类型、守卫、规整与按协议默认推导统一经 electron/shared/catalog/vendorAuth.ts 导出，ESLint 规则 model-facts-single-source 禁止外部重复声明认证字面量联合或数组。"
+}

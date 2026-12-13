@@ -1,0 +1,546 @@
+#!/usr/bin/env node
+// 上游模型事实代码生成器（Arch Wave W0-B · Proposal #7）。
+//
+// 从三个唯一真源确定性生成只读文件 `electron/shared/modelFacts.generated.ts`：
+//   1. 已安装的 `@earendil-works/pi-ai`（schema 常量、`getSupportedThinkingLevels` 与出品方 `dist/providers/data/*.json`）；
+//   2. `electron/catalog/piOwnerMap.json`（内置文本模型到出品方行的映射 + 必填实测证据的 `relayOverrides`）；
+//   3. `electron/catalog/seedBuiltins.ts#applyBuiltinSeeds`（现役内置模型表，供 `modelRetirement.ts` 在 tsc 编译期校验后继）。
+//
+// 用法：
+//   pnpm run gen:model-facts            重生成 electron/shared/modelFacts.generated.ts
+//   pnpm run gen:model-facts -- --check 漂移校验（进 gates:contracts 与推送前门岗）
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { getSupportedThinkingLevels } from '@earendil-works/pi-ai/models'
+import {
+  MODEL_INPUT_MODALITIES,
+  MODEL_THINKING_LEVELS,
+  THINKING_LEVELS,
+} from '@earendil-works/pi-ai/providers/model-schema'
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+export const OWNER_MAP_REL = 'electron/catalog/piOwnerMap.json'
+export const GENERATED_FILE_REL = 'electron/shared/modelFacts.generated.ts'
+export const GENERATED_BUILTINS_FILE_REL = 'electron/shared/activeBuiltinCatalog.generated.ts'
+
+const EXTRA_INPUT_MODALITIES = ['pdf', 'audio', 'video']
+const VALID_TEXT_PROTOCOLS = new Set([
+  'openai-compatible',
+  'openai-responses',
+  'anthropic',
+  'google-generative-ai',
+])
+const ALLOWED_RELAY_OVERRIDE_KEYS = new Set([
+  'evidence',
+  'checkedAt',
+  'reasoning',
+  'thinkingLevelMap',
+  'offToken',
+  'inputModalities',
+])
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+
+export const CAPABILITY_FLAGS = Object.freeze([
+  'reasoning',
+  'turn_off_thinking',
+  'input_text',
+  'input_image',
+  'input_pdf',
+  'input_audio',
+  'input_video',
+])
+
+function isPlainRecord(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+function orderedThinkingLevelMap(rawMap, thinkingLevels) {
+  if (!rawMap) return null
+  const ordered = {}
+  for (const level of thinkingLevels) {
+    if (Object.prototype.hasOwnProperty.call(rawMap, level)) {
+      ordered[level] = rawMap[level]
+    }
+  }
+  return ordered
+}
+
+function deriveCapabilityFlags({ reasoning, canTurnOffThinking, inputModalities }) {
+  const flags = []
+  if (reasoning) flags.push('reasoning')
+  if (canTurnOffThinking) flags.push('turn_off_thinking')
+  for (const modality of inputModalities) {
+    const flag = `input_${modality}`
+    if (CAPABILITY_FLAGS.includes(flag) && !flags.includes(flag)) flags.push(flag)
+  }
+  return flags
+}
+
+/**
+ * 校验单条 `piOwnerMap.json` 记录并合成确定性事实（纯函数，单测直接覆全正反例）。
+ */
+export function resolveTextModelFact(
+  modelKey,
+  entry,
+  piRow,
+  {
+    thinkingLevels = MODEL_THINKING_LEVELS,
+    upstreamInputModalities = MODEL_INPUT_MODALITIES,
+  } = {},
+) {
+  const errors = []
+  const validLevels = new Set(thinkingLevels)
+  const validModalities = new Set([...upstreamInputModalities, ...EXTRA_INPUT_MODALITIES])
+
+  if (!isPlainRecord(entry)) {
+    return { fact: null, errors: [`${modelKey}: owner entry must be an object`] }
+  }
+  if (typeof entry.file !== 'string' || !entry.file.endsWith('.json')) {
+    errors.push(`${modelKey}: file must be a *.json filename in pi-ai providers/data`)
+  }
+  if (typeof entry.api !== 'string' || !entry.api.trim()) {
+    errors.push(`${modelKey}: api must be a non-empty string`)
+  }
+  if (typeof entry.declareReasoning !== 'boolean') {
+    errors.push(`${modelKey}: declareReasoning must be a boolean`)
+  }
+  if (entry.textProtocol !== undefined && !VALID_TEXT_PROTOCOLS.has(entry.textProtocol)) {
+    errors.push(`${modelKey}: invalid textProtocol "${String(entry.textProtocol)}"`)
+  }
+  if (!piRow) {
+    errors.push(`${modelKey}: upstream pi-ai row not found in ${String(entry.file)}#${String(entry.api)}`)
+    return { fact: null, errors }
+  }
+
+  let normalizedOverride = null
+  if (entry.relayOverrides !== undefined) {
+    const ov = entry.relayOverrides
+    if (!isPlainRecord(ov)) {
+      errors.push(`${modelKey}: relayOverrides must be an object`)
+    } else {
+      for (const key of Object.keys(ov)) {
+        if (!ALLOWED_RELAY_OVERRIDE_KEYS.has(key)) {
+          errors.push(`${modelKey}: relayOverrides contains unsupported key "${key}"`)
+        }
+      }
+      if (typeof ov.evidence !== 'string' || ov.evidence.trim().length < 8) {
+        errors.push(`${modelKey}: relayOverrides.evidence is required (>= 8 chars citing measured proof)`)
+      }
+      if (typeof ov.checkedAt !== 'string' || !ISO_DATE_RE.test(ov.checkedAt)) {
+        errors.push(`${modelKey}: relayOverrides.checkedAt must be YYYY-MM-DD`)
+      }
+      if (ov.reasoning !== undefined && typeof ov.reasoning !== 'boolean') {
+        errors.push(`${modelKey}: relayOverrides.reasoning must be boolean`)
+      }
+      if (ov.offToken !== undefined && ov.offToken !== null && typeof ov.offToken !== 'string') {
+        errors.push(`${modelKey}: relayOverrides.offToken must be string | null`)
+      }
+      if (ov.thinkingLevelMap !== undefined) {
+        if (!isPlainRecord(ov.thinkingLevelMap)) {
+          errors.push(`${modelKey}: relayOverrides.thinkingLevelMap must be an object`)
+        } else {
+          for (const [k, v] of Object.entries(ov.thinkingLevelMap)) {
+            if (!validLevels.has(k)) errors.push(`${modelKey}: relayOverrides.thinkingLevelMap has unknown level "${k}"`)
+            if (v !== null && typeof v !== 'string') {
+              errors.push(`${modelKey}: relayOverrides.thinkingLevelMap.${k} must be string | null`)
+            }
+          }
+        }
+      }
+      if (
+        ov.offToken !== undefined &&
+        isPlainRecord(ov.thinkingLevelMap) &&
+        Object.prototype.hasOwnProperty.call(ov.thinkingLevelMap, 'off') &&
+        ov.thinkingLevelMap.off !== ov.offToken
+      ) {
+        errors.push(`${modelKey}: relayOverrides.offToken conflicts with relayOverrides.thinkingLevelMap.off`)
+      }
+      if (ov.inputModalities !== undefined) {
+        if (
+          !Array.isArray(ov.inputModalities) ||
+          ov.inputModalities.length === 0 ||
+          ov.inputModalities.some((m) => typeof m !== 'string' || !validModalities.has(m))
+        ) {
+          errors.push(`${modelKey}: relayOverrides.inputModalities must be a non-empty array of valid modalities`)
+        }
+      }
+      if (errors.length === 0) {
+        normalizedOverride = {
+          evidence: ov.evidence.trim(),
+          checkedAt: ov.checkedAt,
+          ...(ov.reasoning !== undefined ? { reasoning: ov.reasoning } : {}),
+          ...(ov.offToken !== undefined ? { offToken: ov.offToken } : {}),
+          ...(ov.thinkingLevelMap !== undefined
+            ? { thinkingLevelMap: orderedThinkingLevelMap(ov.thinkingLevelMap, thinkingLevels) }
+            : {}),
+          ...(ov.inputModalities !== undefined ? { inputModalities: [...new Set(ov.inputModalities)] } : {}),
+        }
+      }
+    }
+  }
+
+  if (errors.length > 0) return { fact: null, errors }
+
+  const effectiveReasoning = normalizedOverride?.reasoning ?? Boolean(piRow.reasoning)
+  const baseMap = isPlainRecord(piRow.thinkingLevelMap) ? { ...piRow.thinkingLevelMap } : null
+  let mergedMap = baseMap ? { ...baseMap } : null
+  if (normalizedOverride?.thinkingLevelMap) {
+    mergedMap = { ...(mergedMap ?? {}), ...normalizedOverride.thinkingLevelMap }
+  }
+  if (normalizedOverride && Object.prototype.hasOwnProperty.call(normalizedOverride, 'offToken')) {
+    mergedMap = { ...(mergedMap ?? {}), off: normalizedOverride.offToken }
+  }
+  const thinkingLevelMap = orderedThinkingLevelMap(mergedMap, thinkingLevels)
+  const offToken =
+    thinkingLevelMap && Object.prototype.hasOwnProperty.call(thinkingLevelMap, 'off')
+      ? thinkingLevelMap.off
+      : undefined
+  const canTurnOffThinking = typeof offToken === 'string' && offToken.length > 0
+
+  const reasoningLevels = getSupportedThinkingLevels({
+    reasoning: effectiveReasoning,
+    ...(thinkingLevelMap ? { thinkingLevelMap } : {}),
+  })
+
+  if (entry.declareReasoning === true) {
+    if (!effectiveReasoning) errors.push(`${modelKey}: declareReasoning=true but effective reasoning is false`)
+    if (!thinkingLevelMap) errors.push(`${modelKey}: declareReasoning=true requires a thinkingLevelMap`)
+    if (offToken === undefined) {
+      errors.push(`${modelKey}: declareReasoning=true requires explicit offToken (null or wire string, never undefined)`)
+    }
+  }
+  if (errors.length > 0) return { fact: null, errors }
+
+  const rawInput = normalizedOverride?.inputModalities ?? (Array.isArray(piRow.input) ? piRow.input : ['text'])
+  const inputModalities = [...new Set(rawInput)].filter((m) => validModalities.has(m))
+  const piProvider = entry.file.replace(/\.json$/, '')
+  const piModelId = entry.id ?? modelKey
+
+  return {
+    fact: {
+      piProvider,
+      piApi: entry.api,
+      piModelId,
+      declareReasoning: entry.declareReasoning,
+      textProtocol: entry.textProtocol ?? null,
+      reasoning: effectiveReasoning,
+      reasoningLevels,
+      offToken: offToken === undefined ? undefined : offToken,
+      canTurnOffThinking,
+      thinkingLevelMap,
+      inputModalities,
+      capabilityFlags: deriveCapabilityFlags({
+        reasoning: effectiveReasoning,
+        canTurnOffThinking,
+        inputModalities,
+      }),
+      contextWindow: typeof piRow.contextWindow === 'number' ? piRow.contextWindow : null,
+      maxOutputTokens: typeof piRow.maxTokens === 'number' ? piRow.maxTokens : null,
+      relayOverrides: normalizedOverride,
+    },
+    errors: [],
+  }
+}
+
+export function buildUpstreamTextFacts({
+  ownerMap,
+  readPiRow,
+  thinkingLevels = MODEL_THINKING_LEVELS,
+  upstreamInputModalities = MODEL_INPUT_MODALITIES,
+}) {
+  if (!isPlainRecord(ownerMap) || ownerMap.schemaVersion !== 1 || !isPlainRecord(ownerMap.models)) {
+    return { facts: {}, errors: ['piOwnerMap.json must be { schemaVersion: 1, models: { ... } }'] }
+  }
+  const facts = {}
+  const errors = []
+  for (const modelKey of Object.keys(ownerMap.models).sort((a, b) => a.localeCompare(b))) {
+    const entry = ownerMap.models[modelKey]
+    const piRow = isPlainRecord(entry) ? readPiRow(entry, modelKey) : undefined
+    const resolved = resolveTextModelFact(modelKey, entry, piRow, {
+      thinkingLevels,
+      upstreamInputModalities,
+    })
+    if (resolved.errors.length > 0) errors.push(...resolved.errors)
+    else facts[modelKey] = resolved.fact
+  }
+  return { facts, errors }
+}
+
+export function collectActiveBuiltinModels(applyBuiltinSeedsFn) {
+  const seeded = applyBuiltinSeedsFn(
+    { version: 1, vendors: [], models: [], mappings: [], apiKeysByVendor: {} },
+    '2026-12-13T00:00:00.000Z',
+  ).state
+  const grouped = new Map()
+  for (const model of seeded.models) {
+    let byKind = grouped.get(model.vendorKey)
+    if (!byKind) {
+      byKind = new Map()
+      grouped.set(model.vendorKey, byKind)
+    }
+    let keys = byKind.get(model.kind)
+    if (!keys) {
+      keys = new Set()
+      byKind.set(model.kind, keys)
+    }
+    keys.add(model.modelKey)
+  }
+  const out = {}
+  for (const vendorKey of [...grouped.keys()].sort((a, b) => a.localeCompare(b))) {
+    const byKind = grouped.get(vendorKey)
+    const kindRecord = {}
+    for (const kind of [...byKind.keys()].sort((a, b) => a.localeCompare(b))) {
+      kindRecord[kind] = [...byKind.get(kind)].sort((a, b) => a.localeCompare(b))
+    }
+    out[vendorKey] = kindRecord
+  }
+  return out
+}
+
+function tsString(value) {
+  return JSON.stringify(value)
+}
+
+function formatFactEntry(modelKey, fact) {
+  const parts = [
+    `    piProvider: ${tsString(fact.piProvider)},`,
+    `    piApi: ${tsString(fact.piApi)},`,
+    `    piModelId: ${tsString(fact.piModelId)},`,
+    `    declareReasoning: ${String(fact.declareReasoning)},`,
+    `    textProtocol: ${fact.textProtocol === null ? 'null' : tsString(fact.textProtocol)},`,
+    `    reasoning: ${String(fact.reasoning)},`,
+    `    reasoningLevels: ${JSON.stringify(fact.reasoningLevels)},`,
+    `    offToken: ${fact.offToken === undefined ? 'undefined' : fact.offToken === null ? 'null' : tsString(fact.offToken)},`,
+    `    canTurnOffThinking: ${String(fact.canTurnOffThinking)},`,
+    `    thinkingLevelMap: ${fact.thinkingLevelMap === null ? 'null' : JSON.stringify(fact.thinkingLevelMap)},`,
+    `    inputModalities: ${JSON.stringify(fact.inputModalities)},`,
+    `    capabilityFlags: ${JSON.stringify(fact.capabilityFlags)},`,
+    `    contextWindow: ${fact.contextWindow === null ? 'null' : String(fact.contextWindow)},`,
+    `    maxOutputTokens: ${fact.maxOutputTokens === null ? 'null' : String(fact.maxOutputTokens)},`,
+    `    relayOverrides: ${fact.relayOverrides === null ? 'null' : JSON.stringify(fact.relayOverrides)},`,
+  ]
+  return `  ${tsString(modelKey)}: {\n${parts.join('\n')}\n  },`
+}
+
+function formatActiveBuiltinsType(activeBuiltinModels) {
+  const lines = []
+  for (const [vendorKey, byKind] of Object.entries(activeBuiltinModels)) {
+    const kindLines = Object.entries(byKind).map(([kind, modelKeys]) => {
+      const union = modelKeys.map((key) => tsString(key)).join(' | ')
+      return `    readonly ${tsString(kind)}: ${union}`
+    })
+    lines.push(`  readonly ${tsString(vendorKey)}: {\n${kindLines.join('\n')}\n  }`)
+  }
+  return lines.join('\n')
+}
+
+export function renderActiveBuiltinCatalogModule(activeBuiltinModels) {
+  return [
+    '// AUTO-GENERATED by scripts/gen-model-facts.mjs — DO NOT EDIT BY HAND.',
+    '// Source: curated builtin seeds via electron/catalog/seedBuiltins.ts#applyBuiltinSeeds.',
+    '// Regenerate with: pnpm run gen:model-facts',
+    '',
+    'export type ActiveBuiltinCatalog = {',
+    formatActiveBuiltinsType(activeBuiltinModels),
+    '}',
+    '',
+    'export type BuiltinVendorKey = keyof ActiveBuiltinCatalog',
+    "export type BuiltinModelKind = 'text' | 'image' | 'video' | 'audio' | 'model3d'",
+    '',
+    'export type ActiveBuiltinModelRefForKind<K extends BuiltinModelKind> = {',
+    '  [V in BuiltinVendorKey]: K extends keyof ActiveBuiltinCatalog[V]',
+    '    ? ActiveBuiltinCatalog[V][K] extends string',
+    '      ? Readonly<{ vendorKey: V; modelKey: ActiveBuiltinCatalog[V][K] }>',
+    '      : never',
+    '    : never',
+    '}[BuiltinVendorKey]',
+    '',
+    'export type ActiveBuiltinModelKey = {',
+    '  [V in BuiltinVendorKey]: {',
+    '    [K in keyof ActiveBuiltinCatalog[V]]: ActiveBuiltinCatalog[V][K] extends string',
+    '      ? ActiveBuiltinCatalog[V][K]',
+    '      : never',
+    '  }[keyof ActiveBuiltinCatalog[V]]',
+    '}[BuiltinVendorKey]',
+    '',
+  ].join('\n')
+}
+
+export function renderModelFactsModule({
+  piAiVersion,
+  thinkingLevels = MODEL_THINKING_LEVELS,
+  activeThinkingLevels = THINKING_LEVELS,
+  upstreamInputModalities = MODEL_INPUT_MODALITIES,
+  textFacts,
+}) {
+  const factEntries = Object.entries(textFacts)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, fact]) => formatFactEntry(key, fact))
+    .join('\n')
+
+  return [
+    '// AUTO-GENERATED by scripts/gen-model-facts.mjs — DO NOT EDIT BY HAND.',
+    '// Sources: @earendil-works/pi-ai + electron/catalog/piOwnerMap.json + curated builtin seeds.',
+    '// Regenerate with: pnpm run gen:model-facts',
+    '',
+    'export type {',
+    '  ActiveBuiltinCatalog,',
+    '  ActiveBuiltinModelKey,',
+    '  ActiveBuiltinModelRefForKind,',
+    '  BuiltinModelKind,',
+    '  BuiltinVendorKey,',
+    "} from './activeBuiltinCatalog.generated.js'",
+    '',
+    `export const PI_AI_SOURCE_VERSION = ${tsString(piAiVersion)} as const`,
+    '',
+    `export const GENERATED_THINKING_LEVELS = ${JSON.stringify(thinkingLevels)} as const`,
+    'export type ThinkingLevel = (typeof GENERATED_THINKING_LEVELS)[number]',
+    '',
+    `export const GENERATED_ACTIVE_THINKING_LEVELS = ${JSON.stringify(activeThinkingLevels)} as const`,
+    'export type ActiveThinkingLevel = (typeof GENERATED_ACTIVE_THINKING_LEVELS)[number]',
+    '',
+    `export const GENERATED_UPSTREAM_INPUT_MODALITIES = ${JSON.stringify(upstreamInputModalities)} as const`,
+    "export type UpstreamInputModality = (typeof GENERATED_UPSTREAM_INPUT_MODALITIES)[number] | 'pdf' | 'audio' | 'video'",
+    '',
+    `export const GENERATED_CAPABILITY_FLAGS = ${JSON.stringify(CAPABILITY_FLAGS)} as const`,
+    'export type CapabilityFlag = (typeof GENERATED_CAPABILITY_FLAGS)[number]',
+    '',
+    'export type ThinkingLevelMap = Readonly<Partial<Record<ThinkingLevel, string | null>>>',
+    "export type TextModelProtocol = 'openai-compatible' | 'openai-responses' | 'anthropic' | 'google-generative-ai'",
+    '',
+    'export type RelayOverrideFacts = Readonly<{',
+    '  evidence: string',
+    '  checkedAt: string',
+    '  reasoning?: boolean',
+    '  offToken?: string | null',
+    '  thinkingLevelMap?: ThinkingLevelMap',
+    '  inputModalities?: readonly UpstreamInputModality[]',
+    '}>',
+    '',
+    'export type UpstreamTextModelFact = Readonly<{',
+    '  piProvider: string',
+    '  piApi: string',
+    '  piModelId: string',
+    '  declareReasoning: boolean',
+    '  textProtocol: TextModelProtocol | null',
+    '  reasoning: boolean',
+    '  reasoningLevels: readonly ThinkingLevel[]',
+    '  offToken: string | null | undefined',
+    '  canTurnOffThinking: boolean',
+    '  thinkingLevelMap: ThinkingLevelMap | null',
+    '  inputModalities: readonly UpstreamInputModality[]',
+    '  capabilityFlags: readonly CapabilityFlag[]',
+    '  contextWindow: number | null',
+    '  maxOutputTokens: number | null',
+    '  relayOverrides: RelayOverrideFacts | null',
+    '}>',
+    '',
+    'export const UPSTREAM_TEXT_MODEL_FACTS = {',
+    factEntries,
+    '} as const satisfies Readonly<Record<string, UpstreamTextModelFact>>',
+    '',
+    'export type UpstreamTextModelKey = keyof typeof UPSTREAM_TEXT_MODEL_FACTS',
+    '',
+    'export type DeclaredUpstreamTextMeta = Readonly<{',
+    '  textProtocol?: TextModelProtocol',
+    '  reasoning?: true',
+    '  thinkingLevelMap?: ThinkingLevelMap',
+    '}>',
+    '',
+    '/** 返回已批准声明推理/协议的内置文本模型 meta 片段（单一生成真源，禁止手抄）。 */',
+    'export function declaredTextModelMeta<K extends UpstreamTextModelKey>(modelKey: K): DeclaredUpstreamTextMeta {',
+    '  const fact = UPSTREAM_TEXT_MODEL_FACTS[modelKey] as UpstreamTextModelFact | undefined',
+    '  if (!fact) return {}',
+    '  return {',
+    '    ...(fact.textProtocol ? { textProtocol: fact.textProtocol } : {}),',
+    '    ...(fact.declareReasoning && fact.reasoning && fact.thinkingLevelMap',
+    '      ? { reasoning: true as const, thinkingLevelMap: fact.thinkingLevelMap }',
+    '      : {}),',
+    '  }',
+    '}',
+    '',
+  ].join('\n')
+}
+
+function createPiRowReader(piRoot) {
+  const fileCache = new Map()
+  return (owner, modelKey) => {
+    const file = path.join(piRoot, 'dist/providers/data', owner.file)
+    if (!fs.existsSync(file)) return undefined
+    let parsed = fileCache.get(file)
+    if (!parsed) {
+      parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
+      fileCache.set(file, parsed)
+    }
+    const id = owner.id ?? modelKey
+    const group = parsed[owner.api]
+    if (!group || typeof group !== 'object') return undefined
+    return Object.values(group).find((row) => row?.id === id && row.api === owner.api)
+  }
+}
+
+export async function generateModelFactsOutputs(root = repoRoot) {
+  const piRoot = fs.realpathSync(path.join(root, 'node_modules/@earendil-works/pi-ai'))
+  const piPkg = JSON.parse(fs.readFileSync(path.join(piRoot, 'package.json'), 'utf8'))
+  const ownerMapPath = path.join(root, OWNER_MAP_REL)
+  const ownerMap = JSON.parse(fs.readFileSync(ownerMapPath, 'utf8'))
+  const { facts, errors } = buildUpstreamTextFacts({
+    ownerMap,
+    readPiRow: createPiRowReader(piRoot),
+  })
+  if (errors.length > 0) {
+    throw new Error(`Invalid model facts inputs:\n${errors.map((e) => `  - ${e}`).join('\n')}`)
+  }
+  const seedUrl = pathToFileURL(path.join(root, 'electron/catalog/seedBuiltins.ts')).href
+  const seedMod = await import(seedUrl)
+  const applyBuiltinSeeds = seedMod.applyBuiltinSeeds ?? seedMod.default?.applyBuiltinSeeds
+  if (typeof applyBuiltinSeeds !== 'function') {
+    throw new Error('Could not load applyBuiltinSeeds from electron/catalog/seedBuiltins.ts')
+  }
+  const activeBuiltinModels = collectActiveBuiltinModels(applyBuiltinSeeds)
+  return {
+    [GENERATED_FILE_REL]: renderModelFactsModule({
+      piAiVersion: piPkg.version,
+      textFacts: facts,
+    }),
+    [GENERATED_BUILTINS_FILE_REL]: renderActiveBuiltinCatalogModule(activeBuiltinModels),
+  }
+}
+
+export async function main(argv = process.argv.slice(2), root = repoRoot) {
+  const check = argv.includes('--check')
+  const outputs = await generateModelFactsOutputs(root)
+  const relPaths = Object.keys(outputs)
+  if (check) {
+    const drifted = []
+    for (const rel of relPaths) {
+      const fullPath = path.join(root, rel)
+      if (!fs.existsSync(fullPath)) {
+        drifted.push(`${rel}（缺失）`)
+        continue
+      }
+      const actual = fs.readFileSync(fullPath, 'utf8')
+      if (actual !== outputs[rel]) drifted.push(rel)
+    }
+    if (drifted.length > 0) {
+      console.error(`✖ 模型事实生成文件已漂移：${drifted.join('、')}`)
+      console.error('  → 请运行 pnpm run gen:model-facts 同步更新，禁止手改生成文件。')
+      return 1
+    }
+    console.log(`✅ 模型事实生成同步：${relPaths.join(' + ')} 与 @earendil-works/pi-ai + piOwnerMap.json + curated 种子一致。`)
+    return 0
+  }
+  for (const rel of relPaths) {
+    const fullPath = path.join(root, rel)
+    fs.mkdirSync(path.dirname(fullPath), { recursive: true })
+    fs.writeFileSync(fullPath, outputs[rel], 'utf8')
+  }
+  console.log(`✅ 已生成 ${relPaths.map((rel) => `${rel}（${outputs[rel].split('\n').length} 行）`).join('，')}`)
+  return 0
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const code = await main()
+  if (code !== 0) process.exit(code)
+}

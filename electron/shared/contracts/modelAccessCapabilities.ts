@@ -103,6 +103,7 @@ export const REFERENCE_TASK_KINDS: readonly DeclaredReferenceProfileKind[] = PRO
 
 export const AI_SDK_PROVIDER_KINDS = ['openai-compatible', 'anthropic', 'openai-responses'] as const
 export const VENDOR_AUTH_TYPES = ['none', 'bearer', 'x-api-key', 'query'] as const
+export type VendorAuthType = (typeof VENDOR_AUTH_TYPES)[number]
 export const ASSET_MEDIA_KINDS = ['image', 'video', 'audio'] as const
 
 // Mirrors every `AssetIngestion.strategy` in electron/catalog/types.ts. Kept in

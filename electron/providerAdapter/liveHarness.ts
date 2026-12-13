@@ -8,6 +8,7 @@ import type { ProviderAdapterRun } from "./types";
 import type { ConnectionCertificationService } from "../integrationCertification/service";
 import { redactAdapterSecrets } from "./redaction";
 import { isTerminalAdapterRunStage } from "../shared/contracts/providerAdapterContract";
+import { defaultVendorAuthTypeForProviderKind } from "../shared/catalog/vendorAuth";
 
 type LiveConfig = {
   invocationId: string;
@@ -81,7 +82,7 @@ export async function runLiveProviderAdapterHarnessFromEnv(service: ConnectionCe
         vendorName: config.vendorName,
         baseUrl: config.baseUrl,
         apiKey: sourceKey,
-        authType: config.providerKind === "anthropic" ? "x-api-key" : "bearer",
+        authType: defaultVendorAuthTypeForProviderKind(config.providerKind),
         providerKind: config.providerKind || "openai-compatible",
         models: config.models,
       },
