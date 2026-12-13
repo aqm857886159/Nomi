@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -152,7 +153,8 @@ async function rpcRaw(
  * 画布写要租约（2026-09-21 删掉 legacy `canvas.addNodes/connect/setPrompt/deleteNodes` 之后，
  * 裸 bearer 一条写路都没有）。这个夹具给一份已验证的会话 + 连接证明，让断言落在被测的那件事上。
  */
-async function leasedCanvasWriteFixture(projectId: string, randomSecret: string) {
+async function leasedCanvasWriteFixture(projectId: string, randomSecret: string, stale = false) {
+  const record = readWorkspaceProject(projectId, getWorkspaceRepositoryDeps())!;
   await server!.close();
   server = await startRpcServer({
     runTask: async (req) => {
@@ -163,8 +165,8 @@ async function leasedCanvasWriteFixture(projectId: string, randomSecret: string)
     projectSessionAuthority: {
       verifyLease: vi.fn(async () => ({
         projectId,
-        immutableProjectUuid: "33333333-3333-4333-8333-333333333333",
-        projectGeneration: 1,
+        immutableProjectUuid: record.immutableProjectUuid,
+        projectGeneration: record.projectGeneration! + (stale ? 1 : 0),
         canonicalRootDigest: "root-digest",
       })),
     } as never,
@@ -252,12 +254,15 @@ describe("capabilityCore/rpcServer", () => {
     });
     rendererUp = true;
     openProjectId = binding.projectId;
-    const verifyLease = vi.fn(async () => ({
-      projectId: binding.projectId,
-      immutableProjectUuid: binding.immutableProjectUuid,
-      projectGeneration: binding.projectGeneration,
-      canonicalRootDigest: "root-digest",
-    }));
+    const verifyLease = vi.fn(async (_handle: string, { scope }: { scope: string }) => {
+      if (scope === "export:read" || scope === "timeline:write") throw Object.assign(new Error("scope is insufficient"), {code: "project_scope_changed"})
+      return {
+        projectId: binding.projectId,
+        immutableProjectUuid: binding.immutableProjectUuid,
+        projectGeneration: binding.projectGeneration,
+        canonicalRootDigest: "root-digest",
+      }
+    });
     server = await startRpcServer({
       runTask: async () => ({ id: "t", status: "succeeded", assets: [] }),
       isProjectOpen: (id) => id === binding.projectId,
@@ -326,6 +331,9 @@ describe("capabilityCore/rpcServer", () => {
     expect(nonDocument).toMatchObject({ status: 200, body: { ok: true, result: { timeline: [] } } });
     expect(rendererOps).toContain("timeline.read");
     expect(verifyLease).toHaveBeenLastCalledWith("verified-lease", expect.objectContaining({ scope: "timeline:read" }));
+    const forbidden = await rpcRaw({method: "timeline.write", params: {leaseHandle: "verified-lease", operation: "undo"}, planConfirmed: true}, identity)
+    expect(forbidden).toMatchObject({status: 403, body: {error: {code: "project_scope_changed"}}})
+    expect(rendererOps).not.toContain("timeline.write")
 
     const assetRead = await rpc(
       "asset.read",
@@ -842,5 +850,39 @@ describe("capabilityCore/rpcServer", () => {
     const forged = await rpc("nomi_confirm_generation_gate", { challengeToken: "signed-challenge-token" });
     expect(forged).toMatchObject({ status: 403, body: { ok: false, error: { code: "mcp_connection_unauthenticated" } } });
     expect(confirmGenerationInNomi).toHaveBeenCalledTimes(1);
+  });
+
+  it("decodes multi-byte UTF-8 CJK characters split across TCP chunks without U+FFFD corruption", async () => {
+    const name = "分镜剧本测试-镜头一";
+    const bodyBuf = Buffer.from(JSON.stringify({ method: "project.create", params: { name } }), "utf8");
+    // Find the first 3-byte UTF-8 CJK sequence and split strictly inside that character.
+    const splitAt = bodyBuf.indexOf(Buffer.from("分", "utf8")) + 1;
+    expect(splitAt).toBeGreaterThan(1);
+    const rawResponse = await new Promise<string>((resolve, reject) => {
+      const socket = net.connect(server!.port, "127.0.0.1", () => {
+        const header = [
+          "POST /rpc HTTP/1.1",
+          `Host: 127.0.0.1:${server!.port}`,
+          `Authorization: Bearer ${token}`,
+          "Content-Type: application/json",
+          `Content-Length: ${bodyBuf.length}`,
+          "Connection: close",
+          "",
+          "",
+        ].join("\r\n");
+        socket.write(header);
+        socket.write(bodyBuf.subarray(0, splitAt));
+        setTimeout(() => socket.write(bodyBuf.subarray(splitAt)), 5);
+      });
+      const chunks: Buffer[] = [];
+      socket.on("data", (chunk) => chunks.push(chunk));
+      socket.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+      socket.on("error", reject);
+    });
+    const jsonStart = rawResponse.indexOf("\r\n\r\n");
+    const parsed = JSON.parse(rawResponse.slice(jsonStart + 4)) as { ok: boolean; result?: { name?: string } };
+    expect(parsed.ok).toBe(true);
+    expect(parsed.result?.name).toBe(name);
+    expect(parsed.result?.name).not.toContain("\uFFFD");
   });
 });

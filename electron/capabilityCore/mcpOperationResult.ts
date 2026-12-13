@@ -1,0 +1,136 @@
+import { isSecretFieldName, redactKernel } from '../shared/redaction/redactKernel'
+import { safeNomiDeepLink } from './mcpToolResultsArtifact'
+import type { ResultLocale, ToolOutcome } from './mcpToolResults'
+
+type Row = Record<string, unknown>
+const rec = (value: unknown): Row => value && typeof value === 'object' && !Array.isArray(value) ? value as Row : {}
+const str = (value: unknown) => typeof value === 'string' ? value : ''
+const scalar = (value: unknown) => typeof value === 'number' ? String(value) : str(value)
+
+export function operationState(result: unknown): string {
+  const value = rec(result)
+  const operation = rec(value.operation)
+  const state = str(value.executionState) || str(value.status) || str(operation.status) || str(value.state) || str(operation.state)
+  if (state === 'completed') return 'succeeded'
+  return state || (value.started === true ? 'submitted' : '')
+}
+
+export function isOperationTerminal(result: unknown): boolean {
+  return ['succeeded', 'failed', 'needs_attention', 'cancelled'].includes(operationState(result))
+    || rec(result).nextAction === 'ask_user_to_check_provider_do_not_generate'
+}
+
+export function safeMediaUrl(input: unknown): string | undefined {
+  const raw = str(input).trim()
+  if (!raw) return
+  try {
+    const url = new URL(raw)
+    if (url.username || url.password || url.hash || [...url.searchParams.keys()].some(isSecretFieldName)) return
+    if (/\/(?:Users|home)\//i.test(decodeURIComponent(raw))) return
+    if (url.protocol === 'nomi-local:') {
+      if (url.hostname === 'asset' && !url.search) return raw
+      if (url.hostname === 'production-preview' && [...url.searchParams.keys()].join() === 'preview') return raw
+      return
+    }
+    if (['https:', 'http:'].includes(url.protocol) && redactKernel(raw, { urls: 'local', preserveOpaque: true }) === raw) return raw
+  } catch { return }
+}
+
+export type OperationMedia = { kind: 'image' | 'video'; url: string; localUrl?: string; poster?: string }
+
+export function operationMedia(result: unknown): OperationMedia[] {
+  const value = rec(result)
+  const operation = rec(value.operation)
+  const outputs = new Map<string, OperationMedia>()
+  for (const source of [value, operation, rec(value.result), rec(operation.result)]) {
+    const items = [source.media, source.assets, source.artifacts, source.outputs].flatMap(list => Array.isArray(list) ? list : [])
+    for (const item of [...items, source.output, source.asset, source.artifact, source]) {
+      const row = rec(item)
+      const preview = rec(row.preview)
+      const url = safeMediaUrl(row.outputUrl ?? row.assetUrl ?? row.url ?? row.previewUrl ?? preview.url ?? preview.nomiUrl ?? row.thumbnailUrl ?? item)
+      if (!url || outputs.has(url)) continue
+      const type = str(row.kind) || str(row.type) || str(row.mimeType)
+      if (/audio|text|script|document/i.test(type)) continue
+      const kind = /video/i.test(type) || /\.(mp4|webm|mov)(\?|$)/i.test(url) ? 'video' : 'image'
+      const localUrl = [preview.nomiUrl, row.thumbnailUrl, row.localUrl, url].map(safeMediaUrl).find(item => item?.startsWith('nomi-local:'))
+      const poster = safeMediaUrl(row.thumbnailUrl ?? rec(row.poster).url ?? rec(row.poster).nomiUrl ?? row.poster)
+      outputs.set(url, { kind, url, localUrl, poster })
+    }
+  }
+  return [...outputs.values()]
+}
+
+// The host-only approval envelope and provider requests never belong in MCP Apps or text.
+function publicValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(publicValue)
+  if (typeof value === 'string') return safeMediaUrl(value) ?? redactKernel(value)
+  if (!value || typeof value !== 'object') return value
+  return Object.fromEntries(Object.entries(value)
+    .filter(([key]) => !isSecretFieldName(key) && !/(?:private|provider|vendor).?url/i.test(key) && !['handoff', 'raw', 'providerRequest', 'envelope', '_nomiThumbnail', '_nomiPreviewUrl'].includes(key))
+    .map(([key, item]) => [key, publicValue(item)]))
+}
+
+export function generationView(result: unknown, args: Row = {}, locale: ResultLocale = 'en') {
+  const value = rec(result)
+  const started = rec(value.started)
+  const source = Object.keys(started).length ? started : value
+  const challenge = rec(value.challenge)
+  const operation = rec(source.operation ?? value.operation ?? rec(value.approved).operation ?? challenge.operation)
+  const candidate = rec(operation.candidate ?? source.candidate ?? source.contract ?? operation.contract ?? args.candidate)
+  const params = rec(candidate.parameters ?? source.parameters ?? args.parameters)
+  const operationId = str(source.operationId ?? operation.operationId ?? value.operationId ?? args.operationId ?? args.runId)
+  const projectId = str(source.projectId ?? operation.projectId ?? challenge.projectId ?? value.projectId ?? args.projectId)
+  const model = str(candidate.modelId ?? source.modelId ?? source.model ?? challenge.model ?? args.modelId ?? args.modelKey)
+  const mode = str(candidate.mode ?? source.mode ?? args.mode)
+  const variant = str(candidate.variantId ?? source.variantId ?? args.variantId)
+  const ratio = str(params.aspectRatio ?? params.aspect_ratio ?? source.aspectRatio)
+  const duration = scalar(params.durationSeconds ?? params.duration ?? source.durationSeconds ?? source.duration)
+  const total = rec(rec(source.pricing).total)
+  const budget = rec(source.budget)
+  const currency = str(budget.currency ?? total.currency ?? source.currency ?? challenge.currency)
+  const actual = budget.actual ?? source.cost
+  const maximum = 'maximumCost' in source ? source.maximumCost : challenge.maximumCost
+  const amount = actual ?? maximum ?? total.knownSubtotal
+  const unknown = Number(total.unknownShotCount ?? challenge.unknownShotCount ?? source.unknownShotCount) > 0
+  const en = locale === 'en'
+  const label = actual != null ? (en ? 'Spent' : '已花费') : maximum != null ? (en ? 'Max' : '上限') : (en ? 'Estimate' : '预估')
+  const cost = typeof amount === 'number' && !(unknown && !amount)
+    ? [label, currency, amount, unknown ? (en ? '+ unpriced' : '+ 未知价') : ''].join(' ').trim()
+    : unknown || maximum === null || budget.actual === null ? (en ? 'Cost unknown' : '费用未知') : ''
+  const status = operationState(source) || operationState(operation)
+  const media = operationMedia(source)
+  const link = str(source.openInNomi ?? value.openInNomi)
+  const openInNomi = safeNomiDeepLink(link) || safeNomiDeepLink(`nomi://project/${projectId}/run/${operationId}`)
+  const failed = ['failed', 'needs_attention'].includes(status)
+  const message = str(source.notice) || str(rec(source.recovery).message) || str(rec(source.error).message) || str(source.error)
+    || (failed ? (en ? 'Review the operation in Nomi before retrying.' : '请先在 Nomi 核查任务，再决定是否重试。') : '')
+  const chips = [model, variant, mode, ratio, duration ? duration.replace(/s?$/, 's') : '', scalar(params.resolution), cost].filter(Boolean)
+  return { projectId, operationId, model, mode, variant, aspectRatio: ratio, duration, cost, status, media, chips, message, openInNomi }
+}
+
+export function operationOutcome(tool: string, args: Row, result: Row, locale: ResultLocale): ToolOutcome {
+  const data = rec(publicValue(result))
+  // The upgraded project lease is a continuation handle for this client. Never echo receipt tokens.
+  const leaseHandle = rec(result.approved).leaseHandle
+  if (typeof leaseHandle === 'string') data.approved = { ...rec(data.approved), leaseHandle }
+  if (tool === 'nomi_operation_gate' && args.phase === 'decide' && typeof result.leaseHandle === 'string') {
+    data.leaseHandle = result.leaseHandle
+  }
+  const view = generationView(data, rec(publicValue(args)), locale)
+  const en = locale === 'en'
+  const preview = tool === 'nomi_operation_preview'
+  const draft = tool === 'nomi_operation_plan'
+  const status = preview ? (en ? 'Preview' : '预览') : view.status || (draft ? (en ? 'Draft' : '草稿') : (en ? 'Status unknown' : '状态未知'))
+  const next = view.status === 'succeeded' ? 'view_output'
+    : ['failed', 'cancelled', 'needs_attention'].includes(view.status) ? 'review_in_nomi'
+    : str(rec(data.started).nextAction ?? data.nextAction) || (draft ? 'preview' : preview ? 'request_gate' : args.phase === 'decide' ? 'execute' : 'observe')
+  const outputUrl = view.media[0]?.url
+  const recommendation = rec(data.recommendation)
+  const suggestion = [str(recommendation.label), str(recommendation.modeLabel), ...(Array.isArray(recommendation.reasons) ? recommendation.reasons : [])].filter(Boolean).join(' · ')
+  const text = [
+    [status, view.operationId].filter(Boolean).join(' · '), view.chips.join(' · '),
+    suggestion && (en ? 'Recommended · ' : '推荐 · ') + suggestion,
+    view.message, outputUrl, view.openInNomi, (en ? 'Next · ' : '下一步 · ') + next,
+  ].filter(Boolean).join('\n')
+  return { text, outcome: { ...data, ...view, kind: 'generation', outputUrl, nextActions: [next] } }
+}

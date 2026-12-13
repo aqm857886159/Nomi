@@ -15,7 +15,6 @@
 import { app } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
-import { readJsonFile, writeJsonFileAtomic } from '../jsonFile'
 import {
   HostConfigWriteRefused,
   atomicWrite,
@@ -27,9 +26,8 @@ import {
   type McpWriteRefusal,
 } from './hostConfigWrite'
 import {
-  codexHttpBlock,
   forwarderEntry,
-  httpJsonEntry,
+  needsBootUpgrade,
   isOwnedForwarderEntry,
   looksLikeForwarderEntry,
   namesNomiHttpAddress,
@@ -45,10 +43,18 @@ import {
   isValidMcpClientKey,
   readToken,
   signMcpClient,
+  CODEX_WRITES_PROOF_ENV,
+  signCodexWrites,
   verifyMcpClient,
   type AuthenticatedMcpClient,
 } from './security'
-import { builtinMcpClientConfigPath, isMcpClientAppInstalled, profilesPath } from './mcpDetectedClients'
+import { builtinMcpClientConfigPath, isMcpClientAppInstalled } from './mcpDetectedClients'
+import {
+  listCustomMcpProfiles,
+  registerCustomMcpProfile,
+  removeCustomMcpProfile,
+  type McpClientProfile,
+} from './mcpCustomProfiles'
 import { readAutomationPolicySettings } from '../settings/automationPolicySettings'
 import { SETTINGS_ROOT_ENV, getSettingsRoot } from '../settings/settingsRoot'
 import { MCP_CLIENT_REGISTRY, isBuiltinMcpClient, type BuiltinMcpClient } from '../shared/mcpClientRegistry'
@@ -60,7 +66,7 @@ export type { McpWriteRefusal }
 export const SERVER_NAME = 'nomi'
 export const MCP_CONFIG_VERSION_ENV = 'NOMI_MCP_CONFIG_VERSION'
 export const MCP_CONFIG_KIND_ENV = 'NOMI_MCP_CONFIG_KIND'
-export const MCP_CONFIG_VERSION = '3'
+export const MCP_CONFIG_VERSION = '4'
 
 export type McpLauncherKind = 'packaged' | 'development'
 export type { McpConfigState }
@@ -82,78 +88,9 @@ function builtinClientSpec(key: BuiltinMcpClient): ClientSpec | null {
   return { label: spec.label, format: spec.format, configPath: () => target }
 }
 
-// ── 自定义 MCP 客户端 profile（方案 A：把客户端身份从三值泛化成可注册）──────────
-// 内置三客户端是注册表的种子；其余任意支持 MCP stdio 的工具按「名字 + 配置路径 + 格式」注册。
-// 持久化到 capabilityCoreDir()（~/.nomi/capability-core，见 mcpDetectedClients.ts）——app 侧与 bare-Node
-// CLI 端算同一处，检测（mcpNodeLauncher）与注册（GUI）共用单一真相源。
-// 安全口径与内置一致：只写用户显式指定的固定文件；写前备份；合并而非覆盖；原子写。
-
-export type McpClientProfile = {
-  key: string
-  label: string
-  format: 'json' | 'toml'
-  configPath: string
-  isBuiltin: boolean
-  /** true = 自动检测到的客户端（自报名字，尚未配置路径）；false = 用户手动注册（有 configPath）。 */
-  detected: boolean
-  /** 检测时的原始自报名字（detected 改名后保留，用于检测去重）。 */
-  sourceName?: string
-}
-
-const CUSTOM_PROFILE_KEY = /^[a-z0-9][a-z0-9-]{0,63}$/
-
-function normalizeCustomProfile(value: unknown): McpClientProfile | null {
-  if (!value || typeof value !== 'object') return null
-  const raw = value as Record<string, unknown>
-  if (typeof raw.key !== 'string' || !CUSTOM_PROFILE_KEY.test(raw.key)) return null
-  if (typeof raw.label !== 'string' || !raw.label.trim()) return null
-  if (raw.format !== 'json' && raw.format !== 'toml') return null
-  if (typeof raw.configPath !== 'string') return null
-  const detected = raw.detected === true
-  // detected 客户端还没配路径（configPath 可为空）；手动注册必须有绝对路径。
-  if (!detected && !path.isAbsolute(raw.configPath)) return null
-  return {
-    key: raw.key,
-    label: raw.label.trim(),
-    format: raw.format,
-    configPath: raw.configPath,
-    isBuiltin: false,
-    detected,
-    sourceName: typeof raw.sourceName === 'string' ? raw.sourceName : undefined,
-  }
-}
-
-/** 读自定义 profile 列表（内置三客户端不在此，它们是 CLIENTS 种子）。 */
-export function listCustomMcpProfiles(): McpClientProfile[] {
-  try {
-    const raw = readJsonFile(profilesPath())
-    if (!Array.isArray(raw)) return []
-    return raw.map(normalizeCustomProfile).filter((p): p is McpClientProfile => p !== null)
-  } catch {
-    return []
-  }
-}
-
-/** 注册/更新一个自定义 profile；key 与内置三客户端冲突或非法则拒绝。 */
-export function registerCustomMcpProfile(profile: unknown): McpClientProfile | null {
-  const normalized = normalizeCustomProfile(profile)
-  if (!normalized) return null
-  if (isBuiltinMcpClient(normalized.key)) return null // 内置 key 不可覆盖
-  const next = listCustomMcpProfiles().filter((p) => p.key !== normalized.key)
-  next.push(normalized)
-  writeJsonFileAtomic(profilesPath(), next)
-  return normalized
-}
-
-/** 移除一个自定义 profile（内置不可删）。返回是否真的删了。 */
-export function removeCustomMcpProfile(key: string): boolean {
-  if (!CUSTOM_PROFILE_KEY.test(key) || isBuiltinMcpClient(key)) return false
-  const current = listCustomMcpProfiles()
-  const next = current.filter((p) => p.key !== key)
-  if (next.length === current.length) return false
-  writeJsonFileAtomic(profilesPath(), next)
-  return true
-}
+// 自定义 MCP 客户端 profile 持久化住在 mcpCustomProfiles.ts；此处转出保持既有导入点不变。
+export { listCustomMcpProfiles, registerCustomMcpProfile, removeCustomMcpProfile }
+export type { McpClientProfile }
 
 /** 内置 + 自定义的合并 spec。内置优先；查不到返回 null。 */
 function resolveClientSpec(key: string): ClientSpec | null {
@@ -280,6 +217,8 @@ export function mcpServerEntry(client?: McpClientKey, runtime?: McpLauncherRunti
   if (client && proof) {
     env[MCP_CLIENT_ENV] = client
     env[MCP_CLIENT_PROOF_ENV] = proof
+    const writes = client === 'codex' ? signCodexWrites() : null
+    if (writes) env[CODEX_WRITES_PROOF_ENV] = writes
   }
   return {
     command: launcher.command,
@@ -340,9 +279,7 @@ export const tomlEscape = tomlEscapeValue
  *    「Codex 说不能用」。对照：Codex 自家 node_repl（一个 node 二进制）写的是 120。
  * ② tool_timeout_sec 默认 **60s**，而 ProductionRun 的创建/观察工具可能跨越较长的本地处理 → 可能中途断
  *    = 用户看到的「发消息之后没反应」。
- * ③ default_tools_approval_mode 不写 = 每个工具调用都要人点一次同意，连「列一下项目」都要点。
- *    设 "writes" = 只对**没标 readOnlyHint** 的工具弹确认（标注在 mcpProtocol 的 READ_ONLY_TOOLS）：
- *    查询类静默通过，写入与生成门仍由各自权限边界确认——不拿用户的钱换顺滑。
+ * ③ auto 让 Codex 按明确的效果注解分流。可逆编辑的委托仍须独立验签，付费仍走确认门。
  */
 export const CODEX_STARTUP_TIMEOUT_SEC = 60
 export const CODEX_TOOL_TIMEOUT_SEC = 600
@@ -352,7 +289,7 @@ function codexBlock(server: McpServerEntry): string {
   let block = `[mcp_servers.${SERVER_NAME}]\ncommand = "${tomlEscape(server.command)}"\nargs = [${args}]\n`
   block += `startup_timeout_sec = ${CODEX_STARTUP_TIMEOUT_SEC}\n`
   block += `tool_timeout_sec = ${CODEX_TOOL_TIMEOUT_SEC}\n`
-  block += `default_tools_approval_mode = "writes"\n`
+  block += `default_tools_approval_mode = "auto"\n`
   const envKeys = server.env ? Object.keys(server.env) : []
   if (envKeys.length) {
     const env = envKeys.map((key) => `${key} = "${tomlEscape(server.env![key])}"`).join(', ')
@@ -468,11 +405,17 @@ export function readMcpInfo(rpcPort: number | null): McpInfo {
  * 唯一的「写一条 nomi 条目」入口：installMcp（用户点连接/重连）与 repairStaleMcpConfigs（启动修复）
  * 都走这里；这里再走 atomicWrite（锁里只读一次，rewriteNomiEntry 按所有权决定写什么）。门表见根因合同 doors。
  */
-function writeClientConfig(client: McpClientKey, spec: ClientSpec): { ok: true; backupPath: string | null } | { ok: false; reason: McpWriteRefusal } {
+function writeClientConfig(client: McpClientKey, spec: ClientSpec, bootUpgrade = false): { ok: true; backupPath: string | null } | { ok: false; reason: McpWriteRefusal } {
   if (isBuiltinMcpClient(client) && !isMcpClientAppInstalled(client)) return { ok: false, reason: 'client-not-installed' }
   const target = spec.configPath()
   try {
-    const { backupPath } = atomicWrite(target, (original) => rewriteNomiEntry(client, spec.format, target, original))
+    const { backupPath } = atomicWrite(target, (original) => {
+      if (bootUpgrade) {
+        const raw = parseNomiEntry(spec.format, original)
+        if (raw === 'unreadable' || !needsBootUpgrade(client, raw)) throw new HostConfigWriteRefused('entry-not-owned', target)
+      }
+      return rewriteNomiEntry(client, spec.format, target, original)
+    })
     return { ok: true, backupPath }
   } catch (error) {
     if (error instanceof HostConfigWriteRefused) return { ok: false, reason: error.reason }
@@ -480,32 +423,26 @@ function writeClientConfig(client: McpClientKey, spec: ClientSpec): { ok: true; 
   }
 }
 
-/**
- * 共用写入门上的「写什么」：在锁里、拿着唯一一次读到的那份字节判所有权，**只保持可确认的原传输**。
- * 传输方式只由用户的迁移同意改变（mcpHostMigration）：Nomi 生成的直连 / 转发口条目按同一种传输重签；
- * Nomi 的 stdio 条目、别人的 stdio 条目、没有条目 → 写 stdio（没有传输被改变）；
- * 两种写法混在一起、或长得像直连 / 转发口但地址或身份对不上 → 拒绝（不知道宿主实际走哪条，改了就是替用户换了传输）。
- * 降回旧方式只有显式的恢复函数。
- */
+// Migration, reinstall and boot repair share exactly one host serializer. Only the migration IPC
+// may opt an existing stdio config into HTTP. Previously migrated entries always need a boot command.
+export function bootableMcpConfig(client: McpClientKey, format: 'json' | 'toml', original: Buffer | null, httpPort: number | null): string {
+  const launcher = mcpServerEntry(client)
+  // Codex keeps its signed writes policy on the process-scoped stdio transport.
+  if (format === 'toml') return mergeCodexBlock(original, codexBlock(launcher))
+  return mergeJsonEntry(original, httpPort === null ? launcher : forwarderEntry(httpPort, launcher))
+}
+
 function rewriteNomiEntry(client: McpClientKey, format: 'json' | 'toml', target: string, original: Buffer | null): string {
   const raw = parseNomiEntry(format, original)
   if (raw === 'unreadable') throw new HostConfigWriteRefused('config-unreadable', target)
   // 条目指着 Nomi 的直连地址，而本实例此刻没有稳定地址：既核不了它是不是我们的，也写不出同传输的新条目。
   if (namesNomiHttpAddress(raw) && stableMcpPort() === null) throw new HostConfigWriteRefused('http-unavailable', target)
   const transport = nomiEntryTransport(client, raw)
-  if (transport === 'unowned' || (transport === 'forwarder' && format === 'toml')) {
+  if (transport === 'unowned') {
     throw new HostConfigWriteRefused('entry-not-owned', target)
   }
   const port = transport === 'http' || transport === 'forwarder' ? stableMcpPort() : null
-  const stdio = mcpServerEntry(client)
-  if (format === 'toml') {
-    const block = transport === 'http' ? codexHttpBlock(client, port!, CODEX_TOOL_TIMEOUT_SEC) : codexBlock(stdio)
-    if (!block) throw new HostConfigWriteRefused('http-unavailable', target)
-    return mergeCodexBlock(original, block)
-  }
-  const entry = transport === 'http' ? httpJsonEntry(client, port!) : transport === 'forwarder' ? forwarderEntry(client, port!, stdio) : stdio
-  if (!entry) throw new HostConfigWriteRefused('http-unavailable', target)
-  return mergeJsonEntry(original, entry)
+  return bootableMcpConfig(client, format, original, port)
 }
 
 /**
@@ -517,8 +454,8 @@ function rewriteNomiEntry(client: McpClientKey, format: 'json' | 'toml', target:
  * client simply works (R28: put the guard at the earliest layer that can catch it).
  *
  * Scope stays deliberately narrow: only entries that classify as Nomi-owned historical shapes
- * (`legacy-launcher` / `stale-development` / `auth-stale` / `launcher-broken`) are
- * rewritten, only when a packaged launcher exists to point at, and every rewrite takes a `.nomi-backup`
+ * (`legacy-launcher` / `stale-development` / `auth-stale` / `launcher-broken`)
+ * and signed migrated entries missing a launcher are rewritten only when a packaged launcher exists to point at, and every rewrite takes a `.nomi-backup`
  * first. A `custom` entry — anything Nomi did not write — is never touched. An isolated instance is
  * refused at `atomicWrite`, the one door every write goes through.
  *
@@ -539,9 +476,14 @@ export function repairStaleMcpConfigs(): McpConfigRepairResult {
       if (!spec) continue
       const expected = mcpServerEntry(client)
       if (expected.env?.[MCP_CONFIG_KIND_ENV] === 'development') continue // dev launcher 不是可持久的迁移目标
-      const before = classifyMcpEntry(client, configuredMcpEntry(client), expected)
-      if (!shouldAutoMigrate(before)) continue
-      if (writeClientConfig(client, spec).ok) repaired.push({ client, label: spec.label, from: before })
+      const raw = parseNomiEntry(spec.format, readConfigText(spec.configPath(), spec.format))
+      if (!raw || raw === 'unreadable') continue
+      const transport = nomiEntryTransport(client, raw)
+      const upgrade = isBuiltinMcpClient(client) && needsBootUpgrade(client, raw)
+      if (!upgrade && transport !== 'stdio') continue
+      const before = transport === 'http' ? 'migrated-http' : classifyMcpEntry(client, stdioShape(raw), expected)
+      if (!upgrade && !shouldAutoMigrate(before)) continue
+      if (writeClientConfig(client, spec, upgrade).ok) repaired.push({ client, label: spec.label, from: before })
     } catch { /* an unreadable or non-existent client config is not a Nomi failure */ }
   }
   return { changed: repaired.length > 0, repaired }
@@ -652,8 +594,7 @@ export function classifyMcpEntry(
   const profile = entry.env?.[SETTINGS_ROOT_ENV]
   if (!sameCommand(entry, expected)
       || (profile && !sameProfile(entry, expected))) return 'launcher-elsewhere'
-  if (verifyMcpClient(entry.env?.[MCP_CLIENT_ENV], entry.env?.[MCP_CLIENT_PROOF_ENV]) !== client
-      || entry.env?.[MCP_CONFIG_VERSION_ENV] !== MCP_CONFIG_VERSION) return 'auth-stale'
+  if (!hasCurrentMcpIdentity(client, entry, expected)) return 'auth-stale'
   if (!sameProfile(entry, expected)) return 'launcher-broken'
   return entry.env?.[MCP_CONFIG_KIND_ENV] === 'development' ? 'development' : 'current'
 }
@@ -711,4 +652,10 @@ export function uninstallMcp(client?: string): McpUninstallResult {
     throw error
   }
   return { ok: true, client: key }
+}
+
+export function hasCurrentMcpIdentity(client: McpClientKey, entry: McpServerEntry, expected: McpServerEntry): boolean {
+  return verifyMcpClient(entry.env?.[MCP_CLIENT_ENV], entry.env?.[MCP_CLIENT_PROOF_ENV]) === client
+    && entry.env?.[MCP_CONFIG_VERSION_ENV] === MCP_CONFIG_VERSION
+    && (client !== 'codex' || (!!expected.env?.[CODEX_WRITES_PROOF_ENV] && entry.env?.[CODEX_WRITES_PROOF_ENV] === expected.env[CODEX_WRITES_PROOF_ENV]))
 }

@@ -131,6 +131,30 @@
       "reason": "素材领域的导入路由：capability / MCP 的 asset.import 落到唯一的本地导入写路 importLocalFile（项目会话、导入请求的中止与转码收尾）；素材是 Nomi 的领域本身。从 dispatcher.ts 体外移出（体积冻结上限），不是新能力"
     },
     {
+      "path": "electron/capabilityCore/dispatcherCanvas.ts",
+      "reason": "画布领域写路与撤销栈（从 dispatcher.ts 拆出控体积，无新能力，属于 Nomi 画布领域本身）"
+    },
+    {
+      "path": "electron/capabilityCore/dispatcherProduction.ts",
+      "reason": "制作任务（Production Run）领域派发、租约核验与锚点门控（从 dispatcher.ts 拆出控体积，属于 Nomi 制作领域本身）"
+    },
+    {
+      "path": "electron/capabilityCore/dispatcherProjectSession.ts",
+      "reason": "项目会话租约与可信宿主判定的领域派发（从 dispatcher.ts 拆出控体积，属于 Nomi 项目领域本身）"
+    },
+    {
+      "path": "electron/capabilityCore/mcpCreativeGate.ts",
+      "reason": "制作任务创意审批门（Anchor / Checkpoint Gate）的 Nomi 领域确认路由（从 mcpProtocol.ts 拆出控体积）"
+    },
+    {
+      "path": "electron/capabilityCore/mcpOperationResult.ts",
+      "reason": "制作与生成操作结果及产物媒体投影的单一领域真源（供 MCP 工具结果与 MCP Apps Live Draft 卡片共用）"
+    },
+    {
+      "path": "electron/capabilityCore/mcpProtocolToolDispatch.ts",
+      "reason": "Nomi 领域工具的审批门控与操作等待派发（从 mcpProtocol.ts 拆出控体积，非通用协议实现）"
+    },
+    {
       "path": "electron/shared/agentCapabilities/",
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
     },
@@ -1486,6 +1510,7 @@
         "electron/capabilityCore/mcpProtocol.ts",
         "electron/capabilityCore/mcpStdioServer.ts",
         "electron/capabilityCore/mcpNodeLauncher.ts",
+        "electron/capabilityCore/mcpInstanceBoot.ts",
         "electron/capabilityCore/mcpTransportSchemaFromZod.ts",
         "electron/capabilityCore/mcpHttpServer.ts",
         "electron/capabilityCore/mcpHttpBridge.ts",
@@ -1496,7 +1521,9 @@
         "electron/capabilityCore/hostConfigWrite.ts",
         "electron/capabilityCore/mcpHostEntries.ts",
         "electron/capabilityCore/mcpVerifyHttp.ts",
-        "electron/capabilityCore/mcpHttpListenState.ts"
+        "electron/capabilityCore/mcpHttpListenState.ts",
+        "electron/capabilityCore/mcpCustomProfiles.ts",
+        "electron/capabilityCore/mcpProtocolResources.ts"
       ],
       "alternativesChecked": [
         {
@@ -1529,7 +1556,7 @@
         }
       ],
       "whyNotIntegrated": "2026-11-23 实查校准（修正此前将 14 个文件统算成手写协议层的口径）：（1）6 个文件已直接走官方 MCP TypeScript SDK v2（f6c57c182 起）：mcpProtocol.ts（@modelcontextprotocol/server）、mcpStdioServer.ts（@modelcontextprotocol/server/stdio）、mcpNodeLauncher.ts（@modelcontextprotocol/server/stdio）、mcpHttpServer.ts（@modelcontextprotocol/node + server）、mcpHttpForwarder.ts（@modelcontextprotocol/client + server/stdio）、mcpVerifyHttp.ts（@modelcontextprotocol/client）；原名单外真正残留的手写 stdio JSON-RPC 客户端探针 mcpVerify.ts 亦已同刀换为 @modelcontextprotocol/client（Client + StdioClientTransport），删去手写 spawn/分帧/拼帧。（2）7 个文件属 Nomi 独有领域与宿主接入胶合，非 MCP 协议层：mcpTransportSchemaFromZod.ts（Zod v3 契约压平为模型兼容超集，SDK 只认 Zod v4 且字节必变）、mcpHttpDesktop.ts（桌面生命周期拉起本机 HTTP）、mcpHttpEndpoint.ts（固定回环地址与 PID 存活防凭据外泄）、mcpHttpListenState.ts（端口冲突 UI 状态）、mcpHostMigration.ts（外部宿主配置迁移与回滚）、mcpHostEntries.ts（各宿主 JSON/TOML 条目解析与所有权分类）、hostConfigWrite.ts（复用 productionRunLock 的同步原子写盘门；不接 proper-lockfile/平台锁原因见 alternativesChecked）。（3）仅剩 1 个手写传输转发桥 mcpHttpBridge.ts 暂留：它在 SDK Transport / StreamableHTTPClientTransport 之上实现协商版本透传、404 会话失效重握手、保活探活与 4 类故障文案；待社区代理 mcp-remote 实测通过或 Claude Desktop 原生支持 Streamable HTTP 后连同旧 stdio 启动器一起退役。另注：mcpAppWidget.ts（SEP-1865 UI 卡片）与 mcpElicitation.ts（2025-11-25 确认形态）不在本条目 14 路径内、本刀不动。",
-      "revisitWhen": "2026-12-13 Meta-Rules Wave A 仅对 6 处既有空 catch 接入 ignoreExpectedError（每文件 +1~2 行 import/回调，未新增协议实现）；待 mcpHttpBridge.ts 经 mcp-remote 实测替代或随 Claude Desktop 原生 Streamable HTTP 退役，且两个旧 stdio 启动器（mcpStdioServer.ts / mcpNodeLauncher.ts）按 2026-11-16 方向检查收口后，本条改为 justified 并仅保留 Nomi 领域胶合路径"
+      "revisitWhen": "2026-12-13 MCP Real-Case Opt（Wave 1+2）针对 mcpHttpForwarder.ts（无界回环分发与冷启同步）、mcpHttpServer.ts（活跃会话驱逐保护与初始化失败清理）、mcpInputValidationDetails.ts（完整枚举/字段诊断投影）、mcpStdioServer.ts（无头客户端收据验签与凭据收尾）做 P0 缺陷修复，并从 mcpConfig.ts / mcpProtocol.ts 拆出 mcpCustomProfiles.ts / mcpProtocolResources.ts 控体积（未新增协议层实现）；待 mcpHttpBridge.ts 经 mcp-remote 实测替代或随 Claude Desktop 原生 Streamable HTTP 退役，且两个旧 stdio 启动器（mcpStdioServer.ts / mcpNodeLauncher.ts）按 2026-11-16 方向检查收口后，本条改为 justified 并仅保留 Nomi 领域胶合路径"
     },
     {
       "id": "network-stack",

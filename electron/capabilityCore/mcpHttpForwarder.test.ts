@@ -37,6 +37,12 @@ async function countingServer(): Promise<{ port: number; seen: Seen[] }> {
   return { port: (server.address() as { port: number }).port, seen }
 }
 
+function writeInstance(pid = process.pid): void {
+  fs.writeFileSync(path.join(capabilityDir, 'instance.json'), JSON.stringify({
+    version: 2, pid, port: 30001, token: 'fixture', projectsRoot: capabilityDir, heartbeatAt: Date.now(),
+  }))
+}
+
 function writeEndpoint(port: number, pid: number): void {
   fs.writeFileSync(path.join(capabilityDir, 'mcp-http.json'), JSON.stringify({ url: mcpHttpUrl(port), port, pid }))
 }
@@ -45,6 +51,7 @@ beforeEach(() => {
   capabilityDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-forwarder-'))
   vi.stubEnv('NOMI_CAPABILITY_DIR', capabilityDir)
   ensureToken()
+  writeInstance()
 })
 afterEach(async () => {
   vi.unstubAllEnvs()
@@ -57,6 +64,9 @@ describe('liveForwarderUrl：三项全对才给地址', () => {
     writeMcpHttpEndpoint(4242)
     expect(liveForwarderUrl({ NOMI_MCP_HTTP_PORT: '4242' })).toBe('http://127.0.0.1:4242/mcp')
     expect(liveForwarderUrl({ NOMI_MCP_HTTP_PORT: '4242', NOMI_MCP_HTTP_URL: 'http://127.0.0.1:4242/mcp' })).toBe('http://127.0.0.1:4242/mcp')
+    writeInstance(process.ppid)
+    expect(liveForwarderUrl({ NOMI_MCP_HTTP_PORT: '4242' })).toBeNull()
+    writeInstance()
     // 宿主配置里的地址被改成别的端口 / 路径 / 主机
     for (const url of ['http://127.0.0.1:1/mcp', 'http://127.0.0.1:4242/other', 'http://evil.example:4242/mcp', 'http://localhost:4242/mcp']) {
       expect(liveForwarderUrl({ NOMI_MCP_HTTP_PORT: '4242', NOMI_MCP_HTTP_URL: url }), url).toBeNull()
@@ -140,4 +150,28 @@ describe('真转发口进程：宿主配置里的地址被改成本机别的端�
     expect(stable.seen.length).toBeGreaterThan(0)
     expect(stable.seen[0]).toMatchObject({ method: 'POST', url: '/mcp', client: 'claude-desktop' })
   }, 30_000)
+})
+
+it.each(['cold', 'refused'])('boots the expected library and waits for the matching HTTP advert on %s', async (mode) => {
+  const probe = http.createServer()
+  await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve))
+  const port = (probe.address() as {port: number}).port
+  await new Promise<void>((resolve) => probe.close(() => resolve()))
+  if (mode === 'cold') fs.rmSync(path.join(capabilityDir, 'instance.json'))
+  else writeEndpoint(port, process.pid)
+  const app = `
+    const fs = require('node:fs'), dir = process.env.NOMI_CAPABILITY_DIR + '/', port = Number(process.env.NOMI_MCP_HTTP_PORT)
+    const server = require('node:http').createServer((req, res) => {
+      fs.writeFileSync(dir + 'observed', JSON.stringify([process.env.NOMI_LAUNCH_BACKGROUND, process.env.NOMI_MCP_CLIENT_PROOF, req.headers['x-nomi-mcp-client']]))
+      res.writeHead(500)
+      res.end()
+      server.close()
+    })
+    fs.writeFileSync(dir + 'instance.json', JSON.stringify({ version: 2, pid: process.pid, port: 30002, token: 'fixture', projectsRoot: dir, heartbeatAt: Date.now() }))
+    server.listen(port, '127.0.0.1', () => fs.writeFileSync(dir + 'mcp-http.json', JSON.stringify({port,pid:process.pid,url:'http://127.0.0.1:' + port + '/mcp'})))
+    setTimeout(() => process.exit(1), 8000).unref()
+  `
+  await runForwarder({ NOMI_MCP_HTTP_PORT: String(port), NOMI_MCP_HTTP_URL: mcpHttpUrl(port),
+    NOMI_MCP_APP_COMMAND: process.execPath, NOMI_MCP_APP_ARGS: JSON.stringify(['-e', app]) })
+  expect(JSON.parse(fs.readFileSync(path.join(capabilityDir, 'observed'), 'utf8'))).toEqual(['1', null, 'claude-desktop'])
 })
