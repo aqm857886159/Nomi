@@ -22,7 +22,7 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { CENTER_PLACEMENT_ANCHOR, placementOrigin } from '../model/canvasPlacement'
 import { CANVAS_RESULT_DRAG_MIME, createNodeFromDraggedResult, parseCanvasResultDrag } from './canvasResultDrag'
 import { reportCanvasFeedback } from './canvasFeedback'
-import { isProjectExecutionContextCurrent, withProjectAction } from '../../project/projectCanvasReadSurface'
+import { isProjectExecutionContextCurrent, isProjectImportCancellation, withProjectAction } from '../../project/projectCanvasReadSurface'
 import type { BrowserAssetCanvasImportItem } from '../../../ui/browser/overlay/globalAssetPopoverEvents'
 import type { TiptapDocJson } from '../model/generationCanvasTypes'
 import i18n from '../../../i18n'
@@ -398,12 +398,13 @@ export function importLocalFilesToGenerationCanvas(
       if (result.skippedOverLimitCount > 0) notes.push(i18n.t('generationCommon.canvas.importOverLimit', { count: result.skippedOverLimitCount }))
       for (const message of mediaImportRejectionMessages(result.rejected)) notes.push(message)
       if (result.failedCount > 0) notes.push(i18n.t('generationCommon.canvas.importFailedCount', { count: result.failedCount }))
-      if (notes.length) reportCanvasFeedback(notes.join('；'), result.failedCount > 0 ? 'error' : 'warning', { projectId: projectContext.binding.projectId, identity: 'canvas-import', reason: 'import-incomplete' })
+      if (notes.length) reportCanvasFeedback(notes.join(i18n.t('assetLibrary.listSeparator')), result.failedCount > 0 ? 'error' : 'warning', { projectId: projectContext.binding.projectId, identity: 'canvas-import', reason: 'import-incomplete' })
       // 只返回导入**成功**的：失败的卡留在画布上（error，可重试），不算导入好了。
       return result.succeededNodeIds
     })
-    .catch(() => {
-      // 整条导入链路抛异常：此前被吞掉，用户拖了没反应也没提示。
+    .catch((error: unknown) => {
+      // 整条导入链路抛异常：此前被吞掉，用户拖了没反应也没提示。换项目 / 项目失效是取消，不算失败。
+      if (isProjectImportCancellation(error)) return []
       reportCanvasFeedback(i18n.t('generationCommon.canvas.importFailedAll'), 'error', { projectId: projectContext.binding.projectId, identity: 'canvas-import', reason: 'import-threw' })
       return []
     })

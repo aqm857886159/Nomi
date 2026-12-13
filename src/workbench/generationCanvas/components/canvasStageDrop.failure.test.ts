@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
+import { SurfacePortWireError } from '../../../../electron/shared/surfacePortBinding'
 
 // UXC-029 / UXC-043：拖入素材——整条导入链路抛异常要说一声；部分失败 / 超限的提示走 i18n（英文界面不冒中文）。
-vi.mock('../../project/projectCanvasReadSurface', () => {
+vi.mock('../../project/projectCanvasReadSurface', async (original) => {
   const project = { binding: { projectId: 'project-a', immutableProjectUuid: 'uuid-a', projectGeneration: 1 }, signal: new AbortController().signal, assertCurrent: () => undefined }
-  return { withProjectAction: (run: (issued: typeof project) => unknown) => run(project), isProjectExecutionContextCurrent: () => true }
+  return { ...(await original<typeof import('../../project/projectCanvasReadSurface')>()), withProjectAction: (run: (issued: typeof project) => unknown) => run(project), isProjectExecutionContextCurrent: () => true }
 })
 const importMock = vi.fn()
 vi.mock('../adapters/assetImportAdapter', () => ({ importLocalMediaFilesToGenerationCanvas: (...args: unknown[]) => importMock(...args) }))
@@ -24,6 +25,12 @@ describe('importLocalFilesToGenerationCanvas 失败说明', () => {
     expect(feedback).toHaveBeenCalledTimes(1)
     expect(feedback.mock.calls[0]?.[0]).toBe(i18n.t('generationCommon.canvas.importFailedAll'))
     expect(feedback.mock.calls[0]?.[1]).toBe('error')
+  })
+
+  it('导入中途换了项目（project_binding_stale）= 取消，不报失败', async () => {
+    importMock.mockRejectedValue(new SurfacePortWireError('project_binding_stale'))
+    await expect(run()).resolves.toEqual([])
+    expect(feedback).not.toHaveBeenCalled()
   })
 
   it('全部成功：不出任何失败说明', async () => {

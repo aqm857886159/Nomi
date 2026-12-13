@@ -20,7 +20,7 @@ import { nodeNamesInOrder } from '../../generation/list/nodeFallbackName'
 import { canvasScopeUnselectableReasons, hasSelectableCanvasScope, planCanvasGenerationScope } from '../runner/generationScopeFacts'
 import { confirmAndRunPlan } from './batchPlanPreview'
 import { reportCanvasFeedback } from './canvasFeedback'
-import { withProjectAction } from '../../project/projectCanvasReadSurface'
+import { isProjectImportCancellation, withProjectAction } from '../../project/projectCanvasReadSurface'
 
 function rowLabel(node: GenerationCanvasNode, fallbackName: string): string {
   const shot = resolveStoryboardShotLabel(node, storyboardLabelSource(useWorkbenchStore.getState().storyboardDesignsByDocumentId))
@@ -102,6 +102,8 @@ const openBatches = new Set<string>()
 /** 派发这批节点；一个都没得勾 = 'empty'（调用方说一句话），否则弹确认（逐项勾选）并返回 'started'。 */
 export function runGroupGenerate(nodeIds: readonly string[]): 'empty' | 'started' {
   if (!hasGroupGenerateCandidates(nodeIds)) return 'empty'
+  // 点「生成」即动作起点：签发此刻打开的项目，失败说明挂在它名下（不在失败时再去读「当前项目」）。
+  const project = withProjectAction((issued) => issued)
   const live = useGenerationCanvasStore.getState()
   const plan = planCanvasGenerationScope('group', nodeIds, live)
   const batchKey = nodeIds.slice().sort().join('|')
@@ -110,10 +112,10 @@ export function runGroupGenerate(nodeIds: readonly string[]): 'empty' | 'started
   // plan 的成员是默认勾上的那几个；确认后按卡上勾的再问一次主人（见 confirmAndRunPlan 的 itemized）。
   void confirmAndRunPlan(plan, { initiator: 'user', itemized: { rows: groupGenerateRows(plan) } })
     // 确认 / 开出价阶段抛错（跑起来之后的失败由 runPlanWithToasts 自己报）：此前整个吞掉，点了「生成」毫无反应。
-    .catch(() => {
-      const projectId = withProjectAction((issued) => issued)?.binding.projectId
-      if (projectId === undefined) return
-      reportCanvasFeedback(i18n.t('generationCommon.batchPlan.exception'), 'error', { projectId, identity: `group-generate:${batchKey}`, reason: 'start-failed', nodeIds: [...nodeIds] })
+    .catch((error: unknown) => {
+      // 换项目 / 项目失效是取消，不是失败，不说话。
+      if (!project || isProjectImportCancellation(error)) return
+      reportCanvasFeedback(i18n.t('generationCommon.batchPlan.exception'), 'error', { projectId: project.binding.projectId, identity: `group-generate:${batchKey}`, reason: 'start-failed', nodeIds: [...nodeIds] })
     })
     .finally(() => { openBatches.delete(batchKey) })
   return 'started'
