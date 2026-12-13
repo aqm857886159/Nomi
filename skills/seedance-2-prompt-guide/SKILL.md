@@ -28,7 +28,9 @@ metadata:
         author: Dex
         changes: >-
           Nomi replaces the frontmatter (directory-matching name, bilingual title and summary, license field) and adds one
-          pointer line under the frontmatter for the Chinese edition; the English body is unchanged. The upstream
+          pointer line under the frontmatter for the Chinese edition, plus one sentence saying that duration, resolution
+          and reference counts follow the model selected in Nomi (the limits listed below are the Jimeng app's); the
+          English body is unchanged. The upstream
           Chinese edition is shipped unmodified as references/SKILL.zh-CN.md. The cover is a Nomi line illustration
           (assets/cover.svg rendered to cover.png), not upstream artwork.
         evidence:
@@ -41,7 +43,7 @@ metadata:
         provenance: illustration
 ---
 
-> Nomi: when the user works in Chinese, read `references/SKILL.zh-CN.md` for the Chinese edition of this guide. 用户用中文交流时，改读 `references/SKILL.zh-CN.md`（同一份指南的中文版）。
+> Nomi: when the user works in Chinese, read `references/SKILL.zh-CN.md` for the Chinese edition of this guide. 用户用中文交流时，改读 `references/SKILL.zh-CN.md`（同一份指南的中文版）。 Duration, resolution and number of reference assets follow the parameters of the model selected in Nomi; the limits listed below are the Jimeng app's and are for reference only. 时长、清晰度和参考素材数量以 Nomi 中所选模型的参数为准；下文列的是即梦 App 的限制，仅供参考。
 
 
 # Seedance 2.0 Video Prompt Writing Guide

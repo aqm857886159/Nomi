@@ -329,6 +329,9 @@ describe("built-in skill packs", () => {
       expect(files["LICENSE.txt"]).toContain("Copyright (c) 2026 Dex");
       expect(files["references/SKILL.zh-CN.md"]).toContain("Seedance 2.0");
       expect(files["SKILL.md"]).toContain("references/SKILL.zh-CN.md");
+      // 正文列的是即梦 App 的限制；指路行必须声明 Nomi 里以所选模型为准，否则 Agent 会把 720p / 15 秒当成 Nomi 的上限。
+      expect(files["SKILL.md"]).toContain("时长、清晰度和参考素材数量以 Nomi 中所选模型的参数为准；下文列的是即梦 App 的限制，仅供参考。");
+      expect(files["SKILL.md"]).toContain("follow the parameters of the model selected in Nomi");
       expect(fs.statSync(path.join(SKILLS_DIR, DIR, "assets/cover.png")).size).toBeGreaterThan(0);
     });
 
