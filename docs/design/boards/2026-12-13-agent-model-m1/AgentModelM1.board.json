@@ -1,0 +1,263 @@
+{
+  "$comment": "Agent 常驻输入栏 · 模型切换器 M1（单层 328px 分签弹层 + 全量单源品牌标 + 内联推理分段胶囊 + >8 项内联搜索 + IconSparkles 自动选）。2026-12-13 用户对照「M1（#1915）vs A（线上）」拍板「我觉得这部分设计没问题」；同日 Mac 协调裁决自动选行图标改用 IconSparkles（取代与「定位」冲突的 IconFocus2）并将 UI-3 面板内联错误卡拆出至独立 PR #1928。实现合同 = 本清单 + 设计实验室 agent-panel-v4 屏（生产组件本体）。",
+  "board": "AgentModelM1",
+  "stage": "built",
+  "manifestOnly": true,
+  "exploration": {
+    "canvas": "https://claude.ai/artifact/97RfUDANUXMvo173P8ngdH",
+    "note": "「M1（#1915）vs A（线上）」对照：单层 328px 分签弹层（对话 / 图片默认 / 视频默认）+ 全量单源品牌标 + 推理深度内联分段胶囊 + >8 模型搜索 + IconSparkles 自动选图标；用户 2026-12-13 确认「我觉得这部分设计没问题」。"
+  },
+  "approvedOn": "2026-12-13",
+  "approval": {
+    "date": "2026-12-13",
+    "quote": "我觉得这部分设计没问题",
+    "source": "2026-12-13 用户审阅「M1（#1915）vs A（线上）」拍板「我觉得这部分设计没问题」；同日 Mac 协调裁决（IC_kwDOST9iqs8AAAAByW64zw）定「自动选 / Auto」行使用 IconSparkles（取代与「定位」冲突的 IconFocus2，同步登记 docs/design/nomi-design-system.md §6 语义图标表）；UI-3 面板内联错误卡已拆出至独立 PR #1928，不混入本板",
+    "canvas": "https://claude.ai/artifact/97RfUDANUXMvo173P8ngdH"
+  },
+  "supersedes": [
+    {
+      "board": "2026-12-05-agent-model-thinking/AgentModelThinking",
+      "element": "agent.model-menu.grid",
+      "was": "模型菜单四行左缘对齐（标签 | 二级 NomiSelect 下拉 | 单价 三列 subgrid），每次换模型需点击两层嵌套下拉，且无模型品牌图标与搜索过滤",
+      "now": "Option M1 单层 328px 分签模型弹层（[对话 | 图片默认 | 视频默认]）：零嵌套下拉，列表 >8 自动露内联搜索框（Escape 非空先清词、空时关弹层），每行 24px 单源品牌标 + 名称 + 供应商/能力描述 + 积分 + 蓝色勾选；图片/视频首项固定「自动选 / Auto」（IconSparkles）；底栏单行「连接模型 › | 去设置」",
+      "reason": "2026-12-13 用户对照「M1（#1915）vs A（线上）」拍板「我觉得这部分设计没问题」：消除二级嵌套下拉陷阱，单层直选并让模型品牌、能力描述与搜索一目了然，同 commit 替换旧实现不留双轨"
+    },
+    {
+      "board": "2026-12-05-agent-model-thinking/AgentModelThinking",
+      "element": "agent.model-menu.reasoning-row",
+      "was": "模型菜单「对话」下单独一行「推理 · 档 ⌄」，点开二级 NomiSelect 下拉再选档",
+      "now": "模型弹层「对话」分签顶部内联推理深度分段胶囊（低 / 中 / 高 / 超高 / 最高，含 7 档可关模型）：一键直选、无二级下拉，顶部共用提示「越高想得越久，难题更稳」；只有一档的模型不渲染",
+      "reason": "推理深度是高频切换的少量离散档位，内联分段胶囊省掉一次下拉点击，同时完整保留 12-05 D-1205-reasoning-level-names 与 D-1205-reasoning-default-medium 语义"
+    },
+    {
+      "board": "2026-12-05-agent-model-thinking/AgentModelThinking",
+      "element": "agent.composer.model-level",
+      "was": "输入栏模型钮纯文字读作「模型名 · 档」，无品牌识别图标",
+      "now": "输入栏模型钮左侧增加当前对话模型 16px 单色品牌标（NomiIdentityIcon size=sm），宽面板上限 196px、留 gap-1 px-1 透气间距，默认停靠 340 与最窄 300 仍由家族名先让、≤285 去「·」",
+      "reason": "与画布底栏模型格保持单源品牌识别一致（modelFamilyIcons.ts），扫一眼即辨当前对话模型家族"
+    }
+  ],
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "TapNow",
+      "absent": "同一处的模型下拉真截图需应用内登录查看：TapNow 帮助中心 docs.tapnow.ai/zh|en/docs/agent/chat-with-agent（2026-12-05 / 2026-12-13 核对）文字写明 Agent 输入框旁模型菜单承载对话模型与推理档位（关 / Light / Standard / Heavy，仅支持思考的模型出现），但公开页面截图展示的是画布与对话区，未截开模型弹层。和它的差别（逐条理由）：① Nomi 的 Agent 除对话外还驱动画布生图/生视频，M1 用顶部三签 [对话 | 图片默认 | 视频默认] 收拢三类选择在同一张 328px 单层弹层里，避免在弹层里再嵌二级下拉；② 推理档位用一键分段胶囊（档数跟模型走，保留 5 档与 7 档可关模型完整能力），不照搬固定 4 档；③ 列表 >8 项自动露出内联搜索框与 24px 单源品牌图标，适配 APIMart 20+ 模型长目录。"
+    },
+    {
+      "url": "https://www.liblib.tv/feature-updates",
+      "takeaway": "LibTV（登记同类）：画布与模型选择器在每个模型行前配统一识别图与能力副标，帮助创作者快速分辨不同生图/生视频模型。",
+      "decisionImpact": "确认了模型列表行采用「左侧品牌标 + 模型名与能力副标」的紧凑双行结构，并从单源 defaultGenerationModelOptions 同步供给设置页与 Agent 弹层。"
+    },
+    {
+      "url": "https://www.krea.ai/docs/user-guide/agent/overview",
+      "takeaway": "Krea Agent（登记同类）：提示框内模型与推理档位收在同一选择器内，支持一键切换而不另起工具栏按钮。",
+      "decisionImpact": "确认了推理档位留在模型选择器内部、作为「对话」分签顶部的内联分段胶囊直接点选。"
+    },
+    {
+      "url": "https://support.claude.com/en/articles/8664678-change-the-model-effort-and-thinking-settings",
+      "takeaway": "Claude.ai：发送键旁模型触发钮显示当前模型与 Effort 档位（Low / Medium / High / Extra high / Max，随模型动态露出）。",
+      "decisionImpact": "沿用 12-05 拍板的五档中英文命名与触发钮「模型 · 档」读法，升级为触发钮左侧加 16px 单色品牌标。"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "推理档位并进模型钮（模型 · 档）、档名 低/中/高/超高/最高（英文钮短名 Low/Med/High/XHigh/Max）、默认从「中」起",
+      "source": "2026-12-05 AgentModelThinking 板（D-1205-reasoning-in-model-button / D-1205-reasoning-level-names / D-1205-reasoning-default-medium）",
+      "stillValid": "算数：触发钮格式、档名与默认档位全部保留；仅触发钮左侧新增 16px 品牌标，弹层内的推理行从二级下拉升级为内联分段胶囊"
+    },
+    {
+      "what": "模型弹层四行 subgrid + 每行二级 NomiSelect 下拉；图片/视频默认与设置 › AI 策略数据同源",
+      "source": "2026-09-06 Agent 面板 v4 定稿 ⑤；2026-12-05 AgentModelThinking 板",
+      "stillValid": "数据同源继续算数；二级嵌套 NomiSelect 形式被 2026-12-13 本板 M1 单层 328px 分签弹层取代，同 commit 删旧不留双轨"
+    },
+    {
+      "what": "模型品牌图标单源映射（只认规范 modelKey / 档案家族，绝不按显示名借牌子，暗色反相）",
+      "source": "2026-11-14 K6（docs/design/nomi-design-system.md §6；src/config/modelFamilyIcons.ts）",
+      "stillValid": "算数：本次在 modelFamilyIcons.ts 补齐剩余对话模型官方 SVG 规则，经 defaultGenerationModelOptions 与 agentPanelV4ModelRows 单源透传至设置 › AI 策略与 Agent M1 弹层/触发钮"
+    },
+    {
+      "what": "图片/视频默认首行「自动选 / Auto」图标选型",
+      "source": "2026-12-13 Mac 协调裁决（IC_kwDOST9iqs8AAAAByW64zw）；docs/design/nomi-design-system.md §6",
+      "stillValid": "算数：改用 IconSparkles（13px / stroke 1.8，语义「让 AI / 系统替你自动选择」），取代与「定位」语义冲突的 IconFocus2"
+    }
+  ],
+  "components": [
+    "src/workbench/ai/v4/AgentPanelV4ModelTrigger.tsx",
+    "src/workbench/ai/v4/AgentPanelV4ModelPopover.tsx",
+    "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
+    "src/workbench/ai/v4/agentPanelV4ModelRows.ts"
+  ],
+  "appearsIn": [
+    {
+      "place": "常驻 Agent 面板输入栏与 M1 模型切换弹层（创作 / 生成 / 预览三个工作区共用同一面板宿主）",
+      "files": [
+        "src/workbench/ai/ProjectAgentResidentShell.tsx",
+        "src/workbench/ai/v4/AgentPanelV4Panel.tsx"
+      ],
+      "board": "AgentModelM1",
+      "element": "agent.composer.model-level"
+    },
+    {
+      "place": "设计实验室 Agent v4 画板（输入栏格、对话流 / 全自动整面板格、B2C 模型弹层样本）",
+      "files": [
+        "src/devlab/designLab/v4/states/02-composer.tsx",
+        "src/devlab/designLab/v4/states/03-flow.tsx",
+        "src/devlab/designLab/v4/states/07-auto-mode.tsx",
+        "src/devlab/designLab/v4/b2cFormFixtures.tsx",
+        "src/devlab/designLab/v4/agentPanelV4LabKit.tsx"
+      ],
+      "board": "AgentModelM1",
+      "element": "agent.model-menu.reasoning-row"
+    }
+  ],
+  "appearsInExcluded": [],
+  "boundarySheet": [
+    {
+      "where": "输入栏模型钮：16px 品牌标 + 最长模型名 + 最长档位，默认停靠面板 340（行宽 314）",
+      "max": "「[品牌标] Claude Sonnet 5.5 · 超高」/「[品牌标] Claude Sonnet 5.5 · XHigh」；目录里最长名「Qwen 3.8 2.4T A95B」「DeepSeek V4.1 Flash」",
+      "source": "假 APIMart 目录对话模型 24 个（ui.mjs --vendor fake-apimart 实读）；档名 src/i18n/locales/agentPanelV4.ts thinkingShort",
+      "layout": "钮最宽 196（含 16px 品牌标与 gap-1 px-1，面板拉宽时才碰得到）、与 Skill / 批准 / 发送同排；挤时家族名先缩、缩到连「两个字 + …」都放不下就整段不画，后半截不缩，档位不省略；整排不溢出、发送钮在框内",
+      "board": "AgentModelM1",
+      "element": "agent.composer.model-level"
+    },
+    {
+      "where": "输入栏模型钮：最窄面板 300（1060 宽停靠，行宽 274）",
+      "max": "同家族四个 GPT-6 要分得清；「GPT-6.1 Terra · 超高 / XHigh」在设计实验室与 agent-panel-mechanics 夹具里演",
+      "source": "WindowNarrow 板 composer.tight 阈值；agent-panel-mechanics.walk.mjs 340 / 300 实量",
+      "layout": "容器 ≤285 时档位去「·」只留档名、Skill 只留图标；名字家族名先让，16px 品牌标 + 后半截 + 档位完整可见",
+      "board": "AgentModelM1",
+      "element": "agent.composer.model-level"
+    },
+    {
+      "where": "模型弹层 M1：328px 单层分签 + 7 档推理胶囊 + 20+ 模型长列表搜索",
+      "max": "7 档且能关（off / minimal / low / medium / high / xhigh / max）；24+ 对话模型、30+ 图片/视频模型；空目录 0 个模型",
+      "source": "electron/shared/agentLane/laneContracts.ts LANE_THINKING_LEVELS；假 APIMart 完整目录",
+      "layout": "弹层固定 w-[328px] max-w-full（锚点同设 max-w-full 防 300px 窄面板溢出）；7 档推理胶囊单行/flex-wrap 自动适配不裁切；>8 模型自动露出内联搜索框（Escape 非空先清词、空时关弹层）；列表限高 max-h-[260px] overflow-y-auto，无嵌套下拉；无匹配时显空态文案",
+      "board": "AgentModelM1",
+      "element": "agent.model-menu.reasoning-row"
+    },
+    {
+      "where": "模型弹层 M1 分签头与列表行（对话 / 图片默认 / 视频默认）及「自动选」首行",
+      "max": "英文三签「Chat | Image default | Video default」+「Auto · Auto: GPT Image 2.6 Sunburst」（IconSparkles）+ 最长模型名 + 能力描述行「Text to image/Image edit · Up to 4K」+ 积分 + 选中蓝勾",
+      "source": "src/i18n/locales/agentPanelV4.ts；src/workbench/settings/defaultGenerationModelOptions.ts",
+      "layout": "三签等宽 flex-1 truncate 填满 328px 顶栏；图片/视频首行固定「自动选 / Auto」（IconSparkles 13px / stroke 1.8）与下方列表以细线分隔；列表每行左 24px NomiIdentityIcon、中名称+副标单行 truncate、右积分+蓝色勾选，无全宽硬分割线；空列表仍保留页脚「连接模型 › | 去设置」一步可走",
+      "board": "AgentModelM1",
+      "element": "agent.model-menu.grid"
+    }
+  ],
+  "elements": [
+    {
+      "id": "agent.composer.model-level",
+      "label": "输入栏模型钮读作「[16px 品牌标] 模型名 · 档」（GPT-6.1 Sol · 高）：不支持档位或档为「关」时不带档；名字挤时家族名先让、版本和型号最后让；容器 ≤285 去「·」；档位普通字色",
+      "change": "changed",
+      "component": "src/workbench/ai/v4/AgentPanelV4ModelTrigger.tsx",
+      "anchor": "[data-board=\"agent.composer.model-level\"]",
+      "status": "implemented",
+      "owner": "ui-agent-model-error",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow",
+        "long-text",
+        "disabled",
+        "selected"
+      ],
+      "stateNotes": "disabled = 模型不支持档位（DeepSeek V4 Pro）：钮上只有 16px 品牌标与模型名、没有档、没有灰钮；selected = 档为「关」时钮上不带档、菜单推理胶囊照出",
+      "assertions": [
+        "src/workbench/ai/v4/agentPanelV4Blocks.test.ts 推理档位并进模型钮",
+        "src/workbench/ai/v4/agentPanelV4ModelTrigger.test.ts 16px 品牌标与短档名",
+        "tests/ux/agent-panel-mechanics.walk.mjs readTrigger（340 / 300）",
+        "设计实验室 v4-composer-model-level / -en / -longest / -longest-en / -unsupported / -narrow / -narrow-en"
+      ]
+    },
+    {
+      "id": "agent.model-menu.reasoning-row",
+      "label": "模型弹层「对话」分签顶部内联推理深度胶囊（低 / 中 / 高 / 超高 / 最高，及 7 档可关模型）：一键直选、无二级下拉，顶部共用提示「越高想得越久，难题更稳」；有几档出几档；只有一档的模型不渲染",
+      "change": "changed",
+      "component": "src/workbench/ai/v4/AgentPanelV4ModelPopover.tsx",
+      "anchor": "[data-board=\"agent.model-menu.reasoning-row\"]",
+      "status": "implemented",
+      "owner": "ui-agent-model-error",
+      "states": [
+        "zh-en",
+        "dark",
+        "max-count",
+        "selected"
+      ],
+      "assertions": [
+        "src/workbench/ai/v4/agentPanelV4ModelRows.test.ts 推理那一行",
+        "src/workbench/ai/v4/agentPanelV4ModelPopover.test.ts M1 内联推理胶囊",
+        "src/workbench/ai/v4/agentPanelV4ModelPopover.dom.test.tsx 胶囊一键触发回调",
+        "tests/ux/agent-runtime-walk-support.mjs chooseThinkingLevel",
+        "设计实验室 v4-composer-model-popover / v4-composer-model-popover-seven"
+      ]
+    },
+    {
+      "id": "agent.model-menu.grid",
+      "label": "Option M1 单层 328px 分签模型弹层（[对话 | 图片默认 | 视频默认]）：零嵌套下拉，列表 >8 自动带内联搜索框（Escape 非空先清词），每行 24px 单源品牌标 + 名称 + 供应商/能力描述 + 积分 + 蓝色勾选；图片/视频首项固定「自动选 / Auto」（IconSparkles）；底部单行「连接模型 › | 去设置」",
+      "change": "changed",
+      "component": "src/workbench/ai/v4/AgentPanelV4ModelPopover.tsx",
+      "anchor": "[data-board=\"agent.model-menu.grid\"]",
+      "status": "implemented",
+      "owner": "ui-agent-model-error",
+      "states": [
+        "zh-en",
+        "dark",
+        "empty",
+        "max-count",
+        "selected"
+      ],
+      "assertions": [
+        "src/workbench/ai/v4/agentPanelV4ModelPopover.test.ts Option M1 tabs + search + logos + IconSparkles + zero nested NomiSelect",
+        "src/workbench/ai/v4/agentPanelV4ModelPopover.dom.test.tsx tabs + search + Escape-clear",
+        "tests/ux/agent-panel-form.walk.mjs model-electron",
+        "tests/ux/full-walk/playbooks/pb03-default-models.walk.mjs"
+      ]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "选择 / 切换对话模型（含 20+ 长列表快速检索）",
+      "before": "原模型弹层「对话」行内二级 NomiSelect 下拉",
+      "placement": "menu",
+      "frequency": "不知道（无切换埋点）；创作者按任务难度在主力对话模型间切换",
+      "peerPlacement": "TapNow / Krea / Claude.ai：输入框旁点击模型钮展开单层列表直接切换",
+      "ifRemoved": "无法在对话模型间切换，长列表里找不到目标模型",
+      "after": "agent.model-menu.grid"
+    },
+    {
+      "function": "查看当前对话模型与推理档位（含品牌图标一眼识别）",
+      "before": "输入栏纯文字模型钮「模型名 · 档」",
+      "placement": "direct",
+      "ifRemoved": "不知当前是谁在回复、开了哪一档推理，容易误用慢/贵模型",
+      "after": "agent.composer.model-level"
+    },
+    {
+      "function": "调整当前对话模型推理深度（低 / 中 / 高 / 超高 / 最高）",
+      "before": "原模型弹层「推理」行内二级 NomiSelect 下拉",
+      "placement": "menu",
+      "frequency": "不知道（无切换埋点）；遇复杂拆镜或速度要求时切换",
+      "peerPlacement": "TapNow / Krea / Claude.ai：全部收在模型切换弹层内与对话模型同入口",
+      "ifRemoved": "难题思考不足或简单请求耗时过久",
+      "after": "agent.model-menu.reasoning-row"
+    },
+    {
+      "function": "设置 Agent 默认生图 / 生视频模型与「自动选」（同源设置 › AI 策略）",
+      "before": "原模型弹层下两行二级 NomiSelect 下拉",
+      "placement": "menu",
+      "frequency": "不知道（无切换埋点）；按项目风格设定默认生成模型或保持自动选",
+      "peerPlacement": "Google Flow / LibTV：在提示区模型/设置弹层中配置默认图片/视频模型",
+      "ifRemoved": "Agent 生成素材时无法指定默认模型或回退自动选",
+      "after": "agent.model-menu.grid"
+    },
+    {
+      "function": "连接更多模型 / 前往模型设置",
+      "before": "原模型弹层底部动作行",
+      "placement": "menu",
+      "frequency": "低频（缺模型或换供应商时）",
+      "peerPlacement": "LibTV / TapNow：模型选择器底部提供设置/更多模型入口",
+      "ifRemoved": "无可用模型时缺少一步直达接入的出口",
+      "after": "agent.model-menu.grid"
+    }
+  ]
+}

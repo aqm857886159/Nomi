@@ -13,6 +13,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { verifyBuild } from '../../scripts/package-build-stamp.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { UI_DIR } from './uiDir.mjs'
+import { archiveAndCleanupTempRoot, archiveDriverEvidence } from './uiDriverArchive.mjs'
 import { UI_IPC_VERSION, reclaimUiIpcFiles, writeUiIpcFile } from './uiIpcFile.mjs'
 import {
   acquireInstanceLock, buildLaunchOptions, parseDriverArgs, profileBanner, seedDataFixture, shotFileName,
@@ -70,6 +71,33 @@ if (options.isolated && tempRoot) {
   launchOptions.capabilityDir = path.join(tempRoot, 'capability')
   launchOptions.hostConfigDir = path.join(tempRoot, 'host-config')
 }
+let tempRootTornDown = false
+const teardownTempRoot = () => {
+  if (tempRootTornDown) return null
+  tempRootTornDown = true
+  return archiveAndCleanupTempRoot({
+    tempRoot,
+    out: OUT,
+    userDataDir: launchOptions.userDataDir ?? null,
+    projectsDir: launchOptions.projectsDir ?? null,
+    cleanup: cleanupTempRoot,
+    onWarning: (msg) => logErr('archive', msg),
+  })
+}
+if (tempRoot) {
+  // 未预期退出时抢在 _test-temp.mjs 的 exit 钩子删 tempRoot 之前归档 logs 与 run.json。
+  process.prependOnceListener('exit', () => {
+    if (!tempRootTornDown && fs.existsSync(tempRoot)) {
+      archiveDriverEvidence({
+        tempRoot,
+        out: OUT,
+        userDataDir: launchOptions.userDataDir ?? null,
+        projectsDir: launchOptions.projectsDir ?? null,
+        onWarning: (msg) => logErr('archive', msg),
+      })
+    }
+  })
+}
 if (options.vendor) {
   const { startFakeApimartServer, writeFakeApimartCatalog } = await import('./_mcpL2Fixture.mjs')
   fakeVendor = await startFakeApimartServer({ pendingPolls: options.vendorPending, dropSubmits: options.vendorDropSubmit, failTasks: options.vendorFailTask })
@@ -102,7 +130,7 @@ if (options.vendor) {
 let launched = await launchNomiApp(launchOptions).catch(async (error) => {
   saveVendorHits()
   await fakeVendor?.close()
-  if (tempRoot) cleanupTempRoot(tempRoot)
+  teardownTempRoot()
   exitIfWalkSkipped(error)
 })
 let { app } = launched
@@ -225,6 +253,8 @@ const state = {
   data: options.data,
   out: OUT,
   tempRoot,
+  userDataDir: launchOptions.userDataDir ?? null,
+  projectsDir: launchOptions.projectsDir ?? null,
   executable: options.executablePath ?? 'dev-build',
   startedAt: new Date(startedAt).toISOString(),
   readySec,
@@ -438,7 +468,7 @@ await surface.lab?.close?.().catch(() => {})
 await launched.close().catch(() => {})
 saveVendorHits()
 await fakeVendor?.close()
-if (tempRoot) cleanupTempRoot(tempRoot)
+teardownTempRoot()
 releaseLock()
 console.log(`DRIVER STOPPED（证据留在 ${OUT}）`)
 process.exit(0)
