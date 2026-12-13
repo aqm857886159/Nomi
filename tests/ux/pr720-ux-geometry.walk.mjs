@@ -283,17 +283,8 @@ try {
   const labels = []
   const sendRights = []
   if (modelPopoverVisible) {
-    const chatTrigger = () => win.locator('[data-v4-popover="model"] [data-v4-model-row="对话"] button').first()
-    await clickOrFail(chatTrigger(), '模型弹层「对话」行触发器')
-    await win.waitForTimeout(700)
-    // 作用域：只认「对话」那颗触发器 aria-controls 指到的 listbox（页面上另有图片/视频两个）。
-    const listboxId = await chatTrigger().getAttribute('aria-controls')
-    const optionTexts = await win.evaluate((id) => {
-      const box = id ? document.getElementById(id) : null
-      if (!box) return []
-      return Array.from(box.querySelectorAll('[role="option"]')).map((o) => (o.textContent || '').trim())
-    }, listboxId)
-    const ranked = optionTexts.map((text, index) => ({ text, index })).filter((o) => o.text && o.text !== '自动选')
+    const optionTexts = await modelPopover.locator('[role="listbox"] [data-v4-model-option-label]').allTextContents()
+    const ranked = optionTexts.map((text, index) => ({ text: text.trim(), index })).filter((o) => o.text && o.text !== '自动选')
       .sort((a, b) => a.text.length - b.text.length)
     const picks = ranked.length >= 2 ? [ranked[0], ranked[ranked.length - 1]] : ranked
     for (let n = 0; n < picks.length; n += 1) {
@@ -301,11 +292,8 @@ try {
       if (n > 0) {
         await win.locator(SEL.model).first().click().catch(() => {})
         await win.waitForTimeout(500)
-        await clickOrFail(chatTrigger(), '模型弹层「对话」行触发器')
-        await win.waitForTimeout(600)
       }
-      const currentId = await chatTrigger().getAttribute('aria-controls').catch(() => listboxId)
-      await clickOrFail(win.locator(`#${currentId || listboxId} [role="option"]`).nth(pick.index), `对话行模型选项「${pick.text}」`)
+      await clickOrFail(modelPopover.locator('[role="listbox"] [role="option"]').nth(pick.index), `对话行模型选项「${pick.text}」`)
       await win.waitForTimeout(900)
       await win.keyboard.press('Escape').catch(() => {})
       await win.waitForTimeout(500)

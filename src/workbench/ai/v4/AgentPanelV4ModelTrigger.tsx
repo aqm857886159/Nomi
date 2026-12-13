@@ -13,16 +13,16 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { LaneThinking } from '../../../../electron/shared/agentLane/laneContracts'
+import { NomiIdentityIcon, type NomiIdentityIconSource } from '../../../design'
 import { IconChevronDown } from './AgentPanelV4Icons'
 import { V4Row } from './AgentPanelV4Row'
 import { THINKING_SHORT_KEYS, compactModelLabel, familyRoom, showModelFamily, splitModelName, visibleThinkingLevel } from './agentPanelV4ModelLabel'
 
 /**
- * 模型钮最宽多少（面板拉宽时才碰得到）。12-05 设计实验室按钮上字体量：最长是「Claude Sonnet 5.5 · XHigh」约 169.8
- * （中文「· 超高」159.2；英文钮上用短档名，用户 12-05 拍板「改短档名」），176 留一点余量。
- * 默认停靠 340 时这一排只给得出约 136（12-05 真组件 24 个模型逐个选，钮最宽 136），由「家族名先让」接住。
+ * 模型钮最宽多少（面板拉宽时才碰得到）。12-05 设计实验室按钮上字体量：最长是「Claude Sonnet 5.5 · XHigh」约 169.8；
+ * 2026-12-13 M1 加上 16px 品牌标 + 间距，宽面板上限扩到 196，默认停靠 340 与最窄 300 仍由「家族名先让」接住。
  */
-const MODEL_TRIGGER_MAX_WIDTH = 176
+const MODEL_TRIGGER_MAX_WIDTH = 196
 
 let rulerContext: CanvasRenderingContext2D | null | undefined
 /** 按钮上那种字的尺子（画布量字，字体取自按钮本身）。 */
@@ -40,11 +40,13 @@ function captionRuler(element: HTMLElement): (text: string) => number {
 
 export function V4ModelTrigger({
   modelLabel,
+  modelIcon,
   thinking,
   open,
   onToggle,
 }: {
   modelLabel?: string
+  modelIcon?: NomiIdentityIconSource
   thinking?: LaneThinking
   open: boolean
   onToggle?: () => void
@@ -77,7 +79,7 @@ export function V4ModelTrigger({
     const observer = new ResizeObserver(decide)
     for (const element of [family, button, spare]) observer.observe(element)
     return () => observer.disconnect()
-  }, [head, tail, levelText])
+  }, [head, tail, levelText, modelIcon?.src])
   return (
     <V4Row as="button"
       type="button"
@@ -86,11 +88,12 @@ export function V4ModelTrigger({
       title={fullLabel}
       aria-label={fullLabel}
       style={{ maxWidth: MODEL_TRIGGER_MAX_WIDTH }}
-      className="h-7 min-w-14 shrink gap-0.5 whitespace-nowrap rounded-nomi-sm px-0.5 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05"
+      className="h-7 min-w-14 shrink gap-1 whitespace-nowrap rounded-nomi-sm px-1 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05"
       data-v4-control="model"
       data-board="agent.composer.model-level"
       data-thinking-level={level}
     >
+      {modelIcon ? <NomiIdentityIcon icon={modelIcon} size="sm" className="shrink-0" /> : null}
       <span className="flex min-w-0" data-v4-model-name={name}>
         <span ref={familyRef} className={familyShown ? 'min-w-0 truncate' : 'hidden'} data-v4-model-family={familyShown ? 'shown' : 'hidden'}>{head}</span>
         {/* 后半截不缩，家族名先缩、缩到连「两个字 + …」都放不下就整段不画（showModelFamily）；后半截自己都放不下时才在末尾省略（max-w-full）。
