@@ -243,6 +243,8 @@ export function pinnedMcpLocale(): DesktopLocale | undefined {
   return override ? normalizeDesktopLocale(override) : undefined
 }
 
+export type InstanceReadiness = boolean | 'ready' | 'pending' | 'refused'
+
 /** One cache per stdio connection. Share in-flight queries and ignore late replies from a replaced GUI. */
 export function createLauncherLocale<T extends Pick<InstanceAdvertisement, 'pid' | 'port' | 'startedAt'>>(
   query: (instance: T, signal?: AbortSignal) => Promise<unknown>, now = Date.now,
@@ -270,7 +272,7 @@ export function createLauncherLocale<T extends Pick<InstanceAdvertisement, 'pid'
     return pending
   }
   /** Side-effect-free user-space readiness probe + locale refresh; transport failures prove the target cannot serve yet. */
-  async function admit(instance: T, signal?: AbortSignal): Promise<'ready' | 'refused'> {
+  async function admit(instance: T, signal?: AbortSignal): Promise<InstanceReadiness> {
     const key = [instance.pid, instance.port, instance.startedAt].join(':')
     try {
       const result = await query(instance, signal)
@@ -314,15 +316,13 @@ export function resolveLauncherLocale(
   }
 }
 
-export type InstanceReadiness = boolean | 'ready' | 'pending' | 'refused'
-
 /** Verify the loopback TCP listener is actively accepting connections right now. */
-export function probeLoopbackConnect(port: number, signal?: AbortSignal): Promise<'ready' | 'refused'> {
+export function probeLoopbackConnect(port: number, signal?: AbortSignal): Promise<InstanceReadiness> {
   if (!Number.isInteger(port) || port <= 0 || signal?.aborted) return Promise.resolve('refused')
   return new Promise((resolve) => {
     let settled = false
     const socket = net.createConnection({ host: '127.0.0.1', port })
-    const finish = (status: 'ready' | 'refused') => {
+    const finish = (status: InstanceReadiness) => {
       if (settled) return
       settled = true
       signal?.removeEventListener('abort', onAbort)
