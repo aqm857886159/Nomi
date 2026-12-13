@@ -392,7 +392,11 @@ export function ShellAgentHost({
       ) : null}
       {form === 'collapsed' && hidden ? createPortal(panelOut, hidden) : null}
       {collapsedCapsule ? (layerTarget ? createPortal(collapsedCapsule, layerTarget) : collapsedCapsule) : null}
-      {layerTarget ? createPortal(floating, layerTarget) : floating}
+      {/* 浮窗一律 createPortal 进浮层位（工作区给的，没给就是外壳自己这一层），两页同一条路：
+          面板住在 InPortal 里，React 树上它不在 Rnd 之下，头部的 onMouseDown 本来冒不到 react-draggable；
+          只有 Rnd 自己也是 portal 子树时，React 才会按 DOM 挂点（OutPortal 的占位 div）把事件再投一遍进 Rnd。
+          以前只有生成页给了浮层位 → 生成页能拖、创作页头部拖不动（2026-12-13 F6-B）。 */}
+      {layer ? createPortal(floating, layer) : null}
     </div>
   )
 }

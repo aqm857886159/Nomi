@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { addCanvasNode, backToLibrary, canvasFitView, canvasZoomPercent, newProjectEntry, railItem, switchWorkspace } from './_shell.mjs'
+import { waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { createBlankProject } from '../../evals/lib/isoApp.mjs'
 import { enterDirectorView, enterRefine } from './_directorLab.mjs'
 import { uiText } from './full-walk/invariants.mjs'
@@ -327,6 +328,31 @@ await section('0-setup', async () => {
   })
   check('0', '导演台节点已就位', Boolean(directorId), String(directorId))
 })
+
+const nodeVisibleInCanvasPredicate = (id) => {
+  const node = document.querySelector(`[data-node-id="${id}"]`)
+  const viewport = document.querySelector('.react-flow__renderer')
+  if (!node || !viewport) return false
+  const nr = node.getBoundingClientRect()
+  const vr = viewport.getBoundingClientRect()
+  return nr.width > 0 && nr.height > 0 && nr.right > vr.left && nr.left < vr.right && nr.bottom > vr.top && nr.top < vr.bottom
+}
+
+const isNodeVisibleInCanvas = (nodeId) => win.evaluate(nodeVisibleInCanvasPredicate, nodeId)
+
+const ensureNodeInViewport = async (nodeId, label) => {
+  // React Flow（onlyRenderVisibleElements）会在新增节点首帧短暂挂入 DOM 测量，~4ms 后再按视口裁剪卸掉；
+  // 不能只看 `.count()`，必须同时满足矩形落进画布视口且视口稳定后仍在，才算真正可见。
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    if (await isNodeVisibleInCanvas(nodeId)) {
+      await waitForCanvasViewportSettled(win)
+      if (await isNodeVisibleInCanvas(nodeId)) return
+    }
+    await canvasFitView(win, label)
+    await waitForCanvasViewportSettled(win)
+    await win.waitForFunction(nodeVisibleInCanvasPredicate, nodeId, { timeout: 4000 }).catch(() => undefined)
+  }
+}
 
 const openDirector = async () => {
   // 点法：节点卡上的「进入」。节点在视口里（fit view 过）；先真点，真点不到（缩得很小被浮件挡住）才退回 JS click——开法不是这份走查要验的东西。
@@ -708,11 +734,7 @@ await section('6-exit', async () => {
     state.updateNode(node.id, { title: 'Second', meta: { ...node.meta, directorProject } })
     return node.id
   }, { directorProject: compiled.project, firstId: directorId })
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    if (await win.locator(`[data-node-id="${secondId}"]`).count()) break
-    await canvasFitView(win, 'fit view (two director nodes)')
-    await win.waitForFunction((id) => Boolean(document.querySelector('[data-node-id="' + id + '"]')), secondId, { timeout: 4000 }).catch(() => undefined)
-  }
+  await ensureNodeInViewport(secondId, 'fit view (two director nodes)')
   const secondOpen = win.locator(`[data-node-id="${secondId}"] [data-testid="director-node-open"]`).first()
   await secondOpen.waitFor({ state: 'visible', timeout })
   const secondClicked = await secondOpen.click({ timeout: 4000 }).then(() => true, () => false)
@@ -744,11 +766,7 @@ if (!flag('no-panorama')) {
       state.updateNode(node.id, { title: 'Pano', meta: { ...node.meta, imageUrl: url } })
       return node.id
     }, imageUrl)
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      if (await win.locator(`[data-node-id="${panoramaId}"]`).count()) break
-      await canvasFitView(win, 'fit view (panorama)')
-      await win.waitForFunction((id) => Boolean(document.querySelector('[data-node-id="' + id + '"]')), panoramaId, { timeout: 4000 }).catch(() => undefined)
-    }
+    await ensureNodeInViewport(panoramaId, 'fit view (panorama)')
     const viewer = win.locator(`[data-node-id="${panoramaId}"] [data-panorama-viewer-id]`).first()
     const seen = await viewer.waitFor({ state: 'visible', timeout }).then(() => true, () => false)
     if (!seen) {

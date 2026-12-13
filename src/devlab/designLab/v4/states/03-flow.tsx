@@ -7,6 +7,7 @@
 import React, { type JSX } from 'react'
 import { IconBrowser, IconSettings } from '../../../../vendor/tablerIcons'
 import { AgentPanelV4Panel } from '../../../../workbench/ai/v4/AgentPanelV4Panel'
+import { V4ErrorBar } from '../../../../workbench/ai/v4/AgentPanelV4Receipt'
 import { AgentPanelV4Composer } from '../../../../workbench/ai/v4/AgentPanelV4Composer'
 import { V4Intervention } from '../../../../workbench/ai/v4/AgentPanelV4Cards'
 import { NomiEntryPreview } from '../../../../ui/app-shell/shell/ShellNomiEntry'
@@ -157,7 +158,43 @@ function PanelConnectionDropped({ recovered }: { recovered: boolean }): JSX.Elem
   )
 }
 
+function PanelInlineErrorBanner(): JSX.Element {
+  const fx = useV4Fixtures()
+  return (
+    <AgentPanelV4Panel
+      slotHandlers={V4_LAB_SLOT_HANDLERS}
+      flow={fx.flows.creation.slice(0, 3)}
+      context={{ ...fx.context, used: 18000 }}
+      height={520}
+      composer={{
+        modelLabel: 'GPT-6 Astra',
+        thinking: { supportedLevels: ['low', 'medium', 'high', 'xhigh', 'max'], level: 'high', canTurnOff: false },
+      }}
+      errorBanner={(
+        <div role="alert" data-agent-error="true">
+          <V4ErrorBar
+            reason={fx.t('agentPanelV4.fixtureVendorFailure')}
+            localizedReason={fx.t('agentPanelV4.fixtureVendorFailure')}
+            raw="agent_lane_invalid_command: request failed (500)"
+            action={fx.t('agentPanelV4.retry')}
+            onAction={() => undefined}
+            onDismiss={() => undefined}
+          />
+        </div>
+      )}
+    />
+  )
+}
+
 export const V4_FLOW_STATES: readonly LabState[] = [
+  {
+    id: 'v4-panel-error-inline',
+    name: 'UI-3 · 面板内联错误卡（位于输入栏正上方，头部零位移）',
+    source: 'UI-3 独立拆分：错误条移入 AgentPanelV4Panel 内部紧贴 composer 上方',
+    coverage: 'component-only',
+    span: 2,
+    render: () => <PanelInlineErrorBanner />,
+  },
   {
     id: 'v4-panel-error-recovered',
     name: '⑤ 断线后已自动重试——红卡退场，只留一行灰字',
