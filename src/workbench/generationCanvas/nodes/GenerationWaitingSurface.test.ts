@@ -49,17 +49,22 @@ describe('waiting surface idle drawing', () => {
 })
 
 it('labels pending work without inventing percentages and drops progress semantics on completion', () => {
-  const render = (percent?: number, completed = false, label?: string) =>
-    renderToStaticMarkup(createElement(GenerationWaitingSurface, { previewLabel: '', label, percent, completed }))
+  const render = (percent?: number, completed = false, label?: string, previewLabel = '', previewUrl?: string) =>
+    renderToStaticMarkup(createElement(GenerationWaitingSurface, { previewLabel, previewUrl, label, percent, completed }))
+  const queued = i18n.t('generationCommon.observability.progress.queued')
   for (const value of [undefined, Number.NaN, Infinity]) {
     const waiting = render(value)
     expect(waiting).toContain('role="progressbar"')
-    expect(waiting).toContain(`aria-label="${i18n.t('generationCommon.observability.progress.queued')}"`)
+    expect(waiting).toContain(`aria-label="${queued}"`)
     expect(waiting).toContain('aria-busy="true"')
     expect(waiting).toContain('aria-valuemin="0"')
     expect(waiting).toContain('aria-valuemax="100"')
     expect(waiting).not.toMatch(/aria-valuenow|data-process-progress/)
   }
+  const withoutPreview = render(undefined, false, undefined, '预览帧', undefined)
+  expect(withoutPreview).toContain(`aria-label="${queued}"`)
+  expect(withoutPreview).not.toContain('aria-label="预览帧"')
+  expect(render(undefined, false, undefined, '预览帧', 'blob:preview')).toContain('aria-label="预览帧"')
   expect(render(0)).toContain('aria-valuenow="0"')
   const known = render(51.7, false, '导入')
   expect(known).toContain('aria-label="导入"')

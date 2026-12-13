@@ -29,7 +29,7 @@ export function GenerationWaitingSurface({ audio = false, previewUrl, finalUrl, 
   return <div data-generation-waiting data-board={boardAnchor} data-process-zoom={zoom} data-process-in-viewport={inViewport}
     role={completed ? undefined : 'progressbar'}
     aria-busy={completed ? undefined : true}
-    aria-label={completed ? undefined : label?.trim() || previewLabel.trim() || i18n.t('generationCommon.observability.progress.queued')}
+    aria-label={completed ? undefined : label?.trim() || (previewUrl ? previewLabel.trim() : '') || i18n.t('generationCommon.observability.progress.queued')}
     aria-valuemin={completed ? undefined : 0}
     aria-valuemax={completed ? undefined : 100}
     aria-valuenow={value === undefined ? undefined : Math.round(value)}
