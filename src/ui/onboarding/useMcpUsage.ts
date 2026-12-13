@@ -1,5 +1,6 @@
 import React from 'react'
 import { getDesktopBridge } from '../../desktop/bridge'
+import { logRendererWarn } from '../../desktop/rendererLog'
 import type { McpClientUsage } from '../../desktop/mcpBridgeTypes'
 
 /**
@@ -13,7 +14,7 @@ export function useMcpUsage(): Record<string, McpClientUsage> {
   const subscribe = capability?.onMcpUsage
   React.useEffect(() => {
     let alive = true
-    void read?.().then((snapshot) => { if (alive) setUsage(snapshot) }).catch(() => {})
+    void read?.().then((snapshot) => { if (alive) setUsage(snapshot) }).catch((error) => logRendererWarn('mcp-usage-read-failed', undefined, error))
     const off = subscribe?.((snapshot) => { if (alive) setUsage(snapshot) })
     return () => { alive = false; off?.() }
   }, [read, subscribe])

@@ -5,6 +5,7 @@
 // fire-and-forget：动态 import 在 vitest 纯 node 环境会 reject（无 electron）→ 静默 no-op，
 // 不影响纯函数测试；主进程里 CJS 输出等价于惰性 require。
 import type { AssetLocalizationEvent } from "../shared/assets/assetLocalizationEvent";
+import { ignoreExpectedError } from "../shared/expectedError";
 
 export type { AssetLocalizationEvent };
 
@@ -15,8 +16,9 @@ export function broadcastAssetsUpdated(projectId: string): void {
         if (!win.isDestroyed()) win.webContents.send("nomi:assets:updated", { projectId });
       }
     })
-    .catch(() => {
+    .catch((error) => {
       /* 测试环境无 electron → no-op */
+      ignoreExpectedError("asset-events-no-electron-runtime", error);
     });
 }
 
@@ -33,7 +35,10 @@ function sendAssetLocalizationEvent(payload: AssetLocalizationEvent): Promise<vo
     for (const win of BrowserWindow.getAllWindows()) {
       if (!win.isDestroyed()) win.webContents.send("nomi:assets:localization-started", payload);
     }
-  }).catch(() => { /* Pure Node tests have no Electron window. */ });
+  }).catch((error) => {
+    /* Pure Node tests have no Electron window. */
+    ignoreExpectedError("asset-localization-event-no-electron-runtime", error);
+  });
 }
 
 /** Catalog generation owns this signal, before importing bytes into the project. */

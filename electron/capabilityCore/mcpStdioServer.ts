@@ -233,8 +233,9 @@ export async function startMcpStdioServer(authorities: McpStdioServerOptions = {
   // 与 GUI 共用持久化偏好；失败不退出 stdio，本机 RPC 仍按明确私网规则直连。
   try {
     await applySystemProxy(session.defaultSession, readProxyPrefs())
-  } catch {
+  } catch (error) {
     /* appFetch 会阻止未经确认的公共请求，不能把初始化失败当成允许直连。 */
+    logWarn('proxy', 'mcp-stdio-proxy-init-failed', undefined, error)
   }
 
   // 交付5：结果/进度文案 locale 跟随系统/App 语言。stdio 进程走的是 main.ts 的 isMcpStdio 分支，**不经** GUI

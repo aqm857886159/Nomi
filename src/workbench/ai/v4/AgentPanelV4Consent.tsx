@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next'
 import { assertNever } from '../../../../electron/shared/contracts/remoteState'
 import type { TelemetrySettingsView } from '../../../../electron/shared/contracts/telemetry'
 import { DesignButton, DesignCheckbox } from '../../../design'
+import { logRendererWarn } from '../../../desktop/rendererLog'
 import {
   hasReachedFirstConsentMilestone,
   ONBOARDING_STATE_SYNC_EVENT,
@@ -102,7 +103,7 @@ export function V4ConsentCard({
           : { enabled: false },
       )
     } catch (error: unknown) {
-      void error
+      logRendererWarn('telemetry-consent-update-failed', undefined, error)
       // Main-process write failed: do not silently discard the user's choice.
       setDismissed(false)
     }

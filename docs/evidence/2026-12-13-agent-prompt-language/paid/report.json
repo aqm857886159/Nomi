@@ -1,0 +1,127 @@
+{
+  "script": "agent-prompt-language.paid.mjs",
+  "startedAt": "2026-12-13T02:24:30.935Z",
+  "finishedAt": "2026-12-13T02:27:42.244Z",
+  "result": "passed",
+  "brainModel": "apimart/deepseek-v4-pro",
+  "brainSource": "real-profile-user-selected",
+  "mediaSpendCalls": 0,
+  "totals": {
+    "tokenUsage": {
+      "replies": 13,
+      "input": 59975,
+      "output": 3333,
+      "cacheRead": 289792,
+      "cacheWrite": 0,
+      "total": 353100
+    }
+  },
+  "cases": [
+    {
+      "id": "en-draft",
+      "uiLocale": "en",
+      "verifiedRendererLocale": "en",
+      "verifiedMainLocale": "en",
+      "model": "apimart/deepseek-v4-pro",
+      "promptPreview": "Close-up shot. A single wooden match strikes against a rough surface and flares to life, then moves toward a candle wick. The wick catches the flame — a small, warm fire flickers and blooms against de",
+      "cjkRatio": 0,
+      "cjkPercent": "0.0%",
+      "hanChars": 0,
+      "totalNonSpaceChars": 357,
+      "calledSearchLibrary": false,
+      "tokenUsage": {
+        "replies": 3,
+        "input": 26205,
+        "output": 621,
+        "cacheRead": 48896,
+        "cacheWrite": 0,
+        "total": 75722
+      },
+      "spendCardDismissed": 0,
+      "noGenerationGuard": {
+        "productionRunJobs": 0,
+        "canvasNodeRuns": 0,
+        "fixtureMediaCalls": 0,
+        "nonBrainRequests": 0
+      },
+      "passed": true,
+      "problems": []
+    },
+    {
+      "id": "zh-draft",
+      "uiLocale": "zh-CN",
+      "verifiedRendererLocale": "zh-CN",
+      "verifiedMainLocale": "zh-CN",
+      "model": "apimart/deepseek-v4-pro",
+      "promptPreview": "暗房，漆黑一片。画面中央一支白蜡烛立在旧木桌上，烛芯尚未点燃。一只手从画面右侧伸入，手持火柴划亮，将火焰凑近烛芯。烛芯瞬间燃起，暖黄色火苗跳动摇曳，光晕缓缓扩散，照亮桌面纹理和周围暗影。特写镜头，浅景深，5秒慢节奏。胶片质感，暗调氛围。",
+      "cjkRatio": 0.8559,
+      "cjkPercent": "85.6%",
+      "hanChars": 101,
+      "totalNonSpaceChars": 118,
+      "calledSearchLibrary": false,
+      "tokenUsage": {
+        "replies": 3,
+        "input": 28088,
+        "output": 967,
+        "cacheRead": 51968,
+        "cacheWrite": 0,
+        "total": 81023
+      },
+      "spendCardDismissed": 0,
+      "noGenerationGuard": {
+        "productionRunJobs": 0,
+        "canvasNodeRuns": 0,
+        "fixtureMediaCalls": 0,
+        "nonBrainRequests": 0
+      },
+      "passed": true,
+      "problems": []
+    },
+    {
+      "id": "zh-search-library",
+      "uiLocale": "zh-CN",
+      "verifiedRendererLocale": "zh-CN",
+      "verifiedMainLocale": "zh-CN",
+      "model": "apimart/deepseek-v4-pro",
+      "promptPreview": "超写实电影感中景肖像。一位女子坐在木桌前，双手轻捧着一只白瓷茶杯，目光低垂，神情安静温柔。画面唯一光源是桌上的一支蜡烛，暖橘色火焰在暗室中投出戏剧性的明暗对照光影（chiaroscuro），烛光从下方照亮她的面部——颧骨和下眼睑被柔和的暖光勾勒，眼窝和额头渐隐于柔和的阴影中。背景完全沉入深邃的黑暗，仅有微弱的暖光在发丝边缘形成淡淡的轮廓光。35mm 胶片质感，浅景深，细腻颗粒。",
+      "cjkRatio": 0.8254,
+      "cjkPercent": "82.5%",
+      "hanChars": 156,
+      "totalNonSpaceChars": 189,
+      "calledSearchLibrary": true,
+      "searchLibraryResultCount": 10,
+      "searchLibraryTitles": [
+        "Capsule胶囊",
+        "Profile / Avatar - Chiaroscuro Muslim Woman Portrait",
+        "悲伤 2/5 · 失落低落",
+        "Luxury Fragrance Campaign Portrait",
+        "keycap scene",
+        "Profile / Avatar - Sultry Close-Up Portrait with POV Angle",
+        "Profile / Avatar - Vintage Film Style Korean Portrait",
+        "Profile / Avatar - Elegant Studio Portraits of a Woman",
+        "Profile / Avatar - Professional Studio Male Portrait"
+      ],
+      "searchLibraryMatchedTerms": [
+        "chiaroscuro"
+      ],
+      "tokenUsage": {
+        "replies": 7,
+        "input": 5682,
+        "output": 1745,
+        "cacheRead": 188928,
+        "cacheWrite": 0,
+        "total": 196355
+      },
+      "spendCardDismissed": 0,
+      "noGenerationGuard": {
+        "productionRunJobs": 0,
+        "canvasNodeRuns": 0,
+        "fixtureMediaCalls": 0,
+        "nonBrainRequests": 0
+      },
+      "passed": true,
+      "problems": []
+    }
+  ],
+  "failure": null
+}

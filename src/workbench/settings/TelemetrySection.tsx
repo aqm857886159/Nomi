@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { IconEye, IconTrash } from '@tabler/icons-react'
 import { assertNever } from '../../../electron/shared/contracts/remoteState'
 import { DecisionBar, DesignButton, DesignSwitch, ICON_TIERS } from '../../design'
+import { logRendererWarn } from '../../desktop/rendererLog'
 import { SettingsRow } from './SettingsPrimitives'
 import {
   applyTelemetryChoice,
@@ -61,7 +62,7 @@ export function TelemetrySection(): JSX.Element {
       await applyTelemetryChoice(payload, { includeSummary: true })
     } catch (error: unknown) {
       // telemetryStore transitions to `unavailable` with an explicit retry surface.
-      void error
+      logRendererWarn('telemetry-settings-refresh-failed', undefined, error)
     } finally { setBusy(false) }
   }
 
@@ -85,7 +86,7 @@ export function TelemetrySection(): JSX.Element {
       await deleteAllTelemetryData()
     } catch (error: unknown) {
       // telemetryStore transitions to `unavailable` with an explicit retry surface.
-      void error
+      logRendererWarn('telemetry-settings-refresh-failed', undefined, error)
     } finally { setBusy(false) }
   }
 

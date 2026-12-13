@@ -1,8 +1,9 @@
+import { defaultVendorAuthTypeForProviderKind, type VendorAuthType } from '../../../electron/shared/catalog/vendorAuth'
 import type { ProviderKind } from '../../desktop/providerKind'
 
 export type OnboardingAuth = {
   apiKey: string
-  authType: 'none' | 'bearer' | 'x-api-key'
+  authType: VendorAuthType
 }
 
 export function resolveOnboardingAuth(
@@ -13,7 +14,7 @@ export function resolveOnboardingAuth(
   if (noApiKey) return { apiKey: '', authType: 'none' }
   return {
     apiKey: userApiKey.trim(),
-    authType: providerKind === 'anthropic' ? 'x-api-key' : 'bearer',
+    authType: defaultVendorAuthTypeForProviderKind(providerKind),
   }
 }
 

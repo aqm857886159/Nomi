@@ -4,16 +4,16 @@ import type { ModelNameSource } from '../../../electron/shared/modelArchetypes/m
 import { modelContextWindow } from '../../../electron/shared/modelContextWindow'
 import type {
   BillingModelKind,
+  ModelCatalogVendorAuthType,
   ModelCatalogVendorCredentialMode,
   ProfileKind,
 } from '../../api/desktopClient'
 
-// 单一真相源：复用 desktopClient 的 BillingModelKind（含 'audio'），避免两份定义漂移。
+// 单一真相源：复用 desktopClient（及其底层 electron/shared/catalog/vendorAuth）的枚举类型，避免漂移。
 export type { BillingModelKind }
 export type { ProfileKind }
 export type { ModelCatalogVendorCredentialMode }
-
-export type ModelCatalogVendorAuthType = 'none' | 'bearer' | 'x-api-key' | 'query'
+export type { ModelCatalogVendorAuthType }
 
 export type ModelCatalogHealthIssueCode =
   | 'catalog_empty'

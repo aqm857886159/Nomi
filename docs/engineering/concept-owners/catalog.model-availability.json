@@ -30,6 +30,7 @@
     "electron/catalog/catalogModelAvailability.ts",
     "electron/catalog/catalogStore.ts",
     "electron/catalog/executableModel.ts",
+    "electron/capabilityCore/modelOnboarding/tryModel.ts",
     "src/config/modelCatalogCache.ts",
     "src/ui/onboarding/modelSettingsHomeState.ts"
   ],

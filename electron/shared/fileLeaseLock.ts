@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { fsyncDirectoryIfDurable, fsyncIfDurable } from "../durability";
+import { ignoreExpectedError } from "./expectedError";
 import {
   isSharingViolation, readJsonFile, readJsonFileAsync, renameOnce, renameSyncOnce,
   renameSyncWithRetry, renameWithRetry, retryOnSharingViolation, retryOnSharingViolationAsync,
@@ -434,13 +435,13 @@ export function createDirectoryLeaseLock({
   async function acquireAsync(nomiDir: string, options: DirectoryLeaseOptions): Promise<DirectoryLease> {
     const ctx = prepareAcquire(nomiDir, options);
     for (const name of await prefixedNamesAsync(nomiDir, releasePrefix)) {
-      try { await fs.promises.rm(path.join(nomiDir, name), { recursive: true, force: true }); fsyncDirectoryIfDurable(nomiDir); } catch { /* 下次再收 */ }
+      try { await fs.promises.rm(path.join(nomiDir, name), { recursive: true, force: true }); fsyncDirectoryIfDurable(nomiDir); } catch (error) { ignoreExpectedError("lease-release-reap-deferred", error); }
     }
     const now = ctx.nowMs();
     for (const name of await prefixedNamesAsync(nomiDir, candidatePrefix)) {
       const candidatePath = path.join(nomiDir, name);
       if ((await directoryAgeMsAsync(candidatePath, now)) < ctx.initializationGraceMs) continue;
-      try { await fs.promises.rm(candidatePath, { recursive: true, force: true }); } catch { /* 下次再收 */ }
+      try { await fs.promises.rm(candidatePath, { recursive: true, force: true }); } catch (error) { ignoreExpectedError("lease-candidate-reap-deferred", error); }
     }
     await removeRecoverableQuarantinesAsync(ctx.recovery());
     if (await pathExistsAsync(ctx.lockDir)) {
@@ -461,7 +462,7 @@ export function createDirectoryLeaseLock({
       fsyncDirectoryIfDurable(nomiDir);
     } finally {
       if (await pathExistsAsync(candidateDir)) {
-        try { await fs.promises.rm(candidateDir, { recursive: true, force: true }); } catch { /* 留给下次按年龄回收 */ }
+        try { await fs.promises.rm(candidateDir, { recursive: true, force: true }); } catch (error) { ignoreExpectedError("lease-candidate-cleanup-deferred", error); }
       }
     }
     const lease = { lockDir: ctx.lockDir, owner };
@@ -480,7 +481,7 @@ export function createDirectoryLeaseLock({
         throw errors.lost(`${label} lock changed before release`, { cause: error });
       }
       fsyncDirectoryIfDurable(nomiDir);
-      try { await fs.promises.rm(releaseDir, { recursive: true, force: true }); fsyncDirectoryIfDurable(nomiDir); } catch { /* 下次取锁清理 */ }
+      try { await fs.promises.rm(releaseDir, { recursive: true, force: true }); fsyncDirectoryIfDurable(nomiDir); } catch (error) { ignoreExpectedError("lease-release-dir-cleanup-deferred", error); }
     } finally {
       liveLeaseNonces.delete(lease.owner.nonce);
     }

@@ -1,4 +1,4 @@
-import { safeTransportFailure } from "./transportFailure";
+import { safeTransportFailure, throwInputInvalid } from "./transportFailure";
 import { CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES, parseSurfacePortFailure, surfacePortFailureAdvice } from "../shared/surfacePortBinding";
 import type { RuntimeToolCall, RuntimeToolDecision, CanvasWriteApprovalAuthority } from "../shared/agentCapabilities/transportContracts";
 import {
@@ -97,8 +97,8 @@ export function createPiCanvasWriteTransportAdapter(
         let directorInput: DirectorWriteInput;
         try {
           directorInput = directorWriteSemanticInputSchema.parse(call.args);
-        } catch {
-          throw Object.assign(new Error("capability_input_invalid"), { code: "capability_input_invalid" });
+        } catch (error) {
+          throwInputInvalid(error, { args: call.args });
         }
         const port = input.surfacePortRuntime.createCanvasWritePort(input.registry.captureProjectSessionPort(input.session));
         const rawEvidence = await port.capture({ operation: directorInput.operation, input: directorInput, signal });
@@ -131,8 +131,8 @@ export function createPiCanvasWriteTransportAdapter(
           const parsed = semanticTool ? semanticArgs : canvasWritePiInputSchemaForAlias(call.toolName)?.parse(args);
           semanticInput = canvasWriteSemanticInputSchema.parse({ operation, ...parsed });
         }
-      } catch {
-        throw Object.assign(new Error("capability_input_invalid"), { code: "capability_input_invalid" });
+      } catch (error) {
+        throwInputInvalid(error, { args });
       }
       const port = input.surfacePortRuntime.createCanvasWritePort(input.registry.captureProjectSessionPort(input.session));
       const rawEvidence = await port.capture(

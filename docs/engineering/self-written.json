@@ -243,6 +243,10 @@
       "reason": "供应商身份与字段丢失提示的领域规则"
     },
     {
+      "path": "electron/shared/catalog/",
+      "reason": "模型目录与供应商鉴权的跨进程共享领域契约（Arch Wave W0-B：统一收口 VendorAuthType 与协议默认推导，复用 modelAccessCapabilities.ts 唯一字面量真源；先查别人见 docs/plan/2026-12-13-arch-w0b-model-facts.md ★0）"
+    },
+    {
       "path": "electron/shared/builtinVendorIdentity*",
       "reason": "内置供应商身份：我们策展过的那批供应商的稳定标识"
     },
@@ -885,6 +889,26 @@
   ],
   "entries": [
     {
+      "id": "expected-error-boundary",
+      "capability": "跨进程预期异常显式忽略边界（纯 Node / Web Worker / 流取消与清理控制流）：与生产静默空 catch ESLint 门岗配套的 0 依赖中性辅助函数",
+      "status": "justified",
+      "paths": [
+        "electron/shared/expectedError.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "ESLint no-restricted-syntax 与行内 eslint-disable 注释",
+          "source": "https://eslint.org/docs/latest/rules/no-restricted-syntax"
+        },
+        {
+          "name": "Nomi 主进程 logWarn / 渲染层 logRendererWarn（依赖 Electron / 渲染层桥，纯 Node MCP 启动器与 Web Worker 不可直接引入）",
+          "source": "electron/logging/logger.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：Nomi 生产代码启用 silent-empty-catch ESLint 规则且禁止用行内 eslint-disable 或扩大 eslint-suppressions.json 绕过；而纯 Node 入口（mcpNodeLauncher/mcpProtocol）、Web Worker（removeBackgroundDownload）与流取消（boundedResponse）无法引入 Electron logger，又需要显式标注原因标签以区分「预期清理」与「真实失败」。这是一个 4 行零依赖的仓库内部契约符号，没有对应外部库。",
+      "revisitWhen": "若未来跨进程统一日志层提供纯 Node / Worker 零依赖无副作用出口时合并替换"
+    },
+    {
       "id": "workbench-session-history",
       "capability": "时间轴和剪辑布局的会话历史、回执授权及快捷键归属",
       "status": "justified",
@@ -1496,13 +1520,20 @@
         }
       ],
       "whyNotIntegrated": "2026-11-23 实查校准（修正此前将 14 个文件统算成手写协议层的口径）：（1）6 个文件已直接走官方 MCP TypeScript SDK v2（f6c57c182 起）：mcpProtocol.ts（@modelcontextprotocol/server）、mcpStdioServer.ts（@modelcontextprotocol/server/stdio）、mcpNodeLauncher.ts（@modelcontextprotocol/server/stdio）、mcpHttpServer.ts（@modelcontextprotocol/node + server）、mcpHttpForwarder.ts（@modelcontextprotocol/client + server/stdio）、mcpVerifyHttp.ts（@modelcontextprotocol/client）；原名单外真正残留的手写 stdio JSON-RPC 客户端探针 mcpVerify.ts 亦已同刀换为 @modelcontextprotocol/client（Client + StdioClientTransport），删去手写 spawn/分帧/拼帧。（2）7 个文件属 Nomi 独有领域与宿主接入胶合，非 MCP 协议层：mcpTransportSchemaFromZod.ts（Zod v3 契约压平为模型兼容超集，SDK 只认 Zod v4 且字节必变）、mcpHttpDesktop.ts（桌面生命周期拉起本机 HTTP）、mcpHttpEndpoint.ts（固定回环地址与 PID 存活防凭据外泄）、mcpHttpListenState.ts（端口冲突 UI 状态）、mcpHostMigration.ts（外部宿主配置迁移与回滚）、mcpHostEntries.ts（各宿主 JSON/TOML 条目解析与所有权分类）、hostConfigWrite.ts（复用 productionRunLock 的同步原子写盘门；不接 proper-lockfile/平台锁原因见 alternativesChecked）。（3）仅剩 1 个手写传输转发桥 mcpHttpBridge.ts 暂留：它在 SDK Transport / StreamableHTTPClientTransport 之上实现协商版本透传、404 会话失效重握手、保活探活与 4 类故障文案；待社区代理 mcp-remote 实测通过或 Claude Desktop 原生支持 Streamable HTTP 后连同旧 stdio 启动器一起退役。另注：mcpAppWidget.ts（SEP-1865 UI 卡片）与 mcpElicitation.ts（2025-11-25 确认形态）不在本条目 14 路径内、本刀不动。",
-      "revisitWhen": "待 mcpHttpBridge.ts 经 mcp-remote 实测替代或随 Claude Desktop 原生 Streamable HTTP 退役，且两个旧 stdio 启动器（mcpStdioServer.ts / mcpNodeLauncher.ts）按 2026-11-16 方向检查收口后，本条改为 justified 并仅保留 Nomi 领域胶合路径"
+      "revisitWhen": "2026-12-13 Meta-Rules Wave A 仅对 6 处既有空 catch 接入 ignoreExpectedError（每文件 +1~2 行 import/回调，未新增协议实现）；待 mcpHttpBridge.ts 经 mcp-remote 实测替代或随 Claude Desktop 原生 Streamable HTTP 退役，且两个旧 stdio 启动器（mcpStdioServer.ts / mcpNodeLauncher.ts）按 2026-11-16 方向检查收口后，本条改为 justified 并仅保留 Nomi 领域胶合路径"
     },
     {
       "id": "network-stack",
       "capability": "代理 / SOCKS / 系统代理探测与硬化 fetch（地址判据只剩「抓来的文字进模型」的入口）",
       "status": "under-review",
-      "reviewBy": "2026-11-30",
+      "reviewBy": "2027-01-12",
+      "renewed": [
+        {
+          "on": "2026-12-13",
+          "from": "2026-11-30",
+          "reason": "Meta-Rules Wave A 仅清理 3 处既有异步空 catch 为 logWarn/ignoreExpectedError，未改代理或出站策略架构；网络栈评估延至 2027-01-12 完成"
+        }
+      ],
       "paths": [
         "electron/proxySettings.ts",
         "electron/systemProxy.ts",
@@ -2250,34 +2281,6 @@
       ],
       "whyNotIntegrated": "领域约束：同一原视频节点的相机、剪辑条与顶部提交要共享精确播放头和只读能力；播放时间更新必须停留在原卡局部，不能通过画布store驱动其他节点。该hook只把现有播放器与React会话接给这些领域控制面，没有新增播放器、队列或缓存实现。",
       "revisitWhen": "生产原卡播放器拥有可直接复用的局部时钟订阅接口时，删除useNodeVideoClock并改用该接口；每源会话消费仍归节点session。"
-    },
-    {
-      "id": "held-modifier-reconciler",
-      "capability": "修饰键「按着没」的对账：window 捕获阶段拿每个输入事件自带的修饰位核对，见过按下、没见过松开完整送达的修饰键，在下一次带修饰位说「没按着」的输入时补发一次 keyup（约 70 行）",
-      "status": "justified",
-      "paths": [
-        "src/ui/input/heldModifierReconciler.ts"
-      ],
-      "alternativesChecked": [
-        {
-          "name": "升级 @xyflow/react（装的 12.11.5，最新 12.12.0）：useKeyPress 仍只靠 keydown / keyup 配对、只在 window blur / contextmenu 清零，变更记录里没有修饰位对账，也没有对外的 reset API",
-          "source": "https://github.com/xyflow/xyflow/blob/main/packages/react/src/hooks/useKeyPress.ts"
-        },
-        {
-          "name": "React Flow 自带的按键开关置空（selectionKeyCode / multiSelectionKeyCode = null）后自己按指针修饰位驱动：会丢掉「Shift 起手在卡上拉框选」的现有行为，且 selectionKeyPressed 是内核私有 state，外部写不进去",
-          "source": "node_modules/@xyflow/react/dist/esm/index.mjs（FlowRenderer 的 useKeyPress(selectionKeyCode) 与 Pane 的 onPointerDownCapture）"
-        },
-        {
-          "name": "react-hotkeys-hook / tinykeys 一类快捷键库：只管「按下某组合触发回调」，自己的按住状态同样靠 keydown / keyup 配对，也替代不了 React Flow 内核里那份记账",
-          "source": "https://github.com/JohannesKlauss/react-hotkeys-hook"
-        },
-        {
-          "name": "浏览器原生事件修饰位（接入：对账的真相就是 MouseEvent / KeyboardEvent 的 shiftKey 等，补发用原生 KeyboardEvent + react-dom flushSync）",
-          "source": "https://developer.mozilla.org/en-US/docs/Web/API/MouseEvent/shiftKey"
-        }
-      ],
-      "whyNotIntegrated": "领域约束：要对齐的状态住在画布内核（React Flow）的私有按键记账里——多选 / 框选语义由它持有、框架里删不掉，没有任何现成库能替另一个库的私有状态补发丢失的松开；能接入的部分（事件修饰位、原生 KeyboardEvent、flushSync）已全部接入，自写的只是「何时补发」这一条约 70 行的规则。",
-      "revisitWhen": "React Flow 的 useKeyPress 自己按事件修饰位对账或开放 reset API 时，删掉本模块"
     },
     {
       "id": "canvas-chrome-occlusion",

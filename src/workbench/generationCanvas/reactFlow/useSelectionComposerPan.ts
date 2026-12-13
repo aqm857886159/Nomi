@@ -1,6 +1,6 @@
 import React from 'react'
-import { useReactFlow, useStoreApi, getViewportForBounds, type Viewport } from '@xyflow/react'
-import { unionCanvasFitBounds } from '../model/canvasFitBounds'
+import { useReactFlow, useReactFlowStoreApi, getViewportForBounds, type Viewport } from '@xyflow/react'
+import { fitPaddingFromRatio, unionCanvasFitBounds } from '../model/canvasFitBounds'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { CanvasGroupBox } from '../components/GroupFrame'
 import { useAutoFitOnLoad } from '../components/useAutoFitOnLoad'
@@ -116,7 +116,7 @@ export function useCanvasEditingFit({
   cancelViewportAnimation: () => void
 }) {
   const flow = useReactFlow()
-  const flowStore = useStoreApi()
+  const flowStore = useReactFlowStoreApi()
   // 「适应视图」框住的是**节点 ∪ 框**，不只是节点：框的标签带比成员外接盒高 52px，
   // 只按节点 fit 会把用户刚起的框名切在舞台外（裁决与理由见 model/canvasFitBounds.ts）。
   // 首进与选中编辑时给生成框留位；其余手动全览沿用内核的完整缩放范围。
@@ -135,7 +135,7 @@ export function useCanvasEditingFit({
     const editor = ids.length === 1 ? selectedEditor(host, nodeById.get(ids[0]!), flow.getViewport().zoom) : null
     const next = opening
       ? fitEditingBounds(bounds, editingView(host), editor)
-      : getViewportForBounds(bounds, stage.width, stage.height, minZoom, maxZoom, 0.12)
+      : getViewportForBounds(bounds, stage.width, stage.height, minZoom, maxZoom, fitPaddingFromRatio(0.12))
     if (![next.x, next.y, next.zoom].every((value) => Number.isFinite(value))) return
     cancelViewportAnimation()
     if (animate) {
@@ -164,7 +164,7 @@ export function useCanvasEditingFit({
     stageRef: hostRef,
     zoomRef,
     offsetRef,
-    hasFlowNode: (id) => flowStore.getState().nodeLookup.has(id),
+    hasFlowNode: (id) => flowStore.nodesStore.getState().nodeLookup.has(id),
   })
   return fitView
 }

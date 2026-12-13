@@ -591,7 +591,7 @@
     {
       "id": "xyflow-react",
       "packages": ["@xyflow/react"],
-      "version": "12.11.5",
+      "version": "13.1.0",
       "fourColumnTable": "docs/research/2026-09-07-react-flow-subflows-vs-frame.md",
       "why": "2026-09-07 R29 边界检查：React Flow 12 的 sub-flows 我们一层都没接。两件核心语义（extent:'parent' 禁止成员出框、expandParent 父追着子长大）与 Nomi 的框语义正面相反，故不是重造而是刻意不用；相交计算与手势归属两处原本绕开了内核公共 API（真·自研债），已在 PR #550 返工改回公共 API。",
       "surface": {
@@ -600,7 +600,7 @@
         "sources": [
           {
             "package": "@xyflow/react",
-            "dtsPath": "node_modules/@xyflow/react/dist/esm/types/component-props.d.ts",
+            "dtsPath": "node_modules/@xyflow/react/dist/index.d.ts",
             "types": [
               {
                 "name": "ReactFlowProps",
@@ -813,14 +813,9 @@
                     "verdict": "unused",
                     "why": "空白区只有两个产品动作：点一下收起选中（onPaneClick）、右键出菜单（onPaneContextMenu）。滚动与悬停没有对应动作。"
                   },
-                  "paneClickDistance": {
+                  "paneDragThreshold": {
                     "verdict": "upstream-default",
-                    "default": "0",
-                    "why": "画布上没有一条产品判据要求覆盖它。覆盖之前得先有判据——没有判据就写值，等于把偏好钉进代码（R29：偏好不是理由）。"
-                  },
-                  "nodeClickDistance": {
-                    "verdict": "upstream-default",
-                    "default": "0",
+                    "default": "1",
                     "why": "画布上没有一条产品判据要求覆盖它。覆盖之前得先有判据——没有判据就写值，等于把偏好钉进代码（R29：偏好不是理由）。"
                   },
                   "onBeforeDelete": {
@@ -1105,7 +1100,7 @@
                     "verdict": "unused",
                     "why": "同 width。"
                   },
-                  "colorMode": {
+                  "forceColorMode": {
                     "verdict": "debt",
                     "due": "2026-12-15",
                     "owner": "画布交互 · 光暗双模式",
@@ -1137,7 +1132,7 @@
         {
           "id": "subflow-parenting",
           "provides": "parentId + extent:'parent' + expandParent + ParentLookup：节点父子、拖父动子、边界约束、父自动扩张",
-          "evidence": "@xyflow/system@0.0.81 dist/esm/types/nodes.d.ts:49-61（parentId/extent/expandParent）、:156（ParentLookup）；https://reactflow.dev/learn/layouting/sub-flows",
+          "evidence": "@xyflow/system@1.0.2 dist/index.d.ts:109-120（parentId/extent/expandParent）、:227（ParentLookup）；https://reactflow.dev/learn/layouting/sub-flows",
           "scope": ["src/workbench/generationCanvas/reactFlow/", "src/workbench/generationCanvas/components/"],
           "justifiedOwnImplementation": {
             "reason": "extent:'parent' 与「拖出框=退组」正面冲突（它 clamp 位置，成员根本拖不出去）；expandParent 逐字就是 2026-09-06 实拍里那条 bug——框追着跑掉的成员长大。原生三件里两件必须关掉，第三件「拖父动子」我们的 moveGroupNodes 还额外带 categoryId 过滤，原生父子不认识 Nomi 的分类。所以这不是重造轮子，是这个轮子朝相反方向转。",
@@ -1165,7 +1160,7 @@
         {
           "id": "node-intersection",
           "provides": "getIntersectingNodes / isNodeIntersecting / getInternalNode：基于内核 nodeLookup 的绝对坐标（拖动中逐帧更新）+ measured 真实渲染尺寸做命中计算",
-          "evidence": "@xyflow/react@12.11.5 dist/esm/types/instance.d.ts:113-115（getIntersectingNodes）、:126-128（isNodeIntersecting）、:50-55（getInternalNode）；@xyflow/system@0.0.81 dist/esm/types/nodes.d.ts:83-99（InternalNodeBase.measured / internals.positionAbsolute）",
+          "evidence": "@xyflow/react@13.1.0 dist/index.d.ts:1422（getIntersectingNodes）、:1435（isNodeIntersecting）、:1364（getInternalNode）；@xyflow/system@1.0.2 dist/index.d.ts:143-149（InternalNodeBase.measured / internals.positionAbsolute）",
           "scope": ["src/workbench/generationCanvas/components/"],
           "forbidden": [
             {
@@ -1178,7 +1173,7 @@
         {
           "id": "gesture-ownership",
           "provides": "panOnDrag / selectionOnDrag / nodesDraggable / nodeDragThreshold：声明式地把一次拖动判给谁",
-          "evidence": "@xyflow/react@12.11.5 dist/esm/types/component-props.d.ts:399（panOnDrag）、:289（selectionOnDrag）、:338（nodesDraggable）、:620（nodeDragThreshold）",
+          "evidence": "@xyflow/react@13.1.0 dist/index.d.ts:899（panOnDrag）、:789（selectionOnDrag）、:838（nodesDraggable）、:1123（nodeDragThreshold）",
           "scope": ["src/workbench/generationCanvas/"],
           "forbidden": [
             {
@@ -1191,7 +1186,7 @@
         {
           "id": "internal-store-lookups",
           "provides": "nodeLookup / parentLookup 由 adoptUserNodes + updateAbsolutePositions 维护，是内核私有面",
-          "evidence": "@xyflow/system@0.0.81 dist/esm/utils/store.d.ts:4（updateAbsolutePositions）、:18（adoptUserNodes）；@xyflow/system dist/esm/types/nodes.d.ts:155-156（NodeLookup / ParentLookup）",
+          "evidence": "@xyflow/system@1.0.2 dist/index.d.ts:1540（updateAbsolutePositions）、:1555（adoptUserNodes）、:226-227（NodeLookup / ParentLookup）",
           "scope": ["src/workbench/generationCanvas/reactFlow/"],
           "forbidden": [
             {

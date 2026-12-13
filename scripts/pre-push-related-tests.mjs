@@ -57,6 +57,7 @@ export const SLOW_TEST_FILES = Object.freeze({
   'electron/parity/paramsKeysByMode.matrix.test.ts': '全档案×全模式矩阵整份 62–90+ 秒，超过 RELATED_BUDGET_MS（75s）；快对拍单测照进相关单测，完整矩阵在 CI 与 test:parity-matrix 跑',
   'electron/parity/officialWire.matrix.test.ts': '官方字段矩阵 326 格单跑 46s+，合并相关单测易超 RELATED_BUDGET_MS（75s）；快对拍单测照进相关单测，完整矩阵在 CI 与 test:parity-matrix 跑',
   'electron/capabilityCore/modelOnboarding/tryModelIntent.matrix.test.ts': '接入试跑 227 格矩阵单跑 ~60s，并发推送易超 RELATED_BUDGET_MS（75s）；快单测照进相关单测，完整矩阵在 CI 与 test:parity-matrix 跑',
+  'electron/workspace/saveFaultSweep.test.ts': '磁盘落盘 146 轮故障注入矩阵单跑 80s+，超过 RELATED_BUDGET_MS（75s）；快落盘对拍单测（saveParity / workspaceManifestTransaction / workspaceRepository）照进相关单测，完整故障矩阵在 CI 与 test:save-fault-sweep 跑',
 })
 
 /**

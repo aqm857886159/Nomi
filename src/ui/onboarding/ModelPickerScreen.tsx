@@ -1,4 +1,5 @@
 import { ErrorDetailsDisclosure } from '../../workbench/observability/ErrorDetailsDisclosure'
+import { logRendererWarn } from '../../desktop/rendererLog'
 import { FeedbackButton } from '../community/FeedbackButton'
 import type { modelDiscoveryMessage } from './modelDiscovery'
 /**
@@ -186,8 +187,9 @@ export function ModelPickerScreen({
     if (onResolveKind) {
       try {
         kind = await onResolveKind(id)
-      } catch {
+      } catch (error) {
         /* 退回 text */
+        logRendererWarn('model-kind-resolve-failed', undefined, error)
       }
     }
     setManual((prev) => [{ id, kind }, ...prev])

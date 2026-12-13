@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, open, realpath, rm, stat, writeFile } from "node:fs/pro
 import { randomUUID } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
+import { ignoreExpectedError } from "../shared/expectedError";
 import { setTimeout as delay } from "node:timers/promises";
 import { AntigravityProtocol, type AntigravityResult, type AntigravityToolStep } from "./antigravityProtocol";
 
@@ -84,7 +85,7 @@ async function executableIdentity(command: string, env: NodeJS.ProcessEnv): Prom
         : [""];
       for (const directory of (env.PATH || "").split(path.delimiter).filter(Boolean)) {
         for (const extension of extensions) {
-          try { resolved = await realpath(path.join(directory, command + extension)); break; } catch { /* keep searching */ }
+          try { resolved = await realpath(path.join(directory, command + extension)); break; } catch (error) { ignoreExpectedError("antigravity-path-probe-miss", error); }
         }
         if (resolved) break;
       }

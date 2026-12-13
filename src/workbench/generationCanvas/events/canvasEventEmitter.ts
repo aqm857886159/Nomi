@@ -4,6 +4,7 @@
 // 纪律(总方案 §4.4):payload 在入口深拷贝成 plain JSON(禁 immer draft 引用)并 freeze;
 // 50ms/20 条先到先 flush;bridge 缺失(测试/旧 preload)或 IO 失败一律静默——绝不影响画布。
 import { getDesktopBridge } from '../../../desktop/bridge'
+import { logRendererWarn } from '../../../desktop/rendererLog'
 import type { CanvasProjection } from './canvasEventReducer'
 import { observeCanvasHistoryGesture } from './canvasPatchHistory'
 import { getActiveCanvasGestureContext } from './canvasGestureContext'
@@ -79,7 +80,10 @@ function flushNow(): void {
         if (owner) owner.lastSeq = result.lastSeq
         return result.lastSeq
       }
-    } catch { /* The project manifest can still be saved if the shadow log is unavailable. */ }
+    } catch (error) {
+      /* The project manifest can still be saved if the shadow log is unavailable. */
+      logRendererWarn('canvas-shadow-event-append-failed', { projectId: batch.projectId }, error)
+    }
     return 0
   }
   const previous = appends.get(batch.projectId)

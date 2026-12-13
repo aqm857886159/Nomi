@@ -14,6 +14,7 @@ import { vendorAuthSpec } from "../catalog/vendorAuthSpec";
 import { modelListErrorRedactor, publicModelListUrl } from "../ai/onboarding/modelListSafety";
 import type { CertificationContractBinding } from "../integrationCertification/types";
 import type { ProviderAdapterRun } from "./types";
+import type { VendorAuthType } from "../shared/catalog/vendorAuth";
 import { derivePublishedExecution } from "../shared/modelPublication";
 import { isTerminalAdapterRunStage } from "../shared/contracts/providerAdapterContract";
 
@@ -42,7 +43,7 @@ export type ExistingConnectionAdapterStartInput = {
   vendorName: string;
   baseUrl: string;
   apiKey: string;
-  authType: "none" | "bearer" | "x-api-key" | "query";
+  authType: VendorAuthType;
   providerKind: AiSdkProviderKind;
   authHeader?: string;
   authQueryParam?: string;

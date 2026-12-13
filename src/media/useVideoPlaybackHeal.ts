@@ -1,6 +1,7 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { getDesktopBridge } from '../desktop/bridge'
+import { logRendererWarn } from '../desktop/rendererLog'
 import {
   describeVideoPlaybackFailure,
   diagnoseVideoPlaybackFailure,
@@ -85,8 +86,9 @@ export function useVideoPlaybackHeal({
             setFailureText('')
             return
           }
-        } catch {
+        } catch (error) {
           // 自愈失败 → 落到下面的诚实报错。
+          logRendererWarn('video-playback-heal-failed', undefined, error)
         }
         setHealing(false)
       }

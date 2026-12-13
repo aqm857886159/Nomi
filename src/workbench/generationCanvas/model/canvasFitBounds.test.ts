@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { unionCanvasFitBounds } from './canvasFitBounds'
+import { fitPaddingFromRatio, unionCanvasFitBounds } from './canvasFitBounds'
 import { FRAME_CONTENT_PADDING, FRAME_HEADER_RESERVE, frameBoundsFromMembers } from './canvasFrameBounds'
 
 describe('canvas fit bounds', () => {
@@ -34,5 +34,17 @@ describe('canvas fit bounds', () => {
     // 一块能用、一块不能用时，只按能用的那块算（不要被 NaN 污染成 NaN 视口）。
     expect(unionCanvasFitBounds([{ x: Number.NaN, y: 0, width: 10, height: 10 }, { x: 5, y: 6, width: 7, height: 8 }]))
       .toEqual({ x: 5, y: 6, width: 7, height: 8 })
+  })
+})
+
+describe('fitPaddingFromRatio（v12 的比例 padding 换成 v13 的百分比）', () => {
+  it.each([
+    { ratio: 0.12, width: 1000, expectedPx: 53 },
+    { ratio: 0.2, width: 1200, expectedPx: 100 },
+    { ratio: 0, width: 800, expectedPx: 0 },
+  ])('ratio $ratio 在宽 $width 上每侧留 $expectedPx px，内容占 1/(1+ratio)', ({ ratio, width, expectedPx }) => {
+    const percent = parseFloat(fitPaddingFromRatio(ratio))
+    expect(Math.floor(width * percent * 0.01)).toBe(expectedPx)
+    expect((width - 2 * expectedPx) / width).toBeCloseTo(1 / (1 + ratio), 1)
   })
 })

@@ -71,10 +71,40 @@ describe("Nomi text brain resolver", () => {
   it("counterexamples: no successor row, or a model that was never retired, still report unavailable", () => {
     const withoutSuccessor = catalog({ vendors: [freeVendor("apimart")], models: [model("apimart", "deepseek-v4-pro")] });
     expect(() => resolver.selectTextModelCandidates(withoutSuccessor, { vendorKey: "apimart", modelKey: "deepseek-v4-flash" }))
-      .toThrow(resolver.TextModelUnavailableError);
+      .toThrow(expect.objectContaining({ code: "text_model_unavailable", reason: "model_missing" }));
     const live = catalog({ vendors: [freeVendor("apimart")], models: [model("apimart", "deepseek-v4.1-flash")] });
     expect(() => resolver.selectTextModelCandidates(live, { vendorKey: "apimart", modelKey: "some-removed-by-user" }))
-      .toThrow(resolver.TextModelUnavailableError);
+      .toThrow(expect.objectContaining({ code: "text_model_unavailable", reason: "model_missing" }));
+  });
+
+  it("reports true successor unavailable reason (model_disabled / credential_missing / model_missing) instead of false vendor_disabled", () => {
+    const disabledSuccessor = catalog({
+      vendors: [freeVendor("apimart")],
+      models: [model("apimart", "deepseek-v4.1-flash", { enabled: false })],
+    });
+    expect(() => resolver.selectTextModelCandidates(disabledSuccessor, { vendorKey: "apimart", modelKey: "deepseek-v4-flash" }))
+      .toThrow(expect.objectContaining({ code: "text_model_unavailable", reason: "model_disabled" }));
+
+    const noKeySuccessor = catalog({
+      vendors: [vendor("apimart")],
+      models: [model("apimart", "deepseek-v4.1-flash")],
+    });
+    expect(() => resolver.selectTextModelCandidates(noKeySuccessor, { vendorKey: "apimart", modelKey: "deepseek-v4-flash" }))
+      .toThrow(expect.objectContaining({ code: "text_model_unavailable", reason: "credential_missing" }));
+
+    const noSuccessorRetired = catalog({
+      vendors: [freeVendor("apimart")],
+      models: [model("apimart", "deepseek-v4-pro")],
+    });
+    expect(() => resolver.selectTextModelCandidates(noSuccessorRetired, { vendorKey: "apimart", modelKey: "deepseek-v3.2" }))
+      .toThrow(expect.objectContaining({ code: "text_model_unavailable", reason: "model_missing" }));
+
+    const disabledVendor = catalog({
+      vendors: [freeVendor("apimart", { enabled: false })],
+      models: [model("apimart", "deepseek-v4.1-flash")],
+    });
+    expect(() => resolver.selectTextModelCandidates(disabledVendor, { vendorKey: "apimart", modelKey: "deepseek-v4-flash" }))
+      .toThrow(expect.objectContaining({ code: "text_model_unavailable", reason: "vendor_disabled" }));
   });
 
   it("prefers the complete vendor/model identity even for same-named models", () => {

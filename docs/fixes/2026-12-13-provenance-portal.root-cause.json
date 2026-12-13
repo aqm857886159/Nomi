@@ -1,0 +1,118 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-13-provenance-portal",
+  "problem_type": "fixed-overlay-trapped-by-ancestor-transform",
+  "symptom": "Opening ProvenancePanel from a canvas node's floating toolbar clips the dialog inside the node card instead of centering it over the app viewport.",
+  "direct_cause": "ProvenancePanel.tsx renders an inline `fixed inset-0 z-[210]` element inside NodeStageSurface, whose ancestor `.react-flow__viewport` applies CSS `transform` for canvas pan/zoom, creating a new containing block for `position: fixed`.",
+  "class_root": "Canvas node overlays that render inline `position: fixed` elements without portaling outside the transformed React Flow stage inherit the stage's CSS transform containing block.",
+  "affected_population": [
+    "All desktop users opening generation provenance ('生成记录') from a node on the generation canvas"
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/nodes/ProvenancePanel.tsx",
+    "src/workbench/modalInputLayerCensus.test.ts"
+  ],
+  "entry_points": [
+    "NodeStageSurface -> ProvenancePanel (triggered from NodeFloatingToolbar 'more -> provenance')"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Internal React Flow canvas stage + DesignModal portal host boundary; CSS transform containing block behavior is governed by our shared DesignModal portal host.",
+  "invariants": [
+    "ProvenancePanel renders through the shared DesignModal portal host so its dialog DOM lives outside any transformed canvas ancestor.",
+    "Modal input-layer registration, Escape handling, focus trapping, and overlay z-index are owned by DesignModal rather than ad-hoc fixed-backdrop code."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/nodes/ProvenancePanel.tsx",
+    "tests": [
+      "src/workbench/generationCanvas/nodes/ProvenancePanel.test.tsx",
+      "src/workbench/modalInputLayerCensus.test.ts"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-13",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeStageSurface.tsx",
+      "symbol": "ProvenancePanel"
+    }
+  ],
+  "door_reduction": {
+    "before": 1,
+    "after": 1
+  },
+  "generality_proof": "Routing ProvenancePanel through DesignModal (default withinPortal=true) guarantees the dialog mounts in document.body outside .react-flow__viewport at any canvas zoom or pan, and eliminates ad-hoc fixed inset-0 / z-[210] / manual escape wiring.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/ProvenancePanel.tsx",
+      "symbol": "ProvenancePanel",
+      "responsibility": "Delegates provenance dialog rendering, document.body portaling, NOMI_OVERLAY_Z_INDEX.dialog, focus trap, Escape handling, and useModalInputLayer registration to DesignModal."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/ProvenancePanel.tsx",
+      "entry_point": "ProvenancePanel",
+      "disposition": "enforced",
+      "evidence": "Migrated from inline `fixed inset-0 z-[210]` to `DesignModal` (withinPortal=true) so it mounts outside transformed canvas ancestors."
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.tsx",
+      "entry_point": "NodeMediaPreviewDialog",
+      "disposition": "not-affected",
+      "evidence": "Already portals via `createPortal(..., document.querySelector('.workbench-generation__canvas'))`, which sits outside `.react-flow__viewport` CSS transform."
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeShotCutPanel.tsx",
+      "entry_point": "NodeShotCutPanel",
+      "disposition": "not-affected",
+      "evidence": "Already portals via `createPortal(..., document.querySelector('.workbench-generation__canvas'))`, which sits outside `.react-flow__viewport` CSS transform."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any modal or overlay inside generationCanvas/nodes that uses inline `fixed inset-0` without portaling out of `.react-flow__viewport` is clipped by the canvas zoom transform.",
+    "same_class_scan": [
+      "Scanned src/workbench/generationCanvas/nodes/ for `fixed` and checked modalInputLayerCensus.test.ts LAYER_HOSTS; ProvenancePanel.tsx was the only unportaled `fixed inset-0` node overlay."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/nodes/ProvenancePanel.tsx",
+    "invariant": "ProvenancePanel renders exclusively through DesignModal (which portals to document.body and registers useModalInputLayer).",
+    "failure_mode": "Inline `fixed inset-0` backdrop and manual overlay wiring are removed from ProvenancePanel.tsx, making ancestor-transform clipping impossible by construction.",
+    "exception_policy": "none",
+    "strategy": "Replace the inline fixed inset-0 backdrop in ProvenancePanel.tsx with DesignModal (shared-core) and remove ProvenancePanel.tsx from manual LAYER_HOSTS in modalInputLayerCensus.test.ts.",
+    "artifacts": [
+      "src/workbench/generationCanvas/nodes/ProvenancePanel.tsx",
+      "src/workbench/modalInputLayerCensus.test.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/nodes/ProvenancePanel.test.tsx",
+    "src/workbench/modalInputLayerCensus.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/nodes/ProvenancePanel.test.tsx",
+    "src/workbench/modalInputLayerCensus.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/nodes/ProvenancePanel.tsx"
+    ],
+    "rationale": "Removed inline `fixed inset-0 z-[210]` backdrop, manual `useOverlayEscape`, and manual `useModalInputLayer` in ProvenancePanel.tsx in favor of DesignModal."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Uses existing @mantine/core Modal via DesignModal; no dependency version change required.",
+    "exit_criteria": []
+  },
+  "migration": "No persisted state or user data changes; ProvenancePanel props ({ node, open, onClose }) remain unchanged.",
+  "residual_risks": [
+    "Other non-node overlays in modalInputLayerCensus.test.ts (such as AssetPreviewDialog, PromptPreviewOverlay, JourneyTourController) remain outside generationCanvas/nodes and were not migrated in this scoped fix."
+  ]
+}

@@ -57,7 +57,7 @@ export async function sendStoryboardToTimeline(
 ): Promise<SendStoryboardToTimelineResult> {
   const canvasState = useGenerationCanvasStore.getState()
   const { units, skipped } = planStoryboardTimeline(canvasState.nodes, canvasState.edges, { nodeIds })
-  const startFrame = Math.max(0, Math.floor(useWorkbenchStore.getState().timeline.playheadFrame ?? 0))
+  const startFrame = Math.max(0, Math.floor(useWorkbenchStore.getState().timelinePlayheadFrame ?? 0))
   const outcome = await adoptStoryboardBatch({
     units,
     skipped,

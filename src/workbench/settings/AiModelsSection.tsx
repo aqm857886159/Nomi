@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 
 import { DesignButton, DesignSwitch, DesignTextInput, ICON_TIERS } from '../../design'
 import { getDesktopBridge, type AssetTransportChannelView } from '../../desktop/bridge'
+import { logRendererWarn } from '../../desktop/rendererLog'
 import type { AutomationPolicySettings } from '../../../electron/shared/contracts/automationPolicyContract'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 import { dedupeModelOptions } from '../../config/modelIdentity'
@@ -95,8 +96,8 @@ export function AiModelsSection({
       const described = bridge?.assetTransport?.describeChannels()
       if (Array.isArray(described)) setChannels(described)
     } catch (error: unknown) {
-      // Keep previously described channels on transient bridge read failure.
-      void error
+      // 保留上一次读取到的通道信息，并记录告警而不静默吞错。
+      logRendererWarn('ai-models-settings-init-failed', undefined, error)
     }
     const relayApi = bridge?.settings?.assetRelay
     if (relayApi) {
@@ -108,7 +109,7 @@ export function AiModelsSection({
           setRelayHasToken(Boolean(value.hasToken))
         })
         .catch((error: unknown) => {
-          void error
+          logRendererWarn('ai-models-settings-init-failed', undefined, error)
         })
     }
   }, [])

@@ -70,7 +70,7 @@ export async function sendGenerationNodeToTimeline(
     // 保留旧 Agent 工具「缺省贴播放头」语义；UI 的节点按钮仍显式走 append。
     placement: {
       kind: 'frame',
-      startFrame: options.startFrame ?? useWorkbenchStore.getState().timeline.playheadFrame,
+      startFrame: options.startFrame ?? useWorkbenchStore.getState().timelinePlayheadFrame,
     },
   })
   return mapOutcome(id, outcome)

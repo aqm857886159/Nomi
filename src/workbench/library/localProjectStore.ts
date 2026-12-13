@@ -1,5 +1,6 @@
 import type { ProjectDeleteIntent } from '../../../electron/shared/projectDeleteIntent'
 import type { ProjectBinding } from '../../../electron/shared/projectBinding'
+import { ignoreExpectedError } from '../../../electron/shared/expectedError'
 import React from 'react'
 import useSWR, { mutate } from 'swr'
 import {
@@ -111,8 +112,9 @@ export function useLocalProjects(): UseLocalProjectsResult {
     // 不再 `mutate(listProjectRecords(), { revalidate: false })`：那条路在 SWR 之外同步调 fetcher，
     // 抛出来的错谁也接不住（重试按钮会直接炸），且成功也不会清掉上一次的 error。
     // 无参 mutate() = 删掉 dedupe 标记后重跑 fetcher，成功清 error、失败落 error。
-    void mutateProjects().catch(() => {
+    void mutateProjects().catch((error) => {
       // 失败已由 SWR 记进 error 状态并渲染成错误态；这里只是不让 unhandled rejection 冒出去。
+      ignoreExpectedError('swr-project-list-error-already-captured', error)
     })
   }, [mutateProjects])
   return {

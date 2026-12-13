@@ -1,4 +1,5 @@
 import { workspaceInputSurfaceIsActive } from '../../shortcutSurface'
+import { logRendererWarn } from '../../../desktop/rendererLog'
 // 生成页「列表」视图（样张板 List / ListDetail）：
 //   - 不套框：卡片定宽 256，按可用宽度排列数，留白优先；顶栏与空态均提供同源新建节点 / 导入素材入口；
 //   - 只显示已落画布的节点，和画布一一对应；批量走分区头的「生成全部」；
@@ -70,7 +71,7 @@ export function GenerationListView(): JSX.Element {
     [],
   )
 
-  React.useEffect(() => { void useCanvasMenuPreferenceStore.getState().load().catch(() => {}) }, [])
+  React.useEffect(() => { void useCanvasMenuPreferenceStore.getState().load().catch((error) => logRendererWarn('canvas-menu-preference-load-failed', undefined, error)) }, [])
 
   React.useEffect(() => { if (inspectorKey && !card) setInspectorKey(null) }, [card, inspectorKey, setInspectorKey])
   React.useEffect(() => {

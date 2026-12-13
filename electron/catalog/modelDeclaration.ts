@@ -1,5 +1,13 @@
 import { isJsonRecord } from "../jsonUtils";
 import type { NomiModelConfig } from "../shared/agentLane/laneModelConfig";
+import {
+  GENERATED_THINKING_LEVELS,
+  type CapabilityFlag,
+  type ThinkingLevel,
+  type ThinkingLevelMap,
+} from "../shared/modelFacts.generated";
+
+export type { CapabilityFlag, ThinkingLevel, ThinkingLevelMap };
 
 /**
  * 一行文本模型在 `model.meta` 里的能力声明（设计卡 docs/plan/2026-11-22-model-meta-declaration.md）。
@@ -13,8 +21,8 @@ export type ModelDeclaration = {
   /** 缺省 = 这行所在连接的协议（`vendor.providerKind`）。 */
   textProtocol?: NomiModelConfig["kind"];
   reasoning?: boolean;
-  /** `null` = 这一档不支持（pi 自己把它从可选档里剔掉）。 */
-  thinkingLevelMap?: Record<string, string | null>;
+  /** `null` = 这一档不支持（pi 自己把它从可选档里剔掉）。键受生成真源 `ThinkingLevel` 约束。 */
+  thinkingLevelMap?: ThinkingLevelMap;
   compat?: Record<string, unknown>;
   /** 文本之外还能原样收的输入；图片另由 `supportsImageInput` 管，两者不重叠。 */
   inputModalities?: ModelInputModality[];
@@ -26,10 +34,13 @@ export const MODEL_DECLARATION_KEYS = ["textProtocol", "reasoning", "thinkingLev
 
 const PROTOCOLS = new Set(["openai-compatible", "openai-responses", "anthropic", "google-generative-ai"]);
 const MODALITIES = new Set(["pdf", "audio", "video"]);
+const THINKING_LEVEL_SET = new Set<string>(GENERATED_THINKING_LEVELS);
 
-function levelMap(value: unknown): Record<string, string | null> | undefined {
+function levelMap(value: unknown): ThinkingLevelMap | undefined {
   if (!isJsonRecord(value)) return undefined;
-  return Object.values(value).every((level) => level === null || typeof level === "string") ? value as Record<string, string | null> : undefined;
+  const entries = Object.entries(value);
+  return entries.every(([key, level]) => THINKING_LEVEL_SET.has(key) && (level === null || typeof level === "string"))
+    ? value as ThinkingLevelMap : undefined;
 }
 
 function overrides(value: unknown): ModelRequestBodyOverrides | undefined {

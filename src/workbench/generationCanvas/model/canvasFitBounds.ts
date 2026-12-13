@@ -13,6 +13,16 @@
  * 所以：**框算进去，挤小是用户自己的选择，切掉不是。**
  */
 
+/**
+ * 「内容四周多留 ratio 倍」的适应视图边距，写成 @xyflow/react 13 认的百分比字符串。
+ *
+ * 为什么不直接传数字：v12 里数字 padding 是比例（每侧留 `视口 × ratio / (2 × (1 + ratio))`，即内容放大到视口的 `1 / (1 + ratio)`），
+ * v13 起数字 padding 改成像素——0.12 会静默变成 0px 边距。本仓所有「0.12 / 0.2」都是前一种语义，这里是唯一的换算处。
+ */
+export function fitPaddingFromRatio(ratio: number): `${number}%` {
+  return `${(ratio / (2 * (1 + ratio))) * 100}%`
+}
+
 /** 一块要被 fit 框住的矩形（画布坐标系）。 */
 export type CanvasFitRect = { x: number; y: number; width: number; height: number }
 
