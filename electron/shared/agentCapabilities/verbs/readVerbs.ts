@@ -9,7 +9,7 @@ import type { DocumentReadInput } from "../documentRead";
 import { modelArgumentTolerance, noArgumentTolerance } from "../modelArgumentTolerance";
 import { NO_ARGUMENTS_SCHEMA } from "../verbDeclaration";
 import type { VerbDeclaration } from "../verbDeclaration";
-import { checkJobModelSchema, readScriptModelSchema, readSkillModelSchema, READ_SCRIPT_SCOPE_DEFAULT } from "./verbProjections";
+import { checkJobModelSchema, readScriptModelSchema, searchLibraryModelSchema, READ_SCRIPT_SCOPE_DEFAULT } from "./verbProjections";
 import { assetReadInputOf, timelineReadInputOf } from "./verbSemanticInput";
 
 const OUTPUT_LIMIT = `Long text is truncated to the first ${LANE_MODEL_OUTPUT_MAX_LINES} lines or ${LANE_MODEL_OUTPUT_MAX_BYTES / 1024}KB; the result says so when that happens.`;
@@ -221,19 +221,17 @@ export function readVerbs(): VerbDeclaration[] {
     examples: [{ when: "Check a running job:", arguments: { domain: 'generation', jobId: "op-1" } }],
     prepareArguments: modelArgumentTolerance({}),
   };
-  const readSkill: VerbDeclaration = {
-    name: "read_skill", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "skill.read", effect: "read", nextAction: "none", internalGroup: "skills",
+  const searchLibrary: VerbDeclaration = {
+    name: "search_library", profiles: ["internal"], profileReason: "headlessHost", contractId: "skill.read", effect: "read", nextAction: "none", internalGroup: "skills",
     describe: {
-      does: "Read one installed skill's body so you can follow its method.",
-      useWhen: "The user names a skill, or the skills index in this prompt matches the task.",
-      notWhen: "Loading a skill grants no tool permission and runs nothing; to store a new one use save_skill.",
-      params: "name is the skill name from the skills index.",
+      does: "Search Nomi's prompt library and creator skill catalog by keyword, returning up to five compact entries with title, snippet, source and license.",
+      useWhen: "When looking for reference prompt recipes, camera moves, styles or creator skills matching the user's goal before drafting prompts or reading a full skill file.",
+      notWhen: "It searches reference prompts and skill summaries, not project media (look_at_media) or model specs (list_models); to store a new skill use save_skill, and load a matched skill's full file with the read tool.",
+      params: "query is the search phrase; optional kind (image, video or skill) and model narrow the matches; optional language (zh-CN or en) boosts matching entries in ranking without filtering.",
     },
-    // 模型面从 `skill.read` 契约派生：藏掉 `operation`（传输方法词表）与 `expectedContentHash`
-    // （只有宿主拿得到的内容哈希）。见 `verbProjections.ts`。
-    schema: readSkillModelSchema,
-    examples: [{ when: "Load the UGC ad skill:", arguments: { name: "ugc-ad" } }],
+    schema: searchLibraryModelSchema,
+    examples: [{ when: "Search video prompt recipes for product turntable:", arguments: { query: "turntable", kind: "video" } }],
     prepareArguments: modelArgumentTolerance({}),
   };
-  return [lookAtCanvas, readScript, readTimeline, previewTimeline, lookAtMedia, listModels, checkJob, readSkill];
+  return [lookAtCanvas, readScript, readTimeline, previewTimeline, lookAtMedia, listModels, checkJob, searchLibrary];
 }

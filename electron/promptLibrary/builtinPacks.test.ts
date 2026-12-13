@@ -82,9 +82,9 @@ describe("builtin expression pack", () => {
     }
   });
 
-  it("内置包含 44 条策展效果，来自仓内技能目录的投影", async () => {
+  it("内置包含 52 条策展效果，来自仓内技能目录的投影", async () => {
     const curated = (await getBuiltinPrompts()).filter((p) => p.sourceId === "builtin-curated-effects");
-    expect(curated).toHaveLength(44);
+    expect(curated).toHaveLength(52);
   });
 
   it("每条内置条目的来源 id 都登记在共用的 BUILTIN_PROMPT_SOURCE_IDS 里（提示词库界面据它分「内置」段）", async () => {

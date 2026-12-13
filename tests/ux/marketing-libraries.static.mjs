@@ -34,7 +34,7 @@ const SAMPLE = {
   expressions: { path: 'prompts/expressions', key: 'prompts' },
   skillIndex: { path: 'skills', key: 'skills' },
   method: { path: 'skills/director-cinematography', key: 'skills' }, // AGPL-3.0-only：Nomi 自己的技能
-  recipe: { path: 'skills/curated-product-exploded-view', key: 'skills' }, // CC-BY-4.0：来自开源仓库的配方
+  recipe: { path: 'prompts/advertising', key: 'prompts' }, // CC-BY-4.0：来自开源仓库的广告配方（归入提示词库）
 }
 const pageOf = (locale, sample) => read(`${prefixOf(locale)}/${sample.path}.html`)
 
@@ -64,7 +64,7 @@ for (const locale of ['zh-CN', 'en']) {
   }
 
   // ---- 面包屑：库首页以外的页面都有，最后一项是本页且不带链接，结构化数据里是同一份 ----
-  for (const [name, sample, depth] of [['model', SAMPLE.model, 4], ['effect', SAMPLE.effect, 3], ['expressions', SAMPLE.expressions, 3], ['method', SAMPLE.method, 4], ['recipe', SAMPLE.recipe, 4], ['modelIndex', SAMPLE.modelIndex, 2], ['skillIndex', SAMPLE.skillIndex, 2]]) {
+  for (const [name, sample, depth] of [['model', SAMPLE.model, 4], ['effect', SAMPLE.effect, 3], ['expressions', SAMPLE.expressions, 3], ['method', SAMPLE.method, 4], ['recipe', SAMPLE.recipe, 3], ['modelIndex', SAMPLE.modelIndex, 2], ['skillIndex', SAMPLE.skillIndex, 2]]) {
     const html = pageOf(locale, sample)
     const crumbs = /<nav class="crumbs" aria-label="breadcrumb"><ol>([\s\S]*?)<\/ol><\/nav>/.exec(html)?.[1]
     expect(crumbs, `${tag} ${name}: breadcrumb exists`)
@@ -127,12 +127,12 @@ for (const locale of ['zh-CN', 'en']) {
   expect(attribution.includes('jnMetaCode'), `${tag} MIT effect page credits the author`)
   expect(attribution.includes('<details class="license-text">') && attribution.includes('MIT License'), `${tag} MIT effect page carries the full license text`)
 
-  // ---- 配方类技能（CC-BY-4.0）：署名、许可证、全文、可复制的配方块；Nomi 自己的技能（AGPL）不重复许可证全文 ----
+  // ---- 开源广告配方（CC-BY-4.0，已迁入提示词库 /prompts/advertising）：署名、许可证、全文、可复制的配方块；Nomi 自己的技能（AGPL）不重复许可证全文 ----
   const recipe = pageOf(locale, SAMPLE.recipe)
   const recipeAttribution = /<aside class="attribution"[\s\S]*?<\/aside>/.exec(recipe)?.[0] ?? ''
   expect(recipeAttribution.includes('<dd>CC-BY-4.0</dd>') && recipeAttribution.includes('LichAmnesia'), `${tag} CC-BY recipe credits its author and license`)
   expect(recipeAttribution.includes('<details class="license-text">') && recipeAttribution.includes('Creative Commons Attribution 4.0'), `${tag} CC-BY recipe carries the full license text`)
-  expect(recipe.includes('<button class="copy-button" type="button" data-copy="recipe-text">') && recipe.includes('<pre class="prompt-text" id="recipe-text">'), `${tag} recipe section is a copyable prompt block`)
+  expect(recipe.includes('<button class="copy-button" type="button" data-copy="prompt-curated-product-exploded-view">') && recipe.includes('<pre class="prompt-text" id="prompt-curated-product-exploded-view">'), `${tag} recipe entry is a copyable prompt block`)
   const method = pageOf(locale, SAMPLE.method)
   const methodAttribution = /<aside class="attribution"[\s\S]*?<\/aside>/.exec(method)?.[0] ?? ''
   expect(methodAttribution.includes('<dd>AGPL-3.0-only</dd>') && !methodAttribution.includes('license-text'), `${tag} Nomi's own skill names AGPL-3.0-only without repeating the license text`)
