@@ -70,7 +70,43 @@ function buildInto(outDir) {
 
 const docsHtmlOnDisk = () => walk(path.join(root, 'marketing')).filter((relativePath) => isDocsHtml(relativePath))
 
+/** Pagefind 跨页索引 / 元数据 / 预编译二进制自带的 wasm：在不同 OS 文件系统与二进制包下字节随平台浮动；页面 HTML、_astro 与逐页 fragment 完全一致时保留已入库版本。 */
+const isCrossOsPagefindBundleFile = (relativePath) =>
+  relativePath === 'pagefind/pagefind-entry.json'
+  || /^pagefind\/index\/[a-z-]+_[0-9a-f]+\.pf_index$/.test(relativePath)
+  || /^pagefind\/pagefind\.[a-z-]+_[0-9a-f]+\.pf_meta$/.test(relativePath)
+  || /^pagefind\/wasm\.[a-z-]+\.pagefind$/.test(relativePath)
+
+function committedDocsMatchExact(outputs) {
+  if (checkOutputs(outputs).length > 0) return false
+  const marketing = path.join(root, 'marketing')
+  const expectedExact = new Map()
+  for (const [relativePath, contents] of outputs) {
+    if (isCrossOsPagefindBundleFile(relativePath)) continue
+    expectedExact.set(relativePath, typeof contents === 'string' ? Buffer.from(contents, 'utf8') : contents)
+  }
+  const diskCandidates = [
+    ...docsHtmlOnDisk(),
+    ...DOCS_ASSET_DIRS.flatMap((dir) => (fs.existsSync(path.join(marketing, dir)) ? walk(path.join(marketing, dir)).map((file) => `${dir}/${file}`) : [])),
+  ].filter((relativePath) => !isCrossOsPagefindBundleFile(relativePath))
+  if (diskCandidates.length !== expectedExact.size) return false
+  for (const relativePath of diskCandidates) {
+    const expected = expectedExact.get(relativePath)
+    if (!expected) return false
+    const actual = isDocsHtml(relativePath)
+      ? Buffer.from(fs.readFileSync(path.join(marketing, relativePath), 'utf8').replaceAll('\r\n', '\n'), 'utf8')
+      : fs.readFileSync(path.join(marketing, relativePath))
+    if (Buffer.compare(actual, expected) !== 0) return false
+  }
+  return true
+}
+
 function writeOutputs(outputs) {
+  const htmlPaths = [...outputs.keys()].filter(isDocsHtml)
+  if (committedDocsMatchExact(outputs)) {
+    console.log(`Verified ${htmlPaths.length} docs pages and committed assets unchanged (${DOCS_MANIFEST})`)
+    return
+  }
   const marketing = path.join(root, 'marketing')
   // 先清旧（加新必删旧）：教程页、_astro、pagefind 整个换掉，改名或删掉的页面不会留在站上。
   for (const relativePath of docsHtmlOnDisk()) fs.rmSync(path.join(marketing, relativePath))
@@ -80,7 +116,6 @@ function writeOutputs(outputs) {
     fs.mkdirSync(path.dirname(target), { recursive: true })
     fs.writeFileSync(target, contents)
   }
-  const htmlPaths = [...outputs.keys()].filter(isDocsHtml)
   const manifestTarget = path.join(root, DOCS_MANIFEST)
   fs.mkdirSync(path.dirname(manifestTarget), { recursive: true })
   fs.writeFileSync(manifestTarget, formatManifest(manifestFromHtmlPaths(htmlPaths)))
