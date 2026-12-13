@@ -4,7 +4,6 @@ import {
   ReactFlowProvider,
   useReactFlowStoreApi,
   useReactFlow,
-  type NodeChange,
   type OnNodeDrag,
   type OnEdgesDelete,
   type OnNodesChange,
@@ -60,18 +59,13 @@ import {
   handleCanvasStageDrop,
 } from '../components/canvasStageDrop'
 import {
-  collectFlowPositionChanges,
-  nextSelectionFromFlowChanges,
   flowViewportFromCanvas,
   canvasViewportFromFlow,
   type GenerationFlowEdge,
   type GenerationFlowNode,
 } from './generationCanvasReactFlowAdapter'
-import {
-  previewCanvasDragCopies,
-  applyCanvasDragKernelPositionChanges,
-} from './canvasDragDraft'
-import { cancelCanvasNodeDrag, commitCanvasKeyboardPositions, endKernelNodeDrag, finishCanvasNodeDrag, isKeyboardMoveBatch, keyboardMoveScope, restoreDisownedKernelPositions } from './canvasDragWriteback'
+import { previewCanvasDragCopies } from './canvasDragDraft'
+import { cancelCanvasNodeDrag, dispatchCanvasFlowNodesChange, endKernelNodeDrag, finishCanvasNodeDrag, keyboardMoveScope } from './canvasDragWriteback'
 import { NodeOutsideRowsViewport } from '../nodes/NodeLabelRow'
 import { GenerationFlowHandleMenuScope } from './generationFlowNodeContext'
 import { GenerationCanvasReactFlowOverlays } from './GenerationCanvasReactFlowOverlays'
@@ -426,19 +420,10 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
   }, [flow, zoomTo])
 
   const handleNodesChange: OnNodesChange<GenerationFlowNode> = React.useCallback((changeset) => {
-    // v13 的 onNodesChange 收到的是 NodeChangeset（可迭代），不再是数组；这里一次展开成数组，下游按数组读。
-    let changes: NodeChange<GenerationFlowNode>[] = [...changeset]
-    if (duplicateDragIdsRef.current.size) changes = changes.map((change) => change.type === 'position' && duplicateDragIdsRef.current.has(change.id)
-      ? { ...change, id: duplicateDragIdsRef.current.get(change.id)! } : change)
-    const positionChanges = collectFlowPositionChanges(changes)
-    if (positionChanges.length && draggingRef.current) {
-      applyCanvasDragKernelPositionChanges(flowStore, changes)
-    } else if (positionChanges.length && !commitCanvasKeyboardPositions(positionChanges, !readOnly && isKeyboardMoveBatch(positionChanges, keyboardMoveScopeRef.current))) {
-      restoreDisownedKernelPositions(flowStore, positionChanges)
-    }
-
-    const nextSelection = nextSelectionFromFlowChanges(changes, useGenerationCanvasStore.getState().selectedNodeIds)
-    if (nextSelection) selectNodes(nextSelection)
+    dispatchCanvasFlowNodesChange({
+      changeset, duplicateDragIds: duplicateDragIdsRef.current, dragging: draggingRef.current,
+      readOnly, keyboardMoveScope: keyboardMoveScopeRef.current, flowStore, selectNodes,
+    })
   }, [flowStore, readOnly, selectNodes])
 
   // React Flow's selection store is internal while the persisted selection lives
@@ -481,12 +466,13 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
     setSelectedEdgeId(null)
   }, [disconnectEdge, readOnly, selectedEdgeId])
 
+  const restoreFlowNodes = React.useCallback(() => flowStore.optionsStore.getState().setNodes(projectedFlowNodesRef.current), [flowStore])
+
   // 收尾住 canvasDragWriteback（与正常松手同一个家）：这个壳只负责把自己的 ref 递过去。
   const cancelNodeDrag = React.useCallback(() => cancelCanvasNodeDrag({
     dragLeaseRef, draggingRef, dragStartPositionsRef, duplicateDragIdsRef,
-    setNodeDragActive, cancelFramePreview: frameMembership.cancelPreview, flowStore,
-    restoreFlowNodes: () => flowStore.optionsStore.getState().setNodes(projectedFlowNodesRef.current),
-  }), [flowStore, frameMembership])
+    setNodeDragActive, cancelFramePreview: frameMembership.cancelPreview, flowStore, restoreFlowNodes,
+  }), [flowStore, frameMembership, restoreFlowNodes])
   const cancelNodeDragRef = React.useRef(cancelNodeDrag)
   cancelNodeDragRef.current = cancelNodeDrag
   React.useEffect(() => () => cancelNodeDragRef.current(), [activeCategoryId, readOnly])
@@ -539,9 +525,9 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
       event,
       draggedNode, draggedNodes: draggedNodes.length ? draggedNodes : [draggedNode],
       readOnly, t, draggingRef, dragStartPositionsRef, moveNode, commitPersistedChange,
-      dragLeaseRef, duplicateDragIdsRef, setNodeDragActive, frameMembership, flowStore, restoreFlowNodes: () => flowStore.optionsStore.getState().setNodes(projectedFlowNodesRef.current),
+      dragLeaseRef, duplicateDragIdsRef, setNodeDragActive, frameMembership, flowStore, restoreFlowNodes,
     })
-  }, [cancelNodeDrag, commitPersistedChange, flowStore, frameMembership, moveNode, readOnly, t])
+  }, [cancelNodeDrag, commitPersistedChange, flowStore, frameMembership, moveNode, readOnly, restoreFlowNodes, t])
 
   const handleConnect = React.useCallback((connection: { source: string | null; target: string | null; sourceHandle?: string | null }) => {
     if (readOnly || !connection.source || !connection.target) return

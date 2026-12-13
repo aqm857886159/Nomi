@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next'
 import type { MutableRefObject } from 'react'
-import type { OnNodeDrag } from '@xyflow/react'
+import type { NodeChange, OnNodeDrag } from '@xyflow/react'
 import { toast } from '../../../ui/toast'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { clientXToFrame } from '../../timeline/timelineEdit'
@@ -10,9 +10,9 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { findTimelineDropTarget } from '../nodes/nodeSizing'
 import { emitCanvasGesture } from '../events/canvasEventEmitter'
 import { withCanvasGestureContext } from '../events/canvasGestureContext'
-import { restoreCanvasDragKernelOwnership } from './canvasDragDraft'
+import { applyCanvasDragKernelPositionChanges, restoreCanvasDragKernelOwnership } from './canvasDragDraft'
 import type { CanvasFrameMembershipDrag } from '../components/useCanvasFrameMembership'
-import type { GenerationFlowNode } from './generationCanvasReactFlowAdapter'
+import { collectFlowPositionChanges, nextSelectionFromFlowChanges, type GenerationFlowNode } from './generationCanvasReactFlowAdapter'
 
 type DragPosition = { x: number; y: number }
 
@@ -230,4 +230,29 @@ export function finishCanvasNodeDrag(input: Parameters<typeof commitCanvasNodeDr
   if (previews.size) input.restoreFlowNodes()
   previews.clear()
   restoreCanvasDragKernelOwnership(input.flowStore)
+}
+
+/** Route React Flow node changes to kernel drag draft, keyboard move commit, or disowned restore. */
+export function dispatchCanvasFlowNodesChange(input: {
+  changeset: Iterable<NodeChange<GenerationFlowNode>>
+  duplicateDragIds: ReadonlyMap<string, string>
+  dragging: boolean
+  readOnly: boolean
+  keyboardMoveScope: ReadonlySet<string> | null
+  flowStore: Parameters<typeof applyCanvasDragKernelPositionChanges>[0] & Parameters<typeof restoreDisownedKernelPositions>[0]
+  selectNodes: (nodeIds: string[]) => void
+}): void {
+  const raw = [...input.changeset]
+  const changes = input.duplicateDragIds.size
+    ? raw.map((change) => (change.type === 'position' && input.duplicateDragIds.has(change.id)
+      ? { ...change, id: input.duplicateDragIds.get(change.id)! } : change))
+    : raw
+  const positionChanges = collectFlowPositionChanges(changes)
+  if (positionChanges.length && input.dragging) {
+    applyCanvasDragKernelPositionChanges(input.flowStore, changes)
+  } else if (positionChanges.length && !commitCanvasKeyboardPositions(positionChanges, !input.readOnly && isKeyboardMoveBatch(positionChanges, input.keyboardMoveScope))) {
+    restoreDisownedKernelPositions(input.flowStore, positionChanges)
+  }
+  const nextSelection = nextSelectionFromFlowChanges(changes, useGenerationCanvasStore.getState().selectedNodeIds)
+  if (nextSelection) input.selectNodes(nextSelection)
 }
