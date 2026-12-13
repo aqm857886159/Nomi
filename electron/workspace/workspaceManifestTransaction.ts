@@ -1,9 +1,9 @@
 import pLimit from "p-limit";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { isDeepStrictEqual } from "node:util";
 
-import { readJsonFile, readJsonFileAsync, writeJsonFileAtomic, writeJsonFileAtomicAsync } from "../jsonFile";
+import { readJsonFile, readJsonFileAsync, writeJsonBytesAtomic, writeJsonBytesAtomicAsync } from "../jsonFile";
 import { assertInsideWorkspace, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import {
   acquireWorkspaceManifestLock,
@@ -22,12 +22,13 @@ export type WorkspaceManifestTransaction = {
   exists: (filePath: string) => boolean;
   readJson: (filePath: string) => unknown | null;
   replaceJson: (filePath: string, value: unknown) => unknown;
+  writtenContentHash: (filePath: string) => string | null;
   copyFile: (sourcePath: string, targetPath: string) => void;
   writeFile: (filePath: string, data: Uint8Array) => void;
 };
 
 type StagedWorkspaceManifestOperation =
-  | { type: "replace-json"; target: string; expected: unknown }
+  | { type: "replace-json"; target: string; bytes: Buffer }
   | { type: "copy-file"; source: string; target: string }
   | { type: "write-file"; target: string; data: Uint8Array };
 
@@ -63,34 +64,26 @@ async function canonicalTransactionPathAsync(lease: WorkspaceManifestLockLease, 
   }
 }
 
-function serializableValue(value: unknown): unknown {
-  const serialized = JSON.stringify(value);
-  if (serialized === undefined) {
+function serializeTransactionJson(value: unknown): { expected: unknown; bytes: Buffer; contentHash: string } {
+  const formatted = JSON.stringify(value, null, 2);
+  if (formatted === undefined) {
     throw new Error("Workspace manifest transaction value is not JSON serializable");
   }
-  return JSON.parse(serialized);
+  const bytes = Buffer.from(`${formatted}\n`, "utf8");
+  const contentHash = crypto.createHash("sha256").update(bytes).digest("hex");
+  return { expected: JSON.parse(formatted), bytes, contentHash };
 }
 
-function persistJson(lease: WorkspaceManifestLockLease, target: string, expected: unknown): unknown {
+function persistJsonBytes(lease: WorkspaceManifestLockLease, target: string, bytes: Buffer): void {
   assertWorkspaceManifestLockOwned(lease);
-  writeJsonFileAtomic(target, expected);
-  const persisted = readJsonFile(target);
-  if (!isDeepStrictEqual(persisted, expected)) {
-    throw new Error("Workspace manifest transaction verification failed");
-  }
+  writeJsonBytesAtomic(target, bytes);
   assertWorkspaceManifestLockOwned(lease);
-  return persisted;
 }
 
-async function persistJsonAsync(lease: WorkspaceManifestLockLease, target: string, expected: unknown): Promise<unknown> {
+async function persistJsonBytesAsync(lease: WorkspaceManifestLockLease, target: string, bytes: Buffer): Promise<void> {
   await assertWorkspaceManifestLockOwnedAsync(lease);
-  await writeJsonFileAtomicAsync(target, expected);
-  const persisted = await readJsonFileAsync(target);
-  if (!isDeepStrictEqual(persisted, expected)) {
-    throw new Error("Workspace manifest transaction verification failed");
-  }
+  await writeJsonBytesAtomicAsync(target, bytes);
   await assertWorkspaceManifestLockOwnedAsync(lease);
-  return persisted;
 }
 
 function persistFile(lease: WorkspaceManifestLockLease, target: string, data: Uint8Array): void {
@@ -132,7 +125,8 @@ function createTransaction(
   options: { skipStageSyncAssertOwned?: boolean; preloadedJson?: Map<string, PreloadedJsonEntry> } = {},
 ): WorkspaceManifestTransactionExecution {
   const operations: StagedWorkspaceManifestOperation[] = [];
-  const stagedJson = new Map<string, unknown>();
+  const stagedJsonBytes = new Map<string, Buffer>();
+  const contentHashes = new Map<string, string>();
   const stagedPaths = new Set<string>();
   const checkStageOwner = (): void => {
     if (!options.skipStageSyncAssertOwned) assertWorkspaceManifestLockOwned(lease);
@@ -147,8 +141,9 @@ function createTransaction(
   const readJson = (filePath: string): unknown | null => {
     checkStageOwner();
     const target = canonicalTransactionPath(lease, filePath);
-    if (stagedJson.has(target)) {
-      return serializableValue(stagedJson.get(target));
+    const stagedBytes = stagedJsonBytes.get(target);
+    if (stagedBytes) {
+      return JSON.parse(stagedBytes.toString("utf8"));
     }
     const preloaded = options.preloadedJson?.get(target);
     if (preloaded) {
@@ -163,14 +158,22 @@ function createTransaction(
   const replaceJson = (filePath: string, value: unknown): unknown => {
     checkStageOwner();
     const target = canonicalTransactionPath(lease, filePath);
-    const expected = serializableValue(value);
+    const { expected, bytes, contentHash } = serializeTransactionJson(value);
+    contentHashes.set(target, contentHash);
     if (mode === "staged") {
-      operations.push({ type: "replace-json", target, expected });
-      stagedJson.set(target, expected);
+      operations.push({ type: "replace-json", target, bytes });
+      stagedJsonBytes.set(target, bytes);
       stagedPaths.add(target);
-      return serializableValue(expected);
+      return expected;
     }
-    return persistJson(lease, target, expected);
+    persistJsonBytes(lease, target, bytes);
+    return expected;
+  };
+
+  const writtenContentHash = (filePath: string): string | null => {
+    checkStageOwner();
+    const target = canonicalTransactionPath(lease, filePath);
+    return contentHashes.get(target) ?? null;
   };
 
   const copyFile = (sourcePath: string, targetPath: string): void => {
@@ -208,6 +211,7 @@ function createTransaction(
       exists,
       readJson,
       replaceJson,
+      writtenContentHash,
       copyFile,
       writeFile,
     },
@@ -215,7 +219,7 @@ function createTransaction(
       for (const operation of operations) {
         assertWorkspaceManifestLockOwned(lease);
         if (operation.type === "replace-json") {
-          persistJson(lease, operation.target, operation.expected);
+          persistJsonBytes(lease, operation.target, operation.bytes);
         } else if (operation.type === "copy-file") {
           fs.copyFileSync(operation.source, operation.target);
           assertWorkspaceManifestLockOwned(lease);
@@ -228,7 +232,7 @@ function createTransaction(
       for (const operation of operations) {
         await assertWorkspaceManifestLockOwnedAsync(lease);
         if (operation.type === "replace-json") {
-          await persistJsonAsync(lease, operation.target, operation.expected);
+          await persistJsonBytesAsync(lease, operation.target, operation.bytes);
         } else if (operation.type === "copy-file") {
           await fs.promises.copyFile(operation.source, operation.target);
           await assertWorkspaceManifestLockOwnedAsync(lease);
