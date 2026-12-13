@@ -1,4 +1,4 @@
-import type { TimelineClip } from '../../../electron/shared/timeline/timelineTypes'
+import type { TimelineClip } from './timelineTypes'
 
 /**
  * 时间轴 clip 的静态回退媒体（图片 clip 主渲染；视频 clip 在胶片条未就绪/失败时的回退）。

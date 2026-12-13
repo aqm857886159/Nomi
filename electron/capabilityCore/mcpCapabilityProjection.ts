@@ -296,6 +296,18 @@ const MEDIA_QUERY_MCP_ADAPTER: McpCapabilityAdapter = derivedAdapter(ASSET_READ_
 
 // 布局读写不再对外发布（设计正本 §7：`layout_*` 删——42 句话术里没有一句要它）；契约留给渲染层 RPC。
 
+const MCP_EDITING_METHODS = Object.freeze(new Set([
+  TIMELINE_READ_CAPABILITY.id,
+  TIMELINE_WRITE_CAPABILITY.id,
+  DOCUMENT_WRITE_CAPABILITY.id,
+  EXPORT_READ_CAPABILITY.id,
+  ASSET_READ_CAPABILITY.id,
+]));
+
+export function isMcpEditingMethod(method: string): boolean {
+  return MCP_EDITING_METHODS.has(method as typeof TIMELINE_READ_CAPABILITY.id);
+}
+
 export function createMcpCapabilityResolver(registrations: readonly McpCapabilityAdapter[]): McpCapabilityResolver {
   const exposed = registrations.filter(isMcpExposable);
   const tools = Object.freeze(

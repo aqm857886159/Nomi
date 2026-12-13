@@ -1,7 +1,9 @@
 // 「AI 助手连接」卡上「刚刚调用了 X」的 X：每个对外工具的展示名（中 / 英）。
 //
-// MCP 目录复用这些英文短标题。带价格、后果或细分动作的专用线上标题
-// 仍归目录，连接卡不显示金额。未登记的新工具会被目录和双语覆盖测试拦截。
+// 为什么不直接用工具目录里的 title：目录的 title 是线上 tools/list 的一部分（字节由特征测试钉死，
+// 且只有一部分工具带英文），给它补英文或改措辞都会动线上；另有几条标题带「价格」「花钱」字样，
+// 不该出现在这张卡上。展示名属于这张卡，单独放；新增工具漏了这里，单测（mcpToolDisplayTitles.test.ts）会红，
+// 运行时则回退成内部名（不空着、不报错）。
 export type McpDisplayLocale = 'zh-CN' | 'en'
 
 const TITLES: Readonly<Record<string, Readonly<Record<McpDisplayLocale, string>>>> = {

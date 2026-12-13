@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import type { TimelineClip, TimelineState } from '../../../electron/shared/timeline/timelineTypes'
+import type { TimelineClip, TimelineState } from './timelineTypes'
 import { clampGroupDelta, applyClipStartFrames, removeClipsByIds, detachClipsBySourceNodeIds, type ClipOrigin } from './timelineEdit'
 
 function clip(id: string, start: number, end: number, type: TimelineClip['type'] = 'image'): TimelineClip {

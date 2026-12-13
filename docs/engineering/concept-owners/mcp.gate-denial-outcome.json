@@ -22,10 +22,6 @@
     {
       "path": "electron/capabilityCore/mcpGateConfirmation.ts",
       "symbol": "spendConfirmationMessage"
-    },
-    {
-      "path": "electron/capabilityCore/mcpPlanTrust.ts",
-      "symbol": "delegatedLocalApproval"
     }
   ],
   "forbidden_derivations": [],

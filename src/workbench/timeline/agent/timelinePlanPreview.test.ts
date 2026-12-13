@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { timelinePlanOperations, timelinePlanPreviewBands } from './timelinePlanPreview'
 import { timelinePlanLines } from './timelinePlanSummary'
-import type { TimelineState } from '../../../../electron/shared/timeline/timelineTypes'
+import type { TimelineState } from '../timelineTypes'
 
 const clip = (id: string, label: string, startFrame: number, endFrame: number): TimelineState['tracks'][number]['clips'][number] => ({
   id,

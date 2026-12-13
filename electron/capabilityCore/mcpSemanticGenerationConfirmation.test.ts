@@ -262,13 +262,8 @@ async function semanticGateJourney(options: { direct?: boolean; trusted?: boolea
 }
 
 describe("semantic MCP one-confirmation journey", () => {
-  it.each([
-    { surface: "client" as const, direct: true },
-    { surface: "client" as const, direct: false },
-    { surface: "nomi" as const, direct: true },
-    { surface: "nomi" as const, direct: false },
-  ])("uses the signed policy receipt without opening $surface when trusted (direct=$direct)", async ({ surface, direct }) => {
-    const { gate, start, elicited, transport, repository, operationId } = await semanticGateJourney({ surface, trusted: true, direct });
+  it.each(["client", "nomi"] as const)("uses the signed policy receipt without opening %s", async (surface) => {
+    const { gate, start, elicited, transport, repository, operationId } = await semanticGateJourney({ surface, direct: true });
     expect(start).toHaveBeenCalledTimes(1);
     expect(repository.read(projectIdentity.projectId, operationId)?.gates.at(-1)).toMatchObject({ status: "approved", receiptId: expect.any(String) });
     expect(elicited).not.toHaveBeenCalled();
@@ -281,19 +276,16 @@ describe("semantic MCP one-confirmation journey", () => {
     expect(JSON.stringify(gate.result)).not.toMatch(/handoff|receiptToken|challengeToken/);
   });
 
-  it.each([
-    { direct: true, trusted: false },
-    { direct: false, trusted: false },
-    ...(["paused", "out-of-plan", "retry-limit", "read-error"] as const).map(brake => ({ direct: false, trusted: true, brake })),
-  ])("asks once when delegation is unavailable %j", async (options) => {
-    const { elicited, start, transport } = await semanticGateJourney(options);
-    expect(elicited).toHaveBeenCalledTimes(1);
-    expect(transport.confirmGenerationInNomi).not.toHaveBeenCalled();
-    expect(start).toHaveBeenCalledTimes(1);
-  });
+  it.each([{ direct: false }, { direct: true, trusted: false }, ...(["paused", "out-of-plan", "retry-limit", "read-error"] as const).map(brake => ({ direct: true, brake }))])
+    ("asks once when delegation is unavailable %j", async (options) => {
+      const { elicited, start, transport } = await semanticGateJourney(options);
+      expect(elicited).toHaveBeenCalledTimes(1);
+      expect(transport.confirmGenerationInNomi).not.toHaveBeenCalled();
+      expect(start).toHaveBeenCalledTimes(1);
+    });
 
   it("confirms in the current MCP client once, records a receipt, and starts the same operation", async () => {
-    const { gate, operationId, repository, start, provider, runTask, transport } = await semanticGateJourney({ trusted: false });
+    const { gate, operationId, repository, start, provider, runTask, transport } = await semanticGateJourney();
     expect(gate.result).toBeTruthy();
     expect((gate.result as { isError?: boolean }).isError).not.toBe(true);
     // 批准住在「批这一份的那道门」上：start 读到的是那道门已批（operationFromRun 的 authorization 投影）。
@@ -316,7 +308,6 @@ describe("semantic MCP one-confirmation journey", () => {
     it(`keeps a ${surface}-surface approval valid when the project is saved while the card is open`, async () => {
       const { gate, operationId, repository, start, provider, projectRevision } = await semanticGateJourney({
         surface,
-        trusted: false,
         whileCardOpen: ({ bumpProjectRevision }) => bumpProjectRevision(),
       });
       const result = gate.result as { isError?: boolean; structuredContent?: { nomiOutcome?: { errorCode?: string; message?: string } } };
@@ -337,7 +328,6 @@ describe("semantic MCP one-confirmation journey", () => {
   // 已经不在等批准——决门照样拒，且一步都碰不到供应商。
   it("still refuses an approval once the gate it was minted for stopped waiting", async () => {
     const { gate, start, provider } = await semanticGateJourney({
-      trusted: false,
       whileCardOpen: ({ cancelOperation }) => cancelOperation(),
     });
     const result = gate.result as { isError?: boolean; structuredContent?: { nomiOutcome?: { errorCode?: string } } };

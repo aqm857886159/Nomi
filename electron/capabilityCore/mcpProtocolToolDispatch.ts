@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { CANVAS_WRITE_CAPABILITY, isCanvasWriteElicitFirstOperation, type CanvasWriteOperation } from '../shared/agentCapabilities/canvasWrite'
+import { CANVAS_WRITE_CAPABILITY, isCanvasWriteElicitFirstOperation } from '../shared/agentCapabilities/canvasWrite'
 import type { ResultLocale } from './mcpToolResults'
 import type { ProgressReporter } from './mcpProgress'
 import { handleSemanticGenerationGate, waitForOperation } from './mcpSemanticGenerationFlow'
-import { canvasEditConfirmElicit, createPlanTrustStore, delegatedLocalApproval, storyboardConfirmElicit } from './mcpPlanTrust'
+import { createPlanTrustStore, storyboardConfirmElicit } from './mcpPlanTrust'
 import { elicitCreativeGateDecision } from './mcpCreativeGate'
 import { handleDocumentEditConfirmation } from './mcpDocumentConfirmation'
 import { handleTimelineEditConfirmation } from './mcpTimelineConfirmation'
@@ -115,27 +115,7 @@ export async function dispatchMcpToolCall(
     return answered()
   }
 
-  if (tool.name === 'nomi_remove_provider' || (tool.name === 'nomi_run_control' && args.action === 'cancel')) {
-    const models = Array.isArray(args.modelKeys) ? args.modelKeys.join(', ') : undefined
-    const target = tool.name === 'nomi_remove_provider'
-      ? en
-        ? `Permanently remove ${args.vendorKey}: ${models ?? 'connection, saved key and models'}?`
-        : `永久删除 ${args.vendorKey} 的${models ? '以下模型：' + models : '连接、已保存的密钥和模型'}吗？`
-      : en
-        ? `Cancel production run ${args.runId}? Submitted work may still incur charges.`
-        : `取消制作任务 ${args.runId} 吗？已提交的任务仍可能产生费用。`
-    const confirm = await elicitBooleanConfirm({
-      title: en ? 'Confirm destructive action' : '确认删除或取消操作', message: target, description: target,
-    }, requestSignal)
-    if (!confirm.supported) throw Object.assign(new Error(en ? 'Human confirmation required' : '需要本人确认'), { code: 'human_approval_required' })
-    if (!confirm.confirmed) return refusal(confirm, routedMethod, '操作未获批准。', 'Action not approved.')
-  }
-
   if (tool.name === 'nomi_canvas_maintenance') {
-    const maintenanceApproval = delegatedLocalApproval(host.getAuthenticatedClient?.(), routedMethod, built.operation)
-    if (maintenanceApproval && 'confirmation' in maintenanceApproval && maintenanceApproval.confirmation) {
-      return buildToolResultPayload(tool.name, args, await invokeForRequest(tool.method, { ...built, confirmation: true }))
-    }
     const nodeIds = Array.isArray(built.nodeIds) ? built.nodeIds.length : 0
     const undo = built.operation === 'undo_canvas_delete'
     const confirm = await elicitBooleanConfirm({
@@ -156,13 +136,12 @@ export async function dispatchMcpToolCall(
     return buildToolResultPayload(tool.name, args, await invokeForRequest(tool.method, { ...built, confirmation: true }))
   }
 
-  const approval = delegatedLocalApproval(host.getAuthenticatedClient?.(), routedMethod, built.operation)
-  if (approval && !('confirmation' in approval)) {
-    return buildToolResultPayload(tool.name, args, await invokeForRequest(routedMethod, built, approval))
-  }
-
-  if (routedMethod === CANVAS_WRITE_CAPABILITY.id && !supportsForm()) {
-    throw Object.assign(new Error(en ? 'Human confirmation is required before editing the canvas' : '编辑画布前需要本人确认'), { code: 'human_approval_required' })
+  if (routedMethod === CANVAS_WRITE_CAPABILITY.id && isCanvasWriteElicitFirstOperation(built.operation) && supportsForm() && host.isAppOpen()) {
+    const operation = built.operation
+    const confirm = await elicitBooleanConfirm(storyboardConfirmElicit(operation, locale()), requestSignal)
+    if (!confirm.confirmed) {
+      return refusal(confirm, operation, '未批准这次分镜修改。', 'The storyboard change was not approved.')
+    }
   }
 
   if (
@@ -185,6 +164,8 @@ export async function dispatchMcpToolCall(
 
   if (
     routedMethod === CANVAS_WRITE_CAPABILITY.id &&
+    supportsForm() &&
+    host.isAppOpen() &&
     built.operation === 'create_canvas_nodes' &&
     Array.isArray(built.nodes) &&
     built.nodes.length >= 2
@@ -202,18 +183,6 @@ export async function dispatchMcpToolCall(
       return buildToolResultPayload(tool.name, args, { operation: built.operation, ids: [], cancelled: true, reason: 'declined' })
     }
     return buildToolResultPayload(tool.name, args, batch.result)
-  }
-
-  if (routedMethod === CANVAS_WRITE_CAPABILITY.id) {
-    const operation = built.operation as CanvasWriteOperation
-    const confirm = await elicitBooleanConfirm(
-      isCanvasWriteElicitFirstOperation(operation)
-        ? storyboardConfirmElicit(operation, locale())
-        : canvasEditConfirmElicit(operation, locale()),
-      requestSignal,
-    )
-    if (!confirm.confirmed) return refusal(confirm, operation, '未批准画布修改。', 'Canvas change was not approved.')
-    return buildToolResultPayload(tool.name, args, await invokeForRequest(routedMethod, built, { planConfirmed: true }))
   }
 
   if (tool.name === 'nomi_operation_gate' && args.phase === 'request') {

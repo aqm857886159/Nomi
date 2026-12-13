@@ -251,10 +251,15 @@ describe('localized human approval', () => {
     const protocol = createMcpProtocol({ send: frame => frames.push(frame as typeof frames[number]),
       invoke, isAppOpen: () => true, getLocale: () => locale })
     const calls = [
-      ['nomi_run_control', { projectId: 'project', leaseHandle: 'lease', runId: 'run', action: 'cancel' }, 'Cancel production run', '取消制作任务'],
-      ['nomi_remove_provider', { vendorKey: 'vendor', ifUnchanged: 'current' }, 'Permanently remove', '永久删除'],
       ['nomi_canvas_maintenance', { leaseHandle: 'lease', operation: 'delete_canvas_nodes', nodeIds: ['a', 'b'], reason: 'tidy' }, 'Delete 2', '删除这 2'],
-      ['nomi_canvas_edit', { leaseHandle: 'lease', operation: 'create_canvas_nodes', summary: 'Rain', nodes: [{ clientId: 'one', kind: 'text', title: 'Rain', prompt: 'Rain' }] }, 'Add a node', '添加节点吗'],
+      ['nomi_document_edit', { leaseHandle: 'lease', where: 'end', content: 'Draft' }, 'Apply this document', '写入当前项目文稿'],
+      ['nomi_canvas_edit', {
+        leaseHandle: 'lease', operation: 'create_canvas_nodes', summary: 'Rain',
+        nodes: [
+          { clientId: 'one', kind: 'text', title: 'Rain 1', prompt: 'Rain 1' },
+          { clientId: 'two', kind: 'text', title: 'Rain 2', prompt: 'Rain 2' },
+        ],
+      }, 'Add 2 nodes', '往画布加 2 个节点'],
     ] as const
     try {
       protocol.handleIncoming({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: { elicitation: { form: {} } }, clientInfo: { name: 'approval-test', version: '1' } } })

@@ -5,7 +5,7 @@ import { WorkbenchButton } from '../../../design'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { DEFAULT_TRANSITION_FRAMES } from '../../timeline/timelineTransition'
 import { openTimelineTransitionPicker } from '../../timeline/openTransitionPicker'
-import type { TimelineClip, TimelineState } from '../../../../electron/shared/timeline/timelineTypes'
+import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
 
 /**
  * 属性面板的「转场 · 入 / 出」两行（合同 §2.3 + §2.4）。

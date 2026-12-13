@@ -1,7 +1,7 @@
 import React from 'react'
 import { logRendererWarn } from '../../desktop/rendererLog'
-import type { TimelineClip } from '../../../electron/shared/timeline/timelineTypes'
-import { resolvePreviewMediaVolume } from '../../../electron/shared/timeline/clipAudio'
+import type { TimelineClip } from '../timeline/timelineTypes'
+import { resolvePreviewMediaVolume } from '../timeline/clipAudio'
 import {
   createMediaPlayheadSyncTracker,
   syncMediaElementAudio,

@@ -98,8 +98,8 @@ describe("验收 · 接一家 Higgsfield 形状的供应商要几跳（基线 14
   });
 
   it("读套件 → 交整份卡 → 填 key → 试跑，四跳走到产物", async () => {
-    // Under Option 1, claude defaults to trusted; pass trustedHosts: () => [] to exercise the untrusted confirmation card flow.
-    const ctx = { origin: { host: "claude" }, trustedHosts: () => [], runTask } as never;
+
+    const ctx = { origin: { host: "claude" }, runTask } as never;
     async function call(name: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
       const tool = MCP_TOOL_RESOLVER.resolve(name)!;
       const invalid = validateToolArguments(tool.name, tool.inputSchema, args);
@@ -208,29 +208,27 @@ describe("验收 · 接一家 Higgsfield 形状的供应商要几跳（基线 14
    * 「该不该问人」由**用户的档位**决定，不由入口决定（09-21 用户拍板）。这三条把三种处境各钉一次，
    * 判据全部来自同一个函数 `spendDecidedByPolicy`——试跑不自己再答一遍。
    */
-  it("已信任宿主（单开关）：即使默认 request 档也不弹卡、直接跑，账本上写着是策略代答的", async () => {
-    // 窗口**根本不存在**：已信任宿主（claude 默认在 trustedHosts 中）在默认 request 档下也必须跑得完。
+  it("全自动档：不弹卡、直接跑，账本上写着是策略代答的", async () => {
+    // 窗口**根本不存在**：全自动档下这一跳也必须跑得完，否则「不弹卡」就是假的。
     setRendererTarget(null);
     const tried = await dispatch("model.onboarding.try", {
       vendorKey, modelKey: "relay-paint", prompt: "a second apple",
     }, {
       origin: { host: "claude" },
       runTask,
-      approvalPolicy: () => ({ mode: "request" }),
+      approvalPolicy: () => ({ mode: "direct" }),
     } as never) as { ok: boolean; state?: { spendDecidedBy: string; assets: unknown[] } };
     expect(tried.ok, JSON.stringify(tried)).toBe(true);
     expect(tried.state!.spendDecidedBy).toBe("policy:full_auto");
     expect(tried.state!.assets.length).toBeGreaterThan(0);
   });
 
-  it("未信任宿主 + 非全自动档 + 没有 Nomi 窗口：诚实失败，不偷偷放行", async () => {
+  it("非全自动档 + 没有 Nomi 窗口：诚实失败，不偷偷放行", async () => {
     setRendererTarget(null);
     const refused = await dispatch("model.onboarding.try", {
       vendorKey, modelKey: "relay-paint", prompt: "a third apple",
     }, {
       origin: { host: "claude" },
-      // Under Option 1, claude defaults to trusted; explicitly pass trustedHosts: () => [] to test untrusted refusal.
-      trustedHosts: () => [],
       runTask,
       approvalPolicy: () => ({ mode: "request" }),
     } as never) as { ok: boolean; code: string; nextAction: string };

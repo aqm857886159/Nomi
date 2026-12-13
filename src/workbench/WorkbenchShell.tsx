@@ -13,7 +13,7 @@ import { cn } from "../utils/cn";
 import { cancelCanvasDraggingWithin } from "./generationCanvas/components/canvasDraggingFlag";
 import { getGenerationNodeExecutionKind } from "./generationCanvas/model/generationNodeKinds";
 import { workspaceModeCarriesCreationResourceTree } from "./creation/creationResourceTreeModes";
-import { computeTimelineDuration } from "../../electron/shared/timeline/timelineMath";
+import { computeTimelineDuration } from "./timeline/timelineMath";
 import { lazyWithChunkBoundary } from "../ui/chunkBoundary";
 import ProjectAgentResidentShell from './ai/ProjectAgentResidentShell';
 import { useGenerationCanvasStore } from './generationCanvas/store/generationCanvasStore';

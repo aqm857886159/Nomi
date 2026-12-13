@@ -1,6 +1,6 @@
 import type { ExportPreset, ExportQuality, ExportResolution } from '../../../electron/export/exportTypes'
 import type { ExportProfile } from '../../../electron/export/exportTypes'
-import type { TimelineState } from '../../../electron/shared/timeline/timelineTypes'
+import type { TimelineState } from '../timeline/timelineTypes'
 import type { PreviewAspectRatio } from '../workbenchTypes'
 
 export type {

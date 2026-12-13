@@ -13,7 +13,7 @@ class CapabilityOutputInvalidError extends Error {
 }
 
 export type CanonicalMcpToolResult<Output = unknown> = {
-  content: [{ type: "text"; text: string }, ...Array<{ type: "text"; text: string } | { type: "image"; mimeType: string; data: string }>];
+  content: [{ type: "text"; text: string }, ...Array<{ type: "image"; mimeType: string; data: string }>];
   structuredContent: Output;
 };
 

@@ -14,13 +14,13 @@ vi.mock('react-i18next', async (importOriginal) => {
 })
 
 import { useWorkbenchStore } from '../workbenchStore'
-import { createDefaultTimeline } from '../../../electron/shared/timeline/timelineMath'
+import { createDefaultTimeline } from './timelineMath'
 import { createTimelineHistory } from '../history/historyMiddleware'
 import { readCurrentWorkbenchProjectContent } from '../project/workbenchProjectContent'
 import { readWorkbenchTimelineSnapshot } from '../adoption/adoptionStorePorts'
 import { executeTimelineReadTarget } from './agent/timelineCapabilityTarget'
 import TimelinePanel from './TimelinePanel'
-import type { TimelineClip } from '../../../electron/shared/timeline/timelineTypes'
+import type { TimelineClip } from './timelineTypes'
 
 function makeClip(id: string, startFrame: number, endFrame: number): TimelineClip {
   return {

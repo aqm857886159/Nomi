@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildRenderManifestRequest } from './renderManifest'
-import type { TimelineClip, TimelineState, TimelineTrack } from '../../../electron/shared/timeline/timelineTypes'
+import type { TimelineClip, TimelineState, TimelineTrack } from '../timeline/timelineTypes'
 
 function makeTimeline(tracks: TimelineTrack[] = []): TimelineState {
   return {

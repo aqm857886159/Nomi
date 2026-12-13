@@ -139,11 +139,6 @@
       "symbol": "resolveLauncherLocale"
     },
     {
-      "kind": "read",
-      "path": "electron/capabilityCore/projectAuthoring.ts",
-      "symbol": "readProjectDocument"
-    },
-    {
       "kind": "write",
       "path": "electron/capabilityCore/core.ts",
       "symbol": "deriveModelListing"
@@ -177,11 +172,6 @@
       "kind": "write",
       "path": "electron/capabilityCore/mcpProtocol.ts",
       "symbol": "buildToolOutcome"
-    },
-    {
-      "kind": "write",
-      "path": "electron/capabilityCore/mcpProtocolToolDispatch.ts",
-      "symbol": "delegatedLocalApproval"
     },
     {
       "kind": "write",
@@ -392,11 +382,6 @@
       "kind": "write",
       "path": "electron/capabilityCore/mcpOperationResult.ts",
       "symbol": "generationView"
-    },
-    {
-      "kind": "write",
-      "path": "electron/capabilityCore/mcpPlanTrust.ts",
-      "symbol": "verifiedCodexWrites"
     },
     {
       "kind": "write",
@@ -736,7 +721,7 @@
   ],
   "door_reduction": {
     "before": 23,
-    "after": 120,
+    "after": 117,
     "why_not": "The M1–M7 inventory had 23 entries. The expanded scope includes approval, Run brakes, host trust, observation and output readers, plus decomposed helper modules. Counts reflect a broader inventory and modular decomposition, not new approval paths. Only the Run authority issues policy receipts. Both challenge sources share one decision, and all wait paths share one leased read. Separate launchers and SDK methods serve distinct transports and actions. Both launchers share one circuit, and all six bound writes use one lease verifier."
   },
   "generality_proof": "Both launcher variants use one protocol catalog. Requiring effects and preserving complete schema facts covers future aliases, not only the reported calls. The session authority issues server-owned operation scopes. Both RPC and headless dispatch use the verified project identity. Per-call spawn limits allow recovery after any combination of clean and failed exits.",
@@ -795,11 +780,6 @@
       "path": "electron/capabilityCore/mcpGateConfirmation.ts",
       "symbol": "spendConfirmationMessage",
       "responsibility": "Express itemized costs, unknown prices and trust limits in the client locale."
-    },
-    {
-      "path": "electron/capabilityCore/mcpPlanTrust.ts",
-      "symbol": "delegatedLocalApproval",
-      "responsibility": "Separate authenticated local writes from Codex-only proof."
     }
   ],
   "same_class_entry_points": [
@@ -834,19 +814,18 @@
       "evidence": "Four production tools cover six write methods. Their build step preserves the handle."
     }
   ],
-  "recurrence_of": "2026-12-12-mcp-project-authoring",
+  "recurrence_of": null,
   "recurrence": {
     "classification": "recurring",
     "reason": "Any host or newly published tool can encounter default effects or drift between the model-facing surfaces.",
     "same_class_scan": [
       "door-map mcpAnnotationsFor found paidBoundary and mcpCapabilityProjection",
       "rg buildToolErrorOutcome found RPC and protocol consumers",
-      "rg delegatedLocalApproval confirmed signed local delegation before elicitation",
       "door-map deriveModelListing agentModelEntriesFromCatalog statusReasonFor skillResourceUri normalizeInvalidInputDetails assertMcpToolTitles traced catalog, validation and resource consumers.",
-      "door-map delegatedLocalApproval approveGateByPolicy handleSemanticGenerationGate buildNomiRunFromProjection traced four protocol and dispatcher calls. Checked the real Run authority and planning stub.",
+      "door-map approveGateByPolicy handleSemanticGenerationGate buildNomiRunFromProjection traced protocol and dispatcher calls. Checked the real Run authority and planning stub.",
       "door-map spendDecisionByPolicy directGenerationBrakeForRun isTrustedGenerationHost waitForOperation operationMedia generationView verifiedCodexWrites and projection helpers, excluding unrelated same-name calls.",
       "door-map issuerFor, Run hints, localConfirmationRefusal, isAnchorCheckpointGate and matchesProof traced the authority and moved presentation functions.",
-      "door-map ensureLiveInstance respawnIfNeeded dispatchProductionMethod leasedProject deriveProjectSessionScopes delegatedLocalApproval externalCopy waitForOperation handleSemanticGenerationGate planConfirmElicit storyboardConfirmElicit spendConfirmationMessage projectToolsList mcpToolDescription applyGenerationPolicy. Checked both launchers, session issuance, legacy marker scan, Run dispatch and widget callers.",
+      "door-map ensureLiveInstance respawnIfNeeded dispatchProductionMethod leasedProject deriveProjectSessionScopes externalCopy waitForOperation handleSemanticGenerationGate planConfirmElicit storyboardConfirmElicit spendConfirmationMessage projectToolsList mcpToolDescription applyGenerationPolicy. Checked both launchers, session issuance, legacy marker scan, Run dispatch and widget callers.",
       "door-map verifyProductionLeaseIfBound PRODUCTION_WRITE_METHODS guardLegacyGenerationRoute PROJECT_SESSION_ONLY_METHODS and the shared model, canvas and verb schema declarations. Verified the recovery target uses the canonical timeline adapter."
     ]
   },
@@ -883,7 +862,6 @@
     "electron/capabilityCore/nomiMcpSkills.test.ts",
     "electron/capabilityCore/mcpLauncherLocale.test.ts",
     "electron/capabilityCore/mcpEditingSurface.test.ts",
-    "electron/capabilityCore/mcpSemanticOperationMatrix.test.ts",
     "electron/capabilityCore/mcpSemanticGenerationConfirmation.test.ts",
     "electron/capabilityCore/approvalOneHome.test.ts",
     "electron/capabilityCore/mcpInstanceBoot.test.ts",
@@ -906,7 +884,6 @@
     "electron/capabilityCore/nomiMcpSkills.test.ts",
     "electron/capabilityCore/mcpLauncherLocale.test.ts",
     "electron/capabilityCore/mcpEditingSurface.test.ts",
-    "electron/capabilityCore/mcpSemanticOperationMatrix.test.ts",
     "electron/capabilityCore/mcpSemanticGenerationConfirmation.test.ts",
     "electron/capabilityCore/approvalOneHome.test.ts",
     "electron/capabilityCore/mcpInstanceBoot.test.ts",

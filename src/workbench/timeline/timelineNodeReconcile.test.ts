@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { useWorkbenchStore } from '../workbenchStore'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
-import type { TimelineClip, TimelineState } from '../../../electron/shared/timeline/timelineTypes'
+import type { TimelineClip, TimelineState } from './timelineTypes'
 
 // 删画布节点 → 时间轴对账（跨 store）：删了节点后时间轴不再放它的悬空 clip。
 // 直接 setState 注入时间轴，绕过 normalizeClip 的快照要求，专测 deleteNode → reconcile 路径。

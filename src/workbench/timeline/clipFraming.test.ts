@@ -4,7 +4,7 @@ import {
   clampFramingScale,
   computeFramedRect,
   resolveClipFraming,
-} from '../../../electron/shared/timeline/clipFraming'
+} from './clipFraming'
 
 describe('resolveClipFraming', () => {
   it('returns the default framing (contain / 1 / 0 / 0) when clip has none', () => {

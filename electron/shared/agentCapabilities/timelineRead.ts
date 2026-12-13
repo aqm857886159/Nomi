@@ -415,7 +415,7 @@ export const TIMELINE_READ_CAPABILITY = {
   outputSchema: timelineReadResultSchema,
   effect: "read",
   effectClass: "reversible_local",
-  execution: { port: "timeline", availability: "main_or_renderer" },
+  execution: { port: "timeline", availability: "renderer_required" },
   exposure: "mcp_safe",
   requiredScope: "timeline:read",
   targetKind: "timeline",

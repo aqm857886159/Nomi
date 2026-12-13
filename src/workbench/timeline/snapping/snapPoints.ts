@@ -1,4 +1,4 @@
-import type { TimelineState } from '../../../../electron/shared/timeline/timelineTypes'
+import type { TimelineState } from '../timelineTypes'
 import type { SnapPoint } from './snapTypes'
 import i18n from '../../../i18n'
 

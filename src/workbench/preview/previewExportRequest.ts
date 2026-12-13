@@ -1,6 +1,6 @@
 import type { ExportProgressStatus } from '../export/exportApi'
-import { computeTimelineDuration } from '../../../electron/shared/timeline/timelineMath'
-import type { TimelineState } from '../../../electron/shared/timeline/timelineTypes'
+import { computeTimelineDuration } from '../timeline/timelineMath'
+import type { TimelineState } from '../timeline/timelineTypes'
 import React from 'react'
 
 /**

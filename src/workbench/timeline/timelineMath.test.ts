@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import type { TimelineClip, TimelineState, TimelineTrack } from '../../../electron/shared/timeline/timelineTypes'
+import type { TimelineClip, TimelineState, TimelineTrack } from './timelineTypes'
 import {
   normalizeTimeline,
   createDefaultTimeline,
@@ -8,7 +8,7 @@ import {
   hasClipOverlap,
   findAppendFrame,
   timelineHasVisualClips,
-} from '../../../electron/shared/timeline/timelineMath'
+} from './timelineMath'
 
 // 构造一个合法 TimelineClip（喂给纯数学函数；这些函数收 trusted state）
 function clip(

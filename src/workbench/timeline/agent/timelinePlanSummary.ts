@@ -1,7 +1,7 @@
 import { previewTimelinePlan } from './timelinePlanPreview'
-import type { TimelineOperation } from '../../../../electron/shared/timeline/kernel/timelineKernel'
+import type { TimelineOperation } from '../kernel/timelineKernel'
 import type { zhTimelinePreview } from '../../../i18n/locales/timelinePreview'
-import type { TimelineState } from '../../../../electron/shared/timeline/timelineTypes'
+import type { TimelineState } from '../timelineTypes'
 import { timelineSeconds, timelineTimecodePrecise } from '../timelineTimecode'
 
 /**

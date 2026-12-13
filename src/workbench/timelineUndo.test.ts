@@ -1,8 +1,8 @@
 import { createTimelineHistory } from './history/historyMiddleware'
 import { describe, expect, it, beforeEach } from 'vitest'
 import { useWorkbenchStore } from './workbenchStore'
-import { createDefaultTimeline } from '../../electron/shared/timeline/timelineMath'
-import type { TimelineClip } from '../../electron/shared/timeline/timelineTypes'
+import { createDefaultTimeline } from './timeline/timelineMath'
+import type { TimelineClip } from './timeline/timelineTypes'
 
 function imageClip(id: string, start: number, frames: number): TimelineClip {
   return {

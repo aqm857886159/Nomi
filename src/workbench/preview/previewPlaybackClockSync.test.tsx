@@ -19,9 +19,9 @@ vi.mock('react-i18next', async (importOriginal) => {
 })
 
 import { useWorkbenchStore } from '../workbenchStore'
-import { createDefaultTimeline, resolveActiveClipsAtFrame } from '../../../electron/shared/timeline/timelineMath'
+import { createDefaultTimeline, resolveActiveClipsAtFrame } from '../timeline/timelineMath'
 import { createTimelineHistory } from '../history/historyMiddleware'
-import type { TimelineClip, TimelineState } from '../../../electron/shared/timeline/timelineTypes'
+import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
 import * as previewMediaFraming from './previewMediaFraming'
 import TimelinePreview from './TimelinePreview'
 import { PreviewStagePlayer } from './PreviewWorkspace'

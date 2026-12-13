@@ -3,7 +3,7 @@
  * 用系统自带 CJK 字体（不绑字体文件）——预览(Chromium DOM) 与导出(离屏 canvas) 同一套渲染，零漂移。
  * 字体栈都带 macOS / Windows 回退，保证中文可读。
  */
-import { TEXT_FONT_IDS } from '../agentCapabilities/timelineVisuals'
+import { TEXT_FONT_IDS } from '../../../electron/shared/agentCapabilities/timelineVisuals'
 
 export type TextFontId = typeof TEXT_FONT_IDS[number]
 

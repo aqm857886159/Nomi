@@ -1,3 +1,5 @@
+import i18n from '../../i18n'
+
 import type { TimelineTextClip, TimelineTextStyle } from './timelineTypes'
 import { clampScale, type OverlayTransform, type Vec2 } from './overlayTransform'
 import { resolveFontStack } from './textFonts'
@@ -143,3 +145,7 @@ export function wrapTextToWidth(
 
 /** 字幕默认时长（秒）——加一条字幕/标题卡时的默认可见区间。 */
 export const DEFAULT_TEXT_CLIP_SECONDS = 3
+
+export function defaultTextForStyle(style: TimelineTextStyle): string {
+  return i18n.t(style === 'title' ? 'timelineEditor.defaultTitleText' : 'timelineEditor.defaultSubtitleText')
+}

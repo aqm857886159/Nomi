@@ -8,7 +8,8 @@ import {
   type RunTaskFn,
 } from './core'
 import { dispatchAssetImport } from './assetImportRoute'
-import { authoringScope, executeProjectAuthoring, type AuthoringContext } from './projectAuthoring'
+import { readProjectDocument, writeProjectDocument } from './documentSurface'
+import { documentWriteSemanticInputSchema } from '../shared/agentCapabilities/documentWrite'
 import { listSkillSummariesForMcp, readSkillContentForMcp, readSkillRecords, type SkillMcpAccess } from '../skills/skillStore'
 import type { ProductionRunService } from '../productionRun/productionRunService'
 import type { ProjectGateway } from './gateway'
@@ -17,7 +18,7 @@ import { isBuiltinMcpClient } from './security'
 import type { CapabilityOriginHost } from './security'
 import { classifyMcpGenerationRoute } from './mcpGenerationPolicy'
 import { dispatchSemanticGeneration, guardLegacyGenerationRoute, isSemanticGenerationRoute } from './generationDispatcher'
-import { isTrustedGenerationHost, leasedProject, openMcpSession } from './dispatcherProjectSession'
+import { leasedProject, openMcpSession } from './dispatcherProjectSession'
 import { dispatchCanvasDelete, dispatchCanvasWrite } from './dispatcherCanvas'
 import { dispatchProductionMethod } from './dispatcherProduction'
 import { RpcError } from './rpcError'
@@ -48,10 +49,10 @@ const readIntegrationSession = (sessions: IntegrationSessionService, sessionId: 
  * makeGateway：按 projectId 解析该用哪个网关——A 模式（app 开着且该项目正打开）→ 渲染层网关（实时）；
  * 否则 → 磁盘网关（直写盘）。rpcServer 据 isProjectOpen + 渲染层可达性提供；headless host 恒磁盘网关。
  */
-export type DispatchContext = AuthoringContext & {
+export type DispatchContext = {
   runTask: RunTaskFn
   fetchTaskResult?: FetchTaskResultFn
-  makeGateway: (projectId: string, binding: ProjectBinding) => ProjectGateway
+  makeGateway: (projectId: string) => ProjectGateway
   productionRuns: Pick<ProductionRunService, 'createDraft' | 'readProjection' | 'readEvents' | 'readArtifactProjection' | 'readFull' | 'command'> & Partial<{
     /** Task 4 versioned artifact MCP seam. Optional keeps low-level test doubles/source-compatible. */
     readArtifactContent: (projectId: string, runId: string, artifactId: string) => unknown
@@ -164,18 +165,16 @@ export async function dispatch(method: string, params: Record<string, unknown>, 
       const lease = await leasedProject(ctx, params, 'canvas:write')
       return dispatchCanvasDelete(params, ctx, lease)
     }
-    case 'export.read': {
-      const lease = await leasedProject(ctx, params, 'export:read')
-      if (!ctx.readExport) throw new RpcError('Export job surface is unavailable', 409, { code: 'surface_port_unavailable' })
-      return ctx.readExport({ projectId: lease.projectId, operation: params.operation, jobId: params.jobId })
+    case 'document.read': {
+      const lease = await leasedProject(ctx, params, 'document:read')
+      const scope = params.scope === 'selection' ? 'selection' : params.scope === 'full' ? 'full' : null
+      if (!scope) throw new RpcError('Document scope is required', 400, { code: 'capability_input_invalid', nextAction: 'Retry with scope full or selection', capability: 'document.read' as never })
+      return readProjectDocument(lease.projectId, typeof params.documentId === 'string' ? params.documentId : undefined, scope)
     }
-    case 'document.read':
-    case 'document.write':
-    case 'timeline.read':
-    case 'timeline.write':
-    case 'asset.read': {
-      const lease = await leasedProject(ctx, params, authoringScope(method, params.operation))
-      return executeProjectAuthoring(method, lease, params, ctx)
+    case 'document.write': {
+      const lease = await leasedProject(ctx, params, 'document:write')
+      const input = documentWriteSemanticInputSchema.parse({ operation: params.operation, content: params.content })
+      return writeProjectDocument(lease.projectId, typeof params.documentId === 'string' ? params.documentId : undefined, input.operation, input.content)
     }
     case 'brief.intake': {
       assertOnlyFields(params, new Set(['projectId', 'kind']))
@@ -236,16 +235,13 @@ export async function dispatch(method: string, params: Record<string, unknown>, 
     case 'model.onboarding.try':
     case 'model.onboarding.remove': {
       if (ctx.origin?.host === 'external' || !ctx.origin?.host) throw new RpcError('Signed client identity is required', 403)
-      const approvalPolicy = method === 'model.onboarding.try' && isTrustedGenerationHost(ctx)
-        ? () => ({ mode: 'direct' as const })
-        : ctx.approvalPolicy
       return dispatchModelOnboarding(method, params, {
         owner: ctx.origin.host,
         ...(ctx.integrationSessions ? { sessions: ctx.integrationSessions } : {}),
         ...(ctx.openCredentialsInNomi ? { openCredentialsInNomi: ctx.openCredentialsInNomi } : {}),
         runTask: ctx.runTask,
         ...(ctx.fetchTaskResult ? { fetchTaskResult: ctx.fetchTaskResult } : {}),
-        ...(approvalPolicy ? { approvalPolicy } : {}),
+        ...(ctx.approvalPolicy ? { approvalPolicy: ctx.approvalPolicy } : {}),
       })
     }
     default:

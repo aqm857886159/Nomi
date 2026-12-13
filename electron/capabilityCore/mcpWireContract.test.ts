@@ -388,10 +388,10 @@ function defineMcpWireContract(label: string, connector: McpWireConnector, signa
     })
 
     describe('elicitation', () => {
-      const removeArgs = { vendorKey: 'apimart', ifUnchanged: 'fp-1' }
+      const deleteArgs = { leaseHandle: 'lease-1', operation: 'delete_canvas_nodes', nodeIds: ['a', 'b'], reason: 'tidy' }
 
-      it('确认（form）：不可逆删除先问人，accept 才派发', async () => {
-        const { host, calls } = fakeHost({ 'model.onboarding.remove': () => ({ ok: true, vendorKey: 'apimart', removed: true }) })
+      it('确认（form）：先问人，accept 才派发且带确认标记', async () => {
+        const { host, calls } = fakeHost({ 'canvas.delete': () => ({ operation: 'delete_canvas_nodes', applied: true, proposalId: 'proposal-1', deletedNodeIds: ['a', 'b'], reconciliation: { ok: true, deviationCount: 0 } }) })
         const client = connect(host)
         await client.initialize({ elicitation: {} })
         client.answer = (frame) => {
@@ -401,11 +401,11 @@ function defineMcpWireContract(label: string, connector: McpWireConnector, signa
           expect(schema.required).toEqual(['confirm'])
           return { action: 'accept', content: { confirm: true } }
         }
-        const result = resultOf(await client.call('nomi_remove_provider', removeArgs))
+        const result = resultOf(await client.call('nomi_canvas_maintenance', deleteArgs))
         expect(result.isError).toBeFalsy()
         expect(client.serverRequests('elicitation/create')).toHaveLength(1)
-        expect(calls.map((call) => call.method)).toEqual(['model.onboarding.remove'])
-        expect(calls[0].params).toMatchObject({ vendorKey: 'apimart', ifUnchanged: 'fp-1' })
+        expect(calls.map((call) => call.method)).toEqual(['canvas.delete'])
+        expect(calls[0].params).toMatchObject({ confirmation: true, nodeIds: ['a', 'b'] })
       })
 
       it('确认（form）：decline 不派发', async () => {
@@ -413,7 +413,7 @@ function defineMcpWireContract(label: string, connector: McpWireConnector, signa
         const client = connect(host)
         await client.initialize({ elicitation: {} })
         client.answer = () => ({ action: 'decline' })
-        const result = resultOf(await client.call('nomi_remove_provider', removeArgs))
+        const result = resultOf(await client.call('nomi_canvas_maintenance', deleteArgs))
         expect(result.isError).toBe(true)
         expect(invoke).not.toHaveBeenCalled()
       })
@@ -422,7 +422,7 @@ function defineMcpWireContract(label: string, connector: McpWireConnector, signa
         const { host, invoke } = fakeHost()
         const client = connect(host)
         await client.initialize({})
-        const result = resultOf(await client.call('nomi_remove_provider', removeArgs))
+        const result = resultOf(await client.call('nomi_canvas_maintenance', deleteArgs))
         expect(result.isError).toBe(true)
         expect(client.serverRequests('elicitation/create')).toEqual([])
         expect(invoke).not.toHaveBeenCalled()

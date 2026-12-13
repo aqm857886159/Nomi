@@ -11,7 +11,7 @@
   "scope_paths": [
     "src/workbench/timeline/agent/timelineCapabilityTarget.ts",
     "src/workbench/timeline/agent/timelinePlanPreview.ts",
-    "electron/shared/timeline/kernel/timelineKernel.ts"
+    "src/workbench/timeline/kernel/timelineKernel.ts"
   ],
   "entry_points": [
     "Timeline proposal, review bands, apply and replay",
@@ -23,7 +23,7 @@
     "When adding or retiming text, preserve its duration and all other spans. The preview revision must land unchanged."
   ],
   "invariant_owner_layer": {
-    "layer": "electron/shared/timeline/kernel/timelineKernel.ts",
+    "layer": "src/workbench/timeline/kernel/timelineKernel.ts",
     "tests": [
       "src/workbench/timeline/agent/timelineCapabilityTarget.test.ts",
       "src/workbench/timeline/agent/timelinePlanPreview.test.ts",
@@ -46,7 +46,7 @@
     },
     {
       "kind": "write",
-      "path": "electron/shared/timeline/kernel/timelineKernel.ts",
+      "path": "src/workbench/timeline/kernel/timelineKernel.ts",
       "symbol": "applyTimelineOperations"
     }
   ],
@@ -58,7 +58,7 @@
   "generality_proof": "Both range actions place against every other text span before the next operation. Store placement is then idempotent.",
   "shared_boundaries": [
     {
-      "path": "electron/shared/timeline/kernel/timelineKernel.ts",
+      "path": "src/workbench/timeline/kernel/timelineKernel.ts",
       "symbol": "applyText",
       "responsibility": "Place both kinds of text ranges using the same nearestLegalStart as manual editing and persistence."
     }
@@ -90,13 +90,13 @@
     "kind": "centralized-boundary",
     "poka_yoke_tier": "impossible-by-construction",
     "source_mechanism": "shared-core",
-    "enforcement_path": "electron/shared/timeline/kernel/timelineKernel.ts",
+    "enforcement_path": "src/workbench/timeline/kernel/timelineKernel.ts",
     "invariant": "Every accepted text add and retime creates a legal span before revision calculation.",
     "failure_mode": "Invalid durations fail before placement. Valid collisions resolve before preview and apply.",
     "exception_policy": "none",
     "strategy": "Place the target against other text via nearestLegalStart once in the shared transaction, retaining independent commit verification.",
     "artifacts": [
-      "electron/shared/timeline/kernel/timelineKernel.ts",
+      "src/workbench/timeline/kernel/timelineKernel.ts",
       "src/workbench/timeline/agent/timelinePlanPreview.ts"
     ]
   },
@@ -115,7 +115,7 @@
   "legacy_paths": {
     "status": "removed",
     "removed_paths": [
-      "electron/shared/timeline/kernel/timelineKernel.ts",
+      "src/workbench/timeline/kernel/timelineKernel.ts",
       "src/workbench/timeline/agent/timelinePlanPreview.ts"
     ],
     "rationale": "Removed unplaced text range writes and the duplicate preview operation allowlist."

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MODEL_TOOL_READ_TIMEOUT_MS_VALUE } from '../../../../electron/shared/agentCapabilities/verbDeclaration'
 import type { DesktopAssetDto } from '../../../desktop/bridge'
-import { createDefaultTimeline } from '../../../../electron/shared/timeline/timelineMath'
+import { createDefaultTimeline } from '../timelineMath'
 import { applyMediaToolCall, WAVEFORM_READ_TIMEOUT_MS, type MediaToolRuntime } from './mediaToolCall'
 
 const videoAsset: DesktopAssetDto = {

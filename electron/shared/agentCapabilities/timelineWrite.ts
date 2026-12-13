@@ -130,7 +130,7 @@ export const TIMELINE_WRITE_CAPABILITY = {
   // 真实测试 ④：撤销一笔画布改动弹出「调整时间线」确认卡，用户没法撤销。认不出 operation 时仍按整契约要复审（fail-closed）。
   requiresPlanReview: true,
   operationPlanReview: Object.freeze({ [TIMELINE_WRITE_ALIASES.applyPlan]: Object.freeze({ allowReuse: true }) }),
-  execution: { port: "timeline", availability: "main_or_renderer" },
+  execution: { port: "timeline", availability: "renderer_required" },
   exposure: "mcp_safe",
   requiredScope: "timeline:write",
   targetKind: "timeline",

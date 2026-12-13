@@ -17,41 +17,6 @@
       "reason": "启动器与 HTTP 转发器共用实例判活、后台拉起和失败限次。"
     },
     {
-      "contract": "docs/fixes/2026-09-05-timeline-placement-strategy.root-cause.json",
-      "path": "src/workbench/timeline/timelinePlacement.ts",
-      "symbol": "nearestLegalStart",
-      "anchor": { "path": "electron/shared/timeline/timelinePlacement.ts", "symbol": "nearestLegalStart" },
-      "reason": "磁盘和编辑器载入文字轨都复用相同的合法落点判定。"
-    },
-    {
-      "contract": "docs/fixes/2026-09-05-timeline-placement-strategy.root-cause.json",
-      "path": "src/workbench/timeline/timelineMath.ts",
-      "symbol": "resolveTimelineFitScale",
-      "anchor": { "path": "electron/shared/timeline/timelineMath.ts", "symbol": "resolveTimelineFitScale" },
-      "reason": "编辑器与磁盘载入逻辑直接引用共享的时间轴数学运算。"
-    },
-    {
-      "contract": "docs/fixes/2026-10-12-timeline-content-revision.root-cause.json",
-      "path": "src/workbench/timeline/kernel/timelineKernel.ts",
-      "symbol": "timelineRevision",
-      "anchor": { "path": "electron/shared/timeline/kernel/timelineKernel.ts", "symbol": "timelineRevision" },
-      "reason": "时间轴内核由磁盘和编辑器共同使用，版本号由同一份内容计算。"
-    },
-    {
-      "contract": "docs/fixes/2026-10-12-timeline-content-revision.root-cause.json",
-      "path": "src/workbench/timeline/kernel/timelineKernel.ts",
-      "symbol": "timelineContentOf",
-      "anchor": { "path": "electron/shared/timeline/kernel/timelineKernel.ts", "symbol": "timelineContentOf" },
-      "reason": "内容投影随内核迁入共享模块，缩放和播放头仍不参与版本号。"
-    },
-    {
-      "contract": "docs/fixes/2026-10-04-unified-undo.root-cause.json",
-      "path": "src/workbench/timeline/agent/timelineCapabilityTarget.ts",
-      "symbol": "undoPlan",
-      "anchor": { "path": "electron/shared/timeline/timelineCapability.ts", "symbol": "prepareTimelineWrite" },
-      "reason": "编辑器和磁盘使用同一个时间轴事务判定，撤销都要匹配项目、最后一次修改的凭据和当前版本。"
-    },
-    {
       "contract": "docs/fixes/2026-10-25-filesize-gate-formatted-lines.root-cause.json",
       "path": "scripts/file-size-baseline.json",
       "symbol": "entries",

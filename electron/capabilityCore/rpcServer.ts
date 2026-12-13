@@ -9,10 +9,12 @@
 // 注入 isProjectOpen()（main-owned Surface committed identity 的只读投影）。headless host 里
 // isProjectOpen 恒 false → 全走磁盘网关；B4 会删除这里尚未 verified 的 legacy 选路。
 import http from 'node:http'
+import crypto from 'node:crypto'
 import type { AddressInfo } from 'node:net'
 
 import type { FetchTaskResultFn, RunTaskFn } from './core'
 import { RpcError } from './dispatcher'
+import { isCanvasWriteLiveRendererOperation } from '../shared/agentCapabilities/canvasWrite'
 import { createDiskGateway, createHybridGateway, createRendererGateway, type ProjectGateway } from './gateway'
 import { isRendererAvailable, requestRenderer } from './rendererBridge'
 import { resolveMcpOrigin, verifyMcpClient, verifyToken } from './security'
@@ -40,8 +42,10 @@ import {
 import { createInternalCanvasReadVerifiedInvocationFactory } from './verifiedCapabilityInvocation'
 import { createVerifiedProjectSessionBindingFromAuthority } from './projectSessionRuntime'
 import { canvasReadLeaseRequiredRpcError, canvasReadRpcError } from './canvasReadPublicError'
+import { isMcpEditingMethod } from './mcpCapabilityProjection'
 import type { ProjectBinding } from '../shared/projectBinding'
 import type { ProjectAgentProposalReceiptService } from './projectAgentProposalReceiptStore'
+import { executeMcpDocumentWriteWithReceipt } from './mcpDocumentWriteReceipt'
 import { getDesktopLocale } from '../desktopLocale'
 
 export type RpcServerOptions = {
@@ -147,9 +151,9 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
   // - 项目正在前台打开 + 渲染层可达 → 渲染层网关（A：读写实时刷画布 + 弹卡）。
   // - 窗口活着但项目没在前台 → 混合网关（读写走盘不动非活动 store + 付费确认弹全局卡，不打断）。
   // - 无窗口（headless host）→ 磁盘网关（认 env 逃生口）。
-  const makeGateway = (projectId: string, binding: ProjectBinding): ProjectGateway => {
-    if (!projectId || !isRendererAvailable()) return createDiskGateway(projectId, binding)
-    return isProjectOpen(projectId) ? createRendererGateway(projectId, binding) : createHybridGateway(projectId, binding)
+  const makeGateway = (projectId: string): ProjectGateway => {
+    if (!projectId || !isRendererAvailable()) return createDiskGateway(projectId)
+    return isProjectOpen(projectId) ? createRendererGateway(projectId) : createHybridGateway(projectId)
   }
   // 交付④：同一预览 server 兼解 canvas-asset token（生成结果缩略图给非 Electron 宿主）。
   const previewService = withAssetPreview(productionRuns, (projectId) => resolveWorkspaceProjectDir(projectId, getWorkspaceRepositoryDeps()))
@@ -182,19 +186,25 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
       }
       try {
         if (await handleArtifactPreviewHttpRequest(req, res, previewService)) return
-        if (req.method !== 'POST' || req.url !== '/rpc') throw new RpcError('仅支持 POST /rpc', 404, { code: 'capability_unsupported' })
-        if (!verifyToken(bearerToken(req))) throw new RpcError('鉴权失败：token 无效', 401, { code: 'mcp_connection_unauthenticated' })
+        if (req.method !== 'POST' || req.url !== '/rpc') throw new RpcError('仅支持 POST /rpc', 404)
+        if (!verifyToken(bearerToken(req))) throw new RpcError('鉴权失败：token 无效', 401)
         options.onRpcActivity?.()
         const raw = await readBody(req)
         let parsed: { method?: unknown; params?: unknown; planConfirmed?: unknown; documentConfirmed?: unknown }
         try {
           parsed = JSON.parse(raw || '{}')
         } catch {
-          throw new RpcError('请求体非合法 JSON', 400, { code: 'capability_input_invalid' })
+          throw new RpcError('请求体非合法 JSON', 400)
         }
         const method = String(parsed.method || '')
         const isCanvasRead = isCanvasReadTransportMethod(method)
         const params = (parsed.params && typeof parsed.params === 'object' ? parsed.params : {}) as Record<string, unknown>
+        // Renderer-owned canvas.write operations (storyboard patch_shots, the staging / camera-move
+        // references that land director nodes): they must use the same live store/admission/receipt
+        // path as the open Electron project rather than the headless dispatcher, which cannot own them.
+        // One list for router, renderer executor and the headless hint: CANVAS_WRITE_LIVE_RENDERER_OPERATIONS.
+        const isLiveRendererCanvasWrite = method === 'canvas.write' && isCanvasWriteLiveRendererOperation(params.operation)
+        const isEditing = isMcpEditingMethod(method)
         const client = firstHeader(req.headers['x-nomi-mcp-client'])
         const clientProof = firstHeader(req.headers['x-nomi-mcp-client-proof'])
         const connectionAttestation = firstHeader(req.headers['x-nomi-mcp-connection-attestation'])
@@ -219,12 +229,12 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
             throw error
           }
         }
-        if (!projectSessionConnection && !isCanvasRead) assertLocalBearerProjectSessionRoute(method)
+        if (!projectSessionConnection && !isCanvasRead && !isEditing && !isLiveRendererCanvasWrite) assertLocalBearerProjectSessionRoute(method)
         if (method === 'nomi_confirm_generation_gate') {
           if (origin === 'external' || origin === 'nomi') throw new RpcError('Registered MCP client proof is required', 403, { code: 'mcp_connection_unauthenticated' })
           const challengeToken = typeof params.challengeToken === 'string' ? params.challengeToken.trim() : ''
-          if (!challengeToken) throw new RpcError('Generation challenge is required', 400, { code: 'capability_input_invalid' })
-          if (typeof options.confirmGenerationInNomi !== 'function') throw new RpcError('Nomi confirmation is unavailable', 501, { code: 'surface_port_unavailable' })
+          if (!challengeToken) throw new RpcError('Generation challenge is required', 400)
+          if (typeof options.confirmGenerationInNomi !== 'function') throw new RpcError('Nomi confirmation is unavailable', 501)
           const result = await options.confirmGenerationInNomi({ challengeToken }, { signal: requestController.signal })
           send(200, { ok: true, result })
           return
@@ -233,12 +243,12 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
           // Only registered MCP clients may call this — the same guard as nomi_confirm_generation_gate.
           if (origin === 'external' || origin === 'nomi') throw new RpcError('Registered MCP client proof is required', 403, { code: 'mcp_connection_unauthenticated' })
           const challengeToken = typeof params.challengeToken === 'string' ? params.challengeToken.trim() : ''
-          if (!challengeToken) throw new RpcError('Generation challenge is required', 400, { code: 'capability_input_invalid' })
+          if (!challengeToken) throw new RpcError('Generation challenge is required', 400)
           // 身份只认这一跳请求头里验过的那个客户端（上面的守卫已排除 external / nomi）。旧版启动器还会在参数里带
           // authenticatedClient，收下但不作数。人的原话（answer）交给主进程判，不再由客户端一侧说「确认过了」。
           const raw = params.answer && typeof params.answer === 'object' ? params.answer as Record<string, unknown> : undefined
           const answer = raw ? { action: raw.action, confirm: raw.confirm } : undefined
-          if (typeof options.verifyClientGenerationGateInMain !== 'function') throw new RpcError('Client generation verification is unavailable', 501, { code: 'surface_port_unavailable' })
+          if (typeof options.verifyClientGenerationGateInMain !== 'function') throw new RpcError('Client generation verification is unavailable', 501)
           const result = await options.verifyClientGenerationGateInMain({ challengeToken, authenticatedClient: origin, ...(answer ? { answer } : {}) })
           send(200, { ok: true, result })
           return
@@ -281,6 +291,97 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
             throw error instanceof RpcError ? error : canvasReadRpcError(error)
           }
         }
+        if (isEditing || isLiveRendererCanvasWrite) {
+          if (!hasMcpTransportClaims || !projectSessionConnection || !options.projectSessionAuthority) {
+            throw new RpcError('A verified project-session transport is required for editing tools', 403, { code: 'mcp_connection_unauthenticated' })
+          }
+          const leaseHandle = typeof params.leaseHandle === 'string' ? params.leaseHandle.trim() : ''
+          if (!leaseHandle) throw new RpcError('A project-session lease is required', 403)
+          const projectHint = typeof params.projectId === 'string' ? params.projectId.trim() || undefined : undefined
+          const operation = typeof params.operation === 'string' ? params.operation : ''
+          const scope = isLiveRendererCanvasWrite
+            ? 'canvas:write'
+              : method === 'timeline.write' && (operation === 'apply' || operation === 'undo')
+                ? 'timeline:write'
+            : method === 'timeline.write' || method === 'timeline.read' ? 'timeline:read'
+                : method === 'layout.write' ? 'layout:write'
+                : method === 'layout.read' ? 'layout:read'
+                : method === 'document.write' ? 'document:write'
+                : method === 'asset.read' ? 'asset:read' : 'export:read'
+          const lease = await options.projectSessionAuthority.verifyLease(leaseHandle, {
+            connection: projectSessionConnection,
+            ...(projectHint ? { projectHint } : {}),
+            scope,
+          })
+          if (method === 'document.write' && parsed.documentConfirmed !== true) {
+            throw new RpcError('Human confirmation is required before applying a document change', 403, {
+              code: 'human_approval_required',
+              nextAction: 'Confirm the document change in the MCP client and retry',
+              capability: 'document.write' as never,
+            })
+          }
+          if (method === 'timeline.write' && (operation === 'apply' || operation === 'undo') && parsed.planConfirmed !== true) {
+            throw new RpcError('Host approval is required before applying a timeline edit', 403)
+          }
+          const rendererOp = isLiveRendererCanvasWrite
+            ? 'canvas.write'
+            : method === 'timeline.read'
+              ? 'timeline.read'
+              : method === 'timeline.write'
+                ? 'timeline.write'
+                : method === 'document.write'
+                  ? 'document.write'
+                  : method === 'layout.read' ? 'layout.read'
+                  : method === 'layout.write' ? 'layout.write'
+                  : method === 'asset.read' ? 'asset.read' : 'export.read'
+          const rendererPayload = isLiveRendererCanvasWrite
+            ? (() => {
+                const { leaseHandle: _leaseHandle, projectId: _projectHint, ...input } = params
+                return {
+                  projectId: lease.projectId,
+                  input,
+                  // patch_shots keeps its historical receipt prefix; the director-reference operations name theirs.
+                  receiptProposalId: params.operation === 'patch_shots' ? `mcp-canvas-plan:${crypto.randomUUID()}` : `mcp-canvas:${String(params.operation)}:${crypto.randomUUID()}`,
+                  approvalId: params.operation === 'patch_shots' ? `mcp-canvas-plan-approval:${crypto.randomUUID()}` : `mcp-canvas-approval:${String(params.operation)}:${crypto.randomUUID()}`,
+                  // This direct MCP request is approved by the MCP elicitation
+                  // seam, not by a Project Agent Host turn. Do not forge Host
+                  // correlation without a claimed Host approval; the renderer
+                  // receipt remains durable but intentionally uncorrelated.
+                }
+              })()
+            : {
+                ...params,
+                projectId: lease.projectId,
+                // These values are minted only after the verified lease and (for writes) Host approval.
+                ...(method === 'timeline.write' && (operation === 'apply' || operation === 'undo')
+                  ? { receiptProposalId: `mcp-edit:${crypto.randomUUID()}`, approvalId: `mcp-host:${crypto.randomUUID()}`, actionHash: crypto.randomUUID() }
+                  : {}),
+              }
+          const result = method === 'document.write'
+            ? await (async () => {
+                const service = await options.proposalReceiptFor?.({
+                  projectId: lease.projectId,
+                  immutableProjectUuid: lease.immutableProjectUuid,
+                  projectGeneration: lease.projectGeneration,
+                })
+                if (!service) throw new RpcError('Durable document proposal receipt is unavailable', 501)
+                if (
+                  service.binding.projectId !== lease.projectId ||
+                  service.binding.immutableProjectUuid !== lease.immutableProjectUuid ||
+                  service.binding.projectGeneration !== lease.projectGeneration
+                ) {
+                  throw new RpcError('Durable document proposal receipt binding mismatch', 409)
+                }
+                return executeMcpDocumentWriteWithReceipt({
+                  service,
+                  operation,
+                  execute: () => requestRenderer(rendererOp, rendererPayload, 30_000),
+                })
+              })()
+            : await requestRenderer(rendererOp, rendererPayload, 30_000)
+          send(200, { ok: true, result })
+          return
+        }
         // 付费放行**只有一个 owner**：主进程收据门（productionRun/productionRunApprovalReceipt.ts 的
         // createGateApprovalOwner——收据权威验过的 HMAC 收据，或受信 IPC 边界自己盖的真人手势章）。
         //
@@ -295,13 +396,6 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
           runTask: options.runTask,
           fetchTaskResult: options.fetchTaskResult,
           makeGateway,
-          signal: requestController.signal,
-          documentConfirmed: parsed.documentConfirmed === true,
-          proposalReceiptFor: options.proposalReceiptFor,
-          liveProject: (binding) => isProjectOpen(binding.projectId) && isRendererAvailable()
-            ? (op, data) => requestRenderer(op, { ...data, projectId: binding.projectId, projectBinding: binding }, 30_000)
-            : undefined,
-          readExport: isRendererAvailable() ? data => requestRenderer('export.read', data, 30_000) : undefined,
           productionRuns,
           origin: { host: origin },
           generationContext: options.generationContext,
@@ -334,7 +428,7 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
         const code = typeof payload === 'object' && payload ? payload.code : undefined
         const status = error instanceof RpcError
           ? error.httpStatus
-          : code === 'human_approval_required' ? 403 : 500
+          : code === 'human_approval_required' || code === 'project_scope_changed' ? 403 : 500
         send(status, { ok: false, error: payload })
       } finally {
         req.removeListener('aborted', abortRequest)

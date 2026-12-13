@@ -37,17 +37,12 @@ vi.mock('electron', () => ({
   Notification: class {},
 }))
 
-vi.mock('./documentSurface', () => ({
-  writeProjectDocument: vi.fn(async () => ({ applied: true, revision: 2, contentHash: 'stdio-hash' })),
-}))
-
 vi.mock('./canvasReadTransportAdapters', () => ({
   createMcpCanvasReadTransportAdapter: () => ({
     tryExecute: async () => ({ handled: false }),
   }),
 }))
 
-import { writeProjectDocument } from './documentSurface'
 import { createProjectAgentProposalReceiptService, projectAgentProposalReceiptPath } from './projectAgentProposalReceiptStore'
 import type { WorkspaceProjectIdentity } from '../workspace/workspaceProjectIdentity'
 import { createDefaultMcpProposalReceiptResolver, createMcpStdioDirectInvoker } from './mcpStdioServer'
@@ -76,9 +71,6 @@ function makeService() {
 
 const session = {
   connection: { authenticatedClient: 'codex' },
-  authority: { verifyLease: vi.fn(async () => ({
-    projectId: 'project-stdio-document', immutableProjectUuid: '33333333-3333-4333-8333-333333333333', projectGeneration: 1,
-  })) },
 } as never
 const canvasReadExecutionRuntime = { executor: { execute: vi.fn() } } as never
 
@@ -110,21 +102,22 @@ describe('MCP stdio direct document receipt boundary', () => {
 
   it('routes a real headless document.write through the same durable prepare/commit helper', async () => {
     const { root, service } = makeService()
-    vi.clearAllMocks()
+    const dispatch = vi.fn(async () => ({ applied: true, revision: 2, contentHash: 'stdio-hash' }))
     const proposalReceiptFor = vi.fn(() => service)
     const invokeDirect = createMcpStdioDirectInvoker(
       { proposalReceiptFor },
       canvasReadExecutionRuntime,
+      dispatch as never,
     )
 
     await expect(invokeDirect(
       'document.write',
-      { leaseHandle: 'owned', operation: 'append', content: 'headless content' },
+      { projectId: 'project-stdio-document', operation: 'append', content: 'headless content' },
       session,
       { documentConfirmed: true },
     )).resolves.toMatchObject({ applied: true })
 
-    expect(writeProjectDocument).toHaveBeenCalledOnce()
+    expect(dispatch).toHaveBeenCalledOnce()
     expect(proposalReceiptFor).toHaveBeenCalledWith('project-stdio-document')
     expect(fs.existsSync(projectAgentProposalReceiptPath(root))).toBe(true)
     expect(service.read()).toMatchObject({ revision: 2, lifecycle: 'committed' })
@@ -132,42 +125,57 @@ describe('MCP stdio direct document receipt boundary', () => {
 
   it('fails closed before dispatch when headless document confirmation is absent', async () => {
     const { service } = makeService()
-    vi.clearAllMocks()
+    const dispatch = vi.fn(async () => ({ applied: true }))
     const invokeDirect = createMcpStdioDirectInvoker(
       { proposalReceiptFor: () => service },
       canvasReadExecutionRuntime,
+      dispatch as never,
     )
 
-    await expect(invokeDirect('document.write', { leaseHandle: 'owned', projectId: service.binding.projectId }, session, undefined))
+    await expect(invokeDirect('document.write', { projectId: service.binding.projectId }, session, undefined))
       .rejects.toThrow('human_approval_required')
-    expect(writeProjectDocument).not.toHaveBeenCalled()
+    expect(dispatch).not.toHaveBeenCalled()
     expect(service.read()).toBeNull()
   })
 
   it('fails closed when the headless receipt authority is unavailable', async () => {
-    vi.clearAllMocks()
+    const dispatch = vi.fn(async () => ({ applied: true }))
     const invokeDirect = createMcpStdioDirectInvoker(
       { proposalReceiptFor: () => undefined },
       canvasReadExecutionRuntime,
+      dispatch as never,
     )
 
     await expect(invokeDirect(
       'document.write',
-      { leaseHandle: 'owned', operation: 'append', content: 'must not write' },
+      { projectId: 'missing-project', operation: 'append', content: 'must not write' },
       session,
       { documentConfirmed: true },
     )).rejects.toThrow('durable_document_receipt_unavailable')
-    expect(writeProjectDocument).not.toHaveBeenCalled()
+    expect(dispatch).not.toHaveBeenCalled()
   })
 
-  it('never resolves a receipt or writes for an unleased project hint', async () => {
+  it('uses safe empty-project/write fallbacks and leaves other direct methods on the normal dispatch path', async () => {
     const { service } = makeService()
-    const proposalReceiptFor = vi.fn(() => service)
-    const invokeDirect = createMcpStdioDirectInvoker({ proposalReceiptFor }, canvasReadExecutionRuntime)
-    await expect(invokeDirect('document.write', {
-      projectId: service.binding.projectId, operation: 'append', content: 'missing lease',
-    }, session, { documentConfirmed: true })).rejects.toMatchObject({ code: 'lease_required' })
-    expect(proposalReceiptFor).not.toHaveBeenCalled()
-    expect(service.read()).toBeNull()
+    const dispatch = vi.fn(async () => ({ applied: true }))
+    const invokeDirect = createMcpStdioDirectInvoker(
+      { proposalReceiptFor: (projectId) => projectId === '' ? service : undefined },
+      canvasReadExecutionRuntime,
+      dispatch as never,
+    )
+
+    await expect(invokeDirect(
+      'document.write',
+      { content: 'fallback operation' },
+      session,
+      { documentConfirmed: true },
+    )).resolves.toMatchObject({ applied: true })
+    await expect(invokeDirect('timeline.read', {}, session, undefined)).resolves.toMatchObject({ applied: true })
+
+    expect(dispatch).toHaveBeenCalledTimes(2)
+    expect(service.read()).toMatchObject({
+      lifecycle: 'committed',
+      proposal: { stepLabels: ['document.write:write'] },
+    })
   })
 })

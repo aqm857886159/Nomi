@@ -23,13 +23,20 @@ import {
 } from './timeline/timelineEdit'
 import { applyRegeneratedResultToClip } from './generationCanvas/model/buildClipFromGenerationNode'
 import type { GenerationNodeResult } from './generationCanvas/model/generationCanvasTypes'
-import { addTextClip, moveTextClip, resizeTextClip } from './timeline/timelineTextEdit'
-import { removeTextClip, updateTextClipFont, updateTextClipText, updateTextClipTransform } from '../../electron/shared/timeline/timelineTextEdit'
-import type { Vec2 } from '../../electron/shared/timeline/overlayTransform'
-import { createDefaultTimeline, normalizeTimeline } from '../../electron/shared/timeline/timelineMath'
-import type { TimelineClip, TimelineState, TimelineTextStyle, TimelineTrackType } from '../../electron/shared/timeline/timelineTypes'
-import type { TimelineTransition } from '../../electron/shared/timeline/timelineTypes'
-import { applyTimelineOperation } from '../../electron/shared/timeline/kernel/timelineKernel'
+import {
+  addTextClip,
+  moveTextClip,
+  removeTextClip,
+  resizeTextClip,
+  updateTextClipFont,
+  updateTextClipText,
+  updateTextClipTransform,
+} from './timeline/timelineTextEdit'
+import type { Vec2 } from './timeline/overlayTransform'
+import { createDefaultTimeline, normalizeTimeline } from './timeline/timelineMath'
+import type { TimelineClip, TimelineState, TimelineTextStyle, TimelineTrackType } from './timeline/timelineTypes'
+import type { TimelineTransition } from './timeline/timelineTypes'
+import { applyTimelineOperation } from './timeline/kernel/timelineKernel'
 import { createTimelineHistory, type HistoryDirection } from './history/historyMiddleware'
 import { normalizeWorkbenchDocument, type PreviewAspectRatio, type WorkbenchDocument } from './workbenchTypes'
 import { matchFirstVisualAspect, reconcileAutoPreviewAspectOnTravel, type PreviewAspect } from './preview/previewAspectRatios'

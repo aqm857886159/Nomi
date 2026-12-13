@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderTimelineFrame } from '../../export/timelineWebmExport'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { createDefaultTimeline } from '../../../../electron/shared/timeline/timelineMath'
+import { createDefaultTimeline } from '../timelineMath'
 import { readTimelineSurface } from './timelineFrameRead'
 
 vi.mock('../../export/timelineWebmExport', () => ({ renderTimelineFrame: vi.fn() }))

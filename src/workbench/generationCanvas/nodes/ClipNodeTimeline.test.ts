@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { TimelineState } from '../../../../electron/shared/timeline/timelineTypes'
+import type { TimelineState } from '../../timeline/timelineTypes'
 import {
   CLIP_NODE_TRAILING_INSET,
   resolveClipNodeFilmstripStyle,

@@ -11,7 +11,7 @@ import TimelineClip from '../../../workbench/timeline/TimelineClip'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { useGenerationFeedbackClock } from '../../../workbench/observability/useGenerationFeedback'
 import type { GenerationProgressPhase } from '../../../workbench/observability/narrate'
-import type { TimelineClip as Clip } from '../../../../electron/shared/timeline/timelineTypes'
+import type { TimelineClip as Clip } from '../../../workbench/timeline/timelineTypes'
 
 export const PF_NODE_ID = 'process-feedback-node'
 const FRAME = '/fixtures/process-feedback-frame.svg'

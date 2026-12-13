@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ExportJobSnapshot, ExportJobVerification } from '../../../../electron/export/exportJobManager'
-import { createDefaultTimeline } from '../../../../electron/shared/timeline/timelineMath'
-import { timelineRevision } from '../../../../electron/shared/timeline/kernel/timelineKernel'
+import { createDefaultTimeline } from '../timelineMath'
+import { timelineRevision } from '../kernel/timelineKernel'
 import { applyExportToolCall, type ExportToolRuntime } from './exportToolCall'
 
 function timeline() {

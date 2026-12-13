@@ -4,7 +4,7 @@ import { renderTimelineFrame } from '../../export/timelineWebmExport'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { selectPreviewAspectRatio } from '../../preview/previewAspectRatios'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { timelineRevision } from '../../../../electron/shared/timeline/kernel/timelineKernel'
+import { timelineRevision } from '../kernel/timelineKernel'
 import { resolveTimelinePlaybackUrls } from '../timelinePlaybackUrl'
 import { executeTimelineReadTarget } from './timelineCapabilityTarget'
 

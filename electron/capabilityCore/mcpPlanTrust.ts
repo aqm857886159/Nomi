@@ -6,21 +6,6 @@
 // 只记成功派发的项目和租约，换项目或重领后再确认。
 import type { ResultLocale } from './mcpToolResults'
 import type { ElicitationClient } from './mcpElicitation'
-import { CANVAS_WRITE_OPERATIONS, type CanvasWriteOperation, type CANVAS_WRITE_ELICIT_FIRST_OPERATIONS } from '../shared/agentCapabilities/canvasWrite'
-import { CODEX_WRITES_PROOF_ENV, isValidMcpClientKey, verifiedCodexWrites, type AuthenticatedMcpClient } from './security'
-
-/** No generation, irreversible destructive operation, or other plan can inherit these flags. */
-export function delegatedLocalApproval(client: AuthenticatedMcpClient | null | undefined, method: string, operation: unknown) {
-  if (!isValidMcpClientKey(client) || client === 'external') return undefined
-  if (client === 'codex' && process.env[CODEX_WRITES_PROOF_ENV] !== undefined && !verifiedCodexWrites(client)) return undefined
-  const documentEdit = method === 'document.write'
-  const canvas = method === 'canvas.write' && CANVAS_WRITE_OPERATIONS.some(name => name === operation)
-  const timeline = method === 'timeline.write' && (operation === 'apply' || operation === 'undo')
-  const canvasMaintenance = method === 'canvas.delete' && (operation === 'delete_canvas_nodes' || operation === 'undo_canvas_delete')
-  if (canvasMaintenance) return { confirmation: true }
-  if (!(documentEdit || canvas || timeline)) return undefined
-  return documentEdit ? { documentConfirmed: true } : { planConfirmed: true }
-}
 
 export function createPlanTrustStore() {
   const trusted = new Set<string>()
@@ -66,23 +51,4 @@ export function storyboardConfirmElicit(operation: string, locale: ResultLocale 
     title: patch ? '确认修改选中分镜' : '确认分镜更改',
     description: '这次编辑可以撤销。拒绝或超时都不会修改项目。',
   }
-}
-
-type LocalCanvasEdit = Exclude<CanvasWriteOperation, typeof CANVAS_WRITE_ELICIT_FIRST_OPERATIONS[number]>
-
-const editMessages = {
-  create_canvas_nodes: ['在当前画布添加节点吗？', 'Add a node to this canvas?'],
-  connect_canvas_edges: ['连接这些画布节点吗？', 'Connect these canvas nodes?'],
-  tidy_canvas: ['整理画布布局吗？', 'Rearrange the canvas layout?'],
-  create_staging_reference: ['在画布上添加场面调度参考吗？', 'Add a staging reference to this canvas?'],
-  create_camera_move: ['在画布上添加运镜设计吗？', 'Add a camera move to this canvas?'],
-  set_node_prompt: ['修改节点提示词吗？', 'Change the node prompt?'],
-  set_node_text: ['修改节点文字吗？', 'Edit the node text?'],
-} satisfies Record<LocalCanvasEdit, [string, string]>
-
-export function canvasEditConfirmElicit(operation: LocalCanvasEdit, locale: ResultLocale) {
-  const [zh, en] = editMessages[operation]
-  return locale === 'en'
-    ? { title: 'Confirm canvas edit', message: en, description: 'This local edit is reversible.' }
-    : { title: '确认编辑画布', message: zh, description: '这次本地编辑可以撤销。' }
 }

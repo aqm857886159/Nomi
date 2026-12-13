@@ -11,46 +11,6 @@
   "enforceFrom": "2026-10-08",
   "domainRoots": [
     {
-      "path": "electron/capabilityCore/projectAuthoring.ts",
-      "reason": "将 Nomi 项目租约映射到文稿、时间轴及媒体端口，并限定本地提案收据。"
-    },
-    {
-      "path": "electron/capabilityCore/projectSnapshot.ts",
-      "reason": "按项目代次核验 Nomi 工作区清单，阻止同名项目替换后的错写。"
-    },
-    {
-      "path": "electron/capabilityCore/projectTimeline.ts",
-      "reason": "工作区时间轴方案的落盘、版本检查和项目分区撤销。"
-    },
-    {
-      "path": "electron/capabilityCore/projectMedia.ts",
-      "reason": "Nomi 项目素材路径、授权和媒体查询，解码及波形使用既有 FFmpeg。"
-    },
-    {
-      "path": "electron/shared/timeline/",
-      "reason": "原工作台时间轴的轨道、剪辑、画面、修订和操作内核，磁盘与编辑器共用。"
-    },
-    {
-      "path": "electron/shared/requireCapabilityProjectId.ts",
-      "reason": "只接受 Nomi 租约或会话签发的显式项目身份。"
-    },
-    {
-      "path": "electron/shared/projectMediaQuery.ts",
-      "reason": "共享工作台素材查询语义，包含素材与时间轴片段之间的引用。"
-    },
-    {
-      "path": "electron/shared/workbenchDocument.ts",
-      "reason": "工作台多文稿数据、缺省剧本和历史项目兼容。"
-    },
-    {
-      "path": "electron/shared/scriptDocument.ts",
-      "reason": "工作台剧本追加、替换和富文本内容保留规则。"
-    },
-    {
-      "path": "electron/shared/markdownToTiptap.ts",
-      "reason": "迁移既有创作文稿到工作台支持的 Tiptap 节点和标记集合，保留旧剧本格式。"
-    },
-    {
       "path": "electron/productionRun/",
       "reason": "制作流程 ProductionRun：按镜头花钱的持久编排——调度、暂停收尾、返工与续拍、预算账本，Nomi 独有"
     },
@@ -188,7 +148,7 @@
     },
     {
       "path": "electron/capabilityCore/mcpProtocolToolDispatch.ts",
-      "reason": "Nomi 领域工具的审批门控、受托本地写核验与操作等待派发（从 mcpProtocol.ts 拆出控体积，非通用协议实现）"
+      "reason": "Nomi 领域工具的审批门控与操作等待派发（从 mcpProtocol.ts 拆出控体积，非通用协议实现）"
     },
     {
       "path": "electron/shared/agentCapabilities/",

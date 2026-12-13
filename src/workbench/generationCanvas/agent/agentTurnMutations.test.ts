@@ -2,7 +2,7 @@ import { createTimelineHistory } from '../../history/historyMiddleware'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { create } from 'zustand'
 import { createAgentTurnState, type AgentTurnHandle, type AgentTurnState } from '../../ai/agentTurnLifecycle'
-import type { TimelineClip } from '../../../../electron/shared/timeline/timelineTypes'
+import type { TimelineClip } from '../../timeline/timelineTypes'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 const deps = vi.hoisted(() => ({ catalog: vi.fn(), clip: vi.fn() }))
 vi.mock('./availableModels', async (importOriginal) => ({
@@ -24,7 +24,7 @@ import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 // builds one locally instead of depending on a module kept alive only for this test.
 const useCanvasTurnStore = create<AgentTurnState>((set, get) => createAgentTurnState(set, get))
 import { useWorkbenchStore } from '../../workbenchStore'
-import { createDefaultTimeline } from '../../../../electron/shared/timeline/timelineMath'
+import { createDefaultTimeline } from '../../timeline/timelineMath'
 import { resetAdoptionRegistry } from '../../adoption/adoptionProposalRegistry'
 import { clearHistory, getHistoryFlags } from '../events/canvasPatchHistory'
 import { setCanvasEventSinkForTests, type CanvasShadowEvent } from '../events/canvasEventEmitter'

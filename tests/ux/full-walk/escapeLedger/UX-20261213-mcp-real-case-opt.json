@@ -29,7 +29,6 @@
     "electron/capabilityCore/mcpNodeLauncherRelaunch.test.ts"
   ],
   "completionCommits": [
-    "b434b142d",
-    "5c0a71092"
+    "b434b142d"
   ]
 }

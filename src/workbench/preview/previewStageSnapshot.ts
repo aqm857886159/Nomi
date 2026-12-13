@@ -1,7 +1,7 @@
-import type { TimelineState } from '../../../electron/shared/timeline/timelineTypes'
-import { resolveActiveClipsAtFrame, resolveActiveTextClipsAtFrame } from '../../../electron/shared/timeline/timelineMath'
+import type { TimelineState } from '../timeline/timelineTypes'
+import { resolveActiveClipsAtFrame, resolveActiveTextClipsAtFrame } from '../timeline/timelineMath'
 import { resolveTimelineTransitionsAtFrame } from '../timeline/timelineTransition'
-import { clipAudioGainAtFrame } from '../../../electron/shared/timeline/clipAudio'
+import { clipAudioGainAtFrame } from '../timeline/clipAudio'
 
 const TRANSITION_PROGRESS_BUCKETS = 60
 const AUDIO_GAIN_SCALE = 1000

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { resolveFramingTarget, framingOfTarget } from './framingTarget'
-import { DEFAULT_CLIP_FRAMING } from '../../../electron/shared/timeline/clipFraming'
-import type { TimelineClip, TimelineState } from '../../../electron/shared/timeline/timelineTypes'
+import { DEFAULT_CLIP_FRAMING } from './clipFraming'
+import type { TimelineClip, TimelineState } from './timelineTypes'
 
 // 作用域不变量（2026-08-03）。
 // 这条语义此前**没有任何一层防线在验**：clipFraming.test 测的是取景几何、clipFramingEdit.test 测的是

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { advanceTimelinePlayback } from './useTimelinePlaybackClock'
 import { createPreviewVideoMediaClockBridge, resolvePreviewMediaClockStatus } from '../preview/previewMediaSync'
-import type { TimelineClip } from '../../../electron/shared/timeline/timelineTypes'
+import type { TimelineClip } from './timelineTypes'
 
 const SAMPLE_VIDEO_CLIP: TimelineClip = {
   id: 'clip-1',

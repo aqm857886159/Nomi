@@ -66,11 +66,7 @@ function receiptAuthority(): { authority: NonNullable<DispatchContext["approvalR
   return { authority, minted };
 }
 
-function contextFor(
-  policy: ProjectAgentApprovalPolicy | undefined,
-  withPolicy: boolean,
-  options: { host?: "codex" | "external"; trustedHosts?: string[] } = {},
-) {
+function contextFor(policy: ProjectAgentApprovalPolicy | undefined, withPolicy: boolean) {
   const receipts = receiptAuthority();
   const ctx = {
     projectSession: {
@@ -84,8 +80,8 @@ function contextFor(
       currency: "CNY",
       model: "fixture-model",
     })),
-    origin: { host: options.host ?? "codex" },
-    trustedHosts: () => options.trustedHosts ?? ["codex"],
+    origin: { host: "codex" },
+    trustedHosts: () => ["codex"],
     productionRuns: { readFull: () => undefined },
     approvalReceiptAuthority: receipts.authority,
     projectRevisionResolver: () => 1,
@@ -94,12 +90,8 @@ function contextFor(
   return { ctx, receipts };
 }
 
-async function requestGate(
-  policy: ProjectAgentApprovalPolicy | undefined,
-  withPolicy = true,
-  options: { host?: "codex" | "external"; trustedHosts?: string[] } = {},
-) {
-  const { ctx, receipts } = contextFor(policy, withPolicy, options);
+async function requestGate(policy: ProjectAgentApprovalPolicy | undefined, withPolicy = true) {
+  const { ctx, receipts } = contextFor(policy, withPolicy);
   const result = await dispatchSemanticGeneration(
     "nomi_request_generation_gate",
     { leaseHandle: "lease-token", projectId: "project-1", operationId: "op-1" },
@@ -108,27 +100,28 @@ async function requestGate(
   return { result, minted: receipts.minted };
 }
 
-describe("单开关 trustedHosts × 外部 MCP 的付费门", () => {
-  it.each([
-    { label: "direct 档位", policy: { mode: "direct" as const }, withPolicy: true },
-    { label: "request 档位", policy: { mode: "request" as const }, withPolicy: true },
-    { label: "未传 approvalPolicy", policy: undefined, withPolicy: false },
-  ])("已信任 MCP 宿主（$label）：当场按策略决门铸收据，不再二次打扰", async ({ policy, withPolicy }) => {
-    const { result, minted } = await requestGate(policy, withPolicy, { host: "codex", trustedHosts: ["codex"] });
+describe("三档 × 外部 MCP 的付费门", () => {
+  it("全自动：宿主当场按策略决门，模型拿到收据可以直接往下跑（不用把人叫回 Nomi 窗口）", async () => {
+    const { result, minted } = await requestGate({ mode: "direct" });
     expect(minted, "策略决门必须真的铸一张收据——闸一步都不能少").toHaveLength(1);
     expect(result.handoff?.decidedBy).toBe("policy:full_auto");
     expect(result.handoff?.receiptId).toBe("receipt-1");
     expect(result.handoff?.receiptToken).toBe("receipt-token-1");
   });
 
-  it.each([
-    { label: "未开信任开关（trustedHosts: []）", host: "codex" as const, trustedHosts: [] },
-    { label: "未签名 external 宿主", host: "external" as const, trustedHosts: ["codex", "external"] },
-  ])("$label：即使档位为 direct 也绝不替用户自动花钱，收据一张都不铸", async ({ host, trustedHosts }) => {
-    const { result, minted } = await requestGate({ mode: "direct" }, true, { host, trustedHosts });
+  for (const mode of ["request", "request"] as const) {
+    it(`${mode}：一个字没变——仍然交回挑战让用户在 Nomi 窗口里点，收据一张都不铸`, async () => {
+      const { result, minted } = await requestGate({ mode });
+      expect(minted).toHaveLength(0);
+      expect(result.handoff?.receiptId).toBeUndefined();
+      expect(result.handoff?.decidedBy).toBeUndefined();
+    });
+  }
+
+  it("宿主没递档位：按默认走，绝不替用户花钱", async () => {
+    const { result, minted } = await requestGate(undefined, false);
     expect(minted).toHaveLength(0);
     expect(result.handoff?.receiptId).toBeUndefined();
-    expect(result.handoff?.decidedBy).toBeUndefined();
   });
 });
 

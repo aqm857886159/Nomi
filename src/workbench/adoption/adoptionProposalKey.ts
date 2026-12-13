@@ -1,6 +1,6 @@
 import type { GenerationCanvasNode, GenerationNodeResult } from '../generationCanvas/model/generationCanvasTypes'
-import type { TimelineState } from '../../../electron/shared/timeline/timelineTypes'
-import { timelineRevision } from '../../../electron/shared/timeline/kernel/timelineKernel'
+import type { TimelineState } from '../timeline/timelineTypes'
+import { timelineRevision } from '../timeline/kernel/timelineKernel'
 import type { AdoptionProposalKey } from './adoptionTypes'
 
 /**

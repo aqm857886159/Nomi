@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { TimelineClip, TimelineState } from '../../../../electron/shared/timeline/timelineTypes'
+import type { TimelineClip, TimelineState } from '../timelineTypes'
 import {
   applyTimelineOperation,
   applyTimelineOperations,
@@ -7,7 +7,7 @@ import {
   normalizeKernelTimeline,
   timelineRevision,
   validateTimeline,
-} from '../../../../electron/shared/timeline/kernel/timelineKernel'
+} from './timelineKernel'
 
 function clip(id: string, startFrame: number, endFrame: number, type: 'video' | 'audio' | 'image' = 'video', frameCount = endFrame - startFrame): TimelineClip {
   return {

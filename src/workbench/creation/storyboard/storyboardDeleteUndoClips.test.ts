@@ -3,8 +3,8 @@ import { deleteStoryboardRows, restoreStoryboardDeletion } from './storyboardDel
 import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { normalizeTimeline } from '../../../../electron/shared/timeline/timelineMath'
-import type { TimelineClip } from '../../../../electron/shared/timeline/timelineTypes'
+import { normalizeTimeline } from '../../timeline/timelineMath'
+import type { TimelineClip } from '../../timeline/timelineTypes'
 
 const canvas = () => useGenerationCanvasStore.getState()
 const workbench = () => useWorkbenchStore.getState()

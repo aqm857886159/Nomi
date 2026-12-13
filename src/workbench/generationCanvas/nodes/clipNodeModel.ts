@@ -1,5 +1,5 @@
 import type { AssetKind, AssetRef } from '../../assets/assetTypes'
-import type { TimelineState, TimelineClip } from '../../../../electron/shared/timeline/timelineTypes'
+import type { TimelineState, TimelineClip } from '../../timeline/timelineTypes'
 import i18n from '../../../i18n'
 
 export type ClipNodeSource = {

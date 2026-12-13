@@ -14,15 +14,16 @@ import { logWarn } from '../logging/logger'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
-  hasCurrentMcpIdentity,
+  MCP_CONFIG_VERSION,
   MCP_CONFIG_KIND_ENV,
+  MCP_CONFIG_VERSION_ENV,
   configuredMcpEntry,
   listCustomMcpProfiles,
   mcpServerEntry,
   sameProfile,
   type McpClientKey,
 } from './mcpConfig'
-import { isBuiltinMcpClient } from './security'
+import { MCP_CLIENT_ENV, MCP_CLIENT_PROOF_ENV, isBuiltinMcpClient, verifyMcpClient } from './security'
 import { configuredMcpHttpEntry, forwarderTarget, isOwnedForwarderEntry } from './mcpHostEntries'
 import { verifyHttpEntry } from './mcpVerifyHttp'
 import type { McpVerifyReason } from '../shared/mcpConnectionContract'
@@ -117,7 +118,10 @@ export async function verifyMcp(client?: string, options?: { timeoutMs?: number 
   const looksLikePath = entry.command.includes(path.sep) || entry.command.startsWith('.')
   if (looksLikePath && !fs.existsSync(entry.command)) return fail('command-missing', stale, entry.command)
 
-  const clientIdentityValid = hasCurrentMcpIdentity(key, entry, expected)
+  const clientIdentityValid = verifyMcpClient(
+    entry.env?.[MCP_CLIENT_ENV],
+    entry.env?.[MCP_CLIENT_PROOF_ENV],
+  ) === key && entry.env?.[MCP_CONFIG_VERSION_ENV] === MCP_CONFIG_VERSION
   // Current Nomi launcher + no signed capability is an old configuration that can list tools but
   // remains untrusted for a budgeted Production Run. Reconnect upgrades that configuration.
   if (!clientIdentityValid) return fail('client-auth-missing', true)

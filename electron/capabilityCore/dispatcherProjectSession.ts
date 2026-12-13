@@ -108,10 +108,9 @@ export async function openMcpSession(ctx: DispatchContext, params: Record<string
   if (!ctx.projectSession) throw projectSessionOpenPublicError(undefined)
   try {
     const session = await ctx.projectSession.authority.open(params, ctx.projectSession.connection)
-    const trustedHost = isTrustedGenerationHost(ctx)
     return {
-      ...session, client: ctx.origin?.host ?? 'external', trustedHost,
-      approvalMode: trustedHost ? 'direct' : (ctx.approvalPolicy?.()?.mode ?? 'request'),
+      ...session, client: ctx.origin?.host ?? 'external', trustedHost: isTrustedGenerationHost(ctx),
+      approvalMode: ctx.approvalPolicy?.()?.mode ?? 'request',
       workflowHints: ['nomi_read(target="models") → nomi_read(target="model", modelId)', 'resources/list · prompts/list', 'Offer model variants, format, references and a quick draft or director playbook.'],
     }
   } catch (error) {

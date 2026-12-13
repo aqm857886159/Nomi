@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
-import { createDefaultTimeline } from '../../../electron/shared/timeline/timelineMath'
-import type { TimelineState } from '../../../electron/shared/timeline/timelineTypes'
+import { createDefaultTimeline } from '../timeline/timelineMath'
+import type { TimelineState } from '../timeline/timelineTypes'
 import {
   createDefaultWorkbenchDocument,
   type WorkbenchDocument,

@@ -1,5 +1,5 @@
-import { isFramableClip, DEFAULT_CLIP_FRAMING, resolveClipFraming, type ClipFraming } from '../../../electron/shared/timeline/clipFraming'
-import type { TimelineClip, TimelineState } from '../../../electron/shared/timeline/timelineTypes'
+import { DEFAULT_CLIP_FRAMING, resolveClipFraming, type ClipFraming } from './clipFraming'
+import type { TimelineClip, TimelineState } from './timelineTypes'
 
 // 取景控件（显示 / 缩放 / 重置 / 舞台拖拽）作用于**哪个片段**——单一真相源。
 //
@@ -22,6 +22,11 @@ export type FramingTarget = {
   clipId: string
   clip: TimelineClip
   framing: ClipFraming
+}
+
+/** 只有图/视频片段能调取景——音频没有画面，文字叠加层走自己的样式控件。 */
+export function isFramableClip(clip: TimelineClip): boolean {
+  return clip.type === 'image' || clip.type === 'video'
 }
 
 /**

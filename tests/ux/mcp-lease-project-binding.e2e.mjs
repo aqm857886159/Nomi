@@ -11,7 +11,8 @@
 //
 // 两个面分别验（根因合同 docs/fixes/2026-09-06-mcp-lease-project-binding.root-cause.json）：
 //   · 可寻址面（nomi_media_query / nomi_export_job）——按 lease 的 projectId 直接寻址，GUI 开着谁都无关。
-//   · 时间轴元数据和编辑计划也按租约寻址。合成帧需要 P 的渲染器，不能借用 Q。
+//   · 实时面（nomi_timeline_read / nomi_timeline_edit）——真相在打开的那个项目的 store 里，
+//     所以拒，但错误必须点名两个项目 + 给下一步。
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -127,15 +128,19 @@ try {
   check(!exportText.includes('project_scope_required'),
     `nomi_export_job 过了项目闸，剩下的是作业级答复：${exportText.slice(0, 120)}`)
 
-  // ── 5 · 未打开 P 时从磁盘读和预演，帧预览不能借用 Q 的渲染器。
-  const diskRead = await mcp.callTool('nomi_timeline_read', { leaseHandle })
-  const diskRevision = diskRead.structuredContent?.revision
-  check(!diskRead.isError && typeof diskRevision === 'string' && diskRevision.length > 0, '未打开 P 也能读到时间轴版本')
-  const diskPlan = await mcp.callTool('nomi_timeline_edit', { leaseHandle, operation: 'preview', plan: editPlan(diskRevision) })
-  check(!diskPlan.isError && diskPlan.structuredContent?.validateOnly && diskPlan.structuredContent?.ok, '在 P 的磁盘版本预演字幕编辑')
-  const unavailable = await mcp.callTool('nomi_timeline_read', { leaseHandle, frame: 0 })
-  check(unavailable.isError && errorTextOf(unavailable).includes('surface_port_unavailable')
-    && !unavailable.content?.some(block => block.type === 'image'), 'P 未打开时不能返回 Q 的画面')
+  // ── 5 · 实时面：拒，但错误得可行动 ──────────────────────────────────────────────────
+  for (const [label, args] of [
+    ['nomi_timeline_read', { leaseHandle }],
+    ['nomi_timeline_read', { leaseHandle, frame: 0 }],
+    ['nomi_timeline_edit', { leaseHandle, operation: 'preview', plan: editPlan('unknown-revision') }],
+  ]) {
+    const result = await mcp.callTool(label, args)
+    const text = errorTextOf(result)
+    check(result.isError === true, `${label} 在 P 没打开时失败（而不是悄悄改了 Q）`)
+    check(text.includes(leaseProjectId) && text.includes(openProjectId),
+      `${label} 的错误点名了 lease 绑的 P 和现在打开的 Q`)
+    check(!text.includes('project_scope_required'), `${label} 不再返回没有下一步的 project_scope_required`)
+  }
 
   // ── 6 · 我们给的下一步真的走得通：按提示在 Nomi 里打开 P，同一条 lease 立刻能编辑 ────
   await win.evaluate((id) => { window.location.hash = `#/studio?projectId=${id}` }, leaseProjectId)

@@ -8,7 +8,7 @@ import {
   MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES,
 } from '../../../../electron/shared/agentContextSnapshot'
 import type { DocumentAnchorRef } from '../../../../electron/shared/capabilityTargeting'
-import type { TimelineClipType } from '../../../../electron/shared/timeline/timelineTypes'
+import type { TimelineClipType } from '../../timeline/timelineTypes'
 import type { ResidentSurface } from './residentShellDisplay'
 
 export type ResidentDocumentSelection = Readonly<{

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveTimelineFitScale } from '../../../electron/shared/timeline/timelineMath'
+import { resolveTimelineFitScale } from './timelineMath'
 
 describe('timeline fit-to-content default', () => {
   it('fits the content to the available track width with an 8 percent margin', () => {

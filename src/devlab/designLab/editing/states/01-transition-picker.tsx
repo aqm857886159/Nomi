@@ -10,8 +10,8 @@
 // 只有截图看得出来——所以它的回归防线只能是一张图。
 import React, { type JSX } from 'react'
 import { TimelineTransitionPicker } from '../../../../workbench/timeline/TimelineTransitionPicker'
-import { resolveTimelineTransitionFeedback } from '../../../../../electron/shared/timeline/timelineVisualFeedback'
-import type { TimelineTransitionType } from '../../../../../electron/shared/timeline/timelineTypes'
+import { resolveTimelineTransitionFeedback } from '../../../../workbench/timeline/timelineVisualFeedback'
+import type { TimelineTransitionType } from '../../../../workbench/timeline/timelineTypes'
 import { LAB_TRANSITION } from '../editingFixtures'
 import { AnchoredStage, NOOP, useLabTimeline } from '../editingLabKit'
 import type { LabState } from '../../labScreen'

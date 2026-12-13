@@ -713,19 +713,6 @@ describe("capabilityCore/rpcServer", () => {
     expect(rendererOps).toEqual([]);
   });
 
-  it("does not apply canvas writes across replacement of a project generation", async () => {
-    const created = await rpc("project.create", { name: "replacement" });
-    const projectId = (created.body.result as { id: string }).id;
-    const fixture = await leasedCanvasWriteFixture(projectId, "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG", true);
-    const before = readWorkspaceProject(projectId, getWorkspaceRepositoryDeps());
-    const result = await rpc("canvas.write", fixture.params({
-      operation: "create_canvas_nodes", summary: "Stale edit",
-      nodes: [{ clientId: "old", kind: "text", title: "old", prompt: "old" }],
-    }), token, fixture.connection);
-    expect(result.body).toMatchObject({ ok: false, error: { code: "project_binding_stale" } });
-    expect(readWorkspaceProject(projectId, getWorkspaceRepositoryDeps())).toEqual(before);
-  });
-
   it("A 模式无渲染层（测试环境）：改打开中的项目 → 降级磁盘网关，照常落盘（不再硬 409）", async () => {
     // 新路由：app 开着 + 项目打开 → 本应走渲染层网关实时应用；测试环境无渲染层可达，
     // 降级到磁盘网关直写盘（isRendererAvailable=false）。证明不再有「打开即拒绝」的死路。

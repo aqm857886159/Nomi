@@ -1,5 +1,5 @@
-import type { TimelineClip, TimelineState, TimelineTransition } from '../../../electron/shared/timeline/timelineTypes'
-import { resolveTimelineTransitionFeedback } from '../../../electron/shared/timeline/timelineVisualFeedback'
+import type { TimelineClip, TimelineState, TimelineTransition } from './timelineTypes'
+import { resolveTimelineTransitionFeedback } from './timelineVisualFeedback'
 
 export const DEFAULT_TRANSITION_FRAMES = 15
 

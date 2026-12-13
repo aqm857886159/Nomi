@@ -51,6 +51,7 @@ import { refuseLandingWithoutRenderer } from '../productionRun/landingProjectAcc
 import { recordDetectedMcpClient } from './mcpDetectedClients'
 import { createDefaultAuthorities } from './appIntegrationAuthorities'
 import { createProjectAgentProposalReceiptService } from './projectAgentProposalReceiptStore'
+import { executeMcpDocumentWriteWithReceipt } from './mcpDocumentWriteReceipt'
 import { logWarn } from '../logging/logger'
 
 const productionRuns = getProductionRunService()
@@ -154,7 +155,7 @@ export function createMcpStdioDirectInvoker(
     const makeGateway = createDiskGateway
     // 交付②④：GUI 没开的进程内路——本进程就是 Electron（NOMI_MCP_STDIO 模式），有 nativeImage → dispatchAndEnrich
     // 里就地富化生成结果（缩略图/签名链）。收口在包装器（0a），此路与 GUI-开着的 RPC 路一样忘不了富化。
-    return dispatchFn(routedMethod, routedParams, {
+    const dispatch = () => dispatchFn(routedMethod, routedParams, {
       runTask,
       fetchTaskResult,
       makeGateway,
@@ -162,10 +163,17 @@ export function createMcpStdioDirectInvoker(
       origin: { host: routedProjectSession.connection.authenticatedClient },
       ...authorities,
       projectSession: routedProjectSession,
-      signal: routedOptions?.signal,
-      proposalReceiptFor: ({ projectId }) => authorities.proposalReceiptFor?.(projectId),
-      documentConfirmed: routedOptions?.documentConfirmed,
-      planConfirmed: routedOptions?.planConfirmed,
+      ...(routedOptions?.planConfirmed ? { planConfirmed: true } : {}),
+    })
+    if (routedMethod !== 'document.write') return dispatch()
+    if (routedOptions?.documentConfirmed !== true) throw new Error('human_approval_required')
+    const projectId = typeof routedParams.projectId === 'string' ? routedParams.projectId : ''
+    const service = await authorities.proposalReceiptFor?.(projectId)
+    if (!service) throw new Error('durable_document_receipt_unavailable')
+    return executeMcpDocumentWriteWithReceipt({
+      service,
+      operation: typeof routedParams.operation === 'string' ? routedParams.operation : 'write',
+      execute: dispatch,
     })
 
   }

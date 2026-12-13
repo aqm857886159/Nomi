@@ -55,7 +55,7 @@ export async function dispatchCanvasWrite(
     })
   }
   const input = canvasWriteSemanticInputSchema.parse(raw)
-  const base = ctx.makeGateway(lease.projectId, lease)
+  const base = ctx.makeGateway(lease.projectId)
   if (input.operation === 'set_node_prompt') {
     const result = await setProjectNodePrompt(base, input.nodeId, input.prompt)
     if (!result.changed) throw new CanvasGraphError('node_not_found', `Canvas node not found: ${input.nodeId}`)
@@ -111,7 +111,7 @@ export async function dispatchCanvasWrite(
       ...(edge.mode ? { mode: edge.mode } : {}),
     }))
     const connected = edges.length
-      ? await connectProjectNodes(ctx.makeGateway(lease.projectId, lease), edges)
+      ? await connectProjectNodes(ctx.makeGateway(lease.projectId), edges)
       : { edgeIds: [], skipped: [] }
     const skippedEdges = connected.skipped.map((item) => ({
       source: item.connection.source,
@@ -134,7 +134,7 @@ export async function dispatchCanvasWrite(
   }
   if (input.operation === 'connect_canvas_edges') {
     const connected = await connectProjectNodes(
-      ctx.makeGateway(lease.projectId, lease),
+      ctx.makeGateway(lease.projectId),
       input.edges.map((edge) => ({
         source: edge.sourceClientId,
         target: edge.targetClientId,
@@ -159,16 +159,6 @@ export async function dispatchCanvasWrite(
       reconciliation: canvasRecovery(skippedEdges.length),
     }
   }
-  const port = ctx.liveProject?.(lease)
-  if (port) {
-    const prefix = input.operation === 'patch_shots' ? 'mcp-canvas-plan' : 'mcp-canvas'
-    const suffix = input.operation === 'patch_shots' ? '' : `:${input.operation}`
-    return port('canvas.write', {
-      input,
-      receiptProposalId: `${prefix}${suffix}:${crypto.randomUUID()}`,
-      approvalId: `${prefix}-approval${suffix}:${crypto.randomUUID()}`,
-    })
-  }
   throw new RpcError(
     `画布操作 ${input.operation} 需要 Nomi 创作区正在运行（它的耐久 owner 是创作区，不是主进程）`,
     501,
@@ -185,7 +175,7 @@ export async function dispatchCanvasDelete(
   ctx: DispatchContext,
   lease: ProjectBinding,
 ): Promise<unknown> {
-  const gateway = ctx.makeGateway(lease.projectId, lease)
+  const gateway = ctx.makeGateway(lease.projectId)
   if (params.operation === 'undo_canvas_delete') {
     const undoToken = typeof params.undoToken === 'string' ? params.undoToken.trim() : ''
     const entry = canvasDeleteUndoJournal.get(undoToken)

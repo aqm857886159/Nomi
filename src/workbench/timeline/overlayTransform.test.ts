@@ -7,7 +7,7 @@ import {
   snapCenterToGuides,
   SCALE_MAX,
   SCALE_MIN,
-} from '../../../electron/shared/timeline/overlayTransform'
+} from './overlayTransform'
 
 describe('overlayTransform 纯函数地基', () => {
   it('clampScale 夹到 [MIN,MAX]', () => {

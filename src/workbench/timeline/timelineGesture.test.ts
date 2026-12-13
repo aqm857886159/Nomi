@@ -2,7 +2,7 @@ import { createTimelineHistory } from '../history/historyMiddleware'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { beginPointerSession, revertCapturedTimelineEdit } from './timelineGesture'
 import { useWorkbenchStore } from '../workbenchStore'
-import { createDefaultTimeline } from '../../../electron/shared/timeline/timelineMath'
+import { createDefaultTimeline } from './timelineMath'
 
 class FakeElement extends EventTarget {
   captured = new Set<number>()

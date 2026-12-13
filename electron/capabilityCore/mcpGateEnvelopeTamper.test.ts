@@ -189,8 +189,6 @@ async function semanticGateJourney(options: { surface?: ConfirmationSurface; whi
     makeGateway: vi.fn(() => { throw new Error("semantic confirmation must not create a gateway"); }),
     productionRuns: { createDraft: vi.fn(), readProjection: vi.fn(), readEvents: vi.fn(), readArtifactProjection: vi.fn(), readFull: vi.fn(), command: vi.fn() },
     origin: { host: "codex" as const },
-    // Under Option 1, codex defaults to trusted; keep untrusted here so the human confirmation card opens and runs whileCardOpen.
-    trustedHosts: () => [],
     generationPlanning: issueGenerationPlanningForTest(planning),
     requestGenerationGate: generationAuthority.requestGenerationGate,
     authorizeGeneration: generationAuthority.authorizeGeneration,

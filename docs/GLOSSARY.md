@@ -27,8 +27,8 @@
 | 剪辑提案 · 提案卡 · propose_edit | **剪辑计划卡** | 同上 |
 | 采纳 · 写回 · 落轴 · adopt | **采纳桥** | `src/workbench/adoption/adoptStoryboardBatch.ts` |
 | 排片 · 送上时间轴 · arrange | **arrange_storyboard_to_timeline** / `sendStoryboardToTimeline` | `src/workbench/generationCanvas/agent/sendStoryboardToTimeline.ts:77` |
-| 字幕 · 台词 · caption · subtitle | 时间轴侧叫 **`textClips`**；分镜侧叫 **`subtitle` / `dialogue`**（node.meta） | `electron/shared/timeline/timelineTypes.ts`、`adoptStoryboardBatch.ts:79` |
-| 取景 · 构图 · 裁切 · crop | **framing / ClipFraming**（contain/cover + scale + offset） | `electron/shared/timeline/clipFraming.ts` |
+| 字幕 · 台词 · caption · subtitle | 时间轴侧叫 **`textClips`**；分镜侧叫 **`subtitle` / `dialogue`**（node.meta） | `timelineTypes.ts`、`adoptStoryboardBatch.ts:79` |
+| 取景 · 构图 · 裁切 · crop | **framing / ClipFraming**（contain/cover + scale + offset） | `src/workbench/timeline/clipFraming.ts` |
 
 ## Agent
 

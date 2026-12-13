@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import type { TimelineClip, TimelineState } from '../../../electron/shared/timeline/timelineTypes'
+import type { TimelineClip, TimelineState } from './timelineTypes'
 import { clipVisibleFrames, resizeClipEdge, splitClipAtFrame } from './timelineEdit'
 
 // 回归背景：布局宽度曾读 clip.frameCount（源总长）。视频/音频裁剪只改 offset 与

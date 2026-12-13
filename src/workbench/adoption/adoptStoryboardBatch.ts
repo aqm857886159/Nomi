@@ -1,6 +1,6 @@
 import { buildGenerationNodeTimelineClip } from '../timeline/buildGenerationNodeTimelineClip'
-import { getTrackTypeForClipType } from '../../../electron/shared/timeline/timelineTypes'
-import type { TimelineState, TimelineTextClip, TimelineTransition } from '../../../electron/shared/timeline/timelineTypes'
+import { getTrackTypeForClipType } from '../timeline/timelineTypes'
+import type { TimelineState, TimelineTextClip, TimelineTransition } from '../timeline/timelineTypes'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import type { StoryboardTimelineUnit } from '../generationCanvas/agent/storyboardTimelinePlan'
 import type { TimelineAdoptedSource } from '../../../electron/shared/contracts/telemetry'

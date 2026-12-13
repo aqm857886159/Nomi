@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createDefaultTimeline } from '../../../electron/shared/timeline/timelineMath'
+import { createDefaultTimeline } from './timelineMath'
 import { addTextClip, moveTextClip } from './timelineTextEdit'
 
 describe('text clip placement strategy', () => {

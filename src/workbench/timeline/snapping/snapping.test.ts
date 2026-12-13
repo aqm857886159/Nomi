@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import type { TimelineClip, TimelineState } from '../../../../electron/shared/timeline/timelineTypes'
+import type { TimelineClip, TimelineState } from '../timelineTypes'
 import { buildSnapPoints } from './snapPoints'
 import { resolveSnap, pixelThresholdToFrames, SNAP_THRESHOLD_PX } from './resolveSnap'
 

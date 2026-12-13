@@ -1,6 +1,6 @@
 import { frameToPixel, resolveLegalInsertStart, withClipStartFrame } from './timelineEdit'
-import type { TimelineClip, TimelineTrack } from '../../../electron/shared/timeline/timelineTypes'
-import { getTrackTypeForClipType } from '../../../electron/shared/timeline/timelineTypes'
+import type { TimelineClip, TimelineTrack } from './timelineTypes'
+import { getTrackTypeForClipType } from './timelineTypes'
 import i18n from '../../i18n'
 
 export type TimelineDropPreview = {

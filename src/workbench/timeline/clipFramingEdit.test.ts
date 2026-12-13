@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { setClipFraming } from '../../../electron/shared/timeline/clipFraming'
-import type { TimelineClip, TimelineState } from '../../../electron/shared/timeline/timelineTypes'
+import { setClipFraming } from './timelineEdit'
+import type { TimelineClip, TimelineState } from './timelineTypes'
 
 function clip(id: string): TimelineClip {
   return {

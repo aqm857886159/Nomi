@@ -4,10 +4,10 @@ import { IconMinus, IconPlus } from '@tabler/icons-react'
 import { NomiSelect, WorkbenchIconButton } from '../../../design'
 import { cn } from '../../../utils/cn'
 import { useWorkbenchStore } from '../../workbenchStore'
-import type { TimelineTextClip } from '../../../../electron/shared/timeline/timelineTypes'
-import { resolveOverlayTransform } from '../../../../electron/shared/timeline/textLayout'
-import { TEXT_FONTS, DEFAULT_TEXT_FONT_ID } from '../../../../electron/shared/timeline/textFonts'
-import { SCALE_MIN, SCALE_MAX } from '../../../../electron/shared/timeline/overlayTransform'
+import type { TimelineTextClip } from '../../timeline/timelineTypes'
+import { resolveOverlayTransform } from '../../timeline/textLayout'
+import { TEXT_FONTS, DEFAULT_TEXT_FONT_ID } from '../../timeline/textFonts'
+import { SCALE_MIN, SCALE_MAX } from '../../timeline/overlayTransform'
 
 // 字幕的「文字」组（合同 §2.3）：字号 + 字体，按属性面板的行式排版（label 左、控件右）。
 //

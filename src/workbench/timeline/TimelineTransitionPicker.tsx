@@ -4,8 +4,8 @@ import { IconCheck, IconTrash, IconX } from '@tabler/icons-react'
 import { AnchoredPopover } from '../../design'
 import { useWorkbenchStore } from '../workbenchStore'
 import { cn } from '../../utils/cn'
-import type { TimelineTransitionType } from '../../../electron/shared/timeline/timelineTypes'
-import type { TimelineTransitionFeedback } from '../../../electron/shared/timeline/timelineVisualFeedback'
+import type { TimelineTransitionType } from './timelineTypes'
+import type { TimelineTransitionFeedback } from './timelineVisualFeedback'
 
 const TYPES: TimelineTransitionType[] = ['cut', 'dissolve', 'fade', 'match_cut', 'whip_pan']
 

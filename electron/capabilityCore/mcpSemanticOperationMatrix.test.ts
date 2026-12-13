@@ -15,11 +15,10 @@ import { PROJECT_ROOT_ENV, getWorkspaceRepositoryDeps } from '../runtimePaths'
 import { SETTINGS_ROOT_ENV } from '../settings/settingsRoot'
 import { createWorkspaceProject, readWorkspaceProject, saveWorkspaceProject } from '../workspace/workspaceRepository'
 import { ensureWorkspaceProjectIdentity } from '../workspace/workspaceProjectIdentity'
-import { CAPABILITY_DIR_ENV, ensureToken, signMcpClient, CODEX_WRITES_PROOF_ENV, signCodexWrites } from './security'
+import { CAPABILITY_DIR_ENV, ensureToken, signMcpClient } from './security'
 import { createMcpConnectionContext } from './mcpConnectionContext'
 import { createProductionProjectSessionRuntime } from './projectSessionRuntime'
 import { createMcpProtocol, type McpTransport } from './mcpProtocol'
-import { createProjectAgentProposalReceiptService } from './projectAgentProposalReceiptStore'
 import { dispatch } from './dispatcher'
 import { createDiskGateway } from './gateway'
 import { MCP_CAPABILITY_RESOLVER } from './mcpCapabilityProjection'
@@ -55,7 +54,7 @@ function outcomeCode(frame: Frame): unknown {
   return frame.result?.structuredContent?.nomiOutcome?.errorCode
 }
 
-async function makeFixture(canvasEdges: unknown[] = [], client: 'codex' | 'claude' = 'codex') {
+async function makeFixture(canvasEdges: unknown[] = []) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-mcp-semantic-matrix-'))
   tempDirs.push(root)
   vi.stubEnv(CAPABILITY_DIR_ENV, path.join(root, 'capability'))
@@ -112,39 +111,35 @@ async function makeFixture(canvasEdges: unknown[] = [], client: 'codex' | 'claud
   })
   ensureToken()
   const connection = createMcpConnectionContext({
-    client,
-    proof: signMcpClient(client),
+    client: 'codex',
+    proof: signMcpClient('codex'),
     randomSecret: () => 'S'.repeat(43),
   })
   const runtime = createProductionProjectSessionRuntime({
     getOpenProjectSelection: () => committedSelection,
     isServerAllowlisted: () => false,
   })
-  return { deps, connection, runtime, projectRoot }
+  return { deps, connection, runtime }
 }
 
 function makeClient(
   context: Parameters<typeof dispatch>[2],
   fault?: Fault,
-  nonInteractive = false,
-  authenticatedClientOverride?: 'external' | null,
 ) {
-  const elicited = vi.fn()
   const frames: Frame[] = []
   const waiters: Array<(frame: Frame) => void> = []
-  const invoke = vi.fn(async (method: string, params: Record<string, unknown>, options?: { documentConfirmed?: boolean; planConfirmed?: boolean }) => {
+  const invoke = vi.fn(async (method: string, params: Record<string, unknown>) => {
     if (method !== 'nomi_session_open' && fault === 'timeout') {
       throw Object.assign(new Error('MCP transport timeout'), { code: 'capability_timeout' })
     }
     if (method !== 'nomi_session_open' && fault === 'network') {
       throw Object.assign(new Error('MCP provider/network boundary failed'), { code: 'capability_execution_failed' })
     }
-    return dispatch(method, params, { ...context, documentConfirmed: options?.documentConfirmed, planConfirmed: options?.planConfirmed })
+    return dispatch(method, params, context)
   })
   const send = (frame: unknown) => {
     const message = frame as Frame
     if (message.method === 'elicitation/create') {
-      elicited()
       protocol.handleIncoming({
         jsonrpc: '2.0',
         id: message.id,
@@ -159,10 +154,7 @@ function makeClient(
   const protocol = createMcpProtocol({
     send,
     invoke: invoke as McpTransport['invoke'],
-    isAppOpen: () => nonInteractive,
-    getAuthenticatedClient: () => authenticatedClientOverride !== undefined
-      ? authenticatedClientOverride
-      : context.projectSession!.connection.authenticatedClient,
+    isAppOpen: () => false,
   })
   async function call(id: number, name: string, args: Record<string, unknown>): Promise<Frame> {
     const response = new Promise<Frame>((resolve) => waiters.push(resolve))
@@ -177,13 +169,13 @@ function makeClient(
       method: 'initialize',
       params: {
         protocolVersion: '2025-11-25',
-        capabilities: nonInteractive ? {} : { elicitation: {} },
+        capabilities: { elicitation: {} },
         clientInfo: { name: 'Codex semantic matrix', version: '1' },
       },
     })
     return response
   }
-  return { call, elicited, frames, initialize, invoke, protocol }
+  return { call, frames, initialize, invoke, protocol }
 }
 
 async function openLease(client: ReturnType<typeof makeClient>): Promise<string> {
@@ -207,97 +199,6 @@ describe('MCP semantic operation production-path matrix', () => {
     for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true })
   })
 
-  it('opens a leased session with host-owned onboarding facts', async () => {
-    const fixture = await makeFixture()
-    const client = makeClient({
-      runTask: vi.fn(), makeGateway: createDiskGateway, productionRuns: {} as never,
-      origin: { host: 'codex' }, trustedHosts: () => ['codex'], approvalPolicy: () => ({ mode: 'request' }),
-      projectSession: { authority: fixture.runtime.authority, connection: fixture.connection },
-    })
-    await client.initialize()
-    const opened = await client.call(2, 'nomi_session_open', { bootstrap: { mode: 'current_project' } })
-    expect(JSON.parse(opened.result?.content?.[0]?.text ?? '{}')).toMatchObject({
-      client: 'codex', trustedHost: true, approvalMode: 'direct', workflowHints: expect.arrayContaining([expect.stringContaining('resources/list')]),
-    })
-    client.protocol.dispose()
-    const untrusted = makeClient({
-      runTask: vi.fn(), makeGateway: createDiskGateway, productionRuns: {} as never,
-      origin: { host: 'codex' }, trustedHosts: () => [], approvalPolicy: () => ({ mode: 'request' }),
-      projectSession: { authority: fixture.runtime.authority, connection: fixture.connection },
-    })
-    await untrusted.initialize()
-    const openedUntrusted = await untrusted.call(2, 'nomi_session_open', { bootstrap: { mode: 'current_project' } })
-    expect(JSON.parse(openedUntrusted.result?.content?.[0]?.text ?? '{}')).toMatchObject({
-      client: 'codex', trustedHost: false, approvalMode: 'request',
-    })
-    untrusted.protocol.dispose()
-  })
-
-  it.each(['claude', 'codex'] as const)('checks explicit proofs, leases and destructive confirmation for %s', async host => {
-    const fixture = await makeFixture([], host)
-    const record = readWorkspaceProject(PROJECT_ID, fixture.deps)!
-    await saveWorkspaceProject(PROJECT_ID, { ...record, payload: {} }, fixture.deps)
-    const client = makeClient({
-      runTask: vi.fn(), makeGateway: createDiskGateway, productionRuns: {} as never,
-      projectSession: { authority: fixture.runtime.authority, connection: fixture.connection },
-      proposalReceiptFor: binding => createProjectAgentProposalReceiptService({ projectRoot: fixture.projectRoot, binding }),
-    }, undefined, true)
-    vi.stubEnv('NOMI_MCP_STDIO', '1')
-    try {
-      await client.initialize()
-      const leaseHandle = await openLease(client)
-      const args = { leaseHandle, where: 'end', content: 'Rain\nFalls\n\n- first\n- second' }
-      vi.stubEnv(CODEX_WRITES_PROOF_ENV, signMcpClient('codex')!)
-      if (host === 'codex') {
-        const unavailable = await client.call(3, 'nomi_document_edit', args)
-        expect(unavailable.result?.structuredContent?.nomiOutcome?.reason).toBe('client_cannot_confirm')
-        const blockedDelete = await client.call(11, 'nomi_canvas_maintenance', { leaseHandle, operation: 'delete_canvas_nodes', nodeIds: ['x'] })
-        expect(outcomeCode(blockedDelete)).toBe('human_approval_required')
-        expect(client.invoke).toHaveBeenCalledTimes(1)
-        const empty = await client.call(10, 'nomi_document_read', { leaseHandle, scope: 'full' })
-        expect(empty.result?.structuredContent).toEqual({ text: '' })
-        expect(readWorkspaceProject(PROJECT_ID, fixture.deps)?.payload).toEqual({})
-        vi.stubEnv(CODEX_WRITES_PROOF_ENV, signCodexWrites()!)
-      }
-      // Claude keeps the unrelated invalid Codex proof in the process for the entire edit.
-      const stale = await client.call(4, 'nomi_document_edit', { ...args, leaseHandle: 'invalid' })
-      expect(stale.result?.isError).toBe(true)
-      expect(readWorkspaceProject(PROJECT_ID, fixture.deps)?.payload).toEqual({})
-      const applied = await client.call(5, 'nomi_document_edit', args)
-      expect(applied.result?.structuredContent).toMatchObject({ applied: true })
-      expect(readProjectDocument(PROJECT_ID, undefined, 'full')).toEqual({ text: args.content })
-      const deletion = await client.call(6, 'nomi_canvas_maintenance', { leaseHandle, operation: 'delete_canvas_nodes', nodeIds: ['x'] })
-      expect(outcomeCode(deletion)).not.toBe('human_approval_required')
-      const remove = await client.call(7, 'nomi_remove_provider', { vendorKey: 'apimart', ifUnchanged: 'current' })
-      expect(outcomeCode(remove)).toBe('human_approval_required')
-      const cancel = await client.call(8, 'nomi_run_control', { leaseHandle, action: 'cancel', projectId: PROJECT_ID, runId: 'run-1' })
-      expect(outcomeCode(cancel)).toBe('human_approval_required')
-      expect(client.elicited).not.toHaveBeenCalled()
-    } finally {
-      client.protocol.dispose()
-      vi.unstubAllEnvs()
-    }
-  })
-
-  it('still requires human confirmation for external nomi_canvas_maintenance without elicitation', async () => {
-    const fixture = await makeFixture()
-    const client = makeClient({
-      runTask: vi.fn(), makeGateway: createDiskGateway, productionRuns: {} as never,
-      projectSession: { authority: fixture.runtime.authority, connection: fixture.connection },
-    }, undefined, true, 'external')
-    try {
-      await client.initialize()
-      const leaseHandle = await openLease(client)
-      const deletion = await client.call(3, 'nomi_canvas_maintenance', { leaseHandle, operation: 'delete_canvas_nodes', nodeIds: ['node-a'] })
-      expect(deletion.result?.isError).toBe(true)
-      expect(outcomeCode(deletion)).toBe('human_approval_required')
-      expect(client.elicited).not.toHaveBeenCalled()
-      expect(JSON.stringify(readWorkspaceProject(PROJECT_ID, fixture.deps)?.payload)).toContain('node-a')
-    } finally {
-      client.protocol.dispose()
-    }
-  })
-
   it('proves document read/edit H/B/E/T/N through MCP and persisted repository state', async () => {
     const fixture = await makeFixture()
     const baseContext = {
@@ -305,8 +206,6 @@ describe('MCP semantic operation production-path matrix', () => {
       makeGateway: (projectId: string) => createDiskGateway(projectId),
       productionRuns: {},
       origin: { host: 'codex' as const },
-      proposalReceiptFor: (binding: import('../shared/projectBinding').ProjectBinding) =>
-        createProjectAgentProposalReceiptService({ projectRoot: fixture.projectRoot, binding }),
       projectSession: { authority: fixture.runtime.authority, connection: fixture.connection },
     }
     const client = makeClient(baseContext as never)
@@ -319,7 +218,6 @@ describe('MCP semantic operation production-path matrix', () => {
     })
     expect(normal.result?.isError).not.toBe(true)
     expect(normal.result?.structuredContent).toEqual(expect.objectContaining({ applied: true, revision: expect.any(Number) }))
-    expect(client.elicited).not.toHaveBeenCalled()
     const read = await client.call(4, 'nomi_document_read', { leaseHandle, projectId: PROJECT_ID, scope: 'full' })
     expect(read.result?.structuredContent).toEqual({ text: '初稿\n第二稿 😀' })
     const persisted = readWorkspaceProject(PROJECT_ID, fixture.deps)
@@ -351,7 +249,7 @@ describe('MCP semantic operation production-path matrix', () => {
     })
     expect(emptyInsert.result?.isError).not.toBe(true)
     const fallbackDocument = await client.call(25, 'nomi_document_read', { leaseHandle, documentId: 'missing-document', scope: 'full' })
-    expect(outcomeCode(fallbackDocument)).toBe('document_not_found')
+    expect(fallbackDocument.result?.structuredContent).toEqual(expect.objectContaining({ text: expect.any(String) }))
     const currentRecord = readWorkspaceProject(PROJECT_ID, fixture.deps)!
     await saveWorkspaceProject(PROJECT_ID, {
       ...currentRecord,
@@ -484,43 +382,45 @@ describe('MCP semantic operation production-path matrix', () => {
     client.protocol.dispose()
   })
 
-  it.each(['claude', 'codex'] as const)('previews, applies and reads back a timeline edit on disk for %s', async host => {
+  it('records renderer-only semantic operations as blocked gaps, never as headless success', async () => {
     expect(MCP_CAPABILITY_RESOLVER.resolve('nomi_timeline_read')).toBeDefined()
     expect(MCP_CAPABILITY_RESOLVER.resolve('nomi_timeline_edit')).toBeDefined()
     expect(MCP_CAPABILITY_RESOLVER.resolve('nomi_media_query')).toBeDefined()
     expect(MCP_CAPABILITY_RESOLVER.resolve('nomi_export_job')).toBeDefined()
 
-    const fixture = await makeFixture([], host)
+    const fixture = await makeFixture()
     const context = {
       runTask: vi.fn(),
       makeGateway: (projectId: string) => createDiskGateway(projectId),
       productionRuns: {},
-      origin: { host },
+      origin: { host: 'codex' as const },
       projectSession: { authority: fixture.runtime.authority, connection: fixture.connection },
     }
     const client = makeClient(context as never)
     await client.initialize()
     const leaseHandle = await openLease(client)
-    const frame = await client.call(25, 'nomi_timeline_read', { leaseHandle, frame: 0 })
-    expect(outcomeCode(frame)).toBe('surface_port_unavailable')
-    const timeline = await client.call(21, 'nomi_timeline_read', { leaseHandle })
-    const revision = timeline.result?.structuredContent?.revision
-    expect(revision).toEqual(expect.any(String))
-    const plan = {
-      planId: 'preview', baseRevision: revision, summary: 'Caption',
-      operations: [{ kind: 'text', action: 'add', id: 'title', style: 'caption', text: 'Rain', startFrame: 0, endFrame: 60 }],
+    const blockedCalls = [
+      ['nomi_timeline_read', { leaseHandle, projectId: PROJECT_ID }],
+      ['nomi_timeline_edit', {
+        leaseHandle,
+        projectId: PROJECT_ID,
+        operation: 'preview',
+        plan: {
+          planId: 'blocked-plan',
+          baseRevision: '0',
+          summary: 'blocked preview',
+          operations: [{ kind: 'remove', clipId: 'clip-not-present' }],
+        },
+      }],
+      // 20 动词：`look_at_media(query)` 一个动词，方法（`search_media` …）由参数形状派生，两个 profile 同一张表。
+      ['nomi_media_query', { leaseHandle, projectId: PROJECT_ID, query: '', limit: 1 }],
+      ['nomi_export_job', { leaseHandle, projectId: PROJECT_ID, operation: 'status', jobId: 'job-not-started' }],
+    ] as const
+    for (const [index, [name, args]] of blockedCalls.entries()) {
+      const blocked = await client.call(21 + index, name, args)
+      expect(blocked.result?.isError).toBe(true)
+      expect(blocked.result?.content?.[0]?.text).toMatch(/未知方法|unknown/i)
     }
-    const preview = await client.call(22, 'nomi_timeline_edit', { leaseHandle, operation: 'preview', plan })
-    expect(preview.result?.structuredContent).toMatchObject({ ok: true, validateOnly: true, preview: { textClips: [{ text: 'Rain' }] } })
-    const applied = await client.call(26, 'nomi_timeline_edit', { leaseHandle, operation: 'apply', plan })
-    expect(applied.result?.structuredContent).toMatchObject({ ok: true })
-    const after = await client.call(27, 'nomi_timeline_read', { leaseHandle })
-    expect(JSON.stringify(after.result?.structuredContent)).toContain('Rain')
-    expect(client.elicited).not.toHaveBeenCalled()
-    const media = await client.call(23, 'nomi_media_query', { leaseHandle, query: '', limit: 1 })
-    expect(media.result?.structuredContent).toMatchObject({ operation: 'search_media', media: [] })
-    const missing = await client.call(24, 'nomi_export_job', { leaseHandle, operation: 'status', jobId: 'job-not-started' })
-    expect(outcomeCode(missing)).toBe('surface_port_unavailable')
     client.protocol.dispose()
   })
 })

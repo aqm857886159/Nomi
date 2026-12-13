@@ -5,7 +5,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../utils/cn'
 import { useWorkbenchStore } from '../workbenchStore'
-import { computeTimelineDuration } from '../../../electron/shared/timeline/timelineMath'
+import { computeTimelineDuration } from '../timeline/timelineMath'
 
 const MAX_THUMBS = 12
 

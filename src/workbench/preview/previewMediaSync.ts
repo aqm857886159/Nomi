@@ -1,4 +1,4 @@
-import type { TimelineClip } from '../../../electron/shared/timeline/timelineTypes'
+import type { TimelineClip } from '../timeline/timelineTypes'
 import {
   buildClipPlaybackSyncKey,
   resolveTimelineFrameFromMediaTime,

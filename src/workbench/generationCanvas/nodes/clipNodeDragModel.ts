@@ -1,6 +1,6 @@
 import { clipVisibleFrames, resizeClipEdge, resolveLegalStartFrame } from '../../timeline/timelineEdit'
 import { buildSnapPoints, pixelThresholdToFrames, resolveSnap, type SnapResult } from '../../timeline/snapping'
-import type { TimelineClip, TimelineState } from '../../../../electron/shared/timeline/timelineTypes'
+import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
 
 export type ClipNodeDragTarget = {
   startFrame: number

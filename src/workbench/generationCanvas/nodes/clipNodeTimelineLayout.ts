@@ -1,5 +1,5 @@
 import { clipVisibleFrames } from '../../timeline/timelineEdit'
-import type { TimelineClip, TimelineState } from '../../../../electron/shared/timeline/timelineTypes'
+import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
 
 export type ClipNodeTimelineLayout = { id: string; left: number; width: number }
 
