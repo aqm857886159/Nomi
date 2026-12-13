@@ -4,6 +4,8 @@ import { createRoot } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TelemetrySection } from './TelemetrySection'
+import { resetTelemetryStoreForTests } from './telemetryStore'
+import { TELEMETRY_SETTINGS_SYNC_EVENT } from '../onboarding/onboardingState'
 import type { TelemetryChoice, TelemetrySettingsView, TelemetrySummary } from '../../../electron/shared/contracts/telemetry'
 
 vi.mock('react-i18next', async (importOriginal) => {
@@ -92,6 +94,8 @@ describe('TelemetrySection 双开关、告知清单与现有功能保留', () =>
   let env: ReturnType<typeof createBridge>
 
   beforeEach(() => {
+    resetTelemetryStoreForTests()
+    window.localStorage.clear()
     env = createBridge()
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
@@ -110,9 +114,11 @@ describe('TelemetrySection 双开关、告知清单与现有功能保留', () =>
 
   afterEach(async () => {
     await act(async () => root.unmount())
+    resetTelemetryStoreForTests()
     delete (window as unknown as { nomiDesktop?: unknown }).nomiDesktop
     container.remove()
     document.body.innerHTML = ''
+    window.localStorage.clear()
     vi.unstubAllGlobals()
   })
 
@@ -254,5 +260,116 @@ describe('TelemetrySection 双开关、告知清单与现有功能保留', () =>
     })
 
     expect(basicInput().checked).toBe(true)
+  })
+
+  it('冷启动加载态显示 statusLoading（非 statusDisabled），IPC 失败显示 unavailable 与重试钮并可点击恢复', async () => {
+    let resolveGet!: (v: TelemetrySettingsView) => void
+    env = createBridge(makeView({ enabled: true, status: 'configured' }))
+    env.bridge.settings.telemetry.get = vi.fn(() => new Promise<TelemetrySettingsView>((resolve) => { resolveGet = resolve }))
+    ;(window as unknown as { nomiDesktop?: unknown }).nomiDesktop = env.bridge
+
+    await act(async () => {
+      root.render(
+        <MantineProvider env="test">
+          <TelemetrySection />
+        </MantineProvider>,
+      )
+      await Promise.resolve()
+    })
+
+    const section = () => container.querySelector('[data-settings-section="telemetry"]')!
+    expect(section().getAttribute('data-telemetry-state')).toBe('loading')
+    expect(container.textContent).toContain('settings.general.telemetry.statusLoading')
+    expect(container.textContent).not.toContain('settings.general.telemetry.statusDisabled')
+
+    // 完成首次读取后再测失败 → unavailable + retry 恢复
+    await act(async () => {
+      resolveGet(makeView({ enabled: true, status: 'configured' }))
+      await flushMicrotasks()
+    })
+    expect(section().getAttribute('data-telemetry-state')).toBe('configured')
+
+    // 全新挂载遇 IPC 失败：必须进入 unavailable（绝不折叠成 disabled），点重试恢复 ready
+    await act(async () => root.unmount())
+    resetTelemetryStoreForTests()
+    env = createBridge(makeView({ enabled: true, status: 'configured' }))
+    env.bridge.settings.telemetry.get = vi.fn()
+      .mockRejectedValueOnce(new Error('telemetry ipc down'))
+      .mockResolvedValue(makeView({ enabled: true, status: 'configured' }))
+    ;(window as unknown as { nomiDesktop?: unknown }).nomiDesktop = env.bridge
+    root = createRoot(container)
+
+    await act(async () => {
+      root.render(
+        <MantineProvider env="test">
+          <TelemetrySection />
+        </MantineProvider>,
+      )
+      await flushMicrotasks()
+    })
+
+    expect(section().getAttribute('data-telemetry-state')).toBe('unavailable')
+    expect(container.querySelector('[data-telemetry-error="true"]')).not.toBeNull()
+    expect(container.textContent).toContain('settings.general.telemetry.statusUnavailable')
+    expect(container.textContent).not.toContain('settings.general.telemetry.statusDisabled')
+    const retryBtn = container.querySelector<HTMLButtonElement>('[data-telemetry-retry="true"]')
+    expect(retryBtn).not.toBeNull()
+
+    await act(async () => {
+      retryBtn!.click()
+      await flushMicrotasks()
+    })
+
+    expect(section().getAttribute('data-telemetry-state')).toBe('configured')
+    expect(container.querySelector('[data-telemetry-error="true"]')).toBeNull()
+  })
+
+  it('removeAll 广播 TELEMETRY_SETTINGS_SYNC_EVENT，且 confirmScope 不再双写 localStorage', async () => {
+    env = createBridge(makeView({ enabled: true, contentEnabled: false, scopeVersion: 1, decidedAt: null, status: 'configured' }))
+    ;(window as unknown as { nomiDesktop?: unknown }).nomiDesktop = env.bridge
+
+    const syncEvents: Event[] = []
+    const onSync = (event: Event) => syncEvents.push(event)
+    window.addEventListener(TELEMETRY_SETTINGS_SYNC_EVENT, onSync)
+    try {
+      await act(async () => {
+        root.render(
+          <MantineProvider env="test">
+            <TelemetrySection />
+          </MantineProvider>,
+        )
+        await flushMicrotasks()
+      })
+
+      // 确认 scope 更新：仅写主进程，不写 legacy localStorage key
+      const scopeBtn = container.querySelector('[data-telemetry-scope-notice] button') as HTMLButtonElement
+      expect(scopeBtn).not.toBeNull()
+      await act(async () => {
+        scopeBtn.click()
+        await flushMicrotasks()
+      })
+      expect(window.localStorage.getItem('nomi:agent-consent-scope-asked:v2')).toBeNull()
+
+      // 点击删除全部并确认：必须派发 TELEMETRY_SETTINGS_SYNC_EVENT
+      syncEvents.length = 0
+      const deleteTrigger = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+        (btn) => btn.textContent?.includes('settings.general.telemetry.deleteAll'),
+      )!
+      await act(async () => {
+        deleteTrigger.click()
+        await flushMicrotasks()
+      })
+      const confirmDeleteBtn = Array.from(
+        container.querySelector('[data-telemetry-delete-confirm]')!.querySelectorAll<HTMLButtonElement>('button'),
+      ).find((btn) => btn.textContent?.includes('settings.general.telemetry.deleteAll'))!
+      await act(async () => {
+        confirmDeleteBtn.click()
+        await flushMicrotasks()
+      })
+
+      expect(syncEvents.length).toBeGreaterThanOrEqual(1)
+    } finally {
+      window.removeEventListener(TELEMETRY_SETTINGS_SYNC_EVENT, onSync)
+    }
   })
 })
