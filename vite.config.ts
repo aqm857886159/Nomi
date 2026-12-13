@@ -272,6 +272,7 @@ export default defineConfig(async ({ command, mode }: ConfigEnv): Promise<UserCo
         '@react-three/fiber > react-reconciler',
         '@react-three/fiber > react-reconciler/constants',
         '@tanstack/react-virtual',
+        '@xyflow/react',
         '@tiptap/core',
         '@tiptap/extension-placeholder',
         '@tiptap/extension-highlight',

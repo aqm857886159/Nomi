@@ -16,6 +16,7 @@ import '@mantine/notifications';
 import '@react-three/drei';
 import '@react-three/fiber';
 import '@tanstack/react-virtual';
+import '@xyflow/react';
 import '@tiptap/core';
 import '@tiptap/extension-placeholder';
 import '@tiptap/extension-highlight';

@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createElement, type ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { useStoreApi, type InternalNode, type NodeChange, type ReactFlowState } from '@xyflow/react'
+import { NodeChangeset, useReactFlowStoreApi, type InternalNode, type NodeChange, type NodesStore, type ReactFlowState } from '@xyflow/react'
 import GenerationCanvasReactFlow from './GenerationCanvasReactFlow'
 import type { GenerationCanvasReactFlowViewport } from './GenerationCanvasReactFlowViewport'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -16,10 +16,10 @@ import {
 // Capture the shell's actual gesture callbacks and its provider's live store.
 // The headless viewport supplies the projection that the DOM normally measures.
 type ViewportProps = ComponentProps<typeof GenerationCanvasReactFlowViewport>
-const captureViewport = vi.fn<(props: ViewportProps, store: ReturnType<typeof useStoreApi<GenerationFlowNode, GenerationFlowEdge>>) => void>()
+const captureViewport = vi.fn<(props: ViewportProps, store: ReturnType<typeof useReactFlowStoreApi<GenerationFlowNode, GenerationFlowEdge>>) => void>()
 vi.mock('./GenerationCanvasReactFlowViewport', () => ({
   GenerationCanvasReactFlowViewport: (props: ViewportProps) => {
-    captureViewport(props, useStoreApi<GenerationFlowNode, GenerationFlowEdge>())
+    captureViewport(props, useReactFlowStoreApi<GenerationFlowNode, GenerationFlowEdge>())
     return null
   },
 }))
@@ -60,17 +60,17 @@ describe('canvas drag draft', () => {
     renderToStaticMarkup(createElement(GenerationCanvasReactFlow, {}))
     const [viewport, store] = captureViewport.mock.lastCall!
     viewport.projectedFlowNodesRef.current = [original]
-    store.getState().setNodes([original])
+    store.optionsStore.getState().setNodes([original])
 
     // XYDrag reports the ID of the grabbed original throughout the gesture.
     const event = { altKey: true, changedTouches: [] } as unknown as TouchEvent
     viewport.onNodeDragStart(event, original, [original])
-    const copy = store.getState().nodes.find(node => node.id !== original.id)
+    const copy = store.nodesStore.getState().nodes.find(node => node.id !== original.id)
     expect(copy).toBeDefined()
-    expect(store.getState().hasDefaultNodes).toBe(false)
+    expect(store.optionsStore.getState().hasDefaultNodes).toBe(false)
     const position = { x: 42, y: 18 }
-    viewport.onNodesChange([{ type: 'position', id: original.id, position, dragging: true }])
-    const { nodeLookup } = store.getState()
+    viewport.onNodesChange(new NodeChangeset<GenerationFlowNode>([{ type: 'position', id: original.id, position, dragging: true }]))
+    const { nodeLookup } = store.nodesStore.getState()
     expect(nodeLookup.get(copy!.id)?.internals.positionAbsolute).toEqual(position)
     expect(nodeLookup.get(original.id)?.position).toEqual(originalPosition)
     expect(useGenerationCanvasStore.getState().nodes).toBe(domainBeforeDrag)
@@ -82,8 +82,8 @@ describe('canvas drag draft', () => {
     expect(persisted.find(node => node.id === original.id)?.position).toEqual(originalPosition)
     expect(persisted.find(node => node.id !== original.id)).toMatchObject({ position })
     expect(persisted.some(node => node.id === copy!.id)).toBe(false)
-    expect(store.getState().nodeLookup.has(copy!.id)).toBe(false)
-    expect(store.getState().hasDefaultNodes).toBe(true)
+    expect(store.nodesStore.getState().nodeLookup.has(copy!.id)).toBe(false)
+    expect(store.optionsStore.getState().hasDefaultNodes).toBe(true)
   })
 
   it.each([true, false])('updates only kernel geometry preserving business nodes and existing ownership %s', (ownsNodes) => {
@@ -95,17 +95,23 @@ describe('canvas drag draft', () => {
       internals: {
         positionAbsolute: { ...node.position },
         z: 0,
+        isParent: false,
         userNode: node,
       },
     })
-    const state = {
+    const nodesState = {
       nodes: storeNodes,
       nodeLookup: new Map(storeNodes.map((node) => [node.id, internal(node)])),
-      hasDefaultNodes: ownsNodes,
-    } as unknown as Pick<ReactFlowState<GenerationFlowNode>, 'nodes' | 'nodeLookup' | 'hasDefaultNodes'>
-    const setState = vi.fn((partial: Partial<typeof state>) => Object.assign(state, partial))
+    } as unknown as Pick<NodesStore<GenerationFlowNode>, 'nodes' | 'nodeLookup'>
+    const publishNodes = vi.fn()
+    const optionsState = { hasDefaultNodes: ownsNodes, pubSub: { publishNodes } } as unknown as Pick<ReactFlowState<GenerationFlowNode>, 'hasDefaultNodes' | 'pubSub'>
+    const setState = vi.fn((partial: Partial<typeof nodesState>) => Object.assign(nodesState, partial))
+    const setOptionsState = vi.fn()
 
-    applyCanvasDragKernelPositionChanges({ getState: () => state, setState }, [{
+    applyCanvasDragKernelPositionChanges({
+      nodesStore: { getState: () => nodesState, setState },
+      optionsStore: { getState: () => optionsState, setState: setOptionsState },
+    }, [{
       type: 'position',
       id: 'a',
       position: { x: 42, y: 18 },
@@ -113,11 +119,13 @@ describe('canvas drag draft', () => {
     }] as NodeChange<GenerationFlowNode>[])
 
     expect(businessNodes).toBe(storeNodes)
-    expect(state.nodes).toBe(businessNodes)
-    expect(state.nodeLookup.get('a')?.internals.positionAbsolute).toEqual({ x: 42, y: 18 })
-    expect(state.nodeLookup.get('b')).toBeDefined()
-    expect(state.hasDefaultNodes).toBe(ownsNodes)
-    expect(setState).not.toHaveBeenCalledWith(expect.objectContaining({ hasDefaultNodes: expect.anything() }))
+    expect(nodesState.nodes).toBe(businessNodes)
+    expect(nodesState.nodeLookup.get('a')?.internals.positionAbsolute).toEqual({ x: 42, y: 18 })
+    expect(nodesState.nodeLookup.get('b')).toBeDefined()
+    expect(optionsState.hasDefaultNodes).toBe(ownsNodes)
+    expect(setOptionsState).not.toHaveBeenCalled()
+    // v13 的节点外壳只听 pubSub：直接改 nodeLookup 却不通知，节点就原地不动。
+    expect(publishNodes).toHaveBeenCalledWith(new Set(['a']))
   })
 
   // 回归护栏（S4 尾修 2026-09-02）：拖动内核关掉 hasDefaultNodes 后必须在松手时还原，否则
@@ -128,8 +136,7 @@ describe('canvas drag draft', () => {
     const setState = vi.fn((partial: Partial<typeof state>) => Object.assign(state, partial))
 
     restoreCanvasDragKernelOwnership({
-      getState: () => state as never,
-      setState: setState as never,
+      optionsStore: { getState: () => state, setState },
     })
 
     expect(state.hasDefaultNodes).toBe(true)
@@ -141,8 +148,7 @@ describe('canvas drag draft', () => {
     const setState = vi.fn()
 
     restoreCanvasDragKernelOwnership({
-      getState: () => state as never,
-      setState: setState as never,
+      optionsStore: { getState: () => state, setState },
     })
 
     expect(setState).not.toHaveBeenCalled()
