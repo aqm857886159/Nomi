@@ -33,6 +33,10 @@ export function useGenerationCanvasReactFlowPointer({
   onPanActiveChange,
   onPanSettled,
 }: UseGenerationCanvasReactFlowPointerArgs) {
+  const onPanActiveChangeRef = React.useRef(onPanActiveChange)
+  onPanActiveChangeRef.current = onPanActiveChange
+  const onPanSettledRef = React.useRef(onPanSettled)
+  onPanSettledRef.current = onPanSettled
   const panLeaseRef = React.useRef<CanvasDragLease | null>(null)
   const captureRef = React.useRef<{ target: HTMLDivElement; pointerId: number } | null>(null)
   const panOriginRef = React.useRef<HTMLDivElement | null>(null)
@@ -139,11 +143,11 @@ export function useGenerationCanvasReactFlowPointer({
     if (deltaX === 0 && deltaY === 0) return
     canvasPanMovedRef.current = true
     panLeaseRef.current?.activate()
-    onPanActiveChange?.(true)
+    onPanActiveChangeRef.current?.(true)
     // React Flow's native drag listener may still apply this move after capture.
     // Reconcile once on the next frame so the delta has one final owner.
     nativePanReconciler.queueDelta({ x: deltaX, y: deltaY })
-  }, [nativePanReconciler, onPanActiveChange])
+  }, [nativePanReconciler])
 
   const handleCanvasWheelCapture = React.useCallback((event: React.WheelEvent<HTMLDivElement>) => {
     if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return
@@ -166,7 +170,7 @@ export function useGenerationCanvasReactFlowPointer({
       if (!auxiliaryPan.moved && distance >= 2) {
         auxiliaryPan.moved = true
         panLeaseRef.current?.activate()
-        onPanActiveChange?.(true)
+        onPanActiveChangeRef.current?.(true)
       }
       if (deltaX === 0 && deltaY === 0) return
       const current = flow.getViewport()
@@ -179,7 +183,7 @@ export function useGenerationCanvasReactFlowPointer({
     if (!start || canvasPanMovedRef.current) return
     if (Math.hypot(event.clientX - start.x, event.clientY - start.y) < 2) return
     canvasPanMovedRef.current = true
-  }, [flow, onPanActiveChange, setLiveViewport])
+  }, [flow, setLiveViewport])
 
   const finishPan = React.useCallback((commit: boolean) => {
     const native = nativeLeftPanRef.current
@@ -205,18 +209,23 @@ export function useGenerationCanvasReactFlowPointer({
     if (panned) {
       setLiveViewport?.(current)
       rememberCategoryViewport(activeCategoryId, canvasViewportFromFlow(current))
-      onPanSettled?.(current)
+      onPanSettledRef.current?.(current)
     }
-    onPanActiveChange?.(false)
+    onPanActiveChangeRef.current?.(false)
     if (!commit) canvasPanMovedRef.current = false
     try { capture?.target.releasePointerCapture(capture.pointerId) } catch { /* capture may already be lost */ }
-  }, [activeCategoryId, flow, nativePanReconciler, onPanActiveChange, onPanSettled, readOnly, rememberCategoryViewport, setLiveViewport])
+  }, [activeCategoryId, flow, nativePanReconciler, readOnly, rememberCategoryViewport, setLiveViewport])
   cancelPanRef.current = () => finishPan(false)
   const handleCanvasPointerEnd = React.useCallback((event?: { type: string; pointerId?: number }) => {
     const pointerId = auxiliaryPanRef.current?.pointerId ?? nativeLeftPanRef.current?.pointerId
     if (event?.pointerId !== undefined && pointerId !== undefined && event.pointerId !== pointerId) return
     finishPan(!event || event.type === 'pointerup')
   }, [finishPan])
+  const handlePointerEndRef = React.useRef(handleCanvasPointerEnd)
+  handlePointerEndRef.current = handleCanvasPointerEnd
+  const hostRefLatest = React.useRef(hostRef)
+  hostRefLatest.current = hostRef
+
   React.useEffect(() => () => cancelPanRef.current(), [activeCategoryId, readOnly])
 
   const shouldSuppressContextMenu = React.useCallback(() => {
@@ -229,17 +238,17 @@ export function useGenerationCanvasReactFlowPointer({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.code !== 'Space' && event.key !== ' ') return
       spaceHeldRef.current = true
-      hostRef.current?.setAttribute('data-space-pan', 'true')
+      hostRefLatest.current.current?.setAttribute('data-space-pan', 'true')
     }
     const handleKeyUp = (event: KeyboardEvent) => {
       if (event.code !== 'Space' && event.key !== ' ') return
       spaceHeldRef.current = false
-      hostRef.current?.removeAttribute('data-space-pan')
-      if (auxiliaryPanRef.current) handleCanvasPointerEnd()
+      hostRefLatest.current.current?.removeAttribute('data-space-pan')
+      if (auxiliaryPanRef.current) handlePointerEndRef.current()
     }
     const handleBlur = () => {
       spaceHeldRef.current = false
-      hostRef.current?.removeAttribute('data-space-pan')
+      hostRefLatest.current.current?.removeAttribute('data-space-pan')
       cancelPanRef.current()
     }
     canvasWindowInput.addEventListener('keydown', handleKeyDown)
@@ -251,7 +260,7 @@ export function useGenerationCanvasReactFlowPointer({
       canvasWindowInput.removeEventListener('blur', handleBlur)
       handleBlur()
     }
-  }, [handleCanvasPointerEnd, hostRef, readOnly])
+  }, [readOnly])
 
   return {
     canvasPanMovedRef,
