@@ -62,7 +62,7 @@ export function ModelSettingsPageHeader({
   backAutoFocus?: boolean
 }): JSX.Element {
   return (
-    <header className="sticky top-0 z-10 flex h-14 min-h-14 items-center gap-2 border-b border-nomi-line bg-nomi-paper px-4 pr-12">
+    <header className="sticky top-0 z-10 flex h-14 min-h-14 items-center gap-2 border-b border-nomi-line-soft bg-nomi-paper px-4 pr-12">
       <IconActionButton
         data-model-settings-back
         autoFocus={backAutoFocus}
@@ -201,9 +201,9 @@ export function ModelWorkspacePage({
               onEditCapability={onOpenCapability}
             />}
             <section>
-              <h3 className="mb-1 text-body-sm font-semibold text-nomi-ink">{t('onboardingProviders.workspace.basicSettings')}</h3>
-              <div className="border-y border-nomi-line">
-                <div className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-nomi-line py-2.5">
+              <h3 className="mb-2 px-1 text-caption font-semibold text-nomi-ink-60">{t('onboardingProviders.workspace.basicSettings')}</h3>
+              <div className="overflow-hidden rounded-nomi-lg border border-nomi-line-soft bg-nomi-ink-05/40">
+                <div className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 border-b border-nomi-line-soft px-3 py-2.5">
                   <div className="min-w-0">
                     <div className="text-body-sm font-medium text-nomi-ink">{t('onboardingProviders.workspace.enabled')}</div>
                     <div className="mt-0.5 text-caption text-nomi-ink-40">
@@ -219,7 +219,7 @@ export function ModelWorkspacePage({
                   <DesignSwitch disabled={switchLocked} checked={model.enabled} onChange={(event) => (connection?.onSetEnabled ?? onSetEnabled)(event.currentTarget.checked)} />
                 </div>
                 {connection?.fields}
-                <div className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-2.5">
+                <div className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-3 py-2.5">
                   <div className="min-w-0">
                     <div className="text-body-sm font-medium text-nomi-ink">{t('onboardingProviders.workspace.modelKind')}</div>
                     <div className="mt-0.5 text-caption text-nomi-ink-40">{t('onboardingProviders.workspace.modelKindHint')}</div>
@@ -254,7 +254,7 @@ export function ModelWorkspacePage({
               requestSummaryOverride={connection?.requestSummary}
             />
 
-            {!connection ? <details className="group border-t border-nomi-line pt-1">
+            {!connection ? <details className="group border-t border-nomi-line-soft pt-1">
               <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 text-caption font-semibold text-nomi-ink-60 hover:text-nomi-ink [&::-webkit-details-marker]:hidden">
                 {t('onboardingProviders.workspace.moreActions')}
                 <IconChevronDown size={16} stroke={1.6} className="transition-transform group-open:rotate-180" aria-hidden="true" />
@@ -449,7 +449,7 @@ export function ModelUsagePage({ vendor, name, onBack }: { vendor: string; name:
           options={USAGE_PERIODS.map(p => ({ value: String(p), label: periodLabel(p) }))}
           onChange={value => setPeriod(USAGE_PERIODS.find(p => String(p) === value) ?? 7)} />
         <span data-usage-scope className="text-micro text-nomi-ink-60">{t('settings.modelsHome.localScope')}</span></div>
-      <div className="rounded-nomi-sm border border-nomi-line">
+      <div className="overflow-hidden rounded-nomi-lg border border-nomi-line-soft bg-nomi-ink-05/40">
         {rows ? rows.map(r => <div key={r.modelKey} data-usage-model={r.modelKey} className={row}>
           <span title={r.modelKey} className="truncate">{prices?.find(p => p.modelKey === r.modelKey)?.label || r.modelKey}</span>
           <span>{amount(r.credits)}</span><span className="text-right">{t('settings.modelsHome.runs', { count: r.runs })}</span></div>)
@@ -461,7 +461,7 @@ export function ModelUsagePage({ vendor, name, onBack }: { vendor: string; name:
       </div>
       <p className="text-micro text-nomi-ink-60">{t('settings.modelsHome.receipt')}</p>
       <h3 className="text-caption font-semibold">{t('settings.modelsHome.rates')}</h3>
-      <div className="divide-y divide-nomi-line-soft rounded-nomi-sm border border-nomi-line">
+      <div className="overflow-hidden divide-y divide-nomi-line-soft rounded-nomi-lg border border-nomi-line-soft bg-nomi-ink-05/40">
         {prices?.map(p => <div key={p.modelKey} data-unit-price={p.modelKey} className="flex items-baseline gap-2 px-2 py-1.5 text-caption">
           <span className="min-w-0 truncate">{translateModelDisplayText(p.label)}</span>
           <span className="min-w-0 flex-1 truncate text-micro text-nomi-ink-40">{spec(p)}</span>

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { IconChevronDown, IconLetterCase, IconMaximize, IconMinimize, IconPlayerPause, IconPlayerPlay, IconPlayerSkipBack, IconPlayerSkipForward, IconSubtitles, IconVolume, IconVolumeOff } from '@tabler/icons-react'
 import { WorkbenchButton, WorkbenchIconButton } from '../../design'
 import { cn } from '../../utils/cn'
+import { useWorkbenchStore } from '../workbenchStore'
 import { CONTROL_ICON_BUTTON_CLASS } from './previewControlTokens'
 
 // 播放器控制条（2026-08-03 从 TimelinePreview 抽出：那个文件已 812 行超 800 门岗，
@@ -36,9 +37,8 @@ export function ControlGroup({
     <div
       className={cn(
         'workbench-preview-player__control-group',
-        'relative inline-flex flex-none items-center gap-1 rounded-nomi-sm px-2 py-1',
-        label ? 'border border-[var(--workbench-border-soft)]' : 'border border-transparent',
-        tone === 'clip' && !disabled && 'border-transparent bg-[var(--workbench-accent-soft)]',
+        'inline-flex flex-none items-center gap-1 rounded-nomi-sm border border-transparent px-2 py-1',
+        tone === 'clip' && !disabled ? 'bg-workbench-accent-soft' : 'bg-nomi-ink-05/70',
         disabled && 'opacity-45',
       )}
       aria-label={label}
@@ -47,9 +47,8 @@ export function ControlGroup({
       {label ? (
         <span
           className={cn(
-            'absolute -top-[7px] left-2 px-1 text-micro leading-none',
-            'bg-[var(--nomi-paper)]',
-            tone === 'clip' && !disabled ? 'text-[var(--workbench-accent)]' : 'text-[var(--workbench-muted-soft)]',
+            'select-none whitespace-nowrap pl-0.5 pr-1 text-micro font-medium leading-none',
+            tone === 'clip' && !disabled ? 'text-workbench-accent' : 'text-workbench-muted-soft',
           )}
         >
           {label}
@@ -62,12 +61,37 @@ export function ControlGroup({
   return disabled && disabledReason ? <span title={disabledReason} style={{ display: 'contents' }}>{group}</span> : group
 }
 
+function PreviewTimecode({
+  fps,
+  totalSeconds,
+  currentSeconds: explicitCurrentSeconds,
+}: {
+  fps: number
+  totalSeconds: string
+  currentSeconds?: string
+}): JSX.Element {
+  const { t } = useTranslation()
+  const safeFps = Math.max(1, fps || 30)
+  const liveSeconds = useWorkbenchStore((state) => {
+    if (explicitCurrentSeconds !== undefined) return explicitCurrentSeconds
+    const frame = state.timelinePlayheadFrame
+    if (typeof frame !== 'number' || !Number.isFinite(frame)) return '0.0'
+    return (frame / safeFps).toFixed(1)
+  })
+  return (
+    <span className="min-w-[72px] px-2 text-micro tabular-nums text-[var(--workbench-muted)]">
+      {t('timelinePreview.timeSummary', { current: liveSeconds, total: totalSeconds })}
+    </span>
+  )
+}
+
 export type PreviewControlBarProps = {
   playing: boolean
   isEmpty: boolean
   onTogglePlayback: () => void
   onStepFrame: (delta: number) => void
-  currentSeconds: string
+  fps?: number
+  currentSeconds?: string
   totalSeconds: string
   muted: boolean
   onMutedChange: (muted: boolean) => void
@@ -82,18 +106,18 @@ export type PreviewControlBarProps = {
 }
 
 export function PreviewControlBar({
-  playing, isEmpty, onTogglePlayback, onStepFrame, currentSeconds, totalSeconds,
+  playing, isEmpty, onTogglePlayback, onStepFrame, fps = 30, currentSeconds, totalSeconds,
   muted, onMutedChange, volume, onVolumeChange, isFullscreen, onToggleFullscreen,
   textMenuRef, textMenuOpen, onTextMenuOpenChange, onAddText,
 }: PreviewControlBarProps): JSX.Element {
   const { t } = useTranslation()
   return (
-    <div className={cn('workbench-preview-player__control-bar', 'relative z-[3] h-10 shrink-0 w-full flex items-center justify-between px-2', 'border-t border-[var(--workbench-border)] bg-[var(--workbench-surface)]')} role="toolbar" aria-label={t('timelinePreview.controls')}>
+    <div className={cn('workbench-preview-player__control-bar', 'relative z-[3] h-10 shrink-0 w-full flex items-center justify-between px-2', 'border-t border-nomi-line-soft bg-[var(--workbench-surface)]')} role="toolbar" aria-label={t('timelinePreview.controls')}>
       <div className="workbench-preview-player__control-group flex items-center gap-1" data-control-scope="transport" aria-label={t('timelinePreview.controls')}>
         <WorkbenchIconButton className={cn('workbench-preview-player__play', 'h-7 w-7 rounded-full border-0 bg-[var(--nomi-ink)] text-[var(--nomi-paper)]')} label={playing ? t('timelinePreview.pause') : t('timelinePreview.play')} icon={playing ? <IconPlayerPause size={15} /> : <IconPlayerPlay size={15} />} onClick={onTogglePlayback} disabled={isEmpty} title={isEmpty ? t('timelinePreview.emptyTimeline') : undefined} />
         <WorkbenchIconButton className={CONTROL_ICON_BUTTON_CLASS} label={t('timelinePreview.previousFrame')} title={t('timelinePreview.previousFrameShortcut')} icon={<IconPlayerSkipBack size={15} />} onClick={() => onStepFrame(-1)} disabled={isEmpty} />
         <WorkbenchIconButton className={CONTROL_ICON_BUTTON_CLASS} label={t('timelinePreview.nextFrame')} title={t('timelinePreview.nextFrameShortcut')} icon={<IconPlayerSkipForward size={15} />} onClick={() => onStepFrame(1)} disabled={isEmpty} />
-        <span className="min-w-[72px] px-2 text-micro tabular-nums text-[var(--workbench-muted)]">{t('timelinePreview.timeSummary', { current: currentSeconds, total: totalSeconds })}</span>
+        <PreviewTimecode fps={fps} totalSeconds={totalSeconds} currentSeconds={currentSeconds} />
       </div>
       <div className="workbench-preview-player__control-group flex items-center gap-1" data-control-scope="overlay" aria-label={t('timelinePreview.controls')}>
         <div ref={textMenuRef} className="relative flex items-center">

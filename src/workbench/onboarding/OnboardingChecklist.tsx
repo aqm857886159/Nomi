@@ -36,7 +36,7 @@ export function OnboardingChecklistSection({ forceVisible = false }: { forceVisi
     <section
       data-onboarding-checklist="settings"
       aria-label={t('onboarding.panelLabel')}
-      className="space-y-4 overflow-hidden border-y border-nomi-line bg-nomi-paper"
+      className="space-y-4 overflow-hidden rounded-nomi-lg border border-nomi-line-soft bg-nomi-ink-05/40"
     >
       <header className="flex items-center gap-2 px-3 pt-3">
         <span className="text-body-sm font-semibold text-nomi-ink">{t('onboarding.panelLabel')}</span>
@@ -92,7 +92,7 @@ export function OnboardingChecklistSection({ forceVisible = false }: { forceVisi
           )
         })}
       </ul>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-nomi-line px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-nomi-line-soft px-3 py-2">
         {/* 手册入口：开同一个 nomi-open-handbook 事件。 */}
         <DesignButton
           type="button"

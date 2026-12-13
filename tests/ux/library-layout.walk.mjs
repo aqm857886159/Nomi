@@ -189,8 +189,10 @@ try {
   await expect(nav, 'board:PromptLibrary/prompt-lib.category-nav').toBeVisible()
   await expect(nav.locator('[data-library-category-segment="builtin"]')).toHaveText('内置')
   await expect(nav.locator('[data-library-category-segment="public"]')).toHaveText('公开库')
-  // 公开库离线：主进程用打包快照兜底（网络闸下照样有 5 个来源）。
-  await expect(nav.locator('[data-library-category^="public:source:"]'), 'board:PromptLibrary/prompt-lib.public-fallback').toHaveCount(5)
+  // 公开库离线：主进程用打包快照兜底（网络闸下来源数 = 快照里仍在用的来源数，从内容真源推出，不抄常数）。
+  const { libraryContentTruth } = await import('./_libraryTruth.mjs')
+  const truth = await libraryContentTruth()
+  await expect(nav.locator('[data-library-category^="public:source:"]'), 'board:PromptLibrary/prompt-lib.public-fallback').toHaveCount(truth.publicSources.length)
   await expect(nav.locator('[data-library-category="mine"]')).toContainText('2')
   await expect(nav.locator('[data-library-category="builtin:source:builtin-expressions"]')).toContainText('25')
   expect(await nav.locator('[data-library-category^="builtin:category:"]').count(), '效果各组没进提示词库的内置段').toBeGreaterThan(3)

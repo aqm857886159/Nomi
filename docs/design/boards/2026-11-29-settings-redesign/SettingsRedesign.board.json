@@ -22,7 +22,7 @@
     "10-models-dark",
     "11-general-dark"
   ],
-  "designIntent": "根治 PR #1665 / 12f6d8483 引入的跨页签高度剧烈跳动（360–560px）与多套散装样式并存问题：锁定 800×600px 固定框架（左栏 188px 固定 6 页签 + 右栏 612px 固定页头 56px 与独立滚动区，Δheight === 0px），统一 SettingsPageHeader + SettingsGroup + SettingsRow 语法，并严格执行三层图标与品牌徽标规则（Tier A 真实外部实体 100% 用官方 PNG/SVG；Tier B 仅导航与动作使用 Tabler 图标；Tier C 普通设置行零装饰性灰底图标框、纯文本优先）。APIMart 账户卡严格对齐 Main.png 三列积分布局（账户余额 / Key 额度 / 近 7 天花了）并补回 ⋯「更换 Key」，移除非交互伪设置与不存在的编造条目。",
+  "designIntent": "根治 PR #1665 / 12f6d8483 引入的跨页签高度剧烈跳动（360–560px）与多套散装样式并存问题：锁定 800×600px 固定框架（左栏 188px 固定 6 页签 + 右栏 612px 固定页头 56px 与独立滚动区，Δheight === 0px），统一 SettingsPageHeader + SettingsGroup + SettingsRow 语法，并严格执行三层图标与品牌徽标规则（Tier A 真实外部实体 100% 用官方 PNG/SVG；Tier B 仅导航与动作使用 Tabler 图标；Tier C 普通设置行零装饰性灰底图标框、纯文本优先）。APIMart 账户卡严格对齐 Main.png 三列积分布局（账户余额 / Key 额度 / 近 7 天花了）并补回 ⋯「更换 Key」，移除非交互伪设置与不存在的编造条目。2026-12-13 用户拍板「按照推荐全部一起落地」（UI-1 + UI-4）：SettingsGroup 与同族设置/接入/反馈容器由通栏硬横线（border-y border-nomi-line + divide-y divide-nomi-line）升级为圆角柔和色块卡（rounded-nomi-lg border border-nomi-line-soft bg-nomi-ink-05/40 overflow-hidden divide-y divide-nomi-line-soft），并在 assistantIcons 中将键类型派生自 BuiltinMcpClient 根治 Claude Desktop (MCP) 退回通用 MCP 图标的问题。",
   "priorArt": [
     {
       "kind": "same-surface",
@@ -75,6 +75,11 @@
       "what": "三层图标与品牌徽标规则 + 原批准板保真（Main.png 三列积分卡、§1.7.1 花钱确认不在设置里、不编造不存在的文件同步项）",
       "source": "2026-11-29 v2 设计审查 + docs/design/nomi-design-system.md §1.7.1 + Main.png / M1-old-user.png / M6-ai-policy.png",
       "stillValid": "算数；Tier A 真实外部实体用 src/assets/vendor-logos/*.png 与 @lobehub/icons-static-svg，Tier C 普通行零装饰灰框。"
+    },
+    {
+      "what": "UI-1 + UI-4 视觉柔化：SettingsGroup 及其同族设置/接入/反馈容器淘汰通栏 border-y/divide-y 硬横线汤，升级为圆角柔和色块卡（rounded-nomi-lg border-nomi-line-soft bg-nomi-ink-05/40）；Claude Desktop (MCP) 改用真实 Claude 官方 SVG 且键类型绑定 BuiltinMcpClient；分镜表与时间轴工具条同步柔化双线与切口外框",
+      "source": "2026-12-13 用户拍板「按照推荐全部一起落地」",
+      "stillValid": "算数；所有原语（SettingsGroup/SettingsRow）与锚点（data-board/data-settings-section）100% 保留，视觉层次由硬分割线收敛为柔和色面与软细线。"
     }
   ],
   "components": [
@@ -267,7 +272,7 @@
     {
       "id": "settings.automation.mcp-explicit",
       "artboard": "07-automation-mcp-light",
-      "label": "自动化与权限：显式标注「MCP」协议（Claude Code / Codex / Cursor / 通用 MCP 使用真 Lobehub 官方 Logo）+ 任务完成系统通知开关（零装饰框，无伪设置行）",
+      "label": "自动化与权限：显式标注「MCP」协议（Claude Code / Claude Desktop / Codex / Cursor / 通用 MCP 使用真 Lobehub 官方 Logo）+ 任务完成系统通知开关（零装饰框，无伪设置行）",
       "change": "changed",
       "component": "src/workbench/settings/AutomationPermissionsSection.tsx",
       "anchor": "[data-board=\"settings.automation.mcp-explicit\"]",

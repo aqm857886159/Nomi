@@ -75,6 +75,7 @@ export const CATALOG_STORE_OWNER_EXEMPTIONS = Object.freeze([
   'src/config/modelCatalogCache.ts',
   'src/workbench/api/modelCatalogApi.ts',
   'src/workbench/generationCanvas/runner/catalogTaskResolve.ts',
+  'src/workbench/ai/resolveUsableAssistantModelPref.ts',
 ])
 
 // ── 2. 渲染层遥测设置单一读主人（src/workbench/settings/telemetryStore.ts）─────────────────────

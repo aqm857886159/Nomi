@@ -408,23 +408,19 @@ export async function hydrateModelCatalog(
         }
       }
 
-      const [models, vendors, mappingsResult] = await Promise.all([
+      let healthFailure: Error | null = null
+      const [models, vendors, mappingsResult, health] = await Promise.all([
         listWorkbenchModelCatalogModels(),
         listWorkbenchModelCatalogVendors(),
         listWorkbenchModelCatalogMappings().catch((error: unknown) => {
           void error
           return undefined
         }),
+        getWorkbenchModelCatalogHealth().catch((caught: unknown) => {
+          healthFailure = normalizeCatalogLoadError(caught)
+          return currentLiveSnapshot()?.health ?? null
+        }),
       ])
-      if (generation !== store.generation) return currentLiveSnapshot()
-
-      let health: ModelCatalogHealthDto | null = currentLiveSnapshot()?.health ?? null
-      let healthFailure: Error | null = null
-      try {
-        health = await getWorkbenchModelCatalogHealth()
-      } catch (caught: unknown) {
-        healthFailure = normalizeCatalogLoadError(caught)
-      }
       if (generation !== store.generation) return currentLiveSnapshot()
 
       store.bucketErrors.clear()

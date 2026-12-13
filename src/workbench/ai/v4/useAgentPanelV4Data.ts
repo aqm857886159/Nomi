@@ -176,7 +176,7 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
   }, [catalogState])
   const [selectedModelId, setSelectedModelId] = React.useState(() => {
     const pref = getAssistantModelPref()
-    return pref ? `${pref.vendorKey}:${pref.modelKey}` : ''
+    return pref ? encodeModelIdentity(pref) : ''
   })
   const [skills, setSkills] = React.useState<readonly SkillListItemDto[]>([])
   const skillLabel = React.useCallback((key: string) => skillLabelForKey(skills, key, i18n.language), [skills, i18n.language])
@@ -192,12 +192,13 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     void loadGenerationModelDefaults().catch(() => undefined)
   }, [])
 
-  React.useEffect(() => {
-    if (catalogState.status !== 'ready' || !catalogState.data.fullModelsLoaded) return
-    const reconciled = reconcileAssistantModelPref(getAssistantModelPref(), models)
+  const catalogReady = catalogState.status === 'ready' && catalogState.data.fullModelsLoaded
+  const reconcileStoredPref = React.useCallback((usable: readonly ModelCatalogModelDto[]) => {
+    const currentPref = getAssistantModelPref()
+    const reconciled = reconcileAssistantModelPref(currentPref, usable)
     if (reconciled.kind === 'clear') {
       // 目录里已经没有这个模型（也没有登记过的后继）：清掉偏好，别让钮上继续显示一个按不动的名字。
-      setAssistantModelPref(null)
+      if (currentPref !== null) setAssistantModelPref(null)
       setSelectedModelId('')
     } else {
       // 已下架且后继可用：偏好改写成后继，钮上看得到换成了谁。
@@ -206,7 +207,19 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
       }
       setSelectedModelId(encodeModelIdentity(reconciled.model))
     }
-  }, [catalogState, models])
+  }, [])
+
+  React.useEffect(() => {
+    if (!catalogReady) return
+    reconcileStoredPref(models)
+    const onPrefChange = (): void => {
+      reconcileStoredPref(models)
+    }
+    window.addEventListener('nomi:assistant-model-changed', onPrefChange)
+    return () => {
+      window.removeEventListener('nomi:assistant-model-changed', onPrefChange)
+    }
+  }, [catalogReady, models, reconcileStoredPref])
 
   const reloadModels = React.useCallback(() => {
     notifyModelOptionsRefresh('all')

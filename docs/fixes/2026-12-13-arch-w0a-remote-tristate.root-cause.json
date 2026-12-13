@@ -257,6 +257,12 @@
       "entry_point": "resolveCanvasTaskCatalog",
       "disposition": "not-affected",
       "evidence": "Execution-time task runner seam with injectable catalog read options used only during task dispatch, not UI rendering or empty-state presentation; explicitly allowlisted in catalog-store-single-owner."
+    },
+    {
+      "path": "src/workbench/ai/resolveUsableAssistantModelPref.ts",
+      "entry_point": "resolveUsableAssistantModelPref",
+      "disposition": "not-affected",
+      "evidence": "Execution-time single-shot dispatch preflight (#1916) that performs a live enabled text-model check before sending without rendering UI or empty-state copy; explicitly allowlisted in catalog-store-single-owner until preference healing moves into main."
     }
   ],
   "recurrence_of": null,

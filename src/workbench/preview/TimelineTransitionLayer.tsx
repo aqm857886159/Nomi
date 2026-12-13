@@ -11,6 +11,7 @@ import { useVideoPlaybackHeal } from '../../media/useVideoPlaybackHeal'
 import { cn } from '../../utils/cn'
 import { resolvePreviewMediaVolume } from '../timeline/clipAudio'
 import { framingToMediaStyle, mediaFitClass } from './previewMediaFraming'
+import { syncMediaElementAudio } from './previewMediaSync'
 import { usePreviewVideoPlayheadSync } from './usePreviewVideoPlayheadSync'
 
 type StageSize = { width: number; height: number } | null
@@ -22,6 +23,7 @@ type TransitionFrameProps = {
   playheadFrame: number
   fps: number
   playing: boolean
+  seekEpoch: number
   volume: number
   muted: boolean
   stageSize: StageSize
@@ -36,6 +38,7 @@ function TransitionFrame({
   playheadFrame,
   fps,
   playing,
+  seekEpoch,
   volume,
   muted,
   stageSize,
@@ -58,13 +61,13 @@ function TransitionFrame({
     playheadFrame: frame,
     fps,
     playing,
+    seekEpoch,
   })
 
   React.useEffect(() => {
     const video = videoRef.current
     if (!video) return
-    video.volume = resolvePreviewMediaVolume(clip, frame, volume, muted)
-    video.muted = muted
+    syncMediaElementAudio(video, resolvePreviewMediaVolume(clip, frame, volume, muted), muted)
   }, [clip, frame, heal.playbackUrl, muted, volume])
 
   React.useEffect(() => {
@@ -122,6 +125,7 @@ export type TimelineTransitionLayerProps = {
   playheadFrame: number
   fps: number
   playing?: boolean
+  seekEpoch?: number
   volume?: number
   muted?: boolean
   stageSize?: StageSize
@@ -135,6 +139,7 @@ export function TimelineTransitionLayer({
   playheadFrame,
   fps,
   playing = false,
+  seekEpoch = 0,
   volume = 0,
   muted = true,
   stageSize = null,
@@ -160,6 +165,7 @@ export function TimelineTransitionLayer({
         playheadFrame={playheadFrame}
         fps={fps}
         playing={false}
+        seekEpoch={seekEpoch}
         volume={volume}
         muted={muted}
         stageSize={stageSize}
@@ -173,6 +179,7 @@ export function TimelineTransitionLayer({
         playheadFrame={playheadFrame}
         fps={fps}
         playing={playing}
+        seekEpoch={seekEpoch}
         volume={volume}
         muted={muted}
         stageSize={stageSize}

@@ -329,11 +329,11 @@ export function ModelCapabilityEditor({
               />
             ) : (
               <>
-                <div className="border-y border-nomi-line" data-capability-mode-list>
+                <div className="overflow-hidden rounded-nomi-lg border border-nomi-line-soft bg-nomi-ink-05/40" data-capability-mode-list>
                   {draft.modes.map((mode, modeIndex) => {
                     const hasModeError = Object.keys(errors).some((path) => path.startsWith(`modes.${modeIndex}`))
                     return (
-                      <div key={modeIndex} className="flex min-h-14 items-center border-b border-nomi-line last:border-b-0">
+                      <div key={modeIndex} className="flex min-h-14 items-center border-b border-nomi-line-soft last:border-b-0">
                         <label
                           className="grid size-11 shrink-0 cursor-pointer place-items-center"
                           title={t('onboardingProviders.workspace.capability.editor.makeDefault')}
@@ -355,7 +355,7 @@ export function ModelCapabilityEditor({
                           type="button"
                           data-capability-mode-row={modeIndex}
                           onClick={() => setActiveModeIndex(modeIndex)}
-                          className="group flex min-w-0 flex-1 items-center gap-3 px-1 py-2 text-left hover:bg-nomi-ink-05"
+                          className="group flex min-w-0 flex-1 items-center gap-3 pl-1 pr-3 py-2 text-left hover:bg-nomi-ink-05"
                         >
                           <span className="min-w-0 flex-1">
                             <span className="flex min-w-0 items-center gap-2">
@@ -403,7 +403,7 @@ export function ModelCapabilityEditor({
                 </span>
 
                 {customContract ? (
-                  <div className="mt-6 border-t border-nomi-line pt-3">
+                  <div className="mt-6 border-t border-nomi-line-soft pt-3">
                     <DesignButton
                       variant="subtle"
                       onClick={() => { void clearCustomContract() }}

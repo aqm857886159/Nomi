@@ -94,7 +94,7 @@ export function TelemetrySection(): JSX.Element {
   const conversationChecked = Boolean(basicEnabled && settings?.contentEnabled)
   return (
     <section
-      className="divide-y divide-nomi-line"
+      className="divide-y divide-nomi-line-soft"
       data-settings-section="telemetry"
       data-telemetry-state={resolved.telemetryState}
     >
@@ -218,7 +218,7 @@ export function TelemetrySection(): JSX.Element {
               {t('settings.general.telemetry.viewSummary')}
             </DesignButton>
             {confirmingDelete ? (
-              <div className="flex flex-wrap items-center gap-2 rounded-nomi-sm border border-nomi-line px-2 py-1" data-telemetry-delete-confirm>
+              <div className="flex flex-wrap items-center gap-2 rounded-nomi-sm border border-nomi-line-soft px-2 py-1" data-telemetry-delete-confirm>
                 <span className="text-caption text-nomi-ink-60">{t('settings.general.telemetry.deleteConfirm')}</span>
                 <DecisionBar
                   inline
