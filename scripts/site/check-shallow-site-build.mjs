@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 模拟 Cloudflare Workers Builds 无标签浅克隆部署重建门岗：
 // 从当前检出 git clone --depth 1 --no-tags 到隔离临时目录，软链接复用当前 node_modules，
-// 跑 WORKERS_CI=1 pnpm run build:site，要求 marketing/ 零差异（唯一例外 pagefind-entry.json 按 JSON 深比较）。
+// 在显式构造的 Cloudflare 构建环境（见 buildCloudflareBuildEnv）下跑 pnpm run build:site，要求 marketing/ 零差异（唯一例外 pagefind-entry.json 按 JSON 深比较）。
 import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -15,6 +15,33 @@ import { shouldRunSiteDeployRebuild } from '../validation-policy.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const PAGEFIND_ENTRY_PATH = 'marketing/pagefind/pagefind-entry.json'
+
+// 构建子进程的环境是显式构造的白名单，不继承父进程环境：Cloudflare Workers Builds 的构建环境里
+// 没有 GitHub Actions 的变量（ROOT_CAUSE_BASE_REF、GITHUB_*、VOCAB_BASE_REF 等），门岗必须看到同一份。
+// 工具链必需变量：只放跑 pnpm / node / git 所需的最少几个。
+export const BUILD_TOOLCHAIN_ENV_KEYS = Object.freeze([
+  'PATH', 'HOME', 'USER', 'TMPDIR', 'TEMP', 'TMP', 'LANG', 'LC_ALL', 'LC_CTYPE',
+  'PNPM_HOME', 'COREPACK_HOME',
+  'SystemRoot', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PATHEXT', 'ComSpec',
+])
+// Cloudflare 官方文档列出的默认构建变量（CI、WORKERS_CI、WORKERS_CI_BUILD_UUID、WORKERS_CI_COMMIT_SHA、WORKERS_CI_BRANCH）：
+// https://developers.cloudflare.com/changelog/post/2025-06-10-default-env-vars/
+// 后三个取固定假值，构建不应依赖其具体内容。
+export const CLOUDFLARE_DEFAULT_BUILD_ENV = Object.freeze({
+  CI: 'true',
+  WORKERS_CI: '1',
+  WORKERS_CI_BUILD_UUID: '00000000-0000-0000-0000-000000000000',
+  WORKERS_CI_COMMIT_SHA: '0000000000000000000000000000000000000000',
+  WORKERS_CI_BRANCH: 'main',
+})
+
+export function buildCloudflareBuildEnv(parentEnv = process.env) {
+  const env = {}
+  for (const key of BUILD_TOOLCHAIN_ENV_KEYS) {
+    if (parentEnv[key] !== undefined) env[key] = parentEnv[key]
+  }
+  return { ...env, ...CLOUDFLARE_DEFAULT_BUILD_ENV }
+}
 
 export function evaluateShallowMarketingStatus({
   statusLines,
@@ -131,7 +158,7 @@ export function verifyShallowSiteBuild({ repoRoot = REPO_ROOT, log = console.log
     const pnpm = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'
     const build = spawnSync(pnpm, ['run', 'build:site'], {
       cwd: cloneDir,
-      env: { ...process.env, WORKERS_CI: '1', NOMI_SITE_RELEASED_VERSION: '' },
+      env: buildCloudflareBuildEnv(),
       stdio: 'inherit',
       shell: process.platform === 'win32',
     })

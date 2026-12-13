@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { cleanupTestTemp, makeTempDir } from '../_test-temp.mjs'
 import { loadReleaseEntries, readCommittedReleaseDates } from '../marketing/changelog-page.mjs'
 import { shouldRunSiteDeployRebuild } from '../validation-policy.mjs'
-import { evaluateShallowMarketingStatus } from './check-shallow-site-build.mjs'
+import { buildCloudflareBuildEnv, evaluateShallowMarketingStatus } from './check-shallow-site-build.mjs'
 import { refreshSiteReleases } from './refresh-releases.mjs'
 import { isReleasedForSite, latestStableVersion, readCommittedReleasedVersion } from './released-version.mjs'
 
@@ -229,4 +229,23 @@ test('模拟部署环境浅克隆判据与触发范围：仅放行 JSON 相等�
   const refreshIdx = syncWorkflow.indexOf('pnpm run site:refresh-releases')
   const buildIdx = syncWorkflow.indexOf('pnpm run build:site')
   assert.ok(fetchIdx >= 0 && refreshIdx > fetchIdx && buildIdx > refreshIdx, 'site-data-sync 必须在拉取标签后先跑 site:refresh-releases 再跑 build:site')
+})
+
+test('模拟部署门岗的构建环境是显式白名单：不带 CI 变量，带 Cloudflare 默认变量，父进程的 ROOT_CAUSE_BASE_REF 传不进去', () => {
+  const env = buildCloudflareBuildEnv({
+    PATH: '/usr/bin',
+    HOME: '/home/x',
+    ROOT_CAUSE_BASE_REF: 'deadbeef',
+    VOCAB_BASE_REF: 'abc',
+    GITHUB_ACTIONS: 'true',
+    GITHUB_EVENT_NAME: 'pull_request',
+    NOMI_SITE_RELEASED_VERSION: '9.9.9',
+  })
+  assert.equal(env.ROOT_CAUSE_BASE_REF, undefined)
+  assert.equal(env.VOCAB_BASE_REF, undefined)
+  assert.equal(env.NOMI_SITE_RELEASED_VERSION, undefined)
+  assert.deepEqual(Object.keys(env).filter((key) => key.startsWith('GITHUB_')), [])
+  assert.equal(env.WORKERS_CI, '1')
+  assert.equal(env.CI, 'true')
+  assert.equal(env.PATH, '/usr/bin')
 })
