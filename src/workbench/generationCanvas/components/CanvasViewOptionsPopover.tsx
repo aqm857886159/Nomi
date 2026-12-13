@@ -55,16 +55,7 @@ export function CanvasViewOptionsPopover({
     occlusion?.endPause('zoom-slider')
   }, [occlusion])
 
-  React.useEffect(() => {
-    const handlePointerEnd = () => endSliderPause()
-    window.addEventListener('pointerup', handlePointerEnd)
-    window.addEventListener('pointercancel', handlePointerEnd)
-    return () => {
-      window.removeEventListener('pointerup', handlePointerEnd)
-      window.removeEventListener('pointercancel', handlePointerEnd)
-      endSliderPause()
-    }
-  }, [endSliderPause])
+  React.useEffect(() => () => endSliderPause(), [endSliderPause])
 
   return (
     <AnchoredPopover anchorRef={anchorRef} align="start" side="top" gap={8} onClose={onClose}>
@@ -153,6 +144,7 @@ export function CanvasViewOptionsPopover({
             }}
             onPointerUp={endSliderPause}
             onPointerCancel={endSliderPause}
+            onLostPointerCapture={endSliderPause}
             onBlur={endSliderPause}
             onChange={(event) => onZoomTo(Number(event.target.value) / 100)}
           />
