@@ -75,7 +75,7 @@ export function dispatchTranscriptRead(
           ? "capability_target_stale"
           : error.code === "cancelled"
             ? "capability_cancelled"
-            : error.code === "invalid_input" || error.code === "ambiguous_asset"
+            : error.code === "invalid_range" || error.code === "invalid_query" || error.code === "ambiguous_asset"
               ? "capability_input_invalid"
               : "capability_execution_failed";
       throw new RpcError(error.message, error.code === "asset_not_found" ? 404 : 400, {
