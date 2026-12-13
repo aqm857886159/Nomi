@@ -32,6 +32,46 @@ function manifestOf(dir: string): SkillManifest {
   return manifest;
 }
 
+// ── 入仓第三方技能的内容与出处判据（一个函数，真技能与反例夹具走同一条路）──────────────
+// 技能正文会原样进 Agent 的上下文，创作者照着做：脚本、外部 API 调用、密钥用法走不通也不安全，入仓前就拦下。
+const SECRET_USAGE_PATTERN = /\b[A-Z0-9_]*API_KEY\b|Authorization:\s*Bearer/;
+const EXTERNAL_COMMAND_PATTERN = /\b(?:curl|wget|npx)\b|\bpip3?\s+install\b/;
+
+/** 返回文本里的每一处违规（空数组 = 干净）。 */
+function findForbiddenSkillContent(text: string): string[] {
+  const problems: string[] = [];
+  text.split(/\r?\n/).forEach((line, index) => {
+    if (SECRET_USAGE_PATTERN.test(line)) problems.push(`#${index + 1} 密钥用法: ${line.trim()}`);
+    if (EXTERNAL_COMMAND_PATTERN.test(line)) problems.push(`#${index + 1} 外部命令: ${line.trim()}`);
+  });
+  return problems;
+}
+
+/** 技能包里的文本文件：`{ 相对路径: 内容 }`（SKILL.md、references/**、LICENSE.txt；封面等二进制不读）。 */
+function readSkillTextFiles(dir: string): Record<string, string> {
+  const files: Record<string, string> = {};
+  const walk = (relative: string): void => {
+    for (const entry of fs.readdirSync(path.join(SKILLS_DIR, dir, relative), { withFileTypes: true })) {
+      const next = relative ? `${relative}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) walk(next);
+      else if (/\.(?:md|txt)$/i.test(entry.name)) files[next] = fs.readFileSync(path.join(SKILLS_DIR, dir, next), "utf8");
+    }
+  };
+  walk("");
+  return files;
+}
+
+const OWN_REPO_SOURCE_PREFIX = "https://github.com/aqm857886159/Nomi/";
+
+/** 出处不是本仓的技能必须随包带上游许可证原文（署名与再分发条件的凭据）。 */
+function findLicenseProblems(sourceUrl: string, files: Record<string, string>): string[] {
+  if (sourceUrl.startsWith(OWN_REPO_SOURCE_PREFIX)) return [];
+  const license = files["LICENSE.txt"];
+  if (!license?.trim()) return ["第三方技能缺 LICENSE.txt（上游许可证原文）"];
+  if (!/copyright|creative commons|attribution/i.test(license)) return ["LICENSE.txt 里没有版权 / 署名声明"];
+  return [];
+}
+
 describe("built-in skill packs", () => {
   const dirs = builtinSkillDirs();
   const withManifest = dirs.filter((dir) =>
@@ -239,5 +279,89 @@ describe("built-in skill packs", () => {
       englishSummaries.add(enSummary);
     }
     expect(englishSummaries.size).toBe(adDirs.length);
+  });
+  it("keeps secret usage and external commands out of every shipped Skill (SKILL.md and references)", () => {
+    const violations: string[] = [];
+    let scannedPackages = 0;
+    let scannedFiles = 0;
+    for (const dir of dirs) {
+      const files = readSkillTextFiles(dir);
+      scannedPackages += 1;
+      for (const [relative, text] of Object.entries(files)) {
+        if (relative === "LICENSE.txt") continue;
+        scannedFiles += 1;
+        for (const problem of findForbiddenSkillContent(text)) violations.push(`skills/${dir}/${relative} ${problem}`);
+      }
+    }
+    expect(scannedPackages, "一个技能包都没扫到——判据空转").toBe(dirs.length);
+    expect(scannedFiles).toBeGreaterThanOrEqual(dirs.length);
+    expect(violations).toEqual([]);
+  });
+
+  it("turns red on a real third-party skill excerpt that reads OPENAI_API_KEY (counter-example)", () => {
+    const fixture = fs.readFileSync(path.join(process.cwd(), "tests/fixtures/skills/wuyoscar-gpt-image-key-rule.md"), "utf8");
+    const problems = findForbiddenSkillContent(fixture);
+    expect(problems.some((problem) => problem.includes("密钥用法"))).toBe(true);
+    expect(findForbiddenSkillContent("Authorization: Bearer abc")).not.toEqual([]);
+    expect(findForbiddenSkillContent("run `npx foo`\nthen pip install bar\nor wget https://x\nor curl https://x")).toHaveLength(4);
+    // 正例：词边界——「steam curls off it」不是 curl 命令
+    expect(findForbiddenSkillContent("steam curls off the crema")).toEqual([]);
+  });
+
+  it("requires upstream license text for every non-first-party Skill", () => {
+    let thirdParty = 0;
+    for (const dir of dirs) {
+      const curation = readSkillCuration(parseSkillFrontmatter(fs.readFileSync(path.join(SKILLS_DIR, dir, "SKILL.md"), "utf8")).values);
+      expect(curation, `${dir}: no library metadata`).toBeDefined();
+      if (!curation!.source.url.startsWith(OWN_REPO_SOURCE_PREFIX)) thirdParty += 1;
+      expect(findLicenseProblems(curation!.source.url, readSkillTextFiles(dir)), dir).toEqual([]);
+    }
+    expect(thirdParty, "没有一个第三方技能被核——判据空转").toBeGreaterThan(0);
+  });
+
+  describe("seedance-2-prompt-guide (dexhunter/seedance2-skill, first ingested third-party skill)", () => {
+    const DIR = "seedance-2-prompt-guide";
+    const PINNED = "516284d5bab58361bfdfed3cc96cee3e837d4c44";
+    const frontValues = () => parseSkillFrontmatter(fs.readFileSync(path.join(SKILLS_DIR, DIR, "SKILL.md"), "utf8")).values;
+
+    it("ships body, upstream license, Chinese edition and cover inside the package", () => {
+      const files = readSkillTextFiles(DIR);
+      expect(files["LICENSE.txt"]).toContain("Copyright (c) 2026 Dex");
+      expect(files["references/SKILL.zh-CN.md"]).toContain("Seedance 2.0");
+      expect(files["SKILL.md"]).toContain("references/SKILL.zh-CN.md");
+      expect(fs.statSync(path.join(SKILLS_DIR, DIR, "assets/cover.png")).size).toBeGreaterThan(0);
+    });
+
+    it("declares MIT license, a pinned 40-char upstream commit and provenance the schema accepts", () => {
+      const curation = readSkillCuration(frontValues())!;
+      expect(curation.license).toBe("MIT");
+      expect(curation.kind).toBe("skill");
+      expect(curation.appliesTo).toEqual(["video"]);
+      expect(curation.source.revision).toBe(PINNED);
+      expect(curation.source.url).toContain(`/blob/${PINNED}/`);
+      expect(curation.preview?.provenance).toBe("illustration");
+      expect(curation.title["zh-CN"]).not.toBe(curation.title.en);
+      expect(curation.summary["zh-CN"]).not.toBe(curation.summary.en);
+    });
+
+    it("is visible to creators and found by the Agent catalog", async () => {
+      const records = (await discoverSkillRecords([{ path: SKILLS_DIR, origin: "builtin" }])).records;
+      const record = records.find((item) => item.directoryName === DIR);
+      expect(record, "目录里没有它").toBeDefined();
+      expect(isCreatorVisibleSkill(record!)).toBe(true);
+    });
+
+    // ★9.7 反例：许可证与固定提交是入仓的凭据，缺了必须红
+    it("goes red without its LICENSE.txt, or with a short revision instead of a full SHA", () => {
+      const curation = readSkillCuration(frontValues())!;
+      const files = readSkillTextFiles(DIR);
+      expect(findLicenseProblems(curation.source.url, files)).toEqual([]);
+      const { "LICENSE.txt": _removed, ...withoutLicense } = files;
+      expect(findLicenseProblems(curation.source.url, withoutLicense)).not.toEqual([]);
+
+      const shortRevision = structuredClone(frontValues()) as { metadata: { nomi: { library: { source: { revision: string } } } } };
+      shortRevision.metadata.nomi.library.source.revision = PINNED.slice(0, 12);
+      expect(() => readSkillCuration(shortRevision as unknown as Record<string, unknown>)).toThrow();
+    });
   });
 });

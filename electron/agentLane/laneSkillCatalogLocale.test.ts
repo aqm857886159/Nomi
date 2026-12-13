@@ -9,10 +9,11 @@ import {
   resolveSkillIndexDescription,
 } from "./laneSkillCatalog.mjs";
 
-// 本次收口（迁出 2 个开发技能、删 7 个重复 curated-*、8 个广告单条配方转 effect）后的真实字节上限（只许减不许增）。
+// 上限只许减不许增；唯一一次上调：入仓第一个第三方技能（seedance-2-prompt-guide，+296 / +279 字节，在设计卡 ★7 的 +400 字符预算内）。
+// 此前：zh 13_132 / en 7_295（迁出 2 个开发技能、删 7 个重复 curated-*、8 个广告单条配方转 effect 后的真实值）。
 // 路径归一为 `/skills/<dir>/SKILL.md`，避免不同机器工作树前缀长度影响字节数。
-export const AVAILABLE_SKILLS_ZH_BYTE_CEILING = 13_132;
-export const AVAILABLE_SKILLS_EN_BYTE_CEILING = 7_295;
+export const AVAILABLE_SKILLS_ZH_BYTE_CEILING = 13_428;
+export const AVAILABLE_SKILLS_EN_BYTE_CEILING = 7_574;
 
 function canonicalizeLocations(records: readonly SkillRecord[]): SkillRecord[] {
   return records.map((record) => ({
@@ -46,6 +47,10 @@ describe("laneSkillCatalog locale projection and byte budget", () => {
     expect(enIndex.promptSection).toContain("Turn product benefits and brand stories into a short promotional film.");
     expect(enIndex.promptSection).toContain("Preserve character, prop and location identity across shots.");
     expect(enIndex.promptSection).not.toContain("治 AI 视频多镜头");
+    // 入仓的第三方技能：两种界面语言各读到自己的简介（单一目录、一份正文，双语走 curation 的 title / summary）
+    expect(enIndex.promptSection).toContain("<name>seedance-2-prompt-guide</name>");
+    expect(enIndex.promptSection).toContain("Write Seedance 2.0 video prompts - @ references");
+    expect(enIndex.promptSection).not.toContain("教你给即梦 Seedance 2.0 写提示词");
 
     // 同一会话中途切换界面语言到中文：fingerprint 包含 locale，下一次 refresh 立即重算为中文描述
     setDesktopLocale("zh-CN");
@@ -53,6 +58,8 @@ describe("laneSkillCatalog locale projection and byte budget", () => {
     expect(zhIndex).not.toBe(enIndex);
     expect(zhIndex.promptSection).toContain("做产品/品牌宣传片");
     expect(zhIndex.promptSection).toContain("治 AI 视频多镜头");
+    expect(zhIndex.promptSection).toContain("教你给即梦 Seedance 2.0 写提示词");
+    expect(zhIndex.promptSection).not.toContain("Write Seedance 2.0 video prompts - @ references");
   });
 
   it("falls back to frontmatter description when a user skill has no localized curation summary", () => {
@@ -68,7 +75,7 @@ describe("laneSkillCatalog locale projection and byte budget", () => {
     const skillsRoot = path.resolve(process.cwd(), "skills");
     const { records } = await discoverSkillRecords([{ path: skillsRoot, origin: "builtin" }]);
     const visible = canonicalizeLocations(records.filter(isCreatorVisibleSkill));
-    expect(visible).toHaveLength(32);
+    expect(visible).toHaveLength(33);
 
     setDesktopLocale("zh-CN");
     const zhSection = (await createLaneSkillIndexSource(() => visible).refresh()).promptSection;

@@ -18,13 +18,13 @@ function rewrite(source: string, mutate: (front: Record<string, unknown>) => voi
   mutate(front);
   return `---\n${yaml.dump(front)}---\n${source.replace(/^---\n[\s\S]*?\n---\n/, "")}`;
 }
-// 仓内 88 个内置技能经 pi 的加载器读一次（目录 owner 在岛上）；同一份记录喂本文件的每条断言。
+// 仓内 85 个内置技能经 pi 的加载器读一次（目录 owner 在岛上）；同一份记录喂本文件的每条断言。
 const builtin = async (): Promise<SkillRecord[]> => (await discoverSkillRecords([{ path: path.join(root, "skills"), origin: "builtin" }])).records;
 
 describe("curated Skill and effect intake", () => {
   it("resolves a real media file for every bundled Skill, including legacy knowledge packs", async () => {
     const records = await builtin()
-    expect(records).toHaveLength(84)
+    expect(records).toHaveLength(85)
     for (const record of records) {
       expect(record.manifestError, record.directoryName).toBeUndefined()
       expect(record.curation?.preview, record.directoryName).toBeDefined()
@@ -32,12 +32,12 @@ describe("curated Skill and effect intake", () => {
     }
   })
 
-  it("explicitly exposes all 32 curated creator Skills through the unified visibility predicate", async () => {
+  it("explicitly exposes all 33 curated creator Skills through the unified visibility predicate", async () => {
     const records = await builtin()
     const library = records.filter(record => record.curation?.kind === 'skill')
-    expect(library).toHaveLength(32)
+    expect(library).toHaveLength(33)
     expect(library.filter(isCreatorVisibleSkill).map(record => record.name).sort()).toEqual(library.map(record => record.name).sort())
-    expect(records.filter(isCreatorVisibleSkill)).toHaveLength(32)
+    expect(records.filter(isCreatorVisibleSkill)).toHaveLength(33)
   })
 
   it("accepts the repository's declared AGPL license without relabeling first-party cover metadata", () => {
@@ -74,9 +74,9 @@ describe("curated Skill and effect intake", () => {
     });
   }
 
-  it("discovers 32 creator Skills and projects 52 effects from the same packages", async () => {
+  it("discovers 33 creator Skills and projects 52 effects from the same packages", async () => {
     const records = await builtin();
-    expect(records.filter((record) => record.curation?.kind === "skill")).toHaveLength(32);
+    expect(records.filter((record) => record.curation?.kind === "skill")).toHaveLength(33);
     const prompts = getCuratedPrompts(records);
     expect(prompts).toHaveLength(52);
     expect(new Set(prompts.map((prompt) => prompt.id)).size).toBe(52);

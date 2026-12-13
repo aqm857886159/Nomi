@@ -336,15 +336,15 @@
     "date": "2026-12-13"
   },
   "/en/skills": {
-    "hash": "61f207d1396e53b5",
+    "hash": "fde755277ff61a04",
     "date": "2026-12-13"
   },
   "/en/skills/brand-promo": {
-    "hash": "6bf4f364a4c6aa2b",
+    "hash": "9a5f034aa677a83a",
     "date": "2026-12-13"
   },
   "/en/skills/creation-edit": {
-    "hash": "33087857b02c3490",
+    "hash": "342bf7ff03782cc4",
     "date": "2026-12-13"
   },
   "/en/skills/director-3dbox": {
@@ -400,27 +400,31 @@
     "date": "2026-12-12"
   },
   "/en/skills/drama-short": {
-    "hash": "0eebf9e74cecfcab",
+    "hash": "5e5f3176a8fbc67d",
+    "date": "2026-12-13"
+  },
+  "/en/skills/seedance-2-prompt-guide": {
+    "hash": "d761a8b6f8fe9aae",
     "date": "2026-12-13"
   },
   "/en/skills/skill-author": {
-    "hash": "df6af66603f0a8d5",
+    "hash": "2707298c78b025a9",
     "date": "2026-12-13"
   },
   "/en/skills/workbench-creation": {
-    "hash": "6371d79a9cf76a8b",
+    "hash": "5a4e39412a9d10af",
     "date": "2026-12-13"
   },
   "/en/skills/workbench-fixation-planner": {
-    "hash": "17fa6e48e27590d4",
+    "hash": "068829b573868ced",
     "date": "2026-12-13"
   },
   "/en/skills/workbench-generation": {
-    "hash": "a20bf588f7e8b669",
+    "hash": "3ccd37858bebc5d0",
     "date": "2026-12-13"
   },
   "/en/skills/workbench-storyboard-planner": {
-    "hash": "a1edba5a713533f5",
+    "hash": "b9ca8a4eca4e513b",
     "date": "2026-12-13"
   },
   "/en/skills/writer-adaptation": {
@@ -744,15 +748,15 @@
     "date": "2026-12-13"
   },
   "/skills": {
-    "hash": "7688d51bb60a996c",
+    "hash": "fd8197772993371b",
     "date": "2026-12-13"
   },
   "/skills/brand-promo": {
-    "hash": "c9e9e025327155bb",
+    "hash": "4f8668afa56f3360",
     "date": "2026-12-13"
   },
   "/skills/creation-edit": {
-    "hash": "f908baaf67096901",
+    "hash": "5f9c6f01baea5499",
     "date": "2026-12-13"
   },
   "/skills/director-3dbox": {
@@ -808,27 +812,31 @@
     "date": "2026-12-12"
   },
   "/skills/drama-short": {
-    "hash": "a48f983181350184",
+    "hash": "1ebcd0e72cc4fb03",
+    "date": "2026-12-13"
+  },
+  "/skills/seedance-2-prompt-guide": {
+    "hash": "bab57d5f4a0e6351",
     "date": "2026-12-13"
   },
   "/skills/skill-author": {
-    "hash": "80a7ea7a3eb0c0d3",
+    "hash": "4b7efc4d73ff3f43",
     "date": "2026-12-13"
   },
   "/skills/workbench-creation": {
-    "hash": "9f0a8e7d47699963",
+    "hash": "27f4e668b2d3d795",
     "date": "2026-12-13"
   },
   "/skills/workbench-fixation-planner": {
-    "hash": "0decf3b6af83ad35",
+    "hash": "f87d203b59b6ed90",
     "date": "2026-12-13"
   },
   "/skills/workbench-generation": {
-    "hash": "a064c5eb089087bf",
+    "hash": "9c01a6f24dae05a5",
     "date": "2026-12-13"
   },
   "/skills/workbench-storyboard-planner": {
-    "hash": "5dd8d70555b8c164",
+    "hash": "9812557255f5e5d8",
     "date": "2026-12-13"
   },
   "/skills/writer-adaptation": {
