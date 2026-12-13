@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
 import { DEFAULT_AUTOMATION_POLICY_SETTINGS } from '../../../electron/settings/automationPolicyContract'
 import type { AutomationPolicySettings } from '../../../electron/shared/contracts/automationPolicyContract'
-import { useAutomationPolicyWrite } from './useAutomationPolicyWrite'
+import { useAutomationPolicyWrite } from './automationPolicyWrite'
 
 // 自动化权限开关：主进程写失败时，开关回到写之前的值，并就地说明失败；成功路径不出失败说明。
 let api: { policy: AutomationPolicySettings; update: ReturnType<typeof useAutomationPolicyWrite>['update']; error: string | null }

@@ -249,18 +249,18 @@ describe('src/config 展示目录不许写死界面中文', () => {
   })
 })
 
-// UXC-043：canvasStageDrop 把 `超过 8 个，已忽略 ${n} 个` 拼好再 notes.push 给提示——不在任何
+// UXC-043：canvasStageDrop 把 `稍后再试的占位文字 ${n} 个` 拼好再 notes.push 给提示——不在任何
 // 按属性名/调用名认的规则里，check:i18n 绿着、英文界面冒中文。门岗按「渲染邻接层里带 ${…} 的中文模板串」认这一类。
 describe('模板字符串里的中文（check:i18n，棘轮）', () => {
   const NOTE_FILE = 'src/workbench/generationCanvas/components/dropNote.ts'
 
   it('反例：拼句子的模板字符串带中文 → 红，并指出文件和那句话', () => {
     const { code, output } = runGate({
-      files: { [NOTE_FILE]: 'export function note(n: number): string[] { const notes: string[] = []; notes.push(`超过 8 个，已忽略 ${n} 个`); return notes }\n' },
+      files: { [NOTE_FILE]: 'export function note(n: number): string[] { const notes: string[] = []; notes.push(`稍后再试的占位文字 ${n} 个`); return notes }\n' },
     })
     expect(code).not.toBe(0)
     expect(output).toContain(NOTE_FILE)
-    expect(output).toContain('超过 8 个，已忽略')
+    expect(output).toContain('稍后再试的占位文字')
   })
 
   it('正例：同一句话走 i18n 的 t(key, { count }) → 绿（不误伤合规写法）', () => {

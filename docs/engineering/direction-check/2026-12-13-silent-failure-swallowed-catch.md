@@ -53,4 +53,4 @@
 
 ## 特征测试清单
 
-本批新增并钉住：`useAutomationPolicyWrite.test.tsx`、`ScreenshotHotkeySection.test.tsx`、`PromptPreviewOverlay.copy.test.tsx`、`canvasStageDrop.failure.test.ts`、`groupGenerate.failure.test.ts`、`ClipNode.renderCount.test.tsx`、`check-i18n-visible-text.test.ts`（模板字符串三条）。
+本批新增并钉住：`automationPolicyWrite.test.tsx`、`ScreenshotHotkeySection.test.tsx`、`PromptPreviewOverlay.copy.test.tsx`、`canvasStageDrop.failure.test.ts`、`groupGenerate.failure.test.ts`、`ClipNode.renderCount.test.tsx`、`check-i18n-visible-text.test.ts`（模板字符串三条）。

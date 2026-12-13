@@ -9,7 +9,7 @@ import {
   shouldYieldSettingsEscape,
 } from '../../design/overlayLayers'
 import { getDesktopBridge } from '../../desktop/bridge'
-import { useAutomationPolicyWrite } from './useAutomationPolicyWrite'
+import { useAutomationPolicyWrite } from './automationPolicyWrite'
 import { useNomiColorScheme } from '../../theme/colorScheme'
 import { getAppLocale, setAppLocale, SUPPORTED_LOCALES, type AppLocale } from '../../i18n'
 import { ScreenshotHotkeySection } from './ScreenshotHotkeySection'
