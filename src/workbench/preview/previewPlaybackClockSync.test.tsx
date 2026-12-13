@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import fs from 'node:fs'
+import path from 'node:path'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -26,6 +28,19 @@ import { PreviewStagePlayer } from './PreviewWorkspace'
 import { usePreviewVideoPlayheadSync } from './usePreviewVideoPlayheadSync'
 import { usePreviewBgmPlayback } from './usePreviewBgmPlayback'
 import { resolveTimelineFrameFromMediaTime } from '../player/timelinePlayback'
+import { createMediaPlayheadSyncTracker, syncMediaElementPlayhead } from './previewMediaSync'
+
+const PLAYBACK_SYNC_CONCEPT_REGISTRY = JSON.parse(
+  fs.readFileSync(path.resolve(process.cwd(), 'docs/engineering/concept-owners/preview.media-clock-sync.json'), 'utf8'),
+) as { allowed_consumers: string[]; write_api: Array<{ path: string; symbol: string }> }
+
+const PLAYBACK_DRIFT_MATRIX = [
+  { surface: 'video-main-30fps-400ms-lag', kind: 'video' as const, fps: 30, offsetStartFrame: 0, lagFrames: 12, explicitSeekFrame: 90 },
+  { surface: 'video-trimmed-24fps-600ms-lag', kind: 'video' as const, fps: 24, offsetStartFrame: 12, lagFrames: 15, explicitSeekFrame: 72 },
+  { surface: 'video-60fps-1200ms-lag', kind: 'video' as const, fps: 60, offsetStartFrame: 30, lagFrames: 72, explicitSeekFrame: 180 },
+  { surface: 'audio-bgm-30fps-400ms-lag', kind: 'audio' as const, fps: 30, offsetStartFrame: 0, lagFrames: 12, explicitSeekFrame: 105 },
+  { surface: 'audio-bgm-trimmed-60fps-800ms-lag', kind: 'audio' as const, fps: 60, offsetStartFrame: 24, lagFrames: 48, explicitSeekFrame: 150 },
+] as const
 
 function makeVideoClip(overrides: Partial<TimelineClip> = {}): TimelineClip {
   return {
@@ -534,5 +549,69 @@ describe('preview iGPU playback clock sync and render isolation', () => {
     act(() => {
       root.unmount()
     })
+  })
+
+  it.each(PLAYBACK_DRIFT_MATRIX)(
+    'class matrix [$surface]: never drift-seeks during continuous playback and seeks immediately on explicit epoch change',
+    ({ kind, fps, offsetStartFrame, lagFrames, explicitSeekFrame }) => {
+      const clip = kind === 'video'
+        ? makeVideoClip({ offsetStartFrame, endFrame: 360, frameCount: 400 })
+        : makeAudioClip({ offsetStartFrame, endFrame: 360, frameCount: 400 })
+      const media = document.createElement(kind)
+      const initialTime = offsetStartFrame / fps
+      const spy = instrumentMediaElement(media, { currentTime: initialTime, readyState: 4, paused: false })
+      const tracker = createMediaPlayheadSyncTracker()
+
+      // Initial play start aligns at frame 0.
+      syncMediaElementPlayhead({
+        media,
+        clip,
+        mediaUrl: clip.url!,
+        playheadFrame: 0,
+        fps,
+        playing: true,
+        seekEpoch: 0,
+        tracker,
+      })
+      spy.currentTimeWrites.length = 0
+
+      // Continuous playback ticks lag far past 0.3s while seekEpoch stays 0 -> ZERO hard-seek writes.
+      for (let frame = 1; frame <= lagFrames; frame += 1) {
+        syncMediaElementPlayhead({
+          media,
+          clip,
+          mediaUrl: clip.url!,
+          playheadFrame: frame,
+          fps,
+          playing: true,
+          seekEpoch: 0,
+          tracker,
+        })
+      }
+      expect(spy.currentTimeWrites).toEqual([])
+
+      // Explicit seekEpoch bump -> immediate seek to exact target media time.
+      syncMediaElementPlayhead({
+        media,
+        clip,
+        mediaUrl: clip.url!,
+        playheadFrame: explicitSeekFrame,
+        fps,
+        playing: true,
+        seekEpoch: 1,
+        tracker,
+      })
+      expect(spy.currentTimeWrites).toEqual([(offsetStartFrame + explicitSeekFrame) / fps])
+    },
+  )
+
+  it('class census: every registered consumer in preview.media-clock-sync registry exists and contains zero legacy 0.3s drift threshold', () => {
+    expect(PLAYBACK_SYNC_CONCEPT_REGISTRY.allowed_consumers.length).toBeGreaterThanOrEqual(7)
+    for (const consumerRelPath of PLAYBACK_SYNC_CONCEPT_REGISTRY.allowed_consumers) {
+      const fullPath = path.resolve(process.cwd(), consumerRelPath)
+      expect(fs.existsSync(fullPath)).toBe(true)
+      const source = fs.readFileSync(fullPath, 'utf8')
+      expect(source).not.toMatch(/playing\s*\?\s*0\.3\s*:\s*0\.04/)
+    }
   })
 })

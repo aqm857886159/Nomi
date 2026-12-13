@@ -8,7 +8,7 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "fixed",
+  "status": "reviewed",
   "manualReview": "reviewed",
   "rootCauseContract": "docs/fixes/2026-12-13-preview-igpu-stutter.root-cause.json",
   "classCheck": {
