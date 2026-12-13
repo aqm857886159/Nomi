@@ -266,7 +266,14 @@ function constructOperation(tool, operationValue, seed) {
   const schema = tool.inputSchema
   const args = seed ?? sampleFor(schema)
   args.operation = operationValue
-  for (const key of Array.isArray(schema.required) ? schema.required : []) {
+  // 只读 tools/list 的公开分支。根对象的公共要求和匹配操作的附加要求同时生效。
+  const required = new Set(schema.required ?? [])
+  for (let branch = schema; branch?.if; branch = branch.else) {
+    if (validateToolArguments(tool.name, branch.if, args)) continue
+    for (const key of branch.then.required) required.add(key)
+    break
+  }
+  for (const key of required) {
     demanded.add(`${tool.name} :: ${key}`)
     if (args[key] === undefined) args[key] = sampleFor(schema.properties?.[key])
   }
@@ -282,6 +289,10 @@ function constructOperation(tool, operationValue, seed) {
 
     let progressed = false
     for (const issue of issues) {
+      const [key] = issue.path ?? []
+      if (schema.if && issue.code === 'invalid_type' && issue.received === 'undefined' && issue.path.length === 1 && !required.has(key)) {
+        return { ok: false, reason: `运行时必填字段 ${key} 未在 tools/list 声明为本操作必填` }
+      }
       const repair = repairFromIssue(issue, schema, args, tool.name)
       if (repair?.blocked) return { ok: false, reason: repair.blocked }
       if (repair?.repaired) progressed = true

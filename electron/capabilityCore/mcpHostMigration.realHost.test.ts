@@ -20,7 +20,7 @@ vi.mock('node:os', async (importOriginal) => {
 
 import { installMcp } from './mcpConfig'
 import { migrateMcpHostsToHttp } from './mcpHostMigration'
-import { writeMcpHttpEndpoint } from './mcpHttpEndpoint'
+import { buildMcpHttpHostEntry, writeMcpHttpEndpoint } from './mcpHttpEndpoint'
 import { startMcpHttpServer, type McpHttpServerHandle } from './mcpHttpServer'
 import { createNomiMcpServer } from './mcpProtocol'
 import { createTestMcpHost } from './__tests__/mcpHostTestUtils'
@@ -63,6 +63,12 @@ afterEach(async () => {
   for (const r of roots.splice(0)) fs.rmSync(r, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
 })
 
+function seedLegacyCodexHttp(): void {
+  const entry = buildMcpHttpHostEntry('codex', server.port)!
+  const headers = Object.entries(entry.headers).map(([k,v]) => `${k} = "${v}"`).join(', ')
+  fs.writeFileSync(path.join(homeDir, '.codex', 'config.toml'), `[mcp_servers.nomi]\nurl = "${entry.url}"\nhttp_headers = { ${headers} }\n`)
+}
+
 function seed(client: 'claude' | 'codex'): void {
   if (client === 'claude') {
     fs.mkdirSync(path.join(homeDir, '.claude'), { recursive: true })
@@ -77,7 +83,8 @@ function seed(client: 'claude' | 'codex'): void {
 describe('迁移后的条目：Nomi 自己的验证带身份头真握手', () => {
   it.each(['claude', 'codex'] as const)('%s：改过去之后读回 HTTP 条目，握手成功并拿到工具清单', async (client) => {
     seed(client)
-    expect(migrateMcpHostsToHttp([client])[0]).toMatchObject({ ok: true })
+    if (client === 'codex') seedLegacyCodexHttp()
+    else expect(migrateMcpHostsToHttp([client])[0]).toMatchObject({ ok: true })
     const result = await verifyMcp(client)
     expect(result).toMatchObject({ ok: true, reason: 'ok' })
     expect(result.toolCount).toBeGreaterThan(0)
@@ -87,7 +94,7 @@ describe('迁移后的条目：Nomi 自己的验证带身份头真握手', () =>
     seed('claude')
     migrateMcpHostsToHttp(['claude'])
     const file = path.join(homeDir, '.claude.json')
-    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/("x-nomi-mcp-client-proof": ")[^"]+/, '$1bad'))
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/("NOMI_MCP_CLIENT_PROOF": ")[^"]+/, '$1bad'))
     expect(await verifyMcp('claude')).toMatchObject({ ok: false, reason: 'client-auth-missing' })
   })
 })
@@ -106,7 +113,7 @@ describe('评审 3：身份头只发往本机稳定地址', () => {
     migrateMcpHostsToHttp(['claude'])
     const file = path.join(homeDir, '.claude.json')
     const config = JSON.parse(fs.readFileSync(file, 'utf8'))
-    config.mcpServers.nomi.url = template.replace('__PORT__', String(server.port))
+    config.mcpServers.nomi.env.NOMI_MCP_HTTP_URL = template.replace('__PORT__', String(server.port))
     fs.writeFileSync(file, JSON.stringify(config, null, 2))
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
     const result = await verifyMcp('claude')
@@ -116,7 +123,7 @@ describe('评审 3：身份头只发往本机稳定地址', () => {
 
   it('Codex 的 TOML 地址被改成外部地址：同样不发请求', async () => {
     seed('codex')
-    migrateMcpHostsToHttp(['codex'])
+    seedLegacyCodexHttp()
     const file = path.join(homeDir, '.codex', 'config.toml')
     fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/url = "[^"]+"/, 'url = "http://evil.example/mcp"'))
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
@@ -157,7 +164,7 @@ describe.skipIf(!REAL)('真宿主握手（临时 HOME，不碰真实配置）', 
 
   it.skipIf(!has(CODEX))('Codex：app-server 的 mcpServerStatus/list 给出 nomi 的工具清单', async () => {
     seed('codex')
-    expect(migrateMcpHostsToHttp(['codex'])[0]).toMatchObject({ ok: true })
+    seedLegacyCodexHttp()
     const child = spawn(CODEX, ['app-server'], {
       shell: process.platform === 'win32',
       env: { ...process.env, HOME: homeDir, USERPROFILE: homeDir, CODEX_HOME: path.join(homeDir, '.codex') },

@@ -1,3 +1,5 @@
+import { ResourceTemplate } from '@modelcontextprotocol/server'
+
 // 能力核 skills.list / skills.read 返回的形状（协议层据此把技能映射成 MCP resources/prompts）。
 export type SkillSummaryFrame = {
   name: string
@@ -10,6 +12,10 @@ export type SkillSummaryFrame = {
 export type SkillContentFrame = SkillSummaryFrame & { body: string }
 
 export const SKILL_URI_PREFIX = 'nomi-skill://'
+export const skillFileTemplate = new ResourceTemplate(
+  SKILL_URI_PREFIX + '{directoryName}/{packageVersion}/{contentHash}/{+filePath}', { list: undefined },
+)
+
 export function skillResourceUri(skill: SkillSummaryFrame, filePath = 'SKILL.md'): string | null {
   if (!/^[A-Za-z0-9._-]{1,160}$/.test(skill.directoryName)) return null
   if (!/^[A-Za-z0-9._-]{1,80}$/.test(skill.packageVersion)) return null

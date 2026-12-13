@@ -27,7 +27,7 @@ describe('MCP L1 tools/list_changed notification', () => {
       // canvas.write 对外是手写传输（`nomi_canvas_edit`），不在派生 sources 里；描述仍从三个画布写动词派生。
       expect(sources.some(source => source.contractId === 'canvas.write')).toBe(false)
       expect(listed.tools.find(tool => tool.name === CANVAS_WRITE_CAPABILITY.aliases.mcp)?.description)
-        .toBe(mcpToolDescription(CANVAS_WRITE_CAPABILITY, specsForCapability(CANVAS_WRITE_CAPABILITY.id)))
+        .toContain(mcpToolDescription(CANVAS_WRITE_CAPABILITY, specsForCapability(CANVAS_WRITE_CAPABILITY.id)))
       expect(sources.some(source => source.contractId === 'document.write')).toBe(true)
       expect(sources.some(source => source.contractId === 'asset.read')).toBe(true)
       for (const source of sources) {
@@ -53,6 +53,7 @@ describe('MCP L1 tools/list_changed notification', () => {
     await settle()
     const listed = frames.find((frame) => frame.id === 1)?.result as { tools: Array<{ name: string; title?: string }> } | undefined
     expect(listed).toBeDefined()
+    for (const tool of listed!.tools) expect(tool.title, tool.name).toMatch(/^[A-Za-z]/)
     expect(listed?.tools.find((tool) => tool.name === 'nomi_timeline_edit')?.title).toBe('Preview, apply or undo timeline edits')
     protocol.dispose()
   })
@@ -184,5 +185,101 @@ describe('MCP tools/call 参数边界（SDK 校验器）', () => {
     for (const tool of MCP_TOOL_CATALOG) {
       expect(validateToolArguments(tool.name, tool.inputSchema, {})?.message ?? '', tool.name).not.toContain('无效工具 schema')
     }
+  })
+})
+
+describe('published MCP edit requirements', () => {
+  it('keeps concrete edit signatures and a directly callable create example for typed clients', () => {
+    const canvas = MCP_TOOL_CATALOG.find(tool => tool.name === 'nomi_canvas_edit')!
+    for (const tool of [canvas, MCP_TOOL_CATALOG.find(tool => tool.name === 'nomi_timeline_edit')!]) {
+      expect(tool.inputSchema).not.toHaveProperty('$ref')
+      expect(tool.inputSchema).toHaveProperty('properties.operation.enum')
+    }
+    const example = JSON.parse(canvas.description.split('. ')[0]!)
+    expect(example).toMatchObject({ operation: 'create_canvas_nodes', summary: expect.any(String) })
+    expect(validateToolArguments(canvas.name, canvas.inputSchema, example)).toBeNull()
+    expect(() => canvas.build(example)).not.toThrow()
+  })
+
+  it.each([
+    ['nomi_canvas_edit', { operation: 'tidy_canvas' }],
+    ['nomi_canvas_edit', { operation: 'create_canvas_nodes', summary: 'Rain', nodes: [{ kind: 'text', clientId: 'n', title: 'Rain', prompt: 'Rain' }] }],
+    ['nomi_timeline_edit', { operation: 'undo', undoToken: 'receipt', expectedRevision: 'revision' }],
+  ] as const)('keeps unrelated requirements off %s %j', (name, args) => {
+    const tool = MCP_TOOL_CATALOG.find(tool => tool.name === name)!
+    const input = { leaseHandle: 'lease', ...args }
+    expect(validateToolArguments(name, tool.inputSchema, input)).toBeNull()
+    expect(() => tool.build(input)).not.toThrow()
+    expect(validateToolArguments(name, tool.inputSchema, args)).not.toBeNull()
+  })
+
+  it.each([
+    ['nomi_canvas_edit', { operation: 'create_canvas_nodes', nodes: [{ kind: 'text', clientId: 'n', title: 'Rain', prompt: 'Rain' }] }, 'summary'],
+    ['nomi_timeline_edit', { operation: 'preview' }, 'plan'],
+    ['nomi_timeline_edit', { operation: 'apply' }, 'plan'],
+    ['nomi_timeline_edit', { operation: 'undo', expectedRevision: 'r' }, 'undoToken'],
+  ] as const)('publishes and reports the missing %s branch field for %j', async (name, args, field) => {
+    const frames: Array<Record<string, unknown>> = []
+    const invoke = vi.fn(async () => ({}))
+    const protocol = createMcpProtocol({ send: frame => frames.push(frame as Record<string, unknown>), invoke, isAppOpen: () => false, getLocale: () => 'en' })
+    try {
+      protocol.handleIncoming({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} })
+      protocol.handleIncoming({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: { leaseHandle: 'lease', ...args } } })
+      await settle()
+      const listed = frames.find(frame => frame.id === 1)?.result as { tools: Array<{ name: string; description: string; title: string; inputSchema: { properties: Record<string, { description?: string }> } }> }
+      const schema = listed.tools.find(tool => tool.name === name)!.inputSchema
+      expect(validateToolArguments(name, schema, { leaseHandle: 'lease', ...args })).not.toBeNull()
+      const detail = schema.properties[field]?.description
+      const operation = listed.tools.find(tool => tool.name === name)?.description
+      expect.soft(operation?.split('. ').find(text => text.startsWith(args.operation + ' requires '))).toContain(field)
+      expect.soft(detail).toContain(args.operation)
+      expect.soft(detail).toMatch(/required/i)
+      const result = frames.find(frame => frame.id === 2)?.result
+      expect(result).toMatchObject({ isError: true, structuredContent: { nomiOutcome: {
+        errorCode: 'capability_input_invalid', details: { fields: expect.arrayContaining([field]) },
+      } } })
+      expect(JSON.stringify(result)).not.toMatch(/invalid_type|target=models/)
+      expect(invoke).not.toHaveBeenCalled()
+    } finally { protocol.dispose() }
+  })
+})
+
+describe('localized human approval', () => {
+  it.each(['en', 'zh-CN'] as const)('uses %s in destructive and canvas form fields without dispatching a declined write', async locale => {
+    const frames: Array<{ id?: number | string; method?: string; params?: Record<string, unknown> }> = []
+    const invoke = vi.fn()
+    const protocol = createMcpProtocol({ send: frame => frames.push(frame as typeof frames[number]),
+      invoke, isAppOpen: () => true, getLocale: () => locale })
+    const calls = [
+      ['nomi_canvas_maintenance', { leaseHandle: 'lease', operation: 'delete_canvas_nodes', nodeIds: ['a', 'b'], reason: 'tidy' }, 'Delete 2', '删除这 2'],
+      ['nomi_document_edit', { leaseHandle: 'lease', where: 'end', content: 'Draft' }, 'Apply this document', '写入当前项目文稿'],
+      ['nomi_canvas_edit', {
+        leaseHandle: 'lease', operation: 'create_canvas_nodes', summary: 'Rain',
+        nodes: [
+          { clientId: 'one', kind: 'text', title: 'Rain 1', prompt: 'Rain 1' },
+          { clientId: 'two', kind: 'text', title: 'Rain 2', prompt: 'Rain 2' },
+        ],
+      }, 'Add 2 nodes', '往画布加 2 个节点'],
+    ] as const
+    try {
+      protocol.handleIncoming({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: { elicitation: { form: {} } }, clientInfo: { name: 'approval-test', version: '1' } } })
+      await settle()
+      for (const [index, [name, args, en, zh]] of calls.entries()) {
+        frames.length = 0
+        protocol.handleIncoming({ jsonrpc: '2.0', id: 2 + index, method: 'tools/call', params: { name, arguments: args } })
+        await settle()
+        const prompt = frames.find(frame => frame.method === 'elicitation/create')
+        expect(prompt?.params?.message, name).toContain(locale === 'en' ? en : zh)
+        const schema = prompt?.params?.requestedSchema as { properties: { confirm: { title: string; description: string } } }
+        const { title, description } = schema.properties.confirm
+        for (const text of [title, description, String(prompt?.params?.message)]) {
+          expect(text.length).toBeGreaterThan(0)
+          expect(/\p{Script=Han}/u.test(text)).toBe(locale === 'zh-CN')
+        }
+        protocol.handleIncoming({ jsonrpc: '2.0', id: prompt!.id, result: { action: 'decline' } })
+        await settle()
+        expect(invoke).not.toHaveBeenCalled()
+      }
+    } finally { protocol.dispose() }
   })
 })

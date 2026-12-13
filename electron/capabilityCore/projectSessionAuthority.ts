@@ -77,6 +77,12 @@ function scopeForGenerationCapability(capability: McpGenerationCapability): stri
   }
 }
 
+/** These scopes bind Run mutations to a project. They never grant generation or spend approval. */
+export const PRODUCTION_WRITE_METHODS: ReadonlySet<string> = new Set([
+  'production.start', 'production.control', 'production.decide-gate',
+  'production.artifact.revise', 'production.artifact.review', 'production.storyboard.materialize',
+])
+
 /** The session bootstrap can only grant server-owned, non-submit scopes. */
 export function deriveProjectSessionScopes(): readonly string[] {
   // The same project session also authorizes the registered editing ports for the reversible project
@@ -92,6 +98,7 @@ export function deriveProjectSessionScopes(): readonly string[] {
   // the adapters' `authority.requiredScope` cannot drift apart again. Generation submit and export
   // writes stay out on purpose; those are spend/irreversible boundaries, and the gate records that.
   const scopes = new Set<string>([
+    ...PRODUCTION_WRITE_METHODS,
     CANVAS_READ_CAPABILITY.requiredScope,
     CANVAS_WRITE_CAPABILITY.requiredScope,
     DOCUMENT_READ_CAPABILITY.requiredScope,
