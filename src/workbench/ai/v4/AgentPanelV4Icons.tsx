@@ -5,6 +5,9 @@
 // 状态永远在行尾，只用 spinner / ✓ / ⚠ 三个，不用 icon 表达状态。
 //
 // 明令禁用（定稿画的虚线框）：机器人头、闪光「AI」、芯片「模型」、纯转圈无文字、沙漏。
+// 例外（2026-12-13 Mac 协调拍板）：模型切换弹层（AgentPanelV4ModelPopover）图片/视频默认首行「自动选 / Auto」
+// 选用 IconSparkles（与 StoryboardPlanStrategyPanel / CustomCallEditor 同词义，取代与「定位」冲突的 IconFocus2），
+// ACTION_ICONS 动词映射仍严守禁令不变。
 // 这份表就是那条禁令的执行处——任何积木要 icon 都从这里取，不在组件里各写各的三元表达式。
 import React, { type JSX } from 'react'
 import {
@@ -38,6 +41,7 @@ import {
   IconRefresh,
   IconScissors,
   IconSearch,
+  IconSparkles,
   IconTimeline,
   IconTransitionRight,
   IconX,
@@ -104,5 +108,6 @@ export {
   IconPaperclip,
   IconPlus,
   IconRefresh,
+  IconSparkles,
   IconX,
 }
