@@ -7,6 +7,7 @@ import type {
 import type { ProductionRun, RunCommand } from "../productionRun/productionRunTypes";
 import { reservationMaximumForDisplay } from "./approvalReceipt";
 import { spendAuthorizationGates, waitingAuthorizationGates } from "../shared/productionSpendAuthority";
+import { ignoreExpectedError } from "../shared/expectedError";
 import type { ApprovalDecisionRecord, ApprovalDecisionRef } from "./approvalReceiptDecision";
 import type {
   ApprovalReceiptAuthority,
@@ -124,7 +125,7 @@ export function createGenerationGateAnswers(deps: Readonly<{
       : await asked;
     if (result === ABANDONED) {
       // 问的人已经走了：卡上晚到的那一下不再签任何东西。
-      asked.catch(() => {});
+      asked.catch((error) => ignoreExpectedError("generation-gate-abandoned-prompt-rejection", error));
       return notConfirmed;
     }
     if (result?.confirmed !== true) {

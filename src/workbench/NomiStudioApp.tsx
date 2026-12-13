@@ -56,7 +56,7 @@ import { notify } from '../ui/notificationPolicy'
 import { useProjectNotificationTarget } from './project/useProjectNotificationTarget'
 import { getDesktopBridge } from '../desktop/bridge'
 import { toast } from '../ui/toast'
-import { logRendererError } from '../desktop/rendererLog'
+import { logRendererError, logRendererWarn } from '../desktop/rendererLog'
 import { LaneCommandFailure, laneFailureText } from './ai/lane/laneCommandFailure'
 import { projectNotice, projectOperationFailureText, type UserText } from './project/projectOperationFailureText'
 import { useHasTextModel } from './library/useHasTextModel'
@@ -347,7 +347,7 @@ export default function NomiStudioApp(): JSX.Element {
         navigate(buildStudioUrl(hydrated.id), { replace: options.replaceUrl ?? false })
         // Only start background repairs after main has acknowledged the exact
         // committed Surface; the guard prevents any late write after a switch.
-        void runProjectAssetHealthCheck(hydrated.id, surfaceEpoch).catch(() => {})
+        void runProjectAssetHealthCheck(hydrated.id, surfaceEpoch).catch((error) => logRendererWarn('project-asset-health-check-failed', { projectId: hydrated.id }, error))
         module.consumeCategoryMigrationDiagnostic(surfaceEpoch)
         // 旧版（0.23.1 及更早）画布里的分镜表节点这次被收掉了：只说一句（镜头都还在、在哪看写在文案里），不放按钮：切换只有顶栏那一个图标。
         const retiredTables = module.consumeRetiredStoryboardTableCount(surfaceEpoch)

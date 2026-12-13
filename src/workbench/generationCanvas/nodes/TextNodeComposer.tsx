@@ -13,6 +13,7 @@
  */
 import { TEXT_ACTION_INTENT_PROPS } from '../../api/textActionIntent'
 import { isConfirmedEmptyCatalogStatus } from '../../../config/modelCatalogStatus'
+import { logRendererWarn } from '../../../desktop/rendererLog'
 import NodeInputReferenceEntry from './NodeInputReferenceEntry'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -294,7 +295,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
             'placeholder:text-nomi-ink-40 disabled:cursor-not-allowed',
           )}
           onChange={(event) => useGenerationCanvasStore.getState().updateNode(nodeId, { prompt: event.target.value })}
-          onBlur={() => { if (!readOnly) void persistActiveWorkbenchProjectNow().catch(() => {}) }}
+          onBlur={() => { if (!readOnly) void persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('text-composer-blur-persist-failed', { nodeId }, error)) }}
           onKeyDown={(event) => {
             event.stopPropagation()
             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) {

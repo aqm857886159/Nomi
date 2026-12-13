@@ -12,6 +12,7 @@ import type { Vendor } from "../catalog/types";
 import { userVendorBaseUrl } from "../catalog/userVendorBase";
 import { vendorAuthSpec } from "../catalog/vendorAuthSpec";
 import { findIllegalHeader, isJsonRecord } from "../jsonUtils";
+import { ignoreExpectedError } from "../shared/expectedError";
 import { builtinVendorKeyOfKey } from "../shared/builtinVendorIdentity";
 import type { TaskTerminalStatus } from "../shared/contracts/taskStatus";
 import { codeDeclaredFallbackOrigins, fetchVendorWithBaseFallback } from "./vendorBaseFallback";
@@ -133,7 +134,7 @@ export async function readApimartRequestLogSettlement(input: {
       signal: input.signal ?? AbortSignal.timeout(5_000),
     });
     if (!response.ok) {
-      await response.body?.cancel().catch(() => {});
+      await response.body?.cancel().catch((error) => ignoreExpectedError("vendor-cost-body-cancel", error));
       return undefined;
     }
     const body = await response.json().catch(() => null);

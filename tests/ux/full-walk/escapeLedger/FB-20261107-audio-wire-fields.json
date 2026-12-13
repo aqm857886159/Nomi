@@ -13,12 +13,18 @@
     "其它模型声明同类字段漂移由端点合同矩阵检出"
   ],
   "fullWalkJourneys": [],
-  "status": "candidate",
-  "manualReview": "pending",
+  "status": "fixed",
+  "manualReview": "reviewed",
+  "fixedInPr": 1436,
   "evidence": [
-    "electron/catalog/apimartLatestContracts.test.ts"
+    "electron/catalog/apimartLatestContracts.test.ts",
+    "2026-12-13 origin/main (f6068df88) 结账复核：PR #1436（b6142f13c、a1bfb4b14、bb5d1f899）已合入，electron/catalog/apimartLatestContracts.test.ts 实跑全绿"
   ],
-  "completionCommits": [],
+  "completionCommits": [
+    "b6142f13c",
+    "a1bfb4b14",
+    "bb5d1f899"
+  ],
   "rootCauseContract": "docs/fixes/2026-11-07-audio-wire-fields.root-cause.json",
   "classCheck": {
     "kind": "matrix",

@@ -15,6 +15,7 @@
 import net from "node:net";
 import { lookup as dnsLookup } from "node:dns/promises";
 import { isPrivateHost } from "./networkHostPolicy";
+import { ignoreExpectedError } from "./shared/expectedError";
 
 export type ResolvedHostAddress = { address: string; family: 4 | 6 };
 
@@ -113,8 +114,9 @@ async function probeSyntheticResolver(): Promise<OutboundEnvironment> {
       const addresses = await lookupWithTimeout(probeHostname(tld));
       const synthetic = addresses.find((entry) => isBenchmarkingAddress(entry.address));
       if (synthetic) return { syntheticResolver: true, syntheticSample: synthetic.address };
-    } catch {
+    } catch (error) {
       // NXDOMAIN 是**正常解析器**的正确答案，继续问下一个 TLD；两个都没给出合成地址才收工。
+      ignoreExpectedError("dns-synthetic-resolver-probe-nxdomain", error);
     }
   }
   return NO_SYNTHETIC_RESOLVER;

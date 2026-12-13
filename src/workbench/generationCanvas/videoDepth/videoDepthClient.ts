@@ -16,6 +16,7 @@ import {
 } from '../../../../electron/shared/canvas/videoDepthRun'
 import type { VideoDepthErrorCode } from '../../../../electron/shared/observability/errorTaxonomy'
 import { VIDEO_DEPTH_RECIPE } from '../../../../electron/shared/canvas/videoDepth'
+import { ignoreExpectedError } from '../../../../electron/shared/expectedError'
 import { runVideoDepthBatches } from './videoDepthBatchRunner'
 import {
   VIDEO_DEPTH_BATCH_FRAMES,
@@ -130,8 +131,9 @@ export async function runVideoDepth(input: VideoDepthRunInput, deps: VideoDepthR
   if (deps.shouldCancel()) {
     try {
       await deps.bridge.cancel({ jobId: prepared.jobId })
-    } catch {
+    } catch (error) {
       /* 主进程那侧已经收摊了 */
+      ignoreExpectedError('video-depth-cancel-already-settled', error)
     }
     advance({ kind: 'cancel' })
     return state
@@ -143,8 +145,9 @@ export async function runVideoDepth(input: VideoDepthRunInput, deps: VideoDepthR
     worker.cancel()
     try {
       await deps.bridge.cancel({ jobId: prepared.jobId })
-    } catch {
+    } catch (error) {
       /* 主进程那侧已经收摊了 */
+      ignoreExpectedError('video-depth-cancel-already-settled', error)
     }
   }
 

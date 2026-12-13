@@ -1,5 +1,6 @@
 import type { AntigravityCheck, AntigravityTestRequest } from '../../../electron/shared/antigravity'
 import type { AntigravityConnectionStatus, DesktopOnboardingBridge } from '../../desktop/onboardingBridgeTypes'
+import { logRendererWarn } from '../../desktop/rendererLog'
 
 type ConnectionBridge = Pick<DesktopOnboardingBridge, 'antigravityStatus' | 'antigravityTest' | 'antigravityCancel'>
 const defaultRequest: AntigravityTestRequest = { capability: 'text', modelId: 'auto' }
@@ -91,7 +92,7 @@ export function createAntigravityConnectionController({ bridge, onState, saveEna
       if (!alive) return
       alive = false
       generation += 1
-      if (view.busy === 'testing') void bridge?.antigravityCancel().catch(() => {})
+      if (view.busy === 'testing') void bridge?.antigravityCancel().catch((error) => logRendererWarn('antigravity-cancel-failed', undefined, error))
     },
   }
 }

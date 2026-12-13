@@ -5,6 +5,7 @@
 import { isStableLocalMcpUrl, type ConfiguredHttpEntry } from './mcpHostEntries'
 import { MCP_HTTP_CLIENT_HEADER, MCP_HTTP_CLIENT_PROOF_HEADER, MCP_VERIFY_PROBE_NAME } from './mcpHttpEndpoint'
 import { mcpHttpStartFailure } from './mcpHttpListenState'
+import { logWarn } from '../logging/logger'
 import { verifyMcpClient, type AuthenticatedMcpClient } from './security'
 import type { McpVerifyReason } from '../shared/mcpConnectionContract'
 
@@ -38,7 +39,7 @@ export async function verifyHttpEntry(client: AuthenticatedMcpClient, entry: Con
   } finally {
     // 先让 Nomi 那边收掉这条会话（HTTP DELETE），再关本地：SDK 的 close() 只关本地传输，不通知服务端——
     // 不这么做，每点一次「测试连接」就在服务端多留一条会话，攒满上限后会挤掉真实助手的工作会话（C-1）。
-    try { await transport.terminateSession() } catch { /* 结束不了就交给服务端的探针优先淘汰 */ }
-    try { await probe.close() } catch { /* 关不掉不影响结论 */ }
+    try { await transport.terminateSession() } catch (error) { logWarn('mcp', 'mcp-verify-http-terminate-failed', undefined, error) }
+    try { await probe.close() } catch (error) { logWarn('mcp', 'mcp-verify-http-probe-close-failed', undefined, error) }
   }
 }

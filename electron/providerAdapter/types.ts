@@ -1,4 +1,5 @@
 import type { AdapterCompileFailureReason } from "../shared/observability/errorTaxonomy";
+import type { VendorAuthType } from "../shared/catalog/vendorAuth";
 import type {
   AiSdkProviderKind,
   BillingModelKind,
@@ -22,7 +23,7 @@ import type { DeclaredAssetIngestion, DeclaredSelfCheck } from "./declarationCar
 
 export type AdapterMediaProtocol = "openai-videos-v1" | "video-generations-json-v1";
 
-export type AdapterAuthType = "none" | "bearer" | "x-api-key" | "query";
+export type AdapterAuthType = VendorAuthType;
 
 export type ProviderAdapterModelSelection = {
   modelKey: string;

@@ -12,6 +12,7 @@
 import { webContents } from "electron";
 import { WebSocket } from "undici";
 import { appFetch } from "./appFetch";
+import { logWarn } from "./logging/logger";
 import { getAppDispatcher } from "./systemProxy";
 import { readCatalog } from "./catalog/catalogStore";
 import { COMFYUI_VENDOR_KEY, isComfyuiVendor } from "./catalog/types";
@@ -248,7 +249,7 @@ async function probeQueuePosition(entry: WatchEntry): Promise<void> {
     const pending = Array.isArray(data.queue_pending) ? data.queue_pending : [];
     const index = pending.findIndex((item) => Array.isArray(item) && item[1] === entry.promptId);
     if (index >= 0) send(entry, { kind: "queue", queueAhead: index });
-  } catch { /* 排队位次是锦上添花，失败静默 */ }
+  } catch (error) { logWarn("vendor", "comfyui-queue-position-poll-failed", undefined, error); }
 }
 
 function handleBinaryMessage(baseUrl: string, buf: Buffer): void {

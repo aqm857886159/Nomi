@@ -16,6 +16,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { appFetch } from '../appFetch'
 import { outsidePaidDispatch } from '../outboundDispatchEvidence'
+import { ignoreExpectedError } from '../shared/expectedError'
 
 /**
  * 出厂配置：打包时由 `scripts/write-intake-config.mjs` 烤进 `dist-electron/intake-config.json`。
@@ -51,7 +52,7 @@ function baked(): BakedIntakeConfig {
         token: typeof record.token === 'string' ? record.token : '',
       }
     }
-  } catch { /* 未配置 —— 见上面那段。 */ }
+  } catch (error) { ignoreExpectedError('telemetry-intake-baked-config-absent', error) }
   return bakedCache
 }
 

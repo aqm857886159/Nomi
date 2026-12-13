@@ -1,5 +1,5 @@
 import React from 'react'
-import { useNodesInitialized, useStore } from '@xyflow/react'
+import { useNodesInitialized, useOptionsStore } from '@xyflow/react'
 import { markProjectOpenMoment, projectOpenTimelineEnabled } from './projectOpenTimeline'
 
 /**
@@ -9,7 +9,7 @@ import { markProjectOpenMoment, projectOpenTimelineEnabled } from './projectOpen
  */
 function ProjectOpenFlowProbeActive(): null {
   const nodesInitialized = useNodesInitialized()
-  const domNode = useStore((state) => state.domNode)
+  const domNode = useOptionsStore((state) => state.domNode)
   React.useEffect(() => {
     if (nodesInitialized) markProjectOpenMoment('flow-nodes-mounted')
   }, [nodesInitialized])

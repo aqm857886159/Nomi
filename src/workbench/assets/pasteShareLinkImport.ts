@@ -5,6 +5,7 @@
 // 语义见 docs/plan/2026-09-01-tikhub-connector-v1.md。
 import type { TFunction } from 'i18next'
 import { getDesktopBridge } from '../../desktop/bridge'
+import { logRendererWarn } from '../../desktop/rendererLog'
 import { notify } from '../../ui/notificationPolicy'
 import type { TikhubImportResult, TikhubKeyStatus } from '../../desktop/bridgeConnector'
 import { tikhubErrorKindOf } from '../../../electron/shared/contracts/tikhubErrorKinds'
@@ -62,8 +63,9 @@ export async function runPasteShareLinkImport(projectId: string | null, deps: Pa
   let keyStatus: TikhubKeyStatus['status'] = 'missing'
   try {
     keyStatus = ((await bridge.connector.tikhub.keyStatus()) as TikhubKeyStatus).status
-  } catch {
+  } catch (error) {
     /* 读态失败按未配置处理 */
+    logRendererWarn('tikhub-share-link-key-status-failed', undefined, error)
   }
   if (keyStatus !== 'ok') {
     report(t('assetLibrary.pasteLink.errMissingKey'), 'warning')

@@ -25,6 +25,8 @@ import {
   PRIVATE_HOST_IMPORT_OWNERS,
   PRODUCTION_GENERATE_NODE_HOMES,
   RUN_GENERATION_NODE_HOMES,
+  SILENT_EMPTY_CATCH_ASYNC_SELECTORS,
+  SILENT_EMPTY_CATCH_STRICT_SELECTORS,
 } from '../eslint.config.mjs'
 import { parseGateArgs } from './run-gates-contracts.mjs'
 import {
@@ -129,7 +131,8 @@ test('被删的门岗不许悄悄回来：docs-index / doc-status / ledger 与 d
     'scripts/check-door-map.mjs', 'scripts/door-map-lib.mjs', 'scripts/check-cla-workflow.node-test.mjs',
     'scripts/check-transport-assembly.mjs', 'scripts/check-run-task-grant.mjs',
     'scripts/check-run-task-grant.node-test.mjs', 'scripts/check-asset-evidence.mjs',
-    'scripts/asset-evidence-baseline.json',
+    'scripts/asset-evidence-baseline.json', 'scripts/file-size-baseline.json',
+    'scripts/check-file-sizes.test.mjs',
     ...B2_DELETED_FILES,
   ]) {
     assert.ok(!fs.existsSync(path.join(repoRoot, file)), `${file} 应该已删除（P1：不留并行版）`)
@@ -378,6 +381,15 @@ test('SM-gates-B2 选择器逐条变异证明：删掉任一选择器对应逃�
     'export const go = (_electron: any) => _electron["launch"]({});',
     'export const go = (electron: any) => electron[`launch`]({});',
     'export const go = (electron: any) => { const { launch } = electron; return launch; };',
+  ])
+
+  assertEverySelectorNecessary('SILENT_EMPTY_CATCH_ASYNC_SELECTORS', SILENT_EMPTY_CATCH_ASYNC_SELECTORS, [
+    'export async function load(api: any) { try { await api.get(); } catch { /* remain quiet */ } }',
+    'export function save(p: Promise<void>) { void p.catch(() => {}); }',
+  ])
+
+  assertEverySelectorNecessary('SILENT_EMPTY_CATCH_STRICT_SELECTORS', SILENT_EMPTY_CATCH_STRICT_SELECTORS, [
+    'export function init(fn: () => void) { try { fn(); } catch { /* ignore */ } }',
   ])
 })
 
@@ -636,4 +648,31 @@ test('SM-gates-B2 全量真实 ESLint 配置内存正反单测（9 道退役门�
   }
   const propWavesGreen = await errorsOf('src/workbench/generationCanvas/okScope.ts', 'export const append = (state: any, extra: any) => state.plan.waves.push(extra);\n')
   assert.ok(!propWavesGreen.some((m) => m.ruleId === 'generation-scope-one-home/no-restricted-syntax'))
+
+  // ── Meta-Rules Wave A: silent-empty-catch（异步空 catch + 空 .catch(() => {}) + 设置/遥测目录全部空 catch + 无注释 no-empty）──
+  for (const [target, badCatch, expectedRule] of [
+    ['src/workbench/settings/TelemetrySection.tsx', 'export async function refresh(api: any) { try { await api.get(); } catch { /* remain quiet */ } }\n', 'silent-empty-catch/no-restricted-syntax'],
+    ['src/workbench/settings/AiModelsSection.tsx', 'export function init(fn: () => void) { try { fn(); } catch { /* ignore */ } }\n', 'silent-empty-catch-strict/no-restricted-syntax'],
+    ['electron/telemetry/probe.ts', 'export function read(fn: () => void) { try { fn(); } catch { /* ignore */ } }\n', 'silent-empty-catch-strict/no-restricted-syntax'],
+    ['src/workbench/generationCanvas/probe.ts', 'export function save(p: Promise<void>) { void p.catch(() => {}); }\n', 'silent-empty-catch/no-restricted-syntax'],
+    ['electron/capabilityCore/probe.ts', 'export function save(p: Promise<void>) { void p.catch(() => { /* noop */ }); }\n', 'silent-empty-catch/no-restricted-syntax'],
+    ['electron/capabilityCore/probe.ts', 'export function save(p: Promise<void>) { void p.catch(function () {}); }\n', 'silent-empty-catch/no-restricted-syntax'],
+    ['src/workbench/generationCanvas/probe.ts', 'export function parse(s: string) { try { return JSON.parse(s); } catch {} return null; }\n', 'no-empty'],
+  ]) {
+    const hits = await errorsOf(target, badCatch)
+    assert.ok(hits.some((m) => m.ruleId === expectedRule), `${target} 静默空 catch 必红（期望 ${expectedRule}）：${badCatch.trim()}`)
+  }
+
+  for (const [target, goodCatch] of [
+    ['src/workbench/settings/TelemetrySection.tsx', 'export async function refresh(api: any, warn: (e: unknown) => void) { try { await api.get(); } catch (error) { warn(error); } }\n'],
+    ['src/workbench/generationCanvas/probe.ts', 'export function save(p: Promise<void>, warn: (e: unknown) => void) { void p.catch((error) => { warn(error); }); }\n'],
+    ['src/workbench/generationCanvas/probe.ts', 'export function release(el: any, id: number) { try { el.releasePointerCapture(id); } catch { /* already lost */ } }\n'],
+    ['src/workbench/settings/TelemetrySection.test.ts', 'export async function testHelper(api: any) { try { await api.get(); } catch {} }\n'],
+  ]) {
+    const hits = await errorsOf(target, goodCatch)
+    assert.ok(
+      !hits.some((m) => m.ruleId === 'silent-empty-catch/no-restricted-syntax' || m.ruleId === 'silent-empty-catch-strict/no-restricted-syntax' || m.ruleId === 'no-empty'),
+      `${target} 合法写法不应被静默空 catch 规则误伤：${goodCatch.trim()}`,
+    )
+  }
 })
