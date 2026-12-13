@@ -32,3 +32,11 @@
 - [x] 新增功能 / 性能
 - [ ] 花钱
 - [x] 生成效果
+
+## 先查别人
+
+- 依赖里已有？检查 `node_modules/eslint/lib/rules/no-empty.js:1`、`node_modules/prettier/index.d.ts:1` 与 `node_modules/typescript/lib/typescript.d.ts:1`：ESLint 内置 `no-empty` 默认放行带注释空块（`catch { /* ... */ }`），需配合 `no-restricted-syntax` ESQuery 选择器精确拦截异步/Promise/设置目录空 `CatchClause`；文件体积门岗继续复用已装 Prettier 与 TypeScript AST，不引入新依赖。
+- 仓库里已有？检查 `scripts/check-file-sizes.mjs:1`、`scripts/lib/gitPaths.mjs:1`、`electron/logging/logger.ts:1` 与 `src/desktop/rendererLog.ts:1`：主进程与渲染层日志入口已存在但依赖 Electron / 渲染层桥，无法被纯 Node MCP 启动器（`electron/capabilityCore/mcpNodeLauncher.ts:1`）或 Web Worker（`src/lib/removeBackgroundDownload.ts:1`）直接引入，因此需要 4 行零依赖中性边界 `electron/shared/expectedError.ts:1`。
+- 生态里已有？核对 Git `merge-base` 官方文档（https://git-scm.com/docs/git-merge-base）、Meta Sapling touched-file ratchet（https://sapling-scm.com/docs/overview/）与 ESLint `no-restricted-syntax` 官方文档（https://eslint.org/docs/latest/rules/no-restricted-syntax）：并行 PR 棘轮应以 `merge-base` 源码现算替代共享 JSON 基线，静态 AST 规则优于外挂脚本扫描。
+- TikHub 自媒体 / 社区实践里怎么说？查阅 TypeScript / ESLint 社区关于静默空 catch 与 CI 行数门岗的讨论（https://github.com/eslint/eslint/discussions 与 https://typescript-eslint.io/rules/no-floating-promises/）：普遍建议保留同步 DOM 降级注释的同时对异步 `await` 与 Promise `.catch(() => {})` 强制显式处理，并用显式具名清理函数代替行内 `eslint-disable`。
+- 结论：文件体积棘轮与空 catch 阻断全部用仓库已有 Git + Prettier + TypeScript + ESLint 能力实现，零新增第三方包；仅新增 4 行仓库内部中性契约 `electron/shared/expectedError.ts` 并在 `docs/engineering/self-written.json` 登记为 `justified`。
