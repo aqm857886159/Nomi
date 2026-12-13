@@ -20,7 +20,7 @@ import { assetReadInputOf, timelineReadInputOf } from "./verbSemanticInput";
 const OUTPUT_LIMIT = `Long text is truncated to the first ${LANE_MODEL_OUTPUT_MAX_LINES} lines or ${LANE_MODEL_OUTPUT_MAX_BYTES / 1024}KB; the result says so when that happens.`;
 
 export const READ_GUIDELINES = Object.freeze([
-  "Write only IDs read in this conversation. Never guess.",
+  "Read before you write: use only IDs read in this conversation.",
 ]);
 
 /** 「哪一份文稿」只有外部宿主需要说；Agent lane 永远写用户此刻正看着的那份（传输字段，不进语义输入）。 */

@@ -24,7 +24,7 @@
       "profileReason": null,
       "profiles": null,
       "promptGuidelines": [
-        "Write only IDs read in this conversation. Never guess."
+        "Read before you write: use only IDs read in this conversation."
       ],
       "promptSnippet": "Read all canvas nodes (id, kind, title, prompt, model, status), shot rows and checks, links, groups and selection.",
       "publishedJsonSchema": {
@@ -68,7 +68,7 @@
       "profileReason": null,
       "profiles": null,
       "promptGuidelines": [
-        "Write only IDs read in this conversation. Never guess."
+        "Read before you write: use only IDs read in this conversation."
       ],
       "promptSnippet": "Read the full creation document or the user's current selection as plain text.",
       "publishedJsonSchema": {
@@ -116,7 +116,7 @@
       "profileReason": null,
       "profiles": null,
       "promptGuidelines": [
-        "Write only IDs read in this conversation. Never guess."
+        "Read before you write: use only IDs read in this conversation."
       ],
       "promptSnippet": "Read timeline metadata and revision, optionally by startFrame and endFrame.",
       "publishedJsonSchema": {
@@ -220,7 +220,7 @@
       "profileReason": null,
       "profiles": null,
       "promptGuidelines": [
-        "Write only IDs read in this conversation. Never guess."
+        "Read before you write: use only IDs read in this conversation."
       ],
       "promptSnippet": "Search project media or inspect one asset's record, codec, frame usage or waveform.",
       "publishedJsonSchema": {
@@ -317,7 +317,7 @@
         "internal"
       ],
       "promptGuidelines": [
-        "Write only IDs read in this conversation. Never guess."
+        "Read before you write: use only IDs read in this conversation."
       ],
       "promptSnippet": "Read the models the user has connected: each model's modes, parameters with allowed values, and reference slots.",
       "publishedJsonSchema": {
@@ -372,7 +372,7 @@
         "internal"
       ],
       "promptGuidelines": [
-        "Write only IDs read in this conversation. Never guess."
+        "Read before you write: use only IDs read in this conversation."
       ],
       "promptSnippet": "Read one generation or export job: its stage, progress, result reference and what it has cost so far.",
       "publishedJsonSchema": {
@@ -490,7 +490,7 @@
       "profileReason": null,
       "profiles": null,
       "promptGuidelines": [
-        "Write only IDs read in this conversation. Never guess."
+        "Read before you write: use only IDs read in this conversation."
       ],
       "promptSnippet": "Read cached timestamped dialogue segments of a video or audio asset on project frames.",
       "publishedJsonSchema": {
@@ -547,7 +547,7 @@
       "profileReason": null,
       "profiles": null,
       "promptGuidelines": [
-        "Write only IDs read in this conversation. Never guess."
+        "Read before you write: use only IDs read in this conversation."
       ],
       "promptSnippet": "Search cached transcripts for spoken phrases and return matching frame ranges.",
       "publishedJsonSchema": {
@@ -681,7 +681,7 @@
         "internal"
       ],
       "promptGuidelines": [
-        "Write only IDs read in this conversation. Never guess.",
+        "Read before you write: use only IDs read in this conversation.",
         "When YOU compose a node prompt (the user asked you to write or polish it, or only described an idea): high-quality generation prompt, in the SAME language as the user (Chinese user → Chinese prompt). Write it as a STRUCTURED skeleton, not a run-on sentence. When the user supplied the exact prompt text, copy it verbatim instead and add nothing (no extra atmosphere, light or style words). The skeleton:\n- character/scene reference card: stable appearance/environment description + unified style keywords (neutral full-body pose for a character, empty wide establishing shot for a scene; no plot action).\n- image / keyframe shot: scene·time·light → subject·action·expression → shot language (wide / close-up / low-angle…) → style keywords.\n- video shot: camera move (push / pull / pan / track…) → on-screen action progression → rhythm & duration feel; do NOT restate the static keyframe description.\nKeep the same subject's appearance description consistent across shots. agent-artifact nodes carry no prompt: send an empty string."
       ],
       "promptSnippet": "Create or update image, video, audio or 3D shot drafts in the project; document plans are saved without automatic canvas placement.",
@@ -987,7 +987,7 @@
         "internal"
       ],
       "promptGuidelines": [
-        "Write only IDs read in this conversation. Never guess.",
+        "Read before you write: use only IDs read in this conversation.",
         "Local and reversible. Report only what userSees confirms."
       ],
       "promptSnippet": "Link existing nodes as references or tidy layout.",
