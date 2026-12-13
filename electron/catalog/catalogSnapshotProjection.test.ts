@@ -33,11 +33,11 @@ describe("catalogSnapshotProjection privacy & monotonic revision boundary", () =
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-snap-proj-"));
     vi.stubEnv("NOMI_SETTINGS_DIR", root);
-    store.registerCatalogBroadcaster(undefined);
+    store.registerCatalogBroadcaster(() => {});
   });
 
   afterEach(() => {
-    store.registerCatalogBroadcaster(undefined);
+    store.registerCatalogBroadcaster(() => {});
     vi.stubEnv("NOMI_SETTINGS_DIR", undefined);
     fs.rmSync(root, { recursive: true, force: true });
   });
@@ -47,7 +47,8 @@ describe("catalogSnapshotProjection privacy & monotonic revision boundary", () =
       id: "map-1",
       vendorKey: "relay",
       modelKey: "demo-img",
-      profileKind: "text_to_image",
+      taskKind: "text_to_image",
+      name: "Demo Image",
       enabled: true,
       create: {
         method: "POST",
@@ -149,7 +150,8 @@ describe("catalogSnapshotProjection privacy & monotonic revision boundary", () =
     store.upsertModelCatalogMapping({
       vendorKey: "relay",
       modelKey: "demo-img",
-      profileKind: "text_to_image",
+      taskKind: "text_to_image",
+      name: "Demo Image",
       enabled: true,
       create: {
         method: "POST",
