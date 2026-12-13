@@ -17,7 +17,6 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { require as tsxRequire } from 'tsx/cjs/api'
 import {
   assertBuilt,
   makeIsolatedDirs,
@@ -26,14 +25,14 @@ import {
   seedMcpClientIdentityEnv,
 } from './_mcpJourney.mjs'
 
-const { isCreatorVisibleSkill } = tsxRequire('../../electron/skills/skillStore.ts', import.meta.url)
-
 const SKILL_URI_PREFIX = 'nomi-skill://'
 const UI_RESOURCE_URI = 'ui://nomi/live-draft.html'
 
-/** 真相源：仓内 skills/ 经产品发现器与唯一可见性谓词 isCreatorVisibleSkill 过滤后的创作者技能目录集合。 */
+/** 真相源：仓内 skills/ 经产品源码发现器与唯一可见性谓词 isCreatorVisibleSkill 过滤后的创作者技能目录集合。 */
 async function bundledCreatorVisibleSkillDirectories() {
-  const { discoverSkillRecords } = await import('../../dist-electron/agentLane/laneSkillCatalog.mjs')
+  await import('tsx')
+  const { isCreatorVisibleSkill } = await import('../../electron/skills/skillStore.ts')
+  const { discoverSkillRecords } = await import('../../electron/agentLane/laneSkillCatalog.mts')
   const { records } = await discoverSkillRecords([{ path: path.join(repoRoot, 'skills'), origin: 'builtin' }])
   return records
     .filter(isCreatorVisibleSkill)
