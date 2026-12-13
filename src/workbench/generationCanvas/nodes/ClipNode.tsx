@@ -316,7 +316,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
     setPlaying(false)
     setEditingOpen(true)
     setExportMenuOpen(false)
-  }, [meta, node.id, persist, selectNode, selected])
+  }, [meta, node.id, persist, seekPlayheadFrame, selectNode, selected])
 
   // 手势按下的那一刻就让节点与片段的选中态跟上：不等松手的 click（拖动会吞掉 click，选中态就一直落后于手势）。
   const admitGesture = React.useCallback((clipId: string | null) => {
@@ -509,7 +509,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
     }
     canvasWindowInput.addEventListener('keydown', onKeyDown, true)
     return () => canvasWindowInput.removeEventListener('keydown', onKeyDown, true)
-  }, [activeClip, closeEditing, durationFrames, editingOpen, handleDuplicateClip, handleNudgeClip, handleRemoveClip, handleSplitClip, playheadFrame, readOnly, selected])
+  }, [activeClip, closeEditing, durationFrames, editingOpen, handleDuplicateClip, handleNudgeClip, handleRemoveClip, handleSplitClip, playheadFrame, readOnly, seekPlayheadFrame, selected])
 
   const floatingLayerStyle = React.useMemo<React.CSSProperties | null>(() => {
     if (!anchorRect || typeof window === 'undefined') return null
