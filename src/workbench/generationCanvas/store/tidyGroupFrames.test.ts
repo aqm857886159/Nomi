@@ -1,49 +1,119 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { useGenerationCanvasStore } from './generationCanvasStore'
+import { setCanvasEventSinkForTests, type CanvasShadowEvent } from '../events/canvasEventEmitter'
 import type { GenerationCanvasNode, NodeGroup } from '../model/generationCanvasTypes'
 import { frameBoundsFromMembers, frameRectsOverlap, type CanvasFrameRect } from '../model/canvasFrameBounds'
+import { resolveGroupFrameRect } from '../model/canvasGroupFrameRect'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
+
+// F5（2026-12-13 用户反馈）：整理画布只挪节点、不挪分组框 → 框外的被排进框里、框里的被拆开。
+// 合同：每个框和它的成员当一整块搬；没入组的节点排在所有框外；框与框、框与散节点不重叠。
 
 function node(id: string, kind: GenerationCanvasNode['kind'], x: number, y: number, extra: Partial<GenerationCanvasNode> = {}): GenerationCanvasNode {
   return { id, kind, title: id, position: { x, y }, prompt: '', categoryId: 'shots', ...extra }
 }
+const sized = (n: GenerationCanvasNode) => ({ x: n.position.x, y: n.position.y, ...resolveNodeVisualSize(n) })
+const rectOf = (n: GenerationCanvasNode): CanvasFrameRect => {
+  const s = sized(n)
+  return { x: s.x, y: s.y, w: s.width, h: s.height }
+}
+const frameOf = (members: GenerationCanvasNode[]) => frameBoundsFromMembers(members.map(sized))!
+const store = () => useGenerationCanvasStore.getState()
+const byId = (id: string) => store().nodes.find((n) => n.id === id)!
+const groupById = (id: string) => store().groups.find((g) => g.id === id)!
+const drawn = (id: string) => resolveGroupFrameRect(groupById(id), new Map(store().nodes.map((n) => [n.id, n])))!.rect
 
-function rectOf(n: GenerationCanvasNode): CanvasFrameRect {
-  const size = resolveNodeVisualSize(n)
-  return { x: n.position.x, y: n.position.y, w: size.width, h: size.height }
+function group(id: string, nodeIds: string[], frameBounds?: CanvasFrameRect): NodeGroup {
+  return { id, name: id, categoryId: 'shots', nodeIds, ...(frameBounds ? { frameBounds } : {}), createdAt: 1, updatedAt: 1 }
 }
 
-/** 场景（F5 复现）：框里图片 + 视频，框外两个文本 + 一个空图片，点「整理」。 */
+/** F5 复现场景：框里图片 → 视频，框外两个文本 + 一个空图片。 */
 function seedScene() {
-  const members = [node('img', 'image', 300, 400), node('vid', 'video', 700, 400)]
+  const members = [node('img', 'image', 300, 400, { groupId: 'g' }), node('vid', 'video', 700, 400, { groupId: 'g' })]
   const outsiders = [node('t1', 'text', 1500, 100), node('t2', 'text', 1500, 700), node('empty', 'image', 2400, 100)]
-  const frame = frameBoundsFromMembers(members.map((m) => ({ x: m.position.x, y: m.position.y, ...resolveNodeVisualSize(m) })))!
-  const group: NodeGroup = {
-    id: 'g', name: 'G', categoryId: 'shots', nodeIds: ['img', 'vid'], frameBounds: frame, createdAt: 1, updatedAt: 1,
-  }
-  useGenerationCanvasStore.getState().restoreSnapshot({
-    nodes: [...outsiders, ...members.map((m) => ({ ...m, groupId: 'g' }))],
-    edges: [], groups: [group], selectedNodeIds: [],
+  const frame = frameOf(members)
+  store().restoreSnapshot({
+    nodes: [...outsiders, ...members],
+    edges: [{ id: 'e1', source: 'img', target: 'vid', mode: 'reference' }],
+    groups: [group('g', ['img', 'vid'], frame)], selectedNodeIds: [],
   })
-  return { frame }
+  return { frame, members }
 }
 
-function byId(id: string) {
-  return useGenerationCanvasStore.getState().nodes.find((n) => n.id === id)!
-}
+describe('整理画布 × 分组框', () => {
+  beforeEach(() => { seedScene() })
+  afterEach(() => setCanvasEventSinkForTests(null))
 
-describe('整理画布 × 分组框（特征测试，钉住 2026-12-13 修前现状）', () => {
-  it('现状：框纹丝不动，框外节点被排进框里，框内成员被拆开', () => {
-    const { frame } = seedScene()
-    useGenerationCanvasStore.getState().tidyCategory('shots', 1.6)
-    const after = useGenerationCanvasStore.getState()
-    const g = after.groups[0]
-    expect(g.frameBounds).toEqual(frame)
-    const outsiderInFrame = ['t1', 't2', 'empty'].filter((id) => frameRectsOverlap(frame, rectOf(byId(id))))
-    expect(outsiderInFrame.length).toBeGreaterThan(0)
-    expect(['img', 'vid'].every((id) => {
+  it('框和成员整块平移（同一距离），成员之间相对位置不变', () => {
+    const { frame, members } = seedScene()
+    const before = members.map((m) => ({ ...m.position }))
+    store().tidyCategory('shots', 1.6)
+    const g = groupById('g')
+    const dx = g.frameBounds!.x - frame.x
+    const dy = g.frameBounds!.y - frame.y
+    expect(dx !== 0 || dy !== 0).toBe(true)
+    expect(g.frameBounds).toMatchObject({ w: frame.w, h: frame.h })
+    members.forEach((m, i) => {
+      expect(byId(m.id).position).toEqual({ x: before[i].x + dx, y: before[i].y + dy })
+    })
+  })
+
+  it('框外的节点一个都没被排进框里；框里的仍在框里', () => {
+    seedScene()
+    store().tidyCategory('shots', 1.6)
+    const box = drawn('g')
+    for (const id of ['t1', 't2', 'empty']) expect(frameRectsOverlap(box, rectOf(byId(id)))).toBe(false)
+    for (const id of ['img', 'vid']) {
       const r = rectOf(byId(id))
-      return r.x >= frame.x && r.y >= frame.y && r.x + r.w <= frame.x + frame.w && r.y + r.h <= frame.y + frame.h
-    })).toBe(false)
+      expect(r.x >= box.x && r.y >= box.y && r.x + r.w <= box.x + box.w && r.y + r.h <= box.y + box.h).toBe(true)
+    }
+    expect(groupById('g').nodeIds).toEqual(['img', 'vid'])
+  })
+
+  it('整理后排齐：框与散节点、散节点与散节点互不重叠（不是「干脆整组不动」）', () => {
+    seedScene()
+    store().tidyCategory('shots', 1.6)
+    const rects = [drawn('g'), ...['t1', 't2', 'empty'].map((id) => rectOf(byId(id)))]
+    for (let i = 0; i < rects.length; i += 1) for (let j = i + 1; j < rects.length; j += 1) expect(frameRectsOverlap(rects[i], rects[j])).toBe(false)
+    // 框被排进了流式网格：左上角落在整理网格的起点区，而不是留在 (276,328) 老地方
+    expect(groupById('g').frameBounds).not.toEqual(seedScene().frame)
+  })
+
+  it('多个框、空框、旧组（没有 frameBounds）都按整块排，互不重叠', () => {
+    const a = [node('a1', 'image', 300, 300, { groupId: 'ga' }), node('a2', 'image', 700, 300, { groupId: 'ga' })]
+    const b = [node('b1', 'text', 320, 900, { groupId: 'gb' })]
+    store().restoreSnapshot({
+      nodes: [...a, ...b, node('loose', 'image', 400, 400)], edges: [],
+      groups: [group('ga', ['a1', 'a2'], frameOf(a)), group('gb', ['b1']), group('gempty', [], { x: 400, y: 400, w: 400, h: 300 })],
+      selectedNodeIds: [],
+    })
+    store().tidyCategory('shots', 1.6)
+    const rects = [drawn('ga'), drawn('gb'), drawn('gempty'), rectOf(byId('loose'))]
+    for (let i = 0; i < rects.length; i += 1) for (let j = i + 1; j < rects.length; j += 1) expect(frameRectsOverlap(rects[i], rects[j])).toBe(false)
+    expect(groupById('gempty').frameBounds).toMatchObject({ w: 400, h: 300 })
+  })
+
+  it('一次撤销同时还原坐标与框；整理两遍第二遍不打撤销点；事件带上框', () => {
+    const before = seedScene()
+    const events: CanvasShadowEvent[] = []
+    setCanvasEventSinkForTests((batch) => events.push(...batch))
+    store().tidyCategory('shots', 1.6)
+    expect(events.some((e) => e.type === 'canvas.group.updated')).toBe(true)
+    expect(events.filter((e) => e.type === 'canvas.node.moved').map((e) => (e.payload as { nodeId: string }).nodeId).sort())
+      .toEqual(['empty', 'img', 't1', 't2', 'vid'])
+    const tidied = JSON.stringify([store().nodes, store().groups])
+    store().tidyCategory('shots', 1.6)
+    expect(JSON.stringify([store().nodes, store().groups])).toBe(tidied)
+    store().undo()
+    expect(groupById('g').frameBounds).toEqual(before.frame)
+    expect(byId('img').position).toEqual({ x: 300, y: 400 })
+    expect(byId('t1').position).toEqual({ x: 1500, y: 100 })
+  })
+
+  it('没有分组时仍是原来的整理结果（不误伤）', () => {
+    store().restoreSnapshot({ nodes: [node('a', 'image', 900, 900), node('b', 'image', 100, 100)], edges: [], groups: [], selectedNodeIds: [] })
+    store().tidyCategory('shots', 1.6)
+    expect(byId('a').position.x).toBeGreaterThanOrEqual(160)
+    expect(frameRectsOverlap(rectOf(byId('a')), rectOf(byId('b')))).toBe(false)
   })
 })
