@@ -19,6 +19,8 @@ import i18n from '../../../i18n'
 import { nodeNamesInOrder } from '../../generation/list/nodeFallbackName'
 import { canvasScopeUnselectableReasons, hasSelectableCanvasScope, planCanvasGenerationScope } from '../runner/generationScopeFacts'
 import { confirmAndRunPlan } from './batchPlanPreview'
+import { reportCanvasFeedback } from './canvasFeedback'
+import { withProjectAction } from '../../project/projectCanvasReadSurface'
 
 function rowLabel(node: GenerationCanvasNode, fallbackName: string): string {
   const shot = resolveStoryboardShotLabel(node, storyboardLabelSource(useWorkbenchStore.getState().storyboardDesignsByDocumentId))
@@ -107,7 +109,12 @@ export function runGroupGenerate(nodeIds: readonly string[]): 'empty' | 'started
   openBatches.add(batchKey)
   // plan 的成员是默认勾上的那几个；确认后按卡上勾的再问一次主人（见 confirmAndRunPlan 的 itemized）。
   void confirmAndRunPlan(plan, { initiator: 'user', itemized: { rows: groupGenerateRows(plan) } })
-    .catch(() => undefined)
+    // 确认 / 开出价阶段抛错（跑起来之后的失败由 runPlanWithToasts 自己报）：此前整个吞掉，点了「生成」毫无反应。
+    .catch(() => {
+      const projectId = withProjectAction((issued) => issued)?.binding.projectId
+      if (projectId === undefined) return
+      reportCanvasFeedback(i18n.t('generationCommon.batchPlan.exception'), 'error', { projectId, identity: `group-generate:${batchKey}`, reason: 'start-failed', nodeIds: [...nodeIds] })
+    })
     .finally(() => { openBatches.delete(batchKey) })
   return 'started'
 }

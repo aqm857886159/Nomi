@@ -9,6 +9,7 @@ import {
   shouldYieldSettingsEscape,
 } from '../../design/overlayLayers'
 import { getDesktopBridge } from '../../desktop/bridge'
+import { useAutomationPolicyWrite } from './useAutomationPolicyWrite'
 import { useNomiColorScheme } from '../../theme/colorScheme'
 import { getAppLocale, setAppLocale, SUPPORTED_LOCALES, type AppLocale } from '../../i18n'
 import { ScreenshotHotkeySection } from './ScreenshotHotkeySection'
@@ -233,22 +234,13 @@ export function SettingsDialog({
     }
   }, [requestClose, tab])
 
-  const updateAutomationPolicy = React.useCallback((patch: Partial<AutomationPolicySettings>): void => {
-    if (!automationPolicyLoaded) return
-    setAutomationPolicy((current) => {
-      const next = { ...current, ...patch }
-      void getDesktopBridge()
-        ?.settings?.automationPolicy?.set(next)
-        .then((stored) => {
-          if (stored) {
-            setAutomationPolicy(stored)
-            window.dispatchEvent(new CustomEvent('nomi-automation-policy-changed'))
-          }
-        })
-        .catch(() => undefined)
-      return next
-    })
-  }, [automationPolicyLoaded])
+  const { update: updateAutomationPolicy, error: automationPolicyError } = useAutomationPolicyWrite(automationPolicy, setAutomationPolicy, automationPolicyLoaded)
+
+  const automationPolicyBanner = automationPolicyError ? (
+    <p role="alert" data-automation-policy-error className="m-0 shrink-0 border-b border-nomi-line-soft px-4 py-2 text-caption text-nomi-danger-ink">
+      {automationPolicyError}
+    </p>
+  ) : null
 
   return (
     <DesignModal
@@ -445,6 +437,7 @@ export function SettingsDialog({
               title={!automationPolicyLoaded ? t('settings.automation.loading') : undefined}
               className="m-0 flex h-full min-h-0 min-w-0 flex-col overflow-hidden border-0 p-0"
             >
+              {automationPolicyBanner}
               <AiModelsSection
                 settings={automationPolicy}
                 onChange={updateAutomationPolicy}
@@ -457,6 +450,7 @@ export function SettingsDialog({
               title={!automationPolicyLoaded ? t('settings.automation.loading') : undefined}
               className="m-0 flex h-full min-h-0 min-w-0 flex-col overflow-hidden border-0 p-0"
             >
+              {automationPolicyBanner}
               <AutomationPermissionsSection settings={automationPolicy} onChange={updateAutomationPolicy} />
             </fieldset>
           ) : tab === 'about' ? (

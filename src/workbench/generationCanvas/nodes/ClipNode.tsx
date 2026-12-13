@@ -1,5 +1,6 @@
 import { notify } from '../../../ui/notificationPolicy'
 import React, { type JSX } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { IconDownload, IconExternalLink, IconScissors } from '@tabler/icons-react'
@@ -65,7 +66,6 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
   }, [node.id])
 
   const { t } = useTranslation()
-  const canvasNodes = useGenerationCanvasStore((state) => state.nodes)
   const updateNode = useGenerationCanvasStore((state) => state.updateNode)
   const addDerivedOutput = useGenerationCanvasStore((state) => state.addDerivedOutput)
   const selectNode = useGenerationCanvasStore((state) => state.selectNode)
@@ -77,10 +77,11 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
   // 这里读错一格，卡内时间轴的拖/裁就会按错误的屏幕像素→帧换算走位。
   const canvasZoom = useCanvasLiveZoom()
   const isMultiSelectActive = useGenerationCanvasStore((state) => selected && state.selectedNodeIds.length > 1)
-  const upstreamMedia = useGenerationCanvasStore((state) => state.edges
+  // useShallow：选择器每次造新数组，逐项比引用——只有真正的上游节点变了才重渲，画布上别的节点变化不连累它。
+  const upstreamMedia = useGenerationCanvasStore(useShallow((state) => state.edges
     .filter((edge) => edge.target === node.id)
     .map((edge) => state.nodes.find((candidate) => candidate.id === edge.source))
-    .filter((candidate): candidate is GenerationCanvasNode => Boolean(candidate?.result?.url && (candidate.result.type === 'image' || candidate.result.type === 'video'))))
+    .filter((candidate): candidate is GenerationCanvasNode => Boolean(candidate?.result?.url && (candidate.result.type === 'image' || candidate.result.type === 'video')))))
   const [pickerOpen, setPickerOpen] = React.useState(false)
   const [playing, setPlaying] = React.useState(false)
   const [exporting, setExporting] = React.useState<ClipNodeExportAction | null>(null)
@@ -426,7 +427,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
         }
       } else {
         for (const { task, relativePath } of completed) {
-          const existing = canvasNodes.find((candidate) => (
+          const existing = useGenerationCanvasStore.getState().nodes.find((candidate) => (
             candidate.kind === 'video'
             && candidate.meta?.sourceClipNodeId === node.id
             && (task.sourceClipId

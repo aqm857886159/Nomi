@@ -395,12 +395,16 @@ export function importLocalFilesToGenerationCanvas(
     .then((result) => {
       if (result.cancelled) return []
       const notes: string[] = []
-      if (result.skippedOverLimitCount > 0) notes.push(`超过 8 个，已忽略 ${result.skippedOverLimitCount} 个`)
+      if (result.skippedOverLimitCount > 0) notes.push(i18n.t('generationCommon.canvas.importOverLimit', { count: result.skippedOverLimitCount }))
       for (const message of mediaImportRejectionMessages(result.rejected)) notes.push(message)
-      if (result.failedCount > 0) notes.push(`${result.failedCount} 个导入失败`)
+      if (result.failedCount > 0) notes.push(i18n.t('generationCommon.canvas.importFailedCount', { count: result.failedCount }))
       if (notes.length) reportCanvasFeedback(notes.join('；'), result.failedCount > 0 ? 'error' : 'warning', { projectId: projectContext.binding.projectId, identity: 'canvas-import', reason: 'import-incomplete' })
       // 只返回导入**成功**的：失败的卡留在画布上（error，可重试），不算导入好了。
       return result.succeededNodeIds
     })
-    .catch(() => [])
+    .catch(() => {
+      // 整条导入链路抛异常：此前被吞掉，用户拖了没反应也没提示。
+      reportCanvasFeedback(i18n.t('generationCommon.canvas.importFailedAll'), 'error', { projectId: projectContext.binding.projectId, identity: 'canvas-import', reason: 'import-threw' })
+      return []
+    })
 }
