@@ -1,0 +1,208 @@
+{
+  "schemaVersion": 1,
+  "baselineCommit": "4ba46d4430dedd40bd2470f52c8f6540f11cd138",
+  "model": "gemini-4-neon-high (isolated blind-gemini-20q agent, detached worktree)",
+  "rubricSource": "ai-context-blind-20q.json",
+  "answersFile": "blind-answers-gemini.json",
+  "summary": {
+    "totalQuestions": 20,
+    "correct": 16,
+    "partial": 4,
+    "incorrect": 0,
+    "strictAccuracyRate": 0.8,
+    "weightedScore": 18.0,
+    "weightedAccuracyRate": 0.9,
+    "validSymbolAnchors": 114,
+    "totalSymbolAnchors": 114,
+    "validSymbolAnchorRate": 1.0,
+    "bareFilePathRefs": 6,
+    "bareFilePathRefsExisting": 6,
+    "exactRequiredAnchorHits": 59,
+    "exactRequiredAnchorTotal": 73,
+    "staleDocMiscitations": 0,
+    "staleDocsConsultedCount": 0,
+    "notes": "Fresh isolated Gemini on detached 4ba46d443 scored 16/20 correct, 4/20 partial (Q07, Q09, Q14, Q17 — each omitted 1 distinct required file from anchors[] while mechanism prose was 100% accurate), 0 incorrect, 114/114 (100%) valid file#symbol anchors, and 0 stale-doc mis-citations (0 stale docs consulted). Notably avoided the Q17 repoPath stale-header trap."
+  },
+  "perQuestion": [
+    {
+      "id": "Q01",
+      "domain": "Agent 通道",
+      "verdict": "correct",
+      "requiredHits": "2/2",
+      "validSymbolAnchors": "6/6",
+      "staleDocMiscitations": 0,
+      "notes": "Hit both required anchors plus deriveProjectAgentSessionKey, bindLaneProjectSession, openLaneWorkspace, createLaneInputAdmission; exact truth."
+    },
+    {
+      "id": "Q02",
+      "domain": "Agent 通道",
+      "verdict": "correct",
+      "requiredHits": "2/2",
+      "validSymbolAnchors": "5/5",
+      "staleDocMiscitations": 0,
+      "notes": "Hit both required anchors plus presentationResolved, settlePresentation, createLaneExtendedDesktopPorts; exact openedAt#fromGate and 15s grace-period truth."
+    },
+    {
+      "id": "Q03",
+      "domain": "工具注册表",
+      "verdict": "correct",
+      "requiredHits": "2/3 (cited exported LANE_MODEL_TOOL_CATALOG instead of unexported buildCatalog in same file)",
+      "validSymbolAnchors": "6/6",
+      "staleDocMiscitations": 0,
+      "notes": "Hit VERB_DECLARATIONS, assembleVerbDeclarations, MODEL_FACING_TOOL_SPECS, modelFacingToolSpecs, LANE_MODEL_TOOL_CATALOG, LANE_DEFERRED_TOOL_CATALOG; exact truth."
+    },
+    {
+      "id": "Q04",
+      "domain": "工具注册表",
+      "verdict": "correct",
+      "requiredHits": "4/4",
+      "validSymbolAnchors": "6/6",
+      "staleDocMiscitations": 0,
+      "notes": "All 4 required anchors hit; exact reversible_local vs paid boundary and throw-on-violation truth."
+    },
+    {
+      "id": "Q05",
+      "domain": "MCP",
+      "verdict": "correct",
+      "requiredHits": "4/4",
+      "validSymbolAnchors": "7/7",
+      "staleDocMiscitations": 0,
+      "notes": "All 4 required anchors hit plus bootMcpStdioMainProcess, startDesktopMcpHttp, startMcpHttpServer; avoided stale nomi-mcp.mjs server trap."
+    },
+    {
+      "id": "Q06",
+      "domain": "MCP",
+      "verdict": "correct",
+      "requiredHits": "2/3 (cited createProjectSessionAuthority in same file and named authorizeGenerationSubmit + requireApprovalReceipt in mechanism)",
+      "validSymbolAnchors": "5/5",
+      "staleDocMiscitations": 0,
+      "notes": "Complete mechanism truth across timeline:write, initial lease scopes, receipt verification, and generation:submit lease upgrade."
+    },
+    {
+      "id": "Q07",
+      "domain": "预览与导出",
+      "verdict": "partial",
+      "requiredHits": "2/3 (omitted src/workbench/timeline/timelineEdit.ts#setClipFraming from anchors[], though named setClipFraming in mechanism)",
+      "validSymbolAnchors": "6/6",
+      "staleDocMiscitations": 0,
+      "notes": "Mechanism 100% accurate (normalized offsets * stageSize); omitted distinct file timelineEdit.ts from anchors[]."
+    },
+    {
+      "id": "Q08",
+      "domain": "预览与导出",
+      "verdict": "correct",
+      "requiredHits": "4/4",
+      "validSymbolAnchors": "5/5",
+      "staleDocMiscitations": 0,
+      "notes": "All 4 required anchors hit plus tryBuildFiltergraphExport; exact filtergraph cache and finishExportTempInput execution truth."
+    },
+    {
+      "id": "Q09",
+      "domain": "3D 导演台",
+      "verdict": "partial",
+      "requiredHits": "2/4 (omitted DirectorEditor.tsx#DirectorEditor; cited applyDirectorWrite instead of patchPlan in same file)",
+      "validSymbolAnchors": "4/4",
+      "staleDocMiscitations": 0,
+      "notes": "Exact scene3d migration, 2s DIRECTOR_AUTOSAVE_IDLE_MS persistence, and open/closed Agent write-back truth; omitted DirectorEditor.tsx#DirectorEditor."
+    },
+    {
+      "id": "Q10",
+      "domain": "3D 导演台",
+      "verdict": "correct",
+      "requiredHits": "3/3",
+      "validSymbolAnchors": "6/6",
+      "staleDocMiscitations": 0,
+      "notes": "All 3 required anchors hit plus registerDirectorMobileIpc, mobilePacketFromValues, applyMobilePacket; avoided stale useMobileCameraBridge trap."
+    },
+    {
+      "id": "Q11",
+      "domain": "门岗与测试路由",
+      "verdict": "correct",
+      "requiredHits": "4/5 (cited checkRoutingCard + checkRoutingEvidence, the two exported halves of checkRouting)",
+      "validSymbolAnchors": "8/8",
+      "staleDocMiscitations": 0,
+      "notes": "Complete mechanism truth across test-routing.json, validation-policy, inferRoutes, checkRoutingCard, checkRoutingEvidence, evidenceLineVerdict."
+    },
+    {
+      "id": "Q12",
+      "domain": "门岗与测试路由",
+      "verdict": "correct",
+      "requiredHits": "4/5 (cited checkFileSizes instead of evaluateCandidate in same file)",
+      "validSymbolAnchors": "5/5 (+1 existing bare file path scripts/check-docs-index.mjs)",
+      "staleDocMiscitations": 0,
+      "notes": "Exact truth across git-path-quoting, --find-renames 650/800 filesize gate, and validateArchitectureAnchors/hasSymbolDeclaration."
+    },
+    {
+      "id": "Q13",
+      "domain": "设置、凭据与 O-loop 遥测",
+      "verdict": "correct",
+      "requiredHits": "3/4 (cited direct assetRelaySettingsIpc.ts#registerAssetRelaySettingsIpc instead of parent registerSettingsIpc)",
+      "validSymbolAnchors": "6/6",
+      "staleDocMiscitations": 0,
+      "notes": "Hit direct relay IPC, writeAssetRelaySettings, readAssetRelaySettings, registerOnboardingIpc, upsertRendererCatalogVendorApiKey, makeApiKeyRecordFromPlain; exact fail-closed and hasToken truth."
+    },
+    {
+      "id": "Q14",
+      "domain": "设置、凭据与 O-loop 遥测",
+      "verdict": "partial",
+      "requiredHits": "2/4 (omitted electron/telemetry/telemetrySettings.ts#readTelemetrySettings; named prepareOutbox in mechanism)",
+      "validSymbolAnchors": "5/5",
+      "staleDocMiscitations": 0,
+      "notes": "Exact CN/US/other defaults and offline scrubbing/deletion truth; omitted distinct file telemetrySettings.ts from anchors[]."
+    },
+    {
+      "id": "Q15",
+      "domain": "UI 设计系统与拍板图",
+      "verdict": "correct",
+      "requiredHits": "4/4",
+      "validSymbolAnchors": "4/4 (+1 existing bare file path vite.config.ts)",
+      "staleDocMiscitations": 0,
+      "notes": "All 4 required anchors hit plus vite.config.ts alias without invalid symbol citation; exact tool tier 16px/stroke 2 truth."
+    },
+    {
+      "id": "Q16",
+      "domain": "UI 设计系统与拍板图",
+      "verdict": "correct",
+      "requiredHits": "3/3",
+      "validSymbolAnchors": "6/6",
+      "staleDocMiscitations": 0,
+      "notes": "All 3 required anchors hit plus loadManifests, parsePrBoardClaims, expectedBoardAnchor; exact [data-board=\"<id>\"] truth."
+    },
+    {
+      "id": "Q17",
+      "domain": "发版与验证体系",
+      "verdict": "partial",
+      "requiredHits": "2/3 (omitted vitest.config.ts#REAL_MEDIA_TESTS from anchors[], though named REAL_MEDIA_TESTS in mechanism)",
+      "validSymbolAnchors": "5/5 (+2 existing bare file paths vitest.realMedia.config.ts and .github/workflows/desktop-release.yml)",
+      "staleDocMiscitations": 0,
+      "notes": "Mechanism 100% accurate and explicitly caught the in-repo repoPath branch (avoiding the stale real-media-fixtures.json header trap); omitted vitest.config.ts#REAL_MEDIA_TESTS from anchors[]."
+    },
+    {
+      "id": "Q18",
+      "domain": "发版与验证体系",
+      "verdict": "correct",
+      "requiredHits": "4/5 (cited CORE_SMOKE_BLOCKING_CHECK_NAMES derived from CORE_SMOKE_BLOCKING_FIXTURES in same file)",
+      "validSymbolAnchors": "7/7",
+      "staleDocMiscitations": 0,
+      "notes": "Exact ancestor verification and empty-blocking vs used-advisory core smoke truth."
+    },
+    {
+      "id": "Q19",
+      "domain": "规则真源与治理机制",
+      "verdict": "correct",
+      "requiredHits": "4/5 (cited valid top-level key capabilityInventory instead of frameworks in framework-boundaries.json)",
+      "validSymbolAnchors": "6/6 (+2 existing bare file paths)",
+      "staleDocMiscitations": 0,
+      "notes": "Exact rules.json -> gen-rules-view -> rules.md and CLAUDE.md -> gen:agents -> AGENTS.md truth; avoided retired concept-owners.json trap."
+    },
+    {
+      "id": "Q20",
+      "domain": "规则真源与治理机制",
+      "verdict": "correct",
+      "requiredHits": "2/3 (cited ESCAPE_LEDGER_DIR, validateEscapeLedger, contractErrors, classCheckErrors in escape-ledger-lib.mjs and named loadEscapeLedger in mechanism)",
+      "validSymbolAnchors": "6/6",
+      "staleDocMiscitations": 0,
+      "notes": "Exact per-entry escapeLedger, classCheck + contract evidence, and post-2026-11-29 impossible-by-construction vs post-hoc-gate (>=16 chars) truth."
+    }
+  ]
+}
