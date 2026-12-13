@@ -61,6 +61,8 @@ export function ControlGroup({
   return disabled && disabledReason ? <span title={disabledReason} style={{ display: 'contents' }}>{group}</span> : group
 }
 
+const CURRENT_FIELD = '__CURRENT_SECONDS__'
+
 function PreviewTimecode({
   fps,
   totalSeconds,
@@ -78,9 +80,17 @@ function PreviewTimecode({
     if (typeof frame !== 'number' || !Number.isFinite(frame)) return '0.0'
     return (frame / safeFps).toFixed(1)
   })
+  const { template, fixedChars } = React.useMemo(() => {
+    const template = t('timelinePreview.timeSummary', { current: CURRENT_FIELD, total: totalSeconds }).split(CURRENT_FIELD)
+    return { template, fixedChars: template.join('').length }
+  }, [t, totalSeconds])
+  const chars = fixedChars + Math.max(totalSeconds.length, liveSeconds.length)
   return (
-    <span className="min-w-[72px] px-2 text-micro tabular-nums text-[var(--workbench-muted)]">
-      {t('timelinePreview.timeSummary', { current: liveSeconds, total: totalSeconds })}
+    <span
+      className="inline-block h-[1lh] min-w-[72px] shrink-0 whitespace-nowrap px-2 text-micro tabular-nums text-[var(--workbench-muted)] [contain:strict]"
+      style={{ width: `calc(${chars}ch + 1rem)` }}
+    >
+      {template.join(liveSeconds)}
     </span>
   )
 }
@@ -105,7 +115,7 @@ export type PreviewControlBarProps = {
   onAddText: (style: 'caption' | 'title') => void
 }
 
-export function PreviewControlBar({
+export const PreviewControlBar = React.memo(function PreviewControlBar({
   playing, isEmpty, onTogglePlayback, onStepFrame, fps = 30, currentSeconds, totalSeconds,
   muted, onMutedChange, volume, onVolumeChange, isFullscreen, onToggleFullscreen,
   textMenuRef, textMenuOpen, onTextMenuOpenChange, onAddText,
@@ -134,4 +144,4 @@ export function PreviewControlBar({
       </div>
     </div>
   )
-}
+})
