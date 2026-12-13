@@ -14,13 +14,18 @@
     {
       "path": "scripts/build-marketing-site.mjs",
       "symbol": "validateRetiredPageRedirects"
+    },
+    {
+      "path": "scripts/site/check-retired-page-redirects.mjs",
+      "symbol": "runRetiredPageRedirectsCheck"
     }
   ],
   "forbidden_derivations": [],
-  "parity_test": "scripts/build-marketing-site.node-test.mjs",
+  "parity_test": "scripts/site/check-retired-page-redirects.node-test.mjs",
   "allowed_consumers": [
-    "scripts/build-marketing-site.mjs"
+    "scripts/build-marketing-site.mjs",
+    "scripts/site/check-retired-page-redirects.mjs"
   ],
   "since": "2026-12-13",
-  "notes": "合同 docs/fixes/2026-12-13-skill-visibility-and-library-search.root-cause.json：每个从已上线 sitemap.xml 或孤儿 HTML 中下线删除的页面，必须在唯一真源 marketing/_redirects 中配置一条 301 重定向且目标页在本次构建产物里真实存在；校验直接解析 marketing/_redirects，禁止在单测里手抄第二份映射表。"
+  "notes": "合同 docs/fixes/2026-12-13-skill-visibility-and-library-search.root-cause.json：每个从已上线 sitemap.xml 或孤儿 HTML 中下线删除的页面，必须在唯一真源 marketing/_redirects 中配置一条 301 重定向且目标页在本次构建产物里真实存在；构建只用已提交数据（孤儿 HTML）调同一个判定函数，不读 git；与已上线基线（ROOT_CAUSE_BASE_REF 的 sitemap.xml 与 _redirects）的比对只在 CI 检查 scripts/site/check-retired-page-redirects.mjs 里做，基线拿不到即失败；校验直接解析 marketing/_redirects，禁止在单测里手抄第二份映射表。"
 }

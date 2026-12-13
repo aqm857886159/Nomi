@@ -61,7 +61,8 @@
     "electron/capabilityCore/skillSearchTransportAdapters.ts#executeLibrarySearch",
     "electron/capabilityCore/skillSearchTransportAdapters.ts#detectContentLanguage",
     "electron/capabilityCore/mcpProtocol.ts#createNomiMcpServer",
-    "scripts/build-marketing-site.mjs#validateRetiredPageRedirects"
+    "scripts/build-marketing-site.mjs#validateRetiredPageRedirects",
+    "scripts/site/check-retired-page-redirects.mjs#runRetiredPageRedirectsCheck"
   ],
   "external_sources": [
     {
@@ -185,7 +186,7 @@
     "after": 18,
     "why_not": "本次已删除独立的 read_skill（skillRead.ts + skillReadTransportAdapters.ts + skillStore.readSkillContent）整条重复读取门，且不引入会话迁移别名表；保留的 18 扇门分别是单一可见性谓词定义（skillStore.ts）及其五个正交消费面（渲染层列表 IPC、请求技能解析 resolveRequestedSkill、桌面 lane 索引与 read 根、MCP、库检索能力）、唯一语言实测函数 detectContentLanguage 与检索入口 executeLibrarySearch，以及标准能力核动词声明→投影→传输三层架构，职责正交不可再压扁。"
   },
-  "generality_proof": "全仓 grep readSkillRecords 与 isSkillSelectableInWorkbench 核实：创作者技能暴露与解析仅剩应用列表（skillIpc.ts）、请求技能解析（agentContext.ts#resolveRequestedSkill）、桌面 lane 索引与 read 根（laneDesktopRuntime.ts）、MCP（skillStore.ts 与 mcp-skills-integration.e2e.mjs）及库检索（skillSearchTransportAdapters.ts）各处，全部调用同一个 isCreatorVisibleSkill；检索条目语言唯一由 detectContentLanguage(snippet) 实测；官网已上线页面下线后的 301 规则唯一由 scripts/build-marketing-site.mjs#validateRetiredPageRedirects 从 marketing/_redirects 校验。",
+  "generality_proof": "全仓 grep readSkillRecords 与 isSkillSelectableInWorkbench 核实：创作者技能暴露与解析仅剩应用列表（skillIpc.ts）、请求技能解析（agentContext.ts#resolveRequestedSkill）、桌面 lane 索引与 read 根（laneDesktopRuntime.ts）、MCP（skillStore.ts 与 mcp-skills-integration.e2e.mjs）及库检索（skillSearchTransportAdapters.ts）各处，全部调用同一个 isCreatorVisibleSkill；检索条目语言唯一由 detectContentLanguage(snippet) 实测；官网已上线页面下线后的 301 规则唯一由 scripts/build-marketing-site.mjs#validateRetiredPageRedirects 从 marketing/_redirects 校验（基线比对只在 scripts/site/check-retired-page-redirects.mjs，构建不读 git）。",
   "shared_boundaries": [
     {
       "path": "electron/skills/skillStore.ts",
@@ -205,7 +206,7 @@
     {
       "path": "scripts/build-marketing-site.mjs",
       "symbol": "validateRetiredPageRedirects",
-      "responsibility": "在官网构建与 --check 时唯一校验所有已下线页面在 marketing/_redirects 中具备 301 重定向且目标页真实存在。"
+      "responsibility": "在官网构建（孤儿页，只读已提交数据）与 CI 基线检查 scripts/site/check-retired-page-redirects.mjs（基线 sitemap 与 _redirects，拿不到基线即失败）里共用同一判定，唯一校验所有已下线页面在 marketing/_redirects 中具备 301 重定向且目标页真实存在。"
     }
   ],
   "same_class_entry_points": [
@@ -249,7 +250,7 @@
       "path": "scripts/build-marketing-site.mjs",
       "entry_point": "validateRetiredPageRedirects",
       "disposition": "enforced",
-      "evidence": "官网构建与 --check 从唯一真源 marketing/_redirects 校验已下线页面的 301 规则及目标页存在性，删除 builtinSkills.test.ts 中的手抄映射。"
+      "evidence": "官网构建（孤儿页）与 CI 基线检查从唯一真源 marketing/_redirects 校验已下线页面的 301 规则及目标页存在性，删除 builtinSkills.test.ts 中的手抄映射。"
     }
   ],
   "recurrence_of": null,

@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -69,7 +68,7 @@ const outputs = [
   { relativePath: mediaSizesPath, contents: renderMediaSizesModule() },
 ]
 
-function extractSitemapRoutes(xml) {
+export function extractSitemapRoutes(xml) {
   if (!xml) return []
   return [...String(xml).matchAll(/<loc>([^<]+)<\/loc>/g)].flatMap(([, loc]) => {
     try {
@@ -80,31 +79,14 @@ function extractSitemapRoutes(xml) {
   })
 }
 
-export function resolvePublishedBaseRef(repoRoot, env = process.env) {
-  const explicit = env.ROOT_CAUSE_BASE_REF?.trim()
-  if (!explicit || /^0+$/.test(explicit)) return null
-  const verified = spawnSync('git', ['rev-parse', '--verify', `${explicit}^{commit}`], { cwd: repoRoot, encoding: 'utf8' })
-  if (verified.status !== 0 || !verified.stdout.trim()) {
-    throw new Error(`ROOT_CAUSE_BASE_REF is unavailable: ${explicit}`)
-  }
-  return verified.stdout.trim()
-}
-
-function readGitText(repoRoot, ref, relativePath) {
-  if (!ref) return null
-  const result = spawnSync('git', ['show', `${ref}:${relativePath}`], {
-    cwd: repoRoot,
-    encoding: 'utf8',
-    maxBuffer: 16 * 1024 * 1024,
-  })
-  return result.status === 0 ? result.stdout : null
-}
+// 本次构建产物的相对路径集合（「应有页面」的唯一算法，构建与 CI 基线检查共用）。
+export const expectedOutputPaths = new Set(allOutputs.map(({ relativePath }) => relativePath))
 
 /**
- * 下线页面 301 去向的唯一主人：
- * 每个被删除的已上线页面（以已发布 sitemap.xml、当前待删孤儿 HTML 及基线 _redirects 为准）
- * 必须在 marketing/_redirects 有一条 301，且所有 301 的目标页在本次构建产物里存在，否则构建失败。
- * 规则从 marketing/_redirects 读取，不手抄映射。
+ * 下线页面 301 去向的唯一判定函数（构建与 scripts/site/check-retired-page-redirects.mjs 共用）：
+ * 每个被删除的已上线页面（publishedRoutes：基线 sitemap / 基线 _redirects 来源 / 当前待删孤儿 HTML）
+ * 必须在 marketing/_redirects 有一条 301，且所有 301 的目标页在本次构建产物里存在。
+ * 规则从 marketing/_redirects 读取，不手抄映射。构建只喂已提交数据（孤儿 HTML），基线比对在 CI 检查里。
  */
 export function validateRetiredPageRedirects({ expectedOutputs, publishedRoutes, redirectsText }) {
   const rules = parseRedirects(redirectsText)
@@ -146,28 +128,14 @@ export function validateRetiredPageRedirects({ expectedOutputs, publishedRoutes,
 
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   // 生成器不再产出的页面（模型退役、介绍删掉、页面改名）不能留在 marketing/ 里继续上线：
-  // --check 把它们报出来，生成时直接删掉（加新必删旧）；且每个下线已上线页必须在 marketing/_redirects 有有效 301。
-  const expected = new Set(allOutputs.map(({ relativePath }) => relativePath))
+  // --check 把它们报出来，生成时直接删掉（加新必删旧）；且孤儿页必须在 marketing/_redirects 有有效 301；与已上线基线的比对在 CI（check-retired-page-redirects.mjs），构建不读 git。
+  const expected = expectedOutputPaths
   const orphans = listHtmlFiles(root).filter((relativePath) => !expected.has(relativePath))
-  let baseRef
-  try {
-    baseRef = resolvePublishedBaseRef(root)
-  } catch (error) {
-    console.error(`✖ 官网下线页面 301 检查无法确定可信基线：${error instanceof Error ? error.message : String(error)}`)
-    process.exit(1)
-  }
-  const sitemapPath = path.join(siteDir, 'sitemap.xml')
   const redirectsPath = path.join(siteDir, '_redirects')
   const redirectsText = fs.existsSync(redirectsPath) ? fs.readFileSync(redirectsPath, 'utf8') : ''
-  const publishedRoutes = [
-    ...extractSitemapRoutes(readGitText(root, baseRef, 'marketing/sitemap.xml')),
-    ...extractSitemapRoutes(fs.existsSync(sitemapPath) ? fs.readFileSync(sitemapPath, 'utf8') : ''),
-    ...orphans.map(routeFromOutputPath),
-    ...parseRedirects(readGitText(root, baseRef, 'marketing/_redirects') ?? '').map((rule) => rule.from),
-  ]
   const redirectProblems = validateRetiredPageRedirects({
     expectedOutputs: expected,
-    publishedRoutes,
+    publishedRoutes: orphans.map(routeFromOutputPath),
     redirectsText,
   })
 
