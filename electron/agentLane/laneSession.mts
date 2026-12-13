@@ -8,6 +8,7 @@
 //   4. 存量 `0.85.1` v4 JSONL 打开前单向无损升级至 v3（`laneSessionV4Migration.mts`）。
 import { open, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
+import { ignoreExpectedError } from '../shared/expectedError.js';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { JsonValue, Usage } from '@earendil-works/pi-ai';
 import type {
@@ -176,8 +177,9 @@ async function scanSessionDirectory(directory: string): Promise<LaneSessionMetad
         createdAt: header.createdAt,
         modifiedAt: Math.trunc(info.mtimeMs),
       });
-    } catch {
+    } catch (error) {
       // Skip concurrently removed files.
+      ignoreExpectedError('lane-session-file-removed-concurrently', error);
     }
   }
   return found;

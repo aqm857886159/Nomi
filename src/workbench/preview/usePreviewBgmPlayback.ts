@@ -1,4 +1,5 @@
 import React from 'react'
+import { logRendererWarn } from '../../desktop/rendererLog'
 import type { TimelineClip } from '../timeline/timelineTypes'
 import { resolvePreviewMediaVolume } from '../timeline/clipAudio'
 import {
@@ -54,7 +55,7 @@ export function usePreviewBgmPlayback(
     const audio = audioRef.current
     if (!audio || !audioUrl) return
     if (playing) {
-      void audio.play().catch(() => { /* autoplay/解码失败：静默，不阻断画面 */ })
+      void audio.play().catch((error) => logRendererWarn('preview-bgm-play-failed', undefined, error))
       return
     }
     if (!audio.paused) {

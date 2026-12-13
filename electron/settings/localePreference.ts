@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { normalizeDesktopLocale, type DesktopLocale } from '../desktopLocale'
+import { ignoreExpectedError } from '../shared/expectedError'
 
 const PREFERENCES_FILE = 'preferences.json'
 
@@ -37,8 +38,9 @@ export function writePersistedLocale(settingsRoot: string, locale: DesktopLocale
   try {
     const parsed = JSON.parse(fs.readFileSync(target, 'utf8'))
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) existing = parsed as Record<string, unknown>
-  } catch {
+  } catch (error) {
     // A missing or malformed preferences file is replaced with a minimal valid one.
+    ignoreExpectedError('locale-preference-missing-or-malformed', error)
   }
   const preferences = existing.preferences && typeof existing.preferences === 'object' && !Array.isArray(existing.preferences)
     ? existing.preferences as Record<string, unknown>

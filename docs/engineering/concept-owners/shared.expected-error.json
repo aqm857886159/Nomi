@@ -1,0 +1,23 @@
+{
+  "name": "跨进程预期异常显式忽略边界（纯 Node / Worker / 流取消与清理）",
+  "subject": "shared.expected-error",
+  "lifecycle": "projection",
+  "authority_kind": "gateway",
+  "trust_domain": "shared",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/shared/expectedError.ts",
+    "symbol": "ignoreExpectedError"
+  },
+  "write_api": [
+    {
+      "path": "electron/shared/expectedError.ts",
+      "symbol": "ignoreExpectedError"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [],
+  "since": "2026-12-13",
+  "notes": "合同 docs/fixes/2026-12-13-meta-rules-wave-a.root-cause.json：为无法依赖 Electron 主进程 logger 或渲染层 rendererLog 的纯 Node / Web Worker 路径，以及流取消、已关闭句柄与预期控制流清理提供带原因标签的唯一显式忽略入口，与真实失败的 logWarn / logRendererWarn 明确分界。"
+}

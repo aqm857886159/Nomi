@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 
 import { DesignButton, DesignSwitch, DesignTextInput, ICON_TIERS } from '../../design'
 import { getDesktopBridge, type AssetTransportChannelView } from '../../desktop/bridge'
+import { logRendererWarn } from '../../desktop/rendererLog'
 import type { AutomationPolicySettings } from '../../../electron/shared/contracts/automationPolicyContract'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 import { dedupeModelOptions } from '../../config/modelIdentity'
@@ -88,8 +89,9 @@ export function AiModelsSection({
         .then((values) => { if (Array.isArray(values)) setModels(values) })
         // 读失败保留上一份：一次读不到就把下拉清空，用户会以为模型被删了（2026-09-21 同形横扫）。
         .catch(() => undefined)
-    } catch {
+    } catch (error) {
       // 同上——不清 providers。
+      logRendererWarn('ai-models-settings-init-failed', undefined, error)
     }
   }, [])
 

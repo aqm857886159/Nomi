@@ -4,6 +4,7 @@ import type { ModelClass, OnboardingStep } from '../shared/contracts/telemetry'
 import type { NomiProblemIdentity } from '../shared/observability/errorTaxonomy'
 import { recordTelemetryEvent } from './telemetryOutbox'
 import { recordTaskSettlement } from './taskSettlement'
+import { logWarn } from '../logging/logger'
 
 export function modelConnectionAttempt(providerClass: ModelClass) {
   const start = Date.now()
@@ -12,7 +13,7 @@ export function modelConnectionAttempt(providerClass: ModelClass) {
     if (step === 'verify_succeeded') recordTaskSettlement('model.connect', Date.now() - start, { result: 'success' })
     void Promise.resolve().then(() => recordTelemetryEvent({
       eventName: 'onboarding.step', props: { step, providerClass, ...problem },
-    }, app.getVersion(), getDesktopLocale())).catch(() => {})
+    }, app.getVersion(), getDesktopLocale())).catch((error) => logWarn('telemetry', 'onboarding-telemetry-record-failed', { step }, error))
   }
   step('key_submitted')
   return step

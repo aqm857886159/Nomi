@@ -21,7 +21,7 @@
 //   · **2xx 之后流断了也是事实**：读响应体读到一半出错（对端掐了 TCP）记进这次尝试（`bodyBroken`），错误分类据此给
 //     「中途断了」的人话与 network 类别，而不是 SDK 冒出来的裸 `terminated`（独立验收 N1）。
 import { appFetch } from "../appFetch";
-import { logVendorCall } from "../logging/logger";
+import { logVendorCall, logWarn } from "../logging/logger";
 import { markPublicSystemRequestHeaders, redactRequestSecrets, sensitiveRequestHeaderValues } from "./requestPipeline";
 
 /**
@@ -281,7 +281,7 @@ export function observeModelFetch(base: typeof globalThis.fetch, context: { mode
       // 日志只记主机、模型、状态码、耗时——正文一个字都不进日志（见文件头「日志不记正文」）。
       logVendorCall({ vendor: hostOf(url), model: context.modelId, status: response.status, ms: Date.now() - started });
       let body = "";
-      try { body = redact((await response.clone().text()).slice(0, MAX_BODY_CHARS * 2), MAX_BODY_CHARS); } catch { /* body unreadable */ }
+      try { body = redact((await response.clone().text()).slice(0, MAX_BODY_CHARS * 2), MAX_BODY_CHARS); } catch (error) { logWarn("ai", "model-call-response-body-unreadable", { status: response.status }, error); }
       lastAttempt = { kind: "http", status: response.status, url: safeUrl, body };
       return response;
     } catch (error) {

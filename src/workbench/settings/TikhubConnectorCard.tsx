@@ -13,6 +13,7 @@ import { IconExternalLink, IconChevronDown } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { DecisionBar, DesignButton, DesignTextInput, ICON_TIERS, NomiSegmented } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
+import { logRendererWarn } from '../../desktop/rendererLog'
 import type { TikhubKeyStatus, TikhubRouteMode, TikhubRouteStatus } from '../../desktop/bridgeConnector'
 import { tikhubErrorKindOf } from '../../../electron/shared/contracts/tikhubErrorKinds'
 
@@ -35,8 +36,9 @@ function TikhubRouteRow(): JSX.Element | null {
     void bridge.connector.tikhub
       .routeStatus()
       .then((next) => setRoute(next as TikhubRouteStatus))
-      .catch(() => {
+      .catch((error) => {
         /* 读态失败不致命 */
+        logRendererWarn('tikhub-route-status-failed', undefined, error)
       })
   }, [])
 
@@ -148,8 +150,9 @@ export function TikhubConnectorCard(): JSX.Element {
         setStatus(value.status)
         setKeyEditing(value.status !== 'ok')
       })
-      .catch(() => {
+      .catch((error) => {
         /* 读态失败不致命：保持未配置视图 */
+        logRendererWarn('tikhub-key-status-failed', undefined, error)
       })
   }, [])
 

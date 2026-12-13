@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { assertTrustedSender } from "../ipcSenderGuard";
+import { logWarn } from "../logging/logger";
 import { ensureDir, getProjectLocationState, type ProjectLocationSource, type ProjectLocationState } from "../runtimePaths";
 import { findAppOwnedLocation } from "../workspace/workspaceLocationPolicy";
 import { backfillWorkspaceOrigins } from "../workspace/workspaceRegistry";
@@ -60,15 +61,17 @@ export function validateProjectLocationRoot(rootPath: string): ProjectLocationEr
     if (probeFd !== undefined) {
       try {
         fs.closeSync(probeFd);
-      } catch {
+      } catch (error) {
         // 校验失败，保留原设置；清理继续尽力而为。
+        logWarn("settings", "project-location-probe-close-failed", undefined, error);
       }
     }
     if (probePath) {
       try {
         fs.unlinkSync(probePath);
-      } catch {
+      } catch (error) {
         // probe 未成功创建或目录已不可访问。
+        logWarn("settings", "project-location-probe-unlink-failed", undefined, error);
       }
     }
   }

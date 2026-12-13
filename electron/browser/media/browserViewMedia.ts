@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import pLimit from "p-limit";
+import { logWarn } from "../../logging/logger";
 import { renameSyncOnce, renameWithRetry } from "../../jsonFile";
 import { desktopT } from "../../i18n";
 import { captureFileName } from "../captureNaming";
@@ -479,8 +480,9 @@ export async function importBrowserMedia(record: BrowserViewRecord, payload: Bro
       } finally {
         await fd.close();
       }
-    } catch {
+    } catch (error) {
       // 检测失败不影响导入，只是少了「动态图」标注。
+      logWarn("browser", "animated-image-detect-failed", undefined, error);
     }
   }
 

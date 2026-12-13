@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { nativeImage, type WebContents } from "electron";
 import { captureFileName } from "../captureNaming";
+import { logWarn } from "../../logging/logger";
 import type { BrowserDownloadResult, BrowserResourceCaptureRectPayload, BrowserViewRecord } from "../core/browserViewTypes";
 import { captureError, captureErrorCode, decodeDataUrlMedia, normalizeLocalCaptureRect, safeTempFileName } from "./browserCaptureSource";
 import { bgraLumaStats, isBlankFrameLuma } from "./browserMediaValidation";
@@ -116,8 +117,9 @@ export async function captureMediaScreenshotFallback(
   // 等两帧，确保 scrollIntoView 后的画面已合成再截。
   try {
     await contents.executeJavaScript("new Promise((resolve)=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(0))))", true);
-  } catch {
+  } catch (error) {
     // 即便没等到帧也照截，最坏截到滚动前的画面。
+    logWarn("browser", "visual-capture-raf-wait-failed", undefined, error);
   }
 
   const image = await contents.capturePage(rect);

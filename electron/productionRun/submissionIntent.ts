@@ -4,6 +4,7 @@ import path from "node:path";
 import { fsyncDirectoryIfDurable } from "../durability";
 import { isJsonRecord } from "../jsonUtils";
 import { readJsonFile, renameSyncWithRetry, writeJsonFileAtomic } from "../jsonFile";
+import { logWarn } from "../logging/logger";
 import { createProductionRunRepository } from "./productionRunRepository";
 import { createProductionRunLock, inspectProductionRunLockFile } from "./productionRunLock";
 import { productionRunPaths } from "./productionRunPaths";
@@ -321,7 +322,7 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
         const polled = await envelope.markPolled({ observed, status: result.status || "unknown", raw: result });
         if (polled.providerStatus === "succeeded" && result.assets?.length) await envelope.withMaterialization(polled.envelope, async (_current, complete) => complete());
       } finally { lock.release(lease); }
-    } catch { /* see above */ }
+    } catch (error) { logWarn("production-run", "submission-intent-record-result-failed", { runId }, error); }
   }
 
   return { read, current, observation, claim, submit, recordResult, intentId: runId, projectRunOwner, claimProjectRun };

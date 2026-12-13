@@ -13,6 +13,7 @@
 import type { JSONRPCMessage, Transport } from '@modelcontextprotocol/server'
 import type { StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { isTransportLevelFailure, outboundRequestWasNeverWritten } from '../outboundDispatchEvidence'
+import { ignoreExpectedError } from '../shared/expectedError'
 
 export const NOMI_UNREACHABLE_MESSAGE =
   '连不上 Nomi：请先打开 Nomi 再试。 / Cannot reach Nomi: open the Nomi app first, then try again.'
@@ -77,7 +78,7 @@ export async function bridgeStdioToHttp(
     if (closing) return
     closing = true
     // 宿主走了：先让 Nomi 那边收掉这条会话（中止在途调用），再关本地两头。
-    await upstream.terminateSession().catch(() => {})
+    await upstream.terminateSession().catch((error) => ignoreExpectedError('mcp-http-bridge-terminate-session-best-effort', error))
     await Promise.allSettled([upstream.close(), downstream.close()])
     finished()
   }
