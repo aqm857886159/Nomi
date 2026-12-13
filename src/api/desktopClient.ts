@@ -5,6 +5,7 @@ import type {
   AgentChatResponse,
   AgentChatUsage,
 } from '../../electron/shared/contracts/agentChatContracts'
+import type { VendorAuthType } from '../../electron/shared/catalog/vendorAuth'
 
 export type AgentAttachmentPayload = AgentChatAttachment
 export type AgentsChatResponseDto = AgentChatResponse
@@ -32,7 +33,7 @@ export type ProfileKind =
   | 'text_to_3d'
   | 'image_to_3d'
 
-export type ModelCatalogVendorAuthType = 'none' | 'bearer' | 'x-api-key' | 'query'
+export type ModelCatalogVendorAuthType = VendorAuthType
 /** Renderer projection of the code-owned credential flow. Custom vendors omit it. */
 export type ModelCatalogVendorCredentialMode = 'direct-key' | 'certification'
 type ModelCatalogVendorProviderKind = ProviderKind

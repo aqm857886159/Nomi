@@ -14,6 +14,7 @@ import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messag
 import { googleGenerativeAIApi } from '@earendil-works/pi-ai/api/google-generative-ai.lazy';
 import { z } from 'zod';
 import type { NomiModelConfig, NomiPricingBasis } from '../shared/agentLane/laneModelConfig.js';
+import { GENERATED_THINKING_LEVELS, type ThinkingLevelMap } from '../shared/modelFacts.generated.js';
 import { LANE_OUTPUT_TRUNCATED_DIAGNOSTIC, LANE_VENDOR_FAILURE_DIAGNOSTIC } from '../shared/agentLane/laneAssistantFault.js';
 import { BALANCE_CLASSIFIER_MARKER, guardProviderStreams, laneErrorAssistant, withClassifierMarker, type NomiStreamGuard } from './laneProviderGuard.mjs';
 import { observeModelFetch, type ModelCallRecorder } from '../ai/modelCallFetch.js';
@@ -25,6 +26,11 @@ import { logWarn } from '../logging/logger.js';
 export type { NomiStreamGuard } from './laneProviderGuard.mjs';
 
 export type { NomiModelConfig, NomiPricingBasis } from '../shared/agentLane/laneModelConfig.js';
+
+const THINKING_LEVEL_KEY_SET = new Set<string>(GENERATED_THINKING_LEVELS);
+const thinkingLevelMapSchema: z.ZodType<ThinkingLevelMap> = z
+  .record(z.string().nullable())
+  .refine((value) => Object.keys(value).every((key) => THINKING_LEVEL_KEY_SET.has(key)), 'thinkingLevelMap keys must be valid ThinkingLevel');
 
 export const modelConfigSchema = z.object({
   kind: z.enum(['openai-compatible', 'openai-responses', 'anthropic', 'google-generative-ai']),
@@ -45,7 +51,7 @@ export const modelConfigSchema = z.object({
   }).optional(),
   free: z.literal(true).optional(),
   reasoning: z.boolean().optional(),
-  thinkingLevelMap: z.record(z.string().nullable()).optional(),
+  thinkingLevelMap: thinkingLevelMapSchema.optional(),
   compat: z.record(z.unknown()).optional(),
   requestBodyOverrides: z.object({ temperature: z.number().finite().optional(), enable_thinking: z.boolean().optional() }).strict().optional(),
 }).superRefine((model, ctx) => {
