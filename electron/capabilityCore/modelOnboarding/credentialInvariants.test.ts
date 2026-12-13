@@ -74,19 +74,29 @@ describe("密钥两入口并存的两条不变量", () => {
     const store = await import("../../catalog/catalogStore");
     const { dispatchModelSetup } = await import("./dispatch");
     const deps = { sessions: {} as never, owner: "claude" as const, withCredentialElicitationTicket: (value: Record<string, unknown>) => value };
-    const received: Array<{ channel: string; usable?: boolean; hasKey?: boolean }> = [];
-    store.registerCatalogBroadcaster((channel) => {
+    const received: Array<{ channel: string; revision?: number; usable?: boolean; hasKey?: boolean; serialized: string }> = [];
+    store.registerCatalogBroadcaster((channel, snapshot) => {
       const model = store.listModelCatalogModels().find((row) => row.modelKey === "demo-image");
       const vendor = store.listModelCatalogVendors().find((row) => row.key === model?.vendorKey);
-      received.push({ channel, usable: model?.availability.usable, hasKey: vendor?.hasApiKey });
+      received.push({
+        channel,
+        revision: snapshot?.revision,
+        usable: model?.availability.usable,
+        hasKey: vendor?.hasApiKey,
+        serialized: JSON.stringify(snapshot ?? null),
+      });
     });
     const added = await dispatchModelSetup(deps, { action: "submit_declaration", name: "Relay", declaration: cardFor(BOUND) });
     expect(added.ok).toBe(true);
     const vendorKey = (added as { vendorKey: string }).vendorKey;
-    expect(received).toEqual([{ channel: "nomi:model-catalog:changed", usable: false, hasKey: false }]);
+    expect(received).toMatchObject([{ channel: "nomi:model-catalog:changed", usable: false, hasKey: false }]);
     const keyed = await dispatchModelSetup(deps, { action: "set_key", vendorKey, apiKey: SENTINEL_KEY });
     expect(keyed.ok).toBe(true);
-    expect(received.slice(1)).toEqual([{ channel: "nomi:model-catalog:changed", usable: true, hasKey: true }]);
+    expect(received.slice(1)).toMatchObject([{ channel: "nomi:model-catalog:changed", usable: true, hasKey: true }]);
+    expect(received[1]!.revision).toBeGreaterThan(received[0]!.revision!);
+    for (const item of received) {
+      expect(item.serialized).not.toContain(SENTINEL_KEY);
+    }
   });
 
   /**

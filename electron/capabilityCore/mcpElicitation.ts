@@ -1,21 +1,9 @@
-// MCP elicitation wire, both modes in one place (spec 2025-11-25 · client/elicitation).
-//
-//  · form mode  — `elicitation/create` with `requestedSchema`. Structured data comes back through the
-//    client, so it is for confirmations and non-sensitive fields only.
-//  · url mode   — `elicitation/create` with `mode: "url"` + `elicitationId` + `url`. The interaction
-//    happens out of band; the client only consents to opening the URL and never sees the data. The
-//    spec is explicit that secrets (passwords, API keys, tokens) MUST use this mode and MUST NOT use
-//    form mode. Nomi's credential handoff is built on it — see mcpCredentialElicitation.ts.
-//
-// Capability shape (2025-11-25 §Capabilities): `capabilities.elicitation` present means the client can
-// elicit; an EMPTY object means form mode only. URL mode requires an explicit `url` member. A server
-// MUST NOT send a mode the client did not declare, which is why the two flags are separate here.
-//
-// (2026-07-28 moves the same two modes onto the multi-round-trip `InputRequiredResult` envelope and
-// drops `elicitationId`. Nomi negotiates 2025-11-25 as its highest version — see SUPPORTED_PROTOCOL_
-// VERSIONS in mcpProtocol.ts — so this file speaks the 2025-11-25 shape.)
+// SDK owns capability negotiation (including legacy elicitation: {}), wire frames, validation,
+// cancellation and the default 60s timeout. Nomi owns the decision and its user-facing meaning.
+import { SdkError, SdkErrorCode, type ElicitResult, type Server } from '@modelcontextprotocol/server'
+import type { ResultLocale } from './mcpToolResults'
 
-export type ElicitationAction = 'accept' | 'decline' | 'cancel' | 'timeout'
+type ElicitationAction = ElicitResult['action'] | 'timeout' | 'client_error'
 
 /**
  * 花钱那一问在等人：人什么时候回来答都算数，不替他答「否」（Nomi 里的卡 2026-09-11 拍板没有墙钟期限，外部同理）。
@@ -24,45 +12,41 @@ export type ElicitationAction = 'accept' | 'decline' | 'cancel' | 'timeout'
  */
 export const HUMAN_DECISION_TIMEOUT_MS = 2_147_483_647
 
+type Decision = { supported: boolean; action?: ElicitationAction }
 export type ElicitationClient = {
-  /** Boolean confirmation in form mode. `supported:false` = the client cannot ask anyone. */
+  supportsForm: () => boolean
   booleanConfirm(
     input: { message: string; title: string; description: string; timeoutMs?: number },
     signal?: AbortSignal,
-  ): Promise<{ supported: boolean; confirmed?: boolean; action?: ElicitationAction; answer?: { action: ElicitationAction; confirm?: unknown } }>
-  /**
-   * URL mode. Resolves to the user's consent decision only — completion of the out-of-band work is
-   * observed elsewhere (Nomi polls the owning session), exactly as the spec describes: "The response
-   * with action: accept indicates that the user has consented to the interaction. It does not mean
-   * that the interaction is complete."
-   */
+  ): Promise<Decision & { confirmed?: boolean; answer?: { action: ElicitResult['action']; confirm?: unknown } }>
+  /** URL 的 accept 只同意打开页面。密钥绝不进表单，是否保存由主进程会话判定。 */
   requestUrl(
     input: { elicitationId: string; url: string; message: string },
     signal?: AbortSignal,
-  ): Promise<{ supported: boolean; action?: ElicitationAction }>
-  /** `notifications/elicitation/complete` — tells the client the out-of-band interaction finished. */
-  notifyComplete(elicitationId: string): void
+  ): Promise<Decision>
+  notifyComplete(elicitationId: string, signal?: AbortSignal): Promise<void>
 }
 
-const normalizeAction = (raw: unknown): ElicitationAction =>
-  raw === 'accept' || raw === 'decline' || raw === 'cancel' ? raw : 'cancel'
+function failedAction(error: unknown, signal?: AbortSignal) {
+  if (signal?.aborted) throw error
+  return error instanceof SdkError && error.code === SdkErrorCode.RequestTimeout ? 'timeout' : 'client_error'
+}
 
-export function createElicitationClient(deps: {
-  /** 服务端→客户端请求（请求关联、超时、取消由 SDK 承担）。 */
-  sendServerRequest: (method: string, params: unknown, timeoutMs?: number, signal?: AbortSignal) => Promise<unknown>
-  /** 服务端→客户端通知（不带 jsonrpc 外壳，由 SDK 装帧）。 */
-  notify: (notification: { method: string; params: Record<string, unknown> }) => void
-  /** Getters, not snapshots: both are only known after `initialize`. */
-  supportsElicitation: () => boolean
-  supportsUrlElicitation: () => boolean
-  timeoutMs?: number
-}): ElicitationClient {
-  const timeoutMs = deps.timeoutMs ?? 300000
+export function createElicitationClient(
+  server: Pick<Server, 'getClientCapabilities' | 'elicitInput' | 'createElicitationCompletionNotifier'>,
+  requestIdBySignal?: WeakMap<AbortSignal, string | number>,
+): ElicitationClient {
+  const supportsForm = () => Boolean(server.getClientCapabilities()?.elicitation?.form)
+  const options = (signal?: AbortSignal) => ({
+    signal, relatedRequestId: signal && requestIdBySignal?.get(signal),
+  })
   return {
+    supportsForm,
     async booleanConfirm(input, signal) {
-      if (!deps.supportsElicitation()) return { supported: false }
+      if (!supportsForm()) return { supported: false }
       try {
-        const res = (await deps.sendServerRequest('elicitation/create', {
+        const { action, content } = await server.elicitInput({
+          mode: 'form',
           message: input.message,
           requestedSchema: {
             type: 'object',
@@ -71,54 +55,68 @@ export function createElicitationClient(deps: {
             },
             required: ['confirm'],
           },
-        }, input.timeoutMs ?? timeoutMs, signal)) as { action?: string; content?: { confirm?: unknown } } | null
-        // 三态：accept / decline / cancel。只有明确 accept + confirm=true 才能跨过服务端边界。
-        // 人的原话（answer）原样带出去：花钱那一问由主进程再判一次，签不签收据只看主进程。
-        const action = normalizeAction(res?.action)
+        }, { ...options(signal), timeout: input.timeoutMs })
+        // SDK validates content when present. An accept with no content cannot be a human answer.
+        if (action === 'accept' && typeof content?.confirm !== 'boolean') {
+          return { supported: true, confirmed: false, action: 'client_error' }
+        }
+        // 只有明确勾选才进批准路径。主进程仍要独立核验人的原话，签收据。
         return {
-          supported: true,
-          confirmed: res?.action === 'accept' && res?.content?.confirm === true,
-          action,
-          answer: { action, confirm: res?.content?.confirm },
+          supported: true, confirmed: action === 'accept' && content?.confirm === true,
+          action, answer: { action, confirm: content?.confirm },
         }
       } catch (error) {
-        if (signal?.aborted) throw error
-        // 超时/异常 → 当作未确认（不死等、不偷偷花钱）。
-        return { supported: true, confirmed: false, action: 'timeout' }
+        return { supported: true, confirmed: false, action: failedAction(error, signal) }
       }
     },
     async requestUrl(input, signal) {
-      // Sending a url-mode request to a form-only client is a spec violation, and the client is
-      // required to answer -32602. Never send it.
-      if (!deps.supportsUrlElicitation()) return { supported: false }
+      if (!server.getClientCapabilities()?.elicitation?.url) return { supported: false }
       try {
-        const res = (await deps.sendServerRequest('elicitation/create', {
-          mode: 'url',
-          elicitationId: input.elicitationId,
-          url: input.url,
-          message: input.message,
-        }, timeoutMs, signal)) as { action?: string } | null
-        return { supported: true, action: normalizeAction(res?.action) }
+        const { action } = await server.elicitInput({ mode: 'url', ...input }, options(signal))
+        return { supported: true, action }
       } catch (error) {
-        if (signal?.aborted) throw error
-        return { supported: true, action: 'timeout' }
+        return { supported: true, action: failedAction(error, signal) }
       }
     },
-    notifyComplete(elicitationId) {
-      deps.notify({ method: 'notifications/elicitation/complete', params: { elicitationId } })
+    notifyComplete(elicitationId, signal) {
+      return server.createElicitationCompletionNotifier(elicitationId, options(signal))()
     },
   }
 }
 
-/**
- * Read the client's declared elicitation modes from an `initialize` capabilities object.
- * Empty `elicitation: {}` is backwards-compatible shorthand for form mode only.
- */
-export function readElicitationCapability(capabilities: unknown): { form: boolean; url: boolean } {
-  const elicitation = (capabilities as Record<string, unknown> | undefined)?.elicitation
-  if (!elicitation || typeof elicitation !== 'object') return { form: false, url: false }
-  const modes = elicitation as Record<string, unknown>
-  const url = Boolean(modes.url && typeof modes.url === 'object')
-  // A client declaring only `url` supports url; one declaring nothing (or `form`) supports form.
-  return { form: !url || Boolean(modes.form), url }
+/** Call only for a decision which did not grant approval. */
+export function localDecisionReason(confirm: Decision) {
+  if (!confirm.supported) return 'client_cannot_confirm'
+  switch (confirm.action) {
+    case 'accept': return 'unchecked'
+    case 'decline': return 'declined'
+    case 'cancel': return 'cancelled'
+    case 'timeout': return 'timeout'
+    default: return 'client_error'
+  }
+}
+
+export type DenialReason = ReturnType<typeof localDecisionReason>
+
+export function confirmationMessage(reason: DenialReason, locale: ResultLocale, fallback: string) {
+  const en = locale === 'en'
+  switch (reason) {
+    case 'unchecked': return en ? 'The confirmation box was left unchecked.' : '未勾选确认。'
+    case 'cancelled': return en ? 'Confirmation was cancelled.' : '确认已取消。'
+    case 'timeout': return en ? 'The confirmation request timed out.' : '确认请求超时。'
+    case 'client_error': return en ? 'The client could not complete the confirmation request. Check the MCP connection and client support.' : '客户端未能完成确认请求。请检查 MCP 连接和客户端的确认功能。'
+    default: return fallback
+  }
+}
+
+/** All unapproved local actions report the same machine-readable reason and leave the project unchanged. */
+export function localConfirmationRefusal(
+  confirm: Decision, operation: unknown, locale: ResultLocale, fallback: string,
+) {
+  const reason = localDecisionReason(confirm)
+  return {
+    content: [{ type: 'text', text: confirmationMessage(reason, locale, fallback) }],
+    isError: true,
+    structuredContent: { nomiOutcome: { operation, applied: false, denied: true, reason } },
+  }
 }

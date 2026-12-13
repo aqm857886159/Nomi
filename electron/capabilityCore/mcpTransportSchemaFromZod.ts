@@ -28,7 +28,7 @@ export type SchemaLike = Record<string, unknown>;
 /** MCP and Agent publication share the standard whitelist; no second keyword policy. */
 export function findUnsupportedSchemaFeatures(schema: unknown, path = ""): string[] {
   const found: string[] = [];
-  collectStandardSchemaFailures(schema as JsonRecord, path, found);
+  collectStandardSchemaFailures(schema as JsonRecord, path, found, "mcp");
   return found;
 }
 

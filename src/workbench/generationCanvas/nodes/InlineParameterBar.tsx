@@ -13,6 +13,7 @@ import {
 } from '../../../design'
 import type { ModelParameterControl } from '../../../config/modelCatalogMeta'
 import type { ModelOption } from '../../../config/models'
+import { assertNever } from '../../../../electron/shared/contracts/remoteState'
 import { isConfirmedEmptyCatalogStatus, type ModelCatalogStatus } from '../../../config/modelCatalogStatus'
 import {
   type DynamicCatalogControl,
@@ -38,29 +39,37 @@ import {
 
 function withCatalogStatusNote(
   content: JSX.Element,
-  modelCatalogStatus: { status?: ModelCatalogStatus; message: string },
+  modelCatalogStatus: { status: ModelCatalogStatus; message: string },
 ): JSX.Element {
-  if (modelCatalogStatus.status === 'stale_kept') {
-    return (
-      <div className="flex min-w-0 flex-col gap-1">
-        {content}
-        <span role="status" data-model-catalog-stale="true" title={modelCatalogStatus.message} className="min-w-0 break-words text-micro text-nomi-warning">
-          {modelCatalogStatus.message}
-        </span>
-      </div>
-    )
+  switch (modelCatalogStatus.status) {
+    case 'stale_kept':
+      return (
+        <div className="flex min-w-0 flex-col gap-1">
+          {content}
+          <span role="status" data-model-catalog-stale="true" title={modelCatalogStatus.message} className="min-w-0 break-words text-micro text-nomi-warning">
+            {modelCatalogStatus.message}
+          </span>
+        </div>
+      )
+    case 'api_unreachable':
+    case 'incomplete':
+      if (!modelCatalogStatus.message) return content
+      return (
+        <div className="flex min-w-0 flex-col gap-1">
+          {content}
+          <span role="status" data-model-catalog-error="true" title={modelCatalogStatus.message} className="min-w-0 break-words text-micro text-nomi-danger-ink">
+            {modelCatalogStatus.message}
+          </span>
+        </div>
+      )
+    case 'loading':
+    case 'catalog_empty':
+    case 'kind_empty':
+    case 'ready':
+      return content
+    default:
+      return assertNever(modelCatalogStatus.status)
   }
-  if (modelCatalogStatus.status === 'api_unreachable' && modelCatalogStatus.message) {
-    return (
-      <div className="flex min-w-0 flex-col gap-1">
-        {content}
-        <span role="status" data-model-catalog-error="true" title={modelCatalogStatus.message} className="min-w-0 break-words text-micro text-nomi-danger-ink">
-          {modelCatalogStatus.message}
-        </span>
-      </div>
-    )
-  }
-  return content
 }
 
 const PANEL_W = 320
@@ -88,8 +97,8 @@ type InlineParameterBarProps = {
   modelOptions: readonly ModelOption[]
   /** Batch surfaces can provide the shared model picker beside this bar. */
   hideModel?: boolean
-  /** `status` 可选：老调用方（分镜批量等）只给 message；缺它时按「非加载中」处理，保持旧行为。 */
-  modelCatalogStatus: { status?: ModelCatalogStatus; message: string }
+  /** 必填 `status`：编译期禁止省略状态，避免冷启动未知或失败态被静默当成「没有模型」（Proposal #8）。 */
+  modelCatalogStatus: { status: ModelCatalogStatus; message: string }
   renderedControls: DynamicModelControl[]
   selectedModelOption: ModelOption | null
   archetype: ReturnType<typeof resolveArchetypeForOption> // kept for prop compat, no longer used in render
@@ -496,7 +505,14 @@ export default function InlineParameterBar({
                 {footer.send ? (
                   <ComposerSendButton
                     {...footer.send}
-                    disabled={footer.send.disabled || (emptyCatalog && modelCatalogStatus.status === 'loading')}
+                    disabled={
+                      footer.send.disabled
+                      || (emptyCatalog && (
+                        modelCatalogStatus.status === 'loading'
+                        || modelCatalogStatus.status === 'api_unreachable'
+                        || modelCatalogStatus.status === 'incomplete'
+                      ))
+                    }
                   />
                 ) : null}
               </ComposerBarYieldContext.Provider>

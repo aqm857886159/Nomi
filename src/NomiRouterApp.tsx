@@ -1,6 +1,6 @@
 import React, { type JSX } from 'react'
 import { getDesktopBridge } from './desktop/bridge'
-import { notifyModelOptionsRefresh } from './config/modelCatalogCache'
+import { applyPushedCatalogSnapshot, notifyModelOptionsRefresh } from './config/modelCatalogCache'
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { NomiLoadingMark } from './design'
 import { buildStudioUrl } from './utils/appRoutes'
@@ -36,9 +36,13 @@ export default function NomiRouterApp(): JSX.Element {
   useIntegrationSelfCheckNotice()
   React.useEffect(() => {
     const refresh = (): void => notifyModelOptionsRefresh('all')
-    // Invalidate before menu listeners read, irrespective of React effect mount order.
+    // External Playwright walks may dispatch the DOM event directly; route into the single catalog store.
     window.addEventListener('nomi-model-catalog-changed', refresh, true)
-    const unsubscribe = getDesktopBridge()?.modelCatalog.onChanged?.(() => window.dispatchEvent(new Event('nomi-model-catalog-changed')))
+    const unsubscribe = getDesktopBridge()?.modelCatalog.onChanged?.((snapshot) => {
+      if (applyPushedCatalogSnapshot(snapshot) === 'invalid_payload') {
+        notifyModelOptionsRefresh('all')
+      }
+    })
     // 技能盘同理：**唯一的派发点在主进程**（写盘那一层），渲染层只负责把它接进本地总线。
     // 这样三个写入者（面板导入、拖拽、Agent 的 author_skill）不必各自记得喊一声。
     const unsubscribeSkills = getDesktopBridge()?.skill.onChanged?.(() => notifySkillLibraryChanged())

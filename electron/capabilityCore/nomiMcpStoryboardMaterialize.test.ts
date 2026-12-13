@@ -43,12 +43,14 @@ describe('external storyboard materialization MCP seam', () => {
     protocol.handleIncoming({
       jsonrpc: '2.0', id: 2, method: 'tools/call',
       params: { name: 'nomi_run_gate', arguments: {
+        leaseHandle: 'lease-1',
         action: 'materialize',
         projectId: 'project-1', runId: 'run-1', artifactId: 'artifact-storyboard-v1', expectedVersion: 1,
       } },
     })
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(invoke).toHaveBeenCalledWith('production.storyboard.materialize', {
+      leaseHandle: 'lease-1',
       projectId: 'project-1', runId: 'run-1', artifactId: 'artifact-storyboard-v1', expectedVersion: 1,
     }, expect.anything())
     const result = response(frames, 2).result as { content: Array<{ type: string; text: string }>; structuredContent?: { nomiOutcome?: Record<string, unknown> } }

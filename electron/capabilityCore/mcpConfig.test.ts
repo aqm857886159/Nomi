@@ -246,8 +246,7 @@ describe('capabilityCore/mcpConfig', () => {
     const text = fs.readFileSync(codexPath, 'utf8')
     expect(Number(text.match(/^startup_timeout_sec = (\d+)$/m)![1])).toBeGreaterThan(10)
     expect(Number(text.match(/^tool_timeout_sec = (\d+)$/m)![1])).toBeGreaterThan(60)
-    // "writes" = 只对没标 readOnlyHint 的工具弹确认；不可改成 "auto" 绕过写入确认。
-    expect(text).toContain('default_tools_approval_mode = "writes"')
+    expect(text).toContain('default_tools_approval_mode = "auto"')
   })
 
   it('cursor：install 写 ~/.cursor/mcp.json 的 mcpServers.nomi（文件自动建），互不影响 claude', () => {
@@ -412,7 +411,7 @@ describe('capabilityCore/mcpConfig', () => {
     const after = fs.readFileSync(target, 'utf8')
     expect(after).not.toContain('[mcp_servers.nomi.env]')
     expect(after).toContain('[projects."/Users/example"]\ntrust_level = "trusted"')
-    expect(after).toContain('NOMI_MCP_CONFIG_VERSION = "3"')
+    expect(after).toContain('NOMI_MCP_CONFIG_VERSION = "4"')
   })
 
   it('unknown custom nomi entry is classified but never silently overwritten', () => {

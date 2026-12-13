@@ -1,0 +1,32 @@
+{
+  "name": "渲染层遥测隐私设置单一状态仓",
+  "subject": "telemetry.renderer-store",
+  "lifecycle": "preference",
+  "authority_kind": "writer",
+  "trust_domain": "renderer",
+  "fact_kind": "state-machine",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/settings/telemetryStore.ts",
+    "symbol": "useTelemetryStore"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/settings/telemetryStore.ts",
+      "symbol": "useTelemetryStore"
+    },
+    {
+      "path": "src/workbench/settings/telemetryStore.ts",
+      "symbol": "applyTelemetryChoice"
+    },
+    {
+      "path": "src/workbench/settings/telemetryStore.ts",
+      "symbol": "deleteAllTelemetryData"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/settings/TelemetrySection.test.tsx",
+  "allowed_consumers": [],
+  "since": "2026-12-13",
+  "notes": "渲染层唯一的遥测隐私设置 store（TelemetryViewState: loading / unavailable / ready），订阅主进程推送与 TELEMETRY_SETTINGS_SYNC_EVENT，彻底移除 localStorage 同意双写。"
+}

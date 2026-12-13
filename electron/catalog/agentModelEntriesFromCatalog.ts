@@ -25,7 +25,7 @@ export type CatalogAgentModel = { entry: AgentModelEntry; availability: ModelAva
  */
 export function agentModelEntriesFromCatalog(
   state: CatalogState,
-  deps: { keyStatusProbe?: KeyStatusProbe } = {},
+  deps: { keyStatusProbe?: KeyStatusProbe; locale?: "en" | "zh-CN" } = {},
 ): CatalogAgentModel[] {
   const out: CatalogAgentModel[] = [];
   const seen = new Set<string>();
@@ -37,7 +37,9 @@ export function agentModelEntriesFromCatalog(
     rows.push({ vendor: model.vendorKey, vendorName: state.vendors.find((v) => v.key === model.vendorKey)?.name || model.vendorKey,
       modelKey: model.modelKey, moduleId: SINGLE_SHOT_GENERATION_MODULE_ID, kind: model.kind, label: model.labelZh || model.modelKey,
       keyStatus: availability.credentialStatusFor(model.vendorKey), usable: false,
-      statusReason: `声明不完整，需要重新读文档交卡 / Incomplete declaration: read the documentation and resubmit. Missing: ${missing.join(", ")}`,
+      statusReason: deps.locale === "en"
+        ? "Incomplete declaration. Check the docs and resubmit. Missing: " + missing.join(", ")
+        : "声明不完整，请重新读文档交卡。缺少字段：" + missing.join("、"),
       references: { image: false, video: false, audio: false, multiImage: false, referenceModes: [] } });
   }
   for (const row of rows) {

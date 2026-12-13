@@ -22,8 +22,8 @@ import path from 'node:path'
 const SRC = path.resolve(__dirname)
 const EVENT_RE = /^nomi-[a-z0-9-]+$/
 
-/** 派发方/监听方都拿不到、但确实由别处（主进程 / preload / DOM 原生）驱动的事件。 */
-const EXTERNALLY_DRIVEN = new Set<string>([])
+/** 派发方/监听方都拿不到、但确实由别处（主进程 / preload / DOM 原生 / Playwright 走查）驱动的事件。 */
+const EXTERNALLY_DRIVEN = new Set<string>(['nomi-model-catalog-changed'])
 
 type Wiring = { dispatchers: Map<string, Set<string>>; listeners: Map<string, Set<string>> }
 

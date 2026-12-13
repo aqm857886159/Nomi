@@ -3,7 +3,7 @@ import { createEdgeId, createGenerationNode, removeNodes, upsertNode } from '../
 import { normalizeParameterEdges } from '../model/parameterReferenceSlots'
 import { occupiedSize, resolveInsertionPosition } from './resolveInsertionPosition'
 import { stageCanvasRect, visibleCanvasRect, visibleInsertionBounds, visibleInsertionPoint } from './canvasVisibleArea'
-import { tidyCanvasLayout } from './tidyCanvasLayout'
+import { createCanvasTidyActions } from './canvasTidyActions'
 import { getDefaultCategoryForNodeKind, type GenerationCanvasNode, type NodeGroup, type TiptapDocJson } from '../model/generationCanvasTypes'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { resultIdentity, setNodeMainResultPatch } from '../model/nodeResultLifecycle'
@@ -63,7 +63,7 @@ function pushEditBurstBarrier(nodeId: string, state: Parameters<typeof pushUndoS
   lastEditBurst = { nodeId, at: now, generation, position: getActiveCanvasEditPosition() }
 }
 
-export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (set, get) => ({
+export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (set, get, store) => ({
   addNode: (input) => {
     const currentState = get()
     if (input.typeId && !canvasPluginRegistry.resolve(input.typeId)) {
@@ -339,34 +339,7 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
       )
     }
   },
-  tidyCategory: (categoryId, targetAspect) => {
-    const state0 = get()
-    const catNodes = state0.nodes.filter((node) => (node.categoryId || 'shots') === categoryId)
-    if (!catNodes.length) return
-    const idSet = new Set(catNodes.map((node) => node.id))
-    const catEdges = state0.edges.filter((edge) => idSet.has(edge.source) && idSet.has(edge.target))
-    const positions = tidyCanvasLayout(catNodes, catEdges, targetAspect)
-    // 全部位置已是目标态 → 不打撤销点、不持久（避免空操作污染撤销栈 / 触发存盘）。
-    const changed = catNodes.some((node) => {
-      const next = positions.get(node.id)
-      return next && (next.x !== node.position.x || next.y !== node.position.y)
-    })
-    if (!changed) return
-    pushUndoSnapshot(state0)
-    set((state) => {
-      for (const node of state.nodes) {
-        const next = positions.get(node.id)
-        if (next) node.position = { x: next.x, y: next.y }
-      }
-      bumpPersistRevision(state)
-    })
-    emitCanvasGesture(
-      catNodes
-        .map((node) => positions.get(node.id) && { node, pos: positions.get(node.id)! })
-        .filter((entry): entry is { node: GenerationCanvasNode; pos: { x: number; y: number } } => Boolean(entry))
-        .map((entry) => ({ type: 'canvas.node.moved' as const, payload: { nodeId: entry.node.id, position: entry.pos } })),
-    )
-  },
+  ...createCanvasTidyActions(set, get, store),
   deleteSelectedNodes: () => {
     const currentState = get()
     if (!currentState.selectedNodeIds.length) return

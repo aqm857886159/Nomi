@@ -174,6 +174,22 @@ function discriminatorValue(branch: AnyBranch, discriminator: string): string {
   return value;
 }
 
+/** Conditional required keys disappear from the flat object. Keep the full
+ * partition, including branches with no extra keys, for JSON Schema consumers. */
+export function operationRequirements(contract: z.ZodTypeAny) {
+  const { discriminator, branches } = readUnion(contract);
+  const groups = new Map<string, { operations: string[]; required: string[] }>();
+  for (const branch of branches) {
+    const required = Object.keys(branch.shape).filter(field => field !== discriminator &&
+      !branch.shape[field].isOptional() && !branches.every(other => other.shape[field] && !other.shape[field].isOptional()));
+    const key = JSON.stringify(required);
+    const group = groups.get(key) ?? { operations: [], required };
+    group.operations.push(discriminatorValue(branch, discriminator));
+    groups.set(key, group);
+  }
+  return { discriminator, groups: [...groups.values()] };
+}
+
 export interface FlattenOptions {
   /** 进报错用。它是这条信息里唯一能让人「知道去哪儿看」的东西。 */
   readonly name: string;
@@ -189,7 +205,7 @@ export interface FlattenOptions {
  * 产物形状：
  *   · 判别字段 → `z.enum([...分支值])`（不是 `z.literal`——`z.literal` 生成 `const`，
  *     而 Google 的 OpenAPI 3.03 路径不认 `const`，G-05）；
- *   · 其余字段 → 全部 optional，描述前缀标明「哪几个 operation 会用到我」
+ *   · 其余字段 → 各分支都必填的列入 required；描述标明适用及必填的 operation
  *     （模型要靠这个做参数绑定，没有它扁平化就是把 9 张说明书混成一张）；
  *   · 组合约束 → `transform` 里那一次 `union.safeParse`，issue 原样搬过来。
  */
@@ -230,15 +246,22 @@ export function flattenDiscriminatedUnion<T extends z.ZodTypeAny>(
   const shape: z.ZodRawShape = {
     [discriminator]: z
       .enum(values as [string, ...string[]])
-      .describe(options.discriminatorDescription ?? `Action; field annotations identify applicable values.`),
+      .describe(options.discriminatorDescription ?? "Action; field annotations identify applicable values."),
   };
   for (const [field, entry] of merged) {
     // 这个前缀不是装饰：扁平化把 N 张说明书合成了一张，模型必须知道「这个字段属于哪个
     // operation」才填得对。ToolRobustBench 把这一段单独归成「参数绑定」失败，
     // 而它恰恰是扁平化唯一可能引入的新失败模式——所以补偿必须和扁平化同一处生成。
+    // Root unions cannot be published to all hosts. Derive the per-operation
+    // requirements before flattening loses optionality (e.g. edges is optional
+    // on create, required on connect). Never mark other branches as required.
+    const required = branches.flatMap((branch, i) =>
+      branch.shape[field] && !branch.shape[field].isOptional() ? [values[i]] : []);
     const scope = `[for ${entry.operations.join(", ")}]`;
-    const existing = entry.schema.description;
-    shape[field] = entry.schema.describe(existing ? `${scope} ${existing}` : scope).optional();
+    const constraint = required.length === entry.operations.length ? "Required."
+      : required.length ? `Required for ${required.join(", ")}.` : "";
+    const described = entry.schema.describe([scope, constraint, entry.schema.description].filter(Boolean).join(" "));
+    shape[field] = required.length === branches.length ? described : described.optional();
   }
 
   return z
