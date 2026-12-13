@@ -885,6 +885,26 @@
   ],
   "entries": [
     {
+      "id": "expected-error-boundary",
+      "capability": "跨进程预期异常显式忽略边界（纯 Node / Web Worker / 流取消与清理控制流）：与生产静默空 catch ESLint 门岗配套的 0 依赖中性辅助函数",
+      "status": "justified",
+      "paths": [
+        "electron/shared/expectedError.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "ESLint no-restricted-syntax 与行内 eslint-disable 注释",
+          "source": "https://eslint.org/docs/latest/rules/no-restricted-syntax"
+        },
+        {
+          "name": "Nomi 主进程 logWarn / 渲染层 logRendererWarn（依赖 Electron / 渲染层桥，纯 Node MCP 启动器与 Web Worker 不可直接引入）",
+          "source": "electron/logging/logger.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：Nomi 生产代码启用 silent-empty-catch ESLint 规则且禁止用行内 eslint-disable 或扩大 eslint-suppressions.json 绕过；而纯 Node 入口（mcpNodeLauncher/mcpProtocol）、Web Worker（removeBackgroundDownload）与流取消（boundedResponse）无法引入 Electron logger，又需要显式标注原因标签以区分「预期清理」与「真实失败」。这是一个 4 行零依赖的仓库内部契约符号，没有对应外部库。",
+      "revisitWhen": "若未来跨进程统一日志层提供纯 Node / Worker 零依赖无副作用出口时合并替换"
+    },
+    {
       "id": "workbench-session-history",
       "capability": "时间轴和剪辑布局的会话历史、回执授权及快捷键归属",
       "status": "justified",
@@ -1496,13 +1516,20 @@
         }
       ],
       "whyNotIntegrated": "2026-11-23 实查校准（修正此前将 14 个文件统算成手写协议层的口径）：（1）6 个文件已直接走官方 MCP TypeScript SDK v2（f6c57c182 起）：mcpProtocol.ts（@modelcontextprotocol/server）、mcpStdioServer.ts（@modelcontextprotocol/server/stdio）、mcpNodeLauncher.ts（@modelcontextprotocol/server/stdio）、mcpHttpServer.ts（@modelcontextprotocol/node + server）、mcpHttpForwarder.ts（@modelcontextprotocol/client + server/stdio）、mcpVerifyHttp.ts（@modelcontextprotocol/client）；原名单外真正残留的手写 stdio JSON-RPC 客户端探针 mcpVerify.ts 亦已同刀换为 @modelcontextprotocol/client（Client + StdioClientTransport），删去手写 spawn/分帧/拼帧。（2）7 个文件属 Nomi 独有领域与宿主接入胶合，非 MCP 协议层：mcpTransportSchemaFromZod.ts（Zod v3 契约压平为模型兼容超集，SDK 只认 Zod v4 且字节必变）、mcpHttpDesktop.ts（桌面生命周期拉起本机 HTTP）、mcpHttpEndpoint.ts（固定回环地址与 PID 存活防凭据外泄）、mcpHttpListenState.ts（端口冲突 UI 状态）、mcpHostMigration.ts（外部宿主配置迁移与回滚）、mcpHostEntries.ts（各宿主 JSON/TOML 条目解析与所有权分类）、hostConfigWrite.ts（复用 productionRunLock 的同步原子写盘门；不接 proper-lockfile/平台锁原因见 alternativesChecked）。（3）仅剩 1 个手写传输转发桥 mcpHttpBridge.ts 暂留：它在 SDK Transport / StreamableHTTPClientTransport 之上实现协商版本透传、404 会话失效重握手、保活探活与 4 类故障文案；待社区代理 mcp-remote 实测通过或 Claude Desktop 原生支持 Streamable HTTP 后连同旧 stdio 启动器一起退役。另注：mcpAppWidget.ts（SEP-1865 UI 卡片）与 mcpElicitation.ts（2025-11-25 确认形态）不在本条目 14 路径内、本刀不动。",
-      "revisitWhen": "待 mcpHttpBridge.ts 经 mcp-remote 实测替代或随 Claude Desktop 原生 Streamable HTTP 退役，且两个旧 stdio 启动器（mcpStdioServer.ts / mcpNodeLauncher.ts）按 2026-11-16 方向检查收口后，本条改为 justified 并仅保留 Nomi 领域胶合路径"
+      "revisitWhen": "2026-12-13 Meta-Rules Wave A 仅对 6 处既有空 catch 接入 ignoreExpectedError（每文件 +1~2 行 import/回调，未新增协议实现）；待 mcpHttpBridge.ts 经 mcp-remote 实测替代或随 Claude Desktop 原生 Streamable HTTP 退役，且两个旧 stdio 启动器（mcpStdioServer.ts / mcpNodeLauncher.ts）按 2026-11-16 方向检查收口后，本条改为 justified 并仅保留 Nomi 领域胶合路径"
     },
     {
       "id": "network-stack",
       "capability": "代理 / SOCKS / 系统代理探测与硬化 fetch（地址判据只剩「抓来的文字进模型」的入口）",
       "status": "under-review",
-      "reviewBy": "2026-11-30",
+      "reviewBy": "2027-01-12",
+      "renewed": [
+        {
+          "on": "2026-12-13",
+          "from": "2026-11-30",
+          "reason": "Meta-Rules Wave A 仅清理 3 处既有异步空 catch 为 logWarn/ignoreExpectedError，未改代理或出站策略架构；网络栈评估延至 2027-01-12 完成"
+        }
+      ],
       "paths": [
         "electron/proxySettings.ts",
         "electron/systemProxy.ts",

@@ -199,7 +199,7 @@ async function readAuthenticatedDiscountedPrice(
         signal: AbortSignal.timeout(8000),
       });
       if (!response.ok) {
-        await response.body?.cancel().catch((error) => ignoreExpectedError("vendor-price-preview-body-cancel", error));
+        await response.body?.cancel().catch((error) => ignoreExpectedError("vendorPricePreview:body-cancel", error));
         return null;
       }
       const body = await response.json().catch(() => null);
