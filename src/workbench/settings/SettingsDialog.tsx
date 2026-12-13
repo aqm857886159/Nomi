@@ -289,7 +289,7 @@ export function SettingsDialog({
           ref={navRef}
           data-settings-nav
           aria-label={t('settings.title')}
-          className="flex w-full flex-none flex-row gap-2 overflow-x-auto border-b border-nomi-line bg-nomi-ink-05 p-2 sm:w-[188px] sm:flex-col sm:gap-4 sm:overflow-y-auto sm:overflow-x-visible sm:border-b-0 sm:border-r sm:p-3"
+          className="flex w-full flex-none flex-row gap-2 overflow-x-auto border-b border-nomi-line-soft bg-nomi-ink-05 p-2 sm:w-[188px] sm:flex-col sm:gap-4 sm:overflow-y-auto sm:overflow-x-visible sm:border-b-0 sm:border-r sm:p-3"
         >
           <div className="hidden px-2 py-1 text-body-sm font-semibold text-nomi-ink sm:block">{t('settings.title')}</div>
           <div className="flex flex-row gap-1 sm:flex-col sm:gap-4">

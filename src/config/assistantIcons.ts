@@ -12,13 +12,12 @@ import lmstudioMono from '@lobehub/icons-static-svg/icons/lmstudio.svg'
 import mcpMono from '@lobehub/icons-static-svg/icons/mcp.svg'
 import ollamaMono from '@lobehub/icons-static-svg/icons/ollama.svg'
 import workbuddyColor from '@lobehub/icons-static-svg/icons/workbuddy-color.svg'
+import type { BuiltinMcpClient } from '../../electron/shared/mcpClientRegistry'
 
+// 外部 MCP 客户端键直接派生自唯一注册表 `BuiltinMcpClient`，编译期锁死不漏键、不写错大小写
+//（曾手写 `claudeDesktop` 与注册表 `'claude-desktop'` 漂移，导致 Claude Desktop 静默退回通用 MCP 图标）。
 export type AssistantBrandKey =
-  | 'claude'
-  | 'claudeDesktop'
-  | 'codex'
-  | 'cursor'
-  | 'workbuddy'
+  | BuiltinMcpClient
   | 'mcp'
   | 'ollama'
   | 'lmstudio'
@@ -32,7 +31,7 @@ export type AssistantBrandIconSpec = {
 
 export const ASSISTANT_BRAND_ICONS: Readonly<Record<AssistantBrandKey, AssistantBrandIconSpec>> = {
   claude: { src: claudecodeColor, monochrome: false },
-  claudeDesktop: { src: claudeColor, monochrome: false },
+  'claude-desktop': { src: claudeColor, monochrome: false },
   codex: { src: codexColor, monochrome: false },
   cursor: { src: cursorMono, monochrome: true },
   workbuddy: { src: workbuddyColor, monochrome: false },
