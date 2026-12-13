@@ -32,8 +32,10 @@ const UI_RESOURCE_URI = 'ui://nomi/live-draft.html'
 /** 真相源：仓内 skills/ 经产品源码发现器与唯一可见性谓词 isCreatorVisibleSkill 过滤后的创作者技能目录集合。 */
 async function bundledCreatorVisibleSkillDirectories() {
   await import('tsx')
-  const { isCreatorVisibleSkill } = await import('../../electron/skills/skillStore.ts')
-  const { discoverSkillRecords } = await import('../../electron/agentLane/laneSkillCatalog.mts')
+  const skillStore = await import('../../electron/skills/skillStore.ts')
+  const isCreatorVisibleSkill = skillStore.isCreatorVisibleSkill ?? skillStore.default?.isCreatorVisibleSkill
+  const laneSkillCatalog = await import('../../electron/agentLane/laneSkillCatalog.mts')
+  const discoverSkillRecords = laneSkillCatalog.discoverSkillRecords ?? laneSkillCatalog.default?.discoverSkillRecords
   const { records } = await discoverSkillRecords([{ path: path.join(repoRoot, 'skills'), origin: 'builtin' }])
   return records
     .filter(isCreatorVisibleSkill)
@@ -51,7 +53,8 @@ function check(condition, label) {
 async function verifyClient(client) {
   assertBuilt()
   await import('tsx')
-  const { readSkillDirFiles } = await import('../../electron/skills/skillPackage.ts')
+  const skillPackage = await import('../../electron/skills/skillPackage.ts')
+  const readSkillDirFiles = skillPackage.readSkillDirFiles ?? skillPackage.default?.readSkillDirFiles
   const dirs = makeIsolatedDirs('nomi-mcp-skills-')
   const fixtureRoot = path.join(dirs.settingsDir, 'skills', 'b6-complete-package')
   fs.mkdirSync(path.join(fixtureRoot, 'references'), { recursive: true })
