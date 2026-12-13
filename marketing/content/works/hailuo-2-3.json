@@ -1,0 +1,169 @@
+{
+  "slug": "hailuo-2-3",
+  "sameModelAs": null,
+  "collection": null,
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "海螺2.3",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "Hailuo 2.3",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Hailuo 2.3\" AI video showcase OR demo",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "awesome hailuo",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=bfOLxA_8axk",
+      "author": "AI Search",
+      "authorIsMaker": false,
+      "readBack": "We have a new top AI video generator! Hailuo 2.3 review",
+      "usesModelEvidence": "We have a new top AI video generator! Hailuo 2.3 review",
+      "publishedAt": "2025-10-27",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 70544,
+        "likes": 2244
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=gTrpHZwWucY",
+      "author": "Dan Kieft",
+      "authorIsMaker": false,
+      "readBack": "NEW Hailuo 2.3 AI Video Generator is INSANE for Cinematic AI Videos",
+      "usesModelEvidence": "NEW Hailuo 2.3 AI Video Generator is INSANE for Cinematic AI Videos",
+      "publishedAt": "2025-11-06",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 63067,
+        "likes": null
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=Kx7kRiSnRS0",
+      "author": "Ai Lockup",
+      "authorIsMaker": false,
+      "readBack": "MINIMAX HAILUO 2.3(FREE): AI Video Generator Just Got an Upgrade",
+      "usesModelEvidence": "MINIMAX HAILUO 2.3(FREE): AI Video Generator Just Got an Upgrade",
+      "publishedAt": "2025-10-31",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 51938,
+        "likes": 174
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=BnwcL1mhoPY",
+      "author": "Rourke",
+      "authorIsMaker": false,
+      "readBack": "Hailuo AI Video Masterclass: From Beginner to Pro (Full Guide 2.3)",
+      "usesModelEvidence": "Hailuo AI Video Masterclass: From Beginner to Pro (Full Guide 2.3)",
+      "publishedAt": "2025-11-28",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 47886,
+        "likes": 453
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=EErLaR4X_mw",
+      "author": "MiniMax Design",
+      "authorIsMaker": true,
+      "readBack": "Hailuo 2.3 - Dance Like Never Before",
+      "usesModelEvidence": "Hailuo 2.3 - Dance Like Never Before",
+      "publishedAt": "2025-11-11",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 31008,
+        "likes": 16
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=fUbTcjunDko",
+      "author": "Heydin",
+      "authorIsMaker": false,
+      "readBack": "Early Access Test — Hailuo 2.3 | Next-Gen Cinematic AI Motion",
+      "usesModelEvidence": "Early Access Test — Hailuo 2.3 | Next-Gen Cinematic AI Motion",
+      "publishedAt": "2025-10-23",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 30398,
+        "likes": 12
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1KF1eBnEoL",
+      "author": "AI幻想局局长",
+      "authorIsMaker": false,
+      "readBack": "海螺2.3模型对比sora2，到底谁才是AI视频界的王中王？",
+      "usesModelEvidence": "海螺2.3模型对比sora2，到底谁才是AI视频界的王中王？",
+      "publishedAt": "2025-11-03",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 6007,
+        "likes": 39
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1LkybBpEXJ",
+      "author": "Ai风向标来了",
+      "authorIsMaker": false,
+      "readBack": "多场景实测海螺2.3视频模型，提升不明显？",
+      "usesModelEvidence": "多场景实测海螺2.3视频模型，提升不明显？",
+      "publishedAt": "2025-10-30",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 2672,
+        "likes": 21
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV15eCjBjEhq",
+      "author": "赛博司马特",
+      "authorIsMaker": false,
+      "readBack": "羊毛倒计时!商业视频的门槛被Hailuo2.3踏平了!",
+      "usesModelEvidence": "商业视频的门槛被Hailuo2.3踏平了!",
+      "publishedAt": "2025-11-12",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 1906,
+        "likes": 12
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1gGy6BkE6m",
+      "author": "PixelHacker",
+      "authorIsMaker": false,
+      "readBack": "海螺2.3上线，微表情之神果真名不虚传",
+      "usesModelEvidence": "海螺2.3上线，微表情之神果真名不虚传",
+      "publishedAt": "2025-10-28",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 1015,
+        "likes": 6
+      }
+    }
+  ]
+}

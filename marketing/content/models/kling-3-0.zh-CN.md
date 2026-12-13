@@ -6,7 +6,6 @@ released: "2026-01-31"
 checkedAt: "2026-12-12"
 headline: 快手可灵的旗舰视频模型，支持文生/图生视频、多镜头故事板、音画同步生成，画质可选到原生 4K。
 description: 可灵 3.0 在 Nomi 中的能力与实战指南：原生 4K / 60fps、3–15 秒多镜头故事板、多语种对白音画同步与 AA-Video v2.1 基准锚点解读。
-verdict: 具备原生 4K 输出与单次最多 6 个自动切换镜头的多镜头主力，支持中英日韩西五语种同步人声，也是 Artificial Analysis AA-Video v2.1 的 1,000 Elo 官方基准锚点模型。
 bestFor:
   - 3–15 秒内需要正反打、特写切远景等多镜头故事板自动衔接的商业短片与对话戏
   - 原生 4K 皮肤/文字纹理细节与最高 60fps 高速车拍、运动追焦镜头
@@ -17,23 +16,11 @@ notFor:
   - 多镜头自动切镜由模型调度内部节奏，毫秒级逐帧剪辑控制仍需分条出片进时间轴精剪
 evaluation:
   - benchmark: aa-video-t2v
-    date: "2026-12-12"
-    rank: 28
-    rankRange: [28, 29]
-    elo: 1000
-    anchor: true
-    votes: 8891
     variant: 1080p (Pro)
-    summary: "在 AA-Video-T2V v2.1 榜单固定为 1,000 Elo 基准锚点，2026 下半年新模型均以此基线相对计分（同系 Kling 3.0 Omni 1080p Pro 为 #27、1,012 ± 12 Elo）。"
+    summary: 在公开文生视频榜固定为基准锚点模型，后续新模型均以此基线相对计分。
   - benchmark: aa-video-i2v
-    date: "2026-12-12"
-    rank: 29
-    rankRange: [27, 30]
-    elo: 1000
-    anchor: true
-    votes: 6647
     variant: 1080p (Pro)
-    summary: 同步作为 AA-Video-I2V v2.1 的 1,000 Elo 固定锚点模型（6,647 样本）。
+    summary: 同步作为公开图生视频榜的固定基准锚点模型。
 cases:
   - title: 12 秒咖啡馆双人正反打对白（三镜连切）
     scenario: 在单次 12 秒生成内完成过肩正反打与桌面对手特写，保持人物服装与午后光线统一

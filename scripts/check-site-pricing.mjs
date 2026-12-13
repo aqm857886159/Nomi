@@ -24,6 +24,10 @@ import { listHtmlFiles, metaContent, readRelative, rootFromArgs, titleOf, visibl
 import {
   CALCULATOR_ALLOWED_AMOUNTS,
   CALCULATOR_ESTIMATE_NOTES,
+  MODEL_HERO_PRICE_NOTES,
+  MODEL_PAGE_ALLOWED_AMOUNTS,
+  MODEL_SCORES_PRICE_NOTES,
+  MODEL_TABLE_PRICE_NOTES,
   PRICE_AMOUNTS,
   PRICE_CHECKED,
   PRICE_NOTES,
@@ -49,23 +53,72 @@ export function findPriceMentions(text) {
 }
 
 const PROMPT_PAYLOAD = /<pre\b[^>]*\bclass="[^"]*\bprompt-text\b[^"]*"[^>]*>[\s\S]*?<\/pre>/gi
+// 创作者作品原帖标题与 X 官方嵌入引文同样是平台原帖原样转载（规则强制「卡片标题用原帖标题原文」，如 "$400 Short Film"），
+// 由 check-site-works.mjs 校验规范原帖出处，不是 Nomi 的报价；同样的字写进正文照旧红。
+const WORK_TITLE_PAYLOAD = /<(?:p|span)\b[^>]*\bclass="mp-work-title"[^>]*>[\s\S]*?<\/(?:p|span)>/gi
+const X_EMBED_PAYLOAD = /<div\b[^>]*\bclass="mp-x-embed"\s+data-official-embed="x"[^>]*><blockquote\b[^>]*\bclass="twitter-tweet"[^>]*>[\s\S]*?<\/blockquote><\/div>/gi
 // 价格块是 prices.mjs 的固定结构：外层 div[data-price-table] > div.price-scroll（里面只有 table）+ p.price-note。
 // 计算器块同样由 prices.mjs 产出：section[data-price-calculator]（不含嵌套 section，且包含 data-calc-total 与 data-calc-lines）。
 // 结构一改这条就匹配不上，块里的金额会被当成块外报价拦下（宁红不漏）。
 const PRICE_BLOCK = /<div\b[^>]*\bdata-price-table\b[^>]*>(?:(?!<div\b)[\s\S])*?<div\b[\s\S]*?<\/div>[\s\S]*?<\/div>/gi
 const CALCULATOR_BLOCK = /<section\b[^>]*\bdata-price-calculator\b[^>]*>(?:(?!<section\b)[\s\S])*?\bdata-calc-total\b(?:(?!<section\b)[\s\S])*?\bdata-calc-lines\b(?:(?!<section\b)[\s\S])*?<\/section>/gi
+const MODEL_HERO_PRICE_BLOCK = /<section\b[^>]*\bdata-model-hero-price\b[^>]*>(?:(?!<section\b)[\s\S])*?\bdata-hero-price-stat\b(?:(?!<section\b)[\s\S])*?\bmp-hero-note\b(?:(?!<section\b)[\s\S])*?<\/section>/gi
+const MODEL_SCORES_PRICE_BLOCK = /<section\b[^>]*\bdata-model-scores-price\b[^>]*>(?:(?!<section\b)[\s\S])*?\bdata-scores-price-note\b(?:(?!<section\b)[\s\S])*?<\/section>/gi
+const MODEL_TABLE_PRICE_BLOCK = /<article\b[^>]*\bdata-model-price-table\b[^>]*>(?:(?!<article\b)[\s\S])*?\bdata-price-grid\b(?:(?!<article\b)[\s\S])*?\bmp-price-note\b(?:(?!<article\b)[\s\S])*?<\/article>/gi
 const AMOUNT = /[$¥￥€£]\s?\d+(?:\.\d+)?/g
+const SINGLE_DECIMAL_AMOUNT = /^[$¥￥€£]\d+\.\d$/
+const AT_LEAST_TWO_DECIMALS_AMOUNT = /^[$¥￥€£]\d+\.\d{2,}$/
 
-/** 一页上读者看得到的、由我们负责的文字：正文（不含提示词原文块、合格价格表和合格计算器块）+ 标题 + meta 描述。 */
+/** 一页上读者看得到的、由我们负责的文字：正文（不含提示词原文块、合格价格表、合格计算器块与合格模型页价格块）+ 标题 + meta 描述。 */
 export function pageText(html) {
   return [
-    visibleText(html.replace(PROMPT_PAYLOAD, ' ').replace(PRICE_BLOCK, ' ').replace(CALCULATOR_BLOCK, ' ')),
+    visibleText(
+      html
+        .replace(PROMPT_PAYLOAD, ' ')
+        .replace(WORK_TITLE_PAYLOAD, ' ')
+        .replace(X_EMBED_PAYLOAD, ' ')
+        .replace(PRICE_BLOCK, ' ')
+        .replace(CALCULATOR_BLOCK, ' ')
+        .replace(MODEL_HERO_PRICE_BLOCK, ' ')
+        .replace(MODEL_SCORES_PRICE_BLOCK, ' ')
+        .replace(MODEL_TABLE_PRICE_BLOCK, ' '),
+    ),
     titleOf(html) ?? '',
     metaContent(html, 'name', 'description') ?? '',
   ].join('\n')
 }
 
-/** 页面上每个价格块 / 计算器块的问题（空数组 = 合格）：核对日期、预估说明句、表外金额。 */
+function checkAmountDecimals(rawAmount, label, problems, { allowIntegerAxisTicks = false } = {}) {
+  const compact = rawAmount.replace(/\s/g, '')
+  if (SINGLE_DECIMAL_AMOUNT.test(compact)) {
+    problems.push(`${label}金额 ${rawAmount} 只有一位小数，必须至少保留两位小数`)
+    return false
+  }
+  if (!allowIntegerAxisTicks && !AT_LEAST_TWO_DECIMALS_AMOUNT.test(compact)) {
+    problems.push(`${label}金额 ${rawAmount} 小数位不足两位，必须至少保留两位小数`)
+    return false
+  }
+  return true
+}
+
+function checkModelBlocks(html, regex, label, requiredNotes, problems, { allowIntegerAxisTicks = false } = {}) {
+  for (const [block] of html.matchAll(regex)) {
+    const checked = block.match(/\bdata-checked="([^"]*)"/)?.[1]
+    if (checked !== PRICE_CHECKED) problems.push(`${label}核对日期是 ${checked ?? '（没写）'}，应为 ${PRICE_CHECKED}`)
+    const text = visibleText(block)
+    if (!Object.values(requiredNotes).some((note) => text.includes(note))) {
+      problems.push(`${label}缺「核对日期 + 预估」声明`)
+    }
+    for (const [amount] of text.matchAll(AMOUNT)) {
+      checkAmountDecimals(amount, label, problems, { allowIntegerAxisTicks })
+      if (!MODEL_PAGE_ALLOWED_AMOUNTS.includes(amount.replace(/\s/g, ''))) {
+        problems.push(`${label}金额 ${amount} 不在 prices.mjs 的模型价格现算集合里`)
+      }
+    }
+  }
+}
+
+/** 页面上每个价格块 / 计算器块 / 模型页价格块的问题（空数组 = 合格）：核对日期、预估说明句、至少两位小数、表外金额。 */
 export function priceBlockProblems(html) {
   const problems = []
   for (const [block] of html.matchAll(PRICE_BLOCK)) {
@@ -74,6 +127,7 @@ export function priceBlockProblems(html) {
     const text = visibleText(block)
     if (!Object.values(PRICE_NOTES).some((note) => text.includes(note))) problems.push('缺「核对日期 + 金额为预估」那句说明')
     for (const [amount] of text.matchAll(AMOUNT)) {
+      checkAmountDecimals(amount, '', problems)
       if (!PRICE_AMOUNTS.includes(amount.replace(/\s/g, ''))) problems.push(`金额 ${amount} 不在 prices.mjs 的 PRICE_ROWS 里`)
     }
   }
@@ -83,9 +137,13 @@ export function priceBlockProblems(html) {
     const text = visibleText(block)
     if (!Object.values(CALCULATOR_ESTIMATE_NOTES).some((note) => text.includes(note))) problems.push('计算器缺「核对日期 + 预估」声明')
     for (const [amount] of text.matchAll(AMOUNT)) {
+      checkAmountDecimals(amount, '计算器', problems)
       if (!CALCULATOR_ALLOWED_AMOUNTS.includes(amount.replace(/\s/g, ''))) problems.push(`计算器金额 ${amount} 不在 prices.mjs 单价或默认预设现算集合里`)
     }
   }
+  checkModelBlocks(html, MODEL_HERO_PRICE_BLOCK, '模型首屏价格块', MODEL_HERO_PRICE_NOTES, problems)
+  checkModelBlocks(html, MODEL_SCORES_PRICE_BLOCK, '模型分数散点/对比价格块', MODEL_SCORES_PRICE_NOTES, problems, { allowIntegerAxisTicks: true })
+  checkModelBlocks(html, MODEL_TABLE_PRICE_BLOCK, '模型价格表块', MODEL_TABLE_PRICE_NOTES, problems)
   return problems
 }
 
@@ -96,7 +154,12 @@ export function main({ root = rootFromArgs(), log = console.log, error = console
   let blocks = 0
   for (const file of pages) {
     const html = readRelative(root, file)
-    blocks += [...html.matchAll(PRICE_BLOCK)].length + [...html.matchAll(CALCULATOR_BLOCK)].length
+    blocks +=
+      [...html.matchAll(PRICE_BLOCK)].length +
+      [...html.matchAll(CALCULATOR_BLOCK)].length +
+      [...html.matchAll(MODEL_HERO_PRICE_BLOCK)].length +
+      [...html.matchAll(MODEL_SCORES_PRICE_BLOCK)].length +
+      [...html.matchAll(MODEL_TABLE_PRICE_BLOCK)].length
     for (const problem of priceBlockProblems(html)) badBlocks.push({ file, problem })
     for (const mention of findPriceMentions(pageText(html))) offenders.push({ file, ...mention })
   }

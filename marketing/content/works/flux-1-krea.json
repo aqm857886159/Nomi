@@ -1,0 +1,141 @@
+{
+  "slug": "flux-1-krea",
+  "sameModelAs": null,
+  "collection": null,
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "FLUX.1 Krea",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "Flux Krea",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"FLUX.1 Krea\" OR \"Flux Krea\" ComfyUI",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "flux-1-krea",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=_vX40VAEowU",
+      "author": "AI Search",
+      "authorIsMaker": false,
+      "readBack": "This new AI image generator just broke reality. FLUX Krea dev tutorial",
+      "usesModelEvidence": "FLUX Krea dev tutorial",
+      "publishedAt": "2025-08-04",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 153147,
+        "likes": 4550
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV15q4ozBEqp",
+      "author": "CG迷李辰",
+      "authorIsMaker": false,
+      "readBack": "Qwen千问+万相wan2.2+Krea+Flux全方位对比评测｜谁才是comfyui文生图最强模型？",
+      "usesModelEvidence": "Qwen千问+万相wan2.2+Krea+Flux全方位对比评测",
+      "publishedAt": "2025-08-06",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 36910,
+        "likes": 682
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=Iuq1ne_Cnd4",
+      "author": "pixaroma",
+      "authorIsMaker": false,
+      "readBack": "ComfyUI Tutorial Series Ep 56: Flux Krea & Shuttle Jaguar Workflows",
+      "usesModelEvidence": "Flux Krea",
+      "publishedAt": "2025-08-05",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 32471,
+        "likes": 931
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=e3IrMakz3Mo",
+      "author": "ArtOfficial Labs",
+      "authorIsMaker": false,
+      "readBack": "Flux KREA! BFL Just Released the Best Image AI Model Yet! Flux Comparison, Guide, and Workflow",
+      "usesModelEvidence": "Flux KREA! BFL Just Released the Best Image AI Model Yet!",
+      "publishedAt": "2025-07-31",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 25806,
+        "likes": 860
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV127h7zXE29",
+      "author": "月下Hugo",
+      "authorIsMaker": false,
+      "readBack": "【干货分享】黑森林重磅更新——Flux.1 Krea Dev，深度测评，效果比FLUX.1 [dev]更好，ComfyUI已经可以使用",
+      "usesModelEvidence": "黑森林重磅更新——Flux.1 Krea Dev，深度测评",
+      "publishedAt": "2025-08-01",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 24039,
+        "likes": 405
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV17ztvzDEi5",
+      "author": "黎黎原上咩",
+      "authorIsMaker": false,
+      "readBack": "Flux Krea百科全书：20分钟了解没有AI味的最新Flux生图大模型",
+      "usesModelEvidence": "Flux Krea百科全书：20分钟了解没有AI味的最新Flux生图大模型",
+      "publishedAt": "2025-08-07",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 22874,
+        "likes": 627
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=WfH4_SyfU-s",
+      "author": "조피디 연구소 JoPD LAB",
+      "authorIsMaker": false,
+      "readBack": "역대 최고 Flux.1 Krea Dev 무료 모델 출시 | ComfyUI 완벽 가이드 강의 Part.27",
+      "usesModelEvidence": "Flux.1 Krea Dev",
+      "publishedAt": "2025-08-05",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 12178,
+        "likes": 231
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=2jsJZOEMOkM",
+      "author": "ComfyUI Workflow Blog",
+      "authorIsMaker": false,
+      "readBack": "FLUX.1 Krea ComfyUI Workflow: No AI-Look Images with GGUF + TeaCache (Low VRAM)",
+      "usesModelEvidence": "FLUX.1 Krea ComfyUI Workflow: No AI-Look Images",
+      "publishedAt": "2025-08-02",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 10387,
+        "likes": 336
+      }
+    }
+  ]
+}

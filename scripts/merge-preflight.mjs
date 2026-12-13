@@ -148,6 +148,59 @@ export function readReportRef(ref, readRepoFile, readLocal = (file) => fs.readFi
 /** 本机 git（fetch、diff、读提交里的文件）；测试注入临时仓库。stderr 要接住：瞬断重试靠它认出网络错误。 */
 const realGit = (args) => execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
 
+export const WORKERS_BUILD_CHECK_NAME = 'Workers Builds: nomi'
+
+const checkTimestamp = (value) => {
+  const ms = Date.parse(value ?? '')
+  return Number.isFinite(ms) ? ms : 0
+}
+
+/**
+ * 正式官网部署构建检查（Cloudflare Workers Builds: nomi）：
+ * 未出现在该 PR 头上时不阻断；一旦出现，正在跑或最新一次未通过（FAILURE / TIMED_OUT / CANCELLED 等）即判红，无豁免开关。
+ */
+export function workersBuildCheckVerdict(rollup) {
+  const runs = (Array.isArray(rollup) ? rollup : []).filter((entry) => entry && (
+    (entry.__typename !== 'StatusContext' && entry.name === WORKERS_BUILD_CHECK_NAME)
+    || (entry.__typename === 'StatusContext' && entry.context === WORKERS_BUILD_CHECK_NAME)
+  ))
+  if (runs.length === 0) return { ok: true, state: 'absent', line: null }
+  const isPending = (entry) => entry.__typename === 'StatusContext'
+    ? ['PENDING', 'EXPECTED'].includes(String(entry.state ?? '').toUpperCase())
+    : String(entry.status ?? '').toUpperCase() !== 'COMPLETED'
+  if (runs.some(isPending)) {
+    return {
+      ok: false,
+      state: 'pending',
+      line: `✖ 「${WORKERS_BUILD_CHECK_NAME}」检查还在跑：等正式官网部署构建跑完再重跑合并前扫描`,
+    }
+  }
+  const latest = runs.reduce((a, b) => (
+    (checkTimestamp(b.completedAt) || checkTimestamp(b.startedAt)) >= (checkTimestamp(a.completedAt) || checkTimestamp(a.startedAt)) ? b : a
+  ))
+  if (latest.__typename === 'StatusContext') {
+    const state = String(latest.state ?? '').toUpperCase()
+    if (state === 'SUCCESS') return { ok: true, state: 'success', line: `✅ 「${WORKERS_BUILD_CHECK_NAME}」检查在 PR 当前 head 上是绿的` }
+    const url = latest.targetUrl ? `（${latest.targetUrl}）` : ''
+    return {
+      ok: false,
+      state: 'failure',
+      line: `✖ 「${WORKERS_BUILD_CHECK_NAME}」检查最新一次是 ${state || '未知结论'}${url}：正式官网部署构建失败，修复变绿前不能合并`,
+    }
+  }
+  const conclusion = String(latest.conclusion ?? '').toUpperCase()
+  if (conclusion === 'SUCCESS') return { ok: true, state: 'success', line: `✅ 「${WORKERS_BUILD_CHECK_NAME}」检查在 PR 当前 head 上是绿的` }
+  if (conclusion === 'SKIPPED' || conclusion === 'NEUTRAL') {
+    return { ok: true, state: 'skipped', line: `· 「${WORKERS_BUILD_CHECK_NAME}」检查在 PR 当前 head 上是 ${conclusion}` }
+  }
+  const url = latest.detailsUrl ? `（${latest.detailsUrl}）` : ''
+  return {
+    ok: false,
+    state: 'failure',
+    line: `✖ 「${WORKERS_BUILD_CHECK_NAME}」检查最新一次是 ${conclusion || '未知结论'}${url}：正式官网部署构建失败，修复变绿前不能合并`,
+  }
+}
+
 /** 对外入口：任何取数失败都收成一行「结论：✖」，退出码 1。exec（gh）、git 与仓库根（读整本逃逸账本用）可注入（测试用）。 */
 export function main(argv = process.argv.slice(2), exec = execGhReadSync, git = realGit, root = repoRoot) {
   try {
@@ -175,6 +228,7 @@ function run(argv, exec, git, root) {
   // 取不到（字段缺失、不是列表）= 取数失败，不当「没有检查」，更不当绿。
   if (!Array.isArray(view.statusCheckRollup)) throw new PreflightDataError('PR 当前 head 上的检查列表（statusCheckRollup）')
   const prBodyCheck = prBodyCheckVerdict(view.statusCheckRollup)
+  const workersBuildCheck = workersBuildCheckVerdict(view.statusCheckRollup)
 
   // 「这个 PR 改了什么」只来自本地 git：fetch 基线分支末端和 PR head，本地算 merge-base 与 diff。
   // 判据代码与政策表仍取本检出（main），数据取 PR 头 / 本 PR 的 diff（「政策取 main、数据取 PR 头」不变）。
@@ -306,7 +360,11 @@ function run(argv, exec, git, root) {
       baseSuppressions: () => must('base 上的 eslint-suppressions.json', () => suppressionsAt({ git, sha: forkSha })),
     },
   })
-  const report = mergeReport(prArg, { lines: [...judged.lines, prBodyCheck.line], blocked: judged.blocked || !prBodyCheck.ok })
+  const checkLines = [prBodyCheck.line, ...(workersBuildCheck.line ? [workersBuildCheck.line] : [])]
+  const report = mergeReport(prArg, {
+    lines: [...judged.lines, ...checkLines],
+    blocked: judged.blocked || !prBodyCheck.ok || !workersBuildCheck.ok,
+  })
   console.log(report.text)
   return report.blocked ? 1 : 0
 }

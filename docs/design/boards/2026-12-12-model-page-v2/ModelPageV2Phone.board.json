@@ -1,0 +1,138 @@
+{
+  "$comment": "官网模型详情页 v2 方案 A「作品在前」390px 手机端拍板清单。preview/* 为协调本机近似渲染，非画布原图。",
+  "board": "ModelPageV2Phone",
+  "approvedOn": "2026-12-12",
+  "stage": "built",
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-12",
+    "quote": "用户 12-12「其他就按照a铺开」",
+    "canvas": "https://claude.ai/artifact/SCyFQstsRFsNStpJvDDdfb（版本 1797086725-ff5b）；preview/happywan-zh-390.jpg 为协调本机近似渲染，非画布原图",
+    "source": "docs/design/boards/2026-12-12-model-page-v2/source/ModelPageV2Phone.dc.html"
+  },
+  "designIntent": "确保 390px 手机端访问模型详情页时零横向滚动、首屏立刻看到第 1 条作品与模型定位、吸顶目录可横向滑动、两张 SVG 图表自动切换为 360px 窄版且字号不小于 13px（实配 13–14px），并在滚过首屏按钮后于视口底部浮出免费下载与 ★ GitHub 操作栏（不遮挡首屏按钮与页底下载带）。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "Higgsfield",
+      "url": "https://higgsfield.ai/seedance/2.0",
+      "screenshotSha256": "508c3ea6e0d91ef205cdf9161245f479af8537fd94bbece794ef232f531fe807",
+      "seenOn": "2026-12-12",
+      "differences": [
+        {
+          "what": "Higgsfield 移动端聚焦单列成片预览与主转化入口，无评测区间图；Nomi 移动端在单列作品流下额外提供专门重排的 360px 窄版 SVG 名次图与价格散点图（字号 14px，不靠桌面 600px 图硬缩）。",
+          "why": "桌面 600px 图直接缩到 390px 会把文字压到 8–9px 无法阅读，按样张提供独立的 .c-narrow 360px 坐标系才能让手机读者在 30 秒内读清名次与价格。"
+        }
+      ]
+    },
+    {
+      "url": "https://openai.com/index/sora/",
+      "takeaway": "OpenAI 发布页在窄屏下将多列视频网格折叠为单列 16:9 全宽播放器，保持卡片间距和标题可读性。",
+      "decisionImpact": "作品墙在 <=680px 断点自动切换为单列 1fr，B站 iframe、YouTube facade 与 X 官方 blockquote 全部按视口宽度自适应，不撑破 390px 容器。"
+    },
+    {
+      "url": "https://developer.chrome.com/docs/lighthouse/performance/third-party-facades",
+      "takeaway": "移动端网络与主线程预算更紧，facade 与懒加载能避免首屏被多个第三方播放器阻塞。",
+      "decisionImpact": "移动端同样启用 lite-youtube-embed、B站 iframe loading=\"lazy\" 与 X 近视口脚本按需加载，保证首屏秒开。"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "390px 手机端窄版 SVG 名次图与价格散点图（.c-narrow，viewBox 宽度 360）",
+      "max": "最多 8–10 行模型标签 + 分数文字（字号 13–14px >= 13px 下限），散点图最多 6 个价格点标签",
+      "source": "scripts/marketing/library/model-charts.mjs（renderSingleRankSvg / renderSingleScatterSvg narrow 分支）",
+      "layout": "<=640px 时隐藏 .c-wide 显示 .c-narrow，标签列宽 132px（上限 15 字符防左缘裁切）、右侧留足分数位，散点 X 轴刻度在跨度 >$6 时自动按 $2 步进防挤占。",
+      "board": "ModelPageV2Phone",
+      "element": "model.scores"
+    },
+    {
+      "where": "390px 吸顶目录与多列价格表/对比表",
+      "max": "最多 6 个目录锚点项；对比表最多 4 列（指标名 + 3 款模型）",
+      "source": "scripts/marketing/library/models-pages.mjs 与 scripts/marketing/library/styles.mjs",
+      "layout": "吸顶目录开启 overflow-x: auto + white-space: nowrap 局部横滑；表格外包 .mp-table-wrap 局部横滑，整页 documentElement.scrollWidth === clientWidth 零横向溢出。",
+      "board": "ModelPageV2Phone",
+      "element": "model.sticky-toc"
+    }
+  ],
+  "appearsIn": {
+    "none": "官网静态模型详情页移动端与桌面端共用同一份响应式 HTML（scripts/marketing/library/models-pages.mjs + styles.mjs），不复用 src/ 或 electron/ 组件"
+  },
+  "appearsInExcluded": [],
+  "priorDecisions": [
+    {
+      "what": "手机端图表字号不得小于 13px，且整页在 390px 视口不得出现横向滚动条",
+      "source": "用户 2026-12-12 拍板样张 ModelPageV2Phone.dc.html 与验收要求",
+      "stillValid": "继续有效：.c-narrow SVG 全部文字设定为 14px，所有 390px 样本页实测 scrollWidth <= clientWidth。"
+    }
+  ],
+  "elements": [
+    {
+      "id": "model.hero",
+      "label": "390px 单列首屏（排第 1 的作品 16:9 播放器置顶 order: -1，模型标题、一句话、3 个数与三按钮紧接在下）",
+      "anchor": "[data-board=\"model.hero\"]",
+      "component": "scripts/marketing/library/models-pages.mjs & styles.mjs (@media max-width: 640px)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow"],
+      "assertions": ["<=640px 自动切为单列并将 .mp-herofig 置顶（order: -1），H1 字号 44px 不截断"]
+    },
+    {
+      "id": "model.sticky-toc",
+      "label": "390px 单行可滑动吸顶目录",
+      "anchor": "[data-board=\"model.sticky-toc\"]",
+      "component": "scripts/marketing/library/models-pages.mjs & styles.mjs",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow", "max-count"],
+      "assertions": ["隐藏滚动条、单行不折行、不撑宽整页视口"]
+    },
+    {
+      "id": "model.works-wall",
+      "label": "390px 单列作品墙（视频与 X 原帖均单列全宽排列）",
+      "anchor": "[data-board=\"model.works-wall\"]",
+      "component": "scripts/marketing/library/model-embeds.mjs & styles.mjs (@media max-width: 680px)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow"],
+      "assertions": ["<=680px 单列展示，播放器与原帖说明不超出屏幕"]
+    },
+    {
+      "id": "model.scores",
+      "label": "390px 窄版双 SVG 图表（.c-narrow 360px 坐标系，字号 13–14px >= 13px）",
+      "anchor": "[data-board=\"model.scores\"]",
+      "component": "scripts/marketing/library/model-charts.mjs & styles.mjs",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow", "max-count"],
+      "assertions": ["<=640px 切换为 .c-narrow SVG，最小字号 13px，无文字重叠或左缘裁切"]
+    },
+    {
+      "id": "model.phonebar",
+      "label": "手机端吸底双按钮栏（免费下载 + ★ GitHub，桌面端隐藏）",
+      "anchor": "[data-board=\"model.phonebar\"]",
+      "component": "scripts/marketing/library/models-pages.mjs (renderBottomBandAndSources) & styles.mjs",
+      "status": "implemented",
+      "states": ["hover", "zh-en", "dark", "narrow"],
+      "assertions": ["<=680px 固定在视口底部并给页脚预留安全底边距，桌面端 display: none"]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "手机端首屏浏览作品、核心指标与转化入口",
+      "before": "原窄栏纯文字首屏 + 底部长参数卡，无作品与吸底操作栏",
+      "after": "model.hero",
+      "placement": "direct",
+      "ifRemoved": "移动端访客首屏看不到真实成片与核心指标"
+    },
+    {
+      "function": "手机端可读的盲测分数与价格图表",
+      "before": "原无图表，仅有宽表格",
+      "after": "model.scores",
+      "placement": "direct",
+      "ifRemoved": "移动端访客无法在不缩放页面的情况下读清盲测名次区间与性价比位置"
+    },
+    {
+      "function": "手机端随时可达的下载与 GitHub 入口",
+      "before": "原需滚回首屏或滚到底部下载带",
+      "after": "model.phonebar",
+      "placement": "direct",
+      "ifRemoved": "移动端读完作品墙或提示词后缺少顺手的转化入口"
+    }
+  ]
+}

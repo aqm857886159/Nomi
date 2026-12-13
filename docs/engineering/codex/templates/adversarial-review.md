@@ -1,21 +1,15 @@
-> 模板（2026-10-08 起用）：抄进任务书时替换尖括号与本次具体内容；路径用任务行给的。
+# 对抗评审
 
-# R-review：Codex PR 对抗评审（推送前，只找问题，不改代码）
+先读 `docs/engineering/codex/rules.md` 和编排手册 §22。动手前必须写出以下五行 Full-Stack Upstream Trace，每行给本次证据，未涉及的说明原因。
 
-你是**评审线**，不是实现线；你的唯一任务是找出这个改动里的问题。先完整读公共规矩 docs/engineering/codex/rules.md——里面列的每一条「绝不做」「测试要测行为」「PR 正文只写真实存在的东西」都是你的检查项。
-在任务行里会给你：被评审的 worktree / 分支、PR 号（可能还没开）、实现线的报告路径、任务书路径。只读：不提交、不改被评审的文件；临时副本放仓库外，跑完删。
+1. Rules — `docs/engineering/rules.json` 中的规则、原决定和冻结的 DC ★9 判据。
+2. Hook/Skill — 实际触发入口、注入内容和技能执行路径。
+3. Capability Index — 跑 `node scripts/build-capability-index.mjs --path <目标>`，记录现有库、唯一主人与调用方。
+4. Architecture Truth Map — 对照 `docs/ARCHITECTURE-NOW.md` 的子系统，核实 IPC、合同和实现的 file:line。
+5. Gates — 查 `docs/engineering/test-routing.json` 和 `scripts/test-focused.mjs`，列出定向验证、反例与证据。
 
-审查产品代码、测试和脚本时用 `git diff <base>...<head> -- . ':!docs/design/boards' ':!docs/evidence'`。设计验收按任务书的画板与证据索引逐态核对。
+**一次验全（DC ★9 / IA）** 实现线自验，独立线按同一清单一次给齐结论。只因冻结的 ★9 未通过、真实用户缺陷、数据丢失、错误扣费、崩溃或安全问题阻断。措辞、风格及偏好不阻断、不追加轮次。修后仅复验受影响项，红灯原命令不变。全量交 CI。
 
-## 必查（每项给结论：没问题 / 有问题 + file:line + 为什么）
-1. **对照任务书**：任务书要的每一项是否真做了；有没有做了任务书没要的事（顺手改、扩大范围）。
-2. **测试被削弱**：`git diff origin/main...HEAD -- '*.test.*' '*.walk.mjs' '*.e2e.mjs' '*.node-test.mjs'` 逐条看被删 / 被改的断言：是否把「应显示 X」改成「不显示」、删了覆盖、放宽了时限 / 次数 / 匹配、加了 skip / only / retry；有依据的改动要能指出依据。
-3. **语义被改**：被改函数的所有调用方（git grep / node scripts/door-map.mjs）是否仍按原语义使用；字段 / 返回值含义变了没；安全 / 花钱类开关是否仍由一个 owner 判断、拿不准按最严（fail closed）。
-4. **门岗被放宽**：scripts/check-* 、基线 / 白名单 / allowlist / ledger / baseline json、eslint 配置、workflow 有没有被放宽来让自己过；动了的话理由是否成立（有没有更早的设计意图被破坏——读该门岗的测试和 git log 看它为什么这样写）。
-5. **批量改动**：改了 >20 个文件的，抽样 ≥20% 且覆盖每种改法，逐个确认能执行到（测试真跑或 node --check + import 解析）。
-6. **并行版 / 死代码**：新实现是否同提交删了旧实现（P1）；有没有留下没人用的导出、字段、分支、i18n key。**新建的每个组件 / 模块**都要按功能（不只按名字）git grep 仓库里有没有同类既有实现——例如勾选列表、计划行、选择器、chip、弹层、确认卡（10-08 #1107 新建 PlanRows 而 Agent 面板计划卡仍自渲染一份，两轮评审都漏了）；有就是并行版，阻断。
-7. **CI 同款门岗**：在 worktree 里跑 Contracts 段（python3 锁挡就拿 package.json 里的内层命令）、typecheck、check:test-types、lint、改动目录 vitest；红的在干净 origin/main 上对照，区分「既有」与「本次引入」。
-8. **PR 正文 / 设计卡 / 根因合同**与 diff 是否一致（点名的文件、函数、证据真存在）。
+只读核对 <分支> 的 <base>...<head> 与任务书、设计卡、PR 正文。查调用方、老数据、付费边界，逐条看删除的断言、放宽的基线及平行实现是否掩盖真实失败。对照获批画板逐态查证据。用定向测试复现存疑项，必要时在基线对照。
 
-## 交付
-报告写 任务行指定的报告路径：先一行总判断（可以推 / 有阻断问题 / 有非阻断问题），再按严重程度列问题（阻断在前），每条带证据和建议改法；没发现问题的项也写一句「查了什么、怎么查的」。最后一条消息给总判断和阻断问题清单。只杀自己启动的 PID。
+一次交回结论和所有阻断项，每项给出 ★9 编号或具体损失、file:line、复现命令、结果和修法。标明未验证项。不得改代码、提交或推送。

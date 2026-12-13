@@ -5,8 +5,7 @@ maker: Sand AI
 released: "2026-11-24"
 checkedAt: "2026-12-12"
 headline: Sand AI’s unified 480B MoE audio-video model generating 4–30 s continuous 1080p clips with synchronized foley, ambience, and first/last frame control.
-description: "MAGI-2 guide for Nomi: 4–30 s 1080p audio-video specs, #1 AA-Video-I2V v2.1 (1,158 Elo), T2V vs I2V aspect limits, and timecoded prompts."
-verdict: "Built for 15–30 second continuous 1080p takes with joint foley and dialogue audio, MAGI-2 ranks #1 on AA-Video-I2V v2.1 (1,158 ± 13 Elo) and runs in Nomi across T2V, First/Last Frame, and Omni-Reference (10 images + 5 videos + 5 audio)."
+description: "MAGI-2 guide for Nomi: 4–30 s 1080p unified audio-video specs, public arena benchmarks, T2V vs I2V aspect limits, and timecoded prompts."
 bestFor:
   - Continuous 15–30 second single-take scenes with synchronized foley, room tone, and atmospheric pacing
   - Keyframe-anchored Image-to-Video transitions using explicit first and optional last frames
@@ -17,30 +16,11 @@ notFor:
   - Unstructured 30 s prompts drift after ~15 s without explicit timestamps and a single camera move, and audio needs "no background music" if you want pure foley
 evaluation:
   - benchmark: aa-video-i2v
-    date: "2026-12-12"
-    rank: 1
-    rankRange: [1, 3]
-    elo: 1158
-    ci: 13
-    votes: 6870
-    summary: "Ranks #1 overall on AA-Video-I2V v2.1, excelling when anchored by sharp reference keyframes."
+    summary: Top-tier image-to-video motion continuity when anchored by sharp reference keyframes.
   - benchmark: aa-video-t2v
-    date: "2026-12-12"
-    rank: 7
-    rankRange: [5, 12]
-    elo: 1150
-    ci: 12
-    votes: 6326
-    summary: Tracks alongside Seedance 2.5 (1,150 ± 11 Elo) in aggregate T2V quality while jointly decoding video and sound.
+    summary: Competitive text-to-video quality while jointly decoding synchronized foley and dialogue.
   - benchmark: higgsfield-video
-    date: "2026-12-12"
-    rank: 4
-    elo: 1036.6
-    ciLow: 1032.3
-    ciHigh: 1041.4
-    winRate: 50.12
-    votes: 47797
-    summary: "Places #4 overall on Higgsfield Video Arena (50.12% win rate across 47,797 votes)."
+    summary: Consistent pairwise preference on continuous camera motion and joint audio-visual pacing.
 cases:
   - title: 25-Second Noir Ramen Shop Single Take
     scenario: Anchor a 25 s continuous character scene with explicit timestamp beats and one steady dolly move
