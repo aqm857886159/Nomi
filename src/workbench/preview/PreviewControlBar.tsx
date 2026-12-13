@@ -81,7 +81,7 @@ function PreviewTimecode({
     return (frame / safeFps).toFixed(1)
   })
   const { template, fixedChars } = React.useMemo(() => {
-    const template = t('timelinePreview.timeSummary', { current: CURRENT_FIELD, total: totalSeconds }).split(CURRENT_FIELD)
+    const template = String(t('timelinePreview.timeSummary', { current: CURRENT_FIELD, total: totalSeconds })).split(CURRENT_FIELD)
     return { template, fixedChars: template.join('').length }
   }, [t, totalSeconds])
   const chars = fixedChars + Math.max(totalSeconds.length, liveSeconds.length)
