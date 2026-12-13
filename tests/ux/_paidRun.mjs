@@ -110,6 +110,7 @@ export const REHEARSAL_ENDPOINTS = Object.freeze({
   'agent-gpt6-responses-real.paid.mjs': { endsAt: 'brain', why: 'GPT-6.1 Sol 走 Responses 的一轮 Agent 任务（3 次大脑请求、2 次工具调用）：只花文字模型的钱，不生成媒体' },
   'agent-long-chat-real.paid.mjs': { endsAt: 'brain', why: '长对话的 token / 时长数字：只花文字模型的钱，不生成媒体' },
   'agent-prompt-language.paid.mjs': { endsAt: 'brain', why: '三条用例都停在草稿（起草提示词语言 + search_library）：只花文字模型的钱，不生成媒体' },
+  'agent-skill-ingest-real.paid.mjs': { endsAt: 'brain', why: '挂上第三方 skill 后一回合文字模型（可能读一次参考文件）：只花文字模型的钱，不生成媒体' },
   'agent-shot-kind-real.paid.mjs': { endsAt: 'brain', why: '只看 Agent 起草出来的镜头种类：不点生成，只花文字模型的钱' },
   'agent-shot-table-remake-real.paid.mjs': { endsAt: 'brain', why: '只看 Agent 读不读得到分镜表的行、起草的是哪几行：只花文字模型的钱' },
   'creation-ai-rewrite-real.paid.mjs': { endsAt: 'brain', why: '写作区 AI 编辑：一次文字模型调用' },
