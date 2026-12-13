@@ -4,7 +4,7 @@
 // 这份测试钉的是「17 行为什么该收成一行一类」的那一半——供应商去重。
 import { describe, expect, it } from 'vitest'
 import type { ModelCatalogModelDto } from '../../api/modelCatalogApi'
-import { chatModelChoices, dedupeByModelKey, reasoningRow } from './agentPanelV4ModelRows'
+import { chatModelChoices, dedupeByModelKey, reasoningRow, selectedChatModelIcon } from './agentPanelV4ModelRows'
 import type { LaneThinkingLevel } from '../../../../electron/shared/agentLane/laneContracts'
 
 const model = (vendorKey: string, modelKey: string, labelZh = modelKey): ModelCatalogModelDto =>
@@ -56,6 +56,18 @@ describe('对话那一行的选项', () => {
     )
     expect(choices.map((choice) => choice.value)).toEqual(['apimart/deepseek-v4-pro', 'minimax/MiniMax-M3'])
     expect(choices[0]!.label).toBe('DeepSeek V4 Pro')
+    expect(choices[0]!.icon).toMatchObject({ kind: 'model', monochrome: true, fallback: 'D' })
+    expect(choices[0]!.icon?.src).toBeTruthy()
+    expect(choices[0]!.description).toBe('APIMart')
+  })
+
+  it('视觉模型附带读图提示，且 selectedChatModelIcon 与菜单同源', () => {
+    const vision = { ...model('apimart', 'claude-sonnet-5-5', 'Claude Sonnet 5.5'), meta: { supportsImageInput: true } } as ModelCatalogModelDto
+    const [choice] = chatModelChoices([vision], { apimart: 'APIMart' }, ['apimart'], encode, (cost) => `${cost} 积分`, '读图')
+    expect(choice?.description).toBe('APIMart · 读图')
+    expect(choice?.icon?.src).toBeTruthy()
+    expect(selectedChatModelIcon(vision, 'Claude Sonnet 5.5')).toEqual(choice?.icon)
+    expect(selectedChatModelIcon(undefined)).toBeUndefined()
   })
 
   it('目录没写价就没有价——不印一个编出来的 ≈¥0.00', () => {

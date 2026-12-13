@@ -1,6 +1,9 @@
 import type { AssetKind, AssetRef } from '../../assets/assetTypes'
 import type { TimelineState, TimelineClip } from '../../timeline/timelineTypes'
 import i18n from '../../../i18n'
+import { useShallow } from 'zustand/react/shallow'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 
 export type ClipNodeSource = {
   id: string
@@ -138,4 +141,12 @@ export function removeClipNodeSource(meta: ClipNodeMeta, sourceId: string): Clip
 
 export function isClipAssetKind(kind: AssetKind): kind is 'image' | 'video' {
   return kind === 'image' || kind === 'video'
+}
+
+/** 接在片段节点上游、已有图 / 视频结果的节点。useShallow：只有这些上游节点本身变了才重渲，画布上别的节点变化不连累它。 */
+export function useClipUpstreamMedia(clipNodeId: string): GenerationCanvasNode[] {
+  return useGenerationCanvasStore(useShallow((state) => state.edges
+    .filter((edge) => edge.target === clipNodeId)
+    .map((edge) => state.nodes.find((candidate) => candidate.id === edge.source))
+    .filter((candidate): candidate is GenerationCanvasNode => Boolean(candidate?.result?.url && (candidate.result.type === 'image' || candidate.result.type === 'video')))))
 }
