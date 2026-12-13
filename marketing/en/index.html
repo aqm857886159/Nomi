@@ -76,7 +76,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
 body.modal-open { overflow: hidden; }
 a { color: inherit; }
 a:hover { color: var(--accent); }
@@ -90,10 +90,11 @@ img, video { max-width: 100%; display: block; }
 
 h1, h2, .wordmark { font-family: var(--font-serif); font-weight: 700; }
 .eyebrow { margin: 0; font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.14em; color: var(--ink-3); text-transform: uppercase; }
-.display { margin: 14px 0 0; letter-spacing: -0.01em; text-wrap: balance; font-size: clamp(40px, 5.4vw, 72px); line-height: 1.12; }
+.display { margin: 14px 0 0; letter-spacing: -0.01em; font-size: clamp(40px, 5.4vw, 72px); line-height: 1.12; }
+.title-line { display: block; }
 .display em { font-style: normal; color: var(--accent); }
 .lede { margin: 22px 0 0; font-size: 19px; line-height: 1.7; color: var(--ink-2); max-width: 40em; }
-h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; text-wrap: balance; }
+h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; }
 .body { margin: 16px 0 0; color: var(--ink-2); font-size: 17px; line-height: 1.75; max-width: 34em; }
 
 .button {
@@ -171,7 +172,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 
 .hero { padding: 72px 0 48px; text-align: center; }
 .hero .wrap { display: flex; flex-direction: column; align-items: center; gap: 28px; }
-.hero h1 { margin: 0; font-size: clamp(40px, 6.4vw, 88px); line-height: 1.12; letter-spacing: -0.01em; max-width: 14em; text-wrap: balance; }
+.hero h1 { margin: 0; font-size: clamp(40px, 6.4vw, 88px); line-height: 1.12; letter-spacing: -0.01em; max-width: 14em; }
 .hero .lede { margin: 0; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
 .mac-download-note { margin: -8px 0 0; font-size: 13px; color: var(--ink-3); }
@@ -294,7 +295,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 <section class="hero" id="top">
   <div class="wrap">
     <p class="eyebrow">OPEN SOURCE · AGPL-3.0 · MAC / WINDOWS</p>
-    <h1>Pro-grade AI video canvas.<br />No subscription.</h1>
+    <h1><span class="title-line">Pro-grade AI video canvas.</span><span class="title-line">No subscription.</span></h1>
     <p class="lede">Connect your own relay, API key or local ComfyUI, go from script to finished film in one place, and pay only the model provider you choose.</p>
     <div class="hero-actions">
       <a class="button primary" data-download-nomi href="#download-options">Free download</a>
@@ -312,7 +313,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
   <div class="wrap split">
     <div class="stack">
       <p class="section-label">01 / PRICE</p>
-      <h2 id="price-title">Same models,<br />lower prices.</h2>
+      <h2 id="price-title"><span class="title-line">Same models,</span><span class="title-line">lower prices.</span></h2>
       <p class="body">APIMart is built in: one key connects mainstream video, image and music models. Before every shot, you see roughly what it will cost.</p>
       <figure class="shot"><img src="/assets/home-2026-12-07/price-en.webp" alt="Real UI: the cost estimate next to the send button" width="1240" height="1000" loading="lazy" decoding="async" /></figure>
     </div>
@@ -326,7 +327,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
   <div class="wrap">
     <div class="stack section-head">
       <p class="section-label">02 / YOURS</p>
-      <h2 id="open-title">No subscription.<br />Pay the models directly.</h2>
+      <h2 id="open-title"><span class="title-line">No subscription.</span><span class="title-line">Pay the models directly.</span></h2>
       <p class="body">Use your own key, a relay, or local ComfyUI. It is open source, so connect whatever you want; projects and finished films stay on your own disk.</p>
     </div>
     <div class="ways">
@@ -340,7 +341,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
   <div class="wrap">
     <div class="stack section-head">
       <p class="section-label">03 / WORKFLOW</p>
-      <h2 id="features-title">One story,<br />shot by shot.</h2>
+      <h2 id="features-title"><span class="title-line">One story,</span><span class="title-line">shot by shot.</span></h2>
       <p class="body">Script, storyboard, canvas and timeline in one window, exported as MP4.</p>
     </div>
     <div class="demo-canvas" data-demo-canvas>

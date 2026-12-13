@@ -47,6 +47,8 @@
   --sl-content-width: 46rem;
   --sl-text-body: 1rem;
   --sl-line-height: 1.75;
+  /* 换行规则的唯一主人（与主站 styles.mjs 的 body 同一条默认，会继承）：别在各选择器上再写 text-wrap */
+  text-wrap: balance;
 }
 
 /* 与主站 A 稿一致：标题统一用宋体衬线（Noto Serif SC），只有暗色一套，隐藏旧日/夜开关 */
@@ -66,7 +68,6 @@ h1#_top {
   font-family: 'Noto Serif SC', Georgia, 'Songti SC', serif;
   font-weight: 700;
   letter-spacing: -0.015em;
-  text-wrap: balance;
   color: var(--nomi-ink);
 }
 

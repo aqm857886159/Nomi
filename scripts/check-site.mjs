@@ -29,6 +29,7 @@ export const SITE_STEPS = [
   ...pair('check-site-schema'),
   ...pair('check-site-descriptions'),
   ...pair('check-site-attribution'),
+  ...pair('check-site-orphan-lines'),
   node('marketing-home static', 'tests/ux/marketing-home.static.mjs'),
   node('marketing-libraries static', 'tests/ux/marketing-libraries.static.mjs'),
 ]

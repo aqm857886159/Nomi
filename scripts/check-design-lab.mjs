@@ -390,4 +390,22 @@ if (verdict.kind === 'pass-other-runner') {
 if (verdict.kind === 'pass') {
   console.log('\n✅ 视觉基线全绿')
 }
-finish(verdict.exitCode)
+
+// ── 6. 短末行（文字换行的门岗，2026-12-13）────────────────────────────────────
+// 同一批陈列格再跑一遍，量每段文字最后一行是不是只剩 1–2 个真字；不比像素，所以单独一份 spec / 配置，
+// 免得它的失败被说成「视觉基线不符」。像素那一遍红了就不再跑：先修画面，再谈换行。
+let orphanExit = 0
+if (verdict.exitCode === 0) {
+  console.log('\n▶ 短末行门岗（design-lab.orphan-lines.spec.mjs）')
+  orphanExit = await new Promise((resolve) => {
+    const child = spawn('npx', ['playwright', 'test', '-c', 'tests/ux/design-lab/playwright.orphan-lines.config.mjs'], {
+      cwd: repoRoot,
+      stdio: 'inherit',
+      ...(process.platform === 'win32' ? { shell: true } : {}),
+      env: { ...labChildEnv(process.env), ...(requestedScreenArg ? { NOMI_DESIGN_LAB_SCREEN: requestedScreenArg } : {}) },
+    })
+    child.on('close', (code) => resolve(code ?? 1))
+  })
+  if (orphanExit !== 0) console.error('❌ 有文字的最后一行只剩 1–2 个真字：看上面每条的屏 / 状态 / 末行；根上 text-wrap 被覆盖了就删覆盖，否则按 tests/ux/design-lab/orphanLineAllowlist.json 的格式写理由。')
+}
+finish(verdict.exitCode || orphanExit)
