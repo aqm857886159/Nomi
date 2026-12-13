@@ -30,7 +30,7 @@ import { mentionUrlsInOrder } from '../../assets/promptMentions'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
-import { HoverCard, HoverCardContent, HoverCardTrigger, Tooltip, TooltipTrigger, TooltipContent, TooltipProvider, NomiSelect, type NomiSelectOption } from '../../../design'
+import { HoverCard, HoverCardContent, HoverCardTrigger, Tooltip, TooltipTrigger, TooltipContent, TooltipProvider, NomiSelect, PhraseText, type NomiSelectOption } from '../../../design'
 import {
   IconArrowUp,
   IconBooks,
@@ -622,7 +622,7 @@ export function V4PermissionPopover({
               {t(`agentPanelV4.permission.${tier}`)}
             </span>
             <span data-v4-permission-why={tier} className="text-micro leading-relaxed text-nomi-ink-60">
-              {t(`agentPanelV4.permissionWhy.${tier}`)}
+              <PhraseText>{t(`agentPanelV4.permissionWhy.${tier}`)}</PhraseText>
             </span>
           </V4Row>
         ))}

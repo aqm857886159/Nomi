@@ -243,7 +243,7 @@ export function LabCanvasBackdrop({ children, className, style }: { children: Re
 }
 
 export function LabCaption({ children }: { children: React.ReactNode }): JSX.Element {
-  return <div className="mb-2 text-caption text-nomi-ink-60">{children}</div>
+  return <div data-phrase-exempt="lab-note" className="mb-2 text-caption text-nomi-ink-60">{children}</div>
 }
 
 // ── 每一格用到的主体 ─────────────────────────────────────────────────────────────

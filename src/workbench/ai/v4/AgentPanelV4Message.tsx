@@ -12,6 +12,7 @@ import { V4Row, V4Shimmer } from './AgentPanelV4Row'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
+import { PhraseText } from '../../../design'
 import { AgentPanelV4Markdown } from './AgentPanelV4Markdown'
 import { ActionIcon, IconBooks, IconBulb, IconCheck, IconChevronRight, IconCopy, IconRefresh } from './AgentPanelV4Icons'
 import { Message, MessageActions, MessageResponse } from './vendor/aiElementsPrimitives'
@@ -68,8 +69,8 @@ export function V4UserBubble({
   const lines = text.split(/\r?\n/)
   const inlineUrls = new Set(mentionUrlsInOrder(text))
   const visibleChips = chips?.filter(chip=>!chip.reference || !inlineUrls.has(chip.reference.url))
-  const renderContent = (value:string) => hasMentions(value) ? parsePromptSegments(value).map((segment,index)=> segment.type==='text' ? segment.value
-    : <AssetInlineReference key={index} {...chips?.find(chip=>chip.reference?.url===segment.url)?.reference} url={segment.url} />) : value
+  const renderContent = (value:string) => hasMentions(value) ? parsePromptSegments(value).map((segment,index)=> segment.type==='text' ? <PhraseText key={index}>{segment.value}</PhraseText>
+    : <AssetInlineReference key={index} {...chips?.find(chip=>chip.reference?.url===segment.url)?.reference} url={segment.url} />) : <PhraseText>{value}</PhraseText>
   return (
     <div
       className={cn(

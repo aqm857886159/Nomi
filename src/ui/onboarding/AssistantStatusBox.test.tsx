@@ -13,7 +13,7 @@ const props = (over: Partial<AssistantStatusBoxProps>): AssistantStatusBoxProps 
   onPrimary: noop, onTest: noop, onRewrite: noop, onRevoke: noop, onRevokeConfirm: noop, onRevokeCancel: noop, onCopy: noop, ...over,
 })
 const html = (over: Partial<AssistantStatusBoxProps>): string => renderToStaticMarkup(<AssistantStatusBox {...props(over)} />)
-const text = (markup: string): string => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+const text = (markup: string): string => markup.replace(/<wbr\/?>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 const order = (markup: string, marks: string[]): number[] => marks.map((mark) => markup.indexOf(mark))
 
 describe('AI 助手连接 · 状态框', () => {

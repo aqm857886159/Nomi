@@ -1,4 +1,5 @@
 import React, { type JSX } from 'react'
+import { PhraseText } from './phraseText'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../utils/cn'
 import { IconPhoto } from '../vendor/tablerIcons'
@@ -57,7 +58,7 @@ export function NomiImage({
         }
         aria-label={fallbackLabel ?? t('media.imageLoadFailed')}>
         <IconPhoto size={18} stroke={1.6} />
-        <span className='text-body-sm'>{fallbackLabel ?? t('media.loadFailed')}</span>
+        <span className='text-body-sm'><PhraseText>{fallbackLabel ?? t('media.loadFailed')}</PhraseText></span>
       </div>
     )
   }

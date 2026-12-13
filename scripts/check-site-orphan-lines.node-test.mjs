@@ -115,3 +115,15 @@ test('「·」元数据行：只能在分隔符处断行，项内不拆（模型
     }
   }
 })
+
+test('App 门岗的豁免清单：只认 streaming / lab-note，别的类名和没写的一律照判', () => {
+  // 「中断」被拆成「中｜断」：词中间的断点（k=2 落在「…中|断…」）
+  const text = '更新在安装前中断了一次'
+  const k = text.indexOf('断')
+  const block = (exempt) => ({ width: 700, tag: 'p', className: '', lines: 2, text, breaks: [k], exempt })
+  assert.equal(midWordHits([block(null)]).length, 1, '没写豁免：红')
+  assert.equal(midWordHits([block('streaming')]).length, 0, 'streaming：豁免')
+  assert.equal(midWordHits([block('lab-note')]).length, 0, 'lab-note：豁免')
+  assert.equal(midWordHits([block('editable')]).length, 1, '清单外的类名（含已删掉的 editable）：仍然红')
+  assert.equal(midWordHits([block('whatever')]).length, 1, '随手编的类名：仍然红')
+})

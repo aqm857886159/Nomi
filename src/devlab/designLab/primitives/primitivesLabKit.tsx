@@ -61,7 +61,7 @@ export function Specimen({
 }): JSX.Element {
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="text-micro uppercase tracking-[0.08em] text-nomi-ink-40">{label}</div>
+      <div data-phrase-exempt="lab-note" className="text-micro uppercase tracking-[0.08em] text-nomi-ink-40">{label}</div>
       {/*
         `flex-wrap` 只属于**横排**那一档。竖排档此前也带着它，而 `flex-wrap: wrap` 配
         `flex-direction: column` 会让唯一那个子项**撑满整条弹性行**——于是一个 32px 高的

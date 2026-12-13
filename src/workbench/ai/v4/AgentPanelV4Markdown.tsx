@@ -10,7 +10,7 @@ export function AgentPanelV4Markdown({ text, streaming = false }: {
 }): JSX.Element {
   const { t } = useTranslation()
   return (
-    <div className="min-w-0" data-v4-markdown="true">
+    <div className="min-w-0" data-v4-markdown="true" data-phrase-exempt={streaming ? 'streaming' : undefined}>
       <NomiMarkdown streaming={streaming} compact profile="agent-v4" copyLabel={t('agentPanelV4.copy')}
         imageLabel={t('agentPanelV4.image')}>
         {text}

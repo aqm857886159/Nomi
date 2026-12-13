@@ -28,7 +28,7 @@ import {
 } from '@tabler/icons-react'
 import type { Icon } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
-import { DesignModal, NomiWordmark } from '../../design'
+import { DesignModal, NomiWordmark, PhraseText } from '../../design'
 import { handbookContentForLocale } from './handbookContent'
 
 type Props = {
@@ -151,7 +151,7 @@ export function HandbookPanel({ opened, onClose }: Props): JSX.Element | null {
                       </span>
                       <span className={cn('text-body-sm font-medium text-nomi-ink')}>{step.title}</span>
                     </div>
-                    <div className={cn('text-caption text-nomi-ink-60 leading-relaxed')}>{step.body}</div>
+                    <div className={cn('text-caption text-nomi-ink-60 leading-relaxed')}><PhraseText>{step.body}</PhraseText></div>
                   </div>
                 ))}
               </div>
@@ -196,7 +196,7 @@ export function HandbookPanel({ opened, onClose }: Props): JSX.Element | null {
                         ) : null}
                       </div>
                       <div className={cn('text-caption mt-0.5', route.warn ? 'text-nomi-ink-40' : 'text-nomi-ink-60')}>
-                        {route.body}
+                        <PhraseText>{route.body}</PhraseText>
                       </div>
                     </div>
                   </div>
@@ -214,7 +214,7 @@ export function HandbookPanel({ opened, onClose }: Props): JSX.Element | null {
                       <HandbookIcon iconKey={g.iconKey} size={16} className={cn('text-nomi-ink-60 shrink-0')} />
                       {g.title}
                     </div>
-                    <div className={cn('text-caption text-nomi-ink-60 leading-relaxed')}>{g.body}</div>
+                    <div className={cn('text-caption text-nomi-ink-60 leading-relaxed')}><PhraseText>{g.body}</PhraseText></div>
                   </div>
                 ))}
               </div>

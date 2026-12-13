@@ -1,6 +1,6 @@
 import { encodeStructuredErrorMessage } from '../../../electron/vendor/vendorHttp'
 import React from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { renderToStaticMarkup as renderToStaticMarkupRaw } from 'react-dom/server'
 import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
@@ -24,6 +24,8 @@ import { deriveAnchorCardRuntimes, deriveShotRowExec } from '../creation/storybo
 import StoryboardAnchorRow from '../creation/storyboard/anchorZone/StoryboardAnchorRow'
 import StoryboardFrameActions from '../creation/storyboard/shotRow/StoryboardFrameActions'
 import StoryboardShotFrame from '../creation/storyboard/shotRow/StoryboardShotFrame'
+// 词边界处的 <wbr/> 不是字符（复制不带东西），断言按文字比。
+const renderToStaticMarkup = (node: Parameters<typeof renderToStaticMarkupRaw>[0]): string => renderToStaticMarkupRaw(node).replace(/<wbr\/?>/g, '')
 
 vi.mock('../generationCanvas/nodes/LazyNodeGenerationComposer', () => ({ default: () => <div data-composer-probe /> }))
 const noop = () => {}

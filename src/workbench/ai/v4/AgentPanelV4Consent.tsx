@@ -11,7 +11,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { assertNever } from '../../../../electron/shared/contracts/remoteState'
 import type { TelemetrySettingsView } from '../../../../electron/shared/contracts/telemetry'
-import { DesignButton, DesignCheckbox } from '../../../design'
+import { DesignButton, DesignCheckbox, PhraseText } from '../../../design'
 import { logRendererWarn } from '../../../desktop/rendererLog'
 import {
   hasReachedFirstConsentMilestone,
@@ -156,7 +156,7 @@ export function V4ConsentCard({
             label={(
               <span className="flex flex-col gap-0.5 text-caption leading-snug">
                 <span className="text-nomi-ink">{t('agentPanelV4.consent.includeConversations')}</span>
-                <span className="text-nomi-ink-60">{t('agentPanelV4.consent.includeConversationsHint')}</span>
+                <span className="text-nomi-ink-60"><PhraseText>{t('agentPanelV4.consent.includeConversationsHint')}</PhraseText></span>
               </span>
             )}
           />

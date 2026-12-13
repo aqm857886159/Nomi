@@ -1,8 +1,10 @@
 import React from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { renderToStaticMarkup as renderToStaticMarkupRaw } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { LightweightGenerationNode } from './LightweightGenerationNode'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+// 词边界处的 <wbr/> 不是字符（复制不带东西），断言按文字比。
+const renderToStaticMarkup = (node: Parameters<typeof renderToStaticMarkupRaw>[0]): string => renderToStaticMarkupRaw(node).replace(/<wbr\/?>/g, '')
 
 vi.mock('../../observability/useGenerationFeedback', async () => {
   const { generationFeedback } = await import('../../observability/generationFeedback')

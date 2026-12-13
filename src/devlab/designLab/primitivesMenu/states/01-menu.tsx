@@ -48,7 +48,7 @@ function MenuStage({ note }: { note: string }): JSX.Element {
   return (
     <PrimitiveStage>
       <Specimen label="菜单本体 Portal 到 body（fixed 贴视口点位），所以这一格截的是整屏" align="stretch">
-        <div className="text-caption text-nomi-ink-60">{note}</div>
+        <div data-phrase-exempt="lab-note" className="text-caption text-nomi-ink-60">{note}</div>
       </Specimen>
     </PrimitiveStage>
   )

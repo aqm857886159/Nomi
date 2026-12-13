@@ -7,7 +7,7 @@
  */
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DesignModal } from '../../../../../../design'
+import { DesignModal, PhraseText } from '../../../../../../design'
 import { DIRECTOR_HOTKEYS, formatHotkey, type DirectorHotkeyId } from '../../model/hotkeys'
 
 type HotkeyRow = { id: DirectorHotkeyId; labelKey: string }
@@ -77,7 +77,7 @@ function Column({ title, rows }: { title: string; rows: Array<{ label: string; k
       <ul className="space-y-0.5">
         {rows.map((row) => (
           <li key={`${row.label}-${row.keys}`} className="flex items-start justify-between gap-2 text-caption leading-snug text-nomi-ink-80">
-            <span className="min-w-0">{row.label}</span>
+            <span className="min-w-0"><PhraseText>{row.label}</PhraseText></span>
             <Kbd>{row.keys}</Kbd>
           </li>
         ))}
@@ -97,7 +97,7 @@ export function HelpDialog({ open, onClose }: { open: boolean; onClose: () => vo
   return (
     <DesignModal opened={open} onClose={onClose} title={t('director.help.title')} size="xl" centered>
       <div className="flex flex-col gap-3" data-testid="director-help-dialog">
-        <p className="text-caption text-nomi-ink-60">{t('director.help.scopeHint')}</p>
+        <p className="text-caption text-nomi-ink-60"><PhraseText>{t('director.help.scopeHint')}</PhraseText></p>
         <div className="grid grid-cols-2 gap-x-5 gap-y-4 md:grid-cols-4">
           <Column title={t('director.help.colTools')} rows={hotkeyRows(TOOL_ROWS)} />
           <Column title={t('director.help.colMouse')} rows={fixedRows(MOUSE_ROWS)} />

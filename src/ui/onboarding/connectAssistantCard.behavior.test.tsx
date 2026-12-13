@@ -25,6 +25,7 @@ vi.mock('../../design', () => ({
   ),
   DesignSegmentedControl: () => null,
   DesignSwitch: () => null,
+  PhraseText: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
   ICON_TIERS: {
     corner: { size: 13, stroke: 1.8 },
     tool: { size: 16, stroke: 2 },

@@ -1,4 +1,4 @@
-import type { JSX } from 'react'
+import type { JSX, ReactNode } from 'react'
 import {
   Checkbox,
   NumberInput,
@@ -14,6 +14,12 @@ import {
   type TextareaProps,
 } from '@mantine/core'
 import { cn } from '../utils/cn'
+import { PhraseText } from './phraseText'
+
+/** 复选框 / 开关的标签和说明是提示类文字：字符串在这里统一走词边界切分，调用方不用各自记得包。 */
+function phrased(node: ReactNode): ReactNode {
+  return typeof node === 'string' ? <PhraseText>{node}</PhraseText> : node
+}
 
 export type DesignCheckboxProps = CheckboxProps
 export type DesignTextInputProps = TextInputProps
@@ -23,7 +29,7 @@ export type DesignSegmentedControlProps = SegmentedControlProps
 export type DesignSwitchProps = SwitchProps
 
 export function DesignCheckbox({ className, radius = 'sm', ...props }: DesignCheckboxProps): JSX.Element {
-  return <Checkbox {...props} className={cn('text-body-sm', className)} radius={radius} />
+  return <Checkbox {...props} label={phrased(props.label)} description={phrased(props.description)} className={cn('text-body-sm', className)} radius={radius} />
 }
 
 export function DesignTextInput({ className, radius = 'sm', ...props }: DesignTextInputProps): JSX.Element {
@@ -47,5 +53,5 @@ export function DesignSegmentedControl({
 }
 
 export function DesignSwitch({ className, ...props }: DesignSwitchProps): JSX.Element {
-  return <Switch {...props} className={cn('text-body-sm', className)} />
+  return <Switch {...props} label={phrased(props.label)} description={phrased(props.description)} className={cn('text-body-sm', className)} />
 }

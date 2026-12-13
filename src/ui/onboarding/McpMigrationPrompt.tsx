@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { IconAlertTriangle, IconCircleCheck } from '@tabler/icons-react'
 import type { McpMigrationFailure, McpMigrationResult } from '../../desktop/mcpBridgeTypes'
 import { cn } from '../../utils/cn'
+import { PhraseText } from '../../design'
 import { FAILURE_I18N } from './mcpMigrationFailureKeys'
 
 /** 「新连接方式用不了」对所有宿主都一样，合成一行；其余失败各说各的（原因和下一步不同）。 */
@@ -34,9 +35,9 @@ export function McpMigrationPrompt(props: McpMigrationPromptProps): JSX.Element 
     return (
       <div data-assistant-migration="ask" className="flex flex-col gap-2 rounded-nomi-sm bg-nomi-ink-05 px-3 py-2.5">
         <div className="text-body-sm font-semibold text-nomi-ink">
-          {t('onboardingProviders.assistant.migration.ask', { clients: props.hosts.join(t('onboardingProviders.assistant.migration.separator')) })}
+          <PhraseText>{t('onboardingProviders.assistant.migration.ask', { clients: props.hosts.join(t('onboardingProviders.assistant.migration.separator')) })}</PhraseText>
         </div>
-        <div className="text-caption leading-relaxed text-nomi-ink-60">{t('onboardingProviders.assistant.migration.askHint')}</div>
+        <div className="text-caption leading-relaxed text-nomi-ink-60"><PhraseText>{t('onboardingProviders.assistant.migration.askHint')}</PhraseText></div>
         <div className="flex justify-end gap-2">
           <button
             type="button"
@@ -70,13 +71,13 @@ export function McpMigrationPrompt(props: McpMigrationPromptProps): JSX.Element 
       {done > 0 ? (
         <div className="flex items-start gap-2 text-caption leading-relaxed text-nomi-ink-80">
           <IconCircleCheck size={15} className="mt-0.5 shrink-0 text-workbench-success-ink" aria-hidden="true" />
-          <span>{t('onboardingProviders.assistant.migration.done', { count: done })}</span>
+          <span><PhraseText>{t('onboardingProviders.assistant.migration.done', { count: done })}</PhraseText></span>
         </div>
       ) : null}
       {failureLines(failed, props.labels, t('onboardingProviders.assistant.migration.separator')).map((line) => (
         <div key={line.key} data-assistant-migration-failed={line.key} className="flex items-start gap-2 text-caption leading-relaxed text-nomi-ink-80">
           <IconAlertTriangle size={15} className="mt-0.5 shrink-0 text-nomi-warning" aria-hidden="true" />
-          <span>{t(`onboardingProviders.assistant.migration.failed.${FAILURE_I18N[line.reason]}`, { client: line.clients })}</span>
+          <span><PhraseText>{t(`onboardingProviders.assistant.migration.failed.${FAILURE_I18N[line.reason]}`, { client: line.clients })}</PhraseText></span>
         </div>
       ))}
       {failed.length > 0 ? (

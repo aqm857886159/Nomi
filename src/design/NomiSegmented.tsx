@@ -92,6 +92,8 @@ export function NomiSegmented({
             style={{ minHeight: density === 'compact' ? 28 : 32, ...(fit === 'column' ? { overflowWrap: 'anywhere' } : {}) }}
             className={cn(
               'px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0',
+              // 选项标签是短词（「跟随系统」），整格不拆；一列的长文件名另走 fit=column 的换行。
+              fit !== 'column' && 'whitespace-nowrap',
               'inline-flex flex-col items-center justify-center gap-1 font-[inherit]',
               // 一列时每项是一整行：文字左对齐、读不完就换行（居中的长文件名是另一种乱）。
               fit === 'column' && 'flex-row items-center justify-start gap-2 text-left',

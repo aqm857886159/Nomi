@@ -46,8 +46,8 @@ for (const screen of LAB_SCREEN_IDS) {
             await page.setViewportSize(size)
             await page.waitForTimeout(60)
             for (const hit of await page.evaluate(probeOrphanLines)) found.push({ screen, state: state.id, locale, size: label, ...hit })
-            // 中文断行不许落在词中间（量具与词边界：scripts/lib/phraseBreakJudge.mjs）。只判接了 PhraseText 的提示类文字（[data-phrase-text]）：App 不全局遍历 DOM 插断点，没接的块不在这条的管辖内。
-            if (locale === 'zh-CN') for (const hit of midWordHits((await page.evaluate(probeOrphanLines, 'breaks')).filter((block) => block.phrase))) found.push({ screen, state: state.id, locale, size: label, ...hit })
+            // 中文断行不许落在词中间（量具与词边界：scripts/lib/phraseBreakJudge.mjs）。判全部多行中文块；只有 PHRASE_EXEMPT_KINDS 里两类（宿主带 data-phrase-exempt）可豁免，新写的提示文字没走设计系统宿主就红。
+            if (locale === 'zh-CN') for (const hit of midWordHits(await page.evaluate(probeOrphanLines, 'breaks'))) found.push({ screen, state: state.id, locale, size: label, ...hit })
           }
           await page.setViewportSize(defaultSize)
         }

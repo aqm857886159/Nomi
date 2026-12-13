@@ -1,6 +1,7 @@
 import React, { type JSX } from 'react'
 import { useReducedProcessMotion } from './useReducedProcessMotion'
 import { cn } from '../../../utils/cn'
+import { PhraseText } from '../../../design'
 import type { GenerationFeedback } from '../../observability/generationFeedback'
 
 export function GenerationStatusBar({ feedback, overlay = false, action }: {
@@ -22,7 +23,7 @@ export function GenerationStatusBar({ feedback, overlay = false, action }: {
       className={cn('inline-flex max-w-full items-center gap-2 rounded-full px-2 py-1 text-caption font-medium leading-snug',
         overlay ? 'bg-nomi-paper/90 text-nomi-ink-60' : 'bg-nomi-ink-05 text-nomi-ink-60', feedback.phase === 'failed' && 'text-nomi-danger')}>
       <span ref={dot} data-process-dot className={cn('size-1.5 shrink-0 rounded-full', color)} aria-hidden />
-      <span data-generation-message className="tabular-nums">{feedback.message}</span>
+      <span data-generation-message className="tabular-nums"><PhraseText>{feedback.message}</PhraseText></span>
       {feedback.percent !== undefined ? <span className="font-nomi-mono tabular-nums">{Math.round(feedback.percent)}%</span> : null}
       {action ? <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); action.onClick() }} className="shrink-0 underline underline-offset-2">{action.label}</button> : null}
     </span>

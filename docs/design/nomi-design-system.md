@@ -706,7 +706,7 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 
 > ⚠️ **13px 这档类名是 `text-body-sm`（连字符），不是 `text-bodySm`（驼峰）。** Tailwind 配置里只有 `body-sm`；写成驼峰 `text-bodySm` 是个**不存在的类、静默回退 16px**（2026-06-15 抓出全仓 19 处此 bug，已修）。token 名是 `bodySm`，但**类名必须连字符**。
 
-**换行：** 全应用文字的换行规则只有一个主人——`tailwind.config.ts` workbenchBasePlugin 里 `body` 的 `text-wrap: balance`（会继承；输入框 / 可编辑区 / 等宽块例外保持普通换行）。组件、token 类、Mantine 主题都不再单独写 `text-wrap`；用 `pretty` 也不行（中文末行剩 2 字照样出现）。门岗：设计实验室每格量短末行（`design-lab.orphan-lines.spec.mjs`，量具 `scripts/lib/orphanLineProbe.mjs`）。设计卡 `docs/plan/2026-12-13-text-wrap-owner.md`。中文只在词边界断行：提示 / 空态 / 错误说明这类一句话折几行的中文，用 `PhraseText`（`src/design/phraseText.ts`）包一层（词边界处放 `<wbr>` + `keep-all`，边界来自 `electron/shared/phraseBoundaries.mjs`；官网生成阶段同一份）。可编辑区不用。
+**换行：** 全应用文字的换行规则只有一个主人——`tailwind.config.ts` workbenchBasePlugin 里 `body` 的 `text-wrap: balance`（会继承；输入框 / 可编辑区 / 等宽块例外保持普通换行）。组件、token 类、Mantine 主题都不再单独写 `text-wrap`；用 `pretty` 也不行（中文末行剩 2 字照样出现）。门岗：设计实验室每格量短末行（`design-lab.orphan-lines.spec.mjs`，量具 `scripts/lib/orphanLineProbe.mjs`）。设计卡 `docs/plan/2026-12-13-text-wrap-owner.md`。中文只在词边界断行：提示文字走设计系统宿主就自动切好（`SettingsRow` 说明、`DesignCheckbox` / `DesignSwitch` 标签与说明、`DesignEmptyState`、`NomiMarkdown` 段落与列表项…，宿主里已接 `PhraseText`，见 `src/design/phraseText.ts`；词边界来自 `electron/shared/phraseBoundaries.mjs`，官网生成阶段同一份）；新写的提示文字别自己拼 `<div>`，用宿主，没有宿主的零散点才直接包 `PhraseText`。门岗判全部多行中文块，只有 `data-phrase-exempt` 两类（`streaming` 流式输出中 / `lab-note` 实验室标注）可豁免，可编辑区由量具按选择器排除，清单只减不增。
 
 **不允许：** `text-[13.7px]`、`leading-[15px]`、`text-2xl`（除非映射到 token）；`text-bodySm`（驼峰，无效类 → 16px）。
 

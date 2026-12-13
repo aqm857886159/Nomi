@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { PhraseText } from './phraseText'
 
 const language = vi.hoisted(() => ({ current: 'zh-CN' }))
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: { language: language.current } }) }))
+vi.mock('i18next', () => ({ default: { get language() { return language.current } } }))
 
 /**
  * PhraseText：中文提示类文字只在词边界断行。

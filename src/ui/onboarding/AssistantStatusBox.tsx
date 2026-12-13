@@ -8,6 +8,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconAlertTriangle, IconCircleCheck, IconCopy, IconCheck, IconPlugConnected, IconRefresh } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
+import { PhraseText } from '../../design'
 import { mcpToolDisplayTitle } from '../../../electron/shared/mcpToolDisplayTitles'
 import type { McpClientUsage } from '../../desktop/mcpBridgeTypes'
 import { formatUsageAgo, type AssistantBox } from './assistantActivationState'
@@ -101,7 +102,7 @@ export function AssistantStatusBox(props: AssistantStatusBoxProps): JSX.Element 
           <div className="text-body-sm font-semibold text-nomi-ink">{title}</div>
           {body ? (
             // 路径 / 命令这类没有空格可断的长串才允许在任意处断行；人话正文照常按词换行。
-            <div className={cn('mt-0.5 text-caption leading-relaxed text-nomi-ink-60', (box === 'broken' || box === 'elsewhere') && 'break-all')}>{body}</div>
+            <div className={cn('mt-0.5 text-caption leading-relaxed text-nomi-ink-60', (box === 'broken' || box === 'elsewhere') && 'break-all')}>{typeof body === 'string' && box !== 'broken' && box !== 'elsewhere' ? <PhraseText>{body}</PhraseText> : body}</div>
           ) : null}
           {box === 'host-approval' && props.approvalHint ? (
             <div className="mt-1 text-caption text-nomi-ink-40">{props.approvalHint}</div>

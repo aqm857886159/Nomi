@@ -1,5 +1,5 @@
 import React from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { renderToStaticMarkup as renderToStaticMarkupRaw } from 'react-dom/server'
 import { afterEach, describe, expect, it } from 'vitest'
 import { NodeErrorReport } from './NodeErrorReport'
 import { NodeGenerationStatus } from './NodeGenerationStatus'
@@ -8,6 +8,8 @@ import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { generationFeedbackClockNow, selectGenerationFeedbackNode } from '../../observability/useGenerationFeedback'
 import { generationFeedback } from '../../observability/generationFeedback'
 import { useGenerationQueueStore } from '../runner/generationQueueStore'
+// 词边界处的 <wbr/> 不是字符（复制不带东西），断言按文字比。
+const renderToStaticMarkup = (node: Parameters<typeof renderToStaticMarkupRaw>[0]): string => renderToStaticMarkupRaw(node).replace(/<wbr\/?>/g, '')
 afterEach(() => useGenerationQueueStore.setState({ entries: [], batches: {} }))
 
 // 刚落地的成功节点：`completedAt` 就是「现在」，落地回执还在窗口里。

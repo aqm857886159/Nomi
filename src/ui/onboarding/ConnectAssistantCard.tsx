@@ -21,7 +21,7 @@ import {
 import { cn } from '../../utils/cn'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { FoldableModelCard } from './FoldableModelCard'
-import { DesignButton, DesignSegmentedControl, DesignSwitch, ICON_TIERS } from '../../design'
+import { DesignButton, DesignSegmentedControl, DesignSwitch, ICON_TIERS, PhraseText } from '../../design'
 import { getAssistantBrandIcon } from '../../config/assistantIcons'
 import { AssistantBrandLogo } from '../../workbench/settings/SettingsPrimitives'
 import type { McpConfigState, McpInfo, McpMigrationResult, McpMigrationState, McpVerifyReason, McpWriteRefusal } from '../../desktop/mcpBridgeTypes'
@@ -444,7 +444,7 @@ export function ConnectAssistantCard({
   const genericSection = (
     <div ref={genericSectionRef} data-assistant-generic-clients className="border-t border-nomi-line-soft pt-3">
       <div className="text-body-sm font-semibold text-nomi-ink">{t('onboardingProviders.assistant.generic.title')}</div>
-      <div className="mt-0.5 text-caption leading-4 text-nomi-ink-60">{t('onboardingProviders.assistant.generic.body')}</div>
+      <div className="mt-0.5 text-caption leading-4 text-nomi-ink-60"><PhraseText>{t('onboardingProviders.assistant.generic.body')}</PhraseText></div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <DesignButton
           type="button"
@@ -533,7 +533,7 @@ export function ConnectAssistantCard({
                     {t('onboardingProviders.assistant.trust.title', { client: label })}
                   </div>
                   <div className="mt-0.5 text-caption leading-4 text-nomi-ink-60">
-                    {t('onboardingProviders.assistant.trust.hint')}
+                    <PhraseText>{t('onboardingProviders.assistant.trust.hint')}</PhraseText>
                   </div>
                 </div>
                 <DesignSwitch

@@ -41,9 +41,18 @@ export function probeOrphanLines(mode) {
   for (const el of blocks) {
     const chars = []
     let skippedSpace = false
+    // 文字落在不同的盒子里（chip、徽标、flex / grid 子项：display 不是 inline）时，盒与盒之间本来就是合法断点，不是词中间。
+    const atomOf = (node) => {
+      for (let p = node.parentElement; p && p !== el; p = p.parentElement) if (!/^(inline|contents)$/.test(getComputedStyle(p).display)) return p
+      return null
+    }
+    let lastAtom = null
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
     let node
     while ((node = walker.nextNode())) {
+      const atom = atomOf(node)
+      if (atom !== lastAtom) skippedSpace = true
+      lastAtom = atom
       for (let i = 0; i < node.length; i += 1) {
         const range = document.createRange()
         range.setStart(node, i)
@@ -66,7 +75,7 @@ export function probeOrphanLines(mode) {
       for (let k = 1; k < chars.length; k += 1) if (lineOf(chars[k][0]) !== lineOf(chars[k - 1][0]) && !chars[k][4]) breaks.push(k)
       // 行内 <code> 里的字在生成阶段（scripts/marketing/phrase-breaks.mjs）是占位符：这里同样换成占位符，两边分词的上下文才一致。
       const text = chars.map((c) => (c[5] ? '\uFFFC' : c[1])).join('')
-      if (CJK.test(text)) out.push({ width: innerWidth, tag: el.tagName.toLowerCase(), className: String(el.className?.baseVal ?? el.className ?? '').slice(0, 60), lines: lines.length, text, breaks, phrase: Boolean(el.closest('[data-phrase-text]') || el.querySelector('[data-phrase-text]')) })
+      if (CJK.test(text)) out.push({ width: innerWidth, tag: el.tagName.toLowerCase(), className: String(el.className?.baseVal ?? el.className ?? '').slice(0, 60), lines: lines.length, text, breaks, exempt: el.closest('[data-phrase-exempt]')?.getAttribute('data-phrase-exempt') ?? null })
       continue
     }
     const last = lines[lines.length - 1]

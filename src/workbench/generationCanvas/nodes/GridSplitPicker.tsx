@@ -1,7 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconLayoutGrid } from '@tabler/icons-react'
-import { WorkbenchButton } from '../../../design'
+import { PhraseText, WorkbenchButton } from '../../../design'
 import { cn } from '../../../utils/cn'
 import { TOOLBAR_ICON as I } from './NodeFloatingToolbar'
 import { ToolbarActionMenu } from './ToolbarActionMenu'
@@ -106,7 +106,7 @@ export function GridSplitPanel({ onPick }: { onPick: (spec: GridSplitSpec) => vo
             )
           })}
         </div>
-        <span className="block max-w-[116px] text-micro text-nomi-ink-40">{t('generationCommon.quickActions.gridPicker.customHint')}</span>
+        <span className="block max-w-[116px] text-micro text-nomi-ink-40"><PhraseText>{t('generationCommon.quickActions.gridPicker.customHint')}</PhraseText></span>
       </div>
     </div>
   )

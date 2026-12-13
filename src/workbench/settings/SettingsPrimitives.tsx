@@ -9,7 +9,7 @@
 import React, { type JSX } from 'react'
 import { IconArrowLeft, IconChevronRight } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
-import { DesignButton, ICON_TIERS, IconActionButton, VendorLogoImage } from '../../design'
+import { DesignButton, ICON_TIERS, IconActionButton, PhraseText, VendorLogoImage } from '../../design'
 import { cn } from '../../utils/cn'
 import type { AssistantBrandIconSpec } from '../../config/assistantIcons'
 
@@ -164,7 +164,7 @@ export function SettingsRow({
         <div className="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
           <div className="text-body-sm font-medium leading-5 text-nomi-ink">{title}</div>
           {subtitle ? (
-            <div className="text-caption font-normal leading-4 text-nomi-ink-60">{subtitle}</div>
+            <div className="text-caption font-normal leading-4 text-nomi-ink-60"><PhraseText>{subtitle}</PhraseText></div>
           ) : null}
         </div>
       </div>

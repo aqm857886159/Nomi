@@ -10,7 +10,7 @@ import { useOpenProjectId } from '../project/useOpenProjectId'
 import { toast } from '../../ui/toast'
 import { useAiRewrite } from './aiRewrite/aiRewriteBinding'
 import { WorkbenchButton } from '../../design/actions'
-import { NomiOverflowRow, TooltipProvider, type NomiOverflowRowGroup, type NomiOverflowRowItem } from '../../design'
+import { NomiOverflowRow, TooltipProvider, type NomiOverflowRowGroup, type NomiOverflowRowItem, PhraseText } from '../../design'
 import { toMenuItem } from './editorToolbarMenuItem'
 import { cn } from '../../utils/cn'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -378,7 +378,7 @@ export default function WorkbenchEditor(): JSX.Element {
             className="pointer-events-none select-none absolute inset-x-0 top-1/3 !min-h-0 flex items-start justify-center px-6"
           >
             <div className="pointer-events-none flex max-w-[360px] flex-col items-center rounded-nomi-lg border border-nomi-line-soft bg-nomi-paper/90 px-5 py-4 text-center shadow-nomi-sm">
-              <p className="pointer-events-none m-0 text-body-sm font-medium text-nomi-ink">{t('creationAi.editor.placeholder')}</p>
+              <p className="pointer-events-none m-0 text-body-sm font-medium text-nomi-ink"><PhraseText>{t('creationAi.editor.placeholder')}</PhraseText></p>
             </div>
           </div>
         ) : null}

@@ -28,7 +28,8 @@ import type { InterventionData, TaskCardData, ToolReceipt, V4InterventionKind, V
 const NO_HANDLERS = { onPlanToggle: () => undefined, onCollapsePlan: () => undefined }
 
 const el = React.createElement
-const html = (node: React.ReactElement): string => renderToStaticMarkup(node)
+// 词边界处的 <wbr/> 不是字符（复制不带东西），断言按文字比，先去掉。
+const html = (node: React.ReactElement): string => renderToStaticMarkup(node).replace(/<wbr\/?>/g, '')
 /** 标记里某个 `data-v4-control` 那颗按钮的 class（属性先后两种写法都认）。 */
 const primaryClass = (markup: string, control: string): string | undefined =>
   markup.match(new RegExp(`data-v4-control="${control}"[^>]*class="([^"]*)"`))?.[1]

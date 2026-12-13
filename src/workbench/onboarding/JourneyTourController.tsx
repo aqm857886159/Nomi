@@ -4,6 +4,7 @@
  * 不持有运行状态——回放序列由 journeyTourStore 的模块级 runner 驱动（remount 安全）。这里只负责
  * 把当前 beat 画出来 + 把按钮接到 store 的 advance/skip/finish。挂在 studio 视图（NomiStudioApp）。
  */
+import { PhraseText } from '../../design'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconCheck, IconPlayerPlay, IconPlug } from '@tabler/icons-react'
@@ -44,7 +45,7 @@ export function JourneyTourController({ onStartReal }: { onStartReal: () => void
           </span>
           <div className="text-title font-semibold text-nomi-ink">{t('onboardingProviders.journey.finaleTitle')}</div>
           <p className="m-0 text-body-sm text-nomi-ink-60 leading-snug">
-            {t('onboardingProviders.journey.finaleBody')}
+            <PhraseText>{t('onboardingProviders.journey.finaleBody')}</PhraseText>
           </p>
           {!availabilityLoading && !hasUsableModelConnection ? (
             <div

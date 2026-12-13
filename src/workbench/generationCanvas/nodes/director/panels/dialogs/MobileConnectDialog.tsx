@@ -10,7 +10,7 @@
  */
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DesignModal, WorkbenchButton } from '../../../../../../design'
+import { DesignModal, WorkbenchButton, PhraseText } from '../../../../../../design'
 import { toast } from '../../../../../../ui/toast'
 import { IconCheck, IconCopy } from '../../../../../../vendor/tablerIcons'
 import { useMobileCameraApi } from '../../MobileCameraContext'
@@ -86,9 +86,9 @@ export function MobileConnectDialog(): JSX.Element {
         ) : (
           <>
             <ol className="list-decimal space-y-1 pl-4 text-caption text-nomi-ink-80">
-              <li>{t('director.camera.mobileStep1')}</li>
-              <li>{t('director.camera.mobileStep2')}</li>
-              <li>{t('director.camera.mobileStep3')}</li>
+              <li><PhraseText>{t('director.camera.mobileStep1')}</PhraseText></li>
+              <li><PhraseText>{t('director.camera.mobileStep2')}</PhraseText></li>
+              <li><PhraseText>{t('director.camera.mobileStep3')}</PhraseText></li>
             </ol>
             {lanMissing ? <p className="text-caption text-nomi-warning">{t('director.camera.mobileNoLan')}</p> : null}
             <div className="flex flex-wrap items-start gap-3">

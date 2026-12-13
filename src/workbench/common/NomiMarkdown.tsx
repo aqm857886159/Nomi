@@ -1,10 +1,11 @@
-import { type JSX, cloneElement, isValidElement, memo, useId, useMemo, type ReactElement } from 'react'
+import { type JSX, type ReactNode, createContext, useContext, cloneElement, isValidElement, memo, useId, useMemo, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconPhoto } from '@tabler/icons-react'
 import { Streamdown, type Components, type PluginConfig } from 'streamdown'
 import { createCodePlugin } from '@streamdown/code'
 import { cjk } from '@streamdown/cjk'
 import { codeFenceTypeface } from './codeFenceTypeface'
+import { PhraseText } from '../../design'
 
 /**
  * Insert a missing space in line-leading ATX headings like `#开场分镜` or `###镜头一`
@@ -95,6 +96,13 @@ function fenceOf(pre: FenceNode | undefined): { language: string; source: string
   return { language, source: text(code) }
 }
 
+/** 模型还在流式输出时不切词（边流边切不现实）；整条完成后每个段落 / 列表项切一次。 */
+const MarkdownStreamingContext = createContext(false)
+
+function MarkdownPhrase({ children }: { children?: ReactNode }): JSX.Element {
+  return useContext(MarkdownStreamingContext) ? <>{children}</> : <PhraseText>{children}</PhraseText>
+}
+
 function makeComponents(compact: boolean, profile: MarkdownProfile | undefined, labels: MarkdownLabels): Components {
   const pMy = compact ? 'my-1' : 'my-2'
   const hMt = compact ? 'mt-2.5' : 'mt-4'
@@ -111,13 +119,13 @@ function makeComponents(compact: boolean, profile: MarkdownProfile | undefined, 
     h4: ({ node: _n, ...p }) => <h4 className={`text-body-sm font-medium text-nomi-ink ${hMt} ${hMb}`} {...p} />,
     h5: ({ node: _n, ...p }) => <h5 className={`text-caption font-semibold text-nomi-ink ${hMt} ${hMb}`} {...p} />,
     h6: ({ node: _n, ...p }) => <h6 className={`text-caption font-medium text-nomi-ink-80 ${hMt} ${hMb}`} {...p} />,
-    p: ({ node: _n, ...p }) => <p className={`${bodyText} leading-relaxed text-nomi-ink-80 ${pMy}`} {...p} />,
+    p: ({ node: _n, ...p }) => <p className={`${bodyText} leading-relaxed text-nomi-ink-80 ${pMy}`} {...p}><MarkdownPhrase>{p.children}</MarkdownPhrase></p>,
     ul: ({ node: _n, className, ...p }) => {
       const isTask = /contains-task-list/.test(className || '')
       return <ul className={`${isTask ? 'list-none pl-5' : 'list-disc pl-5'} ${pMy} ${bodyText} leading-relaxed text-nomi-ink-80`} {...p} />
     },
     ol: ({ node: _n, ...p }) => <ol className={`list-decimal pl-5 ${pMy} ${bodyText} leading-relaxed text-nomi-ink-80`} {...p} />,
-    li: ({ node: _n, className, ...p }) => <li className={`my-0.5 ${/task-list-item/.test(className || '') ? 'list-none' : ''}`.trim()} {...p} />,
+    li: ({ node: _n, className, ...p }) => <li className={`my-0.5 ${/task-list-item/.test(className || '') ? 'list-none' : ''}`.trim()} {...p}><MarkdownPhrase>{p.children}</MarkdownPhrase></li>,
     a: ({ node: _n, children, href, ...p }) => {
       const external = Boolean(href && /^https?:\/\//i.test(href))
       const anchor = Boolean(href?.startsWith('#'))
@@ -202,6 +210,7 @@ export const NomiMarkdown = memo(function NomiMarkdown({
   // 24px ghost icon pinned to the container's top-right corner, and wraps lines instead of scrolling sideways.
   // `data-nomi-code` (set by the `pre` adapter above) switches pasteable prose fences to the body typeface.
   return (
+    <MarkdownStreamingContext.Provider value={streaming}>
     <div className="min-w-0 [overflow-wrap:anywhere]">
       <Streamdown components={components} plugins={plugins} controls={controls}
         mode="streaming" isAnimating={streaming} caret="block" parseIncompleteMarkdown={true}
@@ -212,5 +221,6 @@ export const NomiMarkdown = memo(function NomiMarkdown({
         {normalizedChildren}
       </Streamdown>
     </div>
+    </MarkdownStreamingContext.Provider>
   )
 })
