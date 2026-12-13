@@ -15,6 +15,7 @@ import { fixedEditorOwner } from '../../fixedEditorOwner'
 import type { ComposerMode, PermissionTier } from '../../../../workbench/ai/v4/agentPanelV4Types'
 import { Piece, useV4Fixtures, useV4Locale } from '../agentPanelV4LabKit'
 import type { LaneThinking } from '../../../../../electron/shared/agentLane/laneContracts'
+import { chatModelBrandIcon } from '../../../../config/modelFamilyIcons'
 import { reasoningRow } from '../../../../workbench/ai/v4/agentPanelV4ModelRows'
 import { useGenerationCanvasStore } from '../../../../workbench/generationCanvas/store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../../../../workbench/generationCanvas/model/generationCanvasTypes'
@@ -68,8 +69,9 @@ const GPT6_LEVELS: LaneThinking['supportedLevels'] = ['low', 'medium', 'high', '
 const PANEL_340 = 346
 const PANEL_300 = 306
 
-function ModelLevelCell({ modelLabel, thinking, width, locale = 'zh-CN' }: {
+function ModelLevelCell({ modelLabel, modelKey, thinking, width, locale = 'zh-CN' }: {
   modelLabel: string
+  modelKey: string
   thinking: LaneThinking
   width: number
   locale?: 'zh-CN' | 'en'
@@ -79,7 +81,10 @@ function ModelLevelCell({ modelLabel, thinking, width, locale = 'zh-CN' }: {
   return (
     <Piece width={width}>
       <AgentPanelV4Composer panelHeight={620} mode="idle" permission="request" draft={fixedEditorOwner('')} draftReadOnly
-        onAddReference={() => undefined} onAddFile={() => undefined} modelLabel={modelLabel} thinking={thinking} />
+        onAddReference={() => undefined} onAddFile={() => undefined}
+        modelLabel={modelLabel}
+        modelIcon={chatModelBrandIcon({ label: modelLabel, modelKey })}
+        thinking={thinking} />
     </Piece>
   )
 }
@@ -179,49 +184,49 @@ export const V4_COMPOSER_STATES: readonly LabState[] = [
     name: 'composer · 模型钮带档位「GPT-6.1 Sol · 高」（面板 340）',
     source: 'docs/design/boards/2026-12-05-agent-model-thinking · agent.composer.model-level',
     coverage: 'component-only',
-    render: () => <ModelLevelCell modelLabel="GPT-6.1 Sol" thinking={{ supportedLevels: GPT6_LEVELS, level: 'high', canTurnOff: false }} width={PANEL_340} />,
+    render: () => <ModelLevelCell modelLabel="GPT-6.1 Sol" modelKey="gpt-6.1-sol" thinking={{ supportedLevels: GPT6_LEVELS, level: 'high', canTurnOff: false }} width={PANEL_340} />,
   },
   {
     id: 'v4-composer-model-level-en',
     name: 'composer · 模型钮带档位 · 英文默认档「GPT-6.1 Sol · Med」（面板 340，钮上短档名）',
     source: 'docs/design/boards/2026-12-05-agent-model-thinking · agent.composer.model-level',
     coverage: 'component-only',
-    render: () => <ModelLevelCell locale="en" modelLabel="GPT-6.1 Sol" thinking={{ supportedLevels: GPT6_LEVELS, level: 'medium', canTurnOff: false }} width={PANEL_340} />,
+    render: () => <ModelLevelCell locale="en" modelLabel="GPT-6.1 Sol" modelKey="gpt-6.1-sol" thinking={{ supportedLevels: GPT6_LEVELS, level: 'medium', canTurnOff: false }} width={PANEL_340} />,
   },
   {
     id: 'v4-composer-model-level-longest',
     name: 'composer · 最长名 + 最长档「Claude Sonnet 5.5 · 超高」（面板 340）：家族名放不下「两个字 + …」就整段不画，读作「Sonnet 5.5 · 超高」',
     source: 'docs/design/boards/2026-12-05-agent-model-thinking · 边界表',
     coverage: 'component-only',
-    render: () => <ModelLevelCell modelLabel="Claude Sonnet 5.5" thinking={{ supportedLevels: ['off', 'low', 'medium', 'high', 'xhigh', 'max'], level: 'xhigh', canTurnOff: true }} width={PANEL_340} />,
+    render: () => <ModelLevelCell modelLabel="Claude Sonnet 5.5" modelKey="claude-sonnet-5-5" thinking={{ supportedLevels: ['off', 'low', 'medium', 'high', 'xhigh', 'max'], level: 'xhigh', canTurnOff: true }} width={PANEL_340} />,
   },
   {
     id: 'v4-composer-model-level-longest-en',
     name: 'composer · 最长名 + 最长档 · 英文「Claude Sonnet 5.5 · XHigh」（面板 340）：读作「Sonnet 5.5 · XHigh」，不留残字「C」',
     source: 'docs/design/boards/2026-12-05-agent-model-thinking · 边界表',
     coverage: 'component-only',
-    render: () => <ModelLevelCell locale="en" modelLabel="Claude Sonnet 5.5" thinking={{ supportedLevels: ['off', 'low', 'medium', 'high', 'xhigh', 'max'], level: 'xhigh', canTurnOff: true }} width={PANEL_340} />,
+    render: () => <ModelLevelCell locale="en" modelLabel="Claude Sonnet 5.5" modelKey="claude-sonnet-5-5" thinking={{ supportedLevels: ['off', 'low', 'medium', 'high', 'xhigh', 'max'], level: 'xhigh', canTurnOff: true }} width={PANEL_340} />,
   },
   {
     id: 'v4-composer-model-unsupported',
     name: 'composer · 不支持档位的模型「DeepSeek V4 Pro」：不带档、不留灰钮（面板 340）',
     source: 'docs/design/boards/2026-12-05-agent-model-thinking · 边界表',
     coverage: 'component-only',
-    render: () => <ModelLevelCell modelLabel="DeepSeek V4 Pro" thinking={{ supportedLevels: ['off'], level: 'off', canTurnOff: true }} width={PANEL_340} />,
+    render: () => <ModelLevelCell modelLabel="DeepSeek V4 Pro" modelKey="deepseek-v4-pro" thinking={{ supportedLevels: ['off'], level: 'off', canTurnOff: true }} width={PANEL_340} />,
   },
   {
     id: 'v4-composer-model-narrow',
     name: 'composer · 最窄面板 300「GPT-6.1 Terra 超高」：去「·」、名字家族名先让',
     source: 'docs/design/boards/2026-12-05-agent-model-thinking · 边界表',
     coverage: 'component-only',
-    render: () => <ModelLevelCell modelLabel="GPT-6.1 Terra" thinking={{ supportedLevels: GPT6_LEVELS, level: 'xhigh', canTurnOff: false }} width={PANEL_300} />,
+    render: () => <ModelLevelCell modelLabel="GPT-6.1 Terra" modelKey="gpt-6.1-terra" thinking={{ supportedLevels: GPT6_LEVELS, level: 'xhigh', canTurnOff: false }} width={PANEL_300} />,
   },
   {
     id: 'v4-composer-model-narrow-en',
     name: 'composer · 最窄面板 300 · 英文「GPT-6.1 Terra XHigh」',
     source: 'docs/design/boards/2026-12-05-agent-model-thinking · 边界表',
     coverage: 'component-only',
-    render: () => <ModelLevelCell locale="en" modelLabel="GPT-6.1 Terra" thinking={{ supportedLevels: GPT6_LEVELS, level: 'xhigh', canTurnOff: false }} width={PANEL_300} />,
+    render: () => <ModelLevelCell locale="en" modelLabel="GPT-6.1 Terra" modelKey="gpt-6.1-terra" thinking={{ supportedLevels: GPT6_LEVELS, level: 'xhigh', canTurnOff: false }} width={PANEL_300} />,
   },
   {
     id: 'v4-composer-model-popover-seven',

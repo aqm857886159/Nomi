@@ -31,7 +31,7 @@ import { focusEditorAtEnd, requestResidentComposerFocus, useResidentComposerFocu
 import { TimelineAgentReceiptEffect } from './resident/TimelineAgentReceiptEffect'
 import { useTimelinePlanPreview } from './resident/timelineAgentSurface'
 import type { ResidentSurface } from './resident/residentShellDisplay'
-import { projectDomainProblem } from '../../../electron/shared/observability/errorTaxonomy'
+import { projectDomainProblem, type NomiProblemIdentity } from '../../../electron/shared/observability/errorTaxonomy'
 import { V4ErrorBar } from './v4/AgentPanelV4Receipt'
 import { AgentPanelV4Panel, type V4InterventionHandlers } from './v4/AgentPanelV4Panel'
 import { planConfirmDecision } from './v4/agentPanelV4Intervention'
@@ -58,7 +58,7 @@ import { useV4Labels } from './v4/agentPanelV4Labels'
 import { usePromptLibrary } from '../promptLibrary/usePromptLibrary'
 import { useUserPrompts } from '../promptLibrary/useUserPrompts'
 import type { ComposerPopover, QueueRowData } from './v4/agentPanelV4Types'
-import { buildV4ModelRows } from './v4/agentPanelV4ModelRows'
+import { buildV4ModelRows, selectedChatModelIcon } from './v4/agentPanelV4ModelRows'
 import { ResidentThreadMenu } from './resident/ResidentThreadMenu'
 import { openApimartConnect, openModelSettingsHome } from '../../ui/onboarding/apimartConnectRoute'
 import { useHasTextModel } from '../library/useHasTextModel'
@@ -479,6 +479,49 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
    */
   const setThinkingLevel = actions.setThinkingLevel
   const modelRows = React.useMemo(() => buildV4ModelRows(data, t, setThinkingLevel), [data, t, setThinkingLevel])
+  const activeModelIcon = React.useMemo(
+    () => selectedChatModelIcon(data.selectedModel, data.modelLabel),
+    [data.selectedModel, data.modelLabel],
+  )
+  const reportAgentFeedback = React.useCallback((reason: string, problem: NomiProblemIdentity, turnId?: string) => {
+    const request = {
+      intent: 'problem' as const,
+      surface: 'agent' as const,
+      stage: 'generation' as const,
+      summary: reason,
+      errorKind: problem.code,
+      problem,
+      ...(turnId ? { turnId } : {}),
+      laneName: data.snapshot.active.lane,
+    }
+    withProjectAction(
+      (project) => openFeedbackFor({ ...request, projectId: project.binding.projectId }),
+      () => openFeedbackFor(request),
+    )
+  }, [data.snapshot.active.lane])
+  const panelErrorBanner = referenceError || panelError ? (
+    <div className="flex flex-col gap-1.5">
+      {referenceError ? (
+        <div role="alert" className="rounded-nomi-sm border border-nomi-danger-edge bg-nomi-danger-soft px-3 py-1.5 text-caption text-nomi-danger-ink">
+          {referenceError}
+        </div>
+      ) : null}
+      {panelError ? (
+        <div role="alert" data-agent-error="true">
+          <V4ErrorBar
+            reason={panelError}
+            localizedReason={connectionError || undefined}
+            raw={connectionFailure && !connectionFailure.ok ? connectionFailure.code : panelError}
+            identity={connectionFailure && !connectionFailure.ok ? projectDomainProblem('lane', connectionFailure.code) : undefined}
+            action={connectionError ? t('agentPanelV4.reconnect') : t('agentPanelV4.retry')}
+            onAction={connectionError ? () => { void actions.reconnect() } : () => { actions.clearError(); requestResidentComposerFocus() }}
+            onDismiss={!connectionError ? actions.clearError : undefined}
+            onFeedback={(problem, summary) => reportAgentFeedback(summary, problem)}
+          />
+        </div>
+      ) : null}
+    </div>
+  ) : undefined
 
   const composerPopover = popover === 'model'
     ? (
@@ -526,6 +569,10 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       data-agent-approval-mode={actions.permission}
       onKeyDownCapture={(event) => {
         if (event.key === 'Escape') {
+          const target = event.target as HTMLElement | null
+          if (target instanceof HTMLInputElement && target.closest('[data-v4-model-search="true"]') && target.value.length > 0) {
+            return
+          }
           slashMenu.dismissPopover()
           setThreadsOpen(false)
         }
@@ -534,20 +581,10 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       <TimelineAgentReceiptEffect />
       {timelinePlanPreviewPortal}
       {attachmentInput}
-      {referenceError ? <div role="alert" className="px-3 py-1 text-caption text-workbench-danger">{referenceError}</div> : null}
-      {panelError ? (
-        <div className="shrink-0 px-3 pt-1 text-micro text-workbench-danger" role="alert" data-agent-error="true">
-          <V4ErrorBar reason={panelError} localizedReason={connectionError || undefined}
-            raw={connectionFailure && !connectionFailure.ok ? connectionFailure.code : panelError}
-            identity={connectionFailure && !connectionFailure.ok ? projectDomainProblem('lane', connectionFailure.code) : undefined}
-            action={connectionError ? t('agentPanelV4.reconnect') : t('agentPanelV4.retry')}
-            onAction={connectionError ? () => { void actions.reconnect() } : () => { actions.clearError(); requestResidentComposerFocus() }} />
-        </div>
-      ) : null}
       <AgentPanelV4Panel
         conversationKey={conversationKey}
         width={size.width}
-        height={panelError ? size.height - 20 : size.height}
+        height={size.height}
         legacy={data.snapshot.active.legacy}
         flow={flow}
         historyIdentity={historyIdentity}
@@ -562,6 +599,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
         onStarter={startFromStarter}
         slot={activeSlot}
         {...(!autoMode.slot && spend.slot && spendBody ? { slotBody: spendBody } : {})}
+        {...(panelErrorBanner ? { errorBanner: panelErrorBanner } : {})}
         {...(composerBanner ? { composerBanner } : {})}
         queue={queue}
         queueHint={t(recovered.length ? 'agentPanelV4.recoveredDraftHint' : 'agentPanelV4.queueHint')}
@@ -596,22 +634,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           // 反馈这一侧不再翻一次码，也不做第六张码表（src/ui/community/feedbackSummary.ts）。
           // 项目身份在**点下去那一刻**由唯一签发口给出（withProjectAction），不是去读「当前项目」——
           // 主进程侧那种读法 2026-09-17 起已清零。没有打开项目时就不带（清单里写明轨迹缺席的 why）。
-          onFeedback: (_index, reason, problem, turnId) => {
-            const request = {
-              intent: 'problem' as const,
-              surface: 'agent' as const,
-              stage: 'generation' as const,
-              summary: reason,
-              errorKind: problem.code,
-              problem,
-              turnId,
-              laneName: data.snapshot.active.lane,
-            }
-            withProjectAction(
-              (project) => openFeedbackFor({ ...request, projectId: project.binding.projectId }),
-              () => openFeedbackFor(request),
-            )
-          },
+          onFeedback: (_index, reason, problem, turnId) => reportAgentFeedback(reason, problem, turnId),
         }}
         slotHandlers={slotHandlers}
         queueHandlers={queueHandlers}
@@ -633,6 +656,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           modelLabel: hasTextModel === false && !data.selectedModel
             ? t('onboardingProviders.entries.modelChipEmpty')
             : data.modelLabel,
+          modelIcon: hasTextModel === false && !data.selectedModel ? undefined : activeModelIcon,
           thinking: data.thinking,
           skillSelected: Boolean(activeSkill || actions.selectedLibraryPrompt),
           // 上面那张卡是在**问**用户（不是在求批准）时，composer 降一档（2026-09-21 拍板）。

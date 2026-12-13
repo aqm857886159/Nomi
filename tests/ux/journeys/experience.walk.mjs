@@ -108,14 +108,11 @@ export async function runJourney(journey, collector) {
       if (journey.entry === 'agent') {
         await click('open-models', win.locator(`${CREATION_PANEL} ${COMPOSER_MODEL}`))
         await click(
-          'open-chat-model',
-          win.locator(`${CREATION_PANEL} ${MODEL_POPOVER} [data-v4-model-row]`).first().locator('button').first(),
-        )
-        await click(
           'choose-model',
           win
-            .locator('[data-nomi-select-dropdown] [data-nomi-select-option-label]')
-            .filter({ hasText: FIXTURE_TEXT_MODEL_LABEL }),
+            .locator(`${CREATION_PANEL} ${MODEL_POPOVER} [role="listbox"] [role="option"]`)
+            .filter({ has: win.locator('[data-v4-model-option-label]').filter({ hasText: FIXTURE_TEXT_MODEL_LABEL }) })
+            .first(),
         )
         await collector.step('close-models', () => win.keyboard.press('Escape'), { type: 'key' })
         const content = '体验量表验收：红色杯子放在白色桌面。'
