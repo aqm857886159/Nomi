@@ -92,6 +92,9 @@ function resolvePublishedBaseRef(repoRoot) {
     const verified = spawnSync('git', ['rev-parse', '--verify', `${ref}^{commit}`], { cwd: repoRoot, encoding: 'utf8' })
     if (verified.status === 0 && verified.stdout.trim()) return verified.stdout.trim()
   }
+  // Cloudflare Workers Builds（WORKERS_CI=1）仅拉取预览分支，不刷新缓存仓库里的 origin/main；
+  // 此时不读可能陈旧的 origin/main，仅核工作树 sitemap.xml、孤儿 HTML 与 _redirects 目标存在性。
+  if (process.env.WORKERS_CI === '1') return null
   const mergeBase = spawnSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: repoRoot, encoding: 'utf8' })
   if (mergeBase.status === 0 && mergeBase.stdout.trim()) return mergeBase.stdout.trim()
   return null
@@ -151,52 +154,54 @@ export function validateRetiredPageRedirects({ expectedOutputs, publishedRoutes,
   return problems
 }
 
-// 生成器不再产出的页面（模型退役、介绍删掉、页面改名）不能留在 marketing/ 里继续上线：
-// --check 把它们报出来，生成时直接删掉（加新必删旧）；且每个下线已上线页必须在 marketing/_redirects 有有效 301。
-const expected = new Set(allOutputs.map(({ relativePath }) => relativePath))
-const orphans = listHtmlFiles(root).filter((relativePath) => !expected.has(relativePath))
-const baseRef = resolvePublishedBaseRef(root)
-const sitemapPath = path.join(siteDir, 'sitemap.xml')
-const redirectsPath = path.join(siteDir, '_redirects')
-const redirectsText = fs.existsSync(redirectsPath) ? fs.readFileSync(redirectsPath, 'utf8') : ''
-const publishedRoutes = [
-  ...extractSitemapRoutes(readGitText(root, baseRef, 'marketing/sitemap.xml')),
-  ...extractSitemapRoutes(fs.existsSync(sitemapPath) ? fs.readFileSync(sitemapPath, 'utf8') : ''),
-  ...orphans.map(routeFromOutputPath),
-  ...parseRedirects(readGitText(root, baseRef, 'marketing/_redirects') ?? '').map((rule) => rule.from),
-]
-const redirectProblems = validateRetiredPageRedirects({
-  expectedOutputs: expected,
-  publishedRoutes,
-  redirectsText,
-})
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
+  // 生成器不再产出的页面（模型退役、介绍删掉、页面改名）不能留在 marketing/ 里继续上线：
+  // --check 把它们报出来，生成时直接删掉（加新必删旧）；且每个下线已上线页必须在 marketing/_redirects 有有效 301。
+  const expected = new Set(allOutputs.map(({ relativePath }) => relativePath))
+  const orphans = listHtmlFiles(root).filter((relativePath) => !expected.has(relativePath))
+  const baseRef = resolvePublishedBaseRef(root)
+  const sitemapPath = path.join(siteDir, 'sitemap.xml')
+  const redirectsPath = path.join(siteDir, '_redirects')
+  const redirectsText = fs.existsSync(redirectsPath) ? fs.readFileSync(redirectsPath, 'utf8') : ''
+  const publishedRoutes = [
+    ...extractSitemapRoutes(readGitText(root, baseRef, 'marketing/sitemap.xml')),
+    ...extractSitemapRoutes(fs.existsSync(sitemapPath) ? fs.readFileSync(sitemapPath, 'utf8') : ''),
+    ...orphans.map(routeFromOutputPath),
+    ...parseRedirects(readGitText(root, baseRef, 'marketing/_redirects') ?? '').map((rule) => rule.from),
+  ]
+  const redirectProblems = validateRetiredPageRedirects({
+    expectedOutputs: expected,
+    publishedRoutes,
+    redirectsText,
+  })
 
-if (checkOnly) {
-  const stale = outputs
-    .filter(({ relativePath, contents }) => {
-      const target = path.join(root, relativePath)
-      return !fs.existsSync(target) || fs.readFileSync(target, 'utf8') !== contents
-    })
-    .map(({ relativePath }) => relativePath)
-  if (stale.length) console.error(`Marketing site output is stale:\n${stale.map((item) => `- ${item}`).join('\n')}`)
-  if (orphans.length) console.error(`Marketing site has pages the generator no longer produces (run pnpm run build:site to remove them):\n${orphans.map((item) => `- ${item}`).join('\n')}`)
-  if (redirectProblems.length) console.error(`Marketing site retired-page 301 check failed:\n${redirectProblems.map((item) => `- ${item}`).join('\n')}`)
-  if (stale.length || orphans.length || redirectProblems.length) {
+  if (checkOnly) {
+    const stale = outputs
+      .filter(({ relativePath, contents }) => {
+        const target = path.join(root, relativePath)
+        return !fs.existsSync(target) || fs.readFileSync(target, 'utf8') !== contents
+      })
+      .map(({ relativePath }) => relativePath)
+    if (stale.length) console.error(`Marketing site output is stale:\n${stale.map((item) => `- ${item}`).join('\n')}`)
+    if (orphans.length) console.error(`Marketing site has pages the generator no longer produces (run pnpm run build:site to remove them):\n${orphans.map((item) => `- ${item}`).join('\n')}`)
+    if (redirectProblems.length) console.error(`Marketing site retired-page 301 check failed:\n${redirectProblems.map((item) => `- ${item}`).join('\n')}`)
+    if (stale.length || orphans.length || redirectProblems.length) {
+      process.exitCode = 1
+    } else {
+      console.log('MARKETING SITE CHECK PASS')
+    }
+  } else if (redirectProblems.length) {
+    console.error(`Marketing site retired-page 301 check failed:\n${redirectProblems.map((item) => `- ${item}`).join('\n')}`)
     process.exitCode = 1
   } else {
-    console.log('MARKETING SITE CHECK PASS')
-  }
-} else if (redirectProblems.length) {
-  console.error(`Marketing site retired-page 301 check failed:\n${redirectProblems.map((item) => `- ${item}`).join('\n')}`)
-  process.exitCode = 1
-} else {
-  for (const { relativePath, contents } of outputs) {
-    const target = path.join(root, relativePath)
-    writeFileAtomicSync(target, contents, { fsync: false })
-    console.log(`Generated ${relativePath}`)
-  }
-  for (const relativePath of orphans) {
-    fs.rmSync(path.join(root, relativePath))
-    console.log(`Removed ${relativePath} (no longer generated)`)
+    for (const { relativePath, contents } of outputs) {
+      const target = path.join(root, relativePath)
+      writeFileAtomicSync(target, contents, { fsync: false })
+      console.log(`Generated ${relativePath}`)
+    }
+    for (const relativePath of orphans) {
+      fs.rmSync(path.join(root, relativePath))
+      console.log(`Removed ${relativePath} (no longer generated)`)
+    }
   }
 }
