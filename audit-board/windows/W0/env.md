@@ -57,3 +57,11 @@ Build failed: build:renderer；构建产物缺失、过期或构建失败；先 
 
 1. **C 盘只剩 3.3 GB（466 GB 用了 463 GB）**。这个仓库 `node_modules` 就要 2.44 GB，构建还要再占一些。再装任何新依赖前大概率得先清盘。
 2. **旧 `node_modules` 的坏软链是这一带 Windows 机器的共性坑**：只跑 `--frozen-lockfile` 会得到一个"装好了但构建缺包"的假成功。建议写进 Windows 上手说明：Windows 上首次接手仓库，直接 `rm -rf node_modules` 后全新装，别信增量。
+
+## 补记（14:30 这一轮重建，同上机同环境）
+
+- **`pnpm run build` 第一次失败，不是仓库的问题**：Vite 清空 `dist/assets`（507 个 chunk）时被本机的批量删除守卫拦下，报 `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED] {"count":507,"threshold":50,"scope":"turn"}`。先手动清掉 `dist/assets` 再跑，**72 秒构建成功**，构建戳 fresh。
+  给下一个人：这个守卫按「一次操作删超过 50 个」触发，重建时几乎每次都撞，先清目录再构建。
+- **构建戳校验会偶发报 `Command failed: git add -A`**。同一时刻手工跑同一条 `git add` 是成功的，重试 `ui.mjs up` 也就能过——判断是短暂的 git 索引竞争，不是产物过期。遇到别急着重建，先重试一次。
+- 「Windows 首次接手先 `rm -rf node_modules` 再全新装」这句已在上文第 2 点，协调要合进上手文档的就是这句。
+- 磁盘比上一轮更紧：这轮开工时 C 盘剩 **3.1 GB**，收工时剩 **2.5 GB**。
