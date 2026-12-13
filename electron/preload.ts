@@ -117,6 +117,11 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
       markDisclosed: () => ipcRenderer.invoke("nomi:settings:telemetry-disclosed"),
       summary: () => ipcRenderer.invoke("nomi:settings:telemetry-summary"),
       deleteAll: () => ipcRenderer.invoke("nomi:settings:telemetry-delete"),
+      onChanged: (cb: (view: unknown) => void) => {
+        const listener = (_event: unknown, payload: unknown) => cb(payload);
+        ipcRenderer.on("nomi:settings:telemetry-changed", listener);
+        return () => ipcRenderer.removeListener("nomi:settings:telemetry-changed", listener);
+      },
     },
     diagnostics: {
       exportBundle: () => ipcRenderer.invoke("nomi:diagnostics:export"),

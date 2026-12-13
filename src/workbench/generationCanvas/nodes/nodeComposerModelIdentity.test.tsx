@@ -66,7 +66,7 @@ it('lets the creator send from the retired model chip with an empty catalog', as
   try {
     await act(async () => root.render(
       <MantineProvider env="test">
-        <InlineParameterBar modelOptions={[]} modelCatalogStatus={{ message: '' }} selectedModelOption={null}
+        <InlineParameterBar modelOptions={[]} modelCatalogStatus={{ status: 'kind_empty', message: '' }} selectedModelOption={null}
           unavailableModel={{ label: 'Nano Banana', retired: true }} renderedControls={[]} archetype={null}
           meta={{}} onModelChange={vi.fn()} onCatalogControlChange={vi.fn()} onParameterControlChange={vi.fn()}
           wrap footer={{ send: { ariaLabel: sendLabel, onClick: onSend } }} />

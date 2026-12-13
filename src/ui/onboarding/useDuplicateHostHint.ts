@@ -2,13 +2,17 @@
  * 添加连接表单里那行 hint 的**接线**（issue #831）。
  *
  * 判据住 `duplicateHostConnections.ts`（纯函数、单独测）；本 hook 只干两件接线的活：
- * 从既有 bridge 读目录里已有的连接，把判据翻成那一行要显示的字 + 走查用的 marker。
+ * 从单一模型目录 store（`modelCatalogCache.ts`）读取已有连接，把判据翻成那一行要显示的字 + 走查用的 marker。
  *
  * 为什么不塞回 OnboardingWizard：那个组件已经 800 行整（R9 硬上限），这段一进去就顶破。
  */
 import React from 'react'
 import { useTranslation } from 'react-i18next'
-import { getDesktopBridge } from '../../desktop/bridge'
+import {
+  getCatalogStoreState,
+  hydrateModelCatalog,
+  subscribeCatalogStore,
+} from '../../config/modelCatalogCache'
 import { duplicateHostVerdict, type DuplicateHostConnection } from './duplicateHostConnections'
 
 export type DuplicateHostHint = {
@@ -21,7 +25,7 @@ export type DuplicateHostHint = {
 }
 
 export function useDuplicateHostHint(input: {
-  /** 抽屉是否打开——只在打开那一刻读一次目录，不每次输入都去问主进程。 */
+  /** 抽屉是否打开——打开时才触发按需水合，不每次输入都去问主进程。 */
   opened: boolean
   baseUrl: string
   name: string
@@ -29,28 +33,35 @@ export function useDuplicateHostHint(input: {
   fallbackHint: string
 }): DuplicateHostHint {
   const { t } = useTranslation()
-  const [connections, setConnections] = React.useState<DuplicateHostConnection[]>([])
+  const catalogState = React.useSyncExternalStore(
+    subscribeCatalogStore,
+    getCatalogStoreState,
+    getCatalogStoreState,
+  )
 
   React.useEffect(() => {
     if (!input.opened) return
-    let alive = true
-    // 目录读是异步 IPC（同步通道已删）。
-    void Promise.resolve(getDesktopBridge()?.modelCatalog?.listVendors?.())
-      .then((rows) => {
-        if (!alive || !Array.isArray(rows)) return
-        setConnections(
-          (rows as Array<Record<string, unknown>>)
-            .map((row) => ({
-              vendorKey: String(row.key || ''),
-              name: String(row.name || row.key || ''),
-              baseUrl: String(row.baseUrlHint || ''),
-            }))
-            .filter((row) => row.vendorKey && row.baseUrl),
-        )
-      })
-      .catch(() => undefined)
-    return () => { alive = false }
-  }, [input.opened])
+    if (catalogState.status === 'uninitialized') {
+      void hydrateModelCatalog()
+    }
+  }, [input.opened, catalogState.status])
+
+  const connections = React.useMemo<DuplicateHostConnection[]>(() => {
+    if (!input.opened) return []
+    const snapshot = catalogState.status === 'ready'
+      ? catalogState.data
+      : (catalogState.status === 'loading' || catalogState.status === 'failed')
+        ? catalogState.stale
+        : undefined
+    if (!snapshot) return []
+    return snapshot.vendors
+      .map((row) => ({
+        vendorKey: String(row.key || ''),
+        name: String(row.name || row.key || ''),
+        baseUrl: String(row.baseUrlHint || ''),
+      }))
+      .filter((row) => row.vendorKey && row.baseUrl)
+  }, [input.opened, catalogState])
 
   const verdict = React.useMemo(
     () => duplicateHostVerdict({ baseUrl: input.baseUrl, name: input.name, connections }),
