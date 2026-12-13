@@ -26,6 +26,7 @@
     "electron/runtime.ts",
     "electron/tasks/taskResultQuery.ts",
     "electron/video/deconstructVideo.ts",
+    "electron/video/understanding.ts",
     "src/workbench/generationCanvas/runner/catalogTaskActions.ts"
   ],
   "since": "2026-09-29",

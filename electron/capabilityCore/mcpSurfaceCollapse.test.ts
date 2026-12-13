@@ -37,7 +37,7 @@ const COLLAPSED_TOOL_NAMES = [
 // 即全部合法动作（含原先只在 plan 上放行的 5 个分镜/站位/运镜动作）。
 const M2_EDITING_TOOL_NAMES = [
   'nomi_canvas_maintenance', 'nomi_document_read', 'nomi_document_edit',
-  'nomi_timeline_read', 'nomi_timeline_edit', 'nomi_export_job', 'nomi_media_query',
+  'nomi_timeline_read', 'nomi_timeline_edit', 'nomi_export_job', 'nomi_media_query', 'nomi_transcript_read',
   // 2026-09-18（#754）：接模型两口与它们走同一条路（从动词声明派生的能力适配器），
   // 所以在 tools/list 上也排在同一段——顺序是 prompt/KV-cache 的前缀合同，不是审美。
   // 2026-09-21：试跑（`nomi_try_model`）是**付费**能力，所以它有自己的名字与 destructiveHint，
@@ -89,7 +89,7 @@ describe('MCP surface collapse 42→15 · P1 retirement', () => {
     // 阶段 5a：注解**全量派生**自契约的 effect/effectClass（`mcpAnnotationsFor`），不再是一张
     // 手写的 4 个适配器名单。名单漏掉的两个（document_read / layout_read）因此第一次带上
     // readOnlyHint —— 它们的契约本来就是 `effect:"read"`，漏标的后果是宿主对一次读也去问用户。
-    expect(readOnly).toEqual(['nomi_read', 'nomi_operation_preview', 'nomi_document_read', 'nomi_timeline_read', 'nomi_export_job', 'nomi_media_query'])
+    expect(readOnly).toEqual(['nomi_read', 'nomi_operation_preview', 'nomi_document_read', 'nomi_timeline_read', 'nomi_export_job', 'nomi_media_query', 'nomi_transcript_read'])
   })
 })
 

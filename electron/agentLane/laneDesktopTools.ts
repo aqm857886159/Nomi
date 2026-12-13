@@ -24,6 +24,7 @@ import { createPiDocumentWriteTransportAdapter, type PreparedDocumentWrite } fro
 import { createPiCanvasWriteTransportAdapter, type PreparedCanvasWrite, } from '../capabilityCore/canvasWriteTransportAdapters'
 import { createPiTimelineReadTransportAdapter, createPiTimelineWriteTransportAdapter } from '../capabilityCore/timelineTransportAdapters'
 import { createPiPhase4SurfaceTransportAdapter } from '../capabilityCore/phase4SurfaceTransportAdapters'
+import { createPiTranscriptReadTransportAdapter } from '../capabilityCore/transcriptReadTransportAdapters'
 import { createPiLibrarySearchTransportAdapter } from '../capabilityCore/skillSearchTransportAdapters'
 import { createPiSkillWriteTransportAdapter } from '../capabilityCore/skillWriteTransportAdapters'
 import { requestRenderer } from '../capabilityCore/rendererBridge'
@@ -110,6 +111,7 @@ export function createDesktopLaneTools(input: {
   const timelineRead = createPiTimelineReadTransportAdapter(shared)
   const timelineWrite = createPiTimelineWriteTransportAdapter(shared)
   const phase4 = createPiPhase4SurfaceTransportAdapter(shared)
+  const transcriptRead = createPiTranscriptReadTransportAdapter(input.binding.projectId)
   const librarySearch = createPiLibrarySearchTransportAdapter()
   const skillWrite = createPiSkillWriteTransportAdapter({ binding: input.binding })
   const preparedDocuments = new Map<string, PreparedDocumentWrite>()
@@ -238,7 +240,7 @@ export function createDesktopLaneTools(input: {
   let installedFactory: ResidentGenerationAdapterFactory['factory'] | undefined
   let generation: PiGenerationTransportAdapter | undefined
   const extended = createLaneExtendedDesktopPorts({ binding: input.binding,
-    timelineRead, timelineWrite, canvasWrite, phase4, librarySearch, skillWrite, receipts: input.receipts, spendCard: input.spendCard,
+    timelineRead, timelineWrite, canvasWrite, phase4, transcriptRead, librarySearch, skillWrite, receipts: input.receipts, spendCard: input.spendCard,
     generation: () => {
       const factory = input.generationFactory()
       if (factory !== installedFactory) {
@@ -264,7 +266,7 @@ export function createDesktopLaneTools(input: {
     } satisfies NonNullable<OpenLaneOptions['toolLifecycle']>,
     dispose: () => {
       extended.dispose(); generation?.dispose()
-      for (const port of [canvasRead, documentRead, documentWrite, canvasWrite, timelineRead, timelineWrite, phase4, librarySearch, skillWrite]) port.dispose()
+      for (const port of [canvasRead, documentRead, documentWrite, canvasWrite, timelineRead, timelineWrite, phase4, transcriptRead, librarySearch, skillWrite]) port.dispose()
       preparedDocuments.clear(); preparedCanvases.clear(); approvals.clear(); approvedCalls.clear()
       documentReceipts.clear()
     },

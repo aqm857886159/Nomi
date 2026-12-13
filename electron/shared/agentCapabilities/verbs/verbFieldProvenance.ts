@@ -60,6 +60,17 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
     resolution: ["model-authored"], quality: ["model-authored"],
   },
   preview_timeline: { frame: ["model-authored"] },
+  read_transcript: {
+    sourceAssetId: ["from-read:look_at_media.assetId", "from-read:find_transcript.sourceAssetId"],
+    fromFrame: ["model-authored", "from-read:read_transcript.nextFromFrame", "from-read:find_transcript.startFrame"],
+    toFrame: ["model-authored", "from-read:find_transcript.endFrame"],
+    maxSegments: ["model-authored"],
+  },
+  find_transcript: {
+    query: ["model-authored"],
+    sourceAssetId: ["from-read:look_at_media.assetId"],
+    maxMatches: ["model-authored"],
+  },
   edit_timeline: {
     baseRevision: ["from-read:read_timeline.revision"],
     summary: ["model-authored"],

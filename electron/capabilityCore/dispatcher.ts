@@ -669,14 +669,7 @@ export async function dispatch(method: string, params: Record<string, unknown>, 
           !currentEdgeIds.has(edge.id) && restoredIdSet.has(edge.source) && restoredIdSet.has(edge.target))
         await gateway.apply({ ...current, nodes: [...current.nodes, ...restoredNodes], edges: [...current.edges, ...restoredEdges] }, current, { restoredEdgeIds: restoredEdges.map((edge) => edge.id) })
         canvasDeleteUndoJournal.delete(undoToken)
-        return {
-          applied: true,
-          proposalId: proposalId(),
-          operation: 'undo_canvas_delete',
-          restoredNodeIds: restoredIds,
-          recoveryActions: ['undo_applied'],
-          reconciliation: canvasRecovery(),
-        }
+        return { applied: true, proposalId: proposalId(), operation: 'undo_canvas_delete', restoredNodeIds: restoredIds, recoveryActions: ['undo_applied'], reconciliation: canvasRecovery() }
       }
       if (params.operation !== 'delete_canvas_nodes' || params.confirmation !== true) {
         throw new RpcError('Human confirmation is required before deleting Canvas nodes', 403, { code: 'human_approval_required', nextAction: 'Confirm the destructive Canvas maintenance request and retry', capability: 'canvas.write' as never })
@@ -708,6 +701,8 @@ export async function dispatch(method: string, params: Record<string, unknown>, 
       const input = documentWriteSemanticInputSchema.parse({ operation: params.operation, content: params.content })
       return writeProjectDocument(lease.projectId, typeof params.documentId === 'string' ? params.documentId : undefined, input.operation, input.content)
     }
+    case 'transcript.read':
+      return (await import('./transcriptReadTransportAdapters')).dispatchTranscriptRead((await leasedProject(ctx, params, 'asset:read')).projectId, params)
     case 'brief.intake': {
       // W3 幕 0：只组题/给默认，**不落任何状态**——真正的「问」由协议层弹 elicitation（enum 候选），
       // 客户端不支持表单时协议层退化成把题面交给模型在对话里一次问全。
@@ -718,51 +713,28 @@ export async function dispatch(method: string, params: Record<string, unknown>, 
     case 'asset.import':
       // M2：本机文件 → 项目素材 → nomi-local:// URL。安全判据在 importAssetGuard（纯函数，逐条单测）。
       return dispatchAssetImport(params)
-    case 'integration.begin': {
-      const optional = ['sessionId', 'baseUrl', 'docs', 'providerKind', 'authType', 'authHeader', 'authQueryParam', 'clientRequestId'] as const
-      return (ctx.integrationSessions || getIntegrationSessionService()).begin(
-        {
-          kind: params.kind as 'http-api-provider' | 'comfyui-workflow',
-          name: params.name as string,
-          ...Object.fromEntries(optional.filter((key) => typeof params[key] === 'string').map((key) => [key, params[key]])),
-        },
-        ctx.origin?.host || 'external',
-      )
-    }
-    case 'integration.open_credentials': {
-      const opened = (ctx.integrationSessions || getIntegrationSessionService()).openCredentials(
-        params.sessionId,
-        params.expectedRevision,
-        ctx.origin?.host || 'external',
-      )
-      // 窗口可能在「落盘排队」与「叫渲染层」之间消失：不让 MCP 契约因此不可用，排队的交接单会在
-      // Nomi 下次打开时重放。一次性凭据页（URL 模式 elicitation）铸在这一层 = 铸在持有会话的那个进程里。
-      const ui = await Promise.resolve(ctx.openCredentialsInNomi?.({ sessionId: opened.id, vendorName: opened.config.name })).catch(() => undefined)
-      return withCredentialElicitationTicket({ ...opened, credentialUiOpened: ui?.opened === true })
-    }
+    case 'integration.begin':
+    case 'integration.open_credentials':
     case 'integration.propose':
-      return (ctx.integrationSessions || getIntegrationSessionService()).propose(
-        params.sessionId,
-        params.expectedRevision,
-        ctx.origin?.host || 'external',
-        params.proposal,
-      )
     case 'integration.start':
-      return (ctx.integrationSessions || getIntegrationSessionService()).start(
-        params.sessionId,
-        params.expectedRevision,
-        ctx.origin?.host || 'external',
-        params.idempotencyKey as string,
-      )
-    // 不带 sessionId = 「我把 id 弄丢了」。修复前这里直接报 Invalid sessionId，而 MCP 面上没有第二条路。
     case 'integration.get':
-      return readIntegrationSession(ctx.integrationSessions || getIntegrationSessionService(), params.setupId ?? params.sessionId, ctx.origin?.host || 'external')
-    case 'integration.cancel':
-      return (ctx.integrationSessions || getIntegrationSessionService()).cancel(
-        params.sessionId,
-        params.expectedRevision,
-        ctx.origin?.host || 'external',
-      )
+    case 'integration.cancel': {
+      const sessions = ctx.integrationSessions || getIntegrationSessionService()
+      const originHost = ctx.origin?.host || 'external'
+      if (method === 'integration.begin') {
+        const optional = ['sessionId', 'baseUrl', 'docs', 'providerKind', 'authType', 'authHeader', 'authQueryParam', 'clientRequestId'] as const
+        return sessions.begin({ kind: params.kind as 'http-api-provider' | 'comfyui-workflow', name: params.name as string, ...Object.fromEntries(optional.filter((key) => typeof params[key] === 'string').map((key) => [key, params[key]])) }, originHost)
+      }
+      if (method === 'integration.open_credentials') {
+        const opened = sessions.openCredentials(params.sessionId, params.expectedRevision, originHost)
+        const ui = await Promise.resolve(ctx.openCredentialsInNomi?.({ sessionId: opened.id, vendorName: opened.config.name })).catch(() => undefined)
+        return withCredentialElicitationTicket({ ...opened, credentialUiOpened: ui?.opened === true })
+      }
+      if (method === 'integration.propose') return sessions.propose(params.sessionId, params.expectedRevision, originHost, params.proposal)
+      if (method === 'integration.start') return sessions.start(params.sessionId, params.expectedRevision, originHost, params.idempotencyKey as string)
+      if (method === 'integration.get') return readIntegrationSession(sessions, params.setupId ?? params.sessionId, originHost)
+      return sessions.cancel(params.sessionId, params.expectedRevision, originHost)
+    }
     // 接入套件：**无前置的只读常量**（schema + 撰写规范 + 两份样例卡）。它不读任何用户数据，
     // 所以也不要求签名身份——要求它等于把「读一份公开 schema」也挡在门外，而那正是
     // 2026-09-21 实测里 AI 什么都做不了的那道墙。

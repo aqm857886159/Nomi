@@ -86,6 +86,10 @@ const MCP_INPUT_PROVENANCE = {
    * 所以在这里具名写出来，而不是让门岗自动补一个谁也拿不到的值然后宣布绿。
    */
   'nomi_export_job :: jobId': 'from-user-surface:Nomi 导出任务卡上的任务号',
+  // ── 转写只读：契约操作枚举、租赁句柄与必填检索词 ──
+  'nomi_transcript_read :: leaseHandle': 'from-tool:nomi_session_open',
+  'nomi_transcript_read :: operation': 'branch-discriminator',
+  'nomi_transcript_read :: query': 'caller-authored',
 }
 
 const PROVENANCE_ARCHETYPE = /^(caller-authored|branch-discriminator|from-tool:[a-z0-9_]+|from-user-surface:.+)$/

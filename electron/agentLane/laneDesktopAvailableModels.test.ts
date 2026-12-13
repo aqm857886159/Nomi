@@ -246,6 +246,7 @@ describe('P0-1: main-process single-owner availableModels eliminates 263KB IPC o
       timelineWrite: { prepare: vi.fn(), execute: vi.fn(), dispose: vi.fn() },
       canvasWrite: { prepare: vi.fn(), execute: vi.fn(), dispose: vi.fn() },
       phase4: { tryExecuteRead: vi.fn(), prepareWrite: vi.fn(), executeWrite: vi.fn(), dispose: vi.fn() },
+      transcriptRead: { tryExecute: vi.fn(async () => ({ ok: true as const, result: {} })), dispose: vi.fn() },
       librarySearch: { tryExecute: vi.fn(), dispose: vi.fn() },
       skillWrite: { prepare: vi.fn(), execute: vi.fn(), dispose: vi.fn() },
       generation: () => ({ tryExecute: generationTryExecute, withdrawPresentation: vi.fn(), readPresentationOutcome: vi.fn(), dispose: vi.fn() }),
