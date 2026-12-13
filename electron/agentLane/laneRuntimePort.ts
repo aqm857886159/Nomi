@@ -43,7 +43,7 @@ export { LaneDomainFailure }
  * 一个 `LaneToolFailureShape`，两个投影。
  */
 export type LaneToolOutcome =
-  | { ok: true; text: string; details?: unknown; nextAction?: LaneToolNextAction }
+  | { ok: true; text: string; images?: readonly { type: 'image'; mimeType: string; data: string }[]; details?: unknown; nextAction?: LaneToolNextAction }
   | { ok: false; failure: LaneToolFailureShape }
 
 /**

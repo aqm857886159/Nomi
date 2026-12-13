@@ -8,6 +8,9 @@ import type { LaneComposerContext } from '../../electron/shared/agentLane/laneDe
 import type { SkillRecord } from '../../electron/skills/skillStore.js';
 import { openLaneHistory } from '../../electron/agentLane/laneHistory.mjs';
 import { openLaneWorkspace } from '../../electron/agentLane/laneWorkspace.mjs';
+import { replayInterruptedToolCalls } from '../../electron/agentLane/laneHostRecovery.mjs';
+import { createTimelineLaneTools } from '../../electron/agentLane/laneTimelineTools.js';
+import { createLaneTools } from '../../electron/agentLane/laneTools.mjs';
 import { openLaneHistoryPage } from '../../electron/agentLane/laneHistoryPage.mjs';
 
 test('C23 a real history page completing after lane selection publishes only the new conversation', async t => {
@@ -162,7 +165,7 @@ test('S25 explicit Continue still addresses the original stopped entry after com
     usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } });
   await seed.release();
 
-  let reference: string | undefined;
+  let reference: string | undefined = undefined;
   const input = { capture: () => ({ approvalPolicy: { mode: 'request' as const }, continueFromEntryId: reference }),
     activate: () => {}, providerContent: async (m: { content: string }) => m.content, rewritePayload: (p: unknown) => p };
   const host = await f.openLane({ ...f.options, input, model: { ...f.options.model, contextWindow: 1000000 } });
@@ -230,4 +233,31 @@ test('an older-page request for a different anchor is refused, not answered with
   const afterReset = page.older(page.state().before!);
   assert.notEqual(afterReset, pending, 'a reset lane does not hand out the page request it just invalidated');
   await Promise.allSettled([pending, afterReset]);
+});
+
+test('safe timeline replay stores the native frame and only metadata in text and details', async t => {
+  const fixture = await createLaneFixture(t, []);
+  const opened = await openLaneSession({ projectDir: fixture.projectDir });
+  fixture.after(() => opened.release());
+  const { session } = opened;
+  const image = { type: 'image', data: '/9j/2Q==', mimeType: 'image/jpeg' };
+  const metadata = { operation: 'preview_timeline', frame: 1, projectId: 'p', revision: 'a',
+    width: 768, height: 432, aspectRatio: '16:9' };
+  const tools = createLaneTools(createTimelineLaneTools({ read: async () => ({ ...metadata, image }) }));
+  await replayInterruptedToolCalls({
+    laneName: 'main', session, history: await openLaneHistoryPage(session),
+    interrupted: { ids: ['preview'], unpairedCalls: [
+      { id: 'preview', type: 'toolCall', name: 'preview_timeline', arguments: { frame: 1 } },
+    ] },
+    executableTools: () => tools, runBeforeToolHook: async () => undefined,
+    flushDeferredNotes: async () => {}, publish: () => {}, driveOperation: async () => {},
+    signal: new AbortController().signal,
+  });
+  const result = session.buildSessionContext().messages.at(-1);
+  assert.ok(result?.role === 'toolResult' && !result.isError);
+  assert.equal(result.content.length, 2);
+  assert.ok(result.content[0]?.type === 'text');
+  assert.deepEqual(JSON.parse(result.content[0].text), metadata);
+  assert.deepEqual(result.content[1], image);
+  assert.deepEqual(result.details, metadata);
 });

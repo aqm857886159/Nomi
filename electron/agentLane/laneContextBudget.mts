@@ -9,6 +9,7 @@ import type { Api, JsonValue, Model, RetryPolicy, Usage } from '@earendil-works/
 import type { SessionEntry, SessionProjection } from '@earendil-works/pi-coding-agent';
 import { isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
 import { formatAgentContextSnapshot } from '../shared/agentContextSnapshot.js';
+import { PREVIEW_MAX_BASE64, previewMetadataSchema } from '../shared/agentCapabilities/timelineRead.js';
 import { toSemanticInput, type ModelFacingToolSpec } from '../shared/agentCapabilities/modelFacingTools.js';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import { formatLaneAmbientFocus, formatLaneModelIndex } from './laneModelContext.js';
@@ -147,6 +148,29 @@ export function collectSupersededReadEdits(
       const key = readResourceKey(byName.get(part.name), part.arguments);
       if (key) keyByCall.set(part.id, key);
     }
+  }
+  // The same frame number can be a deliberate before/after pair. Use
+  // returned identity, not call arguments. Keep only visible images, newest first.
+  if (latestEntry.message.toolName === 'preview_timeline') {
+    const seen = new Set<string>();
+    const edits: SupersededReadEdit[] = [];
+    let remaining = 2 * PREVIEW_MAX_BASE64;
+    for (const entry of branch.slice(0, branch.indexOf(latestEntry) + 1).reverse()) {
+      const msg = entry.message;
+      if (msg?.role !== 'toolResult' || msg.isError || msg.toolName !== 'preview_timeline'
+        || currentReplacementByTarget.has(entry.id)) continue;
+      const images = msg.content.filter(part => part.type === 'image');
+      const size = images.reduce((sum, image) => sum + image.data.length, 0);
+      const meta = previewMetadataSchema.safeParse(msg.details);
+      const key = meta.success ? stableJson(meta.data) : undefined;
+      if (!key || images.length !== 1 || size > PREVIEW_MAX_BASE64 || seen.has(key) || seen.size >= 4 || size > remaining) {
+        edits.push({ targetId: entry.id, note: '[Timeline image omitted. Use preview_timeline for a current frame.]' });
+      } else {
+        remaining -= size;
+        seen.add(key);
+      }
+    }
+    return edits;
   }
   const latestCallId = latestEntry.message.toolCallId;
   const targetKey = keyByCall.get(latestCallId);

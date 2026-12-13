@@ -1,5 +1,6 @@
-// 七个读动词（设计正本 §5.1）：模型看到的世界 = 用户看到的世界。执行那一半住 `electron/agentLane/`
+// 读动词（设计正本 §5.1）：模型看到的世界 = 用户看到的世界。执行那一半住 `electron/agentLane/`
 // （`laneCanvasTools.ts` / `laneDocumentTools.ts` / `laneTimelineTools.ts` / `laneModelRead.mts` / `laneExtendedDesktopPorts.ts`）。
+import { previewTimelineArgs } from "../timelineRead";
 import { z } from "zod";
 import { agentModelEntrySchema } from "../availableModelsSchema";
 
@@ -92,19 +93,32 @@ export function readVerbs(): VerbDeclaration[] {
     // 常驻（设计正本 §5.1 / PR A 的常驻 10 个）：读时间轴不需要先请求 timeline 组；执行绑在 laneTimelineTools。
     name: "read_timeline", contractId: "timeline.read", effect: "read", nextAction: "none",
     describe: {
-      does: "Read the project timeline: fps, duration, playhead, every track, clip, text overlay and transition, plus the revision every edit must carry.",
+      does: "Read timeline metadata and revision, optionally by startFrame and endFrame.",
       useWhen: `Before edit_timeline, and when the user talks about a moment ("the part around 0:30" — pass startFrame and endFrame to read only that range).`,
       notWhen: "Not for canvas shots that are not on the timeline yet (look_at_canvas). Frames, not seconds: convert with the fps this verb returns.",
       params: "startFrame and endFrame are optional integer frames at the project fps; give both to read one range, neither to read the whole timeline (which is the only call that returns the revision).",
     },
     promptGuidelines: READ_GUIDELINES,
     schema: z.object({
-      startFrame: z.number().int().min(0).optional().describe("First frame of the range, at the project fps."),
-      endFrame: z.number().int().min(1).optional().describe("Last frame of the range (exclusive), greater than startFrame."),
+      startFrame: z.number().int().min(0).optional().describe("Inclusive."),
+      endFrame: z.number().int().min(1).optional().describe("Exclusive."),
     }).strict().superRefine(rangeRefinement("startFrame", "endFrame")),
     examples: [{ when: "Read the whole timeline and its revision:", arguments: {} }, { when: "Look at the fourth to sixth second at 30fps:", arguments: { startFrame: 120, endFrame: 180 } }],
     prepareArguments: modelArgumentTolerance({}),
     semanticInputOf: (args) => timelineReadInputOf(args) as unknown as Record<string, unknown>,
+  };
+  const previewTimeline: VerbDeclaration = {
+    name: "preview_timeline", contractId: "timeline.read", effect: "read", nextAction: "none", internalGroup: "timeline",
+    describe: {
+      does: "Supply frame alone to see one composite image.",
+      useWhen: "Check framing, text or transitions before and after an edit.",
+      notWhen: "Use read_timeline for metadata.",
+      params: "frame is zero-based.",
+    },
+    schema: previewTimelineArgs,
+    examples: [{ when: "See the first frame:", arguments: { frame: 0 } }],
+    prepareArguments: modelArgumentTolerance({}),
+    semanticInputOf: (args) => ({ operation: "preview_timeline", ...previewTimelineArgs.parse(args) }),
   };
   // 素材读按组延迟披露（与 export_video / cancel_job 同组），执行走 `laneVerbTransport` → phase4 读适配器。
   const lookAtMedia: VerbDeclaration = {
@@ -219,5 +233,5 @@ export function readVerbs(): VerbDeclaration[] {
     examples: [{ when: "Search video prompt recipes for product turntable:", arguments: { query: "turntable", kind: "video" } }],
     prepareArguments: modelArgumentTolerance({}),
   };
-  return [lookAtCanvas, readScript, readTimeline, lookAtMedia, listModels, checkJob, searchLibrary];
+  return [lookAtCanvas, readScript, readTimeline, previewTimeline, lookAtMedia, listModels, checkJob, searchLibrary];
 }

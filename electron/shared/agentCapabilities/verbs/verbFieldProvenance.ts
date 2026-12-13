@@ -59,6 +59,7 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
     outputName: ["model-authored"], aspectRatio: ["model-authored"],
     resolution: ["model-authored"], quality: ["model-authored"],
   },
+  preview_timeline: { frame: ["model-authored"] },
   edit_timeline: {
     baseRevision: ["from-read:read_timeline.revision"],
     summary: ["model-authored"],
