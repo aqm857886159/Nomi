@@ -14,8 +14,9 @@
     "被 React Flow zoomActivationKeyCode（⌘ / Ctrl）卡住的滚轮语义、版本卡的 Alt 状态、导演台飞行键"
   ],
   "scope_paths": [
-    "src/ui/input/heldModifierReconciler.ts",
-    "src/main.tsx"
+    "src/workbench/generationCanvas/reactFlow/xyflowStuckModifier.test.tsx",
+    "src/workbench/generationCanvas/nodes/versionCards/NodeVersionCardsHost.tsx",
+    "package.json"
   ],
   "entry_points": [
     "画布：React Flow selectionKeyCode / multiSelectionKeyCode（Shift）与默认 zoomActivationKeyCode（⌘ / Ctrl）",
@@ -43,16 +44,6 @@
   ],
   "doors": [
     {
-      "kind": "write",
-      "path": "src/ui/input/heldModifierReconciler.ts",
-      "symbol": "installHeldModifierReconciler"
-    },
-    {
-      "kind": "write",
-      "path": "src/main.tsx",
-      "symbol": "installHeldModifierReconciler"
-    },
-    {
       "kind": "read",
       "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx",
       "symbol": "selectionKeyCode"
@@ -70,15 +61,15 @@
   ],
   "door_reduction": {
     "before": 5,
-    "after": 5,
-    "why_not": "这几扇门是「谁在读按键状态」，不是「谁在写真相」：React Flow 的两个 keyCode 是内核自己的 useKeyPress（框架里删不掉），useAltHeld 是版本卡自己的悬停语义，各自都要存在。收敛的是写真相的那一侧——全 App 只有 main.tsx 一处装 installHeldModifierReconciler，它在 window 捕获阶段补发丢失的松开，这几扇读门全部吃同一份补发，不需要逐个改。"
+    "after": 3,
+    "why_not": "2026-12-13 升 @xyflow/react 13：写真相的自写层（heldModifierReconciler + main.tsx 装载）整条删除，对账改由内核 useKeyPress 自带（pointerdown / wheel / keydown 带着修饰位核对）。剩下三扇是读门：React Flow 的两个 keyCode（内核自己的 useKeyPress）与版本卡 useAltHeld（自己的悬停语义，另外在 pointermove 上按 altKey 自校）。"
   },
   "generality_proof": "对账挂在 window 捕获阶段：这是全页最早的监听点，任何 stopPropagation 都拦不到它，所以它看得见每一次可信的按下与带修饰位的输入。补发的 keyup 发到 document 并冒泡到 window，等于把系统 / 输入法 / 编辑区吞掉的那一下还给所有按 keyup 记账的消费者——不论它是 React Flow 内核、我们自己的 hook，还是以后新加的监听，也不论松开是被哪种原因吞掉的。补发包在 flushSync 里，React Flow 的 setState 与多选开关副作用在本次事件继续往下传之前就提交，同一下点击读到的已经是「没按着」。",
   "shared_boundaries": [
     {
-      "path": "src/ui/input/heldModifierReconciler.ts",
-      "symbol": "installHeldModifierReconciler",
-      "responsibility": "全 App 唯一：以下一次输入事件自带的修饰位为准，为见过按下、没见过松开完整送达的修饰键补发一次松开。"
+      "path": "src/workbench/generationCanvas/nodes/versionCards/NodeVersionCardsHost.tsx",
+      "symbol": "useAltHeld",
+      "responsibility": "全 App 唯一自持的「修饰键按着没」记账：keydown / keyup 之外在 pointermove 上以事件自带的 altKey 自校。画布两个 keyCode 的记账归 @xyflow/react 13 内核 useKeyPress（自带对账）。"
     }
   ],
   "same_class_entry_points": [
@@ -86,7 +77,7 @@
       "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx",
       "entry_point": "multiSelectionKeyCode",
       "disposition": "enforced",
-      "evidence": "React Flow useKeyPress 监听 document keyup；补发的 keyup 发在 document 上。tests/ux/canvas-stuck-modifier.walk.mjs 第二条（点第二张只选中它、不出编组浮条）在 origin/main 红、修复后绿。"
+      "evidence": "React Flow useKeyPress 监听 document keyup；13 起由内核 useKeyPress 自己对账。tests/ux/canvas-stuck-modifier.walk.mjs 第二条（点第二张只选中它、不出编组浮条）在 origin/main 红、修复后绿。"
     },
     {
       "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx",
@@ -117,46 +108,56 @@
     ]
   },
   "prevention": {
-    "kind": "centralized-boundary",
-    "enforcement_path": "src/ui/input/heldModifierReconciler.ts",
+    "kind": "dependency-upgrade",
+    "enforcement_path": "src/workbench/generationCanvas/nodes/versionCards/NodeVersionCardsHost.tsx",
     "invariant": "任何修饰键被记成按着、而下一次带修饰位的输入事件说没按着时，所有按 keyup 记账的监听在本次事件继续传播前收到一次松开。",
-    "failure_mode": "丢失的松开在用户下一次挪鼠标 / 按下 / 滚轮 / 按别的键时被补发；对不上的状态最多活到那一下之前，而不是活到窗口失焦。",
+    "failure_mode": "丢失的松开在用户下一次按下 / 滚轮 / 按别的键时由内核 useKeyPress 清掉；对不上的状态最多活到那一下之前，而不是活到窗口失焦。",
     "exception_policy": "none",
-    "strategy": "在 window 捕获阶段对账，补发 document keyup 并 flushSync；入口在 main.tsx render 之前装一次，结构测试守住它不被删掉或挪到 render 之后。",
+    "strategy": "@xyflow/react 13 的 useKeyPress 在 window 捕获阶段对每个 pointerdown / wheel / keydown 的修饰位核对记账并 flushSync 清零；自写补发层同提交删除。类级矩阵测试（四个修饰键 × pointerdown / wheel / 真按着）钉住「框架要一直替我们做」，升级后掉了就红。",
     "artifacts": [
-      "src/ui/input/heldModifierReconciler.ts",
-      "src/main.tsx"
+      "src/workbench/generationCanvas/nodes/versionCards/NodeVersionCardsHost.tsx",
+      "package.json",
+      "src/workbench/generationCanvas/reactFlow/xyflowStuckModifier.test.tsx"
     ]
   },
   "regression_tests": [
-    "src/ui/input/heldModifierReconciler.test.ts",
+    "src/workbench/generationCanvas/reactFlow/xyflowStuckModifier.test.tsx",
     "tests/ux/canvas-stuck-modifier.walk.mjs"
   ],
   "class_regression_tests": [
-    "src/ui/input/heldModifierReconciler.test.ts"
+    "src/workbench/generationCanvas/reactFlow/xyflowStuckModifier.test.tsx"
   ],
   "legacy_paths": {
-    "status": "not-applicable",
-    "removed_paths": [],
-    "rationale": "以前没有任何对账路径（只有 React Flow 自带的 blur 清零，那是内核行为，保留）；本次是补上缺失的边界，没有被替代的旧实现。"
+    "status": "removed",
+    "removed_paths": [
+      "src/ui/input/heldModifierReconciler.ts",
+      "src/ui/input/heldModifierReconciler.test.ts",
+      "docs/engineering/concept-owners/input.held-modifier-truth.json"
+    ],
+    "rationale": "2026-12-13 随 @xyflow/react 13.1.0 升级删除自写修饰键对账层及其概念登记，内核 useKeyPress 自带同一对账。"
   },
   "dependency_lifecycle": {
-    "decision": "not-applicable",
-    "rationale": "@xyflow/react 12.11.5 → 12.12.0 的变更记录里没有修饰位对账，升级不改变这一类；不变量由我们自己在 window 捕获阶段守，与 React Flow 版本无关，React Flow 将来自带对账时这一层仍然幂等（真送达的松开不补发）。",
-    "exit_criteria": []
+    "decision": "upgrade-now",
+    "rationale": "@xyflow/react 12.11.5 → 13.1.0：useKeyPress 自带按事件修饰位对账（原合同写明 12.x 不解决，13 解决），自写层随升级删除。",
+    "current": "12.11.5",
+    "target": "13.1.0",
+    "exit_criteria": [
+      "xyflowStuckModifier.test.tsx 矩阵全绿，且 tests/ux/canvas-stuck-modifier.walk.mjs 三条在真 Electron 里全绿"
+    ]
   },
   "migration": "纯运行时输入状态，不落盘，没有旧数据。",
   "residual_risks": [
     "macOS ⌘⇧4 是否真的吞掉 Shift 松开（而不是让窗口失焦）没有在 Mac 上实机验证——机制在 Windows 上用 CDP 复现并修复，Mac 复现步骤交用户跑。",
     "非修饰键（空格平移：React Flow panActivationKeyCode 默认 Space、我们自己的 spaceHeldRef）的松开丢失无法用事件修饰位对账，仍只靠 window blur 清零。",
-    "只补「松开」不补「按下」：在别的窗口按住 Shift 再点回来，这一下不会多选（有意为之，见模块头注释）。"
+    "只补「松开」不补「按下」：在别的窗口按住 Shift 再点回来，这一下不会多选（有意为之，见模块头注释）。",
+    "2026-12-13 删除自写层后：非 React Flow 的 keyup 记账方（ViewCamera 飞行键 Shift 加速、SelectionPromptSaveController）不再被统一补发松开；版本卡 useAltHeld 已改为 pointermove 上按 altKey 自校，其余仍只靠 window blur 清零。"
   ],
   "invariant_owner_layer": {
-    "layer": "src/ui/input/heldModifierReconciler.ts",
+    "layer": "src/workbench/generationCanvas/nodes/versionCards/NodeVersionCardsHost.tsx",
     "tests": [
-      "src/ui/input/heldModifierReconciler.test.ts",
+      "src/workbench/generationCanvas/reactFlow/xyflowStuckModifier.test.tsx",
       "tests/ux/canvas-stuck-modifier.walk.mjs"
     ],
-    "why": "对账规则、补发、只补一次、真按着不动都在这一个模块里，单测按捕获 / 冒泡两个阶段模拟系统吞键与编辑区拦截两种丢法；走查在真 Electron 里用可信按键证明画布的两个症状都消失。"
+    "why": "对账规则由框架内核持有；矩阵测试断言四个修饰键丢失松开后被下一次输入清零、真按着时不动；走查在真 Electron 里用可信按键证明画布的两个症状都消失。"
   }
 }
