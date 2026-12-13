@@ -117,7 +117,7 @@ describe('generic project-session route', () => {
       properties: {
         projectSelectionHandle: {
           type: 'string',
-          description: 'From nomi_read target=projects. Copy exactly.\nmaxLength=200.',
+          description: 'From nomi_read(projects).\nmaxLength=200.',
         },
         bootstrap: {
           type: 'object',

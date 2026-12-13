@@ -1,8 +1,10 @@
 # 外部助手真实创作流程修复
 
+> **PR #1921 Part C 范围收口说明（2026-12-13）**：按协调拍板，本 PR 仅交付纯 Wave 2 MCP P0-M1..M8（协议投影、租约派发、错误单源化、重拉隔离、巨壳拆薄与 25 工具 `tools/list <= 48 KB`）；下方历史记录中的 Wave 1 时间轴共享迁移、`5c0a71092`（`trustedHosts -> direct`）与 `delegatedLocalApproval` 已从本 PR 生产代码正向撤离并另排后续设计与 PR，既有默认审批流保持不变。
+
 ## 设计卡
 
-Option A 的验收目标是让创作者在已认证的客户端一次完成可撤编辑，直接生成只在可信宿主且无刹车时免问。真实租约回读、实际收据和 start 调用次数必须同时符合预期。传输验签失败即拒绝。无委托写入与破坏性操作须经人工确认。停止、计划外和连续失败三次会阻止自动付费。等待只查原任务，最多 30 秒，超时不可重提。
+Part C（纯 Wave 2 MCP P0-M1..M8）的验收目标是统一协议投影、制作租约派发、双语错误单源化、回环重拉隔离、巨壳拆薄，以及在 25 工具现状下保持 `tools/list <= 48,000 B`。既有审批默认行为保持不变，传输验签失败即拒绝，破坏性操作与付费确认须经人工确认；停止、计划外和连续失败三次会阻止自动付费；等待只查原任务，最多 30 秒，超时不可重提。
 
 ### ★0 先查别人
 - [MCP 2025-06-18](https://modelcontextprotocol.io/specification/2025-06-18/schema#toolannotations) 定义省略破坏性提示的默认值，直接决定客户端如何理解写入。明确发布三种效果，提示不充当许可。
@@ -24,8 +26,8 @@ Case A 在无窗口时建项目、取租约、读空稿、写带换行列表的�
 |场景|决策与交付|
 |---|---|
 |打开会话|dispatcherProjectSession 返回 client、trustedHost、approvalMode 与 workflowHints，可信名单默认取 readAutomationPolicySettings。租约仍绑定已验证连接。|
-|文稿、时间轴 apply 或 undo、全部可撤画布写|delegatedLocalApproval 先于分镜询问执行。客户端须已签名，显式设置的旧 Codex 写证明也必须有效。只传相应的 documentConfirmed 或 planConfirmed。|
-|无委托或破坏性动作|无委托走已有表单，无法询问即拒绝。删除节点、移除供应商、取消制作任务独立确认。降低信任限制仍走原付费门。|
+|文稿、时间轴与画布写|沿用 `origin/main` 既有确认边界：文稿编辑、时间轴 `apply`/`undo`、画布删除与批加节点（`>=2` 且开窗支持表单）走客户端表单确认（按会话/租约隔离信任），不引入 `delegatedLocalApproval`。|
+|破坏性动作与制作租约|外部制作任务写操作经 `dispatchProductionMethod` + `deriveProjectSessionScopes` 强制校验已验证连接与项目租约；降低信任限制仍走原付费门。|
 |生成|真实 Run 和规划分支先创建挑战。可信且非 external 的宿主在 direct 模式由 spendDecisionByPolicy 按 Run 和交接重试事实判断。approveGateByPolicy 是唯一策略签发入口，未读到 Run 时沿用共享策略原有语义。|
 |确认与启动|完整策略凭据随内部 handoff 传递，服务端决定并启动一次。request、不可信宿主或触发刹车时只问一个可用界面。对外不回显 handoff 或 receiptToken，保留继续观察所需的新租约。|
 |观察与展示|gate request、execute、read operation 共用 waitForOperation 和 nomi_operation_read。零等待立即返回，最多 30 秒，间隔至多 750 毫秒，带 progressToken 时发进度。已完成、失败、需处理、取消和提交结果未知停止等待。只用同项目同任务的 Run 补全结果。文字和面板共享 generationView。|
@@ -42,7 +44,7 @@ Case A 在无窗口时建项目、取租约、读空稿、写带换行列表的�
 ### ★6 外部数据
 SDK 校验入参，Zod 校验操作。IPC 去壳后按登记码恢复，未知错误保留安全正文。资源版本及哈希继续校验。
 ### ★7 性能
-目录预算 51021 字节，check:mcp-payload 按 name、title、description、inputSchema 四字段计量。完整 SDK 响应另计。附件从首屏移出，同一实例连续调用在缓存期最多一次语言查询，固定语言为零。
+25 工具目录压至 `<= 48,000 B`（`check:mcp-payload` 按 `name`/`title`/`description`/`inputSchema` 四字段计量，低于 `origin/main` 52,525 B 棘轮）。完整 SDK 响应另计。附件从首屏移出，同一实例连续调用在缓存期最多一次语言查询，固定语言为零。
 ### ★8 真实条件
 Windows、最小窗口、键盘全程、干净安装、真实付费、真实桌面及 Codex 全链均 unverified。面板仅做 DOM 结构与协议验证，未在真实嵌入宿主做截图、播放或视觉验收。
 ### ★9 验收与回滚

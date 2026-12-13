@@ -292,6 +292,7 @@ const RUN_START_TOOL = {
       playbook: {
         type: 'string',
         enum: listProductionPlaybookNames(),
+        description: `Only: ${listProductionPlaybookNames().join(', ')}.`,
       },
       playbookVersion: RUN_CREATE_FIELDS.playbookVersion,
       brief: {
