@@ -8,8 +8,8 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "candidate",
-  "manualReview": "pending",
+  "status": "reviewed",
+  "manualReview": "reviewed",
   "rootCauseContract": "docs/fixes/2026-12-13-mcp-real-case-opt.root-cause.json",
   "classCheck": {
     "kind": "matrix",
@@ -20,7 +20,13 @@
     "electron/capabilityCore/nomiMcpApps.test.ts",
     "electron/capabilityCore/mcpToolResults.test.ts",
     "electron/capabilityCore/nomiMcpSkills.test.ts",
-    "electron/capabilityCore/mcpLauncherLocale.test.ts"
+    "electron/capabilityCore/mcpLauncherLocale.test.ts",
+    "electron/capabilityCore/mcpInstanceBoot.test.ts",
+    "electron/capabilityCore/mcpPlanTrust.test.ts",
+    "electron/capabilityCore/mcpToolErrorResults.test.ts",
+    "electron/capabilityCore/mcpNodeLauncherRelaunch.test.ts"
   ],
-  "completionCommits": []
+  "completionCommits": [
+    "b434b142d"
+  ]
 }

@@ -1,6 +1,6 @@
 import React from 'react'
 import { logRendererWarn } from '../../desktop/rendererLog'
-import type { TimelineClip } from '../timeline/timelineTypes'
+import type { TimelineClip } from '../../../electron/shared/timeline/timelineTypes'
 import { resolveVideoClipMediaTimeSeconds } from '../player/timelinePlayback'
 import { resolvePreviewMediaVolume } from '../../../electron/shared/timeline/clipAudio'
 
