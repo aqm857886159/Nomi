@@ -34,6 +34,7 @@ import { createAssistantMessageEventStream, type Api, type AssistantMessage,
   type AssistantMessageEventStream, type JsonObject, type Model, type Models, type ProviderStreams } from '@earendil-works/pi-ai';
 import { observeNativeStream, type NativeClock } from './laneStreamObserver.mjs';
 import { LANE_VENDOR_FAILURE_DIAGNOSTIC } from '../shared/agentLane/laneAssistantFault.js';
+import type { RuntimeFinishReason } from '../shared/agentCapabilities/transportContracts.js';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 
 /** 一条流的三个预算。**没有默认值**：忘了配就是没有看门狗，而那正是 09 月的 bug。 */
@@ -141,7 +142,7 @@ function normalizeMessage(message: AssistantMessage): AssistantMessage {
 
 /** A terminal failure before the provider supplied any tokens or partial assistant message. */
 export function laneErrorAssistant(
-  model: Pick<Model<Api>, 'api' | 'provider' | 'id'>, error: unknown, reason: 'error' | 'aborted' = 'error',
+  model: Pick<Model<Api>, 'api' | 'provider' | 'id'>, error: unknown, reason: RuntimeFinishReason = 'error',
 ): AssistantMessage {
   return {
     role: 'assistant', content: [], api: model.api, provider: model.provider, model: model.id,

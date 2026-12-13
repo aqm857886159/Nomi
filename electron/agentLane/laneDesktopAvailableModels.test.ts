@@ -80,7 +80,7 @@ function setupLargeBuiltinCatalogWorld(overrides?: { modelOverride?: { vendorKey
   const models = (seeded.models as Array<Record<string, unknown> & { vendorKey: string; modelKey: string }>)
   const encryptedApiKeys: Record<string, Record<string, unknown>> = {}
   for (const vendor of vendors) {
-    encryptedApiKeys[vendor.key] = makeApiKeyRecordFromPlain(`sk-test-${vendor.key}`, vendor.key, true) as unknown as Record<string, unknown>
+    encryptedApiKeys[vendor.key] = makeApiKeyRecordFromPlain(`sk-test-${vendor.key}`, vendor.key, true, '2026-12-13T00:00:00.000Z', '2026-12-13T00:00:00.000Z') as unknown as Record<string, unknown>
   }
   const matchedModel = overrides?.modelOverride
     ? models.find((m) => m.vendorKey === overrides.modelOverride!.vendorKey && m.modelKey === overrides.modelOverride!.modelKey)
@@ -239,7 +239,7 @@ describe('P0-1: main-process single-owner availableModels eliminates 263KB IPC o
     await setVendorPreferenceViaIpc(['apimart'])
 
     const usableVideo = readLaneAvailableModels().find((entry) => entry.kind === 'video' && entry.vendor === 'apimart')!
-    const generationTryExecute = vi.fn(async () => ({ ok: true as const, result: { operation: { operationId: 'op-1' } } }))
+    const generationTryExecute = vi.fn(async (..._args: unknown[]) => ({ ok: true as const, result: { operation: { operationId: 'op-1' } } }))
     const portsInput: LaneExtendedDesktopPortsInput = {
       binding: { projectId: 'proj-1', immutableProjectUuid: '00000000-0000-4000-8000-000000000001', projectGeneration: 1 },
       timelineRead: { tryExecute: vi.fn(async () => ({ ok: true as const, result: {} })), dispose: vi.fn() },
@@ -307,6 +307,7 @@ describe('P0-1: main-process single-owner availableModels eliminates 263KB IPC o
         id: 'entry-1',
         parentId: null,
         seq: 1,
+        timestamp: 1,
         type: 'message',
         message: { role: 'nomi.input', content: '原话', timestamp: 1, context: legacyContext },
       },

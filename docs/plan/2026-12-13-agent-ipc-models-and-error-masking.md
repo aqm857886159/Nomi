@@ -10,14 +10,18 @@
 - [x] Agent 行为
 - [x] 新增功能 / 性能
 - [ ] 花钱
-- [ ] 长跑 / 可打断
-- [ ] 大数据量 / 画布 / 长列表
+- [x] 长跑 / 可打断
+- [x] 大数据量 / 画布 / 长列表
 - [ ] 生成效果
 - [ ] 数据格式
 
+### ★0 保护出口
+
+- 出口：不涉及：未新增、扩大或挪动挡人保护——保留 `electron/agentLane/laneDesktopInput.ts:98` 原有 256KB IPC 防线不变，从源头删除渲染层回传 263KB 目录，且错误条补齐 `projectId` 与重试 / 反馈出口。
+
 | 格 | 结论 | 证据 |
 |---|---|---|
-| ★0 先查别人 | 纯 bug 修复（来自 Cloudflare 用户反馈 `NF-1213-0001` / `NF-1213-0002`，不新增产品交互、不改 `V4ErrorBar` 布局样式，只恢复主进程单源目录边界、保留真实错误结构并停掉 200/206 刷屏）。出口：不涉及：未新增、扩大或挪动挡人保护——保留 `laneDesktopInput.ts:98` 原有 256KB IPC 防线不变，从源头停止渲染层把 263KB 主进程目录回传过 IPC；失败条保留既有重试 / 重连 / 反馈出口且补齐 `projectId`。 | `electron/agentLane/laneDesktopInput.ts:98`、`src/workbench/ai/ProjectAgentResidentShell.tsx:538-545`、`electron/protocol/localProtocol.ts:241-256` |
+| ★0 先查别人 | 纯 bug 修复（来自 Cloudflare 用户反馈 `NF-1213-0001` / `NF-1213-0002`，不新增产品交互、不改 `V4ErrorBar` 布局样式，只恢复主进程单源目录边界、保留真实错误结构并停掉 200/206 刷屏）。 | `electron/agentLane/laneDesktopInput.ts:98`、`src/workbench/ai/ProjectAgentResidentShell.tsx:538-545`、`electron/protocol/localProtocol.ts:241-256` |
 | ★1 用户怎么用 | 当创作者接入多家供应商（如 6 家供应商、154 个启用模型）、全选大量画布节点（120–300 个 `Cmd+A`）或存在已下架/删掉/停用的历史对话模型偏好并在常驻 Agent 面板发送消息时，我希望消息正常发出并能使用全部可用模型；若发生发送或任务卡失败，我希望错误条如实展示本地化原因且点「反馈」能带上项目 ID 与干净日志，而不是被 256KB IPC 拦截再被洗成无信息的「这一轮没跑完：生成失败」且反馈日志被 200/206 素材读取淹没。流程：1) 配置 6 家供应商 / 153+ 可用模型（或全选 300 个画布节点）→ 2) 在 Agent 面板发送消息 → 3) 渲染层不再调用 `listAvailableModelsForAgent()` 或经 IPC 传递 `availableModels`，`residentContextSnapshot` 按 O(N) 每条仅记 `[nodeId]` 且所有采样上限共用 `LANE_COMPOSER_CONTEXT_LIMITS`（handles<=256、plans<=256、title<=500、shotIds<=128、attachments<=64），`useAgentPanelV4Data` 用 `encodeModelIdentity` 统一编码并按序号防并发覆写，在发送前自愈已下架/删除/停用的 `assistantModelPref` → 4) 主进程 `laneDesktopRuntime` / `laneHost` / `laneExtendedDesktopPorts` 从 `readLaneAvailableModels()` 直接读取可用模型；`laneDesktopInput` 超限或 schema 非法时抛 `LaneCommandError` 带精确字节/字段诊断 → 5) 若 lane 命令失败，`useAgentPanelV4Actions` 保留结构化 `failure` 传给 `ProjectAgentResidentShell` 的 `<V4ErrorBar>`（`V4TaskCard` 亦支持结构化 `errorLocalizedReason` / `errorRaw` / `errorIdentity` 且保留原始供应商文案的 `describeSurfaceFailure` 护栏），点反馈通过 `openAgentPanelFeedback` (`withProjectAction`) 带上真实 `projectId` → 6) `handleNomiLocalRequest` 仅对 `status >= 400` 写入 `preview.local.response`，且以异步 `fs.promises.stat` 替代 `fs.statSync`。不做什么：不修改 `V4ErrorBar` 视觉样式/布局（另案走 P5 视觉拍板）、不放宽 256KB IPC 上限、不修改 `listAvailableModelsForAgent` 的画布/分镜本地读口。真实任务：1) 153+ 模型（>263KB）多轮发送 + `list_models` / `draft_shots`；2) 300 节点全选与超限 storyboard/attachments 采样；3) `LaneCommandFailure` 与本地化任务卡错误在 `<V4ErrorBar>` 保真与反馈 `projectId`；4) 已下架/删除/停用 `assistantModelPref` 发送前自愈；5) `nomi-local://` 200/206 零刷屏与 404/416 照常记录。 | `electron/agentLane/laneDesktopAvailableModels.test.ts`、`electron/agentLane/laneDesktopInput.test.ts`、`src/workbench/ai/resident/residentContextSnapshot.test.ts`、`src/workbench/ai/v4/useAgentPanelV4Actions.test.ts`、`src/workbench/ai/v4/useAgentPanelV4Data.modelHeal.test.tsx`、`src/workbench/ai/v4/agentPanelV4Blocks.test.ts`、`src/workbench/ai/ProjectAgentResidentShell.errorBar.test.tsx`、`electron/protocol/localProtocol.test.ts` |
 | ★1b 连带界面 | 不新增或修改任何 i18n 文案与 UI 布局。连带变化仅存在于既有顶部 `<V4ErrorBar>`：原先所有发送失败都被洗成 `agentPanelV4.errorTurnFailed` + `generationCommon.observability.error.unknown.reason`（「这一轮没跑完：生成失败」），修后按既有 `LANE_ERROR_TEXT_KEY[code]` 显示真实本地化句，技术详情显示真实机器码/诊断串，点击「反馈」把 `projectId` / `surface: 'agent'` / `problem` / `summary` / `laneName` 交给既有 `openFeedbackFor`。 | `src/workbench/ai/ProjectAgentResidentShell.errorBar.test.tsx` |
 | ★1c 老用户 | 老项目、模型目录与设置格式不变，无需迁移。老用户升级后打开旧会话（历史 JSONL 消息里仍含旧 `context.availableModels`）继续发新消息或点重试：`formatLaneModelDelta` 在任一侧 `availableModels === undefined` 时返回空串，绝不误报 153 个模型「失效」；`replayLaneInput` 回放旧消息时剥离历史 `availableModels`，不再把 263KB 副本重新写进 JSONL；退回旧版仍可正常打开会话。 | `electron/agentLane/laneDesktopAvailableModels.test.ts`、`electron/agentLane/laneModelContext.test.ts` |

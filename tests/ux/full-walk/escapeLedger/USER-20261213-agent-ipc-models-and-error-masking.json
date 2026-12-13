@@ -8,7 +8,10 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "completionCommits": [],
+  "completionCommits": [
+    "0681341a1",
+    "3c7969e17"
+  ],
   "status": "reviewed",
   "manualReview": "reviewed",
   "rootCauseContract": "docs/fixes/2026-12-13-agent-ipc-models-and-error-masking.root-cause.json",
