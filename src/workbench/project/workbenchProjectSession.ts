@@ -313,9 +313,10 @@ export function subscribeWorkbenchProjectPersistence(options: WorkbenchProjectPe
     // 页面卸载/重载（pagehide/beforeunload）不会等 microtask 回来再发 IPC：
     // 已知上一版记录时跳过异步读盘预检，在事件同步栈内直接发出 save IPC。
     if (saveQueue.hasPending()) {
+      const saveProjectId = ownedSave.projectId
       const cursor = ownedSave.cursor()
       if (typeof cursor === 'number') ownedSave.payload.generationCanvasLastSeq = cursor
-      void options.saveProject(ownedSave.projectId, ownedSave.payload, { previousRecord }).catch((error) => logRendererWarn('workbench-sync-save-flush-failed', { projectId: ownedSave.projectId }, error))
+      void options.saveProject(saveProjectId, ownedSave.payload, { previousRecord }).catch((error) => logRendererWarn('workbench-sync-save-flush-failed', { projectId: saveProjectId }, error))
     }
     saveQueue.enqueue({ ...ownedSave, previousRecord })
   }

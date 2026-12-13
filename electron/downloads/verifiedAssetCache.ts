@@ -28,7 +28,6 @@ import crypto from "node:crypto";
 import { renameWithRetry } from "../jsonFile";
 import { getSettingsRoot } from "../settings/settingsRoot";
 import { ensureDir } from "../runtimePaths";
-import { logWarn } from "../logging/logger";
 import { fsyncIfDurable } from "../durability";
 import { hardenedFetch } from "../hardenedFetch";
 import { logInfo, logWarn } from "../logging/logger";
