@@ -38,7 +38,7 @@ describe('Option M1 model popover interactions', () => {
     const rows: V4ModelRow[] = [
       {
         kind: 'chat',
-        slot: '对话',
+        slot: 'agentPanelV4.modelChat',
         group: 'agent',
         name: 'GPT Model 0',
         selectedValue: 'v/model-0',
@@ -47,7 +47,7 @@ describe('Option M1 model popover interactions', () => {
       },
       {
         kind: 'reasoning',
-        slot: '推理',
+        slot: 'agentPanelV4.modelReasoning',
         group: 'agent',
         board: 'agent.model-menu.reasoning-row',
         name: '中',
@@ -62,7 +62,7 @@ describe('Option M1 model popover interactions', () => {
       },
       {
         kind: 'image',
-        slot: '图片默认',
+        slot: 'agentPanelV4.imageDefault',
         group: 'generation',
         name: '自动选',
         selectedValue: '',
