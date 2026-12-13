@@ -56,11 +56,12 @@ function setup() {
   camera.lookAt(0, 0, 0)
   const orbit = { target: new THREE.Vector3(), update: () => camera.lookAt(orbit.target), enabled: true }
   const hoveredRef = { current: true }
-  runtime.three = { camera, gl: { domElement: { clientWidth: 100, clientHeight: 100 } }, size: { width: 100, height: 100 } }
+  const invalidate = vi.fn()
+  runtime.three = { camera, gl: { domElement: { clientWidth: 100, clientHeight: 100 } }, size: { width: 100, height: 100 }, invalidate }
   const rendered = ViewCamera({ settings: DEFAULT_VIEW_SETTINGS, hoveredRef })
   ;(rendered as unknown as { ref: { current: unknown } }).ref.current = orbit
   cleanups = runtime.effects.map((effect) => effect()).filter((fn): fn is () => void => Boolean(fn))
-  return { camera, orbit, hoveredRef, frame: () => runtime.frames.forEach((fn) => fn(null, 0.1)) }
+  return { camera, orbit, hoveredRef, invalidate, frame: () => runtime.frames.forEach((fn) => fn(null, 0.1)) }
 }
 
 beforeEach(() => {
@@ -129,6 +130,20 @@ describe('director keyboard navigation boundary', () => {
     expect(handlers.get('keyup')?.size ?? 0).toBe(0)
     key('KeyW'); frame()
     expect(camera.position.distanceTo(start)).toBe(0)
+  })
+  it('invalidates on roam keydown and active roam frames, stops on keyup, and exposes requestRender', () => {
+    const { invalidate, frame } = setup()
+    invalidate.mockClear()
+    key('KeyD')
+    expect(invalidate).toHaveBeenCalledTimes(1)
+    frame()
+    expect(invalidate).toHaveBeenCalledTimes(2)
+    handlers.get('keyup')?.forEach((fn) => fn({ code: 'KeyD', key: 'd' } as KeyboardEvent))
+    invalidate.mockClear()
+    frame()
+    expect(invalidate).not.toHaveBeenCalled()
+    ;(runtime.api.current as { requestRender: () => void }).requestRender()
+    expect(invalidate).toHaveBeenCalledTimes(1)
   })
   it('does not activate an unmodified binding when the other platform modifier is held', () => {
     const event = { key: 'r', ctrlKey: false, metaKey: true, shiftKey: false, altKey: false }

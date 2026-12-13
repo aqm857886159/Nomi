@@ -80,13 +80,13 @@ describe('marketing site serving contract', () => {
     expect(config.assets.binding).toBe('ASSETS')
   })
 
-  it('sends every media type through the site worker so Range requests get 206, and nothing else', () => {
+  it('sends every media type through the site worker so Range requests get 206, and only the community QR route besides', () => {
     // Worker-first routes are only `/*.<ext>` for media extensions, so pages and images stay
     // on the direct asset path, and a new media type fails here until it is routed.
     const mediaExtensions = [...new Set(mediaPaths.map((pathname) => path.extname(pathname).toLowerCase()))]
     expect(mediaExtensions).toContain('.mp4')
     // `/clips/*` 是转存短片（R2 桶，不在 marketing/ 里）：同样走 worker 才有 Range，见 worker/clipsBucket.ts。
-    expect([...config.assets.run_worker_first].sort()).toEqual([...mediaExtensions.map((extension) => `/*${extension}`), '/clips/*'].sort())
+    expect([...config.assets.run_worker_first].sort()).toEqual([...mediaExtensions.map((extension) => `/*${extension}`), '/clips/*', '/community/qr.png'].sort())
   })
 
   it('gives every served file at most one Cache-Control value and gives every media file a positive max-age for edge caching', () => {
