@@ -7,7 +7,7 @@
 import { getDesktopBridge } from '../../../desktop/bridge'
 import { shotVerifySessionKey } from '../../ai/agentSessionKey'
 import { runSingleShotAgent } from '../../ai/agentLoopMode'
-import { getAssistantModelPref } from '../../ai/assistantModelPref'
+import { resolveUsableAssistantModelPref } from '../../ai/resolveUsableAssistantModelPref'
 import { readWindowUrlParam } from '../../windowUrlParam'
 import type { ShotVerifyDeps } from './shotVerifyRunner'
 
@@ -71,7 +71,7 @@ export function makeShotVerifyDeps(projectIdInput?: string): ShotVerifyDeps {
       const textBrain = getDesktopBridge()?.promptLibrary?.textBrain
       if (!textBrain) return false
       try {
-        const pref = getAssistantModelPref()
+        const pref = await resolveUsableAssistantModelPref()
         const resolved = await textBrain(pref ? { ...pref, strict: true } : undefined)
         if (!resolved?.ok || !resolved.brain) return false
         return resolved.imageInput !== 'unsupported'

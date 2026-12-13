@@ -14,12 +14,23 @@ import type { ProjectAgentProposalReceiptWrite, ProjectAgentProposalReceiptTrans
 export const LANE_COMPOSER_CONTEXT_LIMITS = Object.freeze({
   maxBytes: 256 * 1024,
   maxTextLength: 128 * 1024,
+  maxTextBytes: 128 * 1024,
   maxStoryboardPlans: 256,
   maxStoryboardPlanTitleLength: 500,
   maxStoryboardShotIds: 128,
   maxAttachments: 64,
   maxContextHandles: MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES,
 } as const)
+
+const encoder = new TextEncoder()
+
+export function truncateUtf8ToBytes(value: string, maxBytes: number): string {
+  if (maxBytes <= 0) return ''
+  if (value.length * 3 <= maxBytes) return value
+  // encodeInto stops before a whole code point that cannot fit, including a surrogate pair.
+  const { read } = encoder.encodeInto(value, new Uint8Array(maxBytes))
+  return value.slice(0, read)
+}
 
 /** User input only. Model credentials and capability authority are resolved in main. */
 export interface LaneComposerContext {

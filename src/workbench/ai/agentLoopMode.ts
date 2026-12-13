@@ -4,7 +4,7 @@ import type { AgentAttachmentPayload, AgentsChatResponseDto } from '../../api/de
 import type { AgentContextSnapshot } from '../../../electron/shared/agentContextSnapshot'
 import { LaneCommandFailure } from './lane/laneCommandFailure'
 import { laneClient } from './lane/laneClient'
-import { getAssistantModelPref } from './assistantModelPref'
+import { resolveUsableAssistantModelPref } from './resolveUsableAssistantModelPref'
 import { useAgentUsageStore } from './agentUsageStore'
 
 export const AGENT_LOOP_MODE = { singleShot: 'single-shot', multiTurn: 'multi-turn' } as const
@@ -30,9 +30,16 @@ export async function runSingleShotAgent(request: SingleShotAgentRequest): Promi
     throw new Error('agent_attachment_claim_required')
   }
   const requestId = `single-shot-${globalThis.crypto.randomUUID()}`
-  const pref = getAssistantModelPref()
   let cancelled = false
-  const pending = laneClient.singleShot({
+  let dispatched = false
+  request.onCancelReady?.(() => {
+    cancelled = true
+    if (dispatched) void laneClient.abortSingleShot(requestId)
+  })
+  const pref = await resolveUsableAssistantModelPref()
+  if (cancelled) throw new DOMException('Agent request cancelled', 'AbortError')
+  dispatched = true
+  const result = await laneClient.singleShot({
     requestId, prompt: request.prompt, featureKey: request.featureKey,
     ...(request.projectId ? { projectId: request.projectId } : {}),
     context: {
@@ -44,11 +51,6 @@ export async function runSingleShotAgent(request: SingleShotAgentRequest): Promi
       ...(request.attachmentClaims?.length ? { attachments: request.attachmentClaims } : {}),
     },
   })
-  request.onCancelReady?.(() => {
-    cancelled = true
-    void laneClient.abortSingleShot(requestId)
-  })
-  const result = await pending
   if (!result.ok) {
     if (cancelled) throw new DOMException('Agent request cancelled', 'AbortError')
     throw new LaneCommandFailure(result.code, result.diagnostic)

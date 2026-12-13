@@ -1,4 +1,5 @@
 import React from 'react'
+import { createReactTestRenderer } from './testReactRenderer'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { projectActionFailure, useAgentPanelV4Actions, type AgentPanelV4Actions } from './useAgentPanelV4Actions'
@@ -23,7 +24,7 @@ const fixture = vi.hoisted(() => {
     activeStoryboardId: null as string | null,
     workbenchDocuments: [{ id: 'doc-1', title: 'Current document', updatedAt: 42,
       contentJson: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '第一句。' }] }] } }],
-    creationActiveSkill: null as { key: string; contentHash?: string } | null, selectedLibraryPrompt: null as { id: string } | null,
+    creationActiveSkill: null as { key: string; contentHash?: string } | null, selectedLibraryPrompt: null as { id: string; prompt?: string } | null,
     projectAgentApprovalPolicy: { mode: 'request' },
     setProjectAgentDraft(text: string) { state.projectAgentDraft = text; state.projectAgentDraftRevision++ },
     // 真店里这个 setter 一次清掉同一个引用槽的两半（`workbenchStore.setCreationActiveSkill`）。
@@ -62,13 +63,16 @@ vi.mock('../../generationCanvas/store/generationCanvasStore', () => ({ useGenera
 vi.mock('../../generationCanvas/agent/proposalUndo', () => ({ getCommittedProposal: () => fixture.record, runProposalUndo: fixture.undo }))
 vi.mock('../../generationCanvas/agent/canvasSystemPrompt', () => ({ buildStaticAgentSystemPrompt: () => 'generation domain prompt' }))
 
-function mountActions(surface: 'creation' | 'generation' | 'storyboard' = 'generation') {
+function mountActions(surface: 'creation' | 'generation' | 'storyboard' = 'generation', renderer?: ReturnType<typeof createReactTestRenderer>) {
   let actions!: AgentPanelV4Actions
   function Consumer() {
     actions = useAgentPanelV4Actions(surface, { snapshot: { workspaceId: 'workspace-a', lanes: [{ laneName: 'main', sessionId: 'session-main' }], active: { lane: 'main', queues: [{ entryId: 'queued-1' }] } } } as unknown as AgentPanelV4Data)
     return null
   }
-  renderToStaticMarkup(React.createElement(Consumer))
+  if (renderer) {
+    renderer.render(React.createElement(Consumer))
+    renderer.flushPassiveEffects()
+  } else renderToStaticMarkup(React.createElement(Consumer))
   return actions
 }
 function deferred() {
@@ -246,6 +250,8 @@ describe('composer sends commit local cleanup only after current admission', () 
     expect(context.storyboardTarget.plans[0].title).toHaveLength(LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardPlanTitleLength)
     expect(context.storyboardTarget.shotIds).toHaveLength(LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardShotIds)
     expect(context.attachments).toHaveLength(LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments)
+    expect(fixture.state.projectAgentAttachments).toHaveLength(10)
+    expect(fixture.state.projectAgentReferences).toHaveLength(20)
   })
 
   it('preserves structured LaneCommandFailure identity, raw diagnostic, and localizedReason in projectActionFailure', () => {
@@ -544,7 +550,7 @@ it('F12: an old cancelled send finally never clears the next same-conversation a
   expect(fixture.say.mock.calls[0][0]).toBe('new draft')
 })
 
-it('F12: Stop after IPC dispatch keeps the recovery exchange locked until its admission ACK', async () => {
+it('F12: Stop after dispatch unlocks immediately and a late ACK cannot consume the exchanged draft', async () => {
   let dispatched!: () => void
   const entered = new Promise<void>(resolve => { dispatched = resolve })
   const ack = deferred()
@@ -557,10 +563,13 @@ it('F12: Stop after IPC dispatch keeps the recovery exchange locked until its ad
   const sending = actions.send('keep this draft')
   await entered
   actions.stop()
+  expect(fixture.state.projectAgentAdmissionId).toBeNull()
+  expect(fixture.abort).toHaveBeenCalledWith(currentAddress())
   takeRecoveredAgentDraft('recovered-a', 'uuid-a', { laneName: 'main', sessionId: 'session-main' })
   ack.resolve({ ok: true })
-  expect(await sending).toBe(true)
-  expect(fixture.state.projectAgentRecoveredDrafts.some(draft => draft.text === 'keep this draft')).toBe(false)
+  expect(await sending).toBe(false)
+  expect(fixture.state.projectAgentDraft).toBe('Recovered A')
+  expect(fixture.state.projectAgentRecoveredDrafts.some(draft => draft.text === 'keep this draft')).toBe(true)
   expect(fixture.state.projectAgentAdmissionId).toBeNull()
 })
 
@@ -734,4 +743,72 @@ describe('selected storyboard send targets on both authoring surfaces', () => {
       }
     })
   }
+})
+
+it.each([true, false])('unmount releases its own admission, dispatched=%s', async dispatched => {
+  const renderer = createReactTestRenderer()
+  const ack = deferred()
+  let entered!: () => void
+  const ready = new Promise<void>(resolve => { entered = resolve })
+  fixture.say.mockImplementation(() => { entered(); return ack.promise })
+  if (!dispatched) fixture.prepareInput.mockImplementation(async () => { entered(); await ack.promise; return currentAddress() })
+  fixture.abort.mockResolvedValue({ ok: true })
+  const sending = mountActions('generation', renderer).send('keep this draft')
+  await ready
+  renderer.close()
+  expect(fixture.state.projectAgentAdmissionId).toBeNull()
+  expect(fixture.abort).toHaveBeenCalledTimes(dispatched ? 1 : 0)
+  if (dispatched) expect(fixture.abort).toHaveBeenCalledWith(currentAddress())
+  ack.resolve({ ok: true })
+  expect(await sending).toBe(false)
+  expect(fixture.state.projectAgentDraft).toBe('keep this draft')
+})
+
+it('bounds restored CJK, escaped display text and large plans together while preserving the current target', async () => {
+  fixture.state.projectAgentDraftIntent = {
+    systemPrompt: '旧🎬'.repeat(80_000),
+    contextSnapshot: { version: 1, handles: Array.from({ length: 300 }, () => ({ id: 'x'.repeat(1000) } as never)) },
+  }
+  fixture.state.storyboardDesignsByDocumentId = {
+    'doc-1': Array.from({ length: 300 }, (_, i) => ({ id: 'p' + i, title: '镜'.repeat(499) + '🎬' })),
+  }
+  fixture.say.mockResolvedValue({ ok: true })
+  expect(await mountActions('creation').send('keep this draft', { displayText: '"\n🎬'.repeat(100_000) })).toBe(true)
+  const context = fixture.say.mock.calls[0][2]
+  expect(Buffer.byteLength(JSON.stringify(context))).toBeLessThanOrEqual(LANE_COMPOSER_CONTEXT_LIMITS.maxBytes)
+  expect(context.target.documentId).toBe('doc-1')
+  expect(context.restoredIntent.systemPrompt).toMatch(/^旧🎬/)
+  expect(Buffer.byteLength(context.restoredIntent.systemPrompt)).toBeLessThanOrEqual(LANE_COMPOSER_CONTEXT_LIMITS.maxTextBytes)
+  expect(context.storyboardTarget.plans[0].id).toBe('p0')
+  expect(JSON.stringify(context)).not.toMatch(/\\ud[89ab][0-9a-f]{2}/i)
+})
+
+it('bounds live system and display text in UTF-8 without splitting emoji', async () => {
+  fixture.state.selectedLibraryPrompt = { id: 'long', prompt: '文🎬'.repeat(80_000) }
+  fixture.say.mockResolvedValue({ ok: true })
+  expect(await mountActions().send('keep this draft', { displayText: '🎬'.repeat(80_000) })).toBe(true)
+  const context = fixture.say.mock.calls[0][2]
+  expect(context.systemPrompt).toMatch(/^generation domain prompt\n\n文🎬/)
+  expect(context.displayText).toMatch(/^🎬+$/u)
+  for (const value of [context.systemPrompt, context.displayText]) {
+    expect(Buffer.byteLength(value)).toBeLessThanOrEqual(LANE_COMPOSER_CONTEXT_LIMITS.maxTextBytes)
+    expect(Buffer.from(value).toString('utf8')).toBe(value)
+  }
+  expect(Buffer.byteLength(JSON.stringify(context))).toBeLessThanOrEqual(LANE_COMPOSER_CONTEXT_LIMITS.maxBytes)
+})
+
+it('unmount and a late ACK leave a replacement admission alone', async () => {
+  const renderer = createReactTestRenderer()
+  const ack = deferred()
+  const entered = deferred()
+  fixture.say.mockImplementation(() => { entered.resolve({ ok: true }); return ack.promise })
+  const sending = mountActions('generation', renderer).send('keep this draft')
+  await entered.promise
+  fixture.state.projectAgentAdmissionId = 'replacement'
+  renderer.close()
+  expect(fixture.abort).not.toHaveBeenCalled()
+  ack.resolve({ ok: true })
+  expect(await sending).toBe(false)
+  expect(fixture.state.projectAgentAdmissionId).toBe('replacement')
+  expect(fixture.state.projectAgentDraft).toBe('keep this draft')
 })

@@ -114,3 +114,13 @@ describe('parseLaneComposerContext availableModels 缓存与严格校验', () =>
     expect((overAttachments as Error).message).toContain('attachments')
   })
 })
+
+it.each(['systemPrompt', 'displayText', 'restoredIntent.systemPrompt'])('validates %s in UTF-8 before aggregate overflow', path => {
+  const wire = (value: string) => ({ approvalPolicy: { mode: 'request' },
+    ...(path.includes('.') ? { restoredIntent: { systemPrompt: value } } : { [path]: value }) })
+  const atLimit = '🎬'.repeat(LANE_COMPOSER_CONTEXT_LIMITS.maxTextBytes / 4)
+  expect(parseLaneComposerContext(wire(atLimit))).toEqual(wire(atLimit))
+  for (const oversized of [atLimit + '字', '字'.repeat(100_000)]) {
+    expect(() => parseLaneComposerContext(wire(oversized))).toThrow('agent_lane_invalid_command:schema_invalid:' + path)
+  }
+})

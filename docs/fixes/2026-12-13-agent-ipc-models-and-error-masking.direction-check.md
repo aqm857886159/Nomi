@@ -67,3 +67,4 @@
 - `src/workbench/ai/v4/useAgentPanelV4Data.modelHeal.test.tsx`（已下架/删除/停用模型偏好发送前自愈与并发乱序防护）
 - `src/workbench/ai/ProjectAgentResidentShell.errorBar.test.tsx` & `src/workbench/ai/v4/agentPanelV4Blocks.test.ts`（`V4ErrorBar` & `V4TaskCard` 保真与 `projectId` 反馈）
 - `electron/protocol/localProtocol.test.ts`（200/206 零刷屏、404/416 照常记录、零 `fs.statSync`）
+- Wave 2 (`P0-A1..A7`) 增补：`lanePdfCompaction.test.ts`、`laneDriveFailure.test.ts`、`laneStreamFailure.test.ts`、`laneIpc.test.ts`、`laneTools.test.ts`、`laneModelCall.test.ts`、`agentLoopMode.test.ts`、`promptLibraryApi.test.ts`、`shotVerifyJudge.test.ts`、`shotTableVisionLeg.test.ts`（覆盖 PDF 压缩脱敏、串行准入、驱动兜底失败事件、`max_completion_tokens` 保留、全量单发模型偏好自愈、`diagnostic` 保真与 Stop/unmount 释放 `projectAgentAdmissionId`）。

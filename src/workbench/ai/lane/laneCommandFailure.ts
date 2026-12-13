@@ -89,6 +89,15 @@ export class LaneCommandFailure extends Error {
   }
 }
 
+/** 将 LaneCommandFailure 转为桥结果，集中 `.diagnostic` 读取于单一错误边界 owner。 */
+export function laneCommandFailureAsResult(error: LaneCommandFailure): {
+  ok: false
+  code: LaneErrorCode
+  diagnostic: string
+} {
+  return { ok: false, code: error.laneCode, diagnostic: error.diagnostic }
+}
+
 /**
  * 把任意一个失败变成**一句可以印在界面上的话**。
  *

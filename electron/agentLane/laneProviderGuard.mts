@@ -139,22 +139,28 @@ function normalizeMessage(message: AssistantMessage): AssistantMessage {
   return errorMessage === message.errorMessage ? message : { ...message, errorMessage };
 }
 
-/** 看门狗自己开火时，产出一条 pi 认得的失败助手消息——**不是**一个 rejection。 */
-function faultMessage(model: Model<Api>, error: unknown, aborted: boolean, partial?: AssistantMessage): AssistantMessage {
-  const text = error instanceof Error ? error.message : String(error);
-  const message: AssistantMessage = partial ?? {
+/** A terminal failure before the provider supplied any tokens or partial assistant message. */
+export function laneErrorAssistant(
+  model: Pick<Model<Api>, 'api' | 'provider' | 'id'>, error: unknown, reason: 'error' | 'aborted' = 'error',
+): AssistantMessage {
+  return {
     role: 'assistant', content: [], api: model.api, provider: model.provider, model: model.id,
     usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
-    stopReason: 'pending', timestamp: Date.now(),
+    stopReason: reason, timestamp: Date.now(), errorMessage: error instanceof Error ? error.message : String(error),
   };
+}
+
+/** 看门狗自己开火时，产出一条 pi 认得的失败助手消息——**不是**一个 rejection。 */
+function faultMessage(model: Model<Api>, error: unknown, aborted: boolean, partial?: AssistantMessage): AssistantMessage {
+  const text = error instanceof Error ? error.message : String(error);
   return {
-    ...message,
+    ...(partial ?? laneErrorAssistant(model, error)),
     // 用户按了停 = `aborted`，上游**永不重试**（`retry.js:120-125`）。看门狗开火 = `error`，
     // 正文里带着 `timeout` 三个字，于是上游把它当一次可重试的抖动。这两条的区别就是
     // 「按停止之后它还偷偷重试三次」和「网络抖一下整轮白等」这两个 bug 各自的开关。
     stopReason: aborted ? 'aborted' : 'error',
-    ...(aborted ? {} : { errorMessage: normalizeProviderErrorText(text) }),
+    errorMessage: aborted ? partial?.errorMessage : normalizeProviderErrorText(text),
   };
 }
 
@@ -289,18 +295,20 @@ function unwrapNonObjectToolCallArgs(message: AssistantMessage): AssistantMessag
 export function createLaneStreamFn(
   models: Models,
   options: OpenLaneOptions,
+  streamConfig?: Readonly<{ rewritePayload?: boolean }>,
 ): NonNullable<AgentOptions['streamFn']> {
   return (chosenModel, ctx, streamOpts) => {
-    const rawStream = models.streamSimple(chosenModel, ctx, {
-      ...streamOpts,
-      onPayload: async (payload, selectedModel) => {
-        const rewritten = options.input ? options.input.rewritePayload(payload, selectedModel.api) : payload;
-        return (await streamOpts?.onPayload?.(rewritten, selectedModel)) ?? rewritten;
-      },
-    });
     const wrapped: AssistantMessageEventStream = createAssistantMessageEventStream();
     void (async () => {
       try {
+        const rawStream = models.streamSimple(chosenModel, ctx, {
+          ...streamOpts,
+          onPayload: async (payload, selectedModel) => {
+            const rewritten = options.input && streamConfig?.rewritePayload !== false
+              ? options.input.rewritePayload(payload, selectedModel.api) : payload;
+            return (await streamOpts?.onPayload?.(rewritten, selectedModel)) ?? rewritten;
+          },
+        });
         for await (const event of rawStream) {
           if (event.type === 'done') {
             wrapped.push({ ...event, message: unwrapNonObjectToolCallArgs(event.message) });
@@ -310,17 +318,10 @@ export function createLaneStreamFn(
         }
         wrapped.end(unwrapNonObjectToolCallArgs(await rawStream.result()));
       } catch (err) {
-        wrapped.end({
-          role: 'assistant',
-          content: [],
-          api: chosenModel.api,
-          provider: chosenModel.provider,
-          model: chosenModel.id,
-          usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
-          stopReason: streamOpts?.signal?.aborted ? 'aborted' : 'error',
-          errorMessage: err instanceof Error ? err.message : String(err),
-          timestamp: Date.now(),
-        });
+        const reason = streamOpts?.signal?.aborted ? 'aborted' : 'error';
+        const error = laneErrorAssistant(chosenModel, err, reason);
+        wrapped.push({ type: 'error', reason, error });
+        wrapped.end(error);
       }
     })();
     return wrapped;

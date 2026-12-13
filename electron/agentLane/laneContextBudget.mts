@@ -246,7 +246,7 @@ export async function maybeCompactLaneSession(input: {
   const project = async (items: AgentMessage[]): Promise<AgentMessage[]> => Promise.all(items.map(async (message) => {
     if (!isLaneInputMessage(message)) return message;
     if (!options.input) throw new Error('Cannot compact recorded input without its provider projection.');
-    return { role: 'user' as const, content: await options.input.providerContent(message), timestamp: message.timestamp };
+    return { role: 'user' as const, content: await options.input.providerContent(message, undefined, { mode: 'compaction' }), timestamp: message.timestamp };
   }));
 
   const customInstructions = [

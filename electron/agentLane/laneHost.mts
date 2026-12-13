@@ -578,7 +578,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
             }
           }
           if (!drive.hasActiveDrive() && !drive.getLiveOperation()) {
-            void drive.startDrive([], session.getTipId());
+            void drive.startDrive([], session.getTipId()).catch(() => undefined);
           }
           executionOptions?.onAccepted?.();
           return { queuedEntryId: entryId };

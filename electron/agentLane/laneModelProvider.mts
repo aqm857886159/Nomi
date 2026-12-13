@@ -6,7 +6,7 @@
 // （`pi/model.mts` 仍导出 `createNomiModelRuntime`，那是旧路 `session.mts` 的专属接缝，
 // 随本目录一起死），**不是第二份实现**（P1）。
 import { createAssistantMessageEventStream, createProvider, InMemoryCredentialStore, isContextOverflow, isRecoverableLength, type Api, type AssistantMessage,
-  type AssistantMessageEventStream, type Model, type ProviderHeaders, type ProviderStreams, type SimpleStreamOptions,
+  type AssistantMessageEventStream, type Model, type ProviderHeaders, type ProviderStreams,
   type StreamOptions } from '@earendil-works/pi-ai';
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy';
 import { openAIResponsesApi } from '@earendil-works/pi-ai/api/openai-responses.lazy';
@@ -15,7 +15,7 @@ import { googleGenerativeAIApi } from '@earendil-works/pi-ai/api/google-generati
 import { z } from 'zod';
 import type { NomiModelConfig, NomiPricingBasis } from '../shared/agentLane/laneModelConfig.js';
 import { LANE_OUTPUT_TRUNCATED_DIAGNOSTIC, LANE_VENDOR_FAILURE_DIAGNOSTIC } from '../shared/agentLane/laneAssistantFault.js';
-import { BALANCE_CLASSIFIER_MARKER, guardProviderStreams, withClassifierMarker, type NomiStreamGuard } from './laneProviderGuard.mjs';
+import { BALANCE_CLASSIFIER_MARKER, guardProviderStreams, laneErrorAssistant, withClassifierMarker, type NomiStreamGuard } from './laneProviderGuard.mjs';
 import { observeModelFetch, type ModelCallRecorder } from '../ai/modelCallFetch.js';
 import { modelCallFailure } from '../ai/runtimeVendorError.js';
 import { VendorRequestError } from '../shared/vendorFailure.js';
@@ -175,22 +175,34 @@ function truncatedToolCallFailure(message: AssistantMessage, intendedOutputLimit
  * 推出去的就是一条 `error` 事件而不是 `done`。终止事件就是 `result()` 的来源，所以这一步发生在**推出去之前**
  * （与 laneProviderGuard 的归一同理）；没推终止事件、只被 `end(result)` 收尾的流，按结果再定一次。
  */
-function settleTerminal(stream: AssistantMessageEventStream, settle: (message: AssistantMessage) => AssistantMessage): AssistantMessageEventStream {
+function settleTerminal(
+  chosen: Pick<Model<Api>, 'api' | 'provider' | 'id'>,
+  start: () => AssistantMessageEventStream,
+  settle: (message: AssistantMessage) => AssistantMessage,
+): AssistantMessageEventStream {
   const output = createAssistantMessageEventStream();
   void (async () => {
-    let settled: AssistantMessage | undefined;
-    for await (const event of stream) {
-      if (event.type === 'error') {
-        settled = settle(event.error);
-        output.push({ ...event, error: settled });
-      } else if (event.type === 'done') {
-        settled = settle(event.message);
-        output.push(settled.stopReason === 'error' ? { type: 'error', reason: 'error', error: settled } : { ...event, message: settled });
-      } else {
-        output.push(event);
+    try {
+      const stream = start();
+      let settled: AssistantMessage | undefined;
+      for await (const event of stream) {
+        if (event.type === 'error') {
+          settled = settle(event.error);
+          output.push({ ...event, error: settled });
+        } else if (event.type === 'done') {
+          settled = settle(event.message);
+          output.push(settled.stopReason === 'error' ? { type: 'error', reason: 'error', error: settled } : { ...event, message: settled });
+        } else {
+          output.push(event);
+        }
       }
+      output.end(settled ?? settle(await stream.result()));
+    } catch (err) {
+      let error = laneErrorAssistant(chosen, err);
+      try { error = settle(error); } catch { /* Preserve the original failure if annotation itself fails. */ }
+      output.push({ type: 'error', reason: 'error', error });
+      output.end(error);
     }
-    output.end(settled ?? settle(await stream.result()));
   })();
   return output;
 }
@@ -325,11 +337,16 @@ export async function createNomiProvider(input: NomiModelConfig, fetchRequest: t
         body.config = currentConfig;
         return (await options?.onPayload?.(body, selected)) ?? body;
       }
+      const wantsMaxCompletionTokens = config.kind === 'openai-compatible'
+        && (config.compat?.maxTokensField === 'max_completion_tokens'
+          || Object.prototype.hasOwnProperty.call(body, 'max_completion_tokens'));
       delete body.max_tokens;
       delete body.max_completion_tokens;
       delete body.max_output_tokens;
       if (cap !== undefined) {
-        body[config.kind === 'openai-responses' ? 'max_output_tokens' : 'max_tokens'] = cap;
+        const tokenField = config.kind === 'openai-responses' ? 'max_output_tokens'
+          : wantsMaxCompletionTokens ? 'max_completion_tokens' : 'max_tokens';
+        body[tokenField] = cap;
       }
       if (config.temperature !== undefined) body.temperature = config.temperature;
       // 目录行声明的请求体覆盖（o1/o3 只收 temperature 1、kimi 的 enable_thinking…）只在这一处套：lane、文本任务、编译器
@@ -343,7 +360,7 @@ export async function createNomiProvider(input: NomiModelConfig, fetchRequest: t
   const observed = (chosen: Model<Api>, requestedMaxTokens: number | undefined, send: (fetch: typeof globalThis.fetch) => AssistantMessageEventStream): AssistantMessageEventStream => {
     const recorder = observeModelFetch(fetchRequest, { modelId: config.modelId, knownSecrets: config.apiKey ? [config.apiKey] : [] });
     const intendedLimit = requestedMaxTokens ?? chosen.maxTokens;
-    return settleTerminal(send(recorder.fetch), (message) =>
+    return settleTerminal(chosen, () => send(recorder.fetch), (message) =>
       withVendorFailure(truncatedToolCallFailure(message, intendedLimit, chosen.contextWindow) ?? message, config.providerId, recorder));
   };
   const base: ProviderStreams = {

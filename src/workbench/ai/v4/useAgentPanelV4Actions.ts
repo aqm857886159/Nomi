@@ -5,7 +5,7 @@ import { storyboardShotIdsForTarget, isStoryboardReference } from '../resident/r
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { LaneThinkingLevel } from '../../../../electron/shared/agentLane/laneContracts'
-import { LANE_COMPOSER_CONTEXT_LIMITS } from '../../../../electron/shared/agentLane/laneDesktopContracts'
+import { LANE_COMPOSER_CONTEXT_LIMITS, truncateUtf8ToBytes, type LaneComposerContext } from '../../../../electron/shared/agentLane/laneDesktopContracts'
 import { projectDomainProblem, type NomiProblemIdentity } from '../../../../electron/shared/observability/errorTaxonomy'
 import type { PreconditionSet } from '../../../../electron/shared/capabilityTargeting'
 import { laneClient, type LaneCommandResult } from '../lane/laneClient'
@@ -97,11 +97,85 @@ export type AgentPanelV4Actions = Readonly<{
   setThinkingLevel: (level: LaneThinkingLevel) => void
 }>
 
+const encoder = new TextEncoder()
+const jsonBytes = (value: unknown) => encoder.encode(JSON.stringify(value)).byteLength
+
+/** Never truncate an ID, a precondition or an asset claim to fit optional descriptive context. */
+function boundComposerContext(context: LaneComposerContext): LaneComposerContext {
+  const limits = LANE_COMPOSER_CONTEXT_LIMITS
+  const boundText = (text?: string) => text === undefined ? undefined : truncateUtf8ToBytes(text, limits.maxTextBytes)
+  const restored = context.restoredIntent
+  // Only the original template overrides the current admission in withRestoredTemplate.
+  // Historical snapshots and storyboard plans are already superseded by the live selection.
+  if (restored) context.restoredIntent = { target: restored.target, systemPrompt: boundText(restored.systemPrompt) }
+  context.systemPrompt = restored?.systemPrompt === undefined ? boundText(context.systemPrompt) : undefined
+  context.displayText = boundText(context.displayText)
+  if (context.contextSnapshot) context.contextSnapshot = {
+    ...context.contextSnapshot, handles: context.contextSnapshot.handles.slice(0, limits.maxContextHandles),
+  }
+  if (jsonBytes(context) <= limits.maxBytes) return context
+
+  if (context.restoredIntent?.target) {
+    delete context.restoredIntent.target
+    if (jsonBytes(context) <= limits.maxBytes) return context
+  }
+  const plans = context.storyboardTarget?.plans ?? []
+  const handles = context.contextSnapshot?.handles ?? []
+  const display = context.displayText
+  const template = context.restoredIntent?.systemPrompt !== undefined ? context.restoredIntent : context
+  const prompt = template.systemPrompt
+  // Reserve the exact JSON envelope first, including quotes and every authority-bearing field.
+  if (context.storyboardTarget) context.storyboardTarget = { ...context.storyboardTarget, plans: [] }
+  if (context.contextSnapshot) context.contextSnapshot = { ...context.contextSnapshot, handles: [] }
+  if (display !== undefined) context.displayText = ''
+  if (prompt !== undefined) template.systemPrompt = ''
+  const fixed = jsonBytes(context)
+  if (fixed > limits.maxBytes) {
+    throw new LaneCommandFailure('agent_lane_invalid_command', `context_bytes_exceeded:${fixed}>${limits.maxBytes}`)
+  }
+
+  // Only oversized drafts take this path. Share the remaining bytes proportionally, counting
+  // JSON escapes as well as UTF-8. Array prefixes keep complete references in capture order.
+  const costs = [prompt ?? '', display ?? '', plans, handles].map(value => jsonBytes(value) - 2)
+  const total = costs.reduce((sum, size) => sum + size, 0)
+  const budget = (index: number) => Math.floor(costs[index] * Math.min(1, (limits.maxBytes - fixed) / total))
+  const fitText = (value: string, bytes: number) => {
+    let low = 0, high = Math.min(bytes, limits.maxTextBytes)
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2)
+      if (jsonBytes(truncateUtf8ToBytes(value, mid)) - 2 <= bytes) low = mid
+      else high = mid - 1
+    }
+    return truncateUtf8ToBytes(value, low)
+  }
+  const fitList = <T,>(items: readonly T[], bytes: number) => {
+    const end = items.findIndex((item, index) => (bytes -= jsonBytes(item) + (index ? 1 : 0)) < 0)
+    return end < 0 ? items : items.slice(0, end)
+  }
+  if (prompt !== undefined) template.systemPrompt = fitText(prompt, budget(0))
+  if (display !== undefined) context.displayText = fitText(display, budget(1))
+  if (context.storyboardTarget) context.storyboardTarget = { ...context.storyboardTarget, plans: fitList(plans, budget(2)) }
+  if (context.contextSnapshot) context.contextSnapshot = { ...context.contextSnapshot, handles: fitList(handles, budget(3)) }
+  return context
+}
+
 export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPanelV4Data): AgentPanelV4Actions {
   const { t } = useTranslation()
   const [failure, setFailure] = React.useState<AgentPanelV4ActionFailure | null>(null)
   const error = failure?.localizedReason ?? ''
   const pendingAdmission = React.useRef<{ id: string; address: ReturnType<typeof laneClient.conversation>; dispatched: boolean } | null>(null)
+  const releaseAdmission = React.useCallback((id: string) => {
+    if (pendingAdmission.current?.id === id) pendingAdmission.current = null
+    if (useWorkbenchStore.getState().projectAgentAdmissionId === id) {
+      useWorkbenchStore.setState({ projectAgentAdmissionId: null })
+    }
+  }, [])
+  React.useEffect(() => () => {
+    const pending = pendingAdmission.current
+    if (!pending || useWorkbenchStore.getState().projectAgentAdmissionId !== pending.id) return
+    releaseAdmission(pending.id)
+    if (pending.dispatched && pending.address) void laneClient.abort(pending.address).catch(() => undefined)
+  }, [releaseAdmission])
   const selectedLibraryPrompt = useWorkbenchStore((state) => state.selectedLibraryPrompt)
   const setSelectedLibraryPrompt = useWorkbenchStore((state) => state.setSelectedLibraryPrompt)
   const approvalPolicy = useWorkbenchStore((state) => state.projectAgentApprovalPolicy)
@@ -137,7 +211,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     const capturedDraftRevision = state.projectAgentDraftRevision
     const capturedSkill = replaying ? null : state.creationActiveSkill
     const capturedPrompt = replaying ? null : state.selectedLibraryPrompt
-    const capturedAttachments = replaying ? [] : [...state.projectAgentAttachments]
+    const capturedAttachments = replaying ? [] : state.projectAgentAttachments.slice(0, LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments)
     const capturedIntent = replaying ? null : state.projectAgentDraftIntent
     if (capturedAttachments.some((attachment) => attachment.status === 'uploading')) {
       setFailure({ localizedReason: t('creationAi.attachmentsUploading'), raw: 'attachments_uploading' })
@@ -163,11 +237,10 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
       const storyboardSurface = surface === 'creation' || surface === 'storyboard'
       const designsForDocument = storyboardSurface && captured.activeDocumentId
         ? state.storyboardDesignsByDocumentId[captured.activeDocumentId] ?? [] : []
-      const capturedReferences = state.projectAgentReferences.filter(isStoryboardReference)
+      const capturedReferences = state.projectAgentReferences.filter(isStoryboardReference).slice(0, LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardShotIds)
       const referenceDesignId = designsForDocument.find(design => design.id === state.activeStoryboardId)?.id
       const selectedShotIds = capturedReferences.length && referenceDesignId
         ? storyboardShotIdsForTarget(capturedReferences, {documentId:captured.activeDocumentId,designId:referenceDesignId}) : undefined
-      const boundedShotIds = selectedShotIds?.slice(0, LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardShotIds)
       const storyboardTarget: StoryboardRequestTarget | undefined = storyboardSurface && projectId && captured.activeDocumentId ? Object.freeze({
         projectId, sourceDocumentId: captured.activeDocumentId,
         sourceDocumentRevision: captured.documentState.revision,
@@ -178,10 +251,10 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
             .slice(0, LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardPlans)
             .map(design => Object.freeze({
               id: design.id,
-              title: design.title.slice(0, LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardPlanTitleLength),
+              title: design.title.slice(0, LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardPlanTitleLength).replace(/[\uD800-\uDBFF]$/, ''),
             })),
         ),
-        ...(boundedShotIds?.length && referenceDesignId ? { designId: referenceDesignId, shotIds: boundedShotIds } : {}),
+        ...(selectedShotIds?.length && referenceDesignId ? { designId: referenceDesignId, shotIds: selectedShotIds } : {}),
         ...(options?.openStoryboardResult ? { openResult: true as const } : {}),
       }) : undefined
       // Start input preparation in this synchronous input turn; prepareInput binds its own
@@ -204,8 +277,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
       const surfacePrompt = surface === 'generation' ? buildStaticAgentSystemPrompt('agent')
         : surface === 'preview' ? buildStaticAgentSystemPrompt('agent', 'timeline')
           : !capturedSkill ? getCreationAiMode(state.creationAiModeId).prompt : undefined
-      pendingAdmission.current!.dispatched = true
-      await checked(laneClient.say(text, options?.choice ?? 'primary', {
+      const context = boundComposerContext({
         ...(data.selectedModel ? { model: { vendorKey: data.selectedModel.vendorKey, modelKey: data.selectedModel.modelKey } } : {}),
         ...(thinkingLevel ? { thinkingLevel } : {}),
         approvalPolicy: state.projectAgentApprovalPolicy,
@@ -213,15 +285,19 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
         ...(storyboardTarget ? { storyboardTarget } : {}),
         ...captured.context, preconditions,
         ...(capturedIntent ? { restoredIntent: capturedIntent } : {}),
-        attachments: projectAgentAttachmentClaims(capturedAttachments).slice(0, LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments),
+        attachments: projectAgentAttachmentClaims(capturedAttachments),
         systemPrompt: composeResidentSystemPrompt(surfacePrompt, capturedSkill ? null : capturedPrompt),
         skillKey: options?.skillKey ?? capturedSkill?.key,
         ...(capturedSkill?.contentHash ? { expectedSkillHash: capturedSkill.contentHash } : {}),
         displayText: options?.displayText ?? (replaying ? undefined : state.projectAgentDraftDisplayText ?? undefined),
         ...(options?.retryFromEntryId ? { retryFromEntryId: options.retryFromEntryId } : {}),
         ...(options?.continueFromEntryId ? { continueFromEntryId: options.continueFromEntryId } : {}),
-      }, conversation))
-      if (!stillCurrent()) return false
+      })
+      const pending = pendingAdmission.current
+      if (pending?.id !== admissionId) return false
+      pending.dispatched = true
+      await checked(laneClient.say(text, options?.choice ?? 'primary', context, conversation))
+      if (!stillCurrent() || useWorkbenchStore.getState().projectAgentAdmissionId !== admissionId) return false
       if (replaying) return true
       const sentReferences = new Set(capturedReferences)
       const sentAttachments = new Set(capturedAttachments)
@@ -242,18 +318,16 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
       })
       return true
     } catch (caught) {
-      if (!(caught instanceof LaneCommandFailure && caught.laneCode === 'agent_lane_input_cancelled')) {
+      if (pendingAdmission.current?.id === admissionId
+        && !(caught instanceof LaneCommandFailure && caught.laneCode === 'agent_lane_input_cancelled')) {
         setFailure(projectActionFailure(caught, t))
       }
       return false
     }
     finally {
-      if (pendingAdmission.current?.id === admissionId) pendingAdmission.current = null
-      if (useWorkbenchStore.getState().projectAgentAdmissionId === admissionId) {
-        useWorkbenchStore.setState({ projectAgentAdmissionId: null })
-      }
+      releaseAdmission(admissionId)
     }
-  }, [checked, data.selectedModel, thinkingLevel, surface, t])
+  }, [checked, data.selectedModel, thinkingLevel, surface, t, releaseAdmission])
 
   const answer = (action: 'allow-once' | 'allow-session' | 'deny' | 'answer', reason?: string) => {
     const pending = data.primaryPending
@@ -300,10 +374,8 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
       if (!visibleAddress) return
       const pending = pendingAdmission.current
       if (pending?.address?.workspaceId === visibleAddress.workspaceId && pending.address.laneName === visibleAddress.laneName
-        && pending.address.sessionId === visibleAddress.sessionId && !pending.dispatched
-        && useWorkbenchStore.getState().projectAgentAdmissionId === pending.id) {
-        useWorkbenchStore.setState({ projectAgentAdmissionId: null })
-        pendingAdmission.current = null
+        && pending.address.sessionId === visibleAddress.sessionId) {
+        releaseAdmission(pending.id)
       }
       run(() => checked(laneClient.abort(visibleAddress)))
     },

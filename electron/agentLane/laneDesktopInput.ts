@@ -18,6 +18,8 @@ import { readModelDeclaration } from '../catalog/modelDeclaration'
 import { rewritePdfPayload, type NativePdf } from '../ai/nativePdfPayload'
 
 const text = z.string().max(LANE_COMPOSER_CONTEXT_LIMITS.maxTextLength)
+  .refine(value => Buffer.byteLength(value, 'utf8') <= LANE_COMPOSER_CONTEXT_LIMITS.maxTextBytes,
+    'Text exceeds the UTF-8 byte limit')
 const intentSchema = z.object({
   storyboardTarget: z.object({
     projectId: z.string().min(1).max(256), sourceDocumentId: z.string().min(1).max(256),
@@ -115,6 +117,17 @@ function parseComposerSchema(value: unknown): LaneComposerContext {
 export function parseLaneComposerContext(value: unknown): LaneComposerContext {
   const bytes = Buffer.byteLength(JSON.stringify(value) ?? '', 'utf8')
   if (bytes > LANE_COMPOSER_CONTEXT_LIMITS.maxBytes) {
+    // Preserve field diagnostics without parsing an arbitrarily large array or catalog.
+    if (isPlainObject(value)) {
+      const restored = isPlainObject(value.restoredIntent) ? value.restoredIntent : undefined
+      for (const [path, field] of Object.entries({
+        systemPrompt: value.systemPrompt, displayText: value.displayText, 'restoredIntent.systemPrompt': restored?.systemPrompt,
+      })) {
+        if (typeof field === 'string' && !text.safeParse(field).success) {
+          throw new LaneCommandError(`agent_lane_invalid_command:schema_invalid:${path}:utf8_bytes_exceeded`)
+        }
+      }
+    }
     throw new LaneCommandError(
       `agent_lane_invalid_command:context_bytes_exceeded:${bytes}>${LANE_COMPOSER_CONTEXT_LIMITS.maxBytes}`,
     )
@@ -144,7 +157,7 @@ export function createDesktopLaneInput(input: {
   prepare(context: LaneComposerContext): Promise<LaneComposerContext>
   model(): { model: Model; kind: string } | undefined
 }): NonNullable<OpenLaneOptions['input']> {
-  const pdfs = new Map<string, NativePdf>()
+  let pdfs = new Map<string, NativePdf>()
   return {
     capture: input.capture,
     prepare: (context) => {
@@ -158,8 +171,12 @@ export function createDesktopLaneInput(input: {
       resolveProjectAgentAttachmentClaims(input.projectId, context.attachments ?? [])
       return input.prepare(context)
     },
-    activate: (context) => { pdfs.clear(); input.activate(context) },
-    providerContent: async (message, previous) => {
+    activate: (context) => { pdfs = new Map(); input.activate(context) },
+    resetPdfStash: () => { pdfs = new Map() },
+    providerContent: async (message, previous, options) => {
+      // Hold this request's map across awaits, including when a sibling projection fails early.
+      const requestPdfs = pdfs
+      const compacting = options?.mode === 'compaction'
       const selected = input.model()
       if (!selected) throw new Error('Model is not configured')
       const refs = resolveProjectAgentAttachmentClaims(input.projectId, message.context.attachments ?? [])
@@ -172,8 +189,8 @@ export function createDesktopLaneInput(input: {
         prompt: [projectAgentPromptForSend(message.content, attachments), formatLaneAmbientFocus(message.context), formatAgentContextSnapshot(message.context.contextSnapshot), formatStoryboardRequestTarget(message.context.storyboardTarget), formatLaneModelDelta(message.context, previous)].filter(Boolean).join('\n\n'),
         attachments,
         imageInput: modelImageInputSupport(model),
-        // 能不能原样收 PDF 只认这一行的声明（`inputModalities`）；Chat Completions 那条协议没有 PDF 文件块，照旧不发。
-        supportsPdfInput: selected.kind !== 'openai-compatible' && readModelDeclaration(model.meta).inputModalities?.includes('pdf') === true,
+        // Compaction summary turns serialize as prose; keep PDFs out of live native marker registration.
+        supportsPdfInput: !compacting && selected.kind !== 'openai-compatible' && readModelDeclaration(model.meta).inputModalities?.includes('pdf') === true,
         resolveBytes: (url) => readNomiLocalAsset(url)?.bytes ?? null,
         extractText: (attachment) => extractTextFromLocalAsset(attachment.url, attachment.contentType, attachment.fileName),
       })
@@ -184,7 +201,7 @@ export function createDesktopLaneInput(input: {
           data: Buffer.from(part.image).toString('base64'), mimeType: part.mimeType ?? 'image/png' }
         const data = Buffer.from(part.data).toString('base64')
         const marker = `[nomi-pdf:${createHash('sha256').update(part.data).digest('hex')}]`
-        pdfs.set(marker, { marker, fileName: part.fileName, data })
+        requestPdfs.set(marker, { marker, fileName: part.fileName, data })
         return { type: 'text' as const, text: marker }
       })
     },

@@ -155,6 +155,8 @@ export type LaneToolPreflightHost = Readonly<{
   waitForUser(): Readonly<{ outcome: Promise<LaneHoldOutcome>; settle(outcome: Exclude<LaneHoldOutcome, { kind: 'cancelled' }>): boolean }>
 }>
 
+export type LaneProviderContentMode = 'provider' | 'compaction'
+
 export interface OpenLaneOptions {
   fetch: typeof globalThis.fetch
   /**
@@ -211,7 +213,13 @@ export interface OpenLaneOptions {
     prepare?(context: LaneComposerContext): LaneComposerContext | Promise<LaneComposerContext>
     activate(context: LaneComposerContext): void
     rewritePayload(payload: unknown, api: string): unknown
-    providerContent(message: LaneInputMessage, previous?: LaneComposerContext): Promise<string | Array<{ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }>>
+    /** Begin a live request before projecting its historical and current messages together. */
+    resetPdfStash?(): void
+    providerContent(
+      message: LaneInputMessage,
+      previous?: LaneComposerContext,
+      options?: { mode?: LaneProviderContentMode },
+    ): Promise<string | Array<{ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }>>
   }
   tools: readonly LaneToolDescriptor[]
   /** Domain ports prepare before confirmation, then persist the accepted authority in the lane. */
