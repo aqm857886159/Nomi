@@ -8,6 +8,7 @@ import { BUILTIN_SOURCE_IDS, getBuiltinPrompts, withBuiltinPrompts } from "./bui
 import { isBuiltinPromptSourceId, type LibraryPrompt } from "../shared/contracts/promptLibrary";
 import { readSkillRecords } from "../skills/skillStore";
 import { discoverSkillRecords } from "../agentLane/laneSkillCatalog.mjs";
+import { repoSkillTruth } from "../../tests/fixtures/skills/repoSkillTruth";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -82,9 +83,9 @@ describe("builtin expression pack", () => {
     }
   });
 
-  it("内置包含 52 条策展效果，来自仓内技能目录的投影", async () => {
+  it("内置包含全部策展效果，来自仓内技能目录的投影", async () => {
     const curated = (await getBuiltinPrompts()).filter((p) => p.sourceId === "builtin-curated-effects");
-    expect(curated).toHaveLength(52);
+    expect(curated).toHaveLength(repoSkillTruth().effects);
   });
 
   it("每条内置条目的来源 id 都登记在共用的 BUILTIN_PROMPT_SOURCE_IDS 里（提示词库界面据它分「内置」段）", async () => {

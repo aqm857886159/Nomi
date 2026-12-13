@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { setDesktopLocale } from "../desktopLocale";
 import { isCreatorVisibleSkill, type SkillRecord } from "../skills/skillStore";
+import { repoSkillTruth } from "../../tests/fixtures/skills/repoSkillTruth";
 import {
   createLaneSkillIndexSource,
   discoverSkillRecords,
@@ -75,7 +76,7 @@ describe("laneSkillCatalog locale projection and byte budget", () => {
     const skillsRoot = path.resolve(process.cwd(), "skills");
     const { records } = await discoverSkillRecords([{ path: skillsRoot, origin: "builtin" }]);
     const visible = canonicalizeLocations(records.filter(isCreatorVisibleSkill));
-    expect(visible).toHaveLength(33);
+    expect(visible).toHaveLength(repoSkillTruth().skills);
 
     setDesktopLocale("zh-CN");
     const zhSection = (await createLaneSkillIndexSource(() => visible).refresh()).promptSection;
