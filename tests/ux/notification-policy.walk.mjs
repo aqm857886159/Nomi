@@ -5,7 +5,7 @@ import path from 'node:path'
 import { launchNomiApp } from './_launchApp.mjs'
 import { expect } from '@playwright/test'
 import { proveProbe, expectAbsent } from './_assert.mjs'
-import { newProjectEntry } from './_shell.mjs'
+import { closeSettings, newProjectEntry, openSettings } from './_shell.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
 const phase = process.env.NOTIFICATION_POLICY_PHASE || 'after'
@@ -19,7 +19,8 @@ const { app, win } = await launchNomiApp({
 })
 try {
   await win.waitForLoadState('domcontentloaded')
-  await win.locator('button[aria-label*="设置"], button[aria-label*="Settings"]').first().click()
+  // Settings Option C (PR #1846) 默认页签切为「通用」，项目默认位置与「检查目录」位于「文件」页签。
+  await openSettings(win, { tab: 'file', label: '打开设置 › 文件检查目录' })
   for (let index = 0; index < 5; index++) {
     // 按钮名从语言表按键取（不在走查里抄一份，文案改了这里跟着走）。
     await win.getByRole('button', { name: uiText('zh-CN', 'settings.file.projectLocationCheck'), exact: true }).click()
@@ -32,7 +33,7 @@ try {
   else await expect(win.locator('.mantine-Notification-root').first(), 'baseline must reproduce duplicate global feedback').toBeVisible()
   const globalToasts = await win.locator('.mantine-Notification-root').count()
   await win.screenshot({ path: path.join(output, `${phase}-directory-check.png`) })
-  await win.keyboard.press('Escape')
+  await closeSettings(win, '关闭设置回到项目库')
   await newProjectEntry(win).click()
   await expect(win.locator('[data-task-center-trigger]')).toBeVisible()
   await app.evaluate(({ BrowserWindow }) => {
