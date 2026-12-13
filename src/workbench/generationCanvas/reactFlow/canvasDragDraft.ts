@@ -1,4 +1,4 @@
-import type { InternalNode, NodeChange, ReactFlowState } from '@xyflow/react'
+import type { InternalNode, NodeChange, NodesStore, ReactFlowState } from '@xyflow/react'
 import { toGenerationFlowNode, type GenerationFlowEdge, type GenerationFlowNode } from './generationCanvasReactFlowAdapter'
 
 // 只取 nodeLookup，**不碰 parentLookup**：Nomi 的投影从不写 `parentId`
@@ -6,13 +6,18 @@ import { toGenerationFlowNode, type GenerationFlowEdge, type GenerationFlowNode 
 // 的结构断言钉死），所以内核的父子索引在本仓恒为空。2026-09-07 R29 §6.5 之前这里
 // 顺手维护了一份 parentLookup —— 一条永远为 false 的分支，却让「我们不用它的父子语义、
 // 却在写它的父子索引」这句话成立。删掉（P1）。
-type CanvasDragKernelState = Pick<
-  ReactFlowState<GenerationFlowNode, GenerationFlowEdge>,
-  'nodes' | 'nodeLookup' | 'hasDefaultNodes'
->
+type KernelStore<State> = {
+  getState: () => State
+  setState: (partial: Partial<State>) => void
+}
+// v13 把内核拆成多块 store：`hasDefaultNodes` 与 `pubSub` 住 options，`nodeLookup` 住 nodes。
+// 节点外壳不再靠订阅整张 nodeLookup 重渲，而是订阅 pubSub 里按节点 id 的通知——绕过 setNodes 直接改 nodeLookup 时必须自己 publishNodes，否则节点不动。
+type CanvasDragOwnershipStore = {
+  optionsStore: KernelStore<Pick<ReactFlowState<GenerationFlowNode, GenerationFlowEdge>, 'hasDefaultNodes'>>
+}
 type CanvasDragKernelStore = {
-  getState: () => CanvasDragKernelState
-  setState: (partial: Partial<CanvasDragKernelState>) => void
+  optionsStore: KernelStore<Pick<ReactFlowState<GenerationFlowNode, GenerationFlowEdge>, 'hasDefaultNodes' | 'pubSub'>>
+  nodesStore: KernelStore<Pick<NodesStore<GenerationFlowNode>, 'nodeLookup'>>
 }
 
 /**
@@ -26,9 +31,9 @@ type CanvasDragKernelStore = {
  * true on drag-stop is what keeps post-drag click/marquee selection — and the
  * primary-selection-gated magnetic handles — working.
  */
-export function restoreCanvasDragKernelOwnership(store: CanvasDragKernelStore): void {
-  if (store.getState().hasDefaultNodes) return
-  store.setState({ hasDefaultNodes: true })
+export function restoreCanvasDragKernelOwnership(store: CanvasDragOwnershipStore): void {
+  if (store.optionsStore.getState().hasDefaultNodes) return
+  store.optionsStore.setState({ hasDefaultNodes: true })
 }
 
 export function applyCanvasDragKernelPositionChanges(
@@ -40,8 +45,9 @@ export function applyCanvasDragKernelPositionChanges(
   ))
   if (positionChanges.length === 0) return
 
-  const state = store.getState()
+  const state = store.nodesStore.getState()
   const nodeLookup = new Map(state.nodeLookup)
+  const changedIds = new Set<string>()
   for (const change of positionChanges) {
     const node = nodeLookup.get(change.id) as InternalNode<GenerationFlowNode> | undefined
     if (!node || !change.position) continue
@@ -66,8 +72,10 @@ export function applyCanvasDragKernelPositionChanges(
       },
     }
     nodeLookup.set(change.id, nextNode)
+    changedIds.add(change.id)
   }
-  store.setState({ nodeLookup })
+  store.nodesStore.setState({ nodeLookup })
+  store.optionsStore.getState().pubSub.publishNodes(changedIds)
 }
 
 /** Option-drag previews have only a kernel identity until release. */

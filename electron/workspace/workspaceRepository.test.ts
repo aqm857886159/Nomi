@@ -3,6 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  WORKSPACE_BACKUP_ROTATE_INTERVAL_MS,
+  WORKSPACE_BACKUP_ROTATE_REVISIONS,
   createWorkspaceProject,
   deleteWorkspaceProject,
   diagnoseWorkspaceProject,
@@ -518,3 +520,82 @@ it.each(['immutableProjectUuid', 'projectGeneration'] as const)('rejects a backg
   } }, repoDeps)).rejects.toThrow('project_binding_stale')
   expect(fs.readFileSync(manifestPath, 'utf8')).toBe(before)
 })
+
+describe("autosave write amplification elimination", () => {
+  it("skips backup rotation, recent-workspaces rewrite, and post-rename manifest readback on routine autosaves, then rotates on interval or rename", async () => {
+    const selectedRoot = makeTempDir();
+    const repoDeps = deps();
+    const created = createWorkspaceProject(
+      { rootPath: selectedRoot, record: { name: "Hot Save", payload: { step: 0 } } },
+      repoDeps,
+    );
+    // Initial rev 0 -> rev 1 save promotes draft & rotates rev 0 into backup.
+    await saveWorkspaceProject(created.id, { payload: { step: 1 } }, repoDeps);
+
+    const renameTargets: string[] = [];
+    const postRenameReads: string[] = [];
+    const realRename = fs.rename.bind(fs);
+    const realPromisesRename = fs.promises.rename.bind(fs.promises);
+    const realReadFile = fs.readFile.bind(fs);
+    const realPromisesReadFile = fs.promises.readFile.bind(fs.promises);
+    let projectJsonRenamed = false;
+    const renameSpy = vi.spyOn(fs, "rename").mockImplementation(((from: fs.PathLike, to: fs.PathLike, cb: fs.NoParamCallback) => {
+      const base = path.basename(String(to));
+      renameTargets.push(base);
+      if (base === "project.json") projectJsonRenamed = true;
+      return realRename(from, to, cb);
+    }) as typeof fs.rename);
+    const promisesRenameSpy = vi.spyOn(fs.promises, "rename").mockImplementation(async (from, to) => {
+      renameTargets.push(path.basename(String(to)));
+      return realPromisesRename(from, to);
+    });
+    const readSpy = vi.spyOn(fs, "readFile").mockImplementation(((...args: unknown[]) => {
+      if (projectJsonRenamed) postRenameReads.push(path.basename(String(args[0])));
+      return (realReadFile as (...inner: unknown[]) => unknown)(...args);
+    }) as typeof fs.readFile);
+    const promisesReadSpy = vi.spyOn(fs.promises, "readFile").mockImplementation(async (...args) => {
+      if (projectJsonRenamed) postRenameReads.push(path.basename(String(args[0])));
+      return realPromisesReadFile(...args);
+    });
+
+    // Routine autosave 700ms later (rev 1 -> rev 2): only project.json + workspace-sync-baseline.json rename;
+    // no project.backup.json write, no recent-workspaces.json write, and no post-rename project.json readback.
+    vi.advanceTimersByTime(700);
+    await saveWorkspaceProject(created.id, { payload: { step: 2 } }, repoDeps);
+
+    expect(renameTargets).not.toContain("project.backup.json");
+    expect(renameTargets).not.toContain("recent-workspaces.json");
+    expect(renameTargets).toContain("project.json");
+    expect(renameTargets).toContain("workspace-sync-baseline.json");
+    expect(postRenameReads.filter((name) => name === "project.json")).toHaveLength(0);
+    expect(JSON.parse(fs.readFileSync(workspaceProjectBackupFile(selectedRoot), "utf8")).payload).toEqual({ step: 0 });
+
+    // Advance past WORKSPACE_BACKUP_ROTATE_INTERVAL_MS -> backup rotates cleanly.
+    renameTargets.length = 0;
+    vi.advanceTimersByTime(WORKSPACE_BACKUP_ROTATE_INTERVAL_MS);
+    await saveWorkspaceProject(created.id, { payload: { step: 3 } }, repoDeps);
+    expect(renameTargets).toContain("project.backup.json");
+    expect(JSON.parse(fs.readFileSync(workspaceProjectBackupFile(selectedRoot), "utf8")).payload).toEqual({ step: 2 });
+
+    // Rename project -> recent-workspaces.json updates.
+    renameTargets.length = 0;
+    await saveWorkspaceProject(created.id, { name: "Renamed Hot Save", payload: { step: 4 } }, repoDeps);
+    expect(renameTargets).toContain("recent-workspaces.json");
+
+    // Advance WORKSPACE_BACKUP_ROTATE_REVISIONS saves -> backup rotates by revision interval too.
+    for (let i = 0; i < WORKSPACE_BACKUP_ROTATE_REVISIONS - 1; i += 1) {
+      renameTargets.length = 0;
+      vi.advanceTimersByTime(700);
+      await saveWorkspaceProject(created.id, { payload: { step: 5 + i } }, repoDeps);
+    }
+    renameTargets.length = 0;
+    vi.advanceTimersByTime(700);
+    await saveWorkspaceProject(created.id, { payload: { step: 99 } }, repoDeps);
+    expect(renameTargets).toContain("project.backup.json");
+
+    renameSpy.mockRestore();
+    promisesRenameSpy.mockRestore();
+    readSpy.mockRestore();
+    promisesReadSpy.mockRestore();
+  });
+});
