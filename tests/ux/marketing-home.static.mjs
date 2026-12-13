@@ -90,8 +90,8 @@ const files = [
 
 expect(/<html lang="zh-CN">/.test(zh), 'Chinese lang is static')
 expect(/<html lang="en">/.test(en), 'English lang is static')
-expect(/<h1>不收订阅费的<br \/>商业级 AI 视频画布<\/h1>/.test(zh), 'Chinese headline is the approved one')
-expect(/<h1>Pro-grade AI video canvas\.<br \/>No subscription\.<\/h1>/.test(en), 'English headline is the approved one')
+expect(/<h1><span class="title-line">不收订阅费的<\/span><span class="title-line">商业级 AI 视频画布<\/span><\/h1>/.test(zh), 'Chinese headline is the approved one')
+expect(/<h1><span class="title-line">Pro-grade AI video canvas\.<\/span><span class="title-line">No subscription\.<\/span><\/h1>/.test(en), 'English headline is the approved one')
 const retiredSlogans = ['模型按原价', '按原价', '供应商原价', 'Models at their real price', 'at their real price', 'no markup', 'No markup', '0 抽成', '把 AI 视频的成本', 'Bring the cost of AI video', "provider’s price"]
 for (const slogan of retiredSlogans) expect(!zh.includes(slogan) && !en.includes(slogan), `retired slogan stays gone: ${slogan}`)
 

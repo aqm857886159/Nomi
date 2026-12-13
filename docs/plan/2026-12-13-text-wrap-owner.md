@@ -1,0 +1,54 @@
+# 设计卡 · 换行规则只有一个主人：根上 `text-wrap: balance`，短末行进门岗
+
+```
+改动名：文字换行唯一主人 + 短末行门岗     线/负责人：coord/text-wrap-owner     类别：[新界面]（全应用文字换行位置会变，无新控件）
+```
+
+目标：应用和官网（中英、最窄 / 默认 / 最宽）里，任何一段文字的最后一行都不只剩 1–2 个真字（标点不算）、英文不只剩一个短单词；这件事归排版的唯一主人，不逐处手调；以后新写的文字出现短末行就红。
+
+### 功能分类
+- [x] 新界面 / 改交互（换行位置）
+- [ ] 花钱
+- [ ] 长跑 / 可打断
+- [ ] Agent 行为
+- [x] 大数据量 / 画布 / 长列表（画布节点标签 ×N，见 ★7）
+- [ ] 生成效果
+- [ ] 数据格式
+- [ ] 新增功能 / 性能
+
+## ★0 先查别人
+
+1. MDN `text-wrap-style` · <https://developer.mozilla.org/en-US/docs/Web/CSS/text-wrap-style> · `balance` 只作用于有限行数（Chromium ≤6 行、Firefox ≤10 行），超过不平衡、开销可忽略；`pretty` 慢、为正文设计、没有行数上限；页面不提 CJK · **改了**：不再把长段落交给 `pretty`——我们的量具实测中文 `pretty` 只避免剩 1 个字，剩 2 个字照样出现；**确认了**用 `balance` 做根默认（超 6 行的块引擎自己退回普通换行，不用另写规则）。
+2. Chrome 开发者博客 · <https://developer.chrome.com/blog/css-text-wrap-pretty> · `pretty` 自 Chrome 117 起，目标是正文末行别剩一个单词（orphan），按页面描述聚焦英文孤词；`balance` 让标题更均匀 · **确认了**「pretty 对中文末行 2 字无保证」这条实测，是否用 pretty 不靠官方文字、靠量具。
+3. Vercel、Linear 官网（2026-12-13 抓首页 CSS）· vercel.com 首页样式里 `text-wrap:balance` 与 `text-wrap:pretty` 都有，linear.app 同样两者都有，都是按组件选择器逐处写；github.com 首页样式没查到 · **改了**：我们之前也是逐选择器写（styles.mjs 4 处、nomiTheme 1 处、ProjectLibraryPage 1 处），同类做法正是「散」的来源，收成根上一条。这三家的页面只有英文为主，不能替中文做证。
+4. 本仓协调实测（线上 4 页 × 3 宽度，强制套样式后的短末行：不加 70 / 全 pretty 41 / 全 balance 16 / balance+段落 pretty 36） · **改了**：默认 `balance`，不给中文段落 `pretty`。
+
+## ★1 用户怎么用
+创作者看到的是：提示、卡片简介、标题、按钮、表头、段落的最后一行不再孤零零一两个字。用户原话（12-13）：「第三行只有一两个字的时候，整个的排版是非常丑」。真实例子：创作页空白提示「…要拆整篇，点右上「拆成镜头」。」在 13px、宽 300 时末行只剩「头」。」。
+- 不做什么：不改任何文案、不删字加字；不碰模型页作品墙和首屏布局（留给模型页 v3）。
+- 已知坑：超过 6 行的长段落引擎不平衡，量具只列表不判红；窄栏表格 / 窄格子里的短标签折行是布局问题，单列。
+- ★1c 老用户：没有数据迁移；升级后只是换行位置变化，没有功能被收掉。
+
+## ★2 谁说了算
+`text-wrap` 会继承，主人就是根上的一条默认值：
+- 应用：`tailwind.config.ts` 的 workbenchBasePlugin `addBase` 里 `body` 那条 `text-wrap: balance`；同处一条例外 `textarea, pre, code, [contenteditable]` 保持普通换行（编辑中的文字边打边整段重排、等宽块拉匀都不对）。
+- 官网：`scripts/marketing/styles.mjs` 的 `body`；教程站（Starlight）在 `marketing-docs/src/styles/nomi.css` 的 `:root`。
+- 量具：`scripts/lib/orphanLineProbe.mjs`（唯一一份）。官网门岗 `scripts/check-site-orphan-lines.mjs`（并进 `check:site`），应用门岗 `tests/ux/design-lab/design-lab.orphan-lines.spec.mjs`（设计实验室每格，中英 × 默认 / 最窄）。
+- 同 commit 删掉的旧写法：`nomiTheme.ts` Mantine headings 的 `textWrap`、`ProjectLibraryPage.tsx` 的 `[text-wrap:pretty]`、`styles.mjs` 三处与 `changelog-page.mjs` 一处按选择器写的 balance、`nomi.css` 标题上的 balance。
+
+## ★3 源头无错与单源演进
+- 源头无错：根上一条默认，之后任何新文字（含未来新组件）自动带上，不需要有人记得加 class；门岗把「忘了」「被覆盖」变成红。
+- 带强制断行（`<br>`）的块 Chromium 不做 balance（实测同一句 `<br>` 隔开高 60px、拆成两块 40px），所以官网首页标题的手动分行从 `<br />` 改成块级 `<span class="title-line">`（同样一行一块，视觉不变）。
+- 供应商名单用不换行空格连名字内部（「Runway Dev」不再被拆出孤零零的「Dev」）。
+- 以前定过：`nomiTheme.ts` 里 Mantine 标题的 balance、官网标题的 balance——依据（标题好看）还在，换成根上一条后效果被覆盖得更广；删旧，不留双轨。
+- 全局 CSS：应用净增 1 条例外规则（输入类不平衡）、减 0；官网净减（4 处声明并成 body 上 1 处，加 `.title-line` 1 条）。这是因为 balance 对输入框是错的，不是第二套排版规则。
+
+## ★4 全状态
+空 / 加载 / 成功 / 失败：只改换行位置，所有状态同一规则。取消中、过期、能力不可用：不适用（无状态机）。输入框与可编辑区保持普通换行，打字不重排。
+
+## ★7 性能（画布节点标签 ×N）
+`balance` 对 ≤6 行的块做多次试排，节点标签是画布上 ×N 的文字。改前改后各跑一次画布性能场景，结果见 PR 正文；超预算就把画布节点标签排除（在节点标签上设 `text-wrap: wrap`）并写明。
+
+## ★9 验收与回滚
+- 验收：`node --test scripts/check-site-orphan-lines.node-test.mjs`（反例：MiniMax H3 页关掉规则红、用户那句 300px 红；正例：规则开着不红、排得好的段落不红）；`node scripts/check-site-orphan-lines.mjs`；`NOMI_DESIGN_LAB_SCREEN=<屏> npx playwright test -c tests/ux/design-lab/playwright.orphan-lines.config.mjs`（CI 在 `check:design-lab` 里跑全部）。
+- 回滚：删根上两条声明（应用 body、官网 body）即回到修前；门岗会立刻红，需同时删门岗。

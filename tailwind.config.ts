@@ -480,7 +480,11 @@ const workbenchBasePlugin = plugin(({ addBase, addUtilities }) => {
       overflow: 'hidden',
       'scrollbar-gutter': 'auto',
     },
+    // 换行规则的唯一主人（2026-12-13）：根上这一条 `text-wrap: balance`，会继承，应用里所有文字自动带上，
+    // 各组件、token 类、Mantine 主题都不再单独写。不用 pretty：Chromium 对中文只避免末行剩 1 个字，剩 2 个字照样出现；
+    // 超过 6 行的段落 Chromium 自动退回普通换行。编辑中的文字（输入框、可编辑区）与等宽块不平衡，免得边打字边整段重排。
     body: {
+      'text-wrap': 'balance',
       margin: '0',
       'min-height': '100%',
       'font-family': "'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
@@ -489,6 +493,7 @@ const workbenchBasePlugin = plugin(({ addBase, addUtilities }) => {
         'radial-gradient(circle at 18% 14%, rgba(34,211,238,0.07), transparent 32%), radial-gradient(circle at 82% 0%, rgba(96,165,250,0.06), transparent 28%), linear-gradient(180deg, var(--tc-color-app-bg-strong) 0%, var(--tc-color-app-bg) 52%, #06090f 100%)',
       color: 'var(--mantine-color-text, var(--tc-color-text-primary))',
     },
+    'textarea, pre, code, [contenteditable]': { 'text-wrap': 'wrap' },
     ':root[data-mantine-color-scheme="light"] body': {
       'background-color': '#f7f9ff',
       'background-image':
