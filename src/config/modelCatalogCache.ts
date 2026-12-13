@@ -767,7 +767,7 @@ export function selectModelOptionsState(
 
   if (options.length === 0 && (error || healthError)) {
     const stale = store.lastGoodOptionsByKey.get(cacheKey)
-    if (stale) options = stale as ModelOption[]
+    if (stale) options = stale as unknown as ModelOption[]
   }
 
   const bucketSettled = Boolean(seeded)
