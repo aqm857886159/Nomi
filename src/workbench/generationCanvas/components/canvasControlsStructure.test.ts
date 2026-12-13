@@ -67,7 +67,7 @@ describe('generation canvas control structure', () => {
     const generationCanvas = source('../reactFlow/GenerationCanvasReactFlow.tsx')
     const dragWriteback = source('../reactFlow/canvasDragWriteback.ts')
     const dragDraft = source('../reactFlow/canvasDragDraft.ts')
-    const dispatchFn = dragWriteback.match(/export function dispatchCanvasFlowNodesChange\([\s\S]*?\n}/)?.[0] || ''
+    const dispatchFn = dragWriteback.split('export function dispatchCanvasFlowNodesChange(')[1] ?? ''
 
     expect(generationCanvas).toContain('dispatchCanvasFlowNodesChange({')
     expect(dragDraft).not.toContain('applyNodeChanges')
