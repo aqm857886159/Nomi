@@ -1,0 +1,339 @@
+{
+  "$comment": "官网全部 49 个中英模型详情页（/models/<slug> 与 /en/models/<slug>，共 98 页）v2 方案 A「作品在前」桌面版拍板清单。preview/* 为协调本机近似渲染，非画布原图。",
+  "board": "ModelPageV2",
+  "approvedOn": "2026-12-12",
+  "stage": "built",
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-12",
+    "quote": "用户 12-12「其他就按照a铺开」",
+    "canvas": "https://claude.ai/artifact/SCyFQstsRFsNStpJvDDdfb（版本 1797086725-ff5b）；preview/happywan-zh-1440.jpg 与 preview/design-card-1440.jpg 为协调本机近似渲染，非画布原图",
+    "source": "docs/design/boards/2026-12-12-model-page-v2/source/ModelPageV2.dc.html"
+  },
+  "designIntent": "把官网模型详情页从 760px 窄条长文改为与顶栏一致的 1280px 方案 A「作品在前」：创作者点进来 3 秒看到真实创作者用该模型做出的成片（全部用各平台官方播放器在页面内直接播，Nomi 不转存任何第三方媒体），30 秒看懂盲测分数区间图、10 秒 1080P 预估价散点图与可复制提示词，长篇说明与完整参数表收进底部 <details> 保留给搜索引擎。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "Higgsfield",
+      "url": "https://higgsfield.ai/seedance/2.0",
+      "screenshotSha256": "508c3ea6e0d91ef205cdf9161245f479af8537fd94bbece794ef232f531fe807",
+      "seenOn": "2026-12-12",
+      "differences": [
+        {
+          "what": "Higgsfield 模型页首屏直接铺该模型的画面演示与生成入口，但没有公开美元单价、没有盲测 95% 置信区间图，作品也限制在自家平台封闭卡片内；Nomi 首屏并排展示模型定位 + 3 个可溯源关键数 + 排第一的外部创作者真片，下方紧跟官方播放器作品墙、盲测区间图与价格散点图。",
+          "why": "Nomi 不卖月租积分、自带 Key 零加价，创作者最关心「别人真做出来长什么样」「盲测排第几」「拍一条预估多少钱」，把三件事按 3 秒看片 → 30 秒看数和提示词 → 下载/GitHub 排成一条直线。"
+        }
+      ]
+    },
+    {
+      "url": "https://openai.com/index/sora/",
+      "takeaway": "OpenAI 模型发布页把真实生成的成片直接摆在第一屏和紧随其后的多列作品网格里（带原始提示词），把技术原理与局限性放在成片展示之后，不让长段说明挡在作品前面。",
+      "decisionImpact": "确定了方案 A「作品在前」的整页叙事顺序：首屏右栏放热度第一的作品，第二屏放第 2–10 条作品墙，把原先占满首屏和正文的 4 节长文与完整参数表收进页底「详细介绍」折叠框。"
+    },
+    {
+      "url": "https://github.com/EvoLinkAI/awesome-happywan-video-use-cases",
+      "takeaway": "社区维护的 awesome-* 模型案例合集按真实创作者原帖收集爆款成片，但合集仓库自托管的 GIF/MP4 副本版权仍归原作者（如 Raphael 合集显式注明第三方视频权利归原作者）。",
+      "decisionImpact": "定下 GitHub 合集只作索引：作品数据记录原帖规范地址与原帖热度，通过各平台官方嵌入播放器原位播放、不转存不直链策展方媒体副本，并用 via 字段在页底出处栏署名整理合集。"
+    },
+    {
+      "url": "https://developer.chrome.com/docs/lighthouse/performance/third-party-facades",
+      "takeaway": "Lighthouse 官方推荐对第三方视频嵌入采用轻量 facade（如 Paul Irish 的 lite-youtube-embed），首屏只传几 KB 样式与缩略图，点击后才实例化 youtube-nocookie iframe，避免未点播前拉取数百 KB 播放器脚本。",
+      "decisionImpact": "YouTube 作品统一接入 npm 依赖 lite-youtube-embed，B站官方播放器 iframe 开启 loading=\"lazy\"，X 官方 widgets.js 仅在作品墙进入视口前 400px 时由 IntersectionObserver 按需加载。"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "首屏最多 3 个核心指标（10 秒 1080P 预估价 / 最长时长 / 最多参考或盲测名次或最高清晰度）",
+      "max": "最多 3 格（如「$1.71 / 10 秒 1080P 预估」「45 秒 / 最长一条」「70 份 / 最多参考素材」）；无价格无榜单模型最少 1–2 格",
+      "source": "scripts/marketing/prices.mjs（estimateVideo10s1080p / primaryNonVideoPriceStat）、marketing/data/site-data.json、marketing/content/benchmarks/*.json",
+      "layout": "flex-wrap 横排 gap 32px，tabular-nums 等宽数字；拿不到出处的指标直接少放，绝不渲染「暂无」或 $0 占位。",
+      "board": "ModelPageV2",
+      "element": "model.hero-stats"
+    },
+    {
+      "where": "「大家用它做了什么」作品墙（首屏之后排第 2–10 的作品）",
+      "max": "最多 9 条作品：视频（B站 / YouTube / 合规 GitHub 演示）16:9 三列网格 + X 官方 blockquote 嵌入三列顶对齐网格；原帖标题最长 100+ 字符",
+      "source": "marketing/content/works/<slug>.json 经 scripts/marketing/library/works.mjs 按语言平台优先级与热度排序截断前 10 条",
+      "layout": "桌面 1280px 容器内 repeat(3, minmax(0, 1fr))，凑不满一行留空不补「还有 N 条」占位；视频标题最多两行省略号（-webkit-line-clamp: 2），X 嵌入按自身高度 align-items: start 顶对齐。",
+      "board": "ModelPageV2",
+      "element": "model.works-wall"
+    },
+    {
+      "where": "「分数和价钱」双 SVG 图表（盲测名次 95% 区间图 + 10 秒 1080P 预估价散点图）",
+      "max": "单张榜单最多 87 款模型（取前 8 行或前 6/7 行 + 当前模型），散点图最多 6 个已核实 1080P 价格的同榜模型点位",
+      "source": "marketing/content/benchmarks/*.json（2026-12-12 快照）与 scripts/marketing/prices.mjs",
+      "layout": "桌面端双列 1fr 1fr 并排展示 600px 宽版 SVG（字号 13px），长模型名自动收敛至 18 字符以内，散点标签碰撞时自动上下错位防重叠。",
+      "board": "ModelPageV2",
+      "element": "model.scores"
+    }
+  ],
+  "appearsIn": {
+    "none": "官网静态模型详情页由 scripts/marketing/library/models-pages.mjs 构建输出 HTML，不复用 src/ 或 electron/ 下的桌面端 React 组件"
+  },
+  "appearsInExcluded": [],
+  "priorDecisions": [
+    {
+      "what": "官网 A 稿「片场暗房」视觉系统（#0b0b0c 底、#f2efe8 字、1280px 顶栏容器宽度）与价格唯一真源（prices.mjs + check-site-pricing）",
+      "source": "D-1207-site-style-a（scripts/marketing/shell.mjs、scripts/marketing/prices.mjs）",
+      "stillValid": "继续有效：模型详情页主容器从 760px 窄栏统一扩为与顶栏对齐的 1280px（padding 24px），所有首屏/散点图/价格表金额统一由 prices.mjs 算出并受 check-site-pricing 门岗核验。"
+    },
+    {
+      "what": "初版模型页采用 760px 单栏长文 + 右侧 sticky 参数卡 + spotlight 步骤与截图",
+      "source": "docs/plan/2026-09-28-site-libraries-seo.md",
+      "stillValid": "已被用户 2026-12-12 拍板废止替换：创作者点进模型页要先看作品、分数与价格，长篇正文与完整参数表收进底部 <details>，旧锚点 #cases / #evaluation / #in-nomi / #sources 原地保留兼容外链。"
+    }
+  ],
+  "elements": [
+    {
+      "id": "model.hero",
+      "label": "1280px 首屏容器（有作品时左右双栏 1fr : 1.12fr，无作品时左栏纯文字）",
+      "anchor": "[data-board=\"model.hero\"]",
+      "component": "scripts/marketing/library/models-pages.mjs (renderModelDetail)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow", "empty"],
+      "assertions": ["宽度与 1280px 顶栏严格对齐；含首屏预估价时自动挂载 data-model-hero-price 接受 check-site-pricing 校验"]
+    },
+    {
+      "id": "model.hero-copy",
+      "label": "首屏左栏：面包屑、类型与厂商年份、衬线 H1 模型名、一句话定位与自带 Key 不加价预估声明",
+      "anchor": "[data-board=\"model.hero-copy\"]",
+      "component": "scripts/marketing/library/models-pages.mjs (renderModelDetail)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow"],
+      "assertions": ["四级面包屑与 BreadcrumbList JSON-LD 一致；价格说明明确写「预估」与核对日期"]
+    },
+    {
+      "id": "model.hero-stats",
+      "label": "首屏最多 3 个可溯源关键数字（10 秒 1080P 预估价 / 最长时长 / 最多参考或最高清晰度或盲测名次）",
+      "anchor": "[data-board=\"model.hero-stats\"]",
+      "component": "scripts/marketing/library/models-pages.mjs (pickHeroStats)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow", "max-count"],
+      "assertions": ["删掉价格源对应模型行时预估价自动隐去且绝不显示 $0"]
+    },
+    {
+      "id": "model.hero-actions",
+      "label": "首屏三按钮组（免费下载 Nomi / ★ GitHub / 抄一条提示词）",
+      "anchor": "[data-board=\"model.hero-actions\"]",
+      "component": "scripts/marketing/library/models-pages.mjs (renderModelDetail)",
+      "status": "implemented",
+      "states": ["hover", "zh-en", "dark", "narrow"],
+      "assertions": ["主按钮带 data-download-nomi，次按钮分别链向 GitHub 仓库与页内 #prompts"]
+    },
+    {
+      "id": "model.hero-work",
+      "label": "首屏右栏排第 1 的创作者作品播放器与原帖署名行",
+      "anchor": "[data-board=\"model.hero-work\"]",
+      "component": "scripts/marketing/library/model-embeds.mjs (renderHeroWorkFigure)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow"],
+      "assertions": ["中文页按 B站→YouTube→X→GitHub 取热度第 1，使用平台官方播放器直接播放，标题用原帖原文"]
+    },
+    {
+      "id": "model.sticky-toc",
+      "label": "吸顶本页目录（只列当前模型页实际渲染的区块）",
+      "anchor": "[data-board=\"model.sticky-toc\"]",
+      "component": "scripts/marketing/library/models-pages.mjs (renderModelDetail)",
+      "status": "implemented",
+      "states": ["hover", "zh-en", "dark", "narrow"],
+      "assertions": ["无作品时不出「大家的作品」，无榜单时不出「分数和价钱」，无价格表时不出「多少钱」"]
+    },
+    {
+      "id": "model.works-wall",
+      "label": "「大家用它做了什么」作品墙（第 2–10 条作品，16:9 视频三列 + X 官方 blockquote 三列顶对齐）",
+      "anchor": "[data-board=\"model.works-wall\"]",
+      "component": "scripts/marketing/library/model-embeds.mjs (renderWorksWallSection)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow", "max-count", "long-text"],
+      "assertions": ["全部原位可播，零纯链接卡、零「还有 N 条」补位格、零第三方媒体转存；底部写明版权归属与断网回退说明"]
+    },
+    {
+      "id": "model.scores",
+      "label": "「分数和价钱」双图区（盲测名次 + 95% 区间 SVG、10 秒 1080P 预估价 vs 分数散点 SVG、标题右侧「全部对比 →」链接）",
+      "anchor": "[data-board=\"model.scores\"]",
+      "component": "scripts/marketing/library/model-charts.mjs (renderScoresSection)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow", "max-count"],
+      "assertions": ["所有排名、Elo 与区间严格等于 marketing/content/benchmarks/*.json 快照；保留 #evaluation 锚点别名"]
+    },
+    {
+      "id": "model.compare-details",
+      "label": "收在「分数和价钱」底部的同类型模型对比表 <details>",
+      "anchor": "[data-board=\"model.compare-details\"]",
+      "component": "scripts/marketing/library/model-charts.mjs (renderScoresSection)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow"],
+      "assertions": ["默认收起不占首屏视线，展开展示当前模型与 2 款同类型对照模型的预估价、榜单分与规格"]
+    },
+    {
+      "id": "model.prompts",
+      "label": "「提示词怎么写」双栏区（左栏要点列表 + 右栏可复制提示词卡与「再看 N 条」<details>）",
+      "anchor": "[data-board=\"model.prompts\"]",
+      "component": "scripts/marketing/library/models-pages.mjs (renderPromptsSection)",
+      "status": "implemented",
+      "states": ["hover", "zh-en", "dark", "narrow"],
+      "assertions": ["第一条提示词带一键复制按钮与「在 Nomi 里打开」下载锚点，其余案例收进折叠框"]
+    },
+    {
+      "id": "model.price-section",
+      "label": "「多少钱」与「要注意」双栏容器",
+      "anchor": "[data-board=\"model.price-section\"]",
+      "component": "scripts/marketing/library/models-pages.mjs (renderPriceAndCautionsSection)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow"],
+      "assertions": ["有价格源时左表右注意，无价格源时仅渲染要注意列表"]
+    },
+    {
+      "id": "model.price-table",
+      "label": "「多少钱」APIMart 公开预估价格表与整片成本计算器链接",
+      "anchor": "[data-board=\"model.price-table\"]",
+      "component": "scripts/marketing/model-pricing.mjs (renderModelDetailPriceTable)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow"],
+      "assertions": ["挂载 data-model-price-table 与 data-checked=PRICE_CHECKED，全部金额由 prices.mjs 现算"]
+    },
+    {
+      "id": "model.cautions",
+      "label": "「要注意」已知限制与不适用场景要点列表",
+      "anchor": "[data-board=\"model.cautions\"]",
+      "component": "scripts/marketing/library/models-pages.mjs (renderPriceAndCautionsSection)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow"],
+      "assertions": ["取自前言 notFor 或正文「已知限制」要点，诚实披露短板"]
+    },
+    {
+      "id": "model.faq",
+      "label": "常见问题双列折叠区（<details> + FAQPage JSON-LD）",
+      "anchor": "[data-board=\"model.faq\"]",
+      "component": "scripts/marketing/library/models-pages.mjs (renderFaqSectionV2)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow"],
+      "assertions": ["前言有 faqs 时渲染并与 FAQPage 结构化数据一一对应"]
+    },
+    {
+      "id": "model.details",
+      "label": "页底「详细介绍（完整参数表与使用说明）」折叠区 <details>",
+      "anchor": "[data-board=\"model.details\"]",
+      "component": "scripts/marketing/library/models-pages.mjs (renderDetailsDisclosureSection)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow"],
+      "assertions": ["完整保留 specRows 能力表、bestFor 与四节 Markdown 长文给搜索引擎与深度查阅者"]
+    },
+    {
+      "id": "model.download-band",
+      "label": "页底下载转化横条（一句话三步说明 + macOS / Windows / ★ GitHub 按钮，保留 #in-nomi 锚点）",
+      "anchor": "[data-board=\"model.download-band\"]",
+      "component": "scripts/marketing/library/models-pages.mjs (renderBottomBandAndSources)",
+      "status": "implemented",
+      "states": ["hover", "zh-en", "dark", "narrow"],
+      "assertions": ["保留 id=\"in-nomi\" 兼容旧外链，一行写明「下载 → 填 Key → 在画布里选模型」"]
+    },
+    {
+      "id": "model.sources",
+      "label": "页底一行出处（官方链接、APIMart 价格页、榜单链接、整理合集 via 署名与最新核对日期，保留 #sources 锚点）",
+      "anchor": "[data-board=\"model.sources\"]",
+      "component": "scripts/marketing/library/models-pages.mjs (renderBottomBandAndSources)",
+      "status": "implemented",
+      "states": ["zh-en", "dark", "narrow"],
+      "assertions": ["保留 id=\"sources\"，所有外部出处带 target=\"_blank\" rel=\"noreferrer\" 与核对日期"]
+    },
+    {
+      "id": "model.legacy-spotlight-howto",
+      "label": "旧版 spotlight 独立价格卡、桌面静态截图与三步 HowTo 大区块",
+      "anchor": "未定",
+      "status": "dropped",
+      "states": ["zh-en", "dark"],
+      "userDecision": {
+        "quote": "用户 12-12「其他就按照a铺开」",
+        "date": "2026-12-12"
+      },
+      "assertions": ["同 commit 删除旧 spotlight 与 HowTo 渲染函数，价格归「多少钱」、步骤浓缩进下载横条一行"]
+    },
+    {
+      "id": "model.legacy-peer-cards",
+      "label": "旧版页尾「同类型其他模型」与「相关模型」大卡片网格",
+      "anchor": "未定",
+      "status": "dropped",
+      "states": ["zh-en", "dark"],
+      "userDecision": {
+        "quote": "用户 12-12「其他就按照a铺开」",
+        "date": "2026-12-12"
+      },
+      "assertions": ["同 commit 删除 renderPeerModelsSection 与相关模型卡网格，收束为「分数和价钱」标题右侧「全部对比 →」链接"]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "首屏一句话定位与核心能力速览",
+      "before": "原首屏 verdict 长段 + 右侧整张多行 spec-card 参数表",
+      "after": "model.hero-stats",
+      "placement": "direct",
+      "ifRemoved": "创作者点进页面第一眼拿不到该模型最关键的预估花费、时长上限与盲测排位"
+    },
+    {
+      "function": "完整能力参数表、适用场景（bestFor）与四节长篇介绍",
+      "before": "原占满主视区的 760px 窄栏正文 article + 右侧 sticky 参数卡与目录",
+      "after": "model.details",
+      "placement": "menu",
+      "frequency": "不知道",
+      "peerPlacement": "OpenAI 模型发布页与 Higgsfield 模型页均将作品和核心能力前置，把详细参数规格或技术说明放在页面后段或折叠区",
+      "ifRemoved": "需要核查具体分辨率/比例/渠道差异的深度创作者与搜索引擎会丢失完整参数档案"
+    },
+    {
+      "function": "第三方盲测榜单排名与置信区间",
+      "before": "原 renderEvaluationSection 纯文字表格与前言手写分数",
+      "after": "model.scores",
+      "placement": "direct",
+      "ifRemoved": "创作者无法直观对比该模型在盲测中的分数区间以及同分位下的价格高低"
+    },
+    {
+      "function": "同类型模型横向规格对比表",
+      "before": "原 spotlight 大块展开的横向对比表",
+      "after": "model.compare-details",
+      "placement": "menu",
+      "frequency": "不知道",
+      "peerPlacement": "Higgsfield 模型页默认聚焦当前模型演示，不把多模型大参数表直接铺在主视区",
+      "ifRemoved": "想快速拿当前模型和相邻两款竞品核对 1080P 价格、参考数与清晰度的创作者缺少页内对照"
+    },
+    {
+      "function": "提示词写法要点与可复制提示词案例",
+      "before": "原正文第三节 + renderCasesSection 多张展开提示词卡",
+      "after": "model.prompts",
+      "placement": "direct",
+      "ifRemoved": "创作者看完样片后没有可一键复制套用的提示词模板与写法避坑要点"
+    },
+    {
+      "function": "模型公开单价与不适用限制（notFor）",
+      "before": "原 spotlight 价格卡 + renderTradeoffsSection 双卡片",
+      "after": "model.price-section",
+      "placement": "direct",
+      "ifRemoved": "创作者在下载或配 Key 前无法核对各清晰度单价与模型的真实短板"
+    },
+    {
+      "function": "常见问题解答（FAQ）",
+      "before": "原 renderFaqSection",
+      "after": "model.faq",
+      "placement": "direct",
+      "ifRemoved": "搜索高频疑问（如标准档与加速档差异、参考上限）的创作者无法直接获得解答"
+    },
+    {
+      "function": "下载引导与官方出处核对日期",
+      "before": "原 renderDownloadBand + 多行 source-list 列表",
+      "after": "model.download-band",
+      "placement": "direct",
+      "ifRemoved": "看完作品与价格准备试用的创作者缺少下载出口与可溯源的官方链接"
+    },
+    {
+      "function": "旧版 spotlight 重复价格卡、应用截图与三步 HowTo 区块",
+      "before": "原 spotlight 区块与 HowTo JSON-LD",
+      "after": "model.legacy-spotlight-howto",
+      "placement": "dropped"
+    },
+    {
+      "function": "旧版页尾同类型模型与相关模型大卡片网格",
+      "before": "原 renderPeerModelsSection 与 relatedModels 卡片区",
+      "after": "model.legacy-peer-cards",
+      "placement": "dropped"
+    }
+  ]
+}

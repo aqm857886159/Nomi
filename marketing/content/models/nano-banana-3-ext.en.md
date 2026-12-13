@@ -6,7 +6,6 @@ released: "2026-12-08"
 checkedAt: "2026-12-12"
 headline: APIMart’s Ext route for Nano Banana 3, offering 1K–8K resolutions, 14 aspect ratios, and 14 reference images with tier-based settlement.
 description: "Nano Banana 3 Ext in Nomi: differences from the standard Nano Banana 3 channel, 1K–8K specs, 10MB edit image limit, and copyable prompts."
-verdict: Same generation quality as Nano Banana 3 routed via APIMart Ext (aspect_ratio field and per-resolution-tier settlement), ideal when you prefer predictable resolution-tier execution up to 8K.
 bestFor:
   - Teams wanting predictable resolution-tier generation across 1K, 2K, 4K, and 8K outputs
   - Ultra-wide 1:4, 4:1, 1:8, 8:1, and 21:9 campaign banners using up to 14 reference images
@@ -17,33 +16,14 @@ notFor:
   - Not suitable for video or looping GIF generation
 evaluation:
   - benchmark: aa-image-t2i
-    date: "2026-12-12"
-    rank: 5
-    rankRange: [3, 7]
-    elo: 1212
-    ci: 14
-    votes: 5094
     variant: "Shared base: Nano Banana 3"
-    summary: "Shares the Nano Banana 3 generation architecture ranked #5 overall in Dec 2026; no separate third-party benchmark exists specifically for the Ext wrapper route."
+    summary: Shares the Nano Banana generation backbone with no separate leaderboard entry for the Ext route.
   - benchmark: aa-image-editing
-    date: "2026-12-12"
-    rank: 5
-    rankRange: [5, 8]
-    elo: 1189
-    ci: 14
-    votes: 4955
     variant: "Shared base: Nano Banana 3"
-    summary: "Shared Nano Banana 3 base ranks #5 on AA Image Editing v2.1."
+    summary: Shared generation base preserves layout and lighting across multi-reference brand edits.
   - benchmark: higgsfield-image
-    date: "2026-12-12"
-    rank: 2
-    elo: 1052.2
-    ciLow: 1034.7
-    ciHigh: 1068.8
-    winRate: 57.37
-    votes: 2333
     variant: "Shared base: Nano Banana 3"
-    summary: "Shared Nano Banana 3 base ranks #2 on Higgsfield Image Arena (57.37% win rate)."
+    summary: Shared generation base earns strong blind community preference on visual polish.
 cases:
   - title: 14-Reference Product Consistency Edit
     scenario: Place an existing product consistently on a sunlit countertop across multiple angles

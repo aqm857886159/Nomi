@@ -1,8 +1,0 @@
-
- RUN  v4.1.8 /Users/aoqimin/Desktop/Nomi-process-feedback
-
-
- Test Files  2 passed (2)
-      Tests  9 passed (9)
-   Start at  03:14:26
-   Duration  915ms (transform 628ms, setup 60ms, import 813ms, tests 5ms, environment 0ms)

@@ -1,0 +1,127 @@
+{
+  "slug": "runway-gen-4-turbo",
+  "sameModelAs": null,
+  "collection": null,
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "Runway Gen-4 Turbo",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Gen-4 Turbo\" Runway short film OR showcase",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "Runway \"Gen-4 Turbo\" short film OR test OR demo",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "\"gen-4-turbo\" OR \"Gen-4 Turbo\"",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=2zZpmH40feQ",
+      "author": "XUAN 鉉創意",
+      "authorIsMaker": false,
+      "readBack": "【震撼曝光】Runway Gen-4顛覆影像製作！AI影片生成新革命來了！30秒生成電影級畫面？！Runway Gen-4 Turbo震撼登場！",
+      "usesModelEvidence": "Runway Gen-4 Turbo",
+      "publishedAt": "2025-04-09",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 2840,
+        "likes": 44
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=XAk2wUnSwis",
+      "author": "AInspiredMinds",
+      "authorIsMaker": false,
+      "readBack": "Is Runway's Gen4 Turbo the SPEED DEMON of Video Generation?",
+      "usesModelEvidence": "Is Runway's Gen4 Turbo the SPEED DEMON of Video Generation?",
+      "publishedAt": "2025-04-22",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 748,
+        "likes": 12
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=QH2q3_XwOhc",
+      "author": "Prompt & Proof AI",
+      "authorIsMaker": false,
+      "readBack": "Runway Gen-4 Turbo vs Gen-4.5: Angel Takeoff & Editing Limits",
+      "usesModelEvidence": "Runway Gen-4 Turbo vs Gen-4.5: Angel Takeoff & Editing Limits",
+      "publishedAt": "2026-10-30",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 117,
+        "likes": null
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=8f0v9-IS8YU",
+      "author": "AI Alleyway",
+      "authorIsMaker": false,
+      "readBack": "Runway Gen-4 Turbo test: barista steaming milk (image-to-video, AI Alleyway review)",
+      "usesModelEvidence": "Runway Gen-4 Turbo test: barista steaming milk",
+      "publishedAt": "2026-07-09",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 98,
+        "likes": null
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=7_o3MAT5VyM",
+      "author": "Learn Mode Lab",
+      "authorIsMaker": false,
+      "readBack": "How to Use Runway Gen-4 Turbo (Fast AI Video Tutorial)",
+      "usesModelEvidence": "How to Use Runway Gen-4 Turbo (Fast AI Video Tutorial)",
+      "publishedAt": "2026-10-28",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 88,
+        "likes": null
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=XvSMENU7QgA",
+      "author": "Kishi",
+      "authorIsMaker": false,
+      "readBack": "Runway GEN 4 Turbo Test: Character Consistency",
+      "usesModelEvidence": "Runway GEN 4 Turbo Test: Character Consistency",
+      "publishedAt": "2026-06-25",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 85,
+        "likes": null
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=YJHQ1n1aZaw",
+      "author": "We Are Volume",
+      "authorIsMaker": false,
+      "readBack": "Runway Gen-4 Turbo Test: Photorealistic Armored 18-Wheeler | Image-to-Video + POV",
+      "usesModelEvidence": "Runway Gen-4 Turbo Test: Photorealistic Armored 18-Wheeler",
+      "publishedAt": "2026-01-13",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 39,
+        "likes": null
+      }
+    }
+  ]
+}

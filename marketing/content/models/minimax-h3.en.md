@@ -5,8 +5,7 @@ maker: MiniMax
 released: "2026-07-31"
 checkedAt: "2026-12-12"
 headline: MiniMax's multimodal video model — text, images, video and audio can all be references, with native stereo sound and up to 2K output. Also known as Hailuo 3.
-description: "MiniMax H3 in Nomi: 2K In-Context Regeneration, #4 AA-Video-T2V v2.1 (1,162 Elo), structured <d> dialogue prompts, 12 omni-refs, and H3-Max vs. H3."
-verdict: "Powered by 2K In-Context Regeneration for sharp in-frame signage and textures, MiniMax H3 ranks #4 on AA-Video-T2V v2.1 (1,162 ± 11 Elo at 768p) and accepts up to 12 multimodal references in Nomi."
+description: "MiniMax H3 in Nomi: 2K In-Context Regeneration, public video benchmarks, structured <d> dialogue prompts, 12 omni-refs, and H3-Max vs H3."
 bestFor:
   - Legible storefront signs, brand packaging typography, and sharp 2K textures via In-Context Regeneration
   - Structured screenplay prompting separating <d>[Language]</d> dialogue, overall_soundscape, and non_diegetic_music
@@ -17,41 +16,16 @@ notFor:
   - First/last frames cannot be combined with omni-reference slots; unisolated sound cues outside overall_soundscape may be spoken aloud
 evaluation:
   - benchmark: aa-video-t2v
-    date: "2026-12-12"
-    rank: 4
-    rankRange: [3, 6]
-    elo: 1162
-    ci: 11
-    votes: 10220
     variant: 768p
-    summary: "Places #4 on AA-Video-T2V v2.1 across 10,220 samples, with standout prompt adherence and crisp in-frame text."
+    summary: Strong prompt adherence and crisp in-frame signage rendering on text-to-video tasks.
   - benchmark: aa-video-i2v
-    date: "2026-12-12"
-    rank: 7
-    rankRange: [4, 9]
-    elo: 1135
-    ci: 12
-    votes: 8332
     variant: 768p
-    summary: "Places #7 on AA-Video-I2V v2.1 for keyframe-anchored generation and reference transfer."
+    summary: Dependable keyframe-anchored motion and multimodal reference transfer.
   - benchmark: aa-video-editing
-    date: "2026-12-12"
-    rank: 6
-    rankRange: [5, 6]
-    elo: 1149
-    ci: 9
-    votes: 11495
     variant: 768p
-    summary: "Places #6 on AA-Video-Editing v1.2 (11,495 samples), driven by unified multimodal instruction editing."
+    summary: Driven by unified multimodal instruction understanding for localized video edits.
   - benchmark: higgsfield-video
-    date: "2026-12-12"
-    rank: 8
-    elo: 810.5
-    ciLow: 804.4
-    ciHigh: 816.7
-    winRate: 31.45
-    votes: 47624
-    summary: "Ranks #8 on Higgsfield Video Arena, trailing its Artificial Analysis standing; test directly at 2K for signage-heavy shots."
+    summary: Trails its instruction-focused standing in community blind voting; test high-res redraw on signage shots.
 cases:
   - title: Structured Ramen Shop Dialogue & Neon Sign
     scenario: Keep spoken dialogue, foley ambience, and score strictly separated while rendering crisp signage

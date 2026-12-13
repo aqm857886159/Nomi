@@ -6,7 +6,6 @@ released: "2026-12-08"
 checkedAt: "2026-12-12"
 headline: Nano Banana 3 的 APIMart Ext 扩展通道，支持 1K–8K 四档清晰度、14 张参考图与按分辨率档结算。
 description: Nomi 中 Nano Banana 3 Ext 通道详解：与官方通道的参数差异、1K–8K 出图能力、14 张参考图实测与可直接复制的品牌改图提示词。
-verdict: 与 Nano Banana 3 同源画质，改走 APIMart Ext 扩展通道（aspect_ratio 参数、按分辨率档结算），适合偏好清晰度分档预估的 1K–8K 生图与改图任务。
 bestFor:
   - 希望按 1K / 2K / 4K / 8K 清晰度档位明确预期每次生成消耗的团队流程
   - 需要 1:4、4:1、1:8、8:1、21:9 超宽幅物料与 14 张参考图保持商品一致性的改图
@@ -17,33 +16,14 @@ notFor:
   - 不适用于视频或动态 GIF 生成
 evaluation:
   - benchmark: aa-image-t2i
-    date: "2026-12-12"
-    rank: 5
-    rankRange: [3, 7]
-    elo: 1212
-    ci: 14
-    votes: 5094
     variant: 同源基座 Nano Banana 3
-    summary: 基座模型在 2026 年 12 月榜单排名第 5；APIMart Ext 通道暂无单独拆榜，画质与官方同代。
+    summary: 同源基座在文生图榜单居于前列；扩展通道暂无单独拆榜，画质与官方同代。
   - benchmark: aa-image-editing
-    date: "2026-12-12"
-    rank: 5
-    rankRange: [5, 8]
-    elo: 1189
-    ci: 14
-    votes: 4955
     variant: 同源基座 Nano Banana 3
-    summary: 同源基座在 AA 图像编辑榜位列第 5，适合多参考图品牌改图。
+    summary: 同源基座在图像编辑评测表现稳健，适合多参考图品牌改图。
   - benchmark: higgsfield-image
-    date: "2026-12-12"
-    rank: 2
-    elo: 1052.2
-    ciLow: 1034.7
-    ciHigh: 1068.8
-    winRate: 57.37
-    votes: 2333
     variant: 同源基座 Nano Banana 3
-    summary: 同源基座在 Higgsfield 图片盲测榜位列第 2（胜率 57.37%）。
+    summary: 同源基座在社区图片盲测中处于头部梯队，视觉质感讨喜。
 cases:
   - title: 14 图多角度商品一致性改图
     scenario: 基于产品三视图参考生成统一的电商白底与生活方式场景图

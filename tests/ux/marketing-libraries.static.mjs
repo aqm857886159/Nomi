@@ -90,21 +90,28 @@ for (const locale of ['zh-CN', 'en']) {
   expect(comparePage.includes('id="video-matrix"') && comparePage.includes('id="image-matrix"'), `${tag} comparison hub renders video and image matrices`)
   expect(comparePage.includes('"@type":"FAQPage"'), `${tag} comparison hub emits FAQPage JSON-LD`)
 
-  // ---- 单个模型页：档案卡有行（能做、参考素材……哪几家能接），出处是外链，写了核对日期 ----
+  // ---- 单个模型页（v2 方案 A「作品在前」）：首屏、目录、分数图、提示词复制卡、价格表、收进详细介绍的完整能力表、一行出处与核对日期 ----
   const model = pageOf(locale, SAMPLE.model)
-  const specCard = /<aside class="spec-card"[\s\S]*?<\/aside>/.exec(model)?.[0]
-  expect(specCard, `${tag} model page has the capability card`)
-  const rowLabels = [...specCard.matchAll(/<div><dt>([^<]+)<\/dt>/g)].map((match) => match[1])
-  expect(rowLabels.length >= 4, `${tag} capability card has rows (found ${rowLabels.length})`)
-  expect(rowLabels[0] === copy.model.rows.can, `${tag} capability card starts with "${copy.model.rows.can}"`)
-  expect(rowLabels.at(-1) === copy.model.rows.vendors, `${tag} capability card ends with "${copy.model.rows.vendors}" (which providers can connect it)`)
-  expect(count(specCard, /<dd>(?:<span>[^<]+<\/span>)+<\/dd>/g) === rowLabels.length, `${tag} every capability row has at least one value`)
-  expect(specCard.includes('class="spec-note"'), `${tag} capability card carries the note that capabilities are combined across providers`)
-  const sources = /<ul class="source-list">([\s\S]*?)<\/ul>/.exec(model)?.[1] ?? ''
+  expect(model.includes('data-board="model.hero"') && model.includes('data-board="model.sticky-toc"'), `${tag} model page renders v2 hero and sticky TOC`)
+  const detailsSection = /<section class="mp-sec" aria-labelledby="details"[\s\S]*?<\/section>/.exec(model)?.[0] ?? ''
+  const specList = /<dl class="spec-rows">([\s\S]*?)<\/dl>/.exec(detailsSection)?.[1] ?? ''
+  expect(specList, `${tag} model page tucks the full capability table inside #details`)
+  const rowLabels = [...specList.matchAll(/<div><dt>([^<]+)<\/dt>/g)].map((match) => match[1])
+  expect(rowLabels.length >= 4, `${tag} capability table has rows (found ${rowLabels.length})`)
+  expect(rowLabels[0] === copy.model.rows.can, `${tag} capability table starts with "${copy.model.rows.can}"`)
+  expect(rowLabels.at(-1) === copy.model.rows.vendors, `${tag} capability table ends with "${copy.model.rows.vendors}" (which providers can connect it)`)
+  expect(count(specList, /<dd>(?:<span>[^<]+<\/span>)+<\/dd>/g) === rowLabels.length, `${tag} every capability row has at least one value`)
+  expect(detailsSection.includes('class="spec-note"'), `${tag} capability table carries the note that capabilities are combined across providers`)
+  expect(model.includes('id="scores"') && model.includes('id="evaluation"') && count(model, /<svg viewBox="/g) >= 2, `${tag} benchmarked model page renders SVG score charts and preserves #evaluation anchor`)
+  expect(model.includes('id="prompts"') && model.includes('data-copy="prompt-kling-3-0-1"') && model.includes('id="prompt-kling-3-0-1"'), `${tag} model page renders a copyable prompt card`)
+  expect(model.includes('data-model-price-table') && model.includes('id="price"'), `${tag} priced model page renders the price table`)
+  const sources = /<p class="mp-sources-line" id="sources"[^>]*>([\s\S]*?)<\/p>/.exec(model)?.[1] ?? ''
   expect(count(sources, /<a href="https?:\/\/[^"]+" target="_blank" rel="noreferrer">/g) >= 1, `${tag} model page lists at least one official source link`)
-  expect(model.includes('class="model-dates"') && model.includes(copy.model.checked), `${tag} model page shows when the intro was last checked`)
-  expect(count(model, /<h2 id="[^"]+">/g) >= 6, `${tag} model page has the four intro sections plus how-to and sources`)
-  expect(model.includes('data-download-nomi'), `${tag} model page leads to the download`)
+  expect(/\b2026-\d{2}-\d{2}\b/.test(sources), `${tag} model page sources line shows when it was last checked`)
+  expect(model.includes('id="in-nomi"') && model.includes('data-download-nomi'), `${tag} model page leads to the download`)
+
+  const happywan = read(`${prefix}/models/happywan.html`)
+  expect(happywan.includes('data-board="model.hero-work"') && happywan.includes('data-board="model.works-wall"'), `${tag} happywan renders hero work and community works wall`)
 
   // ---- 效果页：每条都有复制按钮，复制的目标在页面上真有；MIT 来源带署名、许可证和全文 ----
   const effect = pageOf(locale, SAMPLE.effect)

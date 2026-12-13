@@ -1,0 +1,182 @@
+{
+  "slug": "gemini-omni-1-1-flash",
+  "sameModelAs": null,
+  "collection": {
+    "url": "https://github.com/cnemri/awesome-gemini-omni",
+    "count": null,
+    "license": "CC0-1.0",
+    "name": "cnemri/awesome-gemini-omni"
+  },
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "Gemini Omni 1.1 Flash",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "Gemini Omni Flash 视频",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Gemini Omni 1.1 Flash\" OR \"Gemini Omni Flash\" video",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "awesome gemini omni",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=uW4B6ziQqvY",
+      "author": "Google",
+      "authorIsMaker": true,
+      "readBack": "What is Gemini Omni?",
+      "usesModelEvidence": "What is Gemini Omni?",
+      "publishedAt": "2026-05-19",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 49412395,
+        "likes": 3872
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=KUyRq7szZsM",
+      "author": "Google",
+      "authorIsMaker": true,
+      "readBack": "Introducing Gemini Omni: Create Anything from Anything",
+      "usesModelEvidence": "Introducing Gemini Omni: Create Anything from Anything",
+      "publishedAt": "2026-05-19",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 26095804,
+        "likes": 5367
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=guv2-EoGUXw",
+      "author": "Google",
+      "authorIsMaker": true,
+      "readBack": "How to edit & create videos with Gemini Omni",
+      "usesModelEvidence": "How to edit & create videos with Gemini Omni",
+      "publishedAt": "2026-05-22",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 22853907,
+        "likes": 2492
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=2m5BCWB02jY",
+      "author": "Google",
+      "authorIsMaker": true,
+      "readBack": "Meet Gemini Omni",
+      "usesModelEvidence": "Meet Gemini Omni",
+      "publishedAt": "2026-05-19",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 10481646,
+        "likes": 3536
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=IrA0mzZTwLo",
+      "author": "Paul J Lipsky",
+      "authorIsMaker": false,
+      "readBack": "How To Use Gemini Omni (Google’s Wild Video Model)",
+      "usesModelEvidence": "How To Use Gemini Omni (Google’s Wild Video Model)",
+      "publishedAt": "2026-05-19",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 247624,
+        "likes": 5226
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=TyaKXdKbL98",
+      "author": "Kevin Stratvert",
+      "authorIsMaker": false,
+      "readBack": "How to Use Gemini Omni (Step-by-Step Tutorial)",
+      "usesModelEvidence": "How to Use Gemini Omni (Step-by-Step Tutorial)",
+      "publishedAt": "2026-06-04",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 159656,
+        "likes": 2870
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=f9KmaILlMco",
+      "author": "Parker Prompts",
+      "authorIsMaker": false,
+      "readBack": "Google's Gemini Omni Makes AI Video Way Too Easy",
+      "usesModelEvidence": "In this video, I show you how to use Gemini Omni Flash to generate AI videos with sound",
+      "publishedAt": "2026-08-07",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 94497,
+        "likes": null
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV17RL66QEE5",
+      "author": "那颗星星188",
+      "authorIsMaker": false,
+      "readBack": "Veo新模型是夯是拉？谷歌Omni Flash，实测效果速览！",
+      "usesModelEvidence": "Veo新模型是夯是拉？谷歌Omni Flash，实测效果速览！",
+      "publishedAt": "2026-05-20",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 24890,
+        "likes": 186
+      }
+    },
+    {
+      "platform": "github",
+      "url": "https://github.com/pyang5166/gbro-collage-broll",
+      "author": "pyang5166",
+      "authorIsMaker": false,
+      "readBack": "半调纸拼贴 B-roll 生成 skill：三闸门审批，Gemini Omni Flash 首尾帧组装动画 | Editorial halftone paper-collage B-roll agent skill",
+      "usesModelEvidence": "Gemini Omni Flash 首尾帧组装动画",
+      "publishedAt": "2026-07-15",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "stars": 2137
+      },
+      "license": "MIT",
+      "media": {
+        "url": "https://cdn.jsdelivr.net/gh/pyang5166/gbro-collage-broll@a1a4ee2e2abf7d44e460026b706d0c72c2cf8a91/assets/demo-teal.gif",
+        "license": "MIT",
+        "type": "image"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/arrakis_ai/status/2059643015866761471",
+      "author": "CHOI (@arrakis_ai)",
+      "authorIsMaker": false,
+      "readBack": "Gemini Omni turned me into the owner of a $5 million Pokémon card.",
+      "publishedAt": "2026-05-27",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "Curated in cnemri/awesome-gemini-omni (gemini-omni-1-1-flash showcase): Gemini Omni turned me into the owner of a $5 million Pokémon card.",
+      "via": {
+        "name": "cnemri/awesome-gemini-omni",
+        "url": "https://github.com/cnemri/awesome-gemini-omni"
+      }
+    }
+  ]
+}

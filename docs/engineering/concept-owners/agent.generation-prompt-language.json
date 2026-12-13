@@ -1,0 +1,28 @@
+{
+  "name": "生成提示词语言跟随用户语言的单一规则句",
+  "subject": "agent.generation-prompt-language",
+  "lifecycle": "projection",
+  "authority_kind": "decision",
+  "trust_domain": "shared",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/shared/agentCapabilities/promptLanguageRule.ts",
+    "symbol": "buildGenerationPromptLanguageRule"
+  },
+  "write_api": [
+    {
+      "path": "electron/shared/agentCapabilities/promptLanguageRule.ts",
+      "symbol": "buildGenerationPromptLanguageRule"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/harness/context/agentContext.test.ts",
+  "allowed_consumers": [
+    "electron/shared/agentCapabilities/promptLanguageRule.ts",
+    "electron/harness/context/agentContext.ts",
+    "src/workbench/generationCanvas/agent/canvasSystemPrompt.ts"
+  ],
+  "since": "2026-12-13",
+  "notes": "合同 docs/fixes/2026-12-13-generation-prompt-follows-user-language.root-cause.json：主进程 buildLanguageRule 与画布专长层 buildStaticAgentSystemPrompt 统一调用 buildGenerationPromptLanguageRule(locale)，生成提示词默认跟随界面语言、用户显式指定时照办，禁止两处提示词各自硬编码语种字面量。"
+}

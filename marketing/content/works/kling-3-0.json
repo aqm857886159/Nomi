@@ -1,0 +1,174 @@
+{
+  "slug": "kling-3-0",
+  "sameModelAs": null,
+  "collection": null,
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "可灵3.0",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "可灵 3.0 作品",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Kling 3.0\" short film OR showcase OR demo",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Kling 3.0\" AI video",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "awesome kling 3",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=c8huoAtXGew",
+      "author": "FILM CRUX",
+      "authorIsMaker": false,
+      "readBack": "Kling 3.0 Full Tutorial | How to Make Cinematic AI Short Films",
+      "usesModelEvidence": "Kling 3.0 Full Tutorial | How to Make Cinematic AI Short Films",
+      "publishedAt": "2026-03-25",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 712917,
+        "likes": 944
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=yUBGI_kUm-g",
+      "author": "Kingy AI",
+      "authorIsMaker": false,
+      "readBack": "Kling AI 3.0 Is Built for Viral Content (Motion Control)",
+      "usesModelEvidence": "Kling AI 3.0 Is Built for Viral Content (Motion Control)",
+      "publishedAt": "2026-05-07",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 562806,
+        "likes": 402
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1djZ9BWEjW",
+      "author": "赛博聊AI",
+      "authorIsMaker": false,
+      "readBack": "可灵3.0和Seedance2.0对比，哪家更强？",
+      "usesModelEvidence": "可灵3.0和Seedance2.0对比，哪家更强？",
+      "publishedAt": "2026-02-18",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 386147,
+        "likes": 17090
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=b_RghITuQQM",
+      "author": "Dan Kieft",
+      "authorIsMaker": false,
+      "readBack": "STOP Wasting Credits & Master Kling 3.0 in 25 Minutes",
+      "usesModelEvidence": "STOP Wasting Credits & Master Kling 3.0 in 25 Minutes",
+      "publishedAt": "2026-02-24",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 257988,
+        "likes": null
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=aN8hD4c_mdI",
+      "author": "Jon Law",
+      "authorIsMaker": false,
+      "readBack": "Make Agency-Quality Product Ads With AI | Kling 3.0",
+      "usesModelEvidence": "Make Agency-Quality Product Ads With AI | Kling 3.0",
+      "publishedAt": "2026-05-12",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 155761,
+        "likes": 265
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1XFE26eEMP",
+      "author": "LilWukong",
+      "authorIsMaker": false,
+      "readBack": "【Lil Wukong】六耳 官方AI MV｜谋杀真我，成佛作祖 (使用AixTV制作 ）(Powered by 可灵3.0omni）",
+      "usesModelEvidence": "(Powered by 可灵3.0omni）",
+      "publishedAt": "2026-06-12",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 107036,
+        "likes": 5004
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=11hU2AoRA8M",
+      "author": "Planet Ai",
+      "authorIsMaker": false,
+      "readBack": "Kling 3.0 Make Insanely Realistic Ai Influencer Videos",
+      "usesModelEvidence": "Kling 3.0 Make Insanely Realistic Ai Influencer Videos",
+      "publishedAt": "2026-02-13",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 77979,
+        "likes": 1894
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1nsFHz1EJ2",
+      "author": "神奇的动物都在这里",
+      "authorIsMaker": false,
+      "readBack": "Seedance 2.0 对比 可灵 3.0",
+      "usesModelEvidence": "Seedance 2.0 对比 可灵 3.0",
+      "publishedAt": "2026-02-07",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 67580,
+        "likes": 801
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1MjfMBDE8Q",
+      "author": "这里是好AI啊",
+      "authorIsMaker": false,
+      "readBack": "评测 | 即梦Seedance2.0 vs 可灵3.0 omni，到底谁更强！？",
+      "usesModelEvidence": "即梦Seedance2.0 vs 可灵3.0 omni，到底谁更强！？",
+      "publishedAt": "2026-02-23",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 57586,
+        "likes": 1006
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=WmC1nqz10Qk",
+      "author": "Kling AI",
+      "authorIsMaker": true,
+      "readBack": "Deep Dive into Cinematic AI Films with Kling 3.0 & 3.0 Omni | Tutorial",
+      "usesModelEvidence": "Deep Dive into Cinematic AI Films with Kling 3.0 & 3.0 Omni",
+      "publishedAt": "2026-04-06",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 56424,
+        "likes": 615
+      }
+    }
+  ]
+}
