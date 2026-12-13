@@ -1,6 +1,7 @@
-import { app, ipcMain } from 'electron'
+import * as electron from 'electron'
 import type { LegacyTelemetryConsent, TelemetrySettingsView } from '../shared/contracts/telemetry'
 import { assertTrustedSender } from '../ipcSenderGuard'
+import { logWarn } from '../logging/logger'
 import { applyTelemetryConsent, deleteTelemetryData, readTelemetrySummary, recordTelemetryEvent } from '../telemetry/telemetryOutbox'
 import { isTelemetryProps, type TelemetryEventName, type TelemetryProps } from '../telemetry/telemetryEvents'
 import { clearTelemetrySession, markTelemetryDisclosed, migrateTelemetryConsent, readTelemetrySettings, writeTelemetrySettings } from '../telemetry/telemetrySettings'
@@ -11,7 +12,38 @@ import { modelClassOfVendor } from '../telemetry/agentToolFailureTelemetry'
 import { takeMainStallTelemetryWindow } from '../diagnostics/stallMonitor'
 import { mainStallCountBucket, mainStallMaxBucket } from '../shared/contracts/telemetry'
 
+const { app, ipcMain } = electron
+
 export type { TelemetrySettingsView } from '../shared/contracts/telemetry'
+
+export const TELEMETRY_CHANGED_IPC_CHANNEL = 'nomi:settings:telemetry-changed'
+
+let telemetryBroadcaster: ((channel: string, nextView: TelemetrySettingsView) => void) | undefined
+
+export function registerTelemetryBroadcaster(
+  broadcast: ((channel: string, nextView: TelemetrySettingsView) => void) | undefined,
+): void {
+  telemetryBroadcaster = broadcast
+}
+
+function broadcastTelemetryChange(nextView: TelemetrySettingsView): void {
+  if (telemetryBroadcaster) {
+    telemetryBroadcaster(TELEMETRY_CHANGED_IPC_CHANNEL, nextView)
+    return
+  }
+  const browserWindow = Object.prototype.hasOwnProperty.call(electron, 'BrowserWindow')
+    ? electron.BrowserWindow
+    : undefined
+  if (!browserWindow || typeof browserWindow.getAllWindows !== 'function') return
+  for (const win of browserWindow.getAllWindows()) {
+    if (win.isDestroyed() || win.webContents.isDestroyed()) continue
+    try {
+      win.webContents.send(TELEMETRY_CHANGED_IPC_CHANNEL, nextView)
+    } catch (error) {
+      logWarn('telemetry', 'window-sync-failed', undefined, error)
+    }
+  }
+}
 
 function view(settings = readTelemetrySettings()): TelemetrySettingsView {
   return { ...settings, endpointConfigured: intakeConfigured(), status: settings.enabled ? (intakeConfigured() ? 'configured' : 'unconfigured') : 'disabled' }
@@ -26,13 +58,17 @@ export function registerTelemetryIpc(): void {
     assertTrustedSender(event)
     const settings = migrateTelemetryConsent(legacy)
     applyTelemetryConsent(settings)
-    return view(settings)
+    const nextView = view(settings)
+    broadcastTelemetryChange(nextView)
+    return nextView
   })
   ipcMain.handle('nomi:settings:telemetry-disclosed', (event) => {
     assertTrustedSender(event)
     const settings = markTelemetryDisclosed()
     applyTelemetryConsent(settings)
-    return view(settings)
+    const nextView = view(settings)
+    broadcastTelemetryChange(nextView)
+    return nextView
   })
   ipcMain.handle('nomi:settings:telemetry-set', (event, payload: unknown) => {
     assertTrustedSender(event)
@@ -41,7 +77,9 @@ export function registerTelemetryIpc(): void {
     applyTelemetryConsent(readTelemetrySettings())
     const settings = writeTelemetrySettings(payload)
     applyTelemetryConsent(settings)
-    return view(settings)
+    const nextView = view(settings)
+    broadcastTelemetryChange(nextView)
+    return nextView
   })
   ipcMain.handle('nomi:settings:telemetry-summary', (event) => {
     assertTrustedSender(event)
@@ -50,7 +88,9 @@ export function registerTelemetryIpc(): void {
   ipcMain.handle('nomi:settings:telemetry-delete', (event) => {
     assertTrustedSender(event)
     clearTelemetrySession()
-    return deleteTelemetryData()
+    const result = deleteTelemetryData()
+    broadcastTelemetryChange(view())
+    return result
   })
   // APIMart verification owns an in-window balance recheck; the other model-connect entries settle directly in main.
   const modelChecks = new WeakMap<Electron.WebContents, number>()

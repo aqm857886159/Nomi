@@ -11,7 +11,6 @@ import {
   hasCompletedFirstAgentTurn,
   markFirstAgentTurnCompleted,
   canAskFirstAgentConsent,
-  markAgentConsentAsked,
   ONBOARDING_STATE_SYNC_EVENT,
   trackOnboardingPromptShownOnce,
   tryConsumeFirstGenerationTelemetry,
@@ -124,8 +123,10 @@ describe('onboardingState', () => {
     markChecklistStep('generated')
     expect(canAskFirstAgentConsent()).toBe(true)
 
-    // 问过一次 → 永久关闭
-    markAgentConsentAsked()
+    // 老版本 localStorage 残留标记（只读迁移兼容）仍保持 fail-closed；写函数已从单源删除
+    expect('markAgentConsentAsked' in onboardingState).toBe(false)
+    expect('markAgentConsentScopeAsked' in onboardingState).toBe(false)
+    localStorageStub.setItem('nomi:agent-consent-asked:v1', 'asked')
     expect(canAskFirstAgentConsent()).toBe(false)
   })
 
@@ -161,7 +162,7 @@ describe('onboardingState', () => {
   })
 
   it('ensureTelemetryMigrated 对同一 bridge 实例幂等只调一次 migrate 且返回 void（不缓存状态快照），失败后清除缓存允许重试', async () => {
-    markAgentConsentAsked()
+    localStorageStub.setItem('nomi:agent-consent-asked:v1', 'asked')
     const migrate = vi.fn<() => Promise<{ enabled: boolean }>>()
       .mockRejectedValueOnce(new Error('ipc transient'))
       .mockResolvedValue({ enabled: true })

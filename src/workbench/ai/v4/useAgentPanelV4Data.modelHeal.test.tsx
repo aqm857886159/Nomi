@@ -135,6 +135,16 @@ vi.mock('../../project/documentSessionPort', () => ({
 }))
 
 vi.mock('../../api/modelCatalogApi', () => ({
+  annotateCatalogModelContextWindows: <T,>(rows: readonly T[]) => [...rows],
+  getWorkbenchModelCatalogHealth: async () => ({
+    ok: true,
+    readOnly: null,
+    counts: { vendors: 1, enabledVendors: 1, models: 1, enabledModels: 1, mappings: 0, enabledMappings: 0, enabledApiKeys: 1 },
+    byKind: [],
+    issues: [],
+  }),
+  getWorkbenchModelCatalogSnapshot: async () => null,
+  listWorkbenchModelCatalogMappings: async () => [],
   listWorkbenchModelCatalogVendors: () => hoisted.listVendors(),
   listWorkbenchModelCatalogModels: (query?: { kind?: string; enabled?: boolean }) => hoisted.listModels(query),
 }))
@@ -164,6 +174,7 @@ vi.mock('../../generationCanvas/agent/proposalUndo', () => ({
   runProposalUndo: vi.fn(),
 }))
 
+import { resetCatalogStoreForTests } from '../../../config/modelCatalogCache'
 import { useAgentPanelV4Data, type AgentPanelV4Data } from './useAgentPanelV4Data'
 import { useAgentPanelV4Actions, type AgentPanelV4Actions } from './useAgentPanelV4Actions'
 
@@ -218,6 +229,7 @@ describe('Addendum C: saved assistantModelPref self-heals cleanly before send()'
 
   beforeEach(() => {
     installWindow()
+    resetCatalogStoreForTests()
     latestData = null
     latestActions = null
     hoisted.say.mockClear()
@@ -245,7 +257,7 @@ describe('Addendum C: saved assistantModelPref self-heals cleanly before send()'
   it('rewrites a retired saved preference to its usable successor and submits the successor on send()', async () => {
     setAssistantModelPref({ vendorKey: 'apimart', modelKey: 'deepseek-v4-flash' })
     const successor = textModel('apimart', 'deepseek-v4.1-flash', true)
-    hoisted.listModels.mockImplementation(async (query) => (query?.kind === 'text' ? [successor] : []))
+    hoisted.listModels.mockImplementation(async (query) => (!query?.kind || query.kind === 'text' ? [successor] : []))
 
     renderer = createReactTestRenderer()
     renderer.render(React.createElement(Harness))
@@ -263,7 +275,7 @@ describe('Addendum C: saved assistantModelPref self-heals cleanly before send()'
   it('clears a deleted saved preference and omits stale model on send()', async () => {
     setAssistantModelPref({ vendorKey: 'apimart', modelKey: 'deleted-legacy-model' })
     const active = textModel('apimart', 'deepseek-v4-pro', true)
-    hoisted.listModels.mockImplementation(async (query) => (query?.kind === 'text' ? [active] : []))
+    hoisted.listModels.mockImplementation(async (query) => (!query?.kind || query.kind === 'text' ? [active] : []))
 
     renderer = createReactTestRenderer()
     renderer.render(React.createElement(Harness))
@@ -286,7 +298,7 @@ describe('Addendum C: saved assistantModelPref self-heals cleanly before send()'
     let textCall = 0
     const staleReload = deferred<ModelCatalogModelDto[]>()
     hoisted.listModels.mockImplementation(async (query) => {
-      if (query?.kind !== 'text') return []
+      if (query?.kind && query.kind !== 'text') return []
       textCall += 1
       if (textCall === 1) return [primary, fallback]
       if (textCall === 2) return staleReload.promise
@@ -299,8 +311,8 @@ describe('Addendum C: saved assistantModelPref self-heals cleanly before send()'
     expect(latestData?.selectedModel?.modelKey).toBe('deepseek-v4-pro')
 
     // Trigger two rapid catalog-changed reloads; the newer one disables deepseek-v4-pro, then the stale one resolves late.
-    window.dispatchEvent(new Event('nomi-model-catalog-changed'))
-    window.dispatchEvent(new Event('nomi-model-catalog-changed'))
+    latestData!.reloadModels()
+    latestData!.reloadModels()
     await flush()
 
     staleReload.resolve([primary, fallback])
@@ -315,7 +327,7 @@ describe('Addendum C: saved assistantModelPref self-heals cleanly before send()'
   it('never submits an unvalidated retired/deleted saved pref if send() fires before initial catalog load settles', async () => {
     setAssistantModelPref({ vendorKey: 'apimart', modelKey: 'deleted-before-boot' })
     const pendingText = deferred<ModelCatalogModelDto[]>()
-    hoisted.listModels.mockImplementation(async (query) => (query?.kind === 'text' ? pendingText.promise : []))
+    hoisted.listModels.mockImplementation(async (query) => (!query?.kind || query.kind === 'text' ? pendingText.promise : []))
 
     renderer = createReactTestRenderer()
     renderer.render(React.createElement(Harness))

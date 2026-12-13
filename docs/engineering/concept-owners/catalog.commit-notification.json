@@ -14,11 +14,15 @@
     {
       "path": "electron/catalog/catalogStore.ts",
       "symbol": "commitCatalogChange"
+    },
+    {
+      "path": "electron/catalog/catalogSnapshotProjection.ts",
+      "symbol": "buildRendererCatalogSnapshot"
     }
   ],
   "forbidden_derivations": [],
   "allowed_consumers": [],
   "parity_test": "electron/capabilityCore/modelOnboarding/credentialInvariants.test.ts",
   "since": "2026-12-05",
-  "notes": "All application catalog writes, including credential writes, publish after persistence. The desktop startup callback delivers one payload-free invalidation per live window."
+  "notes": "All application catalog writes, including credential writes, publish after persistence via commitCatalogChange. The desktop startup callback delivers a monotonically revisioned, sanitized RendererCatalogSnapshotPayload (projected via projectRendererCatalogVendor, projectRendererCatalogModel, projectRendererCatalogMapping, and projectRendererCatalogHealth) to every live window."
 }

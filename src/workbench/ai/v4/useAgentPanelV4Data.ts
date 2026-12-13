@@ -13,7 +13,13 @@ import { readableToolName, readableToolSummary } from '../resident/residentToolD
 import { laneToolFailureDetail, laneToolFailureSummary } from '../lane/laneToolFailureText'
 import { projectV4Intervention } from './agentPanelV4Intervention'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { listWorkbenchModelCatalogModels, listWorkbenchModelCatalogVendors, type ModelCatalogModelDto, type ModelCatalogVendorDto } from '../../api/modelCatalogApi'
+import type { ModelCatalogModelDto } from '../../api/modelCatalogApi'
+import {
+  hydrateModelCatalog,
+  notifyModelOptionsRefresh,
+} from '../../../config/modelCatalogCache'
+import { useCatalogStoreState } from '../../../config/useModelOptions'
+import { assertNever } from '../../../../electron/shared/contracts/remoteState'
 import { listWorkbenchSkills, type SkillListItemDto } from '../../api/skillApi'
 import { skillForKey, skillLabelForKey } from '../../skillLibrary/skillDisplay'
 import { onSkillLibraryChanged } from '../../skillLibrary/skillLibraryChanged'
@@ -139,19 +145,41 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
   const spend = useAgentPanelSpendCard(snapshot.spend)
   const primaryPending = snapshot.active.pending
   const pendingRecords = React.useMemo(() => primaryPending ? [{ call: primaryPending }] : [], [primaryPending])
-  const [models, setModels] = React.useState<readonly ModelCatalogModelDto[]>([])
-  const [vendors, setVendors] = React.useState<Readonly<Record<string, string>>>({})
+  const catalogState = useCatalogStoreState()
+  const { models, vendors, generationModels } = React.useMemo<{
+    models: readonly ModelCatalogModelDto[]
+    vendors: Readonly<Record<string, string>>
+    generationModels: readonly ModelCatalogModelDto[]
+  }>(() => {
+    const snap = (() => {
+      switch (catalogState.status) {
+        case 'ready':
+          return catalogState.data
+        case 'loading':
+        case 'failed':
+          return catalogState.stale ?? null
+        case 'uninitialized':
+          return null
+        default:
+          return assertNever(catalogState)
+      }
+    })()
+    if (!snap) return { models: [], vendors: {}, generationModels: [] }
+    const enabledModels = snap.models.filter((row) => row.enabled)
+    const textRows = enabledModels.filter((row) => row.kind === 'text')
+    const genRows = Object.freeze(enabledModels.filter((row) => row.kind === 'image' || row.kind === 'video'))
+    return {
+      models: filterUsableAssistantTextModels(textRows),
+      vendors: Object.fromEntries(snap.vendors.map((row) => [row.key, row.name])),
+      generationModels: genRows,
+    }
+  }, [catalogState])
   const [selectedModelId, setSelectedModelId] = React.useState(() => {
     const pref = getAssistantModelPref()
     return pref ? encodeModelIdentity(pref) : ''
   })
-  const reloadSeqRef = React.useRef(0)
-  const mountedRef = React.useRef(true)
-  const modelsRef = React.useRef<readonly ModelCatalogModelDto[]>([])
-  const modelsLoadedRef = React.useRef(false)
   const [skills, setSkills] = React.useState<readonly SkillListItemDto[]>([])
   const skillLabel = React.useCallback((key: string) => skillLabelForKey(skills, key, i18n.language), [skills, i18n.language])
-  const [generationModels, setGenerationModels] = React.useState<readonly ModelCatalogModelDto[]>([])
   const orderedVendorKeys = useVendorPreferenceOrder()
   // 「新建卡片默认模型」已经有一个 owner（`generationModelDefaults`，设置页那四行读写的也是它）。
   // 弹层接的是同一份，不是第二份偏好——否则「Agent 生成时用哪个模型」会有两个答案。
@@ -164,6 +192,7 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     void loadGenerationModelDefaults().catch(() => undefined)
   }, [])
 
+  const catalogReady = catalogState.status === 'ready' && catalogState.data.fullModelsLoaded
   const reconcileStoredPref = React.useCallback((usable: readonly ModelCatalogModelDto[]) => {
     const currentPref = getAssistantModelPref()
     const reconciled = reconcileAssistantModelPref(currentPref, usable)
@@ -180,53 +209,22 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     }
   }, [])
 
-  const reloadModels = React.useCallback(() => {
-    const seq = ++reloadSeqRef.current
-    void Promise.all([
-      listWorkbenchModelCatalogVendors(),
-      listWorkbenchModelCatalogModels({ kind: 'text', enabled: true }),
-      listWorkbenchModelCatalogModels({ kind: 'image', enabled: true }),
-      listWorkbenchModelCatalogModels({ kind: 'video', enabled: true }),
-    ])
-      .then(([vendorRows, modelRows, imageRows, videoRows]: [ModelCatalogVendorDto[], ModelCatalogModelDto[], ModelCatalogModelDto[], ModelCatalogModelDto[]]) => {
-        if (!mountedRef.current || reloadSeqRef.current !== seq) return
-        setGenerationModels(Object.freeze([...imageRows, ...videoRows]))
-        const usable = filterUsableAssistantTextModels(modelRows)
-        modelsRef.current = usable
-        modelsLoadedRef.current = true
-        setModels(usable)
-        setVendors(Object.fromEntries(vendorRows.map((row) => [row.key, row.name])))
-        reconcileStoredPref(usable)
-      })
-      .catch(() => {
-        // 读失败保留上一份模型列表：清空会让模型钮变成一个空壳，看起来像「模型没了」，
-        // 而真相是「这一次没读到」（2026-09-21 同形横扫，配置不许静默消失）。
-        if (!mountedRef.current || reloadSeqRef.current !== seq) return
-      })
-    return () => {
-      if (reloadSeqRef.current === seq) reloadSeqRef.current += 1
-    }
-  }, [reconcileStoredPref])
-
   React.useEffect(() => {
-    mountedRef.current = true
-    const cancel = reloadModels()
-    const onChange = (): void => {
-      reloadModels()
-    }
+    if (!catalogReady) return
+    reconcileStoredPref(models)
     const onPrefChange = (): void => {
-      if (!modelsLoadedRef.current) return
-      reconcileStoredPref(modelsRef.current)
+      reconcileStoredPref(models)
     }
-    window.addEventListener('nomi-model-catalog-changed', onChange)
     window.addEventListener('nomi:assistant-model-changed', onPrefChange)
     return () => {
-      mountedRef.current = false
-      cancel?.()
-      window.removeEventListener('nomi-model-catalog-changed', onChange)
       window.removeEventListener('nomi:assistant-model-changed', onPrefChange)
     }
-  }, [reconcileStoredPref, reloadModels])
+  }, [catalogReady, models, reconcileStoredPref])
+
+  const reloadModels = React.useCallback(() => {
+    notifyModelOptionsRefresh('all')
+    void hydrateModelCatalog({ force: true })
+  }, [])
 
   const reloadSkills = React.useCallback(() => {
     listWorkbenchSkills()
