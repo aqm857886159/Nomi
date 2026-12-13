@@ -9,7 +9,6 @@ import type { ConnectionCertificationService } from "../integrationCertification
 import { redactAdapterSecrets } from "./redaction";
 import { isTerminalAdapterRunStage } from "../shared/contracts/providerAdapterContract";
 import { defaultVendorAuthTypeForProviderKind } from "../shared/catalog/vendorAuth";
-
 type LiveConfig = {
   invocationId: string;
   sourceVendorKey: string;

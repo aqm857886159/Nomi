@@ -243,6 +243,10 @@
       "reason": "供应商身份与字段丢失提示的领域规则"
     },
     {
+      "path": "electron/shared/catalog/",
+      "reason": "模型目录与供应商鉴权的跨进程共享领域契约（Arch Wave W0-B：统一收口 VendorAuthType 与协议默认推导，复用 modelAccessCapabilities.ts 唯一字面量真源；先查别人见 docs/plan/2026-12-13-arch-w0b-model-facts.md ★0）"
+    },
+    {
       "path": "electron/shared/builtinVendorIdentity*",
       "reason": "内置供应商身份：我们策展过的那批供应商的稳定标识"
     },
