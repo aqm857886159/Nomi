@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { drawTextBox } from './textOverlayCanvas'
-import { resolveTextBox, wrapTextToWidth } from './textLayout'
+import { resolveTextBox, wrapTextToWidth } from '../../../electron/shared/timeline/textLayout'
 import type { TimelineTextClip } from '../../../electron/shared/timeline/timelineTypes'
 
 // 用「1 码点 = 1 单位宽」的假 measureText，让折行可预测，并验证 drawTextBox 的折行

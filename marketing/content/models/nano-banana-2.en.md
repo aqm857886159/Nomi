@@ -6,7 +6,6 @@ released: "2026-02-26"
 checkedAt: "2026-12-12"
 headline: Google's image model with Pro-level generation and editing at Flash speed, taking up to 14 reference images.
 description: "Nano Banana 2 in Nomi: 4 supported providers, 71 aspect ratios and pixel sizes, 14 reference images, AA-Image v2.1 benchmarks, and Nano Banana 3 comparison."
-verdict: Battle-tested across 4 Nomi providers (Kie.ai, APIMart, fal.ai, Runway Dev) with 71 aspect ratios and 14 references, Nano Banana 2 remains a dependable high-speed workhorse for 1K–4K production; step up to Nano Banana 3 for 8K upscales.
 bestFor:
   - High-availability 1K–4K production across 4 Nomi API providers without single-vendor bottlenecks
   - Ultra-wide website headers and skyscraper banners using 71 supported aspect ratios and pixel presets (4:1, 8:1, 1:8, 21:9)
@@ -17,23 +16,11 @@ notFor:
   - Very small background faces and rare calligraphic scripts can soften or misspell
 evaluation:
   - benchmark: aa-image-t2i
-    date: "2026-12-12"
-    rank: 16
-    rankRange: [15, 17]
-    elo: 1145
-    ci: 10
-    votes: 17309
     variant: Gemini 3.1 Flash Image
-    summary: "Places #16 on the current AA-Image-T2I v2.1 scale (17,309 samples); sibling checkpoint Nano Banana 2.1 ranks #11 (1,171 ± 11 Elo) and Nano Banana 3 ranks #5 (1,212 ± 14 Elo)."
+    summary: Dependable text-to-image baseline for fast daily concepting and multi-size asset production.
   - benchmark: aa-image-editing
-    date: "2026-12-12"
-    rank: 21
-    rankRange: [18, 25]
-    elo: 1127
-    ci: 11
-    votes: 18001
     variant: Gemini 3.1 Flash Image
-    summary: "Places #21 on AA Image Editing v2.1 across 18,001 samples, backed by 4-provider availability for daily edits."
+    summary: Consistent localized editing backed by multi-provider availability for high-volume workflows.
 cases:
   - title: 21:9 Hero Banner with Negative Space
     scenario: Keep warm-beige copy safe space on the left while lighting a commercial kettle on the right

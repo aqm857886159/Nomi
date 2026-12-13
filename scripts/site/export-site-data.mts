@@ -22,7 +22,7 @@ import { mergeChannelDuration, projectChannelFacts, type ChannelDuration } from 
 import { MODEL_ARCHETYPES } from "../../electron/shared/modelArchetypes/builtInCatalog.ts";
 import { dedupeModelOptions, modelCatalogLifecycle } from "../../src/config/modelIdentity.ts";
 import { toCatalogModelOptions } from "../../src/config/modelOptionMappers.ts";
-import { isReleasedForSite, resolveReleasedVersion } from "./released-version.mjs";
+import { isReleasedForSite, readCommittedReleasedVersion } from "./released-version.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const OUT_JSON = path.join(root, "marketing/data/site-data.json");
@@ -35,20 +35,11 @@ const checkOnly = process.argv.includes("--check");
 const listNamesOnly = process.argv.includes("--names");
 
 /**
- * 最新已发布版本：写导出时读 git 标签（或 NOMI_SITE_RELEASED_VERSION），并记进 site-data.json；
- * --check 只读已提交的那个值，所以核对结果只由仓库内容决定，发版后不会让门岗在同步 PR 合入前变红。
- * 拿不到就是 null：声明了 available-since 的技能一律不展示。
+ * 最新已发布版本：生成与 --check 一律只读已提交 site-data.json 的 releasedVersion，不读 git 标签或环境变量。
+ * 版本刷新只经显式步骤 pnpm run site:refresh-releases。
  */
-function releasedVersionForExport(): string | null {
-  if (checkOnly && !process.env.NOMI_SITE_RELEASED_VERSION) {
-    try {
-      const prior = JSON.parse(fs.readFileSync(OUT_JSON, "utf8")) as { releasedVersion?: string };
-      return prior.releasedVersion ?? null;
-    } catch {
-      return null;
-    }
-  }
-  return resolveReleasedVersion({ cwd: root });
+export function releasedVersionForExport(siteDataFile = OUT_JSON): string {
+  return readCommittedReleasedVersion(siteDataFile);
 }
 
 type Localized = { "zh-CN": string; en: string };
@@ -158,7 +149,14 @@ type MediaEntry = {
   fileHashes?: Record<string, string>;
 };
 
-async function deriveMedia(sourceFile: string, name: string, manifest: MediaEntry[], widths: readonly number[] = MEDIA_WIDTHS, artworkFile?: string) {
+async function deriveMedia(
+  sourceFile: string,
+  name: string,
+  manifest: MediaEntry[],
+  widths: readonly number[] = MEDIA_WIDTHS,
+  artworkFile?: string,
+  namesOnly = listNamesOnly,
+) {
   const source = path.relative(root, sourceFile).replaceAll("\\", "/");
   const sourceHash = sha256(sourceFile);
   const prior = previousMedia.get(source);
@@ -170,7 +168,7 @@ async function deriveMedia(sourceFile: string, name: string, manifest: MediaEntr
     const fileName = `${name}-${width}.webp`;
     const target = path.join(MEDIA_DIR, fileName);
     files[width] = `${MEDIA_URL}/${fileName}`;
-    if (listNamesOnly) continue;
+    if (namesOnly) continue;
     // Compare committed digests on any OS. Native rasterizers can encode identical pixels differently.
     if (artworkHash && fs.existsSync(target)) fileHashes[width] = sha256(target);
     if (checkOnly) continue;
@@ -193,7 +191,7 @@ async function deriveMedia(sourceFile: string, name: string, manifest: MediaEntr
 
 let previousMedia = new Map<string, MediaEntry>();
 
-async function exportLibrary(media: MediaEntry[], releasedVersion: string | null) {
+async function exportLibrary(media: MediaEntry[], releasedVersion: string | null, { namesOnly = listNamesOnly } = {}) {
   const { records, diagnostics } = await discoverSkillRecords([{ path: path.join(root, "skills"), origin: "builtin" }]);
   const errors = diagnostics.filter((diagnostic) => diagnostic.type === "error");
   if (errors.length) throw new Error(`技能目录有错误：\n${errors.map((error) => `- ${error.path}: ${error.message}`).join("\n")}`);
@@ -210,18 +208,34 @@ async function exportLibrary(media: MediaEntry[], releasedVersion: string | null
     if (record.directoryName.startsWith("curated-") && !illustration) {
       throw new Error(`${record.directoryName}: public curated skills require a hand-drawn illustration`);
     }
-    if (illustration) {
-      if (curation.preview?.path !== "assets/cover.png" || curation.preview.type !== "image" || curation.preview.sourceUrl) {
-        throw new Error(`${record.directoryName}: use the local illustration as the skill preview`);
-      }
-      if (!checkOnly && !listNamesOnly) await renderIllustration(path.join(record.packageDir, "assets"), false);
-    }
     // Genuine app output can remain in its skill package. Only illustrated skill previews go on the site.
     const publicMedia = curation.kind === "effect" || illustration ? curation.preview : undefined;
     const previewFile = publicMedia ? path.join(record.packageDir, publicMedia.path) : null;
     const artworkFile = illustration ? path.join(record.packageDir, "assets/cover.svg") : undefined;
+    if (illustration) {
+      if (curation.preview?.path !== "assets/cover.png" || curation.preview.type !== "image" || curation.preview.sourceUrl) {
+        throw new Error(`${record.directoryName}: use the local illustration as the skill preview`);
+      }
+      if (!checkOnly && !namesOnly) {
+        const sourceRel = previewFile ? path.relative(root, previewFile).replaceAll("\\", "/") : "";
+        const prior = previousMedia.get(sourceRel);
+        const artworkMatchesCommitted = Boolean(
+          previewFile
+            && artworkFile
+            && fs.existsSync(previewFile)
+            && fs.existsSync(artworkFile)
+            && prior?.artworkHash === sha256(artworkFile)
+            && prior?.sourceHash === sha256(previewFile)
+            && MEDIA_WIDTHS.every((width) => {
+              const target = path.join(MEDIA_DIR, `${record.directoryName}-${width}.webp`);
+              return fs.existsSync(target) && prior?.fileHashes?.[width] === sha256(target);
+            }),
+        );
+        if (!artworkMatchesCommitted) await renderIllustration(path.join(record.packageDir, "assets"), false);
+      }
+    }
     const preview = previewFile && fs.existsSync(previewFile) && publicMedia?.type === "image"
-      ? { ...await deriveMedia(previewFile, record.directoryName, media, MEDIA_WIDTHS, artworkFile), provenance: publicMedia.provenance, sourceUrl: publicMedia.sourceUrl ?? null }
+      ? { ...await deriveMedia(previewFile, record.directoryName, media, MEDIA_WIDTHS, artworkFile, namesOnly), provenance: publicMedia.provenance, sourceUrl: publicMedia.sourceUrl ?? null }
       : null;
     library.push({
       name: record.directoryName,
@@ -277,6 +291,10 @@ async function exportExpressions(media: MediaEntry[]) {
 
 // ---------- 写出 / 核对 ----------
 
+export async function exportedSkillNames(releasedVersion: string | null): Promise<string[]> {
+  return (await exportLibrary([], releasedVersion, { namesOnly: true })).map((item) => item.name);
+}
+
 async function main() {
   const mediaManifestFile = path.join(root, "marketing/data/site-media.json");
   if (fs.existsSync(mediaManifestFile)) {
@@ -286,7 +304,7 @@ async function main() {
   const media: MediaEntry[] = [];
   const releasedVersion = releasedVersionForExport();
   if (listNamesOnly) {
-    console.log(JSON.stringify((await exportLibrary([], releasedVersion)).map((item) => item.name)));
+    console.log(JSON.stringify(await exportedSkillNames(releasedVersion)));
     return;
   }
   const data = {
@@ -320,7 +338,9 @@ async function main() {
   console.log(`wrote ${path.relative(root, OUT_JSON)}: ${data.models.length} models, ${data.library.length} library items, ${data.collections.length} collections, ${data.expressions.length} expressions, ${media.length} media`);
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}

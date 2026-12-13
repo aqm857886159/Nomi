@@ -317,25 +317,6 @@
         }
       ]
     },
-    "electron/productionRun/productionRunRepository.ts": {
-      "kind": "frozen",
-      "max": 832,
-      "reason": "新口径落地时已超线，冻结，按职责逐步拆",
-      "topDeclarations": [
-        {
-          "name": "createProductionRunRepository",
-          "lines": 628
-        },
-        {
-          "name": "summarize",
-          "lines": 24
-        },
-        {
-          "name": "readJsonLines",
-          "lines": 13
-        }
-      ]
-    },
     "electron/capabilityCore/apimartGenerationProvider.ts": {
       "kind": "frozen",
       "max": 810,

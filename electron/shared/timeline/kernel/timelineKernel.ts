@@ -1,61 +1,21 @@
-import type { TimelineClip, TimelineClipAudio, TimelineState, TimelineTextClip, TimelineTrack, TimelineTransition } from '../timelineTypes'
+import { framingPatchSchema, hasTextLayout, textLayoutPatchSchema, type TextLayoutPatch } from '../../agentCapabilities/timelineVisuals'
+import { isFramableClip, setClipFraming } from '../clipFraming'
+import type { TimelineEditPlanInput } from '../../agentCapabilities/timelineRead'
+import { nearestLegalStart } from '../timelinePlacement'
+import { removeTextClip, updateTextClipFont, updateTextClipText, updateTextClipTransform } from '../timelineTextEdit'
+import type { TimelineClip, TimelineClipAudio, TimelineState, TimelineTextClip, TimelineTrack, TimelineTrackType, TimelineTransition } from '../timelineTypes'
 import { MAX_CLIP_GAIN_DB, MIN_CLIP_GAIN_DB, resolveClipAudio } from '../clipAudio'
 import { diagnostic, isInteger, isNonNegativeInteger, validateTimeline, type TimelineDiagnostic } from './timelineValidation'
 import { resolveTimelineTransitionFeedback } from '../timelineVisualFeedback'
 export { validateTimeline, type TimelineDiagnostic, type TimelineDiagnosticSeverity, type TimelineValidationResult } from './timelineValidation'
 
-/**
- * P0 editor operations deliberately operate on the existing TimelineState.
- * The kernel owns validation and transaction semantics; UI/store adapters can
- * translate richer commands into this small, deterministic set later.
- */
+// Most operations are already fully discriminated on the wire. The kernel
+// also accepts readonly media selections and narrows text by its action.
+type WireOperation = TimelineEditPlanInput['operations'][number]
 export type TimelineOperation =
-  | {
-      kind: 'move'
-      clipId: string
-      startFrame: number
-      targetTrackId?: string
-    }
-  | {
-      kind: 'remove'
-      clipId?: string
-      clipIds?: readonly string[]
-      ripple?: boolean
-    }
-  | {
-      kind: 'split'
-      clipId: string
-      atFrame: number
-      rightClipId?: string
-    }
-  | {
-      kind: 'trim'
-      clipId: string
-      edge: 'left' | 'right'
-      deltaFrame: number
-    }
-  | {
-      kind: 'source-window'
-      clipId: string
-      sourceStartFrame: number
-      sourceEndFrame: number
-    }
-  | {
-      kind: 'ripple'
-      fromFrame: number
-      deltaFrame: number
-      trackId?: string
-      includeText?: boolean
-    }
-  | {
-      kind: 'transition'
-      action: 'set' | 'remove'
-      fromClipId: string
-      toClipId: string
-      type?: TimelineTransition['type']
-      durationFrames?: number
-    }
-  | {
+  | Exclude<WireOperation, { kind: 'text' | 'remove' }>
+  | { kind: 'remove'; clipId?: string; clipIds?: readonly string[]; ripple?: boolean }
+  | (TextLayoutPatch & {
       kind: 'text'
       action: 'add'
       id: string
@@ -64,7 +24,9 @@ export type TimelineOperation =
       style: TimelineTextClip['style']
       startFrame: number
       endFrame: number
-    }
+    })
+  | (TextLayoutPatch & { kind: 'text'; action: 'layout'; clipId: string })
+  | { kind: 'text'; action: 'remove'; clipId: string }
   | {
       kind: 'text'
       action: 'edit'
@@ -83,12 +45,6 @@ export type TimelineOperation =
       clipId: string
       startFrame: number
       endFrame: number
-    }
-  | {
-      kind: 'clip-audio'
-      clipId: string
-      /** Patch: omitted fields keep the clip's current value, so a caller can change one knob without a stale read. */
-      audio: TimelineClipAudio
     }
 
 export type TimelineDiffEntry = {
@@ -409,33 +365,62 @@ function applyTransition(timeline: TimelineState, operation: Extract<TimelineOpe
   return { timeline: candidate, diagnostics: [] }
 }
 
-function findTextIndex(timeline: TimelineState, clipId: string): number {
-  return timeline.textClips.findIndex((clip) => clip.id === clipId)
+function applyTextLayout(timeline: TimelineState, id: string, patch: TextLayoutPatch): OperationResult {
+  const { position, scale, fontFamily } = patch
+  const parsed = textLayoutPatchSchema.safeParse({ position, scale, fontFamily })
+  if (!parsed.success || !hasTextLayout(parsed.data)) {
+    return operationError('text_layout_invalid', 'operation', 'Provide a valid position, scale or font id')
+  }
+  const transformed = updateTextClipTransform(timeline, id, parsed.data)
+  return { timeline: fontFamily ? updateTextClipFont(transformed, id, fontFamily) : transformed, diagnostics: [] }
 }
 
 function applyText(timeline: TimelineState, operation: Extract<TimelineOperation, { kind: 'text' }>): OperationResult {
+  const id = operation.action === 'add' ? operation.id : operation.clipId
+  const current = timeline.textClips.find(clip => clip.id === id)
   if (operation.action === 'add') {
-    if (!isNonNegativeInteger(operation.startFrame) || !isInteger(operation.endFrame) || operation.endFrame <= operation.startFrame) {
-      return operationError('text_time_invalid', 'operation', 'Text range must be a non-empty frame range')
-    }
-    if ([...timeline.tracks.flatMap((track) => track.clips), ...timeline.textClips].some((clip) => clip.id === operation.id)) {
-      return operationError('text_id_conflict', 'operation.id', `Text clip id already exists: ${operation.id}`)
-    }
-    const clip: TimelineTextClip = { id: operation.id, text: operation.text, style: operation.style, startFrame: operation.startFrame, endFrame: operation.endFrame, ...(operation.sourceNodeId ? { sourceNodeId: operation.sourceNodeId } : {}) }
-    return { timeline: { ...timeline, textClips: [...timeline.textClips, clip] }, diagnostics: [] }
+    if (current || findClip(timeline, id)) return operationError('text_id_conflict', 'operation.id', `Text clip id already exists: ${id}`)
+  } else if (!current) {
+    return operationError('text_clip_not_found', 'operation.clipId', `Text clip not found: ${id}`)
   }
-  const index = findTextIndex(timeline, operation.clipId)
-  if (index < 0) return operationError('text_clip_not_found', 'operation.clipId', `Text clip not found: ${operation.clipId}`)
-  const current = timeline.textClips[index]
-  let updated: TimelineTextClip
-  if (operation.action === 'edit') updated = { ...current, text: operation.text }
-  else if (operation.action === 'style') updated = { ...current, style: operation.style }
-  else {
-    if (!isNonNegativeInteger(operation.startFrame) || !isInteger(operation.endFrame) || operation.endFrame <= operation.startFrame) return operationError('text_time_invalid', 'operation', 'Text range must be a non-empty frame range')
-    updated = { ...current, startFrame: operation.startFrame, endFrame: operation.endFrame }
+
+  switch (operation.action) {
+    case 'remove': return { timeline: removeTextClip(timeline, id), diagnostics: [] }
+    case 'edit': return { timeline: updateTextClipText(timeline, id, operation.text), diagnostics: [] }
+    case 'layout': return applyTextLayout(timeline, id, operation)
+    case 'style': {
+      const textClips = timeline.textClips.map(clip => clip.id === id ? { ...clip, style: operation.style } : clip)
+      return { timeline: { ...timeline, textClips }, diagnostics: [] }
+    }
+    case 'add':
+    case 'time': {
+      if (!isNonNegativeInteger(operation.startFrame) || !isInteger(operation.endFrame) || operation.endFrame <= operation.startFrame) {
+        return operationError('text_time_invalid', 'operation', 'Text range must be a non-empty frame range')
+      }
+      // Place before hashing, just as the manual editor does. Commit normalization
+      // must not have to move any of the spans the user already reviewed.
+      const duration = operation.endFrame - operation.startFrame
+      const others = timeline.textClips.filter(clip => clip.id !== id)
+      const startFrame = nearestLegalStart(others, duration, operation.startFrame)
+      const range = { startFrame, endFrame: startFrame + duration }
+      const textClips = operation.action === 'add'
+        ? [...others, { id, text: operation.text, style: operation.style, ...range, ...(operation.sourceNodeId ? { sourceNodeId: operation.sourceNodeId } : {}) }]
+        : timeline.textClips.map(clip => clip.id === id ? { ...clip, ...range } : clip)
+      const next = { ...timeline, textClips }
+      return operation.action === 'add' && hasTextLayout(operation)
+        ? applyTextLayout(next, id, operation)
+        : { timeline: next, diagnostics: [] }
+    }
   }
-  const textClips = timeline.textClips.map((clip, clipIndex) => clipIndex === index ? updated : clip)
-  return { timeline: { ...timeline, textClips }, diagnostics: [] }
+}
+
+function applyClipFraming(timeline: TimelineState, operation: Extract<TimelineOperation, { kind: 'clip-framing' }>): OperationResult {
+  const source = findClip(timeline, operation.clipId)
+  if (!source) return operationError('clip_not_found', 'operation.clipId', `Clip not found: ${operation.clipId}`)
+  if (!isFramableClip(source.clip)) return operationError('clip_framing_unsupported', 'operation.clipId', 'Only image and video clips support framing')
+  const patch = framingPatchSchema.safeParse(operation.framing)
+  if (!patch.success) return operationError('clip_framing_invalid', 'operation.framing', patch.error.issues[0].message)
+  return { timeline: setClipFraming(timeline, operation.clipId, patch.data), diagnostics: [] }
 }
 
 function applyClipAudio(timeline: TimelineState, operation: Extract<TimelineOperation, { kind: 'clip-audio' }>): OperationResult {
@@ -480,6 +465,7 @@ function applyOperation(timeline: TimelineState, operation: TimelineOperation): 
     case 'ripple': return applyRipple(timeline, operation)
     case 'transition': return applyTransition(timeline, operation)
     case 'text': return applyText(timeline, operation)
+    case 'clip-framing': return applyClipFraming(timeline, operation)
     case 'clip-audio': return applyClipAudio(timeline, operation)
   }
 }

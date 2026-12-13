@@ -1,3 +1,4 @@
+import type { TimelineClip, TimelineState } from './timelineTypes'
 // 取景（fit / 缩放 / 平移）——预览、WebM canvas、ffmpeg filtergraph 三处渲染共用的单一公式。
 //
 // 这是 P0-5「所见即所得」的真相源：取景从 `TimelinePreview` 局部 state 提升为 `TimelineClip.framing`
@@ -5,6 +6,8 @@
 //   - 预览（DOM/CSS）：object-fit contain/cover + transform translate/scale（px = frac × stageSize）。
 //   - WebM canvas：computeFramedRect() 数值计算 + drawImage。
 //   - filtergraph：ffmpeg 运行期表达式 scale=w='F*iw':h='F*ih' + overlay=x='(main_w-overlay_w)/2+ox*main_w'。
+
+import { FRAMING_SCALE_MIN as SCALE_MIN, FRAMING_SCALE_MAX as SCALE_MAX } from '../agentCapabilities/timelineVisuals'
 
 export type ClipFit = 'contain' | 'cover'
 
@@ -20,10 +23,6 @@ export type ClipFraming = {
 }
 
 export const DEFAULT_CLIP_FRAMING: ClipFraming = { fit: 'contain', scale: 1, offsetX: 0, offsetY: 0 }
-
-// 与预览 clampPreviewScale 同步：缩放上下限 [0.25, 4]。
-const SCALE_MIN = 0.25
-const SCALE_MAX = 4
 
 export function clampFramingScale(value: number): number {
   if (!Number.isFinite(value)) return 1
@@ -81,4 +80,41 @@ export function computeFramedRect(
   const x = (frameW - width) / 2 + framing.offsetX * frameW
   const y = (frameH - height) / 2 + framing.offsetY * frameH
   return { x, y, width, height }
+}
+
+/** 只有图/视频片段能调取景——音频没有画面，文字叠加层走自己的样式控件。 */
+export function isFramableClip(clip: TimelineClip): boolean {
+  return clip.type === 'image' || clip.type === 'video'
+}
+
+/**
+ * 设置某个媒体 clip 的取景（patch 合并到现有 framing，缺省补默认、清洗、缩放 clamp）。
+ * 找不到 clip 或结果无变化 → 返回原 timeline（引用不变，供 store 跳过 persistRevision 自增）。
+ */
+export function setClipFraming(timeline: TimelineState, clipId: string, patch: Partial<ClipFraming>): TimelineState {
+  const id = String(clipId || '').trim()
+  if (!id) return timeline
+  let changed = false
+  const tracks = timeline.tracks.map((track) => {
+    const index = track.clips.findIndex((clip) => clip.id === id)
+    if (index < 0) return track
+    const current = track.clips[index]
+    const nextFraming = resolveClipFraming({ framing: { ...current.framing, ...patch } })
+    const prevFraming = resolveClipFraming(current)
+    if (
+      nextFraming.fit === prevFraming.fit &&
+      nextFraming.scale === prevFraming.scale &&
+      nextFraming.offsetX === prevFraming.offsetX &&
+      nextFraming.offsetY === prevFraming.offsetY &&
+      current.framing !== undefined
+    ) {
+      return track
+    }
+    changed = true
+    return {
+      ...track,
+      clips: track.clips.map((clip) => (clip.id === id ? { ...clip, framing: nextFraming } : clip)),
+    }
+  })
+  return changed ? { ...timeline, tracks } : timeline
 }

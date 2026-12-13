@@ -24,16 +24,9 @@ import {
 } from './timeline/timelineEdit'
 import { applyRegeneratedResultToClip } from './generationCanvas/model/buildClipFromGenerationNode'
 import type { GenerationNodeResult } from './generationCanvas/model/generationCanvasTypes'
-import {
-  addTextClip,
-  moveTextClip,
-  removeTextClip,
-  resizeTextClip,
-  updateTextClipFont,
-  updateTextClipText,
-  updateTextClipTransform,
-} from './timeline/timelineTextEdit'
-import type { Vec2 } from './timeline/overlayTransform'
+import { addTextClip, moveTextClip, resizeTextClip } from './timeline/timelineTextEdit'
+import { removeTextClip, updateTextClipFont, updateTextClipText, updateTextClipTransform } from '../../electron/shared/timeline/timelineTextEdit'
+import type { Vec2 } from '../../electron/shared/timeline/overlayTransform'
 import { createDefaultTimeline, normalizeTimeline } from '../../electron/shared/timeline/timelineMath'
 import type { TimelineClip, TimelineState, TimelineTextStyle, TimelineTrackType } from '../../electron/shared/timeline/timelineTypes'
 import type { TimelineTransition } from '../../electron/shared/timeline/timelineTypes'

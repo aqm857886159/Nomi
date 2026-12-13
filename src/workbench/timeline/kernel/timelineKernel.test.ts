@@ -198,6 +198,52 @@ describe('timeline kernel operations', () => {
     expect(overlap.diagnostics[0]?.code).toBe('clip_audio_fade_overlap')
   })
 
+  it('patches visual framing, preserving previous fields and the original timeline', () => {
+    const state = timeline([clip('a', 0, 30)])
+    state.tracks.push({ id: 'images', type: 'image', label: 'Images', clips: [clip('i', 0, 30, 'image')] })
+    const result = applyTimelineOperations(state, [
+      { kind: 'clip-framing', clipId: 'a', framing: { fit: 'cover', scale: 4, offsetX: -0.3 } },
+      { kind: 'clip-framing', clipId: 'a', framing: { offsetY: 0.2 } },
+      { kind: 'clip-framing', clipId: 'i', framing: { scale: 0.25 } },
+    ])
+    expect(result.ok).toBe(true)
+    expect(result.timeline.tracks[0].clips[0].framing).toEqual({ fit: 'cover', scale: 4, offsetX: -0.3, offsetY: 0.2 })
+    expect(result.timeline.tracks[2].clips[0].framing).toMatchObject({ fit: 'contain', scale: 0.25 })
+    expect(state.tracks[0].clips[0].framing).toBeUndefined()
+  })
+
+  it('rejects missing targets, empty or unsafe patches and audio framing atomically', () => {
+    const state = timeline([clip('a', 0, 30)], [clip('sound', 0, 30, 'audio')])
+    for (const [clipId, framing, code] of [
+      ['missing', { scale: 2 }, 'clip_not_found'], ['sound', { scale: 2 }, 'clip_framing_unsupported'],
+      ['a', {}, 'clip_framing_invalid'], ['a', { offsetX: Infinity }, 'clip_framing_invalid'],
+      ['a', { scale: 0.24 }, 'clip_framing_invalid'],
+    ] as const) {
+      const result = applyTimelineOperations(state, [
+        { kind: 'text', action: 'remove', clipId: 'caption' }, { kind: 'clip-framing', clipId, framing },
+      ])
+      expect(result.diagnostics[0]).toMatchObject({ code, operationIndex: 1 })
+      expect(result.timeline).toBe(state)
+    }
+    expect(applyTimelineOperation(state, { kind: 'text', action: 'remove', clipId: 'a' }).diagnostics[0].code).toBe('text_clip_not_found')
+    expect(applyTimelineOperation(state, { kind: 'remove', clipId: 'caption' }).ok).toBe(false)
+  })
+
+  it('preserves implicit style placement and patches only requested text fields', () => {
+    const state = timeline()
+    const result = applyTimelineOperations(state, [
+      { kind: 'text', action: 'layout', clipId: 'caption', scale: 5, fontFamily: 'songti' },
+      { kind: 'text', action: 'style', clipId: 'caption', style: 'title' },
+      { kind: 'text', action: 'add', id: 'intro', text: 'Intro', style: 'title', startFrame: 0, endFrame: 5, position: { x: 0, y: 1 }, scale: 0.2, fontFamily: 'kaiti' },
+      { kind: 'text', action: 'layout', clipId: 'intro', scale: 1.5 },
+    ])
+    expect(result.ok).toBe(true)
+    expect(result.timeline.textClips[0]).toEqual({ ...state.textClips[0], style: 'title', scale: 5, fontFamily: 'songti' })
+    expect(result.timeline.textClips[1]).toMatchObject({ startFrame: 20, endFrame: 25, position: { x: 0, y: 1 }, scale: 1.5, fontFamily: 'kaiti' })
+    const removed = applyTimelineOperation(result.timeline, { kind: 'text', action: 'remove', clipId: 'intro' })
+    expect(removed.timeline.textClips).toEqual([result.timeline.textClips[0]])
+  })
+
   it('adds and retimes text clips with strict non-empty ranges', () => {
     const state = timeline([clip('a', 0, 30)])
     const added = applyTimelineOperation(state, { kind: 'text', action: 'add', id: 'caption-2', text: 'new', style: 'title', startFrame: 30, endFrame: 45 })

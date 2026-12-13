@@ -4,7 +4,7 @@ import { answeredSubmissionFailure, providerExplicitlyRejected, type NotDispatch
 import { observeGenerationSubmission } from "../tasks/generationSettlement";
 import { matchNomiErrorCode, tagNomiError } from "../shared/nomiErrorCodes";
 import { authorizeSubmission } from "./approvalPolicy";
-import type { ProductionRunRepository } from "./productionRunRepository";
+import { ProductionRunRevisionConflictError, type ProductionRunRepository } from "./productionRunRepository";
 import type { ProductionRunIntentLog } from "./productionRunIntentLog";
 import type { ProductionRunLock, ProductionRunLockLease } from "./productionRunLock";
 import { OUTPUT_RETRIEVAL_FAILED, type ProductionJob, type ProductionRun, type RunCommand } from "./productionRunTypes";
@@ -129,6 +129,11 @@ function requiredJob(run: ProductionRun, jobId: string): ProductionJob {
   const job = run.jobs.find((value) => value.jobId === jobId);
   if (!job) throw new Error(`Production job not found: ${jobId}`);
   return job;
+}
+
+function isRevisionConflict(error: unknown): boolean {
+  return error instanceof ProductionRunRevisionConflictError
+    || (error instanceof Error && error.name === "ProductionRunRevisionConflictError");
 }
 
 export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
@@ -264,7 +269,11 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
     return run;
   }
 
-  async function submitOnce(request: SubmissionOutboxRequest, fencingEpoch = 0): Promise<SubmissionOutboxResult> {
+  async function submitOnce(
+    request: SubmissionOutboxRequest,
+    fencingEpoch = 0,
+    assertOwned: () => void = () => undefined,
+  ): Promise<SubmissionOutboxResult> {
     let run = requiredRun(deps.repository, request.projectId, request.runId);
     const job = requiredJob(run, request.jobId);
     if (job.status === "provider_accepted" && job.providerTaskId) {
@@ -340,18 +349,53 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
     run = deps.repository.executeBatch(request.projectId, request.runId, run.revision, preDispatch).at(-1)!.run;
     let acceptedId: string | undefined;
     function recordAcceptance(taskId: string): void {
-      if (acceptedId === taskId) return;
+      if (acceptedId === taskId) {
+        assertOwned();
+        const current = requiredRun(deps.repository, request.projectId, request.runId);
+        if (requiredJob(current, request.jobId).status === "provider_accepted") run = current;
+        return;
+      }
       if (acceptedId || !taskId.trim()) throw new Error("Conflicting submission receipt");
-      // 已受理 + 收尾一次落盘（发动机收敛第一刀第 3 步的性能尾巴：受理之后原来是三次整份落盘）。
-      const accepting = requiredRun(deps.repository, request.projectId, request.runId);
-      const accepted = deps.repository.executeBatch(request.projectId, request.runId, accepting.revision, [{
-        commandId: `${request.runId}:${request.jobId}:${requiredJob(accepting, request.jobId).attempt}:provider-accepted`,
-        type: "job.status",
-        payload: { jobId: request.jobId, status: "provider_accepted", patch: { providerTaskId: taskId } },
-        issuedAt: now(),
-      }, ...(request.acceptedCommands?.(accepting) ?? [])]);
-      run = accepted.at(-1)!.run;
-      acceptedId = taskId;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        assertOwned();
+        const accepting = requiredRun(deps.repository, request.projectId, request.runId);
+        const acceptingJob = requiredJob(accepting, request.jobId);
+        if (acceptingJob.status === "provider_accepted") {
+          if (acceptingJob.providerTaskId && acceptingJob.providerTaskId !== taskId) {
+            throw new Error("Conflicting submission receipt");
+          }
+          if (acceptingJob.providerTaskId === taskId) {
+            const trailing = request.acceptedCommands?.(accepting) ?? [];
+            if (trailing.length > 0) {
+              try {
+                run = deps.repository.executeBatch(request.projectId, request.runId, accepting.revision, trailing).at(-1)!.run;
+              } catch (error) {
+                if (attempt === 0 && isRevisionConflict(error)) continue;
+                throw error;
+              }
+            } else {
+              run = accepting;
+            }
+            acceptedId = taskId;
+            return;
+          }
+        }
+        try {
+          // 已受理 + 收尾一次落盘（发动机收敛第一刀第 3 步的性能尾巴：受理之后原来是三次整份落盘）。
+          const accepted = deps.repository.executeBatch(request.projectId, request.runId, accepting.revision, [{
+            commandId: `${request.runId}:${request.jobId}:${acceptingJob.attempt}:provider-accepted`,
+            type: "job.status",
+            payload: { jobId: request.jobId, status: "provider_accepted", patch: { providerTaskId: taskId } },
+            issuedAt: now(),
+          }, ...(request.acceptedCommands?.(accepting) ?? [])]);
+          run = accepted.at(-1)!.run;
+          acceptedId = taskId;
+          return;
+        } catch (error) {
+          if (attempt === 0 && isRevisionConflict(error)) continue;
+          throw error;
+        }
+      }
     }
     const dispatchInput: ProviderDispatchInput = {
       run,
@@ -413,6 +457,7 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
             recordAcceptance(durableId);
             return { providerTaskId: durableId, run };
           }
+          assertOwned();
           const recovered = requiredRun(deps.repository, request.projectId, request.runId);
           const recoveredJob = requiredJob(recovered, request.jobId);
           if (recoveredJob.status === "provider_accepted" && recoveredJob.providerTaskId) {
@@ -450,9 +495,9 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
     const key = `${request.projectId}:${request.runId}:${request.jobId}`;
     // 交的整段（落「提交中」→ 派发 → 受理 / 未知）登记在本宿主仓库上：恢复门凭它不把同一宿主手上还在交的这一笔判成结果未知。
     const execute = () => deps.repository.trackSubmission(request.projectId, request.runId, async () => deps.lockLease
-      ? (deps.lock?.assertOwned(deps.lockLease), submitOnce(request, deps.lockLease.fencingEpoch))
+      ? (deps.lock?.assertOwned(deps.lockLease), submitOnce(request, deps.lockLease.fencingEpoch, () => deps.lock?.assertOwned(deps.lockLease!)))
       : deps.lock
-        ? deps.lock.withLock((lease) => submitOnce(request, lease.fencingEpoch))
+        ? deps.lock.withLock((lease) => submitOnce(request, lease.fencingEpoch, () => deps.lock!.assertOwned(lease)))
         : submitOnce(request));
     return dedupeSubmission(inflight, key, execute, { ttlMs: 0 });
   }

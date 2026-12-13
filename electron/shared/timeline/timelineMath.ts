@@ -11,6 +11,7 @@ import {
 } from './timelineTypes'
 import { resolveClipFraming, type ClipFraming } from './clipFraming'
 import { resolveClipAudio } from './clipAudio'
+import { clampScale } from './overlayTransform'
 import { nearestLegalStart } from './timelinePlacement'
 
 const DEFAULT_TIMELINE_SCALE = 1
@@ -110,7 +111,7 @@ function normalizeTextClip(input: unknown): TimelineTextClip | null {
     const py = normalizeUnitInterval((rawPos as Record<string, unknown>).y)
     if (px !== null && py !== null) clip.position = { x: px, y: py }
   }
-  if (Number.isFinite(Number(raw.scale))) clip.scale = Math.min(5, Math.max(0.2, Number(raw.scale)))
+  if (Number.isFinite(Number(raw.scale))) clip.scale = clampScale(Number(raw.scale))
   if (Number.isFinite(Number(raw.rotation))) clip.rotation = Number(raw.rotation)
   if (typeof raw.fontFamily === 'string' && raw.fontFamily) clip.fontFamily = raw.fontFamily
   return clip

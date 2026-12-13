@@ -18,6 +18,10 @@
     {
       "path": "electron/shared/timeline/kernel/timelineKernel.ts",
       "symbol": "timelineContentOf"
+    },
+    {
+      "path": "electron/shared/timeline/kernel/timelineKernel.ts",
+      "symbol": "applyText"
     }
   ],
   "forbidden_derivations": [],

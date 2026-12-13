@@ -7,7 +7,7 @@ import {
   pixelToCenter,
   snapCenterToGuides,
   type Vec2,
-} from '../timeline/overlayTransform'
+} from '../../../electron/shared/timeline/overlayTransform'
 
 type TransformPatch = { position?: Vec2; scale?: number }
 

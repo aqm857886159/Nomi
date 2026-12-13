@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { createDefaultTimeline, normalizeTimeline, resolveActiveTextClipsAtFrame, computeTimelineDuration } from '../../../electron/shared/timeline/timelineMath'
-import { addTextClip, moveTextClip, removeTextClip, resizeTextClip, updateTextClipText, updateTextClipTransform, updateTextClipFont } from './timelineTextEdit'
-import { resolveTextBox } from './textLayout'
-import { resolveFontStack, normalizeTextFontId } from './textFonts'
+import { addTextClip, moveTextClip, resizeTextClip } from './timelineTextEdit'
+import { removeTextClip, updateTextClipFont, updateTextClipText, updateTextClipTransform } from '../../../electron/shared/timeline/timelineTextEdit'
+import { resolveTextBox } from '../../../electron/shared/timeline/textLayout'
+import { resolveFontStack, normalizeTextFontId } from '../../../electron/shared/timeline/textFonts'
 
 describe('timeline 文字 clip 编辑', () => {
   it('addTextClip 在 playhead 处加默认 3s 文字 clip', () => {

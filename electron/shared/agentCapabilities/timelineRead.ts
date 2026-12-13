@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { framingPatchSchema, framingSchema, hasTextLayout, textLayoutPatchSchema, textLayoutSchema } from "./timelineVisuals";
 import { flattenDiscriminatedUnion } from "./flatModelInput";
 
 import type { CapabilityContract } from "./capabilityContract";
@@ -91,13 +92,15 @@ const textActionFields = {
   edit: ["clipId", "text"],
   style: ["clipId", "style"],
   time: ["clipId", "startFrame", "endFrame"],
+  layout: ["clipId"], remove: ["clipId"],
 } as const;
 
 export const timelineTextRequirements = Object.entries(textActionFields)
-  .map(([action, fields]) => "text " + action + " requires " + fields.join(", ")).join(". ");
+  .map(([action, fields]) => "text " + action + " requires " + fields.join(", ") + (action === "layout" ? " and position, scale or fontFamily" : "")).join(". ");
 
 const textOperationSchema = z.object({
-  kind: z.literal("text"), action: z.enum(["add", "edit", "style", "time"]),
+  kind: z.literal("text"), action: z.enum(["add", "edit", "style", "time", "layout", "remove"]),
+  ...textLayoutPatchSchema.shape,
   id: canonicalIdSchema.optional(), clipId: canonicalIdSchema.optional(), sourceNodeId: canonicalIdSchema.optional(),
   text: z.string().trim().min(1).optional(), style: z.enum(["caption", "title"]).optional(),
   startFrame: nonNegativeFrameSchema.optional(), endFrame: nonNegativeFrameSchema.optional(),
@@ -109,6 +112,17 @@ const textOperationSchema = z.object({
       message: "text " + value.action + " requires " + required.join(", "),
     });
   }
+  const allowed: readonly string[] = [
+    ...required,
+    ...(value.action === "add" ? ["sourceNodeId"] : []),
+    ...(value.action === "add" || value.action === "layout" ? Object.keys(textLayoutPatchSchema.shape) : []),
+  ];
+  for (const key of Object.keys(value)) {
+    if (key !== "kind" && key !== "action" && !allowed.includes(key)) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: `text ${value.action} forbids ${key}` });
+    }
+  }
+  if (value.action === "layout" && !hasTextLayout(value)) context.addIssue({ code: z.ZodIssueCode.custom, message: "text layout requires position, scale or fontFamily" });
 });
 
 const clipAudioOperationSchema = z
@@ -143,6 +157,7 @@ export const timelineOperationSchema = z.union([
   transitionOperationSchema,
   textOperationSchema,
   clipAudioOperationSchema,
+  z.object({ kind: z.literal("clip-framing"), clipId: canonicalIdSchema, framing: framingPatchSchema }).strict(),
 ]);
 
 export const timelineEditPlanSchema = z
@@ -245,6 +260,7 @@ const projectedClipSchema = z
     durationFrames: nonNegativeFrameSchema,
     sourceWindow: sourceWindowSchema,
     audio: projectedClipAudioSchema.optional(),
+    framing: framingSchema.optional(),
     text: z.string().optional(),
     sourceAvailable: z.boolean(),
   })
@@ -263,6 +279,7 @@ const projectedTextClipSchema = z
     sourceNodeId: canonicalIdSchema.optional(),
     text: z.string(),
     style: z.enum(["caption", "title"]),
+    ...textLayoutSchema.shape,
     startFrame: nonNegativeFrameSchema,
     endFrame: nonNegativeFrameSchema,
   })

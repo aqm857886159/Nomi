@@ -121,7 +121,7 @@ const READ_TOOL = {
   name: MCP_READ_TOOL_NAME,
   title: '读取项目与制作状态',
   description: '按 target 读取只读投影；不改状态、不花钱。\n'
-    + 'For target=canvas only (canvas reads use this tool with target=canvas):\n'
+    + 'For target=canvas only:\n'
     + CANVAS_READ_ADAPTER_TOOL.description,
   inputSchema: {
     type: 'object',

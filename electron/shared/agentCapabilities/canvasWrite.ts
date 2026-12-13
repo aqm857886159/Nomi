@@ -270,14 +270,14 @@ const stagingReferenceActionInputSchema = z
   .object({
     operation: z.literal("create_staging_reference"),
     shotClientId: canonicalIdSchema.describe("Target shot, keyframe, or video node client id.").optional(),
-    characters: stagingReferenceParamsSchema.shape.characters.describe("Characters and poses in the staging reference."),
-    layout: z.string().trim().min(1).describe("Character layout vocabulary.").optional(),
-    camera: stagingReferenceParamsSchema.shape.camera.describe("Reference camera framing."),
+    characters: stagingReferenceParamsSchema.shape.characters.describe("Characters and poses."),
+    layout: z.string().trim().min(1).describe("Character layout.").optional(),
+    camera: stagingReferenceParamsSchema.shape.camera.describe("Camera framing."),
     environment: z.string().trim().min(1).describe("Lighting environment.").optional(),
-    crowd: stagingReferenceParamsSchema.shape.crowd.describe("Optional background crowd grid."),
+    crowd: stagingReferenceParamsSchema.shape.crowd.describe("Background crowd grid."),
     sceneTemplate: z.string().trim().min(1).describe("Gray-model scene template.").optional(),
-    props: stagingReferenceParamsSchema.shape.props.describe("Gray-model props in the reference.").optional(),
-    customBlocking: z.string().trim().min(1).describe("Free-form staging composition instruction.").optional(),
+    props: stagingReferenceParamsSchema.shape.props.describe("Gray-model props.").optional(),
+    customBlocking: z.string().trim().min(1).describe("Free-form staging.").optional(),
   })
   .strict();
 
@@ -285,13 +285,13 @@ const cameraMoveActionInputSchema = z
   .object({
     operation: z.literal("create_camera_move"),
     shotClientId: canonicalIdSchema.describe("Target shot, keyframe, or video node client id.").optional(),
-    move: z.string().trim().min(1).describe("Canonical camera move vocabulary.").optional(),
-    customMove: z.string().trim().min(1).describe("Free-form camera movement instruction.").optional(),
+    move: z.string().trim().min(1).describe("Canonical camera move.").optional(),
+    customMove: z.string().trim().min(1).describe("Free-form camera move.").optional(),
     speed: z.string().trim().min(1).describe("Camera move speed.").optional(),
     shot: z.string().trim().min(1).describe("Camera framing.").optional(),
-    subjectPose: z.string().trim().min(1).describe("Subject pose vocabulary.").optional(),
+    subjectPose: z.string().trim().min(1).describe("Subject pose.").optional(),
     sceneTemplate: z.string().trim().min(1).describe("Gray-model scene template.").optional(),
-    props: cameraMoveParamsObjectSchema.shape.props.describe("Gray-model props in the camera move reference.").optional(),
+    props: cameraMoveParamsObjectSchema.shape.props.describe("Gray-model props.").optional(),
   })
   .strict();
 

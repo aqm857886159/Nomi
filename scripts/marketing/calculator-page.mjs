@@ -223,7 +223,7 @@ export function renderCalculatorPage(locale, runtimeFacts) {
     css: libraryCss() + calculatorCss,
     main,
     alternateHref: byLocale[otherLocale(locale)].path,
-    extraScript: calculatorClientJs(locale),
+    extraScripts: [calculatorClientJs(locale)],
   })
 }
 

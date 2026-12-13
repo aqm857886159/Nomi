@@ -6,7 +6,6 @@ released: "2026-02-26"
 checkedAt: "2026-12-12"
 headline: 谷歌图像模型，Pro 级生成改图效果，Flash 级速度，一次最多带 14 张参考图。
 description: Nano Banana 2 在 Nomi 中的能力与实战指南：4 家高可用供应商、71 种极端画幅与像素尺寸、14 张参考图、AA-Image v2.1 评测与升级对比。
-verdict: 经实战检验的高速性价比图像主力，覆盖 4 家 Nomi 供应商（Kie.ai、APIMart、fal.ai、Runway Dev）、71 种画幅尺寸和 14 张参考图；如需 8K 放大请直接升级 Nano Banana 3。
 bestFor:
   - 在 4 家供应商之间灵活切换、不易拥堵的日常 1K–4K 高频商业出图
   - 网站超宽头图与极端长条物料（支持 4:1、8:1、1:8、21:9 等 71 种画幅与固定尺寸）
@@ -17,23 +16,11 @@ notFor:
   - 画面角落极小人脸或冷僻书法字形偶有模糊或拼写偏差
 evaluation:
   - benchmark: aa-image-t2i
-    date: "2026-12-12"
-    rank: 16
-    rankRange: [15, 17]
-    elo: 1145
-    ci: 10
-    votes: 17309
     variant: Gemini 3.1 Flash Image
-    summary: "在 AA-Image-T2I v2.1 现行基准尺度上位列第 16（17,309 样本）；同系升级档 Nano Banana 2.1 为 #11（1,171 ± 11 Elo），Nano Banana 3 为 #5（1,212 ± 14 Elo）。"
+    summary: 在现行文生图基准上保持稳健水准，适合高速试稿与日常批量商业配图。
   - benchmark: aa-image-editing
-    date: "2026-12-12"
-    rank: 21
-    rankRange: [18, 25]
-    elo: 1127
-    ci: 11
-    votes: 18001
     variant: Gemini 3.1 Flash Image
-    summary: 在 AA 图像编辑榜位列第 21（18,001 样本），依托 4 家渠道备份仍适合日常高频改图。
+    summary: 依托多渠道高可用接入，适合高频日常局部改图与多尺寸衍生。
 cases:
   - title: 21:9 左侧负空间电商头图
     scenario: 左侧保留干净纯色区域叠加网页标题，右侧放高质感摄影棚商品

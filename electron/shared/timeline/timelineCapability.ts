@@ -1,3 +1,6 @@
+import { resolveClipFraming, isFramableClip } from './clipFraming'
+import { resolveOverlayTransform } from './textLayout'
+import { DEFAULT_TEXT_FONT_ID, normalizeTextFontId } from './textFonts'
 import { TIMELINE_DIFF_ENTRY_LIMIT, timelineReadSemanticInputSchema, timelineEditPlanSchema, type TimelineEditPlanInput, type TimelineReadInput } from '../agentCapabilities/timelineRead'
 import { timelineWriteSemanticInputSchema, type TimelineWriteInput, type TimelineWriteResult } from '../agentCapabilities/timelineWrite'
 import { SurfacePortWireError } from '../surfacePortBinding'
@@ -76,17 +79,22 @@ function compactClip(clip: TimelineTrack['clips'][number], trackId: string): Jso
       ? { sourceWindow: null }
       : { sourceWindow: { startFrame: clip.offsetStartFrame, endFrame: clip.frameCount - clip.offsetEndFrame } }),
     ...(clip.text ? { text: clip.text } : {}),
+    ...(isFramableClip(clip) ? { framing: resolveClipFraming(clip) } : {}),
     ...(clip.audio ? { audio: resolveClipAudio(clip.audio, clip.endFrame - clip.startFrame) } : {}),
     sourceAvailable: Boolean(clip.url),
   }
 }
 
 function compactTextClip(clip: TimelineTextClip): JsonRecord {
+  const { position, scale } = resolveOverlayTransform(clip)
   return {
     id: clip.id,
     sourceNodeId: clip.sourceNodeId,
     text: clip.text,
     style: clip.style,
+    position: { ...position },
+    scale,
+    fontFamily: normalizeTextFontId(clip.fontFamily) ?? DEFAULT_TEXT_FONT_ID,
     startFrame: clip.startFrame,
     endFrame: clip.endFrame,
   }

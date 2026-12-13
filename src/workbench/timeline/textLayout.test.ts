@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { wrapTextToWidth } from './textLayout'
+import { wrapTextToWidth } from '../../../electron/shared/timeline/textLayout'
 
 // 等宽度量：每个码点算 1 个单位宽。让折行断言可预测（真实 canvas 传 ctx.measureText().width）。
 const unitMeasure = (text: string): number => Array.from(text).length
