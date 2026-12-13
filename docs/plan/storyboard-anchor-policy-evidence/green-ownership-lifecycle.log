@@ -1,9 +1,0 @@
-
- RUN  v4.1.8 /Users/aoqimin/Desktop/Nomi-anchor-policy
-
-
- Test Files  5 passed (5)
-      Tests  41 passed (41)
-   Start at  17:04:12
-   Duration  4.35s (transform 7.40s, setup 211ms, import 11.84s, tests 188ms, environment 0ms)
-

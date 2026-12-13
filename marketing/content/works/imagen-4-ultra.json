@@ -1,0 +1,146 @@
+{
+  "slug": "imagen-4-ultra",
+  "sameModelAs": null,
+  "collection": null,
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "Imagen 4",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "Imagen 4 Ultra",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "Google \"Imagen 4\" showcase OR test",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Imagen 4 Ultra\" review OR showcase",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "awesome imagen 4",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=UB8XU2kE-VE",
+      "author": "Joshua Cleopas",
+      "authorIsMaker": false,
+      "readBack": "Google Gemini’s Imagen Ultra 4 Blew My Mind. Posters, Business Ads & Storybooks for work in Minutes!",
+      "usesModelEvidence": "Google Gemini’s Imagen Ultra 4 Blew My Mind.",
+      "publishedAt": "2025-08-29",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 29033,
+        "likes": 991
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=Azwg982tpvM",
+      "author": "Critical Creator",
+      "authorIsMaker": false,
+      "readBack": "Google Imagen 4 – Stunning AI Images IN SECONDS! Full Test vs Midjourney & ChatGPT Image Generator",
+      "usesModelEvidence": "Google Imagen 4 – Stunning AI Images IN SECONDS!",
+      "publishedAt": "2025-05-26",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 11869,
+        "likes": 179
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=_-FgcOdzivg",
+      "author": "DropCoding",
+      "authorIsMaker": false,
+      "readBack": "Google Imagen 4: Crea imágenes Impresionantes con IA en segundos",
+      "usesModelEvidence": "Google Imagen 4: Crea imágenes Impresionantes con IA en segundos",
+      "publishedAt": "2025-05-24",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 6186,
+        "likes": 270
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=nhGY81AI5Vw",
+      "author": "Excelerator",
+      "authorIsMaker": false,
+      "readBack": "Imagen 4: Google's Latest AI Image Generation Model",
+      "usesModelEvidence": "Imagen 4: Google's Latest AI Image Generation Model",
+      "publishedAt": "2025-05-27",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 5562,
+        "likes": 108
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=sgsPTid7ARY",
+      "author": "AsapGuide",
+      "authorIsMaker": false,
+      "readBack": "How to Create CRISP Images with Imagen 4 for FREE with Your Google Account",
+      "usesModelEvidence": "How to Create CRISP Images with Imagen 4 for FREE",
+      "publishedAt": "2025-10-25",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 4869,
+        "likes": 86
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=eaRvOTKIYdo",
+      "author": "David Zamora",
+      "authorIsMaker": false,
+      "readBack": "Google Imagen 4: Lo MEJOR en Generación de Imágenes con IA (Ejemplos Reales)",
+      "usesModelEvidence": "Google Imagen 4: Lo MEJOR en Generación de Imágenes con IA",
+      "publishedAt": "2025-05-25",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 4436,
+        "likes": 174
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=ORvFgLCZjzk",
+      "author": "كل يوم موقع جديد",
+      "authorIsMaker": false,
+      "readBack": "أقوى نموذج صور من جوجل نزل مجانًا Imagen 4 Ultra … وبيقدّم نتائج خيالية!",
+      "usesModelEvidence": "Imagen 4 Ultra",
+      "publishedAt": "2025-06-26",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 2092,
+        "likes": 121
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=_nCQs0P_ZwE",
+      "author": "Desire",
+      "authorIsMaker": false,
+      "readBack": "Google AI: Imagen 4 vs Imagen 3 Showdown on Whisk",
+      "usesModelEvidence": "Google AI: Imagen 4 vs Imagen 3 Showdown on Whisk",
+      "publishedAt": "2025-06-03",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 724,
+        "likes": 15
+      }
+    }
+  ]
+}

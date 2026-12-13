@@ -1,5 +1,6 @@
 // 三个库页面的中英文案。数据（模型、技能、提示词）不在这里——这里只有页面上的固定字句与每个分组的一段导语。
 // 两种语言的键必须一一对应（assertLibraryCopyParity）。
+import { PRICE_CHECKED } from '../prices.mjs'
 
 const zhCN = {
   crumbHome: '首页',
@@ -132,8 +133,8 @@ const zhCN = {
       { tag: '重参考商业短片', title: 'Seedance 2.5（50 份参考）', body: '30 张图 + 10 段视频 + 10 段音频参考，原生 4K 与分段括号音画语法，5 家渠道可接。', slug: 'seedance-2-5' },
       { tag: '多镜头与原生 4K', title: '可灵 3.0（原生 4K / 60fps）', body: '单次 3–15 秒内排多镜头故事板并支持多语种口型同步，是 AA-Video v2.1 的 1,000 Elo 基准锚点。', slug: 'kling-3-0' },
       { tag: '竖屏广告与皮肤光影', title: 'Veo 3.1（Ingredients 3 图参考）', body: '原生 9:16 竖屏、48kHz 立体声与写实自然光，适合把 Nano Banana 产出的物料直接做成 4–8 秒短片。', slug: 'veo-3-1' },
-      { tag: '8K 放大与分层设计', title: 'Nano Banana 3（直出 8K）', body: 'AA-Image-T2I v2.1 排名 #5（1,212 ± 14 Elo）、Higgsfield Image Arena #2，支持 14 张参考图与 8K 放大，适合电商抠图、品牌视觉与印刷级物料。', slug: 'nano-banana-3' },
-      { tag: '文字排版与生图天花板', title: 'GPT Image 2.6 Sunburst（#1 T2I）', body: 'AA-Image-T2I v2.1 榜首（1,266 Elo），复杂排版、商品包装与 16 张参考多轮改图最稳；草稿阶段可先用 Flare 档。', slug: 'gpt-image-2-6-sunburst' },
+      { tag: '8K 放大与分层设计', title: 'Nano Banana 3（直出 8K）', body: '在 AA 文生图与 Higgsfield 图片盲测均居前列，支持 14 张参考图与 8K 放大，适合电商抠图、品牌视觉与印刷级物料。', slug: 'nano-banana-3' },
+      { tag: '文字排版与生图旗舰', title: 'GPT Image 2.6 Sunburst（旗舰精修）', body: '在 AA 文生图盲测领跑，复杂排版、商品包装与 16 张参考多轮改图最稳；草稿阶段可先用 Flare 档。', slug: 'gpt-image-2-6-sunburst' },
     ],
     pickOpen: '看模型详解 →',
     videoKicker: '02 / 视频模型横向对比',
@@ -149,8 +150,8 @@ const zhCN = {
     faqs: [
       { q: '同一部片子里可以同时用可灵、Seedance 2.5、Veo 3.1 和 Nano Banana 3 吗？', a: '可以。在 Nomi 的分镜表和生成画布里，每个镜头和节点都独立绑定模型与供应商。常见工作流是先用 Nano Banana 3 或 GPT Image 2.6 Sunburst 定下角色和场景关键帧，再分别交给 Seedance 2.5、可灵 3.0 或 HappyWan 生成视频。' },
       { q: '为什么不同榜单里的 Elo 分数不能直接拿来相减？', a: 'Artificial Analysis（例如 AA-Video v2.1、AA-Image v2.1）会定期重新锚定基准分数，Higgsfield Video Arena 也使用独立的盲测样本池。因此阅读横向对比时必须连同排行榜名称、版本号和快照日期一起看。' },
-      { q: 'HappyWan 还没有 Artificial Analysis 官方分数，怎么判断适不适合我的项目？', a: '截至 2026-12-12，HappyWan 暂未进入 AA-Video v2.1 公开榜，但在 Higgsfield Video Arena 以内部代号 Black Falcon 排名 #1（1,202.6 Elo，胜率 67.97%）。你可以先在 Nomi 中用 HappyWan Prime 480P 跑低成本小样验证动态和音画效果，再切到 1080P 成片。' },
-      { q: '如何在 Nomi 里查这些模型的通道参考价？', a: 'Nomi 软件自身不收订阅费也不加价，模型调用费用直付给所选渠道；部分已核实对标价格的模型会在价格透明页展示截至 2026-12-07 的公开对照表，并在画布发送键旁实时显示预估用量。' },
+      { q: 'HappyWan 还没有 Artificial Analysis 官方分数，怎么判断适不适合我的项目？', a: '截至 2026-12-12，HappyWan 暂未进入 AA-Video v2.1 公开榜，但在 Higgsfield Video Arena 以内部代号 Black Falcon 位居榜首（具体分数见上方对比矩阵）。你可以先在 Nomi 中用 HappyWan Prime 480P 跑低成本小样验证动态和音画效果，再切到 1080P 成片。' },
+      { q: '如何在 Nomi 里查这些模型的通道参考价？', a: `Nomi 软件自身不收订阅费也不加价，模型调用费用直付给所选渠道；已核实公开价格的模型会在模型详情页与价格透明页展示截至 ${PRICE_CHECKED} 的公开预估表，并在画布发送键旁实时显示预估用量。` },
     ],
   },
   prompts: {
@@ -364,8 +365,8 @@ const english = {
       { tag: 'Heavy omni-reference', title: 'Seedance 2.5 (50 refs)', body: 'Up to 30 images + 10 videos + 10 audio clips, native 4K, bracketed audio syntax, and 5 supported Nomi providers.', slug: 'seedance-2-5' },
       { tag: 'Multi-cut native 4K', title: 'Kling 3.0 (native 4K / 60fps)', body: 'Up to 6 scripted cuts in 3–15 s with multilingual lip-sync; serves as the 1,000 Elo anchor baseline on AA-Video v2.1.', slug: 'kling-3-0' },
       { tag: 'Vertical ads & skin lighting', title: 'Veo 3.1 (Ingredients 3 refs)', body: 'Native 9:16 portrait video, 48kHz stereo sound, and natural daylight realism—ideal downstream of Nano Banana stills.', slug: 'veo-3-1' },
-      { tag: '8K upscale & 14 refs', title: 'Nano Banana 3 (up to 8K)', body: '#5 on AA-Image-T2I v2.1 (1,212 ± 14 Elo) and #2 on Higgsfield Image Arena, with 14 reference images and crisp 8K upscaling for design and product assets.', slug: 'nano-banana-3' },
-      { tag: '#1 T2I & dense text', title: 'GPT Image 2.6 Sunburst (#1 T2I)', body: 'Leads AA-Image-T2I v2.1 (1,266 Elo) for complex typography and 16-reference editing; pair with Flare for fast drafts.', slug: 'gpt-image-2-6-sunburst' },
+      { tag: '8K upscale & 14 refs', title: 'Nano Banana 3 (up to 8K)', body: 'Top-tier across AA Text-to-Image and Higgsfield Image Arena, with 14 reference images and crisp 8K upscaling for design and product assets.', slug: 'nano-banana-3' },
+      { tag: 'Flagship T2I & dense text', title: 'GPT Image 2.6 Sunburst (Flagship)', body: 'Leads AA-Image-T2I v2.1 for complex typography and 16-reference editing; pair with Flare for fast drafts.', slug: 'gpt-image-2-6-sunburst' },
     ],
     pickOpen: 'Read model dossier →',
     videoKicker: '02 / Video Model Matrix',
@@ -381,8 +382,8 @@ const english = {
     faqs: [
       { q: 'Can I mix Kling 3.0, Seedance 2.5, Veo 3.1, and Nano Banana 3 in one project?', a: 'Yes. In Nomi’s storyboard table and spatial canvas, every shot node binds its own model and provider. Creators routinely generate character/product stills in Nano Banana 3 or GPT Image 2.6 Sunburst, then animate shots across Seedance 2.5, Kling 3.0, or HappyWan.' },
       { q: 'Why shouldn’t I compare Elo scores across different benchmarks?', a: 'Artificial Analysis periodically re-anchors leaderboard scales (such as AA-Video v2.1 and AA-Image v2.1), and Higgsfield Video Arena evaluates an independent blind pool. Always read Elo numbers alongside their exact leaderboard version and date.' },
-      { q: 'HappyWan isn’t on Artificial Analysis yet—how should I evaluate it for production?', a: 'As of 2026-12-12, HappyWan has no confirmed AA-Video v2.1 entry, though it ranks #1 on Higgsfield Video Arena (1,202.6 Elo, 67.97% win rate) under stealth codename Black Falcon. Prototype shots cheaply on HappyWan Prime at 480P in Nomi before promoting winning prompts to 1080P.' },
-      { q: 'Where can I verify model usage rates before running shots?', a: 'Nomi charges zero subscription or platform markup; all usage settles directly with your chosen API provider. Verified reference rates checked on 2026-12-07 appear on Nomi’s Pricing Transparency page alongside live pre-run estimates in the canvas composer.' },
+      { q: 'HappyWan isn’t on Artificial Analysis yet—how should I evaluate it for production?', a: 'As of 2026-12-12, HappyWan has no confirmed AA-Video v2.1 entry, though it leads Higgsfield Video Arena under stealth codename Black Falcon (exact snapshot figures appear in the matrix above). Prototype shots cheaply on HappyWan Prime at 480P in Nomi before promoting winning prompts to 1080P.' },
+      { q: 'Where can I verify model usage rates before running shots?', a: `Nomi charges zero subscription or platform markup; all usage settles directly with your chosen API provider. Verified reference rates checked on ${PRICE_CHECKED} appear on each model detail page and Nomi’s Pricing Transparency page alongside live pre-run estimates in the canvas composer.` },
     ],
   },
   prompts: {

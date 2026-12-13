@@ -151,7 +151,7 @@ try {
     `中文字数=${cjkCount(zh.reply)} 最长连续英文词串=${longestEnglishRun(zh.reply)}`
     + `${longestEnglishRun(zh.reply) >= 6 ? `（「${longestEnglishSpan(zh.reply).slice(0, 90)}」）` : ''}`)
 
-  // English 界面（冷启动即英文）：回复英文，但提示词仍是中文
+  // English 界面（冷启动即英文）：回复与生成提示词都跟随英文界面语言，不再强插简体中文
   const en = await askForPrompt({
     locale: 'en',
     question: 'Write me one image generation prompt for a late-night beef noodle street stall shot. Give me the prompt itself.',
@@ -159,8 +159,8 @@ try {
   })
   transcripts.en = en
   console.log(`  · 英文界面：模型=${en.chosen} html.lang=${en.uiLocale}`)
-  record('#1b', 'English 界面：回复用英文，但生成提示词仍是中文',
-    longestEnglishRun(en.reply) >= 5 && cjkCount(en.reply) >= 20,
+  record('#1b', 'English 界面：回复与生成提示词均跟随英文界面（不含简体中文串语）',
+    longestEnglishRun(en.reply) >= 12 && cjkCount(en.reply) === 0,
     `html.lang=${en.uiLocale} 最长连续英文词串=${longestEnglishRun(en.reply)} 中文字数=${cjkCount(en.reply)}`)
 
   fs.writeFileSync(path.join(shots, 'prompt-language-results.json'), JSON.stringify({ results, transcripts }, null, 2))

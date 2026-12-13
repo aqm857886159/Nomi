@@ -37,9 +37,13 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
 
-      # 官网技能库只展示「最新已发布版本」里就有的技能：版本取自正式版 git 标签，所以先把标签拉全。
+      # 官网技能库只展示「最新已发布版本」里就有的技能、更新日志展示正式版标签日期：
+      # 构建路径本身只读已提交数据，只有下面这步显式从正式版 git 标签刷新版本号与日期（缺标签即报错退出）。
       - name: Fetch release tags
         run: git fetch --tags --force origin
+
+      - name: Refresh committed release version and dates from tags
+        run: pnpm run site:refresh-releases
 
       # 先导出再生成：site-data.json（含派生图片）→ 全部页面 → sitemap 与 page-dates.json → 再核对一遍页面。
       - name: Re-export site data and rebuild pages
