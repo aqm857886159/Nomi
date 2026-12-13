@@ -1,0 +1,71 @@
+{
+  "slug": "soul-cinema",
+  "sameModelAs": null,
+  "collection": null,
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "Higgsfield Soul Cinema",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Soul Cinema\" Higgsfield",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Soul Cinema\" AI review OR test",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "\"soul-cinema\" Higgsfield",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=Tl8LXH7B-mc",
+      "author": "Eigi and AI",
+      "authorIsMaker": false,
+      "readBack": "Higgsfield Soul Cinema – The AI Image Model That Looks Like a Movie Still",
+      "usesModelEvidence": "Higgsfield Soul Cinema – The AI Image Model That Looks Like a Movie",
+      "publishedAt": "2026-03-09",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 95132,
+        "likes": 3174
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=v3L79BZCGq8",
+      "author": "Thomas Creates",
+      "authorIsMaker": false,
+      "readBack": "Every Higgsfield Feature You Need for Cinematic AI Video",
+      "usesModelEvidence": "including Soul Cinema for film grades",
+      "publishedAt": "2026-08-12",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 53487,
+        "likes": null
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=KooE3wqFSKs",
+      "author": "The Electric Puma Studio",
+      "authorIsMaker": false,
+      "readBack": "Soul Cinema in Higgsfield — Full Tutorial for Cinematic AI Images & Video (Soul 2.0 Guide)",
+      "usesModelEvidence": "Soul Cinema in Higgsfield — Full Tutorial for Cinematic AI Images & Video",
+      "publishedAt": "2026-03-09",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 4238,
+        "likes": 29
+      }
+    }
+  ]
+}

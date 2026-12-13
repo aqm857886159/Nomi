@@ -1,0 +1,177 @@
+{
+  "slug": "minimax-h3",
+  "sameModelAs": null,
+  "collection": {
+    "url": "https://github.com/SkyNotSilent/awesome-MiniMax-H3-cases",
+    "count": 2801,
+    "license": "MIT",
+    "name": "SkyNotSilent/awesome-MiniMax-H3-cases"
+  },
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "MiniMax H3",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "海螺3",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"MiniMax H3\" OR \"Hailuo 3\" AI video",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "awesome minimax h3",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1gguw62EqL",
+      "author": "无为AI实验场",
+      "authorIsMaker": false,
+      "readBack": "当第一个人猿投出第一个石头后，AI视频模型对比，Seedance2.0和MiniMax H3生成效果对比，哪个更好呢？同样的素材和脚本",
+      "usesModelEvidence": "Seedance2.0和MiniMax H3生成效果对比，哪个更好呢？",
+      "publishedAt": "2026-08-04",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 2440831,
+        "likes": 33717
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1Pi3R64ELa",
+      "author": "太阳别出来我要睡了",
+      "authorIsMaker": false,
+      "readBack": "全联盟最神圣的皮肤转场——千珏【MiniMax H3】",
+      "usesModelEvidence": "全联盟最神圣的皮肤转场——千珏【MiniMax H3】",
+      "publishedAt": "2026-08-02",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 1586547,
+        "likes": 25745
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1Dpgj6ZEkE",
+      "author": "AICoser小姐姐",
+      "authorIsMaker": false,
+      "readBack": "哆啦A梦vs哆啦B梦vs哆啦C梦 MiniMaxH3极限多参测试样片",
+      "usesModelEvidence": "哆啦A梦vs哆啦B梦vs哆啦C梦 MiniMaxH3极限多参测试样片",
+      "publishedAt": "2026-08-13",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 1101435,
+        "likes": 1388
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1kNgT6EEp1",
+      "author": "o清甜",
+      "authorIsMaker": false,
+      "readBack": "AI视频还原《鬼吹灯精绝古城》小说版，纯本地部署，minimax-h3，flux2",
+      "usesModelEvidence": "AI视频还原《鬼吹灯精绝古城》小说版，纯本地部署，minimax-h3，flux2",
+      "publishedAt": "2026-08-15",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 618414,
+        "likes": 13800
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=8HutJ9W5pTg",
+      "author": "AI Search",
+      "authorIsMaker": false,
+      "readBack": "The BEST local AI video generator is here! Minimax H3 tutorial",
+      "usesModelEvidence": "The BEST local AI video generator is here! Minimax H3 tutorial",
+      "publishedAt": "2026-08-04",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 441430,
+        "likes": 13171
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=d_wEd-fZcdg",
+      "author": "MDMZ",
+      "authorIsMaker": false,
+      "readBack": "How To Use MiniMax H3 in ComfyUI: Best FREE AI Video Model of 2026!",
+      "usesModelEvidence": "How To Use MiniMax H3 in ComfyUI: Best FREE AI Video Model of 2026!",
+      "publishedAt": "2026-08-08",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 336767,
+        "likes": 4902
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=la0iBk8g8_g",
+      "author": "Kingy AI",
+      "authorIsMaker": false,
+      "readBack": "Hailuo AI’s NEW MiniMax H3 Model Is INCREDIBLE! (Full Test)",
+      "usesModelEvidence": "Hailuo AI’s NEW MiniMax H3 Model Is INCREDIBLE! (Full Test)",
+      "publishedAt": "2026-08-10",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 271996,
+        "likes": 292
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=KGNYezIZ8ss",
+      "author": "Yaroflasher",
+      "authorIsMaker": false,
+      "readBack": "MiniMax H3 Max Is Here — I Pushed It to the Limit",
+      "usesModelEvidence": "MiniMax H3 Max Is Here — I Pushed It to the Limit",
+      "publishedAt": "2026-09-04",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 83425,
+        "likes": 1309
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=laxBNsQot-s",
+      "author": "Stefan 3D AI",
+      "authorIsMaker": false,
+      "readBack": "MiniMax H3 Is Taking Over AI Video and It's Open Weights",
+      "usesModelEvidence": "MiniMax H3 Is Taking Over AI Video and It's Open Weights",
+      "publishedAt": "2026-08-24",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 78425,
+        "likes": 1046
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/icreat_ai/status/2085297962977227011",
+      "author": "ICREAT AI (@icreat_ai)",
+      "authorIsMaker": false,
+      "readBack": "MiniMax H3 is amazing, make the complex time-freezing effect in the 1950s-style diner, combining fluid physics with time-reversal dynamics. Prompt: Photorealistic cinematic 1950s American diner, chrome stools, red vinyl, neon glow and checkerboard floor, shot with modern…",
+      "publishedAt": "2026-08-06",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "Curated in SkyNotSilent/awesome-MiniMax-H3-cases (minimax-h3 showcase): MiniMax H3 is amazing, make the complex time-freezing effect in the 1950s-style diner, combining fluid physics with time",
+      "via": {
+        "name": "SkyNotSilent/awesome-MiniMax-H3-cases",
+        "url": "https://github.com/SkyNotSilent/awesome-MiniMax-H3-cases"
+      }
+    }
+  ]
+}

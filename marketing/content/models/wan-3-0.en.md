@@ -2,11 +2,10 @@
 model: wan 3.0
 name: Wan 3.0
 maker: Alibaba Cloud (Tongyi Wan)
-released: "2026-08"
+released: 2026-08
 checkedAt: "2026-12-12"
 headline: Alibaba's Wan 3.0, with native 30-second duration, up to 20 reference assets, document and webpage parsing, and built-in audio.
-description: "Wan 3.0 guide for Nomi: #1 AA-Video-Editing (1,217 Elo), #3 T2V (1,171 Elo), 2–30 s 1080P audio-video, 20 omni-refs, and Prime tier."
-verdict: "Ranked #1 on Artificial Analysis AA-Video-Editing v1.2 (1,217 ± 9 Elo) and #3 on AA-Video-T2V v2.1 (1,171 ± 11 Elo), Wan 3.0 delivers 2–30 s synchronized audio-video and 20 multimodal references across 3 Nomi providers."
+description: "Wan 3.0 guide for Nomi: 2–30 s 1080P synchronized audio-video, 20 multimodal references, public video editing & T2V benchmarks, and Prime tier."
 bestFor:
   - Top-ranked 2–30 second Text-to-Video with synchronized dialogue, foley, and ambience
   - Multi-reference narrative takes binding up to 10 images, 5 videos, and 5 audio files
@@ -17,37 +16,13 @@ notFor:
   - First/last frames and Omni-Reference pools are mutually exclusive; avoid dense multi-line in-frame text
 evaluation:
   - benchmark: aa-video-t2v
-    date: "2026-12-12"
-    rank: 3
-    rankRange: [1, 4]
-    elo: 1171
-    ci: 11
-    votes: 10123
-    summary: "Places #3 on AA-Video-T2V v2.1 (range 1–4 across 10,123 samples) with strong audio-visual alignment and 30 s temporal stability."
+    summary: Top-tier text-to-video standing with balanced audio-visual alignment and temporal stability.
   - benchmark: aa-video-editing
-    date: "2026-12-12"
-    rank: 1
-    elo: 1217
-    ci: 9
-    votes: 11793
-    summary: "Leads AA-Video-Editing v1.2 at #1 (11,793 samples), 39 Elo ahead of #2, excelling at targeted video edits."
+    summary: Leads public video editing evaluations on targeted modifications and reference-guided edits.
   - benchmark: aa-video-i2v
-    date: "2026-12-12"
-    rank: 16
-    rankRange: [12, 17]
-    elo: 1110
-    ci: 12
-    votes: 8509
-    summary: "Places #16 on AA-Video-I2V v2.1 (8,509 samples); strongest on text-to-video and video editing."
+    summary: Mid-pack on image-to-video; strongest on text-to-video generation and video editing.
   - benchmark: higgsfield-video
-    date: "2026-12-12"
-    rank: 5
-    elo: 965.3
-    ciLow: 960.1
-    ciHigh: 969.5
-    winRate: 50.0
-    votes: 47795
-    summary: "Places #5 on Higgsfield Video Arena (50.00% win rate across 47,795 votes)."
+    summary: Balanced mid-table blind community win rate across multi-shot narrative prompts.
 cases:
   - title: Golden-Hour Pier Spoken Dialogue Take
     scenario: Deliver natural American English speech with sea-breeze ambience and zero background music clutter

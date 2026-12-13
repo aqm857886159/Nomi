@@ -1,0 +1,127 @@
+{
+  "slug": "seedream-5-0-pro",
+  "sameModelAs": null,
+  "collection": null,
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "Seedream 5.0 Pro",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "Seedream 5.0",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Seedream 5.0 Pro\" OR \"Seedream 5.0\" ByteDance",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "awesome seedream 5",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1ZPgv6XECw",
+      "author": "Nenly同学",
+      "authorIsMaker": false,
+      "readBack": "Photoshop「终结者」？指哪改哪、9图合一，超强排版设计能力与一致性，和Image2比，谁强？| Seedream 5.0 Pro 全方位深度测评",
+      "usesModelEvidence": "Seedream 5.0",
+      "publishedAt": "2026-07-24",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 140042,
+        "likes": 13040
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1pbMX6kEzh",
+      "author": "阿豪又在摸鱼",
+      "authorIsMaker": false,
+      "readBack": "Seedream5.0 Pro王炸登场！比起性能，生产力的优化更加重要！",
+      "usesModelEvidence": "Seedream5.0 Pro王炸登场！",
+      "publishedAt": "2026-08-03",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 136913,
+        "likes": 1754
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=hYUQwYIlib0",
+      "author": "BytePlus",
+      "authorIsMaker": true,
+      "readBack": "Dola Seedream 5.0 Pro: Bringing Advanced Image Generation to Production Workflows",
+      "usesModelEvidence": "Dola Seedream 5.0 Pro: Bringing Advanced Image Generation to Production",
+      "publishedAt": "2026-07-08",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 66599,
+        "likes": 101
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=OWY53VIkhdQ",
+      "author": "AI Samson",
+      "authorIsMaker": false,
+      "readBack": "Don't Pay for GPT-Image Until You See Seedream 5 Pro",
+      "usesModelEvidence": "Don't Pay for GPT-Image Until You See Seedream 5 Pro",
+      "publishedAt": "2026-07-10",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 33944,
+        "likes": 1061
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=pn-YwWn3kkM",
+      "author": "Theoretically Media",
+      "authorIsMaker": false,
+      "readBack": "Seedream 5.0 Tested & Seedance 2.5 Leaks Are Unreal!",
+      "usesModelEvidence": "Seedream 5.0 Tested",
+      "publishedAt": "2026-07-15",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 28757,
+        "likes": 944
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=HP0erEe2YAQ",
+      "author": "Joseph Martin",
+      "authorIsMaker": false,
+      "readBack": "I Tested Seedream 5.0 Pro so You Don't Have to...",
+      "usesModelEvidence": "I Tested Seedream 5.0 Pro so You Don't Have to...",
+      "publishedAt": "2026-07-21",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 13597,
+        "likes": 172
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1xM3M6FEyU",
+      "author": "高级稻草人",
+      "authorIsMaker": false,
+      "readBack": "火山引擎豆包seedream 5.0pro更新！永久免费使用5.0pro生图来了！",
+      "usesModelEvidence": "火山引擎豆包seedream 5.0pro更新！",
+      "publishedAt": "2026-07-25",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 7294,
+        "likes": 55
+      }
+    }
+  ]
+}

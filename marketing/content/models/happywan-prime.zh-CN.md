@@ -6,30 +6,21 @@ released: "2026-12-07"
 checkedAt: "2026-12-12"
 headline: HappyWan 的加速推理档位，保留 2–45 秒时长、1080P 清晰度与 70 份全能参考能力，主打快速出样与分镜迭代。
 description: HappyWan Prime 在 Nomi 中的能力与定位：与标准版相同的 45 秒上限与 70 素材参考，专注 480P/720P/1080P 快速验证运镜与节奏。
-verdict: 与 HappyWan 拥有完全一致的 2–45 秒上限、1080P 分辨率和 70 份全能参考槽位，通过加速推理队列大幅缩短首轮试拍与分镜卡点等待时间。
 bestFor:
   - 分镜测试阶段用 480P / 720P 快速验证 20–45 秒分段节奏、转场时机与多参考绑定效果
   - 同一提示词同时批量生成多版运镜变体进行画布比选
   - 对交付响应速度要求高于单镜排队成本的日常短视频创作
 notFor:
-  - 截至 2026-12-12 暂无 Artificial Analysis AA-Video v2.1 单独榜单条目
+  - 截至 2026-12-12 Artificial Analysis AA-Video v2.1 尚未收录单独榜单条目
   - 与 HappyWan 标准版相比推理队列单价档位不同，跑通后若追求批量 1080P 成本平衡可切回 HappyWan 标准版
   - 不写时间码分段仍可能出现自发跳切或自动叠字幕
 evaluation:
   - benchmark: higgsfield-video
-    date: "2026-12-12"
-    rank: 1
-    elo: 1202.6
-    ciLow: 1196.7
-    ciHigh: 1208.0
-    winRate: 67.97
-    votes: 43858
     variant: 同源基座 HappyWan
-    summary: 同代基座 HappyWan 截至 2026-12-12 在盲测榜位列第一；Prime 为同一模型的加速推理通道，暂无单独拆榜数据。
+    summary: 与同源基座共享模型架构与生成能力；加速推理通道暂无单独拆榜条目。
   - benchmark: aa-video-t2v
-    date: "2026-12-12"
     status: unlisted
-    summary: 截至 2026-12-12 HappyWan 与 Prime 均尚未收录进 AA-Video-T2V v2.1 公开榜。
+    summary: 公开文生视频榜单暂未单独收录该型号与加速档位。
 cases:
   - title: 480P 多参考快速动效预演
     scenario: 在提交 1080P 成片前，用 Prime 加速档快速验证 10 秒角色走位与摄影机速度

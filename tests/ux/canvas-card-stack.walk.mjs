@@ -528,14 +528,19 @@ try {
   })
   check('聚合线一次断开整组关系', true)
 
-  await expect.poll(() => {
+  // 收起早在断开之前就已落盘，只等 collapsed 会立刻放行、再单读一次就和「断开」那次自动保存赛跑。
+  // 两个条件同在一次轮询里等，读到的必须是断开之后那一版。
+  const readPersistedGroup = () => {
     const current = JSON.parse(fs.readFileSync(path.join(projectRoot, '.nomi', 'project.json'), 'utf8'))
-    return current.payload.generationCanvas.groups.find((entry) => entry.id === 'reference-group')?.collapsed
-  }, { message: '收起状态应持久化到项目文件' }).toBe(true)
-  const persisted = JSON.parse(fs.readFileSync(path.join(projectRoot, '.nomi', 'project.json'), 'utf8'))
-  const persistedGroup = persisted.payload.generationCanvas.groups.find((entry) => entry.id === 'reference-group')
-  check('收起状态写入项目', persistedGroup?.collapsed === true)
-  check('断开的编组声明不再持久化', !persistedGroup?.inputLinks?.length)
+    const group = current.payload.generationCanvas.groups.find((entry) => entry.id === 'reference-group')
+    return { collapsed: group?.collapsed === true, inputLinks: group?.inputLinks?.length ?? 0 }
+  }
+  await expect.poll(readPersistedGroup, {
+    message: '收起状态与断开后的编组关系都应持久化到项目文件',
+    timeout: stationTimeout(),
+  }).toEqual({ collapsed: true, inputLinks: 0 })
+  check('收起状态写入项目', readPersistedGroup().collapsed)
+  check('断开的编组声明不再持久化', readPersistedGroup().inputLinks === 0)
 
   // 10-08 外壳重设计：素材库住左栏「素材」抽屉（60px 图标栏 + 抽屉），不再是可展开的资源管理器侧栏。
   const assetLibraryTab = win.locator('[data-shell-rail-item="assets"]').first()

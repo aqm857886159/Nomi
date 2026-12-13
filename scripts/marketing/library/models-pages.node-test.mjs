@@ -1,10 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import vm from 'node:vm'
 import { readFileSync } from 'node:fs'
-import { formatBenchmarkMetric, formatCompareBenchmarks, getBenchmark } from './benchmarks.mjs'
+import { pathToFileURL } from 'node:url'
+import { cleanupTestTemp, makeTempDir } from '../../_test-temp.mjs'
+import { MODEL_PRICING_BY_SLUG } from '../prices.mjs'
+import { renderDocument } from '../shell.mjs'
+import { formatBenchmarkMetric, formatCompareBenchmarks, getBenchmark, getBenchmarkSnapshot } from './benchmarks.mjs'
+import { frontProblems, loadFront, splitEditorial } from './editorial.mjs'
+import { phonebarObserverJs, renderWorksWallSection, xEmbedObserverJs } from './model-embeds.mjs'
 import { modelMetaDescription, modelPages, renderModelDetail, specRows } from './models-pages.mjs'
 import { shared } from '../content.mjs'
 import { loadSiteData } from './data.mjs'
+import { rankWorksForLocale } from './works.mjs'
 
 const model = (facts = {}) => ({
   slug: 'alpha',
@@ -98,13 +106,14 @@ test('modelPages includes bilingual /models/compare and model detail renders How
   if (legacyModel) {
     const html = renderModelDetail('en', runtimeFacts, data, legacyModel)
     assert.match(html, /"@type":"TechArticle"/)
-    assert.match(html, /"@type":"HowTo"/)
-    assert.ok(!html.includes('id="evaluation"'))
+    assert.ok(!html.includes('"@type":"HowTo"'), 'v2 retires HowTo JSON-LD block in favor of one-line download band')
+    assert.ok(html.includes('id="evaluation"'), 'v2 preserves #evaluation legacy anchor even when unbenchmarked')
+    assert.ok(html.includes('id="cases"'), 'v2 preserves #cases legacy anchor even when 0 works exist')
     assert.ok(!html.includes('"@type":"FAQPage"'))
   }
 })
 
-test('benchmark formatters render exact numeric scores, intervals, sample counts, anchor, and unlisted states', () => {
+test('benchmark formatters render exact numeric scores, intervals, sample counts, anchor, unlisted states, and snapshot lookups', () => {
   assert.equal(
     formatBenchmarkMetric({ benchmark: 'aa-video-i2v', date: '2026-12-12', rank: 1, rankRange: [1, 3], elo: 1158, ci: 13, votes: 6870, summary: 'x' }, 'zh-CN'),
     '#1（区间 1–3） · 1,158 ± 13 Elo（95% CI 1,145–1,171） · 6,870 样本',
@@ -114,18 +123,22 @@ test('benchmark formatters render exact numeric scores, intervals, sample counts
     '#1 · 1,202.6 Elo (95% CI 1,196.7–1,208.0) · 67.97% win rate · 43,858 votes',
   )
   assert.equal(
+    formatBenchmarkMetric({ benchmark: 'higgsfield-video', summary: 'snapshot lookup' }, 'en', 'happywan'),
+    '#1 · 1,201.7 Elo (95% CI 1,195.7–1,208.8) · 68.04% win rate · 44,499 votes',
+  )
+  assert.equal(
     formatBenchmarkMetric({ benchmark: 'aa-video-t2v', date: '2026-12-12', rank: 28, rankRange: [28, 29], elo: 1000, anchor: true, votes: 8891, summary: 'x' }, 'en'),
     '#28 (range 28–29) · 1,000 Elo (anchor) · 8,891 samples',
   )
   assert.equal(
-    formatBenchmarkMetric({ benchmark: 'aa-video-t2v', date: '2026-12-12', status: 'unlisted', summary: 'x' }, 'zh-CN'),
+    formatBenchmarkMetric({ benchmark: 'aa-video-t2v', status: 'unlisted', summary: 'x' }, 'zh-CN'),
     '截至 2026-12-12 暂无收录',
   )
   const compareText = formatCompareBenchmarks([
-    { benchmark: 'aa-video-i2v', date: '2026-12-12', rank: 1, rankRange: [1, 3], elo: 1158, ci: 13, votes: 6870, summary: 'x' },
-    { benchmark: 'aa-video-t2v', date: '2026-12-12', rank: 7, rankRange: [5, 12], elo: 1150, ci: 12, votes: 6326, summary: 'x' },
-  ], 'zh-CN')
-  assert.equal(compareText, 'AA-Video-I2V v2.1 #1（1,158 ± 13 Elo）；AA-Video-T2V v2.1 #7（1,150 ± 12 Elo）（2026-12-12 核）')
+    { benchmark: 'aa-video-i2v', summary: 'x' },
+    { benchmark: 'aa-video-t2v', summary: 'x' },
+  ], 'zh-CN', 'magi-2')
+  assert.equal(compareText, 'AA-Video-I2V v2.1 #2（1,158 ± 13 Elo）；AA-Video-T2V v2.1 #12（1,147 ± 12 Elo）（2026-12-12 核）')
 
   const editingBench = getBenchmark('aa-video-editing')
   assert.equal(editingBench?.name, 'Artificial Analysis AA-Video-Editing v1.2')
@@ -134,4 +147,620 @@ test('benchmark formatters render exact numeric scores, intervals, sample counts
     { benchmark: 'aa-video-editing', date: '2026-12-12', rank: 1, elo: 1217, ci: 9, votes: 11793, summary: 'x' },
   ], 'zh-CN')
   assert.equal(editCompare, 'AA-Video-Editing v1.2 #1（1,217 ± 9 Elo）（2026-12-12 核）')
+})
+
+test('works ranking: zh-CN orders Bilibili -> YouTube -> X -> GitHub and en orders YouTube -> Bilibili -> X -> GitHub, descending by heat, while excluding TapNow', () => {
+  const sampleWorks = [
+    {
+      platform: 'youtube',
+      url: 'https://www.youtube.com/watch?v=tapnowpromo1',
+      author: 'TapNow Official',
+      publishedAt: '2026-12-10',
+      metrics: { views: 9_999_999 },
+      readBack: 'TapNow competitor promo clip that must be stripped',
+      checkedAt: '2026-12-12',
+    },
+    {
+      platform: 'x',
+      url: 'https://x.com/creator_low/status/1000001',
+      author: 'Creator Low (@creator_low)',
+      publishedAt: '2026-12-10',
+      metrics: { likes: 120 },
+      readBack: 'Low likes X post',
+      checkedAt: '2026-12-12',
+    },
+    {
+      platform: 'x',
+      url: 'https://x.com/creator_high/status/1000002',
+      author: 'Creator High (@creator_high)',
+      publishedAt: '2026-12-11',
+      metrics: { likes: 980 },
+      readBack: 'High likes X post',
+      checkedAt: '2026-12-12',
+      via: { name: 'Awesome Collection', url: 'https://github.com/EvoLinkAI/awesome-happywan-video-use-cases' },
+    },
+    {
+      platform: 'youtube',
+      url: 'https://www.youtube.com/watch?v=ytLow000001',
+      author: 'Studio One',
+      publishedAt: '2026-12-08',
+      metrics: { views: 45_000 },
+      readBack: 'YouTube lower views',
+      checkedAt: '2026-12-12',
+    },
+    {
+      platform: 'youtube',
+      url: 'https://www.youtube.com/watch?v=ytHigh00002',
+      author: 'Studio Two',
+      publishedAt: '2026-12-09',
+      metrics: { views: 309_000 },
+      readBack: 'YouTube higher views',
+      checkedAt: '2026-12-12',
+    },
+    {
+      platform: 'bilibili',
+      url: 'https://www.bilibili.com/video/BV1111111111',
+      author: 'UP主乙',
+      publishedAt: '2026-12-08',
+      metrics: { views: 52_000 },
+      readBack: 'B站低播放',
+      checkedAt: '2026-12-12',
+    },
+    {
+      platform: 'bilibili',
+      url: 'https://www.bilibili.com/video/BV1222222222',
+      author: 'UP主甲',
+      publishedAt: '2026-12-09',
+      metrics: { views: 377_000 },
+      readBack: 'B站高播放',
+      checkedAt: '2026-12-12',
+    },
+    {
+      platform: 'github',
+      url: 'https://github.com/open-creator/demo-project',
+      author: 'open-creator',
+      publishedAt: '2026-12-10',
+      license: 'MIT',
+      metrics: { stars: 420 },
+      media: {
+        url: 'https://cdn.jsdelivr.net/gh/open-creator/demo-project@0123456789abcdef0123456789abcdef01234567/demo.mp4',
+        type: 'video',
+        license: 'MIT',
+      },
+      readBack: 'Pinned MIT repo demo clip',
+      checkedAt: '2026-12-12',
+    },
+  ]
+
+  const zhRanked = rankWorksForLocale(sampleWorks, 'zh-CN')
+  assert.ok(!zhRanked.some((w) => /tapnow/i.test(w.author)), 'TapNow author must be excluded')
+  assert.deepEqual(
+    zhRanked.map((w) => w.url),
+    [
+      'https://www.bilibili.com/video/BV1222222222',
+      'https://www.bilibili.com/video/BV1111111111',
+      'https://www.youtube.com/watch?v=ytHigh00002',
+      'https://www.youtube.com/watch?v=ytLow000001',
+      'https://x.com/creator_high/status/1000002',
+      'https://x.com/creator_low/status/1000001',
+      'https://github.com/open-creator/demo-project',
+    ],
+  )
+
+  const enRanked = rankWorksForLocale(sampleWorks, 'en')
+  assert.ok(!enRanked.some((w) => /tapnow/i.test(w.author)), 'TapNow author must be excluded in en too')
+  assert.deepEqual(
+    enRanked.map((w) => w.url),
+    [
+      'https://www.youtube.com/watch?v=ytHigh00002',
+      'https://www.youtube.com/watch?v=ytLow000001',
+      'https://www.bilibili.com/video/BV1222222222',
+      'https://www.bilibili.com/video/BV1111111111',
+      'https://x.com/creator_high/status/1000002',
+      'https://x.com/creator_low/status/1000001',
+      'https://github.com/open-creator/demo-project',
+    ],
+  )
+})
+
+test('X works render as official twitter-tweet blockquote and lazy IntersectionObserver loader', () => {
+  const data = loadSiteData()
+  const runtimeFacts = { ...shared, version: '0.25.0' }
+  const happywan = data.models.find((m) => m.slug === 'happywan')
+  const html = renderModelDetail('zh-CN', runtimeFacts, data, happywan)
+  assert.match(html, /<blockquote class="twitter-tweet" data-theme="dark" data-dnt="true">/)
+  assert.match(html, /https:\/\/platform\.twitter\.com\/widgets\.js/)
+  assert.match(html, /IntersectionObserver/)
+
+  // Direct unit check on renderWorksWallSection with an X entry
+  const wallHtml = renderWorksWallSection(
+    {
+      wallMedia: [],
+      wallX: [
+        {
+          platform: 'x',
+          url: 'https://x.com/demo_creator/status/1999888777666',
+          author: 'Demo Creator (@demo_creator)',
+          publishedAt: '2026-12-11',
+          readBack: 'Sample X video post',
+        },
+      ],
+      checkedAt: '2026-12-12',
+    },
+    'en',
+  )
+  assert.match(wallHtml, /data-official-embed="x"/)
+  assert.match(wallHtml, /<blockquote class="twitter-tweet"/)
+})
+
+test('built model pages have zero link-only cards and zero "还有 N 条 / more works" placeholder cells in works wall', () => {
+  const repoRoot = new URL('../../../', import.meta.url)
+  const data = loadSiteData()
+  const detailEntries = modelPages(data).filter((entry) => entry.output['zh-CN'].startsWith('marketing/models/') && !entry.output['zh-CN'].endsWith('/compare.html'))
+  assert.ok(detailEntries.length >= 49, `expected at least 49 detail model entries, got ${detailEntries.length}`)
+  for (const entry of detailEntries) {
+    for (const relPath of [entry.output['zh-CN'], entry.output.en]) {
+      const html = readFileSync(new URL(relPath, repoRoot), 'utf8')
+      const wallMatch = /<section class="mp-sec" aria-labelledby="cases"[\s\S]*?<\/section>/.exec(html)
+      if (!wallMatch) continue
+      const wall = wallMatch[0]
+      assert.ok(!/还有\s*\d+\s*条|more works|view collection/i.test(wall), `${relPath} works wall must not contain "还有 N 条" or collection filler`)
+      for (const cardMatch of wall.matchAll(/<article class="mp-work-card">([\s\S]*?)<\/article>/g)) {
+        assert.match(
+          cardMatch[1],
+          /<iframe\b|<lite-youtube\b|<video\b|<img\b/,
+          `${relPath} has a link-only .mp-work-card without an embedded player`,
+        )
+      }
+      for (const xMatch of wall.matchAll(/<div class="mp-x-embed"[^>]*>([\s\S]*?)<\/div>/g)) {
+        assert.match(xMatch[1], /<blockquote class="twitter-tweet"/, `${relPath} X slot must use official blockquote`)
+      }
+    }
+  }
+})
+
+test('model with zero works omits hero figure, omits works wall, and omits works from sticky TOC', () => {
+  const data = loadSiteData()
+  const runtimeFacts = { ...shared, version: '0.25.0' }
+  const emptyDir = makeTempDir('empty-works')
+  try {
+    const happywan = data.models.find((m) => m.slug === 'happywan')
+    const html = renderModelDetail('zh-CN', runtimeFacts, data, happywan, {
+      worksDir: pathToFileURL(`${emptyDir}/`),
+    })
+    assert.ok(!html.includes('class="mp-herofig"'), 'zero works -> no hero media figure')
+    assert.ok(html.includes('mp-hero is-text-only'), 'zero works -> text-only hero layout')
+    assert.ok(!html.includes('data-board="model.works-wall"'), 'zero works -> no works wall section')
+    const toc = /<nav class="mp-toc"[^>]*>([\s\S]*?)<\/nav>/.exec(html)?.[1] ?? ''
+    assert.ok(!toc.includes('href="#cases"'), 'zero works -> sticky TOC omits #cases')
+    assert.ok(html.includes('<span id="cases" class="mp-anchor-alias"'), 'zero works -> legacy #cases deep-link alias stays alive on #prompts')
+  } finally {
+    cleanupTestTemp(emptyDir)
+  }
+})
+
+test('rank chart SVG numbers match the benchmark snapshot row for row', () => {
+  const data = loadSiteData()
+  const runtimeFacts = { ...shared, version: '0.25.0' }
+  const happywan = data.models.find((m) => m.slug === 'happywan')
+  const html = renderModelDetail('zh-CN', runtimeFacts, data, happywan)
+  const snapshot = getBenchmarkSnapshot('higgsfield-video')
+  const chartBlock = /<figure class="mp-chart-card" data-benchmark-chart="higgsfield-video">([\s\S]*?)<\/figure>/.exec(html)?.[1] ?? ''
+  const wideBlock = /<div class="c-wide">([\s\S]*?)<\/div>/.exec(chartBlock)?.[1] ?? ''
+  const groups = [...wideBlock.matchAll(/<g data-rank="(\d+)" data-elo="([^"]+)"( data-current-model="true")?>/g)]
+  assert.equal(groups.length, snapshot.rows.length, 'chart plots all 8 rows of higgsfield-video snapshot')
+  groups.forEach((m, idx) => {
+    const snapRow = snapshot.rows[idx]
+    assert.equal(Number(m[1]), snapRow.rank)
+    assert.equal(Number(m[2]), snapRow.elo)
+    if (snapRow.slug === 'happywan') {
+      assert.equal(m[3], ' data-current-model="true"')
+    }
+  })
+})
+
+test('deleting a model from the pricing map removes its hero amount, scatter point, and price table without rendering $0', () => {
+  const data = loadSiteData()
+  const runtimeFacts = { ...shared, version: '0.25.0' }
+  const happywan = data.models.find((m) => m.slug === 'happywan')
+
+  const withPriceHtml = renderModelDetail('zh-CN', runtimeFacts, data, happywan)
+  assert.ok(withPriceHtml.includes('$1.71'), 'baseline HappyWan renders $1.71')
+  assert.ok(withPriceHtml.includes('data-scatter-slug="happywan"'), 'baseline scatter plots HappyWan')
+  assert.ok(withPriceHtml.includes('data-model-price-table'), 'baseline renders price table')
+
+  const withoutHappywan = { ...MODEL_PRICING_BY_SLUG }
+  delete withoutHappywan.happywan
+  const noPriceHtml = renderModelDetail('zh-CN', runtimeFacts, data, happywan, { pricingMap: withoutHappywan })
+  assert.ok(!noPriceHtml.includes('$1.71'), 'removed price entry -> $1.71 disappears')
+  assert.ok(!noPriceHtml.includes('data-hero-price-stat'), 'removed price entry -> hero price stat disappears')
+  assert.ok(!noPriceHtml.includes('data-scatter-slug="happywan"'), 'removed price entry -> scatter dot for HappyWan disappears')
+  assert.ok(!noPriceHtml.includes('data-model-price-table'), 'removed price entry -> price table disappears')
+  const toc = /<nav class="mp-toc"[^>]*>([\s\S]*?)<\/nav>/.exec(noPriceHtml)?.[1] ?? ''
+  assert.ok(!toc.includes('href="#price"'), 'removed price entry -> sticky TOC omits #price')
+  assert.ok(!/\$\s*0(?:\.0+)?(?!\.\d|\d)/.test(noPriceHtml.replace(/\$0<\/text>/g, '')), 'never falls back to $0 or $0.00 for missing model price')
+})
+
+test('writing digits in evaluation[].summary fails check-site-editorial gate', () => {
+  const validZh = readFileSync(new URL('../../../marketing/content/models/happywan.zh-CN.md', import.meta.url), 'utf8')
+  const tamperedZh = validZh.replace(
+    /^(\s*summary:\s*).+$/m,
+    '$1"在盲测榜单排第 1，得分 1203 Elo。"',
+  )
+  assert.notEqual(tamperedZh, validZh)
+  const parts = splitEditorial(tamperedZh)
+  const problems = frontProblems(loadFront(parts.frontText), { today: new Date('2026-12-12T00:00:00Z') })
+  assert.ok(
+    problems.some((p) => p.includes('summary 不许写数字或名次')),
+    `expected editorial gate to reject digits in summary, got: ${problems.join('; ')}`,
+  )
+})
+
+function createMinimalInlineScriptContext() {
+  const appended = []
+  const makeFakeNode = () => ({
+    href: 'https://nomi.example/en/models/happywan',
+    dataset: {},
+    classList: { add() {}, remove() {}, toggle() { return false }, contains() { return false } },
+    addEventListener() {},
+    setAttribute() {},
+    querySelector() { return null },
+    querySelectorAll() { return [] },
+    getBoundingClientRect() { return { top: 600, bottom: 200 } },
+  })
+  const document = {
+    querySelectorAll() { return [makeFakeNode()] },
+    querySelector() { return null },
+    getElementById() { return null },
+    addEventListener() {},
+    createElement(tag) { return { tagName: String(tag).toUpperCase() } },
+    head: {
+      appendChild(node) {
+        appended.push(node)
+        return node
+      },
+    },
+    body: {
+      classList: { add() {}, remove() {} },
+    },
+  }
+  const location = {
+    href: 'https://nomi.example/models/happywan',
+    pathname: '/models/happywan',
+    search: '',
+    hash: '',
+  }
+  const window = {
+    document,
+    location,
+    innerHeight: 900,
+    addEventListener() {},
+  }
+  const context = vm.createContext({
+    window,
+    document,
+    location,
+    navigator: { platform: 'MacIntel', userAgent: 'Mozilla/5.0' },
+    history: { replaceState() {} },
+    localStorage: { getItem() { return null }, setItem() {} },
+    URL,
+    URLSearchParams,
+    setTimeout,
+    clearTimeout,
+  })
+  return { context, appended }
+}
+
+test('inline <script> elements on X-enabled model page execute cleanly in node:vm and load widgets.js once; legacy newline concatenation throws', () => {
+  const data = loadSiteData()
+  const runtimeFacts = { ...shared, version: '0.25.0' }
+  const happywan = data.models.find((m) => m.slug === 'happywan')
+  const html = renderModelDetail('zh-CN', runtimeFacts, data, happywan)
+
+  const inlineScripts = [...html.matchAll(/<script(?![^>]*\b(?:src|type)=)[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1])
+  assert.ok(inlineScripts.length >= 3, `expected separate inline <script> elements, got ${inlineScripts.length}`)
+
+  const { context, appended } = createMinimalInlineScriptContext()
+  for (const code of inlineScripts) {
+    vm.runInContext(code, context)
+  }
+  const widgetScripts = appended.filter((node) => node.src === 'https://platform.twitter.com/widgets.js')
+  assert.equal(widgetScripts.length, 1, 'must insert exactly one https://platform.twitter.com/widgets.js script')
+
+  // 旧案：两段 IIFE 用 '\n' 拼进同一个 <script>，同一个测试架子里必须抛 TypeError
+  const legacyConcatenated = [phonebarObserverJs(), xEmbedObserverJs()].join('\n')
+  const { context: badContext } = createMinimalInlineScriptContext()
+  assert.throws(
+    () => vm.runInContext(legacyConcatenated, badContext),
+    { name: 'TypeError', message: /is not a function/ },
+  )
+
+  // renderDocument 源头不再接受字符串 extraScript
+  assert.throws(
+    () =>
+      renderDocument({
+        locale: 'zh-CN',
+        pageKey: 'models',
+        runtimeFacts,
+        metadata: {
+          title: 't',
+          description: 'd',
+          canonical: 'https://nomi.example/models',
+          alternates: [],
+          openGraph: { locale: 'zh_CN', title: 't', description: 'd', image: 'https://nomi.example/og.png', imageAlt: 'a' },
+          jsonLd: {},
+        },
+        css: '',
+        main: '<p>ok</p>',
+        alternateHref: '/en/models',
+        extraScript: '(() => {})()',
+      }),
+    /extraScripts/,
+  )
+})
+
+test('hero subtitle strips redundant leading maker-model prefix and appends snapshot top-3 rank sentence', () => {
+  const data = loadSiteData()
+  const runtimeFacts = { ...shared, version: '0.25.0' }
+  const getLede = (slug, locale) => {
+    const m = data.models.find((item) => item.slug === slug)
+    const html = renderModelDetail(locale, runtimeFacts, data, m)
+    return /<p class="mp-lede">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? ''
+  }
+
+  assert.equal(getLede('happywan', 'zh-CN'), '一次出 45 秒、带声音的多镜头视频。Higgsfield 视频盲测总榜第 1。')
+  assert.equal(getLede('happywan', 'en'), 'Up to 45 seconds of multi-shot video with sound in one pass. #1 on Higgsfield Video Arena.')
+
+  const seedanceZh = getLede('seedance-2-5', 'zh-CN')
+  assert.ok(!seedanceZh.startsWith('字节跳动'), `expected maker prefix stripped, got: ${seedanceZh}`)
+  assert.ok(seedanceZh.endsWith('Higgsfield 视频盲测总榜第 2。'), `expected top-3 rank sentence, got: ${seedanceZh}`)
+
+  const viduZh = getLede('vidu-q3', 'zh-CN')
+  assert.ok(!viduZh.startsWith('生数科技'), `expected maker prefix stripped, got: ${viduZh}`)
+  assert.ok(!/第\s*\d/.test(viduZh), `unranked model must not get a rank sentence, got: ${viduZh}`)
+
+  const klingZh = getLede('kling-3-0', 'zh-CN')
+  assert.ok(!klingZh.startsWith('快手'), `expected maker prefix stripped, got: ${klingZh}`)
+  assert.ok(!/第\s*\d/.test(klingZh), `non-top-3 model (#30) must not get a rank sentence, got: ${klingZh}`)
+})
+
+test('comparison table excludes sameModelAs variants and picks the two closest distinct rival makers on the same leaderboard', () => {
+  const data = loadSiteData()
+  const runtimeFacts = { ...shared, version: '0.25.0' }
+  const happywan = data.models.find((m) => m.slug === 'happywan')
+  const html = renderModelDetail('zh-CN', runtimeFacts, data, happywan)
+  const summary = /<details class="mp-details-box" data-board="model\.compare-details">\s*<summary>([\s\S]*?)<\/summary>/.exec(html)?.[1] ?? ''
+  assert.equal(summary, '看对比表：HappyWan · Seedance 2.5 · MAGI-2')
+  assert.ok(!summary.includes('HappyWan Prime'))
+
+  const nb3 = data.models.find((m) => m.slug === 'nano-banana-3')
+  const nb3Html = renderModelDetail('zh-CN', runtimeFacts, data, nb3)
+  const nb3Summary = /<details class="mp-details-box" data-board="model\.compare-details">\s*<summary>([\s\S]*?)<\/summary>/.exec(nb3Html)?.[1] ?? ''
+  assert.ok(!nb3Summary.includes('Nano Banana 3 Ext'), `must exclude sameModelAs variant, got: ${nb3Summary}`)
+})
+
+test('scatter plot SVG labels do not overlap across all rendered model pages', () => {
+  const data = loadSiteData()
+  const runtimeFacts = { ...shared, version: '0.25.0' }
+  const estWidth = (text, fs) => {
+    let w = 0
+    for (const ch of text) {
+      if (/[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/u.test(ch)) w += fs * 1.0
+      else if (ch === ' ' || ch === '.' || ch === '·') w += fs * 0.35
+      else w += fs * 0.58
+    }
+    return w
+  }
+  let checkedSvgs = 0
+  for (const locale of ['zh-CN', 'en']) {
+    for (const model of data.models) {
+      let html
+      try {
+        html = renderModelDetail(locale, runtimeFacts, data, model)
+      } catch (err) {
+        if (String(err?.message).includes('没有介绍的模型不出详情页')) continue
+        throw err
+      }
+      const scatterFig = /<figure class="mp-chart-card" data-price-scatter="[^"]+">([\s\S]*?)<\/figure>/.exec(html)?.[1]
+      if (!scatterFig) continue
+      for (const svgMatch of scatterFig.matchAll(/<svg\b[^>]*>([\s\S]*?)<\/svg>/g)) {
+        checkedSvgs += 1
+        const boxes = []
+        for (const gMatch of svgMatch[1].matchAll(/<g data-scatter-slug="([^"]+)">([\s\S]*?)<\/g>/g)) {
+          const tMatch = /<text x="([^"]+)" y="([^"]+)"[^>]*font-size="(\d+)"[^>]*text-anchor="([^"]+)"[^>]*>([\s\S]*?)<\/text>/.exec(gMatch[2])
+          assert.ok(tMatch, `${model.slug} (${locale}) scatter group missing text`)
+          const lx = Number(tMatch[1])
+          const ly = Number(tMatch[2])
+          const fs = Number(tMatch[3])
+          const anchor = tMatch[4]
+          const rawText = tMatch[5].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+          const w = estWidth(rawText, fs)
+          const left = anchor === 'start' ? lx : anchor === 'end' ? lx - w : lx - w / 2
+          const right = left + w
+          const top = ly - fs + 2
+          const bottom = ly + 2
+          for (const prev of boxes) {
+            const xOverlap = Math.max(0, Math.min(right, prev.right) - Math.max(left, prev.left))
+            const yOverlap = Math.max(0, Math.min(bottom, prev.bottom) - Math.max(top, prev.top))
+            assert.equal(
+              xOverlap * yOverlap,
+              0,
+              `${model.slug} (${locale}) scatter labels overlap: "${rawText}" vs "${prev.text}"`,
+            )
+          }
+          boxes.push({ text: rawText, left, right, top, bottom })
+        }
+      }
+    }
+  }
+  assert.ok(checkedSvgs >= 30, `expected at least 30 scatter SVGs checked across zh-CN/en video models, got ${checkedSvgs}`)
+})
+
+test('non-variant pages (happywan, seedance-2-5, nano-banana-3) keep hero lede, works wall heading, and chart subtitles character-for-character identical', () => {
+  const data = loadSiteData()
+  const runtimeFacts = { ...shared, version: '0.25.0' }
+  const expected = {
+    happywan: {
+      'zh-CN': {
+        lede: '一次出 45 秒、带声音的多镜头视频。Higgsfield 视频盲测总榜第 1。',
+        wall: '大家用它做了什么',
+        subs: ['当前模型第 1 · 盲测胜率 68%', '10 秒 1080P 预估价 · Higgsfield 视频盲测总榜'],
+      },
+      en: {
+        lede: 'Up to 45 seconds of multi-shot video with sound in one pass. #1 on Higgsfield Video Arena.',
+        wall: 'What people made with it',
+        subs: ['#1 overall · 68% blind win rate', '10 s · 1080p est. · Higgsfield Video Arena'],
+      },
+    },
+    'seedance-2-5': {
+      'zh-CN': {
+        lede: '一次生成最长 30 秒、带声音的多镜头片段，一次最多参考 30 张图、10 段视频、10 段音频。Higgsfield 视频盲测总榜第 2。',
+        wall: '大家用它做了什么',
+        subs: ['当前模型第 2 · 盲测胜率 55%', '10 秒 1080P 预估价 · Higgsfield 视频盲测总榜'],
+      },
+      en: {
+        lede: 'Generates multi-shot clips of up to 30 seconds with sound, taking up to 30 reference images, 10 videos and 10 audio clips at once. #2 on Higgsfield Video Arena.',
+        wall: 'What people made with it',
+        subs: ['#2 overall · 55% blind win rate', '10 s · 1080p est. · Higgsfield Video Arena'],
+      },
+    },
+    'nano-banana-3': {
+      'zh-CN': {
+        lede: '支持 1K–8K 分辨率、14 张参考图与品牌级精准色值排版控制。Higgsfield 图片盲测总榜第 2。',
+        wall: '大家用它做了什么',
+        subs: ['当前模型第 2 · 盲测胜率 57%', '当前模型第 5（共 87 款参评模型）'],
+      },
+      en: {
+        lede: '1K–8K output, 14 reference images, and exact HEX color/font control. #2 on Higgsfield Image Arena.',
+        wall: 'What people made with it',
+        subs: ['#2 overall · 57% blind win rate', '#5 of 87 evaluated models'],
+      },
+    },
+  }
+
+  for (const [slug, byLocale] of Object.entries(expected)) {
+    const m = data.models.find((item) => item.slug === slug)
+    for (const [locale, lock] of Object.entries(byLocale)) {
+      const html = renderModelDetail(locale, runtimeFacts, data, m)
+      const lede = /<p class="mp-lede">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? ''
+      const wall = /<h2 id="cases">([\s\S]*?)<\/h2>/.exec(html)?.[1] ?? ''
+      const subs = [...html.matchAll(/<span class="mp-chart-sub">([\s\S]*?)<\/span>/g)].map((x) => x[1])
+      assert.equal(lede, lock.lede, `${slug} (${locale}) lede drifted`)
+      assert.equal(wall, lock.wall, `${slug} (${locale}) works wall title drifted`)
+      assert.deepEqual(subs, lock.subs, `${slug} (${locale}) chart subtitles drifted`)
+    }
+  }
+})
+
+test('borrowed benchmark ranks on variant pages name the true tested model in hero subtitle and chart subtitles (never "当前模型")', () => {
+  const data = loadSiteData()
+  const runtimeFacts = { ...shared, version: '0.25.0' }
+  const inspectPage = (slug, locale) => {
+    const m = data.models.find((item) => item.slug === slug)
+    const html = renderModelDetail(locale, runtimeFacts, data, m)
+    const lede = /<p class="mp-lede">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? ''
+    const rankChartBlocks = [...html.matchAll(/<figure class="mp-chart-card" data-benchmark-chart="[^"]+">([\s\S]*?)<\/figure>/g)].map((x) => x[1])
+    const rankSubs = rankChartBlocks.map((b) => /<span class="mp-chart-sub">([\s\S]*?)<\/span>/.exec(b)?.[1] ?? '')
+    return { html, lede, rankChartBlocks, rankSubs }
+  }
+
+  const hwpZh = inspectPage('happywan-prime', 'zh-CN')
+  assert.ok(
+    hwpZh.lede.endsWith('榜单测的是 HappyWan：Higgsfield 视频盲测总榜第 1。'),
+    `expected happywan-prime zh lede to attribute rank to HappyWan, got: ${hwpZh.lede}`,
+  )
+  assert.deepEqual(hwpZh.rankSubs, ['HappyWan 第 1 · 盲测胜率 68%'])
+  assert.ok(!hwpZh.html.includes('当前模型'), 'happywan-prime zh must never say 当前模型')
+  assert.ok(!hwpZh.rankChartBlocks[0].includes('data-current-model="true"'), 'borrowed rank SVG row must not tag data-current-model="true"')
+  assert.ok(hwpZh.rankChartBlocks[0].includes('data-borrowed-model="happywan"'))
+
+  const hwpEn = inspectPage('happywan-prime', 'en')
+  assert.ok(
+    hwpEn.lede.endsWith('Ranked as HappyWan: #1 on Higgsfield Video Arena.'),
+    `expected happywan-prime en lede to attribute rank to HappyWan, got: ${hwpEn.lede}`,
+  )
+  assert.deepEqual(hwpEn.rankSubs, ['HappyWan #1 · 68% blind win rate'])
+
+  const nb3ExtZh = inspectPage('nano-banana-3-ext', 'zh-CN')
+  assert.ok(
+    nb3ExtZh.lede.endsWith('榜单测的是 Nano Banana 3：Higgsfield 图片盲测总榜第 2。'),
+    `expected nano-banana-3-ext zh lede to attribute rank to Nano Banana 3, got: ${nb3ExtZh.lede}`,
+  )
+  assert.deepEqual(nb3ExtZh.rankSubs, [
+    'Nano Banana 3 第 2 · 盲测胜率 57%',
+    'Nano Banana 3 第 5（共 87 款参评模型）',
+  ])
+  assert.ok(!nb3ExtZh.html.includes('当前模型'), 'nano-banana-3-ext zh must never say 当前模型')
+
+  const nb3ExtEn = inspectPage('nano-banana-3-ext', 'en')
+  assert.ok(
+    nb3ExtEn.lede.endsWith('Ranked as Nano Banana 3: #2 on Higgsfield Image Arena.'),
+    `expected nano-banana-3-ext en lede to attribute rank to Nano Banana 3, got: ${nb3ExtEn.lede}`,
+  )
+  assert.deepEqual(nb3ExtEn.rankSubs, [
+    'Nano Banana 3 #2 · 57% blind win rate',
+    'Nano Banana 3 #5 of 87 evaluated models',
+  ])
+
+  const klingTurboZh = inspectPage('kling-3-0-turbo', 'zh-CN')
+  assert.deepEqual(klingTurboZh.rankSubs, ['可灵 3.0 第 30 · 1,000 Elo 固定基准锚点'])
+  assert.ok(!klingTurboZh.html.includes('当前模型'))
+  const klingTurboEn = inspectPage('kling-3-0-turbo', 'en')
+  assert.deepEqual(klingTurboEn.rankSubs, ['Kling 3.0 #30 · 1,000 Elo fixed anchor baseline'])
+})
+
+test('all 7 sameModelAs variant pages name their parent model in the works wall title across zh-CN and en, and resolveFactOwner covers nano-banana-2-1-ext', async () => {
+  const data = loadSiteData()
+  const runtimeFacts = { ...shared, version: '0.25.0' }
+  const expectedOwners = {
+    'happywan-prime': { 'zh-CN': 'HappyWan', en: 'HappyWan' },
+    'imagen-4-fast': { 'zh-CN': 'Imagen 4 Ultra', en: 'Imagen 4 Ultra' },
+    'kling-3-0-turbo': { 'zh-CN': '可灵 3.0', en: 'Kling 3.0' },
+    'minimax-h3-max': { 'zh-CN': 'MiniMax H3', en: 'MiniMax H3' },
+    'nano-banana-2-lite': { 'zh-CN': 'Nano Banana 2', en: 'Nano Banana 2' },
+    'nano-banana-3-ext': { 'zh-CN': 'Nano Banana 3', en: 'Nano Banana 3' },
+    'veo3-1-fast-official': { 'zh-CN': 'Veo 3.1', en: 'Veo 3.1' },
+  }
+
+  for (const [slug, ownerNames] of Object.entries(expectedOwners)) {
+    const m = data.models.find((item) => item.slug === slug)
+    const zhHtml = renderModelDetail('zh-CN', runtimeFacts, data, m)
+    const enHtml = renderModelDetail('en', runtimeFacts, data, m)
+    const zhWall = /<h2 id="cases">([\s\S]*?)<\/h2>/.exec(zhHtml)?.[1] ?? ''
+    const enWall = /<h2 id="cases">([\s\S]*?)<\/h2>/.exec(enHtml)?.[1] ?? ''
+    assert.equal(zhWall, `大家用 ${ownerNames['zh-CN']} 做了什么`, `${slug} zh works wall title must name parent`)
+    assert.equal(enWall, `What people made with ${ownerNames.en}`, `${slug} en works wall title must name parent`)
+  }
+
+  const worksMod = await import('./works.mjs')
+  const benchMod = await import('./benchmarks.mjs')
+  const chartsMod = await import('./model-charts.mjs')
+  const detailMod = await import('./model-detail-sections.mjs')
+  assert.equal(typeof worksMod.resolveFactOwner, 'function', 'resolveFactOwner must exist')
+  assert.deepEqual(worksMod.resolveFactOwner('nano-banana-2-1-ext', { locale: 'en' }), {
+    ownerSlug: 'nano-banana-2-1',
+    ownerName: 'Nano Banana 2.1',
+    borrowed: true,
+  })
+  assert.deepEqual(worksMod.resolveFactOwner('happywan', { locale: 'zh-CN' }), {
+    ownerSlug: 'happywan',
+    ownerName: 'HappyWan',
+    borrowed: false,
+  })
+  const nb21EvalsZh = benchMod.resolveModelEvaluations([], 'nano-banana-2-1-ext', { locale: 'zh-CN' })
+  assert.equal(nb21EvalsZh.length, 3)
+  assert.ok(nb21EvalsZh.every((e) => e.borrowed === true && e.ownerSlug === 'nano-banana-2-1' && e.ownerName === 'Nano Banana 2.1'))
+  const nb21ChartZh = chartsMod.renderRankChartFigure('higgsfield-image', 'nano-banana-2-1-ext', 'zh-CN')
+  assert.match(nb21ChartZh, /Nano Banana 2\.1 第 4 · 盲测胜率 51%/)
+  assert.ok(!nb21ChartZh.includes('当前模型'))
+  // Top-3 synthetic check when a borrowed rank is <= 3
+  const top3BorrowedLedeEn = detailMod.formatHeroLede(
+    { headline: 'Extended tier for high-volume image generation.' },
+    [{ ...nb21EvalsZh.find((e) => e.benchmark === 'higgsfield-image'), rank: 3 }],
+    'en',
+  )
+  assert.equal(
+    top3BorrowedLedeEn,
+    'Extended tier for high-volume image generation. Ranked as Nano Banana 2.1: #3 on Higgsfield Image Arena.',
+  )
 })
