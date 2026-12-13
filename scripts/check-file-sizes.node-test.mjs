@@ -27,11 +27,15 @@ function writeFiles(root, files) {
 
 function createRepo(t, { baseFiles = {}, originRef = true } = {}) {
   const root = makeTempDir('nomi-file-sizes-')
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const nodeModulesLink = path.join(root, 'node_modules')
+  t.after(() => {
+    try { fs.unlinkSync(nodeModulesLink) } catch { try { fs.rmdirSync(nodeModulesLink) } catch { /* already removed */ } }
+    fs.rmSync(root, { recursive: true, force: true })
+  })
   fs.mkdirSync(path.join(root, 'scripts/lib'), { recursive: true })
   fs.copyFileSync(path.join(repoRoot, 'scripts/check-file-sizes.mjs'), path.join(root, 'scripts/check-file-sizes.mjs'))
   fs.copyFileSync(path.join(repoRoot, 'scripts/lib/gitPaths.mjs'), path.join(root, 'scripts/lib/gitPaths.mjs'))
-  fs.symlinkSync(path.join(repoRoot, 'node_modules'), path.join(root, 'node_modules'), 'dir')
+  fs.symlinkSync(path.join(repoRoot, 'node_modules'), nodeModulesLink, 'junction')
   fs.mkdirSync(path.join(root, 'src'), { recursive: true })
   fs.mkdirSync(path.join(root, 'electron'), { recursive: true })
   writeFiles(root, baseFiles)
