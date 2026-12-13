@@ -109,6 +109,7 @@ describe('nomi-mcp · MCP Apps ProductionRun widget serving', () => {
       'nomi_operation_preview',
       'nomi_read',
       'nomi_timeline_read',
+      'nomi_transcript_read',
     ])
     expect(tools.some((tool) => tool.name === 'nomi_generate')).toBe(false)
   })

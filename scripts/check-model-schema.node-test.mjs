@@ -142,7 +142,7 @@ test('tuple is converted when generating a tool; fixed homogeneous arrays retain
   assert.equal(good.properties.window.maxItems, 2)
 })
 
-test('the complete production schema census accepts all 56 Agent and MCP entries', async () => {
+test('the complete production schema census accepts all 59 Agent and MCP entries', async () => {
   const catalog = [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG, ...LANE_NATIVE_TOOL_CATALOG]
   const factories = await loadPiCodingToolFactories()
   const coding = Object.values(factories).map((factory) => factory('/nomi-schema-probe'))
@@ -156,7 +156,7 @@ test('the complete production schema census accepts all 56 Agent and MCP entries
     { name: `internal/${request.name}`, schema: request.parameters },
     ...MCP_TOOL_RESOLVER.list().map((tool) => ({ name: `mcp/${tool.name}`, schema: tool.inputSchema })),
   ]
-  assert.equal(published.length, 56)
+  assert.equal(published.length, 59)
   assert.equal(new Set(published.map((tool) => tool.name)).size, published.length)
   for (const tool of published) {
     assert.deepEqual(vendor(tool.schema), [], tool.name)

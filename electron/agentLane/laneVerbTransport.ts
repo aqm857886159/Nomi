@@ -28,6 +28,11 @@ import { EXPORT_READ_ALIASES, EXPORT_WRITE_ALIASES } from '../shared/agentCapabi
 import { CANVAS_DELETE_ALIAS, canvasDeletePiInputSchema } from '../shared/agentCapabilities/canvasDelete'
 import { LIBRARY_SEARCH_ALIASES } from '../shared/agentCapabilities/librarySearch'
 import { SKILL_WRITE_ALIASES } from '../shared/agentCapabilities/skillWrite'
+import {
+  TRANSCRIPT_READ_ALIASES,
+  findTranscriptPiInputSchema,
+  readTranscriptPiInputSchema,
+} from '../shared/agentCapabilities/transcriptRead'
 import { assetReadInputOf } from '../shared/agentCapabilities/verbs/verbSemanticInput'
 import {
   cancelJobModelSchema, checkJobModelSchema, editTimelineModelSchema, editTimelinePlanId,
@@ -67,7 +72,7 @@ export type VerbTransportCall =
   | Readonly<{ lane: 'generation'; call: RuntimeToolCall<GenerationTransportArgs> & { toolName: GenerationMethodName };
     /** `draft_shots` 里 Agent 写的不是完整名字、被认出来的那几个（回执告诉它落成了谁）。 */
     resolvedModels?: readonly ResolvedModelName[] }>
-  | Readonly<{ lane: 'timeline' | 'canvas' | 'export' | 'media' | 'librarySearch' | 'skillWrite'; call: RuntimeToolCall }>
+  | Readonly<{ lane: 'timeline' | 'canvas' | 'export' | 'media' | 'transcript' | 'librarySearch' | 'skillWrite'; call: RuntimeToolCall }>
 
 /** 生成 lane 的一次调用：`toolName` 只能是 `GENERATION_METHODS` 里的名字，`args` 只能是宿主认的那几支。 */
 function generationCall(base: { toolCallId: string }, toolName: GenerationMethodName, args: GenerationTransportArgs,
@@ -161,6 +166,10 @@ export function verbToTransportCall(call: RuntimeToolCall, models: readonly (Mod
       const { operation, ...methodArgs } = assetReadInputOf(args) as { operation: string } & Args
       return { lane: 'media', call: { ...base, toolName: operation, args: methodArgs } }
     }
+    case 'read_transcript':
+      return { lane: 'transcript', call: { ...base, toolName: TRANSCRIPT_READ_ALIASES.read, args: readTranscriptPiInputSchema.parse(args) } }
+    case 'find_transcript':
+      return { lane: 'transcript', call: { ...base, toolName: TRANSCRIPT_READ_ALIASES.find, args: findTranscriptPiInputSchema.parse(args) } }
     case 'edit_timeline':
       // `planId` 是这一次调用派生的幂等键（宿主按它做幂等），模型给不出——它和 `operation` 一起是这条
       // 投影的 fill；算法只有 `editTimelinePlanId` 一处。
