@@ -252,16 +252,17 @@ describe("capabilityCore/rpcServer", () => {
     });
     rendererUp = true;
     openProjectId = binding.projectId;
+    const verifyLease = vi.fn(async () => ({
+      projectId: binding.projectId,
+      immutableProjectUuid: binding.immutableProjectUuid,
+      projectGeneration: binding.projectGeneration,
+      canonicalRootDigest: "root-digest",
+    }));
     server = await startRpcServer({
       runTask: async () => ({ id: "t", status: "succeeded", assets: [] }),
       isProjectOpen: (id) => id === binding.projectId,
       projectSessionAuthority: {
-        verifyLease: vi.fn(async () => ({
-          projectId: binding.projectId,
-          immutableProjectUuid: binding.immutableProjectUuid,
-          projectGeneration: binding.projectGeneration,
-          canonicalRootDigest: "root-digest",
-        })),
+        verifyLease,
       } as never,
       proposalReceiptFor: (candidate) => candidate.projectId === binding.projectId ? resolvedReceiptService : undefined,
     });
@@ -324,6 +325,7 @@ describe("capabilityCore/rpcServer", () => {
     );
     expect(nonDocument).toMatchObject({ status: 200, body: { ok: true, result: { timeline: [] } } });
     expect(rendererOps).toContain("timeline.read");
+    expect(verifyLease).toHaveBeenLastCalledWith("verified-lease", expect.objectContaining({ scope: "timeline:read" }));
 
     const assetRead = await rpc(
       "asset.read",

@@ -16,7 +16,7 @@ import {
 } from "../shared/agentCapabilities/modelOnboarding";
 import { ASSET_READ_CAPABILITY } from "../shared/agentCapabilities/assetRead";
 import { EXPORT_READ_CAPABILITY, exportReadPiInputSchemaForAlias } from "../shared/agentCapabilities/exportCapabilities";
-import { TIMELINE_READ_CAPABILITY, timelineEditPlanSchema, timelineEditPlanModelSchema } from "../shared/agentCapabilities/timelineRead";
+import { TIMELINE_READ_CAPABILITY, type TimelineReadResult, splitPreview, timelineEditPlanSchema, timelineEditPlanModelSchema } from "../shared/agentCapabilities/timelineRead";
 import { TIMELINE_WRITE_CAPABILITY, timelineWritePiInputSchemaForAlias } from "../shared/agentCapabilities/timelineWrite";
 import {
   MCP_LEASE_FIELD_NAMES,
@@ -244,7 +244,6 @@ const exportJobTransportSchema = transportSchemaFromZod(exportJobMcpInput, { lab
 const TIMELINE_READ_MCP_ADAPTER: McpCapabilityAdapter = derivedAdapter(TIMELINE_READ_CAPABILITY, {
   authority: { kind: "project_session", requiredScope: "timeline:read" },
   port: { kind: "timeline", access: "read" },
-  outputSchema: z.unknown(),
 });
 
 const TIMELINE_EDIT_MCP_ADAPTER: McpCapabilityAdapter = Object.freeze({
@@ -325,7 +324,10 @@ export function createMcpCapabilityResolver(registrations: readonly McpCapabilit
         method,
         build: (args) => parseCall(args).transport,
         ...(adapter.prepareArguments ? { prepareArguments: adapter.prepareArguments } : {}),
-        presentResult: (result) => buildCanonicalMcpToolResult(outputSchema, result),
+        presentResult: (result) => method === TIMELINE_READ_CAPABILITY.id
+          ? buildCanonicalMcpToolResult<TimelineReadResult, unknown>(TIMELINE_READ_CAPABILITY.outputSchema, result, (read) =>
+              read.operation === "preview_timeline" ? splitPreview(read) : { metadata: read })
+          : buildCanonicalMcpToolResult(outputSchema, result),
         ...(annotations ? { annotations } : {}),
       });
     }),

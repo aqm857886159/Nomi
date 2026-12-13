@@ -45,6 +45,8 @@ import {
 } from '../../../electron/shared/surfacePortBinding'
 import { handleMultiShotCanvasLandingOp } from './multiShotCanvasLanding'
 import { isCanvasDocument } from '../../../electron/shared/canvas/externalCanvasWrite'
+import { readTimelineSurface } from '../timeline/agent/timelineFrameRead'
+import { timelineReadSemanticInputSchema } from '../../../electron/shared/agentCapabilities/timelineRead'
 import { executeTimelineReadTarget, executeTimelineWriteTarget } from '../timeline/agent/timelineCapabilityTarget'
 import { executeAssetReadTarget, executeExportReadTarget } from '../timeline/agent/phase4CapabilityTargets'
 import { executeCanonicalCanvasPlanPatch } from './canonicalCanvasPlanPatch'
@@ -377,10 +379,13 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
     case 'plan.confirm':
       return confirmPlanForAgent(data as PlanConfirmPayload)
     case 'timeline.read': {
-      // 阶段 5a：`operation` **就是**语义动作名（`read_timeline` / `inspect_timeline_range`）。
-      // 这里原本有一条 `'range' → inspect_timeline_range` 的反向映射，它存在的唯一理由是
-      // 对外 MCP 曾经自带一套动作词表（`read` / `range`）。两个 profile 同源之后那套词表
-      // 没有了，反向映射也就没有了——少一处「外部说的名字在 Nomi 日志里搜不到」的地方。
+      if (data.operation === 'preview_timeline') {
+        if (!loaded || loaded.binding.projectId !== projectId) throw new SurfacePortWireError('project_binding_stale')
+        const input = timelineReadSemanticInputSchema.parse({ operation: data.operation, frame: data.frame })
+        const result = await readTimelineSurface({ input, projectId, signal: loaded.signal })
+        loaded.assertCurrent()
+        return result
+      }
       return executeTimelineReadTarget(
         data.operation === 'inspect_timeline_range'
           ? {

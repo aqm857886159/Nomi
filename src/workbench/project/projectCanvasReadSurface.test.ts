@@ -107,6 +107,7 @@ function harness() {
     | ((request: {
         binding: ReturnType<typeof binding>
         input: { operation: 'read_timeline' }
+        onCancel: () => () => void
         target: unknown
         preconditions: unknown
       }) => unknown | Promise<unknown>)
@@ -566,6 +567,7 @@ describe('project canvas-read Surface hydration coordinator', () => {
     const readRequest = {
       binding: committed!,
       input: { operation: 'read_timeline' as const },
+      onCancel: () => () => undefined,
       target,
       preconditions,
     }
@@ -583,13 +585,13 @@ describe('project canvas-read Surface hydration coordinator', () => {
       actionHash: 'action-a',
       signal: new AbortController().signal,
     }
-    expect(test.readTimeline(readRequest)).toEqual({ operation: 'read_timeline', revision: 'deadbeef' })
+    await expect(test.readTimeline(readRequest)).resolves.toEqual({ operation: 'read_timeline', revision: 'deadbeef' })
     expect(test.writeTimeline(writeRequest)).toEqual({
       operation: 'undo_timeline_edit', ok: true, undone: true, revision: 'cafebabe',
     })
 
     test.coordinator.beginHydration()
-    expect(() => test.readTimeline(readRequest)).toThrow(
+    await expect(test.readTimeline(readRequest)).rejects.toThrow(
       expect.objectContaining({ code: 'surface_port_suspended' }),
     )
     expect(() => test.writeTimeline(writeRequest)).toThrow(
@@ -650,4 +652,29 @@ it('creates a renderer-native signal from the asset read cancellation callback',
   expect(signal.aborted).toBe(true)
   await expect(result).resolves.toEqual({ ok: false, error: { code: 'capability_cancelled' } })
   expect(unsubscribe).toHaveBeenCalledOnce()
+})
+
+it.each(['cancel', 'switch'])('rejects a late preview after %s even if decode resolves', async (action) => {
+  const test = harness()
+  const binding = await test.coordinator.beginHydration().commitCanvasRead('project-a')
+  let finish!: () => void
+  let cancel!: () => void
+  let signal!: AbortSignal
+  test.coordinator.registerTimelineReadSource(request => {
+    signal = request.signal
+    return new Promise(resolve => { finish = () => resolve({ image: 'stale' }) })
+  })
+  const handler = (test.bridge.onTimelineRead.mock.calls[0] as unknown as
+    [Parameters<CanvasReadSurfaceBridge['onTimelineRead']>[0]])[0]
+  const result = handler({
+    binding: binding!, input: { operation: 'preview_timeline', frame: 0 }, target: {}, preconditions: {},
+    onCancel: abort => { cancel = abort; return () => undefined },
+  })
+  if (action === 'cancel') cancel()
+  else await test.coordinator.beginHydration().commitCanvasRead('project-b')
+  expect(signal.aborted).toBe(true)
+  finish()
+  await expect(result).resolves.toMatchObject({
+    ok: false, error: { code: action === 'cancel' ? 'capability_cancelled' : 'surface_port_stale' },
+  })
 })
