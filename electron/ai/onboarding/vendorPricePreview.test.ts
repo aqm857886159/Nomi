@@ -5,7 +5,13 @@ import { describe, expect, it, vi } from "vitest";
 import { configureVendorBaseFallback, resetVendorBaseFallbackForTests } from "../../vendor/vendorBaseFallback";
 import { appFetch } from "../../appFetch";
 import { readCatalog } from "../../catalog/catalogStore";
-import { publicPriceFor, publicPriceGap, readPublicPriceListing, readVendorPricePreview } from "./vendorPricePreview";
+import {
+  buildAuthenticatedPriceSearchParams,
+  publicPriceFor,
+  publicPriceGap,
+  readPublicPriceListing,
+  readVendorPricePreview,
+} from "./vendorPricePreview";
 import recorded from "../../../tests/fixtures/apimart/media-pricing-api.json";
 import type { VendorPriceQuery, VendorPriceRequest } from "../../shared/contracts/vendorPricePreview";
 import { applyBuiltinSeeds } from "../../catalog/seedBuiltins";
@@ -247,9 +253,12 @@ describe("read-only public media price", () => {
     vi.mocked(readCatalog).mockReturnValue(makeCatalog("https://api.apimart.ai", "sk-vip-member-1"));
     vi.mocked(appFetch).mockReset().mockImplementation(async (input, init) => {
       const url = new URL(String(input));
+      if (url.pathname === "/api/pricing/model") {
+        return Response.json({ success: true, data: { ...data, model_name: spec.modelId } });
+      }
       expect(url.pathname).toBe("/v1/pricing/model");
       expect(url.searchParams.get("model")).toBe(spec.modelId);
-      expect(url.searchParams.get("resolution")).toBe("720p");
+      expect(url.searchParams.get("resolution")).toBe("720P");
       expect(url.searchParams.get("duration")).toBe("5");
       expect(url.searchParams.get("n")).toBe("1");
       expect(init?.headers).toEqual({ Authorization: "Bearer sk-vip-member-1" });
@@ -263,15 +272,18 @@ describe("read-only public media price", () => {
     const burst = await Promise.all(Array.from({ length: 6 }, () => readVendorPricePreview(spec)));
     const again = await readVendorPricePreview(spec);
     expect(burst[0]).toEqual({
-      source: "https://api.apimart.ai/v1/pricing/model?duration=5&model=doubao-seedance-2.5-discount-spec&n=1&resolution=720p",
+      source: "https://api.apimart.ai/v1/pricing/model?duration=5&model=doubao-seedance-2.5-discount-spec&n=1&resolution=720P",
       usd: 0.15,
       credits: 1.5,
       basis: "output-estimate",
     });
     expect(again).toEqual(burst[0]);
-    expect(vi.mocked(appFetch)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(appFetch).mock.calls.map(([u]) => new URL(String(u)).pathname)).toEqual([
+      "/api/pricing/model",
+      "/v1/pricing/model",
+    ]);
 
-    // Different API key fingerprint gets its own account quote instead of stale VIP cache
+    // Different API key fingerprint gets its own account quote instead of stale VIP cache (public detail stays cached)
     vi.mocked(readCatalog).mockReturnValue(makeCatalog("https://api.apimart.ai", "sk-user-override-2"));
     vi.mocked(appFetch).mockReset().mockResolvedValueOnce(
       Response.json({
@@ -284,7 +296,7 @@ describe("read-only public media price", () => {
     expect(secondKeyQuote?.basis).toBeUndefined();
     expect(vi.mocked(appFetch)).toHaveBeenCalledTimes(1);
 
-    // Transient /v1/pricing/model failure falls back smoothly to unauthenticated public pricing
+    // Transient /v1/pricing/model failure falls back smoothly to unauthenticated public pricing without re-fetching /api/pricing/model
     const fallbackSpec: VendorPriceQuery = { ...spec, modelId: "doubao-seedance-2.0-mini-fallback" };
     vi.mocked(readCatalog).mockReturnValue(makeCatalog("https://api.apimart.ai", "sk-transient-fail"));
     vi.mocked(appFetch).mockReset().mockImplementation(async (input) => {
@@ -295,8 +307,8 @@ describe("read-only public media price", () => {
     const fellBack = await readVendorPricePreview(fallbackSpec);
     expect(fellBack?.usd).toBeCloseTo(0.195172, 9);
     expect(vi.mocked(appFetch).mock.calls.map(([u]) => new URL(String(u)).pathname)).toEqual([
-      "/v1/pricing/model",
       "/api/pricing/model",
+      "/v1/pricing/model",
     ]);
 
     // Modified relay origin NEVER receives API key or pricing call
@@ -331,5 +343,154 @@ describe("read-only public media price", () => {
       resetVendorBaseFallbackForTests();
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("omits unsupported resolution/size params on /v1/pricing/model for flat-priced models like z-image-turbo and normalizes canonical tier casing", async () => {
+    const makeCatalog = (apiKey: string) => ({
+      version: 3,
+      vendors: [{ key: "apimart", name: "APIMart", baseUrlHint: "https://api.apimart.ai/v1", authType: "bearer", authHeader: "Authorization", enabled: true }],
+      models: [],
+      mappings: [],
+      apiKeysByVendor: { apimart: { vendorKey: "apimart", apiKey, enc: "safeStorage" as const, enabled: true, createdAt: "", updatedAt: "" } },
+    }) as unknown as ReturnType<typeof readCatalog>;
+
+    const zImage1k: VendorPriceQuery = {
+      vendorKey: "apimart", kind: "image", modelId: "z-image-turbo",
+      size: "1:1", resolution: "1K", count: 1, referenceCount: 0, hasVideoInput: false,
+    };
+    const zImage2k: VendorPriceQuery = { ...zImage1k, size: "16:9", resolution: "2K" };
+    const zImageDetail = {
+      success: true,
+      data: {
+        model_name: "z-image-turbo",
+        membership: { category: "image" },
+        default_spec: "default",
+        default_spec_source: "unit_price",
+        paid_price: 0.01,
+      },
+    };
+    const imageList = {
+      success: true,
+      data: { models: { image: [{ id: "z-image-turbo", specification: "image", fixed_prices: { unit: "usd_per_image" } }] } },
+    };
+
+    vi.mocked(readCatalog).mockReturnValue(makeCatalog("sk-zimage-vip"));
+    vi.mocked(appFetch).mockReset().mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/api/pricing/model") return Response.json(zImageDetail);
+      if (url.pathname === "/api/pricing/models/all") return Response.json(imageList);
+      if (url.pathname === "/v1/pricing/model") {
+        if (url.searchParams.has("resolution") || url.searchParams.has("size") || url.searchParams.has("quality") || url.searchParams.has("duration")) {
+          return Response.json({ error: { code: "invalid_request", message: `Unsupported "resolution": "${url.searchParams.get("resolution")}"` } }, { status: 400 });
+        }
+        return Response.json({ code: 200, data: { unit: "per_image", unit_price_usd: 0.008, total_usd: 0.008, price_source: "membership" } });
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    const quote1k = await readVendorPricePreview(zImage1k);
+    const quote2k = await readVendorPricePreview(zImage2k);
+    expect(quote1k).toEqual({
+      source: "https://api.apimart.ai/v1/pricing/model?model=z-image-turbo&n=1",
+      usd: 0.008,
+      credits: 0.08,
+    });
+    expect(quote2k).toEqual(quote1k);
+    // Changing 1K->2K or 1:1->16:9 on a flat-priced model hits the same normalized cache key (only 1 /v1/pricing/model call).
+    expect(vi.mocked(appFetch).mock.calls.filter(([u]) => new URL(String(u)).pathname === "/v1/pricing/model")).toHaveLength(1);
+
+    // Resolution-tiered image model (readModelUnitPrices sends lowercase "1k", size "1:1", quality "medium", durationSec 1)
+    const gptImage2Query: VendorPriceQuery = {
+      vendorKey: "apimart", kind: "image", modelId: "gpt-image-2",
+      size: "1:1", quality: "medium", resolution: "1k", count: 1, durationSec: 1, referenceCount: 0, hasVideoInput: false,
+    };
+    const gptImage2Detail = {
+      success: true,
+      data: {
+        model_name: "gpt-image-2",
+        membership: { category: "image" },
+        resolution_enabled: true,
+        resolution_paid_prices: { "1K": 0.0085, "2K": 0.015, "4K": 0.022 },
+      },
+    };
+    vi.mocked(appFetch).mockReset().mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname === "/api/pricing/model") return Response.json(gptImage2Detail);
+      expect(url.pathname).toBe("/v1/pricing/model");
+      expect([...url.searchParams.entries()]).toEqual([["model", "gpt-image-2"], ["n", "1"], ["resolution", "1K"]]);
+      return Response.json({ code: 200, data: { unit: "per_image", total_usd: 0.0068 } });
+    });
+    const gpt2Quote = await readVendorPricePreview(gptImage2Query);
+    expect(gpt2Quote).toMatchObject({
+      source: "https://api.apimart.ai/v1/pricing/model?model=gpt-image-2&n=1&resolution=1K",
+      usd: 0.0068,
+    });
+    expect(gpt2Quote?.credits).toBeCloseTo(0.068, 9);
+  });
+
+  it("projects /v1/pricing/model query params strictly from each vendor model's pricing schema", () => {
+    // Flat-rate image & video models omit resolution/size/quality (and image omits duration)
+    expect(buildAuthenticatedPriceSearchParams(
+      { vendorKey: "apimart", kind: "image", modelId: "z-image-turbo", size: "1:1", resolution: "1K", quality: "medium", durationSec: 1, count: 1, referenceCount: 0, hasVideoInput: false },
+      { success: true, data: { model_name: "z-image-turbo", membership: { category: "image" }, paid_price: 0.01 } },
+    )?.toString()).toBe("model=z-image-turbo&n=1");
+
+    expect(buildAuthenticatedPriceSearchParams(
+      { vendorKey: "apimart", kind: "video", modelId: "kling-v3", resolution: "1080p", durationSec: 5, count: 1, referenceCount: 0, hasVideoInput: false },
+      { success: true, data: { model_name: "kling-v3", membership: { category: "video" }, billing_type: "per_second", paid_price: 0.0672 } },
+    )?.toString()).toBe("duration=5&model=kling-v3&n=1");
+
+    // Resolution-tiered video models normalize tier casing ("hd" -> "HD", "720p" -> "720P") and reject unlisted tiers
+    expect(buildAuthenticatedPriceSearchParams(
+      { vendorKey: "apimart", kind: "video", modelId: "flux-3-video", resolution: "hd", durationSec: 5, count: 1, referenceCount: 0, hasVideoInput: false },
+      { success: true, data: { model_name: "flux-3-video", membership: { category: "video" }, resolution_enabled: true, resolution_paid_prices: { DRAFT: 0.06, HD: 0.15, FHD: 0.24 } } },
+    )?.toString()).toBe("duration=5&model=flux-3-video&n=1&resolution=HD");
+
+    expect(buildAuthenticatedPriceSearchParams(
+      { vendorKey: "apimart", kind: "image", modelId: "gemini-3-pro-image-preview", resolution: "1K", count: 1, referenceCount: 0, hasVideoInput: false },
+      { success: true, data: { model_name: "gemini-3-pro-image-preview", membership: { category: "image" }, resolution_enabled: true, resolution_paid_prices: { "4K": 0.03 }, paid_price: 0.02 } },
+    )).toBeNull();
+
+    // size_quality (grok-imagine-image-2.0) keeps resolution + quality, drops size
+    expect(buildAuthenticatedPriceSearchParams(
+      { vendorKey: "apimart", kind: "image", modelId: "grok-imagine-image-2.0", size: "16:9", resolution: "1k", quality: "medium", count: 1, referenceCount: 0, hasVideoInput: false },
+      { success: true, data: { model_name: "grok-imagine-image-2.0", membership: { category: "image" }, billing_type: "size_quality", size_quality_paid_prices: { "1K": { low: 0.038, medium: 0.057 } } } },
+    )?.toString()).toBe("model=grok-imagine-image-2.0&n=1&quality=medium&resolution=1K");
+
+    // size_quality_token_formula (gpt-image-2.6-flare) keeps size + quality + lowercase resolution, refuses "auto"
+    const gpt26Detail = recorded.models["gpt-image-2.6-flare"];
+    expect(buildAuthenticatedPriceSearchParams(
+      { vendorKey: "apimart", kind: "image", modelId: "gpt-image-2.6-flare", size: "1:1", resolution: "1K", quality: "medium", count: 1, referenceCount: 0, hasVideoInput: false },
+      gpt26Detail,
+    )?.toString()).toBe("model=gpt-image-2.6-flare&n=1&quality=medium&resolution=1k&size=1%3A1");
+    expect(buildAuthenticatedPriceSearchParams(
+      { vendorKey: "apimart", kind: "image", modelId: "gpt-image-2.6-flare", size: "auto", resolution: "1K", quality: "medium", count: 1, referenceCount: 0, hasVideoInput: false },
+      gpt26Detail,
+    )).toBeNull();
+
+    // resolution_duration (Omni-Flash-Ext) keeps canonical resolution + duration when combo exists
+    const omniDetail = {
+      success: true,
+      data: {
+        model_name: "Omni-Flash-Ext",
+        membership: { category: "video" },
+        billing_type: "resolution_duration",
+        resolution_duration_paid_prices: { "720P-6s": 0.3, "1080P-8s": 0.5 },
+      },
+    };
+    expect(buildAuthenticatedPriceSearchParams(
+      { vendorKey: "apimart", kind: "video", modelId: "Omni-Flash-Ext", resolution: "720p", durationSec: 6, count: 1, referenceCount: 0, hasVideoInput: false },
+      omniDetail,
+    )?.toString()).toBe("duration=6&model=Omni-Flash-Ext&n=1&resolution=720P");
+    expect(buildAuthenticatedPriceSearchParams(
+      { vendorKey: "apimart", kind: "video", modelId: "Omni-Flash-Ext", resolution: "720p", durationSec: 5, count: 1, referenceCount: 0, hasVideoInput: false },
+      omniDetail,
+    )).toBeNull();
+
+    // Missing/unverified public pricing detail fails closed (never sends raw unvalidated params)
+    expect(buildAuthenticatedPriceSearchParams(
+      { vendorKey: "apimart", kind: "image", modelId: "z-image-turbo", resolution: "1K", count: 1, referenceCount: 0, hasVideoInput: false },
+      null,
+    )).toBeNull();
   });
 });

@@ -143,6 +143,107 @@ export async function readVendorPricePreview(query: VendorPriceQuery): Promise<V
   return (await readPublicPriceListing(query)).quote;
 }
 
+function findCaseInsensitiveKey(record: Record<string, unknown>, target: string, filter?: (key: string) => boolean): string | null {
+  const lower = target.trim().toLowerCase();
+  if (!lower) return null;
+  for (const key of Object.keys(record)) {
+    if (filter && !filter(key)) continue;
+    if (key.toLowerCase() === lower) return key;
+  }
+  return null;
+}
+
+function readEnabledVendorApiKey(vendor: Vendor, catalog: CatalogState): string | null {
+  if (vendor.enabled === false) return null;
+  const keyRecord = catalog.apiKeysByVendor?.[vendor.key];
+  if (!keyRecord?.enabled) return null;
+  try {
+    const apiKey = decryptApiKeyRecord(keyRecord).trim();
+    return apiKey || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 唯一边界：按供应商公开价目表 `detail`（`/api/pricing/model`）声明的计费维度，把生成侧参数投影成
+ * `GET /v1/pricing/model` 合法的查询串。不按计费的生成参数（如 `z-image-turbo` 的 `resolution=1K`、
+ * `size=1:1`）一律省略，且大小写对齐价目键，从源头避免发送非法参数触发 HTTP 400。
+ */
+export function buildAuthenticatedPriceSearchParams(query: VendorPriceQuery, detail: unknown): URLSearchParams | null {
+  if (
+    !query
+    || query.layerSplit
+    || !["image", "video"].includes(query.kind)
+    || !Number.isSafeInteger(query.count)
+    || query.count <= 0
+    || query.referenceCount !== 0
+    || query.hasVideoInput === true
+    || query.hasAudio === true
+    || typeof query.modelId !== "string"
+    || (query.kind === "video" && (typeof query.durationSec !== "number" || !Number.isFinite(query.durationSec) || query.durationSec <= 0))
+  ) {
+    return null;
+  }
+  if (!isJsonRecord(detail) || detail.success !== true || !isJsonRecord(detail.data)) return null;
+  const d = detail.data;
+  if (d.model_name !== query.modelId || !isJsonRecord(d.membership) || d.membership.category !== query.kind) return null;
+
+  const params = new URLSearchParams();
+  params.set("model", query.modelId);
+  params.set("n", String(query.count));
+  const video = query.kind === "video";
+  if (video && query.durationSec !== undefined) params.set("duration", String(query.durationSec));
+
+  if (!video && d.precharge_billing_type === "size_quality_token_formula" && isJsonRecord(d.size_quality_paid_prices)) {
+    if (!query.size || !query.quality || !query.resolution || query.size === "auto" || query.quality === "auto") return null;
+    const resolution = query.resolution.trim().toLowerCase();
+    const tierKey = findCaseInsensitiveKey(
+      d.size_quality_paid_prices,
+      query.size.trim() + (resolution === "1k" ? "" : "@" + resolution),
+    );
+    const tier = tierKey ? d.size_quality_paid_prices[tierKey] : null;
+    if (!tierKey || !isJsonRecord(tier)) return null;
+    const qualityKey = findCaseInsensitiveKey(tier, query.quality);
+    if (!qualityKey) return null;
+    const atIndex = tierKey.indexOf("@");
+    params.set("size", atIndex >= 0 ? tierKey.slice(0, atIndex) : tierKey);
+    params.set("quality", qualityKey);
+    params.set("resolution", resolution);
+  } else if (d.billing_type === "size_quality" && isJsonRecord(d.size_quality_paid_prices)) {
+    if (typeof query.resolution !== "string" || !query.resolution.trim()) return null;
+    const resKey = findCaseInsensitiveKey(d.size_quality_paid_prices, query.resolution);
+    const tier = resKey ? d.size_quality_paid_prices[resKey] : null;
+    if (!resKey || !isJsonRecord(tier)) return null;
+    params.set("resolution", resKey);
+    if (typeof query.quality === "string" && query.quality.trim()) {
+      const qualityKey = findCaseInsensitiveKey(tier, query.quality);
+      if (!qualityKey) return null;
+      params.set("quality", qualityKey);
+    }
+  } else if (d.billing_type === "resolution_duration" && isJsonRecord(d.resolution_duration_paid_prices)) {
+    if (typeof query.resolution !== "string" || !query.resolution.trim() || query.durationSec === undefined) return null;
+    const matchKey = findCaseInsensitiveKey(
+      d.resolution_duration_paid_prices,
+      `${query.resolution.trim()}-${query.durationSec}s`,
+    );
+    if (!matchKey) return null;
+    params.set("resolution", matchKey.slice(0, matchKey.lastIndexOf("-")));
+  } else if (d.resolution_enabled === true || d.resolution_paid_prices !== undefined) {
+    if (!isJsonRecord(d.resolution_paid_prices) || typeof query.resolution !== "string" || !query.resolution.trim()) return null;
+    const rates = d.resolution_paid_prices;
+    if (Object.keys(rates).some((k) => k.endsWith("-input")) && query.hasVideoInput !== false) return null;
+    const audioRate = Object.keys(rates).some((k) => k.endsWith("-audio"));
+    if (audioRate && typeof query.hasAudio !== "boolean") return null;
+    const resKey = findCaseInsensitiveKey(rates, query.resolution, (k) => !k.endsWith("-input") && !k.endsWith("-audio"));
+    if (!resKey) return null;
+    params.set("resolution", resKey);
+  }
+
+  params.sort();
+  return params;
+}
+
 /**
  * 官方 APIMart 已配有效 Bearer Key 时，优先走 `GET /v1/pricing/model` 获取当前凭据折后真实价（会员 / 专属折扣，零储值也可查）。
  * 按 `keyFingerprint + origin + model + 规范化参数` 单飞缓存 5 分钟，绝不撞 60 rpm 限流；未配 Key 或请求瞬断返回 null 回退公开价。
@@ -152,40 +253,15 @@ async function readAuthenticatedDiscountedPrice(
   vendor: Vendor,
   origin: string,
   authenticatedModelPath: string,
-  catalog: CatalogState,
+  apiKey: string,
+  detail: unknown,
 ): Promise<VendorPricePreview | null> {
-  if (vendor.enabled === false) return null;
-  const keyRecord = catalog.apiKeysByVendor?.[vendor.key];
-  if (!keyRecord?.enabled) return null;
-  let apiKey: string;
-  try {
-    apiKey = decryptApiKeyRecord(keyRecord).trim();
-  } catch {
-    return null;
-  }
-  if (!apiKey) return null;
-  if (
-    query.layerSplit
-    || !["image", "video"].includes(query.kind)
-    || !Number.isSafeInteger(query.count)
-    || query.count <= 0
-    || query.referenceCount !== 0
-    || query.hasVideoInput === true
-    || query.hasAudio === true
-    || (query.kind === "video" && (typeof query.durationSec !== "number" || !Number.isFinite(query.durationSec) || query.durationSec <= 0))
-  ) {
-    return null;
-  }
+  const searchParams = buildAuthenticatedPriceSearchParams(query, detail);
+  if (!searchParams) return null;
   const headers = authHeaders(vendorAuthSpec(vendor), apiKey);
   if (findIllegalHeader(headers)) return null;
   const target = new URL(authenticatedModelPath, origin);
-  target.searchParams.set("model", query.modelId);
-  target.searchParams.set("n", String(query.count));
-  if (query.resolution) target.searchParams.set("resolution", query.resolution);
-  if (query.size) target.searchParams.set("size", query.size);
-  if (query.quality) target.searchParams.set("quality", query.quality);
-  if (query.durationSec !== undefined) target.searchParams.set("duration", String(query.durationSec));
-  target.searchParams.sort();
+  target.search = searchParams.toString();
   if (await authorizeSubmitDestination({ vendor, url: target.href, carriesCredential: true })) return null;
   const keyFingerprint = createHash("sha256").update(apiKey).digest("hex").slice(0, 16);
   const cacheKey = `${keyFingerprint}:${rewriteVendorUrl(target.href)}`;
@@ -233,14 +309,22 @@ export async function readPublicPriceListing(query: VendorPriceQuery): Promise<P
   const url = new URL(base);
   if (url.username || url.password || !["/", "/v1", "/v1/"].includes(url.pathname)
       || ![new URL(seed.baseUrl).origin, ...codeDeclaredFallbackOrigins(builtinKey)].includes(url.origin)) return none;
-  if ("authenticatedModelPath" in pricing && typeof pricing.authenticatedModelPath === "string") {
-    const discounted = await readAuthenticatedDiscountedPrice(query, vendor, url.origin, pricing.authenticatedModelPath, catalog);
-    if (discounted) return { quote: discounted, gap: null };
-  }
   const list = new URL(pricing.listPath, url.origin);
   const source = new URL(pricing.modelPath, url.origin);
   source.searchParams.set("model", query.modelId);
-  const [detail, images] = await Promise.all([publicPrices(source.href), query.kind === "image" ? publicPrices(list.href) : null]);
+  const authPath = "authenticatedModelPath" in pricing && typeof pricing.authenticatedModelPath === "string"
+    ? pricing.authenticatedModelPath
+    : null;
+  const apiKey = authPath ? readEnabledVendorApiKey(vendor, catalog) : null;
+  const [detail, preloadedImages] = await Promise.all([
+    publicPrices(source.href),
+    !apiKey && query.kind === "image" ? publicPrices(list.href) : null,
+  ]);
+  if (authPath && apiKey) {
+    const discounted = await readAuthenticatedDiscountedPrice(query, vendor, url.origin, authPath, apiKey, detail);
+    if (discounted) return { quote: discounted, gap: null };
+  }
+  const images = preloadedImages ?? (query.kind === "image" ? await publicPrices(list.href) : null);
   const quote = publicPriceFor(query, detail, images, rewriteVendorUrl(source.href));
   return { quote, gap: quote ? null : publicPriceGap(detail) };
 }

@@ -1,0 +1,154 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-13-apimart-pricing-resolution-and-spend-card-locator",
+  "change_kind": "corrective",
+  "problem_type": "APIMart 鉴权估价未按供应商价目维度投影参数导致 HTTP 400，且真花钱走查保留了拆卡前的旧定位器",
+  "symptom": "1) 对 z-image-turbo 等不按清晰度分档计费的 APIMart 模型查询鉴权折后价时，GET /v1/pricing/model?model=z-image-turbo&n=1&resolution=1K 触发 HTTP 400（Unsupported \"resolution\": \"1K\"）；2) 真花钱走查 tests/ux/agent-spend-real-image.paid.mjs 仍在确认条 card 内查找 [data-node-pointer-id]，在 2026-11-15-spend-ask-split 拆卡后定位失败。",
+  "direct_cause": "1) electron/ai/onboarding/vendorPricePreview.ts 的 readAuthenticatedDiscountedPrice 在未读取该模型公开价目规格（GET /api/pricing/model）的情况下，把查询里的 resolution / size / quality / duration 直接透传到 /v1/pricing/model；2) tests/ux/agent-spend-real-image.paid.mjs 未随 2026-11-15-spend-ask-split 将 card.locator(pointerOf(...)) 同步为 offerRows(card).locator(pointerOf(...))。",
+  "class_root": "发单前鉴权估价请求缺少以供应商公开价目表（/api/pricing/model）为唯一真源的查询参数投影边界，导致仅用于生成端点的参数（如 z-image-turbo 的 resolution=1K、size=1:1）或未对齐大小写的档位字符串直接流出到 /v1/pricing/model 触发 400；同时真花钱走查脚本未与其它付费卡走查共用 offerRows(card) 行组定位。",
+  "affected_population": [
+    "已配置 APIMart API Key 且在画布或设置页对 z-image-turbo、wan2.7-image 等平价模型或小写清晰度档位模型读取折后估价的桌面端创作者",
+    "执行真花钱回归走查 tests/ux/agent-spend-real-image.paid.mjs 的验证环境"
+  ],
+  "scope_paths": [
+    "electron/ai/onboarding/vendorPricePreview.ts"
+  ],
+  "entry_points": [
+    "electron/ai/onboarding/vendorPricePreview.ts#readPublicPriceListing（先取并缓存公开价目规格，再由唯一参数投影边界构造 /v1/pricing/model 查询）",
+    "electron/ai/onboarding/vendorPricePreview.ts#buildAuthenticatedPriceSearchParams（按公开价目计费维度裁剪并规范化 model/n/duration/resolution/size/quality）",
+    "tests/ux/agent-spend-real-image.paid.mjs（使用 offerRows(card).locator(pointerOf(...)) 定位对话区镜头行）"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/account/request-logs",
+      "checked_at": "2026-12-13",
+      "purpose": "核实 GET /v1/pricing/model 仅接受该模型计费支持的 resolution/size/quality/duration/n 参数，传不支持的 resolution 档位返回 HTTP 400 invalid_request"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://api.apimart.ai/api/pricing/model?model=z-image-turbo",
+      "checked_at": "2026-12-13",
+      "purpose": "核实 z-image-turbo 公开价目仅有默认单价 paid_price=0.01，无 resolution_enabled 与 resolution_paid_prices"
+    }
+  ],
+  "invariants": [
+    "调用 GET /v1/pricing/model 前必须先读取并校验该模型的公开价目规格 detail（/api/pricing/model），仅当价目明确声明对应计费维度且档位在价目键集合中存在（忽略大小写匹配后还原为价目规范键）时才携带 resolution / size / quality，video 模型才携带 duration；其余生成参数一律在唯一边界省略，缺失或校验失败的公开价目闭环返回 null。",
+    "tests/ux/agent-spend-real-image.paid.mjs 对付费确认行指针的定位统一经由 tests/ux/_spendCardWalk.mjs 导出的 offerRows(card) 指向对话流内镜头行组。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/ai/onboarding/vendorPricePreview.ts",
+    "tests": [
+      "electron/ai/onboarding/vendorPricePreview.test.ts"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2027-01-12",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/onboardingIpc.ts",
+      "symbol": "readPublicPriceListing"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/onboardingIpc.ts",
+      "symbol": "readVendorPricePreview"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "symbol": "readPublicPriceListing"
+    },
+    {
+      "kind": "write",
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "symbol": "buildAuthenticatedPriceSearchParams"
+    },
+    {
+      "kind": "write",
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "symbol": "publicPriceFor"
+    },
+    {
+      "kind": "write",
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "symbol": "publicPriceGap"
+    }
+  ],
+  "door_reduction": {
+    "before": 5,
+    "after": 6,
+    "why_not": "3 个 read 入口分别为设置页单价列表 IPC、画布发送键预览 IPC 及模块内读壳，对应两处独立 IPC 消费者；3 个 write 入口均为 vendorPricePreview.ts 内的纯计算导出函数（鉴权查询参数投影、公开价计算、无固定单价原因分类），全部收口在唯一文件 vendorPricePreview.ts 内，暴露 buildAuthenticatedPriceSearchParams 供单元测试直接施加反例校验。"
+  },
+  "generality_proof": "所有调用 GET /v1/pricing/model 的请求在全仓仅有 readAuthenticatedDiscountedPrice 一处发起（sendCostFormat.test.ts 守卫 readVendorPricePreview / publicPricing 唯一性），且其查询串全部经由唯一纯函数 buildAuthenticatedPriceSearchParams 基于官方 /api/pricing/model 规格生成，从而对 z-image-turbo、wan2.7-image、gpt-image-2、doubao-seedance-2.5、flux-3-video、grok-imagine-image-2.0、gpt-image-2.6-flare 与 Omni-Flash-Ext 全部适用；同时全仓 tests/ux 与 tests/perf 对 pointerOf 的检索已核对仅剩 agent-spend-real-image.paid.mjs 一处遗漏 offerRows(card)。",
+  "shared_boundaries": [
+    {
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "symbol": "buildAuthenticatedPriceSearchParams",
+      "responsibility": "以公开价目规格 detail 为唯一输入真源，把 VendorPriceQuery 投影并归一化为合法的 /v1/pricing/model 查询参数，非法或无规格维度物理上无法拼入 URL。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "entry_point": "priceQueryFromRequest",
+      "disposition": "enforced",
+      "evidence": "画布节点发送键估价经 IPC 传入 readVendorPricePreview -> readPublicPriceListing -> buildAuthenticatedPriceSearchParams，统一由公开价目规格裁剪 resolution/size。"
+    },
+    {
+      "path": "electron/ai/onboarding/modelSettingsUsage.ts",
+      "entry_point": "readModelUnitPrices",
+      "disposition": "enforced",
+      "evidence": "设置页参考单价传入小写 resolution='1k'/'720p' 及 image 模型的 durationSec=1/size='1:1'/quality='medium'，均经 readPublicPriceListing -> buildAuthenticatedPriceSearchParams 按模型价目裁剪并还原规范大小写（如 gpt-image-2 -> resolution=1K）。"
+    },
+    {
+      "path": "tests/ux/agent-spend-card.walk.mjs",
+      "entry_point": "offerRows",
+      "disposition": "not-affected",
+      "evidence": "其余全部 Playwright 付费走查及性能场景已使用 _spendCardWalk.mjs 导出的 offerRows(card) / pointerFace，仅 agent-spend-real-image.paid.mjs 遗漏同步并已在本次一并修复。"
+    }
+  ],
+  "recurrence_of": "2026-11-28-task-center-durable-apimart-v2",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "只要生成体模型参数（如 z-image-turbo、wan2.7-image 的 resolution/size，或视频模型小写清晰度）与供应商计费维度不一致，不经过价目规格校验的查询构造就会在未来新增模型或调用方复用时持续触发 HTTP 400。",
+    "same_class_scan": [
+      "git grep -n -E \"vendorPricePreview|readVendorPricePreview|readPublicPriceListing|authenticatedModelPath|pricing/model\" -- electron/ src/ tests/",
+      "git grep -n \"pointerOf\" -- tests/ src/"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/ai/onboarding/vendorPricePreview.ts",
+    "invariant": "/v1/pricing/model 的查询参数必须完全由公开价目规格 detail 经 buildAuthenticatedPriceSearchParams 投影得出，不允许透传未经价目规格确认的 resolution/size/quality/duration。",
+    "failure_mode": "当公开价目缺失、模型名不匹配、或请求清晰的档位不在价目允许键中时，buildAuthenticatedPriceSearchParams 返回 null 并阻止发往 /v1/pricing/model。",
+    "exception_policy": "none",
+    "strategy": "shared-core：在 readPublicPriceListing 中先复用 5 分钟单飞缓存读取 /api/pricing/model 规格，再由单一共享纯函数 buildAuthenticatedPriceSearchParams 投影并归一化 /v1/pricing/model 参数，从源头消灭未按计费维度裁剪的参数路径。",
+    "artifacts": [
+      "electron/ai/onboarding/vendorPricePreview.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/ai/onboarding/vendorPricePreview.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/ai/onboarding/vendorPricePreview.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "本次在唯一边界内替换了无规格校验的直接 searchParams 拼接逻辑并同步更新唯一遗留旧定位器的 paid 走查脚本，未引入双轨回退或新旧并行路径。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "行为由仓库自身对 APIMart 公开价目接口与鉴权接口的协议映射控制，不依赖第三方 SDK。",
+    "exit_criteria": []
+  },
+  "migration": "无持久化数据或旧用户配置迁移；内存缓存按规范化后的 URL 键自然切换，无需迁盘。",
+  "residual_risks": [
+    "若供应商未来新增本文 5 种计费形态之外的新计费字段，且未声明 resolution_enabled / resolution_paid_prices / size_quality_paid_prices / resolution_duration_paid_prices，将按默认无档位路径省略 resolution/size/quality 并以 default 规格询价；真实付费端到端脚本 *.paid.mjs 由协调会话在合入或真凭据环境下执行，本工作区仅完成静态语法、单测与门岗校验。"
+  ]
+}

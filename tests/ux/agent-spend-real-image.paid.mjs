@@ -22,7 +22,7 @@ import { clickOrFail, expect } from './_assert.mjs'
 import { DEFAULT_PAID_BRAIN, openPaidWalk } from './_paidRun.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { laneMessages, laneMessageText, readLaneTranscripts } from './agent-lane-observer.mjs'
-import { cardFacts, pointerOf } from './_spendCardWalk.mjs'
+import { cardFacts, offerRows, pointerOf } from './_spendCardWalk.mjs'
 import {
   APPROVAL_CARD, CANVAS_PANEL, COMPOSER_PERMISSION, INTERVENTION_CONFIRM, PERMISSION_POPOVER,
   chooseAssistantModel, openCanvas, permissionTier, readProject, sendCanvas,
@@ -86,8 +86,8 @@ try {
   const drafted = ((await readProject(win, projectId)).payload.generationCanvas.nodes ?? []).filter((node) => !node.result)
   expect(drafted.map((node) => `${node.meta?.modelVendor}/${node.meta?.modelKey}`), '卡上要花钱的就是被授权的那个图模型')
     .toEqual([`${IMAGE.vendorKey}/${IMAGE.modelKey}`])
-  // 卡 = 指向元素 + 一行只读摘要 +「生成」：它指着的就是草稿落下的那个节点（D2）。
-  await expect(card.locator(pointerOf(drafted[0].id)), '付费卡指着草稿落下的那个节点').toBeVisible()
+  // 拆开后（2026-11-15-spend-ask-split）：确认条只放参数与「生成」，这一批镜头行住在对话里（`offerRows(card)`）。
+  await expect(offerRows(card).locator(pointerOf(drafted[0].id)), '付费卡对应对话那一组指着草稿落下的那个节点').toBeVisible()
   await walk.snap('paid-01-zh-spend-card-before-confirm')
   // `noWaitAfter`：这一下交给画布那一台（和节点 ↑ 同一条提交），默认的「等页面稳下来」会和它拉锯。
   await clickOrFail(card.locator(INTERVENTION_CONFIRM), '付费卡上的「生成」', { noWaitAfter: true })
