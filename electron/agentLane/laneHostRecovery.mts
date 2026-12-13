@@ -7,6 +7,7 @@ import type { createLaneApprovalGate } from './laneApprovalGate.js';
 import type { openLaneHistoryPage } from './laneHistoryPage.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
+import { recordSupersededReadEdits } from './laneContextBudget.mjs';
 import { takeLaneToolFailure } from './laneTools.mjs';
 import type { createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
 
@@ -212,7 +213,7 @@ export async function replayInterruptedToolCalls(input: {
       if (signal.aborted) break;
       const tool = executableTools().find((t) => t.name === call.name);
       const blocked = await runBeforeToolHook(call.id, call.name, call.arguments, signal);
-      let content: Array<{ type: 'text'; text: string }>;
+      let content: Extract<AgentMessage, { role: 'toolResult' }>['content'];
       let details: unknown = {};
       let isError = false;
       if (signal.aborted) {
@@ -224,7 +225,7 @@ export async function replayInterruptedToolCalls(input: {
       } else if (tool && tool.replay === 'safe') {
         try {
           const res = await tool.execute(call.id, call.arguments as never, signal);
-          content = res.content.filter((c): c is { type: 'text'; text: string } => c.type === 'text');
+          content = res.content;
           details = res.details;
         } catch (err) {
           isError = true;
@@ -247,6 +248,7 @@ export async function replayInterruptedToolCalls(input: {
         timestamp: Date.now(),
       };
       const id = await session.appendMessage(toolResultMsg);
+      if (call.name === 'preview_timeline' && !isError) await recordSupersededReadEdits(session, [], id);
       const persisted = session.getEntry(id);
       if (persisted) history.append(persisted);
     }

@@ -81,6 +81,23 @@ async function setup() {
 }
 
 describe("timeline capability Pi transports", () => {
+  it("binds a preview to its requested frame and verified project", async () => {
+    const test = await setup();
+    const preview = {
+      operation: "preview_timeline", revision: "abc", frame: 1, projectId: "project-a",
+      aspectRatio: "16:9", width: 768, height: 432, image: { type: "image", mimeType: "image/jpeg", data: "/9j/2Q==" },
+    };
+    test.read.mockResolvedValueOnce(preview).mockResolvedValueOnce({ ...preview, frame: 0 })
+      .mockResolvedValueOnce({ ...preview, projectId: "project-b" });
+    const read = (toolCallId: string) => test.readAdapter.tryExecute({
+      toolCallId, toolName: "preview_timeline", args: { frame: 1 },
+    }, new AbortController().signal);
+    await expect(read("current")).resolves.toMatchObject({ ok: true, result: preview });
+    for (const id of ["stale-frame", "stale-project"]) {
+      await expect(read(id)).resolves.toMatchObject({ ok: false, code: "capability_output_invalid" });
+    }
+  });
+
   it("accepts the empty read alias and refuses a caller-supplied semantic operation field", async () => {
     const test = await setup();
     const signal = new AbortController().signal;

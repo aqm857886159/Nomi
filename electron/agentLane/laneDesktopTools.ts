@@ -77,6 +77,7 @@ function resultOf(decision: RuntimeToolDecision | null, toolName: string): unkno
 
 /** Verified Surface adapters own authority. The lane supplies approval and ordering. */
 export function createDesktopLaneTools(input: {
+  imageInput?(): import('../ai/agentUserContent').ImageInputSupport
   session: ProjectSurfaceSession
   binding: ProjectBinding
   surface: DesktopCanvasReadRuntime
@@ -164,7 +165,7 @@ export function createDesktopLaneTools(input: {
         return resultOf(decision, 'stage_shot') as DirectorWriteResult
       },
     }),
-    ...createTimelineLaneTools({ read: async ({ operation, ...args }, context) => resultOf(await timelineRead.tryExecute({
+    ...createTimelineLaneTools({ imageInput: input.imageInput, read: async ({ operation, ...args }, context) => resultOf(await timelineRead.tryExecute({
       // The alias transport owns operation binding; its strict args exclude that semantic field.
       toolCallId: context.toolCallId, toolName: operation, args,
     }, context.signal), operation) }),

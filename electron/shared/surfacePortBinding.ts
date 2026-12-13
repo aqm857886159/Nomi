@@ -333,6 +333,7 @@ export type CanvasReadSurfaceBridge = Readonly<{
     handler: (request: Readonly<{
       binding: SurfacePortBindingWire;
       input: TimelineReadInput;
+      onCancel: (cancel: () => void) => () => void;
       target: unknown;
       preconditions: unknown;
     }>) => SurfacePortHandlerResult | Promise<SurfacePortHandlerResult>,
