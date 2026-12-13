@@ -112,6 +112,7 @@ export const zhSettings = {
   },
   tab: { file: '文件与保存', models: '模型', ai: 'AI 策略', automation: '自动化与权限', general: '通用', about: '关于' },
   ai: {
+    policyWriteFailed: '设置没保存上，已改回原样，请再试一次',
     title: 'AI 策略',
     defaultModels: {
       title: '新建节点默认用哪个模型',
@@ -315,6 +316,9 @@ export const zhSettings = {
       '默认关。开启后按一下热键就能把屏幕抓进画布——Nomi 没在前台也管用（找参考时很顺手）。macOS 需要「屏幕录制」权限。',
     screenshotKey: '热键',
     screenshotKeyTaken: '这组键被别的应用占了，Nomi 没抢到。换一组试试。',
+    screenshotEnableFailed: '快捷键没开成，请再试一次',
+    screenshotDisableFailed: '快捷键没关掉，请再试一次',
+    screenshotKeyChangeFailed: '快捷键没改成，请再试一次',
     screenshotNeedsPermission:
       'macOS 还没给 Nomi「屏幕录制」权限，现在按热键抓不到画面。这项权限没法由应用自己申请，得去系统设置里勾上，勾完要重开 Nomi 才生效。',
     screenshotOpenSettings: '打开设置',
@@ -528,6 +532,7 @@ export const enSettings = {
   },
   tab: { file: 'File & saving', models: 'Models', ai: 'AI policy', automation: 'Automation & permissions', general: 'General', about: 'About' },
   ai: {
+    policyWriteFailed: 'Setting not saved and was reverted. Try again.',
     title: 'AI policy',
     defaultModels: {
       title: 'Default model for new nodes',
@@ -729,6 +734,9 @@ export const enSettings = {
       'Off by default. When on, one keypress grabs the screen into the canvas — even when Nomi is not in front (handy while hunting references). macOS needs Screen Recording permission.',
     screenshotKey: 'Hotkey',
     screenshotKeyTaken: 'Another app already owns this key combo, so Nomi could not claim it. Try a different one.',
+    screenshotEnableFailed: "Couldn't turn on the hotkey. Try again.",
+    screenshotDisableFailed: "Couldn't turn off the hotkey. Try again.",
+    screenshotKeyChangeFailed: "Couldn't change the hotkey. Try again.",
     screenshotNeedsPermission:
       'macOS has not granted Nomi Screen Recording permission, so the hotkey cannot capture anything yet. Apps cannot request this permission themselves — enable it in System Settings, then restart Nomi.',
     screenshotOpenSettings: 'Open Settings',
