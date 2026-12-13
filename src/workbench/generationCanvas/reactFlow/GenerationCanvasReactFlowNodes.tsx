@@ -9,7 +9,10 @@ import {
   NodeResizer,
   Position,
   getBezierPath,
-  useStore,
+  useConnectionStore,
+  useNodesStore,
+  useOptionsStore,
+  useViewportStore,
   type EdgeProps,
   type InternalNode,
   type NodeProps,
@@ -128,7 +131,7 @@ function GenerationFlowConnectionHandle({
   const position = side === 'left' ? Position.Left : Position.Right
   const id = `${type}-${side}`
   const connecting = activeHandleId !== null
-  const magneticHitWidth = useStore((state) => {
+  const magneticHitWidth = useNodesStore((state) => {
     if (type !== 'source' || affordance !== 'magnetic') return MAGNETIC_HANDLE_MAX_HIT_WIDTH
     return resolveMagneticHandleHitWidthFromLookup(state.nodeLookup, nodeId, side)
   })
@@ -215,7 +218,7 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
   const { t } = useTranslation()
   const node = data.generationNode
   // 每张卡一个标量订阅：同一对把手之间的指针移动不会让它重渲染。
-  const activeHandleId = useStore((state) => {
+  const activeHandleId = useConnectionStore((state) => {
     const connection = state.connection
     if (!connection.inProgress) return null
     if (connection.fromHandle.nodeId === node.id) return connection.fromHandle.id ?? ''
@@ -236,10 +239,10 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
   React.useEffect(() => () => resizeLease.current?.cancel(), [node.id, data.readOnly])
   const resizeOrigin = React.useRef<{ x: number; y: number; width: number; height: number } | null>(null)
   const pendingConnectionSourceId = useGenerationCanvasStore((state) => state.pendingConnectionSourceId)
-  const multiSelectionActive = useStore((state) => state.multiSelectionActive && data.primarySelection)
+  const multiSelectionActive = useOptionsStore((state) => state.multiSelectionActive && data.primarySelection)
   // 细节准入（components/canvasNodeLevelOfDetail.ts）：只看看不看得清（缩放，只订一个布尔）和用户在不在对它做事；
   // 画布上一共几个节点不是输入——缩远了 60 张图和 600 张图一样都只画轻量卡。
-  const zoomedOut = useStore((state) => isZoomedOutForLightweight(selectFlowZoom(state)))
+  const zoomedOut = useViewportStore((state) => isZoomedOutForLightweight(selectFlowZoom(state)))
   const primarySelection = data.primarySelection && !multiSelectionActive
   const fullContent = shouldRenderFullNodeContent({
     zoomedOut,

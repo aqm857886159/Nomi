@@ -20,7 +20,7 @@
  * 注意：这些 hook 依赖 `ReactFlowProvider`。设计实验室里独立挂载的节点样张**不在**画布里、
  * 也就没有画布缩放；那种宿主请走各自的「无视口」分支（见 `shotTableDensityForZoom` 的调用点）。
  */
-import { useStore } from '@xyflow/react'
+import { useViewportStore } from '@xyflow/react'
 
 /** React Flow 内部 transform 的形状：`[offsetX, offsetY, zoom]`。 */
 type FlowTransformState = { transform: readonly [number, number, number] }
@@ -33,7 +33,7 @@ export function selectFlowZoom(state: FlowTransformState): number {
 
 /** 画布当前缩放（唯一真相 = React Flow 的 transform[2]）。只在 `ReactFlowProvider` 内可用。 */
 export function useCanvasLiveZoom(): number {
-  return useStore(selectFlowZoom)
+  return useViewportStore(selectFlowZoom)
 }
 
 /**
