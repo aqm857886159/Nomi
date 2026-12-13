@@ -163,7 +163,7 @@ function ProjectionKeyboardHarness() {
   React.useEffect(() => syncCanvasNodeProjection(flow, nodes, previous, false), [flow, nodes])
   return <><output data-projection-duration>{duration}</output><div style={{ width: 640, height: 240 }}>
     <ReactFlow defaultNodes={nodes} nodeTypes={projectionNodeTypes}
-      onNodesChange={(changes) => applyCanvasDragKernelPositionChanges(store, changes)} />
+      onNodesChange={(changes) => applyCanvasDragKernelPositionChanges(store, [...changes])} />
   </div></>
 }
 
