@@ -1,5 +1,6 @@
 import { ApimartConnectedHint } from '../../../ui/onboarding/ApimartConnectedHint'
 import { notify } from '../../../ui/notificationPolicy'
+import { logRendererWarn } from '../../../desktop/rendererLog'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/react'
@@ -302,7 +303,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
           reportFeedback(t('generationCommon.composer.promptReferenceUnsupported'))
         }
       }
-      void persistActiveWorkbenchProjectNow().catch(() => {})
+      void persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('composer-mention-persist-failed', { nodeId: node.id }, error))
     },
     [mentionCandidates, node.id, node.prompt, promptEditor, reportFeedback, t, updateNode, writeAccess],
   )
@@ -456,7 +457,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
             owner={promptOwner}
             placeholder={layerSplit ? t('generationCommon.layerSplitComposer.placeholder') : appendMentionHint(getGenerationNodePromptPlaceholder(node.kind))}
             editable={!readOnly}
-            onBlur={() => { if (!readOnlyRef.current) void persistActiveWorkbenchProjectNow().catch(() => {}) }}
+            onBlur={() => { if (!readOnlyRef.current) void persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('composer-blur-persist-failed', { nodeId: node.id }, error)) }}
             onReady={setPromptEditor}
             mentionCandidates={mentionCandidates}
             mentionReferences={orderedMediaReferences}

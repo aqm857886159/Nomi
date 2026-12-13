@@ -170,14 +170,16 @@ async function downloadOne(
     if (handle) {
       try {
         await handle.close();
-      } catch {
+      } catch (closeError) {
         /* 关不掉也要继续清理半文件 */
+        logWarn("downloads", "verified-asset-handle-close-failed", undefined, closeError);
       }
     }
     try {
       await fs.promises.unlink(partPath);
-    } catch {
+    } catch (unlinkError) {
       /* 半文件已经不在了 */
+      logWarn("downloads", "verified-asset-part-unlink-failed", undefined, unlinkError);
     }
     if (error instanceof VerifiedDownloadError) throw error;
     const message = error instanceof Error ? error.message : String(error);

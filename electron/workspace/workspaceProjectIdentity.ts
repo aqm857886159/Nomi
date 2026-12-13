@@ -4,6 +4,7 @@ import fsp from "node:fs/promises";
 
 import { getSettingsRoot } from "../settings/settingsRoot";
 import { readSettledWorkspaceIdentity, withWorkspaceManifestMutation } from "./workspaceManifest";
+import { logWarn } from "../logging/logger";
 import type { WorkspaceManifestLockOptions } from "./workspaceManifestLock";
 import { workspaceProjectFile } from "./workspacePaths";
 import { followWorkspaceSyncBaselineAfterOwnWrite } from "./workspaceSyncBaseline";
@@ -60,8 +61,9 @@ async function followSyncBaselineAfterIdentityWrite(
       beforeHash,
       after: { revision: typeof raw.revision === "number" ? raw.revision : 0, contentHash: sha256(after) },
     });
-  } catch {
+  } catch (error) {
     // 身份已经落定；基线跟不上只等于今天的样子（下次打开可能提示一次，用户「重新检查」即可采纳），不让补身份失败。
+    logWarn("workspace", "sync-baseline-follow-after-identity-failed", { projectId }, error);
   }
 }
 

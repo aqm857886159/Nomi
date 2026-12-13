@@ -1,3 +1,5 @@
+import { ignoreExpectedError } from "../shared/expectedError";
+
 export class BoundedResponseError extends Error {
   readonly code: "response_too_large" | "response_cancelled" | "response_timeout" | "response_read_failed";
 
@@ -22,12 +24,14 @@ export async function readBoundedResponseBytes(
   if (!response.body) throw new BoundedResponseError("response_read_failed");
   const reader = response.body.getReader();
   if (Number.isFinite(declared) && declared > options.maxBytes) {
-    try { await reader.cancel(); } catch { /* preserve stable size error */ }
+    try { await reader.cancel(); } catch (error) { ignoreExpectedError("bounded-response:cancel-oversize-declared", error); }
     throw new BoundedResponseError("response_too_large");
   }
   const chunks: Uint8Array[] = [];
   let total = 0;
-  const abort = () => { void reader.cancel().catch(() => {}); };
+  const abort = () => {
+    void reader.cancel().catch((error) => { ignoreExpectedError("bounded-response:cancel-on-abort", error); });
+  };
   options.signal?.addEventListener("abort", abort, { once: true });
   try {
     while (true) {
@@ -40,7 +44,7 @@ export async function readBoundedResponseBytes(
       if (!value) continue;
       total += value.byteLength;
       if (total > options.maxBytes) {
-        try { await reader.cancel(); } catch { /* preserve stable size error */ }
+        try { await reader.cancel(); } catch (error) { ignoreExpectedError("bounded-response:cancel-oversize-stream", error); }
         throw new BoundedResponseError("response_too_large");
       }
       chunks.push(value);

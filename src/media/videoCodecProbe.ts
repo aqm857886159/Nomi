@@ -4,6 +4,7 @@
 // HEVC 硬解开不开，取决于它自己的构建与系统 framework，主进程没法替它回答。
 // 探到什么就是什么；探不到主进程自己会回落到保守白名单（多转一次，不会让人播不了）。
 import { getDesktopBridge } from '../desktop/bridge'
+import { logRendererWarn } from '../desktop/rendererLog'
 
 /** codec 短名 → 探测用的 MIME（含 RFC 6381 codecs 参数；写最常见的 profile 即可）。 */
 const PROBE_TYPES: ReadonlyArray<[string, string]> = [
@@ -47,6 +48,6 @@ export function probeVideoCodecs(): string[] {
 export async function reportVideoCodecSupport(): Promise<string[]> {
   const codecs = probeVideoCodecs()
   const send = getDesktopBridge()?.assets?.reportVideoCodecs
-  if (send) await send({ codecs }).catch(() => {})
+  if (send) await send({ codecs }).catch((error) => logRendererWarn('video-codec-report-failed', undefined, error))
   return codecs
 }

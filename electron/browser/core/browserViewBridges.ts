@@ -1,4 +1,5 @@
 import type { BrowserViewRecord } from "./browserViewTypes";
+import { logWarn } from "../../logging/logger";
 
 const BROWSER_IMAGE_DRAG_MIME = "application/x-nomi-browser-image";
 export const BROWSER_IMAGE_DRAG_START_CONSOLE_PREFIX = "__NOMI_BROWSER_IMAGE_DRAG_START__";
@@ -88,8 +89,9 @@ export async function installBrowserImageDragBridge(record: BrowserViewRecord): 
 `;
   try {
     await contents.executeJavaScript(script, true);
-  } catch {
+  } catch (error) {
     // Some pages reject script execution during transient navigation states; the next load event retries.
+    logWarn("browser", "bridge-script-inject-transient-failed", undefined, error);
   }
 }
 
@@ -558,8 +560,9 @@ export async function installBrowserPromptHoverBridge(record: BrowserViewRecord)
   if (contents.isDestroyed()) return;
   try {
     await contents.executeJavaScript(promptHoverBridgeScript(), true);
-  } catch {
+  } catch (error) {
     // The next DOM-ready/load event retries.
+    logWarn("browser", "prompt-hover-bridge-inject-failed", undefined, error);
   }
 }
 
@@ -762,8 +765,9 @@ export async function installBrowserResourceCaptureBridge(record: BrowserViewRec
   if (contents.isDestroyed()) return;
   try {
     await contents.executeJavaScript(resourceCaptureBridgeScript(enabled), true);
-  } catch {
+  } catch (error) {
     // Pages can be between navigations; dom-ready and load events reinstall while the mode remains active.
+    logWarn("browser", "resource-capture-bridge-inject-failed", { enabled }, error);
   }
 }
 

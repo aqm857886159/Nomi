@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { absolutePathFromLocalAssetUrlAnyProject } from "../assets/localAssetFile";
+import { logWarn } from "../logging/logger";
 import { assertProjectExportRelativePath } from "./exportPaths";
 import {
   createExportJobExecutionEvidence,
@@ -73,7 +74,7 @@ registerInflightProbe("export-jobs", {
   settle: async () => {
     for (const controller of activeExportAbortControllers.values()) controller.abort();
     for (const id of exportJobManager.activeJobIds()) {
-      try { await exportJobManager.cancelJob(id); } catch { /* 尽力收尾 */ }
+      try { await exportJobManager.cancelJob(id); } catch (error) { logWarn("export", "export-job-quit-cancel-failed", { jobId: id }, error); }
     }
   },
 });
