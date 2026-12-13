@@ -127,4 +127,12 @@ describe('resize handle stays above primary-selected card face without swallowin
     expect(css).toMatch(/\.react-flow__resize-control\.handle\.top\.right\s*\{[^}]*translate:\s*-6%\s+-94%[^}]*transform-origin:\s*6%\s+94%/)
     expect(css).toMatch(/\.react-flow__resize-control\.handle\.bottom\.right\s*\{[^}]*translate:\s*-6%\s+-6%[^}]*transform-origin:\s*6%\s+6%/)
   })
+
+  it('画布舞台与 .react-flow 均使用 overflow: clip（覆盖框架内联 hidden），防止 scrollIntoView / focus 静默推走画布 scrollLeft', () => {
+    const flowCss = readFileSync(fileURLToPath(new URL('./generationCanvasReactFlow.css', import.meta.url)), 'utf8')
+    const stageCss = readFileSync(fileURLToPath(new URL('../styles/generationCanvas.css', import.meta.url)), 'utf8')
+    expect(flowCss).toMatch(/\.generation-canvas-react-flow\s+\.react-flow\s*\{[^}]*overflow:\s*clip\s*!important/)
+    expect(stageCss).toMatch(/\.generation-canvas-v2__stage\s*\{[^}]*overflow:\s*clip/)
+    expect(stageCss).not.toMatch(/\.generation-canvas-v2__stage\s*\{[^}]*overflow:\s*hidden/)
+  })
 })

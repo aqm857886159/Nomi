@@ -9,7 +9,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../../utils/cn'
-import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
+import { useCanvasNodeActions } from '../../reactFlow/generationFlowNodeContext'
 
 type Props = {
   nodeId: string
@@ -21,7 +21,7 @@ type Props = {
 export function EditableNodeTitle({ nodeId, value, placeholder, className }: Props): JSX.Element {
   const { t } = useTranslation()
   const resolvedPlaceholder = placeholder ?? t('generationCommon.node.unnamed')
-  const updateNode = useGenerationCanvasStore((state) => state.updateNode)
+  const { updateNode } = useCanvasNodeActions()
   const [editing, setEditing] = React.useState(false)
   const [draft, setDraft] = React.useState(value)
   const inputRef = React.useRef<HTMLInputElement>(null)
