@@ -137,18 +137,18 @@ const READ_TOOL = {
     properties: {
       // 对外 payload 有只减不增的棘轮（check:mcp-payload）。两条 lane 各写了一版这段散文，2026-09-22 总合并
       // 把两版的**事实**合起来、话压到最短：合法值本来就在 `enum` 里，散文里再抄一遍是纯重复。
-      target: { type: 'string', enum: READ_TARGETS, description: 'models 列表。model + modelId 查参数/值/参考槽/变体。projects 给 nomi_session_open 提供 projectSelectionHandle。' },
-      modelId: { type: 'string', description: 'Required for model. Copy from models.' },
-      vendor: { type: 'string', description: 'Disambiguate model names.' },
+      target: { type: 'string', enum: READ_TARGETS, description: 'models=list; model+modelId=spec; projects=handles.' },
+      modelId: { type: 'string', description: 'For model (from models).' },
+      vendor: { type: 'string', description: 'Disambiguate model.' },
       projectId: { type: 'string' },
-      leaseHandle: { type: 'string', description: 'canvas/timeline/generation_context/operation 必填。' },
+      leaseHandle: { type: 'string', description: 'For canvas/timeline/generation_context/operation.' },
       runId: RUN_EVENT_FIELDS.runId,
-      operationId: { type: 'string', description: 'operation 必填。' },
+      operationId: { type: 'string', description: 'For operation.' },
       artifactId: ARTIFACT_FIELDS.artifactId,
-      setupId: { type: 'string', description: 'setup 留空列出接入会话。' },
-      taskId: { type: 'string', description: 'task 必填。用 still_processing 任务号单查，不重提。' },
+      setupId: { type: 'string', description: 'Omit to list setups.' },
+      taskId: { type: 'string', description: 'For task; never resubmit.' },
       afterCursor: { ...RUN_EVENT_FIELDS.afterCursor, default: 0 },
-      waitMs: { ...OPERATION_WAIT_MS, default: 0, description: 'operation ≤30000, run_events ≤25000' },
+      waitMs: { ...OPERATION_WAIT_MS, default: 0, description: '<=30000 (run_events <=25000).' },
       page: { type: 'integer', minimum: 0 },
     },
     required: ['target'],
@@ -200,13 +200,13 @@ const ASSET_IMPORT_TOOL = {
   name: 'nomi_asset_import',
   annotations: LOCAL_EDIT_ANNOTATIONS,
   title: '导入本机素材',
-  description: '导入本机图片/视频素材；支持 png/jpg/webp/gif/bmp/tiff/heic/mp4/mov/webm/m4v，单文件≤64MB，须绝对路径；拒绝 ~/.ssh、~/.nomi。',
+  description: 'Import local image/video (<=64MB, absolute path; rejects ~/.ssh, ~/.nomi).',
   inputSchema: {
     type: 'object',
     properties: {
       projectId: { type: 'string' },
-      path: { type: 'string', description: '本机文件绝对路径。' },
-      title: { type: 'string', description: '可选素材名；自动补扩展名。' },
+      path: { type: 'string', description: 'Absolute file path.' },
+      title: { type: 'string', description: 'Optional name.' },
     },
     required: ['projectId', 'path'],
     additionalProperties: false,
@@ -217,7 +217,7 @@ const ASSET_IMPORT_TOOL = {
 
 const RUN_PROJECT_FIELDS = {
   projectId: { type: 'string' },
-  leaseHandle: { type: 'string', description: 'From nomi_session_open.' },
+  leaseHandle: { type: 'string' },
 } as const
 
 function runProject(args: Record<string, unknown>) {
@@ -229,7 +229,7 @@ const ARTIFACT_REVIEW_TOOL = {
   name: 'nomi_artifact_review',
   annotations: LOCAL_EDIT_ANNOTATIONS,
   title: '审阅与修订剧本或分镜',
-  description: '审阅或修订剧本、分镜。须用最新版本。',
+  description: 'Review or revise latest script/storyboard.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -258,7 +258,7 @@ const RUN_GATE_TOOL = {
   name: 'nomi_run_gate',
   annotations: DESTRUCTIVE_ANNOTATIONS,
   title: '制作确认门',
-  description: 'decide 决定可逆创意门。materialize 将已批分镜落画布、登记任务和预算。不批剧本或预算，不调付费模型。',
+  description: 'Decide creative gate or materialize approved storyboard (no paid calls).',
   inputSchema: {
     type: 'object',
     properties: {
@@ -284,7 +284,7 @@ const RUN_START_TOOL = {
   name: 'nomi_run_start',
   annotations: LOCAL_EDIT_ANNOTATIONS,
   title: '新建制作草稿',
-  description: '创建制作草稿；只记 brief/playbook，不批预算、不调用付费模型。',
+  description: 'Create draft run (no budget approval or paid calls).',
   inputSchema: {
     type: 'object',
     properties: {
@@ -292,7 +292,6 @@ const RUN_START_TOOL = {
       playbook: {
         type: 'string',
         enum: listProductionPlaybookNames(),
-        description: `仅限 ${listProductionPlaybookNames().join('、')}。`,
       },
       playbookVersion: RUN_CREATE_FIELDS.playbookVersion,
       brief: {
@@ -309,7 +308,7 @@ const RUN_START_TOOL = {
         enum: ['key_confirm', 'budget_only', 'confirm_all'],
         // 2026-09-21：原话是「要求直接出时用 budget_only」——而 `nomi_run_start` 从那天起**不再收**
         // 更松的档位（调用方自报的值不是用户的决定）。照旧话做的助手会撞 403，然后以为是自己填错了。
-        description: '只收默认 key_confirm（确认方向和样片）或更严的 confirm_all（逐镜确认）。budget_only 只问预算，须建好后用 nomi_run_control action=set_trust 请用户在 Nomi 授权。',
+        description: 'key_confirm or confirm_all; set budget_only via nomi_run_control(set_trust).',
       },
     },
     required: ['projectId', 'leaseHandle', 'playbook', 'brief'],
@@ -330,7 +329,7 @@ const RUN_CONTROL_TOOL = {
   name: 'nomi_run_control',
   annotations: DESTRUCTIVE_ANNOTATIONS,
   title: '控制制作任务',
-  description: 'pause 保留已花预算/已完成镜头；resume 不重做/不重付；cancel 未提交不计费；set_trust 改档（需 trustLevel）。',
+  description: 'pause/resume/cancel run, or set_trust (needs trustLevel).',
   inputSchema: {
     type: 'object',
     properties: {
@@ -349,7 +348,7 @@ const PROJECT_CREATE_TOOL = {
   name: 'nomi_project_create',
   annotations: LOCAL_EDIT_ANNOTATIONS,
   title: '新建项目',
-  description: '新建空白 Nomi 项目并返回 projectId。',
+  description: 'Create empty project.',
   inputSchema: { type: 'object', properties: { name: { type: 'string' } }, additionalProperties: false },
   method: 'project.create',
   build: (a: Record<string, unknown>): Record<string, unknown> => (a.name ? { name: a.name } : {}),

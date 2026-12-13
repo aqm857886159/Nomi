@@ -490,7 +490,7 @@
       "profileReason": null,
       "profiles": null,
       "promptGuidelines": [
-        "Read before you write: every id you pass to a write verb comes from a read in this conversation, never from memory or guesswork."
+        "Write only IDs read in this conversation. Never guess."
       ],
       "promptSnippet": "Read cached timestamped dialogue segments of a video or audio asset on project frames.",
       "publishedJsonSchema": {
@@ -547,7 +547,7 @@
       "profileReason": null,
       "profiles": null,
       "promptGuidelines": [
-        "Read before you write: every id you pass to a write verb comes from a read in this conversation, never from memory or guesswork."
+        "Write only IDs read in this conversation. Never guess."
       ],
       "promptSnippet": "Search cached transcripts for spoken phrases and return matching frame ranges.",
       "publishedJsonSchema": {

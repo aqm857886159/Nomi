@@ -4,11 +4,11 @@ export const MCP_PROJECT_SESSION_TOOL = Object.freeze({
   name: 'nomi_session_open',
   annotations: LOCAL_EDIT_ANNOTATIONS,
   title: '打开项目安全会话',
-  description: '打开当前项目安全会话，返回绑定当前连接的短期项目句柄。',
+  description: 'Open a leased project session for this connection.',
   inputSchema: Object.freeze({
     type: 'object',
     properties: Object.freeze({
-      projectSelectionHandle: Object.freeze({ type: 'string', maxLength: 200, description: 'From nomi_read target=projects. Copy exactly.' }),
+      projectSelectionHandle: Object.freeze({ type: 'string', maxLength: 200, description: 'From nomi_read(projects).' }),
       bootstrap: Object.freeze({
         type: 'object',
         properties: Object.freeze({
