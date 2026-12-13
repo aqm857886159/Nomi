@@ -52,3 +52,28 @@ test('the whole repo has zero dead image embeds (baseline 0)', async () => {
   const { findDeadImageEmbeds, listTrackedMarkdown } = await import('./docs-index-lib.mjs')
   assert.deepEqual(findDeadImageEmbeds(repoRoot, listTrackedMarkdown(repoRoot)), [])
 })
+
+test('architecture anchors: rejects file:NNN line anchors and missing symbols; real docs/ARCHITECTURE-NOW.md passes', async () => {
+  const { validateArchitectureAnchors } = await import('./docs-index-lib.mjs')
+  const realResult = validateArchitectureAnchors(repoRoot)
+  assert.deepEqual(realResult.errors, [])
+  assert.ok(realResult.anchorCount >= 50, `expected >= 50 anchors, got ${realResult.anchorCount}`)
+
+  const root = makeTempDir('docs-arch-anchors-')
+  try {
+    fs.mkdirSync(path.join(root, 'src'), { recursive: true })
+    fs.writeFileSync(path.join(root, 'src', 'a.ts'), 'export function realSymbol() {}\n')
+    const badLine = validateArchitectureAnchors(root, '`src/a.ts:1`、`src/a.ts#realSymbol`')
+    assert.equal(badLine.errors.length, 1)
+    assert.match(badLine.errors[0], /禁用脆性行号锚点/)
+
+    const badSym = validateArchitectureAnchors(root, '`src/a.ts#missingSymbol`')
+    assert.equal(badSym.errors.length, 1)
+    assert.match(badSym.errors[0], /找不到符号 missingSymbol/)
+
+    const good = validateArchitectureAnchors(root, '`src/a.ts#realSymbol`')
+    assert.deepEqual(good.errors, [])
+  } finally {
+    cleanupTestTemp(root)
+  }
+})

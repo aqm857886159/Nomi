@@ -213,7 +213,7 @@ const zhCN = {
     ],
     routesTitle: '我想做 X，走哪条路',
     routes: [
-      { id: 'same-face', title: '让同一个人在每个镜头里长一样', body: '给角色锁一张参考卡。分镜表里用到它的镜头都会带上这张参考，模型就知道是同一个人。', link: '/skills#character-and-scene', linkLabel: '角色与场景配方' },
+      { id: 'same-face', title: '让同一个人在每个镜头里长一样', body: '给角色锁一张参考卡。分镜表里用到它的镜头都会带上这张参考，模型就知道是同一个人。', link: '/prompts/character', linkLabel: '角色设定提示词' },
       { id: 'blocking', title: '比较同一个镜头的多个版本', body: '在生成画布里对同一节点重做多次，历次版本并排保留；选定满意的那一版再往后接视频或进时间轴。', link: '/features#canvas-versions', linkLabel: '画布多版本' },
       { id: 'camera', title: '让镜头动起来', body: '在提示词库的「运镜」里挑一种写法（推、拉、摇、跟、环绕……），套到镜头上，或者抄进提示词里。', link: '/prompts/camera', linkLabel: '运镜提示词' },
       { id: 'pick-model', title: '不知道用哪个模型', body: '先看模型库：每个模型能做哪几种生成、能放几份参考、最长多久、哪几家能接，都列在一页上。', link: '/models', linkLabel: '模型库' },
@@ -432,7 +432,7 @@ const english = {
     ],
     routesTitle: 'I want to do X — which way?',
     routes: [
-      { id: 'same-face', title: 'Keep the same person in every shot', body: 'Lock a reference card for the character. Every storyboard shot that uses it carries the reference, so the model knows it is the same person.', link: '/skills#character-and-scene', linkLabel: 'Character and scene recipes' },
+      { id: 'same-face', title: 'Keep the same person in every shot', body: 'Lock a reference card for the character. Every storyboard shot that uses it carries the reference, so the model knows it is the same person.', link: '/prompts/character', linkLabel: 'Character prompts' },
       { id: 'blocking', title: 'Compare multiple takes of the same shot', body: 'Rerun any shot node on the canvas to keep every version side by side; pick your favorite take before generating video or sending to the timeline.', link: '/features#canvas-versions', linkLabel: 'Multi-version canvas' },
       { id: 'camera', title: 'Make the camera move', body: 'Pick a move under Camera in the prompt library (dolly in, pull back, pan, follow, orbit…) and apply it to the shot or copy it into your prompt.', link: '/prompts/camera', linkLabel: 'Camera prompts' },
       { id: 'pick-model', title: 'Not sure which model to use', body: 'Start with the model library: modes, reference limits, durations and where to connect each model, all on one page.', link: '/models', linkLabel: 'Models' },

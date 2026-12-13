@@ -556,9 +556,9 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
   <div class="wrap skill-layout">
     <nav class="toc" aria-label="On this page"><p>On this page</p><ol><li><a href="#排片到时间轴">排片到时间轴</a></li><li><a href="#默认行为约定-与-拆镜头-主链路保持一致-用户明确要求时才偏离">默认行为约定（与「拆镜头」主链路保持一致，用户明确要求时才偏离）</a></li><li><a href="#禁止">禁止</a></li><li><a href="#示例">示例</a></li></ol></nav>
     <div class="skill-main">
-      <article class="prose" lang="zh-CN"><p>根据用户描述，通过<strong>工具调用</strong>在画布上创建节点、连边、改提示词。工具的详细 schema 由系统注入（draft_shots / arrange_canvas / draft_shots / delete_from_canvas / look_at_canvas / （排时间轴：无对应动词，交给用户）），不要输出任何标签包裹的 JSON 协议——那不是本系统的协议。</p>
+      <article class="prose" lang="zh-CN"><p>根据用户描述，通过<strong>工具调用</strong>在画布上创建节点、连边、改提示词（<code>look_at_canvas</code> / <code>draft_shots</code> / <code>arrange_canvas</code> / <code>delete_from_canvas</code> / <code>read_timeline</code> / <code>edit_timeline</code>），不要输出任何标签包裹的 JSON 协议——那不是本系统的协议。</p>
 <h2 id="排片到时间轴">排片到时间轴</h2>
-<p>没有对应的动词。用户在镜头视频生成后说「排好 / 排进时间轴 / 拼成片」时，告诉他这一步由他在时间轴面板里自己完成，你不要尝试用画布工具模拟。</p>
+<p>用户在镜头视频生成后说「排好 / 排进时间轴 / 拼成片」时，先用 <code>read_timeline</code> 查看当前时间轴轨道与片段，再用 <code>edit_timeline</code> 按镜序排布或调整时间轴；不要用画布工具模拟时间轴操作。</p>
 <h2 id="默认行为约定-与-拆镜头-主链路保持一致-用户明确要求时才偏离">默认行为约定（与「拆镜头」主链路保持一致，用户明确要求时才偏离）</h2>
 <ol>
 <li><strong>拆镜头默认建 <code>kind: &quot;video&quot;</code> 节点（分镜产物就是视频，与创作区主链路一致）</strong>：故事/文案/宣传片拆镜，一律产出视频镜头。只有用户明确要&quot;只要图 / 先出关键画面 / 静帧&quot;时才建 <code>kind: &quot;image&quot;</code>。</li>
@@ -638,38 +638,38 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </article>
 <article class="lib-card linked">
   <p class="node-title">text</p>
-  <a class="card-frame" href="/en/skills/model-integration">
-    <div class="card-media"><img src="/assets/library/model-integration-640.webp" alt="Model integration" loading="lazy" decoding="async" width="640" height="360" /></div>
-    <div class="card-body">
-      <h3>Model integration</h3>
-      
-      <p class="card-text">Connect and verify HTTP models or ComfyUI workflows.</p>
-      
-      <p class="card-meta">AGPL-3.0-only</p>
-    </div>
-  </a>
-</article>
-<article class="lib-card linked">
-  <p class="node-title">text</p>
-  <a class="card-frame" href="/en/skills/release-media-pack">
-    <div class="card-media"><img src="/assets/library/release-media-pack-640.webp" alt="Release media pack" loading="lazy" decoding="async" width="640" height="360" /></div>
-    <div class="card-body">
-      <h3>Release media pack</h3>
-      
-      <p class="card-text">Prepare bilingual launch films, graphics and release copy.</p>
-      
-      <p class="card-meta">AGPL-3.0-only</p>
-    </div>
-  </a>
-</article>
-<article class="lib-card linked">
-  <p class="node-title">text</p>
   <a class="card-frame" href="/en/skills/skill-author">
     <div class="card-media"><img src="/assets/library/skill-author-640.webp" alt="Skill author" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
       <h3>Skill author</h3>
       
       <p class="card-text">Turn an existing workflow or request into a usable Nomi skill.</p>
+      
+      <p class="card-meta">AGPL-3.0-only</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">text</p>
+  <a class="card-frame" href="/en/skills/workbench-creation">
+    <div class="card-media"><img src="/assets/library/workbench-creation-640.webp" alt="Writing assistant" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>Writing assistant</h3>
+      
+      <p class="card-text">Develop and revise stories, scripts and generation prompts.</p>
+      
+      <p class="card-meta">AGPL-3.0-only</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">text</p>
+  <a class="card-frame" href="/en/skills/workbench-fixation-planner">
+    <div class="card-media"><img src="/assets/library/workbench-fixation-planner-640.webp" alt="Character and scene planning" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>Character and scene planning</h3>
+      
+      <p class="card-text">Identify story characters and locations and plan consistent reference images.</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>

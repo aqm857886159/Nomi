@@ -6,7 +6,7 @@ import { deriveSkillNeeds } from "./skillCapability";
 import { ipcMain } from "electron";
 import { assertTrustedSender } from "../ipcSenderGuard";
 import type { SkillProviderKind } from "./skillManifestSchema";
-import { isSkillSelectableInWorkbench, readSkillRecords, type SkillRecord } from "./skillStore";
+import { isCreatorVisibleSkill, readSkillRecords, type SkillRecord } from "./skillStore";
 import {
   importSkillPackageToUserDir,
   exportSkillPackageByName,
@@ -69,7 +69,7 @@ export function projectSkillsForRenderer(records: readonly SkillRecord[]): Skill
   return records
     // The canonical record policy owns picker visibility. Do not recreate a
     // stages-only heuristic here: single-stage built-ins may explicitly opt in.
-    .filter(isSkillSelectableInWorkbench)
+    .filter(isCreatorVisibleSkill)
     .map((r) => {
     const needs = r.manifest ? deriveSkillNeeds(r.manifest) : null;
     return {

@@ -5,14 +5,18 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 // 目录来自 pi 的加载器（岛上、async）；这里测的是 skillStore 留下的**策略**层，喂它的是真目录。
-import { discoverSkillRecords } from "../agentLane/laneSkillCatalog.mjs";
+import { createLaneCodingPaths } from "../agentLane/laneCodingPaths.mjs";
+import { prepareLaneSkillContext } from "../agentLane/laneInputPreparation";
+import { createLaneSkillIndexSource, discoverSkillRecords } from "../agentLane/laneSkillCatalog.mjs";
+import { resolveRequestedSkill } from "../harness/context/agentContext";
+import { projectSkillsForRenderer } from "./skillIpc";
 import type { SkillManifest } from "./skillManifestSchema";
 import { SKILL_PACKAGE_VERSION } from "./skillPackage";
 import {
   findSkillRecord,
   listSkillSummariesForMcp,
   readSkillContentForMcp,
-  isSkillSelectableInWorkbench,
+  isCreatorVisibleSkill,
   normalizeSkillLookupKey,
   type SkillRecord,
 } from "./skillStore";
@@ -77,32 +81,225 @@ describe("findSkillRecord", () => {
   });
 });
 
-describe("isSkillSelectableInWorkbench", () => {
-  it("requires explicit opt-in for a built-in single-stage Skill", () => {
-    expect(isSkillSelectableInWorkbench({
+describe("isCreatorVisibleSkill", () => {
+  it("requires explicit opt-in for a built-in single-stage Skill and rejects explicit opt-out or effect recipes", () => {
+    expect(isCreatorVisibleSkill({
       ...record("workbench.storyboard.planner", "workbench-storyboard-planner"),
       manifest: manifest({ selectableInWorkbench: true }),
     })).toBe(true);
-    expect(isSkillSelectableInWorkbench({
+    expect(isCreatorVisibleSkill({
       ...record("workbench-generation", "workbench-generation"),
       manifest: manifest({ selectableInWorkbench: false }),
     })).toBe(false);
+    expect(isCreatorVisibleSkill({
+      ...record("dev-playbook", "dev-playbook"),
+      manifest: manifest({ selectableInWorkbench: false, stages: [{ id: "release", goal: "Release", tools: [] }] }),
+    })).toBe(false);
+    expect(isCreatorVisibleSkill({
+      ...record("effect-camera-01", "effect-camera-01"),
+      manifest: manifest({ selectableInWorkbench: true }),
+      curation: {
+        kind: "effect",
+        title: { "zh-CN": "空镜转场", en: "Empty-frame bridge" },
+        summary: { "zh-CN": "控制节奏", en: "Control pacing" },
+        appliesTo: ["video"],
+        group: { "zh-CN": "运镜", en: "Camera" },
+        slots: [],
+        license: "MIT",
+        source: { url: "https://example.com", revision: "abc", author: "a", changes: "c", evidence: ["https://example.com"] },
+      },
+    })).toBe(false);
   });
 
-  it("keeps user Skills and existing multi-stage playbooks selectable, independent of MCP audience", () => {
-    expect(isSkillSelectableInWorkbench({
+  it("keeps user Skills and existing multi-stage playbooks visible, independent of MCP audience", () => {
+    expect(isCreatorVisibleSkill({
       ...record("brand.promo", "brand-promo"),
       manifest: manifest({ stages: [{ id: "script", goal: "Write", tools: [] }] }),
     })).toBe(true);
-    expect(isSkillSelectableInWorkbench({
+    expect(isCreatorVisibleSkill({
       ...record("user.skill", "user-skill"),
       origin: "user",
       manifest: null,
     })).toBe(true);
-    expect(isSkillSelectableInWorkbench({
+    expect(isCreatorVisibleSkill({
       ...record("mcp.only", "mcp-only"),
       manifest: manifest({ audience: "mcp" }),
     })).toBe(false);
+  });
+
+  it("governs all four surfaces identically: skill library list, <available_skills>, read path policy, and MCP", async () => {
+    const root = await mkdtemp(join(tmpdir(), "nomi-four-surfaces-"));
+    const builtinDir = join(root, "builtin");
+    const projectDir = join(root, "project");
+    await mkdir(join(builtinDir, "dev-internal"), { recursive: true });
+    await mkdir(join(builtinDir, "effect-sample"), { recursive: true });
+    await mkdir(join(builtinDir, "creator-visible"), { recursive: true });
+    await mkdir(projectDir, { recursive: true });
+
+    await writeFile(
+      join(builtinDir, "dev-internal", "SKILL.md"),
+      [
+        "---",
+        "name: dev-internal",
+        "description: Internal developer workflow",
+        "metadata:",
+        "  nomi:",
+        "    version: 1.0.0",
+        "    selectable-in-workbench: false",
+        "    audience: mcp",
+        "    tools: []",
+        "    required-providers: []",
+        "---",
+        "Run developer checks.",
+      ].join("\n"),
+    );
+
+    await writeFile(
+      join(builtinDir, "effect-sample", "SKILL.md"),
+      [
+        "---",
+        "name: effect-sample",
+        "description: Camera effect recipe",
+        "license: MIT",
+        "disable-model-invocation: true",
+        "metadata:",
+        "  nomi:",
+        "    version: 1.0.0",
+        "    selectable-in-workbench: false",
+        "    tools: []",
+        "    required-providers: [video]",
+        "    library:",
+        "      kind: effect",
+        "      title: { zh-CN: 样例运镜, en: Sample Camera }",
+        "      summary: { zh-CN: 样例运镜描述, en: Sample camera summary }",
+        "      appliesTo: [video]",
+        "      group: { zh-CN: 运镜, en: Camera }",
+        "      slots: []",
+        "      source:",
+        "        url: https://github.com/example/repo",
+        "        revision: 0000000000000000000000000000000000000000",
+        "        author: example",
+        "        changes: sample",
+        "        evidence: [https://github.com/example/repo]",
+        "---",
+        "Slow dolly in across an empty alley.",
+      ].join("\n"),
+    );
+
+    await writeFile(
+      join(builtinDir, "creator-visible", "SKILL.md"),
+      [
+        "---",
+        "name: creator-visible",
+        "description: Creator storytelling skill",
+        "license: AGPL-3.0-only",
+        "metadata:",
+        "  nomi:",
+        "    version: 1.0.0",
+        "    selectable-in-workbench: true",
+        "    audience: mcp",
+        "    tools: []",
+        "    required-providers: []",
+        "---",
+        "Structure scenes around conflict.",
+      ].join("\n"),
+    );
+
+    try {
+      const { records } = await discoverSkillRecords([{ path: builtinDir, origin: "builtin" }]);
+      expect(records.map((r) => r.directoryName).sort()).toEqual(["creator-visible", "dev-internal", "effect-sample"]);
+
+      // Surface 1: Workbench Skill Library list
+      expect(projectSkillsForRenderer(records).map((item) => item.directoryName)).toEqual(["creator-visible"]);
+
+      // Surface 2: Agent <available_skills>
+      const indexSource = createLaneSkillIndexSource(() => records.filter(isCreatorVisibleSkill));
+      const index = await indexSource.refresh();
+      expect(index.entries.map((entry) => entry.name)).toEqual(["creator-visible"]);
+      expect(index.promptSection).toContain("<name>creator-visible</name>");
+      expect(index.promptSection).not.toContain("dev-internal");
+      expect(index.promptSection).not.toContain("effect-sample");
+
+      // Surface 3: Agent pi `read` trusted Skill roots
+      const paths = await createLaneCodingPaths(projectDir, () => indexSource.current().trustedSkillRoots);
+      await expect(paths.readSkill(join(builtinDir, "creator-visible", "SKILL.md"))).resolves.toContain("creator-visible");
+      await expect(paths.readSkill(join(builtinDir, "dev-internal", "SKILL.md"))).rejects.toThrow(/outside this project/);
+      await expect(paths.readSkill(join(builtinDir, "effect-sample", "SKILL.md"))).rejects.toThrow(/outside this project/);
+
+      // Surface 4: MCP resources & prompts (both local-authenticated and public)
+      expect(listSkillSummariesForMcp("local-authenticated", records).map((item) => item.directoryName)).toEqual(["creator-visible"]);
+      expect(listSkillSummariesForMcp("public", records).map((item) => item.directoryName)).toEqual(["creator-visible"]);
+      expect(readSkillContentForMcp("creator-visible", "local-authenticated", records)?.body).toContain("Structure scenes around conflict.");
+      expect(readSkillContentForMcp("dev-internal", "local-authenticated", records)).toBeNull();
+      expect(readSkillContentForMcp("effect-sample", "local-authenticated", records)).toBeNull();
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("governs Surface 5 (resolveRequestedSkill + prepareLaneSkillContext): all 17 retired keys and effect-* fail with agent_skill_unavailable on retry/send while creator skills resolve", async () => {
+    const retiredKeys = [
+      // 7 deleted duplicate curated-* packages
+      "curated-cross-view",
+      "curated-expression-reference",
+      "curated-expression-sheet",
+      "curated-film-storyboard",
+      "curated-multi-view",
+      "curated-outpaint",
+      "curated-restore-image",
+      // 8 advertising recipes converted to kind=effect
+      "curated-candle-mood",
+      "curated-coffee-pour",
+      "curated-eyewear-light",
+      "curated-product-before-after",
+      "curated-product-condensation",
+      "curated-product-exploded-view",
+      "curated-product-turntable",
+      "curated-product-unboxing",
+      // 2 developer skills moved to agent-skills/
+      "model-integration",
+      "release-media-pack",
+    ] as const;
+    expect(retiredKeys).toHaveLength(17);
+
+    const skillsPort = {
+      resolve: (key: string) => resolveRequestedSkill({ chatContext: { skill: { key } } }),
+      render: async (skill: SkillRecord) => `<skill name="${skill.name}">${skill.content}</skill>`,
+    };
+
+    for (const retiredKey of [...retiredKeys, "effect-fill-outpaint"]) {
+      expect(await resolveRequestedSkill({ chatContext: { skill: { key: retiredKey } } }), retiredKey).toBeNull();
+      await expect(
+        prepareLaneSkillContext(
+          {
+            approvalPolicy: { mode: "request" },
+            skillKey: retiredKey,
+            retryFromEntryId: "entry-legacy-1",
+            skillSnapshot: { name: retiredKey, contentHash: "f".repeat(64) },
+          },
+          skillsPort,
+        ),
+        `${retiredKey} retry must throw agent_skill_unavailable`,
+      ).rejects.toThrow("agent_skill_unavailable");
+    }
+
+    // Normal creator skills resolve and prepare cleanly
+    const creatorRecord = await resolveRequestedSkill({ chatContext: { skill: { key: "brand-promo" } } });
+    expect(creatorRecord?.directoryName).toBe("brand-promo");
+    const prepared = await prepareLaneSkillContext(
+      {
+        approvalPolicy: { mode: "request" },
+        skillKey: "brand-promo",
+        retryFromEntryId: "entry-valid-1",
+        skillSnapshot: { name: creatorRecord!.name, contentHash: creatorRecord!.contentHash },
+      },
+      skillsPort,
+    );
+    expect(prepared.skillSnapshot).toEqual({
+      name: creatorRecord!.name,
+      contentHash: creatorRecord!.contentHash,
+    });
+    expect(prepared.skillPrompt).toContain(`<skill name="${creatorRecord!.name}">`);
   });
 });
 

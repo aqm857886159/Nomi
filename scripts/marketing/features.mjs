@@ -59,7 +59,7 @@ const zhCN = {
       title: '跨镜头锁定角色外貌、服装与场景氛围',
       body: '开拍前先在分镜表顶部把主角、道具和主要场景定好参考卡；后续镜头引用同一张定妆卡，减少跨镜头的风格和造型跑偏。',
       points: ['人物、场景、道具参考集中放在「跨镜头要一致的」区域', '锁定参考图后可随时展开对比或重拍定妆', '与画布上的参考节点共用同一套项目文件'],
-      link: { label: '看角色与场景配方', path: `${libraryPaths.skills}#character-and-scene` },
+      link: { label: '看角色设定提示词', path: libraryPaths.effectGroup('character') },
     },
     {
       id: 'canvas-versions',
@@ -163,7 +163,7 @@ const english = {
       title: 'Keep outfits, props, and visual atmosphere aligned across shots',
       body: 'Set character, prop, and location reference cards at the top of the storyboard before generating shots, keeping style and wardrobe consistent as the story progresses.',
       points: ['Pin character and environment sheets in the consistency strip', 'Expand anytime to inspect descriptions or regenerate look-dev frames', 'Shared directly with canvas reference nodes in the same project folder'],
-      link: { label: 'Character & scene recipes', path: `${libraryPaths.skills}#character-and-scene` },
+      link: { label: 'Character prompts', path: libraryPaths.effectGroup('character') },
     },
     {
       id: 'canvas-versions',

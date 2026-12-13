@@ -13,6 +13,8 @@ metadata:
       - draft_shots
       - arrange_canvas
       - generate
+      - read_timeline
+      - edit_timeline
     required-providers:
       - text
       - image
@@ -72,6 +74,8 @@ metadata:
         goal: 把生成好的镜头按镜序排到时间轴，节奏收紧、CTA 收尾，准备预览导出。
         tools:
           - look_at_canvas
+          - read_timeline
+          - edit_timeline
         depends-on:
           - generate
         pause: true
@@ -119,9 +123,15 @@ license: AGPL-3.0-only
 2. **storyboard 拆镜头** —— 基于已确认脚本，用 `draft_shots` 一次产出整份分镜方案，交给用户审阅。
 3. **build 落画布** —— 用户确认方案后，用 `draft_shots` 把镜头排成节点、`arrange_canvas` 把产品/风格锚连成参考边。
 4. **generate 生成** —— 用 `generate` 按波次生成：先生成产品参考图锁住一致性，再出各镜关键帧与视频。
-5. **assemble 排时间轴** —— 把分镜按镜序排进时间轴目前**没有对应的模型动词**（2026-09-14 收编 20 动词时丢在模型面外，契约仍在主进程）。别承诺这一步，交给用户在剪辑面自己排；要改时间轴只有 `edit_timeline`。
+5. **assemble 排时间轴** —— 先用 `read_timeline` 查看当前时间轴状态，再用 `edit_timeline` 把已生成的镜头按镜序排入时间轴，收紧前 3 秒钩子与收尾行动号召的节奏。
 
-和用户交互：每阶段开始前用一句中文说要做什么；调用工具后不啰嗦解释。遇到信息不足（如不知道品牌色/受众）先问一句，别瞎编。
+## 按需查阅方法论技能
+
+frontmatter 里的 `stages[].skill-refs` 只作声明，运行时**不会自动注入**子技能正文。推进到对应阶段时，按需用 `read` 工具读取 `<available_skills>` 中对应技能的 `SKILL.md`：
+- `script` 阶段：`writer-screenwriter`、`writer-structure`、`writer-dialogue`、`writer-review`
+- `storyboard` 阶段：`director-shot-translation`、`director-cinematography`、`director-consistency`、`director-staging`
+
+和用户交互：每阶段开始前用用户的语言一句话说明要做什么；调用工具后不啰嗦解释。遇到信息不足（如不知道品牌色/受众）先问一句，别瞎编。
 
 ## 素材分析
 
@@ -148,7 +158,7 @@ anchors（跨镜头一致）：
 - **产品** → `kind: "prop"`、`carrier: "visual"`、`scope: "selective"`：生成一张中性产品图锁住外形，之后每个产品镜都连它当参考。
 - **品牌风格/色** → `kind: "style"`、`carrier: "text"`、`scope: "all"`：把品牌色（如 #C0392B）、质感词（高级哑光/通透/暖光）写进 description，自动拼进每镜。
 
-镜头数 6–10，时长每镜 2–4 秒（广告节奏比叙事快）。所有面向用户的文字（title/name/description/prompt）**必须中文**。
+镜头数 6–10，时长每镜 2–4 秒（广告节奏比叙事快）。所有面向用户的文字（title/name/description/prompt）使用用户的语言。
 
 ## 媒体生成
 
@@ -164,7 +174,7 @@ anchors（跨镜头一致）：
 - **光线质感**：广告靠光卖质感——「柔和顶光勾勒边缘」「逆光通透」「暖色调氛围」。
 - **节奏**：写出时长感与动作演进（「3 秒内：水珠滑落 → 杯身转动 → 定格 logo」）。
 - **钩子镜**：第一镜提示词要最狠——冲突、爽点、反差，3 秒内抓住。
-- 中文提示词，可直接生成。
+- 提示词使用用户的语言，可直接生成。
 
 ## 视频剪辑
 

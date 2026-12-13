@@ -261,7 +261,7 @@
     "gates:full": "python3 scripts/with-gates-lock.py --command \"pnpm run check:fresh-base && pnpm run gates:contracts && node ./scripts/run-gates-tests.mjs --tier=full && pnpm run build\"",
     "test:mcp-legacy-entry": "node --test ./scripts/nomi-mcp-entry.node-test.mjs",
     "handoff:report": "node ./scripts/check-handoff.mjs",
-    "test:eng-system": "node --test ./scripts/asset-file-owner.node-test.mjs ./scripts/merge-preflight.node-test.mjs ./scripts/block-radar.node-test.mjs ./scripts/block-events.node-test.mjs ./scripts/eng-metrics.node-test.mjs ./scripts/site/released-version.node-test.mjs ./scripts/e2e-launch-capability.node-test.mjs ./scripts/launch-build-gate.node-test.mjs ./tests/ux/_walkInstances.node-test.mjs ./scripts/lib/transientRetry.node-test.mjs",
+    "test:eng-system": "node --test ./scripts/asset-file-owner.node-test.mjs ./scripts/merge-preflight.node-test.mjs ./scripts/block-radar.node-test.mjs ./scripts/block-events.node-test.mjs ./scripts/eng-metrics.node-test.mjs ./scripts/site/released-version.node-test.mjs ./scripts/site/check-retired-page-redirects.node-test.mjs ./scripts/build-marketing-site.node-test.mjs ./scripts/e2e-launch-capability.node-test.mjs ./scripts/launch-build-gate.node-test.mjs ./tests/ux/_walkInstances.node-test.mjs ./scripts/lib/transientRetry.node-test.mjs",
     "eng:metrics": "node ./scripts/eng-metrics.mjs",
     "merge:preflight": "node ./scripts/merge-preflight.mjs",
     "eval:director": "tsx evals/director/run.ts",
@@ -271,10 +271,10 @@
   },
   "dependencies": {
     "@anthropic-ai/sandbox-runtime": "0.0.75",
-    "@earendil-works/pi-agent-core": "1.7.0",
-    "@earendil-works/pi-ai": "1.7.0",
-    "@earendil-works/pi-coding-agent": "1.7.0",
-    "@earendil-works/pi-schema": "1.7.0",
+    "@earendil-works/pi-agent-core": "1.10.0",
+    "@earendil-works/pi-ai": "1.10.0",
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "@earendil-works/pi-schema": "1.10.0",
     "@ffmpeg-installer/ffmpeg": "^1.1.0",
     "@ffprobe-installer/ffprobe": "^2.1.2",
     "@modelcontextprotocol/client": "2.3.0",
@@ -528,14 +528,14 @@
   },
   "pnpm": {
     "overrides": {
-      "@earendil-works/pi-agent-core": "1.7.0",
-      "@earendil-works/pi-ai": "1.7.0",
-      "@earendil-works/pi-codemode": "1.7.0",
-      "@earendil-works/pi-coding-agent": "1.7.0",
-      "@earendil-works/pi-mcp": "1.7.0",
-      "@earendil-works/pi-schema": "1.7.0",
-      "@earendil-works/pi-telemetry": "1.7.0",
-      "@earendil-works/pi-tui": "1.7.0"
+      "@earendil-works/pi-agent-core": "1.10.0",
+      "@earendil-works/pi-ai": "1.10.0",
+      "@earendil-works/pi-codemode": "1.10.0",
+      "@earendil-works/pi-coding-agent": "1.10.0",
+      "@earendil-works/pi-mcp": "1.10.0",
+      "@earendil-works/pi-schema": "1.10.0",
+      "@earendil-works/pi-telemetry": "1.10.0",
+      "@earendil-works/pi-tui": "1.10.0"
     },
     "onlyBuiltDependencies": [
       "electron",
