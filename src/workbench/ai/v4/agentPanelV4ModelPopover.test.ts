@@ -121,6 +121,8 @@ describe('Option M1 model popover (single-level tabbed switcher)', () => {
       }),
     )
     expect(html).toContain('data-v4-model-auto="true"')
+    expect(html).toContain('tabler-icon-sparkles')
+    expect(html).not.toContain('tabler-icon-focus-2')
     expect(html).toContain('Auto: Nano Banana 2')
     expect(html).toContain('Text-to-Image / Edit · up to 4K')
     expect(html.indexOf('data-v4-model-auto="true"')).toBeLessThan(html.indexOf('GPT Image 2'))

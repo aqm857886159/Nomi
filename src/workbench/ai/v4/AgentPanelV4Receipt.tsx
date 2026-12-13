@@ -1,6 +1,6 @@
 import { describeSurfaceFailure } from '../../observability/classifyError'
 import { ErrorDetailsDisclosure } from '../../observability/ErrorDetailsDisclosure'
-import { WorkbenchButton, WorkbenchIconButton } from '../../../design/actions'
+import { WorkbenchButton } from '../../../design/actions'
 import { openModelSettingsHome } from '../../../ui/onboarding/apimartConnectRoute'
 import { openFeedbackFor } from '../../../ui/community/FeedbackButton'
 import { requestTaskCenterOpen } from '../../taskCenter/taskCenterOverlayStore'
@@ -25,7 +25,7 @@ import { AgentPanelV4Markdown } from './AgentPanelV4Markdown'
 import { V4Row, V4Shimmer } from './AgentPanelV4Row'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
-import { ActionIcon, IconCheck, IconChevronRight, IconX, ToolStatusIcon } from './AgentPanelV4Icons'
+import { ActionIcon, IconCheck, IconChevronRight, ToolStatusIcon } from './AgentPanelV4Icons'
 import { TaskFailureContext, type ToolReceipt, type V4FlowItem } from './agentPanelV4Types'
 
 // The base :root :focus-visible selector is more specific than a utility class.
@@ -501,10 +501,10 @@ export function V4ToolFailureRow({ reason, raw = reason, localizedReason, failur
 }
 
 /**
- * 紧凑内联错误卡（UI-3，2026-12-13 拍板）：柔和圆角浅红卡片，单行收拢重试 / 复制 / 反馈 / 技术详情与可选关闭钮。
- * 专用于面板级输入/连接报错、整轮终止 / 服务商 / 任务卡级错误。
+ * 失败行下方的一句话原因 + 一个动作（`.errbar`）。
+ * 专用于整轮终止 / 服务商 / 任务卡级错误。
  */
-export function V4ErrorBar({ reason, raw = reason, transient, localizedReason, failure, identity, action, onAction, onFeedback, onDismiss }: {
+export function V4ErrorBar({ reason, raw = reason, transient, localizedReason, failure, identity, action, onAction, onFeedback }: {
   reason: string
   raw?: string
   transient?: boolean
@@ -514,7 +514,6 @@ export function V4ErrorBar({ reason, raw = reason, transient, localizedReason, f
   action?: string
   onAction?: () => void
   onFeedback?: (problem: NomiProblemIdentity, summary: string) => void
-  onDismiss?: () => void
 }): JSX.Element {
   const { t } = useTranslation()
   const task = React.useContext(TaskFailureContext)
@@ -533,30 +532,9 @@ export function V4ErrorBar({ reason, raw = reason, transient, localizedReason, f
   )
   const { hasSeparateRecover, runPrimary, runFeedback } = useFailureActions({ view, onAction, onFeedback })
   return (
-    <div
-      className="min-w-0 space-y-1.5 rounded-nomi border border-nomi-danger-edge bg-nomi-danger-soft px-3 py-2 text-caption [overflow-wrap:anywhere]"
-      data-v4-block="errorbar"
-    >
-      <div className="flex items-start gap-2">
-        <span className="mt-0.5 shrink-0 text-nomi-danger" aria-hidden="true">
-          <ToolStatusIcon status="output-error" size={13} />
-        </span>
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <p className="m-0 font-medium leading-snug text-nomi-danger-ink">{view.summary}</p>
-          {view.hint ? <p className="m-0 text-micro leading-relaxed text-nomi-ink-80">{view.hint}</p> : null}
-        </div>
-        {onDismiss ? (
-          <WorkbenchIconButton
-            size="sm"
-            iconTier="corner"
-            icon={<IconX />}
-            label={t('agentPanelV4.dismissError')}
-            onClick={onDismiss}
-            data-v4-error-dismiss="true"
-            className="-mr-1 -mt-0.5 size-6 shrink-0 text-nomi-ink-40 hover:bg-nomi-ink-05 hover:text-nomi-ink"
-          />
-        ) : null}
-      </div>
+    <div className="min-w-0 space-y-2 rounded-nomi-sm border border-nomi-danger-edge bg-nomi-danger-soft px-3 py-2 text-caption [overflow-wrap:anywhere]" data-v4-block="errorbar">
+      <p className="m-0 font-medium text-nomi-danger-ink">{view.summary}</p>
+      <p className="m-0 text-nomi-ink-80">{view.hint}</p>
       <ErrorDetailsDisclosure
         raw={view.detail}
         primary={
@@ -566,7 +544,7 @@ export function V4ErrorBar({ reason, raw = reason, transient, localizedReason, f
         }
       >
         {hasSeparateRecover && (
-          <WorkbenchButton size="sm" className="h-auto border-0 bg-transparent p-0 text-caption text-nomi-ink-60 hover:text-nomi-ink" data-v4-feedback onClick={runFeedback}>
+          <WorkbenchButton size="sm" className="h-auto border-0 bg-transparent p-0 text-caption text-nomi-ink-60" data-v4-feedback onClick={runFeedback}>
             {t('generationCommon.error.feedback')}
           </WorkbenchButton>
         )}

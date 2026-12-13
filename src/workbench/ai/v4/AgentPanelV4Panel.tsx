@@ -112,11 +112,6 @@ export type AgentPanelV4PanelProps = {
    */
   slotWaiting?: boolean
   /**
-   * 面板级内联错误横幅（UI-3，2026-12-13 拍板）：住进面板内部、紧贴 composer 正上方，
-   * 不再在面板外部顶推 Nomi 头部或用 `size.height - 20` 裁切底部输入栏。
-   */
-  errorBanner?: React.ReactNode
-  /**
    * 压在 composer 上沿那一条微字横条。今天只有「全自动」档的常驻提醒用它
    * （`V4AutoModeBanner`）——它在的地方就是用户打字的地方，所以不该住在面板头上。
    */
@@ -269,7 +264,6 @@ export function AgentPanelV4Panel({
   slot,
   slotBody,
   slotWaiting,
-  errorBanner,
   composerBanner,
   queue,
   queueHint,
@@ -596,11 +590,10 @@ export function AgentPanelV4Panel({
             {queueHint ? <p className="px-1 pt-1 text-micro text-nomi-ink-60">{queueHint}</p> : null}
           </div>
         ) : null}
-        <div className={cn('flex shrink-0 flex-col gap-1.5 px-2 pb-2.5', !slot && !queue?.length && 'pt-1.5')}>
+        <div className={cn('flex shrink-0 flex-col gap-1 px-2 pb-2.5', !slot && !queue?.length && 'pt-1.5')}>
           <div className="flex items-center justify-end px-1 empty:hidden">
             <V4ContextRing usage={context} labels={labels.context} />
           </div>
-          {errorBanner}
           {composerBanner}
           <AgentPanelV4Composer
             panelHeight={height}

@@ -16,7 +16,7 @@ import {
   type NomiSelectOption,
 } from '../../../design'
 import { cn } from '../../../utils/cn'
-import { IconCheck, IconChevronRight, IconFocus2, IconPlus } from './AgentPanelV4Icons'
+import { IconCheck, IconChevronRight, IconPlus, IconSparkles } from './AgentPanelV4Icons'
 import { compactModelLabel } from './agentPanelV4ModelLabel'
 import { V4Row } from './AgentPanelV4Row'
 
@@ -131,7 +131,7 @@ function V4ModelAutoRow({
         aria-hidden="true"
         className="grid size-6 shrink-0 place-items-center rounded-nomi-sm border border-nomi-line-soft bg-nomi-ink-05 text-nomi-ink-60"
       >
-        <IconFocus2 size={13} stroke={1.8} />
+        <IconSparkles size={13} stroke={1.8} />
       </span>
       <span className="min-w-0 flex-1">
         <span

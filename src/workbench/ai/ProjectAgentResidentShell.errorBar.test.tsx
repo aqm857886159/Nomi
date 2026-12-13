@@ -144,9 +144,9 @@ vi.mock('./v4/useAgentPanelV4Data', () => ({
 }))
 
 vi.mock('./v4/AgentPanelV4Panel', () => ({
-  AgentPanelV4Panel: (props: { composer?: { onSubmit?: (choice?: 'primary' | 'secondary') => void }; errorBanner?: React.ReactNode }) => {
+  AgentPanelV4Panel: (props: { composer?: { onSubmit?: (choice?: 'primary' | 'secondary') => void } }) => {
     hoisted.setSubmit(props.composer?.onSubmit)
-    return props.errorBanner ?? null
+    return null
   },
 }))
 
@@ -189,8 +189,6 @@ vi.mock('./v4/agentPanelV4ModelRows', () => ({ buildV4ModelRows: () => [], selec
 vi.mock('../../design', () => ({ DesignModal: () => null }))
 vi.mock('../../design/actions', () => ({
   WorkbenchButton: ({ children, onClick, ...rest }: Record<string, unknown>) =>
-    React.createElement('button', { type: 'button', onClick, ...rest }, children as React.ReactNode),
-  WorkbenchIconButton: ({ children, onClick, ...rest }: Record<string, unknown>) =>
     React.createElement('button', { type: 'button', onClick, ...rest }, children as React.ReactNode),
 }))
 

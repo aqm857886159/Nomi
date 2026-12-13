@@ -2,6 +2,8 @@
 
 改动名：Agent 模型切换器 M1（UI-2）与面板内联错误条（UI-3） | 线/负责人：`ui-agent-model-error` | 类别：[新界面]
 
+> **2026-12-13 范围拆分与定稿更新**：UI-3（面板内联错误卡）已拆出至独立 PR #1928；本 PR (#1915) 专注交付 UI-2（Option M1）+ 全量单源品牌图标 + 图片/视频默认「自动选 / Auto」`IconSparkles`（登记于 `docs/design/nomi-design-system.md` §6），拍板合同落新板 `docs/design/boards/2026-12-13-agent-model-m1/AgentModelM1.board.json`（原 12-05 `AgentModelThinking.board.json` 保持零改动）。
+
 ## 功能分类
 - [x] 新界面 / 改交互
 - [ ] 花钱
@@ -51,7 +53,7 @@
   2. `V4ModelPopover` 彻底移除内部嵌套 `NomiSelect`，分签 + 内联推理胶囊 + 单层模型列表在结构上消除了二级下拉陷阱（nested dropdown trap）与横向撑破风险。
   3. `ProjectAgentResidentShell.tsx` 把 `[data-agent-error="true"]` 交给 `<AgentPanelV4Panel errorBanner={...} />` 槽位，直接删除 `height={panelError ? size.height - 20 : size.height}`，从布局结构上保证错误横幅永不把面板头顶下去、永不裁切底部输入栏。
 - **仓库内单源演进**：
-  - 2026-12-05 拍板 `AgentModelThinking`（方案 A）将推理档位并入模型按钮与模型菜单；本次依用户 2026-12-13 拍板「按照推荐全部一起落地」（UI-2 Option M1 + UI-3）在同一板清单 `docs/design/boards/2026-12-05-agent-model-thinking/AgentModelThinking.board.json` 上同提交升级并删除旧版二级 `NomiSelect` 嵌套网格，不留双轨。
+  - 2026-12-05 拍板 `AgentModelThinking`（方案 A）将推理档位并入模型按钮与模型菜单；本次依用户 2026-12-13 拍板「我觉得这部分设计没问题」与 Mac 协调裁决（`IconSparkles` 自动选图标 + 独立新板），保留原 12-05 `AgentModelThinking.board.json` 零改动，新建 `docs/design/boards/2026-12-13-agent-model-m1/AgentModelM1.board.json`（含 `supersedes`）记录新合同并同提交删除旧版二级 `NomiSelect` 嵌套网格，不留双轨（UI-3 面板内联错误卡拆至独立 PR #1928）。
 
 ## ★4 全状态
 - **空 / 能力不可用**：目录无可用对话模型时，「对话」分签显示「目录里没有可用的」+ 页脚「连接模型 ›」「去设置」一步可走；模型触发器显示「选择模型」无品牌标占位；图片/视频无可用模型时显示空态提示与页脚直达入口。搜索无命中时显示「没有匹配的模型」。
@@ -85,7 +87,7 @@
 - Windows / 真付费：本机 macOS 隔离环境，`unverified`（由 CI Linux 与协调侧覆盖）。
 
 ## 拍板图清单
-- `docs/design/boards/2026-12-05-agent-model-thinking/AgentModelThinking.board.json`（含 `agent.composer.model-level`、`agent.model-menu.reasoning-row`、`agent.model-menu.grid`）
+- `docs/design/boards/2026-12-13-agent-model-m1/AgentModelM1.board.json`（`supersedes` 12-05 `AgentModelThinking`，含 `agent.composer.model-level`、`agent.model-menu.reasoning-row`、`agent.model-menu.grid`；原 12-05 `AgentModelThinking.board.json` 零改动）
 
 ## ★9 验收与回滚
 - **验收清单与反例（动手前冻结）**：
