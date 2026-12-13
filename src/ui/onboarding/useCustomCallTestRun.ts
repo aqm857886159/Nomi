@@ -2,6 +2,7 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CustomCallTestResult } from '../../desktop/modelCatalogBridgeTypes'
 import { getDesktopBridge } from '../../desktop/bridge'
+import { readCatalogModelByIdentity } from '../../config/modelCatalogCache'
 import type { CustomCallTarget } from './CustomCallEditor'
 import type { CustomCallCatalogModel, CustomCallScriptMode } from './customCallScriptModes'
 
@@ -11,20 +12,18 @@ export function useCustomCallCatalogModel(
 ): CustomCallCatalogModel | null {
   const bridge = getDesktopBridge()
   const [catalogModel, setCatalogModel] = React.useState<CustomCallCatalogModel | null>(null)
-  // 目录读是异步 IPC：按 targetKey 读一次落进 state（原始键作依赖：父组件刷新不许冲掉正在编辑的草稿）。
+  // 目录读统一经单一目录仓：按 targetKey 读一次落进 state（原始键作依赖：父组件刷新不许冲掉正在编辑的草稿）。
   React.useEffect(() => {
     setCatalogModel(null)
     if (!target || !bridge) return
     let alive = true
-    void Promise.resolve(bridge.modelCatalog.listModels({ vendorKey: target.vendorKey }))
-      .then((models) => {
+    void readCatalogModelByIdentity(target.vendorKey, target.modelKey)
+      .then((found) => {
         if (!alive) return
-        const found = (models as CustomCallCatalogModel[]).find(
-          (model) => model.vendorKey === target.vendorKey && model.modelKey === target.modelKey,
-        )
-        setCatalogModel(found ?? null)
+        setCatalogModel((found as unknown as CustomCallCatalogModel) ?? null)
       })
-      .catch(() => {
+      .catch((error: unknown) => {
+        void error
         if (alive) setCatalogModel(null)
       })
     return () => {

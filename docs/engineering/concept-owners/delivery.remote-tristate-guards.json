@@ -1,0 +1,26 @@
+{
+  "name": "严格异步三态与单一状态仓 ESLint 守卫",
+  "subject": "delivery.remote-tristate-guards",
+  "lifecycle": "delivery",
+  "authority_kind": "gateway",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/eslint-rules/remote-tristate-guards.mjs",
+    "symbol": "remoteTristateGuardBlocks"
+  },
+  "write_api": [
+    {
+      "path": "scripts/eslint-rules/remote-tristate-guards.mjs",
+      "symbol": "remoteTristateGuardBlocks"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "scripts/eslint-rules/remote-tristate-guards.node-test.mjs",
+  "allowed_consumers": [
+    "eslint.config.mjs"
+  ],
+  "since": "2026-12-13",
+  "notes": "模块化 ESLint AST 守卫（catalog-store-single-owner / telemetry-store-single-owner / no-silent-empty-catch），防止渲染层绕过单一 store 直调目录或遥测 IPC 及新增静默空 catch。"
+}

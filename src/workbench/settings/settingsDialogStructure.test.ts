@@ -67,9 +67,10 @@ const APPROVED_NON_MODEL_SECTION_SHA256 = {
   //             同一档灰字，读起来像没事）；其余状态仍是原来的灰。只改这一行的类名并引入 `cn`，布局与文案一个字没动。
   //             正向断言见下方 paints a rejected location line in the danger colour。
   // 2026-12-08（Settings Bar Option C）：分区导航与紧凑账户卡 + 27 条普查硬伤收敛 + Slice 4 双开关预留槽 + Bug 2 客户端预选 + 统一 4px/DesignButton/SettingsRow。
+  // 2026-12-13（Arch Wave W0-A）：AiModelsSection 迁至单一目录 store `useCatalogStoreState()`（删直接 IPC 与空 catch，失败保留 stale），零界面布局变动；正向断言见 keeps the last catalog when a read fails。
   'ProjectLocationSection.tsx': '89ce6c35ca4cbdf223544a1059648bfeef844be0bfe80b881a7194454f777e0f',
-  // 2026-12-13（Meta-Rules Wave A）：AiModelsSection 仅将既有同步空 catch 改为 logRendererWarn('ai-models-settings-init-failed')，布局与文案未变；正向断言见下方 keeps the last catalog when a read fails。
-  'AiModelsSection.tsx': 'c21bc7308f910e34d911a6d66cb99ef6fd18783715921dc94f548a7b4af37e5d',
+  // 2026-12-13（Meta-Rules Wave A + Arch Wave W0-A）：AiModelsSection 迁至单一目录 store `useCatalogStoreState()`（来自 `config/useModelOptions`，删直接 IPC 与空 catch，失败保留 stale），初始化异常走 logRendererWarn('ai-models-settings-init-failed')，布局与文案未变；正向断言见下方 keeps the last catalog when a read fails。
+  'AiModelsSection.tsx': '5e5f449ed4a6f8bd79b5494ef9ab1ce54ef7c9d3543d435d99c1efa9eb6acdc3',
   'AutomationPermissionsSection.tsx': '858e1b9687dc08f83347d1af71dfa1a6aad8f559d8d23859d095087f6320d0fd',
   'CanvasGestureSection.tsx': '96b34892d4f6c8f5a305037eff6507cbd6a7281f97e44164493cd1413e607a4b',
   'AboutSection.tsx': '3ba22de364192a84932b784a657fd483c99bdfefba5241e1939df65b3d4bedca',
@@ -341,7 +342,8 @@ describe('settings dialog structure', () => {
   it('keeps the last catalog when a read fails', () => {
     expect(aiModelsSource, '读失败不许清空供应商').not.toContain('setProviders([])')
     expect(aiModelsSource, '读失败不许清空模型').not.toContain('setModels([])')
-    expect(aiModelsSource).toContain('if (Array.isArray(values)) setModels(values)')
+    expect(aiModelsSource, '必须经单一目录 store 订阅').toContain('useCatalogStoreState()')
+    expect(aiModelsSource, '失败/加载态保留上一次有效目录快照').toContain('catalogState.stale')
     expect(aiModelsSource, '初始化读取异常记告警而不静默吞错').toContain("logRendererWarn('ai-models-settings-init-failed'")
   })
 

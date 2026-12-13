@@ -11,7 +11,9 @@ import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 import { dedupeModelOptions } from '../../config/modelIdentity'
 import { toCatalogModelOptions } from '../../config/modelOptionMappers'
 import { buildProviderHealthView, type SettingsProviderInput } from './settingsAutomationView'
-import { listWorkbenchModelCatalogModels, type ModelCatalogModelDto } from '../api/modelCatalogApi'
+import { useCatalogStoreState } from '../../config/useModelOptions'
+import type { ModelCatalogModelDto } from '../api/modelCatalogApi'
+import { assertNever } from '../../../electron/shared/contracts/remoteState'
 import { DefaultGenerationModelsSection } from './DefaultGenerationModelsSection'
 import { VendorPreferenceOrderSection } from './VendorPreferenceOrderSection'
 import { ModelBoxOrderSection, ModelBoxOrderSubpage } from './ModelBoxOrderSection'
@@ -54,8 +56,31 @@ export function AiModelsSection({
 }: Props): JSX.Element {
   const { t } = useTranslation()
   const [view, setView] = React.useState<'main' | 'model-box'>('main')
-  const [providers, setProviders] = React.useState<SettingsProviderInput[]>([])
-  const [models, setModels] = React.useState<ModelCatalogModelDto[]>([])
+  const catalogState = useCatalogStoreState()
+  const { providers, models } = React.useMemo<{
+    providers: SettingsProviderInput[]
+    models: ModelCatalogModelDto[]
+  }>(() => {
+    switch (catalogState.status) {
+      case 'ready':
+        return {
+          providers: catalogState.data.vendors as unknown as SettingsProviderInput[],
+          models: catalogState.data.models.filter((row) => row.enabled),
+        }
+      case 'failed':
+      case 'loading':
+        return catalogState.stale
+          ? {
+              providers: catalogState.stale.vendors as unknown as SettingsProviderInput[],
+              models: catalogState.stale.models.filter((row) => row.enabled),
+            }
+          : { providers: [], models: [] }
+      case 'uninitialized':
+        return { providers: [], models: [] }
+      default:
+        return assertNever(catalogState)
+    }
+  }, [catalogState])
   // 「现在走哪条通道」问 main 的真解析器，渲染层不重算优先级（重算 = 第二个真相源，会和真实行为漂移）。
   const [channels, setChannels] = React.useState<AssetTransportChannelView[]>([])
   const [relayEndpoint, setRelayEndpoint] = React.useState('')
@@ -66,32 +91,26 @@ export function AiModelsSection({
   const [relayMessage, setRelayMessage] = React.useState('')
 
   React.useEffect(() => {
+    const bridge = getDesktopBridge()
     try {
-      const bridge = getDesktopBridge()
       const described = bridge?.assetTransport?.describeChannels()
-      setChannels(Array.isArray(described) ? described : [])
-      // 目录读是异步 IPC；读失败保留上一份（不清 providers）。
-      void Promise.resolve(bridge?.modelCatalog.listVendors())
-        .then((values) => { if (Array.isArray(values)) setProviders(values as SettingsProviderInput[]) })
-        .catch(() => undefined)
-      const relayApi = bridge?.settings?.assetRelay
-      if (relayApi) {
-        void relayApi.get()
-          .then((value) => {
-            if (!value) return
-            setRelayEndpoint(value.endpoint || '')
-            setRelayEnabled(Boolean(value.enabled))
-            setRelayHasToken(Boolean(value.hasToken))
-          })
-          .catch(() => undefined)
-      }
-      void listWorkbenchModelCatalogModels({ enabled: true })
-        .then((values) => { if (Array.isArray(values)) setModels(values) })
-        // 读失败保留上一份：一次读不到就把下拉清空，用户会以为模型被删了（2026-09-21 同形横扫）。
-        .catch(() => undefined)
-    } catch (error) {
-      // 同上——不清 providers。
+      if (Array.isArray(described)) setChannels(described)
+    } catch (error: unknown) {
+      // 保留上一次读取到的通道信息，并记录告警而不静默吞错。
       logRendererWarn('ai-models-settings-init-failed', undefined, error)
+    }
+    const relayApi = bridge?.settings?.assetRelay
+    if (relayApi) {
+      void relayApi.get()
+        .then((value) => {
+          if (!value) return
+          setRelayEndpoint(value.endpoint || '')
+          setRelayEnabled(Boolean(value.enabled))
+          setRelayHasToken(Boolean(value.hasToken))
+        })
+        .catch((error: unknown) => {
+          logRendererWarn('ai-models-settings-init-failed', undefined, error)
+        })
     }
   }, [])
 

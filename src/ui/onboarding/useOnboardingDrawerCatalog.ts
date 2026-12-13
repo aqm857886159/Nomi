@@ -6,6 +6,13 @@ import type { ChipModel } from './ModelChipGroups'
 import { projectModelSettingsCatalog } from './modelSettingsCatalogProjection'
 import type { ModelCatalogReadOnlyDto } from '../../workbench/api/modelCatalogApi'
 import { vendorFieldLossNoticeAt } from '../../../electron/shared/vendorFieldLossNotice'
+import {
+  hydrateModelCatalog,
+  notifyModelOptionsRefresh,
+  type RendererCatalogSnapshot,
+} from '../../config/modelCatalogCache'
+import { useCatalogStoreState } from '../../config/useModelOptions'
+import { assertNever } from '../../../electron/shared/contracts/remoteState'
 
 export type OnboardingVendorMeta = {
   name: string
@@ -22,14 +29,61 @@ export type OnboardingVendorMeta = {
   raw?: unknown
 }
 
-const MAX_BRIDGE_RETRIES = 5
-const BRIDGE_RETRY_MS = 400
 const DREAMINA_UNCHECKED_STATUS: DreaminaStatus = {
   installed: false,
   loggedIn: false,
   totalCredit: null,
   vipLevel: '',
   notMaestroVip: false,
+}
+
+const EMPTY_MODELS: ChipModel[] = []
+const EMPTY_MAPPINGS: Mapping[] = []
+const EMPTY_VENDOR_META = new Map<string, OnboardingVendorMeta>()
+const EMPTY_SCRIPTS = new Map<string, string>()
+
+function projectDrawerSnapshot(snapshot: RendererCatalogSnapshot | undefined): {
+  models: ChipModel[]
+  mappings: Mapping[]
+  vendorMeta: Map<string, OnboardingVendorMeta>
+  customCallScripts: Map<string, string>
+  readOnly: ModelCatalogReadOnlyDto | null
+} {
+  if (!snapshot) {
+    return {
+      models: EMPTY_MODELS,
+      mappings: EMPTY_MAPPINGS,
+      vendorMeta: EMPTY_VENDOR_META,
+      customCallScripts: EMPTY_SCRIPTS,
+      readOnly: null,
+    }
+  }
+  const metaMap = new Map<string, OnboardingVendorMeta>()
+  for (const vendor of snapshot.vendors) {
+    const rawVendor = vendor as Record<string, unknown>
+    metaMap.set(String(vendor.key), {
+      builtinPreset: rawVendor.builtinPreset === true,
+      name: String(vendor.name || vendor.key),
+      hasApiKey: Boolean(vendor.hasApiKey),
+      credentialMaterialSaved: vendor.credentialMaterialSaved === true,
+      baseUrl: String(vendor.baseUrlHint || ''),
+      enabled: vendor.enabled !== false,
+      authType: String(vendor.authType || ''),
+      customCallOnly: Boolean((vendor.meta as Record<string, unknown> | undefined)?.customCallOnly),
+      fieldLossNoticeAt: vendorFieldLossNoticeAt(rawVendor),
+      raw: vendor.meta,
+    })
+  }
+  const projectedCatalog = projectModelSettingsCatalog(
+    snapshot.models as unknown as Array<Record<string, unknown>>,
+  )
+  return {
+    models: projectedCatalog.models,
+    mappings: (Array.isArray(snapshot.mappings) ? [...snapshot.mappings] : []) as Mapping[],
+    vendorMeta: metaMap,
+    customCallScripts: projectedCatalog.fallbackScripts,
+    readOnly: snapshot.health?.readOnly ?? null,
+  }
 }
 
 export function useOnboardingDrawerCatalog(): {
@@ -47,124 +101,82 @@ export function useOnboardingDrawerCatalog(): {
   reloadFromError: () => void
   refresh: () => void
 } {
-  const [models, setModels] = React.useState<ChipModel[]>([])
-  const [mappings, setMappings] = React.useState<Mapping[]>([])
-  const [vendorMeta, setVendorMeta] = React.useState<Map<string, OnboardingVendorMeta>>(new Map())
-  const [customCallScripts, setCustomCallScripts] = React.useState<Map<string, string>>(new Map())
+  const catalogState = useCatalogStoreState()
   const [dreaminaStatus, setDreaminaStatus] = React.useState<DreaminaStatus | null>(null)
-  const [loaded, setLoaded] = React.useState(false)
-  const [bridgeMissing, setBridgeMissing] = React.useState(false)
-  const [loadError, setLoadError] = React.useState<string | null>(null)
-  const [readOnly, setReadOnly] = React.useState<ModelCatalogReadOnlyDto | null>(null)
-  const bridgeRetries = React.useRef(0)
-  const [version, setVersion] = React.useState(0)
+  const [dreaminaVersion, setDreaminaVersion] = React.useState(0)
+  const bridge = getDesktopBridge()
+  const bridgeMissing = !bridge
 
   React.useEffect(() => {
-    const bridge = getDesktopBridge()
-    if (!bridge) {
-      if (bridgeRetries.current < MAX_BRIDGE_RETRIES) {
-        bridgeRetries.current += 1
-        const timer = setTimeout(() => setVersion((value) => value + 1), BRIDGE_RETRY_MS)
-        return () => clearTimeout(timer)
-      }
-      setBridgeMissing(true)
-      setLoaded(true)
-      return
-    }
-    bridgeRetries.current = 0
-    setBridgeMissing(false)
-    let alive = true
-    // 目录读全是异步 IPC（同步通道已删：sendSync 会卡住整个渲染进程，主进程一忙「点设置没反应」）。
-    // 读失败的规矩不变：上一份原样留着，只多一条说得出原因的错。
-    void (async () => {
-      try {
-        const [storedModels, storedVendors, storedMappings] = await Promise.all([
-          bridge.modelCatalog.listModels() as Promise<Array<Record<string, unknown>>>,
-          bridge.modelCatalog.listVendors() as Promise<Array<Record<string, unknown>>>,
-          bridge.modelCatalog.listMappings() as Promise<Mapping[]>,
-        ])
-        if (!alive) return
-        const metaMap = new Map<string, OnboardingVendorMeta>()
-        for (const vendor of storedVendors) {
-          metaMap.set(String(vendor.key), {
-            builtinPreset: vendor.builtinPreset === true,
-            name: String(vendor.name || vendor.key),
-            hasApiKey: Boolean(vendor.hasApiKey),
-            credentialMaterialSaved: vendor.credentialMaterialSaved === true,
-            baseUrl: String(vendor.baseUrlHint || ''),
-            enabled: vendor.enabled !== false,
-            authType: String(vendor.authType || ''),
-            customCallOnly: Boolean((vendor.meta as Record<string, unknown> | undefined)?.customCallOnly),
-            fieldLossNoticeAt: vendorFieldLossNoticeAt(vendor),
-            raw: vendor.meta,
-          })
-        }
-        const projectedCatalog = projectModelSettingsCatalog(storedModels)
-        setCustomCallScripts(projectedCatalog.fallbackScripts)
-        setVendorMeta(metaMap)
-        setModels(projectedCatalog.models)
-        setMappings(storedMappings)
-        setLoadError(null)
-      } catch (error) {
-        /**
-         * **读失败不许把界面清空。**
-         *
-         * 用户那句「重装之后所有模型配置都没了」就是从这里出来的：配置一条都没丢，是读通道上
-         * 挂了一次写、写被拒、抛错，而这里把异常吞成了一片空白页。空白页说的是「你什么都没有」，
-         * 而真相是「这一次没读到」——两句话让用户做的事完全相反（一个去重配，一个去看看怎么了）。
-         * 根因合同：`docs/fixes/2026-09-21-config-never-silently-lost.root-cause.json`。
-         *
-         * 所以：**上一份数据原样留着**（不 set 任何一个数据状态），只多出一条说得出原因的错。
-         */
-        if (alive) setLoadError(error instanceof Error ? error.message : String(error))
-      }
-      // 健康度**单独读一次**（读成功与读失败两条路共用），所以「目录能不能编辑」只有一个取值点。
-      try {
-        const health = await bridge.modelCatalog.health() as { readOnly?: ModelCatalogReadOnlyDto | null } | null
-        if (alive) setReadOnly(health?.readOnly ?? null)
-      } catch {
-        // 健康度读不到不改变「目录能不能编辑」这个判断——宁可当可写，也不要凭一次失败把用户锁成只读。
-        if (alive) setReadOnly(null)
-      }
-      if (alive) setLoaded(true)
-    })()
-    const dreamina = bridge.dreamina
-    if (dreamina) {
-      setDreaminaStatus((current) => current ?? DREAMINA_UNCHECKED_STATUS)
-      dreamina.status()
-        .then((status) => { if (alive) setDreaminaStatus(status as DreaminaStatus) })
-        .catch(() => { if (alive) setDreaminaStatus((current) => current ?? DREAMINA_UNCHECKED_STATUS) })
-    } else {
+    const dreamina = getDesktopBridge()?.dreamina
+    if (!dreamina) {
       setDreaminaStatus(null)
+      return undefined
     }
-    return () => { alive = false }
-  }, [version])
+    let alive = true
+    setDreaminaStatus((current) => current ?? DREAMINA_UNCHECKED_STATUS)
+    dreamina.status()
+      .then((status) => {
+        if (alive) setDreaminaStatus(status as DreaminaStatus)
+      })
+      .catch((error: unknown) => {
+        void error
+        if (alive) setDreaminaStatus((current) => current ?? DREAMINA_UNCHECKED_STATUS)
+      })
+    return () => {
+      alive = false
+    }
+  }, [dreaminaVersion, catalogState.status])
 
-  const refresh = React.useCallback(() => setVersion((value) => value + 1), [])
+  const projected = React.useMemo(() => {
+    switch (catalogState.status) {
+      case 'ready':
+        return { ...projectDrawerSnapshot(catalogState.data), loaded: true, loadError: null as string | null }
+      case 'failed':
+        // 读失败保留上一份数据，只挂出失败原因（永不静默清空配置）。
+        return {
+          ...projectDrawerSnapshot(catalogState.stale),
+          loaded: true,
+          loadError: bridgeMissing ? null : catalogState.error.message,
+        }
+      case 'loading':
+        return {
+          ...projectDrawerSnapshot(catalogState.stale),
+          loaded: bridgeMissing,
+          loadError: null as string | null,
+        }
+      case 'uninitialized':
+        return {
+          ...projectDrawerSnapshot(undefined),
+          loaded: bridgeMissing,
+          loadError: null as string | null,
+        }
+      default:
+        return assertNever(catalogState)
+    }
+  }, [catalogState, bridgeMissing])
 
-  React.useEffect(() => {
-    window.addEventListener('nomi-model-catalog-changed', refresh)
-    return () => window.removeEventListener('nomi-model-catalog-changed', refresh)
-  }, [refresh])
+  const refresh = React.useCallback(() => {
+    setDreaminaVersion((value) => value + 1)
+    notifyModelOptionsRefresh('all')
+    void hydrateModelCatalog({ force: true })
+  }, [])
 
   const reloadFromError = React.useCallback(() => {
-    bridgeRetries.current = 0
-    setBridgeMissing(false)
-    setLoadError(null)
-    setLoaded(false)
-    setVersion((value) => value + 1)
+    setDreaminaVersion((value) => value + 1)
+    void hydrateModelCatalog({ force: true })
   }, [])
 
   return {
-    models,
-    mappings,
-    vendorMeta,
-    customCallScripts,
+    models: projected.models,
+    mappings: projected.mappings,
+    vendorMeta: projected.vendorMeta,
+    customCallScripts: projected.customCallScripts,
     dreaminaStatus,
-    loaded,
+    loaded: projected.loaded,
     bridgeMissing,
-    loadError,
-    readOnly,
+    loadError: projected.loadError,
+    readOnly: projected.readOnly,
     reloadFromError,
     refresh,
   }

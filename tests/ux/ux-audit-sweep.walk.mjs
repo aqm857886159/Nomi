@@ -32,10 +32,24 @@ import {
   switchWorkspace,
 } from './_shell.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { LOCALES, SIZE_PRESETS, THEMES } from './uiDriverOptions.mjs'
 
 const require = createRequire(import.meta.url)
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const strictMode = process.argv.includes('--strict')
+
+// 矩阵参数（默认 = 原行为：zh-CN 亮色 ACCEPTANCE_WIDE_VIEWPORT）：
+//   UX_SWEEP_LOCALE=zh|zh-CN|en  UX_SWEEP_THEME=light|dark  UX_SWEEP_SIZE=1440x900|…（uiDriverOptions 的预设）
+// 取值只认 uiDriverOptions.mjs 的 LOCALES / THEMES / SIZE_PRESETS（不另写第二份）；非法值直接报错，不回落默认。
+function readMatrixEnv(name, table, fallback) {
+  const raw = process.env[name]
+  if (raw === undefined || raw === '') return fallback
+  if (!Object.hasOwn(table, raw)) throw new Error(`${name}=${raw} 不认；可选：${Object.keys(table).join(' | ')}`)
+  return table[raw]
+}
+const sweepLocale = readMatrixEnv('UX_SWEEP_LOCALE', LOCALES, 'zh-CN')
+const sweepTheme = readMatrixEnv('UX_SWEEP_THEME', Object.fromEntries(THEMES.map((t) => [t, t])), 'light')
+const sweepViewport = readMatrixEnv('UX_SWEEP_SIZE', SIZE_PRESETS, ACCEPTANCE_WIDE_VIEWPORT)
 const runStamp = new Date().toISOString().replace(/[:.]/g, '-')
 const outDir = path.resolve(process.env.UX_SWEEP_OUT || path.join(repoRoot, 'artifacts/ux-sweep', runStamp))
 const shotsDir = path.join(outDir, 'shots')
@@ -431,9 +445,9 @@ function pickLiveWin(app, fallback) {
 async function applyViewport(app, page) {
   try {
     const bw = await app.browserWindow(page)
-    await bw.evaluate((win, size) => win.setContentSize(size.width, size.height), ACCEPTANCE_WIDE_VIEWPORT)
+    await bw.evaluate((win, size) => win.setContentSize(size.width, size.height), sweepViewport)
   } catch { /* ignore transient window swap */ }
-  await page.setViewportSize(ACCEPTANCE_WIDE_VIEWPORT)
+  await page.setViewportSize(sweepViewport)
 }
 
 async function selectCanvasNode(page, nodeId) {
@@ -749,7 +763,7 @@ function buildContactSheetHtml({ meta, states, runtimeIssues }) {
 </html>`
 }
 
-function buildMarkdownReport({ meta, states, settingsMetrics, typingMetrics, runtimeIssues }) {
+function buildMarkdownReport({ meta, failedStates, states, settingsMetrics, typingMetrics, runtimeIssues }) {
   const allFindings = states.flatMap((s) =>
     s.findings.map((f) => ({ stateId: s.id, stateTitle: s.title, ...f })),
   )
@@ -771,9 +785,10 @@ function buildMarkdownReport({ meta, states, settingsMetrics, typingMetrics, run
     '',
     `- **Git SHA**: \`${meta.gitSha}\``,
     `- **Generated At**: \`${meta.generatedAt}\``,
-    `- **Viewport & Locale**: \`${meta.viewport.width}×${meta.viewport.height}\` · \`${meta.locale}\``,
+    `- **Viewport & Locale & Theme**: \`${meta.viewport.width}×${meta.viewport.height}\` · \`${meta.locale}\` · \`${meta.theme}\``,
     `- **Execution Mode**: \`${meta.mode}\` (\`--strict\` exits 1 on high-severity findings; default exits 0 for telemetry/audit)`,
     `- **States Captured**: ${states.length}`,
+    `- **Failed States**: ${failedStates.length ? failedStates.map((f) => `\`${f.id}\` (${f.error})`).join('; ') : 'none'}`,
     `- **Total Findings**: **${meta.totals.total}** (**${meta.totals.high}** High · **${meta.totals.medium}** Medium)`,
     `- **Runtime Console / PageError / 404 Count**: ${runtimeIssues.length}`,
     `- **Contact Sheet**: \`${meta.contactSheetPng}\``,
@@ -835,6 +850,7 @@ const runtimeIssues = []
 const states = []
 const settingsMetrics = []
 const typingMetrics = []
+const failedStates = []
 
 let fakeVendor = null
 let launched = null
@@ -852,8 +868,8 @@ try {
     syntheticCredentialStorage: true,
     settleMs: 0,
     initialLocalStorage: {
-      'nomi:locale:v1': 'zh-CN',
-      'nomi-color-scheme': 'light',
+      'nomi:locale:v1': sweepLocale,
+      'nomi-color-scheme': sweepTheme,
       'nomi:splash:v1': 'seen',
       'nomi:journey-tour:v1': 'seen',
       'nomi:canvas-gesture-hint:v1': 'seen',
@@ -906,6 +922,19 @@ try {
   await win.waitForLoadState('domcontentloaded')
   await applyViewport(app, win)
 
+  // 生效断言：点名的语言 / 主题 / 窗口尺寸必须真的落到页面上，否则暗色跑出亮色图也会绿。
+  const applied = await win.evaluate(() => ({
+    lang: document.documentElement.lang,
+    dark: document.documentElement.dataset.theme === 'dark',
+    width: innerWidth,
+    height: innerHeight,
+  }))
+  const wantLang = sweepLocale === 'en' ? /^en/i : /^zh/i
+  if (!wantLang.test(applied.lang) || applied.dark !== (sweepTheme === 'dark')
+    || applied.width !== sweepViewport.width || applied.height !== sweepViewport.height) {
+    throw new Error(`sweep 参数没生效：要 ${sweepLocale}/${sweepTheme}/${sweepViewport.width}x${sweepViewport.height}，页面是 lang=${applied.lang} dark=${applied.dark} ${applied.width}x${applied.height}`)
+  }
+
   let stepSeq = 0
   async function settleVisualTransitions(page) {
     await page.evaluate(async () => {
@@ -942,193 +971,246 @@ try {
     return merged
   }
 
+  // 每个状态一个 step：失败 = 记账（id + 报错 + 失败截图）后继续下一个，收尾统一报错、非零退出；
+  // 绝不静默跳过（D-1122：sweep 漏状态必须报错）。窗口整个没了（12-05 的 "Application exited"）后面的 step 全记为失败，不假装通过。
+  let appGone = false
+  const liveWindowCount = () => app.windows().filter((w) => !w.isClosed()).length
+  async function step(name, fn) {
+    if (appGone) {
+      failedStates.push({ id: name, error: 'not run: Electron app already exited' })
+      return
+    }
+    try {
+      await fn()
+    } catch (error) {
+      const message = String(error?.message || error).split('\n').slice(0, 3).join(' | ').slice(0, 600)
+      failedStates.push({ id: name, error: message })
+      console.error(`UX_SWEEP_STATE_FAILED ${name}: ${message}`)
+      if (liveWindowCount() === 0) {
+        appGone = true
+        return
+      }
+      try {
+        win = pickLiveWin(app, win)
+        await win.screenshot({ path: path.join(shotsDir, `FAILED-${name}.png`) })
+        await win.keyboard.press('Escape')
+        await win.keyboard.press('Escape')
+      } catch { /* window may be mid-swap; next step re-resolves it */ }
+    }
+  }
+
   // 01. Library Home
-  const projectCard = win.getByRole('button', { name: new RegExp(seeded.projectName) }).first()
-  await expect(projectCard, 'seeded project card visible in library').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-  await captureState('library-home', 'Project Library Home')
+  const openProjectCard = () => win.getByRole('button', { name: new RegExp(seeded.projectName) }).first()
+  await step('library-home', async () => {
+    const projectCard = win.getByRole('button', { name: new RegExp(seeded.projectName) }).first()
+    await expect(projectCard, 'seeded project card visible in library').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    await captureState('library-home', 'Project Library Home')
+  })
 
   // Open seeded project -> explicitly enter Creation Workspace + Docked Agent Panel
-  await clickOrFail(projectCard, 'open seeded project from library')
-  await expect
-    .poll(async () => {
-      win = pickLiveWin(app, win)
-      return win.url()
-    })
-    .toMatch(/projectId=/)
-  win = pickLiveWin(app, win)
-  await applyViewport(app, win)
-  await switchWorkspace(win, 'creation', 'switch to creation workspace for first-open audit')
-  await ensureAgentPanelOpen(win, 'ensure Agent panel open on creation workspace', { form: 'dock' })
-  const creationAgentExtra = []
-  const agentBarsDiff = await probeAgentBarsComparison(win, AGENT_PANEL)
-  if (agentBarsDiff) {
-    creationAgentExtra.push({
-      rule: 'agent-bar-tier-mismatch',
-      rects: agentBarsDiff.rects,
-      detail: agentBarsDiff,
-    })
-  }
-  await captureState('creation-agent-dock', 'Creation First Open + Topbar + Agent Dock', creationAgentExtra)
-
-  // 03. Topbar Task Center open while Agent Panel is open on right
-  await clickOrFail(win.locator('[data-task-center-trigger="true"]'), 'open Topbar Task Center')
-  const taskPanel = win.locator('[data-nomi-right-panel="tasks"]')
-  await expect(taskPanel, 'Task Center popover visible').toBeVisible()
-  const taskExtra = []
-  const taskWhitespace = await taskPanel.evaluate((panel) => {
-    const pRect = panel.getBoundingClientRect()
-    const rowEls = [...panel.querySelectorAll('[data-task-id], [data-production-task-card], [data-task-ledger-footer]')]
-    const contentHeight = rowEls.reduce((sum, el) => sum + el.getBoundingClientRect().height, 0) + 52
-    const occupiedRatio = pRect.height > 0 ? contentHeight / pRect.height : 1
-    return {
-      panelHeight: Math.round(pRect.height),
-      occupiedRatio: Number(occupiedRatio.toFixed(2)),
-      rect: pRect.toJSON(),
+  await step('creation-agent-dock', async () => {
+    await clickOrFail(openProjectCard(), 'open seeded project from library')
+    await expect
+      .poll(async () => {
+        win = pickLiveWin(app, win)
+        return win.url()
+      })
+      .toMatch(/projectId=/)
+    win = pickLiveWin(app, win)
+    await applyViewport(app, win)
+    await switchWorkspace(win, 'creation', 'switch to creation workspace for first-open audit')
+    await ensureAgentPanelOpen(win, 'ensure Agent panel open on creation workspace', { form: 'dock' })
+    const creationAgentExtra = []
+    const agentBarsDiff = await probeAgentBarsComparison(win, AGENT_PANEL)
+    if (agentBarsDiff) {
+      creationAgentExtra.push({
+        rule: 'agent-bar-tier-mismatch',
+        rects: agentBarsDiff.rects,
+        detail: agentBarsDiff,
+      })
     }
+    await captureState('creation-agent-dock', 'Creation First Open + Topbar + Agent Dock', creationAgentExtra)
   })
-  if (taskWhitespace.panelHeight >= 220 && taskWhitespace.occupiedRatio < 0.55) {
-    taskExtra.push({
-      rule: 'task-panel-whitespace-bloat',
-      rects: [taskWhitespace.rect],
-      detail: taskWhitespace,
+
+  let taskPanel = null
+  // 03. Topbar Task Center open while Agent Panel is open on right
+  await step('topbar-task-center', async () => {
+    await clickOrFail(win.locator('[data-task-center-trigger="true"]'), 'open Topbar Task Center')
+    taskPanel = win.locator('[data-nomi-right-panel="tasks"]')
+    await expect(taskPanel, 'Task Center popover visible').toBeVisible()
+    const taskExtra = []
+    const taskWhitespace = await taskPanel.evaluate((panel) => {
+      const pRect = panel.getBoundingClientRect()
+      const rowEls = [...panel.querySelectorAll('[data-task-id], [data-production-task-card], [data-task-ledger-footer]')]
+      const contentHeight = rowEls.reduce((sum, el) => sum + el.getBoundingClientRect().height, 0) + 52
+      const occupiedRatio = pRect.height > 0 ? contentHeight / pRect.height : 1
+      return {
+        panelHeight: Math.round(pRect.height),
+        occupiedRatio: Number(occupiedRatio.toFixed(2)),
+        rect: pRect.toJSON(),
+      }
     })
-  }
-  await captureState('topbar-task-center', 'Topbar Task Center Popover Over Right Agent Dock', taskExtra)
-  await win.keyboard.press('Escape')
-  await expect(taskPanel, 'Task Center closed via Escape').toBeHidden()
+    if (taskWhitespace.panelHeight >= 220 && taskWhitespace.occupiedRatio < 0.55) {
+      taskExtra.push({
+        rule: 'task-panel-whitespace-bloat',
+        rects: [taskWhitespace.rect],
+        detail: taskWhitespace,
+      })
+    }
+    await captureState('topbar-task-center', 'Topbar Task Center Popover Over Right Agent Dock', taskExtra)
+    await win.keyboard.press('Escape')
+    await expect(taskPanel, 'Task Center closed via Escape').toBeHidden()
+  })
 
   // 04–09. Settings 6-Tab Shell & Scroll Bloat Check
   const settingsTabs = ['general', 'models', 'ai', 'automation', 'file', 'about']
   let baselineDialogRect = null
   for (const tab of settingsTabs) {
-    await openSettings(win, { tab, label: `open settings ${tab}` })
-    const dialog = settingsDialog(win)
-    await settleVisualTransitions(win)
-    const metrics = await dialog.evaluate((dlg) => {
-      const root = dlg.closest('[role="dialog"]') || dlg
-      const dRect = root.getBoundingClientRect()
-      const minPaneWidth = Math.min(240, dRect.width * 0.45)
-      const scrollers = [...root.querySelectorAll('*')]
-        .filter((el) => {
-          const cs = getComputedStyle(el)
-          return /auto|scroll/.test(cs.overflowY) && el.clientHeight >= 200 && el.clientWidth >= minPaneWidth
-        })
-        .sort((a, b) => {
-          const ratioDiff = b.scrollHeight / b.clientHeight - a.scrollHeight / a.clientHeight
-          if (Math.abs(ratioDiff) > 0.01) return ratioDiff
-          return a.clientWidth * a.clientHeight - b.clientWidth * b.clientHeight
-        })
-      const primary = scrollers[0] || root
-      return {
-        dialogWidth: Math.round(dRect.width),
-        dialogHeight: Math.round(dRect.height),
-        clientHeight: primary.clientHeight,
-        scrollHeight: primary.scrollHeight,
-        ratio: Number((primary.scrollHeight / Math.max(1, primary.clientHeight)).toFixed(2)),
-        rect: dRect.toJSON(),
-      }
-    })
-    baselineDialogRect ??= metrics
-    const deltaWidth = metrics.dialogWidth - baselineDialogRect.dialogWidth
-    const deltaHeight = metrics.dialogHeight - baselineDialogRect.dialogHeight
-    settingsMetrics.push({ tab, ...metrics, deltaWidth, deltaHeight })
-    const tabExtra = []
-    if (Math.abs(deltaWidth) > 2 || Math.abs(deltaHeight) > 2) {
-      tabExtra.push({
-        rule: 'settings-shell-drift',
-        rects: [metrics.rect],
-        detail: { tab, deltaWidth, deltaHeight },
+  await step(`settings-${tab}`, async () => {
+      await openSettings(win, { tab, label: `open settings ${tab}` })
+      const dialog = settingsDialog(win)
+      await settleVisualTransitions(win)
+      const metrics = await dialog.evaluate((dlg) => {
+        const root = dlg.closest('[role="dialog"]') || dlg
+        const dRect = root.getBoundingClientRect()
+        const minPaneWidth = Math.min(240, dRect.width * 0.45)
+        const scrollers = [...root.querySelectorAll('*')]
+          .filter((el) => {
+            const cs = getComputedStyle(el)
+            return /auto|scroll/.test(cs.overflowY) && el.clientHeight >= 200 && el.clientWidth >= minPaneWidth
+          })
+          .sort((a, b) => {
+            const ratioDiff = b.scrollHeight / b.clientHeight - a.scrollHeight / a.clientHeight
+            if (Math.abs(ratioDiff) > 0.01) return ratioDiff
+            return a.clientWidth * a.clientHeight - b.clientWidth * b.clientHeight
+          })
+        const primary = scrollers[0] || root
+        return {
+          dialogWidth: Math.round(dRect.width),
+          dialogHeight: Math.round(dRect.height),
+          clientHeight: primary.clientHeight,
+          scrollHeight: primary.scrollHeight,
+          ratio: Number((primary.scrollHeight / Math.max(1, primary.clientHeight)).toFixed(2)),
+          rect: dRect.toJSON(),
+        }
       })
-    }
-    await captureState(`settings-${tab}`, `Settings Dialog · ${tab}`, tabExtra)
+      baselineDialogRect ??= metrics
+      const deltaWidth = metrics.dialogWidth - baselineDialogRect.dialogWidth
+      const deltaHeight = metrics.dialogHeight - baselineDialogRect.dialogHeight
+      settingsMetrics.push({ tab, ...metrics, deltaWidth, deltaHeight })
+      const tabExtra = []
+      if (Math.abs(deltaWidth) > 2 || Math.abs(deltaHeight) > 2) {
+        tabExtra.push({
+          rule: 'settings-shell-drift',
+          rects: [metrics.rect],
+          detail: { tab, deltaWidth, deltaHeight },
+        })
+      }
+      await captureState(`settings-${tab}`, `Settings Dialog · ${tab}`, tabExtra)
+  })
   }
-  await closeSettings(win, 'close settings after 6-tab sweep')
+  await step('settings-close', async () => {
+    await closeSettings(win, 'close settings after 6-tab sweep')
+  })
 
   // 10. Switch to Generation Canvas + Open Floating Agent Panel + Task Popover Collision Check
-  await switchWorkspace(win, 'generation', 'switch to generation canvas')
-  await expect(win.locator(CANVAS_STAGE_SELECTOR).first(), 'canvas stage visible').toBeVisible()
-  await ensureAgentPanelOpen(win, 'open floating Agent panel on generation canvas', { form: 'float' })
-  const floatTaskExtra = []
-  await clickOrFail(win.locator('[data-task-center-trigger="true"]'), 'open Task Center over floating Generation Agent panel')
-  await expect(taskPanel, 'Task Center visible on generation canvas').toBeVisible()
-  await captureState('canvas-agent-and-tasks', 'Generation Canvas + Floating Agent Panel + Task Popover', floatTaskExtra)
-  await win.keyboard.press('Escape')
-  await expect(taskPanel).toBeHidden()
-  await collapseAgentPanel(win, 'collapse Agent panel for unobstructed node sweep')
+  await step('canvas-agent-and-tasks', async () => {
+    await switchWorkspace(win, 'generation', 'switch to generation canvas')
+    await expect(win.locator(CANVAS_STAGE_SELECTOR).first(), 'canvas stage visible').toBeVisible()
+    await ensureAgentPanelOpen(win, 'open floating Agent panel on generation canvas', { form: 'float' })
+    const floatTaskExtra = []
+    await clickOrFail(win.locator('[data-task-center-trigger="true"]'), 'open Task Center over floating Generation Agent panel')
+    await expect(taskPanel, 'Task Center visible on generation canvas').toBeVisible()
+    await captureState('canvas-agent-and-tasks', 'Generation Canvas + Floating Agent Panel + Task Popover', floatTaskExtra)
+    await win.keyboard.press('Escape')
+    await expect(taskPanel).toBeHidden()
+    await collapseAgentPanel(win, 'collapse Agent panel for unobstructed node sweep')
+  })
 
   // 11. Completed Generated Image Node + Populated Floating Toolbar
-  await selectCanvasNode(win, 'img-completed')
-  const imgToolbar = win.locator('[data-node-id="img-completed"] [data-node-floating-toolbar="true"]').first()
-  await expect(imgToolbar, 'populated image floating toolbar visible').toBeVisible()
-  await expect(win.locator('[data-node-composer-prompt]').first(), 'image composer visible').toBeVisible()
-  const completedExtra = []
-  const dropdownConsistency = await imgToolbar.evaluate((bar) => {
-    const triggers = [...bar.querySelectorAll('[data-toolbar-action-menu]')]
-    if (triggers.length < 2) return null
-    const popupKinds = new Set(triggers.map((t) => t.getAttribute('aria-haspopup') || 'none'))
-    const splitStates = new Set(triggers.map((t) => Boolean(t.closest('[data-toolbar-split="true"]'))))
-    if (popupKinds.size > 1 || splitStates.size > 1) {
-      return {
-        summary: `triggers=${triggers.length}, aria-haspopup=[${[...popupKinds].join(', ')}], splitTrigger=[${[...splitStates].join(', ')}]`,
-        rect: bar.getBoundingClientRect().toJSON(),
+  await step('image-completed-toolbar', async () => {
+    await selectCanvasNode(win, 'img-completed')
+    const imgToolbar = win.locator('[data-node-id="img-completed"] [data-node-floating-toolbar="true"]').first()
+    await expect(imgToolbar, 'populated image floating toolbar visible').toBeVisible()
+    await expect(win.locator('[data-node-composer-prompt]').first(), 'image composer visible').toBeVisible()
+    const completedExtra = []
+    const dropdownConsistency = await imgToolbar.evaluate((bar) => {
+      const triggers = [...bar.querySelectorAll('[data-toolbar-action-menu]')]
+      if (triggers.length < 2) return null
+      const popupKinds = new Set(triggers.map((t) => t.getAttribute('aria-haspopup') || 'none'))
+      const splitStates = new Set(triggers.map((t) => Boolean(t.closest('[data-toolbar-split="true"]'))))
+      if (popupKinds.size > 1 || splitStates.size > 1) {
+        return {
+          summary: `triggers=${triggers.length}, aria-haspopup=[${[...popupKinds].join(', ')}], splitTrigger=[${[...splitStates].join(', ')}]`,
+          rect: bar.getBoundingClientRect().toJSON(),
+        }
       }
-    }
-    return null
-  })
-  if (dropdownConsistency) {
-    completedExtra.push({
-      rule: 'toolbar-dropdown-role-mismatch',
-      rects: [dropdownConsistency.rect],
-      detail: dropdownConsistency,
+      return null
     })
-  }
-  await captureState('image-completed-toolbar', 'Selected Completed Image Node + Floating Toolbar', completedExtra)
+    if (dropdownConsistency) {
+      completedExtra.push({
+        rule: 'toolbar-dropdown-role-mismatch',
+        rects: [dropdownConsistency.rect],
+        detail: dropdownConsistency,
+      })
+    }
+    await captureState('image-completed-toolbar', 'Selected Completed Image Node + Floating Toolbar', completedExtra)
+  })
 
-  // 12. Open Floating Image Toolbar Dropdowns (more-effects & grid)
-  const moreEffectsTrigger = imgToolbar.locator('[data-toolbar-action-menu="more-effects"]')
-  if (await moreEffectsTrigger.isVisible().catch(() => false)) {
-    await clickOrFail(moreEffectsTrigger, 'open image toolbar more-effects menu')
+  // 12. Open Floating Image Toolbar Dropdowns（更多效果菜单；切宫格已并入这个菜单的「切宫格」项，不再是浮条上的独立触发钮）
+  const completedToolbar = () => win.locator('[data-node-id="img-completed"] [data-node-floating-toolbar="true"]').first()
+  await step('image-toolbar-more-effects', async () => {
+    await clickOrFail(completedToolbar().locator('[data-toolbar-action-menu="more-effects"]'), 'open image toolbar more-effects menu')
     await expect(win.locator('[role="menu"]').first(), 'more-effects menu visible').toBeVisible()
     await captureState('image-toolbar-more-effects', 'Image Floating Toolbar · Multi-Angle Dropdown')
-    await win.keyboard.press('Escape')
-  }
-  const gridTrigger = imgToolbar.locator('[data-toolbar-action-menu="grid"]')
-  if (await gridTrigger.isVisible().catch(() => false)) {
-    await clickOrFail(gridTrigger, 'open image toolbar grid picker')
+  })
+  await step('image-toolbar-grid-picker', async () => {
+    const gridEntry = win.locator('[data-toolbar-grid-entry="true"]').first()
+    if (!(await gridEntry.isVisible().catch(() => false))) {
+      await clickOrFail(completedToolbar().locator('[data-toolbar-action-menu="more-effects"]'), 'reopen image toolbar more-effects menu')
+    }
+    await clickOrFail(gridEntry, 'open grid split picker from more-effects menu')
     await expect(win.locator('[data-grid-split-picker]').first(), 'grid split picker visible').toBeVisible()
     await captureState('image-toolbar-grid-picker', 'Image Floating Toolbar · Grid Split Popover')
     await win.keyboard.press('Escape')
-  }
+    await win.keyboard.press('Escape')
+  })
 
   // 13. Generation List Overview + Detail '...' More Menu (NodeDetailMoreMenu)
-  await switchGenerationView(win, 'list', 'switch generation workspace to list view')
-  const heroRow = win.getByRole('button', { name: /Shot 01 Hero/ }).first()
-  await expect(heroRow, 'Shot 01 Hero visible in generation list').toBeVisible()
-  const rawErrorLeak = await win.evaluate(() => {
-    const leaked = [...document.querySelectorAll('main button')].filter((b) => {
-      const r = b.getBoundingClientRect()
-      return r.width > 0 && r.height > 0 && /\[vendor-error:\{/i.test(b.textContent || '')
+  const listHeroRow = () => win.getByRole('button', { name: /Shot 01 Hero/ }).first()
+  await step('generation-list-overview', async () => {
+    await switchGenerationView(win, 'list', 'switch generation workspace to list view')
+    await expect(listHeroRow(), 'Shot 01 Hero visible in generation list').toBeVisible()
+    const rawErrorLeak = await win.evaluate(() => {
+      const leaked = [...document.querySelectorAll('main button')].filter((b) => {
+        const r = b.getBoundingClientRect()
+        return r.width > 0 && r.height > 0 && /\[vendor-error:\{/i.test(b.textContent || '')
+      })
+      if (!leaked.length) return null
+      return {
+        summary: 'generation list row leaks raw "[vendor-error:{...}]" serialization instead of human-readable reason',
+        rects: leaked.map((el) => el.getBoundingClientRect().toJSON()),
+      }
     })
-    if (!leaked.length) return null
-    return {
-      summary: 'generation list row leaks raw "[vendor-error:{...}]" serialization instead of human-readable reason',
-      rects: leaked.map((el) => el.getBoundingClientRect().toJSON()),
-    }
+    await captureState(
+      'generation-list-overview',
+      'Generation List View Overview',
+      rawErrorLeak ? [{ rule: 'error-state-contradiction', rects: rawErrorLeak.rects, detail: rawErrorLeak }] : [],
+    )
   })
-  await captureState(
-    'generation-list-overview',
-    'Generation List View Overview',
-    rawErrorLeak ? [{ rule: 'error-state-contradiction', rects: rawErrorLeak.rects, detail: rawErrorLeak }] : [],
-  )
-  await clickOrFail(heroRow, 'open Shot 01 Hero in list detail')
-  const detailMoreBtn = win.locator('[data-board="detail.more"]').first()
-  await expect(detailMoreBtn, 'list detail ... more button visible').toBeVisible()
-  await clickOrFail(detailMoreBtn, 'open list detail ... more menu')
-  await expect(win.locator('[role="menu"]').first(), 'detail more menu open').toBeVisible()
-  await captureState('list-detail-more-menu', 'Image Detail Topbar · More (...) Menu')
-  await win.keyboard.press('Escape')
-  await switchGenerationView(win, 'canvas', 'switch generation workspace back to canvas view')
-  await expect(win.locator(CANVAS_STAGE_SELECTOR).first()).toBeVisible()
+  await step('list-detail-more-menu', async () => {
+    await clickOrFail(listHeroRow(), 'open Shot 01 Hero in list detail')
+    const detailMoreBtn = win.locator('[data-board="detail.more"]').first()
+    await expect(detailMoreBtn, 'list detail ... more button visible').toBeVisible()
+    await clickOrFail(detailMoreBtn, 'open list detail ... more menu')
+    await expect(win.locator('[role="menu"]').first(), 'detail more menu open').toBeVisible()
+    await captureState('list-detail-more-menu', 'Image Detail Topbar · More (...) Menu')
+    await win.keyboard.press('Escape')
+  })
+  await step('back-to-canvas', async () => {
+    await switchGenerationView(win, 'canvas', 'switch generation workspace back to canvas view')
+    await expect(win.locator(CANVAS_STAGE_SELECTOR).first()).toBeVisible()
+  })
 
   // Helper: Interactive Composer Δ-Height + Detached Orphan + Scale Probe
   async function auditEmptyNodeTyping(nodeId, kindLabel, sampleChar) {
@@ -1195,75 +1277,86 @@ try {
   }
 
   // 14–15. Empty Image Node (Orphan Button + 30px Typing Jump)
-  await auditEmptyNodeTyping('img-empty', 'Image', '雨')
+  await step('img-empty', async () => {
+    await auditEmptyNodeTyping('img-empty', 'Image', '雨')
+  })
 
   // 16. Prompt Preset Menu on Composer
-  const presetTrigger = win.locator('[data-effect-more]').first()
-  if (await presetTrigger.isVisible().catch(() => false)) {
-    await clickOrFail(presetTrigger, 'open prompt preset picker')
+  await step('composer-prompt-presets', async () => {
+    await clickOrFail(win.locator('[data-effect-more]').first(), 'open prompt preset picker')
     await expect(win.locator('[data-node-composer-prompt]').first()).toBeVisible()
     await captureState('composer-prompt-presets', 'Node Composer · Prompt Presets Popover')
     await win.keyboard.press('Escape')
-  }
+  })
 
   // 17–18. Empty Video Node (Orphan Button + Empty-State Scale + Typing Jump)
-  await auditEmptyNodeTyping('vid-empty', 'Video', '镜')
+  await step('vid-empty', async () => {
+    await auditEmptyNodeTyping('vid-empty', 'Video', '镜')
+  })
 
   // 19. Video Node Linked to Reference Image + @ Mention Trigger
-  await selectCanvasNode(win, 'vid-ref')
-  const vidRefPrompt = win.locator('[data-node-composer-prompt] [contenteditable="true"]').first()
-  await expect(vidRefPrompt, 'reference video composer visible').toBeVisible()
-  await clickOrFail(vidRefPrompt, 'focus reference video prompt')
-  await win.keyboard.type('@')
-  await captureState('video-with-references', 'Video Node Linked to Reference Image (@ Mention)')
-  await win.keyboard.press('Escape')
+  await step('video-with-references', async () => {
+    await selectCanvasNode(win, 'vid-ref')
+    const vidRefPrompt = win.locator('[data-node-composer-prompt] [contenteditable="true"]').first()
+    await expect(vidRefPrompt, 'reference video composer visible').toBeVisible()
+    await clickOrFail(vidRefPrompt, 'focus reference video prompt')
+    await win.keyboard.type('@')
+    await captureState('video-with-references', 'Video Node Linked to Reference Image (@ Mention)')
+    await win.keyboard.press('Escape')
+  })
 
   // 20–21. Empty Audio Node Typing Δ-Height
-  await auditEmptyNodeTyping('aud-empty', 'Audio', '风')
+  await step('aud-empty', async () => {
+    await auditEmptyNodeTyping('aud-empty', 'Audio', '风')
+  })
 
   // 22. Failed Generation Image Node (Top Pill vs Error Card Contradiction)
-  await selectCanvasNode(win, 'img-failed')
-  const genericUnknownPrefix = uiText('zh-CN', 'generationCommon.observability.error.unknown.hint').slice(0, 14)
-  const errorMismatch = await win.evaluate(
-    ({ id, hintPrefix }) => {
-      const node = document.querySelector(`[data-node-id="${id}"]`)
-      if (!node) return null
-      const topPill = node.querySelector('[data-node-inline-status] [data-generation-message]')
-      const topText = (topPill?.textContent || '').trim()
-      const cardParagraphs = [...node.querySelectorAll('p, div, span')]
-        .filter((el) => !el.closest('[data-node-inline-status], [data-node-composer-prompt]'))
-        .map((el) => (el.textContent || '').trim())
-        .filter(Boolean)
-      const joined = cardParagraphs.join(' ')
-      const hasGenericUnknown = Boolean(hintPrefix && joined.includes(hintPrefix))
-      const hasDuplicateTopPill = Boolean(topText && joined.includes(topText))
-      if (!hasGenericUnknown && !hasDuplicateTopPill) return null
-      return {
-        topText,
-        hasGenericUnknown,
-        hasDuplicateTopPill,
-        summary: hasGenericUnknown
-          ? `top pill states "${topText.slice(0, 36)}" while error card falls back to generic unknown/retry hint`
-          : `top pill duplicates inline error card message "${topText.slice(0, 36)}"`,
-        rects: [
-          ...(topPill ? [topPill.getBoundingClientRect().toJSON()] : []),
-          node.getBoundingClientRect().toJSON(),
-        ],
-      }
-    },
-    { id: 'img-failed', hintPrefix: genericUnknownPrefix },
-  )
-  const failedExtra = errorMismatch
-    ? [{ rule: 'error-state-contradiction', rects: errorMismatch.rects, detail: errorMismatch }]
-    : []
-  await captureState('failed-image-error-card', 'Failed Image Node · Top Pill & Inline Error Card', failedExtra)
+  await step('failed-image-error-card', async () => {
+    await selectCanvasNode(win, 'img-failed')
+    const genericUnknownPrefix = uiText(sweepLocale, 'generationCommon.observability.error.unknown.hint').slice(0, 14)
+    const errorMismatch = await win.evaluate(
+      ({ id, hintPrefix }) => {
+        const node = document.querySelector(`[data-node-id="${id}"]`)
+        if (!node) return null
+        const topPill = node.querySelector('[data-node-inline-status] [data-generation-message]')
+        const topText = (topPill?.textContent || '').trim()
+        const cardParagraphs = [...node.querySelectorAll('p, div, span')]
+          .filter((el) => !el.closest('[data-node-inline-status], [data-node-composer-prompt]'))
+          .map((el) => (el.textContent || '').trim())
+          .filter(Boolean)
+        const joined = cardParagraphs.join(' ')
+        const hasGenericUnknown = Boolean(hintPrefix && joined.includes(hintPrefix))
+        const hasDuplicateTopPill = Boolean(topText && joined.includes(topText))
+        if (!hasGenericUnknown && !hasDuplicateTopPill) return null
+        return {
+          topText,
+          hasGenericUnknown,
+          hasDuplicateTopPill,
+          summary: hasGenericUnknown
+            ? `top pill states "${topText.slice(0, 36)}" while error card falls back to generic unknown/retry hint`
+            : `top pill duplicates inline error card message "${topText.slice(0, 36)}"`,
+          rects: [
+            ...(topPill ? [topPill.getBoundingClientRect().toJSON()] : []),
+            node.getBoundingClientRect().toJSON(),
+          ],
+        }
+      },
+      { id: 'img-failed', hintPrefix: genericUnknownPrefix },
+    )
+    const failedExtra = errorMismatch
+      ? [{ rule: 'error-state-contradiction', rects: errorMismatch.rects, detail: errorMismatch }]
+      : []
+    await captureState('failed-image-error-card', 'Failed Image Node · Top Pill & Inline Error Card', failedExtra)
+  })
 
   // 23. Bottom-Left Canvas Zoom Bar '...' View Options Menu
-  const blankPt = await findCanvasBlankPoint(win, { inset: 80 })
-  if (blankPt) await win.mouse.click(blankPt.x, blankPt.y)
-  await openCanvasViewOptions(win, 'open canvas bottom-left ... view options popover')
-  await captureState('canvas-zoom-more-menu', 'Canvas Bottom-Left Zoom Bar · More (...) Popover')
-  await closeCanvasViewOptions(win)
+  await step('canvas-zoom-more-menu', async () => {
+    const blankPt = await findCanvasBlankPoint(win, { inset: 80 })
+    if (blankPt) await win.mouse.click(blankPt.x, blankPt.y)
+    await openCanvasViewOptions(win, 'open canvas bottom-left ... view options popover')
+    await captureState('canvas-zoom-more-menu', 'Canvas Bottom-Left Zoom Bar · More (...) Popover')
+    await closeCanvasViewOptions(win)
+  })
 
   // Fold runtime issues (pageerror / 404) into final telemetry state if any occurred
   if (runtimeIssues.length > 0 && states.length > 0) {
@@ -1299,8 +1392,9 @@ const reportMdPath = path.join(outDir, 'report.md')
 const meta = {
   gitSha,
   generatedAt: new Date().toISOString(),
-  locale: 'zh-CN',
-  viewport: ACCEPTANCE_WIDE_VIEWPORT,
+  locale: sweepLocale,
+  theme: sweepTheme,
+  viewport: sweepViewport,
   mode: strictMode ? 'strict' : 'report',
   outDir,
   contactSheetPng: contactSheetPngPath,
@@ -1309,27 +1403,33 @@ const meta = {
     high: highTotal,
     medium: mediumTotal,
     runtimeIssues: runtimeIssues.length,
+    failedStates: failedStates.length,
   },
+  failedStates,
 }
 
 fs.writeFileSync(
   reportJsonPath,
-  `${JSON.stringify({ meta, settingsMetrics, typingMetrics, runtimeIssues, states }, null, 2)}\n`,
+  `${JSON.stringify({ meta, failedStates, settingsMetrics, typingMetrics, runtimeIssues, states }, null, 2)}\n`,
 )
 fs.writeFileSync(contactSheetHtmlPath, buildContactSheetHtml({ meta, states, runtimeIssues }))
 await renderContactSheetPng(contactSheetHtmlPath, contactSheetPngPath)
 fs.writeFileSync(
   reportMdPath,
-  buildMarkdownReport({ meta, states, settingsMetrics, typingMetrics, runtimeIssues }),
+  buildMarkdownReport({ meta, failedStates, states, settingsMetrics, typingMetrics, runtimeIssues }),
 )
 
 console.log(
-  `UX_SWEEP_DONE states=${states.length} findings=${allFindings.length} (high=${highTotal}, medium=${mediumTotal}, runtime=${runtimeIssues.length})`,
+  `UX_SWEEP_DONE states=${states.length} findings=${allFindings.length} (high=${highTotal}, medium=${mediumTotal}, runtime=${runtimeIssues.length}) failed=${failedStates.length}${failedStates.length ? ` [${failedStates.map((f) => f.id).join(', ')}]` : ''} locale=${sweepLocale} theme=${sweepTheme} viewport=${sweepViewport.width}x${sweepViewport.height}`,
 )
 console.log(`UX_SWEEP_REPORT_MD ${reportMdPath}`)
 console.log(`UX_SWEEP_REPORT_JSON ${reportJsonPath}`)
 console.log(`UX_SWEEP_CONTACT_SHEET ${contactSheetPngPath}`)
 
+if (failedStates.length > 0) {
+  console.error(`UX sweep: ${failedStates.length} state(s) failed — ${failedStates.map((f) => `${f.id}: ${f.error}`).join(' || ')}`)
+  process.exitCode = 1
+}
 if (strictMode && highTotal > 0) {
   console.error(`UX sweep --strict failed: ${highTotal} high-severity UX defect(s) detected.`)
   process.exitCode = 1

@@ -1,20 +1,24 @@
-// #1213 走查：可找回面板显示最后一次取回失败的原话（服务商原话 / 复制详情 / 技术详情，与失败卡同一套）。
+// #1213 + PR #1839 (O-loop Slice 3) 走查：可找回面板默认保持干净表面文案，不直接外露原始服务商报错，
+// 同时提供「复制详情 / 技术详情」；展开「技术详情」后显示服务商原话标签、最后一次取回失败原话与 HTTP 503 原始错误，收起后消失。
 // 真 Electron 构建产物 + 隔离 profile + 屏外窗口；项目夹具在盘上物化一个已落「可找回」、带原因的视频节点，
-// 走真实加载路径渲染真 NodeRecoverableReport。中英 × 亮暗四张截图，外加「技术详情」展开一张。
+// 走真实加载路径渲染真 NodeRecoverableReport。中英 × 亮暗四张截图，外加「技术详情」展开截图（落仓库外证据目录）。
 // 用法: pnpm run build && node tests/ux/recoverable-reason.walk.mjs
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
-import { expect, screenshotSettled } from './_assert.mjs'
+import { clickOrFail, expect, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
+import { assertOutsideRepo } from './uiDriverOptions.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const repoRoot = path.resolve(here, '../..')
-const shotsDir = path.join(repoRoot, 'docs/evidence/2026-10-16-recoverable-reason')
+const shotsDir = process.env.EVIDENCE_DIR
+  ? assertOutsideRepo(process.env.EVIDENCE_DIR)
+  : makeTempDir('nomi-recoverable-reason-evidence-')
 fs.mkdirSync(shotsDir, { recursive: true })
+process.env.EVIDENCE_DIR = shotsDir
 
 const PROJECT_ID = 'project-recoverable-reason-0001'
 const NODE_ID = 'shot-recoverable-1'
@@ -62,6 +66,8 @@ const configs = [
   { name: 'en-dark', locale: 'en', scheme: 'dark' },
 ].map((config) => ({
   ...config,
+  title: label(config.locale, 'generationCommon.recoverable.title'),
+  copy: label(config.locale, 'generationCommon.error.copyDetails'),
   provider: label(config.locale, 'generationCommon.error.providerMessage'),
   technical: label(config.locale, 'generationCommon.error.technicalDetails'),
 }))
@@ -102,16 +108,33 @@ for (const config of configs) {
     await node.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
     const panel = node.locator('[role="status"]').first()
     await panel.waitFor({ state: 'visible', timeout: stationTimeout() })
-    const text = (await panel.textContent()) || ''
-    check(text.includes(config.provider), `${config.name}: 面板显示服务商原话标签`)
-    check(text.includes('无可用渠道'), `${config.name}: 面板显示最后一次取回失败的原话`)
+
+    const copyBtn = panel.getByRole('button', { name: config.copy, exact: true }).first()
+    const techBtn = panel.getByRole('button', { name: config.technical, exact: true }).first()
+    await expectVisible(copyBtn, `${config.name}: 有失败原因时显示复制详情按钮`)
+    await expectVisible(techBtn, `${config.name}: 有失败原因时显示技术详情按钮`)
+    const collapsed = (await panel.textContent()) || ''
+    check(collapsed.includes(config.title), `${config.name}: 可找回面板显示标题`)
+    check((await techBtn.getAttribute('aria-expanded')) === 'false', `${config.name}: 默认收起技术详情`)
+    check(!collapsed.includes(config.provider), `${config.name}: 默认收起时不外露服务商原话标签`)
+    check(!collapsed.includes('无可用渠道'), `${config.name}: 默认收起时不外露原始取回失败串`)
     await screenshotSettled(node, { path: path.join(shotsDir, `${config.name}.png`) })
+
+    await clickOrFail(techBtn, `${config.name}: 展开技术详情`)
+    const detailsBlock = panel.locator('pre').first()
+    const detailsProof = await proveProbe(detailsBlock, `${config.name}: 技术详情展开后原始错误块可见`)
+    check((await techBtn.getAttribute('aria-expanded')) === 'true', `${config.name}: 展开后技术详情按钮 aria-expanded=true`)
+    const expanded = (await detailsBlock.textContent()) || ''
+    check(expanded.includes(config.provider), `${config.name}: 技术详情展开后显示服务商原话标签`)
+    check(expanded.includes('无可用渠道'), `${config.name}: 技术详情展开后显示最后一次取回失败的原话`)
+    check(expanded.includes('HTTP 503'), `${config.name}: 技术详情展开后有原始错误`)
     if (config.name === 'zh-light' || config.name === 'en-dark') {
-      await panel.locator('button', { hasText: config.technical }).first().click()
-      const expanded = (await panel.textContent()) || ''
-      check(expanded.includes('HTTP 503'), `${config.name}: 技术详情展开后有原始错误`)
       await screenshotSettled(node, { path: path.join(shotsDir, `${config.name}-technical.png`) })
     }
+
+    await clickOrFail(techBtn, `${config.name}: 收起技术详情`)
+    await expectAbsent(detailsBlock, { provenBy: detailsProof, message: `${config.name}: 收起后技术详情原始错误块消失` })
+    check((await techBtn.getAttribute('aria-expanded')) === 'false', `${config.name}: 收起后 aria-expanded 回到 false`)
   } catch (error) {
     check(false, `${config.name}: walk error`, String(error?.message || error))
   } finally {
