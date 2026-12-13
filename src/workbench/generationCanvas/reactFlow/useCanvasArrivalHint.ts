@@ -20,7 +20,7 @@ export function resolveArrivalViewport(input: {
 }): FlowViewport {
   const { bounds, free, maxZoom, editor } = input
   if (editor) return fitEditingBounds(bounds, free, editor, maxZoom)
-  const fitted = getViewportForBounds(bounds, free.width, free.height, CANVAS_MIN_ZOOM, maxZoom, 0.2)
+  const fitted = getViewportForBounds(bounds, free.width, free.height, CANVAS_MIN_ZOOM, maxZoom, '20%')
   return { x: fitted.x + free.left, y: fitted.y + free.top, zoom: fitted.zoom }
 }
 

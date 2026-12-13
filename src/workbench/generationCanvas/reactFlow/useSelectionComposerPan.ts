@@ -135,7 +135,7 @@ export function useCanvasEditingFit({
     const editor = ids.length === 1 ? selectedEditor(host, nodeById.get(ids[0]!), flow.getViewport().zoom) : null
     const next = opening
       ? fitEditingBounds(bounds, editingView(host), editor)
-      : getViewportForBounds(bounds, stage.width, stage.height, minZoom, maxZoom, 0.12)
+      : getViewportForBounds(bounds, stage.width, stage.height, minZoom, maxZoom, '12%')
     if (![next.x, next.y, next.zoom].every((value) => Number.isFinite(value))) return
     cancelViewportAnimation()
     if (animate) {

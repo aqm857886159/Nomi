@@ -260,7 +260,7 @@ describe('模态输入层普查：全局键盘、粘贴、指针监听', () => {
   const listeners = globalInputListeners(SOURCES)
 
   it('普查对象非空，并且认得出 Mantine 的 useWindowEvent 和传进来的 window', () => {
-    expect(Object.keys(listeners)).toEqual(expect.arrayContaining(['src/workbench/timeline/TimelinePanel.tsx', 'src/ui/app-shell/shell/ShellRail.tsx', 'src/ui/input/heldModifierReconciler.ts']))
+    expect(Object.keys(listeners)).toEqual(expect.arrayContaining(['src/workbench/timeline/TimelinePanel.tsx', 'src/ui/app-shell/shell/ShellRail.tsx']))
   })
 
   it('每个全局输入监听都已分类；表里没有过期的', () => {

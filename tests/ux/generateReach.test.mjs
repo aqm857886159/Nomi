@@ -73,7 +73,7 @@ it('pans the selected composer into the stage without using the covered zoom doc
     kling, { ...kling, y: -200 }, { ...kling, x: -560, y: -160, height: 320 },
     { ...kling, x: -560, y: 160 }, { ...kling, x: -560, y: 420, height: 72 },
   ])
-  const fit = getViewportForBounds(bounds, 960, 640, CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM, 0.12)
+  const fit = getViewportForBounds(bounds, 960, 640, CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM, '12%')
   const anchor = composerCanvasPlacement(kling, fit.zoom)
   const buttonY = fit.y + (kling.y + anchor.top) * fit.zoom + composerInitialFootprint('video').height - 30
   expect(buttonY).toBeGreaterThan(640)
