@@ -95,3 +95,12 @@ describe('spend card ETA over the async channel', () => {
     expect(etaBridge.generationEtaStats).toHaveBeenCalledTimes(1)
   })
 })
+
+it('does not read the event log for a direct user click with no spend card', async () => {
+  const { id } = imageNode()
+  await expect(confirmAndRunNode(id, {
+    initiator: 'user', assertCurrent: async () => { throw new Error('stop before execution') }, assertAuthorCurrent: async () => {},
+  })).rejects.toThrow('stop before execution')
+  expect(etaBridge.generationEtaStats).not.toHaveBeenCalled()
+  expect(confirmMessages).toEqual([])
+})

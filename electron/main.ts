@@ -6,6 +6,7 @@ import { mainWindowChromeOptions, registerMainWindowChromeIpc } from "./mainWind
 import { startCatalogReconciliation } from "./ai/onboarding/catalogReconciliation";
 import type { Rectangle, WebContents } from "electron";
 import path from "node:path";
+import { setImmediate as yieldToMain } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { createProject, createProjectAsync, deleteProject, diagnoseProject, drainWorkspacePersistenceWrites, listProjects, readProject, readProjectAsync, recoverProject, saveProject } from "./projects/repository";
 import { registerProjectsIpc } from "./projects/projectsIpc";
@@ -78,7 +79,7 @@ import { canvasReadSurfaceRuntime } from "./capabilityCore/canvasReadSurfaceRunt
 import { registerDesktopCanvasReadRuntime, type CanvasReadExecutionRuntime } from "./capabilityCore/canvasReadMainRuntime";
 import { registerAgentLaneIpc, type LaneIpcRegistration } from "./agentLane/laneIpc";
 import { createDesktopLaneDependencies } from "./agentLane/laneDesktopRuntime";
-import { bootResidentSurfaceLifecycle, residentGenerationFactory } from "./capabilityCore/residentSurfaceLifecycle";
+import { bootResidentSurfaceLifecycle, residentGenerationFactory, residentGenerationUnavailableMessage } from "./capabilityCore/residentSurfaceLifecycle";
 import { createDesktopProposalReceiptResolver } from "./capabilityCore/projectAgentReceiptResolver";
 import { installContentSecurityPolicy } from "./contentSecurityPolicy";
 import { registerSkillIpc } from "./skills/skillIpc";
@@ -152,6 +153,7 @@ function loadRuntimeModule(): Promise<typeof import("./runtime")> {
   return runtimeModulePromise;
 }
 async function loadCapabilityCoreModule(): Promise<typeof import("./capabilityCore/appIntegration")> {
+  if (capabilityCoreDisabled) throw new Error(residentGenerationUnavailableMessage());
   if (capabilityCoreModule) return capabilityCoreModule;
   capabilityCoreModulePromise ??= import("./capabilityCore/appIntegration").then((module) => {
     capabilityCoreModule = module;
@@ -163,6 +165,8 @@ async function loadCapabilityCoreModule(): Promise<typeof import("./capabilityCo
 let desktopLaneIpc: LaneIpcRegistration | undefined;
 async function startDesktopCapabilityCore(): Promise<void> {
   if (!desktopCanvasReadExecutionRuntime) throw new Error("Canvas read execution runtime is unavailable");
+  // TypeScript 的 CommonJS 动态 import 仍在一个微任务里同步加载整棵依赖树。首窗先交还事件循环。
+  await yieldToMain();
   const core = await loadCapabilityCoreModule();
   await core.startCapabilityCore(
     async (payload) => {
@@ -181,6 +185,8 @@ async function startDesktopCapabilityCore(): Promise<void> {
   );
   capabilityPortCache = core.getCapabilityPort();
   await startDesktopMcpHttp({ rpcPort: () => capabilityPortCache, onActivity: touchBackgroundActivity }); // MCP 本机 HTTP 直连：领域调用经上面的回环 RPC 进来，必须在它之后起
+  await yieldToMain();
+  await loadRuntimeModule();
 }
 
 function stopDesktopCapabilityCore(): void {

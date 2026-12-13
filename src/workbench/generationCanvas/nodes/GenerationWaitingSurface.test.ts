@@ -1,3 +1,7 @@
+import i18n from '../../../i18n'
+import { GenerationWaitingSurface } from './GenerationWaitingSurface'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { createElement } from 'react'
 import { createRequire } from 'node:module'
 import { chromium } from 'playwright'
 import { describe, expect, it } from 'vitest'
@@ -42,4 +46,24 @@ describe('waiting surface idle drawing', () => {
       expect(samples.static).toBe(12)
     } finally { await browser.close() }
   })
+})
+
+it('labels pending work without inventing percentages and drops progress semantics on completion', () => {
+  const render = (percent?: number, completed = false, label?: string) =>
+    renderToStaticMarkup(createElement(GenerationWaitingSurface, { previewLabel: '', label, percent, completed }))
+  for (const value of [undefined, Number.NaN, Infinity]) {
+    const waiting = render(value)
+    expect(waiting).toContain('role="progressbar"')
+    expect(waiting).toContain(`aria-label="${i18n.t('generationCommon.observability.progress.queued')}"`)
+    expect(waiting).toContain('aria-busy="true"')
+    expect(waiting).toContain('aria-valuemin="0"')
+    expect(waiting).toContain('aria-valuemax="100"')
+    expect(waiting).not.toMatch(/aria-valuenow|data-process-progress/)
+  }
+  expect(render(0)).toContain('aria-valuenow="0"')
+  const known = render(51.7, false, '导入')
+  expect(known).toContain('aria-label="导入"')
+  expect(known).toContain('aria-valuenow="52"')
+  expect(known).toContain('data-process-progress')
+  expect(render(100, true)).not.toMatch(/progressbar|aria-busy|aria-valuenow|data-process-progress/)
 })
