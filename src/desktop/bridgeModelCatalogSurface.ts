@@ -8,7 +8,8 @@ import type { CustomCallBridge } from './modelCatalogBridgeTypes'
 import type { ComfyWorkflowMutationResult } from './comfyCandidateContracts'
 
 export type DesktopModelCatalogSurface = CustomCallBridge & {
-  onChanged?: (cb: () => void) => () => void
+  onChanged?: (cb: (snapshot?: unknown) => void) => () => void
+  snapshot?: () => Promise<unknown>
   listVendors: () => Promise<unknown[]>
   listModels: (params?: unknown) => Promise<unknown[]>
   listMappings: (params?: unknown) => Promise<unknown[]>

@@ -13,7 +13,9 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('../../../workbench/api/modelCatalogApi', () => ({
+  annotateCatalogModelContextWindows: <T,>(rows: readonly T[]) => [...rows],
   getWorkbenchModelCatalogHealth: mocks.getHealth,
+  getWorkbenchModelCatalogSnapshot: vi.fn().mockResolvedValue(null),
   listWorkbenchModelCatalogModels: mocks.listModels,
   listWorkbenchModelCatalogVendors: mocks.listVendors,
   listWorkbenchModelCatalogMappings: vi.fn().mockResolvedValue([]),
@@ -44,7 +46,11 @@ vi.mock('./composerRun', () => ({
   startGenerationFromComposer: vi.fn(),
 }))
 
-import { notifyModelOptionsRefresh } from '../../../config/modelCatalogCache'
+import {
+  applyPushedCatalogSnapshot,
+  notifyModelOptionsRefresh,
+  resetCatalogStoreForTests,
+} from '../../../config/modelCatalogCache'
 import TextNodeComposer from './TextNodeComposer'
 
 const textRow = (modelKey: string) => ({
@@ -92,8 +98,8 @@ describe('TextNodeComposer catalog status actions', () => {
     vi.useFakeTimers()
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
-    vi.clearAllMocks()
-    notifyModelOptionsRefresh()
+    vi.resetAllMocks()
+    resetCatalogStoreForTests()
     mocks.listVendors.mockResolvedValue([{ key: 'openai', name: 'OpenAI', enabled: true, authType: 'bearer' }])
     container = document.createElement('div')
     root = createRoot(container)
@@ -101,6 +107,7 @@ describe('TextNodeComposer catalog status actions', () => {
 
   afterEach(async () => {
     await act(async () => root.unmount())
+    resetCatalogStoreForTests()
     vi.useRealTimers()
     vi.unstubAllGlobals()
   })
@@ -122,15 +129,19 @@ describe('TextNodeComposer catalog status actions', () => {
     await flushMicrotasks()
   }
 
-  it('renders connect button on api_unreachable, catalog_empty, and kind_empty', async () => {
+  it('renders connect button ONLY on confirmed empty (catalog_empty / kind_empty), never on api_unreachable', async () => {
     mocks.listModels.mockRejectedValueOnce(new Error('bridge failed'))
     await renderTextComposer()
-    expect(container.querySelector('[data-composer-connect="true"]')).not.toBeNull()
+    expect(container.querySelector('[data-composer-connect="true"]')).toBeNull()
+    const failedSend = container.querySelector<HTMLButtonElement>('button[data-text-composer="send"]')
+    expect(failedSend).not.toBeNull()
+    expect(failedSend?.disabled).toBe(true)
 
-    notifyModelOptionsRefresh()
+    resetCatalogStoreForTests()
     mocks.listModels.mockResolvedValue([])
     mocks.getHealth.mockResolvedValue({
       ok: false,
+      readOnly: null,
       counts: { vendors: 0, enabledVendors: 0, models: 0, enabledModels: 0, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 },
       byKind: [{ kind: 'text' as const, enabledModels: 0, executableModels: 0 }],
       issues: [{ code: 'catalog_empty', severity: 'error', message: 'Local model catalog is empty' }],
@@ -138,10 +149,11 @@ describe('TextNodeComposer catalog status actions', () => {
     await renderTextComposer()
     expect(container.querySelector('[data-composer-connect="true"]')).not.toBeNull()
 
-    notifyModelOptionsRefresh()
+    resetCatalogStoreForTests()
     mocks.listModels.mockResolvedValue([])
     mocks.getHealth.mockResolvedValue({
       ok: false,
+      readOnly: null,
       counts: { vendors: 1, enabledVendors: 1, models: 1, enabledModels: 1, mappings: 0, enabledMappings: 0, enabledApiKeys: 1 },
       byKind: [{ kind: 'text' as const, enabledModels: 0, executableModels: 0 }],
       issues: [],
@@ -150,8 +162,8 @@ describe('TextNodeComposer catalog status actions', () => {
     expect(container.querySelector('[data-composer-connect="true"]')).not.toBeNull()
   })
 
-  it('keeps disabled send button (no data-composer-connect) while catalog is loading, then enables send when models arrive', async () => {
-    mocks.listModels.mockResolvedValueOnce([]).mockResolvedValueOnce([textRow('gpt-4.1')])
+  it('keeps disabled send button (no data-composer-connect) while catalog is loading, then enables send when main pushes models', async () => {
+    mocks.listModels.mockResolvedValue([])
     mocks.getHealth.mockResolvedValue(runnableTextHealth())
 
     await renderTextComposer()
@@ -165,7 +177,13 @@ describe('TextNodeComposer catalog status actions', () => {
     )
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(500)
+      applyPushedCatalogSnapshot({
+        revision: 1,
+        vendors: [{ key: 'openai', name: 'OpenAI', enabled: true, authType: 'bearer' }],
+        models: [textRow('gpt-4.1')],
+        mappings: [],
+        health: runnableTextHealth(),
+      })
     })
     await flushMicrotasks()
 
@@ -175,11 +193,12 @@ describe('TextNodeComposer catalog status actions', () => {
     expect(readySend?.disabled).toBe(false)
   })
 
-  it('renders connect button when text catalog status is incomplete (enabled models but missing key)', async () => {
+  it('renders connect button for fresh-install missing key (kind_empty), but NOT for locked keychain (incomplete)', async () => {
     mocks.listModels.mockResolvedValue([])
     mocks.getHealth.mockResolvedValue({
       ok: false,
-      counts: { vendors: 1, enabledVendors: 1, models: 1, enabledModels: 1, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 },
+      readOnly: null,
+      counts: { vendors: 1, enabledVendors: 1, models: 1, enabledModels: 1, mappings: 1, enabledMappings: 1, enabledApiKeys: 0 },
       byKind: [{ kind: 'text' as const, enabledModels: 1, executableModels: 0 }],
       issues: [{ code: 'vendor_api_key_missing', severity: 'error', message: 'API key missing: openai', kind: 'text' }],
     })
@@ -191,6 +210,24 @@ describe('TextNodeComposer catalog status actions', () => {
     expect(container.querySelector('[data-text-composer="model-menu"]')?.textContent).toContain(
       i18n.t('onboardingProviders.entries.modelChipEmpty'),
     )
+
+    // Locked keychain is an integrity failure (incomplete), NOT a missing-models connect state.
+    resetCatalogStoreForTests()
+    mocks.listModels.mockResolvedValue([])
+    mocks.getHealth.mockResolvedValue({
+      ok: false,
+      readOnly: null,
+      counts: { vendors: 1, enabledVendors: 1, models: 1, enabledModels: 1, mappings: 1, enabledMappings: 1, enabledApiKeys: 0 },
+      byKind: [{ kind: 'text' as const, enabledModels: 1, executableModels: 0 }],
+      issues: [{ code: 'vendor_api_key_locked', severity: 'error', message: 'keychain locked', kind: 'text' }],
+    })
+
+    await renderTextComposer()
+
+    expect(container.querySelector('[data-composer-connect="true"]')).toBeNull()
+    const lockedSend = container.querySelector<HTMLButtonElement>('button[data-text-composer="send"]')
+    expect(lockedSend).not.toBeNull()
+    expect(lockedSend?.disabled).toBe(true)
   })
 
   it('keeps send button instead of connect button during stale_kept', async () => {

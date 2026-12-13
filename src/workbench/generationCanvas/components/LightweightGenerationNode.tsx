@@ -11,7 +11,7 @@ import { getCanvasNodeVisualSize } from './generationCanvasGeometry'
 import { resolveLightweightNodePreview } from './canvasNodeLevelOfDetail'
 import { useNodeMediaMeasurement } from '../nodes/useNodeMediaMeasurement'
 import { readNodeCardInfoHeight } from '../nodes/nodeSizing'
-import { DeferredNodeImage, DeferredNodeVideo } from '../nodes/DeferredNodeMedia'
+import { DeferredNodeImage } from '../nodes/DeferredNodeMedia'
 import { getGenerationNodeIcon } from '../nodes/renderRegistry'
 import { NodeHoverTimelineHandle } from '../nodes/NodeFloatingToolbar'
 import { NodeEmptyState } from '../nodes/render/NodeEmptyState'
@@ -108,16 +108,13 @@ export function LightweightGenerationNode({
               className="absolute inset-0 size-full object-contain pointer-events-none"
             />
           ) : preview?.kind === 'video' ? (
-            <DeferredNodeVideo
-              src={preview.src}
-              className="absolute inset-0 size-full object-contain pointer-events-none"
-              crossOrigin="use-credentials"
-              muted
-              playsInline
-              preload="metadata"
-              controls={false}
-              onLoadedMetadata={mediaMeasurement.onVideoMetadata}
-            />
+            <div
+              data-lightweight-video-placeholder="true"
+              className="pointer-events-none grid size-full place-items-center bg-nomi-ink-05 text-nomi-ink-40"
+              aria-hidden="true"
+            >
+              <Icon size={24} stroke={1.5} />
+            </div>
           ) : text ? (
             // 只读、不挂编辑器；字号 / 字色 / 内边距同整卡正文（TextDocumentNode 的 .ProseMirror），超出裁掉，不摘要、不加省略号。
             <p data-node-text-preview className="pointer-events-none size-full overflow-hidden whitespace-pre-wrap break-words p-3 text-body-sm leading-5 text-nomi-ink-80">{text}</p>

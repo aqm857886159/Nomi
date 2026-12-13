@@ -79,6 +79,10 @@
       "reason": "技能库读写的传输适配"
     },
     {
+      "path": "electron/capabilityCore/transcriptRead*",
+      "reason": "语音转写只读与检索能力的传输适配（transcript.read 统一契约在 Agent Lane 与 MCP 之间共享唯一执行核心；先查别人见 docs/plan/2026-12-13-e-edit-slice2b-transcript.md ★0）"
+    },
+    {
       "path": "electron/capabilityCore/nodeKind*",
       "reason": "画布节点种类的领域词表"
     },
@@ -125,6 +129,30 @@
     {
       "path": "electron/capabilityCore/assetImport*",
       "reason": "素材领域的导入路由：capability / MCP 的 asset.import 落到唯一的本地导入写路 importLocalFile（项目会话、导入请求的中止与转码收尾）；素材是 Nomi 的领域本身。从 dispatcher.ts 体外移出（体积冻结上限），不是新能力"
+    },
+    {
+      "path": "electron/capabilityCore/dispatcherCanvas.ts",
+      "reason": "画布领域写路与撤销栈（从 dispatcher.ts 拆出控体积，无新能力，属于 Nomi 画布领域本身）"
+    },
+    {
+      "path": "electron/capabilityCore/dispatcherProduction.ts",
+      "reason": "制作任务（Production Run）领域派发、租约核验与锚点门控（从 dispatcher.ts 拆出控体积，属于 Nomi 制作领域本身）"
+    },
+    {
+      "path": "electron/capabilityCore/dispatcherProjectSession.ts",
+      "reason": "项目会话租约与可信宿主判定的领域派发（从 dispatcher.ts 拆出控体积，属于 Nomi 项目领域本身）"
+    },
+    {
+      "path": "electron/capabilityCore/mcpCreativeGate.ts",
+      "reason": "制作任务创意审批门（Anchor / Checkpoint Gate）的 Nomi 领域确认路由（从 mcpProtocol.ts 拆出控体积）"
+    },
+    {
+      "path": "electron/capabilityCore/mcpOperationResult.ts",
+      "reason": "制作与生成操作结果及产物媒体投影的单一领域真源（供 MCP 工具结果与 MCP Apps Live Draft 卡片共用）"
+    },
+    {
+      "path": "electron/capabilityCore/mcpProtocolToolDispatch.ts",
+      "reason": "Nomi 领域工具的审批门控与操作等待派发（从 mcpProtocol.ts 拆出控体积，非通用协议实现）"
     },
     {
       "path": "electron/shared/agentCapabilities/",
@@ -1478,6 +1506,7 @@
         "electron/capabilityCore/mcpProtocol.ts",
         "electron/capabilityCore/mcpStdioServer.ts",
         "electron/capabilityCore/mcpNodeLauncher.ts",
+        "electron/capabilityCore/mcpInstanceBoot.ts",
         "electron/capabilityCore/mcpTransportSchemaFromZod.ts",
         "electron/capabilityCore/mcpHttpServer.ts",
         "electron/capabilityCore/mcpHttpBridge.ts",
@@ -1488,7 +1517,9 @@
         "electron/capabilityCore/hostConfigWrite.ts",
         "electron/capabilityCore/mcpHostEntries.ts",
         "electron/capabilityCore/mcpVerifyHttp.ts",
-        "electron/capabilityCore/mcpHttpListenState.ts"
+        "electron/capabilityCore/mcpHttpListenState.ts",
+        "electron/capabilityCore/mcpCustomProfiles.ts",
+        "electron/capabilityCore/mcpProtocolResources.ts"
       ],
       "alternativesChecked": [
         {
@@ -1521,7 +1552,7 @@
         }
       ],
       "whyNotIntegrated": "2026-11-23 实查校准（修正此前将 14 个文件统算成手写协议层的口径）：（1）6 个文件已直接走官方 MCP TypeScript SDK v2（f6c57c182 起）：mcpProtocol.ts（@modelcontextprotocol/server）、mcpStdioServer.ts（@modelcontextprotocol/server/stdio）、mcpNodeLauncher.ts（@modelcontextprotocol/server/stdio）、mcpHttpServer.ts（@modelcontextprotocol/node + server）、mcpHttpForwarder.ts（@modelcontextprotocol/client + server/stdio）、mcpVerifyHttp.ts（@modelcontextprotocol/client）；原名单外真正残留的手写 stdio JSON-RPC 客户端探针 mcpVerify.ts 亦已同刀换为 @modelcontextprotocol/client（Client + StdioClientTransport），删去手写 spawn/分帧/拼帧。（2）7 个文件属 Nomi 独有领域与宿主接入胶合，非 MCP 协议层：mcpTransportSchemaFromZod.ts（Zod v3 契约压平为模型兼容超集，SDK 只认 Zod v4 且字节必变）、mcpHttpDesktop.ts（桌面生命周期拉起本机 HTTP）、mcpHttpEndpoint.ts（固定回环地址与 PID 存活防凭据外泄）、mcpHttpListenState.ts（端口冲突 UI 状态）、mcpHostMigration.ts（外部宿主配置迁移与回滚）、mcpHostEntries.ts（各宿主 JSON/TOML 条目解析与所有权分类）、hostConfigWrite.ts（复用 productionRunLock 的同步原子写盘门；不接 proper-lockfile/平台锁原因见 alternativesChecked）。（3）仅剩 1 个手写传输转发桥 mcpHttpBridge.ts 暂留：它在 SDK Transport / StreamableHTTPClientTransport 之上实现协商版本透传、404 会话失效重握手、保活探活与 4 类故障文案；待社区代理 mcp-remote 实测通过或 Claude Desktop 原生支持 Streamable HTTP 后连同旧 stdio 启动器一起退役。另注：mcpAppWidget.ts（SEP-1865 UI 卡片）与 mcpElicitation.ts（2025-11-25 确认形态）不在本条目 14 路径内、本刀不动。",
-      "revisitWhen": "2026-12-13 Meta-Rules Wave A 仅对 6 处既有空 catch 接入 ignoreExpectedError（每文件 +1~2 行 import/回调，未新增协议实现）；待 mcpHttpBridge.ts 经 mcp-remote 实测替代或随 Claude Desktop 原生 Streamable HTTP 退役，且两个旧 stdio 启动器（mcpStdioServer.ts / mcpNodeLauncher.ts）按 2026-11-16 方向检查收口后，本条改为 justified 并仅保留 Nomi 领域胶合路径"
+      "revisitWhen": "2026-12-13 MCP Real-Case Opt（Wave 1+2）针对 mcpHttpForwarder.ts（无界回环分发与冷启同步）、mcpHttpServer.ts（活跃会话驱逐保护与初始化失败清理）、mcpInputValidationDetails.ts（完整枚举/字段诊断投影）、mcpStdioServer.ts（无头客户端收据验签与凭据收尾）做 P0 缺陷修复，并从 mcpConfig.ts / mcpProtocol.ts 拆出 mcpCustomProfiles.ts / mcpProtocolResources.ts 控体积（未新增协议层实现）；待 mcpHttpBridge.ts 经 mcp-remote 实测替代或随 Claude Desktop 原生 Streamable HTTP 退役，且两个旧 stdio 启动器（mcpStdioServer.ts / mcpNodeLauncher.ts）按 2026-11-16 方向检查收口后，本条改为 justified 并仅保留 Nomi 领域胶合路径"
     },
     {
       "id": "network-stack",
@@ -2789,6 +2820,56 @@
       ],
       "whyNotIntegrated": "领域约束：用户 2026-09-25 与 2026-11-24 拍板要求生成框以固定屏幕像素宽度钉在节点正下方（反画布缩放）、单选越界时只平移画布不变形生成框，且首进与派生需同时容纳框外标题浮条与下方生成框；没有任何通用图库认识这套混合坐标系的节点外挂生成框。",
       "revisitWhen": "生成框改为标准舞台停靠层或 React Flow 原生支持混合屏幕像素锚点外接盒取景时，删除本适配并迁回内置 fitView。"
+    },
+    {
+      "id": "remote-tristate-contracts",
+      "capability": "跨主进程与渲染层共享的严格异步三态区分联合（RemoteState / CollectionRemoteState / NonEmptyReadonlyArray / assertNever），在类型层区分冷启动未知、加载中、失败保留旧值、主进程确认空目录与非空就绪",
+      "status": "justified",
+      "plan": "docs/plan/2026-12-13-arch-w0a-remote-tristate.md",
+      "paths": [
+        "electron/shared/contracts/remoteState.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "TanStack Query / SWR 异步状态对象：默认将成功空数组与错误状态用平行布尔位表达，无法在不引入运行时库进 Electron 主进程契约层的前提下用非空元组与 EmptyCatalogReason 区分确认空与锁钥/IPC 失败",
+          "source": "https://tkdodo.eu/blog/type-safe-react-query"
+        },
+        {
+          "name": "TypeScript 官方 Narrowing 判别联合与 never 穷举检查：直接采用官方标准语言原语（41 行零依赖类型文件），无需额外第三方状态库",
+          "source": "https://www.typescriptlang.org/docs/handbook/2/narrowing.html#exhaustiveness-checking"
+        },
+        {
+          "name": "React 官方 useSyncExternalStore：用于承载渲染层单一外部 store，不重复造订阅机制",
+          "source": "https://react.dev/reference/react/useSyncExternalStore"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：Nomi 的模型目录与隐私同意跨 Electron IPC 传输，需要把「主进程健康度确认空（catalog_empty / kind_empty / no_matching_mode）」「钥匙串锁住或 IPC 失败保留 stale」「冷启动未知」作为零运行时依赖的共享契约类型，任何第三方前端请求库都不能直接放进 electron/shared/contracts/ 且不包含 Nomi 的目录确认空领域原因。",
+      "revisitWhen": "若未来 W1-B 跨进程引入统一 IpcResult 与远端状态标准包并原生覆盖非空元组与确认空原因时，合并进该共享契约包。"
+    },
+    {
+      "id": "video-transcript-asset-cache",
+      "capability": "按源文件身份（contentHash 或 file:size:mtimeNs:path）落盘持久化视频语音转写片段，并在不同项目 fps 下直接重投影帧区间而不重跑付费 ASR",
+      "status": "justified",
+      "plan": "docs/plan/2026-12-13-e-edit-slice2b-transcript.md",
+      "paths": [
+        "electron/video/transcriptCache.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "复用 Nomi 现有原子写盘与路径校验基础设施（writeJsonFileAtomic / readJsonFileIfExists / assertProjectPathInsideRoot / ProjectAssetStore）",
+          "source": "electron/jsonFile.ts"
+        },
+        {
+          "name": "复用 Nomi 现有帧率解析与视频切分语义（resolveProjectTranscriptFps 与 shotTimeline TranscriptSegment）",
+          "source": "electron/video/shotTimeline.ts"
+        },
+        {
+          "name": "参考 Descript / Premiere Pro 按源文件身份绑定秒级转写并在时间轴帧率下重投影的设计（方案文档 ★0）",
+          "source": "docs/plan/2026-12-13-e-edit-slice2b-transcript.md"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：通用 KV/HTTP 缓存不认识 Nomi 项目目录隔离边界（必须落在 .nomi/cache/transcripts/、严禁写入 assets/ 污染素材库）、不表达无音轨 no_audio / 无时间戳文本 partial / 未转写 untranscribed 诚实状态，也不负责源文件变更失效与按项目帧率 secondsToFrame 重投影；底层原子落盘、路径越界防线与状态词表已全数复用既有基础设施与单一状态 schema。",
+      "revisitWhen": "项目工程包将所有源媒体派生分析结果统一迁入 SQLite/工程清单索引存储时，合入该统一存储层并删除本模块。"
     },
     {
       "id": "single-shot-model-pref-heal",

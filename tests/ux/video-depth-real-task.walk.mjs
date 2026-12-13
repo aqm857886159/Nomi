@@ -418,17 +418,23 @@ try {
   }
   await win.waitForTimeout(900)
   await derivedCard.click({ position: { x: 36, y: 16 } })
-  await win.waitForTimeout(500)
+  await waitForCanvasViewportSettled(win)
+  // 选中派生卡会触发 composer 自动让位平移（useSelectionComposerPan），可能把右上角的新视频卡推到视口外被虚拟化卸载；
+  // 若目标把手不在可见 DOM，再点一次「适应视图」把三张卡同时收进可视区（保留派生卡选中态与连线起点）。
+  const targetHandleLocator = win
+    .locator(`.react-flow__node[data-id="${videoNodeId}"] .generation-canvas-react-flow__handle[data-side="left"]`)
+    .last()
+  if (!(await targetHandleLocator.isVisible().catch(() => false)) && (await fitView.count())) {
+    await fitView.click()
+    await waitForCanvasViewportSettled(win)
+  }
   // 起点按人按的地方：卡外那颗「+」圈，不是 1px 测量锚点（见 _canvasHit.mjs findConnectionStartPoint）。
   const startPoint = await findConnectionStartPoint(win, { handleSelector: `.react-flow__node[data-id="${derivedNodeId}"] .generation-canvas-react-flow__handle--source[data-side="right"]` })
   // 落点必须是目标节点的**左输入端**，不是它的正中央：本仓没有覆写 `connectionMode`
   // （React Flow 默认 Strict），松手必须命中一个握把，落在节点身上什么都不会发生。
   // 2026-09-07 实测就是这么静默失败的，而失败的样子（少了这条边）和
   // 「深度产物不能当参考」这个产品结论一模一样——所以这一处取点写错的代价是一个假结论。
-  const targetHandleBox = await win
-    .locator(`.react-flow__node[data-id="${videoNodeId}"] .generation-canvas-react-flow__handle[data-side="left"]`)
-    .last()
-    .boundingBox()
+  const targetHandleBox = await targetHandleLocator.boundingBox()
   if (!startPoint || !targetHandleBox) throw new Error('连接握把量不到（fail-closed）')
   await win.mouse.move(startPoint.x, startPoint.y)
   await win.mouse.down()

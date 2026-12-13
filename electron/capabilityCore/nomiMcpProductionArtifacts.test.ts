@@ -57,7 +57,7 @@ describe('external MCP production artifact reads', () => {
     // 面收敛：get/read artifact 并入 nomi_read（整体只读）；script/storyboard revision + review 并入 nomi_artifact_review（写）。
     expect(MCP_TOOL_NAMES).toEqual(expect.arrayContaining(['nomi_read', 'nomi_artifact_review']))
     expect(tools.find((tool) => tool.name === 'nomi_read')?.annotations?.readOnlyHint).toBe(true)
-    expect(tools.find((tool) => tool.name === 'nomi_artifact_review')?.annotations?.readOnlyHint).toBeUndefined()
+    expect(tools.find((tool) => tool.name === 'nomi_artifact_review')?.annotations?.readOnlyHint).toBe(false)
 
     const templates = (nextFrame(frames, 2).result as { resourceTemplates: Array<{ uriTemplate: string }> }).resourceTemplates
     expect(templates.some((template) => template.uriTemplate === 'nomi://project/{projectId}/run/{runId}/artifact/{artifactId}')).toBe(true)

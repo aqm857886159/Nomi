@@ -34,7 +34,7 @@
   ],
   "parity_test": "electron/catalog/transcriptSegments.test.ts",
   "allowed_consumers": [
-    "electron/video/deconstructVideo.ts",
+    "electron/video/understanding.ts",
     "src/workbench/generationCanvas/nodes/render/AudioStripNode.tsx"
   ],
   "since": "2026-10-19",

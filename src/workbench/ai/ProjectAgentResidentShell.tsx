@@ -119,7 +119,6 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     ? projectActionFailure(new LaneCommandFailure(data.connectionFailure.code, data.connectionFailure.diagnostic), t)
     : null
   const panelFailure = connectionFailure ?? actions.failure
-  const panelError = panelFailure?.localizedReason ?? ''
   const recoveredDrafts = useWorkbenchStore(state => state.projectAgentRecoveredDrafts)
   const admitting = useWorkbenchStore(state => Boolean(state.projectAgentAdmissionId))
   const conversation = laneConversationOf(data.snapshot)
@@ -476,6 +475,29 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
    */
   const setThinkingLevel = actions.setThinkingLevel
   const modelRows = React.useMemo(() => buildV4ModelRows(data, t, setThinkingLevel), [data, t, setThinkingLevel])
+  const panelErrorBanner = referenceError || panelFailure ? (
+    <div className="flex flex-col gap-1.5">
+      {referenceError ? (
+        <div role="alert" className="rounded-nomi-sm border border-nomi-danger-edge bg-nomi-danger-soft px-3 py-1.5 text-caption text-nomi-danger-ink">
+          {referenceError}
+        </div>
+      ) : null}
+      {panelFailure ? (
+        <div role="alert" data-agent-error="true">
+          <V4ErrorBar
+            reason={panelFailure.localizedReason}
+            localizedReason={panelFailure.localizedReason}
+            raw={panelFailure.raw}
+            identity={panelFailure.identity}
+            action={connectionFailure ? t('agentPanelV4.reconnect') : t('agentPanelV4.retry')}
+            onAction={connectionFailure ? () => { void actions.reconnect() } : () => { actions.clearError(); requestResidentComposerFocus() }}
+            onDismiss={!connectionFailure ? actions.clearError : undefined}
+            onFeedback={(problem, summary) => openAgentPanelFeedback(summary, problem, data.snapshot.active.lane)}
+          />
+        </div>
+      ) : null}
+    </div>
+  ) : undefined
 
   const composerPopover = popover === 'model'
     ? (
@@ -531,24 +553,10 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
       <TimelineAgentReceiptEffect />
       {timelinePlanPreviewPortal}
       {attachmentInput}
-      {referenceError ? <div role="alert" className="px-3 py-1 text-caption text-workbench-danger">{referenceError}</div> : null}
-      {panelFailure ? (
-        <div className="shrink-0 px-3 pt-1 text-micro text-workbench-danger" role="alert" data-agent-error="true">
-          <V4ErrorBar
-            reason={panelFailure.localizedReason}
-            localizedReason={panelFailure.localizedReason}
-            raw={panelFailure.raw}
-            identity={panelFailure.identity}
-            action={connectionFailure ? t('agentPanelV4.reconnect') : t('agentPanelV4.retry')}
-            onAction={connectionFailure ? () => { void actions.reconnect() } : () => { actions.clearError(); requestResidentComposerFocus() }}
-            onFeedback={(problem, summary) => openAgentPanelFeedback(summary, problem, data.snapshot.active.lane)}
-          />
-        </div>
-      ) : null}
       <AgentPanelV4Panel
         conversationKey={conversationKey}
         width={size.width}
-        height={panelError ? size.height - 20 : size.height}
+        height={size.height}
         legacy={data.snapshot.active.legacy}
         flow={flow}
         historyIdentity={historyIdentity}
@@ -563,6 +571,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
         onStarter={startFromStarter}
         slot={activeSlot}
         {...(!autoMode.slot && spend.slot && spendBody ? { slotBody: spendBody } : {})}
+        {...(panelErrorBanner ? { errorBanner: panelErrorBanner } : {})}
         {...(composerBanner ? { composerBanner } : {})}
         queue={queue}
         queueHint={t(recovered.length ? 'agentPanelV4.recoveredDraftHint' : 'agentPanelV4.queueHint')}

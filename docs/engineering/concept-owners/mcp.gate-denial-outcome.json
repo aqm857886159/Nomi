@@ -1,5 +1,5 @@
 {
-  "name": "确认被拒绝 / 超时的终态说明（生成门与降档共用）",
+  "name": "MCP 确认与未批准结果（本地编辑、生成门与降档共用）",
   "subject": "mcp.gate-denial-outcome",
   "lifecycle": "execution",
   "authority_kind": "decision",
@@ -14,6 +14,14 @@
     {
       "path": "electron/capabilityCore/mcpGateConfirmation.ts",
       "symbol": "generationDenialOutcome"
+    },
+    {
+      "path": "electron/capabilityCore/mcpElicitation.ts",
+      "symbol": "createElicitationClient"
+    },
+    {
+      "path": "electron/capabilityCore/mcpGateConfirmation.ts",
+      "symbol": "spendConfirmationMessage"
     }
   ],
   "forbidden_derivations": [],

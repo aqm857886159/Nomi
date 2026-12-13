@@ -9,6 +9,7 @@ import {
   resolveModelArchetype,
 } from '../../../electron/shared/modelArchetypes'
 import { getDesktopBridge } from '../../desktop/bridge'
+import { readCatalogModelByIdentity } from '../../config/modelCatalogCache'
 import { confirmDialog, DesignButton } from '../../design'
 import type { ChipModel } from './ModelChipGroups'
 import { ModelSettingsPageHeader } from './ModelSettingsWorkspacePages'
@@ -28,10 +29,7 @@ function serializedDraft(draft: CapabilityContractDraft | null): string {
 }
 
 async function currentModelMeta(model: ChipModel): Promise<{ found: true; meta: unknown } | { found: false }> {
-  const bridge = getDesktopBridge()
-  if (!bridge) return { found: false }
-  const latest = ((await bridge.modelCatalog.listModels({ vendorKey: model.vendorKey })) as Array<Record<string, unknown>>)
-    .find((candidate) => String(candidate.modelKey) === model.modelKey)
+  const latest = await readCatalogModelByIdentity(model.vendorKey, model.modelKey, { force: true })
   return latest ? { found: true, meta: latest.meta } : { found: false }
 }
 

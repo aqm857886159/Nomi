@@ -13,7 +13,8 @@ const OPEN_PROJECT_SESSION_NEXT_ACTION = 'Open a new project session and retry'
 import { reservationMaximumForDisplay, type HumanApprovalReceiptV1 } from './approvalReceipt'
 import { approveGateByPolicy } from './runOwnedGenerationGateAuthority'
 import type { ProjectLeaseV2 } from './projectLease'
-import { spendDecisionByPolicy } from '../shared/agentCapabilities/directGenerationBrakes'
+import { isTrustedGenerationHost, leaseFailureCode } from './dispatcherProjectSession'
+import { spendDecisionByPolicy, withHandedOverAttempts } from '../shared/agentCapabilities/directGenerationBrakes'
 import type { DispatchContext } from './dispatcher'
 import { assertIssuedGenerationPlanning } from './generationPlanningIssue'
 import { RpcError, type RpcPolicyErrorCode, type RpcPolicyErrorDetails } from './rpcError'
@@ -79,18 +80,6 @@ export function guardLegacyGenerationRoute(route: string, params: Record<string,
     nextAction: OPEN_PROJECT_SESSION_NEXT_ACTION,
     capability,
   }, `Legacy route ${route} cannot carry generation.single-shot bindings`)
-}
-
-function leaseFailureCode(error: unknown): Extract<RpcPolicyErrorCode, 'lease_invalid' | 'project_scope_changed' | 'project_binding_stale' | 'lease_expired' | 'lease_revoked'> {
-  const code = error && typeof error === 'object' && 'code' in error
-    ? (error as { code?: unknown }).code
-    : undefined
-  const message = error instanceof Error ? error.message : ''
-  if (code === 'project_binding_stale') return code
-  if (code === 'project_scope_changed'
-    && (/does not match (?:the )?current scope|scope is insufficient/i.test(message))) return code
-  if (code === 'lease_expired' || code === 'lease_revoked') return code
-  return 'lease_invalid'
 }
 
 function leaseScopeForCapability(capability: McpGenerationCapability): string {
@@ -199,6 +188,29 @@ function requireApprovalReceipt(
   }
 }
 
+function applyGenerationPolicy(result: unknown, ctx: DispatchContext, projectId: string, operationId: unknown) {
+  const authority = ctx.approvalReceiptAuthority
+  if (!authority || !result || typeof result !== 'object' || !('handoff' in result)) return result
+  const handoff = result.handoff
+  if (!handoff || typeof handoff !== 'object' || !('challengeToken' in handoff)
+    || typeof handoff.challengeToken !== 'string' || !handoff.challengeToken || !ctx.origin || !isTrustedGenerationHost(ctx)) return result
+  let readFailed = false
+  const readRunSafely = (id: string) => {
+    try { return ctx.productionRuns.readFull(projectId, id) }
+    catch { readFailed = true; return undefined }
+  }
+  const decision = spendDecisionByPolicy(ctx.approvalPolicy?.(), () => {
+    const run = typeof operationId === 'string' ? readRunSafely(operationId) : undefined
+    return run && withHandedOverAttempts(run, readRunSafely)
+  })
+  // Fail closed: if reading the Run threw an I/O or parse error, never auto-approve paid generation.
+  if (readFailed || !decision.decided) return result
+  const { receipt, token } = approveGateByPolicy(authority, handoff.challengeToken, {
+    policyMode: 'project', policySurface: `mcp:${ctx.origin.host}`,
+  })
+  return { ...result, handoff: { ...handoff, receiptId: receipt.receiptId, receiptToken: token, decidedBy: receipt.decidedBy } }
+}
+
 async function dispatchSemanticStub(
   route: Readonly<{ capability: McpGenerationCapability; contextRead?: boolean; requiresLease?: boolean; requiresReceipt?: boolean }>,
   params: Record<string, unknown>,
@@ -221,7 +233,8 @@ async function dispatchSemanticStub(
       capability: route.capability,
     })
     if (typeof ctx.requestGenerationGate === 'function') {
-      return ctx.requestGenerationGate({ params: leased.params, lease: leased.lease })
+      const result = await ctx.requestGenerationGate({ params: leased.params, lease: leased.lease })
+      return applyGenerationPolicy(result, ctx, leased.lease.projectId, leased.params.operationId)
     }
     if (typeof ctx.generationPlanning === 'function') {
       const planned = await ctx.generationPlanning({ capability: route.capability, params: leased.params, lease: leased.lease, origin: ctx.origin })
@@ -268,22 +281,7 @@ async function dispatchSemanticStub(
           ...(value?.shots && typeof value.shots === 'object' && !Array.isArray(value.shots) ? { shots: value.shots as never } : {}),
         },
       })
-      // ── 「全自动」档：宿主当场替用户决门（2026-09-12 拍板的那一档，外部 MCP 这一侧 2026-09-21 补上）──
-      //
-      // 闸一步都没少，也没有第二条链：同一张挑战、同一个收据铸造口，只是那张 attestation 来自
-      // **用户此前选的档位**而不是他这一刻的手势（收据的两种来源：手势 | 策略，`approvalReceipt.ts`）。
-      // 判据仍只有一个 owner：`spendDecisionByPolicy`（档位 + 刹车）。宿主没递档位 → 读到 undefined → 按默认走，
-      // 绝不替用户花钱（下面那条 `policyDecided` 为 false 的路与改动前逐字相同）。
-      // 这条是没有 requestGenerationGate 的旧挑战路：它不落任何 Run，刹车要看的 job 事实根本不存在，所以只剩档位那一问
-      // （两个宿主——应用内与 MCP stdio——都递了 requestGenerationGate，不走这里；带 Run 的路在 generationTransportAdapters）。
-      const policyDecided = spendDecisionByPolicy(ctx.approvalPolicy?.(), undefined).decided
-      const policyReceipt = policyDecided
-        ? approveGateByPolicy(authority, challenge.token, {
-            policyMode: 'project',
-            policySurface: ctx.origin?.host ? `mcp:${ctx.origin.host}` : 'mcp',
-          })
-        : undefined
-      return {
+      return applyGenerationPolicy({
         ...value,
         challengeId: challenge.challenge.challengeId,
         nonce: challenge.challenge.nonce,
@@ -298,15 +296,8 @@ async function dispatchSemanticStub(
           clientAttestation: true,
           contractHash,
           operationId: value?.operationId,
-          ...(policyReceipt
-            ? {
-              receiptId: policyReceipt.receipt.receiptId,
-              receiptToken: policyReceipt.token,
-              decidedBy: policyReceipt.receipt.decidedBy,
-            }
-            : {}),
         },
-      }
+      }, ctx, leased.lease.projectId, value?.operationId ?? leased.params.operationId)
     }
   }
   if (route.requiresReceipt) {
@@ -368,7 +359,26 @@ async function dispatchSemanticStub(
   if (typeof ctx.generationPlanning === 'function'
     && route.capability !== 'gate_request'
     && route.capability !== 'gate_decide') {
-    return ctx.generationPlanning({ capability: route.capability, params: leased.params, lease: leased.lease, origin: ctx.origin })
+    const result = await ctx.generationPlanning({ capability: route.capability, params: leased.params, lease: leased.lease, origin: ctx.origin })
+    // Plan state stops at submitted. Completion and materialized media belong to the durable Run.
+    const operationId = leased.params.operationId
+    if ((route.capability === 'read' || route.capability === 'start') && leased.lease && typeof operationId === 'string'
+      && result && typeof result === 'object' && !Array.isArray(result)) {
+      const value = result as Record<string, unknown>
+      let run
+      // A draft can precede Run materialization. Never turn a successful start into a retryable error.
+      try { run = ctx.productionRuns.readProjection?.(leased.lease.projectId, operationId) }
+      catch { return result }
+      if (run && run.runId === operationId && run.projectId === leased.lease.projectId) {
+        const terminal = ['completed', 'needs_attention', 'cancelled'].includes(run.status)
+        return {
+          ...value, projectId: run.projectId, operationId, openInNomi: run.openInNomi,
+          ...(terminal ? { executionState: run.status === 'completed' ? 'succeeded' : run.status,
+            budget: run.budget, artifacts: run.artifacts, nextAction: run.status === 'completed' ? 'view_output' : 'review_in_nomi' } : {}),
+        }
+      }
+    }
+    return result
   }
   throw unavailableSemanticRoute(route.capability)
 }

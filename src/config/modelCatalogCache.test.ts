@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
@@ -6,12 +8,27 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('../workbench/api/modelCatalogApi', () => ({
+  annotateCatalogModelContextWindows: <T,>(rows: readonly T[]) => [...rows],
   getWorkbenchModelCatalogHealth: vi.fn(),
+  getWorkbenchModelCatalogSnapshot: vi.fn().mockResolvedValue(null),
   listWorkbenchModelCatalogModels: mocks.listModels,
   listWorkbenchModelCatalogVendors: mocks.listVendors,
+  listWorkbenchModelCatalogMappings: vi.fn().mockResolvedValue([]),
 }))
 
-import { keepUsableModelRows, notifyModelOptionsRefresh, optionsAfterReadFailure, peekCatalogModelOptions, peekLastGoodModelOptions, preloadModelOptions } from './modelCatalogCache'
+import {
+  applyPushedCatalogSnapshot,
+  getCatalogStoreState,
+  keepUsableModelRows,
+  notifyModelOptionsRefresh,
+  optionsAfterReadFailure,
+  peekCatalogModelOptions,
+  peekLastGoodModelOptions,
+  preloadModelOptions,
+  resetCatalogStoreForTests,
+  selectModelOptionsState,
+  subscribeCatalogStore,
+} from './modelCatalogCache'
 import { deriveModelCatalogStatus } from './modelCatalogStatus'
 import { derivePublishedExecution } from '../../electron/shared/modelPublication'
 import type { ModelAvailability } from '../../electron/shared/modelAvailability'
@@ -406,4 +423,92 @@ it('同模型原始 ID 和别名由现有身份归并收成一行，保留两条
   expect(options).toHaveLength(2)
   expect(deduped).toHaveLength(1)
   expect(deduped[0]!.providers.map(provider => provider.option.value)).toEqual(['gemini-2.5-flash-image', 'nano-banana'])
+})
+
+describe('applyPushedCatalogSnapshot monotonic revision & single-store tri-state', () => {
+  it('applies newer revision snapshots directly into ready state and ignores stale out-of-order revisions', () => {
+    resetCatalogStoreForTests()
+    expect(getCatalogStoreState().status).toBe('uninitialized')
+    expect(selectModelOptionsState('image').status).toBe('loading')
+
+    const v2 = {
+      revision: 2,
+      vendors: [{ key: 'relay', name: 'Relay v2', enabled: true, authType: 'none' }],
+      models: [row('model-v2')],
+      mappings: [],
+      health: {
+        ok: true,
+        readOnly: null,
+        counts: { vendors: 1, enabledVendors: 1, models: 1, enabledModels: 1, mappings: 1, enabledMappings: 1, enabledApiKeys: 1 },
+        byKind: [{ kind: 'image' as const, enabledModels: 1, executableModels: 1 }],
+        issues: [],
+      },
+    }
+    expect(applyPushedCatalogSnapshot(v2)).toBe('applied')
+    expect(selectModelOptionsState('image').status).toBe('ready')
+    expect(selectModelOptionsState('image').options.map((o) => o.value)).toEqual(['model-v2'])
+
+    // Out-of-order older packet (revision 1) must be discarded without overwriting v2.
+    const staleV1 = { ...v2, revision: 1, models: [row('model-v1-stale')] }
+    expect(applyPushedCatalogSnapshot(staleV1)).toBe('stale_ignored')
+    expect(selectModelOptionsState('image').options.map((o) => o.value)).toEqual(['model-v2'])
+
+    // Invalid payload returns invalid_payload so callers can fall back to explicit refresh.
+    expect(applyPushedCatalogSnapshot(undefined)).toBe('invalid_payload')
+    expect(applyPushedCatalogSnapshot({ revision: 'bad' })).toBe('invalid_payload')
+
+    // Newer revision 3 cleanly advances store.
+    const v3 = { ...v2, revision: 3, models: [row('model-v3')] }
+    expect(applyPushedCatalogSnapshot(v3)).toBe('applied')
+    expect(selectModelOptionsState('image').options.map((o) => o.value)).toEqual(['model-v3'])
+    resetCatalogStoreForTests()
+  })
+
+  it('preserves selector & options reference identity across unrelated empty-bucket and health merges (prevents React effect loops)', async () => {
+    resetCatalogStoreForTests()
+    const { getWorkbenchModelCatalogHealth } = await import('../workbench/api/modelCatalogApi')
+    const { getCatalogHealth } = await import('./modelCatalogCache')
+    const healthMock = vi.mocked(getWorkbenchModelCatalogHealth)
+    mocks.listVendors.mockResolvedValue([{ key: 'relay', name: 'Relay', enabled: true, authType: 'none' }])
+    mocks.listModels.mockImplementation(async (params?: { kind?: string }) => (
+      params?.kind === 'image' ? [row('stable-img', ['text_to_image', 'image_edit'])] : []
+    ))
+    healthMock.mockResolvedValue({
+      ok: true,
+      counts: { vendors: 1, enabledVendors: 1, models: 1, enabledModels: 1, mappings: 1, enabledMappings: 1, enabledApiKeys: 1 },
+      byKind: [{ kind: 'image', enabledModels: 1, executableModels: 1 }],
+      issues: [],
+    })
+
+    await preloadModelOptions('image', 'any-published')
+    await getCatalogHealth()
+    const before = selectModelOptionsState('image', 'any-published')
+    expect(before.options.map((o) => o.value)).toEqual(['stable-img'])
+
+    // First text empty-bucket merge registers 'text' in loadedKinds but must NOT invalidate 'image:*' options or projection.
+    await preloadModelOptions('text')
+    const afterFirstText = selectModelOptionsState('image', 'any-published')
+    expect(afterFirstText).toBe(before)
+    expect(afterFirstText.options).toBe(before.options)
+
+    // Subsequent repeated empty-bucket reads for 'text' must be a complete no-op with zero store emissions.
+    let emissions = 0
+    const unsub = subscribeCatalogStore(() => { emissions += 1 })
+    try {
+      await preloadModelOptions('text')
+      await preloadModelOptions('text')
+    } finally {
+      unsub()
+    }
+    expect(emissions).toBe(0)
+    expect(selectModelOptionsState('image', 'any-published')).toBe(before)
+    expect(selectModelOptionsState('image', 'any-published').options).toBe(before.options)
+    resetCatalogStoreForTests()
+  })
+
+  it('keeps modelCatalogCache.ts free of runtime react imports so Node/ESM agent-runtime tests can import it safely', () => {
+    const source = readFileSync(fileURLToPath(new URL('./modelCatalogCache.ts', import.meta.url)), 'utf8')
+    expect(source).not.toMatch(/^\s*import\s+(?!type\b)[^\n]*from\s+['"]react['"]/m)
+    expect(source).not.toMatch(/\brequire\(\s*['"]react['"]\s*\)/)
+  })
 })
