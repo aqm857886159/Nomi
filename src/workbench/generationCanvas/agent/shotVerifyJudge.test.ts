@@ -15,6 +15,19 @@ describe('makeShotVerifyDeps().visionAvailable', () => {
     else g.window = prevWindow
   })
 
+  it('does not request a strict match for a keyless model', async () => {
+    const textBrain = vi.fn().mockResolvedValue({ ok: true, brain: { vendor: 'fixture', modelKey: 'supported' }, imageInput: 'supported' })
+    const pref = { vendorKey: 'fixture', modelKey: 'keyless' }
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(pref), removeItem: vi.fn() })
+    g.window = { nomiDesktop: { promptLibrary: { textBrain }, modelCatalog: {
+      listModels: async () => [{ ...pref, kind: 'text', availability: { usable: false } }],
+    } } }
+    try {
+      expect(await makeShotVerifyDeps('proj-1').visionAvailable()).toBe(true)
+      expect(textBrain).toHaveBeenCalledWith(undefined)
+    } finally { vi.unstubAllGlobals() }
+  })
+
   it('returns false when textBrain reports imageInput: unsupported', async () => {
     const textBrain = vi.fn().mockResolvedValue({
       ok: true,

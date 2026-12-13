@@ -272,3 +272,25 @@ describe("请求体与地址：一处规矩", () => {
     }, () => ({}), "o1-mini", { requestBodyOverrides: { temperature: 1 } });
   });
 });
+
+it.each([
+  ["o1", "max_completion_tokens"], ["o3", "max_completion_tokens"],
+  ["o4-mini", undefined], ["gpt-5", undefined], ["legacy", "max_tokens"],
+] as const)("keeps the selected completion cap field for %s", async (modelKey, maxTokensField) => {
+  let body: unknown;
+  const { message } = await callModelOnce({
+    model: { kind: "openai-compatible", providerId: "fixture", modelId: modelKey, baseURL: "https://fixture.invalid/v1",
+      authType: "none", reasoning: true, compat: maxTokensField ? { maxTokensField } : undefined },
+    fetch: async (_input, init) => {
+      body = JSON.parse(String(init?.body));
+      return new Response('data: {"choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+        { headers: { "content-type": "text/event-stream" } });
+    },
+    maxTokens: 1234, content: "read",
+  });
+  expect(message.stopReason).toBe("stop");
+  const expected = maxTokensField ?? "max_completion_tokens";
+  expect(body).toHaveProperty(expected, 1234);
+  expect(body).not.toHaveProperty(expected === "max_tokens" ? "max_completion_tokens" : "max_tokens");
+  expect(body).not.toHaveProperty("max_output_tokens");
+});

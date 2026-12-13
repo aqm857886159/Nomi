@@ -6,7 +6,11 @@ import {
   freezeResidentContextSnapshot,
   mergeResidentContextHandles,
 } from './residentContextSnapshot'
-import { formatAgentContextSnapshot } from '../../../../electron/shared/agentContextSnapshot'
+import {
+  formatAgentContextSnapshot,
+  MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES,
+} from '../../../../electron/shared/agentContextSnapshot'
+import { LANE_COMPOSER_CONTEXT_LIMITS } from '../../../../electron/shared/agentLane/laneDesktopContracts'
 
 const snapshotOf = (input: ResidentContextCaptureInput) => resolveResidentSelection(input).snapshot
 
@@ -219,5 +223,54 @@ describe('resident ContextSnapshot', () => {
     const payload = context.slice(context.indexOf('\n') + 1)
     expect(() => JSON.parse(payload)).not.toThrow()
     expect(payload.length).toBeGreaterThan(2)
+  })
+
+  it('keeps canvasSelection handles O(N) and clamps >256 selected nodes below the IPC byte and handle caps', () => {
+    const nodes = Array.from({ length: 300 }, (_, index) => ({
+      id: `gen-v2-image-lw9x${index.toString(36).padStart(3, '0')}-ab${index}z`,
+      title: `Shot ${index + 1} ${'x'.repeat(800)}`,
+      kind: 'image',
+    }))
+    const selection = resolveResidentSelection({
+      canvas: { revision: 12, nodes, selectedNodeIds: nodes.map((node) => node.id) },
+    })
+    expect(selection.canvasNodeIds).toHaveLength(300)
+    expect(selection.snapshot.handles).toHaveLength(MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES)
+    for (const handle of selection.snapshot.handles) {
+      expect(handle.locator).toEqual({ type: 'canvasSelection', nodeIds: [handle.targetId] })
+      expect(handle.display.title.length).toBeLessThanOrEqual(500)
+    }
+    const bytes = Buffer.byteLength(
+      JSON.stringify({
+        approvalPolicy: { mode: 'request' },
+        target: { kind: 'canvas', nodeIds: selection.canvasNodeIds },
+        contextSnapshot: selection.snapshot,
+      }),
+      'utf8',
+    )
+    expect(bytes).toBeLessThan(LANE_COMPOSER_CONTEXT_LIMITS.maxBytes)
+  })
+
+  it('retains explicit manual handles within the 256-handle IPC cap when merging onto a full selection', () => {
+    const nodes = Array.from({ length: 260 }, (_, index) => ({
+      id: `node-${index}`,
+      title: `Node ${index}`,
+      kind: 'image',
+    }))
+    const selection = resolveResidentSelection({
+      canvas: { revision: 2, nodes, selectedNodeIds: nodes.map((node) => node.id) },
+    })
+    const manual = {
+      id: 'canvas-node:manual-ref',
+      kind: 'canvasNode' as const,
+      targetId: 'manual-ref',
+      revision: '2',
+      locator: { type: 'canvasSelection' as const, nodeIds: ['manual-ref'] },
+      display: { title: '@image1' },
+      intentRole: 'source' as const,
+    }
+    const merged = mergeResidentContextHandles(selection.snapshot, [manual])
+    expect(merged.handles).toHaveLength(MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES)
+    expect(merged.handles.some((handle) => handle.id === 'canvas-node:manual-ref')).toBe(true)
   })
 })

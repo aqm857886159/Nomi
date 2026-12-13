@@ -84,7 +84,7 @@ export function V4TaskCard({
       </V4Row>
       {/* 卡体只要**有东西可放**就开：首版漏了 footnote / undoable 两项，于是
         「2 处改动 · 同一个 ⌘Z + 撤销」那一行整条不见了，卡片看起来只剩一个标题。 */}
-      {task.excerpt || task.params || task.candidates || task.error || task.footnote || task.undoable || task.progress !== undefined ? (
+      {task.excerpt || task.params || task.candidates || task.error || task.errorLocalizedReason || task.footnote || task.undoable || task.progress !== undefined ? (
         <div className="flex flex-col gap-1.5 px-2.5 pb-2.5">
           {task.excerpt ? (
             <AgentPanelV4Markdown text={task.excerpt} />
@@ -134,7 +134,16 @@ export function V4TaskCard({
               <div className="h-full bg-nomi-accent" style={{ width: `${task.progress}%` }} />
             </div>
           ) : null}
-          {task.error ? <V4ErrorBar reason={task.error} action={task.errorAction} onAction={onErrorAction} /> : null}
+          {task.error || task.errorLocalizedReason ? (
+            <V4ErrorBar
+              reason={task.errorLocalizedReason ?? task.error ?? ''}
+              raw={task.errorRaw ?? task.error ?? task.errorLocalizedReason}
+              localizedReason={task.errorLocalizedReason}
+              identity={task.errorIdentity}
+              action={task.errorAction}
+              onAction={onErrorAction}
+            />
+          ) : null}
           {task.footnote || task.undoable ? (
             <V4Row as="div" className="text-micro text-nomi-ink-40">
               <AgentPanelV4Markdown text={task.footnote ?? ''} />

@@ -3,6 +3,12 @@ import type { DocumentAnchorRef } from './capabilityTargeting'
 /** Wire version for the immutable selection context attached to a turn. */
 export const AGENT_CONTEXT_SNAPSHOT_VERSION = 1 as const
 
+/** Single-source IPC cap on handles in one snapshot (shared by renderer capture and main validation). */
+export const MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES = 256 as const
+
+/** Single-source cap on per-handle display text at capture time so huge titles cannot blow the IPC budget. */
+export const MAX_AGENT_CONTEXT_HANDLE_TEXT = 500 as const
+
 /**
  * Context kinds intentionally follow the resident interaction contract.  A
  * domain may add a kind later, but existing consumers must continue to treat

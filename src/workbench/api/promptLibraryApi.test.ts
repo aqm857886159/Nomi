@@ -10,6 +10,9 @@ vi.mock('../../desktop/bridge', () => ({ getDesktopBridge: vi.fn() }))
 vi.mock('../../desktop/rendererLog', () => ({ logRendererError: vi.fn() }))
 
 const mockedBridge = vi.mocked(getDesktopBridge)
+const catalogWith = (modelKey: string) => ({
+  listModels: async () => [{ vendorKey: 'b', modelKey, kind: 'text', availability: { usable: true } }],
+})
 
 function mountBridge() {
   const list = vi.fn()
@@ -30,7 +33,7 @@ describe('promptLibraryApi', () => {
 
   it('asks the text brain with the model the Agent panel picked, so 「跟随 Agent」 follows it', async () => {
     const textBrain = vi.fn().mockResolvedValue({ ok: true, brain: { vendor: 'b', modelKey: 'chat-b' }, status: 'ok' })
-    mockedBridge.mockReturnValue({ promptLibrary: { textBrain } } as never)
+    mockedBridge.mockReturnValue({ promptLibrary: { textBrain }, modelCatalog: catalogWith('chat-b') } as never)
     const store = new Map<string, string>()
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) })
     vi.stubGlobal('window', { dispatchEvent: () => true })
@@ -43,9 +46,9 @@ describe('promptLibraryApi', () => {
     vi.unstubAllGlobals()
   })
 
-  it('strict: throws a settings-pointing error when the chosen model is unavailable; non-strict falls back', async () => {
+  it('strict: a usable selection that disappears after reconciliation still reports the settings error', async () => {
     const textBrain = vi.fn().mockResolvedValue({ ok: false, brain: null, status: 'missing', preferredUnavailable: true })
-    mockedBridge.mockReturnValue({ promptLibrary: { textBrain } } as never)
+    mockedBridge.mockReturnValue({ promptLibrary: { textBrain }, modelCatalog: catalogWith('gone') } as never)
     const store = new Map<string, string>([['nomi.assistantModel', JSON.stringify({ vendorKey: 'b', modelKey: 'gone' })]])
     vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null })
     await expect(getTextBrain({ strict: true })).rejects.toThrow(/no usable text model.*Settings → Models/i)
@@ -54,6 +57,18 @@ describe('promptLibraryApi', () => {
     await expect(getTextBrain()).resolves.toEqual({ vendor: 'a', modelKey: 'chat' })
     expect(textBrain).toHaveBeenLastCalledWith({ vendorKey: 'b', modelKey: 'gone' })
     vi.unstubAllGlobals()
+  })
+
+  it('strict: clears a deleted preference before asking for the default', async () => {
+    const textBrain = vi.fn().mockResolvedValue({ ok: true, brain: { vendor: 'b', modelKey: 'active' } })
+    mockedBridge.mockReturnValue({ promptLibrary: { textBrain }, modelCatalog: catalogWith('active') } as never)
+    const removeItem = vi.fn()
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ vendorKey: 'b', modelKey: 'gone' }), removeItem })
+    try {
+      expect(await getTextBrain({ strict: true })).toEqual({ vendor: 'b', modelKey: 'active' })
+      expect(textBrain).toHaveBeenCalledWith(undefined)
+      expect(removeItem).toHaveBeenCalledOnce()
+    } finally { vi.unstubAllGlobals() }
   })
 
   it('maps valid public and user rows while dropping malformed payloads', async () => {
