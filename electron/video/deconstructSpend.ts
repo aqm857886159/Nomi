@@ -26,6 +26,29 @@ function projectNameOf(projectId: string): string | undefined {
   }
 }
 
+export type TranscribeSpendPlan = {
+  projectId: string;
+  nodeId: string;
+  leg: { vendorKey: string; modelKey: string };
+  parameters: { language: string };
+};
+
+export async function authorizeTranscribeSpend(plan: TranscribeSpendPlan): Promise<string | null> {
+  const projectName = projectNameOf(plan.projectId);
+  return confirmSpendAndMintGrant({
+    projectId: plan.projectId,
+    ...(projectName ? { projectName } : {}),
+    nodeId: plan.nodeId,
+    intent: "transcribe",
+    vendor: plan.leg.vendorKey,
+    modelKey: plan.leg.modelKey,
+    lines: [{ ...plan.leg, parameters: plan.parameters }],
+    legs: [{ role: "transcribe" as const, vendor: plan.leg.vendorKey, modelKey: plan.leg.modelKey }],
+    maxAttemptsPerNode: 1,
+    askWhenCallsAbove: DECONSTRUCT_ASK_ABOVE_CALLS,
+  });
+}
+
 export async function authorizeDeconstructSpend(plan: DeconstructSpendPlan): Promise<string | null> {
   const projectName = projectNameOf(plan.projectId);
   return confirmSpendAndMintGrant({

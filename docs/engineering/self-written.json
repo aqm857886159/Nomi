@@ -79,6 +79,10 @@
       "reason": "技能库读写的传输适配"
     },
     {
+      "path": "electron/capabilityCore/transcriptRead*",
+      "reason": "语音转写只读与检索能力的传输适配（transcript.read 统一契约在 Agent Lane 与 MCP 之间共享唯一执行核心；先查别人见 docs/plan/2026-12-13-e-edit-slice2b-transcript.md ★0）"
+    },
+    {
       "path": "electron/capabilityCore/nodeKind*",
       "reason": "画布节点种类的领域词表"
     },
@@ -2814,6 +2818,31 @@
       ],
       "whyNotIntegrated": "领域约束：Nomi 的模型目录与隐私同意跨 Electron IPC 传输，需要把「主进程健康度确认空（catalog_empty / kind_empty / no_matching_mode）」「钥匙串锁住或 IPC 失败保留 stale」「冷启动未知」作为零运行时依赖的共享契约类型，任何第三方前端请求库都不能直接放进 electron/shared/contracts/ 且不包含 Nomi 的目录确认空领域原因。",
       "revisitWhen": "若未来 W1-B 跨进程引入统一 IpcResult 与远端状态标准包并原生覆盖非空元组与确认空原因时，合并进该共享契约包。"
+    },
+    {
+      "id": "video-transcript-asset-cache",
+      "capability": "按源文件身份（contentHash 或 file:size:mtimeNs:path）落盘持久化视频语音转写片段，并在不同项目 fps 下直接重投影帧区间而不重跑付费 ASR",
+      "status": "justified",
+      "plan": "docs/plan/2026-12-13-e-edit-slice2b-transcript.md",
+      "paths": [
+        "electron/video/transcriptCache.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "复用 Nomi 现有原子写盘与路径校验基础设施（writeJsonFileAtomic / readJsonFileIfExists / assertProjectPathInsideRoot / ProjectAssetStore）",
+          "source": "electron/jsonFile.ts"
+        },
+        {
+          "name": "复用 Nomi 现有帧率解析与视频切分语义（resolveProjectTranscriptFps 与 shotTimeline TranscriptSegment）",
+          "source": "electron/video/shotTimeline.ts"
+        },
+        {
+          "name": "参考 Descript / Premiere Pro 按源文件身份绑定秒级转写并在时间轴帧率下重投影的设计（方案文档 ★0）",
+          "source": "docs/plan/2026-12-13-e-edit-slice2b-transcript.md"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：通用 KV/HTTP 缓存不认识 Nomi 项目目录隔离边界（必须落在 .nomi/cache/transcripts/、严禁写入 assets/ 污染素材库）、不表达无音轨 no_audio / 无时间戳文本 partial / 未转写 untranscribed 诚实状态，也不负责源文件变更失效与按项目帧率 secondsToFrame 重投影；底层原子落盘、路径越界防线与状态词表已全数复用既有基础设施与单一状态 schema。",
+      "revisitWhen": "项目工程包将所有源媒体派生分析结果统一迁入 SQLite/工程清单索引存储时，合入该统一存储层并删除本模块。"
     },
     {
       "id": "single-shot-model-pref-heal",

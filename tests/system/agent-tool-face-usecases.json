@@ -9,6 +9,8 @@
     "list_models",
     "check_job",
     "search_library",
+    "read_transcript",
+    "find_transcript",
     "write_script",
     "draft_shots",
     "generate",
@@ -594,6 +596,30 @@
         "generate"
       ],
       "skillKey": "director-3dbox"
+    },
+    {
+      "id": "U35",
+      "userSays": "看一下主视频的口播台词和每句话在哪些帧",
+      "firstTool": "read_transcript",
+      "proof": [
+        "trajectory",
+        "page"
+      ],
+      "tools": [
+        "read_transcript"
+      ]
+    },
+    {
+      "id": "U36",
+      "userSays": "视频里第几帧提到了价格？",
+      "firstTool": "find_transcript",
+      "proof": [
+        "trajectory",
+        "page"
+      ],
+      "tools": [
+        "find_transcript"
+      ]
     }
   ]
 }
