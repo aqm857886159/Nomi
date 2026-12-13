@@ -1,6 +1,7 @@
 import { declareStoreLifetime } from '../../project/storeLifetime'
 import { create } from 'zustand'
 import { getDesktopBridge } from '../../../desktop/bridge'
+import { ignoreExpectedError } from '../../../../electron/shared/expectedError'
 import { DEFAULT_CANVAS_MENU_PREFERENCE_SETTINGS, normalizeCanvasMenuPreferenceSettings, type CanvasMenuPreferenceSettings } from '../../../../electron/shared/contracts/canvasMenuPreference'
 
 type PreferenceState = {
@@ -24,7 +25,7 @@ export const useCanvasMenuPreferenceStore = create<PreferenceState>((set) => ({
     const current = ++revision
     const previous = useCanvasMenuPreferenceStore.getState().preference
     set({ preference })
-    const write = writes.catch(() => {}).then(async () => {
+    const write = writes.catch((error) => ignoreExpectedError('canvas-menu-preference-prior-write-failed', error)).then(async () => {
       const bridge = getDesktopBridge()?.settings?.canvasMenuPreference
       if (bridge) await bridge.set(preference)
     })

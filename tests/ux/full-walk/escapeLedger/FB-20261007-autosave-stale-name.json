@@ -8,13 +8,18 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "reviewed",
+  "status": "fixed",
   "manualReview": "reviewed",
+  "fixedInPr": 1060,
   "evidence": [
     "渲染层真实路径测试（真仓库 + 真保存队列）在 main 上红 2 条、修后全绿；变异（桌面端重新带上 name）红 1 条",
-    "主进程矩阵：7 个不归渲染层的字段逐个断言不被陈旧值覆盖"
+    "主进程矩阵：7 个不归渲染层的字段逐个断言不被陈旧值覆盖",
+    "2026-12-13 origin/main (f6068df88) 结账复核：PR #1060（d0fd7c16f、3362f0f7c）已合入，electron/workspace/workspaceRepository.contentSaveOwnership.test.ts 实跑全绿"
   ],
-  "completionCommits": [],
+  "completionCommits": [
+    "d0fd7c16f",
+    "3362f0f7c"
+  ],
   "rootCauseContract": "docs/fixes/2026-10-07-autosave-keeps-rename.root-cause.json",
   "classCheck": {
     "kind": "matrix",

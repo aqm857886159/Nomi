@@ -2,6 +2,7 @@ import { createAssistantMessageEventStream, type AssistantMessage, type Assistan
   type AssistantMessageEventStream } from '@earendil-works/pi-ai';
 import type { RuntimeErrorFacts } from '../shared/agentCapabilities/transportContracts.js';
 import { laneModelTimeoutMessage } from '../shared/agentLane/laneAssistantFault.js';
+import { ignoreExpectedError } from '../shared/expectedError.js';
 
 /**
  * 三个超时相位。**派生，不重抄**：这几个词是 `RuntimeErrorFacts.timeoutPhase` 的合同，错误事实与
@@ -62,7 +63,7 @@ export function observeNativeStream(
   // for both ordinary Agent iteration and the summarizer's result()-only use.
   const completion = Promise.race([output.result(), fault]);
   output.result = () => completion;
-  void completion.catch(() => {});
+  void completion.catch((error) => ignoreExpectedError('lane-stream-race-completion-already-surfaced', error));
   let closed = false;
   let timer: unknown;
   let iterator: AsyncIterator<AssistantMessageEvent> | undefined;
@@ -75,7 +76,7 @@ export function observeNativeStream(
     options.signal?.removeEventListener('abort', onAbort);
     // A provider may ignore abort or keep next()/return() pending forever.
     // Closing our output must never await its cleanup.
-    try { void Promise.resolve(iterator?.return?.()).catch(() => {}); } catch { /* best effort */ }
+    try { void Promise.resolve(iterator?.return?.()).catch((error) => ignoreExpectedError('lane-stream-iterator-return-best-effort', error)); } catch { /* best effort */ }
   };
   const fail = (error: unknown) => {
     if (closed) return;

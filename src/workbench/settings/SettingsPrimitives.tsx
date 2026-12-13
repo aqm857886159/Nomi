@@ -42,7 +42,7 @@ export function SettingsPageHeader({
     <header
       data-board={boardAnchor}
       className={cn(
-        'flex h-14 min-h-14 flex-none items-center gap-2 border-b border-nomi-line bg-nomi-paper px-4 pr-12',
+        'flex h-14 min-h-14 flex-none items-center gap-2 border-b border-nomi-line-soft bg-nomi-paper px-4 pr-12',
         className,
       )}
     >
@@ -112,7 +112,7 @@ export function SettingsGroup({
       ) : null}
       <div
         className={cn(
-          'min-w-0 divide-y divide-nomi-line border-y border-nomi-line bg-nomi-paper',
+          'min-w-0 overflow-hidden rounded-nomi-lg border border-nomi-line-soft bg-nomi-ink-05/40 divide-y divide-nomi-line-soft',
           contentClassName,
         )}
       >
@@ -241,7 +241,7 @@ export function SettingsLogoFrame({
   return (
     <span
       className={cn(
-        'grid size-7 shrink-0 place-items-center overflow-hidden rounded-nomi-sm border border-nomi-line bg-nomi-paper',
+        'grid size-7 shrink-0 place-items-center overflow-hidden rounded-nomi-sm border border-nomi-line-soft bg-nomi-paper',
         className,
       )}
     >

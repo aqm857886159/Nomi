@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { IconEye, IconTrash } from '@tabler/icons-react'
 import { DecisionBar, DesignButton, DesignSwitch, ICON_TIERS } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
+import { logRendererWarn } from '../../desktop/rendererLog'
 import {
   ensureTelemetryMigrated,
   markAgentConsentScopeAsked,
@@ -27,7 +28,9 @@ export function TelemetrySection(): JSX.Element {
       const [next, local] = await Promise.all([api.get(), api.summary()])
       setSettings(next)
       setSummary(local)
-    } catch { /* old preload or unavailable settings: remain quiet */ }
+    } catch (error) {
+      logRendererWarn('telemetry-settings-refresh-failed', undefined, error)
+    }
   }, [api])
 
   React.useEffect(() => { void refresh() }, [refresh])
@@ -77,7 +80,7 @@ export function TelemetrySection(): JSX.Element {
   const conversationChecked = Boolean(basicEnabled && settings?.contentEnabled)
   return (
     <section
-      className="divide-y divide-nomi-line"
+      className="divide-y divide-nomi-line-soft"
       data-settings-section="telemetry"
       data-telemetry-state={settings?.status || 'loading'}
     >
@@ -173,7 +176,7 @@ export function TelemetrySection(): JSX.Element {
               {t('settings.general.telemetry.viewSummary')}
             </DesignButton>
             {confirmingDelete ? (
-              <div className="flex flex-wrap items-center gap-2 rounded-nomi-sm border border-nomi-line px-2 py-1" data-telemetry-delete-confirm>
+              <div className="flex flex-wrap items-center gap-2 rounded-nomi-sm border border-nomi-line-soft px-2 py-1" data-telemetry-delete-confirm>
                 <span className="text-caption text-nomi-ink-60">{t('settings.general.telemetry.deleteConfirm')}</span>
                 <DecisionBar
                   inline

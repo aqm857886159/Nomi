@@ -68,7 +68,8 @@ const APPROVED_NON_MODEL_SECTION_SHA256 = {
   //             正向断言见下方 paints a rejected location line in the danger colour。
   // 2026-12-08（Settings Bar Option C）：分区导航与紧凑账户卡 + 27 条普查硬伤收敛 + Slice 4 双开关预留槽 + Bug 2 客户端预选 + 统一 4px/DesignButton/SettingsRow。
   'ProjectLocationSection.tsx': '89ce6c35ca4cbdf223544a1059648bfeef844be0bfe80b881a7194454f777e0f',
-  'AiModelsSection.tsx': '532ccbd416e35f0ea2df0b36dc1b9abdba5692d1e17379ea36ba4fbcfb3d8ea0',
+  // 2026-12-13（Meta-Rules Wave A）：AiModelsSection 仅将既有同步空 catch 改为 logRendererWarn('ai-models-settings-init-failed')，布局与文案未变；正向断言见下方 keeps the last catalog when a read fails。
+  'AiModelsSection.tsx': 'c21bc7308f910e34d911a6d66cb99ef6fd18783715921dc94f548a7b4af37e5d',
   'AutomationPermissionsSection.tsx': '858e1b9687dc08f83347d1af71dfa1a6aad8f559d8d23859d095087f6320d0fd',
   'CanvasGestureSection.tsx': '96b34892d4f6c8f5a305037eff6507cbd6a7281f97e44164493cd1413e607a4b',
   'AboutSection.tsx': '3ba22de364192a84932b784a657fd483c99bdfefba5241e1939df65b3d4bedca',
@@ -341,6 +342,7 @@ describe('settings dialog structure', () => {
     expect(aiModelsSource, '读失败不许清空供应商').not.toContain('setProviders([])')
     expect(aiModelsSource, '读失败不许清空模型').not.toContain('setModels([])')
     expect(aiModelsSource).toContain('if (Array.isArray(values)) setModels(values)')
+    expect(aiModelsSource, '初始化读取异常记告警而不静默吞错').toContain("logRendererWarn('ai-models-settings-init-failed'")
   })
 
   // 2026-10-09（#1135 更新提醒）：About 里原来自带一整套下载 / 重启 / 重试 / 发版说明 UI（与更新弹窗各说各话），
@@ -526,5 +528,40 @@ describe('settings dialog structure', () => {
     expect(html).toContain(`aria-label="${zhCN.theme.switchToDark}"`)
     expect(html).not.toContain('aria-label="undefined"')
     expect(html).toContain(`>${zhCN.theme.light}<`)
+  })
+
+  // 2026-12-13 UI-1 + UI-4 用户拍板「按照推荐全部一起落地」：
+  // 消灭设置页与同族面的通栏 border-y/divide-y 硬横线汤，升级为圆角柔和色块卡 + 软细线；
+  // 分镜表去双轨线、时间轴工具组去切口硬框。
+  it('uses rounded tonal grouped cards with soft dividers across Settings and sibling surfaces (UI-1 + UI-4)', () => {
+    const primitives = readCode(path.join(settingsDirectory, 'SettingsPrimitives.tsx'))
+    expect(primitives).toContain('overflow-hidden rounded-nomi-lg border border-nomi-line-soft bg-nomi-ink-05/40 divide-y divide-nomi-line-soft')
+    expect(primitives).not.toContain('border-y border-nomi-line')
+    expect(primitives).not.toContain('divide-y divide-nomi-line ')
+
+    for (const file of [
+      'src/workbench/settings/AttentionSoundSection.tsx',
+      'src/workbench/settings/ScreenshotHotkeySection.tsx',
+      'src/workbench/settings/TelemetrySection.tsx',
+      'src/ui/community/FeedbackShareContent.tsx',
+      'src/workbench/onboarding/OnboardingChecklist.tsx',
+      'src/ui/onboarding/AdapterTaskWorkspace.tsx',
+      'src/ui/onboarding/ModelCapabilitySummary.tsx',
+      'src/ui/onboarding/ModelCapabilityEditor.tsx',
+      'src/ui/onboarding/ModelSettingsWorkspacePages.tsx',
+      'src/ui/onboarding/ModelSettingsSecondaryPages.tsx',
+    ]) {
+      const code = readCode(path.join(process.cwd(), file))
+      expect(code, `${file} 不应保留通栏硬横线 border-y border-nomi-line`).not.toMatch(/\bborder-y\s+border-nomi-line(?![\w-])/)
+      expect(code, `${file} 不应保留重色分割线 divide-y divide-nomi-line`).not.toMatch(/\bdivide-y\s+divide-nomi-line(?![\w-])/)
+    }
+
+    const storyboardTable = readCode(path.join(process.cwd(), 'src/workbench/creation/storyboard/StoryboardShotTable.tsx'))
+    expect(storyboardTable).not.toContain('divide-y divide-nomi-line-soft')
+    expect(storyboardTable).toContain('rounded-nomi-lg border border-nomi-line-soft')
+
+    const previewBar = readCode(path.join(process.cwd(), 'src/workbench/preview/PreviewControlBar.tsx'))
+    expect(previewBar).not.toContain('-top-[7px]')
+    expect(previewBar).toContain('bg-nomi-ink-05/70')
   })
 })

@@ -3,6 +3,7 @@ import { appFetch } from '../appFetch'
 import { prepareLaneSkillContext } from './laneInputPreparation'
 import { restoreLaneDraftInputs } from './laneRestoredInput'
 import { resolveProjectAgentAttachmentClaims } from '../assets/projectAssetStore'
+import { logWarn } from '../logging/logger'
 import type { IpcMainInvokeEvent } from 'electron'
 import { createRequire } from 'node:module'
 import type { MigrateLaneLegacy } from '../shared/agentLane/laneLegacyMigrationContract'
@@ -249,8 +250,9 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
                 try { await opened.configureModel(resolved.config) } catch (error) { selected = previous; throw error }
               }
               return
-            } catch {
+            } catch (error) {
               // Fall back to read-only preview if newly selected model is temporarily unavailable.
+              logWarn('agent', 'lane-model-reconfigure-fallback', undefined, error)
             }
           }
           opened.previewModel?.(peekModelConfig(parsed.model))

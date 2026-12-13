@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next'
 import type { TelemetrySettingsView } from '../../../../electron/shared/contracts/telemetry'
 import { DesignButton, DesignCheckbox } from '../../../design'
 import { getDesktopBridge } from '../../../desktop/bridge'
+import { logRendererWarn } from '../../../desktop/rendererLog'
 import {
   ensureTelemetryMigrated,
   hasAskedAgentConsent,
@@ -108,8 +109,8 @@ export function V4ConsentCard({
         : await api.set({ enabled: false })
       setSettings(next)
       notifyTelemetrySettingsChanged()
-    } catch {
-      /* ignore */
+    } catch (error) {
+      logRendererWarn('telemetry-consent-update-failed', undefined, error)
     }
   }
 

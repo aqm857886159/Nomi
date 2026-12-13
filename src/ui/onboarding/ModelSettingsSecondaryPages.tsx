@@ -60,7 +60,7 @@ export function ConnectionWorkspacePage({
       <div className="mx-auto w-full max-w-[920px] flex-1 p-4">
         {handoff ? (
           <section
-            className="mb-4 flex flex-col gap-3 border-y border-nomi-line bg-nomi-ink-05 px-3 py-3 sm:flex-row sm:items-center"
+            className="mb-4 flex flex-col gap-3 rounded-nomi-lg border border-nomi-line-soft bg-nomi-ink-05/40 px-3 py-3 sm:flex-row sm:items-center"
             data-model-registration-handoff
             role="status"
           >

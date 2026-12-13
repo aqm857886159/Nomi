@@ -4,6 +4,7 @@
 import { anonymousAssetHostingOrigins } from "./catalog/assetLocalization";
 import { describeNetworkError } from "./systemProxy";
 import { appFetch } from "./appFetch";
+import { ignoreExpectedError } from "./shared/expectedError";
 
 /** 单次探测超时：够慢网络握手，又不至于让用户对着转圈干等。 */
 const PROBE_TIMEOUT_MS = 8000;
@@ -46,8 +47,9 @@ export async function probeOutbound(
       const response = await fetchImpl(target, { method: "GET", signal: controller.signal });
       try {
         await response.body?.cancel();
-      } catch {
+      } catch (error) {
         // 响应已证明网络可达；释放未读 body 是 best-effort，清理失败不能改写连通性事实。
+        ignoreExpectedError("proxy-probe-body-cancel-best-effort", error);
       }
       tried.push({ target, ok: true, ms: Date.now() - startedAt, error: "" });
     } catch (error) {

@@ -72,8 +72,8 @@ export function ModelAccountCard({ vendor, name, logo, onReplaceKey, onAddress, 
       : t('settings.modelsHome.unavailable')
 
   return (
-    <section data-model-account={vendor} className="rounded-nomi border border-nomi-line bg-nomi-paper">
-      <header className="flex items-center gap-3 border-b border-nomi-line px-3 py-3">
+    <section data-model-account={vendor} className="overflow-hidden rounded-nomi border border-nomi-line-soft bg-nomi-ink-05/40">
+      <header className="flex items-center gap-3 border-b border-nomi-line-soft px-3 py-3">
         <SettingsLogoFrame className="size-8">
           <VendorLogoImage src={brandLogo} className="size-full" />
         </SettingsLogoFrame>
@@ -148,7 +148,7 @@ export function ModelAccountCard({ vendor, name, logo, onReplaceKey, onAddress, 
 
       <div
         data-model-account-summary-grid
-        className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-3 border-t border-nomi-line px-3 py-3 text-caption text-nomi-ink-60"
+        className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-3 border-t border-nomi-line-soft px-3 py-3 text-caption text-nomi-ink-60"
       >
         <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
           <p className="m-0">

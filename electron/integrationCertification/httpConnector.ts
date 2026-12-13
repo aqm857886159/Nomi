@@ -4,6 +4,7 @@ import { readCatalog } from "../catalog/catalogStore";
 import { decryptApiKeyRecord } from "../catalog/secrets";
 import { mergeHeadersCaseInsensitive } from "../jsonUtils";
 import { guessModelKind } from "../catalog/modelKindHeuristic";
+import { logWarn } from "../logging/logger";
 import type { AiSdkProviderKind, BillingModelKind } from "../catalog/types";
 import type { VendorAuthType } from "../shared/catalog/vendorAuth";
 import { isPrivateHost } from "../networkHostPolicy";
@@ -158,9 +159,10 @@ export class HttpProviderConnector {
           authScope: input.apiKey ? "user" : undefined,
         });
       }
-    } catch {
+    } catch (error) {
       // Local runtime probing is an enhancement; the canonical remote model
       // list probe remains authoritative when it cannot be reached.
+      logWarn("onboarding", "local-runtime-probe-failed", undefined, error);
     }
     if (localRuntime && (localRuntime.identity === "confirmed" || localRuntime.version)) {
       if (localRuntime.health === "unauthorized") throw new Error("model_discovery_auth");
