@@ -5,7 +5,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "canvas.read",
-      "description": "Read canvas nodes (id, kind, title, prompt, model, status), shot rows, ticks, links, groups and selection. Before any change to shots, links or groups; whenever the user asks what is on the canvas or what is still waiting on them; and when they name shot-table shots by number (\"remake shots 2-3\"). Do not use it to read the script (read_script), the timeline (read_timeline) or the media library (look_at_media). It never changes anything. Takes no arguments. Every id you pass to a write verb comes from here; inventing an id is the most common way an edit fails. Nothing changes; it only reads.",
+      "description": "Read all canvas nodes (id, kind, title, prompt, model, status), shot rows and checks, links, groups and selection. Before any change to shots, links or groups; whenever the user asks what is on the canvas or what is still waiting on them; and when they name shot-table shots by number (\"remake shots 2-3\"). Do not use it to read the script (read_script), the timeline (read_timeline) or the media library (look_at_media). It never changes anything. Takes no arguments. Every id you pass to a write verb comes from here; inventing an id is the most common way an edit fails. Nothing changes; it only reads.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -24,9 +24,9 @@
       "profileReason": null,
       "profiles": null,
       "promptGuidelines": [
-        "Read before you write. Use only IDs read in this conversation."
+        "Write only IDs read in this conversation. Never guess."
       ],
-      "promptSnippet": "Read canvas nodes (id, kind, title, prompt, model, status), shot rows, ticks, links, groups and selection.",
+      "promptSnippet": "Read all canvas nodes (id, kind, title, prompt, model, status), shot rows and checks, links, groups and selection.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {},
@@ -37,7 +37,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "document.read",
-      "description": "Read plain text from the full creation document or selection. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \"this\" or \"here\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.",
+      "description": "Read the full creation document or the user's current selection as plain text. Before editing the script, when splitting it into shots, and when the user is on the creation page and says \"this\" or \"here\" about the script (use scope selection — selection exists only there; on other pages those words mean what is selected on that page). Not for shots or canvas content (look_at_canvas). An empty selection means ask, not guess. scope is full (default) or selection. Long text is truncated to the first 2000 lines or 50KB; the result says so when that happens. Nothing changes; it only reads.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -58,7 +58,7 @@
       "internalGroup": null,
       "mcpTransportFields": {
         "documentId": {
-          "description": "Which document to act on. Omit to use the project's active creation document.",
+          "description": "Defaults to the active creation document.",
           "minLength": 1,
           "type": "string"
         }
@@ -68,9 +68,9 @@
       "profileReason": null,
       "profiles": null,
       "promptGuidelines": [
-        "Read before you write. Use only IDs read in this conversation."
+        "Write only IDs read in this conversation. Never guess."
       ],
-      "promptSnippet": "Read plain text from the full creation document or selection.",
+      "promptSnippet": "Read the full creation document or the user's current selection as plain text.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -90,7 +90,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "timeline.read",
-      "description": "Read timeline revision and metadata. Before edit_timeline, and when the user talks about a moment (\"the part around 0:30\" — pass startFrame and endFrame to read only that range). Not for canvas shots that are not on the timeline yet (look_at_canvas). Frames, not seconds: convert with the fps this verb returns. Give both startFrame and endFrame for a range, or neither for the whole timeline. Nothing changes; it only reads.",
+      "description": "Read timeline metadata and revision, optionally by startFrame and endFrame. Before edit_timeline, and when the user talks about a moment (\"the part around 0:30\" — pass startFrame and endFrame to read only that range). Not for canvas shots that are not on the timeline yet (look_at_canvas). Frames, not seconds: convert with the fps this verb returns. startFrame and endFrame are optional integer frames at the project fps; give both to read one range, neither to read the whole timeline (which is the only call that returns the revision). Nothing changes; it only reads.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -116,9 +116,9 @@
       "profileReason": null,
       "profiles": null,
       "promptGuidelines": [
-        "Read before you write. Use only IDs read in this conversation."
+        "Write only IDs read in this conversation. Never guess."
       ],
-      "promptSnippet": "Read timeline revision and metadata.",
+      "promptSnippet": "Read timeline metadata and revision, optionally by startFrame and endFrame.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -140,7 +140,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "timeline.read",
-      "description": "Pass frame alone for a composite. Check framing, text or transitions before and after an edit. Use read_timeline for metadata. frame is zero-based. Nothing changes; it only reads.",
+      "description": "Supply frame alone to see one composite image. Check framing, text or transitions before and after an edit. Use read_timeline for metadata. frame is zero-based. Nothing changes; it only reads.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -161,7 +161,7 @@
       "profileReason": null,
       "profiles": null,
       "promptGuidelines": null,
-      "promptSnippet": "Pass frame alone for a composite.",
+      "promptSnippet": "Supply frame alone to see one composite image.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -182,7 +182,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "asset.read",
-      "description": "Search project media or inspect one asset (record, codec, frame usage, waveform buckets). The user asks whether a kind of footage exists, or you need an asset id for a reference or a timeline edit. It reports container facts only and never describes what is visible or audible. Not for canvas nodes (look_at_canvas) or timeline clips (read_timeline). Give query, kinds and limit to search; give assetId alone to read one asset's record and facts; add startFrame and endFrame to validate a source-frame range; add waveform to read amplitude buckets for a seconds range. Nothing changes; it only reads.",
+      "description": "Search project media or inspect one asset's record, codec, frame usage or waveform. The user asks whether a kind of footage exists, or you need an asset id for a reference or a timeline edit. It reports container facts only and never describes what is visible or audible. Not for canvas nodes (look_at_canvas) or timeline clips (read_timeline). Give query, kinds and limit to search; give assetId alone to read one asset's record and facts; add startFrame and endFrame to validate a source-frame range; add waveform to read amplitude buckets for a seconds range. Nothing changes; it only reads.",
       "effect": "read",
       "effectGroups": null,
       "examples": [
@@ -220,23 +220,23 @@
       "profileReason": null,
       "profiles": null,
       "promptGuidelines": [
-        "Read before you write. Use only IDs read in this conversation."
+        "Write only IDs read in this conversation. Never guess."
       ],
-      "promptSnippet": "Search project media or inspect one asset (record, codec, frame usage, waveform buckets).",
+      "promptSnippet": "Search project media or inspect one asset's record, codec, frame usage or waveform.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
           "assetId": {
-            "description": "Stable asset id from a look_at_media search, a canvas read or a timeline read — never a filename or path.\nminLength=1.\nmaxLength=512.",
+            "description": "ID from media search, canvas or timeline. Never a path or filename.\nminLength=1.\nmaxLength=512.",
             "type": "string"
           },
           "endFrame": {
-            "description": "With assetId: last source frame (exclusive), greater than startFrame.",
+            "description": "Exclusive source frame after startFrame.",
             "minimum": 1,
             "type": "integer"
           },
           "kinds": {
-            "description": "Narrow a search to these media kinds.",
+            "description": "Media kind filter.",
             "items": {
               "enum": [
                 "image",
@@ -249,37 +249,37 @@
             "type": "array"
           },
           "limit": {
-            "description": "Maximum search results; the host enforces a default and a cap.",
+            "description": "Result count (host default and cap).",
             "maximum": 100,
             "minimum": 1,
             "type": "integer"
           },
           "query": {
-            "description": "Free-text search over the media library.\nmaxLength=200.",
+            "description": "Media search text.\nmaxLength=200.",
             "type": "string"
           },
           "startFrame": {
-            "description": "With assetId: first source frame of the range to validate (asset frame rate, not project fps).",
+            "description": "With assetId, validate from this frame at source fps.",
             "minimum": 0,
             "type": "integer"
           },
           "waveform": {
             "additionalProperties": false,
-            "description": "With assetId: read peak and RMS amplitude buckets for one audio range.",
+            "description": "With assetId, read peak and RMS by bucket.",
             "properties": {
               "buckets": {
-                "description": "How many amplitude buckets to return.",
+                "description": "Amplitude bucket count.",
                 "maximum": 256,
                 "minimum": 1,
                 "type": "integer"
               },
               "endSeconds": {
-                "description": "End of the audio range, seconds; greater than startSeconds.",
+                "description": "End in seconds, after startSeconds.",
                 "exclusiveMinimum": 0,
                 "type": "number"
               },
               "startSeconds": {
-                "description": "Start of the audio range, seconds from the asset start.",
+                "description": "Seconds from asset start.",
                 "minimum": 0,
                 "type": "number"
               }
@@ -317,7 +317,7 @@
         "internal"
       ],
       "promptGuidelines": [
-        "Read before you write. Use only IDs read in this conversation."
+        "Write only IDs read in this conversation. Never guess."
       ],
       "promptSnippet": "Read the models the user has connected: each model's modes, parameters with allowed values, and reference slots.",
       "publishedJsonSchema": {
@@ -372,7 +372,7 @@
         "internal"
       ],
       "promptGuidelines": [
-        "Read before you write. Use only IDs read in this conversation."
+        "Write only IDs read in this conversation. Never guess."
       ],
       "promptSnippet": "Read one generation or export job: its stage, progress, result reference and what it has cost so far.",
       "publishedJsonSchema": {
@@ -466,7 +466,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "document.write",
-      "description": "Write creation document prose at the cursor, over the selection or at the end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Write prose at the cursor, over the selection or at document end. The user asks you to write, rewrite, tighten or extend script text. Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace. content is the exact text; where is cursor, selection or end. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -484,7 +484,7 @@
       "internalGroup": null,
       "mcpTransportFields": {
         "documentId": {
-          "description": "Which document to act on. Omit to use the project's active creation document.",
+          "description": "Defaults to the active creation document.",
           "minLength": 1,
           "type": "string"
         }
@@ -494,18 +494,18 @@
       "profileReason": null,
       "profiles": null,
       "promptGuidelines": [
-        "Write finished prose only. No diffs, change summaries or plans."
+        "Write finished prose. Never send a diff, summary or plan."
       ],
-      "promptSnippet": "Write creation document prose at the cursor, over the selection or at the end.",
+      "promptSnippet": "Write prose at the cursor, over the selection or at document end.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
           "content": {
-            "description": "The exact text to write. Plain prose or Markdown, never a diff or a summary of the change.\nminLength=1.",
+            "description": "Exact prose or Markdown. No diffs or summaries.\nminLength=1.",
             "type": "string"
           },
           "where": {
-            "description": "cursor inserts at the user's cursor; selection replaces the selected text; end appends to the document.",
+            "description": "cursor inserts, selection replaces, end appends.",
             "enum": [
               "cursor",
               "selection",
@@ -569,7 +569,7 @@
         "internal"
       ],
       "promptGuidelines": [
-        "Read before you write. Use only IDs read in this conversation.",
+        "Write only IDs read in this conversation. Never guess.",
         "When YOU compose a node prompt (the user asked you to write or polish it, or only described an idea): high-quality generation prompt, in the SAME language as the user (Chinese user → Chinese prompt). Write it as a STRUCTURED skeleton, not a run-on sentence. When the user supplied the exact prompt text, copy it verbatim instead and add nothing (no extra atmosphere, light or style words). The skeleton:\n- character/scene reference card: stable appearance/environment description + unified style keywords (neutral full-body pose for a character, empty wide establishing shot for a scene; no plot action).\n- image / keyframe shot: scene·time·light → subject·action·expression → shot language (wide / close-up / low-angle…) → style keywords.\n- video shot: camera move (push / pull / pan / track…) → on-screen action progression → rhythm & duration feel; do NOT restate the static keyframe description.\nKeep the same subject's appearance description consistent across shots. agent-artifact nodes carry no prompt: send an empty string."
       ],
       "promptSnippet": "Create or update image, video, audio or 3D shot drafts in the project; document plans are saved without automatic canvas placement.",
@@ -844,7 +844,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "canvas.write",
-      "description": "Link existing nodes by reference or tidy the canvas. The user asks to connect, link or tidy. It cannot create shots or any generating node — such a request is rejected and draft_shots is named instead. Not for hand-authored artifacts (make_artifact) or staging and camera references (stage_shot). links[] (fromId, toId, role) connect existing nodes; tidy true re-lays out the canvas (optionally one categoryId). All ids from look_at_canvas. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Link existing nodes as references or tidy layout. The user asks to connect, link or tidy. It cannot create shots or any generating node — such a request is rejected and draft_shots is named instead. Not for hand-authored artifacts (make_artifact) or staging and camera references (stage_shot). links[] (fromId, toId, role) connect existing nodes; tidy true re-lays out the canvas (optionally one categoryId). All ids from look_at_canvas. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
       "effect": "reversible_local",
       "effectGroups": [
         "canvas-node-creation"
@@ -875,10 +875,10 @@
         "internal"
       ],
       "promptGuidelines": [
-        "Read before you write. Use only IDs read in this conversation.",
-        "Canvas edits are local and reversible. Describe changes using the returned userSees."
+        "Write only IDs read in this conversation. Never guess.",
+        "Local and reversible. Report only what userSees confirms."
       ],
-      "promptSnippet": "Link existing nodes by reference or tidy the canvas.",
+      "promptSnippet": "Link existing nodes as references or tidy layout.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -896,7 +896,7 @@
                   "type": "string"
                 },
                 "role": {
-                  "description": "Default reference. For keyframes use character_ref for cast or style_ref for style. first_frame starts video from an image or, with explicit opt-in, a video's last frame. Check target model slots per mode. Text nodes supply only prompt context to: text, character, scene, image, keyframe, video, model3d. Only the generic reference mode works for text. These kinds produce nothing to reference: shot_table, clip, shot, output, model3d, agent-artifact. Unsupported edges appear in skippedEdges.",
+                  "description": "Default reference. Keyframes use character_ref for cast, style_ref for style. first_frame uses an image or an explicitly approved video end frame. Check model slots per mode. Text nodes supply only prompt context to: text, character, scene, image, keyframe, video, model3d. Only the generic reference mode works for text. These kinds produce nothing to reference: shot_table, clip, shot, output, model3d, agent-artifact. Unsupported edges appear in skippedEdges.",
                   "enum": [
                     "reference",
                     "first_frame",
@@ -933,7 +933,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "canvas.write",
-      "description": "Add your hand-authored SVG, HTML, Markdown, table or text to the canvas. The user wants a chart, table, mood board, comparison sheet or diagram that you can author directly without a generation model. Not for images or video that need a model (draft_shots), not for links or layout (arrange_canvas), not for staging references (stage_shot). fileType, title and content; the content is the whole file. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Add your own SVG, HTML, Markdown, table or text to the canvas. The user wants a chart, table, mood board, comparison sheet or diagram that you can author directly without a generation model. Not for images or video that need a model (draft_shots), not for links or layout (arrange_canvas), not for staging references (stage_shot). fileType, title and content; the content is the whole file. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
       "effect": "reversible_local",
       "effectGroups": [
         "canvas-node-creation"
@@ -960,9 +960,9 @@
         "internal"
       ],
       "promptGuidelines": [
-        "Canvas edits are local and reversible. Describe changes using the returned userSees."
+        "Local and reversible. Report only what userSees confirms."
       ],
-      "promptSnippet": "Add your hand-authored SVG, HTML, Markdown, table or text to the canvas.",
+      "promptSnippet": "Add your own SVG, HTML, Markdown, table or text to the canvas.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -1022,7 +1022,7 @@
         "internal"
       ],
       "promptGuidelines": [
-        "Canvas edits are local and reversible. Describe changes using the returned userSees."
+        "Local and reversible. Report only what userSees confirms."
       ],
       "promptSnippet": "Replace or append node text for free without generation.",
       "publishedJsonSchema": {
@@ -2185,7 +2185,7 @@
       },
       "alsoCovers": null,
       "contractId": "timeline.write",
-      "description": "Apply one timeline transaction at the revision you read. Cut, reframe, mix audio, edit text or add transitions. Not without a fresh read_timeline — a stale revision is rejected and resending it cannot succeed. Not for shot content (draft_shots). To revert use undo. Use baseRevision, summary and 1-128 operations: move, remove (media), split, trim, source-window, ripple, transition, clip-audio, clip-framing (patch visual clips), text. Text add uses id, text, style and range. edit/style/time/layout/remove use clipId. Only add/layout take position, scale or fontFamily. Supply at least one for layout. The user sees the plan highlighted with a review card before it applies (in full-auto mode it applies and the result says so). The edit is reversible.",
+      "description": "Apply one edit at the read revision. Cut, reframe, mix audio, edit text or add transitions. Not without a fresh read_timeline — a stale revision is rejected and resending it cannot succeed. Not for shot content (draft_shots). To revert use undo. Use baseRevision, summary and 1-128 operations: move, remove (media), split, trim, source-window, ripple, transition, clip-audio, clip-framing (patch visual clips), text. Text add uses id, text, style and range. edit/style/time/layout/remove use clipId. Only add/layout take position, scale or fontFamily. Supply at least one for layout. The user sees the plan highlighted with a review card before it applies (in full-auto mode it applies and the result says so). The edit is reversible.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -2216,10 +2216,10 @@
         "internal"
       ],
       "promptGuidelines": [
-        "Use integer frames at the timeline fps for positions and durations. Convert seconds first.",
-        "Plan from a fresh timeline read. Pass its revision as baseRevision."
+        "Use integer frames at the timeline fps for all positions and durations.",
+        "Read the timeline first. Plan from that read and pass its revision as baseRevision."
       ],
-      "promptSnippet": "Apply one timeline transaction at the revision you read.",
+      "promptSnippet": "Apply one edit at the read revision.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2510,7 +2510,7 @@
       },
       "alsoCovers": null,
       "contractId": "timeline.write",
-      "description": "Undo your change using its returned changeId. The user says undo, go back, or that the last change was wrong. It cannot un-spend money or un-export; those are not undoable and check_job or cancel_job are the verbs there. If a later edit touched the same object, undo is rejected with the conflict reason. changeId from any reversible Agent write; expectedRevision is required only for a timeline change and may be omitted for a canvas change. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Undo your reversible change by returned changeId. The user says undo, go back, or that the last change was wrong. It cannot un-spend money or un-export; those are not undoable and check_job or cancel_job are the verbs there. If a later edit touched the same object, undo is rejected with the conflict reason. changeId from any reversible Agent write; expectedRevision is required only for a timeline change and may be omitted for a canvas change. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -2534,7 +2534,7 @@
         "internal"
       ],
       "promptGuidelines": null,
-      "promptSnippet": "Undo your change using its returned changeId.",
+      "promptSnippet": "Undo your reversible change by returned changeId.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -2983,7 +2983,7 @@
       },
       "alsoCovers": null,
       "contractId": "model.onboarding.setup",
-      "description": "Open Nomi's credential page for one provider so the user can paste its key, and start a setup. The user asks to connect a provider or a model that Nomi does not have yet. It never accepts, asks for or stores an API key, and it cannot decide where a key is sent: the address is confirmed by the user on that page. Once the key is saved, describe the provider's API with submit_model_declaration. To hide or show models that are already connected use show_provider_models; to delete one use remove_model_provider. name is the provider's display name. docs is the API documentation: either the text itself or one http(s) URL per line. suggestedBaseUrl is only pre-filled on the page for the user to confirm. Pass vendorKey instead of name to adjust a connection that already exists; only its name, its proxy switch and reissuing the key can change there. A Nomi panel opens for the user; this call stores nothing by itself.",
+      "description": "Open provider key setup. The user asks to connect a provider or a model that Nomi does not have yet. It never accepts, asks for or stores an API key, and it cannot decide where a key is sent: the address is confirmed by the user on that page. Once the key is saved, describe the provider's API with submit_model_declaration. To hide or show models that are already connected use show_provider_models; to delete one use remove_model_provider. name is the provider's display name. docs is the API documentation: either the text itself or one http(s) URL per line. suggestedBaseUrl is only pre-filled on the page for the user to confirm. Pass vendorKey instead of name to adjust a connection that already exists; only its name, its proxy switch and reissuing the key can change there. A Nomi panel opens for the user; this call stores nothing by itself.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -3015,35 +3015,35 @@
         "mcp"
       ],
       "promptGuidelines": [
-        "A first call looks like {\"action\": \"connect_provider\", \"name\": \"Higgsfield\", \"docs\": \"https://docs.higgsfield.ai/api-reference\", \"suggestedBaseUrl\": \"https://platform.higgsfield.ai\"}, then hand the card over with {\"action\": \"submit_declaration\", \"setupId\": \"the id it returned\", \"declaration\": \"the card as JSON text\"}.",
-        "Nothing on this tool spends the user's credit, and nothing here can decide where a saved key is sent: that address is confirmed by the user on Nomi's own page."
+        "Start with {\"action\":\"connect_provider\",\"name\":\"Example\",\"docs\":\"https://example.com/api\",\"suggestedBaseUrl\":\"https://example.com\"}. Use submit_declaration with declaration as JSON text.",
+        "Free. Only the user confirms the key destination in Nomi."
       ],
-      "promptSnippet": "Open Nomi's credential page for one provider so the user can paste its key, and start a setup.",
+      "promptSnippet": "Open provider key setup.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
           "docs": {
-            "description": "API documentation: the text itself, or one http(s) URL per line.\nmaxLength=65536.",
+            "description": "API docs text or one HTTP(S) URL per line.\nmaxLength=65536.",
             "type": "string"
           },
           "name": {
-            "description": "Provider display name. Required when connecting a new provider; on a declaration it names the connection the card creates.\nminLength=1.\nmaxLength=240.",
+            "description": "Required for new providers. Names the declared connection.\nminLength=1.\nmaxLength=240.",
             "type": "string"
           },
           "proxyEnabled": {
-            "description": "Turn this connection's already-saved proxy on or off. The proxy URL itself is never an argument.",
+            "description": "Toggle saved proxy. Never supply its URL.",
             "type": "boolean"
           },
           "reissueKey": {
-            "description": "Reopen the credential page for an existing connection so the user can paste a new key.",
+            "description": "Reopen the existing connection's key page.",
             "type": "boolean"
           },
           "suggestedBaseUrl": {
-            "description": "Address suggestion. It is only pre-filled on the credential page; the user confirms it by saving, and Nomi binds the key to it.\nminLength=1.\nmaxLength=2000.",
+            "description": "Prefill only. The user binds the key to this URL by saving in Nomi.\nminLength=1.\nmaxLength=2000.",
             "type": "string"
           },
           "vendorKey": {
-            "description": "Connection id, exactly as nomi_read target=models returned it.\nminLength=1.\nmaxLength=160.",
+            "description": "Copy ID from nomi_read target=models.\nminLength=1.\nmaxLength=160.",
             "type": "string"
           }
         },
@@ -3056,7 +3056,7 @@
       },
       "alsoCovers": null,
       "contractId": "model.onboarding.setup",
-      "description": "Hand Nomi one whole declaration card describing a provider and its models, and register everything in it that passes. You have read the provider's API documentation. You do not need an API key or a handle first: the card is checked, and registered, without either. It never proves a model can produce anything: the reply keeps that claim in its unverified list until one real generation has run, which is what try_model is for. It does not delete anything; use remove_model_provider for that. declaration is the whole card as JSON text, provider block included; ask nomi_read for the onboarding kit and it returns the exact schema plus worked examples. Submitting is a full overwrite of the models it names, never a patch. vendorKey targets a connection that already exists; otherwise the connection id is derived from the declared base URL, and name is its display name. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Register provider and models from a full card. You have read the provider's API documentation. You do not need an API key or a handle first: the card is checked, and registered, without either. It never proves a model can produce anything: the reply keeps that claim in its unverified list until one real generation has run, which is what try_model is for. It does not delete anything; use remove_model_provider for that. declaration is the whole card as JSON text, provider block included; ask nomi_read for the onboarding kit and it returns the exact schema plus worked examples. Submitting is a full overwrite of the models it names, never a patch. vendorKey targets a connection that already exists; otherwise the connection id is derived from the declared base URL, and name is its display name. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -3080,23 +3080,23 @@
         "mcp"
       ],
       "promptGuidelines": [
-        "Read {\"target\": \"onboarding_kit\"} with nomi_read first: it hands you this card's JSON Schema, the writing rules and two worked cards to copy from. Working from memory counts as not having read the provider's documentation.",
-        "A rejection names the field, the legal values and the documentation URL you declared for it. Fix that field and send the whole card again."
+        "Check provider docs, then nomi_read target=onboarding_kit for schema, rules and examples.",
+        "Correct rejected fields per source docs and resend the whole card."
       ],
-      "promptSnippet": "Hand Nomi one whole declaration card describing a provider and its models, and register everything in it that passes.",
+      "promptSnippet": "Register provider and models from a full card.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
           "declaration": {
-            "description": "The whole declaration card as JSON text, including its provider block. Its shape is the contractSchema returned by nomi_read target=onboarding_kit, which also carries worked examples.\nminLength=2.\nmaxLength=524288.",
+            "description": "Full JSON text including provider. See contractSchema and examples in nomi_read target=onboarding_kit.\nminLength=2.\nmaxLength=524288.",
             "type": "string"
           },
           "name": {
-            "description": "Provider display name. Required when connecting a new provider; on a declaration it names the connection the card creates.\nminLength=1.\nmaxLength=240.",
+            "description": "Required for new providers. Names the declared connection.\nminLength=1.\nmaxLength=240.",
             "type": "string"
           },
           "vendorKey": {
-            "description": "Connection id, exactly as nomi_read target=models returned it.\nminLength=1.\nmaxLength=160.",
+            "description": "Copy ID from nomi_read target=models.\nminLength=1.\nmaxLength=160.",
             "type": "string"
           }
         },
@@ -3112,7 +3112,7 @@
       },
       "alsoCovers": null,
       "contractId": "model.onboarding.setup",
-      "description": "Save an API key the user handed you onto one connection, through the same door Nomi's own credential page writes to. The user has explicitly given you the key and asked you to put it in, instead of pasting it themselves. Never ask the user for a key they have not offered, never read one out of a file or an environment variable, never print it back and never put it in a message. If the user would rather paste it themselves, use connect_model_provider, which opens Nomi's own page. This call cannot decide where the key is sent: the address comes from the connection, and changing it needs the user on that page. vendorKey is the connection id. apiKey is the key exactly as the provider issued it. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Save a user-provided key. The user has explicitly given you the key and asked you to put it in, instead of pasting it themselves. Never ask the user for a key they have not offered, never read one out of a file or an environment variable, never print it back and never put it in a message. If the user would rather paste it themselves, use connect_model_provider, which opens Nomi's own page. This call cannot decide where the key is sent: the address comes from the connection, and changing it needs the user on that page. vendorKey is the connection id. apiKey is the key exactly as the provider issued it. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -3136,18 +3136,18 @@
         "mcp"
       ],
       "promptGuidelines": [
-        "Nomi never hands a saved key back: not in a result, not in an error, not in a trace. If you need to know whether a key is saved, read nomi_read target=models, which only says yes or no."
+        "Keys are never returned. Check presence via nomi_read target=models."
       ],
-      "promptSnippet": "Save an API key the user handed you onto one connection, through the same door Nomi's own credential page writes to.",
+      "promptSnippet": "Save a user-provided key.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
           "apiKey": {
-            "description": "The API key exactly as the provider issued it. Only send a key the user handed you for this purpose; never ask for one, never print it back, never write it to a file.\nminLength=1.\nmaxLength=4096.",
+            "description": "Only the exact key offered by the user for this purpose. Never ask for it, echo it or save it to a file.\nminLength=1.\nmaxLength=4096.",
             "type": "string"
           },
           "vendorKey": {
-            "description": "Connection id, exactly as nomi_read target=models returned it.\nminLength=1.\nmaxLength=160.",
+            "description": "Copy ID from nomi_read target=models.\nminLength=1.\nmaxLength=160.",
             "type": "string"
           }
         },
@@ -3164,7 +3164,7 @@
       },
       "alsoCovers": null,
       "contractId": "model.onboarding.setup",
-      "description": "Show or hide models of a connected provider in Nomi's model pickers. The user asks to tidy up the model list, or to bring a hidden model back. Hiding is not deleting and frees nothing: to remove a model or a whole connection use remove_model_provider. To add new models use submit_model_declaration. vendorKey and modelKeys come from nomi_read target=models. visible=false hides them. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Set picker visibility. The user asks to tidy up the model list, or to bring a hidden model back. Hiding is not deleting and frees nothing: to remove a model or a whole connection use remove_model_provider. To add new models use submit_model_declaration. vendorKey and modelKeys come from nomi_read target=models. visible=false hides them. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -3192,7 +3192,7 @@
         "mcp"
       ],
       "promptGuidelines": null,
-      "promptSnippet": "Show or hide models of a connected provider in Nomi's model pickers.",
+      "promptSnippet": "Set picker visibility.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
@@ -3207,11 +3207,11 @@
             "type": "array"
           },
           "vendorKey": {
-            "description": "Connection id, exactly as nomi_read target=models returned it.\nminLength=1.\nmaxLength=160.",
+            "description": "Copy ID from nomi_read target=models.\nminLength=1.\nmaxLength=160.",
             "type": "string"
           },
           "visible": {
-            "description": "true shows them in the pickers, false hides them.",
+            "description": "Show or hide in pickers.",
             "type": "boolean"
           }
         },
@@ -3229,7 +3229,7 @@
       },
       "alsoCovers": null,
       "contractId": "model.onboarding.setup",
-      "description": "Abandon an in-flight model setup. The user changes their mind before the declaration is accepted. It leaves an already-saved key and an already-connected provider untouched; to delete those use remove_model_provider. To carry on instead, use submit_model_declaration. setupId comes from connect_model_provider. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
+      "description": "Cancel pending setup. The user changes their mind before the declaration is accepted. It leaves an already-saved key and an already-connected provider untouched; to delete those use remove_model_provider. To carry on instead, use submit_model_declaration. setupId comes from connect_model_provider. The change lands in the project as a reversible local edit (in step-by-step approval mode the user confirms it first; otherwise it applies right away). This local edit grants no new spending permission; use the tool result for any generation status.",
       "effect": "reversible_local",
       "effectGroups": null,
       "examples": [
@@ -3252,12 +3252,12 @@
         "mcp"
       ],
       "promptGuidelines": null,
-      "promptSnippet": "Abandon an in-flight model setup.",
+      "promptSnippet": "Cancel pending setup.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
           "setupId": {
-            "description": "The setup handle returned by connect_provider; nomi_read target=setup reports its state.\nminLength=1.\nmaxLength=200.",
+            "description": "From connect_provider. Check via nomi_read target=setup.\nminLength=1.\nmaxLength=200.",
             "type": "string"
           }
         },
@@ -3271,7 +3271,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "model.onboarding.try",
-      "description": "Run or observe the original model trial, returning its durable submission identity and the provider's own response. A card is registered and a key is saved, and you need to know whether this model actually produces something. This spends the user's provider credit: Nomi asks the user to confirm the charge in its own window, and nothing is sent until they do. It is not a way to generate content for a project, and it is not how you register a model — that is submit_model_declaration. Do not tell the user a model is connected until this call has returned an artifact. vendorKey and modelKey identify the trial. Repeated calls observe the original order, even if prompt, taskKind or params change. Only set newAttemptOf to the current attemptId after the user requests a NEW order; Nomi always asks them to confirm that new order. The user's provider credit is spent only after the user approves the card in the host; the call itself never spends.",
+      "description": "Run or observe a trial and get its durable ID and provider reply. A card is registered and a key is saved, and you need to know whether this model actually produces something. This spends the user's provider credit: Nomi asks the user to confirm the charge in its own window, and nothing is sent until they do. It is not a way to generate content for a project, and it is not how you register a model — that is submit_model_declaration. Do not tell the user a model is connected until this call has returned an artifact. vendorKey and modelKey identify the trial. Repeated calls observe the original order, even if prompt, taskKind or params change. Only set newAttemptOf to the current attemptId after the user requests a NEW order; Nomi always asks them to confirm that new order. The user's provider credit is spent only after the user approves the card in the host; the call itself never spends.",
       "effect": "spend",
       "effectGroups": null,
       "examples": [
@@ -3296,18 +3296,18 @@
         "mcp"
       ],
       "promptGuidelines": [
-        "The reply carries the provider's own response with secrets removed. When it fails, read that response rather than guessing: it is the same text a developer would see, and it is what tells you which field of the card is wrong."
+        "Use the redacted provider reply to identify invalid card fields."
       ],
-      "promptSnippet": "Run or observe the original model trial, returning its durable submission identity and the provider's own response.",
+      "promptSnippet": "Run or observe a trial and get its durable ID and provider reply.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
           "modelKey": {
-            "description": "Exact model id, as nomi_read target=models or your own submitted card spells it.\nminLength=1.\nmaxLength=256.",
+            "description": "Exact ID from nomi_read target=models or your card.\nminLength=1.\nmaxLength=256.",
             "type": "string"
           },
           "newAttemptOf": {
-            "description": "Only after the user explicitly requests a NEW order: current attemptId from the original submission receipt. Always requires confirmation in Nomi, even in full-auto. Omit to observe or safely retry the original intent; changing parameters never opens a new order.\nminLength=1.\nmaxLength=160.",
+            "description": "For an explicit NEW order request only, copy current attemptId from the original receipt. Nomi always confirms, even in full-auto. Omit to observe/retry. Changed parameters never reorder.\nminLength=1.\nmaxLength=160.",
             "type": "string"
           },
           "params": {
@@ -3318,19 +3318,19 @@
                 "boolean"
               ]
             },
-            "description": "Parameter values for this run: the keys the card declared, each a string, number or boolean.",
+            "description": "Declared keys only, with string, number or boolean values.",
             "type": "object"
           },
           "prompt": {
-            "description": "Prompt for the one test generation; a short neutral prompt is used when omitted.\nminLength=1.\nmaxLength=4000.",
+            "description": "Trial prompt. Defaults to a short neutral prompt.\nminLength=1.\nmaxLength=4000.",
             "type": "string"
           },
           "taskKind": {
-            "description": "Which declared mode to exercise, for example text_to_image. The model's first declared mode is used when omitted.\nminLength=1.\nmaxLength=64.",
+            "description": "Declared mode, e.g. text_to_image. Defaults to the first.\nminLength=1.\nmaxLength=64.",
             "type": "string"
           },
           "vendorKey": {
-            "description": "Connection id, exactly as nomi_read target=models returned it.\nminLength=1.\nmaxLength=160.",
+            "description": "Copy ID from nomi_read target=models.\nminLength=1.\nmaxLength=160.",
             "type": "string"
           }
         },
@@ -3345,7 +3345,7 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "model.onboarding.remove",
-      "description": "Permanently delete models, or a whole provider connection including its saved key. The user asks to remove a provider or models they no longer want. This cannot be undone and it is not how you tidy a crowded picker: use show_provider_models with visible=false to hide instead. It does not connect anything; that is connect_model_provider. vendorKey and modelKeys come from nomi_read target=models. Leave modelKeys out to delete the whole connection. ifUnchanged is the fingerprint that same read returned, so a stale plan cannot delete something else. The user always sees a confirmation card first, in every approval mode; once applied it cannot be undone by Nomi.",
+      "description": "Permanently delete models or a connection and its key. The user asks to remove a provider or models they no longer want. This cannot be undone and it is not how you tidy a crowded picker: use show_provider_models with visible=false to hide instead. It does not connect anything; that is connect_model_provider. vendorKey and modelKeys come from nomi_read target=models. Leave modelKeys out to delete the whole connection. ifUnchanged is the fingerprint that same read returned, so a stale plan cannot delete something else. The user always sees a confirmation card first, in every approval mode; once applied it cannot be undone by Nomi.",
       "effect": "irreversible",
       "effectGroups": null,
       "examples": [
@@ -3369,19 +3369,19 @@
         "mcp"
       ],
       "promptGuidelines": [
-        "Read first, then delete: {\"vendorKey\": \"old-relay\", \"ifUnchanged\": \"the fingerprint that read returned\"}. Leaving modelKeys out deletes the whole connection, including the key the user saved, and Nomi will not seed it back.",
-        "There is no undo. If the user only wants a shorter list, hide the models instead."
+        "Read first. Pass {\"vendorKey\":\"old-relay\",\"ifUnchanged\":\"returned fingerprint\"}. Omit modelKeys to remove the entire connection and key permanently. Nomi will not restore it.",
+        "No undo. Hide models to shorten the list."
       ],
-      "promptSnippet": "Permanently delete models, or a whole provider connection including its saved key.",
+      "promptSnippet": "Permanently delete models or a connection and its key.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
           "ifUnchanged": {
-            "description": "Fingerprint from the nomi_read that listed these; the delete is refused if anything changed since.\nminLength=1.\nmaxLength=200.",
+            "description": "Fingerprint from nomi_read. Changes block deletion.\nminLength=1.\nmaxLength=200.",
             "type": "string"
           },
           "modelKeys": {
-            "description": "Exact model ids to delete. Omit to delete the whole connection and its saved key.",
+            "description": "Exact IDs. Omit to delete connection and saved key.",
             "items": {
               "description": "minLength=1.\nmaxLength=160.",
               "type": "string"
@@ -3391,7 +3391,7 @@
             "type": "array"
           },
           "vendorKey": {
-            "description": "Connection id, exactly as nomi_read target=models returned it.\nminLength=1.\nmaxLength=160.",
+            "description": "Copy ID from nomi_read target=models.\nminLength=1.\nmaxLength=160.",
             "type": "string"
           }
         },
