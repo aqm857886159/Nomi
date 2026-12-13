@@ -1,12 +1,14 @@
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { useAgentPanelV4Actions, type AgentPanelV4Actions } from './useAgentPanelV4Actions'
+import { projectActionFailure, useAgentPanelV4Actions, type AgentPanelV4Actions } from './useAgentPanelV4Actions'
+import { LANE_COMPOSER_CONTEXT_LIMITS } from '../../../../electron/shared/agentLane/laneDesktopContracts'
+import { buildStoryboardReference } from '../resident/residentReferences'
+import { LaneCommandFailure } from '../lane/laneCommandFailure'
 import type { AgentPanelV4Data } from './useAgentPanelV4Data'
 import type { ProjectAgentCommittedProposalRecord } from '../../../../electron/shared/projectAgentProposalReceipt'
 import type { LanePart } from '../../../../electron/shared/agentLane/laneContracts'
 import { LANE_RECEIPT_AUTHORITY_NOTE } from '../../../../electron/shared/agentLane/laneReceiptAuthority'
-import { buildAgentModelEntries } from '../../generationCanvas/agent/availableModels'
 import type { RecoveredAgentDraft } from '../projectAgentDraftRecovery'
 import { takeRecoveredAgentDraft } from '../projectAgentDraftRecovery'
 import type { LaneDraftIntent } from '../../../../electron/shared/agentLane/laneDesktopContracts'
@@ -37,6 +39,7 @@ const fixture = vi.hoisted(() => {
     setProjectAgentApprovalPolicy: vi.fn(),
   }
   return { state, owner: { subscriptionId: 'workspace-a', binding: { projectId: 'project-a', immutableProjectUuid: 'uuid-a' } } as { subscriptionId: string; binding?: { projectId?: string; immutableProjectUuid: string } } | null, say: vi.fn(), models: vi.fn(),
+    prepareInput: vi.fn(),
     cancelQueued: vi.fn(), abort: vi.fn(),
     record: null as ProjectAgentCommittedProposalRecord | null, undo: vi.fn(), projection: { lane: 'main', parts: [] as LanePart[] } }
 })
@@ -47,10 +50,7 @@ vi.mock('react-i18next', async importOriginal => ({
   ...await importOriginal<typeof import('react-i18next')>(), useTranslation: () => ({ t: (key: string) => key }),
 }))
 vi.mock('../lane/laneClient', () => ({ laneClient: { context: () => fixture.owner, say: fixture.say,
-  prepareInput: async () => {
-    if (!fixture.owner) throw Object.assign(new Error('agent_lane_closed'), { laneCode: 'agent_lane_closed' })
-    return { workspaceId: (fixture.owner as { subscriptionId: string }).subscriptionId, laneName: fixture.projection.lane, sessionId: 'session-main' }
-  },
+  prepareInput: () => fixture.prepareInput(),
   conversation: () => fixture.owner ? { workspaceId: (fixture.owner as { subscriptionId: string }).subscriptionId, laneName: fixture.projection.lane, sessionId: 'session-main' } : null,
   projection: () => fixture.projection, cancelQueued: fixture.cancelQueued, abort: fixture.abort } }))
 vi.mock('../../workbenchStore', () => ({ useWorkbenchStore: Object.assign(
@@ -76,12 +76,19 @@ function deferred() {
   const promise = new Promise<{ ok: true }>(done => { resolve = done })
   return { promise, resolve }
 }
+function currentAddress() {
+  if (!fixture.owner) throw Object.assign(new Error('agent_lane_closed'), { laneCode: 'agent_lane_closed' })
+  return { workspaceId: (fixture.owner as { subscriptionId: string }).subscriptionId, laneName: fixture.projection.lane, sessionId: 'session-main' }
+}
 beforeEach(() => {
   fixture.owner = { subscriptionId: 'workspace-a', binding: { projectId: 'project-a', immutableProjectUuid: 'uuid-a' } }
   fixture.state.projectAgentDraft = 'keep this draft'
   fixture.state.projectAgentAdmissionId = null
   fixture.state.projectAgentDraftRevision = 0
   fixture.state.projectAgentAttachments = []
+  fixture.state.projectAgentReferences = []
+  fixture.state.storyboardDesignsByDocumentId = {}
+  fixture.state.activeStoryboardId = null
   fixture.state.projectAgentRecoveredDrafts = []
   fixture.state.projectAgentDraftIntent = null
   fixture.state.projectAgentDraftDisplayText = null
@@ -89,6 +96,7 @@ beforeEach(() => {
   fixture.state.selectedLibraryPrompt = null
   fixture.say.mockReset()
   fixture.models.mockReset().mockResolvedValue([])
+  fixture.prepareInput.mockReset().mockImplementation(async () => currentAddress())
   fixture.cancelQueued.mockReset()
   fixture.abort.mockReset()
   fixture.record = null
@@ -98,14 +106,14 @@ beforeEach(() => {
 
 describe('composer sends commit local cleanup only after current admission', () => {
   it('preserves a new skill selection made while the captured send awaits admission', async () => {
-    let release!: (models: never[]) => void
-    fixture.models.mockReturnValue(new Promise<never[]>(resolve => { release = resolve }))
+    let release!: (address: ReturnType<typeof currentAddress>) => void
+    fixture.prepareInput.mockReturnValue(new Promise(resolve => { release = resolve }))
     fixture.state.creationActiveSkill = { key: 'original' }
     fixture.say.mockResolvedValue({ ok: true })
     const sending = mountActions().send('keep this draft')
     const next = { key: 'next', name: 'Next' }
     fixture.state.creationActiveSkill = next
-    release([])
+    release(currentAddress())
     expect(await sending).toBe(true)
     expect(fixture.state.creationActiveSkill).toBe(next)
   })
@@ -116,13 +124,14 @@ describe('composer sends commit local cleanup only after current admission', () 
     expect(fixture.say.mock.calls[0][2]).toMatchObject({ target: { kind: 'canvas' },
       restoredIntent: { target: { kind: 'document', documentId: 'original' }, systemPrompt: 'Original template' } })
   })
-  it('does not send an A draft into B after the model catalog resolves', async () => {
-    let release!: (models: never[]) => void
-    fixture.models.mockReturnValue(new Promise<never[]>(resolve => { release = resolve }))
+  it('does not send an A draft into B after input preparation resolves', async () => {
+    let release!: (address: ReturnType<typeof currentAddress>) => void
+    const originalAddress = currentAddress()
+    fixture.prepareInput.mockReturnValue(new Promise(resolve => { release = resolve }))
     fixture.say.mockResolvedValue({ ok: true })
     const sending = mountActions().send('keep this draft')
     fixture.projection.lane = 'other'
-    release([])
+    release(originalAddress)
     expect(await sending).toBe(false)
     expect(fixture.say).not.toHaveBeenCalled()
     expect(fixture.state.projectAgentDraft).toBe('keep this draft')
@@ -191,19 +200,82 @@ describe('composer sends commit local cleanup only after current admission', () 
     expect(fixture.state.creationActiveSkill).toEqual({ key: 'old-skill', contentHash: 'old-hash' })
   })
 
-  it('captures the current catalog projection on every send', async () => {
-    const entries = buildAgentModelEntries([{ value: 'MiniMax-H3', label: 'MiniMax H3', kind: 'video', vendor: 'apimart' }])
-    expect(entries).toHaveLength(1)
-    fixture.models.mockResolvedValueOnce(entries).mockResolvedValueOnce([])
+  it('never calls listAvailableModelsForAgent or transmits availableModels over lane IPC on send', async () => {
     fixture.say.mockResolvedValue({ ok: true })
     const actions = mountActions()
     expect(await actions.send('first')).toBe(true)
-    expect(fixture.say.mock.calls[0][2].availableModels).toEqual(entries)
+    expect(fixture.say.mock.calls[0][2]).not.toHaveProperty('availableModels')
     expect(await actions.send('second', { choice: 'secondary' })).toBe(true)
     expect(fixture.say.mock.calls[0][1]).toBe('primary')
     expect(fixture.say.mock.calls[1][1]).toBe('secondary')
-    expect(fixture.say.mock.calls[1][2].availableModels).toEqual([])
-    expect(fixture.models).toHaveBeenCalledTimes(2)
+    expect(fixture.say.mock.calls[1][2]).not.toHaveProperty('availableModels')
+    expect(fixture.models).not.toHaveBeenCalled()
+  })
+
+  it('clamps oversized storyboard plans, titles, shotIds, and attachments to LANE_COMPOSER_CONTEXT_LIMITS at capture', async () => {
+    fixture.say.mockResolvedValue({ ok: true })
+    fixture.state.activeStoryboardId = 'plan-0'
+    fixture.state.storyboardDesignsByDocumentId = {
+      'doc-1': Array.from({ length: LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardPlans + 20 }, (_, i) => ({
+        id: `plan-${i}`,
+        title: `Plan-${i}-${'T'.repeat(LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardPlanTitleLength + 40)}`,
+      })),
+    }
+    fixture.state.projectAgentReferences = Array.from({ length: LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardShotIds + 20 }, (_, i) =>
+      buildStoryboardReference(`Shot ${i + 1}`, {
+        documentId: 'doc-1',
+        designId: 'plan-0',
+        shot: { index: i + 1, shotId: `shot-${i}` },
+      }))
+    fixture.state.projectAgentAttachments = Array.from({ length: LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments + 10 }, (_, i) => ({
+      id: `att-${i}`,
+      status: 'ready' as const,
+      assetId: `asset-${i}`,
+      version: 1,
+      contentHash: `hash-${i}`,
+      sizeBytes: 1024,
+      fileName: `img-${i}.png`,
+      url: `nomi-local://asset/project-a/img-${i}.png`,
+      contentType: 'image/png',
+      kind: 'image' as const,
+    }))
+    const actions = mountActions('creation')
+    expect(await actions.send('update storyboard')).toBe(true)
+    const context = fixture.say.mock.calls[0][2]
+    expect(context.storyboardTarget.plans).toHaveLength(LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardPlans)
+    expect(context.storyboardTarget.plans[0].title).toHaveLength(LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardPlanTitleLength)
+    expect(context.storyboardTarget.shotIds).toHaveLength(LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardShotIds)
+    expect(context.attachments).toHaveLength(LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments)
+  })
+
+  it('preserves structured LaneCommandFailure identity, raw diagnostic, and localizedReason in projectActionFailure', () => {
+    const projected = projectActionFailure(
+      new LaneCommandFailure('agent_lane_invalid_command', 'agent_lane_invalid_command'),
+      (key) => key,
+    )
+    expect(projected).toEqual({
+      localizedReason: 'agentLaneError.agent_lane_invalid_command',
+      raw: 'agent_lane_invalid_command',
+      identity: { class: 'ours', code: 'lane.agent_lane_invalid_command' },
+    })
+
+    const withDiagnostic = projectActionFailure(
+      new LaneCommandFailure('agent_lane_closed', 'no workspace open'),
+      (key) => key,
+    )
+    expect(withDiagnostic).toEqual({
+      localizedReason: 'agentLaneError.agent_lane_closed',
+      raw: 'agent_lane_closed: no workspace open',
+      identity: { class: 'ours', code: 'lane.agent_lane_closed' },
+    })
+
+    const unknownExecute = projectActionFailure(
+      new LaneCommandFailure('agent_lane_execute_failed', 'opaque internal detail'),
+      (key) => key,
+    )
+    expect(unknownExecute.localizedReason).toBe('agentResident.sendFailed')
+    expect(unknownExecute.raw).toBe('opaque internal detail')
+    expect(unknownExecute.identity).toEqual({ class: 'unknown', code: 'lane.agent_lane_execute_failed' })
   })
 
   // 站在画布上发消息：文稿前提照样带（owner 给，整篇锚），target 仍是画布。2026-09-17 之前这里
@@ -281,8 +353,8 @@ describe('composer sends commit local cleanup only after current admission', () 
     expect(fixture.state.projectAgentDraft).toBe('keep this draft')
   })
 
-  it('preserves the draft and sends nothing when catalog capture fails', async () => {
-    fixture.models.mockRejectedValue(new Error('catalog unavailable'))
+  it('preserves the draft and sends nothing when input preparation fails', async () => {
+    fixture.prepareInput.mockRejectedValue(new LaneCommandFailure('agent_lane_closed', 'closed'))
     expect(await mountActions().send('keep this draft')).toBe(false)
     expect(fixture.say).not.toHaveBeenCalled()
     expect(fixture.state.projectAgentDraft).toBe('keep this draft')
@@ -394,15 +466,16 @@ describe('independent recovery review probes', () => {
     expect(fixture.state.projectAgentDraft).toBe('')
     expect(fixture.state.projectAgentRecoveredDrafts).toMatchObject([{ text: 'old queued input' }])
   })
-  it('does not label a now-accepted draft as unsent after take-back during catalog admission', async () => {
+  it('does not label a now-accepted draft as unsent after take-back during input admission', async () => {
     fixture.state.projectAgentRecoveredDrafts = [{ id: 'recovered-a', projectUuid: 'uuid-a', conversation: { laneName: 'main', sessionId: 'session-main' }, text: 'Recovered A', displayText: null, skill: null, template: null, attachments: [], references: [], intent: null }]
-    let release!: (value: never[]) => void
-    fixture.models.mockReturnValue(new Promise<never[]>(resolve => { release = resolve }))
+    let release!: (address: ReturnType<typeof currentAddress>) => void
+    const originalAddress = currentAddress()
+    fixture.prepareInput.mockReturnValue(new Promise(resolve => { release = resolve }))
     fixture.say.mockResolvedValue({ ok: true })
     const sending = mountActions().send('keep this draft')
     takeRecoveredAgentDraft('recovered-a', 'uuid-a', { laneName: 'main', sessionId: 'session-main' })
     const afterTake = fixture.state.projectAgentDraft
-    release([])
+    release(originalAddress)
     expect(await sending).toBe(true)
     expect(fixture.state.projectAgentDraft).toBe(afterTake === 'keep this draft' ? '' : 'Recovered A')
     expect(fixture.state.projectAgentRecoveredDrafts.some(entry => entry.text === 'keep this draft')).toBe(false)
@@ -412,15 +485,16 @@ describe('independent recovery review probes', () => {
 
 
 describe('F12 stop cancels pending input admission', () => {
-  it('keeps the draft and never sends after Stop during the model catalog wait', async () => {
-    let release!: (models: never[]) => void
-    fixture.models.mockReturnValue(new Promise<never[]>(resolve => { release = resolve }))
+  it('keeps the draft and never sends after Stop during input preparation wait', async () => {
+    let release!: (address: ReturnType<typeof currentAddress>) => void
+    const originalAddress = currentAddress()
+    fixture.prepareInput.mockReturnValueOnce(new Promise(resolve => { release = resolve }))
     fixture.say.mockResolvedValue({ ok: true })
     fixture.abort.mockResolvedValue({ ok: true })
     const actions = mountActions()
     const sending = actions.send('keep this draft')
     actions.stop()
-    release([])
+    release(originalAddress)
     expect(await sending).toBe(false)
     expect(fixture.say).not.toHaveBeenCalled()
     expect(fixture.state.projectAgentDraft).toBe('keep this draft')
@@ -429,15 +503,16 @@ describe('F12 stop cancels pending input admission', () => {
   })
 
   it('does not let an old visible conversation Stop cancel another workspace admission', async () => {
-    let release!: (models: never[]) => void
-    fixture.models.mockReturnValue(new Promise<never[]>(resolve => { release = resolve }))
+    let release!: (address: ReturnType<typeof currentAddress>) => void
+    const originalAddress = currentAddress()
+    fixture.prepareInput.mockReturnValue(new Promise(resolve => { release = resolve }))
     fixture.abort.mockResolvedValue({ ok: true })
     const actions = mountActions()
     const sending = actions.send('keep this draft')
     fixture.owner = { subscriptionId: 'workspace-b', binding: { immutableProjectUuid: 'uuid-b' } }
     fixture.state.projectAgentAdmissionId = 'new-workspace-admission'
     actions.stop()
-    release([])
+    release(originalAddress)
     expect(await sending).toBe(false)
     expect(fixture.state.projectAgentAdmissionId).toBe('new-workspace-admission')
     expect(fixture.say).not.toHaveBeenCalled()
@@ -446,9 +521,10 @@ describe('F12 stop cancels pending input admission', () => {
 
 
 it('F12: an old cancelled send finally never clears the next same-conversation admission', async () => {
-  let releaseOld!: (models: never[]) => void, releaseNew!: (models: never[]) => void
-  fixture.models.mockReturnValueOnce(new Promise<never[]>(resolve => { releaseOld = resolve }))
-    .mockReturnValueOnce(new Promise<never[]>(resolve => { releaseNew = resolve }))
+  let releaseOld!: (address: ReturnType<typeof currentAddress>) => void, releaseNew!: (address: ReturnType<typeof currentAddress>) => void
+  const originalAddress = currentAddress()
+  fixture.prepareInput.mockReturnValueOnce(new Promise(resolve => { releaseOld = resolve }))
+    .mockReturnValueOnce(new Promise(resolve => { releaseNew = resolve }))
   fixture.abort.mockResolvedValue({ ok: true })
   fixture.say.mockResolvedValue({ ok: true })
   const actions = mountActions()
@@ -458,11 +534,11 @@ it('F12: an old cancelled send finally never clears the next same-conversation a
   const next = actions.send('new draft')
   const nextId = fixture.state.projectAgentAdmissionId
   expect(nextId).not.toBeNull()
-  releaseOld([])
+  releaseOld(originalAddress)
   expect(await old).toBe(false)
   expect(fixture.state.projectAgentAdmissionId).toBe(nextId)
   expect(fixture.state.projectAgentDraft).toBe('new draft')
-  releaseNew([])
+  releaseNew(originalAddress)
   expect(await next).toBe(true)
   expect(fixture.say).toHaveBeenCalledOnce()
   expect(fixture.say.mock.calls[0][0]).toBe('new draft')
@@ -491,12 +567,13 @@ it('F12: Stop after IPC dispatch keeps the recovery exchange locked until its ad
 
 describe('creation send-time storyboard target', () => {
   it('keeps the source captured at input time when the document changes before admission', async () => {
-    let release!: (models: never[]) => void
-    fixture.models.mockReturnValue(new Promise<never[]>(resolve => { release = resolve }))
+    let release!: (address: ReturnType<typeof currentAddress>) => void
+    const originalAddress = currentAddress()
+    fixture.prepareInput.mockReturnValue(new Promise(resolve => { release = resolve }))
     fixture.say.mockResolvedValue({ ok: true })
     const sending = mountActions('creation').send('make storyboard')
     fixture.state.activeDocumentId = 'doc-2'
-    release([])
+    release(originalAddress)
     expect(await sending).toBe(true)
     expect(fixture.say.mock.calls[0][2].storyboardTarget).toMatchObject({
       projectId: 'project-a', sourceDocumentId: 'doc-1', targetKind: 'storyboard',

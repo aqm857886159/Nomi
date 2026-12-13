@@ -36,6 +36,7 @@ import { createDesktopLaneTasks, extractCreatedTaskRunId } from './laneDesktopTa
 import { createDesktopLaneSpend } from './laneDesktopSpend'
 import { createDesktopLaneAttachments } from './laneDesktopAttachments'
 import { readLaneDeclaredDefaults } from './laneDesktopModelDefaults'
+import { readLaneAvailableModels } from './laneDesktopAvailableModels'
 import { bindLaneProjectSession } from './laneProjectSession'
 import { measureProjectOpenMainStage } from '../projects/projectOpenTimeline'
 import { app } from 'electron'
@@ -178,6 +179,7 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
       try { ports = createDesktopLaneTools({ session, binding, surface, context: () => activeInput, receipts, generationFactory, spendCard: spend,
         imageInput: () => selected ? modelImageInputSupport(selected.model) : 'unknown',
         modelDefaults: readLaneDeclaredDefaults,
+        availableModels: readLaneAvailableModels,
         // 与下面 `approval.policy` 同一个来源（`composer`，不是 `activeInput`）：档位是「用户现在
         // 选的那一档」，切完下一次调用就该照它走，而不是等下一条消息把快照带进来。
         approvalPolicy: () => composer.approvalPolicy,
@@ -200,6 +202,8 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
           // 给函数不给快照（下同）：用户在 Agent 面板旁边导入一个技能包、或者让 Agent 自己写一个落盘，
           // 都发生在这条 lane 活着的时候。传数组时那条技能要关掉项目重开才出现（2026-09-11 走查）。
           native: { settingsRoot: getSettingsRoot(), skills: async () => (await readSkillRecords()).filter(isCreatorVisibleSkill) },
+          // 可用模型清单与可用性均在主进程单源派生，不再经渲染层 IPC 回传 263KB 数组。
+          availableModels: readLaneAvailableModels,
           // 可用性三件由这一层给：它本来就持有目录，而 lane 模块不许 import 目录（分层）。
           modelAvailability: (entry) => catalogAvailabilityFor(entry.vendor, entry.modelId),
           // 给函数不给快照：回复语言铁律跟界面语言走，

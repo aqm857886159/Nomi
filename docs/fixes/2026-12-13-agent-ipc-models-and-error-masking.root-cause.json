@@ -1,0 +1,337 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-13-agent-ipc-models-and-error-masking",
+  "problem_type": "agent-ipc-payload-overflow-error-masking-model-pref-heal-and-local-protocol-log-flood",
+  "symptom": "With 6 configured vendors and 154 enabled models (NF-1213-0001 / NF-1213-0002), every Agent panel send fails with opaque agent_lane_invalid_command at the 256KB IPC guard because listAvailableModelsForAgent() ships a 263,433-byte availableModels payload (and selecting 120+ canvas nodes triggers an O(N^2) ~403KB canvasNodeIds copy explosion or >256 handles); the Agent panel then erases that real LaneCommandFailure into '这一轮没跑完：生成失败' (generation.unknown) and opens feedback without projectId (with V4TaskCard also lacking structured localized error fields); saved retired/deleted/disabled assistantModelPref had a ':' vs '/' initial delimiter mismatch and overlapping catalog reload race; meanwhile localProtocol logs preview.local.response on every healthy 200/206 asset read using synchronous fs.statSync, flooding logs/tail.txt.",
+  "direct_cause": "useAgentPanelV4Actions.ts fetched listAvailableModelsForAgent() in the renderer and transmitted 263KB availableModels over laneClient.say() IPC without clamping storyboardTarget/attachments; residentContextSnapshot.ts stamped all N canvasNodeIds into every canvasNode handle's locator (O(N^2)) without clamping handles to 256; laneDesktopInput.ts threw bare 'agent_lane_invalid_command' or raw ZodError (mapped to agent_lane_execute_failed) with no byte/path diagnostic; useAgentPanelV4Actions reduced LaneCommandFailure into a plain localized string and ProjectAgentResidentShell passed localizedReason=undefined, raw=localizedChinese, and no onFeedback into V4ErrorBar (and V4TaskCard lacked errorLocalizedReason/errorRaw/errorIdentity); useAgentPanelV4Data initialized selectedModelId with ':' instead of encodeModelIdentity('/') and did not sequence overlapping catalog reloads; localProtocol.ts logged preview.local.response on all status codes with synchronous fs.statSync.",
+  "class_root": "Missing main-process single-ownership of Agent usable model resolution and shared IPC payload bounds (causing renderer-to-main catalog round-trips, O(N^2) selection payloads, and opaque validation rejections), lossy string-only failure reduction between lane action/task state and V4ErrorBar/feedback wiring, unsequenced/format-mismatched saved model preference reconciliation, and unfiltered synchronous I/O + event logging on the local asset protocol hot path.",
+  "affected_population": [
+    "Desktop creators with multi-vendor / large enabled model catalogs (150+ models, >256KB serialized availableModels) using the resident Agent panel",
+    "Desktop creators selecting 120+ canvas nodes (Cmd+A) or large storyboard plan/shot/attachment sets in the resident Agent panel",
+    "Desktop creators hitting any Agent send/command or localized task card failure who inspect V4ErrorBar or submit problem feedback",
+    "Desktop creators with retired, deleted, or newly disabled saved assistantModelPref values",
+    "Desktop creators loading local media assets over nomi-local:// whose feedback logs/tail.txt gets saturated by 200/206 asset responses"
+  ],
+  "scope_paths": [
+    "electron/agentLane/laneDesktopAvailableModels.ts",
+    "electron/agentLane/laneDesktopRuntime.ts",
+    "electron/agentLane/laneDesktopTools.ts",
+    "electron/agentLane/laneExtendedDesktopPorts.ts",
+    "electron/agentLane/laneHost.mts",
+    "electron/agentLane/laneContextBudget.mts",
+    "electron/agentLane/laneModelContext.ts",
+    "electron/agentLane/laneOriginalInput.mts",
+    "electron/agentLane/laneRuntimePort.ts",
+    "electron/agentLane/laneDesktopInput.ts",
+    "electron/shared/agentContextSnapshot.ts",
+    "electron/shared/agentLane/laneDesktopContracts.ts",
+    "src/workbench/ai/resident/residentContextSnapshot.ts",
+    "src/workbench/ai/lane/laneCommandFailure.ts",
+    "src/workbench/ai/v4/useAgentPanelV4Actions.ts",
+    "src/workbench/ai/v4/useAgentPanelV4Data.ts",
+    "src/workbench/ai/v4/AgentPanelV4Cards.tsx",
+    "src/workbench/ai/v4/agentPanelV4Types.ts",
+    "src/workbench/ai/ProjectAgentResidentShell.tsx",
+    "electron/protocol/localProtocol.ts"
+  ],
+  "entry_points": [
+    "electron/agentLane/laneDesktopAvailableModels.ts#readLaneAvailableModels",
+    "electron/agentLane/laneDesktopRuntime.ts#createDesktopLaneDependencies",
+    "electron/agentLane/laneDesktopInput.ts#parseLaneComposerContext",
+    "electron/agentLane/laneHost.mts#openLane",
+    "electron/agentLane/laneExtendedDesktopPorts.ts#createLaneExtendedDesktopPorts",
+    "src/workbench/ai/resident/residentContextSnapshot.ts#resolveResidentSelection",
+    "src/workbench/ai/v4/useAgentPanelV4Actions.ts#useAgentPanelV4Actions",
+    "src/workbench/ai/v4/useAgentPanelV4Data.ts#useAgentPanelV4Data",
+    "src/workbench/ai/v4/AgentPanelV4Cards.tsx#V4TaskCard",
+    "src/workbench/ai/ProjectAgentResidentShell.tsx#ProjectAgentResidentShell",
+    "electron/protocol/localProtocol.ts#handleNomiLocalRequest"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "All invariants are internal Nomi architecture boundaries: main-owned model catalog projection and single-source IPC capture/validation limits for Agent lane IPC, renderer structured lane/task failure propagation to V4ErrorBar/feedback, saved model preference reconciliation, and nomi-local protocol error-only logging with Node.js built-in async fs.promises.stat.",
+  "invariants": [
+    "Normal desktop Agent sends never call listAvailableModelsForAgent() or transmit availableModels over lane IPC, and never persist availableModels blobs into pi transcript JSONL; Electron main resolves usable availableModels directly from catalogStore + vendorPreferenceSettings (memoized per catalogRevisionToken and orderedVendorKeys) across laneHost, laneContextBudget, list_models, and laneExtendedDesktopPorts whenever context.availableModels is omitted, while honoring explicit context.availableModels in unit tests.",
+    "residentContextSnapshot emits O(N) canvasSelection locators ([nodeId] per handle) and clamps snapshot handles/text using MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES / MAX_AGENT_CONTEXT_HANDLE_TEXT; useAgentPanelV4Actions clamps storyboard plans/titles/shotIds/attachments to LANE_COMPOSER_CONTEXT_LIMITS; laneDesktopInput enforces the exact same shared constants and throws LaneCommandError with explicit context_bytes_exceeded or Zod issue path diagnostics while preserving code === 'agent_lane_invalid_command'.",
+    "useAgentPanelV4Actions preserves structured failure ({ localizedReason, raw, identity }) as the single state driving backwards-compatible error: string and exposes shared openAgentPanelFeedback; ProjectAgentResidentShell forwards localizedReason, raw, identity, and project-scoped feedback to top-level V4ErrorBar; V4TaskCard forwards optional structured errorLocalizedReason/errorRaw/errorIdentity while keeping raw vendor text gated through describeSurfaceFailure.",
+    "useAgentPanelV4Data initializes selectedModelId with encodeModelIdentity, sequences overlapping catalog reloads monotonically, listens to assistant-model-changed, and self-heals retired/deleted/disabled assistantModelPref before send() submits.",
+    "handleNomiLocalRequest emits preview.local.response events strictly when response.status >= 400 (0 events for 200/206 asset loads) and performs file stat asynchronously via fs.promises.stat without synchronous fs.statSync."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/agentLane/laneDesktopAvailableModels.ts",
+    "tests": [
+      "electron/agentLane/laneDesktopAvailableModels.test.ts",
+      "electron/agentLane/laneDesktopInput.test.ts",
+      "src/workbench/ai/resident/residentContextSnapshot.test.ts",
+      "src/workbench/ai/v4/useAgentPanelV4Actions.test.ts",
+      "src/workbench/ai/v4/useAgentPanelV4Data.modelHeal.test.tsx",
+      "src/workbench/ai/v4/agentPanelV4Blocks.test.ts",
+      "src/workbench/ai/ProjectAgentResidentShell.errorBar.test.tsx",
+      "electron/protocol/localProtocol.test.ts"
+    ]
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2027-01-12",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneDesktopAvailableModels.ts",
+      "symbol": "readLaneAvailableModels"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneDesktopRuntime.ts",
+      "symbol": "createDesktopLaneDependencies"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneDesktopTools.ts",
+      "symbol": "createDesktopLaneTools"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneExtendedDesktopPorts.ts",
+      "symbol": "createLaneExtendedDesktopPorts"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "openLane"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneContextBudget.mts",
+      "symbol": "maybeCompactLaneSession"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneModelContext.ts",
+      "symbol": "withResolvedLaneAvailableModels"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneOriginalInput.mts",
+      "symbol": "replayLaneInput"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRuntimePort.ts",
+      "symbol": "OpenLaneOptions"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneDesktopInput.ts",
+      "symbol": "parseLaneComposerContext"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentContextSnapshot.ts",
+      "symbol": "MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/laneDesktopContracts.ts",
+      "symbol": "LANE_COMPOSER_CONTEXT_LIMITS"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/resident/residentContextSnapshot.ts",
+      "symbol": "resolveResidentSelection"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/ai/lane/laneCommandFailure.ts",
+      "symbol": "projectLaneCommandFailure"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/ai/v4/useAgentPanelV4Actions.ts",
+      "symbol": "projectActionFailure"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/ai/v4/useAgentPanelV4Data.ts",
+      "symbol": "useAgentPanelV4Data"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/AgentPanelV4Cards.tsx",
+      "symbol": "V4TaskCard"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/agentPanelV4Types.ts",
+      "symbol": "TaskCardData"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/ai/ProjectAgentResidentShell.tsx",
+      "symbol": "ProjectAgentResidentShell"
+    },
+    {
+      "kind": "read",
+      "path": "electron/protocol/localProtocol.ts",
+      "symbol": "handleNomiLocalRequest"
+    }
+  ],
+  "door_reduction": {
+    "before": 22,
+    "after": 20,
+    "why_not": "Deleted the cross-IPC listAvailableModelsForAgent() call from useAgentPanelV4Actions.ts (cutting listAvailableModelsForAgent callers from 6 to 5) and deleted duplicate connection-error projection / feedback wiring in ProjectAgentResidentShell.tsx (unifying onto laneCommandFailure.ts#projectLaneCommandFailure, projectActionFailure, and openAgentPanelFeedback). The 20 remaining entries represent the exact touched modules across main lane catalog/IPC validation, shared limits, renderer capture/error/model-pref reconciliation, and local protocol."
+  },
+  "generality_proof": "Eliminating availableModels from renderer laneClient.say(), converting canvasSelection locators from O(N^2) to O(N), and sharing LANE_COMPOSER_CONTEXT_LIMITS / MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES between capture and main validation eliminates >256KB IPC cliffs regardless of vendor count, model count, or bulk canvas/storyboard selections while keeping explicit diagnostics on invalid payloads. Carrying structured failure objects out of useAgentPanelV4Actions and TaskCardData prevents localized lane/task errors from being re-parsed as Chinese prose by describeSurfaceFailure in V4ErrorBar. Sequencing catalog reloads and unifying encodeModelIdentity in useAgentPanelV4Data prevents retired/deleted/disabled preferences from ever reaching send(). Gating preview.local.response on status >= 400 inside handleNomiLocalRequest's single respond() wrapper suppresses healthy 200/206 asset traffic while preserving 4xx/5xx diagnostics.",
+  "shared_boundaries": [
+    {
+      "path": "electron/agentLane/laneDesktopAvailableModels.ts",
+      "symbol": "readLaneAvailableModels",
+      "responsibility": "Single main-process owner that projects usable AgentModelEntry rows from catalogStore + vendorPreferenceSettings with catalogRevisionToken and vendor-order memoization."
+    },
+    {
+      "path": "electron/shared/agentLane/laneDesktopContracts.ts",
+      "symbol": "LANE_COMPOSER_CONTEXT_LIMITS",
+      "responsibility": "Single-source IPC boundary limits shared by renderer capture (useAgentPanelV4Actions, residentContextSnapshot) and main validation (laneDesktopInput)."
+    },
+    {
+      "path": "src/workbench/ai/v4/useAgentPanelV4Actions.ts",
+      "symbol": "projectActionFailure",
+      "responsibility": "Single renderer projection from caught lane/command errors into structured AgentPanelV4ActionFailure ({ localizedReason, raw, identity }) so V4ErrorBar and feedback never lose real failure identity."
+    },
+    {
+      "path": "electron/protocol/localProtocol.ts",
+      "symbol": "handleNomiLocalRequest",
+      "responsibility": "Single nomi-local:// protocol response boundary enforcing async fs.promises.stat and error-only (status >= 400) preview.local.response logging."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/ai/v4/useAgentPanelV4Actions.ts",
+      "entry_point": "useAgentPanelV4Actions#send",
+      "disposition": "enforced",
+      "evidence": "Removed listAvailableModelsForAgent() call and availableModels IPC field; clamped storyboardTarget plans/title/shotIds and attachments to LANE_COMPOSER_CONTEXT_LIMITS; errors populate structured failure state."
+    },
+    {
+      "path": "src/workbench/ai/resident/residentContextSnapshot.ts",
+      "entry_point": "resolveResidentSelection / mergeResidentContextHandles",
+      "disposition": "enforced",
+      "evidence": "Replaced O(N^2) canvasNodeIds copies with O(N) [nodeId] per canvasNode handle and bounded handles/text to MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES / MAX_AGENT_CONTEXT_HANDLE_TEXT."
+    },
+    {
+      "path": "src/workbench/ai/agentLoopMode.ts",
+      "entry_point": "runSingleShotAgent",
+      "disposition": "not-affected",
+      "evidence": "Verified via repo grep: runSingleShotAgent never sends availableModels or canvas contextSnapshot in laneClient.singleShot context."
+    },
+    {
+      "path": "src/workbench/ai/ProjectAgentResidentShell.tsx",
+      "entry_point": "ProjectAgentResidentShell#V4ErrorBar",
+      "disposition": "enforced",
+      "evidence": "Forwards panelFailure.localizedReason, panelFailure.raw, panelFailure.identity, and project-scoped openAgentPanelFeedback to top-level V4ErrorBar."
+    },
+    {
+      "path": "src/workbench/ai/v4/AgentPanelV4Cards.tsx",
+      "entry_point": "V4TaskCard#V4ErrorBar",
+      "disposition": "enforced",
+      "evidence": "Forwards optional structured errorLocalizedReason, errorRaw, and errorIdentity to V4ErrorBar while keeping raw vendor task.error gated through describeSurfaceFailure."
+    },
+    {
+      "path": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+      "entry_point": "V4FlowRowImpl#V4ErrorBar",
+      "disposition": "not-affected",
+      "evidence": "Flow-level V4ErrorBar already receives raw provider error strings, fault/failure localizedReason, and ProjectAgentResidentShell's project-scoped flowHandlers.onFeedback."
+    },
+    {
+      "path": "src/workbench/ai/v4/useAgentPanelV4Data.ts",
+      "entry_point": "useAgentPanelV4Data#reloadModels",
+      "disposition": "enforced",
+      "evidence": "Initializes selectedModelId via encodeModelIdentity, sequences overlapping reloads monotonically, syncs nomi:assistant-model-changed, and self-heals retired/deleted/disabled assistantModelPref before send()."
+    },
+    {
+      "path": "electron/protocol/localProtocol.ts",
+      "entry_point": "handleNomiLocalRequest / handleNonProjectHost",
+      "disposition": "enforced",
+      "evidence": "All three fs.statSync calls replaced with await fs.promises.stat and respond() gates preview.local.response on response.status >= 400."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any user with enough vendors/models or 120+ selected canvas nodes crosses the 256KB IPC ceiling on Agent turns; any send/command or localized task failure hits string-only V4ErrorBar masking; any retired/deleted/disabled saved model pref risks stale selection; and every media-heavy project fires hundreds of 200/206 nomi-local reads that overwrite logs/tail.txt.",
+    "same_class_scan": [
+      "node scripts/door-map.mjs listAvailableModelsForAgent: audited all 6 callers; only useAgentPanelV4Actions.ts transmitted availableModels over lane IPC.",
+      "git grep 'canvasSelection' src electron tests: audited all consumers; compactLocator already strips named targetIds so O(N) [nodeId] per handle is lossless.",
+      "git grep 'V4ErrorBar' src: audited all 4 render sites; fixed ProjectAgentResidentShell.tsx (P0-2) and AgentPanelV4Cards.tsx (Addendum B).",
+      "git grep 'getAssistantModelPref|nomi-model-catalog-changed' src: verified useAgentPanelV4Data delimiter bug and reload race.",
+      "git grep 'statSync|preview\\.local\\.response' -- electron/protocol/localProtocol.ts: confirmed all 3 statSync sites and the single respond() event logger."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "electron/agentLane/laneDesktopAvailableModels.ts",
+    "invariant": "Usable Agent model catalog never round-trips renderer->main IPC or persists into pi JSONL; capture and main validation share LANE_COMPOSER_CONTEXT_LIMITS with O(N) canvasSelection handles and explicit LaneCommandError diagnostics; action/task failures retain structured localizedReason/raw/identity; saved assistantModelPref self-heals cleanly before send(); local protocol logs only status >= 400 with async stat.",
+    "failure_mode": "Sending from renderer with 153+ (>263KB) usable models or 300 selected canvas nodes stays well under 256KB and succeeds end-to-end; explicitly oversized payloads still fail closed with LaneCommandError (code agent_lane_invalid_command) + byte/path diagnostics; LaneCommandFailure and localized task card errors retain their real copy and identity in V4ErrorBar; retired/deleted/disabled assistantModelPref rewrites or clears before send(); 200/206 local protocol reads emit zero preview.local.response events while 404/416 still emit.",
+    "exception_policy": "none",
+    "strategy": "Physically delete renderer availableModels IPC transmission and O(N^2) canvasNodeIds handle duplication, centralize main-process catalog resolution in readLaneAvailableModels and IPC limits in LANE_COMPOSER_CONTEXT_LIMITS, replace lossy string error reduction with structured AgentPanelV4ActionFailure / TaskCardData error fields, sequence model-pref reconciliation in useAgentPanelV4Data, and gate localProtocol logging to status >= 400 with async fs.promises.stat.",
+    "artifacts": [
+      "electron/agentLane/laneDesktopAvailableModels.ts",
+      "electron/agentLane/laneDesktopRuntime.ts",
+      "electron/agentLane/laneDesktopTools.ts",
+      "electron/agentLane/laneExtendedDesktopPorts.ts",
+      "electron/agentLane/laneHost.mts",
+      "electron/agentLane/laneContextBudget.mts",
+      "electron/agentLane/laneModelContext.ts",
+      "electron/agentLane/laneOriginalInput.mts",
+      "electron/agentLane/laneRuntimePort.ts",
+      "electron/agentLane/laneDesktopInput.ts",
+      "electron/shared/agentContextSnapshot.ts",
+      "electron/shared/agentLane/laneDesktopContracts.ts",
+      "src/workbench/ai/resident/residentContextSnapshot.ts",
+      "src/workbench/ai/lane/laneCommandFailure.ts",
+      "src/workbench/ai/v4/useAgentPanelV4Actions.ts",
+      "src/workbench/ai/v4/useAgentPanelV4Data.ts",
+      "src/workbench/ai/v4/AgentPanelV4Cards.tsx",
+      "src/workbench/ai/v4/agentPanelV4Types.ts",
+      "src/workbench/ai/ProjectAgentResidentShell.tsx",
+      "electron/protocol/localProtocol.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/agentLane/laneDesktopAvailableModels.test.ts",
+    "electron/agentLane/laneDesktopInput.test.ts",
+    "src/workbench/ai/resident/residentContextSnapshot.test.ts",
+    "src/workbench/ai/v4/useAgentPanelV4Actions.test.ts",
+    "src/workbench/ai/v4/useAgentPanelV4Data.modelHeal.test.tsx",
+    "src/workbench/ai/v4/agentPanelV4Blocks.test.ts",
+    "src/workbench/ai/ProjectAgentResidentShell.errorBar.test.tsx",
+    "electron/protocol/localProtocol.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/agentLane/laneDesktopAvailableModels.test.ts",
+    "electron/agentLane/laneDesktopInput.test.ts",
+    "src/workbench/ai/resident/residentContextSnapshot.test.ts",
+    "src/workbench/ai/v4/useAgentPanelV4Data.modelHeal.test.tsx",
+    "src/workbench/ai/ProjectAgentResidentShell.errorBar.test.tsx",
+    "electron/protocol/localProtocol.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/ai/v4/useAgentPanelV4Actions.ts",
+      "src/workbench/ai/resident/residentContextSnapshot.ts",
+      "electron/protocol/localProtocol.ts"
+    ],
+    "rationale": "Deleted the renderer-side listAvailableModelsForAgent() IPC round-trip and string-only error reduction in useAgentPanelV4Actions.ts, removed O(N^2) canvasNodeIds duplication in residentContextSnapshot.ts, and removed synchronous fs.statSync + unconditional 200/206 preview.local.response event flooding in localProtocol.ts without keeping parallel fallbacks."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Uses existing internal catalogStore/vendorPreferenceSettings modules, errorTaxonomy, shared agentLane contracts, and Node.js built-in fs.promises.stat; no third-party dependency change.",
+    "exit_criteria": []
+  },
+  "migration": "No on-disk schema migration needed. Legacy pi session JSONL entries written before this fix that still contain context.availableModels remain readable: formatLaneModelDelta emits no spurious model-removal delta when a subsequent turn omits availableModels, and replayLaneInput strips legacy availableModels on replay so large blobs are never re-persisted.",
+  "residual_risks": [
+    "Explicit context.availableModels remains accepted by parseLaneComposerContext (subject to its 256KB IPC guard) for existing unit/runtime test fixtures; production renderer callers no longer send it.",
+    "Visual styling/layout redesign of V4ErrorBar is intentionally deferred to a separate P5-approved PR; this fix preserves existing layout/CSS while fixing error fidelity and feedback projectId wiring.",
+    "Separate Agent P0 findings from the follow-up audit (PDF compaction rewrite, laneIpc admission queue serialization, openai-compatible max_completion_tokens, non-panel single-shot callers) are tracked for an immediate follow-up PR so this Cloudflare P0 release fix ships cleanly and atomically.",
+    "Unverified: paid agent-intent-eval and packaged desktop disclosure-walks are coordinated separately; laneDesktopRuntime.ts telemetry/disclosure logic is untouched."
+  ]
+}

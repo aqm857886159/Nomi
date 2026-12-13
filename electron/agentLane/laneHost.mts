@@ -23,7 +23,7 @@ import { createLaneTurnBudget } from './laneTurnBudget.mjs';
 import { createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
 import { ASK_USER_VERB_NAME } from '../shared/agentCapabilities/askUser.js';
 import { laneCompactionSettings } from './laneContextBudget.mjs';
-import { formatLaneModelIndex } from './laneModelContext.js';
+import { formatLaneModelIndex, withResolvedLaneAvailableModels } from './laneModelContext.js';
 import { draftInputFromMessage, isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
 import { createNomiProvider } from './laneModelProvider.mjs';
 import { LANE_STREAM_WATCHDOG } from './laneProviderGuard.mjs';
@@ -115,10 +115,13 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
           ...group,
           toolNames: group.toolNames.filter((name) => options.tools.some((tool) => tool.name === name)),
         })).filter((group) => group.toolNames.length > 0),
-        availableModels: () => snapshot.transcript.flatMap((entry) =>
-          entry.type === 'message' && isLaneInputMessage(entry.message)
-            ? [entry.message.context.availableModels ?? []]
-            : []).at(-1) ?? [],
+        availableModels: () => {
+          const explicit = snapshot.transcript.flatMap((entry) =>
+            entry.type === 'message' && isLaneInputMessage(entry.message)
+              ? [entry.message.context.availableModels]
+              : []).at(-1);
+          return explicit ?? options.availableModels?.() ?? [];
+        },
         modelAvailability: options.modelAvailability,
       });
     }
@@ -399,7 +402,10 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
       executableTools: () => tools.filter((tool) => activeToolNames.includes(tool.name)),
       registeredToolNames,
       initialPrompt: systemPrompt,
-      renderModelIndex: (context) => formatLaneModelIndex(context, options.modelDefaults?.()),
+      renderModelIndex: (context) => formatLaneModelIndex(
+        withResolvedLaneAvailableModels(context, options.availableModels),
+        options.modelDefaults?.(),
+      ),
       systemPromptForRun,
       pendingSteer,
       pendingFollowUp,

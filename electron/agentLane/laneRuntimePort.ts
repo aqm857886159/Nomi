@@ -168,6 +168,13 @@ export interface OpenLaneOptions {
    */
   native?: { settingsRoot: string; skills: readonly SkillRecord[] | (() => readonly SkillRecord[] | Promise<readonly SkillRecord[]>) }
   /**
+   * 主进程目录投影出的可用模型清单（只读来源函数，理由同 `modelDefaults` / `modelAvailability`）：
+   * 正常桌面回合不再把数百 KB 的 `availableModels` 经 IPC 回传或写进 pi 转录 JSONL；
+   * 当 `context.availableModels` 缺席时，模型索引、`list_models` 与压缩总结统一从这里读取实时目录。
+   * 显式传入 `context.availableModels`（如单测夹具）优先使用显式值。
+   */
+  availableModels?: () => readonly AgentModelEntry[]
+  /**
    * 模型可用性（keyStatus/usable/statusReason）的**只读查询**，由持有目录的装配层注入。
    * lane 自己不 import 目录：那会把 catalogStore 的磁盘读拖进 agent 运行时的模块图（分层门岗会红）。
    * 不注入 = 这三样不出现，**绝不编一个 usable:true 冒充**。

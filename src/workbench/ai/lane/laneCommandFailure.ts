@@ -12,7 +12,7 @@
 // 任何情况下都不会成为界面文字——它可能是内部断言、第三方栈文本，或一句没翻译的英文，
 // 三者都不是用户能据以行动的事实。
 import { isLaneErrorCode } from '../../../../electron/shared/agentLane/laneErrorCodes'
-import type { LaneErrorCode } from '../../../../electron/shared/observability/errorTaxonomy'
+import { projectDomainProblem, type LaneErrorCode, type NomiProblemIdentity } from '../../../../electron/shared/observability/errorTaxonomy'
 import type { LaneAssistantFault } from '../../../../electron/shared/agentLane/laneAssistantFault'
 import type { TranslationKey } from '../../../i18n/translationKey'
 import { describeSurfaceFailure } from '../../observability/classifyError'
@@ -99,6 +99,40 @@ export class LaneCommandFailure extends Error {
  *   ③ 分类器也不认（`unknown`）且原始串是拉丁散句 → 一句通用的本地化提示，原始串进 console。
  *      这一档就是这次泄漏的落点，现在 fail-closed。
  */
+export type ProjectedLaneFailure = Readonly<{
+  /** 已按当前语言翻好的用户可见原因；给 V4ErrorBar 作 localizedReason，绝不交给 describeSurfaceFailure 重猜。 */
+  localizedReason: string
+  /** 机器码或原始诊断串；给 V4ErrorBar 的技术详情与分类器参考，永不作为主摘要。 */
+  raw: string
+  /** 结构化问题身份；lane 错误直接保留 lane.*，绝不落成 generation.unknown。 */
+  identity?: NomiProblemIdentity
+}>
+
+/** 把一次 lane 命令失败投影成结构化展示对象，保留真实本地化文案、技术详情与 lane.* 问题身份。 */
+export function projectLaneCommandFailure(error: unknown, t: Translate): ProjectedLaneFailure {
+  const localizedReason = laneFailureText(error, t)
+  const laneCode: LaneErrorCode | null = error instanceof LaneCommandFailure && isLaneErrorCode(error.laneCode)
+    ? error.laneCode
+    : error instanceof Error && isLaneErrorCode(asText(error.message).trim())
+      ? asText(error.message).trim() as LaneErrorCode
+      : null
+  if (laneCode) {
+    const diagnostic = error instanceof LaneCommandFailure ? error.diagnostic.trim() : ''
+    const raw = laneCode === 'agent_lane_execute_failed'
+      ? (diagnostic || laneCode)
+      : (diagnostic && diagnostic !== laneCode ? `${laneCode}: ${diagnostic}` : laneCode)
+    const identity = laneCode === 'agent_lane_execute_failed' && diagnostic
+      ? (() => {
+          const classified = describeSurfaceFailure(diagnostic)
+          return classified.kind !== 'unknown' ? classified.identity : projectDomainProblem('lane', laneCode)
+        })()
+      : projectDomainProblem('lane', laneCode)
+    return { localizedReason, raw, identity }
+  }
+  const raw = error instanceof Error ? asText(error.message) : typeof error === 'string' ? error : ''
+  return { localizedReason, raw: raw || localizedReason }
+}
+
 export function laneFailureText(error: unknown, t: Translate): UserText {
   // fail-closed 取词（见上面注释）：返回值只来自词典键或分类后的本地化句，不含原文，可以当界面文案。
   return laneFailureTextOf(error, t) as UserText
