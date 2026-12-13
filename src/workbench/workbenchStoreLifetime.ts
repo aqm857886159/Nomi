@@ -50,6 +50,8 @@ export const workbenchStoreLifetime = declareStoreLifetime({
     previewSourceTab: 'window',
     // 「叫回 Nomi」的单调计数：只增不清，重置它会被订阅方读成「又有人叫回」。
     agentRecallNonce: 'window',
+    // 显式播放头寻道单调代际号：只增不清（切项目递增而不归零），防止重入旧代际。
+    timelinePlayheadSeekEpoch: 'window',
     // 项目级：离开项目必须清。
     workspaceMode: 'project',
     activeCategoryId: 'project',

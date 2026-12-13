@@ -2,7 +2,11 @@ import type {
   AgentContextHandle,
   AgentContextSnapshot,
 } from '../../../../electron/shared/agentContextSnapshot'
-import { freezeAgentContextSnapshot } from '../../../../electron/shared/agentContextSnapshot'
+import {
+  freezeAgentContextSnapshot,
+  MAX_AGENT_CONTEXT_HANDLE_TEXT,
+  MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES,
+} from '../../../../electron/shared/agentContextSnapshot'
 import type { DocumentAnchorRef } from '../../../../electron/shared/capabilityTargeting'
 import type { TimelineClipType } from '../../timeline/timelineTypes'
 import type { ResidentSurface } from './residentShellDisplay'
@@ -94,8 +98,18 @@ function uniqueExistingIds(ids: readonly string[], existing: ReadonlySet<string>
   return result
 }
 
+function boundHandleText(value: string): string {
+  return value.length > MAX_AGENT_CONTEXT_HANDLE_TEXT
+    ? value.slice(0, MAX_AGENT_CONTEXT_HANDLE_TEXT)
+    : value
+}
+
 function displayTitle(value: string | undefined, fallback: string): string {
-  return nonEmpty(value) ? value.trim() : fallback
+  return boundHandleText(nonEmpty(value) ? value.trim() : fallback)
+}
+
+function optionalHandleText(value: string | undefined): string | undefined {
+  return nonEmpty(value) ? boundHandleText(value.trim()) : undefined
 }
 
 function frameToMs(frame: number, fps: number): number {
@@ -174,6 +188,7 @@ export function resolveResidentSelection(input: ResidentContextCaptureInput): Re
   const document = input.document
   if (document && nonEmpty(document.id)) {
     const targetId = document.id.trim()
+    const documentSubtitle = optionalHandleText(document.subtitle)
     handles.push({
       id: `document:${targetId}`,
       kind: 'document',
@@ -182,7 +197,7 @@ export function resolveResidentSelection(input: ResidentContextCaptureInput): Re
       locator: { type: 'documentAnchor', anchor: document.anchor },
       display: {
         title: displayTitle(document.title, targetId),
-        ...(nonEmpty(document.subtitle) ? { subtitle: document.subtitle.trim() } : {}),
+        ...(documentSubtitle ? { subtitle: documentSubtitle } : {}),
         ...(nonEmpty(document.posterUrl) ? { posterUrl: document.posterUrl.trim() } : {}),
       },
       intentRole: 'source',
@@ -192,15 +207,18 @@ export function resolveResidentSelection(input: ResidentContextCaptureInput): Re
   const canvasSelected = selectCanvas(input.canvas)
   const canvasNodeIds = canvasSelected.map(({ id }) => id)
   for (const { id: nodeId, node } of canvasSelected) {
+    if (handles.length >= MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES) break
+    const nodeSubtitle = optionalHandleText(node.subtitle) ?? optionalHandleText(node.kind)
     handles.push({
       id: `canvas-node:${nodeId}`,
       kind: 'canvasNode',
       targetId: nodeId,
       revision: revision(input.canvas!.revision),
-      locator: { type: 'canvasSelection', nodeIds: canvasNodeIds },
+      // Each handle names only its own nodeId (O(N) wire size, not O(N^2) copies of canvasNodeIds).
+      locator: { type: 'canvasSelection', nodeIds: [nodeId] },
       display: {
         title: displayTitle(node.title, nodeId),
-        ...(nonEmpty(node.subtitle) ? { subtitle: node.subtitle.trim() } : nonEmpty(node.kind) ? { subtitle: node.kind.trim() } : {}),
+        ...(nodeSubtitle ? { subtitle: nodeSubtitle } : {}),
         ...(nonEmpty(node.posterUrl) ? { posterUrl: node.posterUrl.trim() } : {}),
       },
       intentRole: 'subject',
@@ -212,6 +230,7 @@ export function resolveResidentSelection(input: ResidentContextCaptureInput): Re
   if (timeline) {
     const fps = Number.isFinite(timeline.fps) && timeline.fps > 0 ? timeline.fps : 30
     for (const member of timelineSelected) {
+      if (handles.length >= MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES) break
       // A timeline clip is a domain object, not merely a media MIME kind: it uses
       // the dedicated wire kind so references resolve after the surface changes;
       // the media type (or `text`) stays in the display subtitle.
@@ -227,7 +246,7 @@ export function resolveResidentSelection(input: ResidentContextCaptureInput): Re
         },
         display: {
           title: member.title,
-          subtitle: member.subtitle,
+          subtitle: boundHandleText(member.subtitle),
           ...(member.thumbnailUrl ? { posterUrl: member.thumbnailUrl } : {}),
         },
         intentRole: 'target',
@@ -304,11 +323,13 @@ export function mergeResidentContextHandles(
   snapshot: AgentContextSnapshot,
   handles: readonly AgentContextHandle[],
 ): AgentContextSnapshot {
-  if (!handles.length) return snapshot
+  if (!handles.length && snapshot.handles.length <= MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES) return snapshot
   const merged = [...snapshot.handles]
   const indexById = new Map(merged.map((handle, index) => [handle.id, index]))
+  const manualIds = new Set<string>()
   for (const handle of handles) {
     if (!handle) continue
+    manualIds.add(handle.id)
     const index = indexById.get(handle.id)
     if (index === undefined) {
       indexById.set(handle.id, merged.length)
@@ -317,5 +338,19 @@ export function mergeResidentContextHandles(
       merged[index] = handle
     }
   }
-  return freezeAgentContextSnapshot({ version: 1, handles: merged })
+  if (merged.length <= MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES) {
+    return freezeAgentContextSnapshot({ version: 1, handles: merged })
+  }
+  // Keep explicit manual references (@mentions, director shots) within the single-source IPC cap.
+  const manualHandles = merged.filter((handle) => manualIds.has(handle.id)).slice(0, MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES)
+  const remainingSlots = MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES - manualHandles.length
+  const keptSelection = new Set(
+    merged
+      .filter((handle) => !manualIds.has(handle.id))
+      .slice(0, remainingSlots)
+      .map((handle) => handle.id),
+  )
+  const keptManual = new Set(manualHandles.map((handle) => handle.id))
+  const bounded = merged.filter((handle) => keptSelection.has(handle.id) || keptManual.has(handle.id))
+  return freezeAgentContextSnapshot({ version: 1, handles: bounded })
 }

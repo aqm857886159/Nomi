@@ -400,7 +400,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
     const doneCount = groupRows.filter((row) => row.exec.status === 'done' || row.exec.status === 'locked').length
     const lockedCount = groupRows.filter((row) => row.exec.status === 'locked').length
     return (
-      <div className="flex w-full items-center gap-2 bg-nomi-ink-05 px-3 py-1.5 hover:bg-nomi-ink-10">
+      <div className="flex w-full items-center gap-2 bg-nomi-ink-05/60 px-3 py-1.5 hover:bg-nomi-ink-05">
         <button
           type="button"
           onClick={() => toggleFold(group)}
@@ -437,7 +437,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
             onClick={() => onPlayGroup(groupRows)}
             disabled={groupRows.length === 0}
             data-storyboard-play-scene={sceneKey}
-            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-nomi-line px-2 py-0.5 text-micro text-nomi-ink-60 hover:border-nomi-ink-30 hover:text-nomi-accent disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-nomi-line-soft px-2 py-0.5 text-micro text-nomi-ink-60 hover:border-nomi-ink-30 hover:text-nomi-accent disabled:cursor-not-allowed disabled:opacity-40"
             aria-label={t('storyboardEditor.playback.sceneAria', { name: headTitleOf(group, groupIndex) })}
           >
             <IconPlayerPlay size={11} stroke={1.8} />
@@ -532,13 +532,13 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
     return (
       <>
         {pos > 0 ? (
-          <div className="group/insert relative h-1.5" data-storyboard-insert-line={shot.index}>
+          <div className="group/insert relative h-1.5 bg-nomi-paper" data-storyboard-insert-line={shot.index}>
             <button
               type="button"
               onClick={() => onChange(insertShotAt(plan, pos, reservedShotIds))}
               aria-label={t('storyboardEditor.selection.insert')}
               // 也在 focus-within 时现身：只靠 hover 的话键盘用户永远看不见这个入口。
-              className="absolute inset-x-2 top-1/2 z-[2] hidden h-5 -translate-y-1/2 items-center justify-center rounded-full border border-nomi-ink-30 bg-nomi-paper text-nomi-accent group-hover/insert:flex group-focus-within/insert:flex focus:flex"
+              className="absolute inset-x-2 top-1/2 z-[2] hidden h-5 -translate-y-1/2 items-center justify-center rounded-full border border-nomi-line bg-nomi-paper text-nomi-accent shadow-nomi-sm group-hover/insert:flex group-focus-within/insert:flex focus:flex"
             >
               <IconPlus size={13} stroke={1.8} />
             </button>
@@ -556,7 +556,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
     <div>
     <div
       ref={tableRef}
-      className="border border-nomi-line rounded-nomi overflow-hidden"
+      className="overflow-hidden rounded-nomi-lg border border-nomi-line-soft bg-nomi-paper"
       data-storyboard-rows="true"
       data-storyboard-row-count={visiblePositions.length}
       onFocusCapture={(event) => {
@@ -579,9 +579,8 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
                 ref={placeholder ? undefined : virtualizer.measureElement}
                 data-index={virtualItem.index}
                 data-storyboard-item={item.key}
-                // 行间 1px 分隔线：每一项自己画上沿（绝对定位的项不再是一串相邻兄弟，`divide-y` 管不到）；
-                // 项里「插入线 + 行」之间那条仍由 divide-y 画——与窗口化之前逐像素同一组线。
-                className={cn('absolute left-0 top-0 w-full divide-y divide-nomi-line-soft', virtualItem.index > 0 && 'border-t border-nomi-line-soft', placeholder && 'overflow-hidden')}
+                // 行间单一 1px 柔分隔线：每项只画上沿，不再叠加 divide-y（旧写法在 6px 插入区上下各画一条形成双轨线）。
+                className={cn('absolute left-0 top-0 w-full', virtualItem.index > 0 && 'border-t border-nomi-line-soft', placeholder && 'overflow-hidden')}
                 style={{ transform: `translateY(${virtualItem.start - scrollMargin}px)`, ...(placeholder ? { height: virtualItem.size } : {}) }}
               >
                 {item.kind === 'head'

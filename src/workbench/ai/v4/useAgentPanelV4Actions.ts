@@ -1,19 +1,22 @@
 import { captureResidentSendContext } from '../resident/ResidentComposerContext'
 import { mentionUrlsInOrder } from '../../assets/promptMentions'
 import { storyboardShotIdsForTarget, isStoryboardReference } from '../resident/residentReferences'
-import { listAvailableModelsForAgent } from "../../generationCanvas/agent/availableModels"
-// Composer intent and input remain local; the lane owns execution and approvals.
+// Composer intent and input remain local; the lane owns execution, model catalog resolution, and approvals.
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { LaneThinkingLevel } from '../../../../electron/shared/agentLane/laneContracts'
+import { LANE_COMPOSER_CONTEXT_LIMITS, truncateUtf8ToBytes, type LaneComposerContext } from '../../../../electron/shared/agentLane/laneDesktopContracts'
+import { projectDomainProblem, type NomiProblemIdentity } from '../../../../electron/shared/observability/errorTaxonomy'
 import type { PreconditionSet } from '../../../../electron/shared/capabilityTargeting'
 import { laneClient, type LaneCommandResult } from '../lane/laneClient'
+import { openFeedbackFor } from '../../../ui/community/FeedbackButton'
+import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { projectAgentAttachmentClaims } from '../projectAgentAttachments'
 import { restoreProjectAgentInputs } from '../projectAgentDraftRecovery'
 import { composeResidentSystemPrompt } from '../resident/residentPromptSelection'
-import { friendlyError, type ResidentSurface } from '../resident/residentShellDisplay'
-import { LaneCommandFailure } from '../lane/laneCommandFailure'
+import type { ResidentSurface } from '../resident/residentShellDisplay'
+import { LaneCommandFailure, projectLaneCommandFailure, type ProjectedLaneFailure } from '../lane/laneCommandFailure'
 import { buildStaticAgentSystemPrompt } from '../../generationCanvas/agent/canvasSystemPrompt'
 import { getCreationAiMode } from '../../creation/creationAiModes'
 import { runProposalUndo, getCommittedProposal } from '../../generationCanvas/agent/proposalUndo'
@@ -26,9 +29,41 @@ import type { LibraryPrompt } from '../../api/promptLibraryApi'
 import type { StoryboardRequestTarget } from '../../../../electron/shared/agentCapabilities/generationInvocationContext'
 import { laneConversationOf } from '../../../../electron/shared/agentLane/laneConversation'
 
+export type AgentPanelV4ActionFailure = ProjectedLaneFailure
+
+type FailureTranslate = (key: string, options?: Record<string, unknown>) => string
+
+export function projectActionFailure(caught: unknown, t: FailureTranslate): AgentPanelV4ActionFailure {
+  return projectLaneCommandFailure(caught, t)
+}
+
+/** 面板顶部错误条与对话流水错误行共用同一个反馈入口：项目身份在点击当下由唯一签发口 withProjectAction 给出。 */
+export function openAgentPanelFeedback(
+  reason: string,
+  problem: NomiProblemIdentity,
+  laneName: string,
+  turnId?: string,
+): void {
+  const request = {
+    intent: 'problem' as const,
+    surface: 'agent' as const,
+    stage: 'generation' as const,
+    summary: reason,
+    errorKind: problem.code,
+    problem,
+    turnId,
+    laneName,
+  }
+  withProjectAction(
+    (project) => openFeedbackFor({ ...request, projectId: project.binding.projectId }),
+    () => openFeedbackFor(request),
+  )
+}
+
 export type AgentPanelV4Actions = Readonly<{
   reconnect: () => Promise<boolean>
   error: string
+  failure: AgentPanelV4ActionFailure | null
   clearError: () => void
   /** True means the lane accepted the input, not that the model or generation succeeded. */
   send: (text: string, options?: { skillKey?: string; displayText?: string; continueFromEntryId?: string; retryFromEntryId?: string; choice?: 'primary' | 'secondary'; openStoryboardResult?: true }) => Promise<boolean>
@@ -62,10 +97,85 @@ export type AgentPanelV4Actions = Readonly<{
   setThinkingLevel: (level: LaneThinkingLevel) => void
 }>
 
+const encoder = new TextEncoder()
+const jsonBytes = (value: unknown) => encoder.encode(JSON.stringify(value)).byteLength
+
+/** Never truncate an ID, a precondition or an asset claim to fit optional descriptive context. */
+function boundComposerContext(context: LaneComposerContext): LaneComposerContext {
+  const limits = LANE_COMPOSER_CONTEXT_LIMITS
+  const boundText = (text?: string) => text === undefined ? undefined : truncateUtf8ToBytes(text, limits.maxTextBytes)
+  const restored = context.restoredIntent
+  // Only the original template overrides the current admission in withRestoredTemplate.
+  // Historical snapshots and storyboard plans are already superseded by the live selection.
+  if (restored) context.restoredIntent = { target: restored.target, systemPrompt: boundText(restored.systemPrompt) }
+  context.systemPrompt = restored?.systemPrompt === undefined ? boundText(context.systemPrompt) : undefined
+  context.displayText = boundText(context.displayText)
+  if (context.contextSnapshot) context.contextSnapshot = {
+    ...context.contextSnapshot, handles: context.contextSnapshot.handles.slice(0, limits.maxContextHandles),
+  }
+  if (jsonBytes(context) <= limits.maxBytes) return context
+
+  if (context.restoredIntent?.target) {
+    delete context.restoredIntent.target
+    if (jsonBytes(context) <= limits.maxBytes) return context
+  }
+  const plans = context.storyboardTarget?.plans ?? []
+  const handles = context.contextSnapshot?.handles ?? []
+  const display = context.displayText
+  const template = context.restoredIntent?.systemPrompt !== undefined ? context.restoredIntent : context
+  const prompt = template.systemPrompt
+  // Reserve the exact JSON envelope first, including quotes and every authority-bearing field.
+  if (context.storyboardTarget) context.storyboardTarget = { ...context.storyboardTarget, plans: [] }
+  if (context.contextSnapshot) context.contextSnapshot = { ...context.contextSnapshot, handles: [] }
+  if (display !== undefined) context.displayText = ''
+  if (prompt !== undefined) template.systemPrompt = ''
+  const fixed = jsonBytes(context)
+  if (fixed > limits.maxBytes) {
+    throw new LaneCommandFailure('agent_lane_invalid_command', `context_bytes_exceeded:${fixed}>${limits.maxBytes}`)
+  }
+
+  // Only oversized drafts take this path. Share the remaining bytes proportionally, counting
+  // JSON escapes as well as UTF-8. Array prefixes keep complete references in capture order.
+  const costs = [prompt ?? '', display ?? '', plans, handles].map(value => jsonBytes(value) - 2)
+  const total = costs.reduce((sum, size) => sum + size, 0)
+  const budget = (index: number) => Math.floor(costs[index] * Math.min(1, (limits.maxBytes - fixed) / total))
+  const fitText = (value: string, bytes: number) => {
+    let low = 0, high = Math.min(bytes, limits.maxTextBytes)
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2)
+      if (jsonBytes(truncateUtf8ToBytes(value, mid)) - 2 <= bytes) low = mid
+      else high = mid - 1
+    }
+    return truncateUtf8ToBytes(value, low)
+  }
+  const fitList = <T,>(items: readonly T[], bytes: number) => {
+    const end = items.findIndex((item, index) => (bytes -= jsonBytes(item) + (index ? 1 : 0)) < 0)
+    return end < 0 ? items : items.slice(0, end)
+  }
+  if (prompt !== undefined) template.systemPrompt = fitText(prompt, budget(0))
+  if (display !== undefined) context.displayText = fitText(display, budget(1))
+  if (context.storyboardTarget) context.storyboardTarget = { ...context.storyboardTarget, plans: fitList(plans, budget(2)) }
+  if (context.contextSnapshot) context.contextSnapshot = { ...context.contextSnapshot, handles: fitList(handles, budget(3)) }
+  return context
+}
+
 export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPanelV4Data): AgentPanelV4Actions {
   const { t } = useTranslation()
-  const [error, setError] = React.useState('')
+  const [failure, setFailure] = React.useState<AgentPanelV4ActionFailure | null>(null)
+  const error = failure?.localizedReason ?? ''
   const pendingAdmission = React.useRef<{ id: string; address: ReturnType<typeof laneClient.conversation>; dispatched: boolean } | null>(null)
+  const releaseAdmission = React.useCallback((id: string) => {
+    if (pendingAdmission.current?.id === id) pendingAdmission.current = null
+    if (useWorkbenchStore.getState().projectAgentAdmissionId === id) {
+      useWorkbenchStore.setState({ projectAgentAdmissionId: null })
+    }
+  }, [])
+  React.useEffect(() => () => {
+    const pending = pendingAdmission.current
+    if (!pending || useWorkbenchStore.getState().projectAgentAdmissionId !== pending.id) return
+    releaseAdmission(pending.id)
+    if (pending.dispatched && pending.address) void laneClient.abort(pending.address).catch(() => undefined)
+  }, [releaseAdmission])
   const selectedLibraryPrompt = useWorkbenchStore((state) => state.selectedLibraryPrompt)
   const setSelectedLibraryPrompt = useWorkbenchStore((state) => state.setSelectedLibraryPrompt)
   const approvalPolicy = useWorkbenchStore((state) => state.projectAgentApprovalPolicy)
@@ -87,28 +197,32 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     return result
   }, [owner, visibleAddress])
   const run = React.useCallback((command: () => Promise<unknown>) => {
-    void command().catch((caught: unknown) => setError(friendlyError(caught, t)))
+    void command().catch((caught: unknown) => setFailure(projectActionFailure(caught, t)))
   }, [t])
   const thinkingLevel = data.thinking?.level ?? data.snapshot.active.thinking?.level
 
   const send = React.useCallback(async (rawText: string, options?: { skillKey?: string; displayText?: string; continueFromEntryId?: string; retryFromEntryId?: string; choice?: 'primary' | 'secondary'; openStoryboardResult?: true }) => {
     const text = rawText.trim()
     if (!text) return false
-    setError('')
+    setFailure(null)
     const state = useWorkbenchStore.getState()
     if (state.projectAgentAdmissionId) return false
     const replaying = Boolean(options?.retryFromEntryId || options?.continueFromEntryId)
     const capturedDraftRevision = state.projectAgentDraftRevision
     const capturedSkill = replaying ? null : state.creationActiveSkill
     const capturedPrompt = replaying ? null : state.selectedLibraryPrompt
-    const capturedAttachments = replaying ? [] : [...state.projectAgentAttachments]
+    const capturedAttachments = replaying ? [] : state.projectAgentAttachments.slice(0, LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments)
     const capturedIntent = replaying ? null : state.projectAgentDraftIntent
     if (capturedAttachments.some((attachment) => attachment.status === 'uploading')) {
-      setError(t('creationAi.attachmentsUploading'))
+      setFailure({ localizedReason: t('creationAi.attachmentsUploading'), raw: 'attachments_uploading' })
       return false
     }
     if (capturedAttachments.some((attachment) => attachment.status === 'error')) {
-      setError(t('agentLaneError.agent_lane_original_media_unavailable'))
+      setFailure({
+        localizedReason: t('agentLaneError.agent_lane_original_media_unavailable'),
+        raw: 'agent_lane_original_media_unavailable',
+        identity: projectDomainProblem('lane', 'agent_lane_original_media_unavailable'),
+      })
       return false
     }
     const admissionId = crypto.randomUUID()
@@ -123,7 +237,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
       const storyboardSurface = surface === 'creation' || surface === 'storyboard'
       const designsForDocument = storyboardSurface && captured.activeDocumentId
         ? state.storyboardDesignsByDocumentId[captured.activeDocumentId] ?? [] : []
-      const capturedReferences = state.projectAgentReferences.filter(isStoryboardReference)
+      const capturedReferences = state.projectAgentReferences.filter(isStoryboardReference).slice(0, LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardShotIds)
       const referenceDesignId = designsForDocument.find(design => design.id === state.activeStoryboardId)?.id
       const selectedShotIds = capturedReferences.length && referenceDesignId
         ? storyboardShotIdsForTarget(capturedReferences, {documentId:captured.activeDocumentId,designId:referenceDesignId}) : undefined
@@ -132,16 +246,24 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
         sourceDocumentRevision: captured.documentState.revision,
         sourceDocumentContentHash: captured.documentState.contentHash,
         targetKind: 'storyboard', requestId: admissionId,
-        plans: Object.freeze(designsForDocument.map(design => Object.freeze({ id: design.id, title: design.title }))),
-        ...(selectedShotIds && referenceDesignId ? {designId:referenceDesignId,shotIds:selectedShotIds} : {}),
+        plans: Object.freeze(
+          designsForDocument
+            .slice(0, LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardPlans)
+            .map(design => Object.freeze({
+              id: design.id,
+              title: design.title.slice(0, LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardPlanTitleLength).replace(/[\uD800-\uDBFF]$/, ''),
+            })),
+        ),
+        ...(selectedShotIds?.length && referenceDesignId ? { designId: referenceDesignId, shotIds: selectedShotIds } : {}),
         ...(options?.openStoryboardResult ? { openResult: true as const } : {}),
       }) : undefined
-      // Start both reads in this synchronous input turn; prepareInput binds its own
-      // opening epoch before either promise can settle or the user can switch projects.
-      const [conversation, availableModels] = await Promise.all([laneClient.prepareInput().then(address => {
+      // Start input preparation in this synchronous input turn; prepareInput binds its own
+      // opening epoch before the promise settles or the user can switch projects.
+      // Available models are resolved directly in Electron main from the authoritative catalog.
+      const conversation = await laneClient.prepareInput().then(address => {
         if (pendingAdmission.current?.id === admissionId) pendingAdmission.current.address = address
         return address
-      }), listAvailableModelsForAgent()])
+      })
       const stillCurrent = () => {
         const current = laneClient.conversation()
         return current !== null && current.laneName === conversation.laneName
@@ -155,15 +277,13 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
       const surfacePrompt = surface === 'generation' ? buildStaticAgentSystemPrompt('agent')
         : surface === 'preview' ? buildStaticAgentSystemPrompt('agent', 'timeline')
           : !capturedSkill ? getCreationAiMode(state.creationAiModeId).prompt : undefined
-      pendingAdmission.current!.dispatched = true
-      await checked(laneClient.say(text, options?.choice ?? 'primary', {
+      const context = boundComposerContext({
         ...(data.selectedModel ? { model: { vendorKey: data.selectedModel.vendorKey, modelKey: data.selectedModel.modelKey } } : {}),
         ...(thinkingLevel ? { thinkingLevel } : {}),
         approvalPolicy: state.projectAgentApprovalPolicy,
         documentId: captured.activeDocumentId,
         ...(storyboardTarget ? { storyboardTarget } : {}),
         ...captured.context, preconditions,
-        availableModels,
         ...(capturedIntent ? { restoredIntent: capturedIntent } : {}),
         attachments: projectAgentAttachmentClaims(capturedAttachments),
         systemPrompt: composeResidentSystemPrompt(surfacePrompt, capturedSkill ? null : capturedPrompt),
@@ -172,8 +292,12 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
         displayText: options?.displayText ?? (replaying ? undefined : state.projectAgentDraftDisplayText ?? undefined),
         ...(options?.retryFromEntryId ? { retryFromEntryId: options.retryFromEntryId } : {}),
         ...(options?.continueFromEntryId ? { continueFromEntryId: options.continueFromEntryId } : {}),
-      }, conversation))
-      if (!stillCurrent()) return false
+      })
+      const pending = pendingAdmission.current
+      if (pending?.id !== admissionId) return false
+      pending.dispatched = true
+      await checked(laneClient.say(text, options?.choice ?? 'primary', context, conversation))
+      if (!stillCurrent() || useWorkbenchStore.getState().projectAgentAdmissionId !== admissionId) return false
       if (replaying) return true
       const sentReferences = new Set(capturedReferences)
       const sentAttachments = new Set(capturedAttachments)
@@ -194,16 +318,16 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
       })
       return true
     } catch (caught) {
-      if (!(caught instanceof LaneCommandFailure && caught.laneCode === 'agent_lane_input_cancelled')) setError(friendlyError(caught, t))
+      if (pendingAdmission.current?.id === admissionId
+        && !(caught instanceof LaneCommandFailure && caught.laneCode === 'agent_lane_input_cancelled')) {
+        setFailure(projectActionFailure(caught, t))
+      }
       return false
     }
     finally {
-      if (pendingAdmission.current?.id === admissionId) pendingAdmission.current = null
-      if (useWorkbenchStore.getState().projectAgentAdmissionId === admissionId) {
-        useWorkbenchStore.setState({ projectAgentAdmissionId: null })
-      }
+      releaseAdmission(admissionId)
     }
-  }, [checked, data.selectedModel, thinkingLevel, surface, t])
+  }, [checked, data.selectedModel, thinkingLevel, surface, t, releaseAdmission])
 
   const answer = (action: 'allow-once' | 'allow-session' | 'deny' | 'answer', reason?: string) => {
     const pending = data.primaryPending
@@ -234,19 +358,24 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
   return {
     reconnect: async () => {
       const ok = await laneClient.retryOpen()
-      if (!ok) setError(t('agentPanelV4.reconnect'))
-      else setError('')
+      if (!ok) {
+        setFailure({
+          localizedReason: t('agentPanelV4.reconnect'),
+          raw: 'agent_lane_closed',
+          identity: projectDomainProblem('lane', 'agent_lane_closed'),
+        })
+      } else {
+        setFailure(null)
+      }
       return ok
     },
-    error, clearError: () => setError(''), send,
+    error, failure, clearError: () => setFailure(null), send,
     stop: () => {
       if (!visibleAddress) return
       const pending = pendingAdmission.current
       if (pending?.address?.workspaceId === visibleAddress.workspaceId && pending.address.laneName === visibleAddress.laneName
-        && pending.address.sessionId === visibleAddress.sessionId && !pending.dispatched
-        && useWorkbenchStore.getState().projectAgentAdmissionId === pending.id) {
-        useWorkbenchStore.setState({ projectAgentAdmissionId: null })
-        pendingAdmission.current = null
+        && pending.address.sessionId === visibleAddress.sessionId) {
+        releaseAdmission(pending.id)
       }
       run(() => checked(laneClient.abort(visibleAddress)))
     },

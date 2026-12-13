@@ -1309,6 +1309,7 @@
         "electron/agentLane/laneContextBudget.mts",
         "electron/agentLane/laneModelContext.ts",
         "electron/agentLane/laneModelProvider.mts",
+        "electron/agentLane/laneDesktopAvailableModels.ts",
         "electron/agentLane/laneDesktopModelDefaults.ts",
         "electron/agentLane/laneDesktopRuntime.ts",
         "electron/agentLane/laneDesktopInput.ts",
@@ -2817,6 +2818,31 @@
       ],
       "whyNotIntegrated": "领域约束：通用 KV/HTTP 缓存不认识 Nomi 项目目录隔离边界（必须落在 .nomi/cache/transcripts/、严禁写入 assets/ 污染素材库）、不表达无音轨 no_audio / 无时间戳文本 partial / 未转写 untranscribed 诚实状态，也不负责源文件变更失效与按项目帧率 secondsToFrame 重投影；底层原子落盘、路径越界防线与状态词表已全数复用既有基础设施与单一状态 schema。",
       "revisitWhen": "项目工程包将所有源媒体派生分析结果统一迁入 SQLite/工程清单索引存储时，合入该统一存储层并删除本模块。"
+    },
+    {
+      "id": "single-shot-model-pref-heal",
+      "capability": "单发文本入口与常驻面板共用可用对话模型偏好自愈，模型下架或停用时自动续任可用默认模型",
+      "status": "justified",
+      "plan": "docs/plan/2026-12-13-agent-ipc-models-and-error-masking.md",
+      "paths": [
+        "src/workbench/ai/resolveUsableAssistantModelPref.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "沿用常驻面板自身目录加载与偏好对账模型列表的形态",
+          "source": "src/workbench/ai/v4/useAgentPanelV4Data.ts"
+        },
+        {
+          "name": "沿用主进程模型目录单一读源与可用性标记",
+          "source": "electron/catalog/catalogStore.ts"
+        },
+        {
+          "name": "对照 pi 的单一默认驱动模型偏好（没有按目录上下架续任与双端分离持久化约束）",
+          "source": "node_modules/@earendil-works/pi-coding-agent/docs/settings.md:30"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：Nomi 同时维护对话文本模型偏好与图片/视频默认生成模型目录；通用设置库不认识 assistantModelPref 下架或停用后的自动续任规则与单发入口静音切换，必须由 1 份薄适配收口全部 4 处单发调用。",
+      "revisitWhen": "主进程将文本模型偏好对账与自动续任下沉为统一目录读口时，删除渲染层该解析器。"
     }
   ]
 }

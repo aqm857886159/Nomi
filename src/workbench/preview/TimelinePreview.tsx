@@ -12,11 +12,11 @@ import { resolveTextBox, resolveOverlayTransform } from '../timeline/textLayout'
 import { resolveClipFraming } from '../timeline/clipFraming'
 import { framingOfTarget, resolveFramingTarget } from '../timeline/framingTarget'
 import { PreviewControlBar } from './PreviewControlBar'
-import { framingToMediaStyle, mediaFitClass, framingOffsetFromDrag } from './previewMediaFraming'
+import { framingToMediaStyle, hasNonIdentityFramingTransform, mediaFitClass, framingOffsetFromDrag } from './previewMediaFraming'
 import { fitPreviewStageSize } from './previewStageLayout'
 import OverlaySelectionBox from './OverlaySelectionBox'
 import type { PreviewAspectRatio } from '../workbenchTypes'
-import { findClipByType as findClip } from '../player/timelinePlayback'
+import { buildClipPlaybackSyncKey, findClipByType as findClip } from '../player/timelinePlayback'
 import { usePreviewBgmPlayback } from './usePreviewBgmPlayback'
 import { PREVIEW_RATIOS } from './previewAspectRatios'
 import { exportTimelineToMp4, isExportCancelledError, type ExportTimelineToMp4Options } from '../export/exportApi'
@@ -28,6 +28,7 @@ import { isProjectOpen, withProjectAction } from '../project/projectCanvasReadSu
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodeProjection'
 import { resolveTimelineClipPlaybackUrl } from '../timeline/timelinePlaybackUrl'
+import { syncMediaElementAudio, type PreviewVideoMediaClockBridge } from './previewMediaSync'
 import { usePreviewVideoPlayheadSync } from './usePreviewVideoPlayheadSync'
 import { findTimelineTransitionForClipType, resolveTimelineTransitionsAtFrame } from '../timeline/timelineTransition'
 import { TimelineTransitionLayer } from './TimelineTransitionLayer'
@@ -51,9 +52,19 @@ type TimelinePreviewProps = {
   fps: number
   playheadFrame: number
   timeline: TimelineState
+  seekEpoch?: number
+  mediaClockRef?: React.MutableRefObject<PreviewVideoMediaClockBridge>
 }
 
-export default function TimelinePreview({ activeClips, aspectRatio, fps, playheadFrame, timeline }: TimelinePreviewProps): JSX.Element {
+export default function TimelinePreview({
+  activeClips,
+  aspectRatio,
+  fps,
+  playheadFrame,
+  timeline,
+  seekEpoch = 0,
+  mediaClockRef,
+}: TimelinePreviewProps): JSX.Element {
   const { t } = useTranslation()
   const playerRef = React.useRef<HTMLDivElement | null>(null)
   const stageRef = React.useRef<HTMLDivElement | null>(null)
@@ -121,26 +132,53 @@ export default function TimelinePreview({ activeClips, aspectRatio, fps, playhea
   const visibleFraming = videoClip ? videoFraming : imageFraming
   const isEmpty = timeline.tracks.every(t => t.clips.length === 0) && (timeline.textClips ?? []).length === 0
   const totalFrames = computeTimelineDuration(timeline)
-  const currentSeconds = (playheadFrame / (timeline.fps || 30)).toFixed(1)
   const totalSeconds = (totalFrames / (timeline.fps || 30)).toFixed(1)
   const exportBusy = isPreviewExportBusy(exportStatus)
   const exportPercent = Math.round(exportProgress * 100)
   const exportStageKey = previewExportStageKey(exportStatus)
   const exportStageLabel = exportStageKey ? t(exportStageKey) : ''
   const stopPlayback = React.useCallback(() => setTimelinePlaying(false), [setTimelinePlaying])
+  const hasVideoTransition = Boolean(videoTransition)
+  const activeVideoClip = hasVideoTransition ? null : videoClip
+  const activeVideoPlaybackUrl = hasVideoTransition ? '' : videoPlaybackUrl
+  const videoClipKey = buildClipPlaybackSyncKey(activeVideoClip, activeVideoPlaybackUrl)
 
-  usePreviewVideoPlayheadSync(videoRef, { videoClip, videoUrl, playheadFrame, fps, playing })
+  React.useLayoutEffect(() => {
+    if (!mediaClockRef) return undefined
+    const bridge = mediaClockRef.current
+    bridge.clip = activeVideoClip
+    bridge.clipKey = videoClipKey
+    bridge.hasVideoTransition = hasVideoTransition
+    return () => {
+      bridge.clip = null
+      bridge.clipKey = ''
+      bridge.video = null
+      bridge.appliedElement = null
+      bridge.appliedClipKey = ''
+      bridge.pendingMetadataSeek = false
+      bridge.hasVideoTransition = false
+    }
+  }, [mediaClockRef, activeVideoClip, videoClipKey, hasVideoTransition])
 
-  // 音量/静音应用到 <video>（video 每个 clip 重挂，故 videoUrl 变也要重设）。
+  usePreviewVideoPlayheadSync(videoRef, {
+    videoClip: activeVideoClip,
+    videoUrl: activeVideoPlaybackUrl,
+    playheadFrame,
+    fps,
+    playing,
+    seekEpoch,
+    mediaClockRef,
+  })
+
+  // 音量/静音应用到 <video>（仅当计算值与当前 DOM 属性存在真实差异时才写入，避免逐帧抖动）。
   React.useEffect(() => {
     const video = videoRef.current
     if (!video) return
-    video.volume = resolvePreviewMediaVolume(videoClip, playheadFrame, volume, muted)
-    video.muted = muted
-  }, [videoUrl, videoClip, playheadFrame, volume, muted])
+    syncMediaElementAudio(video, resolvePreviewMediaVolume(activeVideoClip, playheadFrame, volume, muted), muted)
+  }, [activeVideoPlaybackUrl, activeVideoClip, playheadFrame, volume, muted])
 
   // 配乐 <audio> 播放（playhead 同步 + 播放/暂停 + 音量静音）抽到 hook（R9）。
-  const { audioRef, audioUrl } = usePreviewBgmPlayback(audioClip, { playing, playheadFrame, fps, volume, muted })
+  const { audioRef, audioUrl } = usePreviewBgmPlayback(audioClip, { playing, playheadFrame, fps, volume, muted, seekEpoch })
 
   // 全屏态跟随：用 fullscreenchange 同步图标，避免 document.fullscreenElement 在渲染期不反应。
   React.useEffect(() => {
@@ -150,7 +188,9 @@ export default function TimelinePreview({ activeClips, aspectRatio, fps, playhea
   }, [])
 
   const stepFrame = React.useCallback((delta: number) => {
-    setTimelinePlayhead(Math.max(0, Math.min(totalFrames, playheadFrame + delta)))
+    const liveFrame = useWorkbenchStore.getState().timelinePlayheadFrame
+    const baseFrame = typeof liveFrame === 'number' && Number.isFinite(liveFrame) ? liveFrame : playheadFrame
+    setTimelinePlayhead(Math.max(0, Math.min(totalFrames, baseFrame + delta)))
   }, [playheadFrame, setTimelinePlayhead, totalFrames])
 
   const toggleFullscreen = React.useCallback(() => {
@@ -162,7 +202,7 @@ export default function TimelinePreview({ activeClips, aspectRatio, fps, playhea
 
   React.useEffect(() => {
     const video = videoRef.current
-    if (!video || !videoClip || !videoUrl) return
+    if (!video || !activeVideoClip || !activeVideoPlaybackUrl) return
     if (playing) {
       setPlaybackError('')
       void video.play().catch((error: unknown) => {
@@ -179,7 +219,7 @@ export default function TimelinePreview({ activeClips, aspectRatio, fps, playhea
         // jsdom does not implement media controls; browsers do.
       }
     }
-  }, [playing, setTimelinePlaying, videoClip, videoUrl])
+  }, [playing, setTimelinePlaying, videoClipKey, activeVideoClip, activeVideoPlaybackUrl, hasVideoTransition])
 
   React.useEffect(() => {
     setPlaybackError('')
@@ -217,7 +257,9 @@ export default function TimelinePreview({ activeClips, aspectRatio, fps, playhea
   }, [activeRatio.height, activeRatio.width])
 
   const addText = React.useCallback((style: 'caption' | 'title') => {
-    const id = addTimelineTextClip(style, playheadFrame)
+    const liveFrame = useWorkbenchStore.getState().timelinePlayheadFrame
+    const baseFrame = typeof liveFrame === 'number' && Number.isFinite(liveFrame) ? liveFrame : playheadFrame
+    const id = addTimelineTextClip(style, baseFrame)
     setEditingTextId(id)
     setEditingDraft('')
     setTextMenuOpen(false)
@@ -313,7 +355,9 @@ export default function TimelinePreview({ activeClips, aspectRatio, fps, playhea
   const togglePlayback = React.useCallback(() => {
     const durationFrame = computeTimelineDuration(timeline)
     if (durationFrame <= 0) return
-    if (playheadFrame >= durationFrame) {
+    const liveFrame = useWorkbenchStore.getState().timelinePlayheadFrame
+    const baseFrame = typeof liveFrame === 'number' && Number.isFinite(liveFrame) ? liveFrame : playheadFrame
+    if (baseFrame >= durationFrame) {
       setTimelinePlayhead(0)
     }
     setTimelinePlaying(!playing)
@@ -354,6 +398,8 @@ export default function TimelinePreview({ activeClips, aspectRatio, fps, playhea
 
   const imageStyle = framingToMediaStyle(imageFraming, stageSize)
   const videoStyle = framingToMediaStyle(videoFraming, stageSize)
+  const hasImageTransform = hasNonIdentityFramingTransform(imageFraming)
+  const hasVideoTransform = hasNonIdentityFramingTransform(videoFraming)
   const imageFitClass = mediaFitClass(imageFraming)
   const videoFitClass = mediaFitClass(videoFraming)
 
@@ -428,7 +474,8 @@ export default function TimelinePreview({ activeClips, aspectRatio, fps, playhea
         {imageClip?.url && !imageTransition ? (
           <img className={cn(
             'workbench-preview-player__image',
-            'absolute inset-0 z-[1] w-full h-full bg-transparent select-none will-change-transform',
+            'absolute inset-0 z-[1] w-full h-full bg-transparent select-none',
+            hasImageTransform && 'will-change-transform',
             imageFitClass,
           )} src={imageClip.url} alt={imageClip.label || ''} style={imageStyle} />
         ) : null}
@@ -437,6 +484,7 @@ export default function TimelinePreview({ activeClips, aspectRatio, fps, playhea
             resolved={imageTransition}
             playheadFrame={playheadFrame}
             fps={fps}
+            seekEpoch={seekEpoch}
             stageSize={stageSize}
             zIndex={1}
             onPlaybackError={setPlaybackError}
@@ -448,12 +496,14 @@ export default function TimelinePreview({ activeClips, aspectRatio, fps, playhea
             ref={videoRef}
             className={cn(
               'workbench-preview-player__video',
-              'absolute inset-0 z-[2] w-full h-full bg-transparent select-none will-change-transform',
+              'absolute inset-0 z-[2] w-full h-full bg-transparent select-none',
+              hasVideoTransform && 'will-change-transform',
               videoFitClass,
             )}
             src={videoPlaybackUrl}
             crossOrigin="use-credentials"
             playsInline
+            preload="auto"
             style={videoStyle}
             onError={(event) => {
               recordVideoPlaybackState(withProjectAction((project) => project.binding.projectId) ?? '', {
@@ -476,6 +526,7 @@ export default function TimelinePreview({ activeClips, aspectRatio, fps, playhea
             playheadFrame={playheadFrame}
             fps={fps}
             playing={playing}
+            seekEpoch={seekEpoch}
             volume={volume}
             muted={muted}
             stageSize={stageSize}
@@ -619,7 +670,7 @@ export default function TimelinePreview({ activeClips, aspectRatio, fps, playhea
         isEmpty={isEmpty}
         onTogglePlayback={togglePlayback}
         onStepFrame={stepFrame}
-        currentSeconds={currentSeconds}
+        fps={timeline.fps}
         totalSeconds={totalSeconds}
         muted={muted}
         onMutedChange={setMuted}

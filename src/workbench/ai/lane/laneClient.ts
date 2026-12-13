@@ -21,7 +21,7 @@ import type { LaneComposerContext, LaneConversationAddress, LaneDesktopCommand, 
 import { laneConversationOf } from '../../../../electron/shared/agentLane/laneConversation'
 import { LANE_IPC_CHANNELS } from '../../../../electron/shared/agentLane/laneContracts'
 import { laneComposerIntent, type LaneComposerIntent } from '../../../../electron/shared/agentLane/laneComposerIntent'
-import { LaneCommandFailure } from './laneCommandFailure'
+import { LaneCommandFailure, laneCommandFailureAsResult } from './laneCommandFailure'
 
 export type LaneCommandResult = LaneDesktopResult
 
@@ -249,7 +249,7 @@ export function createLaneClient(bridge: LaneBridge | undefined = resolveLaneBri
         const opened = await prepareInput()
         if (scoped && !address) address = opened
       } catch (error) {
-        if (error instanceof LaneCommandFailure) return { ok: false, code: error.laneCode, diagnostic: '' }
+        if (error instanceof LaneCommandFailure) return laneCommandFailureAsResult(error)
         throw error
       }
     }

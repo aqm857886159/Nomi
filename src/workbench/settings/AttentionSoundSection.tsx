@@ -56,7 +56,7 @@ export function AttentionSoundSection(): JSX.Element {
     <section
       data-settings-section="attention-sound"
       data-sound-state={playing ? 'playing' : settings?.custom ? 'custom' : settings?.enabled ? 'on' : 'off'}
-      className="divide-y divide-nomi-line"
+      className="divide-y divide-nomi-line-soft"
     >
       <SettingsRow
         wideHint
