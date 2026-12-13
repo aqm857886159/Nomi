@@ -241,33 +241,29 @@ export function readVerbs(): VerbDeclaration[] {
   const readTranscript: VerbDeclaration = {
     name: "read_transcript", contractId: "transcript.read", effect: "read", nextAction: "none", internalGroup: "media",
     describe: {
-      does: "Read cached time-stamped spoken dialogue segments of a video or audio asset on the project frame grid.",
-      useWhen: "You need spoken phrases, frame boundaries, or whether dialogue is cached or absent across a clip or frame range.",
-      notWhen: "Not for searching by keyword (use find_transcript), nor container metadata or waveforms (use look_at_media).",
-      params: "Pass optional sourceAssetId, fromFrame, toFrame, and maxSegments (default 200, max 500) to paginate.",
+      does: "Read cached timestamped dialogue segments of a video or audio asset on project frames.",
+      useWhen: "You need spoken lines, frame bounds, or whether dialogue is cached or absent.",
+      notWhen: "Not for keyword search (use find_transcript) or waveforms (use look_at_media).",
+      params: "Optional sourceAssetId, fromFrame, toFrame, maxSegments (default 200).",
     },
     promptGuidelines: READ_GUIDELINES,
     schema: readTranscriptPiInputSchema,
     aliasBoundInput: { operation: TRANSCRIPT_READ_ALIASES.read },
-    examples: [
-      { when: "Read first page of the project video's transcript:", arguments: { fromFrame: 0, toFrame: 900 } },
-    ],
+    examples: [{ when: "Read transcript page:", arguments: { fromFrame: 0, toFrame: 900 } }],
     prepareArguments: modelArgumentTolerance({}),
   };
   const findTranscript: VerbDeclaration = {
     name: "find_transcript", contractId: "transcript.read", effect: "read", nextAction: "none", internalGroup: "media",
     describe: {
-      does: "Find spoken phrases or keywords in cached transcripts and return matching frame ranges.",
-      useWhen: "The user asks when something was said in dialogue or needs frame coordinates for a quote.",
-      notWhen: "Not for browsing continuous transcript pages (use read_transcript), nor asset filenames or waveforms (use look_at_media).",
-      params: "query is a non-empty keyword; pass optional sourceAssetId to restrict search to one asset, and optional maxMatches.",
+      does: "Search cached transcripts for spoken phrases and return matching frame ranges.",
+      useWhen: "You need when a word or phrase was spoken in project media.",
+      notWhen: "Not for paging dialogue (use read_transcript) or media files (use look_at_media).",
+      params: "Non-empty query; optional sourceAssetId and maxMatches (default 20).",
     },
     promptGuidelines: READ_GUIDELINES,
     schema: findTranscriptPiInputSchema,
     aliasBoundInput: { operation: TRANSCRIPT_READ_ALIASES.find },
-    examples: [
-      { when: "Find where price is mentioned in speech:", arguments: { query: "price" } },
-    ],
+    examples: [{ when: "Find spoken phrase:", arguments: { query: "price" } }],
     prepareArguments: modelArgumentTolerance({}),
   };
   return [lookAtCanvas, readScript, readTimeline, previewTimeline, lookAtMedia, listModels, checkJob, searchLibrary, readTranscript, findTranscript];

@@ -29,10 +29,10 @@
     {
       "tool": "nomi_transcript_read",
       "fromBytes": 51021,
-      "toBytes": 52593,
-      "bytes": 1572,
+      "toBytes": 52525,
+      "bytes": 1504,
       "decision": "E-edit Slice 2B 计划执行（docs/plan/2026-09-09-agent-native-editing-plan.md；设计卡 docs/plan/2026-12-13-e-edit-slice2b-transcript.md）：由协调派发给 e-edit-2b-builder 实现语音转写只读与检索工具。",
-      "why": "新增只读能力 transcript.read 的唯一 MCP 投影 nomi_transcript_read（包含 operation=read_transcript|find_transcript、leaseHandle 与 6 个带说明的只读参数），实测 zh-CN 52545 B / en 52593 B，取上限净增 1572 B。买到的是外部 MCP 宿主与内置 Agent 同源的口播转写按帧读取与关键词检索（复用唯一转写主人 understanding.ts 与本地缓存，readOnlyHint=true，绝不静默消费云端额度）。全部描述由 verbDeclarations.ts 派生，无手写平行摘要。"
+      "why": "新增只读能力 transcript.read 的唯一 MCP 投影 nomi_transcript_read（包含 operation=read_transcript|find_transcript、leaseHandle 与 6 个带说明的只读参数），实测 zh-CN 52477 B / en 52525 B，取上限净增 1504 B。买到的是外部 MCP 宿主与内置 Agent 同源的口播转写按帧读取与关键词检索（复用唯一转写主人 understanding.ts 与本地缓存，readOnlyHint=true，绝不静默消费云端额度）。全部描述由 verbDeclarations.ts 派生，无手写平行摘要。"
     }
   ]
 }

@@ -33,7 +33,7 @@ export const findTranscriptMatchSchema = z
 
 const sharedSourceAssetIdField = canonicalIdSchema
   .optional()
-  .describe("Optional video/audio asset ID from look_at_media; omit for primary or cached project media.");
+  .describe("Media asset ID from look_at_media; omit for primary media.");
 
 const readTranscriptFields = {
   sourceAssetId: sharedSourceAssetIdField,
@@ -42,13 +42,13 @@ const readTranscriptFields = {
     .int()
     .min(0)
     .optional()
-    .describe("Inclusive start frame (>= 0) at project fps."),
+    .describe("Start frame (inclusive, >= 0) at project fps."),
   toFrame: z
     .number()
     .int()
     .positive()
     .optional()
-    .describe("Exclusive end frame (> fromFrame) at project fps."),
+    .describe("End frame (exclusive, > fromFrame) at project fps."),
   maxSegments: z
     .number()
     .int()
@@ -82,7 +82,7 @@ const findTranscriptFields = {
     .trim()
     .min(1)
     .max(200)
-    .describe("Non-empty phrase or keyword to locate in spoken dialogue."),
+    .describe("Phrase or keyword to find in spoken dialogue."),
   sourceAssetId: sharedSourceAssetIdField,
   maxMatches: z
     .number()

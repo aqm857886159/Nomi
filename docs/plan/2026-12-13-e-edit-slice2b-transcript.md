@@ -34,9 +34,9 @@
 
 ## 验收证据（待实现后补齐）
 
-- `pnpm run check:tool-face`：PASS（hard=0；棘轮未增长：`field-descriptions-complete=6, mcp-transport-catalog=17, profile-reason-transitional=15, name-convention-uniform=0`）
-- `pnpm run check:model-schema`：PASS（50 工具：internal 25 / mcp 25；24/24 tests；违规 16/16；常驻 token `9855 <= 10000`；`always-on <= 12`）
-- `pnpm run check:mcp-payload`：PASS（实测 `52593 bytes`；`zh-CN 52545 / en 52593`；`maxBytes = 52593`，已记账 `scripts/mcp-payload-ledger.json`）
+- `pnpm run check:tool-face`：PASS（hard=0；棘轮未增长：`field-descriptions-complete=6, mcp-transport-catalog=17, profile-reason-transitional=14, name-convention-uniform=0`）
+- `pnpm run check:model-schema`：PASS（50 工具：internal 25 / mcp 25；24/24 tests；违规 16/16；常驻 token `9987 <= 10000`；`always-on <= 12`）
+- `pnpm run check:mcp-payload`：PASS（实测 `52525 bytes`；`zh-CN 52477 / en 52525`；`maxBytes = 52525`，已记账 `scripts/mcp-payload-ledger.json`）
 - `pnpm run check:model-face-frozen`：PASS（10/10 mutation tests + 32 动词冻结基线）
 - `pnpm run check:agent-tool-face-usecases`：PASS（`verbs=25 · cases=42 · metrics=8`）
 - `pnpm run check:verb-host-conformance`、`pnpm run check:mcp-operation-constructible`（7/7）、`pnpm run check:mcp-scope-reachable`、`pnpm run check:generation-entrances`（14/14）、`pnpm run check:concept-owners`（489 concepts）、`pnpm run check:filesize`：PASS
