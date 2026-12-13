@@ -22,6 +22,10 @@
     {
       "path": "electron/ai/onboarding/vendorPricePreview.ts",
       "symbol": "readVendorPricePreview"
+    },
+    {
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "symbol": "buildAuthenticatedPriceSearchParams"
     }
   ],
   "forbidden_derivations": [],
