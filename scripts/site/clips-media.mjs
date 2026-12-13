@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import path from 'node:path'
-import { CLIP_ASPECT } from '../marketing/library/clips.mjs'
+import { CLIP_ASPECT, CLIP_PREVIEW_WIDTH } from '../marketing/library/clips.mjs'
 
 const MAX_WIDTH = 1280
 
@@ -33,10 +33,15 @@ export function cutClip({ sourceFile, offset, clip, crop, outDir }) {
   const vf = `crop=${c.w}:${c.h}:${c.x}:${c.y},scale=${outW}:${outH}:flags=lanczos,setsar=1`
   const mp4 = path.join(outDir, `${clip.id}.mp4`)
   const webp = path.join(outDir, `${clip.id}.webp`)
+  const preview = path.join(outDir, `${clip.id}.preview.mp4`)
   const ss = clip.start - offset
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-ss', String(ss), '-i', sourceFile, '-t', String(clip.end - clip.start),
     '-vf', vf, '-map', '0:v:0', '-map', '0:a:0?', '-c:v', 'libx264', '-preset', 'slow', '-crf', '22', '-pix_fmt', 'yuv420p',
     '-c:a', 'aac', '-b:a', '96k', '-ar', '44100', '-movflags', '+faststart', mp4], { stdio: ['ignore', 'ignore', 'pipe'] })
+  // 宫格预览版：从成片再转一次，无音轨、宽 640、约 350kbps（宫格同时要播好几条，字节和解码都要省）
+  const previewH = even(Math.round(CLIP_PREVIEW_WIDTH / CLIP_ASPECT))
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', mp4, '-an', '-vf', `scale=${CLIP_PREVIEW_WIDTH}:${previewH}:flags=lanczos`,
+    '-c:v', 'libx264', '-preset', 'slow', '-b:v', '300k', '-maxrate', '420k', '-bufsize', '800k', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', preview], { stdio: ['ignore', 'ignore', 'pipe'] })
   const mid = (clip.end - clip.start) / 2
   // 本机 ffmpeg 不带 libwebp：先抽一帧 png，再用 cwebp 转 webp
   const png = path.join(outDir, `${clip.id}.poster.png`)
@@ -51,6 +56,8 @@ export function cutClip({ sourceFile, offset, clip, crop, outDir }) {
     bytes: statSync(mp4).size,
     sha256: sha256File(mp4),
     posterSha256: sha256File(webp),
-    files: { mp4, webp },
+    previewBytes: statSync(preview).size,
+    previewSha256: sha256File(preview),
+    files: { mp4, webp, preview },
   }
 }

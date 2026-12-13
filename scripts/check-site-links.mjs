@@ -50,7 +50,7 @@ export function findLinkProblems({ pages, fileExists, clipIds = new Set() }) {
       if (isLink && pathname.length > 1 && pathname.endsWith('/') && !TRAILING_SLASH_ROUTES.has(pathname)) problems.push(`${where} 站内链接不带结尾斜杠（只有 / 与 /en/ 例外）`)
 
       // 转存片段不在仓库里（放 R2、由 worker 读），只认清单里登记过的 id
-      const clip = /^\/clips\/([^/]+)\.(?:mp4|webp)$/.exec(pathname)
+      const clip = /^\/clips\/([^/.]+)(?:\.preview)?\.(?:mp4|webp)$/.exec(pathname)
       if (clip) {
         if (!clipIds.has(clip[1])) problems.push(`${where} 清单里没有这条片段（marketing/content/clips）`)
         continue

@@ -70,6 +70,13 @@ describe("site worker /clips/*", () => {
     expect((await worker.fetch(new Request(`https://nomiaqm.com/${KEY}`), env(undefined))).status).toBe(404);
   });
 
+  it("serves the grid preview key like any other clip object", async () => {
+    const previewKey = "clips/abc-def-1.preview.mp4";
+    const previewBucket = bucketWith({ [previewKey]: { bytes: BYTES, type: "video/mp4" } });
+    const res = await worker.fetch(new Request(`https://nomiaqm.com/${previewKey}`), env(previewBucket));
+    expect(res.status).toBe(200);
+  });
+
   it("never lets /clips/* fall through to the static assets", async () => {
     const res = await worker.fetch(new Request("https://nomiaqm.com/clips/readme.txt"), env(bucket));
     expect(res.status).toBe(404);

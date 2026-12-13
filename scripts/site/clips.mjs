@@ -8,7 +8,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { CLIPS_DIR, clipKey, clipPosterKey } from '../marketing/library/clips.mjs'
+import { CLIPS_DIR, clipKey, clipPosterKey, clipPreviewKey } from '../marketing/library/clips.mjs'
 import { cutClip } from './clips-media.mjs'
 import { deleteObject, uploadObject } from './clips-r2.mjs'
 import { fetchSource, sourceRef, workdirOf } from './clips-source.mjs'
@@ -31,7 +31,7 @@ function selected(ids) {
 }
 
 async function build(ids, workdir) {
-  const todo = selected(ids).filter(({ clip }) => ids.length || !clip.sha256)
+  const todo = selected(ids).filter(({ clip }) => ids.length || !clip.sha256 || !clip.previewSha256)
   for (const { doc, clip } of todo) {
     console.log(`build ${clip.id}`)
     const { file, offset } = await fetchSource(clip.workUrl, clip, workdir)
@@ -50,7 +50,8 @@ function upload(ids, workdir) {
     const dir = path.join(workdir, 'out')
     const mp4 = uploadObject({ key: clipKey(clip.id), file: path.join(dir, `${clip.id}.mp4`), contentType: 'video/mp4', sha256: clip.sha256 })
     const webp = uploadObject({ key: clipPosterKey(clip.id), file: path.join(dir, `${clip.id}.webp`), contentType: 'image/webp', sha256: clip.posterSha256 })
-    console.log(`upload ${clip.id}: mp4 ${mp4}, webp ${webp}`)
+    const preview = uploadObject({ key: clipPreviewKey(clip.id), file: path.join(dir, `${clip.id}.preview.mp4`), contentType: 'video/mp4', sha256: clip.previewSha256 })
+    console.log(`upload ${clip.id}: mp4 ${mp4}, webp ${webp}, preview ${preview}`)
   }
 }
 
@@ -61,6 +62,7 @@ function takedown(id, reason = '') {
   if (!id) throw new Error('用法：takedown <id>')
   deleteObject(clipKey(id))
   deleteObject(clipPosterKey(id))
+  deleteObject(clipPreviewKey(id))
   let removed = 0
   for (const doc of allManifests()) {
     const kept = doc.clips.filter((c) => c.id !== id)

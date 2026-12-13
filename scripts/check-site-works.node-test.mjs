@@ -246,7 +246,7 @@ test('clips manifest: a clip whose workUrl is not in the model works file, or wh
     fs.mkdirSync(worksDir)
     fs.mkdirSync(clipsDir)
     fs.writeFileSync(path.join(worksDir, 'm1.json'), JSON.stringify({ slug: 'm1', works: [{ url: 'https://x.com/a/status/1' }] }))
-    const good = { id: 'x-1-2', workUrl: 'https://x.com/a/status/1', start: 2, end: 10, width: 1280, height: 720, bytes: 10, sha256: 'a'.repeat(64), posterSha256: 'b'.repeat(64) }
+    const good = { id: 'x-1-2', workUrl: 'https://x.com/a/status/1', start: 2, end: 10, width: 1280, height: 720, bytes: 10, sha256: 'a'.repeat(64), posterSha256: 'b'.repeat(64), previewSha256: 'c'.repeat(64), previewBytes: 300000 }
     const write = (clips) => fs.writeFileSync(path.join(clipsDir, 'm1.json'), JSON.stringify({ slug: 'm1', clips }))
     const run = () => validateClipsDirectory({ clipsDir, worksDir, eligibleSlugs: new Set(['m1']) }).errors
     write([good])
@@ -255,6 +255,8 @@ test('clips manifest: a clip whose workUrl is not in the model works file, or wh
     assert.ok(run().some((m) => /workUrl 不在/.test(m)))
     write([{ ...good, width: 400, height: 225 }])
     assert.ok(run().some((m) => /小于 480/.test(m)))
+    write([{ ...good, previewBytes: 900000 }])
+    assert.ok(run().some((m) => /预览版体积/.test(m)))
     write([{ ...good, end: 30 }])
     assert.ok(run().some((m) => /5–10 秒/.test(m)))
   } finally {

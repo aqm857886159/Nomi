@@ -14,7 +14,7 @@ export type ClipObject = {
 export type ClipsBucket = { get(key: string): Promise<ClipObject | null> };
 
 // 与 scripts/marketing/library/clips.mjs 的 clipKey / clipPosterKey 同形
-const CLIP_KEY = /^clips\/[a-z0-9][a-z0-9_-]{2,80}\.(?:mp4|webp)$/;
+const CLIP_KEY = /^clips\/[a-z0-9][a-z0-9_-]{2,80}\.(?:preview\.mp4|mp4|webp)$/;
 
 export const CLIP_CACHE_CONTROL = "public, max-age=3600";
 

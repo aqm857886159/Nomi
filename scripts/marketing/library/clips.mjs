@@ -18,9 +18,15 @@ export const CLIP_MAX_UPSCALE = 1.25
 export const CLIP_ID_RE = /^[a-z0-9][a-z0-9_-]{2,80}$/
 export const clipKey = (id) => `clips/${id}.mp4`
 export const clipPosterKey = (id) => `clips/${id}.webp`
+/** 宫格用的预览版：无音轨、宽 640、约 350kbps；点开才加载带声音的成片。 */
+export const clipPreviewKey = (id) => `clips/${id}.preview.mp4`
+/** 预览版的预算（check-site-works 与量具共用）：单条体积上限、宽度。 */
+export const CLIP_PREVIEW_WIDTH = 640
+export const CLIP_PREVIEW_MAX_BYTES = 450_000
 /** 站内地址：由站点 worker 从 R2 按区间回出，见 worker/clipsBucket.ts。 */
 export const clipSrc = (id) => `/${clipKey(id)}`
 export const clipPosterSrc = (id) => `/${clipPosterKey(id)}`
+export const clipPreviewSrc = (id) => `/${clipPreviewKey(id)}`
 
 export function readClipsDoc(slug, dir = CLIPS_DIR) {
   const fileUrl = new URL(`${slug}.json`, dir)
@@ -86,6 +92,8 @@ export function validateClipEntry(clip, at) {
   }
   if (!/^[0-9a-f]{64}$/.test(clip?.sha256 ?? '')) bad('缺 sha256（跑 pnpm run site:clips build 生成）')
   if (!/^[0-9a-f]{64}$/.test(clip?.posterSha256 ?? '')) bad('缺 posterSha256')
+  if (!/^[0-9a-f]{64}$/.test(clip?.previewSha256 ?? '')) bad('缺 previewSha256（宫格预览版，重跑 site:clips build）')
+  if (!Number.isInteger(clip?.previewBytes) || clip.previewBytes <= 0 || clip.previewBytes > CLIP_PREVIEW_MAX_BYTES) bad(`预览版体积 ${clip?.previewBytes} 超过 ${CLIP_PREVIEW_MAX_BYTES} 字节预算`)
   if (!Number.isInteger(clip?.bytes) || clip.bytes <= 0) bad('缺 bytes')
   return errors
 }

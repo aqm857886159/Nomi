@@ -1,7 +1,7 @@
 // 模型页作品墙（方案 A）：转存的静音循环短片，站内 <video> 直放，不嵌任何第三方播放器。
 // 条数怎么排见 clips.mjs 的 wallRowCounts；点开是页面内的原生 <dialog>（作者、出处、原帖链接、声音开关）。
 import { escapeAttr, escapeText, externalAttrs } from '../shell.mjs'
-import { CLIP_MAX_UPSCALE, clipPosterSrc, clipSrc, formatClipRange, wallRowCounts, wallSpan } from './clips.mjs'
+import { CLIP_MAX_UPSCALE, clipPosterSrc, clipPreviewSrc, clipSrc, formatClipRange, wallRowCounts, wallSpan } from './clips.mjs'
 
 const LABELS = {
   'zh-CN': {
@@ -38,7 +38,7 @@ function renderTile({ clip, work }, index, locale, spanClass) {
     ['index', index], ['w', clip.width], ['h', clip.height], ['author', author], ['meta', metaLine(work)],
     ['range', t.range(formatClipRange(clip))], ['url', work.url], ['src', clipSrc(clip.id)], ['poster', clipPosterSrc(clip.id)],
   ].map(([k, v]) => `data-${k}="${escapeAttr(String(v))}"`).join(' ')
-  return `<button type="button" class="mp-clip${spanClass}" data-clip ${data} aria-label="${escapeAttr(`${t.play}${author}`)}"><video muted loop playsinline preload="none" width="${clip.width}" height="${clip.height}" poster="${escapeAttr(clipPosterSrc(clip.id))}" src="${escapeAttr(clipSrc(clip.id))}" tabindex="-1" aria-hidden="true"></video><span class="mp-clip-chip">${escapeText(author)}</span></button>`
+  return `<button type="button" class="mp-clip${spanClass}" data-clip ${data} aria-label="${escapeAttr(`${t.play}${author}`)}"><video muted loop playsinline preload="none" width="${clip.width}" height="${clip.height}" poster="${escapeAttr(clipPosterSrc(clip.id))}" src="${escapeAttr(clipPreviewSrc(clip.id))}" tabindex="-1" aria-hidden="true"></video><span class="mp-clip-chip">${escapeText(author)}</span></button>`
 }
 
 function renderDialog(locale) {
@@ -90,25 +90,41 @@ export function renderWorksZone(selection, locale) {
   }
 }
 
-/** 进入视口才播、离开就停；点开时暂停背后的宫格，关闭后恢复。减少动态效果偏好下只显示封面。 */
+/** 宫格只放预览版（无音轨、宽 640），同时播的条数有上限，按露出面积最大挑；点开才加载带声音的成片。 */
+export const WALL_MAX_PLAYING = 4
+export const WALL_MAX_PLAYING_NARROW = 2
+export const WALL_NARROW_PX = 768
+
 export function worksWallClientJs() {
   return `(() => {
   const tiles = [...document.querySelectorAll('[data-clip]')]
   const dialog = document.getElementById('mp-clip-dialog')
   if (!tiles.length || !dialog) return
-  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const saveData = Boolean(navigator.connection && navigator.connection.saveData)
+  const still = saveData || window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const stage = dialog.querySelector('[data-dialog-video]')
   const field = (name) => dialog.querySelector('[data-f="' + name + '"]')
   const sound = dialog.querySelector('[data-sound]')
+  const area = new Map()
   let current = 0
-  const io = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      const video = entry.target.querySelector('video')
-      if (entry.isIntersecting && !dialog.open && !still) video.play().catch(() => {})
-      else video.pause()
+  const limit = () => (window.innerWidth <= ${WALL_NARROW_PX} ? ${WALL_MAX_PLAYING_NARROW} : ${WALL_MAX_PLAYING})
+  const settle = () => {
+    const winners = new Set()
+    if (!still && !dialog.open) {
+      ;[...area.entries()].filter(([, a]) => a > 0).sort((a, b) => b[1] - a[1]).slice(0, limit()).forEach(([tile]) => winners.add(tile))
     }
-  }, { threshold: 0.35 })
+    tiles.forEach((tile) => {
+      const video = tile.querySelector('video')
+      if (winners.has(tile)) video.play().catch(() => {})
+      else video.pause()
+    })
+  }
+  const io = new IntersectionObserver((entries) => {
+    for (const entry of entries) area.set(entry.target, entry.isIntersecting ? entry.intersectionRect.width * entry.intersectionRect.height : 0)
+    settle()
+  }, { threshold: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] })
   const watch = () => tiles.forEach((tile) => { io.unobserve(tile); io.observe(tile) })
+  window.addEventListener('resize', settle, { passive: true })
   const setMuted = (muted) => {
     stage.muted = muted
     sound.setAttribute('aria-pressed', String(!muted))
@@ -140,7 +156,7 @@ export function worksWallClientJs() {
     stage.removeAttribute('src')
     stage.load()
     document.body.classList.remove('mp-lock')
-    watch()
+    settle()
   })
   dialog.addEventListener('click', (event) => {
     if (event.target === dialog) dialog.close()
