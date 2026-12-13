@@ -259,6 +259,10 @@ export default defineConfig(async ({ command, mode }: ConfigEnv): Promise<UserCo
         'diff',
         // budoux 的入口顺带 import 了只给 node 用的 linkedom；预打包时按 browser 字段换成浏览器版，否则开发服务器直接拿到原始 CJS（词边界 phraseBoundaries 走它）。
         'budoux',
+        // 以下三个经 electron/shared 进渲染进程（boundedCache / releaseNotesDigest / modelVisibleJsonSchema）；闭包扫描补上后按默认做法一并预打包。
+        'lru-cache',
+        'parse5',
+        'zod-to-json-schema',
         '@radix-ui/react-context-menu',
         '@radix-ui/react-hover-card',
         '@radix-ui/react-switch',

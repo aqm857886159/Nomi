@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { implementationFiles } from './pre-push-gate-inputs.mjs'
 
 describe('Vite dependency pre-bundling', () => {
   it('keeps i18n dependencies explicit when automatic discovery is disabled', () => {
@@ -29,16 +30,17 @@ describe('Vite dependency pre-bundling', () => {
     const config = fs.readFileSync(path.join(root, 'vite.config.ts'), 'utf8')
     const included = new Set([...config.matchAll(/^\s*'([^']+)',?\s*$/gm)].map((match) => match[1]))
     const IMPORT_RE = /^\s*(?:import|export)\s+(?!type\b)[^'"\n]*?from\s*['"]([^'"./][^'"]*)['"]|^\s*import\s*['"]([^'"./][^'"]*)['"]/gm
+    // 渲染进程能 import 到的文件 = 各 HTML 入口脚本的 import 闭包（沿真实的相对 import 走，不按目录猜）：
+    // 2026-12-14：budoux 经 src/design/phraseText.ts → electron/shared/phraseBoundaries.mjs 进来，既不在 src/ 下也不是 .ts，
+    // 原先「只扫 src/**/*.ts(x)」漏了它，dev 服务器里所有页面起不来、CI 五片 E2E 红。求闭包复用 pre-push-gate-inputs 的 implementationFiles。
+    const entries = fs.readdirSync(root).filter((name) => name.endsWith('.html'))
+      .flatMap((name) => [...fs.readFileSync(path.join(root, name), 'utf8').matchAll(/<script[^>]*\ssrc="\/([^"]+)"/g)].map((match) => match[1]))
+    expect(entries, '没有从根目录 HTML 里读到任何渲染入口脚本').not.toEqual([])
     const specs = new Set()
-    const walk = (dir) => {
-      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-        const full = path.join(dir, entry.name)
-        if (entry.isDirectory()) { if (entry.name !== 'node_modules') walk(full); continue }
-        if (!/\.(ts|tsx)$/.test(entry.name) || /\.(test|spec|bench)\.|\.d\.ts$/.test(entry.name)) continue
-        for (const match of fs.readFileSync(full, 'utf8').matchAll(IMPORT_RE)) specs.add(match[1] ?? match[2])
-      }
+    for (const file of implementationFiles(entries, root, { valueOnly: true })) {
+      if (!/\.(?:[cm]?[jt]sx?)$/.test(file) || /\.(test|spec|bench)\.|\.d\.[cm]?ts$/.test(file)) continue
+      for (const match of fs.readFileSync(path.join(root, file), 'utf8').matchAll(IMPORT_RE)) specs.add(match[1] ?? match[2])
     }
-    walk(path.join(root, 'src'))
     const pkgOf = (spec) => (spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0])
     const KNOWN_OK_RAW_IN_DEV = new Set([
       '@fontsource-variable/fraunces', '@fontsource-variable/inter', '@imgly/background-removal', '@mantine/hooks',

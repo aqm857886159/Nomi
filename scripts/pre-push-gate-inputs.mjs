@@ -96,18 +96,20 @@ function resolveImport(fromFile, spec, root) {
  * 每个的闭包都要走一遍 electron / src 的生产模块，不缓存的话选一次门岗要把同一批文件读几十遍。
  */
 const importCache = new Map()
-function importsOf(file, root) {
+// 值 import：不算 `import type` / `export type`（类型在运行时不存在，不会把被引文件带进真正的运行闭包）。
+const VALUE_IMPORT = /^\s*(?:import|export)\s+(?!type\b)[^'";]*?from\s*['"](\.{1,2}\/[^'"]+)['"]|^\s*import\s*['"](\.{1,2}\/[^'"]+)['"]|\bimport\s*\(\s*['"](\.{1,2}\/[^'"]+)['"]/gm
+function importsOf(file, root, valueOnly = false) {
   const absolute = path.join(root, file)
   let stat
   try { stat = fs.statSync(absolute) } catch { return [] }
-  const key = `${root}|${file}`
+  const key = `${root}|${file}|${valueOnly}`
   const cached = importCache.get(key)
   if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) return cached.imports
   let text = ''
   try { text = fs.readFileSync(absolute, 'utf8') } catch { return [] }
   const imports = []
-  for (const match of text.matchAll(IMPORT)) {
-    const resolved = resolveImport(file, match[1], root)
+  for (const match of text.matchAll(valueOnly ? VALUE_IMPORT : IMPORT)) {
+    const resolved = resolveImport(file, match[1] ?? match[2] ?? match[3], root)
     if (resolved) imports.push(resolved)
   }
   importCache.set(key, { mtimeMs: stat.mtimeMs, size: stat.size, imports })
@@ -115,14 +117,14 @@ function importsOf(file, root) {
 }
 
 /** 入口脚本 + 它的相对 import 传递闭包（仓库内文件，正斜杠相对路径）。 */
-export function implementationFiles(entries, root = repoRoot) {
+export function implementationFiles(entries, root = repoRoot, { valueOnly = false } = {}) {
   const seen = new Set()
   const queue = [...entries]
   while (queue.length) {
     const file = queue.pop()
     if (seen.has(file)) continue
     seen.add(file)
-    queue.push(...importsOf(file, root))
+    queue.push(...importsOf(file, root, valueOnly))
   }
   return seen
 }
