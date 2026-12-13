@@ -210,8 +210,8 @@ describe("transcript.read capability & MCP/Lane projection", () => {
     ).toEqual({ ok: false, code: "capability_cancelled", message: "capability_cancelled" });
 
     expect(
-      executeTranscriptReadCapability(project.id, { operation: "find_transcript", query: "hook" }).totalMatches,
-    ).toBe(1);
+      executeTranscriptReadCapability(project.id, { operation: "find_transcript", query: "hook" }),
+    ).toMatchObject({ operation: "find_transcript", totalMatches: 1 });
 
     adapter.dispose();
     expect(

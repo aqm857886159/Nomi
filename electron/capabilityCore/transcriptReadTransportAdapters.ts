@@ -70,9 +70,18 @@ export function dispatchTranscriptRead(
     return executeTranscriptReadCapability(projectId, parsed.data);
   } catch (error) {
     if (error instanceof TranscriptServiceError) {
+      const code =
+        error.code === "asset_not_found"
+          ? "capability_target_stale"
+          : error.code === "cancelled"
+            ? "capability_cancelled"
+            : error.code === "invalid_input" || error.code === "ambiguous_asset"
+              ? "capability_input_invalid"
+              : "capability_execution_failed";
       throw new RpcError(error.message, error.code === "asset_not_found" ? 404 : 400, {
-        code: error.code,
+        code,
         capability: "transcript.read" as never,
+        details: { reasonCode: error.code },
       });
     }
     throw error;
