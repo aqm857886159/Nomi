@@ -1,6 +1,7 @@
 import React, { type JSX } from 'react'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import { logRendererWarn } from '../../../desktop/rendererLog'
+import i18n from '../../../i18n'
 import { useFloatingOutsideDismiss } from '../../../design'
 import type { NomiBrowserAsset, NomiBrowserAssetTab } from '../assets/browserAssetData'
 import { dispatchBrowserAssetsImportToCanvas } from '../overlay/globalAssetPopoverEvents'
@@ -236,7 +237,10 @@ export function NomiBrowserAssetPopover({
       const normalized = normalizeBrowserPromptExtractionTemplateSettings(result?.settings)
       setPromptExtractionSettings(normalized)
       if (!result?.settings && browserBridge.writePromptExtractionSettings) {
-        void browserBridge.writePromptExtractionSettings({ settings: normalized }).catch(() => undefined)
+        // 只是把默认值落盘（不是用户动作）：失败不打扰，留一条日志，内存里的默认值照常生效。
+        void browserBridge.writePromptExtractionSettings({ settings: normalized }).catch((error) => {
+          logRendererWarn('prompt-extraction-settings-default-write-failed', undefined, error)
+        })
       }
     } catch {
       setPromptExtractionSettings(createDefaultBrowserPromptExtractionTemplateSettings())
@@ -257,11 +261,12 @@ export function NomiBrowserAssetPopover({
       setPromptExtractionSettingsProjectAvailable(Boolean(projectId && browserBridge?.writePromptExtractionSettings))
       if (!projectId || !browserBridge?.writePromptExtractionSettings) return
       void browserBridge.writePromptExtractionSettings({ settings: normalized }).catch((error) => {
-        // Best effort; in-memory settings remain active for the current session.
+        // 本次会话内存里的设置仍然生效，但没落盘：下次打开会丢，要当场告诉用户。
         logRendererWarn('prompt-extraction-settings-write-failed', undefined, error)
+        presentActionFeedback(i18n.t('browserAssets.saveFailed'))
       })
     },
-    [projectId],
+    [projectId, presentActionFeedback],
   )
 
   const {

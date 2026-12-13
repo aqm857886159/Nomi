@@ -20,6 +20,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { UI_DIR } from './uiDir.mjs'
+import { archiveDriverEvidence } from './uiDriverArchive.mjs'
 import { UI_IPC_VERSION, writeUiIpcFile } from './uiIpcFile.mjs'
 import { parseDriverArgs, pidAlive, profileBanner } from './uiDriverOptions.mjs'
 
@@ -97,7 +98,7 @@ async function up() {
     console.log(profileBanner(options))
   }
   console.log(`READY in ${state.readySec}s · ${state.isolated ? 'isolated' : 'REAL PROFILE'} · ${state.locale} · ${state.theme} · ${state.size} · data=${state.data}`)
-  console.log(`证据目录 ${state.out}（截图 / commands.jsonl / errors.log / driver.log）`)
+  console.log(`证据目录 ${state.out}（截图 / commands.jsonl / errors.log / driver.log / logs / runs-archive）`)
   process.exit(0)
 }
 
@@ -128,14 +129,26 @@ async function down() {
     console.log('没有在跑的实例')
     process.exit(0)
   }
-  let out = null
-  try { out = JSON.parse(fs.readFileSync(path.join(DIR, 'state.json'), 'utf8')).out } catch { /* state gone */ }
+  let state = null
+  try { state = JSON.parse(fs.readFileSync(path.join(DIR, 'state.json'), 'utf8')) } catch { /* state gone */ }
+  const out = state?.out ?? null
   if (fs.existsSync(path.join(DIR, 'ready'))) await send({ action: 'quit' })
   const t0 = Date.now()
   while (holder && pidAlive(holder) && Date.now() - t0 < 30_000) await sleep(200)
   if (holder && pidAlive(holder)) {
     console.error(`驱动 pid ${holder} 30 秒没退，结束它（只结束这次起的那个进程）`)
-    process.kill(holder, 'SIGTERM')
+    try { process.kill(holder, 'SIGTERM') } catch { /* already gone */ }
+    const killWaitStart = Date.now()
+    while (pidAlive(holder) && Date.now() - killWaitStart < 2_000) await sleep(100)
+  }
+  if (out && state?.tempRoot && fs.existsSync(state.tempRoot)) {
+    archiveDriverEvidence({
+      tempRoot: state.tempRoot,
+      out,
+      userDataDir: state.userDataDir ?? null,
+      projectsDir: state.projectsDir ?? null,
+      onWarning: (msg) => console.error(`[archive] ${msg}`),
+    })
   }
   console.log(`已关闭。证据留在 ${out ?? '（证据目录见 up 的输出）'}`)
   process.exit(0)

@@ -241,7 +241,7 @@ export function BrowserAssetPopoverView(props: BrowserAssetPopoverViewProps): JS
               </button>
             </div>
 
-            {actionFeedback ? <div role="status" data-browser-asset-feedback className="border-b border-nomi-line-soft px-4 py-2 text-caption text-workbench-danger">{actionFeedback}</div> : null}
+            {actionFeedback ? <div role="status" data-browser-asset-feedback className="border-b border-nomi-line-soft px-4 py-2 text-caption text-nomi-danger-ink">{actionFeedback}</div> : null}
 
             <div className={cn('relative grid shrink-0 items-center gap-2.5 border-b border-nomi-line-soft/60 bg-nomi-bg/45 px-4 py-3', compactToolbar ? 'grid-cols-1 px-3.5' : 'grid-cols-[minmax(0,1fr)_auto]')}>
               <DesignSearchInput value={query} onChange={setQuery} placeholder={t('browserAssets.searchAssets')} ariaLabel={t('browserAssets.searchAssets')} size="sm" className="min-w-0 w-full bg-nomi-paper" />
