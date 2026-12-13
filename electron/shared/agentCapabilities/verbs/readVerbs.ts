@@ -1,6 +1,11 @@
 // 读动词（设计正本 §5.1）：模型看到的世界 = 用户看到的世界。执行那一半住 `electron/agentLane/`
 // （`laneCanvasTools.ts` / `laneDocumentTools.ts` / `laneTimelineTools.ts` / `laneModelRead.mts` / `laneExtendedDesktopPorts.ts`）。
 import { previewTimelineArgs } from "../timelineRead";
+import {
+  TRANSCRIPT_READ_ALIASES,
+  findTranscriptPiInputSchema,
+  readTranscriptPiInputSchema,
+} from "../transcriptRead";
 import { z } from "zod";
 import { agentModelEntrySchema } from "../availableModelsSchema";
 
@@ -235,5 +240,37 @@ export function readVerbs(): VerbDeclaration[] {
     examples: [{ when: "Load the UGC ad skill:", arguments: { name: "ugc-ad" } }],
     prepareArguments: modelArgumentTolerance({}),
   };
-  return [lookAtCanvas, readScript, readTimeline, previewTimeline, lookAtMedia, listModels, checkJob, readSkill];
+  const readTranscript: VerbDeclaration = {
+    name: "read_transcript", contractId: "transcript.read", effect: "read", nextAction: "none", internalGroup: "media",
+    describe: {
+      does: "Read cached time-stamped spoken dialogue segments of a video or audio asset on the project frame grid.",
+      useWhen: "You need spoken phrases, frame boundaries, or whether dialogue is cached or absent across a clip or frame range.",
+      notWhen: "Not for searching by keyword (use find_transcript), nor container metadata or waveforms (use look_at_media).",
+      params: "Pass optional sourceAssetId, fromFrame, toFrame, and maxSegments (default 200, max 500) to paginate.",
+    },
+    promptGuidelines: READ_GUIDELINES,
+    schema: readTranscriptPiInputSchema,
+    aliasBoundInput: { operation: TRANSCRIPT_READ_ALIASES.read },
+    examples: [
+      { when: "Read first page of the project video's transcript:", arguments: { fromFrame: 0, toFrame: 900 } },
+    ],
+    prepareArguments: modelArgumentTolerance({}),
+  };
+  const findTranscript: VerbDeclaration = {
+    name: "find_transcript", contractId: "transcript.read", effect: "read", nextAction: "none", internalGroup: "media",
+    describe: {
+      does: "Find spoken phrases or keywords in cached transcripts and return matching frame ranges.",
+      useWhen: "The user asks when something was said in dialogue or needs frame coordinates for a quote.",
+      notWhen: "Not for browsing continuous transcript pages (use read_transcript), nor asset filenames or waveforms (use look_at_media).",
+      params: "query is a non-empty keyword; pass optional sourceAssetId to restrict search to one asset, and optional maxMatches.",
+    },
+    promptGuidelines: READ_GUIDELINES,
+    schema: findTranscriptPiInputSchema,
+    aliasBoundInput: { operation: TRANSCRIPT_READ_ALIASES.find },
+    examples: [
+      { when: "Find where price is mentioned in speech:", arguments: { query: "price" } },
+    ],
+    prepareArguments: modelArgumentTolerance({}),
+  };
+  return [lookAtCanvas, readScript, readTimeline, previewTimeline, lookAtMedia, listModels, checkJob, readSkill, readTranscript, findTranscript];
 }

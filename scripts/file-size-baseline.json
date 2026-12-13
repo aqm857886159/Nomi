@@ -148,8 +148,8 @@
     },
     "electron/capabilityCore/dispatcher.ts": {
       "kind": "frozen",
-      "max": 978,
-      "reason": "新口径落地时已超线，冻结，按职责逐步拆 → 978（2026-11-24 Q-smell 味道④：锁紧空闲已瘦身基线）",
+      "max": 966,
+      "reason": "新口径落地时已超线，冻结，按职责逐步拆 → 966（Slice 2B 收口重复集成会话分发）",
       "topDeclarations": [
         {
           "name": "dispatch",
@@ -243,8 +243,8 @@
     },
     "src/workbench/ai/resident/residentToolDisplay.ts": {
       "kind": "frozen",
-      "max": 818,
-      "reason": "新口径落地时已超线，冻结，按职责逐步拆 → 818（#1893 抽取 trimmed 复用收紧基线）",
+      "max": 817,
+      "reason": "新口径落地时已超线，冻结，按职责逐步拆 → 817（收紧基线）",
       "topDeclarations": [
         {
           "name": "readableToolDetailRows",

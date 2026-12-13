@@ -79,6 +79,7 @@ const { timelineWriteInputForAlias } = await load('electron/shared/agentCapabili
 const { canvasDeleteInputForAlias } = await load('electron/shared/agentCapabilities/canvasDelete.ts')
 const { skillReadInputForAlias } = await load('electron/shared/agentCapabilities/skillRead.ts')
 const { skillWriteInputForAlias } = await load('electron/shared/agentCapabilities/skillWrite.ts')
+const { transcriptReadInputForAlias } = await load('electron/shared/agentCapabilities/transcriptRead.ts')
 
 /**
  * R3 的具名登记：翻译层**有意**不往下传的字段，以及为什么。
@@ -123,6 +124,9 @@ function hostBridge(lane, toolName, args) {
       return
     case 'skillRead':
       if (!skillReadInputForAlias(toolName, args)) throw new Error(`skillRead 桥不认 ${toolName}`)
+      return
+    case 'transcript':
+      if (!transcriptReadInputForAlias(toolName, args)) throw new Error(`transcript 桥不认 ${toolName}`)
       return
     case 'skillWrite':
       if (!skillWriteInputForAlias(toolName, args)) throw new Error(`skillWrite 桥不认 ${toolName}`)

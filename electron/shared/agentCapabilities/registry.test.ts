@@ -11,6 +11,7 @@ import { DOCUMENT_WRITE_CAPABILITY, DOCUMENT_WRITE_ALIASES } from "./documentWri
 import { EXPORT_READ_CAPABILITY, EXPORT_WRITE_CAPABILITY } from "./exportCapabilities";
 import { TIMELINE_READ_CAPABILITY } from "./timelineRead";
 import { TIMELINE_WRITE_CAPABILITY } from "./timelineWrite";
+import { TRANSCRIPT_READ_CAPABILITY } from "./transcriptRead";
 import { LAYOUT_READ_CAPABILITY, LAYOUT_WRITE_CAPABILITY } from "./layout";
 import { MODEL_ONBOARDING_REMOVE_CAPABILITY, MODEL_ONBOARDING_SETUP_CAPABILITY, MODEL_ONBOARDING_TRY_CAPABILITY } from "./modelOnboarding";
 import { MODEL_SETUP_OPEN_CAPABILITY } from "./modelSetup";
@@ -81,6 +82,7 @@ describe("capability contract registry", () => {
       EXPORT_WRITE_CAPABILITY,
       TIMELINE_READ_CAPABILITY,
       TIMELINE_WRITE_CAPABILITY,
+      TRANSCRIPT_READ_CAPABILITY,
       LAYOUT_READ_CAPABILITY,
       LAYOUT_WRITE_CAPABILITY,
       PRODUCTION_RUN_READ_CAPABILITY,
@@ -124,6 +126,7 @@ describe("capability contract registry", () => {
       "export.write",
       "timeline.read",
       "timeline.write",
+      "transcript.read",
       "layout.read",
       "layout.write",
       "production.run.read",
@@ -157,6 +160,7 @@ describe("capability contract registry", () => {
       "nomi_export_job", "inspect_export_job", "export_video", "export_timeline",
       "read_timeline", "nomi_timeline_read", "inspect_timeline_range",
       "edit_timeline", "nomi_timeline_edit", "apply_edit_plan",
+      "read_transcript", "nomi_transcript_read", "find_transcript",
       "nomi_layout_read", "nomi_layout_write", "get_production_run",
       "start_production_run", "revise_production_artifact", "read_skill", "load_skill",
       "save_skill", "author_skill", "list_models", "nomi_get_generation_context",

@@ -1,5 +1,5 @@
 {
-  "verbCount": 30,
+  "verbCount": 32,
   "tools": [
     {
       "aliasBoundInput": null,
@@ -436,6 +436,118 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "aliasBoundInput": {
+        "operation": "read_transcript"
+      },
+      "alsoCovers": null,
+      "contractId": "transcript.read",
+      "description": "Read cached time-stamped spoken dialogue segments of a video or audio asset on the project frame grid. You need spoken phrases, frame boundaries, or whether dialogue is cached or absent across a clip or frame range. Not for searching by keyword (use find_transcript), nor container metadata or waveforms (use look_at_media). Pass optional sourceAssetId, fromFrame, toFrame, and maxSegments (default 200, max 500) to paginate. Nothing changes; it only reads.",
+      "effect": "read",
+      "effectGroups": null,
+      "examples": [
+        {
+          "arguments": {
+            "fromFrame": 0,
+            "toFrame": 900
+          },
+          "when": "Read first page of the project video's transcript:"
+        }
+      ],
+      "execution": {
+        "timeoutMs": 30000
+      },
+      "internalGroup": "media",
+      "mcpTransportFields": null,
+      "name": "read_transcript",
+      "nextAction": "none",
+      "profileReason": null,
+      "profiles": null,
+      "promptGuidelines": [
+        "Read before you write: every id you pass to a write verb comes from a read in this conversation, never from memory or guesswork."
+      ],
+      "promptSnippet": "Read cached time-stamped spoken dialogue segments of a video or audio asset on the project frame grid.",
+      "publishedJsonSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "fromFrame": {
+            "description": "Inclusive start frame (>= 0) at project fps.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxSegments": {
+            "description": "Max segments per page (default 200, max 500).",
+            "maximum": 500,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "sourceAssetId": {
+            "description": "Optional video/audio asset ID from look_at_media; omit for primary or cached project media.\nminLength=1.\nmaxLength=160.",
+            "type": "string"
+          },
+          "toFrame": {
+            "description": "Exclusive end frame (> fromFrame) at project fps.",
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "aliasBoundInput": {
+        "operation": "find_transcript"
+      },
+      "alsoCovers": null,
+      "contractId": "transcript.read",
+      "description": "Find spoken phrases or keywords in cached transcripts and return matching frame ranges. The user asks when something was said in dialogue or needs frame coordinates for a quote. Not for browsing continuous transcript pages (use read_transcript), nor asset filenames or waveforms (use look_at_media). query is a non-empty keyword; pass optional sourceAssetId to restrict search to one asset, and optional maxMatches. Nothing changes; it only reads.",
+      "effect": "read",
+      "effectGroups": null,
+      "examples": [
+        {
+          "arguments": {
+            "query": "price"
+          },
+          "when": "Find where price is mentioned in speech:"
+        }
+      ],
+      "execution": {
+        "timeoutMs": 30000
+      },
+      "internalGroup": "media",
+      "mcpTransportFields": null,
+      "name": "find_transcript",
+      "nextAction": "none",
+      "profileReason": null,
+      "profiles": null,
+      "promptGuidelines": [
+        "Read before you write: every id you pass to a write verb comes from a read in this conversation, never from memory or guesswork."
+      ],
+      "promptSnippet": "Find spoken phrases or keywords in cached transcripts and return matching frame ranges.",
+      "publishedJsonSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "maxMatches": {
+            "description": "Max matches to return (default 20, max 50).",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "query": {
+            "description": "Non-empty phrase or keyword to locate in spoken dialogue.\nminLength=1.\nmaxLength=200.",
+            "type": "string"
+          },
+          "sourceAssetId": {
+            "description": "Optional video/audio asset ID from look_at_media; omit for primary or cached project media.\nminLength=1.\nmaxLength=160.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
         ],
         "type": "object"
       }

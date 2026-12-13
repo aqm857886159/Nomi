@@ -22,6 +22,7 @@ const ACCEPTED_BY_LANE: Record<VerbTransportCall["lane"], (method: string) => bo
   canvas: (method) => resolveCapabilityAlias(method)?.contract.id === "canvas.delete",
   export: (method) => resolveCapabilityAlias(method)?.contract.id === "export.write",
   media: (method) => resolveCapabilityAlias(method)?.contract.id === "asset.read",
+  transcript: (method) => resolveCapabilityAlias(method)?.contract.id === "transcript.read",
   skillRead: (method) => resolveCapabilityAlias(method)?.contract.id === "skill.read",
   skillWrite: (method) => resolveCapabilityAlias(method)?.contract.id === "skill.write",
 };
