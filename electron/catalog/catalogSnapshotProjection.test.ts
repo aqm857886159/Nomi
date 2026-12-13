@@ -8,6 +8,7 @@ import {
   sanitizeRendererDiagnosticText,
   type RendererCatalogSnapshotPayload,
 } from "./catalogSnapshotProjection";
+import * as store from "./catalogStore";
 import type { Mapping } from "./types";
 
 vi.mock("electron", () => ({
@@ -32,10 +33,11 @@ describe("catalogSnapshotProjection privacy & monotonic revision boundary", () =
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-snap-proj-"));
     vi.stubEnv("NOMI_SETTINGS_DIR", root);
-    vi.resetModules();
+    store.registerCatalogBroadcaster(undefined);
   });
 
   afterEach(() => {
+    store.registerCatalogBroadcaster(undefined);
     vi.stubEnv("NOMI_SETTINGS_DIR", undefined);
     fs.rmSync(root, { recursive: true, force: true });
   });
@@ -114,8 +116,7 @@ describe("catalogSnapshotProjection privacy & monotonic revision boundary", () =
     expect(sanitizeRendererDiagnosticText(`error at ${SYNTHETIC_WIN_PATH}`)).toBe("error at model-catalog.corrupt.json");
   });
 
-  it("enforces identical zero-leak projection and monotonic revisions across initial getModelCatalogSnapshot and commitCatalogChange pushes", async () => {
-    const store = await import("./catalogStore");
+  it("enforces identical zero-leak projection and monotonic revisions across initial getModelCatalogSnapshot and commitCatalogChange pushes", () => {
     const pushed: RendererCatalogSnapshotPayload[] = [];
     store.registerCatalogBroadcaster((_channel, snapshot) => {
       if (snapshot) pushed.push(snapshot);
