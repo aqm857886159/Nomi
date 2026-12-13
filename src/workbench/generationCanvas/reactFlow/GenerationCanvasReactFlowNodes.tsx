@@ -40,6 +40,7 @@ import { useCanvasPickNodeState } from '../store/canvasPickMode'
 import { readGroupPort } from '../model/groupPort'
 import { sameGenerationFlowEdgeRender, sameGenerationFlowNodeRender } from '../nodes/flowNodeRenderGate'
 import {
+  MAGNETIC_HANDLE_MAX_HIT_WIDTH,
   resolveGenerationFlowConnectionAffordance,
   resolveMagneticHandleHitWidth,
   type GenerationFlowConnectionAffordance,
