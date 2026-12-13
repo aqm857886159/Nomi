@@ -418,10 +418,13 @@ function projectOutput(
   }
   if (invocation.capability.id === TIMELINE_READ_CAPABILITY.id) {
     try {
-      return projectTimelineReadResult(
-        source,
-        timelineReadSemanticInputSchema.parse(invocation.input).operation,
-      );
+      const input = timelineReadSemanticInputSchema.parse(invocation.input);
+      const result = projectTimelineReadResult(source, input.operation);
+      if (result.operation === "preview_timeline" && (input.operation !== result.operation
+          || result.frame !== input.frame || result.projectId !== invocation.binding.projectId)) {
+        throw new CapabilityExecutionError("capability_output_invalid");
+      }
+      return result;
     } catch {
       throw new CapabilityExecutionError("capability_output_invalid");
     }

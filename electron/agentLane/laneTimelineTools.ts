@@ -1,9 +1,8 @@
 // Agent lane · `timeline.read` 的**执行那一半**。
 //
-// 说明书那一半是 `verbs/readVerbs.ts` 的 `read_timeline`：给了 startFrame/endFrame 就只看那一段
-// （契约 operation `inspect_timeline_range`），否则整条（`read_timeline`，唯一带 revision 的读）。
+// Metadata and native frame reads share the verified timeline port.
 import {
-  projectTimelineReadResult,
+  projectTimelineReadResult, splitPreview,
   type TimelineReadInput,
   type TimelineReadResult,
 } from "../shared/agentCapabilities/timelineRead";
@@ -11,8 +10,9 @@ import { specsForCapability } from "../shared/agentCapabilities/modelFacingToolR
 import { toSemanticInput } from "../shared/agentCapabilities/modelFacingTools";
 import { bindLaneTool, type LaneToolDescriptor, type LaneToolExecutionContext } from "./laneRuntimePort";
 
-/** 领域侧。lane 不认识时间轴渲染，只认识「读一段」。 */
+/** Resolve vision support at call time because the active model can change. */
 export interface TimelineLanePort {
+  imageInput?(): import("../ai/agentUserContent").ImageInputSupport;
   read(input: TimelineReadInput, context: LaneToolExecutionContext): Promise<unknown>;
 }
 
@@ -21,7 +21,18 @@ export function createTimelineLaneTools(port: TimelineLanePort): LaneToolDescrip
     bindLaneTool(spec, async (args, context) => {
       // 参数 → 契约 operation 的翻译住在声明上（`verbs/verbSemanticInput.ts`），两个 profile 同一张表。
       const input = toSemanticInput(spec, args as Record<string, unknown>) as TimelineReadInput;
+      if (input.operation === "preview_timeline" && port.imageInput?.() === "unsupported") {
+        return { ok: false, failure: {
+          code: "capability_unsupported", message: "This model cannot receive images.",
+          nextAction: "Use read_timeline for metadata or switch to a vision model.",
+        } };
+      }
       const result: TimelineReadResult = projectTimelineReadResult(await port.read(input, context), input.operation);
+      if (result.operation === "preview_timeline") {
+        if (input.operation !== result.operation || input.frame !== result.frame) throw new Error("timeline frame mismatch");
+        const { metadata, images } = splitPreview(result);
+        return { ok: true, text: JSON.stringify(metadata), details: metadata, images };
+      }
       return { ok: true, text: JSON.stringify(result), details: { operation: input.operation } };
     }),
   );

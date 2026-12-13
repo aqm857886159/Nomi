@@ -243,8 +243,8 @@
     },
     "src/workbench/ai/resident/residentToolDisplay.ts": {
       "kind": "frozen",
-      "max": 828,
-      "reason": "新口径落地时已超线，冻结，按职责逐步拆",
+      "max": 818,
+      "reason": "新口径落地时已超线，冻结，按职责逐步拆 → 818（#1893 抽取 trimmed 复用收紧基线）",
       "topDeclarations": [
         {
           "name": "readableToolDetailRows",
@@ -333,25 +333,6 @@
         {
           "name": "inputCls",
           "lines": 2
-        }
-      ]
-    },
-    "electron/productionRun/productionRunRepository.ts": {
-      "kind": "frozen",
-      "max": 832,
-      "reason": "新口径落地时已超线，冻结，按职责逐步拆",
-      "topDeclarations": [
-        {
-          "name": "createProductionRunRepository",
-          "lines": 628
-        },
-        {
-          "name": "summarize",
-          "lines": 24
-        },
-        {
-          "name": "readJsonLines",
-          "lines": 13
         }
       ]
     },
