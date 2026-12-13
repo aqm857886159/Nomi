@@ -39,6 +39,8 @@ export function createPreviewVideoMediaClockBridge(): PreviewVideoMediaClockBrid
 
 export type MediaPlayheadSyncTracker = {
   element: HTMLMediaElement | null
+  clip?: TimelineClip | null
+  mediaUrl?: string
   clipKey: string
   seekEpoch: number
   wasPlaying: boolean
@@ -47,6 +49,8 @@ export type MediaPlayheadSyncTracker = {
 export function createMediaPlayheadSyncTracker(): MediaPlayheadSyncTracker {
   return {
     element: null,
+    clip: null,
+    mediaUrl: '',
     clipKey: '',
     seekEpoch: -1,
     wasPlaying: false,
@@ -59,7 +63,7 @@ export function createMediaPlayheadSyncTracker(): MediaPlayheadSyncTracker {
  *
  * Never assigns `media.currentTime` from wall-clock drift during steady playback (`playing === true`).
  * Writes `media.currentTime` only when paused (`playing === false`), on explicit `seekEpoch` change,
- * clip/URL identity change, element mount/handoff, or paused -> playing transition.
+ * discontinuous clip/URL change, element mount/handoff, or paused -> playing transition.
  */
 export function syncMediaElementPlayhead(params: {
   media: HTMLMediaElement | null
@@ -71,12 +75,16 @@ export function syncMediaElementPlayhead(params: {
   seekEpoch: number
   tracker: MediaPlayheadSyncTracker
   bridge?: PreviewVideoMediaClockBridge
+  /** 暂停立即执行，起播只在当前定位生效后执行。 */
+  syncPlayback?: (media: HTMLMediaElement) => void
 }): (() => void) | undefined {
   const { media, clip, mediaUrl, playheadFrame, fps, playing, seekEpoch, tracker, bridge } = params
   const clipKey = buildClipPlaybackSyncKey(clip, mediaUrl)
 
   if (!media || !clip || !clipKey) {
     tracker.element = null
+    tracker.clip = null
+    tracker.mediaUrl = ''
     tracker.clipKey = ''
     tracker.seekEpoch = -1
     tracker.wasPlaying = playing
@@ -92,11 +100,16 @@ export function syncMediaElementPlayhead(params: {
   const elementChanged = tracker.element !== media
   const clipChanged = tracker.clipKey !== clipKey
   const seekEpochChanged = tracker.seekEpoch !== seekEpoch
-  const startedPlaying = !tracker.wasPlaying && playing
-  const explicitSeek = elementChanged || clipChanged || seekEpochChanged || startedPlaying
-  const shouldSync = !playing || explicitSeek
+  const previous = tracker.clip
+  const seamlessSplit = tracker.mediaUrl === mediaUrl && previous?.endFrame === clip.startFrame
+    && previous.offsetStartFrame + (previous.endFrame - previous.startFrame) === clip.offsetStartFrame
+  const continuous = playing && tracker.wasPlaying && !elementChanged && !seekEpochChanged
+    && (!clipChanged || seamlessSplit)
+  const playbackChanged = elementChanged || clipChanged || playing !== tracker.wasPlaying
 
   tracker.element = media
+  tracker.clip = clip
+  tracker.mediaUrl = mediaUrl
   tracker.clipKey = clipKey
   tracker.seekEpoch = seekEpoch
   tracker.wasPlaying = playing
@@ -108,43 +121,38 @@ export function syncMediaElementPlayhead(params: {
     bridge.appliedSeekEpoch = seekEpoch
   }
 
-  if (!shouldSync) return undefined
+  if (continuous) return undefined
 
   const nextTime = resolveVideoClipMediaTimeSeconds({ clip, playheadFrame, fps })
   if (!Number.isFinite(nextTime)) return undefined
 
-  if (Math.abs(media.currentTime - nextTime) >= MEDIA_SEEK_EPSILON_SECONDS) {
-    media.currentTime = nextTime
+  const seek = () => {
+    if (Math.abs(media.currentTime - nextTime) >= MEDIA_SEEK_EPSILON_SECONDS) media.currentTime = nextTime
   }
+  seek()
 
-  // Per WHATWG HTML §4.8.11.9, setting currentTime while readyState === HAVE_NOTHING (0) is ignored
-  // by Chromium until metadata loads. Queue a one-shot loadedmetadata seek for non-zero offsets.
-  if (media.readyState === 0 && nextTime > MEDIA_SEEK_EPSILON_SECONDS) {
-    if (bridge) bridge.pendingMetadataSeek = true
-    const onLoadedMetadata = () => {
-      if (
-        bridge
-        && bridge.appliedElement === media
-        && bridge.appliedClipKey === clipKey
-        && bridge.appliedSeekEpoch === seekEpoch
-      ) {
-        bridge.pendingMetadataSeek = false
-      }
-      if (Math.abs(media.currentTime - nextTime) >= MEDIA_SEEK_EPSILON_SECONDS) {
-        media.currentTime = nextTime
-      }
-    }
-    media.addEventListener('loadedmetadata', onLoadedMetadata, { once: true })
-    return () => {
-      media.removeEventListener('loadedmetadata', onLoadedMetadata)
-      if (bridge && bridge.appliedElement === media && bridge.appliedClipKey === clipKey) {
-        bridge.pendingMetadataSeek = false
-      }
+  // HAVE_NOTHING 只能指定默认起点。元数据到达后再核对实际位置。
+  const waitForMetadata = media.readyState === 0 && nextTime > MEDIA_SEEK_EPSILON_SECONDS
+  if (bridge) bridge.pendingMetadataSeek = waitForMetadata
+  if (playbackChanged && (!playing || !waitForMetadata)) params.syncPlayback?.(media)
+  if (!waitForMetadata) return undefined
+
+  let pending = true
+  const onLoadedMetadata = () => {
+    pending = false
+    seek()
+    if (bridge) bridge.pendingMetadataSeek = false
+    if (playing) params.syncPlayback?.(media)
+  }
+  media.addEventListener('loadedmetadata', onLoadedMetadata, { once: true })
+  return () => {
+    media.removeEventListener('loadedmetadata', onLoadedMetadata)
+    // 同片段内重新挂载 effect 也必须接续尚未完成的定位。
+    if (pending) {
+      tracker.element = null
+      if (bridge) bridge.pendingMetadataSeek = false
     }
   }
-
-  if (bridge) bridge.pendingMetadataSeek = false
-  return undefined
 }
 
 /**
