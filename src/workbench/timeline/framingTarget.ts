@@ -25,7 +25,7 @@ export type FramingTarget = {
 }
 
 /** 只有图/视频片段能调取景——音频没有画面，文字叠加层走自己的样式控件。 */
-function isFramableClip(clip: TimelineClip): boolean {
+export function isFramableClip(clip: TimelineClip): boolean {
   return clip.type === 'image' || clip.type === 'video'
 }
 

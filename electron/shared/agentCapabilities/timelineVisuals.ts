@@ -1,0 +1,36 @@
+import { z } from 'zod'
+
+// Canonical values shared by the renderer controls, edit kernel and wire projections.
+export const FRAMING_SCALE_MIN = 0.25
+export const FRAMING_SCALE_MAX = 4
+export const OVERLAY_SCALE_MIN = 0.2
+export const OVERLAY_SCALE_MAX = 5
+export const TEXT_FONT_IDS = ['default', 'songti', 'kaiti', 'yuanti', 'serif-en'] as const
+
+export const framingSchema = z.object({
+  fit: z.enum(['contain', 'cover']).describe('Contain the whole image or cover the frame.'),
+  scale: z.number().finite().min(FRAMING_SCALE_MIN).max(FRAMING_SCALE_MAX).describe('Zoom relative to fit.'),
+  offsetX: z.number().finite().describe('Frame widths right of center.'),
+  offsetY: z.number().finite().describe('Frame heights below center.'),
+}).strict()
+
+export const framingPatchSchema = framingSchema.partial().refine(
+  patch => Object.values(patch).some(value => value !== undefined),
+  'framing requires at least one field',
+)
+
+export const textLayoutSchema = z.object({
+  position: z.object({
+    x: z.number().min(0).max(1).describe('Center from left, fraction of width.'),
+    y: z.number().min(0).max(1).describe('Center from top, fraction of height.'),
+  }).strict(),
+  scale: z.number().finite().min(OVERLAY_SCALE_MIN).max(OVERLAY_SCALE_MAX),
+  fontFamily: z.enum(TEXT_FONT_IDS),
+}).strict()
+
+export const textLayoutPatchSchema = textLayoutSchema.partial()
+export type TextLayoutPatch = z.infer<typeof textLayoutPatchSchema>
+
+export function hasTextLayout(patch: TextLayoutPatch): boolean {
+  return patch.position !== undefined || patch.scale !== undefined || patch.fontFamily !== undefined
+}

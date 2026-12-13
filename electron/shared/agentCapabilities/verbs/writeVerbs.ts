@@ -412,10 +412,10 @@ export function writeVerbs(): VerbDeclaration[] {
     // 别名定死分支：审批按它认出「这是一份编辑计划」（要复审），撤销不是（见 timeline.write 的 operationPlanReview）。
     aliasBoundInput: { operation: TIMELINE_WRITE_ALIASES.applyPlan },
     describe: {
-      does: "Apply one transaction of timeline operations (move, trim, split, ripple, transition, text, audio) against the revision you read.",
-      useWhen: "The user asks to cut, trim, reorder, or add captions or transitions on the timeline.",
+      does: "Apply one timeline transaction at the revision you read.",
+      useWhen: "Cut, reframe, mix audio, edit text or add transitions.",
       notWhen: "Not without a fresh read_timeline — a stale revision is rejected and resending it cannot succeed. Not for shot content (draft_shots). To revert use undo.",
-      params: "baseRevision from read_timeline, a one-line summary, and 1-128 operations in frames. Valid operation kinds: move, remove, split, trim, source-window, ripple, transition, text, audio.",
+      params: "Use baseRevision, summary and 1-128 operations: move, remove (media), split, trim, source-window, ripple, transition, clip-audio, clip-framing (patch visual clips), text. Text add uses id, text, style and range. edit/style/time/layout/remove use clipId. Only add/layout take position, scale or fontFamily. Supply at least one for layout.",
     },
     promptGuidelines: [
       "Frames, not seconds: every timeline position and duration is an integer frame count at the fps read_timeline returns.",

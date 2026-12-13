@@ -1,3 +1,4 @@
+import { timelineOperationSchema } from '../../../../electron/shared/agentCapabilities/timelineRead'
 import { applyTimelineOperations, type TimelineOperation } from '../kernel/timelineKernel'
 import type { TimelineState } from '../timelineTypes'
 
@@ -18,21 +19,14 @@ export type TimelinePlanPreviewBand = {
   endFrame: number
 }
 
-const PREVIEWABLE_KINDS: ReadonlySet<string> = new Set([
-  'move', 'remove', 'split', 'trim', 'source-window', 'ripple', 'transition', 'text', 'clip-audio',
-])
-
-/** Accept only operation shapes the kernel can execute; anything else previews as nothing. */
+// The review surface may receive a partial tool call. Parse entries independently.
+// Proposal and write still validate the complete batch atomically.
 export function timelinePlanOperations(value: unknown): TimelineOperation[] {
   if (!Array.isArray(value)) return []
-  const operations: TimelineOperation[] = []
-  for (const entry of value) {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return []
-    const kind = (entry as { kind?: unknown }).kind
-    if (typeof kind !== 'string' || !PREVIEWABLE_KINDS.has(kind)) return []
-    operations.push(entry as TimelineOperation)
-  }
-  return operations
+  return value.flatMap(entry => {
+    const parsed = timelineOperationSchema.safeParse(entry)
+    return parsed.success ? [parsed.data as TimelineOperation] : []
+  })
 }
 
 type Span = { startFrame: number; endFrame: number }
@@ -50,10 +44,10 @@ function clipSettings(timeline: TimelineState): Map<string, string> {
   const settings = new Map<string, string>()
   for (const track of timeline.tracks) {
     for (const clip of track.clips) {
-      settings.set(clip.id, JSON.stringify([clip.audio ?? null, clip.offsetStartFrame, clip.offsetEndFrame, clip.text ?? null]))
+      settings.set(clip.id, JSON.stringify([clip.framing, clip.audio ?? null, clip.offsetStartFrame, clip.offsetEndFrame, clip.text ?? null]))
     }
   }
-  for (const clip of timeline.textClips) settings.set(clip.id, JSON.stringify([clip.text, clip.style]))
+  for (const clip of timeline.textClips) settings.set(clip.id, JSON.stringify([clip.text, clip.style, clip.position, clip.scale, clip.fontFamily]))
   return settings
 }
 
@@ -102,10 +96,15 @@ function geometryBands(before: TimelineState, after: TimelineState): TimelinePla
 }
 
 /** Read-only: runs the plan as a `validateOnly` transaction and never commits it. */
-export function timelinePlanPreviewBands(timeline: TimelineState, operations: readonly TimelineOperation[]): TimelinePlanPreviewBand[] {
-  if (operations.length === 0) return []
+export function previewTimelinePlan(timeline: TimelineState, operations: readonly TimelineOperation[]): TimelineState | undefined {
+  if (!operations.length) return undefined
   const result = applyTimelineOperations(timeline, operations, { validateOnly: true })
-  if (!result.ok) return []
-  const bands = [...geometryBands(timeline, result.previewTimeline), ...transitionBands(timeline, result.previewTimeline)]
+  return result.ok ? result.previewTimeline : undefined
+}
+
+export function timelinePlanPreviewBands(timeline: TimelineState, operations: readonly TimelineOperation[]): TimelinePlanPreviewBand[] {
+  const preview = previewTimelinePlan(timeline, operations)
+  if (!preview) return []
+  const bands = [...geometryBands(timeline, preview), ...transitionBands(timeline, preview)]
   return bands.filter((band) => band.endFrame > band.startFrame)
 }
