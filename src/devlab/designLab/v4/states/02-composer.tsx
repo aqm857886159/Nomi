@@ -14,7 +14,7 @@ import {
 import { fixedEditorOwner } from '../../fixedEditorOwner'
 import type { ComposerMode, PermissionTier } from '../../../../workbench/ai/v4/agentPanelV4Types'
 import { Piece, useV4Fixtures, useV4Locale } from '../agentPanelV4LabKit'
-import type { LaneThinking } from '../../../../../electron/shared/agentLane/laneContracts'
+import { LANE_THINKING_LEVELS, type LaneThinking } from '../../../../../electron/shared/agentLane/laneContracts'
 import { reasoningRow } from '../../../../workbench/ai/v4/agentPanelV4ModelRows'
 import { useGenerationCanvasStore } from '../../../../workbench/generationCanvas/store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../../../../workbench/generationCanvas/model/generationCanvasTypes'
@@ -87,7 +87,7 @@ function ModelLevelCell({ modelLabel, thinking, width, locale = 'zh-CN' }: {
 /** 七档、能关的模型：菜单最长的那一种。下拉本身用实验室驱动点开看（ui.mjs goto design-lab），这一格钉住行本身。 */
 function SevenLevelPopoverCell(): JSX.Element {
   const fx = useV4Fixtures()
-  const reasoning = reasoningRow({ supportedLevels: ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'], level: 'off', canTurnOff: true }, undefined, fx.t)
+  const reasoning = reasoningRow({ supportedLevels: LANE_THINKING_LEVELS, level: 'off', canTurnOff: true }, undefined, fx.t)
   const rows = reasoning ? [fx.modelRows[0]!, reasoning, ...fx.modelRows.filter(row => row.group === 'generation')] : fx.modelRows
   return <Piece><V4ModelPopover rows={rows} /></Piece>
 }

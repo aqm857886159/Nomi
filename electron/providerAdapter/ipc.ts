@@ -1,5 +1,5 @@
 import { ipcMain } from "electron";
-import type { AdapterAuthType } from "./types";
+import { normalizeVendorAuthType } from "../shared/catalog/vendorAuth";
 import type { ProviderAdapterRegisterInput } from "./service";
 import {
   getConnectionCertificationService,
@@ -43,12 +43,11 @@ function adapterConnectionInput(payload: unknown): ProviderAdapterRegisterInput 
       if (cleanKey && cleanValue) headers[cleanKey] = cleanValue;
     }
   }
-  const authType = String(raw.authType || "bearer") as AdapterAuthType;
   return {
     vendorName: String(raw.vendorName || "").trim(),
     baseUrl: String(raw.baseUrl || "").trim(),
     apiKey: String(raw.apiKey || "").trim(),
-    authType: authType === "none" || authType === "x-api-key" || authType === "query" ? authType : "bearer",
+    authType: normalizeVendorAuthType(raw.authType, "bearer"),
     providerKind:
       raw.providerKind === "anthropic" || raw.providerKind === "openai-responses"
         ? raw.providerKind

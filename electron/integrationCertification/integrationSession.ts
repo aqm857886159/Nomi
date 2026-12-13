@@ -9,6 +9,7 @@ import type {
   ProviderAdapterDraft,
   ProviderAdapterModelSelection,
 } from "../providerAdapter/types";
+import { VENDOR_AUTH_TYPE_SET } from "../shared/catalog/vendorAuth";
 import {
   ADAPTER_CONTRACT_INSTRUCTIONS,
   adapterContractJsonSchema,
@@ -486,7 +487,6 @@ const WRITE_STAGES = new Set<IntegrationStage>([
     (stage) => !["certifying", "committing", "completed", "partial", "failed", "cancelled"].includes(stage),
   ),
 ]);
-const AUTH_TYPES = new Set<AdapterAuthType>(["none", "bearer", "x-api-key", "query"]);
 const AUTH_FIELD_NAME = /^[A-Za-z][A-Za-z0-9!#$%&'*+.^_`|~-]{0,199}$/;
 function digest(value: unknown): string {
   return crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -837,7 +837,7 @@ export class IntegrationSessionService {
     const name = text(input.name, "name", 240);
     const baseUrl = input.baseUrl ? text(input.baseUrl, "baseUrl", 2_000).replace(/\/+$/, "") : undefined;
     if (input.kind === "http-api-provider" && !baseUrl) throw new Error("baseUrl is required");
-    if (input.authType !== undefined && !AUTH_TYPES.has(input.authType)) throw new Error("Invalid authType");
+    if (input.authType !== undefined && !VENDOR_AUTH_TYPE_SET.has(input.authType)) throw new Error("Invalid authType");
     const authField = (value: string | undefined, field: string): string | undefined => {
       if (value === undefined) return undefined;
       const normalized = text(value, field, 200);
