@@ -18,6 +18,10 @@
     {
       "path": "src/workbench/creation/storyboard/shotRow/storyboardComposerModel.ts",
       "symbol": "buildStoryboardModeChangeParams"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/StoryboardOverrideBadge.tsx",
+      "symbol": "StoryboardOverrideBadge"
     }
   ],
   "forbidden_derivations": [

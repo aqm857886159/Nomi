@@ -10,6 +10,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, test } from 'node:test'
 import { buildCapabilityIndex, DEFAULT_MAX_BYTES, loadRegistries, neighbourhoodOf } from './build-capability-index.mjs'
+import { validateArchitectureAnchors } from './docs-index-lib.mjs'
 import { CONCEPT_OWNERS_DIR } from './concept-registry-lib.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
 
@@ -167,10 +168,9 @@ describe('跨层架构与设计系统', () => {
         assert.ok(fs.existsSync(path.join(root, file)), file)
       }
     }
-    const map = fs.readFileSync(path.join(root, 'docs/ARCHITECTURE-NOW.md'), 'utf8')
-    for (const [, file, line] of map.matchAll(/`([\w./-]+):(\d+)`/g)) {
-      assert.ok(fs.readFileSync(path.join(root, file), 'utf8').split('\n')[line - 1]?.trim(), `${file}:${line}`)
-    }
+    const { errors, anchorCount } = validateArchitectureAnchors(root)
+    assert.deepEqual(errors, [])
+    assert.ok(anchorCount >= 50)
   })
 
   test('从现行地图选最具体的子系统，列出合同和验证入口，锚点与文件都可达', () => {

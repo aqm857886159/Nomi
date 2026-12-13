@@ -130,3 +130,66 @@ export function findDeadImageEmbeds(repoRoot, markdownFiles) {
   }
   return dead
 }
+
+const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** 检查源码 / JSON 文件是否真的声明了 `symbol`（供 ARCHITECTURE-NOW.md `file#symbol` 锚点校验）。 */
+export function hasSymbolDeclaration(filePath, symbol) {
+  const source = fs.readFileSync(filePath, 'utf8')
+  if (filePath.endsWith('.json')) {
+    try {
+      const parsed = JSON.parse(source)
+      return Boolean(parsed && typeof parsed === 'object' && Object.prototype.hasOwnProperty.call(parsed, symbol))
+    } catch {
+      return false
+    }
+  }
+  const sym = escapeRegExp(symbol)
+  const declarationPattern = new RegExp(
+    '^\\s*(?:'
+    + `export\\s+(?:default\\s+)?(?:declare\\s+)?(?:async\\s+)?(?:function\\*?|class|const|let|var|type|interface|enum)\\s+${sym}\\b`
+    + `|export\\s*\\{[^}]*\\b(?:as\\s+)?${sym}\\b`
+    + `|(?:async\\s+)?function\\*?\\s+${sym}\\s*\\(`
+    + `|(?:const|let|var|type|interface|enum|class)\\s+${sym}\\b`
+    + `|(?:(?:public|private|protected|static)\\s+)+(?:async\\s+)?${sym}\\s*\\(`
+    + `|(?:async\\s+)?${sym}\\s*\\([^)]*\\)\\s*(?::[^{;\\n]+)?\\s*\\{`
+    + ')',
+    'm',
+  )
+  return declarationPattern.test(source)
+}
+
+/**
+ * 校验 `docs/ARCHITECTURE-NOW.md` 的子系统锚点（P2 根因防护）：
+ * 1) 拒绝脆性的 `file:NNN` 行号锚点（行号会随无关编辑漂移）；
+ * 2) 每处 `file#symbol` 锚点的目标文件必须存在，且该文件确实声明了 `symbol`。
+ */
+export function validateArchitectureAnchors(repoRoot, markdownSource = null) {
+  const docRel = 'docs/ARCHITECTURE-NOW.md'
+  const docPath = path.join(repoRoot, docRel)
+  const source = markdownSource ?? (fs.existsSync(docPath) ? fs.readFileSync(docPath, 'utf8') : '')
+  const errors = []
+  if (!source) {
+    errors.push(`缺少 ${docRel}`)
+    return { errors, anchorCount: 0 }
+  }
+  for (const [, file, line] of source.matchAll(/`([\w./-]+):(\d+)`/g)) {
+    errors.push(`${docRel} 禁用脆性行号锚点 \`${file}:${line}\` —— 改用 \`${file}#<symbol>\``)
+  }
+  let anchorCount = 0
+  for (const [, file, symbol] of source.matchAll(/`([\w./-]+)#([A-Za-z_$][\w$]*)`/g)) {
+    anchorCount += 1
+    const abs = path.join(repoRoot, file)
+    if (!fs.existsSync(abs)) {
+      errors.push(`${docRel} 锚点 \`${file}#${symbol}\`：文件 ${file} 不存在`)
+      continue
+    }
+    if (!hasSymbolDeclaration(abs, symbol)) {
+      errors.push(`${docRel} 锚点 \`${file}#${symbol}\`：在 ${file} 中找不到符号 ${symbol} 的声明`)
+    }
+  }
+  if (anchorCount === 0) {
+    errors.push(`${docRel} 未找到任何 \`file#symbol\` 符号锚点`)
+  }
+  return { errors, anchorCount }
+}

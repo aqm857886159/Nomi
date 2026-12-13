@@ -21,10 +21,10 @@ function resolvedPackageVersion(specifier: string): string {
 }
 
 test('R01/R04 public fixed SDK exports, run metadata lifetime and consumed steer ancestry', async (t) => {
-  assert.equal(resolvedPackageVersion('@earendil-works/pi-agent-core'), '1.7.0');
-  assert.equal(resolvedPackageVersion('@earendil-works/pi-ai'), '1.7.0');
-  assert.equal(resolvedPackageVersion('@earendil-works/pi-coding-agent'), '1.7.0');
-  assert.equal(resolvedPackageVersion('@earendil-works/pi-schema'), '1.7.0');
+  assert.equal(resolvedPackageVersion('@earendil-works/pi-agent-core'), '1.10.0');
+  assert.equal(resolvedPackageVersion('@earendil-works/pi-ai'), '1.10.0');
+  assert.equal(resolvedPackageVersion('@earendil-works/pi-coding-agent'), '1.10.0');
+  assert.equal(resolvedPackageVersion('@earendil-works/pi-schema'), '1.10.0');
 
   const session = await openTempLaneSession(t);
   const promptId = await session.appendMessage({ role: 'user', content: 'ORIGINAL_INTENT', timestamp: 1 });
