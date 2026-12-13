@@ -18,7 +18,7 @@ metadata:
         en: Candle, Ambient Slow Ignite
       summary:
         zh-CN: 用点火、暖光与烟雾营造安静氛围。
-        en: Adapt Candle, Ambient Slow Ignite to the supplied references and check continuity.
+        en: Create a quiet atmosphere through ignition, warm light, and smoke.
       appliesTo:
         - video
       group:

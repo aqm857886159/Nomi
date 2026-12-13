@@ -12,11 +12,12 @@
 //    （现已内容寻址成 `nomi-skill://<dir>/<packageVersion>/<contentHash>`），且以未签名身份却期望拿到
 //    内部创作技能（未签名 host 只能看 audience:"mcp" 的公开子集）。
 //
-// 现在：签名身份（local-authenticated → 全量目录），期望集合从**仓内 skills/ 目录 derive**，
-// 不再手抄数量。签名客户端没有 audience 过滤，所以这里不存在「在测试里重抄一份可见性规则」的风险。
+// 现在：签名身份（local-authenticated → 与桌面 Agent 同源的创作者可见目录），期望集合直接引用产品的
+// `discoverSkillRecords` + 唯一可见性谓词 `isCreatorVisibleSkill` 算出，不在测试里另写列目录或重抄过滤规则。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { require as tsxRequire } from 'tsx/cjs/api'
 import {
   assertBuilt,
   makeIsolatedDirs,
@@ -25,15 +26,18 @@ import {
   seedMcpClientIdentityEnv,
 } from './_mcpJourney.mjs'
 
+const { isCreatorVisibleSkill } = tsxRequire('../../electron/skills/skillStore.ts', import.meta.url)
+
 const SKILL_URI_PREFIX = 'nomi-skill://'
 const UI_RESOURCE_URI = 'ui://nomi/live-draft.html'
 
-/** 真相源：仓内 skills/ 下每个带 SKILL.md 的目录。签名客户端应当一个不少地拿到它们。 */
-function bundledSkillDirectories() {
-  const skillsDir = path.join(repoRoot, 'skills')
-  return fs.readdirSync(skillsDir, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(skillsDir, entry.name, 'SKILL.md')))
-    .map((entry) => entry.name)
+/** 真相源：仓内 skills/ 经产品发现器与唯一可见性谓词 isCreatorVisibleSkill 过滤后的创作者技能目录集合。 */
+async function bundledCreatorVisibleSkillDirectories() {
+  const { discoverSkillRecords } = await import('../../dist-electron/agentLane/laneSkillCatalog.mjs')
+  const { records } = await discoverSkillRecords([{ path: path.join(repoRoot, 'skills'), origin: 'builtin' }])
+  return records
+    .filter(isCreatorVisibleSkill)
+    .map((record) => record.directoryName)
     .sort()
 }
 
@@ -78,7 +82,7 @@ async function verifyClient(client) {
     const listedDirectories = [...new Set(
       skillResources.map((resource) => String(resource.uri).slice(SKILL_URI_PREFIX.length).split('/')[0]),
     )].sort()
-    const expectedDirectories = [...bundledSkillDirectories(), 'b6-complete-package'].sort()
+    const expectedDirectories = [...await bundledCreatorVisibleSkillDirectories(), 'b6-complete-package'].sort()
     assert.deepEqual(
       listedDirectories,
       expectedDirectories,

@@ -1,11 +1,14 @@
 {
-  "name": "Agent 提示词库与创作者技能库分轨只读检索",
+  "name": "Agent 提示词库与创作者技能库全库只读检索",
   "subject": "skill.library-search",
   "lifecycle": "execution",
   "authority_kind": "gateway",
   "trust_domain": "main",
   "fact_kind": "projection",
   "migration_status": "converged",
+  "supersedes": [
+    "2026-12-13 第 1–2 轮 search_library 中英分轨准入过滤实现"
+  ],
   "owner": {
     "path": "electron/capabilityCore/skillSearchTransportAdapters.ts",
     "symbol": "executeLibrarySearch"
@@ -29,5 +32,5 @@
     "tests/system/agent-tool-face-real-model.mjs"
   ],
   "since": "2026-12-13",
-  "notes": "合同 docs/fixes/2026-12-13-skill-visibility-and-library-search.root-cause.json：按中英语言分轨只读检索提示词库与创作者技能摘要，强制 Top-5 条目上限与 3200 字节总载荷上限。"
+  "notes": "合同 docs/fixes/2026-12-13-skill-visibility-and-library-search.root-cause.json：全库按相关度只读检索提示词库与创作者技能摘要（language 参数仅做同语言加权、不排除跨语言条目），每条结果语言由唯一主人 detectContentLanguage(snippet) 实测，强制 Top-5 条目上限与 3200 字节总载荷上限。"
 }

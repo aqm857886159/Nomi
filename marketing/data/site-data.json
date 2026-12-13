@@ -6844,7 +6844,7 @@
       },
       "summary": {
         "zh-CN": "用点火、暖光与烟雾营造安静氛围。",
-        "en": "Adapt Candle, Ambient Slow Ignite to the supplied references and check continuity."
+        "en": "Create a quiet atmosphere through ignition, warm light, and smoke."
       },
       "appliesTo": [
         "video"
@@ -6887,7 +6887,7 @@
       },
       "summary": {
         "zh-CN": "把注入、油脂和蒸汽拆成清楚的镜头节拍。",
-        "en": "Adapt Espresso Pour, Crema Physics to the supplied references and check continuity."
+        "en": "Break the pour, crema, and steam into clear shot beats."
       },
       "appliesTo": [
         "video"
@@ -6930,7 +6930,7 @@
       },
       "summary": {
         "zh-CN": "用移动光线表现镜片与镜架材质。",
-        "en": "Adapt Eyewear, Motion-Control Light Streaks to the supplied references and check continuity."
+        "en": "Show lens and frame materials with moving light."
       },
       "appliesTo": [
         "video"
@@ -6973,7 +6973,7 @@
       },
       "summary": {
         "zh-CN": "通过擦镜转场展示同一产品的清洁变化。",
-        "en": "Adapt Sneaker Out Of Mud to the supplied references and check continuity."
+        "en": "Show before-and-after cleaning on the same product with a wipe transition."
       },
       "appliesTo": [
         "video"
@@ -7016,7 +7016,7 @@
       },
       "summary": {
         "zh-CN": "用微距、水滴和环绕镜头展示产品质感。",
-        "en": "Adapt Frost-Glass Serum, Condensation Macro to the supplied references and check continuity."
+        "en": "Present product texture with macro detail, droplets, and an orbiting shot."
       },
       "appliesTo": [
         "video"
@@ -7059,7 +7059,7 @@
       },
       "summary": {
         "zh-CN": "让部件分离展示后归位，保持产品结构。",
-        "en": "Adapt Earbuds, Exploded-View Levitation to the supplied references and check continuity."
+        "en": "Separate parts for display and reassemble them while keeping product structure intact."
       },
       "appliesTo": [
         "video"
@@ -7102,7 +7102,7 @@
       },
       "summary": {
         "zh-CN": "保持鞋型和细节，完成转台环绕展示。",
-        "en": "Adapt Sneaker, 360 Turntable Studio to the supplied references and check continuity."
+        "en": "Keep shoe shape and details consistent through a turntable orbit showcase."
       },
       "appliesTo": [
         "video"
@@ -7145,7 +7145,7 @@
       },
       "summary": {
         "zh-CN": "按揭盖、取出和定格组织一次开箱。",
-        "en": "Adapt Glass Serum Unbox to the supplied references and check continuity."
+        "en": "Structure an unboxing around lifting the lid, taking out the product, and holding the final frame."
       },
       "appliesTo": [
         "video"

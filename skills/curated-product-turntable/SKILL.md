@@ -18,7 +18,7 @@ metadata:
         en: Sneaker, 360 Turntable Studio
       summary:
         zh-CN: 保持鞋型和细节，完成转台环绕展示。
-        en: Adapt Sneaker, 360 Turntable Studio to the supplied references and check continuity.
+        en: Keep shoe shape and details consistent through a turntable orbit showcase.
       appliesTo:
         - video
       group:

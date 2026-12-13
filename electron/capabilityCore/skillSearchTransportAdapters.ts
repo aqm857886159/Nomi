@@ -51,33 +51,6 @@ export function detectContentLanguage(text: string): LibrarySearchLanguage {
   return cjkCount > 0 && cjkCount >= latinWords * 0.25 ? "zh-CN" : "en";
 }
 
-export interface SearchableLanguageFields {
-  readonly localizedTitle?: string;
-  readonly localizedSummary?: string;
-  readonly title?: string;
-  readonly summary?: string;
-  readonly body: string;
-}
-
-/**
- * 提示词与技能共用的语言轨可检索判定：该语言轨存在显式双语标题/摘要，或标题、摘要、正文任一属于该语言即算可检索。
- */
-export function isSearchableOnLanguageTrack(
-  fields: SearchableLanguageFields,
-  track: LibrarySearchLanguage,
-): boolean {
-  if (fields.localizedTitle?.trim() || fields.localizedSummary?.trim()) {
-    return true;
-  }
-  for (const candidate of [fields.title, fields.summary, fields.body]) {
-    const trimmed = candidate?.trim();
-    if (trimmed && detectContentLanguage(trimmed) === track) {
-      return true;
-    }
-  }
-  return false;
-}
-
 export function resolveSearchLanguageTrack(
   query: string,
   explicit: LibrarySearchLanguage | undefined,
@@ -129,11 +102,13 @@ interface IndexedCandidate {
   readonly kind: LibrarySearchKind;
   readonly id: string;
   readonly title: string;
-  readonly rawBody: string;
+  readonly snippet: string;
+  readonly snippetTruncated: boolean;
   readonly language: LibrarySearchLanguage;
   readonly source: string;
   readonly sourceUrl?: string;
   readonly license: string;
+  readonly titleSearchText: string;
   readonly searchText: string;
   readonly modelHintText: string;
 }
@@ -146,57 +121,64 @@ function promptLicenseOf(prompt: LibraryPrompt): string {
   return "AGPL-3.0-only";
 }
 
-function promptTitleOf(prompt: LibraryPrompt, track: LibrarySearchLanguage): string {
-  const curated = prompt.curation?.title[track]?.trim();
+function promptTitleOf(prompt: LibraryPrompt, preferredLanguage: LibrarySearchLanguage): string {
+  const curated = prompt.curation?.title[preferredLanguage]?.trim();
   if (curated) return curated;
-  if (track === "en" && prompt.titleEn?.trim()) return prompt.titleEn.trim();
+  if (preferredLanguage === "en" && prompt.titleEn?.trim()) return prompt.titleEn.trim();
   if (prompt.title.trim()) return prompt.title.trim();
-  return track === "en" ? "Untitled prompt" : "未命名提示词";
+  const fallbackCurated = prompt.curation?.title[preferredLanguage === "en" ? "zh-CN" : "en"]?.trim();
+  if (fallbackCurated) return fallbackCurated;
+  if (prompt.titleEn?.trim()) return prompt.titleEn.trim();
+  return preferredLanguage === "en" ? "Untitled prompt" : "未命名提示词";
 }
 
-function promptSourceOf(prompt: LibraryPrompt, track: LibrarySearchLanguage): string {
+function promptSourceOf(prompt: LibraryPrompt, preferredLanguage: LibrarySearchLanguage): string {
   const author = prompt.curation?.source.author?.trim();
   if (author) return author;
-  if (prompt.origin === "user") return track === "en" ? "My Library" : "我的库";
+  if (prompt.origin === "user") return preferredLanguage === "en" ? "My Library" : "我的库";
   return prompt.source.trim() || "Nomi";
 }
 
-function indexPrompt(prompt: LibraryPrompt, track: LibrarySearchLanguage): IndexedCandidate | null {
+function indexPrompt(prompt: LibraryPrompt, preferredLanguage: LibrarySearchLanguage): IndexedCandidate | null {
   const body = prompt.prompt.trim();
   if (!body) return null;
-  const localizedTitle = prompt.curation?.title[track]?.trim() || (track === "en" ? prompt.titleEn?.trim() : undefined);
-  const localizedSummary = prompt.curation?.summary[track]?.trim();
-  if (
-    !isSearchableOnLanguageTrack(
-      {
-        localizedTitle,
-        localizedSummary,
-        title: prompt.title,
-        body,
-      },
-      track,
-    )
-  ) {
-    return null;
-  }
-  const title = promptTitleOf(prompt, track);
-  const summary = localizedSummary ?? "";
+  const localizedSummary = prompt.curation?.summary[preferredLanguage]?.trim();
+  const title = promptTitleOf(prompt, preferredLanguage);
   const bodyLanguage = detectContentLanguage(body);
-  const snippetSource = summary && bodyLanguage !== track ? `${summary}\n${body}` : body;
+  const snippetSource = localizedSummary && bodyLanguage !== preferredLanguage
+    ? `${localizedSummary}\n${body}`
+    : body;
+  const clipped = truncateUtf8(snippetSource, MAX_SEARCH_LIBRARY_SNIPPET_BYTES);
+  const allTitles = [
+    prompt.title,
+    prompt.titleEn,
+    prompt.curation?.title["zh-CN"],
+    prompt.curation?.title.en,
+  ]
+    .filter((value): value is string => Boolean(value?.trim()))
+    .join("\n");
+  const allSummaries = [
+    prompt.curation?.summary["zh-CN"],
+    prompt.curation?.summary.en,
+  ]
+    .filter((value): value is string => Boolean(value?.trim()))
+    .join("\n");
   const group = prompt.curation ? `${prompt.curation.group["zh-CN"]} ${prompt.curation.group.en}` : "";
   const tags = (prompt.tags ?? []).join(" ");
-  const source = promptSourceOf(prompt, track);
-  const modelHintText = `${prompt.source} ${prompt.sourceId} ${tags} ${title} ${body}`.toLowerCase();
+  const source = promptSourceOf(prompt, preferredLanguage);
+  const modelHintText = `${prompt.source} ${prompt.sourceId} ${tags} ${allTitles} ${body}`.toLowerCase();
   return {
     kind: prompt.promptType,
     id: prompt.id,
     title: truncateUtf8(title, 180).text,
-    rawBody: snippetSource,
-    language: track,
+    snippet: clipped.text,
+    snippetTruncated: clipped.truncated,
+    language: detectContentLanguage(clipped.text),
     source: truncateUtf8(source, 140).text,
     ...(prompt.sourceUrl?.trim() ? { sourceUrl: prompt.sourceUrl.trim().slice(0, 500) } : {}),
     license: promptLicenseOf(prompt),
-    searchText: `${title}\n${summary}\n${group}\n${tags}\n${prompt.id}\n${body}`.toLowerCase(),
+    titleSearchText: allTitles.toLowerCase(),
+    searchText: `${allTitles}\n${allSummaries}\n${group}\n${tags}\n${prompt.id}\n${body}`.toLowerCase(),
     modelHintText,
   };
 }
@@ -208,51 +190,62 @@ function skillLicenseOf(record: SkillRecord): string {
   return record.origin === "user" ? "user" : "AGPL-3.0-only";
 }
 
-function indexSkill(record: SkillRecord, track: LibrarySearchLanguage): IndexedCandidate | null {
+function indexSkill(record: SkillRecord, preferredLanguage: LibrarySearchLanguage): IndexedCandidate | null {
   if (!isCreatorVisibleSkill(record)) return null;
   const body = record.content.trim();
   if (!body) return null;
-  const localizedTitle = record.curation?.title[track]?.trim();
-  const localizedSummary = record.curation?.summary[track]?.trim();
-  if (
-    !isSearchableOnLanguageTrack(
-      {
-        localizedTitle,
-        localizedSummary,
-        title: record.manifest?.label,
-        summary: record.description,
-        body,
-      },
-      track,
-    )
-  ) {
-    return null;
-  }
+  const localizedTitle = record.curation?.title[preferredLanguage]?.trim();
+  const localizedSummary = record.curation?.summary[preferredLanguage]?.trim();
   const bodyLanguage = detectContentLanguage(body);
   const title = localizedTitle || record.manifest?.label?.trim() || record.name;
   const summary = localizedSummary || record.description;
-  const snippetSource = bodyLanguage === track ? `${summary}\n${body}` : summary;
+  const snippetSource = bodyLanguage === preferredLanguage ? `${summary}\n${body}` : summary;
+  const clipped = truncateUtf8(snippetSource, MAX_SEARCH_LIBRARY_SNIPPET_BYTES);
+  const allTitles = [
+    record.name,
+    record.manifest?.label,
+    record.curation?.title["zh-CN"],
+    record.curation?.title.en,
+  ]
+    .filter((value): value is string => Boolean(value?.trim()))
+    .join("\n");
+  const allSummaries = [
+    record.description,
+    record.curation?.summary["zh-CN"],
+    record.curation?.summary.en,
+  ]
+    .filter((value): value is string => Boolean(value?.trim()))
+    .join("\n");
   const source = record.curation?.source.author?.trim()
-    || (record.origin === "user" ? (track === "en" ? "User Skill" : "用户技能") : "Nomi");
+    || (record.origin === "user" ? (preferredLanguage === "en" ? "User Skill" : "用户技能") : "Nomi");
   const sourceUrl = record.curation?.source.url?.trim();
   const group = record.curation ? `${record.curation.group["zh-CN"]} ${record.curation.group.en}` : "";
   return {
     kind: "skill",
     id: record.directoryName,
     title: truncateUtf8(title, 180).text,
-    rawBody: snippetSource,
-    language: track,
+    snippet: clipped.text,
+    snippetTruncated: clipped.truncated,
+    language: detectContentLanguage(clipped.text),
     source: truncateUtf8(source, 140).text,
     ...(sourceUrl ? { sourceUrl: sourceUrl.slice(0, 500) } : {}),
     license: skillLicenseOf(record),
-    searchText: `${title}\n${summary}\n${group}\n${record.directoryName}\n${record.name}\n${snippetSource}`.toLowerCase(),
-    modelHintText: `${record.directoryName} ${title} ${summary} ${body}`.toLowerCase(),
+    titleSearchText: allTitles.toLowerCase(),
+    searchText: `${allTitles}\n${allSummaries}\n${group}\n${record.directoryName}\n${body}`.toLowerCase(),
+    modelHintText: `${record.directoryName} ${allTitles} ${allSummaries} ${body}`.toLowerCase(),
   };
 }
 
-function scoreCandidate(candidate: IndexedCandidate, fullQuery: string, tokens: readonly string[]): number {
+const SAME_LANGUAGE_SCORE_BONUS = 3;
+
+function scoreCandidate(
+  candidate: IndexedCandidate,
+  fullQuery: string,
+  tokens: readonly string[],
+  preferredLanguage: LibrarySearchLanguage,
+): number {
   let score = 0;
-  const titleLower = candidate.title.toLowerCase();
+  const titleLower = candidate.titleSearchText;
   const idLower = candidate.id.toLowerCase();
   if (titleLower.includes(fullQuery)) score += 12;
   if (idLower.includes(fullQuery)) score += 10;
@@ -262,14 +255,16 @@ function scoreCandidate(candidate: IndexedCandidate, fullQuery: string, tokens: 
     else if (idLower.includes(token)) score += 4;
     else if (candidate.searchText.includes(token)) score += 2;
   }
+  if (score === 0) return 0;
+  if (candidate.language === preferredLanguage) score += SAME_LANGUAGE_SCORE_BONUS;
   return score;
 }
 
-function emptyMessageFor(track: LibrarySearchLanguage, query: string): string {
+function emptyMessageFor(preferredLanguage: LibrarySearchLanguage, query: string): string {
   const compactQuery = truncateUtf8(query, 80).text;
-  return track === "en"
-    ? `No matching prompts or skills found in the English library track for "${compactQuery}".`
-    : `未在中文库中找到与「${compactQuery}」匹配的提示词或技能。`;
+  return preferredLanguage === "en"
+    ? `No matching prompts or skills found in the library for "${compactQuery}".`
+    : `未在库中找到与「${compactQuery}」匹配的提示词或技能。`;
 }
 
 export async function executeLibrarySearch(
@@ -281,7 +276,7 @@ export async function executeLibrarySearch(
   const readSkills = dependencies.readSkills ?? readSkillRecords;
   const getLocale = dependencies.getLocale ?? getDesktopLocale;
 
-  const track = resolveSearchLanguageTrack(input.query, input.language, getLocale());
+  const preferredLanguage = resolveSearchLanguageTrack(input.query, input.language, getLocale());
   const candidates: IndexedCandidate[] = [];
 
   if (!input.kind || input.kind !== "skill") {
@@ -291,7 +286,7 @@ export async function executeLibrarySearch(
     ]);
     for (const prompt of [...userPrompts, ...publicPrompts]) {
       if (input.kind && prompt.promptType !== input.kind) continue;
-      const indexed = indexPrompt(prompt, track);
+      const indexed = indexPrompt(prompt, preferredLanguage);
       if (indexed) candidates.push(indexed);
     }
   }
@@ -299,7 +294,7 @@ export async function executeLibrarySearch(
   if (!input.kind || input.kind === "skill") {
     const skills = await readSkills();
     for (const record of skills) {
-      const indexed = indexSkill(record, track);
+      const indexed = indexSkill(record, preferredLanguage);
       if (indexed) candidates.push(indexed);
     }
   }
@@ -312,7 +307,10 @@ export async function executeLibrarySearch(
   const loweredQuery = input.query.trim().toLowerCase();
   const tokens = tokenizeQuery(input.query);
   const scored = modelFiltered
-    .map((candidate) => ({ candidate, score: scoreCandidate(candidate, loweredQuery, tokens) }))
+    .map((candidate) => ({
+      candidate,
+      score: scoreCandidate(candidate, loweredQuery, tokens, preferredLanguage),
+    }))
     .filter((entry) => entry.score > 0)
     .sort((left, right) => right.score - left.score || left.candidate.id.localeCompare(right.candidate.id));
 
@@ -322,7 +320,7 @@ export async function executeLibrarySearch(
       totalMatches: 0,
       truncated: false,
       byteLength: 0,
-      message: emptyMessageFor(track, input.query),
+      message: emptyMessageFor(preferredLanguage, input.query),
     };
     emptyPayload.byteLength = Buffer.byteLength(JSON.stringify(emptyPayload), "utf8");
     emptyPayload.byteLength = Buffer.byteLength(JSON.stringify(emptyPayload), "utf8");
@@ -333,13 +331,12 @@ export async function executeLibrarySearch(
   let anyTruncated = scored.length > MAX_SEARCH_LIBRARY_ITEMS;
 
   for (const { candidate } of scored.slice(0, MAX_SEARCH_LIBRARY_ITEMS)) {
-    const clipped = truncateUtf8(candidate.rawBody, MAX_SEARCH_LIBRARY_SNIPPET_BYTES);
-    if (clipped.truncated) anyTruncated = true;
+    if (candidate.snippetTruncated) anyTruncated = true;
     const item: LibrarySearchItem = {
       kind: candidate.kind,
       id: candidate.id,
       title: candidate.title,
-      snippet: clipped.text,
+      snippet: candidate.snippet,
       language: candidate.language,
       source: candidate.source,
       ...(candidate.sourceUrl ? { sourceUrl: candidate.sourceUrl } : {}),

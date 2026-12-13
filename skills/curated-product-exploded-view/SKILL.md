@@ -18,7 +18,7 @@ metadata:
         en: Earbuds, Exploded-View Levitation
       summary:
         zh-CN: 让部件分离展示后归位，保持产品结构。
-        en: Adapt Earbuds, Exploded-View Levitation to the supplied references and check continuity.
+        en: Separate parts for display and reassemble them while keeping product structure intact.
       appliesTo:
         - video
       group:

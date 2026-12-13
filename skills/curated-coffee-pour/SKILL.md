@@ -18,7 +18,7 @@ metadata:
         en: Espresso Pour, Crema Physics
       summary:
         zh-CN: 把注入、油脂和蒸汽拆成清楚的镜头节拍。
-        en: Adapt Espresso Pour, Crema Physics to the supplied references and check continuity.
+        en: Break the pour, crema, and steam into clear shot beats.
       appliesTo:
         - video
       group:

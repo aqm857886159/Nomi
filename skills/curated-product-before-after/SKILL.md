@@ -18,7 +18,7 @@ metadata:
         en: Sneaker Out Of Mud
       summary:
         zh-CN: 通过擦镜转场展示同一产品的清洁变化。
-        en: Adapt Sneaker Out Of Mud to the supplied references and check continuity.
+        en: Show before-and-after cleaning on the same product with a wipe transition.
       appliesTo:
         - video
       group:

@@ -1,0 +1,26 @@
+{
+  "name": "库内容与检索片段唯一语言实测判定",
+  "subject": "library.content-language",
+  "lifecycle": "projection",
+  "authority_kind": "decision",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/capabilityCore/skillSearchTransportAdapters.ts",
+    "symbol": "detectContentLanguage"
+  },
+  "write_api": [
+    {
+      "path": "electron/capabilityCore/skillSearchTransportAdapters.ts",
+      "symbol": "detectContentLanguage"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/capabilityCore/skillSearchTransportAdapters.test.ts",
+  "allowed_consumers": [
+    "electron/capabilityCore/skillSearchTransportAdapters.ts"
+  ],
+  "since": "2026-12-13",
+  "notes": "合同 docs/fixes/2026-12-13-skill-visibility-and-library-search.root-cause.json：一条提示词、技能正文或检索返回片段是什么语言只由 detectContentLanguage 对实际文本测量得出，禁止按查询语言或检索轨假设写死返回条目的 language 标签。"
+}

@@ -11,7 +11,10 @@ import {
 } from "../shared/agentCapabilities/librarySearch";
 import { SKILL_PACKAGE_VERSION } from "../skills/skillPackage";
 import type { SkillRecord } from "../skills/skillStore";
-import { createPiLibrarySearchTransportAdapter } from "./skillSearchTransportAdapters";
+import {
+  createPiLibrarySearchTransportAdapter,
+  detectContentLanguage,
+} from "./skillSearchTransportAdapters";
 
 function makePrompt(partial: Partial<LibraryPrompt> & Pick<LibraryPrompt, "id" | "title" | "prompt">): LibraryPrompt {
   return {
@@ -27,7 +30,7 @@ function makePrompt(partial: Partial<LibraryPrompt> & Pick<LibraryPrompt, "id" |
 }
 
 describe("search_library capability transport adapter", () => {
-  it("routes Chinese queries to the Chinese track and English queries to the English track without cross-language leakage", async () => {
+  it("searches the full library without language filtering and labels every item via detectContentLanguage(snippet)", async () => {
     const skillsRoot = path.resolve(process.cwd(), "skills");
     const builtinSkills = (await discoverSkillRecords([{ path: skillsRoot, origin: "builtin" }])).records;
     const builtinPrompts = await getBuiltinPrompts();
@@ -45,7 +48,7 @@ describe("search_library capability transport adapter", () => {
       getLocale: () => "en",
     });
 
-    // 中文查询（即使当前桌面 locale 为 en）：只回中文轨条目，不混入英文提示词
+    // 中文查询「三视图」：第一条为中文条目，每条 language 均等于对返回片段的 detectContentLanguage 实测值
     const zhDecision = await adapter.tryExecute({
       toolCallId: "search-zh-1",
       toolName: LIBRARY_SEARCH_CAPABILITY.aliases.method,
@@ -54,11 +57,12 @@ describe("search_library capability transport adapter", () => {
     expect(zhDecision?.ok).toBe(true);
     if (!zhDecision || !zhDecision.ok) throw new Error("expected zh search success");
     expect(zhDecision.result.items.length).toBeGreaterThan(0);
-    expect(zhDecision.result.items.every((item) => item.language === "zh-CN")).toBe(true);
-    expect(zhDecision.result.items.some((item) => item.id === "effect-character-three-view")).toBe(true);
-    expect(zhDecision.result.items.some((item) => item.id === "en-diorama-1")).toBe(false);
+    expect(zhDecision.result.items[0]?.id).toBe("effect-character-three-view");
+    expect(zhDecision.result.items[0]?.language).toBe("zh-CN");
+    for (const item of zhDecision.result.items) {
+      expect(item.language, item.id).toBe(detectContentLanguage(item.snippet));
+    }
 
-    // 评审 9 真实反例：英文正文但带中文标题/摘要的精选提示词，用中文查标题或关键词必须命中
     const beforeAfterDecision = await adapter.tryExecute({
       toolCallId: "search-zh-before-after",
       toolName: LIBRARY_SEARCH_CAPABILITY.aliases.method,
@@ -68,6 +72,7 @@ describe("search_library capability transport adapter", () => {
     if (!beforeAfterDecision || !beforeAfterDecision.ok) throw new Error("expected before-after search success");
     expect(beforeAfterDecision.result.items.map((item) => item.id)).toContain("curated-product-before-after");
 
+    // 中文查询「烛光」：第一条是中文标题条目「烛光氛围短片」，且每条 language 与 detectContentLanguage(snippet) 一致
     const candleDecision = await adapter.tryExecute({
       toolCallId: "search-zh-candle",
       toolName: LIBRARY_SEARCH_CAPABILITY.aliases.method,
@@ -75,9 +80,15 @@ describe("search_library capability transport adapter", () => {
     });
     expect(candleDecision?.ok).toBe(true);
     if (!candleDecision || !candleDecision.ok) throw new Error("expected candle search success");
-    expect(candleDecision.result.items.some((item) => item.id === "curated-candle-mood" && item.title === "烛光氛围短片")).toBe(true);
+    expect(candleDecision.result.items.length).toBeGreaterThan(0);
+    expect(candleDecision.result.items[0]?.id).toBe("curated-candle-mood");
+    expect(candleDecision.result.items[0]?.title).toBe("烛光氛围短片");
+    expect(detectContentLanguage(candleDecision.result.items[0]?.title ?? "")).toBe("zh-CN");
+    for (const item of candleDecision.result.items) {
+      expect(item.language, item.id).toBe(detectContentLanguage(item.snippet));
+    }
 
-    // 英文查询（即使切到中文 locale）：只回英文轨条目，含转入提示词库的 8 条广告视频配方与英文公开源
+    // 英文查询（即使切到中文 locale）：按相关度命中英文广告视频配方与公开源
     const zhLocaleAdapter = createPiLibrarySearchTransportAdapter({
       readPrompts: async () => [...builtinPrompts, enPrompt],
       readUserPrompts: () => [],
@@ -92,7 +103,10 @@ describe("search_library capability transport adapter", () => {
     expect(enDecision?.ok).toBe(true);
     if (!enDecision || !enDecision.ok) throw new Error("expected en search success");
     expect(enDecision.result.items.length).toBeGreaterThan(0);
-    expect(enDecision.result.items.every((item) => item.language === "en" && item.kind === "video")).toBe(true);
+    for (const item of enDecision.result.items) {
+      expect(item.kind).toBe("video");
+      expect(item.language, item.id).toBe(detectContentLanguage(item.snippet));
+    }
     const turntable = enDecision.result.items.find((item) => item.id === "curated-product-turntable");
     expect(turntable).toMatchObject({
       kind: "video",
@@ -100,6 +114,92 @@ describe("search_library capability transport adapter", () => {
       source: "LichAmnesia",
       license: "CC-BY-4.0",
     });
+  });
+
+  it("reports language as zh-CN (never en) when English query 'light' returns a Chinese prompt snippet", async () => {
+    const skillsRoot = path.resolve(process.cwd(), "skills");
+    const builtinSkills = (await discoverSkillRecords([{ path: skillsRoot, origin: "builtin" }])).records;
+    const builtinPrompts = await getBuiltinPrompts();
+    const adapter = createPiLibrarySearchTransportAdapter({
+      readPrompts: async () => builtinPrompts,
+      readUserPrompts: () => [],
+      readSkills: async () => builtinSkills,
+      getLocale: () => "en",
+    });
+
+    const lightDecision = await adapter.tryExecute({
+      toolCallId: "search-en-light",
+      toolName: LIBRARY_SEARCH_CAPABILITY.aliases.method,
+      args: { query: "light" },
+    });
+    expect(lightDecision?.ok).toBe(true);
+    if (!lightDecision || !lightDecision.ok) throw new Error("expected light search success");
+    expect(lightDecision.result.items.length).toBeGreaterThan(0);
+    for (const item of lightDecision.result.items) {
+      expect(item.language, item.id).toBe(detectContentLanguage(item.snippet));
+    }
+    const chineseSnippetItems = lightDecision.result.items.filter(
+      (item) => detectContentLanguage(item.snippet) === "zh-CN",
+    );
+    expect(chineseSnippetItems.length).toBeGreaterThan(0);
+    for (const item of chineseSnippetItems) {
+      expect(item.language, item.id).toBe("zh-CN");
+    }
+  });
+
+  it("uses language only as a ranking weight so matching-language entries rank first without excluding other languages", async () => {
+    const zhPrompt = makePrompt({
+      id: "bilingual-rank-zh",
+      title: "霓虹雨夜巷口 neon rain",
+      prompt: "潮湿石板路霓虹灯牌反光特写，温暖烛光与霓虹交错的电影感雨夜镜头（neon rain）。",
+      promptType: "image",
+    });
+    const enPrompt = makePrompt({
+      id: "bilingual-rank-en",
+      title: "Cyberpunk Alley neon rain",
+      prompt: "Wet cobblestone alley reflecting neon rain signage in anamorphic cinema lighting.",
+      promptType: "image",
+    });
+
+    const adapter = createPiLibrarySearchTransportAdapter({
+      readPrompts: async () => [enPrompt, zhPrompt],
+      readUserPrompts: () => [],
+      readSkills: async () => [],
+      getLocale: () => "en",
+    });
+
+    const preferZh = await adapter.tryExecute({
+      toolCallId: "rank-zh",
+      toolName: LIBRARY_SEARCH_CAPABILITY.aliases.method,
+      args: { query: "neon rain", language: "zh-CN" },
+    });
+    expect(preferZh?.ok).toBe(true);
+    if (!preferZh || !preferZh.ok) throw new Error("expected preferZh search success");
+    expect(preferZh.result.totalMatches).toBe(2);
+    expect(preferZh.result.items.map((item) => item.id)).toEqual(["bilingual-rank-zh", "bilingual-rank-en"]);
+    expect(preferZh.result.items.map((item) => item.language)).toEqual(["zh-CN", "en"]);
+
+    const preferEn = await adapter.tryExecute({
+      toolCallId: "rank-en",
+      toolName: LIBRARY_SEARCH_CAPABILITY.aliases.method,
+      args: { query: "neon rain", language: "en" },
+    });
+    expect(preferEn?.ok).toBe(true);
+    if (!preferEn || !preferEn.ok) throw new Error("expected preferEn search success");
+    expect(preferEn.result.totalMatches).toBe(2);
+    expect(preferEn.result.items.map((item) => item.id)).toEqual(["bilingual-rank-en", "bilingual-rank-zh"]);
+    expect(preferEn.result.items.map((item) => item.language)).toEqual(["en", "zh-CN"]);
+
+    // 即使显式传 language=en 去查纯中文词，也不排除该中文条目
+    const crossLang = await adapter.tryExecute({
+      toolCallId: "cross-lang",
+      toolName: LIBRARY_SEARCH_CAPABILITY.aliases.method,
+      args: { query: "石板路霓虹", language: "en" },
+    });
+    expect(crossLang?.ok).toBe(true);
+    if (!crossLang || !crossLang.ok) throw new Error("expected crossLang search success");
+    expect(crossLang.result.items.map((item) => item.id)).toEqual(["bilingual-rank-zh"]);
+    expect(crossLang.result.items[0]?.language).toBe("zh-CN");
   });
 
   it("excludes effect-* and developer skills when searching kind=skill while finding creator skills", async () => {
@@ -243,6 +343,6 @@ describe("search_library capability transport adapter", () => {
     expect(empty.result.items).toEqual([]);
     expect(empty.result.totalMatches).toBe(0);
     expect(empty.result.truncated).toBe(false);
-    expect(empty.result.message).toMatch(/未在中文库中找到/);
+    expect(empty.result.message).toMatch(/未在.*库中找到/);
   });
 });

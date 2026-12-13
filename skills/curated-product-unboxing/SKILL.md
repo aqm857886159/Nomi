@@ -18,7 +18,7 @@ metadata:
         en: Glass Serum Unbox
       summary:
         zh-CN: 按揭盖、取出和定格组织一次开箱。
-        en: Adapt Glass Serum Unbox to the supplied references and check continuity.
+        en: Structure an unboxing around lifting the lid, taking out the product, and holding the final frame.
       appliesTo:
         - video
       group:

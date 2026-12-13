@@ -18,7 +18,7 @@ metadata:
         en: Frost-Glass Serum, Condensation Macro
       summary:
         zh-CN: 用微距、水滴和环绕镜头展示产品质感。
-        en: Adapt Frost-Glass Serum, Condensation Macro to the supplied references and check continuity.
+        en: Present product texture with macro detail, droplets, and an orbiting shot.
       appliesTo:
         - video
       group:

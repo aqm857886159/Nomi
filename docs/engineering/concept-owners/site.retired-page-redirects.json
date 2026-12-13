@@ -1,0 +1,26 @@
+{
+  "name": "官网已下线页面 301 重定向与目标存在性唯一校验",
+  "subject": "site.retired-page-redirects",
+  "lifecycle": "delivery",
+  "authority_kind": "decision",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/build-marketing-site.mjs",
+    "symbol": "validateRetiredPageRedirects"
+  },
+  "write_api": [
+    {
+      "path": "scripts/build-marketing-site.mjs",
+      "symbol": "validateRetiredPageRedirects"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "tests/seo/seo-contract.node.mjs",
+  "allowed_consumers": [
+    "scripts/build-marketing-site.mjs"
+  ],
+  "since": "2026-12-13",
+  "notes": "合同 docs/fixes/2026-12-13-skill-visibility-and-library-search.root-cause.json：每个从已上线 sitemap.xml 或孤儿 HTML 中下线删除的页面，必须在唯一真源 marketing/_redirects 中配置一条 301 重定向且目标页在本次构建产物里真实存在；校验直接解析 marketing/_redirects，禁止在单测里手抄第二份映射表。"
+}

@@ -18,7 +18,7 @@ metadata:
         en: Eyewear, Motion-Control Light Streaks
       summary:
         zh-CN: 用移动光线表现镜片与镜架材质。
-        en: Adapt Eyewear, Motion-Control Light Streaks to the supplied references and check continuity.
+        en: Show lens and frame materials with moving light.
       appliesTo:
         - video
       group:
