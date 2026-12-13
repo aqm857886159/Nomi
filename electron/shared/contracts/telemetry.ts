@@ -138,6 +138,10 @@ export type TelemetrySettingsView = {
   endpointConfigured: boolean
   status: TelemetryStatus
 }
+export type TelemetryViewState =
+  | { readonly status: 'loading'; readonly stale?: TelemetrySettingsView }
+  | { readonly status: 'unavailable'; readonly error: string; readonly stale?: TelemetrySettingsView }
+  | { readonly status: 'ready'; readonly settings: TelemetrySettingsView; readonly revision: number }
 export type LegacyTelemetryConsent = {
   /** nomi:agent-consent-asked:v1 */
   asked: boolean

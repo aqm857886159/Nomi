@@ -22,7 +22,7 @@ const REGISTRATION = /(?:registerSyncIpc|ipcMain\.handle)\("(nomi:model-catalog:
  * 读频道的判据写成**白名单式的动词表**而不是「不是写就是读」：
  * 新增一个动词（比如将来的 `:diff`）会落在两边之外，这条测试会逼作者显式回答它是读还是写。
  */
-const READ_SUFFIXES = [':list', ':health', ':export']
+const READ_SUFFIXES = [':list', ':health', ':export', ':snapshot']
 const WRITE_SUFFIXES = [':upsert', ':delete', ':clear', ':retype', ':import']
 
 /** 写盘的函数名。读频道的 handler 里出现任何一个，就是读路径挂了写。 */

@@ -163,22 +163,31 @@ export function settingsDialog(win) {
   return win.locator(SETTINGS_DIALOG).first()
 }
 
-/** 关设置弹窗与阻塞弹层（退出 APIMart 接入页、关掉花钱确认卡、点设置关闭钮）。没开就什么也不做。 */
+/** 关设置弹窗（只点设置自己的关闭钮，不退出底层的 APIMart 接入页等平级整窗页）。没开就什么也不做。 */
 export async function closeSettings(win, label = 'close settings') {
+  const dialog = win.locator(SETTINGS_DIALOG).first()
+  if (!(await dialog.isVisible().catch(() => false))) return
+  await clickOrFail(dialog.locator('[data-settings-close]'), label)
+  await expect(dialog, `${label}：点了关闭，设置弹窗还在`).toBeHidden()
+}
+
+/**
+ * 退出所有阻塞导航的弹层与平级接入页（verifyFeatures.mjs 的 goto 切屏前用）。
+ * 必须严格按 z-index 自顶向下关闭：花钱确认卡 → 设置弹窗 → APIMart 整窗接入页，
+ * 避免设置弹窗还盖在 APIMart 接入页之上时就去点底层 `[data-apimart-back]` 被遮罩拦截。
+ */
+export async function dismissBlockingSurfaces(win, label = 'dismiss blocking surfaces') {
   const spendCancel = win.locator('[data-spend-confirm-action="cancel"]').first()
   if (await spendCancel.isVisible().catch(() => false)) {
     await clickOrFail(spendCancel, `${label}（取消花钱确认卡）`)
     await expect(spendCancel, `${label}：点了取消，花钱确认卡还在`).toBeHidden()
   }
+  await closeSettings(win, label)
   const apimart = win.locator(APIMART_PAGE).first()
   if (await apimart.isVisible().catch(() => false)) {
     await clickOrFail(win.locator('[data-apimart-back]'), `${label}（退出 APIMart 接入页）`)
     await expect(apimart, `${label}：点了返回，APIMart 接入页还在`).toBeHidden()
   }
-  const dialog = win.locator(SETTINGS_DIALOG).first()
-  if (!(await dialog.isVisible().catch(() => false))) return
-  await clickOrFail(dialog.locator('[data-settings-close]'), label)
-  await expect(dialog, `${label}：点了关闭，设置弹窗还在`).toBeHidden()
 }
 
 /** 打开设置里的模型区：点顶栏齿轮、再点设置弹窗里的「模型」页签。 */

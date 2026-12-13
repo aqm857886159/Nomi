@@ -1,6 +1,13 @@
 import type { BillingModelKind, ModelCatalogHealthDto } from '../workbench/api/modelCatalogApi'
 import type { ModelOption, NodeKind } from './models'
 import i18n from '../i18n'
+import {
+  toNonEmptyReadonlyArray,
+  type CollectionRemoteState,
+  type EmptyCatalogReason,
+} from '../../electron/shared/contracts/remoteState'
+
+export type { CollectionRemoteState, EmptyCatalogReason }
 
 export function resolveCatalogKind(kind?: NodeKind): BillingModelKind {
   if (kind === 'image' || kind === 'imageEdit') {
@@ -31,28 +38,60 @@ export function normalizeCatalogLoadError(caught: unknown): Error {
   return new Error(i18n.t('runtime.modelCatalog.loadFailed'))
 }
 
-export type ModelCatalogStatus = 'loading' | 'api_unreachable' | 'stale_kept' | 'catalog_empty' | 'kind_empty' | 'incomplete' | 'ready'
+export type ModelCatalogStatus =
+  | 'loading'
+  | 'api_unreachable'
+  | 'stale_kept'
+  | 'catalog_empty'
+  | 'kind_empty'
+  | 'incomplete'
+  | 'ready'
+
+const BLOCKING_INCOMPLETE_ISSUE_CODES = new Set([
+  'vendor_api_key_locked',
+  'vendor_api_key_needs_resave',
+  'model_mapping_missing',
+])
 
 /**
- * 渲染层是否已被目录状态明确告知「当前没有可执行模型」（区别于仍在加载、或目录就绪但其他条件过滤为空）。
+ * 渲染层是否已被主进程健康度明确确认为「当前确实没有可执行模型」。
+ *
+ * 严格区分「确认空」与「失败/不完整」：`api_unreachable`（IPC 不可达/抛错）与
+ * `incomplete`（钥匙串锁住 / 凭据需重存 / 磁盘损坏只读）属于失败态，绝不归为确认空，
+ * 避免生成位误把连接故障说成「你没有模型，去连接模型」（Proposal #8）。
  */
 export function isConfirmedEmptyCatalogStatus(status: ModelCatalogStatus | undefined): boolean {
-  return (
-    status === 'catalog_empty'
-    || status === 'kind_empty'
-    || status === 'api_unreachable'
-    || status === 'incomplete'
+  return status === 'catalog_empty' || status === 'kind_empty'
+}
+
+/**
+ * 主进程健康度是否报告了会掩盖已有配置的完整性问题（钥匙串锁定、密钥需重存、映射缺失、盘上只读）。
+ * 这类情形用户可能已接好模型但暂时不可用，属于 `incomplete`（failed）而非 `confirmed_empty`。
+ */
+export function hasBlockingCatalogIncompleteIssue(
+  health: ModelCatalogHealthDto | null,
+  kind?: NodeKind,
+): boolean {
+  if (!health) return false
+  if (health.readOnly) return true
+  const catalogKind = resolveCatalogKind(kind)
+  return health.issues.some(
+    (issue) =>
+      issue.severity === 'error'
+      && BLOCKING_INCOMPLETE_ISSUE_CODES.has(issue.code)
+      && (issue.kind === catalogKind || typeof issue.kind === 'undefined'),
   )
 }
 
 /**
- * 健康度是否已明确确认这个种类当前没有可执行的模型（区别于冷启动还没读到目录）。
+ * 健康度是否已明确确认这个种类当前没有可执行的模型（区别于冷启动还没读到目录或锁钥/损坏态）。
  */
 export function isCatalogKindConfirmedEmpty(
   health: ModelCatalogHealthDto | null,
   kind?: NodeKind,
 ): boolean {
   if (!health) return false
+  if (hasBlockingCatalogIncompleteIssue(health, kind)) return false
   if (health.counts.enabledModels === 0) return true
   if (health.issues.some((issue) => issue.code === 'catalog_empty' && issue.severity === 'error')) return true
   const catalogKind = resolveCatalogKind(kind)
@@ -63,6 +102,100 @@ export function isCatalogKindConfirmedEmpty(
   return false
 }
 
+export function deriveCatalogCollectionState(input: {
+  kind?: NodeKind
+  options: readonly ModelOption[]
+  health: ModelCatalogHealthDto | null
+  error: Error | null
+  healthError?: Error | null
+  loading: boolean
+  hasBucketRows?: boolean
+  revision?: number
+}): {
+  catalogState: CollectionRemoteState<ModelOption, Error, EmptyCatalogReason>
+  status: ModelCatalogStatus
+  message: string
+} {
+  const nonEmptyOptions = toNonEmptyReadonlyArray(input.options)
+  const revision = input.revision ?? 0
+
+  if (input.loading) {
+    return {
+      catalogState: nonEmptyOptions ? { status: 'loading', stale: nonEmptyOptions } : { status: 'loading' },
+      status: 'loading',
+      message: i18n.t('runtime.modelCatalog.loading'),
+    }
+  }
+  if (input.error && nonEmptyOptions) {
+    // 这一次没读到，但上一份清单还在屏上：说清楚「仍是旧的」和原因，而不是装作一切正常。
+    return {
+      catalogState: { status: 'failed', error: input.error, stale: nonEmptyOptions },
+      status: 'stale_kept',
+      message: i18n.t('runtime.modelCatalog.staleKept', { message: input.error.message }),
+    }
+  }
+  if (input.error) {
+    return {
+      catalogState: { status: 'failed', error: input.error },
+      status: 'api_unreachable',
+      message: i18n.t('runtime.modelCatalog.loadFailedWithMessage', { message: input.error.message }),
+    }
+  }
+  if (input.healthError) {
+    const message = i18n.t('runtime.modelCatalog.healthFailed', { message: input.healthError.message })
+    return {
+      catalogState: nonEmptyOptions
+        ? { status: 'failed', error: input.healthError, stale: nonEmptyOptions }
+        : { status: 'failed', error: input.healthError },
+      status: nonEmptyOptions ? 'stale_kept' : 'api_unreachable',
+      message,
+    }
+  }
+  if (nonEmptyOptions) {
+    return {
+      catalogState: { status: 'ready', items: nonEmptyOptions, revision },
+      status: 'ready',
+      message: i18n.t('runtime.modelCatalog.ready'),
+    }
+  }
+
+  const catalogKind = resolveCatalogKind(input.kind)
+  const health = input.health
+  if (hasBlockingCatalogIncompleteIssue(health, input.kind)) {
+    const message = i18n.t('runtime.modelCatalog.incomplete')
+    return {
+      catalogState: { status: 'failed', error: new Error(message) },
+      status: 'incomplete',
+      message,
+    }
+  }
+  if (
+    health?.counts.enabledModels === 0
+    || health?.issues.some((issue) => issue.code === 'catalog_empty' && issue.severity === 'error')
+  ) {
+    return {
+      catalogState: { status: 'confirmed_empty', reason: 'catalog_empty', revision },
+      status: 'catalog_empty',
+      message: i18n.t('runtime.modelCatalog.empty'),
+    }
+  }
+  if (isCatalogKindConfirmedEmpty(health, input.kind) || input.hasBucketRows) {
+    const label = i18n.t(`runtime.modelCatalog.kind.${catalogKind}` as 'runtime.modelCatalog.kind.image')
+    return {
+      catalogState: { status: 'confirmed_empty', reason: 'kind_empty', revision },
+      status: 'kind_empty',
+      message: i18n.t('runtime.modelCatalog.noKind', { kind: label }),
+    }
+  }
+
+  // 健康度未确认空且桶内尚无原始行：不能伪造 confirmed_empty，保持 loading 诚实表达「未知/未到」。
+  return {
+    catalogState: { status: 'loading' },
+    status: 'loading',
+    message: i18n.t('runtime.modelCatalog.loading'),
+  }
+}
+
 export function deriveModelCatalogStatus(input: {
   kind?: NodeKind
   options: readonly ModelOption[]
@@ -70,49 +203,9 @@ export function deriveModelCatalogStatus(input: {
   error: Error | null
   healthError?: Error | null
   loading: boolean
+  hasBucketRows?: boolean
+  revision?: number
 }): { status: ModelCatalogStatus; message: string } {
-  if (input.loading) {
-    return { status: 'loading', message: i18n.t('runtime.modelCatalog.loading') }
-  }
-  if (input.error && input.options.length > 0) {
-    // 这一次没读到，但上一份清单还在屏上：说清楚「仍是旧的」和原因，而不是装作一切正常。
-    return {
-      status: 'stale_kept',
-      message: i18n.t('runtime.modelCatalog.staleKept', { message: input.error.message }),
-    }
-  }
-  if (input.error) {
-    return {
-      status: 'api_unreachable',
-      message: i18n.t('runtime.modelCatalog.loadFailedWithMessage', { message: input.error.message }),
-    }
-  }
-  if (input.healthError) {
-    return {
-      status: 'api_unreachable',
-      message: i18n.t('runtime.modelCatalog.healthFailed', { message: input.healthError.message }),
-    }
-  }
-  const catalogKind = resolveCatalogKind(input.kind)
-  const health = input.health
-  if (health?.issues.some((issue) => issue.code === 'catalog_empty' && issue.severity === 'error')) {
-    return { status: 'catalog_empty', message: i18n.t('runtime.modelCatalog.empty') }
-  }
-  const kindSummary = health?.byKind.find((item) => item.kind === catalogKind)
-  if (kindSummary && kindSummary.enabledModels === 0) {
-    const label = i18n.t(`runtime.modelCatalog.kind.${catalogKind}` as 'runtime.modelCatalog.kind.image')
-    return { status: 'kind_empty', message: i18n.t('runtime.modelCatalog.noKind', { kind: label }) }
-  }
-  if (
-    health?.issues.some(
-      (issue) => issue.severity === 'error' && (issue.kind === catalogKind || typeof issue.kind === 'undefined'),
-    )
-  ) {
-    return { status: 'incomplete', message: i18n.t('runtime.modelCatalog.incomplete') }
-  }
-  if (input.options.length === 0) {
-    const label = i18n.t(`runtime.modelCatalog.kind.${catalogKind}` as 'runtime.modelCatalog.kind.image')
-    return { status: 'kind_empty', message: i18n.t('runtime.modelCatalog.noKind', { kind: label }) }
-  }
-  return { status: 'ready', message: i18n.t('runtime.modelCatalog.ready') }
+  const { status, message } = deriveCatalogCollectionState(input)
+  return { status, message }
 }
