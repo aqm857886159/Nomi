@@ -20,6 +20,7 @@ import { EditorContent, useEditorState, type JSONContent } from '@tiptap/react'
 import { cn } from '../../../../utils/cn'
 import type { GenerationCanvasNode, TiptapDocJson } from '../../model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
+import { useCanvasNodeActions } from '../../reactFlow/generationFlowNodeContext'
 import { useNomiRichTextEditor, type NomiEditorOwner } from '../../../common/useNomiRichTextEditor'
 import { NODE_SCROLL_REGION_CLASS_NAME } from '../nodeScrollRegionClassName'
 import { useRichTextActions } from '../../../common/richTextActions'
@@ -54,8 +55,7 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
   const { t } = useTranslation()
   const host = useNodeStageHost()
   const isListDetail = host === 'list-detail'
-  const writeNodeBody = useGenerationCanvasStore((state) => state.writeNodeBody)
-  const commitPersistedChange = useGenerationCanvasStore((state) => state.commitPersistedChange)
+  const { writeNodeBody, commitPersistedChange } = useCanvasNodeActions()
 
   const handleChange = React.useCallback(
     (json: JSONContent) => {
