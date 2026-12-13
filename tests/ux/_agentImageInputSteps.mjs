@@ -12,7 +12,7 @@
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { require as tsxRequire } from 'tsx/cjs/api'
 
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
@@ -53,7 +53,7 @@ export function prepareImages({ codeWord = makeCodeWord() } = {}) {
   const { assets } = requireRealMediaAssets(['video-4k-hevc-10bit', 'image-4k-png'])
   const spec = assets.get('image-4k-png').spec
   const realFile = path.join(dir, 'reference-4k.png')
-  execFileSync(ffmpeg.path, ['-v', 'error', '-y', '-ss', '00:00:05', '-i', assets.get('video-4k-hevc-10bit').file, '-frames:v', '1', realFile], { stdio: 'pipe' })
+  execFileSync(ffmpegPath, ['-v', 'error', '-y', '-ss', '00:00:05', '-i', assets.get('video-4k-hevc-10bit').file, '-frames:v', '1', realFile], { stdio: 'pipe' })
   const realBytes = fs.statSync(realFile).size
   if (realBytes < spec.minBytes) throw new Error(`抽出来的参考帧只有 ${realBytes} 字节，登记表 image-4k-png 要求 ≥${spec.minBytes}`)
   // 登记表的取法不指定位深：ffmpeg 从 10 位 HEVC 抽帧默认出 16 位 PNG（rgb48），所以这一帧比同尺寸的 8 位图大一倍。如实记下，不改取法。

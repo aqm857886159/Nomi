@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { require as tsxRequire } from 'tsx/cjs/api'
 
 const require = createRequire(import.meta.url)
-const bundledFfmpegPath = require('@ffmpeg-installer/ffmpeg').path
+const bundledFfmpegPath = require('ffmpeg-static')
 const fixtureDir = path.dirname(fileURLToPath(import.meta.url))
 const snapshotPath = path.join(fixtureDir, 'perf-heavy.project.json')
 const DEFAULT_ASSET_CACHE = path.join(os.tmpdir(), 'nomi-canvas-performance-assets-v2')

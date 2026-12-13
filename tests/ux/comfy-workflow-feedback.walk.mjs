@@ -25,7 +25,7 @@ const projectsDir = path.join(root, 'projects')
 for (const dir of [shotsDir, settingsDir, projectsDir]) fs.mkdirSync(dir, { recursive: true })
 console.log(`Evidence: ${root}`)
 const videoPath = path.join(root, 'fixture.mp4')
-const ffmpeg = spawnSync(require('@ffmpeg-installer/ffmpeg').path, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=64x64:r=24', '-t', '1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', videoPath])
+const ffmpeg = spawnSync(require('ffmpeg-static'), ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=64x64:r=24', '-t', '1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', videoPath])
 if (ffmpeg.status !== 0) throw new Error(`Video fixture failed: ${ffmpeg.error ?? ffmpeg.stderr}`)
 const videoBytes = fs.readFileSync(videoPath)
 

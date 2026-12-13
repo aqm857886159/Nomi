@@ -19,7 +19,7 @@ import path from 'node:path'
 import fs0 from 'node:fs'
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { execFileSync } from 'node:child_process'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { BRAIN } from './_agentVideoPaid.mjs'
 import { assertPaidRunAllowed, openPaidWalk } from './_paidRun.mjs'
@@ -44,7 +44,7 @@ const imageTmp = makeTempDir('real-two-images-')
 const twoImagesFor = (round) => [0, 1].map((slot) => {
   const file = path.join(imageTmp, `r${round}-${slot}.png`)
   const color = ((round * 7 + slot * 90) % 200 + 40).toString(16).padStart(2, '0')
-  execFileSync(ffmpeg.path, ['-y', '-f', 'lavfi', '-i', `color=c=0x${color}${slot ? '40' : 'c0'}${slot ? 'e0' : '30'}:s=256x256`, '-frames:v', '1', file], { stdio: 'pipe' })
+  execFileSync(ffmpegPath, ['-y', '-f', 'lavfi', '-i', `color=c=0x${color}${slot ? '40' : 'c0'}${slot ? 'e0' : '30'}:s=256x256`, '-frames:v', '1', file], { stdio: 'pipe' })
   return file
 })
 // 只为授权名单读取目录元数据；真实默认判定在隔离副本建立后，绝不在脚本里写模型 id。

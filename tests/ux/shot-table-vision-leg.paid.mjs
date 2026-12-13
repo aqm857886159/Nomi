@@ -131,7 +131,7 @@ try {
   await win.waitForFunction(() => Boolean(window.__nomiCanvasStore), undefined, { timeout: stationTimeout() })
   if (!fs.existsSync(VIDEO_FIXTURE)) throw new Error(`仓库里没有现成的真实短视频夹具：${VIDEO_FIXTURE}`)
   const clipFile = path.join(os.tmpdir(), `nomi-vision-leg-clip-${process.pid}.mp4`)
-  const ffmpegPath = createRequire(import.meta.url)('@ffmpeg-installer/ffmpeg').path
+  const ffmpegPath = createRequire(import.meta.url)('ffmpeg-static')
   const cut = spawnSync(ffmpegPath, ['-v', 'error', '-y', '-ss', String(CLIP_START), '-t', String(CLIP_SECONDS), '-i', VIDEO_FIXTURE, '-an', '-vf', 'scale=640:-2', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', clipFile])
   if (cut.status !== 0) throw new Error(`截夹具小段失败：${String(cut.stderr)}`)
   const seeded = await win.evaluate(async ({ b64 }) => {

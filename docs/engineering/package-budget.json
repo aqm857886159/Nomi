@@ -8,10 +8,10 @@
         "electron/agentLane/laneCodingSandbox.mts:179"
       ]
     },
-    "@ffmpeg-installer/ffmpeg": {
-      "reason": "导出、抽帧、转码都 spawn 随包的 ffmpeg 可执行文件；包只提供二进制路径（.path），平台子包在 asarUnpack 里摊成真文件。",
+    "ffmpeg-static": {
+      "reason": "导出、抽帧、转码使用 ffmpeg-static 返回的可执行文件路径。afterPack 按目标架构校验并放入 asarUnpack 目录。",
       "evidence": [
-        "electron/export/ffmpegRunner.ts:186"
+        "electron/export/ffmpegRunner.ts:177"
       ]
     },
     "@ffprobe-installer/ffprobe": {

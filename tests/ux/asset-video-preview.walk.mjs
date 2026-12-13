@@ -26,7 +26,7 @@ fs.rmSync(shotsDir, { recursive: true, force: true })
 fs.mkdirSync(shotsDir, { recursive: true })
 fs.mkdirSync(settingsDir, { recursive: true })
 
-const ffmpegPath = require('@ffmpeg-installer/ffmpeg').path
+const ffmpegPath = require('ffmpeg-static')
 function encodeVideo(output, color, accent) {
   const filter = [
     `color=c=${color}:s=640x360:d=2:r=24`,

@@ -1,0 +1,47 @@
+diff --git a/install.js b/install.js
+index 1d39b15..c2c8c1b 100644
+--- a/install.js
++++ b/install.js
+@@ -1,5 +1,42 @@
+ 'use strict'
+ 
++;(() => {
++  if (process.env.WORKERS_CI === '1') process.exit(0)
++  const fs = require('node:fs')
++  const path = require('node:path')
++  const { spawnSync } = require('node:child_process')
++
++  function findEnsureScript() {
++    for (const start of [process.env.INIT_CWD, process.cwd(), __dirname]) {
++      if (!start) continue
++      let dir = path.resolve(start)
++      for (;;) {
++        const script = path.join(dir, 'scripts', 'ensure-ffmpeg-binary.mjs')
++        if (fs.existsSync(script)) return script
++        const parent = path.dirname(dir)
++        if (parent === dir) break
++        dir = parent
++      }
++    }
++  }
++
++  const ensureScript = findEnsureScript()
++  if (!ensureScript) {
++    console.error('ffmpeg-static requires scripts/ensure-ffmpeg-binary.mjs to verify the binary')
++    process.exit(1)
++  }
++
++  const platform = process.env.npm_config_platform || process.platform
++  const arch = process.env.npm_config_arch || process.arch
++  // Never overwrite a user-supplied FFMPEG_BIN outside this package.
++  const binaryPath = path.join(__dirname, platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg')
++  const result = spawnSync(process.execPath, [
++    ensureScript, '--dest', binaryPath, '--platform', platform, '--arch', arch,
++  ], { stdio: 'inherit' })
++  if (result.error) throw result.error
++  process.exit(result.status ?? 1)
++})()
++
+ var fs = require("fs");
+ var os = require("os");
+ const {encode: encodeQuery} = require('querystring')

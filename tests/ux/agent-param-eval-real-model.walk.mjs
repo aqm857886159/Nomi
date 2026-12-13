@@ -31,7 +31,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 
 import { assertPaidRunAllowed } from './_paidRun.mjs'
 import { ENV_KEY_VAR } from './_paidEnvKey.mjs'
@@ -85,11 +85,11 @@ function makeAssetFiles() {
   fs.mkdirSync(dir, { recursive: true })
   const png = (name, color) => {
     const file = path.join(dir, name)
-    execFileSync(ffmpeg.path, ['-y', '-f', 'lavfi', '-i', `color=c=${color}:s=640x360`, '-frames:v', '1', file], { stdio: 'pipe' })
+    execFileSync(ffmpegPath, ['-y', '-f', 'lavfi', '-i', `color=c=${color}:s=640x360`, '-frames:v', '1', file], { stdio: 'pipe' })
     return file
   }
   const video = path.join(dir, '跑步素材.mp4')
-  execFileSync(ffmpeg.path, ['-y', '-f', 'lavfi', '-i', 'testsrc=duration=8:size=640x360:rate=24', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', video], { stdio: 'pipe' })
+  execFileSync(ffmpegPath, ['-y', '-f', 'lavfi', '-i', 'testsrc=duration=8:size=640x360:rate=24', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', video], { stdio: 'pipe' })
   return [png('小林.png', 'orange'), png('便利店.png', 'teal'), video]
 }
 

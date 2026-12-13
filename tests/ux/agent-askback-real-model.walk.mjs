@@ -37,7 +37,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 
 import { closeNomiApp, launchNomiApp } from './_launchApp.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
@@ -91,7 +91,7 @@ const sourceVideo = assets.get('video-4k-hevc-10bit').file
 const derivedSpec = assets.get('image-4k-png').spec
 const mediaTmp = makeTempDir('askback-real-media-')
 const referenceImage = path.join(mediaTmp, 'reference-4k.png')
-execFileSync(ffmpeg.path, ['-y', '-ss', '00:00:05', '-i', sourceVideo, '-frames:v', '1', referenceImage], { stdio: 'pipe' })
+execFileSync(ffmpegPath, ['-y', '-ss', '00:00:05', '-i', sourceVideo, '-frames:v', '1', referenceImage], { stdio: 'pipe' })
 const referenceBytes = fs.statSync(referenceImage).size
 if (referenceBytes < derivedSpec.minBytes) {
   throw new Error(`抽出来的参考帧只有 ${referenceBytes} 字节，登记表 image-4k-png 要求 ≥${derivedSpec.minBytes}`)

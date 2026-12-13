@@ -14,7 +14,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { clickOrFail, expect, expectVisible } from './_assert.mjs'
 import { SPEND_DIALOG } from './_paidRun.mjs'
 import { createRuntimeWalk, openCanvas } from './agent-runtime-walk-support.mjs'
@@ -195,7 +195,7 @@ try {
   const assetDir = path.join(projectRoot, 'assets', 'imported')
   fs.mkdirSync(assetDir, { recursive: true })
   urlOf = (file) => `nomi-local://asset/${projectId}/assets/imported/${file}`
-  FILES.forEach((file, index) => execFileSync(ffmpeg.path, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', `testsrc=s=832x480:r=1,hue=h=${index * 60}`, '-frames:v', '1', '-y', path.join(assetDir, file)], { stdio: 'pipe' }))
+  FILES.forEach((file, index) => execFileSync(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', `testsrc=s=832x480:r=1,hue=h=${index * 60}`, '-frames:v', '1', '-y', path.join(assetDir, file)], { stdio: 'pipe' }))
   fileOf = fileMapper(FILES, urlOf)
 
   // 三张图片节点（已出图）+ 一个空视频节点（最后加，加完就是选中的那个）。
