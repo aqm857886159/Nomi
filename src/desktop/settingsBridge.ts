@@ -62,6 +62,7 @@ export type DesktopSettingsBridge = {
     markDisclosed: () => Promise<TelemetrySettingsView>
     summary: () => Promise<import('../../electron/shared/contracts/telemetry').TelemetrySummary>
     deleteAll: () => Promise<{ deletedCount: number }>
+    onChanged?: (cb: (view: TelemetrySettingsView) => void) => () => void
   }
   diagnostics?: {
     exportBundle: () => Promise<import('../../electron/shared/contracts/diagnostics').DiagnosticsExportResult>

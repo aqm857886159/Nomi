@@ -1,5 +1,5 @@
-import type { NodeProps } from '@xyflow/react'
-import type { GenerationFlowNode } from '../reactFlow/generationCanvasReactFlowAdapter'
+import type { EdgeProps, NodeProps } from '@xyflow/react'
+import type { GenerationFlowEdge, GenerationFlowNode } from '../reactFlow/generationCanvasReactFlowAdapter'
 
 /**
  * 卡片外壳的重渲染门（React Flow 性能指南：自定义节点必须 memo，https://reactflow.dev/learn/advanced-use/performance）。
@@ -16,4 +16,42 @@ export function sameGenerationFlowNodeRender(previous: NodeProps<GenerationFlowN
     if (!Object.is(previous[key], next[key])) return false
   }
   return true
+}
+
+function sameGenerationFlowEdgeData(
+  previous: GenerationFlowEdge['data'] | undefined,
+  next: GenerationFlowEdge['data'] | undefined,
+): boolean {
+  if (Object.is(previous, next)) return true
+  if (!previous || !next) return false
+  return (
+    Object.is(previous.generationEdge, next.generationEdge) &&
+    previous.sourceNode?.title === next.sourceNode?.title &&
+    previous.targetNode?.title === next.targetNode?.title &&
+    Boolean(previous.readOnly) === Boolean(next.readOnly) &&
+    Boolean(previous.incident) === Boolean(next.incident) &&
+    previous.aggregateGroupId === next.aggregateGroupId &&
+    previous.aggregateDirection === next.aggregateDirection
+  )
+}
+
+/**
+ * 边组件的重渲染门：拖动一小组卡片时，未跟着移动的边 coordinates (sourceX/Y, targetX/Y) 与 data 都未变，
+ * 跳过 getBezierPath 与 SVG 子树重建。
+ */
+export function sameGenerationFlowEdgeRender(
+  previous: EdgeProps<GenerationFlowEdge>,
+  next: EdgeProps<GenerationFlowEdge>,
+): boolean {
+  return (
+    previous.id === next.id &&
+    previous.sourceX === next.sourceX &&
+    previous.sourceY === next.sourceY &&
+    previous.targetX === next.targetX &&
+    previous.targetY === next.targetY &&
+    previous.sourcePosition === next.sourcePosition &&
+    previous.targetPosition === next.targetPosition &&
+    Boolean(previous.selected) === Boolean(next.selected) &&
+    sameGenerationFlowEdgeData(previous.data, next.data)
+  )
 }

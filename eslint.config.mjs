@@ -46,6 +46,7 @@ import {
   RESIDENT_SELECTION_TEST_FILES,
 } from './scripts/resident-selection-owner.mjs'
 import { t8StructuralGuardBlocks } from './scripts/t8-structural-guards.mjs'
+import { remoteTristateGuardBlocks } from './scripts/eslint-rules/remote-tristate-guards.mjs'
 import { modelFactsSingleSourceBlocks } from './scripts/eslint-rules/model-facts-single-source.mjs'
 
 // 用例 / 钩子不许单独设比 vitest 全局更短的超时（全局值见 vitest.config.ts 的 testTimeout / hookTimeout，都是 30_000；
@@ -1535,6 +1536,7 @@ export default tseslint.config(
     },
   },
   ...t8StructuralGuardBlocks,
+  ...remoteTristateGuardBlocks,
   ...modelFactsSingleSourceBlocks,
   prettier,
   {

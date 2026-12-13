@@ -208,18 +208,6 @@ type ModelCatalogMappingTestResultDto = {
   response?: unknown
 }
 
-export async function listModelCatalogVendors(): Promise<ModelCatalogVendorDto[]> {
-  return await requireDesktopRuntime('model catalog').modelCatalog.listVendors() as ModelCatalogVendorDto[]
-}
-
-export async function listModelCatalogModels(params?: {
-  vendorKey?: string
-  kind?: BillingModelKind
-  enabled?: boolean
-}): Promise<ModelCatalogModelDto[]> {
-  return await requireDesktopRuntime('model catalog').modelCatalog.listModels(params) as ModelCatalogModelDto[]
-}
-
 export async function upsertModelCatalogVendor(
   payload: Partial<ModelCatalogVendorDto> & Pick<ModelCatalogVendorDto, 'key' | 'name'>,
 ): Promise<ModelCatalogVendorDto> {

@@ -1,0 +1,352 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-13-arch-w0a-remote-tristate",
+  "problem_type": "async-tri-state-collapse-and-dual-owner-cache-drift",
+  "symptom": "Cold-start unknown or failed IPC reads for the model catalog and telemetry privacy settings collapsed into confirmed-empty ('Connect a model') or disabled ('Off') UI states, while multiple renderer hooks maintained independent IPC caches, 30x500ms/5x400ms retry loops, silent empty catch blocks, and localStorage consent dual-writes that drifted from main-process truth.",
+  "direct_cause": "Renderer catalog state was split across 15 module globals (including catalogRowsSeen: Set<string> and channelMappingsLoaded) plus 10+ direct IPC callers, isConfirmedEmptyCatalogStatus returned true for api_unreachable and incomplete, InlineParameterBar allowed optional status, and TelemetrySection/V4ConsentCard used useState<TelemetrySettingsView | null>(null) with silent empty catch {} and localStorage consent writes.",
+  "class_root": "Async remote state (model catalog and telemetry privacy settings) was modeled as nullable arrays/objects with independent renderer caches instead of a single main-pushed revisioned store exposing exhaustive discriminated unions (RemoteState / CollectionRemoteState / TelemetryViewState) where unknown, loading, failed, and confirmed_empty are type-level distinct.",
+  "affected_population": [
+    "All desktop creators during cold start before catalog hydration completes",
+    "Creators encountering transient IPC failures, locked macOS/Windows keychains, or read-only corrupt catalog files",
+    "Creators toggling privacy/diagnostics settings, confirming scope updates, or deleting local telemetry data across Settings and the Agent consent card"
+  ],
+  "scope_paths": [
+    "electron/shared/contracts/remoteState.ts",
+    "electron/shared/contracts/telemetry.ts",
+    "electron/catalog/catalogSnapshotProjection.ts",
+    "electron/catalog/catalogStore.ts",
+    "electron/catalog/catalogBroadcast.ts",
+    "electron/main.ts",
+    "electron/preload.ts",
+    "electron/preload/modelOnboardingBridge.ts",
+    "electron/settings/telemetryIpc.ts",
+    "src/desktop/bridgeModelCatalogSurface.ts",
+    "src/desktop/settingsBridge.ts",
+    "src/workbench/api/modelCatalogApi.ts",
+    "src/api/desktopClient.ts",
+    "src/config/modelCatalogStatus.ts",
+    "src/config/modelCatalogCache.ts",
+    "src/config/useModelOptions.ts",
+    "src/NomiRouterApp.tsx",
+    "src/ui/onboarding/useOnboardingDrawerCatalog.ts",
+    "src/ui/onboarding/onboardingModelAvailability.ts",
+    "src/ui/onboarding/ModelCapabilityEditor.tsx",
+    "src/ui/onboarding/useCustomCallTestRun.ts",
+    "src/ui/onboarding/useDuplicateHostHint.ts",
+    "src/ui/onboarding/workflowPage/useWorkflowCatalog.ts",
+    "src/workbench/settings/AiModelsSection.tsx",
+    "src/workbench/settings/TelemetrySection.tsx",
+    "src/workbench/settings/telemetryStore.ts",
+    "src/workbench/onboarding/onboardingState.ts",
+    "src/workbench/ai/v4/AgentPanelV4Consent.tsx",
+    "src/workbench/ai/v4/useAgentPanelV4Data.ts",
+    "src/workbench/ai/NoTextModelRecoveryCard.tsx",
+    "src/workbench/library/useHasTextModel.ts",
+    "src/workbench/NomiStudioApp.tsx",
+    "src/workbench/generationCanvas/components/useBatchPlanCost.ts",
+    "src/workbench/generationCanvas/nodes/composerResidentData.ts",
+    "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
+    "src/workbench/generationCanvas/nodes/InlineParameterBarParts.tsx",
+    "src/workbench/generationCanvas/nodes/TextNodeComposer.tsx",
+    "src/workbench/generationCanvas/adapters/modelOptionsAdapter.ts",
+    "src/devlab/designLab/nodeComposerBar/nodeComposerBarLabKit.tsx",
+    "src/devlab/designLab/v4/agentPanelV4LabHost.tsx",
+    "src/i18n/locales/settings.ts",
+    "scripts/eslint-rules/remote-tristate-guards.mjs",
+    "eslint.config.mjs"
+  ],
+  "entry_points": [
+    "Main catalog commit broadcast and snapshot IPC (electron/catalog/catalogStore.ts, electron/catalog/catalogSnapshotProjection.ts, electron/main.ts)",
+    "Single renderer catalog store and thin hooks (src/config/modelCatalogCache.ts, src/config/useModelOptions.ts, src/config/modelCatalogStatus.ts)",
+    "All onboarding, settings, AI panel, library, and canvas composer catalog subscribers",
+    "Main telemetry IPC broadcaster and single renderer telemetry store (electron/settings/telemetryIpc.ts, src/workbench/settings/telemetryStore.ts, TelemetrySection.tsx, AgentPanelV4Consent.tsx)"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://www.typescriptlang.org/docs/handbook/2/narrowing.html#exhaustiveness-checking",
+      "checked_at": "2026-12-13",
+      "purpose": "Modeled RemoteState, CollectionRemoteState, and TelemetryViewState as discriminated unions with assertNever switches in InlineParameterBar, TelemetrySection, AgentPanelV4Consent, and AiModelsSection so failure/loading branches cannot collapse into empty/disabled defaults."
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://react.dev/reference/react/useSyncExternalStore",
+      "checked_at": "2026-12-13",
+      "purpose": "Replaced multi-useState + timer-polling + DOM-event-sync hooks with single external stores in modelCatalogCache.ts and telemetryStore.ts backed by useSyncExternalStore and memoized snapshots."
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://www.electronjs.org/docs/latest/tutorial/ipc#pattern-3-main-to-renderer",
+      "checked_at": "2026-12-13",
+      "purpose": "Extended commitCatalogChange and telemetryIpc to push revisioned/projected payloads directly to renderer stores, eliminating redundant renderer fan-out fetches and 30x500ms/5x400ms retry loops."
+    }
+  ],
+  "invariants": [
+    "isConfirmedEmptyCatalogStatus(status) is true strictly for catalog_empty and kind_empty; api_unreachable and incomplete are failures (never confirmed empty) and never render data-composer-connect.",
+    "Main-process catalog snapshots pushed via commitCatalogChange and read via getModelCatalogSnapshot share the exact single projection boundary (projectRendererCatalogVendor, projectRendererCatalogModel, projectRendererCatalogMapping, projectRendererCatalogHealth) with monotonic revision and zero secret/host-path leakage.",
+    "Renderer catalog reads flow solely through src/config/modelCatalogCache.ts (enforced by catalog-store-single-owner ESLint rule) and discard out-of-order snapshot revisions (revision <= lastAppliedMainRevision).",
+    "Renderer telemetry consent reads/writes flow solely through src/workbench/settings/telemetryStore.ts backed by main-process telemetry-settings.json (enforced by telemetry-store-single-owner ESLint rule); localStorage consent writers are deleted while legacy read-only migration stays intact.",
+    "TelemetrySection and V4ConsentCard exhaustively handle TelemetryViewState (loading | unavailable | ready) via assertNever; IPC failures render explicit unavailable + retry UI instead of disabled, and deleteAll broadcasts both main IPC and TELEMETRY_SETTINGS_SYNC_EVENT.",
+    "W0-A async catalog, telemetry, settings, and onboarding modules contain zero silent empty catch blocks (enforced by no-silent-empty-catch ESLint AST rule CatchClause[body.body.length=0])."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/contracts/remoteState.ts",
+    "tests": [
+      "electron/catalog/catalogSnapshotProjection.test.ts",
+      "src/config/modelCatalogStatus.test.ts",
+      "src/config/modelCatalogCache.test.ts",
+      "src/config/useModelOptions.test.tsx",
+      "src/workbench/settings/TelemetrySection.test.tsx",
+      "src/workbench/ai/v4/AgentPanelV4Consent.test.tsx",
+      "scripts/eslint-rules/remote-tristate-guards.node-test.mjs"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-13",
+  "doors": [
+    { "kind": "read", "path": "electron/shared/contracts/remoteState.ts", "symbol": "CollectionRemoteState" },
+    { "kind": "read", "path": "electron/shared/contracts/telemetry.ts", "symbol": "TelemetryViewState" },
+    { "kind": "write", "path": "electron/catalog/catalogSnapshotProjection.ts", "symbol": "buildRendererCatalogSnapshot" },
+    { "kind": "write", "path": "electron/catalog/catalogStore.ts", "symbol": "getModelCatalogSnapshot" },
+    { "kind": "write", "path": "electron/catalog/catalogBroadcast.ts", "symbol": "installCatalogBroadcaster" },
+    { "kind": "read", "path": "electron/main.ts", "symbol": "getModelCatalogSnapshot" },
+    { "kind": "read", "path": "electron/preload.ts", "symbol": "onChanged" },
+    { "kind": "read", "path": "electron/preload/modelOnboardingBridge.ts", "symbol": "onChanged" },
+    { "kind": "write", "path": "electron/settings/telemetryIpc.ts", "symbol": "registerTelemetryIpc" },
+    { "kind": "read", "path": "src/desktop/bridgeModelCatalogSurface.ts", "symbol": "onChanged" },
+    { "kind": "read", "path": "src/desktop/settingsBridge.ts", "symbol": "onChanged" },
+    { "kind": "read", "path": "src/workbench/api/modelCatalogApi.ts", "symbol": "getWorkbenchModelCatalogSnapshot" },
+    { "kind": "write", "path": "src/api/desktopClient.ts", "symbol": "upsertModelCatalogVendor" },
+    { "kind": "read", "path": "src/config/modelCatalogStatus.ts", "symbol": "deriveCatalogCollectionState" },
+    { "kind": "write", "path": "src/config/modelCatalogCache.ts", "symbol": "applyPushedCatalogSnapshot" },
+    { "kind": "read", "path": "src/config/useModelOptions.ts", "symbol": "useModelOptionsState" },
+    { "kind": "write", "path": "src/NomiRouterApp.tsx", "symbol": "applyPushedCatalogSnapshot" },
+    { "kind": "read", "path": "src/ui/onboarding/useOnboardingDrawerCatalog.ts", "symbol": "useCatalogStoreState" },
+    { "kind": "read", "path": "src/ui/onboarding/onboardingModelAvailability.ts", "symbol": "useCatalogStoreState" },
+    { "kind": "read", "path": "src/ui/onboarding/ModelCapabilityEditor.tsx", "symbol": "readCatalogModelByIdentity" },
+    { "kind": "read", "path": "src/ui/onboarding/useCustomCallTestRun.ts", "symbol": "readCatalogModelByIdentity" },
+    { "kind": "read", "path": "src/ui/onboarding/useDuplicateHostHint.ts", "symbol": "hydrateModelCatalog" },
+    { "kind": "read", "path": "src/ui/onboarding/workflowPage/useWorkflowCatalog.ts", "symbol": "useCatalogStoreState" },
+    { "kind": "read", "path": "src/workbench/settings/AiModelsSection.tsx", "symbol": "useCatalogStoreState" },
+    { "kind": "read", "path": "src/workbench/settings/TelemetrySection.tsx", "symbol": "useTelemetryStore" },
+    { "kind": "write", "path": "src/workbench/settings/telemetryStore.ts", "symbol": "applyTelemetryChoice" },
+    { "kind": "read", "path": "src/workbench/onboarding/onboardingState.ts", "symbol": "ensureTelemetryMigrated" },
+    { "kind": "read", "path": "src/workbench/ai/v4/AgentPanelV4Consent.tsx", "symbol": "useTelemetryStore" },
+    { "kind": "read", "path": "src/workbench/ai/v4/useAgentPanelV4Data.ts", "symbol": "useCatalogStoreState" },
+    { "kind": "read", "path": "src/workbench/ai/NoTextModelRecoveryCard.tsx", "symbol": "useCatalogStoreState" },
+    { "kind": "read", "path": "src/workbench/library/useHasTextModel.ts", "symbol": "subscribeCatalogStore" },
+    { "kind": "read", "path": "src/workbench/NomiStudioApp.tsx", "symbol": "subscribeCatalogStore" },
+    { "kind": "read", "path": "src/workbench/generationCanvas/components/useBatchPlanCost.ts", "symbol": "subscribeCatalogStore" },
+    { "kind": "read", "path": "src/workbench/generationCanvas/nodes/composerResidentData.ts", "symbol": "subscribeCatalogStore" },
+    { "kind": "read", "path": "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx", "symbol": "assertNever" },
+    { "kind": "read", "path": "src/workbench/generationCanvas/nodes/InlineParameterBarParts.tsx", "symbol": "ModelCatalogStatus" },
+    { "kind": "read", "path": "src/workbench/generationCanvas/nodes/TextNodeComposer.tsx", "symbol": "isConfirmedEmptyCatalogStatus" },
+    { "kind": "read", "path": "src/workbench/generationCanvas/adapters/modelOptionsAdapter.ts", "symbol": "deriveGenerationModelCatalogStatus" },
+    { "kind": "read", "path": "src/devlab/designLab/nodeComposerBar/nodeComposerBarLabKit.tsx", "symbol": "modelCatalogStatus" },
+    { "kind": "read", "path": "src/devlab/designLab/v4/agentPanelV4LabHost.tsx", "symbol": "ShellStage" },
+    { "kind": "read", "path": "src/i18n/locales/settings.ts", "symbol": "statusUnavailable" }
+  ],
+  "door_reduction": {
+    "before": 47,
+    "after": 41,
+    "why_not": "Deleted 6 redundant read/write mechanisms (SWR duplicate cache in onboardingModelAvailability, dead catalog readers in desktopClient, localStorage consent dual-writes markAgentConsentAsked/markAgentConsentScopeAsked, and 30x500ms / 5x400ms retry loops); the remaining 41 entries represent orthogonal IPC layers, single-owner stores, contract definitions, and UI subscribers that now read solely through modelCatalogCache.ts and telemetryStore.ts."
+  },
+  "generality_proof": "Modeling remote catalog and telemetry state as discriminated unions (RemoteState, CollectionRemoteState, TelemetryViewState) combined with required modelCatalogStatus.status, assertNever switches, single-owner stores, and AST-level ESLint guards (catalog-store-single-owner, telemetry-store-single-owner, no-silent-empty-catch) prevents any renderer surface in this class from silently collapsing unknown or failed IPC into confirmed-empty or disabled states or introducing parallel IPC caches.",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/contracts/remoteState.ts",
+      "symbol": "CollectionRemoteState",
+      "responsibility": "Shared discriminated union primitives (RemoteState, CollectionRemoteState, NonEmptyReadonlyArray, assertNever) making uninitialized, loading, failed, confirmed_empty, and ready disjoint at the type level."
+    },
+    {
+      "path": "electron/catalog/catalogSnapshotProjection.ts",
+      "symbol": "buildRendererCatalogSnapshot",
+      "responsibility": "Single privacy-preserving projection boundary shared by initial snapshot reads and commitCatalogChange broadcasts (zero secret or host-path leakage)."
+    },
+    {
+      "path": "src/config/modelCatalogCache.ts",
+      "symbol": "applyPushedCatalogSnapshot",
+      "responsibility": "Single renderer catalog store with monotonic revision watermark, useSyncExternalStore subscriptions, and stale preservation on failure."
+    },
+    {
+      "path": "src/workbench/settings/telemetryStore.ts",
+      "symbol": "useTelemetryStore",
+      "responsibility": "Single renderer telemetry store projecting explicit TelemetryViewState (loading | unavailable | ready), subscribing to main push broadcasts, and dispatching TELEMETRY_SETTINGS_SYNC_EVENT on mutations including deleteAll."
+    },
+    {
+      "path": "scripts/eslint-rules/remote-tristate-guards.mjs",
+      "symbol": "remoteTristateGuardBlocks",
+      "responsibility": "Compile-time ESLint structural guards enforcing single-owner catalog reads, single-owner telemetry reads, and zero silent empty catch blocks across W0-A async boundaries."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/config/useModelOptions.ts",
+      "entry_point": "useModelOptionsState",
+      "disposition": "enforced",
+      "evidence": "Refactored to a thin useSyncExternalStore projection over modelCatalogCache.ts exposing CollectionRemoteState with zero local useState or 30x500ms retry loops."
+    },
+    {
+      "path": "src/ui/onboarding/useOnboardingDrawerCatalog.ts",
+      "entry_point": "useOnboardingDrawerCatalog",
+      "disposition": "enforced",
+      "evidence": "Subscribed directly to useCatalogStoreState() with 5x400ms timer polling and duplicate IPC reads deleted."
+    },
+    {
+      "path": "src/ui/onboarding/onboardingModelAvailability.ts",
+      "entry_point": "useOnboardingModelAvailability",
+      "disposition": "enforced",
+      "evidence": "Replaced independent SWR cache and direct IPC reads with useCatalogStoreState()."
+    },
+    {
+      "path": "src/ui/onboarding/workflowPage/useWorkflowCatalog.ts",
+      "entry_point": "useWorkflowCatalog",
+      "disposition": "enforced",
+      "evidence": "Migrated from direct IPC and DOM refresh listeners to useCatalogStoreState()."
+    },
+    {
+      "path": "src/ui/onboarding/useDuplicateHostHint.ts",
+      "entry_point": "useDuplicateHostHint",
+      "disposition": "enforced",
+      "evidence": "Caught by catalog-store-single-owner ESLint rule and migrated from direct modelCatalog.listVendors() to subscribeCatalogStore/hydrateModelCatalog."
+    },
+    {
+      "path": "src/workbench/settings/AiModelsSection.tsx",
+      "entry_point": "AiModelsSection",
+      "disposition": "enforced",
+      "evidence": "Migrated from local useState + direct IPC + silent catch to useCatalogStoreState() preserving stale catalog on failure."
+    },
+    {
+      "path": "src/workbench/ai/v4/useAgentPanelV4Data.ts",
+      "entry_point": "useAgentPanelV4Data",
+      "disposition": "enforced",
+      "evidence": "Removed 4 direct catalog IPC calls and DOM listener in favor of useCatalogStoreState()."
+    },
+    {
+      "path": "src/workbench/ai/NoTextModelRecoveryCard.tsx",
+      "entry_point": "NoTextModelRecoveryCard",
+      "disposition": "enforced",
+      "evidence": "Migrated to useCatalogStoreState() instead of direct modelCatalog IPC."
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
+      "entry_point": "InlineParameterBar",
+      "disposition": "enforced",
+      "evidence": "Made modelCatalogStatus.status required with exhaustive switch/assertNever so api_unreachable and incomplete show error + disabled send instead of Connect a model."
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/TextNodeComposer.tsx",
+      "entry_point": "TextNodeComposer",
+      "disposition": "enforced",
+      "evidence": "Uses strict isConfirmedEmptyCatalogStatus and disables send on loading, api_unreachable, and incomplete."
+    },
+    {
+      "path": "src/workbench/settings/TelemetrySection.tsx",
+      "entry_point": "TelemetrySection",
+      "disposition": "enforced",
+      "evidence": "Migrated to useTelemetryStore with exhaustive switch/assertNever over TelemetryViewState, distinct data-telemetry-state loading/unavailable, retry button, deleteAll sync broadcast, and zero localStorage consent writes."
+    },
+    {
+      "path": "src/workbench/ai/v4/AgentPanelV4Consent.tsx",
+      "entry_point": "V4ConsentCard",
+      "disposition": "enforced",
+      "evidence": "Migrated to useTelemetryStore with exhaustive switch/assertNever, zero localStorage consent dual-writes, and rollback of dismissed state on IPC failure."
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "entry_point": "resolveCanvasTaskCatalog",
+      "disposition": "not-affected",
+      "evidence": "Execution-time task runner seam with injectable catalog read options used only during task dispatch, not UI rendering or empty-state presentation; explicitly allowlisted in catalog-store-single-owner."
+    },
+    {
+      "path": "src/workbench/ai/resolveUsableAssistantModelPref.ts",
+      "entry_point": "resolveUsableAssistantModelPref",
+      "disposition": "not-affected",
+      "evidence": "Execution-time single-shot dispatch preflight (#1916) that performs a live enabled text-model check before sending without rendering UI or empty-state copy; explicitly allowlisted in catalog-store-single-owner until preference healing moves into main."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "PR #200 retrospective (Proposal #8) and repo-wide architecture audit (Hotspot 2) found repeated regressions across catalog pickers, onboarding drawers, and telemetry privacy controls where cold-start unknown or failed IPC collapsed into empty/disabled states and spawned ad-hoc polling loops.",
+    "same_class_scan": [
+      "git grep -n -E 'modelCatalog\\??\\.(listModels|listVendors|listMappings|health|snapshot)|listWorkbenchModelCatalog|getWorkbenchModelCatalog' -- src/ (migrated all renderer UI callers including useDuplicateHostHint.ts discovered by the new ESLint rule)",
+      "git grep -n -E 'settings\\??\\.telemetry' -- src/ (verified zero direct callers remain outside telemetryStore.ts and onboardingState.ts)",
+      "git grep -n -E 'markAgentConsentAsked|markAgentConsentScopeAsked' (deleted all localStorage consent write paths across TelemetrySection.tsx, AgentPanelV4Consent.tsx, and agentPanelV4LabHost.tsx)",
+      "AST scan via scripts/eslint-rules/remote-tristate-guards.mjs across all W0-A async files confirming 0 empty catch clauses and 0 bypass IPC reads"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "type-or-schema",
+    "enforcement_path": "electron/shared/contracts/remoteState.ts",
+    "invariant": "Remote catalog and telemetry UI state must pass through single-owner external stores exposing discriminated unions (RemoteState / CollectionRemoteState / TelemetryViewState) with exhaustive assertNever switches, required status props, and ESLint AST bans on direct bypass IPC reads and silent empty catch blocks.",
+    "failure_mode": "TypeScript compile errors reject missing status or unhandled union variants; ESLint errors reject direct catalog/telemetry IPC bypasses or empty catch blocks in W0-A async boundaries; out-of-order snapshot pushes are ignored via monotonic revision checks.",
+    "exception_policy": "none",
+    "strategy": "Eliminated the ambiguous nullable-array/object state representation and dual-owner IPC/localStorage paths at the type and module-ownership layer (RemoteState/CollectionRemoteState/TelemetryViewState + required modelCatalogStatus.status + single-owner stores + modular ESLint AST guards) rather than adding downstream retry loops or post-hoc patches.",
+    "artifacts": [
+      "electron/shared/contracts/remoteState.ts",
+      "electron/shared/contracts/telemetry.ts",
+      "electron/catalog/catalogSnapshotProjection.ts",
+      "src/config/modelCatalogCache.ts",
+      "src/config/modelCatalogStatus.ts",
+      "src/workbench/settings/telemetryStore.ts",
+      "scripts/eslint-rules/remote-tristate-guards.mjs"
+    ]
+  },
+  "regression_tests": [
+    "electron/catalogReadChannelsPureRead.test.ts",
+    "electron/catalog/catalogReadCache.test.ts",
+    "electron/catalog/catalogSnapshotProjection.test.ts",
+    "electron/capabilityCore/modelOnboarding/credentialInvariants.test.ts",
+    "electron/telemetry/telemetryConsent.test.ts",
+    "src/config/modelCatalogStatus.test.ts",
+    "src/config/modelCatalogCache.test.ts",
+    "src/config/useModelOptions.test.tsx",
+    "src/customEventWiring.test.ts",
+    "src/workbench/settings/TelemetrySection.test.tsx",
+    "src/workbench/settings/settingsDialogStructure.test.ts",
+    "src/workbench/ai/v4/AgentPanelV4Consent.test.tsx",
+    "src/workbench/onboarding/onboardingState.test.ts",
+    "src/workbench/generationCanvas/nodes/InlineParameterBar.test.ts",
+    "src/workbench/generationCanvas/nodes/nodeComposerModelIdentity.test.tsx",
+    "src/workbench/generationCanvas/nodes/TextNodeComposer.test.tsx",
+    "src/workbench/generationCanvas/adapters/modelOptionsAdapter.test.ts",
+    "src/workbench/creation/storyboard/shotRow/StoryboardComposerParams.status.test.tsx",
+    "scripts/eslint-rules/remote-tristate-guards.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "electron/catalog/catalogSnapshotProjection.test.ts",
+    "src/config/modelCatalogStatus.test.ts",
+    "src/config/modelCatalogCache.test.ts",
+    "src/config/useModelOptions.test.tsx",
+    "src/workbench/settings/TelemetrySection.test.tsx",
+    "src/workbench/ai/v4/AgentPanelV4Consent.test.tsx",
+    "src/workbench/generationCanvas/nodes/InlineParameterBar.test.ts",
+    "src/workbench/generationCanvas/nodes/TextNodeComposer.test.tsx",
+    "scripts/eslint-rules/remote-tristate-guards.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/config/modelCatalogCache.ts",
+      "src/config/useModelOptions.ts",
+      "src/ui/onboarding/useOnboardingDrawerCatalog.ts",
+      "src/ui/onboarding/onboardingModelAvailability.ts",
+      "src/workbench/onboarding/onboardingState.ts",
+      "src/api/desktopClient.ts"
+    ],
+    "rationale": "Deleted the 15 mutable cache globals (catalogRowsSeen, channelMappingsLoaded), 30x500ms and 5x400ms retry loops, SWR catalog duplicate cache, dead desktopClient catalog readers, and localStorage consent dual-write functions (markAgentConsentAsked, markAgentConsentScopeAsked) in the same commit."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Uses built-in React 19 useSyncExternalStore, TypeScript discriminated unions, and existing Electron IPC and ESLint tooling with zero new third-party dependencies.",
+    "exit_criteria": []
+  },
+  "migration": "Legacy localStorage consent flags (nomi:agent-consent-asked:v1, nomi:agent-consent-scope-asked:v2) remain readable via read-only helpers solely for one-time ensureTelemetryMigrated() import into main-process telemetry-settings.json; new consent writes persist exclusively in main-process telemetry-settings.json. Legacy bridge environments without modelCatalog.snapshot() gracefully hydrate through existing listModels/listVendors/health endpoints inside modelCatalogCache.ts.",
+  "residual_risks": [
+    "Other repo modules outside W0-A scope still contain pre-existing empty catch clauses; no-silent-empty-catch is enforced at error severity across W0-A async catalog/telemetry/settings/onboarding boundaries and can be expanded incrementally in subsequent architecture waves.",
+    "Full Electron desktop UI visual walkthroughs (verify-nomi / tests/ux) were not run locally in this builder pass; unit tests cover DOM states and data-telemetry-state / data-model-catalog-error contracts while CI/verifier validates end-to-end packaging."
+  ]
+}

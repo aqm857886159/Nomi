@@ -174,7 +174,8 @@ describe("canvas.read MCP capability projection", () => {
     // nomi_integration / nomi_integration_manage 同 commit 删掉，换成从动词声明派生的这两个）。
     // 12 = 11 + 试跑（model.onboarding.try，2026-09-21）：它花钱，所以是自己一个契约而不是
     // setup 的第五个 action——付费边界的判据全挂在契约的 effect 上。
-    expect(MCP_CAPABILITY_RESOLVER.list()).toHaveLength(12);
+    // 13 = 12 + transcript.read（Slice 2B，2026-12-13：nomi_transcript_read）。
+    expect(MCP_CAPABILITY_RESOLVER.list()).toHaveLength(13);
     const [tool] = MCP_CAPABILITY_RESOLVER.list();
     expect(tool).toMatchObject({
       name: CANVAS_READ_CAPABILITY.aliases.mcp,

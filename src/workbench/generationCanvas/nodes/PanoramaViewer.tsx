@@ -446,7 +446,6 @@ function PanoramaDialogControls({
         className={cn(
           'absolute left-1/2 top-3 z-[3] flex -translate-x-1/2 items-center gap-1 p-1',
           'rounded-pill border border-nomi-line bg-nomi-paper shadow-nomi-md',
-          'backdrop-blur-[12px] saturate-[1.2]',
         )}
         onPointerDown={(event) => event.stopPropagation()}
       >
@@ -472,7 +471,6 @@ function PanoramaDialogControls({
         className={cn(
           'absolute right-3 top-3 z-[3] flex items-center gap-1 p-1.5',
           'rounded-pill border border-nomi-line bg-nomi-paper shadow-nomi-md',
-          'backdrop-blur-[12px] saturate-[1.2]',
         )}
         onPointerDown={(event) => event.stopPropagation()}
       >
@@ -576,9 +574,9 @@ export default function PanoramaViewer({
             className={cn(
               'pointer-events-auto inline-flex items-center gap-1.5 rounded-full',
               'px-3 py-1.5 text-micro font-medium text-nomi-paper',
-              'bg-[color-mix(in_oklab,var(--nomi-ink)64%,transparent)] backdrop-blur-[6px]',
+              'bg-nomi-ink/80',
               'opacity-0 transition-opacity duration-nomi-micro group-hover:opacity-100',
-              'hover:bg-[color-mix(in_oklab,var(--nomi-ink)80%,transparent)] focus-visible:opacity-100',
+              'hover:bg-nomi-ink/90 focus-visible:opacity-100',
             )}
             aria-label={t('generationCommon.panorama.enterAria')}
           >
@@ -595,7 +593,7 @@ export default function PanoramaViewer({
               // 页格内的查看器：铺满生成页那一格（层本身 absolute inset-0），按那一格量尺寸（[container-type:size] + cq 单位），
               // 不再用视口单位——页格比窗口小，视口单位会让面板超出它。
               'flex size-full items-center justify-center overflow-hidden p-8 overscroll-contain [container-type:size]',
-              'bg-workbench-backdrop backdrop-blur-[10px]',
+              'bg-workbench-backdrop',
             )}
             onPointerDown={(event) => event.stopPropagation()}
             onClick={(event) => {
