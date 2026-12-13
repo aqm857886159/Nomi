@@ -14,6 +14,14 @@
     {
       "path": "electron/capabilityCore/projectAuthoring.ts",
       "symbol": "executeProjectAuthoring"
+    },
+    {
+      "path": "electron/capabilityCore/dispatcherProduction.ts",
+      "symbol": "dispatchProductionMethod"
+    },
+    {
+      "path": "electron/capabilityCore/projectSessionAuthority.ts",
+      "symbol": "deriveProjectSessionScopes"
     }
   ],
   "forbidden_derivations": [],

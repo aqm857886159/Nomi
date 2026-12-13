@@ -44,6 +44,12 @@ if (!CANVAS_READ_ADAPTER_TOOL) throw new Error('canvas.read MCP adapter is not r
 export const CANVAS_READ_METHOD = CANVAS_READ_ADAPTER_TOOL.method
 export const presentCanvasRead = CANVAS_READ_ADAPTER_TOOL.presentResult
 
+// Recovery directions use nomi_read(target=timeline). Route to the same leased read and result projection.
+const timelineRead = MCP_CAPABILITY_RESOLVER.resolve('nomi_timeline_read')
+if (!timelineRead) throw new Error('timeline.read MCP adapter is not registered')
+const buildTimelineRead = timelineRead.build
+export const presentTimelineRead = timelineRead.presentResult
+
 // ── T3 · nomi_canvas_edit：画布写=语义租约面（M2 canvas/document 根因契约） ─────────────────────
 // 并线裁定（2026-09-02）：42→15 收敛期的 action→canvas.addNodes/... 薄路由与 M2 语义面同名相撞。语义面
 //（leaseHandle 必填、operation 枚举、canvas.write 能力路由、fail-closed 图校验）是根因修复
@@ -61,7 +67,7 @@ const CANVAS_EDIT_TOOL = {
 
 // M2 语义编辑工具（timeline_read/edit · export_job · media_query + M2 canvas/document 语义面）——
 // 独立能力投影，非本次 42→15 收敛的一员，此处**原样保留**其已发布形态（读工具带 annotations.readOnlyHint），
-// 不替它们发明 nomi_read target/collapse 归并——那是未经设计稿裁定的新面设计，留给编排者续裁。
+// 时间轴恢复指引也可从 nomi_read 进入，同用已发布的 timeline.read 适配器。
 // canvas.read 已进 nomi_read（target=canvas）、canvas 写已是 T3 本体，这两个从透传里排除以免撞名/并行版。
 const SEMANTIC_EDITING_TOOLS = MCP_CAPABILITY_RESOLVER.list().filter((tool) => tool.name !== CANVAS_READ_ALIAS && tool.name !== CANVAS_EDIT_TOOL.name)
 if (SEMANTIC_EDITING_TOOLS.length === 0) throw new Error('M2 semantic editing MCP adapters are not registered')
@@ -89,6 +95,7 @@ const SEMANTIC_EDITING_TOOLS_WITH_TITLES = SEMANTIC_EDITING_TOOLS.map((tool) => 
 // （schema 层不上 oneOf/if-then，与 validateToolArguments 单边界家法一致；坏组合诊断码由 C3 测试钉住）。
 const READ_METHOD_BY_TARGET: Record<string, string> = {
   canvas: CANVAS_READ_METHOD,
+  timeline: timelineRead.method,
   projects: 'project.list',
   models: 'models.list',
   // 分级披露第二档：选定之后再查那一个的说明书（模式/参数/取值/参考槽/变体）。
@@ -129,16 +136,16 @@ const READ_TOOL = {
     properties: {
       // 对外 payload 有只减不增的棘轮（check:mcp-payload）。两条 lane 各写了一版这段散文，2026-09-22 总合并
       // 把两版的**事实**合起来、话压到最短：合法值本来就在 `enum` 里，散文里再抄一遍是纯重复。
-      target: { type: 'string', enum: READ_TARGETS, description: 'models 列清单；model + modelId 查参数/取值/参考槽/变体。projects 返回 projectSelectionHandle 给 nomi_session_open。' },
+      target: { type: 'string', enum: READ_TARGETS, description: 'models 列表。model + modelId 查参数/值/参考槽/变体。projects 给 nomi_session_open 提供 projectSelectionHandle。' },
       modelId: { type: 'string', description: 'Required for model. Copy from models.' },
       vendor: { type: 'string', description: 'Disambiguate model names.' },
       projectId: { type: 'string' },
-      leaseHandle: { type: 'string', description: 'target=canvas/generation_context/operation 必填。' },
+      leaseHandle: { type: 'string', description: 'canvas/timeline/generation_context/operation 必填。' },
       runId: RUN_EVENT_FIELDS.runId,
-      operationId: { type: 'string', description: 'target=operation 必填。' },
+      operationId: { type: 'string', description: 'operation 必填。' },
       artifactId: ARTIFACT_FIELDS.artifactId,
-      setupId: { type: 'string', description: 'target=setup：不填=列出你的接入会话。' },
-      taskId: { type: 'string', description: 'target=task 必填：still_processing 给的任务号；只查一次，不重提交。' },
+      setupId: { type: 'string', description: 'setup 留空列出接入会话。' },
+      taskId: { type: 'string', description: 'task 必填。用 still_processing 任务号单查，不重提。' },
       afterCursor: { ...RUN_EVENT_FIELDS.afterCursor, default: 0 },
       waitMs: { ...OPERATION_WAIT_MS, default: 0, description: 'operation ≤30000, run_events ≤25000' },
       page: { type: 'integer', minimum: 0 },
@@ -154,6 +161,8 @@ const READ_TOOL = {
   build: (a: Record<string, unknown>): Record<string, unknown> => {
     const target = str(a.target)
     switch (target) {
+      case 'timeline':
+        return buildTimelineRead({ leaseHandle: a.leaseHandle, projectId: a.projectId })
       case 'canvas':
         // 与旧 nomi_read_canvas 的 canvasReadTransportInputSchema 同形：leaseHandle（必填）+ 可选 projectId。
         return { ...(typeof a.leaseHandle === 'string' ? { leaseHandle: a.leaseHandle } : {}), ...(typeof a.projectId === 'string' ? { projectId: a.projectId } : {}) }
@@ -205,28 +214,37 @@ const ASSET_IMPORT_TOOL = {
   build: (a: Record<string, unknown>): Record<string, unknown> => ({ projectId: a.projectId, path: a.path, ...(a.title ? { title: a.title } : {}) }),
 } as const
 
+const RUN_PROJECT_FIELDS = {
+  projectId: { type: 'string' },
+  leaseHandle: { type: 'string', description: 'From nomi_session_open.' },
+} as const
+
+function runProject(args: Record<string, unknown>) {
+  return { projectId: args.projectId, leaseHandle: args.leaseHandle }
+}
+
 // ── T12 · nomi_artifact_review：版本化剧本/分镜的审阅+定点修订（簇 B 镜像消除：script/storyboard 双工具→kind） ──
 const ARTIFACT_REVIEW_TOOL = {
   name: 'nomi_artifact_review',
   annotations: LOCAL_EDIT_ANNOTATIONS,
   title: '审阅与修订剧本或分镜',
-  description: '按 action 审阅/修订当前剧本或分镜版本；仅接受刚读到的版本（乐观锁）。',
+  description: '审阅或修订剧本、分镜。须用最新版本。',
   inputSchema: {
     type: 'object',
     properties: {
-      projectId: { type: 'string' },
+      ...RUN_PROJECT_FIELDS,
       ...productionFields('revise_production_artifact'),
       ...REVIEW_FIELDS,
       action: { type: 'string', enum: ['approve', 'request_changes', 'reject', 'revise'] },
     },
-    required: ['projectId', 'runId', 'artifactId', 'expectedVersion', 'action'],
+    required: ['projectId', 'leaseHandle', 'runId', 'artifactId', 'expectedVersion', 'action'],
     additionalProperties: false,
   },
   method: 'production.artifact.review',
   resolveMethod: (a: Record<string, unknown>): string =>
     str(a.action) === 'revise' ? 'production.artifact.revise' : 'production.artifact.review',
   build: (a: Record<string, unknown>): Record<string, unknown> => {
-    const base = { projectId: a.projectId, runId: a.runId, artifactId: a.artifactId, expectedVersion: a.expectedVersion }
+    const base = { ...runProject(a), runId: a.runId, artifactId: a.artifactId, expectedVersion: a.expectedVersion }
     if (str(a.action) === 'revise') return { ...base, instruction: a.instruction, kind: a.kind }
     // approve/request_changes/reject → production.artifact.review 的 decision 枚举。
     const decision = str(a.action) === 'approve' ? 'approved' : str(a.action) === 'request_changes' ? 'changes_requested' : 'rejected'
@@ -239,24 +257,24 @@ const RUN_GATE_TOOL = {
   name: 'nomi_run_gate',
   annotations: DESTRUCTIVE_ANNOTATIONS,
   title: '制作确认门',
-  description: '按 action 处理 Run 授权：decide 表态可逆创意门；materialize 将已批分镜落画布并登记 jobs/预算；不批剧本/预算、不直接调用付费模型。',
+  description: 'decide 决定可逆创意门。materialize 将已批分镜落画布、登记任务和预算。不批剧本或预算，不调付费模型。',
   inputSchema: {
     type: 'object',
     properties: {
-      projectId: { type: 'string' },
+      ...RUN_PROJECT_FIELDS,
       ...productionFields('decide_production_gate'),
       ...productionFields('materialize_production_storyboard'),
       action: { type: 'string', enum: ['decide', 'materialize'] },
     },
-    required: ['projectId', 'runId', 'action'],
+    required: ['projectId', 'leaseHandle', 'runId', 'action'],
     additionalProperties: false,
   },
   method: 'production.decide-gate',
   resolveMethod: (a: Record<string, unknown>): string =>
     str(a.action) === 'materialize' ? 'production.storyboard.materialize' : 'production.decide-gate',
   build: (a: Record<string, unknown>): Record<string, unknown> => {
-    if (str(a.action) === 'materialize') return { projectId: a.projectId, runId: a.runId, artifactId: a.artifactId, expectedVersion: a.expectedVersion }
-    return { projectId: a.projectId, runId: a.runId, gateId: a.gateId, decision: a.decision, choiceKey: a.choiceKey }
+    if (str(a.action) === 'materialize') return { ...runProject(a), runId: a.runId, artifactId: a.artifactId, expectedVersion: a.expectedVersion }
+    return { ...runProject(a), runId: a.runId, gateId: a.gateId, decision: a.decision, choiceKey: a.choiceKey }
   },
 } as const
 
@@ -269,11 +287,11 @@ const RUN_START_TOOL = {
   inputSchema: {
     type: 'object',
     properties: {
-      projectId: { type: 'string' },
+      ...RUN_PROJECT_FIELDS,
       playbook: {
         type: 'string',
         enum: listProductionPlaybookNames(),
-        description: `可用 playbook：${listProductionPlaybookNames().join('、')}；其他值拒绝。`,
+        description: `仅限 ${listProductionPlaybookNames().join('、')}。`,
       },
       playbookVersion: RUN_CREATE_FIELDS.playbookVersion,
       brief: {
@@ -290,15 +308,15 @@ const RUN_START_TOOL = {
         enum: ['key_confirm', 'budget_only', 'confirm_all'],
         // 2026-09-21：原话是「要求直接出时用 budget_only」——而 `nomi_run_start` 从那天起**不再收**
         // 更松的档位（调用方自报的值不是用户的决定）。照旧话做的助手会撞 403，然后以为是自己填错了。
-        description: '信任档位：key_confirm 默认（停方向/样片门）；budget_only 跳过创意/样片门、只管钱；confirm_all 每镜确认。这里只收默认或更严的档；budget_only 要用户授权：先建 Run，再 nomi_run_control action=set_trust（会在 Nomi 里弹一次确认）。',
+        description: '只收默认 key_confirm（确认方向和样片）或更严的 confirm_all（逐镜确认）。budget_only 只问预算，须建好后用 nomi_run_control action=set_trust 请用户在 Nomi 授权。',
       },
     },
-    required: ['projectId', 'playbook', 'brief'],
+    required: ['projectId', 'leaseHandle', 'playbook', 'brief'],
     additionalProperties: false,
   },
   method: 'production.start',
   build: (a: Record<string, unknown>): Record<string, unknown> => ({
-    projectId: a.projectId,
+    ...runProject(a),
     playbook: a.playbook,
     playbookVersion: a.playbookVersion,
     brief: a.brief,
@@ -315,14 +333,14 @@ const RUN_CONTROL_TOOL = {
   inputSchema: {
     type: 'object',
     properties: {
-      projectId: { type: 'string' },
+      ...RUN_PROJECT_FIELDS,
       ...productionFields('control_production_run'),
     },
-    required: ['projectId', 'runId', 'action'],
+    required: ['projectId', 'leaseHandle', 'runId', 'action'],
     additionalProperties: false,
   },
   method: 'production.control',
-  build: (a: Record<string, unknown>): Record<string, unknown> => ({ projectId: a.projectId, runId: a.runId, action: a.action, ...(a.trustLevel ? { trustLevel: a.trustLevel } : {}) }),
+  build: (a: Record<string, unknown>): Record<string, unknown> => ({ ...runProject(a), runId: a.runId, action: a.action, ...(a.trustLevel ? { trustLevel: a.trustLevel } : {}) }),
 } as const
 
 // ── T15 · nomi_project_create：建新项目（产出 projectId 的独立小对象写） ────────────────────────

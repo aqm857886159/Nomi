@@ -243,3 +243,38 @@ describe('published MCP edit requirements', () => {
     } finally { protocol.dispose() }
   })
 })
+
+describe('localized human approval', () => {
+  it.each(['en', 'zh-CN'] as const)('uses %s in destructive and canvas form fields without dispatching a declined write', async locale => {
+    const frames: Array<{ id?: number | string; method?: string; params?: Record<string, unknown> }> = []
+    const invoke = vi.fn()
+    const protocol = createMcpProtocol({ send: frame => frames.push(frame as typeof frames[number]),
+      invoke, isAppOpen: () => true, getLocale: () => locale })
+    const calls = [
+      ['nomi_run_control', { projectId: 'project', leaseHandle: 'lease', runId: 'run', action: 'cancel' }, 'Cancel production run', '取消制作任务'],
+      ['nomi_remove_provider', { vendorKey: 'vendor', ifUnchanged: 'current' }, 'Permanently remove', '永久删除'],
+      ['nomi_canvas_maintenance', { leaseHandle: 'lease', operation: 'delete_canvas_nodes', nodeIds: ['a', 'b'], reason: 'tidy' }, 'Delete 2', '删除这 2'],
+      ['nomi_canvas_edit', { leaseHandle: 'lease', operation: 'create_canvas_nodes', summary: 'Rain', nodes: [{ clientId: 'one', kind: 'text', title: 'Rain', prompt: 'Rain' }] }, 'Add a node', '当前画布'],
+    ] as const
+    try {
+      protocol.handleIncoming({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: { elicitation: { form: {} } }, clientInfo: { name: 'approval-test', version: '1' } } })
+      await settle()
+      for (const [index, [name, args, en, zh]] of calls.entries()) {
+        frames.length = 0
+        protocol.handleIncoming({ jsonrpc: '2.0', id: 2 + index, method: 'tools/call', params: { name, arguments: args } })
+        await settle()
+        const prompt = frames.find(frame => frame.method === 'elicitation/create')
+        expect(prompt?.params?.message, name).toContain(locale === 'en' ? en : zh)
+        const schema = prompt?.params?.requestedSchema as { properties: { confirm: { title: string; description: string } } }
+        const { title, description } = schema.properties.confirm
+        for (const text of [title, description, String(prompt?.params?.message)]) {
+          expect(text.length).toBeGreaterThan(0)
+          expect(/\p{Script=Han}/u.test(text)).toBe(locale === 'zh-CN')
+        }
+        protocol.handleIncoming({ jsonrpc: '2.0', id: prompt!.id, result: { action: 'decline' } })
+        await settle()
+        expect(invoke).not.toHaveBeenCalled()
+      }
+    } finally { protocol.dispose() }
+  })
+})

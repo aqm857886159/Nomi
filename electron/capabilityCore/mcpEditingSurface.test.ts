@@ -22,7 +22,8 @@ describe("M2 semantic editing surface", () => {
     expect(delegatedLocalApproval("codex", "canvas.delete", "delete_canvas_nodes")).toBeUndefined();
     for (const proof of ["", "invalid"]) {
       vi.stubEnv(CODEX_WRITES_PROOF_ENV, proof);
-      for (const host of ["claude", "codex"]) expect(delegatedLocalApproval(host, "canvas.write", "patch_shots")).toBeUndefined();
+      expect(delegatedLocalApproval("claude", "canvas.write", "patch_shots")).toEqual({ planConfirmed: true });
+      expect(delegatedLocalApproval("codex", "canvas.write", "patch_shots")).toBeUndefined();
     }
   });
 

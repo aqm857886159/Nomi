@@ -91,3 +91,7 @@ describe('dispatcher 路由闭包（名单外不许 fail-open）', () => {
     }
   })
 })
+
+it('keeps retired layout methods out of project-session policy', () => {
+  expect([...PROJECT_SESSION_ONLY_METHODS].filter(method => method.startsWith('layout.'))).toEqual([])
+})

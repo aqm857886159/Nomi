@@ -11,8 +11,6 @@ export const PROJECT_SESSION_ONLY_METHODS: ReadonlySet<string> = new Set([
   'timeline.write',
   'asset.read',
   'export.read',
-  'layout.read',
-  'layout.write',
   'nomi_session_open',
 ])
 
@@ -60,6 +58,7 @@ export const LOCAL_BEARER_ROUTE_REGISTER: Readonly<Record<string, string>> = Obj
 
   // 写，但写的不是项目内容；各自的门在自己那一层。
   'project.create': '新建空项目，不触碰既有项目内容',
+  // 无会话的内部调用保留 Run 领域校验。MCP 绑定会话还要在 dispatcherProduction 核验项目与方法。
   'production.start': 'Run 生命周期；方向门/付费门在 productionRunService（信任档只能由用户设置产生）',
   'production.control': 'Run 生命周期；control 动作由 productionRunService 自己判权',
   'production.decide-gate': '门裁决；收据由主进程 createGateApprovalOwner 背书，调用方自报不算',

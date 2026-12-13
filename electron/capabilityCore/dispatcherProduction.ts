@@ -1,6 +1,9 @@
 import { isAnchorCheckpointGate } from '../productionRun/anchorCheckpoint'
 import { NothingToResumeError } from '../productionRun/resumeOutlook'
 import type { DispatchContext } from './dispatcher'
+import { leasedProject } from './dispatcherProjectSession'
+import { guardLegacyGenerationRoute } from './generationDispatcher'
+import { PRODUCTION_WRITE_METHODS } from './projectSessionAuthority'
 import {
   artifactVersion,
   assertOnlyFields,
@@ -135,11 +138,36 @@ async function dispatchProductionDecideGate(params: Record<string, unknown>, ctx
   return ctx.productionRuns.readProjection(projectId, runId)
 }
 
+async function verifyProductionLeaseIfBound(
+  params: Record<string, unknown>,
+  ctx: DispatchContext,
+  scope: string,
+): Promise<Record<string, unknown>> {
+  if (!ctx.projectSession || !PRODUCTION_WRITE_METHODS.has(scope)) return params
+  const { leaseHandle: _transport, ...input } = params
+  const binding = await leasedProject(ctx, params, scope)
+  // verifyLease checks the project hint. Keep projectId mandatory and use only the verified ID downstream.
+  if (requiredIdentifier(input.projectId, 'project') !== binding.projectId) {
+    throw new RpcError('Project lease does not authorize this project', 403, { code: 'project_scope_changed' })
+  }
+  return { ...input, projectId: binding.projectId }
+}
+
 export async function dispatchProductionMethod(
   method: string,
   params: Record<string, unknown>,
   ctx: DispatchContext,
 ): Promise<unknown> {
+  params = await verifyProductionLeaseIfBound(params, ctx, method)
+  // The reversible creative gate has its own allowlist (including gateId). Only set_trust carries
+  // a Run receipt, verified and consumed by productionRunService. Scan every other binding as before.
+  if (method === 'production.control' && ctx.projectSession && params.action === 'set_trust'
+    && typeof params.receiptId === 'string' && typeof params.receiptToken === 'string') {
+    const { receiptId: _trustReceipt, ...rest } = params
+    guardLegacyGenerationRoute(method, rest)
+  } else if (method !== 'production.decide-gate') {
+    guardLegacyGenerationRoute(method, params)
+  }
   switch (method) {
     case 'production.start':
       return ctx.productionRuns.createDraft(productionStartInput(params, ctx.origin))

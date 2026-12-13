@@ -61,7 +61,7 @@ type McpWireConnector = (host: McpWireHost, emit: (frame: WireFrame) => void) =>
 /** 领域那一侧拿到的取消信号：协议层把它挂在 params 上递下去（见 MCP_REQUEST_SIGNAL）。 */
 type McpWireSignalOf = (params: Record<string, unknown>) => AbortSignal | undefined
 
-const RUN_ARGS = { projectId: 'project-1', playbook: 'brand.promo', brief: { goal: '一只猫的短片' } }
+const RUN_ARGS = { leaseHandle: 'lease-1', projectId: 'project-1', playbook: 'brand.promo', brief: { goal: '一只猫的短片' } }
 const LEGACY_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'] as const
 
 async function until<T>(read: () => T | undefined, label: string): Promise<T> {
@@ -171,8 +171,8 @@ function expectedToolsList(locale: 'zh-CN' | 'en'): unknown {
         _meta: {
           ui: { resourceUri: NOMI_LIVE_DRAFT_UI_URI },
           'openai/outputTemplate': NOMI_LIVE_DRAFT_UI_URI,
-          'openai/toolInvocation/invoking': 'Nomi 生成中…',
-          'openai/toolInvocation/invoked': 'Nomi 已更新',
+          'openai/toolInvocation/invoking': locale === 'en' ? 'Nomi is working…' : 'Nomi 生成中…',
+          'openai/toolInvocation/invoked': locale === 'en' ? 'Nomi updated' : 'Nomi 已更新',
         },
       }
     }),
@@ -241,7 +241,9 @@ function defineMcpWireContract(label: string, connector: McpWireConnector, signa
         expect(JSON.stringify(listed)).toBe(JSON.stringify(expectedToolsList(locale)))
         // 与 check:mcp-payload 的量法同源：四个字段的投影字节 = 门岗量到的字节。
         const projected = { tools: (listed.tools as Array<Record<string, unknown>>).map(({ name, title, description, inputSchema }) => ({ name, ...(title ? { title } : {}), description, inputSchema })) }
-        expect(Buffer.byteLength(JSON.stringify(projected))).toBe(measureMcpToolsListPayloadByLocale(MCP_TOOL_RESOLVER.list())[locale])
+        const bytes = Buffer.byteLength(JSON.stringify(projected))
+        expect(bytes).toBe(measureMcpToolsListPayloadByLocale(MCP_TOOL_RESOLVER.list())[locale])
+        expect(bytes).toBeLessThanOrEqual(48_000)
         expect(invoke).not.toHaveBeenCalled()
       })
 

@@ -32,7 +32,7 @@ import { createGenerationGateConfirmation } from './mcpGateConfirmation'
 import { createElicitationClient } from './mcpElicitation'
 import type { GenerationGateChallengeProjection, GenerationGateVerificationResult } from './mcpGateConfirmation'
 // tools/list 与 tools/call 共用同一份过滤后目录 resolver，避免“看不见但能调”。
-import { MCP_TOOL_RESOLVER, READ_RUN_DATA_TARGETS, presentCanvasRead } from './mcpToolCatalog'
+import { MCP_TOOL_RESOLVER, READ_RUN_DATA_TARGETS, presentCanvasRead, presentTimelineRead } from './mcpToolCatalog'
 import { BUILTIN_MCP_CLIENTS } from '../shared/mcpClientRegistry'
 import { registerMcpResourceAndPromptHandlers } from './mcpProtocolResources'
 import { dispatchMcpToolCall } from './mcpProtocolToolDispatch'
@@ -126,8 +126,8 @@ function projectToolsList(locale: ResultLocale) {
           _meta: {
             ui: { resourceUri: NOMI_LIVE_DRAFT_UI_URI },
             'openai/outputTemplate': NOMI_LIVE_DRAFT_UI_URI,
-            'openai/toolInvocation/invoking': 'Nomi 生成中…',
-            'openai/toolInvocation/invoked': 'Nomi 已更新',
+            'openai/toolInvocation/invoking': locale === 'en' ? 'Nomi is working…' : 'Nomi 生成中…',
+            'openai/toolInvocation/invoked': locale === 'en' ? 'Nomi updated' : 'Nomi 已更新',
           },
         }
       : { name, ...title, description, inputSchema, ...annotations }
@@ -258,6 +258,7 @@ export function createNomiMcpServer(host: Required<McpHost>) {
       }
       return canonical
     }
+    if (toolName === 'nomi_read' && args.target === 'timeline') return presentTimelineRead(result)
     if (toolName === 'nomi_read' && args.target === 'canvas') {
       return presentCanvasRead(result)
     }

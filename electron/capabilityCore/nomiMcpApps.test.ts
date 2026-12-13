@@ -310,11 +310,12 @@ describe('leased operation results', () => {
     const invoke = vi.fn(async (method: string, params: Record<string, unknown>): Promise<unknown> => {
       if (method === 'nomi_request_generation_gate') return { challengeId: 'c', handoff: { receiptId: 'r', receiptToken: 'private', decidedBy: 'policy:full_auto' } }
       if (method === 'nomi_decide_generation_gate') return { leaseHandle: 'upgraded' }
-      if (method === 'nomi_start_generation') return { operationId: 'op', state: 'submitted' }
+      if (method === 'nomi_start_generation') return { projectId: 'p', operationId: 'op', state: 'submitted' }
       expect(method).toBe('nomi_operation_read')
       expect(params.leaseHandle).toBe(name === 'nomi_operation_gate' ? 'upgraded' : 'lease')
       expect(params).not.toHaveProperty('receiptToken')
-      if (name === 'nomi_read' && invoke.mock.calls.length === 1) return { executionState: 'submitted' }
+      if (name === 'nomi_read' && invoke.mock.calls.length === 1) return { projectId: 'p', operationId: 'op', executionState: 'submitted' }
+      expect(params).toMatchObject({ projectId: 'p', operationId: 'op' })
       return { ...result, _nomiThumbnail: { data: 'YWJj', mimeType: 'image/jpeg' } }
     })
     const protocol = createMcpProtocol({ send: msg => frames.push(msg as RpcMessage), invoke, isAppOpen: () => true, getLocale: () => 'en' })

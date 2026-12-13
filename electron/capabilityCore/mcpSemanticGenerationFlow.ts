@@ -28,6 +28,7 @@ export async function waitForOperation(
   const projectId = params.projectId ?? initRecord.projectId ?? initOp.projectId;
   const leaseHandle = params.leaseHandle ?? initRecord.leaseHandle;
   const operationId = params.operationId ?? initRecord.operationId ?? initOp.operationId;
+  if (!projectId || !operationId) return initial;
   const bound = Math.min(waitMs, 30_000);
   signal?.throwIfAborted();
   const stop = new AbortController();
@@ -41,7 +42,10 @@ export async function waitForOperation(
     while (!isOperationTerminal(latest)) {
       combined.throwIfAborted();
       deps.progress?.emit([operationId, operationState(latest)].filter(Boolean).join(" · "));
-      if (await Promise.race([deadline, delay(Math.min(750, Math.ceil(bound / 2)), undefined, { signal: combined })]) === timeout) break;
+      const pause = delay(Math.min(750, Math.ceil(bound / 2)), undefined, { signal: combined });
+      void pause.catch(() => undefined);
+      if (await Promise.race([deadline, pause]) === timeout) break;
+      combined.throwIfAborted();
       try {
         const read = deps.invoke("nomi_operation_read", { projectId, leaseHandle, operationId }, combined);
         void read.catch(() => undefined);
@@ -100,10 +104,10 @@ export async function handleSemanticGenerationGate(
   }, signal);
   const upgradedLeaseHandle = approved && typeof (approved as Record<string, unknown>).leaseHandle === "string"
     ? (approved as Record<string, unknown>).leaseHandle as string
-    : undefined;
+    : typeof built.leaseHandle === "string" ? built.leaseHandle : undefined;
   const startParams = {
     ...built,
-    leaseHandle: upgradedLeaseHandle ?? built.leaseHandle,
+    leaseHandle: upgradedLeaseHandle,
     receiptId: confirmation.receiptId,
     receiptToken: confirmation.receiptToken,
   };
@@ -111,19 +115,27 @@ export async function handleSemanticGenerationGate(
   try {
     initial = await deps.invoke("nomi_start_generation", startParams, signal);
   } catch (error) {
-    // Receipt was already consumed by nomi_decide_generation_gate; return the upgraded
-    // generation:submit lease and operationId so the caller can reconcile/execute without re-approving.
-    const err = buildToolErrorOutcome(toolName, error, deps.locale());
-    const outcome: Record<string, unknown> = {
-      ...err.outcome,
-      ...(typeof built.operationId === "string" && built.operationId ? { operationId: built.operationId } : {}),
-      ...(upgradedLeaseHandle ? { leaseHandle: upgradedLeaseHandle } : {}),
-      nextAction: "reconcile_or_execute",
-    };
+    if (signal?.aborted) throw error;
+    // The gate already consumed its receipt. A transport failure cannot tell us whether submission ran.
+    const locale = deps.locale();
+    const { errorCode } = buildToolErrorOutcome(toolName, error, locale).outcome;
+    const text = locale === "en"
+      ? "Already approved. The receipt was used, but submission could not be verified. Do not approve again. Check this operation before trying to start it again."
+      : "本次生成已批准，确认凭证已使用，暂时无法确认是否已提交。不要再次批准。请先核对原任务的状态，再决定是否需要启动。";
     deps.reply(id, {
-      content: [{ type: "text", text: err.text }],
+      content: [{ type: "text", text }],
       isError: true,
-      structuredContent: { nomiOutcome: outcome },
+      structuredContent: {
+        nomiOutcome: {
+          errorCode: errorCode ?? "generation_start_failed_after_approval",
+          nextAction: "reconcile_or_execute",
+          capability: "start_generation",
+          ...(typeof built.projectId === "string" ? { projectId: built.projectId } : {}),
+          ...(typeof built.operationId === "string" ? { operationId: built.operationId } : {}),
+          ...(upgradedLeaseHandle ? { leaseHandle: upgradedLeaseHandle } : {}),
+          gateApproved: true,
+        },
+      },
     });
     return;
   }

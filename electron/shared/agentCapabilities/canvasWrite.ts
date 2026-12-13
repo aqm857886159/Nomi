@@ -33,22 +33,22 @@ const canvasNodeKindSchema = z.enum([
 
 export const plannedNodeSchema = z
   .object({
-    clientId: z.string().trim().min(1).describe("Stable id within this plan."),
+    clientId: z.string().trim().min(1).describe("Stable plan-local ID."),
     kind: canvasNodeKindSchema,
-    title: z.string().trim().min(1).describe("Short user-visible node title."),
+    title: z.string().trim().min(1).describe("Short display title."),
     prompt: z
       .string()
       .max(CANVAS_WRITE_MAX_PROMPT_CHARS)
-      .describe("Generation prompt in the user's language; empty for agent-artifact."),
-    position: z.object({ x: z.number().finite().describe("Canvas x coordinate."), y: z.number().finite().describe("Canvas y coordinate.") }).optional(),
+      .describe("Generation prompt in the user's language. Empty for agent-artifact."),
+    position: z.object({ x: z.number().finite().describe("Canvas x."), y: z.number().finite().describe("Canvas y.") }).optional(),
     categoryId: z.string().trim().min(1).optional(),
-    modelKey: z.string().trim().min(1).describe("Catalog model key from list_models.").optional(),
+    modelKey: z.string().trim().min(1).describe("Catalog model key.").optional(),
     vendor: z
       .string()
       .trim()
       .min(1)
       .optional()
-      .describe("Use only the listed vendor for modelKey."),
+      .describe("Listed vendor for modelKey only."),
     // Kept as a wire-compatible alias for older proposals. The renderer and
     // execution path normalize both names to the same canonical node meta;
     // callers must not provide conflicting values.
@@ -58,7 +58,7 @@ export const plannedNodeSchema = z
       .min(1)
       .optional()
       .describe("Legacy alias. Must match vendor."),
-    modeId: z.string().trim().min(1).describe("Optional mode id from list_models.").optional(),
+    modeId: z.string().trim().min(1).describe("Catalog mode ID.").optional(),
     variantId: z
       .string()
       .trim()
@@ -66,9 +66,9 @@ export const plannedNodeSchema = z
       .optional()
       .describe("Variant for modelKey, e.g. fast."),
     params: z.record(canvasNodeMetaValueSchema).describe("Model parameters (scalars).").optional(),
-    referenceSheet: z.boolean().describe("Whether this node is a reusable reference sheet.").optional(),
-    storyboardKeyframe: z.boolean().describe("Whether this node is a storyboard keyframe.").optional(),
-    staticFeatures: z.string().describe("Stable visual features to preserve.").optional(),
+    referenceSheet: z.boolean().describe("Reusable reference sheet.").optional(),
+    storyboardKeyframe: z.boolean().describe("Storyboard keyframe.").optional(),
+    staticFeatures: z.string().describe("Preserve these features.").optional(),
     dynamicFeatures: z.string().describe("Motion over time.").optional(),
     // 值有类型，键名开放。`z.record(z.unknown())` 发布出去是 `{"additionalProperties":{}}`
     // ——「随便你」，而执行侧只认标量：模型据此塞进来的嵌套对象会一路走到落盘才炸。
@@ -125,7 +125,7 @@ export const plannedEdgeSchema = z
       .enum(["reference", "first_frame", "last_frame", "style_ref", "character_ref", "composition_ref"])
       .optional()
       .describe(
-        `Default reference. For keyframes use character_ref for cast or style_ref for style. first_frame starts video from an image or, with explicit opt-in, a video's last frame. Check target model slots per mode. ${EDGE_ADMISSION_NOTE} Unsupported edges appear in skippedEdges.`,
+        `Default reference. Keyframes use character_ref for cast, style_ref for style. first_frame uses an image or an explicitly approved video end frame. Check model slots per mode. ${EDGE_ADMISSION_NOTE} Unsupported edges appear in skippedEdges.`,
       ),
   })
   .strict();
@@ -141,7 +141,7 @@ export const plannedEdgeSchema = z
  */
 const plannedEdgesField = jsonTolerantArray(
   z.array(plannedEdgeSchema).max(48),
-  "Use existing node ids or submit new nodes and their clientIds in the same call.",
+  "Existing IDs or new nodes with clientIds in the same call.",
 );
 
 const createCanvasNodesInputSchema = z
@@ -151,7 +151,7 @@ const createCanvasNodesInputSchema = z
       .string()
       .trim()
       .min(1)
-      .describe("One-sentence summary of the plan, shown to the user before confirmation."),
+      .describe("One sentence shown to the user before confirmation."),
     nodes: jsonTolerantArray(z.array(plannedNodeSchema).min(1).max(24)),
     edges: plannedEdgesField.optional(),
     anchorCount: z.number().int().nonnegative().max(24).optional(),
@@ -269,7 +269,7 @@ const arrangeStoryboardActionInputSchema = z
 const stagingReferenceActionInputSchema = z
   .object({
     operation: z.literal("create_staging_reference"),
-    shotClientId: canonicalIdSchema.describe("Target shot, keyframe, or video node client id.").optional(),
+    shotClientId: canonicalIdSchema.describe("Shot/keyframe/video client ID.").optional(),
     characters: stagingReferenceParamsSchema.shape.characters.describe("Characters and poses."),
     layout: z.string().trim().min(1).describe("Character layout.").optional(),
     camera: stagingReferenceParamsSchema.shape.camera.describe("Camera framing."),
@@ -284,7 +284,7 @@ const stagingReferenceActionInputSchema = z
 const cameraMoveActionInputSchema = z
   .object({
     operation: z.literal("create_camera_move"),
-    shotClientId: canonicalIdSchema.describe("Target shot, keyframe, or video node client id.").optional(),
+    shotClientId: canonicalIdSchema.describe("Shot/keyframe/video client ID.").optional(),
     move: z.string().trim().min(1).describe("Canonical camera move.").optional(),
     customMove: z.string().trim().min(1).describe("Free-form camera move.").optional(),
     speed: z.string().trim().min(1).describe("Camera move speed.").optional(),
@@ -433,7 +433,7 @@ const stagingReferenceActionPiInputSchema = stagingReferenceActionInputSchema
   });
 const cameraMoveActionPiInputSchema = cameraMoveActionInputSchema
   .omit({ operation: true })
-  .extend({ shotClientId: canonicalIdSchema.describe("Target shot, keyframe, or video node client id.") })
+  .extend({ shotClientId: canonicalIdSchema.describe("Shot/keyframe/video client ID.") })
   .superRefine((value, context) => {
     if (!value.move && !value.customMove) {
       context.addIssue({ code: z.ZodIssueCode.custom, message: "move or customMove is required" });

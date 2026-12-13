@@ -24,7 +24,7 @@ class StoryboardPatchHarness {
   private readonly queued: Frame[] = []
   private readonly waiters: Array<(frame: Frame) => void> = []
 
-  constructor(client?: 'claude') {
+  constructor(client?: 'claude', locale: 'en' | 'zh-CN' = 'zh-CN') {
     const transport: McpTransport = {
       send: (message) => {
         const frame = message as Frame
@@ -33,6 +33,7 @@ class StoryboardPatchHarness {
         else this.queued.push(frame)
       },
       invoke: this.invoke,
+      getLocale: () => locale,
       isAppOpen: () => true,
       ...(client ? { getAuthenticatedClient: () => client } : {}),
     }
@@ -92,14 +93,14 @@ class StoryboardPatchHarness {
 }
 
 describe('canonical canvas.write patch_shots approval boundary', () => {
-  it('previews through elicitation, then invokes only after explicit approval', async () => {
-    const harness = new StoryboardPatchHarness()
+  it.each(['en', 'zh-CN'] as const)('previews in %s, then invokes only after explicit approval', async locale => {
+    const harness = new StoryboardPatchHarness(undefined, locale)
     await harness.initialize()
     harness.startPatch()
 
     const challenge = await harness.next()
     expect(challenge.method).toBe('elicitation/create')
-    expect((challenge.params?.message as string)).toContain('storyboard')
+    expect((challenge.params?.message as string)).toContain(locale === 'en' ? 'storyboard' : '分镜')
     expect(harness.invoke).not.toHaveBeenCalled()
 
     harness.send({ jsonrpc: '2.0', id: challenge.id, result: { action: 'accept', content: { confirm: true } } })

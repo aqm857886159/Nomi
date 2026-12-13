@@ -51,14 +51,14 @@ describe('external MCP production artifact revisions', () => {
       jsonrpc: '2.0', id: 1, method: 'tools/call',
       params: {
         name: 'nomi_artifact_review',
-        arguments: { action: 'revise', kind: 'script', projectId: 'project-1', runId: 'run-1', artifactId: 'artifact-script-v2', expectedVersion: 2, instruction: '把结尾改得更温暖' },
+        arguments: { leaseHandle: 'lease-1', action: 'revise', kind: 'script', projectId: 'project-1', runId: 'run-1', artifactId: 'artifact-script-v2', expectedVersion: 2, instruction: '把结尾改得更温暖' },
       },
     })
     protocol.handleIncoming({
       jsonrpc: '2.0', id: 2, method: 'tools/call',
       params: {
         name: 'nomi_artifact_review',
-        arguments: { action: 'revise', kind: 'storyboard', projectId: 'project-1', runId: 'run-1', artifactId: 'artifact-storyboard-v2', expectedVersion: 2, instruction: '将第三镜改为近景' },
+        arguments: { leaseHandle: 'lease-1', action: 'revise', kind: 'storyboard', projectId: 'project-1', runId: 'run-1', artifactId: 'artifact-storyboard-v2', expectedVersion: 2, instruction: '将第三镜改为近景' },
       },
     })
     await settle()
@@ -83,12 +83,13 @@ describe('external MCP production artifact revisions', () => {
       jsonrpc: '2.0', id: 3, method: 'tools/call',
       params: {
         name: 'nomi_artifact_review',
-        arguments: { action: 'approve', projectId: 'project-1', runId: 'run-1', artifactId: 'artifact-script-v2', expectedVersion: 2 },
+        arguments: { leaseHandle: 'lease-1', action: 'approve', projectId: 'project-1', runId: 'run-1', artifactId: 'artifact-script-v2', expectedVersion: 2 },
       },
     })
     await settle()
 
     expect(invoke).toHaveBeenCalledWith('production.artifact.review', {
+      leaseHandle: 'lease-1',
       projectId: 'project-1', runId: 'run-1', artifactId: 'artifact-script-v2', expectedVersion: 2, decision: 'approved',
     }, expect.anything())
     const result = response(frames, 3).result as { content: Array<{ text: string }>; structuredContent?: { nomiOutcome?: Record<string, unknown> } }
@@ -103,7 +104,7 @@ describe('external MCP production artifact revisions', () => {
       jsonrpc: '2.0', id: 4, method: 'tools/call',
       params: {
         name: 'nomi_artifact_review',
-        arguments: { action: 'revise', kind: 'script', projectId: 'project-1', runId: 'run-1', artifactId: 'artifact-script-v2', expectedVersion: 1, instruction: '过时修改' },
+        arguments: { leaseHandle: 'lease-1', action: 'revise', kind: 'script', projectId: 'project-1', runId: 'run-1', artifactId: 'artifact-script-v2', expectedVersion: 1, instruction: '过时修改' },
       },
     })
     protocol.handleIncoming({

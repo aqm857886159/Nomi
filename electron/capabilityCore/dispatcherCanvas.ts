@@ -14,7 +14,6 @@ import { BoundedCache } from '../shared/boundedCache'
 import { CanvasGraphError, type CanvasSnapshot } from './canvasGraph'
 import { withPreApprovedPlan } from './gateway'
 import type { DispatchContext } from './dispatcher'
-import type { ProjectLeaseV2 } from './projectLease'
 import { RpcError } from './rpcError'
 
 function proposalId(): string {
@@ -43,7 +42,7 @@ const HEADLESS_CANVAS_OPERATIONS: ReadonlySet<CanvasWriteOperation> = new Set<Ca
 export async function dispatchCanvasWrite(
   params: Record<string, unknown>,
   ctx: DispatchContext,
-  lease: ProjectLeaseV2,
+  lease: ProjectBinding,
 ): Promise<unknown> {
   const raw = { ...params }
   delete raw.leaseHandle
@@ -184,7 +183,7 @@ export async function dispatchCanvasWrite(
 export async function dispatchCanvasDelete(
   params: Record<string, unknown>,
   ctx: DispatchContext,
-  lease: ProjectLeaseV2,
+  lease: ProjectBinding,
 ): Promise<unknown> {
   const gateway = ctx.makeGateway(lease.projectId, lease)
   if (params.operation === 'undo_canvas_delete') {

@@ -23,7 +23,18 @@ function externalCopy(text: string): string {
   return text
     .replace(/\blist_models\b/g, MCP_READ_TOOL_NAME + ' (target="models")')
     .replace(/\bread_timeline\b/g, MCP_READ_TOOL_NAME + ' (target="timeline")')
-    .replace(/\bsave_skill\b/g, 'skill save')
+    .replace(/\bread_canvas\b/g, MCP_READ_TOOL_NAME + ' (target="canvas")')
+    .replace(/\bedit_timeline\b/g, 'nomi_timeline_edit')
+    .replace(/\bedit_canvas\b/g, 'nomi_canvas_edit')
+    .replace(/\bsave_skill\b/g, 'save the skill')
+}
+
+// IPC diagnostics may nest recovery text in validation issues. Keep field names and non-text data intact.
+function externalDetail(value: unknown): unknown {
+  if (typeof value === 'string') return externalCopy(value)
+  if (Array.isArray(value)) return value.map(externalDetail)
+  if (!value || typeof value !== 'object') return value
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, externalDetail(item)]))
 }
 
 const OPEN_NEW_PROJECT_SESSION = 'Open a new project session and retry'
@@ -82,7 +93,7 @@ const MCP_PROJECTION_COPY = {
     zhLine: '那次改动之后时间轴又被改过，不能按旧版本自动撤销。',
     enLine: 'The timeline changed after that edit, so it cannot be undone at the old revision.',
     zhSteps: ['调用 nomi_read (target="timeline") 查看当前状态并告知用户'],
-    enSteps: ['Read the current timeline state and inform the user'],
+    enSteps: ['Call nomi_read (target="timeline") and report the current timeline state to the user'],
   },
   undo_token_invalid: {
     zhLine: '找不到对应的撤销记录，没有改动任何内容。',
@@ -112,7 +123,7 @@ const MCP_PROJECTION_COPY = {
     zhLine: '技能文件的格式或前置信息校验没通过，没有保存。',
     enLine: 'The skill package failed SKILL.md validation and was not saved.',
     zhSteps: ['按错误提示修正 SKILL.md frontmatter 后重新保存'],
-    enSteps: ['Fix the SKILL.md frontmatter errors and retry saving the skill'],
+    enSteps: ['Fix the SKILL.md frontmatter errors and save the skill again'],
   },
   tool_retry_stopped: {
     zhLine: '同一步连续失败已达上限，这一轮先停在这里，这一步没有执行。',
@@ -324,11 +335,11 @@ export function buildToolErrorOutcome(
     ...(!userAction ? recover.map((line, index) => `${index + 1}. ${line}`) : []),
   ].filter(Boolean).join('\n')
   return {
-    text,
+    text: externalCopy(text),
     outcome: {
-      kind: 'error', tool: toolName, errorCode: headlineCode, message,
-      ...(details ? { details } : {}),
-      recoveryActions: userAction ? [L(ctx, userAction.zh, userAction.en)] : recover,
+      kind: 'error', tool: toolName, errorCode: headlineCode, message: externalCopy(message),
+      ...(details ? { details: externalDetail(details) } : {}),
+      recoveryActions: userAction ? [externalCopy(L(ctx, userAction.zh, userAction.en))] : recover,
       ...(userAction ? { nextActions: [userAction.action] } : {}),
       ...policyDetails,
     },

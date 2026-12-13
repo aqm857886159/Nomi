@@ -126,8 +126,11 @@ async function main() {
     // 建项目/起 Run/长轮询全走收敛面：nomi_project_create / nomi_run_start / nomi_read(target=run_events)。
     const project = await mcp.callTool('nomi_project_create', { name: 'MCP L1 cancellation fixture' }, { timeoutMs: 10_000 })
     const projectId = parseToolResult(project).json?.id || parseToolResult(project).json?.projectId || ''
+    const session = await mcp.callTool('nomi_session_open', {
+      projectSelectionHandle: parseToolResult(project).json?.projectSelectionHandle,
+    }, { timeoutMs: 10_000 })
     const started = await mcp.callTool('nomi_run_start', {
-      projectId, playbook: 'brand.promo', brief: { goal: 'L1 cancellation fixture' },
+      projectId, leaseHandle: parseToolResult(session).json?.leaseHandle, playbook: 'brand.promo', brief: { goal: 'L1 cancellation fixture' },
     }, { timeoutMs: 10_000 })
     const runId = started?.structuredContent?.nomiOutcome?.runId || ''
     check(Boolean(projectId && runId), 'C4 created a real project/run before cancellation')

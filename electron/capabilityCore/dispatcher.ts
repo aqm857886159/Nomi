@@ -108,16 +108,10 @@ function mcpSkillAccess(origin: DispatchContext['origin']): SkillMcpAccess {
 
 export async function dispatch(method: string, params: Record<string, unknown>, ctx: DispatchContext): Promise<unknown> {
   if (method === 'nomi_session_open') return openMcpSession(ctx, params)
-  const classifiedRoute = classifyMcpGenerationRoute(method)
-  const legacyRoute = classifiedRoute.kind === 'legacy'
-    ? classifiedRoute.route
-    : method.startsWith('production.')
-      ? method
-      : null
-  // production.decide-gate 是免费可逆质量门表态（方向/样片/冻结/锚定妆照检查点），不是单次付费生成。
-  if (legacyRoute && legacyRoute !== 'production.decide-gate') guardLegacyGenerationRoute(legacyRoute, params)
-  if (isSemanticGenerationRoute(method)) return dispatchSemanticGeneration(method, params, ctx)
   if (method.startsWith('production.')) return dispatchProductionMethod(method, params, ctx)
+  const classifiedRoute = classifyMcpGenerationRoute(method)
+  if (classifiedRoute.kind === 'legacy') guardLegacyGenerationRoute(classifiedRoute.route, params)
+  if (isSemanticGenerationRoute(method)) return dispatchSemanticGeneration(method, params, ctx)
 
   switch (method) {
     case 'ping':

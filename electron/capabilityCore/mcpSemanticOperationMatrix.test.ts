@@ -234,13 +234,16 @@ describe('MCP semantic operation production-path matrix', () => {
       const leaseHandle = await openLease(client)
       const args = { leaseHandle, where: 'end', content: 'Rain\nFalls\n\n- first\n- second' }
       vi.stubEnv(CODEX_WRITES_PROOF_ENV, signMcpClient('codex')!)
-      const unavailable = await client.call(3, 'nomi_document_edit', args)
-      expect(unavailable.result?.structuredContent?.nomiOutcome?.reason).toBe('client_cannot_confirm')
-      expect(client.invoke).toHaveBeenCalledTimes(1)
-      const empty = await client.call(10, 'nomi_document_read', { leaseHandle, scope: 'full' })
-      expect(empty.result?.structuredContent).toEqual({ text: '' })
-      expect(readWorkspaceProject(PROJECT_ID, fixture.deps)?.payload).toEqual({})
-      vi.stubEnv(CODEX_WRITES_PROOF_ENV, host === 'codex' ? signCodexWrites()! : undefined)
+      if (host === 'codex') {
+        const unavailable = await client.call(3, 'nomi_document_edit', args)
+        expect(unavailable.result?.structuredContent?.nomiOutcome?.reason).toBe('client_cannot_confirm')
+        expect(client.invoke).toHaveBeenCalledTimes(1)
+        const empty = await client.call(10, 'nomi_document_read', { leaseHandle, scope: 'full' })
+        expect(empty.result?.structuredContent).toEqual({ text: '' })
+        expect(readWorkspaceProject(PROJECT_ID, fixture.deps)?.payload).toEqual({})
+        vi.stubEnv(CODEX_WRITES_PROOF_ENV, signCodexWrites()!)
+      }
+      // Claude keeps the unrelated invalid Codex proof in the process for the entire edit.
       const stale = await client.call(4, 'nomi_document_edit', { ...args, leaseHandle: 'invalid' })
       expect(stale.result?.isError).toBe(true)
       expect(readWorkspaceProject(PROJECT_ID, fixture.deps)?.payload).toEqual({})
@@ -251,7 +254,7 @@ describe('MCP semantic operation production-path matrix', () => {
       expect(outcomeCode(deletion)).toBe('human_approval_required')
       const remove = await client.call(7, 'nomi_remove_provider', { vendorKey: 'apimart', ifUnchanged: 'current' })
       expect(outcomeCode(remove)).toBe('human_approval_required')
-      const cancel = await client.call(8, 'nomi_run_control', { action: 'cancel', projectId: PROJECT_ID, runId: 'run-1' })
+      const cancel = await client.call(8, 'nomi_run_control', { leaseHandle, action: 'cancel', projectId: PROJECT_ID, runId: 'run-1' })
       expect(outcomeCode(cancel)).toBe('human_approval_required')
       expect(client.elicited).not.toHaveBeenCalled()
     } finally {

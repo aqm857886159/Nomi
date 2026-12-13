@@ -6,6 +6,7 @@
 // 两边都没有 → 如实回 surface:'none'（绝不静默放行）。同一 challengeId 的并发确认共享一个 in-flight
 // promise——客户端超时/重连铸不出第二张提示或 nonce。协议层只注入三样依赖（见依赖类型注释），
 // 不 import electron，保持纯逻辑单测边界。
+import type { ResultLocale } from './mcpToolResults'
 import type { AuthenticatedMcpClient } from './security'
 import type { MultiShotGateProjection } from '../productionRun/shotPricing'
 import { createConfirmationBinding } from './mcpConfirmationBinding'
@@ -54,6 +55,7 @@ export type GenerationGateConfirmationDependencies = {
   /** McpTransport 的结构子集——只取本流用到的四项，不 import 回 mcpProtocol（免类型环）。 */
   transport: {
     isAppOpen(): boolean
+    getLocale?(): ResultLocale
     getAuthenticatedClient?(): AuthenticatedMcpClient | null
     /**
      * 把人在客户端里答的原话交给主进程；主进程判成「是」才签收据（结果见 GenerationGateVerificationResult）。
@@ -83,10 +85,10 @@ function verdictOf(value: unknown): GenerationGateVerificationResult {
 }
 
 /** 一镜一行：镜号 · 模型 · 价格。价格算不出就如实写「价格未知」，绝不写 ¥0（shotPricing.ts 的同一条诚实规则）。 */
-function shotPriceLines(projection: MultiShotGateProjection): string[] {
+function shotPriceLines(projection: MultiShotGateProjection, locale: ResultLocale): string[] {
   const currency = projection.currency || ''
   return projection.shots.map((shot) => {
-    const price = shot.price.known ? `${currency}${shot.price.amount}` : '价格未知'
+    const price = shot.price.known ? `${currency}${shot.price.amount}` : locale === 'en' ? 'price unknown' : '价格未知'
     return `#${shot.index} ${shot.sceneOneLiner || shot.shotId} · ${shot.providerModelText} · ${price}`
   })
 }
@@ -97,9 +99,24 @@ function shotPriceLines(projection: MultiShotGateProjection): string[] {
  * 为什么摊开逐镜而不是只报一个总数：外部 MCP 客户端里没有 Nomi 的确认卡，这段文字**就是**那张卡。
  * 只给「最多花费 ¥X」等于让用户闭着眼签字。逐镜价目 + 合计是把不可见的花费变可见的最小充分披露。
  */
-export function spendConfirmationMessage(challenge: GenerationGateChallengeProjection): string {
+export function spendConfirmationMessage(challenge: GenerationGateChallengeProjection, locale: ResultLocale = 'zh-CN'): string {
   const currency = challenge.currency || ''
   const unknown = challenge.unknownShotCount ?? 0
+  const lines = challenge.shots?.shots.length ? shotPriceLines(challenge.shots, locale) : [`· ${challenge.model}`]
+  const limit = challenge.trustGrant && `${challenge.trustGrant.currency}${challenge.trustGrant.maximum}`
+  if (locale === 'en') {
+    const project = challenge.projectName ? `“${challenge.projectName}”` : 'the current project'
+    const head = limit
+      ? `Allow this production in ${project} to run without per-shot approval up to ${limit}?`
+      : `Generate ${challenge.shotSummary || 'this shot'} in ${project} with ${challenge.model}?`
+    const total = challenge.maximumCost === null
+      ? 'All prices are unknown. Actual charges will be available after generation.'
+      : unknown > 0
+        ? `Known subtotal up to ${currency}${challenge.maximumCost}. Prices for ${unknown} more shot(s) are unknown until after generation.`
+        : `Total up to ${currency}${challenge.maximumCost}.`
+    const scope = limit ? `This batch will run now. Nomi will ask again above ${limit}.` : ''
+    return [head, ...lines, total, scope].filter(Boolean).join('\n')
+  }
   // 三种说法，对应三种**不同的事实**——混成一句就一定有一句是假的：
   //   · 全部算不出价 → 根本没有合计可报；
   //   · 一部分算不出 → 报已知那部分的合计，并明说另外几镜花多少事后才知道；
@@ -110,11 +127,10 @@ export function spendConfirmationMessage(challenge: GenerationGateChallengeProje
       ? `已知的部分合计最多 ${currency}${challenge.maximumCost}；另有 ${unknown} 镜目录未标价，花多少事后才知道`
       : `合计最多 ${currency}${challenge.maximumCost}`
   const head = challenge.trustGrant
-    ? `以后在${challenge.projectName ? `项目《${challenge.projectName}》` : '当前项目'}的这个制作里，${currency}${challenge.trustGrant.maximum} 以内不再逐镜问你。这批镜头是：`
+    ? `以后在${challenge.projectName ? `项目《${challenge.projectName}》` : '当前项目'}的这个制作里，${limit} 以内不再逐镜问你。这批镜头是：`
     : `允许 Nomi 在${challenge.projectName ? `项目《${challenge.projectName}》` : '当前项目'}使用模型 ${challenge.model}，${challenge.shotSummary || '生成这一镜'}：`
-  const lines = challenge.shots?.shots.length ? shotPriceLines(challenge.shots) : [`· ${challenge.model}`]
   const tail = challenge.trustGrant
-    ? `${total}。批准后这批镜头直接跑完，${currency}${challenge.trustGrant.maximum} 内不再逐镜问；超出这个数仍会重新问你。`
+    ? `${total}。批准后这批镜头直接跑完，${limit} 内不再逐镜问；超出这个数仍会重新问你。`
     : unknown > 0
       ? `${total}。要继续就得接受「花多少事后才知道」。`
       : `${total}。`
@@ -154,12 +170,17 @@ export function createGenerationGateConfirmation({ transport, clientSupportsElic
     }
     const authenticatedClient = transport.getAuthenticatedClient?.() ?? null
     if (clientSupportsElicitation() && authenticatedClient) {
+      const locale = transport.getLocale?.() ?? 'zh-CN'
+      const en = locale === 'en'
+      const useLegacyText = !en && !challenge.shots && !challenge.trustGrant && challenge.maximumCost !== null && !challenge.unknownShotCount
       const elicited = await elicitBooleanConfirm({
-        message: challenge.confirmationText || spendConfirmationMessage(challenge),
-        title: challenge.trustGrant ? '确认以后不再逐镜问' : '确认这次生成',
+        message: (useLegacyText && challenge.confirmationText) || spendConfirmationMessage(challenge, locale),
+        title: challenge.trustGrant
+          ? (en ? 'Allow future shots within budget' : '确认以后不再逐镜问')
+          : (en ? 'Confirm this generation' : '确认这次生成'),
         description: [
-          challenge.referenceCount === undefined ? '' : `参考图 ${challenge.referenceCount} 张`,
-          `有效期至 ${challenge.expiresAt}`,
+          challenge.referenceCount === undefined ? '' : en ? `Reference images: ${challenge.referenceCount}` : `参考图 ${challenge.referenceCount} 张`,
+          en ? `Expires ${challenge.expiresAt}` : `有效期至 ${challenge.expiresAt}`,
         ].filter(Boolean).join(' · '),
         // 花钱这一问在等人，不替人答「否」（和 Nomi 里的卡同一条：2026-09-11 拍板没有墙钟期限）。
         timeoutMs: HUMAN_DECISION_TIMEOUT_MS,

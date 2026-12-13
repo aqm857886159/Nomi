@@ -446,11 +446,17 @@ export const NOMI_LIVE_DRAFT_WIDGET_HTML = `<!DOCTYPE html>
     reportSize();
   }
 
+  // Reuse only the handle supplied with the host's matching tool input. Never put it in the rendered Run.
+  var toolInput;
   function decideGate() {
     if (!state || !state.gate || decideInFlight) return;
     var g = state.gate;
     // 面收敛：可逆创意门表态并入 nomi_run_gate（action=decide）——卡内确认走同一条 seam。
     var args = { projectId: state.projectId, runId: state.runId, action: "decide", gateId: g.gateId, decision: "approved" };
+    if (!toolInput || toolInput.projectId !== state.projectId || !toolInput.leaseHandle) {
+      decideFailed = true; renderGate(); return;
+    }
+    args.leaseHandle = toolInput.leaseHandle;
     if (g.kind === "direction" && selectedKey) args.choiceKey = selectedKey;
     decideInFlight = true;
     decideFailed = false;
@@ -483,8 +489,11 @@ export const NOMI_LIVE_DRAFT_WIDGET_HTML = `<!DOCTYPE html>
       return;
     }
     switch (m.method) {
-      case "ui/notifications/tool-result":
       case "ui/notifications/tool-input":
+        toolInput = m.params && (m.params.arguments || m.params);
+        ingest(m.params);
+        break;
+      case "ui/notifications/tool-result":
         // params 可能是 CallToolResult（含 structuredContent）或直接就是数据。
         ingest(m.params && (m.params.structuredContent || m.params));
         break;

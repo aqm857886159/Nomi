@@ -163,12 +163,14 @@ describe('production run MCP tools', () => {
     const response = await harness.call(2, 'tools/call', {
       name: 'nomi_run_start',
       arguments: {
+        leaseHandle: 'lease-1',
         projectId: 'project-1',
         playbook: 'brand.promo',
         brief: { goal: '介绍 Nomi', durationSeconds: 60, sellingPoints: ['本地保存'] },
       },
     })
     expect(harness.invoke).toHaveBeenCalledWith('production.start', {
+      leaseHandle: 'lease-1',
       projectId: 'project-1',
       playbook: 'brand.promo',
       playbookVersion: undefined,

@@ -45,11 +45,10 @@ type McpLoopbackRpcCallInput = Readonly<{
  */
 const WAITS_FOR_A_PERSON = new Set(['nomi_confirm_generation_gate'])
 
-let sharedLoopbackDispatcher: Promise<unknown> | undefined
-/** 本机回环连接池：禁掉 undici 默认 300s headers/body 超时，由本模块的显式 timer / signal 统一裁决时长。 */
-function loopbackDispatcher(): Promise<unknown> {
-  sharedLoopbackDispatcher ??= import('undici').then(({ Agent }) => new Agent({ headersTimeout: 0, bodyTimeout: 0 }))
-  return sharedLoopbackDispatcher
+/** 本机回环短连接：每次 RPC 独立建连并在结束后销毁，避免复用已死 Nomi 的空闲 keep-alive socket 误抛 UND_ERR_SOCKET 阻断重拉。 */
+async function createFreshLoopbackDispatcher() {
+  const { Agent } = await import('undici')
+  return new Agent({ headersTimeout: 0, bodyTimeout: 0 })
 }
 
 function isUndiciTimeoutError(error: unknown): boolean {
@@ -69,39 +68,43 @@ export async function callMcpLoopbackRpc(input: McpLoopbackRpcCallInput): Promis
   if (signal?.aborted) relayAbort()
   else signal?.addEventListener('abort', relayAbort, { once: true })
   const timer = waitsForPerson ? undefined : setTimeout(() => controller.abort(), timeoutMs)
+  const dispatcher = await createFreshLoopbackDispatcher()
   let response: Response
   try {
-    const dispatcher = await loopbackDispatcher()
-    response = await input.fetchImpl(`http://127.0.0.1:${input.instance.port}/rpc`, {
-      ...createMcpLoopbackRpcRequest({
-        token: input.instance.token,
-        clientProof: input.clientProof,
-        connection: input.connection,
-        method: input.method,
-        params: input.params,
-        planConfirmed: options?.planConfirmed,
-        documentConfirmed: options?.documentConfirmed,
-        call: options?.call,
-        signal: controller.signal,
-      }),
-      ...(dispatcher ? { dispatcher } : {}),
-    } as RequestInit)
-  } catch (error) {
-    if (signal?.aborted) throw signal.reason instanceof Error ? signal.reason : new Error('MCP request cancelled')
-    if (error instanceof Error && (error.name === 'AbortError' || isUndiciTimeoutError(error))) {
-      throw new Error(mcpRpcTimeoutMessage(timeoutMs), { cause: error })
+    try {
+      response = await input.fetchImpl(`http://127.0.0.1:${input.instance.port}/rpc`, {
+        ...createMcpLoopbackRpcRequest({
+          token: input.instance.token,
+          clientProof: input.clientProof,
+          connection: input.connection,
+          method: input.method,
+          params: input.params,
+          planConfirmed: options?.planConfirmed,
+          documentConfirmed: options?.documentConfirmed,
+          call: options?.call,
+          signal: controller.signal,
+        }),
+        dispatcher,
+      } as RequestInit)
+    } catch (error) {
+      if (signal?.aborted) throw signal.reason instanceof Error ? signal.reason : new Error('MCP request cancelled')
+      if (error instanceof Error && (error.name === 'AbortError' || isUndiciTimeoutError(error))) {
+        throw new Error(mcpRpcTimeoutMessage(timeoutMs), { cause: error })
+      }
+      if (error instanceof Error && !outboundRequestWasNeverWritten(error)) {
+        throw new Error(mcpRequestMayHaveRunMessage(error.message), { cause: error })
+      }
+      throw error
+    } finally {
+      if (timer) clearTimeout(timer)
+      signal?.removeEventListener('abort', relayAbort)
     }
-    if (error instanceof Error && !outboundRequestWasNeverWritten(error)) {
-      throw new Error(mcpRequestMayHaveRunMessage(error.message), { cause: error })
-    }
-    throw error
+    const body = (await response.json()) as { ok?: boolean; error?: unknown; result?: unknown }
+    if (!body.ok) throw rpcErrorFromPayload(body, response.status)
+    return body.result
   } finally {
-    if (timer) clearTimeout(timer)
-    signal?.removeEventListener('abort', relayAbort)
+    await dispatcher.close().catch(() => undefined)
   }
-  const body = (await response.json()) as { ok?: boolean; error?: unknown; result?: unknown }
-  if (!body.ok) throw rpcErrorFromPayload(body, response.status)
-  return body.result
 }
 
 type GateVerdict = { confirmed: boolean; receiptId?: string; receiptToken?: string }
