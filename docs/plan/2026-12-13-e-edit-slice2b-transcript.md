@@ -16,6 +16,15 @@
 
 ---
 
+## 先查别人
+
+- 依赖里已有：`@earendil-works/pi-agent-core` 与 MCP SDK 只负责工具调度与协议外框，项目内已将本地 `whisper.cpp` (`electron/localSpeech/localSpeechTaskBridge.ts:1`) 与云端语音服务接入为底层推理引擎，不另造新推理客户端。
+- 仓库里已有：`electron/video/extractAudioTrack.ts:1`、`electron/video/deconstructVideo.ts:1`、`electron/video/shotTimeline.ts:1`、`electron/jsonFile.ts:1` 与 `electron/shared/agentCapabilities/timelineRead.ts:1` 已具备音轨提取、ASR 调用、分段类型、原子落盘与双面能力契约基础，本轮收敛为单一主人与共享适配器而非第二套管道。
+- 生态与官方文档：参考 `whisper.cpp` 分段时间戳输出约定（https://github.com/ggml-org/whisper.cpp）与 MCP Read-Only Tools 注解规范（https://modelcontextprotocol.io/docs/concepts/tools），按源文件指纹隔离缓存至 `.nomi/cache/transcripts/`，跨 fps 仅重投影秒到帧而不重跑 ASR。
+- 结论：底层 ASR 推理与原子写盘全部复用现有引擎/设施，仅将领域特有的 `.nomi/cache/transcripts/` 隔离、无音轨/无时间戳诚实状态机、fps 帧投影及 `transcript.read` 双面契约收口为单源模块（`understanding.ts`、`transcriptCache.ts`、`transcriptReadTransportAdapters.ts`）。
+
+---
+
 ## 设计卡（★0–★9）
 
 | 格 | 内容 |
