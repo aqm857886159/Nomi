@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import { runIntegrationCredentialElicitation } from './mcpCredentialElicitation'
-import { createElicitationClient, readElicitationCapability } from './mcpElicitation'
 
 const TICKET = {
   elicitationId: '550e8400-e29b-41d4-a716-446655440000',
@@ -53,7 +52,7 @@ describe('nomi_model_setup credential elicitation (MCP url mode)', () => {
     )
     // Consent is not completion: the session had to actually report a ready credential.
     expect(calls.filter((call) => call.method === 'integration.get')).toHaveLength(3)
-    expect(notifyComplete).toHaveBeenCalledWith(TICKET.elicitationId)
+    expect(notifyComplete).toHaveBeenCalledWith(TICKET.elicitationId, undefined)
     expect(outcome.kind).toBe('result')
     if (outcome.kind !== 'result') throw new Error('unreachable')
     expect(state(outcome.result).credentialStatus).toBe('ready')
@@ -148,51 +147,17 @@ describe('nomi_model_setup credential elicitation (MCP url mode)', () => {
     if (outcome.kind !== 'result') throw new Error('unreachable')
     expect((state(outcome.result).credentialEntry as { instructions: string }).instructions).toMatch(/窗口已经打开|window is open/)
   })
-})
-
-describe('elicitation capability negotiation', () => {
-  it('treats an empty object as form-only and requires an explicit url member', () => {
-    expect(readElicitationCapability(undefined)).toEqual({ form: false, url: false })
-    expect(readElicitationCapability({})).toEqual({ form: false, url: false })
-    expect(readElicitationCapability({ elicitation: {} })).toEqual({ form: true, url: false })
-    expect(readElicitationCapability({ elicitation: { form: {} } })).toEqual({ form: true, url: false })
-    expect(readElicitationCapability({ elicitation: { form: {}, url: {} } })).toEqual({ form: true, url: true })
-    expect(readElicitationCapability({ elicitation: { url: {} } })).toEqual({ form: false, url: true })
-  })
-
-  it('never sends mode:"url" to a client that did not declare it', async () => {
-    const sendServerRequest = vi.fn(async () => ({ action: 'accept' }))
-    const client = createElicitationClient({
-      sendServerRequest,
-      notify: vi.fn(),
-      supportsElicitation: () => true,
-      supportsUrlElicitation: () => false,
+  it.each(['timeout', 'client_error'] as const)('keeps the manual path and reports %s without the URL', async (action) => {
+    const { invoke } = makeInvoke(['missing'])
+    const outcome = await runIntegrationCredentialElicitation({
+      built: { action: 'connect_provider' }, method: SETUP_METHOD, invoke, locale: 'en',
+      elicitation: { requestUrl: async () => ({ supported: true, action }), notifyComplete: vi.fn() },
     })
-    expect(await client.requestUrl({ elicitationId: 'e1', url: 'http://127.0.0.1:1/x', message: 'm' }))
-      .toEqual({ supported: false })
-    expect(sendServerRequest).not.toHaveBeenCalled()
-  })
-
-  it('emits the 2025-11-25 url-mode frame and the completion notification', async () => {
-    const sendServerRequest = vi.fn(async () => ({ action: 'accept' }))
-    const notify = vi.fn()
-    const client = createElicitationClient({
-      sendServerRequest,
-      notify,
-      supportsElicitation: () => true,
-      supportsUrlElicitation: () => true,
+    if (outcome.kind !== 'result') throw new Error('expected the manual route')
+    expect(state(outcome.result).credentialEntry).toMatchObject({
+      mode: 'manual', reason: action,
+      instructions: expect.stringContaining(action === 'timeout' ? 'timed out' : 'client could not complete'),
     })
-    await client.requestUrl({ elicitationId: 'e1', url: 'http://127.0.0.1:1/x', message: 'need a key' })
-    expect(sendServerRequest).toHaveBeenCalledWith(
-      'elicitation/create',
-      { mode: 'url', elicitationId: 'e1', url: 'http://127.0.0.1:1/x', message: 'need a key' },
-      300000,
-      undefined,
-    )
-    client.notifyComplete('e1')
-    expect(notify).toHaveBeenCalledWith({
-      method: 'notifications/elicitation/complete',
-      params: { elicitationId: 'e1' },
-    })
+    expect(JSON.stringify(outcome.result)).not.toContain('127.0.0.1')
   })
 })

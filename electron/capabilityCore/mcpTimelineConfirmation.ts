@@ -1,8 +1,8 @@
+import { localConfirmationRefusal, type ElicitationClient } from './mcpElicitation'
 import type { ResultLocale } from './mcpToolResults'
 
-// `nomi_timeline_edit` apply/undo is a reversible project write that an outside agent asks for, so it
-// needs a human in the loop before it lands — exactly like `nomi_document_edit` (mcpDocumentConfirmation.ts)
-// and batch canvas writes (mcpPlanTrust.ts). This module is that gate.
+// The protocol resolves authenticated delegation first. This is the human confirmation
+// path for timeline apply/undo without that delegation.
 //
 // Why it had to be added rather than merely fixed: `rpcServer.ts` already refused apply/undo unless the
 // request carried `planConfirmed: true`, but nothing in the protocol layer ever set that flag for
@@ -20,14 +20,8 @@ import type { ResultLocale } from './mcpToolResults'
 // mcpCredentialElicitation.ts): electron/i18n.ts value-imports `electron`, which the bare-Node MCP
 // launcher's import closure forbids.
 
-type TimelineConfirmation = {
-  supported: boolean
-  confirmed?: boolean
-  action?: 'accept' | 'decline' | 'cancel' | 'timeout'
-}
-
 type TimelineConfirmationDependencies = {
-  elicitBooleanConfirm: (input: { message: string; title: string; description: string }, signal?: AbortSignal) => Promise<TimelineConfirmation>
+  elicitBooleanConfirm: ElicitationClient['booleanConfirm']
   invokeForRequest: (method: string, params: Record<string, unknown>, options?: { planConfirmed?: boolean }) => Promise<unknown>
   reply: (id: unknown, result: unknown) => void
   buildToolResultPayload: (toolName: string, args: Record<string, unknown>, result: unknown) => Record<string, unknown>
@@ -40,16 +34,22 @@ function timelineWriteOperation(built: Record<string, unknown>): 'apply' | 'undo
 }
 
 const COPY = {
-  ask: (operation: 'apply' | 'undo') => operation === 'apply'
+  ask: (operation: 'apply' | 'undo', locale: ResultLocale) => locale === 'en'
+    ? {
+      message: operation === 'apply' ? 'Apply the previewed timeline change to this project?' : 'Undo the last timeline change?',
+      title: operation === 'apply' ? 'Confirm timeline change' : 'Confirm undo',
+      description: 'This costs no quota. Declining or timing out leaves the timeline unchanged.',
+    }
+    : operation === 'apply'
     ? {
       message: '把这次时间轴改动应用到当前项目？改完可以撤销，不花额度。',
       title: '确认改时间轴',
-      description: 'Approve to apply the previewed timeline edit plan. It is reversible and costs no quota; decline or timeout leaves the timeline unchanged.',
+      description: '批准后应用刚才预览的改动。拒绝或超时会保留原时间轴。',
     }
     : {
       message: '撤销上一次时间轴改动？',
       title: '确认撤销时间轴改动',
-      description: 'Approve to undo the last timeline edit. Decline or timeout leaves the timeline unchanged.',
+      description: '批准后撤销上次改动。拒绝或超时会保留原时间轴。',
     },
   unsupported: (locale: ResultLocale) => locale === 'en'
     ? 'Not applied: your AI client cannot ask you to confirm, and Nomi will not change the timeline without a human approval. Open Nomi and apply the previewed edit there, or use a client that supports MCP elicitation.'
@@ -78,24 +78,11 @@ export async function handleTimelineEditConfirmation(
   const operation = timelineWriteOperation(input.built)
   if (!operation) return false
 
-  const confirm = await dependencies.elicitBooleanConfirm(COPY.ask(operation), input.requestSignal)
+  const locale = dependencies.locale()
+  const confirm = await dependencies.elicitBooleanConfirm(COPY.ask(operation, locale), input.requestSignal)
   if (!confirm.supported || !confirm.confirmed) {
-    const unsupported = !confirm.supported
-    dependencies.reply(input.id, {
-      content: [{
-        type: 'text',
-        text: unsupported ? COPY.unsupported(dependencies.locale()) : COPY.denied(dependencies.locale()),
-      }],
-      isError: true,
-      structuredContent: {
-        nomiOutcome: {
-          operation: `timeline.${operation}`,
-          applied: false,
-          denied: true,
-          reason: unsupported ? 'client_cannot_confirm' : confirm.action === 'timeout' ? 'timeout' : 'declined',
-        },
-      },
-    })
+    const message = confirm.supported ? COPY.denied(locale) : COPY.unsupported(locale)
+    dependencies.reply(input.id, localConfirmationRefusal(confirm, `timeline.${operation}`, locale, message))
     return true
   }
 

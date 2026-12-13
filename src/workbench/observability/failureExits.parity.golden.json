@@ -228,7 +228,7 @@
       "errorCode": "node_not_found",
       "message": "node_not_found",
       "recoveryActions": [
-        "先调用 canvas_read 刷新节点 id，再重试"
+        "先用 nomi_read（target=canvas）刷新节点 id，再重试"
       ],
       "nextActions": null
     }

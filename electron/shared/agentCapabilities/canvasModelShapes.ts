@@ -36,98 +36,98 @@ const storyboardAnchorSchema = z.object({
   id: z
     .string()
     .min(1)
-    .describe("Stable anchor id; becomes the canvas clientId."),
-  kind: z.enum(["character", "scene", "prop", "style"]).describe("Reference anchor kind."),
-  name: z.string().describe("Display name and shot-reference key in the user's language (e.g. '林夏' / '天台')."),
+    .describe("Stable ID becomes canvas clientId."),
+  kind: z.enum(["character", "scene", "prop", "style"]).describe("Anchor kind."),
+  name: z.string().describe("Name and shot key in the user's language."),
   description: z
     .string()
-    .describe("Reusable anchor appearance or prompt text."),
+    .describe("Reusable appearance or prompt."),
   carrier: z
     .enum(["visual", "text"])
-    .describe("visual: reference image; text: words folded into shot prompts."),
+    .describe("visual uses an image, text augments shot prompts."),
   scope: z
     .enum(["all", "selective"])
     .optional()
-    .describe("all = every shot (style/brand); selective = only named shots."),
+    .describe("all covers every shot, selective only named shots."),
 });
 
 const storyboardShotSchema = z.object({
-  index: z.number().int().describe("1-based shot number in script order."),
+  index: z.number().int().describe("Script order from 1."),
   sceneId: z
     .string()
     .min(1)
     .optional()
-    .describe("Optional scene/group id; same-scene shots share it and remain contiguous."),
+    .describe("Group adjacent shots by scene ID."),
   // 外部新输入省略 shotKind 就是 image（与说明一致，也不让外部 Agent 无意建出更贵的视频节点）：
   // 默认值落在这份「模型入参」契约上，主进程解析后才转发给渲染层。持久化 / 旧草稿读口
   // （storyboardPlanSchema.planShotSchema）不加默认值——旧数据省略时仍按 video 兜底。
   shotKind: z
     .enum(["image", "video"])
     .default("image")
-    .describe("image: still frame (default); video: duration and camera motion."),
+    .describe("image is still. video adds duration and motion."),
   durationSec: z
     .number()
-    .describe("Seconds; image shots use 0. Clamped to model maximum."),
+    .describe("Seconds capped by model. Stills use 0."),
   anchorIds: z
     .array(z.string())
     .describe("Referenced anchor ids."),
   prompt: z
     .string()
-    .describe("Generatable action and camera prompt; omit static anchor descriptions."),
+    .describe("Action and camera only. Omit static anchors."),
   // P0-9:让 AI 一并产出每镜的模型/模式/参数(含负面词)。取值必须来自用户消息里的「可用模型」清单,
   // 不要编不存在的 modelKey/参数名;不确定就留空,落画布时系统用默认视频模型兜底。
   modelKey: z
     .string()
     .optional()
-    .describe("Catalog model key if the user named one; omit for the default model."),
+    .describe("User's model key. Omit for default."),
   modeId: z
     .string()
     .optional()
-    .describe("Catalog mode/variant paired with modelKey; omit for default."),
+    .describe("modelKey mode/variant. Omit for default."),
   params: z
     .record(generationParamValueSchema)
     .optional()
-    .describe("Only parameter keys the selected model's profile declares; omit to derive defaults. Never invent keys."),
+    .describe("Declared model keys only. Omit for defaults."),
   subtitle: z
     .string()
     .optional()
-    .describe("Verbatim on-screen caption."),
+    .describe("Exact caption."),
   dialogue: z
     .string()
     .optional()
-    .describe("Verbatim spoken dialogue: speaker and line."),
+    .describe("Speaker and exact line."),
   transition: z
     .object({
       type: z.enum(["cut", "dissolve", "fade", "match_cut", "whip_pan"]).describe("Transition type."),
-      durationFrames: z.number().int().positive().describe("Transition duration in frames.").optional(),
+      durationFrames: z.number().int().positive().describe("Duration in frames.").optional(),
     })
     .optional()
-    .describe("Transition to next shot; cut means hard cut, omit if unauthored."),
+    .describe("To next shot. cut is hard. Omit if unspecified."),
   keyframe: z
     .object({
       enabled: z
         .boolean()
         .optional()
-        .describe("Set true only for image-plus-video mode: create a first-frame image before the video."),
+        .describe("Only for image-plus-video. Generate first frame first."),
       prompt: z
         .string()
         .optional()
-        .describe("Static first-frame composition, light, pose and environment."),
+        .describe("Still composition, light, pose and setting."),
       modelKey: z
         .string()
         .optional()
-        .describe("Catalog first-frame image model key; omit for saved default."),
+        .describe("Image model key. Omit for saved default."),
       modeId: z
         .string()
         .optional()
-        .describe("First-frame image mode; prefer reference/edit with visual anchors."),
+        .describe("Image mode. Prefer reference/edit for visual anchors."),
       params: z
         .record(generationParamValueSchema)
         .optional()
-        .describe("Parameters declared by the selected first-frame image model."),
+        .describe("Declared image model parameters."),
     })
     .optional()
-    .describe("First-frame image plan within this logical shot."),
+    .describe("This shot's first-frame plan."),
 });
 
 export const storyboardPlanParamsSchema = z.object({
@@ -150,7 +150,7 @@ export const grayModelPropsSchema = z
         "bicycle", "scooter", "sofa", "diningTable", "fridge",
         "washingMachine", "trashBins", "atm", "backpack",
       ]).describe("Gray-model prop kind."),
-      position: z.array(z.number()).length(2).optional().describe("Ground [x,z] meters, relative to the subject at origin."),
+      position: z.array(z.number()).length(2).optional().describe("Ground [x,z] in meters from subject."),
       rotationY: z.number().optional().describe("Yaw in degrees."),
       scale: z.number().optional().describe("Uniform scale (0.1–10, default 1)."),
     }),
@@ -169,7 +169,7 @@ export const stagingReferenceParamsSchema = z.object({
   characters: z
     .array(
       z.object({
-        name: z.string().optional().describe("Character label in the user's language (e.g. '林夏' / '角色A')."),
+        name: z.string().optional().describe("Label in the user's language."),
         pose: z
           .enum([
             "standing",
@@ -187,11 +187,11 @@ export const stagingReferenceParamsSchema = z.object({
             "cheer",
           ])
           .optional()
-          .describe("Body-pose preset; default standing."),
+          .describe("Pose, default standing."),
         facing: z
           .enum(["toward", "away", "camera", "left", "right"])
           .optional()
-          .describe("Facing direction. toward = face the partner / circle center."),
+          .describe("toward faces partner or circle center."),
       }),
     )
     .max(6)
@@ -207,7 +207,7 @@ export const stagingReferenceParamsSchema = z.object({
       height: z
         .enum(["eye", "low", "high", "overhead"])
         .optional()
-        .describe("low = low-angle look up; high = high-angle look down; overhead = top-down."),
+        .describe("low looks up, high down, overhead straight down."),
       shot: z.enum(["wide", "medium", "close"]).describe("Reference framing.").optional(),
     })
     .optional(),

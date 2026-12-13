@@ -1,4 +1,4 @@
-import type { ElicitationClient } from './mcpElicitation'
+import { confirmationMessage, type ElicitationClient } from './mcpElicitation'
 import type { ResultLocale } from './mcpToolResults'
 
 // `nomi_integration action=open_credentials` — the one step in the model-onboarding flow that needs a
@@ -131,11 +131,6 @@ export async function runIntegrationCredentialElicitation(input: {
   // no ticket could be minted. Never a placeholder — the user has to recognise which connection to open.
   const projectionName = String(((opened as Record<string, unknown> | null)?.config as Record<string, unknown> | undefined)?.name || '')
   const manual = (name: string) => ({ mode: 'manual' as const, instructions: COPY.manual(locale, name || projectionName, uiOpened) })
-  const notOpened = (name: string) => ({
-    mode: 'manual' as const,
-    reason: 'not_opened' as const,
-    instructions: COPY.notOpened(locale, name || projectionName, uiOpened),
-  })
   if (!ticket) {
     // No loopback page available in the owning process. The durable handoff already fired, so the
     // in-app route is live; say so rather than leaving the agent to improvise.
@@ -154,7 +149,12 @@ export async function runIntegrationCredentialElicitation(input: {
   if (asked.action !== 'accept') {
     // Not an error: the session is still `needs_credential`, the in-app route is live, and the caller
     // has somewhere to go. Only a page that was opened and then abandoned (below) is a real dead end.
-    return respond(opened, { credentialEntry: notOpened(ticket.display.name) })
+    const reason = asked.action === 'client_error' || asked.action === 'timeout' ? asked.action : 'not_opened'
+    const instructions = COPY.notOpened(locale, ticket.display.name || projectionName, uiOpened)
+    return respond(opened, { credentialEntry: {
+      mode: 'manual', reason,
+      instructions: reason === 'not_opened' ? instructions : `${confirmationMessage(reason, locale, '')} ${instructions}`,
+    } })
   }
 
   // `accept` is consent to open the URL, not proof the key was saved. The session is the only honest
@@ -166,7 +166,7 @@ export async function runIntegrationCredentialElicitation(input: {
     // 轮询读的是会话投影本体（`integration.get` 不包信封），回信时再按信封形状包回去。
     const current = await input.invoke('integration.get', { sessionId: ticket.sessionId }) as Record<string, unknown>
     if (current?.credentialStatus === 'ready') {
-      input.elicitation.notifyComplete(ticket.elicitationId)
+      await input.elicitation.notifyComplete(ticket.elicitationId, input.signal)
       return respond(current)
     }
     if (Date.now() >= deadline) return { kind: 'error', message: COPY.declined(locale) }

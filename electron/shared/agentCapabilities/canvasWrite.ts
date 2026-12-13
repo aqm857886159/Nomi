@@ -33,22 +33,22 @@ const canvasNodeKindSchema = z.enum([
 
 export const plannedNodeSchema = z
   .object({
-    clientId: z.string().trim().min(1).describe("Stable client id for this planned canvas node."),
-    kind: canvasNodeKindSchema.describe("Canvas node kind from the canonical node vocabulary."),
-    title: z.string().trim().min(1).describe("Short user-visible node title."),
+    clientId: z.string().trim().min(1).describe("Stable plan-local ID."),
+    kind: canvasNodeKindSchema,
+    title: z.string().trim().min(1).describe("Short display title."),
     prompt: z
       .string()
       .max(CANVAS_WRITE_MAX_PROMPT_CHARS)
-      .describe("Generation prompt in the user's language; empty for agent-artifact."),
-    position: z.object({ x: z.number().finite().describe("Canvas x coordinate."), y: z.number().finite().describe("Canvas y coordinate.") }).describe("Optional canvas position.").optional(),
-    categoryId: z.string().trim().min(1).describe("Optional canvas category id.").optional(),
-    modelKey: z.string().trim().min(1).describe("Catalog model key from list_models.").optional(),
+      .describe("Generation prompt in the user's language. Empty for agent-artifact."),
+    position: z.object({ x: z.number().finite().describe("Canvas x."), y: z.number().finite().describe("Canvas y.") }).optional(),
+    categoryId: z.string().trim().min(1).optional(),
+    modelKey: z.string().trim().min(1).describe("Catalog model key.").optional(),
     vendor: z
       .string()
       .trim()
       .min(1)
       .optional()
-      .describe("Catalog vendor key paired with modelKey. Keep it only when it comes from the available-models list."),
+      .describe("Listed vendor for modelKey only."),
     // Kept as a wire-compatible alias for older proposals. The renderer and
     // execution path normalize both names to the same canonical node meta;
     // callers must not provide conflicting values.
@@ -57,32 +57,32 @@ export const plannedNodeSchema = z
       .trim()
       .min(1)
       .optional()
-      .describe("Legacy alias of vendor; if both are present they must identify the same catalog vendor."),
-    modeId: z.string().trim().min(1).describe("Optional mode id from list_models.").optional(),
+      .describe("Legacy alias. Must match vendor."),
+    modeId: z.string().trim().min(1).describe("Catalog mode ID.").optional(),
     variantId: z
       .string()
       .trim()
       .min(1)
       .optional()
-      .describe("Optional model-archetype variant (for example standard, fast, or mini), paired with modelKey."),
-    params: z.record(canvasNodeMetaValueSchema).describe("Scalar generation parameters for the selected model.").optional(),
-    referenceSheet: z.boolean().describe("Whether this node is a reusable reference sheet.").optional(),
-    storyboardKeyframe: z.boolean().describe("Whether this node is a storyboard keyframe.").optional(),
-    staticFeatures: z.string().describe("Stable visual features to preserve.").optional(),
-    dynamicFeatures: z.string().describe("Motion or temporal features for the shot.").optional(),
+      .describe("Variant for modelKey, e.g. fast."),
+    params: z.record(canvasNodeMetaValueSchema).describe("Model parameters (scalars).").optional(),
+    referenceSheet: z.boolean().describe("Reusable reference sheet.").optional(),
+    storyboardKeyframe: z.boolean().describe("Storyboard keyframe.").optional(),
+    staticFeatures: z.string().describe("Preserve these features.").optional(),
+    dynamicFeatures: z.string().describe("Motion over time.").optional(),
     // 值有类型，键名开放。`z.record(z.unknown())` 发布出去是 `{"additionalProperties":{}}`
     // ——「随便你」，而执行侧只认标量：模型据此塞进来的嵌套对象会一路走到落盘才炸。
-    metadata: z.record(canvasNodeMetaValueSchema).describe("Additional scalar node metadata.").optional(),
+    metadata: z.record(canvasNodeMetaValueSchema).optional(),
     // agent-artifact（AI 手艺产物）专用：Agent 直接把文件内容交给画布，不调模型生成。
     // 渲染层负责把 content 落盘为项目资产并回填 meta.artifact.url。仅 kind=agent-artifact 可用
     //（superRefine 强制）；fileType 限定文本类（glb 二进制不走文本通道）。
     artifact: z
       .object({
-        fileType: z.enum(["svg", "html", "markdown", "table", "text"]).describe("Text asset format."),
+        fileType: z.enum(["svg", "html", "markdown", "table", "text"]),
         content: z.string().max(CANVAS_WRITE_MAX_PROMPT_CHARS).describe("Exact hand-authored file content."),
       })
       .strict()
-      .describe("Hand-authored file payload for an agent-artifact node.")
+      .describe("Required only for agent-artifact.")
       .optional(),
   })
   .strict()
@@ -114,7 +114,7 @@ export const plannedNodeSchema = z
 // 手抄过一次，写成「text 不能当参考源」，而闸门其实放行文字当提示词上下文（2026-10-21 对账）。
 const EDGE_ADMISSION_FACTS = edgeAdmissionFactsForModels();
 const EDGE_ADMISSION_NOTE =
-  `Text node: it is never a media reference; a generic reference edge (mode omitted or reference) only passes its text as prompt context to: ${EDGE_ADMISSION_FACTS.textContextTargets.join(", ")}. Other modes from a text node are skipped. ` +
+  `Text nodes supply only prompt context to: ${EDGE_ADMISSION_FACTS.textContextTargets.join(", ")}. Only the generic reference mode works for text. ` +
   `These kinds produce nothing to reference: ${EDGE_ADMISSION_FACTS.noOutputKinds.join(", ")}.`;
 
 export const plannedEdgeSchema = z
@@ -125,7 +125,7 @@ export const plannedEdgeSchema = z
       .enum(["reference", "first_frame", "last_frame", "style_ref", "character_ref", "composition_ref"])
       .optional()
       .describe(
-        `Slot semantics: character_ref (cast sheet feeds keyframe), style_ref (scene/style feeds keyframe), composition_ref, first_frame (keyframe image feeds the video's first frame; from a VIDEO source it means last-frame relay, which the user must opt into), last_frame, reference (generic, default). Connect only a reference the TARGET model supports (see its per-mode reference slots in the available-models list). ${EDGE_ADMISSION_NOTE} Unsupported edges are skipped and reported in skippedEdges.`,
+        `Default reference. Keyframes use character_ref for cast, style_ref for style. first_frame uses an image or an explicitly approved video end frame. Check model slots per mode. ${EDGE_ADMISSION_NOTE} Unsupported edges appear in skippedEdges.`,
       ),
   })
   .strict();
@@ -141,7 +141,7 @@ export const plannedEdgeSchema = z
  */
 const plannedEdgesField = jsonTolerantArray(
   z.array(plannedEdgeSchema).max(48),
-  "Reference edges between this plan's nodes (use their clientId) and/or existing real node ids. Submit together with nodes in this same call.",
+  "Existing IDs or new nodes with clientIds in the same call.",
 );
 
 const createCanvasNodesInputSchema = z
@@ -151,7 +151,7 @@ const createCanvasNodesInputSchema = z
       .string()
       .trim()
       .min(1)
-      .describe("One-sentence summary of the plan, shown to the user before confirmation."),
+      .describe("One sentence shown to the user before confirmation."),
     nodes: jsonTolerantArray(z.array(plannedNodeSchema).min(1).max(24)),
     edges: plannedEdgesField.optional(),
     anchorCount: z.number().int().nonnegative().max(24).optional(),
@@ -216,8 +216,8 @@ const storyboardPatchShotsInputSchema = z
         // （实测 28047 / max 28047，零余量）。散文写在 lane 的工具 description 与示例里
         // ——那两处只进内部模型面，对 MCP 载荷是 0 字节。这不是省略，是把话说在
         // 不会顶穿别人预算的那一层。
-        kind: z.enum(["all", "indexes"]).describe("Select all shots or explicit one-based indexes."),
-        indexes: jsonTolerantArray(z.array(z.number().int().min(1).max(24)).min(1).max(24)).describe("One-based shot indexes when kind is indexes.").optional(),
+        kind: z.enum(["all", "indexes"]),
+        indexes: jsonTolerantArray(z.array(z.number().int().min(1).max(24)).min(1).max(24)).describe("One-based, only for kind=indexes.").optional(),
       })
       .strict()
       .superRefine((value, context) => {
@@ -238,13 +238,13 @@ const storyboardPatchShotsInputSchema = z
       }),
     patch: z
       .object({
-        prompt: nonBlankPromptSchema.describe("Replace the selected shot prompt.").optional(),
-        promptAppend: nonBlankPromptSchema.describe("Append text to the selected shot prompt.").optional(),
-        shotKind: z.enum(["image", "video"]).describe("Selected shot media kind.").optional(),
-        durationSec: z.number().int().min(1).max(60).describe("Selected shot duration in seconds.").optional(),
-        aspectRatio: z.string().trim().min(1).describe("Selected shot aspect ratio.").optional(),
-        modelKey: z.string().trim().min(1).describe("Selected shot model key.").optional(),
-        modelVendor: z.string().trim().min(1).describe("Selected shot model vendor.").optional(),
+        prompt: nonBlankPromptSchema.describe("Replace prompt.").optional(),
+        promptAppend: nonBlankPromptSchema.describe("Append to prompt.").optional(),
+        shotKind: z.enum(["image", "video"]).optional(),
+        durationSec: z.number().int().min(1).max(60).optional(),
+        aspectRatio: z.string().trim().min(1).optional(),
+        modelKey: z.string().trim().min(1).optional(),
+        modelVendor: z.string().trim().min(1).optional(),
       })
       .strict()
       .refine((patch) => Object.keys(patch).length > 0, {
@@ -269,29 +269,29 @@ const arrangeStoryboardActionInputSchema = z
 const stagingReferenceActionInputSchema = z
   .object({
     operation: z.literal("create_staging_reference"),
-    shotClientId: canonicalIdSchema.describe("Target shot, keyframe, or video node client id.").optional(),
-    characters: stagingReferenceParamsSchema.shape.characters.describe("Characters and poses in the staging reference."),
-    layout: z.string().trim().min(1).describe("Character layout vocabulary.").optional(),
-    camera: stagingReferenceParamsSchema.shape.camera.describe("Reference camera framing."),
+    shotClientId: canonicalIdSchema.describe("Shot/keyframe/video client ID.").optional(),
+    characters: stagingReferenceParamsSchema.shape.characters.describe("Characters and poses."),
+    layout: z.string().trim().min(1).describe("Character layout.").optional(),
+    camera: stagingReferenceParamsSchema.shape.camera.describe("Camera framing."),
     environment: z.string().trim().min(1).describe("Lighting environment.").optional(),
-    crowd: stagingReferenceParamsSchema.shape.crowd.describe("Optional background crowd grid."),
+    crowd: stagingReferenceParamsSchema.shape.crowd.describe("Background crowd grid."),
     sceneTemplate: z.string().trim().min(1).describe("Gray-model scene template.").optional(),
-    props: stagingReferenceParamsSchema.shape.props.describe("Gray-model props in the reference.").optional(),
-    customBlocking: z.string().trim().min(1).describe("Free-form staging composition instruction.").optional(),
+    props: stagingReferenceParamsSchema.shape.props.describe("Gray-model props.").optional(),
+    customBlocking: z.string().trim().min(1).describe("Free-form staging.").optional(),
   })
   .strict();
 
 const cameraMoveActionInputSchema = z
   .object({
     operation: z.literal("create_camera_move"),
-    shotClientId: canonicalIdSchema.describe("Target shot, keyframe, or video node client id.").optional(),
-    move: z.string().trim().min(1).describe("Canonical camera move vocabulary.").optional(),
-    customMove: z.string().trim().min(1).describe("Free-form camera movement instruction.").optional(),
+    shotClientId: canonicalIdSchema.describe("Shot/keyframe/video client ID.").optional(),
+    move: z.string().trim().min(1).describe("Canonical camera move.").optional(),
+    customMove: z.string().trim().min(1).describe("Free-form camera move.").optional(),
     speed: z.string().trim().min(1).describe("Camera move speed.").optional(),
     shot: z.string().trim().min(1).describe("Camera framing.").optional(),
-    subjectPose: z.string().trim().min(1).describe("Subject pose vocabulary.").optional(),
+    subjectPose: z.string().trim().min(1).describe("Subject pose.").optional(),
     sceneTemplate: z.string().trim().min(1).describe("Gray-model scene template.").optional(),
-    props: cameraMoveParamsObjectSchema.shape.props.describe("Gray-model props in the camera move reference.").optional(),
+    props: cameraMoveParamsObjectSchema.shape.props.describe("Gray-model props.").optional(),
   })
   .strict();
 
@@ -433,7 +433,7 @@ const stagingReferenceActionPiInputSchema = stagingReferenceActionInputSchema
   });
 const cameraMoveActionPiInputSchema = cameraMoveActionInputSchema
   .omit({ operation: true })
-  .extend({ shotClientId: canonicalIdSchema.describe("Target shot, keyframe, or video node client id.") })
+  .extend({ shotClientId: canonicalIdSchema.describe("Shot/keyframe/video client ID.") })
   .superRefine((value, context) => {
     if (!value.move && !value.customMove) {
       context.addIssue({ code: z.ZodIssueCode.custom, message: "move or customMove is required" });
