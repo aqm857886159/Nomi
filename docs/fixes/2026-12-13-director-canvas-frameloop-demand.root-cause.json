@@ -11,6 +11,7 @@
   ],
   "scope_paths": [
     "src/workbench/generationCanvas/nodes/director/scene/DirectorCanvas.tsx",
+    "src/workbench/generationCanvas/nodes/director/scene/PipRenderer.tsx",
     "src/workbench/generationCanvas/nodes/director/scene/environment/SparkHost.tsx",
     "src/workbench/generationCanvas/nodes/director/scene/entities/SplatEntity.tsx",
     "src/workbench/generationCanvas/nodes/director/scene/ViewCamera.tsx",
@@ -58,6 +59,7 @@
     "layer": "src/workbench/generationCanvas/nodes/director/scene/DirectorCanvas.tsx",
     "tests": [
       "src/workbench/generationCanvas/nodes/director/scene/DirectorFrameloopDemand.test.tsx",
+      "src/workbench/generationCanvas/nodes/director/scene/PipRenderer.test.ts",
       "src/workbench/generationCanvas/nodes/director/scene/ViewportPresentation.test.tsx",
       "src/workbench/generationCanvas/nodes/director/scene/environment/SparkHost.test.ts",
       "src/workbench/generationCanvas/nodes/director/scene/ViewCamera.test.ts",
@@ -138,6 +140,7 @@
     "strategy": "Deleted frameloop=\"always\" default and the previewModalPauseCount/beginPreviewModalPause/endPreviewModalPause workaround across directorStore, ActionSelectModal, and DirectorCanvas; consolidated all frameloop transitions and store invalidation inside FrameloopGate and wired SparkRenderer.onDirty plus all 8 imperative invalidate() hooks.",
     "artifacts": [
       "src/workbench/generationCanvas/nodes/director/scene/DirectorCanvas.tsx",
+      "src/workbench/generationCanvas/nodes/director/scene/PipRenderer.tsx",
       "src/workbench/generationCanvas/nodes/director/scene/environment/SparkHost.tsx",
       "src/workbench/generationCanvas/nodes/director/scene/entities/SplatEntity.tsx",
       "src/workbench/generationCanvas/nodes/director/scene/ViewCamera.tsx",
@@ -155,6 +158,7 @@
   },
   "regression_tests": [
     "src/workbench/generationCanvas/nodes/director/scene/DirectorFrameloopDemand.test.tsx",
+    "src/workbench/generationCanvas/nodes/director/scene/PipRenderer.test.ts",
     "src/workbench/generationCanvas/nodes/director/scene/environment/SparkHost.test.ts",
     "src/workbench/generationCanvas/nodes/director/scene/ViewCamera.test.ts",
     "src/workbench/generationCanvas/nodes/director/scene/entities/SplatEntity.test.ts",
@@ -162,6 +166,7 @@
   ],
   "class_regression_tests": [
     "src/workbench/generationCanvas/nodes/director/scene/DirectorFrameloopDemand.test.tsx",
+    "src/workbench/generationCanvas/nodes/director/scene/PipRenderer.test.ts",
     "src/workbench/generationCanvas/nodes/director/scene/environment/SparkHost.test.ts",
     "src/workbench/generationCanvas/nodes/director/scene/ViewCamera.test.ts",
     "src/workbench/generationCanvas/nodes/director/scene/entities/SplatEntity.test.ts",
