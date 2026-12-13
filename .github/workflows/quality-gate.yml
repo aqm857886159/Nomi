@@ -588,6 +588,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Build selected desktop surfaces once
+        id: build
         run: pnpm run build
       - name: Core flow smoke
         run: xvfb-run -a pnpm run test:core-smoke -- --fixture ${{ matrix.fixture }}
@@ -598,6 +599,13 @@ jobs:
       - name: Canvas follow-hand structural
         if: matrix.fixture == 'empty'
         run: xvfb-run -a node tests/ux/canvas-follow-hand.perf.mjs --structural
+      # 渲染包装了哪些 npm 包（docs/engineering/direction-checks/2026-12-14-renderer-bundle-node-only-deps.md）：
+      # 读上面同一次构建的 hidden sourcemap，按包对照提交的清单 docs/engineering/renderer-bundle-packages.json，
+      # 清单外的新包或单包变化超过 10KB 就红，点名包名、字节数和第一跳。只读不写，几秒钟；
+      # 只在阻断的 empty 格跑，冒烟红了也照判（只要构建成功）。
+      - name: Renderer bundle packages
+        if: ${{ !cancelled() && matrix.fixture == 'empty' && steps.build.outcome == 'success' }}
+        run: node scripts/check-renderer-bundle-packages.mjs
       - name: Upload walkthrough evidence
         if: always()
         uses: actions/upload-artifact@v7
