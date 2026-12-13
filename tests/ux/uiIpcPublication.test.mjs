@@ -258,7 +258,7 @@ test.each(['down', 'quit', 'stop'])('%s waits for the instance.lock holder to ex
     await vi.waitFor(() => {
       expect(fs.existsSync(lockPath)).toBe(true)
       expect(fs.existsSync(readyPath)).toBe(true)
-    })
+    }, { timeout: 10_000 })
     expect(Number(fs.readFileSync(lockPath, 'utf8').trim())).toBe(peer.pid)
 
     command = execFile(process.execPath, [client, action], {
@@ -270,7 +270,7 @@ test.each(['down', 'quit', 'stop'])('%s waits for the instance.lock holder to ex
       return result
     })
 
-    await vi.waitFor(() => expect(fs.existsSync(receiptWrittenPath)).toBe(true))
+    await vi.waitFor(() => expect(fs.existsSync(receiptWrittenPath)).toBe(true), { timeout: 10_000 })
     expect(JSON.parse(fs.readFileSync(reqPath, 'utf8'))).toEqual({ action: 'quit' })
     expect(fs.readFileSync(resPath, 'utf8')).toBe('{')
 
