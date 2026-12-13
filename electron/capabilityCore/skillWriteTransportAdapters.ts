@@ -1,4 +1,4 @@
-import { safeTransportFailure } from "./transportFailure";
+import { safeTransportFailure, throwInputInvalid } from "./transportFailure";
 import { createHash } from "node:crypto";
 
 import type { RuntimeToolCall, RuntimeToolDecision } from "../shared/agentCapabilities/transportContracts";
@@ -69,10 +69,12 @@ const PUBLIC_FAILURE_CODES = new Set([
   "capability_cancelled",
   "capability_execution_failed",
   "capability_surface_unavailable",
+  "skill_invalid",
 ]);
 
-function failure(code: string): Extract<RuntimeToolDecision, { ok: false }> {
-  return safeTransportFailure({ code }, { allowedCodes: PUBLIC_FAILURE_CODES, fallbackCode: "capability_execution_failed" });
+function failure(error: unknown, fallbackCode = "capability_execution_failed"): Extract<RuntimeToolDecision, { ok: false }> {
+  const input = typeof error === "string" ? { code: error } : error;
+  return safeTransportFailure(input, { allowedCodes: PUBLIC_FAILURE_CODES, fallbackCode });
 }
 
 function stableJson(value: unknown): string {
@@ -149,15 +151,19 @@ export function createPiSkillWriteTransportAdapter(
       let args: SkillWriteInput;
       try {
         args = skillWriteInputForAlias(call.toolName, call.args) as SkillWriteInput;
-      } catch {
-        throw Object.assign(new Error("capability_input_invalid"), { code: "capability_input_invalid" });
+      } catch (error) {
+        throwInputInvalid(error, { args: call.args });
       }
 
       // A skill is one file: SKILL.md, whose frontmatter is the whole manifest.
       const pkg = buildSkillPackage(args.dirName, { "SKILL.md": args.skillMarkdown }, now());
       const validated = validateSkillPackage(pkg);
       if (!validated.ok) {
-        throw Object.assign(new Error("capability_input_invalid"), { code: "capability_input_invalid" });
+        const fieldPath = validated.error.includes("dirName") ? "dirName" : "skillMarkdown";
+        throwInputInvalid(new Error(validated.error), {
+          detail: validated.error,
+          issues: [{ path: fieldPath, kind: "invalid", note: validated.error }],
+        });
       }
       const inputHash = digest("input", { operation: args.operation, dirName: args.dirName, files: pkg.files });
       const actionHash = digest("action", {
@@ -201,13 +207,17 @@ export function createPiSkillWriteTransportAdapter(
           };
         }
         const imported = importPackage(prepared.pkg);
-        if (!imported.ok) return failure("capability_execution_failed");
+        if (!imported.ok) {
+          return failure({
+            code: "skill_invalid",
+            detail: imported.error,
+            issues: [{ path: "skillMarkdown", kind: "invalid", note: imported.error }],
+          });
+        }
         const result = await resultFromImport(imported, prepared.pkg, readRecords);
         return { ok: true, result, proposalId: approval.receiptProposalId, silent: true };
       } catch (error) {
-        return failure(error && typeof error === "object" && typeof (error as { code?: unknown }).code === "string"
-          ? (error as { code: string }).code
-          : "capability_execution_failed");
+        return failure(error);
       }
     },
 

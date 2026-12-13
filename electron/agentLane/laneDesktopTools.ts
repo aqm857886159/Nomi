@@ -65,6 +65,7 @@ function resultOf(decision: RuntimeToolDecision | null, toolName: string): unkno
       admission: decision?.admission,
       issues: decision?.issues,
       problem: decision?.problem,
+      diagnostics: decision?.diagnostics,
       ...(decision && typeof decision.submissionStarted === 'boolean' ? { submissionStarted: decision.submissionStarted } : {}),
       fallbackCode: 'capability_unsupported',
       ...(advice ? { advice } : {}),

@@ -19,6 +19,14 @@
  */
 import { generationProblemOf, type GenerationProblem } from "../generationProblem";
 import { CLOSED_TRAJECTORY_TOOL_FAILURE_CODES } from "../observability/errorTaxonomy";
+import type { CapabilityRecoveryAction, CapabilityTargetSurface } from "../agentCapabilities/capabilityErrorProjection";
+
+const RECOVERY_ACTIONS: ReadonlySet<string> = new Set<CapabilityRecoveryAction>([
+  "open-settings", "refresh-state", "re-auth", "retry-turn", "feedback",
+]);
+const TARGET_SURFACES: ReadonlySet<string> = new Set<CapabilityTargetSurface>([
+  "creation", "storyboard", "generation", "preview",
+]);
 
 /**
  * 一条入参问题属于哪一类。面板按它出本地话（「没有这个字段，是不是要写 X」「要填 A、B 之一」……），
@@ -68,6 +76,10 @@ export interface LaneToolPublicFailure {
    * 0.24 及以前的转录没有这一格：面板照旧按 `code` + `issues` 说，一个字都不变。
    */
   readonly problem?: GenerationProblem;
+  /** Optional closed recovery action for creator UI (open-settings / refresh-state / re-auth / retry-turn / feedback). */
+  readonly recoveryAction?: CapabilityRecoveryAction;
+  /** Optional closed target surface hint when failure originates from another surface. */
+  readonly targetSurface?: CapabilityTargetSurface;
 }
 
 /** 从工具结果的 `details` 里读回信封。形状不对就当没有——历史转录里什么版本都可能有。 */
@@ -84,6 +96,10 @@ export function laneToolFailureOf(details: unknown): LaneToolPublicFailure | und
     ...(Array.isArray(record.issues) ? { issues: record.issues.flatMap(publicIssueOf) } : {}),
     ...(typeof record.useInstead === "string" ? { useInstead: record.useInstead } : {}),
     ...(problemOf(record.problem)),
+    ...(typeof record.recoveryAction === "string" && RECOVERY_ACTIONS.has(record.recoveryAction)
+      ? { recoveryAction: record.recoveryAction as CapabilityRecoveryAction } : {}),
+    ...(typeof record.targetSurface === "string" && TARGET_SURFACES.has(record.targetSurface)
+      ? { targetSurface: record.targetSurface as CapabilityTargetSurface } : {}),
   };
 }
 
