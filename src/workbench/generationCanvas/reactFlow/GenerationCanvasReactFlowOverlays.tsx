@@ -50,9 +50,9 @@ type GenerationCanvasReactFlowOverlaysProps = {
   onImportContextFiles: (files: File[]) => void
   onAddConnectedNode: (kind: GenerationNodeKind) => void
   hasBatchPlanPreview: boolean
-  zoom: number
-  zoomPercent: number
-  offset: { x: number; y: number }
+  zoom?: number
+  zoomPercent?: number
+  offset?: { x: number; y: number }
   stageSize: { width: number; height: number }
   minimapVisible: boolean
   onToggleMinimap: () => void
