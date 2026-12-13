@@ -25,6 +25,7 @@ import {
   preloadModelOptions,
   resetCatalogStoreForTests,
   selectModelOptionsState,
+  subscribeCatalogStore,
 } from './modelCatalogCache'
 import { deriveModelCatalogStatus } from './modelCatalogStatus'
 import { derivePublishedExecution } from '../../electron/shared/modelPublication'
@@ -458,6 +459,48 @@ describe('applyPushedCatalogSnapshot monotonic revision & single-store tri-state
     const v3 = { ...v2, revision: 3, models: [row('model-v3')] }
     expect(applyPushedCatalogSnapshot(v3)).toBe('applied')
     expect(selectModelOptionsState('image').options.map((o) => o.value)).toEqual(['model-v3'])
+    resetCatalogStoreForTests()
+  })
+
+  it('preserves selector & options reference identity across unrelated empty-bucket and health merges (prevents React effect loops)', async () => {
+    resetCatalogStoreForTests()
+    const { getWorkbenchModelCatalogHealth } = await import('../workbench/api/modelCatalogApi')
+    const { getCatalogHealth } = await import('./modelCatalogCache')
+    const healthMock = vi.mocked(getWorkbenchModelCatalogHealth)
+    mocks.listVendors.mockResolvedValue([{ key: 'relay', name: 'Relay', enabled: true, authType: 'none' }])
+    mocks.listModels.mockImplementation(async (params?: { kind?: string }) => (
+      params?.kind === 'image' ? [row('stable-img', ['text_to_image', 'image_edit'])] : []
+    ))
+    healthMock.mockResolvedValue({
+      ok: true,
+      counts: { vendors: 1, enabledVendors: 1, models: 1, enabledModels: 1, mappings: 1, enabledMappings: 1, enabledApiKeys: 1 },
+      byKind: [{ kind: 'image', enabledModels: 1, executableModels: 1 }],
+      issues: [],
+    })
+
+    await preloadModelOptions('image', 'any-published')
+    await getCatalogHealth()
+    const before = selectModelOptionsState('image', 'any-published')
+    expect(before.options.map((o) => o.value)).toEqual(['stable-img'])
+
+    // First text empty-bucket merge registers 'text' in loadedKinds but must NOT invalidate 'image:*' options or projection.
+    await preloadModelOptions('text')
+    const afterFirstText = selectModelOptionsState('image', 'any-published')
+    expect(afterFirstText).toBe(before)
+    expect(afterFirstText.options).toBe(before.options)
+
+    // Subsequent repeated empty-bucket reads for 'text' must be a complete no-op with zero store emissions.
+    let emissions = 0
+    const unsub = subscribeCatalogStore(() => { emissions += 1 })
+    try {
+      await preloadModelOptions('text')
+      await preloadModelOptions('text')
+    } finally {
+      unsub()
+    }
+    expect(emissions).toBe(0)
+    expect(selectModelOptionsState('image', 'any-published')).toBe(before)
+    expect(selectModelOptionsState('image', 'any-published').options).toBe(before.options)
     resetCatalogStoreForTests()
   })
 })

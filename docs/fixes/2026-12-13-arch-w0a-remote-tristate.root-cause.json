@@ -290,6 +290,7 @@
     ]
   },
   "regression_tests": [
+    "electron/catalogReadChannelsPureRead.test.ts",
     "electron/catalog/catalogReadCache.test.ts",
     "electron/catalog/catalogSnapshotProjection.test.ts",
     "electron/capabilityCore/modelOnboarding/credentialInvariants.test.ts",

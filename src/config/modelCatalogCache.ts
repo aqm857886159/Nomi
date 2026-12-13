@@ -27,6 +27,7 @@ export type RendererCatalogSnapshot = Readonly<{
   mappings: readonly unknown[] | undefined
   health: ModelCatalogHealthDto | null
   fullModelsLoaded: boolean
+  vendorsLoaded: boolean
   loadedKinds: ReadonlySet<BillingModelKind>
   mappingsResolved: boolean
   seededOptions?: ReadonlyMap<string, readonly ModelOption[]>
@@ -47,6 +48,7 @@ export type ProjectedModelOptionsState = Readonly<{
 
 type ChannelMappingsSnapshot = Readonly<{ loaded: boolean; list: readonly unknown[] | undefined }>
 const NOT_LOADED_MAPPINGS: ChannelMappingsSnapshot = Object.freeze({ loaded: false, list: undefined })
+const EMPTY_OPTIONS: ModelOption[] = Object.freeze([]) as unknown as ModelOption[]
 const ALL_CATALOG_KINDS: ReadonlySet<BillingModelKind> = new Set(['text', 'image', 'video', 'audio', 'model3d'])
 const RESIDENT_CATALOG_KINDS: readonly NodeKind[] = ['image', 'video', 'audio', 'model3d', 'text']
 
@@ -58,6 +60,7 @@ function emptySnapshot(revision: number): RendererCatalogSnapshot {
     mappings: undefined,
     health: null,
     fullModelsLoaded: false,
+    vendorsLoaded: false,
     loadedKinds: new Set<BillingModelKind>(),
     mappingsResolved: false,
   })
@@ -80,6 +83,7 @@ const store = {
   storeVersion: 0,
   computedOptionsByKey: new Map<string, ModelOption[]>(),
   projectedOptionsMemo: new Map<string, ProjectedModelOptionsState>(),
+  lastProjectedByKey: new Map<string, ProjectedModelOptionsState>(),
   channelMappingsMemo: NOT_LOADED_MAPPINGS as ChannelMappingsSnapshot,
 }
 
@@ -184,11 +188,26 @@ function getOrComputeOptions(
   return computed
 }
 
-function commitReadySnapshot(next: RendererCatalogSnapshot): RendererCatalogSnapshot {
+function invalidateComputedOptions(scope: 'all' | BillingModelKind | null): void {
+  if (scope === null) return
+  if (scope === 'all') {
+    store.computedOptionsByKey.clear()
+    return
+  }
+  const prefix = `${scope}:`
+  for (const key of store.computedOptionsByKey.keys()) {
+    if (key.startsWith(prefix)) store.computedOptionsByKey.delete(key)
+  }
+}
+
+function commitReadySnapshot(
+  next: RendererCatalogSnapshot,
+  invalidatedScope: 'all' | BillingModelKind | null = 'all',
+): RendererCatalogSnapshot {
   const frozen = Object.freeze(next)
   store.state = { status: 'ready', data: frozen, revision: frozen.revision }
   store.lastGoodSnapshot = frozen
-  store.computedOptionsByKey.clear()
+  invalidateComputedOptions(invalidatedScope)
   if (frozen.vendors.length > 0 && frozen.models.length > 0) {
     for (const kind of RESIDENT_CATALOG_KINDS) {
       const mode = defaultPublishedMode(kind)
@@ -206,15 +225,38 @@ function mergePartialIntoSnapshot(
     mergeBucket?: { kind: BillingModelKind; rows: readonly ModelCatalogModelDto[] }
   },
 ): RendererCatalogSnapshot {
-  const base = currentLiveSnapshot() ?? emptySnapshot(store.lastAppliedMainRevision || store.generation + 1)
+  const live = currentLiveSnapshot()
+  const base = live ?? emptySnapshot(store.lastAppliedMainRevision || store.generation + 1)
   let models = patch.models ?? base.models
   let loadedKinds = patch.loadedKinds ?? base.loadedKinds
+  let bucketChanged = false
   if (patch.mergeBucket) {
     const { kind, rows } = patch.mergeBucket
-    models = Object.freeze([...base.models.filter((row) => row.kind !== kind), ...rows])
-    const nextKinds = new Set(base.loadedKinds)
-    nextKinds.add(kind)
-    loadedKinds = nextKinds
+    const existing = snapshotModelsForKind(base, kind)
+    const emptyUnchanged = existing.length === 0 && rows.length === 0
+    if (!emptyUnchanged) {
+      models = Object.freeze([...base.models.filter((row) => row.kind !== kind), ...rows])
+      bucketChanged = true
+    }
+    if (!base.loadedKinds.has(kind)) {
+      const nextKinds = new Set(base.loadedKinds)
+      nextKinds.add(kind)
+      loadedKinds = nextKinds
+      bucketChanged = true
+    }
+  }
+  const hasOtherPatch = patch.revision !== undefined
+    || patch.vendors !== undefined
+    || patch.models !== undefined
+    || patch.mappings !== undefined
+    || patch.health !== undefined
+    || patch.fullModelsLoaded !== undefined
+    || patch.vendorsLoaded !== undefined
+    || patch.loadedKinds !== undefined
+    || patch.mappingsResolved !== undefined
+    || patch.seededOptions !== undefined
+  if (live && patch.mergeBucket && !bucketChanged && !hasOtherPatch) {
+    return live
   }
   const next: RendererCatalogSnapshot = {
     revision: patch.revision ?? Math.max(base.revision, store.lastAppliedMainRevision, 1),
@@ -223,6 +265,7 @@ function mergePartialIntoSnapshot(
     mappings: patch.mappings !== undefined ? patch.mappings : base.mappings,
     health: patch.health !== undefined ? patch.health : base.health,
     fullModelsLoaded: patch.fullModelsLoaded ?? base.fullModelsLoaded,
+    vendorsLoaded: patch.vendorsLoaded ?? base.vendorsLoaded,
     loadedKinds,
     mappingsResolved: patch.mappingsResolved ?? base.mappingsResolved,
     ...(patch.seededOptions !== undefined
@@ -231,7 +274,13 @@ function mergePartialIntoSnapshot(
         ? { seededOptions: base.seededOptions }
         : {}),
   }
-  return commitReadySnapshot(next)
+  const invalidatedScope: 'all' | BillingModelKind | null =
+    patch.vendors !== undefined || patch.models !== undefined || patch.seededOptions !== undefined
+      ? 'all'
+      : patch.mergeBucket
+        ? patch.mergeBucket.kind
+        : null
+  return commitReadySnapshot(next, invalidatedScope)
 }
 
 function normalizeSnapshotPayload(raw: unknown): RendererCatalogSnapshot | null {
@@ -246,6 +295,7 @@ function normalizeSnapshotPayload(raw: unknown): RendererCatalogSnapshot | null 
     mappings: Array.isArray(candidate.mappings) ? Object.freeze([...candidate.mappings]) : undefined,
     health: candidate.health ?? null,
     fullModelsLoaded: true,
+    vendorsLoaded: true,
     loadedKinds: ALL_CATALOG_KINDS,
     mappingsResolved: true,
   })
@@ -295,6 +345,7 @@ export function resetCatalogStoreForTests(): void {
   store.lastGoodSnapshot = null
   store.lastGoodOptionsByKey.clear()
   store.computedOptionsByKey.clear()
+  store.lastProjectedByKey.clear()
   clearInFlightAndErrors()
   store.state = { status: 'uninitialized' }
   emit()
@@ -385,6 +436,7 @@ export async function hydrateModelCatalog(
         mappings: mappingsResult,
         health,
         fullModelsLoaded: true,
+        vendorsLoaded: true,
         loadedKinds: ALL_CATALOG_KINDS,
         mappingsResolved: true,
       })
@@ -415,8 +467,8 @@ async function fetchVendorRows(): Promise<readonly ModelCatalogVendorDto[]> {
     try {
       const vendors = await listWorkbenchModelCatalogVendors()
       const list = Object.freeze(Array.isArray(vendors) ? vendors : [])
-      if (generation === store.generation && list.length > 0) {
-        mergePartialIntoSnapshot({ vendors: list })
+      if (generation === store.generation && (list.length > 0 || !currentLiveSnapshot()?.vendorsLoaded)) {
+        mergePartialIntoSnapshot({ vendors: list, vendorsLoaded: true })
       }
       return list
     } finally {
@@ -500,8 +552,10 @@ async function loadBucketRows(catalogKind: BillingModelKind): Promise<readonly M
       const rows = await listWorkbenchModelCatalogModels({ kind: catalogKind, enabled: true })
       const list = Object.freeze(Array.isArray(rows) ? rows : [])
       if (generation === store.generation) {
-        store.bucketErrors.delete(catalogKind)
-        mergePartialIntoSnapshot({ mergeBucket: { kind: catalogKind, rows: list } })
+        const clearedError = store.bucketErrors.delete(catalogKind)
+        const prev = currentLiveSnapshot()
+        const next = mergePartialIntoSnapshot({ mergeBucket: { kind: catalogKind, rows: list } })
+        if (clearedError && next === prev) emit()
       }
       return list
     } catch (caught: unknown) {
@@ -544,8 +598,7 @@ export async function preloadModelOptions(
     const computed = generation === store.generation
       ? getOrComputeOptions(rows, vendors, requiredMode, cacheKey)
       : optionsFromRows(rows, vendors, requiredMode)
-    if (generation === store.generation) {
-      store.bucketErrors.delete(catalogKind)
+    if (generation === store.generation && store.bucketErrors.delete(catalogKind)) {
       emit()
     }
     return computed
@@ -575,7 +628,7 @@ export async function hydrateModelCatalogBucket(
   const bucketLoaded = Boolean(live && (live.fullModelsLoaded || live.loadedKinds.has(catalogKind)))
   const healthLoaded = Boolean(live?.health)
   const hasBucketError = store.bucketErrors.has(catalogKind)
-  if (bucketLoaded && healthLoaded && (live?.vendors.length ?? 0) > 0) return
+  if (bucketLoaded && healthLoaded && live?.vendorsLoaded) return
   if (hasBucketError && (healthLoaded || store.healthError)) return
 
   if (store.state.status === 'uninitialized') {
@@ -671,6 +724,21 @@ export function optionsAfterReadFailure(
   return peekLastGoodModelOptions(kind, requiredMode) ?? current
 }
 
+function sameCollectionState(
+  a: CollectionRemoteState<ModelOption, Error, EmptyCatalogReason>,
+  b: CollectionRemoteState<ModelOption, Error, EmptyCatalogReason>,
+): boolean {
+  if (a === b) return true
+  if (a.status !== b.status) return false
+  switch (a.status) {
+    case 'uninitialized': return true
+    case 'loading': return a.stale === (b as typeof a).stale
+    case 'ready': return a.items === (b as typeof a).items && a.revision === (b as typeof a).revision
+    case 'confirmed_empty': return a.reason === (b as typeof a).reason && a.revision === (b as typeof a).revision
+    case 'failed': return a.error === (b as typeof a).error && a.stale === (b as typeof a).stale
+  }
+}
+
 export function selectModelOptionsState(
   kind?: NodeKind,
   requiredMode?: ModelQueryMode,
@@ -688,10 +756,10 @@ export function selectModelOptionsState(
   const healthError = store.healthError
   const health = live?.health ?? null
 
-  let options: ModelOption[] = []
+  let options: ModelOption[] = EMPTY_OPTIONS
   let hasBucketRows = false
   if (seeded) {
-    options = [...seeded]
+    options = seeded as ModelOption[]
     hasBucketRows = options.length > 0
   } else if (live) {
     const rows = snapshotModelsForKind(live, catalogKind)
@@ -703,7 +771,7 @@ export function selectModelOptionsState(
 
   if (options.length === 0 && (error || healthError)) {
     const stale = store.lastGoodOptionsByKey.get(cacheKey)
-    if (stale) options = [...stale]
+    if (stale) options = stale as ModelOption[]
   }
 
   const bucketSettled = Boolean(seeded)
@@ -727,16 +795,34 @@ export function selectModelOptionsState(
     revision: live?.revision ?? 0,
   })
 
+  const prev = store.lastProjectedByKey.get(cacheKey)
+  const nextLoading = derived.status === 'loading'
+  if (
+    prev
+    && prev.options === options
+    && prev.error === error
+    && prev.healthError === healthError
+    && prev.loading === nextLoading
+    && prev.health === health
+    && prev.status === derived.status
+    && prev.statusMessage === derived.message
+    && sameCollectionState(prev.catalogState, derived.catalogState)
+  ) {
+    store.projectedOptionsMemo.set(cacheKey, prev)
+    return prev
+  }
+
   const result: ProjectedModelOptionsState = Object.freeze({
     options,
     catalogState: derived.catalogState,
     error,
     healthError,
-    loading: derived.status === 'loading',
+    loading: nextLoading,
     health,
     status: derived.status,
     statusMessage: derived.message,
   })
+  store.lastProjectedByKey.set(cacheKey, result)
   store.projectedOptionsMemo.set(cacheKey, result)
   return result
 }
