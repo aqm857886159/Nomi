@@ -4,6 +4,14 @@
 改动名：修 Agent 263KB availableModels IPC 溢出、错误条被洗成「生成失败」及本地协议 200/206 刷屏  线/负责人：agent-ipc-error-fixer  类别：[新界面][其他]
 ```
 
+## 先查别人
+
+- **依赖里已有？** `@earendil-works/pi-coding-agent` 在 `SettingsManager` 只维护单一默认 LLM 模型偏好，不认识 Nomi 主进程目录可用性续任与单发/面板双端对账（`node_modules/@earendil-works/pi-coding-agent/docs/settings.md:30`）；`@earendil-works/pi-agent-core` `compaction` 由调用方自传 `streamFn`（`electron/agentLane/laneContextBudget.mts:1`）。
+- **仓库里已有？** 主进程已有 `readCatalog` 与 `agentModelEntriesFromCatalog` 作为模型目录单一真源（`electron/catalog/catalogStore.ts:1`），面板层已有模型清单与可用性解析逻辑（`src/workbench/ai/v4/useAgentPanelV4Data.ts:1`），错配在于渲染层把全量列表又塞回 `availableModels` 经 IPC 回传给主进程（`electron/agentLane/laneDesktopInput.ts:98`）。
+- **生态里已有？** Electron 官方 IPC 最佳实践建议按 ID / 主进程读源替代跨进程搬运大对象，错误通道统一以结构化机器码传递至渲染层投影（https://www.electronjs.org/docs/latest/tutorial/ipc）。
+- **TikHub 自媒体 / 真实反馈里怎么说？** 真实创作者在 Cloudflare 反馈 `NF-1213-0001` / `NF-1213-0002` 中接入 6 家供应商（154 个可用模型）后连续发送失败且错误被洗成「生成失败」、无法定位问题（https://dash.cloudflare.com/）。
+- **结论**：复用主进程既有 `readCatalog` / `readVendorPreferenceSettings` 与 `@earendil-works/pi-ai` 流式核心，只登记两处最小胶合边界：`lane-context-config`（`electron/agentLane/laneDesktopAvailableModels.ts`）与 `single-shot-model-pref-heal`（`src/workbench/ai/resolveUsableAssistantModelPref.ts`）。
+
 ### 功能分类
 - [x] 新界面 / 改交互
 - [x] 隐私告知与更新提醒
