@@ -4,7 +4,7 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { COMPOSER_SKILL, SKILL_POPOVER, clearComposerText } from './agent-runtime-walk-support.mjs'
-import { newProjectEntry, openRailDrawer } from './_shell.mjs'
+import { newProjectEntry, openRailDrawer, setAppLanguage } from './_shell.mjs'
 const output = path.resolve('docs/design/verification/2026-09-09-skill-library')
 fs.mkdirSync(output, { recursive: true })
 const run = await launchNomiApp({ name: 'skill-library-cards', settleMs: 0,
@@ -42,6 +42,35 @@ try {
   await page.screenshot({ path: path.join(output, '02-detail.png') })
   await detail.getByRole('button', { name: '放进对话', exact: true }).click()
   await expect(page.locator('[data-v4-chip="skill"]').first()).toContainText('跨镜一致性')
+  // 入仓的第三方技能「Seedance 2 提示词写法」：中英界面各走一遍——技能库搜得到（名字随界面语言）、详情里带出处与许可、放进对话后芯片挂上。
+  // 选这条而不是 lane-live-skills：这条本来就走「技能库 → 详情 → 放进对话」，且是唯一量到真实内置技能卡的那条；lane-live 走的是导入用户技能。
+  const intake = { 'zh-CN': { search: 'Seedance 2 提示词写法', title: 'Seedance 2 提示词写法', add: '放进对话' }, en: { search: 'Seedance 2 prompts', title: 'Seedance 2 prompts', add: 'Add to chat' } }
+  // 先英后中：做完界面回到中文，后面的步骤都按中文文案找东西。
+  for (const locale of ['en', 'zh-CN']) {
+    await setAppLanguage(page, locale)
+    const text = intake[locale]
+    await page.locator(COMPOSER_SKILL).first().click()
+    await page.locator(SKILL_POPOVER).first().locator('[data-v4-skill-footer="true"]').click()
+    const library = page.locator('[data-skill-drop-zone]')
+    await proveProbe(library.locator('[data-skill-card]'), '真实技能卡片已加载')
+    await library.locator('input[type="search"]').fill(text.search)
+    const card = library.locator('[data-skill-card="skill:seedance-2-prompt-guide"]')
+    await card.scrollIntoViewIfNeeded()
+    await expect(card, `${locale}：技能库里搜不到「${text.title}」`).toBeVisible()
+    await expect.poll(async () => (await card.boundingBox())?.x ?? -1, { message: `${locale}：技能库抽屉没滑到位` }).toBeGreaterThan(60)
+    await expect(card).toContainText(text.title)
+    await expect.poll(() => card.locator('img').evaluate(img => img.complete && img.naturalWidth > 0), { message: `${locale}：封面没出来` }).toBe(true)
+    await page.screenshot({ path: path.join(output, `07-seedance-library.${locale}.png`) })
+    await card.click()
+    const seedance = page.getByRole('dialog', { name: text.title, exact: true })
+    await expect(seedance.getByRole('heading', { name: text.title, exact: true })).toBeVisible()
+    await expect(seedance).toContainText('MIT')
+    await expect(seedance).not.toContainText('metadata:')
+    await page.screenshot({ path: path.join(output, `07b-seedance-detail.${locale}.png`) })
+    await seedance.getByRole('button', { name: text.add, exact: true }).click()
+    await expect(page.locator('[data-v4-chip="skill"]').filter({ hasText: text.title }).first(), `${locale}：放进对话后芯片没挂上「${text.title}」`).toBeVisible()
+    await page.screenshot({ path: path.join(output, `08-seedance-attached.${locale}.png`) })
+  }
   await page.locator(COMPOSER_SKILL).first().click()
   const selectedPicker = page.locator(SKILL_POPOVER).first()
   await expandGroups(selectedPicker)
@@ -112,7 +141,7 @@ try {
   await page.getByRole('button', { name: '撤销', exact: true }).last().click()
   await expect(editor).toHaveText('')
   await expect(page.locator('[data-effect-chip]')).toHaveCount(4)
-  fs.writeFileSync(path.join(output, 'journey.json'), JSON.stringify({ passed: true, paidCalls: 0, tasks: ['search and add skill to chat', 'filter and preview picker', 'add effect to canvas from prompt library, apply effect and undo'] }, null, 2) + '\n')
+  fs.writeFileSync(path.join(output, 'journey.json'), JSON.stringify({ passed: true, paidCalls: 0, tasks: ['search and add skill to chat', 'filter and preview picker', 'add effect to canvas from prompt library, apply effect and undo', 'find the ingested Seedance 2 skill in zh and en, add to chat'] }, null, 2) + '\n')
 } catch (error) {
   console.error(error)
   await page.screenshot({ path: path.join(output, 'FAIL.png') }).catch(captureError => console.error(captureError))
