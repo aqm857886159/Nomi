@@ -1,0 +1,215 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-13-site-build-no-git-tags",
+  "problem_type": "官网静态构建隐式读取 git 标签且合并扫描未校验部署检查，无标签浅克隆部署静默退回空值并上生产",
+  "symptom": "线上 https://nomiaqm.com/skills/director-3dbox 与 /en/skills/director-3dbox 返回 404，12 个导演技能页缺少 3D-BOX 卡片，/changelog 有 18 个版本缺少 cl-date 日期；无标签浅克隆跑 WORKERS_CI=1 pnpm run build:site 产生 34 个文件差异；PR #1896 头 60f23d0c1 的 Workers Builds: nomi 为 FAILURE 时 merge-preflight 仍报扫描干净。",
+  "direct_cause": "scripts/site/export-site-data.mts 在生成模式调用 resolveReleasedVersion 读 git tag，scripts/marketing/changelog-page.mjs 调用 readGitTagDates 读 git tag，拿不到标签时两处均静默退回 null/空表；Cloudflare Workers Builds 使用无标签浅克隆执行 pnpm run build:site，导致带 available-since 的技能页被当孤儿删除、更新日志日期丢失；同时 CI 检出 fetch-depth: 0 带全量标签掩盖了浅克隆退化，且 scripts/merge-preflight.mjs 未检查 Workers Builds: nomi。",
+  "class_root": "静态站构建输入存在「已提交 JSON 数据」与「构建机器本地 git 标签 / 环境变量 / 跨平台重光栅化」双源分叉，且缺少无标签浅克隆部署同构门岗与正式部署检查（Workers Builds: nomi）合并阻断。",
+  "affected_population": [
+    "访问官网 https://nomiaqm.com 的全部中英文用户与搜索引擎：/skills/director-3dbox 404、导演技能互链缺卡、/changelog 历史发版日期丢失",
+    "合并与发布流程：PR 头 Workers Builds: nomi 失败时合并前扫描未拦截，合入主干即中断官网正式部署"
+  ],
+  "scope_paths": [
+    "scripts/site/",
+    "scripts/marketing/changelog-page.mjs",
+    "scripts/build-marketing-docs.mjs",
+    "package.json",
+    ".github/workflows/site-data-sync.yml",
+    ".github/workflows/quality-gate.yml",
+    "scripts/validation-policy.mjs",
+    "scripts/merge-preflight.mjs",
+    "marketing/data/",
+    "docs/engineering/concept-owners/"
+  ],
+  "entry_points": [
+    "scripts/site/export-site-data.mts：releasedVersionForExport，技能导出过滤读取最新已发布版本入口",
+    "scripts/marketing/changelog-page.mjs：loadReleaseEntries，更新日志页读取各正式版发布日期入口",
+    "scripts/site/refresh-releases.mjs：refreshSiteReleases，从正式版 git 标签刷新已提交版本号与日期的唯一写口",
+    ".github/workflows/site-data-sync.yml：Fetch release tags 后的显式刷新步骤",
+    ".github/workflows/quality-gate.yml：Simulated shallow deploy rebuild 无标签浅克隆重建门岗",
+    "scripts/merge-preflight.mjs：workersBuildCheckVerdict，合并前扫描对 Workers Builds: nomi 的阻断判定"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://developers.cloudflare.com/workers/ci-cd/builds/",
+      "checked_at": "2026-12-13",
+      "purpose": "核实 Cloudflare Workers Builds 默认以无标签浅克隆检出并注入 WORKERS_CI=1 执行构建命令"
+    }
+  ],
+  "invariants": [
+    "pnpm run build:site 的每一步（生成与 --check 一致）只读仓库已提交数据（marketing/data/site-data.json 的 releasedVersion 与 marketing/data/release-dates.json 的 dates），不调用 git、不读 NOMI_SITE_RELEASED_VERSION、不留无标签回退",
+    "唯一从 git 标签写入 releasedVersion 与各版日期的入口是 pnpm run site:refresh-releases（scripts/site/refresh-releases.mjs），拿不到正式版标签直接非零退出报错",
+    "无标签浅克隆（git clone --depth 1 --no-tags）下运行 WORKERS_CI=1 pnpm run build:site 后，marketing/ 与已提交内容零差异（pagefind-entry.json 按 JSON 深比较相等）",
+    "PR 当前 head 上 Workers Builds: nomi 为未完成或失败结论（FAILURE / TIMED_OUT / CANCELLED 等）时，scripts/merge-preflight.mjs 一律判红阻断合并，无豁免开关"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/site/released-version.mjs",
+    "tests": [
+      "scripts/site/released-version.node-test.mjs",
+      "scripts/merge-preflight.node-test.mjs"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-12",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "scripts/marketing/changelog-page.mjs",
+      "symbol": "readCommittedReleaseDates"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/marketing/changelog-page.mjs",
+      "symbol": "loadReleaseEntries"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/site/export-site-data.mts",
+      "symbol": "readCommittedReleasedVersion"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/merge-preflight.mjs",
+      "symbol": "workersBuildCheckVerdict"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/site/check-shallow-site-build.mjs",
+      "symbol": "shouldRunSiteDeployRebuild"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/site/check-shallow-site-build.mjs",
+      "symbol": "verifyShallowSiteBuild"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/site/export-site-data.mts",
+      "symbol": "releasedVersionForExport"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/site/refresh-releases.mjs",
+      "symbol": "refreshSiteReleases"
+    }
+  ],
+  "door_reduction": {
+    "before": 5,
+    "after": 8,
+    "why_not": "构建期读 git 标签的两条旁路门（resolveReleasedVersion、readGitTagDates）已彻底删除；新增的是唯一显式标签刷新写口（refreshSiteReleases）、两个只读已提交 JSON 的单源读口（readCommittedReleasedVersion、readCommittedReleaseDates）、CI 无标签浅克隆部署同构门岗（verifyShallowSiteBuild + shouldRunSiteDeployRebuild）以及合并前扫描部署状态门岗（workersBuildCheckVerdict），分属刷新期、构建期、CI 门岗与合并扫描四个阶段，职责正交不可合并。"
+  },
+  "generality_proof": "构建路径物理删除了 child_process git 标签读取与环境变量覆盖，所有官网生成与 --check 步骤均只读已提交 JSON；此外 CI Contracts 按站点触发范围在真实 --depth 1 --no-tags 浅克隆中重跑 WORKERS_CI=1 pnpm run build:site 并断言 marketing/ 零差异，任何未来在构建链条任何脚本中重新引入 git 标签/历史/分支读取或跨平台非确定性写入的改动都会在 PR CI 当场撞红；同时 merge-preflight 拦截 Workers Builds: nomi 失败，堵死部署构建红灯仍被合入主干的通道。",
+  "shared_boundaries": [
+    {
+      "path": "scripts/site/refresh-releases.mjs",
+      "symbol": "refreshSiteReleases",
+      "responsibility": "唯一从正式版 git 标签刷新 marketing/data/site-data.json releasedVersion 与 marketing/data/release-dates.json 的写口，无标签直接报错退出"
+    },
+    {
+      "path": "scripts/site/released-version.mjs",
+      "symbol": "readCommittedReleasedVersion",
+      "responsibility": "官网构建与核对读取已提交 releasedVersion 的唯一入口，缺失或非法版本直接抛错"
+    },
+    {
+      "path": "scripts/marketing/changelog-page.mjs",
+      "symbol": "readCommittedReleaseDates",
+      "responsibility": "更新日志页面读取已提交正式版标签日期（marketing/data/release-dates.json）的唯一入口"
+    },
+    {
+      "path": "scripts/site/check-shallow-site-build.mjs",
+      "symbol": "verifyShallowSiteBuild",
+      "responsibility": "在 --depth 1 --no-tags 浅克隆中模拟 Cloudflare Workers Builds 重跑 build:site 并强制 marketing/ 零差异"
+    },
+    {
+      "path": "scripts/merge-preflight.mjs",
+      "symbol": "workersBuildCheckVerdict",
+      "responsibility": "合并前扫描校验 PR 当前 head 上 Workers Builds: nomi 状态，未完成或非成功（除 SKIPPED/NEUTRAL）一律判红"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/site/export-site-data.mts",
+      "entry_point": "releasedVersionForExport",
+      "disposition": "enforced",
+      "evidence": "生成模式与 --check 模式统一只调用 readCommittedReleasedVersion 读 marketing/data/site-data.json，且封面 SVG/PNG/WebP 摘要命中已提交 site-media.json 时不再跨平台重光栅化。"
+    },
+    {
+      "path": "scripts/marketing/changelog-page.mjs",
+      "entry_point": "loadReleaseEntries",
+      "disposition": "enforced",
+      "evidence": "删除 readGitTagDates 与 child_process 导入，改为只调用 readCommittedReleaseDates 读 marketing/data/release-dates.json。"
+    },
+    {
+      "path": "scripts/build-marketing-docs.mjs",
+      "entry_point": "writeOutputs",
+      "disposition": "enforced",
+      "evidence": "不调用 git；当教程页 HTML、_astro 与逐页 fragment 与已入库 marketing/ 逐字节一致且 checkOutputs 通过时保留已提交跨平台 pagefind 汇总产物。"
+    },
+    {
+      "path": "scripts/build-marketing-sitemap.mjs",
+      "entry_point": "computeSitemapEntries",
+      "disposition": "not-affected",
+      "evidence": "全文件无 git 调用，只从已提交 site-data.json、page-dates.json 与页面渲染结果按内容哈希派生 sitemap.xml。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Cloudflare Workers Builds 每次推送与合并均在 Linux 无标签浅克隆环境中运行 pnpm run build:site；每周 site-data-sync 与每次新版本发布也都会走同一条构建与合并路径。",
+    "same_class_scan": [
+      "git grep -n -E \"\\bgit\\b|execFileSync|spawnSync|child_process\" scripts/site/ scripts/marketing/ scripts/build-marketing-*.mjs marketing-docs/：核实构建链仅有的两处 git 调用（released-version.mjs:39 与 changelog-page.mjs:30）已全部从构建路径移除，仅显式刷新脚本 refresh-releases.mjs 与浅克隆门岗 check-shallow-site-build.mjs 调用 git",
+      "git grep -n \"NOMI_SITE_RELEASED_VERSION\"：核实构建路径与测试均已移除该环境变量依赖，仅保留在 refresh-releases.mjs CLI 入口",
+      "gh pr list --limit 10 --json statusCheckRollup：核实 Cloudflare 部署检查在 GitHub CheckRun 中固定名为 Workers Builds: nomi，已在 merge-preflight.mjs 接入阻断判定"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "scripts/site/released-version.mjs",
+    "invariant": "官网构建路径不包含任何 git 标签读取或环境变量版本覆盖分支，所有版本与日期只从已提交 JSON 读取且缺失即抛错；浅克隆重建门岗与 merge-preflight 同步守住 CI 与合并边界。",
+    "failure_mode": "已提交 site-data.json 或 release-dates.json 缺失/损坏时构建当场抛错退出；无标签克隆跑 site:refresh-releases 当场非零退出；任何重新引入 git 依赖的构建改动在浅克隆门岗当场判红；Workers Builds: nomi 失败时 merge-preflight 当场判红。",
+    "exception_policy": "none",
+    "strategy": "物理删除构建路径里读取 git 标签的两条分叉路径（resolveReleasedVersion 与 readGitTagDates）及静默 null/空表回退，把 git 标签读取收敛到唯一显式写口 refreshSiteReleases，并在 CI 与 merge-preflight 双重闭合。",
+    "artifacts": [
+      "scripts/site/released-version.mjs",
+      "scripts/site/refresh-releases.mjs",
+      "scripts/site/export-site-data.mts",
+      "scripts/marketing/changelog-page.mjs",
+      "scripts/build-marketing-docs.mjs",
+      "scripts/site/check-shallow-site-build.mjs",
+      "scripts/validation-policy.mjs",
+      "scripts/merge-preflight.mjs",
+      ".github/workflows/site-data-sync.yml",
+      ".github/workflows/quality-gate.yml"
+    ]
+  },
+  "regression_tests": [
+    "scripts/site/released-version.node-test.mjs",
+    "scripts/merge-preflight.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/site/released-version.node-test.mjs",
+    "scripts/merge-preflight.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "scripts/site/released-version.mjs",
+      "scripts/site/export-site-data.mts",
+      "scripts/marketing/changelog-page.mjs"
+    ],
+    "rationale": "删除构建路径中的 resolveReleasedVersion git 标签读取、NOMI_SITE_RELEASED_VERSION 构建期覆盖、releasedVersionForExport 生成态 git 分支以及 changelog-page.mjs 的 readGitTagDates 与静默空回退，不留任何双源回退。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "本次修复仅涉及仓库内官网构建脚本、CI 门岗与合并前扫描逻辑，不新增或升级任何第三方依赖。",
+    "exit_criteria": []
+  },
+  "migration": "已运行 pnpm run site:refresh-releases 从当前仓库 69 个正式版标签生成已提交的 marketing/data/release-dates.json 并校验 marketing/data/site-data.json 的 releasedVersion 为 0.25.0；每周定时任务 .github/workflows/site-data-sync.yml 在 git fetch --tags 后先跑 pnpm run site:refresh-releases 再跑 pnpm run build:site。",
+  "residual_risks": [
+    "合入主干后由协调核对线上 https://nomiaqm.com/skills/director-3dbox 中英 200、/changelog 日期恢复与导演技能页 3D-BOX 卡片展示。",
+    "发版后需等每周 site-data-sync（或手动运行 pnpm run site:refresh-releases && pnpm run build:site 开 PR）合入后新版本技能与日期才上官网，这与既有 PR 审核发布模型一致。"
+  ]
+}

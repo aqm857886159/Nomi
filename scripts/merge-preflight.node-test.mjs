@@ -764,6 +764,55 @@ test('合并前扫描要求「PR Body」检查在 PR 当前 head 上是绿的：
   assert.equal(fixed.code, 0, fixed.out)
 })
 
+const workersBuildRun = (overrides = {}) => ({
+  __typename: 'CheckRun',
+  name: 'Workers Builds: nomi',
+  workflowName: '',
+  status: 'COMPLETED',
+  conclusion: 'SUCCESS',
+  startedAt: '2026-12-13T00:55:39Z',
+  completedAt: '2026-12-13T00:55:39Z',
+  detailsUrl: 'https://dash.cloudflare.com/acct/workers/services/view/nomi/production/builds/build-1',
+  ...overrides,
+})
+
+test('合并前扫描检查「Workers Builds: nomi」：红 / 在跑拒合（#1896 旧案），绿 / 跳过放行（#1894 正例），无豁免开关', (t) => {
+  const repo = prRepo(t, { base: { 'docs/a.md': 'a\n' }, head: { 'docs/a.md': 'b\n' } })
+  const green = runPreflight(repo, { body: FULL_CARD, checks: [QUALITY_GATE_RUN, prBodyRun(), workersBuildRun()] })
+  assert.equal(green.code, 0, green.out)
+  assert.match(green.out, /✅ 「Workers Builds: nomi」检查在 PR 当前 head 上是绿的/)
+  assert.match(green.out, /^结论：✅/m)
+
+  const skipped = runPreflight(repo, { body: FULL_CARD, checks: [QUALITY_GATE_RUN, prBodyRun(), workersBuildRun({ conclusion: 'SKIPPED' })] })
+  assert.equal(skipped.code, 0, skipped.out)
+
+  for (const [label, runs, pattern] of [
+    ['FAILURE（#1896 形状）', [workersBuildRun({ conclusion: 'FAILURE' })], /✖ 「Workers Builds: nomi」[^\n]*FAILURE[^\n]*dash\.cloudflare\.com/],
+    ['TIMED_OUT', [workersBuildRun({ conclusion: 'TIMED_OUT' })], /✖ 「Workers Builds: nomi」[^\n]*TIMED_OUT/],
+    ['CANCELLED', [workersBuildRun({ conclusion: 'CANCELLED' })], /✖ 「Workers Builds: nomi」[^\n]*CANCELLED/],
+    ['还在跑', [workersBuildRun({ status: 'IN_PROGRESS', conclusion: '' })], /✖ 「Workers Builds: nomi」检查还在跑/],
+    ['先绿后红', [workersBuildRun(), workersBuildRun({ conclusion: 'FAILURE', startedAt: '2026-12-13T01:05:00Z', completedAt: '2026-12-13T01:05:30Z' })], /✖ 「Workers Builds: nomi」[^\n]*FAILURE/],
+    ['StatusContext FAILURE', [{ __typename: 'StatusContext', context: 'Workers Builds: nomi', state: 'FAILURE', targetUrl: 'https://dash.cloudflare.com/b/2' }], /✖ 「Workers Builds: nomi」[^\n]*FAILURE/],
+  ]) {
+    const failed = runPreflight(repo, { body: FULL_CARD, checks: [QUALITY_GATE_RUN, prBodyRun(), ...runs] })
+    assert.equal(failed.code, 1, label)
+    assert.match(failed.out, pattern, `${label}：${failed.out}`)
+    assert.match(failed.out, /^结论：✖ 有项没过/m, label)
+  }
+
+  // 先红后重跑变绿：认最新完成的一次
+  const retriedGreen = runPreflight(repo, {
+    body: FULL_CARD,
+    checks: [
+      QUALITY_GATE_RUN,
+      prBodyRun(),
+      workersBuildRun({ conclusion: 'FAILURE' }),
+      workersBuildRun({ conclusion: 'SUCCESS', startedAt: '2026-12-13T01:05:00Z', completedAt: '2026-12-13T01:05:30Z' }),
+    ],
+  })
+  assert.equal(retriedGreen.code, 0, retriedGreen.out)
+})
+
 test('合并前扫描拿不到 statusCheckRollup = 取数失败（结论：✖ 取不到），不当「没有检查」也不当绿', (t) => {
   const repo = prRepo(t, { base: { 'docs/a.md': 'a\n' }, head: { 'docs/a.md': 'b\n' } })
   const result = runPreflight(repo, { body: FULL_CARD, checks: null })
