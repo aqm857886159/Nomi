@@ -39,7 +39,7 @@ import type { TimelineTransition } from './timeline/timelineTypes'
 import { applyTimelineOperation } from './timeline/kernel/timelineKernel'
 import { createTimelineHistory, type HistoryDirection } from './history/historyMiddleware'
 import { normalizeWorkbenchDocument, type PreviewAspectRatio, type WorkbenchDocument } from './workbenchTypes'
-import { matchFirstVisualAspect, reconcileAutoPreviewAspectOnTravel, resolveStoryboardPreviewAspect, type PreviewAspect } from './preview/previewAspectRatios'
+import { matchFirstVisualAspect, reconcileAutoPreviewAspectOnTravel, type PreviewAspect } from './preview/previewAspectRatios'
 import type { ComposerAttachment } from './ai/composer/composerAttachmentTypes'
 import type { ProjectAgentDraftRecoveryState } from './ai/projectAgentDraftRecovery'
 import { createWorkbenchDocumentSlice, type WorkbenchDocumentSlice } from './workbenchDocumentSlice'
@@ -259,7 +259,7 @@ function travelTimeline(state: WorkbenchState, direction: HistoryDirection): Par
     timeline,
     timelinePlayheadFrame: timeline.playheadFrame,
     timelinePlayheadSeekEpoch: state.timelinePlayheadSeekEpoch + 1,
-    previewAspect: reconcileAutoPreviewAspectOnTravel(timeline, state.previewAspect, resolveStoryboardPreviewAspect(state)),
+    previewAspect: reconcileAutoPreviewAspectOnTravel(timeline, state.previewAspect),
     selectedTimelineClipIds: state.selectedTimelineClipIds.filter(id => liveIds.has(id)),
     selectedTextClipId: timeline.textClips.some(clip => clip.id === state.selectedTextClipId) ? state.selectedTextClipId : '',
     timelinePlaying: false,
@@ -450,7 +450,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
       const timeline = inserted ? recordTimelineChange(state, nextTimeline) : state.timeline
       return {
         timeline,
-        previewAspect: inserted ? matchFirstVisualAspect(state.timeline, timeline, state.previewAspect, resolveStoryboardPreviewAspect(state)) : state.previewAspect,
+        previewAspect: inserted ? matchFirstVisualAspect(state.timeline, timeline, state.previewAspect) : state.previewAspect,
         selectedTimelineClipIds: inserted ? [clip.id] : state.selectedTimelineClipIds,
         persistRevision: inserted ? state.persistRevision + 1 : state.persistRevision,
       }

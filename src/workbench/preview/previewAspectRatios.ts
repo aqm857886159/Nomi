@@ -1,6 +1,4 @@
-import { isEmptyStoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
-import { planDefaultAspect } from '../generationCanvas/agent/storyboardShotScope'
-import type { PreviewAspectRatio, StoryboardDesign } from '../workbenchTypes'
+import type { PreviewAspectRatio } from '../workbenchTypes'
 import { timelineHasVisualClips } from '../timeline/timelineMath'
 import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
 
@@ -28,58 +26,23 @@ export type PreviewAspect = {
   source: 'auto' | 'manual'
 }
 
-type StoryboardAspectState = {
-  activeDocumentId?: string
-  activeStoryboardId?: string | null
-  storyboardDesignsByDocumentId?: Record<string, readonly StoryboardDesign[]>
-}
-
-export function parsePreviewAspectRatio(value: unknown): PreviewAspectRatio | undefined {
-  return PREVIEW_RATIOS.find(option => option.value === value)?.value
-}
-
-export function resolveStoryboardPreviewAspect({
-  activeDocumentId, activeStoryboardId, storyboardDesignsByDocumentId: designs,
-}: StoryboardAspectState): PreviewAspectRatio | undefined {
-  if (!designs) return undefined
-  const local = activeDocumentId ? designs[activeDocumentId] : undefined
-  let latest: StoryboardDesign | undefined
-  for (const design of local ?? []) {
-    if (isEmptyStoryboardPlan(design.plan)) continue
-    // An authored model default is a decision too. Never borrow another plan's ratio.
-    if (design.id === activeStoryboardId) return parsePreviewAspectRatio(planDefaultAspect(design.plan))
-    if (!latest || design.updatedAt > latest.updatedAt) latest = design
-  }
-  if (!latest) {
-    for (const group of Object.values(designs)) {
-      if (group === local) continue
-      for (const design of group) {
-        if ((!latest || design.updatedAt > latest.updatedAt) && !isEmptyStoryboardPlan(design.plan)) latest = design
-      }
-    }
-  }
-  return latest && parsePreviewAspectRatio(planDefaultAspect(latest.plan))
-}
-
 export function normalizePreviewAspect(value: unknown): PreviewAspect | undefined {
   if (!value || typeof value !== 'object' || !('ratio' in value) || !('source' in value)) return undefined
-  const ratio = parsePreviewAspectRatio(value.ratio)
+  const ratio = PREVIEW_RATIOS.find(option => option.value === value.ratio)
   if (!ratio || (value.source !== 'auto' && value.source !== 'manual')) return undefined
-  return { ratio, source: value.source }
+  return { ratio: ratio.value, source: value.source }
 }
 
-export function selectPreviewAspectRatio(state: StoryboardAspectState & { previewAspect?: PreviewAspect }): PreviewAspectRatio {
-  return state.previewAspect?.ratio ?? resolveStoryboardPreviewAspect(state) ?? PREVIEW_RATIOS[0].value
+export function selectPreviewAspectRatio(state: { previewAspect?: PreviewAspect }): PreviewAspectRatio {
+  return state.previewAspect?.ratio ?? PREVIEW_RATIOS[0].value
 }
 
 export function matchFirstVisualAspect(
   previous: TimelineState,
   next: TimelineState,
   aspect: PreviewAspect | undefined,
-  authoritativeRatio?: PreviewAspectRatio,
 ): PreviewAspect | undefined {
   if (aspect?.source === 'manual' || timelineHasVisualClips(previous)) return aspect
-  if (authoritativeRatio && timelineHasVisualClips(next)) return { ratio: authoritativeRatio, source: 'auto' }
   let first: TimelineClip | undefined
   for (const track of next.tracks) {
     if (track.type === 'audio') continue
@@ -99,9 +62,8 @@ export function matchFirstVisualAspect(
 export function reconcileAutoPreviewAspectOnTravel(
   timeline: TimelineState,
   aspect: PreviewAspect | undefined,
-  authoritativeRatio?: PreviewAspectRatio,
 ): PreviewAspect | undefined {
   if (aspect?.source === 'manual') return aspect
   if (!timelineHasVisualClips(timeline)) return undefined
-  return aspect ?? matchFirstVisualAspect({ ...timeline, tracks: [] }, timeline, undefined, authoritativeRatio)
+  return aspect ?? matchFirstVisualAspect({ ...timeline, tracks: [] }, timeline, undefined)
 }

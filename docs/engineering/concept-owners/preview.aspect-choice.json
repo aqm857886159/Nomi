@@ -22,15 +22,11 @@
     {
       "path": "src/workbench/preview/previewAspectRatios.ts",
       "symbol": "selectPreviewAspectRatio"
-    },
-    {
-      "path": "src/workbench/preview/previewAspectRatios.ts",
-      "symbol": "resolveStoryboardPreviewAspect"
     }
   ],
   "forbidden_derivations": [],
   "parity_test": "src/workbench/preview/previewAspectOnInsert.test.ts",
   "allowed_consumers": [],
   "since": "2026-11-24",
-  "notes": "合同 2026-11-24-preview-ux3 与 2026-12-13-w1-creator-friction-e-a-d-wincopy。预览检查器或整片画幅显式选定的可用比例记 manual，随项目保存。首次画面入轨时，优先采用已创作分镜的整片画幅，空白起稿或模型默认仍按素材比例自动匹配。撤销回空轴清除 auto。"
+  "notes": "合同 docs/fixes/2026-11-24-preview-ux3.root-cause.json：首次有视觉片段入轨且无显式手动选择时自动按素材内在比例匹配项目画幅；显式选择记 manual 不再被覆盖，撤销回空轴还原 auto。"
 }
