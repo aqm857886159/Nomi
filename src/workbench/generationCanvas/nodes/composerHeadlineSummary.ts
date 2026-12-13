@@ -37,7 +37,7 @@ const HEADLINE_KEYS = {
  * 面板里那一格早就这么显示了（`localizeAutoOption`），摘要里却露出英文原值（2026-10-05 审计 A11：
  * 中文界面里出现 `adaptive`），同一个值两种说法。
  */
-function controlDisplayValue(control: DynamicModelControl, meta: Record<string, unknown>, autoLabel: string): string {
+export function controlDisplayValue(control: DynamicModelControl, meta: Record<string, unknown>, autoLabel: string): string {
   if (!isParameterControl(control)) {
     const value = catalogControlInitialValue(control, meta)
     const matched = control.options.find((option) => optionValue(option) === value)

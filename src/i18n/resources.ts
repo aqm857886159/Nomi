@@ -34,6 +34,7 @@ export const zhCN = {
   nodePointer: zhNodePointer,
   common: {
     language: '语言',
+    unavailable: '不可用',
     chinese: '简体中文',
     english: 'English',
     retry: '重试',
@@ -522,6 +523,7 @@ export const en = {
   nodePointer: enNodePointer,
   common: {
     language: 'Language',
+    unavailable: 'Unavailable',
     chinese: '简体中文',
     english: 'English',
     retry: 'Retry',
