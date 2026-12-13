@@ -33,6 +33,9 @@ describe('capabilityCore/mcpTimelineConfirmation', () => {
     const { dependencies, invocations, replies } = harness({ supported: true, confirmed: true, action: 'accept' })
 
     const handled = await handleTimelineEditConfirmation(applyRequest, dependencies)
+    expect(dependencies.elicitBooleanConfirm).toHaveBeenCalledWith(expect.objectContaining({
+      title: expect.stringContaining('时间轴'), description: expect.stringContaining('拒绝'),
+    }), undefined)
 
     expect(handled).toBe(true)
     expect(invocations).toEqual([{
@@ -67,7 +70,7 @@ describe('capabilityCore/mcpTimelineConfirmation', () => {
     expect(String((replies[0] as { content: { text: string }[] }).content[0].text)).toContain('没法向你征求确认')
   })
 
-  it('reports a cancelled elicitation as a timeout rather than a decline', async () => {
+  it('reports a timed-out elicitation as a timeout rather than a decline', async () => {
     const { dependencies, replies } = harness({ supported: true, confirmed: false, action: 'timeout' })
 
     await handleTimelineEditConfirmation(applyRequest, dependencies)

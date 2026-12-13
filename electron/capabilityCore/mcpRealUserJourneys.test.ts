@@ -126,6 +126,7 @@ describe('MCP production entrypoint user journeys', () => {
       params: {
         name: 'nomi_artifact_review',
         arguments: {
+          leaseHandle: 'lease-1',
           projectId: 'project-1',
           runId: 'run-1',
           artifactId: 'artifact-script-v1',
@@ -222,6 +223,7 @@ describe('MCP production entrypoint user journeys', () => {
       expect(calls.filter(({ method }) => method === 'nomi_operation_create').at(-1)?.params.prompt).toBe(longUnicodePrompt)
 
       const tooLong = await callTool(protocol, frames, 13, 'nomi_artifact_review', {
+        leaseHandle: 'lease-1',
         projectId: 'project-1', runId: 'run-1', artifactId: 'artifact-1', expectedVersion: 1,
         action: 'revise', kind: 'script', instruction: '界'.repeat(4_001),
       })
@@ -262,6 +264,7 @@ describe('MCP production entrypoint user journeys', () => {
     const { frames, protocol } = createTransportHarness(new Map([['production.artifact.review', stale]]))
     try {
       const result = await callTool(protocol, frames, 31, 'nomi_artifact_review', {
+        leaseHandle: 'lease-1',
         projectId: 'project-1', runId: 'run-1', artifactId: 'artifact-1', expectedVersion: 1, action: 'approve',
       })
       expect(result?.isError).toBe(true)

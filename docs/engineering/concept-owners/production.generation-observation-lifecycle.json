@@ -38,6 +38,10 @@
     {
       "path": "electron/productionRun/paidSubmissionReceipt.ts",
       "symbol": "checkpointPaidResponse"
+    },
+    {
+      "path": "electron/capabilityCore/mcpSemanticGenerationFlow.ts",
+      "symbol": "waitForOperation"
     }
   ],
   "forbidden_derivations": [],

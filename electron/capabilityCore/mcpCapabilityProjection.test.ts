@@ -146,7 +146,7 @@ describe("canvas.read MCP capability projection", () => {
     expect(CANVAS_READ_MCP_ADAPTER.transportInputSchema).toEqual({
       type: "object",
       properties: {
-        leaseHandle: { type: "string", minLength: 1, description: "The project lease handle returned by nomi_session_open." },
+        leaseHandle: { type: "string", minLength: 1, description: "From nomi_session_open." },
         projectId: { type: "string", minLength: 1 },
       },
       required: ["leaseHandle"],
@@ -356,6 +356,21 @@ describe("canvas.read MCP wire requires a verified project session lease", () =>
     };
     const canonical = projectCanvasRead(CANVAS_SOURCE);
     expect(JSON.parse(payload.content[0]!.text)).toEqual(canonical);
+    const requirements = payload.content[1]?.text;
+    expect(requirements).toContain("create_canvas_nodes requires summary, nodes");
+    expect(requirements).not.toMatch(/nomi_timeline_edit|target=models|lease-a/);
+    const readOnly = createMcpCapabilityResolver([CANVAS_READ_MCP_ADAPTER]);
+    expect(readOnly.list()[0]!.presentResult(canonical).content).toHaveLength(1);
+    const timeline = MCP_CAPABILITY_RESOLVER.resolve("nomi_timeline_read")!.presentResult({
+      operation: "inspect_timeline_range", revision: "abc", startFrame: 0, endFrame: 1, tracks: [], textClips: [],
+    });
+    expect(timeline.content).toHaveLength(1);
+    expect(JSON.parse(timeline.content[0].text)).toEqual(timeline.structuredContent);
+    expect(MCP_CAPABILITY_RESOLVER.resolve("nomi_timeline_edit")!.description).toContain("preview requires plan");
+    expect(MCP_CAPABILITY_RESOLVER.resolve("nomi_timeline_read")!.description).toContain("frame alone");
+    const exportDescription = MCP_CAPABILITY_RESOLVER.resolve("nomi_export_job")!.description;
+    expect(exportDescription).toMatch(/status.*verify/);
+    expect(exportDescription).not.toMatch(/generation/i);
     expect(payload.structuredContent).toEqual(canonical);
     expect(canvasReadResultSchema.safeParse(payload.structuredContent).success).toBe(true);
     expect(collectKeys(payload.structuredContent)).not.toEqual(

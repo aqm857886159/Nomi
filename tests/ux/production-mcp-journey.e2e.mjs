@@ -220,8 +220,14 @@ try {
   const director = (await mcp.rpc('resources/read', { uri: directorResource.uri }, 20_000)).result?.contents?.[0]?.text || ''
   check(director.includes('镜头语言') && director.length > 1_000, 'director skill body can be loaded progressively over MCP')
 
+  const projects = (await callTool('nomi_read', { target: 'projects' })).structuredContent.nomiOutcome.projects
+  const projectSelectionHandle = projects.find(item => item.id === projectId)?.projectSelectionHandle
+  check(Boolean(projectSelectionHandle), 'the GUI project is selectable from this connection')
+  const runSession = await callTool('nomi_session_open', { projectSelectionHandle })
+  const { leaseHandle: runLease } = JSON.parse(runSession.content[0].text)
+  check(Boolean(runLease), 'the Run uses the GUI project lease')
   const started = await callTool('nomi_run_start', {
-    projectId,
+    projectId, leaseHandle: runLease,
     playbook: 'brand.promo',
     trustLevel: 'confirm_all',
     brief: {
@@ -264,7 +270,7 @@ try {
   const scriptArtifact = run.artifacts.find((artifact) => artifact.kind === 'script')
   check(Boolean(scriptArtifact) && !run.artifacts.some((artifact) => artifact.kind === 'storyboard'), 'direction approval produces a durable script candidate before any storyboard')
   await callTool('nomi_artifact_review', {
-    projectId,
+    projectId, leaseHandle: runLease,
     runId,
     artifactId: scriptArtifact.artifactId,
     expectedVersion: scriptArtifact.version || 1,
@@ -277,14 +283,14 @@ try {
 
   const storyboardArtifact = run.artifacts.find((artifact) => artifact.kind === 'storyboard')
   await callTool('nomi_artifact_review', {
-    projectId,
+    projectId, leaseHandle: runLease,
     runId,
     artifactId: storyboardArtifact.artifactId,
     expectedVersion: storyboardArtifact.version || 1,
     action: 'approve',
   })
   const materialized = await callTool('nomi_run_gate', {
-    projectId,
+    projectId, leaseHandle: runLease,
     runId,
     action: 'materialize',
     artifactId: storyboardArtifact.artifactId,

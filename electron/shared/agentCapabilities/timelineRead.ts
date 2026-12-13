@@ -87,6 +87,17 @@ const transitionOperationSchema = z
     path: ["action"],
   });
 
+const textActionFields = {
+  add: ["id", "text", "style", "startFrame", "endFrame"],
+  edit: ["clipId", "text"],
+  style: ["clipId", "style"],
+  time: ["clipId", "startFrame", "endFrame"],
+  layout: ["clipId"], remove: ["clipId"],
+} as const;
+
+export const timelineTextRequirements = Object.entries(textActionFields)
+  .map(([action, fields]) => "text " + action + " requires " + fields.join(", ") + (action === "layout" ? " and position, scale or fontFamily" : "")).join(". ");
+
 const textOperationSchema = z.object({
   kind: z.literal("text"), action: z.enum(["add", "edit", "style", "time", "layout", "remove"]),
   ...textLayoutPatchSchema.shape,
@@ -94,25 +105,24 @@ const textOperationSchema = z.object({
   text: z.string().trim().min(1).optional(), style: z.enum(["caption", "title"]).optional(),
   startFrame: nonNegativeFrameSchema.optional(), endFrame: nonNegativeFrameSchema.optional(),
 }).strict().superRefine((value, context) => {
-  const allowed = {
-    add: ["id", "sourceNodeId", "text", "style", "startFrame", "endFrame", ...Object.keys(textLayoutPatchSchema.shape)],
-    edit: ["clipId", "text"],
-    style: ["clipId", "style"],
-    time: ["clipId", "startFrame", "endFrame"],
-    layout: ["clipId", ...Object.keys(textLayoutPatchSchema.shape)],
-    remove: ["clipId"],
-  } satisfies Record<typeof value.action, string[]>;
+  const required = textActionFields[value.action];
+  for (const field of required) {
+    if (value[field] === undefined) context.addIssue({
+      code: z.ZodIssueCode.custom, path: [field],
+      message: "text " + value.action + " requires " + required.join(", "),
+    });
+  }
+  const allowed: readonly string[] = [
+    ...required,
+    ...(value.action === "add" ? ["sourceNodeId"] : []),
+    ...(value.action === "add" || value.action === "layout" ? Object.keys(textLayoutPatchSchema.shape) : []),
+  ];
   for (const key of Object.keys(value)) {
-    if (key !== "kind" && key !== "action" && !allowed[value.action].includes(key)) {
+    if (key !== "kind" && key !== "action" && !allowed.includes(key)) {
       context.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: `text ${value.action} forbids ${key}` });
     }
   }
   if (value.action === "layout" && !hasTextLayout(value)) context.addIssue({ code: z.ZodIssueCode.custom, message: "text layout requires position, scale or fontFamily" });
-  if (value.action === "add" && (!value.id || !value.text || !value.style || value.startFrame === undefined || value.endFrame === undefined)) context.addIssue({ code: z.ZodIssueCode.custom, message: "text add requires id, text, style, startFrame, endFrame" });
-  if (value.action !== "add" && !value.clipId) context.addIssue({ code: z.ZodIssueCode.custom, message: `text ${value.action} requires clipId` });
-  if (value.action === "edit" && !value.text) context.addIssue({ code: z.ZodIssueCode.custom, message: "text edit requires text" });
-  if (value.action === "style" && !value.style) context.addIssue({ code: z.ZodIssueCode.custom, message: "text style requires style" });
-  if (value.action === "time" && (value.startFrame === undefined || value.endFrame === undefined)) context.addIssue({ code: z.ZodIssueCode.custom, message: "text time requires startFrame and endFrame" });
 });
 
 const clipAudioOperationSchema = z

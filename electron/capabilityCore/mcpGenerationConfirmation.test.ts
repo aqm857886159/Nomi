@@ -404,3 +404,29 @@ describe('生产装配面：没有验证器时，客户端的同意换不来收�
     expect(message).toContain('另有 1 镜目录未标价')
   })
 })
+
+it.each(['en', 'zh-CN'] as const)('elicits localized prices, future authorization and expiry in %s', async locale => {
+  const frames: unknown[] = []
+  const protocol = await initialized({ send: frame => frames.push(frame), invoke: vi.fn(), isAppOpen: () => false,
+    getLocale: () => locale, getAuthenticatedClient: () => 'claude' })
+  const batch = { ...challenge, projectName: 'Demo', shotSummary: 'Intro', unknownShotCount: 1,
+    trustGrant: { currency: '¥', maximum: 12 }, shots: { currency: '¥', shots: [
+      { shotId: 'a', index: 1, sceneOneLiner: 'Intro', providerModelText: 'model-x', durationSeconds: null, price: { known: false as const }, degradations: [] },
+    ] } }
+  const pending = protocol.requestGenerationConfirmation(batch)
+  await tick()
+  const request = frames.find(frame => (frame as { method?: string }).method === 'elicitation/create') as {
+    id: string; params: { message: string; requestedSchema: { properties: { confirm: { title: string; description: string } } } }
+  }
+  protocol.handleIncoming({ jsonrpc: '2.0', id: request.id, result: { action: 'decline' } })
+  await expect(pending).resolves.toMatchObject({ confirmed: false })
+  protocol.dispose()
+  const { message, requestedSchema: { properties: { confirm } } } = request.params
+  for (const field of [message, confirm.title, confirm.description]) expect(/\p{Script=Han}/u.test(field)).toBe(locale === 'zh-CN')
+  for (const value of ['¥5', '¥12', '#1', 'model-x', locale === 'en' ? 'unknown' : '价格未知']) expect(message).toContain(value)
+  expect(confirm.description).toContain(challenge.expiresAt)
+  expect(confirm.description).toContain('2')
+  const unpriced = spendConfirmationMessage({ ...batch, trustGrant: undefined, maximumCost: null }, locale)
+  expect(unpriced).not.toContain('¥0')
+  expect(unpriced).toContain(locale === 'en' ? 'unknown' : '价格未知')
+})
