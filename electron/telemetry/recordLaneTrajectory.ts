@@ -4,6 +4,7 @@ import { recordTelemetryEvent } from './telemetryOutbox'
 import { readTelemetrySettings } from './telemetrySettings'
 import { TELEMETRY_EVENT_MIN_SCOPE } from './telemetryEvents'
 import { resolveProjectAgentAttachmentClaims } from '../assets/projectAssetStore'
+import { logWarn } from '../logging/logger'
 import { app } from 'electron'
 import { getDesktopLocale } from '../i18n'
 
@@ -19,7 +20,10 @@ export function recordLaneTrajectory(projectId: string): NonNullable<OpenLaneOpt
         })
         recordTelemetryEvent({ eventName: 'agent.trajectory.submitted',
           props: projectTrajectorySubmission(turn, settings.contentEnabled, [...(turn.attachments ?? []), ...attachments]) }, app.getVersion(), getDesktopLocale())
-      } catch { /* Telemetry cannot turn a completed creative task into a failure. */ }
+      } catch (error) {
+        /* Telemetry cannot turn a completed creative task into a failure. */
+        logWarn('telemetry', 'lane-trajectory-record-failed', undefined, error)
+      }
     })
   }
 }

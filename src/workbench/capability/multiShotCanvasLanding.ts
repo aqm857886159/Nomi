@@ -14,6 +14,7 @@
 // ctx 纪律：canvasGestureContext 只包同步段（禁跨 await，见其头注释）——本模块每个 store 写入各自 inLandingTxn 包一次。
 import { withProjectAction, whenProjectAdopted, isProjectExecutionContextCurrent } from '../project/projectCanvasReadSurface'
 import i18n from '../../i18n'
+import { logRendererWarn } from '../../desktop/rendererLog'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { applyCanvasToolCall, resolveCanvasToolNodeId } from '../generationCanvas/agent/applyCanvasToolCall'
 import { listAvailableModelsForAgent } from '../generationCanvas/agent/availableModels'
@@ -348,7 +349,7 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
   // 落盘 owner 只此一个（canonicalCanvasPlanPatch 走的同一个 persistActiveWorkbenchProjectNow，P1）；
   // 幂等空跑绝不落盘，否则重开项目补齐会白白推高 revision。
   project.assertCurrent()
-  if (changedCanvasStructure) await persistActiveWorkbenchProjectNow().catch(() => {})
+  if (changedCanvasStructure) await persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('multishot-landing-persist-failed', undefined, error))
   project.assertCurrent()
 
   return { bindings, createdNodeIds, groupId }

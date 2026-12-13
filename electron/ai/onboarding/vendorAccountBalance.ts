@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { ignoreExpectedError } from "../../shared/expectedError";
 import type { ModelAccountBalance } from "../../shared/contracts/modelSettingsAccount";
 import { readCatalog } from "../../catalog/catalogStore";
 import { builtinVendorSeed } from "../../catalog/builtinVendorSeeds";
@@ -106,7 +107,7 @@ function balanceReader(payload: VendorAccountBalanceRequest, options: BalanceRea
         method: "GET", headers, redirect: "error", signal: AbortSignal.timeout(8_000),
       });
       if (!response.ok) {
-        await response.body?.cancel().catch(() => {});
+        await response.body?.cancel().catch((error) => ignoreExpectedError("vendor-balance-body-cancel", error));
         if (subject === "key" && (response.status === 401 || response.status === 403)) return { status: "invalid" };
         return { status: "received", body: null };
       }
