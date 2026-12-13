@@ -254,6 +254,7 @@ const VERB_DISPLAY = {
   draft_shots: { name: 'agentResident.toolShotsDraft', summary: 'agentResident.toolShotsDraftSummary' },
   cancel_job: { name: 'agentResident.toolJobCancel', summary: 'agentResident.toolJobCancelSummary' },
   export_video: { name: 'agentResident.toolExport', summary: 'agentResident.toolExportSummary' },
+  preview_timeline: { name: 'agentResident.toolTimelinePreview', summary: 'agentResident.toolTimelinePreviewSummary' },
 } as const satisfies Record<string, { name: TranslationKey; summary: TranslationKey }>
 
 /** 只有一个动词的契约：契约 id 与动词说同一句话（审批卡 / 工具条可能拿契约 id 来问）。 */
@@ -269,7 +270,7 @@ function verbDisplay(name: string): (typeof VERB_DISPLAY)[keyof typeof VERB_DISP
  * edit_timeline（调整时间线 + 细节）、undo（按 changeId 分撤画布 / 撤时间线）、generate（准备生成 + 模型 / 参数）。
  * 新动词不在这里也不在表里、却和别人共用一个契约桶，就是继承别人的话——测试会红。
  */
-export const BUCKET_NATIVE_VERBS = ['edit_timeline', 'undo', 'generate'] as const
+export const BUCKET_NATIVE_VERBS = ['read_timeline', 'edit_timeline', 'undo', 'generate'] as const
 
 /** 测试用：有自己说法的动词名（确切登记 + 桶内原生）。 */
 export const REGISTERED_VERB_DISPLAY_NAMES: readonly string[] = [...Object.keys(VERB_DISPLAY), ...BUCKET_NATIVE_VERBS]
