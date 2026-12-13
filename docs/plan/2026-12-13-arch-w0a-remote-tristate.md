@@ -10,6 +10,13 @@
 
 ---
 
+## 先查别人
+
+- TypeScript Handbook Narrowing & Exhaustiveness Checking（`https://www.typescriptlang.org/docs/handbook/2/narrowing.html#exhaustiveness-checking`）：以判别联合 + `assertNever` 在编译期堵死分支遗漏，直接用于 `electron/shared/contracts/remoteState.ts`、`InlineParameterBar.tsx`、`TelemetrySection.tsx`、`AgentPanelV4Consent.tsx`。
+- TanStack Query / Elm `RemoteData` 类型安全实践（`https://tkdodo.eu/blog/type-safe-react-query`）：非空结果收口为 `NonEmptyReadonlyArray<T>`，将 `loading` / `failed` / `confirmed_empty` / `ready` 拆为互斥联合；因 `electron/shared/contracts/` 需跨 Electron 主进程与渲染层共享且绑定 Nomi 目录 `EmptyCatalogReason`，不引入前端请求库进共享契约层，仅保留 41 行零依赖类型原语（登记于 `docs/engineering/self-written.json` `remote-tristate-contracts`）。
+- React 官方 `useSyncExternalStore`（`https://react.dev/reference/react/useSyncExternalStore`）：用于 `src/config/modelCatalogCache.ts` 与 `src/workbench/settings/telemetryStore.ts` 渲染层唯一外部 store，替代原 15 个散装全局、定时器轮询与 `useSWR` 重复拉取。
+- Electron 官方 Main-to-Renderer IPC Push（`https://www.electronjs.org/docs/latest/tutorial/ipc#pattern-3-main-to-renderer`）：扩展既有唯一广播主人 `electron/catalog/catalogStore.ts#commitCatalogChange` 与 `electron/settings/telemetryIpc.ts` 主动推送脱敏快照与最新隐私视图。
+
 ## 设计卡正文
 
 | 格 | 结论 | 证据 |
