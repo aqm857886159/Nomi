@@ -33,6 +33,14 @@ export function isGatedCodeFile(path) {
   return CODE_FILE.test(String(path).replaceAll('\\', '/'))
 }
 
+const TEST_PATH = /\.(?:test|spec|e2e)\.[cm]?[jt]sx?$/
+const TEST_DIR = /(?:^|\/)(?:__tests__|__fixtures__|testSupport)\//
+const TEST_NAME = /(?:^|\/)test[A-Z][^/]*\.[cm]?[jt]sx?$|TestUtils?\.[cm]?[jt]sx?$/
+
+function isTestFilePath(file) {
+  return TEST_PATH.test(file) || TEST_DIR.test(file) || TEST_NAME.test(file)
+}
+
 /** 去掉注释与字符串外壳后的正文（只用来判「有没有运行时语句」，不求语法精确）。 */
 function stripComments(source) {
   return String(source ?? '')
@@ -72,8 +80,7 @@ function topLevelStatements(body) {
  */
 export function exemptionOf(path, content) {
   const file = String(path).replaceAll('\\', '/')
-  if (/\.(?:test|spec|e2e)\.[cm]?[jt]sx?$/.test(file) || /(?:^|\/)(?:__tests__|__fixtures__|testSupport)\//.test(file)
-    || /(?:^|\/)test[A-Z][^/]*\.[cm]?[jt]sx?$/.test(file) || /TestUtils?\.[cm]?[jt]sx?$/.test(file)) return 'test'
+  if (isTestFilePath(file)) return 'test'
   if (/\.d\.ts$/.test(file)) return 'declaration'
   const statements = topLevelStatements(stripComments(content))
   if (statements.length === 0) return 'types-only'
@@ -215,16 +222,75 @@ export function evaluateReviewDeadlines({ registry, baseRegistry = null, changed
   return errors
 }
 
+/** 解析 `git diff -z --numstat` 输出，返回 [{ path, additions, deletions }]（二进制 `-` 跳过）。 */
+export function parseNumstatZ(raw) {
+  const rows = []
+  for (const record of String(raw ?? '').split('\0').filter(Boolean)) {
+    const match = /^(\d+|-)\t(\d+|-)\t(.+)$/s.exec(record)
+    if (!match || match[1] === '-' || match[2] === '-') continue
+    rows.push({ path: match[3].replaceAll('\\', '/'), additions: Number(match[1]), deletions: Number(match[2]) })
+  }
+  return rows
+}
+
+/**
+ * `to-replace` 增厚阻断：改动已有文件且净增行数 > 0，而该文件被
+ * `status: 'to-replace'` 的自写条目认领时，阻断合并（fail-closed）；
+ * 除非本次变更同时新增/改标该条目为 `to-replace` 或更新了它的 `plan` / `revisitWhen`。
+ */
+export function evaluateToReplaceAccretion({ registry, baseRegistry = null, modifiedFiles = [] }) {
+  const toReplaceEntries = (registry?.entries ?? []).filter((entry) => entry?.status === 'to-replace')
+  if (toReplaceEntries.length === 0) return []
+  const baseById = baseRegistry
+    ? new Map((baseRegistry?.entries ?? []).map((entry) => [entry.id, entry]))
+    : null
+  const errors = []
+  for (const item of modifiedFiles ?? []) {
+    const file = String(item?.path ?? '').replaceAll('\\', '/')
+    if (!isGatedCodeFile(file) || isTestFilePath(file) || /\.d\.ts$/.test(file)) continue
+    const additions = Number(item?.additions)
+    const deletions = Number(item?.deletions)
+    if (!Number.isFinite(additions) || !Number.isFinite(deletions)) continue
+    const net = additions - deletions
+    if (net <= 0) continue
+    for (const entry of toReplaceEntries) {
+      if (!(entry.paths ?? []).some((pattern) => pathMatches(pattern, file))) continue
+      const baseEntry = baseById?.get(entry.id)
+      const planOrRevisitUpdated = Boolean(
+        baseById && (
+          !baseEntry
+          || baseEntry.status !== 'to-replace'
+          || entry.plan !== baseEntry.plan
+          || entry.revisitWhen !== baseEntry.revisitWhen
+        ),
+      )
+      if (planOrRevisitUpdated) continue
+      errors.push(
+        `[to-replace 增厚阻断] 禁止在待替换文件 ${file} 上继续净增代码（净增 +${net} 行，+${additions}/-${deletions}；所属条目「${entry.id}」）`
+        + ` —— 先核对能否升级或接入现成方案直接删旧；若确需临时改动，须在同一 PR 同步更新该条目的 plan 或 revisitWhen`
+        + `（plan: ${entry.plan}；revisitWhen: ${entry.revisitWhen}）`,
+      )
+    }
+  }
+  return errors
+}
+
 /**
  * 主判：`added` = diff（merge-base..HEAD）里**新增**的文件 [{ path, content }]。
  * - 登记表形状错误：永远是 errors；
  * - 未被认领的新增模块：`today < enforceFrom` 出 warnings，之后出 errors；
- * - 陈旧登记（路径不存在）：同上分档。
+ * - 陈旧登记（路径不存在）：同上分档；
+ * - `modifiedFiles` = 已有文件改动统计 [{ path, additions, deletions }]，对 `to-replace` 净增默认阻断（除非同 PR 更新 `plan` 或 `revisitWhen`）。
  */
-export function evaluateSelfWritten({ registry, added, today, exists = () => true, baseRegistry = null, changedFiles = null }) {
+export function evaluateSelfWritten({ registry, added, today, exists = () => true, baseRegistry = null, changedFiles = null, modifiedFiles = [] }) {
   const shape = validateRegistry(registry, { exists, today })
-  const errors = [...shape.errors, ...evaluateReviewDeadlines({ registry, baseRegistry, changedFiles, today })]
+  const errors = [
+    ...shape.errors,
+    ...evaluateReviewDeadlines({ registry, baseRegistry, changedFiles, today }),
+    ...evaluateToReplaceAccretion({ registry, baseRegistry, modifiedFiles }),
+  ]
   const warnings = []
+  const advisories = []
   const enforcing = typeof registry?.enforceFrom === 'string' && today >= registry.enforceFrom
   const bucket = enforcing ? errors : warnings
   for (const message of shape.stale) bucket.push(message)
@@ -250,7 +316,7 @@ export function evaluateSelfWritten({ registry, added, today, exists = () => tru
       + '（capability / paths / alternativesChecked 带出处 / whyNotIntegrated 只认领域约束 / revisitWhen），PR 正文引用查证；'
       + '\n      → 其实是领域代码：这是领域目录清单的缺口，加进 domainRoots 并说明为什么它是 Nomi 独有的（改它同样要 PR 正文引用查证）。')
   }
-  return { errors, warnings, violations, enforcing }
+  return { errors, warnings, advisories, violations, enforcing }
 }
 
 const stable = (value) => JSON.stringify(value, (_key, item) => (item && typeof item === 'object' && !Array.isArray(item)

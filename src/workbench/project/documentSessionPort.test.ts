@@ -142,7 +142,8 @@ describe('surface_port_stale sites outside the document owner stay as they are',
     // 那一次字面量随之消失。**降到 1 是这条钉子该有的反应**：它钉的是「别再多长一份手抄」，
     // 收掉一份就该降一格。
     ['electron/capabilityCore/canvasReadTransportAdapters.ts', 1],
-    ['src/workbench/project/projectCanvasReadSurface.ts', 7],
+    // timeline.read 已改为走同一个 `requestGuard`（#1893），不再单独手写一份 `sameBinding` 校验，因此 7 → 6。
+    ['src/workbench/project/projectCanvasReadSurface.ts', 6],
     ['src/workbench/capability/canonicalCanvasPlanPatch.ts', 1],
     ['src/workbench/capability/capabilityApplyHandler.ts', 1],
     ['src/workbench/creation/documentWriteTarget.ts', 1],

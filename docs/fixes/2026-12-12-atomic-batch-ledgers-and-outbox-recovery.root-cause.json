@@ -1,0 +1,463 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-12-atomic-batch-ledgers-and-outbox-recovery",
+  "problem_type": "partial batch side-ledger leak and unowned outbox acceptance recovery",
+  "symptom": "When a multi-command batch in executeBatchUnlocked fails on a later command or when events.ndjson fails to commit, earlier budget.entry (reserve) or gate.decide (approval/authorize) writes are already orphaned in budget-ledger.ndjson and approvals.ndjson, poisoning subsequent quota checks with Budget authorization exceeded; and when persistAcceptance succeeds (durableId set) before recordAcceptance fails or races with concurrent acceptance recovery, submissionOutbox can skip lock-ownership checks or return a stale submitting Run or fail on provider_accepted -> provider_accepted transition.",
+  "direct_cause": "applyUnlocked in electron/productionRun/productionRunRepository.ts appended directly to paths.approvals and paths.budgetLedger inside the per-command loop of executeBatchUnlocked before validating remaining commands and committing paths.events; and recordAcceptance / recovery in electron/productionRun/submissionOutbox.ts did not enforce assertOwned on acceptance recovery/re-application or reconcile an already-accepted job state.",
+  "class_root": "Side-ledger persistence was performed eagerly per command instead of transactionally buffered until batch validation and event-journal commit, and outbox acceptance recovery lacked lock-ownership verification and idempotent re-read/re-apply against durable Run state.",
+  "affected_population": [
+    "Multi-command ProductionRun batches combining budget.entry or gate.decide with subsequent commands",
+    "Retried dispatch batches after a transient batch failure or events.ndjson write failure",
+    "Provider submissions where persistAcceptance succeeds before recordAcceptance fails, retries, or races with envelope recovery"
+  ],
+  "scope_paths": [
+    "electron/productionRun/productionRunRepository.ts",
+    "electron/productionRun/productionRunSideLedgers.ts",
+    "electron/productionRun/submissionOutbox.ts"
+  ],
+  "entry_points": [
+    "electron/productionRun/productionRunRepository.ts executeBatchUnlocked",
+    "electron/productionRun/productionRunRepository.ts applyUnlocked",
+    "electron/productionRun/productionRunSideLedgers.ts bufferApprovedGateSideLedgers",
+    "electron/productionRun/submissionOutbox.ts createSubmissionOutbox submitOnce"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Internal durability and crash/retry recovery invariant across Nomi ProductionRun NDJSON journals and submission outbox lock leases; no external library specification governs it.",
+  "invariants": [
+    "executeBatchUnlocked buffers all approval and budgetLedger entries in memory across the command loop and flushes them to disk ONLY after every command validates and paths.events commits.",
+    "A failed command or failed paths.events write inside executeBatchUnlocked leaves zero orphaned entries in approvals.ndjson or budget-ledger.ndjson.",
+    "Intra-batch commands in executeBatchUnlocked observe buffered approvals and budget ledger updates from earlier commands in the same batch.",
+    "When persistAcceptance has persisted durableId, submissionOutbox verifies assertOwned and re-reads/re-applies acceptance so { providerTaskId, run } returns the updated provider_accepted Run or fails closed on lock loss."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/productionRun/productionRunRepository.ts",
+    "tests": [
+      "electron/productionRun/productionRunRepository.test.ts",
+      "electron/productionRun/submissionOutbox.test.ts"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2026-12-26",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "SubmissionReconciliationRequiredError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationLandFirst.ts",
+      "symbol": "ProductionRunRepository"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationProductionActions.ts",
+      "symbol": "ProductionRunRevisionConflictError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationProductionActions.ts",
+      "symbol": "ProductionRunParseError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationRunObservation.ts",
+      "symbol": "ProductionRunRepository"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasShotTestUtils.ts",
+      "symbol": "createProductionRunRepository"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationSingleShot.ts",
+      "symbol": "SubmissionReceiptUnknownError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/canvasLandingHost.ts",
+      "symbol": "ProductionRunRevisionConflictError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/generationSubmission.ts",
+      "symbol": "SubmissionOutboxRequest"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/generationSubmission.ts",
+      "symbol": "SubmissionOutboxDependencies"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/generationSubmission.ts",
+      "symbol": "ProviderDispatchInput"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/generationSubmission.ts",
+      "symbol": "ProviderDispatchResult"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/generationSubmission.ts",
+      "symbol": "SubmissionReceiptUnknownError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/landFirstTestUtils.ts",
+      "symbol": "ProductionRunRepository"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/multiShotBatchScheduler.ts",
+      "symbol": "ProductionRunRepository"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionDeepLink.ts",
+      "symbol": "ProductionRunRepository"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionDispatchConsentEdits.ts",
+      "symbol": "ProductionRunRepository"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationAuthorizationTestUtils.ts",
+      "symbol": "ProductionRunRepository"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationHistory.ts",
+      "symbol": "ProductionRunRepository"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "ProductionRunRepository"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "SubmissionReconciliationRequiredError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "SubmissionNotDispatchedError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunArtifactOperations.ts",
+      "symbol": "ProductionRunRepository"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunControl.ts",
+      "symbol": "ProductionRunRepository"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunDriverOps.ts",
+      "symbol": "ProductionRunRepository"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunEventTap.ts",
+      "symbol": "ProductionRunRepository"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunIpc.ts",
+      "symbol": "ProductionRunRepository"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunRepository.ts",
+      "symbol": "ProductionRunParseError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunRepository.ts",
+      "symbol": "ProductionRunRepositoryDeps"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunRepository.ts",
+      "symbol": "BatchSideLedgers"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunRepository.ts",
+      "symbol": "ProductionRunRevisionConflictError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunRepository.ts",
+      "symbol": "createProductionRunRepository"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunService.ts",
+      "symbol": "ProductionRunRepository"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunSideLedgers.ts",
+      "symbol": "BatchSideLedgers"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunSideLedgers.ts",
+      "symbol": "SideLedgerReaders"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/shotLandingAdmission.ts",
+      "symbol": "ProductionRunRepository"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/singleShotProductionStart.ts",
+      "symbol": "ProductionRunRepository"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/singleShotRunLifecycle.ts",
+      "symbol": "ProductionRunRepository"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/submissionIntent.ts",
+      "symbol": "SubmissionNotDispatchedError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "ProductionRunRepository"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "ProviderDispatchInput"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "ProviderDispatchResult"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "SubmissionFailureOutcome"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "SubmissionNotDispatchedError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "ProductionRunRevisionConflictError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "SubmissionOutboxDependencies"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "SubmissionOutboxRequest"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "SubmissionOutboxResult"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "SubmissionReconciliationRequiredError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "SubmissionAuthorizationError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "SubmissionReceiptUnknownError"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "createSubmissionOutbox"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/agentPanelSpendConfirmTestUtils.ts",
+      "symbol": "createProductionRunRepository"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotTestUtils.ts",
+      "symbol": "createProductionRunRepository"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/generationSubmission.ts",
+      "symbol": "createSubmissionOutbox"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "createSubmissionOutbox"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionGenerationSubmission.ts",
+      "symbol": "submissionFailureOutcome"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunDesktopLifecycle.ts",
+      "symbol": "createProductionRunRepository"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunIpc.ts",
+      "symbol": "createProductionRunRepository"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunRepository.ts",
+      "symbol": "bufferApprovalRecordCommand"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunRepository.ts",
+      "symbol": "bufferBudgetEntryCommand"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunRepository.ts",
+      "symbol": "bufferApprovedGateSideLedgers"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunService.ts",
+      "symbol": "createProductionRunRepository"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/submissionIntent.ts",
+      "symbol": "createProductionRunRepository"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "submissionFailureOutcome"
+    }
+  ],
+  "door_reduction": {
+    "before": 65,
+    "after": 65,
+    "why_not": "All write doors funnel through the single repository implementation createProductionRunRepository (executeBatchUnlocked + productionRunSideLedgers) and the single outbox implementation createSubmissionOutbox; the remaining doors are host/service/lifecycle callers and typed readers across electron/."
+  },
+  "generality_proof": "Every ProductionRun mutation (both single-command execute and multi-command executeBatch) goes through executeBatchUnlocked in electron/productionRun/productionRunRepository.ts and side-ledger buffering in electron/productionRun/productionRunSideLedgers.ts, so buffering side-ledgers until after batch validation and paths.events commit prevents orphaned approval/budget writes across all callers. Likewise, all provider acceptance recording and durableId recovery pass through recordAcceptance and the durableId recovery branch in createSubmissionOutbox (electron/productionRun/submissionOutbox.ts), enforcing assertOwned and returning the updated provider_accepted Run.",
+  "shared_boundaries": [
+    {
+      "path": "electron/productionRun/productionRunRepository.ts",
+      "symbol": "executeBatchUnlocked",
+      "responsibility": "Single transactional batch commit boundary buffering approval and budgetLedger entries in memory and flushing them only after all commands validate and events.ndjson commits."
+    },
+    {
+      "path": "electron/productionRun/productionRunSideLedgers.ts",
+      "symbol": "bufferApprovedGateSideLedgers",
+      "responsibility": "Pure in-batch staging helpers for approval.record, budget.entry, and approved budget_envelope gate side-ledgers without touching disk during command validation."
+    },
+    {
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "symbol": "createSubmissionOutbox",
+      "responsibility": "Single provider dispatch outbox verifying lock ownership via assertOwned and recovering durable acceptance into an up-to-date provider_accepted Run."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/productionRun/productionRunRepository.ts",
+      "entry_point": "executeBatchUnlocked",
+      "disposition": "enforced",
+      "evidence": "Single batch write path called by both execute and executeBatch; side-ledgers are buffered per batch via productionRunSideLedgers and flushed only after paths.events commits."
+    },
+    {
+      "path": "electron/productionRun/productionRunSideLedgers.ts",
+      "entry_point": "bufferBudgetEntryCommand",
+      "disposition": "enforced",
+      "evidence": "Buffers budgetLedger entries in memory across commands in executeBatchUnlocked without appending directly to disk."
+    },
+    {
+      "path": "electron/productionRun/productionRunRepository.ts",
+      "entry_point": "create",
+      "disposition": "not-affected",
+      "evidence": "Run creation writes only initial run.created/gate.waiting events, empty commands.ndjson, and snapshot; it never appends to approvals.ndjson or budget-ledger.ndjson."
+    },
+    {
+      "path": "electron/productionRun/submissionOutbox.ts",
+      "entry_point": "recordAcceptance",
+      "disposition": "enforced",
+      "evidence": "Verifies assertOwned, retries revision conflicts, reconciles already-accepted Runs, and updates run before returning { providerTaskId, run }."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any caller executing a multi-command ProductionRun batch with budget/approval commands or dispatching via submissionOutbox with persistAcceptance can hit partial side-ledger writes or stale acceptance recovery under transient failures or lock loss.",
+    "same_class_scan": [
+      "git grep -n \"paths\\.approvals\\|paths\\.budgetLedger\" electron/ confirmed productionRunRepository.ts applyUnlocked is the sole writer of approvals.ndjson and budget-ledger.ndjson.",
+      "git grep -n \"createSubmissionOutbox\\|persistAcceptance\" electron/ confirmed generationSubmission.ts and productionGenerationSubmission.ts are the two production callers of createSubmissionOutbox."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/productionRun/productionRunRepository.ts",
+    "invariant": "executeBatchUnlocked buffers all side-ledger writes inside the batch transaction and flushes them strictly after all commands validate and events.ndjson commits; submissionOutbox checks assertOwned and reconciles durable acceptance before returning.",
+    "failure_mode": "Any error in any batch command or events.ndjson commit aborts before side-ledger appends occur, leaving approvals.ndjson and budget-ledger.ndjson untouched; lock loss during submission throws ProductionRunLockLostError.",
+    "exception_policy": "none",
+    "strategy": "shared-core: all ProductionRun commands funnel through executeBatchUnlocked (which owns the buffered side-ledger transaction) and all paid dispatches funnel through createSubmissionOutbox (which owns assertOwned acceptance recovery).",
+    "artifacts": [
+      "electron/productionRun/productionRunRepository.ts",
+      "electron/productionRun/productionRunSideLedgers.ts",
+      "electron/productionRun/submissionOutbox.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/productionRun/productionRunRepository.test.ts",
+    "electron/productionRun/submissionOutbox.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/productionRun/productionRunRepository.test.ts",
+    "electron/productionRun/submissionOutbox.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "No legacy dual path existed; eager side-ledger writes in applyUnlocked were replaced in-place with batch-buffered side-ledger writes in executeBatchUnlocked."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "This invariant is owned entirely by internal Node fs persistence and outbox coordination in electron/productionRun/.",
+    "exit_criteria": []
+  },
+  "migration": "Existing on-disk NDJSON journals remain byte-for-byte compatible; no data migration is required.",
+  "residual_risks": [
+    "If the host process crashes or the filesystem fails after events.ndjson commits and before budget-ledger.ndjson flushes in the same batch, events.ndjson carries the committed Run budget summary while budget-ledger.ndjson lacks that tail entry (though no orphaned pre-event reserve/authorize can ever poison a failed batch)."
+  ]
+}

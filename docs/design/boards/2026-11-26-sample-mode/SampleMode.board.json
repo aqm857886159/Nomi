@@ -774,6 +774,10 @@
   ],
   "appearsInExcluded": [
     {
+      "file": "src/workbench/generationCanvas/nodes/StoryboardOverrideBadge.tsx",
+      "reason": "分镜覆盖徽标只读取模型和供应商的显示名，不渲染模型选择器或样片行。"
+    },
+    {
       "file": "src/workbench/generationCanvas/nodes/shotTable/DeconstructModelPicker.tsx",
       "reason": "拆解模型选择器只选文本 / 分析模型，不选视频生成模型；只取「接入新服务」常量与打开目录"
     },

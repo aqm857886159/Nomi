@@ -272,10 +272,10 @@
   },
   "dependencies": {
     "@anthropic-ai/sandbox-runtime": "0.0.75",
-    "@earendil-works/pi-agent-core": "1.7.0",
-    "@earendil-works/pi-ai": "1.7.0",
-    "@earendil-works/pi-coding-agent": "1.7.0",
-    "@earendil-works/pi-schema": "1.7.0",
+    "@earendil-works/pi-agent-core": "1.10.0",
+    "@earendil-works/pi-ai": "1.10.0",
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "@earendil-works/pi-schema": "1.10.0",
     "@ffmpeg-installer/ffmpeg": "^1.1.0",
     "@ffprobe-installer/ffprobe": "^2.1.2",
     "@modelcontextprotocol/client": "2.3.0",
@@ -529,14 +529,14 @@
   },
   "pnpm": {
     "overrides": {
-      "@earendil-works/pi-agent-core": "1.7.0",
-      "@earendil-works/pi-ai": "1.7.0",
-      "@earendil-works/pi-codemode": "1.7.0",
-      "@earendil-works/pi-coding-agent": "1.7.0",
-      "@earendil-works/pi-mcp": "1.7.0",
-      "@earendil-works/pi-schema": "1.7.0",
-      "@earendil-works/pi-telemetry": "1.7.0",
-      "@earendil-works/pi-tui": "1.7.0"
+      "@earendil-works/pi-agent-core": "1.10.0",
+      "@earendil-works/pi-ai": "1.10.0",
+      "@earendil-works/pi-codemode": "1.10.0",
+      "@earendil-works/pi-coding-agent": "1.10.0",
+      "@earendil-works/pi-mcp": "1.10.0",
+      "@earendil-works/pi-schema": "1.10.0",
+      "@earendil-works/pi-telemetry": "1.10.0",
+      "@earendil-works/pi-tui": "1.10.0"
     },
     "onlyBuiltDependencies": [
       "electron",

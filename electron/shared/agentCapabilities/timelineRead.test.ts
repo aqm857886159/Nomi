@@ -11,11 +11,13 @@ import {
 } from "./timelineRead";
 
 describe("timeline.read capability contract", () => {
-  it("owns the three strict Pi projections", () => {
+  it("owns the four strict Pi projections", () => {
     expect(TIMELINE_READ_CAPABILITY.id).toBe("timeline.read");
     expect(TIMELINE_READ_CAPABILITY.effect).toBe("read");
     expect(TIMELINE_READ_CAPABILITY.effectClass).toBe("reversible_local");
     expect(TIMELINE_READ_CAPABILITY.aliases.pi).toBe("read_timeline");
+    expect(TIMELINE_READ_CAPABILITY.additionalAliases.pi).toEqual(["preview_timeline"]);
+    expect(timelineReadInputForAlias("preview_timeline", { frame: 0 })).toEqual({ operation: "preview_timeline", frame: 0 });
     expect(TIMELINE_READ_CAPABILITY.additionalAliases.method).toEqual([
       "propose_edit_plan",
     ]);
