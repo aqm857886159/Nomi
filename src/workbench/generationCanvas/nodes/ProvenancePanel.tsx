@@ -41,12 +41,13 @@ function copyToClipboard(text: string): void {
   }
 }
 
-export default function ProvenancePanel({ node, open, onClose }: Props): JSX.Element {
+export default function ProvenancePanel({ node, open, onClose }: Props): JSX.Element | null {
   const { t, i18n } = useTranslation()
+  if (!open) return null
   const provenance = node.result?.provenance
   return (
     <DesignModal
-      opened={open}
+      opened
       onClose={onClose}
       title={t('generationCommon.provenance.title', { name: node.title || node.kind })}
       centered
