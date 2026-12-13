@@ -5,8 +5,7 @@ maker: Google DeepMind
 released: "2025-10-15"
 checkedAt: "2026-12-12"
 headline: Google DeepMind’s video model with native synchronized sound and dialogue, able to chain reference-image-driven clips into scenes over a minute long.
-description: "Veo 3.1 in Nomi: Ingredients to Video (3 refs), native 9:16 vertical, 48kHz audio, AA-Video-T2V v2.1 (963 Elo), and Google’s 5-part formula."
-verdict: Prized for natural skin lighting, 48kHz stereo soundscapes, and native 9:16 Ingredients to Video (up to 3 reference stills), Veo 3.1 pairs cleanly downstream of Nano Banana stills inside Nomi.
+description: "Veo 3.1 in Nomi: Ingredients to Video (3 refs), native 9:16 vertical framing, 48kHz stereo audio, public benchmarks, and Google’s 5-part formula."
 bestFor:
   - Vertical 9:16 mobile ads combining character, product, and scene via 3-image Ingredients to Video
   - Photorealistic daylight skin textures and grounded 48kHz stereo ambience
@@ -17,20 +16,9 @@ notFor:
   - Packing multiple conflicting actions or camera moves into one 8-second prompt causes visual glitches
 evaluation:
   - benchmark: aa-video-t2v
-    date: "2026-12-12"
-    rank: 31
-    rankRange: [30, 32]
-    elo: 963
-    ci: 12
-    votes: 7322
-    summary: Trails newer 30 s models in aggregate leaderboard Elo while remaining strong on 4–8 s photoreal lighting, vertical 9:16 framing, and 48kHz audio.
+    summary: Trails newer long-take models in aggregate Elo while remaining strong on short photoreal lighting and vertical framing.
   - benchmark: aa-video-i2v
-    date: "2026-12-12"
-    rank: 32
-    elo: 950
-    ci: 13
-    votes: 6662
-    summary: "Places #32 on AA-Video-I2V v2.1 (6,662 samples); best used for short 4–8 s Ingredients-anchored shots."
+    summary: Best suited for short reference-anchored commercial and portrait realism shots.
 cases:
   - title: 5-Part Modular Cyberpunk Alley Tracking Shot
     scenario: Apply Google’s [Cinematography] + [Subject] + [Action] + [Context] + [Style/Audio] formula for clean reflections

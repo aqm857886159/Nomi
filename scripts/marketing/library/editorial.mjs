@@ -143,12 +143,13 @@ export const isPlaceholderHost = (host) => {
   )
 }
 
-const BENCHMARK_ENTRY_KEYS = new Set([
-  'benchmark', 'date', 'status', 'rank', 'rankRange', 'elo', 'ci', 'ciLow', 'ciHigh', 'anchor', 'winRate', 'votes', 'variant', 'summary',
+const BENCHMARK_ENTRY_KEYS = new Set(['benchmark', 'status', 'variant', 'summary'])
+const SNAPSHOT_OWNED_BENCHMARK_KEYS = new Set([
+  'date', 'rank', 'rankRange', 'elo', 'ci', 'ciLow', 'ciHigh', 'anchor', 'winRate', 'votes',
 ])
 const OFFICIAL_ENTRY_KEYS = new Set(['source', 'url', 'date', 'claim', 'summary'])
-const RANKED_ONLY_KEYS = ['rank', 'rankRange', 'elo', 'ci', 'ciLow', 'ciHigh', 'anchor', 'winRate', 'votes']
 const VARIANT_FORBIDDEN_PATTERN = /[~～±%]|\bElo\b|#\d|约\s*\d|\bapprox\b/i
+const SUMMARY_DIGIT_PATTERN = /\d|(?:排名|位列|位居|名列|稳居)(?:第|前)?[一二三四五六七八九十]/
 const CLAIM_FUZZY_SCORE_PATTERN = /[~～]\s*[\d,]+|约\s*[\d,]+\s*(?:[–-]\s*[\d,]+)?\s*Elo|\bapprox\.?\s*[\d,]+\s*Elo/i
 
 function validateEvaluationItem(item, index, checkedAt, seenBenchmarks, problems) {
@@ -161,11 +162,20 @@ function validateEvaluationItem(item, index, checkedAt, seenBenchmarks, problems
   if ('benchmark' in item) {
     for (const forbidden of ['source', 'url', 'metric']) {
       if (forbidden in item) {
-        problems.push(`${where} 是榜单评测，不许手写 ${forbidden}（榜单名与网址由 benchmarks.mjs 登记表生成，指标由数字字段拼出）`)
+        problems.push(`${where} 是榜单评测，不许手写 ${forbidden}（榜单名与网址由 benchmarks.mjs 登记表生成，指标由快照读取）`)
+      }
+    }
+    for (const snapshotKey of SNAPSHOT_OWNED_BENCHMARK_KEYS) {
+      if (snapshotKey in item) {
+        problems.push(`${where} 不许在前言手写 ${snapshotKey}（榜单分数、名次、票数、区间与日期统一从 marketing/content/benchmarks/<id>.json 快照读）`)
       }
     }
     for (const key of keys) {
-      if (!BENCHMARK_ENTRY_KEYS.has(key) && !['source', 'url', 'metric'].includes(key)) {
+      if (
+        !BENCHMARK_ENTRY_KEYS.has(key) &&
+        !['source', 'url', 'metric'].includes(key) &&
+        !SNAPSHOT_OWNED_BENCHMARK_KEYS.has(key)
+      ) {
         problems.push(`${where} 有未定义的字段 ${key}`)
       }
     }
@@ -176,13 +186,10 @@ function validateEvaluationItem(item, index, checkedAt, seenBenchmarks, problems
     } else {
       seenBenchmarks.add(item.benchmark)
     }
-    if (!isDate(item.date)) {
-      problems.push(`${where}.date 榜单快照必须是精确的 YYYY-MM-DD 日期（现在是 ${JSON.stringify(item.date)}）`)
-    } else if (isDate(checkedAt) && item.date > checkedAt) {
-      problems.push(`${where}.date ${item.date} 晚于核对日期 ${checkedAt}`)
-    }
     if (typeof item.summary !== 'string' || !item.summary.trim()) {
       problems.push(`${where} 缺非空文字 summary`)
+    } else if (SUMMARY_DIGIT_PATTERN.test(item.summary)) {
+      problems.push(`${where}.summary 不许写数字或名次（所有分数、票数、排名和日期统一从榜单快照读取：${JSON.stringify(item.summary)}）`)
     }
     if (item.variant !== undefined) {
       if (typeof item.variant !== 'string' || !item.variant.trim()) {
@@ -191,53 +198,8 @@ function validateEvaluationItem(item, index, checkedAt, seenBenchmarks, problems
         problems.push(`${where}.variant 不能夹带分数、排名或模糊符号（${JSON.stringify(item.variant)}）`)
       }
     }
-    if (item.status !== undefined) {
-      if (item.status !== 'unlisted') {
-        problems.push(`${where}.status 只支持 "unlisted"（现在是 ${JSON.stringify(item.status)}）`)
-      }
-      for (const field of RANKED_ONLY_KEYS) {
-        if (item[field] !== undefined) problems.push(`${where} 标为 unlisted 时不能同时写 ${field}`)
-      }
-      return
-    }
-    if (!Number.isInteger(item.rank) || item.rank < 1) {
-      problems.push(`${where}.rank 必须是正整数（现在是 ${JSON.stringify(item.rank)}）`)
-    }
-    if (item.rankRange !== undefined) {
-      if (!Array.isArray(item.rankRange) || item.rankRange.length !== 2 || !item.rankRange.every((n) => Number.isInteger(n) && n >= 1)) {
-        problems.push(`${where}.rankRange 必须是两个正整数 [min, max]（现在是 ${JSON.stringify(item.rankRange)}）`)
-      } else if (item.rankRange[0] > item.rankRange[1] || (Number.isInteger(item.rank) && (item.rank < item.rankRange[0] || item.rank > item.rankRange[1]))) {
-        problems.push(`${where}.rankRange ${JSON.stringify(item.rankRange)} 必须包含 rank ${item.rank}`)
-      }
-    }
-    if (typeof item.elo !== 'number' || !Number.isFinite(item.elo) || item.elo <= 0) {
-      problems.push(`${where}.elo 必须是正数（现在是 ${JSON.stringify(item.elo)}）`)
-    }
-    if (!Number.isInteger(item.votes) || item.votes < 1) {
-      problems.push(`${where}.votes 必须是正整数样本数/票数（现在是 ${JSON.stringify(item.votes)}）`)
-    }
-    if (item.winRate !== undefined && (typeof item.winRate !== 'number' || !Number.isFinite(item.winRate) || item.winRate <= 0 || item.winRate > 100)) {
-      problems.push(`${where}.winRate 必须是 0–100 之间的数字百分比（现在是 ${JSON.stringify(item.winRate)}）`)
-    }
-    const hasAnchor = item.anchor === true
-    if (item.anchor !== undefined && item.anchor !== true) {
-      problems.push(`${where}.anchor 如填写必须为 true`)
-    }
-    const hasCi = item.ci !== undefined
-    const hasCiBounds = item.ciLow !== undefined || item.ciHigh !== undefined
-    const ciModes = Number(hasAnchor) + Number(hasCi) + Number(hasCiBounds)
-    if (ciModes !== 1) {
-      problems.push(`${where} 必须且只能提供一种置信区间形式：ci（对称 ± 值）、ciLow + ciHigh（非对称 95% 区间）或 anchor: true（基准锚点）`)
-    } else if (hasCi) {
-      if (typeof item.ci !== 'number' || !Number.isFinite(item.ci) || item.ci <= 0) {
-        problems.push(`${where}.ci 必须是正数（现在是 ${JSON.stringify(item.ci)}）`)
-      }
-    } else if (hasCiBounds) {
-      if (typeof item.ciLow !== 'number' || !Number.isFinite(item.ciLow) || typeof item.ciHigh !== 'number' || !Number.isFinite(item.ciHigh)) {
-        problems.push(`${where} 的 ciLow 和 ciHigh 必须同时为数字`)
-      } else if (typeof item.elo === 'number' && !(item.ciLow < item.elo && item.elo < item.ciHigh)) {
-        problems.push(`${where} 的区间 [${item.ciLow}, ${item.ciHigh}] 必须严格包含 elo ${item.elo}`)
-      }
+    if (item.status !== undefined && item.status !== 'unlisted') {
+      problems.push(`${where}.status 只支持 "unlisted"（现在是 ${JSON.stringify(item.status)}）`)
     }
     return
   }

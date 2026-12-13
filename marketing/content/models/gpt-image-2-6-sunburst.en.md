@@ -4,9 +4,8 @@ name: GPT Image 2.6 Sunburst
 maker: OpenAI
 released: "2026-11-04"
 checkedAt: "2026-12-12"
-headline: "OpenAI’s flagship precision GPT Image 2.6 tier, #1 on AA-Image-T2I v2.1 (1,266 Elo), built for dense typography and 16-ref editing."
-description: "GPT Image 2.6 Sunburst in Nomi: #1 AA-Image-T2I v2.1 Elo (1,266), #2 Image Editing (1,211), 16 reference images, and packaging typography prompts."
-verdict: "Ranking #1 on AA-Image-T2I v2.1 (1,266 Elo) and #2 on Image Editing (1,211 Elo), GPT Image 2.6 Sunburst is the top choice for dense commercial typography, packaging layouts, and final hero frames."
+headline: OpenAI’s flagship precision GPT Image 2.6 tier built for dense commercial typography, packaging layouts, and 16-reference editing.
+description: "GPT Image 2.6 Sunburst in Nomi: 1K–4K flagship output, 16 reference images, public arena benchmarks, and commercial packaging typography prompts."
 bestFor:
   - Packaging comps, editorial posters, and brand campaigns requiring crisp multi-line typography
   - Complex multi-object compositing and multi-turn edits across up to 16 reference images
@@ -17,31 +16,13 @@ notFor:
   - Not for 8K upscaling (pick Nano Banana 3 for 8K)
 evaluation:
   - benchmark: aa-image-t2i
-    date: "2026-12-12"
-    rank: 1
-    elo: 1266
-    ci: 13
-    votes: 6003
     variant: max
-    summary: Leads overall Dec 2026 text-to-image rankings with top-tier prompt adherence and typography stability.
+    summary: Leads text-to-image evaluations on complex prompt adherence and dense typography stability.
   - benchmark: aa-image-editing
-    date: "2026-12-12"
-    rank: 2
-    rankRange: [1, 4]
-    elo: 1211
-    ci: 13
-    votes: 7206
     variant: max
-    summary: "Places #2 on editing evaluations with strong spatial preservation across iterative rounds."
+    summary: Strong spatial and lighting preservation across iterative multi-reference editing rounds.
   - benchmark: higgsfield-image
-    date: "2026-12-12"
-    rank: 5
-    elo: 980.4
-    ciLow: 962.8
-    ciHigh: 1000.9
-    winRate: 49.79
-    votes: 2425
-    summary: "Ranks #5 on Higgsfield’s community blind image arena, reflecting different aesthetic weighting than Artificial Analysis."
+    summary: Community blind voting reflects different aesthetic weighting than prompt-precision evaluations.
 cases:
   - title: Multi-Line Packaging Typography Flat-Lay
     scenario: Render both a crisp serif headline and clean uppercase subtext on product packaging with zero text garbling

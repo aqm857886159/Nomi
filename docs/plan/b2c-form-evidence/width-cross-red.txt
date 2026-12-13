@@ -1,7 +1,0 @@
-Error: expect(received).toBe(expected) // Object.is equality
-
-Expected: 600
-Received: 487
-
-Call Log:
-- Timeout 5000ms exceeded while waiting on the predicate

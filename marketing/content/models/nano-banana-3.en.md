@@ -5,8 +5,7 @@ maker: Google DeepMind
 released: "2026-12-08"
 checkedAt: "2026-12-12"
 headline: Google DeepMind’s precision image generation and editing model with 1K–8K output, 14 reference images, and exact HEX color/font control.
-description: "Nano Banana 3 guide for Nomi: 1K–8K output, 14 reference images, AA-Image-T2I v2.1 #5 benchmarks, prompting rules, and copyable studio prompts."
-verdict: "Ranked #5 on Artificial Analysis AA-Image-T2I v2.1 (1,212 ± 14 Elo) and #2 on Higgsfield Image Arena, Nano Banana 3 combines exact brand HEX/font adherence with 8K upscaling via your own API key in Nomi."
+description: "Nano Banana 3 guide for Nomi: 1K–8K output, 14 reference images, public arena benchmarks, exact HEX color prompting rules, and studio prompts."
 bestFor:
   - Production design assets needing crisp 8K upscales or extreme 1:4, 4:1, 1:8, 8:1, and 21:9 banners
   - "Brand-strict ad localization enforcing exact #RRGGBB HEX codes and named typography across 14 reference images"
@@ -17,30 +16,11 @@ notFor:
   - Avoid words like "checkerboard" or "gray and white grid" in transparency prompts or the model may draw a literal grid
 evaluation:
   - benchmark: aa-image-t2i
-    date: "2026-12-12"
-    rank: 5
-    rankRange: [3, 7]
-    elo: 1212
-    ci: 14
-    votes: 5094
-    summary: Top-5 overall image quality in Dec 2026 (immediately behind the GPT Image 2.5/2.6 tiers) with strong typography, brand palette lock, and high cost efficiency.
+    summary: High-ranking text-to-image quality combining typography, exact brand palette lock, and cost efficiency.
   - benchmark: aa-image-editing
-    date: "2026-12-12"
-    rank: 5
-    rankRange: [5, 8]
-    elo: 1189
-    ci: 14
-    votes: 4955
-    summary: "Ranks #5 on AA Image Editing v2.1, maintaining layout and lighting integrity during multi-reference localized edits."
+    summary: Maintains layout and lighting integrity during multi-reference localized edits.
   - benchmark: higgsfield-image
-    date: "2026-12-12"
-    rank: 2
-    elo: 1052.2
-    ciLow: 1034.7
-    ciHigh: 1068.8
-    winRate: 57.37
-    votes: 2333
-    summary: "Places #2 on Higgsfield Image Arena (57.37% win rate), trailing #1 Seedream 5.5 by just 2.1 Elo."
+    summary: Near the top of community blind image voting with strong first-impression visual appeal.
 cases:
   - title: E-Commerce Hero Cutout on Clean Alpha
     scenario: Generate a shadow-free product asset ready for storefronts or storyboard compositing

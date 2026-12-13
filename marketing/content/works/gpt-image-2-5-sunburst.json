@@ -1,0 +1,174 @@
+{
+  "slug": "gpt-image-2-5-sunburst",
+  "sameModelAs": null,
+  "collection": {
+    "url": "https://github.com/ZeroLu/awesome-gpt-image",
+    "count": null,
+    "license": "MIT",
+    "name": "ZeroLu/awesome-gpt-image"
+  },
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "GPT Image 2.5 Sunburst",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "GPT Image 2.5 实测",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"GPT Image 2.5\" Sunburst",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "awesome gpt-image-2-5",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=L3saZLsifOo",
+      "author": "Kingy AI",
+      "authorIsMaker": false,
+      "readBack": "Nano Banana 2.1 vs GPT Image 2.5: Same Prompts, Big Difference",
+      "usesModelEvidence": "Nano Banana 2.1 vs GPT Image 2.5: Same Prompts, Big Difference",
+      "publishedAt": "2026-10-18",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 753997,
+        "likes": 88
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=A7MSwdXj86k",
+      "author": "OpenAI",
+      "authorIsMaker": true,
+      "readBack": "Introducing GPT-Image-2.5 in the API",
+      "usesModelEvidence": "Introducing GPT-Image-2.5 in the API",
+      "publishedAt": "2026-09-08",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 353594,
+        "likes": 3535
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=6l7ble9P74o",
+      "author": "OpenAI",
+      "authorIsMaker": true,
+      "readBack": "Introducing ChatGPT Images 2.5",
+      "usesModelEvidence": "Introducing ChatGPT Images 2.5",
+      "publishedAt": "2026-09-08",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 324052,
+        "likes": 6377
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=Q7SiipUCjro",
+      "author": "Paul J Lipsky",
+      "authorIsMaker": false,
+      "readBack": "ChatGPT Images 2.5 Is Here (And It’s A LOT Of Fun)",
+      "usesModelEvidence": "ChatGPT Images 2.5 Is Here (And It’s A LOT Of Fun)",
+      "publishedAt": "2026-09-08",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 307436,
+        "likes": 3200
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=Y4ehj6hiL6U",
+      "author": "ReRender",
+      "authorIsMaker": false,
+      "readBack": "【ChatGPT for Architects】GPT Image 2.5 for Architectural Rendering",
+      "usesModelEvidence": "GPT Image 2.5 for Architectural Rendering",
+      "publishedAt": "2026-09-16",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 265233,
+        "likes": 30
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1yxYa6nEXV",
+      "author": "设计师言炎",
+      "authorIsMaker": false,
+      "readBack": "1分钟看懂｜GPT Image 2.5 最重要的变化",
+      "usesModelEvidence": "1分钟看懂｜GPT Image 2.5 最重要的变化",
+      "publishedAt": "2026-09-10",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 194525,
+        "likes": 1849
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=bbmgWQKZ5ZU",
+      "author": "Futurepedia",
+      "authorIsMaker": false,
+      "readBack": "ChatGPT Image 2.5 Is The New King (Fully Tested)",
+      "usesModelEvidence": "ChatGPT Image 2.5 Is The New King (Fully Tested)",
+      "publishedAt": "2026-09-10",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 73413,
+        "likes": 805
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=VsmL_KROmyI",
+      "author": "Theoretically Media",
+      "authorIsMaker": false,
+      "readBack": "GPT-IMAGE 2.5: The New King of AI Images!",
+      "usesModelEvidence": "GPT-IMAGE 2.5: The New King of AI Images!",
+      "publishedAt": "2026-09-09",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 70732,
+        "likes": 1472
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV112pg6cEeP",
+      "author": "檀东东Tango",
+      "authorIsMaker": false,
+      "readBack": "想吃AI这碗饭，把GPT Image 2.5用到烂！这个提示词工具帮你搞定一切生图~",
+      "usesModelEvidence": "把GPT Image 2.5用到烂",
+      "publishedAt": "2026-10-10",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 67390,
+        "likes": 2237
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=dSCrsNM6-Lk",
+      "author": "smallzero",
+      "authorIsMaker": false,
+      "readBack": "Is ChatGPT Image 2.5 Overhyped? (2.5 Flare vs Sunburst vs Image 2)",
+      "usesModelEvidence": "Is ChatGPT Image 2.5 Overhyped? (2.5 Flare vs Sunburst vs Image 2)",
+      "publishedAt": "2026-09-09",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 20725,
+        "likes": 91
+      }
+    }
+  ]
+}

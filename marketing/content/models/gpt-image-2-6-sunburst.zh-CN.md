@@ -4,9 +4,8 @@ name: GPT Image 2.6 Sunburst
 maker: OpenAI
 released: "2026-11-04"
 checkedAt: "2026-12-12"
-headline: "OpenAI GPT Image 2.6 旗舰精修档，2026 年 12 月 AA-Image-T2I v2.1 榜首（1,266 Elo），主打复杂排版与 16 图精密编辑。"
-description: "GPT Image 2.6 Sunburst 在 Nomi 中的能力与评测：AA-Image-T2I v2.1 榜首 1,266 Elo、改图 #2、包装文字提示词与避坑指南。"
-verdict: "2026 年 12 月 AA-Image-T2I v2.1 排名 #1（1,266 Elo）与图像编辑 #2（1,211 Elo），是密集商业排版、商品包装文字与高一致性多轮精修的首选终稿模型。"
+headline: OpenAI GPT Image 2.6 旗舰精修档，主打密集商业文字排版、包装细节与最多 16 张参考图的精密局部编辑。
+description: GPT Image 2.6 Sunburst 在 Nomi 中的能力与评测：1K–4K 旗舰画质、16 张参考图精密改图、公开盲测表现、包装文字提示词与避坑指南。
 bestFor:
   - 对拼写与空间布局要求极严的杂志排版、护肤品包装盒、品牌海报终稿
   - 带最多 16 张参考图的精密局部修图，需要跨轮保持几何结构与光照不变
@@ -17,31 +16,13 @@ notFor:
   - 不支持 8K 分辨率放大（8K 请选 Nano Banana 3）
 evaluation:
   - benchmark: aa-image-t2i
-    date: "2026-12-12"
-    rank: 1
-    elo: 1266
-    ci: 13
-    votes: 6003
     variant: max
-    summary: 在 2026 年 12 月 AA 文生图总榜排名第一，在复杂提示词遵循与密集排版上保持领先。
+    summary: 在复杂提示词遵循、空间布局与密集商业文字排版上保持领先。
   - benchmark: aa-image-editing
-    date: "2026-12-12"
-    rank: 2
-    rankRange: [1, 4]
-    elo: 1211
-    ci: 13
-    votes: 7206
     variant: max
-    summary: 在编辑榜名列第二，多图参考与精确文字替换稳定性突出。
+    summary: 多图参考与精确文字替换稳定性突出，跨轮改图结构不易漂移。
   - benchmark: higgsfield-image
-    date: "2026-12-12"
-    rank: 5
-    elo: 980.4
-    ciLow: 962.8
-    ciHigh: 1000.9
-    winRate: 49.79
-    votes: 2425
-    summary: 在偏重视觉第一印象的 Higgsfield 社区盲测图片榜位列第 5，体现不同榜单审美偏好差异。
+    summary: 偏重视觉第一印象的社区盲测结果，体现不同评测体系的审美权重差异。
 cases:
   - title: 多行衬线体包装平铺海报
     scenario: 在同一画面中准确渲染品牌大标题与小号成分规格副标题，零乱码

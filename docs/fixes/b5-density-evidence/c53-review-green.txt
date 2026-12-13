@@ -1,9 +1,0 @@
-
- RUN  v4.1.8 /Users/aoqimin/Desktop/Nomi-b5-density
-
-
- Test Files  6 passed (6)
-      Tests  60 passed (60)
-   Start at  05:06:17
-   Duration  1.22s (transform 2.02s, setup 125ms, import 3.03s, tests 318ms, environment 0ms)
-
