@@ -67,8 +67,9 @@ const APPROVED_NON_MODEL_SECTION_SHA256 = {
   //             同一档灰字，读起来像没事）；其余状态仍是原来的灰。只改这一行的类名并引入 `cn`，布局与文案一个字没动。
   //             正向断言见下方 paints a rejected location line in the danger colour。
   // 2026-12-08（Settings Bar Option C）：分区导航与紧凑账户卡 + 27 条普查硬伤收敛 + Slice 4 双开关预留槽 + Bug 2 客户端预选 + 统一 4px/DesignButton/SettingsRow。
+  // 2026-12-13（Arch Wave W0-A）：AiModelsSection 迁至单一目录 store `useCatalogStoreState()`（删直接 IPC 与空 catch，失败保留 stale），零界面布局变动；正向断言见 keeps the last catalog when a read fails。
   'ProjectLocationSection.tsx': '89ce6c35ca4cbdf223544a1059648bfeef844be0bfe80b881a7194454f777e0f',
-  'AiModelsSection.tsx': '532ccbd416e35f0ea2df0b36dc1b9abdba5692d1e17379ea36ba4fbcfb3d8ea0',
+  'AiModelsSection.tsx': 'f8a04d52e98a07db5672533ffde6306fa0385754a60dae522c50bad38f9720bf',
   'AutomationPermissionsSection.tsx': '858e1b9687dc08f83347d1af71dfa1a6aad8f559d8d23859d095087f6320d0fd',
   'CanvasGestureSection.tsx': '96b34892d4f6c8f5a305037eff6507cbd6a7281f97e44164493cd1413e607a4b',
   'AboutSection.tsx': '3ba22de364192a84932b784a657fd483c99bdfefba5241e1939df65b3d4bedca',
@@ -340,7 +341,8 @@ describe('settings dialog structure', () => {
   it('keeps the last catalog when a read fails', () => {
     expect(aiModelsSource, '读失败不许清空供应商').not.toContain('setProviders([])')
     expect(aiModelsSource, '读失败不许清空模型').not.toContain('setModels([])')
-    expect(aiModelsSource).toContain('if (Array.isArray(values)) setModels(values)')
+    expect(aiModelsSource, '必须经单一目录 store 订阅').toContain('useCatalogStoreState()')
+    expect(aiModelsSource, '失败/加载态保留上一次有效目录快照').toContain('catalogState.stale')
   })
 
   // 2026-10-09（#1135 更新提醒）：About 里原来自带一整套下载 / 重启 / 重试 / 发版说明 UI（与更新弹窗各说各话），

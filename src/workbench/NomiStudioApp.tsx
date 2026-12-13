@@ -63,6 +63,7 @@ import { useHasTextModel } from './library/useHasTextModel'
 import { ApimartConnectPage } from '../ui/onboarding/ApimartConnectPage'
 import { NOMI_OPEN_APIMART_CONNECT_EVENT, openApimartConnect } from '../ui/onboarding/apimartConnectRoute'
 import { ensureTelemetryMigrated, hasSeenJourneyTour } from './onboarding/onboardingState'
+import { subscribeCatalogStore } from '../config/modelCatalogCache'
 import { buildStudioUrl } from '../utils/appRoutes'
 import { openWorkspaceFromLibrary } from './library/openWorkspaceFlow'
 import { lazyWithChunkBoundary } from '../ui/chunkBoundary'
@@ -474,13 +475,9 @@ export default function NomiStudioApp(): JSX.Element {
     })
   }, [createAndOpenProject, report, t])
 
-  // 接完模型（目录变更广播）→ 状态重查，让缺模型状态条/弱入口即时翻面
+  // 接完模型（单一目录仓推送/刷新）→ 状态重查，让缺模型状态条/弱入口即时翻面
   // （面板还开着时也更新，不必等用户关面板）。
-  React.useEffect(() => {
-    const handleCatalogChanged = () => refreshModelStatus()
-    window.addEventListener('nomi-model-catalog-changed', handleCatalogChanged)
-    return () => window.removeEventListener('nomi-model-catalog-changed', handleCatalogChanged)
-  }, [refreshModelStatus])
+  React.useEffect(() => subscribeCatalogStore(() => refreshModelStatus()), [refreshModelStatus])
 
   const closeBrowser = React.useCallback(() => {
     setBrowserOpened(false)

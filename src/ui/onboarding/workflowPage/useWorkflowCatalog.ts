@@ -7,6 +7,13 @@
  * （R9：写码前想清楚分层）。
  */
 import React from 'react'
+import { assertNever } from '../../../../electron/shared/contracts/remoteState'
+import {
+  hydrateModelCatalog,
+  notifyModelOptionsRefresh,
+  useCatalogStoreState,
+  type RendererCatalogSnapshot,
+} from '../../../config/modelCatalogCache'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import { isCandidateVendor, resolvedVendorLineageRoot } from '../../../../electron/shared/vendorLineage'
 import { isComfyuiVendorKey } from '../../../workbench/generationCanvas/model/comfyuiVendor'
@@ -80,99 +87,122 @@ export type WorkflowCatalog = {
   refresh: () => void
 }
 
+function projectWorkflowCatalog(
+  snapshot: RendererCatalogSnapshot | undefined,
+  vendorKey: string,
+): {
+  vendors: Array<{ key: string; name: string; baseUrl: string; enabled: boolean }>
+  models: RawModel[]
+  mappings: Array<Record<string, unknown>>
+} {
+  if (!snapshot) return { vendors: [], models: [], mappings: [] }
+  const allVendors = snapshot.vendors as unknown as Array<Record<string, unknown>>
+  const lineageEntries = allVendors.map((v) => ({ key: String(v.key), meta: v.meta }))
+  const activeCandidateKeys = new Set(
+    allVendors
+      .filter((v) => {
+        const key = String(v.key)
+        return isComfyuiVendorKey(key) && isCandidateVendor({ meta: v.meta }) && v.enabled !== false
+          && resolvedVendorLineageRoot(lineageEntries, key) === vendorKey
+      })
+      .map((v) => String(v.key)),
+  )
+  const activeRoots = new Set(
+    allVendors
+      .filter((v) => isComfyuiVendorKey(String(v.key)) && isCandidateVendor({ meta: v.meta }) && v.enabled !== false)
+      .map((v) => resolvedVendorLineageRoot(lineageEntries, String(v.key))),
+  )
+  const vendors = allVendors
+    .filter((v) => isComfyuiVendorKey(String(v.key)) && !isCandidateVendor({ meta: v.meta }))
+    .sort((a, b) => {
+      const [ka, kb] = [String(a.key), String(b.key)]
+      return ka === COMFYUI_VENDOR_KEY ? -1 : kb === COMFYUI_VENDOR_KEY ? 1 : ka.localeCompare(kb)
+    })
+    .map((v) => ({
+      key: String(v.key),
+      name: String(v.name || v.key),
+      baseUrl: String(v.baseUrlHint || 'http://127.0.0.1:8188'),
+      enabled: v.enabled !== false || activeRoots.has(String(v.key)),
+    }))
+  const allModels = snapshot.models as unknown as Array<Record<string, unknown>>
+  const modelsByKey = new Map<string, RawModel>()
+  for (const m of allModels) {
+    if (String(m.vendorKey) !== vendorKey) continue
+    modelsByKey.set(String(m.modelKey), {
+      vendorKey: String(m.vendorKey),
+      modelKey: String(m.modelKey),
+      labelZh: String(m.labelZh || m.modelKey),
+      kind: typeof m.kind === 'string' ? m.kind : undefined,
+      enabled: m.enabled !== false,
+      meta: m.meta,
+    })
+  }
+  for (const m of allModels) {
+    const modelVendorKey = String(m.vendorKey)
+    if (!activeCandidateKeys.has(modelVendorKey) || m.enabled === false) continue
+    modelsByKey.set(String(m.modelKey), {
+      vendorKey: modelVendorKey,
+      modelKey: String(m.modelKey),
+      labelZh: String(m.labelZh || m.modelKey),
+      kind: typeof m.kind === 'string' ? m.kind : undefined,
+      enabled: true,
+      meta: m.meta,
+    })
+  }
+  const lineageVendorKeys = new Set([vendorKey, ...activeCandidateKeys])
+  const allMappings = Array.isArray(snapshot.mappings) ? (snapshot.mappings as Array<Record<string, unknown>>) : []
+  const mappings = allMappings.filter((item) => lineageVendorKeys.has(String(item.vendorKey || '')))
+  return { vendors, models: [...modelsByKey.values()], mappings }
+}
+
 export function useWorkflowCatalog(vendorKey: string, refreshToken: number): WorkflowCatalog {
+  const catalogState = useCatalogStoreState()
   const [version, setVersion] = React.useState(0)
-  const [vendors, setVendors] = React.useState<Array<{ key: string; name: string; baseUrl: string; enabled: boolean }>>([])
-  const [models, setModels] = React.useState<RawModel[]>([])
-  const [mappings, setMappings] = React.useState<Array<Record<string, unknown>>>([])
   const [reconciles, setReconciles] = React.useState<Map<string, WorkflowReconcile>>(new Map())
   const [probes, setProbes] = React.useState<Map<string, boolean>>(new Map())
-  const [loadedVendorKey, setLoadedVendorKey] = React.useState<string | null>(null)
-  const [loadError, setLoadError] = React.useState<string | null>(null)
 
-  const refresh = React.useCallback(() => setVersion((v) => v + 1), [])
+  const refresh = React.useCallback(() => {
+    setVersion((v) => v + 1)
+    notifyModelOptionsRefresh('all')
+    void hydrateModelCatalog({ force: true })
+  }, [])
 
-  // 目录：vendorKey 变 → 重取这台的模型与 mapping（mapping 走异步 IPC，同步那条已删）。
   React.useEffect(() => {
-    const catalog = getDesktopBridge()?.modelCatalog
-    if (!catalog) return
-    let alive = true
-    void (async () => {
-      try {
-        const allVendors = (await catalog.listVendors()) as Array<Record<string, unknown>>
-        if (!alive) return
-        const lineageEntries = allVendors.map((v) => ({ key: String(v.key), meta: v.meta }))
-        const activeCandidateKeys = new Set(
-          allVendors
-            .filter((v) => {
-              const key = String(v.key)
-              return isComfyuiVendorKey(key) && isCandidateVendor({ meta: v.meta }) && v.enabled !== false
-                && resolvedVendorLineageRoot(lineageEntries, key) === vendorKey
-            })
-            .map((v) => String(v.key)),
-        )
-        const activeRoots = new Set(
-          allVendors
-            .filter((v) => isComfyuiVendorKey(String(v.key)) && isCandidateVendor({ meta: v.meta }) && v.enabled !== false)
-            .map((v) => resolvedVendorLineageRoot(lineageEntries, String(v.key))),
-        )
-        setVendors(
-          allVendors
-            .filter((v) => isComfyuiVendorKey(String(v.key)) && !isCandidateVendor({ meta: v.meta }))
-            // 第一台恒排最前，其余按 key 稳定排序（避免顺序抖动导致列表跳位）。
-            .sort((a, b) => {
-              const [ka, kb] = [String(a.key), String(b.key)]
-              return ka === COMFYUI_VENDOR_KEY ? -1 : kb === COMFYUI_VENDOR_KEY ? 1 : ka.localeCompare(kb)
-            })
-            .map((v) => ({
-              key: String(v.key),
-              name: String(v.name || v.key),
-              baseUrl: String(v.baseUrlHint || 'http://127.0.0.1:8188'),
-              enabled: v.enabled !== false || activeRoots.has(String(v.key)),
-            })),
-        )
-        const allModels = (await catalog.listModels()) as Array<Record<string, unknown>>
-        if (!alive) return
-        const modelsByKey = new Map<string, RawModel>()
-        for (const m of allModels) {
-          if (String(m.vendorKey) !== vendorKey) continue
-          modelsByKey.set(String(m.modelKey), {
-            vendorKey: String(m.vendorKey),
-            modelKey: String(m.modelKey),
-            labelZh: String(m.labelZh || m.modelKey),
-            kind: typeof m.kind === 'string' ? m.kind : undefined,
-            enabled: m.enabled !== false,
-            meta: m.meta,
-          })
+    if (refreshToken > 0) void hydrateModelCatalog({ force: true })
+  }, [refreshToken])
+
+  const projected = React.useMemo(() => {
+    switch (catalogState.status) {
+      case 'ready':
+        return {
+          ...projectWorkflowCatalog(catalogState.data, vendorKey),
+          ready: catalogState.data.fullModelsLoaded,
+          loadError: null as string | null,
         }
-        for (const m of allModels) {
-          const modelVendorKey = String(m.vendorKey)
-          if (!activeCandidateKeys.has(modelVendorKey) || m.enabled === false) continue
-          modelsByKey.set(String(m.modelKey), {
-            vendorKey: modelVendorKey,
-            modelKey: String(m.modelKey),
-            labelZh: String(m.labelZh || m.modelKey),
-            kind: typeof m.kind === 'string' ? m.kind : undefined,
-            enabled: true,
-            meta: m.meta,
-          })
+      case 'failed':
+        return {
+          ...projectWorkflowCatalog(catalogState.stale, vendorKey),
+          ready: true,
+          loadError: catalogState.error.message,
         }
-        setModels([...modelsByKey.values()])
-        const lineageVendorKeys = new Set([vendorKey, ...activeCandidateKeys])
-        const allMappings = await catalog.listMappings()
-        if (!alive) return
-        setMappings((allMappings as Array<Record<string, unknown>>).filter((item) => lineageVendorKeys.has(String(item.vendorKey || ''))))
-        setLoadError(null)
-      } catch (error) {
-        // 读失败**不清空**：清空等于替用户断言「你没有这些」，而真相只是「这一次没读到」。
-        // 上一份留在屏上 + 一条说得出原因的错（同形横扫，2026-09-21 配置不许静默消失）。
-        if (alive) setLoadError(error instanceof Error ? error.message : String(error))
-      } finally {
-        if (alive) setLoadedVendorKey(vendorKey)
-      }
-    })()
-    return () => { alive = false }
-  }, [vendorKey, version, refreshToken])
+      case 'loading':
+        return {
+          ...projectWorkflowCatalog(catalogState.stale, vendorKey),
+          ready: false,
+          loadError: null as string | null,
+        }
+      case 'uninitialized':
+        return {
+          ...projectWorkflowCatalog(undefined, vendorKey),
+          ready: false,
+          loadError: null as string | null,
+        }
+      default:
+        return assertNever(catalogState)
+    }
+  }, [catalogState, vendorKey])
+
+  const { vendors, models, mappings, ready, loadError } = projected
 
   const draftOf = React.useCallback(
     (modelKey: string): WorkflowDraft | null => {
@@ -281,7 +311,7 @@ export function useWorkflowCatalog(vendorKey: string, refreshToken: number): Wor
   })
 
   return {
-    ready: loadedVendorKey === vendorKey,
+    ready,
     loadError,
     backends,
     workflows,

@@ -1,21 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import type { ModelCatalogHealthDto } from '../workbench/api/modelCatalogApi'
 import type { ModelOption, NodeKind } from './models'
 import {
-  deriveModelCatalogStatus,
-  isCatalogKindConfirmedEmpty,
-  normalizeCatalogLoadError,
+  type CollectionRemoteState,
+  type EmptyCatalogReason,
   type ModelCatalogStatus,
 } from './modelCatalogStatus'
 import {
-  MODEL_REFRESH_EVENT,
-  getCatalogHealth,
-  hasCatalogRows,
-  peekCatalogHealth,
-  peekCatalogModelOptions,
-  optionsAfterReadFailure,
-  preloadModelOptions,
-  subscribeCatalogCache,
+  getCatalogStoreGeneration,
+  hydrateModelCatalogBucket,
+  selectModelOptionsState,
+  subscribeCatalogStore,
   type ModelQueryMode,
 } from './modelCatalogCache'
 
@@ -28,8 +23,12 @@ export {
   resolveExecutableImageModel,
 } from './modelCatalogCache'
 export {
+  deriveCatalogCollectionState,
   deriveModelCatalogStatus,
+  isConfirmedEmptyCatalogStatus,
   normalizeCatalogLoadError,
+  type CollectionRemoteState,
+  type EmptyCatalogReason,
   type ModelCatalogStatus,
 } from './modelCatalogStatus'
 export {
@@ -42,6 +41,7 @@ export { toCatalogModelOptions } from './modelOptionMappers'
 
 export type ModelOptionsState = {
   options: ModelOption[]
+  catalogState: CollectionRemoteState<ModelOption, Error, EmptyCatalogReason>
   error: Error | null
   healthError: Error | null
   loading: boolean
@@ -51,120 +51,19 @@ export type ModelOptionsState = {
 }
 
 /**
- * 拿到的永远是「现在就能跑」的那一份：没接入的供应商在 catalog 派生层就被
- * `keepUsableModelRows` 挡掉了（2026-09-06 用户拍板），这里没有放宽口，调用方也不需要自己再滤。
+ * 单一目录状态机（`modelCatalogCache.ts`）的薄投影 hook：
+ * 零 `useState` 副本、零 `30×500ms` 轮询循环、零 DOM 双事件监听。
  */
 export function useModelOptionsState(kind?: NodeKind, requiredMode?: ModelQueryMode): ModelOptionsState {
-  // 同步首值：缓存里有就直接当初始 state（选中节点时 composer 重新挂载也拿得到），
-  // 免得第一帧画「无模型·配置模型」（2026-10-11 走查第 4 条）。
-  const [options, setOptions] = useState<ModelOption[]>(() => peekCatalogModelOptions(kind, requiredMode) ?? [])
-  const [error, setError] = useState<Error | null>(null)
-  const [healthError, setHealthError] = useState<Error | null>(null)
-  // 健康度同理取内存首值：否则缓存全命中时也要多一轮「null → 对象」的重渲（每挂一次生成框就多一次提交）。
-  const [health, setHealth] = useState<ModelCatalogHealthDto | null>(() => peekCatalogHealth())
-  const [loading, setLoading] = useState(() => peekCatalogModelOptions(kind, requiredMode) === null)
-  const [refreshSeq, setRefreshSeq] = useState(0)
+  const getSnapshot = () => selectModelOptionsState(kind, requiredMode)
+  const state = useSyncExternalStore(subscribeCatalogStore, getSnapshot, getSnapshot)
+  const generation = useSyncExternalStore(subscribeCatalogStore, getCatalogStoreGeneration, getCatalogStoreGeneration)
 
   useEffect(() => {
-    const cached = peekCatalogModelOptions(kind, requiredMode)
-    if (cached && cached.length > 0) {
-      // 有缓存就别归零：归零会让界面退回到「无模型」那一帧。空数组是「问过且已确认没有」，还要再问。
-      setOptions(cached)
-      setLoading(false)
-      return
-    }
-    setOptions((current) => (current.length === 0 ? current : []))
-    setError(null)
-    setHealthError(null)
-    setHealth(peekCatalogHealth())
-    // null = 还没问过（或空结果尚未被健康度确认），才用骨架。[] = 问过且已确认没有，模型钮留着。
-    setLoading(cached === null)
-  }, [kind, requiredMode])
+    void hydrateModelCatalogBucket(kind, requiredMode)
+  }, [kind, requiredMode, generation])
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const handler = () => setRefreshSeq((prev) => prev + 1)
-    window.addEventListener(MODEL_REFRESH_EVENT, handler)
-    return () => window.removeEventListener(MODEL_REFRESH_EVENT, handler)
-  }, [])
-
-  useEffect(() => {
-    let canceled = false
-    let attempt = 0
-    let timer: ReturnType<typeof setTimeout> | undefined
-    // 已有缓存值时**不要**翻回 loading：那会把真实芯片换成骨架（同一类闪烁的另一面）。
-    const applyPeek = (): boolean => {
-      const next = peekCatalogModelOptions(kind, requiredMode)
-      if (!next || next.length === 0) return false
-      setOptions(next)
-      setError(null)
-      const healthNow = peekCatalogHealth()
-      if (healthNow) setHealth(healthNow)
-      setLoading(false)
-      return true
-    }
-    if (peekCatalogModelOptions(kind, requiredMode) === null) setLoading(true)
-
-    const run = async (): Promise<void> => {
-      if (applyPeek()) return
-      let catalogOptions: ModelOption[] = []
-      let failed = false
-      try {
-        catalogOptions = await preloadModelOptions(kind, requiredMode)
-        if (canceled) return
-        setError(null)
-        setOptions(catalogOptions)
-      } catch (caught: unknown) {
-        if (canceled) return
-        failed = true
-        // 读失败不许把选项清空：留住上一份读成功的清单，把原因交给 error（界面说得出为什么）。
-        // 从没读成功过才是空态——那时空态也带着原因，不假装有选项。
-        setError(normalizeCatalogLoadError(caught))
-        setOptions((current) => optionsAfterReadFailure(current, kind, requiredMode) as ModelOption[])
-      }
-      let healthNow: ModelCatalogHealthDto | null = null
-      try {
-        healthNow = await getCatalogHealth({ force: attempt > 0 })
-        if (canceled) return
-        setHealth(healthNow)
-        setHealthError(null)
-      } catch (caught: unknown) {
-        if (canceled) return
-        failed = true
-        setHealth(null)
-        setHealthError(normalizeCatalogLoadError(caught))
-      }
-      if (canceled) return
-      const confirmedEmpty = isCatalogKindConfirmedEmpty(healthNow, kind) || hasCatalogRows(kind)
-      // 空清单且健康度还说「有模型」或健康度本身还没到：继续等并保持 loading = true，不要落成「连接模型」。
-      if (!failed && catalogOptions.length === 0 && !confirmedEmpty && attempt < 30) {
-        attempt += 1
-        setLoading(true)
-        timer = setTimeout(() => { void run() }, 500)
-        return
-      }
-      setLoading(false)
-    }
-    void run()
-    const unsubscribe = subscribeCatalogCache(() => { applyPeek() })
-
-    return () => {
-      canceled = true
-      if (timer) clearTimeout(timer)
-      unsubscribe()
-    }
-  }, [kind, requiredMode, refreshSeq])
-
-  const derived = deriveModelCatalogStatus({ kind, options, health, error, healthError, loading })
-  return {
-    options,
-    error,
-    healthError,
-    loading,
-    health,
-    status: derived.status,
-    statusMessage: derived.message,
-  }
+  return state
 }
 
 export function useModelOptions(kind?: NodeKind, requiredMode?: ModelQueryMode): ModelOption[] {

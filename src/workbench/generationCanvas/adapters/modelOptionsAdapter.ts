@@ -30,6 +30,9 @@ export function useGenerationModelOptionsState(kind: GenerationNodeKind, require
 }
 
 export function deriveGenerationModelCatalogStatus(kind: GenerationNodeKind, state: ModelOptionsState) {
+  if (state.status) {
+    return { status: state.status, message: state.statusMessage }
+  }
   return deriveModelCatalogStatus({
     kind: toCatalogNodeKind(kind),
     options: state.options,

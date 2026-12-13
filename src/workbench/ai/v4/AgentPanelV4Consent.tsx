@@ -9,22 +9,21 @@
 // 卡出现之前不调用 `markDisclosed()`，所有事件只存本机、零出站网络请求。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
+import { assertNever } from '../../../../electron/shared/contracts/remoteState'
 import type { TelemetrySettingsView } from '../../../../electron/shared/contracts/telemetry'
 import { DesignButton, DesignCheckbox } from '../../../design'
-import { getDesktopBridge } from '../../../desktop/bridge'
 import {
-  ensureTelemetryMigrated,
-  hasAskedAgentConsent,
   hasReachedFirstConsentMilestone,
-  markAgentConsentAsked,
-  markAgentConsentScopeAsked,
-  notifyTelemetrySettingsChanged,
   ONBOARDING_STATE_SYNC_EVENT,
   resolveConsentCardMode,
-  TELEMETRY_SETTINGS_SYNC_EVENT,
   type ConsentMode,
   type ForceConsentMode,
 } from '../../onboarding/onboardingState'
+import {
+  applyTelemetryChoice,
+  markTelemetryDisclosedInStore,
+  useTelemetryStore,
+} from '../../settings/telemetryStore'
 
 function openTelemetrySettings(): void {
   window.dispatchEvent(new CustomEvent('nomi-open-settings', { detail: { tab: 'general', section: 'telemetry' } }))
@@ -37,7 +36,7 @@ export function V4ConsentCard({
   force?: ForceConsentMode
 }): JSX.Element {
   const { t } = useTranslation()
-  const [settings, setSettings] = React.useState<TelemetrySettingsView | null>(null)
+  const { viewState } = useTelemetryStore({ enabled: !force })
   const [milestoneReached, setMilestoneReached] = React.useState<boolean>(() => hasReachedFirstConsentMilestone())
   const [includeConversations, setIncludeConversations] = React.useState(false)
   const [dismissed, setDismissed] = React.useState(false)
@@ -45,30 +44,29 @@ export function V4ConsentCard({
 
   React.useEffect(() => {
     if (force) return undefined
-    let active = true
     const syncMilestone = (): void => {
       setMilestoneReached(hasReachedFirstConsentMilestone())
     }
-    const syncSettings = async (): Promise<void> => {
-      const api = getDesktopBridge()?.settings?.telemetry
-      if (!api) return
-      await ensureTelemetryMigrated()
-      const next = await api.get().catch(() => null)
-      if (active && next) setSettings(next)
-    }
     syncMilestone()
-    void syncSettings()
-    const onTelemetrySync = (): void => { void syncSettings() }
     window.addEventListener(ONBOARDING_STATE_SYNC_EVENT, syncMilestone)
     window.addEventListener('storage', syncMilestone)
-    window.addEventListener(TELEMETRY_SETTINGS_SYNC_EVENT, onTelemetrySync)
     return () => {
-      active = false
       window.removeEventListener(ONBOARDING_STATE_SYNC_EVENT, syncMilestone)
       window.removeEventListener('storage', syncMilestone)
-      window.removeEventListener(TELEMETRY_SETTINGS_SYNC_EVENT, onTelemetrySync)
     }
   }, [force])
+
+  const settings: TelemetrySettingsView | null = (() => {
+    switch (viewState.status) {
+      case 'loading':
+      case 'unavailable':
+        return null
+      case 'ready':
+        return viewState.settings
+      default:
+        return assertNever(viewState)
+    }
+  })()
 
   const resolvedForce: ConsentMode | null = force ? (force === 'first' ? 'cn' : force) : null
   const mode: ConsentMode | null = resolvedForce ?? (dismissed ? null : resolveConsentCardMode(settings, milestoneReached))
@@ -76,40 +74,37 @@ export function V4ConsentCard({
   // 告知卡真正渲出来给用户看之后，才解锁本机排队的上报门（仅对默认开启地区会放行；opt-in 仍保持 enabled=false）。
   React.useEffect(() => {
     if (force || !mode || !settings || settings.disclosedAt || disclosedRef.current) return undefined
-    const api = getDesktopBridge()?.settings?.telemetry
-    if (!api?.markDisclosed) return undefined
     disclosedRef.current = true
-    let active = true
-    void api.markDisclosed().then((next) => {
-      if (active && next) setSettings(next)
-    }).catch(() => {
+    void markTelemetryDisclosedInStore().catch((error: unknown) => {
+      void error
       disclosedRef.current = false
     })
-    return () => { active = false }
+    return undefined
   }, [force, mode, settings])
 
   const answer = async (accepted: boolean): Promise<void> => {
     const activeMode = mode
     if (!activeMode) return
     setDismissed(true)
-    if (activeMode === 'scope') markAgentConsentScopeAsked()
-    if (!hasAskedAgentConsent()) markAgentConsentAsked()
 
     if (force) return
-    const api = getDesktopBridge()?.settings?.telemetry
-    if (!api) return
     try {
-      if (!settings?.disclosedAt && !disclosedRef.current && api.markDisclosed) {
+      if (!settings?.disclosedAt && !disclosedRef.current) {
         disclosedRef.current = true
-        await api.markDisclosed().catch(() => undefined)
+        await markTelemetryDisclosedInStore().catch((error: unknown) => {
+          void error
+          disclosedRef.current = false
+        })
       }
-      const next = accepted
-        ? await api.set({ enabled: true, contentEnabled: activeMode === 'us' ? true : includeConversations })
-        : await api.set({ enabled: false })
-      setSettings(next)
-      notifyTelemetrySettingsChanged()
-    } catch {
-      /* ignore */
+      await applyTelemetryChoice(
+        accepted
+          ? { enabled: true, contentEnabled: activeMode === 'us' ? true : includeConversations }
+          : { enabled: false },
+      )
+    } catch (error: unknown) {
+      void error
+      // Main-process write failed: do not silently discard the user's choice.
+      setDismissed(false)
     }
   }
 

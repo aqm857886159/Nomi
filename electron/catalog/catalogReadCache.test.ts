@@ -142,17 +142,36 @@ it("publishes only successful changes and tolerates a windowless writer", async 
   store.mutateCatalog(() => {});
   expect(store.listModelCatalogVendors().map((vendor) => vendor.key)).toContain("relay");
   expect(broadcast).not.toHaveBeenCalled();
-  store.upsertModelCatalogVendorApiKey("relay", { apiKey: "test-key" });
+  store.upsertModelCatalogVendorApiKey("relay", { apiKey: "sk-test-relay-secret-9999" });
   expect(store.listModelCatalogVendors()[0]?.hasApiKey).toBe(true);
-  expect(broadcast.mock.calls).toEqual([["nomi:model-catalog:changed"]]);
+  expect(broadcast).toHaveBeenCalledTimes(1);
+  const firstPush = broadcast.mock.calls[0];
+  expect(firstPush?.[0]).toBe("nomi:model-catalog:changed");
+  expect(firstPush?.[1]).toMatchObject({
+    revision: expect.any(Number),
+    vendors: [expect.objectContaining({ key: "relay", hasApiKey: true })],
+  });
+  expect(JSON.stringify(firstPush?.[1])).not.toContain("sk-test-relay-secret-9999");
+  const firstRev = (firstPush?.[1] as { revision: number }).revision;
   broadcast.mockClear();
   store.clearModelCatalogVendorApiKey("relay");
   expect(store.listModelCatalogVendors()[0]?.hasApiKey).toBe(false);
-  expect(broadcast.mock.calls).toEqual([["nomi:model-catalog:changed"]]);
+  expect(broadcast).toHaveBeenCalledTimes(1);
+  const secondPush = broadcast.mock.calls[0];
+  expect(secondPush?.[0]).toBe("nomi:model-catalog:changed");
+  const secondRev = (secondPush?.[1] as { revision: number }).revision;
+  expect(secondRev).toBeGreaterThan(firstRev);
   broadcast.mockClear();
   store.mutateCatalog((tx) => tx.deleteVendor("relay"));
   expect(store.listModelCatalogVendors()).toEqual([]);
   expect(skipped).not.toHaveBeenCalled();
-  expect(secondWindow.mock.calls).toEqual(Array(3).fill(["nomi:model-catalog:changed"]));
-  expect(broadcast.mock.calls).toEqual([["nomi:model-catalog:changed"]]);
+  expect(secondWindow).toHaveBeenCalledTimes(3);
+  expect(secondWindow.mock.calls.map((call) => call[0])).toEqual([
+    "nomi:model-catalog:changed",
+    "nomi:model-catalog:changed",
+    "nomi:model-catalog:changed",
+  ]);
+  expect(broadcast).toHaveBeenCalledTimes(1);
+  const thirdRev = (broadcast.mock.calls[0]?.[1] as { revision: number }).revision;
+  expect(thirdRev).toBeGreaterThan(secondRev);
 });

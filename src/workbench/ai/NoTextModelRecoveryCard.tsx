@@ -16,26 +16,11 @@ import { cn } from '../../utils/cn'
 import { WorkbenchButton } from '../../design'
 import { openApimartConnect } from '../../ui/onboarding/apimartConnectRoute'
 import { pickRecoverableAssistantBrain, type RecoverableTextBrain } from './assistantModelIdentity'
-import {
-  listWorkbenchModelCatalogModels,
-  listWorkbenchModelCatalogVendors,
-  upsertWorkbenchModelCatalogModel,
-} from '../api/modelCatalogApi'
+import { assertNever } from '../../../electron/shared/contracts/remoteState'
+import { useCatalogStoreState } from '../../config/modelCatalogCache'
+import { upsertWorkbenchModelCatalogModel } from '../api/modelCatalogApi'
 
 type CardState = 'prompt' | 'enabling' | 'done'
-
-/** 找一个「供应商已配 key、但被禁用」的文本模型（可一键启用的大脑，必须满足助手主控角色判据）。无则返回 null。 */
-async function findRecoverableBrain(): Promise<RecoverableTextBrain | null> {
-  try {
-    const [disabledTexts, vendors] = await Promise.all([
-      listWorkbenchModelCatalogModels({ kind: 'text', enabled: false }),
-      listWorkbenchModelCatalogVendors(),
-    ])
-    return pickRecoverableAssistantBrain(disabledTexts, vendors)
-  } catch {
-    return null
-  }
-}
 
 export function NoTextModelRecoveryCard({
   onResolved,
@@ -46,27 +31,40 @@ export function NoTextModelRecoveryCard({
 }): JSX.Element | null {
   const { t } = useTranslation()
   const [state, setState] = React.useState<CardState>('prompt')
-  const [recoverable, setRecoverable] = React.useState<RecoverableTextBrain | null>(
-    initialRecoverable ?? null,
-  )
-  const [checked, setChecked] = React.useState(initialRecoverable !== undefined)
-
-  React.useEffect(() => {
-    let alive = true
-    const load = (): void => {
-      void findRecoverableBrain().then((r) => {
-        if (!alive) return
-        setRecoverable(r)
-        setChecked(true)
-      })
+  const catalogState = useCatalogStoreState()
+  const { recoverable, checked } = React.useMemo<{
+    recoverable: RecoverableTextBrain | null
+    checked: boolean
+  }>(() => {
+    if (initialRecoverable !== undefined) {
+      return { recoverable: initialRecoverable, checked: true }
     }
-    load()
-    window.addEventListener('nomi-model-catalog-changed', load)
-    return () => {
-      alive = false
-      window.removeEventListener('nomi-model-catalog-changed', load)
+    switch (catalogState.status) {
+      case 'ready': {
+        if (!catalogState.data.fullModelsLoaded) return { recoverable: null, checked: false }
+        const disabledTexts = catalogState.data.models.filter((row) => row.kind === 'text' && !row.enabled)
+        return {
+          recoverable: pickRecoverableAssistantBrain(disabledTexts, catalogState.data.vendors),
+          checked: true,
+        }
+      }
+      case 'failed': {
+        if (catalogState.stale) {
+          const disabledTexts = catalogState.stale.models.filter((row) => row.kind === 'text' && !row.enabled)
+          return {
+            recoverable: pickRecoverableAssistantBrain(disabledTexts, catalogState.stale.vendors),
+            checked: true,
+          }
+        }
+        return { recoverable: null, checked: true }
+      }
+      case 'uninitialized':
+      case 'loading':
+        return { recoverable: null, checked: false }
+      default:
+        return assertNever(catalogState)
     }
-  }, [])
+  }, [catalogState, initialRecoverable])
 
   const openConnect = React.useCallback(() => {
     openApimartConnect()

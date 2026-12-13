@@ -190,9 +190,13 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
   ]
   const modelOptionsState = useGenerationModelOptionsState('text')
   const modelOptions = modelOptionsState.options
-  const catalogLoading = modelOptions.length === 0 && modelOptionsState.status === 'loading'
+  const catalogBlocked = modelOptions.length === 0 && (
+    modelOptionsState.status === 'loading'
+    || modelOptionsState.status === 'api_unreachable'
+    || modelOptionsState.status === 'incomplete'
+  )
   const noTextModelConnected = modelOptions.length === 0 && isConfirmedEmptyCatalogStatus(modelOptionsState.status)
-  const canSend = !readOnly && !running && !catalogLoading && (explicitMode !== null || instruction.trim().length > 0)
+  const canSend = !readOnly && !running && !catalogBlocked && (explicitMode !== null || instruction.trim().length > 0)
   const address = nodeSelectedModelAddress(meta)
   const selected = address.modelKey ? findModelOptionByIdentifier(modelOptions, address.modelKey, address.vendorKey) : null
   const modelLabel = noTextModelConnected

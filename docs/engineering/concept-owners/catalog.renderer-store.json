@@ -1,0 +1,32 @@
+{
+  "name": "渲染层模型目录单一状态仓",
+  "subject": "catalog.renderer-store",
+  "lifecycle": "catalog",
+  "authority_kind": "writer",
+  "trust_domain": "renderer",
+  "fact_kind": "state-machine",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/config/modelCatalogCache.ts",
+    "symbol": "applyPushedCatalogSnapshot"
+  },
+  "write_api": [
+    {
+      "path": "src/config/modelCatalogCache.ts",
+      "symbol": "applyPushedCatalogSnapshot"
+    },
+    {
+      "path": "src/config/modelCatalogCache.ts",
+      "symbol": "hydrateModelCatalog"
+    },
+    {
+      "path": "src/config/modelCatalogCache.ts",
+      "symbol": "useCatalogStoreState"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/config/modelCatalogCache.test.ts",
+  "allowed_consumers": [],
+  "since": "2026-12-13",
+  "notes": "渲染层唯一的模型目录 store（useSyncExternalStore + 单调 revision 水位线 + 失败保留 stale），替代原 15 个散落模块全局变量与多处直接 IPC / 定时器轮询。"
+}
