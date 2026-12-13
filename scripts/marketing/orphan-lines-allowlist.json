@@ -1,10 +1,4 @@
 {
-  "why": "官网短末行白名单：只收换行规则救不了、结构也不该改的，必须带理由，只减不增；条目指不到当前违例的判红。键 = 页面|宽度|标签.类名|末行。",
-  "entries": {
-    "/en/docs/mcp/connect-clients.html|1440|span.astro-ukqbcvit|need": "Starlight 上一页/下一页链接的结构是「Next<br>标题」，带强制断行的块 Chromium 不做 balance；来自 Astro 主题组件，不在官网生成器里",
-    "/en/docs/mcp/connect-clients.html|390|span.astro-ukqbcvit|need": "Starlight 上一页/下一页链接的结构是「Next<br>标题」，带强制断行的块 Chromium 不做 balance；来自 Astro 主题组件，不在官网生成器里",
-    "/en/docs/start/first-project.html|1024|span.astro-ukqbcvit|begin": "Starlight 上一页/下一页链接的结构是「Next<br>标题」，带强制断行的块 Chromium 不做 balance；来自 Astro 主题组件，不在官网生成器里",
-    "/en/docs/start/first-project.html|1440|span.astro-ukqbcvit|need": "Starlight 上一页/下一页链接的结构是「Next<br>标题」，带强制断行的块 Chromium 不做 balance；来自 Astro 主题组件，不在官网生成器里",
-    "/en/docs/start/first-project.html|390|span.astro-ukqbcvit|need": "Starlight 上一页/下一页链接的结构是「Next<br>标题」，带强制断行的块 Chromium 不做 balance；来自 Astro 主题组件，不在官网生成器里"
-  }
+  "why": "官网短末行白名单：只收换行规则救不了、结构也不该改的，必须带理由，只减不增；条目指不到当前违例的判红。键 = 页面|宽度|标签.类名|末行。现在是空的（Starlight 上一篇/下一篇的标题已在文档站基础样式里单独成块，balance 作用得上）。",
+  "entries": {}
 }

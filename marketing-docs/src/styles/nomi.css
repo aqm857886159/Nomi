@@ -53,6 +53,12 @@
   overflow-wrap: break-word;
 }
 
+/* 上一篇 / 下一篇：Starlight 结构是「Next<br>标题」，带强制断行的块 Chromium 不做 balance，窄屏标题末行会剩一个词。
+   标题单独成块，balance 才作用在它自己身上（换行规则仍只有上面根上那一条）。 */
+.pagination-links .link-title {
+  display: block;
+}
+
 /* 与主站 A 稿一致：标题统一用宋体衬线（Noto Serif SC），只有暗色一套，隐藏旧日/夜开关 */
 starlight-theme-select {
   display: none !important;
