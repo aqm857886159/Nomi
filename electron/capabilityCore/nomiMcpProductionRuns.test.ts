@@ -3,7 +3,7 @@ import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
 import { listProductionPlaybookNames } from '../productionRun/productionPlaybooks'
-import { createMcpProtocol, MCP_TOOL_NAMES, type McpTransport } from './mcpProtocol'
+import { validateToolArguments, createMcpProtocol, MCP_TOOL_NAMES, type McpTransport } from './mcpProtocol'
 
 type RpcMessage = {
   jsonrpc?: string
@@ -96,11 +96,12 @@ describe('production run MCP tools', () => {
     expect(names).toEqual([...MCP_TOOL_NAMES])
     expect(names).toHaveLength(MCP_TOOL_NAMES.length)
     // 面收敛：nomi_run_start（建 Run）是写，不标 readOnlyHint；所有读并入 nomi_read（整体只读）。
-    expect(tools.find((tool) => tool.name === 'nomi_run_start')?.annotations?.readOnlyHint).toBeUndefined()
+    expect(tools.find((tool) => tool.name === 'nomi_run_start')?.annotations?.readOnlyHint).toBe(false)
     expect(tools.find((tool) => tool.name === 'nomi_read')?.annotations?.readOnlyHint).toBe(true)
     // nomi_read 的 run_events 长轮询上限仍 ≤25s；target 是唯一必填（其余由 handler 按 target 断言）。
     const read = tools.find((tool) => tool.name === 'nomi_read')
-    expect(read?.inputSchema.properties?.waitMs?.maximum).toBe(25_000)
+    expect(read?.inputSchema.properties?.waitMs?.maximum).toBe(30_000)
+    expect(validateToolArguments('nomi_read', read!.inputSchema, { target: 'run_events', waitMs: 25_001 })).not.toBeNull()
     expect(read?.inputSchema.required).toEqual(['target'])
     expect(read?.inputSchema.properties?.target?.enum).toContain('run_events')
   })
@@ -162,12 +163,14 @@ describe('production run MCP tools', () => {
     const response = await harness.call(2, 'tools/call', {
       name: 'nomi_run_start',
       arguments: {
+        leaseHandle: 'lease-1',
         projectId: 'project-1',
         playbook: 'brand.promo',
         brief: { goal: '介绍 Nomi', durationSeconds: 60, sellingPoints: ['本地保存'] },
       },
     })
     expect(harness.invoke).toHaveBeenCalledWith('production.start', {
+      leaseHandle: 'lease-1',
       projectId: 'project-1',
       playbook: 'brand.promo',
       playbookVersion: undefined,

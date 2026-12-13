@@ -47,13 +47,14 @@ import { handleTrustDowngrade } from './mcpTrustDowngrade'
 import { assembleToolResultContent } from './mcpResultPayload'
 import { buildToolErrorOutcome } from './mcpToolErrorResults'
 import { createDefaultAuthorities } from './appIntegrationAuthorities'
+import { SdkError, SdkErrorCode, type ElicitResult } from '@modelcontextprotocol/server'
 import { createElicitationClient } from './mcpElicitation'
 import { createGenerationGateConfirmation, type GenerationGateChallengeProjection } from './mcpGateConfirmation'
 import { callMcpLoopbackRpc, createLoopbackGenerationConfirmation } from './mcpLoopbackRpcCall'
 import { createMcpConnectionContext } from './mcpConnectionContext'
 import { signMcpClient, ensureToken } from './security'
 import { issueTrustGrantChallenge } from './productionTrustGrantChallenge'
-import { decideRunOwnedGenerationGate, mainProcessGateApproval } from './runOwnedGenerationGateAuthority'
+import { approveGateByPolicy, decideRunOwnedGenerationGate, mainProcessGateApproval } from './runOwnedGenerationGateAuthority'
 import { startRpcServer } from './rpcServer'
 import { createGateApprovalOwner } from '../productionRun/productionRunApprovalReceipt'
 import type { ProductionRun, RunCommand } from '../productionRun/productionRunTypes'
@@ -131,10 +132,10 @@ async function until(condition: () => boolean, label: string): Promise<void> {
 
 /** 真实的 elicitation 客户端，假的是线另一头：它照 SDK 那样按 timeoutMs 自己计时。 */
 function elicitationHarness() {
-  const asks: Array<{ params: unknown; timeoutMs?: number; answer: (response: unknown) => void; fail: (error: unknown) => void }> = []
+  const asks: Array<{ params: unknown; timeoutMs?: number; answer: (response: ElicitResult) => void; fail: (error: unknown) => void }> = []
   const client = createElicitationClient({
-    sendServerRequest: (_method, _params, timeoutMs, signal) => new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('Request timed out')), timeoutMs ?? 60_000)
+    elicitInput: (_params, { timeout: timeoutMs, signal } = {}) => new Promise<ElicitResult>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new SdkError(SdkErrorCode.RequestTimeout, 'Request timed out')), timeoutMs ?? 60_000)
       signal?.addEventListener('abort', () => { clearTimeout(timer); reject(signal.reason ?? new Error('aborted')) }, { once: true })
       asks.push({
         params: _params, timeoutMs,
@@ -142,9 +143,8 @@ function elicitationHarness() {
         fail: (error) => { clearTimeout(timer); reject(error) },
       })
     }),
-    notify: () => {},
-    supportsElicitation: () => true,
-    supportsUrlElicitation: () => false,
+    getClientCapabilities: () => ({ elicitation: { form: {} } }),
+    createElicitationCompletionNotifier: () => async () => {},
   })
   return { client, asks }
 }
@@ -228,7 +228,7 @@ function nomiOnlyGate(loopback: ReturnType<typeof launcherLoopback>) {
   })
 }
 
-const ACCEPT = { action: 'accept', content: { confirm: true } }
+const ACCEPT: ElicitResult = { action: 'accept', content: { confirm: true } }
 
 /** 走真正的工具结果投影；只归一化随机凭据，保留全部外部原句（中英）。 */
 async function externalReceipt(result: unknown, trust = false): Promise<string[]> {
@@ -293,58 +293,12 @@ describe('D3 客户端来要收据：要有人的答复，身份取请求头', (
     expect(result.confirmed).toBe(true)
     expect(await externalReceipt(result)).toMatchInlineSnapshot(`
       [
-        "{
-        "challenge": {
-          "challengeId": "wire-challenge",
-          "model": "m-x",
-          "costScope": "generation_submit",
-          "maximumCost": 3,
-          "currency": "CNY",
-          "expiresAt": "2099-01-01T00:00:00.000Z"
-        },
-        "confirmation": {
-          "challengeId": "wire-challenge",
-          "surface": "client",
-          "nextAction": "in_client",
-          "confirmed": true,
-          "receiptId": "<receiptId>",
-          "receiptToken": "<receiptToken>"
-        },
-        "approved": {
-          "operationId": "op-1",
-          "state": "authorized"
-        },
-        "started": {
-          "operationId": "op-1",
-          "state": "running"
-        }
-      }",
-        "{
-        "challenge": {
-          "challengeId": "wire-challenge",
-          "model": "m-x",
-          "costScope": "generation_submit",
-          "maximumCost": 3,
-          "currency": "CNY",
-          "expiresAt": "2099-01-01T00:00:00.000Z"
-        },
-        "confirmation": {
-          "challengeId": "wire-challenge",
-          "surface": "client",
-          "nextAction": "in_client",
-          "confirmed": true,
-          "receiptId": "<receiptId>",
-          "receiptToken": "<receiptToken>"
-        },
-        "approved": {
-          "operationId": "op-1",
-          "state": "authorized"
-        },
-        "started": {
-          "operationId": "op-1",
-          "state": "running"
-        }
-      }",
+        "running · op-1
+      m-x · 上限 CNY 3
+      下一步 · observe",
+        "running · op-1
+      m-x · Max CNY 3
+      Next · observe",
       ]
     `)
     expect(authority.verifyReceipt(String(result.receiptToken)).decidedBy).toBe('human:elicitation')
@@ -368,62 +322,10 @@ describe('D3 客户端来要收据：要有人的答复，身份取请求头', (
         params: { challengeToken: challenge.token, authenticatedClient: 'claude', answer: { action: 'accept', confirm: true } },
       }) as Record<string, unknown>
       expect(result.confirmed).toBe(true)
-    expect(await externalReceipt(result)).toMatchInlineSnapshot(`
-      [
-        "{
-        "challenge": {
-          "challengeId": "wire-challenge",
-          "model": "m-x",
-          "costScope": "generation_submit",
-          "maximumCost": 3,
-          "currency": "CNY",
-          "expiresAt": "2099-01-01T00:00:00.000Z"
-        },
-        "confirmation": {
-          "challengeId": "wire-challenge",
-          "surface": "client",
-          "nextAction": "in_client",
-          "confirmed": true,
-          "receiptId": "<receiptId>",
-          "receiptToken": "<receiptToken>"
-        },
-        "approved": {
-          "operationId": "op-1",
-          "state": "authorized"
-        },
-        "started": {
-          "operationId": "op-1",
-          "state": "running"
-        }
-      }",
-        "{
-        "challenge": {
-          "challengeId": "wire-challenge",
-          "model": "m-x",
-          "costScope": "generation_submit",
-          "maximumCost": 3,
-          "currency": "CNY",
-          "expiresAt": "2099-01-01T00:00:00.000Z"
-        },
-        "confirmation": {
-          "challengeId": "wire-challenge",
-          "surface": "client",
-          "nextAction": "in_client",
-          "confirmed": true,
-          "receiptId": "<receiptId>",
-          "receiptToken": "<receiptToken>"
-        },
-        "approved": {
-          "operationId": "op-1",
-          "state": "authorized"
-        },
-        "started": {
-          "operationId": "op-1",
-          "state": "running"
-        }
-      }",
-      ]
-    `)
+    expect(await externalReceipt(result)).toEqual([
+      'running · op-1\nm-x · 上限 CNY 3\n下一步 · observe',
+      'running · op-1\nm-x · Max CNY 3\nNext · observe',
+    ])
       expect(authority.verifyReceipt(String(result.receiptToken)).humanActor).toBe('mcp_client:codex')
       const bare = await callMcpLoopbackRpc({
         instance: { port: server.port, token: ensureToken() },
@@ -455,58 +357,12 @@ describe('U1-1 客户端在问，人隔了 301 秒才答', () => {
     expect(result).toMatchObject({ confirmed: true, surface: 'client' })
     expect(await externalReceipt(result, false)).toMatchInlineSnapshot(`
       [
-        "{
-        "challenge": {
-          "challengeId": "wire-challenge",
-          "model": "m-x",
-          "costScope": "generation_submit",
-          "maximumCost": 3,
-          "currency": "CNY",
-          "expiresAt": "2099-01-01T00:00:00.000Z"
-        },
-        "confirmation": {
-          "challengeId": "<challengeId>",
-          "surface": "client",
-          "nextAction": "in_client",
-          "confirmed": true,
-          "receiptId": "<receiptId>",
-          "receiptToken": "<receiptToken>"
-        },
-        "approved": {
-          "operationId": "op-1",
-          "state": "authorized"
-        },
-        "started": {
-          "operationId": "op-1",
-          "state": "running"
-        }
-      }",
-        "{
-        "challenge": {
-          "challengeId": "wire-challenge",
-          "model": "m-x",
-          "costScope": "generation_submit",
-          "maximumCost": 3,
-          "currency": "CNY",
-          "expiresAt": "2099-01-01T00:00:00.000Z"
-        },
-        "confirmation": {
-          "challengeId": "<challengeId>",
-          "surface": "client",
-          "nextAction": "in_client",
-          "confirmed": true,
-          "receiptId": "<receiptId>",
-          "receiptToken": "<receiptToken>"
-        },
-        "approved": {
-          "operationId": "op-1",
-          "state": "authorized"
-        },
-        "started": {
-          "operationId": "op-1",
-          "state": "running"
-        }
-      }",
+        "running · op-1
+      m-x · 上限 CNY 3
+      下一步 · observe",
+        "running · op-1
+      m-x · Max CNY 3
+      Next · observe",
       ]
     `)
     expect(authority.verifyReceipt(String(result.receiptToken)).decidedBy).toBe('human:elicitation')
@@ -551,58 +407,12 @@ describe('U1-2 落 Nomi 兜底卡，人隔了 361 秒（越过回环 360 秒）�
     expect('value' in settled ? settled.value : settled.error).toMatchObject({ confirmed: true, surface: 'nomi' })
     expect(await externalReceipt('value' in settled ? settled.value : {})).toMatchInlineSnapshot(`
       [
-        "{
-        "challenge": {
-          "challengeId": "wire-challenge",
-          "model": "m-x",
-          "costScope": "generation_submit",
-          "maximumCost": 3,
-          "currency": "CNY",
-          "expiresAt": "2099-01-01T00:00:00.000Z"
-        },
-        "confirmation": {
-          "challengeId": "<challengeId>",
-          "surface": "nomi",
-          "nextAction": "in_nomi",
-          "confirmed": true,
-          "receiptId": "<receiptId>",
-          "receiptToken": "<receiptToken>"
-        },
-        "approved": {
-          "operationId": "op-1",
-          "state": "authorized"
-        },
-        "started": {
-          "operationId": "op-1",
-          "state": "running"
-        }
-      }",
-        "{
-        "challenge": {
-          "challengeId": "wire-challenge",
-          "model": "m-x",
-          "costScope": "generation_submit",
-          "maximumCost": 3,
-          "currency": "CNY",
-          "expiresAt": "2099-01-01T00:00:00.000Z"
-        },
-        "confirmation": {
-          "challengeId": "<challengeId>",
-          "surface": "nomi",
-          "nextAction": "in_nomi",
-          "confirmed": true,
-          "receiptId": "<receiptId>",
-          "receiptToken": "<receiptToken>"
-        },
-        "approved": {
-          "operationId": "op-1",
-          "state": "authorized"
-        },
-        "started": {
-          "operationId": "op-1",
-          "state": "running"
-        }
-      }",
+        "running · op-1
+      m-x · 上限 CNY 3
+      下一步 · observe",
+        "running · op-1
+      m-x · Max CNY 3
+      Next · observe",
       ]
     `)
     expect(receiptCount()).toBe(1)
@@ -670,62 +480,10 @@ describe('U1-3 等待中客户端取消了这次调用（真回环）', () => {
       renderer.asks[0]!.answer({ confirmed: true })
       const result = await pending
       expect(result).toMatchObject({ confirmed: true, surface: 'nomi' })
-      expect(await externalReceipt(result)).toMatchInlineSnapshot(`
-        [
-          "{
-          "challenge": {
-            "challengeId": "wire-challenge",
-            "model": "m-x",
-            "costScope": "generation_submit",
-            "maximumCost": 3,
-            "currency": "CNY",
-            "expiresAt": "2099-01-01T00:00:00.000Z"
-          },
-          "confirmation": {
-            "challengeId": "<challengeId>",
-            "surface": "nomi",
-            "nextAction": "in_nomi",
-            "confirmed": true,
-            "receiptId": "<receiptId>",
-            "receiptToken": "<receiptToken>"
-          },
-          "approved": {
-            "operationId": "op-1",
-            "state": "authorized"
-          },
-          "started": {
-            "operationId": "op-1",
-            "state": "running"
-          }
-        }",
-          "{
-          "challenge": {
-            "challengeId": "wire-challenge",
-            "model": "m-x",
-            "costScope": "generation_submit",
-            "maximumCost": 3,
-            "currency": "CNY",
-            "expiresAt": "2099-01-01T00:00:00.000Z"
-          },
-          "confirmation": {
-            "challengeId": "<challengeId>",
-            "surface": "nomi",
-            "nextAction": "in_nomi",
-            "confirmed": true,
-            "receiptId": "<receiptId>",
-            "receiptToken": "<receiptToken>"
-          },
-          "approved": {
-            "operationId": "op-1",
-            "state": "authorized"
-          },
-          "started": {
-            "operationId": "op-1",
-            "state": "running"
-          }
-        }",
-        ]
-      `)
+      expect(await externalReceipt(result)).toEqual([
+        'running · op-1\nm-x · 上限 CNY 3\n下一步 · observe',
+        'running · op-1\nm-x · Max CNY 3\nNext · observe',
+      ])
       expect(receiptCount()).toBe(1)
     })
   })
@@ -795,58 +553,12 @@ describe('U2-1 批准已被用掉，再拿同一张挑战来确认', () => {
     expect(result.confirmed).toBe(true)
     expect(await externalReceipt(result)).toMatchInlineSnapshot(`
       [
-        "{
-        "challenge": {
-          "challengeId": "wire-challenge",
-          "model": "m-x",
-          "costScope": "generation_submit",
-          "maximumCost": 3,
-          "currency": "CNY",
-          "expiresAt": "2099-01-01T00:00:00.000Z"
-        },
-        "confirmation": {
-          "challengeId": "<challengeId>",
-          "surface": "nomi",
-          "nextAction": "in_nomi",
-          "confirmed": true,
-          "receiptId": "<receiptId>",
-          "receiptToken": "<receiptToken>"
-        },
-        "approved": {
-          "operationId": "op-1",
-          "state": "authorized"
-        },
-        "started": {
-          "operationId": "op-1",
-          "state": "running"
-        }
-      }",
-        "{
-        "challenge": {
-          "challengeId": "wire-challenge",
-          "model": "m-x",
-          "costScope": "generation_submit",
-          "maximumCost": 3,
-          "currency": "CNY",
-          "expiresAt": "2099-01-01T00:00:00.000Z"
-        },
-        "confirmation": {
-          "challengeId": "<challengeId>",
-          "surface": "nomi",
-          "nextAction": "in_nomi",
-          "confirmed": true,
-          "receiptId": "<receiptId>",
-          "receiptToken": "<receiptToken>"
-        },
-        "approved": {
-          "operationId": "op-1",
-          "state": "authorized"
-        },
-        "started": {
-          "operationId": "op-1",
-          "state": "running"
-        }
-      }",
+        "running · op-1
+      m-x · 上限 CNY 3
+      下一步 · observe",
+        "running · op-1
+      m-x · Max CNY 3
+      Next · observe",
       ]
     `)
     expect(authority.verifyReceipt(String(result.receiptToken)).challengeId).toBe(next.challenge.challengeId)
@@ -887,7 +599,7 @@ function setTrust(receiptToken: string): RunCommand {
 }
 
 describe('U2-2 降档 → 调回 → 几分钟内再降档', () => {
-  async function lowerTwice(secondAnswer: unknown) {
+  async function lowerTwice(secondAnswer: ElicitResult) {
     const authorities = createDefaultAuthorities()
     const elicit = elicitationHarness()
     const gate = clientGate(launcherLoopback(fakeRpcFetch(authorities)), elicit.client)
@@ -1060,58 +772,12 @@ describe('D11 裸同意：没有主进程收据的「是」不算批准', () => 
     expect(result.confirmed).toBe(true)
     expect(await externalReceipt(result)).toMatchInlineSnapshot(`
       [
-        "{
-        "challenge": {
-          "challengeId": "wire-challenge",
-          "model": "m-x",
-          "costScope": "generation_submit",
-          "maximumCost": 3,
-          "currency": "CNY",
-          "expiresAt": "2099-01-01T00:00:00.000Z"
-        },
-        "confirmation": {
-          "challengeId": "<challengeId>",
-          "surface": "client",
-          "nextAction": "in_client",
-          "confirmed": true,
-          "receiptId": "<receiptId>",
-          "receiptToken": "<receiptToken>"
-        },
-        "approved": {
-          "operationId": "op-1",
-          "state": "authorized"
-        },
-        "started": {
-          "operationId": "op-1",
-          "state": "running"
-        }
-      }",
-        "{
-        "challenge": {
-          "challengeId": "wire-challenge",
-          "model": "m-x",
-          "costScope": "generation_submit",
-          "maximumCost": 3,
-          "currency": "CNY",
-          "expiresAt": "2099-01-01T00:00:00.000Z"
-        },
-        "confirmation": {
-          "challengeId": "<challengeId>",
-          "surface": "client",
-          "nextAction": "in_client",
-          "confirmed": true,
-          "receiptId": "<receiptId>",
-          "receiptToken": "<receiptToken>"
-        },
-        "approved": {
-          "operationId": "op-1",
-          "state": "authorized"
-        },
-        "started": {
-          "operationId": "op-1",
-          "state": "running"
-        }
-      }",
+        "running · op-1
+      m-x · 上限 CNY 3
+      下一步 · observe",
+        "running · op-1
+      m-x · Max CNY 3
+      Next · observe",
       ]
     `)
     expect(authority.verifyReceipt(String(result.receiptToken)).decidedBy).toBe('human:elicitation')
@@ -1136,58 +802,12 @@ describe('U2-3 客户端路（预期变化）：已批未用再确认，再问�
     expect(result.receiptId).toBe(approved.receiptId)
     expect(await externalReceipt(result)).toMatchInlineSnapshot(`
       [
-        "{
-        "challenge": {
-          "challengeId": "wire-challenge",
-          "model": "m-x",
-          "costScope": "generation_submit",
-          "maximumCost": 3,
-          "currency": "CNY",
-          "expiresAt": "2099-01-01T00:00:00.000Z"
-        },
-        "confirmation": {
-          "challengeId": "<challengeId>",
-          "surface": "client",
-          "nextAction": "in_client",
-          "confirmed": true,
-          "receiptId": "<receiptId>",
-          "receiptToken": "<receiptToken>"
-        },
-        "approved": {
-          "operationId": "op-1",
-          "state": "authorized"
-        },
-        "started": {
-          "operationId": "op-1",
-          "state": "running"
-        }
-      }",
-        "{
-        "challenge": {
-          "challengeId": "wire-challenge",
-          "model": "m-x",
-          "costScope": "generation_submit",
-          "maximumCost": 3,
-          "currency": "CNY",
-          "expiresAt": "2099-01-01T00:00:00.000Z"
-        },
-        "confirmation": {
-          "challengeId": "<challengeId>",
-          "surface": "client",
-          "nextAction": "in_client",
-          "confirmed": true,
-          "receiptId": "<receiptId>",
-          "receiptToken": "<receiptToken>"
-        },
-        "approved": {
-          "operationId": "op-1",
-          "state": "authorized"
-        },
-        "started": {
-          "operationId": "op-1",
-          "state": "running"
-        }
-      }",
+        "running · op-1
+      m-x · 上限 CNY 3
+      下一步 · observe",
+        "running · op-1
+      m-x · Max CNY 3
+      Next · observe",
       ]
     `)
     expect(receiptCount()).toBe(1)
@@ -1275,14 +895,14 @@ describe('不变行：界面出口同一输入同一说法、同一动作', () =
   })
 
   it('D5 客户端 cancel 与 decline → 拒绝；D6 accept 但 confirm=false → 拒绝且不落 Nomi', async () => {
-    for (const answer of [{ action: 'cancel' }, { action: 'decline' }, { action: 'accept', content: { confirm: false } }]) {
+    for (const [answer, denial] of [[{ action: 'cancel' }, 'cancelled'], [{ action: 'decline' }, 'declined'], [{ action: 'accept', content: { confirm: false } }, 'unchecked']] as const) {
       const authorities = createDefaultAuthorities()
       const elicit = elicitationHarness()
       const gate = clientGate(launcherLoopback(fakeRpcFetch(authorities)), elicit.client, true)
       const pending = gate.requestGenerationConfirmation(projectionOf(gateChallenge(`k-${answer.action}-${JSON.stringify(answer)}`)))
       await until(() => elicit.asks.length === 1, '客户端确认')
       elicit.asks[0]!.answer(answer)
-      expect(await pending).toMatchObject({ confirmed: false, surface: 'client', denial: 'declined' })
+      expect(await pending).toMatchObject({ confirmed: false, surface: 'client', denial })
     }
     expect(renderer.asks.length).toBe(0)
     expect(receiptCount()).toBe(0)
@@ -1300,14 +920,15 @@ describe('不变行：界面出口同一输入同一说法、同一动作', () =
     expect(receiptCount()).toBe(0)
   })
 
-  it('D12 elicitation 遇到对端内部错误 → 归「没人及时答复」', async () => {
+  it('D12 elicitation 遇到对端内部错误 → 客户端故障，不签收据', async () => {
     const authorities = createDefaultAuthorities()
     const elicit = elicitationHarness()
     const gate = clientGate(launcherLoopback(fakeRpcFetch(authorities)), elicit.client)
     const pending = gate.requestGenerationConfirmation(projectionOf(gateChallenge()))
     await until(() => elicit.asks.length === 1, '客户端确认')
     elicit.asks[0]!.fail(new Error('Internal error'))
-    expect(await pending).toMatchObject({ confirmed: false, denial: 'timeout' })
+    expect(await pending).toMatchObject({ confirmed: false, denial: 'client_error' })
+    expect(receiptCount()).toBe(0)
   })
 
   it('U2-3 应用内：已批未用再确认 → 照旧再弹卡，交回同一张', async () => {
@@ -1324,11 +945,11 @@ describe('不变行：界面出口同一输入同一说法、同一动作', () =
     expect(receiptCount()).toBe(1)
   })
 
-  it('文稿 / 时间线 / 方案确认仍是 300 秒', async () => {
+  it('文稿 / 时间线 / 方案确认交由 SDK 使用默认等待时间', async () => {
     const elicit = elicitationHarness()
     const pending = elicit.client.booleanConfirm({ message: 'm', title: 't', description: 'd' })
     await until(() => elicit.asks.length === 1, '确认')
-    expect(elicit.asks[0]!.timeoutMs).toBe(300_000)
+    expect(elicit.asks[0]!.timeoutMs).toBeUndefined()
     elicit.asks[0]!.answer({ action: 'accept', content: { confirm: true } })
     expect(await pending).toMatchObject({ supported: true, confirmed: true, action: 'accept' })
   })
@@ -1436,7 +1057,30 @@ describe('不变行：返工确认、面板卡、画布', () => {
 
 
 describe('对拍 D1/D2/D4/D9：基线与本提交逐字同回执', () => {
-  it('对拍 D1：直接生成策略签发；外部照样问真人，答否原句不变', async () => {
+  it('propagates an authority-issued policy decision without a second surface or a public token', async () => {
+    const challenge = gateChallenge()
+    const signed = approveGateByPolicy(authority, challenge.token, { policyMode: 'project', policySurface: 'mcp:codex' })
+    const projection = projectionOf(challenge)
+    const requestConfirmation = vi.fn()
+    const reply = vi.fn()
+    const invoke = vi.fn(async (method: string, args: Record<string, unknown>) => {
+      if (method === 'nomi_request_generation_gate') return {
+        ...projection, handoff: { ...projection.handoff, receiptId: signed.receipt.receiptId, receiptToken: signed.token, decidedBy: signed.receipt.decidedBy },
+      }
+      expect(authority.verifyReceipt(String(args.receiptToken)).decidedBy).toBe('policy:full_auto')
+      return { operationId: 'op-1', state: 'running' }
+    })
+    await handleSemanticGenerationGate(1, 'nomi_operation_gate', { phase: 'request' }, { operationId: 'op-1' }, {
+      invoke, requestConfirmation, reply, buildResult: (_tool, _args, result) => result as Record<string, unknown>, locale: () => 'en',
+    })
+    expect(requestConfirmation).not.toHaveBeenCalled()
+    expect(renderer.asks).toHaveLength(0)
+    expect(invoke.mock.calls.map(([method]) => method)).toEqual(['nomi_request_generation_gate', 'nomi_decide_generation_gate', 'nomi_start_generation'])
+    expect(reply.mock.calls[0]?.[1]).toMatchObject({ confirmation: { surface: 'policy', confirmed: true } })
+    expect(JSON.stringify(reply.mock.calls)).not.toMatch(/handoff|receiptToken|challengeToken/)
+  })
+
+  it('对拍 D1：直接生成策略签发；没有策略收据的外部挑战仍问真人', async () => {
     const run = {
       status: 'running', gates: [],
       generationPlan: { shots: [{ shotId: 'shot-1', included: true }] },
@@ -1488,6 +1132,7 @@ describe('对拍 D1/D2/D4/D9：基线与本提交逐字同回执', () => {
         "message": "允许 Nomi 在当前项目使用模型 m-x，生成这一镜：
       · m-x
       合计最多 CNY3。",
+        "mode": "form",
         "requestedSchema": {
           "properties": {
             "confirm": {
@@ -1533,6 +1178,7 @@ describe('对拍 D1/D2/D4/D9：基线与本提交逐字同回执', () => {
         "message": "允许 Nomi 在当前项目使用模型 m-x，生成这一镜：
       · m-x
       这批镜头目录里都没有标价，花多少事后才知道。要继续就得接受「花多少事后才知道」。",
+        "mode": "form",
         "requestedSchema": {
           "properties": {
             "confirm": {

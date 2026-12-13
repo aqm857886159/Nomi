@@ -252,7 +252,7 @@ for (const rel of aliasFiles) {
 // text-white 也只保留存量，新增生产 UI 一律使用语义 paper / overlay token。
 const textWhiteCount = files.reduce((sum, rel) => sum + countTextWhiteInSource(fs.readFileSync(path.join(ROOT, rel), "utf8")), 0);
 const accentWhiteCount = files.reduce((sum, rel) => sum + countAccentWhitePrimaries(fs.readFileSync(path.join(ROOT, rel), "utf8")), 0);
-const primaryColorBaselines = { textWhite: 10, accentWhite: 2 };
+const primaryColorBaselines = { textWhite: 9, accentWhite: 2 };
 for (const [key, count] of Object.entries({ textWhite: textWhiteCount, accentWhite: accentWhiteCount })) {
   const baseline = primaryColorBaselines[key];
   if (count > baseline) errors.push(`✗ 主按钮颜色回潮 ${key}：${count} 处 > 存量基线 ${baseline}（主按钮平时用 nomi-ink / nomi-paper；新增文字用语义 token）`);

@@ -70,17 +70,19 @@ try {
   await openCanvas(win)
   await chooseAssistantModel(win, paid.label(BRAIN.vendorKey, BRAIN.modelKey), CANVAS_PANEL)
 
-  // 用户的真实操作：在 Agent 面板的模型弹层里把「图片默认」选成 X。
+  // 用户的真实操作：在 Agent 面板的 M1 模型弹层切到「图片默认」分签选成 X。
   const defaultLabel = paid.label(IMAGE_DEFAULT.vendorKey, IMAGE_DEFAULT.modelKey) ?? IMAGE_DEFAULT.label
   const popover = win.locator(`${CANVAS_PANEL} ${MODEL_POPOVER}`)
   // 挑完对话模型后弹层可能还开着：开着就直接用，别再点一下把它关了。
   if (!(await popover.isVisible().catch(() => false))) await clickOrFail(win.locator(`${CANVAS_PANEL} ${COMPOSER_MODEL}`), 'Agent 模型选择器')
   await expect(popover).toBeVisible()
-  const line = popover.locator('[data-v4-model-row]').filter({ hasText: /图片默认|Image default/i })
-  await clickOrFail(line.getByRole('button', { name: /图片默认|Image default/i }), '「图片默认」那一行的下拉')
-  const option = win.locator('[data-nomi-select-dropdown]:visible').getByRole('option').filter({ hasText: defaultLabel }).first()
-  await clickOrFail(option, `下拉里的「${defaultLabel}」`)
-  await expect(line, '弹层那一行现在写着默认模型').toContainText(defaultLabel)
+  await clickOrFail(popover.locator('[role="tab"][data-v4-model-tab="image"]').first(), '「图片默认」分签')
+  const search = popover.locator('[data-v4-model-search="true"] input').first()
+  if (await search.isVisible().catch(() => false)) await search.fill(defaultLabel)
+  const option = popover.locator('[role="listbox"] [role="option"]').filter({ hasText: defaultLabel }).first()
+  await clickOrFail(option, `列表里的「${defaultLabel}」`)
+  await expect(option, '列表项已选中默认模型').toHaveAttribute('aria-selected', 'true')
+  await win.keyboard.press('Escape')
   await win.keyboard.press('Escape')
   walk.report.declaredDefault = { ...IMAGE_DEFAULT, label: defaultLabel }
 

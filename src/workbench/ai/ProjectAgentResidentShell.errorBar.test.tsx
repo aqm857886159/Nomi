@@ -66,7 +66,28 @@ const hoisted = vi.hoisted(() => {
     setWorkspaceMode: vi.fn(),
   }
   let capturedSubmit: ((choice?: 'primary' | 'secondary') => void) | undefined
-  return { say, openFeedbackFor, withProjectAction, workspace, owner, storeState, getSubmit: () => capturedSubmit, setSubmit: (fn: ((choice?: 'primary' | 'secondary') => void) | undefined) => { capturedSubmit = fn } }
+  let capturedPanelHeight: number | undefined
+  let capturedHasErrorBanner = false
+  let renderErrorBanner = true
+  let mockConnectionFailure: { ok: false; code: string; diagnostic: string } | null = null
+  return {
+    say,
+    openFeedbackFor,
+    withProjectAction,
+    workspace,
+    owner,
+    storeState,
+    getSubmit: () => capturedSubmit,
+    setSubmit: (fn: ((choice?: 'primary' | 'secondary') => void) | undefined) => { capturedSubmit = fn },
+    getPanelHeight: () => capturedPanelHeight,
+    setPanelHeight: (height: number | undefined) => { capturedPanelHeight = height },
+    getHasErrorBanner: () => capturedHasErrorBanner,
+    setHasErrorBanner: (has: boolean) => { capturedHasErrorBanner = has },
+    getRenderErrorBanner: () => renderErrorBanner,
+    setRenderErrorBanner: (enabled: boolean) => { renderErrorBanner = enabled },
+    getConnectionFailure: () => mockConnectionFailure,
+    setConnectionFailure: (failure: { ok: false; code: string; diagnostic: string } | null) => { mockConnectionFailure = failure },
+  }
 })
 
 vi.mock('./lane/laneClient', () => ({
@@ -122,7 +143,7 @@ vi.mock('../library/useHasTextModel', () => ({
 vi.mock('./v4/useAgentPanelV4Data', () => ({
   useAgentPanelV4Data: () => ({
     snapshot: hoisted.workspace,
-    connectionFailure: null,
+    connectionFailure: hoisted.getConnectionFailure(),
     running: false,
     flow: [],
     queue: [],
@@ -144,9 +165,15 @@ vi.mock('./v4/useAgentPanelV4Data', () => ({
 }))
 
 vi.mock('./v4/AgentPanelV4Panel', () => ({
-  AgentPanelV4Panel: (props: { composer?: { onSubmit?: (choice?: 'primary' | 'secondary') => void } }) => {
+  AgentPanelV4Panel: (props: {
+    height?: number
+    composer?: { onSubmit?: (choice?: 'primary' | 'secondary') => void }
+    errorBanner?: React.ReactNode
+  }) => {
     hoisted.setSubmit(props.composer?.onSubmit)
-    return null
+    hoisted.setPanelHeight(props.height)
+    hoisted.setHasErrorBanner(Boolean(props.errorBanner))
+    return hoisted.getRenderErrorBanner() ? (props.errorBanner ?? null) : null
   },
 }))
 
@@ -185,11 +212,13 @@ vi.mock('../generationCanvas/nodes/director/panels/shotStrip/useShotFocusTag', (
 vi.mock('./resident/useShotVerifyFeedback', () => ({ useShotVerifyFeedback: () => null }))
 vi.mock('../promptLibrary/usePromptLibrary', () => ({ usePromptLibrary: () => ({ items: [], loading: false }) }))
 vi.mock('../promptLibrary/useUserPrompts', () => ({ useUserPrompts: () => ({ items: [], loading: false }) }))
-vi.mock('./v4/agentPanelV4ModelRows', () => ({ buildV4ModelRows: () => [] }))
+vi.mock('./v4/agentPanelV4ModelRows', () => ({ buildV4ModelRows: () => [], selectedChatModelIcon: () => undefined }))
 vi.mock('../../design', () => ({ DesignModal: () => null }))
 vi.mock('../../design/actions', () => ({
   WorkbenchButton: ({ children, onClick, ...rest }: Record<string, unknown>) =>
     React.createElement('button', { type: 'button', onClick, ...rest }, children as React.ReactNode),
+  WorkbenchIconButton: ({ children, onClick, label, ...rest }: Record<string, unknown>) =>
+    React.createElement('button', { type: 'button', 'aria-label': label, onClick, ...rest }, children as React.ReactNode),
 }))
 
 import ProjectAgentResidentShell from './ProjectAgentResidentShell'
@@ -199,22 +228,7 @@ beforeAll(async () => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
 })
 
-type NodeTree = { type: string; props: Record<string, unknown>; children: Array<NodeTree | string> }
-
-function collectText(node: NodeTree | string): string {
-  if (typeof node === 'string') return node
-  return node.children.map(collectText).join('')
-}
-
-function findNode(node: NodeTree | string, predicate: (item: NodeTree) => boolean): NodeTree | undefined {
-  if (typeof node === 'string') return undefined
-  if (predicate(node)) return node
-  for (const child of node.children) {
-    const hit = findNode(child, predicate)
-    if (hit) return hit
-  }
-  return undefined
-}
+type NodeTree = { type: string; props: Record<string, unknown> }
 
 let renderer: ReturnType<typeof createReactTestRenderer> | undefined
 
@@ -225,6 +239,10 @@ beforeEach(() => {
   hoisted.storeState.projectAgentDraft = '帮我做一个镜头'
   hoisted.storeState.projectAgentAdmissionId = null
   hoisted.setSubmit(undefined)
+  hoisted.setPanelHeight(undefined)
+  hoisted.setHasErrorBanner(false)
+  hoisted.setRenderErrorBanner(true)
+  hoisted.setConnectionFailure(null)
 })
 
 afterEach(() => {
@@ -240,11 +258,10 @@ describe('P0-2: ProjectAgentResidentShell preserves real LaneCommandFailure in V
       diagnostic: 'agent_lane_invalid_command',
     })
 
-    const rootNode: NodeTree = { type: 'root', props: {}, children: [] }
     const nodes = new Set<NodeTree>()
     const testRenderer = createReactTestRenderer<NodeTree>({
       createInstance: (type, props) => {
-        const node: NodeTree = { type, props, children: [] }
+        const node: NodeTree = { type, props }
         nodes.add(node)
         return node
       },
@@ -259,12 +276,19 @@ describe('P0-2: ProjectAgentResidentShell preserves real LaneCommandFailure in V
     expect(hoisted.getSubmit()).toBeTypeOf('function')
 
     // 触发真实发送失败（模拟 NF-1213-0001 / NF-1213-0002 的 agent_lane_invalid_command）
+    const heightBeforeError = hoisted.getPanelHeight()
+    expect(heightBeforeError).toBe(620)
     hoisted.getSubmit()!('primary')
     await vi.waitFor(() => {
       testRenderer.flushPassiveEffects()
       const hasErrorBar = [...nodes].some((node) => node.props['data-v4-block'] === 'errorbar')
       expect(hasErrorBar).toBe(true)
     })
+
+    // UI-3 契约：错误卡必须通过 errorBanner 槽位渲染在 AgentPanelV4Panel 内部，不再减 20px 高度。
+    expect(hoisted.getHasErrorBanner()).toBe(true)
+    expect(hoisted.getPanelHeight()).toBe(heightBeforeError)
+    expect([...nodes].filter((node) => node.props['data-agent-error'] === 'true')).toHaveLength(1)
 
     // 检查 V4ErrorBar 渲染的摘要与技术详情：绝不洗成 unknown / 生成失败。
     const paragraphs = [...nodes]
@@ -293,8 +317,67 @@ describe('P0-2: ProjectAgentResidentShell preserves real LaneCommandFailure in V
       problem: { class: 'ours', code: 'lane.agent_lane_invalid_command' },
       laneName: 'main',
     }))
-    // 防止未用 helper 告警
-    expect(collectText(rootNode)).toBe('')
-    expect(findNode(rootNode, () => false)).toBeUndefined()
+
+    // UI-3 可选关闭钮：普通发送错误可手动关闭清除错误卡。
+    const dismissButton = [...nodes].find((node) => node.props['data-v4-error-dismiss'] === 'true')
+    expect(dismissButton).toBeDefined()
+    ;(dismissButton!.props.onClick as () => void)()
+    await vi.waitFor(() => {
+      testRenderer.flushPassiveEffects()
+      expect(hoisted.getHasErrorBanner()).toBe(false)
+    })
+  })
+
+  it('UI-3: never mounts data-agent-error outside AgentPanelV4Panel and omits dismiss on connectionFailure', () => {
+    hoisted.setConnectionFailure({
+      ok: false,
+      code: 'agent_lane_closed',
+      diagnostic: 'lane closed unexpectedly',
+    })
+    hoisted.setRenderErrorBanner(false)
+
+    const outsideNodes = new Set<NodeTree>()
+    const probeRenderer = createReactTestRenderer<NodeTree>({
+      createInstance: (type, props) => {
+        const node: NodeTree = { type, props }
+        outsideNodes.add(node)
+        return node
+      },
+      commitUpdate: (instance, props) => {
+        instance.props = props
+      },
+    })
+    renderer = probeRenderer
+
+    probeRenderer.render(React.createElement(ProjectAgentResidentShell, { surface: 'creation' }))
+    probeRenderer.flushPassiveEffects()
+
+    // 若 errorBanner 未被 AgentPanelV4Panel 渲染，外层壳绝不能自行挂出 data-agent-error。
+    expect(hoisted.getHasErrorBanner()).toBe(true)
+    expect(hoisted.getPanelHeight()).toBe(620)
+    expect([...outsideNodes].some((node) => node.props['data-agent-error'] === 'true')).toBe(false)
+    probeRenderer.close()
+
+    hoisted.setRenderErrorBanner(true)
+    const nodes = new Set<NodeTree>()
+    const testRenderer = createReactTestRenderer<NodeTree>({
+      createInstance: (type, props) => {
+        const node: NodeTree = { type, props }
+        nodes.add(node)
+        return node
+      },
+      commitUpdate: (instance, props) => {
+        instance.props = props
+      },
+    })
+    renderer = testRenderer
+
+    testRenderer.render(React.createElement(ProjectAgentResidentShell, { surface: 'creation' }))
+    testRenderer.flushPassiveEffects()
+
+    expect(hoisted.getHasErrorBanner()).toBe(true)
+    expect(hoisted.getPanelHeight()).toBe(620)
+    expect([...nodes].filter((node) => node.props['data-agent-error'] === 'true')).toHaveLength(1)
+    expect([...nodes].find((node) => node.props['data-v4-error-dismiss'] === 'true')).toBeUndefined()
   })
 })

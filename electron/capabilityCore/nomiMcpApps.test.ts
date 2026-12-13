@@ -72,14 +72,14 @@ let h: AppsHarness | null = null
 afterEach(() => { h = null })
 
 describe('nomi-mcp · MCP Apps ProductionRun widget serving', () => {
-  it('only ProductionRun tools advertise the live widget; nomi_generate stays retired', async () => {
+  it('ProductionRun and operation tools advertise the live widget; nomi_generate stays retired', async () => {
     h = new AppsHarness()
     await h.initUi()
     const res = await h.call(2, 'tools/list')
     const tools = (res.result as { tools: Array<{ name: string; _meta?: Record<string, unknown> }> }).tools
     expect(tools.some((tool) => tool.name === 'nomi_generate')).toBe(false)
     // 面收敛：挂活 widget 的工具 = nomi_run_start（建 Run）+ nomi_read（run/run_events/artifact target 运行时挂 frame，name 级预声明 _meta）。
-    for (const name of ['nomi_run_start', 'nomi_read']) {
+    for (const name of ['nomi_run_start', 'nomi_read', 'nomi_operation_gate', 'nomi_operation_execute']) {
       const meta = tools.find((tool) => tool.name === name)?._meta as {
         ui?: { resourceUri?: string }
         'openai/outputTemplate'?: string
@@ -111,6 +111,14 @@ describe('nomi-mcp · MCP Apps ProductionRun widget serving', () => {
       'nomi_timeline_read',
       'nomi_transcript_read',
     ])
+    const local = new Set(['nomi_session_open', 'nomi_project_create', 'nomi_document_edit', 'nomi_canvas_edit',
+      'nomi_timeline_edit', 'nomi_operation_plan', 'nomi_asset_import', 'nomi_model_setup', 'nomi_artifact_review', 'nomi_run_start'])
+    expect(tools.map(t => t.name)).toEqual(expect.arrayContaining([...local]))
+    for (const tool of tools) {
+      expect(tool.annotations, tool.name).toEqual(readOnly.includes(tool.name) ? { readOnlyHint: true }
+        : local.has(tool.name) ? { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
+          : { destructiveHint: true })
+    }
     expect(tools.some((tool) => tool.name === 'nomi_generate')).toBe(false)
   })
 
@@ -271,5 +279,75 @@ describe('buildNomiRunFromProjection · B6 gate 卡映射', () => {
     expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain('批准并继续')
     expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain('满意，继续批量')
     expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain('金额不做卡内一键批')
+  })
+})
+
+describe('leased operation results', () => {
+  const candidate = { modelId: 'studio', mode: 'text-to-video', parameters: { aspectRatio: '9:16', duration: 5, resolution: '720p' } }
+  const result = { operation: { projectId: 'p', operationId: 'op', candidate, state: 'submitted' }, executionState: 'succeeded',
+    budget: { currency: 'CNY', actual: 4 }, artifacts: [{ kind: 'video', preview: { url: 'https://example.org/out.mp4' } }] }
+
+  it('renders one video, pricing, parameters, a deep link and actionable failure copy', () => {
+    expect(buildNomiRunFromProjection({ result })).toMatchObject({
+      kind: 'generation', status: 'succeeded', deepLink: 'nomi://project/p/run/op',
+      chips: ['studio', 'text-to-video', '9:16', '5s', '720p', 'Spent CNY 4'],
+      shots: [{ videoUrl: 'https://example.org/out.mp4', kind: 'video' }],
+    })
+    expect(buildNomiRunFromProjection({ result: { ...result, executionState: 'failed', artifacts: [] } })).toMatchObject({
+      status: 'failed', message: expect.stringContaining('Nomi'), shots: [],
+    })
+    expect(buildNomiRunFromProjection({ result: { ...result, executionState: 'cancelled', artifacts: [] } }).status).toBe('cancelled')
+    const poster = { url: 'https://example.org/poster.jpg' }
+    const shot = buildNomiRunFromProjection({ result: { ...result, artifacts: [{ kind: 'video', preview: poster, poster }] } }).shots?.[0]
+    expect(shot?.thumbnailUrl).toBe(poster.url)
+    expect(shot?.videoUrl).toBeUndefined()
+    expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain('class="chips"')
+    expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain('grid.hero')
+    expect(NOMI_LIVE_DRAFT_WIDGET_HTML).not.toMatch(/<(script|link).*?(src|href)=/i)
+  })
+
+  it.each(['nomi_operation_gate', 'nomi_operation_execute', 'nomi_read'])('%s observes the same operation without submitting twice', async name => {
+    const frames: RpcMessage[] = []
+    const invoke = vi.fn(async (method: string, params: Record<string, unknown>): Promise<unknown> => {
+      if (method === 'nomi_request_generation_gate') return { challengeId: 'c', handoff: { receiptId: 'r', receiptToken: 'private', decidedBy: 'policy:full_auto' } }
+      if (method === 'nomi_decide_generation_gate') return { leaseHandle: 'upgraded' }
+      if (method === 'nomi_start_generation') return { projectId: 'p', operationId: 'op', state: 'submitted' }
+      expect(method).toBe('nomi_operation_read')
+      expect(params.leaseHandle).toBe(name === 'nomi_operation_gate' ? 'upgraded' : 'lease')
+      expect(params).not.toHaveProperty('receiptToken')
+      if (name === 'nomi_read' && invoke.mock.calls.length === 1) return { projectId: 'p', operationId: 'op', executionState: 'submitted' }
+      expect(params).toMatchObject({ projectId: 'p', operationId: 'op' })
+      return { ...result, _nomiThumbnail: { data: 'YWJj', mimeType: 'image/jpeg' } }
+    })
+    let markResponse!: () => void
+    const responseArrived = new Promise<void>(resolve => { markResponse = resolve })
+    const protocol = createMcpProtocol({
+      send: msg => {
+        const frame = msg as RpcMessage
+        frames.push(frame)
+        if (frame.id === 2) markResponse()
+      },
+      invoke,
+      isAppOpen: () => true,
+      getLocale: () => 'en',
+    })
+    try {
+      protocol.handleIncoming({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {} } })
+      await vi.waitFor(() => expect(frames).toHaveLength(1))
+      const extra = name === 'nomi_read' ? { target: 'operation' } : name === 'nomi_operation_gate' ? { phase: 'request' } : {}
+      protocol.handleIncoming({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: {
+        name, _meta: { progressToken: 42 }, arguments: { leaseHandle: 'lease', operationId: 'op', waitMs: 500, ...extra },
+      } })
+      await responseArrived
+      const response = frames.find(frame => frame.id === 2)?.result
+      expect(response).toMatchObject({
+        _meta: { ui: { resourceUri: NOMI_LIVE_DRAFT_UI_URI } },
+        structuredContent: { nomiOutcome: { status: 'succeeded', nextActions: ['view_output'] }, nomiRun: { kind: 'generation', shots: [{ kind: 'video' }] } },
+        content: [{ type: 'text', text: expect.stringContaining('9:16') }, { type: 'image', mimeType: 'image/jpeg' }],
+      })
+      expect(JSON.stringify(response)).not.toMatch(/handoff|_nomiThumbnail|receiptToken|private/)
+      expect(frames).toContainEqual(expect.objectContaining({ method: 'notifications/progress', params: expect.objectContaining({ progressToken: 42 }) }))
+      expect(invoke.mock.calls.filter(([method]) => method === 'nomi_start_generation')).toHaveLength(name === 'nomi_read' ? 0 : 1)
+    } finally { protocol.dispose() }
   })
 })

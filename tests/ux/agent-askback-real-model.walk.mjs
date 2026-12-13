@@ -194,10 +194,11 @@ try {
   async function pickModelOn(panel) {
     await expandResidentPanel(win)
     await win.locator(`${panel} ${COMPOSER_MODEL}`).click({ timeout: stationTimeout({ operations: 2 }) })
-    await win.locator(`${panel} ${MODEL_POPOVER} [data-v4-model-row]`).first().locator('button').first()
-      .click({ timeout: stationTimeout({ operations: 2 }) })
-    const option = win.locator('[data-nomi-select-dropdown] [data-nomi-select-option-label]')
-      .filter({ hasText: new RegExp(escapeForRegExp(MODEL_LABEL)) }).first()
+    const popover = win.locator(`${panel} ${MODEL_POPOVER}`)
+    const search = popover.locator('[data-v4-model-search="true"] input').first()
+    if (await search.isVisible().catch(() => false)) await search.fill(MODEL_LABEL)
+    const option = popover.locator('[role="listbox"] [role="option"]')
+      .filter({ has: win.locator('[data-v4-model-option-label]').filter({ hasText: new RegExp(escapeForRegExp(MODEL_LABEL)) }) }).first()
     await option.click({ timeout: stationTimeout({ operations: 2 }) })
     await win.waitForTimeout(800)
   }

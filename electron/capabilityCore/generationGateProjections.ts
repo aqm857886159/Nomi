@@ -198,6 +198,8 @@ export function buildMultiShotGateReceipt(params: {
     // A multi-shot receipt is keyed on the PLAN hash (covers the whole batch — §1).
     contractHash: sealed.authorization?.digest ?? multiShotSeal?.planHash ?? contract.contractHash,
     model: `${contract.providerId}/${contract.modelId}`,
+    mode: contract.mode,
+    parameters: contract.parameters,
     referenceCount: contract.references.length,
     costScope: sealed.authorization?.envelope.costScope ?? `generation.multi-shot:${operationId}`,
     // 一批**全部**算不出价：没有任何已知金额可报，如实回 null（不是 0）。
@@ -238,6 +240,8 @@ export function buildSingleShotGateReceipt(params: {
     projectId,
     contractHash: sealed.authorization?.digest ?? contract.contractHash,
     model: `${contract.providerId}/${contract.modelId}`,
+    mode: contract.mode,
+    parameters: contract.parameters,
     referenceCount: contract.references.length,
     costScope: sealed.authorization?.envelope.costScope ?? `generation.single-shot:${operationId}`,
     maximumCost: price.known ? sealed.authorization?.envelope.budget.maximum ?? price.amount : null,

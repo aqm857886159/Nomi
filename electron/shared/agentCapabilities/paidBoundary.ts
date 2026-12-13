@@ -24,7 +24,7 @@
 // 两句话的判据是同一个函数（`isPaidBoundaryAlias`）。一个新的付费能力只要在契约上写
 // `effect:"paid"`，两个面立刻同时生效——不需要任何人记得去改第二个地方。
 import { CAPABILITY_CONTRACTS, capabilityAliasesFor, capabilityOperationAliasesFor } from "./registry";
-import { mcpAnnotationsFor } from "./modelFacingTools";
+import { mcpAnnotationsFor, type McpEffectAnnotations } from "./modelFacingTools";
 import type { CapabilityContract, CapabilityProjectionSurface } from "./capabilityContract";
 
 type AnyCapabilityContract = CapabilityContract<unknown, unknown>;
@@ -116,7 +116,7 @@ export function paidBoundaryAnnotations(): { readonly destructiveHint: true } {
   if (!annotations?.destructiveHint) {
     throw new Error("A paid capability must derive destructiveHint; check effectClass on the contract.");
   }
-  return Object.freeze({ destructiveHint: true as const });
+  return annotations;
 }
 
 /** 一个对外工具声明它把哪些内部方法名路由出去。 */
@@ -124,7 +124,7 @@ export interface PaidBoundaryExternalTool {
   readonly name: string;
   /** 这个工具能路由到的全部内部方法名（含按 phase/action 分支的那些）。 */
   readonly routedMethods: readonly string[];
-  readonly annotations?: { readonly readOnlyHint?: true; readonly destructiveHint?: true };
+  readonly annotations?: McpEffectAnnotations;
 }
 
 /**
