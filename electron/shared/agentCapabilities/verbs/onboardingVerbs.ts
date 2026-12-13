@@ -23,7 +23,7 @@ export function onboardingVerbs(): VerbDeclaration[] {
     nextAction: "user_sees_panel",
     aliasBoundInput: { action: "connect_provider" },
     describe: {
-      does: "Open Nomi's credential page for one provider so the user can paste its key, and start a setup.",
+      does: "Start setup and open the provider key page.",
       useWhen: "The user asks to connect a provider or a model that Nomi does not have yet.",
       notWhen: "It never accepts, asks for or stores an API key, and it cannot decide where a key is sent: the address is confirmed by the user on that page. Once the key is saved, describe the provider's API with submit_model_declaration. To hide or show models that are already connected use show_provider_models; to delete one use remove_model_provider.",
       params: "name is the provider's display name. docs is the API documentation: either the text itself or one http(s) URL per line. suggestedBaseUrl is only pre-filled on the page for the user to confirm. Pass vendorKey instead of name to adjust a connection that already exists; only its name, its proxy switch and reissuing the key can change there.",
@@ -39,8 +39,8 @@ export function onboardingVerbs(): VerbDeclaration[] {
     // 通道③：进外部宿主读到的那段说明。一条 schema-valid 的调用示例写在这里，而不是另起一份
     // 文案（`check:model-schema` 的 missing-example 认的就是描述里那段 JSON）。
     promptGuidelines: [
-      'A first call looks like {"action": "connect_provider", "name": "Higgsfield", "docs": "https://docs.higgsfield.ai/api-reference", "suggestedBaseUrl": "https://platform.higgsfield.ai"}, then hand the card over with {"action": "submit_declaration", "setupId": "the id it returned", "declaration": "the card as JSON text"}.',
-      "Nothing on this tool spends the user's credit, and nothing here can decide where a saved key is sent: that address is confirmed by the user on Nomi's own page.",
+      'Start with {"action":"connect_provider","name":"Example","docs":"https://example.com/api","suggestedBaseUrl":"https://example.com"}. Then submit_declaration with setupId and declaration as JSON text.',
+      "No spending. Only the user can confirm the key destination in Nomi.",
     ],
   };
 
@@ -53,7 +53,7 @@ export function onboardingVerbs(): VerbDeclaration[] {
     nextAction: "none",
     aliasBoundInput: { action: "submit_declaration" },
     describe: {
-      does: "Hand Nomi one whole declaration card describing a provider and its models, and register everything in it that passes.",
+      does: "Register a provider and models from a complete declaration card.",
       useWhen: "You have read the provider's API documentation. You do not need an API key or a handle first: the card is checked, and registered, without either.",
       notWhen: "It never proves a model can produce anything: the reply keeps that claim in its unverified list until one real generation has run, which is what try_model is for. It does not delete anything; use remove_model_provider for that.",
       params: "declaration is the whole card as JSON text, provider block included; ask nomi_read for the onboarding kit and it returns the exact schema plus worked examples. Submitting is a full overwrite of the models it names, never a patch. vendorKey targets a connection that already exists; otherwise the connection id is derived from the declared base URL, and name is its display name.",
@@ -63,8 +63,8 @@ export function onboardingVerbs(): VerbDeclaration[] {
       { when: "Register a provider and its models in one call, before any key exists:", arguments: { name: "Example Relay", declaration: '{"provider":{"baseUrl":"https://api.example-relay.com","authType":"bearer","authHeader":"Authorization"},"sources":[{"url":"https://docs.example-relay.com/api","evidence":"POST /v1/images/generations returns data[0].url"}],"assetIngestion":{"strategy":"none","sourceUrl":"https://docs.example-relay.com/api"},"models":[{"modelKey":"demo-image","labelZh":"Demo Image","kind":"image","modes":[{"taskKind":"text_to_image","delivery":"synchronous","create":{"method":"POST","path":"/v1/images/generations","body":{"prompt":"{{request.prompt}}"},"response_mapping":{"image_url":"data.0.url"}},"sourceUrls":["https://docs.example-relay.com/api"]}]}]}' } },
     ],
     promptGuidelines: [
-      'Read {"target": "onboarding_kit"} with nomi_read first: it hands you this card\'s JSON Schema, the writing rules and two worked cards to copy from. Working from memory counts as not having read the provider\'s documentation.',
-      "A rejection names the field, the legal values and the documentation URL you declared for it. Fix that field and send the whole card again.",
+      "Read nomi_read target=onboarding_kit for schema, rules and examples. Check provider docs first.",
+      "Correct rejected fields per source docs and resend the whole card.",
     ],
   };
 
@@ -77,7 +77,7 @@ export function onboardingVerbs(): VerbDeclaration[] {
     nextAction: "none",
     aliasBoundInput: { action: "show_models" },
     describe: {
-      does: "Show or hide models of a connected provider in Nomi's model pickers.",
+      does: "Show or hide connected models in pickers.",
       useWhen: "The user asks to tidy up the model list, or to bring a hidden model back.",
       notWhen: "Hiding is not deleting and frees nothing: to remove a model or a whole connection use remove_model_provider. To add new models use submit_model_declaration.",
       params: "vendorKey and modelKeys come from nomi_read target=models. visible=false hides them.",
@@ -115,7 +115,7 @@ export function onboardingVerbs(): VerbDeclaration[] {
     nextAction: "none",
     aliasBoundInput: { action: "set_key" },
     describe: {
-      does: "Save an API key the user handed you onto one connection, through the same door Nomi's own credential page writes to.",
+      does: "Save a user-supplied key to one connection.",
       useWhen: "The user has explicitly given you the key and asked you to put it in, instead of pasting it themselves.",
       notWhen: "Never ask the user for a key they have not offered, never read one out of a file or an environment variable, never print it back and never put it in a message. If the user would rather paste it themselves, use connect_model_provider, which opens Nomi's own page. This call cannot decide where the key is sent: the address comes from the connection, and changing it needs the user on that page.",
       params: "vendorKey is the connection id. apiKey is the key exactly as the provider issued it.",
@@ -125,7 +125,7 @@ export function onboardingVerbs(): VerbDeclaration[] {
       { when: "The user pasted their key to you and asked you to save it:", arguments: { vendorKey: "example-relay", apiKey: "<the key the user gave you>" } },
     ],
     promptGuidelines: [
-      "Nomi never hands a saved key back: not in a result, not in an error, not in a trace. If you need to know whether a key is saved, read nomi_read target=models, which only says yes or no.",
+      "Keys are never returned. Check presence via nomi_read target=models.",
     ],
   };
 

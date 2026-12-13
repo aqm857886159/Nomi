@@ -33,6 +33,9 @@ describe('capabilityCore/mcpTimelineConfirmation', () => {
     const { dependencies, invocations, replies } = harness({ supported: true, confirmed: true, action: 'accept' })
 
     const handled = await handleTimelineEditConfirmation(applyRequest, dependencies)
+    expect(dependencies.elicitBooleanConfirm).toHaveBeenCalledWith(expect.objectContaining({
+      title: expect.stringContaining('时间轴'), description: expect.stringContaining('拒绝'),
+    }), undefined)
 
     expect(handled).toBe(true)
     expect(invocations).toEqual([{

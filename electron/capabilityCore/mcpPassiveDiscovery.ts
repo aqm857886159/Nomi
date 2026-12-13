@@ -1,17 +1,10 @@
 import { skillResourceUri, skillFileMimeType, type SkillSummaryFrame } from './mcpSkillResources'
 
 export function buildSkillResources(skills: readonly SkillSummaryFrame[]): Array<Record<string, string>> {
-  return skills.flatMap((skill) => (skill.filePaths ?? ['SKILL.md']).flatMap((filePath) => {
-    const uri = skillResourceUri(skill, filePath)
-    return uri
-      ? [{
-          uri,
-          name: filePath === 'SKILL.md' ? skill.name : `${skill.name}/${filePath}`,
-          description: skill.description,
-          mimeType: skillFileMimeType(filePath),
-        }]
-      : []
-  }))
+  return skills.flatMap(skill => {
+    const uri = skillResourceUri(skill)
+    return uri ? [{ uri, name: skill.name, description: skill.description, mimeType: skillFileMimeType('SKILL.md') }] : []
+  })
 }
 
 export function buildSkillPrompts(skills: readonly SkillSummaryFrame[]): Array<Record<string, unknown>> {

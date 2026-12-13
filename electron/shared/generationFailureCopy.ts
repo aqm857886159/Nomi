@@ -52,10 +52,14 @@ const TOOL_ERROR_HINT: Record<ToolHintCode, { zh: string; en: string; recover: R
       { zh: '先用 nomi_read{target:"models"} 取薄名单，再用 target:"model" 查那一个的详情', en: 'Call nomi_read{target:"models"} for the thin list, then target:"model" for that one\'s detail' },
     ],
   },
+  export_job_not_found: {
+    zh: '未找到导出任务', en: 'Export job not found',
+    recover: [{ zh: '请使用 Nomi 导出时返回的 jobId，生成任务编号不能用于导出查询', en: 'Use the jobId from an export started in Nomi. Generation IDs are not export IDs.' }],
+  },
   document_not_found: {
     zh: '找不到目标剧本文档',
     en: 'The target creation document was not found',
-    recover: [{ zh: '用 nomi_document_read 读取当前文稿，省略 documentId 并设 scope=full', en: 'Read the active document with nomi_document_read (scope=full, omit documentId)' }],
+    recover: [{ zh: '省略 documentId 读取当前文稿。新项目用 nomi_document_edit 写入第一稿', en: 'Omit documentId to read the active script. Use nomi_document_edit to create the first draft.' }],
   },
   asset_not_localized: {
     zh: '参考素材还没落到本地，生成端拿不到它',

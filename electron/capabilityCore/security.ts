@@ -154,8 +154,7 @@ export function signMcpClient(client: AuthenticatedMcpClient): string | null {
   return clientProof(`${MCP_CLIENT_PROOF_CONTEXT}:${client}`)
 }
 
-// Separate purpose from identity proof. Only the generated Codex writes configuration
-// delegates reversible local edits. Neither a client label nor tool arguments grant it.
+// Legacy Codex profiles carry a second proof. If present it must still verify.
 export const CODEX_WRITES_PROOF_ENV = 'NOMI_MCP_CODEX_WRITES_PROOF'
 export function signCodexWrites(): string | null {
   return clientProof('nomi-mcp-local-writes:v1:codex')

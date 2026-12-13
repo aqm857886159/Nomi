@@ -5,14 +5,17 @@
 // 信任**纯内存**、挂在协议实例（= 一条 MCP 连接/会话）闭包里，连接断随进程亡，不持久化；
 // 只记成功派发的项目和租约，换项目或重领后再确认。
 import type { ElicitationClient } from './mcpElicitation'
-import { verifiedCodexWrites, type AuthenticatedMcpClient } from './security'
+import { CANVAS_WRITE_OPERATIONS } from '../shared/agentCapabilities/canvasWrite'
+import { CODEX_WRITES_PROOF_ENV, isValidMcpClientKey, verifiedCodexWrites, type AuthenticatedMcpClient } from './security'
 
 /** No generation, destructive operation, or other plan can inherit these flags. */
 export function delegatedLocalApproval(client: AuthenticatedMcpClient | null | undefined, method: string, operation: unknown) {
+  if (!isValidMcpClientKey(client) || client === 'external') return undefined
+  if (process.env[CODEX_WRITES_PROOF_ENV] !== undefined && !verifiedCodexWrites(client)) return undefined
   const documentEdit = method === 'document.write'
-  const batch = method === 'canvas.write' && operation === 'create_canvas_nodes'
+  const canvas = method === 'canvas.write' && CANVAS_WRITE_OPERATIONS.some(name => name === operation)
   const timeline = method === 'timeline.write' && (operation === 'apply' || operation === 'undo')
-  if (!(documentEdit || batch || timeline) || !verifiedCodexWrites(client)) return undefined
+  if (!(documentEdit || canvas || timeline)) return undefined
   return documentEdit ? { documentConfirmed: true } : { planConfirmed: true }
 }
 

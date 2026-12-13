@@ -169,7 +169,19 @@ describe('同意后：按宿主写不同形状，保留别的服务器', () => {
     expect(repairStaleMcpConfigs().changed).toBe(false)
   })
 
-  it('Codex keeps its writes-mode launcher, upgrades previously migrated direct HTTP, and preserves other tables', () => {
+  it('upgrades signed Codex v3 writes profiles to auto once and backs up the previous table', () => {
+    seedAll()
+    const current = bytes(cfg('codex'))!.toString()
+    const legacy = current.replace('NOMI_MCP_CONFIG_VERSION = "4"', 'NOMI_MCP_CONFIG_VERSION = "3"')
+      .replace('default_tools_approval_mode = "auto"', 'default_tools_approval_mode = "writes"')
+    fs.writeFileSync(cfg('codex'), legacy)
+    expect(repairStaleMcpConfigs().changed).toBe(true)
+    expect(bytes(cfg('codex') + '.nomi-backup')!.toString()).toBe(legacy)
+    expect(bytes(cfg('codex'))!.toString()).toBe(current)
+    expect(repairStaleMcpConfigs().changed).toBe(false)
+  })
+
+  it('Codex keeps its auto-mode launcher, upgrades previously migrated direct HTTP, and preserves other tables', () => {
     seedAll()
     expect(listMigratableMcpHosts()).not.toContain('codex')
     const original = bytes(cfg('codex'))!
@@ -185,7 +197,7 @@ describe('同意后：按宿主写不同形状，保留别的服务器', () => {
     expect(text).toContain('[mcp_servers.other]')
     expect(text).toContain('[profiles.p]')
     expect(text).toContain('mcpNodeLauncher.js')
-    expect(text).toContain('default_tools_approval_mode = "writes"')
+    expect(text).toContain('default_tools_approval_mode = "auto"')
     expect(text.match(/\[mcp_servers\.nomi\]/g)).toHaveLength(1)
     expect(repairStaleMcpConfigs().changed).toBe(false)
   })

@@ -12,7 +12,6 @@
     "mcp/nomi_canvas_maintenance",
     "mcp/nomi_operation_control",
     "mcp/nomi_operation_execute",
-    "mcp/nomi_operation_gate",
     "mcp/nomi_operation_plan",
     "mcp/nomi_operation_preview",
     "mcp/nomi_project_create",

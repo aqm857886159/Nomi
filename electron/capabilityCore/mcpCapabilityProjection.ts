@@ -87,7 +87,7 @@ type McpCapabilityTool = {
   /** 见 `McpCapabilityAdapter.prepareArguments`。协议层在校验参数之前调用它。 */
   readonly prepareArguments?: (args: unknown) => Record<string, unknown>;
   readonly presentResult: (result: unknown) => CanonicalMcpToolResult;
-  readonly annotations?: { readonly readOnlyHint?: true; readonly destructiveHint?: true };
+  readonly annotations: McpProfileTool["annotations"];
 };
 
 type McpCapabilityResolver = {
@@ -107,18 +107,6 @@ function isMcpExposable(adapter: McpCapabilityAdapter): boolean {
   // Generic self-asserted mcp_safe registrations remain hidden. The exact
   // module-owned adapter identity is the registration brand.
   return Object.isFrozen(adapter) && MCP_SAFE_ADAPTERS.has(adapter);
-}
-
-/**
- * 注解**全量派生**（方案 §3.1 第三行）。判据住 `mcpAnnotationsFor`，与内部 profile 同一处。
- *
- * 上一版是一张手写的 `MCP_READ_ONLY_ADAPTERS` 名单，只覆盖 4 个工具。手写名单的失败方向
- * 只有一个：**漏**——而漏掉 `readOnlyHint` 的后果是宿主把一次读当成可能改状态的调用，
- * 每次都去问用户；漏掉 `destructiveHint` 的后果严重得多（Codex 的硬闸靠它）。
- * MCP 规范说 hint 不可信除非来自受信服务器，所以我们只用它**抬高**摩擦，从不降低。
- */
-function readOnlyAnnotations(adapter: McpCapabilityAdapter): McpCapabilityTool["annotations"] {
-  return mcpAnnotationsFor(adapter.contract);
 }
 
 const leaseField = { leaseHandle: z.string().trim().min(1), projectId: z.string().trim().min(1).optional() };
@@ -318,7 +306,6 @@ export function createMcpCapabilityResolver(registrations: readonly McpCapabilit
       // 也从同一批声明派生描述，不再读契约上的第二份文案。
       const description = [adapter.operationGuidance, mcpToolDescription(adapter.contract, specsForCapability(adapter.contract.id))]
         .filter(Boolean).join("\n");
-      const annotations = readOnlyAnnotations(adapter);
       const inputSchema = immutableSchemaSnapshot({ ...adapter.transportInputSchema, ...adapter.operationSchema });
       const runtimeInputSchema = immutableSchemaSnapshot(adapter.transportInputSchema, false);
       const method = adapter.contract.id;
@@ -327,7 +314,7 @@ export function createMcpCapabilityResolver(registrations: readonly McpCapabilit
       // Hosts may flatten conditional requirements to optional parameters.
       // Include the same contract at the read/edit boundary, separately from
       // the canonical JSON. This conveys input shape, never permission to edit.
-      const editContracts = adapter.port.access === "read" ? exposed.flatMap(edit =>
+      const editContracts = adapter.port.access === "read" && adapter.port.kind === "canvas" ? exposed.flatMap(edit =>
         edit.port.kind === adapter.port.kind && edit.port.access === "write" && edit.operationGuidance
           ? [`${edit.mcpName ?? edit.contract.aliases.mcp} input requirements: ${edit.operationGuidance}`] : []) : [];
       return Object.freeze({
@@ -347,7 +334,7 @@ export function createMcpCapabilityResolver(registrations: readonly McpCapabilit
           for (const text of editContracts) payload.content.push({ type: "text", text });
           return payload;
         },
-        ...(annotations ? { annotations } : {}),
+        annotations: mcpAnnotationsFor(adapter.contract),
       });
     }),
   );

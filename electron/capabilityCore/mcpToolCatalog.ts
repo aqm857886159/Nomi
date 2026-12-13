@@ -1,3 +1,4 @@
+import { LOCAL_EDIT_ANNOTATIONS, DESTRUCTIVE_ANNOTATIONS } from '../shared/agentCapabilities/modelFacingTools'
 // 能力核 · MCP 工具契约目录（单一职责：把 Nomi 能力核暴露成哪些 MCP 工具、各自的 name/title/description/
 // inputSchema(JSON Schema)/method(能力核方法或内部路由键)/build(args→params)）。
 //
@@ -17,7 +18,7 @@ import { toRuntimeJsonSchema, type JsonSchemaObject } from '../shared/agentCapab
 import { listProductionPlaybookNames } from '../productionRun/productionPlaybooks'
 import { CANVAS_READ_CAPABILITY } from '../shared/agentCapabilities/canvasRead'
 import { MCP_CAPABILITY_RESOLVER, immutableSchemaSnapshot } from './mcpCapabilityProjection'
-import { MCP_GENERATION_TOOL_CATALOG } from './mcpGenerationToolCatalog'
+import { MCP_GENERATION_TOOL_CATALOG, OPERATION_WAIT_MS } from './mcpGenerationToolCatalog'
 import { MCP_PROJECT_SESSION_TOOL } from './mcpProjectSessionTool'
 import { MCP_READ_TOOL_NAME } from '../shared/agentCapabilities/mcpTransportNames'
 
@@ -112,15 +113,15 @@ const READ_METHOD_BY_TARGET: Record<string, string> = {
 }
 /** nomi_read 的 target 集合（供 mcpProtocol 判 widget/canonical 投影时复用，真相单一）。 */
 export const READ_TARGETS = Object.freeze(Object.keys(READ_METHOD_BY_TARGET))
-/** target∈{run,run_events,artifact} → 挂 nomiRunData/widget 投影（形状约束：投影不许丢）。 */
-export const READ_RUN_DATA_TARGETS = Object.freeze(['run', 'run_events', 'artifact'])
+/** Read targets served with an MCP Apps widget. */
+export const READ_RUN_DATA_TARGETS = Object.freeze(['run', 'run_events', 'artifact', 'operation'])
 
 const READ_TOOL = {
   // 名字的 owner 在 shared/agentCapabilities/mcpTransportNames.ts：只投对外 profile 的动词
   // 要在说明书里点名它，装配期得认得出来（见那份文件的文件头）。
   name: MCP_READ_TOOL_NAME,
   title: '读取项目与制作状态',
-  description: '按 target 读取只读投影；不改状态、不花钱。\n'
+  description: 'Read by target.\n'
     + 'For target=canvas only:\n'
     + CANVAS_READ_ADAPTER_TOOL.description,
   inputSchema: {
@@ -128,9 +129,9 @@ const READ_TOOL = {
     properties: {
       // 对外 payload 有只减不增的棘轮（check:mcp-payload）。两条 lane 各写了一版这段散文，2026-09-22 总合并
       // 把两版的**事实**合起来、话压到最短：合法值本来就在 `enum` 里，散文里再抄一遍是纯重复。
-      target: { type: 'string', enum: READ_TARGETS, description: '模型分两档：models 薄名单；model + modelId 取那一个的说明书（参数/取值/参考槽/变体），别为拿参数拉整份名单。projects 每行带 projectSelectionHandle，喂给 nomi_session_open 续接。' },
-      modelId: { type: 'string', description: 'target=model 必填：薄名单里的 modelId。' },
-      vendor: { type: 'string', description: 'target=model 可选：同名模型多家时指定哪家。' },
+      target: { type: 'string', enum: READ_TARGETS, description: 'models 列清单；model + modelId 查参数/取值/参考槽/变体。projects 返回 projectSelectionHandle 给 nomi_session_open。' },
+      modelId: { type: 'string', description: 'Required for model. Copy from models.' },
+      vendor: { type: 'string', description: 'Disambiguate model names.' },
       projectId: { type: 'string' },
       leaseHandle: { type: 'string', description: 'target=canvas/generation_context/operation 必填。' },
       runId: RUN_EVENT_FIELDS.runId,
@@ -139,10 +140,12 @@ const READ_TOOL = {
       setupId: { type: 'string', description: 'target=setup：不填=列出你的接入会话。' },
       taskId: { type: 'string', description: 'target=task 必填：still_processing 给的任务号；只查一次，不重提交。' },
       afterCursor: { ...RUN_EVENT_FIELDS.afterCursor, default: 0 },
-      waitMs: { ...RUN_EVENT_FIELDS.waitMs, default: 0 },
+      waitMs: { ...OPERATION_WAIT_MS, default: 0, description: 'operation ≤30000, run_events ≤25000' },
       page: { type: 'integer', minimum: 0 },
     },
     required: ['target'],
+    if: { properties: { target: { enum: ['run_events', 'setup'] } } },
+    then: { properties: { waitMs: { maximum: 25_000 } } },
     additionalProperties: false,
   },
   annotations: { readOnlyHint: true as const },
@@ -185,6 +188,7 @@ const READ_TOOL = {
 // ── T4 · nomi_asset_import：本机文件→项目素材 ────────────────────────────────────────────
 const ASSET_IMPORT_TOOL = {
   name: 'nomi_asset_import',
+  annotations: LOCAL_EDIT_ANNOTATIONS,
   title: '导入本机素材',
   description: '导入本机图片/视频素材；支持 png/jpg/webp/gif/bmp/tiff/heic/mp4/mov/webm/m4v，单文件≤64MB，须绝对路径；拒绝 ~/.ssh、~/.nomi。',
   inputSchema: {
@@ -204,6 +208,7 @@ const ASSET_IMPORT_TOOL = {
 // ── T12 · nomi_artifact_review：版本化剧本/分镜的审阅+定点修订（簇 B 镜像消除：script/storyboard 双工具→kind） ──
 const ARTIFACT_REVIEW_TOOL = {
   name: 'nomi_artifact_review',
+  annotations: LOCAL_EDIT_ANNOTATIONS,
   title: '审阅与修订剧本或分镜',
   description: '按 action 审阅/修订当前剧本或分镜版本；仅接受刚读到的版本（乐观锁）。',
   inputSchema: {
@@ -232,6 +237,7 @@ const ARTIFACT_REVIEW_TOOL = {
 // ── T13 · nomi_run_gate：Run 侧付费/创意门（含物化落地） ──────────────────────────────────
 const RUN_GATE_TOOL = {
   name: 'nomi_run_gate',
+  annotations: DESTRUCTIVE_ANNOTATIONS,
   title: '制作确认门',
   description: '按 action 处理 Run 授权：decide 表态可逆创意门；materialize 将已批分镜落画布并登记 jobs/预算；不批剧本/预算、不直接调用付费模型。',
   inputSchema: {
@@ -257,6 +263,7 @@ const RUN_GATE_TOOL = {
 // ── T10 · nomi_run_start：耐久制作草稿入口（只记 brief+playbook，不批预算、不调付费模型） ────────
 const RUN_START_TOOL = {
   name: 'nomi_run_start',
+  annotations: LOCAL_EDIT_ANNOTATIONS,
   title: '新建制作草稿',
   description: '创建制作草稿；只记 brief/playbook，不批预算、不调用付费模型。',
   inputSchema: {
@@ -302,6 +309,7 @@ const RUN_START_TOOL = {
 // ── T11 · nomi_run_control：持久制作 Run 控制（pause/resume/cancel/set_trust） ─────────────────
 const RUN_CONTROL_TOOL = {
   name: 'nomi_run_control',
+  annotations: DESTRUCTIVE_ANNOTATIONS,
   title: '控制制作任务',
   description: 'pause 保留已花预算/已完成镜头；resume 不重做/不重付；cancel 未提交不计费；set_trust 改档（需 trustLevel）。',
   inputSchema: {
@@ -320,6 +328,7 @@ const RUN_CONTROL_TOOL = {
 // ── T15 · nomi_project_create：建新项目（产出 projectId 的独立小对象写） ────────────────────────
 const PROJECT_CREATE_TOOL = {
   name: 'nomi_project_create',
+  annotations: LOCAL_EDIT_ANNOTATIONS,
   title: '新建项目',
   description: '新建空白 Nomi 项目并返回 projectId。',
   inputSchema: { type: 'object', properties: { name: { type: 'string' } }, additionalProperties: false },
@@ -355,7 +364,6 @@ export type McpToolDefinition = (typeof MCP_TOOL_CATALOG)[number] & {
   resolveMethod?: (args: Record<string, unknown>) => string
   /** 共享描述符声明的容忍钩子（`mcpCapabilityProjection.ts` 派生）。协议层在校验之前调用。 */
   prepareArguments?: (args: unknown) => Record<string, unknown>
-  annotations?: { readonly readOnlyHint: true }
   presentResult?: (result: unknown) => unknown
 }
 
@@ -372,14 +380,12 @@ export function assertMcpToolTitles(tools: readonly McpToolDefinition[]): void {
 }
 
 const MCP_TOOL_SNAPSHOT = Object.freeze(MCP_TOOL_CATALOG.map((tool) => {
-  const annotations = 'annotations' in tool && tool.annotations
-    ? Object.freeze({ ...tool.annotations })
-    : undefined
+  const annotations = Object.freeze({ ...tool.annotations })
   return Object.freeze({
     ...tool,
     inputSchema: immutableSchemaSnapshot(tool.inputSchema),
     runtimeInputSchema: immutableSchemaSnapshot('runtimeInputSchema' in tool ? tool.runtimeInputSchema as JsonSchemaObject : tool.inputSchema, false),
-    ...(annotations ? { annotations } : {}),
+    annotations,
   })
 })) as readonly McpToolDefinition[]
 

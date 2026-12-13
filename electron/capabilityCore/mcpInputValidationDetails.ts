@@ -11,6 +11,7 @@ export type McpInputValidationIssue = Readonly<{
   field: string
   reason: string
   expected?: string
+  allowedValues?: readonly string[]
 }>
 
 export type McpInputValidationDetails = Readonly<{
@@ -35,9 +36,6 @@ type JsonSchemaNode = Readonly<{
 const MAX_ISSUES = 6
 const MAX_FIELD_LEN = 80
 const MAX_REASON_LEN = 160
-const MAX_EXPECTED_LEN = 180
-const MAX_ALLOWED_ENUM_VALUES = 8
-const MAX_ALLOWED_KEYS = 8
 const MAX_RENDERED_CHARS = 600
 
 /** Strip stack traces, collapse newlines, redact local paths/secrets, and bound length. */
@@ -128,12 +126,6 @@ function valueAt(root: unknown, segments: readonly string[]): unknown {
   return current
 }
 
-function formatBoundedList(values: readonly string[], limit: number): string {
-  if (values.length === 0) return ''
-  const shown = values.slice(0, limit).join(', ')
-  return values.length > limit ? `${shown}, …` : shown
-}
-
 function pointerSegments(rawPointer: string | undefined): string[] {
   if (!rawPointer) return []
   return rawPointer
@@ -153,11 +145,12 @@ function finalizeIssues(rawIssues: readonly McpInputValidationIssue[]): McpInput
   for (const item of rawIssues) {
     const field = sanitizeValidationText(item.field, MAX_FIELD_LEN) || '(root)'
     const reason = sanitizeValidationText(item.reason, MAX_REASON_LEN) || 'invalid'
-    const expected = item.expected ? sanitizeValidationText(item.expected, MAX_EXPECTED_LEN) : undefined
+    const expected = sanitizeValidationText(item.expected ?? item.allowedValues?.join(', ') ?? '', Infinity)
     const key = `${field}|${reason}|${expected ?? ''}`
     if (seen.has(key)) continue
     seen.add(key)
-    issues.push(expected ? { field, reason, expected } : { field, reason })
+    const allowedValues = item.allowedValues?.map(value => sanitizeValidationText(value, Infinity))
+    issues.push({ field, reason, ...(expected ? { expected } : {}), ...(allowedValues?.length ? { allowedValues } : {}) })
     if (issues.length >= MAX_ISSUES) break
   }
   if (issues.length === 0) return null
@@ -204,7 +197,7 @@ export function extractSchemaValidationDetails(
       collected.push({
         field: joinFieldPath(segments),
         reason: 'not_allowed',
-        ...(allowed.length > 0 ? { expected: formatBoundedList(allowed, MAX_ALLOWED_ENUM_VALUES) } : {}),
+        ...(allowed.length > 0 ? { allowedValues: allowed } : {}),
       })
       continue
     }
@@ -222,8 +215,8 @@ export function extractSchemaValidationDetails(
         for (const key of unknownKeys.slice(0, 3)) {
           const nearest = allowedKeys.length > 0 ? closestKey(key, allowedKeys) : undefined
           const expectedParts = [
-            nearest ? `did you mean "${nearest}"` : '',
-            allowedKeys.length > 0 ? formatBoundedList(allowedKeys, MAX_ALLOWED_KEYS) : '',
+            nearest ? JSON.stringify(nearest) : '',
+            allowedKeys.length > 0 ? allowedKeys.join(', ') : '',
           ].filter(Boolean)
           collected.push({
             field: joinFieldPath([...segments, key]),
@@ -235,7 +228,7 @@ export function extractSchemaValidationDetails(
         collected.push({
           field: joinFieldPath(segments),
           reason: 'unknown_field',
-          ...(allowedKeys.length > 0 ? { expected: formatBoundedList(allowedKeys, MAX_ALLOWED_KEYS) } : {}),
+          ...(allowedKeys.length > 0 ? { expected: allowedKeys.join(', ') } : {}),
         })
       }
       continue
@@ -244,14 +237,28 @@ export function extractSchemaValidationDetails(
     const genericMatch = /^data(?:\/([^\s]+))?\s+(.+)$/.exec(part)
     if (genericMatch) {
       const segments = pointerSegments(genericMatch[1])
+      const message = genericMatch[2]!
+      const type = /^must be (string|number|integer|object|array|null|boolean)$/.exec(message)
+      const range = /^must be ([<>]=? -?[\d.]+)$/.exec(message)
+      const length = /^must NOT have (fewer|more) than (\d+) (characters|items)$/.exec(message)
+      const expected = type?.[1] ?? range?.[1] ?? (length && (length[1] === 'more' ? '≤ ' : '≥ ') + length[2])
       collected.push({
         field: joinFieldPath(segments),
-        reason: genericMatch[2]!,
+        reason: type ? 'wrong_type' : range || length ? 'out_of_range' : message,
+        ...(expected ? { expected } : {}),
       })
     }
   }
 
   return finalizeIssues(collected)
+}
+
+function constraints(record: Record<string, unknown>) {
+  const values = record.allowedValues ?? record.allowed
+  return {
+    ...(typeof record.expected === 'string' ? { expected: record.expected } : {}),
+    ...(Array.isArray(values) ? { allowedValues: values.map(String) } : {}),
+  }
 }
 
 function asStringList(value: unknown): string[] {
@@ -303,15 +310,7 @@ export function normalizeInvalidInputDetails(
           : typeof rec.message === 'string'
             ? rec.message
             : 'invalid'
-      const expected =
-        typeof rec.expected === 'string'
-          ? rec.expected
-          : Array.isArray(rec.allowed)
-            ? formatBoundedList(rec.allowed.map(String), MAX_ALLOWED_ENUM_VALUES)
-            : Array.isArray(rec.allowedValues)
-              ? formatBoundedList(rec.allowedValues.map(String), MAX_ALLOWED_ENUM_VALUES)
-              : undefined
-      collected.push({ field, reason, ...(expected ? { expected } : {}) })
+      collected.push({ field, reason, ...constraints(rec) })
     }
   }
 
@@ -328,16 +327,8 @@ export function normalizeInvalidInputDetails(
         : typeof detailsObj.expected === 'string' || Array.isArray(detailsObj.allowedValues) || Array.isArray(detailsObj.allowed)
           ? 'not_allowed'
           : 'invalid'
-    const expected =
-      typeof detailsObj.expected === 'string'
-        ? detailsObj.expected
-        : Array.isArray(detailsObj.allowedValues)
-          ? formatBoundedList(detailsObj.allowedValues.map(String), MAX_ALLOWED_ENUM_VALUES)
-          : Array.isArray(detailsObj.allowed)
-            ? formatBoundedList(detailsObj.allowed.map(String), MAX_ALLOWED_ENUM_VALUES)
-            : undefined
     for (const field of fieldNames) {
-      collected.push({ field, reason, ...(expected ? { expected } : {}) })
+      collected.push({ field, reason, ...constraints(detailsObj) })
     }
   }
 
@@ -355,12 +346,13 @@ export function normalizeInvalidInputDetails(
   if (collected.length === 0) {
     for (const issue of issuesFromZod(zodIssuesOfError(rawError) ?? [], undefined)) {
       const expected = issue.allowed?.length
-        ? formatBoundedList(issue.allowed, MAX_ALLOWED_ENUM_VALUES)
+        ? issue.allowed.join(', ')
         : issue.expected ?? (issue.min !== undefined ? `≥ ${issue.min}` : issue.max !== undefined ? `≤ ${issue.max}` : undefined)
       collected.push({
         field: issue.path,
         reason: issue.kind === 'missing' ? 'required' : issue.note || issue.kind || 'invalid',
         ...(expected ? { expected } : {}),
+        ...(issue.allowed?.length ? { allowedValues: issue.allowed } : {}),
       })
     }
   }
@@ -394,7 +386,9 @@ function localizedReason(reason: string, locale: ResultLocale): string {
     case 'invalid':
       return en ? 'invalid value' : '参数无效'
     default:
-      return reason
+      if (en && !/[\u3400-\u9fff]/u.test(reason)) return reason
+      if (!en && /[\u3400-\u9fff]/u.test(reason)) return reason
+      return en ? 'invalid value' : '参数无效'
   }
 }
 

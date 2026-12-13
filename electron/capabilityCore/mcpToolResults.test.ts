@@ -10,7 +10,7 @@ import {
   buildProgressStartMessage,
 } from './mcpToolResults'
 import { validateToolArguments } from './mcpProtocol'
-import { MCP_TOOL_RESOLVER } from './mcpToolCatalog'
+import { MCP_TOOL_RESOLVER, READ_TARGETS } from './mcpToolCatalog'
 
 describe('buildToolOutcome (A2 结果重写：转述原材料 + 参数回显)', () => {
   it('run_start：状态首行 + 参数回显 + 下一步；结构化字段齐 runId/nextActions', () => {
@@ -230,7 +230,7 @@ describe('buildToolErrorOutcome (A6 错误契约)', () => {
     'surface_port_stale',
     'surface_owner_mismatch',
   ])('preserves canonical canvas-read code %s without leaking a raw cause', (code) => {
-    const privateCause = `/Users/private/${code}/provider-secret`
+    const privateCause = `/home/private/${code}/provider-secret`
     const error = Object.assign(new Error(privateCause), { code })
     const { text, outcome } = buildToolErrorOutcome('nomi_canvas_read', error)
 
@@ -341,17 +341,17 @@ describe('buildToolErrorOutcome (A6 错误契约)', () => {
   })
 
   it('capability_input_invalid falls back gracefully when details has no structured fields', () => {
-    const bare = Object.assign(new Error('raw private message /Users/alice/secret'), {
+    const bare = Object.assign(new Error('raw private message /home/alice/secret'), {
       code: 'capability_input_invalid',
     })
     const zh = buildToolErrorOutcome('nomi_canvas_edit', bare, 'zh-CN')
     const en = buildToolErrorOutcome('nomi_canvas_edit', bare, 'en')
     expect(zh.text).toContain('参数不合法')
     expect(zh.text).not.toContain('被拒字段：')
-    expect(zh.text).not.toContain('/Users/alice/secret')
+    expect(zh.text).not.toContain('/home/alice/secret')
     expect(en.text).toContain('The arguments were rejected')
     expect(en.text).not.toContain('Rejected fields:')
-    expect(en.text).not.toContain('/Users/alice/secret')
+    expect(en.text).not.toContain('/home/alice/secret')
   })
 
   it('capability_input_invalid sanitizes stack traces, local paths, secrets, and bounds rendered length', () => {
@@ -362,7 +362,7 @@ describe('buildToolErrorOutcome (A6 错误契约)', () => {
         issues: [
           {
             field: 'operation',
-            reason: 'bad value /Users/alice/project/secret.json Bearer sk-1234567890abcdef\n    at Object.parse (/Users/alice/app.ts:10:2)',
+            reason: 'bad value /home/alice/project/secret.json Bearer sk-1234567890abcdef\n    at Object.parse (/home/alice/app.ts:10:2)',
             expected: 'a, b, c, '.repeat(40),
           },
           { field: longField, reason: 'r'.repeat(300) },
@@ -371,11 +371,11 @@ describe('buildToolErrorOutcome (A6 错误契约)', () => {
     })
     const { text, outcome } = buildToolErrorOutcome('nomi_canvas_edit', error, 'en')
     expect(text).toContain('operation')
-    expect(text).not.toContain('/Users/alice')
+    expect(text).not.toContain('/home/alice')
     expect(text).not.toContain('sk-1234567890abcdef')
     expect(text).not.toContain('at Object.parse')
     expect(text.length).toBeLessThan(950)
-    expect(JSON.stringify(outcome)).not.toContain('/Users/alice')
+    expect(JSON.stringify(outcome)).not.toContain('/home/alice')
     expect(JSON.stringify(outcome)).not.toContain('sk-1234567890abcdef')
   })
 })
@@ -500,5 +500,108 @@ describe('MCP domain recovery', () => {
       expect(en.text).not.toContain('private cause')
       expect(zh.text).not.toContain('private cause')
     }
+  })
+})
+
+describe('External assistant recovery and receipts', () => {
+  it('reports the entire closed read enum and preserves long choices across RPC', () => {
+    const tool = MCP_TOOL_RESOLVER.resolve('nomi_read')!
+    const invalid = validateToolArguments(tool.name, tool.runtimeInputSchema, { target: 'invalid' })
+    const result = buildToolErrorOutcome(tool.name, invalid, 'en')
+    expect(result.outcome.details).toMatchObject({ issues: [{ field: 'target', allowedValues: READ_TARGETS, expected: READ_TARGETS.join(', ') }] })
+    const allowedValues = Array.from({ length: 48 }, (_, n) => 'choice_' + n)
+    const error = { code: 'capability_input_invalid', details: { field: 'action', allowedValues } }
+    expect(buildToolErrorOutcome(tool.name, error).outcome.details).toMatchObject({
+      issues: [{ field: 'action', allowedValues, expected: allowedValues.join(', ') }],
+    })
+  })
+
+  it('keeps Ajv diagnostics in the chosen language and enforces reconcile before dispatch', () => {
+    const tool = MCP_TOOL_RESOLVER.resolve('nomi_operation_control')!
+    const args = { leaseHandle: 'lease', operationId: 'op', action: 'reconcile' }
+    expect(tool.description).toContain('reconcile requires outcome')
+    expect(MCP_TOOL_RESOLVER.resolve('nomi_operation_gate')!.description).toMatch(/challenge.*submitted.*no decide/)
+    for (const schema of [tool.inputSchema, tool.runtimeInputSchema]) {
+      const invalid = validateToolArguments(tool.name, schema, args)
+      expect(invalid).not.toBeNull()
+      expect(buildToolErrorOutcome(tool.name, invalid, 'en').text).toContain('outcome')
+      expect(validateToolArguments(tool.name, schema, { ...args, outcome: 'found' })).toBeNull()
+      expect(validateToolArguments(tool.name, schema, { ...args, action: 'cancel' })).toBeNull()
+    }
+    const bad = validateToolArguments(tool.name, tool.runtimeInputSchema, { ...args, outcome: 1 })
+    const zh = buildToolErrorOutcome(tool.name, bad, 'zh-CN')
+    expect(zh.text).toContain('类型不符')
+    expect(zh.text).not.toMatch(/must |did you mean|Rejected fields/)
+    expect(buildToolErrorOutcome(tool.name, bad, 'en').text).not.toMatch(/[\u3400-\u9fff]/u)
+  })
+
+  it('decodes IPC failures without exposing channel names or lane-only recovery verbs', () => {
+    const error = new Error("Error invoking remote method 'nomi:exports:status': Error: Export job x was not found")
+    const missing = buildToolErrorOutcome('nomi_export_job', error, 'en')
+    expect(missing.outcome.errorCode).toBe('export_job_not_found')
+    expect(JSON.stringify(missing)).not.toMatch(/remote method|nomi:exports/)
+    const other = new Error("Error invoking remote method 'other': Error: unrelated")
+    expect(buildToolErrorOutcome('nomi_export_job', other).outcome).toMatchObject({ errorCode: null, message: 'unrelated' })
+    const refused = Object.assign(new Error('Call list_models and retry'), { code: 'generation_input_invalid' })
+    const external = buildToolErrorOutcome('nomi_operation_plan', refused, 'en')
+    expect(external.text).toContain('nomi_read (target="models")')
+    expect(JSON.stringify(external)).not.toContain('list_models')
+    expect(refused.message).toContain('list_models')
+  })
+
+  it('retains project selection handles in compact JSON and distinguishes cancellation from edits', () => {
+    const projects = [{ id: 'one', name: 'A', projectSelectionHandle: 'select' }]
+    const result = buildToolOutcome('nomi_read', { target: 'projects' }, { projects })
+    expect(result.outcome).toMatchObject({ kind: 'project_list', total: 1, projects })
+    expect(JSON.parse(result.text!)).toEqual({ projects })
+    const receipt = { applied: true, affectedNodeIds: ['a', 'b'] }
+    const edit = buildToolOutcome('nomi_canvas_edit', {}, receipt, 'en')
+    expect(edit.outcome).toMatchObject({ ...receipt, userSees: expect.stringContaining('2 node') })
+    expect(buildToolOutcome('nomi_canvas_edit', {}, { cancelled: true }, 'en').outcome?.userSees).toContain('unchanged')
+  })
+})
+
+describe('operation and model choices', () => {
+  it('shows real controls, variant differences and reference slots', () => {
+    const result = { modelId: 'studio', usable: true, modes: [{ modeId: 'animate', slots: [{ kind: 'first_frame', max: 1 }],
+      params: [{ key: 'aspectRatio', options: [{ value: '16:9' }, { value: '9:16' }] }, { key: 'duration', min: 2, max: 10 }] }],
+      variants: [{ id: 'fast', parameterOverridesByMode: { animate: { resolution: null } } }] }
+    const { text, outcome } = buildToolOutcome('nomi_read', { target: 'model' }, result, 'en')
+    for (const fact of ['16:9 / 9:16', '2–10', 'fast', 'first_frame', 'resolution unavailable']) expect(text).toContain(fact)
+    expect(outcome).toMatchObject(result)
+  })
+
+  it('keeps unknown prices distinct from free previews and preserves recommendations', () => {
+    const { text, outcome } = buildToolOutcome('nomi_operation_preview', {}, {
+      operationId: 'op', contract: { modelId: 'studio', mode: 'animate', parameters: { duration: 5 } },
+      pricing: { total: { currency: 'CNY', knownSubtotal: 0, unknownShotCount: 1 } },
+      recommendation: { label: 'Studio', reasons: ['Preserves motion'] },
+    }, 'en')
+    expect(text).toContain('Cost unknown')
+    expect(text).toContain('Preserves motion')
+    expect(outcome).toMatchObject({ model: 'studio', mode: 'animate', nextActions: ['request_gate'] })
+  })
+
+  it('keeps the authorized continuation lease on explicit decide without echoing the proof', () => {
+    const result = buildToolOutcome('nomi_operation_gate', { phase: 'decide', operationId: 'op' },
+      { leaseHandle: 'upgraded', receiptToken: 'private', state: 'authorized' }, 'en')
+    expect(result.outcome).toMatchObject({ leaseHandle: 'upgraded', nextActions: ['execute'] })
+    expect(JSON.stringify(result)).not.toContain('private')
+  })
+
+  it('drops credentials, unsafe links and private run data from every operation output', () => {
+    const result = buildToolOutcome('nomi_read', { target: 'operation' }, { operation: { authorization: { envelope: 'private' },
+      apiKey: 'private', state: 'succeeded', providerUrl: 'https://example.org/private',
+      assets: [{ url: 'https://example.org/a?token=private' }, { url: 'nomi-local://asset/p/a?secret=private' }] } }, 'en')
+    expect(JSON.stringify(result)).not.toMatch(/private|authorization|apiKey/)
+    expect(result.outcome?.media).toEqual([])
+  })
+
+  it.each(['nomi_operation_gate', 'nomi_operation_execute', 'nomi_read'])('bounds waitMs on %s', name => {
+    const schema = MCP_TOOL_RESOLVER.resolve(name)!.runtimeInputSchema
+    const args = { leaseHandle: 'lease', operationId: 'op', ...(name === 'nomi_read' ? { target: 'operation' } : name === 'nomi_operation_gate' ? { phase: 'request' } : {}) }
+    for (const waitMs of [0, 30000]) expect(validateToolArguments(name, schema, { ...args, waitMs })).toBeNull()
+    for (const waitMs of [-1, 30001, 0.5]) expect(validateToolArguments(name, schema, { ...args, waitMs })).not.toBeNull()
+    if (name === 'nomi_operation_gate') expect(validateToolArguments(name, schema, { ...args, phase: 'decide', waitMs: 100 })).not.toBeNull()
   })
 })

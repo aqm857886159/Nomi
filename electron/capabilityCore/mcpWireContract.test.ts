@@ -165,14 +165,14 @@ function expectedToolsList(locale: 'zh-CN' | 'en'): unknown {
         inputSchema: tool.inputSchema,
         ...(tool.annotations ? { annotations: tool.annotations } : {}),
       }
-      if (tool.name !== 'nomi_run_start' && tool.name !== 'nomi_read') return base
+      if (!['nomi_run_start', 'nomi_read', 'nomi_operation_gate', 'nomi_operation_execute'].includes(String(tool.name))) return base
       return {
         ...base,
         _meta: {
           ui: { resourceUri: NOMI_LIVE_DRAFT_UI_URI },
           'openai/outputTemplate': NOMI_LIVE_DRAFT_UI_URI,
           'openai/toolInvocation/invoking': 'Nomi 生成中…',
-          'openai/toolInvocation/invoked': '已出图',
+          'openai/toolInvocation/invoked': 'Nomi 已更新',
         },
       }
     }),
@@ -209,7 +209,8 @@ function defineMcpWireContract(label: string, connector: McpWireConnector, signa
         expect(result.capabilities).toEqual({ tools: { listChanged: true }, resources: {}, prompts: {} })
         expect(result.serverInfo).toEqual({ name: 'nomi-capability-core', version: '0.1.0' })
         expect(String(result.instructions)).toContain('nomi_*')
-        expect(String(result.instructions)).toContain('selected operation and nested action')
+        expect(String(result.instructions)).toContain('所选操作和子操作')
+        expect(String(result.instructions)).toContain('prompts/list')
       })
 
       it.each(['2099-01-01', '2026-07-28'])('不支持（或尚未放开）的 %s 绝不被原样协商成功', async (version) => {

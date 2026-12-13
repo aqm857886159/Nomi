@@ -14,21 +14,21 @@ import {
   type ListToolsResult, type Prompt, type Resource, type ServerContext, type Transport,
 } from '@modelcontextprotocol/server'
 
-import { SKILL_URI_PREFIX, skillResourceUri, parseSkillResourceUri, skillFileMimeType, type SkillSummaryFrame, type SkillContentFrame } from './mcpSkillResources'
+import { skillFileTemplate, SKILL_URI_PREFIX, skillResourceUri, parseSkillResourceUri, skillFileMimeType, type SkillSummaryFrame, type SkillContentFrame } from './mcpSkillResources'
 import { buildSkillPrompts, buildSkillResources } from './mcpPassiveDiscovery'
 import { McpConnectionAuthenticationError } from './mcpConnectionContext'
 import { randomUUID } from 'node:crypto'
 import { NOMI_LIVE_DRAFT_UI_URI, MCP_APP_MIME_TYPE, NOMI_LIVE_DRAFT_WIDGET_HTML, buildNomiRunFromProjection } from './mcpAppWidget'
-import { buildToolErrorOutcome, buildProgressStartMessage, sanitizeArtifactResource, type ResultLocale } from './mcpToolResults'
+import { buildToolOutcome, buildToolErrorOutcome, buildProgressStartMessage, sanitizeArtifactResource, type ResultLocale } from './mcpToolResults'
 import { validateToolArguments, validateToolEnvelope } from './mcpInputValidationDetails'
 export { validateToolArguments } from './mcpInputValidationDetails'
 import { CANVAS_WRITE_CAPABILITY, isCanvasWriteElicitFirstOperation } from '../shared/agentCapabilities/canvasWrite' // 画布写只此一个 method
 import { assembleToolResultContent } from './mcpResultPayload'
 import { stripInternalEnrichFields } from './mcpResultEnrich'
-import { createProgressReporter } from './mcpProgress'
-import { handleSemanticGenerationGate } from './mcpSemanticGenerationFlow'
+import { createProgressReporter, type ProgressReporter } from './mcpProgress'
+import { handleSemanticGenerationGate, waitForOperation } from './mcpSemanticGenerationFlow'
 import { createPlanTrustStore, delegatedLocalApproval, storyboardConfirmElicit } from './mcpPlanTrust'
-import { isAnchorCheckpointGate } from '../productionRun/anchorCheckpoint'
+import { elicitCreativeGateDecision } from './mcpCreativeGate'
 import type { AuthenticatedMcpClient } from './security'
 import { subscribeMcpToolCatalogChanges } from './mcpToolCatalogChanges'
 import { handleDocumentEditConfirmation } from './mcpDocumentConfirmation'
@@ -95,24 +95,28 @@ export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03
 const SERVER_INFO = { name: 'nomi-capability-core', version: '0.1.0' }
 // Some MCP clients render a flat TypeScript signature without if/then.
 // Explain how to read it at negotiation, without duplicating any field list.
-const INSTRUCTIONS =
-  'Before calling an edit tool, check its input requirements for the selected operation and nested action. ' +
-  'A field shown as optional (?) in a flat signature may be required for that operation. ' +
-  'Include every required field on the first call, following the tool description and read result.\n' +
-  '用 nomi_* 工具在本机驱动 Nomi：可安全发起制作草稿、读取 Run/事件/产物并深链回 Nomi；付费生成只走 Run-owned 生成门。' +
-  '另经 resources/prompts 暴露 Nomi 的「导演/编剧技能库」（从阿泽导演台整过来的电影方法论：拆镜头/运镜/一致性/摄影/对白/结构等）——' +
-  '做视频/剧本前先 resources/list 看有哪些、resources/read 或 prompts/get 载入相关技能，再据其方法论写提示词、组装画布、驱动生成，产出质量更专业。'
+export const buildMcpInstructions = (locale: ResultLocale): string => locale === 'en'
+  ? 'Before calling an edit tool, check its input requirements for the selected operation and nested action. ' +
+    'A field shown as optional (?) in a flat signature may be required for that operation. ' +
+    'Include every required field on the first call, following the tool description and read result.\n' +
+    'First inspect usable models via nomi_read(target="models") then nomi_read(target="model", modelId), and creator skills via resources/list and prompts/list. ' +
+    'Before heavy image or video work, offer concrete choices from the supported options: model and speed/quality variant, aspect ratio, duration, resolution, reference images or frame slots, and director style/playbook vs a quick single-shot draft. Respect choices already made. ' +
+    'Drive local Nomi workflows with nomi_* tools: safely create production drafts, read runs/events/artifacts, and deep-link back into Nomi; paid generation always goes through the run-owned spend gate. Nomi also exposes its creator skill library (shot breakdown, camera movement, consistency, cinematography, dialogue, structure, and more) via resources/prompts — inspect available skills with resources/list and load relevant ones with resources/read or prompts/get before writing prompts, assembling the canvas, or running generation.'
+  : '编辑前请先查看所选操作和子操作的输入要求。参数列表中标为可选（?）的字段可能在当前操作中必填。请按工具说明和读取结果，在首次调用时填齐。\n' +
+    '先用 nomi_read(target="models") 和 nomi_read(target="model", modelId) 查可用模型与参数，用 resources/list 和 prompts/list 查创作技能。' +
+    '批量或高成本生成图片、视频前，按实有能力给出可选方案，包括模型、速度或画质版本、画幅、时长、分辨率、参考图或首尾帧、导演风格或剧本流程与快速单镜草稿。沿用已选项。' +
+    '用 nomi_* 工具在本机驱动 Nomi：可安全发起制作草稿、读取 Run/事件/产物并深链回 Nomi；付费生成只走 Run-owned 生成门。另经 resources/prompts 暴露 Nomi 的创作者技能库（拆镜头/运镜/一致性/摄影/对白/结构等方法论）——做视频/剧本前先 resources/list 看有哪些、resources/read 或 prompts/get 载入相关技能，再据其方法论写提示词、组装画布、驱动生成，产出质量更专业。'
 const HOST_NAME_GUESS_ORDER: readonly string[] = [...BUILTIN_MCP_CLIENTS].sort((a, b) => b.length - a.length)
 export const MCP_TOOL_NAMES = MCP_TOOL_RESOLVER.list().map((tool) => tool.name)
 
-// 挂活 widget（MCP Apps）的工具：nomi_run_start（建 Run）+ nomi_read 且 target∈{run,run_events,artifact}。
+// Only Run and operation reads get the widget on the polymorphic read tool.
 function widgetUriFor(toolName: string, args: Record<string, unknown>): string | undefined {
-  if (toolName === 'nomi_run_start') return NOMI_LIVE_DRAFT_UI_URI
+  if (toolName !== 'nomi_read' && WIDGET_TOOL_NAMES.has(toolName)) return NOMI_LIVE_DRAFT_UI_URI
   if (toolName === 'nomi_read' && typeof args.target === 'string' && READ_RUN_DATA_TARGETS.includes(args.target)) return NOMI_LIVE_DRAFT_UI_URI
   return undefined
 }
 /** tools/list 预声明 _meta.ui 的工具（name 级；nomi_read 整体广告，运行时按 target 决定是否真挂 widget frame）。 */
-const WIDGET_TOOL_NAMES = new Set(['nomi_run_start', 'nomi_read'])
+const WIDGET_TOOL_NAMES = new Set(['nomi_run_start', 'nomi_read', 'nomi_operation_gate', 'nomi_operation_execute'])
 
 type CatalogTool = ReturnType<typeof MCP_TOOL_RESOLVER.list>[number]
 
@@ -132,7 +136,7 @@ function projectToolsList(locale: ResultLocale) {
             ui: { resourceUri: NOMI_LIVE_DRAFT_UI_URI },
             'openai/outputTemplate': NOMI_LIVE_DRAFT_UI_URI,
             'openai/toolInvocation/invoking': 'Nomi 生成中…',
-            'openai/toolInvocation/invoked': '已出图',
+            'openai/toolInvocation/invoked': 'Nomi 已更新',
           },
         }
       : { name, ...title, description, inputSchema, ...annotations }
@@ -232,12 +236,12 @@ export type NomiMcpServer = ReturnType<typeof createNomiMcpServer>
 
 /** 一条 MCP 连接的 Nomi 服务端（每条连接一个：planTrust / 确认去重 / 在途计数都随连接存亡）。 */
 export function createNomiMcpServer(host: Required<McpHost>) {
+  const locale = (): ResultLocale => host.getLocale?.() ?? 'zh-CN'
   const server = new Server(SERVER_INFO, {
     capabilities: { tools: { listChanged: true }, resources: {}, prompts: {} },
-    instructions: INSTRUCTIONS,
+    instructions: buildMcpInstructions(locale()),
     supportedProtocolVersions: [...SUPPORTED_PROTOCOL_VERSIONS],
   })
-  const locale = (): ResultLocale => host.getLocale?.() ?? 'zh-CN'
   // actorId 的展示级猜测（真身份来自配置里的签名 proof）；最长 key 先匹配，免得 'claude' 抢在 'claude-desktop' 前面。
   const clientHost = () => {
     const name = String(server.getClientVersion()?.name || '').trim().toLowerCase()
@@ -278,7 +282,12 @@ export function createNomiMcpServer(host: Required<McpHost>) {
   function buildToolResultPayload(toolName: string, args: Record<string, unknown>, result: unknown): Record<string, unknown> {
     const resolvedTool = MCP_TOOL_RESOLVER.resolve(toolName)
     if (resolvedTool && typeof (resolvedTool as { presentResult?: unknown }).presentResult === 'function') {
-      return (resolvedTool as { presentResult: (r: unknown) => Record<string, unknown> }).presentResult(result)
+      const canonical = (resolvedTool as { presentResult: (r: unknown) => Record<string, unknown> }).presentResult(result)
+      if (toolName === 'nomi_canvas_edit') {
+        const { text, outcome } = buildToolOutcome(toolName, args, canonical.structuredContent, locale())
+        if (outcome) return { content: [{ type: 'text', text }], structuredContent: outcome }
+      }
+      return canonical
     }
     // nomi_read target=canvas 借画布 capability 的 canonical 投影（validated + 结构化透传）。
     if (toolName === 'nomi_read' && args.target === 'canvas') {
@@ -293,10 +302,10 @@ export function createNomiMcpServer(host: Required<McpHost>) {
       structured.nomiRun = buildNomiRunFromProjection({
         projectId: typeof args.projectId === 'string' ? args.projectId : undefined,
         runId: typeof args.runId === 'string' ? args.runId : undefined,
-        result,
+        result: outcome?.kind === 'generation' ? outcome : result,
       })
       // widget 要紧凑展示帧；AI 要完整安全投影。App 侧富化的内部字段（缩略图 base64 / 签名链）各有去处，这里剥掉。
-      structured.nomiRunData = stripInternalEnrichFields(result)
+      if (outcome?.kind !== 'generation') structured.nomiRunData = stripInternalEnrichFields(result)
       payload._meta = { ui: { resourceUri: uiUri }, 'openai/outputTemplate': uiUri }
     }
     if (Object.keys(structured).length) payload.structuredContent = structured
@@ -308,65 +317,11 @@ export function createNomiMcpServer(host: Required<McpHost>) {
     return localConfirmationRefusal(confirm, operation, language, language === 'en' ? en : zh)
   }
 
-  async function elicitCreativeGateDecision(
-    args: Record<string, unknown>,
-    invokeForRequest: (method: string, params: Record<string, unknown>) => Promise<unknown>,
-    signal?: AbortSignal,
-  ): ReturnType<typeof elicitBooleanConfirm> {
-    if (!supportsForm()) return { supported: false }
-    if (args.decision !== 'approved' && args.decision !== 'rejected') throw new Error('Invalid production gate decision')
-    const projectId = typeof args.projectId === 'string' ? args.projectId : ''
-    const runId = typeof args.runId === 'string' ? args.runId : ''
-    const gateId = typeof args.gateId === 'string' ? args.gateId : ''
-    const projection = await invokeForRequest('production.get', { projectId, runId }) as Record<string, unknown>
-    const gates = Array.isArray(projection.gates) ? projection.gates as Array<Record<string, unknown>> : []
-    const gate = gates.find((candidate) => candidate.gateId === gateId && candidate.status === 'waiting')
-    if (!gate) throw new Error(`Production gate is not waiting: ${gateId}`)
-    const creative = gate.scope === 'stage'
-      && (gateId.startsWith('gate-direction-') || gateId.startsWith('gate-sample-') || gateId.startsWith('gate-freeze-'))
-    // 锚定妆照检查点与创意门同权（免费质量门，不授权预算）——判定用共享谓词。
-    const isCheckpoint = typeof gate.scope === 'string' && isAnchorCheckpointGate({ gateId, scope: gate.scope })
-    if (!creative && !isCheckpoint) throw new Error('This decision must be completed in Nomi')
-    const isFreeze = gateId.startsWith('gate-freeze-')
-    const approved = args.decision === 'approved'
-    const choiceKey = typeof args.choiceKey === 'string' ? args.choiceKey : ''
-    const candidates = Array.isArray(gate.directionCandidates) ? gate.directionCandidates as Array<Record<string, unknown>> : []
-    const choice = candidates.find((candidate) => candidate.key === choiceKey)
-    if (approved && gateId.startsWith('gate-direction-') && candidates.length > 0 && !choice) {
-      throw new Error('Choose one of the current direction candidates before approval')
-    }
-    const title = typeof gate.title === 'string' && gate.title.trim() ? gate.title.trim() : gateId
-    const summary = typeof gate.summary === 'string' ? gate.summary.trim() : ''
-    const choiceText = typeof choice?.title === 'string' ? choice.title.trim() : choiceKey
-    const isEnglish = locale() === 'en'
-    const decisionText = approved ? (isEnglish ? 'Approve and continue' : '批准并继续') : (isEnglish ? 'Reject and stop here' : '否决并停在这里')
-    const details = [title, choiceText ? `${isEnglish ? 'Choice' : '选择'}: ${choiceText}` : '', summary].filter(Boolean).join('\n')
-    return elicitBooleanConfirm({
-      message: `${decisionText}?\n${details}`,
-      title: isCheckpoint
-        ? (isEnglish ? 'Confirm you reviewed the stills — start the shots' : '确认定妆照已过目、可以开拍')
-        : isFreeze
-          ? (isEnglish ? 'Confirm you have reviewed and frozen these cards' : '确认这些卡已过目并冻结')
-          : (isEnglish ? 'Confirm this creative decision' : '确认这次创意决定'),
-      description: isCheckpoint
-        ? (isEnglish
-            ? 'Approve = the look is right; the remaining shots generate within the budget you already confirmed (no new authorization). Reject = stay at the checkpoint; the stills are kept and can be regenerated. Review the stills in Nomi (or have the assistant show them) first.'
-            : '批准 = 认可这批定妆照，剩余镜头在你确认卡上已批的预算内继续生成（不新增授权）；否决 = 停在检查点，定妆照保留、可重出形象后再来。请先在 Nomi 画布过目定妆照，或让助手展示给你看。')
-        : isFreeze
-          ? (isEnglish
-              ? 'Freezing locks these character/scene cards as the identity baseline for every shot. Review them in Nomi first. Spending and export approvals still happen in Nomi.'
-              : '冻结会把这些角色/场景卡锁成每个镜头的身份基准，请先在 Nomi 里过目。支出与导出仍必须在 Nomi 中确认。')
-          : (isEnglish
-              ? 'Only this reversible creative gate will be decided. Spending and export approvals remain in Nomi.'
-              : '只会决定这道可逆创意门；支出与导出仍必须在 Nomi 中确认。'),
-    }, signal)
-  }
-
   /**
    * 审批与派发：付费 / 破坏性 / 方案类工具在这里拦在领域之前；其余原样派发。返回线上的工具结果。
    * 领域确认流（mcp*Confirmation / mcpTrustDowngrade / mcpSemanticGenerationFlow）通过 reply 回话，这里收住它。
    */
-  async function dispatchTool(tool: CatalogTool, args: Record<string, unknown>, requestSignal: AbortSignal): Promise<Record<string, unknown>> {
+  async function dispatchTool(tool: CatalogTool, args: Record<string, unknown>, requestSignal: AbortSignal, progress: ProgressReporter): Promise<Record<string, unknown>> {
     let replied: Record<string, unknown> | undefined
     const reply = (_id: unknown, result: unknown) => { replied = result as Record<string, unknown> }
     const answered = () => {
@@ -375,12 +330,16 @@ export function createNomiMcpServer(host: Required<McpHost>) {
     }
     const callRef = { tool: tool.name, id: randomUUID() }
     const invokeForRequest = (methodName: string, paramsValue: Record<string, unknown>, options?: McpInvokeOptions) => {
-      const forwardedParams = withRequestSignal(paramsValue, requestSignal)
+      // The launcher refreshes its locale immediately before serializing the live RPC.
+      const scoped = methodName === 'models.list' || methodName === 'models.read'
+        ? { ...paramsValue, get locale() { return locale() } } : paramsValue
+      const forwardedParams = withRequestSignal(scoped, options?.signal ?? requestSignal)
       const { signal: _signal, ...forwardedOptions } = options ?? {}
       return host.invoke(methodName, forwardedParams, { ...forwardedOptions, call: callRef })
     }
     // 领域确认流的 reply(id, result) 签名沿用旧协议层；请求 id 由 SDK 关联，这里不需要，传空。
     const id = undefined
+    const observe = { progress, invoke: (method: string, params: Record<string, unknown>, signal?: AbortSignal) => invokeForRequest(method, params, { signal }) }
     const built = tool.build(args) as Record<string, unknown>
     // 多态工具按 target/action/phase 选内部路由键（默认回退 tool.method）。
     const routedMethod = typeof (tool as { resolveMethod?: unknown }).resolveMethod === 'function'
@@ -390,13 +349,21 @@ export function createNomiMcpServer(host: Required<McpHost>) {
     if (tool.name === 'nomi_run_start') built.actorId = clientHost()
     // 可逆创意门表态（nomi_run_gate action=decide）：先在调用方问真人；materialize 走原样派发。
     if (tool.name === 'nomi_run_gate' && args.action === 'decide') {
-      const confirm = await elicitCreativeGateDecision(args, (method, params) => invokeForRequest(method, params), requestSignal)
+      const confirm = await elicitCreativeGateDecision(elicitation, locale, args, (method, params) => invokeForRequest(method, params), requestSignal)
       if (!confirm.supported) return refusal(confirm, routedMethod, '未生效：当前客户端无法显示 Nomi 强制的人为确认，请改在 Nomi 中决定这道门。', 'Not applied: this client cannot show Nomi\'s required human confirmation. Decide this gate in Nomi instead.')
       if (!confirm.confirmed) return refusal(confirm, routedMethod, '未生效：你没有确认这次创意决定。', 'Not applied: you did not confirm this creative decision.')
       return buildToolResultPayload(tool.name, args, await invokeForRequest(routedMethod, built))
     }
     // 降到 budget_only（以后 ¥X 内不再逐镜问）= 一次付费放行 → 先在调用方客户端问一次真人（mcpTrustDowngrade.ts）。
     if (tool.name === 'nomi_run_control' && await handleTrustDowngrade({ id, toolName: tool.name, args, built, routedMethod, requestSignal }, { invokeForRequest, requestGenerationConfirmation, reply, buildToolResultPayload, locale })) return answered()
+    if (tool.name === 'nomi_remove_provider' || (tool.name === 'nomi_run_control' && args.action === 'cancel')) {
+      const target = tool.name === 'nomi_remove_provider'
+        ? `Permanently remove ${args.vendorKey}: ${Array.isArray(args.modelKeys) ? args.modelKeys.join(', ') : 'connection, saved key and models'}?`
+        : `Cancel production run ${args.runId}? Submitted work may still incur charges.`
+      const confirm = await elicitBooleanConfirm({ title: 'Confirm destructive action', message: target, description: target }, requestSignal)
+      if (!confirm.supported) throw Object.assign(new Error('Human confirmation required'), { code: 'human_approval_required' })
+      if (!confirm.confirmed) return refusal(confirm, routedMethod, '操作未获批准。', 'Action not approved.')
+    }
     if (tool.name === 'nomi_canvas_maintenance') {
       const nodeIds = Array.isArray(built.nodeIds) ? built.nodeIds.length : 0
       const confirm = await elicitBooleanConfirm({
@@ -410,30 +377,18 @@ export function createNomiMcpServer(host: Required<McpHost>) {
       if (!confirm.confirmed) return refusal(confirm, built.operation, '未批准删除画布节点。', 'Canvas node deletion was not approved.')
       return buildToolResultPayload(tool.name, args, await invokeForRequest(tool.method, { ...built, confirmation: true }))
     }
-    // 分镜 / 时间轴写是可逆写，但仍是用户的活（名单 CANVAS_WRITE_ELICIT_FIRST_OPERATIONS）：客户端能问且 App 开着时，在协议边界先问一次再进租约 / 渲染层。
-    if (tool.method === CANVAS_WRITE_CAPABILITY.id && isCanvasWriteElicitFirstOperation(built.operation) && supportsForm() && host.isAppOpen()) {
-      const operation = built.operation
-      const confirm = await elicitBooleanConfirm(storyboardConfirmElicit(operation), requestSignal)
-      if (!confirm.confirmed) {
-        return refusal(confirm, operation, '未生效：这次分镜修改没有获得批准。', 'Not applied: the storyboard change was not approved.')
-      }
-    }
-    // The signed writes profile delegates only these reversible operations to the host.
-    // Explicit interactive decisions on other profiles are final, including a decline.
     const approval = delegatedLocalApproval(host.getAuthenticatedClient?.(), routedMethod, built.operation)
     if (approval) return buildToolResultPayload(tool.name, args, await invokeForRequest(routedMethod, built, approval))
+    if (routedMethod === CANVAS_WRITE_CAPABILITY.id && !supportsForm()) {
+      throw Object.assign(new Error('Human confirmation is required before editing the canvas'), { code: 'human_approval_required' })
+    }
     if (tool.name === 'nomi_timeline_edit' && await handleTimelineEditConfirmation({ id, toolName: tool.name, args, routedMethod, built, requestSignal }, { elicitBooleanConfirm, invokeForRequest, reply, buildToolResultPayload, locale })) return answered()
     if (tool.name === 'nomi_document_edit') {
       await handleDocumentEditConfirmation({ id, args, routedMethod, built, requestSignal }, { elicitBooleanConfirm, invokeForRequest, reply, buildToolResultPayload, locale })
       return answered()
     }
-    // 画布方案确认 elicitation-first（免费可撤，见 mcpPlanTrust.ts）：批量加节点（≥2）且客户端能问、App 开着时，
-    // 把确认递进聊天问一次；批准记会话级信任。这里的 isAppOpen() 问的是「不这么做会不会弹出一张应用内方案卡」，
-    // 与付费路无关——App 关着时 confirmPlan 恒 true（无人值守自动放行），去掉这个条件只会凭空多问一次。
-    if (
-      tool.method === CANVAS_WRITE_CAPABILITY.id && supportsForm() && host.isAppOpen()
-      && built.operation === 'create_canvas_nodes' && Array.isArray(built.nodes) && built.nodes.length >= 2
-    ) {
+    if (routedMethod === CANVAS_WRITE_CAPABILITY.id && built.operation === 'create_canvas_nodes'
+      && Array.isArray(built.nodes) && built.nodes.length >= 2) {
       const batch = await planTrust(built, built.nodes.length, elicitBooleanConfirm,
         () => invokeForRequest(tool.method, built, { planConfirmed: true }), requestSignal)
       if (batch.denied) {
@@ -444,10 +399,18 @@ export function createNomiMcpServer(host: Required<McpHost>) {
       }
       return buildToolResultPayload(tool.name, args, batch.result)
     }
+    if (routedMethod === CANVAS_WRITE_CAPABILITY.id) {
+      const operation = built.operation
+      const confirm = await elicitBooleanConfirm(isCanvasWriteElicitFirstOperation(operation)
+        ? storyboardConfirmElicit(operation)
+        : { title: 'Confirm canvas edit', message: `Apply ${operation} to this canvas?`, description: 'This local edit is reversible.' }, requestSignal)
+      if (!confirm.confirmed) return refusal(confirm, operation, '未批准画布修改。', 'Canvas change was not approved.')
+      return buildToolResultPayload(tool.name, args, await invokeForRequest(routedMethod, built, { planConfirmed: true }))
+    }
     // 单次生成付费门：phase=request 走服务端 challenge → 客户端确认 → decide → start（付费 seam 在领域里不变）。
     if (tool.name === 'nomi_operation_gate' && args.phase === 'request') {
       await handleSemanticGenerationGate(id, tool.name, args, built, {
-        invoke: (method, params, signal) => invokeForRequest(method, params, { signal }),
+        ...observe,
         requestConfirmation: (challenge, signal) => requestGenerationConfirmation(challenge, signal),
         buildResult: buildToolResultPayload,
         reply,
@@ -467,7 +430,10 @@ export function createNomiMcpServer(host: Required<McpHost>) {
       if (outcome.kind === 'error') throw new Error(outcome.message)
       return buildToolResultPayload(tool.name, args, outcome.result)
     }
-    return buildToolResultPayload(tool.name, args, await invokeForRequest(routedMethod, built))
+    const result = await invokeForRequest(routedMethod, built)
+    const observed = routedMethod === 'nomi_start_generation' || routedMethod === 'nomi_operation_read'
+      ? await waitForOperation(result, built, args.waitMs, observe, requestSignal) : result
+    return buildToolResultPayload(tool.name, args, observed)
   }
 
   async function callTool(params: { name: string; arguments?: unknown; _meta?: unknown }, ctx: ServerContext): Promise<CallToolResult> {
@@ -486,6 +452,8 @@ export function createNomiMcpServer(host: Required<McpHost>) {
     // 进度：客户端在 _meta.progressToken 要了才发，只挂长任务（建 Run / 提交单次生成）。心跳报真实已用时长（兼保活）。
     const rawToken = ctx.mcpReq._meta?.progressToken
     const isLongTool = tool.name === 'nomi_run_start' || tool.name === 'nomi_operation_execute'
+      || (tool.name === 'nomi_operation_gate' && args.phase === 'request')
+      || (tool.name === 'nomi_read' && args.target === 'operation' && !!args.waitMs)
     const progress = createProgressReporter({
       send: (notification) => { void ctx.mcpReq.notify(notification as Parameters<typeof ctx.mcpReq.notify>[0]).catch(() => {}) },
       progressToken: isLongTool && (typeof rawToken === 'string' || typeof rawToken === 'number') ? rawToken : undefined,
@@ -495,7 +463,7 @@ export function createNomiMcpServer(host: Required<McpHost>) {
     requestIdBySignal.set(ctx.mcpReq.signal, ctx.mcpReq.id)
     inFlightToolCalls += 1
     try {
-      return server.projectCallToolResult(await dispatchTool(tool, args, ctx.mcpReq.signal) as CallToolResult, undefined)
+      return server.projectCallToolResult(await dispatchTool(tool, args, ctx.mcpReq.signal, progress) as CallToolResult, undefined)
     } catch (error) {
       return toolError(error) as CallToolResult
     } finally {
@@ -520,6 +488,10 @@ export function createNomiMcpServer(host: Required<McpHost>) {
   })
   server.setRequestHandler('resources/templates/list', () => ({
     resourceTemplates: [{
+      uriTemplate: skillFileTemplate.uriTemplate.toString(),
+      name: 'Nomi skill file',
+      description: 'Append a package-relative file path from the skill to its versioned URI.',
+    }, {
       uriTemplate: 'nomi://project/{projectId}/run/{runId}/artifact/{artifactId}',
       name: 'Nomi production artifact',
       description: 'Versioned script, storyboard, or production artifact content scoped to one local project and run.',

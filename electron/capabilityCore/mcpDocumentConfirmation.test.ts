@@ -23,6 +23,15 @@ function dependencies(confirm: { supported: boolean; confirmed?: boolean; action
 }
 
 describe("MCP document confirmation helper", () => {
+  it("asks in the selected language without changing approval", async () => {
+    const deps = dependencies({ supported: false }, "zh-CN");
+    await handleDocumentEditConfirmation(input, deps);
+    expect(deps.elicitBooleanConfirm).toHaveBeenCalledWith(expect.objectContaining({
+      message: expect.stringContaining("文稿"), description: expect.stringContaining("拒绝"),
+    }), undefined);
+    expect(deps.invokeForRequest).not.toHaveBeenCalled();
+  });
+
   it("forwards an approved human decision with documentConfirmed", async () => {
     const deps = dependencies({ supported: true, confirmed: true, action: undefined });
 

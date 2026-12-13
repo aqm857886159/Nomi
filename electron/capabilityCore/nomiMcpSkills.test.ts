@@ -40,7 +40,7 @@ class SkillsHarness {
   private queue: RpcMessage[] = []
   private waiters: Array<(msg: RpcMessage) => void> = []
 
-  constructor(live = true) {
+  constructor(live = true, locale: 'zh-CN' | 'en' = 'zh-CN') {
     const transport: McpTransport = {
       send: (message) => {
         const msg = message as RpcMessage
@@ -51,6 +51,7 @@ class SkillsHarness {
       invoke: this.invoke,
       invokeIfOpen: live ? this.invoke : async () => undefined,
       isAppOpen: () => false,
+      getLocale: () => locale,
     }
     this.protocol = createMcpProtocol(transport)
   }
@@ -85,13 +86,21 @@ afterEach(() => {
 })
 
 describe('nomi-mcp · 技能库经 resources + prompts 暴露（渐进披露）', () => {
-  it('initialize 广告 tools + resources + prompts 能力', async () => {
-    harness = new SkillsHarness()
+  it('initialize 广告 tools + resources + prompts 能力，且 instructions 随界面语言出中/英', async () => {
+    harness = new SkillsHarness(true, 'zh-CN')
     const res = await harness.call(1, 'initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'skills-test', version: '1' } })
-    const caps = (res.result as { capabilities?: Record<string, unknown> }).capabilities || {}
+    const result = res.result as { capabilities?: Record<string, unknown>; instructions?: string }
+    const caps = result.capabilities || {}
     expect(caps).toHaveProperty('tools')
     expect(caps).toHaveProperty('resources')
     expect(caps).toHaveProperty('prompts')
+    expect(result.instructions).toContain('创作者技能库')
+
+    const enHarness = new SkillsHarness(true, 'en')
+    const enRes = await enHarness.call(2, 'initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'skills-test-en', version: '1' } })
+    const enInstructions = (enRes.result as { instructions?: string }).instructions ?? ''
+    expect(enInstructions).toContain('creator skill library')
+    expect(enInstructions).not.toMatch(/[\u4e00-\u9fff]/)
   })
 
   it('resources/list 把技能映射成 nomi-skill:// 资源，只吃元数据不载正文', async () => {
@@ -100,7 +109,7 @@ describe('nomi-mcp · 技能库经 resources + prompts 暴露（渐进披露）'
     const resources = (res.result as { resources: Array<{ uri: string; name: string; mimeType: string }> }).resources
     // 列表含活 widget 资源（ui://）+ 技能资源（nomi-skill://）——这里只校技能映射。
     const skillResources = resources.filter((r) => r.uri.startsWith('nomi-skill://'))
-    expect(skillResources).toHaveLength(4)
+    expect(skillResources).toHaveLength(2)
     expect(skillResources[0]).toMatchObject({
       uri: `nomi-skill://director-cinematography/${PACKAGE_VERSION}/${DIRECTOR_HASH}`,
       name: 'director.cinematography',
@@ -195,13 +204,17 @@ describe('nomi-mcp · 技能库经 resources + prompts 暴露（渐进披露）'
 })
 
 describe('MCP skill package resources', () => {
-  it('lists and reads references and empty files through content-addressed URIs', async () => {
+  it('advertises a template and reads references and empty files through content-addressed URIs', async () => {
     const h = new SkillsHarness()
     const listing = await h.call(20, 'resources/list')
     const resources = (listing.result as { resources: Array<{ uri: string }> }).resources
+    const templates = await h.call(22, 'resources/templates/list')
+    expect(templates.result).toMatchObject({ resourceTemplates: expect.arrayContaining([
+      expect.objectContaining({ uriTemplate: 'nomi-skill://{directoryName}/{packageVersion}/{contentHash}/{+filePath}' }),
+    ]) })
     for (const [filePath, text] of [['references/camera.md', 'Camera reference, complete.'], ['assets/empty.txt', '']]) {
       const uri = `nomi-skill://director-cinematography/${PACKAGE_VERSION}/${DIRECTOR_HASH}/${filePath.split('/').map(encodeURIComponent).join('/')}`
-      expect(resources.some(r => r.uri === uri)).toBe(true)
+      expect(resources.some(r => r.uri === uri)).toBe(false)
       const read = await h.call(21, 'resources/read', { uri })
       expect(read.result).toEqual({ contents: [{ uri, mimeType: filePath.endsWith('.md') ? 'text/markdown' : 'text/plain', text }] })
       expect(h.invoke).toHaveBeenCalledWith('skills.read', { directoryName: 'director-cinematography', packageVersion: PACKAGE_VERSION, contentHash: DIRECTOR_HASH, filePath })

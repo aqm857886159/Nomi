@@ -19,7 +19,6 @@ import { authoringScope, executeProjectAuthoring, type AuthoringContext } from '
 import { CanvasGraphError, type CanvasSnapshot } from './canvasGraph'
 import { listSkillSummariesForMcp, readSkillContentForMcp, readSkillRecords, type SkillMcpAccess } from '../skills/skillStore'
 import type { ProductionRunService } from '../productionRun/productionRunService'
-import type { ProductionBrief } from '../productionRun/productionRunTypes'
 import { isAnchorCheckpointGate } from '../productionRun/anchorCheckpoint'
 import { withPreApprovedPlan, type ProjectGateway } from './gateway'
 import { INTAKE_MAX_QUESTIONS, buildIntakeMessage, buildIntakeQuestions } from './mcpBriefIntake'
@@ -27,8 +26,9 @@ import { isBuiltinMcpClient } from './security'
 import type { CapabilityOriginHost } from './security'
 import { classifyMcpGenerationRoute } from './mcpGenerationPolicy'
 import { dispatchSemanticGeneration, guardLegacyGenerationRoute, isSemanticGenerationRoute } from './generationDispatcher'
-import { RpcError, type RpcPublicErrorCode } from './rpcError'
-import { assertOnlyFields, optionalText, requiredIdentifier } from './dispatcherParams'
+import { leasedProject, openMcpSession } from './dispatcherProjectSession'
+import { RpcError } from './rpcError'
+import { artifactVersion, revisionInstruction, productionStartInput, assertOnlyFields, optionalText, requiredIdentifier } from './dispatcherParams'
 import { issueTrustGrantChallenge } from './productionTrustGrantChallenge'
 export { RpcError } from './rpcError'
 export type { RpcPolicyErrorCode, RpcPolicyErrorDetails } from './rpcError'
@@ -70,7 +70,6 @@ export type DispatchContext = AuthoringContext & {
   }>
   /** Transport-owned authority. Request bodies may provide only an audit label, never trust. */
   origin?: { host: CapabilityOriginHost; actorId?: string }
-  /** The frozen server-side generation policy. Omit in legacy callers to build the default snapshot. */
   /** One cohesive, transport-owned project-session authority for every leased MCP capability. */
   projectSession?: Readonly<{
     authority: ProjectSessionAuthority
@@ -99,125 +98,21 @@ export type DispatchContext = AuthoringContext & {
   }) => unknown | Promise<unknown>
   /** Project-owner revision lookup. Receipt bindings never trust a revision supplied by the caller. */
   projectRevisionResolver?: (projectId: string) => number | undefined
-  /**
-   * 方案已由协议层 elicitation-first 拿到真人 accept（画布确认，见 mcpProtocol.ts）→ `canvas.write`
-   * 的 create_canvas_nodes 预批准方案门、不再弹渲染层卡（免双问）。只作用于建节点那一步的 confirmPlan，
-   * 钱路不经这里（付费生成只走语义生成 → ProductionRun）。
-   */
+  trustedHosts?: () => readonly string[]
+  /** Transport approval for reversible local plans only. */
   planConfirmed?: boolean
   /** Conversational model-integration session authority. External MCP clients drive begin→…→start here. */
   integrationSessions?: IntegrationSessionService
   /** GUI-owned credential handoff effect. Called after the durable handoff is queued. */
   openCredentialsInNomi?: (input: { sessionId: string; vendorName: string }) => { opened: boolean } | void | Promise<{ opened: boolean } | void>
-  /**
-   * 用户此刻选的审批档位（宿主持有的那一份快照）。**它只被读，不被这一层解释**——
-   * 「该不该弹卡」带 Run 的入口只有 `directGenerationBrakes.ts#spendDecisionByPolicy` 回答（档位那一半是 `spendDecidedByPolicy`）。
-   * 不传 = 不猜档位 = 照旧弹卡，与 `generationTransportAdapters.decideByPolicyAfterDraft` 同一条纪律。
-   */
   approvalPolicy?: () => import('../shared/agentCapabilities/capabilityApprovalPolicy').ProjectAgentApprovalPolicy | undefined
 }
-
-const PROJECT_SESSION_RETRY = 'Open a new project session and retry'
 
 function mcpSkillAccess(origin: DispatchContext['origin']): SkillMcpAccess {
   // `origin.host` is populated only after the MCP client proof has been
   // verified by the transport.  Treat every other caller as public; never
   // trust an audience field supplied in tool params.
   return isBuiltinMcpClient(origin?.host) ? 'local-authenticated' : 'public'
-}
-
-function errorCodeOf(error: unknown): string | undefined {
-  return error && typeof error === 'object' && 'code' in error
-    ? String((error as { code?: unknown }).code ?? '') || undefined
-    : undefined
-}
-function leaseFailureCode(error: unknown): Extract<
-  RpcPublicErrorCode,
-  'lease_invalid' | 'project_scope_changed' | 'project_binding_stale' | 'lease_expired' | 'lease_revoked'
-> {
-  const code = errorCodeOf(error)
-  const message = error instanceof Error ? error.message : ''
-  if (code === 'project_binding_stale') return code
-  if (code === 'project_scope_changed'
-    && (/does not match (?:the )?current scope|scope is insufficient/i.test(message))) return code
-  if (code === 'lease_expired' || code === 'lease_revoked') return code
-  return 'lease_invalid'
-}
-
-function leasePublicError(error: unknown): RpcError {
-  const code = leaseFailureCode(error)
-  const message = code === 'lease_expired'
-    ? 'Project session lease has expired'
-    : code === 'lease_revoked'
-      ? 'Project session lease has been revoked'
-      : code === 'project_scope_changed'
-        ? 'Project session lease does not authorize this project or capability'
-        : code === 'project_binding_stale'
-          ? 'Project binding is stale'
-        : 'Project session lease is invalid'
-  return new RpcError(message, 403, {
-    code,
-    nextAction: PROJECT_SESSION_RETRY,
-    capability: 'project.session',
-  })
-}
-
-function projectSessionOpenPublicError(error: unknown): RpcError {
-  const code = errorCodeOf(error)
-  if (code === 'lease_expired' || code === 'lease_revoked' || code === 'project_scope_changed'
-    || code === 'project_binding_stale') {
-    return leasePublicError(error)
-  }
-  if (code === 'lease_required') {
-    return new RpcError('Project session request is invalid', 400, {
-      code: 'lease_required',
-      nextAction: 'Choose a project and open a new project session',
-      capability: 'project.session',
-    })
-  }
-  if (code === 'project_selection_denied') {
-    return new RpcError('Project selection is not authorized', 403, {
-      code,
-      nextAction: 'Choose an authorized project in Nomi',
-      capability: 'project.session',
-    })
-  }
-  if (code === 'project_identity_unavailable') {
-    return new RpcError('Project identity is unavailable', 503, {
-      code,
-      nextAction: 'Retry after the project identity is available',
-      capability: 'project.session',
-    })
-  }
-  return new RpcError('Project session is unavailable', 500, {
-    code: 'project_session_unavailable',
-    nextAction: 'Retry opening the project session',
-    capability: 'project.session',
-  })
-}
-
-async function leasedProject(
-  ctx: DispatchContext,
-  params: Record<string, unknown>,
-  scope: string,
-): Promise<ProjectBinding> {
-  const session = ctx.projectSession
-  const leaseHandle = typeof params.leaseHandle === 'string' ? params.leaseHandle.trim() : ''
-  if (!session || !leaseHandle) {
-    throw new RpcError('A verified project-session lease is required', 403, {
-      code: 'lease_required', nextAction: PROJECT_SESSION_RETRY, capability: 'project.session',
-    })
-  }
-  try {
-    const { projectId, immutableProjectUuid, projectGeneration } = await session.authority.verifyLease(leaseHandle, {
-      connection: session.connection,
-      ...(typeof params.projectId === 'string' && params.projectId.trim() ? { projectHint: params.projectId.trim() } : {}),
-      scope,
-    })
-    return { projectId, immutableProjectUuid, projectGeneration }
-  } catch (error) {
-    throw leasePublicError(error)
-  }
 }
 
 function proposalId(): string { return `proposal-${crypto.randomUUID()}` }
@@ -227,28 +122,6 @@ function canvasRecovery(deviationCount = 0) {
 }
 
 const canvasDeleteUndoJournal = new Map<string, Readonly<{ binding: ProjectBinding; snapshot: CanvasSnapshot; deletedNodeIds: readonly string[] }>>()
-
-const PRODUCTION_START_FIELDS = new Set([
-  'projectId', 'playbook', 'playbookVersion', 'host', 'actorId', 'brief', 'trustLevel',
-])
-
-function stringList(value: unknown, label: string, maxItems = 20): string[] | undefined {
-  if (value === undefined) return undefined
-  if (!Array.isArray(value) || value.length > maxItems) throw new RpcError(`Invalid ${label}`, 400)
-  return value.map((item, index) => optionalText(item, `${label}[${index}]`) as string)
-}
-
-function artifactVersion(value: unknown): number {
-  const version = Number(value)
-  if (!Number.isInteger(version) || version < 1) throw new RpcError('Invalid artifact version', 400)
-  return version
-}
-
-function revisionInstruction(value: unknown): string {
-  const instruction = typeof value === 'string' ? value.trim() : ''
-  if (!instruction || instruction.length > 4_000) throw new RpcError('Invalid revision instruction', 400)
-  return instruction
-}
 
 function artifactReadService(ctx: DispatchContext) {
   if (typeof ctx.productionRuns.readArtifactContent !== 'function') throw new RpcError('Versioned artifact reads are unavailable', 501)
@@ -270,56 +143,6 @@ function storyboardMaterializeService(ctx: DispatchContext) {
   return ctx.productionRuns.materializeStoryboard
 }
 
-function productionBrief(value: unknown): ProductionBrief {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new RpcError('Invalid production brief', 400)
-  const raw = value as Record<string, unknown>
-  const allowed = new Set(['goal', 'audience', 'channel', 'tone', 'durationSeconds', 'sellingPoints', 'referenceArtifactIds'])
-  const unexpected = Object.keys(raw).find((key) => !allowed.has(key))
-  if (unexpected) throw new RpcError(`Production brief field is not allowed: ${unexpected}`, 400)
-  const goal = optionalText(raw.goal, 'brief goal', 2_000)
-  if (!goal) throw new RpcError('Production brief goal is required', 400)
-  const duration = raw.durationSeconds === undefined ? undefined : Number(raw.durationSeconds)
-  if (duration !== undefined && (!Number.isFinite(duration) || duration < 1 || duration > 3_600)) {
-    throw new RpcError('Invalid brief durationSeconds', 400)
-  }
-  return {
-    goal,
-    ...(optionalText(raw.audience, 'brief audience') ? { audience: optionalText(raw.audience, 'brief audience') } : {}),
-    ...(optionalText(raw.channel, 'brief channel') ? { channel: optionalText(raw.channel, 'brief channel') } : {}),
-    ...(optionalText(raw.tone, 'brief tone') ? { tone: optionalText(raw.tone, 'brief tone') } : {}),
-    ...(duration !== undefined ? { durationSeconds: duration } : {}),
-    ...(raw.sellingPoints !== undefined ? { sellingPoints: stringList(raw.sellingPoints, 'brief sellingPoints') } : {}),
-    ...(raw.referenceArtifactIds !== undefined
-      ? { referenceArtifactIds: stringList(raw.referenceArtifactIds, 'brief referenceArtifactIds') }
-      : {}),
-  }
-}
-
-function productionStartInput(params: Record<string, unknown>, authority: DispatchContext['origin']) {
-  const forbidden = Object.keys(params).find((key) => !PRODUCTION_START_FIELDS.has(key))
-  if (forbidden) throw new RpcError(`Production start field is not allowed: ${forbidden}`, 400)
-  const actorId = authority?.actorId ?? optionalText(params.actorId, 'origin actor', 160)
-  // B3：可选信任档位随草稿一起声明（不传 = 服务侧默认 key_confirm）。非法值早拒，不静默兜底。
-  let trustLevel: string | undefined
-  if (params.trustLevel !== undefined) {
-    trustLevel = String(params.trustLevel)
-    if (!['key_confirm', 'budget_only', 'confirm_all'].includes(trustLevel)) throw new RpcError('Invalid trust level', 400)
-  }
-  return {
-    projectId: requiredIdentifier(params.projectId, 'project'),
-    playbook: {
-      name: requiredIdentifier(params.playbook, 'playbook'),
-      version: optionalText(params.playbookVersion, 'playbook version', 120) ?? '1.0.0',
-    },
-    origin: {
-      host: authority?.host ?? 'external',
-      ...(actorId ? { actorId } : {}),
-    },
-    brief: productionBrief(params.brief),
-    ...(trustLevel ? { policy: { trustLevel: trustLevel as import('../productionRun/productionRunTypes').TrustLevel } } : {}),
-  }
-}
-
 /**
  * 主进程（无头 stdio / 磁盘网关）自己就能落账的画布操作。
  * 补集（分镜/站位/运镜/时间轴落地/整理布局）的耐久 owner 在渲染层创作区，主进程只能诚实地说「需要 GUI」，
@@ -328,14 +151,7 @@ function productionStartInput(params: Record<string, unknown>, authority: Dispat
 const HEADLESS_CANVAS_OPERATIONS: ReadonlySet<CanvasWriteOperation> = new Set<CanvasWriteOperation>(CANVAS_WRITE_HEADLESS_OPERATIONS)
 
 export async function dispatch(method: string, params: Record<string, unknown>, ctx: DispatchContext): Promise<unknown> {
-  if (method === 'nomi_session_open') {
-    if (!ctx.projectSession) throw projectSessionOpenPublicError(undefined)
-    try {
-      return await ctx.projectSession.authority.open(params, ctx.projectSession.connection)
-    } catch (error) {
-      throw projectSessionOpenPublicError(error)
-    }
-  }
+  if (method === 'nomi_session_open') return openMcpSession(ctx, params)
   const classifiedRoute = classifyMcpGenerationRoute(method)
   const legacyRoute = classifiedRoute.kind === 'legacy'
     ? classifiedRoute.route

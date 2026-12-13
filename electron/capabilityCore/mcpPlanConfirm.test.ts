@@ -9,7 +9,7 @@ import { canvasWriteResultSchema } from '../shared/agentCapabilities/canvasWrite
 //  · 声明 elicitation + App 开着 → 批量加节点先在聊天里问一次、渲染层弹窗不被调、accept 带 planConfirmed 放行；
 //  · 同会话同项目第二批直接放行（信任）；不同项目再问一次；
 //  · decline / 超时 → cancelled 形状且不 invoke；
-//  · 不声明 elicitation（App 开）/ headless（声明 elicitation）→ 老路径逐字节不变（无 planConfirmed、无 elicit）。
+//  · 未认证连接必须能显示表单，应用开关不影响身份。
 
 type RpcMessage = { jsonrpc?: string; id?: unknown; method?: string; params?: Record<string, unknown>; result?: unknown; error?: { code?: number; message?: string } }
 
@@ -278,47 +278,25 @@ describe('nomi-mcp · 画布方案确认 elicitation-first（App 开着）', () 
   })
 })
 
-describe('nomi-mcp · 画布方案确认：不声明 elicitation / headless → 老路径不变', () => {
-  it('f. 不声明 elicitation + App 开：不弹、直接 invoke（无 planConfirmed）→ 渲染层弹窗照旧', async () => {
+describe('未认证画布写入', () => {
+  it('没有确认面时拒绝派发', async () => {
     harness = new PlanHarness(true)
     await harness.initialize(false)
     harness.addNodes(2, 'proj-a', 3)
-
-    const toolRes = await harness.next()
-    expect(toolRes.method).not.toBe('elicitation/create')
-    expect(toolRes.id).toBe(2)
-
-    const calls = harness.addNodeCalls()
-    expect(calls).toHaveLength(1)
-    // 关键：不带 planConfirmed → 下游走 gateway.confirmPlan 弹窗（现状逐字节不变）。
-    expect(calls[0].options?.planConfirmed).toBeUndefined()
+    expect((await harness.next()).result).toMatchObject({ isError: true, structuredContent: { nomiOutcome: { errorCode: 'human_approval_required' } } })
+    expect(harness.addNodeCalls()).toHaveLength(0)
   })
 
-  it('g. 声明 elicitation + headless（App 没开）：不弹、直接 invoke（无 planConfirmed）→ headless 自动放行不变', async () => {
+  it.each([1, 3])('没有窗口时也要先确认 %i 个节点', async count => {
     harness = new PlanHarness(false)
     await harness.initialize(true)
-    harness.addNodes(2, 'proj-a', 3)
-
-    const toolRes = await harness.next()
-    expect(toolRes.method).not.toBe('elicitation/create')
-    expect(toolRes.id).toBe(2)
-
-    const calls = harness.addNodeCalls()
-    expect(calls).toHaveLength(1)
-    expect(calls[0].options?.planConfirmed).toBeUndefined()
-  })
-
-  it('单节点：不属于「方案」→ 不弹确认（无论是否声明 elicitation）', async () => {
-    harness = new PlanHarness(true)
-    await harness.initialize(true)
-    harness.addNodes(2, 'proj-a', 1)
-
-    const toolRes = await harness.next()
-    expect(toolRes.method).not.toBe('elicitation/create')
-    expect(toolRes.id).toBe(2)
-    const calls = harness.addNodeCalls()
-    expect(calls).toHaveLength(1)
-    expect(calls[0].options?.planConfirmed).toBeUndefined()
+    harness.addNodes(2, 'proj-a', count)
+    const question = await harness.next()
+    expect(question.method).toBe('elicitation/create')
+    expect(harness.addNodeCalls()).toHaveLength(0)
+    harness.send({ jsonrpc: '2.0', id: question.id, result: { action: 'accept', content: { confirm: true } } })
+    expect((await harness.next()).id).toBe(2)
+    expect(harness.addNodeCalls()[0]?.options?.planConfirmed).toBe(true)
   })
 })
 

@@ -1,0 +1,26 @@
+{
+  "id": "UX-20261213-mcp-real-case-opt",
+  "since": "2026-12-13",
+  "source": "Case A and Case B external assistant sessions",
+  "category": "interaction-semantics",
+  "problem": "外部助手首次写稿受阻，误参恢复不完整，资源发现与运行回执偏离契约。",
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "candidate",
+  "manualReview": "pending",
+  "rootCauseContract": "docs/fixes/2026-12-13-mcp-real-case-opt.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "electron/capabilityCore/nomiMcpApps.test.ts"
+  },
+  "evidence": [
+    "docs/plan/2026-12-13-mcp-real-case-opt.md",
+    "electron/capabilityCore/nomiMcpApps.test.ts",
+    "electron/capabilityCore/mcpToolResults.test.ts",
+    "electron/capabilityCore/nomiMcpSkills.test.ts",
+    "electron/capabilityCore/mcpLauncherLocale.test.ts"
+  ],
+  "completionCommits": []
+}

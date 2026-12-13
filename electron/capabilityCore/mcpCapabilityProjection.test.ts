@@ -363,11 +363,13 @@ describe("canvas.read MCP wire requires a verified project session lease", () =>
     const timeline = MCP_CAPABILITY_RESOLVER.resolve("nomi_timeline_read")!.presentResult({
       operation: "inspect_timeline_range", revision: "abc", startFrame: 0, endFrame: 1, tracks: [], textClips: [],
     });
-    const guidance = timeline.content[1];
-    expect(guidance?.type).toBe("text");
-    if (guidance?.type !== "text") throw new Error("Missing timeline edit requirements");
-    expect(guidance.text).toContain("preview requires plan");
-    expect(guidance.text).not.toContain("nomi_canvas_edit");
+    expect(timeline.content).toHaveLength(1);
+    expect(JSON.parse(timeline.content[0].text)).toEqual(timeline.structuredContent);
+    expect(MCP_CAPABILITY_RESOLVER.resolve("nomi_timeline_edit")!.description).toContain("preview requires plan");
+    expect(MCP_CAPABILITY_RESOLVER.resolve("nomi_timeline_read")!.description).toContain("frame alone");
+    const exportDescription = MCP_CAPABILITY_RESOLVER.resolve("nomi_export_job")!.description;
+    expect(exportDescription).toMatch(/status.*verify/);
+    expect(exportDescription).not.toMatch(/generation/i);
     expect(payload.structuredContent).toEqual(canonical);
     expect(canvasReadResultSchema.safeParse(payload.structuredContent).success).toBe(true);
     expect(collectKeys(payload.structuredContent)).not.toEqual(

@@ -61,7 +61,7 @@ export type { McpWriteRefusal }
 export const SERVER_NAME = 'nomi'
 export const MCP_CONFIG_VERSION_ENV = 'NOMI_MCP_CONFIG_VERSION'
 export const MCP_CONFIG_KIND_ENV = 'NOMI_MCP_CONFIG_KIND'
-export const MCP_CONFIG_VERSION = '3'
+export const MCP_CONFIG_VERSION = '4'
 
 export type McpLauncherKind = 'packaged' | 'development'
 export type { McpConfigState }
@@ -343,9 +343,7 @@ export const tomlEscape = tomlEscapeValue
  *    「Codex 说不能用」。对照：Codex 自家 node_repl（一个 node 二进制）写的是 120。
  * ② tool_timeout_sec 默认 **60s**，而 ProductionRun 的创建/观察工具可能跨越较长的本地处理 → 可能中途断
  *    = 用户看到的「发消息之后没反应」。
- * ③ default_tools_approval_mode 不写 = 每个工具调用都要人点一次同意，连「列一下项目」都要点。
- *    设 "writes" = 只对**没标 readOnlyHint** 的工具弹确认（标注在 mcpProtocol 的 READ_ONLY_TOOLS）：
- *    查询类静默通过，写入与生成门仍由各自权限边界确认——不拿用户的钱换顺滑。
+ * ③ auto 让 Codex 按明确的效果注解分流。可逆编辑的委托仍须独立验签，付费仍走确认门。
  */
 export const CODEX_STARTUP_TIMEOUT_SEC = 60
 export const CODEX_TOOL_TIMEOUT_SEC = 600
@@ -355,7 +353,7 @@ function codexBlock(server: McpServerEntry): string {
   let block = `[mcp_servers.${SERVER_NAME}]\ncommand = "${tomlEscape(server.command)}"\nargs = [${args}]\n`
   block += `startup_timeout_sec = ${CODEX_STARTUP_TIMEOUT_SEC}\n`
   block += `tool_timeout_sec = ${CODEX_TOOL_TIMEOUT_SEC}\n`
-  block += `default_tools_approval_mode = "writes"\n`
+  block += `default_tools_approval_mode = "auto"\n`
   const envKeys = server.env ? Object.keys(server.env) : []
   if (envKeys.length) {
     const env = envKeys.map((key) => `${key} = "${tomlEscape(server.env![key])}"`).join(', ')

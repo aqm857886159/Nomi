@@ -12,6 +12,7 @@ import { app, safeStorage, session } from 'electron'
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'
 import { createNomiMcpServer, MCP_REQUEST_SIGNAL, type McpInvokeOptions } from './mcpProtocol'
 import { MCP_CANCELLED_IN_FLIGHT_EVENT, MCP_TRANSPORT_ERROR_EVENT } from './mcpStdioDiagnostics'
+import { pinnedMcpLocale } from './mcpInstanceBoot'
 import { getDesktopLocale, setDesktopLocale } from '../i18n'
 import { createDiskGateway } from './gateway'
 import { readLiveInstance, type InstanceAdvertisement } from './lockfile'
@@ -235,7 +236,7 @@ export async function startMcpStdioServer(authorities: McpStdioServerOptions = {
   //（受 --lang/系统语言设定），与主 App 同一信号源。这是传输链里真实存在的语言信号，非凭空发明（transport 的
   // getLocale 由此拿到 en/zh-CN），据它把 mcpToolResults 的 L(ctx,zh,en) 转成对的语言，不再硬编码 zh-CN。
   try {
-    setDesktopLocale(app.getLocale())
+    setDesktopLocale(pinnedMcpLocale() ?? app.getLocale())
   } catch {
     /* 取不到系统 locale → 保持 zh-CN 缺省 */
   }
@@ -325,7 +326,7 @@ export async function startMcpStdioServer(authorities: McpStdioServerOptions = {
     // 两条付费确认经回环 RPC 交给 GUI 主进程（弹兜底卡 / 验证客户端同意并铸收据）；实现三个装配点共用一份。
     confirmGenerationInNomi: generationConfirmation.confirmGenerationInNomi,
     verifyClientGenerationConfirmation: generationConfirmation.verifyClientGenerationConfirmation,
-    getLocale: () => getDesktopLocale(),
+    getLocale: () => pinnedMcpLocale() ?? getDesktopLocale(),
   })
 
   // stdin/stdout 分帧、读缓冲上限、stdin 关闭即断连都归 SDK 的 StdioServerTransport。

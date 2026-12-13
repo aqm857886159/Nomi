@@ -55,7 +55,7 @@ function outcomeCode(frame: Frame): unknown {
   return frame.result?.structuredContent?.nomiOutcome?.errorCode
 }
 
-async function makeFixture(canvasEdges: unknown[] = []) {
+async function makeFixture(canvasEdges: unknown[] = [], client: 'codex' | 'claude' = 'codex') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-mcp-semantic-matrix-'))
   tempDirs.push(root)
   vi.stubEnv(CAPABILITY_DIR_ENV, path.join(root, 'capability'))
@@ -112,8 +112,8 @@ async function makeFixture(canvasEdges: unknown[] = []) {
   })
   ensureToken()
   const connection = createMcpConnectionContext({
-    client: 'codex',
-    proof: signMcpClient('codex'),
+    client,
+    proof: signMcpClient(client),
     randomSecret: () => 'S'.repeat(43),
   })
   const runtime = createProductionProjectSessionRuntime({
@@ -128,20 +128,22 @@ function makeClient(
   fault?: Fault,
   nonInteractive = false,
 ) {
+  const elicited = vi.fn()
   const frames: Frame[] = []
   const waiters: Array<(frame: Frame) => void> = []
-  const invoke = vi.fn(async (method: string, params: Record<string, unknown>, options?: { documentConfirmed?: boolean }) => {
+  const invoke = vi.fn(async (method: string, params: Record<string, unknown>, options?: { documentConfirmed?: boolean; planConfirmed?: boolean }) => {
     if (method !== 'nomi_session_open' && fault === 'timeout') {
       throw Object.assign(new Error('MCP transport timeout'), { code: 'capability_timeout' })
     }
     if (method !== 'nomi_session_open' && fault === 'network') {
       throw Object.assign(new Error('MCP provider/network boundary failed'), { code: 'capability_execution_failed' })
     }
-    return dispatch(method, params, { ...context, documentConfirmed: options?.documentConfirmed })
+    return dispatch(method, params, { ...context, documentConfirmed: options?.documentConfirmed, planConfirmed: options?.planConfirmed })
   })
   const send = (frame: unknown) => {
     const message = frame as Frame
     if (message.method === 'elicitation/create') {
+      elicited()
       protocol.handleIncoming({
         jsonrpc: '2.0',
         id: message.id,
@@ -178,7 +180,7 @@ function makeClient(
     })
     return response
   }
-  return { call, frames, initialize, invoke, protocol }
+  return { call, elicited, frames, initialize, invoke, protocol }
 }
 
 async function openLease(client: ReturnType<typeof makeClient>): Promise<string> {
@@ -202,8 +204,23 @@ describe('MCP semantic operation production-path matrix', () => {
     for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true })
   })
 
-  it('requires the installed writes proof as well as an authenticated Codex lease on a blank project', async () => {
+  it('opens a leased session with host-owned onboarding facts', async () => {
     const fixture = await makeFixture()
+    const client = makeClient({
+      runTask: vi.fn(), makeGateway: createDiskGateway, productionRuns: {} as never,
+      origin: { host: 'codex' }, trustedHosts: () => ['codex'], approvalPolicy: () => ({ mode: 'direct' }),
+      projectSession: { authority: fixture.runtime.authority, connection: fixture.connection },
+    })
+    await client.initialize()
+    const opened = await client.call(2, 'nomi_session_open', { bootstrap: { mode: 'current_project' } })
+    expect(JSON.parse(opened.result?.content?.[0]?.text ?? '{}')).toMatchObject({
+      client: 'codex', trustedHost: true, approvalMode: 'direct', workflowHints: expect.arrayContaining([expect.stringContaining('resources/list')]),
+    })
+    client.protocol.dispose()
+  })
+
+  it.each(['claude', 'codex'] as const)('checks explicit proofs, leases and destructive confirmation for %s', async host => {
+    const fixture = await makeFixture([], host)
     const record = readWorkspaceProject(PROJECT_ID, fixture.deps)!
     await saveWorkspaceProject(PROJECT_ID, { ...record, payload: {} }, fixture.deps)
     const client = makeClient({
@@ -215,20 +232,28 @@ describe('MCP semantic operation production-path matrix', () => {
     try {
       await client.initialize()
       const leaseHandle = await openLease(client)
-      const args = { leaseHandle, where: 'end', content: 'Rain' }
+      const args = { leaseHandle, where: 'end', content: 'Rain\nFalls\n\n- first\n- second' }
       vi.stubEnv(CODEX_WRITES_PROOF_ENV, signMcpClient('codex')!)
       const unavailable = await client.call(3, 'nomi_document_edit', args)
       expect(unavailable.result?.structuredContent?.nomiOutcome?.reason).toBe('client_cannot_confirm')
       expect(client.invoke).toHaveBeenCalledTimes(1)
-      vi.stubEnv(CODEX_WRITES_PROOF_ENV, signCodexWrites()!)
+      const empty = await client.call(10, 'nomi_document_read', { leaseHandle, scope: 'full' })
+      expect(empty.result?.structuredContent).toEqual({ text: '' })
+      expect(readWorkspaceProject(PROJECT_ID, fixture.deps)?.payload).toEqual({})
+      vi.stubEnv(CODEX_WRITES_PROOF_ENV, host === 'codex' ? signCodexWrites()! : undefined)
       const stale = await client.call(4, 'nomi_document_edit', { ...args, leaseHandle: 'invalid' })
       expect(stale.result?.isError).toBe(true)
       expect(readWorkspaceProject(PROJECT_ID, fixture.deps)?.payload).toEqual({})
       const applied = await client.call(5, 'nomi_document_edit', args)
       expect(applied.result?.structuredContent).toMatchObject({ applied: true })
-      expect(readProjectDocument(PROJECT_ID, undefined, 'full')).toEqual({ text: 'Rain' })
+      expect(readProjectDocument(PROJECT_ID, undefined, 'full')).toEqual({ text: args.content })
       const deletion = await client.call(6, 'nomi_canvas_maintenance', { leaseHandle, operation: 'delete_canvas_nodes', nodeIds: ['x'] })
       expect(outcomeCode(deletion)).toBe('human_approval_required')
+      const remove = await client.call(7, 'nomi_remove_provider', { vendorKey: 'apimart', ifUnchanged: 'current' })
+      expect(outcomeCode(remove)).toBe('human_approval_required')
+      const cancel = await client.call(8, 'nomi_run_control', { action: 'cancel', projectId: PROJECT_ID, runId: 'run-1' })
+      expect(outcomeCode(cancel)).toBe('human_approval_required')
+      expect(client.elicited).not.toHaveBeenCalled()
     } finally {
       client.protocol.dispose()
       vi.unstubAllEnvs()
@@ -256,6 +281,7 @@ describe('MCP semantic operation production-path matrix', () => {
     })
     expect(normal.result?.isError).not.toBe(true)
     expect(normal.result?.structuredContent).toEqual(expect.objectContaining({ applied: true, revision: expect.any(Number) }))
+    expect(client.elicited).not.toHaveBeenCalled()
     const read = await client.call(4, 'nomi_document_read', { leaseHandle, projectId: PROJECT_ID, scope: 'full' })
     expect(read.result?.structuredContent).toEqual({ text: '初稿\n第二稿 😀' })
     const persisted = readWorkspaceProject(PROJECT_ID, fixture.deps)
@@ -420,18 +446,18 @@ describe('MCP semantic operation production-path matrix', () => {
     client.protocol.dispose()
   })
 
-  it('reads project data and previews on disk, leaving the export surface explicitly unavailable', async () => {
+  it.each(['claude', 'codex'] as const)('previews, applies and reads back a timeline edit on disk for %s', async host => {
     expect(MCP_CAPABILITY_RESOLVER.resolve('nomi_timeline_read')).toBeDefined()
     expect(MCP_CAPABILITY_RESOLVER.resolve('nomi_timeline_edit')).toBeDefined()
     expect(MCP_CAPABILITY_RESOLVER.resolve('nomi_media_query')).toBeDefined()
     expect(MCP_CAPABILITY_RESOLVER.resolve('nomi_export_job')).toBeDefined()
 
-    const fixture = await makeFixture()
+    const fixture = await makeFixture([], host)
     const context = {
       runTask: vi.fn(),
       makeGateway: (projectId: string) => createDiskGateway(projectId),
       productionRuns: {},
-      origin: { host: 'codex' as const },
+      origin: { host },
       projectSession: { authority: fixture.runtime.authority, connection: fixture.connection },
     }
     const client = makeClient(context as never)
@@ -448,6 +474,11 @@ describe('MCP semantic operation production-path matrix', () => {
     }
     const preview = await client.call(22, 'nomi_timeline_edit', { leaseHandle, operation: 'preview', plan })
     expect(preview.result?.structuredContent).toMatchObject({ ok: true, validateOnly: true, preview: { textClips: [{ text: 'Rain' }] } })
+    const applied = await client.call(26, 'nomi_timeline_edit', { leaseHandle, operation: 'apply', plan })
+    expect(applied.result?.structuredContent).toMatchObject({ ok: true })
+    const after = await client.call(27, 'nomi_timeline_read', { leaseHandle })
+    expect(JSON.stringify(after.result?.structuredContent)).toContain('Rain')
+    expect(client.elicited).not.toHaveBeenCalled()
     const media = await client.call(23, 'nomi_media_query', { leaseHandle, query: '', limit: 1 })
     expect(media.result?.structuredContent).toMatchObject({ operation: 'search_media', media: [] })
     const missing = await client.call(24, 'nomi_export_job', { leaseHandle, operation: 'status', jobId: 'job-not-started' })

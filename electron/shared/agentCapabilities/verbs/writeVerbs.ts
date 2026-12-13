@@ -144,19 +144,19 @@ function rejectDuplicateShotFacts(args: unknown): Record<string, unknown> {
 }
 
 const CANVAS_WRITE_GUIDELINES = Object.freeze([
-  "Canvas edits are local and reversible. Describe changes using the returned userSees.",
+  "Every canvas write is a reversible local edit: describe what changed in your reply using the returned userSees line rather than claiming more.",
 ]);
 
 export function writeVerbs(): VerbDeclaration[] {
   const writeScript: VerbDeclaration = {
     name: "write_script", contractId: "document.write", effect: "reversible_local", nextAction: "none",
     describe: {
-      does: "Write creation document prose at the cursor, over the selection or at the end.",
+      does: "Write finished prose into the creation document — at the cursor, in place of the selection, or at the end.",
       useWhen: "The user asks you to write, rewrite, tighten or extend script text.",
       notWhen: "Never write a diff, a summary of the change, or a plan to write later. Not for shot prompts (draft_shots). Read the selection first (read_script) unless the user told you exactly what to replace.",
       params: "content is the exact text; where is cursor, selection or end.",
     },
-    promptGuidelines: ["Write finished prose only. No diffs, change summaries or plans."],
+    promptGuidelines: ["Write finished prose into the document, never a diff, a summary of your change, or a plan to write it later."],
     schema: z.object({
       content: z.string().min(1).describe("The exact text to write. Plain prose or Markdown, never a diff or a summary of the change."),
       where: z.enum(["cursor", "selection", "end"]).describe("cursor inserts at the user's cursor; selection replaces the selected text; end appends to the document."),
@@ -298,7 +298,7 @@ export function writeVerbs(): VerbDeclaration[] {
     name: "arrange_canvas", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "canvas.write", effect: "reversible_local", nextAction: "none",
     effectGroups: ["canvas-node-creation"],
     describe: {
-      does: "Link existing nodes by reference or tidy the canvas.",
+      does: "Connect reference links between existing nodes or tidy the layout.",
       useWhen: "The user asks to connect, link or tidy.",
       notWhen: "It cannot create shots or any generating node — such a request is rejected and draft_shots is named instead. Not for hand-authored artifacts (make_artifact) or staging and camera references (stage_shot).",
       params: "links[] (fromId, toId, role) connect existing nodes; tidy true re-lays out the canvas (optionally one categoryId). All ids from look_at_canvas.",
@@ -334,7 +334,7 @@ export function writeVerbs(): VerbDeclaration[] {
     name: "make_artifact", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "canvas.write", effect: "reversible_local", nextAction: "none",
     effectGroups: ["canvas-node-creation"],
     describe: {
-      does: "Add your hand-authored SVG, HTML, Markdown, table or text to the canvas.",
+      does: "Put a hand-authored artifact on the canvas — SVG, HTML, Markdown, a table or plain text you wrote yourself.",
       useWhen: "The user wants a chart, table, mood board, comparison sheet or diagram that you can author directly without a generation model.",
       notWhen: "Not for images or video that need a model (draft_shots), not for links or layout (arrange_canvas), not for staging references (stage_shot).",
       params: "fileType, title and content; the content is the whole file.",
@@ -354,7 +354,7 @@ export function writeVerbs(): VerbDeclaration[] {
   const writeNodeText: VerbDeclaration = {
     name: "write_node_text", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "canvas.write", effect: "reversible_local", nextAction: "none",
     describe: {
-      does: "Replace or append node text for free without generation.",
+      does: "Replace or append a text node's body. Text only: it generates nothing and costs nothing.",
       useWhen: "The user asks you to write or revise the words inside a text node.",
       notWhen: "Not for shot prompts (draft_shots), the script (write_script) or new nodes (make_artifact); never to start generation.",
       params: "nodeId of a text node from look_at_canvas; text is the exact body; mode replace (default) or append.",
@@ -418,8 +418,8 @@ export function writeVerbs(): VerbDeclaration[] {
       params: "Use baseRevision, summary and 1-128 operations: move, remove (media), split, trim, source-window, ripple, transition, clip-audio, clip-framing (patch visual clips), text. Text add uses id, text, style and range. edit/style/time/layout/remove use clipId. Only add/layout take position, scale or fontFamily. Supply at least one for layout.",
     },
     promptGuidelines: [
-      "Use integer frames at the timeline fps for positions and durations. Convert seconds first.",
-      "Plan from a fresh timeline read. Pass its revision as baseRevision.",
+      "Frames, not seconds: every timeline position and duration is an integer frame count at the fps read_timeline returns.",
+      "Always plan against a fresh revision: read the timeline, build the plan from what you just read, and pass that same revision back as baseRevision.",
     ],
     // 模型面 = `timeline.write` 的 `apply_edit_plan` 分支减掉 `planId`（宿主派生的幂等键）与 `operation`，
     // `operations` 用同一份宿主 schema 机器拍平的那一版。`baseRevision` **不改名**：宿主同一个对象里另有
@@ -435,7 +435,7 @@ export function writeVerbs(): VerbDeclaration[] {
     name: "undo", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "timeline.write", effect: "reversible_local", nextAction: "none", internalGroup: "timeline",
     aliasBoundInput: { operation: TIMELINE_WRITE_ALIASES.undo },
     describe: {
-      does: "Undo your change using its returned changeId.",
+      does: "Revert one reversible change you made, by the changeId its result returned.",
       useWhen: "The user says undo, go back, or that the last change was wrong.",
       notWhen: "It cannot un-spend money or un-export; those are not undoable and check_job or cancel_job are the verbs there. If a later edit touched the same object, undo is rejected with the conflict reason.",
       params: "changeId from any reversible Agent write; expectedRevision is required only for a timeline change and may be omitted for a canvas change.",

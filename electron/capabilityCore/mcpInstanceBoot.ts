@@ -209,12 +209,43 @@ function respawnIfNeeded(): void {
   spawnNomi()
 }
 
+export function pinnedMcpLocale(): DesktopLocale | undefined {
+  const override = process.env.NOMI_MCP_LOCALE?.trim()
+  return override ? normalizeDesktopLocale(override) : undefined
+}
+
+/** One cache per stdio connection. Share in-flight queries and ignore late replies from a replaced GUI. */
+export function createLauncherLocale<T extends Pick<InstanceAdvertisement, 'pid' | 'port' | 'startedAt'>>(
+  query: (instance: T) => Promise<unknown>, now = Date.now,
+) {
+  let locale = resolveLauncherLocale()
+  let current: { key: string; expiry: number; pending: Promise<void> } | undefined
+  function refresh(instance: T) {
+    if (pinnedMcpLocale()) return
+    const key = [instance.pid, instance.port, instance.startedAt].join(':')
+    if (current?.key === key && current.expiry > now()) return current.pending
+    const pending = query(instance).then(result => {
+      if (current?.pending !== pending || !result || typeof result !== 'object') return
+      if ('locale' in result && typeof result.locale === 'string') locale = normalizeDesktopLocale(result.locale)
+    }).catch(() => {
+      // Older or temporarily unavailable GUI. Keep the last known preference.
+    }).finally(() => {
+      if (current?.pending === pending) current.expiry = now() + 5_000
+    })
+    current = { key, expiry: Infinity, pending }
+    return pending
+  }
+  return { refresh, get: () => pinnedMcpLocale() ?? locale }
+}
+
 // 结果/进度文案 locale：bare-Node launcher 优先读 GUI 写入的 preferences.language；Nomi 未运行或偏好缺失时
 // 才读系统 locale。provider 可注入（单测），并保留 zh-CN 作为无信号兜底。
 export function resolveLauncherLocale(
   readSystemLocale: () => string = () => Intl.DateTimeFormat().resolvedOptions().locale,
   readPreference: () => DesktopLocale | null = () => readPersistedLocale(),
 ): DesktopLocale {
+  const pinned = pinnedMcpLocale()
+  if (pinned) return pinned
   try {
     const preferred = readPreference()
     if (preferred) return preferred

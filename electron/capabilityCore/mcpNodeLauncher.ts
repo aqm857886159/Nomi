@@ -6,10 +6,9 @@ import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'
 import { createNomiMcpServer, MCP_REQUEST_SIGNAL, type McpInvokeOptions } from './mcpProtocol'
 import { MCP_CANCELLED_IN_FLIGHT_EVENT, MCP_TRANSPORT_ERROR_EVENT } from './mcpStdioDiagnostics'
 import { recordDetectedMcpClient } from './mcpDetectedClients'
-import { normalizeDesktopLocale } from '../desktopLocale'
 import type { InstanceAdvertisement } from './instanceAdvert'
 import { MCP_CLIENT_ENV as CLIENT_ENV, MCP_CLIENT_PROOF_ENV as CLIENT_PROOF_ENV } from './security'
-import { ensureLiveInstance, readLiveInstance, resolveLauncherLocale, isConnectionRefused, stopTestInstance } from './mcpInstanceBoot'
+import { ensureLiveInstance, readLiveInstance, createLauncherLocale, isConnectionRefused, stopTestInstance } from './mcpInstanceBoot'
 import {
   createMcpConnectionContext,
   type McpConnectionContext,
@@ -34,18 +33,7 @@ async function callViaRpc(
   })
 }
 
-// 首次无 GUI 时从持久化偏好解析；在线请求会通过 loopback RPC 刷新，避免用户切语言后旧缓存继续生效。
-let launcherLocale = resolveLauncherLocale()
-async function refreshLauncherLocale(instance: InstanceAdvertisement): Promise<void> {
-  try {
-    const result = await callViaRpc(instance, 'nomi_get_locale', {})
-    if (result && typeof result === 'object' && typeof (result as { locale?: unknown }).locale === 'string') {
-      launcherLocale = normalizeDesktopLocale((result as { locale: string }).locale)
-    }
-  } catch {
-    // Offline or older GUI: keep persisted/system resolution.
-  }
-}
+const launcherLocale = createLauncherLocale<InstanceAdvertisement>(instance => callViaRpc(instance, 'nomi_get_locale', {}))
 let connection: McpConnectionContext | null = null
 // Mint lazily but at most once for this stdio transport. Lazy construction
 // keeps pure helper imports side-effect free; the first real RPC still fails
@@ -83,7 +71,7 @@ const mcp = createNomiMcpServer({
     // 广告看着活、端口却拒连 = 实例刚死（进程未回收的窗口）。请求没送达，重发安全：换一个活实例再试一次。
     for (let attempt = 0; ; attempt += 1) {
       try {
-        await refreshLauncherLocale(instance)
+        await launcherLocale.refresh(instance)
         return await invokeLiveRpc(instance, method, params, options)
       } catch (error) {
         if (attempt > 0 || !isConnectionRefused(error)) throw error
@@ -102,7 +90,7 @@ const mcp = createNomiMcpServer({
   // GUI 主进程（它持有 macKey，是唯一能签 client_elicitation 收据的一方）。实现与另两个装配点共用一份。
   confirmGenerationInNomi: launcherGenerationConfirmation.confirmGenerationInNomi,
   verifyClientGenerationConfirmation: launcherGenerationConfirmation.verifyClientGenerationConfirmation,
-  getLocale: () => launcherLocale,
+  getLocale: launcherLocale.get,
   // 打包态（裸 Node）与开发态（Electron stdio）共用同一套检测档案。
   // mcpDetectedClients 是 bare-Node safe，不引 electron，可安全接入。
   onClientDetected: (name) => { recordDetectedMcpClient(name) },

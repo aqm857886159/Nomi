@@ -58,8 +58,12 @@ function taskItem(text: string, checked: boolean): TiptapNode {
 }
 
 function flushParagraph(buffer: string[], nodes: TiptapNode[]) {
-  const text = buffer.join(' ').trim()
-  if (text) nodes.push(paragraph(text))
+  if (buffer.length) nodes.push({
+    type: 'paragraph',
+    content: buffer.flatMap((line, index) => [
+      ...(index ? [{ type: 'hardBreak' }] : []), ...parseInlineMarkdown(line),
+    ]),
+  })
   buffer.length = 0
 }
 
@@ -124,6 +128,7 @@ export function markdownToTiptapContent(markdown: string): TiptapNode[] {
 
     if (!trimmed) {
       flushParagraph(paragraphBuffer, nodes)
+      if (nodes.length) nodes.push(paragraph(''))
       index += 1
       continue
     }

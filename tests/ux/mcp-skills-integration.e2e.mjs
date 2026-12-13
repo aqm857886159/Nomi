@@ -15,6 +15,7 @@
 // 现在：签名身份（local-authenticated → 全量目录），期望集合从**仓内 skills/ 目录 derive**，
 // 不再手抄数量。签名客户端没有 audience 过滤，所以这里不存在「在测试里重抄一份可见性规则」的风险。
 import assert from 'node:assert/strict'
+import { UriTemplate } from '@modelcontextprotocol/server'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
@@ -46,6 +47,7 @@ function check(condition, label) {
 
 async function verifyClient(client) {
   assertBuilt()
+  const { readSkillDirFiles } = await import('../../dist-electron/skills/skillPackage.js')
   const dirs = makeIsolatedDirs('nomi-mcp-skills-')
   const fixtureRoot = path.join(dirs.settingsDir, 'skills', 'b6-complete-package')
   fs.mkdirSync(path.join(fixtureRoot, 'references'), { recursive: true })
@@ -115,19 +117,29 @@ async function verifyClient(client) {
     const promptNames = (prompts?.prompts || []).map((prompt) => prompt.name)
     check(promptNames.includes('director-cinematography'), 'prompts/list 用 directoryName 当命令名（斜杠友好）')
 
-    // Every advertised file must be exactly readable, including referenced files; no length heuristic.
+    assert.equal(skillResources.length, expectedDirectories.length, 'Each skill advertises only its primary resource')
+    const templates = (await mcp.rpc('resources/templates/list', {}, 30_000)).result.resourceTemplates
+    const template = new UriTemplate(templates.find(entry => entry.uriTemplate.startsWith(SKILL_URI_PREFIX)).uriTemplate)
+    const attachments = new Map()
     let attachmentCount = 0
     for (const resource of skillResources) {
-      const uriParts = String(resource.uri).slice(SKILL_URI_PREFIX.length).split('/').map(decodeURIComponent)
-      const [directoryName, , , ...segments] = uriParts
-      const relativePath = segments.length ? segments.join('/') : 'SKILL.md'
-      const expected = fs.readFileSync(path.join(directoryName === 'b6-complete-package' ? fixtureRoot : path.join(repoRoot, 'skills', directoryName), relativePath), 'utf8')
-      const response = await mcp.rpc('resources/read', { uri: resource.uri }, 30_000)
-      assert.equal(response.result?.contents?.[0]?.text, expected, `Resource content mismatch: ${directoryName}/${relativePath}`)
-      if (segments.length) attachmentCount += 1
+      const parts = resource.uri.slice(SKILL_URI_PREFIX.length).split('/').map(decodeURIComponent)
+      assert.equal(parts.length, 3, 'The list must omit subfiles')
+      const [directoryName, packageVersion, contentHash] = parts
+      const root = directoryName === 'b6-complete-package' ? fixtureRoot : path.join(repoRoot, 'skills', directoryName)
+      const related = []
+      for (const [filePath, expected] of Object.entries(readSkillDirFiles(root))) {
+        const uri = filePath === 'SKILL.md' ? resource.uri
+          : template.expand({ directoryName, packageVersion, contentHash, filePath })
+        const response = await mcp.rpc('resources/read', { uri }, 30_000)
+        assert.equal(response.result?.contents?.[0]?.text, expected, 'Resource content mismatch for ' + directoryName + '/' + filePath)
+        if (filePath !== 'SKILL.md') related.push(uri)
+      }
+      attachments.set(directoryName, related)
+      attachmentCount += related.length
     }
-    assert.ok(attachmentCount >= 2, 'Isolated package references and scripts must be exposed')
-    check(true, `resources/read 逐字读回全部 ${skillResources.length} 个文件（含 ${attachmentCount} 个附件）`)
+    assert.equal(attachments.get('b6-complete-package').length, 2, 'Both the reference and script must be readable')
+    check(true, 'resources/read 逐字读回全部技能和 ' + attachmentCount + ' 个附件')
     for (const prompt of prompts.prompts) {
       assert.equal(prompt.packageVersion, undefined, 'Prompt identity must use the standard metadata extension')
       assert.equal(prompt.contentHash, undefined, 'Prompt identity must use the standard metadata extension')
@@ -135,8 +147,9 @@ async function verifyClient(client) {
       const response = await mcp.rpc('prompts/get', { name: prompt.name, arguments: prompt._meta }, 30_000)
       const expected = fs.readFileSync(path.join(prompt.name === 'b6-complete-package' ? fixtureRoot : path.join(repoRoot, 'skills', prompt.name), 'SKILL.md'), 'utf8')
       assert.equal(response.result?.messages?.[0]?.content?.text, expected, `Prompt body mismatch: ${prompt.name}`)
-      const related = skillResources.filter(resource => resource.uri.startsWith(`${SKILL_URI_PREFIX}${prompt.name}/`) && resource.uri.split('/').length > 5)
-      for (const resource of related) assert.ok(response.result.messages.some(message => message.content.text.includes(resource.uri)), `Missing attachment URI in prompt ${prompt.name}`)
+      for (const uri of attachments.get(prompt.name)) {
+        assert.ok(response.result.messages.some(message => message.content.text.includes(uri)), 'Missing attachment URI in prompt ' + prompt.name)
+      }
     }
     check(true, 'prompts/get 标准 arguments 绑定身份，正文与附件索引完整')
     const stalePrompt = await mcp.rpc('prompts/get', { name: 'director-cinematography', arguments: { contentHash: '0'.repeat(64) } }, 30_000)

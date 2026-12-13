@@ -39,7 +39,7 @@ export type GenerationGateChallengeProjection = {
 export type GenerationGateConfirmation = {
   challengeId: string
   confirmed: boolean
-  surface: 'client' | 'nomi' | 'none'
+  surface: 'client' | 'nomi' | 'none' | 'policy'
   nextAction: 'in_client' | 'in_nomi' | 'wait_for_reconciliation'
   receiptId?: string
   receiptToken?: string

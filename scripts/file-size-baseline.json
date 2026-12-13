@@ -74,25 +74,6 @@
         }
       ]
     },
-    "electron/capabilityCore/mcpToolResults.ts": {
-      "kind": "frozen",
-      "max": 991,
-      "reason": "新口径落地时已超线，冻结，按职责逐步拆 → 991（2026-12-07 收紧 safeArtifactValue 锁紧基线）",
-      "topDeclarations": [
-        {
-          "name": "buildToolOutcome",
-          "lines": 548
-        },
-        {
-          "name": "RUN_STATUS_HINT",
-          "lines": 93
-        },
-        {
-          "name": "buildArtifactBodyOutcome",
-          "lines": 65
-        }
-      ]
-    },
     "electron/capabilityCore/mcpGenerationTools.ts": {
       "kind": "frozen",
       "max": 834,
@@ -124,25 +105,6 @@
         {
           "name": "StagingCaptureHost",
           "lines": 3
-        }
-      ]
-    },
-    "electron/capabilityCore/dispatcher.ts": {
-      "kind": "frozen",
-      "max": 964,
-      "reason": "按租约的项目分派提取到 projectAuthoring 后收紧至 964，原上限 978（2026-11-24 Q-smell 味道④：锁紧空闲已瘦身基线）",
-      "topDeclarations": [
-        {
-          "name": "dispatch",
-          "lines": 611
-        },
-        {
-          "name": "DispatchContext",
-          "lines": 73
-        },
-        {
-          "name": "projectSessionOpenPublicError",
-          "lines": 37
         }
       ]
     },

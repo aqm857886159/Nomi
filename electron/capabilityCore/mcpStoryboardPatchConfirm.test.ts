@@ -24,7 +24,7 @@ class StoryboardPatchHarness {
   private readonly queued: Frame[] = []
   private readonly waiters: Array<(frame: Frame) => void> = []
 
-  constructor() {
+  constructor(client?: 'claude') {
     const transport: McpTransport = {
       send: (message) => {
         const frame = message as Frame
@@ -34,6 +34,7 @@ class StoryboardPatchHarness {
       },
       invoke: this.invoke,
       isAppOpen: () => true,
+      ...(client ? { getAuthenticatedClient: () => client } : {}),
     }
     this.protocol = createMcpProtocol(transport)
   }
@@ -146,8 +147,7 @@ describe('canonical canvas.write patch_shots approval boundary', () => {
   })
 })
 
-// 2026-10-17：newly routed storyboard / timeline writes get the same ask-first rule as patch_shots;
-// the layout / text writes (tidy_canvas, set_node_text) do not, exactly like set_node_prompt.
+// Verified clients delegate reversible edits. Anonymous storyboard changes require confirmation.
 describe('newly routed canvas writes: which ones ask the human first', () => {
   const askFirst: Array<[string, Record<string, unknown>]> = [
     ['propose_storyboard_plan', { operation: 'propose_storyboard_plan', title: 'T', anchors: [], shots: [{ index: 1, shotKind: 'image', durationSec: 0, anchorIds: [], prompt: 'p' }] }],
@@ -171,8 +171,8 @@ describe('newly routed canvas writes: which ones ask the human first', () => {
   it.each([
     ['tidy_canvas', { operation: 'tidy_canvas', categoryId: 'shots' }],
     ['set_node_text', { operation: 'set_node_text', nodeId: 'text-1', text: 'hello', mode: 'replace' }],
-  ] as Array<[string, Record<string, unknown>]>)('%s: goes straight through, no question', async (_operation, args) => {
-    const harness = new StoryboardPatchHarness()
+  ] as Array<[string, Record<string, unknown>]>)('%s: authenticated client goes straight through', async (_operation, args) => {
+    const harness = new StoryboardPatchHarness('claude')
     await harness.initialize()
     harness.startOperation(args)
     const response = await harness.next()

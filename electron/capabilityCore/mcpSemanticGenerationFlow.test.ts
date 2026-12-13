@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, type MockedFunction } from 'vitest'
 
-import { handleSemanticGenerationGate } from './mcpSemanticGenerationFlow'
+import { handleSemanticGenerationGate, waitForOperation } from './mcpSemanticGenerationFlow'
 import type { SemanticGenerationFlowDependencies } from './mcpSemanticGenerationFlow'
 import type { GenerationGateChallengeProjection, GenerationGateConfirmation } from './mcpProtocol'
 
@@ -181,5 +181,30 @@ describe('semantic generation flow', () => {
       .rejects.toThrow(failure.message)
     expect(deps.invokeSpy).toHaveBeenCalledTimes(phase === 'request' ? 1 : 1)
     expect(deps.requestConfirmationSpy).toHaveBeenCalledTimes(phase === 'confirmation' ? 1 : 0)
+  })
+})
+
+describe('bounded operation reads', () => {
+  it.each(['failed', 'succeeded', 'needs_attention', 'cancelled'])('does not poll a terminal %s', async state => {
+    const deps = dependencies()
+    const result = { operation: { state } }
+    expect(await waitForOperation(result, {}, 100, deps)).toBe(result)
+    expect(deps.invokeSpy).not.toHaveBeenCalled()
+  })
+
+  it('returns the last known state at the deadline, even with a slow read', async () => {
+    const invoke = vi.fn(() => new Promise<unknown>(() => {}))
+    const result = { state: 'submitted' }
+    expect(await waitForOperation(result, { operationId: 'op' }, 100, { invoke })).toBe(result)
+    expect(invoke).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops observing on request cancellation without cancelling or restarting the operation', async () => {
+    const deps = dependencies()
+    const stop = new AbortController()
+    const waiting = waitForOperation({ state: 'submitted' }, {}, 30000, deps, stop.signal)
+    stop.abort()
+    await expect(waiting).rejects.toMatchObject({ name: 'AbortError' })
+    expect(deps.invokeSpy).not.toHaveBeenCalled()
   })
 })
