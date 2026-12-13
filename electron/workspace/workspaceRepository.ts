@@ -459,6 +459,9 @@ export async function drainWorkspacePersistenceWrites(): Promise<void> {
   await drainWorkspaceSyncBaselines();
 }
 
+export const WORKSPACE_BACKUP_ROTATE_INTERVAL_MS = 5 * 60_000;
+export const WORKSPACE_BACKUP_ROTATE_REVISIONS = 20;
+
 export async function saveWorkspaceProject(
   projectId: string,
   record: unknown,
@@ -470,7 +473,7 @@ export async function saveWorkspaceProject(
     if (!entry || entry.missing) {
       throw new Error(`Workspace project not found: ${projectId}`);
     }
-    const written = await withWorkspaceManifestStagedMutation(entry.rootPath, (context) => {
+    const { written, contentHash } = await withWorkspaceManifestStagedMutation(entry.rootPath, (context) => {
       const existing = context.current;
       if (!existing || existing.id !== projectId) {
         throw new Error(`Workspace project not found: ${projectId}`);
@@ -493,26 +496,48 @@ export async function saveWorkspaceProject(
         payload: inputPayload(record),
         lastKnownRootPath: entry.rootPath,
       });
-      const backupCandidate =
+      const backup = context.currentBackup;
+      const needsIdentityBackfill = Boolean(
         !existing.immutableProjectUuid &&
-        context.currentBackup?.immutableProjectUuid &&
-        context.currentBackup.projectGeneration
+        backup?.immutableProjectUuid &&
+        backup.projectGeneration,
+      );
+      const backupMissingIdentity = Boolean(
+        existing.immutableProjectUuid &&
+        (!backup?.immutableProjectUuid || !backup.projectGeneration),
+      );
+      const shouldRotateBackup =
+        !backup ||
+        needsIdentityBackfill ||
+        backupMissingIdentity ||
+        existing.revision === 0 ||
+        now - (backup.savedAt ?? 0) >= WORKSPACE_BACKUP_ROTATE_INTERVAL_MS ||
+        existing.revision - backup.revision >= WORKSPACE_BACKUP_ROTATE_REVISIONS;
+      if (shouldRotateBackup) {
+        const backupCandidate = needsIdentityBackfill
           ? {
               ...(context.currentRaw ?? existing),
-              immutableProjectUuid: context.currentBackup.immutableProjectUuid,
-              projectGeneration: context.currentBackup.projectGeneration,
+              immutableProjectUuid: backup!.immutableProjectUuid,
+              projectGeneration: backup!.projectGeneration,
             }
           : (context.currentRaw ?? existing);
-      context.replaceBackup(backupCandidate);
-      return context.replace(next);
+        context.replaceBackup(backupCandidate);
+      }
+      const saved = context.replace(next);
+      return { written: saved, contentHash: context.manifestContentHash() };
     });
-    await bindWorkspaceLocationAsync(deps.settingsRoot, { id: written.id, name: written.name, rootPath: entry.rootPath });
-    const manifestPath = workspaceProjectFile(entry.rootPath);
+    const metadataChanged =
+      entry.name !== written.name ||
+      entry.missing ||
+      path.resolve(entry.rootPath) !== entry.rootPath;
+    if (metadataChanged) {
+      await bindWorkspaceLocationAsync(deps.settingsRoot, { id: written.id, name: written.name, rootPath: entry.rootPath });
+    }
     // 刚在锁里核过编号写下的这一份：就地换目录解析的凭据，保存不让下一次「找目录」重读整份项目文件。
     const savedStamp = manifestStamp(entry.rootPath);
-    const contentHash = crypto.createHash("sha256").update(await fs.promises.readFile(manifestPath)).digest("hex");
     rememberResolvedProjectDir(resolvedProjectDirKey(projectId, deps), entry.rootPath, savedStamp);
-    await writeWorkspaceSyncBaselineAsync(deps.settingsRoot, written.id, { rootPath: entry.rootPath, revision: written.revision, contentHash });
+    const resolvedHash = contentHash ?? crypto.createHash("sha256").update(await fs.promises.readFile(workspaceProjectFile(entry.rootPath))).digest("hex");
+    await writeWorkspaceSyncBaselineAsync(deps.settingsRoot, written.id, { rootPath: entry.rootPath, revision: written.revision, contentHash: resolvedHash });
     return written;
   }));
 }

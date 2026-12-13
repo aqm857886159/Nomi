@@ -57,7 +57,7 @@ function setup() {
     phase4: { tryExecuteRead: vi.fn(async () => ({ ok: true as const, result: { operation: 'get_media' } })),
       prepareWrite: vi.fn(async value => prepared(value) as unknown as PreparedExportWrite),
       executeWrite: vi.fn(async () => ({ ok: true as const, result: { accepted: true } })), dispose: vi.fn() },
-    skillRead: { tryExecute: vi.fn(async () => ({ ok: true as const, result: {} })), dispose: vi.fn() },
+    librarySearch: { tryExecute: vi.fn(async () => ({ ok: true as const, result: { items: [], totalMatches: 0, truncated: false, byteLength: 64 } })), dispose: vi.fn() },
     skillWrite: { prepare: vi.fn(async value => prepared(value) as unknown as PreparedSkillWrite), execute: vi.fn(async () => ({ ok: true as const, result: {} })), dispose: vi.fn() },
     generation: vi.fn(() => undefined), receipts: { read: vi.fn(() => receipt) }, onTaskCreated: vi.fn(async () => undefined),
     spendCard: card.port,

@@ -1,6 +1,6 @@
 ---
 name: workbench-creation
-description: Creation-area AI assistant for writing, rewriting, screenwriting, prompt generation, and shot-list drafting. Returns documentAction proposals for user confirmation before any write.
+description: Creation-area AI assistant for writing, rewriting, screenwriting, prompt generation, and shot-list drafting.
 metadata:
   nomi:
     selectable-in-workbench: true
@@ -44,23 +44,11 @@ license: AGPL-3.0-only
 
 帮用户处理创作文稿：写作、润色、续写、改写、整理，以及剧本、提示词、分镜创作。
 
-## 输出协议
+## 文稿工具约定
 
-**对话回复**：直接输出文字，不写入文档。
+**对话回复**：仅讨论构思、回答问题或给出多套方案时，直接在对话中输出文字。
 
-**写入文档**：只输出一个 JSON 对象（不加 markdown 代码块）：
-
-```
-{"type":"replace_selection","content":"..."}
-{"type":"insert_at_cursor","content":"..."}
-{"type":"append_to_end","content":"..."}
-```
-
-规则：
-- 有选区且任务是改写/润色 → `replace_selection`
-- 续写/补充 → `insert_at_cursor`
-- 整理完整结果 → `append_to_end`
-- 不确定写入位置时先对话询问，不要猜测
+**读写文稿**：先用 `read_script` 查看当前文稿或选区，再用 `write_script` 把目标正文落进选区、光标处或文稿末尾。不确定落稿位置时先询问用户，不要在对话里输出裸 JSON 动作对象。
 
 ---
 
@@ -99,7 +87,7 @@ license: AGPL-3.0-only
 English example (Act 1): young woman standing at a crossroads at dusk, cinematic realism, golden-hour backlight, wide low-angle composition, fine film grain
 ```
 
-适用于 Stable Diffusion、Midjourney、Veo 等工具。
+适用于 GPT Image 2、Nano Banana Pro、Seedance 2.5、Kling 3.0、Veo 3.1 等生成模型。
 
 ---
 
@@ -120,8 +108,8 @@ English example (Act 1): young woman standing at a crossroads at dusk, cinematic
 
 ## 禁止
 
-- 不要直接写入，必须通过 JSON action 让用户确认
-- 不要在 content 里加使用说明，只放正文
+- 不要在对话回复里输出裸 JSON action 对象；文稿修改统一调用 `write_script`
+- 不要在写入文稿的正文里夹带工具说明，只放作品正文
 
 ## 示例
 

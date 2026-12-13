@@ -18,6 +18,7 @@ import { pendingTaskCount, resolveTaskButtonTone, summarizeTaskCenterGeneration,
 import { buildProductionRunTaskRows, mergeProductionRunSummaries, productionRunTaskLabels } from './productionRunTaskCenter'
 import { buildExportJobTaskRows, exportJobTaskLabels } from './exportJobTaskCenter'
 import { useBatchFinishNotifier } from './useBatchFinishNotifier'
+import { useTaskCenterOverlayStore } from './taskCenterOverlayStore'
 
 const RING_RADIUS = 13
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
@@ -88,6 +89,12 @@ export function TaskCenterButton({ projectId, onRevealNode }: Props): JSX.Elemen
 
   // 失焦提醒的订阅住这里：本按钮全程挂载（跟着顶栏），是最稳的宿主。
   useBatchFinishNotifier()
+
+  const openRequestSeq = useTaskCenterOverlayStore((s) => s.openRequestSeq)
+
+  React.useEffect(() => {
+    if (openRequestSeq > 0) setOpened(true)
+  }, [openRequestSeq])
 
   // 制作深链落点：外部 AI（MCP）深链进来 → 打开任务中心（制作任务的家），
   // 沿用仓内既有的 window CustomEvent 约定（同 'nomi-open-settings'）。

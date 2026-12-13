@@ -38,7 +38,8 @@ function PanHarness({ readOnly }: { readOnly: boolean }) {
     onPointerDownCapture={pan.handleCanvasPointerDownCapture} onPointerDown={pan.handleCanvasPointerDown}
     onPointerMoveCapture={pan.handleCanvasPointerMoveCapture} onPointerMove={pan.handleCanvasPointerMove}
     onPointerUp={pan.handleCanvasPointerEnd} onPointerCancel={pan.handleCanvasPointerEnd} onWheelCapture={pan.handleCanvasWheelCapture}>
-    <div className="react-flow__pane" style={{ width: 400, height: 200 }}>pan fixture</div>
+    {/* v13 `.react-flow__pane::before` 含 `position: absolute; inset: 0`，独立夹具须建定位上下文避免铺满视口遮挡外围控件 */}
+    <div className="react-flow__pane" style={{ position: 'relative', width: 400, height: 200 }}>pan fixture</div>
   </div>
 }
 function GestureHarness() {

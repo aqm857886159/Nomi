@@ -10,13 +10,15 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 
 const FIXTURE = path.resolve(import.meta.dirname, '../fixtures/save-kill-inflight.mjs')
 const REPEAT = 200_000 // 8 字符 × 200k = 1.6MB 一版
+// 第 1 次保存是轮转备份的那一次（existing.revision === 0）；第 3 次是常规自动保存：备份按间隔 / 修订数轮转，不再每次重写。
+const ROTATING_SAVE = 1
+const ROUTINE_SAVE = 3
 const roots = []
 afterAll(() => { for (const root of roots) fs.rmSync(root, { recursive: true, force: true }) })
 
-function runKilledAt(killAt) {
+function runKilledAt(killAt, killSave = ROUTINE_SAVE) {
   const root = fs.realpathSync(makeTempDir('nomi-kill-inflight-'))
   roots.push(root)
-  const killSave = 3
   const child = spawnSync(process.execPath, ['--import', 'tsx', FIXTURE, JSON.stringify({ root, repeat: REPEAT, killSave, killAt })], {
     encoding: 'utf8', timeout: 60_000, env: { ...process.env, VITEST: undefined, VITEST_WORKER_ID: undefined },
   })
@@ -28,8 +30,11 @@ function runKilledAt(killAt) {
 }
 
 describe('a process killed with SIGKILL while a save is in flight', () => {
-  it.each(['write:1', 'write:2', 'write:3', 'write:4', 'rename'])('leaves the old complete version or the new complete version on disk (killed at %s)', (killAt) => {
-    const { text, lastSaved } = runKilledAt(killAt)
+  it.each([
+    ['write:1', ROUTINE_SAVE], ['write:2', ROUTINE_SAVE], ['write:3', ROUTINE_SAVE], ['write:4', ROUTINE_SAVE], ['rename', ROUTINE_SAVE],
+    ['write:1', ROTATING_SAVE], ['write:2', ROTATING_SAVE], ['rename', ROTATING_SAVE],
+  ])('leaves the old complete version or the new complete version on disk (killed at %s, save #%i)', (killAt, killSave) => {
+    const { text, lastSaved } = runKilledAt(killAt, killSave)
     // 完整 = 8 位版本号重复满 REPEAT 次；版本只可能是「已报完成的最后一版」或「正在飞的下一版」。
     const version = Number(text.slice(0, 8))
     expect(text).toBe(String(version).padStart(8, '0').repeat(REPEAT))
@@ -39,7 +44,12 @@ describe('a process killed with SIGKILL while a save is in flight', () => {
   it('the kill points that exist in the real save do kill the process in flight', () => {
     // 防空转：写项目文件与它的备份、以及改名之前，必须真的在保存中途把进程杀掉，否则上面那条什么都没证明。
     expect(runKilledAt('write:1').signal).toBe('SIGKILL')
-    expect(runKilledAt('write:2').signal).toBe('SIGKILL')
     expect(runKilledAt('rename').signal).toBe('SIGKILL')
+    // 备份只在轮转的那次保存里写（首次保存 / 缺失 / 超过间隔或修订数）；轮转那次的备份写入照样要在中途被杀掉。
+    expect(runKilledAt('write:2', ROTATING_SAVE).signal).toBe('SIGKILL')
+  }, 60_000)
+
+  it('does not rewrite the backup on a routine autosave (write:2 is never reached), so each save is one big write', () => {
+    expect(runKilledAt('write:2', ROUTINE_SAVE).signal).toBeNull()
   }, 60_000)
 })

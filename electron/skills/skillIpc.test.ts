@@ -40,19 +40,19 @@ describe("listSkillsForRenderer", () => {
     const { readSkillCuration } = await import("../shared/skillCuration");
     const { parseSkillFrontmatter } = await import("./skillFrontmatter");
     const fs = await import("node:fs");
-    const source = fs.readFileSync("skills/curated-multi-view/SKILL.md", "utf8");
+    const source = fs.readFileSync("skills/director-consistency/SKILL.md", "utf8");
     const curation = readSkillCuration(parseSkillFrontmatter(source).values);
     // 目录是 async 的（pi 的加载器）：list 每次现读，刚导入的技能下一次 list 就在。
     vi.mocked(readSkillRecords).mockResolvedValue([
-      record({ directoryName: "curated-multi-view", curation, body: source, manifest: manifest({ selectableInWorkbench: true }) }),
+      record({ directoryName: "director-consistency", curation, body: source, manifest: manifest({ selectableInWorkbench: true }) }),
       record({ name: "external", origin: "user" }),
     ]);
     const [curated, external] = await listSkillsForRenderer();
     expect(readSkillRecords).toHaveBeenCalledOnce();
-    expect(curated.cover).toBe("nomi-local://skill-preview/curated-multi-view");
+    expect(curated.cover).toBe("nomi-local://skill-preview/director-consistency");
     expect(curated.preview).toEqual({ url: curated.cover, type: "image" });
     expect(curated.body).toBe(source);
-    expect(curated.curation?.license).toBe("Apache-2.0");
+    expect(curated.curation?.license).toBe("AGPL-3.0-only");
     expect(external.cover).toBeUndefined();
     expect(external.preview).toBeUndefined();
   });

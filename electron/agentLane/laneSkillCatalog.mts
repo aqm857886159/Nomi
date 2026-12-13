@@ -20,6 +20,7 @@ import type {
   stripFrontmatter,
 } from '@earendil-works/pi-coding-agent';
 
+import { getDesktopLocale, type DesktopLocale } from '../desktopLocale.js';
 import type { LaneSkillIndexEntry } from '../shared/agentLane/laneContracts.js';
 import { readSkillCuration } from '../shared/skillCuration.js';
 import { frontmatterString, parseSkillFrontmatter } from '../skills/skillFrontmatter.js';
@@ -339,10 +340,25 @@ export function laneSkillUnlockReason(
   return hit ? 'skill-requires-scripts' : null;
 }
 
+export function resolveSkillIndexDescription(
+  record: Pick<SkillRecord, 'description' | 'curation'>,
+  locale: DesktopLocale = getDesktopLocale(),
+): string {
+  const localized = record.curation?.summary?.[locale]?.trim();
+  return localized && localized.length > 0 ? localized : record.description;
+}
+
 export function toLaneSkillIndexEntry(record: SkillRecord): LaneSkillIndexEntry {
+  return toLaneSkillIndexEntryForLocale(record, getDesktopLocale());
+}
+
+function toLaneSkillIndexEntryForLocale(
+  record: SkillRecord,
+  locale: DesktopLocale,
+): LaneSkillIndexEntry {
   return {
     name: record.name,
-    description: record.description,
+    description: resolveSkillIndexDescription(record, locale),
     filePath: record.filePath,
     origin: record.origin,
     disableModelInvocation: record.disableModelInvocation === true,
@@ -367,9 +383,9 @@ const EMPTY_INDEX: LaneSkillIndex = Object.freeze({
   promptSection: '',
 });
 
-function fingerprint(records: readonly SkillRecord[]): string {
-  return records
-    .map((record) => [record.filePath, record.name, record.description,
+function fingerprint(records: readonly SkillRecord[], locale: DesktopLocale): string {
+  return `${locale}\u0002` + records
+    .map((record) => [record.filePath, record.name, resolveSkillIndexDescription(record, locale),
       record.disableModelInvocation === true ? '1' : '0', record.requiresCodingTools ? '1' : '0', record.contentHash].join('\u0000'))
     .join('\u0001');
 }
@@ -378,9 +394,10 @@ export type LaneSkillRecordSource = () => readonly SkillRecord[] | Promise<reado
 
 export function createLaneSkillIndexSource(
   read: LaneSkillRecordSource,
-  deps: { loadFormatter?: () => Promise<PiSkillFormatter> } = {},
+  deps: { loadFormatter?: () => Promise<PiSkillFormatter>; getLocale?: () => DesktopLocale } = {},
 ): LaneSkillIndexSource {
   const loadFormatter = deps.loadFormatter ?? loadPiSkillFormatter;
+  const readLocale = deps.getLocale ?? getDesktopLocale;
   let index: LaneSkillIndex = EMPTY_INDEX;
   let seen: string | undefined;
   let formatter: Promise<PiSkillFormatter> | undefined;
@@ -388,9 +405,10 @@ export function createLaneSkillIndexSource(
     current: () => index,
     refresh: async () => {
       const records = await read();
-      const next = fingerprint(records);
+      const locale = readLocale();
+      const next = fingerprint(records, locale);
       if (seen === next) return index;
-      const entries = records.map(toLaneSkillIndexEntry);
+      const entries = records.map((record) => toLaneSkillIndexEntryForLocale(record, locale));
       const trustedSkillRoots = [...new Set(records.map((record) => record.packageDir))];
       const promptSection = entries.length > 0
         ? renderLaneSkillSection(await (formatter ??= loadFormatter()), entries)
