@@ -12,7 +12,8 @@ vi.mock('../events/canvasEventEmitter', () => ({ emitCanvasGesture: vi.fn() }))
 describe('cancelled canvas drag writeback', () => {
   it('restores the projection and releases the Alt preview without creating a domain copy', () => {
     const state = { nodes: [] as GenerationFlowNode[], nodeLookup: new Map(), hasDefaultNodes: false }
-    const flowStore = { getState: () => state, setState: (patch: Partial<typeof state>) => Object.assign(state, patch) }
+    const store = { getState: () => state, setState: (patch: Partial<typeof state>) => Object.assign(state, patch) }
+    const flowStore = { optionsStore: store, nodesStore: store }
     const duplicateDragIdsRef = { current: new Map([['shot', 'preview']]) }
     const dragLeaseRef = { current: { release: vi.fn() } }
     const restoreFlowNodes = vi.fn(() => expect(state.hasDefaultNodes).toBe(false))

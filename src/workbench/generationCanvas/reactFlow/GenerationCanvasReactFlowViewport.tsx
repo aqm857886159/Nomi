@@ -6,6 +6,7 @@ import {
   SelectionMode,
   ViewportPortal,
   useViewport,
+  useViewportStore,
   type OnConnect,
   type OnConnectEnd,
   type OnConnectStart,
@@ -29,6 +30,7 @@ import { getSelectedBounds } from '../components/generationCanvasGeometry'
 import type { CanvasGroupToolbarModel } from '../components/CanvasGroupToolbar'
 import type { GenerationFlowEdge, GenerationFlowNode } from './generationCanvasReactFlowAdapter'
 import { canvasViewportFromFlow, isFiniteFlowViewport } from './generationCanvasReactFlowAdapter'
+import { selectFlowZoom } from './canvasViewportScale'
 import { edgeTypes, nodeTypes } from './GenerationCanvasReactFlowNodes'
 import { expandSelectionBoundsToOwningFrame, resolveSelectionToolbarPlacement } from './selectionToolbarPlacement'
 import { useCanvasBottomDockRects } from './useCanvasBottomDockRects'
@@ -102,6 +104,11 @@ type GenerationCanvasReactFlowViewportProps = {
   isNodeDragging: boolean
   groupToolbar?: CanvasGroupToolbarModel
   groupToolbarHost?: CanvasGroupToolbarHostProps
+}
+
+export function CanvasLiveZoomReader({ children }: { children: (zoomPercent: number) => JSX.Element }): JSX.Element {
+  const zoomPercent = Math.round(useViewportStore(selectFlowZoom) * 100)
+  return children(zoomPercent)
 }
 
 function LiveSelectionToolbarHost({

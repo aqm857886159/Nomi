@@ -5,8 +5,7 @@ maker: 字节跳动 Seed
 released: "2026-07-31"
 checkedAt: "2026-12-12"
 headline: 字节跳动的视频模型，一次生成最长 30 秒、带声音的多镜头片段，一次最多参考 30 张图、10 段视频、10 段音频。
-description: "Seedance 2.5 在 Nomi 中的能力与实战指南：30 秒多镜头、50 份全能参考、AA-Video-I2V #2（1,156 Elo）、括号音画语法与 480p 样片试拍。"
-verdict: "兼顾 50 份全能参考上限（30 图 + 10 视频 + 10 音频）与原生 4K 多镜头叙事的商用主力，在 AA-Video-I2V v2.1 位列 #2（1,156 ± 13 Elo）、Higgsfield Video Arena 位列 #2，Nomi 已打通 5 家渠道及 480p 样片模式。"
+description: Seedance 2.5 在 Nomi 中的能力与实战指南：30 秒原生 4K 多镜头、50 份全能参考、公开盲测对比、括号音画语法与 480p 样片试拍。
 bestFor:
   - 需要把角色三视图（@Image）、运镜参考视频（@Video）与配乐音轨（@Audio）同时绑定的重参考商业短片
   - 单次 30 秒内按 [0-3s] / [3-8s] 分段推进、并用括号语法分离对白/拟音/音乐的多镜头故事
@@ -17,38 +16,13 @@ notFor:
   - 同一镜内同时塞入重叠对白和大量爆炸音效容易串音，需用 < > / { } / ( ) 分轨标注
 evaluation:
   - benchmark: aa-video-i2v
-    date: "2026-12-12"
-    rank: 2
-    rankRange: [1, 3]
-    elo: 1156
-    ci: 13
-    votes: 8411
-    summary: 在图生视频榜位列第 2（仅落后榜首 MAGI-2 两分，置信区间高度重叠），配合多图参考与关键帧起始表现稳健。
+    summary: 图生视频处于头部梯队，配合多图角色锚定与关键帧起始表现稳健。
   - benchmark: aa-video-t2v
-    date: "2026-12-12"
-    rank: 6
-    rankRange: [5, 12]
-    elo: 1150
-    ci: 11
-    votes: 10101
-    summary: 在文生视频榜位列第 6（10,101 样本），相比 2.0 在提示词遵循度与长片段衔接上提升明显。
+    summary: 多镜头提示词遵循度与长片段动作衔接比前代提升明显。
   - benchmark: aa-video-editing
-    date: "2026-12-12"
-    rank: 3
-    rankRange: [2, 4]
-    elo: 1169
-    ci: 10
-    votes: 9671
-    summary: 在视频编辑榜位居前三（9,671 样本），支持按时间点做局部替换与参考运镜编辑。
+    summary: 支持按时间节点做局部替换与参考运镜编辑，稳定性居前。
   - benchmark: higgsfield-video
-    date: "2026-12-12"
-    rank: 2
-    elo: 1143.6
-    ciLow: 1137.2
-    ciHigh: 1151.5
-    winRate: 54.42
-    votes: 37271
-    summary: 在 2026 年 12 月 Higgsfield 视频盲测榜稳居第 2（胜率 54.42%），仅次于 HappyWan。
+    summary: 在社区视频盲测中紧随榜首模型，多镜头电影感与动态幅度突出。
 cases:
   - title: 50 素材全能参考动作迁移
     scenario: 用 @Image 锁角色与新场景、用 @Video 提取武打运镜、用 @Audio 绑定配乐，忽略原视频背景

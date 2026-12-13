@@ -1,9 +1,0 @@
-
- RUN  v4.1.8 /Users/aoqimin/Desktop/Nomi-panel-mechanics
-
-
- Test Files  14 passed (14)
-      Tests  189 passed (189)
-   Start at  16:02:31
-   Duration  824ms (transform 1.70s, setup 253ms, import 3.25s, tests 145ms, environment 1ms)
-

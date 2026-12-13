@@ -17,7 +17,7 @@ vi.mock('@xyflow/react', async (importOriginal) => {
   return {
     ...actual,
     useReactFlow: () => flowMock,
-    useStoreApi: () => ({ getState: () => ({ nodeLookup: new Map([['idle', {}]]) }) }),
+    useReactFlowStoreApi: () => ({ nodesStore: { getState: () => ({ nodeLookup: new Map([['idle', {}]]) }) } }),
   }
 })
 

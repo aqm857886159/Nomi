@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { framingPatchSchema, framingSchema, hasTextLayout, textLayoutPatchSchema, textLayoutSchema } from "./timelineVisuals";
 import { flattenDiscriminatedUnion } from "./flatModelInput";
 
 import type { CapabilityContract } from "./capabilityContract";
@@ -87,13 +88,28 @@ const transitionOperationSchema = z
   });
 
 const textOperationSchema = z.object({
-  kind: z.literal("text"), action: z.enum(["add", "edit", "style", "time"]),
+  kind: z.literal("text"), action: z.enum(["add", "edit", "style", "time", "layout", "remove"]),
+  ...textLayoutPatchSchema.shape,
   id: canonicalIdSchema.optional(), clipId: canonicalIdSchema.optional(), sourceNodeId: canonicalIdSchema.optional(),
   text: z.string().trim().min(1).optional(), style: z.enum(["caption", "title"]).optional(),
   startFrame: nonNegativeFrameSchema.optional(), endFrame: nonNegativeFrameSchema.optional(),
 }).strict().superRefine((value, context) => {
+  const allowed = {
+    add: ["id", "sourceNodeId", "text", "style", "startFrame", "endFrame", ...Object.keys(textLayoutPatchSchema.shape)],
+    edit: ["clipId", "text"],
+    style: ["clipId", "style"],
+    time: ["clipId", "startFrame", "endFrame"],
+    layout: ["clipId", ...Object.keys(textLayoutPatchSchema.shape)],
+    remove: ["clipId"],
+  } satisfies Record<typeof value.action, string[]>;
+  for (const key of Object.keys(value)) {
+    if (key !== "kind" && key !== "action" && !allowed[value.action].includes(key)) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: `text ${value.action} forbids ${key}` });
+    }
+  }
+  if (value.action === "layout" && !hasTextLayout(value)) context.addIssue({ code: z.ZodIssueCode.custom, message: "text layout requires position, scale or fontFamily" });
   if (value.action === "add" && (!value.id || !value.text || !value.style || value.startFrame === undefined || value.endFrame === undefined)) context.addIssue({ code: z.ZodIssueCode.custom, message: "text add requires id, text, style, startFrame, endFrame" });
-  if (value.action !== "add" && !value.clipId) context.addIssue({ code: z.ZodIssueCode.custom, message: "text edit/style/time requires clipId" });
+  if (value.action !== "add" && !value.clipId) context.addIssue({ code: z.ZodIssueCode.custom, message: `text ${value.action} requires clipId` });
   if (value.action === "edit" && !value.text) context.addIssue({ code: z.ZodIssueCode.custom, message: "text edit requires text" });
   if (value.action === "style" && !value.style) context.addIssue({ code: z.ZodIssueCode.custom, message: "text style requires style" });
   if (value.action === "time" && (value.startFrame === undefined || value.endFrame === undefined)) context.addIssue({ code: z.ZodIssueCode.custom, message: "text time requires startFrame and endFrame" });
@@ -131,6 +147,7 @@ export const timelineOperationSchema = z.union([
   transitionOperationSchema,
   textOperationSchema,
   clipAudioOperationSchema,
+  z.object({ kind: z.literal("clip-framing"), clipId: canonicalIdSchema, framing: framingPatchSchema }).strict(),
 ]);
 
 export const timelineEditPlanSchema = z
@@ -164,6 +181,30 @@ const timelineRangeSchema = z
     message: "endFrame must be greater than startFrame",
   });
 
+export const previewTimelineArgs = z.object({ frame: nonNegativeFrameSchema.describe("Zero-based.") }).strict();
+export const PREVIEW_MAX_BASE64 = 512 * 1024;
+export const previewMetadataSchema = z.object({
+  operation: z.literal("preview_timeline"),
+  frame: nonNegativeFrameSchema,
+  projectId: canonicalIdSchema.max(256),
+  revision: revisionSchema,
+  aspectRatio: z.enum(["16:9", "9:16", "1:1", "4:5", "3:4", "4:3", "21:9"]),
+  width: positiveFrameSchema.max(768),
+  height: positiveFrameSchema.max(768),
+}).strict();
+export const previewResultSchema = previewMetadataSchema.extend({
+  image: z.object({
+    type: z.literal("image"),
+    mimeType: z.literal("image/jpeg"),
+    data: z.string().max(PREVIEW_MAX_BASE64).startsWith("/9j/").base64(),
+  }).strict(),
+});
+
+export function splitPreview(result: z.infer<typeof previewResultSchema>) {
+  const { image, ...metadata } = result;
+  return { metadata, images: [image] };
+}
+
 const readTimelineInputSchema = z.object({ operation: z.literal("read_timeline") }).strict();
 const inspectTimelineRangeInputSchema = z
   .object({ operation: z.literal("inspect_timeline_range"), ...timelineRangeFields })
@@ -177,6 +218,7 @@ const proposeEditPlanInputSchema = timelineEditPlanSchema.extend({
 
 export const timelineReadSemanticInputSchema = z.union([
   readTimelineInputSchema,
+  previewTimelineArgs.extend({ operation: z.literal("preview_timeline") }),
   inspectTimelineRangeInputSchema,
   proposeEditPlanInputSchema,
 ]);
@@ -233,6 +275,7 @@ const projectedClipSchema = z
     durationFrames: nonNegativeFrameSchema,
     sourceWindow: sourceWindowSchema,
     audio: projectedClipAudioSchema.optional(),
+    framing: framingSchema.optional(),
     text: z.string().optional(),
     sourceAvailable: z.boolean(),
   })
@@ -251,6 +294,7 @@ const projectedTextClipSchema = z
     sourceNodeId: canonicalIdSchema.optional(),
     text: z.string(),
     style: z.enum(["caption", "title"]),
+    ...textLayoutSchema.shape,
     startFrame: nonNegativeFrameSchema,
     endFrame: nonNegativeFrameSchema,
   })
@@ -279,6 +323,7 @@ const projectedTimelineFields = {
 const projectedTimelineSchema = z.object(projectedTimelineFields).strict();
 
 export const timelineReadResultSchema = z.discriminatedUnion("operation", [
+  previewResultSchema,
   z.object({ operation: z.literal("read_timeline"), ...projectedTimelineFields }).strict(),
   z
     .object({
@@ -320,6 +365,7 @@ export function projectTimelineReadResult(
 
 export const TIMELINE_READ_ALIASES = Object.freeze({
   read: "read_timeline",
+  preview: "preview_timeline",
   inspectRange: "inspect_timeline_range",
   proposePlan: "propose_edit_plan",
 });
@@ -328,6 +374,8 @@ const readTimelinePiInputSchema = z.object({}).strict();
 
 export function timelineReadPiInputSchemaForAlias(alias: string): z.ZodTypeAny | undefined {
   switch (alias) {
+    case TIMELINE_READ_ALIASES.preview:
+      return previewTimelineArgs;
     case TIMELINE_READ_ALIASES.read:
       return readTimelinePiInputSchema;
     case TIMELINE_READ_ALIASES.inspectRange:
@@ -348,9 +396,9 @@ export function timelineReadInputForAlias(alias: string, value: unknown): Timeli
 export const TIMELINE_READ_CAPABILITY = {
   id: "timeline.read",
   version: 1,
-  // 模型可见动词只有 `read_timeline(range?)`；三个 operation 名字是传输层的方法词表（`propose_edit_plan` 已从模型面删除）。
   aliases: { pi: "read_timeline", mcp: "nomi_timeline_read", method: TIMELINE_READ_ALIASES.inspectRange },
   additionalAliases: {
+    pi: Object.freeze([TIMELINE_READ_ALIASES.preview]),
     method: Object.freeze([TIMELINE_READ_ALIASES.proposePlan]),
   },
   inputSchema: timelineReadSemanticInputSchema,

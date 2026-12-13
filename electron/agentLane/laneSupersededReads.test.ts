@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import type { ModelFacingToolSpec } from '../shared/agentCapabilities/modelFacingTools'
+import { PREVIEW_MAX_BASE64 } from '../shared/agentCapabilities/timelineRead'
 import { LANE_MODEL_TOOL_CATALOG } from './laneToolCatalog'
 import { recordSupersededReadEdits, supersededReadNote } from './laneContextBudget.mjs'
 import { openLaneSession } from './laneSession.mjs'
@@ -83,4 +84,24 @@ describe('recordSupersededReadEdits via SessionManager.appendContextEdit', () =>
       expect(texts(projected)[0], spec.name).toBe(spec.effect === 'read' ? supersededReadNote(spec.name, 'b') : 'OLD')
     }
   })
+})
+
+it('bounds projected preview count and bytes while keeping revision and frame comparisons', async () => {
+  const preview = (id: string, revision: string, frame = 0, size = 8): AgentMessage => ({
+    role: 'toolResult', toolName: 'preview_timeline', toolCallId: id, timestamp: 0, isError: false,
+    details: { operation: 'preview_timeline', projectId: 'p', frame, revision, aspectRatio: '16:9', width: 768, height: 432 },
+    content: [{ type: 'image', mimeType: 'image/jpeg', data: '/9j/' + 'A'.repeat(size - 4) }],
+  })
+  const visible = (messages: readonly AgentMessage[]) => messages.flatMap(msg =>
+    msg.role === 'toolResult' && msg.content.some(part => part.type === 'image') ? [msg.toolCallId] : [])
+  const { projected, rawBranch } = await projectAfterRecording([
+    preview('old', 'a', 3), preview('other', 'a', 2), preview('duplicate', 'a'),
+    preview('before', 'a'), preview('after', 'b'), preview('next', 'b', 1),
+  ], [])
+  expect(visible(projected)).toEqual(['other', 'before', 'after', 'next'])
+  expect(visible(rawBranch)).toHaveLength(6)
+  const full = await projectAfterRecording([
+    preview('old', 'a'), preview('before', 'b', 0, PREVIEW_MAX_BASE64), preview('after', 'c', 0, PREVIEW_MAX_BASE64),
+  ], [])
+  expect(visible(full.projected)).toEqual(['before', 'after'])
 })

@@ -95,7 +95,7 @@
     },
     "src/workbench/timeline/kernel/timelineKernel.ts": {
       "kind": "frozen",
-      "max": 1046,
+      "max": 1042,
       "reason": "新口径落地时已超线，冻结，按职责逐步拆",
       "topDeclarations": [
         {
@@ -130,7 +130,7 @@
     "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx": {
       "kind": "frozen",
       "max": 935,
-      "reason": "新口径落地时已超线，冻结，按职责逐步拆 → 992（2026-11-28 底部工具条收口至 Overlays 互斥分支） → 979（2026-12-06 S3-2 删除拖动双轨位置草稿按实测收紧） → 935（2026-12-13 canvas-perf 解耦 liveViewport 与视口同步抽离后收紧）",
+      "reason": "新口径落地时已超线，冻结，按职责逐步拆 → 992（2026-11-28 底部工具条收口至 Overlays 互斥分支） → 979（2026-12-06 S3-2 删除拖动双轨位置草稿按实测收紧） → 968（2026-12-13 @xyflow/react v13 升级顺带移出 dispatchCanvasFlowNodesChange） → 935（2026-12-13 canvas-perf 解耦 liveViewport 与视口同步抽离后收紧）",
       "topDeclarations": [
         {
           "name": "GenerationCanvasReactFlowInner",
@@ -243,8 +243,8 @@
     },
     "src/workbench/ai/resident/residentToolDisplay.ts": {
       "kind": "frozen",
-      "max": 828,
-      "reason": "新口径落地时已超线，冻结，按职责逐步拆",
+      "max": 818,
+      "reason": "新口径落地时已超线，冻结，按职责逐步拆 → 818（#1893 抽取 trimmed 复用收紧基线）",
       "topDeclarations": [
         {
           "name": "readableToolDetailRows",
@@ -333,25 +333,6 @@
         {
           "name": "inputCls",
           "lines": 2
-        }
-      ]
-    },
-    "electron/productionRun/productionRunRepository.ts": {
-      "kind": "frozen",
-      "max": 832,
-      "reason": "新口径落地时已超线，冻结，按职责逐步拆",
-      "topDeclarations": [
-        {
-          "name": "createProductionRunRepository",
-          "lines": 628
-        },
-        {
-          "name": "summarize",
-          "lines": 24
-        },
-        {
-          "name": "readJsonLines",
-          "lines": 13
         }
       ]
     },

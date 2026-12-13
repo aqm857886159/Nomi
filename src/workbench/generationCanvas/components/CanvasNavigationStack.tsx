@@ -8,6 +8,7 @@ import { useViewport } from '@xyflow/react'
 import { IconFocusCentered, IconFrame, IconLayoutGrid, IconMap, IconMinus, IconPlus } from '../../../vendor/tablerIcons'
 import { TooltipProvider } from '../../../design'
 import { cn } from '../../../utils/cn'
+import { CanvasLiveZoomReader } from '../reactFlow/GenerationCanvasReactFlowViewport'
 import { CanvasMinimap, MINIMAP_MIN_NODES } from './CanvasMinimap'
 import { CanvasViewOptionsPopover } from './CanvasViewOptionsPopover'
 import { CanvasControlsHelpPopover } from './CanvasControlsHelpPopover'
@@ -163,8 +164,11 @@ function ZoomControlsBody({
 }
 
 function LiveZoomControls(props: Omit<React.ComponentProps<typeof ZoomControlsBody>, 'zoomPercent'>): JSX.Element {
-  const viewport = useViewport()
-  return <ZoomControlsBody {...props} zoomPercent={Math.round(viewport.zoom * 100)} />
+  return (
+    <CanvasLiveZoomReader>
+      {(zoomPercent) => <ZoomControlsBody {...props} zoomPercent={zoomPercent} />}
+    </CanvasLiveZoomReader>
+  )
 }
 
 export function CanvasNavigationStack({

@@ -1,0 +1,104 @@
+{
+  "slug": "runway-gen-4-image",
+  "sameModelAs": null,
+  "collection": null,
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "Runway Gen-4 References",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "Runway Gen-4 生图",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Runway Gen-4 Image\" OR \"Gen-4 References\"",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "Runway \"Gen-4 References\" OR \"Gen-4 Image\" tutorial OR showcase",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "\"runway-gen-4-image\" OR \"Gen-4 Image\"",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=lfiASPH1lvE",
+      "author": "Runway",
+      "authorIsMaker": true,
+      "readBack": "Gen-4 References | Runway Academy",
+      "usesModelEvidence": "Gen-4 References | Runway Academy",
+      "publishedAt": "2025-04-30",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 56441,
+        "likes": 1053
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=erNSx-wOuPs",
+      "author": "Runway",
+      "authorIsMaker": true,
+      "readBack": "Generating Crowds with Gen-4 References | Runway",
+      "usesModelEvidence": "Generating Crowds with Gen-4 References | Runway",
+      "publishedAt": "2025-05-23",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 54618,
+        "likes": 1370
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=bAk-ZAoRoTA",
+      "author": "Runway",
+      "authorIsMaker": true,
+      "readBack": "Using 3D Assets in Gen-4 References | Runway Academy",
+      "usesModelEvidence": "Using 3D Assets in Gen-4 References | Runway Academy",
+      "publishedAt": "2025-05-08",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 40317,
+        "likes": 847
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=V_DSZ38kN8o",
+      "author": "Runway",
+      "authorIsMaker": true,
+      "readBack": "Generating Environments with Gen-4 References | Runway",
+      "usesModelEvidence": "Generating Environments with Gen-4 References | Runway",
+      "publishedAt": "2025-06-16",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 26636,
+        "likes": 687
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=5zYUNcyRcUc",
+      "author": "Justin Serran",
+      "authorIsMaker": false,
+      "readBack": "This Runway AI Tool Fixes the #1 Problem with AI Videos (Runway Gen-4 References Full Tutorial)",
+      "usesModelEvidence": "Runway Gen-4",
+      "publishedAt": "2025-05-01",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 20899,
+        "likes": 311
+      }
+    }
+  ]
+}

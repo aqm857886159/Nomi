@@ -34,7 +34,7 @@ describe('常驻部分', () => {
 
   test('常驻段保留三刻和贯穿原则的锚点', () => {
     const out = inject(NEUTRAL)
-    for (const anchor of ['P0', 'grill', 'P5', 'design-card', 'P3', 'R13', 'R11/R22', 'P2', 'P1', 'RW']) assert.ok(out.includes(anchor), anchor)
+    for (const anchor of ['P0', '谁做得最好', 'P5', 'design-card', 'P3', 'R13', 'R11/R22', 'P2', 'P1', 'RW']) assert.ok(out.includes(anchor), anchor)
   })
 
   // 2026-10-24 用户拍板「改成 CI 把关：推分支前本机只跑快检，完整门岗交给 CI」。③ 每轮都注入，
@@ -217,6 +217,7 @@ describe('设计卡块：两块合成一块、词表收窄、命中次数记到�
   test('原来的【设计流程】【画新面】不再单独出现；泛词（界面 / 设计 / 重做）不再触发', () => {
     const out = inject('我要画一个新页面，带付费确认')
     assert.equal((out.match(/【设计卡】/g) ?? []).length, 1)
+    assert.match(out, /Claude Design 画布.*高保真.*拍板.*board\.json.*生产组件/)
     assert.doesNotMatch(out, /【设计流程】|【画新面/)
     for (const prompt of ['帮我改下这个界面的颜色', '这个设计重做一下', '导入导出格式规范怎么写']) {
       const quiet = inject(prompt)

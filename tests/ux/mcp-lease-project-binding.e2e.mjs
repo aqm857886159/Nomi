@@ -131,6 +131,7 @@ try {
   // ── 5 · 实时面：拒，但错误得可行动 ──────────────────────────────────────────────────
   for (const [label, args] of [
     ['nomi_timeline_read', { leaseHandle }],
+    ['nomi_timeline_read', { leaseHandle, frame: 0 }],
     ['nomi_timeline_edit', { leaseHandle, operation: 'preview', plan: editPlan('unknown-revision') }],
   ]) {
     const result = await mcp.callTool(label, args)
@@ -160,6 +161,32 @@ try {
   const appliedText = errorTextOf(applied)
   check(!applied.isError, `apply 落地（真人确认走 elicitation 自动同意）：${appliedText.slice(0, 120)}`)
   check(mcp.elicitationCount() >= 1, 'apply 之前确实向客户端要过一次真人确认')
+
+  const range = await mcp.callTool('nomi_timeline_read', { leaseHandle, startFrame: 0, endFrame: 1 })
+  check(!range.isError && range.structuredContent?.textClips?.[0]?.text === '外部宿主写的字幕',
+    'legacy range read sees the applied caption')
+  const frame = await mcp.callTool('nomi_timeline_read', { leaseHandle, frame: 0 })
+  const image = frame.content?.find(block => block.type === 'image')
+  const metadata = frame.structuredContent
+  check(!frame.isError && image?.mimeType === 'image/jpeg' && metadata?.operation === 'preview_timeline'
+    && metadata.frame === 0 && metadata.projectId === leaseProjectId && metadata.revision === range.structuredContent.revision,
+  'stdio receives a native frame from the edited project and revision')
+  check(frame.content.length === 2 && !JSON.stringify(metadata).includes(image.data)
+    && !frame.content[0].text.includes(image.data), 'text and structuredContent contain only metadata')
+  const captionVisible = await win.evaluate(async ({ data, width, height }) => {
+    const decoded = new Image()
+    decoded.src = 'data:image/jpeg;base64,' + data
+    await decoded.decode()
+    if (decoded.width !== width || decoded.height !== height) return false
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d')
+    context.drawImage(decoded, 0, 0)
+    const pixels = context.getImageData(0, 0, width, height).data
+    return pixels.some((value, index) => index % 4 === 0 && value < 100)
+  }, { data: image.data, width: metadata.width, height: metadata.height })
+  check(captionVisible, 'decoded text-only preview contains caption pixels')
 
   const afterExport = await mcp.callTool('nomi_export_job', {
     leaseHandle, operation: 'status', jobId: 'lease-binding-missing-job',

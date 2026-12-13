@@ -2,7 +2,7 @@ import React, { type JSX } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createPortal } from 'react-dom'
 import { MantineProvider, Slider } from '@mantine/core'
-import { ReactFlow, ReactFlowProvider, useReactFlow, useStoreApi, applyNodeChanges, type Node, type NodeProps } from '@xyflow/react'
+import { ReactFlow, ReactFlowProvider, useReactFlow, useReactFlowStoreApi, type Node, type NodeProps } from '@xyflow/react'
 import '@mantine/core/styles.css'
 import '@xyflow/react/dist/style.css'
 import { AnchoredPopover } from '../../../src/design/AnchoredPopover'
@@ -133,7 +133,7 @@ function EscapeOwnershipHarness() {
     <output data-host-escapes>{hostEscapes}</output>
     <div style={{ width: 640, height: 360 }}>
       <ReactFlow nodes={nodes} edges={[]} nodeTypes={escapeNodeTypes}
-        onNodesChange={(changes) => setNodes((current) => applyNodeChanges(changes, current))}
+        onNodesChange={(changes) => setNodes((current) => changes.applyTo(current))}
         deleteKeyCode={null} fitView />
     </div>
     </div>
@@ -148,7 +148,7 @@ function ProjectionSliderNode({ data }: NodeProps<GenerationFlowNode>) {
 const projectionNodeTypes = { generation: ProjectionSliderNode }
 function ProjectionKeyboardHarness() {
   const flow = useReactFlow<GenerationFlowNode, GenerationFlowEdge>()
-  const store = useStoreApi<GenerationFlowNode, GenerationFlowEdge>()
+  const store = useReactFlowStoreApi<GenerationFlowNode, GenerationFlowEdge>()
   const [duration, setDuration] = React.useState(5)
   const nodes = React.useMemo<GenerationFlowNode[]>(() => [{ id: 'projection-node', type: 'generation',
     position: { x: 40, y: 40 }, selected: true, style: { width: 240 },
@@ -156,15 +156,14 @@ function ProjectionKeyboardHarness() {
       readOnly: false, primarySelection: true, appear: false, externalHighlight: null, change: setDuration } }], [duration])
   React.useEffect(() => {
     Object.assign(window, { projectionSnapshot: () => {
-      const state = store.getState()
-      return { ownsNodes: state.hasDefaultNodes, position: state.nodeLookup.get('projection-node')?.position }
+      return { ownsNodes: store.optionsStore.getState().hasDefaultNodes, position: store.nodesStore.getState().nodeLookup.get('projection-node')?.position }
     } })
   }, [store])
   const previous = React.useRef<readonly GenerationFlowNode[] | null>(null)
   React.useEffect(() => syncCanvasNodeProjection(flow, nodes, previous, false), [flow, nodes])
   return <><output data-projection-duration>{duration}</output><div style={{ width: 640, height: 240 }}>
     <ReactFlow defaultNodes={nodes} nodeTypes={projectionNodeTypes}
-      onNodesChange={(changes) => applyCanvasDragKernelPositionChanges(store, changes)} />
+      onNodesChange={(changes) => applyCanvasDragKernelPositionChanges(store, [...changes])} />
   </div></>
 }
 

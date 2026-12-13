@@ -5,7 +5,7 @@ import { collectCanvasOverlayRects } from '../../generation/workspaceBottomDocks
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { getUndoJournalGeneration } from '../events/canvasPatchHistory'
 import { arrivalBounds, nextUnseenArrivals, resolveArrivalHint, type ArrivalHint } from '../components/canvasArrivalModel'
-import { CANVAS_MIN_ZOOM, type CanvasFitRect } from '../model/canvasFitBounds'
+import { CANVAS_MIN_ZOOM, fitPaddingFromRatio, type CanvasFitRect } from '../model/canvasFitBounds'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { resolveFreeViewRect, type FocusViewRect } from './focusViewportRecovery'
 import { fitEditingBounds, selectedEditor } from './selectionComposerViewport'
@@ -20,7 +20,7 @@ export function resolveArrivalViewport(input: {
 }): FlowViewport {
   const { bounds, free, maxZoom, editor } = input
   if (editor) return fitEditingBounds(bounds, free, editor, maxZoom)
-  const fitted = getViewportForBounds(bounds, free.width, free.height, CANVAS_MIN_ZOOM, maxZoom, 0.2)
+  const fitted = getViewportForBounds(bounds, free.width, free.height, CANVAS_MIN_ZOOM, maxZoom, fitPaddingFromRatio(0.2))
   return { x: fitted.x + free.left, y: fitted.y + free.top, zoom: fitted.zoom }
 }
 

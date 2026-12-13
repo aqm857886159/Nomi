@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   TIMELINE_READ_CAPABILITY,
+  timelineOperationSchema,
+  timelineEditPlanModelSchema,
   projectTimelineReadResult,
   timelineReadResultSchema,
   timelineReadInputForAlias,
@@ -9,11 +11,13 @@ import {
 } from "./timelineRead";
 
 describe("timeline.read capability contract", () => {
-  it("owns the three strict Pi projections", () => {
+  it("owns the four strict Pi projections", () => {
     expect(TIMELINE_READ_CAPABILITY.id).toBe("timeline.read");
     expect(TIMELINE_READ_CAPABILITY.effect).toBe("read");
     expect(TIMELINE_READ_CAPABILITY.effectClass).toBe("reversible_local");
     expect(TIMELINE_READ_CAPABILITY.aliases.pi).toBe("read_timeline");
+    expect(TIMELINE_READ_CAPABILITY.additionalAliases.pi).toEqual(["preview_timeline"]);
+    expect(timelineReadInputForAlias("preview_timeline", { frame: 0 })).toEqual({ operation: "preview_timeline", frame: 0 });
     expect(TIMELINE_READ_CAPABILITY.additionalAliases.method).toEqual([
       "propose_edit_plan",
     ]);
@@ -49,6 +53,32 @@ describe("timeline.read capability contract", () => {
     expect(schema?.safeParse({ ...base, operations: [{ kind: 'clip-audio', clipId: 'a', audio: {} }] }).success).toBe(false)
     expect(schema?.safeParse({ ...base, operations: [{ kind: 'text', action: 'time', clipId: 'caption-2', startFrame: 10 }] }).success).toBe(false)
   });
+
+  it('enforces the same framing and action-specific text fields on flat and semantic plans', () => {
+    const add = { kind: 'text', action: 'add', id: 'c', text: 'Intro', style: 'title', startFrame: 0, endFrame: 10 }
+    const layout = { kind: 'text', action: 'layout', clipId: 'c' }
+    const frame = (framing: unknown) => ({ kind: 'clip-framing', clipId: 'v', framing })
+    const valid = [
+      frame({ fit: 'cover', scale: 0.25, offsetY: -1.2 }), frame({ scale: 4 }),
+      { ...add, position: { x: 0, y: 1 }, scale: 0.2, fontFamily: 'default' },
+      { ...layout, fontFamily: 'serif-en' }, { ...layout, scale: 5 }, { ...layout, action: 'remove' },
+    ]
+    const plan = { planId: 'visual', baseRevision: 'rev', summary: 'Visuals', operations: valid }
+    expect(timelineEditPlanModelSchema.parse(plan)).toEqual(plan)
+    for (const op of [
+      frame({}), frame({ fit: 'stretch' }), frame({ scale: 4.1 }), frame({ offsetX: Infinity }), frame({ y: 0 }),
+      layout, { ...layout, scale: 0.19 }, { ...layout, scale: 5.1 }, { ...layout, position: { x: 1.1, y: 0 } },
+      { ...layout, position: { y: 0.2 } }, { ...layout, fontFamily: 'Arial, sans-serif' },
+      { ...layout, text: 'ignore', scale: 1 }, { ...add, clipId: 'c' }, { ...add, fontFamily: 'Georgia' },
+      { ...layout, action: 'style', style: 'title', position: { x: 0, y: 0 } },
+      { ...layout, action: 'time', startFrame: 1, endFrame: 5, scale: 1 },
+      { ...layout, action: 'edit', text: 'X', id: 'c' }, { ...layout, action: 'remove', fontFamily: 'kaiti' },
+      { kind: 'text', action: 'remove' }, { kind: 'add-clip', clipId: 'c' },
+    ]) {
+      expect(timelineOperationSchema.safeParse(op).success, JSON.stringify(op)).toBe(false)
+      expect(timelineEditPlanModelSchema.safeParse({ ...plan, operations: [...valid, op] }).success).toBe(false)
+    }
+  })
 
   it("keeps public Timeline results strict and bound to the requested operation", () => {
     const result = {

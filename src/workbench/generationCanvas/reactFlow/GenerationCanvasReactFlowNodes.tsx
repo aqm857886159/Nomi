@@ -9,7 +9,9 @@ import {
   NodeResizer,
   Position,
   getBezierPath,
-  useStore,
+  useConnectionStore,
+  useNodesStore,
+  useOptionsStore,
   type EdgeProps,
   type InternalNode,
   type NodeProps,
@@ -38,7 +40,6 @@ import { useCanvasPickNodeState } from '../store/canvasPickMode'
 import { readGroupPort } from '../model/groupPort'
 import { sameGenerationFlowEdgeRender, sameGenerationFlowNodeRender } from '../nodes/flowNodeRenderGate'
 import {
-  MAGNETIC_HANDLE_MAX_HIT_WIDTH,
   resolveGenerationFlowConnectionAffordance,
   resolveMagneticHandleHitWidth,
   type GenerationFlowConnectionAffordance,
@@ -131,7 +132,7 @@ function MagneticHandleHitArea({
   homeX: string
   onClick?: (event: React.MouseEvent<HTMLSpanElement>) => void
 }): JSX.Element {
-  const magneticHitWidth = useStore((state) => resolveMagneticHandleHitWidthFromLookup(state.nodeLookup, nodeId, side))
+  const magneticHitWidth = useNodesStore((state) => resolveMagneticHandleHitWidthFromLookup(state.nodeLookup, nodeId, side))
   return (
     <span
       className="generation-canvas-react-flow__handle-hit"
@@ -240,7 +241,7 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
   const { t } = useTranslation()
   const node = data.generationNode
   // 每张卡一个标量订阅：同一对把手之间的指针移动不会让它重渲染。
-  const activeHandleId = useStore((state) => {
+  const activeHandleId = useConnectionStore((state) => {
     const connection = state.connection
     if (!connection.inProgress) return null
     if (connection.fromHandle.nodeId === node.id) return connection.fromHandle.id ?? ''
@@ -260,7 +261,7 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
   React.useEffect(() => () => resizeLease.current?.cancel(), [node.id, data.readOnly])
   const resizeOrigin = React.useRef<{ x: number; y: number; width: number; height: number } | null>(null)
   const pendingConnectionSourceId = useGenerationCanvasStore((state) => state.pendingConnectionSourceId)
-  const multiSelectionActive = useStore((state) => state.multiSelectionActive && data.primarySelection)
+  const multiSelectionActive = useOptionsStore((state) => state.multiSelectionActive && data.primarySelection)
   // 细节准入（components/canvasNodeLevelOfDetail.ts）：由外层 NodeOutsideRowsViewport 统一订阅缩放阈值，
   // 画布上一共几个节点不是输入——缩远了 60 张图和 600 张图一样都只画轻量卡。
   const zoomedOut = useNodeOutsideRowsHidden()

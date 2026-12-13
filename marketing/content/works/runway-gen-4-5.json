@@ -1,0 +1,174 @@
+{
+  "slug": "runway-gen-4-5",
+  "sameModelAs": null,
+  "collection": {
+    "url": "https://github.com/minea-review/awesome-runway-gen-4",
+    "count": null,
+    "license": null,
+    "name": "minea-review/awesome-runway-gen-4"
+  },
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "Runway Gen-4.5",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "Runway 4.5",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Runway Gen-4.5\" OR \"Gen-4.5\" short film OR showcase",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "awesome runway gen 4",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=AwKSrJFvdps",
+      "author": "Runway",
+      "authorIsMaker": true,
+      "readBack": "Introducing Gen-4.5 Image to Video | Runway",
+      "usesModelEvidence": "Introducing Gen-4.5 Image to Video | Runway",
+      "publishedAt": "2026-01-21",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 594646,
+        "likes": 1011
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=UBtAKAX87pA",
+      "author": "Deluxe Nomad",
+      "authorIsMaker": false,
+      "readBack": "Runway Gen 4.5 - Your Story, Your World - Video to Video, Native Audio, Multi Angle Shots [4K]",
+      "usesModelEvidence": "Runway Gen 4.5 - Your Story, Your World",
+      "publishedAt": "2026-01-09",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 494574,
+        "likes": 9
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=ei2PsDpPbB4",
+      "author": "Runway",
+      "authorIsMaker": true,
+      "readBack": "Introducing Gen-4.5 | Runway",
+      "usesModelEvidence": "Introducing Gen-4.5 | Runway",
+      "publishedAt": "2025-12-01",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 125689,
+        "likes": 1711
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=w_kKWDyPZnI",
+      "author": "Skills Factory",
+      "authorIsMaker": false,
+      "readBack": "Runway Gen 4.5 - Tutorial & How to Use in 5 MINUTES! [ 2026 ]",
+      "usesModelEvidence": "Runway Gen 4.5 - Tutorial & How to Use in 5 MINUTES!",
+      "publishedAt": "2026-01-19",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 73052,
+        "likes": 735
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=Rj_o3vXZmZU",
+      "author": "Curious Refuge",
+      "authorIsMaker": false,
+      "readBack": "Runway 4.5 vs Kling 2.6: Who Wins? (AI Video Review)",
+      "usesModelEvidence": "Runway 4.5 vs Kling 2.6: Who Wins? (AI Video Review)",
+      "publishedAt": "2026-01-23",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 60400,
+        "likes": 867
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=D9iTe6tbNXU",
+      "author": "Theoretically Media",
+      "authorIsMaker": false,
+      "readBack": "Runway Gen 4.5 Image To Video is HERE (and it's GOOD!)",
+      "usesModelEvidence": "Runway Gen 4.5 Image To Video is HERE (and it's GOOD!)",
+      "publishedAt": "2026-01-21",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 45455,
+        "likes": 1434
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=yFrpM_paa7s",
+      "author": "Runway",
+      "authorIsMaker": true,
+      "readBack": "Creating Cinematic Universes with Gen-4.5 + Nano Banana Pro | Runway Academy",
+      "usesModelEvidence": "Creating Cinematic Universes with Gen-4.5 + Nano Banana Pro | Runway",
+      "publishedAt": "2026-01-23",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 17562,
+        "likes": 424
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1guzDBoEtq",
+      "author": "云桥网络",
+      "authorIsMaker": false,
+      "readBack": "Runway 4.5实测对比",
+      "usesModelEvidence": "Runway 4.5实测对比",
+      "publishedAt": "2026-01-25",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 9610,
+        "likes": 45
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1fwzFBbEJf",
+      "author": "云桥网络",
+      "authorIsMaker": false,
+      "readBack": "Runway Gen 4.5 图生视频震撼登场",
+      "usesModelEvidence": "Runway Gen 4.5 图生视频震撼登场",
+      "publishedAt": "2026-01-22",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 2727,
+        "likes": 18
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1A3zkBWExz",
+      "author": "陈平之的清晨",
+      "authorIsMaker": false,
+      "readBack": "可灵 2.6 和 Runway Gen-4.5 动画对比测试",
+      "usesModelEvidence": "可灵 2.6 和 Runway Gen-4.5 动画对比测试",
+      "publishedAt": "2026-01-24",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 1932,
+        "likes": 11
+      }
+    }
+  ]
+}

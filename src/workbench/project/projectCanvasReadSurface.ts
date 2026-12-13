@@ -74,7 +74,7 @@ export type ProjectCanvasReadSurfaceCoordinator = Readonly<{
     } & ProjectSurfaceExecutionGuard) => unknown,
   ): () => void
   registerTimelineReadSource(
-    read: (input: { input: TimelineReadInput; target: unknown; preconditions: unknown; projectId: string }) => unknown,
+    read: (input: { input: TimelineReadInput; target: unknown; preconditions: unknown; projectId: string; signal: AbortSignal }) => unknown,
   ): () => void
   registerTimelineWriteSource(
     write: (input: {
@@ -159,7 +159,7 @@ export function registerProjectCanvasReadSurface(
     approvalId: string
     actionHash: string
   } & ProjectSurfaceExecutionGuard) => unknown,
-  readTimeline?: (input: { input: TimelineReadInput; target: unknown; preconditions: unknown; projectId: string }) => unknown,
+  readTimeline?: (input: { input: TimelineReadInput; target: unknown; preconditions: unknown; projectId: string; signal: AbortSignal }) => unknown,
   writeTimeline?: (input: {
     input: TimelineWriteInput
     target: unknown
@@ -592,12 +592,19 @@ export function createProjectCanvasReadSurfaceCoordinator(
     registerTimelineReadSource(read) {
       const bridge = input.getSurfaceBridge()
       if (!bridge || !read) return () => undefined
-      return bridge.onTimelineRead(({ binding, ...request }) => settleSurfacePortHandler(() => {
-        const state = current
-        if (!state || !state.binding)
-          throw new SurfacePortWireError(state ? 'surface_port_suspended' : 'surface_port_unavailable')
-        if (!sameBinding(binding, state.binding)) throw new SurfacePortWireError('surface_port_stale')
-        return read({ ...request, projectId: binding.binding.projectId })
+      return bridge.onTimelineRead(({ binding, onCancel, ...request }) => settleSurfacePortHandler(async () => {
+        const controller = new AbortController()
+        const guard = requestGuard(binding, controller.signal)
+        const signal = AbortSignal.any([controller.signal, current!.interactionController.signal])
+        const unsubscribe = onCancel(() => controller.abort())
+        try {
+          guard.assertCurrent()
+          const result = await read({ ...request, signal, projectId: binding.binding.projectId })
+          guard.assertCurrent()
+          return result
+        } finally {
+          unsubscribe()
+        }
       }))
     },
     registerTimelineWriteSource(write) {

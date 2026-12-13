@@ -8,7 +8,21 @@ export const preregistration = '67f47200667521bb44a9f5086b6ea2b4fc0ba653'
 export const prompts = ['把 README 的拼写改一下', '修 bug', '设计卡弹窗', '第 3 轮修复', '派 Codex 框架 PR']
 const hook = 'scripts/claude-hooks/self-check.sh'
 const assets = path.join(import.meta.dirname, 'a1-trim-assets')
-export const armTrees = Object.freeze({ A0: root, 'A1-trim': assets })
+// A0 是登记提交里的那份文本（git show 取出），不是当前工作树：之后谁改 CLAUDE.md / AGENTS.md / 提示钩子，
+// 登记好的实验都不变，也不会因此红（2026-12-13 起；之前读当前文件，主线一改就永久红）。
+let registeredA0 = null
+function registeredA0Tree() {
+  if (registeredA0) return registeredA0
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't-text-a0-'))
+  for (const file of ['CLAUDE.md', 'AGENTS.md', hook]) {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
+    fs.writeFileSync(path.join(dir, file), execFileSync('git', ['show', `${preregistration}:${file}`], { cwd: root }))
+  }
+  process.once('exit', () => fs.rmSync(dir, { recursive: true, force: true }))
+  registeredA0 = dir
+  return dir
+}
+export const armTrees = Object.freeze({ get A0() { return registeredA0Tree() }, 'A1-trim': assets })
 // Both arms install the same project settings, remaining hooks and nested instructions.
 const commonScripts = ['main-checkout-follow.mjs', 'daily-radar-session.mjs', 'eng-metrics.mjs', 'root-cause-contracts.mjs',
   'lib/intake-radar/inbox.mjs', 'lib/intake-radar/store.mjs', 'lib/atomicFile.mjs', 'lib/transientRetry.mjs', 'lib/processTree.mjs']
@@ -49,10 +63,7 @@ export function hookEnvironment(dir, tree) {
 }
 
 export function measureArms() {
-  for (const file of ['CLAUDE.md', 'AGENTS.md', hook, ...sessions.map(name => 'scripts/claude-hooks/' + name)]) {
-    const pinned = run('git', ['show', preregistration + ':' + file])
-    if (!pinned.equals(fs.readFileSync(path.join(root, file)))) throw new Error('A0 differs from registration: ' + file)
-  }
+  // SessionStart 两组共用、实跑当前版本：改了只同时加减两组，不偏向任何一组，所以不钉登记版本（钉了就会像 A0 一样一改就永久红）。
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't-text-arms-'))
   try {
     const hooks = hookEnvironment(dir, root)

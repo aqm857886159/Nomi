@@ -7,22 +7,20 @@
   "fact_kind": "rule",
   "migration_status": "converged",
   "owner": {
-    "path": "src/ui/input/heldModifierReconciler.ts",
-    "symbol": "installHeldModifierReconciler"
+    "path": "src/workbench/generationCanvas/nodes/versionCards/NodeVersionCardsHost.tsx",
+    "symbol": "useAltHeld"
   },
   "write_api": [
     {
-      "path": "src/ui/input/heldModifierReconciler.ts",
-      "symbol": "installHeldModifierReconciler"
+      "path": "src/workbench/generationCanvas/nodes/versionCards/NodeVersionCardsHost.tsx",
+      "symbol": "useAltHeld"
     }
   ],
   "forbidden_derivations": [],
-  "parity_test": "src/ui/input/heldModifierReconciler.test.ts",
+  "parity_test": "src/workbench/generationCanvas/reactFlow/xyflowStuckModifier.test.tsx",
   "allowed_consumers": [
-    "src/main.tsx",
-    "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx",
-    "src/workbench/generationCanvas/nodes/versionCards/NodeVersionCardsHost.tsx"
+    "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlowViewport.tsx"
   ],
   "since": "2026-10-10",
-  "notes": "按 keydown / keyup 配对记「按着没」的监听（React Flow 的 selectionKeyCode / multiSelectionKeyCode / zoomActivationKeyCode、版本卡 useAltHeld）在松开被系统截图快捷键、输入法或 stopPropagation 的编辑区吞掉时会永久卡在按着。真相是每个输入事件自带的修饰位：installHeldModifierReconciler 在 window 捕获阶段对账，补发一次 document keyup（flushSync），全 App 只在 main.tsx 装一处。新加按键状态时直接按 keyup 记账即可，丢失的松开由这里补；不要自己再写一套 blur / 修饰位对账。非修饰键（空格）不在本概念内，仍只靠 window blur 清零。根因合同：docs/fixes/2026-10-10-stuck-modifier-key.root-cause.json。"
+  "notes": "「修饰键现在按着没」：画布的 selectionKeyCode / multiSelectionKeyCode / zoomActivationKeyCode 归 @xyflow/react 13 内核 useKeyPress，它自带按事件修饰位对账（pointerdown / wheel / keydown），丢失的松开被下一次输入清零；自写的 heldModifierReconciler 随 13.1.0 升级删除（2026-12-13）。App 自己唯一还自持的修饰键记账是版本卡 useAltHeld，它在 pointermove 上以 altKey 自校。新加按键状态优先用内核 useKeyPress，不要再自写 keydown/keyup 配对；非修饰键（空格）仍只靠 window blur 清零。根因合同：docs/fixes/2026-10-10-stuck-modifier-key.root-cause.json。"
 }

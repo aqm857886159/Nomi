@@ -312,7 +312,9 @@ export function projectMcpTool(
 
   // 一契约多动词、且动词自己没有判别字段（`aliasBoundInput` 或必填根级枚举）时，对外工具用 `verb` 字段选动词。
   // 值就是动词名——不另起一套词表；内部面按名字选，外部面按同一个名字选。
-  const needsVerbDiscriminator = specs.length > 1
+  // Legacy nomi_timeline_read takes either no fields or a range. Only the
+  // disjoint, strict preview shape has a frame, so no new required verb.
+  const needsVerbDiscriminator = contract.id !== "timeline.read" && specs.length > 1
     && specs.some((spec) => Object.keys(aliasBoundInputOf(spec)).length === 0 && Object.keys(rootEnumSelectors(spec)).length === 0);
   for (const spec of specs) {
     for (const [field, schema] of Object.entries(mcpTransportFieldsOf(spec))) transportOnly.set(field, schema);
@@ -389,6 +391,9 @@ export function resolveMcpSpec(
   tool: McpProfileTool,
   args: Readonly<Record<string, unknown>>,
 ): ModelFacingToolSpec | undefined {
+  if (tool.contractId === "timeline.read") {
+    return tool.specs.find((spec) => spec.name === ("frame" in args ? "preview_timeline" : "read_timeline"));
+  }
   const discriminatorFields = Object.keys(tool.discriminators);
   if (discriminatorFields.length > 0) {
     return tool.specs.find((spec) => {
