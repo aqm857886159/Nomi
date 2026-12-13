@@ -13,6 +13,7 @@
 // 保持宽松（活进程即连，不做跨库快速失败——那是 bare-Node launcher 的握手职责，见 mcpNodeLauncher）。
 import fs from 'node:fs'
 import path from 'node:path'
+import { writeJsonFileAtomic } from '../jsonFile'
 import { ensureDir } from '../runtimePaths'
 import { capabilityCoreDir } from './security'
 import {
@@ -32,7 +33,7 @@ function instancePath(projectsRoot: string, isDefault: boolean): string {
 /** 运行中的 app 写实例广告（启动 RPC 后调）。文件名据广告自身的 projectsRoot + isDefault 派生。 */
 export function writeInstanceAdvertisement(advertisement: InstanceAdvertisement, isDefault: boolean): void {
   ensureDir(capabilityCoreDir())
-  fs.writeFileSync(instancePath(advertisement.projectsRoot, isDefault), JSON.stringify(advertisement, null, 2), 'utf8')
+  writeJsonFileAtomic(instancePath(advertisement.projectsRoot, isDefault), advertisement)
 }
 
 /** app 退出时清掉广告（best-effort，不抛——退出路径绝不卡）。清的是这个实例自己那份（同命名空间文件名）。 */
