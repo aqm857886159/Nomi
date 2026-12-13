@@ -17,14 +17,14 @@ import {
 } from "../exportCapabilities";
 import { generationPlanInputSchema } from "../generationPlanSchemas";
 import { verbToTransportCall } from "../../../agentLane/laneVerbTransport";
-import { SKILL_READ_ALIASES, skillReadInputForAlias, skillReadSemanticInputSchema } from "../skillRead";
+import { LIBRARY_SEARCH_ALIASES, librarySearchInputForAlias, librarySearchSemanticInputSchema } from "../librarySearch";
 import * as projections from "./verbProjections";
 import {
   CANCEL_JOB_HOST_FILL, cancelJobModelSchema, CHECK_JOB_HOST_FILL, checkJobModelSchema,
   DELETE_FROM_CANVAS_HOST_FILL, EXPORT_VIDEO_HOST_FILL, GENERATE_HOST_FILL, generateModelSchema,
-  exportVideoModelSchema, objectFieldKeys, READ_SCRIPT_SCOPE_DEFAULT, READ_SKILL_HOST_FILL,
+  exportVideoModelSchema, objectFieldKeys, READ_SCRIPT_SCOPE_DEFAULT, SEARCH_LIBRARY_HOST_FILL,
   editTimelineHostFill, editTimelineModelSchema, editTimelinePlanId, readScriptModelSchema,
-  readSkillModelSchema, SAVE_SKILL_HOST_FILL, saveSkillModelSchema, startModelSetupModelSchema,
+  searchLibraryModelSchema, SAVE_SKILL_HOST_FILL, saveSkillModelSchema, startModelSetupModelSchema,
   UNDO_HOST_FILL, undoModelSchema,
 } from "./verbProjections";
 
@@ -43,13 +43,12 @@ type ProjectionCase = {
 
 const CASES: readonly ProjectionCase[] = [
   {
-    verb: "read_skill",
-    hostSchema: skillReadSemanticInputSchema,
-    modelSchema: readSkillModelSchema,
-    hostFill: READ_SKILL_HOST_FILL,
-    hiddenOptional: ["expectedContentHash"],
-    sample: { name: "ugc-ad" },
-    admit: (args) => skillReadInputForAlias(SKILL_READ_ALIASES.load, args),
+    verb: "search_library",
+    hostSchema: librarySearchSemanticInputSchema,
+    modelSchema: searchLibraryModelSchema,
+    hostFill: SEARCH_LIBRARY_HOST_FILL,
+    sample: { query: "turntable", kind: "video" },
+    admit: (args) => librarySearchInputForAlias(LIBRARY_SEARCH_ALIASES.search, args),
   },
   {
     verb: "export_video",

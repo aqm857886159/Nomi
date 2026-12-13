@@ -565,7 +565,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 <p><code>draft_shots</code> 的 shots 必填：一次调用给出整组镜头 <code>{ shots: [ {...}, {...} ] }</code>，每一镜：</p>
 <ul>
 <li><strong><code>title</code></strong>：镜头标题（用户给定标题、角色名保持原文；未给定时按回复语言起简洁标题）。</li>
-<li><strong><code>prompt</code></strong>：可直接生成的画面/动作提示词（简体中文用户 → 中文提示词）。</li>
+<li><strong><code>prompt</code></strong>：可直接生成的画面/动作提示词（使用用户的语言，遵循宿主提示词语言规则）。</li>
 <li><strong><code>taskKind</code></strong>：<code>text_to_image</code>（静帧）或 <code>text_to_video</code>（有时长与运镜的镜头）；视频镜给 <code>durationSec</code>。</li>
 <li><strong><code>role: &quot;anchor&quot;</code></strong>：跨镜头要保持一致的东西（角色/场景/道具/风格）作为<strong>锚镜</strong>先建，分类、载体与作用范围放在 <code>storyboard</code>；镜头用 <code>storyboard.anchorIds</code> 绑定宿主返回的真实锚 ID。</li>
 <li><strong><code>modelId</code> / <code>modeId</code> / <code>parameters</code></strong>：用户已指定模型或清晰度时才填（从 <code>list_models</code> 取准确值）。</li>
@@ -838,38 +838,38 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 </article>
 <article class="lib-card linked">
   <p class="node-title">文字</p>
-  <a class="card-frame" href="/skills/model-integration">
-    <div class="card-media"><img src="/assets/library/model-integration-640.webp" alt="模型接入" loading="lazy" decoding="async" width="640" height="360" /></div>
-    <div class="card-body">
-      <h3>模型接入</h3>
-      
-      <p class="card-text">按已验证的接入流程连接 HTTP 模型或 ComfyUI 工作流。</p>
-      
-      <p class="card-meta">AGPL-3.0-only</p>
-    </div>
-  </a>
-</article>
-<article class="lib-card linked">
-  <p class="node-title">文字</p>
-  <a class="card-frame" href="/skills/release-media-pack">
-    <div class="card-media"><img src="/assets/library/release-media-pack-640.webp" alt="发版素材包" loading="lazy" decoding="async" width="640" height="360" /></div>
-    <div class="card-body">
-      <h3>发版素材包</h3>
-      
-      <p class="card-text">为 Nomi 桌面端发版制作故事先行的双语宣传片、更新图文与发布文案，并把版本事实、TikHub 样片研究、Nomi 生成和本地后期串成可回溯的素材包。</p>
-      
-      <p class="card-meta">AGPL-3.0-only</p>
-    </div>
-  </a>
-</article>
-<article class="lib-card linked">
-  <p class="node-title">文字</p>
   <a class="card-frame" href="/skills/skill-author">
     <div class="card-media"><img src="/assets/library/skill-author-640.webp" alt="AI 写技能" loading="lazy" decoding="async" width="640" height="360" /></div>
     <div class="card-body">
       <h3>AI 写技能</h3>
       
       <p class="card-text">把用户给的任意东西（别家的 skill、一段流程文档、或一句需求）转写成一个能用的 Nomi 技能：映射工具、声明能力、换不了的标缺口。用户说「帮我把这个 skill 变成 Nomi 能用的」「照这个做一个技能」时用我。</p>
+      
+      <p class="card-meta">AGPL-3.0-only</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">文字</p>
+  <a class="card-frame" href="/skills/workbench-creation">
+    <div class="card-media"><img src="/assets/library/workbench-creation-640.webp" alt="创作助手" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>创作助手</h3>
+      
+      <p class="card-text">协助写作、改写和编剧，生成提示词及分镜草稿，修改前交由用户确认。</p>
+      
+      <p class="card-meta">AGPL-3.0-only</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">文字</p>
+  <a class="card-frame" href="/skills/workbench-fixation-planner">
+    <div class="card-media"><img src="/assets/library/workbench-fixation-planner-640.webp" alt="定妆定景" loading="lazy" decoding="async" width="640" height="360" /></div>
+    <div class="card-body">
+      <h3>定妆定景</h3>
+      
+      <p class="card-text">定妆/定景规划师。从一段剧本里识别主要角色与关键场景，为每个建一张卡节点，并注入「身份板/场景板」提示词（剧本驱动、逐字标注、身份锁定），写入生成画布。</p>
       
       <p class="card-meta">AGPL-3.0-only</p>
     </div>

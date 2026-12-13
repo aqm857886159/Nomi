@@ -45,7 +45,7 @@ export function modelEditorial(slug, locale) {
 
 /** 分组展示顺序（只管顺序，不管分组本身——分组来自 SKILL.md 的 library.group）。 */
 const GROUP_ORDER = {
-  effect: ['camera', 'composition', 'character', 'scene', 'storyboard', 'editing', 'natural-texture'],
+  effect: ['camera', 'composition', 'character', 'scene', 'storyboard', 'editing', 'natural-texture', 'advertising'],
   skill: ['directing', 'writing', 'advertising', 'character-and-scene', 'workflow'],
 }
 

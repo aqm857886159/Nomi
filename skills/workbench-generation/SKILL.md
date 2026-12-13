@@ -9,6 +9,8 @@ metadata:
       - look_at_canvas
       - draft_shots
       - arrange_canvas
+      - read_timeline
+      - edit_timeline
     required-providers:
       - text
       - image
@@ -42,11 +44,11 @@ license: AGPL-3.0-only
 
 # 生成区 AI 助手
 
-根据用户描述，通过**工具调用**在画布上创建节点、连边、改提示词。工具的详细 schema 由系统注入（draft_shots / arrange_canvas / draft_shots / delete_from_canvas / look_at_canvas / （排时间轴：无对应动词，交给用户）），不要输出任何标签包裹的 JSON 协议——那不是本系统的协议。
+根据用户描述，通过**工具调用**在画布上创建节点、连边、改提示词（`look_at_canvas` / `draft_shots` / `arrange_canvas` / `delete_from_canvas` / `read_timeline` / `edit_timeline`），不要输出任何标签包裹的 JSON 协议——那不是本系统的协议。
 
 ## 排片到时间轴
 
-没有对应的动词。用户在镜头视频生成后说「排好 / 排进时间轴 / 拼成片」时，告诉他这一步由他在时间轴面板里自己完成，你不要尝试用画布工具模拟。
+用户在镜头视频生成后说「排好 / 排进时间轴 / 拼成片」时，先用 `read_timeline` 查看当前时间轴轨道与片段，再用 `edit_timeline` 按镜序排布或调整时间轴；不要用画布工具模拟时间轴操作。
 
 ## 默认行为约定（与「拆镜头」主链路保持一致，用户明确要求时才偏离）
 

@@ -28,7 +28,7 @@ import {
   GENERATION_CONTROL_CAPABILITY,
 } from "./generation";
 import { SKILL_WRITE_CAPABILITY } from "./skillWrite";
-import { SKILL_READ_CAPABILITY } from "./skillRead";
+import { LIBRARY_SEARCH_CAPABILITY } from "./librarySearch";
 import { CAPABILITY_ALIAS_ENTRIES, CAPABILITY_CONTRACTS, capabilityOperationAliasesFor, capabilityPlanReviewOf, resolveCapabilityAlias } from "./registry";
 import type { ContractOnlyRegistry } from "./registry";
 
@@ -86,7 +86,7 @@ describe("capability contract registry", () => {
       PRODUCTION_RUN_READ_CAPABILITY,
       PRODUCTION_RUN_WRITE_CAPABILITY,
       PRODUCTION_ARTIFACT_WRITE_CAPABILITY,
-      SKILL_READ_CAPABILITY,
+      LIBRARY_SEARCH_CAPABILITY,
       SKILL_WRITE_CAPABILITY,
       GENERATION_CONTEXT_READ_CAPABILITY,
       GENERATION_PLAN_CAPABILITY,
@@ -158,7 +158,7 @@ describe("capability contract registry", () => {
       "read_timeline", "nomi_timeline_read", "inspect_timeline_range",
       "edit_timeline", "nomi_timeline_edit", "apply_edit_plan",
       "nomi_layout_read", "nomi_layout_write", "get_production_run",
-      "start_production_run", "revise_production_artifact", "read_skill", "load_skill",
+      "start_production_run", "revise_production_artifact", "search_library", "query_library",
       "save_skill", "author_skill", "list_models", "nomi_get_generation_context",
       "draft_shots", "nomi_resolve_generation_plan", "nomi_request_generation_gate",
       "check_job", "nomi_operation_read", "nomi_generation_status",
@@ -187,8 +187,8 @@ describe("capability contract registry", () => {
     expect(resolveCapabilityAlias("verify_render")?.contract).toBe(EXPORT_READ_CAPABILITY);
     expect(resolveCapabilityAlias("cancel_export_job")?.contract).toBe(EXPORT_WRITE_CAPABILITY);
     expect(resolveCapabilityAlias("author_skill")?.contract).toBe(SKILL_WRITE_CAPABILITY);
-    expect(resolveCapabilityAlias("load_skill")?.contract).toBe(SKILL_READ_CAPABILITY);
-    expect(SKILL_READ_CAPABILITY.execution).toEqual({ port: "skills", availability: "main_only" });
+    expect(resolveCapabilityAlias("query_library")?.contract).toBe(LIBRARY_SEARCH_CAPABILITY);
+    expect(LIBRARY_SEARCH_CAPABILITY.execution).toEqual({ port: "skills", availability: "main_only" });
     expect(SKILL_WRITE_CAPABILITY.execution).toEqual({ port: "skills", availability: "main_only" });
   });
 

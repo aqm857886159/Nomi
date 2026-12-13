@@ -97,10 +97,9 @@ export interface McpHost {
 /** 只协商 2025 家族；2026-07-28 等审批改成 input_required 后再放开（设计卡第 2 段）。 */
 export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'] as const
 const SERVER_INFO = { name: 'nomi-capability-core', version: '0.1.0' }
-const INSTRUCTIONS =
-  '用 nomi_* 工具在本机驱动 Nomi：可安全发起制作草稿、读取 Run/事件/产物并深链回 Nomi；付费生成只走 Run-owned 生成门。' +
-  '另经 resources/prompts 暴露 Nomi 的「导演/编剧技能库」（从阿泽导演台整过来的电影方法论：拆镜头/运镜/一致性/摄影/对白/结构等）——' +
-  '做视频/剧本前先 resources/list 看有哪些、resources/read 或 prompts/get 载入相关技能，再据其方法论写提示词、组装画布、驱动生成，产出质量更专业。'
+export const buildMcpInstructions = (locale: ResultLocale): string => locale === 'en'
+  ? 'Drive local Nomi workflows with nomi_* tools: safely create production drafts, read runs/events/artifacts, and deep-link back into Nomi; paid generation always goes through the run-owned spend gate. Nomi also exposes its creator skill library (shot breakdown, camera movement, consistency, cinematography, dialogue, structure, and more) via resources/prompts — inspect available skills with resources/list and load relevant ones with resources/read or prompts/get before writing prompts, assembling the canvas, or running generation.'
+  : '用 nomi_* 工具在本机驱动 Nomi：可安全发起制作草稿、读取 Run/事件/产物并深链回 Nomi；付费生成只走 Run-owned 生成门。另经 resources/prompts 暴露 Nomi 的创作者技能库（拆镜头/运镜/一致性/摄影/对白/结构等方法论）——做视频/剧本前先 resources/list 看有哪些、resources/read 或 prompts/get 载入相关技能，再据其方法论写提示词、组装画布、驱动生成，产出质量更专业。'
 /** 服务端向客户端发的请求（elicitation/create）等多久：等真人点，给足 5 分钟。 */
 const SERVER_REQUEST_TIMEOUT_MS = 300_000
 
@@ -223,12 +222,12 @@ export type NomiMcpServer = ReturnType<typeof createNomiMcpServer>
 
 /** 一条 MCP 连接的 Nomi 服务端（每条连接一个：planTrust / 确认去重 / 在途计数都随连接存亡）。 */
 export function createNomiMcpServer(host: Required<McpHost>) {
+  const locale = (): ResultLocale => host.getLocale?.() ?? 'zh-CN'
   const server = new Server(SERVER_INFO, {
     capabilities: { tools: { listChanged: true }, resources: {}, prompts: {} },
-    instructions: INSTRUCTIONS,
+    instructions: buildMcpInstructions(locale()),
     supportedProtocolVersions: [...SUPPORTED_PROTOCOL_VERSIONS],
   })
-  const locale = (): ResultLocale => host.getLocale?.() ?? 'zh-CN'
   // 客户端能力在 initialize 时由 SDK 记下；elicitation 的两种模式按规范分开判（空对象 = 只支持 form）。
   const elicitationModes = () => readElicitationCapability(server.getClientCapabilities())
   // actorId 的展示级猜测（真身份来自配置里的签名 proof）；最长 key 先匹配，免得 'claude' 抢在 'claude-desktop' 前面。
