@@ -1,4 +1,5 @@
-import { authHeaders, type AuthType } from "../ai/requestPipeline";
+import { authHeaders } from "../ai/requestPipeline";
+import { defaultVendorAuthTypeForProviderKind, normalizeVendorAuthType } from "../shared/catalog/vendorAuth";
 import { connectionAuthSpec } from "../catalog/vendorAuthSpec";
 import { normalizeProviderKind } from "../catalog/catalogStore";
 import { desktopT } from "../i18n";
@@ -41,7 +42,7 @@ export function createRuntimeCredentialElicitationHttpDeps(): CredentialElicitat
     testCredential: async (sessionId, apiKey) => {
       const { config } = sessionConfig(sessionId);
       const providerKind = normalizeProviderKind(config.providerKind) as AiSdkProviderKind;
-      const authType = (config.authType || (providerKind === "anthropic" ? "x-api-key" : "bearer")) as AuthType;
+      const authType = normalizeVendorAuthType(config.authType, defaultVendorAuthTypeForProviderKind(providerKind));
       // 方案词来自已保存的那条连接（凭证页上没有填它的格子）——不传它就是「生成能跑、测连接 401」。
       const auth = connectionAuthSpec({
         baseUrl: config.baseUrl as string,

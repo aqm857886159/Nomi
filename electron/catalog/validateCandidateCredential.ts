@@ -2,6 +2,7 @@ import { readCatalog, normalizeProviderKind } from './catalogStore'
 import type { Vendor } from './types'
 import { authQueryParams } from '../ai/requestPipeline'
 import { vendorAuthSpec } from './vendorAuthSpec'
+import { defaultVendorAuthTypeForProviderKind } from '../shared/catalog/vendorAuth'
 import { buildAuthHeaders, fetchModelList, readExtraHeaders } from '../ai/onboarding/modelListProbe'
 import { isJsonRecord } from '../jsonUtils'
 import { desktopT } from '../i18n'
@@ -35,7 +36,7 @@ export async function validateCandidateCredential(vendor: Vendor, apiKey: string
     return
   }
   const providerKind = normalizeProviderKind(vendor.providerKind)
-  const authType = vendor.authType || (providerKind === 'anthropic' ? 'x-api-key' : 'bearer')
+  const authType = vendor.authType || defaultVendorAuthTypeForProviderKind(providerKind)
   const headers = buildAuthHeaders(
     providerKind,
     apiKey,

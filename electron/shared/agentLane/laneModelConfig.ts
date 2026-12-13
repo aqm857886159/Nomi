@@ -7,6 +7,8 @@
 // 会连带把一个跟 harness 毫无关系的类型一起删掉。搬家消掉的是这条反向边，不是形状本身
 // （`harness/runtime/runtimePort.ts` 现在只 re-export 它，旧通路一行不改）。
 
+import type { ThinkingLevelMap } from '../modelFacts.generated.js'
+
 /** Nomi's boundary. SDK objects and types stay in the private pi directory. */
 export interface NomiModelConfig {
   kind: 'openai-compatible' | 'openai-responses' | 'anthropic' | 'google-generative-ai'
@@ -44,7 +46,7 @@ export interface NomiModelConfig {
    * 各思考档到供应商原生取值的映射。`null` = 这一档这个模型不支持，pi 会把它从
    * `getSupportedThinkingLevels` 里剔掉；`off: null` 就是「关不掉思考」。
    */
-  thinkingLevelMap?: Record<string, string | null>
+  thinkingLevelMap?: ThinkingLevelMap
   /** pi Model 上的 `compat`（按协议分型），声明原样递过去；键的含义归 pi。 */
   compat?: Record<string, unknown>
   /** 请求体里要固定的几格（白名单：只有这两个键），由写入口的初值函数写进目录、这里只读。Anthropic 协议不吃。 */

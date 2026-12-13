@@ -1,11 +1,15 @@
 // 下架表（electron/shared/modelRetirement.ts）的门岗 + 老装机摘行回放。
 // 源头规矩：下架行不得还在 curated 清单里（否则启动对账插回来、prune 摘掉，来回抖）；
 // 「换成谁」必须指向现役同类 curated 行（不许指向空气，也不许指向另一张下架行）。
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { RETIRED_MODELS, retiredModelFor } from "../shared/modelRetirement";
+import { RETIRED_MODELS, retiredModelFor, type RetiredModel, type RetiredModelOfKind } from "../shared/modelRetirement";
 import { applyBuiltinSeeds, builtinCatalogModelKeys } from "./seedBuiltins";
 import { pruneRetiredBuiltins } from "./builtinOwnedFields";
 import type { CatalogState } from "./types";
+import { createCatalogAvailability } from "./catalogModelAvailability";
+import { selectTextModelCandidates, TextModelUnavailableError } from "../ai/textBrainResolver";
+import { reconcileAssistantModelPref } from "../../src/workbench/ai/assistantModelIdentity";
 
 const NOW = "2026-12-05T00:00:00.000Z";
 const emptyCatalog = (): CatalogState => ({ version: 1, vendors: [], models: [], mappings: [] }) as unknown as CatalogState;
@@ -97,5 +101,177 @@ describe("2026-12-05 那一批：老装机摘行回放", () => {
     const mappings = [...state.mappings];
     expect(pruneRetiredBuiltins(models, mappings, [])).toBe(false);
     for (const row of BATCH) expect(models.find((m) => m.vendorKey === row.vendorKey && m.modelKey === row.modelKey)).toBeTruthy();
+  });
+});
+
+describe("单一退役表收口与编译期后继闭环（Arch Wave W0-B）", () => {
+  it("seedBuiltins.ts 不再自留第二份 RETIRED_APIMART_TEXT_MODEL_KEYS，keep_unlisted 行由统一退役表驱动且不被 prune 摘掉", () => {
+    const seedSource = readFileSync(new URL("./seedBuiltins.ts", import.meta.url), "utf8");
+    expect(seedSource).not.toContain("RETIRED_APIMART_TEXT_MODEL_KEYS");
+
+    const keepUnlisted = RETIRED_MODELS.filter((row) => row.disposition === "keep_unlisted");
+    expect(keepUnlisted.length).toBeGreaterThanOrEqual(3);
+
+    const legacyModels = keepUnlisted.map((row) => ({
+      vendorKey: row.vendorKey,
+      modelKey: row.modelKey,
+      labelZh: row.label ?? row.modelKey,
+      kind: row.kind,
+      enabled: true,
+      createdAt: NOW,
+      updatedAt: NOW,
+    }) as CatalogState["models"][number]);
+    const modelsCopy = [...legacyModels];
+    expect(pruneRetiredBuiltins(modelsCopy, [], RETIRED_MODELS)).toBe(false);
+    expect(modelsCopy).toHaveLength(legacyModels.length);
+
+    const seeded = applyBuiltinSeeds({ ...fresh, models: [...fresh.models, ...legacyModels] }, NOW).state;
+    for (const row of keepUnlisted) {
+      expect(seeded.models.find((m) => m.vendorKey === row.vendorKey && m.modelKey === row.modelKey))
+        .toMatchObject({ enabled: true, unlisted: true, meta: { catalogLifecycle: "legacy" } });
+    }
+  });
+
+  it("编译期类型守卫：successor 只能指向现役同类内置行或显式 null（反例靠 @ts-expect-error 钉死）", () => {
+    const validWithSuccessor: RetiredModel = {
+      vendorKey: "apimart",
+      modelKey: "legacy-text",
+      kind: "text",
+      since: "2026-12-13",
+      disposition: "prune",
+      successor: { vendorKey: "apimart", modelKey: "gemini-3.8-flash" },
+    };
+    const validWithoutSuccessor: RetiredModel = {
+      vendorKey: "apimart",
+      modelKey: "legacy-image",
+      kind: "image",
+      since: "2026-12-13",
+      disposition: "prune",
+      successor: null,
+    };
+    // 反例 1：指向不存在的 modelKey
+    const badModelKey: RetiredModelOfKind<"text"> = {
+      vendorKey: "apimart",
+      modelKey: "legacy-text",
+      kind: "text",
+      since: "2026-12-13",
+      disposition: "prune",
+      // @ts-expect-error successor must point to an active builtin model in modelFacts.generated.ts
+      successor: { vendorKey: "apimart", modelKey: "non-existent-text-model" },
+    };
+    // 反例 2：指向另一条已下架行（不再在现役清单里）
+    const retiredAsSuccessor: RetiredModelOfKind<"text"> = {
+      vendorKey: "apimart",
+      modelKey: "legacy-text-2",
+      kind: "text",
+      since: "2026-12-13",
+      disposition: "prune",
+      // @ts-expect-error retired model cannot be a successor
+      successor: { vendorKey: "apimart", modelKey: "deepseek-v4-flash" },
+    };
+    // 反例 3：跨类后继（图片下架行不能指向文本后继）
+    const crossKindSuccessor: RetiredModelOfKind<"image"> = {
+      vendorKey: "apimart",
+      modelKey: "legacy-image-2",
+      kind: "image",
+      since: "2026-12-13",
+      disposition: "prune",
+      // @ts-expect-error image retired model cannot point to a text successor
+      successor: { vendorKey: "apimart", modelKey: "gemini-3.8-flash" },
+    };
+    // 反例 4：漏写 successor 字段（无后继必须显式写 null）
+    // @ts-expect-error successor is required (active same-kind ref or explicit null)
+    const missingSuccessor: RetiredModelOfKind<"video"> = {
+      vendorKey: "apimart",
+      modelKey: "legacy-video",
+      kind: "video",
+      since: "2026-12-13",
+      disposition: "prune",
+    };
+    expect([validWithSuccessor, validWithoutSuccessor, badModelKey, retiredAsSuccessor, crossKindSuccessor, missingSuccessor]).toHaveLength(6);
+  });
+
+  describe("文本模态全量迁移矩阵（覆盖退役表内每一条 text 行的三态：后继可用 / 后继停用或无钥匙 / 无后继）", () => {
+    const RETIRED_TEXT_MODELS = RETIRED_MODELS.filter((row): row is RetiredModelOfKind<"text"> => row.kind === "text");
+
+    function freshWithAuth(vendorKey: string, hasKey: boolean): CatalogState {
+      const state = structuredClone(fresh);
+      state.apiKeysByVendor = hasKey
+        ? { [vendorKey]: { vendorKey, apiKey: "fixture-secret", enc: "safeStorage", enabled: true, createdAt: NOW, updatedAt: NOW } }
+        : {};
+      return state;
+    }
+
+    it.each(RETIRED_TEXT_MODELS.filter((r) => r.successor !== null).map((r) => [`${r.vendorKey}:${r.modelKey}`, r] as const))(
+      "%s：后继可用 → 主进程与助手偏好同步落到后继；后继停用 / 无钥匙 → 拒落并报真实不可用原因",
+      (_id, row) => {
+        const successor = row.successor!;
+
+        // 1. 后继可用
+        const usableState = freshWithAuth(successor.vendorKey, true);
+        const usableAvailability = createCatalogAvailability(usableState, () => "ok");
+        const candidates = selectTextModelCandidates(usableState, { vendorKey: row.vendorKey, modelKey: row.modelKey }, false, usableAvailability);
+        expect(candidates[0]?.vendor.key).toBe(successor.vendorKey);
+        expect(candidates[0]?.model.modelKey).toBe(successor.modelKey);
+        const usableList = usableState.models
+          .filter((m) => m.kind === "text" && usableAvailability.of(m).usable)
+          .map((m) => ({ vendorKey: m.vendorKey, modelKey: m.modelKey }));
+        expect(reconcileAssistantModelPref({ vendorKey: row.vendorKey, modelKey: row.modelKey }, usableList))
+          .toEqual({ kind: "rewrite", model: { vendorKey: successor.vendorKey, modelKey: successor.modelKey } });
+
+        // 2. 后继被停用 → 主进程报 model_disabled（不得误报 vendor_disabled），助手偏好清掉不留死名
+        const disabledState = freshWithAuth(successor.vendorKey, true);
+        disabledState.models.find((m) => m.vendorKey === successor.vendorKey && m.modelKey === successor.modelKey)!.enabled = false;
+        const disabledAvailability = createCatalogAvailability(disabledState, () => "ok");
+        let disabledErr: unknown;
+        try {
+          selectTextModelCandidates(disabledState, { vendorKey: row.vendorKey, modelKey: row.modelKey }, false, disabledAvailability);
+        } catch (err) {
+          disabledErr = err;
+        }
+        expect(disabledErr).toBeInstanceOf(TextModelUnavailableError);
+        expect(disabledErr).toMatchObject({ reason: "model_disabled", vendorKey: row.vendorKey, modelKey: row.modelKey });
+        const disabledUsableList = disabledState.models
+          .filter((m) => m.kind === "text" && disabledAvailability.of(m).usable)
+          .map((m) => ({ vendorKey: m.vendorKey, modelKey: m.modelKey }));
+        expect(reconcileAssistantModelPref({ vendorKey: row.vendorKey, modelKey: row.modelKey }, disabledUsableList))
+          .toEqual({ kind: "clear" });
+
+        // 3. 后继所在供应商缺钥匙 → 主进程报 credential_missing，助手偏好清掉
+        const noKeyState = freshWithAuth(successor.vendorKey, false);
+        const noKeyAvailability = createCatalogAvailability(noKeyState, () => "ok");
+        let noKeyErr: unknown;
+        try {
+          selectTextModelCandidates(noKeyState, { vendorKey: row.vendorKey, modelKey: row.modelKey }, false, noKeyAvailability);
+        } catch (err) {
+          noKeyErr = err;
+        }
+        expect(noKeyErr).toBeInstanceOf(TextModelUnavailableError);
+        expect(noKeyErr).toMatchObject({ reason: "credential_missing", vendorKey: row.vendorKey, modelKey: row.modelKey });
+        expect(reconcileAssistantModelPref({ vendorKey: row.vendorKey, modelKey: row.modelKey }, []))
+          .toEqual({ kind: "clear" });
+      },
+    );
+
+    it.each(RETIRED_TEXT_MODELS.filter((r) => r.successor === null).map((r) => [`${r.vendorKey}:${r.modelKey}`, r] as const))(
+      "%s（无后继）：不在目录里时主进程报 model_missing（非 vendor_disabled），助手偏好清掉",
+      (_id, row) => {
+        const state = freshWithAuth(row.vendorKey, true);
+        const availability = createCatalogAvailability(state, () => "ok");
+        let missingErr: unknown;
+        try {
+          selectTextModelCandidates(state, { vendorKey: row.vendorKey, modelKey: row.modelKey }, false, availability);
+        } catch (err) {
+          missingErr = err;
+        }
+        expect(missingErr).toBeInstanceOf(TextModelUnavailableError);
+        expect(missingErr).toMatchObject({ reason: "model_missing", vendorKey: row.vendorKey, modelKey: row.modelKey });
+        const usableList = state.models
+          .filter((m) => m.kind === "text" && availability.of(m).usable)
+          .map((m) => ({ vendorKey: m.vendorKey, modelKey: m.modelKey }));
+        expect(reconcileAssistantModelPref({ vendorKey: row.vendorKey, modelKey: row.modelKey }, usableList))
+          .toEqual({ kind: "clear" });
+      },
+    );
   });
 });

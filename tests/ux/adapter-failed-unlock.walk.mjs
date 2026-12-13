@@ -39,7 +39,7 @@ fs.writeFileSync(
         meta: { adapter: { state: 'failed', runId: 'run-x', updatedAt: now } },
       },
       {
-        vendorKey, modelKey: 'deepseek-v4-flash', labelZh: 'deepseek-v4-flash', kind: 'text',
+        vendorKey, modelKey: 'deepseek-v4.1-flash', labelZh: 'deepseek-v4.1-flash', kind: 'text',
         enabled: true, createdAt: now, updatedAt: now,
         meta: { adapter: { state: 'verified', runId: 'run-x', updatedAt: now } },
       },

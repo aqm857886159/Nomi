@@ -1,5 +1,6 @@
 import type { HttpOperation, Model, ProfileKind } from "./types";
 import { APIMART_CREATE_TASK_ID_PATH, APIMART_STATUS_MAPPING } from "./apimartVendor";
+import { declaredTextModelMeta } from "../shared/modelFacts.generated";
 
 // apimart 文本模型（创作助手 / 拆镜头的「大脑」）的 curated 种子。
 //
@@ -100,20 +101,9 @@ const SAW_IMAGE_20261108 = {
 /**
  * 官方文档写明「工具调用必须走 Responses」的行（OpenAI 迁移指南 https://developers.openai.com/api/docs/guides/migrate-to-responses ：
  * "GPT-6 Astra and GPT-6.1 Sol require the Responses API for tool calling"；推理条目要原样回放，`store: false` 下每条自带 `encrypted_content`）。
- * 协议只写在这一格行声明（`meta.textProtocol`），运行时不按名字认。2026-11-08 那次一问一个走的是 Chat，不是这条协议，所以这条路还没真跑过（`liveCall: 未`）。
- *
- * 推理档位表照抄模型能力的主人——pi 内置目录（pi-ai dist/providers/data/openai.json 同名两行，各家中转一致）：
- * 关不掉、没有「最小」（OpenAI 推理指南：GPT-6.1 Sol 不支持 none / minimal，GPT-6 Astra 不支持 none），有 xhigh / max。
- * 12-05 之前只写 `reasoning: true`，pi 就按默认给出「关 / 最小 / 低 / 中 / 高」：「关」按下去模型照样按默认档推理，
- * 「最小」上游不认，xhigh / max 又没有。和 pi 分叉由 piReasoningParity.test.ts 拦。
- * 不加 `compat.supportsMidConvoEffort`：那是 OpenAI 一方的写法（档位走 configuration_update 条目），pi 给第三方中转
- * 都不加；APIMart 12-05 真跑对请求顶层的 `reasoning.effort` 原样回显。
+ * 协议与推理档位表由 `scripts/gen-model-facts.mjs` 从 `@earendil-works/pi-ai` + `electron/catalog/piOwnerMap.json`
+ * 确定性生成进 `electron/shared/modelFacts.generated.ts`，禁止在此手抄 `thinkingLevelMap`（Arch Wave W0-B · Proposal #7）。
  */
-const ASTRA_SOL_META = {
-  textProtocol: "openai-responses",
-  reasoning: true,
-  thinkingLevelMap: { off: null, minimal: null, low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" },
-} as const;
 const unrunOnResponses = (modelKey: string): ApimartTextEvidence => ({ ...unrun(modelKey), protocolDoc: RESPONSES_PROTOCOL_DOC });
 /** 协议页 + 价目 + 2026-11-08 真调用通过；`sawImage` = 同一次带图也读出来了。 */
 const asked = (modelKey: string, modelDoc?: string, sawImage?: "sawImage"): ApimartTextEvidence => ({
@@ -129,7 +119,7 @@ const asked = (modelKey: string, modelDoc?: string, sawImage?: "sawImage"): Apim
  * - `deepseek-v4.1-flash`：低延迟回退（`autoTextPriority: 1`）。
  *
  * `deepseek-v3.2` 2026-10-27 下架：APIMart 的 `/v1/models` 仍列着它，调用却确定性 404 `model_not_found`
- * （10-18 付费走查实录）。退役清单与存量迁移见 seedBuiltins.ts 的 `RETIRED_APIMART_TEXT_MODEL_KEYS`。
+ * （10-18 付费走查实录）。退役清单与存量迁移统一在 `electron/shared/modelRetirement.ts`（`disposition: "keep_unlisted"`）。
  * - `gemini-3.8-flash`：**自动读图的那个**（`autoImageReader`）。视频拆解读帧等没指定模型的读图走它。
  *   2026-12-05 起接替下架的 `gemini-3.5-flash`；下架表见 electron/shared/modelRetirement.ts。
  *
@@ -155,12 +145,12 @@ const asked = (modelKey: string, modelDoc?: string, sawImage?: "sawImage"): Apim
  */
 export const APIMART_TEXT_MODELS: ApimartTextModel[] = [
   {
-    modelKey: "gpt-6-astra", labelZh: "GPT-6 Astra", meta: ASTRA_SOL_META,
+    modelKey: "gpt-6-astra", labelZh: "GPT-6 Astra", meta: declaredTextModelMeta("gpt-6-astra"),
     tokenPricing: { inputPerMTokUsd: 16.0, outputPerMTokUsd: 60.0, cacheReadPerMTokUsd: 1.6, cacheWritePerMTokUsd: 40.0, source: pricingSource("gpt-6-astra") },
     evidence: unrunOnResponses("gpt-6-astra"),
   },
   {
-    modelKey: "gpt-6.1-sol", labelZh: "GPT-6.1 Sol", meta: ASTRA_SOL_META,
+    modelKey: "gpt-6.1-sol", labelZh: "GPT-6.1 Sol", meta: declaredTextModelMeta("gpt-6.1-sol"),
     tokenPricing: { inputPerMTokUsd: 3.2, outputPerMTokUsd: 12.0, cacheReadPerMTokUsd: 0.16, cacheWritePerMTokUsd: 8.0, source: pricingSource("gpt-6.1-sol") },
     evidence: unrunOnResponses("gpt-6.1-sol"),
   },

@@ -9,6 +9,7 @@ import { modelKindForTaskKind } from "../shared/capabilityModeManifest";
 // （新增 kind 不分类 = tsc 红）。这里只消费，不再手抄 Set——手抄那版没有穷尽检查，也说不清
 // image_to_prompt / transcribe 这类「吃媒体但通道写死在运行期」的 kind 该不该要声明。
 import { PROFILE_KIND_REFERENCE_CHANNEL } from "../shared/contracts/modelAccessCapabilities";
+import { VENDOR_AUTH_TYPES } from "../shared/catalog/vendorAuth";
 import {
   DECLARABLE_INGESTION_STRATEGIES,
   declaredAssetIngestionSchema,
@@ -202,7 +203,7 @@ export type AdapterSuppliedContract = z.infer<typeof adapterSuppliedContractSche
 const providerSchema = z
   .object({
     baseUrl: z.string().url(),
-    authType: z.enum(["none", "bearer", "x-api-key", "query"]),
+    authType: z.enum(VENDOR_AUTH_TYPES),
     authHeader: z.string().min(1).max(128).optional(),
     authQueryParam: z.string().min(1).max(128).optional(),
     /**
