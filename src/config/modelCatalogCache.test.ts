@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
@@ -502,5 +504,11 @@ describe('applyPushedCatalogSnapshot monotonic revision & single-store tri-state
     expect(selectModelOptionsState('image', 'any-published')).toBe(before)
     expect(selectModelOptionsState('image', 'any-published').options).toBe(before.options)
     resetCatalogStoreForTests()
+  })
+
+  it('keeps modelCatalogCache.ts free of runtime react imports so Node/ESM agent-runtime tests can import it safely', () => {
+    const source = readFileSync(fileURLToPath(new URL('./modelCatalogCache.ts', import.meta.url)), 'utf8')
+    expect(source).not.toMatch(/^\s*import\s+(?!type\b)[^\n]*from\s+['"]react['"]/m)
+    expect(source).not.toMatch(/\brequire\(\s*['"]react['"]\s*\)/)
   })
 })

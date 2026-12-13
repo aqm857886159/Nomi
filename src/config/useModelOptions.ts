@@ -8,9 +8,12 @@ import {
 } from './modelCatalogStatus'
 import {
   getCatalogStoreGeneration,
+  getCatalogStoreState,
+  hydrateModelCatalog,
   hydrateModelCatalogBucket,
   selectModelOptionsState,
   subscribeCatalogStore,
+  type CatalogStoreState,
   type ModelQueryMode,
 } from './modelCatalogCache'
 
@@ -63,6 +66,20 @@ export function useModelOptionsState(kind?: NodeKind, requiredMode?: ModelQueryM
     void hydrateModelCatalogBucket(kind, requiredMode)
   }, [kind, requiredMode, generation])
 
+  return state
+}
+
+export function useCatalogStoreState(): CatalogStoreState {
+  const state = useSyncExternalStore(subscribeCatalogStore, getCatalogStoreState, getCatalogStoreState)
+  const fullModelsLoaded = state.status === 'ready' ? state.data.fullModelsLoaded : false
+  const generation = useSyncExternalStore(subscribeCatalogStore, getCatalogStoreGeneration, getCatalogStoreGeneration)
+  useEffect(() => {
+    if (state.status === 'uninitialized') {
+      void hydrateModelCatalog()
+    } else if (state.status === 'ready' && !fullModelsLoaded) {
+      void hydrateModelCatalog({ force: true })
+    }
+  }, [state.status, fullModelsLoaded, generation])
   return state
 }
 

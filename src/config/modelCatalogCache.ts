@@ -1,4 +1,3 @@
-import React from 'react'
 import {
   annotateCatalogModelContextWindows, getWorkbenchModelCatalogHealth, getWorkbenchModelCatalogSnapshot,
   listWorkbenchModelCatalogMappings, listWorkbenchModelCatalogModels, listWorkbenchModelCatalogVendors,
@@ -821,20 +820,6 @@ export function selectModelOptionsState(
   store.lastProjectedByKey.set(cacheKey, result)
   store.projectedOptionsMemo.set(cacheKey, result)
   return result
-}
-
-export function useCatalogStoreState(): CatalogStoreState {
-  const state = React.useSyncExternalStore(subscribeCatalogStore, getCatalogStoreState, getCatalogStoreState)
-  const fullModelsLoaded = state.status === 'ready' ? state.data.fullModelsLoaded : false
-  const generation = store.generation
-  React.useEffect(() => {
-    if (state.status === 'uninitialized') {
-      void hydrateModelCatalog()
-    } else if (state.status === 'ready' && !fullModelsLoaded) {
-      void hydrateModelCatalog({ force: true })
-    }
-  }, [state.status, fullModelsLoaded, generation])
-  return state
 }
 
 export async function readCatalogModelByIdentity(

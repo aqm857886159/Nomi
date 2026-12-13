@@ -9,9 +9,9 @@ import { vendorFieldLossNoticeAt } from '../../../electron/shared/vendorFieldLos
 import {
   hydrateModelCatalog,
   notifyModelOptionsRefresh,
-  useCatalogStoreState,
   type RendererCatalogSnapshot,
 } from '../../config/modelCatalogCache'
+import { useCatalogStoreState } from '../../config/useModelOptions'
 import { assertNever } from '../../../electron/shared/contracts/remoteState'
 
 export type OnboardingVendorMeta = {

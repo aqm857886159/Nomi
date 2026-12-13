@@ -21,7 +21,7 @@
     },
     {
       "path": "src/config/modelCatalogCache.ts",
-      "symbol": "useCatalogStoreState"
+      "symbol": "hydrateModelCatalogBucket"
     }
   ],
   "forbidden_derivations": [],

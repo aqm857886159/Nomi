@@ -11,9 +11,9 @@ import { assertNever } from '../../../../electron/shared/contracts/remoteState'
 import {
   hydrateModelCatalog,
   notifyModelOptionsRefresh,
-  useCatalogStoreState,
   type RendererCatalogSnapshot,
 } from '../../../config/modelCatalogCache'
+import { useCatalogStoreState } from '../../../config/useModelOptions'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import { isCandidateVendor, resolvedVendorLineageRoot } from '../../../../electron/shared/vendorLineage'
 import { isComfyuiVendorKey } from '../../../workbench/generationCanvas/model/comfyuiVendor'

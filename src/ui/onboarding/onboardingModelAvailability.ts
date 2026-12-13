@@ -6,7 +6,7 @@ import {
 } from '../../../electron/shared/builtinVendorIdentity'
 import { vendorFieldLossNoticeAt } from '../../../electron/shared/vendorFieldLossNotice'
 import { assertNever } from '../../../electron/shared/contracts/remoteState'
-import { useCatalogStoreState } from '../../config/modelCatalogCache'
+import { useCatalogStoreState } from '../../config/useModelOptions'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { trackOnboardingPromptShownOnce } from '../../workbench/onboarding/onboardingState'
 import type { DreaminaStatus } from './DreaminaMemberCard'

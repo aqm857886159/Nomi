@@ -17,8 +17,8 @@ import type { ModelCatalogModelDto } from '../../api/modelCatalogApi'
 import {
   hydrateModelCatalog,
   notifyModelOptionsRefresh,
-  useCatalogStoreState,
 } from '../../../config/modelCatalogCache'
+import { useCatalogStoreState } from '../../../config/useModelOptions'
 import { assertNever } from '../../../../electron/shared/contracts/remoteState'
 import { listWorkbenchSkills, type SkillListItemDto } from '../../api/skillApi'
 import { skillForKey, skillLabelForKey } from '../../skillLibrary/skillDisplay'

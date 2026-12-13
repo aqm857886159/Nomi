@@ -17,7 +17,7 @@ import { WorkbenchButton } from '../../design'
 import { openApimartConnect } from '../../ui/onboarding/apimartConnectRoute'
 import { pickRecoverableAssistantBrain, type RecoverableTextBrain } from './assistantModelIdentity'
 import { assertNever } from '../../../electron/shared/contracts/remoteState'
-import { useCatalogStoreState } from '../../config/modelCatalogCache'
+import { useCatalogStoreState } from '../../config/useModelOptions'
 import { upsertWorkbenchModelCatalogModel } from '../api/modelCatalogApi'
 
 type CardState = 'prompt' | 'enabling' | 'done'
