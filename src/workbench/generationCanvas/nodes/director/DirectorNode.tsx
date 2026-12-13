@@ -15,6 +15,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconMaximize, IconMovie } from '@tabler/icons-react'
 import { WorkbenchButton } from '../../../../design'
+import { logRendererWarn } from '../../../../desktop/rendererLog'
 import { lazyWithChunkBoundary } from '../../../../ui/chunkBoundary'
 import { cn } from '../../../../utils/cn'
 import { GenerationPageLayer } from '../../../generation/pageLayer'
@@ -142,7 +143,7 @@ function DirectorNode({ node: rawNode, selected, readOnly = false }: Props): JSX
 
   const handleClose = React.useCallback(() => {
     setGenerationPageLayerTenantOpen('director', node.id, false)
-    void persistActiveWorkbenchProjectNow().catch(() => {})
+    void persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('director-close-persist-failed', { nodeId: node.id }, error))
   }, [node.id])
 
   return (

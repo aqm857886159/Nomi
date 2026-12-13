@@ -1,6 +1,7 @@
 // 自动检查更新的纯逻辑：何时查、要不要查、哪次发现该通知、失败怎么归类。
 // 不碰 electron：autoUpdater.ts 负责接线，这里只管可用假时钟测的规则。
 import { projectDomainProblem, type NomiProblemIdentity } from '../shared/observability/errorTaxonomy'
+import { logWarn } from '../logging/logger'
 
 /** 启动后首查延迟：让出启动期的网络与 CPU（项目、渲染、模型表），又够短，当次会话就能看到。 */
 export const AUTO_CHECK_FIRST_DELAY_MS = 30_000
@@ -63,7 +64,7 @@ export function createAutoCheckScheduler(deps: AutoCheckDeps): { start: () => vo
     // 先排下一轮：失败不加速重试，也不会因为一次异常断掉整条调度。
     schedule(interval)
     if (deps.busy()) return
-    try { await deps.run() } catch { /* 静默检查的失败不打扰用户 */ }
+    try { await deps.run() } catch (error) { logWarn('update', 'update-auto-check-failed', undefined, error) }
   }
 
   return {

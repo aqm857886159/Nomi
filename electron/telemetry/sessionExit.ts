@@ -4,6 +4,7 @@ import { readJsonFile, writeJsonFileAtomic } from '../jsonFile'
 import { getSettingsRoot } from '../settings/settingsRoot'
 import { registerQuitDrain } from '../quitTeardown'
 import { isDesktopMainLaunch, type ProcessLaunchInput } from '../productionRun/desktopLaunchIntent'
+import { logWarn } from '../logging/logger'
 import { LAST_EXIT_VALUES, type LastExit } from '../shared/contracts/telemetry'
 
 // 「上一次是怎么结束的」——`app.started.lastExit` 的唯一来源（2026-11-13）。
@@ -70,7 +71,7 @@ function readMarker(markerPath: string): LastExit {
  */
 export function startSessionExitTracking(deps: SessionExitDeps): LastExit {
   if (!deps.enabled) {
-    try { fs.rmSync(deps.markerPath, { force: true }) } catch { /* 删不掉就留着，下次开着时照常读 */ }
+    try { fs.rmSync(deps.markerPath, { force: true }) } catch (error) { logWarn('telemetry', 'session-exit-marker-remove-failed', undefined, error) }
     return 'unknown'
   }
   const previous = readMarker(deps.markerPath)
@@ -78,7 +79,7 @@ export function startSessionExitTracking(deps: SessionExitDeps): LastExit {
   let state: string = RUNNING
   const write = (next: string) => {
     state = next
-    try { writeJsonFileAtomic(deps.markerPath, { schemaVersion: 1, state: next }) } catch { /* 标记写不了只影响下一次的这一格（会读成 unknown / abnormal） */ }
+    try { writeJsonFileAtomic(deps.markerPath, { schemaVersion: 1, state: next }) } catch (error) { logWarn('telemetry', 'session-exit-marker-write-failed', { state: next }, error) }
   }
   const settled = () => state !== RUNNING && state !== PENDING_UNRESPONSIVE
   const recordIncident = (incident: LastExit) => { if (!settled()) write(incident) }

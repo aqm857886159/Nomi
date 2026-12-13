@@ -182,7 +182,7 @@ test('scope checkout recovers a GitHub connection failure without an annotation 
   assert.equal(git(work, 'rev-parse', '--is-shallow-repository'), 'true')
   assert.doesNotMatch(git(work, 'config', '--local', '--list'), /extraheader|credential/)
   assert.deepEqual(gitNameStatus(['diff', '--name-status', '--find-renames', base, head, '--'], { cwd: work }),
-    [{ status: 'R090', path: '新文件.md' }])
+    [{ status: 'R090', path: '新文件.md', oldPath: '原始.md' }])
   const classify = (profileEnv) => spawnSync(process.execPath, ['scripts/select-quality-gate-profile.mjs'], { cwd: work, env: profileEnv, encoding: 'utf8' })
   const profile = classify(env)
   assert.equal(profile.status, 0, profile.stderr)
