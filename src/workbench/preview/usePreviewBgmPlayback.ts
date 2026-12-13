@@ -1,7 +1,11 @@
 import React from 'react'
 import type { TimelineClip } from '../timeline/timelineTypes'
-import { resolveVideoClipMediaTimeSeconds } from '../player/timelinePlayback'
 import { resolvePreviewMediaVolume } from '../timeline/clipAudio'
+import {
+  createMediaPlayheadSyncTracker,
+  syncMediaElementAudio,
+  syncMediaElementPlayhead,
+} from './previewMediaSync'
 
 type BgmPlaybackState = {
   playing: boolean
@@ -9,44 +13,46 @@ type BgmPlaybackState = {
   fps: number
   volume: number
   muted: boolean
+  seekEpoch?: number
 }
 
 /**
- * 预览区配乐（BGM）<audio> 播放。与画面 <video> 平行：playhead → currentTime 同步（同一套播放感知
- * 阈值 + offset 公式）、跟随 playing 播放/暂停、共享音量/静音控件。play() 失败不致命（BGM 缺位不应
- * 打断画面）。从 TimelinePreview 抽出（R9 防巨壳：媒体播放是独立关切，与组件渲染/导出解耦）。
+ * 预览区配乐（BGM）<audio> 播放。与画面 <video> 共用 previewMediaSync 显式寻道闸与幂等音量写入：
+ * 稳态连续播放期绝不因 0.3s 漂移重寻道 <audio>，音量与静音仅在真实变化时写入 DOM。
  */
 export function usePreviewBgmPlayback(
   audioClip: TimelineClip | null,
   state: BgmPlaybackState,
 ): { audioRef: React.MutableRefObject<HTMLAudioElement | null>; audioUrl: string } {
   const audioRef = React.useRef<HTMLAudioElement | null>(null)
+  const trackerRef = React.useRef(createMediaPlayheadSyncTracker())
   const audioUrl = audioClip?.url || ''
-  const { playing, playheadFrame, fps, volume, muted } = state
+  const { playing, playheadFrame, fps, volume, muted, seekEpoch = 0 } = state
 
-  // playhead → currentTime 同步。
-  React.useEffect(() => {
-    const audio = audioRef.current
-    if (!audio || !audioClip?.url) return
-    const nextTime = resolveVideoClipMediaTimeSeconds({ clip: audioClip, playheadFrame, fps })
-    if (!Number.isFinite(nextTime)) return
-    const threshold = playing ? 0.3 : 0.04
-    if (Math.abs(audio.currentTime - nextTime) < threshold) return
-    audio.currentTime = nextTime
-  }, [fps, playheadFrame, audioClip, playing])
+  // playhead → currentTime 同步（仅暂停 / 显式 seekEpoch / 片段切换 / 起播）。
+  React.useEffect(() => syncMediaElementPlayhead({
+    media: audioRef.current,
+    clip: audioClip,
+    mediaUrl: audioUrl,
+    playheadFrame,
+    fps,
+    playing,
+    seekEpoch,
+    tracker: trackerRef.current,
+  }), [fps, playheadFrame, audioClip, audioUrl, playing, seekEpoch])
 
-  // 音量/静音（与画面音轨共享控件）。
+  // 音量/静音（与画面音轨共享控件，仅差值 > 0.001 或静音状态变化时写入）。
   React.useEffect(() => {
     const audio = audioRef.current
     if (!audio) return
-    audio.volume = resolvePreviewMediaVolume(audioClip, playheadFrame, volume, muted)
-    audio.muted = muted
+    const nextVolume = resolvePreviewMediaVolume(audioClip, playheadFrame, volume, muted)
+    syncMediaElementAudio(audio, nextVolume, muted)
   }, [audioUrl, audioClip, playheadFrame, volume, muted])
 
   // 播放/暂停跟随时间轴 playing。
   React.useEffect(() => {
     const audio = audioRef.current
-    if (!audio || !audioClip?.url) return
+    if (!audio || !audioUrl) return
     if (playing) {
       void audio.play().catch(() => { /* autoplay/解码失败：静默，不阻断画面 */ })
       return
@@ -58,7 +64,7 @@ export function usePreviewBgmPlayback(
         // jsdom 无媒体控制
       }
     }
-  }, [playing, audioClip?.url])
+  }, [playing, audioUrl])
 
   return { audioRef, audioUrl }
 }

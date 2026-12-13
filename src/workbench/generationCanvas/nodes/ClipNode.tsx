@@ -49,7 +49,7 @@ import { formatClipNodeDuration, resolveClipNodeVisualMode } from './clipNodeVis
 import { buildClipNodeExportTasks, type ClipNodeExportScope } from './clipNodeExport'
 import { dispatchTimelineShortcut } from '../../timeline/timelineShortcuts'
 import { canvasWindowInput, SHORTCUT_SURFACE_ATTRIBUTE } from '../../shortcutSurface'
-import { useTimelinePlaybackClock } from '../../timeline/useTimelinePlaybackClock'
+import { useExplicitSeekPlayhead, useTimelinePlaybackClock } from '../../timeline/useTimelinePlaybackClock'
 import { readVideoDurationSeconds } from '../../../media/videoDurationProbe'
 
 type Props = { node: unknown; selected: boolean; readOnly?: boolean }
@@ -82,7 +82,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
     .map((edge) => state.nodes.find((candidate) => candidate.id === edge.source))
     .filter((candidate): candidate is GenerationCanvasNode => Boolean(candidate?.result?.url && (candidate.result.type === 'image' || candidate.result.type === 'video'))))
   const [pickerOpen, setPickerOpen] = React.useState(false)
-  const [playheadFrame, setPlayheadFrame] = React.useState(0)
+  const { playheadFrame, seekEpoch, setPlaybackFrame, seekPlayheadFrame } = useExplicitSeekPlayhead()
   const [playing, setPlaying] = React.useState(false)
   const [exporting, setExporting] = React.useState<ClipNodeExportAction | null>(null)
   const [exportScope, setExportScope] = React.useState<ClipNodeExportScope>('full')
@@ -146,16 +146,15 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
   }, [selected])
 
   React.useEffect(() => {
-    const endFrame = timeline.tracks[0]?.clips.at(-1)?.endFrame ?? 0
-    setPlayheadFrame((current) => Math.min(current, endFrame))
-  }, [timeline])
+    setPlaybackFrame((current) => Math.min(current, durationFrames))
+  }, [durationFrames, setPlaybackFrame])
 
   useTimelinePlaybackClock({
     playing,
     playheadFrame,
     durationFrame: durationFrames,
     fps: timeline.fps,
-    onPlayheadChange: setPlayheadFrame,
+    onPlayheadChange: setPlaybackFrame,
     onPlayingChange: setPlaying,
   })
 
@@ -313,7 +312,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
   const selectClip = React.useCallback((clipId: string, frame: number) => {
     if (!selected) selectNode(node.id)
     persist({ ...meta, selectedClipId: clipId.replace(/^clip-/, '') }, { history: false })
-    setPlayheadFrame(frame)
+    seekPlayheadFrame(frame)
     setPlaying(false)
     setEditingOpen(true)
     setExportMenuOpen(false)
@@ -498,7 +497,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
         splitMode: false,
       }, (action) => {
         switch (action.type) {
-          case 'nudge-playhead': setPlayheadFrame((frame) => Math.max(0, Math.min(durationFrames, frame + action.delta))); break
+          case 'nudge-playhead': seekPlayheadFrame((frame) => Math.max(0, Math.min(durationFrames, frame + action.delta))); break
           case 'remove-selection': handleRemoveClip(activeClip.id); break
           case 'split-primary': handleSplitClip(activeClip.id, playheadFrame); break
           case 'duplicate-primary': handleDuplicateClip(activeClip.id); break
@@ -567,8 +566,9 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
             timeline={timelineForView}
             playheadFrame={playheadFrame}
             playing={playing}
+            seekEpoch={seekEpoch}
             onPlayingChange={setPlaying}
-            onPlayheadChange={setPlayheadFrame}
+            onPlayheadChange={seekPlayheadFrame}
             onClose={closeEditing}
           />
         </div>, document.body,
