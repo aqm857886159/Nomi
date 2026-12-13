@@ -178,9 +178,13 @@ try {
   const vendorSection = win.locator('[data-vendor-preference-order]')
   await vendorSection.waitFor({ timeout: DEFAULT_TIMEOUT_MS })
   await vendorSection.scrollIntoViewIfNeeded()
-  const twoListTitles = await win.locator('[data-vendor-preference-order] h3, [data-model-box-order] h3').allInnerTexts()
-  check(twoListTitles[0]?.trim() === '同一个模型多家都有，默认走哪家' && twoListTitles[1]?.trim() === '模型框里显示哪些、排在哪',
-    `两张表的标题与拍板样张逐字一致（${twoListTitles.map((text) => text.trim()).join(' / ')}）`)
+  // Settings Option C (PR #1846) 将模型框入口改用单行 SettingsRow（无外层 <h3>），
+  // 优先供应商保留 SettingsGroup <h3>；两处标题文案均保持不变。
+  const vendorTitle = (await win.locator('[data-vendor-preference-order] h3').innerText()).trim()
+  const modelBoxOpen = win.locator('[data-model-box-order] [data-model-box-open]')
+  const modelBoxTitleVisible = await modelBoxOpen.getByText('模型框里显示哪些、排在哪', { exact: true }).isVisible()
+  check(vendorTitle === '同一个模型多家都有，默认走哪家' && modelBoxTitleVisible,
+    `两张表的标题与拍板样张逐字一致（${vendorTitle} / ${modelBoxTitleVisible ? '模型框里显示哪些、排在哪' : (await modelBoxOpen.innerText()).trim()}）`)
   await snap(win, 'after-settings-two-lists.png', win.locator('[data-settings-dialog]'))
   section = await openImageOrder(win)
   const rowIds = async () => section.locator('[data-model-box-row]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-model-box-row')))
