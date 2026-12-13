@@ -48,7 +48,7 @@ export function ScreenshotHotkeySection(): JSX.Element {
     option.replace('CommandOrControl', '⌘').replace('Alt', '⌥').replace('Shift', '⇧').replace(/\+/g, '')
 
   return (
-    <div className="divide-y divide-nomi-line">
+    <div className="divide-y divide-nomi-line-soft">
       <SettingsRow
         wideHint
         title={t('settings.general.screenshot')}

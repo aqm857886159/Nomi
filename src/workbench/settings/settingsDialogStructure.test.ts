@@ -527,4 +527,39 @@ describe('settings dialog structure', () => {
     expect(html).not.toContain('aria-label="undefined"')
     expect(html).toContain(`>${zhCN.theme.light}<`)
   })
+
+  // 2026-12-13 UI-1 + UI-4 用户拍板「按照推荐全部一起落地」：
+  // 消灭设置页与同族面的通栏 border-y/divide-y 硬横线汤，升级为圆角柔和色块卡 + 软细线；
+  // 分镜表去双轨线、时间轴工具组去切口硬框。
+  it('uses rounded tonal grouped cards with soft dividers across Settings and sibling surfaces (UI-1 + UI-4)', () => {
+    const primitives = readCode(path.join(settingsDirectory, 'SettingsPrimitives.tsx'))
+    expect(primitives).toContain('overflow-hidden rounded-nomi-lg border border-nomi-line-soft bg-nomi-ink-05/40 divide-y divide-nomi-line-soft')
+    expect(primitives).not.toContain('border-y border-nomi-line')
+    expect(primitives).not.toContain('divide-y divide-nomi-line ')
+
+    for (const file of [
+      'src/workbench/settings/AttentionSoundSection.tsx',
+      'src/workbench/settings/ScreenshotHotkeySection.tsx',
+      'src/workbench/settings/TelemetrySection.tsx',
+      'src/ui/community/FeedbackShareContent.tsx',
+      'src/workbench/onboarding/OnboardingChecklist.tsx',
+      'src/ui/onboarding/AdapterTaskWorkspace.tsx',
+      'src/ui/onboarding/ModelCapabilitySummary.tsx',
+      'src/ui/onboarding/ModelCapabilityEditor.tsx',
+      'src/ui/onboarding/ModelSettingsWorkspacePages.tsx',
+      'src/ui/onboarding/ModelSettingsSecondaryPages.tsx',
+    ]) {
+      const code = readCode(path.join(process.cwd(), file))
+      expect(code, `${file} 不应保留通栏硬横线 border-y border-nomi-line`).not.toMatch(/\bborder-y\s+border-nomi-line(?![\w-])/)
+      expect(code, `${file} 不应保留重色分割线 divide-y divide-nomi-line`).not.toMatch(/\bdivide-y\s+divide-nomi-line(?![\w-])/)
+    }
+
+    const storyboardTable = readCode(path.join(process.cwd(), 'src/workbench/creation/storyboard/StoryboardShotTable.tsx'))
+    expect(storyboardTable).not.toContain('divide-y divide-nomi-line-soft')
+    expect(storyboardTable).toContain('rounded-nomi-lg border border-nomi-line-soft')
+
+    const previewBar = readCode(path.join(process.cwd(), 'src/workbench/preview/PreviewControlBar.tsx'))
+    expect(previewBar).not.toContain('-top-[7px]')
+    expect(previewBar).toContain('bg-nomi-ink-05/70')
+  })
 })
