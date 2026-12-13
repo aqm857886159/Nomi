@@ -15,16 +15,22 @@ export type TaskCenterOverlayRect = Readonly<{
 
 type TaskCenterOverlayState = {
   rect: TaskCenterOverlayRect | null
+  openRequestSeq: number
 }
 
 export const useTaskCenterOverlayStore = create<TaskCenterOverlayState>(() => ({
   rect: null,
+  openRequestSeq: 0,
 }))
 
 export const taskCenterOverlayStoreLifetime = declareStoreLifetime({
   store: 'useTaskCenterOverlayStore',
-  fields: { rect: 'window' },
+  fields: { rect: 'window', openRequestSeq: 'window' },
 })
+
+export function requestTaskCenterOpen(): void {
+  useTaskCenterOverlayStore.setState((state) => ({ openRequestSeq: state.openRequestSeq + 1 }))
+}
 
 export function setTaskCenterOverlayRect(next: TaskCenterOverlayRect | null): void {
   const prev = useTaskCenterOverlayStore.getState().rect

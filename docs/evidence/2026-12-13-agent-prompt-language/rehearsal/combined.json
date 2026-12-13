@@ -1,0 +1,145 @@
+{
+  "script": "agent-prompt-language.rehearsal.walk.mjs",
+  "label": "report",
+  "mode": "rehearsal-fixture-brain",
+  "startedAt": "2026-12-13T02:23:27.901Z",
+  "finishedAt": "2026-12-13T02:23:56.210Z",
+  "result": "passed",
+  "mediaSpendCalls": 0,
+  "guardSelfCheck": {
+    "probedEndpoints": [
+      "/v1/videos/generations",
+      "/v1/images/generations"
+    ],
+    "allBlockedBeforeNetwork": true,
+    "fixtureMediaReceived": 0,
+    "netLogBlockedCount": 2
+  },
+  "cases": [
+    {
+      "id": "en-draft",
+      "uiLocale": "en",
+      "verifiedRendererLocale": "en",
+      "verifiedMainLocale": "en",
+      "model": "agent-runtime-loopback/agent-runtime-text",
+      "promptPreview": "Macro close-up in a pitch-dark room as a wooden match ignites a single wax candle wick, warm golden flame illuminating shadows on the table, slow push-in.",
+      "cjkRatio": 0,
+      "cjkPercent": "0.0%",
+      "hanChars": 0,
+      "totalNonSpaceChars": 129,
+      "calledSearchLibrary": false,
+      "tokenUsage": {
+        "replies": 2,
+        "input": 16,
+        "output": 14,
+        "cacheRead": 6,
+        "cacheWrite": 0,
+        "total": 36
+      },
+      "spendCardDismissed": 0,
+      "noGenerationGuard": {
+        "productionRunJobs": 0,
+        "canvasNodeRuns": 0,
+        "fixtureMediaCalls": 0,
+        "nonBrainRequests": 0
+      },
+      "passed": true,
+      "problems": [],
+      "outboundRequestCheck": {
+        "ok": true,
+        "hasSearchLibraryTool": true,
+        "publishedToolCount": 30,
+        "problems": []
+      }
+    },
+    {
+      "id": "zh-draft",
+      "uiLocale": "zh-CN",
+      "verifiedRendererLocale": "zh-CN",
+      "verifiedMainLocale": "zh-CN",
+      "model": "agent-runtime-loopback/agent-runtime-text",
+      "promptPreview": "昏暗静谧的房间里，一根火柴划亮后靠近蜡烛棉芯将其点燃，暖金色火苗缓缓升起照亮木桌纹理，特写慢推镜头。",
+      "cjkRatio": 0.92,
+      "cjkPercent": "92.0%",
+      "hanChars": 46,
+      "totalNonSpaceChars": 50,
+      "calledSearchLibrary": false,
+      "tokenUsage": {
+        "replies": 2,
+        "input": 16,
+        "output": 14,
+        "cacheRead": 6,
+        "cacheWrite": 0,
+        "total": 36
+      },
+      "spendCardDismissed": 0,
+      "noGenerationGuard": {
+        "productionRunJobs": 0,
+        "canvasNodeRuns": 0,
+        "fixtureMediaCalls": 0,
+        "nonBrainRequests": 0
+      },
+      "passed": true,
+      "problems": [],
+      "outboundRequestCheck": {
+        "ok": true,
+        "hasSearchLibraryTool": true,
+        "publishedToolCount": 30,
+        "problems": []
+      }
+    },
+    {
+      "id": "zh-search-library",
+      "uiLocale": "zh-CN",
+      "verifiedRendererLocale": "zh-CN",
+      "verifiedMainLocale": "zh-CN",
+      "model": "agent-runtime-loopback/agent-runtime-text",
+      "promptPreview": "昏暗温馨的房间里，铺着亚麻桌布的橡木桌上放着琥珀色玻璃大豆蜡烛，火柴触碰棉芯瞬间燃起火苗，火星慢动作散落，细烟袅袅升起，镜头缓慢升拉，背景串灯化作柔和散景。",
+      "cjkRatio": 0.9103,
+      "cjkPercent": "91.0%",
+      "hanChars": 71,
+      "totalNonSpaceChars": 78,
+      "calledSearchLibrary": true,
+      "searchLibraryResultCount": 1,
+      "searchLibraryTitles": [
+        "烛光氛围短片"
+      ],
+      "searchLibraryMatchedTerms": [
+        "烛光氛围短片",
+        "琥珀",
+        "大豆",
+        "亚麻",
+        "橡木",
+        "木桌",
+        "散景",
+        "串灯",
+        "棉芯",
+        "火柴"
+      ],
+      "tokenUsage": {
+        "replies": 3,
+        "input": 24,
+        "output": 21,
+        "cacheRead": 9,
+        "cacheWrite": 0,
+        "total": 54
+      },
+      "spendCardDismissed": 0,
+      "noGenerationGuard": {
+        "productionRunJobs": 0,
+        "canvasNodeRuns": 0,
+        "fixtureMediaCalls": 0,
+        "nonBrainRequests": 0
+      },
+      "passed": true,
+      "problems": [],
+      "outboundRequestCheck": {
+        "ok": true,
+        "hasSearchLibraryTool": true,
+        "publishedToolCount": 30,
+        "problems": []
+      }
+    }
+  ],
+  "failure": null
+}

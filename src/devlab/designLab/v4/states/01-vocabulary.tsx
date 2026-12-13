@@ -14,7 +14,7 @@ import { NomiEntryPreview } from '../../../../ui/app-shell/shell/ShellNomiEntry'
 import { TooltipProvider } from '../../../../design'
 import type { V4DockStatus } from '../../../../workbench/ai/v4/agentPanelV4DockStatus'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from '../../../../workbench/ai/v4/AgentPanelV4Message'
-import { V4ErrorBar, V4ToolReceipt } from '../../../../workbench/ai/v4/AgentPanelV4Receipt'
+import { V4ErrorBar, V4ToolFailureRow, V4ToolReceipt } from '../../../../workbench/ai/v4/AgentPanelV4Receipt'
 import { V4FlowRow } from '../../../../workbench/ai/v4/AgentPanelV4Panel'
 import { useV4Labels } from '../../../../workbench/ai/v4/agentPanelV4Labels'
 import type { ToolReceipt, V4AssistantStatus } from '../../../../workbench/ai/v4/agentPanelV4Types'
@@ -81,6 +81,24 @@ function RetryStretchCell({ only }: { only: 'group' | 'process' }): JSX.Element 
   return (
     <Piece>
       <V4FlowRow item={item} darkMode={false} />
+    </Piece>
+  )
+}
+
+/** 过程明细里的工具级失败：紧凑一行（红标 + 一句话 + 展开 + 一个动作），不占整轮终止用的 errorbar。 */
+function ToolFailureRowCell({ locale }: { locale: 'zh-CN' | 'en' }): JSX.Element {
+  const ready = useV4Locale(locale)
+  const fx = useV4Fixtures()
+  const reason = fx.t('agentPanelV4.capErrMoveOverlapSummary')
+  if (!ready) return <Piece><div /></Piece>
+  return (
+    <Piece>
+      <V4ToolFailureRow
+        reason={reason}
+        localizedReason={reason}
+        failure={{ code: 'move_overlap', recoveryAction: 'refresh-state', targetSurface: 'preview' }}
+        onAction={() => undefined}
+      />
     </Piece>
   )
 }
@@ -380,6 +398,20 @@ export const V4_VOCABULARY_STATES: readonly LabState[] = [
     source: '2026-09-06-agent-panel-v4.md · Vocabulary 板',
     coverage: 'component-only',
     render: () => <ReceiptCell pick="error" />,
+  },
+  {
+    id: 'v4-tool-failure-row',
+    name: '③ 过程明细里的工具失败 · 紧凑行（一句话 + 展开 + 一个动作；整轮终止才用红色错误条）',
+    source: '2026-12-12 Agent 错误恢复 · 架构评审 P1-11',
+    coverage: 'component-only',
+    render: () => <ToolFailureRowCell locale="zh-CN" />,
+  },
+  {
+    id: 'v4-tool-failure-row-en',
+    name: '③ 过程明细里的工具失败 · 紧凑行（英文）',
+    source: '2026-12-12 Agent 错误恢复 · 架构评审 P1-11',
+    coverage: 'component-only',
+    render: () => <ToolFailureRowCell locale="en" />,
   },
   {
     id: 'v4-tool-skill',

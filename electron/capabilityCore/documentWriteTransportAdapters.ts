@@ -1,4 +1,4 @@
-import { safeTransportFailure } from "./transportFailure";
+import { safeTransportFailure, throwInputInvalid } from "./transportFailure";
 import { CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODE_SET } from "../shared/surfacePortBinding";
 import type { RuntimeToolCall, RuntimeToolDecision } from "../shared/agentCapabilities/transportContracts";
 import {
@@ -43,7 +43,13 @@ function safeFailure(error: unknown): Extract<RuntimeToolDecision, { ok: false }
  */
 function documentTarget(target: TargetRef, documentId: string): Extract<TargetRef, { kind: "document" }> {
   if (target.kind !== "document") return { kind: "document", documentId, anchor: { kind: "whole-document" } };
-  if (target.documentId !== documentId) throw new Error("capability_input_invalid");
+  if (target.documentId !== documentId) {
+    throwInputInvalid(new Error("target.documentId mismatch"), {
+      exactMessage: true,
+      detail: "target.documentId does not match the active documentId",
+      issues: [{ path: "target.documentId", kind: "invalid", note: "target.documentId does not match the active documentId" }],
+    });
+  }
   return target;
 }
 

@@ -97,15 +97,19 @@ describe('生成域里每一次有意的拒绝都带码', () => {
 // 参数里可能有用户的文稿正文与素材路径。
 describe("媒体/导出这条路的失败也说清是哪一格", () => {
   const adapter = fs.readFileSync(path.join(process.cwd(), 'electron/capabilityCore/phase4SurfaceTransportAdapters.ts'), 'utf8')
+  const failureHelper = fs.readFileSync(path.join(process.cwd(), 'electron/capabilityCore/transportFailure.ts'), 'utf8')
 
   it("两个失败点都走共用的那一个组装处，不再各自返回裸码", () => {
     expect(adapter).toContain('safeTransportFailure')
+    expect(adapter).toContain('throwInputInvalid')
     expect(adapter, '输入不合法那一格原来是 `catch { return {code, message: code} }`——理由整个丢掉了')
       .not.toContain('return { ok: false, code: "capability_input_invalid", message: "capability_input_invalid" }')
   })
 
   it("字段级理由只取字段名与期望类型，绝不取收到的值", () => {
-    const detail = adapter.slice(adapter.indexOf('function zodFieldDetail'), adapter.indexOf('function safeFailure'))
+    const start = failureHelper.indexOf('export function zodFieldDetail')
+    const end = failureHelper.indexOf('export function issuesFromTransportError')
+    const detail = failureHelper.slice(start, end)
     expect(detail).toContain('path')
     expect(detail).toContain('expected')
     expect(detail, '一旦这里开始读 `received`，用户的文稿正文就会流到模型那里').not.toContain('received')

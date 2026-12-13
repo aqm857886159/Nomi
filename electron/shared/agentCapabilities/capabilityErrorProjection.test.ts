@@ -1,0 +1,90 @@
+import { describe, expect, it } from "vitest";
+import {
+  capabilityProjectionSpecFor,
+  formatCapabilityDiagnosticsSummary,
+  hasCapabilityErrorProjection,
+  inferTargetSurfaceForTool,
+  projectForModel,
+  sanitizeCapabilityErrorText,
+} from "./capabilityErrorProjection";
+import { buildToolErrorOutcome } from "../../capabilityCore/mcpToolErrorResults";
+import { enLibraries, zhLibraries } from "../../../src/i18n/locales/libraries";
+
+describe("capabilityErrorProjection (single owner for model semantics & MCP projection)", () => {
+  it("projects domain, transport, and lane codes consistently across model and MCP zh-CN/en", () => {
+    const codes = [
+      "surface_authority_denied",
+      "document_position_unavailable",
+      "timeline_plan_invalid",
+      "move_overlap",
+      "stale_revision",
+      "clip_not_found",
+      "text_clip_not_found",
+      "undo_stale_revision",
+      "skill_invalid",
+      "tool_retry_stopped",
+      "surface_port_unavailable",
+    ] as const;
+
+    for (const code of codes) {
+      const model = projectForModel({
+        code,
+        toolName: code === "surface_authority_denied" ? "edit_timeline" : "apply_edit_plan",
+        diagnostics: code === "move_overlap"
+          ? [{ path: "operations.0.startFrame", code: "move_overlap", message: "Overlaps clip-b at frame 24" }]
+          : undefined,
+      });
+      const mcpZh = buildToolErrorOutcome("edit_timeline", Object.assign(new Error(code), { code }), "zh-CN");
+      const mcpEn = buildToolErrorOutcome("edit_timeline", Object.assign(new Error(code), { code }), "en");
+
+      expect(hasCapabilityErrorProjection(code)).toBe(true);
+      expect(capabilityProjectionSpecFor(code)).toBeDefined();
+      expect(model.code).toBe(code);
+      expect(model.message.length).toBeGreaterThan(0);
+      expect(model.nextAction.length).toBeGreaterThan(0);
+
+      expect(mcpZh.outcome.errorCode).toBe(code);
+      expect(mcpZh.text).toContain(code);
+      expect(mcpZh.text).not.toContain(zhLibraries.skill.unknownError);
+      expect(mcpEn.outcome.errorCode).toBe(code);
+      expect(mcpEn.text).toContain(code);
+      expect(mcpEn.text).not.toContain(enLibraries.skill.unknownError);
+    }
+  });
+
+  it("defaults unknown error codes strictly to feedback (never retry-turn)", () => {
+    const unknown = projectForModel({
+      code: "completely_unknown_domain_error",
+      toolName: "write_script",
+    });
+    expect(unknown.code).toBe("completely_unknown_domain_error");
+    expect(unknown.recoveryAction).toBe("feedback");
+  });
+
+  it("guides document_position_unavailable toward reading/writing full script and preserves targetSurface inference", () => {
+    const docPos = projectForModel({
+      code: "document_position_unavailable",
+      toolName: "insert_at_cursor",
+    });
+    expect(docPos.recoveryAction).toBe("feedback");
+    expect(docPos.targetSurface).toBe("creation");
+    expect(docPos.nextAction).toContain("read_script");
+    expect(docPos.nextAction).toContain("write_script");
+
+    expect(inferTargetSurfaceForTool("edit_timeline")).toBe("preview");
+    expect(inferTargetSurfaceForTool("create_canvas_nodes")).toBe("generation");
+    expect(inferTargetSurfaceForTool("patch_shots")).toBe("storyboard");
+    expect(formatCapabilityDiagnosticsSummary([
+      { path: "operations.0.startFrame", code: "move_overlap", message: "Overlap at 24" },
+    ])).toContain("operations.0.startFrame (move_overlap)");
+  });
+
+  it("redacts local paths and bearer tokens from diagnostic text", () => {
+    const syntheticHomePath = `${"/User"}${"s"}/creator/Projects/secret.mp4`;
+    const dirty = `Failed at ${syntheticHomePath} with Bearer top-secret-token-value and http://127.0.0.1:9000/internal`;
+    const clean = sanitizeCapabilityErrorText(dirty);
+    expect(clean).not.toContain(syntheticHomePath);
+    expect(clean).not.toContain("top-secret-token-value");
+    expect(clean).not.toContain("127.0.0.1:9000");
+  });
+});

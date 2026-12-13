@@ -1,4 +1,4 @@
-import { safeTransportFailure } from "./transportFailure";
+import { safeTransportFailure, throwInputInvalid, zodFieldDetail } from "./transportFailure";
 import { CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODE_SET } from "../shared/surfacePortBinding";
 import type { RuntimeToolCall, RuntimeToolDecision } from "../shared/agentCapabilities/transportContracts";
 import { assetReadInputForAlias, type AssetReadInput } from "../shared/agentCapabilities/assetRead";
@@ -17,23 +17,6 @@ import {
   createRendererExportWriteVerifiedInvocationFactory,
   type VerifiedCapabilityInvocation,
 } from "./verifiedCapabilityInvocation";
-
-/**
- * 我们自己 schema 产生的**字段级**理由：只有字段名与期望类型，**绝不含收到的值**
- * （用户文稿正文、素材路径都可能在参数里）。判据与 `generationTransportAdapters` 那一份同形。
- */
-function zodFieldDetail(error: unknown): string | undefined {
-  const issues = error && typeof error === "object" ? (error as { issues?: unknown }).issues : undefined;
-  if (!Array.isArray(issues) || issues.length === 0) return undefined;
-  return issues.slice(0, 6).flatMap((issue) => {
-    if (!issue || typeof issue !== "object") return [];
-    const path = Array.isArray((issue as { path?: unknown }).path) ? (issue as { path: unknown[] }).path.join(".") : "";
-    const expected = typeof (issue as { expected?: unknown }).expected === "string"
-      ? (issue as { expected: string }).expected
-      : typeof (issue as { code?: unknown }).code === "string" ? (issue as { code: string }).code : "";
-    return [`${path || "(root)"}: ${expected || "invalid"}`];
-  }).join("; ") || undefined;
-}
 
 function safeFailure(error: unknown): Extract<RuntimeToolDecision, { ok: false }> {
   return safeTransportFailure(error, { allowedCodes: CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODE_SET,
@@ -107,8 +90,8 @@ export function createPiPhase4SurfaceTransportAdapter(input: Readonly<{
       let semanticInput: ExportWriteInput | undefined;
       try {
         semanticInput = exportWriteInputForAlias(call.toolName, call.args);
-      } catch {
-        throw Object.assign(new Error("capability_input_invalid"), { code: "capability_input_invalid" });
+      } catch (error) {
+        throwInputInvalid(error, { args: call.args });
       }
       if (!semanticInput) return null;
       if (disposed) throw Object.assign(new Error("surface_port_unavailable"), { code: "surface_port_unavailable" });
