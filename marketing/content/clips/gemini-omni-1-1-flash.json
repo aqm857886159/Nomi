@@ -1,0 +1,65 @@
+{
+  "slug": "gemini-omni-1-1-flash",
+  "clips": [
+    {
+      "id": "bili-bv17rl66qee5-21",
+      "workUrl": "https://www.bilibili.com/video/BV17RL66QEE5",
+      "start": 21.5,
+      "end": 29.5,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 852,
+        "h": 478
+      },
+      "width": 852,
+      "height": 478,
+      "bytes": 1038062,
+      "sha256": "c216647a24b02b6a609881fd3e226184100b9afd581996dcfd42da190b263271",
+      "posterSha256": "25af5756665f849129cfda67bd9803695c480d00944f6bb37b745023dd50488d",
+      "previewBytes": 251516,
+      "previewSha256": "1d00587a07db9e0d943b244fa152f385f22f17a68cca139fe8c67aaafbced17d",
+      "durationSec": 8
+    },
+    {
+      "id": "yt-kuyrq7szzsm-23",
+      "workUrl": "https://www.youtube.com/watch?v=KUyRq7szZsM",
+      "start": 23,
+      "end": 31,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 1280,
+        "h": 720
+      },
+      "width": 1280,
+      "height": 720,
+      "bytes": 2229154,
+      "sha256": "ca3ef7170c19fc203aea647e6cc422f06ef8214b8fae2c4045eac15b35c5f2b0",
+      "posterSha256": "9c8b7ee887cd139db4902dd93abbd69886702124f6f0bfc0369e9078b1d967dd",
+      "previewBytes": 217131,
+      "previewSha256": "2fa485955f7dd3f245679e6bead551342d79a6f47283323525752499d29d8daf",
+      "durationSec": 8
+    },
+    {
+      "id": "yt-kuyrq7szzsm-39",
+      "workUrl": "https://www.youtube.com/watch?v=KUyRq7szZsM",
+      "start": 39,
+      "end": 47,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 1280,
+        "h": 720
+      },
+      "width": 1280,
+      "height": 720,
+      "bytes": 2333886,
+      "sha256": "27ef10f22da94db5b4f8da9df5a23dd594f26822097a5fb6ed9c50401ac95972",
+      "posterSha256": "524c6d2f58ae312701ccf9b6bd46d7d4a888404b04503ab2c4077ebc971c583a",
+      "previewBytes": 245838,
+      "previewSha256": "a641f338b23a68d42b791b5c851a084b9ed9acdd1ccd7c77d013a07bb17748f3",
+      "durationSec": 8
+    }
+  ]
+}

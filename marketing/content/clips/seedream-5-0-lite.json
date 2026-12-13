@@ -1,0 +1,105 @@
+{
+  "slug": "seedream-5-0-lite",
+  "clips": [
+    {
+      "id": "bili-bv1m8c7zsert-6",
+      "workUrl": "https://www.bilibili.com/video/BV1M8c7zSERT",
+      "start": 6.5,
+      "end": 14.5,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 852,
+        "h": 478
+      },
+      "width": 852,
+      "height": 478,
+      "bytes": 615023,
+      "sha256": "b7ea5db7d2aba452c1537d0bead233e020a7992e3616818961f765f2317f4185",
+      "posterSha256": "63f9ca0558cfe7f2543d1e1ee9ecfef18ab95cd01e190e89289cc19699e27122",
+      "previewBytes": 160898,
+      "previewSha256": "045dae9097e2687555001a0d1953d4d9203423aa8b10ebf7f65d31054ee37b6e",
+      "durationSec": 8
+    },
+    {
+      "id": "bili-bv1m8c7zsert-22",
+      "workUrl": "https://www.bilibili.com/video/BV1M8c7zSERT",
+      "start": 22,
+      "end": 30,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 852,
+        "h": 478
+      },
+      "width": 852,
+      "height": 478,
+      "bytes": 547154,
+      "sha256": "fad0d963ca62e0f59ed05a2cc89db6fcd8f4fcd25143a2f29305dcd4241c1fd5",
+      "posterSha256": "230d23afffe4dab206b8b29e34ca865b82faa748918edab363fa88672db71211",
+      "previewBytes": 159054,
+      "previewSha256": "fb5a96e16c8282dffc4c461dfef884af1cd026e2801a499173c05710561a1f3e",
+      "durationSec": 8
+    },
+    {
+      "id": "bili-bv1m8c7zsert-37",
+      "workUrl": "https://www.bilibili.com/video/BV1M8c7zSERT",
+      "start": 37.5,
+      "end": 45.5,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 852,
+        "h": 478
+      },
+      "width": 852,
+      "height": 478,
+      "bytes": 552657,
+      "sha256": "f2934c23df3b12db8935a190b3f98d3ddb685352d347335c32960de5d1356962",
+      "posterSha256": "a638ea4484e90c7ca86e954562be2b87cc70ef53c31c63c00bab200b2a766c79",
+      "previewBytes": 158989,
+      "previewSha256": "748ec9b44ec36253b4827548efd35756d24967aa17ae7a031e44b0abc7e062b9",
+      "durationSec": 8
+    },
+    {
+      "id": "bili-bv1ygcezkeuz-19",
+      "workUrl": "https://www.bilibili.com/video/BV1YGcezKEuz",
+      "start": 19.5,
+      "end": 27.5,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 852,
+        "h": 478
+      },
+      "width": 852,
+      "height": 478,
+      "bytes": 790839,
+      "sha256": "8d170dd5bd5d49ef09b9a2180c40d7a188a62320e0e69afc1e025d2c077c65c8",
+      "posterSha256": "604412fa02eea8028ccaeecb53ed104e54d71a1443fb8a8ab01153b658ff9c6d",
+      "previewBytes": 214894,
+      "previewSha256": "d6cf6abee8e2bd6e365ee6b08159a1aa2f10690a1ab0726a96ca7aef25231af7",
+      "durationSec": 8
+    },
+    {
+      "id": "bili-bv1ygcezkeuz-55",
+      "workUrl": "https://www.bilibili.com/video/BV1YGcezKEuz",
+      "start": 55,
+      "end": 63,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 852,
+        "h": 478
+      },
+      "width": 852,
+      "height": 478,
+      "bytes": 823460,
+      "sha256": "372f23960b7f7098d6626419ad43cffee6def69128dced861f7979c8685877bf",
+      "posterSha256": "2e46c21274aaa417203265d9ba633c1e1aa51096a7bcc754191d676b5ea86996",
+      "previewBytes": 238608,
+      "previewSha256": "dc4e46e6aea605f503c2ebdf20a20f6a417d996ba9c8b4f0cecb6ea49bacddb0",
+      "durationSec": 8
+    }
+  ]
+}

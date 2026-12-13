@@ -1,0 +1,45 @@
+{
+  "slug": "nano-banana-2",
+  "clips": [
+    {
+      "id": "yt-5tt0zegrk58-503",
+      "workUrl": "https://www.youtube.com/watch?v=5tt0ZEGRK58",
+      "start": 503.5,
+      "end": 511.5,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 1280,
+        "h": 720
+      },
+      "width": 1280,
+      "height": 720,
+      "bytes": 275475,
+      "sha256": "9526d7943d0086bcf0411b34a49526cefcc26d7b7a0be6b9e9c1638b308dda8b",
+      "posterSha256": "c83d2531d464200313e932c275f97871e193f7508708760fc768e2372921a8c2",
+      "previewBytes": 137865,
+      "previewSha256": "03c67e3bf7116fe3d3ce37de4389270a7e37700b7c98e6512d532543f7ddaacc",
+      "durationSec": 8
+    },
+    {
+      "id": "yt-5tt0zegrk58-808",
+      "workUrl": "https://www.youtube.com/watch?v=5tt0ZEGRK58",
+      "start": 808,
+      "end": 816,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 1280,
+        "h": 720
+      },
+      "width": 1280,
+      "height": 720,
+      "bytes": 412544,
+      "sha256": "8acad7431562847641c984ca2cf26716582fc9036f077bfa26354eb5b19f9cce",
+      "posterSha256": "183c812ccbcf2d881487715ce4318ab5f59c33988355beca606646005b9962f1",
+      "previewBytes": 121664,
+      "previewSha256": "db4be0e12858aa6e0dc139ecaf3156ddbae1d49f2443605febda4c1b5d4c0411",
+      "durationSec": 8
+    }
+  ]
+}

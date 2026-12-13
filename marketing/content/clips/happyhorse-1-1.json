@@ -1,0 +1,125 @@
+{
+  "slug": "happyhorse-1-1",
+  "clips": [
+    {
+      "id": "bili-bv1aej96qedz-17",
+      "workUrl": "https://www.bilibili.com/video/BV1Aej96qEdz",
+      "start": 17,
+      "end": 25,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 852,
+        "h": 478
+      },
+      "width": 852,
+      "height": 478,
+      "bytes": 1760510,
+      "sha256": "39eb0222b7ddf94c39ad2d2566b6785638d39cb648e8f2e9ff7f535db46f6b7d",
+      "posterSha256": "fdde0b7dd1e24ba4dbc116b1e100cfabf992e0d494ab00e37f872c2deeb99fe5",
+      "previewBytes": 232676,
+      "previewSha256": "14575eab42752a4493f71be42e16a17b8a3ee6216dc35df37429da733d049e9f",
+      "durationSec": 8
+    },
+    {
+      "id": "bili-bv1aej96qedz-48",
+      "workUrl": "https://www.bilibili.com/video/BV1Aej96qEdz",
+      "start": 48,
+      "end": 56,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 852,
+        "h": 478
+      },
+      "width": 852,
+      "height": 478,
+      "bytes": 1566484,
+      "sha256": "c086380eb4233241313f2c3ba09155d387890ab78349bc517a6005025e617178",
+      "posterSha256": "68131ab91b90a69d2019125baffea2d178da3c38c0a32916f458931337c75e99",
+      "previewBytes": 207249,
+      "previewSha256": "738756240ba7582434bc4c10ca7fca959cdd7654dbec01193fac432014bd420b",
+      "durationSec": 8
+    },
+    {
+      "id": "bili-bv1od7t6fe3z-55",
+      "workUrl": "https://www.bilibili.com/video/BV1od7T6fE3z",
+      "start": 55.5,
+      "end": 63.5,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 852,
+        "h": 478
+      },
+      "width": 852,
+      "height": 478,
+      "bytes": 1462950,
+      "sha256": "0cbc399c96a75f3bc8fba6fdf99e2cef05c99792ad19e940c69da53bea70333c",
+      "posterSha256": "bdd4d6f85f75e4ed350d48e76289763d7552d7847c55f1b6b2c684d649b799ed",
+      "previewBytes": 188102,
+      "previewSha256": "dd83220e3af44a7dadde004521637e29c6f6f2d86d9ceabfbd62b5ad1c7a2cb5",
+      "durationSec": 8
+    },
+    {
+      "id": "bili-bv1od7t6fe3z-91",
+      "workUrl": "https://www.bilibili.com/video/BV1od7T6fE3z",
+      "start": 91,
+      "end": 99,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 852,
+        "h": 478
+      },
+      "width": 852,
+      "height": 478,
+      "bytes": 1306038,
+      "sha256": "2015b60819c0f26bfe990831ff0679dd54873305c5057764018f394c9c006e72",
+      "posterSha256": "847ae8962ce92ee127cce0784845777c21b98ad9f5eb6f834f04b29a6a301763",
+      "previewBytes": 186834,
+      "previewSha256": "cd28a14b25a70f5b27b42e4304dae83f7a0969df3b27596c3cfe50617c86d4ae",
+      "durationSec": 8
+    },
+    {
+      "id": "bili-bv1r67a6sel5-53",
+      "workUrl": "https://www.bilibili.com/video/BV1r67A6sEL5",
+      "start": 53,
+      "end": 61,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 852,
+        "h": 478
+      },
+      "width": 852,
+      "height": 478,
+      "bytes": 985026,
+      "sha256": "6d1d1fb7de79f429909ec38c9b81cdc6e232c6c6bd67c3b638f8a8d4c4c91adf",
+      "posterSha256": "02024dcb3710e3fd975cf490b60539f8bf6a0479c458e5ceef00a4a85a8a358a",
+      "previewBytes": 235240,
+      "previewSha256": "7b0a1463c2ac41f3d950e53d7c8559d7b25b99b2b0c49101284f10cdf5f91538",
+      "durationSec": 8
+    },
+    {
+      "id": "bili-bv1k8j96geey-126",
+      "workUrl": "https://www.bilibili.com/video/BV1K8j96gEEY",
+      "start": 126,
+      "end": 134,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 852,
+        "h": 478
+      },
+      "width": 852,
+      "height": 478,
+      "bytes": 681278,
+      "sha256": "ec2c9453167cfdd288c459aecdbcef6a6ec777318870d3920ae42f0cae8a7d39",
+      "posterSha256": "b4b304e4158baa88881c994458d3ee26dd21ef4e8156e7f26820908164de81c1",
+      "previewBytes": 217217,
+      "previewSha256": "e240ad838ca5c129cff2276f4369c32bc254491a52a166d2095582f707d81e52",
+      "durationSec": 8
+    }
+  ]
+}

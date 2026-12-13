@@ -1,0 +1,65 @@
+{
+  "slug": "qwen-image-3-0",
+  "clips": [
+    {
+      "id": "yt-k-ff1z1-qoe-5",
+      "workUrl": "https://www.youtube.com/watch?v=K-Ff1z1-QoE",
+      "start": 5,
+      "end": 13,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 1280,
+        "h": 720
+      },
+      "width": 1280,
+      "height": 720,
+      "bytes": 1876449,
+      "sha256": "f551a0ae08b9c12543f5c499c4f91d8fda5a377c7b8dec671420dd0aa6f5ec4b",
+      "posterSha256": "a51cbd3921444bd8ae797ca8990ec4221dda66c141cd6df95ea27ccb42b0bac7",
+      "previewBytes": 225660,
+      "previewSha256": "f2b4715157b5818549f045f8e4351ed46a578e718f11944f4c03548f5c84cf21",
+      "durationSec": 8
+    },
+    {
+      "id": "yt-k-ff1z1-qoe-19",
+      "workUrl": "https://www.youtube.com/watch?v=K-Ff1z1-QoE",
+      "start": 19,
+      "end": 27,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 1280,
+        "h": 720
+      },
+      "width": 1280,
+      "height": 720,
+      "bytes": 612401,
+      "sha256": "312e216a3ca17160970f1f298ec8a0b7e002bdf57175322de70dabcaa32cc2ed",
+      "posterSha256": "f16c367ece85582f0c7eeb4578762aba22496a152515b4fb988f152c3a4bd13c",
+      "previewBytes": 133920,
+      "previewSha256": "bb36e1108acb5e969d82fe4521d49b4140456e01122ac9eadb093e0bab731d03",
+      "durationSec": 8
+    },
+    {
+      "id": "yt-k-ff1z1-qoe-33",
+      "workUrl": "https://www.youtube.com/watch?v=K-Ff1z1-QoE",
+      "start": 33,
+      "end": 41,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 1280,
+        "h": 720
+      },
+      "width": 1280,
+      "height": 720,
+      "bytes": 1954457,
+      "sha256": "9827e0678dfa377c54dd059aea5a0362ad7ff441b3c591e3a93c338b34c23670",
+      "posterSha256": "bec682831e61daa856c7ddc3d748f7c315a9ce7aee91af0c2e4d1c261be304ac",
+      "previewBytes": 216825,
+      "previewSha256": "27c556ad28efee04a27d8d80d88056b687761cba951ea0511b075e6a4b971b9a",
+      "durationSec": 8
+    }
+  ]
+}

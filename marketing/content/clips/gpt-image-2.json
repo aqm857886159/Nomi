@@ -1,0 +1,85 @@
+{
+  "slug": "gpt-image-2",
+  "clips": [
+    {
+      "id": "bili-bv1tko6bkefd-10",
+      "workUrl": "https://www.bilibili.com/video/BV1Tko6BKEFD",
+      "start": 10,
+      "end": 18,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 852,
+        "h": 478
+      },
+      "width": 852,
+      "height": 478,
+      "bytes": 2208741,
+      "sha256": "5dbbbbdc4801b9bcf6c9256a432de52eb82911d98948d7f0dc4fc541dd1a24fc",
+      "posterSha256": "430b0632c34b9227e5fac6174e803bb36b2e7d3bf5c93394d3c92ee2b333a0df",
+      "previewBytes": 218072,
+      "previewSha256": "9e060dde109458139d38c959aaf6032115b4b3bbb8a09c973b5851ae8d1759c6",
+      "durationSec": 8
+    },
+    {
+      "id": "bili-bv1tko6bkefd-31",
+      "workUrl": "https://www.bilibili.com/video/BV1Tko6BKEFD",
+      "start": 31,
+      "end": 39,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 852,
+        "h": 478
+      },
+      "width": 852,
+      "height": 478,
+      "bytes": 1478548,
+      "sha256": "c9ff32c096a6b1d9552a316c19fe2c5388d7fe65ca2ef57e70b3e1adc0b7ad18",
+      "posterSha256": "257eb349df198e40b9bcd1dc8e5a6ac1a04c480a1ab11d697e3ee3ee4e1de27b",
+      "previewBytes": 264288,
+      "previewSha256": "b5c98d927684d32a92abcfef194533aa28becac14be91e6e8f8750b8dccccd05",
+      "durationSec": 8
+    },
+    {
+      "id": "bili-bv1hqdhbpezi-356",
+      "workUrl": "https://www.bilibili.com/video/BV1hQdHBpEZi",
+      "start": 356.5,
+      "end": 364.5,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 852,
+        "h": 478
+      },
+      "width": 852,
+      "height": 478,
+      "bytes": 1005390,
+      "sha256": "0151301918e9321d175fb7736e4250209d6f9f80a7199b48b11acaa2ae6533ff",
+      "posterSha256": "016c58212def7968ad3a33bd284a553c738081d1feab736f74911c8c46b10fff",
+      "previewBytes": 194762,
+      "previewSha256": "5f97e49dfa1e24befc1909b35b031b5b56219e4273c572533a494e0ce1f0063a",
+      "durationSec": 8
+    },
+    {
+      "id": "bili-bv1nnosblenm-93",
+      "workUrl": "https://www.bilibili.com/video/BV1nNosBLENm",
+      "start": 93.5,
+      "end": 101.5,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 852,
+        "h": 478
+      },
+      "width": 852,
+      "height": 478,
+      "bytes": 922152,
+      "sha256": "04baacea380f7f9c0b48a1aef0d7921288bbb365920d1b3907b0c7d13e0ca425",
+      "posterSha256": "15ab78b59a517180901f6d405b053cebddc5a56fa20adcff149244f80d5cc1c4",
+      "previewBytes": 240965,
+      "previewSha256": "3fa6c89aa4140bf0132511b27f46642b1b3f7f53c42b898ce1ab9740e247a99c",
+      "durationSec": 8
+    }
+  ]
+}

@@ -29,7 +29,7 @@
 
 ## 性能预算与量具
 
-宫格放的是**预览版**（`clips/<id>.preview.mp4`：无音轨、宽 640、约 350kbps，每条 ≤450KB，清单里有 `previewBytes` / `previewSha256`），点开才加载带声音的成片（`clips/<id>.mp4`）。`build` 一次产出成片、预览版、封面三份，`upload` 三份一起传，`takedown` 三份一起删。
+宫格放的是**预览版**（`clips/<id>.preview.mp4`：无音轨、宽 640、约 230kbps（上限 320kbps），每条 ≤450KB，清单里有 `previewBytes` / `previewSha256`），点开才加载带声音的成片（`clips/<id>.mp4`）。`build` 一次产出成片、预览版、封面三份，`upload` 三份一起传，`takedown` 三份一起删。
 
 - 首屏加载（加载完 + 2.5 秒，不含打开态）：1440 宽 ≤3MB，390 宽 ≤2MB。
 - 同时在播的视频：桌面最多 4 条，宽度 ≤768 最多 2 条，按「露出面积最大」挑，其余显示封面。

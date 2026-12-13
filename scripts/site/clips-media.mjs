@@ -41,7 +41,7 @@ export function cutClip({ sourceFile, offset, clip, crop, outDir }) {
   // 宫格预览版：从成片再转一次，无音轨、宽 640、约 350kbps（宫格同时要播好几条，字节和解码都要省）
   const previewH = even(Math.round(CLIP_PREVIEW_WIDTH / CLIP_ASPECT))
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', mp4, '-an', '-vf', `scale=${CLIP_PREVIEW_WIDTH}:${previewH}:flags=lanczos`,
-    '-c:v', 'libx264', '-preset', 'slow', '-b:v', '300k', '-maxrate', '420k', '-bufsize', '800k', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', preview], { stdio: ['ignore', 'ignore', 'pipe'] })
+    '-c:v', 'libx264', '-preset', 'slow', '-b:v', '230k', '-maxrate', '320k', '-bufsize', '600k', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', preview], { stdio: ['ignore', 'ignore', 'pipe'] })
   const mid = (clip.end - clip.start) / 2
   // 本机 ffmpeg 不带 libwebp：先抽一帧 png，再用 cwebp 转 webp
   const png = path.join(outDir, `${clip.id}.poster.png`)

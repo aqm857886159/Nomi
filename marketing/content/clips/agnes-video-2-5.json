@@ -1,0 +1,25 @@
+{
+  "slug": "agnes-video-2-5",
+  "clips": [
+    {
+      "id": "yt-dwaqn5snjwk-25",
+      "workUrl": "https://www.youtube.com/watch?v=DWaqN5sNjwk",
+      "start": 25.5,
+      "end": 33.5,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 640,
+        "h": 360
+      },
+      "width": 640,
+      "height": 360,
+      "bytes": 480244,
+      "sha256": "b88551d11f5cdc512ba195f04d4e4630958ef83d294dd632313270461e50df42",
+      "posterSha256": "30ffe1acd13c972e947ddb8a849c8aa52932ea25ed7363f8eb600a0a36e6891d",
+      "previewBytes": 218322,
+      "previewSha256": "469e257bbabba16dc98ed4937c906a2fcfb67c715c2f6379317c0ca435375a82",
+      "durationSec": 8
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "slug": "gpt-image-2-5-sunburst",
+  "clips": [
+    {
+      "id": "yt-6l7ble9p74o-7",
+      "workUrl": "https://www.youtube.com/watch?v=6l7ble9P74o",
+      "start": 7.5,
+      "end": 15.5,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 1280,
+        "h": 720
+      },
+      "width": 1280,
+      "height": 720,
+      "bytes": 840593,
+      "sha256": "93b5a7ac723a3604e78e1a0d00d167e6ea22ff59483678bc462b20b26fc6d26d",
+      "posterSha256": "34af0b4ba5e7a16d13c1e1c8895d550e30c0bb9fb599400f0bf9eef2328dc6f3",
+      "previewBytes": 243051,
+      "previewSha256": "e591589bc811ee68594d473c50a8630554c89e6f0c722b8ffa07c3937eae4b60",
+      "durationSec": 8
+    },
+    {
+      "id": "yt-6l7ble9p74o-25",
+      "workUrl": "https://www.youtube.com/watch?v=6l7ble9P74o",
+      "start": 25,
+      "end": 33,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 1280,
+        "h": 720
+      },
+      "width": 1280,
+      "height": 720,
+      "bytes": 696268,
+      "sha256": "c4690cd382dcce86b843f4ed84f9b2a3024991b75cf50f1f3c3d16918956e59b",
+      "posterSha256": "8b5f0ec347f22e87d2cf8b6eff28d8a0e0d8499e1ee20872301321170cebc75f",
+      "previewBytes": 221068,
+      "previewSha256": "ab5130f276ce17b1d8175bd805e4c1a933fba8a8b13c5b0d2b6d62ce37e52f11",
+      "durationSec": 8
+    },
+    {
+      "id": "yt-6l7ble9p74o-42",
+      "workUrl": "https://www.youtube.com/watch?v=6l7ble9P74o",
+      "start": 42.5,
+      "end": 50.5,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 1280,
+        "h": 720
+      },
+      "width": 1280,
+      "height": 720,
+      "bytes": 1425808,
+      "sha256": "275eedf8d32ded9bf29815e7ee13fc69ebdfc24fe37d4f15e1e3dd064a4412dd",
+      "posterSha256": "ac9fa1bb0b10254a826c93e64cdb1e3de1daaf2ca8f6378e0e1b681743056f35",
+      "previewBytes": 254431,
+      "previewSha256": "36514ae4e676eac7289ca5eda1fd4751fd9ccc37a98509fc4fa77f6fd889cac7",
+      "durationSec": 8
+    }
+  ]
+}
