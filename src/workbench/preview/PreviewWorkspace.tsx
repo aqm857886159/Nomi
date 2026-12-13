@@ -121,12 +121,7 @@ export function PreviewStagePlayer({ timeline, aspectRatio }: { timeline: Return
   const playing = useWorkbenchStore((state) => state.timelinePlaying)
   const setTimelinePlaying = useWorkbenchStore((state) => state.setTimelinePlaying)
   const setTimelinePlayhead = useWorkbenchStore((state) => state.setTimelinePlayhead)
-  useWorkbenchStore((state) => buildPreviewStageRenderKey({
-    timeline: state.timeline,
-    playheadFrame: state.timelinePlayheadFrame,
-    seekEpoch: state.timelinePlayheadSeekEpoch,
-    playing: state.timelinePlaying,
-  }))
+  useWorkbenchStore(buildPreviewStageRenderKey)
   const { timelinePlayheadFrame: stagePlayheadFrame, timelinePlayheadSeekEpoch: seekEpoch } = useWorkbenchStore.getState()
   const mediaClockRef = React.useRef(createPreviewVideoMediaClockBridge())
   const durationFrame = React.useMemo(() => computeTimelineDuration(timeline), [timeline])

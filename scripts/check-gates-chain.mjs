@@ -42,6 +42,11 @@ const TIER_RUNNER = 'scripts/run-gates-tests.mjs'
  */
 const INTENTIONALLY_OUT_OF_CHAIN = new Map([
   [
+    'check:community-qr',
+    // 2026-12-14 群码到期提醒：只读、永远退出 0，由协调的巡检和每日定时任务跑。进 PR 的链会让到期日一到所有无关 PR 一起红（任务书 L-site-qr）。
+    '群码到期提醒（只读，永远退出 0）：由巡检 / 定时任务跑，不进 PR 的 gates 链，否则日期一到所有无关 PR 都红',
+  ],
+  [
     'check:test-types',
     // 2026-10-01 用户按门岗账本拍板「test-types 与 typecheck 合成一次」：typecheck 编排器（scripts/typecheck.mjs）并发拉起它，
     // scripts/typecheck.node-test.mjs 钉死名单里有它。单独跑 `pnpm run check:test-types` 仍然可用。

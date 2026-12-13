@@ -1,5 +1,6 @@
 import React from 'react'
 import { logRendererWarn } from '../../desktop/rendererLog'
+import { useWorkbenchStore } from '../workbenchStore'
 import type { TimelineClip } from '../timeline/timelineTypes'
 import { resolvePreviewMediaVolume } from '../timeline/clipAudio'
 import {
@@ -8,13 +9,36 @@ import {
   syncMediaElementPlayhead,
 } from './previewMediaSync'
 
-type BgmPlaybackState = {
+type PreviewAudioState = {
   playing: boolean
   playheadFrame: number
-  fps: number
   volume: number
   muted: boolean
+}
+
+type BgmPlaybackState = PreviewAudioState & {
+  fps: number
   seekEpoch?: number
+}
+
+// 主视频、转场入片和配乐共用。仅带淡变的播放片段需要逐帧更新音量。
+export function usePreviewMediaAudio(
+  ref: React.RefObject<HTMLMediaElement | null>,
+  clip: TimelineClip | null,
+  mediaUrl: string,
+  { playing, playheadFrame, volume, muted }: PreviewAudioState,
+): void {
+  React.useEffect(() => {
+    const media = ref.current
+    if (!media) return
+    const apply = (frame: number) => syncMediaElementAudio(media, resolvePreviewMediaVolume(clip, frame, volume, muted), muted)
+    const live = playing && ((clip?.audio?.fadeInFrames ?? 0) > 0 || (clip?.audio?.fadeOutFrames ?? 0) > 0)
+    apply(live ? useWorkbenchStore.getState().timelinePlayheadFrame : playheadFrame)
+    if (!live) return
+    return useWorkbenchStore.subscribe((state, prev) => {
+      if (state.timelinePlayheadFrame !== prev.timelinePlayheadFrame) apply(state.timelinePlayheadFrame)
+    })
+  }, [ref, clip, mediaUrl, playing, playheadFrame, volume, muted])
 }
 
 /**
@@ -28,7 +52,8 @@ export function usePreviewBgmPlayback(
   const audioRef = React.useRef<HTMLAudioElement | null>(null)
   const trackerRef = React.useRef(createMediaPlayheadSyncTracker())
   const audioUrl = audioClip?.url || ''
-  const { playing, playheadFrame, fps, volume, muted, seekEpoch = 0 } = state
+  const { playing, playheadFrame, fps, seekEpoch = 0 } = state
+  usePreviewMediaAudio(audioRef, audioClip, audioUrl, state)
 
   // playhead → currentTime 同步（仅暂停 / 显式 seekEpoch / 片段切换 / 起播）。
   React.useEffect(() => syncMediaElementPlayhead({
@@ -40,32 +65,12 @@ export function usePreviewBgmPlayback(
     playing,
     seekEpoch,
     tracker: trackerRef.current,
+    syncPlayback(audio) {
+      if (playing) {
+        void audio.play().catch((error) => logRendererWarn('preview-bgm-play-failed', undefined, error))
+      } else if (!audio.paused) audio.pause()
+    },
   }), [fps, playheadFrame, audioClip, audioUrl, playing, seekEpoch])
-
-  // 音量/静音（与画面音轨共享控件，仅差值 > 0.001 或静音状态变化时写入）。
-  React.useEffect(() => {
-    const audio = audioRef.current
-    if (!audio) return
-    const nextVolume = resolvePreviewMediaVolume(audioClip, playheadFrame, volume, muted)
-    syncMediaElementAudio(audio, nextVolume, muted)
-  }, [audioUrl, audioClip, playheadFrame, volume, muted])
-
-  // 播放/暂停跟随时间轴 playing。
-  React.useEffect(() => {
-    const audio = audioRef.current
-    if (!audio || !audioUrl) return
-    if (playing) {
-      void audio.play().catch((error) => logRendererWarn('preview-bgm-play-failed', undefined, error))
-      return
-    }
-    if (!audio.paused) {
-      try {
-        audio.pause()
-      } catch {
-        // jsdom 无媒体控制
-      }
-    }
-  }, [playing, audioUrl])
 
   return { audioRef, audioUrl }
 }

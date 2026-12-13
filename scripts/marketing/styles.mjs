@@ -221,16 +221,21 @@ const homeCss = `
 .community-grid > :first-child { flex: 1 1 420px; min-width: 0; }
 .link-row { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 12px; }
 .link-row .button { font-size: 15px; padding: 11px 20px; }
-.qr-row { display: flex; gap: 18px; flex-wrap: wrap; align-items: stretch; min-width: 0; }
-.qr { margin: 0; background: #ffffff; border-radius: var(--radius); padding: 10px; width: 150px; max-width: 100%; flex-shrink: 0; }
-.qr img { width: 100%; height: auto; }
-.qr figcaption { font-size: 12px; color: #4a463f; text-align: center; margin-top: 6px; line-height: 1.4; overflow-wrap: anywhere; }
+.qr-row { display: grid; grid-template-columns: repeat(2, minmax(0, 208px)); gap: 16px; width: 100%; max-width: 432px; min-width: 0; }
+.qr-card { margin: 0; background: #ffffff; border-radius: var(--radius); padding: 16px 12px 14px; display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; }
+.qr-card img { width: 100%; max-width: 176px; height: auto; aspect-ratio: 1; }
+.qr-card figcaption { display: grid; gap: 2px; margin-top: 8px; font-size: 13px; line-height: 1.4; color: #4a463f; overflow-wrap: anywhere; }
+.qr-card strong { font-size: 15px; font-weight: 600; color: #15130f; }
+.qr-card .qr-lapsed { display: none; }
+.qr-row[data-expired="true"] { grid-template-columns: minmax(0, 272px); }
+.qr-row[data-expired="true"] [data-group-qr], .qr-row[data-expired="true"] .qr-card .qr-live { display: none; }
+.qr-row[data-expired="true"] .qr-card .qr-lapsed { display: grid; }
+.qr-row[data-expired="true"] .qr-card img { max-width: 240px; }
 .teams { margin-top: 40px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 32px; padding: 24px 28px; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); }
 .teams h3 { margin: 0; font-size: 18px; font-weight: 600; }
 .teams p { margin: 4px 0 0; color: var(--ink-2); font-size: 15px; }
-.teams .link-row { margin-top: 0; }
-.qr-content { display: grid; justify-items: center; gap: 12px; text-align: center; }
-.qr-content img { width: min(240px, 70vw); height: auto; border-radius: var(--radius); background: #ffffff; padding: 8px; }
+.teams .link-row { margin-top: 0; align-items: center; }
+.teams-wechat { font-size: 15px; color: var(--ink-2); }
 `
 
 /** 只有快速上手用：步骤、截图、常见问题。 */
