@@ -1,6 +1,6 @@
 import { SurfaceFailure } from '../../../observability/ErrorDetailsDisclosure'
 import React, { type JSX } from 'react'
-import { useStore } from '@xyflow/react'
+import { useViewportStore } from '@xyflow/react'
 import { selectFlowZoom, shotTableDensityForZoom } from '../../reactFlow/canvasViewportScale'
 import { useGenerationFlowNodeManagedDrag } from '../../reactFlow/generationFlowNodeContext'
 import { useTranslation } from 'react-i18next'
@@ -30,7 +30,7 @@ export default function ShotTableNode(props: NodeProps): JSX.Element {
   return managed ? <FlowShotTable {...props} /> : <ShotTableContent {...props} />
 }
 function FlowShotTable(props: NodeProps): JSX.Element {
-  const density = useStore(state => shotTableDensityForZoom(selectFlowZoom(state)))
+  const density = useViewportStore(state => shotTableDensityForZoom(selectFlowZoom(state)))
   return <ShotTableContent {...props} flowDensity={density} />
 }
 function ShotTableContent({ node: rawNode, selected, readOnly = false, flowDensity }: NodeProps & { flowDensity?: 'full' | 'compact' | 'card' }): JSX.Element {
