@@ -27,11 +27,11 @@ export function AdapterTaskList({
   if (runs.length === 0) return null
 
   return (
-    <section className="border-y border-nomi-line bg-nomi-ink-05 px-3 py-2" data-adapter-task-list>
+    <section className="overflow-hidden rounded-nomi-lg border border-nomi-line-soft bg-nomi-ink-05/40 px-3 py-2" data-adapter-task-list>
       <div className="mb-1 px-1 text-micro font-semibold text-nomi-ink-60">
         {t('onboardingProviders.workspace.tasks')}
       </div>
-      <div className="divide-y divide-nomi-line">
+      <div className="divide-y divide-nomi-line-soft">
         {runs.map((run) => {
           const progress = adapterRunProgress(run)
           const terminal = isAdapterRunTerminal(run.stage)

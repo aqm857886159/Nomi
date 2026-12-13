@@ -36,9 +36,8 @@ export function ControlGroup({
     <div
       className={cn(
         'workbench-preview-player__control-group',
-        'relative inline-flex flex-none items-center gap-1 rounded-nomi-sm px-2 py-1',
-        label ? 'border border-[var(--workbench-border-soft)]' : 'border border-transparent',
-        tone === 'clip' && !disabled && 'border-transparent bg-[var(--workbench-accent-soft)]',
+        'inline-flex flex-none items-center gap-1 rounded-nomi-sm border border-transparent px-2 py-1',
+        tone === 'clip' && !disabled ? 'bg-workbench-accent-soft' : 'bg-nomi-ink-05/70',
         disabled && 'opacity-45',
       )}
       aria-label={label}
@@ -47,9 +46,8 @@ export function ControlGroup({
       {label ? (
         <span
           className={cn(
-            'absolute -top-[7px] left-2 px-1 text-micro leading-none',
-            'bg-[var(--nomi-paper)]',
-            tone === 'clip' && !disabled ? 'text-[var(--workbench-accent)]' : 'text-[var(--workbench-muted-soft)]',
+            'select-none whitespace-nowrap pl-0.5 pr-1 text-micro font-medium leading-none',
+            tone === 'clip' && !disabled ? 'text-workbench-accent' : 'text-workbench-muted-soft',
           )}
         >
           {label}
@@ -88,7 +86,7 @@ export function PreviewControlBar({
 }: PreviewControlBarProps): JSX.Element {
   const { t } = useTranslation()
   return (
-    <div className={cn('workbench-preview-player__control-bar', 'relative z-[3] h-10 shrink-0 w-full flex items-center justify-between px-2', 'border-t border-[var(--workbench-border)] bg-[var(--workbench-surface)]')} role="toolbar" aria-label={t('timelinePreview.controls')}>
+    <div className={cn('workbench-preview-player__control-bar', 'relative z-[3] h-10 shrink-0 w-full flex items-center justify-between px-2', 'border-t border-nomi-line-soft bg-[var(--workbench-surface)]')} role="toolbar" aria-label={t('timelinePreview.controls')}>
       <div className="workbench-preview-player__control-group flex items-center gap-1" data-control-scope="transport" aria-label={t('timelinePreview.controls')}>
         <WorkbenchIconButton className={cn('workbench-preview-player__play', 'h-7 w-7 rounded-full border-0 bg-[var(--nomi-ink)] text-[var(--nomi-paper)]')} label={playing ? t('timelinePreview.pause') : t('timelinePreview.play')} icon={playing ? <IconPlayerPause size={15} /> : <IconPlayerPlay size={15} />} onClick={onTogglePlayback} disabled={isEmpty} title={isEmpty ? t('timelinePreview.emptyTimeline') : undefined} />
         <WorkbenchIconButton className={CONTROL_ICON_BUTTON_CLASS} label={t('timelinePreview.previousFrame')} title={t('timelinePreview.previousFrameShortcut')} icon={<IconPlayerSkipBack size={15} />} onClick={() => onStepFrame(-1)} disabled={isEmpty} />
