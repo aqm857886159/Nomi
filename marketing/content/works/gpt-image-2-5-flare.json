@@ -1,0 +1,169 @@
+{
+  "slug": "gpt-image-2-5-flare",
+  "sameModelAs": null,
+  "collection": {
+    "url": "https://github.com/youart-open-source/awesome-gpt-image-2-5-prompts",
+    "count": 150,
+    "license": "NOASSERTION",
+    "name": "youart-open-source/awesome-gpt-image-2-5-prompts"
+  },
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "GPT Image 2.5 Flare",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "GPT Image 2.5",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"GPT Image 2.5\" Flare",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "awesome gpt-image-2-5",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=A7MSwdXj86k",
+      "author": "OpenAI",
+      "authorIsMaker": true,
+      "readBack": "Introducing GPT-Image-2.5 in the API",
+      "usesModelEvidence": "Introducing GPT-Image-2.5 in the API",
+      "publishedAt": "2026-09-08",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 353594,
+        "likes": 3535
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1yxYa6nEXV",
+      "author": "设计师言炎",
+      "authorIsMaker": false,
+      "readBack": "1分钟看懂｜GPT Image 2.5 最重要的变化",
+      "usesModelEvidence": "1分钟看懂｜GPT Image 2.5 最重要的变化",
+      "publishedAt": "2026-09-10",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 194525,
+        "likes": 1849
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=dSCrsNM6-Lk",
+      "author": "smallzero",
+      "authorIsMaker": false,
+      "readBack": "Is ChatGPT Image 2.5 Overhyped? (2.5 Flare vs Sunburst vs Image 2)",
+      "usesModelEvidence": "Is ChatGPT Image 2.5 Overhyped? (2.5 Flare vs Sunburst vs Image 2)",
+      "publishedAt": "2026-09-09",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 20725,
+        "likes": 91
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1Tr4v6jETc",
+      "author": "T8star-Aix",
+      "authorIsMaker": false,
+      "readBack": "支持白嫖，GPT Image 2.6全面测评！Sunburst Vs Flare Vs gpt image 2.5！支持GIF和SVG，附手搓版工作流",
+      "usesModelEvidence": "Sunburst Vs Flare Vs gpt image 2.5",
+      "publishedAt": "2026-11-06",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 19041,
+        "likes": 258
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=dm5E2zZ1W40",
+      "author": "Geek Savvy",
+      "authorIsMaker": false,
+      "readBack": "How to Use GPT Image 2.5 for FREE | Flare & Sunburst",
+      "usesModelEvidence": "How to Use GPT Image 2.5 for FREE | Flare & Sunburst",
+      "publishedAt": "2026-10-02",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 6797,
+        "likes": 68
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=OEDFLnKmDXQ",
+      "author": "Creative AI Show",
+      "authorIsMaker": false,
+      "readBack": "OpenAI GPT Image 2.5 Flare vs. Sunburst - Quality or Speed?",
+      "usesModelEvidence": "OpenAI GPT Image 2.5 Flare vs. Sunburst - Quality or Speed?",
+      "publishedAt": "2026-09-10",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 1929,
+        "likes": 12
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/ExquisitMe/status/2048143577264402629",
+      "author": "GrimSmile (@ExquisitMe)",
+      "authorIsMaker": false,
+      "readBack": "Dance sheet chart. Can be used for combat as well. GPT Image 2 is now live on Vidu. Use it for Free! 🔥 GPT Image 2 1080p is now free for all Vidu subscribers: Exclusive invite code: VIDUIMAGE2 #Vidu #GPTimage2 #AI #VIDUIMAGE2",
+      "publishedAt": "2026-04-25",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "Curated in youart-open-source/awesome-gpt-image-2-5-prompts (gpt-image-2-5-flare showcase): Dance sheet chart. Can be used for combat as well. GPT Image 2 is now live on Vidu. Use it for Free! 🔥 GPT Image 2 1080",
+      "via": {
+        "name": "youart-open-source/awesome-gpt-image-2-5-prompts",
+        "url": "https://github.com/youart-open-source/awesome-gpt-image-2-5-prompts"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/Design4p0/status/2047531978346398002",
+      "author": "Diseño 4.0 /// Comms open 📝 (@Design4p0)",
+      "authorIsMaker": false,
+      "readBack": "Estoy probando prompts de GPT Image 2 para poder mejorar las imágenes y quitar el exceso de detalles para que se vea más natural #AIイラスト",
+      "publishedAt": "2026-04-24",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "Curated in youart-open-source/awesome-gpt-image-2-5-prompts (gpt-image-2-5-flare showcase): Estoy probando prompts de GPT Image 2 para poder mejorar las imágenes y quitar el exceso de detalles para que se vea más",
+      "via": {
+        "name": "youart-open-source/awesome-gpt-image-2-5-prompts",
+        "url": "https://github.com/youart-open-source/awesome-gpt-image-2-5-prompts"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/sorane_aimusic/status/2047507066697507134",
+      "author": "SORANE / AI音楽 (@sorane_aimusic)",
+      "authorIsMaker": false,
+      "readBack": "GPT Image 2で 告知用のサムネを作ってみたら びっくりしたんです。 日本語テキストが完璧で 細部まで作り込んでくれる… 前は文字が崩れて あとから別ソフトで 書き直してたのに、 今はほぼ一発で 読める文字が出てくるんです💦 画像1枚で完結させられる感覚、 はじめて味わってます✨",
+      "publishedAt": "2026-04-24",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "Curated in youart-open-source/awesome-gpt-image-2-5-prompts (gpt-image-2-5-flare showcase): GPT Image 2で 告知用のサムネを作ってみたら びっくりしたんです。 日本語テキストが完璧で 細部まで作り込んでくれる… 前は文字が崩れて あとから別ソフトで 書き直してたのに、 今はほぼ一発で 読める文字が出てくるんです💦 画像",
+      "via": {
+        "name": "youart-open-source/awesome-gpt-image-2-5-prompts",
+        "url": "https://github.com/youart-open-source/awesome-gpt-image-2-5-prompts"
+      }
+    }
+  ]
+}

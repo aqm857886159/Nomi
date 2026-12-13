@@ -1,0 +1,47 @@
+{
+  "name": "官网已发布版本与版本日期",
+  "subject": "site.release-metadata",
+  "lifecycle": "delivery",
+  "authority_kind": "writer",
+  "trust_domain": "tooling",
+  "fact_kind": "durable",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/site/refresh-releases.mjs",
+    "symbol": "refreshSiteReleases"
+  },
+  "write_api": [
+    {
+      "path": "scripts/site/refresh-releases.mjs",
+      "symbol": "refreshSiteReleases"
+    },
+    {
+      "path": "scripts/site/released-version.mjs",
+      "symbol": "readCommittedReleasedVersion"
+    },
+    {
+      "path": "scripts/marketing/changelog-page.mjs",
+      "symbol": "readCommittedReleaseDates"
+    }
+  ],
+  "forbidden_derivations": [
+    {
+      "symbol": "readGitTagDates",
+      "kind": "definition",
+      "why": "构建路径禁止直接读 git 标签推断发版日期；唯一写口是 refreshSiteReleases 落盘的 marketing/data/release-dates.json。"
+    },
+    {
+      "symbol": "resolveReleasedVersion",
+      "kind": "definition",
+      "why": "构建路径禁止直接读 git 标签或环境变量决定最新已发布版本；唯一写口是 refreshSiteReleases 落盘的 marketing/data/site-data.json releasedVersion。"
+    }
+  ],
+  "parity_test": "scripts/site/released-version.node-test.mjs",
+  "allowed_consumers": [
+    "scripts/site/export-site-data.mts",
+    "scripts/marketing/changelog-page.mjs",
+    ".github/workflows/site-data-sync.yml"
+  ],
+  "since": "2026-12-13",
+  "notes": "官网的「最新已发布版本」（决定哪些带 available-since 的技能上线）与「各正式版发布日期」（更新日志 /changelog 的 cl-date）只由显式刷新脚本 pnpm run site:refresh-releases 从正式版 git 标签（vX.Y.Z）写入 marketing/data/site-data.json 与 marketing/data/release-dates.json（无标签即报错退出）；pnpm run build:site 构建与 --check 路径只读这两份已提交文件，不读 git、不读环境变量、不留无标签回退。合同 docs/fixes/2026-12-13-site-build-no-git-tags.root-cause.json。"
+}

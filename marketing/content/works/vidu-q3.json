@@ -1,0 +1,169 @@
+{
+  "slug": "vidu-q3",
+  "sameModelAs": null,
+  "collection": null,
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "Vidu Q3",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "Vidu Q3 作品",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Vidu Q3\" AI video showcase OR demo",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "awesome vidu",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=BME1S-egJ4s",
+      "author": "Vidu AI Official",
+      "authorIsMaker": true,
+      "readBack": "Vidu Q3 Suite Upgraded: Faster and More Efficient.",
+      "usesModelEvidence": "Vidu Q3 Suite Upgraded: Faster and More Efficient.",
+      "publishedAt": "2026-05-13",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 224997,
+        "likes": 2
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=5ZQIGh0XvWo",
+      "author": "Jon Law",
+      "authorIsMaker": false,
+      "readBack": "Inside the Big Upgrades to Vidu's AI Video Models | Vidu Q3, RefHub 2.0, Vidu Q2 Pro",
+      "usesModelEvidence": "Inside the Big Upgrades to Vidu's AI Video Models | Vidu Q3",
+      "publishedAt": "2026-01-31",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 142262,
+        "likes": 478
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=fBxljtmFCDY",
+      "author": "Eigi and AI",
+      "authorIsMaker": false,
+      "readBack": "Vidu Q3 – AI Video Generation with Multi-Shot & Character Consistency",
+      "usesModelEvidence": "Vidu Q3 – AI Video Generation with Multi-Shot & Character Consistency",
+      "publishedAt": "2026-08-12",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 115876,
+        "likes": 2629
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1RZQxBFEQC",
+      "author": "痕继痕迹",
+      "authorIsMaker": false,
+      "readBack": "当猫meme卡进后室会怎么样？",
+      "usesModelEvidence": "本期视频主要用到了 Vidu Q3 的参考生视频",
+      "publishedAt": "2026-04-13",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 98232,
+        "likes": 1478
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=u6cwwrqqe6w",
+      "author": "AI BROS",
+      "authorIsMaker": false,
+      "readBack": "Vidu Q3 Reference to Video Looks Better Than Netflix",
+      "usesModelEvidence": "Vidu Q3 Reference to Video Looks Better Than Netflix",
+      "publishedAt": "2026-04-19",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 92449,
+        "likes": 489
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=-6bZO1YpXP0",
+      "author": "Web3World",
+      "authorIsMaker": false,
+      "readBack": "Vidu Q3 Just Beat Sora & Runway — 16-Second AI Videos With PERFECT Lip Sync?!",
+      "usesModelEvidence": "Vidu Q3 Just Beat Sora & Runway — 16-Second AI Videos",
+      "publishedAt": "2026-02-12",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 90012,
+        "likes": 514
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=0iy4Fhtc_9E",
+      "author": "Web3World",
+      "authorIsMaker": false,
+      "readBack": "One Photo → Netflix-Level Short Film in 3 Minutes (Vidu Q3)",
+      "usesModelEvidence": "One Photo → Netflix-Level Short Film in 3 Minutes (Vidu Q3)",
+      "publishedAt": "2026-04-19",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 67941,
+        "likes": 445
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1wK6vBqEz1",
+      "author": "AI-Talk",
+      "authorIsMaker": false,
+      "readBack": "Vidu Q3，声画同出，为剧而生！高清16 秒直出，音画合一超懂创作",
+      "usesModelEvidence": "Vidu Q3，声画同出，为剧而生！高清16 秒直出",
+      "publishedAt": "2026-01-30",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 34568,
+        "likes": 1841
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV16cPpzREnY",
+      "author": "XERXX",
+      "authorIsMaker": false,
+      "readBack": "《原神》默剧-「伊涅芙只是在擦桌子」VIDU-Q3",
+      "usesModelEvidence": "《原神》默剧-「伊涅芙只是在擦桌子」VIDU-Q3",
+      "publishedAt": "2026-03-06",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 21850,
+        "likes": 3189
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1TG6CBvEF2",
+      "author": "VS-animation",
+      "authorIsMaker": false,
+      "readBack": "AI做的动漫打斗效果【Vidu Q3】",
+      "usesModelEvidence": "AI做的动漫打斗效果【Vidu Q3】",
+      "publishedAt": "2026-01-31",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 9983,
+        "likes": 304
+      }
+    }
+  ]
+}

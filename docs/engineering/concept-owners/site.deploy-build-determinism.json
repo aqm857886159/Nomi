@@ -1,0 +1,35 @@
+{
+  "name": "官网无标签浅克隆部署构建一致性",
+  "subject": "site.deploy-build-determinism",
+  "lifecycle": "delivery",
+  "authority_kind": "decision",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/site/check-shallow-site-build.mjs",
+    "symbol": "verifyShallowSiteBuild"
+  },
+  "write_api": [
+    {
+      "path": "scripts/site/check-shallow-site-build.mjs",
+      "symbol": "verifyShallowSiteBuild"
+    },
+    {
+      "path": "scripts/validation-policy.mjs",
+      "symbol": "shouldRunSiteDeployRebuild"
+    },
+    {
+      "path": "scripts/merge-preflight.mjs",
+      "symbol": "workersBuildCheckVerdict"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "scripts/site/released-version.node-test.mjs",
+  "allowed_consumers": [
+    ".github/workflows/quality-gate.yml",
+    "scripts/merge-preflight.mjs"
+  ],
+  "since": "2026-12-13",
+  "notes": "Cloudflare Workers Builds 以无标签浅克隆执行 WORKERS_CI=1 pnpm run build:site。verifyShallowSiteBuild 在 CI 按 shouldRunSiteDeployRebuild 站点触发范围创建 --depth 1 --no-tags 浅克隆重跑构建，要求 marketing/ 与已提交内容零差异（pagefind-entry.json 按 JSON 深比较）；workersBuildCheckVerdict 在合并前扫描（merge-preflight.mjs）中拦截 Workers Builds: nomi 未通过的 PR。合同 docs/fixes/2026-12-13-site-build-no-git-tags.root-cause.json。"
+}

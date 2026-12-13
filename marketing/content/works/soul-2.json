@@ -1,0 +1,99 @@
+{
+  "slug": "soul-2",
+  "sameModelAs": null,
+  "collection": null,
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "Higgsfield Soul 2",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Higgsfield Soul 2\" review",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Soul 2.0\" Higgsfield",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "\"higgsfield-soul\" OR \"Soul 2\" prompts",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=bRGu8dMgAjA",
+      "author": "Mira AI",
+      "authorIsMaker": false,
+      "readBack": "Create Ultra Realistic AI Images Of Yourself - Higgsfield AI Soul 2.0",
+      "usesModelEvidence": "Higgsfield AI Soul",
+      "publishedAt": "2026-03-12",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 59194,
+        "likes": null
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=wFk0JOR9aN8",
+      "author": "Youri van Hofwegen",
+      "authorIsMaker": false,
+      "readBack": "Higgsfield’s NEW Soul 2.0 AI Image Generator is AMAZING",
+      "usesModelEvidence": "Higgsfield’s NEW Soul 2.0 AI Image Generator is AMAZING",
+      "publishedAt": "2026-03-05",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 44429,
+        "likes": null
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=iOJ3Sl9M2iQ",
+      "author": "Paul J Lipsky",
+      "authorIsMaker": false,
+      "readBack": "Higgsfield Soul 2.0 - AI Images With Actual Taste",
+      "usesModelEvidence": "Higgsfield Soul 2.0 - AI Images With Actual Taste",
+      "publishedAt": "2026-02-28",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 28276,
+        "likes": 385
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=_4K7bDc1i3c",
+      "author": "Joseph Martin",
+      "authorIsMaker": false,
+      "readBack": "I Tested Higgsfield Soul 2.0 so You Don't Have to... FULL REVIEW",
+      "usesModelEvidence": "I Tested Higgsfield Soul 2.0 so You Don't Have to... FULL REVIEW",
+      "publishedAt": "2026-03-20",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 22355,
+        "likes": 408
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1CxcXzuE3q",
+      "author": "油管Joy",
+      "authorIsMaker": false,
+      "readBack": "【手把手教程】Higgsfield Soul 2.0 教程 教学 五大实用功能实操演示 AI一键出9宫格图 AI一键换装 角色一致AI生图 AI工具 AI数字人",
+      "usesModelEvidence": "Higgsfield Soul 2.0 教程 教学 五大实用功能实操演示",
+      "publishedAt": "2026-03-10",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 1883,
+        "likes": 37
+      }
+    }
+  ]
+}

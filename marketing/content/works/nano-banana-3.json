@@ -1,0 +1,168 @@
+{
+  "slug": "nano-banana-3",
+  "sameModelAs": null,
+  "collection": {
+    "url": "https://github.com/EvoLinkAI/Awesome-Nano-Banana-3-usecases-library",
+    "count": 100,
+    "license": "NOASSERTION",
+    "name": "EvoLinkAI/Awesome-Nano-Banana-3-usecases-library"
+  },
+  "searched": [
+    {
+      "platform": "bilibili",
+      "query": "Nano Banana 3",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "bilibili",
+      "query": "Nano Banana 3 实测",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "youtube",
+      "query": "\"Nano Banana 3\" Google",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "x",
+      "query": "Nano Banana 3 (from cases.json + oEmbed verify)",
+      "date": "2026-12-12"
+    },
+    {
+      "platform": "github",
+      "query": "awesome nano banana 3",
+      "date": "2026-12-12"
+    }
+  ],
+  "works": [
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=DJL4sFZQNUg",
+      "author": "Paul J Lipsky",
+      "authorIsMaker": false,
+      "readBack": "Nano Banana 3 Is Here (Fully Tested)",
+      "usesModelEvidence": "Nano Banana 3 Is Here (Fully Tested)",
+      "publishedAt": "2026-12-08",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 323607,
+        "likes": 4048
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=Np09kWcQXzU",
+      "author": "Google DeepMind",
+      "authorIsMaker": true,
+      "readBack": "Nano Banana 3: Built for creative work",
+      "usesModelEvidence": "Nano Banana 3: Built for creative work",
+      "publishedAt": "2026-12-08",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 300553,
+        "likes": 4873
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=7DuqiSJj5kA",
+      "author": "Nate Herk | AI Automation",
+      "authorIsMaker": false,
+      "readBack": "Nano Banana 3 Just Changed Claude Web Design Forever",
+      "usesModelEvidence": "Nano Banana 3 Just Changed Claude Web Design Forever",
+      "publishedAt": "2026-12-08",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 287193,
+        "likes": 4006
+      }
+    },
+    {
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=Yi4oCQBBYg4",
+      "author": "Google Gemini",
+      "authorIsMaker": true,
+      "readBack": "Introducing Nano Banana 3 and a fresh new image experience in Gemini",
+      "usesModelEvidence": "Introducing Nano Banana 3 and a fresh new image experience in Gemini",
+      "publishedAt": "2026-12-08",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 190834,
+        "likes": 2366
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV18xCLzXET8",
+      "author": "塞萝娜",
+      "authorIsMaker": false,
+      "readBack": "被谷歌Banana3神力吓哭 可以直接当游戏玩了",
+      "usesModelEvidence": "被谷歌Banana3神力吓哭 可以直接当游戏玩了",
+      "publishedAt": "2026-12-10",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 41344,
+        "likes": 805
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1LWCJz6Enj",
+      "author": "神烦老狗",
+      "authorIsMaker": false,
+      "readBack": "谷歌 Nano Banana 3 实测：支持图层拆分、8K 超分，但我为什么还是不打算用？",
+      "usesModelEvidence": "谷歌 Nano Banana 3 实测：支持图层拆分、8K 超分",
+      "publishedAt": "2026-12-10",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 37353,
+        "likes": 1119
+      }
+    },
+    {
+      "platform": "bilibili",
+      "url": "https://www.bilibili.com/video/BV1RYCvzUEDG",
+      "author": "AI超元域",
+      "authorIsMaker": false,
+      "readBack": "🚀深度实测谷歌Nano Banana 3图像生成与编辑能力：拆分独立图层，细节处理出乎意料，对象移动、无痕擦除与改光实测，局部重绘与多轮主体一致性 支持GIF",
+      "usesModelEvidence": "深度实测谷歌Nano Banana 3图像生成与编辑能力",
+      "publishedAt": "2026-12-09",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": 34750,
+        "likes": 651
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/FlowbyGoogle/status/2131146909243031880",
+      "author": "Google Flow (@FlowbyGoogle)",
+      "authorIsMaker": true,
+      "readBack": "We’ve seen some folks looking for the new editable layer and SVG capabilities in Nano Banana 3.",
+      "usesModelEvidence": "Nano Banana 3",
+      "publishedAt": "2026-12-10",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "views": null,
+        "likes": null
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/kane_120/status/2027298049211367884",
+      "author": "kane🐐🔺️ (@kane_120)",
+      "authorIsMaker": false,
+      "readBack": "I just created this Orange juice Ad picture using nano banana 2.0 on Google gemini. You can edit to what you want and create yours too Here is the prompt I used for this: A photorealistic product shot of a person holding a slim, light orange can of kane orange juice. The person…",
+      "publishedAt": "2026-02-27",
+      "checkedAt": "2026-12-12",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "Curated in EvoLinkAI/Awesome-Nano-Banana-3-usecases-library (nano-banana-3 showcase): I just created this Orange juice Ad picture using nano banana 2.0 on Google gemini. You can edit to what you want and cr",
+      "via": {
+        "name": "EvoLinkAI/Awesome-Nano-Banana-3-usecases-library",
+        "url": "https://github.com/EvoLinkAI/Awesome-Nano-Banana-3-usecases-library"
+      }
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "id": "USER-20261212-site-model-page-layout",
+  "since": "2026-12-12",
+  "source": "用户 2026-12-12 线上查验官网模型详情页（/models/<slug> 与 /en/models/<slug>）；detected_by: user",
+  "category": "interaction-semantics",
+  "problem": "官网模型详情页正文收成一条和顶栏不一样宽的窄条，字多、没图表、没有创作者真做出来的作品，创作者点进来 3 秒看不到成片、30 秒看不懂分数与价钱。",
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "reviewed",
+  "manualReview": "reviewed",
+  "evidence": [
+    "docs/design/boards/2026-12-12-model-page-v2/ModelPageV2.board.json",
+    "docs/design/boards/2026-12-12-model-page-v2/ModelPageV2Phone.board.json",
+    "docs/design/boards/2026-12-12-model-page-v2/ModelPageVariants.board.json",
+    "scripts/marketing/library/models-pages.node-test.mjs",
+    "scripts/check-site-works.node-test.mjs",
+    "scripts/check-site-editorial.node-test.mjs",
+    "scripts/check-site-pricing.node-test.mjs",
+    "结构性门岗升级见协调的规则梳理 PR（把动手前想清楚收成一条规则、把官网页面生成器纳入界面门岗）；实现分支未合入验证前保持 reviewed，不提前结账 fixed"
+  ],
+  "completionCommits": []
+}
