@@ -59,7 +59,7 @@ function SceneCardNodeImpl({ node }: Props): JSX.Element {
           className={cn(
             'absolute bottom-2 left-2 right-2',
             'px-3 py-2 rounded-nomi-sm',
-            'bg-nomi-ink/[0.78] backdrop-blur-md text-nomi-paper',
+            'bg-nomi-ink/[0.90] text-nomi-paper',
             'flex flex-col gap-0.5 opacity-0 pointer-events-none group-hover/node:opacity-100 group-hover/node:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto',
           )}
         >

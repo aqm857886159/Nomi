@@ -1,0 +1,32 @@
+{
+  "name": "异步远端状态严格三态区分联合原语",
+  "subject": "shared.remote-tristate",
+  "lifecycle": "projection",
+  "authority_kind": "schema",
+  "trust_domain": "shared",
+  "fact_kind": "value-object",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/shared/contracts/remoteState.ts",
+    "symbol": "CollectionRemoteState"
+  },
+  "write_api": [
+    {
+      "path": "electron/shared/contracts/remoteState.ts",
+      "symbol": "CollectionRemoteState"
+    },
+    {
+      "path": "electron/shared/contracts/remoteState.ts",
+      "symbol": "RemoteState"
+    },
+    {
+      "path": "electron/shared/contracts/remoteState.ts",
+      "symbol": "assertNever"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/config/modelCatalogStatus.test.ts",
+  "allowed_consumers": [],
+  "since": "2026-12-13",
+  "notes": "共享层严格异步区分联合（uninitialized / loading / failed / confirmed_empty / ready + assertNever），从类型层禁止把冷启动未知或 IPC 失败折叠为确认空或已关闭。"
+}

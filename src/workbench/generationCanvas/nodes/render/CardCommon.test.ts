@@ -1,3 +1,6 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -97,5 +100,15 @@ describe('empty state tier uses the rendered (clamped) height', () => {
   it('240×103 空图片节点：按有效高度 120 判紧凑', () => {
     const small = { ...node('image'), size: { width: 240, height: 103 } } as GenerationCanvasNode
     expect(html({ node: small, selected: true })).toContain('data-empty-tier="compact"')
+  })
+})
+
+describe('节点卡内零 backdrop-blur（P0 GPU 回读消除）', () => {
+  it('CardCommon / SceneCardNode / PanoramaViewer 不含 backdrop-blur-', () => {
+    const here = path.dirname(fileURLToPath(import.meta.url))
+    for (const rel of ['./CardCommon.tsx', './SceneCardNode.tsx', '../PanoramaViewer.tsx']) {
+      const content = fs.readFileSync(path.join(here, rel), 'utf8')
+      expect(content, rel).not.toContain('backdrop-blur-')
+    }
   })
 })

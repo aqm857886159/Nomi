@@ -10,7 +10,7 @@
  * 提前到启动后——没载上的那一块（失败、还没回来）由各自的 load 在第一次用到时补，不需要第二条路。
  */
 import React from 'react'
-import { MODEL_REFRESH_EVENT, warmModelCatalog } from '../../../config/modelCatalogCache'
+import { getCatalogStoreState, subscribeCatalogStore, warmModelCatalog } from '../../../config/modelCatalogCache'
 import { loadGenerationModelDefaults } from '../model/generationModelDefaults'
 import { loadPromptLibraryItems } from '../../promptLibrary/usePromptLibrary'
 import { loadUserPromptItems } from '../../promptLibrary/useUserPrompts'
@@ -24,12 +24,14 @@ export async function warmComposerResidentData(): Promise<void> {
   ])
 }
 
-/** 挂在工作台根上：启动后预热一次；目录作废（MODEL_REFRESH_EVENT 在作废之后才发）就把目录再载回内存。 */
+/** 挂在工作台根上：启动后预热一次；目录回落到 uninitialized 时再载回内存（主进程推快照直接就绪，无需额外重拉）。 */
 export function useComposerResidentData(): void {
   React.useEffect(() => {
     void warmComposerResidentData()
-    const rewarmCatalog = (): void => { void warmModelCatalog() }
-    window.addEventListener(MODEL_REFRESH_EVENT, rewarmCatalog)
-    return () => window.removeEventListener(MODEL_REFRESH_EVENT, rewarmCatalog)
+    return subscribeCatalogStore(() => {
+      if (getCatalogStoreState().status === 'uninitialized') {
+        void warmModelCatalog()
+      }
+    })
   }, [])
 }
