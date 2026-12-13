@@ -5,13 +5,13 @@
   "manifestOnly": true,
   "exploration": {
     "canvas": "https://claude.ai/artifact/97RfUDANUXMvo173P8ngdH",
-    "note": "2026-12-05 第 13 版选 A；2026-12-13 用户审批 UI-2（Option M1）+ UI-3「按照推荐全部一起落地」。"
+    "note": "第 13 版：Today（真截图）/ A 中文浅色 / A English Dark / A 边界 / B 三张。用户选 A。"
   },
-  "approvedOn": "2026-12-13",
+  "approvedOn": "2026-12-05",
   "approval": {
-    "date": "2026-12-13",
-    "quote": "按照推荐全部一起落地",
-    "source": "2026-12-13 UI-2（Option M1 单层分签模型切换器 + 品牌标 + 内联推理 + 搜索）+ UI-3（面板内联错误卡）；承接 2026-12-05 D-1205-reasoning-in-model-button / D-1205-reasoning-level-names / D-1205-reasoning-default-medium",
+    "date": "2026-12-05",
+    "quote": "A 并进模型钮 (Recommended)",
+    "source": "决定 D-1205-reasoning-in-model-button；同轮另拍 D-1205-reasoning-level-names「低/中/高/超高/最高 (Recommended)」、D-1205-reasoning-default-medium「统一从「中」起 (Recommended)」",
     "canvas": "https://claude.ai/artifact/97RfUDANUXMvo173P8ngdH"
   },
   "supersedes": [
