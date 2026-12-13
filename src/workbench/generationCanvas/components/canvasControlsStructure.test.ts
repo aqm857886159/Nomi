@@ -65,15 +65,17 @@ describe('generation canvas control structure', () => {
 
   it('keeps node drag ticks in React Flow kernel geometry until drag stop', () => {
     const generationCanvas = source('../reactFlow/GenerationCanvasReactFlow.tsx')
+    const dragWriteback = source('../reactFlow/canvasDragWriteback.ts')
     const dragDraft = source('../reactFlow/canvasDragDraft.ts')
-    const dragHandler = generationCanvas.match(/const handleNodesChange:[\s\S]*?\n\x20\x20}, \[[^\n]+\]\)/)?.[0] || ''
+    const dispatchFn = dragWriteback.split('export function dispatchCanvasFlowNodesChange(')[1] ?? ''
 
+    expect(generationCanvas).toContain('dispatchCanvasFlowNodesChange({')
     expect(dragDraft).not.toContain('applyNodeChanges')
     expect(dragDraft).toContain('previewCanvasDragCopies')
     expect(dragDraft).toContain('applyCanvasDragKernelPositionChanges')
     expect(dragDraft).toContain('restoreCanvasDragKernelOwnership')
     const activeDrag =
-      dragHandler.split('if (positionChanges.length && draggingRef.current) {')[1]?.split('} else if')[0] ?? ''
+      dispatchFn.split('if (positionChanges.length && input.dragging) {')[1]?.split('} else if')[0] ?? ''
     expect(activeDrag).not.toContain('dragDraftNodes')
     expect(activeDrag).toContain('applyCanvasDragKernelPositionChanges')
     expect(activeDrag).not.toContain('moveNode(')

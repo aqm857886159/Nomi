@@ -29,14 +29,17 @@ function useAltHeld(enabled: boolean): boolean {
   const [held, setHeld] = React.useState(false)
   React.useEffect(() => {
     if (!enabled) { setHeld(false); return undefined }
-    const update = (event: KeyboardEvent): void => setHeld(event.altKey)
+    // 每个带修饰位的输入事件自带 altKey：松开被系统 / 输入法 / 编辑区吞掉后，下一次指针移动就把状态拉回真相。
+    const update = (event: KeyboardEvent | PointerEvent): void => setHeld(event.altKey)
     const release = (): void => setHeld(false)
     canvasWindowInput.addEventListener('keydown', update)
     canvasWindowInput.addEventListener('keyup', update)
+    canvasWindowInput.addEventListener('pointermove', update)
     canvasWindowInput.addEventListener('blur', release)
     return () => {
       canvasWindowInput.removeEventListener('keydown', update)
       canvasWindowInput.removeEventListener('keyup', update)
+      canvasWindowInput.removeEventListener('pointermove', update)
       canvasWindowInput.removeEventListener('blur', release)
     }
   }, [enabled])

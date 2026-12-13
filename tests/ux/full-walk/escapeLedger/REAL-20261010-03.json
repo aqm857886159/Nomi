@@ -23,6 +23,6 @@
   "fixedInPr": 1178,
   "classCheck": {
     "kind": "matrix",
-    "file": "src/ui/input/heldModifierReconciler.test.ts"
+    "file": "src/workbench/generationCanvas/reactFlow/xyflowStuckModifier.test.tsx"
   }
 }

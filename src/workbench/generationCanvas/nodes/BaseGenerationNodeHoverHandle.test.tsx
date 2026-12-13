@@ -32,7 +32,10 @@ vi.mock('../store/generationCanvasStore', () => ({
   ),
 }))
 vi.mock('@xyflow/react', () => ({
-  useStore: () => false,
+  useViewportStore: () => false,
+  useNodesStore: () => false,
+  useConnectionStore: () => false,
+  useOptionsStore: () => false,
   useViewport: () => ({ x: 0, y: 0, zoom: 1 }),
   Handle: () => null,
   Position: { Left: 'left', Right: 'right' },
