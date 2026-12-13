@@ -30,10 +30,13 @@ export function useReactFlowViewportAnimation(input: {
   offsetRef: React.MutableRefObject<Offset>
   /** 一段动画走完（没被打断）时，最终视口交给视口的落盘方记一次。 */
   onAnimationSettled: (viewport: FlowViewport) => void
+  onAnimationActiveChange?: (active: boolean) => void
 }) {
   const { flow, zoomRef, offsetRef } = input
   const onAnimationSettledRef = React.useRef(input.onAnimationSettled)
   onAnimationSettledRef.current = input.onAnimationSettled
+  const onAnimationActiveChangeRef = React.useRef(input.onAnimationActiveChange)
+  onAnimationActiveChangeRef.current = input.onAnimationActiveChange
   const animationCoordinatorRef = React.useRef<ViewportAnimationCoordinator | null>(null)
   React.useEffect(() => {
     const coordinator = createViewportAnimationCoordinator({
@@ -44,6 +47,8 @@ export function useReactFlowViewportAnimation(input: {
         return { zoom: live.zoom, offset: { x: live.x, y: live.y } }
       },
       writeViewport: (next) => {
+        zoomRef.current = next.zoom
+        offsetRef.current = { x: next.offset.x, y: next.offset.y }
         void flow.setViewport({ x: next.offset.x, y: next.offset.y, zoom: next.zoom }, { duration: 0 })
       },
     })
@@ -51,11 +56,13 @@ export function useReactFlowViewportAnimation(input: {
     return () => {
       if (animationCoordinatorRef.current === coordinator) animationCoordinatorRef.current = null
       coordinator.dispose()
+      onAnimationActiveChangeRef.current?.(false)
     }
-  }, [flow])
+  }, [flow, offsetRef, zoomRef])
   /** 直接写视口（切分类还原 / 零时长适应 / 用户自己开始拖、滚）前先取得所有权，别让在飞的动画下一帧把它盖回去。 */
   const cancelViewportAnimation = React.useCallback(() => {
     animationCoordinatorRef.current?.takeOwnershipAndCancel()
+    onAnimationActiveChangeRef.current?.(false)
   }, [])
   const isViewportAnimating = React.useCallback(() => animationCoordinatorRef.current?.isAnimating() ?? false, [])
   /** React Flow 吐出非有限视口时：不记、不信，用最后一份好视口把它拉回来（否则画布永久空白）。 */
@@ -82,7 +89,9 @@ export function useReactFlowViewportAnimation(input: {
         onSettled?.('cancelled')
         return
       }
+      onAnimationActiveChangeRef.current?.(true)
       coordinator.animateTo(zoom, offset, shouldReduceMotion() ? 0 : duration, (outcome) => {
+        onAnimationActiveChangeRef.current?.(false)
         if (outcome === 'completed') onAnimationSettledRef.current(flow.getViewport())
         onSettled?.(outcome)
       })

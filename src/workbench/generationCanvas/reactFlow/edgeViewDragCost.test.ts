@@ -1,7 +1,9 @@
 import React from 'react'
 import { renderToString } from 'react-dom/server'
-import { ReactFlowProvider } from '@xyflow/react'
+import { ReactFlowProvider, type EdgeProps } from '@xyflow/react'
 import { describe, expect, it, vi } from 'vitest'
+import { sameGenerationFlowEdgeRender } from '../nodes/flowNodeRenderGate'
+import type { GenerationFlowEdge } from './generationCanvasReactFlowAdapter'
 
 // 类级检查（逃逸 FB-20261005-01-open-mount 的拖动那一半）：拖动时连到被拖节点的边每帧重渲，
 // 边组件在渲染里不许做「按模型档案校验连线」这类只依赖两端节点、不依赖坐标的贵派生（全选拖 320 张卡时累计 2.5 秒）。
@@ -52,4 +54,36 @@ describe('edge views', () => {
       })
     }
   }
+
+  it('generation edge is memoized with sameGenerationFlowEdgeRender and skips unchanged edges', () => {
+    const edgeMemo = edgeTypes.generation as unknown as { $$typeof: symbol; compare: unknown }
+    expect(edgeMemo.$$typeof).toBe(Symbol.for('react.memo'))
+    expect(edgeMemo.compare).toBe(sameGenerationFlowEdgeRender)
+
+    const edgeData = {
+      generationEdge: { id: 'e1', source: 'a', target: 'b', mode: 'reference' as const },
+      sourceNode,
+      targetNode,
+      readOnly: false,
+      incident: true,
+    } as unknown as GenerationFlowEdge['data']
+    const baseEdgeProps = {
+      id: 'e1',
+      source: 'a',
+      target: 'b',
+      sourceX: 100,
+      sourceY: 50,
+      targetX: 300,
+      targetY: 50,
+      sourcePosition: 'right',
+      targetPosition: 'left',
+      selected: false,
+      data: edgeData,
+    } as unknown as EdgeProps<GenerationFlowEdge>
+
+    expect(sameGenerationFlowEdgeRender(baseEdgeProps, { ...baseEdgeProps, data: { ...edgeData! } })).toBe(true)
+    expect(sameGenerationFlowEdgeRender(baseEdgeProps, { ...baseEdgeProps, sourceX: 112 })).toBe(false)
+    expect(sameGenerationFlowEdgeRender(baseEdgeProps, { ...baseEdgeProps, selected: true })).toBe(false)
+    expect(sameGenerationFlowEdgeRender(baseEdgeProps, { ...baseEdgeProps, data: { ...edgeData!, incident: false } })).toBe(false)
+  })
 })

@@ -70,6 +70,7 @@ const SEMANTIC_EDITING_TOOL_TITLES = {
   nomi_timeline_edit: { 'zh-CN': '预览、应用或撤销时间轴修改', en: 'Preview, apply or undo timeline edits' },
   nomi_export_job: { 'zh-CN': '查看与核验导出', en: 'Inspect or verify export' },
   nomi_media_query: { 'zh-CN': '查询媒体与波形', en: 'Query media and waveforms' },
+  nomi_transcript_read: { 'zh-CN': '读取或检索转写', en: 'Read or search transcript' },
   nomi_layout_read: { 'zh-CN': '读取工作区布局', en: 'Read workspace layout' },
   nomi_layout_write: { 'zh-CN': '调整工作区布局', en: 'Change workspace layout' },
   nomi_model_setup: { 'zh-CN': '接入或调整模型', en: 'Set up or adjust a model connection' },

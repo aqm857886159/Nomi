@@ -13,6 +13,7 @@ import { NodeResizeHandles } from './render/CardCommon'
 import { cn } from '../../../utils/cn'
 import { NodeVideoSessionProvider } from './NodeVideoSession'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { useCanvasNodeActions } from '../reactFlow/generationFlowNodeContext'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { NodeGenerationStatus } from './NodeGenerationStatus'
 import { sampleRowOwnsProgress } from '../model/sampleFacts'
@@ -36,6 +37,7 @@ import { NodeStageSurface } from './NodeStageSurface'
 export type BaseGenerationNodeProps = {
   node: GenerationCanvasNode
   selected: boolean
+  isMultiSelectActive?: boolean
   readOnly?: boolean
   focusFlash?: boolean
   appear?: boolean
@@ -44,6 +46,7 @@ export type BaseGenerationNodeProps = {
 function BaseGenerationNodeImpl({
   node,
   selected,
+  isMultiSelectActive: isMultiSelectActiveProp,
   readOnly = false,
   focusFlash = false,
   appear = false,
@@ -52,13 +55,17 @@ function BaseGenerationNodeImpl({
   const reportFeedback = React.useCallback((message: string) => {
     notify({ identity: `BaseGenerationNodeImpl:${node.id}`, reason: 'interaction', message, level: 'inline', present: setFeedback })
   }, [node.id])
-  const selectNode = useGenerationCanvasStore((state) => state.selectNode)
-  const captureHistory = useGenerationCanvasStore((state) => state.captureHistory)
-  const commitPersistedChange = useGenerationCanvasStore((state) => state.commitPersistedChange)
-  const moveNode = useGenerationCanvasStore((state) => state.moveNode)
-  const moveSelectedNodes = useGenerationCanvasStore((state) => state.moveSelectedNodes)
-  const isMultiSelectActive = useGenerationCanvasStore((state) => selected && state.selectedNodeIds.length > 1)
-  const updateNode = useGenerationCanvasStore((state) => state.updateNode)
+  const {
+    selectNode,
+    captureHistory,
+    commitPersistedChange,
+    moveNode,
+    moveSelectedNodes,
+    updateNode,
+  } = useCanvasNodeActions()
+  const isMultiSelectActive = Boolean(
+    selected && (isMultiSelectActiveProp ?? useGenerationCanvasStore.getState().selectedNodeIds.length > 1),
+  )
   const showVersionCards = React.useMemo(() => nodeHasVersionCards(node), [node])
   const sizeBounds = getNodeResizeBounds(node)
   const videoPreview = useNodeVideoPreviewIntent(node.result?.type === 'video')
@@ -199,6 +206,7 @@ const BaseGenerationNode = React.memo(
   (prev, next) =>
     prev.node === next.node &&
     prev.selected === next.selected &&
+    prev.isMultiSelectActive === next.isMultiSelectActive &&
     prev.readOnly === next.readOnly &&
     prev.focusFlash === next.focusFlash &&
     prev.appear === next.appear,

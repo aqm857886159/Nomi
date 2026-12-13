@@ -1,6 +1,6 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ReactFlowInstance } from '@xyflow/react'
+import type { ReactFlowInstance, Viewport } from '@xyflow/react'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import {
   subscribeBrowserAssetsImportToCanvas,
@@ -28,7 +28,7 @@ type HostEffectsArgs = {
   nodes: GenerationCanvasNode[]
   allNodes: GenerationCanvasNode[]
   setStageSize: React.Dispatch<React.SetStateAction<{ width: number; height: number }>>
-  setLiveViewport: React.Dispatch<React.SetStateAction<{ x: number; y: number; zoom: number }>>
+  onViewportSettled?: (viewport: { x: number; y: number; zoom: number }) => void
   setFocusFlashNodeId: React.Dispatch<React.SetStateAction<string | null>>
   /** 对焦不再读它（缩放封顶 100%）；调用方 GenerationCanvasReactFlow.tsx 是 14 天热点文件，待热点解除后一并删除这个字段。 */
   zoomRef?: React.MutableRefObject<number>
@@ -43,7 +43,7 @@ export function useGenerationCanvasReactFlowHostEffects({
   nodes,
   allNodes,
   setStageSize,
-  setLiveViewport,
+  onViewportSettled,
   setFocusFlashNodeId,
 }: HostEffectsArgs): void {
   const { t } = useTranslation()
@@ -98,7 +98,7 @@ export function useGenerationCanvasReactFlowHostEffects({
     if (decision.type === 'wait') return
     pendingFocusRef.current = null
     if (decision.type === 'restore') {
-      setLiveViewport(decision.viewport)
+      onViewportSettled?.(decision.viewport)
       // 直写前先取消在飞的自动让位（我们自己的 rAF 调度器），再以 duration=0 直写。
       cancelViewportAnimation()
       void flow.setViewport(decision.viewport, { duration: 0 })
@@ -127,7 +127,7 @@ export function useGenerationCanvasReactFlowHostEffects({
       animateViewportTo(next.zoom, { x: next.x, y: next.y }, 220)
     }
     return
-  }, [activeCategoryId, allNodes, animateViewportTo, cancelViewportAnimation, flow, focusRequest, hostRef, nodes, setFocusFlashNodeId, setLiveViewport])
+  }, [activeCategoryId, allNodes, animateViewportTo, cancelViewportAnimation, flow, focusRequest, hostRef, nodes, onViewportSettled, setFocusFlashNodeId])
 
   React.useEffect(() => () => {
     if (focusFlashTimerRef.current !== null) window.clearTimeout(focusFlashTimerRef.current)
@@ -211,4 +211,39 @@ export function useBrowserAssetImportEffects({
       handleImport(assets)
     })
   }, [handleImport])
+}
+
+/**
+ * 把 store 记住的视口同步给 React Flow（仅在切分类或外部还原真不一致时直接写入），
+ * 并识别紧随其后的无来源事件 onMoveEnd 回声。
+ */
+export function useFlowViewportStoreSync(input: {
+  activeCategoryId: string
+  viewport: Viewport
+  flow: Pick<ReactFlowInstance<GenerationFlowNode, GenerationFlowEdge>, 'getViewport' | 'setViewport'>
+  cancelViewportAnimation: () => void
+  onSynced: (viewport: Viewport) => void
+}): (next: Viewport) => boolean {
+  const { activeCategoryId, viewport, flow, cancelViewportAnimation, onSynced } = input
+  const appliedViewportKeyRef = React.useRef(`${activeCategoryId}:${viewport.x}:${viewport.y}:${viewport.zoom}`)
+  const storeSyncEchoRef = React.useRef<Viewport | null>(null)
+  const isStoreSyncEcho = React.useCallback((next: Viewport) => {
+    const echo = storeSyncEchoRef.current
+    storeSyncEchoRef.current = null
+    return Boolean(echo) && Math.abs(echo!.x - next.x) < 0.5 && Math.abs(echo!.y - next.y) < 0.5 && Math.abs(echo!.zoom - next.zoom) < 1e-3
+  }, [])
+
+  React.useEffect(() => {
+    const nextKey = `${activeCategoryId}:${viewport.x}:${viewport.y}:${viewport.zoom}`
+    if (appliedViewportKeyRef.current === nextKey) return
+    appliedViewportKeyRef.current = nextKey
+    onSynced(viewport)
+    const current = flow.getViewport()
+    if (Math.abs(current.x - viewport.x) < 0.5 && Math.abs(current.y - viewport.y) < 0.5 && Math.abs(current.zoom - viewport.zoom) < 1e-3) return
+    cancelViewportAnimation()
+    storeSyncEchoRef.current = viewport
+    void flow.setViewport(viewport, { duration: 0 })
+  }, [activeCategoryId, cancelViewportAnimation, flow, onSynced, viewport])
+
+  return isStoreSyncEcho
 }

@@ -1,12 +1,15 @@
 import React from 'react'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { ReactFlowProvider, type NodeProps } from '@xyflow/react'
+import { ReactFlowProvider, useReactFlowStoreApi, type NodeProps } from '@xyflow/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createReactTestRenderer } from '../../ai/v4/testReactRenderer'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { toGenerationFlowNode, type GenerationFlowNode } from './generationCanvasReactFlowAdapter'
 import { GenerationFlowNodeView } from './GenerationCanvasReactFlowNodes'
+
+const capturedStubProps: Array<{ isMultiSelectActive?: boolean; selected?: boolean }> = []
 
 vi.mock('react-i18next', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-i18next')>()),
@@ -14,7 +17,8 @@ vi.mock('react-i18next', async (importOriginal) => ({
 }))
 
 vi.mock('../nodes/renderRegistry', () => ({
-  getGenerationNodeComponentForNode: () => function StubNode() {
+  getGenerationNodeComponentForNode: () => function StubNode(props: { isMultiSelectActive?: boolean; selected?: boolean }) {
+    capturedStubProps.push({ isMultiSelectActive: props.isMultiSelectActive, selected: props.selected })
     return <div data-stub-node="true" />
   },
 }))
@@ -117,5 +121,97 @@ describe('GenerationFlowNodeView · 磁吸把手命中带按邻卡间距实得�
     const css = readFileSync(fileURLToPath(new URL('./generationCanvasReactFlow.css', import.meta.url)), 'utf8')
     const rule = css.match(/\.generation-canvas-react-flow__handle--magnetic\s+\.generation-canvas-react-flow__handle-hit\s*\{([^}]*)\}/)?.[1] ?? ''
     expect(rule).not.toMatch(/\bwidth\s*:\s*112px\b/)
+  })
+
+  it('刚切换到未选中卡时（selected=true 但 data.primarySelection 尚未回填），单选下同步传给节点 isMultiSelectActive=false，多选传 true', () => {
+    const target = imageNode('target-b', 420)
+    const flowNodes = [toGenerationFlowNode(target, false, false, false)]
+    const nodeProps = {
+      id: target.id,
+      data: flowNodes[0].data,
+      selected: true,
+      type: 'generation',
+      dragging: false,
+      draggable: true,
+      selectable: true,
+      deletable: true,
+      isConnectable: true,
+      zIndex: 5,
+      positionAbsoluteX: target.position.x,
+      positionAbsoluteY: target.position.y,
+      width: flowNodes[0].width,
+      height: flowNodes[0].height,
+    } as unknown as NodeProps<GenerationFlowNode>
+
+    const mountWithSelectedIds = (selectedNodeIds: string[]) => {
+      capturedStubProps.length = 0
+      useGenerationCanvasStore.setState({ selectedNodeIds })
+      const renderer = createReactTestRenderer({
+        createInstance: (type, props) => ({ type, props }),
+        commitUpdate: () => {},
+      })
+      try {
+        renderer.render(
+          <ReactFlowProvider initialNodes={flowNodes} initialEdges={[]}>
+            <GenerationFlowNodeView {...nodeProps} />
+          </ReactFlowProvider>,
+        )
+        renderer.flushPassiveEffects()
+        return capturedStubProps.at(-1)
+      } finally {
+        renderer.close()
+      }
+    }
+
+    expect(mountWithSelectedIds(['target-b'])).toEqual({ selected: true, isMultiSelectActive: false })
+    expect(mountWithSelectedIds(['other-a', 'target-b'])).toEqual({ selected: true, isMultiSelectActive: true })
+  })
+
+  it('单选卡片按住 Shift（optionsStore.multiSelectionActive=true，例如在提示词里 Shift+方向键）时仍保持 isMultiSelectActive=false 且渲染完整卡面', () => {
+    const target = imageNode('target-b', 420)
+    const flowNodes = [toGenerationFlowNode(target, true, false, true)]
+    const nodeProps = {
+      id: target.id,
+      data: flowNodes[0].data,
+      selected: true,
+      type: 'generation',
+      dragging: false,
+      draggable: true,
+      selectable: true,
+      deletable: true,
+      isConnectable: true,
+      zIndex: 5,
+      positionAbsoluteX: target.position.x,
+      positionAbsoluteY: target.position.y,
+      width: flowNodes[0].width,
+      height: flowNodes[0].height,
+    } as unknown as NodeProps<GenerationFlowNode>
+
+    function MultiSelectionShiftActivator(): null {
+      const store = useReactFlowStoreApi()
+      React.useLayoutEffect(() => {
+        store.optionsStore.setState({ multiSelectionActive: true })
+      }, [store])
+      return null
+    }
+
+    capturedStubProps.length = 0
+    useGenerationCanvasStore.setState({ selectedNodeIds: ['target-b'] })
+    const renderer = createReactTestRenderer({
+      createInstance: (type, props) => ({ type, props }),
+      commitUpdate: () => {},
+    })
+    try {
+      renderer.render(
+        <ReactFlowProvider initialNodes={flowNodes} initialEdges={[]} initialViewport={{ x: 0, y: 0, zoom: 0.2 }}>
+          <MultiSelectionShiftActivator />
+          <GenerationFlowNodeView {...nodeProps} />
+        </ReactFlowProvider>,
+      )
+      renderer.flushPassiveEffects()
+      expect(capturedStubProps.at(-1)).toEqual({ selected: true, isMultiSelectActive: false })
+    } finally {
+      renderer.close()
+    }
   })
 })

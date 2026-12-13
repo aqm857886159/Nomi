@@ -22,6 +22,9 @@
   width: 100%;
   height: 100%;
   background: transparent;
+  /* 覆盖 @xyflow/react 内联 style.overflow='hidden'：hidden 仍是可被 scrollIntoView/focus 静默推走的滚动容器，
+     clip 保持相同裁切，同时从源头上保证 scrollLeft/scrollTop 恒为 0。 */
+  overflow: clip !important;
 }
 
 .generation-canvas-react-flow .react-flow__node {
