@@ -17,6 +17,7 @@ import { getSettingsRoot, ensureDir } from "../runtimePaths";
 import { readConfigFileOrDefault, writeConfigFileAtomic } from "../configFileStore";
 import { borrowMainWindow, mainWindowPhase, revealMainWindow, sendToMainWindow } from "../mainWindowPresence";
 import { writeGeneratedAsset } from "../runtime";
+import { logWarn } from "../logging/logger";
 import { logError } from "../logging/logger";
 import type { AssetWriteContext } from "../assets/assetWriteContext";
 import { captureIssuedProjectWrite, issueWindowProject } from "../assets/windowProjectCapture";
@@ -144,8 +145,9 @@ export async function openScreenRecordingSettings(): Promise<void> {
   if (process.platform !== "darwin") return;
   await shell
     .openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
-    .catch(() => {
+    .catch((error) => {
       /* 打不开就算了，UI 上已经写清了路径 */
+      logWarn("screenshot", "open-screen-recording-settings-failed", undefined, error);
     });
 }
 

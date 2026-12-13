@@ -4,6 +4,7 @@ import { createTimelineHistory } from '../history/historyMiddleware'
 import { useWorkbenchStore } from '../workbenchStore'
 import { beginCanvasEventSession, captureCanvasEventCursor, onAfterCanvasGesture } from '../generationCanvas/events/canvasEventEmitter'
 import { getDesktopBridge } from '../../desktop/bridge'
+import { logRendererWarn } from '../../desktop/rendererLog'
 import type { WorkbenchProjectPayload, WorkbenchProjectRecordV1 } from './projectRecordSchema'
 import type { ProjectHydrationGuard } from './projectCanvasReadSurface'
 import { listPersistedAssetDeletions } from '../assets/pendingAssetDeletions'
@@ -314,7 +315,7 @@ export function subscribeWorkbenchProjectPersistence(options: WorkbenchProjectPe
     if (saveQueue.hasPending()) {
       const cursor = ownedSave.cursor()
       if (typeof cursor === 'number') ownedSave.payload.generationCanvasLastSeq = cursor
-      void options.saveProject(ownedSave.projectId, ownedSave.payload, { previousRecord }).catch(() => {})
+      void options.saveProject(ownedSave.projectId, ownedSave.payload, { previousRecord }).catch((error) => logRendererWarn('workbench-sync-save-flush-failed', { projectId: ownedSave.projectId }, error))
     }
     saveQueue.enqueue({ ...ownedSave, previousRecord })
   }

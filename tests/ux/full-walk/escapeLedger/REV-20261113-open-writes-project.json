@@ -8,8 +8,9 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "reviewed",
+  "status": "fixed",
   "manualReview": "reviewed",
+  "fixedInPr": 1512,
   "evidence": [
     "docs/engineering/direction-checks/2026-11-13-open-writes-project.md",
     "结构性预防 1（结构上做不出来）：src/workbench/preview/editingPanelLayoutSlice.ts 的 LAYOUT_ACTION_LAYERS 写入层登记表（satisfies Record<LayoutActionName, LayoutActionLayer>）；唯一落盘口 commitLayout 只收非 display 层的动作，并把 visibility.assistant 钉在打开时的值，挂载 / 叫回 / 收起展开只能改显示态",
@@ -17,8 +18,18 @@
     "src/workbench/preview/agentDockPersistence.test.ts（任意动作序列后落盘的 Nomi 开合等于打开时的值；登记表与 slice 动作一一对应；slice 只有一处写 persistRevision）",
     "src/ui/app-shell/shell/ShellAgentHost.openWritesNothing.test.tsx（挂上外壳 persistRevision 不变）",
     "src/workbench/creation/WorkbenchEditor.initNotEdit.test.ts（空文稿两种写法相等）",
-    "electron/workspace/workspaceProjectIdentity.syncBaseline.test.ts（补身份写完同步基线只在基线等于写前内容时跟上；基线不同冲突照报；没有基线不造）"
+    "electron/workspace/workspaceProjectIdentity.syncBaseline.test.ts（补身份写完同步基线只在基线等于写前内容时跟上；基线不同冲突照报；没有基线不造）",
+    "2026-12-13 origin/main (f6068df88) 结账复核：PR #1512（952a1cfd6、37b729a19）与后续 PR #1781（bad1f4439）已合入，agentDockPersistence.test.ts / ShellAgentHost.openWritesNothing.test.tsx / WorkbenchEditor.initNotEdit.test.ts / workspaceProjectIdentity.syncBaseline.test.ts / recoverTaskActions.projectIdentity.test.ts 实跑全绿"
   ],
-  "completionCommits": [],
-  "notes": "状态待合入后由协调会话结账；未覆盖：窄窗时外壳按窗宽夹 Nomi 栏宽仍会落盘一次（栏宽不在这一刀范围），lastKnownRootPath 与项目目录里的 Agent 会话文件见复盘 §6。 v0.20 那一代没有身份字段的项目，升级后第一次打开会补写两个身份字段一次，之后不写。"
+  "completionCommits": [
+    "952a1cfd6",
+    "37b729a19",
+    "bad1f4439"
+  ],
+  "rootCauseContract": "docs/fixes/2026-12-05-project-readonly-open-r256.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "src/workbench/generationCanvas/runner/recoverTaskActions.projectIdentity.test.ts"
+  },
+  "notes": "PR #1512（952a1cfd6）及后续 PR #1781（bad1f4439）已合入 origin/main 并完成回归复核；未覆盖：窄窗时外壳按窗宽夹 Nomi 栏宽仍会落盘一次（栏宽不在这一刀范围），lastKnownRootPath 与项目目录里的 Agent 会话文件见复盘 §6。v0.20 那一代没有身份字段的项目，升级后第一次打开会补写两个身份字段一次，之后不写。"
 }

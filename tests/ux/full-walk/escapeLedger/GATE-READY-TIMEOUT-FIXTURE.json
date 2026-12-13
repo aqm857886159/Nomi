@@ -8,14 +8,19 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "reviewed",
+  "status": "fixed",
   "manualReview": "reviewed",
+  "fixedInPr": 1378,
   "evidence": [
     "scripts/pre-push-structure.node-test.mjs：目标用例修前注入2000ms，5/5 ENOENT",
     "scripts/_test-ready-timeout.mjs：共享就绪、子孙存活、推进期限与退出断言",
-    "本地修复验收不等于合入后收据，未结为fixed"
+    "2026-12-13 origin/main (f6068df88) 结账复核：PR #1378（b04323a5e、c7bfbbf74、693d890d7）已合入，scripts/pre-push-structure.node-test.mjs（57/57）实跑全绿"
   ],
-  "completionCommits": [],
+  "completionCommits": [
+    "b04323a5e",
+    "c7bfbbf74",
+    "693d890d7"
+  ],
   "rootCauseContract": "docs/fixes/2026-10-29-ready-timeout-fixtures.root-cause.json",
   "classCheck": {
     "kind": "matrix",

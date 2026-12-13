@@ -14,6 +14,7 @@ import { IconExternalLink, IconCircleCheck, IconQrcode, IconDownload, IconCopy, 
 import { VENDOR_LOGOS } from '../../assets/vendor-logos'
 import { DesignButton, ICON_TIERS, VendorLogoImage } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
+import { logRendererWarn } from '../../desktop/rendererLog'
 import { FoldableModelCard } from './FoldableModelCard'
 
 export type DreaminaStatus = { installed: boolean; loggedIn: boolean; totalCredit: number | null; vipLevel: string; notMaestroVip: boolean }
@@ -59,8 +60,9 @@ export function DreaminaMemberCard({ status, onChanged, onOpenDetails, detailMod
         name: t('onboardingProviders.dreamina.name'),
         enabled,
       })
-    } catch {
+    } catch (error) {
       // 目录同步失败不阻塞登录态反馈
+      logRendererWarn('dreamina-vendor-sync-failed', undefined, error)
     }
   }
 

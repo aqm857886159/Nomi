@@ -5,6 +5,7 @@ import { releaseUnknownSubmission, synchronizeCanvasOpenRuns } from '../../produ
 import { normalizeCanvasBatchConcurrency } from '../components/canvasProductionScope'
 import type { GenerationCanvasEdge, GenerationCanvasNode, GenerationNodeResult } from '../model/generationCanvasTypes'
 import { getDesktopBridge } from '../../../desktop/bridge'
+import { logRendererWarn } from '../../../desktop/rendererLog'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import type { GenerationRunOutcome, RunGenerationNodesBatchResult } from './generationRunOutcome'
 import { persistActiveWorkbenchProjectNow } from '../../project/workbenchProjectSession'
@@ -252,7 +253,7 @@ export async function runGenerationNode(
     }
     if (landedInOpenProject) recordNodeModelSuccess(run.attempt)
     useGenerationQueueStore.getState().markSettled(batchId, id, 'success')
-    if (landedInOpenProject) await persistActiveWorkbenchProjectNow().catch(() => {})
+    if (landedInOpenProject) await persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('generation-result-persist-failed', { nodeId: id }, error))
     // 返回这次最新的那张（成为当前图的就是它，时间轴据它对账）。
     return results[results.length - 1]!
   } catch (caughtError: unknown) {

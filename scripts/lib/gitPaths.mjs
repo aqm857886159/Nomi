@@ -74,9 +74,10 @@ export function gitNameStatus(args, options = {}) {
     const status = records[i]
     if (!/^[A-Z]/.test(status)) continue
     const takesTwoPaths = status.startsWith('R') || status.startsWith('C')
+    const oldPath = takesTwoPaths ? records[i + 1] : undefined
     const target = takesTwoPaths ? records[i + 2] : records[i + 1]
     i += takesTwoPaths ? 2 : 1
-    if (target) entries.push({ status, path: target })
+    if (target) entries.push(oldPath ? { status, path: target, oldPath } : { status, path: target })
   }
   return entries
 }

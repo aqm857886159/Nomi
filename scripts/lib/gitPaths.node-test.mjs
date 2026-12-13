@@ -70,6 +70,7 @@ test('gitNameStatus 给出状态 + 未转义路径；重命名取新路径', (t)
   assert.equal(renamed.length, 1, JSON.stringify(renamed))
   assert.ok(renamed[0].status.startsWith('R'), renamed[0].status)
   assert.equal(renamed[0].path, 'docs/改名后的中文附件.md', '重命名要取新路径，不是旧路径')
+  assert.equal(renamed[0].oldPath, CN_DOC, '重命名同时保留未转义的旧路径 oldPath')
 })
 
 test('列表超过 Node 默认的 1 MiB 缓冲也读得全，调用方也缩不小它', (t) => {

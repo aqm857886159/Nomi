@@ -1,6 +1,7 @@
 import { fetchWorkbenchTaskResultByVendor, pollCanvasShotRun, releaseCanvasShotRun, type TaskResultDto } from '../../api/taskApi'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { persistActiveWorkbenchProjectNow } from '../../project/workbenchProjectSession'
+import { logRendererWarn } from '../../../desktop/rendererLog'
 import { isProjectExecutionContextCurrent, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import type { GenerationCanvasNode, GenerationNodeRunRecord } from '../model/generationCanvasTypes'
 import { deliverRunOutcome, isRunTargetLoaded as isTargetLoaded, readRunGraph, type RunProjectTarget } from './runProjectDelivery'
@@ -307,7 +308,7 @@ async function landRetrievedResult(
     for (const result of localized) {
       landedInOpenProject = await deliverRunOutcome(target, id, { kind: 'result', runId, result, ...(mediaDimensions ? { mediaDimensions } : {}) })
     }
-    if (landedInOpenProject) await persistActiveWorkbenchProjectNow().catch(() => {})
+    if (landedInOpenProject) await persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('recovered-result-persist-failed', { nodeId: id }, error))
   } catch (error) {
     // 终态是 failed（normalizeCatalogTaskResults 对 failed 抛错）→ 这才是真失败，落 error 桶。
     // 「结果取回」族（上游说成了却没地址等，带 retrieval-* 码）不是失败：留在可找回（#1213 原则 1）。
@@ -323,7 +324,7 @@ async function landRetrievedResult(
       ...(transient ? { transient: true } : {}),
       ...settlement,
     })
-    if (landed && !transient) await persistActiveWorkbenchProjectNow().catch(() => {})
+    if (landed && !transient) await persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('recovered-error-persist-failed', { nodeId: id }, error))
   }
 }
 

@@ -22,14 +22,19 @@ import { getAntigravityModelVariant } from '../../../electron/shared/antigravity
 import { ANTIGRAVITY_VENDOR_KEY } from '../../../electron/shared/antigravity'
 import { projectOnboardingConnections } from './onboardingDrawerConnections'
 import { getDesktopBridge } from '../../desktop/bridge'
+import { logRendererWarn } from '../../desktop/rendererLog'
 import type { DesktopHttpCertificationRun, IntegrationHandoff } from '../../desktop/onboardingBridgeTypes'
 import { confirmDialog } from '../../design'
 import { notify } from '../notificationPolicy'
 import {
   ConnectionWorkspacePage,
   ModelSettingsDetailBoundary,
+  ModelUsagePage,
   ModelWorkspacePage,
   ModelWorkspaceRecovery,
+  MoreBuiltinPlatformsPage,
+  OtherConnectionWays,
+  TikhubDataSourcePage,
 } from './ModelSettingsWorkspacePages'
 import { ModelCapabilityEditor } from './ModelCapabilityEditor'
 import { ModelSettingsDetailDialog } from './ModelSettingsDetailDialog'
@@ -41,7 +46,6 @@ import { useModelSettingsPageFocus } from './useModelSettingsPageFocus'
 import { useOnboardingDrawerCatalog } from './useOnboardingDrawerCatalog'
 import { DREAMINA_CONNECTION_KEY } from './onboardingDrawerConstants'
 import { canConfigureModelRequestScript } from './modelRequestScriptAvailability'
-import { OtherConnectionWays, ModelUsagePage, MoreBuiltinPlatformsPage, TikhubDataSourcePage } from './ModelSettingsWorkspacePages'
 import { ModelSettingsHome } from './ModelSettingsHome'
 import { KnownVendorKeyConnectPage } from './KnownVendorKeyConnectPage'
 import {
@@ -111,9 +115,9 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
   const reloadIntegrationHandoffs = React.useCallback(async () => {
     const list = getDesktopBridge()?.onboarding?.integrationHandoffList
     if (!list) return
-    try {
-      setIntegrationHandoffs((await list()) as IntegrationHandoff[])
-    } catch { /* bridge retry state handles unavailable main */ }
+    try { setIntegrationHandoffs((await list()) as IntegrationHandoff[]) } catch (error) {
+      logRendererWarn('onboarding-handoff-refresh-failed', undefined, error)
+    }
   }, [])
   const openVerificationHandoff = React.useCallback(() => {
     // The workflow importer has already persisted the handoff before invoking

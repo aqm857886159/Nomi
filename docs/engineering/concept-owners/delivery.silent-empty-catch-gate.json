@@ -1,0 +1,25 @@
+{
+  "name": "生产代码静默空 catch 静态门岗：ESLint no-empty 与 AST 选择器",
+  "subject": "delivery.silent-empty-catch-gate",
+  "lifecycle": "delivery",
+  "authority_kind": "gateway",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "eslint.config.mjs",
+    "symbol": "SILENT_EMPTY_CATCH_ASYNC_SELECTORS"
+  },
+  "write_api": [
+    {
+      "path": "eslint.config.mjs",
+      "symbol": "SILENT_EMPTY_CATCH_ASYNC_SELECTORS"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "scripts/gate-slimming.node-test.mjs"
+  ],
+  "since": "2026-12-13",
+  "notes": "合同 docs/fixes/2026-12-13-meta-rules-wave-a.root-cause.json：在 eslint.config.mjs 统一定义并导出 SILENT_EMPTY_CATCH_ASYNC_SELECTORS / SILENT_EMPTY_CATCH_STRICT_SELECTORS / SILENT_EMPTY_CATCH_STRICT_FILES，由 lint:changed 与 lint:ci 共同执行，阻断生产代码无注释空块、异步 await try/catch 空块、Promise .catch(() => {}) 以及 settings/config/ai-v4/telemetry 目录全部空 CatchClause，零新增 eslint-suppressions.json。"
+}

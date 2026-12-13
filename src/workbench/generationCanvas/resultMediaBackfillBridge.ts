@@ -17,6 +17,7 @@
 import { hostedAssetCanvasPreview, hostedAssetUrl, importWorkbenchRemoteAssetUrl } from '../api/assetUploadApi'
 import { assetKindOf } from '../assets/assetTypes'
 import { getDesktopBridge } from '../../desktop/bridge'
+import { logRendererWarn } from '../../desktop/rendererLog'
 import { useGenerationCanvasStore } from './store/generationCanvasStore'
 import type { GenerationCanvasNode, GenerationNodeResult } from './model/generationCanvasTypes'
 import { isProjectExecutionContextCurrent, subscribeProjectOpened, type ProjectExecutionContext } from '../project/projectCanvasReadSurface'
@@ -118,8 +119,9 @@ async function relocalizeNode(nodeId: string, result: GenerationNodeResult, proj
     const localUrl = hostedAssetUrl(dto)
     writeBack(project, nodeId, sourceUrl, true, (current) =>
       relocalizedResultPatch(current, localUrl, dto?.id, hostedAssetCanvasPreview(dto, current.type)))
-  } catch {
+  } catch (error) {
     // 链接已死 / 换了项目 → 静默不打扰；attempted 只在本次启动生效，下次打开会再试。
+    logRendererWarn('result-media-backfill-failed', { nodeId }, error)
   }
 }
 

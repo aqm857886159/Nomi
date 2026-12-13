@@ -13,6 +13,7 @@ import path from 'node:path'
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'
 
 import { createNomiMcpServer, MCP_REQUEST_SIGNAL, type McpInvokeOptions } from './mcpProtocol'
+import { ignoreExpectedError } from '../shared/expectedError'
 import { MCP_CANCELLED_IN_FLIGHT_EVENT, MCP_TRANSPORT_ERROR_EVENT } from './mcpStdioDiagnostics'
 import { recordDetectedMcpClient } from './mcpDetectedClients'
 // 直接吃纯 locale 模块，不经 i18n.ts——后者顶层 `import { app } from 'electron'`，本 launcher 打包后跑在
@@ -312,8 +313,9 @@ async function refreshLauncherLocale(instance: InstanceAdvertisement): Promise<v
     if (result && typeof result === 'object' && typeof (result as { locale?: unknown }).locale === 'string') {
       launcherLocale = normalizeDesktopLocale((result as { locale: string }).locale)
     }
-  } catch {
+  } catch (error) {
     // Offline or older GUI: keep persisted/system resolution.
+    ignoreExpectedError('mcp-launcher-locale-rpc-unavailable', error)
   }
 }
 let connection: McpConnectionContext | null = null

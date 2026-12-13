@@ -7,6 +7,7 @@ import type { ProductionRunSummary } from '../../../electron/shared/contracts/pr
 import type { ExportJobSnapshot } from '../../../electron/shared/contracts/exportJobManager'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, WorkbenchButton } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
+import { logRendererWarn } from '../../desktop/rendererLog'
 import { cn } from '../../utils/cn'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodeProjection'
@@ -58,8 +59,9 @@ export function TaskCenterButton({ projectId, onRevealNode }: Props): JSX.Elemen
     if (!bridge) return
     try {
       setProductionRuns(await bridge.list(projectId))
-    } catch {
+    } catch (error) {
       // Preserve the last durable snapshot while a transient IPC refresh fails.
+      logRendererWarn('task-center-runs-refresh-failed', { projectId }, error)
     }
   }, [projectId])
 
@@ -73,8 +75,9 @@ export function TaskCenterButton({ projectId, onRevealNode }: Props): JSX.Elemen
     try {
       const jobs = await bridge.list()
       setExportJobs(jobs.filter((job) => job.projectId === projectId))
-    } catch {
+    } catch (error) {
       // Preserve the last exact project snapshot while a transient IPC refresh fails.
+      logRendererWarn('task-center-exports-refresh-failed', { projectId }, error)
     }
   }, [projectId])
 

@@ -13,14 +13,19 @@
     "上传途中用户自己关掉选择器（点外面 / Esc）：只留素材卡、不接线（10-09 语义）。"
   ],
   "fullWalkJourneys": [],
-  "status": "reviewed",
+  "status": "fixed",
   "manualReview": "reviewed",
+  "fixedInPr": 1358,
   "evidence": [
     "tests/ux/composer-upload-connect.test.mjs：宿主（画布 / 列表内嵌）× 用户动作（不碰 / 建卡前关掉 / 建卡后关掉 / 途中点了别的卡）矩阵，画布 × 不碰 修前红（0 条边）修后绿。",
     "src/workbench/generationCanvas/quickActions/nodeInputActions.upload.test.ts：真导入链（建卡默认选中新卡）+ 上传途中才翻转的取消信号。",
-    "docs/plan/2026-10-27-composer-upload-connect.md：设计卡与验收清单。"
+    "docs/plan/2026-10-27-composer-upload-connect.md：设计卡与验收清单。",
+    "2026-12-13 origin/main (f6068df88) 结账复核：PR #1358（ba42008e1、ce13d281d）已合入，tests/ux/composer-upload-connect.test.mjs（5/5）实跑全绿"
   ],
-  "completionCommits": [],
+  "completionCommits": [
+    "ba42008e1",
+    "ce13d281d"
+  ],
   "rootCauseContract": "docs/fixes/2026-10-27-composer-upload-connect.root-cause.json",
   "classCheck": {
     "kind": "matrix",
