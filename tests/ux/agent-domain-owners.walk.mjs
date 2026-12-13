@@ -82,12 +82,13 @@ async function pickDefault(rowLabel, spec) {
   await clickOrFail(win().locator(`${CANVAS_PANEL} ${COMPOSER_MODEL}`), 'Agent 模型选择器')
   const popover = win().locator(`${CANVAS_PANEL} ${MODEL_POPOVER}`)
   await expect(popover).toBeVisible()
-  const line = popover.locator(`[data-v4-model-row="${rowLabel}"]`)
-  await clickOrFail(line.locator('button').first(), `「${rowLabel}」那一行的下拉`)
-  const option = win().locator('[data-nomi-select-dropdown] [data-nomi-select-option-label]').filter({ hasText: spec.option }).first()
-  const label = (await option.innerText()).trim()
-  await clickOrFail(option, `下拉里的「${label}」`)
-  await expect(line, `弹层那一行现在写着 ${label}`).toContainText(label.split(/\s·\s/)[0])
+  await clickOrFail(popover.locator(`[role="tab"][data-v4-model-row="${rowLabel}"]`), `「${rowLabel}」分签`)
+  const option = popover.locator('[role="listbox"] [role="option"]').filter({
+    has: win().locator('[data-v4-model-option-label]').filter({ hasText: spec.option }),
+  }).first()
+  const label = (await option.locator('[data-v4-model-option-label]').innerText()).trim()
+  await clickOrFail(option, `列表里的「${label}」`)
+  await expect(option, `列表项已选中 ${label}`).toHaveAttribute('aria-selected', 'true')
   await win().keyboard.press('Escape')
   return label
 }

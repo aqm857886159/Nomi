@@ -212,7 +212,7 @@ vi.mock('../generationCanvas/nodes/director/panels/shotStrip/useShotFocusTag', (
 vi.mock('./resident/useShotVerifyFeedback', () => ({ useShotVerifyFeedback: () => null }))
 vi.mock('../promptLibrary/usePromptLibrary', () => ({ usePromptLibrary: () => ({ items: [], loading: false }) }))
 vi.mock('../promptLibrary/useUserPrompts', () => ({ useUserPrompts: () => ({ items: [], loading: false }) }))
-vi.mock('./v4/agentPanelV4ModelRows', () => ({ buildV4ModelRows: () => [] }))
+vi.mock('./v4/agentPanelV4ModelRows', () => ({ buildV4ModelRows: () => [], selectedChatModelIcon: () => undefined }))
 vi.mock('../../design', () => ({ DesignModal: () => null }))
 vi.mock('../../design/actions', () => ({
   WorkbenchButton: ({ children, onClick, ...rest }: Record<string, unknown>) =>

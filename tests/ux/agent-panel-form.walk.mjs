@@ -77,19 +77,20 @@ try {
   }
   const modelTrigger = panel.locator('[data-v4-control="model"]')
   await modelTrigger.click()
-  // 对话 + 图片默认 + 视频默认三行；模型支持推理档位时「对话」下还会多一行推理（AgentModelThinking 板），不算在这三行里。
-  const modelRows = panel.locator('[data-v4-model-row]:not([data-board="agent.model-menu.reasoning-row"])')
-  await expect(modelRows).toHaveCount(3)
+  // M1 单层分签弹层：对话 / 图片默认 / 视频默认三个顶部分签；推理档位为对话分签顶部内联胶囊，不算在三个分签里。
+  const modelTabs = panel.locator('[data-v4-popover="model"] [role="tab"]')
+  await expect(modelTabs).toHaveCount(3)
   for (const [key, name] of [['imageDefault', 'GPT Image 2'], ['videoDefault', 'MiniMax H3']]) {
-    const select = modelRows.getByRole('button', { name: uiText('zh-CN', `agentPanelV4.${key}`), exact: true })
-    await select.click()
-    await page.getByRole('option').filter({
-      has: page.locator('[data-nomi-select-option-label]').and(page.getByText(name, { exact: true })),
-    }).click()
-    await expect(select).toContainText(name)
+    const tab = panel.locator(`[data-v4-popover="model"] [role="tab"][data-v4-model-row="${uiText('zh-CN', `agentPanelV4.${key}`)}"]`)
+    await tab.click()
+    const option = panel.locator('[data-v4-popover="model"] [role="option"]').filter({
+      has: page.locator('[data-v4-model-option-label]').and(page.getByText(name, { exact: true })),
+    }).first()
+    await option.click()
+    await expect(option).toHaveAttribute('aria-selected', 'true')
   }
   await shot('model-electron')
-  receipt.models = await modelRows.allTextContents()
+  receipt.models = await modelTabs.allTextContents()
   await modelTrigger.click()
   await expect.poll(width).toBe(390)
   const box = await handle.boundingBox()

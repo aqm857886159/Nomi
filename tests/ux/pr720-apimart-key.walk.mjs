@@ -84,18 +84,13 @@ async function optionsForRow(row) {
   await clickOrFail(win.locator(`${CANVAS_PANEL} ${COMPOSER_MODEL}`), '模型选择器')
   const popover = win.locator(`${CANVAS_PANEL} ${MODEL_POPOVER}`)
   await expectVisible(popover, '模型弹层')
-  const trigger = popover.locator(`[data-v4-model-row="${row}"] button`).first()
-  if (!(await trigger.count())) { await closeModelPopover(); return { options: [], note: 'row-missing' } }
-  await clickOrFail(trigger, `「${row}」那一行的模型下拉`)
-  await win.waitForTimeout(900)
-  const id = await trigger.getAttribute('aria-controls')
-  if (!id) { await closeModelPopover(); return { options: [], note: 'no-aria-controls' } }
-  const options = await win.evaluate((boxId) => {
-    const box = document.getElementById(boxId)
-    return box ? Array.from(box.querySelectorAll('[role="option"]')).map((o) => (o.textContent || '').trim()) : null
-  }, id)
+  const tab = popover.locator(`[role="tab"][data-v4-model-row="${row}"]`).first()
+  if (!(await tab.count())) { await closeModelPopover(); return { options: [], note: 'row-missing' } }
+  await clickOrFail(tab, `「${row}」分签`)
+  await win.waitForTimeout(300)
+  const options = await popover.locator('[role="listbox"] [data-v4-model-option-label]').allTextContents()
   await closeModelPopover()
-  return options === null ? { options: [], note: `listbox-${id}-not-mounted` } : { options, note: 'ok' }
+  return { options: options.map((text) => text.trim()).filter(Boolean), note: 'ok' }
 }
 
 async function modelPickerOptions(label) {

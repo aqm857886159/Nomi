@@ -241,6 +241,9 @@ export const zhGenerationCommon = {
       },
     },
     audioToTimeline: '音频请拖到时间轴的「音频轨」当配乐',
+    importOverLimit: '超过 8 个，已忽略 {{count}} 个',
+    importFailedCount: '{{count}} 个导入失败',
+    importFailedAll: '导入没有完成，请再试一次',
     group: {
       defaultName: '组 {{n}}',
       dragNamed: '拖动分组「{{name}}」',
@@ -2184,6 +2187,9 @@ export const enGenerationCommon = {
       },
     },
     audioToTimeline: 'Drag audio to the timeline Audio track to use it as music',
+    importOverLimit: 'More than 8 files; {{count}} ignored',
+    importFailedCount: '{{count}} failed to import',
+    importFailedAll: 'The import did not finish. Try again.',
     group: {
       defaultName: 'Group {{n}}',
       dragNamed: 'Drag group “{{name}}”',
