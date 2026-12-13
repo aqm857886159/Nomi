@@ -14,7 +14,7 @@ vi.mock('electron', async () => {
   const nodePath = await import('node:path')
   const { electronStub } = await import('../parity/parityElectronMock')
   ipcState.dir = nodeFs.mkdtempSync(nodePath.join(nodeOs.tmpdir(), 'nomi-lane-avail-models-'))
-  process.env.NOMI_SETTINGS_DIR = ipcState.dir
+  vi.stubEnv('NOMI_SETTINGS_DIR', ipcState.dir)
   const stub = electronStub(ipcState.dir)
   return {
     ...stub,
@@ -53,7 +53,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
 })
 afterAll(() => {
-  delete process.env.NOMI_SETTINGS_DIR
+  vi.unstubAllEnvs()
   if (ipcState.dir) fsSync.rmSync(ipcState.dir, { recursive: true, force: true })
 })
 
