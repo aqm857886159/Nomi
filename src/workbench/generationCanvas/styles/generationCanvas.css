@@ -1,7 +1,7 @@
 .generation-canvas-v2__stage {
   position: absolute;
   inset: 0;
-  overflow: hidden;
+  overflow: clip;
   /* 空白左键拖=平移（grab→grabbing 是「拖我就能移动」的可见承诺）；Shift+左键拖=框选 */
   cursor: grab;
   user-select: none;

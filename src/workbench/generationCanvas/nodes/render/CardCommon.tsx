@@ -253,7 +253,7 @@ function RemoveBackgroundProgressMark({ progress, compact = false }: { progress?
     <div
       className={cn(
         'grid place-items-center rounded-full',
-        compact ? 'size-4 shrink-0 text-nomi-ink-80' : 'size-14 bg-nomi-paper/[0.92] text-nomi-ink shadow-nomi-md backdrop-blur-[8px]',
+        compact ? 'size-4 shrink-0 text-nomi-ink-80' : 'size-14 bg-nomi-paper/[0.96] text-nomi-ink shadow-nomi-md',
       )}
       aria-hidden="true"
     >
@@ -298,7 +298,7 @@ function RemoveBackgroundPendingStatus({
       aria-busy="true"
     >
       <RemoveBackgroundProgressMark progress={progress} />
-      <span className="rounded-full bg-nomi-paper/[0.88] px-2.5 py-1 text-micro font-medium text-nomi-ink-80 shadow-nomi-sm backdrop-blur-[8px]">
+      <span className="rounded-full bg-nomi-paper/[0.94] px-2.5 py-1 text-micro font-medium text-nomi-ink-80 shadow-nomi-sm">
         {percent !== null && percent > 0 ? `${statusMessage} ${percent}%` : statusMessage}
       </span>
       <span className="sr-only">{t('generationCommon.card.generatingTransparentPng', { title: statusTitle })}</span>
@@ -391,7 +391,7 @@ export function GeneratingOverlay({
       className={cn(
         'generation-canvas-v2-node__generating-overlay',
         'absolute inset-0 z-[4] rounded-nomi overflow-hidden',
-        'bg-nomi-paper/[0.55] backdrop-blur-[2px] pointer-events-none',
+        'bg-nomi-paper/[0.65] pointer-events-none',
       )}
       data-generating-placement="top"
       aria-hidden={onCancel ? undefined : true}
@@ -407,7 +407,7 @@ export function GeneratingOverlay({
       <div
         className={cn(
           'absolute inset-x-0 top-0 z-[1] flex items-center gap-2 px-2 py-1.5',
-          'border-b border-nomi-line bg-nomi-paper/[0.92] shadow-nomi-sm backdrop-blur-[8px]',
+          'border-b border-nomi-line bg-nomi-paper/[0.96] shadow-nomi-sm',
         )}
         data-generating-progress-bar="true"
       >

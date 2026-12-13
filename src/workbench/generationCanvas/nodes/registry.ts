@@ -5,6 +5,7 @@ import type { CanvasPluginHost } from '../plugins/canvasPluginTypes'
 export type GenerationNodeRenderProps<TNode = unknown> = {
   node: TNode
   selected: boolean
+  isMultiSelectActive?: boolean
   readOnly?: boolean
   focusFlash?: boolean
   /** 新落点（add/paste/Agent）一次性弹入动画；开项目已有节点不传（不齐闪）。 */
