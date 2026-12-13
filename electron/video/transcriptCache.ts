@@ -12,9 +12,11 @@ import { writeJsonFileAtomic } from "../jsonFile";
 import { firstString, isJsonRecord } from "../jsonUtils";
 import { projectDirById, readProject } from "../projects/repository";
 import type { TranscriptStatus } from "../shared/agentCapabilities/transcriptRead";
+import type { TranscriptErrorCode } from "../shared/observability/errorTaxonomyDomains";
 import type { TranscriptSegment } from "./shotTimeline";
 
 export type { TranscriptStatus } from "../shared/agentCapabilities/transcriptRead";
+export type { TranscriptErrorCode } from "../shared/observability/errorTaxonomyDomains";
 export type { TranscriptSegment } from "./shotTimeline";
 
 export const DEFAULT_TRANSCRIPT_FPS = 30;
@@ -46,15 +48,6 @@ export interface TranscriptAsset {
   failureKind?: "local-speech";
   updatedAt: string;
 }
-
-export type TranscriptErrorCode =
-  | "asset_not_found"
-  | "ambiguous_asset"
-  | "unsupported_media"
-  | "invalid_range"
-  | "invalid_query"
-  | "transcribe_unavailable"
-  | "cancelled";
 
 export class TranscriptServiceError extends Error {
   readonly code: TranscriptErrorCode;
