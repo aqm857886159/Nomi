@@ -27,6 +27,13 @@ vi.mock("electron", async (importOriginal) => {
 });
 
 import { tryModel } from "./tryModel";
+import type { OnboardingFailure, OnboardingResult } from "./envelope";
+
+function expectFailure(result: OnboardingResult | OnboardingFailure): OnboardingFailure {
+  expect(result.ok).toBe(false);
+  if (result.ok) throw new Error("expected OnboardingFailure");
+  return result;
+}
 
 const STAMP = "2026-12-13T00:00:00.000Z";
 
@@ -114,7 +121,7 @@ describe("tryModel consumes deriveModelAvailability (catalogModelAvailability)",
   it("refuses credential_missing before claiming a run when bearer vendor has no saved key", async () => {
     openWorld({ vendor: { authType: "bearer" }, apiKeysByVendor: {} });
     const runTask = vi.fn();
-    const result = await tryModel({ runTask: runTask as never }, { vendorKey: "local-gw", modelKey: "demo-image" });
+    const result = expectFailure(await tryModel({ runTask: runTask as never }, { vendorKey: "local-gw", modelKey: "demo-image" }));
     expect(result).toMatchObject({ ok: false, code: "needs_input" });
     expect(result.message).toContain("has no saved key");
     expect(runTask).not.toHaveBeenCalled();
@@ -135,7 +142,7 @@ describe("tryModel consumes deriveModelAvailability (catalogModelAvailability)",
       },
     });
     const runTask = vi.fn();
-    const result = await tryModel({ runTask: runTask as never }, { vendorKey: "local-gw", modelKey: "demo-image" });
+    const result = expectFailure(await tryModel({ runTask: runTask as never }, { vendorKey: "local-gw", modelKey: "demo-image" }));
     expect(result).toMatchObject({ ok: false, code: "needs_input" });
     expect(result.message).toContain("has no saved key");
     expect(runTask).not.toHaveBeenCalled();
@@ -156,7 +163,7 @@ describe("tryModel consumes deriveModelAvailability (catalogModelAvailability)",
       },
     });
     const runTask = vi.fn();
-    const result = await tryModel({ runTask: runTask as never }, { vendorKey: "local-gw", modelKey: "demo-image" });
+    const result = expectFailure(await tryModel({ runTask: runTask as never }, { vendorKey: "local-gw", modelKey: "demo-image" }));
     expect(result).toMatchObject({ ok: false, code: "needs_input" });
     expect(result.message).toContain("re-saved");
     expect(runTask).not.toHaveBeenCalled();
@@ -178,7 +185,7 @@ describe("tryModel consumes deriveModelAvailability (catalogModelAvailability)",
       },
     });
     const runTask = vi.fn();
-    const result = await tryModel({ runTask: runTask as never }, { vendorKey: "local-gw", modelKey: "demo-image" });
+    const result = expectFailure(await tryModel({ runTask: runTask as never }, { vendorKey: "local-gw", modelKey: "demo-image" }));
     expect(result).toMatchObject({ ok: false, code: "needs_input" });
     expect(result.message).toContain("could not be decrypted");
     expect(runTask).not.toHaveBeenCalled();
@@ -187,12 +194,12 @@ describe("tryModel consumes deriveModelAvailability (catalogModelAvailability)",
   it("refuses vendor_disabled and model_disabled before claiming a run", async () => {
     const runTask = vi.fn();
     openWorld({ vendor: { enabled: false, authType: "none" } });
-    const vendorOff = await tryModel({ runTask: runTask as never }, { vendorKey: "local-gw", modelKey: "demo-image" });
+    const vendorOff = expectFailure(await tryModel({ runTask: runTask as never }, { vendorKey: "local-gw", modelKey: "demo-image" }));
     expect(vendorOff).toMatchObject({ ok: false, code: "needs_input" });
     expect(vendorOff.message).toContain("is disabled");
 
     openWorld({ vendor: { enabled: true, authType: "none" }, model: { enabled: false } });
-    const modelOff = await tryModel({ runTask: runTask as never }, { vendorKey: "local-gw", modelKey: "demo-image" });
+    const modelOff = expectFailure(await tryModel({ runTask: runTask as never }, { vendorKey: "local-gw", modelKey: "demo-image" }));
     expect(modelOff).toMatchObject({ ok: false, code: "needs_input" });
     expect(modelOff.message).toContain("is disabled");
     expect(runTask).not.toHaveBeenCalled();
@@ -204,7 +211,7 @@ describe("tryModel consumes deriveModelAvailability (catalogModelAvailability)",
       model: { meta: { declarationProjection: { hasMediaContract: true } } },
     });
     const runTask = vi.fn();
-    const result = await tryModel({ runTask: runTask as never }, { vendorKey: "local-gw", modelKey: "demo-image" });
+    const result = expectFailure(await tryModel({ runTask: runTask as never }, { vendorKey: "local-gw", modelKey: "demo-image" }));
     expect(result).toMatchObject({ ok: false, code: "needs_input" });
     expect(result.message).toContain("incomplete declaration");
     expect(result.message).toContain("customCapabilityContract");
