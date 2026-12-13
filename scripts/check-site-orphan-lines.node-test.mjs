@@ -76,8 +76,15 @@ test('词边界：「中断」「节点」「导演台」「火山方舟」不�
 })
 
 test('反例 3：更新提醒那句、导演台那句，不处理时 balance 把词拆开 → 红', async () => {
-  assert.ok((await probeBreaks(UPDATE, 220, false)).length >= 1, '更新提醒句修复前应当量出断词')
-  assert.ok((await probeBreaks(LINKED, 200, false)).length >= 1, '导演台句修复前应当量出断词')
+  // 字体因机器而异（本机 PingFang、CI 的 Linux 是 Noto 或回退字体）：同一宽度在不同字体里断点不同，
+  // 所以不钉一个像素宽，而是扫一段宽度，只要求「不处理」在其中某些宽度上量得出断词（词中间断行本来就是常态）。
+  const widths = [100, 120, 140, 160, 180, 200, 220, 240]
+  const hitsAnywhere = async (html) => {
+    for (const width of widths) if ((await probeBreaks(html, width, false)).length >= 1) return true
+    return false
+  }
+  assert.ok(await hitsAnywhere(UPDATE), '更新提醒句修复前应当量出断词')
+  assert.ok(await hitsAnywhere(LINKED), '导演台句修复前应当量出断词')
 })
 
 test('正例 3：同两句经生成阶段处理（<wbr> + keep-all），不断词；首页「填上地址和 Key 就能接」始终绿', async () => {

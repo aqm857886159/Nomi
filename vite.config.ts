@@ -257,6 +257,8 @@ export default defineConfig(async ({ command, mode }: ConfigEnv): Promise<UserCo
         'react-dom/client',
         'react-router-dom',
         'diff',
+        // budoux 的入口顺带 import 了只给 node 用的 linkedom；预打包时按 browser 字段换成浏览器版，否则开发服务器直接拿到原始 CJS（词边界 phraseBoundaries 走它）。
+        'budoux',
         '@radix-ui/react-context-menu',
         '@radix-ui/react-hover-card',
         '@radix-ui/react-switch',
