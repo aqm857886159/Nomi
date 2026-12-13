@@ -471,34 +471,19 @@ export function proposalForTool(t: Translate, name: string, rawArgs?: unknown): 
   const shots = Array.isArray(record.shots) ? record.shots.map(asRecord).filter((shot): shot is Record<string, unknown> => Boolean(shot)) : []
   const candidate = asRecord(record.candidate)
   const patch = asRecord(record.patch)
+  const trimmed = (obj: Record<string, unknown> | null | undefined, key: string) =>
+    typeof obj?.[key] === 'string' ? obj[key].trim() : ''
   const prompts = [
-    typeof record.prompt === 'string' ? record.prompt.trim() : '',
-    typeof record.text === 'string' ? record.text.trim() : '',
-    typeof record.scriptText === 'string' ? record.scriptText.trim() : '',
-    typeof patch?.prompt === 'string' ? patch.prompt.trim() : '',
-    typeof candidate?.prompt === 'string' ? candidate.prompt.trim() : '',
-    ...nodes.map((node) => typeof node.prompt === 'string' ? node.prompt.trim() : ''),
-    ...shots.map((shot) => typeof shot.prompt === 'string' ? shot.prompt.trim() : ''),
-    ...shots.map((shot) => asRecord(shot.candidate)).map((shotCandidate) => typeof shotCandidate?.prompt === 'string' ? shotCandidate.prompt.trim() : ''),
+    trimmed(record, 'prompt'), trimmed(record, 'text'), trimmed(record, 'scriptText'),
+    trimmed(patch, 'prompt'), trimmed(candidate, 'prompt'),
+    ...nodes.map((node) => trimmed(node, 'prompt')),
+    ...shots.map((shot) => trimmed(shot, 'prompt')),
+    ...shots.map((shot) => trimmed(asRecord(shot.candidate), 'prompt')),
   ].filter(Boolean)
   const models = [
-    typeof record.model === 'string' ? record.model.trim() : '',
-    typeof record.modelKey === 'string' ? record.modelKey.trim() : '',
-    typeof record.modelId === 'string' ? record.modelId.trim() : '',
-    typeof record.variantId === 'string' ? record.variantId.trim() : '',
-    typeof patch?.model === 'string' ? patch.model.trim() : '',
-    typeof patch?.modelKey === 'string' ? patch.modelKey.trim() : '',
-    typeof patch?.modelId === 'string' ? patch.modelId.trim() : '',
-    typeof patch?.variantId === 'string' ? patch.variantId.trim() : '',
-    typeof candidate?.model === 'string' ? candidate.model.trim() : '',
-    typeof candidate?.modelKey === 'string' ? candidate.modelKey.trim() : '',
-    typeof candidate?.modelId === 'string' ? candidate.modelId.trim() : '',
-    typeof candidate?.variantId === 'string' ? candidate.variantId.trim() : '',
-    ...nodes.map((node) => typeof node.modelKey === 'string' ? node.modelKey.trim() : ''),
-    ...shots.map((shot) => typeof shot.modelId === 'string' ? shot.modelId.trim() : ''),
-    ...shots.map((shot) => typeof shot.variantId === 'string' ? shot.variantId.trim() : ''),
-    ...shots.map((shot) => { const shotCandidate = asRecord(shot.candidate); return typeof shotCandidate?.modelId === 'string' ? shotCandidate.modelId.trim() : '' }),
-    ...shots.map((shot) => { const shotCandidate = asRecord(shot.candidate); return typeof shotCandidate?.variantId === 'string' ? shotCandidate.variantId.trim() : '' }),
+    ...['model', 'modelKey', 'modelId', 'variantId'].flatMap((k) => [trimmed(record, k), trimmed(patch, k), trimmed(candidate, k)]),
+    ...nodes.map((node) => trimmed(node, 'modelKey')),
+    ...shots.flatMap((shot) => [trimmed(shot, 'modelId'), trimmed(shot, 'variantId'), trimmed(asRecord(shot.candidate), 'modelId'), trimmed(asRecord(shot.candidate), 'variantId')]),
   ].filter(Boolean)
   const parameterParts = [
     readableParameterSummary(t, record, true),
