@@ -12,7 +12,7 @@ metadata:
       kind: skill
       title:
         zh-CN: Seedance 2 提示词写法
-        en: Seedance 2 prompt writing
+        en: Seedance 2 prompts
       summary:
         zh-CN: 教你给即梦 Seedance 2.0 写提示词：@ 引用素材、运镜与时间分段、延长与编辑、卡点、电商与短剧模板。
         en: Write Seedance 2.0 video prompts - @ references, camera and timing, extend and edit, beat-sync, ad and drama templates.
