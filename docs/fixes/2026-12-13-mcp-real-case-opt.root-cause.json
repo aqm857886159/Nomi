@@ -1,0 +1,928 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-13-mcp-real-case-opt",
+  "problem_type": "External protocol projections drift from the owning capability and transport",
+  "symptom": "Authenticated edits and trusted direct generation ask twice. Assistants lose model choices, completion and safe output previews. A mixed crash and clean exit sequence stalls relaunch. The response after approval can lose the usable lease and clients can edit a Run by project id alone. English hosts see Chinese confirmations and the tool catalog has only 12 bytes of spare capacity.",
+  "direct_cause": "Storyboard elicitation preceded delegation. Run-owned gate requests returned before the shared spend decision, and semantic confirmation ignored signed policy receipts. The launcher coupled a global spawn cap to failed exits. Production arguments lacked project leases and the legacy generation guard treated a transport lease as a generation binding. Shared process proof state and hard-coded prompts ignored the requesting client.",
+  "class_root": "Transport branches inferred approval and output independently instead of carrying the owner's authenticated decision and operation projection to every consumer. The boundary failed to separate connection, call and durable operation lifetimes.",
+  "affected_population": [
+    "External assistants using leased projects through stdio or HTTP and internal document agents"
+  ],
+  "scope_paths": [
+    "electron/shared/agentCapabilities/modelFacingTools.ts",
+    "electron/capabilityCore/mcpProtocol.ts",
+    "electron/capabilityCore/mcpToolCatalog.ts",
+    "electron/capabilityCore/mcpToolErrorResults.ts",
+    "electron/capabilityCore/mcpPassiveDiscovery.ts",
+    "electron/catalog/agentModelEntriesFromCatalog.ts",
+    "electron/catalog/modelCatalogListing.ts",
+    "electron/capabilityCore/modelSpecRead.ts",
+    "electron/capabilityCore/dispatcher.ts",
+    "electron/capabilityCore/generationDispatcher.ts",
+    "electron/capabilityCore/mcpPlanTrust.ts",
+    "electron/capabilityCore/mcpGateConfirmation.ts",
+    "electron/capabilityCore/mcpSemanticGenerationFlow.ts",
+    "electron/capabilityCore/mcpGenerationToolCatalog.ts",
+    "electron/capabilityCore/mcpAppWidget.ts",
+    "electron/capabilityCore/mcpResultEnrichLive.ts",
+    "electron/capabilityCore/mcpToolResults.ts",
+    "electron/capabilityCore/mcpToolResultsFormat.ts",
+    "electron/capabilityCore/mcpToolResultsRunRead.ts",
+    "electron/capabilityCore/mcpToolResultsRunActions.ts",
+    "electron/capabilityCore/mcpToolResultsModelList.ts",
+    "electron/capabilityCore/dispatcherProduction.ts",
+    "electron/capabilityCore/dispatcherCanvas.ts",
+    "electron/capabilityCore/mcpProtocolToolDispatch.ts",
+    "electron/capabilityCore/mcpProtocolResources.ts",
+    "electron/capabilityCore/mcpCustomProfiles.ts",
+    "electron/capabilityCore/mcpConfig.ts",
+    "electron/capabilityCore/mcpLoopbackRpcCall.ts",
+    "electron/capabilityCore/mcpHttpForwarder.ts",
+    "electron/capabilityCore/mcpHttpServer.ts",
+    "electron/capabilityCore/rpcServer.ts",
+    "electron/systemProxy.ts",
+    "electron/capabilityCore/generationGateProjections.ts",
+    "electron/capabilityCore/dispatcherParams.ts",
+    "electron/capabilityCore/dispatcherProjectSession.ts",
+    "electron/capabilityCore/mcpDocumentConfirmation.ts",
+    "electron/capabilityCore/mcpCreativeGate.ts",
+    "electron/capabilityCore/mcpOperationResult.ts",
+    "electron/capabilityCore/mcpToolResultsArtifact.ts",
+    "electron/capabilityCore/mcpToolResultsRunHints.ts",
+    "electron/capabilityCore/security.ts",
+    "electron/shared/agentCapabilities/directGenerationBrakes.ts",
+    "electron/capabilityCore/runOwnedGenerationGateAuthority.ts",
+    "electron/capabilityCore/mcpTimelineConfirmation.ts",
+    "electron/capabilityCore/mcpInstanceBoot.ts",
+    "electron/capabilityCore/localProjectSessionTransportPolicy.ts",
+    "electron/capabilityCore/projectSessionAuthority.ts",
+    "electron/shared/agentCapabilities/canvasModelShapes.ts",
+    "electron/shared/agentCapabilities/canvasWrite.ts",
+    "electron/shared/agentCapabilities/modelOnboarding.ts",
+    "electron/shared/agentCapabilities/verbs/onboardingVerbs.ts",
+    "electron/shared/agentCapabilities/verbs/readVerbs.ts",
+    "electron/shared/agentCapabilities/verbs/writeVerbs.ts"
+  ],
+  "entry_points": [
+    "tools/list and tools/call across Node, Electron and HTTP",
+    "resources/list and resources/templates/list",
+    "Verified session → Run creation, control, reversible gate, artifact revision/review and materialization. Internal unbound dispatch and read projections retain their contracts."
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://modelcontextprotocol.io/specification/2025-06-18/schema",
+      "checked_at": "2026-12-13",
+      "purpose": "Check annotation defaults and authority limits"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://modelcontextprotocol.io/specification/2025-06-18/server/resources",
+      "checked_at": "2026-12-13",
+      "purpose": "Check URI templates and reads"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://higgsfield.ai/creator-hub/help-center/integrations/how-do-i-connect-higgsfield-to-ai-agent",
+      "checked_at": "2026-12-13",
+      "purpose": "Model and reference choices"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://developers.figma.com/docs/figma-mcp-server/tools-and-prompts/",
+      "checked_at": "2026-12-13",
+      "purpose": "Context with visual feedback"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://blog.modelcontextprotocol.io/posts/2025-11-21-mcp-apps/",
+      "checked_at": "2026-12-13",
+      "purpose": "SEP-1865 tool UI resources"
+    }
+  ],
+  "invariants": [
+    "Every exposed tool declares its effect. No metadata grants authority.",
+    "The same project and locale produce actionable, complete results through every host.",
+    "Authenticated reversible writes require no second prompt. Destructive effects never inherit local delegation.",
+    "Only trusted direct hosts with no Run brake can use a policy receipt. One start per gate, observation only during waits.",
+    "A valid lease authorizes only its own project, connection and production method. Every bound write checks it before Run access, and no transport token enters a draft or command.",
+    "Observation never resubmits. Missing identity stops polling, read errors preserve state, cancelled requests stop, and a consumed gate remains approved even if start fails.",
+    "Only failed exits open the 30 second circuit. Historical clean exits cannot exhaust another request. Only Codex uses the Codex write proof.",
+    "Both locales retain cost disclosures and actionable tool names. Each measured tools/list projection stays within 48000 bytes without changing the ratchet or dropping parameters.",
+    "Canvas undo retains the 32 newest project-bound deletions in FIFO order. A successful restoration consumes its receipt."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/agentCapabilities/modelFacingTools.ts",
+    "tests": [
+      "electron/capabilityCore/nomiMcpApps.test.ts",
+      "electron/capabilityCore/mcpToolResults.test.ts",
+      "electron/capabilityCore/nomiMcpSkills.test.ts",
+      "electron/capabilityCore/mcpLauncherLocale.test.ts",
+      "electron/capabilityCore/mcpInstanceBoot.test.ts",
+      "electron/capabilityCore/mcpSemanticGenerationFlow.test.ts",
+      "electron/capabilityCore/mcpGenerationDispatcher.test.ts",
+      "electron/capabilityCore/mcpGenerationConfirmation.test.ts",
+      "electron/capabilityCore/projectSessionDispatch.test.ts",
+      "electron/capabilityCore/dispatcherRouteClosure.test.ts",
+      "electron/capabilityCore/mcpPlanTrust.test.ts",
+      "electron/capabilityCore/mcpToolErrorResults.test.ts",
+      "electron/capabilityCore/mcpWireContract.test.ts",
+      "electron/capabilityCore/mcpProtocol.test.ts"
+    ]
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2026-12-27",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpInstanceBoot.ts",
+      "symbol": "resolveLauncherLocale"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/core.ts",
+      "symbol": "deriveModelListing"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpCapabilityProjection.ts",
+      "symbol": "mcpAnnotationsFor"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpInstanceBoot.ts",
+      "symbol": "pinnedMcpLocale"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpNodeLauncher.ts",
+      "symbol": "createLauncherLocale"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpPassiveDiscovery.ts",
+      "symbol": "skillResourceUri"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "buildToolErrorOutcome"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "buildToolOutcome"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "buildSkillResources"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocolResources.ts",
+      "symbol": "skillResourceUri"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpResultPayload.ts",
+      "symbol": "buildToolOutcome"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpRpcError.ts",
+      "symbol": "buildToolErrorOutcome"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpStdioServer.ts",
+      "symbol": "pinnedMcpLocale"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolCatalog.ts",
+      "symbol": "assertMcpToolTitles"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolErrorResults.ts",
+      "symbol": "normalizeInvalidInputDetails"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/modelSpecRead.ts",
+      "symbol": "agentModelEntriesFromCatalog"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/agentModelEntriesFromCatalog.ts",
+      "symbol": "deriveModelListing"
+    },
+    {
+      "kind": "write",
+      "path": "electron/catalog/modelCatalogListing.ts",
+      "symbol": "statusReasonFor"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/connectedModelScope.ts",
+      "symbol": "deriveModelListing"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/modelFacingTools.ts",
+      "symbol": "mcpAnnotationsFor"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/paidBoundary.ts",
+      "symbol": "mcpAnnotationsFor"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationDispatcher.ts",
+      "symbol": "approveGateByPolicy"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocolToolDispatch.ts",
+      "symbol": "handleSemanticGenerationGate"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "buildNomiRunFromProjection"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolResultsModelList.ts",
+      "symbol": "controlChoices"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/dispatcherProduction.ts",
+      "symbol": "optionalText"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/dispatcherCanvas.ts",
+      "symbol": "dispatchCanvasWrite"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpCustomProfiles.ts",
+      "symbol": "listCustomMcpProfiles"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpConfig.ts",
+      "symbol": "listCustomMcpProfiles"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpLoopbackRpcCall.ts",
+      "symbol": "callMcpLoopbackRpc"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpHttpForwarder.ts",
+      "symbol": "loopbackAgent"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpHttpServer.ts",
+      "symbol": "startMcpHttpServer"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/rpcServer.ts",
+      "symbol": "startRpcServer"
+    },
+    {
+      "kind": "write",
+      "path": "electron/systemProxy.ts",
+      "symbol": "privateDispatcher"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolResultsFormat.ts",
+      "symbol": "trustLabel"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolResultsRunActions.ts",
+      "symbol": "RUN_STATUS_HINT"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/dispatcher.ts",
+      "symbol": "leasedProject"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/dispatcherParams.ts",
+      "symbol": "optionalText"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/dispatcherProjectSession.ts",
+      "symbol": "isTrustedGenerationHost"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationDispatcher.ts",
+      "symbol": "isTrustedGenerationHost"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationDispatcher.ts",
+      "symbol": "spendDecisionByPolicy"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationGateProjections.ts",
+      "symbol": "readinessReceiptFields"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationTransportAdapters.ts",
+      "symbol": "spendDecisionByPolicy"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpAppWidget.ts",
+      "symbol": "generationView"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpGateConfirmation.ts",
+      "symbol": "verdictOf"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpGenerationToolCatalog.ts",
+      "symbol": "assertPaidBoundaryExternalSurface"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "readinessReceiptFields"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpGenerationTools.ts",
+      "symbol": "buildSingleShotGateReceipt"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpOperationResult.ts",
+      "symbol": "operationMedia"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpOperationResult.ts",
+      "symbol": "generationView"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocolToolDispatch.ts",
+      "symbol": "elicitCreativeGateDecision"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocolToolDispatch.ts",
+      "symbol": "waitForOperation"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpResultEnrichLive.ts",
+      "symbol": "operationMedia"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpSemanticGenerationFlow.ts",
+      "symbol": "isOperationTerminal"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpSemanticGenerationFlow.ts",
+      "symbol": "waitForOperation"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolResults.ts",
+      "symbol": "buildModelDetailOutcome"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolResults.ts",
+      "symbol": "buildListModelsOutcome"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolResultsRunRead.ts",
+      "symbol": "landingHint"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolResults.ts",
+      "symbol": "buildArtifactBodyOutcome"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolResultsArtifact.ts",
+      "symbol": "safeArtifactValue"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolResultsModelList.ts",
+      "symbol": "controlChoices"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/modelOnboarding/tryModel.ts",
+      "symbol": "spendDecisionByPolicy"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionPendingSpend.ts",
+      "symbol": "directGenerationBrakeForRun"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/directGenerationBrakes.ts",
+      "symbol": "directGenerationBrakeForRun"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/dispatcherProduction.ts",
+      "symbol": "isAnchorCheckpointGate"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpCreativeGate.ts",
+      "symbol": "isAnchorCheckpointGate"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpDocumentConfirmation.ts",
+      "symbol": "localConfirmationRefusal"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocolToolDispatch.ts",
+      "symbol": "localConfirmationRefusal"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpTimelineConfirmation.ts",
+      "symbol": "localConfirmationRefusal"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolResultsRunRead.ts",
+      "symbol": "isAnchorCheckpointGate"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/security.ts",
+      "symbol": "matchesProof"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunService.ts",
+      "symbol": "isAnchorCheckpointGate"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolResultsRunRead.ts",
+      "symbol": "stopReasonOf"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolResultsRunRead.ts",
+      "symbol": "stalledDraftHint"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolResultsRunRead.ts",
+      "symbol": "landingHint"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/runOwnedGenerationGateAuthority.ts",
+      "symbol": "issuerFor"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolResultsRunRead.ts",
+      "symbol": "STOP_REASON_HINT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolResultsRunRead.ts",
+      "symbol": "RUN_STATUS_HINT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolResultsRunHints.ts",
+      "symbol": "STOP_REASON_HINT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolResultsRunHints.ts",
+      "symbol": "RUN_STATUS_HINT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolErrorResults.ts",
+      "symbol": "externalCopy"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/dispatcher.ts",
+      "symbol": "dispatchProductionMethod"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationDispatcher.ts",
+      "symbol": "applyGenerationPolicy"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpCapabilityProjection.ts",
+      "symbol": "mcpToolDescription"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpGateConfirmation.ts",
+      "symbol": "spendConfirmationMessage"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpHttpForwarder.ts",
+      "symbol": "ensureLiveInstance"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpInstanceBoot.ts",
+      "symbol": "respawnIfNeeded"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpNodeLauncher.ts",
+      "symbol": "ensureLiveInstance"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpPlanTrust.ts",
+      "symbol": "planConfirmElicit"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "projectToolsList"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocolToolDispatch.ts",
+      "symbol": "storyboardConfirmElicit"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolErrorResults.ts",
+      "symbol": "externalCopy"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/projectSessionAuthority.ts",
+      "symbol": "deriveProjectSessionScopes"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/modelFacingTools.ts",
+      "symbol": "mcpToolDescription"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/dispatcherProduction.ts",
+      "symbol": "PRODUCTION_WRITE_METHODS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/localProjectSessionTransportPolicy.ts",
+      "symbol": "PROJECT_SESSION_ONLY_METHODS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/projectSessionAuthority.ts",
+      "symbol": "PRODUCTION_WRITE_METHODS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/canvasModelShapes.ts",
+      "symbol": "storyboardShotSchema"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/canvasWrite.ts",
+      "symbol": "EDGE_ADMISSION_FACTS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/canvasWrite.ts",
+      "symbol": "plannedEdgeSchema"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/canvasWrite.ts",
+      "symbol": "plannedNodeSchema"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/canvasWrite.ts",
+      "symbol": "storyboardPlanParamsSchema"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/modelOnboarding.ts",
+      "symbol": "setupIdField"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/modelOnboarding.ts",
+      "symbol": "MODEL_SETUP_ACTION_FIELDS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/modelOnboarding.ts",
+      "symbol": "modelTryInputSchema"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/verbs/onboardingVerbs.ts",
+      "symbol": "MODEL_SETUP_ACTION_FIELDS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/verbs/onboardingVerbs.ts",
+      "symbol": "modelTryInputSchema"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/verbs/readVerbs.ts",
+      "symbol": "READ_GUIDELINES"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/verbs/writeVerbs.ts",
+      "symbol": "READ_GUIDELINES"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/verbs/writeVerbs.ts",
+      "symbol": "CANVAS_WRITE_GUIDELINES"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/verbs/writeVerbs.ts",
+      "symbol": "plannedEdgeSchema"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/dispatcher.ts",
+      "symbol": "guardLegacyGenerationRoute"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/dispatcherProduction.ts",
+      "symbol": "leasedProject"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/dispatcherProduction.ts",
+      "symbol": "verifyProductionLeaseIfBound"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/dispatcherProduction.ts",
+      "symbol": "guardLegacyGenerationRoute"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/verbs/readVerbs.ts",
+      "symbol": "modelArgumentTolerance"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/agentCapabilities/verbs/writeVerbs.ts",
+      "symbol": "modelArgumentTolerance"
+    }
+  ],
+  "door_reduction": {
+    "before": 23,
+    "after": 117,
+    "why_not": "The M1–M7 inventory had 23 entries. The expanded scope includes approval, Run brakes, host trust, observation and output readers, plus decomposed helper modules. Counts reflect a broader inventory and modular decomposition, not new approval paths. Only the Run authority issues policy receipts. Both challenge sources share one decision, and all wait paths share one leased read. Separate launchers and SDK methods serve distinct transports and actions. Both launchers share one circuit, and all six bound writes use one lease verifier."
+  },
+  "generality_proof": "Both launcher variants use one protocol catalog. Requiring effects and preserving complete schema facts covers future aliases, not only the reported calls. The session authority issues server-owned operation scopes. Both RPC and headless dispatch use the verified project identity. Per-call spawn limits allow recovery after any combination of clean and failed exits.",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/agentCapabilities/modelFacingTools.ts",
+      "symbol": "mcpAnnotationsFor",
+      "responsibility": "Derive explicit effects from contracts"
+    },
+    {
+      "path": "electron/capabilityCore/mcpToolErrorResults.ts",
+      "symbol": "buildToolErrorOutcome",
+      "responsibility": "Render localized external recovery"
+    },
+    {
+      "path": "electron/capabilityCore/mcpPassiveDiscovery.ts",
+      "symbol": "buildSkillResources",
+      "responsibility": "Publish primary resource identities only"
+    },
+    {
+      "path": "electron/capabilityCore/runOwnedGenerationGateAuthority.ts",
+      "symbol": "approveGateByPolicy",
+      "responsibility": "Sole policy receipt issuer for the sealed challenge"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/directGenerationBrakes.ts",
+      "symbol": "spendDecisionByPolicy",
+      "responsibility": "Evaluate direct mode against Run facts before delegation"
+    },
+    {
+      "path": "electron/capabilityCore/mcpToolResultsModelList.ts",
+      "symbol": "buildListModelsOutcome",
+      "responsibility": "Offer choices only from the catalog usability projection"
+    },
+    {
+      "path": "electron/capabilityCore/mcpInstanceBoot.ts",
+      "symbol": "ensureLiveInstance",
+      "responsibility": "Bound spawns per call and share the failed-exit cooldown."
+    },
+    {
+      "path": "electron/capabilityCore/dispatcherProduction.ts",
+      "symbol": "dispatchProductionMethod",
+      "responsibility": "Bind Run mutations before accessing production services."
+    },
+    {
+      "path": "electron/capabilityCore/projectSessionAuthority.ts",
+      "symbol": "deriveProjectSessionScopes",
+      "responsibility": "Issue production method scopes without granting paid generation."
+    },
+    {
+      "path": "electron/capabilityCore/mcpSemanticGenerationFlow.ts",
+      "symbol": "waitForOperation",
+      "responsibility": "Observe the submitted identity and keep its last result."
+    },
+    {
+      "path": "electron/capabilityCore/mcpGateConfirmation.ts",
+      "symbol": "spendConfirmationMessage",
+      "responsibility": "Express itemized costs, unknown prices and trust limits in the client locale."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "entry_point": "createNomiMcpServer",
+      "disposition": "enforced",
+      "evidence": "SDK handlers use resolved annotations and shared result projection."
+    },
+    {
+      "path": "electron/capabilityCore/mcpRpcError.ts",
+      "entry_point": "rpcErrorWirePayload",
+      "disposition": "enforced",
+      "evidence": "Loopback domain failures pass through buildToolErrorOutcome before transport."
+    },
+    {
+      "path": "electron/capabilityCore/mcpNodeLauncher.ts",
+      "entry_point": "ensureLiveInstance",
+      "disposition": "enforced",
+      "evidence": "Uses the same launcher as HTTP."
+    },
+    {
+      "path": "electron/capabilityCore/mcpHttpForwarder.ts",
+      "entry_point": "ensureLiveInstance",
+      "disposition": "enforced",
+      "evidence": "Concurrent callers share live detection and cooldown."
+    },
+    {
+      "path": "electron/capabilityCore/mcpToolCatalog.ts",
+      "entry_point": "MCP_TOOL_RESOLVER",
+      "disposition": "enforced",
+      "evidence": "Four production tools cover six write methods. Their build step preserves the handle."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any host or newly published tool can encounter default effects or drift between the model-facing surfaces.",
+    "same_class_scan": [
+      "door-map mcpAnnotationsFor found paidBoundary and mcpCapabilityProjection",
+      "rg buildToolErrorOutcome found RPC and protocol consumers",
+      "door-map deriveModelListing agentModelEntriesFromCatalog statusReasonFor skillResourceUri normalizeInvalidInputDetails assertMcpToolTitles traced catalog, validation and resource consumers.",
+      "door-map approveGateByPolicy handleSemanticGenerationGate buildNomiRunFromProjection traced protocol and dispatcher calls. Checked the real Run authority and planning stub.",
+      "door-map spendDecisionByPolicy directGenerationBrakeForRun isTrustedGenerationHost waitForOperation operationMedia generationView verifiedCodexWrites and projection helpers, excluding unrelated same-name calls.",
+      "door-map issuerFor, Run hints, localConfirmationRefusal, isAnchorCheckpointGate and matchesProof traced the authority and moved presentation functions.",
+      "door-map ensureLiveInstance respawnIfNeeded dispatchProductionMethod leasedProject deriveProjectSessionScopes externalCopy waitForOperation handleSemanticGenerationGate planConfirmElicit storyboardConfirmElicit spendConfirmationMessage projectToolsList mcpToolDescription applyGenerationPolicy. Checked both launchers, session issuance, legacy marker scan, Run dispatch and widget callers.",
+      "door-map verifyProductionLeaseIfBound PRODUCTION_WRITE_METHODS guardLegacyGenerationRoute PROJECT_SESSION_ONLY_METHODS and the shared model, canvas and verb schema declarations. Verified the recovery target uses the canonical timeline adapter."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/agentCapabilities/modelFacingTools.ts",
+    "invariant": "All contract adapters publish explicit effects from the same classifier. Bound Run writes and external responses use the authenticated project, client locale and operation state.",
+    "failure_mode": "Missing authority still fails closed. Local edits never inherit paid confirmation. A missing, stale or mismatched lease stops the write before Run access. Failed history reads require human confirmation.",
+    "exception_policy": "none",
+    "strategy": "Make annotations mandatory at publication and derive each capability from its effect. Keep signing independent of discovery. Resolve delegation before asking. Apply one policy decision to both challenge sources. Poll only the leased read method and share one operation projection. The earliest gap was the catalog and dispatcher contract. Existing closure checks classified routes but did not try a bound mutation. Exercise each with a real issued lease, wrong project and missing handle. Retain raw internal reads. Limit launch attempts locally while keeping failures shared. Verify zero unauthorized writes, no repeated approvals and both byte ceilings at the recurrence check. Reopen on any failure.",
+    "artifacts": [
+      "electron/shared/agentCapabilities/modelFacingTools.ts",
+      "electron/capabilityCore/mcpToolCatalog.ts",
+      "electron/capabilityCore/generationDispatcher.ts",
+      "electron/capabilityCore/mcpProtocol.ts",
+      "electron/capabilityCore/mcpPlanTrust.ts",
+      "electron/capabilityCore/mcpSemanticGenerationFlow.ts",
+      "electron/capabilityCore/mcpInstanceBoot.ts",
+      "electron/capabilityCore/dispatcherProduction.ts",
+      "electron/capabilityCore/localProjectSessionTransportPolicy.ts",
+      "electron/capabilityCore/projectSessionAuthority.ts",
+      "electron/capabilityCore/mcpToolErrorResults.ts",
+      "electron/capabilityCore/mcpGateConfirmation.ts",
+      "electron/capabilityCore/mcpProtocolToolDispatch.ts",
+      "electron/capabilityCore/dispatcherCanvas.ts",
+      "electron/capabilityCore/mcpAppWidget.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/capabilityCore/nomiMcpApps.test.ts",
+    "electron/capabilityCore/mcpToolResults.test.ts",
+    "electron/capabilityCore/nomiMcpSkills.test.ts",
+    "electron/capabilityCore/mcpLauncherLocale.test.ts",
+    "electron/capabilityCore/mcpEditingSurface.test.ts",
+    "electron/capabilityCore/mcpSemanticGenerationConfirmation.test.ts",
+    "electron/capabilityCore/approvalOneHome.test.ts",
+    "electron/capabilityCore/mcpInstanceBoot.test.ts",
+    "electron/capabilityCore/mcpSemanticGenerationFlow.test.ts",
+    "electron/capabilityCore/mcpGenerationDispatcher.test.ts",
+    "electron/capabilityCore/mcpGenerationConfirmation.test.ts",
+    "electron/capabilityCore/projectSessionDispatch.test.ts",
+    "electron/capabilityCore/dispatcherRouteClosure.test.ts",
+    "electron/capabilityCore/mcpPlanTrust.test.ts",
+    "electron/capabilityCore/mcpToolErrorResults.test.ts",
+    "electron/capabilityCore/mcpWireContract.test.ts",
+    "electron/capabilityCore/mcpProtocol.test.ts",
+    "electron/capabilityCore/mcpStoryboardPatchConfirm.test.ts",
+    "electron/capabilityCore/nomiMcpGenerationPlanning.test.ts",
+    "electron/capabilityCore/approvalPolicyAcrossEntrances.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/capabilityCore/nomiMcpApps.test.ts",
+    "electron/capabilityCore/mcpToolResults.test.ts",
+    "electron/capabilityCore/nomiMcpSkills.test.ts",
+    "electron/capabilityCore/mcpLauncherLocale.test.ts",
+    "electron/capabilityCore/mcpEditingSurface.test.ts",
+    "electron/capabilityCore/mcpSemanticGenerationConfirmation.test.ts",
+    "electron/capabilityCore/approvalOneHome.test.ts",
+    "electron/capabilityCore/mcpInstanceBoot.test.ts",
+    "electron/capabilityCore/mcpSemanticGenerationFlow.test.ts",
+    "electron/capabilityCore/mcpGenerationDispatcher.test.ts",
+    "electron/capabilityCore/mcpGenerationConfirmation.test.ts",
+    "electron/capabilityCore/projectSessionDispatch.test.ts",
+    "electron/capabilityCore/dispatcherRouteClosure.test.ts",
+    "electron/capabilityCore/mcpPlanTrust.test.ts",
+    "electron/capabilityCore/mcpToolErrorResults.test.ts",
+    "electron/capabilityCore/mcpWireContract.test.ts",
+    "electron/capabilityCore/mcpProtocol.test.ts",
+    "electron/capabilityCore/mcpStoryboardPatchConfirm.test.ts",
+    "electron/capabilityCore/nomiMcpGenerationPlanning.test.ts",
+    "electron/capabilityCore/approvalPolicyAcrossEntrances.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/capabilityCore/mcpPassiveDiscovery.ts",
+      "electron/capabilityCore/mcpInputValidationDetails.ts",
+      "electron/capabilityCore/mcpProtocol.ts",
+      "electron/capabilityCore/generationDispatcher.ts",
+      "electron/capabilityCore/localProjectSessionTransportPolicy.ts",
+      "electron/capabilityCore/mcpInstanceBoot.ts"
+    ],
+    "rationale": "Remove subfile enumeration and structured enum truncation. Delete the early return before policy and the storyboard prompt before delegation. Remove dead layout policy routes and the process-wide launch ceiling."
+  },
+  "dependency_lifecycle": {
+    "decision": "retain-with-exit",
+    "current": "@modelcontextprotocol/server 2.3.0",
+    "target": "@modelcontextprotocol/server 2.5.0 or later",
+    "rationale": "Installed Server and ResourceTemplate support the required protocol. Upgrade belongs to the SDK conformance work.",
+    "exit_criteria": [
+      "Re-run handshake, resource template, version and approval cases with the SDK upgrade."
+    ]
+  },
+  "migration": "Keep existing project data and resource URIs. Refresh managed signed profiles through the existing backup flow. External Run writes require leaseHandle from nomi_session_open. Reopen older sessions to obtain the production scopes. No stored Run changes.",
+  "residual_risks": [
+    "Live desktop, signed external host, native JPEG rendering and paid provider verification remain unverified. Real TCP loopback requires a listener."
+  ]
+}

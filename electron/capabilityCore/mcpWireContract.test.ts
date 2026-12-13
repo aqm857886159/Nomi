@@ -61,7 +61,7 @@ type McpWireConnector = (host: McpWireHost, emit: (frame: WireFrame) => void) =>
 /** 领域那一侧拿到的取消信号：协议层把它挂在 params 上递下去（见 MCP_REQUEST_SIGNAL）。 */
 type McpWireSignalOf = (params: Record<string, unknown>) => AbortSignal | undefined
 
-const RUN_ARGS = { projectId: 'project-1', playbook: 'brand.promo', brief: { goal: '一只猫的短片' } }
+const RUN_ARGS = { leaseHandle: 'lease-1', projectId: 'project-1', playbook: 'brand.promo', brief: { goal: '一只猫的短片' } }
 const LEGACY_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'] as const
 
 async function until<T>(read: () => T | undefined, label: string): Promise<T> {
@@ -165,14 +165,14 @@ function expectedToolsList(locale: 'zh-CN' | 'en'): unknown {
         inputSchema: tool.inputSchema,
         ...(tool.annotations ? { annotations: tool.annotations } : {}),
       }
-      if (tool.name !== 'nomi_run_start' && tool.name !== 'nomi_read') return base
+      if (!['nomi_run_start', 'nomi_read', 'nomi_operation_gate', 'nomi_operation_execute'].includes(String(tool.name))) return base
       return {
         ...base,
         _meta: {
           ui: { resourceUri: NOMI_LIVE_DRAFT_UI_URI },
           'openai/outputTemplate': NOMI_LIVE_DRAFT_UI_URI,
-          'openai/toolInvocation/invoking': 'Nomi 生成中…',
-          'openai/toolInvocation/invoked': '已出图',
+          'openai/toolInvocation/invoking': locale === 'en' ? 'Nomi is working…' : 'Nomi 生成中…',
+          'openai/toolInvocation/invoked': locale === 'en' ? 'Nomi updated' : 'Nomi 已更新',
         },
       }
     }),
@@ -209,6 +209,8 @@ function defineMcpWireContract(label: string, connector: McpWireConnector, signa
         expect(result.capabilities).toEqual({ tools: { listChanged: true }, resources: {}, prompts: {} })
         expect(result.serverInfo).toEqual({ name: 'nomi-capability-core', version: '0.1.0' })
         expect(String(result.instructions)).toContain('nomi_*')
+        expect(String(result.instructions)).toContain('所选操作和子操作')
+        expect(String(result.instructions)).toContain('prompts/list')
       })
 
       it.each(['2099-01-01', '2026-07-28'])('不支持（或尚未放开）的 %s 绝不被原样协商成功', async (version) => {
@@ -239,7 +241,9 @@ function defineMcpWireContract(label: string, connector: McpWireConnector, signa
         expect(JSON.stringify(listed)).toBe(JSON.stringify(expectedToolsList(locale)))
         // 与 check:mcp-payload 的量法同源：四个字段的投影字节 = 门岗量到的字节。
         const projected = { tools: (listed.tools as Array<Record<string, unknown>>).map(({ name, title, description, inputSchema }) => ({ name, ...(title ? { title } : {}), description, inputSchema })) }
-        expect(Buffer.byteLength(JSON.stringify(projected))).toBe(measureMcpToolsListPayloadByLocale(MCP_TOOL_RESOLVER.list())[locale])
+        const bytes = Buffer.byteLength(JSON.stringify(projected))
+        expect(bytes).toBe(measureMcpToolsListPayloadByLocale(MCP_TOOL_RESOLVER.list())[locale])
+        expect(bytes).toBeLessThanOrEqual(48_000)
         expect(invoke).not.toHaveBeenCalled()
       })
 
@@ -273,6 +277,19 @@ function defineMcpWireContract(label: string, connector: McpWireConnector, signa
         const result = resultOf(frame)
         expect(result.isError).toBe(true)
         expect(outcomeOf(frame)).toMatchObject({ kind: 'error', tool: 'nomi_project_create', errorCode: 'capability_input_invalid' })
+        expect(invoke).not.toHaveBeenCalled()
+      })
+
+      it('畸形调用信封保留协议错误码，字段诊断不含 SDK 的原始数组', async () => {
+        const { host, invoke } = fakeHost()
+        const client = connect(host)
+        await client.initialize()
+        client.send({ id: 92, method: 'tools/call', params: { name: 'nomi_read', arguments: null } })
+        const frame = await until(() => client.responseTo(92), 'malformed envelope')
+        expect(frame.error?.code).toBe(-32602)
+        expect(frame.error?.data).toMatchObject({ errorCode: 'capability_input_invalid', details: { fields: ['params.arguments'] } })
+        expect(frame.error?.message).toContain('params.arguments')
+        expect(JSON.stringify(frame)).not.toMatch(/invalid_type|target=models/)
         expect(invoke).not.toHaveBeenCalled()
       })
 
@@ -464,6 +481,22 @@ function defineMcpWireContract(label: string, connector: McpWireConnector, signa
         expect(calls.map((call) => call.method)).toEqual(['nomi_request_generation_gate', 'nomi_decide_generation_gate', 'nomi_start_generation'])
         expect(calls[2].params).toMatchObject({ receiptId: 'receipt-1', receiptToken: 'receipt-token', leaseHandle: 'lease-2' })
         expect(verify).toHaveBeenCalledTimes(1)
+      })
+
+      it.each([
+        [{ action: 'accept', content: { confirm: false } }, 'unchecked', '未勾选确认'],
+        [{ action: 'accept', content: { confirm: 'true' } }, 'client_error', '客户端'],
+      ] as const)('未获授权 %j 时不验收据、不生成、不重问', async (answer, reason, text) => {
+        const verify = vi.fn(async () => ({ confirmed: true, receiptId: 'receipt-1' }))
+        const { host, calls } = fakeHost(gateHandlers, { getAuthenticatedClient: () => 'codex', verifyClientGenerationConfirmation: verify })
+        const client = connect(host)
+        await client.initialize({ elicitation: {} })
+        client.answer = () => answer
+        const frame = await client.call('nomi_operation_gate', gateArgs)
+        expect(outcomeOf(frame)).toMatchObject({ denied: true, reason, nextAction: 'stop' })
+        expect(resultOf(frame).content).toMatchObject([{ text: expect.stringContaining(text) }])
+        expect(verify).not.toHaveBeenCalled()
+        expect(calls.map((call) => call.method)).toEqual(['nomi_request_generation_gate'])
       })
 
       it('decline：只发了挑战，决不 decide / start', async () => {

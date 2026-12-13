@@ -135,6 +135,9 @@
   ├── Agent 宿主投递: WorkbenchShell.tsx:234 读 useShownForm(agentSurface) → :356 挂载 <ShellAgentHost> (位于 :354 [data-shell-content])
   │     ├── form==='dock'      → react-reverse-portal (:319) 进各工作区 dockTarget (4个工作区各自 CSS Grid: assistantDockColumns)
   │     ├── form==='float'     → <AgentFloat> (ShellAgentHost.tsx:158–191: 读 bySurface[surface].float → clampRect → Rnd [默认 FLOAT_DEFAULT 384×500, 最小 FLOAT_MIN 320×360] → onDragStop/ResizeStop 写回同份存档)
+  │     │     现状（2026-12-13 F6-B）：浮窗一律 createPortal 进浮层位（生成页 = 画布那一格 layerTarget；其余页 = 外壳自己那一层 ownLayer），两页同一条路。
+  │     │     原因：面板在 InPortal 下、React 树上不在 Rnd 之下，头部 onMouseDown 冒不到 react-draggable；只有 Rnd 自己也是 portal 子树时 React 才按 DOM 挂点把事件再投进 Rnd。
+  │     │     此前只有生成页给了 layerTarget → 创作 / 分镜 / 预览页头部拖不动。守卫：ShellAgentHost.floatDrag.dom.test.tsx（两页头部起拖、正文不起拖）。
   │     └── form==='collapsed' → portal 进 hidden div + 非分镜页渲染右下角胶囊 (非生成页在 ShellAgentHost.tsx:377 z-[60]；生成页经 :394 portal 进 GenerationWorkspace.tsx:154 data-generation-agent-layer z-[60])
   ├── 剪辑区内部布局: PreviewWorkspace.tsx (react-resizable-panels Group/Panel + 手写 resolveEditingStageFrame + useApplyGroupLayout [1 sync + 至多 2 rAF]；:179–196 已用 meta.isUserInteraction 护写)
   └── 浮层边界 (分裂点):

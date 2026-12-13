@@ -141,7 +141,7 @@ export const MCP_LEASE_PROPERTIES: Readonly<Record<string, JsonSchemaObject>> = 
   leaseHandle: Object.freeze({
     type: "string",
     minLength: 1,
-    description: "The project lease handle returned by nomi_session_open.",
+    description: "From nomi_session_open.",
   }),
   projectId: Object.freeze({ type: "string", minLength: 1 }),
 });
@@ -215,9 +215,19 @@ function aliasBoundProperty(values: readonly string[], field: string): JsonSchem
   return {
     type: "string",
     enum: [...values],
-    description: `Which action to perform. Every other field is required by, or only meaningful to, specific values of \`${field}\`.`,
+    description: `Action; other fields depend on ${field}.`,
   };
 }
+
+export type McpEffectAnnotations =
+  | Readonly<{ readOnlyHint: true; destructiveHint?: never }>
+  | Readonly<{ destructiveHint: true; readOnlyHint?: never }>
+  | Readonly<{ readOnlyHint: false; destructiveHint: false; openWorldHint: false }>;
+
+export const LOCAL_EDIT_ANNOTATIONS = Object.freeze({
+  readOnlyHint: false, destructiveHint: false, openWorldHint: false,
+} as const);
+export const DESTRUCTIVE_ANNOTATIONS = Object.freeze({ destructiveHint: true } as const);
 
 export interface McpProfileTool {
   readonly contractId: string;
@@ -234,28 +244,24 @@ export interface McpProfileTool {
   readonly transportOnlyFields: readonly string[];
   /** 组成它的别名说明书，按声明顺序。指纹门岗与测试直接读它。 */
   readonly specs: readonly ModelFacingToolSpec[];
-  readonly annotations?: { readonly readOnlyHint?: true; readonly destructiveHint?: true };
+  readonly annotations: McpEffectAnnotations;
 }
 
 /**
- * MCP 注解**全量派生**（方案 §3.1 第三行）。今天是对 4 个工具手写 `readOnlyHint`，
- * 手写的必然漏——注解漏掉的后果是宿主把一个写操作当只读自动放行。
- *
- * 三条来源全在契约/描述符上，不在这里判断：
- *   · `readOnlyHint`   ← 契约 `effect === "read"`
- *   · `destructiveHint` ← 契约 `effectClass ∈ {irreversible, spend}`
- *   · MCP 规范说 hint **不可信除非来自受信服务器**，所以我们只用它抬高摩擦，从不降低。
+ * 省略 destructiveHint 会让宿主按破坏性写入处理。先判付费和不可逆契约，
+ * 再区分只读和本地可逆写入。提示只供宿主分流，租约、委托签名和付费确认仍独立校验。
  */
 export function mcpAnnotationsFor(contract: AnyCapabilityContract): McpProfileTool["annotations"] {
   if (
-    contract.effect === "destructive"
+    contract.effect === "paid"
+    || contract.effect === "destructive"
     || contract.effectClass === "irreversible"
     || contract.effectClass === "spend"
   ) {
-    return Object.freeze({ destructiveHint: true as const });
+    return DESTRUCTIVE_ANNOTATIONS;
   }
   if (contract.effect === "read") return Object.freeze({ readOnlyHint: true as const });
-  return undefined;
+  return LOCAL_EDIT_ANNOTATIONS;
 }
 
 /**
@@ -269,10 +275,16 @@ export function mcpAnnotationsFor(contract: AnyCapabilityContract): McpProfileTo
  */
 export function mcpToolDescription(contract: AnyCapabilityContract, specs: readonly ModelFacingToolSpec[]): string {
   if (specs.length === 0) throw new Error(`No model-facing descriptor for ${contract.id}`);
+  // The lane groups jobs across domains and splits timeline reads into two verbs.
+  // Publish only the operations actually exposed by each MCP contract.
+  if (contract.id === "export.read") return "Check status or verify the rendered file for an export jobId. Start the export in Nomi first. This tool cannot create exports.";
+
   // 选择器只在**传输也从这份声明派生**时才印（`operation=…:`，与广播出去的枚举逐字相同）。传输还手写的
   // 契约（`mcpHandwrittenTransport`）对外的 operation 词表是适配器自己的，印内部别名会指到不存在的值，
   // 所以只列「它能做什么」的句子，不带选择器。
-  const lines = specs.length === 1
+  const lines = contract.id === "timeline.read"
+    ? ["Read timeline and revision, startFrame + endFrame for a range, or frame alone for one composite PNG."]
+    : specs.length === 1
     ? [specs[0]!.describe.does]
     : specs.map((spec) => {
       if (!projectsToProfile(spec, "mcp")) return spec.describe.does;
@@ -379,7 +391,7 @@ export function projectMcpTool(
     ),
     transportOnlyFields: Object.freeze([...transportOnly.keys()].sort()),
     specs: Object.freeze([...specs]),
-    ...(annotations ? { annotations } : {}),
+    annotations,
   });
 }
 

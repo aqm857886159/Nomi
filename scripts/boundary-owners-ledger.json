@@ -3,6 +3,20 @@
   "note": "根因合同 shared_boundaries 声明过的 owner 的处置台账。由 scripts/check-boundary-owners.mjs 逐条核对。本文件只能手改：没有 --update，红了不许一键洗绿。2026-11-24 U-2：2026-10-02-paid-submit-no-blind-resend 的 submitOnce 仍在原锚。受理后的补记和结果未知时禁止机器重交由同一出口执行，故障证据见 2026-11-24-u2-paid-submission-recovery。",
   "reanchored": [
     {
+      "contract": "docs/fixes/2026-09-06-mcp-locale-and-tool-titles.root-cause.json",
+      "path": "electron/capabilityCore/mcpNodeLauncher.ts",
+      "symbol": "resolveLauncherLocale / refreshLauncherLocale",
+      "anchor": { "path": "electron/capabilityCore/mcpInstanceBoot.ts", "symbol": "resolveLauncherLocale / createLauncherLocale" },
+      "reason": "裸 Node 启动器的语言解析与活实例语言刷新（含缓存与固定语言优先）随实例启动模块收口到 mcpInstanceBoot.ts，由 mcpNodeLauncher.ts 直接调用。"
+    },
+    {
+      "contract": "docs/fixes/2026-10-04-mcp-launcher-relaunch.root-cause.json",
+      "path": "electron/capabilityCore/mcpNodeLauncher.ts",
+      "symbol": "ensureLiveInstance",
+      "anchor": { "path": "electron/capabilityCore/mcpInstanceBoot.ts", "symbol": "ensureLiveInstance" },
+      "reason": "启动器与 HTTP 转发器共用实例判活、后台拉起和失败限次。"
+    },
+    {
       "contract": "docs/fixes/2026-10-25-filesize-gate-formatted-lines.root-cause.json",
       "path": "scripts/file-size-baseline.json",
       "symbol": "entries",
