@@ -110,7 +110,7 @@ export function ScreenshotHotkeySection(): JSX.Element {
       ) : null}
 
       {applyError ? (
-        <p role="alert" data-screenshot-warning="set-failed" className="m-0 bg-nomi-ink-05 px-3 py-2 text-caption leading-4 text-nomi-danger-ink">
+        <p role="alert" data-screenshot-warning="set-failed" className="m-0 px-3 py-2 text-caption text-nomi-danger-ink">
           {applyError}
         </p>
       ) : null}
