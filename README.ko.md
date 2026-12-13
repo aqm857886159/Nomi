@@ -247,12 +247,10 @@ node scripts/nomi.mjs canvas read <projectId>
 - 버그 및 기능 요청: [GitHub Issues](https://github.com/aqm857886159/Nomi/issues)
 - 릴리스 노트 및 짧은 데모: [Release Notes](https://github.com/aqm857886159/Nomi/releases) · [X / Twitter](https://x.com/sdf297417627618) · [Bilibili](https://www.bilibili.com/video/BV1Lf8b6nEjf/)
 
-WeChat 사용자는 왼쪽 QR 코드를 스캔해 사용자 그룹에 참여할 수 있습니다. 그룹 코드가 만료된 경우 오른쪽 메인테이너를 **TZ857886159**로 추가하세요.
+QR 코드를 스캔해 WeChat 사용자 그룹에 참여하세요(그룹 코드가 만료되면 메인테이너 코드가 표시됩니다. **TZ857886159**를 추가하면 그룹에 초대해 드립니다).
 
 <p align="center">
-  <a href="marketing/assets/community/group-qr.png"><img src="marketing/assets/community/group-qr.png" alt="Nomi 사용자 그룹 WeChat QR 코드" width="200" /></a>
-  &nbsp;&nbsp;
-  <a href="marketing/assets/community/maintainer-qr.png"><img src="marketing/assets/community/maintainer-qr.png" alt="Nomi 메인테이너 WeChat QR 코드" width="200" /></a>
+  <img src="https://nomiaqm.com/community/qr.png" alt="Nomi 사용자 그룹 WeChat QR 코드" width="200" />
 </p>
 
 버그를 발견했나요? 코드는 공개되어 있습니다 — 오류 메시지와 [이슈 수정 프롬프트](docs/guide/codex-issue-fix-prompt-en.md)를 Claude Code 또는 Codex에 보내면 많은 경우 자동으로 패치를 만들어 줍니다. 모두가 겪는 문제라면 알려주세요. 메인라인에 반영합니다.

@@ -39,11 +39,10 @@ const expectCommunityConversion = (document, heading, nextHeading, language) => 
   const boundaryIndex = document.indexOf(nextHeading, startIndex + heading.length)
   expect(startIndex >= 0 && boundaryIndex > startIndex, `${language} community block is bounded`)
   const conversion = document.slice(startIndex, boundaryIndex)
-  const groupImage = conversion.match(/<img src="marketing\/assets\/community\/group-qr\.png"[^>]*>/)?.[0]
-  expect(groupImage && /width="2\d{2}"/.test(groupImage), `${language} group QR remains prominent on mobile`)
-  expectBefore(conversion, siteGroupQr, siteAuthorQr, `${language} puts the user-group QR before maintainer contact`)
-  const maintainerImage = conversion.match(/<img src="marketing\/assets\/community\/maintainer-qr\.png"[^>]*>/)?.[0]
-  expect(maintainerImage && /width="2\d{2}"/.test(maintainerImage), `${language} maintainer QR stays as the expired-code fallback`)
+  // README 不再直接引用仓库里的码图（静态文件不会自动换）：只放官网上永远有效的地址，由 worker 按到期日回群码或维护者码。
+  const qrImage = conversion.match(/<img src="https:\/\/nomiaqm\.com\/community\/qr\.png"[^>]*>/)?.[0]
+  expect(qrImage && /width="2\d{2}"/.test(qrImage), `${language} shows the always-valid community QR URL at a scannable size`)
+  expect(!/marketing\/assets\/community|docs\/media\/[^\s"')]*wechat/i.test(conversion), `${language} never links a repo QR image directly`)
   expect(!conversion.includes('|:---'), `${language} conversion avoids a shrinking Markdown table`)
   expect(conversion.includes(shared.wechatId), `${language} community block keeps the textual WeChat fallback`)
   expect(conversion.includes('github.com/aqm857886159/Nomi/discussions'), `${language} community block links GitHub Discussions`)
@@ -240,6 +239,10 @@ for (const html of [zh, en, zhQuickstart, enQuickstart]) {
 }
 
 for (const relativePath of files) expect(fs.existsSync(path.join(root, relativePath)), `${relativePath} exists`)
+// worker 的 /community/qr.png 读构建写出的 current.json：到期时刻与两张图路径必须和 content.mjs 的 groupQr 一致（worker 里不抄日期）。
+const communityCurrent = JSON.parse(read('marketing/assets/community/current.json'))
+expect(communityCurrent.expires === shared.groupQr.expires && communityCurrent.group === shared.groupQr.src && communityCurrent.author === shared.authorQr && communityCurrent.expiresAt === Date.parse(`${shared.groupQr.expires}T00:00:00+08:00`), 'current.json mirrors content.mjs groupQr')
+
 // 单一来源：码只在 marketing/assets/community/，docs/media 与 marketing/assets 根目录里不能再有第二份。
 for (const dir of ['marketing/assets', 'docs/media']) {
   const stray = fs.readdirSync(path.join(root, dir)).filter((name) => /wechat|group-qr|maintainer-qr/i.test(name))
@@ -248,7 +251,7 @@ for (const dir of ['marketing/assets', 'docs/media']) {
 for (const name of fs.readdirSync(root).filter((file) => /^README.*\.md$/.test(file))) {
   const readme = read(name)
   expect(!/docs\/media\/[^\s"')]*wechat/i.test(readme), `${name} does not reference docs/media/*wechat* (the QRs live in marketing/assets/community/)`)
-  expect(readme.includes('marketing/assets/community/group-qr.png') && readme.includes('marketing/assets/community/maintainer-qr.png'), `${name} points at the single QR source`)
+  expect(readme.includes('https://nomiaqm.com/community/qr.png') && !/marketing\/assets\/community/.test(readme), `${name} uses the always-valid QR URL, not repo images`)
 }
 
 // 反例：过期日在昨天 → 构建出的首页只剩维护者码卡；在明天 → 两张码卡都在。日期通过参数注入，不改仓库数据。
@@ -285,7 +288,7 @@ expect(headers.includes('/assets/video/*') && headers.includes('max-age=3600, mu
 for (const label of ['加入用户群', '团队合作', '夸克网盘镜像', 'TZ857886159']) {
   expect(readmeZh.includes(label), `Chinese README conversion survives: ${label}`)
 }
-expect(readmeZh.includes('marketing/assets/community/maintainer-qr.png'), 'Chinese README keeps maintainer QR')
+expect(readmeZh.includes('https://nomiaqm.com/community/qr.png'), 'Chinese README keeps the community QR URL')
 expect(readmeZh.includes('business_inquiry.yml'), 'Chinese README keeps business inquiry')
 for (const label of ['Community', 'For Teams', 'Custom builds', 'Integrations', 'AGPL-compliant deployment', 'Ongoing iteration']) {
   expect(readmeEn.includes(label), `English README conversion survives: ${label}`)

@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { writeFileAtomicSync } from './lib/atomicFile.mjs'
-import { groupQrExpiredForBuild } from './marketing/community-qr.mjs'
+import { expiryInstant, groupQrExpiredForBuild } from './marketing/community-qr.mjs'
 import { assertLocaleParity, shared } from './marketing/content.mjs'
 import { assertFeaturesParity } from './marketing/features.mjs'
 import { listHtmlFiles } from './marketing/html-scan.mjs'
@@ -67,6 +67,11 @@ const outputs = [
   },
   { relativePath: 'marketing/llms.txt', contents: renderLlmsTxt(siteData, runtimeFacts) },
   { relativePath: 'marketing/llms-full.txt', contents: renderLlmsFullTxt(siteData, runtimeFacts) },
+  // worker 的 /community/qr.png 读它判断回哪张码：过期时刻与路径只从 content.mjs 的 groupQr 来，worker 不抄日期。
+  {
+    relativePath: 'marketing/assets/community/current.json',
+    contents: `${JSON.stringify({ expires: shared.groupQr.expires, expiresAt: expiryInstant(shared.groupQr.expires), group: shared.groupQr.src, author: shared.authorQr }, null, 2)}\n`,
+  },
   { relativePath: mediaSizesPath, contents: renderMediaSizesModule() },
 ]
 

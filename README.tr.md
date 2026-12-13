@@ -247,12 +247,10 @@ Aşağıdaki tutarlar 2026-12-07 tarihinde [APIMart fiyatlandırma sayfasından]
 - Hatalar ve özellik istekleri: [GitHub Issues](https://github.com/aqm857886159/Nomi/issues)
 - Sürüm notları ve kısa demolar: [Sürüm Notları](https://github.com/aqm857886159/Nomi/releases) · [X / Twitter](https://x.com/sdf297417627618) · [Bilibili](https://www.bilibili.com/video/BV1Lf8b6nEjf/)
 
-WeChat kullanıcıları kullanıcı grubuna katılmak için soldaki kodu tarayabilir. Grup kodunun süresi dolmuşsa sağdaki kodu veya **TZ857886159** kimliğini kullanarak geliştiriciyi ekleyin.
+WeChat kullanıcı grubuna katılmak için kodu tarayın (grup kodunun süresi dolunca görselde geliştirici gösterilir: **TZ857886159** kimliğini ekleyin, sizi gruba çeker).
 
 <p align="center">
-  <a href="marketing/assets/community/group-qr.png"><img src="marketing/assets/community/group-qr.png" alt="Nomi kullanıcı grubu WeChat QR" width="200" /></a>
-  &nbsp;&nbsp;
-  <a href="marketing/assets/community/maintainer-qr.png"><img src="marketing/assets/community/maintainer-qr.png" alt="Nomi geliştiricisi WeChat QR" width="200" /></a>
+  <img src="https://nomiaqm.com/community/qr.png" alt="Nomi kullanıcı grubu WeChat QR" width="200" />
 </p>
 
 Bir hatayla mı karşılaştınız? Kod açıktır — hatayı ve [hata düzeltme istemini](docs/guide/codex-issue-fix-prompt-en.md) Claude Code veya Codex'e gönderin; çoğu zaman sizin için yamalayabilir. Herkesin karşılaştığı sorunları bize bildirin, ana dala ekleyelim.
