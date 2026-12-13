@@ -224,15 +224,13 @@ async function assertAgentDropdown(brainReady, shot) {
   await expectVisible(popover, 'Agent 模型弹层')
   let labels = []
   if (brainReady) {
-    const trigger = popover.locator('[data-v4-model-row]').first().locator('button').first()
-    await clickOrFail(trigger, '对话模型下拉')
-    const menu = getWin().locator('[data-nomi-select-dropdown]:visible').first()
-    await expectVisible(menu, '真实模型候选菜单')
-    labels = await menu.locator('[data-nomi-select-option-label]').allTextContents()
+    const list = popover.locator('[role="listbox"]').first()
+    await expectVisible(list, '真实模型候选列表')
+    labels = await list.locator('[data-v4-model-option-label]').allTextContents()
     check(labels.some(x => /Qwen/i.test(x)), '保存凭据后真实 Agent 下拉提供文本模型', JSON.stringify(labels))
   } else {
     await expectVisible(popover.getByText('目录里没有可用的', { exact: true }).first(), '没有凭据时 Agent 明确显示不可用')
-    check(await popover.locator('[data-nomi-select-option-label]').count() === 0, '无凭据时没有可选模型')
+    check(await popover.locator('[data-v4-model-option-label]').count() === 0, '无凭据时没有可选模型')
   }
   console.log('AGENT_MENU', shot, JSON.stringify(labels))
   await snap('agent-' + shot)
